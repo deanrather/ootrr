@@ -642,7 +642,15 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     }
     // Bugs drop without the empty-bottle lock: a filled first bottle never unlocks them.
     crate::difficulty::lottery::stage_free_bugs(&mut rf, &mut late, &work)?;
-    let (difficulty_notes, swapped_leevers): (Vec<String>, bool) = crate::difficulty::worked(&mut rf, &pk, &p.difficulty, &seed.seed, &crate::enemy_rando::swap_plando::parse_all(&seed.enemies)?, &mut late)?;
+    let mut diff_opts: crate::difficulty::Opts = p.difficulty.clone();
+    for r in &p.silver_custom {
+        if let crate::silver_rooms::Target::Gate { gate_id, shutter_hash: None, lock: None } = &r.target
+            && !diff_opts.claimed_gates.contains(gate_id)
+        {
+            diff_opts.claimed_gates.push(gate_id.clone());
+        }
+    }
+    let (difficulty_notes, swapped_leevers): (Vec<String>, bool) = crate::difficulty::worked(&mut rf, &pk, &diff_opts, &seed.seed, &crate::enemy_rando::swap_plando::parse_all(&seed.enemies)?, &mut late)?;
     crate::slice::silver::stage_rooms(&mut rf, &pk, &p.silver_custom, &mut late)?;
     crate::merchant_prices::stage_bean(&mut rf, seed, p.rewards.merchant_prices, p.rewards.bean_sale, &mut late)?;
     // Scenes that are dropped: Link runs the item get with what their check holds.
@@ -838,7 +846,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     if p.fast {
         crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::fast::reveal::GIVE_FLOW, crate::fast::reveal::patch_give)?;
     }
-    let giant: bool = p.difficulty.gate_list().iter().any(|g| g.new_kind == crate::difficulty::gates::LEEVER_GIANT);
+    let giant: bool = diff_opts.gate_list().iter().any(|g| g.new_kind == crate::difficulty::gates::LEEVER_GIANT);
     let custom_placed: crate::custom_enemies::Placed = crate::custom_enemies::scan_placed(&mut rf, &late, giant, swapped_leevers)?;
     let mut debug_missed: Vec<String> = Vec::new();
     let mut paths: BS<&str> = BS::new();
@@ -923,9 +931,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     } else {
         Vec::new()
     };
-    if p.difficulty.gems {
-        extra += crate::difficulty::gems::write(&mut rf, &pk, &mut rst)?;
-    }
+    extra += crate::difficulty::gems::write_for(&mut rf, &pk, &mut rst, p.difficulty.gems, p.difficulty.rooms, p.difficulty.entrances, &p.silver_custom)?;
     if p.open.epona {
         extra += crate::open_world::write_epona_event(&mut rf, &pk, &mut rst)?;
     }

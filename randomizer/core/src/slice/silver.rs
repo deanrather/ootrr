@@ -35,7 +35,6 @@ pub const NEEDS_NAVI: &str = "shuffle_silver_rupees needs navi_return on, becaus
 pub const LEFT: &str = "silver rupee spot is not in the logic world";
 pub const COPIES: usize = 5;
 pub const VANILLA_COPIES: usize = ROOMS.len() * COPIES;
-pub const NO_GATE_LOGIC: &str = "a shuffled silver rupee room that opens a door has no logic rule yet, set shuffle to false for it in data/silver_rupee_rooms.json";
 pub const TOO_FEW_CHESTS: &str = "shuffle_silver_rupees: too few shuffled chests for the Silver Rupee items";
 pub const TOO_FEW_JUNK: &str = "shuffle_silver_rupees: too few junk items in the pool for the extra Silver Rupee items";
 pub const CUSTOM: &str = "Custom_";
@@ -272,12 +271,29 @@ fn unshuffled_chest(key: &str, loc: &str, why: &str) -> E {
     E::Msg(format!("{key}: target chest {loc} is not shuffled ({why})"))
 }
 
+fn gate_opens<'a>(ed: &'a crate::enemy_rando::data::Data, r: &SilverRoom, gate_id: &str, shutter_hash: Option<u64>, lock: Option<&str>) -> Res<&'a crate::enemy_rando::data::Opens> {
+    if shutter_hash.is_some() != lock.is_some() {
+        return Err(E::Msg(format!("{}: room {} gate {gate_id} mixes a shutter_hash and a missing lock", r.key, r.id)));
+    }
+    let dg: &crate::enemy_rando::data::Gate = ed.gates.get(gate_id).ok_or_else(|| E::Msg(format!("{}: room {} names unknown gate {gate_id}", r.key, r.id)))?;
+    if !sr::gate_matches_map(&dg.map, dg.barrier.as_ref().map(|b| b.map.as_str()), &r.map) {
+        return Err(E::Msg(format!("{}: room {} in {} cannot target gate {gate_id} on {}", r.key, r.id, r.map, dg.map)));
+    }
+    if shutter_hash.is_none() && !dg.barrier.as_ref().is_some_and(|b| !b.walls.is_empty()) {
+        return Err(E::Msg(format!("{}: room {} gate {gate_id} has no barrier walls", r.key, r.id)));
+    }
+    let Some(o) = &dg.opens else {
+        return Err(E::Msg(format!("{}: room {} gate {gate_id} has no opens logic", r.key, r.id)));
+    };
+    if o.locations.is_empty() && o.exits.is_empty() && o.entries.is_empty() {
+        return Err(E::Msg(format!("{}: room {} gate {gate_id} has empty opens logic", r.key, r.id)));
+    }
+    Ok(o)
+}
+
 pub fn customs(s: &Settings, rooms: &[SilverRoom]) -> Res<Vec<SilverRoom>> {
     let out: Vec<SilverRoom> = sr::active_rooms(s, rooms)?.into_iter().filter(|a| a.mode == RoomMode::Shuffled).map(|a| a.room).collect();
     for r in &out {
-        if let sr::Target::Gate { gate_id, .. } = &r.target {
-            return Err(E::Msg(format!("{} {gate_id}: {NO_GATE_LOGIC}", r.key)));
-        }
         let item: String = custom_item(&r.label);
         if room_of_item(&item).is_some() {
             return Err(E::Msg(format!("{}: {item} is already a vanilla silver rupee room item", r.key)));
@@ -291,6 +307,14 @@ pub fn customs(s: &Settings, rooms: &[SilverRoom]) -> Res<Vec<SilverRoom>> {
                 if let Some(why) = crate::slice::pick::chest_reason(&d, s, loc)? {
                     return Err(unshuffled_chest(&r.key, loc, &why));
                 }
+            }
+        }
+    }
+    if out.iter().any(|r| matches!(r.target, sr::Target::Gate { .. })) {
+        let ed: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data()?;
+        for r in &out {
+            if let sr::Target::Gate { gate_id, shutter_hash, lock } = &r.target {
+                gate_opens(ed, r, gate_id, *shutter_hash, lock.as_deref())?;
             }
         }
     }
@@ -361,19 +385,36 @@ fn and_rule(files: &mut [LJ], loc: &str, need: &str) -> usize {
 }
 
 pub fn patch_logic(d: &Data, s: &mut Spec, rooms: &[SilverRoom]) -> Res<()> {
+    let ed: Option<&crate::enemy_rando::data::Data> = if rooms.iter().any(|r| matches!(r.target, sr::Target::Gate { .. })) {
+        Some(crate::enemy_rando::data::data()?)
+    } else {
+        None
+    };
     for r in rooms {
         let item: String = custom_item(&r.label);
-        let loc: &str = match &r.target {
-            sr::Target::Chest { chest_hash } => chest_loc(d, *chest_hash).ok_or_else(|| missing_chest(&r.key, *chest_hash))?,
-            sr::Target::Gate { gate_id, .. } => return Err(E::Msg(format!("{} {gate_id}: {NO_GATE_LOGIC}", r.key))),
-        };
         if s.items.iter().any(|i| i.name == item) {
             return Err(E::Msg(format!("{}: {item} is already an item of the logic", r.key)));
         }
         s.add_item(&item, true, 0);
         let need: String = format!("({}, {COPIES})", escape(&item));
-        if and_rule(&mut s.regions, loc, &need) == 0 {
-            return Err(E::Msg(format!("{}: {loc} is not a location of the logic", r.key)));
+        match &r.target {
+            sr::Target::Chest { chest_hash } => {
+                let loc: &str = chest_loc(d, *chest_hash).ok_or_else(|| missing_chest(&r.key, *chest_hash))?;
+                if and_rule(&mut s.regions, loc, &need) == 0 {
+                    return Err(E::Msg(format!("{}: {loc} is not a location of the logic", r.key)));
+                }
+            }
+            sr::Target::Gate { gate_id, shutter_hash, lock } => {
+                let ed: &crate::enemy_rando::data::Data = ed.ok_or_else(|| E::Msg(format!("{}: missing enemy data for {gate_id}", r.key)))?;
+                let o: &crate::enemy_rando::data::Opens = gate_opens(ed, r, gate_id, *shutter_hash, lock.as_deref())?;
+                let mut exits: Vec<(String, String)> = Vec::new();
+                for raw in o.exits.iter().chain(o.entries.iter()) {
+                    let (from, to): (&str, &str) = raw.split_once(crate::slice::enemy_rules::ARROW).ok_or_else(|| E::Msg(format!("{}: gate {gate_id} exit {raw} has no arrow", r.key)))?;
+                    exits.push((from.to_string(), to.to_string()));
+                }
+                let term: crate::slice::enemy_rules::Term = crate::slice::enemy_rules::Term { gate: gate_id.clone(), term: need, locations: o.locations.clone(), exits };
+                crate::slice::enemy_rules::apply(&mut s.regions, &[term])?;
+            }
         }
     }
     Ok(())
@@ -1340,12 +1381,15 @@ mod tests {
         assert!(labels(&both(false, true)).is_empty());
         assert!(labels(&Settings::default()).is_empty());
         assert_eq!(sr::active_rooms(&both(true, true), &rooms).unwrap()[0].mode, RoomMode::Shuffled);
-        let door: SilverRoom = SilverRoom { target: sr::Target::Gate { gate_id: "M/g".to_string(), shutter_hash: None, lock: None }, ..custom("Door Room") };
-        assert!(customs(&both(true, true), std::slice::from_ref(&door)).unwrap_err().to_string().contains(NO_GATE_LOGIC));
+        let empty_gate: SilverRoom = SilverRoom { key: "HyruleField_Child/empty_gate".to_string(), id: 21, map: "HyruleField_Child".to_string(), target: sr::Target::Gate { gate_id: "extra/gate_21".to_string(), shutter_hash: None, lock: None }, ..custom("Empty Gate") };
+        let empty_err: String = customs(&both(true, true), std::slice::from_ref(&empty_gate)).unwrap_err().to_string();
+        assert!(empty_err.contains("21") && empty_err.contains("extra/gate_21"), "{empty_err}");
+        let bad_map: SilverRoom = SilverRoom { key: "KokiriForest_Adult/wrong_age".to_string(), map: "KokiriForest_Adult".to_string(), target: sr::Target::Gate { gate_id: "extra/gate_06".to_string(), shutter_hash: None, lock: None }, ..custom("Bad Age") };
+        assert!(customs(&both(true, true), std::slice::from_ref(&bad_map)).is_err());
         let d: Data = Data::load().unwrap();
         let p: Plan = plan(&with(true)).unwrap();
         let mut s: Spec = crate::slice::logic::world_spec(&d, &p.logic(), None, &[]).unwrap();
-        assert!(patch_logic(&d, &mut s, std::slice::from_ref(&door)).unwrap_err().to_string().contains(NO_GATE_LOGIC));
+        assert!(patch_logic(&d, &mut s, std::slice::from_ref(&empty_gate)).is_err());
         assert!(customs(&with(true), &[custom("Ice Cavern Push Block")]).unwrap_err().to_string().contains("already a vanilla"));
         let mut s: Spec = crate::slice::logic::world_spec(&d, &p.logic(), None, &[]).unwrap();
         assert!(patch_logic(&d, &mut s, &[custom("Dodongos Cavern Staircase")]).unwrap_err().to_string().contains("already an item"));
@@ -1550,6 +1594,89 @@ mod tests {
                 assert!(bf.flows[0].entries.iter().any(|e| e.name == entry_name(&tag)), "{path}");
             }
             assert!(crate::flow_extra::analyzed::worked(&mut rf, &romfs).unwrap().is_none(), "an edited event calls a flow its row does not load");
+        });
+    }
+
+    #[test]
+    fn a_shuffled_barrier_room_enforces_logic_places_barrier_and_builds() {
+        let Some(r) = root() else { return };
+        let fixture: &str = r#"{
+  "KokiriForest_Child/kf_exit_gate": {
+    "id": 11, "map": "KokiriForest_Child", "room": null, "label": "KF Exit Gate",
+    "target": {"kind": "gate", "gate_id": "extra/gate_06"},
+    "spots": [[30.0, 113.0, -15.0], [32.0, 113.0, -15.0], [34.0, 113.0, -15.0], [36.0, 113.0, -15.0], [38.0, 113.0, -15.0]],
+    "timed": true, "seconds": 30.0, "switch": null, "counter": null,
+    "needs_unshuffled_entrances": false, "shuffle": true, "enabled": true, "notes": {}
+  },
+  "SacredForestMeadow_Child/sfm_scrub_gate": {
+    "id": 12, "map": "SacredForestMeadow_Child", "room": null, "label": "SFM Scrub Gate",
+    "target": {"kind": "gate", "gate_id": "extra/gate_01"},
+    "spots": [[-6.0, 104.0, -55.0], [-7.0, 104.0, -56.0], [-5.0, 104.0, -57.0], [-8.0, 104.0, -58.0], [-6.5, 104.0, -59.0]],
+    "timed": false, "seconds": 30.0, "switch": null, "counter": null,
+    "needs_unshuffled_entrances": false, "shuffle": true, "enabled": true, "notes": {}
+  }
+}"#;
+        sr::with_fixture(fixture, || {
+            let d: Data = Data::load().unwrap();
+            let mut s: Settings = with(true);
+            s.set(crate::difficulty::GATES, Value::Bool(true)).unwrap();
+            let p_closed: Plan = plan(&s).unwrap();
+            assert!(!p_closed.difficulty.gate_list().iter().any(|g| g.id == 6), "closed-forest claimed gate 6 is excluded from enemy_gates");
+            assert!(!p_closed.difficulty.gate_list().iter().any(|g| g.id == 1), "claimed gate 1 is excluded from enemy_gates");
+            let w: World = patched(&d, &p_closed, &p_closed.silver_custom);
+            let pl: Placement = crate::slice::fill::vanilla_place(&w, &d).unwrap();
+            let real_items: Vec<ItemId> = (0..w.items.names.len()).filter(|&id| !w.items.event[id]).collect();
+            let kf_item: ItemId = w.item(&custom_item("KF Exit Gate")).unwrap();
+            let sfm_item: ItemId = w.item(&custom_item("SFM Scrub Gate")).unwrap();
+            for (loc_name, guard_item) in [("Deku Tree Map Chest", kf_item), ("Song from Saria", sfm_item)] {
+                let loc: LocId = w.loc(loc_name).unwrap();
+                let mut bag: Vec<ItemId> = real_items.iter().copied().filter(|&id| id != kf_item && id != sfm_item).collect();
+                bag.extend(vec![kf_item; if guard_item == kf_item { 4 } else { 5 }]);
+                bag.extend(vec![sfm_item; if guard_item == sfm_item { 4 } else { 5 }]);
+                assert!(!crate::search::explore(&w, &pl, &bag).loc_access(loc), "{loc_name} blocked at 4");
+                bag.push(guard_item);
+                assert!(crate::search::explore(&w, &pl, &bag).loc_access(loc), "{loc_name} open at 5");
+            }
+            s.set(crate::difficulty::FOREST, Value::s("open")).unwrap();
+            let p: Plan = plan(&s).unwrap();
+            assert_eq!(p.silver_custom.len(), 2);
+            assert!(!p.difficulty.gate_list().iter().any(|g| g.id == 1));
+            let g: Generated = generate_data(&d, &s, "silver barrier build", &GenOpts::default()).unwrap();
+            for room in &p.silver_custom {
+                let item: String = custom_item(&room.label);
+                assert_eq!(g.seed_file.placements.values().filter(|v| **v == item).count(), COPIES, "{item}");
+            }
+            let load: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../../target/silver_barrier_mods");
+            let _ = std::fs::remove_dir_all(&load);
+            let b: crate::slice::edit::Built = crate::slice::edit::build_for(&g.seed_file, &r, &load, "ootrr-silver-barrier", crate::modpack::Host::Longshot).unwrap();
+            let romfs: PB = b.root.join("romfs");
+            let mut rf: Romfs = Romfs::open(&r).unwrap();
+            let pack_path: PB = romfs.join(crate::difficulty::gems::pack_of(crate::difficulty::gems::BARRIER));
+            assert!(pack_path.is_file(), "cloned barrier pack exists");
+            let es: Vec<sarc::Entry> = sarc::parse(&rf.zs.decompress(&std::fs::read(&pack_path).unwrap()).unwrap()).unwrap();
+            let root_ai: &[u8] = &sarc::get(&es, crate::difficulty::gems::BARRIER_ROOT_OWN).unwrap().data;
+            let ainb: crate::ainb::Ainb = crate::ainb::Ainb::parse(root_ai).unwrap();
+            assert!(crate::ainb::audit(&ainb).is_empty());
+            for room in &p.silver_custom {
+                let stat: String = crate::difficulty::gems::file_of(&room.map, "Static");
+                let van: Byml = Byml::parse(&rf.read_zs(&stat).unwrap()).unwrap();
+                let van_barriers: usize = van.root.get("Actors").and_then(|a| a.as_arr()).unwrap().iter().filter(|a| text(a, "Gyaml") == crate::difficulty::gates::BARRIER).count();
+                let y: Byml = Byml::parse(&rf.zs.decompress(&std::fs::read(romfs.join(&stat)).unwrap()).unwrap()).unwrap();
+                let acts: &[Node] = y.root.get("Actors").and_then(|a| a.as_arr()).unwrap();
+                assert!(acts.iter().any(|a| text(a, "Gyaml") == crate::difficulty::gems::BARRIER), "{}", room.map);
+                let now_barriers: usize = acts.iter().filter(|a| text(a, "Gyaml") == crate::difficulty::gates::BARRIER).count();
+                assert_eq!(now_barriers, van_barriers, "enemy_gates did not double-place in {}", room.map);
+            }
+            for id in ["01", "06"] {
+                let prefix: String = format!("{}{id}_", crate::difficulty::gates::PREFIX);
+                assert!(!std::fs::read_dir(romfs.join("Logic")).unwrap().flatten().any(|e| e.file_name().to_string_lossy().starts_with(&prefix)), "unexpected {prefix}");
+            }
+            let zora_stat: String = crate::difficulty::gems::file_of("ZoraRiver_Child", "Static");
+            let zy: Byml = Byml::parse(&rf.zs.decompress(&std::fs::read(romfs.join(&zora_stat)).unwrap()).unwrap()).unwrap();
+            let zacts: &[Node] = zy.root.get("Actors").and_then(|a| a.as_arr()).unwrap();
+            assert!(zacts.iter().any(|a| text(a, "Gyaml") == crate::difficulty::gates::BARRIER), "other enemy_gates still place normally");
+            assert!(crate::flow_extra::analyzed::worked(&mut rf, &romfs).unwrap().is_none());
+            let _ = std::fs::remove_dir_all(&load);
         });
     }
 
