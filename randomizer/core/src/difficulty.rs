@@ -25,6 +25,7 @@ pub mod minibosses;
 pub mod minions;
 pub mod regen;
 pub mod respawn;
+pub mod saved_flags;
 pub mod spawn;
 pub mod stats;
 pub mod surprises;
