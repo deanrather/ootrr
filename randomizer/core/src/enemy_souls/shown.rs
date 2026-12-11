@@ -91,7 +91,7 @@ mod tests {
         let seed: SF = SF::parse(&off.seed_file.to_text()).unwrap();
         assert!(candidates(&d, &seed).iter().all(|h| !SL.iter().any(|b| h.item == format!("the {}", b.shown()))));
         let on_seed: SF = SF::parse(&g.seed_file.to_text()).unwrap();
-        let stones: Vec<crate::hints::Said> = crate::hints::pick(&d, &on_seed, crate::hints::STONES);
+        let stones: Vec<crate::hints::Said> = crate::hints::pick(&d, &on_seed, crate::hints::STONES).unwrap();
         assert_eq!(stones.len(), crate::hints::STONES);
         let soul_stones: usize = stones.iter().filter(|s| matches!(s, crate::hints::Said::Item(h) if SL.iter().any(|b| h.item == format!("the {}", b.shown())))).count();
         assert!(soul_stones >= crate::hints::mix::SOULS, "expected dedicated enemy soul hints, got {soul_stones}");

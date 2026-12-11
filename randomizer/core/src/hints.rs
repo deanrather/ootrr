@@ -217,7 +217,7 @@ pub fn languages(rf: &Romfs) -> Res<Vec<String>> {
 
 pub fn stage(rf: &mut Romfs, d: &Data, seed: &SeedFile, on: bool, keys: &[&'static str], npc: &crate::npc_hints::Opts) -> Res<Vec<Out>> {
     let plain: SeedFile = crate::frost::plain(seed);
-    let hints: Vec<Said> = if on { pick(d, &plain, STONES) } else { Vec::new() };
+    let hints: Vec<Said> = if on { pick(d, &plain, STONES)? } else { Vec::new() };
     let shown: std::collections::BTreeMap<String, String> = crate::frost::shown_names(rf, d, seed)?;
     let told: Vec<crate::npc_hints::Edit> = crate::npc_hints::edits_shown(d, &plain, npc, &shown);
     if hints.is_empty() && keys.is_empty() && told.is_empty() {
