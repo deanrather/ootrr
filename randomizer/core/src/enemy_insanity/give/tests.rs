@@ -401,3 +401,45 @@ fn a_redead_death_table_shortens_its_corpse_delay() {
     assert_eq!(cell.get("IsWaitForSignal"), Some(&Node::Bool(false)));
     assert_eq!(cell.get("IsSetRespawnFlagToFalse"), Some(&Node::Bool(true)));
 }
+
+#[test]
+fn every_in_place_room_edit_adds_pickups_to_matching_far_delete_and_simultaneous_groups() {
+    let Some(mut rf) = real() else { return };
+    let d: Ed = fixture();
+    let (ok, _): (Vec<String>, BM<String, usize>) = census(&mut rf, &d);
+    let items: Vec<Item> = ok.iter().map(|n| item(n)).collect();
+    let mut edits: Vec<Edited> = Vec::new();
+    let pl: Plan = apply_with(&mut rf, &d, &items, &mut edits, &Extra::default()).unwrap();
+    let owned_in_room: Vec<&Spot> = pl.spots.iter().filter(|s| s.owned && pl.copies.iter().any(|c| c.path == c.from && c.adds.iter().any(|m| m.flag == s.flag))).collect();
+    assert!(!owned_in_room.is_empty());
+    let mut by_file: BM<&str, Vec<&Spot>> = BM::new();
+    for s in owned_in_room {
+        by_file.entry(s.file.as_str()).or_default().push(s);
+    }
+    let val_of = |n: &Node| -> Option<u64> {
+        match n {
+            Node::U64(v) => Some(*v),
+            Node::I64(v) => Some(*v as u64),
+            _ => None,
+        }
+    };
+    for (file, spots) in by_file {
+        let edited: &Edited = edits.iter().find(|e| e.file == file).unwrap();
+        let now: Byml = Byml::parse(&edited.bytes).unwrap();
+        let old: Byml = rf.read_byml(file).unwrap();
+        let o_groups: Vec<&Node> = old.root.get(crate::pot_slice::twin::place::GROUPS).and_then(|a| a.as_arr()).unwrap_or(&[]).iter().collect();
+        for s in spots {
+            let g: &Node = now.root.get(crate::pot_slice::twin::place::GROUPS).unwrap().as_arr().unwrap().iter().find(|g| g.get("References").and_then(|r| r.as_arr()).is_some_and(|rs| rs.iter().any(|r| r.get("Reference") == Some(&Node::U64(s.pick))))).unwrap();
+            let h: u64 = hash_of(g).unwrap();
+            let og: &Node = o_groups.iter().find(|x| hash_of(x) == Some(h)).copied().unwrap();
+            let o_refs: BS<u64> = og.get("References").unwrap().as_arr().unwrap().iter().filter_map(|r| r.get("Reference").and_then(val_of)).collect();
+            for key in crate::difficulty::ambush::GROUPS {
+                let lists: &[Node] = now.root.get(key).and_then(|a| a.as_arr()).unwrap_or(&[]);
+                let matched: Vec<Vec<u64>> = lists.iter().filter_map(|x| x.as_arr()).map(|a| a.iter().filter_map(val_of).collect::<Vec<u64>>()).filter(|a| a.iter().any(|x| o_refs.contains(x))).collect();
+                assert_eq!(matched.len(), 1, "{file} {} {key}", s.loc);
+                assert!(matched[0].contains(&s.pick), "{file} {} missing {} in {key}", s.loc, s.pick);
+                assert!(matched[0].windows(2).all(|w| w[0] < w[1]), "{file} {} {key} unsorted or duplicated", s.loc);
+            }
+        }
+    }
+}
