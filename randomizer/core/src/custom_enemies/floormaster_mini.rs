@@ -28,6 +28,14 @@ pub const ATTACK: &str = "AI/Floormaster_Little.action.basicattack.module.ainb";
 pub const ATTACK_NEW: &str = "AI/FloormasterMini.action.basicattack.module.ainb";
 pub const MORPH: &str = "AI/Floormaster_Little.action.metamorphose.module.ainb";
 pub const MORPH_NEW: &str = "AI/FloormasterMini.action.metamorphose.module.ainb";
+pub const BRAIN: &str = "AI/Enemy_Floormaster_Little.brain.root.ainb";
+pub const BRAIN_NEW: &str = "AI/Enemy_C_FloormasterMini.brain.root.ainb";
+pub const PERC: &str = "Component/PerceptionReceiverParam/Enemy_Floormaster_Little.game__component__PerceptionReceiverParam.bgyml";
+pub const PERC_NEW: &str = "Component/PerceptionReceiverParam/Enemy_C_FloormasterMini.game__component__PerceptionReceiverParam.bgyml";
+pub const COMMON: &str = "GameParameter/EnemyCommonParam/Enemy_Floormaster_Little.game__enemy__EnemyCommonParam.bgyml";
+pub const COMMON_NEW: &str = "GameParameter/EnemyCommonParam/Enemy_C_FloormasterMini.game__enemy__EnemyCommonParam.bgyml";
+pub const GPT: &str = "GameParameter/GameParameterTable/Enemy_Floormaster_Little.engine__actor__GameParameterTable.bgyml";
+pub const GPT_NEW: &str = "GameParameter/GameParameterTable/Enemy_C_FloormasterMini.engine__actor__GameParameterTable.bgyml";
 pub const BSA: &str = "Component/BSAParam/Enemy_Floormaster_Little.game__component__BSAParam.bgyml";
 pub const BSA_NEW: &str = "Component/BSAParam/Enemy_C_FloormasterMini.game__component__BSAParam.bgyml";
 pub const ACTOR: &str = "Actor/Enemy_Floormaster_Little.engine__actor__ActorParam.bgyml";
@@ -35,6 +43,18 @@ pub const ACTOR_NEW: &str = "Actor/Enemy_C_FloormasterMini.engine__actor__ActorP
 pub const MAIN_KEY: &str = "ActionSlotMainAin";
 pub const MAIN_OLD: &str = "Work/AI/Root/Enemy/Enemy_Floormaster_Little.action.root.ain";
 pub const MAIN_NEW: &str = "Work/AI/Root/Enemy/Enemy_C_FloormasterMini.action.root.ain";
+pub const BRAIN_KEY: &str = "BrainAinPath";
+pub const BRAIN_OLD: &str = "Work/AI/Root/Enemy/Enemy_Floormaster_Little.brain.root.ain";
+pub const BRAIN_NEW_AIN: &str = "Work/AI/Root/Enemy/Enemy_C_FloormasterMini.brain.root.ain";
+pub const WANDER_MOD: &str = "Floormaster.brain.wander.module";
+const WANDER_VERB: u32 = 696_969_026;
+const SYSTEM_RANGE: f32 = 25.0;
+const DISCOVER_ANGLE: f32 = 180.0;
+const DISCOVER_RANGE: f32 = 20.0;
+const VERT_MIN: f32 = -15.0;
+const VERT_MAX: f32 = 15.0;
+const INTUITION_RANGE: f32 = 8.0;
+const INTUITION_TRACK: f32 = 12.0;
 pub const SEND: &str = "OneShotSendFloormasterLittleEnlargementMessage";
 pub const FORCE: &str = "SelectorGenericForceResult";
 pub const SUCCESS: &str = "ExecuteGenericSetResultSuccess";
@@ -43,8 +63,8 @@ pub const RESULT_SUCCESS: i32 = 2;
 pub const MODULE_ROOT: u16 = 500;
 pub const FILE_ROW: usize = 12;
 
-pub fn own() -> [&'static str; 5] {
-    [ACTOR_NEW, BSA_NEW, ROOT_NEW, ATTACK_NEW, MORPH_NEW]
+pub fn own() -> [&'static str; 9] {
+    [ACTOR_NEW, BSA_NEW, ROOT_NEW, ATTACK_NEW, MORPH_NEW, BRAIN_NEW, PERC_NEW, COMMON_NEW, GPT_NEW]
 }
 
 fn work(p: &str) -> String {
@@ -168,22 +188,84 @@ pub fn titled(raw: &[u8], path: &str) -> Res<Vec<u8>> {
     checked(&a)
 }
 
+pub fn brain(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    let wanders: Vec<usize> = a.find_els(WANDER_MOD);
+    if wanders.is_empty() {
+        return Err(Error::Format("small hand: brain root lacks Floormaster.brain.wander.module"));
+    }
+    for i in wanders {
+        a.set_prop_bool(i, "IsCheckTargetBySystem", true)?;
+    }
+    retitle(&mut a, stem(BRAIN_NEW));
+    checked(&a)
+}
+
+pub fn perc(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    y.root.set("DefaultFilter", Node::Str("PerceptionFilterEnemy".to_string()));
+    y.root.set("UseSight", Node::Bool(true));
+    y.root.set("UseIntuition", Node::Bool(true));
+    y.root.set("IsForceSystemRange", Node::Bool(true));
+    y.root.set("ForceSystemRange", Node::F32(SYSTEM_RANGE));
+    let sight: &mut Node = y.root.get_mut("SightParam").ok_or(Error::Format("small hand: perception lacks SightParam"))?;
+    sight.set("DiscoverAngle", Node::F32(DISCOVER_ANGLE));
+    sight.set("DiscoverHorizontalRange", Node::F32(DISCOVER_RANGE));
+    sight.set("DiscoverVerticalCloseRangeMin", Node::F32(VERT_MIN));
+    sight.set("DiscoverVerticalCloseRangeMax", Node::F32(VERT_MAX));
+    sight.set("DiscoverVerticalRangeMin", Node::F32(VERT_MIN));
+    let intui: &mut Node = y.root.get_mut("IntuitionParam").ok_or(Error::Format("small hand: perception lacks IntuitionParam"))?;
+    intui.set("Range", Node::F32(INTUITION_RANGE));
+    intui.set("TrackRange", Node::F32(INTUITION_TRACK));
+    y.write()
+}
+
+pub fn common(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    y.root.set("IsEnableOutRoomHomePos", Node::Bool(true));
+    y.root.set("IsReturnToHomePosition", Node::Bool(false));
+    y.root.set("SelectIdleBrainVerbDefault", Node::U32(WANDER_VERB));
+    y.write()
+}
+
+pub fn gpt(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    let comps: &mut Node = y.root.get_mut("Components").ok_or(Error::Format("small hand: GameParameterTable has no Components"))?;
+    let want: String = format!("?{COMMON}");
+    if comps.get("EnemyCommonParam").and_then(Node::as_str) != Some(want.as_str()) {
+        return Err(Error::Msg(format!("small hand: GameParameterTable EnemyCommonParam does not match {want}")));
+    }
+    comps.set("EnemyCommonParam", Node::Str(format!("?{COMMON_NEW}")));
+    y.write()
+}
+
 pub fn bsa(raw: &[u8]) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(raw)?;
     if y.root.get(MAIN_KEY).and_then(|v| v.as_str()) != Some(MAIN_OLD) {
         return Err(Error::Format("small hand: the BSA parameters do not name the hand's action list, the game files differ"));
     }
+    if y.root.get(BRAIN_KEY).and_then(|v| v.as_str()) != Some(BRAIN_OLD) {
+        return Err(Error::Format("small hand: the BSA parameters do not name the hand's brain root, the game files differ"));
+    }
     y.root.set(MAIN_KEY, Node::Str(MAIN_NEW.to_string()));
+    y.root.set(BRAIN_KEY, Node::Str(BRAIN_NEW_AIN.to_string()));
     y.write()
 }
 
 pub fn actor_param(base: &[u8]) -> Res<Vec<u8>> {
     let y: Byml = Byml::parse(base)?;
-    let want: String = format!("?{BSA}");
-    if y.root.get("Components").and_then(|c| c.get("BSARef")).and_then(|v| v.as_str()) != Some(want.as_str()) {
-        return Err(Error::Format("small hand: the actor does not name the hand's BSA parameters, the game files differ"));
+    let comps: Option<&Node> = y.root.get("Components");
+    for (k, v) in [("BSARef", BSA), ("PerceptionReceiverRef", PERC), ("GameParameterTableRef", GPT)] {
+        let want: String = format!("?{v}");
+        if comps.and_then(|c| c.get(k)).and_then(Node::as_str) != Some(want.as_str()) {
+            return Err(Error::Msg(format!("small hand: the actor does not name {want} for {k}, the game files differ")));
+        }
     }
-    let inner: Node = Node::Map(vec![("BSARef".to_string(), Node::Str(format!("?{BSA_NEW}")))]);
+    let inner: Node = Node::Map(vec![
+        ("BSARef".to_string(), Node::Str(format!("?{BSA_NEW}"))),
+        ("GameParameterTableRef".to_string(), Node::Str(format!("?{GPT_NEW}"))),
+        ("PerceptionReceiverRef".to_string(), Node::Str(format!("?{PERC_NEW}"))),
+    ]);
     let out: Byml = Byml { root: Node::Map(vec![("$parent".to_string(), Node::Str(work(ACTOR))), ("Components".to_string(), inner)]), version: 7, big: false };
     out.write()
 }
@@ -198,6 +280,10 @@ pub fn build(base: &[Entry]) -> Res<Vec<Entry>> {
     out.push(Entry { name: ROOT_NEW.to_string(), data: root(&get(base, ROOT)?.data)? });
     out.push(Entry { name: ATTACK_NEW.to_string(), data: titled(&no_merge(&get(base, ATTACK)?.data)?, ATTACK_NEW)? });
     out.push(Entry { name: MORPH_NEW.to_string(), data: titled(&no_merge(&get(base, MORPH)?.data)?, MORPH_NEW)? });
+    out.push(Entry { name: BRAIN_NEW.to_string(), data: brain(&get(base, BRAIN)?.data)? });
+    out.push(Entry { name: PERC_NEW.to_string(), data: perc(&get(base, PERC)?.data)? });
+    out.push(Entry { name: COMMON_NEW.to_string(), data: common(&get(base, COMMON)?.data)? });
+    out.push(Entry { name: GPT_NEW.to_string(), data: gpt(&get(base, GPT)?.data)? });
     Ok(out)
 }
 
@@ -260,9 +346,18 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) 
     let raw: Vec<u8> = sarc::write(&es)?;
     let near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
     for p in own() {
-        let own_size: u32 = file_size(rst, &near, p, get(&es, p)?.data.len())?;
-        let parent: u32 = if p == ACTOR_NEW { rst.get(ACTOR).ok_or(Error::Format("small hand: the hand's actor file has no size table entry"))? } else { 0 };
-        m.sizes.push((p.to_string(), own_size + parent));
+        let len: usize = get(&es, p)?.data.len();
+        let own_size: u32 = file_size(rst, &near, p, len)?;
+        let sz: u32 = if p == ACTOR_NEW {
+            let parent: u32 = rst.get(ACTOR).ok_or(Error::Format("small hand: the hand's actor file has no size table entry"))?;
+            own_size + parent
+        } else if p == GPT_NEW {
+            let floor: u32 = rst.get(GPT).map_or(0, |n| n.saturating_add(rsizetable::align(len as u64) as u32));
+            own_size.max(floor)
+        } else {
+            own_size
+        };
+        m.sizes.push((p.to_string(), sz));
     }
     m.sizes.push((pack_of(), pack_size(raw.len())?));
     m.outs.push(Out { path: pack_of(), z: zs::compress_raw(&raw, Some(pid))?, old: 0, new: raw.len() });
@@ -329,7 +424,7 @@ mod tests {
     fn the_names_stay_apart_and_the_stem_drops_the_folder_and_extension() {
         assert_eq!(stem(ATTACK), "Floormaster_Little.action.basicattack.module");
         assert_eq!(stem(MORPH_NEW), "FloormasterMini.action.metamorphose.module");
-        assert_eq!(own().len(), 5);
+        assert_eq!(own().len(), 9);
         assert!(own().iter().all(|p| p.contains("FloormasterMini")));
         assert!(CLASS.starts_with("Enemy_C_"));
         assert_eq!(pack_of(), "Pack/Actor/Enemy_C_FloormasterMini.pack.zs");
@@ -415,7 +510,7 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&r).unwrap();
         let es: Vec<Entry> = base(&mut rf);
         let out: Vec<Entry> = build(&es).unwrap();
-        assert_eq!(out.len(), es.len() + 5);
+        assert_eq!(out.len(), es.len() + own().len());
         let back: Vec<Entry> = sarc::parse(&sarc::write(&out).unwrap()).unwrap();
         for e in &es {
             assert_eq!(sarc::get(&back, &e.name).map(|x| &x.data), Some(&e.data), "{}", e.name);
@@ -423,10 +518,40 @@ mod tests {
         let a: Byml = Byml::parse(&get(&back, ACTOR_NEW).unwrap().data).unwrap();
         assert_eq!(a.root.get("$parent").and_then(|v| v.as_str()), Some(work(ACTOR).as_str()));
         assert_eq!(a.root.get("Components").and_then(|c| c.get("BSARef")).and_then(|v| v.as_str()), Some(format!("?{BSA_NEW}").as_str()));
+        assert_eq!(a.root.get("Components").and_then(|c| c.get("PerceptionReceiverRef")).and_then(|v| v.as_str()), Some(format!("?{PERC_NEW}").as_str()));
+        assert_eq!(a.root.get("Components").and_then(|c| c.get("GameParameterTableRef")).and_then(|v| v.as_str()), Some(format!("?{GPT_NEW}").as_str()));
         let b: Byml = Byml::parse(&get(&back, BSA_NEW).unwrap().data).unwrap();
         assert_eq!(b.root.get(MAIN_KEY).and_then(|v| v.as_str()), Some(MAIN_NEW));
+        assert_eq!(b.root.get(BRAIN_KEY).and_then(|v| v.as_str()), Some(BRAIN_NEW_AIN));
         let v: Byml = Byml::parse(&get(&back, BSA).unwrap().data).unwrap();
         assert_eq!(v.root.get(MAIN_KEY).and_then(|v| v.as_str()), Some(MAIN_OLD));
+        assert_eq!(v.root.get(BRAIN_KEY).and_then(|v| v.as_str()), Some(BRAIN_OLD));
+        let br: Ainb = Ainb::parse(&get(&back, BRAIN_NEW).unwrap().data).unwrap();
+        assert!(audit(&br).is_empty(), "{:?}", audit(&br));
+        for i in br.find_els(WANDER_MOD) {
+            assert_eq!(br.prop_bool(i, "IsCheckTargetBySystem"), Some(true));
+        }
+        let pr: Byml = Byml::parse(&get(&back, PERC_NEW).unwrap().data).unwrap();
+        assert_eq!(pr.root.get("DefaultFilter"), Some(&Node::Str("PerceptionFilterEnemy".to_string())));
+        assert_eq!(pr.root.get("UseSight"), Some(&Node::Bool(true)));
+        assert_eq!(pr.root.get("UseIntuition"), Some(&Node::Bool(true)));
+        assert_eq!(pr.root.get("IsForceSystemRange"), Some(&Node::Bool(true)));
+        assert_eq!(pr.root.get("ForceSystemRange"), Some(&Node::F32(SYSTEM_RANGE)));
+        let si: &Node = pr.root.get("SightParam").unwrap();
+        assert_eq!(si.get("DiscoverAngle"), Some(&Node::F32(DISCOVER_ANGLE)));
+        assert_eq!(si.get("DiscoverHorizontalRange"), Some(&Node::F32(DISCOVER_RANGE)));
+        assert_eq!(si.get("DiscoverVerticalCloseRangeMin"), Some(&Node::F32(VERT_MIN)));
+        assert_eq!(si.get("DiscoverVerticalCloseRangeMax"), Some(&Node::F32(VERT_MAX)));
+        assert_eq!(si.get("DiscoverVerticalRangeMin"), Some(&Node::F32(VERT_MIN)));
+        let it: &Node = pr.root.get("IntuitionParam").unwrap();
+        assert_eq!(it.get("Range"), Some(&Node::F32(INTUITION_RANGE)));
+        assert_eq!(it.get("TrackRange"), Some(&Node::F32(INTUITION_TRACK)));
+        let cm: Byml = Byml::parse(&get(&back, COMMON_NEW).unwrap().data).unwrap();
+        assert_eq!(cm.root.get("IsEnableOutRoomHomePos"), Some(&Node::Bool(true)));
+        assert_eq!(cm.root.get("IsReturnToHomePosition"), Some(&Node::Bool(false)));
+        assert_eq!(cm.root.get("SelectIdleBrainVerbDefault"), Some(&Node::U32(WANDER_VERB)));
+        let gp: Byml = Byml::parse(&get(&back, GPT_NEW).unwrap().data).unwrap();
+        assert_eq!(gp.root.get("Components").and_then(|c| c.get("EnemyCommonParam")).and_then(Node::as_str), Some(format!("?{COMMON_NEW}").as_str()));
         assert!(build(&out).is_err());
     }
 
@@ -481,7 +606,7 @@ mod tests {
             agree(&es, p);
         }
         let out: Vec<Entry> = build(&es).unwrap();
-        for p in [ROOT_NEW, ATTACK_NEW, MORPH_NEW] {
+        for p in [ROOT_NEW, ATTACK_NEW, MORPH_NEW, BRAIN_NEW] {
             agree(&out, p);
         }
         let a: Ainb = Ainb::parse(&get(&out, ROOT_NEW).unwrap().data).unwrap();

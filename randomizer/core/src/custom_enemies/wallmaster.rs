@@ -2,10 +2,12 @@ use std::fs;
 use std::path::PathBuf as PB;
 
 use super::floormaster_mini::{file, rename, repoint, stem};
+use crate::ainb::build::Spec;
 use crate::ainb::Plug;
 use crate::ainb::{audit, retitle, Ainb};
 use crate::byml::{Byml, Node};
 use crate::custom_enemies::pack::{self as pk, Made};
+use crate::difficulty::hook;
 use crate::error::{Error as E, Res};
 use crate::modpack::Pack;
 use crate::pickup_pack::sizes::file_size;
@@ -22,6 +24,7 @@ pub const LAND: &str = "AI/Wallmaster.brain.landbattle.module.ainb";
 pub const BRAIN: &str = "AI/Enemy_Wallmaster.brain.root.ainb";
 pub const LAND_SEQ: &str = "AI/Enemy_Wallmaster_LandBattle.actionseq.root.ainb";
 pub const DISAPPEAR: &str = "AI/Wallmaster.action.disappear.module.ainb";
+pub const FALLATTACK: &str = "AI/Wallmaster.action.fallattack.module.ainb";
 pub const ACTION: &str = "AI/Enemy_Wallmaster.action.root.ainb";
 pub const UTILITY: &str = "AI/Enemy_Wallmaster.utility.root.ainb";
 pub const WAIT_NEW: &str = "AI/WallmasterC.brain.wait.module.ainb";
@@ -29,6 +32,7 @@ pub const LAND_NEW: &str = "AI/WallmasterC.brain.landbattle.module.ainb";
 pub const BRAIN_NEW: &str = "AI/Enemy_C_Wallmaster.brain.root.ainb";
 pub const LAND_SEQ_NEW: &str = "AI/Enemy_C_Wallmaster_LandBattle.actionseq.root.ainb";
 pub const DISAPPEAR_NEW: &str = "AI/WallmasterC.action.disappear.module.ainb";
+pub const FALLATTACK_NEW: &str = "AI/WallmasterC.action.fallattack.module.ainb";
 pub const ACTION_NEW: &str = "AI/Enemy_C_Wallmaster.action.root.ainb";
 pub const UTILITY_NEW: &str = "AI/Enemy_C_Wallmaster.utility.root.ainb";
 const LAND_ASC: &str = "Game/BSA/ActionSeqContainer/Enemy_Wallmaster_LandBattle.game__bsa__ActionSeqContainer.bgyml";
@@ -48,6 +52,7 @@ const SET_BRAIN: &str = "OneShotBSABrainVerbSetter";
 const GRAB_CHK: &str = "QueryWallmasterGetIsTargetEnableGrab";
 const MULTI_BOOL: &str = "QueryGenericMultiBool";
 const FADE_OUT: &str = "OneShotStartModelAlphaFadeOut";
+const EVENT_REQ: &str = "EventRequestCommon.module";
 const DUMMY: &str = "ExecuteGenericDummyAction";
 const BOOL_KIND: usize = 1;
 const BOOL_SEL: u16 = 7;
@@ -210,16 +215,48 @@ pub fn patch_disappear(raw: &[u8]) -> Res<Vec<u8>> {
     Ok(out)
 }
 
+pub fn patch_fallattack(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    let reqs: Vec<usize> = a.find_els(EVENT_REQ);
+    let [req_el] = reqs.as_slice() else {
+        return Err(E::Format("wallmaster fix: fallattack module lacks unique EventRequestCommon.module"));
+    };
+    let req_el: usize = *req_el;
+    let (seq_el, pos): (usize, usize) = (0..a.els.len())
+        .filter(|&i| a.el_type(i) == 2)
+        .find_map(|i| a.params.get(i).and_then(|p| p.group(2).iter().position(|pl| pl.a as usize == req_el)).map(|pos| (i, pos)))
+        .ok_or(E::Format("wallmaster fix: fallattack Sequential does not call EventRequestCommon.module"))?;
+    let fade_spec: Spec = Spec::node(FADE_OUT, "wallmaster hide on lift")
+        .prop(1, "ExecuteEveryFrame", hook::flag(false))
+        .idle(0, "FadeFrame", 0i32.to_le_bytes().to_vec());
+    let fade_el: usize = a.add_node(&fade_spec)?;
+    let tpl: Plug = a.params[seq_el].group(2)[pos].clone();
+    a.params[seq_el].add_plug(2, pos, Plug { a: fade_el as u32, b: tpl.b, extra: vec![0; tpl.extra.len()] })?;
+    retitle(&mut a, stem(FALLATTACK_NEW));
+    let errs: Vec<String> = audit(&a);
+    if !errs.is_empty() {
+        return Err(E::Msg(format!("wallmaster fix: fallattack module failed audit: {}", errs.join("; "))));
+    }
+    let out: Vec<u8> = a.write()?;
+    let back: Ainb = Ainb::parse(&out)?;
+    if back.write()? != out || back.params != a.params || back.ins != a.ins {
+        return Err(E::Format("wallmaster fix: fallattack module does not read back"));
+    }
+    Ok(out)
+}
+
 pub fn patch_action_root(raw: &[u8]) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(raw)?;
-    let dis: Vec<usize> = a.find_els(stem(DISAPPEAR));
-    if dis.is_empty() {
-        return Err(E::Format("wallmaster fix: action root lacks Wallmaster.action.disappear.module"));
+    for (old, new) in [(DISAPPEAR, DISAPPEAR_NEW), (FALLATTACK, FALLATTACK_NEW)] {
+        let hits: Vec<usize> = a.find_els(stem(old));
+        if hits.is_empty() {
+            return Err(E::Msg(format!("wallmaster fix: action root lacks {}", stem(old))));
+        }
+        for i in hits {
+            rename(&mut a, i, stem(new));
+        }
+        repoint(&mut a, file(old), file(new))?;
     }
-    for i in dis {
-        rename(&mut a, i, stem(DISAPPEAR_NEW));
-    }
-    repoint(&mut a, file(DISAPPEAR), file(DISAPPEAR_NEW))?;
     retitle(&mut a, stem(ACTION_NEW));
     let errs: Vec<String> = audit(&a);
     if !errs.is_empty() {
@@ -348,6 +385,7 @@ pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
     out.push(Entry { name: LAND_ASC_NEW.to_string(), data: patch_land_asc(&entry(base, LAND_ASC)?.data)? });
     out.push(Entry { name: SCHED_NEW.to_string(), data: patch_scheduler(&entry(base, SCHED)?.data)? });
     out.push(Entry { name: DISAPPEAR_NEW.to_string(), data: patch_disappear(&entry(base, DISAPPEAR)?.data)? });
+    out.push(Entry { name: FALLATTACK_NEW.to_string(), data: patch_fallattack(&entry(base, FALLATTACK)?.data)? });
     out.push(Entry { name: ACTION_NEW.to_string(), data: patch_action_root(&entry(base, ACTION)?.data)? });
     out.push(Entry { name: UTILITY_NEW.to_string(), data: patch_utility(&entry(base, UTILITY)?.data)? });
     out.push(Entry { name: BSA_NEW.to_string(), data: patch_bsa(&entry(base, BSA)?.data)? });
@@ -377,7 +415,7 @@ pub fn stage(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> 
     let out_pack: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(CLASS)).ok_or(E::Format("wallmaster fix: missing staged pack"))?;
     let raw: Vec<u8> = rf.zs.decompress(&out_pack.z)?;
     let es: Vec<Entry> = sarc::parse(&raw)?;
-    let new_paths: [String; 11] = [
+    let new_paths: [String; 12] = [
         pk::perception_file(CLASS),
         WAIT_NEW.to_string(),
         LAND_NEW.to_string(),
@@ -386,6 +424,7 @@ pub fn stage(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> 
         LAND_ASC_NEW.to_string(),
         SCHED_NEW.to_string(),
         DISAPPEAR_NEW.to_string(),
+        FALLATTACK_NEW.to_string(),
         ACTION_NEW.to_string(),
         UTILITY_NEW.to_string(),
         BSA_NEW.to_string(),
@@ -521,9 +560,25 @@ mod tests {
         assert!(audit(&ac).is_empty(), "{:?}", audit(&ac));
         assert!(ac.find_els(stem(DISAPPEAR)).is_empty());
         assert!(!ac.find_els(stem(DISAPPEAR_NEW)).is_empty());
+        assert!(ac.find_els(stem(FALLATTACK)).is_empty());
+        assert!(!ac.find_els(stem(FALLATTACK_NEW)).is_empty());
         let ac_files: Vec<&str> = super::super::floormaster_mini::files(&ac);
         assert!(ac_files.contains(&file(DISAPPEAR_NEW)));
+        assert!(ac_files.contains(&file(FALLATTACK_NEW)));
         assert!(!ac_files.contains(&file(DISAPPEAR)));
+        assert!(!ac_files.contains(&file(FALLATTACK)));
+
+        let fa: Ainb = Ainb::parse(&es.iter().find(|x| x.name == FALLATTACK_NEW).unwrap().data).unwrap();
+        assert!(audit(&fa).is_empty(), "{:?}", audit(&fa));
+        let fa_req: usize = fa.find_els(EVENT_REQ)[0];
+        let (fa_seq, fa_pos): (usize, usize) = (0..fa.els.len())
+            .filter(|&i| fa.el_type(i) == 2)
+            .find_map(|i| fa.params[i].group(2).iter().position(|pl| pl.a as usize == fa_req).map(|pos| (i, pos)))
+            .unwrap();
+        assert!(fa_pos > 0);
+        let fa_hide: usize = fa.params[fa_seq].group(2)[fa_pos - 1].a as usize;
+        assert_eq!(fa.el_name(fa_hide), FADE_OUT);
+        assert_eq!(fa.in_s32(fa_hide, "FadeFrame"), Some(0));
 
         let util: Ainb = Ainb::parse(&es.iter().find(|x| x.name == UTILITY_NEW).unwrap().data).unwrap();
         assert!(audit(&util).is_empty(), "{:?}", audit(&util));
@@ -553,6 +608,7 @@ mod tests {
             LAND_ASC_NEW.to_string(),
             SCHED_NEW.to_string(),
             DISAPPEAR_NEW.to_string(),
+            FALLATTACK_NEW.to_string(),
             ACTION_NEW.to_string(),
             UTILITY_NEW.to_string(),
             BSA_NEW.to_string(),

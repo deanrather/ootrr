@@ -59,6 +59,9 @@ const INTUITION_TRACK: f32 = 20.0;
 const SIGHT_PARAM: &str = "SightParam";
 const SIGHT_RANGE: f32 = 30.0;
 const VERT_MIN: f32 = -30.0;
+const TRACK_OFFSET_Y: f32 = 1.0;
+const MIN_OFFSET_Y: f32 = 2.0;
+const MAX_OFFSET_Y: f32 = 5.0;
 const SEQS_KEY: &str = "ActionSeqs";
 const AIN_KEY: &str = "AinPath";
 const COND_KEY: &str = "ConditionsRef";
@@ -92,6 +95,9 @@ fn patch_perc(raw: &[u8]) -> Res<Vec<u8>> {
     sight.set("DiscoverHorizontalRange", Nd::F32(SIGHT_RANGE));
     sight.set("DiscoverVerticalRangeMin", Nd::F32(VERT_MIN));
     sight.set("DiscoverVerticalCloseRangeMin", Nd::F32(VERT_MIN));
+    sight.set("IsCastRayForSightOcclusion", Nd::Bool(false));
+    let track: &mut Nd = sight.get_mut("TrackOffset").ok_or(E::Format("guay fix: SightParam lacks TrackOffset"))?;
+    track.set("Y", Nd::F32(TRACK_OFFSET_Y));
     let intui: &mut Nd = root.iter_mut().find(|e| e.0 == INTUITION_PARAM).map(|e| &mut e.1).ok_or(E::Format("guay fix: perception lacks IntuitionParam"))?;
     intui.set(RANGE_KEY, Nd::F32(INTUITION_RANGE));
     intui.set(TRACK_RANGE_KEY, Nd::F32(INTUITION_TRACK));
@@ -234,12 +240,15 @@ fn patch_guay_param(raw: &[u8]) -> Res<Vec<u8>> {
     let mut y: By = By::parse(raw)?;
     set_int(&mut y.root, "CreateStartTime", 0);
     set_int(&mut y.root, "CreateEndTime", 24);
+    y.root.set("MinOffsetY", Nd::F32(MIN_OFFSET_Y));
+    y.root.set("MaxOffsetY", Nd::F32(MAX_OFFSET_Y));
     y.write()
 }
 
 fn patch_guay_common(raw: &[u8]) -> Res<Vec<u8>> {
     let mut y: By = By::parse(raw)?;
     y.root.set("IsEnableOutRoomHomePos", Nd::Bool(true));
+    y.root.set("IsReturnToHomePosition", Nd::Bool(false));
     y.write()
 }
 
@@ -497,6 +506,8 @@ mod tests {
             let py: By = By::parse(&p.data).unwrap();
             assert_eq!(py.root.get(USE_SIGHT), Some(&Nd::Bool(true)));
             assert_eq!(py.root.get(USE_INTUITION), Some(&Nd::Bool(true)));
+            assert_eq!(py.root.get(SIGHT_PARAM).and_then(|s| s.get("IsCastRayForSightOcclusion")), Some(&Nd::Bool(false)));
+            assert_eq!(py.root.get(SIGHT_PARAM).and_then(|s| s.get("TrackOffset")).and_then(|t| t.get("Y")), Some(&Nd::F32(TRACK_OFFSET_Y)));
             for (path, ain) in [(land_asc_file(class), ATTACK_AIN), (wander_asc_file(class), WANDER_AIN)] {
                 let c: &Entry = es.iter().find(|e| e.name == path).unwrap();
                 let cy: By = By::parse(&c.data).unwrap();
@@ -550,8 +561,11 @@ mod tests {
             let gp_by: By = By::parse(&es.iter().find(|x| x.name == guay_param_file(class)).unwrap().data).unwrap();
             assert!(matches!(gp_by.root.get("CreateStartTime"), Some(Nd::I32(0) | Nd::U32(0))));
             assert!(matches!(gp_by.root.get("CreateEndTime"), Some(Nd::I32(24) | Nd::U32(24))));
+            assert_eq!(gp_by.root.get("MinOffsetY"), Some(&Nd::F32(MIN_OFFSET_Y)));
+            assert_eq!(gp_by.root.get("MaxOffsetY"), Some(&Nd::F32(MAX_OFFSET_Y)));
             let gc_by: By = By::parse(&es.iter().find(|x| x.name == common_file(class)).unwrap().data).unwrap();
             assert_eq!(gc_by.root.get("IsEnableOutRoomHomePos"), Some(&Nd::Bool(true)));
+            assert_eq!(gc_by.root.get("IsReturnToHomePosition"), Some(&Nd::Bool(false)));
             let gpt_by: By = By::parse(&es.iter().find(|x| x.name == gpt_file(class)).unwrap().data).unwrap();
             assert_eq!(gpt_by.root.get("Components").and_then(|c| c.get("Guay")), Some(&Nd::Str(format!("?{}", guay_param_file(class)))));
             assert_eq!(gpt_by.root.get("Components").and_then(|c| c.get("EnemyCommonParam")), Some(&Nd::Str(format!("?{}", common_file(class)))));
