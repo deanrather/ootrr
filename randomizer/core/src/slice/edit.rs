@@ -922,6 +922,9 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     } else {
         Vec::new()
     };
+    if p.difficulty.gems {
+        extra += crate::difficulty::gems::write(&mut rf, &pk, &mut rst)?;
+    }
     if p.open.epona {
         extra += crate::open_world::write_epona_event(&mut rf, &pk, &mut rst)?;
     }

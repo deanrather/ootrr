@@ -305,6 +305,8 @@ fn difficulty() -> Vec<Setting> {
             .tip("Using a fairy heals every awake enemy and boss too."),
         Setting::toggle(d::ONE_HIT_NUM, d::ONE_HIT, "difficulty", "One-hit bosses", false)
             .tip("For testing. Every boss has 1 health, so one hit wins the fight."),
+        Setting::toggle(d::gems::NUM, d::gems::SETTING, "difficulty", "Timed silver rupees", false)
+            .tip("Stepping on a floor switch makes silver rupees appear with a countdown. Get them all in time to win for good: the hidden Kokiri Sword chest (5 rupees, 20 s) and the Bottom of the Well door to the Like Like room (5 rupees, 20 s, not with shuffled entrances). Too slow: press again. Experimental."),
     ]
 }
 

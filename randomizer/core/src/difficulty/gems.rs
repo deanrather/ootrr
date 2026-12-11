@@ -1,0 +1,2201 @@
+use std::fs;
+use std::path::PathBuf as PB;
+
+use crate::ainb::build::{Spec, QUERY};
+use crate::ainb::{audit, Ainb};
+use crate::bfevfl::flow::NONE;
+use crate::bfevfl::{Bf, Case, Cont, Entry as FlowEntry, Flow, Kind as Ev, Val};
+use crate::byml::{Byml, Node};
+use crate::cow_clone::rows::heap;
+use crate::difficulty::ambush::{actor, euler, floats, fresh, link, list, text, vec3};
+use crate::difficulty::gates::{id_for, Shuffle, BOOL, CREATE, DELETE, GRAPH, INT, NAME, NODE, RESPAWN, STR};
+pub use crate::difficulty::gems_door::{Door, Lock};
+use crate::custom_enemies::leevers::{current, sized, Made};
+use crate::difficulty::respawn;
+use crate::difficulty::saved_flags;
+use crate::dungeon_credit::{action_slot, idx, push, sound, unlisted_subs};
+use crate::error::{Error as E, Res};
+use crate::flow_locations::dict_id;
+use crate::gerudo_card::{multi_node, rewire};
+use crate::modpack::Pack;
+use crate::murmur::murmur3_32;
+use crate::pickup_pack::rows::{self, ACTOR_INFO, GAME_ACTOR_INFO, HEAP, ROW_ID};
+use crate::pickup_pack::sizes::{file_size, pack_size, FILE_MARGIN};
+use crate::pickup_pack::tag::{Table, TAG};
+use crate::pickup_pack::PACK_DICT;
+use crate::placement::hash_of;
+use crate::progressive::{add_rows, ANALYZED_TABLE, SETTING_TABLE};
+use crate::qol::Have;
+use crate::romfs::Romfs;
+use crate::rsizetable::{self, Rst};
+use crate::sarc::{self, Entry};
+use crate::staging::{Out, BANC_DICT};
+use crate::start_state::query_slot;
+use crate::zs;
+
+pub const SETTING: &str = "timed_gem_rooms";
+pub const NUM: u16 = 720;
+pub const NOTE: &str = "Timed silver rupees: in each listed place a timed floor switch starts the puzzle. Stepping on it makes the silver rupees appear and shows a countdown. Collect them all before it runs out and the hidden chest appears and the switch stays down. If time runs out, the switch pops up, the rupees vanish and the countdown goes. Step on the switch again and all of them come back. A won room stays won: the mod adds a saved flag per room, set when the chest appears, so after a map change, a reload or a restart the switch is down and the chest is there (or open). Leaving the area by an exit or a warp song ends the attempt and its countdown. In the Bottom of the Well the reward is a door instead of a chest: the door from the Beamos room to the Like Like room stays locked from the Beamos room side until that room is won, then stays open. The Beamos room's other door is never locked. The Well room is left out when entrances are shuffled. The rupees are a copy of the silver rupee that respawns. Experimental.";
+pub const SEED: &str = "ootrr timed gems 2";
+pub const PREFIX: &str = "Gimmick_TimedGems_";
+pub const TOKEN_BASE: &str = "Obj_RupeeToken_Silver";
+pub const TOKEN: &str = "Obj_RupeeToken_Silver_Retry";
+pub const NO_RESPAWN: &str = "?Component/ActorGameDataSetting/NoRespawn.game__component__ActorGameDataSetting.bgyml";
+pub const ALWAYS_RESPAWN: &str = "?Component/ActorGameDataSetting/AlwaysRespawn.game__component__ActorGameDataSetting.bgyml";
+pub const COUNTER_BASE: &str = "Obj_silverRupeeCounter";
+pub const COUNTER: &str = "Obj_silverRupeeCounter_Quick";
+pub const COUNTER_TABLE: &str = "GameParameter/GameParameterTable";
+pub const COUNTER_TABLE_KIND: &str = "engine__actor__GameParameterTable";
+pub const COUNTER_TABLE_KEY: &str = "GameParameterTableRef";
+pub const PACE: &str = "TokenCounter";
+pub const PACE_KIND: &str = "game__object__TokenCounter";
+pub const PACE_FRAMES: [(&str, f32); 4] = [("FirstTimeOffsetFrame", 0.0), ("FirstTimeStartOffsetFrame", 1.0), ("StartOffsetFrame", 1.0), ("TokenOffsetFrame", 2.0)];
+pub const COUNTER_HOLDS: usize = 5;
+pub const COUNTER_NODE: &str = "ActorLogicRupeeCounter";
+pub const SWITCH: &str = "Obj_StepSwitch_A_02";
+pub const SWITCH_NODE: &str = "ActorLogicBootUpAndForceTrunOffControlActor";
+pub const CHEST_NODE: &str = "ActorLogicTreasureBox";
+pub const NO_BAKE: &str = "_NoBake";
+pub const REQUEST: &str = "EventRequestActor";
+pub const REQUEST_NODE: &str = "ActorLogicEventRequestActor";
+pub const REQUEST_KEY: &str = "RequestEventName";
+pub const ANCHOR: &str = "DestinationAnchor";
+pub const APPEAR_EVENT: &str = "TreasureBoxAppear_Magic";
+pub const APPEAR_SPOT: &str = "TBox";
+pub const APPEAR_VIEW: &str = "Point1";
+pub const VIEW_AHEAD: f32 = 2.75;
+pub const VIEW_UP: f32 = 0.5;
+pub const VIEW_PITCH: f32 = -0.1745;
+pub const TIMER_FLOW: &str = "Event/EventFlow/ShadowTemple_SilverToken.bfevfl.zs";
+pub const TIMER_CHART: &str = "Work/Event/EventFlow/ShadowTemple_SilverToken.evfc";
+pub const TIMER_TEMPLATE: &str = "Dm_SY_BancChangeArrive_HyruleField";
+pub const STOP_ROW: &str = "OOTRR_TimedGems_Stop";
+pub const ANALYZED_TEMPLATE: &str = "Dm_SY_BancChangeArrive";
+pub const CHALLENGE: &str = "ChallengeSystemActor";
+pub const TIMER_SET: &str = "EventTriggerMiniGameTimerSetting";
+pub const TIMER_SHOW: &str = "EventTriggerShowTimerUI";
+pub const TIMER_START: &str = "EventTriggerMiniGameTimerStart";
+pub const TIMER_STOP: &str = "EventTriggerMiniGameTimerStop";
+pub const TIMER_HIDE: &str = "EventTriggerUnshowTimerUI";
+pub const PANEL: &str = "Obj_WireMesh_A_01";
+pub const LATCH: &str = "OperateORFixInputTrue";
+pub const AND: &str = "OperateAND";
+pub const PULSE: &str = "OperateANDPulse";
+pub const OR: &str = "OperateOR";
+pub const CLOCK_KEY: &str = "CountTime";
+pub const PANEL_WIDTH: f32 = 2.2;
+pub const PANEL_HALF: f32 = 1.1;
+pub const ROWS: usize = 2;
+pub const FPS: f32 = 60.0;
+pub const F32: usize = 2;
+pub const DELAY: &str = "HoldGeneralDelayBool";
+pub const REVEAL: f32 = 1.0;
+pub const SETTLE: f32 = 30.0;
+pub const REVIVE: f32 = 6.0;
+pub const FEWEST: usize = 1;
+pub const LEAST: f32 = 10.0;
+pub const MOST: f32 = 300.0;
+pub const ROOM_KEY: &str = "DefaultDungeonRoomIndex";
+pub const ON: i16 = 3;
+pub const OFF: u16 = 2;
+pub const EVENT_BOOL: i16 = 1;
+pub const KOKIRI_SWORD_CHEST: u64 = 16757992849254467386;
+pub const DEATH_KEY: &str = "DeathRef";
+pub const DEATH_BASE: &str = "Component/DeathParam/DropItem.game__component__DeathParam.bgyml";
+pub const DEATH_OWN: &str = "Component/DeathParam/Obj_RupeeToken_Silver_Retry.game__component__DeathParam.bgyml";
+pub const DEATH_TABLE_BASE: &str = "DropItem";
+pub const PROCEDURES: &str = "DeathProcedures";
+pub const RETRY_CELLS: [&str; 2] = ["PickedUp", "LifeDepleted"];
+pub const CELL_COST: u64 = 256;
+pub const OPENED: &str = "IsTreasureBoxOpen.";
+pub const MADE: f32 = 2.0;
+pub const COUNT_FROM: f32 = 3.0;
+pub const GAME_BOOL: &str = "HoldGameDataGetBoolSimple";
+pub const HIDE_DEPTH: f32 = 4.0;
+pub const LEDGE_DEPTH: f32 = 0.3;
+pub const HIDDEN_SCALE: f32 = 0.05;
+pub const FAR_DEPTH: f32 = 50.0;
+pub const SAVED_KIND: &str = "Gems";
+pub const CLEAR_ROW: &str = "OOTRR_TimedGems_Clear";
+pub const LEAVE_ROW: &str = "OOTRR_TimedGems_Leave";
+pub const COUNTING: &str = "EventQueryMiniGameTimerIsCounting";
+pub const TIME_OVER: &str = "EventQueryMiniGameTimeOver";
+pub const BOOT: f32 = 60.0;
+pub const TIDY: f32 = 120.0;
+pub const EXIT_ACTOR: &str = "FieldAndDungeonEntranceEventRequestActor";
+pub const EXIT_KEY: &str = "FirstEventName";
+pub const EXIT_EVENT: &str = "Dm_SY_BancChangeGo";
+pub const EXIT_FLOW: &str = "Dm_SY_BancChangeGo";
+pub const EXIT_ENTRY: &str = "EntryPoint0";
+pub const EXIT_ARGS: [&str; 5] = ["NextBanc", "NextStartPos", "BootEventName", "IsCheckAir", "NextStartPosAir"];
+pub const LEAVE_ANALYZED: &str = "Dm_SY_BancChangeGo_RunningRace_02";
+pub const SUB_LIST: &str = "SubFlowList";
+pub const WARP_FLOW: &str = "Event/EventFlow/SubEvent_GetSwordBigGoron.bfevfl.zs";
+pub const WARP_ENTRY: &str = "SubEvent_TimerCheck_Warp";
+pub const RACE_STEP: &str = "SubEvent_RunningRace_IsTimerCountingStep";
+pub const BOOL_EXP: &str = "EventQueryIsGameDataBoolExp";
+pub const DATA_ACTOR: &str = "GameDataActor";
+pub const TIMER_FREE: [&str; 1] = ["KokiriForest_Child"];
+pub const WELL: &str = "BottomOfTheWell";
+pub const CHILD_ONLY: [&str; 1] = [WELL];
+pub const WELL_DOOR: u64 = 7911116756657126665;
+pub const WELL_MODULE: &str = "Logic/Module/BottomOfTheWell_Level_Room_02_Prefab/BottomOfTheWell_Level_Room_02_Prefab_7ec0.logic.module.ain";
+pub const WELL_LOCK: &str = "DungeonSwitchShutterWithLockSet_3b94_42d5";
+pub const EXITS: [(&str, &str); 2] = [(EXIT_EVENT, EXIT_ENTRY), ("Dm_SY_BancChangeGo_KakarikoVillage", "Dm_SY_BancChangeGo_KakarikoVillage")];
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Guard {
+    None,
+    Cage { at: [f32; 3], half: f32 },
+    Wall { a: [f32; 3], b: [f32; 3] },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Reward {
+    Chest,
+    Door(Door),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Room {
+    pub id: u8,
+    pub name: &'static str,
+    pub map: &'static str,
+    pub switch: [f32; 3],
+    pub switch_rotate: [f32; 3],
+    pub gems: &'static [[f32; 3]],
+    pub spare: &'static [[f32; 3]],
+    pub counter: [f32; 3],
+    pub seconds: f32,
+    pub guard: Guard,
+    pub chest: Option<u64>,
+    pub room: Option<i32>,
+    pub reward: Reward,
+    pub hide: f32,
+    pub shrink: f32,
+}
+
+pub const ROOMS: [Room; 2] = [Room {
+    id: 1,
+    name: "the Kokiri Sword chest at the end of the boulder maze",
+    map: "KokiriForest_Child",
+    switch: [-81.44, 118.74, 19.26],
+    switch_rotate: [0.0, -0.787, 0.0],
+    gems: &[[-87.39, 119.87, 16.41], [-85.71, 119.15, 29.51], [-86.27, 119.15, 38.08], [-77.33, 119.15, 30.01], [-88.09, 128.34, 55.2]],
+    spare: &[[-83.72, 119.28, 31.71], [-76.07, 119.15, 36.68]],
+    counter: [-80.45, 121.82, 35.5],
+    seconds: 20.0,
+    guard: Guard::None,
+    chest: Some(KOKIRI_SWORD_CHEST),
+    room: None,
+    reward: Reward::Chest,
+    hide: LEDGE_DEPTH,
+    shrink: HIDDEN_SCALE,
+}, Room {
+    id: 2,
+    name: "the Bottom of the Well door from the Beamos room to the Like Like room",
+    map: WELL,
+    switch: [28.6, 100.0, -36.1],
+    switch_rotate: [0.0, 0.0, 0.0],
+    gems: &[[33.0, 100.6, -26.0], [32.2, 100.6, -33.6], [27.0, 100.6, -35.4], [23.6, 100.6, -30.5], [31.4, 100.6, -24.6]],
+    spare: &[],
+    counter: [26.3, 100.0, -23.5],
+    seconds: 20.0,
+    guard: Guard::None,
+    chest: None,
+    room: Some(6),
+    reward: Reward::Door(Door { shutter: WELL_DOOR, module: WELL_MODULE, instance: WELL_LOCK, lock: Lock::MinusZ, yaw: std::f32::consts::PI }),
+    hide: HIDE_DEPTH,
+    shrink: 1.0,
+}];
+
+pub fn marks(r: &Room, all: bool) -> Vec<[f32; 3]> {
+    let mut v: Vec<[f32; 3]> = r.gems.to_vec();
+    if all {
+        v.extend_from_slice(r.spare);
+    }
+    v
+}
+
+pub fn file(r: &Room, kind: &str) -> String {
+    let dir: &str = r.map.split('_').next().unwrap_or(r.map);
+    format!("Banc/{dir}/{}_{kind}.bcett.byml.zs", r.map)
+}
+
+pub fn seconds(r: &Room) -> f32 {
+    r.seconds.clamp(LEAST, MOST)
+}
+
+pub fn frames(r: &Room) -> i32 {
+    (seconds(r) * FPS).round() as i32
+}
+
+pub fn start_row(r: &Room) -> String {
+    format!("OOTRR_TimedGems_Start_{}", frames(r))
+}
+
+pub fn no_bake(g: &str) -> String {
+    if g.ends_with(NO_BAKE) { g.to_string() } else { format!("{g}{NO_BAKE}") }
+}
+
+pub fn yaw_of(a: [f32; 3], b: [f32; 3]) -> f32 {
+    (-(b[2] - a[2])).atan2(b[0] - a[0])
+}
+
+pub fn wall_panels(a: [f32; 3], b: [f32; 3]) -> Vec<([f32; 3], f32)> {
+    let len: f32 = ((b[0] - a[0]).powi(2) + (b[2] - a[2]).powi(2)).sqrt();
+    let n: usize = ((len / PANEL_WIDTH).ceil() as usize).max(1);
+    let yaw: f32 = yaw_of(a, b);
+    let floor: f32 = a[1].min(b[1]);
+    let mut out: Vec<([f32; 3], f32)> = Vec::new();
+    for row in 0..ROWS {
+        let y: f32 = floor + PANEL_HALF + row as f32 * 2.0 * PANEL_HALF;
+        for i in 0..n {
+            let t: f32 = (i as f32 + 0.5) / n as f32;
+            out.push(([a[0] + (b[0] - a[0]) * t, y, a[2] + (b[2] - a[2]) * t], yaw));
+        }
+    }
+    out
+}
+
+pub fn corners(at: [f32; 3], half: f32) -> [[f32; 3]; 4] {
+    [[at[0] - half, at[1], at[2] - half], [at[0] + half, at[1], at[2] - half], [at[0] + half, at[1], at[2] + half], [at[0] - half, at[1], at[2] + half]]
+}
+
+pub fn panels(g: &Guard) -> Vec<([f32; 3], f32)> {
+    match g {
+        Guard::None => Vec::new(),
+        Guard::Wall { a, b } => wall_panels(*a, *b),
+        Guard::Cage { at, half } => {
+            let c: [[f32; 3]; 4] = corners(*at, *half);
+            (0..4).flat_map(|i| wall_panels(c[i], c[(i + 1) % 4])).collect()
+        }
+    }
+}
+
+pub fn depth(r: &Room) -> f32 {
+    r.hide
+}
+
+pub fn shrink(r: &Room) -> f32 {
+    r.shrink
+}
+
+pub fn hidden(r: &Room, chest_at: Option<[f32; 3]>, d: f32) -> [f32; 3] {
+    match chest_at {
+        Some(c) => [c[0], c[1] - d, c[2]],
+        None => {
+            let low: f32 = r.gems.iter().chain(r.spare.iter()).map(|g| g[1]).fold(r.switch[1].min(r.counter[1]), f32::min);
+            [r.counter[0], low - FAR_DEPTH.max(d), r.counter[2]]
+        }
+    }
+}
+
+pub fn gate_of(r: &Room, chest_at: Option<[f32; 3]>, d: f32) -> ([f32; 3], f32) {
+    match r.reward {
+        Reward::Door(g) => (r.counter, g.yaw),
+        Reward::Chest => {
+            let at: [f32; 3] = hidden(r, chest_at, d);
+            (at, yaw_of(at, r.switch) + std::f32::consts::FRAC_PI_2)
+        }
+    }
+}
+
+pub fn view_of(at: [f32; 3], yaw: f32) -> [f32; 3] {
+    let (s, c): (f32, f32) = yaw.sin_cos();
+    [at[0] + VIEW_AHEAD * s, at[1] + VIEW_UP, at[2] + VIEW_AHEAD * c]
+}
+
+pub fn active(r: &Room, entrances: Shuffle) -> bool {
+    TIMER_FREE.contains(&r.map) || (CHILD_ONLY.contains(&r.map) && entrances == Shuffle::Off)
+}
+
+pub fn rooms_for(entrances: Shuffle) -> Vec<Room> {
+    ROOMS.iter().filter(|r| active(r, entrances)).copied().collect()
+}
+
+pub fn shuffle_note(entrances: Shuffle) -> Option<String> {
+    let off: Vec<&str> = ROOMS.iter().filter(|r| !active(r, entrances)).map(|r| r.name).collect();
+    if off.is_empty() {
+        return None;
+    }
+    Some(format!("Timed silver rupees: with shuffled entrances an adult can reach a child-only dungeon with a trade countdown running, so these rooms are left out: {}.", off.join(", ")))
+}
+
+pub fn check(rooms: &[Room]) -> Res<()> {
+    let mut seen: Vec<u8> = Vec::new();
+    for r in rooms {
+        if seen.contains(&r.id) {
+            return Err(E::Msg(format!("timed gems: room {} is listed twice", r.id)));
+        }
+        seen.push(r.id);
+        if !(LEAST..=MOST).contains(&r.seconds) {
+            return Err(E::Msg(format!("timed gems: room {} gives {} s, outside {LEAST} to {MOST}", r.id, r.seconds)));
+        }
+        if !(FEWEST..=COUNTER_HOLDS).contains(&r.gems.len()) {
+            return Err(E::Msg(format!("timed gems: room {} has {} silver rupees, outside {FEWEST} to {COUNTER_HOLDS}, the most a counter holds", r.id, r.gems.len())));
+        }
+        if let Guard::Cage { half, .. } = r.guard {
+            if half <= 0.0 {
+                return Err(E::Msg(format!("timed gems: room {} has an empty cage", r.id)));
+            }
+        }
+        if !TIMER_FREE.contains(&r.map) && !CHILD_ONLY.contains(&r.map) {
+            return Err(E::Msg(format!("timed gems: room {} is in {}, where the game's one minigame timer may already be running (a trade or race countdown). Only maps in TIMER_FREE or CHILD_ONLY take a room", r.id, r.map)));
+        }
+        if let Reward::Door(d) = r.reward {
+            if r.chest.is_some() {
+                return Err(E::Msg(format!("timed gems: room {} opens a door and also hides a chest. A room gates one or the other", r.id)));
+            }
+            if r.room.is_none() || crate::difficulty::gems_door::graph_of(d.module).is_none() {
+                return Err(E::Msg(format!("timed gems: door room {} needs its dungeon room and the door's room module", r.id)));
+            }
+        }
+        if r.guard == Guard::None && r.chest.is_none() && r.reward == Reward::Chest {
+            return Err(E::Msg(format!("timed gems: room {} guards nothing", r.id)));
+        }
+    }
+    Ok(())
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Plan {
+    pub module: String,
+    pub graph: String,
+    pub switch: String,
+    pub counter: String,
+    pub gems: Vec<String>,
+    pub panels: Vec<String>,
+    pub start: String,
+    pub stop: String,
+    pub chest: Option<(String, String, String, String)>,
+    pub opened: Option<String>,
+    pub saved: String,
+    pub clear: String,
+}
+
+pub fn names(r: &Room, chest_kind: Option<&str>, n: usize) -> Plan {
+    let mut taken: Vec<String> = Vec::new();
+    let mut take = |kind: &str, what: String| -> String {
+        let id: String = id_for(kind, &format!("{SEED} room {} {what}", r.id), &taken);
+        taken.push(id.clone());
+        id
+    };
+    let switch: String = take(SWITCH, "switch".to_string());
+    let counter: String = take(COUNTER, "counter".to_string());
+    let gems: Vec<String> = (0..n).map(|i| take(TOKEN, format!("gem {i}"))).collect();
+    let panels: Vec<String> = (0..panels(&r.guard).len()).map(|i| take(PANEL, format!("panel {i}"))).collect();
+    let start: String = take(REQUEST, "timer start".to_string());
+    let stop: String = take(REQUEST, "timer stop".to_string());
+    let chest: Option<(String, String, String, String)> = chest_kind.map(|k| (take(k, "chest".to_string()), take(REQUEST, "appear".to_string()), take(ANCHOR, "appear spot".to_string()), take(ANCHOR, "appear view".to_string())));
+    let clear: String = take(REQUEST, "timer clear".to_string());
+    let tag: u32 = murmur3_32(format!("{SEED} room {} module", r.id).as_bytes(), 0) & 0xffff;
+    let name: String = format!("{PREFIX}{:02}_{tag:04x}", r.id);
+    let opened: Option<String> = r.chest.filter(|_| chest.is_some()).map(|h| format!("{OPENED}{h}"));
+    let saved: String = saved_flags::name(SAVED_KIND, r.map, u64::from(r.id));
+    Plan { module: format!("Logic/Module/{PREFIX}{:02}/{name}.logic.module.ain", r.id), graph: format!("Logic/{name}.logic.module.ainb"), switch, counter, gems, panels, start, stop, chest, opened, saved, clear }
+}
+
+fn reference(src: u64, dst: u64) -> Node {
+    let mut l: Node = Node::Map(Vec::new());
+    l.set("Dst", Node::U64(dst));
+    l.set("Gyaml", Node::Str("Reference".to_string()));
+    l.set("Name", Node::Str("Reference".to_string()));
+    l.set("Src", Node::U64(src));
+    l
+}
+
+fn dynamic(r: &Room, extra: Vec<(String, Node)>) -> Option<Node> {
+    let mut d: Vec<(String, Node)> = extra;
+    if let Some(i) = r.room {
+        d.push((ROOM_KEY.to_string(), Node::I32(i)));
+    }
+    if d.is_empty() { None } else { Some(Node::Map(d)) }
+}
+
+fn in_room(n: &mut Node, r: &Room) {
+    if let Some(d) = dynamic(r, Vec::new()) {
+        n.set("Dynamic", d);
+    }
+}
+
+fn request(h: u64, at: [f32; 3], event: &str, r: &Room) -> Node {
+    let mut n: Node = actor(REQUEST, h, at, euler(0.0, 0.0));
+    if let Some(d) = dynamic(r, vec![(REQUEST_KEY.to_string(), Node::Str(event.to_string()))]) {
+        n.set("Dynamic", d);
+    }
+    n
+}
+
+fn anchor(h: u64, at: [f32; 3], rot: [f32; 3], name: &str) -> Node {
+    let mut n: Node = actor(ANCHOR, h, at, rot);
+    n.set("Name", Node::Str(name.to_string()));
+    n
+}
+
+pub fn take_chest(ys: &mut Byml, yd: &mut Byml, h: u64) -> Res<bool> {
+    let moved: bool = match list(ys, "Actors")?.iter().position(|a| hash_of(a) == Some(h)) {
+        Some(_) => false,
+        None => {
+            let acts: &mut Vec<Node> = list(yd, "Actors")?;
+            let i: usize = acts.iter().position(|a| hash_of(a) == Some(h)).ok_or_else(|| E::Msg(format!("timed gems: chest {h} is in neither map file")))?;
+            let n: Node = acts.remove(i);
+            list(ys, "Actors")?.push(n);
+            true
+        }
+    };
+    let n: &mut Node = list(ys, "Actors")?.iter_mut().find(|a| hash_of(a) == Some(h)).ok_or(E::Format("timed gems: the chest vanished"))?;
+    let g: String = no_bake(text(n, "Gyaml"));
+    n.set("Gyaml", Node::Str(g));
+    Ok(moved)
+}
+
+pub fn place(ys: &mut Byml, yd: &mut Byml, raws: &[&[u8]], r: &Room, linked: bool, all: bool) -> Res<(Plan, bool)> {
+    let gs: Vec<[f32; 3]> = marks(r, all);
+    let moved: bool = match r.chest {
+        Some(h) => take_chest(ys, yd, h)?,
+        None => false,
+    };
+    let chest: Option<Node> = r.chest.and_then(|h| list(ys, "Actors").ok()?.iter().find(|a| hash_of(a) == Some(h)).cloned());
+    let chest_kind: Option<String> = chest.as_ref().map(|n| text(n, "Gyaml").to_string());
+    let plan: Plan = names(r, chest_kind.as_deref(), gs.len());
+    let mut used: Vec<u64> = list(ys, "Actors")?.iter().filter_map(hash_of).collect();
+    used.extend(list(yd, "Actors")?.iter().filter_map(hash_of));
+    let mut next = |what: String| -> u64 {
+        let mut h: u64 = fresh(raws, &format!("{SEED} room {} {what} hash", r.id));
+        while used.contains(&h) {
+            h = h.wrapping_add(1);
+        }
+        used.push(h);
+        h
+    };
+    let switch_h: u64 = next("switch".to_string());
+    let counter_h: u64 = next("counter".to_string());
+    let gem_hs: Vec<u64> = (0..gs.len()).map(|i| next(format!("gem {i}"))).collect();
+    let spots: Vec<([f32; 3], f32)> = panels(&r.guard);
+    let panel_hs: Vec<u64> = (0..spots.len()).map(|i| next(format!("panel {i}"))).collect();
+    let start_h: u64 = next("timer start".to_string());
+    let stop_h: u64 = next("timer stop".to_string());
+    let mut acts: Vec<Node> = Vec::new();
+    let mut sw: Node = actor(SWITCH, switch_h, r.switch, r.switch_rotate);
+    if let Some(d) = dynamic(r, vec![(CLOCK_KEY.to_string(), Node::F32(seconds(r)))]) {
+        sw.set("Dynamic", d);
+    }
+    acts.push(sw);
+    let chest_at: Option<[f32; 3]> = chest.as_ref().and_then(|c| vec3(c, "Translate"));
+    let (gate_at, towards): ([f32; 3], f32) = gate_of(r, chest_at, depth(r));
+    let mut counter: Node = actor(COUNTER, counter_h, gate_at, euler(0.0, towards));
+    in_room(&mut counter, r);
+    if r.reward == Reward::Chest && shrink(r) < 1.0 {
+        counter.set("Scale", floats([shrink(r); 3]));
+    }
+    if linked {
+        counter.set("Links", Node::Arr(gem_hs.iter().map(|h| reference(counter_h, *h)).collect()));
+    }
+    acts.push(counter);
+    for (i, h) in gem_hs.iter().enumerate() {
+        let mut g: Node = actor(TOKEN, *h, gs[i], euler(0.0, 0.0));
+        in_room(&mut g, r);
+        acts.push(g);
+    }
+    for (i, h) in panel_hs.iter().enumerate() {
+        let (at, turned): ([f32; 3], f32) = spots[i];
+        let mut p: Node = actor(PANEL, *h, at, euler(0.0, turned));
+        in_room(&mut p, r);
+        acts.push(p);
+    }
+    acts.push(request(start_h, r.switch, &start_row(r), r));
+    acts.push(request(stop_h, r.switch, STOP_ROW, r));
+    let mut refs: Vec<Node> = vec![link(&plan.switch, switch_h), link(&plan.counter, counter_h)];
+    refs.extend(plan.gems.iter().zip(gem_hs.iter()).map(|(id, h)| link(id, *h)));
+    refs.extend(plan.panels.iter().zip(panel_hs.iter()).map(|(id, h)| link(id, *h)));
+    refs.push(link(&plan.start, start_h));
+    refs.push(link(&plan.stop, stop_h));
+    let mut all: Vec<u64> = vec![switch_h, counter_h, start_h, stop_h];
+    all.extend(gem_hs.iter().copied());
+    all.extend(panel_hs.iter().copied());
+    if let (Some((chest_id, appear_id, spot_id, view_id)), Some(h), Some(c)) = (&plan.chest, r.chest, &chest) {
+        let at: [f32; 3] = vec3(c, "Translate").ok_or(E::Format("timed gems: the chest has no position"))?;
+        let rot: [f32; 3] = vec3(c, "Rotate").unwrap_or([0.0; 3]);
+        let appear_h: u64 = next("appear".to_string());
+        let spot_h: u64 = next("appear spot".to_string());
+        let view_h: u64 = next("appear view".to_string());
+        let mut req: Node = request(appear_h, at, APPEAR_EVENT, r);
+        req.set("Links", Node::Arr(vec![reference(appear_h, view_h), reference(appear_h, h), reference(appear_h, spot_h)]));
+        acts.push(req);
+        acts.push(anchor(spot_h, at, rot, APPEAR_SPOT));
+        acts.push(anchor(view_h, view_of(at, rot[1]), [VIEW_PITCH, rot[1], 0.0], APPEAR_VIEW));
+        refs.push(link(chest_id, h));
+        refs.push(link(appear_id, appear_h));
+        refs.push(link(spot_id, spot_h));
+        refs.push(link(view_id, view_h));
+        all.extend([h, appear_h, spot_h, view_h]);
+    }
+    let clear_h: u64 = next("timer clear".to_string());
+    acts.push(request(clear_h, r.switch, CLEAR_ROW, r));
+    refs.push(link(&plan.clear, clear_h));
+    all.push(clear_h);
+    list(ys, "Actors")?.extend(acts);
+    all.sort();
+    for name in crate::difficulty::gates::SHARED {
+        if ys.root.get(name).is_some() {
+            list(ys, name)?.push(Node::Arr(all.iter().map(|h| Node::U64(*h)).collect()));
+        }
+    }
+    let group: u64 = fresh(raws, &format!("{SEED} room {} group", r.id));
+    let mut n: Node = Node::Map(Vec::new());
+    n.set("Hash", Node::U64(group));
+    n.set("Logic", Node::Str(plan.module.clone()));
+    n.set("References", Node::Arr(refs));
+    let gs: &mut Vec<Node> = list(ys, "AiGroups")?;
+    let i: usize = gs.iter().position(|x| hash_of(x).is_some_and(|v| v > group)).unwrap_or(gs.len());
+    gs.insert(i, n);
+    Ok((plan, moved))
+}
+
+fn bytes(v: u32) -> Vec<u8> {
+    v.to_le_bytes().to_vec()
+}
+
+fn src<'a>(s: Spec<'a>, name: &'a str, from: Option<(usize, i16)>, idle: u32) -> Spec<'a> {
+    match from {
+        Some((at, out)) => s.linked(BOOL, name, at, out),
+        None => s.idle(BOOL, name, bytes(idle)),
+    }
+}
+
+fn simple(a: &mut Ainb, id: &str, create: Option<(usize, i16)>, delete: Option<(usize, i16)>, respawn: Option<(usize, i16)>) -> Res<usize> {
+    let n: Vec<u8> = bytes(a.pool.add(id));
+    let seed: String = format!("{SEED} {id}");
+    let mut s: Spec = Spec::node(NODE, &seed).prop(STR, NAME, n);
+    s = src(s, CREATE, create, 1);
+    s = src(s, DELETE, delete, 0);
+    s = src(s, RESPAWN, respawn, 0);
+    s = if delete.is_some() { s.out(BOOL, "Dead") } else { s.spare(BOOL, "Dead") };
+    s = s.spare(BOOL, "Logic_Alive");
+    s.role = QUERY;
+    a.add_node(&s)
+}
+
+fn requester(a: &mut Ainb, id: &str, trigger: (usize, i16), read: bool) -> Res<usize> {
+    let n: Vec<u8> = bytes(a.pool.add(id));
+    let seed: String = format!("{SEED} {id} request");
+    let mut s: Spec = Spec::node(REQUEST_NODE, &seed)
+        .prop(STR, NAME, n)
+        .linked(BOOL, "EventRequestTrigger", trigger.0, trigger.1)
+        .idle(BOOL, CREATE, bytes(1))
+        .idle(BOOL, DELETE, bytes(0))
+        .idle(BOOL, RESPAWN, bytes(0))
+        .spare(BOOL, "Dead");
+    s = if read { s.out(BOOL, "EventBool") } else { s.spare(BOOL, "EventBool") };
+    s = s.spare(BOOL, "EventBoolEX1").spare(BOOL, "EventBoolEX2").spare(BOOL, "EventFinish").spare(BOOL, "Logic_Alive");
+    s.role = QUERY;
+    a.add_node(&s)
+}
+
+fn delay(a: &mut Ainb, seed: &str, from: usize, at: i16, frames: f32) -> Res<usize> {
+    let mut s: Spec = Spec::node(DELAY, seed)
+        .prop(BOOL, "NoEventPause", bytes(0))
+        .idle(INT, "DelayBoolValue", bytes(1))
+        .linked(BOOL, "Bool", from, at)
+        .constant(F32, "Frame", frames.to_le_bytes().to_vec())
+        .out(BOOL, "Bool");
+    s.role = QUERY;
+    a.add_node(&s)
+}
+
+fn flag(a: &mut Ainb, name: &str) -> Res<usize> {
+    let mut s: Spec = Spec::node(GAME_BOOL, name).idle(INT, "GameDataArrayIndex", (-1i32).to_le_bytes().to_vec()).constant(STR, "GameDataNameBool", bytes(a.pool.add(name))).out(BOOL, "Bool");
+    s.role = QUERY;
+    a.add_node(&s)
+}
+
+pub fn one_input(a: &mut Ainb, name: &str, seed: &str, from: usize, at: i16) -> Res<usize> {
+    let mut s: Spec = Spec::node(name, seed).linked(BOOL, "BoolMulti", from, at).idle(BOOL, "UpdateOnce", bytes(0)).out(BOOL, "False").out(BOOL, "True");
+    s.role = QUERY;
+    a.add_node(&s)
+}
+
+pub fn wire(a: &mut Ainb, p: &Plan) -> Res<usize> {
+    let mut ids: Vec<&String> = vec![&p.switch, &p.counter, &p.start, &p.stop, &p.clear];
+    ids.extend(p.gems.iter());
+    ids.extend(p.panels.iter());
+    if let Some((c, q, s, v)) = &p.chest {
+        ids.extend([c, q, s, v]);
+    }
+    for id in ids {
+        if (0..a.els.len()).any(|i| a.prop_str(i, NAME) == Some(id.as_str())) {
+            return Err(E::Msg(format!("timed gems: the graph already has a node named {id}")));
+        }
+    }
+    let before: usize = a.els.len();
+    let opened: Option<usize> = match &p.opened {
+        Some(f) => Some(flag(a, f)?),
+        None => None,
+    };
+    let saved: usize = saved_flags::logic_get(a, &p.saved, &format!("{SEED} {} saved", p.counter))?;
+    let prior: (usize, u16) = match opened {
+        Some(o) => (multi_node(a, OR, &format!("{SEED} {} prior", p.counter), &[(o, 0), (saved, 0)])?, 1),
+        None => (saved, 0),
+    };
+    let sw_name: Vec<u8> = bytes(a.pool.add(&p.switch));
+    let seed_s: String = format!("{SEED} {} node", p.switch);
+    let mut sw: Spec = Spec::node(SWITCH_NODE, &seed_s).prop(STR, NAME, sw_name);
+    sw = sw.linked(BOOL, "BootUp", prior.0, prior.1 as i16);
+    sw = sw
+        .idle(BOOL, "ForceTrunOff", bytes(0))
+        .idle(BOOL, CREATE, bytes(1))
+        .idle(BOOL, DELETE, bytes(0))
+        .idle(BOOL, RESPAWN, bytes(0))
+        .spare(BOOL, "Dead")
+        .spare(BOOL, "Logic_Alive")
+        .out(BOOL, "OffState")
+        .out(BOOL, "OnState");
+    sw.role = QUERY;
+    let sw_at: usize = a.add_node(&sw)?;
+    let ever: usize = one_input(a, LATCH, &format!("{SEED} {} ever", p.switch), sw_at, ON)?;
+    let made: usize = delay(a, &format!("{SEED} {} made", p.counter), sw_at, ON, MADE)?;
+    let fresh: usize = one_input(a, PULSE, &format!("{SEED} {} fresh", p.counter), made, 0)?;
+    let counting: usize = delay(a, &format!("{SEED} {} counting", p.counter), sw_at, ON, COUNT_FROM)?;
+    let started: usize = delay(a, &format!("{SEED} {} reveal", p.counter), sw_at, ON, COUNT_FROM + REVEAL)?;
+    let reveal: usize = one_input(a, OR, &format!("{SEED} {} unrevealed", p.counter), started, 0)?;
+    let popped: usize = multi_node(a, AND, &format!("{SEED} {} popped", p.counter), &[(sw_at, OFF), (ever, 1)])?;
+    let counter_name: Vec<u8> = bytes(a.pool.add(&p.counter));
+    let seed_c: String = format!("{SEED} {} counter", p.counter);
+    let mut c: Spec = Spec::node(COUNTER_NODE, &seed_c).prop(STR, NAME, counter_name).constant(BOOL, "Effect", bytes(0)).constant(BOOL, "FirstTime", bytes(0));
+    c = c.linked(BOOL, CREATE, made, 0).linked(BOOL, DELETE, popped, 1).linked(BOOL, RESPAWN, fresh, 1);
+    c = c.linked(BOOL, "Start", counting, 0).linked(BOOL, "TokenVisible", reveal, 0).idle(BOOL, "Vanish", bytes(0));
+    c = c.spare(INT, "RupeeRemain").spare(BOOL, "AllGet").spare(BOOL, "Dead").spare(BOOL, "FirstGet").spare(BOOL, "Logic_Alive");
+    c.role = QUERY;
+    let counter_at: usize = a.add_node(&c)?;
+    let revive: usize = delay(a, &format!("{SEED} {} revive", p.counter), sw_at, ON, REVIVE)?;
+    let again: usize = one_input(a, PULSE, &format!("{SEED} {} again", p.counter), revive, 0)?;
+    let settled: usize = delay(a, &format!("{SEED} {} settled", p.counter), sw_at, ON, SETTLE)?;
+    let mut gem_at: Vec<usize> = Vec::new();
+    for id in &p.gems {
+        gem_at.push(simple(a, id, Some((sw_at, ON)), Some((popped, 1)), Some((again, 1)))?);
+    }
+    let mut all: Vec<(usize, u16)> = vec![(settled, 0)];
+    all.extend(gem_at.iter().map(|&g| (g, 0)));
+    let taken: usize = multi_node(a, AND, &format!("{SEED} {} taken", p.counter), &all)?;
+    let won: usize = one_input(a, LATCH, &format!("{SEED} {} won", p.counter), taken, 1)?;
+    let ends: Vec<(usize, u16)> = vec![(won, 1), prior];
+    let finished: usize = multi_node(a, OR, &format!("{SEED} {} finished", p.counter), &ends)?;
+    let live: usize = multi_node(a, AND, &format!("{SEED} {} live", p.counter), &[(sw_at, ON as u16), (finished, 0)])?;
+    let reset: usize = multi_node(a, AND, &format!("{SEED} {} reset", p.counter), &[(sw_at, OFF), (finished, 0), (ever, 1)])?;
+    let done: usize = multi_node(a, OR, &format!("{SEED} {} done", p.counter), &[(won, 1), (reset, 1)])?;
+    let renew: usize = multi_node(a, AND, &format!("{SEED} {} renew", p.counter), &[(again, 1), (finished, 0)])?;
+    let shown_gems: usize = multi_node(a, AND, &format!("{SEED} {} shown gems", p.counter), &[(sw_at, ON as u16), (finished, 0)])?;
+    let create_name: u32 = a.pool.add(CREATE);
+    let respawn_name: u32 = a.pool.add(RESPAWN);
+    let born: usize = multi_node(a, AND, &format!("{SEED} {} born", p.counter), &[(made, 0), (finished, 0)])?;
+    let cc: usize = a.find_in(counter_at, BOOL, CREATE).ok_or(E::Format("timed gems: the counter has no create input"))?;
+    rewire(a, counter_at, cc, made as i16, create_name, born, 1)?;
+    for &g in &gem_at {
+        let gc: usize = a.find_in(g, BOOL, CREATE).ok_or(E::Format("timed gems: a rupee has no create input"))?;
+        rewire(a, g, gc, sw_at as i16, create_name, shown_gems, 1)?;
+        let gr: usize = a.find_in(g, BOOL, RESPAWN).ok_or(E::Format("timed gems: a rupee has no respawn input"))?;
+        rewire(a, g, gr, again as i16, respawn_name, renew, 1)?;
+    }
+    let delete_name: u32 = a.pool.add(DELETE);
+    let tidy: usize = delay(a, &format!("{SEED} {} tidy", p.counter), won, 1, TIDY)?;
+    let gone: usize = multi_node(a, OR, &format!("{SEED} {} gone", p.counter), &[(popped, 1), (tidy, 0)])?;
+    for &g in &gem_at {
+        let gd: usize = a.find_in(g, BOOL, DELETE).ok_or(E::Format("timed gems: a rupee has no delete input"))?;
+        rewire(a, g, gd, popped as i16, delete_name, gone, 1)?;
+    }
+    let g: usize = a.find_in(sw_at, BOOL, "BootUp").ok_or(E::Format("timed gems: the switch has no BootUp input"))?;
+    let boot: u32 = a.pool.add("BootUp");
+    rewire(a, sw_at, g, prior.0 as i16, boot, finished, 1)?;
+    requester(a, &p.start, (live, 1), false)?;
+    requester(a, &p.stop, (done, 1), false)?;
+    let alive: usize = multi_node(a, OR, &format!("{SEED} {} alive", p.counter), &[(sw_at, OFF), (sw_at, ON as u16)])?;
+    let boot: usize = delay(a, &format!("{SEED} {} boot", p.counter), alive, 1, BOOT)?;
+    requester(a, &p.clear, (boot, 0), false)?;
+    for id in &p.panels {
+        simple(a, id, None, Some((finished, 1)), None)?;
+    }
+    let mut keep: (usize, i16) = (won, 1);
+    if let Some((chest, appear, spot, view)) = &p.chest {
+        let q: usize = requester(a, appear, (won, 1), true)?;
+        let shown: usize = one_input(a, LATCH, &format!("{SEED} {chest} shown"), q, EVENT_BOOL)?;
+        keep = (shown, 1);
+        let here: Vec<(usize, u16)> = vec![(shown, 1), prior];
+        let present: usize = multi_node(a, OR, &format!("{SEED} {chest} present"), &here)?;
+        let n: Vec<u8> = bytes(a.pool.add(chest));
+        let seed_t: String = format!("{SEED} {chest} chest");
+        let mut t: Spec = Spec::node(CHEST_NODE, &seed_t)
+            .prop(STR, NAME, n)
+            .idle(BOOL, "isRepeatContents", bytes(0))
+            .linked(BOOL, "isSpawnAct", q, EVENT_BOOL)
+            .linked(BOOL, CREATE, present, 1)
+            .idle(BOOL, DELETE, bytes(0))
+            .idle(BOOL, RESPAWN, bytes(0))
+            .idle(BOOL, "SealAttentionSender", bytes(0))
+            .idle(BOOL, "Unlock", bytes(1))
+            .spare(BOOL, "CloseState")
+            .spare(BOOL, "Dead")
+            .spare(BOOL, "Logic_Alive")
+            .spare(BOOL, "OpenState");
+        t.role = QUERY;
+        a.add_node(&t)?;
+        simple(a, spot, None, None, None)?;
+        simple(a, view, None, None, None)?;
+    }
+    saved_flags::logic_set(a, &p.saved, &format!("{SEED} {} save", p.counter), keep.0, keep.1)?;
+    let bad: Vec<String> = audit(a);
+    if !bad.is_empty() {
+        return Err(E::Msg(format!("the timed gem graph no longer checks out: {}", bad.join(", "))));
+    }
+    Ok(a.els.len() - before)
+}
+
+fn pad_of(f: &Flow) -> Res<u16> {
+    f.entries.first().map(|e| e.pad).ok_or(E::Format("timed gems: the timer flow has no entries"))
+}
+
+fn timer_params(frames: i32) -> Cont {
+    Cont { items: vec![("IsCountDown".to_string(), Val::Bool(1)), ("TimerLimit".to_string(), Val::Int(frames))] }
+}
+
+fn cases(shown: u16, not: u16) -> Vec<Case> {
+    let mut v: Vec<Case> = vec![Case { val: 0, ev: shown }];
+    if not != NONE {
+        v.push(Case { val: 1, ev: not });
+    }
+    v
+}
+
+pub fn when_shown(f: &mut Flow, shown: u16, not: u16) -> Res<u16> {
+    let (a, over): (u16, u16) = query_slot(f, CHALLENGE, TIME_OVER)?;
+    let late: u16 = push(f, Ev::Switch { actor: a, query: over, cases: cases(shown, not), params: None })?;
+    let (b, on): (u16, u16) = query_slot(f, CHALLENGE, COUNTING)?;
+    push(f, Ev::Switch { actor: b, query: on, cases: cases(shown, late), params: None })
+}
+
+pub fn leave_row(exit: &str) -> String {
+    match exit.strip_prefix(EXIT_EVENT).and_then(|x| x.strip_prefix('_')) {
+        Some(tail) => format!("{LEAVE_ROW}_{tail}"),
+        None => LEAVE_ROW.to_string(),
+    }
+}
+
+pub fn exit_of(event: &str) -> Option<(&'static str, &'static str)> {
+    EXITS.iter().find(|(e, _)| *e == event).copied()
+}
+
+pub fn exits_in(y: &Byml) -> Vec<(&'static str, &'static str)> {
+    let l: &[Node] = y.root.get("Actors").and_then(|a| a.as_arr()).unwrap_or(&[]);
+    let mut out: Vec<(&'static str, &'static str)> = Vec::new();
+    for a in l.iter().filter(|a| text(a, "Gyaml") == EXIT_ACTOR) {
+        if let Some(x) = a.get("Dynamic").and_then(|d| d.get(EXIT_KEY)).and_then(|v| v.as_str()).and_then(exit_of) {
+            if !out.contains(&x) {
+                out.push(x);
+            }
+        }
+    }
+    out
+}
+
+pub fn timer_entries(f: &mut Flow, starts: &[(String, i32)], exits: &[(&str, &str)]) -> Res<usize> {
+    let pad: u16 = pad_of(f)?;
+    let loose: Vec<String> = unlisted_subs(f);
+    let mut n: usize = 0;
+    for (name, frames) in starts {
+        if f.entries.iter().any(|e| &e.name == name) {
+            continue;
+        }
+        let (a, set): (u16, u16) = action_slot(f, CHALLENGE, TIMER_SET)?;
+        let (_, show): (u16, u16) = action_slot(f, CHALLENGE, TIMER_SHOW)?;
+        let (_, go): (u16, u16) = action_slot(f, CHALLENGE, TIMER_START)?;
+        let at: u16 = idx(f.events.len())?;
+        push(f, Ev::Action { next: at + 1, actor: a, act: set, params: Some(timer_params(*frames)) })?;
+        push(f, Ev::Action { next: at + 2, actor: a, act: show, params: None })?;
+        push(f, Ev::Action { next: NONE, actor: a, act: go, params: None })?;
+        f.entries.push(FlowEntry { name: name.clone(), subs: Vec::new(), vars: Vec::new(), main: at, pad });
+        n += 1;
+    }
+    if !f.entries.iter().any(|e| e.name == STOP_ROW) {
+        let (a, stop): (u16, u16) = action_slot(f, CHALLENGE, TIMER_STOP)?;
+        let (_, hide): (u16, u16) = action_slot(f, CHALLENGE, TIMER_HIDE)?;
+        let at: u16 = idx(f.events.len())?;
+        push(f, Ev::Action { next: at + 1, actor: a, act: stop, params: None })?;
+        push(f, Ev::Action { next: NONE, actor: a, act: hide, params: None })?;
+        f.entries.push(FlowEntry { name: STOP_ROW.to_string(), subs: Vec::new(), vars: Vec::new(), main: at, pad });
+        n += 1;
+    }
+    if !f.entries.iter().any(|e| e.name == CLEAR_ROW) {
+        let stop: u16 = f.entries.iter().find(|e| e.name == STOP_ROW).map(|e| e.main).ok_or(E::Format("timed gems: the timer flow lost its stop entry"))?;
+        let at: u16 = when_shown(f, stop, NONE)?;
+        f.entries.push(FlowEntry { name: CLEAR_ROW.to_string(), subs: Vec::new(), vars: Vec::new(), main: at, pad });
+        n += 1;
+    }
+    for (exit, entry) in exits {
+        let row: String = leave_row(exit);
+        if f.entries.iter().any(|e| e.name == row) {
+            continue;
+        }
+        let args: Cont = Cont { items: EXIT_ARGS.iter().map(|k| (k.to_string(), Val::Arg(k.to_string()))).collect() };
+        let go: u16 = push(f, Ev::Sub { next: NONE, params: Some(args), flow: EXIT_FLOW.to_string(), entry: entry.to_string() })?;
+        let (a, stop): (u16, u16) = action_slot(f, CHALLENGE, TIMER_STOP)?;
+        let (_, hide): (u16, u16) = action_slot(f, CHALLENGE, TIMER_HIDE)?;
+        let h: u16 = push(f, Ev::Action { next: go, actor: a, act: hide, params: None })?;
+        let s: u16 = push(f, Ev::Action { next: h, actor: a, act: stop, params: None })?;
+        let at: u16 = when_shown(f, s, go)?;
+        f.entries.push(FlowEntry { name: row, subs: vec![go], vars: Vec::new(), main: at, pad });
+        n += 1;
+    }
+    if let Some(m) = sound(f).first() {
+        return Err(E::Msg(format!("timed gems: the timer flow is broken after the new entries, {m}")));
+    }
+    if let Some(m) = unlisted_subs(f).iter().find(|m| !loose.contains(m)) {
+        return Err(E::Msg(format!("timed gems: {m}. The game stops in such an entry")));
+    }
+    Ok(n)
+}
+
+pub fn leave_exits(y: &mut Byml) -> Res<usize> {
+    let mut n: usize = 0;
+    for a in list(y, "Actors")?.iter_mut().filter(|a| text(a, "Gyaml") == EXIT_ACTOR) {
+        let d: &mut Node = match a.get_mut("Dynamic") {
+            Some(d) => d,
+            None => continue,
+        };
+        if let Some((exit, _)) = d.get(EXIT_KEY).and_then(|v| v.as_str()).and_then(exit_of) {
+            d.set(EXIT_KEY, Node::Str(leave_row(exit)));
+            n += 1;
+        }
+    }
+    Ok(n)
+}
+
+pub fn unstopped(y: &Byml) -> Vec<String> {
+    let l: &[Node] = y.root.get("Actors").and_then(|a| a.as_arr()).unwrap_or(&[]);
+    let ours: Vec<String> = EXITS.iter().map(|(e, _)| leave_row(e)).collect();
+    l.iter().filter(|a| text(a, "Gyaml") == EXIT_ACTOR).map(|a| a.get("Dynamic").and_then(|d| d.get(EXIT_KEY)).and_then(|v| v.as_str()).unwrap_or("").to_string()).filter(|e| !ours.contains(e)).collect()
+}
+
+fn label_after(f: &Flow, at: u16, val: u32) -> Option<u16> {
+    match &f.events.get(at as usize)?.kind {
+        Ev::Switch { cases, .. } => cases.iter().find(|c| c.val == val).map(|c| c.ev),
+        _ => None,
+    }
+}
+
+fn reads_exp(f: &Flow, at: u16, name: &str) -> bool {
+    match &f.events.get(at as usize).map(|e| &e.kind) {
+        Some(Ev::Switch { actor, query, params: Some(p), .. }) => {
+            let who: Option<&crate::bfevfl::Actor> = f.actors.get(*actor as usize);
+            who.is_some_and(|w| w.name == DATA_ACTOR && w.queries.get(*query as usize).map(|q| q.as_str()) == Some(BOOL_EXP)) && p.items.iter().any(|(k, v)| k == "GameDataName" && *v == Val::Str(name.to_string()))
+        }
+        _ => false,
+    }
+}
+
+pub fn warp_check(f: &mut Flow) -> Res<usize> {
+    let loose: Vec<String> = unlisted_subs(f);
+    let main: u16 = f.entries.iter().find(|e| e.name == WARP_ENTRY).map(|e| e.main).ok_or(E::Format("timed gems: the warp check has no entry"))?;
+    let race: u16 = label_after(f, main, 1).ok_or(E::Format("timed gems: the warp check does not branch on the trade timer"))?;
+    if !reads_exp(f, race, RACE_STEP) {
+        return Err(E::Format("timed gems: the warp check's second test is not the running race, the game files differ"));
+    }
+    let end: u16 = label_after(f, race, 1).ok_or(E::Format("timed gems: the warp check has no way on without a race"))?;
+    match f.events.get(end as usize).map(|e| &e.kind) {
+        Some(Ev::Label { .. }) => {}
+        Some(Ev::Switch { .. }) => return Ok(0),
+        _ => return Err(E::Format("timed gems: the warp check does not end in a label without a race")),
+    }
+    let (a, stop): (u16, u16) = action_slot(f, CHALLENGE, TIMER_STOP)?;
+    let (_, hide): (u16, u16) = action_slot(f, CHALLENGE, TIMER_HIDE)?;
+    let h: u16 = push(f, Ev::Action { next: end, actor: a, act: hide, params: None })?;
+    let s: u16 = push(f, Ev::Action { next: h, actor: a, act: stop, params: None })?;
+    let (b, on): (u16, u16) = query_slot(f, CHALLENGE, COUNTING)?;
+    let gate: u16 = push(f, Ev::Switch { actor: b, query: on, cases: cases(s, end), params: None })?;
+    if let Some(Ev::Switch { cases, .. }) = f.events.get_mut(race as usize).map(|e| &mut e.kind) {
+        for c in cases.iter_mut().filter(|c| c.val == 1) {
+            c.ev = gate;
+        }
+    }
+    if let Some(m) = sound(f).first() {
+        return Err(E::Msg(format!("timed gems: the warp check is broken after the timer stop, {m}")));
+    }
+    if let Some(m) = unlisted_subs(f).iter().find(|m| !loose.contains(m)) {
+        return Err(E::Msg(format!("timed gems: {m}. The game stops in such an entry")));
+    }
+    Ok(1)
+}
+
+pub fn leave_rows(t: &mut Byml, g: &mut Byml, exits: &[(&str, &str)]) -> Res<usize> {
+    let have = |y: &Byml, row: &str| -> bool { y.root.as_arr().is_some_and(|l| l.iter().any(|r| text(r, ROW_ID) == row)) };
+    let mut n: usize = 0;
+    for (exit, _) in exits {
+        let row: String = leave_row(exit);
+        if !have(t, &row) {
+            n += add_rows(t, exit, &[(row.clone(), Some(row.clone()))])?;
+            let l: &mut Vec<Node> = t.root.as_arr_mut().ok_or(E::Format("timed gems: the event table is not a list"))?;
+            for r in l.iter_mut().filter(|r| text(r, ROW_ID) == row) {
+                r.set("FlowchartFileName", Node::Str(TIMER_CHART.to_string()));
+            }
+        }
+        if !have(g, &row) {
+            n += add_rows(g, LEAVE_ANALYZED, &[(row.clone(), None)])?;
+            let l: &mut Vec<Node> = g.root.as_arr_mut().ok_or(E::Format("timed gems: the analyzed table is not a list"))?;
+            for r in l.iter_mut().filter(|r| text(r, ROW_ID) == row) {
+                r.set(SUB_LIST, Node::Arr(vec![Node::Str(EXIT_FLOW.to_string())]));
+            }
+        }
+    }
+    Ok(n)
+}
+
+pub fn analyzed_rows(y: &mut Byml, names: &[String]) -> Res<usize> {
+    let have: Vec<String> = y.root.as_arr().map(|l| l.iter().map(|r| text(r, ROW_ID).to_string()).collect()).unwrap_or_default();
+    let rows: Vec<(String, Option<String>)> = names.iter().filter(|n| !have.contains(n)).map(|n| (n.clone(), None)).collect();
+    if rows.is_empty() {
+        return Ok(0);
+    }
+    add_rows(y, ANALYZED_TEMPLATE, &rows)
+}
+
+pub fn timer_rows(y: &mut Byml, names: &[String]) -> Res<usize> {
+    let have: Vec<String> = y.root.as_arr().map(|l| l.iter().map(|r| text(r, ROW_ID).to_string()).collect()).unwrap_or_default();
+    let rows: Vec<(String, Option<String>)> = names.iter().filter(|n| !have.contains(n)).map(|n| (n.clone(), Some(n.clone()))).collect();
+    if rows.is_empty() {
+        return Ok(0);
+    }
+    let n: usize = add_rows(y, TIMER_TEMPLATE, &rows)?;
+    let l: &mut Vec<Node> = y.root.as_arr_mut().ok_or(E::Format("timed gems: the event table is not a list"))?;
+    for r in l.iter_mut().filter(|r| rows.iter().any(|(id, _)| text(r, ROW_ID) == id)) {
+        r.set("FlowchartFileName", Node::Str(TIMER_CHART.to_string()));
+    }
+    Ok(n)
+}
+
+fn source(rf: &mut Romfs, have: Have, p: &str) -> Res<Vec<u8>> {
+    match have(p) {
+        Some(b) => Ok(b),
+        None => rf.read(p),
+    }
+}
+
+struct Loaded {
+    path: String,
+    z: Vec<u8>,
+    raw: Vec<u8>,
+    y: Byml,
+}
+
+fn load(rf: &mut Romfs, have: Have, path: &str) -> Res<Loaded> {
+    let z: Vec<u8> = source(rf, have, path)?;
+    let raw: Vec<u8> = rf.zs.decompress(&z)?;
+    let y: Byml = Byml::parse(&raw)?;
+    Ok(Loaded { path: path.to_string(), z, raw, y })
+}
+
+fn out_of(l: &Loaded) -> Res<Out> {
+    let b: Vec<u8> = l.y.write()?;
+    Ok(Out { path: l.path.clone(), old: l.raw.len(), new: b.len(), z: zs::compress_raw(&b, Some(dict_id(&l.z).unwrap_or(BANC_DICT)))? })
+}
+
+pub fn maps_of(rooms: &[Room]) -> Vec<&'static str> {
+    let mut maps: Vec<&str> = Vec::new();
+    for r in rooms {
+        if !maps.contains(&r.map) {
+            maps.push(r.map);
+        }
+    }
+    maps
+}
+
+pub fn stage(rf: &mut Romfs, have: Have, all: &[Room], entrances: Shuffle) -> Res<Vec<Out>> {
+    check(all)?;
+    let kept: Vec<Room> = all.iter().filter(|r| active(r, entrances)).copied().collect();
+    let rooms: &[Room] = &kept;
+    let mut outs: Vec<Out> = Vec::new();
+    let mut plans: Vec<Plan> = Vec::new();
+    let mut used: Vec<(&str, &str)> = Vec::new();
+    let mut doors: Vec<(u8, Door, String)> = Vec::new();
+    for map in maps_of(rooms) {
+        let mine: Vec<&Room> = rooms.iter().filter(|r| r.map == map).collect();
+        let mut s: Loaded = load(rf, have, &file(mine[0], "Static"))?;
+        let mut d: Loaded = load(rf, have, &file(mine[0], "Dynamic"))?;
+        let raw_s: Vec<u8> = s.raw.clone();
+        let raw_d: Vec<u8> = d.raw.clone();
+        let raws: [&[u8]; 2] = [&raw_s, &raw_d];
+        let mut moved: bool = false;
+        for r in mine {
+            let (p, m): (Plan, bool) = place(&mut s.y, &mut d.y, &raws, r, true, false)?;
+            if let Some((c, ..)) = &p.chest {
+                let kind: &str = c.rsplit_once('_').map(|x| x.0).unwrap_or(c);
+                if !rf.has(&format!("Pack/Actor/{kind}.pack.zs"))? {
+                    return Err(E::Msg(format!("timed gems: the game has no {kind} to hide the chest of room {}", r.id)));
+                }
+            }
+            moved |= m;
+            if let Reward::Door(g) = r.reward {
+                doors.push((r.id, g, p.saved.clone()));
+            }
+            plans.push(p);
+        }
+        for x in exits_in(&s.y).into_iter().chain(exits_in(&d.y)) {
+            if !used.contains(&x) {
+                used.push(x);
+            }
+        }
+        let exits: usize = leave_exits(&mut s.y)?;
+        let more: usize = leave_exits(&mut d.y)?;
+        if exits + more == 0 {
+            return Err(E::Msg(format!("timed gems: {map} has no exit to end the countdown on")));
+        }
+        let open: Vec<String> = unstopped(&s.y).into_iter().chain(unstopped(&d.y)).collect();
+        if let Some(e) = open.first() {
+            return Err(E::Msg(format!("timed gems: an exit of {map} runs {e}, which would carry the countdown into the next map. Only maps whose exits all run an event of EXITS take a room")));
+        }
+        outs.push(out_of(&s)?);
+        if moved || more > 0 {
+            outs.push(out_of(&d)?);
+        }
+    }
+    for (id, d, flag) in &doors {
+        let path: String = crate::difficulty::gems_door::graph_of(d.module).ok_or(E::Format("timed gems: a door room names no room module"))?;
+        let seed: String = format!("{SEED} room {id} door");
+        outs.push(crate::qol::edit_plain(rf, have, &path, |raw| crate::difficulty::gems_door::lock(raw, d, flag, &seed))?);
+    }
+    let flags: Vec<&str> = plans.iter().map(|p| p.saved.as_str()).collect();
+    outs.push(crate::qol::edit_zs(rf, have, crate::chest_slot::LIST, |raw| saved_flags::register_list(raw, &flags))?);
+    let was: Vec<u8> = source(rf, have, GRAPH)?;
+    for p in &plans {
+        let mut a: Ainb = Ainb::parse(&was)?;
+        wire(&mut a, p)?;
+        let g: Vec<u8> = a.write()?;
+        outs.push(Out { path: p.graph.clone(), old: 0, new: g.len(), z: g });
+    }
+    let mut starts: Vec<(String, i32)> = rooms.iter().map(|r| (start_row(r), frames(r))).collect();
+    starts.sort();
+    starts.dedup();
+    let fz: Vec<u8> = source(rf, have, TIMER_FLOW)?;
+    let fraw: Vec<u8> = rf.zs.decompress(&fz)?;
+    let mut b: Bf = Bf::parse(&fraw)?;
+    let f: &mut Flow = b.flows.first_mut().ok_or(E::Format("timed gems: the timer flow file has no flow"))?;
+    timer_entries(f, &starts, &used)?;
+    let fout: Vec<u8> = b.write()?;
+    if Bf::parse(&fout)? != b {
+        return Err(E::Format("timed gems: the written timer flow does not parse back"));
+    }
+    outs.push(Out { path: TIMER_FLOW.to_string(), old: fraw.len(), new: fout.len(), z: zs::compress_raw(&fout, dict_id(&fz))? });
+    let mut names: Vec<String> = starts.iter().map(|s| s.0.clone()).collect();
+    names.push(STOP_ROW.to_string());
+    names.push(CLEAR_ROW.to_string());
+    let mut t: Loaded = load(rf, have, SETTING_TABLE)?;
+    timer_rows(&mut t.y, &names)?;
+    let mut g: Loaded = load(rf, have, ANALYZED_TABLE)?;
+    analyzed_rows(&mut g.y, &names)?;
+    leave_rows(&mut t.y, &mut g.y, &used)?;
+    outs.push(out_of(&t)?);
+    outs.push(out_of(&g)?);
+    let wz: Vec<u8> = source(rf, have, WARP_FLOW)?;
+    let wraw: Vec<u8> = rf.zs.decompress(&wz)?;
+    let mut wb: Bf = Bf::parse(&wraw)?;
+    let wf: &mut Flow = wb.flows.first_mut().ok_or(E::Format("timed gems: the warp check file has no flow"))?;
+    if warp_check(wf)? > 0 {
+        let wout: Vec<u8> = wb.write()?;
+        if Bf::parse(&wout)? != wb {
+            return Err(E::Format("timed gems: the written warp check does not parse back"));
+        }
+        outs.push(Out { path: WARP_FLOW.to_string(), old: wraw.len(), new: wout.len(), z: zs::compress_raw(&wout, dict_id(&wz))? });
+    }
+    Ok(outs)
+}
+
+pub fn pack_of(name: &str) -> String {
+    format!("Pack/Actor/{name}.pack.zs")
+}
+
+pub fn actor_file(name: &str) -> String {
+    format!("Actor/{name}.engine__actor__ActorParam.bgyml")
+}
+
+fn work(p: &str) -> String {
+    match p.strip_suffix(".bgyml") {
+        Some(s) => format!("Work/{s}.gyml"),
+        None => format!("Work/{p}"),
+    }
+}
+
+pub fn token_param(base: &[u8]) -> Res<Vec<u8>> {
+    let y: Byml = Byml::parse(base)?;
+    let c: Option<&Node> = y.root.get("Components");
+    if c.and_then(|c| c.get("ActorGameDataSetting")).and_then(|v| v.as_str()) != Some(NO_RESPAWN) {
+        return Err(E::Msg(format!("timed gems: {TOKEN_BASE} does not use {NO_RESPAWN}, the game files differ")));
+    }
+    if c.and_then(|c| c.get(DEATH_KEY)).and_then(|v| v.as_str()) != Some(format!("?{DEATH_BASE}").as_str()) {
+        return Err(E::Msg(format!("timed gems: {TOKEN_BASE} does not use {DEATH_BASE}, the game files differ")));
+    }
+    let inner: Node = Node::Map(vec![("ActorGameDataSetting".to_string(), Node::Str(ALWAYS_RESPAWN.to_string())), (DEATH_KEY.to_string(), Node::Str(format!("?{DEATH_OWN}")))]);
+    let out: Byml = Byml { root: Node::Map(vec![("$parent".to_string(), Node::Str(work(&actor_file(TOKEN_BASE)))), ("Components".to_string(), inner)]), version: 7, big: false };
+    out.write()
+}
+
+pub fn token_death(base: &[u8]) -> Res<Vec<u8>> {
+    let want: String = work(&respawn::file(DEATH_TABLE_BASE));
+    if !base.windows(want.len()).any(|w| w == want.as_bytes()) {
+        return Err(E::Msg(format!("timed gems: the {TOKEN_BASE} death file does not name {want}, the game files differ")));
+    }
+    let root: Node = Node::Map(vec![("$parent".to_string(), Node::Str(work(DEATH_BASE))), (PROCEDURES.to_string(), Node::Str(work(&respawn::file(TOKEN))))]);
+    Byml { root, version: 7, big: false }.write()
+}
+
+pub fn token_table(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    let cells: &mut Node = y.root.get_mut(respawn::CELLS).ok_or(E::Format("timed gems: the silver rupee death table has no cell list"))?;
+    for r in RETRY_CELLS {
+        let k: String = format!("{r}___Data");
+        if cells.get(&k).is_none() && !cells.set(&k, Node::Map(vec![("$type".to_string(), Node::Str(respawn::CELL_TYPE.to_string()))])) {
+            return Err(E::Format("timed gems: the cell list of the silver rupee death table is not a map"));
+        }
+        let c: &mut Node = cells.get_mut(&k).ok_or(E::Format("timed gems: a cell of the silver rupee death table is missing"))?;
+        if !c.set(respawn::KEPT, Node::Bool(false)) || !c.set(respawn::SAVED, Node::Bool(false)) {
+            return Err(E::Format("timed gems: a cell of the silver rupee death table is not a map"));
+        }
+    }
+    y.write()
+}
+
+pub fn cells(raw: &[u8]) -> Res<usize> {
+    match Byml::parse(raw)?.root.get(respawn::CELLS) {
+        Some(Node::Map(c)) => Ok(c.len()),
+        _ => Err(E::Format("timed gems: a death table has no cell list")),
+    }
+}
+
+pub fn table_size(rst: &Rst, peer: &str, peer_raw: &[u8], out: &[u8]) -> Res<u32> {
+    let have: u64 = rst.get(peer).ok_or_else(|| E::Msg(format!("timed gems: {peer} has no size table entry")))? as u64;
+    let more: u64 = cells(out)?.saturating_sub(cells(peer_raw)?) as u64;
+    let grow: u64 = rsizetable::align(out.len().saturating_sub(peer_raw.len()) as u64) + CELL_COST * more;
+    u32::try_from(have + grow + FILE_MARGIN).map_err(|_| E::Format("timed gems: the death table size does not fit in 32 bits"))
+}
+
+pub fn token_pack(base: &[Entry]) -> Res<Vec<Entry>> {
+    if base.iter().any(|e| e.name.contains(TOKEN)) {
+        return Err(E::Msg(format!("timed gems: the {TOKEN_BASE} pack already holds files named {TOKEN}")));
+    }
+    let src: &Entry = base.iter().find(|e| e.name == actor_file(TOKEN_BASE)).ok_or_else(|| E::Msg(format!("timed gems: the {TOKEN_BASE} pack has no actor file")))?;
+    let death: &Entry = base.iter().find(|e| e.name == DEATH_BASE).ok_or_else(|| E::Msg(format!("timed gems: the {TOKEN_BASE} pack has no {DEATH_BASE}")))?;
+    let mut out: Vec<Entry> = base.to_vec();
+    out.push(Entry { name: actor_file(TOKEN), data: token_param(&src.data)? });
+    out.push(Entry { name: DEATH_OWN.to_string(), data: token_death(&death.data)? });
+    Ok(out)
+}
+
+pub fn token_rows(info: &mut Byml, game: &mut Byml, base_len: usize, len: usize) -> Res<usize> {
+    clone_rows(info, game, TOKEN_BASE, TOKEN, base_len, len)
+}
+
+pub fn clone_rows(info: &mut Byml, game: &mut Byml, from: &str, name: &str, base_len: usize, len: usize) -> Res<usize> {
+    let mut a: Node = rows::need(info, from, ACTOR_INFO)?.clone();
+    let h: i32 = heap(rows::own_heap(info, from)?, base_len, len)?;
+    let v: Node = match a.get(HEAP) {
+        Some(Node::U32(_)) => Node::U32(h.max(0) as u32),
+        _ => Node::I32(h),
+    };
+    a.set(HEAP, v);
+    a.set(ROW_ID, Node::Str(name.to_string()));
+    let mut g: Node = rows::need(game, from, GAME_ACTOR_INFO)?.clone();
+    g.set(ROW_ID, Node::Str(name.to_string()));
+    if rows::find(info, name).is_some() || rows::find(game, name).is_some() {
+        return Err(E::Msg(format!("timed gems: the actor tables already hold {name}")));
+    }
+    let i: usize = rows::insert(info, a)?;
+    let j: usize = rows::insert(game, g)?;
+    if i != j {
+        return Err(E::Msg(format!("timed gems: {name} sits at {i} in the actor table and at {j} in the game actor table")));
+    }
+    Ok(i)
+}
+
+pub fn token_tags(t: &mut Table) -> Res<()> {
+    clone_tags(t, TOKEN_BASE, TOKEN)
+}
+
+pub fn clone_tags(t: &mut Table, from: &str, name: &str) -> Res<()> {
+    let own: Vec<String> = t.tags_of(from);
+    if own.is_empty() {
+        return Err(E::Msg(format!("timed gems: {from} has no tag row, the game files differ")));
+    }
+    if t.find(name).is_some() {
+        return Err(E::Msg(format!("timed gems: the tag table already holds {name}")));
+    }
+    t.insert(name, &own)?;
+    Ok(())
+}
+
+fn tables(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, m: &mut Made, from: &str, name: &str, base_len: usize, len: usize) -> Res<()> {
+    let (iraw, iid): (Vec<u8>, u32) = current(rf, have, ACTOR_INFO)?;
+    let (graw, gid): (Vec<u8>, u32) = current(rf, have, GAME_ACTOR_INFO)?;
+    let mut info: Byml = Byml::parse(&iraw)?;
+    let mut game: Byml = Byml::parse(&graw)?;
+    clone_rows(&mut info, &mut game, from, name, base_len, len)?;
+    for (p, y, old, id) in [(ACTOR_INFO, &info, iraw.len(), iid), (GAME_ACTOR_INFO, &game, graw.len(), gid)] {
+        let out: Vec<u8> = y.write()?;
+        m.outs.push(Out { path: p.to_string(), z: zs::compress_raw(&out, Some(id))?, old, new: out.len() });
+    }
+    let (traw, tid): (Vec<u8>, u32) = current(rf, have, TAG)?;
+    let mut t: Table = Table::parse(&traw)?;
+    clone_tags(&mut t, from, name)?;
+    let tout: Vec<u8> = t.write()?;
+    m.outs.push(Out { path: TAG.to_string(), z: zs::compress_raw(&tout, Some(tid))?, old: traw.len(), new: tout.len() });
+    Ok(())
+}
+
+pub fn counter_file(dir: &str, name: &str, kind: &str) -> String {
+    format!("{dir}/{name}.{kind}.bgyml")
+}
+
+fn pace_dir() -> String {
+    format!("GameParameter/{PACE}")
+}
+
+pub fn counter_param(base: &[u8]) -> Res<Vec<u8>> {
+    let want: String = format!("?{}", counter_file(COUNTER_TABLE, COUNTER_BASE, COUNTER_TABLE_KIND));
+    let y: Byml = Byml::parse(base)?;
+    if y.root.get("Components").and_then(|c| c.get(COUNTER_TABLE_KEY)).and_then(|v| v.as_str()) != Some(want.as_str()) {
+        return Err(E::Msg(format!("timed gems: {COUNTER_BASE} does not use {want}, the game files differ")));
+    }
+    let inner: Node = Node::Map(vec![(COUNTER_TABLE_KEY.to_string(), Node::Str(format!("?{}", counter_file(COUNTER_TABLE, COUNTER, COUNTER_TABLE_KIND))))]);
+    Byml { root: Node::Map(vec![("$parent".to_string(), Node::Str(work(&actor_file(COUNTER_BASE)))), ("Components".to_string(), inner)]), version: 7, big: false }.write()
+}
+
+pub fn counter_table(base: &[u8]) -> Res<Vec<u8>> {
+    let want: String = format!("?{}", counter_file(&pace_dir(), COUNTER_BASE, PACE_KIND));
+    if Byml::parse(base)?.root.get("Components").and_then(|c| c.get(PACE)).and_then(|v| v.as_str()) != Some(want.as_str()) {
+        return Err(E::Msg(format!("timed gems: the {COUNTER_BASE} parameter table does not name {want}, the game files differ")));
+    }
+    let inner: Node = Node::Map(vec![(PACE.to_string(), Node::Str(format!("?{}", counter_file(&pace_dir(), COUNTER, PACE_KIND))))]);
+    Byml { root: Node::Map(vec![("$parent".to_string(), Node::Str(work(&counter_file(COUNTER_TABLE, COUNTER_BASE, COUNTER_TABLE_KIND)))), ("Components".to_string(), inner)]), version: 7, big: false }.write()
+}
+
+pub fn counter_pace(base: &[u8]) -> Res<Vec<u8>> {
+    let y: Byml = Byml::parse(base)?;
+    let mut root: Vec<(String, Node)> = vec![("$parent".to_string(), Node::Str(work(&counter_file(&pace_dir(), COUNTER_BASE, PACE_KIND))))];
+    for (k, v) in PACE_FRAMES {
+        if !matches!(y.root.get(k), Some(Node::F32(_))) {
+            return Err(E::Msg(format!("timed gems: the {COUNTER_BASE} pace has no {k}, the game files differ")));
+        }
+        root.push((k.to_string(), Node::F32(v)));
+    }
+    Byml { root: Node::Map(root), version: 7, big: false }.write()
+}
+
+pub fn counter_pack(base: &[Entry]) -> Res<Vec<Entry>> {
+    if base.iter().any(|e| e.name.contains(COUNTER)) {
+        return Err(E::Msg(format!("timed gems: the {COUNTER_BASE} pack already holds files named {COUNTER}")));
+    }
+    let find = |n: &str| -> Res<Entry> { base.iter().find(|e| e.name == n).cloned().ok_or_else(|| E::Msg(format!("timed gems: the {COUNTER_BASE} pack has no {n}"))) };
+    let a: Entry = find(&actor_file(COUNTER_BASE))?;
+    let t: Entry = find(&counter_file(COUNTER_TABLE, COUNTER_BASE, COUNTER_TABLE_KIND))?;
+    let p: Entry = find(&counter_file(&pace_dir(), COUNTER_BASE, PACE_KIND))?;
+    let mut out: Vec<Entry> = base.to_vec();
+    out.push(Entry { name: actor_file(COUNTER), data: counter_param(&a.data)? });
+    out.push(Entry { name: counter_file(COUNTER_TABLE, COUNTER, COUNTER_TABLE_KIND), data: counter_table(&t.data)? });
+    out.push(Entry { name: counter_file(&pace_dir(), COUNTER, PACE_KIND), data: counter_pace(&p.data)? });
+    Ok(out)
+}
+
+pub fn counter_class(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
+    let mut m: Made = Made::default();
+    if rf.has(&pack_of(COUNTER))? {
+        return Err(E::Msg(format!("timed gems: the game already ships {COUNTER}")));
+    }
+    let bz: Vec<u8> = match have(&pack_of(COUNTER_BASE)) {
+        Some(z) => z,
+        None => rf.read(&pack_of(COUNTER_BASE))?,
+    };
+    let braw: Vec<u8> = rf.zs.decompress(&bz)?;
+    let base: Vec<Entry> = sarc::parse(&braw)?;
+    let pid: u32 = dict_id(&bz).unwrap_or(PACK_DICT);
+    let es: Vec<Entry> = counter_pack(&base)?;
+    let raw: Vec<u8> = sarc::write(&es)?;
+    let near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
+    for e in es.iter().filter(|e| e.name.contains(COUNTER)) {
+        m.sizes.push((e.name.clone(), file_size(rst, &near, &e.name, e.data.len())?));
+    }
+    m.sizes.push((pack_of(COUNTER), pack_size(raw.len())?));
+    m.outs.push(Out { path: pack_of(COUNTER), z: zs::compress_raw(&raw, Some(pid))?, old: 0, new: raw.len() });
+    tables(rf, have, &mut m, COUNTER_BASE, COUNTER, braw.len(), raw.len())?;
+    Ok(m)
+}
+
+pub fn token_class(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
+    let mut m: Made = Made::default();
+    if rf.has(&pack_of(TOKEN))? {
+        return Err(E::Msg(format!("timed gems: the game already ships {TOKEN}")));
+    }
+    let bz: Vec<u8> = match have(&pack_of(TOKEN_BASE)) {
+        Some(z) => z,
+        None => rf.read(&pack_of(TOKEN_BASE))?,
+    };
+    let braw: Vec<u8> = rf.zs.decompress(&bz)?;
+    let base: Vec<Entry> = sarc::parse(&braw)?;
+    let pid: u32 = dict_id(&bz).unwrap_or(PACK_DICT);
+    let es: Vec<Entry> = token_pack(&base)?;
+    let raw: Vec<u8> = sarc::write(&es)?;
+    let near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
+    for own in [actor_file(TOKEN), DEATH_OWN.to_string()] {
+        let len: usize = es.iter().find(|e| e.name == own).map(|e| e.data.len()).unwrap_or(0);
+        m.sizes.push((own.clone(), file_size(rst, &near, &own, len)?));
+    }
+    m.sizes.push((pack_of(TOKEN), pack_size(raw.len())?));
+    m.outs.push(Out { path: pack_of(TOKEN), z: zs::compress_raw(&raw, Some(pid))?, old: 0, new: raw.len() });
+    let tp: String = respawn::file(DEATH_TABLE_BASE);
+    let peer: Vec<u8> = match have(&tp) {
+        Some(b) => b,
+        None => rf.read(&tp)?,
+    };
+    let dt: Vec<u8> = token_table(&peer)?;
+    m.sizes.push((respawn::file(TOKEN), table_size(rst, &tp, &rf.read(&tp)?, &dt)?));
+    m.outs.push(Out { path: respawn::file(TOKEN), old: 0, new: dt.len(), z: dt });
+    tables(rf, have, &mut m, TOKEN_BASE, TOKEN, braw.len(), raw.len())?;
+    Ok(m)
+}
+
+pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>) -> Res<usize> {
+    let root: PB = pk.work.join("romfs");
+    if rst.is_none() {
+        *rst = Some(rsizetable::load(rf)?);
+    }
+    let t: &mut Rst = rst.as_mut().ok_or(E::Format("timed gems: no size table"))?;
+    let have = |p: &str| -> Option<Vec<u8>> { fs::read(p.split('/').fold(root.clone(), |a, s| a.join(s))).ok() };
+    let mut n: usize = 0;
+    let makers: [fn(&mut Romfs, &dyn Fn(&str) -> Option<Vec<u8>>, &Rst) -> Res<Made>; 2] = [token_class, counter_class];
+    for make in makers {
+        let m: Made = make(rf, &have, t)?;
+        for o in &m.outs {
+            pk.write_romfs(&o.path, &o.z)?;
+        }
+        sized(rf, t, &m)?;
+        n += m.outs.len();
+    }
+    Ok(n)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const CHEST: u64 = 77;
+
+    const T: Room = Room {
+        id: 7,
+        name: "t",
+        map: "KokiriForest_Child",
+        switch: [0.0, 100.0, 0.0],
+        switch_rotate: [0.0, 0.0, 0.0],
+        gems: &[[1.0, 100.0, 1.0], [2.0, 100.0, 1.0], [3.0, 100.0, 1.0], [4.0, 100.0, 1.0], [5.0, 100.0, 1.0]],
+        spare: &[[6.0, 100.0, 1.0], [7.0, 100.0, 1.0]],
+        counter: [0.0, 100.0, 5.0],
+        seconds: 20.0,
+        guard: Guard::None,
+        chest: Some(CHEST),
+        room: Some(3),
+        reward: Reward::Chest,
+        hide: HIDE_DEPTH,
+        shrink: 1.0,
+    };
+
+    fn map(acts: Vec<Node>) -> Byml {
+        let mut root: Node = Node::Map(Vec::new());
+        root.set("Actors", Node::Arr(acts));
+        root.set("AiGroups", Node::Arr(vec![Node::Map(vec![("Hash".to_string(), Node::U64(u64::MAX))])]));
+        root.set("FarDeleteGroups", Node::Arr(Vec::new()));
+        root.set("SimultaneousGroups", Node::Arr(Vec::new()));
+        Byml { root, version: 7, big: false }
+    }
+
+    fn pair() -> (Byml, Byml) {
+        let mut chest: Node = actor("Obj_TBox_A_02", CHEST, [3.0, 100.0, 12.0], [0.0, 0.7, 0.0]);
+        chest.set("Dynamic", Node::Map(vec![("Drop__DropActor".to_string(), Node::Str("Item_Sword_Kokiri".to_string()))]));
+        (map(vec![actor("Old", 42, [0.0; 3], [0.0; 3])]), map(vec![chest, actor("Other", 43, [0.0; 3], [0.0; 3])]))
+    }
+
+    fn actors(y: &Byml) -> &[Node] {
+        y.root.get("Actors").and_then(|a| a.as_arr()).unwrap()
+    }
+
+    #[test]
+    fn a_wall_is_covered_by_two_rows_of_panels_along_its_line() {
+        let ps: Vec<([f32; 3], f32)> = wall_panels([0.0, 100.0, 0.0], [5.0, 100.5, 0.0]);
+        assert_eq!(ps.len(), 3 * ROWS);
+        assert!(ps.iter().all(|(at, yaw)| at[2] == 0.0 && yaw.abs() < 1e-6));
+        assert!((ps[0].0[1] - (100.0 + PANEL_HALF)).abs() < 1e-4);
+        let short: Vec<([f32; 3], f32)> = wall_panels([0.0, 0.0, 0.0], [0.5, 0.0, 0.0]);
+        assert_eq!(short.len(), ROWS);
+        assert!(panels(&Guard::None).is_empty());
+        assert_eq!(panels(&Guard::Cage { at: [10.0, 50.0, 10.0], half: 1.6 }).len(), 4 * 2 * ROWS);
+    }
+
+    fn counts_before_rupees(t: &str) -> Vec<usize> {
+        let w: Vec<&str> = t.split_whitespace().collect();
+        let mut out: Vec<usize> = Vec::new();
+        for i in 1..w.len() {
+            if w[i].starts_with("rupees") {
+                if let Ok(n) = w[i - 1].trim_start_matches('(').parse::<usize>() {
+                    out.push(n);
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn the_numbers_in_the_tooltip_and_the_note_are_the_room_tables() {
+        let sc: crate::settings::model::Schema = crate::settings::list::build();
+        let tip: String = sc.get(SETTING).unwrap().tip.clone();
+        for r in &ROOMS {
+            assert!(tip.contains(&format!("({} rupees, {} s)", r.gems.len(), r.seconds as i32)), "the tip must give the room table's rupees and seconds: {tip}");
+        }
+        for t in [tip.as_str(), NOTE] {
+            for n in counts_before_rupees(t) {
+                assert!(ROOMS.iter().any(|r| r.gems.len() == n), "a rupee count of {n} in the text is in no room: {t}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_clock_and_the_room_are_checked() {
+        assert_eq!(seconds(&T), 20.0);
+        assert_eq!(frames(&T), 1200);
+        assert_eq!(start_row(&T), "OOTRR_TimedGems_Start_1200");
+        assert_eq!(seconds(&Room { seconds: 2.0, ..T }), LEAST);
+        assert!(check(&[T]).is_ok());
+        assert!(check(&[Room { seconds: 2.0, ..T }]).is_err());
+        assert!(check(&[T, T]).is_err());
+        assert!(check(&[Room { gems: &[], ..T }]).is_err());
+        assert!(check(&[Room { gems: &[[0.0; 3]; 6], ..T }]).is_err(), "a counter holds five, as every one of the game's 17 counters links five");
+        assert!(check(&[Room { guard: Guard::None, chest: None, ..T }]).is_err());
+        assert!(check(&ROOMS).is_ok());
+        for map in ["KokiriForest_Adult", "HyruleField_Adult", "HyruleField_Child", "FireTemple"] {
+            let e: String = format!("{:?}", check(&[Room { map, ..T }]).unwrap_err());
+            assert!(e.contains("minigame timer") && e.contains(map), "{e}");
+        }
+        let apart: [Room; 3] = [T, Room { id: 8, map: "Other_Child", ..T }, Room { id: 9, ..T }];
+        assert_eq!(maps_of(&apart), vec![T.map, "Other_Child"], "a map listed apart is loaded and written once");
+        let shipped: Vec<(u8, &str)> = ROOMS.iter().map(|r| (r.id, r.map)).collect();
+        assert_eq!(shipped, vec![(1, "KokiriForest_Child"), (2, WELL)], "a shipped room keeps its id and its map for ever: the saved flag is named after both, so renumbering forgets every solved room");
+        assert_eq!(names(&ROOMS[0], None, 0).saved, "Ootrr_Gems_KokiriForest_Child_0000000000000001");
+        assert_eq!(names(&ROOMS[1], None, 0).saved, "Ootrr_Gems_BottomOfTheWell_0000000000000002");
+        let w: &Room = &ROOMS[1];
+        assert_eq!((w.gems.len(), w.seconds, w.chest, w.room, w.reward), (COUNTER_HOLDS, 20.0, None, Some(6), Reward::Door(WELL_GATE)));
+        assert!(check(&[Room { map: "BottomOfTheWell_Child", ..*w }]).is_err());
+        let k: &Room = &ROOMS[0];
+        assert_eq!((k.gems.len(), k.spare.len(), k.seconds, k.chest, k.guard), (COUNTER_HOLDS, 2, 20.0, Some(KOKIRI_SWORD_CHEST), Guard::None));
+        assert_eq!(marks(k, true).len(), 7);
+        assert_eq!(marks(k, false), k.gems.to_vec());
+        assert_eq!(k.switch, [-81.44, 118.74, 19.26]);
+        assert_eq!(no_bake("Obj_TBox_A_02"), "Obj_TBox_A_02_NoBake");
+        assert_eq!(no_bake("Obj_TBox_A_01_NoBake"), "Obj_TBox_A_01_NoBake");
+    }
+
+    #[test]
+    fn the_counter_sits_under_the_chest_in_chest_mode_and_stands_at_the_door_in_door_mode() {
+        let counter_of = |r: &Room| -> ([f32; 3], f32) {
+            let (mut ys, mut yd): (Byml, Byml) = pair();
+            place(&mut ys, &mut yd, &[], r, true, false).unwrap();
+            let c: &Node = actors(&ys).iter().find(|a| text(a, "Gyaml") == COUNTER).unwrap();
+            (vec3(c, "Translate").unwrap(), vec3(c, "Rotate").unwrap()[1])
+        };
+        let (at, _): ([f32; 3], f32) = counter_of(&T);
+        assert_eq!(at, [3.0, 100.0 - HIDE_DEPTH, 12.0], "chest mode: the gate sits just under the chest, so the pickup sparkles run to the chest");
+        let far: [f32; 3] = hidden(&T, None, HIDE_DEPTH);
+        assert_eq!((far[0], far[2]), (T.counter[0], T.counter[2]));
+        assert!(far[1] <= 100.0 - FAR_DEPTH, "without a chest the gate goes far below the lowest mark");
+        assert_eq!(hidden(&T, Some([1.0, 10.0, 2.0]), FAR_DEPTH), [1.0, 10.0 - FAR_DEPTH, 2.0]);
+        let d: Room = Room { chest: None, counter: [9.0, 101.5, -4.0], reward: Reward::Door(Door { yaw: 1.25, ..WELL_GATE }), ..T };
+        let (at, yaw): ([f32; 3], f32) = counter_of(&d);
+        assert_eq!(at, [9.0, 101.5, -4.0]);
+        assert!((yaw - 1.25).abs() < 1e-4, "door mode: the counter stands where the room says, with the door's turn");
+        assert!(check(&[d]).is_ok());
+        let both: String = format!("{:?}", check(&[Room { chest: Some(CHEST), ..d }]).unwrap_err());
+        assert!(both.contains("room 7") && both.contains("one or the other"), "a door room hides no chest: {both}");
+        assert!(check(&[Room { room: None, ..d }]).is_err(), "a door room names its dungeon room");
+        assert!(check(&[Room { reward: Reward::Door(Door { module: "Logic/x.ainb", ..WELL_GATE }), ..d }]).is_err(), "and the door's room module");
+        assert_eq!(ROOMS.iter().filter(|r| matches!(r.reward, Reward::Door(_))).count(), 1, "one shipped door room, the prototype");
+    }
+
+    #[test]
+    fn the_counter_in_a_chest_room_is_shrunk_and_a_door_counter_is_not() {
+        let scale_of = |r: &Room| -> Option<[f32; 3]> {
+            let (mut ys, mut yd): (Byml, Byml) = pair();
+            place(&mut ys, &mut yd, &[], r, true, false).unwrap();
+            actors(&ys).iter().find(|a| text(a, "Gyaml") == COUNTER).and_then(|c| vec3(c, "Scale"))
+        };
+        assert_eq!(scale_of(&T), None, "a room with shrink 1 leaves the counter alone");
+        assert_eq!(scale_of(&Room { shrink: HIDDEN_SCALE, ..T }), Some([HIDDEN_SCALE; 3]));
+        let d: Room = Room { shrink: HIDDEN_SCALE, chest: None, reward: Reward::Door(WELL_GATE), ..T };
+        assert_eq!(scale_of(&d), None, "a door counter stays full size");
+        assert_eq!((ROOMS[0].hide, ROOMS[0].shrink), (LEDGE_DEPTH, HIDDEN_SCALE));
+    }
+
+    #[test]
+    fn names_are_unique_and_the_same_every_build() {
+        let p: Plan = names(&T, Some("Obj_TBox_A_02_NoBake"), 5);
+        assert_eq!(p, names(&T, Some("Obj_TBox_A_02_NoBake"), 5));
+        let (c, q, s, v): (String, String, String, String) = p.chest.clone().unwrap();
+        let mut all: Vec<String> = vec![p.switch.clone(), p.counter.clone(), p.start.clone(), p.stop.clone(), p.clear.clone(), c, q, s, v];
+        all.extend(p.gems.iter().cloned());
+        let n: usize = all.len();
+        all.sort();
+        all.dedup();
+        assert_eq!(all.len(), n);
+        assert!(p.gems.iter().all(|g| g.starts_with(TOKEN)));
+        assert!(names(&T, None, 5).chest.is_none());
+        assert!(p.counter.starts_with(COUNTER));
+    }
+
+    #[test]
+    fn the_chest_becomes_a_no_bake_chest_with_the_games_appear_event_and_the_switch_has_the_clock() {
+        let (mut ys, mut yd): (Byml, Byml) = pair();
+        let (p, moved): (Plan, bool) = place(&mut ys, &mut yd, &[], &T, true, false).unwrap();
+        assert!(moved);
+        assert!(actors(&yd).iter().all(|a| hash_of(a) != Some(CHEST)));
+        let acts: &[Node] = actors(&ys);
+        let of = |k: &str| acts.iter().filter(|a| text(a, "Gyaml") == k).collect::<Vec<&Node>>();
+        let chest: &Node = acts.iter().find(|a| hash_of(a) == Some(CHEST)).unwrap();
+        assert_eq!(text(chest, "Gyaml"), "Obj_TBox_A_02_NoBake");
+        assert_eq!(chest.get("Dynamic").and_then(|d| d.get("Drop__DropActor")), Some(&Node::Str("Item_Sword_Kokiri".to_string())));
+        let sw: &Node = of(SWITCH)[0];
+        assert_eq!(sw.get("Dynamic").and_then(|d| d.get(CLOCK_KEY)), Some(&Node::F32(20.0)));
+        assert_eq!(of(TOKEN).len(), 5);
+        assert_eq!(of(COUNTER).len(), 1);
+        assert!(of(COUNTER_BASE).is_empty(), "the counter is the quick clone");
+        assert!(of(TOKEN_BASE).is_empty(), "no saved silver rupees");
+        assert!(of(PANEL).is_empty(), "no wall when the chest is hidden");
+        let reqs: Vec<&Node> = of(REQUEST);
+        let events: Vec<&str> = reqs.iter().filter_map(|r| r.get("Dynamic").and_then(|d| d.get(REQUEST_KEY)).and_then(|v| v.as_str())).collect();
+        assert!(events.contains(&"OOTRR_TimedGems_Start_1200") && events.contains(&STOP_ROW) && events.contains(&APPEAR_EVENT) && events.contains(&CLEAR_ROW));
+        assert_eq!(events.iter().filter(|e| **e == CLEAR_ROW).count(), 1, "one request clears a countdown left over from an earlier visit");
+        let appear: &Node = reqs.iter().find(|r| r.get("Dynamic").and_then(|d| d.get(REQUEST_KEY)).and_then(|v| v.as_str()) == Some(APPEAR_EVENT)).unwrap();
+        let ls: Vec<u64> = appear.get("Links").unwrap().as_arr().unwrap().iter().filter_map(|l| match l.get("Dst") { Some(Node::U64(h)) => Some(*h), _ => None }).collect();
+        assert!(ls.contains(&CHEST));
+        let anchors: Vec<&Node> = of(ANCHOR);
+        let spot: &Node = anchors.iter().find(|a| text(a, "Name") == APPEAR_SPOT).unwrap();
+        assert_eq!(vec3(spot, "Translate"), Some([3.0, 100.0, 12.0]));
+        assert!(anchors.iter().any(|a| text(a, "Name") == APPEAR_VIEW));
+        assert!(anchors.iter().all(|a| ls.contains(&hash_of(a).unwrap())));
+        let hs: Vec<u64> = acts.iter().filter_map(hash_of).collect();
+        let mut u: Vec<u64> = hs.clone();
+        u.sort();
+        u.dedup();
+        assert_eq!(u.len(), hs.len());
+        let gs: &[Node] = ys.root.get("AiGroups").unwrap().as_arr().unwrap();
+        let mine: &Node = gs.iter().find(|g| text(g, "Logic") == p.module).unwrap();
+        assert_eq!(mine.get("References").unwrap().as_arr().unwrap().len(), 2 + 5 + 2 + 4 + 1);
+        let back: Byml = Byml::parse(&ys.write().unwrap()).unwrap();
+        assert_eq!(back.root, ys.root);
+        let (mut ys3, mut yd3): (Byml, Byml) = pair();
+        assert!(place(&mut ys3, &mut yd3, &[], &Room { chest: Some(999), ..T }, true, false).is_err());
+        let counter: &Node = of(COUNTER)[0];
+        let ls: Vec<u64> = counter.get("Links").unwrap().as_arr().unwrap().iter().filter_map(|l| match l.get("Dst") { Some(Node::U64(h)) => Some(*h), _ => None }).collect();
+        let gems: Vec<u64> = of(TOKEN).iter().filter_map(|a| hash_of(a)).collect();
+        assert_eq!(ls, gems, "the counter links its rupees as in every vanilla group, so it counts them and the chime rises");
+        let (mut ys4, mut yd4): (Byml, Byml) = pair();
+        place(&mut ys4, &mut yd4, &[], &T, false, false).unwrap();
+        let (mut ys5, mut yd5): (Byml, Byml) = pair();
+        place(&mut ys5, &mut yd5, &[], &T, true, true).unwrap();
+        assert_eq!(actors(&ys5).iter().filter(|a| text(a, "Gyaml") == TOKEN).count(), 7, "the test switch adds the spare marks");
+        assert!(actors(&ys4).iter().filter(|a| text(a, "Gyaml") == COUNTER).all(|c| c.get("Links").is_none()));
+        assert_eq!(p.opened, Some(format!("{OPENED}{CHEST}")));
+    }
+
+    const WELL_GATE: Door = Door { shutter: WELL_DOOR, module: WELL_MODULE, instance: WELL_LOCK, lock: Lock::MinusZ, yaw: std::f32::consts::PI };
+
+    #[test]
+    fn a_child_only_dungeon_takes_a_room_only_with_its_entrances_where_they_are() {
+        let w: &Room = &ROOMS[1];
+        assert!(active(&ROOMS[0], Shuffle::Off) && active(&ROOMS[0], Shuffle::Dungeons) && active(&ROOMS[0], Shuffle::Wide));
+        assert!(active(w, Shuffle::Off) && !active(w, Shuffle::Dungeons) && !active(w, Shuffle::Wide), "with shuffled entrances an adult with a trade countdown can walk in");
+        assert_eq!(rooms_for(Shuffle::Off).len(), ROOMS.len());
+        assert_eq!(rooms_for(Shuffle::Dungeons).iter().map(|r| r.id).collect::<Vec<u8>>(), vec![1]);
+        assert!(shuffle_note(Shuffle::Off).is_none());
+        let n: String = shuffle_note(Shuffle::Dungeons).unwrap();
+        assert!(n.contains(w.name), "{n}");
+    }
+
+    #[test]
+    fn the_kakariko_exit_variant_gets_its_own_leave_event_and_the_race_variant_none() {
+        assert_eq!(leave_row(EXIT_EVENT), LEAVE_ROW);
+        assert_eq!(leave_row("Dm_SY_BancChangeGo_KakarikoVillage"), "OOTRR_TimedGems_Leave_KakarikoVillage");
+        assert_eq!(exit_of("Dm_SY_BancChangeGo_RunningRace_02"), None);
+        let mut y: Byml = map(vec![exit(1, "Dm_SY_BancChangeGo_KakarikoVillage"), exit(2, EXIT_EVENT), exit(3, "Dm_SY_BancChangeGo_KakarikoVillage")]);
+        assert_eq!(exits_in(&y), vec![EXITS[1], EXITS[0]], "each exit kind once, in map order");
+        assert_eq!(leave_exits(&mut y).unwrap(), 3);
+        assert!(unstopped(&y).is_empty());
+        assert!(exits_in(&y).is_empty(), "after the pass no exit runs a game exit event");
+    }
+
+    fn exit(h: u64, event: &str) -> Node {
+        let mut n: Node = actor(EXIT_ACTOR, h, [0.0; 3], [0.0; 3]);
+        n.set("Dynamic", Node::Map(vec![(EXIT_KEY.to_string(), Node::Str(event.to_string())), ("NextBancParamNameChild".to_string(), Node::Str("LostWood_Child".to_string()))]));
+        n
+    }
+
+    #[test]
+    fn an_exit_that_would_not_stop_the_countdown_is_reported() {
+        let mut y: Byml = map(vec![exit(1, EXIT_EVENT), exit(2, "Dm_SY_BancChangeGo_RunningRace_02"), exit(3, EXIT_EVENT)]);
+        assert_eq!(unstopped(&y).len(), 3);
+        leave_exits(&mut y).unwrap();
+        assert_eq!(unstopped(&y), vec!["Dm_SY_BancChangeGo_RunningRace_02".to_string()], "a variant exit is left alone, so the stage refuses its map");
+        let mut all: Byml = map(vec![exit(1, EXIT_EVENT), exit(2, EXIT_EVENT)]);
+        leave_exits(&mut all).unwrap();
+        assert!(unstopped(&all).is_empty());
+    }
+
+    #[test]
+    fn plain_exits_of_a_room_map_stop_the_countdown_and_variants_are_left_alone() {
+        let mut y: Byml = map(vec![exit(1, EXIT_EVENT), exit(2, "Dm_SY_BancChangeGo_RunningRace_02"), actor("Other", 3, [0.0; 3], [0.0; 3]), exit(4, EXIT_EVENT)]);
+        let before: Node = y.root.clone();
+        assert_eq!(leave_exits(&mut y).unwrap(), 2);
+        let ev = |h: u64| -> String { actors(&y).iter().find(|a| hash_of(a) == Some(h)).and_then(|a| a.get("Dynamic")).and_then(|d| d.get(EXIT_KEY)).and_then(|v| v.as_str()).unwrap_or("").to_string() };
+        assert_eq!((ev(1), ev(2), ev(4)), (LEAVE_ROW.to_string(), "Dm_SY_BancChangeGo_RunningRace_02".to_string(), LEAVE_ROW.to_string()));
+        for (a, b) in actors(&y).iter().zip(before.get("Actors").unwrap().as_arr().unwrap()) {
+            assert_eq!(a.get("Translate"), b.get("Translate"));
+            assert_eq!(a.get("Dynamic").and_then(|d| d.get("NextBancParamNameChild")), b.get("Dynamic").and_then(|d| d.get("NextBancParamNameChild")), "only the exit event changes, the destination stays");
+        }
+        assert_eq!(actors(&y)[2], before.get("Actors").unwrap().as_arr().unwrap()[2]);
+        assert_eq!(leave_exits(&mut y).unwrap(), 0, "a second pass changes nothing");
+    }
+
+    #[test]
+    fn the_respawning_rupee_changes_only_its_data_setting_and_its_death_file() {
+        let mut base: Node = Node::Map(Vec::new());
+        base.set("Components", Node::Map(vec![("ActorGameDataSetting".to_string(), Node::Str(NO_RESPAWN.to_string())), (DEATH_KEY.to_string(), Node::Str(format!("?{DEATH_BASE}")))]));
+        let raw: Vec<u8> = Byml { root: base, version: 7, big: false }.write().unwrap();
+        let y: Byml = Byml::parse(&token_param(&raw).unwrap()).unwrap();
+        assert_eq!(y.root.get("$parent").and_then(|v| v.as_str()), Some("Work/Actor/Obj_RupeeToken_Silver.engine__actor__ActorParam.gyml"));
+        let c: &Node = y.root.get("Components").unwrap();
+        assert_eq!(c.get("ActorGameDataSetting").and_then(|v| v.as_str()), Some(ALWAYS_RESPAWN));
+        assert_eq!(c.get(DEATH_KEY).and_then(|v| v.as_str()), Some(format!("?{DEATH_OWN}").as_str()));
+        if let Node::Map(m) = c {
+            assert_eq!(m.len(), 2);
+        }
+        let mut other: Node = Node::Map(Vec::new());
+        other.set("Components", Node::Map(Vec::new()));
+        assert!(token_param(&Byml { root: other, version: 7, big: false }.write().unwrap()).is_err());
+    }
+
+    #[test]
+    fn the_rupee_death_table_keeps_a_picked_up_rupee_respawnable_as_the_fountain_fairy() {
+        let mut cell: Node = Node::Map(Vec::new());
+        cell.set("$type", Node::Str(respawn::CELL_TYPE.to_string()));
+        cell.set("IsEmitDeathEffect", Node::Bool(true));
+        let mut root: Node = Node::Map(Vec::new());
+        root.set("$parent", Node::Str("Work/Default".to_string()));
+        root.set(respawn::CELLS, Node::Map(vec![("PickedUp___Data".to_string(), cell)]));
+        let raw: Vec<u8> = Byml { root, version: 7, big: false }.write().unwrap();
+        let out: Vec<u8> = token_table(&raw).unwrap();
+        let y: Byml = Byml::parse(&out).unwrap();
+        let p: &Node = y.root.get(respawn::CELLS).and_then(|c| c.get("PickedUp___Data")).unwrap();
+        assert_eq!(p.get("IsEmitDeathEffect"), Some(&Node::Bool(true)));
+        assert_eq!(p.get(respawn::KEPT), Some(&Node::Bool(false)));
+        assert_eq!(y.root.get(respawn::CELLS).and_then(|c| c.get("LifeDepleted___Data")).and_then(|c| c.get(respawn::SAVED)), Some(&Node::Bool(false)));
+        assert_eq!((cells(&raw).unwrap(), cells(&out).unwrap()), (1, 2));
+        let mut t: Rst = Rst { version: 1, name_len: 160, crc: Vec::new(), names: Vec::new() };
+        t.set_size("System/T.bgyml", 6000).unwrap();
+        let sz: u32 = table_size(&t, "System/T.bgyml", &raw, &out).unwrap();
+        assert!(sz as u64 >= 6000 + CELL_COST + FILE_MARGIN + (out.len() - raw.len()) as u64);
+        assert!(token_death(&raw).is_err());
+        let d: Byml = Byml::parse(&token_death(work(&respawn::file(DEATH_TABLE_BASE)).as_bytes()).unwrap()).unwrap();
+        assert_eq!(d.root.get("$parent").and_then(|v| v.as_str()), Some(work(DEATH_BASE).as_str()));
+        assert_eq!(d.root.get(PROCEDURES).and_then(|v| v.as_str()), Some(work(&respawn::file(TOKEN)).as_str()));
+    }
+
+    #[test]
+    fn the_setting_number_is_its_own_and_the_setting_is_the_last_difficulty_setting() {
+        let sc: crate::settings::model::Schema = crate::settings::list::build();
+        let same: Vec<&str> = sc.settings.iter().filter(|x| x.num == NUM).map(|x| x.id.as_str()).collect();
+        assert_eq!(same, vec![SETTING], "setting number {NUM} is used once");
+        assert!(crate::settings::list::retired_num(NUM).is_none());
+        assert!(sc.problems().is_empty(), "{:?}", sc.problems());
+        let last: Option<&str> = sc.settings.iter().filter(|x| x.group == "difficulty" && x.id != crate::difficulty::ONE_HIT).map(|x| x.id.as_str()).last();
+        assert_eq!(last, Some(SETTING), "a gameplay difficulty setting follows the earlier gameplay difficulty settings");
+    }
+
+    #[test]
+    fn the_setting_is_off_by_default_and_reads_back() {
+        use crate::settings::{Settings, Value};
+        let mut bad: Vec<String> = Vec::new();
+        let o: crate::difficulty::Opts = crate::difficulty::read(&Settings::default(), &mut bad);
+        assert!(!o.gems && !o.any());
+        let mut s: Settings = Settings::default();
+        s.set(SETTING, Value::Bool(true)).unwrap();
+        let back: Settings = Settings::decode(&s.encode().unwrap()).unwrap().settings;
+        let o: crate::difficulty::Opts = crate::difficulty::read(&back, &mut bad);
+        assert!(bad.is_empty() && o.gems && o.any() && !o.packs());
+        assert!(o.notes().contains(&NOTE.to_string()));
+    }
+
+    fn dump() -> Option<PB> {
+        let p: PB = std::env::var_os("OOTRR_ROMFS").map(PB::from)?;
+        if p.is_dir() { Some(p) } else { None }
+    }
+
+    fn none(_p: &str) -> Option<Vec<u8>> {
+        None
+    }
+
+    fn input_of(a: &Ainb, i: usize, name: &str) -> crate::ainb::Input {
+        a.input(BOOL, a.find_in(i, BOOL, name).unwrap()).unwrap()
+    }
+
+    fn raw(rf: &mut Romfs, p: &str) -> Vec<u8> {
+        let z: Vec<u8> = rf.read(p).unwrap();
+        rf.zs.decompress(&z).unwrap()
+    }
+
+    fn walk(f: &Flow, from: u16) -> Vec<(String, bool)> {
+        let mut out: Vec<(String, bool)> = Vec::new();
+        let mut todo: Vec<(u16, bool, Vec<u16>)> = vec![(from, false, Vec::new())];
+        while let Some((at, stopped, seen)) = todo.pop() {
+            if at == NONE {
+                out.push(("end".to_string(), stopped));
+                continue;
+            }
+            if seen.contains(&at) || seen.len() > 400 {
+                out.push(("loop".to_string(), stopped));
+                continue;
+            }
+            let mut seen: Vec<u16> = seen;
+            seen.push(at);
+            match &f.events[at as usize].kind {
+                Ev::Action { next, actor, act, .. } => {
+                    let s: bool = stopped || f.actors[*actor as usize].actions[*act as usize] == TIMER_STOP;
+                    todo.push((*next, s, seen));
+                }
+                Ev::Switch { cases, .. } => {
+                    for c in cases {
+                        todo.push((c.ev, stopped, seen.clone()));
+                    }
+                    if !cases.iter().any(|c| c.val == 1) || !cases.iter().any(|c| c.val == 0) {
+                        out.push(("end".to_string(), stopped));
+                    }
+                }
+                Ev::Fork { join, .. } => todo.push((*join, stopped, seen)),
+                Ev::Join { next } => todo.push((*next, stopped, seen)),
+                Ev::Sub { next, flow, entry, .. } => {
+                    if *next == NONE {
+                        out.push((format!("sub {flow}:{entry}"), stopped));
+                    } else {
+                        todo.push((*next, stopped, seen));
+                    }
+                }
+                Ev::SubSwitch { cases, .. } => {
+                    for c in cases {
+                        todo.push((c.ev, stopped, seen.clone()));
+                    }
+                }
+                Ev::Label { hash } => out.push((format!("label {hash:x}"), stopped)),
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn the_game_files_take_the_room_the_timer_and_the_respawning_rupee() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        for k in [TOKEN_BASE, COUNTER_BASE, SWITCH, "Obj_TBox_A_02_NoBake", REQUEST, ANCHOR] {
+            assert!(rf.has(&pack_of(k)).unwrap(), "{k} has a pack");
+        }
+        let outs: Vec<Out> = stage(&mut rf, &none, &ROOMS, Shuffle::Off).unwrap();
+        let r: &Room = &ROOMS[0];
+        let paths: Vec<&str> = outs.iter().map(|o| o.path.as_str()).collect();
+        assert!(paths.contains(&file(r, "Static").as_str()) && paths.contains(&file(r, "Dynamic").as_str()) && paths.contains(&TIMER_FLOW) && paths.contains(&SETTING_TABLE));
+        let read = |rf: &mut Romfs, path: &str| -> (Byml, Byml) {
+            let o: &Out = outs.iter().find(|o| o.path == path).unwrap();
+            (rf.read_byml(path).unwrap(), Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap())
+        };
+        let (was_s, now_s): (Byml, Byml) = read(&mut rf, &file(r, "Static"));
+        let (was_d, now_d): (Byml, Byml) = read(&mut rf, &file(r, "Dynamic"));
+        let old: &Node = actors(&was_d).iter().find(|a| hash_of(a) == Some(KOKIRI_SWORD_CHEST)).unwrap();
+        let moved: &Node = actors(&now_s).iter().find(|a| hash_of(a) == Some(KOKIRI_SWORD_CHEST)).unwrap();
+        assert_eq!(text(moved, "Gyaml"), "Obj_TBox_A_02_NoBake");
+        assert_eq!(moved.get("Dynamic"), old.get("Dynamic"));
+        assert_eq!(moved.get("Translate"), old.get("Translate"));
+        assert_eq!(actors(&now_d).len(), actors(&was_d).len() - 1);
+        let mut kept: Vec<Node> = actors(&now_s)[..actors(&was_s).len()].to_vec();
+        for k in kept.iter_mut().filter(|a| text(a, "Gyaml") == EXIT_ACTOR) {
+            if let Some(d) = k.get_mut("Dynamic") {
+                if d.get(EXIT_KEY).and_then(|v| v.as_str()) == Some(LEAVE_ROW) {
+                    d.set(EXIT_KEY, Node::Str(EXIT_EVENT.to_string()));
+                }
+            }
+        }
+        assert_eq!(kept.as_slice(), actors(&was_s), "old actors untouched but for the exits' event");
+        let g: &Out = outs.iter().find(|o| o.path.starts_with("Logic/Gimmick_TimedGems_01_")).unwrap();
+        let a: Ainb = Ainb::parse(&g.z).unwrap();
+        assert!(audit(&a).is_empty());
+        let sw: usize = a.find_els(SWITCH_NODE).into_iter().find(|&i| a.prop_str(i, NAME).is_some_and(|n| n.starts_with(SWITCH))).unwrap();
+        let gems: Vec<usize> = (0..a.els.len()).filter(|&i| a.el_name(i) == NODE && a.prop_str(i, NAME).is_some_and(|n| n.starts_with(TOKEN))).collect();
+        assert_eq!(gems.len(), COUNTER_HOLDS);
+        let counter: usize = a.find_els(COUNTER_NODE)[0];
+        let shown: crate::ainb::Input = input_of(&a, counter, "TokenVisible");
+        assert_eq!((a.el_name(shown.src as usize), shown.plug), (OR, 0));
+        let wait: usize = input_of(&a, shown.src as usize, "BoolMulti").src as usize;
+        assert_eq!(a.el_name(wait), DELAY);
+        assert_eq!(input_of(&a, wait, "Bool").src as usize, sw);
+        let reads = |a: &Ainb, i: usize| -> Vec<(usize, i16)> {
+            let x: crate::ainb::Input = input_of(a, i, "BoolMulti");
+            if x.src >= 0 {
+                return vec![(x.src as usize, x.plug)];
+            }
+            let start: usize = (-100 - x.src as i32) as usize;
+            (start..start + x.plug as usize).map(|j| (u16::from_le_bytes([a.multi[8 * j], a.multi[8 * j + 1]]) as usize, i16::from_le_bytes([a.multi[8 * j + 2], a.multi[8 * j + 3]]))).collect()
+        };
+        for &i in &gems {
+            let c: crate::ainb::Input = input_of(&a, i, CREATE);
+            assert_eq!(a.el_name(c.src as usize), AND, "a rupee is created while the switch is down and the puzzle is not finished");
+            assert!(reads(&a, c.src as usize).iter().any(|(s, _)| *s == sw));
+            let r: crate::ainb::Input = input_of(&a, i, RESPAWN);
+            assert_eq!(a.el_name(r.src as usize), AND);
+            assert!(reads(&a, r.src as usize).iter().any(|(s, _)| a.el_name(*s) == PULSE), "the respawn is a pulse, as the fairy fountain's");
+            let del: crate::ainb::Input = input_of(&a, i, DELETE);
+            assert_eq!((a.el_name(del.src as usize), del.plug), (OR, 1), "a rupee is deleted on a time-out or after a win");
+            let why: Vec<(usize, i16)> = reads(&a, del.src as usize);
+            assert_eq!((a.el_name(why[0].0), why[0].1), (AND, 1), "the switch popped up unsolved");
+            assert_eq!((a.el_name(why[1].0), why[1].1), (DELAY, 0), "or the win, two seconds on, so no collected rupee stays listed");
+            let after: crate::ainb::Input = input_of(&a, why[1].0, "Bool");
+            assert_eq!((a.el_name(after.src as usize), after.plug), (LATCH, 1), "the delay follows the win latch");
+        }
+        let boot: crate::ainb::Input = input_of(&a, sw, "BootUp");
+        assert_eq!((a.el_name(boot.src as usize), boot.plug), (OR, 1), "the switch is held down once the puzzle is finished");
+        let held: Vec<usize> = reads(&a, boot.src as usize).iter().map(|x| x.0).collect();
+        let saved: String = saved_flags::name(SAVED_KIND, r.map, u64::from(r.id));
+        let prior: usize = held.iter().copied().find(|&h| a.el_name(h) == OR).unwrap();
+        let before: Vec<usize> = reads(&a, prior).iter().map(|x| x.0).collect();
+        assert!(before.iter().any(|&h| a.el_name(h) == GAME_BOOL && a.in_str(h, "GameDataNameBool") == Some(format!("{OPENED}{KOKIRI_SWORD_CHEST}").as_str())), "an opened chest still counts as finished");
+        assert!(before.iter().any(|&h| a.el_name(h) == GAME_BOOL && a.in_str(h, "GameDataNameBool") == Some(saved.as_str())), "a saved win counts as finished");
+        let sets: Vec<usize> = a.find_els(saved_flags::LOGIC_SET).into_iter().filter(|&i| a.in_str(i, saved_flags::LOGIC_NAME) == Some(saved.as_str())).collect();
+        assert_eq!(sets.len(), 1);
+        let drive: crate::ainb::Input = a.input(BOOL, a.find_in(sets[0], BOOL, saved_flags::DRIVE).unwrap()).unwrap();
+        assert_eq!((a.el_name(drive.src as usize), drive.plug), (LATCH, 1), "saved once the chest has appeared");
+        assert_eq!(a.el_name(input_of(&a, drive.src as usize, "BoolMulti").src as usize), REQUEST_NODE);
+        let lo: &Out = outs.iter().find(|o| o.path == crate::chest_slot::LIST).unwrap();
+        let list: Byml = Byml::parse(&rf.zs.decompress(&lo.z).unwrap()).unwrap();
+        assert!(saved_flags::has(&list, &saved));
+        assert!(!saved_flags::has(&rf.read_byml(crate::chest_slot::LIST).unwrap(), &saved));
+        assert!(held.iter().any(|&h| a.el_name(h) == LATCH));
+        let cc: crate::ainb::Input = input_of(&a, counter, CREATE);
+        assert_eq!(a.el_name(cc.src as usize), AND, "the counter is created only while the room is not finished");
+        let born: Vec<(usize, i16)> = reads(&a, cc.src as usize);
+        assert!(born.iter().any(|&(s, _)| a.el_name(s) == DELAY && input_of(&a, s, "Bool").src as usize == sw), "the counter comes just after its rupees");
+        assert!(born.iter().any(|&(s, p)| p == 0 && a.el_name(s) == OR && reads(&a, s).iter().any(|x| x.0 == prior)), "a finished room, saved or won, never creates the counter");
+        assert_eq!(a.find_els(REQUEST_NODE).len(), 4, "start, stop, appear and the clear on load");
+        let t: usize = a.find_els(CHEST_NODE)[0];
+        let spawn: crate::ainb::Input = input_of(&a, t, "isSpawnAct");
+        assert_eq!(a.el_name(spawn.src as usize), REQUEST_NODE);
+        assert_eq!(spawn.plug, EVENT_BOOL);
+        let fo: &Out = outs.iter().find(|o| o.path == TIMER_FLOW).unwrap();
+        let fb: Bf = Bf::parse(&rf.zs.decompress(&fo.z).unwrap()).unwrap();
+        let f: &Flow = &fb.flows[0];
+        let start: &FlowEntry = f.entries.iter().find(|e| e.name == start_row(r)).unwrap();
+        match &f.events[start.main as usize].kind {
+            Ev::Action { params: Some(p), .. } => assert!(p.items.iter().any(|(k, v)| k == "TimerLimit" && *v == Val::Int(1200))),
+            other => panic!("{other:?}"),
+        }
+        assert!(f.entries.iter().any(|e| e.name == STOP_ROW));
+        let entry = |f: &Flow, n: &str| -> u16 { f.entries.iter().find(|e| e.name == n).unwrap().main };
+        let stop_main: u16 = entry(f, STOP_ROW);
+        let clear: Vec<(String, bool)> = walk(f, entry(f, CLEAR_ROW));
+        assert!(clear.iter().any(|(end, stopped)| end == "end" && *stopped), "a shown countdown is stopped and hidden");
+        assert!(clear.iter().any(|(end, stopped)| end == "end" && !*stopped), "no countdown, nothing to do");
+        assert!(clear.iter().all(|(end, _)| end == "end"));
+        match &f.events[entry(f, CLEAR_ROW) as usize].kind {
+            Ev::Switch { cases, actor, query, .. } => {
+                assert_eq!(f.actors[*actor as usize].queries[*query as usize], COUNTING);
+                assert_eq!(cases.iter().find(|c| c.val == 0).map(|c| c.ev), Some(stop_main), "case 0 is true");
+            }
+            other => panic!("{other:?}"),
+        }
+        let leave: Vec<(String, bool)> = walk(f, entry(f, LEAVE_ROW));
+        let go: String = format!("sub {EXIT_FLOW}:{EXIT_ENTRY}");
+        assert!(leave.iter().all(|(end, _)| *end == go), "every way out goes on with the game's own exit: {leave:?}");
+        assert!(leave.iter().any(|(_, s)| *s) && leave.iter().any(|(_, s)| !*s));
+        let sub: &Ev = f.events.iter().map(|e| &e.kind).find(|k| matches!(k, Ev::Sub { flow, .. } if flow == EXIT_FLOW)).unwrap();
+        if let Ev::Sub { params: Some(p), .. } = sub {
+            for k in EXIT_ARGS {
+                assert!(p.items.iter().any(|(n, v)| n == k && *v == Val::Arg(k.to_string())), "{k} is passed on as the exit gave it");
+            }
+        }
+        let vanilla_exit: Bf = Bf::parse(&raw(&mut rf, &format!("Event/EventFlow/{EXIT_FLOW}.bfevfl.zs"))).unwrap();
+        assert!(vanilla_exit.flows[0].entries.iter().any(|e| e.name == EXIT_ENTRY));
+        for (i, e) in f.events.iter().enumerate().filter(|(_, e)| matches!(&e.kind, Ev::Sub { flow, .. } if flow == EXIT_FLOW)) {
+            assert!(i > 0 && matches!(&e.kind, Ev::Sub { next, .. } if *next == NONE));
+        }
+        let ex: Vec<&Node> = actors(&now_s).iter().chain(actors(&now_d).iter()).filter(|a| text(a, "Gyaml") == EXIT_ACTOR).collect();
+        let was_ex: usize = actors(&was_s).iter().chain(actors(&was_d).iter()).filter(|a| text(a, "Gyaml") == EXIT_ACTOR && a.get("Dynamic").and_then(|d| d.get(EXIT_KEY)).and_then(|v| v.as_str()) == Some(EXIT_EVENT)).count();
+        assert_eq!(was_ex, 3, "Kokiri Forest has three exits: the Deku Tree, the Lost Woods and the bridge to the field");
+        assert_eq!(ex.iter().filter(|a| a.get("Dynamic").and_then(|d| d.get(EXIT_KEY)).and_then(|v| v.as_str()) == Some(LEAVE_ROW)).count(), was_ex);
+        assert!(ex.iter().all(|a| a.get("Dynamic").and_then(|d| d.get(EXIT_KEY)).and_then(|v| v.as_str()) != Some(EXIT_EVENT)));
+        let cl: usize = a.find_els(REQUEST_NODE).into_iter().find(|&i| a.prop_str(i, NAME).is_some_and(|n| n == names(r, Some("Obj_TBox_A_02_NoBake"), COUNTER_HOLDS).clear)).unwrap();
+        let trig: crate::ainb::Input = input_of(&a, cl, "EventRequestTrigger");
+        assert_eq!(a.el_name(trig.src as usize), DELAY, "the clear waits a second after the room loads");
+        assert_eq!(a.el_name(input_of(&a, trig.src as usize, "Bool").src as usize), OR);
+        let wo: &Out = outs.iter().find(|o| o.path == WARP_FLOW).unwrap();
+        let wb: Bf = Bf::parse(&rf.zs.decompress(&wo.z).unwrap()).unwrap();
+        let wv: Bf = Bf::parse(&raw(&mut rf, WARP_FLOW)).unwrap();
+        let (w, v): (&Flow, &Flow) = (&wb.flows[0], &wv.flows[0]);
+        let ends = |f: &Flow| -> Vec<String> {
+            let mut x: Vec<String> = walk(f, entry(f, WARP_ENTRY)).into_iter().map(|e| e.0).collect();
+            x.sort();
+            x.dedup();
+            x
+        };
+        assert_eq!(ends(w), ends(v), "the warp check still ends where the game's does");
+        let wp: Vec<(String, bool)> = walk(w, entry(w, WARP_ENTRY));
+        assert!(wp.iter().any(|(_, s)| *s), "a warp now stops a countdown that is not the trade's or the race's");
+        let changed: Vec<usize> = (0..v.events.len()).filter(|&i| v.events[i] != w.events[i]).collect();
+        assert_eq!(changed.len(), 1, "only the race test's no-race case moves");
+        for (i, e) in w.entries.iter().enumerate() {
+            assert_eq!(e, &v.entries[i]);
+        }
+        let mut again: Flow = w.clone();
+        assert_eq!(warp_check(&mut again).unwrap(), 0, "a second patch is refused");
+        assert_eq!(&again, w);
+        let mut twice: Flow = f.clone();
+        assert_eq!(timer_entries(&mut twice, &[(start_row(r), frames(r))], &EXITS).unwrap(), 0);
+        let (_, now_a): (Byml, Byml) = read(&mut rf, ANALYZED_TABLE);
+        let lr: &Node = now_a.root.as_arr().unwrap().iter().find(|x| text(x, ROW_ID) == LEAVE_ROW).unwrap();
+        assert_eq!(lr.get(SUB_LIST), Some(&Node::Arr(vec![Node::Str(EXIT_FLOW.to_string())])), "the exit flow is loaded with the leave event");
+        let (was_t, now_t0): (Byml, Byml) = read(&mut rf, SETTING_TABLE);
+        let row_of = |y: &Byml, id: &str| -> Node { y.root.as_arr().unwrap().iter().find(|x| text(x, ROW_ID) == id).unwrap().clone() };
+        let mut lt: Node = row_of(&now_t0, LEAVE_ROW);
+        assert_eq!((text(&lt, "FlowchartFileName"), text(&lt, "EntryPointName")), (TIMER_CHART, LEAVE_ROW));
+        lt.set("FlowchartFileName", Node::Str(format!("Work/Event/EventFlow/{EXIT_FLOW}.evfc")));
+        lt.set(ROW_ID, Node::Str(EXIT_EVENT.to_string()));
+        let mut base: Node = row_of(&was_t, EXIT_EVENT);
+        base.set("EntryPointName", Node::Str(LEAVE_ROW.to_string()));
+        assert_eq!(lt, base, "the leave row is the game's exit row with our flow and entry");
+        for id in [start_row(r), STOP_ROW.to_string(), CLEAR_ROW.to_string()] {
+            assert!(now_a.root.as_arr().unwrap().iter().any(|x| text(x, ROW_ID) == id), "{id} has an analyzed row, as every game event does");
+        }
+        let (_, now_t): (Byml, Byml) = read(&mut rf, SETTING_TABLE);
+        for id in [start_row(r), STOP_ROW.to_string(), CLEAR_ROW.to_string()] {
+            let row: &Node = now_t.root.as_arr().unwrap().iter().find(|x| text(x, ROW_ID) == id).unwrap();
+            assert_eq!(text(row, "EntryPointName"), id);
+            assert!(text(row, "EventSettingComponentList").contains("NoPauseEvent"));
+            assert_eq!(text(row, "FlowchartFileName"), TIMER_CHART);
+        }
+        let mut table: Rst = rsizetable::load(&mut rf).unwrap();
+        let m: Made = token_class(&mut rf, &none, &table).unwrap();
+        let pk: &Out = m.outs.iter().find(|o| o.path == pack_of(TOKEN)).unwrap();
+        let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&pk.z).unwrap()).unwrap();
+        assert!(es.iter().any(|e| e.name == actor_file(TOKEN)));
+        let dp: Byml = Byml::parse(&es.iter().find(|e| e.name == DEATH_OWN).unwrap().data).unwrap();
+        assert_eq!(dp.root.get(PROCEDURES).and_then(|v| v.as_str()), Some(work(&respawn::file(TOKEN)).as_str()));
+        let dt: &Out = m.outs.iter().find(|o| o.path == respawn::file(TOKEN)).unwrap();
+        let ty: Byml = Byml::parse(&dt.z).unwrap();
+        for r in RETRY_CELLS {
+            let c: &Node = ty.root.get(respawn::CELLS).and_then(|c| c.get(&format!("{r}___Data"))).unwrap();
+            assert_eq!((c.get(respawn::KEPT), c.get(respawn::SAVED)), (Some(&Node::Bool(false)), Some(&Node::Bool(false))));
+        }
+        let peer: Vec<u8> = rf.read(&respawn::file(DEATH_TABLE_BASE)).unwrap();
+        assert_eq!(cells(&dt.z).unwrap(), cells(&peer).unwrap() + 1);
+        let want: u32 = m.sizes.iter().find(|x| x.0 == respawn::file(TOKEN)).unwrap().1;
+        assert!(want as u64 >= table.get(&respawn::file(DEATH_TABLE_BASE)).unwrap() as u64 + CELL_COST + FILE_MARGIN);
+        assert!(m.sizes.iter().any(|x| x.0 == DEATH_OWN));
+        assert!(m.outs.iter().any(|o| o.path == ACTOR_INFO) && m.outs.iter().any(|o| o.path == TAG));
+        assert!(sized(&mut rf, &mut table, &m).unwrap() >= 2);
+        let c: Made = counter_class(&mut rf, &none, &table).unwrap();
+        let cp: &Out = c.outs.iter().find(|o| o.path == pack_of(COUNTER)).unwrap();
+        let ces: Vec<Entry> = sarc::parse(&rf.zs.decompress(&cp.z).unwrap()).unwrap();
+        let own: Vec<&Entry> = ces.iter().filter(|e| e.name.contains(COUNTER)).collect();
+        assert_eq!(own.len(), 3, "actor file, parameter table and pace");
+        let ca: Byml = Byml::parse(&ces.iter().find(|e| e.name == actor_file(COUNTER)).unwrap().data).unwrap();
+        assert_eq!(ca.root.get("$parent").and_then(|v| v.as_str()), Some(work(&actor_file(COUNTER_BASE)).as_str()));
+        let ct: Byml = Byml::parse(&ces.iter().find(|e| e.name == counter_file(COUNTER_TABLE, COUNTER, COUNTER_TABLE_KIND)).unwrap().data).unwrap();
+        assert_eq!(ct.root.get("Components").and_then(|c| c.get(PACE)).and_then(|v| v.as_str()), Some(format!("?{}", counter_file(&pace_dir(), COUNTER, PACE_KIND)).as_str()));
+        let cv: Byml = Byml::parse(&ces.iter().find(|e| e.name == counter_file(&pace_dir(), COUNTER, PACE_KIND)).unwrap().data).unwrap();
+        assert_eq!(cv.root.get("FirstTimeStartOffsetFrame"), Some(&Node::F32(1.0)), "the game waits 120 frames before a first reveal");
+        assert_eq!(cv.root.get("TokenOffsetFrame"), Some(&Node::F32(2.0)));
+        for e in own {
+            assert!(c.sizes.iter().any(|x| x.0 == e.name && x.1 as usize > e.data.len()));
+        }
+        assert!(c.sizes.iter().any(|x| x.0 == pack_of(COUNTER)));
+        assert!(c.outs.iter().any(|o| o.path == ACTOR_INFO) && c.outs.iter().any(|o| o.path == GAME_ACTOR_INFO) && c.outs.iter().any(|o| o.path == TAG));
+        let again: Vec<Out> = stage(&mut rf, &none, &ROOMS, Shuffle::Off).unwrap();
+        assert!(outs.iter().zip(again.iter()).all(|(x, y)| x.path == y.path && x.z == y.z));
+    }
+
+    fn warp_entry(f: &Flow) -> u16 {
+        f.entries.iter().find(|e| e.name == WARP_ENTRY).map(|e| e.main).unwrap()
+    }
+
+    fn stops_on_a_warp(f: &Flow) -> usize {
+        walk(f, warp_entry(f)).iter().filter(|(_, s)| *s).count()
+    }
+
+    #[test]
+    fn the_warp_check_takes_the_stop_with_the_trade_settings_edits_of_the_same_flow_in_either_order() {
+        use crate::open_world::{trade, trade_shuffle};
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let game: Bf = Bf::parse(&raw(&mut rf, WARP_FLOW)).unwrap();
+        let ends = |f: &Flow| -> Vec<String> {
+            let mut x: Vec<String> = walk(f, warp_entry(f)).into_iter().map(|e| e.0).collect();
+            x.sort();
+            x.dedup();
+            x
+        };
+        let want: Vec<String> = ends(&game.flows[0]);
+        let mut theirs: Bf = game.clone();
+        trade::edit(trade::QUEST, &mut theirs).unwrap();
+        trade_shuffle::egg(&mut theirs, true).unwrap();
+        assert_ne!(theirs, game, "the trade settings do edit this flow");
+        assert_eq!(ends(&theirs.flows[0]), want, "the trade settings leave the warp check's ends alone");
+        let mut after: Bf = theirs.clone();
+        assert_eq!(warp_check(&mut after.flows[0]).unwrap(), 1, "our stop goes in after the trade edits");
+        let mut before: Bf = game.clone();
+        assert_eq!(warp_check(&mut before.flows[0]).unwrap(), 1);
+        trade::edit(trade::QUEST, &mut before).unwrap();
+        trade_shuffle::egg(&mut before, true).unwrap();
+        for (b, order) in [(&after, "trade first"), (&before, "ours first")] {
+            let f: &Flow = &b.flows[0];
+            assert_eq!(ends(f), want, "{order}: the warp check ends where the game's does");
+            assert_eq!(stops_on_a_warp(f), stops_on_a_warp(&theirs.flows[0]) + 1, "{order}: one more way through the warp check stops a countdown, ours");
+            assert!(sound(f).is_empty(), "{order}: {:?}", sound(f));
+            let out: Vec<u8> = b.write().unwrap();
+            assert_eq!(&Bf::parse(&out).unwrap(), b, "{order}: the flow writes and reads back");
+            let mut again: Flow = f.clone();
+            assert_eq!(warp_check(&mut again).unwrap(), 0, "{order}: a second patch changes nothing");
+        }
+        assert_eq!(stops_on_a_warp(&theirs.flows[0]), stops_on_a_warp(&game.flows[0]), "the trade settings add no stop of their own");
+    }
+
+    #[test]
+    fn every_exit_of_every_room_map_runs_the_stop_before_the_map_change() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let outs: Vec<Out> = stage(&mut rf, &none, &ROOMS, Shuffle::Off).unwrap();
+        let fo: &Out = outs.iter().find(|o| o.path == TIMER_FLOW).unwrap();
+        let b: Bf = Bf::parse(&rf.zs.decompress(&fo.z).unwrap()).unwrap();
+        let f: &Flow = &b.flows[0];
+        let vanilla_exit: Bf = Bf::parse(&raw(&mut rf, &format!("Event/EventFlow/{EXIT_FLOW}.bfevfl.zs"))).unwrap();
+        let now_a: Byml = Byml::parse(&rf.zs.decompress(&outs.iter().find(|o| o.path == ANALYZED_TABLE).unwrap().z).unwrap()).unwrap();
+        let now_t: Byml = Byml::parse(&rf.zs.decompress(&outs.iter().find(|o| o.path == SETTING_TABLE).unwrap().z).unwrap()).unwrap();
+        for (exit, entry) in EXITS {
+            assert!(vanilla_exit.flows[0].entries.iter().any(|e| e.name == entry), "{entry} is an entry of the game's exit flow");
+            let row: String = leave_row(exit);
+            let leave: u16 = f.entries.iter().find(|e| e.name == row).map(|e| e.main).unwrap();
+            let ways: Vec<(String, bool)> = walk(f, leave);
+            assert!(ways.iter().all(|(end, _)| *end == format!("sub {EXIT_FLOW}:{entry}")), "every way through {row} goes on to the game's exit: {ways:?}");
+            assert!(ways.iter().any(|(_, stopped)| *stopped), "a way through {row} stops the countdown");
+            let le: &FlowEntry = f.entries.iter().find(|e| e.name == row).unwrap();
+            assert_eq!(le.subs.len(), 1, "{row} lists its one sub-flow call: with an empty list every walk out of the map crashed or froze the game");
+            assert!(matches!(&f.events[le.subs[0] as usize].kind, Ev::Sub { flow, entry: e, .. } if flow == EXIT_FLOW && e == entry));
+            let st: &Node = now_t.root.as_arr().unwrap().iter().find(|x| text(x, ROW_ID) == row).unwrap();
+            assert_eq!((text(st, "FlowchartFileName"), text(st, "EntryPointName")), (TIMER_CHART, row.as_str()));
+            let an: &Node = now_a.root.as_arr().unwrap().iter().find(|x| text(x, ROW_ID) == row).unwrap();
+            assert_eq!(an.get(SUB_LIST), Some(&Node::Arr(vec![Node::Str(EXIT_FLOW.to_string())])));
+        }
+        let game_flow: Bf = Bf::parse(&raw(&mut rf, TIMER_FLOW)).unwrap();
+        assert!(unlisted_subs(&game_flow.flows[0]).is_empty() && unlisted_subs(f).is_empty(), "{:?}", unlisted_subs(f));
+        let wo: &Out = outs.iter().find(|o| o.path == WARP_FLOW).unwrap();
+        let wb: Bf = Bf::parse(&rf.zs.decompress(&wo.z).unwrap()).unwrap();
+        let wg: Bf = Bf::parse(&raw(&mut rf, WARP_FLOW)).unwrap();
+        assert_eq!(unlisted_subs(&wb.flows[0]), unlisted_subs(&wg.flows[0]), "the warp check gains no unlisted sub-flow call");
+        let mut broken: Flow = f.clone();
+        broken.entries.iter_mut().find(|e| e.name == LEAVE_ROW).unwrap().subs.clear();
+        let said: Vec<String> = unlisted_subs(&broken);
+        assert_eq!(said.len(), 1, "the check catches the defect that shipped: {said:?}");
+        assert!(said[0].contains(LEAVE_ROW));
+        let mut n: usize = 0;
+        for map in maps_of(&ROOMS) {
+            let r: &Room = ROOMS.iter().find(|r| r.map == map).unwrap();
+            for kind in ["Static", "Dynamic"] {
+                let was: Byml = rf.read_byml(&file(r, kind)).unwrap();
+                let now: Byml = match outs.iter().find(|o| o.path == file(r, kind)) {
+                    Some(o) => Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap(),
+                    None => was.clone(),
+                };
+                let exits: Vec<&Node> = actors(&now).iter().filter(|a| text(a, "Gyaml") == EXIT_ACTOR).collect();
+                assert_eq!(exits.len(), actors(&was).iter().filter(|a| text(a, "Gyaml") == EXIT_ACTOR).count(), "{map} {kind}: no exit added or lost");
+                assert!(unstopped(&now).is_empty(), "{map} {kind}: every exit names the leave event, not {:?}", unstopped(&now));
+                n += exits.len();
+            }
+        }
+        assert_eq!(n, 4, "Kokiri Forest has three exits (the Deku Tree, the Lost Woods and the bridge), the Well one (to Kakariko)");
+        let lock: String = crate::difficulty::gems_door::graph_of(WELL_MODULE).unwrap();
+        let lo: &Out = outs.iter().find(|o| o.path == lock).unwrap();
+        assert_eq!(lo.old, rf.read(&lock).unwrap().len());
+        assert!(Ainb::parse(&lo.z).unwrap().find_els(saved_flags::LOGIC_GET).len() == 1, "the Well door reads its room's saved flag");
+        let well: Byml = Byml::parse(&rf.zs.decompress(&outs.iter().find(|o| o.path == file(&ROOMS[1], "Static")).unwrap().z).unwrap()).unwrap();
+        let ours: Vec<&Node> = actors(&well).iter().filter(|a| text(a, "Gyaml") == SWITCH || text(a, "Gyaml") == TOKEN || text(a, "Gyaml") == COUNTER).collect();
+        assert_eq!(ours.len(), 2 + COUNTER_HOLDS);
+        assert!(ours.iter().all(|a| a.get("Dynamic").and_then(|d| d.get(ROOM_KEY)) == Some(&Node::I32(6))), "every actor of the Well room belongs to room 6");
+        let none_off: Vec<Out> = stage(&mut rf, &none, &ROOMS, Shuffle::Dungeons).unwrap();
+        assert!(none_off.iter().all(|o| o.path != lock && o.path != file(&ROOMS[1], "Static")), "with shuffled dungeon entrances the Well is left alone");
+        eprintln!("timed gems: {n} exits in {} room map(s), all run {LEAVE_ROW}", maps_of(&ROOMS).len());
+    }
+
+    const TIMER_STARTERS: [&str; 16] = [
+        "Defeat_Ganon",
+        "Dm_SY_BancChangeArrive",
+        "DreamBossStage",
+        "Get_StoneOfFire",
+        "Get_StoneOfForest",
+        "MiniGame_DampeRace",
+        "MiniGame_Diving",
+        "MiniGame_HorseRace",
+        "Minigame_FindOutCucco",
+        "Npc_Hylia_RunningMan_Adult",
+        "SageOfFire",
+        "SageOfForest",
+        "SageOfShadow",
+        "SageOfSpirit",
+        "SageOfWater",
+        "SubEvent_GetSwordBigGoron",
+    ];
+
+    fn starters(part: usize) -> Vec<String> {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return Vec::new();
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut files: Vec<String> = rf.list("Event/EventFlow").unwrap().into_iter().filter(|p| p.ends_with(".bfevfl.zs")).collect();
+        files.sort();
+        let mut out: Vec<String> = Vec::new();
+        for (i, p) in files.iter().enumerate() {
+            if i % STARTER_PARTS != part {
+                continue;
+            }
+            let b: Bf = Bf::parse(&raw(&mut rf, p)).unwrap();
+            for f in &b.flows {
+                let starts: bool = f.events.iter().any(|e| matches!(&e.kind, Ev::Action { actor, act, .. } if f.actors[*actor as usize].name == CHALLENGE && f.actors[*actor as usize].actions[*act as usize] == TIMER_START));
+                if starts {
+                    out.push(f.name.clone());
+                }
+            }
+        }
+        out
+    }
+
+    const STARTER_PARTS: usize = 4;
+
+    fn starters_are_pinned(part: usize) {
+        let found: Vec<String> = starters(part);
+        for f in &found {
+            assert!(TIMER_STARTERS.contains(&f.as_str()), "{f} starts the minigame timer and is not in the pinned list: check every TIMER_FREE map against it");
+        }
+    }
+
+    parts!(starters_are_pinned, the_minigame_timer_is_started_by_these_flows_only_0 = 0, the_minigame_timer_is_started_by_these_flows_only_1 = 1, the_minigame_timer_is_started_by_these_flows_only_2 = 2, the_minigame_timer_is_started_by_these_flows_only_3 = 3);
+}
