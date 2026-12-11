@@ -755,6 +755,8 @@ pub fn extra_fill(index: usize) -> Res<Vec<Placement>> {
             always: false,
             behavior: None,
             generated: None,
+            soul_exempt: false,
+            soul_exempt_reason: None,
         });
     }
     Ok(out)
