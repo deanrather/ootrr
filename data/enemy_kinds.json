@@ -1404,7 +1404,9 @@
    "Logic_Alive"
   ],
   "can_be_placed": true,
-  "links_not_needed": "every vanilla Anubis in SpiritTemple_Static links Center and WayPoint DestinationAnchors and reads PointSymmetryMoving from an AiGroup, while enemy_fix_anubis synthesizes both anchors plus a HomePos sentinel in Banc and patches AI/Enemy_Anubis.root.ainb"
+  "links_not_needed": "every vanilla Anubis in SpiritTemple_Static links Center and WayPoint DestinationAnchors and reads PointSymmetryMoving from an AiGroup, while enemy_fix_anubis synthesizes both anchors plus a HomePos sentinel in Banc and patches AI/Enemy_Anubis.root.ainb",
+  "holds_item": false,
+  "dies": "respawns_on_load"
  },
  "Enemy_C_BeamosLongRange": {
   "name": "Beamos (Long-Range)",
@@ -1500,6 +1502,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": true,
+  "holds_item": true,
   "dies": "respawns_on_load"
  },
  "Enemy_C_BubbleGreenBig": {
@@ -1598,6 +1601,7 @@
    "Logic_Alive"
   ],
   "can_be_placed": true,
+  "holds_item": true,
   "dies": "respawns_on_load"
  },
  "Enemy_C_DarkLink": {
@@ -2115,7 +2119,9 @@
    "Logic_Alive"
   ],
   "can_be_placed": true,
-  "links_not_needed": "every vanilla sister links to PoeSistersMoveToAnchor and painting props in ForestTemple_Static, while enemy_fix_poe wakes unlinked copies via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_Poe_Sisters.brain.root.ainb"
+  "links_not_needed": "every vanilla sister links to PoeSistersMoveToAnchor and painting props in ForestTemple_Static, while enemy_fix_poe wakes unlinked copies via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_Poe_Sisters.brain.root.ainb",
+  "holds_item": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_C_PoeFire": {
   "name": "Custom Poe (Fire)",
@@ -2161,7 +2167,9 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "holds_item": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_C_PoeGreen": {
   "name": "Custom Poe (Green)",
@@ -2206,7 +2214,9 @@
    "Logic_Alive"
   ],
   "can_be_placed": true,
-  "links_not_needed": "every vanilla sister links to PoeSistersMoveToAnchor and painting props in ForestTemple_Static, while enemy_fix_poe wakes unlinked copies via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_Poe_Sisters.brain.root.ainb"
+  "links_not_needed": "every vanilla sister links to PoeSistersMoveToAnchor and painting props in ForestTemple_Static, while enemy_fix_poe wakes unlinked copies via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_Poe_Sisters.brain.root.ainb",
+  "holds_item": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_C_PoeRed": {
   "name": "Custom Poe (Red)",
@@ -2251,7 +2261,9 @@
    "Logic_Alive"
   ],
   "can_be_placed": true,
-  "links_not_needed": "every vanilla sister links to PoeSistersMoveToAnchor and painting props in ForestTemple_Static, while enemy_fix_poe wakes unlinked copies via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_Poe_Sisters.brain.root.ainb"
+  "links_not_needed": "every vanilla sister links to PoeSistersMoveToAnchor and painting props in ForestTemple_Static, while enemy_fix_poe wakes unlinked copies via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_Poe_Sisters.brain.root.ainb",
+  "holds_item": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_C_Stalchild": {
   "name": "Stalchild (anytime)",
@@ -5840,7 +5852,9 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "holds_item": false,
+  "dies": "respawns_on_load"
  },
  "Enemy_Gohma_Larva_Dictionary": {
   "name": "Gohma Larva",
@@ -5950,7 +5964,9 @@
    "IsNotBattle",
    "Logic_Alive"
   ],
-  "can_be_placed": true
+  "can_be_placed": true,
+  "holds_item": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_Guay_Boss": {
   "name": "Guay (Boss)",
@@ -13468,7 +13484,9 @@
    "Logic_Alive"
   ],
   "can_be_placed": true,
-  "links_not_needed": "does not spawn in vanilla Banc; standalone flock copy enables UseSight and replaces FlockGuayManager conditions with None"
+  "links_not_needed": "does not spawn in vanilla Banc; standalone flock copy enables UseSight and replaces FlockGuayManager conditions with None",
+  "holds_item": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_C_GuayBoss": {
   "name": "Custom Guay (Boss)",
@@ -13565,6 +13583,7 @@
   "can_be_placed": false,
   "cannot_be_placed_reason": "handson-7 PARTIAL: opens barred door on death, but stands still without attacking; deferred to v2 or background fix",
   "links_not_needed": "only paired adult Skull Kids link Reference in LostWood; clean vanilla template has no Dynamic, Links, or Rails",
+  "holds_item": true,
   "dies": "respawns_on_load"
  },
  "Enemy_C_BigOcto": {
@@ -13621,7 +13640,9 @@
    "Rotate"
   ],
   "can_be_placed": true,
-  "links_not_needed": "big_octo.rs synthesizes a 3.5 m HomePosition offset in the unlinked fallback branch of brain.root and drops IsIntendedForEventAppear via BARE"
+  "links_not_needed": "big_octo.rs synthesizes a 3.5 m HomePosition offset in the unlinked fallback branch of brain.root and drops IsIntendedForEventAppear via BARE",
+  "holds_item": false,
+  "dies": "respawns_on_load"
  },
  "Enemy_C_FlareDancer": {
   "name": "Custom Flare Dancer",
@@ -13713,7 +13734,9 @@
    "Logic_Alive"
   ],
   "can_be_placed": true,
-  "links_not_needed": "middle_boss_lizalfos.rs synthesizes a 5-point local Scaffold DestinationAnchor ring at spawn in Banc and drops IsIntendedForEventAppear via BARE"
+  "links_not_needed": "middle_boss_lizalfos.rs synthesizes a 5-point local Scaffold DestinationAnchor ring at spawn in Banc and drops IsIntendedForEventAppear via BARE",
+  "holds_item": true,
+  "dies": "respawns_on_load"
  },
  "Enemy_C_PoeMeg": {
   "name": "Custom Poe Sister (Meg)",

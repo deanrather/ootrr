@@ -2,8 +2,9 @@ use crate::enemy_rando::data::Placement as Pl;
 
 pub const STEERED: &str = "not steered by its own logic group alone";
 pub const DUNGEON_STEERED: &str = "in a dungeon room and steered by a vanilla logic group";
+pub const WATER_STEERED: &str = "steered by the Lake Hylia Water Temple prefab logic group";
 
-pub const GONE: [(&str, u64, &str); 15] = [
+pub const GONE: [(&str, u64, &str); 18] = [
     ("Fire Temple Narrow Path Room Enemy 1", 0x460cfbb46eea7096, STEERED),
     ("Fire Temple Narrow Path Room Enemy 2", 0x9f0e0fef7795076f, STEERED),
     ("Fire Temple Narrow Path Room Enemy 3", 0x6c99489c06ac01b2, STEERED),
@@ -19,6 +20,9 @@ pub const GONE: [(&str, u64, &str); 15] = [
     ("Sacred Forest Meadow Enemy 5", 0xa1c69c80db0ff055, STEERED),
     ("Sacred Forest Meadow Enemy 6", 0x4cd1a6a866b41ca8, STEERED),
     ("Hideout 1 Torch Jail Enemy 1", 0xc3a2509caa6a291a, STEERED),
+    ("Lake Hylia Enemy 4", 0xd5555b0a82d30da1, WATER_STEERED),
+    ("Lake Hylia Enemy 5", 0xc88c12e00f433fa4, WATER_STEERED),
+    ("Lake Hylia Enemy 6", 0x5dcd510b2d0237a3, WATER_STEERED),
 ];
 
 pub const DUNGEON_GONE: [(Option<&str>, u64, &str); 203] = [
