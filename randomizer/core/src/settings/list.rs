@@ -283,7 +283,7 @@ fn difficulty() -> Vec<Setting> {
         Setting::choice(d::RANDOMIZER_NUM, d::RANDOMIZER, "difficulty", "Random enemies", "off")
             .tip("Foes across Hyrule trade places with other kinds, chosen as you wish. Experimental.")
             .opt("off", "Off", "Every foe stays where it belongs.")
-            .old_opt("ground", "Same ground", "Each enemy becomes another kind that lives on the same kind of ground: walkers stay walkers, fliers stay fliers.")
+            .old_opt("ground", "Pure Random", "Every kind of foe is just as likely to cross your path.")
             .old_opt("any", "Any kind", "Walkers can also become fliers, and fliers walkers where there is floor below. Rooms that lock their doors or count their enemies, and places the logic needs, keep their enemies.")
             .old_opt("logic", "Any kind, with logic", "As Any kind, and Beamos may appear among the new enemies. Some rooms that open when their enemies are beaten get other enemies too.")
             .old_opt("all", "All kinds", "As Any kind, with logic, but every enemy that is safe to change does change.")

@@ -354,6 +354,39 @@ pub fn extra_fill_index(seed: &str) -> usize {
     rng.below(ed::extra_fill_count() as u64) as usize
 }
 
+struct ExtraCaps<'a> {
+    n: Tree<(&'a str, Option<i64>, u8), Tree<&'a str, u32>>,
+}
+
+fn ages(a: Age) -> &'static [u8] {
+    match a {
+        Age::Child => &[0],
+        Age::Adult => &[1],
+        Age::Both => &[0, 1],
+    }
+}
+
+impl<'a> ExtraCaps<'a> {
+    fn of(d: &'a Data) -> ExtraCaps<'a> {
+        let mut out: ExtraCaps<'a> = ExtraCaps { n: Tree::new() };
+        for (_, p) in present(d) {
+            out.put(p.map.as_str(), p.room, p.age, p.kind.as_str());
+        }
+        out
+    }
+
+    fn allows(&self, d: &Data, map: &'a str, room: Option<i64>, age: Age, kind: &str) -> bool {
+        let c: u32 = cap(d, kind);
+        ages(age).iter().all(|g| self.n.get(&(map, room, *g)).and_then(|m| m.get(kind)).copied().unwrap_or(0) < c)
+    }
+
+    fn put(&mut self, map: &'a str, room: Option<i64>, age: Age, kind: &'a str) {
+        for g in ages(age) {
+            *self.n.entry((map, room, *g)).or_default().entry(kind).or_insert(0) += 1;
+        }
+    }
+}
+
 pub fn extras(seed: &str, mix: Mix, extra_pct: i64, d: &Data) -> Res<Vec<Add>> {
     if extra_pct <= 0 {
         return Ok(Vec::new());
@@ -373,17 +406,26 @@ pub fn extras(seed: &str, mix: Mix, extra_pct: i64, d: &Data) -> Res<Vec<Add>> {
     let active: Vec<&Placement> = always.into_iter().chain(pool.into_iter().take(take)).collect();
     let bag: Vec<&Kind> = d.placeable();
     let w: [u32; RANKS] = row(mix)?;
+    let mut caps: ExtraCaps<'_> = ExtraCaps::of(d);
+    if mix.on() {
+        for p in &active {
+            if !p.can_be_swapped {
+                caps.put(p.map.as_str(), p.room, p.age, p.kind.as_str());
+            }
+        }
+    }
     let mut out: Vec<Add> = Vec::with_capacity(active.len());
     for p in active {
         let mut kind: &str = p.kind.as_str();
         let mut r: Rng = Rng::from_text(&format!("enemy-extra|{seed}|{}", p.id));
         if mix.on() && p.can_be_swapped {
-            let ok: Vec<&Kind> = bag.iter().copied().filter(|k| gate_refusal(d, k, p).is_none() && age_fits(k, p, false) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
+            let ok: Vec<&Kind> = bag.iter().copied().filter(|k| gate_refusal(d, k, p).is_none() && age_fits(k, p, false) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p) && caps.allows(d, p.map.as_str(), p.room, p.age, &k.id)).collect();
             let ws: Vec<u64> = weigh(&w, &ok);
             let total: u64 = ws.iter().sum();
             if total > 0 {
                 kind = ok[mx::at(&ws, r.below(total))].id.as_str();
             }
+            caps.put(p.map.as_str(), p.room, p.age, kind);
         }
         out.push(Add { id: p.id.clone(), map: p.map.clone(), age: p.age, room: p.room, kind: kind.to_string(), pos: [p.pos[0], d.lifted_on(kind, p), p.pos[2]], rot_y: p.rot_y, scale: p.scale, behavior: p.behavior.clone() });
     }
@@ -1053,5 +1095,46 @@ mod tests {
         let best: usize = by.values().copied().max().unwrap_or(0);
         println!("MAX-ROOM-EXTRAS at 10x: {best}");
         assert!(best > MAX_EXTRAS_PER_ROOM, "expected a dungeon room with more than {MAX_EXTRAS_PER_ROOM} extras, got {best}");
+    }
+
+    fn extras_over_cap(d: &Data, adds: &[Add], kind: &str, limit: usize) -> usize {
+        let mut n: Tree<(&str, Option<i64>, u8), usize> = Tree::new();
+        let mut start: Tree<(&str, Option<i64>, u8), usize> = Tree::new();
+        for (_, p) in present(d).filter(|(_, p)| p.kind == kind) {
+            for g in ages(p.age) {
+                *start.entry((p.map.as_str(), p.room, *g)).or_insert(0) += 1;
+            }
+        }
+        n.extend(start.iter().map(|(k, v)| (*k, *v)));
+        for a in adds.iter().filter(|a| a.kind == kind) {
+            for g in ages(a.age) {
+                *n.entry((a.map.as_str(), a.room, *g)).or_insert(0) += 1;
+            }
+        }
+        n.iter().filter(|(k, c)| **c > (*start.get(*k).unwrap_or(&0)).max(limit)).count()
+    }
+
+    #[test]
+    fn extras_respects_max_per_room_and_per_map_age_cap() {
+        let d: &Data = data();
+        let mut counts: Tree<String, usize> = Tree::new();
+        for a in extras("cap-probe", Mix::PureRandom, 900, d).unwrap() {
+            *counts.entry(a.kind).or_insert(0) += 1;
+        }
+        let kind: &str = d.placeable().iter().filter(|k| k.source == Source::Custom).map(|k| k.id.as_str()).max_by_key(|k| counts.get(*k).copied().unwrap_or(0)).unwrap();
+        let mut alt: Data = d.clone();
+        alt.kinds.get_mut(kind).unwrap().max_per_room = Some(1);
+        let (mut free, mut capped, mut dark): (usize, usize, usize) = (0, 0, 0);
+        let dark_cap: usize = cap(d, "Enemy_C_DarkLink") as usize;
+        for s in 0..10 {
+            let seed: String = format!("extra-cap-{s}");
+            let base: Vec<Add> = extras(&seed, Mix::PureRandom, 900, d).unwrap();
+            free += extras_over_cap(d, &base, kind, 1);
+            dark += extras_over_cap(d, &base, "Enemy_C_DarkLink", dark_cap);
+            capped += extras_over_cap(&alt, &extras(&seed, Mix::PureRandom, 900, &alt).unwrap(), kind, 1);
+        }
+        assert!(free > 0, "the cap never binds for {kind}");
+        assert_eq!(capped, 0, "{kind} exceeded cap of 1 in extras");
+        assert_eq!(dark, 0, "Enemy_C_DarkLink exceeded cap of {dark_cap} in extras");
     }
 }
