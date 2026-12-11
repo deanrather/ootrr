@@ -232,6 +232,14 @@ const RULES: &[Rule] = &[
         ports: &[(0, 0), (3, 1)],
         cut: &[],
     },
+    Rule {
+        ainb: "Logic/Enemy_Anubis_Set_4d6e.logic.module.ainb",
+        node: "ActorLogicAnubis",
+        orig: "Enemy_Anubis",
+        hashes: &[0x3698_ad7b_07ee_c05e, 0x6021_82ec_eb42_77a0, 0x8846_9fe5_28b2_5caa, 0xafea_6c78_fd74_fbdb],
+        ports: &[(0, 0), (1, 1)],
+        cut: &[],
+    },
 ];
 
 fn remove_bool_in(a: &mut Ainb, i: usize, name: &str) -> Res<bool> {
@@ -386,7 +394,7 @@ mod tests {
         let Some(rf) = romfs() else {
             return;
         };
-        assert_eq!(RULES.len(), 20);
+        assert_eq!(RULES.len(), 21);
         for r in RULES {
             let raw: Vec<u8> = rf.read(r.ainb).unwrap();
             let orig: Ainb = Ainb::parse(&raw).unwrap();
@@ -415,6 +423,34 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn anubis_set_rule_drops_point_symmetry_and_preserves_dead_and_alive() {
+        let Some(rf) = romfs() else {
+            return;
+        };
+        let r: &Rule = RULES.iter().find(|r| r.ainb == "Logic/Enemy_Anubis_Set_4d6e.logic.module.ainb").unwrap();
+        let raw: Vec<u8> = rf.read(r.ainb).unwrap();
+        let orig: Ainb = Ainb::parse(&raw).unwrap();
+        let targets: Vec<usize> = orig.find_els(r.node);
+        assert!(!targets.is_empty());
+        assert!(targets.iter().any(|&i| orig.find_in(i, BOOL, "PointSymmetryMoving").is_some()));
+        let edited: Vec<u8> = rewrite_rule(&raw, r).unwrap();
+        let a: Ainb = Ainb::parse(&edited).unwrap();
+        assert!(audit(&a).is_empty());
+        assert!(a.find_els(r.node).is_empty());
+        for &i in &targets {
+            assert_eq!(a.el_name(i), SIMPLE);
+            assert!(a.find_in(i, BOOL, "PointSymmetryMoving").is_none());
+            let b: usize = a.params[i].ioe[BOOL][2] as usize;
+            let cnt: usize = a.params[i].ioe[BOOL][3] as usize;
+            assert_eq!(cnt, 2);
+            let o0: u32 = u32::from_le_bytes(a.outs[BOOL][b * OUT_BOOL..b * OUT_BOOL + 4].try_into().unwrap()) & !FLAG_USED;
+            let o1: u32 = u32::from_le_bytes(a.outs[BOOL][(b + 1) * OUT_BOOL..(b + 1) * OUT_BOOL + 4].try_into().unwrap()) & !FLAG_USED;
+            assert_eq!(a.s(o0), "Dead");
+            assert_eq!(a.s(o1), "Logic_Alive");
         }
     }
 }

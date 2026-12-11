@@ -1,4 +1,5 @@
 pub mod data;
+pub mod door_locks;
 pub mod kill_gen;
 pub mod plan;
 pub mod swap_ceiling;
