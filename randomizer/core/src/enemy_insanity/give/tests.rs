@@ -166,7 +166,9 @@ fn every_given_enemy_reveals_its_pickup_through_one_group_and_the_build_repeats(
     assert!(outs.iter().any(|o| o.path == REDEAD_DEATH));
     let graphs: BM<String, Vec<Member>> = outs.iter().filter(|o| o.path != REDEAD_DEATH).map(|o| (o.path.clone(), wired(&Ainb::parse(&o.z).unwrap()))).collect();
     for o in outs.iter().filter(|o| o.path != REDEAD_DEATH) {
-        assert!(audit(&Ainb::parse(&o.z).unwrap()).is_empty(), "{}", o.path);
+        let a: Ainb = Ainb::parse(&o.z).unwrap();
+        assert!(audit(&a).is_empty(), "{}", o.path);
+        assert_eq!(title(&a), Some(stem(&o.path)), "{}", o.path);
         assert!(o.old > 0 || !rf.has(&o.path).unwrap(), "{}", o.path);
     }
     let mut files: BM<String, Byml> = BM::new();
@@ -180,19 +182,22 @@ fn every_given_enemy_reveals_its_pickup_through_one_group_and_the_build_repeats(
         let at: [f32; 3] = crate::difficulty::ambush::vec3(pk, "Translate").unwrap();
         let want: [f64; 3] = d.placements.iter().find(|x| x.hash == Some(s.hash)).and_then(|x| x.item_spot).unwrap();
         assert!((at[0] - want[0] as f32).abs() < 1e-3 && (at[1] - want[1] as f32 - LIFT).abs() < 1e-3 && (at[2] - want[2] as f32).abs() < 1e-3, "{} {at:?} {want:?}", s.loc);
-        assert!(actors(y).iter().any(|a| hash_of(a) == Some(s.hash)), "{} is not in {}", s.loc, s.file);
+        let enemy_node: &Node = actors(y).iter().find(|a| hash_of(a) == Some(s.hash)).unwrap_or_else(|| panic!("{} is not in {}", s.loc, s.file));
+        let room: Option<&Node> = enemy_node.get("Dynamic").and_then(|d| d.get(ROOM));
         let gs: Vec<(String, String)> = group_of(y, s.hash);
         assert_eq!(gs.len(), 1, "{} is in {} groups", s.loc, gs.len());
         let (module, enemy): (String, String) = gs[0].clone();
         let (pm, pick): (String, String) = group_of(y, s.pick).pop().unwrap_or_else(|| panic!("the pickup of {} is in no group", s.loc));
         assert_eq!(pm, module);
-        assert!(module.contains(BASE) || s.owned, "{module}");
         let g: String = file_of(&module).unwrap();
+        if s.owned && room.is_some() {
+            assert!(!module.contains(BASE), "{module}");
+            assert!(p.copies.iter().any(|c| c.from == g && c.path == g), "{module}");
+        } else {
+            assert!(module.contains(BASE), "{module}");
+        }
         assert!(graphs[&g].contains(&Member { id: enemy, pick, flag: s.flag.clone() }), "{} {g}", s.loc);
         assert!(s.tell, "{}", s.loc);
-        let y: &Byml = &files[&s.file];
-        let enemy_node: &Node = actors(y).iter().find(|a| hash_of(a) == Some(s.hash)).unwrap();
-        let room: Option<&Node> = enemy_node.get("Dynamic").and_then(|d| d.get(ROOM));
         let t: &Node = actors(y).iter().find(|a| hash_of(a) == Some(tell_hash(s.hash))).unwrap();
         assert_eq!((t.get("Gyaml").and_then(|v| v.as_str()), t.get(PRESENCE)), (Some(TELL), Some(&before(&s.flag))));
         assert_eq!(t.get("Dynamic").and_then(|d| d.get(ROOM)), room);
@@ -335,6 +340,54 @@ fn an_owned_dungeon_room_enemy_edits_its_room_graph_in_place() {
     assert!(pl.spots[0].owned);
     assert_eq!(pl.copies.len(), 1);
     assert_eq!(pl.copies[0].path, pl.copies[0].from);
+    let mut outs: Vec<Out> = Vec::new();
+    let work: PB = std::env::temp_dir().join(format!("ootrr_enemy_items_inplace_{}", std::process::id()));
+    stage(&mut rf, &work, &mut outs, &pl).unwrap();
+    let o: &Out = outs.iter().find(|o| o.path == pl.copies[0].path).unwrap();
+    let raw: Vec<u8> = rf.read(&pl.copies[0].from).unwrap();
+    assert_eq!(o.old, raw.len());
+    let a: Ainb = Ainb::parse(&o.z).unwrap();
+    assert!(audit(&a).is_empty());
+    assert_eq!(title(&a), Some(stem(&o.path)));
+    assert_eq!(wired(&a), pl.copies[0].adds);
+    let _ = std::fs::remove_dir_all(&work);
+}
+
+#[test]
+fn every_in_place_room_module_is_used_by_a_single_group_in_romfs() {
+    let Some(mut rf) = real() else { return };
+    let d: Ed = fixture();
+    let (ok, _): (Vec<String>, BM<String, usize>) = census(&mut rf, &d);
+    let items: Vec<Item> = ok.iter().map(|n| item(n)).collect();
+    let mut edits: Vec<Edited> = Vec::new();
+    let pl: Plan = apply_with(&mut rf, &d, &items, &mut edits, &Extra::default()).unwrap();
+    let inplace: Vec<&Copy> = pl.copies.iter().filter(|c| c.path == c.from).collect();
+    assert!(!inplace.is_empty());
+    let mut refs: BM<String, Vec<(String, u64)>> = BM::new();
+    for f in files(&rf).unwrap().into_iter().filter(|f| static_of(f).as_deref() == Some(f.as_str())) {
+        let y: Byml = rf.read_byml(&f).unwrap();
+        for g in y.root.get(crate::pot_slice::twin::place::GROUPS).and_then(|a| a.as_arr()).unwrap_or(&[]) {
+            let Some(m) = g.get("Logic").and_then(|v| v.as_str()).and_then(file_of) else { continue };
+            let Some(h) = hash_of(g) else { continue };
+            refs.entry(m).or_default().push((f.clone(), h));
+        }
+    }
+    for c in &inplace {
+        let uses: &[(String, u64)] = refs.get(&c.from).map(Vec::as_slice).unwrap_or(&[]);
+        assert_eq!(uses.len(), 1, "{} used by {:?}", c.from, uses);
+    }
+    let first_name: &str = pl.spots.iter().find(|s| s.owned && pl.copies.iter().any(|c| c.path == c.from && c.adds.iter().any(|m| m.flag == s.flag))).map(|s| s.loc.as_str()).unwrap();
+    let mut dup_edits: Vec<Edited> = Vec::new();
+    let first: Plan = apply_with(&mut rf, &d, &[item(first_name)], &mut dup_edits, &Extra::default()).unwrap();
+    let file: &str = &first.spots[0].file;
+    let mut y: Byml = rf.read_byml(file).unwrap();
+    let gs: &mut Vec<Node> = y.root.get_mut(crate::pot_slice::twin::place::GROUPS).unwrap().as_arr_mut().unwrap();
+    let mut dup: Node = gs.iter().find(|g| g.get("Logic").and_then(|v| v.as_str()).and_then(file_of).as_deref() == Some(first.copies[0].from.as_str())).unwrap().clone();
+    dup.set("Hash", Node::U64(0xdead_beef_cafe_1234));
+    dup.set("References", Node::Arr(Vec::new()));
+    gs.push(dup);
+    let mut blocked: Vec<Edited> = vec![Edited { file: file.to_string(), old_len: 0, bytes: y.write().unwrap(), hits: Vec::new(), used: Vec::new(), hearts: Vec::new(), wraps: Vec::new(), touched: Vec::new() }];
+    assert!(apply_with(&mut rf, &d, &[item(first_name)], &mut blocked, &Extra::default()).unwrap_err().to_string().contains("cannot edit in place"));
 }
 
 #[test]
