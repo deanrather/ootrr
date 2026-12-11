@@ -799,7 +799,7 @@ fn dead_hand_input_src(a: &Ai, el: usize, name: &str) -> Option<(usize, i16)> {
     }
 }
 
-fn dead_hand_actor_node(a: &mut Ai, id: &str, create: Option<(usize, i16)>, delete: Option<(usize, i16)>) -> Res<usize> {
+fn dead_hand_actor_node(a: &mut Ai, id: &str, create: Option<(usize, i16)>, delete: Option<(usize, i16)>, respawn: Option<(usize, i16)>) -> Res<usize> {
     let nm: Vec<u8> = a.pool.add(id).to_le_bytes().to_vec();
     let one: Vec<u8> = 1u32.to_le_bytes().to_vec();
     let zero: Vec<u8> = 0u32.to_le_bytes().to_vec();
@@ -813,7 +813,10 @@ fn dead_hand_actor_node(a: &mut Ai, id: &str, create: Option<(usize, i16)>, dele
         Some((src, plug)) => s.linked(1, "Logic_Delete", src, plug),
         None => s.idle(1, "Logic_Delete", zero.clone()),
     };
-    s = s.idle(1, "RespawnTrigger", zero);
+    s = match respawn {
+        Some((src, plug)) => s.linked(1, "RespawnTrigger", src, plug),
+        None => s.idle(1, "RespawnTrigger", zero),
+    };
     s = s.spare(1, "Dead").spare(1, "Logic_Alive");
     s.role = QUERY;
     let el: usize = a.add_node(&s)?;
@@ -915,12 +918,13 @@ fn wire_dead_hand_aigroups(rf: &mut Rf, have: Hv, picks: &[Pk], outs: &mut Vec<O
                 };
                 let create: Option<(usize, i16)> = dead_hand_input_src(&a, body_el, "Logic_Create");
                 let delete: Option<(usize, i16)> = dead_hand_input_src(&a, body_el, "Logic_Delete");
-                if create.is_none() && delete.is_none() {
+                let respawn: Option<(usize, i16)> = dead_hand_input_src(&a, body_el, "RespawnTrigger");
+                if create.is_none() && delete.is_none() && respawn.is_none() {
                     continue;
                 }
                 for (idx, &hh) in hs.iter().enumerate() {
                     let hid: String = format!("Enemy_DeadHand_Hand_{:08x}_{idx}", *bh as u32);
-                    dead_hand_actor_node(&mut a, &hid, create, delete)?;
+                    dead_hand_actor_node(&mut a, &hid, create, delete, respawn)?;
                     added_refs.push(am::link(&hid, hh));
                 }
             }
@@ -2025,7 +2029,9 @@ mod tests {
         assert!(audit(&a).is_empty(), "cloned logic module audit failed: {:?}", audit(&a));
         let body_el: usize = (0..a.els.len()).find(|&i| a.prop_str(i, "InstanceName") == Some("Enemy_Poe_Hyrule_4e45")).expect("body element");
         let body_create: Option<(usize, i16)> = dead_hand_input_src(&a, body_el, "Logic_Create");
+        let body_respawn: Option<(usize, i16)> = dead_hand_input_src(&a, body_el, "RespawnTrigger");
         assert!(body_create.is_some(), "body Logic_Create should be linked");
+        assert!(body_respawn.is_some(), "body RespawnTrigger should be linked");
         let body_actor: &Nd = acts.iter().find(|x| hof(x) == Some(pick.hash)).unwrap();
         let body_y: f32 = pos(body_actor).unwrap()[1];
         assert!(body_y < 134.0, "body should be grounded from airborne Poe spot, got y={body_y}");
@@ -2037,7 +2043,7 @@ mod tests {
             let hel: usize = (0..a.els.len()).find(|&i| a.prop_str(i, "InstanceName") == Some(hid.as_str())).expect("hand element");
             assert_eq!(a.el_name(hel), "ActorLogicSimpleActor");
             assert_eq!(dead_hand_input_src(&a, hel, "Logic_Create"), body_create);
-            assert_eq!(dead_hand_input_src(&a, hel, "RespawnTrigger"), None);
+            assert_eq!(dead_hand_input_src(&a, hel, "RespawnTrigger"), body_respawn);
             let cidx: usize = a.find_in(hel, 1, "Logic_Create").unwrap();
             assert_eq!(a.input(1, cidx).unwrap().val, 1u32.to_le_bytes().to_vec());
         }

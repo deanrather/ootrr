@@ -83,8 +83,6 @@ const BIG_ALPHA_UTIL: &str = "ExecutePoeAlphaParamProc";
 const GET_ACTION_VERB: &str = "QueryBSAGetActionVerb";
 const GETUP_ACTION_VERB: i32 = 90;
 const DROP_RESERVE: &str = "OneShotDropReserveDropItemCreate";
-const AGD_REF: &str = "ActorGameDataSetting";
-const AGD_BANC_RESET: &str = "Component/ActorGameDataSetting/BancResetNoItemWarp.game__component__ActorGameDataSetting.bgyml";
 const HYRULE_SCHED: &str = "BSA/SchedulerParam/Enemy_Poe_Hyrule.game__bsa__SchedulerParam.bgyml";
 const HYRULE_SCHED_PATH: &str = "Work/BSA/SchedulerParam/Enemy_Poe_Hyrule.game__bsa__SchedulerParam.gyml";
 const BIG_SCHED_PATH: &str = "Work/BSA/SchedulerParam/Enemy_Poe_Big.game__bsa__SchedulerParam.gyml";
@@ -169,6 +167,7 @@ const PERC_DIR: &str = "Component/PerceptionReceiverParam/";
 const PERC_REF: &str = "PerceptionReceiverRef";
 const BSA_REF: &str = "BSARef";
 const TARGET_SEARCH: &str = "EnemyCommmon.PerceptionTargetSearchAndSet.module";
+const TARGET_SEARCH_FILE: &str = "EnemyCommmon.PerceptionTargetSearchAndSet.module.ainb";
 const ALPHA_PROC: &str = "ExecutePoeBaseModelAlphaFadeInOutProc";
 const DELETE_ACTOR: &str = "OneShotGenericDeleteThisActor";
 const REMOVE_EQUIP: &str = "OneShotEquipmentUserRemoveDynamicEquipment";
@@ -743,7 +742,7 @@ fn patch_meg_land(raw: &[u8], brain_raw: &[u8]) -> Res<Vec<u8>> {
     let tpl_plug: Plug = a.params[sim_el].group(2).first().cloned().ok_or(E::Format("enemy fix poe: meg land Simultaneous empty"))?;
     let pos: usize = a.params[sim_el].group(2).len();
     a.params[sim_el].add_plug(2, pos, Plug { a: sel_el as u32, b: tpl_plug.b, extra: vec![0; tpl_plug.extra.len()] })?;
-    add_modc(&mut a, file(TARGET_SEARCH))?;
+    add_modc(&mut a, TARGET_SEARCH_FILE)?;
     retitle(&mut a, stem(MEG_LAND_NEW));
     Ok(finish_ainb(a, MEG_LAND_NEW)?.0)
 }
@@ -1387,7 +1386,6 @@ fn build_with_sources(base: &[Entry], modules: &[Entry], hyrule: &[Entry], from:
                     (DROP_REF, format!("?{DROP_DEFAULT}")),
                     (DEATH_REF, format!("?{HYRULE_DEATH}")),
                     (GPT_REF, format!("?{BIG_GPT_NEW}")),
-                    (AGD_REF, format!("?{AGD_BANC_RESET}")),
                 ],
             )?,
         });
@@ -1736,7 +1734,17 @@ mod tests {
         assert_ne!(m_brain.role(m_land_node), 4);
         assert_eq!(m_brain.el_name(m_land_node), stem(MEG_LAND_NEW));
         let m_land: Ainb = Ainb::parse(&crate::sarc::get(&mes, MEG_LAND_NEW).unwrap().data).unwrap();
-        assert!(super::super::floormaster_mini::files(&m_land).contains(&file(TARGET_SEARCH)));
+        let g_es: Vec<Entry> = crate::sarc::parse(&rf.read_zs(GLOBAL).unwrap()).unwrap();
+        let m_land_mods: Vec<&str> = super::super::floormaster_mini::files(&m_land);
+        assert!(m_land_mods.contains(&TARGET_SEARCH_FILE));
+        for mf in &m_land_mods {
+            assert!(mf.ends_with(".ainb"), "{MEG_LAND_NEW} modc entry missing .ainb: {mf}");
+            let ai_path: String = format!("AI/{mf}");
+            assert!(
+                crate::sarc::get(&mes, &ai_path).is_some() || crate::sarc::get(&g_es, &ai_path).is_some(),
+                "{MEG_LAND_NEW} modc entry {mf} not found in pack or {GLOBAL}"
+            );
+        }
         let m_sim: usize = (0..m_land.els.len())
             .find(|&i| m_land.el_type(i) == 3 && m_land.params[i].group(2).iter().any(|pl| m_land.el_name(pl.a as usize) == "BossCommon.TargetBaseProcCheck.module"))
             .unwrap();
@@ -1903,7 +1911,7 @@ mod tests {
         assert_eq!(b_act.root.get("Components").and_then(|c| c.get(DROP_REF)).and_then(Node::as_str), Some(format!("?{DROP_DEFAULT}").as_str()));
         assert_eq!(b_act.root.get("Components").and_then(|c| c.get(DEATH_REF)).and_then(Node::as_str), Some(format!("?{HYRULE_DEATH}").as_str()));
         assert_eq!(b_act.root.get("Components").and_then(|c| c.get(GPT_REF)).and_then(Node::as_str), Some(format!("?{BIG_GPT_NEW}").as_str()));
-        assert_eq!(b_act.root.get("Components").and_then(|c| c.get(AGD_REF)).and_then(Node::as_str), Some(format!("?{AGD_BANC_RESET}").as_str()));
+        assert!(b_act.root.get("Components").and_then(|c| c.get("ActorGameDataSetting")).is_none());
         let b_game: Byml = Byml::parse(&rf.zs.decompress(&m.outs.iter().find(|o| o.path == GAME_ACTOR_INFO).unwrap().z).unwrap()).unwrap();
         let b_game_row: &Node = crate::pickup_pack::rows::find(&b_game, BIG).unwrap();
         assert_eq!(b_game_row.get(RESPAWN), Some(&Node::Bool(true)));
