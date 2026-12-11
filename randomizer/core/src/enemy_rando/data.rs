@@ -162,6 +162,7 @@ pub struct Dies {
     pub hookshot: Option<bool>,
     pub shield: Option<bool>,
     pub bow: Option<bool>,
+    pub fire_arrows: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -173,6 +174,8 @@ pub struct Kind {
     pub base: Option<String>,
     pub family: String,
     pub soul: Option<String>,
+    pub soul_exempt: bool,
+    pub soul_exempt_reason: Option<String>,
     pub can_kill: Option<String>,
     pub dies_by: Dies,
     pub dies_by_combo: Vec<[&'static str; 2]>,
@@ -254,6 +257,8 @@ pub struct Placement {
     pub region: Option<String>,
     pub item_spot: Option<[f64; 3]>,
     pub requires: Option<String>,
+    pub soul_exempt: bool,
+    pub soul_exempt_reason: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -408,6 +413,19 @@ fn reason(j: &J, w: &str, can: &str, why: &str, ok: bool) -> Res<Option<String>>
     Ok(given)
 }
 
+fn exempt(j: &J, w: &str) -> Res<(bool, Option<String>)> {
+    let on: bool = if j.get("soul_exempt").is_some() { must(j, w, "soul_exempt", J::as_bool, "true or false")? } else { false };
+    let why: Option<String> = match j.get("soul_exempt_reason") {
+        None => None,
+        Some(v) => or_null(v, text).ok_or_else(|| bad(w, "soul_exempt_reason", "is not text"))?,
+    };
+    let why: Option<String> = why.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    if on && why.is_none() {
+        return Err(bad(w, "soul_exempt_reason", "is missing, and soul_exempt is true"));
+    }
+    Ok((on, why))
+}
+
 fn entries<'a>(j: &'a J, file: &str) -> Res<&'a [(String, J)]> {
     j.as_obj().ok_or_else(|| E::Msg(format!("enemy data: {file}: the top level is not an object")))
 }
@@ -429,6 +447,7 @@ fn dies(j: &J, w: &str) -> Res<Dies> {
         hookshot: f("dies_by_hookshot")?,
         shield: f("dies_by_shield")?,
         bow: f("dies_by_bow")?,
+        fire_arrows: f("dies_by_fire_arrows")?,
     })
 }
 
@@ -462,7 +481,10 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
     if water.is_some() && wet.is_none() {
         return Err(bad(w, "enters_water_note", "is missing, and enters_water is not null"));
     }
+    let (ex, ex_why): (bool, Option<String>) = exempt(j, w)?;
     let k: Kind = Kind {
+        soul_exempt: ex,
+        soul_exempt_reason: ex_why,
         id: id.to_string(),
         name: must(j, w, "name", text, "text")?,
         rank: rank(j, w)?,
@@ -518,7 +540,10 @@ fn placement(i: usize, j: &J) -> Res<Placement> {
     let w: &str = &w;
     let can: bool = must(j, w, "can_be_swapped", J::as_bool, "true or false")?;
     let why: Option<String> = reason(j, w, "can_be_swapped", "cannot_be_swapped_reason", can)?;
+    let (ex, ex_why): (bool, Option<String>) = exempt(j, w)?;
     Ok(Placement {
+        soul_exempt: ex,
+        soul_exempt_reason: ex_why,
         hash: maybe(j, w, "hash", |v: &J| u64::from_str_radix(v.as_str()?, 16).ok(), "a hex hash")?,
         source: must(j, w, "source", word(PLACE_SOURCES), "vanilla or extra")?,
         origin: must(j, w, "origin", word(PLACE_ORIGINS), "vanilla, special, hand or generated")?,
@@ -762,6 +787,8 @@ pub fn extra_fill(index: usize) -> Res<Vec<Placement>> {
             region: None,
             item_spot: None,
             requires: None,
+            soul_exempt: false,
+            soul_exempt_reason: None,
         });
     }
     Ok(out)
@@ -899,7 +926,7 @@ impl Data {
 #[cfg(test)]
 mod tests {
     use super::*;
-    const KIND: &str = r#"{"name": "K", "source": "vanilla", "base": null, "family": "K", "soul": null, "can_kill": null, "dies_by_sword": null, "dies_by_bomb": null, "dies_by_boomerang": null, "dies_by_stick": null, "dies_by_slingshot": null, "dies_by_hammer": null, "dies_by_dins_fire": null, "dies_by_hookshot": null, "dies_by_shield": null, "dies_by_bow": null, "movement": "walks", "anchors": ["floor"], "body": null, "scale": null, "needs": {"clear_radius": 1.0, "headroom": 2.0}, "enters_voids": null, "spawns_alone": true, "companions": [], "max_per_room": null, "drops": null, "outputs": null, "can_be_placed": CAN}"#;
+    const KIND: &str = r#"{"name": "K", "source": "vanilla", "base": null, "family": "K", "soul": null, "can_kill": null, "dies_by_sword": null, "dies_by_bomb": null, "dies_by_boomerang": null, "dies_by_stick": null, "dies_by_slingshot": null, "dies_by_hammer": null, "dies_by_dins_fire": null, "dies_by_hookshot": null, "dies_by_shield": null, "dies_by_bow": null, "dies_by_fire_arrows": null, "movement": "walks", "anchors": ["floor"], "body": null, "scale": null, "needs": {"clear_radius": 1.0, "headroom": 2.0}, "enters_voids": null, "spawns_alone": true, "companions": [], "max_per_room": null, "drops": null, "outputs": null, "can_be_placed": CAN}"#;
 
     #[test]
     fn an_added_gate_without_a_barrier_is_refused_by_name() {
@@ -924,8 +951,8 @@ mod tests {
         let d: &Data = data().unwrap();
         let ranked: usize = d.kinds.values().filter(|k| k.rank.is_some()).count();
         println!("kinds {} placements {} gates {} ranks {ranked}", d.kinds.len(), d.placements.len(), d.gates.len());
-        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (355, 1086, 123));
-        assert_eq!(ranked, 145);
+        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (359, 1086, 123));
+        assert_eq!(ranked, 148);
         let split: Vec<&Placement> = d.placements.iter().filter(|p| p.source == Source::Vanilla && p.id.contains('/')).collect();
         for p in &split {
             assert_eq!(d.placement(&p.id).map(|x| &x.id), Some(&p.id));
@@ -1082,6 +1109,49 @@ mod tests {
             let e: String = with(bad).unwrap_err().to_string();
             assert!(e.contains(KINDS_FILE) && e.contains("field links_not_needed"), "{bad}: {e}");
         }
+    }
+
+    #[test]
+    fn soul_exempt_is_optional_false_when_absent_and_needs_a_reason_on_a_kind() {
+        let with = |v: &str| -> Res<Data> { Data::parse(&one_kind("true").replace(r#""enters_voids": null"#, &format!(r#""enters_voids": null, {v}"#)), "[]", "{}") };
+        let d: Data = Data::parse(&one_kind("true"), "[]", "{}").unwrap();
+        assert!(!d.kind("Enemy_K").unwrap().soul_exempt && d.kind("Enemy_K").unwrap().soul_exempt_reason.is_none());
+        let d: Data = with(r#""soul_exempt": true, "soul_exempt_reason": "a shop""#).unwrap();
+        assert!(d.kind("Enemy_K").unwrap().soul_exempt);
+        assert_eq!(d.kind("Enemy_K").unwrap().soul_exempt_reason.as_deref(), Some("a shop"));
+        assert!(!with(r#""soul_exempt": false"#).unwrap().kind("Enemy_K").unwrap().soul_exempt);
+        for bad in [r#""soul_exempt": true"#, r#""soul_exempt": true, "soul_exempt_reason": " ""#, r#""soul_exempt": "yes", "soul_exempt_reason": "x""#] {
+            let e: String = with(bad).unwrap_err().to_string();
+            assert!(e.contains(KINDS_FILE) && e.contains("soul_exempt"), "{bad}: {e}");
+        }
+    }
+
+    #[test]
+    fn soul_exempt_is_optional_false_when_absent_and_needs_a_reason_on_a_placement() {
+        let d: Data = kept_by(r#", "can_be_swapped": true"#).unwrap();
+        assert!(!d.placements[0].soul_exempt && d.placements[0].soul_exempt_reason.is_none());
+        let d: Data = kept_by(r#", "can_be_swapped": true, "soul_exempt": true, "soul_exempt_reason": "step switch""#).unwrap();
+        assert!(d.placements[0].soul_exempt);
+        assert_eq!(d.placements[0].soul_exempt_reason.as_deref(), Some("step switch"));
+        for bad in [r#", "can_be_swapped": true, "soul_exempt": true"#, r#", "can_be_swapped": true, "soul_exempt": true, "soul_exempt_reason": """#, r#", "can_be_swapped": true, "soul_exempt": 1"#] {
+            let e: String = kept_by(bad).unwrap_err().to_string();
+            assert!(e.contains(PLACEMENTS_FILE) && e.contains("soul_exempt"), "{bad}: {e}");
+        }
+    }
+
+    #[test]
+    fn the_distinct_souls_of_the_kinds_not_exempt_are_the_38_of_the_spec() {
+        const SOULS: [&str; 38] = [
+            "Anubis", "Armos", "Beamos", "Biri", "Bubble", "Dark_Link", "Dead_Hand", "Deku_Baba", "Dinolfos", "Dodongo", "Flare_Dancer", "Floormaster", "Freezard", "Gerudo", "Gohma_Larvae", "Guay", "Iron_Knuckle", "Keese", "Leever", "Like_Like", "Lizalfos", "Moblin", "Octorok", "Peahat", "Poe", "ReDead", "Shabom", "Shell_Blade", "Skull_Kid", "Skulltula", "Spike", "Stalfos", "Stinger", "Tailpasaran", "Tektite", "Torch_Slug", "Wallmaster", "Wolfos",
+        ];
+        let d: &Data = data().unwrap();
+        let got: std::collections::BTreeSet<&str> = d.kinds.values().filter(|k| !k.soul_exempt).filter_map(|k| k.soul.as_deref()).collect();
+        let want: std::collections::BTreeSet<&str> = SOULS.iter().copied().collect();
+        assert_eq!(got, want);
+        assert_eq!(got.len(), 38);
+        assert!(d.kinds.values().filter(|k| k.soul_exempt).all(|k| k.soul_exempt_reason.is_some()));
+        assert!(d.placements.iter().filter(|p| p.soul_exempt).all(|p| p.soul_exempt_reason.is_some()));
+        println!("SOUL_EXEMPT {} kinds, {} placements", d.kinds.values().filter(|k| k.soul_exempt).count(), d.placements.iter().filter(|p| p.soul_exempt).count());
     }
 
     #[test]
@@ -1319,18 +1389,18 @@ mod tests {
     }
 
     #[test]
-    fn every_kind_carries_the_ten_dies_by_fields_as_true_false_or_null() {
-        const WAYS: [&str; 10] = ["sword", "bomb", "boomerang", "stick", "slingshot", "hammer", "dins_fire", "hookshot", "shield", "bow"];
+    fn every_kind_carries_the_eleven_dies_by_fields_as_true_false_or_null() {
+        const WAYS: [&str; 11] = ["sword", "bomb", "boomerang", "stick", "slingshot", "hammer", "dins_fire", "hookshot", "shield", "bow", "fire_arrows"];
         let raw: J = parsed(KINDS, KINDS_FILE).unwrap();
         let all: &[(String, J)] = entries(&raw, KINDS_FILE).unwrap();
-        assert_eq!(all.len(), 355);
+        assert_eq!(all.len(), 359);
         for (id, k) in all {
             for w in WAYS {
                 let v: &J = k.get(&format!("dies_by_{w}")).unwrap_or_else(|| panic!("{id} lacks dies_by_{w}"));
                 assert!(matches!(v, J::Null) || v.as_bool().is_some(), "{id} dies_by_{w} is not true, false or null");
             }
             let extra: usize = k.as_obj().unwrap().iter().filter(|(n, _)| n.starts_with("dies_by_") && n.as_str() != "dies_by_combo").count();
-            assert_eq!(extra, WAYS.len(), "{id} has a dies_by field outside the ten");
+            assert_eq!(extra, WAYS.len(), "{id} has a dies_by field outside the eleven");
         }
         let d: &Data = data().unwrap();
         let keese: Dies = d.kinds["Enemy_Keese"].dies_by;

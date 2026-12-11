@@ -92,7 +92,7 @@ pub fn buildable(d: &Data, w: &World, p: &Plan, it: ItemId, l: LocId) -> bool {
         return false;
     }
     if crate::shops::is_loc(name) && p.shops.on() {
-        return crate::shops::rules::class(d, item).is_some_and(|c| c.on(&p.shops, p.songs == Songs::Anywhere)) || crate::boss_souls::active(p.souls, item);
+        return crate::shops::rules::class(d, item).is_some_and(|c| c.on(&p.shops, p.songs == Songs::Anywhere)) || crate::boss_souls::active(p.souls, item) || p.enemy_souls && crate::enemy_souls::is_item(item);
     }
     if let Some(ok) = crate::slice::skulls::accepts(d, w, it, l).filter(|_| p.skulls != crate::slice::skulls::Mode::Off) {
         return ok;
@@ -361,7 +361,7 @@ pub fn plan_picks(p: &Plan, seed: &str, enemies: &[ep::Entry]) -> Res<Vec<EP>> {
 
 pub fn world_for(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &str, enemies: &[ep::Entry]) -> Res<(World, Vec<EP>)> {
     let priced: Vec<(String, i32)> = crate::wallet_prices::priced(d, p, seed);
-    if !p.difficulty.mix.on() && enemies.is_empty() && !p.difficulty.gates() && p.difficulty.insanity == crate::slice::support::Mode::Off {
+    if !p.difficulty.mix.on() && enemies.is_empty() && !p.difficulty.gates() && !p.enemy_souls && p.difficulty.insanity == crate::slice::support::Mode::Off {
         let w: World = crate::slice::logic::world_for(d, &p.logic(), lay, &priced)?;
         return Ok((w, Vec::new()));
     }
@@ -372,7 +372,7 @@ pub fn world_for(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &
     }
     let mut s: crate::world::Spec = crate::slice::logic::world_spec(d, &over, lay, &priced)?;
     let ed: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data()?;
-    crate::slice::enemy_rules::patch_plan(&mut s, &picks, ed)?;
+    crate::slice::enemy_rules::patch_mode(&mut s, &picks, ed, p.enemy_souls_mode)?;
     if p.difficulty.insanity != crate::slice::support::Mode::Off {
         let probe: World = crate::slice::logic::world_from(s.clone())?;
         let mut left: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
@@ -451,8 +451,8 @@ pub fn shuffled(d: &Data, p: &mut Plan, lay: Option<&crate::shops::Layout>, seed
 pub fn shuffled_with(d: &Data, p: &mut Plan, lay: Option<&crate::shops::Layout>, seed: &str, enemies: &[ep::Entry]) -> Res<(World, Placement, Pick)> {
     let (mut w, picks): (World, Vec<EP>) = world_for(d, p, lay, seed, enemies)?;
     let ed: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data()?;
-    if !picks.is_empty() {
-        p.notes.push(crate::slice::enemy_rules::summary(&picks, &crate::slice::enemy_rules::terms(&picks, ed)?));
+    if !picks.is_empty() || p.enemy_souls {
+        p.notes.push(crate::slice::enemy_rules::summary_with(&picks, &crate::slice::enemy_rules::terms_mode(&picks, ed, p.enemy_souls_mode)?, p.enemy_souls));
     }
     p.notes.extend(crate::enemy_insanity::spoiler::notes(ed, &w, p.difficulty.insanity));
     let mut named: Vec<String> = Vec::with_capacity(p.excluded.len());
@@ -497,6 +497,10 @@ pub fn pooled(d: &Data, s: &Settings, w: &World, p: &mut Plan, vanilla: &Placeme
     }
     if p.souls.on() {
         let n: Vec<String> = crate::boss_souls::pool::add(d, w, p, free, &mut base)?;
+        p.notes.extend(n);
+    }
+    if p.enemy_souls {
+        let n: Vec<String> = crate::enemy_souls::pool::add(d, w, p, free, &mut base, seed)?;
         p.notes.extend(n);
     }
     if p.rewards.trade {

@@ -177,11 +177,17 @@ fn potion_replay(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
 }
 
 fn boss_souls(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
-    if !c.p.souls.on() {
+    if !c.p.souls.on() && !c.p.enemy_souls {
         return Ok(());
     }
     let want: BS<&'static str> = crate::boss_souls::tbox::wanted(c.d, c.seed);
     crate::boss_souls::chest::stage_text(rf, more, &want)?;
+    let start_souls: Vec<&'static crate::boss_souls::Boss> = if c.p.enemy_souls_mode.on() { crate::enemy_souls::starting_souls_for(&c.seed.seed, c.p.enemy_souls_mode, c.p.starting_enemy_souls) } else { Vec::new() };
+    let start_flags: Vec<&str> = start_souls.iter().map(|b| b.flag).collect();
+    crate::enemy_souls::flags::stage_mode(rf, more, c.p.enemy_souls_mode, &start_flags)?;
+    if !c.p.souls.on() {
+        return Ok(());
+    }
     crate::boss_souls::room::stage(rf, more, c.work, c.p.souls)?;
     crate::boss_souls::ganon_door::stage(rf, more, c.p.souls)
 }

@@ -563,7 +563,7 @@ const DUNGEONS_TAB: &[PortSection] = &[
                     Entry::View(&GERUDO_KEYS),
                 ],
             ),
-            port("Boss Souls", &[Entry::Plain(crate::boss_souls::SETTING), Entry::Plain(crate::boss_souls::GANON_SETTING)]),
+            port("Boss Souls", &[Entry::Plain(crate::boss_souls::SETTING), Entry::Plain(crate::boss_souls::GANON_SETTING), Entry::Plain(crate::enemy_souls::SETTING), Entry::Plain(crate::enemy_souls::MODE_SETTING), Entry::Plain(crate::enemy_souls::START_SETTING)]),
             port("Keyrings", &[Entry::View(&KEY_RINGS), Entry::View(&KEY_RING_COUNT), Entry::Plain(crate::key_rings::PICK)]),
             port("Boss Shuffle", &[Entry::Plain(crate::boss_shuffle::SETTING)]),
         ];
@@ -1128,6 +1128,7 @@ mod tests {
     fn former_in_dev_settings_have_their_homes_and_only_grotto_shuffle_stays_in_dev() {
         let in_dev: Vec<&str> = MENU.iter().filter(|p| p.heading == IN_DEV).map(|p| p.id).collect();
         assert_eq!(in_dev, vec!["grottos"]);
+        assert_eq!(control(crate::enemy_souls::SETTING).map(|c| c.page.id), Some("dungeon"));
         for (id, page) in [
             ("starting_age", "world"),
             (crate::spawn::SETTING, "world"),
@@ -1143,6 +1144,9 @@ mod tests {
             (crate::triforce::LACS_COUNT, "win"),
             (crate::boss_souls::GANON_SETTING, "dungeon"),
             (crate::boss_souls::SETTING, "dungeon"),
+            (crate::enemy_souls::SETTING, "dungeon"),
+            (crate::enemy_souls::MODE_SETTING, "dungeon"),
+            (crate::enemy_souls::START_SETTING, "dungeon"),
             (crate::skull_repeat::SETTING, "locations"),
             (crate::sot_swap::SETTING, "tweaks"),
             ("prize_text", "hints"),

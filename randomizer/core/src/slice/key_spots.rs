@@ -116,7 +116,7 @@ pub fn dungeon_pick(d: &Data, item: &str) -> Option<Pick> {
         "BossKey" | "GanonBossKey" => "BossKey",
         "Map" => "Map",
         "Compass" => "Compass",
-        crate::boss_souls::KIND => crate::dungeon_packs::Kind::Soul.tag(),
+        crate::boss_souls::KIND | crate::enemy_souls::KIND => crate::dungeon_packs::Kind::Soul.tag(),
         _ => return None,
     };
     let actor: String = match soul {

@@ -74,13 +74,17 @@ fn valid(name: &str) -> bool {
     !name.is_empty() && name.len() <= MAX_NAME && name.bytes().all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
 }
 
-pub fn row(name: &str) -> Node {
+pub fn row_with(name: &str, default: bool) -> Node {
     Node::Map(vec![
-        ("DefaultValue".to_string(), Node::Bool(false)),
+        ("DefaultValue".to_string(), Node::Bool(default)),
         ("Hash".to_string(), Node::U32(hash(name))),
         ("ResetTypeValue".to_string(), Node::I32(RESET_NEW_GAME)),
         ("SaveFileIndex".to_string(), Node::I32(SAVED)),
     ])
+}
+
+pub fn row(name: &str) -> Node {
+    row_with(name, false)
 }
 
 pub fn int_row(name: &str) -> Node {
@@ -98,6 +102,30 @@ pub fn add_ints(y: &mut Byml, names: &[String]) -> Res<usize> {
 
 pub fn add_bools(y: &mut Byml, names: &[String]) -> Res<usize> {
     add_rows(y, "Bool", names, row)
+}
+
+pub fn add_bools_with(y: &mut Byml, items: &[(String, bool)]) -> Res<usize> {
+    let mut seen: HashSet<u64> = taken(y);
+    for (n, _) in items {
+        if !valid(n) {
+            return Err(Error::Msg(format!("saved flags: {n:?} is not a usable flag name")));
+        }
+        if !seen.insert(hash(n) as u64) {
+            return Err(Error::Msg(format!("saved flags: the hash of {n} is already used by another flag")));
+        }
+    }
+    if items.is_empty() {
+        return Ok(0);
+    }
+    let rows: &mut Vec<Node> = y
+        .root
+        .get_mut("Data")
+        .and_then(|d| d.get_mut("Bool"))
+        .and_then(|b| b.as_arr_mut())
+        .ok_or_else(|| Error::Msg("saved flags: the flag list has no Bool table".to_string()))?;
+    rows.extend(items.iter().map(|(n, d)| row_with(n, *d)));
+    grow_meta(y, ROW_BYTES * items.len() as i64)?;
+    Ok(items.len())
 }
 
 /// The client reads a chest's check from its flag `IsTreasureBoxOpen.<hash>`, the name the game

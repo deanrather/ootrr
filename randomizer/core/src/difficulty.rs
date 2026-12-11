@@ -11,6 +11,10 @@ pub mod cucco;
 pub mod drops;
 pub mod dupes;
 pub mod encounters;
+pub mod enemy_bound;
+pub mod enemy_presence;
+pub mod enemy_seals;
+pub mod enemy_shutters;
 pub mod extras;
 pub mod ground;
 pub mod moving_ground;
@@ -500,7 +504,7 @@ pub fn stage_noted(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, notes: &mut
 }
 
 pub fn stage_flagged(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, notes: &mut Vec<String>, gates: &mut bool) -> Res<Vec<Out>> {
-    stage_planned(rf, o, have, seed, &[], notes, gates)
+    stage_planned(rf, o, have, seed, &[], notes, gates, false)
 }
 
 pub fn picks(o: &Opts, seed: &str, plando: &[swap_plando::Entry]) -> Res<Vec<enemy_plan::Pick>> {
@@ -513,7 +517,14 @@ pub fn gate_picks(o: &Opts, seed: &str, base: &[enemy_plan::Pick]) -> Res<Vec<en
     enemy_plan::extra_gate_picks(seed, o.mix, &ids, enemy_data::data()?, base)
 }
 
-pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &[swap_plando::Entry], notes: &mut Vec<String>, gates: &mut bool) -> Res<Vec<Out>> {
+#[allow(clippy::too_many_arguments)]
+pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &[swap_plando::Entry], notes: &mut Vec<String>, gates: &mut bool, souls: bool) -> Res<Vec<Out>> {
+    let mode: crate::enemy_souls::Mode = if souls { crate::enemy_souls::Mode::Enemies } else { crate::enemy_souls::Mode::Off };
+    stage_planned_mode(rf, o, have, seed, plando, notes, gates, mode)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &[swap_plando::Entry], notes: &mut Vec<String>, gates: &mut bool, soul_mode: crate::enemy_souls::Mode) -> Res<Vec<Out>> {
     let mut outs: Vec<Out> = Vec::new();
     for f in pack_files(rf, o)? {
         if let Some(x) = pack_out(rf, have, &f, o)? {
@@ -612,11 +623,16 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
         None
     };
     let mut gate: Vec<enemy_plan::Pick> = Vec::new();
+    let mut gput: Vec<enemy_write::Put> = Vec::new();
     if !gl.is_empty() {
         let base: &[enemy_plan::Pick] = planned.as_ref().map_or(&[][..], |p| p.picks.as_slice());
         gate = gate_picks(o, seed, base)?;
         let ov: std::collections::HashMap<String, String> = gate.iter().filter(|p| p.from != p.to).map(|p| (p.id.clone(), p.to.clone())).collect();
-        step(rf, &mut outs, have, |rf, have| gates::stage_with_kinds(rf, have, &gl, &ov))?;
+        step(rf, &mut outs, have, |rf, have| {
+            let (x, ps): (Vec<Out>, Vec<enemy_write::Put>) = gates::stage_with_mode(rf, have, &gl, &ov, soul_mode)?;
+            gput = ps;
+            Ok(x)
+        })?;
     }
     let mut picked: Vec<enemy_plan::Pick> = Vec::new();
     if let Some(plan) = planned {
@@ -634,11 +650,15 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
     if o.mix.on() || !plando.is_empty() {
         step(rf, &mut outs, have, crate::custom_enemies::mad_scrub::stage)?;
     }
+    let mut adds: Vec<enemy_plan::Add> = Vec::new();
+    let mut puts: Vec<enemy_write::Put> = Vec::new();
     if o.extra > 0 {
-        let adds: Vec<enemy_plan::Add> = enemy_plan::extras(seed, o.mix, o.extra, enemy_data::data()?, &picked, &gate)?;
+        adds = enemy_plan::extras(seed, o.mix, o.extra, enemy_data::data()?, &picked, &gate)?;
         let xs: Vec<Out> = {
             let seen = |p: &str| -> Option<Vec<u8>> { outs.iter().find(|x| x.path == p).map(|x| x.z.clone()).or_else(|| have(p)) };
-            enemy_write::write_extras(rf, &seen, &adds)?
+            let (xs, ps): (Vec<Out>, Vec<enemy_write::Put>) = enemy_write::write_extras_put(rf, &seen, &adds)?;
+            puts = ps;
+            xs
         };
         notes.push(format!("More enemies: {} extra enemies placed.", adds.len()));
         merge(&mut outs, xs);
@@ -646,19 +666,49 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
     if o.sizes.on() {
         step(rf, &mut outs, have, |rf, have| sizes::stage(rf, have, seed, o.sizes, o.sized_health, notes))?;
     }
+    if soul_mode.on() {
+        let ed: &enemy_data::Data = enemy_data::data()?;
+        let wrote: Vec<enemy_plan::Pick> = gate.iter().filter(|p| gput.iter().any(|x| x.id == p.id)).cloned().collect();
+        let mut every: Vec<enemy_plan::Add> = crate::slice::enemy_rules::added(ed, &wrote);
+        every.extend(adds.iter().cloned());
+        let rows: Vec<enemy_bound::Row> = enemy_bound::bound_mode(ed, soul_mode, &picked, &every);
+        let mut t: enemy_presence::Tally = enemy_presence::Tally::default();
+        puts.extend(gput);
+        step(rf, &mut outs, have, |rf, have| {
+            let (x, n): (Vec<Out>, enemy_presence::Tally) = enemy_presence::stage_mode(rf, have, ed, &rows, &puts, soul_mode)?;
+            t = n;
+            Ok(x)
+        })?;
+        step(rf, &mut outs, have, |rf, have| {
+            let (x, _): (Vec<Out>, usize) = enemy_shutters::stage(rf, have, ed, &rows)?;
+            Ok(x)
+        })?;
+        step(rf, &mut outs, have, |rf, have| {
+            let (x, _): (Vec<Out>, usize) = enemy_seals::stage(rf, have, ed, &rows, &gl)?;
+            Ok(x)
+        })?;
+        let mut c: enemy_bound::Counts = enemy_bound::counts(&rows);
+        c.multi = enemy_bound::multi(ed, &rows);
+        notes.push(enemy_presence::note(&c, &t));
+    }
     Ok(outs)
 }
 
-pub fn worked(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts, seed: &str, plando: &[swap_plando::Entry], late: &mut Vec<Out>) -> Res<(Vec<String>, bool)> {
+pub fn worked(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts, seed: &str, plando: &[swap_plando::Entry], souls: bool, late: &mut Vec<Out>) -> Res<(Vec<String>, bool)> {
+    let mode: crate::enemy_souls::Mode = if souls { crate::enemy_souls::Mode::Enemies } else { crate::enemy_souls::Mode::Off };
+    worked_mode(rf, pk, o, seed, plando, mode, late)
+}
+
+pub fn worked_mode(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts, seed: &str, plando: &[swap_plando::Entry], soul_mode: crate::enemy_souls::Mode, late: &mut Vec<Out>) -> Res<(Vec<String>, bool)> {
     let mut notes: Vec<String> = Vec::new();
     let mut gates: bool = false;
-    if !o.any() && plando.is_empty() {
+    if !o.any() && plando.is_empty() && !soul_mode.on() {
         return Ok((notes, gates));
     }
     let root: std::path::PathBuf = pk.work.join("romfs");
     let outs: Vec<Out> = {
         let have = |p: &str| -> Option<Vec<u8>> { late.iter().rev().find(|x| x.path == p).map(|x| x.z.clone()).or_else(|| fs::read(p.split('/').fold(root.clone(), |a, s| a.join(s))).ok()) };
-        stage_planned(rf, o, &have, seed, plando, &mut notes, &mut gates)?
+        stage_planned_mode(rf, o, &have, seed, plando, &mut notes, &mut gates, soul_mode)?
     };
     merge(late, outs);
     Ok((notes, gates))
