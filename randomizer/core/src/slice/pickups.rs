@@ -194,6 +194,12 @@ pub fn swap_gyaml(y: &mut Byml, hash: u64, old: &str, new: &str) -> usize {
 
 pub fn pack_actor(d: &Data, extra: &Extra, item: &str, tier: Option<&str>) -> Option<String> {
     let i: &crate::slice::data::Item = d.item(item)?;
+    // The piece has no game actor (data/items.json): its pickup is the mod-made pack, as
+    // crate::slice::key_spots::resolve picks it for the seed's pack list.
+    if item == crate::triforce::ITEM {
+        let name: String = crate::triforce_look::PACK.to_string();
+        return extra.has(&name).then_some(name);
+    }
     if let Some(p) = crate::dungeon_packs::of_item(i) {
         return extra.has(&p.name()).then(|| p.name());
     }

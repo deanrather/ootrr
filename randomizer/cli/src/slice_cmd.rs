@@ -146,6 +146,11 @@ pub fn build(a: &[String]) -> Res<()> {
             i += 1;
             continue;
         }
+        if a[i] == "--no-fanfares" {
+            cos.fanfares = false;
+            i += 1;
+            continue;
+        }
         if a[i] == "--song-card" {
             cos.now_playing = true;
             i += 1;

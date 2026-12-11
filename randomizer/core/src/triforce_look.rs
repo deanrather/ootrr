@@ -43,6 +43,39 @@ pub const NAME: &str = "Triforce Piece";
 pub const GET_MESSAGE: &str = "You got a Triforce Piece!";
 pub const CAPTION: &str = "Gather enough pieces to\ncomplete the Triforce.";
 
+/// The piece's pickup: on the ground, dropped by a breakable, left by a Gold Skulltula (its kit
+/// forms) or sold on a shop shelf. Like the dungeon items' and other players' pickups it is its own
+/// item (crate::slice::key_spots::own_identity), never put in the pouch, so every copy plays its
+/// get, where crate::triforce counts it. It is built from the Compass item, as a boss soul's pickup
+/// is, wearing the piece's model.
+pub const PACK: &str = "Obj_TriforcePiece";
+pub const PICKUP_CONTENT: &str = "Item_Dungeon_Compass";
+
+pub fn pick() -> crate::slice::key_spots::Pick {
+    let args: Vec<String> = ["--name", PACK, "--model-from", ACTOR].iter().map(|s| s.to_string()).collect();
+    crate::slice::key_spots::Pick { content: PICKUP_CONTENT.to_string(), pack: PACK.to_string(), args }
+}
+
+/// The pickup and its Gold Skulltula forms.
+pub fn pickup_names() -> [String; 3] {
+    let p = pick();
+    [p.pack.clone(), p.kit(), p.hang()]
+}
+
+pub fn is_pickup(name: &str) -> bool {
+    pickup_names().iter().any(|n| n == name)
+}
+
+pub fn by_pack(pack: &str) -> Option<crate::slice::key_spots::Pick> {
+    (pack == PACK).then(pick)
+}
+
+/// The game's actor showing the model `shown` shows, at its size: the piece wears the gold
+/// token's model, and the piece's own actor only exists once the mod is written.
+pub fn shape(shown: &str) -> &str {
+    if shown == ACTOR { HOST } else { shown }
+}
+
 /// How wide the piece is, in metres: the size the earlier piece had, close to the token's.
 const WIDTH: f64 = 0.41;
 
@@ -344,6 +377,12 @@ pub fn text_file(raw: &[u8]) -> Res<Vec<u8>> {
     m.put_markup(&format!("{ACTOR}_GetMessage"), GET_MESSAGE)?;
     m.put_markup(&format!("{ACTOR}_GetCaption"), CAPTION)?;
     m.put_markup(&format!("{ACTOR}_Caption"), CAPTION)?;
+    for n in pickup_names() {
+        m.put_markup(&format!("{n}_Name"), NAME)?;
+        m.put_markup(&format!("{n}_GetMessage"), GET_MESSAGE)?;
+        m.put_markup(&format!("{n}_GetCaption"), CAPTION)?;
+        m.put_markup(&format!("{n}_Caption"), CAPTION)?;
+    }
     sarc::set(&mut es, POUCH_MSG, m.write()?);
     sarc::write(&es)
 }

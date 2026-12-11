@@ -4,9 +4,11 @@ import { state, touch } from "./store.js";
 import { ib } from "./cosmetics.js";
 
 // The music editor: every place music plays at, the track it gets, and the tracks it may get
-// (game tracks of its kind and the songs of the custom music folder). A place with no pick is
-// left to the Music shuffle; with the shuffle off it keeps its own track. Tracks can be left
-// out of the shuffle, and one search box filters the places, the song pickers and that list.
+// (game tracks of its kind and the songs of the custom music folder). It works like the part
+// colors: the seed plays what is shown, and a place with no pick keeps its own track. With
+// re-rolling on, the unlocked places are dealt new tracks at each build, and the locked ones
+// keep what they show. Tracks can be left out of the deal, and one search box filters the
+// places, the song pickers and that list.
 
 let info = null; // { groups, places, songs, notes } from /api/music/places
 let asked = null; // the folder and ROM info was read for
@@ -15,7 +17,6 @@ let redraw = null;
 let query = "";
 let live = null; // the editor on the page, for the focus reader
 
-const SHUFFLES = ["grouped", "anywhere"];
 // The most rows the list of tracks to leave out shows at once; a search narrows it.
 const SHOW_MOST = 120;
 
@@ -87,12 +88,14 @@ export function music_editor() {
   const blocked = (key) => !!cos.music_blocked[key];
   const groups = () => info.groups.map((g) => [g, info.places.filter((p) => p.group === g)]).filter(([, ps]) => ps.length);
   const unlocked = (ps) => ps.filter((p) => !cos.music_locks[p.key]);
+  const style = () => (cos.music_style === "anywhere" ? "anywhere" : "grouped");
+  const rerolled = (p) => !!cos.music_reroll && !cos.music_locks[p.key];
   const roll_into = async (ps) => {
     if (busy) return;
     busy = true;
     try {
       const r = await post("/api/music/roll", {
-        music: SHUFFLES.includes(cos.music) ? cos.music : "grouped",
+        music: style(),
         ...folder_of(),
         blocked: Object.keys(cos.music_blocked),
       });
@@ -104,10 +107,18 @@ export function music_editor() {
       busy = false;
     }
   };
+  // A pick made while re-rolling is on (Original too) locks its place, or the next build would
+  // deal over it.
+  const pick = (p, v) => {
+    if (v && v !== p.key) cos.music_picks[p.key] = v;
+    else delete cos.music_picks[p.key];
+    if (cos.music_reroll) cos.music_locks[p.key] = true;
+    changed();
+  };
   const said = (p) => {
+    if (rerolled(p)) return "new track each build";
     const v = cos.music_picks[p.key];
-    if (!v) return SHUFFLES.includes(cos.music) ? "shuffled at each build" : "original";
-    if (v === p.key) return "original, kept";
+    if (!v || v === p.key) return "original";
     const s = song_of(v);
     if (s && s.why) return `cannot play: ${s.why}`;
     return fits(p, v) ? (blocked(v) ? "picked (left out of the shuffle)" : "picked") : "not available";
@@ -132,8 +143,7 @@ export function music_editor() {
       if (!v) return;
       const s = pool.find((x) => song_label(x) === v) || pool.find((x) => norm(song_label(x)) === norm(v));
       if (!s) return toast("Pick a song from the list.");
-      cos.music_picks[p.key] = s.key;
-      changed();
+      pick(p, s.key);
     };
     inp.addEventListener("change", take);
     inp.addEventListener("keydown", (e) => {
@@ -144,25 +154,21 @@ export function music_editor() {
 
   const row = (p) => {
     const lk = !!cos.music_locks[p.key];
-    const v = cos.music_picks[p.key] || "";
+    const own = cos.music_picks[p.key] || "";
+    const v = own === p.key ? "" : own;
     const sel = h("select", { "aria-label": `Track for ${p.label}` });
-    sel.append(h("option", { value: "" }, SHUFFLES.includes(cos.music) ? "Shuffle decides" : "Original (not picked)"));
-    sel.append(h("option", { value: p.key }, `Original: ${p.label}`));
+    sel.append(h("option", { value: "" }, `Original: ${p.label}`));
     const game = info.places.filter((t) => t.key !== p.key && fits(p, t.key));
     if (game.length) sel.append(h("optgroup", { label: "Game tracks" }, game.map((t) => h("option", { value: t.key }, blocked(t.key) ? `${t.label} (left out)` : t.label))));
     if (v && ![...sel.options].some((o) => o.value === v)) sel.append(h("optgroup", { label: song_of(v) ? "Your song" : "Picked" }, h("option", { value: v }, label_of(v))));
     sel.value = v;
-    sel.addEventListener("change", () => {
-      if (sel.value) cos.music_picks[p.key] = sel.value;
-      else delete cos.music_picks[p.key];
-      changed();
-    });
-    const bad = v && !fits(p, v);
+    sel.addEventListener("change", () => pick(p, sel.value));
+    const bad = v && !rerolled(p) && !fits(p, v);
     return h("div", { class: `crow mrow${lk ? " lk" : ""}` },
-      h("div", { class: "cname" }, h("span", null, p.label), h("span", { class: `chex${v ? " on" : ""}${bad ? " err" : ""}` }, said(p))),
+      h("div", { class: "cname" }, h("span", null, p.label), h("span", { class: `chex${v || rerolled(p) ? " on" : ""}${bad ? " err" : ""}` }, said(p))),
       h("div", { class: "mpicks" }, sel, picker(p)),
       h("div", { class: "cacts" },
-        p.kind === "fanfare" && !SHUFFLES.includes(cos.music) && !game.length ? null : ib("die", `Shuffle ${p.label}`, () => roll_into([p])),
+        ib("die", `Shuffle ${p.label}`, () => roll_into([p])),
         ib("reset", `Reset ${p.label}`, () => {
           delete cos.music_picks[p.key];
           changed();
@@ -231,7 +237,7 @@ export function music_editor() {
       h("div", { class: "cedbar" },
         h("button", { type: "button", class: "btn", onclick: () => set(found, true) }, query ? `Leave out the ${found.length} found` : "Leave out all"),
         h("button", { type: "button", class: "btn", onclick: () => set(found, false) }, query ? `Allow the ${found.length} found` : "Allow all"),
-        h("span", { class: "hint" }, "The shuffle never deals a track left out. A place you pick it for still plays it.")),
+        h("span", { class: "hint" }, "Shuffling and re-rolling never deal a track left out. A place you pick it for still plays it.")),
       h("div", { class: "crows" },
         shown.map((t) => {
           const off = blocked(t.key);
@@ -257,12 +263,24 @@ export function music_editor() {
     const ps = info.places;
     const n = ps.filter((p) => cos.music_locks[p.key]).length;
     const picked = ps.filter((p) => cos.music_picks[p.key]).length;
-    const on = SHUFFLES.includes(cos.music);
-    const hint = cos.music === "none"
-      ? "No Music is on, so nothing here is used."
-      : on
-        ? "Places with a pick play it in every build. The Music shuffle deals the rest at each build. Shuffle unlocked shows a whole shuffle you can then change."
-        : "Music shuffle is off: places with a pick play it, the rest keep their own music. Shuffle unlocked picks a whole shuffle you can then change.";
+    const hint = cos.music_on === false
+      ? "Music is off, so nothing here is used."
+      : cos.music_reroll
+        ? "Locked places play what they show. Every other place gets a new track at each build."
+        : "The seed plays exactly the tracks shown. Places left Original keep their own music.";
+    const re = h("input", { type: "checkbox", id: "f_music_reroll", checked: !!cos.music_reroll });
+    re.addEventListener("change", () => {
+      cos.music_reroll = re.checked;
+      changed();
+    });
+    const how = h("select", { "aria-label": "Tracks dealt at each build" },
+      h("option", { value: "grouped" }, "Within each kind of track"),
+      h("option", { value: "anywhere" }, "Across all tracks"));
+    how.value = style();
+    how.addEventListener("change", () => {
+      cos.music_style = how.value;
+      touch();
+    });
     const songs = info.songs.length;
     const ok = info.songs.filter(usable).length;
     const why = [...new Set(info.songs.filter((s) => s.why).map((s) => s.why))];
@@ -271,13 +289,9 @@ export function music_editor() {
       h("div", { class: "cedbar" },
         h("button", { type: "button", class: "btn", onclick: () => roll_into(unlocked(ps)) }, "Shuffle unlocked"),
         h("button", { type: "button", class: "btn", onclick: () => {
-          for (const p of unlocked(ps)) cos.music_picks[p.key] = p.key;
-          changed();
-        } }, "Original for unlocked"),
-        h("button", { type: "button", class: "btn", onclick: () => {
           for (const p of unlocked(ps)) delete cos.music_picks[p.key];
           changed();
-        } }, "Reset unlocked"),
+        } }, "Original for unlocked"),
         h("span", { class: "csp" }),
         h("span", { class: "hint" }, `${picked} picked · ${n} locked`),
         h("button", { type: "button", class: "btn", onclick: () => {
@@ -286,6 +300,9 @@ export function music_editor() {
           changed();
         } }, n === ps.length ? "Unlock all" : "Lock all")),
       h("div", { class: "cfolds" }, folds.length ? folds : h("p", { class: "hint" }, "No place matches the search.")),
+      h("div", { class: "cedbar" },
+        h("label", { class: "chk", for: "f_music_reroll" }, re, h("span", null, "Re-roll unlocked places on every build")),
+        cos.music_reroll ? how : null),
       leave_out(),
       h("p", { class: "hint" }, hint,
         songs

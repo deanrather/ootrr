@@ -1,6 +1,6 @@
 import { h, fill, notice, save_text, debounce } from "./dom.js";
 import { get, get_blob, post, q } from "./api.js";
-import { state, color_request } from "./store.js";
+import { state, color_request, music_request } from "./store.js";
 import { effective, match_preset } from "./rules.js";
 import { gen_missing, update_used } from "./config.js";
 import { pick_folder } from "./picker.js";
@@ -241,10 +241,9 @@ async function build() {
       host: p.host || "eden",
       title_logo: state.cosmetic.title !== false,
       hud_icon: state.cosmetic.icon !== false,
-      music: state.cosmetic.music,
-      music_blocked: state.cosmetic.music === "none" ? [] : Object.keys(state.cosmetic.music_blocked || {}),
+      ...music_request(state.cosmetic),
       battle_music: state.cosmetic.battle !== false,
-      now_playing: state.cosmetic.music !== "none" && state.cosmetic.now_playing === true,
+      fanfares: state.cosmetic.fanfares !== false,
       sfx: state.cosmetic.sfx,
       ...color_request(state.cosmetic),
       cosmetic_seed: state.cosmetic.seed,

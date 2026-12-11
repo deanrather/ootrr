@@ -245,8 +245,9 @@ pub fn cosmetics(b: &Json) -> Hr<Cosmetics> {
     };
     let music_blocked = if music == Music::Silent { Default::default() } else { crate::api_music::blocked(b, "music_blocked")? };
     let battle_music: bool = b.get("battle_music").and_then(|x| x.as_bool()) != Some(false);
+    let fanfares: bool = b.get("fanfares").and_then(|x| x.as_bool()) != Some(false);
     let now_playing: bool = music != Music::Silent && b.get("now_playing").and_then(|x| x.as_bool()) == Some(true);
-    Ok(Cosmetics { music, sfx, colors, seed: seed_text, title, icon, parts, custom_music, music_cache, n64_rom, music_picks, music_blocked, battle_music, now_playing })
+    Ok(Cosmetics { music, sfx, colors, seed: seed_text, title, icon, parts, custom_music, music_cache, n64_rom, music_picks, music_blocked, battle_music, fanfares, now_playing })
 }
 
 /// The folder of WAV/Ogg songs for the music shuffle and the music editor, checked: it exists,

@@ -1,4 +1,4 @@
-//! The music editor on the Cosmetics tab: the places music plays at, the songs of a custom music
+//! The music editor on the Music tab: the places music plays at, the songs of a custom music
 //! folder, and whole shuffles to start from.
 
 use std::collections::BTreeSet as BS;
