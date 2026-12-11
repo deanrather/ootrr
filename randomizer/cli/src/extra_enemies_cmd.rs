@@ -367,7 +367,7 @@ pub fn run(args: &[String]) -> Res<()> {
     miss.sort();
     match &movers {
         Some(_) if miss.is_empty() => println!("gen-extra-enemies: {refused} tries refused by the moving-surface rule"),
-        Some(_) => println!("gen-extra-enemies: {refused} tries refused by the moving-surface rule; not checked, no entry in the moving-surfaces file: {}", miss.join(", ")),
+        Some(_) => println!("gen-extra-enemies: {refused} tries refused by the moving-surface rule (not checked, no entry in the moving-surfaces file: {})", miss.join(", ")),
         None => println!("gen-extra-enemies: moving surfaces not checked: no --movers file given"),
     }
     let mut per_map: Tree<String, usize> = Tree::new();

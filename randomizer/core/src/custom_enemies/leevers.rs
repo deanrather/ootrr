@@ -55,7 +55,7 @@ pub const GIANT_LIFE: i32 = 16;
 pub const GIANT_ATTACK: i32 = 3;
 const SYSTEM_RANGE: f32 = 45.0;
 const VEC3F: usize = 4;
-pub const NOTE: &str = "At Lon Lon Ranch the guards are Leevers: a giant one with eight times the life and five small ones, which come up out of the grass and fight until you beat them. They are two new kinds copied from the Wasteland's fixed Leever with the sand test and the dive away cut out; the game's own Leevers are not touched.";
+pub const NOTE: &str = "At Lon Lon Ranch the guards are Leevers: a giant one with eight times the life and five small ones, which come up out of the grass and fight until you beat them. They are two new kinds copied from the Wasteland's fixed Leever with the sand test and the dive away cut out. The game's own Leevers are not touched.";
 
 pub fn classes(giant: bool, placed: bool) -> Vec<&'static str> {
     match (giant, placed) {
@@ -811,7 +811,7 @@ mod tests {
             let sel: usize = (0..land.els.len()).find(|&i| land.el_type(i) == 7).unwrap();
             assert_eq!(land.prop_s32(sel, "CalculateTiming"), Some(1));
             let tgt_el: usize = land.find_els("QueryTargetGetTargetInfoActor").into_iter().find(|&i| land.in_s32(i, "TargetSlot") == Some(0)).unwrap();
-            let tgt_in = land.input(BOOL, land.find_in(sel, BOOL, "Input").unwrap()).unwrap();
+            let tgt_in: crate::ainb::Input = land.input(BOOL, land.find_in(sel, BOOL, "Input").unwrap()).unwrap();
             assert_eq!(tgt_in.src, tgt_el as i16);
             let out_off: usize = (land.params[tgt_el].ioe[BOOL][2] as usize + tgt_in.plug as usize) * 4;
             let out_word: u32 = u32::from_le_bytes(land.outs[BOOL][out_off..out_off + 4].try_into().unwrap());
