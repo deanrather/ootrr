@@ -348,6 +348,67 @@ pub struct Add {
 }
 
 pub const MAX_EXTRAS_PER_ROOM: usize = 12;
+pub const NEAR_RADIUS_SQ: f64 = 80.0 * 80.0;
+pub const MAX_NEAR_ENEMIES: usize = 120;
+
+struct Near<'a> {
+    pts: Map<(&'a str, u8), Vec<([f64; 3], usize)>>,
+}
+
+fn near_sq(a: [f64; 3], b: [f64; 3]) -> f64 {
+    let dx: f64 = a[0] - b[0];
+    let dy: f64 = a[1] - b[1];
+    let dz: f64 = a[2] - b[2];
+    dx * dx + dy * dy + dz * dz
+}
+
+impl<'a> Near<'a> {
+    fn of(d: &'a Data, always: &[&'a Placement]) -> Near<'a> {
+        let mut out: Near<'a> = Near { pts: Map::new() };
+        for (_, p) in present(d) {
+            out.push(p.map.as_str(), p.age, p.pos);
+        }
+        for p in always {
+            out.push(p.map.as_str(), p.age, p.pos);
+        }
+        out
+    }
+
+    fn allows(&self, map: &'a str, age: Age, pos: [f64; 3]) -> bool {
+        ages(age).iter().all(|g| {
+            let Some(v) = self.pts.get(&(map, *g)) else {
+                return true;
+            };
+            let mut n: usize = 0;
+            for &(q, c) in v {
+                if near_sq(q, pos) <= NEAR_RADIUS_SQ {
+                    if c >= MAX_NEAR_ENEMIES {
+                        return false;
+                    }
+                    n += 1;
+                    if n >= MAX_NEAR_ENEMIES {
+                        return false;
+                    }
+                }
+            }
+            true
+        })
+    }
+
+    fn push(&mut self, map: &'a str, age: Age, pos: [f64; 3]) {
+        for g in ages(age) {
+            let v: &mut Vec<([f64; 3], usize)> = self.pts.entry((map, *g)).or_default();
+            let mut n: usize = 1;
+            for (q, c) in v.iter_mut() {
+                if near_sq(*q, pos) <= NEAR_RADIUS_SQ {
+                    *c += 1;
+                    n += 1;
+                }
+            }
+            v.push((pos, n));
+        }
+    }
+}
 
 pub fn extra_fill_index(seed: &str) -> usize {
     let mut rng: Rng = Rng::from_text(&format!("enemy-extra-fill|{seed}"));
@@ -403,7 +464,15 @@ pub fn extras(seed: &str, mix: Mix, extra_pct: i64, d: &Data) -> Res<Vec<Add>> {
     rng.shuffle(&mut pool);
     let share: f64 = (extra_pct as f64 / 900.0).clamp(0.0, 1.0);
     let take: usize = ((pool.len() as f64) * share).round() as usize;
-    let active: Vec<&Placement> = always.into_iter().chain(pool.into_iter().take(take)).collect();
+    let mut near: Near<'_> = Near::of(d, &always);
+    let mut active: Vec<&Placement> = Vec::with_capacity(always.len() + take);
+    active.extend(always);
+    for p in pool.into_iter().take(take) {
+        if near.allows(p.map.as_str(), p.age, p.pos) {
+            near.push(p.map.as_str(), p.age, p.pos);
+            active.push(p);
+        }
+    }
     let bag: Vec<&Kind> = d.placeable();
     let w: [u32; RANKS] = row(mix)?;
     let mut caps: ExtraCaps<'_> = ExtraCaps::of(d);
@@ -1145,5 +1214,58 @@ mod tests {
         assert!(free > 0, "the cap never binds for {kind}");
         assert_eq!(capped, 0, "{kind} exceeded cap of 1 in extras");
         assert_eq!(dark, 0, "Enemy_C_DarkLink exceeded cap of {dark_cap} in extras");
+    }
+
+    #[test]
+    fn extras_caps_3d_80m_neighborhood_density_at_ten_x() {
+        let d: &Data = data();
+        let adds: Vec<Add> = extras("every1", Mix::Vanilla, 900, d).unwrap();
+        let mut by: Map<(&str, u8), Vec<[f64; 3]>> = Map::new();
+        for (_, p) in present(d) {
+            for g in ages(p.age) {
+                by.entry((p.map.as_str(), *g)).or_default().push(p.pos);
+            }
+        }
+        let mut fire_extras: usize = 0;
+        let mut hf_extras: usize = 0;
+        let mut igc_extras: usize = 0;
+        for a in &adds {
+            if a.map == "FireTemple" {
+                fire_extras += 1;
+            } else if a.map == "HyruleField" {
+                hf_extras += 1;
+            } else if a.map == "InsideGanonCastle" {
+                igc_extras += 1;
+            }
+            for g in ages(a.age) {
+                let pts: &mut Vec<[f64; 3]> = by.entry((a.map.as_str(), *g)).or_default();
+                pts.push(a.pos);
+            }
+        }
+        let mut max_near: usize = 0;
+        let mut fire_max_near: usize = 0;
+        for a in &adds {
+            for g in ages(a.age) {
+                let pts: &[[f64; 3]] = by.get(&(a.map.as_str(), *g)).map_or(&[], Vec::as_slice);
+                let n: usize = pts
+                    .iter()
+                    .filter(|q| {
+                        let dx: f64 = q[0] - a.pos[0];
+                        let dy: f64 = q[1] - a.pos[1];
+                        let dz: f64 = q[2] - a.pos[2];
+                        dx * dx + dy * dy + dz * dz <= NEAR_RADIUS_SQ
+                    })
+                    .count();
+                max_near = max_near.max(n);
+                if a.map == "FireTemple" {
+                    fire_max_near = fire_max_near.max(n);
+                }
+            }
+        }
+        println!("NEAR-80M total_extras={} max_near={} fire_extras={} fire_max_near={} hf_extras={} igc_extras={}", adds.len(), max_near, fire_extras, fire_max_near, hf_extras, igc_extras);
+        assert!(fire_max_near <= MAX_NEAR_ENEMIES, "FireTemple exceeded 80m cap: {fire_max_near} > {MAX_NEAR_ENEMIES}");
+        assert!(max_near <= MAX_NEAR_ENEMIES, "map exceeded 80m cap: {max_near} > {MAX_NEAR_ENEMIES}");
+        assert!(hf_extras > 500, "HyruleField should stay high-density, got {hf_extras}");
+        assert!(igc_extras > 40, "InsideGanonCastle should stay high-density, got {igc_extras}");
     }
 }
