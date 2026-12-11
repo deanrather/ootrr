@@ -1,0 +1,122 @@
+{
+  "BottomOfTheWell/beamos_door": {
+    "counter": {
+      "pos": [
+        26.3,
+        100.0,
+        -23.5
+      ],
+      "scale": 1.0
+    },
+    "enabled": true,
+    "id": 2,
+    "label": "Bottom of the Well Beamos Room",
+    "map": "BottomOfTheWell",
+    "needs_unshuffled_entrances": true,
+    "notes": {},
+    "room": 6,
+    "seconds": 20.0,
+    "shuffle": false,
+    "spots": [
+      [
+        33.0,
+        100.6,
+        -26.0
+      ],
+      [
+        32.2,
+        100.6,
+        -33.6
+      ],
+      [
+        27.0,
+        100.6,
+        -35.4
+      ],
+      [
+        23.6,
+        100.6,
+        -30.5
+      ],
+      [
+        31.4,
+        100.6,
+        -24.6
+      ]
+    ],
+    "switch": {
+      "pos": [
+        28.6,
+        100.0,
+        -36.1
+      ],
+      "yaw": 0.0
+    },
+    "target": {
+      "gate_id": "BottomOfTheWell/BottomOfTheWell_Level_Room_02_Prefab_7ec0",
+      "kind": "gate",
+      "lock": "LockMinusZ",
+      "shutter_hash": 7911116756657126665
+    },
+    "timed": true
+  },
+  "KokiriForest_Child/sword_chest": {
+    "counter": {
+      "pos": [
+        -80.45,
+        121.82,
+        35.5
+      ],
+      "scale": 0.05
+    },
+    "enabled": true,
+    "id": 1,
+    "label": "Kokiri Sword Chest",
+    "map": "KokiriForest_Child",
+    "needs_unshuffled_entrances": false,
+    "notes": {},
+    "room": null,
+    "seconds": 20.0,
+    "shuffle": false,
+    "spots": [
+      [
+        -87.39,
+        119.87,
+        16.41
+      ],
+      [
+        -85.71,
+        119.15,
+        29.51
+      ],
+      [
+        -86.27,
+        119.15,
+        38.08
+      ],
+      [
+        -77.33,
+        119.15,
+        30.01
+      ],
+      [
+        -88.09,
+        128.34,
+        55.2
+      ]
+    ],
+    "switch": {
+      "pos": [
+        -81.44,
+        118.74,
+        19.26
+      ],
+      "yaw": -0.787
+    },
+    "target": {
+      "chest_hash": 16757992849254467386,
+      "kind": "chest"
+    },
+    "timed": true
+  }
+}

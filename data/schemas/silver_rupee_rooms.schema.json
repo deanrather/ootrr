@@ -1,0 +1,171 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Silver rupee rooms",
+  "description": "Rooms where five silver rupees open a gate or reveal a chest, keyed by <map>/<name>.",
+  "type": "object",
+  "propertyNames": {
+    "pattern": "^[A-Za-z0-9_]+/[A-Za-z0-9_]+$"
+  },
+  "additionalProperties": {
+    "$ref": "#/$defs/room"
+  },
+  "$defs": {
+    "vec3": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "gate_target": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "gate"
+        },
+        "gate_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "shutter_hash": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        "lock": {
+          "enum": ["LockMinusZ", "LockPlusZ"]
+        }
+      },
+      "required": ["kind", "gate_id"],
+      "additionalProperties": false
+    },
+    "chest_target": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "chest"
+        },
+        "chest_hash": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        }
+      },
+      "required": ["kind", "chest_hash"],
+      "additionalProperties": false
+    },
+    "switch": {
+      "type": "object",
+      "properties": {
+        "pos": {
+          "$ref": "#/$defs/vec3"
+        },
+        "yaw": {
+          "type": "number"
+        }
+      },
+      "required": ["pos", "yaw"],
+      "additionalProperties": false
+    },
+    "counter": {
+      "type": "object",
+      "properties": {
+        "pos": {
+          "$ref": "#/$defs/vec3"
+        },
+        "scale": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "required": ["pos", "scale"],
+      "additionalProperties": false
+    },
+    "room": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "map": {
+          "type": "string",
+          "minLength": 1
+        },
+        "room": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "target": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/gate_target"
+            },
+            {
+              "$ref": "#/$defs/chest_target"
+            }
+          ]
+        },
+        "spots": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/vec3"
+          },
+          "minItems": 5,
+          "maxItems": 5
+        },
+        "timed": {
+          "type": "boolean"
+        },
+        "seconds": {
+          "type": "number",
+          "minimum": 10.0,
+          "maximum": 300.0
+        },
+        "switch": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/switch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "counter": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/counter"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "needs_unshuffled_entrances": {
+          "type": "boolean"
+        },
+        "shuffle": {
+          "type": "boolean"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["id", "map", "room", "label", "target", "spots", "timed", "seconds", "switch", "shuffle", "enabled", "notes"],
+      "additionalProperties": false
+    }
+  }
+}

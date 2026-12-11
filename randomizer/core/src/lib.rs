@@ -113,6 +113,7 @@ pub mod scrubs_b;
 pub mod settings;
 pub mod shelf;
 pub mod shops;
+pub mod silver_rooms;
 pub mod key_colors;
 pub mod first_pickups;
 pub mod area_intros;
