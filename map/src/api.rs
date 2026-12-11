@@ -238,6 +238,21 @@ impl Api {
         Ok(Answer::json(&self.gs_commit(&p, &cur, &doc)?))
     }
 
+    fn silver_file(&self) -> Hr<PB> {
+        let mk: PB = self.current_modkit().ok_or_else(|| Fail::new(409, "this program was started without --modkit, so it has no silver rooms file"))?;
+        Ok(crate::silver_rooms::path(&mk))
+    }
+
+    fn silver_post(&self, j: &Json) -> Hr<Answer> {
+        let f: PB = self.silver_file()?;
+        let gf: PB = self.gates_file()?;
+        let _g: MutexGuard<()> = lock(&self.placing);
+        let mut shown: MutexGuard<Option<Shown>> = lock(&self.shown);
+        let lib_opt: Option<&mut crate::library::Library> = shown.as_mut().map(|s| &mut s.lib);
+        let (status, body): (u16, Json) = crate::silver_rooms::post(&f, &gf, j, lib_opt)?;
+        Ok(Answer { status, ..Answer::json(&body) })
+    }
+
     pub fn with_export_to(mut self, to: Option<PB>) -> Api {
         self.export_to = to;
         self
@@ -789,6 +804,11 @@ impl Api {
                 let _g: MutexGuard<()> = lock(&self.placing);
                 Answer::json(&crate::gates::list(&f, r.param("map"))?)
             }
+            "/api/silver-rooms" => {
+                let f: PB = self.silver_file()?;
+                let _g: MutexGuard<()> = lock(&self.placing);
+                Answer::json(&crate::silver_rooms::list(&f, r.param("map"))?)
+            }
             "/api/gates/zone-check" => {
                 let mk: PB = self.current_modkit().ok_or_else(|| Fail::new(409, "this program was started without --modkit, so it has no gates file"))?;
                 let c: [f32; 2] = crate::zone::nums(p("center")?, "center")?;
@@ -1032,6 +1052,12 @@ impl Api {
                 let f: PB = self.gates_file()?;
                 let _g: MutexGuard<()> = lock(&self.placing);
                 Answer::json(&crate::gates::edit(&f, &j)?)
+            }
+            "/api/silver-rooms" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("silver room edits are accepted from this program's own page only"));
+                }
+                self.silver_post(&j)?
             }
             "/api/gs/save" | "/api/gs/entry" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {

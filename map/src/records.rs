@@ -49,14 +49,14 @@ pub fn rev(rec: &Json) -> String {
     hash(rec.to_string().as_bytes())
 }
 
-fn skip(b: &[u8], mut i: usize) -> usize {
+pub(crate) fn skip(b: &[u8], mut i: usize) -> usize {
     while matches!(b.get(i), Some(b' ' | b'\t' | b'\n' | b'\r')) {
         i += 1;
     }
     i
 }
 
-fn close_of(b: &[u8], at: usize) -> Option<usize> {
+pub(crate) fn close_of(b: &[u8], at: usize) -> Option<usize> {
     let mut depth: usize = 0;
     let mut s: bool = false;
     let mut esc: bool = false;
@@ -86,7 +86,7 @@ fn close_of(b: &[u8], at: usize) -> Option<usize> {
     None
 }
 
-fn string_end(b: &[u8], at: usize) -> Option<usize> {
+pub(crate) fn string_end(b: &[u8], at: usize) -> Option<usize> {
     let mut esc: bool = false;
     for (i, c) in b.iter().enumerate().skip(at + 1) {
         if esc {
@@ -253,7 +253,7 @@ fn entry(d: &Doc, id: &str, rec: &Json) -> String {
     out
 }
 
-fn like(old: Option<&Json>, new: &Json) -> Json {
+pub(crate) fn like(old: Option<&Json>, new: &Json) -> Json {
     match (old, new) {
         (Some(Json::Num(_)), Json::Int(n)) => Json::Num(*n as f64),
         (Some(Json::Arr(o)), Json::Arr(a)) => Json::Arr(a.iter().enumerate().map(|(i, x)| like(o.get(i), x)).collect()),
@@ -300,7 +300,7 @@ fn removed(d: &Doc, k: usize) -> String {
     joined(&[cut(t, 0, a), cut(t, b, n)])
 }
 
-fn save(p: &P, k: &Kind, text: &str) -> Hr<()> {
+pub(crate) fn save(p: &P, k: &Kind, text: &str) -> Hr<()> {
     let tmp: PB = p.with_extension("json.tmp");
     let fail = |e: std::io::Error| Fail::new(500, &format!("the {} file {} was not saved: {e}", k.plural, p.display()));
     fs::write(&tmp, text.as_bytes()).and_then(|_| fs::rename(&tmp, p)).map_err(|e| {
@@ -337,7 +337,7 @@ pub fn list(p: &P, k: Kind, map: Option<&str>) -> Hr<Json> {
     Ok(Json::obj().with("version", hash(d.text.as_bytes()).into()).with(k.plural, all).with("revs", revs))
 }
 
-fn stale_check(k: &Kind, id: &str, cur: &Json, stale: bool, given: Option<&str>) -> Hr<()> {
+pub(crate) fn stale_check(k: &Kind, id: &str, cur: &Json, stale: bool, given: Option<&str>) -> Hr<()> {
     let now: String = rev(cur);
     let (n, pl): (&str, &str) = (k.noun, k.plural);
     match given {

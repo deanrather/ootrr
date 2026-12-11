@@ -63,6 +63,7 @@ mod seek;
 mod serve;
 mod shape;
 mod show;
+mod silver_rooms;
 mod solid;
 mod spots;
 mod surf;
