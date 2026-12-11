@@ -554,10 +554,6 @@ fn pair(a: u64, b: u64) -> Node {
 }
 
 pub fn place(y: &mut Byml, raws: &[&[u8]], g: &Gate, found: &Found) -> Res<Plan> {
-    place_with_souls(y, raws, g, found, &[])
-}
-
-pub fn place_with_souls(y: &mut Byml, raws: &[&[u8]], g: &Gate, found: &Found, soul_flags: &[Option<String>]) -> Res<Plan> {
     let kinds: Vec<String> = found.guards.iter().map(|n| text(n, "Gyaml").to_string()).collect();
     let hand_kinds: Vec<String> = found.ring.iter().map(|n| text(n, "Gyaml").to_string()).collect();
     let plan: Plan = names(g, &kinds, &found.modes, &hand_kinds);
@@ -613,9 +609,8 @@ pub fn place_with_souls(y: &mut Byml, raws: &[&[u8]], g: &Gate, found: &Found, s
         used.push(h);
         let (at, turned): ([f32; 3], f32) = spots[n % spots.len()];
         let mut c: Node = actor(BARRIER, h, at, euler(0.0, turned));
-        let ref_dst: u64 = if soul_flags.get(*j).and_then(|x| x.as_deref()).is_some() { area_hash } else { ghs[*j] };
         let mut l: Node = Node::Map(Vec::new());
-        l.set("Dst", Node::U64(ref_dst));
+        l.set("Dst", Node::U64(ghs[*j]));
         l.set("Gyaml", Node::Str("Reference".to_string()));
         l.set("Name", Node::Str("Reference".to_string()));
         l.set("Src", Node::U64(h));
@@ -624,7 +619,7 @@ pub fn place_with_souls(y: &mut Byml, raws: &[&[u8]], g: &Gate, found: &Found, s
         refs.push(link(id, h));
         for name in SHARED {
             if y.root.get(name).is_some() {
-                list(y, name)?.push(pair(ref_dst, h));
+                list(y, name)?.push(pair(ghs[*j], h));
             }
         }
     }
@@ -849,9 +844,10 @@ pub fn stage_with_souls(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &
                 puts.push(Pt { id: format!("extra/gate/{:02}/{j}", g.id), file: m.path_s.clone(), hashes: hs });
             }
         }
-        let soul_flags: Vec<Option<String>> = ed_data.map(|d| guard_souls(d, g, &found)).unwrap_or_default();
-        let mut plan: Plan = place_with_souls(&mut m.ys, &raws, g, &found, &soul_flags)?;
-        plan.soul_flags = soul_flags;
+        let mut plan: Plan = place(&mut m.ys, &raws, g, &found)?;
+        if let Some(d) = ed_data {
+            plan.soul_flags = guard_souls(d, g, &found);
+        }
         plans.push(plan);
     }
     let mut outs: Vec<Out> = Vec::new();
@@ -876,7 +872,39 @@ pub fn stage_with_souls(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &
     if (gates.iter().any(|x| x.new_kind == KNIGHT) || overrides.values().any(|k| k == KNIGHT)) && have(wake::PACK).is_none() {
         outs.extend(wake::stage(rf, have)?);
     }
+    if ed_data.is_some() && plans.iter().any(|p| p.soul_flags.iter().any(|f| f.is_some())) {
+        outs.push(stage_barrier_soul_pack(rf, have)?);
+    }
     Ok((outs, puts))
+}
+
+fn stage_barrier_soul_pack(rf: &mut Romfs, have: Have) -> Res<Out> {
+    const PACK: &str = "Pack/Actor/Obj_EnemyCounter_A_08.pack.zs";
+    const AI: &str = "AI/Obj_EnemyCounter_A_01.root.ainb";
+    let z: Vec<u8> = match have(PACK) {
+        Some(b) => b,
+        None => rf.read(PACK)?,
+    };
+    let dict: Option<u32> = zs::dict_of(&z);
+    let raw: Vec<u8> = rf.zs.decompress(&z)?;
+    let mut es: Vec<crate::sarc::Entry> = crate::sarc::parse(&raw)?;
+    let entry: &mut crate::sarc::Entry = es.iter_mut().find(|e| e.name == AI).ok_or(E::Format("enemy gates: Obj_EnemyCounter_A_08 lacks AI/Obj_EnemyCounter_A_01.root.ainb"))?;
+    let mut a: Ainb = Ainb::parse(&entry.data)?;
+    let dels: Vec<usize> = a.find_els("OneShotGenericDeleteThisActor");
+    if dels.len() != 1 {
+        return Err(E::Msg(format!("enemy gates: Obj_EnemyCounter_A_08 has {} delete nodes instead of 1", dels.len())));
+    }
+    let (sel, _): (usize, usize) = a.parent_of(dels[0])?;
+    if !a.force_bool(sel, "Input", true)? {
+        return Err(E::Format("enemy gates: could not force Obj_EnemyCounter_A_08 enter guard to true"));
+    }
+    let bad: Vec<String> = audit(&a);
+    if !bad.is_empty() {
+        return Err(E::Msg(format!("enemy gates: Obj_EnemyCounter_A_08 AI failed audit: {}", bad.join(", "))));
+    }
+    entry.data = a.write()?;
+    let new_raw: Vec<u8> = crate::sarc::write(&es)?;
+    Ok(Out { path: PACK.to_string(), old: raw.len(), new: new_raw.len(), z: zs::compress_raw(&new_raw, dict)? })
 }
 
 #[cfg(test)]
