@@ -681,8 +681,8 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
                 }
                 if origin(&p.to) == enc::HAND && p.from != enc::HAND {
                     let mut at: [f32; 3] = pos(&n).unwrap_or([0.0; 3]);
-                    if !pointed {
-                        if let Some(drop) = ed::data().ok().and_then(|d| d.placement(&p.id)).and_then(|pl| pl.spot.as_ref()).and_then(|sp| sp.floor_drop).filter(|&v| v > 0.0) {
+                    if !pointed && matches!(fate, Fate::Kept | Fate::Stayed) {
+                        if let Some(drop) = ed::data()?.placement(&p.id).and_then(|pl| pl.spot.as_ref()).and_then(|sp| sp.floor_drop).filter(|&v| v > 0.0) {
                             at[1] -= drop as f32;
                             set_pos(&mut n, at);
                         }
@@ -906,7 +906,7 @@ fn wire_dead_hand_aigroups(rf: &mut Rf, have: Hv, picks: &[Pk], outs: &mut Vec<O
                 o.z.clone()
             } else if let Some(b) = have(&src_path) {
                 b
-            } else if let Ok(b) = rf.read(&src_path) {
+            } else if let Some(b) = rf.read_opt(&src_path)? {
                 b
             } else {
                 continue;
@@ -2044,5 +2044,70 @@ mod tests {
             let cidx: usize = a.find_in(hel, 1, "Logic_Create").unwrap();
             assert_eq!(a.input(1, cidx).unwrap().val, 1u32.to_le_bytes().to_vec());
         }
+    }
+
+    #[test]
+    fn swapping_a_mounted_spot_to_dead_hand_does_not_double_drop_below_floor() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let d: &ed::Data = ed::data().unwrap();
+        let mut wall_checked: usize = 0;
+        let mut ceil_checked: usize = 0;
+        let mut maps: Map<String, Vec<Nd>> = Map::new();
+        for pl in d.placements.iter().filter(|p| {
+            p.scope == ed::Scope::Enemy
+                && p.source == Src::Vanilla
+                && p.can_be_swapped
+                && !p.id.contains('/')
+                && p.kind != enc::HAND
+                && p.spot.as_ref().and_then(|s| s.floor_drop).is_some_and(|v| v > 0.5)
+                && d.kind(&p.kind).is_some_and(|k| !k.anchors.contains(&ed::Anchor::Floor))
+        }) {
+            if wall_checked > 0 && ceil_checked > 0 {
+                break;
+            }
+            let Some(h) = pl.hash else {
+                continue;
+            };
+            let all: &Vec<Nd> = maps.entry(pl.map.clone()).or_insert_with(|| actors_of(&mut rf, &pl.map));
+            let Some(old) = all.iter().find(|a| hof(a) == Some(h)).cloned() else {
+                continue;
+            };
+            let Some(m) = mount_of(&old) else {
+                continue;
+            };
+            match m {
+                Mount::Wall(_) if wall_checked > 0 => continue,
+                Mount::Ceiling(_) if ceil_checked > 0 => continue,
+                _ => {}
+            }
+            let pick: Pk = pick_of(&pl.id, enc::HAND);
+            let w: Written = write(&mut rf, &none, std::slice::from_ref(&pick)).unwrap();
+            let fate: Fate = w.fates.iter().find(|f| f.0 == pick.id).unwrap().1;
+            let new: Nd = written_of(&mut rf, &w, &pick);
+            let a: [f32; 3] = at(&old);
+            let b: [f32; 3] = at(&new);
+            let lift: f32 = d.kind(enc::HAND).unwrap().ground_lift.unwrap_or(0.0) as f32;
+            match m {
+                Mount::Wall(_) => {
+                    if fate != Fate::Pushed {
+                        continue;
+                    }
+                    let stem: String = w.outs.iter().filter(|o| o.path.ends_with(EXT) && in_file(&pick.id, &o.path)).find_map(|o| hd::map_of(&o.path).filter(|_| o.path.starts_with(&format!("{BANC}{}/", pick.map)))).unwrap();
+                    let g: Gr = ground::load(&mut rf, &stem).unwrap().unwrap();
+                    let (fy, _): (f32, u32) = g.floor_near(b[0], a[1], b[2], FLOOR_BAND, PERCH_DROP).unwrap();
+                    assert!((b[1] - (fy + lift)).abs() < 1e-3, "{}: expected floor y={}, got y={}", pick.id, fy + lift, b[1]);
+                    wall_checked += 1;
+                }
+                Mount::Ceiling(_) => {
+                    assert_eq!(fate, Fate::Upright, "{}", pick.id);
+                    let want_y: f32 = a[1] - lift.max(CEILING_DROP);
+                    assert!((b[1] - want_y).abs() < 1e-3, "{}: expected ceiling-dropped y={want_y}, got y={}", pick.id, b[1]);
+                    ceil_checked += 1;
+                }
+            }
+        }
+        assert!(wall_checked > 0 || ceil_checked > 0, "expected at least one mounted spot with floor_drop > 0.5");
     }
 }
