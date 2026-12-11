@@ -1566,7 +1566,7 @@ mod tests {
             }
         }
         println!("extra placements a town or boss map would get without the guard: {town:?}; in a boss room: {boss}");
-        let mut adds: Vec<Ad> = plan::extras("seed", Mix::Vanilla, 900, d, &[], &[]).unwrap();
+        let mut adds: Vec<Ad> = plan::extras("seed", Mix::Vanilla, 900, d).unwrap();
         adds.retain(|a| a.behavior.as_deref() != Some("zora_ambush"));
         let outs: Vec<Ot> = write_extras(&mut rf, &none, &adds).unwrap();
         let mut checked: usize = 0;

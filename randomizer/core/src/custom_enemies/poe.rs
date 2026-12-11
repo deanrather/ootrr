@@ -171,6 +171,12 @@ const SET_BRAIN: &str = "OneShotBSABrainVerbSetter";
 const ANCHOR_NAME: &str = "PoeSistersMoveToAnchor";
 const BOOT_PLUG: &str = "IsBoot";
 const GETUP_VERB: i32 = 4;
+const TARGET_QUERY: &str = "QueryTargetGetTargetInfoActor";
+const BRAIN_UPDATER: &str = "SelectorBSABrainVerbUpdater";
+const LAND_CHILD_PLUG: &str = "__CHILD_ENUM[6]";
+const MEG_LAND: &str = "PoeMeg.brain.landbattle.module";
+const OUT_LINKED_MASK: u32 = 0x3fff_ffff;
+const OUT_SZ: [usize; 6] = [4, 4, 4, 4, 4, 8];
 
 pub fn is_hyrule(kind: &str) -> bool {
     kind == HYRULE
@@ -594,6 +600,102 @@ pub fn patch_perc(raw: &[u8]) -> Res<Vec<u8>> {
     y.write()
 }
 
+fn bool_out_idx(a: &Ainb, el: usize, name: &str) -> Res<i16> {
+    let p: &crate::ainb::Param = a.params.get(el).ok_or(E::Format("enemy fix poe: missing target query params"))?;
+    let b: usize = p.ioe[1][2] as usize;
+    let n: usize = p.ioe[1][3] as usize;
+    for j in 0..n {
+        let o: usize = (b + j) * 4;
+        let w: u32 = u32_le(&a.outs[1], o)? & OUT_LINKED_MASK;
+        if a.s(w) == name {
+            return Ok(j as i16);
+        }
+    }
+    Err(E::Msg(format!("enemy fix poe: {TARGET_QUERY} lacks {name} output")))
+}
+
+fn node_outs(a: &Ainb, el: usize) -> Res<Vec<(usize, String, String)>> {
+    let p: &crate::ainb::Param = a.params.get(el).ok_or(E::Format("enemy fix poe: missing search node params"))?;
+    let mut out: Vec<(usize, String, String)> = Vec::new();
+    for k in 0..6 {
+        let b: usize = p.ioe[k][2] as usize;
+        let n: usize = p.ioe[k][3] as usize;
+        for j in 0..n {
+            let o: usize = (b + j) * OUT_SZ[k];
+            let nm: String = a.s(u32_le(&a.outs[k], o)? & OUT_LINKED_MASK).to_string();
+            let cl: String = if k == crate::ainb::build::PTR {
+                a.s(u32_le(&a.outs[k], o + 4)?).to_string()
+            } else {
+                String::new()
+            };
+            out.push((k, nm, cl));
+        }
+    }
+    Ok(out)
+}
+
+fn wire_meg_land_search(a: &mut Ainb, search_tpl: usize) -> Res<()> {
+    let updaters: Vec<usize> = a.find_els(BRAIN_UPDATER);
+    let [updater] = updaters.as_slice() else {
+        return Err(E::Format("enemy fix poe: meg brain lacks unique SelectorBSABrainVerbUpdater"));
+    };
+    let updater: usize = *updater;
+    let plug_base: usize = a.params[updater].pl[2][1] as usize;
+    let land_pos: usize = a.params[updater]
+        .group(2)
+        .iter()
+        .position(|pl| a.s(pl.b) == LAND_CHILD_PLUG)
+        .ok_or(E::Format("enemy fix poe: meg brain updater lacks __CHILD_ENUM[6]"))?;
+    let land_el: usize = a.params[updater].plugs[plug_base + land_pos].a as usize;
+    if a.el_name(land_el) != MEG_LAND {
+        return Err(E::Format("enemy fix poe: meg brain __CHILD_ENUM[6] is not PoeMeg.brain.landbattle.module"));
+    }
+    let queries: Vec<usize> = a.find_els(TARGET_QUERY).into_iter().filter(|&i| a.in_s32(i, "TargetSlot") == Some(0)).collect();
+    let [target_query] = queries.as_slice() else {
+        return Err(E::Format("enemy fix poe: meg brain lacks unique QueryTargetGetTargetInfoActor(TargetSlot=0)"));
+    };
+    let target_query: usize = *target_query;
+    let valid_out: i16 = bool_out_idx(a, target_query, "IsValidTargetInfo")?;
+    let outs: Vec<(usize, String, String)> = node_outs(a, search_tpl)?;
+    let role: u8 = a.role(search_tpl);
+    let dummy_found: usize = a.add_node(&Spec::node(DUMMY, "poe meg land search found"))?;
+    let dummy_not_found: usize = a.add_node(&Spec::node(DUMMY, "poe meg land search not found"))?;
+    let dummy_true: usize = a.add_node(&Spec::node(DUMMY, "poe meg land target valid"))?;
+    let mut search_spec: Spec = Spec::node(TARGET_SEARCH, "poe meg land target search")
+        .prop(0, "DifferentSenseToUpdateTarget", 1i32.to_le_bytes().to_vec())
+        .prop(0, "ForceTargetAffliation", 0i32.to_le_bytes().to_vec())
+        .prop(1, "IsForceTargetAffliation", hook::flag(false))
+        .prop(1, "IsOnlyConsiderAfforadanceAttackable", hook::flag(false))
+        .prop(1, "IsUseDifferentSenseToUpdateTarget", hook::flag(false))
+        .prop(1, "TrackTarget", hook::flag(true))
+        .constant(0, "SenseType", 0i32.to_le_bytes().to_vec())
+        .constant(0, "TargetSlot", 0i32.to_le_bytes().to_vec())
+        .kid(dummy_not_found, "TargetNotFound")
+        .kid(dummy_found, "TargetFound");
+    search_spec.role = role;
+    for (k, nm, cl) in &outs {
+        if *k == crate::ainb::build::PTR {
+            search_spec = search_spec.spare_ptr(nm, cl);
+        } else {
+            search_spec = search_spec.spare(*k, nm);
+        }
+    }
+    let search_el: usize = a.add_node(&search_spec)?;
+    let mut sel_spec: Spec = Spec::composite(hook::SWITCH, "poe meg land target check")
+        .prop(0, "CalculateTiming", vec![0; 4])
+        .prop(1, "ChildFrameSync", hook::flag(false))
+        .prop(1, "InputValue", hook::flag(false))
+        .prop(1, "IsNoSelectWhenChildBusy", hook::flag(false))
+        .linked(1, "Input", target_query, valid_out)
+        .kid(dummy_true, "True")
+        .kid(search_el, "False");
+    sel_spec.link_extra = 8;
+    let sel_el: usize = a.add_node(&sel_spec)?;
+    let sim_el: usize = a.add_node(&hook::both("poe meg land sim", land_el, sel_el))?;
+    a.params[updater].plugs[plug_base + land_pos].a = sim_el as u32;
+    Ok(())
+}
+
 fn patch_meg_brain(raw: &[u8]) -> Res<Vec<u8>> {
     let (step1, _): (Vec<u8>, bool) = patch_sisters_brain(raw)?;
     let mut a: Ainb = Ainb::parse(&step1)?;
@@ -601,10 +703,11 @@ fn patch_meg_brain(raw: &[u8]) -> Res<Vec<u8>> {
     if searches.is_empty() {
         return Err(E::Format("enemy fix poe: meg brain lacks PerceptionTargetSearchAndSet"));
     }
-    for i in searches {
+    for &i in &searches {
         a.force_s32(i, "SenseType", 0)?;
         a.set_prop_bool(i, "TrackTarget", true)?;
     }
+    wire_meg_land_search(&mut a, searches[0])?;
     let mut rewrote: usize = 0;
     for i in a.find_els(SET_BRAIN) {
         if a.prop_s32(i, "BrainVerb") == Some(GETUP_VERB) {
@@ -1412,6 +1515,28 @@ mod tests {
         for i in m_brain.find_els(TARGET_SEARCH) {
             assert_eq!(m_brain.in_s32(i, "SenseType"), Some(0));
             assert_eq!(m_brain.prop_bool(i, "TrackTarget"), Some(true));
+        }
+        let m_updater: usize = m_brain.find_els(BRAIN_UPDATER)[0];
+        let m_land_sim: usize = m_brain.params[m_updater].group(2).iter().find(|pl| m_brain.s(pl.b) == LAND_CHILD_PLUG).unwrap().a as usize;
+        assert_eq!(m_brain.el_type(m_land_sim), hook::PARALLEL);
+        let m_sim_kids: Vec<usize> = m_brain.params[m_land_sim].group(2).iter().map(|pl| pl.a as usize).collect();
+        assert_eq!(m_sim_kids.len(), 2);
+        assert_eq!(m_brain.el_name(m_sim_kids[0]), MEG_LAND);
+        let m_sel: usize = m_sim_kids[1];
+        assert_eq!(m_brain.el_type(m_sel), hook::SWITCH);
+        let m_sel_in: crate::ainb::Input = m_brain.input(1, m_brain.find_in(m_sel, 1, "Input").unwrap()).unwrap();
+        let m_tq: usize = m_sel_in.src as usize;
+        assert_eq!(m_brain.el_name(m_tq), TARGET_QUERY);
+        assert_eq!(m_brain.in_s32(m_tq, "TargetSlot"), Some(0));
+        let m_true: usize = m_brain.params[m_sel].group(2).iter().find(|pl| m_brain.s(pl.b) == "True").unwrap().a as usize;
+        assert_eq!(m_brain.el_name(m_true), DUMMY);
+        let m_false: usize = m_brain.params[m_sel].group(2).iter().find(|pl| m_brain.s(pl.b) == "False").unwrap().a as usize;
+        assert_eq!(m_brain.el_name(m_false), TARGET_SEARCH);
+        assert_eq!(m_brain.in_s32(m_false, "SenseType"), Some(0));
+        assert_eq!(m_brain.prop_bool(m_false, "TrackTarget"), Some(true));
+        for k in ["TargetFound", "TargetNotFound"] {
+            let m_end: usize = m_brain.params[m_false].group(2).iter().find(|pl| m_brain.s(pl.b) == k).unwrap().a as usize;
+            assert_eq!(m_brain.el_name(m_end), DUMMY);
         }
         for i in m_brain.find_els(SET_BRAIN) {
             assert_ne!(m_brain.prop_s32(i, "BrainVerb"), Some(GETUP_VERB));

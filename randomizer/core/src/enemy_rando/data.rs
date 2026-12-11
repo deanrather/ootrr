@@ -920,7 +920,7 @@ mod tests {
                 let seed: String = format!("erA{i}");
                 let picks: Vec<pl::Pick> = pl::plan(&seed, mix, d, &[]).unwrap();
                 stopped_rows += picks.iter().filter(|p| stopped.contains(&p.to.as_str()) && p.to != p.from).count();
-                let adds: Vec<pl::Add> = pl::extras(&seed, mix, 900, d, &picks, &[]).unwrap();
+                let adds: Vec<pl::Add> = pl::extras(&seed, mix, 900, d).unwrap();
                 for a in &adds {
                     if stopped.contains(&a.kind.as_str()) {
                         stopped_rows += 1;
