@@ -282,24 +282,24 @@ mod tests {
         let collision: Setting = Setting::choice(1, "a", "g", "A", "x")
             .tip("t")
             .opt("x", "X", "")
-            .wire(1)
+            .wire_code(1)
             .opt("y", "Y", "");
         let p: Vec<String> = one(vec![collision]).problems();
         assert!(p.iter().any(|m| m.contains("wire code 1 is duplicated")), "{p:?}");
         let explicit_dup: Setting = Setting::choice(1, "a", "g", "A", "x")
             .tip("t")
             .opt("x", "X", "")
-            .wire(2)
+            .wire_code(2)
             .opt("y", "Y", "")
-            .wire(2);
+            .wire_code(2);
         let p2: Vec<String> = one(vec![explicit_dup]).problems();
         assert!(p2.iter().any(|m| m.contains("wire code 2 is duplicated")), "{p2:?}");
         let ok: Setting = Setting::choice(1, "a", "g", "A", "x")
             .tip("t")
             .opt("x", "X", "")
-            .wire(1)
+            .wire_code(1)
             .opt("y", "Y", "")
-            .wire(0);
+            .wire_code(0);
         assert_eq!(one(vec![ok]).problems(), Vec::<String>::new());
     }
 }

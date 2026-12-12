@@ -72,10 +72,11 @@ pub const WALL_CLEAR: f32 = 0.5;
 pub const WALL_ROOF: f32 = 2.0;
 pub const FLOOR_BAND: f32 = 1.0;
 pub const PERCH_DROP: f32 = 6.0;
-pub const DROWN_KINDS: [&str; 23] = [
+pub const DROWN_KINDS: [&str; 28] = [
     "Enemy_Wolfos",
     "Enemy_Wolfos_White",
     "Enemy_Stalfos",
+    "Enemy_Stalfos_AlwaysRespawn",
     "Enemy_Stalfos_ForChild",
     "Enemy_Stalfos_Weak",
     "Enemy_Lizalfos",
@@ -87,12 +88,16 @@ pub const DROWN_KINDS: [&str; 23] = [
     "Enemy_Freezard_Fixed",
     "Enemy_MiddleBoss_DarkLink",
     "Enemy_MiddleBoss_GerudoThief",
+    "Enemy_MiddleBoss_GerudoThief_02",
+    "Enemy_MiddleBoss_GerudoThief_03",
+    "Enemy_MiddleBoss_GerudoThief_04",
     "Enemy_IronKnuckle_Black",
     "Enemy_IronKnuckle_Silver",
     "Enemy_IronKnuckle_White",
     "Enemy_MiddleBoss_Lizalfos",
     "Enemy_Moblin",
     "Enemy_Poe_Hyrule",
+    "Enemy_Poe_SistersBase",
     "Enemy_Poe_Amy",
     "Enemy_Poe_Beth",
     "Enemy_Poe_Joelle",
@@ -411,22 +416,18 @@ pub fn wall_floor(g: &Gr, px: f32, y: f32, pz: f32, up: f32, down: f32, to: &ed:
 }
 
 fn wall_to_floor(n: &mut Nd, at: [f32; 3], yaw: f32, lift: f32, to: &ed::Kind, wants: Option<ed::Open>, g: Option<&Gr>) -> Fate {
-    let Some(gr) = g else {
-        return Fate::Stayed;
-    };
     let (x, z): (f32, f32) = (at[0] + yaw.sin() * WALL_OUT, at[2] + yaw.cos() * WALL_OUT);
-    if let Some(fy) = wall_floor(gr, x, at[1], z, FLOOR_BAND, PERCH_DROP, to) {
+    if let Some(fy) = g.and_then(|gr| wall_floor(gr, x, at[1], z, FLOOR_BAND, PERCH_DROP, to)) {
         set_rot(n, [0.0, yaw, 0.0]);
         set_pos(n, [x, fy + lift, z]);
         return Fate::Pushed;
     }
     if let Some(o) = wants.filter(|o| o.anchor == ed::Anchor::Floor) {
         let (ox, oy, oz): (f32, f32, f32) = (o.pos[0] as f32, o.pos[1] as f32, o.pos[2] as f32);
-        if let Some(fy) = wall_floor(gr, ox, oy, oz, FLOOR_BAND, FLOOR_BAND, to) {
-            set_rot(n, [0.0, yaw, 0.0]);
-            set_pos(n, [ox, fy + lift, oz]);
-            return Fate::Opened;
-        }
+        let fy: f32 = g.and_then(|gr| gr.floor_near(ox, oy, oz, FLOOR_BAND, FLOOR_BAND)).map_or(oy, |(y, _)| y);
+        set_rot(n, [0.0, yaw, 0.0]);
+        set_pos(n, [ox, fy + lift, oz]);
+        return Fate::Opened;
     }
     Fate::Stayed
 }
@@ -1392,9 +1393,7 @@ mod tests {
             let mut bad: Vec<String> = Vec::new();
             for p in &picks {
                 let v: Vec<Nd> = found(&mut rf, &w.outs, p);
-                let stayed_wall: bool = w.fates.iter().any(|f| f.0 == p.id && f.1 == Fate::Stayed) && d.kind(&p.to).is_some_and(|k| !clings(k) && k.anchors.contains(&ed::Anchor::Floor));
-                let want_kind: &str = if stayed_wall { &p.from } else { &p.to };
-                if v.len() != 1 || gy(&v[0]) != want_kind || hof(&v[0]) != Some(p.hash) {
+                if v.len() != 1 || gy(&v[0]) != p.to || hof(&v[0]) != Some(p.hash) {
                     bad.push(format!("{}: {} actors, first {:?}", p.id, v.len(), v.first().map(gy)));
                 }
             }
@@ -1756,17 +1755,18 @@ mod tests {
                     let r: Vec<f32> = rot(&new).unwrap();
                     assert!(r[0] == 0.0 && r[2] == 0.0 && r[1].is_finite(), "{}: {r:?}", p.id);
                     assert!(up_of([r[0], r[1], r[2]])[1] > 0.999, "{}: {r:?}", p.id);
-                    let stem: String = w.outs.iter().filter(|o| o.path.ends_with(EXT) && in_file(&p.id, &o.path)).find_map(|o| hd::map_of(&o.path).filter(|_| o.path.starts_with(&format!("{BANC}{}/", p.map)))).unwrap();
-                    let g: Gr = ground::load(&mut rf, &stem).unwrap().unwrap();
-                    let lift: f32 = d.kind(to).unwrap().ground_lift.unwrap_or(0.0) as f32;
                     if fate == Fate::Pushed {
+                        let stem: String = w.outs.iter().filter(|o| o.path.ends_with(EXT) && in_file(&p.id, &o.path)).find_map(|o| hd::map_of(&o.path).filter(|_| o.path.starts_with(&format!("{BANC}{}/", p.map)))).unwrap();
+                        let g: Gr = ground::load(&mut rf, &stem).unwrap().unwrap();
                         pushed += 1;
                         assert!(wall_floor(&g, b[0], a[1], b[2], FLOOR_BAND, PERCH_DROP, d.kind(to).unwrap()).is_some(), "{}: invalid wall floor under {b:?}", p.id);
                         assert!(((b[0] - a[0]).hypot(b[2] - a[2]) - WALL_OUT).abs() < 1e-3, "{}: {a:?} -> {b:?}", p.id);
                     } else {
                         assert_eq!(fate, Fate::Opened, "{}", p.id);
                         opened += 1;
-                        assert!(wall_floor(&g, b[0], b[1] - lift, b[2], FLOOR_BAND, FLOOR_BAND, d.kind(to).unwrap()).is_some(), "{}: invalid opened floor under {b:?}", p.id);
+                        let o: ed::Open = d.placement(&p.id).and_then(|x| x.spot.as_ref()).and_then(|s| s.nearest_open).unwrap();
+                        assert_eq!(o.anchor, ed::Anchor::Floor, "{}", p.id);
+                        assert!((b[0] - o.pos[0] as f32).abs() < 1e-3 && (b[2] - o.pos[2] as f32).abs() < 1e-3, "{}: did not land on nearest_open {b:?}", p.id);
                     }
                 }
                 Mount::Ceiling(_) => {
@@ -2353,10 +2353,8 @@ mod tests {
                     };
                     let to: &ed::Kind = d.kind(&pk.to).unwrap();
                     if to.anchors.contains(&ed::Anchor::Floor) && !clings(to) {
-                        assert!(matches!(fate, Fate::Pushed | Fate::Opened | Fate::Stayed), "{} had unexpected fate {fate:?}", pk.id);
-                        if fate == Fate::Stayed {
-                            assert_eq!(gy(&new), pk.from, "{} stayed in wall as {}", pk.id, pk.to);
-                        }
+                        assert!(matches!(fate, Fate::Pushed | Fate::Opened), "{} had unexpected fate {fate:?}", pk.id);
+                        assert_eq!(gy(&new), pk.to, "{} did not write {}", pk.id, pk.to);
                     }
                 }
             }
@@ -2364,7 +2362,6 @@ mod tests {
         let forced_picks: Vec<Pk> = walls.iter().map(|p| pick_of(&p.id, "Enemy_Stalfos")).collect();
         let fw: Written = write(&mut rf, &none, &forced_picks).unwrap();
         let stal: &ed::Kind = d.kind("Enemy_Stalfos").unwrap();
-        let lift: f32 = stal.ground_lift.unwrap_or(0.0) as f32;
         let (mut moved_count, mut kept_count): (usize, usize) = (0, 0);
         for p in &forced_picks {
             let old: &Nd = maps.get(&p.map).unwrap().iter().find(|a| hof(a) == Some(p.hash)).unwrap();
@@ -2382,12 +2379,16 @@ mod tests {
             }
             if gy(&new) == "Enemy_Stalfos" {
                 assert!(matches!(fate, Fate::Pushed | Fate::Opened), "{} -> {fate:?}", p.id);
-                let stem: String = fw.outs.iter().filter(|o| o.path.ends_with(EXT) && in_file(&p.id, &o.path)).find_map(|o| hd::map_of(&o.path).filter(|_| o.path.starts_with(&format!("{BANC}{}/", p.map)))).unwrap();
-                let g: Gr = ground::load(&mut rf, &stem).unwrap().unwrap();
                 let (a, b): ([f32; 3], [f32; 3]) = (at(old), at(&new));
-                let y_ref: f32 = if fate == Fate::Pushed { a[1] } else { b[1] - lift };
-                let (up, down): (f32, f32) = if fate == Fate::Pushed { (FLOOR_BAND, PERCH_DROP) } else { (FLOOR_BAND, FLOOR_BAND) };
-                assert!(wall_floor(&g, b[0], y_ref, b[2], up, down, stal).is_some(), "{} placed Stalfos on invalid wall ground {:?}", p.id, b);
+                if fate == Fate::Pushed {
+                    let stem: String = fw.outs.iter().filter(|o| o.path.ends_with(EXT) && in_file(&p.id, &o.path)).find_map(|o| hd::map_of(&o.path).filter(|_| o.path.starts_with(&format!("{BANC}{}/", p.map)))).unwrap();
+                    let g: Gr = ground::load(&mut rf, &stem).unwrap().unwrap();
+                    assert!(wall_floor(&g, b[0], a[1], b[2], FLOOR_BAND, PERCH_DROP, stal).is_some(), "{} placed Stalfos on invalid wall ground {:?}", p.id, b);
+                } else {
+                    let o: ed::Open = d.placement(&p.id).and_then(|x| x.spot.as_ref()).and_then(|s| s.nearest_open).unwrap();
+                    assert_eq!(o.anchor, ed::Anchor::Floor, "{}", p.id);
+                    assert!((b[0] - o.pos[0] as f32).abs() < 1e-3 && (b[2] - o.pos[2] as f32).abs() < 1e-3, "{} did not land on nearest_open {:?}", p.id, b);
+                }
                 assert!((a[0] - b[0]).hypot(a[2] - b[2]) >= WALL_OUT - 1e-3, "{} did not leave wall: {a:?} -> {b:?}", p.id);
                 moved_count += 1;
             } else {
@@ -2396,5 +2397,126 @@ mod tests {
             }
         }
         assert!(moved_count > 0 && kept_count > 0);
+    }
+
+    #[test]
+    fn drown_patch_covers_every_sibling_pack_holding_patched_param() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let outs: Vec<Ot> = stage_drown(&mut rf, &none).unwrap();
+        let patched_packs: Map<String, Vec<u8>> = outs.iter().map(|o| (o.path.clone(), rf.zs.decompress(&o.z).unwrap())).collect();
+        let mut patched_inner: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        for o in &outs {
+            let van_raw: Vec<u8> = rf.read_zs(&o.path).unwrap();
+            let van_es: Vec<crate::sarc::Entry> = crate::sarc::parse(&van_raw).unwrap();
+            for e in &van_es {
+                if e.name.starts_with(INT_DIR) && e.name.ends_with(INT_EXT) {
+                    let y: By = By::parse(&e.data).unwrap();
+                    if y.root.get(INT_KEY).and_then(|s| s.get(DROWN_KEY)) == Some(&Nd::Bool(true)) {
+                        patched_inner.insert(e.name.clone());
+                    }
+                }
+            }
+        }
+        assert!(!patched_inner.is_empty());
+        let listed: std::collections::BTreeSet<String> = drown_packs().into_iter().collect();
+        let mut missing: Vec<String> = Vec::new();
+        let mut still_true: Vec<String> = Vec::new();
+        for rel in rf.list("Pack/Actor").unwrap() {
+            let Some(file) = rel.strip_prefix("Pack/Actor/") else {
+                continue;
+            };
+            if !file.starts_with("Enemy_") || !file.ends_with(".pack.zs") {
+                continue;
+            }
+            let raw_pack: Vec<u8> = rf.read_zs(&rel).unwrap();
+            let es: Vec<crate::sarc::Entry> = crate::sarc::parse(&raw_pack).unwrap();
+            for e in &es {
+                if !patched_inner.contains(&e.name) {
+                    continue;
+                }
+                if !listed.contains(&rel) {
+                    missing.push(format!("{rel} holds {}", e.name));
+                    continue;
+                }
+                let Some(pb) = patched_packs.get(&rel) else {
+                    missing.push(format!("{rel} was not staged by stage_drown"));
+                    continue;
+                };
+                let pes: Vec<crate::sarc::Entry> = crate::sarc::parse(pb).unwrap();
+                let pe: &crate::sarc::Entry = pes.iter().find(|x| x.name == e.name).unwrap();
+                let py: By = By::parse(&pe.data).unwrap();
+                if py.root.get(INT_KEY).and_then(|s| s.get(DROWN_KEY)) != Some(&Nd::Bool(false)) {
+                    still_true.push(format!("{rel}: {}", e.name));
+                }
+            }
+        }
+        assert!(missing.is_empty(), "sibling packs missing from DROWN_KINDS: {missing:#?}");
+        assert!(still_true.is_empty(), "sibling packs left IsDrownWhenInWater != false: {still_true:#?}");
+    }
+
+    #[test]
+    fn planned_wall_swaps_never_stay_unswapped() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let d: &ed::Data = ed::data().unwrap();
+        let fits: plan::Fits = plan::fits_of(d);
+        let mut maps: Map<String, Vec<Nd>> = Map::new();
+        let mut wall_ids: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        let mut bad_pairs: Vec<String> = Vec::new();
+        let mut grounds: Map<String, Option<Gr>> = Map::new();
+        let all_fs: Vec<String> = files(&mut rf).unwrap();
+        for (i, p) in d.placements.iter().enumerate() {
+            if p.scope != ed::Scope::Enemy || p.source != Src::Vanilla || !p.can_be_swapped || p.id.contains('/') {
+                continue;
+            }
+            let Some(h) = p.hash else {
+                continue;
+            };
+            let Some(from) = d.kind(&p.kind) else {
+                continue;
+            };
+            if from.anchors.contains(&ed::Anchor::Floor) {
+                continue;
+            }
+            let acts: &Vec<Nd> = maps.entry(p.map.clone()).or_insert_with(|| actors_of(&mut rf, &p.map));
+            let Some(a) = acts.iter().find(|a| hof(a) == Some(h) && matches!(mount_of(a), Some(Mount::Wall(_)))) else {
+                continue;
+            };
+            wall_ids.insert(p.id.clone());
+            let stem: Option<String> = all_fs.iter().find(|f| f.starts_with(&format!("{BANC}{}/", p.map)) && f.ends_with(EXT) && in_file(&p.id, f)).and_then(|f| hd::map_of(f));
+            if let Some(st) = &stem {
+                if !grounds.contains_key(st) {
+                    grounds.insert(st.clone(), ground::load(&mut rf, st).unwrap());
+                }
+            }
+            let g: Option<&Gr> = stem.as_ref().and_then(|st| grounds.get(st)).and_then(|g| g.as_ref());
+            for to in &fits.at[i] {
+                if to.id == p.kind || !to.anchors.contains(&ed::Anchor::Floor) || clings(to) {
+                    continue;
+                }
+                let mut n: Nd = a.clone();
+                let fate: Fate = mounted(a, &mut n, from, to, false, p.spot.as_ref(), g);
+                if fate == Fate::Stayed {
+                    bad_pairs.push(format!("{} ({} {} -> {}, open={:?})", p.id, p.map, p.kind, to.id, p.spot.as_ref().and_then(|s| s.nearest_open)));
+                }
+            }
+        }
+        assert!(wall_ids.len() >= 50, "expected all swappable Mount::Wall spots, got {}", wall_ids.len());
+        assert!(bad_pairs.is_empty(), "plan approved floor kinds that write::mounted left Fate::Stayed ({} pairs): {:#?}", bad_pairs.len(), &bad_pairs[..bad_pairs.len().min(20)]);
+        let mixes: [Mix; 6] = [Mix::VeryEasy, Mix::Easy, Mix::Shuffle, Mix::Hard, Mix::VeryHard, Mix::PureRandom];
+        for mix in mixes {
+            for s in 0..3 {
+                let seed: String = if mix == Mix::PureRandom { format!("census-{s}") } else { format!("wall-mix-{mix:?}-{s}") };
+                let pl: plan::Plan = plan::planned(&seed, mix, d, &fits, &[]).unwrap();
+                let w: Written = write(&mut rf, &none, &pl.picks).unwrap();
+                for pk in pl.picks.iter().filter(|pk| wall_ids.contains(&pk.id)) {
+                    let fate: Fate = w.fates.iter().find(|f| f.0 == pk.id).unwrap().1;
+                    assert_ne!(fate, Fate::Stayed, "{seed} {mix:?} {} ({} -> {}): wall swap stayed unswapped", pk.id, pk.from, pk.to);
+                }
+            }
+        }
     }
 }

@@ -721,21 +721,21 @@ mod tests {
                 Setting::choice(1, "mode", "g", "Mode", "off")
                     .tip("t")
                     .opt("off", "Off", "")
-                    .wire(0)
+                    .wire_code(0)
                     .opt("c", "C", "")
-                    .wire(3)
+                    .wire_code(3)
                     .opt("b", "B", "")
-                    .wire(2)
+                    .wire_code(2)
                     .opt("a", "A", "")
-                    .wire(1),
+                    .wire_code(1),
                 Setting::multi(2, "boxes", "g", "Boxes")
                     .tip("t")
                     .opt("z", "Z", "")
-                    .wire(2)
+                    .wire_code(2)
                     .opt("x", "X", "")
-                    .wire(0)
+                    .wire_code(0)
                     .opt("y", "Y", "")
-                    .wire(1)
+                    .wire_code(1)
                     .all_ticked(),
             ],
         };

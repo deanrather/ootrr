@@ -244,7 +244,7 @@ impl Setting {
         self
     }
 
-    pub fn wire(mut self, code: usize) -> Self {
+    pub fn wire_code(mut self, code: usize) -> Setting {
         if let Some(c) = self.choices.last_mut() {
             c.wire = Some(code);
         }
@@ -428,11 +428,11 @@ mod tests {
         let s: Setting = Setting::choice(1, "x", "g", "X", "a")
             .tip("t")
             .opt("a", "A", "")
-            .wire(0)
+            .wire_code(0)
             .opt("c", "C", "")
-            .wire(2)
+            .wire_code(2)
             .opt("b", "B", "")
-            .wire(1);
+            .wire_code(1);
         assert_eq!(s.choice_index("c"), Some(1));
         assert_eq!(s.choice_index("b"), Some(2));
         assert_eq!(s.choice_wire("a"), Some(0));

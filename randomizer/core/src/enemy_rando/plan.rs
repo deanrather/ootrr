@@ -136,12 +136,16 @@ fn open_for(k: &Kind, p: &Placement) -> bool {
     p.spot.as_ref().and_then(|s| s.nearest_open).is_some_and(|o| o.distance <= ed::REGION + ed::SLACK && k.anchors.contains(&o.anchor))
 }
 
+fn wall_spot(d: &Data, p: &Placement) -> bool {
+    d.kind(&p.kind).is_some_and(|f| !f.anchors.contains(&ed::Anchor::Floor) && (f.anchors.contains(&ed::Anchor::Wall) || p.spot.as_ref().is_some_and(|s| s.offers.iter().any(|o| o.anchor == ed::Anchor::Wall))))
+}
+
 pub fn holds(d: &Data, k: &Kind, p: &Placement) -> bool {
     if cl(k) {
         let own: bool = d.kind(&p.kind).is_some_and(|f| cl(f) && f.anchors.iter().all(|a| k.anchors.contains(a)));
         return own || open_for(k, p);
     }
-    if k.anchors.contains(&ed::Anchor::Floor) && d.kind(&p.kind).is_some_and(|f| cl(f) && f.anchors.contains(&ed::Anchor::Wall)) {
+    if k.anchors.contains(&ed::Anchor::Floor) && wall_spot(d, p) {
         return open_for(k, p);
     }
     true
