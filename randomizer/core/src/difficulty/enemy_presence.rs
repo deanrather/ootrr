@@ -641,7 +641,7 @@ mod tests {
             return false;
         };
         let g: &str = crate::difficulty::extras::gyaml(a);
-        if ad.behavior.as_deref() == Some("dead_hand_hands") {
+        if ad.behavior.as_deref() == Some("dead_hand_hands") || crate::enemy_rando::write::origin(&ad.kind) == enc::HAND {
             return (g == enc::HAND || g == enc::FINGERS) && (p[0] - at[0]).hypot(p[2] - at[2]) <= enc::RING * 1.01 && (p[1] - at[1]).abs() < 0.01;
         }
         g == ad.kind && p == at
@@ -672,7 +672,7 @@ mod tests {
             assert!(actors(&y).iter().all(|a| a.get(KEY).and_then(|p| p.get(KEYS[0])).and_then(Nd::as_str).is_none_or(|f| !f.starts_with(FP))), "{}: a soul with the setting off", x.path);
         }
         let picks: Vec<Pick> = if mix.on() { dm::picks(&o, seed, &[]).unwrap() } else { Vec::new() };
-        let adds: Vec<Add> = if extra > 0 { plan::extras(seed, mix, extra, d, &picks, &[]).unwrap() } else { Vec::new() };
+        let adds: Vec<Add> = if extra > 0 { plan::extras(seed, mix, extra, d).unwrap() } else { Vec::new() };
         let rows: Vec<Row> = bound(d, true, &picks, &adds);
         let c: Ct = counts(&rows);
         let mut souls: Map<String, Map<u64, String>> = vanilla_souls(&rf, d, &rows);

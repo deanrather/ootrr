@@ -154,13 +154,13 @@ mod tests {
     use super::*;
     use crate::enemy_rando::data::{data as dd, Kind as Kd, Scope as Sc, Source as So};
 
-    const KIND: &str = r#"{"name": "K", "source": "vanilla", "base": null, "family": "K", "soul": SOUL, "can_kill": null, "dies_by_sword": null, "dies_by_bomb": null, "dies_by_boomerang": null, "dies_by_stick": null, "dies_by_slingshot": null, "dies_by_hammer": null, "dies_by_dins_fire": null, "dies_by_hookshot": null, "dies_by_shield": null, "dies_by_bow": null, "dies_by_fire_arrows": null, "movement": "walks", "anchors": ["floor"], "body": null, "scale": null, "needs": {"clear_radius": 1.0, "headroom": 2.0}, "enters_voids": null, "spawns_alone": true, "companions": [], "max_per_room": null, "drops": null, "outputs": null, "can_be_placed": true EX}"#;
+    const KIND: &str = r#"{"name": "K", "type": "ordinary", "source": "vanilla", "base": null, "family": "K", "soul": SOUL, "can_kill": null, "dies_by_sword": null, "dies_by_bomb": null, "dies_by_boomerang": null, "dies_by_stick": null, "dies_by_slingshot": null, "dies_by_hammer": null, "dies_by_dins_fire": null, "dies_by_hookshot": null, "dies_by_shield": null, "dies_by_bow": null, "dies_by_fire_arrows": null, "movement": "walks", "anchors": ["floor"], "body": null, "scale": null, "needs": {"clear_radius": 1.0, "headroom": 2.0}, "enters_voids": null, "spawns_alone": true, "companions": [], "max_per_room": null, "drops": null, "outputs": null, "can_be_placed": true EX}"#;
     const PLACE: &str = r#"{"id": "ID", "hash": "1", "source": "vanilla", "origin": "vanilla", "setting": null, "shuffle": true, "map": "M", "room": null, "age": "both", "kind": "KIND", "scale": null, "scope": "enemy", "pos": [0, 0, 0], "rot_y": 0, "spot": null, "drop": {"location": null}, "can_be_swapped": true EX}"#;
     const EXEMPT: &str = r#", "soul_exempt": true, "soul_exempt_reason": "why""#;
 
     fn kinds() -> String {
-        let a: String = KIND.replace("SOUL", "\"A_Soul\"").replace("EX", "");
-        let b: String = KIND.replace("SOUL", "\"B_Soul\"").replace("EX", EXEMPT);
+        let a: String = KIND.replace("SOUL", "\"Keese\"").replace("EX", "");
+        let b: String = KIND.replace("SOUL", "\"Anubis\"").replace("EX", EXEMPT);
         let c: String = KIND.replace("SOUL", "null").replace("EX", "");
         format!("{{\"A\": {a}, \"B\": {b}, \"C\": {c}}}")
     }
@@ -217,7 +217,7 @@ mod tests {
             assert_eq!(of(&r, "a4"), &Verdict::Unbound(Why::UntracedGate), "{k}");
         }
         let r: Vec<Row> = bound(&d, true, &[], &[]);
-        assert_eq!(of(&r, "a5"), &Verdict::Bound("A_Soul".to_string()));
+        assert_eq!(of(&r, "a5"), &Verdict::Bound("Keese".to_string()));
     }
 
     #[test]
@@ -246,12 +246,12 @@ mod tests {
         let d: Dt = planted();
         let r: Vec<Row> = bound(&d, true, &[pick("a1", "B"), pick("c1", "A")], &[]);
         assert_eq!(of(&r, "a1"), &Verdict::Unbound(Why::KindExempt));
-        assert_eq!(of(&r, "c1"), &Verdict::Bound("A_Soul".to_string()));
+        assert_eq!(of(&r, "c1"), &Verdict::Bound("Keese".to_string()));
         assert_eq!(of(&r, "b1"), &Verdict::Unbound(Why::KindExempt));
         let r: Vec<Row> = bound(&d, true, &[pick("a1", "C")], &[]);
         assert_eq!(of(&r, "a1"), &Verdict::Unbound(Why::NoSoul));
         let r: Vec<Row> = bound(&d, true, &[], &[]);
-        assert_eq!(of(&r, "a1"), &Verdict::Bound("A_Soul".to_string()));
+        assert_eq!(of(&r, "a1"), &Verdict::Bound("Keese".to_string()));
         assert_eq!(of(&r, "a2"), &Verdict::Unbound(Why::PlacementExempt));
         assert_eq!(of(&r, "c1"), &Verdict::Unbound(Why::NoSoul));
         assert_eq!(r.iter().find(|x| x.id == "a1").unwrap().kind, "A");
@@ -297,7 +297,7 @@ mod tests {
         let r: Vec<Row> = bound(&d, true, &[], &e);
         assert_eq!(r.len(), n + 5);
         let x: &[Row] = &r[n..];
-        assert_eq!(x[0].verdict, Verdict::Bound("A_Soul".to_string()));
+        assert_eq!(x[0].verdict, Verdict::Bound("Keese".to_string()));
         assert_eq!(x[1].verdict, Verdict::Unbound(Why::PlacementExempt));
         assert_eq!(x[2].verdict, Verdict::Unbound(Why::KindExempt));
         assert_eq!(x[3].verdict, Verdict::Unbound(Why::NoSoul));
@@ -349,8 +349,8 @@ mod tests {
 
     #[test]
     fn a_traced_gate_over_two_souls_is_counted_and_one_over_a_single_soul_or_untraced_is_not_on_planted_data() {
-        let a: String = KIND.replace("SOUL", "\"A_Soul\"").replace("EX", "");
-        let d2: String = KIND.replace("SOUL", "\"D_Soul\"").replace("EX", "");
+        let a: String = KIND.replace("SOUL", "\"Keese\"").replace("EX", "");
+        let d2: String = KIND.replace("SOUL", "\"Armos\"").replace("EX", "");
         let ks: String = format!("{{\"A\": {a}, \"D\": {d2}}}");
         let ps: Vec<String> = vec![place("p1", "A", false), place("p2", "D", false), place("p3", "A", false), place("p4", "A", false), place("p5", "D", false), place("p6", "D", false), place("p7", "A", false), place("p8", "D", false)];
         let gs: String = format!(
@@ -365,8 +365,8 @@ mod tests {
         assert_eq!(multi(&d, &r), 2);
         assert_eq!(multi(&d, &bound(&d, false, &[], &[])), 0);
         let c: Counts = counts(&r);
-        assert_eq!(c.per.get("A_Soul"), Some(&3));
-        assert_eq!(c.per.get("D_Soul"), Some(&3));
+        assert_eq!(c.per.get("Keese"), Some(&3));
+        assert_eq!(c.per.get("Armos"), Some(&3));
         assert_eq!(c.unbound.get(&Why::UntracedGate), Some(&2));
         assert_eq!(c.per.values().sum::<usize>(), c.bound);
     }

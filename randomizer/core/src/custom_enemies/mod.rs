@@ -88,6 +88,7 @@ pub fn sources() -> Vec<String> {
     out.push(pack::pack_of(guay::FLOCK_BASE));
     out.push(pack::pack_of(guay::BOSS_BASE));
     out.push(pack::pack_of(skull_kid::BASE));
+    out.push(skull_kid::DEATH_PROC.to_string());
     out.push(pack::pack_of(leevers::BASE));
     out.push(leevers::GLOBAL.to_string());
     out

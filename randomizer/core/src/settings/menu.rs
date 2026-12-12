@@ -888,7 +888,8 @@ pub const MENU: &[Page] = &[
         heading: GAMEPLAY,
         sections: &[
             sec("Enemy strength", &["enemy_health", "enemy_damage", "enemy_speed", "enemy_regen", "enemies_respawn_sooner"]),
-            sec("Enemy behavior", &["enemy_backup", "more_enemies", "enemy_randomizer", "enemy_sizes", "enemy_sizes_health", "enemy_gates", "volvagia_roams"]),
+            sec("Enemy behavior", &["enemy_backup", "more_enemies", "enemy_randomizer", crate::difficulty::MINIBOSSES_ANYWHERE, "enemy_sizes", "enemy_sizes_health", "enemy_gates", "volvagia_roams"]),
+            sec("Enemy kinds", &["enemy_groups"]),
             sec("Player", &["damage_taken", "no_z_targeting", "lose_heart_on_death", "random_fuses"]),
             sec("Environment", &["cucco_revenge", "fireball_storms", "shorter_timers"]),
             sec("Drops and healing", &["no_heart_drops", "no_ammo_drops", "no_gossip_fairies", "no_bottles_in_combat", "no_dupe_items", "fairy_helps_enemies"]),
@@ -1124,7 +1125,7 @@ mod tests {
     }
 
     #[test]
-    fn former_in_dev_settings_have_their_homes_and_only_grotto_shuffle_stays_in_dev() {
+    fn former_in_dev_settings_have_their_homes_and_in_dev_lists_only_grottos() {
         let in_dev: Vec<&str> = MENU.iter().filter(|p| p.heading == IN_DEV).map(|p| p.id).collect();
         assert_eq!(in_dev, vec!["grottos"]);
         assert_eq!(control(crate::enemy_souls::SETTING).map(|c| c.page.id), Some("dungeon"));

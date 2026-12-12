@@ -52,6 +52,7 @@ pub fn list(d: &Data) -> Vec<String> {
     out.insert(enemy_seals::TEMPLATE_LOGIC.to_string());
     out.insert(path_of(enemy_seals::TEMPLATE_FLOW));
     out.extend(enemy_shutters::DOORS.iter().map(|d| format!("Logic/{}.logic.module.ainb", d.module)));
+    out.extend(crate::enemy_rando::write::drown_packs());
     out.extend(bomb_lift::PACKS.iter().map(|s| bomb_lift::pack_of(s)));
     out.insert(crate::dungeon_credit::POUCH_TABLE.to_string());
     out.insert("Pack/ZsDic.pack.zs".to_string());
@@ -76,6 +77,9 @@ mod tests {
         assert!(l.iter().any(|x| x == TABLE_PATH));
         assert!(l.iter().any(|x| x.starts_with("Banc/")));
         assert!(l.iter().any(|x| x.contains("Enemy_Scrub_Business_Common")));
+        for p in crate::enemy_rando::write::drown_packs() {
+            assert!(l.iter().any(|x| *x == p), "missing {p}");
+        }
         assert!(l.windows(2).all(|w| w[0] < w[1]));
     }
 

@@ -100,9 +100,27 @@ impl Ainb {
         Ok(true)
     }
 
-    fn force_val(&mut self, i: usize, kind: usize, name: &str, val: [u8; 4]) -> Res<bool> {
+    fn input_at(&self, i: usize, kind: usize, name: &str) -> Res<(usize, super::Input)> {
+        if i >= self.params.len() {
+            return Err(Error::Format("ainb: no such element"));
+        }
         let g: usize = self.find_in(i, kind, name).ok_or(Error::Format("ainb: the element has no such input"))?;
         let x: super::Input = self.input(kind, g).ok_or(Error::Format("ainb: input out of range"))?;
+        Ok((g, x))
+    }
+
+    pub fn set_bool_default(&mut self, i: usize, name: &str, v: bool) -> Res<bool> {
+        let (g, x): (usize, super::Input) = self.input_at(i, BOOL, name)?;
+        let val: [u8; 4] = u32::from(v).to_le_bytes();
+        let changed: bool = x.val != val;
+        if changed {
+            self.set_in_val(BOOL, g, &val)?;
+        }
+        Ok(changed)
+    }
+
+    fn force_val(&mut self, i: usize, kind: usize, name: &str, val: [u8; 4]) -> Res<bool> {
+        let (g, x): (usize, super::Input) = self.input_at(i, kind, name)?;
         let mut cut: bool = false;
         if x.src != -1 {
             let mut hit: Option<(usize, usize)> = None;
@@ -125,7 +143,7 @@ impl Ainb {
         rec[4..6].copy_from_slice(&(-1i16).to_le_bytes());
         rec[6..8].copy_from_slice(&0i16.to_le_bytes());
         rec[8..12].copy_from_slice(&CONST.to_le_bytes());
-        rec[12..16].copy_from_slice(&val);
+        self.set_in_val(kind, g, &val)?;
         Ok(cut)
     }
 
@@ -384,5 +402,42 @@ mod tests {
         let names: Vec<String> = a.input_ids(x, BOOL).into_iter().map(|g| a.s(a.input(BOOL, g).unwrap().name).to_string()).collect();
         assert_eq!(names, vec!["Logic_Create", "RespawnTrigger", "Unlock"]);
         assert!(audit(&a).is_empty());
+    }
+
+    #[test]
+    fn set_bool_default_updates_linked_and_unlinked_values_without_clearing_links() {
+        let mut a: Ainb = synth();
+        let q: usize = a.add_node(&super::super::build::Spec::query("QueryA", "def#q").out(1, "Flag")).unwrap();
+        let el: usize = a
+            .add_node(
+                &super::super::build::Spec::node("ActorLogicSimpleActor", "def#el")
+                    .linked(1, "Logic_Create", q, 0)
+                    .idle(1, "Logic_Delete", flag(false)),
+            )
+            .unwrap();
+        let plugs_before: Vec<Plug> = a.params[el].group(0).to_vec();
+        let qids_before: Vec<u8> = a.qids.clone();
+        assert!(a.set_bool_default(el, "Logic_Create", true).unwrap());
+        let g: usize = a.find_in(el, BOOL, "Logic_Create").unwrap();
+        let x: super::super::Input = a.input(BOOL, g).unwrap();
+        assert_eq!((x.src, x.plug, x.flags, x.val), (q as i16, 0, 0, flag(true)));
+        assert_eq!(a.params[el].group(0), plugs_before.as_slice());
+        assert_eq!(a.qids, qids_before);
+        assert!(!a.set_bool_default(el, "Logic_Create", true).unwrap());
+        assert!(a.set_bool_default(el, "Logic_Create", false).unwrap());
+        assert_eq!(a.input(BOOL, g).unwrap().val, flag(false));
+        assert!(a.set_bool_default(el, "Logic_Create", true).unwrap());
+        assert!(a.set_bool_default(el, "Logic_Delete", true).unwrap());
+        let gd: usize = a.find_in(el, BOOL, "Logic_Delete").unwrap();
+        let xd: super::super::Input = a.input(BOOL, gd).unwrap();
+        assert_eq!((xd.src, xd.flags, xd.val), (-1, CONST, flag(true)));
+        assert!(audit(&a).is_empty());
+        let b: Vec<u8> = a.write().unwrap();
+        let c: Ainb = Ainb::parse(&b).unwrap();
+        assert_eq!(c.write().unwrap(), b);
+        let xc: super::super::Input = c.input(BOOL, c.find_in(el, BOOL, "Logic_Create").unwrap()).unwrap();
+        assert_eq!((xc.src, xc.plug, xc.flags, xc.val), (q as i16, 0, 0, flag(true)));
+        assert!(a.set_bool_default(el, "Missing", true).is_err());
+        assert!(a.set_bool_default(a.els.len(), "Logic_Create", true).is_err());
     }
 }

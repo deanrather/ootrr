@@ -124,10 +124,22 @@ function multi(s, ctx, terms) {
   const btn = (text, title, onclick) => h("button", { type: "button", class: "btn small", title, onclick }, text);
   const preset = s.default.length > 0;
   const none = btn(preset ? "None" : "Clear", preset ? "Untick every box" : null, () => store([]));
+  const shuffle = preset
+    ? btn("Shuffle", "Pick a random number of boxes", () => {
+        const pool = [...open];
+        if (!pool.length) return;
+        const n = 1 + Math.floor(Math.random() * pool.length);
+        for (let i = pool.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [pool[i], pool[j]] = [pool[j], pool[i]];
+        }
+        store(pool.slice(0, n));
+      })
+    : null;
   const all = preset ? btn("All", "Tick every box that can be ticked", () => store([...open])) : null;
   return {
     label: h("span", null, marked(s.label, terms)),
-    after: h("span", null, own ? own.warn : null, count, none, all),
+    after: h("span", null, own ? own.warn : null, count, none, shuffle, all),
     body: grid,
     sync(v, on, vals) {
       have = v;
@@ -143,6 +155,7 @@ function multi(s, ctx, terms) {
       });
       if (own) own.sync(open);
       none.disabled = !on || ticked === 0;
+      if (shuffle) shuffle.disabled = !on || open.size === 0;
       if (all) all.disabled = !on || ticked === open.size;
       count.textContent = `${ticked} of ${open.size} selected`;
     },

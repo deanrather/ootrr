@@ -11,7 +11,7 @@ mod tests {
     use crate::search::{explore, Search};
     use crate::settings::{Settings as S, Value as V};
     use crate::slice::data::Data as D;
-    use crate::slice::enemy_rules::{added, souled, terms_with, watched, Term};
+    use crate::slice::enemy_rules::{added, souled, terms_souls, watched, Term};
     use crate::slice::generate::{generate_data as gd, seed_data as sd, world_for as wf, GenOpts as GO, Generated as Gn};
     use crate::slice::support::{plan as pl, Plan as PL};
     use crate::world::{LocId as LI, Placement as PM, World as WO};
@@ -180,7 +180,7 @@ mod tests {
                 }
             }
         }
-        let ts: Vec<Term> = terms_with(&picks, e, true).unwrap();
+        let ts: Vec<Term> = terms_souls(&picks, e, true).unwrap();
         let held: std::collections::HashMap<String, String> = souled(e, &picks);
         for gt in e.gates.values() {
             let hit: Vec<&String> = watched(e, gt).iter().filter_map(|x| held.get(x)).collect();

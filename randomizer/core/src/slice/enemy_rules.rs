@@ -179,20 +179,32 @@ fn traced(g: &Eg) -> Option<&Op> {
 }
 
 pub fn terms(picks: &[Pk], d: &Ed) -> Res<Vec<Term>> {
-    terms_with(picks, d, false)
+    terms_with(picks, &[], d)
 }
 
-pub fn terms_with(picks: &[Pk], d: &Ed, souls: bool) -> Res<Vec<Term>> {
+pub fn terms_with(picks: &[Pk], active_gates: &[u8], d: &Ed) -> Res<Vec<Term>> {
+    terms_mode_for(picks, Some(active_gates), d, crate::enemy_souls::Mode::Off)
+}
+
+pub fn terms_souls(picks: &[Pk], d: &Ed, souls: bool) -> Res<Vec<Term>> {
     let mode: crate::enemy_souls::Mode = if souls { crate::enemy_souls::Mode::Enemies } else { crate::enemy_souls::Mode::Off };
     terms_mode(picks, d, mode)
 }
 
 pub fn terms_mode(picks: &[Pk], d: &Ed, mode: crate::enemy_souls::Mode) -> Res<Vec<Term>> {
+    terms_mode_for(picks, None, d, mode)
+}
+
+pub fn terms_mode_for(picks: &[Pk], active_gates: Option<&[u8]>, d: &Ed, mode: crate::enemy_souls::Mode) -> Res<Vec<Term>> {
     let souls: bool = mode.on();
     let by: Map<&str, &str> = picks.iter().map(|p| (p.id.as_str(), p.to.as_str())).collect();
     let held: Map<String, String> = if souls { souled_mode(d, picks, mode) } else { Map::new() };
+    let active: Option<Set<String>> = active_gates.map(|ids| ids.iter().map(|id| format!("extra/gate_{id:02}")).collect());
     let mut out: Vec<Term> = Vec::new();
     for g in d.gates.values() {
+        if g.source == Sr::Extra && active.as_ref().is_some_and(|a| !a.contains(&g.id)) {
+            continue;
+        }
         let Some(o) = traced(g) else {
             continue;
         };
@@ -218,16 +230,24 @@ pub fn terms_mode(picks: &[Pk], d: &Ed, mode: crate::enemy_souls::Mode) -> Res<V
 }
 
 pub fn patch_plan(s: &mut Spec, picks: &[Pk], d: &Ed) -> Res<Vec<Term>> {
-    patch_with(s, picks, d, false)
+    patch_plan_with(s, picks, &[], d)
 }
 
-pub fn patch_with(s: &mut Spec, picks: &[Pk], d: &Ed, souls: bool) -> Res<Vec<Term>> {
+pub fn patch_plan_with(s: &mut Spec, picks: &[Pk], active_gates: &[u8], d: &Ed) -> Res<Vec<Term>> {
+    patch_mode_for(s, picks, Some(active_gates), d, crate::enemy_souls::Mode::Off)
+}
+
+pub fn patch_souls(s: &mut Spec, picks: &[Pk], d: &Ed, souls: bool) -> Res<Vec<Term>> {
     let mode: crate::enemy_souls::Mode = if souls { crate::enemy_souls::Mode::Enemies } else { crate::enemy_souls::Mode::Off };
     patch_mode(s, picks, d, mode)
 }
 
 pub fn patch_mode(s: &mut Spec, picks: &[Pk], d: &Ed, mode: crate::enemy_souls::Mode) -> Res<Vec<Term>> {
-    let t: Vec<Term> = terms_mode(picks, d, mode)?;
+    patch_mode_for(s, picks, None, d, mode)
+}
+
+pub fn patch_mode_for(s: &mut Spec, picks: &[Pk], active_gates: Option<&[u8]>, d: &Ed, mode: crate::enemy_souls::Mode) -> Res<Vec<Term>> {
+    let t: Vec<Term> = terms_mode_for(picks, active_gates, d, mode)?;
     apply(&mut s.regions, &t)?;
     Ok(t)
 }
@@ -622,7 +642,7 @@ mod tests {
 
     fn souled_world(d: &crate::slice::data::Data) -> (crate::world::World, Vec<Term>) {
         let mut s: Spec = crate::slice::logic::spec(d, &SOULS_ON).unwrap();
-        let t: Vec<Term> = patch_with(&mut s, &[], ed::data().unwrap(), true).unwrap();
+        let t: Vec<Term> = patch_mode_for(&mut s, &[], Some(&[]), ed::data().unwrap(), crate::enemy_souls::Mode::Enemies).unwrap();
         (crate::slice::logic::world_from(s).unwrap(), t)
     }
 
@@ -652,10 +672,10 @@ mod tests {
     fn souls_off_and_the_randomizer_off_add_no_term() {
         let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
         let ed: &ed::Data = ed::data().unwrap();
-        assert!(terms_with(&[], ed, false).unwrap().is_empty());
+        assert!(terms_souls(&[], ed, false).unwrap().is_empty());
         let mut s: Spec = crate::slice::logic::spec(&d, &KILLS).unwrap();
         let before: String = format!("{:?}", s.regions);
-        assert!(patch_with(&mut s, &[], ed, false).unwrap().is_empty());
+        assert!(patch_souls(&mut s, &[], ed, false).unwrap().is_empty());
         assert_eq!(format!("{:?}", s.regions), before);
         let off: crate::slice::support::Plan = crate::slice::support::plan(&crate::settings::Settings::default()).unwrap();
         assert!(!off.enemy_souls && !off.difficulty.mix.on());
@@ -671,7 +691,7 @@ mod tests {
         let mut over: Vec<(&str, &str)> = p.logic();
         over.push(KILLS[0]);
         let plain: crate::world::World = crate::slice::logic::world_with(&d, &over).unwrap();
-        let n: usize = terms_with(&[], ed, true).unwrap().len();
+        let n: usize = terms_souls(&[], ed, true).unwrap().len();
         println!("souls on, randomizer off: {} picks, {n} gates termed", ps.len());
         assert!(ps.is_empty() && n > 0);
         assert_ne!(format!("{:?}", ws.locs), format!("{:?}", plain.locs), "the souls-on world carries the gate terms with the randomizer off");
@@ -698,13 +718,13 @@ mod tests {
         let picks: Vec<Pk> = near.iter().zip(helpers.iter()).map(|(i, h)| Pk { id: i.clone(), map: String::new(), hash: 0, from: ed.placement(i).unwrap().kind.clone(), to: h.0.clone() }).collect();
         let want: Set<String> = helpers.iter().take(near.len()).map(|h| h.1.clone()).collect();
         for souls in [false, true] {
-            let t: Vec<Term> = terms_with(&picks, ed, souls).unwrap();
+            let t: Vec<Term> = terms_souls(&picks, ed, souls).unwrap();
             let x: &Term = t.iter().find(|x| x.gate == "extra/gate_06").unwrap();
             let named: Set<String> = x.term.split(" and ").map(|s| s.to_string()).collect();
             println!("GATE 06 souls {souls}: {}", x.term);
             assert_eq!(named, want);
         }
-        let none: Vec<Term> = terms_with(&[], ed, false).unwrap();
+        let none: Vec<Term> = terms_souls(&[], ed, false).unwrap();
         assert!(none.iter().all(|x| x.gate != "extra/gate_06"));
     }
 
@@ -714,10 +734,10 @@ mod tests {
         let ed: &ed::Data = ed::data().unwrap();
         let rows: Vec<eb::Row> = eb::bound(ed, true, &[], &[]);
         let (w, ts): (crate::world::World, Vec<Term>) = souled_world(&d);
-        let want: Vec<&str> = ed.gates.values().filter(|g| traced(g).is_some() && !gate_souls(ed, &rows, &g.id).is_empty()).map(|g| g.id.as_str()).collect();
+        let want: Vec<&str> = ed.gates.values().filter(|g| g.source != Sr::Extra && traced(g).is_some() && !gate_souls(ed, &rows, &g.id).is_empty()).map(|g| g.id.as_str()).collect();
         let got: Vec<&str> = ts.iter().map(|t| t.gate.as_str()).collect();
         assert_eq!(got, want, "a term for exactly the traced gates with a bound watched placement");
-        let off: Vec<Term> = terms_with(&[], ed, false).unwrap();
+        let off: Vec<Term> = terms_souls(&[], ed, false).unwrap();
         assert!(off.is_empty());
         let place: crate::world::Placement = crate::slice::fill::vanilla_place(&w, &d).unwrap();
         let every: Vec<crate::logic_items::ItemId> = all_souls(&w);
@@ -892,7 +912,7 @@ mod tests {
     }
 
     fn listing(ed: &ed::Data) -> (Vec<String>, Vec<String>) {
-        let termed: Set<String> = terms_with(&[], ed, true).unwrap().into_iter().map(|t| t.gate).collect();
+        let termed: Set<String> = terms_souls(&[], ed, true).unwrap().into_iter().map(|t| t.gate).collect();
         let all: Vec<(String, String, String)> = spots();
         let mut lines: Vec<String> = Vec::new();
         let mut bad: Vec<String> = Vec::new();
@@ -993,8 +1013,8 @@ mod tests {
     #[test]
     fn souls_on_adult_dungeon_gates_require_a_warp_song_and_child_or_overworld_gates_do_not() {
         let d: &ed::Data = ed::data().unwrap();
-        let on: Vec<Term> = terms_with(&[], d, true).unwrap();
-        let off: Vec<Term> = terms_with(&[], d, false).unwrap();
+        let on: Vec<Term> = terms_souls(&[], d, true).unwrap();
+        let off: Vec<Term> = terms_souls(&[], d, false).unwrap();
         assert!(off.iter().all(|t| !t.term.contains("Minuet_of_Forest")));
         let adult_with_warp: usize = on.iter().filter(|t| t.term.contains("Minuet_of_Forest")).count();
         assert!(adult_with_warp > 0);
@@ -1009,10 +1029,97 @@ mod tests {
     #[test]
     fn summary_with_souls_and_no_swaps_credits_enemy_souls() {
         let d: &ed::Data = ed::data().unwrap();
-        let terms: Vec<Term> = terms_with(&[], d, true).unwrap();
+        let terms: Vec<Term> = terms_souls(&[], d, true).unwrap();
         let s: String = summary_with(&[], &terms, true);
         let g: String = summary(&[], &terms);
         assert!(s.starts_with("Enemy souls: "), "{s}");
         assert!(g.starts_with("Enemy gates: "), "{g}");
+    }
+
+    #[test]
+    fn gate_06_watches_real_babas_when_enemy_gates_on_and_stays_silent_when_off() {
+        use crate::settings::{Settings as St, Value as V};
+        let ed: &ed::Data = ed::data().unwrap();
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        assert!(ed.placement("extra/gate/06/0").is_none());
+        let g6: &ed::Gate = ed.gate("extra/gate_06").unwrap();
+        let ids: Vec<&str> = g6.watches.iter().map(|w| w.placement.as_str()).collect();
+        assert_eq!(ids, vec!["2aeff97ee0b5388c", "fc29187ae9e8945e"]);
+        let exit_rule = |s: &Spec| -> String {
+            s.regions
+                .iter()
+                .filter_map(|f| f.as_arr())
+                .flatten()
+                .find(|r| r.get("region_name").and_then(|x| x.as_str()) == Some("Kokiri Forest"))
+                .unwrap()
+                .get(EXITS)
+                .unwrap()
+                .get("KF Outside Deku Tree")
+                .unwrap()
+                .as_str()
+                .unwrap()
+                .to_string()
+        };
+        let mut on: St = St::default();
+        on.set(crate::difficulty::RANDOMIZER, V::s("random")).unwrap();
+        on.set(crate::difficulty::GATES, V::Bool(true)).unwrap();
+        on.set("open_forest", V::s("closed")).unwrap();
+        let p_on: crate::slice::support::Plan = crate::slice::support::plan(&on).unwrap();
+        let active: Vec<u8> = p_on.difficulty.gate_list().into_iter().map(|g| g.id).collect();
+        assert!(active.contains(&6));
+        let seed: &str = "gate06-test";
+        let base: Vec<Pk> = crate::difficulty::picks(&p_on.difficulty, seed, &[]).unwrap();
+        let gate: Vec<Pk> = crate::difficulty::gate_picks(&p_on.difficulty, seed, &base).unwrap();
+        assert!(!gate.iter().any(|k| k.id == "extra/gate/06/0"));
+        let mut all: Vec<Pk> = base.clone();
+        for g in gate {
+            if !all.iter().any(|x| x.id == g.id) {
+                all.push(g);
+            }
+        }
+        let mut want: Set<String> = Set::new();
+        for pid in ["2aeff97ee0b5388c", "fc29187ae9e8945e"] {
+            let k: &str = base.iter().find(|x| x.id == pid).map(|x| x.to.as_str()).unwrap_or_else(|| ed.placement(pid).unwrap().kind.as_str());
+            if let Some(h) = ed.kind(k).and_then(|x| x.can_kill.as_ref()) {
+                want.insert(h.clone());
+            }
+        }
+        let want_term: String = want.into_iter().collect::<Vec<String>>().join(" and ");
+        let mut s_on: Spec = crate::slice::logic::spec(&d, &p_on.logic()).unwrap();
+        let ts_on: Vec<Term> = patch_plan_with(&mut s_on, &all, &active, ed).unwrap();
+        let t6: &Term = ts_on.iter().find(|t| t.gate == "extra/gate_06").unwrap();
+        assert_eq!(t6.exits, vec![("Kokiri Forest".to_string(), "KF Outside Deku Tree".to_string())]);
+        assert_eq!(t6.term, want_term);
+        assert!(exit_rule(&s_on).ends_with(&format!("and ({want_term})")), "{}", exit_rule(&s_on));
+        crate::slice::logic::world_from(s_on).unwrap();
+        let mut van_gates: St = St::default();
+        van_gates.set(crate::difficulty::GATES, V::Bool(true)).unwrap();
+        van_gates.set("open_forest", V::s("closed")).unwrap();
+        let p_vg: crate::slice::support::Plan = crate::slice::support::plan(&van_gates).unwrap();
+        let active_vg: Vec<u8> = p_vg.difficulty.gate_list().into_iter().map(|g| g.id).collect();
+        assert!(active_vg.contains(&6));
+        let vg_picks: Vec<Pk> = crate::difficulty::gate_picks(&p_vg.difficulty, seed, &[]).unwrap();
+        let mut over_vg: Vec<(&str, &str)> = p_vg.logic();
+        if !over_vg.contains(&KILLS[0]) {
+            over_vg.push(KILLS[0]);
+        }
+        let mut s_vg: Spec = crate::slice::logic::spec(&d, &over_vg).unwrap();
+        let ts_vg: Vec<Term> = patch_plan_with(&mut s_vg, &vg_picks, &active_vg, ed).unwrap();
+        let t6_vg: &Term = ts_vg.iter().find(|t| t.gate == "extra/gate_06").unwrap();
+        assert_eq!(t6_vg.exits, vec![("Kokiri Forest".to_string(), "KF Outside Deku Tree".to_string())]);
+        assert_eq!(t6_vg.term, "can_kill_withered_deku_baba");
+        assert!(exit_rule(&s_vg).ends_with("and (can_kill_withered_deku_baba)"), "{}", exit_rule(&s_vg));
+        crate::slice::logic::world_from(s_vg).unwrap();
+        let mut off: St = St::default();
+        off.set(crate::difficulty::RANDOMIZER, V::s("random")).unwrap();
+        off.set("open_forest", V::s("closed")).unwrap();
+        let p_off: crate::slice::support::Plan = crate::slice::support::plan(&off).unwrap();
+        assert!(p_off.difficulty.gate_list().is_empty());
+        let mut s_off: Spec = crate::slice::logic::spec(&d, &p_off.logic()).unwrap();
+        let before_off: String = exit_rule(&s_off);
+        let ts_off: Vec<Term> = patch_plan_with(&mut s_off, &base, &[], ed).unwrap();
+        assert!(!ts_off.iter().any(|t| t.gate == "extra/gate_06"));
+        assert_eq!(exit_rule(&s_off), before_off);
+        crate::slice::logic::world_from(s_off).unwrap();
     }
 }
