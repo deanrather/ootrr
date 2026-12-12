@@ -309,7 +309,7 @@ fn difficulty() -> Vec<Setting> {
             .opt("random", "Pure Random", "Every kind of foe is just as likely to cross your path.")
             .wire_code(9),
         Setting::multi(d::GROUPS_NUM, d::GROUPS, "difficulty", "Enemy kinds")
-            .tip("Choose which foes you may meet when Random enemies is on. Turning a kind off keeps it out of draws. Untested in game.")
+            .tip("Choose which foes can appear when Random enemies is on. Untested in game.")
             .opts(crate::enemy_rando::data::SOULS)
             .all_ticked()
             .when_not(d::RANDOMIZER, "off")

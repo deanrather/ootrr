@@ -298,11 +298,12 @@ fn row(mix: Mix) -> Res<[u32; RANKS]> {
 
 fn draw<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placement)], rooms: &mut Rooms<'a>, out: &mut Plan) -> Res<()> {
     let w: [u32; RANKS] = row(mix)?;
+    let mut missed: usize = 0;
     for &(i, p) in open {
         if f.at[i].is_empty() {
             out.kept.push((p.id.clone(), Keep::NoKindFits));
             if f.filtered {
-                out.warn.push(format!("enemy kinds: no enabled kind fits {} ({}), keeping {}", p.id, p.map, p.kind));
+                missed += 1;
             }
             continue;
         }
@@ -322,12 +323,16 @@ fn draw<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a
         rooms.put(room(p), p.kind.as_str(), k.id.as_str());
         out.picks.push(pick(p, &k.id));
     }
+    if missed > 0 {
+        out.warn.push(format!("enemy kinds: {missed} placement(s) kept their original kind because no enabled kind fit"));
+    }
     Ok(())
 }
 
 fn shuffle<'a>(seed: &str, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placement)], rooms: &mut Rooms<'a>, out: &mut Plan) {
     let mut live: Vec<&'a Placement> = Vec::new();
     let mut fit: Vec<Set<&str>> = Vec::new();
+    let mut missed: usize = 0;
     for &(i, p) in open {
         if !d.can_be_placed(&p.kind) {
             out.kept.push((p.id.clone(), Keep::NotPlaceable));
@@ -335,11 +340,14 @@ fn shuffle<'a>(seed: &str, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placem
         }
         if f.filtered && f.at[i].is_empty() {
             out.kept.push((p.id.clone(), Keep::NoKindFits));
-            out.warn.push(format!("enemy kinds: no enabled kind fits {} ({}), keeping {}", p.id, p.map, p.kind));
+            missed += 1;
             continue;
         }
         live.push(p);
         fit.push(f.at[i].iter().map(|k| k.id.as_str()).collect());
+    }
+    if missed > 0 {
+        out.warn.push(format!("enemy kinds: {missed} placement(s) kept their original kind because no enabled kind fit"));
     }
     let orig: Vec<&'a str> = live.iter().map(|p| p.kind.as_str()).collect();
     let mut cur: Vec<&'a str> = orig.clone();
@@ -1365,8 +1373,8 @@ mod tests {
         for mix in [Mix::PureRandom, Mix::Shuffle] {
             let ep: Plan = planned("grp-empty", mix, d, &empty_fits, &[]).unwrap();
             assert!(ep.picks.is_empty(), "{mix:?}");
-            assert!(!ep.warn.is_empty(), "{mix:?} should warn on empty pool");
-            assert!(ep.warn.iter().all(|w| w.contains("enemy kinds:") && w.contains("keeping")));
+            assert_eq!(ep.warn.len(), 1, "{mix:?} should emit one summary warning on empty pool");
+            assert!(ep.warn[0].starts_with("enemy kinds:") && ep.warn[0].contains("placement(s) kept their original kind because no enabled kind fit"), "{mix:?}: {:?}", ep.warn);
         }
     }
 
