@@ -73,7 +73,7 @@ pub fn kinds(modkit: Option<&P>) -> Res<Json> {
     };
     let mut out: Vec<Json> = Vec::new();
     for (k, r) in rows {
-        if r.get("can_be_placed").and_then(Json::as_bool) != Some(true) {
+        if r.get("can_be_hand_placed").and_then(Json::as_bool) != Some(true) {
             continue;
         }
         let body: Option<&Json> = r.get("body");
@@ -149,7 +149,7 @@ mod tests {
         fs::create_dir_all(d.join("data")).unwrap();
         fs::write(
             d.join("data").join("enemy_kinds.json"),
-            r#"{"Enemy_Keese":{"name":"Keese","type":"ordinary","rank":2,"can_be_placed":true,"body":{"radius":0.5,"height":0.4},"notes":{"local":{"hp":1}}},"Enemy_X":{"can_be_placed":false},"Enemy_Y":{"name":"Y","type":"mimic","can_be_placed":true,"notes":{"old_table_3dec":{"hp":{"value":3}}}}}"#,
+            r#"{"Enemy_Keese":{"name":"Keese","type":"ordinary","rank":2,"can_be_randomly_placed":true,"can_be_hand_placed":true,"body":{"radius":0.5,"height":0.4},"notes":{"local":{"hp":1}}},"Enemy_X":{"can_be_randomly_placed":false,"can_be_hand_placed":false},"Enemy_Y":{"name":"Y","type":"mimic","can_be_randomly_placed":false,"can_be_hand_placed":true,"notes":{"old_table_3dec":{"hp":{"value":3}}}}}"#,
         )
         .unwrap();
         let j: Json = kinds(Some(&d)).unwrap();

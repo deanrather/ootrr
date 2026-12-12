@@ -11,7 +11,7 @@
     "kind": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "source", "type", "base", "family", "soul", "can_kill", "dies_by_sword", "dies_by_bomb", "dies_by_boomerang", "dies_by_stick", "dies_by_slingshot", "dies_by_hammer", "dies_by_dins_fire", "dies_by_hookshot", "dies_by_shield", "dies_by_bow", "dies_by_fire_arrows", "movement", "anchors", "body", "scale", "needs", "enters_voids", "spawns_alone", "companions", "max_per_room", "drops", "outputs", "can_be_placed"],
+      "required": ["name", "source", "type", "base", "family", "soul", "can_kill", "dies_by_sword", "dies_by_bomb", "dies_by_boomerang", "dies_by_stick", "dies_by_slingshot", "dies_by_hammer", "dies_by_dins_fire", "dies_by_hookshot", "dies_by_shield", "dies_by_bow", "dies_by_fire_arrows", "movement", "anchors", "body", "scale", "needs", "enters_voids", "spawns_alone", "companions", "max_per_room", "drops", "outputs", "can_be_randomly_placed", "can_be_hand_placed"],
       "properties": {
         "name": { "type": "string", "minLength": 1 },
         "rank": { "type": "integer", "minimum": 1, "maximum": 10, "description": "How hard the kind is to fight, 1 (easiest) to 10. The Enemy mix settings weigh kinds by it. A kind with no rank counts as rank 5." },
@@ -71,12 +71,16 @@
           "items": { "type": "string", "minLength": 1 },
           "uniqueItems": true
         },
-        "can_be_placed": {
-          "description": "May the randomizer draw this kind as a swapped-in enemy. True only for a kind seen standing in a game where the randomizer put it. Everything else is false: switched off until seen.",
+        "can_be_randomly_placed": {
+          "description": "May the randomizer draw this kind into the random enemy pool. True only for a kind seen standing in a game where the randomizer put it. Implies can_be_hand_placed is true.",
+          "type": "boolean"
+        },
+        "can_be_hand_placed": {
+          "description": "May this kind be placed by hand, plando, or a setting-gated feature (such as mimics or custom showcase enemies). True only for a kind verified working when placed.",
           "type": "boolean"
         },
         "cannot_be_placed_reason": {
-          "description": "Required when can_be_placed is false: what was seen, or \"untested\", or \"still in development\".",
+          "description": "Required when can_be_hand_placed is false: what was seen, or \"untested\", or \"still in development\".",
           "type": "string",
           "minLength": 1
         },
@@ -92,7 +96,8 @@
         }
       },
       "allOf": [
-        { "if": { "properties": { "can_be_placed": { "const": false } } }, "then": { "required": ["cannot_be_placed_reason"] } },
+        { "if": { "properties": { "can_be_hand_placed": { "const": false } } }, "then": { "required": ["cannot_be_placed_reason"] } },
+        { "if": { "properties": { "can_be_randomly_placed": { "const": true } } }, "then": { "properties": { "can_be_hand_placed": { "const": true } } } },
         { "if": { "properties": { "enters_voids": { "type": "boolean" } } }, "then": { "required": ["enters_voids_note"] } },
         { "if": { "properties": { "enters_water": { "type": "boolean" } }, "required": ["enters_water"] }, "then": { "required": ["enters_water_note"] } },
         { "if": { "properties": { "source": { "const": "custom" } } }, "then": { "properties": { "base": { "type": "string", "minLength": 1 } } } },

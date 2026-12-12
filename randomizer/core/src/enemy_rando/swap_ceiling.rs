@@ -586,7 +586,7 @@ mod tests {
             let at: Vec<[f32; 3]> = arr.entry(p.map.clone()).or_insert_with(|| arrivals_of(rf, &p.map)).clone();
             ew::free(a, &s.seen) && crate::difficulty::extras::pos(a).is_some_and(|q| !clear || !covers(&at, q))
         });
-        eprintln!("{} hanging Skulltulas forced to Wallmasters (Wallmaster can_be_placed {})", all.len(), k.can_be_placed);
+        eprintln!("{} hanging Skulltulas forced to Wallmasters (Wallmaster can_be_randomly_placed {})", all.len(), k.can_be_randomly_placed);
         (0..CASES).map(|c| all.iter().skip(c).step_by(CASES).cloned().collect()).collect()
     }
 

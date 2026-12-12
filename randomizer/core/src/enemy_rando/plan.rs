@@ -37,7 +37,7 @@ impl Keep {
             Keep::NotSwappable => "can_be_swapped false",
             Keep::GateNotTraced => "gate not traced",
             Keep::GateGuardsOff => "gate guards_can_be_swapped false",
-            Keep::NotPlaceable => "shuffle: its kind has can_be_placed false",
+            Keep::NotPlaceable => "shuffle: its kind has can_be_randomly_placed false",
             Keep::NoKindFits => "no kind fits",
             Keep::DrewOwnKind => "drew_its_own_kind",
             Keep::Cap => "max_per_room",
@@ -334,7 +334,7 @@ fn shuffle<'a>(seed: &str, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placem
     let mut fit: Vec<Set<&str>> = Vec::new();
     let mut missed: usize = 0;
     for &(i, p) in open {
-        if !d.can_be_placed(&p.kind) {
+        if !d.can_be_randomly_placed(&p.kind) {
             out.kept.push((p.id.clone(), Keep::NotPlaceable));
             continue;
         }
@@ -639,7 +639,7 @@ mod tests {
                 for k in &plan.picks {
                     let p: &Placement = d.placement(&k.id).unwrap();
                     let kind: &Kind = d.kind(&k.to).unwrap();
-                    assert!(kind.can_be_placed, "{mix:?} {} -> {}", k.id, k.to);
+                    assert!(kind.can_be_randomly_placed, "{mix:?} {} -> {}", k.id, k.to);
                     assert!(ed::fit_why(kind, p.spot.as_ref(), 1.0).is_ok(), "{mix:?} {} -> {}", k.id, k.to);
                     assert!(p.can_be_swapped && p.scope == Scope::Enemy && p.source == Source::Vanilla, "{}", k.id);
                     assert_eq!((k.from.as_str(), Some(k.hash), k.map.as_str()), (p.kind.as_str(), p.hash, p.map.as_str()));

@@ -35,8 +35,8 @@ pub fn families(d: &ed::Data) -> Res<Tree<String, Vec<&Kind>>> {
         out.entry(f.clone()).or_default().push(k);
     }
     for ks in out.values_mut() {
-        if ks.iter().any(|k| k.can_be_placed) {
-            ks.retain(|k| k.can_be_placed);
+        if ks.iter().any(|k| k.can_be_hand_placed) {
+            ks.retain(|k| k.can_be_hand_placed);
         }
     }
     Ok(out)

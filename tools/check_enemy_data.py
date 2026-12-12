@@ -189,15 +189,19 @@ def main():
                     errors.append("enemy_kinds.json %s: needs a clear_radius below its body's radius %s" % (k, body.get("radius")))
                 if need.get("headroom") is not None and need["headroom"] + 1e-6 < tall:
                     errors.append("enemy_kinds.json %s: needs a headroom below its body's height and rise %.3f" % (k, tall))
-            can = v.get("can_be_placed") if isinstance(v, dict) else None
-            if can is True:
+            rand = v.get("can_be_randomly_placed") if isinstance(v, dict) else None
+            hand = v.get("can_be_hand_placed") if isinstance(v, dict) else None
+            if rand is True and hand is not True:
+                errors.append("enemy_kinds.json %s: can_be_randomly_placed is true but can_be_hand_placed is not true" % k)
+            if rand is True:
                 needs = v.get("needs") or {}
                 if not v.get("anchors") or needs.get("clear_radius") is None or needs.get("headroom") is None:
-                    errors.append("enemy_kinds.json %s: can be placed but has no anchors or needs, so it fits nowhere" % k)
-            if can is False and not str(v.get("cannot_be_placed_reason") or "").strip():
-                errors.append("enemy_kinds.json %s: cannot be placed with no reason" % k)
-        drawn = [k for k, v in kinds.items() if isinstance(v, dict) and v.get("can_be_placed") is True]
-        print("can_be_placed: %d of %d kinds may be drawn" % (len(drawn), len(kinds)))
+                    errors.append("enemy_kinds.json %s: can be randomly placed but has no anchors or needs, so it fits nowhere" % k)
+            if hand is False and not str(v.get("cannot_be_placed_reason") or "").strip():
+                errors.append("enemy_kinds.json %s: cannot be hand-placed with no reason" % k)
+        drawn = [k for k, v in kinds.items() if isinstance(v, dict) and v.get("can_be_randomly_placed") is True]
+        hand_ok = [k for k, v in kinds.items() if isinstance(v, dict) and v.get("can_be_hand_placed") is True]
+        print("can_be_randomly_placed: %d, can_be_hand_placed: %d of %d kinds" % (len(drawn), len(hand_ok), len(kinds)))
     ids = set()
     if places is not None:
         for p in places:

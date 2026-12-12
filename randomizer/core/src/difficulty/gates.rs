@@ -1491,7 +1491,7 @@ mod tests {
         let g: &Gate = gs().iter().find(|g| g.id == 23).unwrap();
         let p: &crate::enemy_rando::data::Placement = d.placement("extra/gate/23/0").unwrap();
         assert_eq!(p.kind, g.new_kind);
-        assert!(d.can_be_placed(g.new_kind));
+        assert!(d.can_be_hand_placed(g.new_kind));
         assert_eq!(g.new_kind, crate::custom_enemies::darklink::CLASS);
     }
 
