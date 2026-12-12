@@ -805,7 +805,7 @@ function card(title, rows, pos, needs, warp) {
   const c = el("button", { textContent: "Close" }); c.addEventListener("click", () => { S.sel = -1; S.ground = null; S.check = ""; $("card").style.display = "none"; changed(); });
   const enemyRow = rows.find(([k, v]) => (k === "Actor" || k === "Kind") && String(v || "").startsWith("Enemy_"));
   const enemyKind = enemyRow ? String(enemyRow[1]) : "";
-  $("card").replaceChildren(el("b", { textContent: title }), el("div", { className: "row" }, b, g, c), ...(warp && !HOSTED ? [warpBox(pos, enemyKind)] : []), ...(needs ? [needs] : []), dl); $("card").style.display = "block";
+  $("card").replaceChildren(el("b", { textContent: title }), el("div", { className: "row" }, b, g, c), ...(warp && !HOSTED && window.LONGSHOT_MOD ? [warpBox(pos, enemyKind)] : []), ...(needs ? [needs] : []), dl); $("card").style.display = "block";
 }
 const GROUP_WORDS = { ai: "AI group", same: "simultaneous group", far: "far-delete group" };
 function linkedOf(r) {

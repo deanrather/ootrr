@@ -30,17 +30,16 @@ function unpackTiles(buf) {
   }
   return out;
 }
-async function openGame(game, update, mods, modkit, dataDir) {
+async function openGame(game, update, mods, dataDir) {
   const body = { game, update, mods };
-  if (modkit !== undefined) body.modkit = modkit;
   if (dataDir !== undefined) body.data_dir = dataDir;
   return post("/api/open", body);
 }
 async function validatePath(field, value, game, update) {
   return post("/api/settings/validate", { field, value: value || "", game: game || "", update: update || "" });
 }
-async function saveExtraPaths(modkit, dataDir) {
-  return post("/api/settings/paths", { modkit: modkit || "", data_dir: dataDir || "" });
+async function saveExtraPaths(dataDir) {
+  return post("/api/settings/paths", { data_dir: dataDir || "" });
 }
 async function pickPath(start, title, file) {
   const r = await post("/api/pick", { start, title, kind: file ? "file" : "folder" });

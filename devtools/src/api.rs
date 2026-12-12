@@ -61,7 +61,7 @@ pub struct Api {
     desktop: bool,
     look: bool,
     tools: Option<PB>,
-    modkit: Mutex<Option<PB>>,
+    longshot_mod: Option<PB>,
     data_dir: Mutex<Option<PB>>,
     paths: Mutex<OpenPaths>,
     warps: Warps,
@@ -116,19 +116,72 @@ fn refs(v: &[String]) -> Vec<&str> {
     v.iter().map(String::as_str).collect()
 }
 
+fn is_longshot_get(path: &str) -> bool {
+    matches!(
+        path,
+        "/api/warp"
+            | "/api/placements"
+            | "/api/gates"
+            | "/api/gates/zone-check"
+            | "/api/gates/zone-new"
+            | "/api/enemies/placements"
+            | "/api/enemies/gates"
+            | "/api/enemies/goal"
+            | "/api/enemies/kinds"
+            | "/api/enemies/fills"
+            | "/api/enemies/fill"
+            | "/api/silver-rooms"
+            | "/api/silver/targets"
+            | "/api/gs/state"
+            | "/api/gs/map"
+    )
+}
+
+fn is_longshot_post(path: &str) -> bool {
+    matches!(
+        path,
+        "/api/warp"
+            | "/api/teleport"
+            | "/api/game/spawn"
+            | "/api/spawn"
+            | "/api/silver/game"
+            | "/api/recolor/game"
+            | "/api/placements/edit"
+            | "/api/gates/edit"
+            | "/api/enemies/reshuffle"
+            | "/api/enemies/place"
+            | "/api/enemies/copy-age"
+            | "/api/enemies/room"
+            | "/api/enemies/export"
+            | "/api/silver-rooms"
+            | "/api/gs/save"
+            | "/api/gs/check-spot"
+    )
+}
+
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, modkit: Mutex::new(None), data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), placing: Mutex::new(()), recoloring: Mutex::new(()), export_to: None, exporting: AtomicBool::new(false), fills: Fills::new(), gs_index: Mutex::new(None) }
+        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), placing: Mutex::new(()), recoloring: Mutex::new(()), export_to: None, exporting: AtomicBool::new(false), fills: Fills::new(), gs_index: Mutex::new(None) }
     }
 
-    pub fn with_gs_data(self, _: Option<PB>) -> Api {
+    pub fn with_longshot_mod(mut self, dir: Option<PB>) -> Api {
+        let dir: Option<PB> = dir.filter(|p| p.is_dir());
+        self.tools = dir.as_deref().filter(|t| warp::tools_ok(t)).map(P::to_path_buf);
+        self.longshot_mod = dir;
         self
+    }
+
+    fn longshot_mod_on(&self) -> bool {
+        self.longshot_mod.is_some()
+    }
+
+    fn require_longshot_mod(&self) -> Hr<&P> {
+        self.longshot_mod.as_deref().ok_or_else(|| Fail::new(404, "requires --longshot-mod"))
     }
 
     fn gs_paths(&self) -> Hr<gs::Paths> {
         let dd: Option<PB> = self.current_data_dir();
-        let mk: Option<PB> = self.current_modkit();
-        gs::find(&gs::dirs(dd.as_deref(), mk.as_deref()))
+        gs::find(&gs::dirs(dd.as_deref(), self.longshot_mod.as_deref()))
     }
 
     fn gs_index(&self) -> Option<Arc<GsIndex>> {
@@ -176,8 +229,7 @@ impl Api {
 
     fn world_dir(&self) -> Option<PB> {
         let dd: Option<PB> = self.current_data_dir();
-        let mk: Option<PB> = self.current_modkit();
-        logic_win::world_dir(&gs::dirs(dd.as_deref(), mk.as_deref()))
+        logic_win::world_dir(&gs::dirs(dd.as_deref(), self.longshot_mod.as_deref()))
     }
 
     fn remake_dir(&self) -> Option<PB> {
@@ -215,8 +267,7 @@ impl Api {
     }
 
     fn silver_file(&self) -> Hr<PB> {
-        let mk: PB = self.current_modkit().ok_or_else(|| Fail::new(409, "this program was started without --modkit, so it has no silver rooms file"))?;
-        Ok(crate::silver_rooms::path(&mk))
+        Ok(crate::silver_rooms::path(self.require_longshot_mod()?))
     }
 
     fn silver_post(&self, j: &Json) -> Hr<Answer> {
@@ -230,10 +281,10 @@ impl Api {
     }
 
     fn silver_gates(&self, map: &str) -> Hr<Json> {
-        let Some(mk) = self.current_modkit() else {
+        let Some(mk) = self.longshot_mod.as_deref() else {
             return Ok(Json::obj());
         };
-        let gf: PB = crate::gates::path(&mk);
+        let gf: PB = crate::gates::path(mk);
         if !gf.is_file() {
             return Ok(Json::obj());
         }
@@ -360,8 +411,8 @@ impl Api {
 
     fn export(&self, j: &Json) -> Hr<Json> {
         let check_only: bool = j.get("check").and_then(Json::as_bool).unwrap_or(false);
-        let mk: Option<PB> = self.current_modkit();
-        let p: crate::export::Plan = crate::export::plan(mk.as_deref(), self.export_to.as_deref(), check_only)?;
+        let mk: Option<&P> = self.longshot_mod.as_deref();
+        let p: crate::export::Plan = crate::export::plan(mk, self.export_to.as_deref(), check_only)?;
         if self.exporting.swap(true, Ordering::SeqCst) {
             return Err(Fail::new(409, "an export is already running; wait for it to end"));
         }
@@ -371,15 +422,14 @@ impl Api {
     }
 
     fn placements_file(&self) -> Hr<PB> {
-        let mk: PB = self.current_modkit().ok_or_else(|| Fail::new(409, "this program was started without --modkit, so it has no placements file"))?;
-        Ok(crate::placements::path(&mk))
+        Ok(crate::placements::path(self.require_longshot_mod()?))
     }
 
     fn place(&self, j: &Json) -> Hr<Json> {
         let f: PB = self.placements_file()?;
-        let mk: PB = self.current_modkit().ok_or_else(|| Fail::new(409, "this program was started without --modkit"))?;
+        let mk: &P = self.require_longshot_mod()?;
         let c: place::Click = place::parse(j)?;
-        place::placeable(&mk, &c.kind)?;
+        place::placeable(mk, &c.kind)?;
         let kind: &ootrr_core::enemy_rando::data::Kind = place::kind_of(&c.kind)?;
         let (base, age): (&str, &str) = (place::base_of(&c.variant), place::age_of(&c.variant));
         let _g: MutexGuard<()> = lock(&self.placing);
@@ -405,7 +455,7 @@ impl Api {
 
     fn goal(&self, variant: &str) -> Hr<Json> {
         let f: PB = self.placements_file()?;
-        let mk: PB = self.current_modkit().ok_or_else(|| Fail::new(409, "this program was started without --modkit"))?;
+        let mk: &P = self.require_longshot_mod()?;
         let listed: Json = crate::placements::list(&f, None)?;
         let rows: &[Json] = listed.get("placements").and_then(Json::as_arr).unwrap_or(&[]);
         let not_goal: std::collections::BTreeSet<String> = crate::tables::not_goal(&mk.join("data"));
@@ -415,7 +465,7 @@ impl Api {
 
     fn reshuffle(&self, j: &Json) -> Hr<Json> {
         let f: PB = self.placements_file()?;
-        let mk: PB = self.current_modkit().ok_or_else(|| Fail::new(409, "this program was started without --modkit"))?;
+        let mk: &P = self.require_longshot_mod()?;
         let variant: String = body::text(j, "map")?.to_string();
         let target: Option<usize> = match j.get("target") {
             None | Some(Json::Null) => None,
@@ -435,13 +485,13 @@ impl Api {
 
     fn copy_age(&self, j: &Json) -> Hr<Json> {
         let f: PB = self.placements_file()?;
-        let mk: PB = self.current_modkit().ok_or_else(|| Fail::new(409, "this program was started without --modkit"))?;
+        let mk: &P = self.require_longshot_mod()?;
         let _g: MutexGuard<()> = lock(&self.placing);
         let base: &str = place::base_of(body::text(j, "map")?);
         let doc: Json = crate::placements::list(&f, Some(base))?;
         let rows: &[Json] = doc.get("placements").and_then(Json::as_arr).unwrap_or(&[]);
         let p: crate::copy_age::Plan = crate::copy_age::plan(rows, j)?;
-        place::placeable(&mk, &p.kind)?;
+        place::placeable(mk, &p.kind)?;
         let kind: &ootrr_core::enemy_rando::data::Kind = place::kind_of(&p.kind)?;
         place::crowd(rows, &p.base, p.age, &p.kind)?;
         if !self.with(|s| Ok(s.lib.def(&p.to).is_ok()))? {
@@ -467,27 +517,12 @@ impl Api {
     }
 
     fn gates_file(&self) -> Hr<PB> {
-        let mk: PB = self.current_modkit().ok_or_else(|| Fail::new(409, "this program was started without --modkit, so it has no gates file"))?;
-        Ok(crate::gates::path(&mk))
-    }
-
-    pub fn with_tools(mut self, tools: Option<PB>) -> Api {
-        self.tools = tools.filter(|t| warp::tools_ok(t));
-        self
-    }
-
-    pub fn with_modkit(self, modkit: Option<PB>) -> Api {
-        *lock(&self.modkit) = modkit.filter(|p| p.is_dir());
-        self
+        Ok(crate::gates::path(self.require_longshot_mod()?))
     }
 
     pub fn with_data_dir(self, data_dir: Option<PB>) -> Api {
         *lock(&self.data_dir) = data_dir.filter(|p| p.is_dir());
         self
-    }
-
-    fn current_modkit(&self) -> Option<PB> {
-        lock(&self.modkit).clone()
     }
 
     fn current_data_dir(&self) -> Option<PB> {
@@ -507,7 +542,7 @@ impl Api {
     }
 
     fn add_warp(&self, j: &mut Json, probe: bool) {
-        if probe && j.get("live").and_then(Json::as_bool) == Some(true) {
+        if self.longshot_mod_on() && probe && j.get("live").and_then(Json::as_bool) == Some(true) {
             let pid: Option<u32> = j.get("pid").and_then(Json::as_i64).and_then(|p| u32::try_from(p).ok());
             let why: Option<String> = warp::why_not(self.tools.is_some(), pid, self.warps.busy(), self.found(pid).as_ref());
             j.put("warp", Json::obj().with("ok", why.is_none().into()).with("why", why.unwrap_or_default().into()));
@@ -662,7 +697,6 @@ impl Api {
     fn info(&self) -> Json {
         let g: MutexGuard<Option<Shown>> = lock(&self.shown);
         let paths: OpenPaths = lock(&self.paths).clone();
-        let mk: String = self.current_modkit().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
         let dd_set: Option<PB> = self.current_data_dir();
         let dd_res: String = crate::editor::data_dir(dd_set.as_deref()).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
         Json::obj()
@@ -670,18 +704,21 @@ impl Api {
             .with("version", env!("CARGO_PKG_VERSION").into())
             .with("desktop", self.desktop.into())
             .with("live", (self.desktop && self.look).into())
+            .with("longshot_mod", self.longshot_mod_on().into())
             .with("open", g.is_some().into())
             .with("game", g.as_ref().map(|s| Json::from(s.name.as_str())).unwrap_or(Json::Null))
             .with("game_path", paths.game.as_str().into())
             .with("update_path", paths.update.as_str().into())
             .with("mod_paths", Json::strs(paths.mods.iter().map(String::as_str)))
-            .with("modkit_path", mk.as_str().into())
             .with("data_dir", dd_set.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default().as_str().into())
             .with("resolved_data_dir", dd_res.as_str().into())
             .with("why", lock(&self.why).as_str().into())
     }
 
     fn get(&self, r: &Req) -> Hr<Answer> {
+        if is_longshot_get(&r.path) {
+            self.require_longshot_mod()?;
+        }
         let p = |k: &str| r.param(k).ok_or_else(|| Fail::bad(&format!("{k} is missing")));
         Ok(match r.path.as_str() {
             "/api/info" => Answer::json(&self.info()),
@@ -812,29 +849,29 @@ impl Api {
                 Answer::json(&res.ok_or_else(|| Fail::new(404, "no flag matches that name or hash"))?)
             }
             "/api/tables/summary" => {
-                let mk: Option<PB> = self.current_modkit();
-                Answer::json(&self.with(|s| crate::tables::summary(&mut s.lib, mk.as_deref()))?)
+                let data_d: Option<PB> = self.longshot_mod.as_ref().map(|m| m.join("data")).or_else(|| crate::editor::data_dir(self.current_data_dir().as_deref()));
+                Answer::json(&self.with(|s| crate::tables::summary(&mut s.lib, data_d.as_deref()))?)
             }
             "/api/enemies/placements" => {
-                let mk: Option<PB> = self.current_modkit();
-                Answer::json(&crate::enemies::placements(mk.as_deref(), p("map")?)?)
+                let mk: &P = self.require_longshot_mod()?;
+                Answer::json(&crate::enemies::placements(Some(mk), p("map")?)?)
             }
             "/api/enemies/gates" => {
-                let mk: Option<PB> = self.current_modkit();
-                Answer::json(&crate::enemies::gates(mk.as_deref(), p("map")?)?)
+                let mk: &P = self.require_longshot_mod()?;
+                Answer::json(&crate::enemies::gates(Some(mk), p("map")?)?)
             }
             "/api/enemies/goal" => Answer::json(&self.goal(p("map")?)?),
             "/api/enemies/kinds" => {
-                let mk: Option<PB> = self.current_modkit();
-                Answer::json(&crate::enemies::kinds(mk.as_deref())?)
+                let mk: &P = self.require_longshot_mod()?;
+                Answer::json(&crate::enemies::kinds(Some(mk))?)
             }
             "/api/enemies/fills" => {
-                let mk: Option<PB> = self.current_modkit();
-                Answer::json(&self.fills.summary(mk.as_deref())?)
+                let mk: &P = self.require_longshot_mod()?;
+                Answer::json(&self.fills.summary(Some(mk))?)
             }
             "/api/enemies/fill" => {
-                let mk: Option<PB> = self.current_modkit();
-                Answer::json(&self.fills.map_rows(mk.as_deref(), p("index")?, p("map")?)?)
+                let mk: &P = self.require_longshot_mod()?;
+                Answer::json(&self.fills.map_rows(Some(mk), p("index")?, p("map")?)?)
             }
             "/api/editor/catalog" => {
                 let ov: Option<PB> = self.current_data_dir();
@@ -903,11 +940,11 @@ impl Api {
             }
             "/api/silver/targets" => Answer::json(&self.silver_targets(p("map")?)?),
             "/api/gates/zone-check" => {
-                let mk: PB = self.current_modkit().ok_or_else(|| Fail::new(409, "this program was started without --modkit, so it has no gates file"))?;
+                let mk: &P = self.require_longshot_mod()?;
                 let c: [f32; 2] = crate::zone::nums(p("center")?, "center")?;
                 let h: [f32; 2] = crate::zone::nums(p("half")?, "half")?;
                 let y: [f32; 1] = crate::zone::nums(p("yaw")?, "yaw")?;
-                Answer::json(&crate::zone::check(&mk, p("id")?, c, h, y[0])?)
+                Answer::json(&crate::zone::check(mk, p("id")?, c, h, y[0])?)
             }
             "/api/gates/zone-new" => {
                 let a: [f32; 3] = crate::zone::nums(p("a")?, "a")?;
@@ -955,6 +992,9 @@ impl Api {
     }
 
     fn post(&self, r: &Req) -> Hr<Answer> {
+        if is_longshot_post(&r.path) {
+            self.require_longshot_mod()?;
+        }
         if (r.path == "/api/warp"
             || r.path == "/api/teleport"
             || r.path == "/api/game/spawn"
@@ -974,17 +1014,9 @@ impl Api {
                 let update: Option<PB> = body::opt_text(&j, "update")?.filter(|t| !t.is_empty()).map(PB::from);
                 let folders: Vec<PB> = texts(&j, "mods").into_iter().map(PB::from).collect();
                 let game_str: &str = body::opt_text(&j, "game")?.unwrap_or_default();
-                let modkit_opt: Option<&str> = body::opt_text(&j, "modkit")?;
                 let data_opt: Option<&str> = body::opt_text(&j, "data_dir")?;
-                if (modkit_opt.is_some() || data_opt.is_some()) && r.head("origin") != Some(own_origin(r).as_str()) {
+                if data_opt.is_some() && r.head("origin") != Some(own_origin(r).as_str()) {
                     return Err(Fail::deny("settings updates are accepted from this program's own page only"));
-                }
-                if let Some(mk) = modkit_opt {
-                    let t: &str = mk.trim();
-                    let v: Json = validate_path_field("modkit", t, "", "");
-                    if !t.is_empty() && v.get("ok").and_then(Json::as_bool) != Some(true) {
-                        return Err(Fail::bad(v.get("error").and_then(Json::as_str).unwrap_or("invalid modkit_dir")));
-                    }
                 }
                 if let Some(dd) = data_opt {
                     let t: &str = dd.trim();
@@ -999,10 +1031,6 @@ impl Api {
                 } else {
                     lock(&self.shown).as_ref().map(|s| s.lib.defs.len()).unwrap_or(0)
                 };
-                if let Some(mk) = modkit_opt {
-                    let t: &str = mk.trim();
-                    *lock(&self.modkit) = (!t.is_empty()).then(|| PB::from(t));
-                }
                 if let Some(dd) = data_opt {
                     let t: &str = dd.trim();
                     *lock(&self.data_dir) = (!t.is_empty()).then(|| PB::from(t));
@@ -1020,16 +1048,6 @@ impl Api {
             "/api/settings/paths" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
                     return Err(Fail::deny("settings updates are accepted from this program's own page only"));
-                }
-                if let Some(mk) = body::opt_text(&j, "modkit")? {
-                    let t: &str = mk.trim();
-                    if !t.is_empty() {
-                        let v: Json = validate_path_field("modkit", t, "", "");
-                        if v.get("ok").and_then(Json::as_bool) != Some(true) {
-                            return Err(Fail::bad(v.get("error").and_then(Json::as_str).unwrap_or("invalid modkit_dir")));
-                        }
-                    }
-                    *lock(&self.modkit) = (!t.is_empty()).then(|| PB::from(t));
                 }
                 if let Some(dd) = body::opt_text(&j, "data_dir")? {
                     let t: &str = dd.trim();
@@ -1288,34 +1306,6 @@ pub fn validate_path_field(field: &str, value: &str, game_ctx: &str, update_ctx:
             }
             val_res(field, true, false, &format!("Valid mod overlay(s): {}", names.join(", ")), "")
         }
-        "modkit" => {
-            if value.is_empty() {
-                return val_res(field, true, true, "Optional: standalone mode (no Enemy Rando modkit metadata).", "");
-            }
-            let p: &P = P::new(value);
-            if !p.is_dir() {
-                return val_res(field, false, false, "", &format!("Modkit folder does not exist or is not a directory: {value}"));
-            }
-            let data_d: PB = p.join("data");
-            if !data_d.is_dir() {
-                return val_res(field, false, false, "", "Missing data/ subfolder inside modkit folder (expected data/enemy_kinds.json, enemy_placements.json, gates.json, or goal-rules.json).");
-            }
-            let expected: [&str; 4] = ["enemy_kinds.json", "enemy_placements.json", "gates.json", "goal-rules.json"];
-            let mut found: Vec<&str> = Vec::new();
-            for f in expected {
-                let fp: PB = data_d.join(f);
-                if fp.is_file() {
-                    match std::fs::read_to_string(&fp).and_then(|s| ootrr_core::json::parse(&s).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e.to_string()))) {
-                        Ok(_) => found.push(f),
-                        Err(e) => return val_res(field, false, false, "", &format!("data/{f} is not valid JSON: {e}")),
-                    }
-                }
-            }
-            if found.is_empty() {
-                return val_res(field, false, false, "", "data/ folder has none of the expected modkit files (enemy_kinds.json, enemy_placements.json, gates.json, goal-rules.json).");
-            }
-            val_res(field, true, false, &format!("Found {} modkit file(s): {}", found.len(), found.join(", ")), "")
-        }
         "data_dir" => {
             if value.is_empty() {
                 return match crate::editor::data_dir(None) {
@@ -1464,7 +1454,10 @@ mod tests {
 
     #[test]
     fn a_warp_is_taken_only_from_a_request_that_names_this_program_as_its_origin() {
-        let a: Api = Api::new(false, false);
+        let d: PB = tools_dir("origin");
+        let bare: Api = Api::new(false, false);
+        assert_eq!(warp_post(&bare, "{}").0, 404);
+        let a: Api = Api::new(false, false).with_longshot_mod(Some(d.clone()));
         let post = |heads: &[(&str, &str)]| {
             let mut h: Vec<(&str, &str)> = vec![("content-type", "application/json")];
             h.extend_from_slice(heads);
@@ -1476,6 +1469,7 @@ mod tests {
         assert_eq!(post(&[("origin", "http://127.0.0.1:1")]).0, 403);
         let (st, t): (u16, String) = post(&[("origin", "http://127.0.0.1:47822")]);
         assert!(st == 409 && t.contains("isn't looking"), "{st} {t}");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
@@ -1488,7 +1482,7 @@ mod tests {
         assert!(probe("1", None) && probe("1", Some("http://127.0.0.1:47822")));
         assert!(!probe("", None) && !probe("0", None) && !probe("1", Some("https://evil.example")));
         let d: PB = tools_dir("probe");
-        let a: Api = Api::new(true, true).with_tools(Some(d.clone()));
+        let a: Api = Api::new(true, true).with_longshot_mod(Some(d.clone()));
         let state = || Json::obj().with("live", true.into()).with("pid", Json::Int(5));
         let mut j: Json = state();
         a.add_warp(&mut j, false);
@@ -1497,6 +1491,9 @@ mod tests {
         a.add_warp(&mut j, true);
         assert!(j.get("warp").is_some());
         assert_eq!(a.finder.asked(), 1);
+        let mut plain: Json = state();
+        Api::new(true, true).add_warp(&mut plain, true);
+        assert!(plain.get("warp").is_none());
         let mut off: Json = Json::obj().with("live", false.into());
         a.add_warp(&mut off, true);
         assert!(off.get("warp").is_none());
@@ -1516,16 +1513,20 @@ mod tests {
 
     #[test]
     fn a_warp_is_refused_with_its_reason_before_anything_is_read_or_run() {
-        let (st, t): (u16, String) = warp_post(&Api::new(false, false), "{}");
+        assert_eq!(warp_post(&Api::new(false, false), "{}").0, 404);
+        let empty: PB = std::env::temp_dir().join(format!("ootrr-devtools-api-empty-warp-{}", std::process::id()));
+        std::fs::create_dir_all(&empty).unwrap();
+        let (st, t): (u16, String) = warp_post(&Api::new(false, false).with_longshot_mod(Some(empty.clone())), "{}");
         assert!(st == 409 && t.contains("isn't looking for a running game"), "{st} {t}");
-        let (st, t): (u16, String) = warp_post(&Api::new(true, true), "{\"map\":\"A\",\"x\":1,\"y\":2,\"z\":3}");
+        let (st, t): (u16, String) = warp_post(&Api::new(true, true).with_longshot_mod(Some(empty.clone())), "{\"map\":\"A\",\"x\":1,\"y\":2,\"z\":3}");
         assert!(st == 409 && t.contains("warp needs the playtest tools folder"), "{st} {t}");
         let d: PB = tools_dir("refuse");
-        let a: Api = Api::new(true, true).with_tools(Some(d.clone()));
+        let a: Api = Api::new(true, true).with_longshot_mod(Some(d.clone()));
         for (b, why) in [("{\"x\":1,\"y\":2,\"z\":3}", "map"), ("{\"map\":\"A\",\"x\":\"1\",\"y\":2,\"z\":3}", "x must be a number"), ("{\"map\":\"A\",\"x\":1,\"y\":2}", "z must be a number"), ("{\"map\":\"--age\",\"x\":1,\"y\":2,\"z\":3}", "not a map name")] {
             let (st, t): (u16, String) = warp_post(&a, b);
             assert!(st == 400 && t.contains(why), "{b}: {st} {t}");
         }
+        let _ = std::fs::remove_dir_all(&empty);
         std::fs::remove_dir_all(&d).unwrap();
     }
 
@@ -1541,34 +1542,44 @@ mod tests {
     #[test]
     fn a_teleport_is_refused_with_its_reason_before_anything_is_run() {
         let own: Option<&str> = Some("http://127.0.0.1:47822");
-        assert_eq!(teleport_post(&Api::new(false, false), None, "{}").0, 403);
-        assert_eq!(teleport_post(&Api::new(false, false), Some("https://evil.example"), "{}").0, 403);
-        let (st, t): (u16, String) = teleport_post(&Api::new(false, false), own, "{}");
+        assert_eq!(teleport_post(&Api::new(false, false), own, "{}").0, 404);
+        let empty: PB = std::env::temp_dir().join(format!("ootrr-devtools-api-empty-tp-{}", std::process::id()));
+        std::fs::create_dir_all(&empty).unwrap();
+        let no_look: Api = Api::new(false, false).with_longshot_mod(Some(empty.clone()));
+        assert_eq!(teleport_post(&no_look, None, "{}").0, 403);
+        assert_eq!(teleport_post(&no_look, Some("https://evil.example"), "{}").0, 403);
+        let (st, t): (u16, String) = teleport_post(&no_look, own, "{}");
         assert!(st == 409 && t.contains("isn't looking for a running game"), "{st} {t}");
-        let (st, t): (u16, String) = teleport_post(&Api::new(true, true), own, "{\"map\":\"A\"}");
+        let (st, t): (u16, String) = teleport_post(&Api::new(true, true).with_longshot_mod(Some(empty.clone())), own, "{\"map\":\"A\"}");
         assert!(st == 409 && t.contains("warp needs the playtest tools folder"), "{st} {t}");
         let d: PB = tools_dir("teleport");
-        let a: Api = Api::new(true, true).with_tools(Some(d.clone()));
+        let a: Api = Api::new(true, true).with_longshot_mod(Some(d.clone()));
         for (b, why) in [("{}", "map"), ("{\"map\":\"--age\"}", "not a map name"), ("{\"map\":\"A b\"}", "not a map name")] {
             let (st, t): (u16, String) = teleport_post(&a, own, b);
             assert!(st == 400 && t.contains(why), "{b}: {st} {t}");
         }
         assert!(!a.warps.busy());
+        let _ = std::fs::remove_dir_all(&empty);
         std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]
     fn a_folder_without_the_tools_leaves_warping_off() {
         let d: PB = std::env::temp_dir().join(format!("ootrr-devtools-api-none-{}", std::process::id()));
-        assert!(Api::new(true, true).with_tools(Some(d)).tools.is_none());
+        std::fs::create_dir_all(&d).unwrap();
+        let api_none: Api = Api::new(true, true).with_longshot_mod(Some(d.clone()));
+        assert!(api_none.longshot_mod_on() && api_none.tools.is_none());
         let e: PB = tools_dir("some");
-        assert!(Api::new(true, true).with_tools(Some(e.clone())).tools.is_some());
+        let api_some: Api = Api::new(true, true).with_longshot_mod(Some(e.clone()));
+        assert!(api_some.longshot_mod_on() && api_some.tools.is_some());
+        let _ = std::fs::remove_dir_all(&d);
         std::fs::remove_dir_all(&e).unwrap();
     }
 
     #[test]
     fn a_warp_nobody_started_is_told_unknown_and_a_bad_id_is_refused() {
-        let a: Api = Api::new(false, false);
+        let d: PB = tools_dir("unknown");
+        let a: Api = Api::new(false, false).with_longshot_mod(Some(d.clone()));
         let get = |id: &str| {
             let mut r: Req = rq("GET", "/api/warp", &[], "");
             r.query = vec![("id".to_string(), id.to_string())];
@@ -1581,6 +1592,7 @@ mod tests {
         let id: u64 = a.warps.begin("A", [1.0, 2.0, 3.0]).unwrap();
         let (st, t): (u16, String) = get(&id.to_string());
         assert!(st == 200 && t.contains("\"state\":\"running\""), "{st} {t}");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
@@ -1600,8 +1612,8 @@ mod tests {
         let bare: Api = Api::new(false, false);
         let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
         let (st, t2): (u16, String) = post(&bare, &[own], "{}");
-        assert!(st == 409 && t2.contains("--modkit"), "{st} {t2}");
-        let a: Api = Api::new(false, false).with_modkit(Some(d.clone()));
+        assert!(st == 404 && t2.contains("--longshot-mod"), "{st} {t2}");
+        let a: Api = Api::new(false, false).with_longshot_mod(Some(d.clone()));
         let g: Answer = a.answer(&rq("GET", "/api/placements", &[], ""));
         let v: Json = ootrr_core::json::parse(&String::from_utf8(g.body).unwrap()).unwrap();
         let ver: &str = v.get("version").and_then(Json::as_str).unwrap();
@@ -1632,9 +1644,9 @@ mod tests {
         let bare: Api = Api::new(false, false);
         let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
         let (st, t2): (u16, String) = post(&bare, &[own], "{}");
-        assert!(st == 409 && t2.contains("--modkit"), "{st} {t2}");
-        assert_eq!(bare.answer(&rq("GET", "/api/gates", &[], "")).status, 409);
-        let a: Api = Api::new(false, false).with_modkit(Some(d.clone()));
+        assert!(st == 404 && t2.contains("--longshot-mod"), "{st} {t2}");
+        assert_eq!(bare.answer(&rq("GET", "/api/gates", &[], "")).status, 404);
+        let a: Api = Api::new(false, false).with_longshot_mod(Some(d.clone()));
         let g: Answer = a.answer(&rq("GET", "/api/gates", &[], ""));
         let v: Json = ootrr_core::json::parse(&String::from_utf8(g.body).unwrap()).unwrap();
         let ver: &str = v.get("version").and_then(Json::as_str).unwrap();
@@ -1667,8 +1679,8 @@ mod tests {
         };
         let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
         let (st, t2): (u16, String) = post(&Api::new(false, false), &[own]);
-        assert!(st == 409 && t2.contains("--modkit"), "{st} {t2}");
-        let a: Api = Api::new(false, false).with_modkit(Some(mk)).with_export_to(Some(t));
+        assert!(st == 404 && t2.contains("--longshot-mod"), "{st} {t2}");
+        let a: Api = Api::new(false, false).with_longshot_mod(Some(mk)).with_export_to(Some(t));
         for h in [vec![], vec![("origin", "https://evil.example")], vec![("origin", "http://127.0.0.1:1")]] {
             assert_eq!(post(&a, &h).0, 403, "{h:?}");
         }
@@ -1714,18 +1726,13 @@ mod tests {
     }
 
     #[test]
-    fn validate_path_fields_checks_modkit_and_data_dir() {
+    fn validate_path_fields_checks_data_dir() {
         let base: PB = std::env::temp_dir().join(format!("ootrr-val-paths-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
-        let mk: PB = base.join("modkit");
         let dd: PB = base.join("data");
-        std::fs::create_dir_all(mk.join("data")).unwrap();
         std::fs::create_dir_all(&dd).unwrap();
 
-        assert_eq!(validate_path_field("modkit", mk.to_str().unwrap(), "", "").get("ok").and_then(Json::as_bool), Some(false));
-        std::fs::write(mk.join("data/enemy_kinds.json"), "{}").unwrap();
-        assert_eq!(validate_path_field("modkit", mk.to_str().unwrap(), "", "").get("ok").and_then(Json::as_bool), Some(true));
-
+        assert_eq!(validate_path_field("modkit", dd.to_str().unwrap(), "", "").get("ok").and_then(Json::as_bool), Some(false));
         assert_eq!(validate_path_field("data_dir", dd.to_str().unwrap(), "", "").get("ok").and_then(Json::as_bool), Some(false));
         std::fs::write(dd.join("locations.json"), "{\"format\":1,\"locations\":[]}").unwrap();
         assert_eq!(validate_path_field("data_dir", dd.to_str().unwrap(), "", "").get("ok").and_then(Json::as_bool), Some(true));
@@ -1736,10 +1743,10 @@ mod tests {
     #[test]
     fn enemy_fills_routes_validate_and_serve_real_data() {
         let bare: Api = Api::new(false, false);
-        assert_eq!(bare.answer(&rq("GET", "/api/enemies/fills", &[], "")).status, 409);
+        assert_eq!(bare.answer(&rq("GET", "/api/enemies/fills", &[], "")).status, 404);
         let mut r409: Req = rq("GET", "/api/enemies/fill", &[], "");
         r409.query = vec![("index".into(), "0".into()), ("map".into(), "KokiriForest".into())];
-        assert_eq!(bare.answer(&r409).status, 409);
+        assert_eq!(bare.answer(&r409).status, 404);
 
         let d: PB = std::env::temp_dir().join(format!("ootrr-devtools-api-fills-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
@@ -1748,7 +1755,7 @@ mod tests {
         let tsv: &str = "extra/horde/KokiriForest/0001\tKokiriForest\t\tchild\tEnemy_Keese\t1.0\t2.0\t3.0\t0.0\t0.0\tair,2.0,6.0\n";
         std::fs::write(ex.join("0.tsv.zs"), ootrr_core::zs::compress_raw(tsv.as_bytes(), None).unwrap()).unwrap();
 
-        let a: Api = Api::new(false, false).with_modkit(Some(d.clone()));
+        let a: Api = Api::new(false, false).with_longshot_mod(Some(d.clone()));
         let sum: Answer = a.answer(&rq("GET", "/api/enemies/fills", &[], ""));
         assert_eq!(sum.status, 200);
         let body: Json = ootrr_core::json::parse(&String::from_utf8(sum.body).unwrap()).unwrap();
@@ -1795,25 +1802,29 @@ mod tests {
             (o.status, String::from_utf8(o.body).unwrap())
         };
         let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
-        assert_eq!(post(&Api::new(false, false), &[], "{}").0, 403);
-        assert_eq!(post(&Api::new(false, false), &[("origin", "https://evil.example")], "{}").0, 403);
-        assert_eq!(post(&Api::new(false, false), &[("origin", "http://127.0.0.1:1")], "{}").0, 403);
-        let no_ct: Answer = Api::new(false, false).answer(&rq("POST", "/api/silver/game", &[own, ("content-type", "text/plain")], "{}"));
+        assert_eq!(post(&Api::new(false, false), &[own], r#"{"op":"on"}"#).0, 404);
+        let empty: PB = std::env::temp_dir().join(format!("ootrr-devtools-api-empty-sv-{}", std::process::id()));
+        std::fs::create_dir_all(&empty).unwrap();
+        let no_look: Api = Api::new(false, false).with_longshot_mod(Some(empty.clone()));
+        assert_eq!(post(&no_look, &[], "{}").0, 403);
+        assert_eq!(post(&no_look, &[("origin", "https://evil.example")], "{}").0, 403);
+        assert_eq!(post(&no_look, &[("origin", "http://127.0.0.1:1")], "{}").0, 403);
+        let no_ct: Answer = no_look.answer(&rq("POST", "/api/silver/game", &[own, ("content-type", "text/plain")], "{}"));
         assert_eq!(no_ct.status, 415);
 
-        let (st, t): (u16, String) = post(&Api::new(false, false), &[own], r#"{"op":"on"}"#);
+        let (st, t): (u16, String) = post(&no_look, &[own], r#"{"op":"on"}"#);
         assert!(st == 409 && t.contains("isn't looking"), "{st} {t}");
-        let (st, t): (u16, String) = post(&Api::new(true, true), &[own], r#"{"op":"on"}"#);
+        let (st, t): (u16, String) = post(&Api::new(true, true).with_longshot_mod(Some(empty.clone())), &[own], r#"{"op":"on"}"#);
         assert!(st == 409 && t.contains(warp::NEEDS_TOOLS), "{st} {t}");
 
         let d: PB = tools_dir("silver-game");
-        let (st, t): (u16, String) = post(&Api::new(true, true).with_tools(Some(d.clone())), &[own], r#"{"op":"on"}"#);
+        let (st, t): (u16, String) = post(&Api::new(true, true).with_longshot_mod(Some(d.clone())), &[own], r#"{"op":"on"}"#);
         assert!(st == 409 && t.contains("ls4ctl.py"), "{st} {t}");
 
         let ctl: PB = warp::ls4ctl_of(&d);
         std::fs::create_dir_all(ctl.parent().unwrap()).unwrap();
         std::fs::write(&ctl, "x").unwrap();
-        let a: Api = Api::new(true, true).with_tools(Some(d.clone()));
+        let a: Api = Api::new(true, true).with_longshot_mod(Some(d.clone()));
         for bad in [
             r#"{}"#,
             r#"{"op":"bad"}"#,
@@ -1835,6 +1846,7 @@ mod tests {
         assert!(!t_busy.contains("a warp is already running"), "{st_busy} {t_busy}");
         a.warps.finish(warp_id, Some(0));
         assert!(!a.warps.busy());
+        let _ = std::fs::remove_dir_all(&empty);
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -1847,25 +1859,29 @@ mod tests {
             (o.status, String::from_utf8(o.body).unwrap())
         };
         let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
-        assert_eq!(post(&Api::new(false, false), &[], "{}").0, 403);
-        assert_eq!(post(&Api::new(false, false), &[("origin", "https://evil.example")], "{}").0, 403);
-        assert_eq!(post(&Api::new(false, false), &[("origin", "http://127.0.0.1:1")], "{}").0, 403);
-        let no_ct: Answer = Api::new(false, false).answer(&rq("POST", "/api/recolor/game", &[own, ("content-type", "text/plain")], "{}"));
+        assert_eq!(post(&Api::new(false, false), &[own], r#"{"op":"nearby"}"#).0, 404);
+        let empty: PB = std::env::temp_dir().join(format!("ootrr-devtools-api-empty-rc-{}", std::process::id()));
+        std::fs::create_dir_all(&empty).unwrap();
+        let no_look: Api = Api::new(false, false).with_longshot_mod(Some(empty.clone()));
+        assert_eq!(post(&no_look, &[], "{}").0, 403);
+        assert_eq!(post(&no_look, &[("origin", "https://evil.example")], "{}").0, 403);
+        assert_eq!(post(&no_look, &[("origin", "http://127.0.0.1:1")], "{}").0, 403);
+        let no_ct: Answer = no_look.answer(&rq("POST", "/api/recolor/game", &[own, ("content-type", "text/plain")], "{}"));
         assert_eq!(no_ct.status, 415);
 
-        let (st, t): (u16, String) = post(&Api::new(false, false), &[own], r#"{"op":"nearby"}"#);
+        let (st, t): (u16, String) = post(&no_look, &[own], r#"{"op":"nearby"}"#);
         assert!(st == 409 && t.contains("isn't looking"), "{st} {t}");
-        let (st, t): (u16, String) = post(&Api::new(true, true), &[own], r#"{"op":"nearby"}"#);
+        let (st, t): (u16, String) = post(&Api::new(true, true).with_longshot_mod(Some(empty.clone())), &[own], r#"{"op":"nearby"}"#);
         assert!(st == 409 && t.contains(warp::NEEDS_TOOLS), "{st} {t}");
 
         let d: PB = tools_dir("recolor-game");
-        let (st, t): (u16, String) = post(&Api::new(true, true).with_tools(Some(d.clone())), &[own], r#"{"op":"nearby"}"#);
+        let (st, t): (u16, String) = post(&Api::new(true, true).with_longshot_mod(Some(d.clone())), &[own], r#"{"op":"nearby"}"#);
         assert!(st == 409 && t.contains("ls4ctl.py"), "{st} {t}");
 
         let ctl: PB = warp::ls4ctl_of(&d);
         std::fs::create_dir_all(ctl.parent().unwrap()).unwrap();
         std::fs::write(&ctl, "x").unwrap();
-        let a: Api = Api::new(true, true).with_tools(Some(d.clone()));
+        let a: Api = Api::new(true, true).with_longshot_mod(Some(d.clone()));
         for bad in [
             r#"{}"#,
             r#"{"op":"bad"}"#,
@@ -1875,33 +1891,28 @@ mod tests {
         ] {
             assert_eq!(post(&a, &[own], bad).0, 400, "{bad}");
         }
+        let _ = std::fs::remove_dir_all(&empty);
         let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
     fn silver_targets_returns_gates_offline_and_chest_hashes_as_decimal_strings() {
-        let bare: Api = Api::new(false, false);
-        assert_eq!(bare.answer(&rq("GET", "/api/silver/targets", &[], "")).status, 400);
-        let mut bad: Req = rq("GET", "/api/silver/targets", &[], "");
-        bad.query = vec![("map".into(), "--age".into())];
-        assert_eq!(bare.answer(&bad).status, 400);
-
-        let mut req: Req = rq("GET", "/api/silver/targets", &[], "");
-        req.query = vec![("map".into(), "KokiriForest_Child".into())];
-        let off: Answer = bare.answer(&req);
-        assert_eq!(off.status, 200);
-        let off_j: Json = ootrr_core::json::parse(&String::from_utf8(off.body).unwrap()).unwrap();
-        assert_eq!(off_j.get("game_open").and_then(Json::as_bool), Some(false));
-        assert_eq!(off_j.get("why").and_then(Json::as_str), Some("no game folder is open"));
-        assert_eq!(off_j.get("gates").and_then(Json::as_obj).map(<[(String, Json)]>::len), Some(0));
-        assert_eq!(off_j.get("chests").and_then(Json::as_arr).map(<[Json]>::len), Some(0));
-
         let mk: PB = std::env::temp_dir().join(format!("ootrr-devtools-api-silver-targets-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&mk);
         std::fs::create_dir_all(mk.join("data")).unwrap();
         let gates_json: &str = "{\n \"extra/gate_06\": {\n  \"map\": \"KokiriForest\",\n  \"barrier\": {\n   \"map\": \"KokiriForest_Child\"\n  }\n },\n \"extra/gate_adult\": {\n  \"map\": \"KokiriForest\",\n  \"barrier\": {\n   \"map\": \"KokiriForest_Adult\"\n  }\n },\n \"extra/gate_other\": {\n  \"map\": \"WaterTemple\"\n }\n}\n";
         std::fs::write(crate::gates::path(&mk), gates_json).unwrap();
-        let with_mk: Api = Api::new(false, false).with_modkit(Some(mk.clone()));
+        let bare: Api = Api::new(false, false);
+        let mut req: Req = rq("GET", "/api/silver/targets", &[], "");
+        req.query = vec![("map".into(), "KokiriForest_Child".into())];
+        assert_eq!(bare.answer(&req).status, 404);
+
+        let with_mk: Api = Api::new(false, false).with_longshot_mod(Some(mk.clone()));
+        assert_eq!(with_mk.answer(&rq("GET", "/api/silver/targets", &[], "")).status, 400);
+        let mut bad: Req = rq("GET", "/api/silver/targets", &[], "");
+        bad.query = vec![("map".into(), "--age".into())];
+        assert_eq!(with_mk.answer(&bad).status, 400);
+
         let got_mk: Answer = with_mk.answer(&req);
         assert_eq!(got_mk.status, 200);
         let mk_j: Json = ootrr_core::json::parse(&String::from_utf8(got_mk.body).unwrap()).unwrap();
@@ -1910,6 +1921,8 @@ mod tests {
         assert!(gs.get("extra/gate_adult").is_none());
         assert!(gs.get("extra/gate_other").is_none());
         assert_eq!(mk_j.get("game_open").and_then(Json::as_bool), Some(false));
+        assert_eq!(mk_j.get("why").and_then(Json::as_str), Some("no game folder is open"));
+        assert_eq!(mk_j.get("chests").and_then(Json::as_arr).map(<[Json]>::len), Some(0));
 
         let Some(root): Option<std::ffi::OsString> = std::env::var_os(crate::opts::ENV).filter(|r| !r.is_empty()) else {
             let _ = std::fs::remove_dir_all(&mk);
@@ -1948,7 +1961,29 @@ mod tests {
         assert!(one(r#"{"at":[1,"a",3]}"#).unwrap_err().msg.contains("finite numbers"));
         assert!(one(r#"{"at":[1,2,3],"pos":[1,2,3]}"#).is_err());
         assert!(one(r#"{"x":1}"#).unwrap_err().msg.contains("y must be a number"));
-        let r: Answer = Api::new(false, false).answer(&rq("POST", "/api/game/spawn", &[("content-type", "application/json"), ("origin", "http://127.0.0.1:47822")], r#"{"kind":"Enemy_Skulltula_Gold","at":[1,2,3]}"#));
-        assert_eq!(r.status, 409);
+        let d: PB = tools_dir("spawn-spot");
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        let bare: Answer = Api::new(false, false).answer(&rq("POST", "/api/game/spawn", &[("content-type", "application/json"), own], r#"{"kind":"Enemy_Skulltula_Gold","at":[1,2,3]}"#));
+        assert_eq!(bare.status, 404);
+        let enabled: Answer = Api::new(false, false).with_longshot_mod(Some(d.clone())).answer(&rq("POST", "/api/game/spawn", &[("content-type", "application/json"), own], r#"{"kind":"Enemy_Skulltula_Gold","at":[1,2,3]}"#));
+        assert_eq!(enabled.status, 409);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn longshot_mod_gate_hides_modkit_and_wip_routes_by_default() {
+        let a: Api = Api::new(true, true);
+        let info: Json = a.info();
+        assert_eq!(info.get("longshot_mod").and_then(Json::as_bool), Some(false));
+        assert!(info.get("modkit_path").is_none());
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        for path in ["/api/gs/state", "/api/silver/targets", "/api/silver-rooms", "/api/gates", "/api/placements", "/api/enemies/fills"] {
+            assert_eq!(a.answer(&rq("GET", path, &[], "")).status, 404, "{path}");
+        }
+        for path in ["/api/recolor/game", "/api/silver/game", "/api/placements/edit", "/api/gates/edit", "/api/warp", "/api/teleport", "/api/game/spawn", "/api/gs/save"] {
+            assert_eq!(a.answer(&rq("POST", path, &[("content-type", "application/json"), own], "{}")).status, 404, "{path}");
+        }
+        assert_ne!(a.answer(&rq("GET", "/api/tables/summary", &[], "")).status, 404);
+        assert_ne!(a.answer(&rq("GET", "/api/logic-win/pool", &[], "")).status, 404);
     }
 }

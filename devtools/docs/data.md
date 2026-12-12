@@ -1,6 +1,6 @@
 # Data Tab (Enemy Tables, Kill Tracker & Checks)
 
-Fast, filterable, sortable tables computed live from `romfs` + `--mod` (`devtools/src/tables.rs`, `GET /api/tables/summary`), optionally enriched with Enemy Rando tracking metadata when `--modkit <dir>` is passed.
+Fast, filterable, sortable tables computed live from `romfs` + `--mod` (`devtools/src/tables.rs`, `GET /api/tables/summary`), using `--data` by default and optionally enriched with `--longshot-mod <dir>` metadata.
 
 ## Sub-Tabs
 
@@ -10,8 +10,8 @@ Fast, filterable, sortable tables computed live from `romfs` + `--mod` (`devtool
 - **Gates & AiGroups:** Enemy-linked logic groups and gates with gate goal/swap status, enemy counts, and links to **`Graph`** and **`Map`**.
 - **Checks:** All randomizer checks from `/api/search` (name, area, maps) with direct links to **`Map`** and **`Logic`** (Dependency Tree).
 
-## Standalone vs `--modkit` Mode
+## Standalone vs `--longshot-mod` Mode
 
 The source pills on the right of the toolbar show which data layers are active:
-- **Standalone (no `--modkit`):** Works out of the box from `romfs` + `ootrr` repo data alone, computing counts, placements, packs, and `AiGroups` live.
-- **With `--modkit <dir>`:** Automatically reads `modkit/data/{enemy_kinds,enemy_placements,gates,goal-rules}.json` to apply the exact Enemy Rando goal rules, `needs fixing:` statuses, difficulty ranks, `dies_by_*` kill matrix, and placement exceptions.
+- **Standalone (no `--longshot-mod`):** Works out of the box from `romfs` + `ootrr` repo `data/` alone, computing counts, placements, packs, and `AiGroups` live.
+- **With `--longshot-mod <dir>`:** Reads `<dir>/data/{enemy_kinds,enemy_placements,gates,goal-rules}.json` to apply custom goal rules, `needs fixing:` statuses, difficulty ranks, `dies_by_*` kill matrix, and placement exceptions.

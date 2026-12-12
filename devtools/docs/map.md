@@ -28,7 +28,7 @@ Map controls live in a single top ribbon directly under the main tabs so switchi
 
 When a game is running (and `--no-live` is not set), `/api/live` polls once per second via `randomizer/mem` to show Link's live position, heading arrow, and collected checks (and auto-cuts height at Link's floor when *Follow Link* is enabled).
 
-With `--playtest <dir>` (or `OOTRR_PLAYTEST_DIR`) pointing to playtest bridge scripts:
+With `--longshot-mod <dir>` pointing to the Longshot modkit folder:
 - **Warp here** (on a clicked Ground card): validates walkable ground via `spot` rules and sends `POST /api/warp` (origin-checked, user-owned game only).
 - **Teleport to map** (top viewport bar): sends `POST /api/teleport` to jump to the open map's default entrance.
 

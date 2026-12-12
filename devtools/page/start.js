@@ -1,9 +1,21 @@
 "use strict";
+function applyLongshotGate(on) {
+  window.LONGSHOT_MOD = !!on;
+  for (const id of ["tab-recolor", "em-btn", "gs-btn", "sv-btn"]) {
+    const node = $(id);
+    if (node) node.style.display = window.LONGSHOT_MOD ? "" : "none";
+  }
+  if (!window.LONGSHOT_MOD && window.DevTools && window.DevTools.currentTab() === "recolor") {
+    window.DevTools.switchTab("map");
+  }
+}
 async function begin() {
   const info = await get("/api/info");
+  applyLongshotGate(info.longshot_mod);
   showGame(info);
   if (!HOSTED) { L.on = info.live; L.off = !info.live; }
   showLive();
+  teleportShow();
   if (!info.open) { if (!new URLSearchParams(location.hash.slice(1)).has("ltab")) ltabShow("settings"); for (const k of ["maps", "dfilters", "mods"]) $(k).textContent = "no game is open"; $("source").textContent = `OOTRR ${info.commit || "(commit not known)"}`; status(); return; }
   if (!await loadMaps()) return;
   const j = await get("/api/search");

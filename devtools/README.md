@@ -11,15 +11,18 @@ cargo build --release -p ootrr-devtools
 # Run against an extracted romfs (standalone)
 target/release/ootrr-devtools <romfs_dir>
 
-# Run with a mod overlay, optional modkit metadata, and an explicit Logic Editor data folder
-target/release/ootrr-devtools <romfs_dir> --mod <mod_dir> --modkit <modkit_dir> --data <ootrr_data_dir> --port 47840 --no-browser
+# Run with a mod overlay and an explicit Logic Editor data folder
+target/release/ootrr-devtools <romfs_dir> --mod <mod_dir> --data <ootrr_data_dir> --port 47840 --no-browser
+
+# Also enable WIP Longshot / modkit tools (Enemies, Skulltulas, Silver, Recolor, Warp/Teleport/Spawn)
+target/release/ootrr-devtools <romfs_dir> --longshot-mod <longshot_mod_dir> --port 47840 --no-browser
 ```
 
 - Set `OOTRR_ROMFS` to omit `<romfs_dir>` from the command line.
 - Set `--data <dir>` (or `OOTRR_DATA_DIR`) to point the Logic Editor at any worktree's `data/` folder without rebuilding `ootrr-devtools`.
 - Runs locally on `127.0.0.1` (default port `47822`, configurable with `--port`).
 - Passing `--no-live` disables polling for a running game process.
-- All game files and `--mod` folders are **read-only**. There are three write endpoints, all taken only from this program's own page (the request's `Origin` must be this server): the Logic Editor (`POST /api/editor/apply`), allow-listed to the five catalog JSONs under `data/`, the placement editor (`POST /api/placements/edit`), which writes only `<modkit>/data/enemy_placements.json`, and the gate editor (`POST /api/gates/edit`), which writes only `<modkit>/data/gates.json`.
+- All game files and `--mod` folders are **read-only**. Core Logic writes go through `POST /api/editor/apply` and `POST /api/logic-win/save` (origin-checked, targeting `--data`). When `--longshot-mod <dir>` is passed, additional modkit editors (`POST /api/placements/edit`, `POST /api/gates/edit`, `POST /api/silver-rooms`, `POST /api/gs/save`) become active against `<dir>/data/`.
 
 ## Tabs & Guides
 
@@ -37,7 +40,7 @@ All six tabs share a stationary top navigation bar, keep the browser address-bar
 
 ## Live JSON Endpoints (`http://127.0.0.1:47840`, `ootrr-devtools`)
 
-(Parsed live on demand from `romfs`, active `--mod`, and `--modkit`, with no stale derived files.)
+(Parsed live on demand from `romfs`, active `--mod`, and optional `--longshot-mod`, with no stale derived files.)
 
 - `GET /api/graph/ai?kind=<ActorKind>[&mod=none]`: Full parsed `.ainb` node/wire/param graphs for every AI brain, action, and module inside an actor's `.pack.zs`. Use it to inspect or diff an enemy's behavior tree when fixing broken AI, attacks, aggro, or death triggers.
 - `GET /api/graph/pack?kind=<ActorKind>`: Complete inventory of `Pack/Actor/<Kind>.pack.zs` for any of the 8,373 actors (not just enemies), with file types, sizes, flattened `.bgyml` fields on modded packs, and changed/added/removed diff vs vanilla. Use it to see what files an actor depends on or verify what a mod actually changed inside a pack.
@@ -50,7 +53,7 @@ All six tabs share a stationary top navigation bar, keep the browser address-bar
 - `POST /api/placements/edit`: Adds, changes or deletes one placement record: `{"op":"add","version":V,"record":{...}}` (no `id` and the server picks one), `{"op":"update","id":ID,"version":V,"rev":R,"record":{fields to set},"unset":[fields to drop]}`, `{"op":"delete","id":ID,"version":V,"rev":R}`. Only the touched record's bytes change, and every other record and its `notes` stay byte-identical, written via a temp file rename. When the file changed on disk since `version`, the edit is made again on the new file if the touched record's `rev` still matches, else refused (409). The reply is `{op, id, record (as saved, null after a delete), rev, version, changed, reapplied}`.
 - `GET /api/gates[?map=<MapName>]`: The records of `<modkit>/data/gates.json` (an object keyed by gate id: `{"version","gates":{id:record},"revs":{id:rev}}`, where `?map=` matches the record's `map` exactly).
 - `POST /api/gates/edit`: Adds, changes or deletes one custom gate (an id starting `extra/gate_`, with any other id refused as 400). Same body, origin check, changed-on-disk rule, byte-identical untouched records, temp file and reply as the placement edit, with the id kept apart from the record: `{"op":"add","version":V,"id":"extra/gate_NN"(optional: the next free number),"record":{...}}`, `{"op":"update","id":ID,"version":V,"rev":R,"record":{fields to set},"unset":[...]}`, `{"op":"delete","id":ID,"version":V,"rev":R}`. Both file kinds go through `records.rs`.
-- `GET /api/gates/zone-check?id=<extra/gate_NN>&center=<x>,<z>&half=<w>,<d>&yaw=<radians>`: Read only. Answers whether a trigger zone (not yet saved, or saved) could fire from the wrong side of its gate's walls, by the randomizer's own rule (`difficulty::gates::zone_room`, the same code `area_box` uses): the guard side is the side of each saved wall where the gate's first guard stands (the placement with `"gate": id` that sorts first by id), and the zone's nearest corner must stay `INSET` (3.5) clear of every wall line. Reply `{id, inset, level: "ok"|"warn", guard: {id, pos}|null, walls: [{wall, room, near, across}], text}`. `room` is the corner's distance from the wall line on the guard side (negative: across it). A gate with no guard answers `warn` with `guard: null`. 404 for an unknown gate, 422 for a wall that is not two points, 409 without `--modkit`.
+- `GET /api/gates/zone-check?id=<extra/gate_NN>&center=<x>,<z>&half=<w>,<d>&yaw=<radians>`: Read only. Answers whether a trigger zone (not yet saved, or saved) could fire from the wrong side of its gate's walls, by the randomizer's own rule (`difficulty::gates::zone_room`, the same code `area_box` uses): the guard side is the side of each saved wall where the gate's first guard stands (the placement with `"gate": id` that sorts first by id), and the zone's nearest corner must stay `INSET` (3.5) clear of every wall line. Reply `{id, inset, level: "ok"|"warn", guard: {id, pos}|null, walls: [{wall, room, near, across}], text}`. `room` is the corner's distance from the wall line on the guard side (negative: across it). A gate with no guard answers `warn` with `guard: null`. 404 without `--longshot-mod` or for an unknown gate, 422 for a wall that is not two points.
 - `GET /api/gates/zone-new?a=<x>,<y>,<z>&b=<x>,<y>,<z>&spot=<x>,<y>,<z>`: Read only. The trigger zone of a new gate by the randomizer's own rule (`difficulty::gates::area_box`, radius 10, as the 21 built-in gates got theirs): the wall from `a` to `b`, the guard side the side `spot` is on. Reply `{zone: {center: [x, y, z], half: [w, d], height, yaw: 0}, radius, room, level: "ok"|"warn", text}`. The zone's floor y is the spot's y minus 1, as in `area_at`. 400 for two ends under 0.1 apart or a spot on the wall's line. A gate's `barrier.spot` (the clicked guard side) stands in for a guard in `zone-check` while the gate has none.
 - `GET /api/tables/summary`: Combined live view of Enemy Kinds, Kill Tracker, Placements, and Gates/AiGroups merged from `romfs`, `--mod`, and `modkit/data/`. Use it for quick programmatic queries across all enemy-rando state at once.
 

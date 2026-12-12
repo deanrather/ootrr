@@ -10,7 +10,6 @@ function showGame(info) {
   const initGame = info.game_path || localStorage.getItem("game") || "";
   const initUpdate = info.update_path || localStorage.getItem("update") || "";
   const initMods = (info.mod_paths && info.mod_paths.length ? info.mod_paths.join(";") : "") || localStorage.getItem("mods") || "";
-  const initModkit = info.modkit_path || localStorage.getItem("modkit") || "";
   const initData = info.data_dir || localStorage.getItem("data_dir") || "";
 
   const fields = {};
@@ -119,13 +118,6 @@ function showGame(info) {
     desc: "One or more built mod overlays (separated by ;) for live Map and Graph diff comparisons.",
     expect: "A built mod folder containing romfs/, a folder named romfs, or a folder with stage/<mod>/romfs."
   });
-  const sModkit = makeField({
-    key: "modkit", label: "Enemy Rando Modkit folder (modkit_dir, optional)", init: initModkit, optional: true,
-    pickFolder: true,
-    folderTitle: "Choose modkit folder",
-    desc: "Optional Enemy Rando modkit metadata that enriches the Data tab (Enemy Kinds, Kill Tracker, Placements, and Gates & AiGroups).",
-    expect: "Folder containing data/ with enemy_kinds.json, enemy_placements.json, gates.json, or goal-rules.json."
-  });
   const sData = makeField({
     key: "data_dir", label: "Logic Editor data folder (ootrr_data_dir)", init: initData, optional: true,
     pickFolder: true,
@@ -141,13 +133,11 @@ function showGame(info) {
       const gVal = fields.game.inp.value.trim();
       const uVal = fields.update.inp.value.trim();
       const mVal = fields.mods.inp.value.trim();
-      const mkVal = fields.modkit.inp.value.trim();
       const ddVal = fields.data_dir.inp.value.trim();
       const checks = await Promise.all([
         fields.game.validate(),
         fields.update.validate(),
         fields.mods.validate(),
-        fields.modkit.validate(),
         fields.data_dir.validate()
       ]);
       if (checks.some(c => !c.ok)) {
@@ -155,14 +145,13 @@ function showGame(info) {
         why.textContent = "Fix the highlighted path error(s) above before applying.";
         return;
       }
-      await openGame(gVal, uVal, mVal.split(";").map(m => m.trim()).filter(Boolean), mkVal, ddVal);
+      await openGame(gVal, uVal, mVal.split(";").map(m => m.trim()).filter(Boolean), ddVal);
       localStorage.setItem("game", gVal);
       localStorage.setItem("update", uVal);
       localStorage.setItem("mods", mVal);
-      localStorage.setItem("modkit", mkVal);
       localStorage.setItem("data_dir", ddVal);
       why.className = "set-okmsg";
-      why.textContent = "Applied game, mod, modkit, and data paths.";
+      why.textContent = "Applied game, mod, and data paths.";
       if (window.DataStudio && window.DataStudio.reload) window.DataStudio.reload();
       if (window.LogicEditor && window.LogicEditor.reload) window.LogicEditor.reload();
       await begin();
@@ -174,21 +163,19 @@ function showGame(info) {
 
   const applyExtraOnly = async () => {
     why.className = "soft";
-    why.textContent = "Applying modkit and data paths...";
+    why.textContent = "Applying data path...";
     try {
-      const mkVal = fields.modkit.inp.value.trim();
       const ddVal = fields.data_dir.inp.value.trim();
-      const [r1, r2] = await Promise.all([fields.modkit.validate(), fields.data_dir.validate()]);
-      if (!r1.ok || !r2.ok) {
+      const res = await fields.data_dir.validate();
+      if (!res.ok) {
         why.className = "set-err";
-        why.textContent = "Fix the modkit or data folder error(s) above before saving.";
+        why.textContent = "Fix the data folder error above before saving.";
         return;
       }
-      await saveExtraPaths(mkVal, ddVal);
-      localStorage.setItem("modkit", mkVal);
+      await saveExtraPaths(ddVal);
       localStorage.setItem("data_dir", ddVal);
       why.className = "set-okmsg";
-      why.textContent = "Saved modkit_dir and ootrr_data_dir.";
+      why.textContent = "Saved ootrr_data_dir.";
       if (window.DataStudio && window.DataStudio.reload) window.DataStudio.reload();
       if (window.LogicEditor && window.LogicEditor.reload) window.LogicEditor.reload();
       if (window.mapview && window.mapview.S && window.mapview.S.map && window.mapview.refreshMapActors) {
@@ -201,16 +188,15 @@ function showGame(info) {
   };
 
   box.replaceChildren(
-    para(info.open ? `Currently open: ${info.game}` : "Configure game files, optional overlays/modkit, and the Logic Editor data/ folder.", "soft"),
-    sGame, sUpdate, sMods, sModkit, sData,
-    el("div", { className: "row" }, button("Open / Apply All", applyAll), button("Apply Modkit & Data Only", applyExtraOnly)),
+    para(info.open ? `Currently open: ${info.game}` : "Configure game files, optional mod overlays, and the Logic Editor data/ folder.", "soft"),
+    sGame, sUpdate, sMods, sData,
+    el("div", { className: "row" }, button("Open / Apply All", applyAll), button("Apply Data Folder Only", applyExtraOnly)),
     why
   );
 
   if (initGame) fields.game.validate();
   if (initUpdate) fields.update.validate();
   if (initMods) fields.mods.validate();
-  if (initModkit) fields.modkit.validate();
   fields.data_dir.validate();
 }
 

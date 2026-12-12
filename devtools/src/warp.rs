@@ -11,7 +11,6 @@ use ootrr_core::json::{self, Json};
 
 use crate::mat::V3;
 
-pub const ENV: &str = "OOTRR_PLAYTEST_DIR";
 pub const NEEDS_TOOLS: &str = "warp needs the playtest tools folder";
 const GOTO: [&str; 3] = ["tools", "panel", "goto.py"];
 const ATTACH: [&str; 3] = ["tools", "game", "attach.py"];

@@ -476,7 +476,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
     <button id="tab-data">Data</button>
     <button id="tab-flags">Flags</button>
     <button id="tab-logic">Logic</button>
-    <button id="tab-recolor">Recolor</button>
+    <button id="tab-recolor" style="display:none">Recolor</button>
     <button id="tab-settings">Settings</button>
   </div>
 
@@ -490,10 +490,10 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
       <button data-pop="pop-view">View ▾</button>
       <span id="modbox" style="display:none"><button data-pop="pop-mods">Mods ▾</button></span>
       <button data-pop="pop-audit">Audit ▾</button>
-      <button id="em-btn" title="Show every enemy placement of this map as a dot, coloured by where it came from">Enemies</button>
-      <button id="gs-btn" title="Gold Skulltula pool editor: add custom spots to each area's pool, test them in game and save them to gs_positions.json">Skulltulas <span id="gs-badge">GS</span></button>
+      <button id="em-btn" style="display:none" title="Show every enemy placement of this map as a dot, coloured by where it came from">Enemies</button>
+      <button id="gs-btn" style="display:none" title="Gold Skulltula pool editor: add custom spots to each area's pool, test them in game and save them to gs_positions.json">Skulltulas <span id="gs-badge">GS</span></button>
       <button id="lw-btn" title="Floating logic rule editor for whatever you select on the map">Logic</button>
-      <button id="sv-btn" title="Silver rupee room editor: capture 5 rupee spots and timer switch via Longshot 4 and save to silver_rupee_rooms.json">Silver <span id="sv-badge">SV</span></button>
+      <button id="sv-btn" style="display:none" title="Silver rupee room editor: capture 5 rupee spots and timer switch via Longshot 4 and save to silver_rupee_rooms.json">Silver <span id="sv-badge">SV</span></button>
       <span id="notebox" style="display:none"><button data-pop="pop-notes" id="notesum">Notes (0)</button></span>
       <span id="msel-bar">
         <span id="msel-cnt" class="dt-pill mod">0 selected</span>
@@ -545,7 +545,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
     <div id="map-main">
     <div id="view">
       <canvas id="gl" tabindex="0"></canvas><canvas id="labels"></canvas>
-      <div id="bar"><button id="orbit">Orbit</button><button id="fly">Fly</button><button id="top">Top down</button><button id="reset">Start view</button><button id="link">Copy link</button><button id="campos" title="Copies where the camera is, not the point it turns round">Copy camera position</button><button id="teleport" class="teleportbtn" disabled title="no running game is connected">Teleport to map</button><select id="label" title="What the names in the map say. Dim: that actor has no such name, so the game's is shown."></select><button id="helpbtn" title="Mouse and keyboard help">?</button></div>
+      <div id="bar"><button id="orbit">Orbit</button><button id="fly">Fly</button><button id="top">Top down</button><button id="reset">Start view</button><button id="link">Copy link</button><button id="campos" title="Copies where the camera is, not the point it turns round">Copy camera position</button><button id="teleport" class="teleportbtn" style="display:none" disabled title="no running game is connected">Teleport to map</button><select id="label" title="What the names in the map say. Dim: that actor has no such name, so the game's is shown."></select><button id="helpbtn" title="Mouse and keyboard help">?</button></div>
       <div id="help">Orbit: drag turns, right drag or Shift+drag slides, wheel zooms.<br>Fly: drag looks, wheel moves on.<br>W A S D and Q E move in both, Shift is faster. F changes mode, T is top down, R resets.<br>Click an actor to inspect; <b>Shift+Click</b> multiple actors (e.g. pots) to batch-name them in the Logic tab.</div>
       <div id="none"></div><div id="sheet"></div><div id="card"></div><div id="status">connecting...</div><div id="toast"></div>
       <div id="logic-win"></div>

@@ -61,7 +61,8 @@ async function poll(first = false) {
   if (!L.on || L.busy) return;
   L.busy = true;
   try {
-    const j = await liveGet(!HOSTED && S.map && L.now ? "/api/live?probe=1" : $("warpbox") && $("card").style.display !== "none" && !HOSTED ? "/api/live?probe=1" : "/api/live");
+    const wantProbe = window.LONGSHOT_MOD && !HOSTED && ((S.map && L.now) || ($("warpbox") && $("card").style.display !== "none"));
+    const j = await liveGet(wantProbe ? "/api/live?probe=1" : "/api/live");
     L.now = j.live ? j : null; L.why = j.why || "";
     if (j.live) {
       const before = S.foundChecks ? S.foundChecks.size : -1;
@@ -118,11 +119,12 @@ function teleportWhy() {
   return "";
 }
 function teleportShow() {
+  const show = !HOSTED && !!window.LONGSHOT_MOD;
   const why = teleportWhy();
   for (const b of document.querySelectorAll(".teleportbtn")) {
     b.disabled = !!why;
     b.title = why || "Sends the running game to the start of this map, with no position";
-    b.style.display = HOSTED ? "none" : "";
+    b.style.display = show ? "" : "none";
   }
 }
 function warpShow() {

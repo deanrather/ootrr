@@ -924,7 +924,7 @@ mod tests {
         let d: PB = tmp("http");
         fs::write(d.join(CLASSES), CLASS_TEXT).unwrap();
         fs::write(d.join(POSITIONS), LEGACY).unwrap();
-        let a: crate::api::Api = crate::api::Api::new(false, false).with_data_dir(Some(d.clone()));
+        let a: crate::api::Api = crate::api::Api::new(false, false).with_longshot_mod(Some(d.clone())).with_data_dir(Some(d.clone()));
         let (st, j): (u16, Json) = ask(&a, rq("GET", "/api/gs/state", &[], false, ""));
         assert_eq!(st, 200, "{j}");
         assert_eq!(j.get("classes").and_then(Json::as_arr).map(<[Json]>::len), Some(5));

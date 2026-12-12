@@ -141,6 +141,7 @@
 
   function switchTab(tab, opts) {
     opts = opts || {};
+    if (tab === "recolor" && window.LONGSHOT_MOD === false) tab = "map";
     currentTab = tab;
     closeMapPops();
     const tabs = ["map", "graph", "data", "flags", "logic", "recolor", "settings"];
@@ -294,6 +295,7 @@
   }
 
   function openRecolor(kind) {
+    if (!window.LONGSHOT_MOD) return;
     switchTab("recolor", { push: true, skipOpen: true });
     if (window.RecolorStudio) window.RecolorStudio.open(kind ? { kind } : {});
   }

@@ -1421,10 +1421,10 @@ mod tests {
         };
 
         let no_mk: crate::api::Api = crate::api::Api::new(false, false);
-        assert_eq!(ask_http(&no_mk, rq("GET", "/api/silver-rooms", false, "", "")).0, 409);
+        assert_eq!(ask_http(&no_mk, rq("GET", "/api/silver-rooms", false, "", "")).0, 404);
 
         let d: PB = tmp_dir("http", Some(&doc_text(&[SAMPLE_B], "\n")), r#"{"extra/g":{"map":"ForestTemple"}}"#);
-        let api: crate::api::Api = crate::api::Api::new(false, false).with_modkit(Some(d.clone()));
+        let api: crate::api::Api = crate::api::Api::new(false, false).with_longshot_mod(Some(d.clone()));
         assert_eq!(ask_http(&api, rq("POST", "/api/silver-rooms", true, "text/plain", "{}")).0, 415);
         assert_eq!(ask_http(&api, rq("POST", "/api/silver-rooms", false, "application/json", "{}")).0, 403);
 
