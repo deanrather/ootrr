@@ -829,11 +829,11 @@ pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, p: &Pa
     arena::stage(rf, late, work, p)?;
     crate::story_skip::stage_late_file(rf, late, work, crate::chest_slot::LIST, |raw| {
         let raw: Vec<u8> = add_flag(raw, p)?;
-        if !barinade {
-            return Ok(raw);
-        }
         let mut y: Byml = Byml::parse(&raw)?;
-        add_barinade_flags(&mut y)?;
+        if barinade {
+            add_barinade_flags(&mut y)?;
+        }
+        crate::start_defaults::apply(&mut y, &crate::boss_kills::moved_edits(&arena::moved(p)))?;
         y.write()
     })
 }
