@@ -1623,7 +1623,7 @@
       "Logic_Alive"
     ],
     "can_be_placed": false,
-    "cannot_be_placed_reason": "needs fixing: attack gets stuck in wall and stops turning/attacking (handson-16)"
+    "cannot_be_placed_reason": "needs fixing: flies forever in a straight line until hitting a wall, needs max travel distance (handson-30)"
   },
   "Enemy_C_BubbleWhite": {
     "name": "Custom Bubble (White)",
@@ -1815,7 +1815,7 @@
       "Logic_Alive"
     ],
     "can_be_placed": false,
-    "cannot_be_placed_reason": "needs fixing: walks around and ignores Link (handson-16)"
+    "cannot_be_placed_reason": "needs fixing: wanders passively without attacking Link (handson-30)"
   },
   "Enemy_C_Gerudo": {
     "name": "Custom Gerudo Thief",
@@ -1908,7 +1908,7 @@
       "Logic_Alive"
     ],
     "can_be_placed": false,
-    "cannot_be_placed_reason": "needs fixing: nose-down in floor idle, not moving or attacking at night (handson-16)",
+    "cannot_be_placed_reason": "needs fixing: stuck nose-down in the ground (handson-30)",
     "links_not_needed": "does not spawn in vanilla Banc; standalone boss Guay copy enables UseSight and replaces FlockGuayManager conditions with None"
   },
   "Enemy_C_GuayFlock": {
@@ -2557,8 +2557,7 @@
       "Dead",
       "Logic_Alive"
     ],
-    "can_be_placed": false,
-    "cannot_be_placed_reason": "needs fixing: post-defeat soul dialog warps Link (handson-16)"
+    "can_be_placed": true
   },
   "Enemy_C_PoeGreen": {
     "name": "Custom Poe (Green)",
@@ -2752,8 +2751,7 @@
       "Dead",
       "Logic_Alive"
     ],
-    "can_be_placed": false,
-    "cannot_be_placed_reason": "needs fixing: post-defeat soul dialog warps Link (handson-16)"
+    "can_be_placed": true
   },
   "Enemy_C_SkullKid": {
     "name": "Custom Skull Kid",
@@ -3073,7 +3071,7 @@
       "Logic_Alive"
     ],
     "can_be_placed": false,
-    "cannot_be_placed_reason": "needs fixing: second Wallmaster model flashes during lift (handson-16)"
+    "cannot_be_placed_reason": "needs fixing: appears without ceiling, rises from ground instead of above, briefly stuck Link in air (handson-30)"
   },
   "Enemy_CrazyFloorTile": {
     "name": "Flying Tile",

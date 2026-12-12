@@ -713,6 +713,7 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
             let mut extra_actors: Vec<Nd> = Vec::new();
             let mut extra_groups: Vec<(u64, Vec<u64>)> = Vec::new();
             let mut drop_hashes: Vec<u64> = Vec::new();
+            let mut swapped_knuckles: Vec<[f32; 3]> = Vec::new();
             let mut slots: usize = acts.len();
             for a in acts.iter_mut() {
                 let Some(h) = hof(a) else {
@@ -795,7 +796,11 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
                         }
                     }
                 }
+                let orig_pos: Option<[f32; 3]> = if p.from.starts_with("Enemy_IronKnuckle_") && p.from != p.to { pos(a) } else { None };
                 *a = n;
+                if let Some(kp) = orig_pos {
+                    swapped_knuckles.push(kp);
+                }
                 fates.push((p.id.clone(), fate));
                 done.push(p.id.as_str());
                 if p.from == p.to {
@@ -805,6 +810,26 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
                 sw.push(Wr { file: f.to_string(), pick: (*p).clone() });
                 if !walks && sh.get(&p.to).is_some_and(|x| x.1) {
                     notes.push(format!("Enemy randomizer: {map} {:016x}: {} -> {}: {LINKED}", p.hash, p.from, p.to));
+                }
+            }
+            let mut chair_hashes: Vec<u64> = Vec::new();
+            if !swapped_knuckles.is_empty() {
+                for a in acts.iter() {
+                    let is_chair: bool = a.get("Gyaml").and_then(|v| v.as_str()).is_some_and(|g| g.contains("IronKnuckle_Chair"));
+                    if !is_chair {
+                        continue;
+                    }
+                    if let (Some(ch), Some(cp)) = (hof(a), pos(a)) {
+                        if swapped_knuckles.iter().any(|kp| {
+                            let dx: f32 = cp[0] - kp[0];
+                            let dy: f32 = cp[1] - kp[1];
+                            let dz: f32 = cp[2] - kp[2];
+                            dx * dx + dy * dy + dz * dz < 4.0
+                        }) {
+                            chair_hashes.push(ch);
+                            drop_hashes.push(ch);
+                        }
+                    }
                 }
             }
             if !drop_hashes.is_empty() {
@@ -831,6 +856,9 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
             }
             if !extra_actors.is_empty() {
                 acts.extend(extra_actors);
+            }
+            if !chair_hashes.is_empty() {
+                drop_chair_refs(&mut y.root, &chair_hashes);
             }
             for (bh, group) in &extra_groups {
                 for g in enc::GROUPS {
@@ -931,6 +959,25 @@ fn dead_hand_links(acts: &[Nd], bh: u64) -> Vec<u64> {
         }
     }
     out
+}
+
+fn drop_chair_refs(root: &mut Nd, chairs: &[u64]) {
+    for g in enc::GROUPS {
+        if let Some(Nd::Arr(groups)) = root.get_mut(g) {
+            for grp in groups.iter_mut() {
+                if let Nd::Arr(hs) = grp {
+                    hs.retain(|v| !matches!(v, Nd::U64(h) if chairs.contains(h)));
+                }
+            }
+        }
+    }
+    if let Some(Nd::Arr(groups)) = root.get_mut("AiGroups") {
+        for ag in groups.iter_mut() {
+            if let Some(Nd::Arr(refs)) = ag.get_mut("References") {
+                refs.retain(|r| !matches!(r.get("Reference"), Some(Nd::U64(h)) if chairs.contains(h)));
+            }
+        }
+    }
 }
 
 fn wire_dead_hand_aigroups(rf: &mut Rf, have: Hv, picks: &[Pk], outs: &mut Vec<Ot>) -> Res<()> {
@@ -2521,5 +2568,36 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn swapping_an_iron_knuckle_removes_its_chair_prop() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let d: &ed::Data = ed::data().unwrap();
+        let pl: &ed::Placement = d.placements.iter().find(|p| p.hash == Some(0x6e0f_7c7c_3a15_93c4)).expect("Spirit rm 11 Iron Knuckle");
+        let pick: Pk = Pk {
+            id: pl.id.clone(),
+            hash: 0x6e0f_7c7c_3a15_93c4,
+            map: pl.map.clone(),
+            from: pl.kind.clone(),
+            to: "Enemy_Keese".to_string(),
+        };
+        let none = |_: &str| None;
+        let w: Written = write(&mut rf, &none, &[pick]).unwrap();
+        let out: &Ot = w.outs.iter().find(|o| o.path.contains("SpiritTemple_Static")).expect("SpiritTemple_Static edited");
+        let y: By = By::parse(&rf.zs.decompress(&out.z).unwrap()).unwrap();
+        let acts: &[Nd] = y.root.get("Actors").and_then(|v| v.as_arr()).unwrap();
+        let rm11_chair: u64 = 0x20d7_093a_8a20_876a;
+        let rm24_chair: u64 = 0x5f10_0070_42b3_b31f;
+        assert!(!acts.iter().any(|a| hof(a) == Some(rm11_chair)), "room 11 chair should be removed");
+        assert!(acts.iter().any(|a| hof(a) == Some(rm24_chair)), "unswapped room 24 chair should remain");
+        for g in enc::GROUPS {
+            let list: &[Nd] = y.root.get(g).and_then(|v| v.as_arr()).unwrap();
+            assert!(!list.iter().filter_map(|v| v.as_arr()).any(|hs| hs.contains(&Nd::U64(rm11_chair))), "{g} still holds rm 11 chair");
+        }
+        let ags: &[Nd] = y.root.get("AiGroups").and_then(|v| v.as_arr()).unwrap();
+        assert!(!ags.iter().filter_map(|ag| ag.get("References").and_then(|v| v.as_arr())).any(|rs| rs.iter().any(|r| r.get("Reference") == Some(&Nd::U64(rm11_chair)))), "AiGroups still references rm 11 chair");
     }
 }
