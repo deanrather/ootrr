@@ -1440,7 +1440,8 @@ mod tests {
                 for a in new.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]) {
                     let h: Option<u64> = hof(a);
                     let mine: bool = picks.iter().any(|p| Some(p.hash) == h && p.map == o.path.split('/').nth(1).unwrap_or(""));
-                    if !was.contains(a) && !mine && gy(a) != "Area" && gy(a) != enc::LEAF && gy(a) != anf::ANCHOR && gy(a) != enc::FINGERS {
+                    let hidden_chair: bool = gy(a).contains("IronKnuckle_Chair") && a.get("Presence") == Some(&never_present());
+                    if !was.contains(a) && !mine && !hidden_chair && gy(a) != "Area" && gy(a) != enc::LEAF && gy(a) != anf::ANCHOR && gy(a) != enc::FINGERS {
                         stray.push(format!("{}: {:?} {}", o.path, h, gy(a)));
                     }
                 }

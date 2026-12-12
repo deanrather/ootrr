@@ -314,7 +314,7 @@ mod tests {
         let mut rooms: usize = 0;
         for i in 0..20 {
             let seed: String = format!("terms{i}");
-            let picks: Vec<Pk> = plan::plan(&seed, Mx::PureRandom, ed, &[]).unwrap();
+            let picks: Vec<Pk> = plan::plan_with(&seed, Mx::PureRandom, ed, &[], false, None).unwrap();
             let mut s: Spec = crate::slice::logic::spec(&d, &KILLS).unwrap();
             let ts: Vec<Term> = patch_plan(&mut s, &picks, ed).unwrap();
             let regions: Vec<&Json> = s.regions.iter().filter_map(|f| f.as_arr()).flatten().collect();
@@ -388,7 +388,7 @@ mod tests {
         let none = |_: &str| -> Option<Vec<u8>> { None };
         for i in 0..3 {
             let seed: String = format!("census-{i}");
-            let picks: Vec<Pk> = plan::plan(&seed, Mx::PureRandom, ed, &[]).unwrap();
+            let picks: Vec<Pk> = plan::plan_with(&seed, Mx::PureRandom, ed, &[], false, None).unwrap();
             let ts: Vec<Term> = terms(&picks, ed).unwrap();
             let w: Wn = wr(&mut rf, &none, &picks).unwrap();
             let mut seen: Map<(String, u64), Vec<String>> = Map::new();
@@ -455,7 +455,7 @@ mod tests {
             let told: GenOpts = GenOpts { spoiler: true, ..GenOpts::default() };
             let g: Generated = generate_data(&d, &with, &seed, &told).unwrap_or_else(|e| panic!("{} {seed}: {e}", p.id));
             assert!(!g.spheres.is_empty(), "{} {seed}: no playthrough", p.id);
-            let picks: Vec<Pk> = plan::plan(&seed, Mx::PureRandom, ed, &[]).unwrap();
+            let picks: Vec<Pk> = plan::plan_with(&seed, Mx::PureRandom, ed, &[], false, None).unwrap();
             rooms += terms(&picks, ed).unwrap().len();
             let won = |patched: bool| -> bool {
                 let own: Option<crate::slice::data::Data> = crate::slice::generate::seed_data(&d, &plan_s, None).unwrap();
