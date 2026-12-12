@@ -569,7 +569,7 @@ mod tests {
     use super::*;
     use crate::enemy_rando::data::Gate;
 
-    const DRAWN: &[Mix] = &[Mix::Shuffle, Mix::PureRandom, Mix::Easier, Mix::Harder, Mix::Nightmare];
+    const DRAWN: &[Mix] = &[Mix::VeryEasy, Mix::Easy, Mix::Shuffle, Mix::Hard, Mix::VeryHard, Mix::PureRandom];
 
     fn data() -> &'static Data {
         ed::data().unwrap()
@@ -846,16 +846,16 @@ mod tests {
     }
 
     #[test]
-    fn mean_rank_rises_from_easier_to_nightmare() {
+    fn mean_rank_rises_from_very_easy_to_very_hard() {
         let d: &Data = data();
         let f: Fits = fits_of(d);
         let at = |mix: Mix| -> f64 {
             let picks: Vec<Pick> = (0..10).flat_map(|s| planned(&format!("rank-{s}"), mix, d, &f, &[]).unwrap().picks).collect();
             mean_rank(d, &picks)
         };
-        let m: Vec<f64> = [Mix::Easier, Mix::PureRandom, Mix::Harder, Mix::Nightmare].iter().map(|x| at(*x)).collect();
-        println!("MEAN RANK easier {:.2} random {:.2} harder {:.2} nightmare {:.2}", m[0], m[1], m[2], m[3]);
-        assert!(m[0] < m[1] && m[1] < m[2] && m[2] < m[3], "{m:?}");
+        let m: Vec<f64> = [Mix::VeryEasy, Mix::Easy, Mix::Hard, Mix::PureRandom, Mix::VeryHard].iter().map(|x| at(*x)).collect();
+        println!("MEAN RANK very_easy {:.2} easy {:.2} hard {:.2} random {:.2} very_hard {:.2}", m[0], m[1], m[2], m[3], m[4]);
+        assert!(m[0] < m[1] && m[1] < m[2] && m[2] < m[3] && m[3] < m[4], "{m:?}");
     }
 
     #[test]
@@ -1002,7 +1002,7 @@ mod tests {
         assert!(low.len() > always_n && high.len() > low.len());
         assert_eq!(low.iter().take(always_n).count(), always_n);
         assert!(low.iter().all(|a| a.kind == find_extra(d, &g1, &a.id).kind));
-        for mix in [Mix::PureRandom, Mix::Harder, Mix::Shuffle] {
+        for mix in [Mix::PureRandom, Mix::Hard, Mix::Shuffle] {
             for seed in ["s1", "s2", "s3"] {
                 let gs: Map<String, Placement> = fill_map(seed);
                 for pct in [100, 900] {
@@ -1085,7 +1085,7 @@ mod tests {
         let ids: Vec<u8> = all_gates();
         let van: Vec<Pick> = extra_gate_picks("s", Mix::Vanilla, &ids, d, &[]).unwrap();
         let f: Fits = fits_of(d);
-        for mix in [Mix::PureRandom, Mix::Harder, Mix::Shuffle, Mix::Easier, Mix::Nightmare] {
+        for mix in [Mix::PureRandom, Mix::Hard, Mix::Shuffle, Mix::VeryEasy, Mix::Easy, Mix::VeryHard] {
             for n in 0..10 {
                 let seed: String = format!("gate-limit-{n}");
                 let plan: Plan = planned(&seed, mix, d, &f, &[]).unwrap();

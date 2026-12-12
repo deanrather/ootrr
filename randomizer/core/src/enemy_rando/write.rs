@@ -2330,7 +2330,7 @@ mod tests {
         assert!(walls.iter().any(|p| p.id == "6cb11fd96af0346f"), "pinned DesertColossus grotto spot must be a Mount::Wall");
         assert!(walls.len() >= 50, "expected all swappable Mount::Wall spots, got {}", walls.len());
         let fits: plan::Fits = plan::fits_of(d);
-        for mix in [Mix::PureRandom, Mix::Shuffle, Mix::Harder, Mix::Nightmare] {
+        for mix in [Mix::PureRandom, Mix::Shuffle, Mix::Hard, Mix::VeryHard] {
             for s in 0..4 {
                 let plan: plan::Plan = plan::planned(&format!("wall-reg-{mix:?}-{s}"), mix, d, &fits, &[]).unwrap();
                 for pk in &plan.picks {
