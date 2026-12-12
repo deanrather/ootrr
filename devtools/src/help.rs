@@ -54,7 +54,7 @@ pub const CMDS: [Cmd; 22] = [
         opts: &["--map", "--cut"],
     },
     Cmd { name: "cut", words: (4, 4), shape: "<map> <x> <y> <z>", what: "a drawing of the collision round any place, from above and cut along +z. --cut names the file", opts: &["--cut", "--radius", "--height", "--slope", "--moving", "--any-floor"] },
-    Cmd { name: "ray", words: (4, 4), shape: "<map> <x> <y> <z>", what: "the first collision that stops Link on a line from a place, to a second place or along a direction", opts: &["--to", "--dir", "--length"] },
+    Cmd { name: "ray", words: (4, 4), shape: "<map> <x> <y> <z>", what: "the first collision that stops Link on a line from a place, to a second place or along a direction", opts: &["--to", "--dir", "--length", "--file"] },
     Cmd { name: "count", words: (1, 1), shape: "<map>", what: "how many actors of each kind a map has", opts: &[] },
     Cmd { name: "datacount", words: (0, 0), shape: "", what: "what each filter marks over every map", opts: &["--limit"] },
     Cmd {
@@ -212,12 +212,12 @@ mod tests {
     }
 
     #[test]
-    fn the_help_of_spot_and_water_lists_file_and_no_other_command_takes_it() {
-        for name in ["spot", "water"] {
+    fn the_help_of_spot_water_and_ray_lists_file_and_no_other_command_takes_it() {
+        for name in ["spot", "water", "ray"] {
             let c: &Cmd = cmd(name).unwrap();
             assert!(c.opts.contains(&"--file") && one(c).contains("--file <points.json>"));
             assert!(one(c).contains(&MOST.to_string()));
         }
-        assert!(CMDS.iter().filter(|c| c.opts.contains(&"--file")).count() == 2);
+        assert!(CMDS.iter().filter(|c| c.opts.contains(&"--file")).count() == 3);
     }
 }
