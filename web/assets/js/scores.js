@@ -17,40 +17,30 @@ function svg_el(tag, attrs, ...kids) {
   return el;
 }
 
-export function skull_svg(size = 16) {
+export function flame_svg(size = 16) {
   return svg_el(
     "svg",
     {
       viewBox: "0 0 24 24",
       width: size,
       height: size,
-      class: "score-icon score-icon-skull",
+      class: "score-icon score-icon-flame",
       "aria-hidden": "true",
     },
     svg_el("path", {
-      d: "M12 2.4C6.7 2.4 3.2 6 3.2 10.6c0 2.8 1.4 5 3.6 6.2v2.8c0 1.2.9 2 2.1 2h6.2c1.2 0 2.1-.8 2.1-2v-2.8c2.2-1.2 3.6-3.4 3.6-6.2C20.8 6 17.3 2.4 12 2.4z",
-      fill: "#f7f4fb",
+      d: "M11.6 21.4C5.6 21.4 3.4 16.4 4.4 11.8C5 9 6.8 7.4 8.8 6.7C7.6 9 7.7 11.4 8.9 13.4C9.6 9.4 12 6.8 13.6 4.5C14.3 3.5 14.5 2.7 14.4 2.3C17.4 5.2 17.2 9.2 15.1 12C14.2 13.1 13.8 13.8 13.5 14.5C15.9 13.3 18 11.4 19.1 8.9C20.6 13.8 18.3 21.4 11.6 21.4Z",
+      fill: "#f5efe2",
     }),
     svg_el("path", {
-      d: "M4.1 12.2c.7 2.4 2.2 3.7 3.4 4.3v3.1c0 .7.5 1.2 1.3 1.2h6.4c.8 0 1.3-.5 1.3-1.2v-3.1c1.6-.9 2.9-2.3 3.4-4.5-.8 2.8-3 4-4.4 4.2v2.4c0 .6-.5 1-1.2 1H9.7c-.7 0-1.2-.4-1.2-1v-2.4c-1.5-.3-3.5-1.6-4.4-4z",
-      fill: "#d7d0e8",
+      d: "M11.6 20.6C7 20.6 5.2 17.2 5.4 13.8C6.3 17 9 18.4 12.2 18.2C15.4 18 17.6 15.5 18.6 11.2C19.6 15.2 17.4 20.6 11.6 20.6Z",
+      fill: "#d7ccb4",
     }),
     svg_el("path", {
-      d: "M12 2.4C6.7 2.4 3.2 6 3.2 10.6c0 2.8 1.4 5 3.6 6.2v2.8c0 1.2.9 2 2.1 2h6.2c1.2 0 2.1-.8 2.1-2v-2.8c2.2-1.2 3.6-3.4 3.6-6.2C20.8 6 17.3 2.4 12 2.4z",
+      d: "M11.6 21.4C5.6 21.4 3.4 16.4 4.4 11.8C5 9 6.8 7.4 8.8 6.7C7.6 9 7.7 11.4 8.9 13.4C9.6 9.4 12 6.8 13.6 4.5C14.3 3.5 14.5 2.7 14.4 2.3C17.4 5.2 17.2 9.2 15.1 12C14.2 13.1 13.8 13.8 13.5 14.5C15.9 13.3 18 11.4 19.1 8.9C20.6 13.8 18.3 21.4 11.6 21.4Z",
       fill: "none",
-      stroke: "#4d4660",
+      stroke: "#4d4236",
       "stroke-width": "1.25",
       "stroke-linejoin": "round",
-    }),
-    svg_el("ellipse", { cx: "8.4", cy: "11.3", rx: "2.35", ry: "2.45", fill: "#261f36" }),
-    svg_el("ellipse", { cx: "15.6", cy: "11.3", rx: "2.35", ry: "2.45", fill: "#261f36" }),
-    svg_el("path", { d: "M12 13.7l-1.45 2.55q1.45.55 2.9 0z", fill: "#261f36" }),
-    svg_el("path", {
-      d: "M10 18.4v3M14 18.4v3",
-      fill: "none",
-      stroke: "#4d4660",
-      "stroke-width": "1.25",
-      "stroke-linecap": "round",
     }),
   );
 }
@@ -92,7 +82,7 @@ export function dice_svg(size = 16) {
 }
 
 export const diceIcon = dice_svg;
-export const skullIcon = skull_svg;
+export const flameIcon = flame_svg;
 
 function format_signed(n) {
   const v = Number(n) || 0;
@@ -145,7 +135,7 @@ export function score_tip_badges(badge) {
       h(
         "span",
         { class: "tip-score-pill tip-score-heat", title: `Heat impact: ${heat}` },
-        skull_svg(12),
+        flame_svg(12),
         h("span", null, heat),
       ),
     );
@@ -184,7 +174,7 @@ export function score_badges(heat, entropy, on_open) {
       title: `Heat ${heat_total}${heat_tier}. View score breakdown.`,
       onclick: open,
     },
-    skull_svg(14),
+    flame_svg(14),
     h("span", null, `Heat ${heat_total}`),
   );
 
@@ -304,7 +294,7 @@ function heat_card(heat) {
     h(
       "div",
       { class: "row between" },
-      h("h3", { class: "row gap-s" }, skull_svg(18), h("span", null, "Heat")),
+      h("h3", { class: "row gap-s" }, flame_svg(18), h("span", null, "Heat")),
       h("span", { class: "badge mono" }, `${total} · ${tier}`),
     ),
     h("p", { class: "muted small" }, "Measures combat and survival pressure from enemy buffs, incoming damage, traps, and restrictions."),
@@ -394,7 +384,7 @@ function explainer_card() {
       "div",
       { class: "score-tiers" },
       tier_table("Entropy tiers", dice_svg(14), ENTROPY_TIERS),
-      tier_table("Heat tiers", skull_svg(14), HEAT_TIERS),
+      tier_table("Heat tiers", flame_svg(14), HEAT_TIERS),
     ),
   );
 }

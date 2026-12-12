@@ -435,18 +435,18 @@ globalThis.document = {
   querySelectorAll: () => [],
   addEventListener() {},
 };
-const { score_badges, scores_page, skull_svg, dice_svg, diceIcon, skullIcon } = await import("./scores.js");
+const { score_badges, scores_page, flame_svg, dice_svg, diceIcon, flameIcon } = await import("./scores.js");
 const { tip_button, hide } = await import("./tooltip.js");
-const skull = skull_svg(16);
+const flame = flame_svg(16);
 const dice = dice_svg(16);
-assert.equal(skull.ns, "http://www.w3.org/2000/svg");
+assert.equal(flame.ns, "http://www.w3.org/2000/svg");
 assert.equal(dice.ns, "http://www.w3.org/2000/svg");
-assert.equal(skull.attrs.viewBox, "0 0 24 24");
+assert.equal(flame.attrs.viewBox, "0 0 24 24");
 assert.equal(dice.attrs.viewBox, "0 0 24 24");
-assert.ok(skull.children.length >= 6);
+assert.ok(flame.children.length >= 3);
 assert.ok(dice.children.length >= 10);
 assert.equal(diceIcon, dice_svg);
-assert.equal(skullIcon, skull_svg);
+assert.equal(flameIcon, flame_svg);
 
 const ent = {
   total: 49,

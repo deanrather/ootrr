@@ -9,6 +9,7 @@ pub use crate::heat::score::format_hud_line;
 
 pub const GAME_OVER_FILE: &str = "LayoutMsg/GameOver_00.msbt";
 pub const GAME_OVER_TITLE: &str = "T_GameOver_00";
+pub const GAME_OVER_CAPTIONS: [&str; 2] = ["0000", "0001"];
 pub const STAFF_ROLL_END_FILE: &str = "LayoutMsg/StaffRollEnd_00.msbt";
 pub const STAFF_ROLL_SUBTITLE: &str = "T_SubTitle_00";
 
@@ -46,26 +47,29 @@ fn small_args(be: bool) -> Vec<u8> {
     .to_vec()
 }
 
-fn append_small(raw: &[u8], label: &str, before: &str, markup: &str) -> Res<Vec<u8>> {
+fn append_small_many(raw: &[u8], labels: &[&str], before: &str, markup: &str) -> Res<Vec<u8>> {
     let mut m: Msbt = msbt::parse(raw)?;
-    let mut v: Vec<u8> = m.raw(label).ok_or_else(|| E::Msg(format!("heat ui: missing label {label}")))?.to_vec();
     let mut tail: Vec<Tok> = Vec::new();
     if !before.is_empty() {
         tail.push(Tok::Text(before.to_string()));
     }
     tail.push(Tok::Code { grp: 0, kind: 2, args: small_args(m.be) });
     tail.extend(msbt::from_markup(markup)?);
-    v.extend(m.encode(&tail)?);
-    m.set_raw(label, v)?;
+    let encoded: Vec<u8> = m.encode(&tail)?;
+    for label in labels {
+        let mut v: Vec<u8> = m.raw(label).ok_or_else(|| E::Msg(format!("heat ui: missing label {label}")))?.to_vec();
+        v.extend_from_slice(&encoded);
+        m.set_raw(label, v)?;
+    }
     m.write()
 }
 
 pub fn edit_game_over(raw: &[u8], summary: &str) -> Res<Vec<u8>> {
-    append_small(raw, GAME_OVER_TITLE, "\n", summary)
+    append_small_many(raw, &GAME_OVER_CAPTIONS, "\n", summary)
 }
 
 pub fn edit_staff_roll_end(raw: &[u8], summary: &str) -> Res<Vec<u8>> {
-    append_small(raw, STAFF_ROLL_SUBTITLE, "\n", summary)
+    append_small_many(raw, &[STAFF_ROLL_SUBTITLE], "\n", summary)
 }
 
 fn edit_member(es: &mut Vec<Entry>, name: &str, f: impl FnOnce(&[u8]) -> Res<Vec<u8>>) -> Res<()> {
@@ -176,9 +180,21 @@ mod tests {
     fn game_over_and_staff_roll_edit_synthetic_msbts() {
         let tag: String = number_tag(GAME_OVER_COUNT).unwrap();
         let sum: String = heat_summary_line(16, 49, &tag);
-        let go_in: Vec<u8> = sample_msbt(&[(GAME_OVER_TITLE, "Game Over")], false);
+        let go_in: Vec<u8> = sample_msbt(
+            &[
+                (GAME_OVER_TITLE, "Game Over"),
+                ("0000", "Continue from last save."),
+                ("0001", "Quit game and return to the title screen."),
+            ],
+            false,
+        );
         let go_out: Vec<u8> = edit_game_over(&go_in, &sum).unwrap();
-        assert_eq!(markup_of(&go_out, GAME_OVER_TITLE), format!("Game Over\n{{0.2:5000}}{sum}"));
+        assert_eq!(markup_of(&go_out, GAME_OVER_TITLE), "Game Over");
+        assert_eq!(markup_of(&go_out, "0000"), format!("Continue from last save.\n{{0.2:5000}}{sum}"));
+        assert_eq!(
+            markup_of(&go_out, "0001"),
+            format!("Quit game and return to the title screen.\n{{0.2:5000}}{sum}")
+        );
 
         let sr_in: Vec<u8> = sample_msbt(&[(STAFF_ROLL_SUBTITLE, "Ocarina of Time")], false);
         let sr_out: Vec<u8> = edit_staff_roll_end(&sr_in, &sum).unwrap();
@@ -189,7 +205,14 @@ mod tests {
 
     #[test]
     fn sarc_helpers_update_only_target_msbts_and_preserve_siblings() {
-        let go: Vec<u8> = sample_msbt(&[(GAME_OVER_TITLE, "Game Over")], false);
+        let go: Vec<u8> = sample_msbt(
+            &[
+                (GAME_OVER_TITLE, "Game Over"),
+                ("0000", "Continue from last save."),
+                ("0001", "Quit game and return to the title screen."),
+            ],
+            false,
+        );
         let sr: Vec<u8> = sample_msbt(&[(STAFF_ROLL_SUBTITLE, "Ocarina of Time")], false);
         let other: Vec<u8> = b"unchanged".to_vec();
         let archive: Vec<u8> = sarc::write(&[
@@ -203,9 +226,15 @@ mod tests {
         let es: Vec<Entry> = sarc::parse(&edited).unwrap();
         assert_eq!(sarc::get(&es, "LayoutMsg/Other_00.msbt").unwrap().data, other);
         let tag: String = number_tag(GAME_OVER_COUNT).unwrap();
+        let go_data: &[u8] = &sarc::get(&es, GAME_OVER_FILE).unwrap().data;
+        assert_eq!(markup_of(go_data, GAME_OVER_TITLE), "Game Over");
         assert_eq!(
-            markup_of(&sarc::get(&es, GAME_OVER_FILE).unwrap().data, GAME_OVER_TITLE),
-            format!("Game Over\n{{0.2:5000}}Entropy 49  Game Overs: {tag}")
+            markup_of(go_data, "0000"),
+            format!("Continue from last save.\n{{0.2:5000}}Entropy 49  Game Overs: {tag}")
+        );
+        assert_eq!(
+            markup_of(go_data, "0001"),
+            format!("Quit game and return to the title screen.\n{{0.2:5000}}Entropy 49  Game Overs: {tag}")
         );
         assert_eq!(
             markup_of(&sarc::get(&es, STAFF_ROLL_END_FILE).unwrap().data, STAFF_ROLL_SUBTITLE),
@@ -230,9 +259,14 @@ mod tests {
             let edited: Vec<u8> = edit_language_sarc(&raw, 16, 49).unwrap();
             let after: Vec<Entry> = sarc::parse(&edited).unwrap();
             assert_eq!(before.len(), after.len(), "{lang}");
-            let go_was: String = markup_of(&sarc::get(&before, GAME_OVER_FILE).unwrap().data, GAME_OVER_TITLE);
-            let go_now: String = markup_of(&sarc::get(&after, GAME_OVER_FILE).unwrap().data, GAME_OVER_TITLE);
-            assert_eq!(go_now, format!("{go_was}\n{{0.2:5000}}Heat 16  Entropy 49  Game Overs: {tag}"), "{lang}");
+            let go_before: &[u8] = &sarc::get(&before, GAME_OVER_FILE).unwrap().data;
+            let go_after: &[u8] = &sarc::get(&after, GAME_OVER_FILE).unwrap().data;
+            assert_eq!(markup_of(go_after, GAME_OVER_TITLE), markup_of(go_before, GAME_OVER_TITLE), "{lang}");
+            for cap in GAME_OVER_CAPTIONS {
+                let cap_was: String = markup_of(go_before, cap);
+                let cap_now: String = markup_of(go_after, cap);
+                assert_eq!(cap_now, format!("{cap_was}\n{{0.2:5000}}Heat 16  Entropy 49  Game Overs: {tag}"), "{lang} {cap}");
+            }
 
             let sr_was: String = markup_of(&sarc::get(&before, STAFF_ROLL_END_FILE).unwrap().data, STAFF_ROLL_SUBTITLE);
             let sr_now: String = markup_of(&sarc::get(&after, STAFF_ROLL_END_FILE).unwrap().data, STAFF_ROLL_SUBTITLE);

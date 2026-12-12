@@ -301,7 +301,7 @@ mod tests {
         assert!(!dir.join(hud::ENTRY).exists());
         assert!(!dir.join(hud::SCORES_FILE).exists());
         assert!(!dir.join(hud::DICE_ICON_PATH).exists());
-        assert!(!dir.join(hud::SKULL_ICON_PATH).exists());
+        assert!(!dir.join(hud::FLAME_ICON_PATH).exists());
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -351,9 +351,9 @@ mod tests {
 
             assert!(dir.join(hud::ENTRY).is_file());
             let dice: Vec<u8> = fs::read(dir.join(hud::DICE_ICON_PATH)).unwrap();
-            let skull: Vec<u8> = fs::read(dir.join(hud::SKULL_ICON_PATH)).unwrap();
+            let flame: Vec<u8> = fs::read(dir.join(hud::FLAME_ICON_PATH)).unwrap();
             assert_eq!(&dice[..8], &PNG_SIG);
-            assert_eq!(&skull[..8], &PNG_SIG);
+            assert_eq!(&flame[..8], &PNG_SIG);
 
             let raw_scores: String = fs::read_to_string(dir.join(hud::SCORES_FILE)).unwrap();
             let parsed: Json = json::parse(&raw_scores).unwrap();

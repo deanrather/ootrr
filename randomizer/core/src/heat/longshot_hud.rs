@@ -9,11 +9,11 @@ pub const RUNTIME: &str = "js";
 pub const ENTRY: &str = "src/heat_hud.tsx";
 pub const SCORES_FILE: &str = "heat_scores.json";
 pub const DICE_ICON_PATH: &str = "icons/dice.png";
-pub const SKULL_ICON_PATH: &str = "icons/skull.png";
+pub const FLAME_ICON_PATH: &str = "icons/flame.png";
 pub const PERMISSIONS: [&str; 2] = ["state.read", "ui.hud"];
 
 pub const DICE_PNG: &[u8] = include_bytes!("assets/dice.png");
-pub const SKULL_PNG: &[u8] = include_bytes!("assets/skull.png");
+pub const FLAME_PNG: &[u8] = include_bytes!("assets/flame.png");
 
 pub fn scores_json(mode: BadgeMode, heat: u32, entropy: u32) -> String {
     format!(
@@ -27,7 +27,7 @@ pub fn scores_json(mode: BadgeMode, heat: u32, entropy: u32) -> String {
 pub fn render_tsx(mode: BadgeMode, heat: u32, entropy: u32) -> String {
     let mode_str: &str = mode.as_str();
     format!(
-        r##"import {{ Box, Image, Text, mount, styles, useEffect, useGame, useState }} from "longshot/ui";
+        r##"import {{ Box, Canvas, mount, styles, useEffect, useGame, useState }} from "longshot/ui";
 import files from "longshot/files";
 import game from "longshot/game";
 
@@ -43,31 +43,14 @@ const INITIAL: Scores = {{
   heat: {heat},
 }};
 
+const ICON = 24;
+const GAP = 6;
+const ROW_H = 30;
+const ROW_GAP = 4;
+
 const s = styles({{
   strip: {{
-    flexDirection: "column",
-    alignItems: "end",
-    gap: 6,
-    margin: {{ top: 40 }},
-  }},
-  pill: {{
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    padding: {{ left: 7, right: 9, top: 4, bottom: 4 }},
-    background: "#0c1016b8",
-    border: 1,
-    borderColor: "#ffffff26",
-    borderRadius: 6,
-  }},
-  icon: {{
-    size: {{ width: 22, height: 22 }},
-  }},
-  num: {{
-    color: "#f5f7fa",
-    fontSize: 20,
-    fontWeight: "bold",
-    fontVariantNumeric: "tabular",
+    padding: {{ top: 62, right: 24 }},
   }},
 }});
 
@@ -133,18 +116,41 @@ function HeatHud() {{
     return null;
   }}
 
+  const showHeat = scores.heat > 0;
+  const entText = String(scores.entropy);
+  const heatText = String(scores.heat);
+  const maxDigits = Math.max(entText.length, showHeat ? heatText.length : 0);
+  const width = 2 + ICON + GAP + maxDigits * 14 + 6;
+  const height = showHeat ? ROW_H * 2 + ROW_GAP : ROW_H;
+
   return (
     <Box style={{s.strip}}>
-      <Box style={{s.pill}}>
-        <Image src="{DICE_ICON_PATH}" fit="contain" style={{s.icon}} />
-        <Text style={{s.num}}>{{String(scores.entropy)}}</Text>
-      </Box>
-      {{scores.heat > 0 ? (
-        <Box style={{s.pill}}>
-          <Image src="{SKULL_ICON_PATH}" fit="contain" style={{s.icon}} />
-          <Text style={{s.num}}>{{String(scores.heat)}}</Text>
-        </Box>
-      ) : null}}
+      <Canvas
+        style={{{{ size: {{ width, height }} }}}}
+        onDraw={{(d) => {{
+          const drawRow = (y: number, icon: string, text: string) => {{
+            d.image(icon, {{ x: 2, y: y + 3, w: ICON, h: ICON, fit: "contain" }});
+            d.text(text, {{
+              x: 2 + ICON + GAP,
+              y: y + 2,
+              color: "#ded4be",
+              size: 22,
+              weight: "bold",
+              font: "game",
+              tabular: true,
+              align: "start",
+              shadow: "#000000cc",
+              shadowRing: true,
+              shadowWidth: 1.5,
+              dropShadow: {{ color: "#00000088", y: 1.5 }},
+            }});
+          }};
+          drawRow(0, "{DICE_ICON_PATH}", entText);
+          if (showHeat) {{
+            drawRow(ROW_H + ROW_GAP, "{FLAME_ICON_PATH}", heatText);
+          }}
+        }}}}
+      />
     </Box>
   );
 }}
@@ -155,7 +161,7 @@ mount(<HeatHud />, {{
   title: "Heat & Entropy",
   region: "top-right",
   anchor: "end",
-  margin: 10,
+  margin: 0,
   hideWithGame: false,
 }});
 "##
@@ -169,7 +175,7 @@ pub fn emit(root: &P, mode: BadgeMode, heat: u32, entropy: u32) -> Res<bool> {
     let icons_dir: PB = root.join("icons");
     fs::create_dir_all(&icons_dir)?;
     fs::write(root.join(DICE_ICON_PATH), DICE_PNG)?;
-    fs::write(root.join(SKULL_ICON_PATH), SKULL_PNG)?;
+    fs::write(root.join(FLAME_ICON_PATH), FLAME_PNG)?;
     fs::write(root.join(SCORES_FILE), scores_json(mode, heat, entropy))?;
     let src_dir: PB = root.join("src");
     fs::create_dir_all(&src_dir)?;
@@ -195,9 +201,9 @@ mod tests {
     #[test]
     fn embedded_icons_have_valid_png_signature() {
         assert!(DICE_PNG.len() > PNG_SIG.len());
-        assert!(SKULL_PNG.len() > PNG_SIG.len());
+        assert!(FLAME_PNG.len() > PNG_SIG.len());
         assert_eq!(&DICE_PNG[..8], &PNG_SIG);
-        assert_eq!(&SKULL_PNG[..8], &PNG_SIG);
+        assert_eq!(&FLAME_PNG[..8], &PNG_SIG);
     }
 
     #[test]
@@ -221,9 +227,9 @@ mod tests {
             assert!(wrote);
 
             let dice: Vec<u8> = fs::read(dir.join(DICE_ICON_PATH)).unwrap();
-            let skull: Vec<u8> = fs::read(dir.join(SKULL_ICON_PATH)).unwrap();
+            let flame: Vec<u8> = fs::read(dir.join(FLAME_ICON_PATH)).unwrap();
             assert_eq!(dice, DICE_PNG);
-            assert_eq!(skull, SKULL_PNG);
+            assert_eq!(flame, FLAME_PNG);
 
             let raw_scores: String = fs::read_to_string(dir.join(SCORES_FILE)).unwrap();
             let parsed: Json = json::parse(&raw_scores).unwrap();
@@ -235,13 +241,23 @@ mod tests {
             assert!(tsx.contains("from \"longshot/ui\""));
             assert!(tsx.contains("from \"longshot/game\""));
             assert!(tsx.contains("from \"longshot/files\""));
+            assert!(tsx.contains("<Canvas"));
+            assert!(tsx.contains("font: \"game\""));
+            assert!(tsx.contains("color: \"#ded4be\""));
+            assert!(tsx.contains("shadowRing: true"));
+            assert!(tsx.contains("shadowWidth: 1.5"));
+            assert!(tsx.contains("dropShadow: { color: \"#00000088\", y: 1.5 }"));
+            assert!(tsx.contains("padding: { top: 62, right: 24 }"));
+            assert!(tsx.contains("margin: 0"));
+            assert!(!tsx.contains("background:"));
+            assert!(!tsx.contains("border:"));
             assert!(tsx.contains("OptionData.DisplayMode"));
             assert!(tsx.contains("ProMaster"));
             assert!(tsx.contains("hideWithGame: false"));
             assert!(tsx.contains("region: \"top-right\""));
             assert!(tsx.contains("scores.heat > 0"));
             assert!(tsx.contains(DICE_ICON_PATH));
-            assert!(tsx.contains(SKULL_ICON_PATH));
+            assert!(tsx.contains(FLAME_ICON_PATH));
 
             let _ = fs::remove_dir_all(&dir);
         }
