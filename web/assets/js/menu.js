@@ -11,11 +11,12 @@ import { live, refresh_string } from "./strings.js";
 import { register, set_first, on_show, go, show, current_page } from "./nav.js";
 import { tip_button, hide as hide_tip } from "./tooltip.js";
 import { ap_page } from "./ap.js";
+import { score_badges, scores_page } from "./scores.js";
 
 const TRACKER = "https://br00ty.github.io/ootrr_tracker/";
 const DISCORD = "https://discord.gg/jJ5V3NA2GM";
 const RELEASES = "https://github.com/ootrando/ootrr/releases";
-const WIDE = new Set(["seed", "archipelago"]);
+const WIDE = new Set(["seed", "archipelago", "scores"]);
 const OUT = "M4.5 2H2v8h8V7.5M7 2h3v3M10 2 5.5 6.5";
 const DISCORD_MARK =
   "M20.32 4.37a19.8 19.8 0 0 0-4.89-1.52.07.07 0 0 0-.08.04c-.21.38-.44.87-.61 1.25a18.3 18.3 0 0 0-5.49 0 12.6 12.6 0 0 0-.62-1.25.08.08 0 0 0-.08-.04 19.7 19.7 0 0 0-4.88 1.52.07.07 0 0 0-.03.03C.53 9.05-.32 13.58.1 18.06a.08.08 0 0 0 .03.05 19.9 19.9 0 0 0 5.99 3.03.08.08 0 0 0 .08-.03c.46-.63.87-1.3 1.23-1.99a.08.08 0 0 0-.04-.11 13.1 13.1 0 0 1-1.87-.89.08.08 0 0 1 0-.13l.37-.29a.07.07 0 0 1 .08-.01c3.93 1.79 8.18 1.79 12.06 0a.07.07 0 0 1 .08.01l.37.29a.08.08 0 0 1 0 .13c-.6.35-1.22.65-1.87.89a.08.08 0 0 0-.04.11c.36.7.77 1.36 1.22 1.99a.08.08 0 0 0 .08.03 19.8 19.8 0 0 0 6-3.03.08.08 0 0 0 .03-.06c.5-5.18-.84-9.67-3.55-13.66a.06.06 0 0 0-.03-.03ZM8.02 15.33c-1.18 0-2.16-1.09-2.16-2.42s.96-2.42 2.16-2.42c1.21 0 2.18 1.1 2.16 2.42 0 1.33-.96 2.42-2.16 2.42Zm7.97 0c-1.18 0-2.15-1.09-2.15-2.42s.95-2.42 2.15-2.42c1.21 0 2.18 1.1 2.16 2.42 0 1.33-.95 2.42-2.16 2.42Z";
@@ -532,6 +533,16 @@ function sidebar() {
 
 let top = {};
 let last_settings = "config";
+let rendered_scores_key = "";
+
+function draw_scores() {
+  if (!top.score_slot) return;
+  if (!live.entropy && !live.heat) {
+    fill(top.score_slot);
+    return;
+  }
+  fill(top.score_slot, score_badges(live.heat, live.entropy, () => to_tab("scores")));
+}
 
 function to_tab(id) {
   set_query("");
@@ -614,6 +625,9 @@ function topbar() {
     try {
       const r = await post("/api/settings/decode", { settings_string: t });
       state.vals = r.settings;
+      live.heat = r.heat || null;
+      live.entropy = r.entropy || null;
+      draw_scores();
       touch();
       ta.value = "";
       fill(imp_out, notice("ok", "Settings loaded."), r.warnings.length ? notice("warn", r.warnings.join(" ")) : null);
@@ -630,23 +644,33 @@ function topbar() {
   const box = $("#topbar");
   $(".mbrand", box).after(...[ver].filter(Boolean));
   box.append(t.nav, h("span", { class: "msp" }), h("div", { class: "mact" }, discord, gen));
+  const score_slot = h("span", { id: "score-slot" });
   const tools = h(
     "div",
     { class: "mtools" },
     h("label", { class: "mfield", for: "m_preset" }, "Preset", preset),
     h("span", { id: "theme-slot" }),
     changed_n,
+    score_slot,
     h("div", { class: "mstring" }, str, copy_btn, imp_btn),
   );
   box.after(tools);
   tools.after(bar);
-  top = { preset, changed_n, str, copy_btn, gen, dot: t.dot };
+  top = { preset, changed_n, str, copy_btn, gen, dot: t.dot, score_slot };
 }
 
 const refresh_str = debounce(async () => {
   await refresh_string();
   top.str.value = live.text || live.error;
   top.copy_btn.disabled = !live.text;
+  draw_scores();
+  if (current_page() === "scores" && !query.trim()) {
+    const key = JSON.stringify([live.heat, live.entropy]);
+    if (key !== rendered_scores_key) {
+      rendered_scores_key = key;
+      fill($("#main"), scores_page(live.heat, live.entropy, () => to_tab(last_settings)));
+    }
+  }
 }, 200);
 
 function draw_top() {
@@ -688,6 +712,10 @@ export function start_menu() {
   register("seed", screen(() => [head("Seed", state.result ? `Seed ${state.result.seed}` : ""), ...render_seed(show, state.result ? track_section() : null)]));
   register("plando", screen(plando_page));
   register("archipelago", screen(() => [head("Archipelago", "Play your seed in a multiworld with other games"), ...ap_page()]));
+  register("scores", screen(() => {
+    rendered_scores_key = JSON.stringify([live.heat, live.entropy]);
+    return scores_page(live.heat, live.entropy, () => to_tab(last_settings));
+  }));
   for (const p of pages) if (p.id !== "cosmetics") register(p.id, screen(() => settings_page(p)));
   set_first("config");
   on_show(() => {

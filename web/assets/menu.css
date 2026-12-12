@@ -312,3 +312,43 @@ html[data-theme="hyrule"] .tip { border-color: #d4a83a; box-shadow: 0 0 18px rgb
 .hashrow { display: inline-flex; flex-wrap: wrap; gap: 6px 14px; }
 .hashitem { display: inline-flex; align-items: center; gap: 6px; }
 .hashicon { width: 28px; height: 28px; }
+
+.score-badges { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.app .score-badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; font-size: 12px; font-variant-numeric: tabular-nums; border-radius: var(--m-r); }
+.score-badge[hidden] { display: none; }
+.score-badge svg { flex: none; width: 14px; height: 14px; }
+.app .score-badge.score-entropy, .app .score-badge.entropy { background: var(--info-bg); color: var(--info); border-color: var(--m-line); }
+.app .score-badge.score-entropy:hover:not(:disabled), .app .score-badge.entropy:hover:not(:disabled) { border-color: var(--info); color: var(--info); }
+.app .score-badge.score-heat, .app .score-badge.heat { background: var(--err-bg); color: var(--err); border-color: var(--m-line); }
+.app .score-badge.score-heat:hover:not(:disabled), .app .score-badge.heat:hover:not(:disabled) { border-color: var(--err); color: var(--err); }
+html[data-theme="hyrule"] .app .score-badge.score-entropy,
+html[data-theme="hyrule"] .app .score-badge.entropy { background: var(--info-bg); color: var(--info); border-color: var(--m-line); }
+html[data-theme="hyrule"] .app .score-badge.score-entropy:hover:not(:disabled),
+html[data-theme="hyrule"] .app .score-badge.entropy:hover:not(:disabled) { border-color: var(--info); color: var(--info); }
+html[data-theme="hyrule"] .app .score-badge.score-heat,
+html[data-theme="hyrule"] .app .score-badge.heat { background: var(--err-bg); color: var(--err); border-color: var(--m-line); }
+html[data-theme="hyrule"] .app .score-badge.score-heat:hover:not(:disabled),
+html[data-theme="hyrule"] .app .score-badge.heat:hover:not(:disabled) { border-color: var(--err); color: var(--err); }
+
+.scores-page, .scores-grid { display: grid; gap: 16px; }
+.scores-page > .row.between h2 { margin: 0; }
+.mmain .score-card, .mmain .score-explainer { background: var(--m-panel); border: 1px solid var(--m-line); border-radius: var(--m-r); padding: 16px 18px; margin: 0; }
+.score-card h3, .score-explainer h3 { margin: 0; font-size: 1.05rem; }
+.score-card h4 { margin: 4px 0 0; font-size: 11.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--m-head); }
+.score-card-entropy h3 svg { color: var(--info); }
+.score-card-heat h3 svg { color: var(--err); }
+.score-card .badge { border-color: var(--m-line); border-radius: var(--m-r); padding: 2px 9px; font-size: 12px; }
+.score-card-entropy .badge { background: var(--info-bg); color: var(--info); border-color: var(--info); }
+.score-card-heat .badge { background: var(--err-bg); color: var(--err); border-color: var(--err); }
+.score-cats { padding: 10px 12px; background: var(--m-side); border: 1px solid var(--m-line); border-radius: var(--m-r); gap: 4px 18px; }
+.score-cats dd { font-weight: 600; font-variant-numeric: tabular-nums; }
+.score-table { width: 100%; border-collapse: collapse; }
+.score-table th { background: var(--m-side); color: var(--m-head); font-size: 11.5px; letter-spacing: 0.04em; text-transform: uppercase; }
+.score-table th, .score-table td { border-bottom: 1px solid var(--m-line); padding: 7px 10px; }
+.score-table th:last-child, .score-table td:last-child { text-align: right; white-space: nowrap; }
+.score-table tr:last-child td { border-bottom: none; }
+html[data-theme="hyrule"] .mmain .score-card,
+html[data-theme="hyrule"] .mmain .score-explainer { background: var(--m-panel); border: 1px solid var(--m-line); }
+html[data-theme="hyrule"] .score-card h3,
+html[data-theme="hyrule"] .score-explainer h3 { color: var(--m-accent); }
+html[data-theme="hyrule"] .score-table th { color: var(--m-accent); font-family: var(--m-display); }

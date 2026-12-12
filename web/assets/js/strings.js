@@ -3,7 +3,7 @@ import { post } from "./api.js";
 import { state, touch } from "./store.js";
 import { effective } from "./rules.js";
 
-export const live = { text: "", error: "" };
+export const live = { text: "", error: "", heat: null, entropy: null };
 
 let ticket = 0;
 
@@ -14,10 +14,14 @@ export async function refresh_string() {
     if (mine !== ticket) return;
     live.text = r.settings_string;
     live.error = "";
+    live.heat = r.heat || null;
+    live.entropy = r.entropy || null;
   } catch (e) {
     if (mine !== ticket) return;
     live.text = "";
     live.error = e.message;
+    live.heat = null;
+    live.entropy = null;
   }
 }
 
