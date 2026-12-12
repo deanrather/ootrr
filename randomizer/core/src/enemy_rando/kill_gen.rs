@@ -180,7 +180,7 @@ mod tests {
         ("can_kill_shell_blade", "no upstream helper: the Shell Blade is placed only by the enemy randomizer", "has_soul(Shell_Blade) and (has_sword or can_use(Megaton_Hammer))"),
         ("can_kill_skullwalltula", "no upstream helper: the Skullwalltula is placed only by the enemy randomizer", "has_soul(Skulltula) and (has_sword or Bombs or can_use(Megaton_Hammer) or can_use(Hookshot))"),
         ("can_kill_spike", "no upstream helper: the Spike is placed only by the enemy randomizer", "has_soul(Spike) and (has_sword or can_use(Megaton_Hammer))"),
-        ("can_kill_stalchild", "no upstream helper: anytime Stalchild copies are placed only by the enemy randomizer", "has_sword or Bombs or can_use(Slingshot) or can_use(Megaton_Hammer) or can_use(Dins_Fire) or can_use(Bow)"),
+        ("can_kill_stalchild", "no upstream helper: anytime Stalchild copies are placed only by the enemy randomizer", "has_soul(Stalchild) and (has_sword or Bombs or can_use(Slingshot) or can_use(Megaton_Hammer) or can_use(Dins_Fire) or can_use(Bow))"),
         ("can_kill_anubis", "no upstream helper: custom Anubis copy is placed only by the enemy randomizer", "has_soul(Anubis) and (can_use(Dins_Fire) or can_use(Fire_Arrows))"),
         ("can_kill_dead_hand", "no upstream helper: Dead Hand is placed only by the enemy randomizer", "has_soul(Dead_Hand) and (has_sword or can_use(Megaton_Hammer))"),
         ("can_kill_skull_kid", "no upstream helper: custom Skull Kid copy is placed only by the enemy randomizer", "has_soul(Skull_Kid) and (has_sword or can_use(Megaton_Hammer))"),

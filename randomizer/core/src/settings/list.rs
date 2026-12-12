@@ -691,7 +691,7 @@ pub fn build() -> Schema {
     s.push(
         Setting::choice(crate::enemy_souls::MODE_NUM, crate::enemy_souls::MODE_SETTING, "shuffle", "Enemy Soul Grouping", crate::enemy_souls::MODE_ENEMIES)
             .tip(crate::enemy_souls::MODE_TIP)
-            .opt(crate::enemy_souls::MODE_ENEMIES, "By Enemy (38)", "Each of the 38 enemy families has its own soul.")
+            .opt(crate::enemy_souls::MODE_ENEMIES, "By Enemy (39)", "Each of the 39 enemy families has its own soul.")
             .opt(crate::enemy_souls::MODE_REGIONAL, "By Region (32)", "Each dungeon and overworld area has one soul for all enemies there.")
             .dep(crate::enemy_souls::SETTING, super::model::Cond::Is(Value::Bool(true))),
     );

@@ -117,7 +117,7 @@ mod tests {
         let few: Vec<LI> = all.into_iter().take(SL.len() - 1).collect();
         let mut b: PM = v.clone();
         let e: String = add(&d, &w, &p, &few, &mut b, "short").unwrap_err().to_string();
-        assert!(e.contains(SHORT) && e.contains("the pool has 37 left and the 38 souls need one each"), "{e}");
+        assert!(e.contains(SHORT) && e.contains("the pool has 38 left and the 39 souls need one each"), "{e}");
         assert!((0..w.locs.len()).all(|l| b.get(l) == v.get(l)));
         let mut none: PM = v.clone();
         assert!(add(&d, &w, &p, &[], &mut none, "short").is_err());

@@ -372,18 +372,18 @@ mod tests {
     }
 
     #[test]
-    fn the_full_report_names_all_38_souls_with_their_counts_and_the_gates_needing_two_or_more_on_the_real_data() {
+    fn the_full_report_names_all_39_souls_with_their_counts_and_the_gates_needing_two_or_more_on_the_real_data() {
         let d: &Dt = dd().unwrap();
         let r: Vec<Row> = bound(d, true, &[], &[]);
         let mut c: Counts = counts(&r);
         c.multi = multi(d, &r);
         let t: String = full(&c);
-        assert!(t.starts_with("38 souls, enemies held back per soul: "), "{t}");
+        assert!(t.starts_with("39 souls, enemies held back per soul: "), "{t}");
         for b in SL.iter() {
             let key: &str = b.flag.strip_prefix(FP).unwrap();
             assert!(t.contains(&format!("{} {}", key.replace('_', " "), c.per.get(key).copied().unwrap_or(0))), "{key}");
         }
-        assert!(c.per.len() <= 38);
+        assert!(c.per.len() <= 39);
         assert_eq!(c.per.values().sum::<usize>(), c.bound);
         assert!(c.multi >= 1, "{}", c.multi);
         assert!(t.contains(&format!("gates that need two or more souls: {}", c.multi)));

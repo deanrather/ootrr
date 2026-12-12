@@ -158,11 +158,11 @@ def self_fit(kinds, places):
 
 SOULS = frozenset("""Anubis Armos Beamos Biri Bubble Dark_Link Dead_Hand Deku_Baba Dinolfos Dodongo Flare_Dancer Floormaster Freezard
 Gerudo Gohma_Larvae Guay Iron_Knuckle Keese Leever Like_Like Lizalfos Moblin Octorok Peahat Poe ReDead Shabom Shell_Blade
-Skull_Kid Skulltula Spike Stalfos Stinger Tailpasaran Tektite Torch_Slug Wallmaster Wolfos""".split())
+Skull_Kid Skulltula Spike Stalchild Stalfos Stinger Tailpasaran Tektite Torch_Slug Wallmaster Wolfos""".split())
 
 
 def soul_errors(kinds, places=None):
-    """Enemy Souls: a soul is one of the 38; one can_kill family has one soul; a custom kind has its base's soul;
+    """Enemy Souls: a soul is one of the 39; one can_kill family has one soul; a custom kind has its base's soul;
     a placeable kind is not soul_exempt; soul_exempt (on a kind or a placement) says why."""
     out = []
     family = {}

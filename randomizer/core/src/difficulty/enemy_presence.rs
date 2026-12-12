@@ -625,7 +625,7 @@ mod tests {
         assert!(off.iter().all(|n| !n.contains("souls, enemies held back per soul") && !n.starts_with("Enemy souls: ")), "{off:?}");
         let mut on: Vec<String> = Vec::new();
         dm::stage_planned(&mut rf, &o, &none, "note", &[], &mut on, &mut false, true).unwrap();
-        let hits: Vec<&String> = on.iter().filter(|n| n.contains("38 souls, enemies held back per soul: ")).collect();
+        let hits: Vec<&String> = on.iter().filter(|n| n.contains("39 souls, enemies held back per soul: ")).collect();
         assert_eq!(hits.len(), 1, "{on:?}");
         let rows: Vec<Row> = bound(d, true, &[], &[]);
         let want: String = format!("gates that need two or more souls: {};", crate::difficulty::enemy_bound::multi(d, &rows));
