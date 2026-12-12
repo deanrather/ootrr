@@ -65,6 +65,15 @@ pub enum Source {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KindType {
+    Ordinary,
+    Miniboss,
+    Boss,
+    Mimic,
+    Other,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Age {
     Child,
     Adult,
@@ -99,6 +108,13 @@ pub const MOVES: &[(&str, Movement)] = &[
     ("fixed", Movement::Fixed),
 ];
 pub const KIND_SOURCES: &[(&str, Source)] = &[("vanilla", Source::Vanilla), ("custom", Source::Custom)];
+pub const KIND_TYPES: &[(&str, KindType)] = &[
+    ("ordinary", KindType::Ordinary),
+    ("miniboss", KindType::Miniboss),
+    ("boss", KindType::Boss),
+    ("mimic", KindType::Mimic),
+    ("other", KindType::Other),
+];
 pub const PLACE_ORIGINS: &[(&str, Origin)] = &[("vanilla", Origin::Vanilla), ("special", Origin::Special), ("hand", Origin::Hand), ("generated", Origin::Generated)];
 pub const PLACE_SOURCES: &[(&str, Source)] =&[("vanilla", Source::Vanilla), ("extra", Source::Extra)];
 pub const AGES: &[(&str, Age)] = &[("child", Age::Child), ("adult", Age::Adult), ("both", Age::Both)];
@@ -194,6 +210,7 @@ pub struct Kind {
     pub name: String,
     pub rank: Option<u8>,
     pub source: Source,
+    pub kind_type: KindType,
     pub base: Option<String>,
     pub family: String,
     pub soul: Option<String>,
@@ -223,6 +240,10 @@ pub struct Kind {
 impl Kind {
     pub fn filter_key(&self) -> &str {
         self.soul.as_deref().unwrap_or(&self.family)
+    }
+
+    pub fn is_miniboss(&self) -> bool {
+        self.kind_type == KindType::Miniboss
     }
 }
 
@@ -499,6 +520,7 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
         name: must(j, w, "name", text, "text")?,
         rank: rank(j, w)?,
         source: must(j, w, "source", word(KIND_SOURCES), "vanilla or custom")?,
+        kind_type: must(j, w, "type", word(KIND_TYPES), "ordinary, miniboss, boss, mimic or other")?,
         base: maybe(j, w, "base", text, "text")?,
         family: must(j, w, "family", text, "text")?,
         soul: maybe(j, w, "soul", |v: &J| text(v).filter(|s| SOULS.iter().any(|(k, _)| k.eq_ignore_ascii_case(s))), "a known enemy soul or null")?,
@@ -924,7 +946,7 @@ impl Data {
 #[cfg(test)]
 mod tests {
     use super::*;
-    const KIND: &str = r#"{"name": "K", "source": "vanilla", "base": null, "family": "K", "soul": null, "can_kill": null, "dies_by_sword": null, "dies_by_bomb": null, "dies_by_boomerang": null, "dies_by_stick": null, "dies_by_slingshot": null, "dies_by_hammer": null, "dies_by_dins_fire": null, "dies_by_hookshot": null, "dies_by_shield": null, "dies_by_bow": null, "dies_by_fire_arrows": null, "movement": "walks", "anchors": ["floor"], "body": null, "scale": null, "needs": {"clear_radius": 1.0, "headroom": 2.0}, "enters_voids": null, "spawns_alone": true, "companions": [], "max_per_room": null, "drops": null, "outputs": null, "can_be_placed": CAN}"#;
+    const KIND: &str = r#"{"name": "K", "source": "vanilla", "type": "ordinary", "base": null, "family": "K", "soul": null, "can_kill": null, "dies_by_sword": null, "dies_by_bomb": null, "dies_by_boomerang": null, "dies_by_stick": null, "dies_by_slingshot": null, "dies_by_hammer": null, "dies_by_dins_fire": null, "dies_by_hookshot": null, "dies_by_shield": null, "dies_by_bow": null, "dies_by_fire_arrows": null, "movement": "walks", "anchors": ["floor"], "body": null, "scale": null, "needs": {"clear_radius": 1.0, "headroom": 2.0}, "enters_voids": null, "spawns_alone": true, "companions": [], "max_per_room": null, "drops": null, "outputs": null, "can_be_placed": CAN}"#;
 
     #[test]
     fn an_added_gate_without_a_barrier_is_refused_by_name() {
@@ -993,12 +1015,11 @@ mod tests {
     #[test]
     fn ten_seeds_place_no_stopped_kind() {
         use crate::enemy_rando::plan as pl;
-        use crate::enemy_rando::swap_mix::Mix;
         let d: &Data = data().unwrap();
         let stopped: [&str; 4] = ["Enemy_Moblin_Club", "Enemy_Bubble_Blue", "Enemy_Bubble_Green_Big", "Enemy_Leever_Fixed"];
         let mut stopped_rows: usize = 0;
         for i in 0..10 {
-            for mix in [Mix::PureRandom, Mix::Shuffle, Mix::Easier, Mix::Harder, Mix::Nightmare] {
+            for mix in crate::enemy_rando::swap_mix::MODES.iter().copied().filter(|m| m.on()) {
                 let seed: String = format!("erA{i}");
                 let picks: Vec<pl::Pick> = pl::plan(&seed, mix, d, &[]).unwrap();
                 stopped_rows += picks.iter().filter(|p| stopped.contains(&p.to.as_str()) && p.to != p.from).count();
@@ -1645,5 +1666,28 @@ mod tests {
             s.offers.push(Offer { anchor: Anchor::Floor, space: Space { clear_radius: Some(3.0), headroom: Some(4.0) } });
             assert_eq!(fit_why(dl, Some(&s), 1.0), Err(W::FitWater));
         }
+    }
+
+    #[test]
+    fn kind_type_parses_all_values_and_rejects_unknown() {
+        for &(raw, want) in KIND_TYPES {
+            let src: String = one_kind("true").replace(r#""type": "ordinary""#, &format!(r#""type": "{raw}""#));
+            let parsed_d: Data = Data::parse(&src, "[]", "{}").unwrap();
+            let k: &Kind = parsed_d.kind("Enemy_K").unwrap();
+            assert_eq!(k.kind_type, want);
+            assert_eq!(k.is_miniboss(), want == KindType::Miniboss);
+        }
+        let bad_src: String = one_kind("true").replace(r#""type": "ordinary""#, r#""type": "legendary""#);
+        let err: String = Data::parse(&bad_src, "[]", "{}").unwrap_err().to_string();
+        assert!(err.contains("type"), "{err}");
+        let d: &Data = data().unwrap();
+        assert!(d.kind("Enemy_DeadHand").unwrap().is_miniboss());
+        assert!(d.kind("Enemy_C_DarkLink").unwrap().is_miniboss());
+        assert!(d.kind("Enemy_Stalfos_Weak").unwrap().is_miniboss());
+        assert!(d.kind("Enemy_IronKnuckle_Silver").unwrap().is_miniboss());
+        assert!(d.kind("Enemy_MiddleBoss_FlareDancer").unwrap().is_miniboss());
+        assert!(d.kind("Enemy_Wolfos_White").unwrap().is_miniboss());
+        assert!(!d.kind("Enemy_Keese").unwrap().is_miniboss());
+        assert_eq!(d.kind("Enemy_Keese").unwrap().kind_type, KindType::Ordinary);
     }
 }
