@@ -1439,4 +1439,40 @@ mod tests {
         }
         assert!(gate_mb > 0, "extra_gate_picks should still draw minibosses on extra guard spots");
     }
+
+    #[test]
+    fn lava_red_bubble_spots_only_draw_air_kinds() {
+        let d: &Data = data();
+        let f: Fits = fits_of(d);
+        let lava: [&str; 4] = ["FireTemple", "DeathMountainCrater", "GerudoTrainingGround", "InsideGanonCastle"];
+        let mut ids: Set<&str> = Set::new();
+        for (i, p) in present(d).filter(|(_, p)| p.kind == "Enemy_Bubble_Red" && lava.contains(&p.map.as_str())) {
+            let s: &ed::Spot = p.spot.as_ref().expect("lava red bubble spot");
+            assert!(!s.offers.is_empty(), "{} has no offers", p.id);
+            assert!(s.offers.iter().all(|o| o.anchor == ed::Anchor::Air), "{} has non-air offer", p.id);
+            assert!(s.nearest_open.is_none(), "{} has nearest_open", p.id);
+            if p.can_be_swapped {
+                ids.insert(p.id.as_str());
+                assert!(!f.at[i].is_empty(), "{} has no fitting kinds", p.id);
+                assert!(f.at[i].iter().all(|k| k.anchors.contains(&ed::Anchor::Air)), "{} fits non-air kind", p.id);
+            }
+        }
+        assert_eq!(ids.len(), 30, "expected 30 swappable lava red bubble spots");
+        let mut drawn: usize = 0;
+        for mix in DRAWN {
+            for s in 0..10 {
+                let seed: String = format!("lava-air-{s}");
+                let plan: Plan = planned(&seed, *mix, d, &f, &[]).unwrap();
+                for pk in &plan.picks {
+                    if ids.contains(pk.id.as_str()) {
+                        let k: &Kind = d.kind(&pk.to).expect("picked kind");
+                        assert!(k.anchors.contains(&ed::Anchor::Air), "{mix:?} {seed} {}: picked non-air {}", pk.id, pk.to);
+                        assert_ne!(pk.to, "Enemy_ReDead");
+                        drawn += 1;
+                    }
+                }
+            }
+        }
+        assert!(drawn > 0, "expected picks on lava red bubble spots");
+    }
 }
