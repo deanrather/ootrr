@@ -169,7 +169,7 @@ const HEAT_IDS: [&str; 32] = [
     "volvagia_roams",
 ];
 
-const ZERO_IDS: [&str; 38] = [
+const ZERO_IDS: [&str; 39] = [
     "anju_one_cucco",
     "big_poe_one",
     "bombchu_drops",
@@ -190,6 +190,7 @@ const ZERO_IDS: [&str; 38] = [
     "ganon_bosskey_stones",
     "ganon_bosskey_tokens",
     "heart_pool",
+    "heat_mode",
     "navi_return",
     "one_hit_bosses",
     "open_door_of_time",
@@ -277,9 +278,9 @@ mod tests {
         let extra: Vec<&&str> = table_ids.difference(&sch_ids).collect();
         assert!(missing.is_empty(), "unclassified schema settings: {missing:?}");
         assert!(extra.is_empty(), "unknown ids in ownership_table: {extra:?}");
-        assert_eq!(sch_ids.len(), 196);
+        assert_eq!(sch_ids.len(), 197);
         assert_eq!(ENTROPY_IDS.len(), 126);
         assert_eq!(HEAT_IDS.len(), 32);
-        assert_eq!(ZERO_IDS.len(), 38);
+        assert_eq!(ZERO_IDS.len(), 39);
     }
 }
