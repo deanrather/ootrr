@@ -129,6 +129,7 @@ fn is_longshot_get(path: &str) -> bool {
             | "/api/enemies/gates"
             | "/api/enemies/goal"
             | "/api/enemies/kinds"
+            | "/api/enemies/difficulty"
             | "/api/enemies/fills"
             | "/api/enemies/fill"
             | "/api/silver-rooms"
@@ -154,6 +155,7 @@ fn is_longshot_post(path: &str) -> bool {
             | "/api/enemies/copy-age"
             | "/api/enemies/room"
             | "/api/enemies/export"
+            | "/api/enemies/difficulty"
             | "/api/silver-rooms"
             | "/api/gs/save"
             | "/api/gs/check-spot"
@@ -892,6 +894,10 @@ impl Api {
                 let mk: &P = self.require_longshot_mod()?;
                 Answer::json(&crate::enemies::kinds(Some(mk))?)
             }
+            "/api/enemies/difficulty" => {
+                let mk: &P = self.require_longshot_mod()?;
+                Answer::json(&crate::difficulty::load(Some(mk))?)
+            }
             "/api/enemies/fills" => {
                 let mk: &P = self.require_longshot_mod()?;
                 Answer::json(&self.fills.summary(Some(mk))?)
@@ -1192,6 +1198,14 @@ impl Api {
                     return Err(Fail::deny("an export is accepted from this program's own page only"));
                 }
                 Answer::json(&self.export(&j)?)
+            }
+            "/api/enemies/difficulty" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("difficulty edits are accepted from this program's own page only"));
+                }
+                let mk: &P = self.require_longshot_mod()?;
+                let _g: MutexGuard<()> = lock(&self.placing);
+                Answer::json(&crate::difficulty::save(Some(mk), &j)?)
             }
             "/api/gates/edit" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
@@ -2014,6 +2028,7 @@ mod tests {
             "/api/enemies/gates",
             "/api/enemies/goal",
             "/api/enemies/kinds",
+            "/api/enemies/difficulty",
             "/api/enemies/fills",
             "/api/enemies/fill",
             "/api/silver-rooms",
@@ -2037,6 +2052,7 @@ mod tests {
             "/api/enemies/copy-age",
             "/api/enemies/room",
             "/api/enemies/export",
+            "/api/enemies/difficulty",
             "/api/silver-rooms",
             "/api/gs/save",
             "/api/gs/check-spot",
@@ -2123,6 +2139,96 @@ mod tests {
         assert_eq!(chk_j.get("room_regions").and_then(Json::as_arr).map(|v| v.iter().filter_map(Json::as_str).collect::<Vec<&str>>()), Some(vec!["Deku Tree Slingshot Room"]));
         assert!(chk_j.get("all_regions").and_then(Json::as_arr).is_some_and(|v| v.len() > 300));
 
+        let _ = std::fs::remove_dir_all(&mk);
+    }
+
+    #[test]
+    fn enemies_difficulty_enforces_gates_validates_and_round_trips() {
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        let json_ct: (&str, &str) = ("content-type", "application/json");
+        let bare: Api = Api::new(false, false);
+        assert_eq!(bare.answer(&rq("GET", "/api/enemies/difficulty", &[], "")).status, 404);
+        assert_eq!(bare.answer(&rq("POST", "/api/enemies/difficulty", &[json_ct, own], "{}")).status, 404);
+
+        let mk: PB = tools_dir("enemies-difficulty");
+        std::fs::create_dir_all(mk.join("data")).unwrap();
+        let kinds_orig: &str = concat!(
+            "{\n",
+            " \"Enemy_Amos\": {\n",
+            "  \"name\": \"Armos\",\n",
+            "  \"rank\": 4,\n",
+            "  \"source\": \"vanilla\",\n",
+            "  \"anchors\": [\"floor\"],\n",
+            "  \"max_per_room\": 20,\n",
+            "  \"can_be_placed\": true,\n",
+            "  \"notes\": {\n",
+            "   \"basis\": \"seen\",\n",
+            "   \"local\": {\"hp\": 1}\n",
+            "  }\n",
+            " },\n",
+            " \"Enemy_Keese\": {\n",
+            "  \"name\": \"Keese\",\n",
+            "  \"rank\": 1,\n",
+            "  \"source\": \"vanilla\",\n",
+            "  \"anchors\": [\"air\"],\n",
+            "  \"max_per_room\": 20,\n",
+            "  \"can_be_placed\": true,\n",
+            "  \"notes\": {\"keep\": true}\n",
+            " }\n",
+            "}\n",
+        );
+        let places_orig: &str = r#"[{"id":"p1","source":"vanilla","scope":"enemy","kind":"Enemy_Amos","can_be_swapped":true},{"id":"p2","source":"vanilla","scope":"enemy","kind":"Enemy_Keese","can_be_swapped":false,"cannot_be_swapped_reason":"untested"}]"#;
+        std::fs::write(mk.join("data").join("enemy_kinds.json"), kinds_orig).unwrap();
+        std::fs::write(mk.join("data").join("enemy_placements.json"), places_orig).unwrap();
+
+        let api: Api = Api::new(false, false).with_longshot_mod(Some(mk.clone()));
+        assert_eq!(api.answer(&rq("POST", "/api/enemies/difficulty", &[json_ct], "{}")).status, 403);
+        assert_eq!(api.answer(&rq("POST", "/api/enemies/difficulty", &[json_ct, ("origin", "https://evil.example")], "{}")).status, 403);
+        assert_eq!(api.answer(&rq("POST", "/api/enemies/difficulty", &[json_ct, ("origin", "http://127.0.0.1:1")], "{}")).status, 403);
+        assert_eq!(api.answer(&rq("POST", "/api/enemies/difficulty", &[("content-type", "text/plain"), own], "{}")).status, 415);
+
+        let get_res: Answer = api.answer(&rq("GET", "/api/enemies/difficulty", &[], ""));
+        assert_eq!(get_res.status, 200);
+        let loaded: Json = ootrr_core::json::parse(&String::from_utf8(get_res.body).unwrap()).unwrap();
+        let in_goal: &Json = loaded.get("vanilla").and_then(|v| v.get("in_goal")).unwrap();
+        assert_eq!(in_goal.get("spots").and_then(Json::as_i64), Some(2));
+        assert_eq!(in_goal.get("total").and_then(Json::as_i64), Some(5));
+        let mut weights: Json = loaded.get("weights").unwrap().clone();
+
+        assert_eq!(api.answer(&rq("POST", "/api/enemies/difficulty", &[json_ct, own], "{}")).status, 400);
+        let mut bad_rank_w: Json = weights.clone();
+        let mut row: Json = bad_rank_w.get("very_easy").unwrap().clone();
+        row.put("1", Json::Int(-5));
+        bad_rank_w.put("very_easy", row);
+        let bad_w_body: String = Json::obj().with("weights", bad_rank_w).to_string();
+        assert_eq!(api.answer(&rq("POST", "/api/enemies/difficulty", &[json_ct, own], &bad_w_body)).status, 400);
+
+        let bad_r_body: String = Json::obj().with("weights", weights.clone()).with("ranks", Json::obj().with("Enemy_Amos", Json::Int(11))).to_string();
+        assert_eq!(api.answer(&rq("POST", "/api/enemies/difficulty", &[json_ct, own], &bad_r_body)).status, 400);
+
+        let mut ve: Json = weights.get("very_easy").unwrap().clone();
+        ve.put("1", Json::Int(42));
+        weights.put("very_easy", ve);
+        let save_body: String = Json::obj()
+            .with("weights", weights.clone())
+            .with("ranks", Json::obj().with("Enemy_Amos", Json::Int(7)).with("Enemy_Keese", Json::Int(1)))
+            .to_string();
+        let post_res: Answer = api.answer(&rq("POST", "/api/enemies/difficulty", &[json_ct, own], &save_body));
+        assert_eq!(post_res.status, 200, "{}", String::from_utf8_lossy(&post_res.body));
+        let saved: Json = ootrr_core::json::parse(&String::from_utf8(post_res.body).unwrap()).unwrap();
+        assert_eq!(saved.get("ok"), Some(&Json::Bool(true)));
+        assert_eq!(saved.get("updated_ranks"), Some(&Json::obj().with("Enemy_Amos", Json::Int(7))));
+
+        let reloaded_res: Answer = api.answer(&rq("GET", "/api/enemies/difficulty", &[], ""));
+        assert_eq!(reloaded_res.status, 200);
+        let reloaded: Json = ootrr_core::json::parse(&String::from_utf8(reloaded_res.body).unwrap()).unwrap();
+        assert_eq!(reloaded.get("weights").and_then(|w| w.get("very_easy")).and_then(|r| r.get("1")).and_then(Json::as_i64), Some(42));
+        assert_eq!(reloaded.get("vanilla").and_then(|v| v.get("in_goal")).and_then(|g| g.get("total")).and_then(Json::as_i64), Some(8));
+
+        let kinds_disk: String = std::fs::read_to_string(mk.join("data").join("enemy_kinds.json")).unwrap();
+        assert!(kinds_disk.contains("\"local\": {\"hp\": 1}"));
+        assert!(kinds_disk.contains("\"notes\": {\"keep\": true}"));
+        assert!(kinds_disk.contains("\"rank\": 7,"));
         let _ = std::fs::remove_dir_all(&mk);
     }
 }

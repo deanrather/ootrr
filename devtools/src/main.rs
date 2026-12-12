@@ -19,6 +19,7 @@ mod crowd;
 mod cut;
 mod deps;
 mod diff;
+mod difficulty;
 mod drops;
 mod editor;
 mod enemies;
