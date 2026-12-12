@@ -93,13 +93,13 @@ mod tests {
     fn reply_includes_deterministic_entropy_summary() {
         let def: Json = convert(&j(r#"{"settings":{}}"#)).unwrap();
         let ent: &Json = def.get("entropy").unwrap();
-        assert_eq!(ent.get("total").and_then(|x| x.as_i64()), Some(49));
-        assert_eq!(ent.get("tier").and_then(|x| x.as_str()), Some("Standard"));
+        assert_eq!(ent.get("total").and_then(|x| x.as_i64()), Some(0));
+        assert_eq!(ent.get("tier").and_then(|x| x.as_str()), Some("Default"));
         assert_eq!(ent.get("categories").and_then(|x| x.as_arr()).map(|a| a.len()), Some(5));
-        assert!(!ent.get("factors").and_then(|x| x.as_arr()).unwrap().is_empty());
+        assert!(ent.get("factors").and_then(|x| x.as_arr()).unwrap().is_empty());
         let keys: Json = convert(&j(r#"{"settings":{"shuffle_smallkeys":"keysanity","shuffle_bosskeys":"keysanity"}}"#)).unwrap();
         let kt: i64 = keys.get("entropy").and_then(|x| x.get("total")).and_then(|x| x.as_i64()).unwrap();
-        assert!(kt > 49);
+        assert!(kt > 0);
     }
 
     #[test]

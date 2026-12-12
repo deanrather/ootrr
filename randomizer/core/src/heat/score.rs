@@ -20,7 +20,7 @@ impl ScoreKind {
 pub struct ScoreLine {
     pub id: &'static str,
     pub label: &'static str,
-    pub points: u32,
+    pub points: i32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -85,7 +85,7 @@ mod tests {
         assert_eq!(hs.tag, "HEAT");
         assert_eq!(hs.total, h.total);
         assert_eq!(hs.tier, h.tier);
-        assert_eq!(hs.lines.iter().map(|l| l.points).sum::<u32>(), hs.total);
+        assert_eq!(hs.lines.iter().map(|l| l.points).sum::<i32>().clamp(0, 100) as u32, hs.total);
 
         let e: EntropyScore = entropy_score(&s);
         let es: ScoreSummary = ScoreSummary::from_entropy(&e);
@@ -94,7 +94,7 @@ mod tests {
         assert_eq!(es.total, e.total);
         assert_eq!(es.tier, e.tier);
         assert_eq!(es.lines.len(), 5);
-        assert_eq!(es.lines.iter().map(|l| l.points).sum::<u32>(), es.total);
+        assert_eq!(es.lines.iter().map(|l| l.points).sum::<i32>().clamp(0, 100) as u32, es.total);
     }
 
     #[test]

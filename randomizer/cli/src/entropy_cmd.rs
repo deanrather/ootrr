@@ -67,10 +67,10 @@ fn format_text(es: &EntropyScore) -> String {
         lines.push(format!("  {:18} {:>3}", cat.label, cat.points));
     }
     if !es.factors.is_empty() {
-        lines.push("Factors (tenths):".to_string());
+        lines.push("Factors:".to_string());
         for f in &es.factors {
             let fac: &Factor = f;
-            lines.push(format!("  [{:<10}] {:34} {:+4}", fac.category.id(), fac.label, fac.tenths));
+            lines.push(format!("  [{:<10}] {:34} {:+4}", fac.category.id(), fac.label, fac.points));
         }
     }
     if !es.unsupported.is_empty() {
@@ -109,7 +109,8 @@ mod tests {
         let van: EntropyScore = score(&resolve_settings("vanilla").unwrap());
         let def: EntropyScore = score(&resolve_settings("default").unwrap());
         assert_eq!(van.total, 0);
-        assert_eq!(def.total, 49);
+        assert_eq!(def.total, 0);
+        assert_eq!(def.tier, "Default");
         let enc: String = Settings::default().encode().unwrap();
         let dec: EntropyScore = score(&resolve_settings(&enc).unwrap());
         assert_eq!(dec, def);

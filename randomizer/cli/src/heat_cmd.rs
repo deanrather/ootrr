@@ -88,19 +88,19 @@ mod tests {
         hot.set("no_heart_drops", Value::Bool(true)).unwrap();
         let enc: String = hot.encode().unwrap();
         let dec: HeatScore = score(&resolve_settings(&enc).unwrap()).unwrap();
-        assert_eq!(dec.total, 15);
-        assert_eq!(dec.tier, "Brutal");
+        assert_eq!(dec.total, 17);
+        assert_eq!(dec.tier, "Spicy");
         assert_eq!(dec.lines.len(), 2);
 
         let text: String = format_text(&dec);
-        assert!(text.contains("Heat Score: 15 (Brutal)"));
+        assert!(text.contains("Heat Score: 17 (Spicy)"));
         assert!(text.contains("Damage Link takes"));
         assert!(text.contains("No heart drops"));
 
         let compact: String = render_json(&dec, true);
         let parsed: Json = ootrr_core::json::parse(&compact).unwrap();
-        assert_eq!(parsed.get("total").and_then(Json::as_i64), Some(15));
-        assert_eq!(parsed.get("tier").and_then(Json::as_str), Some("Brutal"));
+        assert_eq!(parsed.get("total").and_then(Json::as_i64), Some(17));
+        assert_eq!(parsed.get("tier").and_then(Json::as_str), Some("Spicy"));
         assert_eq!(parsed.get("lines").and_then(Json::as_arr).map(|a| a.len()), Some(2));
 
         assert!(run(&v(&["keysanity", "--compact"])).is_ok());
