@@ -2,21 +2,15 @@ pub mod graph;
 
 use std::collections::BTreeSet as Set;
 
-use crate::difficulty::hook;
 use crate::error::{Error, Res};
-use crate::qol::{edit_zs, Have};
-use crate::romfs::Romfs;
-use crate::sarc::{self, Entry};
-use crate::staging::Out;
-use crate::zs;
+use crate::sarc::Entry;
 
 pub use graph::{patch, taken, Gap, Hold, React, Shape};
 
-pub const SETTING: &str = "enemy_feints";
-pub const NUM: u16 = 166;
 pub const HEAP_EXTRA: i32 = 0x10000;
 pub const HEAP_PER_BYTE: usize = 2;
 pub const LABEL: &str = "enemy feints";
+pub const PCT: i64 = 30;
 pub const REACT_PCT: i64 = 30;
 pub const STALFOS_GUARD: React = React { command: "GuardShock", frames: 45.0 };
 pub const DINOLFOS_STEP: React = React { command: "BackStep", frames: 32.0 };
@@ -35,6 +29,8 @@ pub const KNUCKLE_HIT: f32 = 50.0;
 pub const KNUCKLE_DOUBLE_HIT: f32 = 39.0;
 pub const KNUCKLE_GAP_HIT: f32 = 23.0;
 pub const BABA_HIT: f32 = 40.0;
+pub const WITHERED_PARALLEL: usize = 21;
+pub const WITHERED_ATTACK: usize = 0;
 pub const WOLFOS_HIT: f32 = 38.0;
 pub const CLUB_HIT: f32 = 51.0;
 pub const STALCHILD_HIT: f32 = 27.0;
@@ -64,59 +60,38 @@ pub struct Target {
     pub shape: Shape,
 }
 
-pub const TARGETS: [Target; 11] = [
-    Target { kind: "Stalfos swing", graph: "AI/Stalfos.action.BasicAttack.module.ainb", shape: Shape { els: 27, state: 9, body: 0, holds: &SINGLE_HOLD, gap: None, still: false, gap_still: false, react: Some(STALFOS_GUARD), lead: false } },
-    Target { kind: "Stalfos combo", graph: "AI/Stalfos.action.ConsecutiveAttack.module.ainb", shape: Shape { els: 48, state: 11, body: 1, holds: &TRIPLE_HOLDS, gap: None, still: false, gap_still: false, react: Some(STALFOS_GUARD), lead: false } },
-    Target { kind: "Stalfos jump", graph: "AI/Stalfos.action.JumpAttack.module.ainb", shape: Shape { els: 145, state: 16, body: 69, holds: &JUMP_HOLD, gap: None, still: true, gap_still: false, react: None, lead: JUMP_LEAD } },
-    Target { kind: "Lizalfos swing", graph: "AI/Lizalfos.action.BasicAttack.module.ainb", shape: Shape { els: 26, state: 12, body: 1, holds: &[], gap: Some(Gap { seq: LIZALFOS_SWITCH, pos: LIZALFOS_SWING, at: LIZALFOS_HOLD[0] }), still: false, gap_still: false, react: None, lead: false } },
-    Target { kind: "Dinolfos swing", graph: "AI/Dinolfos.action.BasicAttack.module.ainb", shape: Shape { els: 28, state: 15, body: 4, holds: &DINOLFOS_HOLD, gap: None, still: false, gap_still: false, react: Some(DINOLFOS_STEP), lead: false } },
-    Target { kind: "Iron Knuckle overhead", graph: "AI/Enemy_IronKnuckle.action.LargeAttack.module.ainb", shape: Shape { els: 40, state: 17, body: 0, holds: &KNUCKLE_HOLD, gap: None, still: true, gap_still: false, react: None, lead: false } },
-    Target { kind: "Iron Knuckle double", graph: "AI/Enemy_IronKnuckle.action.BasicAttack.module.ainb", shape: Shape { els: 26, state: 9, body: 0, holds: &KNUCKLE_DOUBLE_HOLD, gap: Some(Gap { seq: KNUCKLE_SEQUENCE, pos: KNUCKLE_SECOND, at: KNUCKLE_GAP_HOLD }), still: false, gap_still: true, react: None, lead: false } },
-    Target { kind: "Deku Baba bite", graph: "AI/Dekubaba.action.basicattack.module.ainb", shape: Shape { els: 78, state: 28, body: 0, holds: &BABA_HOLD, gap: None, still: false, gap_still: false, react: None, lead: false } },
-    Target { kind: "Wolfos lunge", graph: "AI/Wolfos.action.BasicAttack.module.ainb", shape: Shape { els: 80, state: 3, body: 1, holds: &WOLFOS_HOLD, gap: None, still: false, gap_still: false, react: Some(WOLFOS_GUARD), lead: false } },
-    Target { kind: "Club Moblin slam", graph: "AI/MoblinClub.action.basicattack.module.ainb", shape: Shape { els: 90, state: 22, body: 76, holds: &[], gap: Some(Gap { seq: CLUB_SEQUENCE, pos: CLUB_SLAM, at: CLUB_HOLD[0] }), still: false, gap_still: false, react: None, lead: false } },
-    Target { kind: "Stalchild swipe", graph: "AI/Stalchild.action.BasicAttack.module.ainb", shape: Shape { els: 101, state: 8, body: 0, holds: &STALCHILD_HOLD, gap: None, still: false, gap_still: false, react: None, lead: false } },
+pub const TARGETS: [Target; 12] = [
+    Target { kind: "Stalfos swing", graph: "AI/Stalfos.action.BasicAttack.module.ainb", shape: Shape { els: 27, state: Some(9), body: 0, holds: &SINGLE_HOLD, gap: None, still: false, gap_still: false, react: Some(STALFOS_GUARD), lead: false } },
+    Target { kind: "Stalfos combo", graph: "AI/Stalfos.action.ConsecutiveAttack.module.ainb", shape: Shape { els: 48, state: Some(11), body: 1, holds: &TRIPLE_HOLDS, gap: None, still: false, gap_still: false, react: Some(STALFOS_GUARD), lead: false } },
+    Target { kind: "Stalfos jump", graph: "AI/Stalfos.action.JumpAttack.module.ainb", shape: Shape { els: 145, state: Some(16), body: 69, holds: &JUMP_HOLD, gap: None, still: true, gap_still: false, react: None, lead: JUMP_LEAD } },
+    Target { kind: "Lizalfos swing", graph: "AI/Lizalfos.action.BasicAttack.module.ainb", shape: Shape { els: 26, state: Some(12), body: 1, holds: &[], gap: Some(Gap { seq: LIZALFOS_SWITCH, pos: LIZALFOS_SWING, at: LIZALFOS_HOLD[0] }), still: false, gap_still: false, react: None, lead: false } },
+    Target { kind: "Dinolfos swing", graph: "AI/Dinolfos.action.BasicAttack.module.ainb", shape: Shape { els: 28, state: Some(15), body: 4, holds: &DINOLFOS_HOLD, gap: None, still: false, gap_still: false, react: Some(DINOLFOS_STEP), lead: false } },
+    Target { kind: "Iron Knuckle overhead", graph: "AI/Enemy_IronKnuckle.action.LargeAttack.module.ainb", shape: Shape { els: 40, state: Some(17), body: 0, holds: &KNUCKLE_HOLD, gap: None, still: true, gap_still: false, react: None, lead: false } },
+    Target { kind: "Iron Knuckle double", graph: "AI/Enemy_IronKnuckle.action.BasicAttack.module.ainb", shape: Shape { els: 26, state: Some(9), body: 0, holds: &KNUCKLE_DOUBLE_HOLD, gap: Some(Gap { seq: KNUCKLE_SEQUENCE, pos: KNUCKLE_SECOND, at: KNUCKLE_GAP_HOLD }), still: false, gap_still: true, react: None, lead: false } },
+    Target { kind: "Deku Baba bite", graph: "AI/Dekubaba.action.basicattack.module.ainb", shape: Shape { els: 78, state: Some(28), body: 0, holds: &BABA_HOLD, gap: None, still: false, gap_still: false, react: None, lead: false } },
+    Target { kind: "Deku Baba withered bite", graph: "AI/Dekubaba_Withered.action.basicattack.module.ainb", shape: Shape { els: 39, state: None, body: WITHERED_PARALLEL, holds: &[], gap: Some(Gap { seq: WITHERED_PARALLEL, pos: WITHERED_ATTACK, at: BABA_HOLD[0] }), still: false, gap_still: false, react: None, lead: false } },
+    Target { kind: "Wolfos lunge", graph: "AI/Wolfos.action.BasicAttack.module.ainb", shape: Shape { els: 80, state: Some(3), body: 1, holds: &WOLFOS_HOLD, gap: None, still: false, gap_still: false, react: Some(WOLFOS_GUARD), lead: false } },
+    Target { kind: "Club Moblin slam", graph: "AI/MoblinClub.action.basicattack.module.ainb", shape: Shape { els: 90, state: Some(22), body: 76, holds: &[], gap: Some(Gap { seq: CLUB_SEQUENCE, pos: CLUB_SLAM, at: CLUB_HOLD[0] }), still: false, gap_still: false, react: None, lead: false } },
+    Target { kind: "Stalchild swipe", graph: "AI/Stalchild.action.BasicAttack.module.ainb", shape: Shape { els: 101, state: Some(8), body: 0, holds: &STALCHILD_HOLD, gap: None, still: false, gap_still: false, react: None, lead: false } },
 ];
 
-pub fn percent(choice: &str) -> Option<i64> {
-    match choice {
-        "thirty" => Some(30),
-        "half" => Some(50),
-        "three_quarters" => Some(75),
-        _ => None,
-    }
-}
-
-pub fn note(pct: i64) -> Option<String> {
-    (pct > 0).then(|| format!("About {pct} in 100 attacks by Stalfos, Lizalfos, Dinolfos, Iron Knuckles, Deku Babas, Wolfos, Club Moblins and Stalchildren are feints: the enemy winds up, then sways back and forth around its ready pose for about 0.4 to 0.9 seconds, then strikes. Stalfos combos can hold before the second swing instead, and the Iron Knuckle can also hold before its second swing. The whole body sways, legs included (the Iron Knuckle's overhead, the pause before its second swing and the Stalfos's pause before its jump attack hold still instead). If Link swings during a hold, Stalfos and Wolfos sometimes raise their guard and Dinolfos sometimes step back instead of striking. Experimental."))
+pub fn chance() -> f32 {
+    PCT as f32 / 100.0
 }
 
 pub fn react_chance() -> f32 {
     REACT_PCT as f32 / 100.0
 }
 
-pub fn module_of(graph: &str) -> &str {
-    graph.strip_prefix("AI/").and_then(|g| g.strip_suffix(".ainb")).unwrap_or(graph)
+pub fn graphs() -> Vec<&'static str> {
+    TARGETS.iter().map(|t| t.graph).collect()
 }
 
 pub fn target_of(name: &str) -> Option<&'static Target> {
     TARGETS.iter().find(|t| t.graph == name)
 }
 
-pub fn callers(es: &[Entry]) -> Set<String> {
-    es.iter().filter(|e| e.name.ends_with(".ainb") && target_of(&e.name).is_none() && TARGETS.iter().any(|t| hook::has(&e.data, module_of(t.graph)))).map(|e| e.name.clone()).collect()
-}
-
-pub fn runs(es: &[Entry], shared: &Set<String>) -> bool {
-    es.iter().any(|e| target_of(&e.name).is_some()) || !callers(es).is_empty() || !hook::shared_of(es, shared).is_empty()
-}
-
-fn repack(path: &str, z: &[u8], old: usize, es: &[Entry]) -> Res<Out> {
-    let out: Vec<u8> = sarc::write(es)?;
-    Ok(Out { path: path.to_string(), old, new: out.len(), z: zs::compress_raw(&out, zs::dict_of(z))? })
-}
-
-fn patch_pack(es: &mut [Entry], p: f32, c: f32, how: Hold, hit: &mut Set<&'static str>) -> Res<bool> {
+pub fn patch_pack(es: &mut [Entry], p: f32, c: f32, how: Hold, hit: &mut Set<&'static str>) -> Res<bool> {
     let mut any: bool = false;
     for e in es.iter_mut() {
         let Some(t) = target_of(&e.name) else {
@@ -129,39 +104,11 @@ fn patch_pack(es: &mut [Entry], p: f32, c: f32, how: Hold, hit: &mut Set<&'stati
     Ok(any)
 }
 
-pub fn stage(rf: &mut Romfs, have: Have, dir: &str, pct: i64) -> Res<(Set<String>, Vec<Out>)> {
-    let p: f32 = pct as f32 / 100.0;
-    let how: Hold = Hold::Sway;
-    let c: f32 = react_chance();
-    let mut hit: Set<&'static str> = Set::new();
-    let (z, old, mut es): (Vec<u8>, usize, Vec<Entry>) = hook::opened(rf, have, hook::GLOBAL)?;
-    let shared: Set<String> = callers(&es);
-    let mut outs: Vec<Out> = Vec::new();
-    if patch_pack(&mut es, p, c, how, &mut hit)? {
-        outs.push(repack(hook::GLOBAL, &z, old, &es)?);
-    }
-    let mut who: Set<String> = Set::new();
-    for f in rf.list(dir)? {
-        let Some(name) = hook::actor_of(&f).map(str::to_string) else {
-            continue;
-        };
-        let (z, old, mut es): (Vec<u8>, usize, Vec<Entry>) = hook::opened(rf, have, &f)?;
-        if !runs(&es, &shared) {
-            continue;
-        }
-        who.insert(name);
-        if patch_pack(&mut es, p, c, how, &mut hit)? {
-            outs.push(repack(&f, &z, old, &es)?);
-        }
-    }
+pub fn verify(hit: &Set<&'static str>) -> Res<()> {
     if let Some(t) = TARGETS.iter().find(|t| !hit.contains(t.graph)) {
         return Err(Error::Msg(format!("{LABEL}: no pack holds {}", t.graph)));
     }
-    if who.is_empty() {
-        return Err(Error::Msg(format!("{LABEL}: no actor runs an attack module")));
-    }
-    outs.push(edit_zs(rf, have, hook::ACTOR_INFO, |raw| hook::grow_heap(raw, &who, HEAP_EXTRA, LABEL))?);
-    Ok((who, outs))
+    Ok(())
 }
 
 #[cfg(test)]
@@ -170,8 +117,14 @@ mod tests {
     use crate::ainb::{audit, Ainb};
     use crate::byml::{Byml, Node};
     use crate::custom_enemies::{knuckles as kn, middle_boss_lizalfos as mbl, moblin_club as mc, pack as pk, stalchild as sc, tektites as tk};
+    use crate::difficulty::enhance_enemies::{self as ee, callers, module_of, runs, Opts};
+    use crate::difficulty::hook;
     use crate::pickup_pack::rows;
+    use crate::romfs::Romfs;
     use crate::rsizetable::{self as rs, Rst};
+    use crate::sarc;
+    use crate::staging::Out;
+    use crate::zs;
 
     fn dump() -> Option<std::path::PathBuf> {
         let p: std::path::PathBuf = ootrr_game::test_romfs::env_os().map(std::path::PathBuf::from)?;
@@ -205,12 +158,15 @@ mod tests {
         assert!(TRIPLE_HOLDS[1] > 47.0);
         assert!(graph::PAUSE_FRAMES == 24.0 && graph::PAUSE_EXTRA == 30.0);
         assert!(LIZALFOS_JUMP_HIT < MIN_TELL && TARGETS[3].shape.holds.is_empty(), "the Lizalfos jump slash hits 9 frames in, too soon for a fair hold, so only its plain swing is held");
-        assert!(TARGETS[9].shape.holds.is_empty() && TARGETS[9].shape.gap == Some(Gap { seq: CLUB_SEQUENCE, pos: CLUB_SLAM, at: CLUB_HOLD[0] }));
+        assert!(TARGETS[8].shape.holds.is_empty() && TARGETS[8].shape.gap == Some(Gap { seq: WITHERED_PARALLEL, pos: WITHERED_ATTACK, at: BABA_HOLD[0] }));
+        assert!(TARGETS[10].shape.holds.is_empty() && TARGETS[10].shape.gap == Some(Gap { seq: CLUB_SEQUENCE, pos: CLUB_SLAM, at: CLUB_HOLD[0] }));
         assert!(TARGETS[2].shape.still && JUMP_HOLD[0] <= JUMP_GLINT + 1.0, "the Stalfos holds before the glint that starts its jump crouch, and holds still so the glint is never replayed");
     }
 
     #[test]
     fn the_reaction_is_thirty_percent_and_finite() {
+        assert_eq!(PCT, 30);
+        assert_eq!(chance(), 0.3);
         assert_eq!(REACT_PCT, 30);
         assert_eq!(react_chance(), 0.3);
         let react: Vec<(&str, &str, f32)> = TARGETS.iter().filter_map(|t| t.shape.react.map(|r| (t.kind, r.command, r.frames))).collect();
@@ -245,7 +201,7 @@ mod tests {
             return;
         };
         let mut rf: Romfs = Romfs::open(&dir).unwrap();
-        let (who, outs): (Set<String>, Vec<Out>) = stage(&mut rf, &none, "Pack/Actor", 25).unwrap();
+        let (who, outs): (Set<String>, Vec<Out>) = ee::stage(&mut rf, &none, "Pack/Actor", Opts { enabled: true }).unwrap();
         for x in ["Enemy_Stalfos", "Enemy_Stalfos_AlwaysRespawn", "Enemy_Stalfos_ForChild", "Enemy_Stalfos_Weak", "Enemy_Lizalfos", "Enemy_MiddleBoss_Lizalfos", "Enemy_Dinolfos", "Enemy_IronKnuckle_Black", "Enemy_IronKnuckle_Silver", "Enemy_IronKnuckle_White", "Enemy_MiddleBoss_IronKnuckle_Nabooru", "Enemy_Dekubaba", "Enemy_Dekubaba_Withered", "Enemy_Wolfos", "Enemy_Wolfos_White", "Enemy_Moblin_Club", "Enemy_Stalchild"] {
             assert!(who.contains(x), "{x} runs an attack module: {who:?}");
         }
@@ -254,7 +210,7 @@ mod tests {
         }
         let paths: Vec<&str> = outs.iter().map(|x| x.path.as_str()).collect();
         assert_eq!((paths[0], paths[paths.len() - 1]), (hook::GLOBAL, hook::ACTOR_INFO), "{paths:?}");
-        let mut t: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();
+        let mut t: Rst = rs::load(&mut rf).unwrap();
         let before: Vec<(&str, Option<u32>)> = TARGETS.iter().map(|x| (x.graph, t.get(x.graph))).collect();
         let mut graphs: Set<String> = Set::new();
         for o in &outs[..outs.len() - 1] {
@@ -277,7 +233,7 @@ mod tests {
         let table: Byml = Byml::parse(&rf.zs.decompress(&outs[outs.len() - 1].z).unwrap()).unwrap();
         let old: Byml = rf.read_byml(hook::ACTOR_INFO).unwrap();
         let heap = |y: &Byml, n: &str| -> Option<Node> { rows::find(y, n)?.get(rows::HEAP).cloned() };
-        for n in ["Enemy_Stalfos", "Enemy_Dinolfos", "Enemy_IronKnuckle_Black", "Enemy_Dekubaba"] {
+        for n in ["Enemy_Stalfos", "Enemy_Dinolfos", "Enemy_IronKnuckle_Black", "Enemy_Dekubaba", "Enemy_Dekubaba_Withered"] {
             let Some(Node::I32(h)) = heap(&old, n) else { panic!("{n}") };
             assert_eq!(heap(&table, n), Some(Node::I32(h + HEAP_EXTRA)), "{n}");
         }
@@ -319,7 +275,7 @@ mod tests {
         };
         let mut rf: Romfs = Romfs::open(&dir).unwrap();
         let es: Vec<Entry> = sarc::parse(&rf.read_zs("Pack/Actor/Enemy_Moblin_Club.pack.zs").unwrap()).unwrap();
-        let t: &Target = &TARGETS[9];
+        let t: &Target = &TARGETS[10];
         let raw: &[u8] = &sarc::get(&es, t.graph).unwrap().data;
         let old: Ainb = Ainb::parse(raw).unwrap();
         assert_eq!(old.el_type(CLUB_SEQUENCE), graph::SEQUENCE);
@@ -327,7 +283,8 @@ mod tests {
         assert_eq!(old.prop_bool(56, "IsLoop"), Some(true));
         let patched: Vec<u8> = patch(raw, &t.shape, 0.5, react_chance(), Hold::Sway, t.kind).unwrap();
         let a: Ainb = Ainb::parse(&patched).unwrap();
-        assert_eq!(a.params[t.shape.state], old.params[t.shape.state]);
+        let st: usize = t.shape.state.unwrap();
+        assert_eq!(a.params[st], old.params[st]);
         assert_eq!(a.prop_bool(56, "IsLoop"), Some(true));
         assert_eq!(a.params[56], old.params[56]);
         let ks: Vec<usize> = a.params[CLUB_SEQUENCE].group(2).iter().map(|g| g.a as usize).collect();
@@ -350,7 +307,7 @@ mod tests {
         assert_eq!(a.prop_bool(hold[1], "IsLoop"), Some(true));
     }
 
-    fn check_clone_pack(rf: &mut Romfs, outs: &[Out], vanilla_info: &Byml, shared: &Set<String>, m: &pk::Made, base: &str, clone: &str, graph: Option<(&str, bool)>) {
+    fn check_clone_pack(rf: &mut Romfs, outs: &[Out], vanilla_info: &Byml, fg: &[&str], shared: &Set<String>, m: &pk::Made, base: &str, clone: &str, graph: Option<(&str, bool)>) {
         let co: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(clone)).unwrap();
         let ces: Vec<Entry> = sarc::parse(&rf.zs.decompress(&co.z).unwrap()).unwrap();
         for e in ces.iter().filter(|e| e.name.ends_with(".ainb")) {
@@ -358,7 +315,7 @@ mod tests {
             assert!(audit(&a).is_empty(), "{clone} {}: {:?}", e.name, audit(&a));
             assert_eq!(a.write().unwrap(), e.data, "{clone} {}", e.name);
         }
-        assert!(runs(&ces, shared), "{clone} still runs feint-edited modules");
+        assert!(runs(&ces, fg, shared), "{clone} still runs feint-edited modules");
         if let Some((g, exact)) = graph {
             let ce: &Entry = sarc::get(&ces, g).unwrap();
             if exact {
@@ -383,36 +340,25 @@ mod tests {
             return;
         };
         let mut rf: Romfs = Romfs::open(&dir).unwrap();
-        let (_who, outs): (Set<String>, Vec<Out>) = stage(&mut rf, &none, "Pack/Actor", 50).unwrap();
+        let (_who, outs): (Set<String>, Vec<Out>) = ee::stage(&mut rf, &none, "Pack/Actor", Opts { enabled: true }).unwrap();
         let rst: Rst = rs::load(&mut rf).unwrap();
         let have = |p: &str| -> Option<Vec<u8>> { outs.iter().find(|o| o.path == p).map(|o| o.z.clone()) };
         let vanilla_info: Byml = rf.read_byml(hook::ACTOR_INFO).unwrap();
         let global: Vec<Entry> = sarc::parse(&rf.zs.decompress(&outs.iter().find(|o| o.path == hook::GLOBAL).unwrap().z).unwrap()).unwrap();
-        let shared: Set<String> = callers(&global);
+        let fg: Vec<&str> = graphs();
+        let shared: Set<String> = callers(&global, &fg);
 
         let km: pk::Made = tk::stage_with(&mut rf, &have, &rst, &kn::copies(), kn::base_of, kn::build).unwrap();
         for (base, clone) in kn::PAIRS {
-            check_clone_pack(&mut rf, &outs, &vanilla_info, &shared, &km, base, clone, Some((TARGETS[6].graph, true)));
+            check_clone_pack(&mut rf, &outs, &vanilla_info, &fg, &shared, &km, base, clone, Some((TARGETS[6].graph, true)));
         }
         let sm: pk::Made = sc::stage(&mut rf, &have, &rst, &[sc::SMALL_CLONE, sc::BIG_CLONE]).unwrap();
         for (base, clone) in sc::PAIRS {
-            check_clone_pack(&mut rf, &outs, &vanilla_info, &shared, &sm, base, clone, Some((TARGETS[10].graph, true)));
+            check_clone_pack(&mut rf, &outs, &vanilla_info, &fg, &shared, &sm, base, clone, Some((TARGETS[11].graph, true)));
         }
         let lm: pk::Made = mbl::stage(&mut rf, &have, &rst).unwrap();
-        check_clone_pack(&mut rf, &outs, &vanilla_info, &shared, &lm, mbl::BASE, mbl::CLASS, None);
+        check_clone_pack(&mut rf, &outs, &vanilla_info, &fg, &shared, &lm, mbl::BASE, mbl::CLASS, None);
         let mc_made: pk::Made = mc::stage(&mut rf, &have, &rst).unwrap();
-        check_clone_pack(&mut rf, &outs, &vanilla_info, &shared, &mc_made, mc::BASE, mc::CLASS, Some((TARGETS[9].graph, false)));
-    }
-
-    #[test]
-    fn levels_and_notes_follow_percent() {
-        assert_eq!(
-            (percent("off"), percent("thirty"), percent("half"), percent("three_quarters"), percent("x")),
-            (None, Some(30), Some(50), Some(75), None),
-        );
-        assert!(note(0).is_none());
-        let seventy_five: String = note(75).unwrap();
-        assert!(seventy_five.contains("75 in 100"), "{seventy_five}");
-        assert!(seventy_five.ends_with("Experimental."));
+        check_clone_pack(&mut rf, &outs, &vanilla_info, &fg, &shared, &mc_made, mc::BASE, mc::CLASS, Some((TARGETS[10].graph, false)));
     }
 }

@@ -70,7 +70,7 @@ pub struct Gap {
 #[derive(Clone, Copy, Debug)]
 pub struct Shape {
     pub els: usize,
-    pub state: usize,
+    pub state: Option<usize>,
     pub body: usize,
     pub holds: &'static [f32],
     pub gap: Option<Gap>,
@@ -274,16 +274,30 @@ fn chance(a: &mut Ainb, seed: &str, p: f32, yes: usize, no: usize) -> Res<usize>
 }
 
 pub fn entry(a: &Ainb, sh: &Shape, label: &str) -> Res<Vec<usize>> {
-    if a.els.len() != sh.els || a.el_type(sh.state) != STATE {
+    if a.els.len() != sh.els {
         return Err(Error::Msg(format!("{label}: the attack module no longer has its usual shape")));
     }
-    let base: usize = a.params[sh.state].pl[2][1] as usize;
-    let at: Vec<usize> = a.params[sh.state].group(2).iter().enumerate().filter(|(_, g)| g.a as usize == sh.body && ENTRIES.contains(&a.s(g.b))).map(|(j, _)| base + j).collect();
-    if !at.iter().any(|j| a.s(a.params[sh.state].plugs[*j].b) == UPDATE) {
-        return Err(Error::Msg(format!("{label}: the attack module's state no longer runs its body on update")));
-    }
+    let at: Vec<usize> = match sh.state {
+        Some(st) => {
+            if a.el_type(st) != STATE {
+                return Err(Error::Msg(format!("{label}: the attack module no longer has its usual shape")));
+            }
+            let base: usize = a.params[st].pl[2][1] as usize;
+            let xs: Vec<usize> = a.params[st].group(2).iter().enumerate().filter(|(_, g)| g.a as usize == sh.body && ENTRIES.contains(&a.s(g.b))).map(|(j, _)| base + j).collect();
+            if !xs.iter().any(|j| a.s(a.params[st].plugs[*j].b) == UPDATE) {
+                return Err(Error::Msg(format!("{label}: the attack module's state no longer runs its body on update")));
+            }
+            xs
+        }
+        None => {
+            if !sh.holds.is_empty() || a.el_type(sh.body) != PARALLEL {
+                return Err(Error::Msg(format!("{label}: the attack module no longer has its usual shape")));
+            }
+            Vec::new()
+        }
+    };
     if let Some(g) = sh.gap {
-        if !matches!(a.el_type(g.seq), SEQUENCE | hook::SWITCH) || a.params[g.seq].group(2).len() <= g.pos {
+        if !matches!(a.el_type(g.seq), SEQUENCE | hook::SWITCH | PARALLEL) || a.params[g.seq].group(2).len() <= g.pos {
             return Err(Error::Msg(format!("{label}: the combo sequence is no longer there")));
         }
     }
@@ -313,9 +327,12 @@ pub fn build(a: &mut Ainb, sh: &Shape, p: f32, c: f32, how: Hold, label: &str) -
         (b, _) => b,
     };
     if let Some(b) = branch {
+        let Some(st) = sh.state else {
+            return Err(Error::Msg(format!("{label}: a front hold needs a state element")));
+        };
         let t: usize = chance(a, &tag, q, b, sh.body)?;
         for j in at {
-            a.params[sh.state].plugs[j].a = t as u32;
+            a.params[st].plugs[j].a = t as u32;
         }
         top = Some(t);
     }
@@ -352,7 +369,7 @@ pub fn patch(raw: &[u8], sh: &Shape, p: f32, c: f32, how: Hold, label: &str) -> 
 pub mod tests {
     use super::*;
     use crate::ainb::show::show;
-    use crate::difficulty::feint::{Target, TARGETS};
+    use crate::difficulty::enhance_enemies::feint::{Target, TARGETS};
     use crate::difficulty::hook::SWITCH;
     use crate::romfs::Romfs;
     use crate::sarc::{self, Entry};
@@ -509,9 +526,14 @@ pub mod tests {
     }
 
     fn top_of(a: &Ainb, sh: &Shape) -> usize {
-        let base: usize = a.params[sh.state].pl[2][1] as usize;
-        let at: Vec<usize> = a.params[sh.state].group(2).iter().enumerate().filter(|(_, g)| a.s(g.b) == UPDATE).map(|(j, _)| base + j).collect();
-        a.params[sh.state].plugs[at[0]].a as usize
+        match sh.state {
+            Some(st) => {
+                let base: usize = a.params[st].pl[2][1] as usize;
+                let at: Vec<usize> = a.params[st].group(2).iter().enumerate().filter(|(_, g)| a.s(g.b) == UPDATE).map(|(j, _)| base + j).collect();
+                a.params[st].plugs[at[0]].a as usize
+            }
+            None => sh.body,
+        }
     }
 
     fn check(t: &Target, raw: &[u8], how: Hold) {
@@ -529,7 +551,7 @@ pub mod tests {
         assert_eq!(a.els.len(), n + sh.added(how), "{}", t.kind);
         for i in 0..n {
             assert_eq!(bare(&a.els[i]), bare(&old.els[i]), "{}: element {i} keeps its record", t.kind);
-            if i != sh.state && sh.gap.map(|g| g.seq) != Some(i) {
+            if sh.state != Some(i) && sh.gap.map(|g| g.seq) != Some(i) {
                 assert_eq!(a.params[i], old.params[i], "{}: element {i} is unchanged", t.kind);
             }
         }
@@ -573,15 +595,18 @@ pub mod tests {
             assert!(shown.contains(&format!("in f32 TrueProbability = {q} flags 0x800000")));
         }
         if sh.holds.is_empty() {
-            assert_eq!(a.params[sh.state], old.params[sh.state], "{}: with no hold at the start the state is untouched", t.kind);
+            if let Some(st) = sh.state {
+                assert_eq!(a.params[st], old.params[st], "{}: with no hold at the start the state is untouched", t.kind);
+            }
             return;
         }
-        let top: usize = a.params[sh.state].plugs[at[0]].a as usize;
+        let st: usize = sh.state.unwrap();
+        let top: usize = a.params[st].plugs[at[0]].a as usize;
         for j in &at {
-            assert_eq!(a.params[sh.state].plugs[*j].a as usize, top, "{}: the state enters the draw first", t.kind);
+            assert_eq!(a.params[st].plugs[*j].a as usize, top, "{}: the state enters the draw first", t.kind);
         }
-        let others: Vec<(u32, u32)> = a.params[sh.state].plugs.iter().enumerate().filter(|(j, _)| !at.contains(j)).map(|(_, g)| (g.a, g.b)).collect();
-        let was: Vec<(u32, u32)> = old.params[sh.state].plugs.iter().enumerate().filter(|(j, _)| !at.contains(j)).map(|(_, g)| (g.a, g.b)).collect();
+        let others: Vec<(u32, u32)> = a.params[st].plugs.iter().enumerate().filter(|(j, _)| !at.contains(j)).map(|(_, g)| (g.a, g.b)).collect();
+        let was: Vec<(u32, u32)> = old.params[st].plugs.iter().enumerate().filter(|(j, _)| !at.contains(j)).map(|(_, g)| (g.a, g.b)).collect();
         assert_eq!(others, was, "{}: the state's other plugs are kept", t.kind);
         assert_eq!(a.el_type(top), SWITCH);
         assert_eq!(branch(&a, top, "False"), sh.body, "{}: no feint runs the vanilla attack", t.kind);
@@ -616,7 +641,7 @@ pub mod tests {
             check(t, &mine[0].2, Hold::Freeze);
         }
         let n: Vec<(&str, usize)> = TARGETS.iter().map(|t| (t.kind, found.iter().filter(|c| c.1 == t.graph).count())).collect();
-        assert_eq!(n, vec![("Stalfos swing", 1), ("Stalfos combo", 4), ("Stalfos jump", 1), ("Lizalfos swing", 1), ("Dinolfos swing", 1), ("Iron Knuckle overhead", 1), ("Iron Knuckle double", 4), ("Deku Baba bite", 2), ("Wolfos lunge", 1), ("Club Moblin slam", 1), ("Stalchild swipe", 2)]);
+        assert_eq!(n, vec![("Stalfos swing", 1), ("Stalfos combo", 4), ("Stalfos jump", 1), ("Lizalfos swing", 1), ("Dinolfos swing", 1), ("Iron Knuckle overhead", 1), ("Iron Knuckle double", 4), ("Deku Baba bite", 2), ("Deku Baba withered bite", 1), ("Wolfos lunge", 1), ("Club Moblin slam", 1), ("Stalchild swipe", 2)]);
     }
 
     #[test]
@@ -641,7 +666,7 @@ pub mod tests {
         let s: String = show(&ik);
         assert!(s.contains("ASCommand = \"WeaponDoubleAttackFirst\""));
         assert!(s.contains("ASCommand = \"WeaponDoubleAttackSecond\"") && s.contains("ASCommand = \"WeaponDoubleAttackMiss\""));
-        use crate::difficulty::feint::{DINOLFOS_HIT, DINOLFOS_HOLD, KNUCKLE_GAP_HIT, KNUCKLE_GAP_HOLD, LIZALFOS_HIT, LIZALFOS_HOLD, MIN_TELL, SINGLE_HIT, SINGLE_HOLD, TRIPLE_HITS, TRIPLE_HOLDS};
+        use crate::difficulty::enhance_enemies::feint::{DINOLFOS_HIT, DINOLFOS_HOLD, KNUCKLE_GAP_HIT, KNUCKLE_GAP_HOLD, LIZALFOS_HIT, LIZALFOS_HOLD, MIN_TELL, SINGLE_HIT, SINGLE_HOLD, TRIPLE_HITS, TRIPLE_HOLDS};
         for (h, hit) in [(SINGLE_HOLD[0], SINGLE_HIT), (TRIPLE_HOLDS[0], TRIPLE_HITS[0]), (LIZALFOS_HOLD[0], LIZALFOS_HIT), (DINOLFOS_HOLD[0], DINOLFOS_HIT)] {
             assert!(h > 0.0 && hit - h >= MIN_TELL, "hold {h} leaves {} frames before the hit window opens at {hit}", hit - h);
         }
@@ -698,24 +723,24 @@ pub mod tests {
             for how in [Hold::Sway, Hold::Freeze] {
                 let a: Ainb = Ainb::parse(&patch(raw, &t.shape, 0.25, 0.3, how, t.kind).unwrap()).unwrap();
                 for i in old.els.len()..a.els.len() {
-                let want: Vec<String> = match (a.el_type(i), a.el_name(i)) {
-                    (0, COUNTER) => shape(&m, m.find_els(COUNTER)[0]),
-                    (0, DRAW) => shape(&dark, dark.find_els(DRAW)[0]),
-                    (0, RATE) => shape(&para, freeze[0]),
-                    (0, IDLE) => shape(&liz, liz_idle),
-                    (0, UNTIL) => shape(&liz, liz.find_els(UNTIL)[0]),
-                    (0, PLAY) => shape(&liz, liz.find_els(PLAY)[0]),
-                    (0, TRIGGER) => shape(&swing.0, swing.0.find_els(TRIGGER)[0]),
-                    (0, AND) => shape(&and.0, and.0.find_els(AND)[0]),
-                    (0, PLAYING) => shape(&same.0, same.0.find_els(PLAYING)[0]),
-                    (0, NOT) => shape(&not.0, not.0.find_els(NOT)[0]),
-                    (SEQUENCE, _) if el_text(&a, i).contains("IsLoop = true") => shape(&red, lp),
-                    (SEQUENCE, _) => shape(&m, seq),
-                    (PARALLEL, _) => shape(&m, tm),
-                    (SWITCH, _) => shape(&stalfos, sw),
-                    other => panic!("{}: unexpected new node {other:?}", t.kind),
-                };
-                assert_eq!(shape(&a, i), want, "{}: element {i}", t.kind);
+                    let want: Vec<String> = match (a.el_type(i), a.el_name(i)) {
+                        (0, COUNTER) => shape(&m, m.find_els(COUNTER)[0]),
+                        (0, DRAW) => shape(&dark, dark.find_els(DRAW)[0]),
+                        (0, RATE) => shape(&para, freeze[0]),
+                        (0, IDLE) => shape(&liz, liz_idle),
+                        (0, UNTIL) => shape(&liz, liz.find_els(UNTIL)[0]),
+                        (0, PLAY) => shape(&liz, liz.find_els(PLAY)[0]),
+                        (0, TRIGGER) => shape(&swing.0, swing.0.find_els(TRIGGER)[0]),
+                        (0, AND) => shape(&and.0, and.0.find_els(AND)[0]),
+                        (0, PLAYING) => shape(&same.0, same.0.find_els(PLAYING)[0]),
+                        (0, NOT) => shape(&not.0, not.0.find_els(NOT)[0]),
+                        (SEQUENCE, _) if el_text(&a, i).contains("IsLoop = true") => shape(&red, lp),
+                        (SEQUENCE, _) => shape(&m, seq),
+                        (PARALLEL, _) => shape(&m, tm),
+                        (SWITCH, _) => shape(&stalfos, sw),
+                        other => panic!("{}: unexpected new node {other:?}", t.kind),
+                    };
+                    assert_eq!(shape(&a, i), want, "{}: element {i}", t.kind);
                 }
             }
         }
@@ -751,8 +776,10 @@ pub mod tests {
                     assert!(reach(&a, tail, &|_| None).iter().all(|i| *i >= n), "{}: the reaction runs nothing of the attack", t.kind);
                 }
                 let gates: Vec<usize> = (n..a.els.len()).filter(|i| a.el_type(*i) == SWITCH && !latches.contains(i)).collect();
-                let top: usize = a.params[t.shape.state].plugs[at[0]].a as usize;
-                assert_eq!(top, top_of(&a, &t.shape));
+                let top: usize = top_of(&a, &t.shape);
+                if let Some(st) = t.shape.state {
+                    assert_eq!(top, a.params[st].plugs[at[0]].a as usize);
+                }
                 for bits in 0..(1u32 << gates.len()) {
                     let pick = |i: usize| -> Option<&'static str> { if latches.contains(&i) { return Some("False"); } gates.iter().position(|g| *g == i).map(|j| if bits & (1 << j) != 0 { "True" } else { "False" }) };
                     let got: std::collections::BTreeSet<usize> = reach(&a, top, &pick);

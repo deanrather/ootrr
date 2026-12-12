@@ -287,7 +287,7 @@ pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::difficulty::{feint as ft, hook as hk};
+    use crate::difficulty::{enhance_enemies::feint as ft, hook as hk};
     use crate::romfs::Romfs as Rf;
 
     fn game() -> Option<Rf> {
@@ -398,7 +398,7 @@ mod tests {
         };
         let raw_pack: Vec<u8> = rf.read_zs(&pk::pack_of(BASE)).unwrap();
         let mut base: Vec<Entry> = crate::sarc::parse(&raw_pack).unwrap();
-        let t: &ft::Target = &ft::TARGETS[9];
+        let t: &ft::Target = &ft::TARGETS[10];
         assert_eq!(t.graph, BASIC_ATTACK);
         assert_eq!(t.shape.els, VANILLA_BASIC_ELS);
         let ba: &mut Entry = base.iter_mut().find(|e| e.name == BASIC_ATTACK).unwrap();

@@ -305,12 +305,8 @@ fn difficulty() -> Vec<Setting> {
             .tip("Using a fairy heals every awake enemy and boss too."),
         Setting::toggle(d::ONE_HIT_NUM, d::ONE_HIT, "difficulty", "One-hit bosses", false)
             .tip("For testing. Every boss has 1 health, so one hit wins the fight."),
-        Setting::choice(d::feint::NUM, d::feint::SETTING, "difficulty", "Enemies can feint", "off")
-            .tip("Some enemies hesitate after a wind-up before striking, and may guard or step back if swung at. Experimental.")
-            .opt("off", "Off", "Every attack is real.")
-            .opt("thirty", "30%", "About three attacks in ten are delayed.")
-            .opt("half", "50%", "About one attack in two is delayed.")
-            .opt("three_quarters", "75%", "About three attacks in four are delayed."),
+        Setting::toggle(d::enhance_enemies::NUM, d::enhance_enemies::SETTING, "difficulty", d::enhance_enemies::TITLE, false)
+            .tip(d::enhance_enemies::TIP),
     ]
 }
 
@@ -1028,27 +1024,29 @@ mod tests {
     }
 
     #[test]
-    fn the_levels_read_and_default_off() {
+    fn enemy_enhancements_toggle_reads_and_defaults_off() {
         use crate::difficulty as d;
         use crate::settings::Settings as S;
 
         let sc: Schema = build();
-        let s: &Setting = sc.settings.iter().find(|s| s.id == d::feint::SETTING).unwrap();
-        let ids: Vec<&str> = s.choices.iter().map(|c| c.id.as_str()).collect();
-        assert_eq!(ids, vec!["off", "thirty", "half", "three_quarters"], "the new level is last, so old strings keep their meaning");
+        assert!(sc.settings.iter().all(|s| s.id != "enemy_feints"));
+        let s: &Setting = sc.settings.iter().find(|s| s.id == d::enhance_enemies::SETTING).unwrap();
+        assert_eq!(s.num, d::enhance_enemies::NUM);
+        assert_eq!(s.label, d::enhance_enemies::TITLE);
+        assert_eq!(s.tip, d::enhance_enemies::TIP);
+        assert_eq!(s.default, Value::Bool(false));
+        assert!(s.choices.is_empty());
         let mut bad: Vec<String> = Vec::new();
         let o: d::Opts = d::read(&S::default(), &mut bad);
-        assert!(bad.is_empty() && o.feints == 0 && !o.any());
-        for (c, n) in [("thirty", 30), ("half", 50), ("three_quarters", 75)] {
-            let mut s: S = S::default();
-            s.set(d::feint::SETTING, Value::s(c)).unwrap();
-            let back: S = S::decode(&s.encode().unwrap()).unwrap().settings;
-            let o: d::Opts = d::read(&back, &mut bad);
-            assert!(bad.is_empty() && o.feints == n && o.any() && !o.packs());
-            assert_eq!(o.notes().len(), 1);
-        }
-        let mut s: S = S::default();
-        s.set(d::feint::SETTING, Value::s("off")).unwrap();
-        assert_eq!(s.encode().unwrap(), S::default().encode().unwrap());
+        assert!(bad.is_empty() && !o.enhance_enemies.enabled && !o.any());
+        let mut on: S = S::default();
+        on.set(d::enhance_enemies::SETTING, Value::Bool(true)).unwrap();
+        let back: S = S::decode(&on.encode().unwrap()).unwrap().settings;
+        let o: d::Opts = d::read(&back, &mut bad);
+        assert!(bad.is_empty() && o.enhance_enemies.enabled && o.any() && !o.packs());
+        assert_eq!(o.notes().len(), 1);
+        let mut off: S = S::default();
+        off.set(d::enhance_enemies::SETTING, Value::Bool(false)).unwrap();
+        assert_eq!(off.encode().unwrap(), S::default().encode().unwrap());
     }
 }
