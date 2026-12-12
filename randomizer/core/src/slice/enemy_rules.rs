@@ -575,6 +575,14 @@ mod tests {
             let g: Generated = generate_data(&d, &with, &seed, &told).unwrap_or_else(|e| panic!("{} {seed}: {e}", p.id));
             assert!(!g.spheres.is_empty(), "{} {seed}: no playthrough", p.id);
             let picks: Vec<Pk> = crate::difficulty::picks(&plan_s.difficulty, &seed, &[]).unwrap();
+            if !plan_s.difficulty.minibosses_anywhere {
+                assert!(
+                    picks.iter().all(|x| ed.kind(&x.from).is_some_and(|fk| fk.kind_type == ed::KindType::Miniboss) || ed.kind(&x.to).is_some_and(|tk| tk.kind_type != ed::KindType::Miniboss)),
+                    "{} {seed} put a miniboss at an ordinary spot despite minibosses_anywhere=false",
+                    p.id
+                );
+            }
+            assert_ne!(picks, crate::enemy_rando::plan::plan(&seed, Mx::Easy, ed, &[]).unwrap(), "{} {seed}: Easy and PureRandom picks collided", p.id);
             rooms += terms(&picks, ed).unwrap().len();
             let won = |patched: bool| -> bool {
                 let own: Option<crate::slice::data::Data> = crate::slice::generate::seed_data(&d, &plan_s, None).unwrap();

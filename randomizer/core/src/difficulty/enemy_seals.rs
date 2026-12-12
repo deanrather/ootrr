@@ -513,16 +513,23 @@ pub fn stage_mode(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row], active
             for (edoor, souls) in dlist {
                 let dpos: Option<[f32; 3]> = {
                     let actors: &mut [Node] = list(&mut y, "Actors")?.as_mut_slice();
-                    let Some(da) = actors.iter_mut().find(|a| hash_of(a) == Some(edoor.door_hash)) else {
-                        continue;
-                    };
-                    let p: [f32; 3] = vec3(da, "Translate").unwrap_or([0.0; 3]);
-                    if let Some(base) = edoor.counter_kind {
-                        let sb: &gates::SoulBarrier = gates::soul_barrier_of(base).ok_or_else(|| E::Msg(format!("enemy seals: unsupported counter kind {base}")))?;
-                        da.set("Gyaml", Node::Str(sb.name.to_string()));
-                        need_barriers.insert(sb.base);
+                    let found: Option<&mut Node> = actors.iter_mut().find(|a| hash_of(a) == Some(edoor.door_hash));
+                    match (found, edoor.counter_kind) {
+                        (None, Some(base)) => return Err(E::Msg(format!("enemy seals: {banc} lacks counter {:016x} ({base})", edoor.door_hash))),
+                        (None, None) => None,
+                        (Some(da), Some(base)) => {
+                            let cur: Option<&str> = da.get("Gyaml").and_then(Node::as_str);
+                            if cur != Some(base) {
+                                return Err(E::Msg(format!("enemy seals: {banc} {:016x} has {cur:?} instead of {base}", edoor.door_hash)));
+                            }
+                            let p: [f32; 3] = vec3(da, "Translate").unwrap_or([0.0; 3]);
+                            let sb: &gates::SoulBarrier = gates::soul_barrier_of(base).ok_or_else(|| E::Msg(format!("enemy seals: unsupported counter kind {base}")))?;
+                            da.set("Gyaml", Node::Str(sb.name.to_string()));
+                            need_barriers.insert(sb.base);
+                            Some(p)
+                        }
+                        (Some(da), None) => Some(vec3(da, "Translate").unwrap_or([0.0; 3])),
                     }
-                    Some(p)
                 };
                 if let Some(dpos) = dpos {
                     let target: [f32; 3] = enemy_centroid(d, edoor.gate).unwrap_or(dpos);
@@ -735,6 +742,8 @@ mod tests {
             let info_y: Byml = Byml::parse(&rf.zs.decompress(&outs.iter().find(|o| o.path == crate::pickup_pack::rows::ACTOR_INFO).unwrap().z).unwrap()).unwrap();
             let game_y: Byml = Byml::parse(&rf.zs.decompress(&outs.iter().find(|o| o.path == crate::pickup_pack::rows::GAME_ACTOR_INFO).unwrap().z).unwrap()).unwrap();
             assert!(crate::pickup_pack::rows::find(&info_y, CHECK_ACTOR).is_some());
+            let mut ai_copies: Vec<Vec<u8>> = Vec::new();
+            let mut info_copies: Vec<Vec<u8>> = Vec::new();
             for (banc, hash, soul_actor, enemy_flag, region_flag, pack) in cases {
                 let want_flag: &str = if mode.regional() { region_flag } else { enemy_flag };
                 let out: &Out = outs.iter().find(|o| o.path == banc).unwrap();
@@ -746,13 +755,27 @@ mod tests {
                 assert!(seals.iter().any(|a| a.get("Presence").and_then(|p| p.get("FlagName")).and_then(Node::as_str) == Some(want_flag)), "{banc}: {want_flag}");
                 let pout: &Out = outs.iter().find(|o| o.path == pack).unwrap();
                 let es: Vec<SarcEntry> = sarc::parse(&rf.zs.decompress(&pout.z).unwrap()).unwrap();
-                let ai: Ainb = Ainb::parse(&sarc::get(&es, gates::SOUL_AI).unwrap().data).unwrap();
+                let ai_raw: &[u8] = &sarc::get(&es, gates::SOUL_AI).unwrap().data;
+                let info_raw: &[u8] = &sarc::get(&es, gates::SOUL_AI_INFO).unwrap().data;
+                let ai: Ainb = Ainb::parse(ai_raw).unwrap();
                 assert!(audit(&ai).is_empty(), "{pack}: {:?}", audit(&ai));
-                assert!(es.iter().any(|e| e.name == format!("Actor/{soul_actor}.engine__actor__ActorParam.bgyml")));
+                let param_path: String = format!("Actor/{soul_actor}.engine__actor__ActorParam.bgyml");
+                assert!(es.iter().any(|e| e.name == param_path), "{param_path}");
                 assert!(crate::pickup_pack::rows::find(&info_y, soul_actor).is_some(), "{soul_actor}");
                 assert!(crate::pickup_pack::rows::find(&game_y, soul_actor).is_some(), "{soul_actor}");
                 assert!(rst.get(pack).is_some(), "{pack}");
+                assert!(rst.get(gates::SOUL_AI).is_some(), "{}", gates::SOUL_AI);
+                assert!(rst.get(gates::SOUL_AI_INFO).is_some(), "{}", gates::SOUL_AI_INFO);
+                assert!(rst.get(&param_path).is_some(), "{param_path}");
+                ai_copies.push(ai_raw.to_vec());
+                info_copies.push(info_raw.to_vec());
             }
+            assert_eq!(ai_copies.len(), 3);
+            assert!(ai_copies.windows(2).all(|w| w[0] == w[1]), "cloned barriers must emit identical shared SOUL_AI bytes");
+            assert_eq!(info_copies.len(), 3);
+            assert!(info_copies.windows(2).all(|w| w[0] == w[1]), "cloned barriers must emit identical shared SOUL_AI_INFO bytes");
+            let already = |p: &str| -> Option<Vec<u8>> { outs.iter().find(|o| o.path == p).map(|o| o.z.clone()) };
+            assert!(stage_mode(&mut rf, &already, d, &rows, &[], mode).is_err(), "{mode:?}: second pass must refuse already-converted counter");
         }
     }
 }

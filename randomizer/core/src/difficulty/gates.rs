@@ -44,7 +44,8 @@ pub const SOUL_PACK: &str = "Pack/Actor/Obj_EnemyCounter_Soul.pack.zs";
 pub const SOUL_AI: &str = "AI/Obj_EnemyCounter_Soul.root.ainb";
 const COUNTER_AI: &str = "AI/Obj_EnemyCounter_A_01.root.ainb";
 const COUNTER_AI_INFO: &str = "AI/AIInfo/Obj_EnemyCounter_A_01.engine__actor__AIInfo.bgyml";
-const SOUL_AI_INFO: &str = "AI/AIInfo/Obj_EnemyCounter_Soul.engine__actor__AIInfo.bgyml";
+pub const SOUL_AI_INFO: &str = "AI/AIInfo/Obj_EnemyCounter_Soul.engine__actor__AIInfo.bgyml";
+#[cfg(test)]
 const SOUL_PARAM: &str = "Actor/Obj_EnemyCounter_Soul.engine__actor__ActorParam.bgyml";
 const AI_INFO_REF: &str = "AIInfoRef";
 const ROOT_AI_REF: &str = "RootAIRef";
@@ -67,10 +68,6 @@ pub const SOUL_BARRIERS: &[SoulBarrier] = &[
 
 pub fn soul_barrier_of(base: &str) -> Option<&'static SoulBarrier> {
     SOUL_BARRIERS.iter().find(|v| v.base == base)
-}
-
-pub fn is_soul_pack(path: &str) -> bool {
-    SOUL_BARRIERS.iter().any(|v| v.soul_pack == path)
 }
 pub const WIDTH: f32 = 4.0;
 pub const MARGIN: f32 = 1.5;

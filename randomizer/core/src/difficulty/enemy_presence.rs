@@ -678,7 +678,7 @@ mod tests {
         let op: BS<&str> = off.iter().map(|x| x.path.as_str()).collect();
         let np: BS<&str> = on.iter().map(|x| x.path.as_str()).filter(|p| *p != LIST).collect();
         assert!(op.is_subset(&np), "every file the setting off writes is still written");
-        for x in on.iter().filter(|x| !x.path.ends_with(EXT) && x.path != LIST && x.path != crate::difficulty::enemy_seals::SOUL_CHECK_PACK && !crate::difficulty::gates::is_soul_pack(&x.path) && !x.path.starts_with("Logic/") && !x.path.starts_with("Event/EventFlow/Ootrr_SoulSeal_") && !x.path.starts_with("RSDB/") && !x.path.starts_with("Mals/")) {
+        for x in on.iter().filter(|x| !x.path.ends_with(EXT) && x.path != LIST && x.path != crate::difficulty::enemy_seals::SOUL_CHECK_PACK && crate::difficulty::gates::pack_peer(&x.path).is_none() && !x.path.starts_with("Logic/") && !x.path.starts_with("Event/EventFlow/Ootrr_SoulSeal_") && !x.path.starts_with("RSDB/") && !x.path.starts_with("Mals/")) {
             let y: &Ot = off.iter().find(|y| y.path == x.path).unwrap();
             assert!(x.z == y.z, "{}: not a map file, changed", x.path);
         }

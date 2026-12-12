@@ -11,7 +11,7 @@ mod tests {
     use crate::search::{explore, Search};
     use crate::settings::{Settings as S, Value as V};
     use crate::slice::data::Data as D;
-    use crate::slice::enemy_rules::{added, souled, terms_souls, watched, Term};
+    use crate::slice::enemy_rules::{added, souled, terms_mode_for, watched, Term};
     use crate::slice::generate::{generate_data as gd, seed_data as sd, world_for as wf, GenOpts as GO, Generated as Gn};
     use crate::slice::support::{plan as pl, Plan as PL};
     use crate::world::{LocId as LI, Placement as PM, World as WO};
@@ -19,7 +19,7 @@ mod tests {
     const SEEDS: usize = 50;
     const PRESET_SEEDS: usize = 3;
     const SAMPLE: usize = 3;
-    const MODES: [&str; 6] = ["off", "random", "shuffle", "easier", "harder", "nightmare"];
+    const MODES: [&str; 7] = ["off", "very_easy", "easy", "shuffle", "hard", "very_hard", "random"];
 
     #[derive(Default)]
     struct Tally {
@@ -180,9 +180,13 @@ mod tests {
                 }
             }
         }
-        let ts: Vec<Term> = terms_souls(&picks, e, true).unwrap();
+        let active_gates: Vec<u8> = ps.difficulty.gate_list().into_iter().map(|g| g.id).collect();
+        let ts: Vec<Term> = terms_mode_for(&picks, Some(&active_gates), e, crate::enemy_souls::Mode::Enemies).unwrap();
         let held: std::collections::HashMap<String, String> = souled(e, &picks);
         for gt in e.gates.values() {
+            if gt.source == ed::Source::Extra && !active_gates.iter().any(|id| gt.id == format!("extra/gate_{id:02}")) {
+                continue;
+            }
             let hit: Vec<&String> = watched(e, gt).iter().filter_map(|x| held.get(x)).collect();
             if hit.is_empty() || !gt.is_gate {
                 continue;
@@ -321,11 +325,12 @@ mod tests {
     parts!(
         mode_run,
         enemy_souls_sweep_mode_off = 0,
-        enemy_souls_sweep_mode_random = 1,
-        enemy_souls_sweep_mode_shuffle = 2,
-        enemy_souls_sweep_mode_easier = 3,
-        enemy_souls_sweep_mode_harder = 4,
-        enemy_souls_sweep_mode_nightmare = 5,
+        enemy_souls_sweep_mode_very_easy = 1,
+        enemy_souls_sweep_mode_easy = 2,
+        enemy_souls_sweep_mode_shuffle = 3,
+        enemy_souls_sweep_mode_hard = 4,
+        enemy_souls_sweep_mode_very_hard = 5,
+        enemy_souls_sweep_mode_random = 6,
     );
 
     parts!(
