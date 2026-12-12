@@ -4,6 +4,7 @@ use crate::settings::Settings;
 
 pub mod calc;
 pub mod gameover;
+pub mod longshot_hud;
 pub mod score;
 pub mod state;
 pub mod ui;

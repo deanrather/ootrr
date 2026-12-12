@@ -458,7 +458,7 @@ pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
                 for n in &merged.notes {
                     built.report.push_str(&format!("{n}\n"));
                 }
-                if let Err(e) = ootrr_core::mod_out::write_mod_toml(&built.root, &p.name, &p.seed, &merged) {
+                if let Err(e) = ootrr_core::mod_out::write_mod_toml_for(&built.root, &p.name, &p.seed, &merged, p.host) {
                     built.report.push_str(&format!("mod.toml could not be written: {e}\n"));
                 }
                 c.ok(90);
