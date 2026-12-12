@@ -16,6 +16,7 @@ pub mod ground;
 pub mod moving_ground;
 pub mod horde;
 pub mod fairy;
+pub mod feint;
 pub mod flows;
 pub use ootrr_game::elink;
 pub mod fuses;
@@ -167,11 +168,12 @@ pub struct Opts {
     pub mido_gone: bool,
     pub entrances: gates::Shuffle,
     pub timers: i64,
+    pub feints: i64,
 }
 
 impl Default for Opts {
     fn default() -> Opts {
-        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, mix: swap_mix::Mix::Vanilla, sizes: sizes::Range::Off, sized_health: false, one_hit: false, fuses: false, mega_like: false, volvagia: false, forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL }
+        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, mix: swap_mix::Mix::Vanilla, sizes: sizes::Range::Off, sized_health: false, one_hit: false, fuses: false, mega_like: false, volvagia: false, forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, feints: 0 }
     }
 }
 
@@ -201,7 +203,7 @@ impl Opts {
     }
 
     pub fn any(&self) -> bool {
-        self.packs() || self.no_fairies || self.lose_heart || self.no_bottles || self.no_dupes || self.extra > 0 || self.respawn || self.minibosses || self.regen || self.minions || self.fairy_helps || self.backup || self.encounters || self.cucco || self.bowling || self.talon || self.fireballs || self.spawn_combo || self.mix.on() || self.sizes.on() || self.fuses || self.mega_like || self.volvagia || self.timers != NORMAL || self.gates()
+        self.packs() || self.no_fairies || self.lose_heart || self.no_bottles || self.no_dupes || self.extra > 0 || self.respawn || self.minibosses || self.regen || self.minions || self.fairy_helps || self.backup || self.encounters || self.cucco || self.bowling || self.talon || self.fireballs || self.spawn_combo || self.mix.on() || self.sizes.on() || self.fuses || self.mega_like || self.volvagia || self.timers != NORMAL || self.feints > 0 || self.gates()
     }
 
     pub fn notes(&self) -> Vec<String> {
@@ -222,6 +224,9 @@ impl Opts {
         }
         if self.regen {
             out.push("Enemies and bosses you leave alone heal. About 15 seconds after the last hit they get back one point of health every 5 seconds, up to their usual health.".to_string());
+        }
+        if let Some(n) = feint::note(self.feints) {
+            out.push(n);
         }
         if self.backup {
             out.push("An ordinary enemy that fights you for 10 to 25 seconds calls in one weaker enemy at its side, once. Helpers never call anyone. Bosses, minibosses and Iron Knuckles never call.".to_string());
@@ -361,7 +366,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
             false
         })
     };
-    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, sizes: sizes::Range::Off, sized_health: flag(SIZES_HEALTH), one_hit: flag(ONE_HIT), fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL };
+    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, sizes: sizes::Range::Off, sized_health: flag(SIZES_HEALTH), one_hit: flag(ONE_HIT), fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, feints: 0 };
     let forest_open: bool = chosen(s.text(FOREST), bad).map(|t| t == "open").unwrap_or(true);
     let entrances: gates::Shuffle = chosen(s.text(ENTRANCES), bad).map(|t| gates::Shuffle::from_setting(t)).unwrap_or(gates::Shuffle::Wide);
     let shops: bool = chosen(s.text(crate::shops::plan::SETTING), bad).map(|t| t != "off").unwrap_or(false);
@@ -370,7 +375,8 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
     let mix: swap_mix::Mix = chosen(s.text(RANDOMIZER), bad).map(swap_mix::read).unwrap_or(swap_mix::Mix::Vanilla);
     let sizes: sizes::Range = chosen(s.text(SIZES), bad).map(sizes::Range::from_setting).unwrap_or_default();
     let timers: i64 = chosen(s.text(timers::SETTING), bad).and_then(timers::percent).unwrap_or(NORMAL);
-    Opts { extra, sizes, mix, timers, encounters: extra > 0, forest_open, mido_gone, entrances, shops, ..o }
+    let feints: i64 = chosen(s.text(feint::SETTING), bad).and_then(feint::percent).unwrap_or(0);
+    Opts { extra, sizes, mix, timers, feints, encounters: extra > 0, forest_open, mido_gone, entrances, shops, ..o }
 
 }
 
@@ -528,6 +534,9 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
     }
     if o.regen {
         step(rf, &mut outs, have, |rf, have| Ok(regen::stage(rf, have, ACTOR_PACKS)?.1))?;
+    }
+    if o.feints > 0 {
+        step(rf, &mut outs, have, |rf, have| Ok(feint::stage(rf, have, ACTOR_PACKS, o.feints)?.1))?;
     }
     if o.fairy_helps {
         step(rf, &mut outs, have, |rf, have| Ok(fairy::stage(rf, have, ACTOR_PACKS)?.1))?;
@@ -1776,5 +1785,30 @@ mod tests {
         for k in &ambush::NOOKS {
             assert!(outs.iter().any(|x| x.path == k.plan(true).graph), "the child graph of nook {}", k.name);
         }
+    }
+
+    #[test]
+    fn feints_stack_on_regen_in_the_shared_pack() {
+        use crate::ainb::Ainb as A;
+        use crate::difficulty::feint::{HEAP_EXTRA as FH, TARGETS as FT};
+        use crate::pickup_pack::rows as r;
+
+        let Some(d) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&d).unwrap();
+        let o: Opts = Opts { regen: true, feints: 50, ..Opts::default() };
+        let outs: Vec<Out> = stage(&mut rf, &o, &none, "t").unwrap();
+        let g: &Out = outs.iter().find(|x| x.path == hook::GLOBAL).unwrap();
+        let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&g.z).unwrap()).unwrap();
+        assert!(feint::graph::taken(&A::parse(&sarc::get(&es, FT[0].graph).unwrap().data).unwrap()));
+        let base: A = A::parse(&sarc::get(&es, "AI/EnemyBase.utility.root.ainb").unwrap().data).unwrap();
+        assert!(!base.find_els(regen::HEAL).is_empty(), "regen is kept");
+        let table: Byml = Byml::parse(&rf.zs.decompress(&outs.iter().find(|x| x.path == hook::ACTOR_INFO).unwrap().z).unwrap()).unwrap();
+        let before: Byml = rf.read_byml(hook::ACTOR_INFO).unwrap();
+        let h = |y: &Byml| -> Option<Node> { r::find(y, "Enemy_Stalfos")?.get(r::HEAP).cloned() };
+        let Some(Node::I32(v)) = h(&before) else { panic!() };
+        assert_eq!(h(&table), Some(Node::I32(v + FH + regen::HEAP_EXTRA)));
     }
 }
