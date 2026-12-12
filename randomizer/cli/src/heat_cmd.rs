@@ -98,7 +98,7 @@ mod tests {
         assert!(text.contains("No heart drops"));
 
         let compact: String = render_json(&dec, true);
-        let parsed: Json = json::parse(&compact).unwrap();
+        let parsed: Json = ootrr_core::json::parse(&compact).unwrap();
         assert_eq!(parsed.get("total").and_then(Json::as_i64), Some(15));
         assert_eq!(parsed.get("tier").and_then(Json::as_str), Some("Brutal"));
         assert_eq!(parsed.get("lines").and_then(Json::as_arr).map(|a| a.len()), Some(2));

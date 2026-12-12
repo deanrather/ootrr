@@ -924,8 +924,11 @@ pub fn build() -> Schema {
     s.push(Setting::toggle(crate::arrow_gimmicks::BLUE_NUM, crate::arrow_gimmicks::BLUE, "world", "Blue Fire Arrows", false).tip("Ice Arrows melt red ice like Blue Fire, in the Ice Cavern, on King Zora and in the Ganon's Castle water trial. The logic counts on it, so Ice Arrows may be needed to progress. Experimental."));
     s.push(Setting::toggle(crate::arrow_gimmicks::SUN_NUM, crate::arrow_gimmicks::SUN, "world", "Sunlight Arrows", false).tip("A Light Arrow lights a sun switch like sunlight from the Mirror Shield, in the Spirit Temple and the Ganon's Castle spirit trial. The logic counts on it, so Light Arrows may be needed to progress. Experimental."));
     s.push(
-        Setting::toggle(crate::heat::NUM, crate::heat::SETTING, "difficulty", "Heat & Entropy HUD", false)
-            .tip("Shows your Heat and Entropy scores during play, on Game Over, and on the ending screen. Experimental."),
+        Setting::choice(crate::heat::NUM, crate::heat::SETTING, "difficulty", "Heat and Entropy Badge", "off")
+            .opt("off", "Off", "Do not show the Heat and Entropy badge.")
+            .opt("hud", "Based on HUD Settings", "Show in Normal and Pro HUD, hide during play in Master, and still show in Pause and cutscenes.")
+            .opt("always", "Always", "Show the badge during play, Pause, and cutscenes in every HUD mode.")
+            .tip("Shows your Heat and Entropy badge on screen, on Game Over, and on the ending screen. Based on HUD Settings follows Normal and Pro HUD and hides it in Master during play while keeping it in Pause and cutscenes. Experimental."),
     );
     s.sort_by_key(|x| x.num);
     Schema {

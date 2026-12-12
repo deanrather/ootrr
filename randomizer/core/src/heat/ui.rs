@@ -7,8 +7,6 @@ use crate::staging::Out;
 
 pub use crate::heat::score::format_hud_line;
 
-pub const OVERLAY_FILES: [&str; 2] = ["LayoutMsg/MenuOverlay_00.msbt", "LayoutMsg/SystemOverlay_00.msbt"];
-pub const GUIDE_BACK: &str = "Guide_Back";
 pub const GAME_OVER_FILE: &str = "LayoutMsg/GameOver_00.msbt";
 pub const GAME_OVER_TITLE: &str = "T_GameOver_00";
 pub const STAFF_ROLL_END_FILE: &str = "LayoutMsg/StaffRollEnd_00.msbt";
@@ -62,10 +60,6 @@ fn append_small(raw: &[u8], label: &str, before: &str, markup: &str) -> Res<Vec<
     m.write()
 }
 
-pub fn edit_guide_back(raw: &[u8], hud_line: &str) -> Res<Vec<u8>> {
-    append_small(raw, GUIDE_BACK, "", &format!("  {hud_line}"))
-}
-
 pub fn edit_game_over(raw: &[u8], summary: &str) -> Res<Vec<u8>> {
     append_small(raw, GAME_OVER_TITLE, "\n", summary)
 }
@@ -83,14 +77,6 @@ fn edit_member(es: &mut Vec<Entry>, name: &str, f: impl FnOnce(&[u8]) -> Res<Vec
     Ok(())
 }
 
-pub fn edit_guide_back_in_sarc(raw: &[u8], hud_line: &str) -> Res<Vec<u8>> {
-    let mut es: Vec<Entry> = sarc::parse(raw)?;
-    for path in OVERLAY_FILES {
-        edit_member(&mut es, path, |b| edit_guide_back(b, hud_line))?;
-    }
-    sarc::write(&es)
-}
-
 pub fn edit_game_over_in_sarc(raw: &[u8], summary: &str) -> Res<Vec<u8>> {
     let mut es: Vec<Entry> = sarc::parse(raw)?;
     edit_member(&mut es, GAME_OVER_FILE, |b| edit_game_over(b, summary))?;
@@ -104,13 +90,9 @@ pub fn edit_staff_roll_end_in_sarc(raw: &[u8], summary: &str) -> Res<Vec<u8>> {
 }
 
 pub fn edit_language_sarc(raw: &[u8], heat: u32, entropy: u32) -> Res<Vec<u8>> {
-    let hud: String = format_hud_line(heat, entropy);
     let count_tag: String = number_tag(GAME_OVER_COUNT)?;
     let summary: String = heat_summary_line(heat, entropy, &count_tag);
     let mut es: Vec<Entry> = sarc::parse(raw)?;
-    for path in OVERLAY_FILES {
-        edit_member(&mut es, path, |b| edit_guide_back(b, &hud))?;
-    }
     edit_member(&mut es, GAME_OVER_FILE, |b| edit_game_over(b, &summary))?;
     edit_member(&mut es, STAFF_ROLL_END_FILE, |b| edit_staff_roll_end(b, &summary))?;
     sarc::write(&es)
@@ -191,11 +173,7 @@ mod tests {
     }
 
     #[test]
-    fn guide_back_game_over_and_staff_roll_edit_synthetic_msbts() {
-        let back_in: Vec<u8> = sample_msbt(&[(GUIDE_BACK, "{0.0:01000600e38282e381a9}戻る")], false);
-        let back_out: Vec<u8> = edit_guide_back(&back_in, "Entropy 49").unwrap();
-        assert_eq!(markup_of(&back_out, GUIDE_BACK), "{0.0:01000600e38282e381a9}戻る{0.2:5000}  Entropy 49");
-
+    fn game_over_and_staff_roll_edit_synthetic_msbts() {
         let tag: String = number_tag(GAME_OVER_COUNT).unwrap();
         let sum: String = heat_summary_line(16, 49, &tag);
         let go_in: Vec<u8> = sample_msbt(&[(GAME_OVER_TITLE, "Game Over")], false);
@@ -206,19 +184,15 @@ mod tests {
         let sr_out: Vec<u8> = edit_staff_roll_end(&sr_in, &sum).unwrap();
         assert_eq!(markup_of(&sr_out, STAFF_ROLL_SUBTITLE), format!("Ocarina of Time\n{{0.2:5000}}{sum}"));
 
-        assert!(edit_guide_back(&go_in, "Heat 16").is_err());
+        assert!(edit_game_over(&sr_in, &sum).is_err());
     }
 
     #[test]
     fn sarc_helpers_update_only_target_msbts_and_preserve_siblings() {
-        let back_a: Vec<u8> = sample_msbt(&[(GUIDE_BACK, "Back")], false);
-        let back_b: Vec<u8> = sample_msbt(&[(GUIDE_BACK, "Back")], false);
         let go: Vec<u8> = sample_msbt(&[(GAME_OVER_TITLE, "Game Over")], false);
         let sr: Vec<u8> = sample_msbt(&[(STAFF_ROLL_SUBTITLE, "Ocarina of Time")], false);
         let other: Vec<u8> = b"unchanged".to_vec();
         let archive: Vec<u8> = sarc::write(&[
-            Entry { name: OVERLAY_FILES[0].to_string(), data: back_a },
-            Entry { name: OVERLAY_FILES[1].to_string(), data: back_b },
             Entry { name: GAME_OVER_FILE.to_string(), data: go },
             Entry { name: STAFF_ROLL_END_FILE.to_string(), data: sr },
             Entry { name: "LayoutMsg/Other_00.msbt".to_string(), data: other.clone() },
@@ -228,9 +202,6 @@ mod tests {
         let edited: Vec<u8> = edit_language_sarc(&archive, 0, 49).unwrap();
         let es: Vec<Entry> = sarc::parse(&edited).unwrap();
         assert_eq!(sarc::get(&es, "LayoutMsg/Other_00.msbt").unwrap().data, other);
-        for path in OVERLAY_FILES {
-            assert_eq!(markup_of(&sarc::get(&es, path).unwrap().data, GUIDE_BACK), "Back{0.2:5000}  Entropy 49");
-        }
         let tag: String = number_tag(GAME_OVER_COUNT).unwrap();
         assert_eq!(
             markup_of(&sarc::get(&es, GAME_OVER_FILE).unwrap().data, GAME_OVER_TITLE),
@@ -243,7 +214,7 @@ mod tests {
     }
 
     #[test]
-    fn real_romfs_every_language_edits_guide_back_game_over_and_staff_roll() {
+    fn real_romfs_every_language_edits_game_over_and_staff_roll() {
         let p: PB = ootrr_game::test_romfs::path();
         if !p.join("Pack/ZsDic.pack.zs").is_file() {
             eprintln!("skipped: no RomFS dump at {} (set OOTRR_ROMFS)", p.display());
@@ -259,11 +230,6 @@ mod tests {
             let edited: Vec<u8> = edit_language_sarc(&raw, 16, 49).unwrap();
             let after: Vec<Entry> = sarc::parse(&edited).unwrap();
             assert_eq!(before.len(), after.len(), "{lang}");
-            for path in OVERLAY_FILES {
-                let was: String = markup_of(&sarc::get(&before, path).unwrap().data, GUIDE_BACK);
-                let now: String = markup_of(&sarc::get(&after, path).unwrap().data, GUIDE_BACK);
-                assert_eq!(now, format!("{was}{{0.2:5000}}  Heat 16  Entropy 49"), "{lang} {path}");
-            }
             let go_was: String = markup_of(&sarc::get(&before, GAME_OVER_FILE).unwrap().data, GAME_OVER_TITLE);
             let go_now: String = markup_of(&sarc::get(&after, GAME_OVER_FILE).unwrap().data, GAME_OVER_TITLE);
             assert_eq!(go_now, format!("{go_was}\n{{0.2:5000}}Heat 16  Entropy 49  Game Overs: {tag}"), "{lang}");

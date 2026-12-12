@@ -79,12 +79,11 @@ pub const STAGES: [(&str, Stage); 48] = [
 ];
 
 fn heat_hud(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
-    if !c.p.heat.on {
+    if !c.p.heat.is_on() {
         return Ok(());
     }
     crate::heat::state::stage(rf, more)?;
-    crate::heat::ui::stage(rf, more, c.p.heat_score, c.p.entropy_score)?;
-    crate::heat::hud::stage_blarc(rf, more)
+    crate::heat::ui::stage(rf, more, c.p.heat_score, c.p.entropy_score)
 }
 
 fn triforce(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
