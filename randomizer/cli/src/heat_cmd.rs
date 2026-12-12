@@ -2,7 +2,7 @@ use crate::entropy_cmd::resolve_settings;
 use ootrr_core::error::{Error as E, Res};
 use ootrr_core::heat::calc::{score, HeatScore};
 use ootrr_core::heat::score::ScoreLine;
-use ootrr_core::json::{self, Json};
+use ootrr_core::json::Json;
 use ootrr_core::settings::Settings;
 
 struct Opts {
