@@ -83,7 +83,8 @@ fn heat_hud(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
         return Ok(());
     }
     crate::heat::state::stage(rf, more)?;
-    crate::heat::ui::stage(rf, more, c.p.heat_score, c.p.entropy_score)
+    crate::heat::ui::stage(rf, more, c.p.heat_score, c.p.entropy_score)?;
+    crate::heat::hud::stage_blarc(rf, more)
 }
 
 fn triforce(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {

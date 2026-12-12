@@ -275,6 +275,12 @@ pub fn build(a: &[String]) -> Res<()> {
             println!("{n}");
         }
     }
+    let st: ootrr_core::settings::Settings = seed.settings()?.settings;
+    if ootrr_core::heat::Opts::read(&st)?.is_on() {
+        let hs: ootrr_core::heat::calc::HeatScore = ootrr_core::heat::calc::score(&st)?;
+        let es: ootrr_core::entropy::EntropyScore = ootrr_core::entropy::score(&st);
+        ootrr_core::heat::hud::apply_bntx(&b.root, P::new(romfs), hs.total, es.total)?;
+    }
     for n in ootrr_core::now_playing::cosmetics(&b.root, P::new(romfs), &cos)? {
         println!("{n}");
     }
@@ -282,7 +288,7 @@ pub fn build(a: &[String]) -> Res<()> {
     for n in &merged.notes {
         println!("{n}");
     }
-    ootrr_core::mod_out::write_mod_toml_for(&b.root, name, &seed, &merged, host)?;
+    ootrr_core::mod_out::write_mod_toml(&b.root, name, &seed, &merged)?;
     if let (true, Some(s)) = (with_update, &source) {
         let n: usize = game_input::add_update(s, &b.root).map_err(Error::Msg)?;
         println!("added {n} v1.1.1 update files to the mod. Do not share this mod: it now holds game files.");

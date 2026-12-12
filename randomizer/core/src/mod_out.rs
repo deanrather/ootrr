@@ -3,14 +3,10 @@ use std::fs;
 use std::io::{BufWriter, Write};
 use std::path::{Path as P, PathBuf as PB};
 
-use crate::entropy;
 use crate::error::{Error as E, Res};
-use crate::heat::{self, longshot_hud as hud};
 use crate::mod_merge::Merged;
-use crate::modpack::Host;
 use crate::rsizetable::crc32;
 use crate::settings::seed::SeedFile;
-use crate::settings::Settings;
 
 pub const SEED_TOKEN: &str = "<seed>";
 pub const DEFAULT_NAME: &str = "OOTRR-<seed>";
@@ -95,10 +91,6 @@ pub fn is_seed_dir(dir: &P) -> bool {
 }
 
 pub fn write_mod_toml(root: &P, name: &str, seed: &SeedFile, merged: &Merged) -> Res<PB> {
-    write_mod_toml_for(root, name, seed, merged, Host::Longshot)
-}
-
-pub fn write_mod_toml_for(root: &P, name: &str, seed: &SeedFile, merged: &Merged, host: Host) -> Res<PB> {
     let version: &str = env!("CARGO_PKG_VERSION");
     let mut details: String = format!(
         "{SEED_DETAILS} {}, built with OOTRR {version}. It loads last on Longshot 4.0 and newer, so its files win over your other mods. On an older Longshot, keep it at the bottom of the Mods list.",
@@ -117,40 +109,11 @@ pub fn write_mod_toml_for(root: &P, name: &str, seed: &SeedFile, merged: &Merged
         toml_str(&plain_version(version)),
         toml_str(&fit(&details, 1024))
     );
-    let mut emit_hud: bool = false;
-    if host == Host::Longshot {
-        let settings: Settings = seed.settings()?.settings;
-        let opts: heat::Opts = heat::Opts::read(&settings)?;
-        if opts.is_on() {
-            let h: u32 = heat::calc::score(&settings)?.total;
-            let e: u32 = entropy::score(&settings).total;
-            hud::emit(root, opts.mode, h, e)?;
-            text.push_str(&format!(
-                "api = {}\nruntime = {}\nentry = {}\n",
-                toml_str(hud::API_VERSION),
-                toml_str(hud::RUNTIME),
-                toml_str(hud::ENTRY)
-            ));
-            emit_hud = true;
-        }
-    }
-    let mut perms: Vec<&str> = Vec::new();
     let exefs: PB = root.join("exefs");
     if fs::read_dir(&exefs).is_ok_and(|mut d| d.next().is_none()) {
         fs::remove_dir(&exefs)?;
     } else if exefs.is_dir() {
-        perms.push("exefs");
-    }
-    if emit_hud {
-        for p in hud::PERMISSIONS {
-            if !perms.contains(&p) {
-                perms.push(p);
-            }
-        }
-    }
-    if !perms.is_empty() {
-        let joined: String = perms.iter().map(|p| toml_str(p)).collect::<Vec<_>>().join(", ");
-        text.push_str(&format!("permissions = [{joined}]\n"));
+        text.push_str("permissions = [\"exefs\"]\n");
     }
     let at: PB = root.join(MOD_TOML);
     fs::write(&at, text)?;
@@ -248,12 +211,10 @@ pub fn zip_dir(root: &P, top: &str, out: &P) -> Res<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::json::{self, Json};
+    use crate::heat;
     use crate::settings::{Settings, Value};
     use std::collections::BTreeMap as Map;
     use std::time::{SystemTime as ST, UNIX_EPOCH};
-
-    const PNG_SIG: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
 
     fn temp_dir(tag: &str) -> PB {
         let nanos: u128 = ST::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
@@ -288,40 +249,8 @@ mod tests {
     }
 
     #[test]
-    fn write_mod_toml_off_emits_no_hud_or_js_fields() {
-        let dir: PB = temp_dir("off");
-        let seed: SeedFile = seed_with(Settings::default());
-        let at: PB = write_mod_toml(&dir, "OOTRR-TEST", &seed, &no_merged()).unwrap();
-        let text: String = fs::read_to_string(&at).unwrap();
-        assert!(!text.contains("runtime ="));
-        assert!(!text.contains("api ="));
-        assert!(!text.contains("entry ="));
-        assert!(!text.contains("ui.hud"));
-        assert!(!text.contains("permissions ="));
-        assert!(!dir.join(hud::ENTRY).exists());
-        assert!(!dir.join(hud::SCORES_FILE).exists());
-        assert!(!dir.join(hud::DICE_ICON_PATH).exists());
-        assert!(!dir.join(hud::FLAME_ICON_PATH).exists());
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn write_mod_toml_non_longshot_skips_hud_even_when_enabled() {
-        let dir: PB = temp_dir("eden");
-        let mut s: Settings = Settings::default();
-        s.set(heat::SETTING, Value::s("hud")).unwrap();
-        let seed: SeedFile = seed_with(s);
-        let at: PB = write_mod_toml_for(&dir, "OOTRR-TEST", &seed, &no_merged(), Host::Eden).unwrap();
-        let text: String = fs::read_to_string(&at).unwrap();
-        assert!(!text.contains("runtime ="));
-        assert!(!text.contains("ui.hud"));
-        assert!(!dir.join(hud::ENTRY).exists());
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn write_mod_toml_hud_and_always_emit_script_icons_and_merged_permissions() {
-        for (choice, with_exefs) in [("hud", false), ("always", true)] {
+    fn write_mod_toml_is_always_pure_romfs_even_with_heat_enabled() {
+        for (choice, with_exefs) in [("off", false), ("hud", false), ("hud", true)] {
             let dir: PB = temp_dir(choice);
             if with_exefs {
                 fs::create_dir_all(dir.join("exefs")).unwrap();
@@ -329,38 +258,19 @@ mod tests {
             }
             let mut s: Settings = Settings::default();
             s.set(heat::SETTING, Value::s(choice)).unwrap();
-            s.set("damage_taken", Value::s("one_hit")).unwrap();
-            let exp_heat: u32 = heat::calc::score(&s).unwrap().total;
-            let exp_entropy: u32 = entropy::score(&s).total;
             let seed: SeedFile = seed_with(s);
-
             let at: PB = write_mod_toml(&dir, "OOTRR-TEST", &seed, &no_merged()).unwrap();
             let text: String = fs::read_to_string(&at).unwrap();
-            assert!(text.contains("api = \"0.1\"\n"));
-            assert!(text.contains("runtime = \"js\"\n"));
-            assert!(text.contains("entry = \"src/heat_hud.tsx\"\n"));
-            assert!(!text.contains("[[settings]]"));
-
-            let perm_lines: Vec<&str> = text.lines().filter(|l| l.starts_with("permissions =")).collect();
-            assert_eq!(perm_lines.len(), 1);
+            assert!(!text.contains("runtime ="));
+            assert!(!text.contains("api ="));
+            assert!(!text.contains("entry ="));
+            assert!(!text.contains("ui.hud"));
+            assert!(!text.contains("state.read"));
             if with_exefs {
-                assert_eq!(perm_lines[0], "permissions = [\"exefs\", \"state.read\", \"ui.hud\"]");
+                assert!(text.contains("permissions = [\"exefs\"]\n"));
             } else {
-                assert_eq!(perm_lines[0], "permissions = [\"state.read\", \"ui.hud\"]");
+                assert!(!text.contains("permissions ="));
             }
-
-            assert!(dir.join(hud::ENTRY).is_file());
-            let dice: Vec<u8> = fs::read(dir.join(hud::DICE_ICON_PATH)).unwrap();
-            let flame: Vec<u8> = fs::read(dir.join(hud::FLAME_ICON_PATH)).unwrap();
-            assert_eq!(&dice[..8], &PNG_SIG);
-            assert_eq!(&flame[..8], &PNG_SIG);
-
-            let raw_scores: String = fs::read_to_string(dir.join(hud::SCORES_FILE)).unwrap();
-            let parsed: Json = json::parse(&raw_scores).unwrap();
-            assert_eq!(parsed.get("mode").and_then(Json::as_str), Some(choice));
-            assert_eq!(parsed.get("entropy").and_then(Json::as_i64), Some(i64::from(exp_entropy)));
-            assert_eq!(parsed.get("heat").and_then(Json::as_i64), Some(i64::from(exp_heat)));
-
             let _ = fs::remove_dir_all(&dir);
         }
     }

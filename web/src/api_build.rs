@@ -431,6 +431,22 @@ pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
                         }
                     }
                 }
+                match p.seed.settings().and_then(|d| {
+                    let o: ootrr_core::heat::Opts = ootrr_core::heat::Opts::read(&d.settings)?;
+                    if !o.is_on() {
+                        return Ok(());
+                    }
+                    let hs: ootrr_core::heat::calc::HeatScore = ootrr_core::heat::calc::score(&d.settings)?;
+                    let es: ootrr_core::entropy::EntropyScore = ootrr_core::entropy::score(&d.settings);
+                    ootrr_core::heat::hud::apply_bntx(&built.root, &romfs, hs.total, es.total)
+                }) {
+                    Ok(()) => {}
+                    Err(e) => {
+                        c.mark("failed");
+                        c.finish("failed", &e.to_string());
+                        return;
+                    }
+                }
                 if p.cos.any() {
                     c.begin(if p.cos.custom_music.is_some() { "Write the cosmetic changes and encode the songs new to this seed" } else { "Write the cosmetic changes" });
                     match ootrr_core::now_playing::cosmetics(&built.root, &romfs, &p.cos) {
@@ -458,7 +474,7 @@ pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
                 for n in &merged.notes {
                     built.report.push_str(&format!("{n}\n"));
                 }
-                if let Err(e) = ootrr_core::mod_out::write_mod_toml_for(&built.root, &p.name, &p.seed, &merged, p.host) {
+                if let Err(e) = ootrr_core::mod_out::write_mod_toml(&built.root, &p.name, &p.seed, &merged) {
                     built.report.push_str(&format!("mod.toml could not be written: {e}\n"));
                 }
                 c.ok(90);

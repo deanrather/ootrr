@@ -4,7 +4,7 @@ use crate::settings::Settings;
 
 pub mod calc;
 pub mod gameover;
-pub mod longshot_hud;
+pub mod hud;
 pub mod score;
 pub mod state;
 pub mod ui;
@@ -18,7 +18,6 @@ pub enum BadgeMode {
     #[default]
     Off,
     Hud,
-    Always,
 }
 
 impl BadgeMode {
@@ -30,7 +29,6 @@ impl BadgeMode {
         match self {
             BadgeMode::Off => "off",
             BadgeMode::Hud => "hud",
-            BadgeMode::Always => "always",
         }
     }
 }
@@ -49,7 +47,6 @@ impl Opts {
         let mode: BadgeMode = match s.text(SETTING)? {
             "off" => BadgeMode::Off,
             "hud" => BadgeMode::Hud,
-            "always" => BadgeMode::Always,
             v => return Err(E::Msg(format!("{SETTING} has no choice {v}"))),
         };
         Ok(Opts { mode })
@@ -87,12 +84,6 @@ mod tests {
         assert_eq!(hud.mode, BadgeMode::Hud);
         assert!(hud.is_on());
         assert_eq!(hud.mode.as_str(), "hud");
-
-        s.set(SETTING, Value::s("always")).unwrap();
-        let always: Opts = Opts::read(&s).unwrap();
-        assert_eq!(always.mode, BadgeMode::Always);
-        assert!(always.is_on());
-        assert_eq!(always.mode.as_str(), "always");
     }
 
     #[test]
@@ -107,7 +98,7 @@ mod tests {
         let h: calc::HeatScore = calc::score(&s).unwrap();
         let e: EntropyScore = entropy_score(&s);
         assert!(notes(Opts::default(), &h, &e).is_empty());
-        let out: Vec<String> = notes(Opts { mode: BadgeMode::Always }, &h, &e);
+        let out: Vec<String> = notes(Opts { mode: BadgeMode::Hud }, &h, &e);
         assert_eq!(
             out,
             vec![

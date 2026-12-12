@@ -1049,10 +1049,6 @@
         "hud": {
           "entropy": 0,
           "heat": 0
-        },
-        "always": {
-          "entropy": 0,
-          "heat": 0
         }
       }
     },

@@ -926,9 +926,8 @@ pub fn build() -> Schema {
     s.push(
         Setting::choice(crate::heat::NUM, crate::heat::SETTING, "difficulty", "Heat and Entropy Badge", "off")
             .opt("off", "Off", "Do not show the Heat and Entropy badge.")
-            .opt("hud", "Based on HUD Settings", "Show in Normal and Pro HUD, hide during play in Master, and still show in Pause and cutscenes.")
-            .opt("always", "Always", "Show the badge during play, Pause, and cutscenes in every HUD mode.")
-            .tip("Shows your Heat and Entropy scores on Game Over and the ending screen. On Longshot, it also shows an on-screen HUD badge. Based on HUD Settings follows Normal and Pro HUD and hides the badge in Master during play while keeping it in Pause and cutscenes. Untested in game."),
+            .opt("hud", "Based on HUD Settings", "Show beside the top-right item button following your HUD setting, in the Pause footer, and on Game Over and the ending screen.")
+            .tip("Shows your Heat and Entropy scores on all hosts beside the top-right item button during play (following your HUD setting), in the Pause footer, and on Game Over and the ending screen. Untested in game."),
     );
     s.sort_by_key(|x| x.num);
     Schema {
