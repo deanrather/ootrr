@@ -11,14 +11,12 @@
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, "Segoe UI", sans-serif; overflow: hidden; }
 #app { display: flex; flex-direction: column; height: 100%; }
 
-/* Top primary navigation bar — stationary across all 5 tabs */
 #tabs { display: flex; gap: 4px; align-items: center; padding: 5px 12px 0; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; }
 #tabs .brand { font-weight: 700; font-size: 13px; letter-spacing: .02em; color: var(--text); margin-right: 12px; padding-bottom: 5px; }
 #tabs button { border: 0; border-radius: 5px 5px 0 0; border-bottom: 2px solid transparent; background: transparent; padding: 5px 14px; color: var(--soft); }
 #tabs button:hover { color: var(--text); background: #262c36; }
 #tabs button.on { background: var(--bg); color: var(--hot); border-bottom-color: var(--hot); font-weight: 600; }
 
-/* Shared form controls */
 input[type=text], input[type=search], input[type=number] { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px; font: inherit; }
 input[type=text]:focus, input[type=search]:focus, input[type=number]:focus { outline: none; border-color: var(--hot); }
 button { background: #262c36; color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 3px 9px; font: inherit; cursor: pointer; }
@@ -38,7 +36,6 @@ button.dt-linkbtn { background: #1f3550; border-color: #4f8fd6; color: #e4e8ef; 
 button.dt-linkbtn:hover { background: #2d4c73; }
 #warpbox { margin: 6px 0; } #warpbox div:empty { display: none; } #warpbox button:disabled, .teleportbtn:disabled { opacity: .5; cursor: not-allowed; }
 
-/* Map tab + folded top ribbon */
 #panel-map { display: flex; flex: 1; min-height: 0; flex-direction: column; position: relative; }
 #map-ribbon { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 5px 10px; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; }
 #map-ribbon #q { width: 250px; max-width: 100%; }
@@ -65,7 +62,6 @@ button.dt-linkbtn:hover { background: #2d4c73; }
 #notes { max-height: 220px; overflow-y: auto; } #notes:empty { display: none; }
 #notes div { color: var(--warn); margin: 3px 0; overflow-wrap: anywhere; }
 
-/* Enemies panel, docked right of the viewport so the map's own controls stay clear */
 #map-main { display: flex; flex: 1; min-height: 0; }
 #em-pal { margin-top: 10px; }
 #em-pal h3 { margin: 6px 0 3px; }
@@ -180,7 +176,6 @@ button.dt-linkbtn:hover { background: #2d4c73; }
 #gs-panel button.gs-rule:hover:not(:disabled) { background: #4c1d95; color: #fff; }
 #lw-btn.on { background: #a78bfa; border-color: #a78bfa; color: #160b2e; font-weight: 600; }
 
-/* Floating Logic window */
 #logic-win { display: none; position: absolute; left: 8px; bottom: 34px; width: 420px; max-width: calc(100% - 60px); max-height: calc(100% - 60px); z-index: 5; flex-direction: column; background: #1d222bf5; border: 1px solid #a78bfa; border-radius: 6px; box-shadow: 0 6px 24px rgba(0,0,0,.45); }
 #logic-win.open { display: flex; }
 #logic-win .lw-head { display: flex; align-items: center; gap: 6px; padding: 5px 8px; background: #2a2340; border-bottom: 1px solid #a78bfa66; border-radius: 6px 6px 0 0; cursor: move; user-select: none; touch-action: none; }
@@ -250,7 +245,6 @@ button.dt-linkbtn:hover { background: #2d4c73; }
 #sv-panel .sv-foot button.sv-arm { background: #7a3d00; border-color: var(--warn); color: #ffe2b8; font-weight: 600; }
 #sv-panel button:disabled { opacity: .45; cursor: not-allowed; }
 
-/* 3D Map viewport */
 #view { position: relative; min-width: 0; flex: 1; min-height: 0; }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #gl { touch-action: none; outline: none; }
@@ -262,7 +256,6 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 #toast { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); background: #14171bf0; border: 1px solid var(--line); border-radius: 5px; padding: 6px 12px; max-width: 70%; display: none; overflow-wrap: anywhere; pointer-events: none; z-index: 6; }
 #none { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); background: #4a1f1ff0; border: 1px solid #ff7b72; border-radius: 5px; padding: 10px 16px; max-width: 70%; display: none; overflow-wrap: anywhere; font-size: 15px; }
 
-/* Ultra-thin height cutoff tucked into the right margin */
 #cutbox { position: absolute; right: 4px; top: 46px; bottom: 34px; width: 30px; font-size: 9.5px; line-height: 1.1; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 3px; background: #14171bc8; border: 1px solid var(--line); border-radius: 5px; padding: 4px 1px; font-variant-numeric: tabular-nums; z-index: 3; }
 #cutbox.off #cut { opacity: .45; }
 #cutv { width: 100%; overflow: hidden; text-overflow: clip; white-space: nowrap; font-size: 9px; color: var(--hot); }
@@ -276,7 +269,6 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 #cutfv { width: 100%; overflow: hidden; text-overflow: clip; white-space: nowrap; font-size: 9px; color: #8fc1ff; }
 #cutbox label { gap: 0; padding: 0; justify-content: center; }
 
-/* Actor details card */
 #card { position: absolute; right: 40px; top: 44px; width: 380px; max-width: calc(100% - 56px); max-height: calc(100% - 88px); overflow-y: auto; background: #1d222bf5; border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 24px rgba(0,0,0,.45); padding: 10px 12px; display: none; z-index: 4; }
 #card dl { display: grid; grid-template-columns: 90px 1fr; gap: 2px 8px; margin: 6px 0; }
 #card dt { color: var(--soft); } #card dd { margin: 0; overflow-wrap: anywhere; user-select: text; white-space: pre-line; }
@@ -305,11 +297,9 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 #sheet { display: none; position: absolute; inset: 40px 44px 30px 20px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 10px; overflow: auto; z-index: 5; }
 #sheet a { color: var(--hot); cursor: pointer; }
 
-/* Graph tab */
 #panel-graph { display: none; flex: 1; min-height: 0; flex-direction: column; }
 #graph-frame { width: 100%; height: 100%; border: 0; display: block; background: var(--bg); }
 
-/* Data tab */
 #panel-data { display: none; flex: 1; min-height: 0; flex-direction: column; background: var(--bg); }
 #dt-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 7px 12px; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; }
 #dt-subtabs { display: flex; gap: 4px; }
@@ -340,7 +330,6 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .dt-pill.mk { border-color: var(--hot); color: var(--hot); }
 .dt-pill.dim { color: var(--soft); }
 
-/* Logic tab (Logic Editor + Dependency Tree) */
 #panel-logic { display: none; flex: 1; min-height: 0; flex-direction: column; background: var(--bg); }
 #logic-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 7px 12px; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; }
 #logic-subtabs { display: flex; gap: 4px; }
@@ -362,7 +351,6 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .le-field input, .le-field select { width: 100%; }
 .le-chk { padding: 4px 0; font-weight: 600; color: var(--ok); }
 
-/* Cross-Map Hashes inside Logic tab */
 #cross-wrap { display: none; flex: 1; min-height: 0; flex-direction: column; }
 #cross-filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 12px; background: #181c24; border-bottom: 1px solid var(--line); flex: none; }
 #cross-q { width: 240px; max-width: 100%; }
@@ -373,7 +361,6 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .cross-actor-list { display: flex; flex-direction: column; gap: 3px; }
 .cross-actor-chip { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12px; }
 
-/* Vanilla Drops inside Logic tab */
 #vd-wrap { display: none; flex: 1; min-height: 0; flex-direction: column; }
 #vd-filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 12px; background: #181c24; border-bottom: 1px solid var(--line); flex: none; }
 #vd-q { width: 250px; max-width: 100%; }
@@ -385,7 +372,6 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .vd-combo-opt:hover, .vd-combo-opt.sel { background: #1f3550; }
 .vd-combo-opt small { color: var(--soft); font-size: 11px; }
 
-/* Dependency Tree inside Logic tab */
 #deps { display: none; flex: 1; min-height: 0; overflow: auto; background: var(--bg); }
 #depin { padding: 12px 16px; max-width: 960px; min-width: 480px; }
 #depq { width: 100%; }
@@ -406,7 +392,6 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 #depkey span { display: inline-block; padding-left: 8px; border-left: 3px solid; }
 #depkey .all { border-color: #4c9aff; } #depkey .one { border-color: #3fd0a0; }
 
-/* Flags tab */
 #panel-flags { display: none; flex: 1; min-height: 0; flex-direction: column; background: var(--bg); }
 #fl-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 7px 12px; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; }
 #fl-q { width: 280px; max-width: 100%; }
@@ -420,7 +405,6 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 #fl-detail h3 { margin-top: 8px; }
 .fl-ref { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 5px; }
 
-/* Recolor tab */
 #panel-recolor { display: none; flex: 1; min-height: 0; overflow: auto; padding: 14px; background: var(--bg); flex-direction: column; gap: 12px; }
 .rc-wrap { width: 100%; max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
 .rc-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
@@ -449,7 +433,6 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .rc-mini { padding: 2px 7px; font-size: 11px; }
 #panel-recolor pre { background: #0f1215; border: 1px solid var(--line); border-radius: 6px; padding: 10px; font-size: 12px; overflow: auto; max-height: 240px; margin: 0; }
 
-/* Settings tab */
 #panel-settings { display: none; flex: 1; min-height: 0; overflow: auto; padding: 16px; background: var(--bg); }
 .set-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; max-width: 1100px; width: 100%; align-content: start; }
 .set-card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }

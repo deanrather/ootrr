@@ -228,8 +228,11 @@ impl Api {
     }
 
     fn world_dir(&self) -> Option<PB> {
-        let dd: Option<PB> = self.current_data_dir();
-        logic_win::world_dir(&gs::dirs(dd.as_deref(), self.longshot_mod.as_deref()))
+        self.remake_dir().and_then(|d| logic_win::world_dir(&[d]))
+    }
+
+    fn tables_data_dir(&self) -> Option<PB> {
+        self.longshot_mod.as_ref().map(|m| m.join("data"))
     }
 
     fn remake_dir(&self) -> Option<PB> {
@@ -849,7 +852,7 @@ impl Api {
                 Answer::json(&res.ok_or_else(|| Fail::new(404, "no flag matches that name or hash"))?)
             }
             "/api/tables/summary" => {
-                let data_d: Option<PB> = self.longshot_mod.as_ref().map(|m| m.join("data")).or_else(|| crate::editor::data_dir(self.current_data_dir().as_deref()));
+                let data_d: Option<PB> = self.tables_data_dir();
                 Answer::json(&self.with(|s| crate::tables::summary(&mut s.lib, data_d.as_deref()))?)
             }
             "/api/enemies/placements" => {
@@ -1977,13 +1980,50 @@ mod tests {
         assert_eq!(info.get("longshot_mod").and_then(Json::as_bool), Some(false));
         assert!(info.get("modkit_path").is_none());
         let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
-        for path in ["/api/gs/state", "/api/silver/targets", "/api/silver-rooms", "/api/gates", "/api/placements", "/api/enemies/fills"] {
+        for path in [
+            "/api/warp",
+            "/api/placements",
+            "/api/gates",
+            "/api/gates/zone-check",
+            "/api/gates/zone-new",
+            "/api/enemies/placements",
+            "/api/enemies/gates",
+            "/api/enemies/goal",
+            "/api/enemies/kinds",
+            "/api/enemies/fills",
+            "/api/enemies/fill",
+            "/api/silver-rooms",
+            "/api/silver/targets",
+            "/api/gs/state",
+            "/api/gs/map",
+        ] {
             assert_eq!(a.answer(&rq("GET", path, &[], "")).status, 404, "{path}");
         }
-        for path in ["/api/recolor/game", "/api/silver/game", "/api/placements/edit", "/api/gates/edit", "/api/warp", "/api/teleport", "/api/game/spawn", "/api/gs/save"] {
+        for path in [
+            "/api/warp",
+            "/api/teleport",
+            "/api/game/spawn",
+            "/api/spawn",
+            "/api/silver/game",
+            "/api/recolor/game",
+            "/api/placements/edit",
+            "/api/gates/edit",
+            "/api/enemies/reshuffle",
+            "/api/enemies/place",
+            "/api/enemies/copy-age",
+            "/api/enemies/room",
+            "/api/enemies/export",
+            "/api/silver-rooms",
+            "/api/gs/save",
+            "/api/gs/check-spot",
+        ] {
             assert_eq!(a.answer(&rq("POST", path, &[("content-type", "application/json"), own], "{}")).status, 404, "{path}");
         }
+        assert_eq!(a.answer(&rq("GET", "/api/live/probe", &[], "")).status, 404);
         assert_ne!(a.answer(&rq("GET", "/api/tables/summary", &[], "")).status, 404);
         assert_ne!(a.answer(&rq("GET", "/api/logic-win/pool", &[], "")).status, 404);
+        let d: PB = tools_dir("tables-no-modkit");
+        assert_eq!(a.with_data_dir(Some(d.clone())).tables_data_dir(), None);
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

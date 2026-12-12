@@ -17,7 +17,7 @@ pub struct Fills {
 }
 
 fn extras_dir(base_dir: Option<&P>) -> Hr<PB> {
-    let root: &P = base_dir.ok_or_else(|| Fail::new(409, "the viewer was not started with --modkit, so it has no enemy_extras fills"))?;
+    let root: &P = base_dir.ok_or_else(|| Fail::new(409, "the viewer was not started with --longshot-mod, so it has no enemy_extras fills"))?;
     Ok(root.join("data").join("enemy_extras"))
 }
 

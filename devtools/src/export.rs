@@ -39,7 +39,7 @@ pub fn default_target(modkit: &P) -> Hr<PB> {
 }
 
 pub fn plan(modkit: Option<&P>, to: Option<&P>, check_only: bool) -> Hr<Plan> {
-    let mk: &P = modkit.ok_or_else(|| Fail::new(409, "this program was started without --modkit, so it has no source data to export"))?;
+    let mk: &P = modkit.ok_or_else(|| Fail::new(409, "this program was started without --longshot-mod, so it has no source data to export"))?;
     let target: PB = match to {
         Some(t) => t.to_path_buf(),
         None => default_target(mk)?,

@@ -232,7 +232,7 @@ var PackView = (function () {
         if (hit) hit.textContent = w.quiet ? 'a name stored inside the first file that is the second file’s name' : w.means;
         if (!w.quiet && line && line.getTotalLength) {
           try {
-            var len = line.getTotalLength(), p = line.getPointAtLength(len / 2), tx = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+            var len = line.getTotalLength(), p = line.getPointAtLength(len / 2), tx = document.createElementNS("http://www.w3.org/2000/svg", 'text');
             tx.setAttribute('class', 'pv-wl');
             tx.setAttribute('x', p.x);
             tx.setAttribute('y', p.y - 4);

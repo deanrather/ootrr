@@ -908,4 +908,24 @@ mod tests {
         assert_eq!(ask(&a, rq("GET", "/api/logic-win/target", &[("kind", "location"), ("id", "Nope")], false, "")).0, 404);
         fs::remove_dir_all(&d).unwrap();
     }
+
+    #[test]
+    fn logic_save_targets_one_data_dir_even_with_longshot_mod_set() {
+        let primary: PB = tmp("one-primary");
+        let other: PB = tmp("one-mod");
+        fs::write(primary.join("pots_remake.json"), "{\"format\":1,\"locations\":[\n{\"name\":\"KF Remake Pot 1\",\"area\":\"Kokiri Forest\",\"kind\":\"pot\",\"region\":\"Kokiri Forest\",\"rule\":\"True\",\"refs\":[]}\n]}\n").unwrap();
+        let a: crate::api::Api = crate::api::Api::new(false, false)
+            .with_data_dir(Some(primary.clone()))
+            .with_longshot_mod(Some(other.clone()));
+        let gs_body: &str = r#"{"kind":"gs_pool","id":"kf-1","region":"Kokiri Forest","rule":"True"}"#;
+        let remake_body: &str = r#"{"kind":"remake","id":"KF Remake Pot 1","region":"KF Outside Deku Tree","rule":"is_child"}"#;
+        assert_eq!(ask(&a, rq("POST", "/api/logic-win/save", &[], true, gs_body)).0, 200);
+        assert_eq!(ask(&a, rq("POST", "/api/logic-win/save", &[], true, remake_body)).0, 200);
+        assert_eq!(pool_rule(Some(&wd(&primary)), "kf-1").as_deref(), Some("True"));
+        assert_eq!(pool_rule(Some(&wd(&other)), "kf-1").as_deref(), Some("can_get_night_gs"));
+        let pot_back: Json = target(Some(&wd(&primary)), Some(&primary), "location", "KF Remake Pot 1", None).unwrap();
+        assert_eq!(pot_back.get("rule").and_then(Json::as_str), Some("is_child"));
+        fs::remove_dir_all(&primary).unwrap();
+        fs::remove_dir_all(&other).unwrap();
+    }
 }

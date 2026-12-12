@@ -1,4 +1,3 @@
-/* shell.css: the Logic Graphs page layout. One slim bar on top, the graph over the whole window, a floating toolbar at the bottom left, a Filters popover. */
 :root{--bg:#f6f7f9;--card:#fff;--ink:#1d2330;--dim:#5d6677;--line:#c9cfda;--accent:#2f6fdc}
 @media (prefers-color-scheme:dark){:root{--bg:#14171d;--card:#1d222b;--ink:#e4e8ef;--dim:#9aa3b2;--line:#363d4a;--accent:#6aa0ff}}
 *{box-sizing:border-box}html,body{height:100%;margin:0}
@@ -9,7 +8,6 @@ button[aria-pressed="true"],button[aria-expanded="true"]{background:var(--accent
 label{display:inline-flex;gap:4px;align-items:center}
 .lab{color:var(--dim);font-size:11px;margin-right:2px}
 
-/* the bar: one slim row (it wraps on a narrow screen) */
 #bar{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;padding:4px 10px;border-bottom:1px solid var(--line);background:var(--card);flex:none}
 #crumb{font-weight:600;min-width:0;max-width:34vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #crumb .sepc{color:var(--dim);font-weight:400;padding:0 4px}#crumb .facts{color:var(--dim);font-weight:400;font-size:11px;margin-left:8px}
@@ -19,7 +17,6 @@ label{display:inline-flex;gap:4px;align-items:center}
 .fchip{display:inline-flex;gap:4px;align-items:center;padding:0 6px 0 8px;border-radius:9px;border:1px solid var(--accent);color:var(--accent);font-size:11px;cursor:pointer;user-select:none}
 .fchip:hover{background:var(--accent);color:#fff}
 
-/* the Filters popover, under the bar */
 #fpop{position:fixed;z-index:50;top:36px;left:10px;width:min(460px,calc(100vw - 20px));max-height:calc(100vh - 50px);overflow:auto;padding:8px 10px;background:var(--card);border:1px solid var(--accent);border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
 #fpop[hidden],#cpop[hidden]{display:none}
 #fpop select{max-width:260px}
@@ -29,7 +26,6 @@ label{display:inline-flex;gap:4px;align-items:center}
 .chip:hover{border-color:var(--ink)}.chip.off{background:transparent!important;color:var(--dim);border:1px dashed var(--dim)}
 #fchips .chip{background:var(--card);color:var(--ink);border:1px solid var(--line)}#fchips .chip.on{background:var(--accent);color:#fff}
 
-/* the graph takes the window; the details panel is a column only while it has something to say */
 #main{flex:1;display:flex;min-height:0}
 #mid{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
 #stage{position:relative;flex:1;min-height:0;overflow:hidden}
@@ -44,7 +40,6 @@ label{display:inline-flex;gap:4px;align-items:center}
 .chip.ours{border:1px dashed var(--ink);color:var(--ink);background:transparent}
 #hint{position:absolute;left:8px;top:6px;color:#9aa3b2;font-size:11px;pointer-events:none;max-width:70%}
 
-/* the details panel: docked cleanly beside the graph so it never covers nodes or the bottom toolbar; collapses to a thin tab */
 #side{flex:0 0 340px;width:340px;max-width:42vw;min-height:0;display:flex;flex-direction:column;background:var(--card);border-left:1px solid var(--line)}
 #side[hidden],#stab[hidden],#drawer[hidden],#gfind[hidden],#minimap[hidden],#specpop[hidden]{display:none}
 #shead{flex:none;display:flex;gap:6px;align-items:center;padding:4px 6px 4px 10px;border-bottom:1px solid var(--line);font-weight:600}
@@ -59,7 +54,6 @@ label{display:inline-flex;gap:4px;align-items:center}
 #side .e{padding:3px 10px;border-top:1px solid var(--line);cursor:pointer;word-break:break-word}#side .e:hover{background:var(--bg)}
 #side .pin{padding:3px 10px 0;font-weight:600}
 #side .facts{padding:6px 10px;background:var(--bg)}#side .facts .row{margin:2px 0;word-break:break-word}#side .facts .k{color:var(--dim)}
-/* the Browse drawer: slides over the graph from the left */
 #drawer{position:absolute;z-index:20;left:0;top:0;bottom:0;width:min(400px,calc(100% - 16px));display:flex;flex-direction:column;background:var(--card);border-right:1px solid var(--accent);box-shadow:4px 0 18px rgba(0,0,0,.35);animation:dslide .16s ease-out}
 @keyframes dslide{from{transform:translateX(-100%)}to{transform:none}}
 #dtabs{flex:none;display:flex;border-bottom:1px solid var(--line)}
@@ -79,7 +73,6 @@ label{display:inline-flex;gap:4px;align-items:center}
 #dbody .vd.real{border-color:#2e8b57;color:#2e8b57}#dbody .vd.cos{border-color:#b8860b;color:#b8860b}#dbody .vd.not{border-color:#a33;color:#a33}
 #dbody .none{padding:10px;color:var(--dim)}
 .lnk{color:var(--accent);cursor:pointer;text-decoration:underline}
-/* the pack view of an enemy kind (packview.js): type chips bar, box colours by file type, differ marks, badges */
 #pvbar{position:absolute;z-index:4;left:8px;top:26px;max-width:calc(100% - 16px);display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;padding:3px 6px;background:var(--card);border:1px solid var(--line);border-radius:6px;opacity:.97}
 #pvbar[hidden]{display:none}
 #pvbar .chip{background:var(--dim)}#pvbar .pvonly{font-size:12px;margin-left:6px}
@@ -99,7 +92,6 @@ body.gview #tools .sep:not(.t-always),body.gview #tools .nb,body.gview #nbc,body
 .dif.changed{border-color:#ff9f1a;color:#c46f00}.dif.added{border-color:#2fa862;color:#1f7a45}.dif.removed{border-color:#d94a4a;color:#b53030;border-style:dashed}
 .badge{display:inline-block;padding:0 7px;border-radius:8px;font-size:11px;font-weight:600;color:#fff;background:var(--dim);vertical-align:middle}
 .badge.custom{background:#b0568a}.badge.goal{background:#2f6fdc}.badge.orig{background:#7a8190}
-/* gates: verdict colours (badge in the details card, dot in the drawer's Gates rows) and the gate sections of the card */
 .badge.real{background:#2e8b57}.badge.cos{background:#b8860b}.badge.not{background:#7a8190}
 #dbody .vdot{flex:none;width:9px;height:9px;border-radius:50%;align-self:center;background:var(--dim)}
 #dbody .vdot.real{background:#2e8b57}#dbody .vdot.cos{background:#b8860b}#dbody .vdot.not{background:#7a8190}
@@ -111,7 +103,6 @@ body.gview #tools .sep:not(.t-always),body.gview #tools .nb,body.gview #nbc,body
 #side .gfold{padding:2px 10px}#side .gfold summary{cursor:pointer;color:var(--dim)}#side .gfold pre{margin:2px 0;white-space:pre-wrap;word-break:break-word;font-size:11px;max-height:200px;overflow:auto}
 #side .gdata{font-size:11px}
 #side .gbtn{padding:2px 10px}#side .gbtn button{font-size:12px;padding:0 8px}
-/* a gate's own graph and a whole map: role colours (the old Gate graphs page's), the role chips bar, the arrow labels */
 .gr-trigger{--r:#3d7cc4}.gr-enemy{--r:#cc3b30}.gr-counter{--r:#d9822b}.gr-flag{--r:#7a8190}.gr-event{--r:#8450c4}.gr-door{--r:#2f9462}.gr-chest{--r:#a8860f}.gr-switch{--r:#1f9a9a}.gr-timer{--r:#b0568a}.gr-other{--r:#5f6672}
 .ng-node.gr-trigger .ng-body,.ng-node.gr-enemy .ng-body,.ng-node.gr-counter .ng-body,.ng-node.gr-flag .ng-body,.ng-node.gr-event .ng-body,.ng-node.gr-door .ng-body,.ng-node.gr-chest .ng-body,.ng-node.gr-switch .ng-body,.ng-node.gr-timer .ng-body,.ng-node.gr-other .ng-body{fill:var(--r)}
 .ng-node.gr-trigger:not(.ng-selected) .ng-body,.ng-node.gr-enemy:not(.ng-selected) .ng-body,.ng-node.gr-counter:not(.ng-selected) .ng-body,.ng-node.gr-flag:not(.ng-selected) .ng-body,.ng-node.gr-event:not(.ng-selected) .ng-body,.ng-node.gr-door:not(.ng-selected) .ng-body,.ng-node.gr-chest:not(.ng-selected) .ng-body,.ng-node.gr-switch:not(.ng-selected) .ng-body,.ng-node.gr-timer:not(.ng-selected) .ng-body,.ng-node.gr-other:not(.ng-selected) .ng-body{stroke:#0d0e11}
@@ -119,7 +110,6 @@ body.gview #tools .sep:not(.t-always),body.gview #tools .nb,body.gview #nbc,body
 #rolebar{position:absolute;z-index:4;left:8px;top:26px;max-width:calc(100% - 16px);display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;padding:3px 6px;background:var(--card);border:1px solid var(--line);border-radius:6px;opacity:.97}
 #rolebar[hidden]{display:none}
 #rolebar .chip{background:var(--r)}#rolebar .gcap{color:var(--dim);font-size:11px;margin-left:6px}
-/* corner minimap, in-graph find bar, diff & mod-spec UI */
 #minimap{position:absolute;z-index:6;right:10px;bottom:10px;width:190px;height:124px;background:rgba(20,23,29,.88);border:1px solid var(--line);border-radius:6px;box-shadow:0 2px 10px rgba(0,0,0,.4);overflow:hidden;cursor:pointer}
 #mmsvg{width:100%;height:100%;display:block}
 #gfind{position:absolute;z-index:8;right:10px;top:8px;display:flex;gap:4px;align-items:center;padding:4px 6px;background:var(--card);border:1px solid var(--accent);border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.35)}
@@ -140,7 +130,6 @@ body.gview #tools .sep:not(.t-always),body.gview #tools .nb,body.gview #nbc,body
 #side .dlist{margin-top:2px}
 #boot-error{margin:12px;padding:10px 12px;border:1px solid #9a1b1b;background:#f6c4c4;color:#5c1010;border-radius:4px;white-space:pre-wrap}
 
-/* narrow screens: the bar wraps, the search box takes a row, the details panel stacks under the graph */
 @media (max-width:900px){
   #q{flex:1 1 100%;width:auto}#crumb{max-width:100%;flex:1 1 100%}
   #main{flex-direction:column}

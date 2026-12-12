@@ -8,7 +8,6 @@ use ootrr_web::error::{Fail, Hr};
 
 pub const POSITIONS: &str = "gs_positions.json";
 pub const CLASSES: &str = "gs_classes.json";
-pub const RELOCATE: [&str; 5] = ["..", "wt", "ootrr", "feature-gs-relocate", "data"];
 pub const FORMAT: i64 = 2;
 pub const NOTE: &str = "Gold Skulltula per-region pool, read by difficulty::gs_move and ootrr-devtools.";
 pub const SOIL: &str = "soil-and-bugs";
@@ -91,20 +90,35 @@ pub struct Said {
     pub errors: Vec<String>,
 }
 
+#[cfg(test)]
+fn manifest_data_dir() -> Option<PB> {
+    Some(PB::from(env!("CARGO_MANIFEST_DIR")).join("..").join("data"))
+}
+
+#[cfg(not(test))]
+fn manifest_data_dir() -> Option<PB> {
+    None
+}
+
 pub fn dirs(data_dir: Option<&P>, modkit: Option<&P>) -> Vec<PB> {
     let mut out: Vec<PB> = Vec::new();
     if let Some(d) = data_dir {
         out.push(d.to_path_buf());
     }
+    if let Some(v) = std::env::var_os(crate::editor::DATA_ENV).filter(|x| !x.is_empty()) {
+        out.push(PB::from(v));
+    }
     if let Some(m) = modkit {
-        out.push(RELOCATE.iter().fold(m.to_path_buf(), |p, s| p.join(s)));
+        out.push(m.join("data"));
     }
     if let Ok(exe) = std::env::current_exe() {
         for up in exe.ancestors().skip(1).take(4) {
             out.push(up.join("data"));
         }
     }
-    out.push(PB::from(env!("CARGO_MANIFEST_DIR")).join("..").join("data"));
+    if let Some(m) = manifest_data_dir() {
+        out.push(m);
+    }
     if let Ok(c) = std::env::current_dir() {
         out.push(c.join("data"));
     }
@@ -981,11 +995,11 @@ mod tests {
     }
 
     #[test]
-    fn the_search_order_prefers_the_data_folder_then_the_relocate_worktree() {
+    fn the_search_order_prefers_the_data_folder_then_the_longshot_mod_data() {
         let d: PB = tmp("dirs");
         let all: Vec<PB> = dirs(Some(&d.join("data")), Some(&d.join("modkit")));
         assert_eq!(all[0], d.join("data"));
-        assert_eq!(all[1], d.join("modkit").join("..").join("wt").join("ootrr").join("feature-gs-relocate").join("data"));
+        assert!(all.contains(&d.join("modkit").join("data")));
         assert!(find(&[d.join("a"), d.join("b")]).unwrap_err().msg.contains("no gs_classes.json"));
         fs::remove_dir_all(&d).unwrap();
     }

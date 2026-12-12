@@ -1,6 +1,6 @@
 var NodeGraph = (function () {
   'use strict';
-  var NS = 'http://www.w3.org/2000/svg';
+  var NS = "http://www.w3.org/2000/svg";
   var ROW = 18, PAD = 8, TITLE_H = 22, SMALL_H = 15, BIG_H = 30, COL_GAP = 90, ROW_GAP = 28, MAXV = 60;
   var ROUTE_BOX_CLEARANCE = 12;
   var TOP_LEVEL_KEY = '';

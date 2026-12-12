@@ -8,7 +8,7 @@ use ootrr_core::json::Json;
 use ootrr_core::murmur::murmur3_32;
 
 use crate::diff::hash_of;
-use crate::graph::{AinbEl, flag_of, parse_ainb, read_banc_docs};
+use crate::graph::{flag_of, parse_ainb, read_banc_docs};
 use crate::library::Library;
 
 #[derive(Clone)]
@@ -441,7 +441,6 @@ impl FlagIndex {
             }
         }
 
-        let _ = std::mem::size_of::<AinbEl>();
         Ok(idx)
     }
 

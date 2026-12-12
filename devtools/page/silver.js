@@ -1147,7 +1147,7 @@ function svInspector(box) {
 
   box.append(el("h3", { textContent: "Timer Switch", style: "margin-top:10px" }));
   if (!rec.timed) {
-    box.append(el("div", { className: "soft", textContent: "Turn on Timed to place a floor switch (optional — defaults beside target if left null)." }));
+    box.append(el("div", { className: "soft", textContent: "Turn on Timed to place a floor switch (optional, defaults beside target if left null)." }));
   } else {
     const swRow = el("div", { className: "row" });
     const swPickBtn = el("button", { className: "dt-chip" + (SV.switchMode ? " on" : ""), textContent: SV.switchMode ? "Click floor on map... (Esc cancels)" : "Place switch on map" });

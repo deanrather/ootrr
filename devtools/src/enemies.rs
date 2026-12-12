@@ -31,7 +31,7 @@ fn behaviors(rows: &[Json]) -> Json {
 }
 
 pub fn placements(modkit: Option<&P>, map: &str) -> Res<Json> {
-    let mk: &P = modkit.ok_or(Error::Format("the viewer was not started with --modkit, so it has no enemy placements"))?;
+    let mk: &P = modkit.ok_or(Error::Format("the viewer was not started with --longshot-mod, so it has no enemy placements"))?;
     let text: String = fs::read_to_string(mk.join("data").join("enemy_placements.json"))?;
     let all: Json = ootrr_core::json::parse(&text)?;
     let rows: &[Json] = all.as_arr().ok_or(Error::Format("enemy_placements.json is not a list"))?;
@@ -65,7 +65,7 @@ fn hp(notes: Option<&Json>) -> Json {
 }
 
 pub fn kinds(modkit: Option<&P>) -> Res<Json> {
-    let mk: &P = modkit.ok_or(Error::Format("the viewer was not started with --modkit, so it has no enemy kinds"))?;
+    let mk: &P = modkit.ok_or(Error::Format("the viewer was not started with --longshot-mod, so it has no enemy kinds"))?;
     let text: String = fs::read_to_string(mk.join("data").join("enemy_kinds.json"))?;
     let all: Json = ootrr_core::json::parse(&text)?;
     let Json::Obj(rows) = &all else {
@@ -97,7 +97,7 @@ pub fn kinds(modkit: Option<&P>) -> Res<Json> {
 }
 
 pub fn gates(modkit: Option<&P>, map: &str) -> Res<Json> {
-    let mk: &P = modkit.ok_or(Error::Format("the viewer was not started with --modkit, so it has no gates"))?;
+    let mk: &P = modkit.ok_or(Error::Format("the viewer was not started with --longshot-mod, so it has no gates"))?;
     let text: String = fs::read_to_string(mk.join("data").join("gates.json"))?;
     let all: Json = ootrr_core::json::parse(&text)?;
     let Json::Obj(rows) = &all else {

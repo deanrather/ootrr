@@ -44,6 +44,17 @@ pub const CATALOG_FILES: [&str; 5] = [
 
 pub const DATA_ENV: &str = "OOTRR_DATA_DIR";
 
+#[cfg(test)]
+fn manifest_data_dir() -> Option<PB> {
+    let manifest_parent: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("..").join("data");
+    manifest_parent.is_dir().then_some(manifest_parent)
+}
+
+#[cfg(not(test))]
+fn manifest_data_dir() -> Option<PB> {
+    None
+}
+
 pub fn data_dir(override_dir: Option<&P>) -> Option<PB> {
     if let Some(d) = override_dir
         && d.is_dir()
@@ -56,17 +67,21 @@ pub fn data_dir(override_dir: Option<&P>) -> Option<PB> {
             return Some(d);
         }
     }
-    let manifest_parent: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("..").join("data");
-    if manifest_parent.is_dir() {
-        return Some(manifest_parent);
-    }
     if let Ok(cwd) = std::env::current_dir() {
         let d: PB = cwd.join("data");
         if d.is_dir() {
             return Some(d);
         }
     }
-    None
+    if let Ok(exe) = std::env::current_exe() {
+        for up in exe.ancestors().skip(1).take(4) {
+            let d: PB = up.join("data");
+            if d.is_dir() {
+                return Some(d);
+            }
+        }
+    }
+    manifest_data_dir()
 }
 
 fn is_verified(row: &Json) -> bool {

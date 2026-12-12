@@ -11,7 +11,6 @@ use crate::library::Library;
 use crate::maps::{Def, vec3};
 
 const MAX_BYML_FIELDS: usize = 100;
-const MAX_BYML_DIFFS: usize = 60;
 const MAX_DEPTH: usize = 10;
 
 pub(crate) fn ainb_type_name(ty: u16) -> Option<&'static str> {
@@ -1344,7 +1343,6 @@ pub fn index(lib: &mut Library) -> Res<Json> {
         );
     }
 
-    let _ = MAX_BYML_DIFFS;
     let has_mod: bool = !lib.mods.is_empty();
     let mod_name: String = lib.mods.first().map(|m| m.name.clone()).unwrap_or_default();
     Ok(Json::obj()

@@ -356,7 +356,7 @@
     if (BYKEY[k]) return BYKEY[k];
     var p = parseAiKey(k);
     if (!p || !BYKEY[p.kind] || BYKEY[p.kind].type !== 'kind') return null;
-    var e = { key: k, type: 'ai', kind: p.kind, file: p.file, title: p.file.replace(/^AI\//, ''), map: '', classes: {} };
+    var e = { key: k, type: 'ai', kind: p.kind, file: p.file, title: p.file.startsWith('AI/') ? p.file.slice(3) : p.file, map: '', classes: {} };
     BYKEY[k] = e;
     return e;
   }
@@ -537,7 +537,7 @@
       if (!tx) {
         var hit = ws[i].querySelector('.ng-hit title');
         if (hit) hit.textContent = formatGateWireTip(w);
-        tx = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        tx = document.createElementNS("http://www.w3.org/2000/svg", 'text');
         tx.setAttribute('class', 'gr-wl');
         tx.setAttribute('text-anchor', 'middle');
         tx.textContent = formatGateWireLabel(w);
@@ -742,7 +742,12 @@
   function row(k, v) { return h('div', { class: 'row' }, h('span', { class: 'k', text: k + ': ' }), typeof v === 'string' ? document.createTextNode(v) : v); }
 
   function crumbParts(g) {
-    if (g.type === 'ai') return ['Actor', g.kind || '', String(g.file || '').replace(/^AI\//, '').replace(/\.ainb$/, '').replace(/^.*?\.(brain\.)/, '$1')];
+    if (g.type === 'ai') {
+      var ai = String(g.file || '');
+      if (ai.startsWith('AI/')) ai = ai.slice(3);
+      if (ai.endsWith('.ainb')) ai = ai.slice(0, -5);
+      return ['Actor', g.kind || '', ai.replace(/^.*?\.(brain\.)/, '$1')];
+    }
     if (g.type === 'seq') return [g.folder || 'Sequence', g.title || g.file || ''];
     if (g.type === 'evflow') return ['EventFlow', g.title || g.file || ''];
     return ['Map', g.map || '', String(g.logic || g.file || '').replace(/\.logic\.module$/, '') + (g.room === null || g.room === undefined ? '' : ' · room ' + g.room)];
@@ -1242,7 +1247,11 @@
 
   function dhead(text) { return h('div', { class: 'dh', text: text }); }
   function dnone(b, text) { b.appendChild(h('div', { class: 'none', text: text })); }
-  function aiLabel(a) { return String(a.file || a.title || a.key).replace(/^AI\//, '').replace(/\.ainb$/, ''); }
+  function aiLabel(a) {
+    var s = String(a.file || a.title || a.key);
+    if (s.startsWith('AI/')) s = s.slice(3);
+    return s.endsWith('.ainb') ? s.slice(0, -5) : s;
+  }
   function logicLabel(g) { return String(g.logic || g.file || g.key).replace(/\.logic\.module$/, '') + (g.room === null || g.room === undefined ? '' : '  · room ' + g.room); }
   function dpickGroup(key, gate) { closeDrawer(); pickGroup(key, gate); }
   function dopenMap(m) { closeDrawer(); openWholeMap(m); }
@@ -1324,7 +1333,7 @@
         if (S.fv && v !== S.fv) return;
         var en = gateEnemies(id);
         var gmap = gi.map || g.map;
-        if (dmatch(id + ' ' + gmap + ' ' + v + ' room ' + gi.room + ' ' + en, q)) rows.push({ id: id, v: v, g: g, map: gmap, room: gi.room, module: gi.module || id.replace(/^.*\//, ''), en: en });
+        if (dmatch(id + ' ' + gmap + ' ' + v + ' room ' + gi.room + ' ' + en, q)) rows.push({ id: id, v: v, g: g, map: gmap, room: gi.room, module: gi.module || id.slice(id.lastIndexOf('/') + 1), en: en });
       });
     });
     rows.sort(function (x, y) { return x.map < y.map ? -1 : x.map > y.map ? 1 : x.id < y.id ? -1 : x.id > y.id ? 1 : 0; });
@@ -1561,7 +1570,7 @@
     if (!bb || !nodes.length) { box.hidden = true; return; }
     box.hidden = false;
     while (ms.firstChild) ms.removeChild(ms.firstChild);
-    var NS = 'http://www.w3.org/2000/svg', mw = box.clientWidth || 190, mh = box.clientHeight || 124, pad = 6;
+    var NS = "http://www.w3.org/2000/svg", mw = box.clientWidth || 190, mh = box.clientHeight || 124, pad = 6;
     var sc = Math.min((mw - 2 * pad) / Math.max(bb.w, 1), (mh - 2 * pad) / Math.max(bb.h, 1));
     var ox = (mw - bb.w * sc) / 2 - bb.x0 * sc, oy = (mh - bb.h * sc) / 2 - bb.y0 * sc;
     nodes.forEach(function (n) {
