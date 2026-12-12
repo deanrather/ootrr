@@ -26,10 +26,12 @@ pub fn notes(o: Opts, h: &calc::HeatScore, e: &EntropyScore) -> Vec<String> {
     if !o.on {
         return Vec::new();
     }
-    vec![
-        format!("Heat: {} ({})", h.total, h.tier),
-        format!("Entropy: {} ({})", e.total, e.tier),
-    ]
+    let mut out: Vec<String> = Vec::with_capacity(2);
+    if h.total > 0 {
+        out.push(format!("Heat: {} ({})", h.total, h.tier));
+    }
+    out.push(format!("Entropy: {} ({})", e.total, e.tier));
+    out
 }
 
 #[cfg(test)]
@@ -49,7 +51,12 @@ mod tests {
     }
 
     #[test]
-    fn notes_are_empty_when_off_and_show_heat_and_entropy_when_on() {
+    fn notes_are_empty_when_off_hide_zero_heat_and_show_both_when_active() {
+        let def: Settings = Settings::default();
+        let h0: calc::HeatScore = calc::score(&def).unwrap();
+        let e0: EntropyScore = entropy_score(&def);
+        assert_eq!(notes(Opts { on: true }, &h0, &e0), vec![format!("Entropy: {} ({})", e0.total, e0.tier)]);
+
         let mut s: Settings = Settings::default();
         s.set("damage_taken", Value::s("one_hit")).unwrap();
         let h: calc::HeatScore = calc::score(&s).unwrap();

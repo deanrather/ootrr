@@ -263,7 +263,7 @@ assert.equal(next_level(2, 2), 0);
 assert.equal(owned([{ id: "a" }, { id: "b" }, { id: "c" }], (c) => ({ lv: c.id === "b" ? 0 : 1 })), 2);
 "#;
         std::fs::write(dir.join("run.mjs"), script).unwrap();
-        let o = std::process::Command::new("node").arg(dir.join("run.mjs")).output().unwrap();
+        let o: std::process::Output = std::process::Command::new("node").arg(dir.join("run.mjs")).output().unwrap();
         assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -316,7 +316,7 @@ assert.ok(f.includes("Pots          | Pot B         | Junk      | Rupees (5)"), 
 assert.ok(!/\b(key|junk)\b/.test(f), f);
 "#;
         std::fs::write(dir.join("run.mjs"), script).unwrap();
-        let o = std::process::Command::new("node").arg(dir.join("run.mjs")).output().unwrap();
+        let o: std::process::Output = std::process::Command::new("node").arg(dir.join("run.mjs")).output().unwrap();
         assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -345,7 +345,7 @@ assert.equal(count_text([3, 33, 36]), " (3, 33, or 36)");
 assert.equal(count_text([0, 1, 2, 3]), " (0, 1, 2, or 3)");
 "#;
         std::fs::write(dir.join("run.mjs"), script).unwrap();
-        let o = std::process::Command::new("node").arg(dir.join("run.mjs")).output().unwrap();
+        let o: std::process::Output = std::process::Command::new("node").arg(dir.join("run.mjs")).output().unwrap();
         assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -372,11 +372,11 @@ assert.equal(count_text([0, 1, 2, 3]), " (0, 1, 2, or 3)");
 
     #[test]
     fn scores_badges_and_page_render_when_node_is_installed() {
-        let probe = std::process::Command::new("node").arg("--version").output();
+        let probe: std::io::Result<std::process::Output> = std::process::Command::new("node").arg("--version").output();
         if probe.map(|o| !o.status.success()).unwrap_or(true) {
             return;
         }
-        let dir = std::env::temp_dir().join(format!("ootrr_scores_{}", std::process::id()));
+        let dir: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr_scores_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         for p in ["/js/dom.js", "/js/scores.js"] {
@@ -455,7 +455,7 @@ const zero_page = scores_page({ total: 0, tier: "Vanilla", lines: [] }, ent, () 
 assert.ok(zero_page.text().includes("Heat is 0 (Vanilla)"));
 "#;
         std::fs::write(dir.join("run.mjs"), script).unwrap();
-        let o = std::process::Command::new("node").arg(dir.join("run.mjs")).output().unwrap();
+        let o: std::process::Output = std::process::Command::new("node").arg(dir.join("run.mjs")).output().unwrap();
         assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
         let _ = std::fs::remove_dir_all(&dir);
     }

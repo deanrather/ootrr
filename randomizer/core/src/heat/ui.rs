@@ -126,7 +126,7 @@ pub fn edit_system_option_in_sarc(raw: &[u8]) -> Res<Vec<u8>> {
     sarc::write(&es)
 }
 
-pub fn edit_language_sarc(raw: &[u8], heat: u32, entropy: u32) -> Res<Vec<u8>> {
+pub fn edit_language_sarc(raw: &[u8], heat: u32, entropy: u32, with_hud_toggle: bool) -> Res<Vec<u8>> {
     let hud: String = format_hud_line(heat, entropy);
     let count_tag: String = number_tag(GAME_OVER_COUNT)?;
     let summary: String = heat_summary_line(heat, entropy, &count_tag);
@@ -136,7 +136,9 @@ pub fn edit_language_sarc(raw: &[u8], heat: u32, entropy: u32) -> Res<Vec<u8>> {
     }
     edit_member(&mut es, GAME_OVER_FILE, |b| edit_game_over(b, &summary))?;
     edit_member(&mut es, STAFF_ROLL_END_FILE, |b| edit_staff_roll_end(b, &summary))?;
-    edit_member(&mut es, SYSTEM_OPTION_FILE, edit_system_option)?;
+    if with_hud_toggle {
+        edit_member(&mut es, SYSTEM_OPTION_FILE, edit_system_option)?;
+    }
     sarc::write(&es)
 }
 
@@ -267,7 +269,11 @@ mod tests {
         ])
         .unwrap();
 
-        let edited: Vec<u8> = edit_language_sarc(&archive, 0, 49).unwrap();
+        let edited_no_toggle: Vec<u8> = edit_language_sarc(&archive, 0, 49, false).unwrap();
+        let es_no_toggle: Vec<Entry> = sarc::parse(&edited_no_toggle).unwrap();
+        assert_eq!(markup_of(&sarc::get(&es_no_toggle, SYSTEM_OPTION_FILE).unwrap().data, ZELDA_NOTE_TITLE), "Zelda Notes");
+
+        let edited: Vec<u8> = edit_language_sarc(&archive, 0, 49, true).unwrap();
         let es: Vec<Entry> = sarc::parse(&edited).unwrap();
         assert_eq!(sarc::get(&es, "LayoutMsg/Other_00.msbt").unwrap().data, other);
         for path in OVERLAY_FILES {
@@ -299,7 +305,7 @@ mod tests {
         for lang in langs {
             let raw: Vec<u8> = rf.read_zs(&lang).unwrap();
             let before: Vec<Entry> = sarc::parse(&raw).unwrap();
-            let edited: Vec<u8> = edit_language_sarc(&raw, 16, 49).unwrap();
+            let edited: Vec<u8> = edit_language_sarc(&raw, 16, 49, true).unwrap();
             let after: Vec<Entry> = sarc::parse(&edited).unwrap();
             assert_eq!(before.len(), after.len(), "{lang}");
             for path in OVERLAY_FILES {
