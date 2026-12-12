@@ -10,7 +10,7 @@ const ANY: usize = 99;
 const BODY: [&str; 6] = ["--for", "--radius", "--height", "--slope", "--moving", "--any-floor"];
 const SPOT: [&str; 8] = ["--for", "--radius", "--height", "--slope", "--moving", "--any-floor", "--drop", "--file"];
 
-pub const CMDS: [Cmd; 22] = [
+pub const CMDS: [Cmd; 23] = [
     Cmd { name: "maps", words: (0, 1), shape: "[text]", what: "the maps, or those whose name holds the text", opts: &[] },
     Cmd { name: "find", words: (1, ANY), shape: "<text>", what: "checks and actors of every map by name, kind or hash", opts: &["--count"] },
     Cmd { name: "actors", words: (1, ANY), shape: "<map> [target]", what: "the actors the files place on a map: hash, place, facing, checks", opts: &["--count"] },
@@ -86,12 +86,21 @@ pub const CMDS: [Cmd; 22] = [
         what: "apply a recipe JSON to a base progress.sav without a game dump",
         opts: &["--recipe", "--base", "--out"],
     },
+    Cmd {
+        name: "verify-placements",
+        words: (0, 0),
+        shape: "[--placements <enemy_placements.json>] [--gates] [--fireballs] [--map <map>]",
+        what: "check extra enemy placements, gate barriers/guards, and fireball anchors/slugs against real Phive collision",
+        opts: &["--placements", "--gates", "--fireballs", "--map"],
+    },
     Cmd { name: "help", words: (0, 1), shape: "[command]", what: "this text", opts: &[] },
 ];
 
 pub const ALWAYS: [&str; 5] = ["--open", "--game", "--update", "--mod", "--text"];
 
-const OPTS: [(&str, &str); 37] = [
+const OPTS: [(&str, &str); 39] = [
+    ("--gates", "check gate barrier walls and gate guards against real Phive collision"),
+    ("--fireballs", "check fireball storm anchors and Torch Slugs against real Phive collision"),
     ("--recipe", "<file.json>: save recipe JSON (recipe_version 1) to apply to --base"),
     ("--base", "<progress.sav>: input save file to read (never overwritten)"),
     ("--out", "<progress.sav>: output save file to write atomically"),

@@ -31,6 +31,8 @@ pub struct Opts {
     pub base: Option<PB>,
     pub out: Option<PB>,
     pub placements: Option<PB>,
+    pub gates: bool,
+    pub fireballs: bool,
     pub target: Option<usize>,
     pub all: bool,
     pub who: Option<String>,
@@ -106,6 +108,8 @@ impl Opts {
                 "--blind" => o.blind = true,
                 "--open" => o.open = true,
                 "--all" => o.all = true,
+                "--gates" => o.gates = true,
+                "--fireballs" => o.fireballs = true,
                 _ => {
                     let t: &String = rest.next_if(|n| !n.starts_with("--")).ok_or_else(|| format!("{x} takes a value"))?;
                     o.value(x, t)?;
