@@ -711,12 +711,11 @@ pub fn patch_bntx_raw(raw: &mut [u8], heat: u32, entropy: u32) -> Res<()> {
 
 pub fn apply_bntx(mod_root: &P, romfs: &P, heat: u32, entropy: u32) -> Res<()> {
     let mut rf: Romfs = Romfs::open(romfs)?;
-    let van_z: Vec<u8> = rf.read(BNTX_PATH)?;
     let out_path: PB = mod_root.join("romfs").join(BNTX_PATH);
-    let src_z: Vec<u8> = if out_path.is_file() { fs::read(&out_path)? } else { van_z.clone() };
+    let src_z: Vec<u8> = if out_path.is_file() { fs::read(&out_path)? } else { rf.read(BNTX_PATH)? };
     let mut raw: Vec<u8> = rf.zs.decompress(&src_z)?;
     patch_bntx_raw(&mut raw, heat, entropy)?;
-    let z: Vec<u8> = match title_logo::splice(&van_z, &raw)? {
+    let z: Vec<u8> = match title_logo::splice(&src_z, &raw)? {
         Some(z) => z,
         None => title_logo::compress(&raw)?,
     };
@@ -725,6 +724,15 @@ pub fn apply_bntx(mod_root: &P, romfs: &P, heat: u32, entropy: u32) -> Res<()> {
     }
     fs::write(out_path, z)?;
     Ok(())
+}
+
+pub fn apply_bntx_for(mod_root: &P, romfs: &P, s: &crate::settings::Settings) -> Res<()> {
+    if !crate::heat::Opts::read(s)?.is_on() {
+        return Ok(());
+    }
+    let hs: crate::heat::calc::HeatScore = crate::heat::calc::score(s)?;
+    let es: crate::entropy::EntropyScore = crate::entropy::score(s);
+    apply_bntx(mod_root, romfs, hs.total, es.total)
 }
 
 #[cfg(test)]
@@ -884,5 +892,80 @@ mod tests {
         }
         assert!(p_bot_both > 100);
         assert_eq!(p_bot_zero, 0);
+    }
+
+    #[test]
+    fn apply_bntx_for_respects_heat_mode_and_preserves_existing_out_path() {
+        let root: PB = std::env::temp_dir().join(format!("ootrr_heat_hud_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let off_dir: PB = root.join("off");
+        let hud_dir: PB = root.join("a").join("hud");
+        let icon_dir: PB = root.join("b").join("icon_then_hud");
+        fs::create_dir_all(&off_dir).unwrap();
+        fs::create_dir_all(&hud_dir).unwrap();
+        fs::create_dir_all(&icon_dir).unwrap();
+
+        let off: crate::settings::Settings = crate::settings::Settings::default();
+        apply_bntx_for(&off_dir, P::new("nonexistent_romfs"), &off).unwrap();
+        assert_eq!(fs::read_dir(&off_dir).unwrap().count(), 0);
+
+        let p: PB = ootrr_game::test_romfs::path();
+        if !p.join("Pack/ZsDic.pack.zs").is_file() {
+            let _ = fs::remove_dir_all(&root);
+            eprintln!("skipped: no RomFS dump at {} (set OOTRR_ROMFS)", p.display());
+            return;
+        }
+
+        let mut s: crate::settings::Settings = crate::settings::Settings::default();
+        s.set(crate::heat::SETTING, crate::settings::Value::s("hud")).unwrap();
+        s.set("damage_taken", crate::settings::Value::s("one_hit")).unwrap();
+        let hs: crate::heat::calc::HeatScore = crate::heat::calc::score(&s).unwrap();
+        assert!(hs.total > 0);
+
+        apply_bntx_for(&hud_dir, &p, &s).unwrap();
+        let hud_out: PB = hud_dir.join("romfs").join(BNTX_PATH);
+        assert!(hud_out.is_file());
+
+        let mut rf: Romfs = Romfs::open(&p).unwrap();
+        let hud_raw: Vec<u8> = rf.zs.decompress(&fs::read(&hud_out).unwrap()).unwrap();
+        let ts: Vec<bntx::Tex> = bntx::parse(&hud_raw).unwrap();
+        let tex: &bntx::Tex = bntx::find(&ts, TEX_NAME).unwrap();
+        let (dec, failed): (Img, usize) = bntx::decode(&hud_raw, tex).unwrap();
+        assert_eq!(failed, 0);
+        let badge_tex_x: usize = (BADGE_X * 2) / 3;
+        let mut bright_badge: usize = 0;
+        for y in 152..188 {
+            for x in badge_tex_x..tex.w {
+                let px: [u8; 4] = dec.at(x, y);
+                if px[0] > 180 && px[1] > 170 && px[2] > 150 && px[3] > 200 {
+                    bright_badge += 1;
+                }
+            }
+        }
+        assert!(bright_badge > 40);
+
+        let icon_notes: Vec<String> = crate::hud_icon::apply(&icon_dir, &p).unwrap();
+        assert!(!icon_notes.is_empty());
+        apply_bntx_for(&icon_dir, &p, &s).unwrap();
+        let icon_out: PB = icon_dir.join("romfs").join(BNTX_PATH);
+        assert!(icon_out.is_file());
+        let icon_raw: Vec<u8> = rf.zs.decompress(&fs::read(&icon_out).unwrap()).unwrap();
+        assert!(crate::hud_icon::drawn(&icon_raw));
+        let ts2: Vec<bntx::Tex> = bntx::parse(&icon_raw).unwrap();
+        let tex2: &bntx::Tex = bntx::find(&ts2, TEX_NAME).unwrap();
+        let (dec2, failed2): (Img, usize) = bntx::decode(&icon_raw, tex2).unwrap();
+        assert_eq!(failed2, 0);
+        let mut bright_badge2: usize = 0;
+        for y in 152..188 {
+            for x in badge_tex_x..tex2.w {
+                let px: [u8; 4] = dec2.at(x, y);
+                if px[0] > 180 && px[1] > 170 && px[2] > 150 && px[3] > 200 {
+                    bright_badge2 += 1;
+                }
+            }
+        }
+        assert!(bright_badge2 > 40);
+
+        let _ = fs::remove_dir_all(&root);
     }
 }
