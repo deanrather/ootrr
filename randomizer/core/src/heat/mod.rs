@@ -3,6 +3,8 @@ use crate::error::Res;
 use crate::settings::Settings;
 
 pub mod calc;
+pub mod gameover;
+pub mod hud;
 pub mod score;
 pub mod state;
 pub mod ui;

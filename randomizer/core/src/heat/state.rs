@@ -1,6 +1,9 @@
 use crate::ap::saved;
 use crate::byml::{Byml, Node};
+use crate::chest_slot::LIST;
 use crate::error::{Error as E, Res};
+use crate::romfs::Romfs;
+use crate::staging::Out;
 
 pub const GAME_OVER_COUNT: &str = "Ootrr_GameOverCount";
 pub const GAME_OVER_PENDING: &str = "Ootrr_GameOverPending";
@@ -63,6 +66,10 @@ pub fn patch_game_data(raw: &[u8]) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(raw)?;
     patch(&mut y)?;
     y.write()
+}
+
+pub fn stage(rf: &mut Romfs, more: &mut Vec<Out>) -> Res<()> {
+    crate::dungeon_grant::merge(rf, more, LIST, patch_game_data)
 }
 
 #[cfg(test)]

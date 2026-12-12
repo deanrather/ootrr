@@ -187,7 +187,7 @@ function heat_card(heat) {
       ? h(
           "p",
           { class: "notice info" },
-          "Heat is 0 (Vanilla). No combat or survival modifiers are active, and the Heat badge stays hidden when Heat is 0.",
+          "Heat is 0 (Vanilla). No combat or survival modifiers are active, and the Heat badge stays hidden in-game when Heat is 0.",
         )
       : h(
           "div",
@@ -252,7 +252,7 @@ function explainer_card() {
       h(
         "dd",
         null,
-        "Calculated from combat and survival modifiers such as enemy health, damage, speed, extra spawns, incoming Link damage, ice traps, heart/ammo/bottle limits, and hazard toggles. When Heat is 0, the Heat badge stays hidden.",
+        "Calculated from combat and survival modifiers such as enemy health, damage, speed, extra spawns, incoming Link damage, ice traps, heart/ammo/bottle limits, and hazard toggles. When Heat is 0, the Heat badge stays hidden in-game.",
       ),
       h("dt", null, "Kept separate"),
       h(

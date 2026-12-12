@@ -925,7 +925,7 @@ pub fn build() -> Schema {
     s.push(Setting::toggle(crate::arrow_gimmicks::SUN_NUM, crate::arrow_gimmicks::SUN, "world", "Sunlight Arrows", false).tip("A Light Arrow lights a sun switch like sunlight from the Mirror Shield, in the Spirit Temple and the Ganon's Castle spirit trial. The logic counts on it, so Light Arrows may be needed to progress. Experimental."));
     s.push(
         Setting::toggle(crate::heat::NUM, crate::heat::SETTING, "difficulty", "Heat & Entropy HUD", false)
-            .tip("Shows your Heat and Entropy scores during play, on Game Over, and on the ending screen. Not built yet."),
+            .tip("Shows your Heat and Entropy scores during play, on Game Over, and on the ending screen. Experimental."),
     );
     s.sort_by_key(|x| x.num);
     Schema {
