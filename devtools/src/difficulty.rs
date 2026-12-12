@@ -565,6 +565,10 @@ fn rename_temp(tmp: &P, p: &P) -> Hr<()> {
 }
 
 pub fn save(modkit: Option<&P>, body: &Json) -> Hr<Json> {
+    save_with(modkit, body, rename_temp)
+}
+
+fn save_with<F: FnMut(&P, &P) -> Hr<()>>(modkit: Option<&P>, body: &Json, mut rename: F) -> Hr<Json> {
     let mk: &P = modkit.ok_or_else(|| Fail::new(404, "requires --longshot-mod"))?;
     let weights_j: &Json = body.get("weights").ok_or_else(|| Fail::bad("weights is missing"))?;
     let weights: [[u64; 10]; 4] = parse_weights_json(weights_j)?;
@@ -597,18 +601,18 @@ pub fn save(modkit: Option<&P>, body: &Json) -> Hr<Json> {
         },
         None => None,
     };
-    if let Err(e) = rename_temp(&w_tmp, &weights_path) {
+    if let Err(e) = rename(&w_tmp, &weights_path) {
         if let Some(t) = k_tmp {
             let _ = fs::remove_file(t);
         }
         return Err(e);
     }
     if let Some(t) = k_tmp
-        && let Err(e) = rename_temp(&t, &kinds_path)
+        && let Err(e) = rename(&t, &kinds_path)
     {
         let rolled_back: Result<(), String> = match prev_weights {
             Some(prev) => stage_temp(&weights_path, &prev)
-                .and_then(|rt| rename_temp(&rt, &weights_path))
+                .and_then(|rt| rename(&rt, &weights_path))
                 .map_err(|f| f.msg),
             None => fs::remove_file(&weights_path).map_err(|re| re.to_string()),
         };
@@ -964,22 +968,27 @@ mod tests {
         seed_fixture(&mk, kinds_orig, "[]\n", None);
         fs::write(mk.join("data").join(WEIGHTS_FILE), &weights_orig).unwrap();
 
+        let weights_p: PB = mk.join("data").join(WEIGHTS_FILE);
         let kinds_p: PB = mk.join("data").join(KINDS_FILE);
-        let mut perms: fs::Permissions = fs::metadata(&kinds_p).unwrap().permissions();
-        perms.set_readonly(true);
-        fs::set_permissions(&kinds_p, perms.clone()).unwrap();
-
         let mut new_w: [[u64; 10]; 4] = DEFAULT_WEIGHTS;
         new_w[0][0] = 77;
         let body: Json = Json::obj()
             .with("weights", weights_to_json(&new_w))
             .with("ranks", Json::obj().with("Enemy_A", Json::Int(9)));
-        let err: Fail = save(Some(&mk), &body).unwrap_err();
+        let mut kinds_attempts: usize = 0;
+        let err: Fail = save_with(Some(&mk), &body, |tmp, dst| {
+            if dst == kinds_p {
+                kinds_attempts += 1;
+                assert_ne!(fs::read_to_string(&weights_p).unwrap(), weights_orig);
+                let _ = fs::remove_file(tmp);
+                return Err(Fail::new(500, "injected kinds rename failure"));
+            }
+            rename_temp(tmp, dst)
+        })
+        .unwrap_err();
+        assert_eq!(kinds_attempts, 1);
         assert_eq!(err.status, 500);
-        assert_eq!(fs::read_to_string(mk.join("data").join(WEIGHTS_FILE)).unwrap(), weights_orig);
-
-        perms.set_readonly(false);
-        fs::set_permissions(&kinds_p, perms).unwrap();
+        assert_eq!(fs::read_to_string(&weights_p).unwrap(), weights_orig);
         assert_eq!(fs::read_to_string(&kinds_p).unwrap(), kinds_orig);
         fs::remove_dir_all(&mk).unwrap();
     }
