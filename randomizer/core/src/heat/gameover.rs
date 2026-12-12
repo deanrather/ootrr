@@ -229,7 +229,7 @@ pub fn patch_boot_flow(b: &mut Bf) -> Res<()> {
         Kind::Switch {
             actor: qa,
             query: is_b,
-            cases: vec![Case { val: 0, ev: NONE }, Case { val: 1, ev: clr_idx }],
+            cases: vec![Case { val: 0, ev: clr_idx }, Case { val: 1, ev: NONE }],
             params: cont(vec![("Index", Val::Int(-1)), ("GameDataName", Val::Str(GAME_OVER_PENDING.to_string()))]),
         },
     )?;
@@ -293,7 +293,7 @@ mod tests {
         let chk_ev: &Event = &fl.events[chk_pos as usize];
         assert!(matches!(
             &chk_ev.kind,
-            Kind::Switch { cases, .. } if cases == &vec![Case { val: 0, ev: NONE }, Case { val: 1, ev: clr_pos }]
+            Kind::Switch { cases, .. } if cases == &vec![Case { val: 0, ev: clr_pos }, Case { val: 1, ev: NONE }]
         ));
         let wait_pos: u16 = fl.events.iter().position(|e| e.name == WAIT_NAME).unwrap() as u16;
         let wait_ev: &Event = &fl.events[wait_pos as usize];

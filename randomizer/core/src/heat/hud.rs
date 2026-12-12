@@ -16,6 +16,7 @@ pub const BLARC_PATH: &str = "UI/Layout2Archive/Common.Product.100.Nin_Ounce_NVN
 pub const BNTX_PATH: &str = "UI/Layout2Archive/Common.Product.100.Nin_Ounce_NVN2.bntx.zs";
 pub const BUIL_NAME: &str = "PaItemBtn_00.buil";
 pub const TEX_NAME: &str = "SelectItemBase_00";
+pub const PAUSE_TEX_NAME: &str = "MenuHeader_00";
 
 const VANILLA_SIZE: f32 = 380.0;
 const EXTENDED_W: f32 = 570.0;
@@ -36,18 +37,25 @@ const COMP_RGBA: [u8; 4] = [2, 3, 4, 5];
 const BLACK_LIN: f32 = 0.0176;
 
 const ICON_SRC: usize = 64;
-const ICON_SIZE: usize = 38;
-const ICON_GAP: usize = 5;
+const ICON_SIZE: usize = 36;
+const ICON_GAP: usize = 4;
 const DIGIT_W: usize = 12;
 const DIGIT_H: usize = 19;
-const DIGIT_DRAW_W: usize = 16;
-const DIGIT_DRAW_H: usize = 26;
+const DIGIT_DRAW_W: usize = 15;
+const DIGIT_DRAW_H: usize = 25;
 const DIGIT_PAD: usize = 3;
-const DIGIT_ADV: usize = 18;
-const ROW_OFFSET: usize = 32;
+const DIGIT_ADV: usize = 17;
+const ROW_OFFSET: usize = 31;
+const BADGE_X: usize = 232;
 
-fn slot_tex_w(w: usize) -> usize {
-    (w * 2 + 1) / 3
+const PAUSE_BOX_X: usize = 2296;
+const PAUSE_BOX_Y: usize = 268;
+const PAUSE_BOX_W: usize = 112;
+const PAUSE_BOX_H: usize = 104;
+const PAUSE_ROW_OFFSET: usize = 26;
+
+fn virt_canvas_w(w: usize) -> usize {
+    (w * 3).div_ceil(2)
 }
 
 const DICE_RGBA: &[u8] = include_bytes!("assets/dice.rgba");
@@ -558,12 +566,8 @@ fn draw_digit(dst: &mut Img, d: usize, x0: usize, y0: usize) {
     }
 }
 
-fn draw_row(dst: &mut Img, cy: usize, icon: &[u8], value: u32) {
+fn draw_row_at(dst: &mut Img, x0: usize, cy: usize, icon: &[u8], value: u32) {
     let text: String = value.min(999).to_string();
-    let n: usize = text.len();
-    let text_w: usize = n.saturating_sub(1) * DIGIT_ADV + DIGIT_DRAW_W + DIGIT_PAD * 2;
-    let total_w: usize = ICON_SIZE + ICON_GAP + text_w;
-    let x0: usize = dst.w.saturating_sub(total_w) / 2;
     let icon_y: usize = cy.saturating_sub(ICON_SIZE / 2);
     let digit_h_tot: usize = DIGIT_DRAW_H + DIGIT_PAD * 2;
     let digit_y: usize = cy.saturating_sub(digit_h_tot / 2);
@@ -576,23 +580,43 @@ fn draw_row(dst: &mut Img, cy: usize, icon: &[u8], value: u32) {
     }
 }
 
-pub fn compose_canvas(vanilla: &Img, heat: u32, entropy: u32) -> Img {
-    let slot_w: usize = slot_tex_w(vanilla.w);
-    let badge_w: usize = vanilla.w.saturating_sub(slot_w);
-    let badge_virt_w: usize = ((badge_w * 3) / 2).max(1);
+pub fn compose_pause_badge(heat: u32, entropy: u32) -> Img {
+    let mut box_img: Img = Img::new(PAUSE_BOX_W, PAUSE_BOX_H);
+    let mid_y: usize = PAUSE_BOX_H / 2;
+    let x0: usize = 4;
+    if heat > 0 {
+        draw_row_at(&mut box_img, x0, mid_y.saturating_sub(PAUSE_ROW_OFFSET), DICE_RGBA, entropy);
+        draw_row_at(&mut box_img, x0, mid_y + PAUSE_ROW_OFFSET, FLAME_RGBA, heat);
+    } else {
+        draw_row_at(&mut box_img, x0, mid_y, DICE_RGBA, entropy);
+    }
+    box_img
+}
+
+pub fn compose_virtual(vanilla: &Img, heat: u32, entropy: u32) -> Img {
+    let virt_w: usize = virt_canvas_w(vanilla.w);
     let mid_y: usize = vanilla.h / 2;
     let tinted: Img = bake_slot_tint(vanilla);
-    let mut out: Img = Img::new(vanilla.w, vanilla.h);
-    resample_horiz(&tinted, &mut out, 0, slot_w);
-
-    let mut badge: Img = Img::new(badge_virt_w, vanilla.h);
-    if heat > 0 {
-        draw_row(&mut badge, mid_y.saturating_sub(ROW_OFFSET), DICE_RGBA, entropy);
-        draw_row(&mut badge, mid_y + ROW_OFFSET, FLAME_RGBA, heat);
-    } else {
-        draw_row(&mut badge, mid_y, DICE_RGBA, entropy);
+    let mut virt: Img = Img::new(virt_w, vanilla.h);
+    for y in 0..vanilla.h {
+        for x in 0..vanilla.w {
+            virt.put(x, y, tinted.at(x, y));
+        }
     }
-    resample_horiz(&badge, &mut out, slot_w, badge_w);
+    let bx: usize = BADGE_X.min(virt_w.saturating_sub(1));
+    if heat > 0 {
+        draw_row_at(&mut virt, bx, mid_y.saturating_sub(ROW_OFFSET), DICE_RGBA, entropy);
+        draw_row_at(&mut virt, bx, mid_y + ROW_OFFSET, FLAME_RGBA, heat);
+    } else {
+        draw_row_at(&mut virt, bx, mid_y, DICE_RGBA, entropy);
+    }
+    virt
+}
+
+pub fn compose_canvas(vanilla: &Img, heat: u32, entropy: u32) -> Img {
+    let virt: Img = compose_virtual(vanilla, heat, entropy);
+    let mut out: Img = Img::new(vanilla.w, vanilla.h);
+    resample_horiz(&virt, &mut out, 0, vanilla.w);
     out
 }
 
@@ -663,6 +687,25 @@ pub fn patch_bntx_raw(raw: &mut [u8], heat: u32, entropy: u32) -> Res<()> {
         }
     }
     raw[brti + 0x58..brti + 0x5c].copy_from_slice(&COMP_RGBA);
+
+    let pause_tex: bntx::Tex = bntx::find(&ts, PAUSE_TEX_NAME).ok_or(E::Format("heat hud: MenuHeader_00 missing from Common.bntx"))?.clone();
+    if PAUSE_BOX_X + PAUSE_BOX_W > pause_tex.w || PAUSE_BOX_Y + PAUSE_BOX_H > pause_tex.h {
+        return Err(E::Format("heat hud: MenuHeader_00 too small for pause badge"));
+    }
+    let pause_img: Img = compose_pause_badge(heat, entropy);
+    let p_wb: usize = pause_tex.w.div_ceil(4);
+    let p_srgb: bool = pause_tex.fmt == bntx::ASTC_4X4_SRGB;
+    let bx0: usize = PAUSE_BOX_X / 4;
+    let by0: usize = PAUSE_BOX_Y / 4;
+    let bw: usize = PAUSE_BOX_W / 4;
+    let bh: usize = PAUSE_BOX_H / 4;
+    for lby in 0..bh {
+        for lbx in 0..bw {
+            let blk: [u8; 16] = encode_block(&pause_img, lbx, lby, p_srgb, &shape, &tb);
+            let addr: usize = pause_tex.off + swizzle::addr(bx0 + lbx, by0 + lby, p_wb, pause_tex.gobs);
+            raw[addr..addr + 16].copy_from_slice(&blk);
+        }
+    }
     Ok(())
 }
 
@@ -689,6 +732,10 @@ mod tests {
     use super::*;
     use std::time::Instant;
 
+    fn slot_tex_w(w: usize) -> usize {
+        (w * 2 + 1) / 3
+    }
+
     #[test]
     fn icons_and_canvas_layout_keep_transparent_backdrop_and_hide_zero_heat() {
         assert_eq!(DICE_RGBA.len(), ICON_SRC * ICON_SRC * 4);
@@ -698,15 +745,26 @@ mod tests {
         let slot_w: usize = slot_tex_w(blank.w);
         let c_both: Img = compose_canvas(&blank, 16, 49);
         let c_zero: Img = compose_canvas(&blank, 0, 49);
+        let v_hundred: Img = compose_virtual(&blank, 100, 100);
 
         assert_eq!(c_both.at(slot_w + 2, 10), [0, 0, 0, 0]);
         assert_eq!(c_both.at(slot_w + 2, 240), [0, 0, 0, 0]);
         assert_eq!(c_zero.at(slot_w + 2, 10), [0, 0, 0, 0]);
 
-        let count_alpha = |im: &Img, y0: usize, y1: usize| -> usize {
+        let mut max_x_hundred: usize = 0;
+        for y in 0..v_hundred.h {
+            for x in 0..v_hundred.w {
+                if v_hundred.at(x, y)[3] > 0 {
+                    max_x_hundred = max_x_hundred.max(x);
+                }
+            }
+        }
+        assert!(max_x_hundred < 335, "100/100 badge must stay well inside 1280px screen right edge (virt_x=359), got {max_x_hundred}");
+
+        let count_alpha = |im: &Img, x0: usize, y0: usize, y1: usize| -> usize {
             let mut n: usize = 0;
             for y in y0..y1 {
-                for x in slot_w..im.w {
+                for x in x0..im.w {
                     if im.at(x, y)[3] > 32 {
                         n += 1;
                     }
@@ -715,10 +773,17 @@ mod tests {
             n
         };
 
-        assert!(count_alpha(&c_both, 72, 118) > 100);
-        assert!(count_alpha(&c_both, 136, 182) > 100);
-        assert!(count_alpha(&c_zero, 102, 150) > 100);
-        assert_eq!(count_alpha(&c_zero, 156, 220), 0);
+        assert!(count_alpha(&c_both, slot_w.saturating_sub(15), 72, 118) > 100);
+        assert!(count_alpha(&c_both, slot_w.saturating_sub(15), 136, 182) > 100);
+        assert!(count_alpha(&c_zero, slot_w.saturating_sub(15), 102, 150) > 100);
+        assert_eq!(count_alpha(&c_zero, slot_w.saturating_sub(15), 156, 220), 0);
+
+        let pb_both: Img = compose_pause_badge(100, 100);
+        let pb_zero: Img = compose_pause_badge(0, 100);
+        assert!(count_alpha(&pb_both, 0, 6, 48) > 100);
+        assert!(count_alpha(&pb_both, 0, 56, 98) > 100);
+        assert!(count_alpha(&pb_zero, 0, 32, 72) > 100);
+        assert_eq!(count_alpha(&pb_zero, 0, 74, PAUSE_BOX_H), 0);
     }
 
     #[test]
@@ -768,9 +833,10 @@ mod tests {
 
         assert_eq!(dec_both.at(slot_w + 4, 8), [0, 0, 0, 0]);
         assert_eq!(dec_both.at(slot_w + 4, tex.h - 8), [0, 0, 0, 0]);
+        let badge_tex_x: usize = (BADGE_X * 2) / 3;
         let mut slot_max_rgb: u8 = 0;
         for y in 0..tex.h {
-            for x in 0..slot_w {
+            for x in 0..badge_tex_x {
                 let px: [u8; 4] = dec_both.at(x, y);
                 if px[3] > 32 {
                     slot_max_rgb = slot_max_rgb.max(px[0]).max(px[1]).max(px[2]);
@@ -781,8 +847,8 @@ mod tests {
         let mut bright_badge: usize = 0;
         let mut bot_px_both: usize = 0;
         let mut bot_px_zero: usize = 0;
-        for y in 156..190 {
-            for x in slot_w..tex.w {
+        for y in 152..188 {
+            for x in badge_tex_x..tex.w {
                 let pb: [u8; 4] = dec_both.at(x, y);
                 if pb[3] > 64 {
                     bot_px_both += 1;
@@ -798,5 +864,25 @@ mod tests {
         assert!(bot_px_both > 100);
         assert!(bright_badge > 40);
         assert_eq!(bot_px_zero, 0);
+
+        let pause_tex: &bntx::Tex = bntx::find(&ts, PAUSE_TEX_NAME).unwrap();
+        let (pdec_both, pfail_both): (Img, usize) = bntx::decode(&bntx_both, pause_tex).unwrap();
+        let (pdec_zero, pfail_zero): (Img, usize) = bntx::decode(&bntx_zero, pause_tex).unwrap();
+        assert_eq!(pfail_both, 0);
+        assert_eq!(pfail_zero, 0);
+        let mut p_bot_both: usize = 0;
+        let mut p_bot_zero: usize = 0;
+        for y in (PAUSE_BOX_Y + 74)..(PAUSE_BOX_Y + PAUSE_BOX_H) {
+            for x in PAUSE_BOX_X..(PAUSE_BOX_X + PAUSE_BOX_W) {
+                if pdec_both.at(x, y)[3] > 64 {
+                    p_bot_both += 1;
+                }
+                if pdec_zero.at(x, y)[3] > 64 {
+                    p_bot_zero += 1;
+                }
+            }
+        }
+        assert!(p_bot_both > 100);
+        assert_eq!(p_bot_zero, 0);
     }
 }

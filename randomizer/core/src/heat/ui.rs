@@ -71,7 +71,7 @@ pub fn edit_guide_back(raw: &[u8], hud_line: &str) -> Res<Vec<u8>> {
 }
 
 pub fn edit_game_over(raw: &[u8], summary: &str) -> Res<Vec<u8>> {
-    append_small_many(raw, &GAME_OVER_CAPTIONS, "\n", summary)
+    append_small_many(raw, &GAME_OVER_CAPTIONS, "\n\n", summary)
 }
 
 pub fn edit_staff_roll_end(raw: &[u8], summary: &str) -> Res<Vec<u8>> {
@@ -212,10 +212,10 @@ mod tests {
         );
         let go_out: Vec<u8> = edit_game_over(&go_in, &sum).unwrap();
         assert_eq!(markup_of(&go_out, GAME_OVER_TITLE), "Game Over");
-        assert_eq!(markup_of(&go_out, "0000"), format!("Continue from last save.\n{{0.2:5000}}{sum}"));
+        assert_eq!(markup_of(&go_out, "0000"), format!("Continue from last save.\n\n{{0.2:5000}}{sum}"));
         assert_eq!(
             markup_of(&go_out, "0001"),
-            format!("Quit game and return to the title screen.\n{{0.2:5000}}{sum}")
+            format!("Quit game and return to the title screen.\n\n{{0.2:5000}}{sum}")
         );
 
         let sr_in: Vec<u8> = sample_msbt(&[(STAFF_ROLL_SUBTITLE, "Ocarina of Time")], false);
@@ -260,11 +260,11 @@ mod tests {
         assert_eq!(markup_of(go_data, GAME_OVER_TITLE), "Game Over");
         assert_eq!(
             markup_of(go_data, "0000"),
-            format!("Continue from last save.\n{{0.2:5000}}Entropy 49  Game Overs: {tag}")
+            format!("Continue from last save.\n\n{{0.2:5000}}Entropy 49  Game Overs: {tag}")
         );
         assert_eq!(
             markup_of(go_data, "0001"),
-            format!("Quit game and return to the title screen.\n{{0.2:5000}}Entropy 49  Game Overs: {tag}")
+            format!("Quit game and return to the title screen.\n\n{{0.2:5000}}Entropy 49  Game Overs: {tag}")
         );
         assert_eq!(
             markup_of(&sarc::get(&es, STAFF_ROLL_END_FILE).unwrap().data, STAFF_ROLL_SUBTITLE),
@@ -300,7 +300,7 @@ mod tests {
             for cap in GAME_OVER_CAPTIONS {
                 let cap_was: String = markup_of(go_before, cap);
                 let cap_now: String = markup_of(go_after, cap);
-                assert_eq!(cap_now, format!("{cap_was}\n{{0.2:5000}}Heat 16  Entropy 49  Game Overs: {tag}"), "{lang} {cap}");
+                assert_eq!(cap_now, format!("{cap_was}\n\n{{0.2:5000}}Heat 16  Entropy 49  Game Overs: {tag}"), "{lang} {cap}");
             }
 
             let sr_was: String = markup_of(&sarc::get(&before, STAFF_ROLL_END_FILE).unwrap().data, STAFF_ROLL_SUBTITLE);
