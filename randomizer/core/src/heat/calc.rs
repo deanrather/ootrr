@@ -1,100 +1,85 @@
 use crate::difficulty as d;
 use crate::enemy_rando::swap_mix::{self as mix, Mix};
-use crate::error::{Error as E, Res};
-use crate::heat::score::{ScoreKind, ScoreLine, ScoreSummary};
-use crate::settings::Settings;
+use crate::error::Res;
+use crate::frost;
+use crate::heat::score::ScoreLine;
+use crate::json::Json;
+use crate::settings::{Loaded, Settings};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct RuntimeMod {
-    pub id: &'static str,
-    pub setting: &'static str,
-    pub label: &'static str,
-    pub flag: &'static str,
-    pub points: i32,
-}
-
-const fn rm(id: &'static str, setting: &'static str, label: &'static str, flag: &'static str, points: i32) -> RuntimeMod {
-    RuntimeMod { id, setting, label, flag, points }
-}
-
-pub const RUNTIME_MODS: [RuntimeMod; 8] = [
-    rm("regen", d::REGEN, "Enemies regen", "Ootrr_Heat_Mod_Regen", 2),
-    rm("backup", d::BACKUP, "Enemy backup", "Ootrr_Heat_Mod_Backup", 3),
-    rm("no_bottles", d::NO_BOTTLES, "No combat bottles", "Ootrr_Heat_Mod_NoBottles", 3),
-    rm("no_dupes", d::NO_DUPES, "No dupe items", "Ootrr_Heat_Mod_NoDupes", 1),
-    rm("no_fairies", d::NO_FAIRIES, "No gossip fairies", "Ootrr_Heat_Mod_NoFairies", 1),
-    rm("lose_heart", d::LOSE_HEART, "Lose heart on death", "Ootrr_Heat_Mod_LoseHeart", 3),
-    rm("fireballs", d::FIREBALLS, "Fireball storms", "Ootrr_Heat_Mod_Fireballs", 3),
-    rm("more_enemies", d::MORE, "More enemies", "Ootrr_Heat_Mod_MoreEnemies", 4),
-];
-
-const STATIC_TOGGLES: [(&str, &str, i32); 13] = [
+const TOGGLES: [(&str, &str, u32); 22] = [
     (d::NO_HEARTS, "No heart drops", 3),
+    (d::NO_FAIRIES, "No gossip fairies", 1),
     (d::NO_AMMO, "Limited ammo", 2),
-    (d::NO_TARGET, "No Z-targeting", 4),
-    (d::RESPAWN, "Enemies respawn sooner", 2),
+    (d::LOSE_HEART, "Lose heart on death", 3),
+    (d::NO_BOTTLES, "No bottles during combat", 3),
+    (d::REGEN, "Enemies regen health", 2),
     (d::MINIBOSSES, "Bosses spawn minibosses", 2),
     (d::MINIONS, "Bosses spawn minions", 2),
+    (d::NO_DUPES, "No dupe items", 1),
+    (d::RESPAWN, "Enemies respawn sooner", 2),
+    (d::NO_TARGET, "No Z-targeting", 4),
+    (d::FAIRY_HELPS, "Fairies help enemies", 1),
+    (d::BACKUP, "Enemies call for backup", 3),
     (d::GATES, "Enemies block the way", 2),
     (d::CUCCO, "Short-tempered cuccos", 2),
-    (d::FUSES, "Random fuses", 1),
-    (d::SIZES_HEALTH, "Health follows size", 1),
-    (d::FAIRY_HELPS, "Fairies help enemies", 1),
+    (d::BOWLING, "Unbreakable bowling grass", 1),
+    (d::FIREBALLS, "Fireball storms", 3),
     (d::VOLVAGIA, "Volvagia roams", 1),
-    (crate::frost::SETTING, "Ice traps", 2),
+    (d::MEGA_LIKE, "Mega Like Likes", 1),
+    (d::SIZES_HEALTH, "Health follows size", 1),
+    (d::FUSES, "Random fuses", 1),
+    (d::TALON, "Harder Talon cuccos", 1),
 ];
 
-const BASE36: &[u8; 36] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-pub const HASH_LEN: usize = 12;
-
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct HeatPlan {
-    pub seed_heat: i32,
-    pub init_runtime_heat: i32,
-    pub total_heat: i32,
-    pub seed_hash: String,
-    pub starts_outside_house: bool,
-    pub runtime_active: [bool; 8],
-    pub static_lines: Vec<ScoreLine>,
+pub struct HeatScore {
+    pub total: u32,
+    pub tier: &'static str,
+    pub lines: Vec<ScoreLine>,
 }
 
-impl HeatPlan {
-    pub fn summary(&self) -> ScoreSummary {
-        let mut lines: Vec<ScoreLine> = self.static_lines.clone();
-        for (m, on) in RUNTIME_MODS.iter().zip(self.runtime_active) {
-            if on {
-                lines.push(ScoreLine { id: m.id, label: m.label, points: m.points, runtime_flag: Some(m.flag) });
-            }
-        }
-        ScoreSummary::from_parts(ScoreKind::Heat, ScoreKind::Heat.tag(), self.seed_heat, self.init_runtime_heat, lines, self.seed_hash.clone())
+impl HeatScore {
+    pub const TAG: &'static str = "HEAT";
+
+    pub fn summary_json(&self) -> Json {
+        let rows: Vec<Json> = self
+            .lines
+            .iter()
+            .map(|l: &ScoreLine| {
+                Json::obj()
+                    .with("id", l.id.into())
+                    .with("label", l.label.into())
+                    .with("points", Json::Int(l.points as i64))
+            })
+            .collect();
+        Json::obj()
+            .with("total", Json::Int(self.total as i64))
+            .with("tier", self.tier.into())
+            .with("lines", Json::Arr(rows))
     }
 }
 
-pub fn seed_hash(checksum_hex: &str) -> Res<String> {
-    let head: &str = checksum_hex.get(..16).ok_or_else(|| E::Msg(format!("checksum {checksum_hex} is shorter than 16 hex digits")))?;
-    if !head.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err(E::Msg(format!("checksum {checksum_hex} does not start with 16 hex digits")));
+pub fn tier_for(total: u32) -> &'static str {
+    match total {
+        0 => "Vanilla",
+        1..=5 => "Mild",
+        6..=14 => "Spicy",
+        15..=29 => "Brutal",
+        30..=49 => "Nightmare",
+        _ => "Inferno",
     }
-    let raw: u64 = u64::from_str_radix(head, 16).map_err(|e| E::Msg(format!("checksum {checksum_hex}: {e}")))?;
-    let mut v: u64 = raw >> 2;
-    let mut b: [u8; HASH_LEN] = [b'0'; HASH_LEN];
-    for i in (0..HASH_LEN).rev() {
-        b[i] = BASE36[(v % 36) as usize];
-        v /= 36;
-    }
-    Ok(b.iter().map(|&c| c as char).collect())
 }
 
-fn scaled(pct: i64, step: i64, max: i64) -> i32 {
+fn scaled(pct: i64, step: i64, max: i64) -> u32 {
     if pct > d::NORMAL {
-        ((pct - d::NORMAL) / step).clamp(1, max) as i32
+        ((pct - d::NORMAL) / step).clamp(1, max) as u32
     } else {
         0
     }
 }
 
-fn mix_points(v: &str) -> i32 {
-    if v == mix::OFF {
+fn mix_points(v: &str) -> u32 {
+    if v == mix::OFF || v == "vanilla" {
         return 0;
     }
     match Mix::from_setting(v) {
@@ -107,24 +92,31 @@ fn mix_points(v: &str) -> i32 {
     }
 }
 
-fn static_lines(s: &Settings) -> Res<Vec<ScoreLine>> {
-    let hurt: i32 = match s.text(d::HURT)? {
+pub fn score(s: &Settings) -> Res<HeatScore> {
+    let hurt: u32 = match s.text(d::HURT)? {
         "double" => 3,
         "quadruple" => 6,
         "one_hit" => 12,
         _ => 0,
     };
-    let sizes: i32 = match s.text(d::SIZES)? {
+    let sizes: u32 = match s.text(d::SIZES)? {
         "mild" => 1,
         "wild" => 2,
         _ => 0,
     };
-    let timers: i32 = match s.text(d::timers::SETTING)? {
+    let timers: u32 = match s.text(d::timers::SETTING)? {
         "three_quarters" => 1,
         "half" => 2,
         _ => 0,
     };
-    let mut all: Vec<(&'static str, &'static str, i32)> = vec![
+    let ice_traps: bool = s.flag(frost::SETTING)?;
+    let ice_count: i64 = s.int(frost::COUNT)?;
+    let extra_ice: u32 = if ice_traps && ice_count > frost::DEFAULT {
+        (ice_count - frost::DEFAULT).clamp(1, 3) as u32
+    } else {
+        0
+    };
+    let mut all: Vec<(&'static str, &'static str, u32)> = vec![
         (d::HEALTH, "Enemy health", scaled(s.int(d::HEALTH)?, 50, 8)),
         (d::DAMAGE, "Enemy damage", scaled(s.int(d::DAMAGE)?, 50, 8)),
         (d::HURT, "Damage Link takes", hurt),
@@ -132,45 +124,32 @@ fn static_lines(s: &Settings) -> Res<Vec<ScoreLine>> {
         (d::RANDOMIZER, "Random enemies", mix_points(s.text(d::RANDOMIZER)?)),
         (d::SIZES, "Random enemy sizes", sizes),
         (d::timers::SETTING, "Shorter timers", timers),
+        (d::MORE, "More enemies", scaled(s.int(d::MORE)?, 150, 6)),
+        (frost::SETTING, "Ice traps", if ice_traps { 2 } else { 0 }),
+        (frost::COUNT, "Extra ice traps", extra_ice),
     ];
-    for (id, label, points) in STATIC_TOGGLES {
+    for (id, label, points) in TOGGLES {
         all.push((id, label, if s.flag(id)? { points } else { 0 }));
     }
-    Ok(all.into_iter().filter(|l| l.2 > 0).map(|(id, label, points)| ScoreLine { id, label, points, runtime_flag: None }).collect())
+    let lines: Vec<ScoreLine> = all
+        .into_iter()
+        .filter(|l| l.2 > 0)
+        .map(|(id, label, points)| ScoreLine { id, label, points })
+        .collect();
+    let total: u32 = lines.iter().map(|l: &ScoreLine| l.points).sum();
+    Ok(HeatScore { total, tier: tier_for(total), lines })
 }
 
-fn runtime_on(s: &Settings, m: &RuntimeMod) -> Res<bool> {
-    if m.setting == d::MORE {
-        Ok(s.int(d::MORE)? > d::NORMAL)
-    } else {
-        s.flag(m.setting)
-    }
-}
-
-pub fn compute(s: &Settings, checksum_hex: &str) -> Res<HeatPlan> {
-    let static_lines: Vec<ScoreLine> = static_lines(s)?;
-    let seed_heat: i32 = static_lines.iter().map(|l| l.points).sum();
-    let mut runtime_active: [bool; 8] = [false; 8];
-    let mut init_runtime_heat: i32 = 0;
-    for (i, m) in RUNTIME_MODS.iter().enumerate() {
-        let on: bool = runtime_on(s, m)?;
-        runtime_active[i] = on;
-        if on {
-            init_runtime_heat += m.points;
-        }
-    }
-    let starts_outside_house: bool = s.text("starting_age")? != "child" || s.flag(crate::spawn::SETTING)?;
-    let seed_hash: String = seed_hash(checksum_hex)?;
-    Ok(HeatPlan { seed_heat, init_runtime_heat, total_heat: seed_heat + init_runtime_heat, seed_hash, starts_outside_house, runtime_active, static_lines })
+pub fn score_string(raw: &str) -> Res<HeatScore> {
+    let loaded: Loaded = Settings::decode(raw)?;
+    score(&loaded.settings)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::heat::MAX_RUNTIME_HEAT;
-    use crate::settings::Value;
-
-    const SUM: &str = "0123456789abcdef0123456789abcdef";
+    use crate::entropy::ownership::{owner, ownership_table, Owner};
+    use crate::settings::{schema, Kind, Setting, Value};
 
     fn with(vals: &[(&str, Value)]) -> Settings {
         let mut s: Settings = Settings::default();
@@ -180,98 +159,129 @@ mod tests {
         s
     }
 
-    fn heat(vals: &[(&str, Value)]) -> HeatPlan {
-        compute(&with(vals), SUM).unwrap()
-    }
-
-    #[test]
-    fn runtime_mods_add_up_to_the_cap() {
-        let n: i32 = RUNTIME_MODS.iter().map(|m| m.points).sum();
-        assert_eq!(n, MAX_RUNTIME_HEAT);
-        assert_eq!(n, 20);
-    }
-
-    #[test]
-    fn default_settings_have_no_heat() {
-        let p: HeatPlan = heat(&[]);
-        assert_eq!((p.seed_heat, p.init_runtime_heat, p.total_heat), (0, 0, 0));
-        assert!(p.static_lines.is_empty());
-        assert_eq!(p.runtime_active, [false; 8]);
-        assert!(!p.starts_outside_house);
-        assert_eq!(p.summary().total(), 0);
-    }
-
-    #[test]
-    fn every_runtime_mod_on_gives_twenty() {
-        let mut vals: Vec<(&str, Value)> = RUNTIME_MODS.iter().filter(|m| m.setting != d::MORE).map(|m| (m.setting, Value::Bool(true))).collect();
-        vals.push((d::MORE, Value::Int(200)));
-        let p: HeatPlan = heat(&vals);
-        assert_eq!(p.init_runtime_heat, 20);
-        assert_eq!(p.seed_heat, 0);
-        assert_eq!(p.total_heat, 20);
-        assert_eq!(p.runtime_active, [true; 8]);
-        let sm: ScoreSummary = p.summary();
-        assert_eq!(sm.kind, ScoreKind::Heat);
-        assert_eq!(sm.runtime_points, 20);
-        assert_eq!(sm.lines.iter().filter(|l| l.runtime_flag.is_some()).count(), 8);
-    }
-
-    #[test]
-    fn damage_taken_scores_by_choice() {
-        for (v, want) in [("normal", 0), ("double", 3), ("quadruple", 6), ("one_hit", 12), ("god", 0)] {
-            assert_eq!(heat(&[(d::HURT, Value::s(v))]).seed_heat, want, "{v}");
+    fn alt_value(st: &Setting, cur: &Value) -> Value {
+        match (&st.kind, cur) {
+            (Kind::Toggle, Value::Bool(b)) => Value::Bool(!b),
+            (Kind::Choice, Value::Str(cur)) => {
+                let pick: &str = st
+                    .choices
+                    .iter()
+                    .rev()
+                    .find(|c| c.id != *cur && !c.hidden)
+                    .map(|c| c.id.as_str())
+                    .unwrap();
+                Value::s(pick)
+            }
+            (Kind::Number, Value::Int(cur)) => {
+                let target: i64 = if *cur < st.max { st.max } else { st.min };
+                Value::Int(target)
+            }
+            _ => panic!("unexpected kind for {}", st.id),
         }
     }
 
     #[test]
-    fn enemy_health_scores_only_above_normal() {
-        assert_eq!(heat(&[(d::HEALTH, Value::Int(25))]).seed_heat, 0);
-        assert_eq!(heat(&[(d::HEALTH, Value::Int(300))]).seed_heat, 4);
-        assert_eq!(heat(&[(d::HEALTH, Value::Int(500))]).seed_heat, 8);
-        assert_eq!(heat(&[(d::DAMAGE, Value::Int(150))]).seed_heat, 1);
-        assert_eq!(heat(&[(d::SPEED, Value::Int(150))]).seed_heat, 2);
+    fn default_settings_score_zero_and_tiers_match_bands() {
+        let h: HeatScore = score(&Settings::default()).unwrap();
+        assert_eq!(h.total, 0);
+        assert_eq!(h.tier, "Vanilla");
+        assert!(h.lines.is_empty());
+        assert_eq!(tier_for(0), "Vanilla");
+        assert_eq!(tier_for(1), "Mild");
+        assert_eq!(tier_for(5), "Mild");
+        assert_eq!(tier_for(6), "Spicy");
+        assert_eq!(tier_for(14), "Spicy");
+        assert_eq!(tier_for(15), "Brutal");
+        assert_eq!(tier_for(29), "Brutal");
+        assert_eq!(tier_for(30), "Nightmare");
+        assert_eq!(tier_for(49), "Nightmare");
+        assert_eq!(tier_for(50), "Inferno");
     }
 
     #[test]
-    fn choices_and_toggles_score() {
-        assert_eq!(heat(&[(d::RANDOMIZER, Value::s("nightmare"))]).seed_heat, 6);
-        assert_eq!(heat(&[(d::RANDOMIZER, Value::s("easier"))]).seed_heat, 1);
-        assert_eq!(heat(&[(d::RANDOMIZER, Value::s("off"))]).seed_heat, 0);
-        assert_eq!(heat(&[(d::timers::SETTING, Value::s("three_quarters"))]).seed_heat, 1);
-        assert_eq!(heat(&[(d::timers::SETTING, Value::s("half"))]).seed_heat, 2);
-        assert_eq!(heat(&[(crate::frost::SETTING, Value::Bool(true))]).seed_heat, 2);
-        let p: HeatPlan = heat(&[(d::NO_TARGET, Value::Bool(true)), (d::NO_HEARTS, Value::Bool(true)), (d::HURT, Value::s("one_hit"))]);
-        assert_eq!(p.seed_heat, 19);
-        assert_eq!(p.static_lines.len(), 3);
-        assert!(p.static_lines.iter().all(|l| l.runtime_flag.is_none()));
+    fn lines_sum_to_total_and_summary_json_matches() {
+        let s: Settings = with(&[
+            (d::HEALTH, Value::Int(300)),
+            (d::DAMAGE, Value::Int(150)),
+            (d::HURT, Value::s("one_hit")),
+            (d::NO_HEARTS, Value::Bool(true)),
+            (d::MORE, Value::Int(1000)),
+            (frost::SETTING, Value::Bool(true)),
+            (frost::COUNT, Value::Int(frost::MAX)),
+        ]);
+        let h: HeatScore = score(&s).unwrap();
+        let sum: u32 = h.lines.iter().map(|l: &ScoreLine| l.points).sum();
+        assert_eq!(sum, h.total);
+        assert_eq!(h.total, 4 + 1 + 12 + 3 + 6 + 2 + 3);
+        assert_eq!(h.tier, "Nightmare");
+
+        let j: Json = h.summary_json();
+        assert_eq!(j.get("total").and_then(Json::as_i64), Some(h.total as i64));
+        assert_eq!(j.get("tier").and_then(Json::as_str), Some(h.tier));
+        let rows: &[Json] = j.get("lines").and_then(Json::as_arr).unwrap();
+        assert_eq!(rows.len(), h.lines.len());
+        for (row, line) in rows.iter().zip(&h.lines) {
+            assert_eq!(row.get("id").and_then(Json::as_str), Some(line.id));
+            assert_eq!(row.get("label").and_then(Json::as_str), Some(line.label));
+            assert_eq!(row.get("points").and_then(Json::as_i64), Some(line.points as i64));
+        }
+
+        let enc: String = s.encode().unwrap();
+        assert_eq!(score_string(&enc).unwrap(), h);
     }
 
     #[test]
-    fn adult_or_random_spawn_starts_outside_the_house() {
-        assert!(heat(&[("door_of_time_condition", Value::s("open")), ("starting_age", Value::s("adult"))]).starts_outside_house);
-        assert!(heat(&[(crate::spawn::SETTING, Value::Bool(true))]).starts_outside_house);
+    fn scaled_choices_and_ice_trap_rules_score_as_specified() {
+        assert_eq!(score(&with(&[(d::HEALTH, Value::Int(25))])).unwrap().total, 0);
+        assert_eq!(score(&with(&[(d::HEALTH, Value::Int(500))])).unwrap().total, 8);
+        assert_eq!(score(&with(&[(d::DAMAGE, Value::Int(500))])).unwrap().total, 8);
+        assert_eq!(score(&with(&[(d::SPEED, Value::Int(200))])).unwrap().total, 4);
+        assert_eq!(score(&with(&[(d::MORE, Value::Int(150))])).unwrap().total, 1);
+        assert_eq!(score(&with(&[(d::MORE, Value::Int(1000))])).unwrap().total, 6);
+
+        for (v, want) in [("normal", 0), ("double", 3), ("quadruple", 6), ("one_hit", 12), ("god", 0)] {
+            assert_eq!(score(&with(&[(d::HURT, Value::s(v))])).unwrap().total, want, "{v}");
+        }
+        for (v, want) in [("off", 0), ("easier", 1), ("shuffle", 2), ("random", 3), ("harder", 4), ("nightmare", 6)] {
+            assert_eq!(score(&with(&[(d::RANDOMIZER, Value::s(v))])).unwrap().total, want, "{v}");
+        }
+        for (v, want) in [("off", 0), ("mild", 1), ("wild", 2)] {
+            assert_eq!(score(&with(&[(d::SIZES, Value::s(v))])).unwrap().total, want, "{v}");
+        }
+        for (v, want) in [("off", 0), ("three_quarters", 1), ("half", 2)] {
+            assert_eq!(score(&with(&[(d::timers::SETTING, Value::s(v))])).unwrap().total, want, "{v}");
+        }
+
+        assert_eq!(score(&with(&[(frost::COUNT, Value::Int(frost::MAX))])).unwrap().total, 0);
+        assert_eq!(score(&with(&[(frost::SETTING, Value::Bool(true))])).unwrap().total, 2);
+        assert_eq!(score(&with(&[(frost::SETTING, Value::Bool(true)), (frost::COUNT, Value::Int(frost::DEFAULT + 1))])).unwrap().total, 3);
+        assert_eq!(score(&with(&[(frost::SETTING, Value::Bool(true)), (frost::COUNT, Value::Int(frost::MAX))])).unwrap().total, 5);
     }
 
     #[test]
-    fn seed_hash_is_twelve_base36_chars_and_stable() {
-        let h: String = seed_hash(SUM).unwrap();
-        assert_eq!(h.len(), HASH_LEN);
-        assert!(h.bytes().all(|b| b.is_ascii_digit() || b.is_ascii_uppercase()));
-        assert_eq!(h, seed_hash(SUM).unwrap());
-        assert_eq!(seed_hash("0000000000000000").unwrap(), "000000000000");
-        assert_eq!(seed_hash("0000000000000090").unwrap(), "000000000010");
-        assert_eq!(seed_hash("FFFFFFFFFFFFFFFF").unwrap().len(), HASH_LEN);
-        assert_ne!(h, seed_hash("1123456789abcdef").unwrap());
-        assert!(seed_hash("0123").is_err());
-        assert!(seed_hash("+123456789abcdef0").is_err());
-    }
+    fn every_active_heat_setting_increases_score() {
+        let heat_ids: Vec<&str> = ownership_table()
+            .iter()
+            .filter(|(_, o)| *o == Owner::Heat)
+            .map(|(id, _)| *id)
+            .collect();
+        assert_eq!(heat_ids.len(), 32);
 
-    #[test]
-    fn qr_payload_of_a_hot_seed_fits() {
-        let p: HeatPlan = heat(&[(d::HURT, Value::s("one_hit")), (d::HEALTH, Value::Int(500)), (d::DAMAGE, Value::Int(500))]);
-        let sm: ScoreSummary = p.summary();
-        let q: String = sm.format_qr_payload(sm.total(), true).unwrap();
-        assert!(q.len() <= 20, "{q}");
-        assert!(q.starts_with(&p.seed_hash) && q.ends_with('P'));
+        for id in heat_ids {
+            let st: &Setting = schema().get(id).unwrap();
+            assert_eq!(owner(&st.id), Some(Owner::Heat));
+            let mut base: Settings = Settings::default();
+            if id == frost::COUNT {
+                base.set(frost::SETTING, Value::Bool(true)).unwrap();
+            }
+            let cur: Value = base.get(id).unwrap().clone();
+            let alt: Value = if id == d::HURT { Value::s("one_hit") } else { alt_value(st, &cur) };
+            let mut next: Settings = base.clone();
+            next.set(id, alt).unwrap();
+            let before: HeatScore = score(&base).unwrap();
+            let after: HeatScore = score(&next).unwrap();
+            assert!(after.total > before.total, "heat setting {id} did not increase score ({} -> {})", before.total, after.total);
+            assert_eq!(after.lines.iter().map(|l| l.points).sum::<u32>(), after.total);
+        }
     }
 }

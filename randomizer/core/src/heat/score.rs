@@ -1,7 +1,5 @@
-use crate::error::{Error as E, Res};
-
-pub const QR_MAX: usize = 20;
-pub const QR_CHARS: &str = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
+use crate::entropy::{CategoryScore, EntropyScore};
+use crate::heat::calc::HeatScore;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScoreKind {
@@ -22,99 +20,87 @@ impl ScoreKind {
 pub struct ScoreLine {
     pub id: &'static str,
     pub label: &'static str,
-    pub points: i32,
-    pub runtime_flag: Option<&'static str>,
+    pub points: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ScoreSummary {
     pub kind: ScoreKind,
     pub tag: &'static str,
-    pub base_points: i32,
-    pub runtime_points: i32,
+    pub total: u32,
+    pub tier: &'static str,
     pub lines: Vec<ScoreLine>,
-    pub seed_hash: String,
 }
 
 impl ScoreSummary {
-    pub fn from_parts(kind: ScoreKind, tag: &'static str, base_points: i32, runtime_points: i32, lines: Vec<ScoreLine>, seed_hash: String) -> ScoreSummary {
-        ScoreSummary { kind, tag, base_points, runtime_points, lines, seed_hash }
-    }
-
-    pub fn total(&self) -> i32 {
-        self.base_points + self.runtime_points
-    }
-
-    pub fn format_location_card(&self, current: i32, start: i32, pure: bool) -> String {
-        if pure {
-            format!("{}: {current} PURE", self.tag)
-        } else {
-            format!("{}: {current}/{start} LOWERED", self.tag)
+    pub fn from_heat(h: &HeatScore) -> ScoreSummary {
+        ScoreSummary {
+            kind: ScoreKind::Heat,
+            tag: ScoreKind::Heat.tag(),
+            total: h.total,
+            tier: h.tier,
+            lines: h.lines.clone(),
         }
     }
 
-    pub fn pause_headline(&self, current: i32, start: i32, pure: bool) -> String {
-        if pure {
-            format!("{} {current} (pure)", self.tag)
-        } else {
-            format!("{} {current} (lowered from {start})", self.tag)
+    pub fn from_entropy(e: &EntropyScore) -> ScoreSummary {
+        let lines: Vec<ScoreLine> = e
+            .categories
+            .iter()
+            .map(|c: &CategoryScore| ScoreLine { id: c.id, label: c.label, points: c.points })
+            .collect();
+        ScoreSummary {
+            kind: ScoreKind::Entropy,
+            tag: ScoreKind::Entropy.tag(),
+            total: e.total,
+            tier: e.tier,
+            lines,
         }
     }
+}
 
-    pub fn format_qr_payload(&self, points: i32, pure: bool) -> Res<String> {
-        let mark: char = if pure { 'P' } else { 'L' };
-        let out: String = format!("{}/{points}{mark}", self.seed_hash);
-        if out.len() > QR_MAX {
-            return Err(E::Msg(format!("QR payload {out} is longer than {QR_MAX} characters")));
-        }
-        if let Some(c) = out.chars().find(|c| !QR_CHARS.contains(*c)) {
-            return Err(E::Msg(format!("QR payload {out} has {c:?}, which is not QR alphanumeric")));
-        }
-        Ok(out)
+pub fn format_hud_line(heat: u32, entropy: u32) -> String {
+    if heat == 0 {
+        format!("Entropy {entropy}")
+    } else {
+        format!("Heat {heat}  Entropy {entropy}")
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::entropy::score as entropy_score;
+    use crate::heat::calc::score as heat_score;
+    use crate::settings::{Settings, Value};
 
-    fn sample(kind: ScoreKind) -> ScoreSummary {
-        let lines: Vec<ScoreLine> = vec![ScoreLine { id: "a", label: "A", points: 3, runtime_flag: None }, ScoreLine { id: "b", label: "B", points: 2, runtime_flag: Some("Flag_B") }];
-        ScoreSummary::from_parts(kind, kind.tag(), 3, 2, lines, "0A1B2C3D4E5F".to_string())
+    #[test]
+    fn summaries_adapt_heat_and_entropy_with_matching_totals() {
+        let mut s: Settings = Settings::default();
+        s.set("damage_taken", Value::s("one_hit")).unwrap();
+        s.set("no_heart_drops", Value::Bool(true)).unwrap();
+        let h: HeatScore = heat_score(&s).unwrap();
+        let hs: ScoreSummary = ScoreSummary::from_heat(&h);
+        assert_eq!(hs.kind, ScoreKind::Heat);
+        assert_eq!(hs.tag, "HEAT");
+        assert_eq!(hs.total, h.total);
+        assert_eq!(hs.tier, h.tier);
+        assert_eq!(hs.lines.iter().map(|l| l.points).sum::<u32>(), hs.total);
+
+        let e: EntropyScore = entropy_score(&s);
+        let es: ScoreSummary = ScoreSummary::from_entropy(&e);
+        assert_eq!(es.kind, ScoreKind::Entropy);
+        assert_eq!(es.tag, "ENTROPY");
+        assert_eq!(es.total, e.total);
+        assert_eq!(es.tier, e.tier);
+        assert_eq!(es.lines.len(), 5);
+        assert_eq!(es.lines.iter().map(|l| l.points).sum::<u32>(), es.total);
     }
 
     #[test]
-    fn total_adds_base_and_runtime_points() {
-        assert_eq!(sample(ScoreKind::Heat).total(), 5);
-    }
-
-    #[test]
-    fn heat_cards_and_headlines_read_pure_or_lowered() {
-        let s: ScoreSummary = sample(ScoreKind::Heat);
-        assert_eq!(s.format_location_card(5, 5, true), "HEAT: 5 PURE");
-        assert_eq!(s.format_location_card(3, 5, false), "HEAT: 3/5 LOWERED");
-        assert_eq!(s.pause_headline(5, 5, true), "HEAT 5 (pure)");
-        assert_eq!(s.pause_headline(3, 5, false), "HEAT 3 (lowered from 5)");
-    }
-
-    #[test]
-    fn entropy_uses_the_same_contract() {
-        let s: ScoreSummary = sample(ScoreKind::Entropy);
-        assert_eq!(s.kind, ScoreKind::Entropy);
-        assert_eq!(s.format_location_card(12, 12, true), "ENTROPY: 12 PURE");
-        assert_eq!(s.format_location_card(7, 12, false), "ENTROPY: 7/12 LOWERED");
-        assert_eq!(s.format_qr_payload(12, true).unwrap(), "0A1B2C3D4E5F/12P");
-    }
-
-    #[test]
-    fn qr_payload_fits_and_rejects_bad_input() {
-        let s: ScoreSummary = sample(ScoreKind::Heat);
-        let p: String = s.format_qr_payload(120, false).unwrap();
-        assert_eq!(p, "0A1B2C3D4E5F/120L");
-        assert!(p.len() <= QR_MAX);
-        assert!(s.format_qr_payload(1_000_000, true).is_err());
-        let mut low: ScoreSummary = s.clone();
-        low.seed_hash = "abc".to_string();
-        assert!(low.format_qr_payload(1, true).is_err());
+    fn hud_line_omits_heat_only_when_zero() {
+        assert_eq!(format_hud_line(0, 49), "Entropy 49");
+        assert_eq!(format_hud_line(0, 0), "Entropy 0");
+        assert_eq!(format_hud_line(16, 49), "Heat 16  Entropy 49");
     }
 }
