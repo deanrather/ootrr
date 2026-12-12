@@ -348,6 +348,35 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 #fl-detail h3 { margin-top: 8px; }
 .fl-ref { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 5px; }
 
+/* Recolor tab */
+#panel-recolor { display: none; flex: 1; min-height: 0; overflow: auto; padding: 14px; background: var(--bg); flex-direction: column; gap: 12px; }
+.rc-wrap { width: 100%; max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+.rc-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.rc-card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 9px; }
+.rc-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.rc-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--soft); display: inline-block; }
+.rc-dot.ok { background: var(--ok); }
+.rc-dot.warn { background: #ffbe3b; }
+.rc-dot.bad { background: var(--warn); }
+.rc-msg { font-size: 12px; color: var(--soft); }
+.rc-msg.ok { color: var(--ok); }
+.rc-msg.bad { color: var(--warn); }
+.rc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 8px; }
+.rc-tile { background: #1c222d; border: 1px solid var(--line); border-radius: 7px; padding: 9px 11px; display: flex; flex-direction: column; gap: 5px; }
+.rc-tile.changed { border-color: var(--accent); }
+.rc-phead { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; }
+.rc-pname { font-family: ui-monospace, Consolas, monospace; font-size: 12px; word-break: break-all; }
+.rc-kind { font-size: 11px; color: var(--soft); }
+.rc-ctrl { display: flex; align-items: center; gap: 8px; }
+.rc-ctrl input[type=range] { flex: 1; accent-color: var(--accent); }
+.rc-ctrl input[type=color] { width: 34px; height: 26px; border: 0; background: transparent; padding: 0; cursor: pointer; }
+.rc-pval { font-family: ui-monospace, Consolas, monospace; font-size: 12px; min-width: 50px; text-align: right; color: #cfe6ff; }
+.rc-sub { font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: var(--soft); }
+.rc-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.rc-pill { padding: 4px 10px; border-radius: 14px; font-size: 12px; }
+.rc-mini { padding: 2px 7px; font-size: 11px; }
+#panel-recolor pre { background: #0f1215; border: 1px solid var(--line); border-radius: 6px; padding: 10px; font-size: 12px; overflow: auto; max-height: 240px; margin: 0; }
+
 /* Settings tab */
 #panel-settings { display: none; flex: 1; min-height: 0; overflow: auto; padding: 16px; background: var(--bg); }
 .set-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; max-width: 1100px; width: 100%; align-content: start; }
@@ -375,6 +404,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
     <button id="tab-data">Data</button>
     <button id="tab-flags">Flags</button>
     <button id="tab-logic">Logic</button>
+    <button id="tab-recolor">Recolor</button>
     <button id="tab-settings">Settings</button>
   </div>
 
@@ -593,6 +623,113 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
     </div>
   </div>
 
+  <div id="panel-recolor">
+    <div class="rc-wrap">
+      <div class="rc-bar">
+        <div class="rc-row">
+          <span id="rc-dot" class="rc-dot"></span>
+          <strong>Actor Recolor</strong>
+          <span id="rc-conn" class="rc-msg">checking game...</span>
+          <span id="rc-actor-badge" class="rc-msg">no actor selected</span>
+        </div>
+        <span id="rc-status" class="rc-msg">idle</span>
+      </div>
+      <div class="rc-card">
+        <div class="rc-row">
+          <select id="rc-enemy-sel"></select>
+          <input id="rc-custom-kind" type="text" placeholder="or actor name (Enemy_...)..." style="width:200px;">
+          <label class="rc-kind">Dist <input id="rc-spawn-dist" type="number" min="1" max="20" step="0.5" value="4" style="width:60px;"></label>
+          <button id="rc-spawn-btn" class="warpbtn">Spawn &amp; Freeze</button>
+          <select id="rc-nearby-sel" style="min-width:200px;"><option value="">Pick nearby actor...</option></select>
+          <button id="rc-nearby-btn">Scan Nearby</button>
+          <button id="rc-target-btn">Use Z-Target</button>
+        </div>
+        <div class="rc-row">
+          <button id="rc-freeze-btn">Freeze: —</button>
+          <button id="rc-refresh-btn">Refresh</button>
+          <button id="rc-reset-btn">Reset to Vanilla</button>
+          <button id="rc-noon-btn">Daytime (12:00)</button>
+          <span style="flex:1;"></span>
+          <button id="rc-copy-json">Copy JSON Recipe</button>
+          <button id="rc-copy-rust">Copy Rust Snippet</button>
+        </div>
+      </div>
+      <div class="rc-card" id="rc-actor-card" style="display:none;">
+        <div class="rc-row" style="justify-content:space-between;">
+          <strong>Actor Controls</strong>
+          <span class="rc-msg">Scale &amp; ExtraColor update live (even while frozen)</span>
+        </div>
+        <div class="rc-grid">
+          <div class="rc-tile" id="rc-ec-box">
+            <div class="rc-phead"><span class="rc-pname">extra_color</span><span class="rc-kind">ModelController +0x30</span></div>
+            <div class="rc-ctrl">
+              <input id="rc-ec-pick" type="color" value="#ff0000">
+              <span class="rc-kind">A</span>
+              <input id="rc-ec-alpha" type="range" min="0" max="2" step="0.02" value="0">
+              <span id="rc-ec-alpha-val" class="rc-pval">0.00</span>
+              <button id="rc-ec-clear" class="rc-mini">Off</button>
+            </div>
+            <div class="rc-ctrl">
+              <span class="rc-kind">Boost</span>
+              <input id="rc-ec-boost" type="range" min="0" max="4" step="0.05" value="1">
+              <span id="rc-ec-boost-val" class="rc-pval">1.00x</span>
+            </div>
+            <div id="rc-ec-sub" class="rc-sub">rgba [0, 0, 0, 0]</div>
+          </div>
+          <div class="rc-tile" id="rc-scale-box">
+            <div class="rc-phead">
+              <span class="rc-pname">scale</span>
+              <span class="rc-row">
+                <label class="rc-kind" style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input id="rc-scale-uniform" type="checkbox" checked> Uniform</label>
+                <button id="rc-scale-reset" class="rc-mini">1x</button>
+              </span>
+            </div>
+            <div id="rc-scale-uni-row" class="rc-ctrl">
+              <input id="rc-scale-sl" type="range" min="0.25" max="3" step="0.05" value="1">
+              <span id="rc-scale-val" class="rc-pval">1.00x</span>
+            </div>
+            <div id="rc-scale-xyz-rows" style="display:none;">
+              <div class="rc-ctrl"><span class="rc-kind">X</span><input id="rc-scale-0" type="range" min="0.25" max="3" step="0.05" value="1"><span id="rc-scale-val-0" class="rc-pval">1.00x</span></div>
+              <div class="rc-ctrl"><span class="rc-kind">Y</span><input id="rc-scale-1" type="range" min="0.25" max="3" step="0.05" value="1"><span id="rc-scale-val-1" class="rc-pval">1.00x</span></div>
+              <div class="rc-ctrl"><span class="rc-kind">Z</span><input id="rc-scale-2" type="range" min="0.25" max="3" step="0.05" value="1"><span id="rc-scale-val-2" class="rc-pval">1.00x</span></div>
+            </div>
+            <div id="rc-scale-sub" class="rc-sub">xyz [1, 1, 1]</div>
+          </div>
+        </div>
+      </div>
+      <div class="rc-card" id="rc-mat-card" style="display:none;">
+        <div class="rc-row" style="justify-content:space-between;">
+          <div class="rc-row">
+            <strong>Materials</strong>
+            <label class="rc-msg" style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input id="rc-show-all" type="checkbox"> Show all params</label>
+            <input id="rc-search" type="text" placeholder="Filter params (color, petrif, dirt, emission)..." style="width:270px;">
+          </div>
+          <span id="rc-param-count" class="rc-msg"></span>
+        </div>
+        <div id="rc-mat-pills" class="rc-pills"></div>
+        <div id="rc-params-grid" class="rc-grid"></div>
+      </div>
+      <div class="rc-card" id="rc-diff-card" style="display:none;">
+        <div class="rc-row" style="justify-content:space-between;">
+          <div class="rc-row">
+            <strong>Live Diff &amp; Presets</strong>
+            <span id="rc-diff-status" class="rc-msg"></span>
+          </div>
+          <div class="rc-row">
+            <input id="rc-preset-name" type="text" placeholder="Preset name..." style="width:150px;">
+            <button id="rc-preset-save">Save Preset</button>
+            <select id="rc-preset-sel" style="min-width:160px;"><option value="">Saved presets...</option></select>
+            <button id="rc-preset-load">Load</button>
+            <button id="rc-preset-cmp">Compare</button>
+            <button id="rc-preset-del">Delete</button>
+          </div>
+        </div>
+        <pre id="rc-diff-pre">{}</pre>
+        <pre id="rc-compare-pre" style="display:none;"></pre>
+      </div>
+    </div>
+  </div>
+
   <div id="panel-settings">
     <div class="set-grid">
       <div class="set-card"><h3>Game</h3><div id="game"></div></div>
@@ -619,6 +756,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 <script src="copy.js"></script>
 <script src="gs.js"></script>
 <script src="silver.js"></script>
+<script src="recolor.js"></script>
 <script src="shell.js"></script>
 <script src="start.js"></script>
 </body>

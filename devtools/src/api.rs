@@ -66,6 +66,7 @@ pub struct Api {
     warps: Warps,
     finder: Finder,
     placing: Mutex<()>,
+    recoloring: Mutex<()>,
     export_to: Option<PB>,
     exporting: AtomicBool,
     fills: Fills,
@@ -117,7 +118,7 @@ fn refs(v: &[String]) -> Vec<&str> {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, modkit: Mutex::new(None), data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), placing: Mutex::new(()), export_to: None, exporting: AtomicBool::new(false), fills: Fills::new(), gs_data: Mutex::new(None), gs_index: Mutex::new(None) }
+        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, modkit: Mutex::new(None), data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), placing: Mutex::new(()), recoloring: Mutex::new(()), export_to: None, exporting: AtomicBool::new(false), fills: Fills::new(), gs_data: Mutex::new(None), gs_index: Mutex::new(None) }
     }
 
     pub fn with_gs_data(self, gs_data: Option<PB>) -> Api {
@@ -357,6 +358,24 @@ impl Api {
             Ok(None) => Err(Fail::new(504, "the silver tool did not finish within 5 s")),
             Err(e) => Err(Fail::new(500, &e)),
         }
+    }
+
+    fn recolor_game(&self, j: &Json) -> Hr<Json> {
+        let no = |m: &str| Fail::new(409, m);
+        if !(self.desktop && self.look) {
+            return Err(no("this program isn't looking for a running game"));
+        }
+        let tools: &P = self.tools.as_deref().ok_or_else(|| no(warp::NEEDS_TOOLS))?;
+        if !warp::ls4ctl_of(tools).is_file() {
+            return Err(no("actor recolor needs tools/game/ls4ctl.py"));
+        }
+        let op: crate::recolor::Op = crate::recolor::parse(j)?;
+        let (row, _): (Row, String) = self.game_ctl(false)?;
+        let Ok(_guard) = self.recoloring.try_lock() else {
+            return Err(no("a recolor command is already running"));
+        };
+        let target: String = warp::target(&row);
+        crate::recolor::execute(tools, &target, &op)
     }
 
     pub fn with_export_to(mut self, to: Option<PB>) -> Api {
@@ -974,7 +993,8 @@ impl Api {
             || r.path == "/api/teleport"
             || r.path == "/api/game/spawn"
             || r.path == "/api/spawn"
-            || r.path == "/api/silver/game")
+            || r.path == "/api/silver/game"
+            || r.path == "/api/recolor/game")
             && r.head("origin") != Some(own_origin(r).as_str())
         {
             return Err(Fail::deny("a game action is sent from this program's own page only"));
@@ -1177,6 +1197,7 @@ impl Api {
                 self.silver_post(&j)?
             }
             "/api/silver/game" => Answer::json(&self.silver_game(&j)?),
+            "/api/recolor/game" => Answer::json(&self.recolor_game(&j)?),
             "/api/gs/save" | "/api/gs/entry" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
                     return Err(Fail::deny("Gold Skulltula edits are accepted from this program's own page only"));
@@ -1821,6 +1842,46 @@ mod tests {
         assert!(!t_busy.contains("a warp is already running"), "{st_busy} {t_busy}");
         a.warps.finish(warp_id, Some(0));
         assert!(!a.warps.busy());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn recolor_game_enforces_origin_tools_and_input_validation() {
+        let post = |a: &Api, heads: &[(&str, &str)], b: &str| {
+            let mut h: Vec<(&str, &str)> = vec![("content-type", "application/json")];
+            h.extend_from_slice(heads);
+            let o: Answer = a.answer(&rq("POST", "/api/recolor/game", &h, b));
+            (o.status, String::from_utf8(o.body).unwrap())
+        };
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        assert_eq!(post(&Api::new(false, false), &[], "{}").0, 403);
+        assert_eq!(post(&Api::new(false, false), &[("origin", "https://evil.example")], "{}").0, 403);
+        assert_eq!(post(&Api::new(false, false), &[("origin", "http://127.0.0.1:1")], "{}").0, 403);
+        let no_ct: Answer = Api::new(false, false).answer(&rq("POST", "/api/recolor/game", &[own, ("content-type", "text/plain")], "{}"));
+        assert_eq!(no_ct.status, 415);
+
+        let (st, t): (u16, String) = post(&Api::new(false, false), &[own], r#"{"op":"nearby"}"#);
+        assert!(st == 409 && t.contains("isn't looking"), "{st} {t}");
+        let (st, t): (u16, String) = post(&Api::new(true, true), &[own], r#"{"op":"nearby"}"#);
+        assert!(st == 409 && t.contains(warp::NEEDS_TOOLS), "{st} {t}");
+
+        let d: PB = tools_dir("recolor-game");
+        let (st, t): (u16, String) = post(&Api::new(true, true).with_tools(Some(d.clone())), &[own], r#"{"op":"nearby"}"#);
+        assert!(st == 409 && t.contains("ls4ctl.py"), "{st} {t}");
+
+        let ctl: PB = warp::ls4ctl_of(&d);
+        std::fs::create_dir_all(ctl.parent().unwrap()).unwrap();
+        std::fs::write(&ctl, "x").unwrap();
+        let a: Api = Api::new(true, true).with_tools(Some(d.clone()));
+        for bad in [
+            r#"{}"#,
+            r#"{"op":"bad"}"#,
+            r#"{"op":"get","key":"bad"}"#,
+            r#"{"op":"spawn","kind":"--age"}"#,
+            r#"{"op":"set","key":"1.2","param":"scale","value":99}"#,
+        ] {
+            assert_eq!(post(&a, &[own], bad).0, 400, "{bad}");
+        }
         let _ = std::fs::remove_dir_all(&d);
     }
 

@@ -56,6 +56,7 @@ mod place;
 mod gates;
 mod placements;
 mod ray;
+mod recolor;
 mod records;
 mod reshuffle;
 mod respot;
