@@ -109,11 +109,24 @@ impl EntropyScore {
                     .with("points", Json::Int(c.points as i64))
             })
             .collect();
+        let mut active: Vec<&Factor> = self.factors.iter().filter(|f: &&Factor| f.tenths != 0).collect();
+        active.sort_by(|a: &&Factor, b: &&Factor| b.tenths.abs().cmp(&a.tenths.abs()));
+        let fac: Vec<Json> = active
+            .into_iter()
+            .map(|f: &Factor| {
+                Json::obj()
+                    .with("id", f.id.into())
+                    .with("label", f.label.into())
+                    .with("category", f.category.id().into())
+                    .with("tenths", Json::Int(f.tenths as i64))
+            })
+            .collect();
         let unsup: Vec<Json> = self.unsupported.iter().map(|u: &String| Json::Str(u.clone())).collect();
         Json::obj()
             .with("total", Json::Int(self.total as i64))
             .with("tier", self.tier.into())
             .with("categories", Json::Arr(cats))
+            .with("factors", Json::Arr(fac))
             .with("unsupported", Json::Arr(unsup))
     }
 
@@ -623,5 +636,26 @@ mod tests {
         let mut zf_open: Settings = Settings::default();
         zf_open.set("zora_fountain", Value::s("open")).unwrap();
         assert_eq!(score(&zf).category(Category::Gating), score(&zf_open).category(Category::Gating));
+    }
+
+    #[test]
+    fn summary_json_includes_nonzero_factors_sorted_by_abs_tenths() {
+        let mut s: Settings = Settings::default();
+        s.set("shuffle_pots", Value::s("all")).unwrap();
+        s.set("open_forest", Value::s("open")).unwrap();
+        let es: EntropyScore = score(&s);
+        let j: Json = es.summary_json();
+        let fac: &[Json] = j.get("factors").and_then(Json::as_arr).unwrap();
+        assert!(!fac.is_empty());
+        let mut prev: i64 = i64::MAX;
+        for f in fac {
+            let t: i64 = f.get("tenths").and_then(Json::as_i64).unwrap();
+            assert_ne!(t, 0);
+            assert!(t.abs() <= prev);
+            prev = t.abs();
+            assert!(f.get("id").and_then(Json::as_str).is_some());
+            assert!(f.get("label").and_then(Json::as_str).is_some());
+            assert!(f.get("category").and_then(Json::as_str).is_some());
+        }
     }
 }

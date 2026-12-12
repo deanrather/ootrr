@@ -4,7 +4,7 @@ const CSS: &str = "text/css; charset=utf-8";
 const FONT: &str = "font/woff2";
 
 #[cfg(test)]
-pub const JS_FILES: [&str; 42] = [
+pub const JS_FILES: [&str; 43] = [
     "/js/ap.js",
     "/app.js",
     "/js/dom.js",
@@ -24,6 +24,7 @@ pub const JS_FILES: [&str; 42] = [
     "/js/color_pop.js",
     "/js/run.js",
     "/js/menu.js",
+    "/js/scores.js",
     "/js/strings.js",
     "/js/colors_string.js",
     "/js/viewer.js",
@@ -90,6 +91,7 @@ pub fn get(p: &str) -> Option<(&'static str, &'static str)> {
         "/js/color_pop.js" => (JS, include_str!("../assets/js/color_pop.js")),
         "/js/run.js" => (JS, include_str!("../assets/js/run.js")),
         "/js/menu.js" => (JS, include_str!("../assets/js/menu.js")),
+        "/js/scores.js" => (JS, include_str!("../assets/js/scores.js")),
         "/js/strings.js" => (JS, include_str!("../assets/js/strings.js")),
         "/js/colors_string.js" => (JS, include_str!("../assets/js/colors_string.js")),
         "/js/viewer.js" => (JS, include_str!("../assets/js/viewer.js")),
@@ -366,5 +368,95 @@ assert.equal(count_text([0, 1, 2, 3]), " (0, 1, 2, or 3)");
             assert!(!t.contains("innerHTML") && !t.contains("outerHTML") && !t.contains("insertAdjacentHTML"), "{p}");
             assert!(!t.contains("eval(") && !t.contains("new Function") && !t.contains("document.write"), "{p}");
         }
+    }
+
+    #[test]
+    fn scores_badges_and_page_render_when_node_is_installed() {
+        let probe = std::process::Command::new("node").arg("--version").output();
+        if probe.map(|o| !o.status.success()).unwrap_or(true) {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("ootrr_scores_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for p in ["/js/dom.js", "/js/scores.js"] {
+            let name: &str = p.rsplit('/').next().unwrap();
+            std::fs::write(dir.join(name), get(p).unwrap().1).unwrap();
+        }
+        let script: &str = r#"
+import assert from "node:assert";
+class MockNode {
+  constructor(tag, ns) {
+    this.tag = tag;
+    this.ns = ns || null;
+    this.attrs = {};
+    this.children = [];
+    this.listeners = {};
+    this.hidden = false;
+    this.className = "";
+  }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  addEventListener(ev, fn) { (this.listeners[ev] ||= []).push(fn); }
+  append(...kids) { this.children.push(...kids); }
+  click() { for (const fn of this.listeners.click || []) fn(); }
+  text() {
+    return this.children.map((c) => (c instanceof MockNode ? c.text() : c.data)).join("");
+  }
+}
+class TextNode { constructor(d) { this.data = d; } }
+globalThis.Node = MockNode;
+globalThis.document = {
+  createElement: (tag) => new MockNode(tag),
+  createElementNS: (ns, tag) => new MockNode(tag, ns),
+  createTextNode: (d) => new TextNode(String(d)),
+};
+const { score_badges, scores_page, skull_svg, dice_svg } = await import("./scores.js");
+assert.equal(skull_svg().ns, "http://www.w3.org/2000/svg");
+assert.equal(dice_svg().ns, "http://www.w3.org/2000/svg");
+const ent = {
+  total: 49,
+  tier: "Standard",
+  categories: [
+    { id: "pool", label: "Pool & Checks", points: 20 },
+    { id: "keys", label: "Keys & Routing", points: 5 },
+    { id: "topology", label: "Topology & Logic", points: 0 },
+    { id: "gating", label: "Gating & Loadout", points: 15 },
+    { id: "goals_info", label: "Goals & Scouting", points: 9 },
+  ],
+  factors: [{ id: "shuffle_chests", label: "Chest shuffle", category: "pool", tenths: 130 }],
+  unsupported: [],
+};
+let opened = 0;
+const zero_badges = score_badges({ total: 0, tier: "Vanilla", lines: [] }, ent, () => opened++);
+assert.equal(zero_badges.children[0].hidden, false);
+assert.equal(zero_badges.children[1].hidden, true);
+assert.ok(zero_badges.children[0].text().includes("Entropy 49"));
+zero_badges.children[0].click();
+assert.equal(opened, 1);
+
+const active_heat = { total: 12, tier: "Spicy", lines: [{ id: "damage_taken", label: "Damage Link takes", points: 12 }] };
+const active_badges = score_badges(active_heat, ent, () => opened++);
+assert.equal(active_badges.children[1].hidden, false);
+assert.ok(active_badges.children[1].text().includes("Heat 12"));
+active_badges.children[1].click();
+assert.equal(opened, 2);
+
+let backed = 0;
+const page = scores_page(active_heat, ent, () => backed++);
+const all_text = page.text();
+assert.ok(all_text.includes("Back to settings"));
+assert.ok(all_text.includes("Chest shuffle"));
+assert.ok(all_text.includes("Damage Link takes"));
+assert.ok(all_text.includes("+13"));
+page.children[0].children[1].click();
+assert.equal(backed, 1);
+
+const zero_page = scores_page({ total: 0, tier: "Vanilla", lines: [] }, ent, () => {});
+assert.ok(zero_page.text().includes("Heat is 0 (Vanilla)"));
+"#;
+        std::fs::write(dir.join("run.mjs"), script).unwrap();
+        let o = std::process::Command::new("node").arg(dir.join("run.mjs")).output().unwrap();
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
