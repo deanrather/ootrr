@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS, HashMap as HM};
 use std::fs;
 
-use ootrr_core::bfevfl::{Actor, Bf, Clip, Cont, Cut, Flow, Kind, Shot, Timeline, Trig, Val, flow::NONE};
+use ootrr_core::bfevfl::{Actor, Bf, Clip, Cont, Flow, Kind, Shot, Timeline, Trig, Val, flow::NONE};
 use ootrr_core::byml::Node;
 use ootrr_core::error::{Error, Res};
 use ootrr_core::json::Json;
@@ -702,6 +702,7 @@ pub fn eventflow_graph(lib: &mut Library, raw_name: &str, mod_idx: Option<usize>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ootrr_core::bfevfl::Cut;
 
     #[test]
     fn extract_flag_param_picks_gamedata_string() {

@@ -663,10 +663,6 @@ pub fn spot_name(j: &Json, i: usize) -> String {
     j.get("label").and_then(Json::as_str).or_else(|| j.get("id").and_then(Json::as_str)).map_or_else(|| format!("pool spot {}", i + 1), str::to_string)
 }
 
-pub fn doc_warnings(d: &Json, cls: &[Class]) -> Vec<String> {
-    doc_warnings_with(d, cls, None)
-}
-
 pub fn doc_warnings_with(d: &Json, cls: &[Class], world_regions: Option<&BS<String>>) -> Vec<String> {
     let known: Vec<Area> = areas(cls);
     let mut out: Vec<String> = Vec::new();
@@ -930,9 +926,9 @@ mod tests {
         assert!(run(None, &bare(vec![("rock".to_string(), [1.0, 0.0, 0.0])])).errors[0].contains("within 3"));
         let s: Spot = spot_of(&js::parse(r#"{"to":[1,2,3],"facing":90,"surface":"wall"}"#).unwrap()).unwrap();
         assert_eq!((s.facing, s.surface.as_deref()), (Some(90.0), Some("wall")));
-        let w: Vec<String> = doc_warnings(&clean(&js::parse(LEGACY).unwrap(), &cls()), &cls());
+        let w: Vec<String> = doc_warnings_with(&clean(&js::parse(LEGACY).unwrap(), &cls()), &cls(), None);
         assert_eq!(w, Vec::<String>::new());
-        let odd: Vec<String> = doc_warnings(&doc(&spot("kf-1", "KF", r#","region":"Lost Woods""#), ""), &cls());
+        let odd: Vec<String> = doc_warnings_with(&doc(&spot("kf-1", "KF", r#","region":"Lost Woods""#), ""), &cls(), None);
         assert!(odd[0].contains("region Lost Woods is not one of the regions of area KF"), "{odd:?}");
         let wr: BS<String> = BS::from(["Kokiri Forest".to_string(), "KF Midos House".to_string()]);
         assert_eq!(doc_warnings_with(&doc(&spot("kf-1", "KF", r#","region":"KF Midos House""#), ""), &cls(), Some(&wr)), Vec::<String>::new());
