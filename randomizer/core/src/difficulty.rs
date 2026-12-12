@@ -303,10 +303,10 @@ impl Opts {
             out.push(swap_mix::note(self.mix));
             if let Some(gs) = &self.groups {
                 if gs.is_empty() {
-                    out.push("Enemy groups: none selected, so enemies keep their original kinds.".to_string());
+                    out.push("Enemy kinds: none selected, so enemies keep their original kinds.".to_string());
                 } else {
-                    let labels: Vec<&str> = enemy_data::GROUPS.iter().filter(|(id, _)| gs.iter().any(|x| x == id)).map(|(_, label)| *label).collect();
-                    out.push(format!("Enemy groups: only {}.", labels.join(", ")));
+                    let labels: Vec<&str> = enemy_data::SOULS.iter().filter(|(id, _)| gs.iter().any(|x| x == id)).map(|(_, label)| *label).collect();
+                    out.push(format!("Enemy kinds: only {}.", labels.join(", ")));
                 }
             }
         }
@@ -380,7 +380,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
     let mido_gone: bool = !closed && s.flag(KAKARIKO).unwrap_or(false);
     let mix: swap_mix::Mix = chosen(s.text(RANDOMIZER), bad).map(swap_mix::read).unwrap_or(swap_mix::Mix::Vanilla);
     let groups: Option<Vec<String>> = match s.items(GROUPS) {
-        Ok(xs) if enemy_data::GROUPS.iter().all(|(g, _)| xs.iter().any(|x| x == g)) => None,
+        Ok(xs) if enemy_data::SOULS.iter().all(|(g, _)| xs.iter().any(|x| x == g)) => None,
         Ok(xs) => Some(xs.to_vec()),
         Err(e) => {
             bad.push(e.to_string());
@@ -623,7 +623,7 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
     let gl: Vec<gates::Gate> = o.gate_list();
     let planned: Option<enemy_plan::Plan> = if o.mix.on() || !plando.is_empty() {
         let ed: &enemy_data::Data = enemy_data::data()?;
-        Some(enemy_plan::planned(seed, o.mix, ed, &enemy_plan::fits_of_groups(ed, o.groups.as_deref()), plando)?)
+        Some(enemy_plan::planned(seed, o.mix, ed, &enemy_plan::fits_of_souls(ed, o.groups.as_deref()), plando)?)
     } else {
         None
     };
@@ -865,14 +865,14 @@ mod tests {
         let all_on: String = s.encode().unwrap();
         let o_all: Opts = read(&Settings::decode(&all_on).unwrap().settings, &mut bad);
         assert!(bad.is_empty() && o_all.groups.is_none());
-        s.set(GROUPS, Value::set(&["warriors", "flying"])).unwrap();
+        s.set(GROUPS, Value::set(&["Stalfos", "Keese", "Stalchild"])).unwrap();
         let sub: String = s.encode().unwrap();
         assert_ne!(sub, all_on);
         let back: Settings = Settings::decode(&sub).unwrap().settings;
         let o_sub: Opts = read(&back, &mut bad);
         assert!(bad.is_empty());
-        assert_eq!(o_sub.groups, Some(vec!["warriors".to_string(), "flying".to_string()]));
-        assert!(o_sub.notes().iter().any(|n| n.contains("Enemy groups: only Warriors, Flying.")));
+        assert_eq!(o_sub.groups, Some(vec!["Keese".to_string(), "Stalchild".to_string(), "Stalfos".to_string()]));
+        assert!(o_sub.notes().iter().any(|n| n.contains("Enemy kinds: only Keese, Stalchildren, Stalfos.")));
         s.set(GROUPS, Value::set(&[])).unwrap();
         let o_empty: Opts = read(&s, &mut bad);
         assert_eq!(o_empty.groups, Some(Vec::new()));

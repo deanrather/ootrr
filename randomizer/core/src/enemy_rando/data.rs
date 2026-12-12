@@ -109,17 +109,47 @@ pub const SCOPES: &[(&str, Scope)] = &[
     ("gold_skulltula", Scope::GoldSkulltula),
     ("dream_world", Scope::DreamWorld),
 ];
-pub const GROUPS: &[(&str, &str)] = &[
-    ("minibosses", "Minibosses"),
-    ("poes", "Poes"),
-    ("undead", "Undead"),
-    ("warriors", "Warriors"),
-    ("flying", "Flying"),
-    ("aquatic", "Aquatic"),
-    ("wall_ceiling", "Wall and ceiling"),
-    ("plants_scrubs", "Plants and scrubs"),
-    ("traps_constructs", "Traps and constructs"),
-    ("beasts_crawlers", "Beasts and crawlers"),
+pub const SOULS: &[(&str, &str)] = &[
+    ("Anubis", "Anubis"),
+    ("Armos", "Armos"),
+    ("Beamos", "Beamos"),
+    ("Biri", "Biris and Baris"),
+    ("Bubble", "Bubbles"),
+    ("Dark_Link", "Dark Link"),
+    ("Dead_Hand", "Dead Hands"),
+    ("Deku_Baba", "Deku Babas"),
+    ("Dinolfos", "Dinolfos"),
+    ("Dodongo", "Dodongos"),
+    ("Flare_Dancer", "Flare Dancers"),
+    ("Floormaster", "Floormasters"),
+    ("Freezard", "Freezards"),
+    ("Gerudo", "Gerudo Fighters"),
+    ("Gohma_Larvae", "Gohma Larvae"),
+    ("Guay", "Guays"),
+    ("Iron_Knuckle", "Iron Knuckles"),
+    ("Keese", "Keese"),
+    ("Leever", "Leevers"),
+    ("Like_Like", "Like Likes"),
+    ("Lizalfos", "Lizalfos"),
+    ("Scrub", "Mad Scrubs"),
+    ("Moblin", "Moblins"),
+    ("Octorok", "Octoroks"),
+    ("Peahat", "Peahats"),
+    ("Poe", "Poes"),
+    ("ReDead", "ReDeads and Gibdos"),
+    ("Shabom", "Shaboms"),
+    ("Shell_Blade", "Shell Blades"),
+    ("Skull_Kid", "Skull Kids"),
+    ("Skulltula", "Skulltulas"),
+    ("Spike", "Spikes"),
+    ("Stalchild", "Stalchildren"),
+    ("Stalfos", "Stalfos"),
+    ("Stinger", "Stingers"),
+    ("Tailpasaran", "Tailpasarans"),
+    ("Tektite", "Tektites"),
+    ("Torch_Slug", "Torch Slugs"),
+    ("Wallmaster", "Wallmasters"),
+    ("Wolfos", "Wolfos"),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -166,7 +196,6 @@ pub struct Kind {
     pub source: Source,
     pub base: Option<String>,
     pub family: String,
-    pub group: Option<String>,
     pub soul: Option<String>,
     pub can_kill: Option<String>,
     pub dies_by: Dies,
@@ -189,6 +218,12 @@ pub struct Kind {
     pub cannot_be_placed_reason: Option<String>,
     pub links_not_needed: Option<String>,
     pub ground_lift: Option<f64>,
+}
+
+impl Kind {
+    pub fn filter_key(&self) -> &str {
+        self.soul.as_deref().unwrap_or(&self.family)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -459,11 +494,6 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
     if water.is_some() && wet.is_none() {
         return Err(bad(w, "enters_water_note", "is missing, and enters_water is not null"));
     }
-    let group: Option<String> = if j.get("group").is_some() {
-        maybe(j, w, "group", |v: &J| text(v).filter(|s| GROUPS.iter().any(|(g, _)| *g == s)), "a known enemy group or null")?
-    } else {
-        None
-    };
     let k: Kind = Kind {
         id: id.to_string(),
         name: must(j, w, "name", text, "text")?,
@@ -471,8 +501,7 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
         source: must(j, w, "source", word(KIND_SOURCES), "vanilla or custom")?,
         base: maybe(j, w, "base", text, "text")?,
         family: must(j, w, "family", text, "text")?,
-        group,
-        soul: maybe(j, w, "soul", text, "text")?,
+        soul: maybe(j, w, "soul", |v: &J| text(v).filter(|s| SOULS.iter().any(|(k, _)| *k == s)), "a known enemy soul or null")?,
         can_kill: maybe(j, w, "can_kill", text, "text")?,
         dies_by: dies(j, w)?,
         dies_by_combo: if j.get("dies_by_combo").is_some() { must(j, w, "dies_by_combo", combos, "a list of pairs of two different weapon names")? } else { Vec::new() },
@@ -912,19 +941,30 @@ mod tests {
     }
 
     #[test]
-    fn kind_group_accepts_known_groups_and_null_and_refuses_unknown() {
+    fn kind_soul_and_filter_key_cover_every_placeable_kind_and_refuse_unknown() {
         let base: Data = Data::parse(&one_kind("true"), "[]", "{}").unwrap();
-        assert_eq!(base.kind("Enemy_K").unwrap().group, None);
-        let null_k: String = one_kind("true").replace(r#""family": "K""#, r#""family": "K", "group": null"#);
-        assert_eq!(Data::parse(&null_k, "[]", "{}").unwrap().kind("Enemy_K").unwrap().group, None);
-        for (g, _) in GROUPS {
-            let k: String = one_kind("true").replace(r#""family": "K""#, &format!(r#""family": "K", "group": "{g}""#));
+        let bk: &Kind = base.kind("Enemy_K").unwrap();
+        assert_eq!(bk.soul, None);
+        assert_eq!(bk.filter_key(), "K");
+        for (s, _) in SOULS {
+            let k: String = one_kind("true").replace(r#""soul": null"#, &format!(r#""soul": "{s}""#));
             let parsed_d: Data = Data::parse(&k, "[]", "{}").unwrap();
-            assert_eq!(parsed_d.kind("Enemy_K").unwrap().group.as_deref(), Some(*g));
+            let pk: &Kind = parsed_d.kind("Enemy_K").unwrap();
+            assert_eq!(pk.soul.as_deref(), Some(*s));
+            assert_eq!(pk.filter_key(), *s);
         }
-        let bad_k: String = one_kind("true").replace(r#""family": "K""#, r#""family": "K", "group": "not_a_group""#);
+        let bad_k: String = one_kind("true").replace(r#""soul": null"#, r#""soul": "not_a_soul""#);
         let err: String = Data::parse(&bad_k, "[]", "{}").unwrap_err().to_string();
-        assert!(err.contains("group"), "{err}");
+        assert!(err.contains("soul"), "{err}");
+        let d: &Data = data().unwrap();
+        assert_eq!(SOULS.len(), 40);
+        for k in d.placeable() {
+            let fk: &str = k.filter_key();
+            assert!(SOULS.iter().any(|(s, _)| *s == fk), "{} has unknown filter_key {fk}", k.id);
+        }
+        for (s, _) in SOULS {
+            assert!(d.kinds.values().any(|k| k.filter_key() == *s), "soul {s} has no kind in enemy_kinds.json");
+        }
     }
 
     fn spot_of(anchor: Anchor, c: Option<f64>, h: Option<f64>, near: Option<Open>) -> Spot {

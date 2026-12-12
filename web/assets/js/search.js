@@ -18,7 +18,7 @@ const ALIASES = {
   faster_chests: "fast chest animation",
   faster_blocks: "push pull slide block puzzle",
   enemy_randomizer: "enemy rando randomizer mix shuffle swap even easier harder nightmare kinds",
-  enemy_groups: "enemy groups filter categories minibosses poes undead warriors flying aquatic wall ceiling plants scrubs traps constructs beasts crawlers",
+  enemy_groups: "enemy kinds souls filter categories pool list exclude include",
 };
 
 function hay(label, tip, choices, extra) {

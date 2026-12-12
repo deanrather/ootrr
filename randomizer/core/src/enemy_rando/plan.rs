@@ -76,26 +76,26 @@ pub fn gate_refusal(d: &Data, k: &Kind, p: &Placement) -> Option<String> {
     Some(format!("{} has no kill helper, so the item logic cannot be asked what kills it at {}, which the door of {g} waits on", k.id, p.id))
 }
 
-pub fn eligible_kinds<'a>(d: &'a Data, groups: Option<&[String]>) -> Vec<&'a Kind> {
-    match groups {
+pub fn eligible_kinds<'a>(d: &'a Data, souls: Option<&[String]>) -> Vec<&'a Kind> {
+    match souls {
         None => d.placeable(),
-        Some(allowed) => d.placeable().into_iter().filter(|k| k.group.as_deref().is_some_and(|g| allowed.iter().any(|a| a == g))).collect(),
+        Some(allowed) => d.placeable().into_iter().filter(|k| allowed.iter().any(|a| a == k.filter_key())).collect(),
     }
 }
 
-pub fn fits_of_groups<'a>(d: &'a Data, groups: Option<&[String]>) -> Fits<'a> {
-    let pool: Vec<&Kind> = eligible_kinds(d, groups);
+pub fn fits_of_souls<'a>(d: &'a Data, souls: Option<&[String]>) -> Fits<'a> {
+    let pool: Vec<&Kind> = eligible_kinds(d, souls);
     let watched: Set<&str> = termed(d);
     let mut at: Vec<Vec<&Kind>> = vec![Vec::new(); d.placements.len()];
     for (i, p) in present(d) {
         let gated: bool = watched.contains(p.id.as_str());
         at[i] = pool.iter().copied().filter(|k| gate_refusal(d, k, p).is_none() && age_fits(k, p, gated) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
     }
-    Fits { at, filtered: groups.is_some() }
+    Fits { at, filtered: souls.is_some() }
 }
 
 pub fn fits_of(d: &Data) -> Fits<'_> {
-    fits_of_groups(d, None)
+    fits_of_souls(d, None)
 }
 
 fn always(d: &Data) -> impl Iterator<Item = &Placement> + '_ {
@@ -169,8 +169,8 @@ pub fn plan(seed: &str, mix: Mix, d: &Data, forced: &[Entry]) -> Res<Vec<Pick>> 
     plan_with(seed, mix, d, forced, None)
 }
 
-pub fn plan_with(seed: &str, mix: Mix, d: &Data, forced: &[Entry], groups: Option<&[String]>) -> Res<Vec<Pick>> {
-    Ok(planned(seed, mix, d, &fits_of_groups(d, groups), forced)?.picks)
+pub fn plan_with(seed: &str, mix: Mix, d: &Data, forced: &[Entry], souls: Option<&[String]>) -> Res<Vec<Pick>> {
+    Ok(planned(seed, mix, d, &fits_of_souls(d, souls), forced)?.picks)
 }
 
 fn cap(d: &Data, kind: &str) -> u32 {
@@ -283,7 +283,7 @@ fn draw<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a
         if f.at[i].is_empty() {
             out.kept.push((p.id.clone(), Keep::NoKindFits));
             if f.filtered {
-                out.warn.push(format!("enemy groups: no enabled kind fits {} ({}), keeping {}", p.id, p.map, p.kind));
+                out.warn.push(format!("enemy kinds: no enabled kind fits {} ({}), keeping {}", p.id, p.map, p.kind));
             }
             continue;
         }
@@ -316,7 +316,7 @@ fn shuffle<'a>(seed: &str, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placem
         }
         if f.filtered && f.at[i].is_empty() {
             out.kept.push((p.id.clone(), Keep::NoKindFits));
-            out.warn.push(format!("enemy groups: no enabled kind fits {} ({}), keeping {}", p.id, p.map, p.kind));
+            out.warn.push(format!("enemy kinds: no enabled kind fits {} ({}), keeping {}", p.id, p.map, p.kind));
             continue;
         }
         live.push(p);
@@ -1301,89 +1301,73 @@ mod tests {
         assert!(igc_extras > 40, "InsideGanonCastle should stay high-density, got {igc_extras}");
     }
 
-    fn grouped_data() -> Data {
-        let mut alt: Data = data().clone();
-        for (i, k) in alt.kinds.values_mut().enumerate() {
-            let g: &str = ed::GROUPS[i % ed::GROUPS.len()].0;
-            k.group = Some(g.to_string());
-        }
-        alt
-    }
-
     #[test]
-    fn eligible_kinds_filters_by_group_and_none_returns_all_placeable() {
-        let alt: Data = grouped_data();
-        let all: Vec<&Kind> = eligible_kinds(&alt, None);
-        assert_eq!(all.len(), alt.placeable().len());
-        let every: Vec<String> = ed::GROUPS.iter().map(|(g, _)| g.to_string()).collect();
-        assert_eq!(eligible_kinds(&alt, Some(&every)).len(), all.len());
-        let one: Vec<String> = vec!["flying".to_string()];
-        let kept: Vec<&Kind> = eligible_kinds(&alt, Some(&one));
+    fn eligible_kinds_filters_by_soul_and_none_returns_all_placeable() {
+        let d: &Data = data();
+        let all: Vec<&Kind> = eligible_kinds(d, None);
+        assert_eq!(all.len(), d.placeable().len());
+        let every: Vec<String> = ed::SOULS.iter().map(|(s, _)| s.to_string()).collect();
+        assert_eq!(eligible_kinds(d, Some(&every)).len(), all.len());
+        let one: Vec<String> = vec!["Keese".to_string(), "Stalchild".to_string(), "Scrub".to_string()];
+        let kept: Vec<&Kind> = eligible_kinds(d, Some(&one));
         assert!(!kept.is_empty() && kept.len() < all.len());
-        assert!(kept.iter().all(|k| k.group.as_deref() == Some("flying")));
+        assert!(kept.iter().all(|k| one.iter().any(|s| s == k.filter_key())));
+        assert!(kept.iter().any(|k| k.filter_key() == "Stalchild"));
+        assert!(kept.iter().any(|k| k.filter_key() == "Scrub"));
         let empty: Vec<String> = Vec::new();
-        assert!(eligible_kinds(&alt, Some(&empty)).is_empty());
+        assert!(eligible_kinds(d, Some(&empty)).is_empty());
     }
 
     #[test]
-    fn filtered_plan_extras_and_gates_draw_only_from_enabled_groups_and_warn_on_empty_pool() {
-        let mut alt: Data = data().clone();
-        let mut chosen: Vec<String> = Vec::new();
-        for k in alt.kinds.values_mut() {
-            if k.can_be_placed && k.anchors.contains(&ed::Anchor::Floor) && k.can_kill.is_some() && chosen.len() < 4 {
-                k.group = Some("warriors".to_string());
-                chosen.push(k.id.clone());
-            } else {
-                k.group = Some("flying".to_string());
-            }
-        }
-        let allow: Vec<String> = vec!["warriors".to_string()];
-        let f: Fits = fits_of_groups(&alt, Some(&allow));
-        let p: Plan = planned("grp-1", Mix::PureRandom, &alt, &f, &[]).unwrap();
+    fn filtered_plan_extras_and_gates_draw_only_from_enabled_souls_and_warn_on_empty_pool() {
+        let d: &Data = data();
+        let allow: Vec<String> = vec!["Stalfos".to_string(), "Wolfos".to_string(), "Lizalfos".to_string()];
+        let f: Fits = fits_of_souls(d, Some(&allow));
+        let p: Plan = planned("grp-1", Mix::PureRandom, d, &f, &[]).unwrap();
         assert!(!p.picks.is_empty());
-        assert!(p.picks.iter().all(|k| alt.kind(&k.to).unwrap().group.as_deref() == Some("warriors")));
-        let adds: Vec<Add> = extras_with("grp-1", Mix::PureRandom, 100, &alt, Some(&allow)).unwrap();
+        assert!(p.picks.iter().all(|k| allow.iter().any(|s| s == d.kind(&k.to).unwrap().filter_key())));
+        let adds: Vec<Add> = extras_with("grp-1", Mix::PureRandom, 100, d, Some(&allow)).unwrap();
         let g1: Map<String, Placement> = fill_map("grp-1");
         for a in &adds {
-            let orig: &str = find_extra(&alt, &g1, &a.id).kind.as_str();
+            let orig: &str = find_extra(d, &g1, &a.id).kind.as_str();
             if a.kind != orig {
-                assert_eq!(alt.kind(&a.kind).unwrap().group.as_deref(), Some("warriors"));
+                assert!(allow.iter().any(|s| s == d.kind(&a.kind).unwrap().filter_key()));
             }
         }
         let ids: Vec<u8> = vec![6, 12, 13, 19, 20];
-        let gp: Vec<Pick> = extra_gate_picks_with("grp-1", Mix::PureRandom, &ids, &alt, &p.picks, Some(&allow)).unwrap();
+        let gp: Vec<Pick> = extra_gate_picks_with("grp-1", Mix::PureRandom, &ids, d, &p.picks, Some(&allow)).unwrap();
         for k in &gp {
             if k.from != k.to {
-                assert_eq!(alt.kind(&k.to).unwrap().group.as_deref(), Some("warriors"));
+                assert!(allow.iter().any(|s| s == d.kind(&k.to).unwrap().filter_key()));
             }
         }
         let none_allowed: Vec<String> = Vec::new();
-        let empty_fits: Fits = fits_of_groups(&alt, Some(&none_allowed));
+        let empty_fits: Fits = fits_of_souls(d, Some(&none_allowed));
         for mix in [Mix::PureRandom, Mix::Shuffle] {
-            let ep: Plan = planned("grp-empty", mix, &alt, &empty_fits, &[]).unwrap();
+            let ep: Plan = planned("grp-empty", mix, d, &empty_fits, &[]).unwrap();
             assert!(ep.picks.is_empty(), "{mix:?}");
             assert!(!ep.warn.is_empty(), "{mix:?} should warn on empty pool");
-            assert!(ep.warn.iter().all(|w| w.contains("enemy groups:") && w.contains("keeping")));
+            assert!(ep.warn.iter().all(|w| w.contains("enemy kinds:") && w.contains("keeping")));
         }
     }
 
     #[test]
-    fn default_all_groups_enabled_matches_unrestricted_byte_for_byte() {
-        let alt: Data = grouped_data();
-        let every: Vec<String> = ed::GROUPS.iter().map(|(g, _)| g.to_string()).collect();
-        let f_none: Fits = fits_of_groups(&alt, None);
-        let f_all: Fits = fits_of_groups(&alt, Some(&every));
+    fn default_all_souls_enabled_matches_unrestricted_byte_for_byte() {
+        let d: &Data = data();
+        let every: Vec<String> = ed::SOULS.iter().map(|(s, _)| s.to_string()).collect();
+        let f_none: Fits = fits_of_souls(d, None);
+        let f_all: Fits = fits_of_souls(d, Some(&every));
         for mix in DRAWN {
-            let a: Plan = planned("eq-seed", *mix, &alt, &f_none, &[]).unwrap();
-            let b: Plan = planned("eq-seed", *mix, &alt, &f_all, &[]).unwrap();
+            let a: Plan = planned("eq-seed", *mix, d, &f_none, &[]).unwrap();
+            let b: Plan = planned("eq-seed", *mix, d, &f_all, &[]).unwrap();
             assert_eq!(a.picks, b.picks, "{mix:?}");
         }
-        let ea: Vec<Add> = extras_with("eq-seed", Mix::PureRandom, 100, &alt, None).unwrap();
-        let eb: Vec<Add> = extras_with("eq-seed", Mix::PureRandom, 100, &alt, Some(&every)).unwrap();
+        let ea: Vec<Add> = extras_with("eq-seed", Mix::PureRandom, 100, d, None).unwrap();
+        let eb: Vec<Add> = extras_with("eq-seed", Mix::PureRandom, 100, d, Some(&every)).unwrap();
         assert_eq!(ea, eb);
         let ids: Vec<u8> = all_gates();
-        let ga: Vec<Pick> = extra_gate_picks_with("eq-seed", Mix::PureRandom, &ids, &alt, &[], None).unwrap();
-        let gb: Vec<Pick> = extra_gate_picks_with("eq-seed", Mix::PureRandom, &ids, &alt, &[], Some(&every)).unwrap();
+        let ga: Vec<Pick> = extra_gate_picks_with("eq-seed", Mix::PureRandom, &ids, d, &[], None).unwrap();
+        let gb: Vec<Pick> = extra_gate_picks_with("eq-seed", Mix::PureRandom, &ids, d, &[], Some(&every)).unwrap();
         assert_eq!(ga, gb);
     }
 }
