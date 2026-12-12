@@ -13,9 +13,10 @@ pub const GAME_OVER_FILE: &str = "LayoutMsg/GameOver_00.msbt";
 pub const GAME_OVER_TITLE: &str = "T_GameOver_00";
 pub const GAME_OVER_CAPTIONS: [&str; 2] = ["0000", "0001"];
 pub const STAFF_ROLL_END_FILE: &str = "LayoutMsg/StaffRollEnd_00.msbt";
-pub const STAFF_ROLL_SUBTITLE: &str = "T_SubTitle_00";
+pub const STAFF_ROLL_THE_END: &str = "T_TheEnd_00";
 
 const SMALL_TEXT_SIZE: u16 = 80;
+const END_TEXT_SIZE: u16 = 40;
 
 pub fn number_tag(flag_name: &str) -> Res<String> {
     let n: u16 = u16::try_from(flag_name.len()).map_err(|_| E::Format("heat ui: flag name is too long for number tag"))?;
@@ -40,22 +41,22 @@ pub fn heat_summary_line(heat: u32, entropy: u32, count_tag: &str) -> String {
     }
 }
 
-fn small_args(be: bool) -> Vec<u8> {
+fn size_args(size: u16, be: bool) -> Vec<u8> {
     if be {
-        SMALL_TEXT_SIZE.to_be_bytes()
+        size.to_be_bytes()
     } else {
-        SMALL_TEXT_SIZE.to_le_bytes()
+        size.to_le_bytes()
     }
     .to_vec()
 }
 
-fn append_small_many(raw: &[u8], labels: &[&str], before: &str, markup: &str) -> Res<Vec<u8>> {
+fn append_small_many(raw: &[u8], labels: &[&str], before: &str, size: u16, markup: &str) -> Res<Vec<u8>> {
     let mut m: Msbt = msbt::parse(raw)?;
     let mut tail: Vec<Tok> = Vec::new();
     if !before.is_empty() {
         tail.push(Tok::Text(before.to_string()));
     }
-    tail.push(Tok::Code { grp: 0, kind: 2, args: small_args(m.be) });
+    tail.push(Tok::Code { grp: 0, kind: 2, args: size_args(size, m.be) });
     tail.extend(msbt::from_markup(markup)?);
     let encoded: Vec<u8> = m.encode(&tail)?;
     for label in labels {
@@ -67,15 +68,15 @@ fn append_small_many(raw: &[u8], labels: &[&str], before: &str, markup: &str) ->
 }
 
 pub fn edit_guide_back(raw: &[u8], hud_line: &str) -> Res<Vec<u8>> {
-    append_small_many(raw, &[GUIDE_BACK], "", &format!("  {hud_line}"))
+    append_small_many(raw, &[GUIDE_BACK], "", SMALL_TEXT_SIZE, &format!("  {hud_line}"))
 }
 
 pub fn edit_game_over(raw: &[u8], summary: &str) -> Res<Vec<u8>> {
-    append_small_many(raw, &GAME_OVER_CAPTIONS, "\n\n", summary)
+    append_small_many(raw, &GAME_OVER_CAPTIONS, "\n\n", SMALL_TEXT_SIZE, summary)
 }
 
 pub fn edit_staff_roll_end(raw: &[u8], summary: &str) -> Res<Vec<u8>> {
-    append_small_many(raw, &[STAFF_ROLL_SUBTITLE], "\n", summary)
+    append_small_many(raw, &[STAFF_ROLL_THE_END], "\n\n", END_TEXT_SIZE, summary)
 }
 
 fn edit_member(es: &mut Vec<Entry>, name: &str, f: impl FnOnce(&[u8]) -> Res<Vec<u8>>) -> Res<()> {
@@ -218,9 +219,9 @@ mod tests {
             format!("Quit game and return to the title screen.\n\n{{0.2:5000}}{sum}")
         );
 
-        let sr_in: Vec<u8> = sample_msbt(&[(STAFF_ROLL_SUBTITLE, "Ocarina of Time")], false);
+        let sr_in: Vec<u8> = sample_msbt(&[(STAFF_ROLL_THE_END, "The End")], false);
         let sr_out: Vec<u8> = edit_staff_roll_end(&sr_in, &sum).unwrap();
-        assert_eq!(markup_of(&sr_out, STAFF_ROLL_SUBTITLE), format!("Ocarina of Time\n{{0.2:5000}}{sum}"));
+        assert_eq!(markup_of(&sr_out, STAFF_ROLL_THE_END), format!("The End\n\n{{0.2:2800}}{sum}"));
 
         assert!(edit_guide_back(&sr_in, "Heat 16").is_err());
         assert!(edit_game_over(&sr_in, &sum).is_err());
@@ -238,7 +239,7 @@ mod tests {
             ],
             false,
         );
-        let sr: Vec<u8> = sample_msbt(&[(STAFF_ROLL_SUBTITLE, "Ocarina of Time")], false);
+        let sr: Vec<u8> = sample_msbt(&[(STAFF_ROLL_THE_END, "The End")], false);
         let other: Vec<u8> = b"unchanged".to_vec();
         let archive: Vec<u8> = sarc::write(&[
             Entry { name: OVERLAY_FILES[0].to_string(), data: back_a },
@@ -267,8 +268,8 @@ mod tests {
             format!("Quit game and return to the title screen.\n\n{{0.2:5000}}Entropy 49  Game Overs: {tag}")
         );
         assert_eq!(
-            markup_of(&sarc::get(&es, STAFF_ROLL_END_FILE).unwrap().data, STAFF_ROLL_SUBTITLE),
-            format!("Ocarina of Time\n{{0.2:5000}}Entropy 49  Game Overs: {tag}")
+            markup_of(&sarc::get(&es, STAFF_ROLL_END_FILE).unwrap().data, STAFF_ROLL_THE_END),
+            format!("The End\n\n{{0.2:2800}}Entropy 49  Game Overs: {tag}")
         );
     }
 
@@ -303,9 +304,9 @@ mod tests {
                 assert_eq!(cap_now, format!("{cap_was}\n\n{{0.2:5000}}Heat 16  Entropy 49  Game Overs: {tag}"), "{lang} {cap}");
             }
 
-            let sr_was: String = markup_of(&sarc::get(&before, STAFF_ROLL_END_FILE).unwrap().data, STAFF_ROLL_SUBTITLE);
-            let sr_now: String = markup_of(&sarc::get(&after, STAFF_ROLL_END_FILE).unwrap().data, STAFF_ROLL_SUBTITLE);
-            assert_eq!(sr_now, format!("{sr_was}\n{{0.2:5000}}Heat 16  Entropy 49  Game Overs: {tag}"), "{lang}");
+            let sr_was: String = markup_of(&sarc::get(&before, STAFF_ROLL_END_FILE).unwrap().data, STAFF_ROLL_THE_END);
+            let sr_now: String = markup_of(&sarc::get(&after, STAFF_ROLL_END_FILE).unwrap().data, STAFF_ROLL_THE_END);
+            assert_eq!(sr_now, format!("{sr_was}\n\n{{0.2:2800}}Heat 16  Entropy 49  Game Overs: {tag}"), "{lang}");
         }
     }
 }
