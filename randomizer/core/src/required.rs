@@ -47,7 +47,9 @@ pub fn list(d: &Data) -> Vec<String> {
     out.extend(song_models::SONGS.iter().map(|s| song_models::pack_of(s)));
     out.extend(crate::soul_model::sources());
     out.extend(crate::custom_enemies::sources());
-    out.insert(gates::BARRIER_PACK.to_string());
+    for b in gates::SOUL_BARRIERS {
+        out.insert(b.base_pack.to_string());
+    }
     out.insert(enemy_seals::CHECK_PACK.to_string());
     out.insert(enemy_seals::TEMPLATE_LOGIC.to_string());
     out.insert(path_of(enemy_seals::TEMPLATE_FLOW));

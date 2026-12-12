@@ -1996,6 +1996,19 @@ mod tests {
         assert!(!seals.is_empty(), "mixed bare gate 6 missing CheckAttentionActor_Soul");
         let g06: &Out = outs.iter().find(|x| x.path.starts_with("Logic/Gimmick_EnemyGate_06_") && x.path.ends_with(".logic.module.ainb")).unwrap();
         let raw_ainb: String = String::from_utf8_lossy(&g06.z).into_owned();
+        let list_y: Option<Byml> = outs.iter().find(|x| x.path == crate::chest_slot::LIST).map(|x| Byml::parse(&rf.zs.decompress(&x.z).unwrap()).unwrap());
+        let exps: &[Node] = list_y.as_ref().and_then(|y| y.root.get("Data").and_then(|d| d.get("BoolExp")).and_then(Node::as_arr)).unwrap_or(&[]);
+        let seal_has = |seal_flag: &str, soul_flag: &str| -> bool {
+            if seal_flag.contains(soul_flag) {
+                return true;
+            }
+            let h: u64 = u64::from(crate::flags::hash_name(seal_flag));
+            let tok: Node = crate::bool_exp::tok(crate::bool_exp::OP_BOOL, Some(u64::from(crate::flags::hash_name(soul_flag))));
+            exps.iter()
+                .find(|r| crate::bool_exp::row_hash(r) == Some(h))
+                .and_then(|r| r.get("Values").and_then(Node::as_arr))
+                .is_some_and(|v| v.contains(&tok))
+        };
         let mut swapped: bool = false;
         let mut checked_bound: bool = false;
         for h in [0x2aeff97ee0b5388cu64, 0xfc29187ae9e8945eu64] {
@@ -2008,7 +2021,7 @@ mod tests {
                 let soul_flag: &str = raw_flag.split("_And_").next().unwrap_or(raw_flag);
                 assert!(raw_ainb.contains(soul_flag), "mixed gate 06 barrier AINB {} lacks swapped guard flag {soul_flag}", g06.path);
                 assert!(
-                    seals.iter().any(|s| s.get("Presence").and_then(|p| p.get("FlagName")).and_then(Node::as_str).is_some_and(|f| f.contains(soul_flag))),
+                    seals.iter().any(|s| s.get("Presence").and_then(|p| p.get("FlagName")).and_then(Node::as_str).is_some_and(|f| seal_has(f, soul_flag))),
                     "mixed gate 06 seal lacks swapped guard flag {soul_flag}: {seals:?}"
                 );
             }

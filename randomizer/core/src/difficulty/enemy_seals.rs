@@ -58,29 +58,41 @@ pub struct ExitDoor {
     pub gate: &'static str,
     pub banc: &'static str,
     pub door_hash: u64,
+    pub counter_kind: Option<&'static str>,
+}
+
+const fn door(gate: &'static str, banc: &'static str, door_hash: u64) -> ExitDoor {
+    ExitDoor { gate, banc, door_hash, counter_kind: None }
+}
+
+const fn counter(gate: &'static str, banc: &'static str, door_hash: u64, kind: &'static str) -> ExitDoor {
+    ExitDoor { gate, banc, door_hash, counter_kind: Some(kind) }
 }
 
 pub const EXIT_DOORS: &[ExitDoor] = &[
-    ExitDoor { gate: "DodongoCavern/DodongoCavern_Level_Room_16_Prefab_e9f3", banc: "Banc/DodongoCavern/DodongoCavern_Static.bcett.byml.zs", door_hash: 0x24b4e7f12fdc85b9 },
-    ExitDoor { gate: "DodongoCavern/Gimmick_DodongoCavern_MiddleBoss01_2807", banc: "Banc/DodongoCavern/DodongoCavern_Static.bcett.byml.zs", door_hash: 0x82ac27fbbee32010 },
-    ExitDoor { gate: "FireTemple/FireTemple_Level_Room_03_Prefab_df07", banc: "Banc/FireTemple/FireTemple_Static.bcett.byml.zs", door_hash: 0xca5e6b1da4e60c25 },
-    ExitDoor { gate: "FireTemple/FireTemple_Level_Room_24_Prefab_44c0", banc: "Banc/FireTemple/FireTemple_Static.bcett.byml.zs", door_hash: 0x7b5387070c1558d9 },
-    ExitDoor { gate: "GerudoTrainingGround/GerudoTrainingGround_Level_Room_01_Prefab_dd8b", banc: "Banc/GerudoTrainingGround/GerudoTrainingGround_Static.bcett.byml.zs", door_hash: 0x3d1cb27e222f718f },
-    ExitDoor { gate: "GerudoTrainingGround/GerudoTrainingGround_Level_Room_05_Prefab_0136", banc: "Banc/GerudoTrainingGround/GerudoTrainingGround_Static.bcett.byml.zs", door_hash: 0x275ae2e367ff11cb },
-    ExitDoor { gate: "GerudoTrainingGround/GerudoTrainingGround_Level_Room_07_Prefab_13f4", banc: "Banc/GerudoTrainingGround/GerudoTrainingGround_Static.bcett.byml.zs", door_hash: 0x81a1d9ffbda3f27c },
-    ExitDoor { gate: "Graveyard_Child/RoyalFamilyTomb_Common_eea8", banc: "Banc/Graveyard/Graveyard_Child_Static.bcett.byml.zs", door_hash: 0x1bdd9050f374513c },
-    ExitDoor { gate: "Graveyard_Adult/RoyalFamilyTomb_Common_eea8", banc: "Banc/Graveyard/Graveyard_Adult_Static.bcett.byml.zs", door_hash: 0x1bdd9050f374513c },
-    ExitDoor { gate: "InsideGanonCastle/InsideGanonCastle_Level_Room_12_Prefab_6f15", banc: "Banc/InsideGanonCastle/InsideGanonCastle_Static.bcett.byml.zs", door_hash: 0xf033c5914840b411 },
-    ExitDoor { gate: "InsideGanonCastle/InsideGanonCastle_Level_Room_20_Prefab_d2ed", banc: "Banc/InsideGanonCastle/InsideGanonCastle_Static.bcett.byml.zs", door_hash: 0x5a8782c0c36fbe3f },
-    ExitDoor { gate: "InsideGanonCastle/InsideGanonCastle_Level_Room_22_Prefab_f5f8", banc: "Banc/InsideGanonCastle/InsideGanonCastle_Static.bcett.byml.zs", door_hash: 0x08bb8c87d69a8e72 },
-    ExitDoor { gate: "InsideGanonCastle/InsideGanonCastle_Level_Room_24_Prefab_6066", banc: "Banc/InsideGanonCastle/InsideGanonCastle_Static.bcett.byml.zs", door_hash: 0x07c0b9a5cf27e735 },
-    ExitDoor { gate: "ShadowTemple/ShadowTemple_Level_Room_B3FB4F_H_Prefab_2671", banc: "Banc/ShadowTemple/ShadowTemple_Static.bcett.byml.zs", door_hash: 0xaa0bbd8292e4a414 },
-    ExitDoor { gate: "SpiritTemple/SpiritTemple_Level_Room_02_Prefab_7258", banc: "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs", door_hash: 0xc25dbbf3c9610e75 },
-    ExitDoor { gate: "SpiritTemple/SpiritTemple_Level_Room_12_Prefab_036c", banc: "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs", door_hash: 0x0ea74ac11d2228b2 },
-    ExitDoor { gate: "SpiritTemple/SpiritTemple_Level_Room_22_01_Prefab_7277", banc: "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs", door_hash: 0x3d42a4f286bc8590 },
-    ExitDoor { gate: "SpiritTemple/SpiritTemple_Level_Room_25_Prefab_1804", banc: "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs", door_hash: 0x0d296c61afbe0299 },
-    ExitDoor { gate: "SpiritTemple/SpiritTemple_Level_Room_33_Prefab_b8ec", banc: "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs", door_hash: 0x68d180a86175b46b },
-    ExitDoor { gate: "WaterTemple/WaterTemple_Level_Room_22_Prefab_84cd", banc: "Banc/WaterTemple/WaterTemple_Static.bcett.byml.zs", door_hash: 0x0bc8590b77cbd3bd },
+    door("DodongoCavern/DodongoCavern_Level_Room_16_Prefab_e9f3", "Banc/DodongoCavern/DodongoCavern_Static.bcett.byml.zs", 0x24b4e7f12fdc85b9),
+    door("DodongoCavern/Gimmick_DodongoCavern_MiddleBoss01_2807", "Banc/DodongoCavern/DodongoCavern_Static.bcett.byml.zs", 0x82ac27fbbee32010),
+    door("FireTemple/FireTemple_Level_Room_03_Prefab_df07", "Banc/FireTemple/FireTemple_Static.bcett.byml.zs", 0xca5e6b1da4e60c25),
+    door("FireTemple/FireTemple_Level_Room_24_Prefab_44c0", "Banc/FireTemple/FireTemple_Static.bcett.byml.zs", 0x7b5387070c1558d9),
+    door("GerudoTrainingGround/GerudoTrainingGround_Level_Room_01_Prefab_dd8b", "Banc/GerudoTrainingGround/GerudoTrainingGround_Static.bcett.byml.zs", 0x3d1cb27e222f718f),
+    door("GerudoTrainingGround/GerudoTrainingGround_Level_Room_05_Prefab_0136", "Banc/GerudoTrainingGround/GerudoTrainingGround_Static.bcett.byml.zs", 0x275ae2e367ff11cb),
+    door("GerudoTrainingGround/GerudoTrainingGround_Level_Room_07_Prefab_13f4", "Banc/GerudoTrainingGround/GerudoTrainingGround_Static.bcett.byml.zs", 0x81a1d9ffbda3f27c),
+    door("Graveyard_Child/RoyalFamilyTomb_Common_eea8", "Banc/Graveyard/Graveyard_Child_Static.bcett.byml.zs", 0x1bdd9050f374513c),
+    door("Graveyard_Adult/RoyalFamilyTomb_Common_eea8", "Banc/Graveyard/Graveyard_Adult_Static.bcett.byml.zs", 0x1bdd9050f374513c),
+    counter("IceCavern/IceCavern_Level_Room_01_Prefab_38f7", "Banc/IceCavern/IceCavern_Static.bcett.byml.zs", 0xc151edf5986cb613, "Obj_EnemyCounter_A_06"),
+    door("InsideGanonCastle/InsideGanonCastle_Level_Room_12_Prefab_6f15", "Banc/InsideGanonCastle/InsideGanonCastle_Static.bcett.byml.zs", 0xf033c5914840b411),
+    door("InsideGanonCastle/InsideGanonCastle_Level_Room_20_Prefab_d2ed", "Banc/InsideGanonCastle/InsideGanonCastle_Static.bcett.byml.zs", 0x5a8782c0c36fbe3f),
+    door("InsideGanonCastle/InsideGanonCastle_Level_Room_22_Prefab_f5f8", "Banc/InsideGanonCastle/InsideGanonCastle_Static.bcett.byml.zs", 0x08bb8c87d69a8e72),
+    door("InsideGanonCastle/InsideGanonCastle_Level_Room_24_Prefab_6066", "Banc/InsideGanonCastle/InsideGanonCastle_Static.bcett.byml.zs", 0x07c0b9a5cf27e735),
+    counter("SacredForestMeadow_Child/Gimmick_DefeatEnemy_Open_03_c235", "Banc/SacredForestMeadow/SacredForestMeadow_Child_Static.bcett.byml.zs", 0x387acb0477ac9bfc, "Obj_EnemyCounter_A_08"),
+    counter("ShadowTemple/ShadowTemple_Level_Room_B3FB4F_F_Prefab_6cf3", "Banc/ShadowTemple/ShadowTemple_Static.bcett.byml.zs", 0x926f5664820ffa4f, "Obj_EnemyCounter_A_01"),
+    door("ShadowTemple/ShadowTemple_Level_Room_B3FB4F_H_Prefab_2671", "Banc/ShadowTemple/ShadowTemple_Static.bcett.byml.zs", 0xaa0bbd8292e4a414),
+    door("SpiritTemple/SpiritTemple_Level_Room_02_Prefab_7258", "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs", 0xc25dbbf3c9610e75),
+    door("SpiritTemple/SpiritTemple_Level_Room_12_Prefab_036c", "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs", 0x0ea74ac11d2228b2),
+    door("SpiritTemple/SpiritTemple_Level_Room_22_01_Prefab_7277", "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs", 0x3d42a4f286bc8590),
+    door("SpiritTemple/SpiritTemple_Level_Room_25_Prefab_1804", "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs", 0x0d296c61afbe0299),
+    door("SpiritTemple/SpiritTemple_Level_Room_33_Prefab_b8ec", "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs", 0x68d180a86175b46b),
+    door("WaterTemple/WaterTemple_Level_Room_22_Prefab_84cd", "Banc/WaterTemple/WaterTemple_Static.bcett.byml.zs", 0x0bc8590b77cbd3bd),
 ];
 
 fn shown_of(soul: &str) -> String {
@@ -487,6 +499,7 @@ pub fn stage_mode(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row], active
     let mut exps: Tree<String, Vec<Node>> = Tree::new();
     let mut texts: Tree<String, String> = Tree::new();
     let mut flow_names: Set<String> = Set::new();
+    let mut need_barriers: Set<&'static str> = Set::new();
     let mut placed: usize = 0;
 
     let all_bancs: Set<String> = by_banc.keys().chain(door_prompts.keys()).cloned().collect();
@@ -497,15 +510,25 @@ pub fn stage_mode(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row], active
         let mut y: Byml = Byml::parse(&raw_b)?;
         let mut prompts: Vec<Prompt> = by_banc.remove(&banc).unwrap_or_default();
         if let Some(dlist) = door_prompts.remove(&banc) {
-            let actors: &[Node] = y.root.get("Actors").and_then(Node::as_arr).unwrap_or(&[]);
             for (edoor, souls) in dlist {
-                let Some(da) = actors.iter().find(|a| hash_of(a) == Some(edoor.door_hash)) else {
-                    continue;
+                let dpos: Option<[f32; 3]> = {
+                    let actors: &mut [Node] = list(&mut y, "Actors")?.as_mut_slice();
+                    let Some(da) = actors.iter_mut().find(|a| hash_of(a) == Some(edoor.door_hash)) else {
+                        continue;
+                    };
+                    let p: [f32; 3] = vec3(da, "Translate").unwrap_or([0.0; 3]);
+                    if let Some(base) = edoor.counter_kind {
+                        let sb: &gates::SoulBarrier = gates::soul_barrier_of(base).ok_or_else(|| E::Msg(format!("enemy seals: unsupported counter kind {base}")))?;
+                        da.set("Gyaml", Node::Str(sb.name.to_string()));
+                        need_barriers.insert(sb.base);
+                    }
+                    Some(p)
                 };
-                let dpos: [f32; 3] = vec3(da, "Translate").unwrap_or([0.0; 3]);
-                let target: [f32; 3] = enemy_centroid(d, edoor.gate).unwrap_or(dpos);
-                let (pos, yaw): ([f32; 3], f32) = door_prompt_pos(dpos, target, 1.5);
-                prompts.push(Prompt { seed_id: format!("door_{:016x}", edoor.door_hash), pos, yaw, souls });
+                if let Some(dpos) = dpos {
+                    let target: [f32; 3] = enemy_centroid(d, edoor.gate).unwrap_or(dpos);
+                    let (pos, yaw): ([f32; 3], f32) = door_prompt_pos(dpos, target, 1.5);
+                    prompts.push(Prompt { seed_id: format!("door_{:016x}", edoor.door_hash), pos, yaw, souls });
+                }
             }
         }
         if prompts.is_empty() {
@@ -563,6 +586,14 @@ pub fn stage_mode(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row], active
         return Ok((Vec::new(), 0));
     }
     outs.extend(stage_check_pack(rf, have)?);
+    if !need_barriers.is_empty() {
+        let bases: Vec<&str> = need_barriers.into_iter().collect();
+        let barrier_outs: Vec<Out> = {
+            let seen = |p: &str| -> Option<Vec<u8>> { outs.iter().rev().find(|o| o.path == p).map(|o| o.z.clone()).or_else(|| have(p)) };
+            gates::stage_soul_barriers(rf, &seen, &bases)?
+        };
+        crate::difficulty::merge(&mut outs, barrier_outs);
+    }
     outs.push(build_logic(rf, have)?);
     let tpl_path: String = format!("Event/EventFlow/{TEMPLATE_FLOW}.bfevfl.zs");
     let tpl_zs: Vec<u8> = source(rf, have, &tpl_path)?;
@@ -678,5 +709,50 @@ mod tests {
         assert!(table.get(SOUL_CHECK_PARAM).is_some());
         assert!(table.get(SOUL_CHECK_SENDER).is_some());
         assert!(table.get(SOUL_CHECK_CLIENT).is_some());
+    }
+
+    #[test]
+    fn vanilla_counter_barriers_convert_to_soul_barriers_and_place_seals_in_both_modes() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_TESTS=difficulty and OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let d: &ed::Data = ed::data().unwrap();
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let cases: [(&str, u64, &str, &str, &str, &str); 3] = [
+            ("Banc/SacredForestMeadow/SacredForestMeadow_Child_Static.bcett.byml.zs", 0x387acb0477ac9bfc, "Obj_EnemyCounter_Soul", "Ootrr_EnemySoul_Wolfos", "Ootrr_EnemySoul_Region_SFM", "Pack/Actor/Obj_EnemyCounter_Soul.pack.zs"),
+            ("Banc/IceCavern/IceCavern_Static.bcett.byml.zs", 0xc151edf5986cb613, "Obj_EnemyCounter_Soul_06", "Ootrr_EnemySoul_Freezard", "Ootrr_EnemySoul_Region_Ice", "Pack/Actor/Obj_EnemyCounter_Soul_06.pack.zs"),
+            ("Banc/ShadowTemple/ShadowTemple_Static.bcett.byml.zs", 0x926f5664820ffa4f, "Obj_EnemyCounter_Soul_01", "Ootrr_EnemySoul_Keese", "Ootrr_EnemySoul_Region_Shadow", "Pack/Actor/Obj_EnemyCounter_Soul_01.pack.zs"),
+        ];
+        for mode in [crate::enemy_souls::Mode::Enemies, crate::enemy_souls::Mode::Regional] {
+            let rows: Vec<Row> = enemy_bound::bound_mode(d, mode, &[], &[]);
+            let (outs, _): (Vec<Out>, usize) = stage_mode(&mut rf, &none, d, &rows, &[], mode).unwrap();
+            let mut rst: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();
+            for o in &outs {
+                crate::staging::grow_out(&mut rf, &mut rst, o).unwrap();
+            }
+            let info_y: Byml = Byml::parse(&rf.zs.decompress(&outs.iter().find(|o| o.path == crate::pickup_pack::rows::ACTOR_INFO).unwrap().z).unwrap()).unwrap();
+            let game_y: Byml = Byml::parse(&rf.zs.decompress(&outs.iter().find(|o| o.path == crate::pickup_pack::rows::GAME_ACTOR_INFO).unwrap().z).unwrap()).unwrap();
+            assert!(crate::pickup_pack::rows::find(&info_y, CHECK_ACTOR).is_some());
+            for (banc, hash, soul_actor, enemy_flag, region_flag, pack) in cases {
+                let want_flag: &str = if mode.regional() { region_flag } else { enemy_flag };
+                let out: &Out = outs.iter().find(|o| o.path == banc).unwrap();
+                let byml: Byml = Byml::parse(&rf.zs.decompress(&out.z).unwrap()).unwrap();
+                let actors: &[Node] = byml.root.get("Actors").and_then(Node::as_arr).unwrap();
+                let counter: &Node = actors.iter().find(|a| hash_of(a) == Some(hash)).unwrap();
+                assert_eq!(counter.get("Gyaml").and_then(Node::as_str), Some(soul_actor), "{banc}");
+                let seals: Vec<&Node> = actors.iter().filter(|a| a.get("Gyaml").and_then(Node::as_str) == Some(CHECK_ACTOR)).collect();
+                assert!(seals.iter().any(|a| a.get("Presence").and_then(|p| p.get("FlagName")).and_then(Node::as_str) == Some(want_flag)), "{banc}: {want_flag}");
+                let pout: &Out = outs.iter().find(|o| o.path == pack).unwrap();
+                let es: Vec<SarcEntry> = sarc::parse(&rf.zs.decompress(&pout.z).unwrap()).unwrap();
+                let ai: Ainb = Ainb::parse(&sarc::get(&es, gates::SOUL_AI).unwrap().data).unwrap();
+                assert!(audit(&ai).is_empty(), "{pack}: {:?}", audit(&ai));
+                assert!(es.iter().any(|e| e.name == format!("Actor/{soul_actor}.engine__actor__ActorParam.bgyml")));
+                assert!(crate::pickup_pack::rows::find(&info_y, soul_actor).is_some(), "{soul_actor}");
+                assert!(crate::pickup_pack::rows::find(&game_y, soul_actor).is_some(), "{soul_actor}");
+                assert!(rst.get(pack).is_some(), "{pack}");
+            }
+        }
     }
 }

@@ -400,11 +400,26 @@ mod tests {
             }
             *aigs = keep;
         }
-        if hashes.is_empty() {
-            return now.clone();
-        }
         if let Some(acts) = r.get_mut("Actors").and_then(Nd::as_arr_mut) {
-            acts.retain(|a| hof(a).is_none_or(|h| !hashes.contains(&h)));
+            if !hashes.is_empty() {
+                acts.retain(|a| hof(a).is_none_or(|h| !hashes.contains(&h)));
+            }
+            if let Some(was_acts) = was.root.get("Actors").and_then(Nd::as_arr) {
+                for a in acts.iter_mut() {
+                    let (Some(h), Some(cur)) = (hof(a), a.get("Gyaml").and_then(Nd::as_str)) else {
+                        continue;
+                    };
+                    let Some(sb) = crate::difficulty::gates::SOUL_BARRIERS.iter().find(|b| b.name == cur) else {
+                        continue;
+                    };
+                    if was_acts.iter().any(|w| hof(w) == Some(h) && w.get("Gyaml").and_then(Nd::as_str) == Some(sb.base)) {
+                        a.set("Gyaml", Nd::Str(sb.base.to_string()));
+                    }
+                }
+            }
+        }
+        if hashes.is_empty() {
+            return By { root: r, version: now.version, big: now.big };
         }
         for key in ["SimultaneousGroups", "FarDeleteGroups"] {
             if let Some(arr) = r.get_mut(key).and_then(Nd::as_arr_mut) {
@@ -663,7 +678,7 @@ mod tests {
         let op: BS<&str> = off.iter().map(|x| x.path.as_str()).collect();
         let np: BS<&str> = on.iter().map(|x| x.path.as_str()).filter(|p| *p != LIST).collect();
         assert!(op.is_subset(&np), "every file the setting off writes is still written");
-        for x in on.iter().filter(|x| !x.path.ends_with(EXT) && x.path != LIST && x.path != crate::difficulty::enemy_seals::SOUL_CHECK_PACK && !x.path.starts_with("Logic/") && !x.path.starts_with("Event/EventFlow/Ootrr_SoulSeal_") && !x.path.starts_with("RSDB/") && !x.path.starts_with("Mals/")) {
+        for x in on.iter().filter(|x| !x.path.ends_with(EXT) && x.path != LIST && x.path != crate::difficulty::enemy_seals::SOUL_CHECK_PACK && !crate::difficulty::gates::is_soul_pack(&x.path) && !x.path.starts_with("Logic/") && !x.path.starts_with("Event/EventFlow/Ootrr_SoulSeal_") && !x.path.starts_with("RSDB/") && !x.path.starts_with("Mals/")) {
             let y: &Ot = off.iter().find(|y| y.path == x.path).unwrap();
             assert!(x.z == y.z, "{}: not a map file, changed", x.path);
         }
