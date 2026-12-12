@@ -114,7 +114,7 @@ fn buried(s: &Solid, t: &Target, twins: &[u64], at_spot: &[u64]) -> Json {
     match buried_by(s, t.at, &b, OWN, twins, at_spot) {
         Burial::In(why) => fact(YES, why),
         Burial::Unsure(why) => fact(NOT_READ, why),
-        Burial::Free => fact(NO, "it is in no solid, moving, invisible or not-known body; its own collision and that of a chest's twin or a guard area at its spot are left out"),
+        Burial::Free => fact(NO, "it is in no solid, moving, invisible or not-known body (its own collision and that of a chest's twin or a guard area at its spot are left out)"),
     }
 }
 

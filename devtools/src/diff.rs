@@ -434,7 +434,7 @@ mod tests {
 
     #[test]
     fn a_mod_s_changes_are_found_by_hash() {
-        let got = run(vec![act(1, "A", 0.0), act(2, "B", 0.0), act(3, "C", 0.0), act(4, "D", 0.0)], vec![act(1, "A", 0.0), act(2, "B", 5.0), act(3, "X", 0.0), act(9, "N", 0.0)]);
+        let got: Vec<(Vec<&'static str>, Vec<String>)> = run(vec![act(1, "A", 0.0), act(2, "B", 0.0), act(3, "C", 0.0), act(4, "D", 0.0)], vec![act(1, "A", 0.0), act(2, "B", 5.0), act(3, "X", 0.0), act(9, "N", 0.0)]);
         let want: [(&[&str], &[&str]); 4] = [(&["moved"], &["Translate"]), (&["changed"], &["Gyaml"]), (&["removed"], &[]), (&["added"], &[])];
         assert_eq!(got.len(), 4);
         for ((s, k), (ws, wk)) in got.iter().zip(want) {
@@ -445,7 +445,7 @@ mod tests {
 
     #[test]
     fn of_two_with_one_hash_the_changed_one_is_reported() {
-        let got = run(vec![act(1, "A", 0.0), act(1, "B", 0.0)], vec![act(1, "B", 0.0), act(1, "A", 9.0)]);
+        let got: Vec<(Vec<&'static str>, Vec<String>)> = run(vec![act(1, "A", 0.0), act(1, "B", 0.0)], vec![act(1, "B", 0.0), act(1, "A", 9.0)]);
         assert_eq!(got.len(), 1);
         assert_eq!(got[0].0, ["moved"]);
     }

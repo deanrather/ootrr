@@ -195,7 +195,7 @@ pub fn exists(c: &Ctx, map: &str, t: &Target, label: &str) -> Json {
 
 fn item(c: &Ctx, p: &Placed, label: &str) -> Option<Json> {
     let items: &BM<String, String> = c.items.as_ref()?;
-    let own = p.rows.iter().map(|k| &c.names.entries[*k]).filter(|e| real(e) && label_of(e, &c.names.logic) == label).flat_map(|e| [e.name.as_str(), e.ootr.as_str()]);
+    let own: Vec<&str> = p.rows.iter().map(|k| &c.names.entries[*k]).filter(|e| real(e) && label_of(e, &c.names.logic) == label).flat_map(|e| [e.name.as_str(), e.ootr.as_str()]).collect();
     let got: Option<&String> = [label].into_iter().chain(own).find_map(|n| items.get(n));
     Some(got.map(|s| Json::from(s.as_str())).unwrap_or(Json::Null))
 }

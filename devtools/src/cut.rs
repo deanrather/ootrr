@@ -247,7 +247,7 @@ fn render(s: &Sheet, pieces: &[usize], mesh: &[usize], found: usize, meshed: usi
     o += &format!("<defs><clipPath id=\"c1\"><rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/></clipPath><clipPath id=\"c2\"><rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/></clipPath></defs>", n(MARGIN), n(TOP), n(WIDE), n(WIDE), n(SIDE), n(sy), n(WIDE), n(HIGH));
     o += &format!("<rect class=\"bg\" width=\"{}\" height=\"{}\"/>", n(w), n(h));
     o += &format!("<text class=\"t1\" x=\"{}\" y=\"24\">{}</text>", n(MARGIN), esc(&s.title));
-    o += &format!("<text x=\"{}\" y=\"44\">from above: x to the right, z down the page; side cut: along its facing{}</text>", n(MARGIN), if level { "" } else { ", which is straight up or down" });
+    o += &format!("<text x=\"{}\" y=\"44\">from above: x to the right, z down the page, side cut: along its facing{}</text>", n(MARGIN), if level { "" } else { ", which is straight up or down" });
     o += &format!("<text x=\"{}\" y=\"{}\">from above</text><text x=\"{}\" y=\"{}\">side cut along the facing, to the right</text>", n(MARGIN), n(TOP - 6.0), n(SIDE), n(sy - 6.0));
     o += &format!("<rect class=\"box\" x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/><rect class=\"box\" x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/>", n(MARGIN), n(TOP), n(WIDE), n(WIDE), n(SIDE), n(sy), n(WIDE), n(HIGH));
     o += "<g clip-path=\"url(#c1)\">";

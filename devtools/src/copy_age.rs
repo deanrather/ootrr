@@ -159,8 +159,7 @@ mod tests {
         let k: &Kind = place::kind_of(&p.kind).unwrap();
         let s: crate::solid::Solid = crate::solid::Solid::default();
         let ground = |y: f64| move |a: [f64; 3], up: f64, down: f64| (y <= a[1] + up && a[1] - y <= down).then_some(y);
-        let old = ground(-1.0);
-        assert!(old(p.at, REACH as f64, REACH as f64).is_none(), "the old snap found no floor 3 units under a flier");
+        assert!(ground(-1.0)(p.at, REACH as f64, REACH as f64).is_none(), "the old snap found no floor 3 units under a flier");
         let put: Put = attach::again(k, &s, p.at, p.rot, REACH as f64, &ground(-1.0)).unwrap();
         let r: Json = finish(&p, &put, Json::Null, Some(4));
         let rec: &Json = r.get("record").unwrap();

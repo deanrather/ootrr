@@ -169,7 +169,7 @@ pub fn teleport_command(python: &str, tools: &P, run: &str, map: &str) -> Vec<St
 
 pub fn meaning_teleport(code: Option<i32>) -> String {
     match code {
-        Some(0) => "sent: the game took the teleport; whether Link arrived wasn't checked".to_string(),
+        Some(0) => "sent: the game took the teleport (whether Link arrived wasn't checked)".to_string(),
         Some(1) => "the game refused the teleport or didn't understand it".to_string(),
         Some(3) => "the game isn't answering".to_string(),
         Some(5) => "the game wasn't ready (a menu, a text box or a scene was up)".to_string(),

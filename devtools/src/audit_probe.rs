@@ -2,10 +2,11 @@ use std::collections::BTreeMap as BM;
 
 use ootrr_core::json::Json;
 
-use crate::audit::mapped;
+use crate::audit::{Mapped, mapped};
 use crate::audit_facts::{self as facts, NO, YES};
 use crate::cli::Shelf;
 use crate::land::Land;
+use crate::library::Open;
 use crate::mat::{V3, add, dot, mul};
 use crate::opts::Opts;
 use crate::rules::{Body, LINK, around, buried_beyond};
@@ -100,14 +101,14 @@ fn gridless_maps_and_how_much_of_them_stands_on_a_floor() {
     let Shelf { lib, names } = &mut s;
     let bases: Vec<String> = lib.defs.iter().map(|d| d.base.clone()).collect();
     for map in bases {
-        let open = lib.map(&map).ok().unwrap();
+        let open: Open = lib.map(&map).ok().unwrap();
         if !matches!(open.grid, Ok(None)) {
             continue;
         }
         let bytes: Vec<u8> = lib.fs.read_zs(&open.def.body_rel(None)).ok().unwrap();
         let old: bool = crate::body::World { places: &open.places, origin: None, fs: &mut lib.fs, actors: &mut lib.actors }.read(&bytes).is_ok();
         let new: bool = crate::body::World { places: &open.places, origin: Some([0.0; 3]), fs: &mut lib.fs, actors: &mut lib.actors }.read(&bytes).is_ok();
-        let m = mapped(lib, names, &map).ok().unwrap();
+        let m: Mapped = mapped(lib, names, &map).ok().unwrap();
         let mut land: Land = Land::of(lib, &map).ok().unwrap();
         land.guess = true;
         land.all(lib);
@@ -127,7 +128,7 @@ fn who_stands_by_the_compass_chest() {
     let o: Opts = Opts::parse(&["audit".to_string(), "--all".to_string()]).unwrap();
     let mut s: Shelf = Shelf::open(&o).ok().unwrap();
     let Shelf { lib, names } = &mut s;
-    let m = mapped(lib, names, "FireTemple").ok().unwrap();
+    let m: Mapped = mapped(lib, names, "FireTemple").ok().unwrap();
     let things: Vec<Target> = m.placed.iter().map(|p| p.target.clone()).collect();
     let mut land: Land = Land::of(lib, "FireTemple").ok().unwrap();
     land.guess = true;
@@ -153,7 +154,7 @@ fn moved_checks_are_still_found() {
     let mut total: BM<usize, [usize; 4]> = BM::new();
     let mut missed: Vec<String> = Vec::new();
     for map in MAPS {
-        let m = mapped(lib, names, map).ok().unwrap();
+        let m: Mapped = mapped(lib, names, map).ok().unwrap();
         let mut land: Land = Land::of(lib, map).ok().unwrap();
         land.guess = true;
         land.all(lib);

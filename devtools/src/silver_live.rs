@@ -175,7 +175,7 @@ pub fn validate(op: &Op, here: Option<&str>) -> Hr<()> {
             && warp::family(h) != warp::family(m)
         {
             let msg: String = if h.is_empty() {
-                format!("the game has no active map yet; load into {m} first")
+                format!("the game has no active map yet, load into {m} first")
             } else {
                 format!("the game is in {h}; silver editing works inside the game's own map, and this is {m}")
             };

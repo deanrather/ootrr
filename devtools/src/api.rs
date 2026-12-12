@@ -414,7 +414,7 @@ impl Api {
         let mk: Option<&P> = self.longshot_mod.as_deref();
         let p: crate::export::Plan = crate::export::plan(mk, self.export_to.as_deref(), check_only)?;
         if self.exporting.swap(true, Ordering::SeqCst) {
-            return Err(Fail::new(409, "an export is already running; wait for it to end"));
+            return Err(Fail::new(409, "an export is already running, wait for it to end"));
         }
         let out: Json = crate::export::run(&p);
         self.exporting.store(false, Ordering::SeqCst);

@@ -30,7 +30,7 @@ pub const NOTES: [&str; 5] = [
     "the game's Water layer also holds the Gerudo quicksand (Obj_Gerudo_QuickSand_*) and Lake Hylia's dried-up river bed: they are answered as water",
     "water that rises or falls (the Water Temple's levels, Lake Hylia before and after it, switched pools) is judged at the height every placed copy has: each copy counts",
     "a floor or ceiling between the place and the surface is not looked for: depth is the surface's height over the place",
-    "under_water: a surface is above the place; with none above, the highest surface below is given, its depth below 0",
+    "under_water: a surface is above the place, or with none above, the highest surface below is given with its depth below 0",
 ];
 
 pub fn is_water(actor: &str) -> bool {

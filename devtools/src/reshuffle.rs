@@ -643,7 +643,7 @@ mod tests {
         let p: PB = placements::path(&d);
         let v: String = placements::list(&p, None).unwrap().get("version").and_then(Json::as_str).unwrap().to_string();
         let bad: Json = batch(&v, &[("extra/horde/LostWood_Adult/0001".to_string(), Json::Null), ("nope".to_string(), Json::Null)], Vec::new());
-        let f = placements::edit(&p, &bad).unwrap_err();
+        let f: ootrr_web::error::Fail = placements::edit(&p, &bad).unwrap_err();
         assert!(f.status == 404 && f.msg.contains("edit 2 of the batch"), "{f:?}");
         let dup: Json = batch(&v, &[], vec![rec(r#"{"id":"s1"}"#)]);
         assert_eq!(placements::edit(&p, &dup).unwrap_err().status, 409);

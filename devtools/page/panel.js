@@ -256,8 +256,10 @@ function copies(name, hash, place) {
   }
   if (hash && place && S.map) {
     const m = S.map.body || S.map.name, hex = "0x" + BigInt(hash).toString(16).padStart(16, "0");
-    const url = `https://objmap-oot.zeldamods.org/#/map/${S.map.area}/${m}/${/_(Child|Adult)$/.test(m) ? "00/" : ""}z7,${place[0].toFixed(1)},${place[2].toFixed(1)}?id=${S.map.area},${m},${hex}`;
-    const o = el("button", { textContent: "Copy objmap link" }); o.addEventListener("click", () => copy(url, o)); out.push(o);
+    const url = "https://" + `objmap-oot.zeldamods.org/#/map/${S.map.area}/${m}/${/_(Child|Adult)$/.test(m) ? "00/" : ""}z7,${place[0].toFixed(1)},${place[2].toFixed(1)}?id=${S.map.area},${m},${hex}`;
+    const o = el("button", { textContent: "Owl Map", title: "Open this actor in Owl Map (objmap-oot.zeldamods.org)" });
+    o.addEventListener("click", () => window.open(url, "_blank", "noopener,noreferrer"));
+    out.push(o);
   }
   return out;
 }

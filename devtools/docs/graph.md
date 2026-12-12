@@ -37,3 +37,16 @@ Blueprint-style viewer for the game's AINB logic graphs (`v0x408`) and EventFlow
 | `GET /api/graph/ai?kind=<actor>[&mod=none]` | Parses all `.ainb` graphs inside an actor pack |
 | `GET /api/graph/ainb?path=<rel>[&mod=none]` | Parses a standalone `Sequence/*.ainb` or `AI/*.ainb` graph |
 | `GET /api/graph/eventflow?name=<name>[&mod=none]` | Parses an `EventFlow` (resolving `EventSetting` IDs automatically) |
+
+## Frontend Architecture & Protocol (`devtools/page/graph/`)
+
+- **Zero HTML/eval:** `logic-graphs.js`, `node-graph.js`, `packview.js`, and `palette.js` build all DOM and SVG via `createElement` / `createElementNS` and `textContent` only.
+- **URL Hash State Keys:** `m` (map), `g` (group/pack key, e.g. `kind:<kind>` or map group key), `n` (selected node id or pack file path), `f` (comma-separated folded frame ids), filter keys `fm`/`fg`/`fe`/`ff`/`fk`/`fs`/`fd`/`fv`, gate keys (`gate=<id>`, `gv=1` for single-gate role graph, `gm=<map>` for whole-map gate graph), `q` (palette search query), neighbourhood keys (`nb`, `no`, `c`), `gd` (`0` hides GameData star hubs), `h` (hidden file types in pack view, or comma-separated hidden roles in gate drawings where `'none'` means none hidden), and `d` (`1` for "only what differs" in pack view).
+- **Iframe `postMessage` Contract (`t: 'ootrr-table', v: 1`):**
+  - Child -> Parent: `{ t: 'ootrr-table', v: 1, op: 'ready' }`, `{ op: 'state', s: <queryString>, push: <bool> }`, and `{ op: 'tab', tab: 'enemy-kinds', s: <tableState> }`.
+  - Parent -> Child: `{ t: 'ootrr-table', v: 1, op: 'init' | 'link', s: <queryString> }`.
+  - Parent calls into child via `window.GraphBridge` (`openGroup`, `openKind`, `openEventFlow`).
+- **`localStorage` Keys:** `logic-graphs.card` (`{ pinned, open }`), `logic-graphs.recent` (last 15 opened kinds/groups), `logic-graphs.drawer-tab` (`kinds`/`maps`/`gates`/`recent`), and `logic-graphs.spec` (per-node design annotations).
+- **NodeGraph Layout (`node-graph.js`):** Recursive per-level layout (`null` top level, then each unfolded sub-module frame); longest-path column assignment for signal/effect wires (cycles capped at `nodeCount`), then `link`-wire fallback placement for nodes without flow wires, then 4 alternating barycentre sweeps (`pred`/`succ`), column-skipping Bezier clearance routing around intermediate boxes (`CLEAR = 12`), and GameData dashed star hubs above participating getters/setters (`isOurs` marks `EventFlow`, `isOurPin` marks `Links`).
+- **PackView (`packview.js`):** Converts `GET /api/graph/pack?kind=<actor>` into a synthetic graph (`kind` -> `pack` -> file-type group boxes -> file boxes + external reference boxes). Default-hidden types (`physics`, `model`, `other`, `extfile`) start toggled off (`h` hash omitted when at defaults, `'none'` when all shown).
+- **Command Palette Search (`palette.js`):** Supports space-separated words, `"quoted phrases"`, and `-exclusions`; ranks whole-word/phrase title matches (`100`) above prefix (`60`), substring (`40`), and haystack matches (`10`), with a `+5` boost for custom actor copies and incremental deep-search indexing across loaded map graphs.
