@@ -140,7 +140,7 @@ mod tests {
         ("can_kill_deku_baba", Dir::Both, "the three magic-arrow ways are gone (bow unknown); the sword (either age) and the hammer are in on the kind's dies_by values"),
         ("can_kill_dinolfos", Dir::Both, "the Slingshot-with-Nuts way is gone (the slingshot does not kill it); Din's Fire is in, seen in the remake, 4 Dec 2026"),
         ("can_kill_dodongo", Dir::Narrower, "only under shuffle_master_sword: upstream lets an adult with the Bow and no sword kill it, and the kind's dies_by_bow is not true"),
-        ("can_kill_flare_dancer", Dir::Both, "Bombs or the hammer alone kill it, seen in the remake, with no second weapon beside them. The Hookshot way is gone, since no Hookshot kill is seen"),
+        ("can_kill_flare_dancer", Dir::Narrower, "only the hammer kills it because dies_by_bomb is false, so upstream's Bombs and Hookshot ways are gone"),
         ("can_kill_floormaster", Dir::Both, "the bombchus way and, under shuffle_master_sword, an adult's Bow alone are gone. Bombs alone count where upstream wants Bombs and Nuts"),
         ("can_kill_flying_peahat", Dir::Both, "upstream says child only, so an adult now counts with the weapons the kind's dies_by values name. The Bombs way of a child is gone (dies_by_bomb is false)"),
         ("can_kill_freezard", Dir::Both, "the sword counts for a child, and sticks are excluded"),
@@ -337,7 +337,7 @@ mod tests {
         assert_eq!(rule("can_kill_beamos", &fams["can_kill_beamos"]).unwrap(), "has_soul(Beamos) and (Bombs or can_use(Megaton_Hammer) or can_use(Dins_Fire))");
         assert_eq!(rule("can_kill_wolfos", &fams["can_kill_wolfos"]).unwrap(), "has_soul(Wolfos) and (has_sword or can_use(Slingshot) or can_use(Megaton_Hammer) or can_use(Dins_Fire))");
         assert_eq!(rule("can_kill_octorok", &fams["can_kill_octorok"]).unwrap(), format!("has_soul(Octorok) and (can_use(Boomerang) or can_use(Slingshot) or can_use(Hookshot) or {SHIELD} or can_use(Bow))"));
-        assert_eq!(rule("can_kill_flare_dancer", &fams["can_kill_flare_dancer"]).unwrap(), "has_soul(Flare_Dancer) and (Bombs or can_use(Megaton_Hammer))");
+        assert_eq!(rule("can_kill_flare_dancer", &fams["can_kill_flare_dancer"]).unwrap(), "has_soul(Flare_Dancer) and (can_use(Megaton_Hammer))");
         assert!(!rule("can_kill_wolfos", &fams["can_kill_wolfos"]).unwrap().contains("can_take_damage"));
         assert_eq!(fams["can_kill_octorok"].iter().map(|k| k.dies_by.sword).collect::<Vec<Option<bool>>>(), vec![Some(false)]);
         for (f, ks) in &fams {

@@ -1,11 +1,11 @@
 {
   "Enemy_Amos": {
-    "name": "Amos",
+    "name": "Armos",
     "rank": 4,
     "source": "vanilla",
     "type": "ordinary",
     "base": null,
-    "family": "Amos",
+    "family": "Armos",
     "soul": "Armos",
     "can_kill": "can_kill_armos",
     "dies_by_sword": false,
@@ -47,12 +47,12 @@
     "can_be_placed": true
   },
   "Enemy_Amos_AlwaysRespawn": {
-    "name": "Amos (Respawns)",
+    "name": "Armos (Respawns)",
     "rank": 4,
     "source": "vanilla",
     "type": "ordinary",
     "base": null,
-    "family": "Amos",
+    "family": "Armos",
     "soul": "Armos",
     "can_kill": null,
     "dies_by_sword": null,
@@ -89,11 +89,11 @@
     "cannot_be_placed_reason": "needs its linked parts, not carried yet; spawned and killed"
   },
   "Enemy_Amos_Dictionary": {
-    "name": "Amos",
+    "name": "Armos",
     "source": "vanilla",
     "type": "ordinary",
     "base": null,
-    "family": "Amos",
+    "family": "Armos",
     "soul": null,
     "can_kill": null,
     "dies_by_sword": null,
@@ -122,11 +122,11 @@
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
   },
   "Enemy_Amos_Dictionary_Undefeated": {
-    "name": "Amos",
+    "name": "Armos",
     "source": "vanilla",
     "type": "ordinary",
     "base": null,
-    "family": "Amos",
+    "family": "Armos",
     "soul": null,
     "can_kill": null,
     "dies_by_sword": null,
@@ -1735,7 +1735,7 @@
     "soul": "Flare_Dancer",
     "can_kill": "can_kill_flare_dancer",
     "dies_by_sword": false,
-    "dies_by_bomb": true,
+    "dies_by_bomb": false,
     "dies_by_boomerang": false,
     "dies_by_stick": null,
     "dies_by_slingshot": false,
@@ -1818,10 +1818,10 @@
     "cannot_be_placed_reason": "needs fixing: walks around and ignores Link (handson-16)"
   },
   "Enemy_C_Gerudo": {
-    "name": "Custom Gerudo Fighter",
+    "name": "Custom Gerudo Thief",
     "rank": 7,
     "source": "custom",
-    "type": "ordinary",
+    "type": "miniboss",
     "base": "Enemy_MiddleBoss_GerudoThief",
     "family": "GerudoThief",
     "soul": null,
@@ -2193,7 +2193,7 @@
     "can_be_placed": true
   },
   "Enemy_C_LikeLikeStorage": {
-    "name": "Custom Like-Like (Storage)",
+    "name": "Custom Like Like (Storage)",
     "rank": 6,
     "source": "custom",
     "type": "ordinary",
@@ -2425,7 +2425,7 @@
     "name": "Custom Poe (Blue)",
     "rank": 7,
     "source": "custom",
-    "type": "ordinary",
+    "type": "miniboss",
     "base": "Enemy_Poe_Beth",
     "family": "PoeSisters",
     "soul": null,
@@ -2564,7 +2564,7 @@
     "name": "Custom Poe (Green)",
     "rank": 7,
     "source": "custom",
-    "type": "ordinary",
+    "type": "miniboss",
     "base": "Enemy_Poe_Amy",
     "family": "PoeSisters",
     "soul": null,
@@ -2668,7 +2668,7 @@
     "name": "Custom Poe (Red)",
     "rank": 7,
     "source": "custom",
-    "type": "ordinary",
+    "type": "miniboss",
     "base": "Enemy_Poe_Joelle",
     "family": "PoeSisters",
     "soul": null,
@@ -2805,7 +2805,7 @@
     "links_not_needed": "only paired adult Skull Kids link Reference in LostWood; clean vanilla template has no Dynamic, Links, or Rails"
   },
   "Enemy_C_Stalchild": {
-    "name": "Stalchild (anytime)",
+    "name": "Custom Stalchild",
     "source": "custom",
     "type": "ordinary",
     "base": "Enemy_Stalchild",
@@ -2851,7 +2851,7 @@
     "rank": 2
   },
   "Enemy_C_StalchildBig": {
-    "name": "Big Stalchild (anytime)",
+    "name": "Custom Stalchild (Big)",
     "source": "custom",
     "type": "ordinary",
     "base": "Enemy_Stalchild_Big",
@@ -3077,7 +3077,7 @@
     "cannot_be_placed_reason": "needs fixing: second Wallmaster model flashes during lift (handson-16)"
   },
   "Enemy_CrazyFloorTile": {
-    "name": "Mimic Tile",
+    "name": "Flying Tile",
     "rank": 1,
     "source": "vanilla",
     "type": "mimic",
@@ -3119,7 +3119,7 @@
     "cannot_be_placed_reason": "a mimic, placed by hand only; needs fixing: does not attack when spawned"
   },
   "Enemy_CrazyFloorTile_Dictionary": {
-    "name": "Mimic Tile",
+    "name": "Flying Tile",
     "source": "vanilla",
     "type": "mimic",
     "base": null,
@@ -3152,7 +3152,7 @@
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
   },
   "Enemy_CrazyFloorTile_Dictionary_Undefeated": {
-    "name": "Mimic Tile",
+    "name": "Flying Tile",
     "source": "vanilla",
     "type": "mimic",
     "base": null,
@@ -7721,7 +7721,7 @@
     "cannot_be_placed_reason": "needs fixing: on a floor it dives away at once and never shows (its AI keeps the sand test); it works on sand only, and is redundant with Enemy_C_Leever (whose sand test leevers.rs strips while keeping the vanilla pack untouched)"
   },
   "Enemy_LikeLike": {
-    "name": "Like-Like",
+    "name": "Like Like",
     "rank": 3,
     "source": "vanilla",
     "type": "ordinary",
@@ -7769,7 +7769,7 @@
     "can_be_placed": true
   },
   "Enemy_LikeLike_Dictionary": {
-    "name": "Like-Like",
+    "name": "Like Like",
     "source": "vanilla",
     "type": "ordinary",
     "base": null,
@@ -7802,7 +7802,7 @@
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
   },
   "Enemy_LikeLike_Dictionary_Undefeated": {
-    "name": "Like-Like",
+    "name": "Like Like",
     "source": "vanilla",
     "type": "ordinary",
     "base": null,
@@ -13683,7 +13683,7 @@
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
   },
   "Enemy_TrickyDoor": {
-    "name": "Mimic Door",
+    "name": "False Door",
     "rank": 1,
     "source": "vanilla",
     "type": "mimic",
@@ -13725,7 +13725,7 @@
     "cannot_be_placed_reason": "a mimic: out of the random bag, still placeable by hand (the user)"
   },
   "Enemy_TrickyDoor_Dictionary": {
-    "name": "Mimic Door",
+    "name": "False Door",
     "source": "vanilla",
     "type": "mimic",
     "base": null,
@@ -13758,7 +13758,7 @@
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
   },
   "Enemy_TrickyDoor_Dictionary_Undefeated": {
-    "name": "Mimic Door",
+    "name": "False Door",
     "source": "vanilla",
     "type": "mimic",
     "base": null,
@@ -13791,7 +13791,7 @@
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
   },
   "Enemy_TrickyDoor_SpiritTemple": {
-    "name": "Mimic Door (Spirit Temple)",
+    "name": "False Door (Spirit Temple)",
     "rank": 1,
     "source": "vanilla",
     "type": "mimic",
@@ -13833,7 +13833,7 @@
     "cannot_be_placed_reason": "not in the randomizer's draw tables; spawned and killed"
   },
   "Enemy_TrickyDoor_SpiritTemple_Dictionary": {
-    "name": "Mimic Door (Spirit Temple)",
+    "name": "False Door (Spirit Temple)",
     "source": "vanilla",
     "type": "mimic",
     "base": null,
@@ -13866,7 +13866,7 @@
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
   },
   "Enemy_TrickyDoor_SpiritTemple_Dictionary_Undefeated": {
-    "name": "Mimic Door (Spirit Temple)",
+    "name": "False Door (Spirit Temple)",
     "source": "vanilla",
     "type": "mimic",
     "base": null,
