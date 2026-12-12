@@ -14,10 +14,10 @@ Thanks for helping. OOTRR is a randomizer for the Ocarina of Time Switch 2 remak
 
 ```
 cargo build --release
-cargo test --workspace
+cargo test
 ```
 
-`cargo test` builds with the `test` profile: our code at opt level 1, the dependencies at opt level 3, and line numbers as the only debug information, so the slow seed and game file tests run several times faster than plain debug and a rebuild stays quick. CI runs `cargo test --workspace --profile ci`, a release build without LTO. Avoid `cargo test --release`, it compiles with LTO and one codegen unit and takes minutes before the first test runs.
+`cargo test` builds with the `test` profile: our code at opt level 1, the dependencies at opt level 3, and line numbers as the only debug information, so the slow seed and game file tests run several times faster than plain debug and a rebuild stays quick. CI runs `cargo test --profile ci`, a release build without LTO. Use `cargo test -p ootrr-devtools` for DevTools. Avoid `cargo test --release`, it compiles with LTO and one codegen unit and takes minutes before the first test runs.
 
 Seed pins live in `data/pins/*.json`, one file per pin test (`old_seeds`, `rewards_off_and_stones`, `beehives`, `story_chest_upgrades`). A change that moves the item pool moves them. When that is intended, run the pin tests with `OOTRR_UPDATE_PINS=1` set, check that only the pins you expected changed, and commit the json. Two branches that both move a pin conflict only in that file: take either side and run the update again after the merge.
 

@@ -193,7 +193,7 @@
     # Bridge Requirements
     "has_all_stones": "Kokiri_Emerald and Goron_Ruby and Zora_Sapphire",
     "door_of_time_requirement": "(
-        (door_of_time_condition == 'vanilla' and 'Dodongos Cavern Cleared' and 'Jabu Jabus Belly Cleared') or
+        (door_of_time_condition == 'vanilla' and 'Defeat King Dodongo' and 'Defeat Barinade') or
         (door_of_time_condition == 'stones' and has_all_stones))",
     "story_stones": "door_of_time_requirement",
     "has_all_medallions": "Forest_Medallion and Fire_Medallion and Water_Medallion and Shadow_Medallion and Spirit_Medallion and Light_Medallion",
@@ -207,7 +207,7 @@
         (open_door_of_time == 'stones_oot_sot' and story_stones and (Ocarina, 2) and can_play(Song_of_Time)))",
     "can_build_rainbow_bridge": "(
         (bridge == 'open') or
-        (bridge == 'vanilla' and 'Light Arrows Scene Done') or
+        (bridge == 'vanilla' and 'Defeat Bongo Bongo' and 'Defeat Twinrova') or
         (bridge == 'stones' and has_stones(bridge_stones)) or
         (bridge == 'medallions' and has_medallions(bridge_medallions)) or
         (bridge == 'dungeons' and has_dungeon_rewards(bridge_rewards)) or
@@ -215,8 +215,7 @@
         (bridge == 'hearts' and has_hearts(bridge_hearts)) or
         (bridge == 'triforce' and (Triforce_Piece, bridge_triforce)))",
     "can_trigger_lacs": "(
-        (lacs_condition == 'vanilla' and medallion_gates and Shadow_Medallion and Spirit_Medallion) or
-        (lacs_condition == 'vanilla' and not medallion_gates and 'Shadow Temple Cleared' and 'Spirit Temple Cleared') or
+        (lacs_condition == 'vanilla' and 'Defeat Bongo Bongo' and 'Defeat Twinrova') or
         (lacs_condition == 'stones' and has_stones(lacs_stones)) or
         (lacs_condition == 'medallions' and has_medallions(lacs_medallions)) or
         (lacs_condition == 'dungeons' and has_dungeon_rewards(lacs_rewards)) or

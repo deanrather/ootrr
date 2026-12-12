@@ -70,7 +70,7 @@ fn bridge() -> Vec<Setting> {
             .tag(Tag::Core)
             .tip("What it takes to make the Rainbow Bridge to Ganon's Castle appear.")
             .opt("open", "Always open", "Needs nothing. The bridge appears when you walk up to it as an adult.")
-            .opt("vanilla", "Vanilla", "The Shadow and Spirit Medallions and the Light Arrows are needed."),
+            .opt("vanilla", "Vanilla", "Defeat Bongo Bongo and Twinrova."),
     )
     .opt("random", "Random", "A random requirement other than tokens is chosen.")
     .opt(crate::triforce::BRIDGE_VALUE, "Triforce Pieces", "Collect a set number of Triforce Pieces. Needs Win Condition as Triforce Hunt. Experimental.");

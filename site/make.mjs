@@ -11,6 +11,7 @@ const flag = (k, d) => {
   return i >= 0 ? args[i + 1] : d;
 };
 const wasm = flag("--wasm", join(repo, "target", "wasm32-wasip1", "release", "ootrr.wasm"));
+const devtools_wasm = flag("--devtools-wasm", join(dirname(wasm), "ootrr-devtools.wasm"));
 const out = flag("--out", join(here, "dist"));
 const SOURCE = "https://github.com/ootrando/ootrr";
 const MODS = "/zip/mods";
@@ -104,6 +105,12 @@ edit(join(out, "index.html"), (t) => {
   s = must(s, "<title>OOTRR</title>", '<title>OOTRR Web</title>\n<link rel="icon" href="data:,">');
   return s;
 });
+
+if (existsSync(devtools_wasm)) {
+  cpSync(join(repo, "devtools", "page"), join(out, "devtools"), { recursive: true });
+  cpSync(join(here, "devtools", "api.js"), join(out, "devtools", "api.js"));
+  cpSync(devtools_wasm, join(out, "ootrr-devtools.wasm"));
+}
 
 const left = [];
 for (const f of readdirSync(out, { recursive: true }).filter((x) => /\.(js|html|css)$/.test(x))) {
