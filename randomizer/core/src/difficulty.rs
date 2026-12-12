@@ -308,7 +308,7 @@ impl Opts {
                 if gs.is_empty() {
                     out.push("Enemy kinds: none selected, so enemies keep their original kinds.".to_string());
                 } else {
-                    let labels: Vec<&str> = enemy_data::SOULS.iter().filter(|(id, _)| gs.iter().any(|x| x == id)).map(|(_, label)| *label).collect();
+                    let labels: Vec<&str> = enemy_data::SOULS.iter().filter(|(id, _, _)| gs.iter().any(|x| x == id)).map(|(_, label, _)| *label).collect();
                     out.push(format!("Enemy kinds: only {}.", labels.join(", ")));
                 }
             }
@@ -386,7 +386,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
     let mido_gone: bool = !closed && s.flag(KAKARIKO).unwrap_or(false);
     let mix: swap_mix::Mix = chosen(s.text(RANDOMIZER), bad).map(swap_mix::read).unwrap_or(swap_mix::Mix::Vanilla);
     let groups: Option<Vec<String>> = match s.items(GROUPS) {
-        Ok(xs) if enemy_data::SOULS.iter().all(|(g, _)| xs.iter().any(|x| x == g)) => None,
+        Ok(xs) if enemy_data::SOULS.iter().all(|(g, _, _)| xs.iter().any(|x| x == g)) => None,
         Ok(xs) => Some(xs.to_vec()),
         Err(e) => {
             bad.push(e.to_string());
@@ -933,7 +933,7 @@ mod tests {
     fn the_enemy_groups_setting_defaults_all_ticked_and_round_trips() {
         let mut bad: Vec<String> = Vec::new();
         let def: Settings = Settings::default();
-        assert!(!def.is_enabled(GROUPS));
+        assert!(def.is_enabled(GROUPS));
         let o: Opts = read(&def, &mut bad);
         assert!(bad.is_empty() && o.groups.is_none());
         let mut s: Settings = Settings::default();
@@ -956,8 +956,8 @@ mod tests {
         assert!(o_empty.notes().iter().any(|n| n.contains("none selected")));
         s.set(RANDOMIZER, Value::s("off")).unwrap();
         s.normalize();
-        assert!(!s.is_enabled(GROUPS));
-        assert_eq!(read(&s, &mut bad).groups, None);
+        assert!(s.is_enabled(GROUPS));
+        assert_eq!(read(&s, &mut bad).groups, Some(Vec::new()));
     }
 
     #[test]

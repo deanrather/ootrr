@@ -1333,7 +1333,7 @@ mod tests {
         let d: &Data = data();
         let all: Vec<&Kind> = eligible_kinds(d, None);
         assert_eq!(all.len(), d.placeable().len());
-        let every: Vec<String> = ed::SOULS.iter().map(|(s, _)| s.to_string()).collect();
+        let every: Vec<String> = ed::SOULS.iter().map(|(s, _, _)| s.to_string()).collect();
         assert_eq!(eligible_kinds(d, Some(&every)).len(), all.len());
         let one: Vec<String> = vec!["keese".to_string(), "stalchild".to_string(), "scrub".to_string()];
         let kept: Vec<&Kind> = eligible_kinds(d, Some(&one));
@@ -1381,7 +1381,7 @@ mod tests {
     #[test]
     fn default_all_souls_enabled_matches_unrestricted_byte_for_byte() {
         let d: &Data = data();
-        let every: Vec<String> = ed::SOULS.iter().map(|(s, _)| s.to_string()).collect();
+        let every: Vec<String> = ed::SOULS.iter().map(|(s, _, _)| s.to_string()).collect();
         let f_none: Fits = fits_of_souls(d, None);
         let f_all: Fits = fits_of_souls(d, Some(&every));
         for mix in DRAWN {

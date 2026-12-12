@@ -125,47 +125,49 @@ pub const SCOPES: &[(&str, Scope)] = &[
     ("gold_skulltula", Scope::GoldSkulltula),
     ("dream_world", Scope::DreamWorld),
 ];
-pub const SOULS: &[(&str, &str)] = &[
-    ("anubis", "Anubis"),
-    ("armos", "Armos"),
-    ("beamos", "Beamos"),
-    ("biri", "Biris and Baris"),
-    ("bubble", "Bubbles"),
-    ("dark_link", "Dark Link"),
-    ("dead_hand", "Dead Hands"),
-    ("deku_baba", "Deku Babas"),
-    ("dinolfos", "Dinolfos"),
-    ("dodongo", "Dodongos"),
-    ("flare_dancer", "Flare Dancers"),
-    ("floormaster", "Floormasters"),
-    ("freezard", "Freezards"),
-    ("gerudo", "Gerudo Fighters"),
-    ("gohma_larvae", "Gohma Larvae"),
-    ("guay", "Guays"),
-    ("iron_knuckle", "Iron Knuckles"),
-    ("keese", "Keese"),
-    ("leever", "Leevers"),
-    ("like_like", "Like Likes"),
-    ("lizalfos", "Lizalfos"),
-    ("scrub", "Mad Scrubs"),
-    ("moblin", "Moblins"),
-    ("octorok", "Octoroks"),
-    ("peahat", "Peahats"),
-    ("poe", "Poes"),
-    ("redead", "ReDeads and Gibdos"),
-    ("shabom", "Shaboms"),
-    ("shell_blade", "Shell Blades"),
-    ("skull_kid", "Skull Kids"),
-    ("skulltula", "Skulltulas"),
-    ("spike", "Spikes"),
-    ("stalchild", "Stalchildren"),
-    ("stalfos", "Stalfos"),
-    ("stinger", "Stingers"),
-    ("tailpasaran", "Tailpasarans"),
-    ("tektite", "Tektites"),
-    ("torch_slug", "Torch Slugs"),
-    ("wallmaster", "Wallmasters"),
-    ("wolfos", "Wolfos"),
+pub const OTHER_SOUL: &str = "other";
+pub const SOULS: &[(&str, &str, &str)] = &[
+    ("anubis", "Anubis", "Anubis"),
+    ("armos", "Armos", "Armos"),
+    ("beamos", "Beamos", "Beamos, Long-Range Beamos"),
+    ("biri", "Biris and Baris", "Bari, Biri"),
+    ("bubble", "Bubbles", "Blue Bubble, Green Bubble, Big Green Bubble, Red Bubble, White Bubble"),
+    ("dark_link", "Dark Link", "Dark Link"),
+    ("dead_hand", "Dead Hands", "Dead Hand"),
+    ("deku_baba", "Deku Babas", "Deku Baba, Withered Deku Baba"),
+    ("dinolfos", "Dinolfos", "Dinolfos"),
+    ("dodongo", "Dodongos", "Baby Dodongo, Dodongo"),
+    ("flare_dancer", "Flare Dancers", "Flare Dancer"),
+    ("floormaster", "Floormasters", "Floormaster, Invisible Floormaster, Mini Floormaster"),
+    ("freezard", "Freezards", "Freezard, Stationary Freezard"),
+    ("gerudo", "Gerudo Fighters", "Gerudo Fighter"),
+    ("gohma_larvae", "Gohma Larvae", "Gohma Egg, Gohma Larva"),
+    ("guay", "Guays", "Guay, Flock Guay, Boss Guay"),
+    ("iron_knuckle", "Iron Knuckles", "Black Iron Knuckle, Silver Iron Knuckle, White Iron Knuckle"),
+    ("keese", "Keese", "Keese, Fire Keese, Ice Keese, Invisible Keese"),
+    ("leever", "Leevers", "Leever, Big Leever"),
+    ("like_like", "Like Likes", "Like Like"),
+    ("lizalfos", "Lizalfos", "Lizalfos, Miniboss Lizalfos"),
+    ("scrub", "Mad Scrubs", "Mad Scrub"),
+    ("moblin", "Moblins", "Club Moblin, Spear Moblin"),
+    ("octorok", "Octoroks", "Octorok, Big Octo"),
+    ("peahat", "Peahats", "Peahat, Flying Peahat, Peahat Larva"),
+    ("poe", "Poes", "Poe, Blue Poe, Fire Poe, Green Poe, Red Poe, Meg, Sharp, Flat"),
+    ("redead", "ReDeads and Gibdos", "ReDead, Gibdo"),
+    ("shabom", "Shaboms", "Shabom"),
+    ("shell_blade", "Shell Blades", "Shell Blade"),
+    ("skull_kid", "Skull Kids", "Skull Kid"),
+    ("skulltula", "Skulltulas", "Skulltula, Invisible Skulltula, Skullwalltula"),
+    ("spike", "Spikes", "Spike"),
+    ("stalchild", "Stalchildren", "Stalchild, Big Stalchild"),
+    ("stalfos", "Stalfos", "Stalfos, Child Stalfos, Weak Stalfos"),
+    ("stinger", "Stingers", "Stinger, Underwater Stinger"),
+    ("tailpasaran", "Tailpasarans", "Tailpasaran"),
+    ("tektite", "Tektites", "Blue Tektite, Red Tektite"),
+    ("torch_slug", "Torch Slugs", "Torch Slug"),
+    ("wallmaster", "Wallmasters", "Wallmaster"),
+    ("wolfos", "Wolfos", "Wolfos, White Wolfos"),
+    (OTHER_SOUL, "Other", "Any other enemy not in the families above"),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -239,7 +241,12 @@ pub struct Kind {
 
 impl Kind {
     pub fn filter_key(&self) -> &str {
-        self.soul.as_deref().unwrap_or(&self.family)
+        let raw: &str = self.soul.as_deref().unwrap_or(&self.family);
+        if SOULS.iter().any(|(k, _, _)| *k != OTHER_SOUL && k.eq_ignore_ascii_case(raw)) {
+            raw
+        } else {
+            OTHER_SOUL
+        }
     }
 
     pub fn is_miniboss(&self) -> bool {
@@ -523,7 +530,7 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
         kind_type: must(j, w, "type", word(KIND_TYPES), "ordinary, miniboss, boss, mimic or other")?,
         base: maybe(j, w, "base", text, "text")?,
         family: must(j, w, "family", text, "text")?,
-        soul: maybe(j, w, "soul", |v: &J| text(v).filter(|s| SOULS.iter().any(|(k, _)| k.eq_ignore_ascii_case(s))), "a known enemy soul or null")?,
+        soul: maybe(j, w, "soul", |v: &J| text(v).filter(|s| SOULS.iter().any(|(k, _, _)| *k != OTHER_SOUL && k.eq_ignore_ascii_case(s))), "a known enemy soul or null")?,
         can_kill: maybe(j, w, "can_kill", text, "text")?,
         dies_by: dies(j, w)?,
         dies_by_combo: if j.get("dies_by_combo").is_some() { must(j, w, "dies_by_combo", combos, "a list of pairs of two different weapon names")? } else { Vec::new() },
@@ -967,8 +974,12 @@ mod tests {
         let base: Data = Data::parse(&one_kind("true"), "[]", "{}").unwrap();
         let bk: &Kind = base.kind("Enemy_K").unwrap();
         assert_eq!(bk.soul, None);
-        assert_eq!(bk.filter_key(), "K");
-        for (s, _) in SOULS {
+        assert_eq!(bk.filter_key(), OTHER_SOUL);
+        for (s, _, tip) in SOULS {
+            assert!(!tip.is_empty(), "soul {s} has empty tip");
+            if *s == OTHER_SOUL {
+                continue;
+            }
             let k: String = one_kind("true").replace(r#""soul": null"#, &format!(r#""soul": "{s}""#));
             let parsed_d: Data = Data::parse(&k, "[]", "{}").unwrap();
             let pk: &Kind = parsed_d.kind("Enemy_K").unwrap();
@@ -979,12 +990,15 @@ mod tests {
         let err: String = Data::parse(&bad_k, "[]", "{}").unwrap_err().to_string();
         assert!(err.contains("soul"), "{err}");
         let d: &Data = data().unwrap();
-        assert_eq!(SOULS.len(), 40);
+        assert_eq!(SOULS.len(), 41);
         for k in d.placeable() {
             let fk: &str = k.filter_key();
-            assert!(SOULS.iter().any(|(s, _)| s.eq_ignore_ascii_case(fk)), "{} has unknown filter_key {fk}", k.id);
+            assert!(SOULS.iter().any(|(s, _, _)| s.eq_ignore_ascii_case(fk)), "{} has unknown filter_key {fk}", k.id);
         }
-        for (s, _) in SOULS {
+        for (s, _, _) in SOULS {
+            if *s == OTHER_SOUL {
+                continue;
+            }
             assert!(d.kinds.values().any(|k| k.filter_key().eq_ignore_ascii_case(s)), "soul {s} has no kind in enemy_kinds.json");
         }
     }

@@ -889,6 +889,7 @@ pub const MENU: &[Page] = &[
         sections: &[
             sec("Enemy strength", &["enemy_health", "enemy_damage", "enemy_speed", "enemy_regen", "enemies_respawn_sooner"]),
             sec("Enemy behavior", &["enemy_backup", "more_enemies", "enemy_randomizer", crate::difficulty::MINIBOSSES_ANYWHERE, "enemy_sizes", "enemy_sizes_health", "enemy_gates", "volvagia_roams"]),
+            sec("Enemy kinds", &["enemy_groups"]),
             sec("Player", &["damage_taken", "no_z_targeting", "lose_heart_on_death", "random_fuses"]),
             sec("Environment", &["cucco_revenge", "fireball_storms", "shorter_timers"]),
             sec("Drops and healing", &["no_heart_drops", "no_ammo_drops", "no_gossip_fairies", "no_bottles_in_combat", "no_dupe_items", "fairy_helps_enemies"]),
@@ -899,7 +900,6 @@ pub const MENU: &[Page] = &[
     Page { id: "cosmetics", label: "Cosmetics", heading: GAMEPLAY, sections: &[sec("Looks", &["mega_like_likes"])] },
     Page { id: "seasonal", label: "Seasonal", heading: GAMEPLAY, sections: &[sec("Winter", &[crate::winter::SETTING])] },
     Page { id: "grottos", label: "Grotto Shuffle", heading: IN_DEV, sections: &[sec("Grotto Shuffle", &[crate::grotto_shuffle::SETTING])] },
-    Page { id: "enemy_kinds", label: "Enemy Kinds", heading: IN_DEV, sections: &[sec("Enemy kinds", &["enemy_groups"])] },
     Page { id: "debug", label: "Debug", heading: DEBUG, sections: &[sec("Debug", &["debug_location_names", crate::difficulty::ONE_HIT]), sec("Spawn enemies", &["enemy_spawn_combo"])] },
 ];
 pub fn problems(sch: &Schema) -> Vec<String> {
@@ -1125,9 +1125,9 @@ mod tests {
     }
 
     #[test]
-    fn former_in_dev_settings_have_their_homes_and_in_dev_lists_only_grotto_and_enemy_kinds() {
+    fn former_in_dev_settings_have_their_homes_and_in_dev_lists_only_grottos() {
         let in_dev: Vec<&str> = MENU.iter().filter(|p| p.heading == IN_DEV).map(|p| p.id).collect();
-        assert_eq!(in_dev, vec!["grottos", "enemy_kinds"]);
+        assert_eq!(in_dev, vec!["grottos"]);
         for (id, page) in [
             ("starting_age", "world"),
             (crate::spawn::SETTING, "world"),
