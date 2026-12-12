@@ -249,7 +249,7 @@ function check_row(s, v, val) {
   const box = h("input", { type: "checkbox", id: `c_${s.id}` });
   box.onchange = () => ctx.set(s.id, val(box.checked ? on.ours : off.ours));
   const why = h("div", { class: "why" });
-  const el = h("div", { class: "w", "data-id": s.id }, h("div", { class: "wl" }, h("label", { class: "chk", for: `c_${s.id}` }, box, h("span", null, v.label)), tip_of(v.label, v.tip)), why);
+  const el = h("div", { class: "w", "data-id": s.id }, h("div", { class: "wl" }, h("label", { class: "chk", for: `c_${s.id}` }, box, h("span", null, v.label)), tip_of(v.label, v.tip, s.score_badge)), why);
   return {
     s,
     el,
@@ -305,7 +305,7 @@ function steps_row(s, v, val) {
     if (p) ctx.set(s.id, p.v);
   };
   const why = h("div", { class: "why" });
-  const el = h("div", { class: "w", "data-id": s.id }, h("div", { class: "wl" }, h("label", { for: `c_${s.id}` }, v.label, ": ", shown), tip_of(v.label, v.tip)), h("div", { class: "sl" }, less, range, more), why);
+  const el = h("div", { class: "w", "data-id": s.id }, h("div", { class: "wl" }, h("label", { for: `c_${s.id}` }, v.label, ": ", shown), tip_of(v.label, v.tip, s.score_badge)), h("div", { class: "sl" }, less, range, more), why);
   return {
     s,
     el,
@@ -338,8 +338,8 @@ function number_row(s, v) {
   return r;
 }
 
-function tip_of(label, tip) {
-  return tip ? tip_button(label, () => [h("div", { class: "tiptext" }, tip)]) : null;
+function tip_of(label, tip, badge) {
+  return tip ? tip_button(label, () => [h("div", { class: "tiptext" }, tip)], badge) : null;
 }
 
 function stub_row(it) {

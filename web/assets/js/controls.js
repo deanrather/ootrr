@@ -255,7 +255,7 @@ export function make_row(schema, s, ctx, opts = {}) {
   const rst = h("button", { type: "button", class: "dot", title: "Changed from default. Click to reset.", "aria-label": `Reset ${s.label} to default`, hidden: true }, reset_icon());
   rst.onclick = () => ctx.set(s.id, clone(s.default));
   const why = h("div", { class: "why" });
-  const head = h("div", { class: "wl" }, c.label, tip_button(s.label, tip_content(s, () => vals)), rst);
+  const head = h("div", { class: "wl" }, c.label, tip_button(s.label, tip_content(s, () => vals), s.score_badge), rst);
   const top = c.after ? h("div", { class: "cbar" }, head, c.after) : head;
   const el = h("div", { class: "w", "data-id": s.id }, top, c.body, why, opts.note ? h("div", { class: "hitnote" }, opts.note) : null);
   return {

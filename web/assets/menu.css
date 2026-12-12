@@ -271,6 +271,12 @@ html[data-theme="hyrule"] body {
 .tip dl { margin: 8px 0 0; display: grid; gap: 3px; }
 .tip dt { font-weight: 600; }
 .tip dd { margin: 0 0 4px; color: var(--m-muted); }
+.tip-scores { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 5px; margin: 0 0 6px; }
+.tip-score-pill { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border: 1px solid var(--m-line); border-radius: var(--m-r);
+  font: 600 11px/1.35 var(--m-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tip-score-pill svg { flex: none; width: 12px; height: 12px; }
+.tip-score-entropy { background: var(--info-bg); color: var(--info); border-color: var(--info); }
+.tip-score-heat { background: var(--err-bg); color: var(--err); border-color: var(--err); }
 
 html[data-theme="hyrule"] .mtop { border-bottom: 2px solid #8a6d22; }
 html[data-theme="hyrule"] .mbrand { color: #d4a83a; letter-spacing: 0.2em; text-shadow: 0 0 16px rgba(212, 168, 58, 0.45); }
@@ -347,8 +353,12 @@ html[data-theme="hyrule"] .app .score-badge.heat:hover:not(:disabled) { border-c
 .score-table th, .score-table td { border-bottom: 1px solid var(--m-line); padding: 7px 10px; }
 .score-table th:last-child, .score-table td:last-child { text-align: right; white-space: nowrap; }
 .score-table tr:last-child td { border-bottom: none; }
+.score-tiers { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-top: 6px; }
+.score-tier-box h4 { margin: 0; font-size: 11.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--m-head); }
+.score-tier-box .score-table td:last-child { text-align: right; }
 html[data-theme="hyrule"] .mmain .score-card,
 html[data-theme="hyrule"] .mmain .score-explainer { background: var(--m-panel); border: 1px solid var(--m-line); }
 html[data-theme="hyrule"] .score-card h3,
 html[data-theme="hyrule"] .score-explainer h3 { color: var(--m-accent); }
 html[data-theme="hyrule"] .score-table th { color: var(--m-accent); font-family: var(--m-display); }
+html[data-theme="hyrule"] .score-tier-box h4 { color: var(--m-accent); }

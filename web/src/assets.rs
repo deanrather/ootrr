@@ -379,12 +379,17 @@ assert.equal(count_text([0, 1, 2, 3]), " (0, 1, 2, or 3)");
         let dir: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr_scores_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        for p in ["/js/dom.js", "/js/scores.js"] {
+        for p in ["/js/dom.js", "/js/scores.js", "/js/tooltip.js"] {
             let name: &str = p.rsplit('/').next().unwrap();
             std::fs::write(dir.join(name), get(p).unwrap().1).unwrap();
         }
-        let script: &str = r#"
+        let script: &str = r##"
 import assert from "node:assert";
+class MockClassList {
+  constructor(node) { this.node = node; this.set = new Set(); }
+  toggle(name, on) { if (on) this.set.add(name); else this.set.delete(name); }
+  contains(name) { return this.set.has(name); }
+}
 class MockNode {
   constructor(tag, ns) {
     this.tag = tag;
@@ -394,28 +399,58 @@ class MockNode {
     this.listeners = {};
     this.hidden = false;
     this.className = "";
+    this.style = {};
+    this.offsetWidth = 200;
+    this.offsetHeight = 80;
+    this.classList = new MockClassList(this);
   }
   setAttribute(k, v) { this.attrs[k] = String(v); }
+  removeAttribute(k) { delete this.attrs[k]; }
   addEventListener(ev, fn) { (this.listeners[ev] ||= []).push(fn); }
   append(...kids) { this.children.push(...kids); }
+  replaceChildren(...kids) { this.children = [...kids]; }
+  querySelector() { return null; }
+  getBoundingClientRect() { return { left: 20, top: 20, bottom: 40, right: 40 }; }
   click() { for (const fn of this.listeners.click || []) fn(); }
+  findAll(pred, out = []) {
+    if (pred(this)) out.push(this);
+    for (const c of this.children) if (c instanceof MockNode) c.findAll(pred, out);
+    return out;
+  }
   text() {
     return this.children.map((c) => (c instanceof MockNode ? c.text() : c.data)).join("");
   }
 }
 class TextNode { constructor(d) { this.data = d; } }
+const tip_box = new MockNode("div");
+tip_box.attrs.id = "tip";
+tip_box.hidden = true;
 globalThis.Node = MockNode;
+globalThis.window = { innerWidth: 1200, innerHeight: 800, addEventListener() {} };
 globalThis.document = {
   createElement: (tag) => new MockNode(tag),
   createElementNS: (ns, tag) => new MockNode(tag, ns),
   createTextNode: (d) => new TextNode(String(d)),
+  querySelector: (sel) => (sel === "#tip" ? tip_box : null),
+  querySelectorAll: () => [],
+  addEventListener() {},
 };
-const { score_badges, scores_page, skull_svg, dice_svg } = await import("./scores.js");
-assert.equal(skull_svg().ns, "http://www.w3.org/2000/svg");
-assert.equal(dice_svg().ns, "http://www.w3.org/2000/svg");
+const { score_badges, scores_page, skull_svg, dice_svg, diceIcon, skullIcon } = await import("./scores.js");
+const { tip_button, hide } = await import("./tooltip.js");
+const skull = skull_svg(16);
+const dice = dice_svg(16);
+assert.equal(skull.ns, "http://www.w3.org/2000/svg");
+assert.equal(dice.ns, "http://www.w3.org/2000/svg");
+assert.equal(skull.attrs.viewBox, "0 0 24 24");
+assert.equal(dice.attrs.viewBox, "0 0 24 24");
+assert.ok(skull.children.length >= 6);
+assert.ok(dice.children.length >= 10);
+assert.equal(diceIcon, dice_svg);
+assert.equal(skullIcon, skull_svg);
+
 const ent = {
   total: 49,
-  tier: "Standard",
+  tier: "Spicy",
   categories: [
     { id: "pool", label: "Pool & Checks", points: 20 },
     { id: "keys", label: "Keys & Routing", points: 5 },
@@ -423,7 +458,7 @@ const ent = {
     { id: "gating", label: "Gating & Loadout", points: 15 },
     { id: "goals_info", label: "Goals & Scouting", points: 9 },
   ],
-  factors: [{ id: "shuffle_chests", label: "Chest shuffle", category: "pool", tenths: 130 }],
+  factors: [{ id: "shuffle_chests", label: "Chest shuffle", category: "pool", points: 13, tenths: 130 }],
   unsupported: [],
 };
 let opened = 0;
@@ -434,7 +469,7 @@ assert.ok(zero_badges.children[0].text().includes("Entropy 49"));
 zero_badges.children[0].click();
 assert.equal(opened, 1);
 
-const active_heat = { total: 12, tier: "Spicy", lines: [{ id: "damage_taken", label: "Damage Link takes", points: 12 }] };
+const active_heat = { total: 12, tier: "Mild", lines: [{ id: "damage_taken", label: "Damage Link takes", points: 12 }, { id: "enemy_health", label: "Enemy health", points: -2 }] };
 const active_badges = score_badges(active_heat, ent, () => opened++);
 assert.equal(active_badges.children[1].hidden, false);
 assert.ok(active_badges.children[1].text().includes("Heat 12"));
@@ -448,12 +483,87 @@ assert.ok(all_text.includes("Back to settings"));
 assert.ok(all_text.includes("Chest shuffle"));
 assert.ok(all_text.includes("Damage Link takes"));
 assert.ok(all_text.includes("+13"));
+assert.ok(all_text.includes("-2"));
+for (const word of ["0\u2013100", "Default", "Mild", "Standard", "Spicy", "Chaos", "Maximum", "Vanilla", "Brutal", "Nightmare", "Inferno"]) {
+  assert.ok(all_text.includes(word), `missing ${word}`);
+}
 page.children[0].children[1].click();
 assert.equal(backed, 1);
 
 const zero_page = scores_page({ total: 0, tier: "Vanilla", lines: [] }, ent, () => {});
 assert.ok(zero_page.text().includes("Heat is 0 (Vanilla)"));
-"#;
+
+function cls_of(n) {
+  return `${n.className || ""} ${n.attrs.class || ""}`;
+}
+
+function open_tip(label, badge) {
+  hide();
+  const btn = tip_button(label, () => [document.createElement("div")], badge);
+  btn.click();
+  return tip_box.findAll((n) => cls_of(n).includes("tip-score-pill"));
+}
+
+const toggle_pills = open_tip("No heart drops", {
+  entropy_min: 0, entropy_max: 0, heat_min: 0, heat_max: 5,
+  is_slider: false, is_toggle: true, active_entropy: 0, active_heat: 5,
+});
+assert.equal(toggle_pills.length, 1);
+assert.ok(cls_of(toggle_pills[0]).includes("tip-score-heat"));
+assert.equal(toggle_pills[0].text(), "+5");
+
+const neg_toggle_pills = open_tip("Easier toggle", {
+  entropy_min: -2, entropy_max: 0, heat_min: 0, heat_max: 0,
+  is_slider: false, is_toggle: true, active_entropy: -2, active_heat: 0,
+});
+assert.equal(neg_toggle_pills.length, 1);
+assert.ok(cls_of(neg_toggle_pills[0]).includes("tip-score-entropy"));
+assert.equal(neg_toggle_pills[0].text(), "-2");
+
+const slider_pills = open_tip("Enemy health", {
+  entropy_min: 0, entropy_max: 0, heat_min: -10, heat_max: 10,
+  is_slider: true, is_toggle: false, active_entropy: 0, active_heat: 0,
+});
+assert.equal(slider_pills.length, 1);
+assert.ok(cls_of(slider_pills[0]).includes("tip-score-heat"));
+assert.equal(slider_pills[0].text(), "-10 \u2013 +10");
+
+const choice_pills = open_tip("Bridge", {
+  entropy_min: -2, entropy_max: 6, heat_min: 0, heat_max: 0,
+  is_slider: false, is_toggle: false, active_entropy: 0, active_heat: 0,
+});
+assert.equal(choice_pills.length, 1);
+assert.ok(cls_of(choice_pills[0]).includes("tip-score-entropy"));
+assert.equal(choice_pills[0].text(), "-2 \u2013 +6");
+
+const single_choice_pills = open_tip("Single delta", {
+  entropy_min: 3, entropy_max: 3, heat_min: 0, heat_max: 0,
+  is_slider: false, is_toggle: false, active_entropy: 0, active_heat: 0,
+});
+assert.equal(single_choice_pills.length, 1);
+assert.equal(single_choice_pills[0].text(), "+3");
+
+const dual_pills = open_tip("Ice traps", {
+  entropy_min: 0, entropy_max: 4, heat_min: -1, heat_max: 8,
+  is_slider: false, is_toggle: false, active_entropy: 0, active_heat: 0,
+});
+assert.equal(dual_pills.length, 2);
+assert.ok(cls_of(dual_pills[0]).includes("tip-score-entropy"));
+assert.equal(dual_pills[0].text(), "0 \u2013 +4");
+assert.ok(cls_of(dual_pills[1]).includes("tip-score-heat"));
+assert.equal(dual_pills[1].text(), "-1 \u2013 +8");
+
+const zero_pills = open_tip("Cosmetic", {
+  entropy_min: 0, entropy_max: 0, heat_min: 0, heat_max: 0,
+  is_slider: false, is_toggle: false, active_entropy: 0, active_heat: 0,
+});
+assert.equal(zero_pills.length, 0);
+assert.equal(tip_box.findAll((n) => cls_of(n).includes("tip-scores")).length, 0);
+
+const none_pills = open_tip("No badge", null);
+assert.equal(none_pills.length, 0);
+assert.equal(tip_box.findAll((n) => cls_of(n).includes("tip-scores")).length, 0);
+"##;
         std::fs::write(dir.join("run.mjs"), script).unwrap();
         let o: std::process::Output = std::process::Command::new("node").arg(dir.join("run.mjs")).output().unwrap();
         assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
