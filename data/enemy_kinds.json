@@ -1805,12 +1805,22 @@
     "dies_by_boomerang": false,
     "dies_by_stick": null,
     "dies_by_slingshot": false,
-    "dies_by_hammer": true,
+    "dies_by_hammer": false,
     "dies_by_dins_fire": null,
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
     "dies_by_fire_arrows": null,
+    "dies_by_combo": [
+      [
+        "bomb",
+        "sword"
+      ],
+      [
+        "hammer",
+        "sword"
+      ]
+    ],
     "movement": null,
     "anchors": [
       "floor"
@@ -8404,16 +8414,26 @@
     "soul": "Flare_Dancer",
     "can_kill": "can_kill_flare_dancer",
     "dies_by_sword": false,
-    "dies_by_bomb": true,
+    "dies_by_bomb": false,
     "dies_by_boomerang": false,
     "dies_by_stick": null,
     "dies_by_slingshot": false,
-    "dies_by_hammer": true,
+    "dies_by_hammer": false,
     "dies_by_dins_fire": null,
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
     "dies_by_fire_arrows": null,
+    "dies_by_combo": [
+      [
+        "bomb",
+        "sword"
+      ],
+      [
+        "hammer",
+        "sword"
+      ]
+    ],
     "movement": null,
     "anchors": [
       "floor"

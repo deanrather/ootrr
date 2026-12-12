@@ -574,7 +574,7 @@ mod tests {
             let told: GenOpts = GenOpts { spoiler: true, ..GenOpts::default() };
             let g: Generated = generate_data(&d, &with, &seed, &told).unwrap_or_else(|e| panic!("{} {seed}: {e}", p.id));
             assert!(!g.spheres.is_empty(), "{} {seed}: no playthrough", p.id);
-            let picks: Vec<Pk> = plan::plan(&seed, Mx::PureRandom, ed, &[]).unwrap();
+            let picks: Vec<Pk> = crate::difficulty::picks(&plan_s.difficulty, &seed, &[]).unwrap();
             rooms += terms(&picks, ed).unwrap().len();
             let won = |patched: bool| -> bool {
                 let own: Option<crate::slice::data::Data> = crate::slice::generate::seed_data(&d, &plan_s, None).unwrap();
