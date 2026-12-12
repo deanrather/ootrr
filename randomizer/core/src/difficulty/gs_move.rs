@@ -71,6 +71,7 @@ pub const BOX_BIG: &str = "Obj_BrokenBox_A_01";
 pub const BOX_SMALL: &str = "Obj_BrokenBox_A_06";
 pub const TREE_LOGIC: &str = "Logic/Module/Gimmick_SwayingTree_Skulltula_Gold_00/Gimmick_SwayingTree_Skulltula_Gold_00_8dca.logic.module.ain";
 pub const TREE_PREFIX: &str = "Logic/Module/Gimmick_SwayingTree_Skulltula_Gold_";
+pub const NIGHT_PREFIX: &str = "Logic/Module/Gimmick_Nighttime_Skulltula_Gold_Appear";
 pub const TREE_ACTOR: &str = "Obj_Tree_A_01";
 pub const TREE_DROP_Y: f32 = 7.683744;
 pub const GS_POP: &str = "Enemy_Skulltula_Gold_AppearPopOut";
@@ -746,6 +747,10 @@ fn is_container_logic(logic: &str) -> bool {
     logic.starts_with(BOX_PREFIX) || logic.starts_with(TREE_PREFIX)
 }
 
+fn is_nighttime_logic(logic: &str) -> bool {
+    logic.starts_with(NIGHT_PREFIX)
+}
+
 fn group_has(g: &Node, h: u64) -> bool {
     g.get("References").and_then(|r| r.as_arr()).unwrap_or(&[]).iter().any(|r| r.get("Reference") == Some(&Node::U64(h)))
 }
@@ -994,6 +999,15 @@ fn detach_container(y: &mut Byml, gs_hash: u64) -> bool {
     detached
 }
 
+fn detach_nighttime(y: &mut Byml, gs_hash: u64) {
+    if let Some(groups) = y.root.get_mut("AiGroups").and_then(|a| a.as_arr_mut()) {
+        groups.retain(|g| {
+            let logic: &str = g.get("Logic").and_then(|v| v.as_str()).unwrap_or("");
+            !(is_nighttime_logic(logic) && group_has(g, gs_hash))
+        });
+    }
+}
+
 fn actors_of(y: &Byml) -> &[Node] {
     y.root.get(ACTORS).and_then(|a| a.as_arr()).unwrap_or(&[])
 }
@@ -1074,6 +1088,7 @@ pub fn vacate(y: &mut Byml, v: &Vanilla, file: &str, raw: &[u8]) -> Res<Option<N
         return Ok(Some(node));
     }
     let held: bool = detach_container(y, v.hash);
+    detach_nighttime(y, v.hash);
     if bound(y, v.hash) {
         stand_in(y, v.hash, file, raw)?;
         return Ok(Some(node));
@@ -2520,6 +2535,84 @@ mod tests {
         assert_eq!(acts(&y).len(), acts(&was).len(), "{}: one actor for one", soil.name);
         assert_eq!(by_kind(&y, DECOY).len(), by_kind(&was, DECOY).len() + 1);
         assert!(!refs_of(&y).contains(&soil.hash));
+        assert!(Byml::parse(&y.write().unwrap()).is_ok());
+    }
+
+    #[test]
+    fn nighttime_aigroup_detaches_without_a_stand_in_and_respects_decoy_here() {
+        let night_logic: &str = "Logic/Module/Gimmick_Nighttime_Skulltula_Gold_Appear/Gimmick_Nighttime_Skulltula_Gold_Appear_05a9.logic.module.ain";
+        for (file, decoys) in [(KF, 0usize), (DC, 1usize)] {
+            let mut y: Byml = map();
+            acts_mut(&mut y).push(actor(WEB, 90, [1.0, 2.1, 3.1], [FRAC_PI_2, 0.0, 0.0]));
+            y.root.set("AiGroups", Node::Arr(vec![group(5001, night_logic, &[77, 90])]));
+            assert!(bound(&y, 77));
+            let n: Node = vacate(&mut y, &old(77, None), file, RAW).unwrap().unwrap();
+            assert_eq!(hash_of(&n), Some(77));
+            assert!(by_hash(&y, 77).is_none());
+            assert!(by_hash(&y, 90).is_none());
+            assert!(groups_of(&y).is_empty());
+            assert_eq!(by_kind(&y, DECOY).len(), decoys);
+        }
+    }
+
+    #[test]
+    fn vacating_kf_know_it_all_house_detaches_nighttime_group_and_drops_web() {
+        let Some(mut rf) = game() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let rows: Vec<Vanilla> = vanilla().unwrap();
+        let kf: &Vanilla = rows.iter().find(|r| r.name == "KF GS Know It All House").unwrap();
+        let homes: BM<u64, Vec<String>> = homes_of(&mut rf, &none, &[kf.hash]).unwrap();
+        let f: &str = &homes[&kf.hash][0];
+        assert!(f.ends_with("KokiriForest_Child_Static.bcett.byml.zs"), "{f}");
+        let was: Byml = rf.read_byml(f).unwrap();
+        assert!(bound(&was, kf.hash));
+        let had_night: bool = groups_of(&was).iter().any(|g| {
+            let logic: &str = g.get("Logic").and_then(|v| v.as_str()).unwrap_or("");
+            is_nighttime_logic(logic) && group_has(g, kf.hash)
+        });
+        assert!(had_night, "expected nighttime AiGroup for {}", kf.name);
+        let at: [f32; 3] = vec3(by_hash(&was, kf.hash).unwrap(), "Translate").unwrap();
+        let web_hash: u64 = by_kind(&was, WEB)
+            .into_iter()
+            .find(|a| vec3(a, "Translate").is_some_and(|p| dist(p, at) <= WEB_REACH))
+            .and_then(hash_of)
+            .unwrap();
+        let mut y: Byml = was.clone();
+        let raw: Vec<u8> = was.write().unwrap();
+        let node: Node = vacate(&mut y, kf, f, &raw).unwrap().unwrap();
+        assert_eq!(hash_of(&node), Some(kf.hash));
+        assert!(by_hash(&y, kf.hash).is_none());
+        assert_eq!(groups_of(&y).len(), groups_of(&was).len() - 1);
+        assert!(!bound(&y, kf.hash));
+        for g in y.root.get("AiGroups").and_then(|a| a.as_arr()).unwrap_or(&[]) {
+            for r in g.get("References").and_then(|a| a.as_arr()).unwrap_or(&[]) {
+                assert_ne!(r.get("Reference"), Some(&Node::U64(kf.hash)));
+                assert_ne!(r.get("Path"), Some(&Node::U64(kf.hash)));
+                assert_ne!(r.get("Reference"), Some(&Node::U64(web_hash)));
+                assert_ne!(r.get("Path"), Some(&Node::U64(web_hash)));
+            }
+        }
+        for a in acts(&y) {
+            for l in a.get("Links").and_then(|x| x.as_arr()).unwrap_or(&[]) {
+                assert_ne!(l.get("Src"), Some(&Node::U64(kf.hash)));
+                assert_ne!(l.get("Dst"), Some(&Node::U64(kf.hash)));
+                assert_ne!(l.get("Src"), Some(&Node::U64(web_hash)));
+                assert_ne!(l.get("Dst"), Some(&Node::U64(web_hash)));
+            }
+        }
+        for k in GROUPS {
+            for g in y.root.get(k).and_then(|a| a.as_arr()).unwrap_or(&[]) {
+                for x in g.as_arr().unwrap_or(&[]) {
+                    assert_ne!(x, &Node::U64(kf.hash));
+                    assert_ne!(x, &Node::U64(web_hash));
+                }
+            }
+        }
+        assert!(by_kind(&y, DECOY).is_empty(), "peaceful Kokiri Forest must get no decoy");
+        assert!(by_hash(&y, web_hash).is_none(), "daytime spiderweb must be dropped");
+        assert_eq!(by_kind(&y, WEB).len(), by_kind(&was, WEB).len() - 1);
         assert!(Byml::parse(&y.write().unwrap()).is_ok());
     }
 }
