@@ -117,6 +117,10 @@ function badge_text(badge, kind) {
   const lo = Number(kind === "entropy" ? badge.entropy_min : badge.heat_min) || 0;
   const hi = Number(kind === "entropy" ? badge.entropy_max : badge.heat_max) || 0;
   if (lo === 0 && hi === 0) return "";
+  if (badge.is_list) {
+    const v = lo !== 0 ? lo : hi;
+    return `${format_signed(v)} / item`;
+  }
   if (lo === hi) return format_signed(lo);
   return `${format_signed(lo)} \u2013 ${format_signed(hi)}`;
 }

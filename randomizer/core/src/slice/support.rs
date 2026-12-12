@@ -439,10 +439,15 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let trials: crate::ganon_trials::Trials = crate::ganon_trials::read(s, &mut bad);
     let difficulty: crate::difficulty::Opts = crate::difficulty::read(s, &mut bad);
     let heat: crate::heat::Opts = crate::heat::Opts::read(s)?;
-    let heat_calc: crate::heat::calc::HeatScore = crate::heat::calc::score(s)?;
-    let entropy_calc: crate::entropy::EntropyScore = crate::entropy::score(s);
-    let heat_score: u32 = heat_calc.total;
-    let entropy_score: u32 = entropy_calc.total;
+    let heat_scores: Option<(crate::heat::calc::HeatScore, crate::entropy::EntropyScore)> = if heat.is_on() {
+        Some((crate::heat::calc::score(s)?, crate::entropy::score(s)))
+    } else {
+        None
+    };
+    let (heat_score, entropy_score): (u32, u32) = match &heat_scores {
+        Some((h, e)) => (h.total, e.total),
+        None => (0, 0),
+    };
     if open.fortress == crate::open_world::Fortress::Open {
         crate::start_items::give::add(&mut kit, "gerudo_card");
     }
@@ -609,7 +614,9 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     }
     notes.extend(open.notes()?);
     notes.extend(difficulty.notes());
-    notes.extend(crate::heat::notes(heat, &heat_calc, &entropy_calc));
+    if let Some((h, e)) = &heat_scores {
+        notes.extend(crate::heat::notes(heat, h, e));
+    }
     if bridge {
         notes.push(crate::deku_bridge::NOTE.to_string());
     }

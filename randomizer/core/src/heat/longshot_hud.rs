@@ -86,7 +86,7 @@ function isVisible(mode: "hud" | "always"): boolean {{
   }} catch {{
     return false;
   }}
-  if (!st || st.loading) {{
+  if (!st) {{
     return false;
   }}
   if (st.mode !== "play" && st.mode !== "paused" && st.mode !== "movie") {{

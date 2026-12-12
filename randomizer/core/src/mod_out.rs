@@ -117,19 +117,22 @@ pub fn write_mod_toml_for(root: &P, name: &str, seed: &SeedFile, merged: &Merged
         toml_str(&plain_version(version)),
         toml_str(&fit(&details, 1024))
     );
-    let settings: Settings = seed.settings()?.settings;
-    let opts: heat::Opts = heat::Opts::read(&settings)?;
-    let emit_hud: bool = host == Host::Longshot && opts.is_on();
-    if emit_hud {
-        let h: u32 = heat::calc::score(&settings)?.total;
-        let e: u32 = entropy::score(&settings).total;
-        hud::emit(root, opts.mode, h, e)?;
-        text.push_str(&format!(
-            "api = {}\nruntime = {}\nentry = {}\n",
-            toml_str(hud::API_VERSION),
-            toml_str(hud::RUNTIME),
-            toml_str(hud::ENTRY)
-        ));
+    let mut emit_hud: bool = false;
+    if host == Host::Longshot {
+        let settings: Settings = seed.settings()?.settings;
+        let opts: heat::Opts = heat::Opts::read(&settings)?;
+        if opts.is_on() {
+            let h: u32 = heat::calc::score(&settings)?.total;
+            let e: u32 = entropy::score(&settings).total;
+            hud::emit(root, opts.mode, h, e)?;
+            text.push_str(&format!(
+                "api = {}\nruntime = {}\nentry = {}\n",
+                toml_str(hud::API_VERSION),
+                toml_str(hud::RUNTIME),
+                toml_str(hud::ENTRY)
+            ));
+            emit_hud = true;
+        }
     }
     let mut perms: Vec<&str> = Vec::new();
     let exefs: PB = root.join("exefs");

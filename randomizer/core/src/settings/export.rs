@@ -222,11 +222,24 @@ mod tests {
         assert_eq!(badge.get("heat_max").and_then(Json::as_i64), Some(9));
         assert_eq!(badge.get("is_slider").and_then(Json::as_bool), Some(true));
         assert_eq!(badge.get("is_toggle").and_then(Json::as_bool), Some(false));
+        assert_eq!(badge.get("is_list").and_then(Json::as_bool), Some(false));
 
         let nh: &Json = all.iter().find(|s| s.get("id").and_then(|x| x.as_str()) == Some("no_heart_drops")).unwrap();
         let nb: &Json = nh.get("score_badge").unwrap();
         assert_eq!(nb.get("is_toggle").and_then(Json::as_bool), Some(true));
+        assert_eq!(nb.get("is_list").and_then(Json::as_bool), Some(false));
         assert_eq!(nb.get("active_heat").and_then(Json::as_i64), Some(3));
+
+        let dot: &Json = all.iter().find(|s| s.get("id").and_then(|x| x.as_str()) == Some("door_of_time_song")).unwrap();
+        let db: &Json = dot.get("score_badge").unwrap();
+        assert_eq!(db.get("is_toggle").and_then(Json::as_bool), Some(true));
+        assert_eq!(db.get("active_entropy").and_then(Json::as_i64), Some(-1));
+
+        let si: &Json = all.iter().find(|s| s.get("id").and_then(|x| x.as_str()) == Some("starting_items")).unwrap();
+        let sb: &Json = si.get("score_badge").unwrap();
+        assert_eq!(sb.get("is_list").and_then(Json::as_bool), Some(true));
+        assert_eq!(sb.get("entropy_min").and_then(Json::as_i64), Some(-1));
+        assert_eq!(sb.get("entropy_max").and_then(Json::as_i64), Some(-1));
 
         let hm: &Json = all.iter().find(|s| s.get("id").and_then(|x| x.as_str()) == Some("heat_mode")).unwrap();
         assert!(hm.get("score_badge").is_none());

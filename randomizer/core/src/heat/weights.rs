@@ -96,6 +96,7 @@ pub struct BadgeMeta {
     pub heat_max: i32,
     pub is_slider: bool,
     pub is_toggle: bool,
+    pub is_list: bool,
     pub active_entropy: i32,
     pub active_heat: i32,
 }
@@ -109,6 +110,7 @@ impl BadgeMeta {
             .with("heat_max", J::Int(self.heat_max as i64))
             .with("is_slider", J::Bool(self.is_slider))
             .with("is_toggle", J::Bool(self.is_toggle))
+            .with("is_list", J::Bool(self.is_list))
             .with("active_entropy", J::Int(self.active_entropy as i64))
             .with("active_heat", J::Int(self.active_heat as i64))
     }
@@ -334,6 +336,7 @@ pub fn badge_meta(setting_id: &str) -> Option<BadgeMeta> {
     let st: &Setting = schema().get(setting_id)?;
     let is_slider: bool = st.kind == Kind::Number;
     let is_toggle: bool = st.kind == Kind::Toggle;
+    let is_list: bool = matches!(st.kind, Kind::Multi | Kind::List) || entry.per_item.is_some();
     let mut e_min: i32 = 0;
     let mut e_max: i32 = 0;
     let mut h_min: i32 = 0;
@@ -353,16 +356,20 @@ pub fn badge_meta(setting_id: &str) -> Option<BadgeMeta> {
             h_max = h_max.max(d.heat);
         }
     } else if let Some(d) = entry.per_item {
-        e_min = e_min.min(d.entropy);
-        e_max = e_max.max(d.entropy);
-        h_min = h_min.min(d.heat);
-        h_max = h_max.max(d.heat);
+        e_min = d.entropy;
+        e_max = d.entropy;
+        h_min = d.heat;
+        h_max = d.heat;
     }
     if e_min == 0 && e_max == 0 && h_min == 0 && h_max == 0 {
         return None;
     }
     let (active_entropy, active_heat): (i32, i32) = if is_toggle {
-        let d: Delta = entry.options.get("true").copied().unwrap_or_default();
+        let side: &str = match st.default {
+            Value::Bool(true) => "false",
+            _ => "true",
+        };
+        let d: Delta = entry.options.get(side).copied().unwrap_or_default();
         (d.entropy, d.heat)
     } else {
         (0, 0)
@@ -374,6 +381,7 @@ pub fn badge_meta(setting_id: &str) -> Option<BadgeMeta> {
         heat_max: h_max,
         is_slider,
         is_toggle,
+        is_list,
         active_entropy,
         active_heat,
     })
@@ -558,9 +566,47 @@ mod tests {
         let nh: BadgeMeta = badge_meta("no_heart_drops").unwrap();
         assert!(!nh.is_slider);
         assert!(nh.is_toggle);
+        assert!(!nh.is_list);
         assert_eq!(nh.active_heat, 3);
         assert_eq!(nh.active_entropy, 0);
 
+        let dot: BadgeMeta = badge_meta("door_of_time_song").unwrap();
+        assert!(dot.is_toggle);
+        assert!(!dot.is_list);
+        assert_eq!(dot.active_entropy, -1);
+        assert_eq!(dot.active_heat, 0);
+
+        let si: BadgeMeta = badge_meta("starting_items").unwrap();
+        assert!(!si.is_slider);
+        assert!(!si.is_toggle);
+        assert!(si.is_list);
+        assert_eq!(si.entropy_min, -1);
+        assert_eq!(si.entropy_max, -1);
+
         assert!(badge_meta("heat_mode").is_none());
+    }
+
+    #[test]
+    fn every_option_key_in_json_matches_schema_setting() {
+        let w: &WeightsTable = weights().unwrap();
+        for (id, entry) in &w.settings {
+            let st: &Setting = schema().get(id).unwrap();
+            match st.kind {
+                Kind::Toggle => {
+                    for k in entry.options.keys() {
+                        assert!(k == "true" || k == "false", "{id}: invalid toggle key {k}");
+                    }
+                }
+                Kind::Choice | Kind::Multi => {
+                    let valid: BS<&str> = st.choices.iter().map(|c| c.id.as_str()).collect();
+                    for k in entry.options.keys() {
+                        assert!(valid.contains(k.as_str()), "{id}: unknown choice key {k}");
+                    }
+                }
+                Kind::Number | Kind::List => {
+                    assert!(entry.options.is_empty(), "{id}: unexpected options on {:?}", st.kind);
+                }
+            }
+        }
     }
 }

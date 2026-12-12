@@ -1125,7 +1125,7 @@ mod tests {
     }
 
     #[test]
-    fn former_in_dev_settings_have_their_homes_and_only_grotto_shuffle_stays_in_dev() {
+    fn former_in_dev_settings_have_their_homes_and_only_grotto_shuffle_and_heat_stay_in_dev() {
         let in_dev: Vec<&str> = MENU.iter().filter(|p| p.heading == IN_DEV).map(|p| p.id).collect();
         assert_eq!(in_dev, vec!["grottos", "heat"]);
         for (id, page) in [

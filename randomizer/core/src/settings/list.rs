@@ -928,7 +928,7 @@ pub fn build() -> Schema {
             .opt("off", "Off", "Do not show the Heat and Entropy badge.")
             .opt("hud", "Based on HUD Settings", "Show in Normal and Pro HUD, hide during play in Master, and still show in Pause and cutscenes.")
             .opt("always", "Always", "Show the badge during play, Pause, and cutscenes in every HUD mode.")
-            .tip("Shows your Heat and Entropy badge on screen, on Game Over, and on the ending screen. Based on HUD Settings follows Normal and Pro HUD and hides it in Master during play while keeping it in Pause and cutscenes. Experimental."),
+            .tip("Shows your Heat and Entropy scores on Game Over and the ending screen. On Longshot, it also shows an on-screen HUD badge. Based on HUD Settings follows Normal and Pro HUD and hides the badge in Master during play while keeping it in Pause and cutscenes. Untested in game."),
     );
     s.sort_by_key(|x| x.num);
     Schema {

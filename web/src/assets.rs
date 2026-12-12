@@ -538,10 +538,18 @@ assert.equal(choice_pills[0].text(), "-2 \u2013 +6");
 
 const single_choice_pills = open_tip("Single delta", {
   entropy_min: 3, entropy_max: 3, heat_min: 0, heat_max: 0,
-  is_slider: false, is_toggle: false, active_entropy: 0, active_heat: 0,
+  is_slider: false, is_toggle: false, is_list: false, active_entropy: 0, active_heat: 0,
 });
 assert.equal(single_choice_pills.length, 1);
 assert.equal(single_choice_pills[0].text(), "+3");
+
+const list_pills = open_tip("Starting items", {
+  entropy_min: -1, entropy_max: -1, heat_min: 0, heat_max: 0,
+  is_slider: false, is_toggle: false, is_list: true, active_entropy: 0, active_heat: 0,
+});
+assert.equal(list_pills.length, 1);
+assert.ok(cls_of(list_pills[0]).includes("tip-score-entropy"));
+assert.equal(list_pills[0].text(), "-1 / item");
 
 const dual_pills = open_tip("Ice traps", {
   entropy_min: 0, entropy_max: 4, heat_min: -1, heat_max: 8,
