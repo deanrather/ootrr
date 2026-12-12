@@ -1,38 +1,36 @@
 "use strict";
-const GS_NEEDS = ["none", "night", "hookshot", "boomerang", "longshot", "ranged", "bombable", "hammer", "soil-and-bugs", "song", "scarecrow", "fire", "bean", "keys", "lens", "tree", "crate"];
-const GS_COUNTED = ["movable", "stay", "gimmick"];
-const GS_BLOCKED = ["trick", "mixed"];
 const GS_GOLD = "#ffd23f", GS_COLOUR = { wall: "#22d3ee", ground: "#a3e635", crate: "#fb923c", tree: "#10b981" }, GS_ROCK = "#c2410c";
-const GS_STAY = 5.0, GS_NEAR = 4.0, GS_LOCK = 1.4, GS_UNDO_MAX = 50, GS_WAIT = 250, GS_ARM_MS = 4000, GS_MARK_MS = 1500;
+const GS_NEAR = 4.0, GS_LOCK = 1.4, GS_UNDO_MAX = 50, GS_WAIT = 250, GS_ARM_MS = 4000, GS_MARK_MS = 1500, GS_RULE_CUT = 42;
 const GS_BOX_R = { crate: 0.7, tree: 1.2 };
 const GS_ROCKS = [["boulder", "Boulder", true], ["hammer_rock", "Hammer Rock", true], ["rock", "Lift Rock", false], ["silver", "Silver Rock", false]];
-const GS_MODES = [["off", "Off (Browse)", "0 or Esc"], ["wall", "Wall", "1"], ["ground", "Ground", "2"], ["crate", "Crate", "3"], ["tree", "Tree", "4"]];
+const GS_ACTOR = { boulder: "Obj_BrokenRock_A_01", hammer_rock: "Obj_BrokenRock_A_02", rock: "Obj_LiftRock_A_01", silver: "Obj_LiftRock_B_01", crate: "Obj_BrokenBox_A_01", tree: "Obj_Tree_A_01" };
+const GS_LOCK_KINDS = ["boulder", "hammer_rock"];
+const GS_SKULL = "Enemy_Skulltula_Gold";
+const GS_MODES = [["off", "Off", "0/Esc"], ["wall", "Wall", "1"], ["ground", "Ground", "2"], ["crate", "Crate", "3"], ["tree", "Tree", "4"]];
 const GS_MODE_KEYS = { "0": "off", "1": "wall", "2": "ground", "3": "crate", "4": "tree" };
-const GS_FILTERS = [["all", "All"], ["here", "On This Map"], ["placed", "Placed"], ["unplaced", "Unplaced"], ["movable", "Movable"], ["stay", "Stay"], ["gimmick", "Gimmick"], ["blocked", "Blocked (Trick/Mixed)"]];
-const GS_BLOCKED_NOTE = "Cannot be relocated yet: logic requires trick or mixed alternatives.";
-const GS = { open: false, st: null, why: "", busy: false, filter: "all", q: "", sel: "", mapName: "", mapData: null, mapWhy: "", mapBusy: false, mode: "off", autoAttach: true, glow: false, autoLock: true,
-  work: null, base: "", version: "", checks: {}, spotSel: -1, repick: -1, needs: {}, said: null, seq: 0,
-  statePromise: null, undo: [], redo: [], markKey: "", markAt: 0, timers: {}, armed: false, armTimer: 0, keysOpen: false, scrollSel: false, mapChecking: false };
+const GS = { open: false, st: null, why: "", busy: false, mapName: "", mapData: null, mapWhy: "", mapBusy: false,
+  mode: "off", autoAttach: true, glow: false, placeArea: "",
+  work: null, base: "", version: "", checks: {}, sel: "", vsel: "", repick: false, said: null, seq: 0,
+  statePromise: null, undo: [], redo: [], markKey: "", markAt: 0, timers: {}, armed: false, armTimer: 0, keysOpen: false, helpOpen: false, scrollSel: false, mapChecking: false, spawning: false };
 
 const gsR3 = v => Math.round(v * 1000) / 1000;
 const gsF1 = v => Math.round((v || 0) * 10) / 10;
 const gsWrap = d => gsR3(((d % 360) + 360) % 360);
 const gsDeg = r => gsWrap(r * 180 / Math.PI);
 const gsRad = d => (d || 0) * Math.PI / 180;
-const gsFlat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
 const gsDist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-const gsClass = h => GS.st ? GS.st.classes.find(c => c.hash === h) : null;
-const gsEntries = () => GS.work ? GS.work.entries : [];
-const gsEntry = h => gsEntries().find(e => e.hash === h) || null;
-const gsSpots = h => { const e = gsEntry(h); return e ? e.spots : []; };
+const gsPool = () => GS.work ? GS.work.pool : [];
+const gsSpot = id => gsPool().find(s => s.id === id) || null;
+const gsOut = () => new Set((GS.work ? GS.work.excluded_vanilla : []).map(x => x.hash));
+const gsClass = h => GS.st ? GS.st.classes.find(c => c.hash === h) || null : null;
 const gsDirty = () => !!GS.work && JSON.stringify(GS.work) !== GS.base;
-const gsBlocked = c => !!c && GS_BLOCKED.includes(c.status);
-const gsSkippedSet = () => new Set((GS.work ? GS.work.skipped : []).map(s => s.name));
 const gsKind = s => s.container || (s.surface === "wall" ? "wall" : "ground");
 const gsColourOf = s => GS_COLOUR[gsKind(s)];
-const gsHere = c => !!c && !!S.map && (c.map_name === S.map.name || (!!GS.mapData && GS.mapData.map === S.map.name && GS.mapData.files.includes(c.file)));
-const gsSkull = h => GS.mapData && GS.mapData.map === (S.map && S.map.name) ? GS.mapData.skulltulas.find(k => k.hash === h) : null;
 const gsMapReady = () => !!GS.st && !!GS.st.game && !!S.map && !!GS.mapData && GS.mapData.map === S.map.name;
+const gsOnMap = s => gsMapReady() && GS.mapData.files.includes(s.file);
+const gsMapOfFile = f => (f || "").split("/").pop().replace(/_(Static|Dynamic)\.bcett\.byml\.zs$/, "");
+const gsSlug = t => (t || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+const gsPlural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const gsTyping = t => !!t && (!!t.isContentEditable || /^(TEXTAREA|SELECT)$/.test(t.tagName || "") || (t.tagName === "INPUT" && !/^(checkbox|radio|range|button|submit|reset)$/.test(t.type || "")));
 function gsTypeLabel(s) {
   if (s.container) return `${s.container === "crate" ? "Crate" : "Tree"} (${s.attach_hash ? "attach" : "new"})`;
@@ -41,7 +39,29 @@ function gsTypeLabel(s) {
 
 function gsSay(text, bad) { GS.said = text ? { text, bad: !!bad } : null; gsShow(); }
 
-function gsSnapText() { return JSON.stringify({ entries: GS.work.entries, skipped: GS.work.skipped, needs: GS.needs }); }
+function gsArea(name) { return GS.st ? GS.st.areas.find(a => a.area === name) || null : null; }
+
+function gsTally(name) {
+  const a = gsArea(name); if (!a) return null;
+  const out = gsOut();
+  const excluded = GS.st.classes.filter(c => c.area === name && out.has(c.hash)).length;
+  const custom = gsPool().filter(s => s.area === name).length;
+  return { area: name, quota: a.quota, vanilla: a.vanilla_count, excluded, custom, pool: a.vanilla_count - excluded + custom };
+}
+
+function gsTallyPill(t) {
+  if (!t) return gsPill("no area", "dim");
+  if (t.pool < t.quota) return gsPill(`below quota by ${t.quota - t.pool}`, "bad", "Save is refused until this area holds at least as many spots as it has vanilla Skulltulas");
+  if (t.pool === t.quota) return t.custom > 0 ? gsPill("at quota", "warn", "Custom spots replace excluded vanilla ones, with none to spare: every pick is forced") : gsPill("vanilla only", "warn", "No spare spots: every pick is forced");
+  return gsPill(`+${t.pool - t.quota} spare`, "ok", `${t.pool} spots, ${t.quota} picked per seed`);
+}
+
+function gsMapArea() {
+  if (GS.placeArea) return GS.placeArea;
+  return gsMapReady() ? GS.mapData.area || "" : "";
+}
+
+function gsSnapText() { return JSON.stringify({ pool: GS.work.pool, excluded_vanilla: GS.work.excluded_vanilla }); }
 
 function gsMark(key) {
   if (!GS.work) return;
@@ -62,15 +82,14 @@ function gsRestore(from, to, what) {
   to.push(cur);
   if (to.length > GS_UNDO_MAX) to.shift();
   const d = JSON.parse(snap);
-  GS.work.entries = d.entries; GS.work.skipped = d.skipped; GS.needs = d.needs || {};
-  GS.markKey = ""; GS.repick = -1;
+  GS.work.pool = d.pool; GS.work.excluded_vanilla = d.excluded_vanilla;
+  GS.markKey = ""; GS.repick = false;
   for (const k of Object.keys(GS.timers)) clearTimeout(GS.timers[k]);
   GS.timers = {};
-  const n = gsSpots(GS.sel).length;
-  if (GS.spotSel >= n) GS.spotSel = n - 1;
+  if (GS.sel && !gsSpot(GS.sel)) GS.sel = "";
   gsBadge(); touch();
-  gsSay(`${what === "undo" ? "Undone" : "Redone"}: ${GS.undo.length} undo and ${GS.redo.length} redo step${GS.undo.length + GS.redo.length === 1 ? "" : "s"} left.`);
-  gsAutoCheck(GS.sel);
+  gsSay(`${what === "undo" ? "Undone" : "Redone"}: ${GS.undo.length} undo and ${gsPlural(GS.redo.length, "redo step")} left.`);
+  gsAutoCheck();
 }
 
 function gsUndo() { gsRestore(GS.undo, GS.redo, "undo"); }
@@ -89,13 +108,17 @@ async function gsLoadRun() {
     if (seq !== GS.seq) return;
     GS.st = st; GS.why = "";
     if (!GS.work || !gsDirty()) {
-      GS.work = JSON.parse(JSON.stringify(st.positions)); GS.base = JSON.stringify(GS.work); GS.version = st.version; GS.checks = {};
+      GS.work = JSON.parse(JSON.stringify(st.positions));
+      GS.base = st.migrated ? "" : JSON.stringify(GS.work);
+      GS.version = st.version; GS.checks = {};
       GS.undo = []; GS.redo = []; GS.markKey = "";
+      if (GS.sel && !gsSpot(GS.sel)) GS.sel = "";
     }
   } catch (e) {
     if (seq !== GS.seq) return;
     GS.why = `The Gold Skulltula data can't be read: ${e.message}`;
   }
+  if (typeof lwPoolLoad === "function") lwPoolLoad();
   gsBadge(); gsShow(); GS.mapName = ""; gsMapLoad(); touch();
 }
 
@@ -103,6 +126,7 @@ async function gsMapLoad() {
   if (!GS.open || !S.map || !GS.st || !GS.st.game || GS.mapBusy || GS.mapName === S.map.name) return;
   const name = S.map.name;
   GS.mapName = name; GS.mapBusy = true; GS.mapWhy = "";
+  if (!GS.mapData || GS.mapData.map !== name) GS.placeArea = "";
   try {
     const j = await get("/api/gs/map?name=" + encodeURIComponent(name));
     if (S.map && S.map.name === name) GS.mapData = j;
@@ -111,137 +135,159 @@ async function gsMapLoad() {
   }
   GS.mapBusy = false;
   gsShow(); touch();
-  gsAutoCheck(GS.sel);
-}
-
-function gsCounts() {
-  if (!GS.st) return { placed: 0, total: 0 };
-  let placed = 0, total = 0;
-  for (const c of GS.st.classes) if (GS_COUNTED.includes(c.status)) { total++; if (gsSpots(c.hash).length) placed++; }
-  return { placed, total };
+  gsAutoCheck();
 }
 
 function gsBadge() {
   const b = $("gs-badge"); if (!b) return;
-  const n = gsCounts();
-  b.textContent = GS.st ? `GS ${n.placed}/${n.total}${gsDirty() ? "*" : ""}` : "GS";
+  b.textContent = GS.st ? `GS +${gsPool().length}${gsDirty() ? "*" : ""}` : "GS";
 }
 
 function gsDisarm() { GS.armed = false; clearTimeout(GS.armTimer); GS.armTimer = 0; }
-
-function gsClose() {
-  if (!GS.open) return;
-  GS.open = false; GS.mode = "off"; GS.repick = -1; gsDisarm();
-  gsShow(); touch();
-}
 
 function gsToggle() {
   GS.open = !GS.open;
   if (GS.open && typeof EM !== "undefined" && EM.open) $("em-btn").click();
   if (GS.open) { if (!GS.st) gsLoad(); else { GS.mapName = ""; gsMapLoad(); } }
-  else { GS.mode = "off"; GS.repick = -1; gsDisarm(); }
+  else { GS.mode = "off"; GS.repick = false; gsDisarm(); }
   gsShow(); touch();
-}
-
-function gsMatches(c) {
-  const f = GS.filter, n = gsSpots(c.hash).length;
-  if (f === "here" && !gsHere(c)) return false;
-  if (f === "placed" && !n) return false;
-  if (f === "unplaced" && (n || !GS_COUNTED.includes(c.status))) return false;
-  if (["movable", "stay", "gimmick"].includes(f) && c.status !== f) return false;
-  if (f === "blocked" && !gsBlocked(c)) return false;
-  const q = GS.q.trim().toLowerCase();
-  if (q && ![c.name, c.hash, c.region, c.map_name || "", c.status].some(t => (t || "").toLowerCase().includes(q))) return false;
-  return true;
-}
-
-function gsFilterCount(key) {
-  if (!GS.st) return 0;
-  const keep = GS.filter, q = GS.q; GS.filter = key; GS.q = "";
-  const n = GS.st.classes.filter(gsMatches).length;
-  GS.filter = keep; GS.q = q;
-  return n;
 }
 
 function gsPill(text, cls, title) { return el("span", { className: "gs-pill " + (cls || ""), textContent: text, title: title || "" }); }
 
-function gsHeader(box) {
-  const n = gsCounts();
-  box.append(el("h3", { textContent: "Gold Skulltulas" }));
-  const bar = el("div", { className: "gs-prog", title: "Skulltulas with at least one candidate spot, out of the movable, stay and gimmick ones" }, el("span", { style: `width:${n.total ? Math.round(n.placed * 100 / n.total) : 0}%` }));
-  box.append(el("div", { className: "row" }, el("b", { textContent: `Placed: ${n.placed} / ${n.total}` }), el("span", { className: "soft", textContent: "movable+stay+gimmick" })), bar);
-  const p = GS.st.paths;
-  box.append(el("div", { className: "soft gs-path", textContent: `Saves to ${p.positions_path}`, title: `Classes from ${p.classes_path}` }));
-  for (const w of GS.st.notes || []) box.append(el("div", { className: "warn", textContent: w }));
-  const pills = el("div", { className: "row gs-filters" });
-  for (const [k, label] of GS_FILTERS) {
-    const b = el("button", { className: "dt-chip" + (GS.filter === k ? " on" : ""), textContent: `${label} (${gsFilterCount(k)})` });
-    b.addEventListener("click", () => { GS.filter = k; gsShow(); });
-    pills.append(b);
+function gsHelpBox() {
+  const box = el("div", { className: "gs-help", id: "gs-help" });
+  box.innerHTML = [
+    "<h4>How the pool works</h4>",
+    "<ul>",
+    "<li>Every area (KF, Lost Woods, Dodongos Cavern, ...) keeps its vanilla count: a seed picks that many Gold Skulltulas from the area's <b>pool</b>.</li>",
+    "<li>The pool holds every vanilla Skulltula (unless excluded) plus the <b>custom spots</b> you drop here. More spots in an area means more variety.</li>",
+    "<li>An area may never hold fewer spots than it picks, so a vanilla Skulltula can be excluded only once the area has a custom spot to spare.</li>",
+    "</ul>",
+    "<h4>This panel is the open map</h4>",
+    "<ul>",
+    "<li>It lists the custom spots and vanilla Skulltulas of the map you are looking at. Use the map's own <b>Map ▾</b> to go to another map, and its <b>Warp</b> / <b>Teleport</b> buttons to move Link.</li>",
+    "</ul>",
+    "<h4>Drop spots fast</h4>",
+    "<ol>",
+    "<li>Pick a mode at the top (<kbd>1</kbd> Wall, <kbd>2</kbd> Ground, <kbd>3</kbd> Crate, <kbd>4</kbd> Tree) and click the 3D map. Each click adds a new spot to the map's area at once.</li>",
+    "<li>Move it, turn it, add rocks on its card, then <b>Save</b> (<kbd>Ctrl+S</kbd>). This writes positions only, to <code>gs_positions.json</code>.</li>",
+    "</ol>",
+    "<h4>Logic lives in the Logic window</h4>",
+    "<ul>",
+    "<li>Click a spot's <b>rule badge</b> (or the <b>Logic</b> button in the ribbon) to open the floating <b>Logic</b> window. It follows whatever you select: a custom spot, a vanilla Skulltula, a pot, a chest...</li>",
+    "<li>There you pick the spot's OoTR region and build its rule from presets (Boomerang / Hookshot, Night, Explosives...) and <b>Save Rule</b> (<kbd>Ctrl+Enter</kbd>) straight into <code>data/logic/World</code>.</li>",
+    "</ul>",
+    "<h4>Remove and test</h4>",
+    "<ul>",
+    "<li>Click the red <b>×</b> on a card, or select a spot (click its marker) and press <kbd>Delete</kbd>. <kbd>Ctrl+Z</kbd> brings it back.</li>",
+    "<li><b>Spawn in game</b> puts a Gold Skulltula at the spot in a running Longshot 4 game (open in the same map).</li>",
+    "<li><b>Crate</b>/<b>Tree</b> modes attach to a free crate (<b style=\"color:#fb923c\">C</b>) or tree (<b style=\"color:#10b981\">T</b>) within 4 m, or add a new one in the open. Grey rings are already used.</li>",
+    "</ul>",
+    "<h4>Map markers</h4>",
+    "<ul>",
+    "<li><b style=\"color:#ffd23f\">Gold circle</b> = vanilla Skulltula (dimmed with × when excluded) · diamonds = custom spots (<span style=\"color:#22d3ee\">Wall</span>, <span style=\"color:#a3e635\">Ground</span>, <span style=\"color:#fb923c\">Crate</span>, <span style=\"color:#10b981\">Tree</span>) · <b style=\"color:#c2410c\">orange diamond</b> = obstacle · white halo = selected.</li>",
+    "</ul>",
+    "<h4>Shortcuts</h4>",
+    "<ul>",
+    "<li><kbd>1</kbd>–<kbd>4</kbd> modes · <kbd>0</kbd>/<kbd>Esc</kbd> off · <kbd>Delete</kbd> remove the selected spot · <kbd>[</kbd>/<kbd>]</kbd> previous/next spot on this map · <kbd>Ctrl+S</kbd> save · <kbd>Ctrl+Z</kbd>/<kbd>Ctrl+Y</kbd> undo/redo · <kbd>?</kbd> help.</li>",
+    "</ul>"
+  ].join("");
+  return box;
+}
+
+function gsGlobalLine() {
+  const n = gsPool().length, out = gsOut().size, v = GS.st.classes.length, total = v - out + n;
+  const t = `${v} vanilla${out ? ` (−${out} excluded)` : ""} · +${n} custom pool spot${n === 1 ? "" : "s"} (Total pool: ${total}) across ${GS.st.areas.length} areas`;
+  const below = GS.st.areas.map(a => gsTally(a.area)).filter(x => x && x.pool < x.quota);
+  const row = el("div", { className: "row gs-global" }, el("b", { textContent: t }));
+  if (below.length) row.append(gsPill(`${below.length} below quota`, "bad", below.map(x => `${x.area}: ${x.pool}/${x.quota}`).join("\n")));
+  return row;
+}
+
+function gsAreaBar() {
+  if (!gsMapReady()) return null;
+  const name = gsMapArea();
+  if (!name) return el("div", { className: "gs-areabar soft", textContent: `${S.map.name} holds no vanilla Gold Skulltula, so it belongs to no area. Pick an area in the placement bar to drop spots here.` });
+  const t = gsTally(name), a = gsArea(name);
+  if (!t) return null;
+  const nice = a && a.regions.length && a.regions[0] !== name ? `${a.regions[0]} (${name})` : name;
+  const text = `${nice}: ${t.vanilla - t.excluded} vanilla + ${t.custom} custom = ${t.pool} in pool (picks ${t.quota} per seed)`;
+  return el("div", { className: "gs-areabar" + (t.pool < t.quota ? " bad" : "") }, el("span", { textContent: text }), gsTallyPill(t));
+}
+
+function gsSetMode(k) {
+  if (k !== "off") {
+    if (!GS.st || !GS.st.game) { gsSay("Open a game to place spots on its maps.", true); return; }
+    if (!gsMapReady()) { gsSay("Open a map first: spots are placed on the map you are looking at.", true); return; }
+    if (!gsMapArea()) { gsSay("This map belongs to no area: pick an area in the placement bar first.", true); return; }
   }
-  const chk = el("button", { className: "gs-checkmap", textContent: GS.mapChecking ? "Checking..." : "Check Map", disabled: GS.mapChecking || !gsMapReady(), title: "Run the spot rules on every placed spot of the open map" });
-  chk.addEventListener("click", gsCheckMap);
-  pills.append(chk);
-  box.append(pills);
-  const q = el("input", { type: "search", id: "gs-q", placeholder: "Search name, region, map or hash", value: GS.q, style: "width:100%; margin-top:5px" });
-  q.addEventListener("input", () => { GS.q = q.value; gsList($("gs-list")); });
-  box.append(q);
-}
-
-function gsList(list) {
-  if (!list || !GS.st) return;
-  list.replaceChildren();
-  const skipped = gsSkippedSet();
-  const rows = GS.st.classes.filter(gsMatches);
-  if (!rows.length) list.append(el("div", { className: "soft", textContent: "no Skulltula matches" }));
-  for (const c of rows) {
-    const n = gsSpots(c.hash).length;
-    const d = el("div", { className: "gs-item" + (GS.sel === c.hash ? " on" : ""), title: c.note || "" });
-    d.append(el("span", { className: "gs-name", textContent: c.name }));
-    const tags = el("span", { className: "gs-tags" }, gsPill(c.status, "st-" + c.status));
-    if (c.sub_area) tags.append(gsPill("sub-area", "warn", "Sits in a sub-area of its region: a new spot may change what reaches it"));
-    if (skipped.has(c.name)) tags.append(gsPill("skipped", "dim"));
-    tags.append(gsPill(n >= 2 ? "2+" : String(n), n ? "ok" : "dim", `${n} candidate spot(s) besides vanilla`));
-    d.append(tags);
-    d.addEventListener("click", () => gsGo(c.hash));
-    list.append(d);
-  }
-}
-
-function gsPick(hash) {
-  if (hash !== GS.sel) GS.mode = "off";
-  GS.sel = hash; GS.spotSel = -1; GS.repick = -1;
-}
-
-function gsGo(hash) {
-  const c = gsClass(hash); if (!c) return;
-  gsPick(hash);
-  if (c.map_name && c.pos) {
-    const view = { t: c.pos.slice(), d: 18, yaw: S.yaw, pitch: Math.min(-0.35, S.pitch), mode: "orbit" };
-    if (!S.map || S.map.name !== c.map_name) openMap(c.map_name, view);
-    else { Object.assign(S, view); modeShow(); changed(); gsAutoCheck(hash); }
-  } else gsSay(GS.st && !GS.st.game ? "Open a game to jump to this Skulltula's map." : `${c.name} was not found on any map of the open game.`, true);
+  GS.mode = k; GS.repick = false;
   gsShow(); touch();
 }
 
-function gsNavList() {
-  if (!GS.st) return [];
-  const sk = gsSkippedSet();
-  return GS.st.classes.filter(c => GS_COUNTED.includes(c.status) && !gsSpots(c.hash).length && !sk.has(c.name));
+function gsAutoNight(name) {
+  const cls = GS.st ? GS.st.classes.filter(c => c.area === name) : [];
+  const night = cls.filter(c => c.nocturnal || (c.needs || []).includes("night")).length;
+  return cls.length > 0 && night * 2 > cls.length;
 }
 
-function gsNav(dir) {
-  if (!GS.st) return;
-  const all = GS.st.classes, L = all.length, sk = gsSkippedSet(), cur = all.findIndex(c => c.hash === GS.sel);
-  const start = cur >= 0 ? cur : (dir > 0 ? -1 : L);
-  for (let n = 1; n <= L; n++) {
-    const c = all[(((start + dir * n) % L) + L) % L];
-    if (c.hash === GS.sel || !GS_COUNTED.includes(c.status) || gsSpots(c.hash).length || sk.has(c.name)) continue;
-    GS.scrollSel = true;
-    gsGo(c.hash);
-    return;
+function gsPlaceBar(box) {
+  const ready = gsMapReady(), name = gsMapArea();
+  const bar = el("div", { className: "row gs-modes" });
+  for (const [k, label, key] of GS_MODES) {
+    const b = el("button", { className: "dt-chip" + (GS.mode === k ? " on" : "") + (k === "off" ? "" : " k-" + k), textContent: `${label} (${key})`, disabled: k !== "off" && (!ready || !name), title: k === "off" ? "Browse: clicks select markers (0 or Esc)" : !ready ? "Open a map of the open game first" : !name ? "Pick an area for this map first" : `Click the map to drop a ${label} spot (${key})` });
+    b.addEventListener("click", () => gsSetMode(k));
+    bar.append(b);
   }
-  gsSay("Every movable, stay and gimmick Skulltula has a spot or is skipped.");
+  const wrap = el("div", { className: "gs-place" }, bar);
+  if (ready) {
+    const sel = el("select", { title: "The area new spots join (from the map's vanilla Skulltulas)" });
+    const own = GS.mapData.area || "";
+    sel.append(el("option", { value: "", textContent: own ? `Area: ${own} (this map)` : "Area: pick one" }));
+    for (const a of GS.st.areas) if (a.area !== own) sel.append(el("option", { value: a.area, textContent: `Area: ${a.area}` }));
+    sel.value = GS.placeArea;
+    sel.addEventListener("change", () => { GS.placeArea = sel.value; gsShow(); touch(); });
+    wrap.append(el("div", { className: "row" }, sel));
+  }
+  const opt = (text, on, set, title) => { const cb = el("input", { type: "checkbox", checked: on }); cb.addEventListener("change", () => { set(cb.checked); gsShow(); touch(); }); return el("label", { title: title || "" }, cb, el("span", { textContent: text })); };
+  wrap.append(el("div", { className: "gs-opts row" },
+    opt(`Auto-attach nearby (<= ${GS_NEAR} m)`, GS.autoAttach, v => { GS.autoAttach = v; }, "In Crate or Tree mode a click near a free crate or tree attaches to it; a click in the open adds a new one"),
+    opt("Highlight containers", GS.glow, v => { GS.glow = v; }, "Ring every crate (C) and tree (T) on the map; grey rings are already used")));
+  if (GS.mode !== "off") wrap.append(el("div", { className: "gs-hint", textContent: GS.repick ? `Click a ${GS.mode} for the selected spot. Esc stops.` : `Click the map to drop a ${GS.mode} spot in ${name}. Shift+click selects a marker. Esc stops.` }));
+  box.append(wrap);
+}
+
+function gsHeader(box) {
+  const hbtn = el("button", { id: "gs-help-btn", className: "gs-help-btn" + (GS.helpOpen ? " on" : ""), textContent: GS.helpOpen ? "? Hide Help" : "? Help", title: "How the Gold Skulltula pool editor works (?)" });
+  hbtn.addEventListener("click", () => { GS.helpOpen = !GS.helpOpen; gsShow(); });
+  box.append(el("div", { className: "gs-head" }, el("h3", { textContent: "Gold Skulltula Pool" }), hbtn));
+  if (GS.helpOpen) box.append(gsHelpBox());
+  box.append(gsGlobalLine());
+  const p = GS.st.paths;
+  box.append(el("div", { className: "soft gs-path", textContent: `Saves to ${p.positions_path}`, title: `Classes from ${p.classes_path}` }));
+  for (const w of GS.st.notes || []) box.append(el("div", { className: "warn", textContent: w }));
+  if (GS.mapWhy) box.append(el("div", { className: "warn", textContent: GS.mapWhy }));
+  const ab = gsAreaBar(); if (ab) box.append(ab);
+  gsPlaceBar(box);
+}
+
+function gsBody(box) {
+  if (!box || !GS.st) return;
+  box.replaceChildren();
+  if (!GS.st.game) { box.append(el("div", { className: "soft", textContent: "Open a game to see and place the Skulltulas of its maps." })); return; }
+  if (!S.map) { box.append(el("div", { className: "soft", textContent: "Open a map with Map ▾ to see and place its Skulltulas." })); return; }
+  if (!gsMapReady()) { box.append(el("div", { className: "soft", textContent: GS.mapBusy ? "Reading this map's Skulltulas..." : "This map's Skulltulas are not loaded." })); return; }
+  const mine = gsPool().filter(gsOnMap);
+  const chk = el("button", { className: "gs-checkmap", textContent: GS.mapChecking ? "Checking..." : "Check Map", disabled: GS.mapChecking || !mine.length, title: "Run the spot rules on every custom spot of the open map" });
+  chk.addEventListener("click", gsCheckMap);
+  box.append(el("h4", { className: "gs-sub" }, el("span", { textContent: `Custom spots on ${S.map.name} (${mine.length})` }), chk));
+  if (!mine.length) box.append(el("div", { className: "soft", textContent: gsMapArea() ? "None yet: pick Wall, Ground, Crate or Tree above and click the map." : "None yet." }));
+  for (const s of mine) box.append(gsSpotCard(s));
+  const van = GS.mapData.skulltulas;
+  box.append(el("h4", { className: "gs-sub", textContent: `Vanilla on ${S.map.name} (${van.length})` }));
+  if (!van.length) box.append(el("div", { className: "soft", textContent: "No vanilla Gold Skulltula on this map." }));
+  for (const k of van) box.append(gsVanillaCard(gsClass(k.hash) || Object.assign({ area: k.area, region: k.region }, k)));
 }
 
 function gsFocus(p) {
@@ -249,57 +295,61 @@ function gsFocus(p) {
   S.t = p.slice(); if (S.mode !== "orbit") { S.mode = "orbit"; modeShow(); } S.d = Math.min(S.d, 14); changed();
 }
 
-function gsWarp(p) {
-  if (!p) return;
-  const why = typeof warpWhy === "function" ? warpWhy() : "the live game panel is not loaded";
-  if (why) { toast("Can't warp: " + why); return; }
-  warpAsk(p); toast("Warp asked, watch the Running game card for the answer.");
+function gsLogicFor(s) { return { kind: "gs_pool", id: s.id, label: s.label || s.id, region: s.region || "" }; }
+
+function gsGoSpot(s) {
+  GS.sel = s.id; GS.vsel = ""; GS.scrollSel = true;
+  if (typeof lwSelect === "function") lwSelect(gsLogicFor(s));
+  if (gsOnMap(s)) { gsFocus(s.to); gsShow(); touch(); gsCheck(s.id); }
+  else { gsSay(`${s.label} is on ${gsMapOfFile(s.file)}: open it with Map ▾.`); }
 }
 
-function gsNeedsOf(hash) {
-  const e = gsEntry(hash), c = gsClass(hash);
-  if (e) return e.needs;
-  if (GS.needs[hash]) return GS.needs[hash];
-  return c && c.needs ? c.needs.slice() : ["none"];
+function gsGoVanilla(c) {
+  GS.vsel = c.hash; GS.sel = ""; GS.scrollSel = true;
+  if (typeof lwSelect === "function" && c.name) lwSelect({ kind: "location", id: c.name, label: c.name });
+  if (c.pos && S.map && (!c.map_name || S.map.name === c.map_name)) { gsFocus(c.pos); gsShow(); touch(); }
+  else gsSay(c.map_name ? `${c.name} is on ${c.map_name}: open it with Map ▾.` : `${c.name} was not found on any map of the open game.`, !c.map_name);
 }
 
-function gsSetNeed(hash, n, on) {
-  gsMark();
-  let list = gsNeedsOf(hash).filter(x => x !== n);
-  if (on) list = n === "none" ? ["none"] : list.filter(x => x !== "none").concat(n);
-  if (!list.length) list = ["none"];
-  const e = gsEntry(hash);
-  if (e) e.needs = list; else GS.needs[hash] = list;
-  gsShow(); gsRecheckAll(hash);
+function gsGameWhy() { return typeof warpWhy === "function" ? warpWhy() : "the live game panel is not loaded"; }
+
+async function gsSpawn(kind, at) {
+  if (!at || GS.spawning) return;
+  const why = gsGameWhy();
+  if (why) { gsSay("Can't spawn: " + why, true); return; }
+  GS.spawning = true; W.running = true; warpShow();
+  gsSay(`Spawning ${kind} at ${two(at)}...`);
+  let text = "", bad = false;
+  try {
+    const j = await post("/api/game/spawn", { kind, at: at.slice() });
+    gsSay(`Spawn started (${kind}). Waiting for the game...`);
+    await warpWatch(j.id);
+    text = W.text; bad = !/^Spawned/.test(text);
+  } catch (e) { text = "Not spawned: " + e.message; bad = true; W.text = text; }
+  GS.spawning = false; W.running = false; warpShow();
+  gsSay(text, bad);
 }
 
-function gsToggleSkip(c, on) {
-  gsMark();
-  const s = GS.work.skipped.filter(x => x.name !== c.name);
-  if (on) s.push({ name: c.name, hash: c.hash });
-  GS.work.skipped = s;
-  gsBadge(); gsShow();
+function gsGameButton(text, cls, act, title) {
+  const why = gsGameWhy();
+  const b = el("button", { className: cls, textContent: text, disabled: !!why || GS.spawning, title: why ? `No game to use: ${why}` : title });
+  b.addEventListener("click", act);
+  return b;
 }
 
-function gsEnsure(c) {
-  let e = gsEntry(c.hash);
-  if (!e) {
-    e = { hash: c.hash, name: c.name, file: c.file || "", needs: gsNeedsOf(c.hash).slice(), spots: [] };
-    GS.work.entries.push(e);
-  }
-  return e;
+function gsNewId(area) {
+  const base = gsSlug(area) || "gs", used = new Set(gsPool().map(s => s.id));
+  let n = gsPool().filter(s => s.area === area).length + 1;
+  while (used.has(`${base}-${n}`)) n++;
+  return `${base}-${n}`;
 }
 
-function gsPrune(hash) {
-  const e = gsEntry(hash);
-  if (e && !e.spots.length) { GS.needs[hash] = e.needs; GS.work.entries = GS.work.entries.filter(x => x !== e); }
-}
-
-function gsLocks(needs, at) {
-  const out = [];
-  if (needs.includes("bombable")) out.push({ kind: "boulder", at: at.slice() });
-  if (needs.includes("hammer")) out.push({ kind: "hammer_rock", at: at.slice() });
-  return out;
+function gsNearRegion(area, at) {
+  let best = "", bd = Infinity;
+  if (GS.mapData) for (const k of GS.mapData.skulltulas) if (k.area === area && k.region) { const d = gsDist(k.pos, at); if (d < bd) { bd = d; best = k.region; } }
+  if (best) return best;
+  const a = gsArea(area);
+  return a && a.regions.length ? a.regions[0] : "";
 }
 
 function gsCamFacing(at) {
@@ -307,117 +357,180 @@ function gsCamFacing(at) {
   return gsDeg(Math.atan2(e[0] - at[0], e[2] - at[2]));
 }
 
-function gsAttachers(boxHash) {
-  const out = [];
-  for (const e of gsEntries()) e.spots.forEach((s, k) => { if (s.attach_hash === boxHash) out.push([e.hash, k]); });
-  return out;
+function gsClaimed(box, own) {
+  if (box.groups.length) return true;
+  return gsPool().some(s => s.attach_hash === box.hash && s.id !== own);
 }
 
-function gsClaimedFor(box, hash, i) {
-  if (box.groups.some(g => !g.gs.includes(hash))) return true;
-  return gsAttachers(box.hash).some(([h, k]) => h !== hash || (i !== undefined && k !== i));
+function gsUsers(box, own) {
+  return box.groups.map(g => g.logic + (g.gs.length ? ` (vanilla GS ${g.gs.join(", ")})` : "")).concat(gsPool().filter(s => s.attach_hash === box.hash && s.id !== own).map(s => s.label || s.id));
 }
 
-function gsUsers(box, hash) {
-  const logic = box.groups.filter(g => !g.gs.includes(hash)).map(g => g.logic);
-  return logic.concat(gsAttachers(box.hash).map(([h, k]) => `${(gsClass(h) || {}).name || "GS " + h} spot #${k + 1}`));
-}
-
-function gsNearBox(at, kind, hash, i) {
+function gsNearBox(at, kind, own) {
   if (!GS.mapData) return null;
   let best = null, bd = GS_NEAR;
   for (const b of GS.mapData.containers) {
-    if (b.kind !== kind || gsClaimedFor(b, hash, i)) continue;
+    if (b.kind !== kind || gsClaimed(b, own)) continue;
     const d = gsDist(b.pos, at);
     if (d <= bd) { bd = d; best = b; }
   }
   return best;
 }
 
-function gsSnapBox(s, hash, i) {
+function gsSnapBox(s) {
   if (!gsMapReady() || !s.container) return null;
   let best = null, bd = Infinity;
   for (const b of GS.mapData.containers) {
-    if (b.kind !== s.container || gsClaimedFor(b, hash, i)) continue;
+    if (b.kind !== s.container || gsClaimed(b, s.id)) continue;
     const d = gsDist(b.pos, s.to);
     if (d < bd) { bd = d; best = b; }
   }
   return best ? { b: best, d: bd } : null;
 }
 
-function gsSnapTo(c, s, i, b) {
+function gsSnapTo(s, b) {
   gsMark();
   const old = s.to.slice();
-  s.attach_hash = b.hash; s.to = b.pos.slice(); delete s.facing; delete s.surface;
-  for (const o of s.obstacles || []) if ((o.kind === "boulder" || o.kind === "hammer_rock") && gsDist(o.at, old) <= GS_LOCK) o.at = s.to.slice();
-  GS.spotSel = i;
-  gsSay(`Spot #${i + 1} snapped to ${b.kind} ${b.hash}.`);
-  gsEdited(c.hash, i);
+  s.attach_hash = b.hash; s.to = b.pos.slice(); if (b.file) s.file = b.file; delete s.facing; delete s.surface;
+  for (const o of s.obstacles || []) if (GS_LOCK_KINDS.includes(o.kind) && gsDist(o.at, old) <= GS_LOCK) o.at = s.to.slice();
+  gsSay(`${s.label} snapped to ${b.kind} ${b.hash}.`);
+  gsEdited(s); gsShow();
 }
 
 function gsPlace(h, box) {
-  const c = gsClass(GS.sel); if (!c) return;
-  gsMark();
-  const at = h.at.map(gsR3), mode = GS.mode;
-  let s;
-  if (mode === "wall") s = { to: at, surface: "wall", facing: gsDeg(Math.atan2(h.normal[0], h.normal[2])) };
-  else if (mode === "ground") s = { to: at, surface: "ground", facing: gsCamFacing(at) };
+  if (!gsMapReady()) return;
+  const area = gsMapArea(); if (!area) { gsSay("Pick an area for this map first.", true); return; }
+  const at = h.at.map(gsR3), mode = GS.mode, cur = GS.repick ? gsSpot(GS.sel) : null;
+  let place;
+  if (mode === "wall") place = { to: at, surface: "wall", facing: gsDeg(Math.atan2(h.normal[0], h.normal[2])) };
+  else if (mode === "ground") place = { to: at, surface: "ground", facing: gsCamFacing(at) };
   else {
-    const b = box || (GS.autoAttach ? gsNearBox(at, mode, c.hash, GS.repick) : null);
-    s = b ? { to: b.pos.slice(), container: mode, attach_hash: b.hash } : { to: at, container: mode, facing: gsCamFacing(at) };
+    const b = box || (GS.autoAttach ? gsNearBox(at, mode, cur ? cur.id : "") : null);
+    place = b ? Object.assign({ to: b.pos.slice(), container: mode, attach_hash: b.hash }, b.file ? { file: b.file } : {}) : { to: at, container: mode, facing: gsCamFacing(at) };
   }
-  const e = gsEnsure(c);
-  if (GS.autoLock) { const o = gsLocks(e.needs, s.to); if (o.length) s.obstacles = o; }
-  if (GS.repick >= 0 && e.spots[GS.repick]) {
-    const old = e.spots[GS.repick];
-    if (old.obstacles && !s.obstacles) s.obstacles = old.obstacles;
-    e.spots[GS.repick] = s; GS.spotSel = GS.repick; GS.repick = -1;
-  } else { e.spots.push(s); GS.spotSel = e.spots.length - 1; }
-  gsSay(`Added ${gsTypeLabel(s)} spot #${GS.spotSel + 1} at ${two(s.to)}.`);
-  gsCheck(c.hash, GS.spotSel); gsBadge(); touch();
+  gsMark();
+  if (cur) {
+    for (const k of ["to", "surface", "facing", "container", "attach_hash"]) delete cur[k];
+    Object.assign(cur, place);
+    if (!GS.mapData.files.includes(cur.file)) { cur.file = GS.mapData.default_file; cur.area = area; delete cur.room; }
+    for (const o of cur.obstacles || []) if (GS_LOCK_KINDS.includes(o.kind)) o.at = cur.to.slice();
+    GS.repick = false;
+    gsSay(`Moved ${cur.label} to ${two(cur.to)}.`);
+    gsEdited(cur); gsShow();
+    return;
+  }
+  const id = gsNewId(area);
+  const n = gsPool().filter(s => s.area === area).length + 1;
+  const s = { id, area, label: `${area} ${gsTypeLabel(place).replace(/ \(.*\)$/, "")} ${n}`, file: GS.mapData.default_file, region: gsNearRegion(area, place.to) };
+  Object.assign(s, place);
+  if (!s.region) delete s.region;
+  if (gsAutoNight(area)) s.nocturnal = true;
+  GS.work.pool.push(s);
+  GS.sel = s.id; GS.vsel = ""; GS.scrollSel = true;
+  if (typeof lwSelect === "function") lwSelect(gsLogicFor(s));
+  gsSay(`Added ${s.label} (${gsTypeLabel(s)}) at ${two(s.to)}. Delete removes it; its rule badge opens Logic.`);
+  gsEdited(s); gsShow();
 }
 
-const gsSig = (hash, s) => JSON.stringify([gsNeedsOf(hash), s]);
-async function gsCheck(hash, i) {
-  const s = gsSpots(hash)[i]; if (!s || !S.map || !GS.st || !GS.st.game) return null;
-  const key = hash + "#" + i, sig = gsSig(hash, s);
-  clearTimeout(GS.timers[key]); delete GS.timers[key];
-  GS.checks[key] = { sig, busy: true };
-  gsPaintSpot(hash, i);
-  let res;
-  try {
-    res = await post("/api/gs/check-spot", { map: S.map.name, hash, spot: s, needs: gsNeedsOf(hash) });
-  } catch (e) {
-    res = { ok: false, errors: [e.message], warnings: [] };
+function gsDelete(id) {
+  const s = gsSpot(id); if (!s) return;
+  gsMark();
+  GS.work.pool = GS.work.pool.filter(x => x.id !== id);
+  delete GS.checks[id]; clearTimeout(GS.timers[id]); delete GS.timers[id];
+  if (GS.sel === id) { GS.sel = ""; GS.repick = false; }
+  const t = gsTally(s.area);
+  const tail = t && t.pool < t.quota ? ` ${s.area} is now below its quota (${t.pool}/${t.quota}): include a vanilla Skulltula again or add a spot before saving.` : "";
+  gsSay(`Removed ${s.label}. Ctrl+Z brings it back.${tail}`, !!tail);
+  gsBadge(); touch();
+}
+
+function gsDuplicate(s) {
+  gsMark();
+  const c = JSON.parse(JSON.stringify(s));
+  c.id = gsNewId(s.area); c.label = `${s.label} copy`; delete c.attach_hash;
+  if (c.container) c.facing = c.facing || 0;
+  GS.work.pool.splice(GS.work.pool.indexOf(s) + 1, 0, c);
+  GS.sel = c.id;
+  gsSay(`Duplicated as ${c.label}: move it, it sits on the same spot. Its logic rule starts as True.`);
+  gsEdited(c); gsShow();
+}
+
+function gsToggleOut(c) {
+  const out = gsOut();
+  if (out.has(c.hash)) {
+    gsMark();
+    GS.work.excluded_vanilla = GS.work.excluded_vanilla.filter(x => x.hash !== c.hash);
+    gsSay(`${c.name} is back in the pool.`);
+  } else {
+    const why = gsOutWhy(c);
+    if (why) { gsSay(why, true); return; }
+    gsMark();
+    GS.work.excluded_vanilla.push({ hash: c.hash, name: c.name });
+    gsSay(`${c.name} is excluded from the pool.`);
   }
-  if (GS.checks[key] && GS.checks[key].sig === sig) { GS.checks[key] = { sig, res }; gsPaintSpot(hash, i); }
+  gsBadge(); gsShow(); touch();
+}
+
+function gsOutWhy(c) {
+  const t = gsTally(c.area);
+  if (!t) return "";
+  if (t.pool - 1 < t.quota) return `Can't exclude ${c.name}: ${c.area} picks ${t.quota} per seed and would keep only ${t.pool - 1} spots. Add a custom spot in ${c.area} first.`;
+  return "";
+}
+
+const gsSig = s => { const c = Object.assign({}, s); delete c.room; delete c.label; return JSON.stringify(c); };
+
+function gsBaseRoom(id, sig, room) {
+  if (!GS.base) return;
+  let base;
+  try { base = JSON.parse(GS.base); } catch { return; }
+  const b = (base.pool || []).find(x => x.id === id);
+  if (!b || gsSig(b) !== sig) return;
+  if (room === null) delete b.room; else b.room = room;
+  GS.base = JSON.stringify(base);
+}
+
+async function gsCheck(id) {
+  const s = gsSpot(id); if (!s || !gsOnMap(s)) return null;
+  const sig = gsSig(s);
+  clearTimeout(GS.timers[id]); delete GS.timers[id];
+  GS.checks[id] = { sig, busy: true };
+  gsPaintSpot(id);
+  const ask = Object.assign({}, s); delete ask.room;
+  let res;
+  try { res = await post("/api/gs/check-spot", { map: S.map.name, spot: ask }); }
+  catch (e) { res = { ok: false, errors: [e.message], warnings: [] }; }
+  if (!GS.checks[id] || GS.checks[id].sig !== sig) return res;
+  GS.checks[id] = { sig, res };
+  const now = gsSpot(id);
+  if (now && gsSig(now) === sig && res.room !== undefined) {
+    if (res.room === null) { if (now.room !== undefined) { delete now.room; gsBaseRoom(id, sig, null); gsBadge(); gsFootPaint(); } }
+    else if (now.room !== res.room) { now.room = res.room; gsBaseRoom(id, sig, res.room); gsBadge(); gsFootPaint(); }
+  }
+  gsPaintSpot(id);
   return res;
 }
 
-function gsRecheckAll(hash) { gsSpots(hash).forEach((_, i) => gsCheck(hash, i)); }
-
-function gsAutoCheck(hash) {
-  const c = gsClass(hash);
-  if (!c || gsBlocked(c) || !gsMapReady() || !gsHere(c)) return;
-  gsSpots(hash).forEach((s, i) => {
-    const k = GS.checks[hash + "#" + i];
-    if ((!k || k.sig !== gsSig(hash, s)) && !GS.timers[hash + "#" + i]) gsCheck(hash, i);
-  });
+function gsAutoCheck() {
+  if (!gsMapReady()) return;
+  for (const s of gsPool()) {
+    if (!gsOnMap(s)) continue;
+    const k = GS.checks[s.id];
+    if ((!k || k.sig !== gsSig(s)) && !GS.timers[s.id]) gsCheck(s.id);
+  }
 }
 
 async function gsCheckMap() {
   if (GS.mapChecking || !gsMapReady()) return;
-  const name = S.map.name, jobs = [];
-  for (const c of GS.st.classes) if (gsHere(c) && !gsBlocked(c)) gsSpots(c.hash).forEach((_, i) => jobs.push([c.hash, i]));
-  if (!jobs.length) { gsSay(`No placed spots on ${name} yet.`); return; }
+  const name = S.map.name, jobs = gsPool().filter(gsOnMap).map(s => s.id);
+  if (!jobs.length) { gsSay(`No custom spots on ${name} yet.`); return; }
   GS.mapChecking = true;
-  gsSay(`Checking ${jobs.length} spot${jobs.length === 1 ? "" : "s"} on ${name}...`);
+  gsSay(`Checking ${gsPlural(jobs.length, "spot")} on ${name}...`);
   const tally = { ok: 0, warn: 0, bad: 0 };
   let next = 0;
   const run = async () => {
     while (next < jobs.length) {
-      const [h, i] = jobs[next++];
-      const r = await gsCheck(h, i);
+      const r = await gsCheck(jobs[next++]);
       if (!r || (r.errors && r.errors.length)) tally.bad++;
       else if (r.warnings && r.warnings.length) tally.warn++;
       else tally.ok++;
@@ -425,47 +538,53 @@ async function gsCheckMap() {
   };
   await Promise.all([run(), run(), run(), run()]);
   GS.mapChecking = false;
-  const skulls = new Set(jobs.map(j => j[0])).size;
-  gsSay(`Check Map ${name}: ${jobs.length} spot${jobs.length === 1 ? "" : "s"} on ${skulls} Skulltula${skulls === 1 ? "" : "s"}: ${tally.ok} OK, ${tally.warn} warning${tally.warn === 1 ? "" : "s"}, ${tally.bad} error${tally.bad === 1 ? "" : "s"}.`, tally.bad > 0);
+  gsSay(`Check Map ${name}: ${gsPlural(jobs.length, "spot")}: ${tally.ok} OK, ${gsPlural(tally.warn, "warning")}, ${gsPlural(tally.bad, "error")}.`, tally.bad > 0);
 }
 
-function gsCheckOf(hash, i) {
-  const s = gsSpots(hash)[i], c = GS.checks[hash + "#" + i];
-  if (!s || !c || c.sig !== gsSig(hash, s)) return null;
-  return c;
+function gsRuleSaved(id, region) {
+  const s = gsSpot(id); if (!s) return;
+  if (region && s.region !== region) {
+    gsMark(); s.region = region;
+    gsSay(`${s.label} is now in region ${region}. Save to write it to gs_positions.json too.`);
+  }
+  delete GS.checks[id];
+  gsBadge(); gsShow(); touch();
+  gsCheck(id);
 }
 
-function gsBadgeOf(hash, i) {
-  const c = gsCheckOf(hash, i);
-  if (!c) return gsPill("not checked", "dim", GS.st && GS.st.game ? "Click Check to run the spot rules" : "Open a game to run the spot rules");
+function gsCheckOf(s) {
+  const c = GS.checks[s.id];
+  return c && c.sig === gsSig(s) ? c : null;
+}
+
+function gsCheckBadge(s) {
+  if (!gsOnMap(s)) return gsPill("other map", "dim", "Open this spot's map to check it");
+  const c = gsCheckOf(s);
+  if (!c) return gsPill("not checked", "dim", "Click Check to run the spot rules");
   if (c.busy) return gsPill("checking...", "dim");
   const r = c.res;
-  if (r.errors && r.errors.length) return gsPill(`${r.errors.length} error${r.errors.length > 1 ? "s" : ""}`, "bad", r.errors.join("\n"));
-  if (r.warnings && r.warnings.length) return gsPill(`${r.warnings.length} warning${r.warnings.length > 1 ? "s" : ""}`, "warn", r.warnings.join("\n"));
+  if (r.errors && r.errors.length) return gsPill(gsPlural(r.errors.length, "error"), "bad", r.errors.join("\n"));
+  if (r.warnings && r.warnings.length) return gsPill(gsPlural(r.warnings.length, "warning"), "warn", r.warnings.join("\n"));
   return gsPill("OK", "ok");
 }
 
-function gsShiftChecks(hash, at, delta) {
-  const pre = hash + "#", moved = {};
-  for (const [k, v] of Object.entries(GS.checks)) {
-    if (!k.startsWith(pre)) { moved[k] = v; continue; }
-    const n = +k.slice(pre.length);
-    if (n < at) moved[k] = v;
-    else if (delta > 0) moved[pre + (n + 1)] = v;
-    else if (n > at) moved[pre + (n - 1)] = v;
-  }
-  GS.checks = moved;
-  for (const k of Object.keys(GS.timers)) if (k.startsWith(pre)) { clearTimeout(GS.timers[k]); delete GS.timers[k]; }
+function gsRuleBadge(s) {
+  const rule = typeof lwRuleOf === "function" ? lwRuleOf(s.id) : null;
+  const text = rule === null ? "Logic" : rule || "True";
+  const short = text.length > GS_RULE_CUT ? text.slice(0, GS_RULE_CUT - 1) + "…" : text;
+  const b = el("button", { className: "gs-rule" + (rule === "True" || rule === "" ? " free" : ""), textContent: short, title: `Logic rule: ${text}\nClick to edit it in the Logic window` });
+  b.addEventListener("click", ev => { ev.stopPropagation(); if (typeof lwOpenFor === "function") lwOpenFor(gsLogicFor(s)); });
+  return b;
 }
 
-function gsPaintSpot(hash, i) {
-  const panel = $("gs-panel");
-  if (!panel || !GS.open || hash !== GS.sel) return;
-  const card = panel.querySelector(`.gs-spot[data-i="${i}"]`), c = gsClass(hash), s = gsSpots(hash)[i];
-  if (!card || !c || !s || card.dataset.hash !== hash) return;
+function gsPaintSpot(id) {
+  const panel = $("gs-panel"), s = gsSpot(id);
+  if (!panel || !GS.open || !s) return;
+  const card = Array.from(panel.querySelectorAll(".gs-spot[data-id]")).find(x => x.dataset.id === id);
+  if (!card) return;
   const b = card.querySelector(".gs-badge-slot"), d = card.querySelector(".gs-detail");
-  if (b) b.replaceChildren(gsBadgeOf(hash, i));
-  if (d) d.replaceChildren(...gsDetail(c, s, i));
+  if (b) b.replaceChildren(gsCheckBadge(s));
+  if (d) d.replaceChildren(...gsDetail(s));
 }
 
 function gsFootPaint() {
@@ -473,12 +592,12 @@ function gsFootPaint() {
   if (f) f.replaceWith(gsFoot());
 }
 
-function gsEdited(hash, i) { gsCheck(hash, i); gsBadge(); touch(); }
+function gsEdited(s) { gsCheck(s.id); gsBadge(); touch(); }
 
-function gsEditSoon(hash, i) {
-  const key = hash + "#" + i;
-  clearTimeout(GS.timers[key]);
-  GS.timers[key] = setTimeout(() => { delete GS.timers[key]; gsCheck(hash, i); }, GS_WAIT);
+function gsEditSoon(s) {
+  const id = s.id;
+  clearTimeout(GS.timers[id]);
+  GS.timers[id] = setTimeout(() => { delete GS.timers[id]; gsCheck(id); }, GS_WAIT);
   gsBadge(); gsFootPaint(); touch();
 }
 
@@ -491,23 +610,25 @@ function gsNum(v, step, set, opt) {
   return n;
 }
 
-function gsObstacles(c, s, i, box) {
+function gsObstacles(s, box) {
   const list = el("div", { className: "gs-obs" });
   (s.obstacles || []).forEach((o, k) => {
-    const rm = el("button", { textContent: "x", title: "Remove this obstacle" });
-    rm.addEventListener("click", () => { gsMark(); s.obstacles.splice(k, 1); if (!s.obstacles.length) delete s.obstacles; gsEdited(c.hash, i); gsShow(); });
-    const key = `${c.hash}#${i}:obs${k}`;
-    const coords = el("span", {}, ...[0, 1, 2].map(a => gsNum(o.at[a], 0.1, x => { gsMark(key); o.at[a] = gsR3(x); gsEditSoon(c.hash, i); }, { w: "5.4em", key: `${key}:${a}` })));
-    list.append(el("div", { className: "row" }, el("span", { className: "gs-dia", style: `background:${GS_ROCK}` }), el("span", { textContent: o.kind }), coords, rm));
+    const rm = el("button", { className: "gs-x-small", textContent: "×", title: "Remove this obstacle" });
+    rm.addEventListener("click", () => { gsMark(); s.obstacles.splice(k, 1); if (!s.obstacles.length) delete s.obstacles; gsEdited(s); gsShow(); });
+    const key = `${s.id}:obs${k}`;
+    const coords = el("span", {}, ...[0, 1, 2].map(a => gsNum(o.at[a], 0.1, x => { gsMark(key); o.at[a] = gsR3(x); gsEditSoon(s); }, { w: "5.4em", key: `${key}:${a}` })));
+    const actor = GS_ACTOR[o.kind] || o.kind;
+    const sp = gsGameButton("Spawn", "gs-spawn-small", () => gsSpawn(actor, o.at), `Spawn ${actor} here in the running game`);
+    list.append(el("div", { className: "row" }, el("span", { className: "gs-dia", style: `background:${GS_ROCK}` }), el("span", { textContent: o.kind }), coords, sp, rm));
   });
   const add = el("div", { className: "row" }, el("span", { className: "soft", textContent: "Add:" }));
   for (const [kind, label, locks] of GS_ROCKS) {
-    const b = el("button", { textContent: label, title: locks ? "Locks the spot: placed on it (within 1.4 m)" : "Blocks the way: placed 3.5 m in front of the spot, keep it on a floor and away from doors" });
+    const b = el("button", { textContent: label, title: locks ? "Locks the spot: placed on it (within 1.4 m). Give its logic rule Explosives / Hammer." : "Blocks the way: placed 3.5 m in front of the spot, keep it on a floor and away from doors" });
     b.addEventListener("click", () => {
       gsMark();
       const f = gsRad(s.facing), at = locks ? s.to.slice() : [gsR3(s.to[0] + Math.sin(f) * 3.5), s.to[1], gsR3(s.to[2] + Math.cos(f) * 3.5)];
       (s.obstacles = s.obstacles || []).push({ kind, at });
-      gsEdited(c.hash, i); gsShow();
+      gsEdited(s); gsShow();
     });
     add.append(b);
   }
@@ -515,179 +636,134 @@ function gsObstacles(c, s, i, box) {
   box.append(list);
 }
 
-function gsDetail(c, s, i) {
-  const out = [], chk = gsCheckOf(c.hash, i);
+function gsDetail(s) {
+  const out = [], chk = gsCheckOf(s);
   if (chk && chk.res) {
     const r = chk.res, info = [];
     if (r.height !== undefined && r.height !== null) info.push(`${r.height} m above floor`);
-    if (r.distance !== undefined) info.push(`${r.distance} m from vanilla`);
     if (r.room !== undefined && r.room !== null) info.push(`room ${r.room}`);
     if (info.length) out.push(el("div", { className: "soft", textContent: info.join(", ") }));
     for (const m of r.errors || []) out.push(el("div", { className: "gs-err", textContent: m }));
     for (const m of r.warnings || []) out.push(el("div", { className: "warn", textContent: m }));
     const nb = r.nearest_container, mb = nb && GS.mapData ? GS.mapData.containers.find(b => b.hash === nb.hash) : null;
-    if (nb && !s.container && !s.attach_hash && !nb.claimed && !(mb && gsClaimedFor(mb, c.hash, i))) {
+    if (nb && !s.container && !s.attach_hash && !nb.claimed && !(mb && gsClaimed(mb, s.id))) {
       const b = el("button", { textContent: `Attach to ${nb.kind} ${nb.dist} m away`, title: nb.hash });
-      b.addEventListener("click", () => { gsMark(); s.container = nb.kind; s.attach_hash = nb.hash; s.to = nb.pos.slice(); delete s.surface; delete s.facing; gsEdited(c.hash, i); gsShow(); });
-      out.push(el("div", { className: "row" }, b));
-    }
-  }
-  if (s.container && !s.attach_hash) {
-    const near = gsSnapBox(s, c.hash, i);
-    if (near) {
-      const b = el("button", { textContent: `Snap nearest (${near.d.toFixed(1)}m)`, title: `Attach this spot to the nearest free ${s.container} (${near.b.hash}) and move it there` });
-      b.addEventListener("click", () => gsSnapTo(c, s, i, near.b));
+      b.addEventListener("click", () => { gsMark(); s.container = nb.kind; s.attach_hash = nb.hash; s.to = nb.pos.slice(); if (mb && mb.file) s.file = mb.file; delete s.surface; delete s.facing; gsEdited(s); gsShow(); });
       out.push(el("div", { className: "row" }, b));
     }
   }
   return out;
 }
 
-function gsSpotCard(c, s, i) {
-  const card = el("div", { className: "gs-spot" + (GS.spotSel === i ? " on" : "") });
-  card.dataset.i = String(i); card.dataset.hash = c.hash;
-  card.addEventListener("click", ev => { if (ev.target === card) { GS.spotSel = i; gsShow(); touch(); } });
-  card.append(el("div", { className: "row" }, el("b", { textContent: `#${i + 1}` }), gsPill(gsTypeLabel(s), "k-" + gsKind(s)), el("span", { className: "gs-badge-slot" }, gsBadgeOf(c.hash, i))));
+function gsCardHead(s, open) {
+  const x = el("button", { className: "gs-x", textContent: "×", title: "Remove this Skulltula from the map (Delete)" });
+  x.addEventListener("click", ev => { ev.stopPropagation(); gsDelete(s.id); });
+  const name = el("b", { className: "gs-label", textContent: s.label || s.id });
+  const head = el("div", { className: "gs-card-head" }, el("span", { className: "gs-dia", style: `background:${gsColourOf(s)}` }), name, gsPill(gsTypeLabel(s), "k-" + gsKind(s)), el("span", { className: "gs-badge-slot" }, gsCheckBadge(s)), x);
+  head.title = open ? "" : "Click to select and edit";
+  head.addEventListener("click", ev => { if (ev.target === x) return; if (GS.sel !== s.id) gsGoSpot(s); });
+  return head;
+}
+
+function gsSpotCard(s) {
+  const open = GS.sel === s.id;
+  const card = el("div", { className: "gs-spot gs-custom" + (open ? " on" : "") });
+  card.dataset.id = s.id;
+  card.append(gsCardHead(s, open));
+  const sum = `${s.area} · ${s.region || "no region"}${s.nocturnal ? " · night" : ""}${s.room !== undefined ? ` · room ${s.room}` : ""}`;
+  card.append(el("div", { className: "row gs-sum" }, el("span", { className: "soft", textContent: sum }), gsRuleBadge(s)));
+  const acts = el("div", { className: "row gs-acts" });
+  const btn = (t, f, title, cls, off) => { const b = el("button", { textContent: t, title: title || "", className: cls || "", disabled: !!off }); b.addEventListener("click", f); acts.append(b); return b; };
+  acts.append(gsGameButton("Spawn in game", "gs-spawn", () => gsSpawn(GS_SKULL, s.to), "Spawn a Gold Skulltula at this spot in the running Longshot 4 game"));
+  if (s.container && !s.attach_hash) acts.append(gsGameButton(`Spawn ${s.container}`, "gs-spawn", () => gsSpawn(GS_ACTOR[s.container], s.to), `Spawn ${GS_ACTOR[s.container]} at this spot in the running game`));
+  btn("Focus", () => gsGoSpot(s), "Center the 3D view on this spot");
+  btn("Check", () => gsCheck(s.id), "Run the spot rules on this spot");
+  btn("Duplicate", () => gsDuplicate(s), "Copy this spot as a new one");
+  card.append(acts);
+  if (!open) return card;
+  const lk = `${s.id}:label`;
+  const label = el("input", { type: "text", value: s.label || "", placeholder: "label", style: "flex:1" });
+  label.dataset.gsf = lk;
+  label.addEventListener("input", () => { gsMark(lk); s.label = label.value; const b = card.querySelector(".gs-label"); if (b) b.textContent = s.label || s.id; gsBadge(); gsFootPaint(); });
+  label.addEventListener("change", () => { if (!s.label.trim()) { s.label = s.id; label.value = s.id; } gsShow(); });
+  card.append(el("div", { className: "row" }, el("span", { className: "soft gs-k", textContent: "label" }), label));
+  const areaSel = el("select", { title: "The area this spot belongs to" }, ...GS.st.areas.map(x => el("option", { value: x.area, textContent: x.area })));
+  areaSel.value = s.area;
+  areaSel.addEventListener("change", () => { gsMark(); s.area = areaSel.value; gsEdited(s); gsShow(); });
+  const night = el("input", { type: "checkbox", checked: !!s.nocturnal });
+  night.addEventListener("change", () => { gsMark(); if (night.checked) s.nocturnal = true; else delete s.nocturnal; gsEdited(s); gsShow(); });
+  card.append(el("div", { className: "row" }, el("span", { className: "soft gs-k", textContent: "area" }), areaSel, el("label", { title: "Spawn the nocturnal Gold Skulltula (only out at night). Its logic rule should then need Night." }, night, el("span", { textContent: "nocturnal" }))));
+  const a = gsArea(s.area);
+  if (a && s.region && !a.regions.includes(s.region)) card.append(el("div", { className: "warn", textContent: `${s.region} is not one of ${s.area}'s regions (${a.regions.join(", ")}). Change it in the Logic window.` }));
   if (s.attach_hash) {
     const clr = el("button", { textContent: "Clear attach", title: "Make this a new crate or tree at the same spot" });
-    clr.addEventListener("click", () => { gsMark(); delete s.attach_hash; s.facing = s.facing || 0; gsEdited(c.hash, i); gsShow(); });
+    clr.addEventListener("click", () => { gsMark(); delete s.attach_hash; s.facing = s.facing || 0; gsEdited(s); gsShow(); });
     const re = el("button", { textContent: "Re-pick", title: "Click another crate or tree on the map for this spot" });
-    re.addEventListener("click", () => { GS.repick = i; GS.mode = s.container; GS.glow = true; gsSay(`Click a ${s.container} on the map for spot #${i + 1}.`); touch(); });
+    re.addEventListener("click", () => { GS.repick = true; GS.mode = s.container; GS.glow = true; gsSay(`Click a ${s.container} on the map for ${s.label}.`); touch(); });
     card.append(el("div", { className: "row gs-attach" }, gsPill("attach " + s.attach_hash, "k-" + s.container, "attach_hash"), clr, re));
+  } else if (s.container) {
+    const near = gsSnapBox(s);
+    const row = el("div", { className: "row gs-attach" }, gsPill(`new ${s.container}`, "k-" + s.container, "A new crate or tree is added at this spot"));
+    if (near) {
+      const b = el("button", { textContent: `Snap nearest (${near.d.toFixed(1)}m)`, title: `Attach this spot to the nearest free ${s.container} (${near.b.hash}) and move it there` });
+      b.addEventListener("click", () => gsSnapTo(s, near.b));
+      row.append(b);
+    }
+    card.append(row);
   }
-  const tk = `${c.hash}#${i}:to`;
-  card.append(el("div", { className: "row" }, el("span", { className: "soft", textContent: "to" }), ...[0, 1, 2].map(a => gsNum(s.to[a], 0.1, x => { gsMark(tk); s.to[a] = gsR3(x); gsEditSoon(c.hash, i); }, { key: `${tk}${a}` }))));
+  const tk = `${s.id}:to`;
+  card.append(el("div", { className: "row" }, el("span", { className: "soft gs-k", textContent: "to" }), ...[0, 1, 2].map(i => gsNum(s.to[i], 0.1, x => { gsMark(tk); s.to[i] = gsR3(x); gsEditSoon(s); }, { key: `${tk}${i}` })),
+    (() => { const b = el("button", { textContent: "Move", title: "Click the map to move this spot" }); b.addEventListener("click", () => { GS.repick = true; GS.mode = gsKind(s); gsSay(`Click the map to move ${s.label}. Esc stops.`); touch(); }); return b; })()));
   if (!s.attach_hash) {
-    const fv = s.facing === undefined ? 0 : s.facing, fk = `${c.hash}#${i}:facing`;
+    const fv = s.facing === undefined ? 0 : s.facing, fk = `${s.id}:facing`;
     const slide = el("input", { type: "range", min: "0", max: "360", step: "1", value: String(fv), style: "flex:1" });
-    const num = gsNum(gsF1(fv), 1, x => { gsMark(fk); s.facing = gsWrap(x); slide.value = String(s.facing); gsEditSoon(c.hash, i); }, { cls: "gs-facing", key: fk, done: n => { n.value = String(gsF1(s.facing)); } });
-    slide.addEventListener("input", () => { gsMark(fk); s.facing = gsWrap(+slide.value); num.value = String(gsF1(s.facing)); gsEditSoon(c.hash, i); });
-    card.append(el("div", { className: "row" }, el("span", { className: "soft", textContent: "facing" }), slide, num));
+    const num = gsNum(gsF1(fv), 0.1, x => { gsMark(fk); s.facing = gsWrap(x); slide.value = String(s.facing); gsEditSoon(s); }, { cls: "gs-facing", key: fk, done: n => { n.value = String(gsF1(s.facing)); } });
+    slide.addEventListener("input", () => { gsMark(fk); s.facing = gsWrap(+slide.value); num.value = String(gsF1(s.facing)); gsEditSoon(s); });
+    card.append(el("div", { className: "row" }, el("span", { className: "soft gs-k", textContent: "facing" }), slide, num));
   }
   const rot = el("input", { type: "text", placeholder: "rotate: x, y, z radians (optional)", value: s.rotate ? s.rotate.join(", ") : "", style: "flex:1" });
-  rot.dataset.gsf = `${c.hash}#${i}:rot`;
+  rot.dataset.gsf = `${s.id}:rot`;
   rot.addEventListener("change", () => {
     const v = rot.value.split(",").map(t => parseFloat(t.trim()));
     if (rot.value.trim() && !(v.length === 3 && v.every(Number.isFinite))) { gsSay("rotate needs three numbers", true); return; }
     gsMark();
     if (!rot.value.trim()) delete s.rotate; else s.rotate = v.map(gsR3);
-    gsEdited(c.hash, i); gsFootPaint();
+    gsEdited(s); gsFootPaint();
   });
   card.append(el("div", { className: "row" }, rot));
-  gsObstacles(c, s, i, card);
-  const acts = el("div", { className: "row" });
-  const btn = (t, f, title, cls) => { const b = el("button", { textContent: t, title: title || "", className: cls || "" }); b.addEventListener("click", f); acts.append(b); };
-  btn("Focus", () => { GS.spotSel = i; gsFocus(s.to); gsShow(); });
-  btn("Warp Link here", () => gsWarp(s.to), "Needs a running game in this map", "warpbtn");
-  btn("Check", () => gsCheck(c.hash, i), "Run the spot rules on this spot");
-  btn("Duplicate", () => {
-    gsMark();
-    const e = gsEntry(c.hash);
-    gsShiftChecks(c.hash, i + 1, 1);
-    e.spots.splice(i + 1, 0, JSON.parse(JSON.stringify(s))); GS.spotSel = i + 1;
-    gsBadge(); gsShow(); gsCheck(c.hash, i + 1); touch();
-  });
-  btn("Delete", () => {
-    gsMark();
-    const e = gsEntry(c.hash);
-    gsShiftChecks(c.hash, i, -1);
-    e.spots.splice(i, 1); gsPrune(c.hash); GS.spotSel = -1;
-    gsBadge(); gsShow(); touch();
-  });
-  card.append(acts);
-  card.append(el("div", { className: "gs-detail" }, ...gsDetail(c, s, i)));
+  gsObstacles(s, card);
+  const id = el("button", { className: "gs-id", textContent: `id ${s.id}`, title: "Copy the id" });
+  id.addEventListener("click", () => copy(s.id, id));
+  card.append(el("div", { className: "row soft" }, id, el("span", { textContent: gsMapOfFile(s.file), title: s.file })));
+  card.append(el("div", { className: "gs-detail" }, ...gsDetail(s)));
   return card;
 }
 
-function gsSetMode(k) {
-  const c = gsClass(GS.sel);
-  if (k !== "off") {
-    if (!c) { gsSay("Pick a Skulltula first.", true); return; }
-    if (gsBlocked(c)) { gsSay(GS_BLOCKED_NOTE, true); return; }
-    if (!gsHere(c)) { gsSay("Open this Skulltula's map to add spots.", true); return; }
-  }
-  GS.mode = k; GS.repick = -1; gsShow(); touch();
-}
-
-function gsModeBar(c, box) {
-  const blocked = gsBlocked(c), here = gsHere(c);
-  const bar = el("div", { className: "row gs-modes" });
-  for (const [k, label, key] of GS_MODES) {
-    const b = el("button", { className: "dt-chip" + (GS.mode === k ? " on" : ""), textContent: label, disabled: k !== "off" && (blocked || !here), title: `Shortcut: ${key}` });
-    b.addEventListener("click", () => gsSetMode(k));
-    bar.append(b);
-  }
-  box.append(el("h3", { textContent: "Placement", style: "margin-top:10px" }), bar);
-  if (!blocked && !here) box.append(el("div", { className: "soft", textContent: "Open this Skulltula's map to add spots." }));
-  else if (!blocked && GS.mode !== "off") box.append(el("div", { className: "soft", textContent: GS.repick >= 0 ? `Click a ${GS.mode} for spot #${GS.repick + 1}. Esc stops.` : `Click the map to add a ${GS.mode} spot. Shift+click selects a Skulltula. Esc stops.` }));
-  const opt = (text, on, set, title) => { const cb = el("input", { type: "checkbox", checked: on }); cb.addEventListener("change", () => { set(cb.checked); gsShow(); touch(); }); return el("label", { title: title || "" }, cb, el("span", { textContent: text })); };
-  const opts = el("div", { className: "gs-opts" });
-  if (GS.mode === "crate" || GS.mode === "tree") opts.append(opt(`Auto-attach existing nearby (<= ${GS_NEAR} m)`, GS.autoAttach, v => { GS.autoAttach = v; }, "A click near a free crate or tree attaches to it, a click in the open adds a new one"));
-  opts.append(opt("Highlight containers", GS.glow, v => { GS.glow = v; }, "Ring every crate (orange, C) and tree (green, T) on the map. Grey rings are already used."));
-  opts.append(opt("Auto-add locking obstacle", GS.autoLock, v => { GS.autoLock = v; }, "bombable adds a boulder and hammer adds a hammer rock on each new spot"));
-  box.append(opts);
-}
-
-function gsNeedsBox(c, box) {
-  const now = gsNeedsOf(c.hash), blocked = gsBlocked(c);
-  const row = el("div", { className: "gs-needs" });
-  for (const n of GS_NEEDS) {
-    const b = el("button", { className: "dt-chip" + (now.includes(n) ? " on" : ""), textContent: n, disabled: blocked });
-    b.addEventListener("click", () => gsSetNeed(c.hash, n, !now.includes(n)));
-    row.append(b);
-  }
-  const same = c.needs && JSON.stringify(c.needs) === JSON.stringify(now);
-  const label = blocked ? `needs (locked for a ${c.status} class)` : same ? "needs (from the class table)" : "needs (edited, the class table says " + ((c.needs || []).join("+") || "none") + ")";
-  box.append(el("div", { className: "soft", textContent: label }), row);
-  const skip = el("input", { type: "checkbox", checked: gsSkippedSet().has(c.name) });
-  skip.addEventListener("change", () => gsToggleSkip(c, skip.checked));
-  box.append(el("label", { style: "margin-top:4px" }, skip, el("span", { textContent: "Mark skipped" })));
-}
-
-function gsNavBar(box) {
-  const left = gsNavList().length;
-  const prev = el("button", { textContent: "◀ Prev", disabled: !left, title: "Previous unplaced movable, stay or gimmick Skulltula (shortcut: [)" });
-  prev.addEventListener("click", () => gsNav(-1));
-  const next = el("button", { textContent: "Next Unplaced ▶", disabled: !left, title: "Next unplaced movable, stay or gimmick Skulltula (shortcut: ])" });
-  next.addEventListener("click", () => gsNav(1));
-  box.append(el("div", { className: "row gs-nav" }, prev, el("span", { className: "soft", textContent: `${left} unplaced left` }), next));
-}
-
-function gsInspector(box) {
-  gsNavBar(box);
-  const c = gsClass(GS.sel);
-  if (!c) { box.append(el("div", { className: "soft", textContent: "Pick a Skulltula in the list, or Shift+click a gold marker on the map." })); return; }
-  box.append(el("h3", { textContent: "Selected", style: "margin-top:10px" }));
-  const copyBtn = el("button", { textContent: c.hash, title: "Copy the hash" });
-  copyBtn.addEventListener("click", () => copy(c.hash, copyBtn));
-  const dl = el("dl", { className: "gs-dl" });
-  const put = (k, v) => { if (v !== null && v !== undefined && v !== "") dl.append(el("dt", { textContent: k }), typeof v === "string" ? el("dd", { textContent: v }) : el("dd", {}, v)); };
-  put("Name", c.name); put("Hash", copyBtn); put("Map", c.map_name ? `${c.map_name} (${c.file})` : c.file || "not found in the open game");
-  put("Room", c.room === null || c.room === undefined ? "" : String(c.room)); put("Region", c.region);
-  put("Status", gsPill(c.status, "st-" + c.status)); put("Needs", (c.needs || []).join("+") || "none (see note)"); put("Strict", (c.strict || []).join("+"));
-  if (c.trickless) put("Trickless", c.trickless.join(" or "));
-  if (c.tricks && c.tricks.length) put("Tricks", c.tricks.join(", "));
-  if (c.nocturnal) put("Night", "comes out only at night");
-  if (c.decoy === false) put("Decoy", "peaceful area: no decoy Skullwalltula is left behind");
-  if (c.sub_area) put("Sub-area", "sits in a sub-area of its region");
-  put("Note", c.note);
-  box.append(dl);
-  gsNeedsBox(c, box);
-  gsModeBar(c, box);
-  box.append(el("h3", { textContent: "Spots", style: "margin-top:10px" }));
-  const van = el("div", { className: "gs-spot gs-van" }, el("div", { className: "row" }, el("b", { textContent: "[0] Vanilla" }), el("span", { className: "soft", textContent: "always in the pool" }), c.pos ? el("span", { textContent: two(c.pos) }) : el("span", { className: "soft", textContent: "position not known" })));
-  if (c.pos) {
-    const acts = el("div", { className: "row" });
-    const f = el("button", { textContent: "Focus" }); f.addEventListener("click", () => gsGo(c.hash));
-    const w = el("button", { textContent: "Warp Link here", className: "warpbtn" }); w.addEventListener("click", () => gsWarp(c.pos));
-    acts.append(f, w);
-    if (c.status === "stay") acts.append(el("span", { className: "soft", textContent: `new spots must stay within ${GS_STAY} m` }));
-    van.append(acts);
-  }
-  box.append(van);
-  gsSpots(c.hash).forEach((s, i) => box.append(gsSpotCard(c, s, i)));
-  if (gsBlocked(c)) box.append(el("div", { className: "warn", textContent: GS_BLOCKED_NOTE }));
-  else if (!gsSpots(c.hash).length) box.append(el("div", { className: "soft", textContent: "No candidate spots yet: pick a placement mode and click the map." }));
+function gsVanillaCard(c) {
+  const out = gsOut().has(c.hash), open = GS.vsel === c.hash;
+  const card = el("div", { className: "gs-spot gs-van" + (out ? " out" : "") + (open ? " on" : "") });
+  const name = el("b", { className: "gs-label", textContent: c.name || c.hash });
+  const tags = el("span", { className: "gs-tags" });
+  if (c.nocturnal) tags.append(gsPill("night", "dim"));
+  if (c.soil_fallback) tags.append(gsPill("soil-and-bugs → regular Skulltula if unpicked", "st-gimmick", "A bean patch: when the seed does not pick it, a regular Skulltula comes out of the soil instead"));
+  if (c.status && !["movable", "stay"].includes(c.status)) tags.append(gsPill(c.status, "st-" + c.status));
+  const head = el("div", { className: "gs-card-head" }, el("span", { className: "gs-dot", style: `background:${GS_GOLD}` }), name, tags);
+  head.addEventListener("click", () => gsGoVanilla(c));
+  card.append(head);
+  card.append(el("div", { className: "soft gs-sum", textContent: `${c.area} · ${c.region || "no region"}${c.room !== null && c.room !== undefined ? ` · room ${c.room}` : ""}` }));
+  const acts = el("div", { className: "row gs-acts" });
+  const why = out ? "" : gsOutWhy(c);
+  const tog = el("button", { className: out ? "gs-out" : "gs-in", textContent: out ? "Excluded: Include" : "In Pool: Exclude", disabled: !!why, title: why || (out ? "Put this vanilla Skulltula back in its area's pool" : "Drop this vanilla Skulltula from its area's pool") });
+  tog.addEventListener("click", () => gsToggleOut(c));
+  acts.append(tog);
+  const f = el("button", { textContent: "Focus", disabled: !c.pos }); f.addEventListener("click", () => gsGoVanilla(c));
+  const lg = el("button", { className: "gs-rule", textContent: "Logic", disabled: !c.name, title: "Open this Skulltula's logic rule in the Logic window" });
+  lg.addEventListener("click", () => { if (typeof lwOpenFor === "function") lwOpenFor({ kind: "location", id: c.name, label: c.name }); });
+  acts.append(f, lg);
+  card.append(acts);
+  if (why) card.append(el("div", { className: "soft gs-why", textContent: why }));
+  if (open && c.note) card.append(el("div", { className: "soft", textContent: c.note }));
+  return card;
 }
 
 function gsRevertClick() {
@@ -700,19 +776,20 @@ function gsRevertClick() {
   }
   gsDisarm();
   gsMark();
-  GS.work = JSON.parse(GS.base); GS.spotSel = -1; GS.repick = -1; GS.markKey = "";
+  GS.work = JSON.parse(GS.base || JSON.stringify(GS.st.positions)); GS.repick = false; GS.markKey = "";
+  if (GS.sel && !gsSpot(GS.sel)) GS.sel = "";
   gsBadge(); gsSay("Reverted to the saved file. Ctrl+Z brings the changes back."); touch();
-  gsAutoCheck(GS.sel);
+  gsAutoCheck();
 }
 
 function gsFoot() {
   const dirty = gsDirty(), foot = el("div", { className: "gs-foot" });
   if (GS.said) foot.append(el("div", { className: (GS.said.bad ? "warn" : "soft") + " gs-said", textContent: GS.said.text }));
-  const save = el("button", { className: "on", textContent: `Save to gs_positions.json${dirty ? " *" : ""}`, disabled: GS.busy || !GS.work, title: "Save (Ctrl+S)" });
+  const save = el("button", { className: "on", textContent: `Save${dirty ? " *" : ""}`, disabled: GS.busy || !GS.work, title: "Save positions to gs_positions.json (Ctrl+S). Logic rules are saved from the Logic window." });
   save.addEventListener("click", gsSave);
-  const undo = el("button", { textContent: "Undo", disabled: GS.busy || !GS.undo.length, title: `Undo (Ctrl+Z), ${GS.undo.length} step${GS.undo.length === 1 ? "" : "s"}` });
+  const undo = el("button", { textContent: "Undo", disabled: GS.busy || !GS.undo.length, title: `Undo (Ctrl+Z), ${gsPlural(GS.undo.length, "step")}` });
   undo.addEventListener("click", gsUndo);
-  const redo = el("button", { textContent: "Redo", disabled: GS.busy || !GS.redo.length, title: `Redo (Ctrl+Y or Ctrl+Shift+Z), ${GS.redo.length} step${GS.redo.length === 1 ? "" : "s"}` });
+  const redo = el("button", { textContent: "Redo", disabled: GS.busy || !GS.redo.length, title: `Redo (Ctrl+Y or Ctrl+Shift+Z), ${gsPlural(GS.redo.length, "step")}` });
   redo.addEventListener("click", gsRedo);
   const rev = el("button", { className: GS.armed ? "gs-arm" : "", textContent: GS.armed ? "Confirm Revert?" : "Revert", disabled: GS.busy || !dirty, title: GS.armed ? "Click again within 4 seconds to drop every unsaved change" : "Drop every unsaved change (asks to confirm)" });
   rev.addEventListener("click", gsRevertClick);
@@ -720,7 +797,7 @@ function gsFoot() {
   reload.addEventListener("click", () => { GS.work = null; gsLoad(); });
   foot.append(el("div", { className: "row" }, save, undo, redo, rev, reload));
   const keys = el("details", { className: "gs-keys", open: GS.keysOpen }, el("summary", { textContent: "Shortcuts" }),
-    el("div", { textContent: "1 Wall, 2 Ground, 3 Crate, 4 Tree, 0 or Esc Off. [ Prev, ] Next unplaced. Ctrl+S Save, Ctrl+Z Undo, Ctrl+Y or Ctrl+Shift+Z Redo. They work while no text field has focus (Ctrl+S works anywhere)." }));
+    el("div", { textContent: "1 Wall, 2 Ground, 3 Crate, 4 Tree, 0 or Esc Off. Delete or Backspace removes the selected spot. [ and ] step through this map's spots. Ctrl+S Save, Ctrl+Z Undo, Ctrl+Y or Ctrl+Shift+Z Redo, ? Help. They work while no text field has focus (Ctrl+S works anywhere)." }));
   keys.addEventListener("toggle", () => { GS.keysOpen = keys.open; });
   foot.append(keys);
   return foot;
@@ -731,10 +808,11 @@ async function gsSave() {
   gsDisarm();
   GS.busy = true; gsSay("Saving...");
   try {
-    const r = await post("/api/gs/save", { version: GS.version, note: GS.work.note, entries: GS.work.entries, skipped: GS.work.skipped });
+    const r = await post("/api/gs/save", { version: GS.version, note: GS.work.note, pool: GS.work.pool, excluded_vanilla: GS.work.excluded_vanilla });
     GS.work = JSON.parse(JSON.stringify(r.positions)); GS.base = JSON.stringify(GS.work); GS.version = r.version; GS.markKey = "";
+    if (GS.st) GS.st.migrated = false;
     const w = r.warnings || [];
-    toast(`Saved to ${r.saved_path}${w.length ? `, ${w.length} warning${w.length > 1 ? "s" : ""}` : ""}`);
+    toast(`Saved to ${r.saved_path}${w.length ? `, ${gsPlural(w.length, "warning")}` : ""}`);
     GS.said = { text: w.length ? "Saved with warnings:\n" + w.join("\n") : `Saved to ${r.saved_path}.`, bad: w.length > 0 };
     GS.mapName = ""; gsMapLoad();
   } catch (e) {
@@ -751,32 +829,22 @@ function gsShow() {
   panel.className = GS.open ? "open" : "";
   gsBadge();
   if (!GS.open) return;
-  const act = document.activeElement, keep = panel.scrollTop, q = !!act && act.id === "gs-q";
+  const act = document.activeElement, keep = panel.scrollTop;
   const fk = act && panel.contains(act) && act.dataset ? act.dataset.gsf || "" : "";
   panel.replaceChildren();
   if (GS.why) { panel.append(el("div", { className: GS.why.startsWith("loading") ? "soft" : "warn", textContent: GS.why })); return; }
-  if (!GS.st) return;
+  if (!GS.st || !GS.work) return;
   gsHeader(panel);
-  const list = el("div", { id: "gs-list" });
-  panel.append(list); gsList(list);
-  if (GS.mapWhy) panel.append(el("div", { className: "warn", textContent: GS.mapWhy }));
-  gsInspector(panel);
+  const body = el("div", { id: "gs-body" });
+  panel.append(body); gsBody(body);
   panel.append(gsFoot());
   panel.scrollTop = keep;
   if (GS.scrollSel) {
     GS.scrollSel = false;
-    const it = list.querySelector(".gs-item.on");
-    if (it) list.scrollTop += it.getBoundingClientRect().top - list.getBoundingClientRect().top - (list.clientHeight - it.offsetHeight) / 2;
+    const it = (GS.sel || GS.vsel) ? body.querySelector(".gs-spot.on") : null;
+    if (it) it.scrollIntoView({ block: "nearest" });
   }
-  if (q) { const i = $("gs-q"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
-  else if (fk) { const f = Array.from(panel.querySelectorAll("[data-gsf]")).find(x => x.dataset.gsf === fk); if (f) f.focus(); }
-}
-
-function gsRing(F, g, at, r, colour, dash) {
-  const k = devicePixelRatio, pts = [];
-  for (let i = 0; i <= 48; i++) { const a = i / 48 * Math.PI * 2, p = project(F, [at[0] + Math.sin(a) * r, at[1] + 0.1, at[2] + Math.cos(a) * r]); if (!p) return; pts.push(p); }
-  g.setLineDash(dash ? [6 * k, 4 * k] : []); g.strokeStyle = colour; g.lineWidth = 2 * k;
-  g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.stroke(); g.setLineDash([]);
+  if (fk) { const f = Array.from(panel.querySelectorAll("[data-gsf]")).find(x => x.dataset.gsf === fk); if (f) f.focus(); }
 }
 
 function gsDiamond(g, p, s, colour) {
@@ -819,54 +887,62 @@ function gsArrow(F, g, at, deg, colour) {
   if (l && r) { g.beginPath(); g.moveTo(l[0], l[1]); g.lineTo(b[0], b[1]); g.lineTo(r[0], r[1]); g.stroke(); }
 }
 
+function gsHalo(g, p, r) {
+  const k = devicePixelRatio;
+  g.strokeStyle = "#fff"; g.lineWidth = 2.5 * k; g.beginPath(); g.arc(p[0], p[1], r * k, 0, 7); g.stroke();
+  g.strokeStyle = "#fff6"; g.lineWidth = 1 * k; g.beginPath(); g.arc(p[0], p[1], (r + 4) * k, 0, 7); g.stroke();
+}
+
 function drawGs(F, g) {
   if (!GS.open || !S.map) return;
   if (GS.mapName !== S.map.name) { gsMapLoad(); return; }
   const md = GS.mapData; if (!md || md.map !== S.map.name) return;
-  const k = devicePixelRatio, sel = GS.sel, boxes = [];
-  if (GS.glow || GS.mode === "crate" || GS.mode === "tree") {
+  const k = devicePixelRatio, boxes = [], boxMode = GS.mode === "crate" || GS.mode === "tree";
+  if (GS.glow || boxMode) {
     for (const b of md.containers) {
-      if ((GS.mode === "crate" || GS.mode === "tree") && b.kind !== GS.mode) continue;
+      if (boxMode && b.kind !== GS.mode) continue;
       if (!inCut(b.pos[1])) continue;
       const p = project(F, b.pos); if (!p) continue;
       const r = gsBoxR(F, b, p), kc = GS_COLOUR[b.kind] || "#fff";
-      g.strokeStyle = gsClaimedFor(b, sel, GS.repick) ? "#8a8f99" : kc; g.lineWidth = 2.5 * k;
+      g.strokeStyle = gsClaimed(b, GS.repick ? GS.sel : "") ? "#8a8f99" : kc; g.lineWidth = 2.5 * k;
       g.beginPath(); g.arc(p[0], p[1], r, 0, 7); g.stroke();
       gsGlyph(g, p, b.kind === "tree" ? "T" : "C", kc, r);
     }
   }
+  const out = gsOut();
   for (const sk of md.skulltulas) {
-    if (!inCut(sk.pos[1]) && sk.hash !== sel) continue;
+    const on = sk.hash === GS.vsel;
+    if (!inCut(sk.pos[1]) && !on) continue;
     const p = project(F, sk.pos); if (!p) continue;
-    const on = sk.hash === sel, n = gsSpots(sk.hash).length;
-    g.globalAlpha = sel && !on ? 0.55 : 1;
+    const gone = out.has(sk.hash);
+    g.globalAlpha = gone ? 0.4 : 1;
     g.fillStyle = GS_GOLD; g.strokeStyle = "#000"; g.lineWidth = k;
     g.beginPath(); g.arc(p[0], p[1], (on ? 7 : 5.5) * k, 0, 7); g.fill(); g.stroke();
-    if (on) { g.strokeStyle = GS_GOLD; g.lineWidth = 2.5 * k; g.beginPath(); g.arc(p[0], p[1], 12 * k, 0, 7); g.stroke(); g.strokeStyle = "#fff8"; g.lineWidth = 1 * k; g.beginPath(); g.arc(p[0], p[1], 16 * k, 0, 7); g.stroke(); }
-    if (p[2] < 120 || on) gsText(g, p, `${sk.name || sk.hash} (${n})`, on ? "#fff" : GS_GOLD, boxes);
+    if (gone) { const r = 5 * k; g.strokeStyle = "#ff6b6b"; g.lineWidth = 2.5 * k; g.beginPath(); g.moveTo(p[0] - r, p[1] - r); g.lineTo(p[0] + r, p[1] + r); g.moveTo(p[0] + r, p[1] - r); g.lineTo(p[0] - r, p[1] + r); g.stroke(); }
+    if (on) gsHalo(g, p, 12);
+    if (p[2] < 120 || on) gsText(g, p, `${sk.name || sk.hash}${gone ? " (excluded)" : ""}`, on ? "#fff" : GS_GOLD, boxes);
     g.globalAlpha = 1;
   }
-  const sk = gsSkull(sel), c = gsClass(sel);
-  if (!sk || !c) return;
-  if (c.status === "stay") gsRing(F, g, sk.pos, GS_STAY, GS_GOLD, true);
-  const vp = project(F, sk.pos);
-  gsSpots(sel).forEach((s, i) => {
+  for (const s of gsPool()) {
+    if (!md.files.includes(s.file)) continue;
+    const on = s.id === GS.sel;
+    if (!inCut(s.to[1]) && !on) continue;
     const colour = gsColourOf(s), p = project(F, s.to);
-    if (vp && p) { g.setLineDash(s.container ? [7 * k, 5 * k] : []); g.strokeStyle = colour; g.lineWidth = 2 * k; g.beginPath(); g.moveTo(vp[0], vp[1]); g.lineTo(p[0], p[1]); g.stroke(); g.setLineDash([]); }
-    for (const o of s.obstacles || []) { const q = project(F, o.at); if (q) gsDiamond(g, q, 7 * k, GS_ROCK); }
-    if (!p) return;
+    for (const o of s.obstacles || []) { const q = project(F, o.at); if (q) gsDiamond(g, q, 6 * k, GS_ROCK); }
+    if (!p) continue;
     if (s.facing !== undefined && !s.attach_hash) gsArrow(F, g, s.to, s.facing, colour);
-    gsDiamond(g, p, (GS.spotSel === i ? 8 : 6) * k, colour);
-    if (GS.spotSel === i) { g.strokeStyle = "#fff"; g.lineWidth = 2 * k; g.beginPath(); g.arc(p[0], p[1], 12 * k, 0, 7); g.stroke(); }
-    gsText(g, p, `#${i + 1} ${gsTypeLabel(s)}`, colour, boxes);
-  });
+    gsDiamond(g, p, (on ? 9 : 7) * k, colour);
+    if (on) gsHalo(g, p, 13);
+    if (p[2] < 120 || on) gsText(g, p, s.label || s.id, on ? "#fff" : colour, boxes);
+  }
 }
 
 function gsPickMarker(x, y) {
   const md = GS.mapData; if (!md || !S.map || md.map !== S.map.name) return null;
   const F = frame(); let best = null, bd = 12 * devicePixelRatio;
+  for (const s of gsPool()) { if (!md.files.includes(s.file)) continue; const p = project(F, s.to); if (!p) continue; const d = Math.hypot(p[0] - x, p[1] - y); if (d < bd) { bd = d; best = { id: s.id }; } }
+  if (best) return best;
   for (const sk of md.skulltulas) { const p = project(F, sk.pos); if (!p) continue; const d = Math.hypot(p[0] - x, p[1] - y); if (d < bd) { bd = d; best = { hash: sk.hash }; } }
-  gsSpots(GS.sel).forEach((s, i) => { const p = project(F, s.to); if (!p) return; const d = Math.hypot(p[0] - x, p[1] - y); if (d < bd) { bd = d; best = { spot: i }; } });
   return best;
 }
 
@@ -884,12 +960,13 @@ function gsPickBox(x, y, kind) {
 
 function gsClick(x, y, shift) {
   if (!GS.open || !S.map) return false;
-  const c = gsClass(GS.sel), placing = GS.mode !== "off" && !!c && !gsBlocked(c) && gsHere(c);
+  const placing = GS.mode !== "off" && gsMapReady() && !!gsMapArea();
   if (placing && !shift && !GS.busy) {
+    const own = GS.repick ? GS.sel : "";
     if (GS.mode === "crate" || GS.mode === "tree") {
       const b = gsPickBox(x, y, GS.mode);
-      if (b && !gsClaimedFor(b, c.hash, GS.repick)) { gsPlace({ at: b.pos, normal: [0, 1, 0] }, b); return true; }
-      if (b) { gsSay(`That ${b.kind} is already used by ${gsUsers(b, c.hash).join(", ")}.`, true); return true; }
+      if (b && !gsClaimed(b, own)) { gsPlace({ at: b.pos, normal: [0, 1, 0] }, b); return true; }
+      if (b) { gsSay(`That ${b.kind} is already used by ${gsUsers(b, own).join(", ")}.`, true); return true; }
     }
     const h = pickHit(x, y);
     if (!h) { gsSay("No ground under that click (the Collision layer must be on).", true); return true; }
@@ -898,14 +975,33 @@ function gsClick(x, y, shift) {
   }
   const m = gsPickMarker(x, y);
   if (!m) return false;
-  if (m.hash) { gsPick(m.hash); GS.scrollSel = true; gsAutoCheck(m.hash); }
-  else GS.spotSel = m.spot;
+  GS.scrollSel = true;
+  if (m.id) {
+    GS.sel = m.id; GS.vsel = ""; gsCheck(m.id);
+    const s = gsSpot(m.id);
+    if (s && typeof lwSelect === "function") lwSelect(gsLogicFor(s));
+  } else {
+    GS.vsel = m.hash; GS.sel = "";
+    const c = gsClass(m.hash);
+    if (c && c.name && typeof lwSelect === "function") lwSelect({ kind: "location", id: c.name, label: c.name });
+  }
   gsShow(); touch();
   return true;
 }
 
+function gsStep(dir) {
+  if (!gsMapReady()) return;
+  const list = gsPool().filter(gsOnMap);
+  if (!list.length) { gsSay(`No custom spots on ${S.map.name} yet.`); return; }
+  const i = list.findIndex(s => s.id === GS.sel);
+  const s = list[((i < 0 ? (dir > 0 ? -1 : 0) : i) + dir + list.length) % list.length];
+  gsGoSpot(s);
+}
+
 document.addEventListener("keydown", e => {
   if (!GS.open || (document.body.dataset.tab || "map") !== "map") return;
+  const lwin = $("logic-win");
+  if (lwin && lwin.contains(e.target)) return;
   const k = (e.key || "").toLowerCase(), mod = e.ctrlKey || e.metaKey;
   if (mod && !e.altKey && k === "s") {
     e.preventDefault();
@@ -921,11 +1017,13 @@ document.addEventListener("keydown", e => {
     return;
   }
   if (mod || e.altKey) return;
-  if (e.key === "Escape") { if (GS.mode !== "off" || GS.repick >= 0) gsSetMode("off"); return; }
+  if (e.key === "Escape") { if (GS.mode !== "off" || GS.repick) gsSetMode("off"); return; }
+  if ((e.key === "Delete" || e.key === "Backspace") && GS.sel && gsSpot(GS.sel)) { e.preventDefault(); gsDelete(GS.sel); return; }
   if (e.repeat) return;
   if (Object.prototype.hasOwnProperty.call(GS_MODE_KEYS, e.key)) { e.preventDefault(); gsSetMode(GS_MODE_KEYS[e.key]); }
-  else if (e.key === "[") { e.preventDefault(); gsNav(-1); }
-  else if (e.key === "]") { e.preventDefault(); gsNav(1); }
+  else if (e.key === "[") { e.preventDefault(); gsStep(-1); }
+  else if (e.key === "]") { e.preventDefault(); gsStep(1); }
+  else if (e.key === "?") { e.preventDefault(); GS.helpOpen = !GS.helpOpen; gsShow(); }
 });
 window.addEventListener("beforeunload", e => { if (gsDirty()) { e.preventDefault(); e.returnValue = ""; } });
 $("gs-btn").addEventListener("click", gsToggle);

@@ -842,6 +842,8 @@ function select(i) {
   S.sel = i; S.ground = null; const r = S.rows[i];
   const src = S.map && S.map.named ? S.map.named.src : [], dlab = d => { const x = S.data.find(q => q.id === d); return x ? x.label + (x.setting ? ` (${x.setting})` : "") : d; };
   const title = labelOf(r)[0] || labelOf(r, "ootrr")[0], names = ootrrNames(r); S.check = names[0] || "";
+  const logicName = names[0] || r.check || "";
+  if (logicName && typeof lwSelect === "function") lwSelect({ kind: "location", id: logicName, label: logicName });
   const dropSummary = [r.drop ? `Drop__DropActor: ${r.drop}` : "", r.dtab ? `Drop__DropTable: ${r.dtab}` : "", r.dsub ? `Substitute: ${r.dsub}` : "", r.dchk ? `CheckActor: ${r.dchk}` : ""].filter(Boolean).join("\n");
   card(title, [["game's name", title !== r.n ? r.n : ""], ["hash", r.h || "none in the file"],["position", two(r.p) + (r.nopos ? " (none in the file)" : "")], ["base drop", dropSummary], ["category", rowTags(r).filter(t => !isData(t)).map(tagLabel).join("; ")],
     ["named by the data", (r.dn || []).map(d => { const s = src[d]; return `${s.f}: ${s.n}${s.o && s.o !== s.n ? " / " + s.o : ""}${s.v ? " (vanilla: " + s.v + ")" : ""} [${s.k}]${s.t ? " - " + s.t : ""}${s.u ? " - the data has no logic location for it" : ""}`; }).join("\n")],

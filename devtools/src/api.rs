@@ -16,6 +16,7 @@ use crate::gs;
 use crate::gs_map::{self, Index as GsIndex};
 use crate::library::{COMMIT, Library};
 use crate::live::Live;
+use crate::logic_win;
 use crate::mods;
 use crate::names::Names;
 use crate::page;
@@ -70,7 +71,6 @@ pub struct Api {
     export_to: Option<PB>,
     exporting: AtomicBool,
     fills: Fills,
-    gs_data: Mutex<Option<PB>>,
     gs_index: Mutex<Option<Arc<GsIndex>>>,
 }
 
@@ -118,32 +118,25 @@ fn refs(v: &[String]) -> Vec<&str> {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, modkit: Mutex::new(None), data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), placing: Mutex::new(()), recoloring: Mutex::new(()), export_to: None, exporting: AtomicBool::new(false), fills: Fills::new(), gs_data: Mutex::new(None), gs_index: Mutex::new(None) }
+        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, modkit: Mutex::new(None), data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), placing: Mutex::new(()), recoloring: Mutex::new(()), export_to: None, exporting: AtomicBool::new(false), fills: Fills::new(), gs_index: Mutex::new(None) }
     }
 
-    pub fn with_gs_data(self, gs_data: Option<PB>) -> Api {
-        *lock(&self.gs_data) = gs_data.filter(|p| p.is_dir());
+    pub fn with_gs_data(self, _: Option<PB>) -> Api {
         self
     }
 
-    fn current_gs_data(&self) -> Option<PB> {
-        lock(&self.gs_data).clone()
-    }
-
     fn gs_paths(&self) -> Hr<gs::Paths> {
-        let gd: Option<PB> = self.current_gs_data();
         let dd: Option<PB> = self.current_data_dir();
         let mk: Option<PB> = self.current_modkit();
-        gs::find(&gs::dirs(gd.as_deref(), dd.as_deref(), mk.as_deref()))
+        gs::find(&gs::dirs(dd.as_deref(), mk.as_deref()))
     }
 
     fn gs_index(&self) -> Option<Arc<GsIndex>> {
-        let mut g: MutexGuard<Option<Shown>> = lock(&self.shown);
         if let Some(i) = lock(&self.gs_index).as_ref() {
             return Some(Arc::clone(i));
         }
-        let s: &mut Shown = g.as_mut()?;
-        let a: Arc<GsIndex> = Arc::new(gs_map::scan(&mut s.lib));
+        let got: GsIndex = self.with(|s| Ok(gs_map::scan(&mut s.lib))).ok()?;
+        let a: Arc<GsIndex> = Arc::new(got);
         *lock(&self.gs_index) = Some(Arc::clone(&a));
         Some(a)
     }
@@ -169,31 +162,39 @@ impl Api {
 
     fn gs_check(&self, j: &Json) -> Hr<Json> {
         let map: &str = body::text(j, "map")?;
-        let hash: &str = body::text(j, "hash")?;
-        let spot: &Json = j.get("spot").ok_or_else(|| Fail::bad("spot is missing"))?;
-        let needs: Option<Vec<String>> = j.get("needs").and_then(Json::as_arr).map(|a| a.iter().filter_map(Json::as_str).map(str::to_string).collect());
+        let spot: &Json = j.get("spot").filter(|s| s.as_obj().is_some()).ok_or_else(|| Fail::bad("spot must be an object"))?;
         let p: gs::Paths = self.gs_paths()?;
         let l: gs::Loaded = gs::load(&p)?;
         let idx: Arc<GsIndex> = self.gs_need_index()?;
-        let a: gs_map::Ask = gs_map::Ask { map, hash, spot, needs };
+        let rule: Option<String> = match j.get("rule").and_then(Json::as_str) {
+            Some(r) => Some(r.to_string()),
+            None => spot.get("id").and_then(Json::as_str).and_then(|id| logic_win::pool_rule(self.world_dir().as_deref(), id)),
+        };
+        let a: gs_map::Ask = gs_map::Ask { map, spot, rule };
         self.with(|s| gs_map::check(&mut s.lib, &idx, &l, &a))
     }
 
+    fn world_dir(&self) -> Option<PB> {
+        let dd: Option<PB> = self.current_data_dir();
+        let mk: Option<PB> = self.current_modkit();
+        logic_win::world_dir(&gs::dirs(dd.as_deref(), mk.as_deref()))
+    }
+
+    fn remake_dir(&self) -> Option<PB> {
+        let ov: Option<PB> = self.current_data_dir();
+        crate::editor::data_dir(ov.as_deref())
+    }
+
     fn gs_commit(&self, p: &gs::Paths, cur: &gs::Loaded, doc: &Json) -> Hr<Json> {
-        let mut errs: Vec<String> = gs::check_doc(doc, &cur.classes);
-        let clean: Json = gs::clean(doc);
-        let idx: Option<Arc<GsIndex>> = self.gs_index();
-        let said: gs::Said = match &idx {
-            Some(i) => gs::doc_warnings(&clean, &cur.classes, &|h| gs_map::vanilla_of(i, h)),
-            None => gs::doc_warnings(&clean, &cur.classes, &|_| None),
-        };
-        errs.extend(said.errors);
+        let errs: Vec<String> = gs::check_doc(doc, &cur.classes);
         if !errs.is_empty() {
-            return Err(Fail::new(422, &format!("{} is not saved: {}", gs::POSITIONS, errs.join(", "))));
+            return Err(Fail::new(422, &format!("{} is not saved: {}", gs::POSITIONS, errs.join("; "))));
         }
-        let mut warnings: Vec<String> = said.warnings;
+        let clean: Json = gs::clean(doc, &cur.classes);
+        let idx: Option<Arc<GsIndex>> = self.gs_index();
+        let mut warnings: Vec<String> = gs::doc_warnings(&clean, &cur.classes);
         if let Some(i) = &idx {
-            warnings.extend(self.with(|s| gs_map::game_warnings(&mut s.lib, i, &clean))?);
+            warnings.extend(self.with(|s| gs_map::game_warnings(&mut s.lib, i, &cur.classes, &clean))?);
         }
         let v: String = gs::write(&p.positions, &clean)?;
         Ok(Json::obj()
@@ -209,34 +210,8 @@ impl Api {
         let _g: MutexGuard<()> = lock(&self.placing);
         let cur: gs::Loaded = gs::load(&p)?;
         gs::fresh(&cur, j)?;
-        let entries: Json = j.get("entries").filter(|e| e.as_arr().is_some()).cloned().ok_or_else(|| Fail::bad("entries must be a list"))?;
-        let skipped: Json = j.get("skipped").or_else(|| cur.doc.get("skipped")).cloned().unwrap_or(Json::Arr(Vec::new()));
-        let note: Json = j.get("note").or_else(|| cur.doc.get("note")).cloned().unwrap_or_else(|| gs::NOTE.into());
-        let doc: Json = Json::obj().with("format", Json::Int(1)).with("note", note).with("entries", entries).with("skipped", skipped);
+        let doc: Json = gs::from_body(j, &cur.doc)?;
         self.gs_commit(&p, &cur, &doc)
-    }
-
-    fn gs_entry(&self, j: &Json) -> Hr<Json> {
-        let e: &Json = j.get("entry").ok_or_else(|| Fail::bad("entry is missing"))?;
-        let p: gs::Paths = self.gs_paths()?;
-        let _g: MutexGuard<()> = lock(&self.placing);
-        let cur: gs::Loaded = gs::load(&p)?;
-        gs::fresh(&cur, j)?;
-        let doc: Json = gs::upsert(&gs::clean(&cur.doc), e);
-        self.gs_commit(&p, &cur, &doc)
-    }
-
-    fn gs_delete(&self, r: &Req) -> Hr<Answer> {
-        if r.head("origin") != Some(own_origin(r).as_str()) {
-            return Err(Fail::deny("Gold Skulltula edits are accepted from this program's own page only"));
-        }
-        let hash: &str = r.param("hash").ok_or_else(|| Fail::bad("hash is missing"))?;
-        let p: gs::Paths = self.gs_paths()?;
-        let _g: MutexGuard<()> = lock(&self.placing);
-        let cur: gs::Loaded = gs::load(&p)?;
-        gs::fresh_str(&cur, r.param("version"))?;
-        let doc: Json = gs::remove(&gs::clean(&cur.doc), hash).ok_or_else(|| Fail::new(404, &format!("{} has no entry with hash {hash}", gs::POSITIONS)))?;
-        Ok(Answer::json(&self.gs_commit(&p, &cur, &doc)?))
     }
 
     fn silver_file(&self) -> Hr<PB> {
@@ -623,21 +598,7 @@ impl Api {
         if !warp::plain_name(kind) {
             return Err(Fail::bad("that is not an actor kind name"));
         }
-        let at: Option<V3> = if let Some(arr) = j.get("pos").and_then(Json::as_arr) {
-            if arr.len() != 3 {
-                return Err(Fail::bad("pos must be [x, y, z]"));
-            }
-            let mut v: V3 = [0.0; 3];
-            for (i, item) in arr.iter().enumerate() {
-                v[i] = item.as_f64().filter(|n| n.is_finite()).ok_or_else(|| Fail::bad("pos must be finite numbers"))?;
-            }
-            Some(v)
-        } else if j.get("x").is_some() || j.get("y").is_some() || j.get("z").is_some() {
-            let num = |k: &str| j.get(k).and_then(Json::as_f64).filter(|v| v.is_finite()).ok_or_else(|| Fail::bad(&format!("{k} must be a number")));
-            Some([num("x")?, num("y")?, num("z")?])
-        } else {
-            None
-        };
+        let at: Option<V3> = spawn_at(j)?;
         let (row, here): (Row, String) = self.game_ctl(false)?;
         let id: u64 = self.warps.begin_spawn(&here, at.unwrap_or([0.0; 3]), kind).map_err(|m| no(&m))?;
         self.warps.start(id, warp::spawn_command("python", tools, &warp::target(&row), kind, at));
@@ -979,6 +940,11 @@ impl Api {
             }
             "/api/gs/state" => Answer::json(&self.gs_state()?),
             "/api/gs/map" => Answer::json(&self.gs_map(p("name")?)?),
+            "/api/logic-win/target" => {
+                let (w, m): (Option<PB>, Option<PB>) = (self.world_dir(), self.remake_dir());
+                Answer::json(&logic_win::target(w.as_deref(), m.as_deref(), p("kind")?, p("id")?, r.param("region"))?)
+            }
+            "/api/logic-win/pool" => Answer::json(&logic_win::pool(self.world_dir().as_deref())?),
             "/api/status" => Answer::json(&Json::obj().with("mode", "devtools".into()).with("services", Json::Arr(Vec::new()))),
             path if path.starts_with("/api/") => return Err(Fail::new(404, "no such endpoint")),
             path => {
@@ -1198,13 +1164,22 @@ impl Api {
             }
             "/api/silver/game" => Answer::json(&self.silver_game(&j)?),
             "/api/recolor/game" => Answer::json(&self.recolor_game(&j)?),
-            "/api/gs/save" | "/api/gs/entry" => {
+            "/api/gs/save" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
                     return Err(Fail::deny("Gold Skulltula edits are accepted from this program's own page only"));
                 }
-                Answer::json(&if r.path == "/api/gs/save" { self.gs_save(&j)? } else { self.gs_entry(&j)? })
+                Answer::json(&self.gs_save(&j)?)
             }
             "/api/gs/check-spot" => Answer::json(&self.gs_check(&j)?),
+            "/api/logic-win/save" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("logic edits are accepted from this program's own page only"));
+                }
+                let (w, m): (Option<PB>, Option<PB>) = (self.world_dir(), self.remake_dir());
+                let res: Json = logic_win::save(w.as_deref(), m.as_deref(), &j)?;
+                self.invalidate_names();
+                Answer::json(&res)
+            }
             _ => return Err(Fail::new(404, "no such endpoint")),
         })
     }
@@ -1221,13 +1196,31 @@ impl Api {
             match r.method.as_str() {
                 "GET" => self.get(r),
                 "POST" if !live => self.post(r),
-                "DELETE" if r.path == "/api/gs/entry" => self.gs_delete(r),
                 "OPTIONS" if live => Ok(Answer { status: 204, open: true, ..Answer::bytes("text/plain", Vec::new()) }),
                 _ => Err(Fail::new(405, "this endpoint does not take that method")),
             }
         };
         out.unwrap_or_else(|f| Answer { open: live && f.status != 403, ..Answer::fail(&f) })
     }
+}
+
+fn spawn_at(j: &Json) -> Hr<Option<V3>> {
+    if j.get("at").is_some() && j.get("pos").is_some() {
+        return Err(Fail::bad("give at or pos, not both"));
+    }
+    if let Some((k, v)) = ["at", "pos"].iter().find_map(|k| j.get(k).map(|v| (*k, v))) {
+        let arr: &[Json] = v.as_arr().filter(|a| a.len() == 3).ok_or_else(|| Fail::bad(&format!("{k} must be [x, y, z]")))?;
+        let mut out: V3 = [0.0; 3];
+        for (i, item) in arr.iter().enumerate() {
+            out[i] = item.as_f64().filter(|n| n.is_finite()).ok_or_else(|| Fail::bad(&format!("{k} must be finite numbers")))?;
+        }
+        return Ok(Some(out));
+    }
+    if j.get("x").is_some() || j.get("y").is_some() || j.get("z").is_some() {
+        let num = |k: &str| j.get(k).and_then(Json::as_f64).filter(|v| v.is_finite()).ok_or_else(|| Fail::bad(&format!("{k} must be a number")));
+        return Ok(Some([num("x")?, num("y")?, num("z")?]));
+    }
+    Ok(None)
 }
 
 fn val_res(field: &str, ok: bool, empty: bool, detail: &str, error: &str) -> Json {
@@ -1942,5 +1935,20 @@ mod tests {
         miss.query = vec![("map".into(), "NoSuchMap".into())];
         assert_eq!(with_mk.answer(&miss).status, 422);
         let _ = std::fs::remove_dir_all(&mk);
+    }
+
+    #[test]
+    fn a_spawn_takes_its_spot_as_at_pos_or_x_y_z() {
+        let one = |t: &str| spawn_at(&ootrr_core::json::parse(t).unwrap());
+        assert_eq!(one(r#"{"kind":"Enemy_Skulltula_Gold","at":[1,2.5,-3]}"#).unwrap(), Some([1.0, 2.5, -3.0]));
+        assert_eq!(one(r#"{"kind":"Obj_BrokenBox_A_01","pos":[4,5,6]}"#).unwrap(), Some([4.0, 5.0, 6.0]));
+        assert_eq!(one(r#"{"kind":"Obj_Tree_A_01","x":1,"y":2,"z":3}"#).unwrap(), Some([1.0, 2.0, 3.0]));
+        assert_eq!(one(r#"{"kind":"Obj_BrokenRock_A_01"}"#).unwrap(), None);
+        assert!(one(r#"{"at":[1,2]}"#).unwrap_err().msg.contains("at must be [x, y, z]"));
+        assert!(one(r#"{"at":[1,"a",3]}"#).unwrap_err().msg.contains("finite numbers"));
+        assert!(one(r#"{"at":[1,2,3],"pos":[1,2,3]}"#).is_err());
+        assert!(one(r#"{"x":1}"#).unwrap_err().msg.contains("y must be a number"));
+        let r: Answer = Api::new(false, false).answer(&rq("POST", "/api/game/spawn", &[("content-type", "application/json"), ("origin", "http://127.0.0.1:47822")], r#"{"kind":"Enemy_Skulltula_Gold","at":[1,2,3]}"#));
+        assert_eq!(r.status, 409);
     }
 }

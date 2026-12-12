@@ -238,6 +238,7 @@ async function openCheck(name, on) {
     toast(`Opened ${name} on ${S.map.name} at ${S.rows[i].p.map(v => v.toFixed(1)).join(", ")}${shown.length ? `. To show it: ${shown.join(", ")}` : ""}`);
     return;
   }
+  if (typeof lwSelect === "function") lwSelect({ kind: "location", id: name, label: name });
   let j;
   try { j = await get("/api/check?name=" + encodeURIComponent(name)); } catch (e) { fail(e.message); return; }
   const needs = el("div", { id: "needs" }, ...(j.l.length ? j.l.map((p, k) => pathBox(p, k, j.l.length)) : [para("No logic for this location.", "odd")]));
