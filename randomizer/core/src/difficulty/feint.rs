@@ -169,7 +169,7 @@ mod tests {
     use super::*;
     use crate::ainb::{audit, Ainb};
     use crate::byml::{Byml, Node};
-    use crate::custom_enemies::{knuckles as kn, middle_boss_lizalfos as mbl, pack as pk, stalchild as sc, tektites as tk};
+    use crate::custom_enemies::{knuckles as kn, middle_boss_lizalfos as mbl, moblin_club as mc, pack as pk, stalchild as sc, tektites as tk};
     use crate::pickup_pack::rows;
     use crate::rsizetable::{self as rs, Rst};
 
@@ -400,6 +400,8 @@ mod tests {
         }
         let lm: pk::Made = mbl::stage(&mut rf, &have, &rst).unwrap();
         check_clone_pack(&mut rf, &outs, &vanilla_info, &shared, &lm, mbl::BASE, mbl::CLASS, None);
+        let mc_made: pk::Made = mc::stage(&mut rf, &have, &rst).unwrap();
+        check_clone_pack(&mut rf, &outs, &vanilla_info, &shared, &mc_made, mc::BASE, mc::CLASS, Some((TARGETS[9].graph, false)));
     }
 
     #[test]

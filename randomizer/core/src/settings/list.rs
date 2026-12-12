@@ -305,6 +305,12 @@ fn difficulty() -> Vec<Setting> {
             .tip("Using a fairy heals every awake enemy and boss too."),
         Setting::toggle(d::ONE_HIT_NUM, d::ONE_HIT, "difficulty", "One-hit bosses", false)
             .tip("For testing. Every boss has 1 health, so one hit wins the fight."),
+        Setting::choice(d::feint::NUM, d::feint::SETTING, "difficulty", "Enemies can feint", "off")
+            .tip("Some enemies hesitate after a wind-up before striking, and may guard or step back if swung at. Experimental.")
+            .opt("off", "Off", "Every attack is real.")
+            .opt("thirty", "30%", "About three attacks in ten are delayed.")
+            .opt("half", "50%", "About one attack in two is delayed.")
+            .opt("three_quarters", "75%", "About three attacks in four are delayed."),
     ]
 }
 
@@ -1019,5 +1025,30 @@ mod tests {
         let s: &Setting = schema().get("shuffle_scrubs_b").unwrap();
         assert!(!s.tip.contains("Lost Woods") && !s.tip.contains("Jabu"), "{}", s.tip);
         assert!(!s.tip.contains("rupees") && !s.tip.contains("20") && !s.tip.contains("30"), "{}", s.tip);
+    }
+
+    #[test]
+    fn the_levels_read_and_default_off() {
+        use crate::difficulty as d;
+        use crate::settings::Settings as S;
+
+        let sc: Schema = build();
+        let s: &Setting = sc.settings.iter().find(|s| s.id == d::feint::SETTING).unwrap();
+        let ids: Vec<&str> = s.choices.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, vec!["off", "thirty", "half", "three_quarters"], "the new level is last, so old strings keep their meaning");
+        let mut bad: Vec<String> = Vec::new();
+        let o: d::Opts = d::read(&S::default(), &mut bad);
+        assert!(bad.is_empty() && o.feints == 0 && !o.any());
+        for (c, n) in [("thirty", 30), ("half", 50), ("three_quarters", 75)] {
+            let mut s: S = S::default();
+            s.set(d::feint::SETTING, Value::s(c)).unwrap();
+            let back: S = S::decode(&s.encode().unwrap()).unwrap().settings;
+            let o: d::Opts = d::read(&back, &mut bad);
+            assert!(bad.is_empty() && o.feints == n && o.any() && !o.packs());
+            assert_eq!(o.notes().len(), 1);
+        }
+        let mut s: S = S::default();
+        s.set(d::feint::SETTING, Value::s("off")).unwrap();
+        assert_eq!(s.encode().unwrap(), S::default().encode().unwrap());
     }
 }
