@@ -28,6 +28,7 @@ pub mod debug_names;
 pub mod deku_bridge;
 pub mod difficulty;
 pub mod enemy_rando;
+pub mod entropy;
 pub mod always;
 pub mod bombchu_bag;
 pub mod bombchu_open;
