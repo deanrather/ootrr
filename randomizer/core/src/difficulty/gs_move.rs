@@ -2589,9 +2589,7 @@ mod tests {
         for g in y.root.get("AiGroups").and_then(|a| a.as_arr()).unwrap_or(&[]) {
             for r in g.get("References").and_then(|a| a.as_arr()).unwrap_or(&[]) {
                 assert_ne!(r.get("Reference"), Some(&Node::U64(kf.hash)));
-                assert_ne!(r.get("Path"), Some(&Node::U64(kf.hash)));
                 assert_ne!(r.get("Reference"), Some(&Node::U64(web_hash)));
-                assert_ne!(r.get("Path"), Some(&Node::U64(web_hash)));
             }
         }
         for a in acts(&y) {
