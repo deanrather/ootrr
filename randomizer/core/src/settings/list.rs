@@ -294,6 +294,9 @@ fn difficulty() -> Vec<Setting> {
             .opt("random", "Pure Random", "Every kind of foe is just as likely to cross your path.")
             .opt("harder", "Harder", "Tougher foes appear more often, and weak ones are rare.")
             .opt("nightmare", "Nightmare", "Hyrule is filled with the fiercest foes."),
+        Setting::toggle(d::MINIBOSSES_ANYWHERE_NUM, d::MINIBOSSES_ANYWHERE, "difficulty", "Minibosses anywhere", false)
+            .tip("Minibosses and ordinary foes can trade places. When off, miniboss fights only swap with other minibosses. Untested in game.")
+            .when_not(d::RANDOMIZER, "off"),
         Setting::choice(d::SIZES_NUM, d::SIZES, "difficulty", "Random enemy sizes (not working yet)", "off")
             .opt("off", "Off", "Usual size.")
             .opt("mild", "Mild", "0.75x to 1.5x.")

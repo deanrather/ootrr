@@ -79,6 +79,7 @@ pub const VOLVAGIA: &str = "volvagia_roams";
 pub const MEGA_LIKE: &str = "mega_like_likes";
 pub const FUSES: &str = "random_fuses";
 pub const RANDOMIZER: &str = "enemy_randomizer";
+pub const MINIBOSSES_ANYWHERE: &str = "minibosses_anywhere";
 pub const SIZES: &str = "enemy_sizes";
 pub const SIZES_HEALTH: &str = "enemy_sizes_health";
 pub const ONE_HIT: &str = "one_hit_bosses";
@@ -114,6 +115,7 @@ pub const VOLVAGIA_NUM: u16 = 143;
 pub const MEGA_LIKE_NUM: u16 = 144;
 pub const FUSES_NUM: u16 = 151;
 pub const RANDOMIZER_NUM: u16 = 150;
+pub const MINIBOSSES_ANYWHERE_NUM: u16 = 762;
 pub const SIZES_NUM: u16 = 145;
 pub const SIZES_HEALTH_NUM: u16 = 146;
 pub const ONE_HIT_NUM: u16 = 214;
@@ -159,6 +161,7 @@ pub struct Opts {
     pub volvagia: bool,
     pub mega_like: bool,
     pub mix: swap_mix::Mix,
+    pub minibosses_anywhere: bool,
     pub sizes: sizes::Range,
     pub sized_health: bool,
     pub one_hit: bool,
@@ -171,7 +174,7 @@ pub struct Opts {
 
 impl Default for Opts {
     fn default() -> Opts {
-        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, mix: swap_mix::Mix::Vanilla, sizes: sizes::Range::Off, sized_health: false, one_hit: false, fuses: false, mega_like: false, volvagia: false, forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL }
+        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, mix: swap_mix::Mix::Vanilla, minibosses_anywhere: false, sizes: sizes::Range::Off, sized_health: false, one_hit: false, fuses: false, mega_like: false, volvagia: false, forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL }
     }
 }
 
@@ -298,6 +301,9 @@ impl Opts {
         if self.mix.on() {
             out.push(enemy_write::NOTE.to_string());
             out.push(swap_mix::note(self.mix));
+            if self.minibosses_anywhere {
+                out.push("Minibosses can appear in ordinary enemy spots, and miniboss rooms can hold ordinary enemies.".to_string());
+            }
         }
         if self.sizes.on() {
             out.push(sizes::NOTE.to_string());
@@ -361,7 +367,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
             false
         })
     };
-    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, sizes: sizes::Range::Off, sized_health: flag(SIZES_HEALTH), one_hit: flag(ONE_HIT), fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL };
+    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, minibosses_anywhere: flag(MINIBOSSES_ANYWHERE), sizes: sizes::Range::Off, sized_health: flag(SIZES_HEALTH), one_hit: flag(ONE_HIT), fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL };
     let forest_open: bool = chosen(s.text(FOREST), bad).map(|t| t == "open").unwrap_or(true);
     let entrances: gates::Shuffle = chosen(s.text(ENTRANCES), bad).map(|t| gates::Shuffle::from_setting(t)).unwrap_or(gates::Shuffle::Wide);
     let shops: bool = chosen(s.text(crate::shops::plan::SETTING), bad).map(|t| t != "off").unwrap_or(false);
@@ -502,7 +508,7 @@ pub fn stage_flagged(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, notes: &m
 }
 
 pub fn picks(o: &Opts, seed: &str, plando: &[swap_plando::Entry]) -> Res<Vec<enemy_plan::Pick>> {
-    enemy_plan::plan(seed, o.mix, enemy_data::data()?, plando)
+    enemy_plan::plan_with(seed, o.mix, enemy_data::data()?, plando, o.minibosses_anywhere)
 }
 
 pub fn gate_picks(o: &Opts, seed: &str, base: &[enemy_plan::Pick]) -> Res<Vec<enemy_plan::Pick>> {
@@ -604,7 +610,7 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
     let gl: Vec<gates::Gate> = o.gate_list();
     let planned: Option<enemy_plan::Plan> = if o.mix.on() || !plando.is_empty() {
         let ed: &enemy_data::Data = enemy_data::data()?;
-        Some(enemy_plan::planned(seed, o.mix, ed, &enemy_plan::fits_of(ed), plando)?)
+        Some(enemy_plan::planned(seed, o.mix, ed, &enemy_plan::fits_of_with(ed, o.minibosses_anywhere), plando)?)
     } else {
         None
     };
@@ -1881,5 +1887,62 @@ mod tests {
         assert!(wake::done(&mut rf, &|p| (p == wake::PACK).then(|| kn_pack.z.clone())).unwrap(), "wake edit preserved");
         let kn_vals: Vec<(String, bool, usize)> = int_vals(&mut rf, &kn_pack.z);
         assert!(!kn_vals.is_empty() && kn_vals.iter().all(|(_, b, _)| !*b), "{kn_vals:?}");
+    }
+
+    #[test]
+    fn minibosses_anywhere_setting_defaults_off_and_parses_into_opts() {
+        assert_eq!(MINIBOSSES_ANYWHERE, "minibosses_anywhere");
+        assert_eq!(MINIBOSSES_ANYWHERE_NUM, 762);
+        let sch: &crate::settings::Schema = crate::settings::schema();
+        let st: &crate::settings::Setting = sch.get(MINIBOSSES_ANYWHERE).unwrap();
+        assert_eq!(st.num, 762);
+        assert_eq!(st.default, Value::Bool(false));
+        assert!(!st.tip.contains(';') && !st.tip.contains('\u{2014}'), "{}", st.tip);
+        assert!(!Opts::default().minibosses_anywhere);
+        let mut bad: Vec<String> = Vec::new();
+        let mut s: Settings = Settings::default();
+        assert!(!read(&s, &mut bad).minibosses_anywhere);
+        let j_off: crate::json::Json = crate::json::Json::obj().with(MINIBOSSES_ANYWHERE, crate::json::Json::Bool(true));
+        let l_off: Settings = Settings::from_json(&j_off).unwrap().settings;
+        assert!(!read(&l_off, &mut bad).minibosses_anywhere);
+        s.set(RANDOMIZER, Value::s("random")).unwrap();
+        let o_false: Opts = read(&s, &mut bad);
+        assert!(!o_false.minibosses_anywhere);
+        assert_eq!(o_false.notes().len(), 2);
+        s.set(MINIBOSSES_ANYWHERE, Value::Bool(true)).unwrap();
+        let code: String = s.encode().unwrap();
+        let back: Settings = Settings::decode(&code).unwrap().settings;
+        let o_true: Opts = read(&back, &mut bad);
+        assert!(o_true.minibosses_anywhere);
+        assert_eq!(o_true.notes().len(), 3);
+        assert!(o_true.notes()[2].contains("Minibosses"));
+        assert!(bad.is_empty(), "{bad:?}");
+    }
+
+    #[test]
+    fn picks_respects_minibosses_anywhere_flag() {
+        let ed: &enemy_data::Data = enemy_data::data().unwrap();
+        let o_off: Opts = Opts { mix: swap_mix::Mix::PureRandom, minibosses_anywhere: false, ..Opts::default() };
+        let p_off: Vec<enemy_plan::Pick> = picks(&o_off, "mb-flag-seed", &[]).unwrap();
+        assert!(!p_off.is_empty());
+        for pk in &p_off {
+            let from_mb: bool = ed.kind(&pk.from).is_some_and(enemy_data::Kind::is_miniboss);
+            let to_mb: bool = ed.kind(&pk.to).is_some_and(enemy_data::Kind::is_miniboss);
+            assert_eq!(from_mb, to_mb, "pick {} crossed miniboss boundary: {} -> {}", pk.id, pk.from, pk.to);
+        }
+        let o_on: Opts = Opts { mix: swap_mix::Mix::PureRandom, minibosses_anywhere: true, ..Opts::default() };
+        let mut crossed: usize = 0;
+        for i in 0..5 {
+            let seed: String = format!("mb-flag-seed-{i}");
+            let p_on: Vec<enemy_plan::Pick> = picks(&o_on, &seed, &[]).unwrap();
+            for pk in &p_on {
+                let from_mb: bool = ed.kind(&pk.from).is_some_and(enemy_data::Kind::is_miniboss);
+                let to_mb: bool = ed.kind(&pk.to).is_some_and(enemy_data::Kind::is_miniboss);
+                if from_mb != to_mb {
+                    crossed += 1;
+                }
+            }
+        }
+        assert!(crossed > 0, "expected minibosses_anywhere=true to allow cross-swaps");
     }
 }
