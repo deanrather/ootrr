@@ -79,7 +79,7 @@ pub fn gate_refusal(d: &Data, k: &Kind, p: &Placement) -> Option<String> {
 pub fn eligible_kinds<'a>(d: &'a Data, souls: Option<&[String]>) -> Vec<&'a Kind> {
     match souls {
         None => d.placeable(),
-        Some(allowed) => d.placeable().into_iter().filter(|k| allowed.iter().any(|a| a == k.filter_key())).collect(),
+        Some(allowed) => d.placeable().into_iter().filter(|k| allowed.iter().any(|a| a.eq_ignore_ascii_case(k.filter_key()))).collect(),
     }
 }
 
@@ -1308,10 +1308,10 @@ mod tests {
         assert_eq!(all.len(), d.placeable().len());
         let every: Vec<String> = ed::SOULS.iter().map(|(s, _)| s.to_string()).collect();
         assert_eq!(eligible_kinds(d, Some(&every)).len(), all.len());
-        let one: Vec<String> = vec!["Keese".to_string(), "Stalchild".to_string(), "Scrub".to_string()];
+        let one: Vec<String> = vec!["keese".to_string(), "stalchild".to_string(), "scrub".to_string()];
         let kept: Vec<&Kind> = eligible_kinds(d, Some(&one));
         assert!(!kept.is_empty() && kept.len() < all.len());
-        assert!(kept.iter().all(|k| one.iter().any(|s| s == k.filter_key())));
+        assert!(kept.iter().all(|k| one.iter().any(|s| s.eq_ignore_ascii_case(k.filter_key()))));
         assert!(kept.iter().any(|k| k.filter_key() == "Stalchild"));
         assert!(kept.iter().any(|k| k.filter_key() == "Scrub"));
         let empty: Vec<String> = Vec::new();
@@ -1321,24 +1321,24 @@ mod tests {
     #[test]
     fn filtered_plan_extras_and_gates_draw_only_from_enabled_souls_and_warn_on_empty_pool() {
         let d: &Data = data();
-        let allow: Vec<String> = vec!["Stalfos".to_string(), "Wolfos".to_string(), "Lizalfos".to_string()];
+        let allow: Vec<String> = vec!["stalfos".to_string(), "wolfos".to_string(), "lizalfos".to_string()];
         let f: Fits = fits_of_souls(d, Some(&allow));
         let p: Plan = planned("grp-1", Mix::PureRandom, d, &f, &[]).unwrap();
         assert!(!p.picks.is_empty());
-        assert!(p.picks.iter().all(|k| allow.iter().any(|s| s == d.kind(&k.to).unwrap().filter_key())));
+        assert!(p.picks.iter().all(|k| allow.iter().any(|s| s.eq_ignore_ascii_case(d.kind(&k.to).unwrap().filter_key()))));
         let adds: Vec<Add> = extras_with("grp-1", Mix::PureRandom, 100, d, Some(&allow)).unwrap();
         let g1: Map<String, Placement> = fill_map("grp-1");
         for a in &adds {
             let orig: &str = find_extra(d, &g1, &a.id).kind.as_str();
             if a.kind != orig {
-                assert!(allow.iter().any(|s| s == d.kind(&a.kind).unwrap().filter_key()));
+                assert!(allow.iter().any(|s| s.eq_ignore_ascii_case(d.kind(&a.kind).unwrap().filter_key())));
             }
         }
         let ids: Vec<u8> = vec![6, 12, 13, 19, 20];
         let gp: Vec<Pick> = extra_gate_picks_with("grp-1", Mix::PureRandom, &ids, d, &p.picks, Some(&allow)).unwrap();
         for k in &gp {
             if k.from != k.to {
-                assert!(allow.iter().any(|s| s == d.kind(&k.to).unwrap().filter_key()));
+                assert!(allow.iter().any(|s| s.eq_ignore_ascii_case(d.kind(&k.to).unwrap().filter_key())));
             }
         }
         let none_allowed: Vec<String> = Vec::new();

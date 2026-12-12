@@ -865,13 +865,13 @@ mod tests {
         let all_on: String = s.encode().unwrap();
         let o_all: Opts = read(&Settings::decode(&all_on).unwrap().settings, &mut bad);
         assert!(bad.is_empty() && o_all.groups.is_none());
-        s.set(GROUPS, Value::set(&["Stalfos", "Keese", "Stalchild"])).unwrap();
+        s.set(GROUPS, Value::set(&["stalfos", "keese", "stalchild"])).unwrap();
         let sub: String = s.encode().unwrap();
         assert_ne!(sub, all_on);
         let back: Settings = Settings::decode(&sub).unwrap().settings;
         let o_sub: Opts = read(&back, &mut bad);
         assert!(bad.is_empty());
-        assert_eq!(o_sub.groups, Some(vec!["Keese".to_string(), "Stalchild".to_string(), "Stalfos".to_string()]));
+        assert_eq!(o_sub.groups, Some(vec!["keese".to_string(), "stalchild".to_string(), "stalfos".to_string()]));
         assert!(o_sub.notes().iter().any(|n| n.contains("Enemy kinds: only Keese, Stalchildren, Stalfos.")));
         s.set(GROUPS, Value::set(&[])).unwrap();
         let o_empty: Opts = read(&s, &mut bad);
