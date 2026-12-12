@@ -66,8 +66,41 @@ pub const NOTE: &str = "Enemy randomizer: one plan per seed changes the kind of 
 pub const MOUNT_FLAT: f32 = 0.5;
 pub const CEILING_DROP: f32 = 1.5;
 pub const WALL_OUT: f32 = 1.5;
+pub const WALL_SLOPE: f32 = 25.0;
+pub const WALL_RING: f32 = 0.5;
+pub const WALL_CLEAR: f32 = 0.5;
+pub const WALL_ROOF: f32 = 2.0;
 pub const FLOOR_BAND: f32 = 1.0;
 pub const PERCH_DROP: f32 = 6.0;
+pub const DROWN_KINDS: [&str; 23] = [
+    "Enemy_Wolfos",
+    "Enemy_Wolfos_White",
+    "Enemy_Stalfos",
+    "Enemy_Stalfos_ForChild",
+    "Enemy_Stalfos_Weak",
+    "Enemy_Lizalfos",
+    "Enemy_Dinolfos",
+    "Enemy_DeadHand",
+    "Enemy_DeadHand_Hand",
+    "Enemy_Bari",
+    "Enemy_Freezard",
+    "Enemy_Freezard_Fixed",
+    "Enemy_MiddleBoss_DarkLink",
+    "Enemy_MiddleBoss_GerudoThief",
+    "Enemy_IronKnuckle_Black",
+    "Enemy_IronKnuckle_Silver",
+    "Enemy_IronKnuckle_White",
+    "Enemy_MiddleBoss_Lizalfos",
+    "Enemy_Moblin",
+    "Enemy_Poe_Hyrule",
+    "Enemy_Poe_Amy",
+    "Enemy_Poe_Beth",
+    "Enemy_Poe_Joelle",
+];
+const INT_DIR: &str = "BSA/InterruptSeqParam/";
+const INT_EXT: &str = ".game__bsa__InterruptSeqParam.bgyml";
+const INT_KEY: &str = "InterruptSeqParam";
+const DROWN_KEY: &str = "IsDrownWhenInWater";
 
 type Shapes = Map<String, (Vec<(String, Nd)>, bool)>;
 pub type Done = (Vec<(Ot, Vec<Wr>)>, Vec<String>, Vec<(String, Fate)>, Vec<String>);
@@ -358,6 +391,46 @@ fn set_pos(n: &mut Nd, p: [f32; 3]) {
     n.set("Translate", Nd::Arr(p.iter().map(|v| Nd::F32(*v)).collect()));
 }
 
+pub fn wall_floor(g: &Gr, px: f32, y: f32, pz: f32, up: f32, down: f32, to: &ed::Kind) -> Option<f32> {
+    let (fy, fi): (f32, u32) = g.floor_near(px, y, pz, up, down)?;
+    let p: [f32; 3] = [px, fy, pz];
+    if g.faces[fi as usize].slope > WALL_SLOPE {
+        return None;
+    }
+    if !g.steep(p, WALL_RING).is_some_and(|s| s <= WALL_SLOPE) {
+        return None;
+    }
+    if g.clear(p) < WALL_CLEAR {
+        return None;
+    }
+    let tall: f32 = to.body.map_or(WALL_ROOF, |b| (b.height + b.rise) as f32).max(WALL_ROOF);
+    if g.roof(p, tall) {
+        return None;
+    }
+    Some(fy)
+}
+
+fn wall_to_floor(n: &mut Nd, at: [f32; 3], yaw: f32, lift: f32, to: &ed::Kind, wants: Option<ed::Open>, g: Option<&Gr>) -> Fate {
+    let Some(gr) = g else {
+        return Fate::Stayed;
+    };
+    let (x, z): (f32, f32) = (at[0] + yaw.sin() * WALL_OUT, at[2] + yaw.cos() * WALL_OUT);
+    if let Some(fy) = wall_floor(gr, x, at[1], z, FLOOR_BAND, PERCH_DROP, to) {
+        set_rot(n, [0.0, yaw, 0.0]);
+        set_pos(n, [x, fy + lift, z]);
+        return Fate::Pushed;
+    }
+    if let Some(o) = wants.filter(|o| o.anchor == ed::Anchor::Floor) {
+        let (ox, oy, oz): (f32, f32, f32) = (o.pos[0] as f32, o.pos[1] as f32, o.pos[2] as f32);
+        if let Some(fy) = wall_floor(gr, ox, oy, oz, FLOOR_BAND, FLOOR_BAND, to) {
+            set_rot(n, [0.0, yaw, 0.0]);
+            set_pos(n, [ox, fy + lift, oz]);
+            return Fate::Opened;
+        }
+    }
+    Fate::Stayed
+}
+
 pub fn mounted(a: &Nd, n: &mut Nd, from: &ed::Kind, to: &ed::Kind, tilts: bool, spot: Option<&ed::Spot>, g: Option<&Gr>) -> Fate {
     let (Some(at), Some(q)) = (pos(a), pos(n)) else {
         return Fate::Kept;
@@ -378,17 +451,20 @@ pub fn mounted(a: &Nd, n: &mut Nd, from: &ed::Kind, to: &ed::Kind, tilts: bool, 
         if let Some(m) = raw_mount {
             return match m {
                 Mount::Wall(yaw) => {
-                    set_rot(n, [0.0, yaw, 0.0]);
                     if on_floor {
+                        set_rot(n, [0.0, yaw, 0.0]);
                         return Fate::Upright;
                     }
-                    let (x, z): (f32, f32) = (at[0] + yaw.sin() * WALL_OUT, at[2] + yaw.cos() * WALL_OUT);
-                    let Some((fy, _)) = g.and_then(|g| g.floor_near(x, at[1], z, FLOOR_BAND, PERCH_DROP)) else {
+                    if !to.anchors.contains(&ed::Anchor::Floor) {
+                        set_rot(n, [0.0, yaw, 0.0]);
+                        let (x, z): (f32, f32) = (at[0] + yaw.sin() * WALL_OUT, at[2] + yaw.cos() * WALL_OUT);
+                        if g.and_then(|g| g.floor_near(x, at[1], z, FLOOR_BAND, PERCH_DROP)).is_some() {
+                            set_pos(n, [x, q[1], z]);
+                            return Fate::Pushed;
+                        }
                         return Fate::Upright;
-                    };
-                    let y: f32 = if to.anchors.contains(&ed::Anchor::Floor) { fy + lift } else { q[1] };
-                    set_pos(n, [x, y, z]);
-                    Fate::Pushed
+                    }
+                    wall_to_floor(n, at, yaw, lift, to, wants, g)
                 }
                 Mount::Ceiling(yaw) => {
                     set_rot(n, [0.0, yaw, 0.0]);
@@ -654,6 +730,16 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
                 }
                 let g: Option<&Gr> = stem.as_ref().and_then(|st| grounds.get(st)).and_then(|g| g.as_ref());
                 let (mut n, fate): (Nd, Fate) = built(a, p, &sh, &tilts, g)?;
+                if !pointed && fate == Fate::Stayed && matches!(mount_of(a), Some(Mount::Wall(_))) {
+                    let d: &ed::Data = ed::data()?;
+                    let (from, kind_to): (&ed::Kind, &ed::Kind) = (kind(d, &p.id, &p.from)?, kind(d, &p.id, &p.to)?);
+                    if !from.anchors.contains(&ed::Anchor::Floor) && !clings(kind_to) && kind_to.anchors.contains(&ed::Anchor::Floor) {
+                        notes.push(format!("Enemy randomizer: {map} {:016x}: {}: kept {} on wall mount (no valid floor for {})", p.hash, p.id, p.from, p.to));
+                        fates.push((p.id.clone(), fate));
+                        done.push(p.id.as_str());
+                        continue;
+                    }
+                }
                 if let Some(e) = to {
                     moved(&mut n, e);
                     if pointed {
@@ -1127,6 +1213,58 @@ pub fn write_extras(rf: &mut Rf, have: Hv, adds: &[Ad]) -> Res<Vec<Ot>> {
     Ok(outs)
 }
 
+pub fn drown_packs() -> Vec<String> {
+    DROWN_KINDS.iter().map(|k| pack(k)).collect()
+}
+
+pub fn clear_drown_bgyml(raw: &[u8]) -> Res<Option<Vec<u8>>> {
+    let mut y: By = By::parse(raw)?;
+    let Some(sec) = y.root.get_mut(INT_KEY) else {
+        return Ok(None);
+    };
+    if sec.get(DROWN_KEY) != Some(&Nd::Bool(true)) {
+        return Ok(None);
+    }
+    sec.set(DROWN_KEY, Nd::Bool(false));
+    let out: Vec<u8> = y.write()?;
+    if out.len() != raw.len() {
+        return Err(E::Format("enemy write: InterruptSeqParam changed byte length"));
+    }
+    if By::parse(&out)?.root != y.root {
+        return Err(E::Format("enemy write: InterruptSeqParam did not read back"));
+    }
+    Ok(Some(out))
+}
+
+pub fn clear_drown_pack(raw_pack: &[u8]) -> Res<Option<Vec<u8>>> {
+    let mut es: Vec<crate::sarc::Entry> = crate::sarc::parse(raw_pack)?;
+    let mut hit: bool = false;
+    for e in &mut es {
+        if e.name.starts_with(INT_DIR) && e.name.ends_with(INT_EXT) {
+            if let Some(next) = clear_drown_bgyml(&e.data)? {
+                e.data = next;
+                hit = true;
+            }
+        }
+    }
+    if !hit {
+        return Ok(None);
+    }
+    Ok(Some(crate::sarc::write(&es)?))
+}
+
+pub fn stage_drown(rf: &mut Rf, have: Hv) -> Res<Vec<Ot>> {
+    let mut outs: Vec<Ot> = Vec::new();
+    for path in drown_packs() {
+        let (b, id): (Vec<u8>, Option<u32>) = raw(rf, have, &path)?;
+        let Some(next) = clear_drown_pack(&b)? else {
+            continue;
+        };
+        outs.push(Ot { path, old: b.len(), new: next.len(), z: zp::compress_raw(&next, id)? });
+    }
+    Ok(outs)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1254,7 +1392,9 @@ mod tests {
             let mut bad: Vec<String> = Vec::new();
             for p in &picks {
                 let v: Vec<Nd> = found(&mut rf, &w.outs, p);
-                if v.len() != 1 || gy(&v[0]) != p.to || hof(&v[0]) != Some(p.hash) {
+                let stayed_wall: bool = w.fates.iter().any(|f| f.0 == p.id && f.1 == Fate::Stayed) && d.kind(&p.to).is_some_and(|k| !clings(k) && k.anchors.contains(&ed::Anchor::Floor));
+                let want_kind: &str = if stayed_wall { &p.from } else { &p.to };
+                if v.len() != 1 || gy(&v[0]) != want_kind || hof(&v[0]) != Some(p.hash) {
                     bad.push(format!("{}: {} actors, first {:?}", p.id, v.len(), v.first().map(gy)));
                 }
             }
@@ -1510,10 +1650,44 @@ mod tests {
         let side: Nd = keese([-std::f32::consts::FRAC_PI_2, 0.0, std::f32::consts::PI]);
         assert!(matches!(mount_of(&side), Some(Mount::Wall(_))));
         let mut n: Nd = generic(&side, "Enemy_Stalfos", &[]);
-        assert_eq!(mounted(&side, &mut n, kee, stal, false, None, None), Fate::Upright);
-        let r: Vec<f32> = rot(&n).unwrap();
-        assert!(r[0] == 0.0 && r[2] == 0.0 && (r[1].abs() - std::f32::consts::PI).abs() < 1e-4, "{r:?}");
-        assert_eq!(at(&n), at(&side));
+        assert_eq!(mounted(&side, &mut n, kee, stal, false, None, None), Fate::Stayed);
+        assert_eq!((rot(&n), pos(&n)), (rot(&side), pos(&side)));
+        let quad = |lo_x: f32, hi_x: f32, lo_z: f32, hi_z: f32, y_lo: f32, y_hi: f32| ground::Mesh {
+            verts: vec![[lo_x, y_lo, lo_z], [hi_x, y_lo, lo_z], [hi_x, y_hi, hi_z], [lo_x, y_hi, hi_z]],
+            faces: vec![vec![0, 1, 2, 3]],
+            open: vec![vec![true; 4]],
+            next: vec![vec![-1; 4]],
+        };
+        let flat_g: Gr = Gr::build(&[quad(5.0, 15.0, 25.0, 35.0, 3.5, 3.5)]);
+        let mut pushed_n: Nd = generic(&side, "Enemy_Stalfos", &[]);
+        assert_eq!(mounted(&side, &mut pushed_n, kee, stal, false, None, Some(&flat_g)), Fate::Pushed);
+        let rp: Vec<f32> = rot(&pushed_n).unwrap();
+        assert!(rp[0] == 0.0 && rp[2] == 0.0 && (rp[1].abs() - std::f32::consts::PI).abs() < 1e-4, "{rp:?}");
+        let ap: [f32; 3] = at(&pushed_n);
+        assert!((ap[0] - 10.0).abs() < 1e-4 && (ap[1] - (3.5 + stal.ground_lift.unwrap_or(0.0) as f32)).abs() < 1e-4 && (ap[2] - (30.0 - WALL_OUT)).abs() < 1e-4, "{ap:?}");
+        let near_only: Gr = Gr::build(&[quad(9.0, 15.0, 30.5, 36.5, 4.0, 4.0)]);
+        let near_spot: ed::Spot = ed::Spot {
+            offers: Vec::new(),
+            floor_drop: None,
+            water_depth: None,
+            nearest_open: Some(ed::Open { pos: [12.0, 4.0, 32.0], anchor: ed::Anchor::Floor, distance: 3.0, space: ed::Space { clear_radius: Some(1.5), headroom: Some(3.0) } }),
+            has_voids: None,
+            offers_from: "region".to_string(),
+            water_near: None,
+        };
+        let mut opened_n: Nd = generic(&side, "Enemy_Stalfos", &[]);
+        assert_eq!(mounted(&side, &mut opened_n, kee, stal, false, Some(&near_spot), Some(&near_only)), Fate::Opened);
+        let ao: [f32; 3] = at(&opened_n);
+        assert!((ao[0] - 12.0).abs() < 1e-4 && (ao[1] - (4.0 + stal.ground_lift.unwrap_or(0.0) as f32)).abs() < 1e-4 && (ao[2] - 32.0).abs() < 1e-4, "{ao:?}");
+        let steep_g: Gr = Gr::build(&[quad(5.0, 15.0, 25.0, 35.0, 0.0, 8.0)]);
+        let mut steep_n: Nd = generic(&side, "Enemy_Stalfos", &[]);
+        assert_eq!(mounted(&side, &mut steep_n, kee, stal, false, None, Some(&steep_g)), Fate::Stayed);
+        let narrow_g: Gr = Gr::build(&[quad(9.7, 10.3, 25.0, 35.0, 3.5, 3.5)]);
+        let mut narrow_n: Nd = generic(&side, "Enemy_Stalfos", &[]);
+        assert_eq!(mounted(&side, &mut narrow_n, kee, stal, false, None, Some(&narrow_g)), Fate::Stayed);
+        let roof_g: Gr = Gr::build(&[quad(5.0, 15.0, 25.0, 35.0, 3.5, 3.5), quad(5.0, 15.0, 25.0, 35.0, 6.5, 6.5)]);
+        let mut roof_n: Nd = generic(&side, "Enemy_Stalfos", &[]);
+        assert_eq!(mounted(&side, &mut roof_n, kee, stal, false, None, Some(&roof_g)), Fate::Stayed);
         let mut w: Nd = generic(&side, "Enemy_Skullwalltula", &[]);
         assert_eq!(mounted(&side, &mut w, kee, wall, false, None, None), Fate::Kept);
         assert_eq!((rot(&w), pos(&w)), (rot(&side), pos(&side)));
@@ -1547,13 +1721,20 @@ mod tests {
         let picks: Vec<Pk> = places.iter().map(|p| pick_of(&p.id, to)).collect();
         let w: Written = write(&mut rf, &none, &picks).unwrap();
         let mut maps: Map<String, Vec<Nd>> = Map::new();
-        let (mut tilted_n, mut upright, mut pushed, mut plain, mut ceil): (usize, usize, usize, usize, usize) = (0, 0, 0, 0, 0);
+        let (mut tilted_n, mut upright, mut pushed, mut opened, mut stayed, mut plain, mut ceil): (usize, usize, usize, usize, usize, usize, usize) = (0, 0, 0, 0, 0, 0, 0);
         let mut by_kind: Tree<String, (usize, usize)> = Tree::new();
         for p in &picks {
             let all: &Vec<Nd> = maps.entry(p.map.clone()).or_insert_with(|| actors_of(&mut rf, &p.map));
             let old: Nd = all.iter().find(|a| hof(a) == Some(p.hash)).unwrap().clone();
-            let new: Nd = written_of(&mut rf, &w, p);
             let fate: Fate = w.fates.iter().find(|f| f.0 == p.id).unwrap().1;
+            let hits: Vec<Nd> = found(&mut rf, &w.outs, p);
+            let new: Nd = match hits.into_iter().next() {
+                Some(n) => n,
+                None => {
+                    assert_eq!(fate, Fate::Stayed, "{}", p.id);
+                    old.clone()
+                }
+            };
             let e: &mut (usize, usize) = by_kind.entry(p.from.clone()).or_default();
             e.0 += 1;
             let Some(m) = mount_of(&old) else {
@@ -1564,24 +1745,34 @@ mod tests {
             };
             e.1 += 1;
             tilted_n += 1;
-            let r: Vec<f32> = rot(&new).unwrap();
-            assert!(r[0] == 0.0 && r[2] == 0.0 && r[1].is_finite(), "{}: {r:?}", p.id);
-            assert!(up_of([r[0], r[1], r[2]])[1] > 0.999, "{}: {r:?}", p.id);
             let (a, b): ([f32; 3], [f32; 3]) = (at(&old), at(&new));
             match m {
                 Mount::Wall(_) => {
+                    if fate == Fate::Stayed {
+                        stayed += 1;
+                        assert_eq!(new, old, "{}", p.id);
+                        continue;
+                    }
+                    let r: Vec<f32> = rot(&new).unwrap();
+                    assert!(r[0] == 0.0 && r[2] == 0.0 && r[1].is_finite(), "{}: {r:?}", p.id);
+                    assert!(up_of([r[0], r[1], r[2]])[1] > 0.999, "{}: {r:?}", p.id);
+                    let stem: String = w.outs.iter().filter(|o| o.path.ends_with(EXT) && in_file(&p.id, &o.path)).find_map(|o| hd::map_of(&o.path).filter(|_| o.path.starts_with(&format!("{BANC}{}/", p.map)))).unwrap();
+                    let g: Gr = ground::load(&mut rf, &stem).unwrap().unwrap();
+                    let lift: f32 = d.kind(to).unwrap().ground_lift.unwrap_or(0.0) as f32;
                     if fate == Fate::Pushed {
                         pushed += 1;
-                        let stem: String = w.outs.iter().filter(|o| o.path.ends_with(EXT) && in_file(&p.id, &o.path)).find_map(|o| hd::map_of(&o.path).filter(|_| o.path.starts_with(&format!("{BANC}{}/", p.map)))).unwrap();
-                        let g: Gr = ground::load(&mut rf, &stem).unwrap().unwrap();
-                        assert!(g.floor_near(b[0], a[1], b[2], FLOOR_BAND, PERCH_DROP).is_some(), "{}: no floor under {b:?}", p.id);
+                        assert!(wall_floor(&g, b[0], a[1], b[2], FLOOR_BAND, PERCH_DROP, d.kind(to).unwrap()).is_some(), "{}: invalid wall floor under {b:?}", p.id);
                         assert!(((b[0] - a[0]).hypot(b[2] - a[2]) - WALL_OUT).abs() < 1e-3, "{}: {a:?} -> {b:?}", p.id);
                     } else {
-                        assert_eq!(fate, Fate::Upright, "{}", p.id);
-                        assert_eq!((a[0], a[2]), (b[0], b[2]), "{}", p.id);
+                        assert_eq!(fate, Fate::Opened, "{}", p.id);
+                        opened += 1;
+                        assert!(wall_floor(&g, b[0], b[1] - lift, b[2], FLOOR_BAND, FLOOR_BAND, d.kind(to).unwrap()).is_some(), "{}: invalid opened floor under {b:?}", p.id);
                     }
                 }
                 Mount::Ceiling(_) => {
+                    let r: Vec<f32> = rot(&new).unwrap();
+                    assert!(r[0] == 0.0 && r[2] == 0.0 && r[1].is_finite(), "{}: {r:?}", p.id);
+                    assert!(up_of([r[0], r[1], r[2]])[1] > 0.999, "{}: {r:?}", p.id);
                     ceil += 1;
                     assert_eq!(fate, Fate::Upright, "{}", p.id);
                     assert_eq!((a[0], a[2]), (b[0], b[2]), "{}", p.id);
@@ -1592,8 +1783,8 @@ mod tests {
                 upright += 1;
             }
         }
-        println!("{} places of kinds with no floor anchor, {tilted_n} mounted ({pushed} pushed out onto floor, {upright} upright in place of which {ceil} ceiling), {plain} not mounted, per kind (places, mounted): {by_kind:?}", picks.len());
-        assert!(tilted_n > 0 && pushed > 0);
+        println!("{} places of kinds with no floor anchor, {tilted_n} mounted ({pushed} pushed out onto floor, {opened} opened to nearest floor, {stayed} un-groundable walls kept, {upright} upright in place of which {ceil} ceiling), {plain} not mounted, per kind (places, mounted): {by_kind:?}", picks.len());
+        assert!(tilted_n > 0 && pushed > 0 && upright == ceil);
     }
 
     #[test]
@@ -1833,11 +2024,11 @@ mod tests {
         assert_eq!(rot(&tail_same), rot(&pitched));
         let side: Nd = keese([-std::f32::consts::FRAC_PI_2, 0.0, std::f32::consts::PI]);
         let mut wall_to_tail: Nd = generic(&side, "Enemy_Tailpasaran", &[]);
-        assert_eq!(mounted(&side, &mut wall_to_tail, kee, tail, true, None, None), Fate::Upright);
-        assert_eq!(rot(&wall_to_tail).map(|x| (x[0], x[2])), Some((0.0, 0.0)));
+        assert_eq!(mounted(&side, &mut wall_to_tail, kee, tail, true, None, None), Fate::Stayed);
+        assert_eq!(rot(&wall_to_tail), rot(&side));
         let mut wall_to_egg: Nd = generic(&side, "Enemy_Gohma_Egg", &[]);
-        assert_eq!(mounted(&side, &mut wall_to_egg, kee, egg, true, None, None), Fate::Upright);
-        assert_eq!(rot(&wall_to_egg).map(|x| (x[0], x[2])), Some((0.0, 0.0)));
+        assert_eq!(mounted(&side, &mut wall_to_egg, kee, egg, true, None, None), Fate::Stayed);
+        assert_eq!(rot(&wall_to_egg), rot(&side));
         let mut wall_to_fke: Nd = generic(&side, "Enemy_Keese_Fire", &[]);
         assert_eq!(mounted(&side, &mut wall_to_fke, kee, fke, true, None, None), Fate::Kept);
         assert_eq!(rot(&wall_to_fke), rot(&side));
@@ -2085,6 +2276,9 @@ mod tests {
             let pick: Pk = pick_of(&pl.id, enc::HAND);
             let w: Written = write(&mut rf, &none, std::slice::from_ref(&pick)).unwrap();
             let fate: Fate = w.fates.iter().find(|f| f.0 == pick.id).unwrap().1;
+            if matches!(m, Mount::Wall(_)) && fate != Fate::Pushed {
+                continue;
+            }
             let new: Nd = written_of(&mut rf, &w, &pick);
             let a: [f32; 3] = at(&old);
             let b: [f32; 3] = at(&new);
@@ -2109,5 +2303,98 @@ mod tests {
             }
         }
         assert!(wall_checked > 0 || ceil_checked > 0, "expected at least one mounted spot with floor_drop > 0.5");
+    }
+
+    #[test]
+    fn wall_mounted_spots_never_embed_floor_enemies_in_walls() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let d: &ed::Data = ed::data().unwrap();
+        let all_places: Vec<&ed::Placement> = d
+            .placements
+            .iter()
+            .filter(|p| p.scope == ed::Scope::Enemy && p.source == Src::Vanilla && p.can_be_swapped && !p.id.contains('/') && d.kind(&p.kind).is_some_and(|k| !k.anchors.contains(&ed::Anchor::Floor)))
+            .collect();
+        let mut maps: Map<String, Vec<Nd>> = Map::new();
+        let mut walls: Vec<&ed::Placement> = Vec::new();
+        for p in &all_places {
+            let Some(h) = p.hash else {
+                continue;
+            };
+            let acts: &Vec<Nd> = maps.entry(p.map.clone()).or_insert_with(|| actors_of(&mut rf, &p.map));
+            if acts.iter().any(|a| hof(a) == Some(h) && matches!(mount_of(a), Some(Mount::Wall(_)))) {
+                walls.push(*p);
+            }
+        }
+        assert!(walls.iter().any(|p| p.id == "6cb11fd96af0346f"), "pinned DesertColossus grotto spot must be a Mount::Wall");
+        assert!(walls.len() >= 50, "expected all swappable Mount::Wall spots, got {}", walls.len());
+        let fits: plan::Fits = plan::fits_of(d);
+        for mix in [Mix::PureRandom, Mix::Shuffle, Mix::Harder, Mix::Nightmare] {
+            for s in 0..4 {
+                let plan: plan::Plan = plan::planned(&format!("wall-reg-{mix:?}-{s}"), mix, d, &fits, &[]).unwrap();
+                for pk in &plan.picks {
+                    if let Some(pl) = walls.iter().find(|w| w.id == pk.id) {
+                        let to: &ed::Kind = d.kind(&pk.to).unwrap();
+                        if pl.map == "DesertColossus" || pl.id == "6cb11fd96af0346f" {
+                            assert!(!to.anchors.contains(&ed::Anchor::Floor) || clings(to), "{} got floor enemy {} in {:?}", pl.id, pk.to, mix);
+                        }
+                    }
+                }
+                let w: Written = write(&mut rf, &none, &plan.picks).unwrap();
+                for pk in plan.picks.iter().filter(|pk| walls.iter().any(|w| w.id == pk.id)) {
+                    let fate: Fate = w.fates.iter().find(|f| f.0 == pk.id).unwrap().1;
+                    let new: Nd = match found(&mut rf, &w.outs, pk).into_iter().next() {
+                        Some(n) => n,
+                        None => {
+                            assert_eq!(fate, Fate::Stayed, "{}", pk.id);
+                            maps.get(&pk.map).unwrap().iter().find(|a| hof(a) == Some(pk.hash)).unwrap().clone()
+                        }
+                    };
+                    let to: &ed::Kind = d.kind(&pk.to).unwrap();
+                    if to.anchors.contains(&ed::Anchor::Floor) && !clings(to) {
+                        assert!(matches!(fate, Fate::Pushed | Fate::Opened | Fate::Stayed), "{} had unexpected fate {fate:?}", pk.id);
+                        if fate == Fate::Stayed {
+                            assert_eq!(gy(&new), pk.from, "{} stayed in wall as {}", pk.id, pk.to);
+                        }
+                    }
+                }
+            }
+        }
+        let forced_picks: Vec<Pk> = walls.iter().map(|p| pick_of(&p.id, "Enemy_Stalfos")).collect();
+        let fw: Written = write(&mut rf, &none, &forced_picks).unwrap();
+        let stal: &ed::Kind = d.kind("Enemy_Stalfos").unwrap();
+        let lift: f32 = stal.ground_lift.unwrap_or(0.0) as f32;
+        let (mut moved_count, mut kept_count): (usize, usize) = (0, 0);
+        for p in &forced_picks {
+            let old: &Nd = maps.get(&p.map).unwrap().iter().find(|a| hof(a) == Some(p.hash)).unwrap();
+            let fate: Fate = fw.fates.iter().find(|f| f.0 == p.id).unwrap().1;
+            let new: Nd = match found(&mut rf, &fw.outs, p).into_iter().next() {
+                Some(n) => n,
+                None => {
+                    assert_eq!(fate, Fate::Stayed, "{}", p.id);
+                    old.clone()
+                }
+            };
+            if p.map == "DesertColossus" || p.id == "6cb11fd96af0346f" {
+                assert_eq!(fate, Fate::Stayed, "DesertColossus grotto spot {} should never stay in wall", p.id);
+                assert_eq!(gy(&new), p.from, "{} should remain vanilla {} instead of embedded Stalfos", p.id, p.from);
+            }
+            if gy(&new) == "Enemy_Stalfos" {
+                assert!(matches!(fate, Fate::Pushed | Fate::Opened), "{} -> {fate:?}", p.id);
+                let stem: String = fw.outs.iter().filter(|o| o.path.ends_with(EXT) && in_file(&p.id, &o.path)).find_map(|o| hd::map_of(&o.path).filter(|_| o.path.starts_with(&format!("{BANC}{}/", p.map)))).unwrap();
+                let g: Gr = ground::load(&mut rf, &stem).unwrap().unwrap();
+                let (a, b): ([f32; 3], [f32; 3]) = (at(old), at(&new));
+                let y_ref: f32 = if fate == Fate::Pushed { a[1] } else { b[1] - lift };
+                let (up, down): (f32, f32) = if fate == Fate::Pushed { (FLOOR_BAND, PERCH_DROP) } else { (FLOOR_BAND, FLOOR_BAND) };
+                assert!(wall_floor(&g, b[0], y_ref, b[2], up, down, stal).is_some(), "{} placed Stalfos on invalid wall ground {:?}", p.id, b);
+                assert!((a[0] - b[0]).hypot(a[2] - b[2]) >= WALL_OUT - 1e-3, "{} did not leave wall: {a:?} -> {b:?}", p.id);
+                moved_count += 1;
+            } else {
+                assert_eq!((fate, gy(&new)), (Fate::Stayed, p.from.as_str()), "{}", p.id);
+                kept_count += 1;
+            }
+        }
+        assert!(moved_count > 0 && kept_count > 0);
     }
 }

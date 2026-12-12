@@ -638,6 +638,9 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
         notes.push(format!("More enemies: {} extra enemies placed.", adds.len()));
         merge(&mut outs, xs);
     }
+    if o.mix.on() || !plando.is_empty() || o.extra > 0 {
+        step(rf, &mut outs, have, enemy_write::stage_drown)?;
+    }
     if o.sizes.on() {
         step(rf, &mut outs, have, |rf, have| sizes::stage(rf, have, seed, o.sizes, o.sized_health, notes))?;
     }
@@ -1774,5 +1777,109 @@ mod tests {
         for k in &ambush::NOOKS {
             assert!(outs.iter().any(|x| x.path == k.plan(true).graph), "the child graph of nook {}", k.name);
         }
+    }
+
+    #[test]
+    fn enemy_rando_clears_is_drown_when_in_water_without_breaking_controls_or_mixed_edits() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let off: Vec<Out> = stage(&mut rf, &Opts::default(), &none, "drown-off").unwrap();
+        assert!(!off.iter().any(|x| x.path.starts_with("Pack/Actor/") && x.path.ends_with(".pack.zs")));
+        let int_vals = |rf: &mut Romfs, z: &[u8]| -> Vec<(String, bool, usize)> {
+            let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(z).unwrap()).unwrap();
+            let mut out: Vec<(String, bool, usize)> = Vec::new();
+            for e in &es {
+                if e.name.starts_with("BSA/InterruptSeqParam/") && e.name.ends_with(".game__bsa__InterruptSeqParam.bgyml") {
+                    let y: Byml = Byml::parse(&e.data).unwrap();
+                    if let Some(Node::Bool(b)) = y.root.get("InterruptSeqParam").and_then(|m| m.get("IsDrownWhenInWater")) {
+                        out.push((e.name.clone(), *b, e.data.len()));
+                    }
+                }
+            }
+            out
+        };
+        let mix_on: Opts = Opts { mix: swap_mix::Mix::PureRandom, ..Opts::default() };
+        let outs: Vec<Out> = stage(&mut rf, &mix_on, &none, "drown-on").unwrap();
+        for kind in enemy_write::DROWN_KINDS {
+            let path: String = enemy_write::pack(kind);
+            let old_z: Vec<u8> = rf.read(&path).unwrap();
+            let old_raw: Vec<u8> = rf.zs.decompress(&old_z).unwrap();
+            let old_vals: Vec<(String, bool, usize)> = int_vals(&mut rf, &old_z);
+            assert!(!old_vals.is_empty(), "{path}");
+            let out: &Out = outs.iter().find(|x| x.path == path).unwrap_or_else(|| panic!("missing {path}"));
+            let new_raw: Vec<u8> = rf.zs.decompress(&out.z).unwrap();
+            assert_eq!(out.old, old_raw.len(), "{path}");
+            assert_eq!(out.new, old_raw.len(), "{path}");
+            assert_eq!(new_raw.len(), old_raw.len(), "{path}");
+            let new_vals: Vec<(String, bool, usize)> = int_vals(&mut rf, &out.z);
+            assert_eq!(new_vals.len(), old_vals.len(), "{path}");
+            for ((name, _, old_len), (_, val, new_len)) in old_vals.iter().zip(new_vals.iter()) {
+                assert!(!val, "{path} {name} still true");
+                assert_eq!(new_len, old_len, "{path} {name} changed length");
+            }
+        }
+        let controls: [&str; 5] = ["Enemy_Leever", "Enemy_Leever_Big", "Enemy_Leever_Fixed", "Enemy_Stalchild", "Enemy_Stalchild_Big"];
+        for kind in controls {
+            let path: String = enemy_write::pack(kind);
+            let check_z: Vec<u8> = outs.iter().find(|x| x.path == path).map(|x| x.z.clone()).unwrap_or_else(|| rf.read(&path).unwrap());
+            let vals: Vec<(String, bool, usize)> = int_vals(&mut rf, &check_z);
+            assert!(!vals.is_empty() && vals.iter().all(|(_, b, _)| *b), "control {path}: {vals:?}");
+        }
+        let have_outs = |p: &str| -> Option<Vec<u8>> { outs.iter().find(|x| x.path == p).map(|x| x.z.clone()) };
+        let rst: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();
+        let mut clone_outs: Vec<Out> = Vec::new();
+        clone_outs.extend(crate::custom_enemies::darklink::stage(&mut rf, &have_outs, &rst).unwrap().outs);
+        clone_outs.extend(crate::custom_enemies::gerudo::stage(&mut rf, &have_outs, &rst).unwrap().outs);
+        clone_outs.extend(crate::custom_enemies::tektites::stage_with(&mut rf, &have_outs, &rst, &crate::custom_enemies::knuckles::copies(), crate::custom_enemies::knuckles::base_of, crate::custom_enemies::knuckles::build).unwrap().outs);
+        clone_outs.extend(crate::custom_enemies::middle_boss_lizalfos::stage(&mut rf, &have_outs, &rst).unwrap().outs);
+        clone_outs.extend(crate::custom_enemies::moblin_spear::stage(&mut rf, &have_outs, &rst).unwrap().outs);
+        clone_outs.extend(crate::custom_enemies::poe::stage(&mut rf, &have_outs, &rst, &["Enemy_C_PoeFire", "Enemy_C_PoeGreen", "Enemy_C_PoeBlue", "Enemy_C_PoeRed", "Enemy_C_PoeBig"]).unwrap().outs);
+        for c in ["Enemy_C_DarkLink", "Enemy_C_Gerudo", "Enemy_C_KnuckleBlack", "Enemy_C_KnuckleSilver", "Enemy_C_KnuckleWhite", "Enemy_C_MiddleBossLizalfos", "Enemy_C_MoblinSpear", "Enemy_C_PoeFire", "Enemy_C_PoeGreen", "Enemy_C_PoeBlue", "Enemy_C_PoeRed"] {
+            let p: String = enemy_write::pack(c);
+            let o: &Out = clone_outs.iter().find(|x| x.path == p).unwrap_or_else(|| panic!("missing clone {p}"));
+            let vals: Vec<(String, bool, usize)> = int_vals(&mut rf, &o.z);
+            assert!(!vals.is_empty() && vals.iter().all(|(_, b, _)| !*b), "clone {p}: {vals:?}");
+        }
+        let big_poe: &Out = clone_outs.iter().find(|x| x.path == enemy_write::pack("Enemy_C_PoeBig")).unwrap();
+        let big_vals: Vec<(String, bool, usize)> = int_vals(&mut rf, &big_poe.z);
+        assert!(big_vals.iter().any(|(n, b, _)| n == "BSA/InterruptSeqParam/Enemy_Poe_Hyrule.game__bsa__InterruptSeqParam.bgyml" && !*b), "Enemy_C_PoeBig: {big_vals:?}");
+        let mut ctrl_clones: Vec<Out> = Vec::new();
+        ctrl_clones.extend(crate::custom_enemies::stalchild::stage(&mut rf, &have_outs, &rst, &["Enemy_C_Stalchild", "Enemy_C_StalchildBig"]).unwrap().outs);
+        ctrl_clones.extend(crate::custom_enemies::leevers::stage(&mut rf, &have_outs, &rst, &["Enemy_C_Leever", "Enemy_C_LeeverGiant"]).unwrap().outs);
+        for c in ["Enemy_C_Stalchild", "Enemy_C_StalchildBig", "Enemy_C_Leever", "Enemy_C_LeeverGiant"] {
+            let p: String = enemy_write::pack(c);
+            let o: &Out = ctrl_clones.iter().find(|x| x.path == p).unwrap_or_else(|| panic!("missing control clone {p}"));
+            let vals: Vec<(String, bool, usize)> = int_vals(&mut rf, &o.z);
+            assert!(!vals.is_empty() && vals.iter().all(|(_, b, _)| *b), "control clone {p}: {vals:?}");
+        }
+        let combo: Opts = Opts { mix: swap_mix::Mix::PureRandom, health: 200, no_bottles: true, ..Opts::default() };
+        let ed_data: &enemy_data::Data = enemy_data::data().unwrap();
+        let keese_pl: &enemy_data::Placement = ed_data.placements.iter().find(|p| p.scope == enemy_data::Scope::Enemy && p.source == enemy_data::Source::Vanilla && p.kind == "Enemy_Keese" && p.can_be_swapped && !p.id.contains('/') && p.hash.is_some()).unwrap();
+        let wake_entry: swap_plando::Entry = swap_plando::parse(&format!("{}:{:016x}={}", keese_pl.map, keese_pl.hash.unwrap(), horde::wake_kind())).unwrap();
+        let combined: Vec<Out> = stage_planned(&mut rf, &combo, &none, "drown-combo", &[wake_entry], &mut Vec::new(), &mut false).unwrap();
+        let wolf_pack: &Out = combined.iter().find(|x| x.path == "Pack/Actor/Enemy_Wolfos.pack.zs").unwrap();
+        let wolf_es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&wolf_pack.z).unwrap()).unwrap();
+        let wolf_van: Vec<Entry> = sarc::parse(&rf.read_zs("Pack/Actor/Enemy_Wolfos.pack.zs").unwrap()).unwrap();
+        let wolf_vals: Vec<(String, bool, usize)> = int_vals(&mut rf, &wolf_pack.z);
+        assert!(!wolf_vals.is_empty() && wolf_vals.iter().all(|(_, b, _)| !*b), "{wolf_vals:?}");
+        let old_life: &Entry = wolf_van.iter().find(|e| e.name.starts_with(stats::LIFE_DIR) && e.name.ends_with(stats::LIFE_EXT)).unwrap();
+        let new_life: &Entry = sarc::get(&wolf_es, &old_life.name).unwrap();
+        let old_hp: i32 = match Byml::parse(&old_life.data).unwrap().root.get("MaxLife") { Some(Node::I32(v)) => *v, _ => panic!() };
+        let new_hp: i32 = match Byml::parse(&new_life.data).unwrap().root.get("MaxLife") { Some(Node::I32(v)) => *v, _ => panic!() };
+        assert_eq!(new_hp, stats::scaled_life(old_hp, 200));
+        let mob_pack: &Out = combined.iter().find(|x| x.path == "Pack/Actor/Enemy_Moblin.pack.zs").unwrap();
+        let mob_es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&mob_pack.z).unwrap()).unwrap();
+        let mob_van: Vec<Entry> = sarc::parse(&rf.read_zs("Pack/Actor/Enemy_Moblin.pack.zs").unwrap()).unwrap();
+        let mob_link: String = battle_bgm::linked(&mob_van).unwrap()[0].clone();
+        assert_eq!(battle_bgm::linked(&mob_es).unwrap(), vec![battle_bgm::own(&mob_link)], "battle_bgm edit preserved alongside IsDrownWhenInWater: false");
+        let mob_vals: Vec<(String, bool, usize)> = int_vals(&mut rf, &mob_pack.z);
+        assert!(!mob_vals.is_empty() && mob_vals.iter().all(|(_, b, _)| !*b), "{mob_vals:?}");
+        let kn_pack: &Out = combined.iter().find(|x| x.path == wake::PACK).unwrap();
+        assert!(wake::done(&mut rf, &|p| (p == wake::PACK).then(|| kn_pack.z.clone())).unwrap(), "wake edit preserved");
+        let kn_vals: Vec<(String, bool, usize)> = int_vals(&mut rf, &kn_pack.z);
+        assert!(!kn_vals.is_empty() && kn_vals.iter().all(|(_, b, _)| !*b), "{kn_vals:?}");
     }
 }

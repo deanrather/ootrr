@@ -123,13 +123,19 @@ pub fn rails(k: &Kind, p: &Placement) -> bool {
     !rl::walks(k) || p.spot.as_ref().is_some_and(rl::room_for)
 }
 
+fn open_for(k: &Kind, p: &Placement) -> bool {
+    p.spot.as_ref().and_then(|s| s.nearest_open).is_some_and(|o| o.distance <= ed::REGION + ed::SLACK && k.anchors.contains(&o.anchor))
+}
+
 pub fn holds(d: &Data, k: &Kind, p: &Placement) -> bool {
-    if !cl(k) {
-        return true;
+    if cl(k) {
+        let own: bool = d.kind(&p.kind).is_some_and(|f| cl(f) && f.anchors.iter().all(|a| k.anchors.contains(a)));
+        return own || open_for(k, p);
     }
-    let own: bool = d.kind(&p.kind).is_some_and(|f| cl(f) && f.anchors.iter().all(|a| k.anchors.contains(a)));
-    let near: bool = p.spot.as_ref().and_then(|s| s.nearest_open).is_some_and(|o| o.distance <= ed::REGION + ed::SLACK && k.anchors.contains(&o.anchor));
-    own || near
+    if k.anchors.contains(&ed::Anchor::Floor) && d.kind(&p.kind).is_some_and(|f| cl(f) && f.anchors.contains(&ed::Anchor::Wall)) {
+        return open_for(k, p);
+    }
+    true
 }
 
 pub fn gate_keeps(d: &Data) -> Map<&str, Keep> {
@@ -1267,5 +1273,51 @@ mod tests {
         assert!(max_near <= MAX_NEAR_ENEMIES, "map exceeded 80m cap: {max_near} > {MAX_NEAR_ENEMIES}");
         assert!(hf_extras > 500, "HyruleField should stay high-density, got {hf_extras}");
         assert!(igc_extras > 40, "InsideGanonCastle should stay high-density, got {igc_extras}");
+    }
+
+    #[test]
+    fn wall_clinging_spots_reject_floor_kinds_without_an_open_floor_point() {
+        let d: &Data = data();
+        let f: Fits = fits_of(d);
+        let stal: &Kind = d.kind("Enemy_Stalfos").unwrap();
+        let keese: &Kind = d.kind("Enemy_Keese").unwrap();
+        let skwall: &Kind = d.kind("Enemy_Skullwalltula").unwrap();
+        let (gi, gp): (usize, &Placement) = present(d).find(|(_, p)| p.id == "6cb11fd96af0346f").unwrap();
+        assert_eq!(gp.kind, "Enemy_Skullwalltula");
+        assert!(!holds(d, stal, gp));
+        assert!(f.at[gi].iter().all(|k| !k.anchors.contains(&ed::Anchor::Floor) || cl(k)), "{:?}", f.at[gi].iter().map(|k| &k.id).collect::<Vec<_>>());
+        assert!(holds(d, keese, gp) && holds(d, skwall, gp));
+        let floor_kinds: Vec<&Kind> = d.placeable().into_iter().filter(|k| k.anchors.contains(&ed::Anchor::Floor) && !cl(k)).collect();
+        assert!(!floor_kinds.is_empty());
+        let (mut wall_places, mut open_floor_wall): (usize, usize) = (0, 0);
+        for (i, p) in present(d).filter(|(_, p)| p.can_be_swapped && d.kind(&p.kind).is_some_and(|k| cl(k) && k.anchors.contains(&ed::Anchor::Wall))) {
+            wall_places += 1;
+            let has_open: bool = p.spot.as_ref().and_then(|s| s.nearest_open).is_some_and(|o| o.distance <= ed::REGION + ed::SLACK && o.anchor == ed::Anchor::Floor);
+            if has_open {
+                open_floor_wall += 1;
+            }
+            for k in &floor_kinds {
+                let ok: bool = holds(d, k, p);
+                let want: bool = p.spot.as_ref().and_then(|s| s.nearest_open).is_some_and(|o| o.distance <= ed::REGION + ed::SLACK && k.anchors.contains(&o.anchor));
+                assert_eq!(ok, want, "{} -> {}", p.id, k.id);
+                if !want {
+                    assert!(!f.at[i].iter().any(|x| x.id == k.id), "{} should not fit {}", p.id, k.id);
+                }
+            }
+            assert!(holds(d, keese, p) && holds(d, skwall, p));
+        }
+        assert!(wall_places > 0 && open_floor_wall > 0 && open_floor_wall < wall_places);
+        for mix in DRAWN {
+            for s in 0..5 {
+                let plan: Plan = planned(&format!("wall-{s}"), *mix, d, &f, &[]).unwrap();
+                for pk in &plan.picks {
+                    let pl: &Placement = d.placement(&pk.id).unwrap();
+                    if pl.map == "DesertColossus" && d.kind(&pk.from).is_some_and(|k| cl(k) && k.anchors.contains(&ed::Anchor::Wall)) {
+                        let to: &Kind = d.kind(&pk.to).unwrap();
+                        assert!(!to.anchors.contains(&ed::Anchor::Floor) || cl(to), "{mix:?} {} -> {}", pk.id, pk.to);
+                    }
+                }
+            }
+        }
     }
 }
