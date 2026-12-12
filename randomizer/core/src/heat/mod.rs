@@ -5,6 +5,7 @@ use crate::settings::Settings;
 pub mod calc;
 pub mod score;
 pub mod state;
+pub mod ui;
 
 pub const NUM: u16 = 770;
 pub const SETTING: &str = "heat_mode";
