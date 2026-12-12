@@ -183,15 +183,18 @@ pub fn patch_boot_flow(b: &mut Bf) -> Res<()> {
     if fl.events.iter().any(|e| e.name == GATE_NAME) {
         return Err(E::Format("heat gameover: boot flow already patched"));
     }
-    let entry: &mut crate::bfevfl::Entry = fl.entries.first_mut().ok_or(E::Format("heat gameover: boot flow has no entry"))?;
-    let orig_main: u16 = entry.main;
+    let orig_main: u16 = fl.entries.first().map(|e| e.main).filter(|m| *m != NONE).ok_or(E::Format("heat gameover: boot flow has no entry"))?;
+    let (ta, tn, tp): (u16, u16, Option<Cont>) = match fl.events.get(orig_main as usize).map(|e| &e.kind) {
+        Some(Kind::Action { actor, act, params, .. }) => (*actor, *act, params.clone()),
+        _ => return Err(E::Format("heat gameover: boot flow does not start with a transition")),
+    };
     let (sa, save_act): (u16, u16) = act_slot(fl, SYSTEM, AUTOSAVE)?;
     let (da, add_i): (u16, u16) = act_slot(fl, DATA, ADD_INT)?;
     let (da2, set_b): (u16, u16) = act_slot(fl, DATA, SET_BOOL)?;
     let (qa, is_b): (u16, u16) = qry_slot(fl, DATA, IS_BOOL)?;
     let (qa2, is_e): (u16, u16) = qry_slot(fl, DATA, IS_ENUM)?;
 
-    let save_idx: u16 = push(fl, SAVE_NAME, Kind::Action { next: orig_main, actor: sa, act: save_act, params: None })?;
+    let save_idx: u16 = push(fl, SAVE_NAME, Kind::Action { next: NONE, actor: sa, act: save_act, params: None })?;
     let apply_idx: u16 = push(
         fl,
         APPLY_NAME,
@@ -226,11 +229,11 @@ pub fn patch_boot_flow(b: &mut Bf) -> Res<()> {
         Kind::Switch {
             actor: qa,
             query: is_b,
-            cases: vec![Case { val: 0, ev: orig_main }, Case { val: 1, ev: clr_idx }],
+            cases: vec![Case { val: 0, ev: NONE }, Case { val: 1, ev: clr_idx }],
             params: cont(vec![("Index", Val::Int(-1)), ("GameDataName", Val::Str(GAME_OVER_PENDING.to_string()))]),
         },
     )?;
-    let wait_idx: u16 = push(fl, WAIT_NAME, Kind::Join { next: chk_idx })?;
+    let wait_idx: u16 = push(fl, WAIT_NAME, Kind::Action { next: chk_idx, actor: ta, act: tn, params: tp })?;
     let gate_idx: u16 = push(
         fl,
         GATE_NAME,
@@ -279,7 +282,38 @@ mod tests {
 
         let braw: Vec<u8> = rf.read_zs(BOOT_FILE).unwrap();
         let mut bbf: Bf = Bf::parse(&braw).unwrap();
+        let orig_main: u16 = bbf.flows.iter().find(|f| f.name == BOOT_FLOW).unwrap().entries[0].main;
+        let orig_kind: Kind = bbf.flows.iter().find(|f| f.name == BOOT_FLOW).unwrap().events[orig_main as usize].kind.clone();
         patch_boot_flow(&mut bbf).unwrap();
+        let fl: &Flow = bbf.flows.iter().find(|f| f.name == BOOT_FLOW).unwrap();
+        let save_ev: &Event = fl.events.iter().find(|e| e.name == SAVE_NAME).unwrap();
+        assert!(matches!(save_ev.kind, Kind::Action { next: NONE, .. }));
+        let chk_pos: u16 = fl.events.iter().position(|e| e.name == CHK_NAME).unwrap() as u16;
+        let clr_pos: u16 = fl.events.iter().position(|e| e.name == CLR_NAME).unwrap() as u16;
+        let chk_ev: &Event = &fl.events[chk_pos as usize];
+        assert!(matches!(
+            &chk_ev.kind,
+            Kind::Switch { cases, .. } if cases == &vec![Case { val: 0, ev: NONE }, Case { val: 1, ev: clr_pos }]
+        ));
+        let wait_pos: u16 = fl.events.iter().position(|e| e.name == WAIT_NAME).unwrap() as u16;
+        let wait_ev: &Event = &fl.events[wait_pos as usize];
+        match (&wait_ev.kind, &orig_kind) {
+            (
+                Kind::Action { next, actor, act, params },
+                Kind::Action { actor: oa, act: oact, params: op, .. },
+            ) => {
+                assert_eq!(*next, chk_pos);
+                assert_eq!(*actor, *oa);
+                assert_eq!(*act, *oact);
+                assert_eq!(params, op);
+            }
+            _ => panic!("wait event must clone the boot transition action"),
+        }
+        let gate_ev: &Event = fl.events.iter().find(|e| e.name == GATE_NAME).unwrap();
+        assert!(matches!(
+            &gate_ev.kind,
+            Kind::Switch { cases, .. } if cases == &vec![Case { val: 0, ev: wait_pos }, Case { val: 1, ev: orig_main }]
+        ));
         let bout: Vec<u8> = bbf.write().unwrap();
         assert_eq!(Bf::parse(&bout).unwrap(), bbf);
         assert!(patch_boot_flow(&mut bbf).is_err());

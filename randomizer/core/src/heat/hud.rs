@@ -18,25 +18,36 @@ pub const BUIL_NAME: &str = "PaItemBtn_00.buil";
 pub const TEX_NAME: &str = "SelectItemBase_00";
 
 const VANILLA_SIZE: f32 = 380.0;
-const EXTENDED_W: f32 = 506.66666;
-const EXTENDED_X: f32 = 63.333332;
+const EXTENDED_W: f32 = 570.0;
+const EXTENDED_X: f32 = 95.0;
+const EXPECTED_BUIL_COPIES: usize = 4;
 
-const BUIL_EDITS: [(usize, f32, f32); 2] = [
+const BUIL_F32_EDITS: [(usize, f32, f32); 2] = [
     (0x82c, 0.0, EXTENDED_X),
     (0x83c, VANILLA_SIZE, EXTENDED_W),
 ];
+const BUIL_U32_EDITS: [(usize, u32, u32); 2] = [
+    (0xf40, 5, 1),
+    (0xf44, 6, 0),
+];
+
+const COMP_GRAY: [u8; 4] = [2, 2, 2, 5];
+const COMP_RGBA: [u8; 4] = [2, 3, 4, 5];
+const BLACK_LIN: f32 = 0.0176;
 
 const ICON_SRC: usize = 64;
-const ICON_SIZE: usize = 28;
-const ICON_GAP: usize = 4;
+const ICON_SIZE: usize = 38;
+const ICON_GAP: usize = 5;
 const DIGIT_W: usize = 12;
 const DIGIT_H: usize = 19;
-const DIGIT_PAD: usize = 2;
-const DIGIT_ADV: usize = 14;
-const ROW_OFFSET: usize = 24;
+const DIGIT_DRAW_W: usize = 16;
+const DIGIT_DRAW_H: usize = 26;
+const DIGIT_PAD: usize = 3;
+const DIGIT_ADV: usize = 18;
+const ROW_OFFSET: usize = 32;
 
 fn slot_tex_w(w: usize) -> usize {
-    (w * 3 + 2) / 4
+    (w * 2 + 1) / 3
 }
 
 const DICE_RGBA: &[u8] = include_bytes!("assets/dice.rgba");
@@ -259,6 +270,21 @@ const DIGITS: [[&str; DIGIT_H]; 10] = [
     ],
 ];
 
+fn read_u16(b: &[u8], off: usize) -> Res<u16> {
+    let s: &[u8] = b.get(off..off + 2).ok_or(E::Format("heat hud: buffer too short for u16"))?;
+    Ok(u16::from_le_bytes([s[0], s[1]]))
+}
+
+fn read_u32(b: &[u8], off: usize) -> Res<u32> {
+    let s: &[u8] = b.get(off..off + 4).ok_or(E::Format("heat hud: buffer too short for u32"))?;
+    Ok(u32::from_le_bytes([s[0], s[1], s[2], s[3]]))
+}
+
+fn read_u64(b: &[u8], off: usize) -> Res<u64> {
+    let s: &[u8] = b.get(off..off + 8).ok_or(E::Format("heat hud: buffer too short for u64"))?;
+    Ok(u64::from_le_bytes([s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]]))
+}
+
 fn read_f32(b: &[u8], off: usize) -> Res<f32> {
     let s: &[u8] = b.get(off..off + 4).ok_or(E::Format("heat hud: PaItemBtn_00.buil too short"))?;
     Ok(f32::from_le_bytes([s[0], s[1], s[2], s[3]]))
@@ -266,10 +292,17 @@ fn read_f32(b: &[u8], off: usize) -> Res<f32> {
 
 pub fn patch_buil(raw: &[u8]) -> Res<Vec<u8>> {
     let mut out: Vec<u8> = raw.to_vec();
-    for (off, expected, next) in BUIL_EDITS {
+    for (off, expected, next) in BUIL_F32_EDITS {
         let got: f32 = read_f32(&out, off)?;
         if (got - expected).abs() > 0.001 {
             return Err(E::Msg(format!("heat hud: unexpected float at {off:#x}: {got} (expected {expected})")));
+        }
+        out[off..off + 4].copy_from_slice(&next.to_le_bytes());
+    }
+    for (off, expected, next) in BUIL_U32_EDITS {
+        let got: u32 = read_u32(&out, off)?;
+        if got != expected {
+            return Err(E::Msg(format!("heat hud: unexpected u32 at {off:#x}: {got} (expected {expected})")));
         }
         out[off..off + 4].copy_from_slice(&next.to_le_bytes());
     }
@@ -277,13 +310,36 @@ pub fn patch_buil(raw: &[u8]) -> Res<Vec<u8>> {
 }
 
 pub fn patch_blarc(raw: &[u8]) -> Res<Vec<u8>> {
-    let mut es: Vec<Entry> = sarc::parse(raw)?;
-    let data: Vec<u8> = sarc::get(&es, BUIL_NAME).ok_or(E::Format("heat hud: PaItemBtn_00.buil missing from Common.blarc"))?.data.clone();
-    let updated: Vec<u8> = patch_buil(&data)?;
-    if !sarc::set(&mut es, BUIL_NAME, updated) {
-        return Err(E::Format("heat hud: failed to replace PaItemBtn_00.buil"));
+    if raw.get(6..8) != Some([0xff, 0xfe].as_slice()) {
+        return Err(E::Format("heat hud: Common.blarc is not little-endian SARC"));
     }
-    sarc::write(&es)
+    let es: Vec<Entry> = sarc::parse(raw)?;
+    let sfat: usize = read_u16(raw, 4)? as usize;
+    let data: usize = read_u32(raw, 12)? as usize;
+    let mut out: Vec<u8> = raw.to_vec();
+    let mut count: usize = 0;
+    for (i, e) in es.iter().enumerate() {
+        if e.name != BUIL_NAME {
+            continue;
+        }
+        let node: usize = sfat + 12 + i * 16;
+        let start: usize = data + read_u32(raw, node + 8)? as usize;
+        let end: usize = data + read_u32(raw, node + 12)? as usize;
+        if end < start || end - start != e.data.len() {
+            return Err(E::Format("heat hud: PaItemBtn_00.buil SARC span mismatch"));
+        }
+        let updated: Vec<u8> = patch_buil(&e.data)?;
+        if updated.len() != end - start {
+            return Err(E::Format("heat hud: PaItemBtn_00.buil length changed"));
+        }
+        let dst: &mut [u8] = out.get_mut(start..end).ok_or(E::Format("heat hud: PaItemBtn_00.buil span out of bounds"))?;
+        dst.copy_from_slice(&updated);
+        count += 1;
+    }
+    if count != EXPECTED_BUIL_COPIES {
+        return Err(E::Msg(format!("heat hud: expected {EXPECTED_BUIL_COPIES} copies of {BUIL_NAME}, found {count}")));
+    }
+    Ok(out)
 }
 
 pub fn stage_blarc(rf: &mut Romfs, more: &mut Vec<Out>) -> Res<()> {
@@ -407,16 +463,53 @@ fn blit_icon(dst: &mut Img, rgba: &[u8], x0: usize, y0: usize, size: usize) {
     }
 }
 
-fn glyph_hit(d: usize, x: isize, y: isize) -> bool {
-    if x < 0 || y < 0 || x >= DIGIT_W as isize || y >= DIGIT_H as isize {
+fn srgb_to_lin(v: u8) -> f32 {
+    let s: f32 = v as f32 / 255.0;
+    if s <= 0.04045 {
+        s / 12.92
+    } else {
+        ((s + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn lin_to_srgb(l: f32) -> u8 {
+    let c: f32 = l.clamp(0.0, 1.0);
+    let s: f32 = if c <= 0.0031308 {
+        c * 12.92
+    } else {
+        1.055 * c.powf(1.0 / 2.4) - 0.055
+    };
+    (s * 255.0).round().clamp(0.0, 255.0) as u8
+}
+
+fn bake_slot_tint(src: &Img) -> Img {
+    let mut out: Img = Img::new(src.w, src.h);
+    for y in 0..src.h {
+        for x in 0..src.w {
+            let p: [u8; 4] = src.at(x, y);
+            if p[3] == 0 {
+                continue;
+            }
+            let t: f32 = srgb_to_lin(p[0]);
+            let v: u8 = lin_to_srgb(BLACK_LIN * (1.0 - t));
+            out.put(x, y, [v, v, v, p[3]]);
+        }
+    }
+    out
+}
+
+fn glyph_sample(d: usize, x: isize, y: isize) -> bool {
+    if x < 0 || y < 0 || x >= DIGIT_DRAW_W as isize || y >= DIGIT_DRAW_H as isize {
         return false;
     }
-    DIGITS[d][y as usize].as_bytes()[x as usize] == b'#'
+    let sx: usize = ((x as usize) * DIGIT_W) / DIGIT_DRAW_W;
+    let sy: usize = ((y as usize) * DIGIT_H) / DIGIT_DRAW_H;
+    DIGITS[d][sy].as_bytes()[sx] == b'#'
 }
 
 fn draw_digit(dst: &mut Img, d: usize, x0: usize, y0: usize) {
-    let bw: usize = DIGIT_W + DIGIT_PAD * 2;
-    let bh: usize = DIGIT_H + DIGIT_PAD * 2;
+    let bw: usize = DIGIT_DRAW_W + DIGIT_PAD * 2;
+    let bh: usize = DIGIT_DRAW_H + DIGIT_PAD * 2;
     for py in 0..bh {
         let ty: usize = y0 + py;
         if ty >= dst.h {
@@ -429,8 +522,8 @@ fn draw_digit(dst: &mut Img, d: usize, x0: usize, y0: usize) {
                 continue;
             }
             let gx: isize = px as isize - DIGIT_PAD as isize;
-            if glyph_hit(d, gx, gy) {
-                let t: f32 = (gy.clamp(0, DIGIT_H as isize - 1) as f32) / (DIGIT_H - 1) as f32;
+            if glyph_sample(d, gx, gy) {
+                let t: f32 = (gy.clamp(0, DIGIT_DRAW_H as isize - 1) as f32) / (DIGIT_DRAW_H - 1) as f32;
                 let c: [u8; 4] = [
                     (FILL_TOP_RGB[0] as f32 + (FILL_BOT_RGB[0] as f32 - FILL_TOP_RGB[0] as f32) * t).round() as u8,
                     (FILL_TOP_RGB[1] as f32 + (FILL_BOT_RGB[1] as f32 - FILL_TOP_RGB[1] as f32) * t).round() as u8,
@@ -441,9 +534,9 @@ fn draw_digit(dst: &mut Img, d: usize, x0: usize, y0: usize) {
                 continue;
             }
             let mut d2_min: i32 = 99;
-            for oy in -2isize..=2 {
-                for ox in -2isize..=2 {
-                    if glyph_hit(d, gx + ox, gy + oy) {
+            for oy in -3isize..=3 {
+                for ox in -3isize..=3 {
+                    if glyph_sample(d, gx + ox, gy + oy) {
                         let d2: i32 = (ox * ox + oy * oy) as i32;
                         if d2 < d2_min {
                             d2_min = d2;
@@ -452,9 +545,9 @@ fn draw_digit(dst: &mut Img, d: usize, x0: usize, y0: usize) {
                 }
             }
             let oa: u8 = match d2_min {
-                1 | 2 => 255,
-                4 => 225,
-                5 => 145,
+                1 | 2 | 4 => 255,
+                5 => 220,
+                8 | 9 => 135,
                 _ => 0,
             };
             if oa > 0 {
@@ -468,11 +561,11 @@ fn draw_digit(dst: &mut Img, d: usize, x0: usize, y0: usize) {
 fn draw_row(dst: &mut Img, cy: usize, icon: &[u8], value: u32) {
     let text: String = value.min(999).to_string();
     let n: usize = text.len();
-    let text_w: usize = n.saturating_sub(1) * DIGIT_ADV + DIGIT_W + DIGIT_PAD * 2;
+    let text_w: usize = n.saturating_sub(1) * DIGIT_ADV + DIGIT_DRAW_W + DIGIT_PAD * 2;
     let total_w: usize = ICON_SIZE + ICON_GAP + text_w;
     let x0: usize = dst.w.saturating_sub(total_w) / 2;
     let icon_y: usize = cy.saturating_sub(ICON_SIZE / 2);
-    let digit_h_tot: usize = DIGIT_H + DIGIT_PAD * 2;
+    let digit_h_tot: usize = DIGIT_DRAW_H + DIGIT_PAD * 2;
     let digit_y: usize = cy.saturating_sub(digit_h_tot / 2);
     blit_icon(dst, icon, x0, icon_y, ICON_SIZE);
     let mut dx: usize = x0 + ICON_SIZE + ICON_GAP;
@@ -486,10 +579,11 @@ fn draw_row(dst: &mut Img, cy: usize, icon: &[u8], value: u32) {
 pub fn compose_canvas(vanilla: &Img, heat: u32, entropy: u32) -> Img {
     let slot_w: usize = slot_tex_w(vanilla.w);
     let badge_w: usize = vanilla.w.saturating_sub(slot_w);
-    let badge_virt_w: usize = ((badge_w * 4) / 3).max(1);
+    let badge_virt_w: usize = ((badge_w * 3) / 2).max(1);
     let mid_y: usize = vanilla.h / 2;
+    let tinted: Img = bake_slot_tint(vanilla);
     let mut out: Img = Img::new(vanilla.w, vanilla.h);
-    resample_horiz(vanilla, &mut out, 0, slot_w);
+    resample_horiz(&tinted, &mut out, 0, slot_w);
 
     let mut badge: Img = Img::new(badge_virt_w, vanilla.h);
     if heat > 0 {
@@ -500,6 +594,24 @@ pub fn compose_canvas(vanilla: &Img, heat: u32, entropy: u32) -> Img {
     }
     resample_horiz(&badge, &mut out, slot_w, badge_w);
     out
+}
+
+fn find_brti_off(raw: &[u8], name: &str) -> Res<usize> {
+    if raw.len() < 0x40 || &raw[..4] != b"BNTX" {
+        return Err(E::Format("heat hud: bad BNTX header"));
+    }
+    let n: usize = read_u32(raw, 0x24)? as usize;
+    let arr: usize = usize::try_from(read_u64(raw, 0x28)?).map_err(|_| E::Format("heat hud: BNTX array pointer overflow"))?;
+    for i in 0..n {
+        let o: usize = usize::try_from(read_u64(raw, arr + i * 8)?).map_err(|_| E::Format("heat hud: BRTI pointer overflow"))?;
+        let np: usize = usize::try_from(read_u64(raw, o + 0x60)?).map_err(|_| E::Format("heat hud: BRTI name pointer overflow"))?;
+        let nlen: usize = read_u16(raw, np)? as usize;
+        let nb: &[u8] = raw.get(np + 2..np + 2 + nlen).ok_or(E::Format("heat hud: BRTI name out of bounds"))?;
+        if nb == name.as_bytes() {
+            return Ok(o);
+        }
+    }
+    Err(E::Format("heat hud: SelectItemBase_00 BRTI missing from Common.bntx"))
 }
 
 fn encode_block(img: &Img, bx: usize, by: usize, srgb: bool, shape: &Shape, tb: &Tables) -> [u8; 16] {
@@ -530,6 +642,11 @@ fn encode_block(img: &Img, bx: usize, by: usize, srgb: bool, shape: &Shape, tb: 
 pub fn patch_bntx_raw(raw: &mut [u8], heat: u32, entropy: u32) -> Res<()> {
     let ts: Vec<bntx::Tex> = bntx::parse(raw)?;
     let tex: bntx::Tex = bntx::find(&ts, TEX_NAME).ok_or(E::Format("heat hud: SelectItemBase_00 missing from Common.bntx"))?.clone();
+    let brti: usize = find_brti_off(raw, TEX_NAME)?;
+    let comp_slice: &[u8] = raw.get(brti + 0x58..brti + 0x5c).ok_or(E::Format("heat hud: BRTI comp out of bounds"))?;
+    if comp_slice != COMP_GRAY && comp_slice != COMP_RGBA {
+        return Err(E::Format("heat hud: unexpected SelectItemBase_00 channel swizzle"));
+    }
     let (img, _): (Img, usize) = bntx::decode(raw, &tex)?;
     let canvas: Img = compose_canvas(&img, heat, entropy);
     let wb: usize = tex.w.div_ceil(4);
@@ -545,6 +662,7 @@ pub fn patch_bntx_raw(raw: &mut [u8], heat: u32, entropy: u32) -> Res<()> {
             raw[addr..addr + 16].copy_from_slice(&blk);
         }
     }
+    raw[brti + 0x58..brti + 0x5c].copy_from_slice(&COMP_RGBA);
     Ok(())
 }
 
@@ -597,10 +715,10 @@ mod tests {
             n
         };
 
-        assert!(count_alpha(&c_both, 82, 118) > 100);
-        assert!(count_alpha(&c_both, 134, 170) > 100);
-        assert!(count_alpha(&c_zero, 108, 144) > 100);
-        assert_eq!(count_alpha(&c_zero, 146, 200), 0);
+        assert!(count_alpha(&c_both, 72, 118) > 100);
+        assert!(count_alpha(&c_both, 136, 182) > 100);
+        assert!(count_alpha(&c_zero, 102, 150) > 100);
+        assert_eq!(count_alpha(&c_zero, 156, 220), 0);
     }
 
     #[test]
@@ -614,12 +732,21 @@ mod tests {
 
         let blarc_raw: Vec<u8> = rf.read_zs(BLARC_PATH).unwrap();
         let blarc_out: Vec<u8> = patch_blarc(&blarc_raw).unwrap();
+        assert_eq!(blarc_out.len(), blarc_raw.len());
         let es: Vec<Entry> = sarc::parse(&blarc_out).unwrap();
-        let buil: &[u8] = &sarc::get(&es, BUIL_NAME).unwrap().data;
-        for (off, _, next) in BUIL_EDITS {
-            assert!((read_f32(buil, off).unwrap() - next).abs() < 0.001);
+        let mut copies: usize = 0;
+        for e in es.iter().filter(|e| e.name == BUIL_NAME) {
+            for (off, _, next) in BUIL_F32_EDITS {
+                assert!((read_f32(&e.data, off).unwrap() - next).abs() < 0.001);
+            }
+            for (off, _, next) in BUIL_U32_EDITS {
+                assert_eq!(read_u32(&e.data, off).unwrap(), next);
+            }
+            assert!(patch_buil(&e.data).is_err());
+            copies += 1;
         }
-        assert!(patch_buil(buil).is_err());
+        assert_eq!(copies, EXPECTED_BUIL_COPIES);
+        assert!(patch_blarc(&blarc_out).is_err());
 
         let mut bntx_both: Vec<u8> = rf.read_zs(BNTX_PATH).unwrap();
         let mut bntx_zero: Vec<u8> = bntx_both.clone();
@@ -632,6 +759,7 @@ mod tests {
 
         let ts: Vec<bntx::Tex> = bntx::parse(&bntx_both).unwrap();
         let tex: &bntx::Tex = bntx::find(&ts, TEX_NAME).unwrap();
+        assert_eq!(tex.comp, COMP_RGBA);
         let slot_w: usize = slot_tex_w(tex.w);
         let (dec_both, failed_both): (Img, usize) = bntx::decode(&bntx_both, tex).unwrap();
         let (dec_zero, failed_zero): (Img, usize) = bntx::decode(&bntx_zero, tex).unwrap();
@@ -640,19 +768,35 @@ mod tests {
 
         assert_eq!(dec_both.at(slot_w + 4, 8), [0, 0, 0, 0]);
         assert_eq!(dec_both.at(slot_w + 4, tex.h - 8), [0, 0, 0, 0]);
+        let mut slot_max_rgb: u8 = 0;
+        for y in 0..tex.h {
+            for x in 0..slot_w {
+                let px: [u8; 4] = dec_both.at(x, y);
+                if px[3] > 32 {
+                    slot_max_rgb = slot_max_rgb.max(px[0]).max(px[1]).max(px[2]);
+                }
+            }
+        }
+        assert!(slot_max_rgb <= 45);
+        let mut bright_badge: usize = 0;
         let mut bot_px_both: usize = 0;
         let mut bot_px_zero: usize = 0;
-        for y in 146..170 {
+        for y in 156..190 {
             for x in slot_w..tex.w {
-                if dec_both.at(x, y)[3] > 64 {
+                let pb: [u8; 4] = dec_both.at(x, y);
+                if pb[3] > 64 {
                     bot_px_both += 1;
+                }
+                if pb[0] > 180 && pb[1] > 170 && pb[2] > 150 && pb[3] > 200 {
+                    bright_badge += 1;
                 }
                 if dec_zero.at(x, y)[3] > 64 {
                     bot_px_zero += 1;
                 }
             }
         }
-        assert!(bot_px_both > 80);
+        assert!(bot_px_both > 100);
+        assert!(bright_badge > 40);
         assert_eq!(bot_px_zero, 0);
     }
 }
