@@ -281,7 +281,7 @@ fn difficulty() -> Vec<Setting> {
             .opt("three_quarters", "75%", "Three quarters of the time, or the puzzle's minimum if more.")
             .opt("half", "50%", "Half for torches; switches get the puzzle's minimum."),
         Setting::toggle(d::gs_move::NUM, d::gs_move::SETTING, "difficulty", d::gs_move::LABEL, false)
-            .tip("Gold Skulltulas that have a new hand-picked spot sit there instead, and a plain wall Skulltula waits at the old spot, except in peaceful places. Tokens and item drops are unchanged. Only a few have a new spot so far. The rest stay where they are. Untested in game."),
+            .tip("Gold Skulltulas appear in new spots in each area while keeping the same count per area. Empty soil patches hold a regular Skulltula when you drop bugs. Untested in the game."),
         Setting::choice(d::RANDOMIZER_NUM, d::RANDOMIZER, "difficulty", "Random enemies", "off")
             .tip("Foes across Hyrule trade places with other kinds, chosen as you wish. Experimental.")
             .opt("off", "Off", "Every foe stays where it belongs.")
