@@ -10,7 +10,7 @@ const GS_MODES = [["off", "Off", "0/Esc"], ["wall", "Wall", "1"], ["ground", "Gr
 const GS_MODE_KEYS = { "0": "off", "1": "wall", "2": "ground", "3": "crate", "4": "tree" };
 const GS = { open: false, st: null, why: "", busy: false, mapName: "", mapData: null, mapWhy: "", mapBusy: false,
   mode: "off", autoAttach: true, glow: false, placeArea: "",
-  work: null, base: "", version: "", checks: {}, autoRegions: new Set(), allRegions: [], sel: "", vsel: "", repick: false, said: null, seq: 0,
+  work: null, base: "", version: "", checks: {}, autoRegions: new Set(), manualRegions: new Set(), allRegions: [], sel: "", vsel: "", repick: false, said: null, seq: 0,
   statePromise: null, undo: [], redo: [], markKey: "", markAt: 0, timers: {}, armed: false, armTimer: 0, keysOpen: false, helpOpen: false, scrollSel: false, mapChecking: false, spawning: false };
 
 const gsR3 = v => Math.round(v * 1000) / 1000;
@@ -113,7 +113,7 @@ async function gsLoadRun() {
     if (!GS.work || !gsDirty()) {
       GS.work = JSON.parse(JSON.stringify(st.positions));
       GS.base = st.migrated ? "" : JSON.stringify(GS.work);
-      GS.version = st.version; GS.checks = {}; GS.autoRegions.clear();
+      GS.version = st.version; GS.checks = {}; GS.autoRegions.clear(); GS.manualRegions.clear();
       GS.undo = []; GS.redo = []; GS.markKey = "";
       if (GS.sel && !gsSpot(GS.sel)) GS.sel = "";
     }
@@ -194,6 +194,7 @@ function gsReload() {
   GS.version = "";
   GS.checks = {};
   GS.autoRegions.clear();
+  GS.manualRegions.clear();
   GS.allRegions = [];
   GS.sel = "";
   GS.vsel = "";
@@ -492,6 +493,7 @@ function gsPlace(h, box) {
     Object.assign(cur, place);
     if (!GS.mapData.files.includes(cur.file)) { cur.file = GS.mapData.default_file; cur.area = area; delete cur.room; }
     for (const o of cur.obstacles || []) if (GS_LOCK_KINDS.includes(o.kind)) o.at = cur.to.slice();
+    if (!GS.manualRegions.has(cur.id)) GS.autoRegions.add(cur.id);
     GS.repick = false;
     gsSay(`Moved ${cur.label} to ${two(cur.to)}.`);
     gsEdited(cur); gsShow();
@@ -516,6 +518,7 @@ function gsDelete(id) {
   gsMark();
   GS.work.pool = GS.work.pool.filter(x => x.id !== id);
   GS.autoRegions.delete(id);
+  GS.manualRegions.delete(id);
   delete GS.checks[id]; clearTimeout(GS.timers[id]); delete GS.timers[id];
   if (GS.sel === id) { GS.sel = ""; GS.repick = false; }
   const t = gsTally(s.area);
@@ -649,6 +652,7 @@ async function gsCheckMap() {
 function gsRuleSaved(id, region) {
   const s = gsSpot(id); if (!s) return;
   GS.autoRegions.delete(id);
+  GS.manualRegions.add(id);
   if (region && s.region !== region) {
     gsMark(); s.region = region;
     gsSay(`${s.label} is now in region ${region}. Save to write it to gs_positions.json too.`);
@@ -823,6 +827,7 @@ function gsSpotCard(s) {
     gsMark();
     s.region = regSel.value;
     GS.autoRegions.delete(s.id);
+    GS.manualRegions.add(s.id);
     gsEdited(s);
     gsShow();
   });
@@ -920,7 +925,7 @@ function gsRevertClick() {
   }
   gsDisarm();
   gsMark();
-  GS.work = JSON.parse(GS.base || JSON.stringify(GS.st.positions)); GS.repick = false; GS.markKey = ""; GS.autoRegions.clear();
+  GS.work = JSON.parse(GS.base || JSON.stringify(GS.st.positions)); GS.repick = false; GS.markKey = ""; GS.autoRegions.clear(); GS.manualRegions.clear();
   if (GS.sel && !gsSpot(GS.sel)) GS.sel = "";
   gsBadge(); gsSay("Reverted to the saved file. Ctrl+Z brings the changes back."); touch();
   gsAutoCheck();

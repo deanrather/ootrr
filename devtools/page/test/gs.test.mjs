@@ -447,6 +447,40 @@ test("gsPlace and gsCheck auto-fill 1-to-1 and 1-to-many, omit empty ask.region,
 
   await ctx.gsCheck(multi.id);
   assert.equal(multi.region, "Deku Tree Lobby");
+
+  nextReply = {
+    ok: true,
+    warnings: [],
+    errors: [],
+    room: 0,
+    inferred_region: "Deku Tree Compass Room",
+    room_regions: ["Deku Tree Lobby", "Deku Tree Compass Room"],
+    inference_kind: "nearest_check",
+    all_regions: ["Deku Tree Lobby", "Deku Tree Slingshot Room", "Deku Tree Compass Room", "Deku Tree Basement Back Room"]
+  };
+  ctx.GS.sel = placed.id;
+  ctx.GS.repick = true;
+  ctx.GS.mode = "ground";
+  ctx.gsPlace({ at: [15, 0, 0], normal: [0, 1, 0] });
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(placed.region, "Deku Tree Compass Room");
+
+  nextReply = {
+    ok: true,
+    warnings: [],
+    errors: [],
+    room: 2,
+    inferred_region: "Deku Tree Slingshot Room",
+    room_regions: ["Deku Tree Slingshot Room"],
+    inference_kind: "unique_room",
+    all_regions: ["Deku Tree Lobby", "Deku Tree Slingshot Room", "Deku Tree Compass Room", "Deku Tree Basement Back Room"]
+  };
+  ctx.GS.sel = multi.id;
+  ctx.GS.repick = true;
+  ctx.GS.mode = "ground";
+  ctx.gsPlace({ at: [25, 0, 0], normal: [0, 1, 0] });
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(multi.region, "Deku Tree Lobby");
 });
 
 test("gsSpotCard renders optgroups, preserves custom region, skips warn for valid World region, and shows hints", () => {

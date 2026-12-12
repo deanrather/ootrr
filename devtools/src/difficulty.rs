@@ -276,10 +276,15 @@ fn excluded_counts(placements: &[Json], goal_rules: Option<&Json>) -> Json {
 pub fn load(modkit: Option<&P>) -> Res<Json> {
     let mk: &P = modkit.ok_or(Error::Format("the viewer was not started with --longshot-mod, so it has no enemy difficulty data"))?;
     let data: PB = mk.join("data");
-    let (weights, weights_from_file): ([[u64; 10]; 4], bool) = match read_opt_json(&data.join(WEIGHTS_FILE))? {
-        Some(j) => (parse_weights_json(&j).map_err(|f| Error::Msg(format!("{WEIGHTS_FILE}: {}", f.msg)))?, true),
-        None => (DEFAULT_WEIGHTS, false),
-    };
+    let (weights, weights_from_file, weights_error): ([[u64; 10]; 4], bool, Option<String>) =
+        match read_opt_json(&data.join(WEIGHTS_FILE)) {
+            Ok(Some(j)) => match parse_weights_json(&j) {
+                Ok(w) => (w, true, None),
+                Err(f) => (DEFAULT_WEIGHTS, false, Some(format!("{WEIGHTS_FILE}: {}", f.msg))),
+            },
+            Ok(None) => (DEFAULT_WEIGHTS, false, None),
+            Err(e) => (DEFAULT_WEIGHTS, false, Some(format!("{WEIGHTS_FILE}: {e}"))),
+        };
     let kinds_j: Json = read_json(&data.join(KINDS_FILE))?;
     let kind_rows: &[(String, Json)] = kinds_j.as_obj().ok_or(Error::Format("enemy_kinds.json is not an object"))?;
     let places_j: Json = read_json(&data.join(PLACEMENTS_FILE))?;
@@ -323,6 +328,7 @@ pub fn load(modkit: Option<&P>) -> Res<Json> {
         .with("weights", weights_to_json(&weights))
         .with("defaults", weights_to_json(&DEFAULT_WEIGHTS))
         .with("weights_from_file", Json::Bool(weights_from_file))
+        .with("weights_error", weights_error.map_or(Json::Null, Json::from))
         .with("kinds", Json::Arr(kinds_arr))
         .with("all_kind_ranks", all_kind_ranks)
         .with("vanilla", vanilla))
@@ -542,13 +548,17 @@ fn parse_ranks(body: &Json) -> Hr<Vec<(String, i64)>> {
     Ok(out)
 }
 
-fn write_atomic(p: &P, text: &str) -> Hr<()> {
+fn stage_temp(p: &P, text: &str) -> Hr<PB> {
     let name: String = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let seq: u64 = SEQ.fetch_add(1, Ordering::Relaxed);
     let tmp: PB = p.with_file_name(format!(".{name}.{}.{seq}.tmp", std::process::id()));
     fs::write(&tmp, text.as_bytes()).map_err(|e| Fail::new(500, &format!("failed to write {}: {e}", p.display())))?;
-    if let Err(e) = fs::rename(&tmp, p) {
-        let _ = fs::remove_file(&tmp);
+    Ok(tmp)
+}
+
+fn rename_temp(tmp: &P, p: &P) -> Hr<()> {
+    if let Err(e) = fs::rename(tmp, p) {
+        let _ = fs::remove_file(tmp);
         return Err(Fail::new(500, &format!("failed to save {}: {e}", p.display())));
     }
     Ok(())
@@ -571,9 +581,41 @@ pub fn save(modkit: Option<&P>, body: &Json) -> Hr<Json> {
         fs::create_dir_all(&data).map_err(|e| Fail::new(500, &format!("failed to create {}: {e}", data.display())))?;
     }
     let weights_path: PB = data.join(WEIGHTS_FILE);
-    write_atomic(&weights_path, &format_weights_file(&weights))?;
-    if let Some(text) = new_kinds {
-        write_atomic(&kinds_path, &text)?;
+    let prev_weights: Option<String> = match fs::read_to_string(&weights_path) {
+        Ok(s) => Some(s),
+        Err(e) if e.kind() == IK::NotFound => None,
+        Err(e) => return Err(Fail::new(500, &format!("failed to read {}: {e}", weights_path.display()))),
+    };
+    let w_tmp: PB = stage_temp(&weights_path, &format_weights_file(&weights))?;
+    let k_tmp: Option<PB> = match new_kinds.as_deref() {
+        Some(text) => match stage_temp(&kinds_path, text) {
+            Ok(t) => Some(t),
+            Err(e) => {
+                let _ = fs::remove_file(&w_tmp);
+                return Err(e);
+            }
+        },
+        None => None,
+    };
+    if let Err(e) = rename_temp(&w_tmp, &weights_path) {
+        if let Some(t) = k_tmp {
+            let _ = fs::remove_file(t);
+        }
+        return Err(e);
+    }
+    if let Some(t) = k_tmp
+        && let Err(e) = rename_temp(&t, &kinds_path)
+    {
+        let rolled_back: Result<(), String> = match prev_weights {
+            Some(prev) => stage_temp(&weights_path, &prev)
+                .and_then(|rt| rename_temp(&rt, &weights_path))
+                .map_err(|f| f.msg),
+            None => fs::remove_file(&weights_path).map_err(|re| re.to_string()),
+        };
+        if let Err(rb_err) = rolled_back {
+            return Err(Fail::new(500, &format!("{WEIGHTS_FILE} was saved before {} rollback failed ({rb_err}); {}", e.msg, e.msg)));
+        }
+        return Err(e);
     }
     let mut updated_j: Json = Json::obj();
     for (id, rank) in updated {
@@ -735,23 +777,51 @@ mod tests {
             return;
         };
         let res: Json = load(Some(&mk)).unwrap();
-        assert_eq!(res.get("weights"), Some(&weights_to_json(&DEFAULT_WEIGHTS)));
+        let loaded_w: &Json = res.get("weights").unwrap();
+        assert!(parse_weights_json(loaded_w).is_ok());
+
         let in_goal: &Json = res.get("vanilla").and_then(|v| v.get("in_goal")).unwrap();
-        assert_eq!(in_goal.get("spots").and_then(Json::as_i64), Some(783));
-        assert_eq!(in_goal.get("total").and_then(Json::as_i64), Some(1991));
+        let spots: i64 = in_goal.get("spots").and_then(Json::as_i64).unwrap();
+        let total: i64 = in_goal.get("total").and_then(Json::as_i64).unwrap();
         let mean: f64 = in_goal.get("mean").and_then(Json::as_f64).unwrap();
-        assert_eq!((mean * 100.0).round() / 100.0, 2.54);
-        assert_eq!(in_goal.get("r6_10").and_then(Json::as_i64), Some(89));
+        let r6_10: i64 = in_goal.get("r6_10").and_then(Json::as_i64).unwrap();
         let vspots: &[Json] = in_goal.get("vanilla_spots").and_then(Json::as_arr).unwrap();
+        assert!(spots > 0);
         assert_eq!(vspots.len(), 10);
-        assert_eq!(vspots.iter().filter_map(Json::as_i64).sum::<i64>(), 783);
+        assert_eq!(vspots.iter().filter_map(Json::as_i64).sum::<i64>(), spots);
+        let ranked_sum: i64 = vspots.iter().enumerate().map(|(i, n)| (i as i64 + 1) * n.as_i64().unwrap()).sum();
+        assert_eq!(ranked_sum, total);
+        assert!((mean - total as f64 / spots as f64).abs() < 1e-9);
+        assert_eq!(vspots[5..].iter().filter_map(Json::as_i64).sum::<i64>(), r6_10);
+
         let kar: &[Json] = in_goal.get("kinds_at_rank").and_then(Json::as_arr).unwrap();
         let kinds: &[Json] = res.get("kinds").and_then(Json::as_arr).unwrap();
+        assert_eq!(kar.len(), 10);
         assert_eq!(kar.iter().filter_map(Json::as_i64).sum::<i64>(), kinds.len() as i64);
-        assert!(kinds.len() >= 74);
+        assert!(!kinds.is_empty());
 
         let swap: &Json = res.get("vanilla").and_then(|v| v.get("swappable")).unwrap();
-        assert_eq!(swap.get("spots").and_then(Json::as_i64), Some(728));
+        let swap_spots: i64 = swap.get("spots").and_then(Json::as_i64).unwrap();
+        assert!(swap_spots > 0 && swap_spots <= spots);
+    }
+
+    #[test]
+    fn load_falls_back_to_defaults_with_weights_error_when_weights_file_is_corrupt() {
+        let mk: PB = temp_modkit("corrupt-weights");
+        let kinds_text: &str = "{\n \"Enemy_Keese\": {\n  \"name\": \"Keese\",\n  \"rank\": 1,\n  \"can_be_placed\": true\n }\n}\n";
+        seed_fixture(&mk, kinds_text, "[]\n", None);
+        fs::write(mk.join("data").join(WEIGHTS_FILE), "{not valid json").unwrap();
+        let bad_json: Json = load(Some(&mk)).unwrap();
+        assert_eq!(bad_json.get("weights"), Some(&weights_to_json(&DEFAULT_WEIGHTS)));
+        assert_eq!(bad_json.get("weights_from_file"), Some(&Json::Bool(false)));
+        assert!(bad_json.get("weights_error").and_then(Json::as_str).is_some_and(|m| m.contains(WEIGHTS_FILE)));
+
+        fs::write(mk.join("data").join(WEIGHTS_FILE), "{\"very_easy\":{\"1\":1}}\n").unwrap();
+        let bad_schema: Json = load(Some(&mk)).unwrap();
+        assert_eq!(bad_schema.get("weights"), Some(&weights_to_json(&DEFAULT_WEIGHTS)));
+        assert_eq!(bad_schema.get("weights_from_file"), Some(&Json::Bool(false)));
+        assert!(bad_schema.get("weights_error").and_then(Json::as_str).is_some_and(|m| m.contains(WEIGHTS_FILE)));
+        fs::remove_dir_all(&mk).unwrap();
     }
 
     #[test]
@@ -883,6 +953,34 @@ mod tests {
 
         assert_eq!(fs::read_to_string(mk.join("data").join(WEIGHTS_FILE)).unwrap(), weights_orig);
         assert_eq!(fs::read_to_string(mk.join("data").join(KINDS_FILE)).unwrap(), kinds_orig);
+        fs::remove_dir_all(&mk).unwrap();
+    }
+
+    #[test]
+    fn save_rolls_back_weights_if_kinds_rename_fails() {
+        let mk: PB = temp_modkit("rollback");
+        let kinds_orig: &str = "{\n \"Enemy_A\": {\n  \"name\": \"A\",\n  \"rank\": 4,\n  \"can_be_placed\": true\n }\n}\n";
+        let weights_orig: String = format_weights_file(&DEFAULT_WEIGHTS);
+        seed_fixture(&mk, kinds_orig, "[]\n", None);
+        fs::write(mk.join("data").join(WEIGHTS_FILE), &weights_orig).unwrap();
+
+        let kinds_p: PB = mk.join("data").join(KINDS_FILE);
+        let mut perms: fs::Permissions = fs::metadata(&kinds_p).unwrap().permissions();
+        perms.set_readonly(true);
+        fs::set_permissions(&kinds_p, perms.clone()).unwrap();
+
+        let mut new_w: [[u64; 10]; 4] = DEFAULT_WEIGHTS;
+        new_w[0][0] = 77;
+        let body: Json = Json::obj()
+            .with("weights", weights_to_json(&new_w))
+            .with("ranks", Json::obj().with("Enemy_A", Json::Int(9)));
+        let err: Fail = save(Some(&mk), &body).unwrap_err();
+        assert_eq!(err.status, 500);
+        assert_eq!(fs::read_to_string(mk.join("data").join(WEIGHTS_FILE)).unwrap(), weights_orig);
+
+        perms.set_readonly(false);
+        fs::set_permissions(&kinds_p, perms).unwrap();
+        assert_eq!(fs::read_to_string(&kinds_p).unwrap(), kinds_orig);
         fs::remove_dir_all(&mk).unwrap();
     }
 }

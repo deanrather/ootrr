@@ -11,7 +11,7 @@
     { key: "shuffle", label: "Shuffle", note: "exact same difficulty as vanilla", kind: "vanilla", color: null },
     { key: "hard", label: "Hard", note: "", kind: "weighted", color: "#f97316" },
     { key: "very_hard", label: "Very Hard", note: "", kind: "weighted", color: "#ec4899" },
-    { key: "random", label: "Pure Random", note: "dark link is as likely as a keeze", kind: "random", color: "#94a3b8" }
+    { key: "random", label: "Pure Random", note: "Dark Link is as likely as a Keese", kind: "random", color: "#94a3b8" }
   ];
 
   const WEIGHTED_OPTS = OPTIONS.filter(o => o.kind === "weighted");
@@ -24,7 +24,7 @@
     "Shuffle (exact same difficulty as vanilla)",
     "Hard",
     "Very Hard",
-    "Pure Random (dark link is as likely as a keeze)"
+    "Pure Random (Dark Link is as likely as a Keese)"
   ];
 
   const RANK_COLORS = [
@@ -912,10 +912,10 @@
       "- Off",
       "- Very Easy (`very_easy`)",
       "- Easy (`easy`)",
-      "- Shuffle — exact same difficulty as vanilla (`shuffle`)",
+      "- Shuffle: exact same difficulty as vanilla (`shuffle`)",
       "- Hard (`hard`)",
       "- Very Hard (`very_hard`)",
-      "- Pure Random — dark link is as likely as a keeze (`random`)",
+      "- Pure Random: Dark Link is as likely as a Keese (`random`)",
       "",
       `| Option | Mean Rank | Expected Total (${van.spots} spots) | R6–10 Count | R1–3 | R9–10 |`,
       "|---|---:|---:|---:|---:|---:|"
@@ -940,27 +940,36 @@
       return null;
     }
     const payload = buildSavePayload(runtime.st.kinds, runtime.st.savedRanks, runtime.st.ranks, runtime.st.weights);
+    const sentWeights = cloneWeights(payload.weights);
+    const sentRanks = Object.assign({}, runtime.st.ranks);
     runtime.saving = true;
     updateHeader();
     setActionStatus("Saving to modkit data...", "warn");
     try {
       const res = await apiPostJson("/api/enemies/difficulty", payload);
-      runtime.st.savedWeights = cloneWeights(res.weights || payload.weights);
-      runtime.st.weights = cloneWeights(runtime.st.savedWeights);
+      const nextSavedWeights = cloneWeights(res.weights || sentWeights);
+      const weightsMatch = JSON.stringify(runtime.st.weights) === JSON.stringify(sentWeights);
+      runtime.st.savedWeights = nextSavedWeights;
+      if (weightsMatch) runtime.st.weights = cloneWeights(nextSavedWeights);
       runtime.data.weights_from_file = true;
-      runtime.data.weights = cloneWeights(runtime.st.savedWeights);
+      runtime.data.weights_error = null;
+      runtime.data.weights = cloneWeights(nextSavedWeights);
+      let ranksMatch = true;
       for (const k of runtime.st.kinds) {
-        const nextR = runtime.st.ranks[k.id];
-        k.rank = nextR;
-        runtime.st.savedRanks[k.id] = nextR;
-        if (runtime.data.all_kind_ranks) runtime.data.all_kind_ranks[k.id] = nextR;
+        const snapR = sentRanks[k.id];
+        if (runtime.st.ranks[k.id] !== snapR) ranksMatch = false;
+        k.rank = snapR;
+        runtime.st.savedRanks[k.id] = snapR;
+        if (runtime.data.all_kind_ranks) runtime.data.all_kind_ranks[k.id] = snapR;
       }
       const nUpd = res.updated_ranks ? Object.keys(res.updated_ranks).length : Object.keys(payload.ranks).length;
       const rankNote = nUpd > 0 ? ` + ${nUpd} kind rank${nUpd === 1 ? "" : "s"}` : "";
-      const msg = `Saved weights${rankNote}${res.weights_path ? ` (${res.weights_path})` : ""}`;
-      setActionStatus(msg, "ok");
+      const rem = countChanges(runtime.st.kinds, runtime.st.savedRanks, runtime.st.ranks, runtime.st.savedWeights, runtime.st.weights);
+      const tail = rem > 0 ? ` (${rem} in-flight edit${rem === 1 ? "" : "s"} kept unsaved)` : "";
+      const msg = `Saved weights${rankNote}${res.weights_path ? ` (${res.weights_path})` : ""}${tail}`;
+      setActionStatus(msg, rem > 0 ? "warn" : "ok");
       if (typeof toast === "function") toast(msg);
-      renderAll({ rebuildInputs: true, rebuildEnemies: true, syncJson: true });
+      renderAll({ rebuildInputs: weightsMatch, rebuildEnemies: ranksMatch, syncJson: weightsMatch && ranksMatch });
       return res;
     } catch (e) {
       setActionStatus(`Save failed: ${e && e.message ? e.message : String(e)}`, "err");
@@ -1367,6 +1376,7 @@
     wrap.replaceChildren(ui.root);
     renderAll({ rebuildInputs: true, rebuildEnemies: true, syncJson: true });
     if (runtime.actionMsg) setActionStatus(runtime.actionMsg, runtime.actionKind);
+    else if (runtime.data && runtime.data.weights_error) setActionStatus(`Invalid weights file (loaded defaults): ${runtime.data.weights_error}`, "warn");
   }
 
   async function render(wrap) {

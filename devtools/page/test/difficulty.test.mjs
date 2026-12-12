@@ -692,3 +692,56 @@ test("data.js gates enemy_rando_difficulty on /api/info longshot_mod, hides filt
   assert.equal(onCtx.dataDom.clr.hidden, false);
   assert.equal(onCtx.dataDom.goalbar.style.display, "flex");
 });
+
+test("saveChanges preserves in-flight weight and rank edits and surfaces weights_error warnings", async () => {
+  const payload = sampleDifficultyPayload();
+  payload.weights_error = "enemy_mode_weights.json: invalid JSON";
+  let resolvePost;
+  const { win, dom, dataDom } = loadScripts({
+    files: ["difficulty.js"],
+    fetchMock: async (url, opts) => {
+      const method = (opts && opts.method) || "GET";
+      if (url === "/api/enemies/difficulty" && method === "GET") {
+        return { ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(payload)) };
+      }
+      if (url === "/api/enemies/difficulty" && method === "POST") {
+        return new Promise(r => { resolvePost = r; });
+      }
+      throw new Error("unexpected " + method + " " + url);
+    }
+  });
+  const DT = win.DifficultyTab;
+  await DT.render(dataDom.table);
+  assert.match(dom.byId("eq-action-msg").textContent, /Invalid weights file \(loaded defaults\)/);
+
+  const wInp = dom.byId("eq-inputs").querySelector('input[data-rank="1"]');
+  wInp.value = "12";
+  wInp.dispatch("input");
+  const pendingSave = DT.saveChanges();
+
+  const rankSel = dom.byId("eq-enemy-grid").querySelector('select[data-id="Enemy_Keese"]');
+  rankSel.value = "4";
+  rankSel.dispatch("change");
+  wInp.value = "15";
+  wInp.dispatch("input");
+
+  resolvePost({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      ok: true,
+      weights_path: "data/enemy_mode_weights.json",
+      weights: {
+        ...payload.weights,
+        very_hard: { ...payload.weights.very_hard, "1": 12 }
+      },
+      updated_ranks: {}
+    })
+  });
+  await pendingSave;
+  assert.equal(DT._runtime.st.weights.very_hard["1"], 15);
+  assert.equal(DT._runtime.st.ranks.Enemy_Keese, 4);
+  assert.equal(DT._runtime.st.savedRanks.Enemy_Keese, 1);
+  assert.match(dom.byId("eq-subtitle").textContent, /2 changes/);
+  assert.match(dom.byId("eq-action-msg").textContent, /2 in-flight edits kept unsaved/);
+});
