@@ -132,7 +132,7 @@ pub fn recolor_model(raw: &[u8], keys: &BM<String, u64>) -> Res<Vec<u8>> {
     rename_bfres_str(&mut out, BASE, FMDB)?;
     let pair_old: String = format!("{BASE}.{BASE}");
     let pair_new: String = format!("{BASE}.{FMDB}");
-    let _ = rename_bfres_str(&mut out, &pair_old, &pair_new);
+    rename_bfres_str(&mut out, &pair_old, &pair_new)?;
     Ok(out)
 }
 
@@ -208,9 +208,13 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) 
     let es: Vec<Entry> = build(&base)?;
     let raw: Vec<u8> = sarc::write(&es)?;
     let near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
+    let actor_own: String = actor_file(CLASS);
+    let base_actor: String = actor_file(BASE);
     for p in own() {
         let len: usize = get(&es, &p)?.data.len();
-        m.sizes.push((p.clone(), file_size(rst, &near, &p, len)?));
+        let own_size: u32 = file_size(rst, &near, &p, len)?;
+        let parent: u32 = if p == actor_own { rst.get(&base_actor).ok_or(E::Format("temple beamos: the actor file has no size table entry"))? } else { 0 };
+        m.sizes.push((p.clone(), own_size + parent));
     }
     m.sizes.push((pack_of(CLASS), pack_size(raw.len())?));
     m.outs.push(Out { path: pack_of(CLASS), z: zs::compress_raw(&raw, Some(pid))?, old: 0, new: raw.len() });
@@ -344,5 +348,17 @@ mod tests {
         assert!(rows::find(&info, CLASS).is_some() && rows::find(&game, CLASS).is_some() && rows::find(&info, BASE).is_some());
         let tt: Table = Table::parse(&rf.zs.decompress(&m.outs.iter().find(|o| o.path == TAG).unwrap().z).unwrap()).unwrap();
         assert_eq!(tt.tags_of(CLASS), tt.tags_of(BASE));
+    }
+
+    #[test]
+    fn the_clone_actor_entry_covers_the_actor_it_is_a_child_of() {
+        let Some(r) = root() else { return };
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let t: Rst = rsizetable::load(&mut rf).unwrap();
+        let m: Made = stage(&mut rf, &none, &t).unwrap();
+        let size = |p: &str| -> u32 { m.sizes.iter().find(|s| s.0 == p).unwrap().1 };
+        let child: String = actor_file(CLASS);
+        let parent: String = actor_file(BASE);
+        assert!(size(&child) >= t.get(&parent).unwrap(), "{} against {}", size(&child), t.get(&parent).unwrap());
     }
 }

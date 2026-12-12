@@ -1,11 +1,11 @@
 {
   "Enemy_Amos": {
-    "name": "Amos",
+    "name": "Armos",
     "rank": 4,
     "source": "vanilla",
     "type": "ordinary",
     "base": null,
-    "family": "Amos",
+    "family": "Armos",
     "soul": "Armos",
     "can_kill": "can_kill_armos",
     "dies_by_sword": false,
@@ -18,6 +18,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "fixed",
     "anchors": [
       "floor"
@@ -46,12 +47,12 @@
     "can_be_placed": true
   },
   "Enemy_Amos_AlwaysRespawn": {
-    "name": "Amos (Respawns)",
+    "name": "Armos (Respawns)",
     "rank": 4,
     "source": "vanilla",
     "type": "ordinary",
     "base": null,
-    "family": "Amos",
+    "family": "Armos",
     "soul": "Armos",
     "can_kill": null,
     "dies_by_sword": null,
@@ -64,6 +65,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "fixed",
     "anchors": [
       "floor"
@@ -87,11 +89,11 @@
     "cannot_be_placed_reason": "needs its linked parts, not carried yet; spawned and killed"
   },
   "Enemy_Amos_Dictionary": {
-    "name": "Amos",
+    "name": "Armos",
     "source": "vanilla",
     "type": "ordinary",
     "base": null,
-    "family": "Amos",
+    "family": "Armos",
     "soul": null,
     "can_kill": null,
     "dies_by_sword": null,
@@ -104,6 +106,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -119,11 +122,11 @@
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
   },
   "Enemy_Amos_Dictionary_Undefeated": {
-    "name": "Amos",
+    "name": "Armos",
     "source": "vanilla",
     "type": "ordinary",
     "base": null,
-    "family": "Amos",
+    "family": "Armos",
     "soul": null,
     "can_kill": null,
     "dies_by_sword": null,
@@ -136,6 +139,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -157,7 +161,7 @@
     "type": "ordinary",
     "base": null,
     "family": "Anubis",
-    "soul": null,
+    "soul": "Anubis",
     "can_kill": null,
     "dies_by_sword": null,
     "dies_by_bomb": null,
@@ -169,6 +173,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": true,
     "movement": "flies",
     "anchors": [
       "floor"
@@ -214,6 +219,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -246,6 +252,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -267,7 +274,7 @@
     "type": "ordinary",
     "base": null,
     "family": "BabyDodongo",
-    "soul": "Baby_Dodongo",
+    "soul": "Dodongo",
     "can_kill": "can_kill_baby_dodongo",
     "dies_by_sword": true,
     "dies_by_bomb": true,
@@ -279,6 +286,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -325,6 +333,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -357,6 +366,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -378,7 +388,7 @@
     "type": "ordinary",
     "base": null,
     "family": "Bari",
-    "soul": "Biri_and_Bari",
+    "soul": "Biri",
     "can_kill": "can_kill_bari_enemy",
     "dies_by_sword": true,
     "dies_by_bomb": true,
@@ -390,6 +400,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "air"
@@ -414,8 +425,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": true,
-    "links_not_needed": "its AI reads its anchors CeilHeight and OtherHome only behind the link query's IsValid output (Enemy_Bari.utility.root, Bari.action.appear, interruptdie, interruptlightshock), so a copy with no anchor takes the no-anchor branch",
-    "ground_lift": 4.5
+    "ground_lift": 4.5,
+    "links_not_needed": "its AI reads its anchors CeilHeight and OtherHome only behind the link query's IsValid output (Enemy_Bari.utility.root, Bari.action.appear, interruptdie, interruptlightshock), so a copy with no anchor takes the no-anchor branch"
   },
   "Enemy_Bari_Dictionary": {
     "name": "Bari",
@@ -435,6 +446,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -467,6 +479,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -500,6 +513,7 @@
     "dies_by_hookshot": false,
     "dies_by_shield": null,
     "dies_by_bow": false,
+    "dies_by_fire_arrows": null,
     "movement": "fixed",
     "anchors": [
       "floor"
@@ -543,6 +557,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -575,6 +590,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -608,6 +624,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "fixed",
     "anchors": [
       "floor"
@@ -640,7 +657,7 @@
     "type": "ordinary",
     "base": null,
     "family": "Biri",
-    "soul": "Biri_and_Bari",
+    "soul": "Biri",
     "can_kill": "can_kill_biri",
     "dies_by_sword": true,
     "dies_by_bomb": true,
@@ -652,6 +669,7 @@
     "dies_by_hookshot": true,
     "dies_by_shield": null,
     "dies_by_bow": true,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "air"
@@ -696,6 +714,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -728,6 +747,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -761,6 +781,7 @@
     "dies_by_hookshot": true,
     "dies_by_shield": true,
     "dies_by_bow": true,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "air"
@@ -808,6 +829,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -840,6 +862,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -873,6 +896,7 @@
     "dies_by_hookshot": true,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "air"
@@ -920,6 +944,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "air"
@@ -967,6 +992,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -999,6 +1025,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -1031,6 +1058,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -1063,6 +1091,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -1084,7 +1113,7 @@
     "type": "other",
     "base": null,
     "family": "Bubble",
-    "soul": "Bubble",
+    "soul": null,
     "can_kill": null,
     "dies_by_sword": true,
     "dies_by_bomb": true,
@@ -1096,6 +1125,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "air"
@@ -1125,7 +1155,7 @@
     "type": "ordinary",
     "base": null,
     "family": "Bubble",
-    "soul": null,
+    "soul": "Bubble",
     "can_kill": "can_kill_bubble_red",
     "dies_by_sword": true,
     "dies_by_bomb": true,
@@ -1137,6 +1167,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "air"
@@ -1183,6 +1214,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -1215,6 +1247,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -1236,7 +1269,7 @@
     "type": "ordinary",
     "base": null,
     "family": "Bubble",
-    "soul": null,
+    "soul": "Bubble",
     "can_kill": null,
     "dies_by_sword": true,
     "dies_by_bomb": null,
@@ -1248,6 +1281,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "air"
@@ -1295,6 +1329,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -1327,6 +1362,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -1348,7 +1384,7 @@
     "type": "ordinary",
     "base": "Enemy_Anubis",
     "family": "Anubis",
-    "soul": null,
+    "soul": "Anubis",
     "can_kill": "can_kill_anubis",
     "dies_by_sword": null,
     "dies_by_bomb": null,
@@ -1360,6 +1396,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": true,
     "movement": "flies",
     "anchors": [
       "floor"
@@ -1405,6 +1442,7 @@
     "dies_by_hookshot": false,
     "dies_by_shield": null,
     "dies_by_bow": false,
+    "dies_by_fire_arrows": null,
     "movement": "fixed",
     "anchors": [
       "floor"
@@ -1433,6 +1471,63 @@
     ],
     "can_be_placed": true
   },
+  "Enemy_C_BigOcto": {
+    "name": "Custom Big Octo",
+    "rank": 7,
+    "source": "custom",
+    "type": "miniboss",
+    "base": "Enemy_MiddleBoss_BigOcto",
+    "family": "BigOcto",
+    "soul": "Octorok",
+    "can_kill": "can_kill_big_octo",
+    "dies_by_sword": false,
+    "dies_by_bomb": null,
+    "dies_by_boomerang": false,
+    "dies_by_stick": null,
+    "dies_by_slingshot": null,
+    "dies_by_hammer": false,
+    "dies_by_dins_fire": null,
+    "dies_by_hookshot": false,
+    "dies_by_shield": null,
+    "dies_by_bow": false,
+    "dies_by_fire_arrows": null,
+    "dies_by_combo": [
+      [
+        "boomerang",
+        "sword"
+      ]
+    ],
+    "movement": null,
+    "anchors": [
+      "floor"
+    ],
+    "body": {
+      "radius": 1.8,
+      "height": 4.0,
+      "rise": 0.0
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 5.3,
+      "headroom": 4.0
+    },
+    "enters_voids": null,
+    "spawns_alone": true,
+    "companions": [],
+    "max_per_room": 2,
+    "drops": "Drop_HighLevelEnemy_00",
+    "outputs": [
+      "Dead",
+      "IsBattle",
+      "IsDeathEventPlay",
+      "IsNotBattle",
+      "Logic_Alive",
+      "ReverseRotate",
+      "Rotate"
+    ],
+    "can_be_placed": true,
+    "links_not_needed": "big_octo.rs synthesizes a 3.5 m HomePosition offset in the unlinked fallback branch of brain.root and drops IsIntendedForEventAppear via BARE"
+  },
   "Enemy_C_BubbleBlue": {
     "name": "Custom Bubble (Blue)",
     "rank": 1,
@@ -1452,6 +1547,7 @@
     "dies_by_hookshot": true,
     "dies_by_shield": true,
     "dies_by_bow": true,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "air"
@@ -1499,6 +1595,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "air"
@@ -1526,7 +1623,7 @@
       "Logic_Alive"
     ],
     "can_be_placed": false,
-    "cannot_be_placed_reason": "needs fixing: looks at Link but never attacks reliably"
+    "cannot_be_placed_reason": "needs fixing: flies forever in a straight line until hitting a wall, needs max travel distance (handson-30)"
   },
   "Enemy_C_BubbleWhite": {
     "name": "Custom Bubble (White)",
@@ -1535,7 +1632,7 @@
     "type": "ordinary",
     "base": "Enemy_Bubble_White",
     "family": "Bubble",
-    "soul": null,
+    "soul": "Bubble",
     "can_kill": "can_kill_white_bubble",
     "dies_by_sword": true,
     "dies_by_bomb": null,
@@ -1547,6 +1644,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "air"
@@ -1582,7 +1680,7 @@
     "type": "miniboss",
     "base": "Enemy_MiddleBoss_DarkLink",
     "family": "DarkLink",
-    "soul": null,
+    "soul": "Dark_Link",
     "can_kill": "can_kill_dark_link",
     "dies_by_sword": true,
     "dies_by_bomb": null,
@@ -1594,6 +1692,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -1626,14 +1725,106 @@
     ],
     "can_be_placed": true
   },
-  "Enemy_C_Gerudo": {
-    "name": "Custom Gerudo Fighter",
-    "rank": 7,
+  "Enemy_C_FlareDancer": {
+    "name": "Custom Flare Dancer",
+    "rank": 9,
+    "source": "custom",
+    "type": "miniboss",
+    "base": "Enemy_MiddleBoss_FlareDancer",
+    "family": "FlareDancer",
+    "soul": "Flare_Dancer",
+    "can_kill": "can_kill_flare_dancer",
+    "dies_by_sword": false,
+    "dies_by_bomb": false,
+    "dies_by_boomerang": false,
+    "dies_by_stick": null,
+    "dies_by_slingshot": false,
+    "dies_by_hammer": true,
+    "dies_by_dins_fire": null,
+    "dies_by_hookshot": null,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
+    "movement": null,
+    "anchors": [
+      "floor"
+    ],
+    "body": {
+      "radius": 0.25,
+      "height": 1.0,
+      "rise": 2.5
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 5.5,
+      "headroom": 3.5
+    },
+    "enters_voids": null,
+    "enters_water": true,
+    "enters_water_note": "not to be spawned near water (the user)",
+    "spawns_alone": null,
+    "companions": [],
+    "max_per_room": 2,
+    "drops": "Drop_HighLevelEnemy_00",
+    "outputs": [
+      "Dead",
+      "Logic_Alive"
+    ],
+    "can_be_placed": true,
+    "links_not_needed": "flare_dancer.rs synthesizes AvoidTargetAnchor and FirstJumpTargetPos DestinationAnchors at spawn in Banc and drops vanilla room flags via BARE"
+  },
+  "Enemy_C_FloormasterMini": {
+    "name": "Custom Floormaster (Mini)",
     "source": "custom",
     "type": "ordinary",
+    "base": "Enemy_Floormaster_Little",
+    "family": "Floormaster",
+    "soul": "Floormaster",
+    "can_kill": null,
+    "dies_by_sword": true,
+    "dies_by_bomb": null,
+    "dies_by_boomerang": null,
+    "dies_by_stick": null,
+    "dies_by_slingshot": null,
+    "dies_by_hammer": null,
+    "dies_by_dins_fire": null,
+    "dies_by_hookshot": null,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
+    "movement": "walks",
+    "anchors": [
+      "floor"
+    ],
+    "body": {
+      "radius": 0.4,
+      "height": 0.4
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 0.65,
+      "headroom": 1.9
+    },
+    "enters_voids": null,
+    "spawns_alone": true,
+    "companions": [],
+    "max_per_room": 100,
+    "drops": null,
+    "outputs": [
+      "Dead",
+      "Logic_Alive"
+    ],
+    "can_be_placed": false,
+    "cannot_be_placed_reason": "needs fixing: wanders passively without attacking Link (handson-30)"
+  },
+  "Enemy_C_Gerudo": {
+    "name": "Custom Gerudo Thief",
+    "rank": 7,
+    "source": "custom",
+    "type": "miniboss",
     "base": "Enemy_MiddleBoss_GerudoThief",
     "family": "GerudoThief",
-    "soul": null,
+    "soul": "Gerudo",
     "can_kill": "can_kill_gerudo_fighter",
     "dies_by_sword": true,
     "dies_by_bomb": null,
@@ -1645,6 +1836,7 @@
     "dies_by_hookshot": false,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "walks",
     "anchors": [
       "floor"
@@ -1670,6 +1862,103 @@
     ],
     "can_be_placed": true
   },
+  "Enemy_C_GuayBoss": {
+    "name": "Custom Guay (Boss)",
+    "rank": 2,
+    "source": "custom",
+    "type": "miniboss",
+    "base": "Enemy_Guay_Boss",
+    "family": "Guay",
+    "soul": "Guay",
+    "can_kill": "can_kill_guay",
+    "dies_by_sword": true,
+    "dies_by_bomb": null,
+    "dies_by_boomerang": true,
+    "dies_by_stick": false,
+    "dies_by_slingshot": true,
+    "dies_by_hammer": true,
+    "dies_by_dins_fire": true,
+    "dies_by_hookshot": null,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
+    "movement": "flies",
+    "anchors": [
+      "air"
+    ],
+    "body": {
+      "radius": 0.2,
+      "height": 0.234
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 0.4,
+      "headroom": 1.0
+    },
+    "enters_voids": null,
+    "spawns_alone": true,
+    "companions": [],
+    "max_per_room": 20,
+    "drops": "Drop_Enemy_Rupee_01",
+    "outputs": [
+      "Dead",
+      "IsBattle",
+      "IsDelete",
+      "IsNotBattle",
+      "Logic_Alive"
+    ],
+    "can_be_placed": false,
+    "cannot_be_placed_reason": "needs fixing: stuck nose-down in the ground (handson-30)",
+    "links_not_needed": "does not spawn in vanilla Banc; standalone boss Guay copy enables UseSight and replaces FlockGuayManager conditions with None"
+  },
+  "Enemy_C_GuayFlock": {
+    "name": "Custom Guay (Flock)",
+    "rank": 1,
+    "source": "custom",
+    "type": "ordinary",
+    "base": "Enemy_Guay_Flock",
+    "family": "Guay",
+    "soul": "Guay",
+    "can_kill": "can_kill_guay",
+    "dies_by_sword": true,
+    "dies_by_bomb": null,
+    "dies_by_boomerang": true,
+    "dies_by_stick": false,
+    "dies_by_slingshot": true,
+    "dies_by_hammer": true,
+    "dies_by_dins_fire": true,
+    "dies_by_hookshot": null,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
+    "movement": "flies",
+    "anchors": [
+      "air"
+    ],
+    "body": {
+      "radius": 0.2,
+      "height": 0.234
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 0.4,
+      "headroom": 1.0
+    },
+    "enters_voids": null,
+    "spawns_alone": true,
+    "companions": [],
+    "max_per_room": 20,
+    "drops": "Drop_LowLevelEnemy_00",
+    "outputs": [
+      "Dead",
+      "IsBattle",
+      "IsDelete",
+      "IsNotBattle",
+      "Logic_Alive"
+    ],
+    "can_be_placed": true,
+    "links_not_needed": "does not spawn in vanilla Banc; standalone flock copy enables UseSight and replaces FlockGuayManager conditions with None"
+  },
   "Enemy_C_KnuckleBlack": {
     "name": "Custom Iron Knuckle (Black)",
     "rank": 8,
@@ -1689,6 +1978,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "walks",
     "anchors": [
       "floor"
@@ -1735,6 +2025,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "walks",
     "anchors": [
       "floor"
@@ -1781,6 +2072,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "walks",
     "anchors": [
       "floor"
@@ -1815,7 +2107,7 @@
     "type": "ordinary",
     "base": "Enemy_Leever_Fixed",
     "family": "Leever",
-    "soul": null,
+    "soul": "Leever",
     "can_kill": "can_kill_leever_gate",
     "dies_by_sword": null,
     "dies_by_bomb": true,
@@ -1827,6 +2119,7 @@
     "dies_by_hookshot": false,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "burrows",
     "anchors": [
       "floor",
@@ -1860,7 +2153,7 @@
     "type": "ordinary",
     "base": "Enemy_Leever_Fixed",
     "family": "Leever",
-    "soul": null,
+    "soul": "Leever",
     "can_kill": "can_kill_leever_gate",
     "dies_by_sword": null,
     "dies_by_bomb": true,
@@ -1872,6 +2165,7 @@
     "dies_by_hookshot": false,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "burrows",
     "anchors": [
       "floor",
@@ -1899,7 +2193,7 @@
     "can_be_placed": true
   },
   "Enemy_C_LikeLikeStorage": {
-    "name": "Custom Like-Like (Storage)",
+    "name": "Custom Like Like (Storage)",
     "rank": 6,
     "source": "custom",
     "type": "ordinary",
@@ -1917,6 +2211,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -1940,6 +2235,52 @@
     "can_be_placed": false,
     "cannot_be_placed_reason": "out of scope: shield-eating mega Like Like has its own setting (mega_like_likes)"
   },
+  "Enemy_C_MiddleBossLizalfos": {
+    "name": "Custom Miniboss Lizalfos",
+    "rank": 5,
+    "source": "custom",
+    "type": "miniboss",
+    "base": "Enemy_MiddleBoss_Lizalfos",
+    "family": "Lizalfos",
+    "soul": "Lizalfos",
+    "can_kill": "can_kill_lizalfos",
+    "dies_by_sword": true,
+    "dies_by_bomb": true,
+    "dies_by_boomerang": null,
+    "dies_by_stick": false,
+    "dies_by_slingshot": true,
+    "dies_by_hammer": true,
+    "dies_by_dins_fire": null,
+    "dies_by_hookshot": null,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
+    "movement": null,
+    "anchors": [
+      "floor"
+    ],
+    "body": {
+      "radius": 0.5,
+      "height": 1.611,
+      "rise": 2.5
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 4.0,
+      "headroom": 4.111
+    },
+    "enters_voids": null,
+    "spawns_alone": null,
+    "companions": [],
+    "max_per_room": 2,
+    "drops": null,
+    "outputs": [
+      "Dead",
+      "Logic_Alive"
+    ],
+    "can_be_placed": true,
+    "links_not_needed": "middle_boss_lizalfos.rs synthesizes a 5-point local Scaffold DestinationAnchor ring at spawn in Banc and drops IsIntendedForEventAppear via BARE"
+  },
   "Enemy_C_MoblinClub": {
     "name": "Custom Moblin (Club)",
     "rank": 3,
@@ -1947,7 +2288,7 @@
     "type": "ordinary",
     "base": "Enemy_Moblin_Club",
     "family": "Moblin",
-    "soul": null,
+    "soul": "Moblin",
     "can_kill": "can_kill_moblin",
     "dies_by_sword": true,
     "dies_by_bomb": true,
@@ -1959,6 +2300,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -1992,7 +2334,7 @@
     "type": "ordinary",
     "base": "Enemy_Moblin",
     "family": "Moblin",
-    "soul": null,
+    "soul": "Moblin",
     "can_kill": "can_kill_moblin",
     "dies_by_sword": true,
     "dies_by_bomb": true,
@@ -2004,6 +2346,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -2030,14 +2373,62 @@
     "can_be_placed": true,
     "links_not_needed": "it walks a patrol rail at its own spots and stands still without one (offline research, enemy_cycle), and a standing Moblin still dies to the sword; awaits a game test, not seen in a game"
   },
+  "Enemy_C_PoeBig": {
+    "name": "Custom Big Poe",
+    "rank": 4,
+    "source": "custom",
+    "type": "ordinary",
+    "base": "Enemy_Poe_Big",
+    "family": "Poe",
+    "soul": "Poe",
+    "can_kill": "can_kill_poe_fire",
+    "dies_by_sword": null,
+    "dies_by_bomb": null,
+    "dies_by_boomerang": true,
+    "dies_by_stick": null,
+    "dies_by_slingshot": true,
+    "dies_by_hammer": null,
+    "dies_by_dins_fire": null,
+    "dies_by_hookshot": null,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
+    "movement": "flies",
+    "anchors": [
+      "air"
+    ],
+    "body": {
+      "radius": 1.0,
+      "height": 4.0,
+      "rise": 0.0
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 8.0,
+      "headroom": 6.0
+    },
+    "enters_voids": null,
+    "spawns_alone": true,
+    "companions": [],
+    "max_per_room": 10,
+    "drops": null,
+    "outputs": [
+      "Dead",
+      "IsBattle",
+      "IsNotBattle",
+      "Logic_Alive"
+    ],
+    "can_be_placed": false,
+    "cannot_be_placed_reason": "untested: pending live verification"
+  },
   "Enemy_C_PoeBlue": {
     "name": "Custom Poe (Blue)",
     "rank": 7,
     "source": "custom",
-    "type": "ordinary",
+    "type": "miniboss",
     "base": "Enemy_Poe_Beth",
     "family": "PoeSisters",
-    "soul": null,
+    "soul": "Poe",
     "can_kill": "can_kill_poe_sister",
     "dies_by_sword": true,
     "dies_by_bomb": null,
@@ -2049,6 +2440,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "air"
@@ -2082,7 +2474,7 @@
     "type": "ordinary",
     "base": "Enemy_Poe_Hyrule",
     "family": "Poe",
-    "soul": null,
+    "soul": "Poe",
     "can_kill": "can_kill_poe_fire",
     "dies_by_sword": null,
     "dies_by_bomb": null,
@@ -2093,7 +2485,8 @@
     "dies_by_dins_fire": null,
     "dies_by_hookshot": null,
     "dies_by_shield": null,
-    "dies_by_bow": null,
+    "dies_by_bow": true,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "air"
@@ -2121,14 +2514,59 @@
     ],
     "can_be_placed": true
   },
+  "Enemy_C_PoeFlat": {
+    "name": "Custom Poe (Flat)",
+    "rank": 3,
+    "source": "custom",
+    "type": "ordinary",
+    "base": "Enemy_Poe_Flat",
+    "family": "Poe",
+    "soul": "Poe",
+    "can_kill": "can_kill_poe",
+    "dies_by_sword": true,
+    "dies_by_bomb": true,
+    "dies_by_boomerang": true,
+    "dies_by_stick": false,
+    "dies_by_slingshot": null,
+    "dies_by_hammer": true,
+    "dies_by_dins_fire": true,
+    "dies_by_hookshot": null,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
+    "movement": "flies",
+    "anchors": [
+      "air"
+    ],
+    "body": {
+      "radius": 0.25,
+      "height": 1.5,
+      "rise": 0.0
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 0.46,
+      "headroom": 2.25
+    },
+    "enters_voids": null,
+    "spawns_alone": true,
+    "companions": [],
+    "max_per_room": 10,
+    "drops": null,
+    "outputs": [
+      "Dead",
+      "Logic_Alive"
+    ],
+    "can_be_placed": true
+  },
   "Enemy_C_PoeGreen": {
     "name": "Custom Poe (Green)",
     "rank": 7,
     "source": "custom",
-    "type": "ordinary",
+    "type": "miniboss",
     "base": "Enemy_Poe_Amy",
     "family": "PoeSisters",
-    "soul": null,
+    "soul": "Poe",
     "can_kill": "can_kill_poe_sister",
     "dies_by_sword": true,
     "dies_by_bomb": null,
@@ -2140,6 +2578,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "air"
@@ -2165,15 +2604,72 @@
     ],
     "can_be_placed": true,
     "links_not_needed": "every vanilla sister links to PoeSistersMoveToAnchor and painting props in ForestTemple_Static, while enemy_fix_poe wakes unlinked copies via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_Poe_Sisters.brain.root.ainb"
+  },
+  "Enemy_C_PoeMeg": {
+    "name": "Custom Poe Sister (Meg)",
+    "rank": 7,
+    "source": "custom",
+    "type": "miniboss",
+    "base": "Enemy_MiddleBoss_Poe_Meg",
+    "family": "PoeSisters",
+    "soul": "Poe",
+    "can_kill": "can_kill_meg",
+    "dies_by_sword": false,
+    "dies_by_bomb": true,
+    "dies_by_boomerang": false,
+    "dies_by_stick": null,
+    "dies_by_slingshot": false,
+    "dies_by_hammer": false,
+    "dies_by_dins_fire": false,
+    "dies_by_hookshot": null,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
+    "dies_by_combo": [
+      [
+        "slingshot",
+        "sword"
+      ],
+      [
+        "boomerang",
+        "sword"
+      ]
+    ],
+    "movement": null,
+    "anchors": [
+      "floor"
+    ],
+    "body": {
+      "radius": 0.5,
+      "height": 1.5,
+      "rise": 0.0
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 8.0,
+      "headroom": 1.5
+    },
+    "enters_voids": null,
+    "spawns_alone": null,
+    "companions": [],
+    "max_per_room": 1,
+    "drops": "Drop_Enemy_RangedWeapon_01",
+    "outputs": [
+      "Dead",
+      "IsReceiveAimTerror",
+      "Logic_Alive"
+    ],
+    "can_be_placed": true,
+    "links_not_needed": "poe.rs wakes unlinked Meg via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_MiddleBoss_Poe_Meg.brain.root.ainb and clears PoeMeg_IsBattleDisabledUntilAppear"
   },
   "Enemy_C_PoeRed": {
     "name": "Custom Poe (Red)",
     "rank": 7,
     "source": "custom",
-    "type": "ordinary",
+    "type": "miniboss",
     "base": "Enemy_Poe_Joelle",
     "family": "PoeSisters",
-    "soul": null,
+    "soul": "Poe",
     "can_kill": "can_kill_poe_sister",
     "dies_by_sword": true,
     "dies_by_bomb": null,
@@ -2185,6 +2681,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "air"
@@ -2211,8 +2708,102 @@
     "can_be_placed": true,
     "links_not_needed": "every vanilla sister links to PoeSistersMoveToAnchor and painting props in ForestTemple_Static, while enemy_fix_poe wakes unlinked copies via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_Poe_Sisters.brain.root.ainb"
   },
+  "Enemy_C_PoeSharp": {
+    "name": "Custom Poe (Sharp)",
+    "rank": 3,
+    "source": "custom",
+    "type": "ordinary",
+    "base": "Enemy_Poe_Sharp",
+    "family": "Poe",
+    "soul": "Poe",
+    "can_kill": "can_kill_poe",
+    "dies_by_sword": true,
+    "dies_by_bomb": true,
+    "dies_by_boomerang": true,
+    "dies_by_stick": false,
+    "dies_by_slingshot": null,
+    "dies_by_hammer": true,
+    "dies_by_dins_fire": true,
+    "dies_by_hookshot": null,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
+    "movement": "flies",
+    "anchors": [
+      "air"
+    ],
+    "body": {
+      "radius": 0.25,
+      "height": 1.5,
+      "rise": 0.0
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 0.46,
+      "headroom": 2.25
+    },
+    "enters_voids": null,
+    "spawns_alone": true,
+    "companions": [],
+    "max_per_room": 10,
+    "drops": null,
+    "outputs": [
+      "Dead",
+      "Logic_Alive"
+    ],
+    "can_be_placed": true
+  },
+  "Enemy_C_SkullKid": {
+    "name": "Custom Skull Kid",
+    "rank": 5,
+    "source": "custom",
+    "type": "ordinary",
+    "base": "Enemy_SkullKid",
+    "family": "SkullKid",
+    "soul": "Skull_Kid",
+    "can_kill": "can_kill_skull_kid",
+    "dies_by_sword": true,
+    "dies_by_bomb": null,
+    "dies_by_boomerang": null,
+    "dies_by_stick": null,
+    "dies_by_slingshot": null,
+    "dies_by_hammer": true,
+    "dies_by_dins_fire": null,
+    "dies_by_hookshot": null,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
+    "movement": null,
+    "anchors": [
+      "floor"
+    ],
+    "body": {
+      "radius": 0.5,
+      "height": 1.0,
+      "rise": 0.5
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 0.5,
+      "headroom": 1.5
+    },
+    "enters_voids": null,
+    "spawns_alone": true,
+    "companions": [],
+    "max_per_room": 100,
+    "drops": "Enemy_SkullKid",
+    "outputs": [
+      "Dead",
+      "IsBattle",
+      "IsNotBattle",
+      "Logic_Alive"
+    ],
+    "can_be_placed": true,
+    "links_not_needed": "only paired adult Skull Kids link Reference in LostWood; clean vanilla template has no Dynamic, Links, or Rails"
+  },
   "Enemy_C_Stalchild": {
-    "name": "Stalchild (anytime)",
+    "name": "Custom Stalchild",
+    "rank": 2,
     "source": "custom",
     "type": "ordinary",
     "base": "Enemy_Stalchild",
@@ -2229,6 +2820,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": true,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -2243,6 +2835,8 @@
       "headroom": 1.98
     },
     "enters_voids": null,
+    "enters_water": true,
+    "enters_water_note": "IsDrownWhenInWater kills Stalchild in water (seen at Zora River 101e03f9d3b6f17c)",
     "spawns_alone": true,
     "companions": [],
     "max_per_room": 100,
@@ -2251,12 +2845,11 @@
       "Dead",
       "Logic_Alive"
     ],
-    "can_be_placed": false,
-    "rank": 2,
-    "cannot_be_placed_reason": "needs fixing: daytime spawn does not appear on all overworld spots"
+    "can_be_placed": true
   },
   "Enemy_C_StalchildBig": {
-    "name": "Big Stalchild (anytime)",
+    "name": "Custom Stalchild (Big)",
+    "rank": 4,
     "source": "custom",
     "type": "ordinary",
     "base": "Enemy_Stalchild_Big",
@@ -2273,6 +2866,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": true,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -2295,8 +2889,7 @@
       "Dead",
       "Logic_Alive"
     ],
-    "can_be_placed": true,
-    "rank": 4
+    "can_be_placed": true
   },
   "Enemy_C_TektiteBlue": {
     "name": "Custom Tektite (Blue)",
@@ -2317,6 +2910,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "hops",
     "anchors": [
       "floor",
@@ -2362,6 +2956,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "hops",
     "anchors": [
       "floor"
@@ -2407,6 +3002,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -2449,6 +3045,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "hangs",
     "anchors": [
       "ceiling",
@@ -2474,10 +3071,10 @@
       "Logic_Alive"
     ],
     "can_be_placed": false,
-    "cannot_be_placed_reason": "needs fixing: ceiling-only drop check and visual duplicate"
+    "cannot_be_placed_reason": "needs fixing: appears without ceiling, rises from ground instead of above, briefly stuck Link in air (handson-30)"
   },
   "Enemy_CrazyFloorTile": {
-    "name": "Mimic Tile",
+    "name": "Flying Tile",
     "rank": 1,
     "source": "vanilla",
     "type": "mimic",
@@ -2495,6 +3092,7 @@
     "dies_by_hookshot": true,
     "dies_by_shield": true,
     "dies_by_bow": true,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -2518,7 +3116,7 @@
     "cannot_be_placed_reason": "a mimic, placed by hand only; needs fixing: does not attack when spawned"
   },
   "Enemy_CrazyFloorTile_Dictionary": {
-    "name": "Mimic Tile",
+    "name": "Flying Tile",
     "source": "vanilla",
     "type": "mimic",
     "base": null,
@@ -2535,6 +3133,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -2550,7 +3149,7 @@
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
   },
   "Enemy_CrazyFloorTile_Dictionary_Undefeated": {
-    "name": "Mimic Tile",
+    "name": "Flying Tile",
     "source": "vanilla",
     "type": "mimic",
     "base": null,
@@ -2567,6 +3166,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -2588,7 +3188,7 @@
     "type": "miniboss",
     "base": null,
     "family": "DeadHand",
-    "soul": null,
+    "soul": "Dead_Hand",
     "can_kill": "can_kill_dead_hand",
     "dies_by_sword": true,
     "dies_by_bomb": null,
@@ -2600,6 +3200,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -2615,6 +3216,8 @@
       "headroom": 3.0
     },
     "enters_voids": null,
+    "enters_water": true,
+    "enters_water_note": "floats weirdly near water (the user)",
     "spawns_alone": null,
     "companions": [
       "Enemy_DeadHand_Hand"
@@ -2625,9 +3228,7 @@
       "Dead",
       "Logic_Alive"
     ],
-    "can_be_placed": true,
-    "enters_water": true,
-    "enters_water_note": "floats weirdly near water (the user)"
+    "can_be_placed": true
   },
   "Enemy_DeadHand_Dictionary": {
     "name": "Dead Hand",
@@ -2647,6 +3248,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -2668,7 +3270,7 @@
     "type": "miniboss",
     "base": null,
     "family": "DeadHand",
-    "soul": null,
+    "soul": "Dead_Hand",
     "can_kill": null,
     "dies_by_sword": null,
     "dies_by_bomb": null,
@@ -2680,6 +3282,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -2723,6 +3326,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -2755,6 +3359,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -2788,6 +3393,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "fixed",
     "anchors": [
       "floor"
@@ -2821,7 +3427,7 @@
     "type": "ordinary",
     "base": null,
     "family": "Dekubaba",
-    "soul": null,
+    "soul": "Deku_Baba",
     "can_kill": null,
     "dies_by_sword": null,
     "dies_by_bomb": null,
@@ -2833,6 +3439,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -2873,6 +3480,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -2905,6 +3513,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -2938,6 +3547,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "fixed",
     "anchors": [
       "floor"
@@ -2971,7 +3581,7 @@
     "type": "ordinary",
     "base": null,
     "family": "Dekubaba",
-    "soul": null,
+    "soul": "Deku_Baba",
     "can_kill": null,
     "dies_by_sword": null,
     "dies_by_bomb": null,
@@ -2983,6 +3593,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -3023,6 +3634,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -3044,7 +3656,7 @@
     "type": "ordinary",
     "base": null,
     "family": "Dinolfos",
-    "soul": "Lizalfos_and_Dinalfos",
+    "soul": "Dinolfos",
     "can_kill": "can_kill_dinolfos",
     "dies_by_sword": true,
     "dies_by_bomb": null,
@@ -3056,6 +3668,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -3099,6 +3712,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -3120,7 +3734,7 @@
     "type": "other",
     "base": null,
     "family": "Dinolfos",
-    "soul": "Lizalfos_and_Dinalfos",
+    "soul": null,
     "can_kill": null,
     "dies_by_sword": true,
     "dies_by_bomb": null,
@@ -3132,6 +3746,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -3173,6 +3788,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -3216,6 +3832,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -3248,6 +3865,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -3280,6 +3898,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -3320,6 +3939,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -3352,6 +3972,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -3392,6 +4013,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -3424,6 +4046,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -3464,6 +4087,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -3496,6 +4120,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -3536,6 +4161,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -3568,6 +4194,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -3608,6 +4235,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -3640,6 +4268,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -3680,6 +4309,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -3712,6 +4342,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -3752,6 +4383,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -3784,6 +4416,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -3816,6 +4449,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -3848,6 +4482,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -3888,6 +4523,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -3920,6 +4556,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -3960,6 +4597,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -3992,6 +4630,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -4032,6 +4671,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -4072,6 +4712,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -4104,6 +4745,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -4144,6 +4786,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -4176,6 +4819,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -4216,6 +4860,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -4248,6 +4893,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -4288,6 +4934,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -4320,6 +4967,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -4360,6 +5008,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -4392,6 +5041,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -4432,6 +5082,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -4464,6 +5115,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -4504,6 +5156,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -4537,6 +5190,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "floor",
@@ -4576,6 +5230,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -4619,6 +5274,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -4651,6 +5307,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -4671,7 +5328,7 @@
     "type": "ordinary",
     "base": null,
     "family": "Floormaster",
-    "soul": null,
+    "soul": "Floormaster",
     "can_kill": null,
     "dies_by_sword": true,
     "dies_by_bomb": null,
@@ -4683,6 +5340,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -4723,6 +5381,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -4743,7 +5402,7 @@
     "type": "ordinary",
     "base": null,
     "family": "Floormaster",
-    "soul": null,
+    "soul": "Floormaster",
     "can_kill": null,
     "dies_by_sword": null,
     "dies_by_bomb": null,
@@ -4755,6 +5414,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -4796,6 +5456,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -4839,6 +5500,7 @@
     "dies_by_hookshot": true,
     "dies_by_shield": true,
     "dies_by_bow": true,
+    "dies_by_fire_arrows": null,
     "movement": "fixed",
     "anchors": [
       "air"
@@ -4879,6 +5541,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -4911,6 +5574,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -4944,6 +5608,7 @@
     "dies_by_hookshot": true,
     "dies_by_shield": true,
     "dies_by_bow": true,
+    "dies_by_fire_arrows": null,
     "movement": "fixed",
     "anchors": [
       "air"
@@ -4988,6 +5653,7 @@
     "dies_by_hookshot": true,
     "dies_by_shield": true,
     "dies_by_bow": true,
+    "dies_by_fire_arrows": null,
     "movement": "fixed",
     "anchors": [
       "air"
@@ -5032,6 +5698,7 @@
     "dies_by_hookshot": true,
     "dies_by_shield": true,
     "dies_by_bow": true,
+    "dies_by_fire_arrows": null,
     "movement": "fixed",
     "anchors": [
       "air"
@@ -5076,6 +5743,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "fixed",
     "anchors": [
       "floor"
@@ -5119,6 +5787,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -5151,6 +5820,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -5184,6 +5854,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "fixed",
     "anchors": [
       "floor"
@@ -5228,6 +5899,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -5269,6 +5941,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -5310,6 +5983,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -5351,6 +6025,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -5392,6 +6067,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "floor",
@@ -5434,6 +6110,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "floor",
@@ -5476,6 +6153,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "floor",
@@ -5518,6 +6196,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "floor",
@@ -5548,7 +6227,7 @@
     "type": "ordinary",
     "base": null,
     "family": "Gibdo",
-    "soul": "Redead_and_Gibdo",
+    "soul": "ReDead",
     "can_kill": "can_kill_redead",
     "dies_by_sword": true,
     "dies_by_bomb": null,
@@ -5560,6 +6239,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -5606,6 +6286,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -5638,6 +6319,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -5671,6 +6353,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "fixed",
     "anchors": [
       "floor"
@@ -5716,6 +6399,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -5749,6 +6433,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "walks",
     "anchors": [
       "floor"
@@ -5793,6 +6478,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -5825,6 +6511,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -5841,6 +6528,7 @@
   },
   "Enemy_Guay": {
     "name": "Guay",
+    "rank": 1,
     "source": "vanilla",
     "type": "ordinary",
     "base": null,
@@ -5857,6 +6545,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "air"
@@ -5882,8 +6571,7 @@
       "IsNotBattle",
       "Logic_Alive"
     ],
-    "can_be_placed": true,
-    "rank": 1
+    "can_be_placed": true
   },
   "Enemy_Guay_Boss": {
     "name": "Guay (Boss)",
@@ -5891,7 +6579,7 @@
     "type": "miniboss",
     "base": null,
     "family": "Guay",
-    "soul": null,
+    "soul": "Guay",
     "can_kill": null,
     "dies_by_sword": null,
     "dies_by_bomb": null,
@@ -5903,6 +6591,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "air"
@@ -5943,6 +6632,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -5975,6 +6665,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -6007,6 +6698,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -6040,6 +6732,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "air"
@@ -6075,7 +6768,7 @@
     "type": "ordinary",
     "base": null,
     "family": "Guay",
-    "soul": null,
+    "soul": "Guay",
     "can_kill": null,
     "dies_by_sword": null,
     "dies_by_bomb": null,
@@ -6087,6 +6780,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "air"
@@ -6128,6 +6822,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -6169,6 +6864,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -6202,6 +6898,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -6243,6 +6940,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -6276,6 +6974,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -6317,6 +7016,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -6350,6 +7050,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "air"
@@ -6395,6 +7096,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -6427,6 +7129,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -6460,6 +7163,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "air"
@@ -6505,6 +7209,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -6537,6 +7242,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -6570,6 +7276,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "air"
@@ -6615,6 +7322,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -6647,6 +7355,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -6680,6 +7389,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "air"
@@ -6726,6 +7436,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "floor",
@@ -6752,7 +7463,7 @@
     "type": "ordinary",
     "base": null,
     "family": "Leever",
-    "soul": null,
+    "soul": "Leever",
     "can_kill": null,
     "dies_by_sword": null,
     "dies_by_bomb": null,
@@ -6764,6 +7475,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "burrows",
     "anchors": [
       "sand"
@@ -6792,7 +7504,7 @@
     "type": "ordinary",
     "base": null,
     "family": "Leever",
-    "soul": null,
+    "soul": "Leever",
     "can_kill": null,
     "dies_by_sword": null,
     "dies_by_bomb": null,
@@ -6804,6 +7516,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "burrows",
     "anchors": [
       "sand"
@@ -6844,6 +7557,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -6876,6 +7590,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -6908,6 +7623,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -6940,6 +7656,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -6961,7 +7678,7 @@
     "type": "ordinary",
     "base": null,
     "family": "Leever",
-    "soul": null,
+    "soul": "Leever",
     "can_kill": null,
     "dies_by_sword": true,
     "dies_by_bomb": null,
@@ -6973,6 +7690,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "burrows",
     "anchors": [
       "sand"
@@ -7000,7 +7718,7 @@
     "cannot_be_placed_reason": "needs fixing: on a floor it dives away at once and never shows (its AI keeps the sand test); it works on sand only, and is redundant with Enemy_C_Leever (whose sand test leevers.rs strips while keeping the vanilla pack untouched)"
   },
   "Enemy_LikeLike": {
-    "name": "Like-Like",
+    "name": "Like Like",
     "rank": 3,
     "source": "vanilla",
     "type": "ordinary",
@@ -7018,6 +7736,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -7047,7 +7766,7 @@
     "can_be_placed": true
   },
   "Enemy_LikeLike_Dictionary": {
-    "name": "Like-Like",
+    "name": "Like Like",
     "source": "vanilla",
     "type": "ordinary",
     "base": null,
@@ -7064,6 +7783,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -7079,7 +7799,7 @@
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
   },
   "Enemy_LikeLike_Dictionary_Undefeated": {
-    "name": "Like-Like",
+    "name": "Like Like",
     "source": "vanilla",
     "type": "ordinary",
     "base": null,
@@ -7096,6 +7816,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -7117,7 +7838,7 @@
     "type": "ordinary",
     "base": null,
     "family": "Lizalfos",
-    "soul": "Lizalfos_and_Dinalfos",
+    "soul": "Lizalfos",
     "can_kill": "can_kill_lizalfos",
     "dies_by_sword": true,
     "dies_by_bomb": true,
@@ -7129,6 +7850,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -7161,7 +7883,7 @@
     "type": "miniboss",
     "base": null,
     "family": "BigOcto",
-    "soul": null,
+    "soul": "Octorok",
     "can_kill": "can_kill_big_octo",
     "dies_by_sword": false,
     "dies_by_bomb": null,
@@ -7173,6 +7895,7 @@
     "dies_by_hookshot": false,
     "dies_by_shield": null,
     "dies_by_bow": false,
+    "dies_by_fire_arrows": null,
     "dies_by_combo": [
       [
         "boomerang",
@@ -7228,6 +7951,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -7252,7 +7976,7 @@
     "type": "miniboss",
     "base": null,
     "family": "DarkLink",
-    "soul": null,
+    "soul": "Dark_Link",
     "can_kill": "can_kill_dark_link",
     "dies_by_sword": true,
     "dies_by_bomb": null,
@@ -7264,6 +7988,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -7315,6 +8040,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -7350,6 +8076,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -7391,6 +8118,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -7406,6 +8134,8 @@
       "headroom": 3.5
     },
     "enters_voids": null,
+    "enters_water": true,
+    "enters_water_note": "not to be spawned near water (the user)",
     "spawns_alone": null,
     "companions": [],
     "max_per_room": 100,
@@ -7415,9 +8145,7 @@
       "Logic_Alive"
     ],
     "can_be_placed": false,
-    "cannot_be_placed_reason": "needs fixing: it jumps toward its linked anchor AvoidTargetAnchor, read with no IsValid check (FlareDancer.action.appear, Enemy_MiddleBoss_FlareDancer.brain.root); a copy needs that anchor placed in its room",
-    "enters_water": true,
-    "enters_water_note": "not to be spawned near water (the user)"
+    "cannot_be_placed_reason": "needs fixing: it jumps toward its linked anchor AvoidTargetAnchor, read with no IsValid check (FlareDancer.action.appear, Enemy_MiddleBoss_FlareDancer.brain.root); a copy needs that anchor placed in its room"
   },
   "Enemy_MiddleBoss_FlareDancer_Dictionary": {
     "name": "Flare Dancer",
@@ -7437,6 +8165,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -7472,6 +8201,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -7486,15 +8216,15 @@
       "headroom": 2.7
     },
     "enters_voids": null,
+    "enters_water": true,
+    "enters_water_note": "not to be spawned near water (the user)",
     "spawns_alone": null,
     "companions": [],
     "max_per_room": 100,
     "drops": null,
     "outputs": null,
     "can_be_placed": false,
-    "cannot_be_placed_reason": "needs fixing: Ridable mount driven by Enemy_MiddleBoss_FlareDancer (loops Appear_Wait when not ridden) and DamageRates are 0.0 for all weapons except Hookshot",
-    "enters_water": true,
-    "enters_water_note": "not to be spawned near water (the user)"
+    "cannot_be_placed_reason": "needs fixing: Ridable mount driven by Enemy_MiddleBoss_FlareDancer (loops Appear_Wait when not ridden) and DamageRates are 0.0 for all weapons except Hookshot"
   },
   "Enemy_MiddleBoss_FlareDancer_FireBody_Dictionary": {
     "name": "Flare Dancer (Fire Body)",
@@ -7514,6 +8244,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -7538,7 +8269,7 @@
     "type": "miniboss",
     "base": null,
     "family": "GerudoThief",
-    "soul": null,
+    "soul": "Gerudo",
     "can_kill": "can_kill_gerudo_fighter",
     "dies_by_sword": true,
     "dies_by_bomb": null,
@@ -7550,6 +8281,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -7583,7 +8315,7 @@
     "type": "miniboss",
     "base": null,
     "family": "GerudoThief",
-    "soul": null,
+    "soul": "Gerudo",
     "can_kill": null,
     "dies_by_sword": true,
     "dies_by_bomb": null,
@@ -7595,6 +8327,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -7627,7 +8360,7 @@
     "type": "miniboss",
     "base": null,
     "family": "GerudoThief",
-    "soul": null,
+    "soul": "Gerudo",
     "can_kill": null,
     "dies_by_sword": null,
     "dies_by_bomb": null,
@@ -7639,6 +8372,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -7671,7 +8405,7 @@
     "type": "miniboss",
     "base": null,
     "family": "GerudoThief",
-    "soul": null,
+    "soul": "Gerudo",
     "can_kill": null,
     "dies_by_sword": null,
     "dies_by_bomb": null,
@@ -7683,6 +8417,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -7726,6 +8461,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -7762,6 +8498,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -7806,6 +8543,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -7830,7 +8568,7 @@
     "type": "miniboss",
     "base": null,
     "family": "Lizalfos",
-    "soul": "Lizalfos_and_Dinalfos",
+    "soul": "Lizalfos",
     "can_kill": "can_kill_lizalfos",
     "dies_by_sword": true,
     "dies_by_bomb": true,
@@ -7842,6 +8580,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -7886,6 +8625,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -7910,7 +8650,7 @@
     "type": "miniboss",
     "base": null,
     "family": "PoeSisters",
-    "soul": null,
+    "soul": "Poe",
     "can_kill": "can_kill_meg",
     "dies_by_sword": false,
     "dies_by_bomb": true,
@@ -7922,6 +8662,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "dies_by_combo": [
       [
         "slingshot",
@@ -7977,6 +8718,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -8000,7 +8742,7 @@
     "type": "other",
     "base": null,
     "family": "PoeSisters",
-    "soul": null,
+    "soul": "Poe",
     "can_kill": null,
     "dies_by_sword": null,
     "dies_by_bomb": null,
@@ -8012,6 +8754,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -8041,7 +8784,7 @@
     "type": "ordinary",
     "base": null,
     "family": "Moblin",
-    "soul": null,
+    "soul": "Moblin",
     "can_kill": "can_kill_moblin",
     "dies_by_sword": true,
     "dies_by_bomb": true,
@@ -8053,6 +8796,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -8077,8 +8821,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": false,
-    "links_not_needed": "it walks a patrol rail at its own spots and stands still without one (offline research, enemy_cycle), and a standing Moblin still dies to the sword; awaits a game test, not seen in a game",
-    "cannot_be_placed_reason": "replaced by custom copy Enemy_C_MoblinSpear"
+    "cannot_be_placed_reason": "replaced by custom copy Enemy_C_MoblinSpear",
+    "links_not_needed": "it walks a patrol rail at its own spots and stands still without one (offline research, enemy_cycle), and a standing Moblin still dies to the sword; awaits a game test, not seen in a game"
   },
   "Enemy_MoblinClub_ShockWave": {
     "name": "Moblin (Club)'s Shock Wave",
@@ -8098,6 +8842,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -8127,7 +8872,7 @@
     "type": "ordinary",
     "base": null,
     "family": "Moblin",
-    "soul": null,
+    "soul": "Moblin",
     "can_kill": "can_kill_moblin",
     "dies_by_sword": true,
     "dies_by_bomb": true,
@@ -8139,6 +8884,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -8184,6 +8930,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -8216,6 +8963,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -8248,6 +8996,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -8280,6 +9029,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -8313,6 +9063,7 @@
     "dies_by_hookshot": true,
     "dies_by_shield": true,
     "dies_by_bow": true,
+    "dies_by_fire_arrows": null,
     "movement": "swims",
     "anchors": [
       "water_surface"
@@ -8356,6 +9107,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -8388,6 +9140,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -8421,6 +9174,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": true,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "floor"
@@ -8465,6 +9219,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "floor"
@@ -8508,6 +9263,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -8540,6 +9296,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -8560,7 +9317,7 @@
     "type": "ordinary",
     "base": null,
     "family": "Peahat",
-    "soul": null,
+    "soul": "Peahat",
     "can_kill": null,
     "dies_by_sword": true,
     "dies_by_bomb": null,
@@ -8572,6 +9329,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "air"
@@ -8613,6 +9371,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -8645,6 +9404,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -8678,6 +9438,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "air"
@@ -8722,6 +9483,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -8762,6 +9524,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -8783,7 +9546,7 @@
     "type": "ordinary",
     "base": null,
     "family": "Poe",
-    "soul": null,
+    "soul": "Poe",
     "can_kill": "can_kill_poe",
     "dies_by_sword": true,
     "dies_by_bomb": true,
@@ -8795,6 +9558,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "air"
@@ -8827,7 +9591,7 @@
     "type": "ordinary",
     "base": null,
     "family": "PoeSisters",
-    "soul": null,
+    "soul": "Poe",
     "can_kill": null,
     "dies_by_sword": true,
     "dies_by_bomb": null,
@@ -8839,6 +9603,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "air"
@@ -8884,6 +9649,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -8916,6 +9682,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -8936,7 +9703,7 @@
     "type": "ordinary",
     "base": null,
     "family": "Poe",
-    "soul": null,
+    "soul": "Poe",
     "can_kill": null,
     "dies_by_sword": null,
     "dies_by_bomb": null,
@@ -8948,6 +9715,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "air"
@@ -8977,7 +9745,7 @@
     "type": "ordinary",
     "base": null,
     "family": "PoeSisters",
-    "soul": null,
+    "soul": "Poe",
     "can_kill": null,
     "dies_by_sword": true,
     "dies_by_bomb": null,
@@ -8989,6 +9757,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "air"
@@ -9034,6 +9803,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -9066,6 +9836,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -9087,7 +9858,7 @@
     "type": "other",
     "base": null,
     "family": "Poe",
-    "soul": null,
+    "soul": "Poe",
     "can_kill": null,
     "dies_by_sword": null,
     "dies_by_bomb": null,
@@ -9099,6 +9870,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "air"
@@ -9139,6 +9911,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -9171,6 +9944,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -9203,6 +9977,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -9235,6 +10010,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -9256,7 +10032,7 @@
     "type": "other",
     "base": null,
     "family": "Poe",
-    "soul": null,
+    "soul": "Poe",
     "can_kill": null,
     "dies_by_sword": null,
     "dies_by_bomb": null,
@@ -9268,6 +10044,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "air"
@@ -9308,6 +10085,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -9340,6 +10118,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -9361,7 +10140,7 @@
     "type": "ordinary",
     "base": null,
     "family": "Poe",
-    "soul": null,
+    "soul": "Poe",
     "can_kill": null,
     "dies_by_sword": null,
     "dies_by_bomb": null,
@@ -9373,6 +10152,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "air"
@@ -9419,6 +10199,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -9451,6 +10232,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -9472,7 +10254,7 @@
     "type": "ordinary",
     "base": null,
     "family": "PoeSisters",
-    "soul": null,
+    "soul": "Poe",
     "can_kill": null,
     "dies_by_sword": true,
     "dies_by_bomb": null,
@@ -9484,6 +10266,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "air"
@@ -9529,6 +10312,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -9561,6 +10345,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -9582,7 +10367,7 @@
     "type": "other",
     "base": null,
     "family": "Poe",
-    "soul": null,
+    "soul": "Poe",
     "can_kill": null,
     "dies_by_sword": null,
     "dies_by_bomb": null,
@@ -9594,6 +10379,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "air"
@@ -9634,6 +10420,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -9666,6 +10453,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -9686,7 +10474,7 @@
     "type": "ordinary",
     "base": null,
     "family": "PoeSisters",
-    "soul": null,
+    "soul": "Poe",
     "can_kill": null,
     "dies_by_sword": null,
     "dies_by_bomb": null,
@@ -9698,6 +10486,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "air"
@@ -9727,7 +10516,7 @@
     "type": "ordinary",
     "base": null,
     "family": "ReDead",
-    "soul": "Redead_and_Gibdo",
+    "soul": "ReDead",
     "can_kill": "can_kill_redead",
     "dies_by_sword": true,
     "dies_by_bomb": null,
@@ -9739,6 +10528,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -9773,7 +10563,7 @@
     "type": "ordinary",
     "base": null,
     "family": "ReDead",
-    "soul": "Redead_and_Gibdo",
+    "soul": "ReDead",
     "can_kill": "can_kill_redead",
     "dies_by_sword": true,
     "dies_by_bomb": null,
@@ -9785,6 +10575,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -9821,7 +10612,7 @@
     "type": "ordinary",
     "base": null,
     "family": "ReDead",
-    "soul": "Redead_and_Gibdo",
+    "soul": null,
     "can_kill": "can_kill_redead",
     "dies_by_sword": true,
     "dies_by_bomb": null,
@@ -9833,6 +10624,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -9880,6 +10672,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -9912,6 +10705,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -9933,7 +10727,7 @@
     "type": "other",
     "base": null,
     "family": "Scrub",
-    "soul": "Deku_Scrub",
+    "soul": null,
     "can_kill": "can_kill_scrub",
     "dies_by_sword": true,
     "dies_by_bomb": null,
@@ -9945,6 +10739,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -9985,6 +10780,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -10017,6 +10813,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -10049,6 +10846,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -10089,6 +10887,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -10121,6 +10920,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -10150,7 +10950,7 @@
     "type": "other",
     "base": null,
     "family": "Scrub",
-    "soul": "Deku_Scrub",
+    "soul": null,
     "can_kill": null,
     "dies_by_sword": true,
     "dies_by_bomb": null,
@@ -10162,6 +10962,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -10191,7 +10992,7 @@
     "type": "other",
     "base": null,
     "family": "Scrub",
-    "soul": "Deku_Scrub",
+    "soul": null,
     "can_kill": null,
     "dies_by_sword": true,
     "dies_by_bomb": null,
@@ -10203,6 +11004,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -10243,6 +11045,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -10275,6 +11078,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -10307,6 +11111,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -10347,6 +11152,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -10368,7 +11174,7 @@
     "type": "other",
     "base": null,
     "family": "Scrub",
-    "soul": "Deku_Scrub",
+    "soul": null,
     "can_kill": null,
     "dies_by_sword": true,
     "dies_by_bomb": null,
@@ -10380,6 +11186,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -10409,7 +11216,7 @@
     "type": "other",
     "base": null,
     "family": "Scrub",
-    "soul": "Deku_Scrub",
+    "soul": null,
     "can_kill": null,
     "dies_by_sword": true,
     "dies_by_bomb": null,
@@ -10421,6 +11228,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -10461,6 +11269,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -10501,6 +11310,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -10530,7 +11340,7 @@
     "type": "ordinary",
     "base": null,
     "family": "Scrub",
-    "soul": "Deku_Scrub",
+    "soul": null,
     "can_kill": "can_kill_scrub",
     "dies_by_sword": true,
     "dies_by_bomb": null,
@@ -10542,6 +11352,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "fixed",
     "anchors": [
       "floor"
@@ -10585,6 +11396,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -10617,6 +11429,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -10649,6 +11462,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "fixed",
     "anchors": [
       "floor"
@@ -10689,6 +11503,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -10710,7 +11525,7 @@
     "type": "ordinary",
     "base": null,
     "family": "Shabom",
-    "soul": null,
+    "soul": "Shabom",
     "can_kill": "can_kill_shabom",
     "dies_by_sword": true,
     "dies_by_bomb": null,
@@ -10722,6 +11537,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "air"
@@ -10754,7 +11570,7 @@
     "type": "ordinary",
     "base": null,
     "family": "Shabom",
-    "soul": null,
+    "soul": "Shabom",
     "can_kill": "can_kill_shabom",
     "dies_by_sword": true,
     "dies_by_bomb": null,
@@ -10766,6 +11582,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "air"
@@ -10810,6 +11627,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "air"
@@ -10850,6 +11668,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -10882,6 +11701,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -10903,7 +11723,7 @@
     "type": "ordinary",
     "base": null,
     "family": "ShellBlade",
-    "soul": null,
+    "soul": "Shell_Blade",
     "can_kill": "can_kill_shell_blade",
     "dies_by_sword": true,
     "dies_by_bomb": null,
@@ -10915,6 +11735,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "underwater"
@@ -10960,6 +11781,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -10992,6 +11814,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -11013,7 +11836,7 @@
     "type": "ordinary",
     "base": null,
     "family": "SkullKid",
-    "soul": null,
+    "soul": "Skull_Kid",
     "can_kill": null,
     "dies_by_sword": true,
     "dies_by_bomb": null,
@@ -11025,6 +11848,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -11066,6 +11890,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -11098,6 +11923,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -11131,6 +11957,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "hangs",
     "anchors": [
       "ceiling"
@@ -11174,6 +12001,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -11206,6 +12034,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -11226,7 +12055,7 @@
     "type": "other",
     "base": null,
     "family": "Skulltula",
-    "soul": null,
+    "soul": "Skulltula",
     "can_kill": null,
     "dies_by_sword": null,
     "dies_by_bomb": null,
@@ -11238,6 +12067,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "hangs",
     "anchors": [
       "floor"
@@ -11278,6 +12108,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -11310,6 +12141,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -11343,6 +12175,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "hangs",
     "anchors": [
       "ceiling"
@@ -11375,7 +12208,7 @@
     "type": "ordinary",
     "base": null,
     "family": "Skullwalltula",
-    "soul": null,
+    "soul": "Skulltula",
     "can_kill": "can_kill_skullwalltula",
     "dies_by_sword": true,
     "dies_by_bomb": true,
@@ -11387,6 +12220,7 @@
     "dies_by_hookshot": true,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "hangs",
     "anchors": [
       "wall"
@@ -11432,6 +12266,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -11464,6 +12299,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -11485,7 +12321,7 @@
     "type": "ordinary",
     "base": null,
     "family": "Spike",
-    "soul": null,
+    "soul": "Spike",
     "can_kill": "can_kill_spike",
     "dies_by_sword": true,
     "dies_by_bomb": null,
@@ -11497,6 +12333,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -11540,6 +12377,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -11572,6 +12410,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -11604,6 +12443,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -11636,6 +12476,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -11676,6 +12517,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -11716,6 +12558,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -11748,6 +12591,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -11780,6 +12624,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -11813,6 +12658,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "walks",
     "anchors": [
       "floor"
@@ -11863,6 +12709,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "walks",
     "anchors": [
       "floor"
@@ -11889,8 +12736,8 @@
       "Logic_Alive"
     ],
     "can_be_placed": false,
-    "links_not_needed": "its only actor link is its partner, read only to pick a battle ally (EnemyCommon SetBattlingAllyFromReferenceLink in Stalfos.brain.LandBattle); the Forest Temple's Enemy_Stalfos_Weak named Stalfos_C runs the same graphs with no link at all; its respawn comes from its death table, not its partner",
-    "cannot_be_placed_reason": "taken out by the user: always-respawn variant"
+    "cannot_be_placed_reason": "taken out by the user: always-respawn variant",
+    "links_not_needed": "its only actor link is its partner, read only to pick a battle ally (EnemyCommon SetBattlingAllyFromReferenceLink in Stalfos.brain.LandBattle); the Forest Temple's Enemy_Stalfos_Weak named Stalfos_C runs the same graphs with no link at all; its respawn comes from its death table, not its partner"
   },
   "Enemy_Stalfos_Dictionary": {
     "name": "Stalfos",
@@ -11910,6 +12757,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -11943,6 +12791,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "walks",
     "anchors": [
       "floor"
@@ -11977,7 +12826,7 @@
     "type": "other",
     "base": null,
     "family": "Stalfos",
-    "soul": "Stalfos",
+    "soul": null,
     "can_kill": null,
     "dies_by_sword": true,
     "dies_by_bomb": null,
@@ -11989,6 +12838,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -12030,6 +12880,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "walks",
     "anchors": [
       "floor"
@@ -12076,6 +12927,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -12109,6 +12961,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "underwater"
@@ -12152,6 +13005,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -12184,6 +13038,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -12217,6 +13072,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "flies",
     "anchors": [
       "underwater"
@@ -12264,6 +13120,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -12308,6 +13165,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -12340,6 +13198,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -12373,6 +13232,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "hops",
     "anchors": [
       "floor",
@@ -12418,6 +13278,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -12450,6 +13311,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -12483,6 +13345,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "hops",
     "anchors": [
       "floor"
@@ -12528,6 +13391,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -12560,6 +13424,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -12593,6 +13458,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "hangs",
     "anchors": [
       "floor",
@@ -12635,6 +13501,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "hangs",
     "anchors": [
       "floor",
@@ -12677,6 +13544,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "hangs",
     "anchors": [
       "floor",
@@ -12719,6 +13587,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "floor"
@@ -12762,6 +13631,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -12794,6 +13664,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -12809,7 +13680,7 @@
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
   },
   "Enemy_TrickyDoor": {
-    "name": "Mimic Door",
+    "name": "False Door",
     "rank": 1,
     "source": "vanilla",
     "type": "mimic",
@@ -12827,6 +13698,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "wall"
@@ -12850,7 +13722,7 @@
     "cannot_be_placed_reason": "a mimic: out of the random bag, still placeable by hand (the user)"
   },
   "Enemy_TrickyDoor_Dictionary": {
-    "name": "Mimic Door",
+    "name": "False Door",
     "source": "vanilla",
     "type": "mimic",
     "base": null,
@@ -12867,6 +13739,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -12882,7 +13755,7 @@
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
   },
   "Enemy_TrickyDoor_Dictionary_Undefeated": {
-    "name": "Mimic Door",
+    "name": "False Door",
     "source": "vanilla",
     "type": "mimic",
     "base": null,
@@ -12899,6 +13772,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -12914,7 +13788,7 @@
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
   },
   "Enemy_TrickyDoor_SpiritTemple": {
-    "name": "Mimic Door (Spirit Temple)",
+    "name": "False Door (Spirit Temple)",
     "rank": 1,
     "source": "vanilla",
     "type": "mimic",
@@ -12932,6 +13806,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
       "wall"
@@ -12955,7 +13830,7 @@
     "cannot_be_placed_reason": "not in the randomizer's draw tables; spawned and killed"
   },
   "Enemy_TrickyDoor_SpiritTemple_Dictionary": {
-    "name": "Mimic Door (Spirit Temple)",
+    "name": "False Door (Spirit Temple)",
     "source": "vanilla",
     "type": "mimic",
     "base": null,
@@ -12972,6 +13847,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -12987,7 +13863,7 @@
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
   },
   "Enemy_TrickyDoor_SpiritTemple_Dictionary_Undefeated": {
-    "name": "Mimic Door (Spirit Temple)",
+    "name": "False Door (Spirit Temple)",
     "source": "vanilla",
     "type": "mimic",
     "base": null,
@@ -13004,6 +13880,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -13037,6 +13914,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "hangs",
     "anchors": [
       "ceiling",
@@ -13082,6 +13960,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -13114,6 +13993,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -13147,6 +14027,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "walks",
     "anchors": [
       "floor"
@@ -13190,6 +14071,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -13223,6 +14105,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": "walks",
     "anchors": [
       "floor"
@@ -13266,6 +14149,7 @@
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [],
     "body": null,
@@ -13279,352 +14163,5 @@
     "outputs": null,
     "can_be_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables"
-  },
-  "Enemy_C_GuayFlock": {
-    "name": "Custom Guay (Flock)",
-    "source": "custom",
-    "type": "ordinary",
-    "base": "Enemy_Guay_Flock",
-    "family": "Guay",
-    "soul": "Guay",
-    "can_kill": "can_kill_guay",
-    "dies_by_sword": true,
-    "dies_by_bomb": null,
-    "dies_by_boomerang": true,
-    "dies_by_stick": false,
-    "dies_by_slingshot": true,
-    "dies_by_hammer": true,
-    "dies_by_dins_fire": true,
-    "dies_by_hookshot": null,
-    "dies_by_shield": null,
-    "dies_by_bow": null,
-    "movement": "flies",
-    "anchors": [
-      "air"
-    ],
-    "body": {
-      "radius": 0.2,
-      "height": 0.234
-    },
-    "scale": null,
-    "needs": {
-      "clear_radius": 0.4,
-      "headroom": 1.0
-    },
-    "enters_voids": null,
-    "spawns_alone": true,
-    "companions": [],
-    "max_per_room": 20,
-    "drops": "Drop_LowLevelEnemy_00",
-    "outputs": [
-      "Dead",
-      "IsBattle",
-      "IsDelete",
-      "IsNotBattle",
-      "Logic_Alive"
-    ],
-    "can_be_placed": true,
-    "rank": 1,
-    "links_not_needed": "does not spawn in vanilla Banc; standalone flock copy enables UseSight and replaces FlockGuayManager conditions with None"
-  },
-  "Enemy_C_GuayBoss": {
-    "name": "Custom Guay (Boss)",
-    "source": "custom",
-    "type": "miniboss",
-    "base": "Enemy_Guay_Boss",
-    "family": "Guay",
-    "soul": "Guay",
-    "can_kill": "can_kill_guay",
-    "dies_by_sword": true,
-    "dies_by_bomb": null,
-    "dies_by_boomerang": true,
-    "dies_by_stick": false,
-    "dies_by_slingshot": true,
-    "dies_by_hammer": true,
-    "dies_by_dins_fire": true,
-    "dies_by_hookshot": null,
-    "dies_by_shield": null,
-    "dies_by_bow": null,
-    "movement": "flies",
-    "anchors": [
-      "air"
-    ],
-    "body": {
-      "radius": 0.2,
-      "height": 0.234
-    },
-    "scale": null,
-    "needs": {
-      "clear_radius": 0.4,
-      "headroom": 1.0
-    },
-    "enters_voids": null,
-    "spawns_alone": true,
-    "companions": [],
-    "max_per_room": 20,
-    "drops": "Drop_Enemy_Rupee_01",
-    "outputs": [
-      "Dead",
-      "IsBattle",
-      "IsDelete",
-      "IsNotBattle",
-      "Logic_Alive"
-    ],
-    "can_be_placed": false,
-    "rank": 2,
-    "links_not_needed": "does not spawn in vanilla Banc; standalone boss Guay copy enables UseSight and replaces FlockGuayManager conditions with None",
-    "cannot_be_placed_reason": "needs fixing: visibility or aggro fails on overworld spots"
-  },
-  "Enemy_C_SkullKid": {
-    "name": "Custom Skull Kid",
-    "rank": 5,
-    "source": "custom",
-    "type": "ordinary",
-    "base": "Enemy_SkullKid",
-    "family": "SkullKid",
-    "soul": null,
-    "can_kill": "can_kill_skull_kid",
-    "dies_by_sword": true,
-    "dies_by_bomb": null,
-    "dies_by_boomerang": null,
-    "dies_by_stick": null,
-    "dies_by_slingshot": null,
-    "dies_by_hammer": true,
-    "dies_by_dins_fire": null,
-    "dies_by_hookshot": null,
-    "dies_by_shield": null,
-    "dies_by_bow": null,
-    "movement": null,
-    "anchors": [
-      "floor"
-    ],
-    "body": {
-      "radius": 0.5,
-      "height": 1.0,
-      "rise": 0.5
-    },
-    "scale": null,
-    "needs": {
-      "clear_radius": 0.5,
-      "headroom": 1.5
-    },
-    "enters_voids": null,
-    "spawns_alone": true,
-    "companions": [],
-    "max_per_room": 100,
-    "drops": "Enemy_SkullKid",
-    "outputs": [
-      "Dead",
-      "IsBattle",
-      "IsNotBattle",
-      "Logic_Alive"
-    ],
-    "can_be_placed": true,
-    "links_not_needed": "only paired adult Skull Kids link Reference in LostWood; clean vanilla template has no Dynamic, Links, or Rails"
-  },
-  "Enemy_C_BigOcto": {
-    "name": "Custom Big Octo",
-    "rank": 7,
-    "source": "custom",
-    "type": "miniboss",
-    "base": "Enemy_MiddleBoss_BigOcto",
-    "family": "BigOcto",
-    "soul": null,
-    "can_kill": "can_kill_big_octo",
-    "dies_by_sword": false,
-    "dies_by_bomb": null,
-    "dies_by_boomerang": false,
-    "dies_by_stick": null,
-    "dies_by_slingshot": null,
-    "dies_by_hammer": false,
-    "dies_by_dins_fire": null,
-    "dies_by_hookshot": false,
-    "dies_by_shield": null,
-    "dies_by_bow": false,
-    "dies_by_combo": [
-      [
-        "boomerang",
-        "sword"
-      ]
-    ],
-    "movement": null,
-    "anchors": [
-      "floor"
-    ],
-    "body": {
-      "radius": 1.8,
-      "height": 4.0,
-      "rise": 0.0
-    },
-    "scale": null,
-    "needs": {
-      "clear_radius": 5.3,
-      "headroom": 4.0
-    },
-    "enters_voids": null,
-    "spawns_alone": true,
-    "companions": [],
-    "max_per_room": 2,
-    "drops": "Drop_HighLevelEnemy_00",
-    "outputs": [
-      "Dead",
-      "IsBattle",
-      "IsDeathEventPlay",
-      "IsNotBattle",
-      "Logic_Alive",
-      "ReverseRotate",
-      "Rotate"
-    ],
-    "can_be_placed": true,
-    "links_not_needed": "big_octo.rs synthesizes a 3.5 m HomePosition offset in the unlinked fallback branch of brain.root and drops IsIntendedForEventAppear via BARE"
-  },
-  "Enemy_C_FlareDancer": {
-    "name": "Custom Flare Dancer",
-    "rank": 9,
-    "source": "custom",
-    "type": "miniboss",
-    "base": "Enemy_MiddleBoss_FlareDancer",
-    "family": "FlareDancer",
-    "soul": "Flare_Dancer",
-    "can_kill": "can_kill_flare_dancer",
-    "dies_by_sword": false,
-    "dies_by_bomb": true,
-    "dies_by_boomerang": false,
-    "dies_by_stick": null,
-    "dies_by_slingshot": false,
-    "dies_by_hammer": true,
-    "dies_by_dins_fire": null,
-    "dies_by_hookshot": null,
-    "dies_by_shield": null,
-    "dies_by_bow": null,
-    "movement": null,
-    "anchors": [
-      "floor"
-    ],
-    "body": {
-      "radius": 0.25,
-      "height": 1.0,
-      "rise": 2.5
-    },
-    "scale": null,
-    "needs": {
-      "clear_radius": 5.5,
-      "headroom": 3.5
-    },
-    "enters_voids": null,
-    "spawns_alone": null,
-    "companions": [],
-    "max_per_room": 2,
-    "drops": "Drop_HighLevelEnemy_00",
-    "outputs": [
-      "Dead",
-      "Logic_Alive"
-    ],
-    "can_be_placed": true,
-    "enters_water": true,
-    "enters_water_note": "not to be spawned near water (the user)",
-    "links_not_needed": "flare_dancer.rs synthesizes AvoidTargetAnchor and FirstJumpTargetPos DestinationAnchors at spawn in Banc and drops vanilla room flags via BARE"
-  },
-  "Enemy_C_MiddleBossLizalfos": {
-    "name": "Custom Miniboss Lizalfos",
-    "rank": 5,
-    "source": "custom",
-    "type": "miniboss",
-    "base": "Enemy_MiddleBoss_Lizalfos",
-    "family": "Lizalfos",
-    "soul": "Lizalfos_and_Dinalfos",
-    "can_kill": "can_kill_lizalfos",
-    "dies_by_sword": true,
-    "dies_by_bomb": true,
-    "dies_by_boomerang": null,
-    "dies_by_stick": false,
-    "dies_by_slingshot": true,
-    "dies_by_hammer": true,
-    "dies_by_dins_fire": null,
-    "dies_by_hookshot": null,
-    "dies_by_shield": null,
-    "dies_by_bow": null,
-    "movement": null,
-    "anchors": [
-      "floor"
-    ],
-    "body": {
-      "radius": 0.5,
-      "height": 1.611,
-      "rise": 2.5
-    },
-    "scale": null,
-    "needs": {
-      "clear_radius": 4.0,
-      "headroom": 4.111
-    },
-    "enters_voids": null,
-    "spawns_alone": null,
-    "companions": [],
-    "max_per_room": 2,
-    "drops": null,
-    "outputs": [
-      "Dead",
-      "Logic_Alive"
-    ],
-    "can_be_placed": true,
-    "links_not_needed": "middle_boss_lizalfos.rs synthesizes a 5-point local Scaffold DestinationAnchor ring at spawn in Banc and drops IsIntendedForEventAppear via BARE"
-  },
-  "Enemy_C_PoeMeg": {
-    "name": "Custom Poe Sister (Meg)",
-    "rank": 7,
-    "source": "custom",
-    "type": "miniboss",
-    "base": "Enemy_MiddleBoss_Poe_Meg",
-    "family": "PoeSisters",
-    "soul": null,
-    "can_kill": "can_kill_meg",
-    "dies_by_sword": false,
-    "dies_by_bomb": true,
-    "dies_by_boomerang": false,
-    "dies_by_stick": null,
-    "dies_by_slingshot": false,
-    "dies_by_hammer": false,
-    "dies_by_dins_fire": false,
-    "dies_by_hookshot": null,
-    "dies_by_shield": null,
-    "dies_by_bow": null,
-    "dies_by_combo": [
-      [
-        "slingshot",
-        "sword"
-      ],
-      [
-        "boomerang",
-        "sword"
-      ]
-    ],
-    "movement": null,
-    "anchors": [
-      "floor"
-    ],
-    "body": {
-      "radius": 0.5,
-      "height": 1.5,
-      "rise": 0.0
-    },
-    "scale": null,
-    "needs": {
-      "clear_radius": 8.0,
-      "headroom": 1.5
-    },
-    "enters_voids": null,
-    "spawns_alone": null,
-    "companions": [],
-    "max_per_room": 1,
-    "drops": "Drop_Enemy_RangedWeapon_01",
-    "outputs": [
-      "Dead",
-      "IsReceiveAimTerror",
-      "Logic_Alive"
-    ],
-    "can_be_placed": false,
-    "links_not_needed": "poe.rs wakes unlinked Meg via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_MiddleBoss_Poe_Meg.brain.root.ainb and clears PoeMeg_IsBattleDisabledUntilAppear",
-    "cannot_be_placed_reason": "needs fixing: fails to aggro reliably outside Forest Temple"
   }
 }
