@@ -1,11 +1,11 @@
 {
   "Enemy_Amos": {
-    "name": "Amos",
+    "name": "Armos",
     "rank": 4,
     "source": "vanilla",
     "type": "ordinary",
     "base": null,
-    "family": "Amos",
+    "family": "Armos",
     "soul": "Armos",
     "can_kill": "can_kill_armos",
     "dies_by_sword": false,
@@ -48,12 +48,12 @@
     "soul_exempt": false
   },
   "Enemy_Amos_AlwaysRespawn": {
-    "name": "Amos (Respawns)",
+    "name": "Armos (Respawns)",
     "rank": 4,
     "source": "vanilla",
     "type": "ordinary",
     "base": null,
-    "family": "Amos",
+    "family": "Armos",
     "soul": "Armos",
     "can_kill": null,
     "dies_by_sword": null,
@@ -91,11 +91,11 @@
     "soul_exempt": false
   },
   "Enemy_Amos_Dictionary": {
-    "name": "Amos",
+    "name": "Armos",
     "source": "vanilla",
     "type": "ordinary",
     "base": null,
-    "family": "Amos",
+    "family": "Armos",
     "soul": null,
     "can_kill": null,
     "dies_by_sword": null,
@@ -126,11 +126,11 @@
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
   },
   "Enemy_Amos_Dictionary_Undefeated": {
-    "name": "Amos",
+    "name": "Armos",
     "source": "vanilla",
     "type": "ordinary",
     "base": null,
-    "family": "Amos",
+    "family": "Armos",
     "soul": null,
     "can_kill": null,
     "dies_by_sword": null,
