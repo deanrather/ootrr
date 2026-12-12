@@ -59,7 +59,7 @@ pub fn spawn_slots(kind: &str) -> usize {
         _ => 1,
     }
 }
-pub const PLACE_KEYS: &[&str] = &["BottomOfTheWell", "CustomPerceptionRange", "SpJumpOut", "ApperMinHeightLimit", "Territory"];
+pub const PLACE_KEYS: &[&str] = &["BottomOfTheWell", "CustomPerceptionRange", "SpJumpOut", "ApperMinHeightLimit", "Territory", "IsCreateOnSurface"];
 pub const LINK_KEYS: &[&str] = &["Links", "Rails", "Name", "Presence"];
 pub const LINKED: &str = "copied from an enemy that has links to other actors, without those links";
 pub const NOTE: &str = "Enemy randomizer: one plan per seed changes the kind of the enemies that can change, each only where its kind fits. The item logic asks for what kills the new kinds in every room whose door or chest waits on them. Experimental.";
@@ -962,6 +962,13 @@ fn dead_hand_links(acts: &[Nd], bh: u64) -> Vec<u64> {
 }
 
 fn drop_chair_refs(root: &mut Nd, chairs: &[u64]) {
+    if let Some(Nd::Arr(acts)) = root.get_mut("Actors") {
+        for a in acts.iter_mut() {
+            if let Some(Nd::Arr(links)) = a.get_mut("Links") {
+                links.retain(|l| !matches!(l.get("Dst"), Some(Nd::U64(h)) if chairs.contains(h)) && !matches!(l.get("Src"), Some(Nd::U64(h)) if chairs.contains(h)));
+            }
+        }
+    }
     for g in enc::GROUPS {
         if let Some(Nd::Arr(groups)) = root.get_mut(g) {
             for grp in groups.iter_mut() {
@@ -2599,5 +2606,10 @@ mod tests {
         }
         let ags: &[Nd] = y.root.get("AiGroups").and_then(|v| v.as_arr()).unwrap();
         assert!(!ags.iter().filter_map(|ag| ag.get("References").and_then(|v| v.as_arr())).any(|rs| rs.iter().any(|r| r.get("Reference") == Some(&Nd::U64(rm11_chair)))), "AiGroups still references rm 11 chair");
+        let keese: &Nd = acts.iter().find(|a| hof(a) == Some(0x6e0f_7c7c_3a15_93c4)).expect("swapped Keese present");
+        let has_surface: bool = matches!(keese.get("Dynamic"), Some(Nd::Map(m)) if m.iter().any(|(k, _)| k == "IsCreateOnSurface"));
+        assert!(!has_surface, "swapped Keese should not inherit IsCreateOnSurface");
+        let has_chair_link: bool = keese.get("Links").and_then(|v| v.as_arr()).is_some_and(|ls| ls.iter().any(|l| l.get("Dst") == Some(&Nd::U64(rm11_chair))));
+        assert!(!has_chair_link, "swapped Keese should not keep BreakTarget link to removed chair");
     }
 }
