@@ -415,7 +415,21 @@ pub fn build_with(base: &[Entry], extra: &[Entry], global: &[Entry], from: &str,
     let dst_pa: String = pa_file(class);
     out.push(Entry { name: dst_pa.clone(), data: patch_perimeter(&find(base, SRC_PA)?.data)? });
     let mut comps: Vec<(&str, String)> = vec![(REF, format!("?{dst_perc}")), (PA_REF, format!("?{dst_pa}"))];
-    if class == BLUE {
+    if class == WHITE {
+        let dst_bub: String = bubble_file(class);
+        out.push(Entry { name: dst_bub.clone(), data: patch_bubble_param(&find(base, &bubble_file(from))?.data)? });
+        let dst_com: String = common_file(class);
+        out.push(Entry { name: dst_com.clone(), data: patch_common(&find(base, &common_file(from))?.data)? });
+        let dst_gpt: String = gpt_file(class);
+        out.push(Entry {
+            name: dst_gpt.clone(),
+            data: patch_gpt(
+                &find(base, &gpt_file(from))?.data,
+                &[("BubbleBaseParam", format!("?{dst_bub}")), ("EnemyCommonParam", format!("?{dst_com}"))],
+            )?,
+        });
+        comps.push((GPT_REF, format!("?{dst_gpt}")));
+    } else if class == BLUE {
         let dst_bub: String = bubble_file(class);
         out.push(Entry { name: dst_bub.clone(), data: patch_bubble_param(&find(base, SRC_BASE_BUBBLE)?.data)? });
         let dst_gpt: String = gpt_file(class);
@@ -531,7 +545,11 @@ pub fn stage(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, cla
         let src_perc: String = if *c == BLUE { SRC_PERC_BASE.to_string() } else { pk::perception_file(from) };
         m.sizes.push(sized_copy(rst, &out_es, &near, &pk::perception_file(c), &src_perc)?);
         m.sizes.push(sized_copy(rst, &out_es, &near, &pa_file(c), SRC_PA)?);
-        if *c == BLUE {
+        if *c == WHITE {
+            m.sizes.push(sized_copy(rst, &out_es, &near, &bubble_file(c), &bubble_file(from))?);
+            m.sizes.push(sized_copy(rst, &out_es, &near, &common_file(c), &common_file(from))?);
+            m.sizes.push(sized_copy(rst, &out_es, &near, &gpt_file(c), &gpt_file(from))?);
+        } else if *c == BLUE {
             m.sizes.push(sized_copy(rst, &out_es, &near, &bubble_file(c), SRC_BASE_BUBBLE)?);
             m.sizes.push(sized_copy(rst, &out_es, &near, &gpt_file(c), &gpt_file(from))?);
         } else if *c == GREEN_BIG {
@@ -617,6 +635,16 @@ mod tests {
         assert_eq!(w_by.root.get("CustomSightParam").and_then(|n| n.get("Sub")).and_then(|n| n.get("DiscoverHorizontalRange")), Some(&Nd::F32(SUB_DISCOVER_RANGE)));
         assert_eq!(w_by.root.get("CustomSightParam").and_then(|n| n.get("Sub")).and_then(|n| n.get("DiscoverVerticalCloseRangeMin")), Some(&Nd::F32(VERT_CLOSE_MIN)));
         assert_eq!(w_by.root.get("IntuitionParam").and_then(|n| n.get("Range")), Some(&Nd::F32(INTUITION_RANGE)));
+        let w_bub: By = By::parse(&w_es.iter().find(|e| e.name == bubble_file(WHITE)).unwrap().data).unwrap();
+        assert_eq!(w_bub.root.get("BubbleType"), Some(&Nd::U32(514_191_206)));
+        assert_eq!(w_bub.root.get("FloatHeight"), Some(&Nd::F32(FLOAT_HEIGHT)));
+        assert_eq!(w_bub.root.get("WanderApproachDistance"), Some(&Nd::F32(APPROACH_DIST)));
+        let w_com: By = By::parse(&w_es.iter().find(|e| e.name == common_file(WHITE)).unwrap().data).unwrap();
+        assert_eq!(w_com.root.get("SelectIdleBrainVerbDefault"), Some(&Nd::U32(WANDER_VERB as u32)));
+        assert_eq!(w_com.root.get("IsEnableOutRoomHomePos"), Some(&Nd::Bool(true)));
+        let w_gpt: By = By::parse(&w_es.iter().find(|e| e.name == gpt_file(WHITE)).unwrap().data).unwrap();
+        assert_eq!(w_gpt.root.get("Components").and_then(|n| n.get("BubbleBaseParam")), Some(&Nd::Str(format!("?{}", bubble_file(WHITE)))));
+        assert_eq!(w_gpt.root.get("Components").and_then(|n| n.get("EnemyCommonParam")), Some(&Nd::Str(format!("?{}", common_file(WHITE)))));
 
         let g_out: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(GREEN_BIG)).unwrap();
         let g_es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&g_out.z).unwrap()).unwrap();
