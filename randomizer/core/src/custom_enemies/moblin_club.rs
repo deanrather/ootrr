@@ -18,6 +18,7 @@ pub const KIND: &str = CLASS;
 pub const ACTION_ROOT: &str = "AI/Enemy_Moblin_Club.action.root.ainb";
 pub const LAND_BATTLE: &str = "AI/Enemy_Moblin_Club_LandBattle.actionseq.root.ainb";
 pub const BASIC_ATTACK: &str = "AI/MoblinClub.action.basicattack.module.ainb";
+pub const VANILLA_BASIC_ELS: usize = 90;
 pub const SIGHT: &str = "Component/PerceptionReceiverParam/Enemy_Moblin_Club.game__component__PerceptionReceiverParam.bgyml";
 pub const REF: &str = "PerceptionReceiverRef";
 pub const SIGHT_KEY: &str = "SightParam";
@@ -149,7 +150,7 @@ pub fn patch_basic_attack(raw: &[u8]) -> Res<Vec<u8>> {
     let [set_home] = sets.as_slice() else {
         return Err(E::Format("club moblin: basicattack does not hold a single HomeForwardDir setter"));
     };
-    let loops: Vec<usize> = (0..a.els.len()).filter(|&i| a.prop_bool(i, IS_LOOP) == Some(true)).collect();
+    let loops: Vec<usize> = (0..a.els.len().min(VANILLA_BASIC_ELS)).filter(|&i| a.prop_bool(i, IS_LOOP) == Some(true)).collect();
     let has_fwd: bool = !a.find_els(FWD_QUERY).is_empty();
     let once_off: bool = a.prop_bool(*set_home, EXEC_ONCE) == Some(false);
     if has_fwd && once_off && loops.is_empty() {
@@ -286,6 +287,7 @@ pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::difficulty::{feint as ft, hook as hk};
     use crate::romfs::Romfs as Rf;
 
     fn game() -> Option<Rf> {
@@ -387,5 +389,39 @@ mod tests {
             }
         }
         assert_eq!(audited, 10);
+    }
+
+    #[test]
+    fn the_club_moblin_clone_keeps_the_feint_sway_loop() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let raw_pack: Vec<u8> = rf.read_zs(&pk::pack_of(BASE)).unwrap();
+        let mut base: Vec<Entry> = crate::sarc::parse(&raw_pack).unwrap();
+        let t: &ft::Target = &ft::TARGETS[9];
+        assert_eq!(t.graph, BASIC_ATTACK);
+        assert_eq!(t.shape.els, VANILLA_BASIC_ELS);
+        let ba: &mut Entry = base.iter_mut().find(|e| e.name == BASIC_ATTACK).unwrap();
+        ba.data = ft::patch(&ba.data, &t.shape, 0.5, ft::react_chance(), ft::Hold::Sway, t.kind).unwrap();
+        let feinted: Ainb = Ainb::parse(&ba.data).unwrap();
+        let sway: Vec<usize> = (VANILLA_BASIC_ELS..feinted.els.len()).filter(|&i| feinted.prop_bool(i, IS_LOOP) == Some(true)).collect();
+        assert_eq!(sway.len(), 1);
+
+        let built: Vec<Entry> = build(&base, BASE, CLASS).unwrap();
+        let ba_bytes: &[u8] = &built.iter().find(|e| e.name == BASIC_ATTACK).unwrap().data;
+        let ba1: Ainb = Ainb::parse(ba_bytes).unwrap();
+        assert!(ft::taken(&ba1));
+        assert_eq!(ba1.prop_bool(56, IS_LOOP), Some(false));
+        for i in &sway {
+            assert_eq!(ba1.prop_bool(*i, IS_LOOP), Some(true));
+        }
+        let slam: usize = ba1.params[ft::CLUB_SEQUENCE].group(2)[ft::CLUB_SLAM].a as usize;
+        assert_eq!(ba1.el_type(slam), hk::SWITCH);
+        assert_eq!(patch_basic_attack(ba_bytes).unwrap(), ba_bytes);
+        for e in built.iter().filter(|e| e.name.ends_with(".ainb")) {
+            let a: Ainb = Ainb::parse(&e.data).unwrap();
+            assert!(audit(&a).is_empty(), "{}: {:?}", e.name, audit(&a));
+            assert_eq!(a.write().unwrap(), e.data, "round-trip mismatch: {}", e.name);
+        }
     }
 }
