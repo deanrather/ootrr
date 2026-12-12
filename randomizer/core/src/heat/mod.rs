@@ -5,6 +5,7 @@ pub mod calc;
 pub mod qr;
 pub mod score;
 pub mod state;
+pub mod ui;
 
 pub const NUM: u16 = 770;
 pub const SETTING: &str = "heat_mode";
