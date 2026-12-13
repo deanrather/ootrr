@@ -1,4 +1,5 @@
 mod audit;
+pub mod bars;
 pub mod build;
 pub mod graft;
 mod grow;
@@ -26,6 +27,7 @@ pub use view::Input;
 pub const VERSION: u32 = 0x408;
 pub const HDR: usize = 0x74;
 pub const EL: usize = 0x3c;
+pub const TITLE_AT: usize = 0x08;
 pub const ATT_HDR: usize = 16;
 pub const ATT_BLK: usize = 100;
 const ATT_ENDS: [usize; 6] = [56, 64, 72, 80, 88, 96];
@@ -77,6 +79,15 @@ fn put(out: &mut [u8], o: usize, v: usize) {
 
 fn hdr32(h: &[u8; HDR], o: usize) -> usize {
     u32::from_le_bytes([h[o], h[o + 1], h[o + 2], h[o + 3]]) as usize
+}
+
+pub fn title(a: &Ainb) -> Option<&str> {
+    a.pool.get(hdr32(&a.hdr, TITLE_AT) as u32)
+}
+
+pub fn retitle(a: &mut Ainb, name: &str) {
+    let o: u32 = a.pool.add(name);
+    put(&mut a.hdr, TITLE_AT, o as usize);
 }
 
 /// The transition section (and the sections the header names at 0x38 and 0x50; when they share
@@ -557,5 +568,17 @@ pub(crate) mod tests {
         assert_eq!(p.get(b), Some("beta"));
         assert_eq!(p.find("gamma"), None);
         assert_eq!(p.add(""), p.b.len() as u32 - 1);
+    }
+
+    #[test]
+    fn retitle_updates_header_title_and_round_trips() {
+        let mut a: Ainb = synth();
+        assert_eq!(title(&a), Some("synthetic"));
+        retitle(&mut a, "renamed.module");
+        assert_eq!(title(&a), Some("renamed.module"));
+        let b: Vec<u8> = a.write().unwrap();
+        let c: Ainb = Ainb::parse(&b).unwrap();
+        assert_eq!(title(&c), Some("renamed.module"));
+        assert_eq!(c.write().unwrap(), b);
     }
 }

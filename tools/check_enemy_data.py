@@ -213,11 +213,11 @@ def insanity_errors(places, kinds, data_dir):
 
 SOULS = frozenset("""Anubis Armos Beamos Biri Bubble Dark_Link Dead_Hand Deku_Baba Dinolfos Dodongo Flare_Dancer Floormaster Freezard
 Gerudo Gohma_Larvae Guay Iron_Knuckle Keese Leever Like_Like Lizalfos Moblin Octorok Peahat Poe ReDead Shabom Shell_Blade
-Skull_Kid Skulltula Spike Stalfos Stinger Tailpasaran Tektite Torch_Slug Wallmaster Wolfos""".split())
+Skull_Kid Skulltula Spike Stalchild Stalfos Stinger Tailpasaran Tektite Torch_Slug Wallmaster Wolfos""".split())
 
 
 def soul_errors(kinds, places=None):
-    """Enemy Souls: a soul is one of the 38; one can_kill family has one soul; a custom kind has its base's soul;
+    """Enemy Souls: a soul is one of the 39; one can_kill family has one soul; a custom kind has its base's soul;
     a placeable kind is not soul_exempt; soul_exempt (on a kind or a placement) says why."""
     out = []
     family = {}
@@ -229,8 +229,8 @@ def soul_errors(kinds, places=None):
             out.append("enemy_kinds.json %s: soul %s is not one of the %d souls" % (k, s, len(SOULS)))
         if v.get("can_kill") and v.get("soul_exempt") is not True:
             family.setdefault(v["can_kill"], {}).setdefault(s if s is not None else "null", []).append(k)
-        if v.get("can_be_placed") is True and v.get("soul_exempt") is True:
-            out.append("enemy_kinds.json %s: can_be_placed is true while soul_exempt is true" % k)
+        if v.get("can_be_hand_placed") is True and v.get("soul_exempt") is True:
+            out.append("enemy_kinds.json %s: can_be_hand_placed is true while soul_exempt is true" % k)
         b = kinds.get(v.get("base")) if v.get("source") == "custom" else None
         if isinstance(b, dict) and b.get("soul") != s:
             out.append("enemy_kinds.json %s: soul %s is not its base %s's soul %s" % (k, s, v["base"], b.get("soul")))
@@ -279,15 +279,19 @@ def main():
                     errors.append("enemy_kinds.json %s: needs a clear_radius below its body's radius %s" % (k, body.get("radius")))
                 if need.get("headroom") is not None and need["headroom"] + 1e-6 < tall:
                     errors.append("enemy_kinds.json %s: needs a headroom below its body's height and rise %.3f" % (k, tall))
-            can = v.get("can_be_placed") if isinstance(v, dict) else None
-            if can is True:
+            rand = v.get("can_be_randomly_placed") if isinstance(v, dict) else None
+            hand = v.get("can_be_hand_placed") if isinstance(v, dict) else None
+            if rand is True and hand is not True:
+                errors.append("enemy_kinds.json %s: can_be_randomly_placed is true but can_be_hand_placed is not true" % k)
+            if rand is True:
                 needs = v.get("needs") or {}
                 if not v.get("anchors") or needs.get("clear_radius") is None or needs.get("headroom") is None:
-                    errors.append("enemy_kinds.json %s: can be placed but has no anchors or needs, so it fits nowhere" % k)
-            if can is False and not str(v.get("cannot_be_placed_reason") or "").strip():
-                errors.append("enemy_kinds.json %s: cannot be placed with no reason" % k)
-        drawn = [k for k, v in kinds.items() if isinstance(v, dict) and v.get("can_be_placed") is True]
-        print("can_be_placed: %d of %d kinds may be drawn" % (len(drawn), len(kinds)))
+                    errors.append("enemy_kinds.json %s: can be randomly placed but has no anchors or needs, so it fits nowhere" % k)
+            if hand is False and not str(v.get("cannot_be_placed_reason") or "").strip():
+                errors.append("enemy_kinds.json %s: cannot be hand-placed with no reason" % k)
+        drawn = [k for k, v in kinds.items() if isinstance(v, dict) and v.get("can_be_randomly_placed") is True]
+        hand_ok = [k for k, v in kinds.items() if isinstance(v, dict) and v.get("can_be_hand_placed") is True]
+        print("can_be_randomly_placed: %d, can_be_hand_placed: %d of %d kinds" % (len(drawn), len(hand_ok), len(kinds)))
         errors.extend(soul_errors(kinds, places))
     ids = set()
     regions = None
@@ -323,10 +327,29 @@ def main():
         nothing = sum(1 for o in opens if isinstance(o, dict) and not any(o.get(f) for f in ("locations", "exits", "entries")))
         print("gates: %d not traced (opens null), %d traced as guarding nothing, %d name what they open" % (untraced, nothing, len(opens) - untraced - nothing))
     if gates is not None and places is not None:
+        by_id = {p.get("id"): p for p in places if isinstance(p, dict)}
         for g, v in gates.items():
-            for w in (v.get("watches") or []) if isinstance(v, dict) else []:
+            if not isinstance(v, dict):
+                continue
+            for w in v.get("watches") or []:
                 if w.get("placement") not in ids:
                     errors.append("gates.json %s: watches placement %s, not in enemy_placements.json" % (g, w.get("placement")))
+            if g.startswith("extra/gate_") and isinstance(v.get("barrier"), dict):
+                b = v["barrier"]
+                gk = b.get("guard_kind")
+                mk = b.get("more_kind")
+                if gk is None and b.get("spot") is None:
+                    errors.append("gates.json %s: guard_kind is null and barrier.spot is missing" % g)
+                for j, w in enumerate(v.get("watches") or []):
+                    pid = w.get("placement") or ""
+                    if gk is None:
+                        if pid.startswith("extra/gate/"):
+                            errors.append("gates.json %s: guard_kind is null but watches synthetic placement %s" % (g, pid))
+                    elif pid.startswith("extra/gate/"):
+                        want = gk if (j == 0 or not mk) else mk
+                        p = by_id.get(pid)
+                        if p is not None and p.get("kind") != want:
+                            errors.append("gates.json %s: watched %s has kind %s, expected %s from barrier" % (g, pid, p.get("kind"), want))
     if kinds is not None and places is not None:
         misfits = self_fit(kinds, places)
         for m in misfits if "--fit" in sys.argv else []:

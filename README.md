@@ -63,11 +63,15 @@ Anything else: ask on the [Discord](https://discord.gg/jJ5V3NA2GM).
 ```
 cargo build --profile ci          # a fast multi-threaded build
 target/ci/ootrr serve             # the app's web page
-cargo test --workspace            # the tests
+cargo test                        # the randomizer tests
 ootrr help                        # every command-line tool
 ```
 
 Read `CONTRIBUTING.md` before you change settings. Releases are built by `.github/workflows/release.yml` when a version tag is pushed, and the web builds by `.github/workflows/pages.yml`.
+
+## DevTools for developers
+
+`cargo run --release -p ootrr-devtools -- <your game folder>` opens the unified OOTRR DevTools studio in the browser (**Map**, **Graph**, **Data**, **Logic**, and **Settings**). It is not included in player release packages and is tested separately with `cargo test -p ootrr-devtools`. See [devtools/README.md](devtools/README.md).
 
 ## License
 

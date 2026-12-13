@@ -30,7 +30,7 @@
           "additionalProperties": false,
           "required": ["offers", "floor_drop", "water_depth", "nearest_open", "has_voids", "offers_from", "water_near"],
           "properties": {
-            "water_near": { "type": ["boolean", "null"], "description": "true: a placement whose offers hold water, of the same map and room, stands within 10 m (flat distance), this one included." },
+            "water_near": { "type": ["boolean", "null"], "description": "true: a map water volume stands within 10 m of the spot, or the spot itself offers water." },
             "has_voids": { "type": ["boolean", "null"], "description": "true: the 3 m region round the spot, or its room, holds a gap with no floor; null: not measured." },
             "offers_from": { "enum": ["region", "region, water from the kind", "point"], "description": "How the spot's offers were measured." },
             "offers": {

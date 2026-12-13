@@ -14,10 +14,10 @@ Thanks for helping. OOTRR is a randomizer for the Ocarina of Time Switch 2 remak
 
 ```
 cargo build --release
-cargo test --workspace
+cargo test
 ```
 
-`cargo test` builds with the `test` profile: our code at opt level 1, the dependencies at opt level 3, and line numbers as the only debug information, so the slow seed and game file tests run several times faster than plain debug and a rebuild stays quick. CI runs `cargo test --workspace --profile ci`, a release build without LTO. Avoid `cargo test --release`, it compiles with LTO and one codegen unit and takes minutes before the first test runs.
+`cargo test` builds with the `test` profile: our code at opt level 1, the dependencies at opt level 3, and line numbers as the only debug information, so the slow seed and game file tests run several times faster than plain debug and a rebuild stays quick. CI runs `cargo test --profile ci`, a release build without LTO. Use `cargo test -p ootrr-devtools` for DevTools. Avoid `cargo test --release`, it compiles with LTO and one codegen unit and takes minutes before the first test runs.
 
 Seed pins live in `data/pins/*.json`, one file per pin test (`old_seeds`, `rewards_off_and_stones`, `beehives`, `story_chest_upgrades`). A change that moves the item pool moves them. When that is intended, run the pin tests with `OOTRR_UPDATE_PINS=1` set, check that only the pins you expected changed, and commit the json. Two branches that both move a pin conflict only in that file: take either side and run the update again after the merge.
 
@@ -56,7 +56,7 @@ Never run `ootrr` with no arguments. It starts the local web server and may open
 
 Enemy randomizer (`enemy_randomizer`), extra enemies (`more_enemies`), and custom enemy gates (`enemy_gates`) all read the same three files in `data/`, validated against `data/schemas/*.schema.json` by `all_data_files_with_schemas_match_their_json_schemas` and `python tools/check_enemy_data.py`:
 
-- **`data/enemy_kinds.json`** defines every enemy kind: whether it can be placed (`can_be_placed`, with `cannot_be_placed_reason` when false), its `anchors` (`floor`, `wall`, `ceiling`, `air`, `water_surface`, `underwater`), space `needs` (`clear_radius`, `headroom`), `enters_voids` / `enters_water`, `max_per_room`, rank weights (`data/enemy_mode_weights.json`), and its logic kill helper (`can_kill`).
+- **`data/enemy_kinds.json`** defines every enemy kind: whether it can be drawn into the random pool (`can_be_randomly_placed`) or placed by hand/plando (`can_be_hand_placed`, with `cannot_be_placed_reason` when false), its `anchors` (`floor`, `wall`, `ceiling`, `air`, `water_surface`, `underwater`), space `needs` (`clear_radius`, `headroom`), `enters_voids` / `enters_water`, `max_per_room`, rank weights (`data/enemy_mode_weights.json`), and its logic kill helper (`can_kill`).
 - **`data/enemy_placements.json`** lists both vanilla enemy spots (`source: "vanilla"`) and added spots (`source: "extra"`). Toggle `can_be_swapped` (with `cannot_be_swapped_reason` when false) to control whether a spot can be randomized, and `spot` to control what fits there.
 - **`data/gates.json`** maps each kill-room or custom gate to the placements it watches and the exact logic locations/exits it `opens` (`null` until traced). Only gates with `guards_can_be_swapped: true` and traced `opens` have their guards randomized, and `randomizer/core/src/slice/enemy_rules.rs` automatically adds each chosen guard's `can_kill` helper to those logic rules so a seed cannot soft-lock.
 
@@ -64,7 +64,7 @@ Common edits:
 
 - **Tweaking placement rules:** Edit `enemy_kinds.json` or `enemy_placements.json` and run `check_enemy_data.py` plus `cargo test -p ootrr-core --lib -- enemy_rando::data enemy_rando::plan`.
 - **Adding a custom (non-vanilla) enemy kind:** Name it `Enemy_C_<CamelCase>` (keeping the `Enemy_` prefix), add an entry to `enemy_kinds.json` with `source: "custom"`, `base: "<vanilla_kind>"`, and a `can_kill` helper from `data/logic/`. Build its cloned pack in `randomizer/core/src/custom_enemies/<name>.rs` using `custom_enemies/pack.rs`, and wire it into `custom_enemies/mod.rs` (vanilla actor packs are never modified in-place).
-- **Managing extra enemies (`more_enemies`):** Extra placements live in `enemy_placements.json` with `source: "extra"` and `setting: "more_enemies"`. Set `always: true` for guaranteed encounters (scaled pool spots use `always: false`). Special wiring (such as Dead Hand's hands, Mad Scrub's leaf, or the Zora's Domain ambush) is attached by setting `behavior` to a hook name handled in `enemy_rando::write::write_extras`. To regenerate the walk-mesh pool from game files, run `ootrr gen-extra-enemies <romfs> <out.json>` (`randomizer/cli/src/extra_enemies_cmd.rs`).
+- **Managing extra enemies (`more_enemies`):** Curated placements live in `data/enemy_placements.json` with `source: "extra"` and `setting: "more_enemies"` (set `always: true` for guaranteed encounters and `behavior` for special wiring handled in `enemy_rando::write::write_extras`). Pre-baked extra-enemy fills live in `data/enemy_extras/{0..9}.tsv.zs`, generated with `ootrr gen-extra-enemies` or authored in DevTools / Enemy Manager.
 - **Adding or managing custom enemy gates (`enemy_gates`):** Gate barrier geometry lives in `randomizer/core/src/difficulty/gates.rs`, while each gate's logic entry (`extra/gate_<id>`) and guard spots (`extra/gate/<id>/<index>`) live in `data/gates.json` and `data/enemy_placements.json` with `source: "extra"` and `setting: "enemy_gates"`. Trace `opens` and flip `guards_can_be_swapped: true` to let Enemy Randomizer swap that gate's guards safely under logic.
 
 ## Code style

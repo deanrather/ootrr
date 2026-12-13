@@ -355,7 +355,11 @@ pub fn plan_picks(p: &Plan, seed: &str, enemies: &[ep::Entry]) -> Res<Vec<EP>> {
         Vec::new()
     };
     let gate: Vec<EP> = crate::difficulty::gate_picks(&p.difficulty, seed, &picks)?;
-    picks.extend(gate);
+    for g in gate {
+        if !picks.iter().any(|x| x.id == g.id) {
+            picks.push(g);
+        }
+    }
     Ok(picks)
 }
 
@@ -366,13 +370,14 @@ pub fn world_for(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &
         return Ok((w, Vec::new()));
     }
     let picks: Vec<EP> = plan_picks(p, seed, enemies)?;
+    let active_gates: Vec<u8> = p.difficulty.gate_list().into_iter().map(|g| g.id).collect();
     let mut over: Vec<(&str, &str)> = p.logic();
     if !over.contains(&(crate::enemy_rando::kill_gen::KEY, crate::enemy_rando::kill_gen::ON)) {
         over.push((crate::enemy_rando::kill_gen::KEY, crate::enemy_rando::kill_gen::ON));
     }
     let mut s: crate::world::Spec = crate::slice::logic::world_spec(d, &over, lay, &priced)?;
     let ed: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data()?;
-    crate::slice::enemy_rules::patch_mode(&mut s, &picks, ed, p.enemy_souls_mode)?;
+    crate::slice::enemy_rules::patch_mode_for(&mut s, &picks, Some(&active_gates), ed, p.enemy_souls_mode)?;
     if p.difficulty.insanity != crate::slice::support::Mode::Off {
         let probe: World = crate::slice::logic::world_from(s.clone())?;
         let mut left: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
@@ -452,7 +457,8 @@ pub fn shuffled_with(d: &Data, p: &mut Plan, lay: Option<&crate::shops::Layout>,
     let (mut w, picks): (World, Vec<EP>) = world_for(d, p, lay, seed, enemies)?;
     let ed: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data()?;
     if !picks.is_empty() || p.enemy_souls {
-        p.notes.push(crate::slice::enemy_rules::summary_with(&picks, &crate::slice::enemy_rules::terms_mode(&picks, ed, p.enemy_souls_mode)?, p.enemy_souls));
+        let active_gates: Vec<u8> = p.difficulty.gate_list().into_iter().map(|g| g.id).collect();
+        p.notes.push(crate::slice::enemy_rules::summary_with(&picks, &crate::slice::enemy_rules::terms_mode_for(&picks, Some(&active_gates), ed, p.enemy_souls_mode)?, p.enemy_souls));
     }
     p.notes.extend(crate::enemy_insanity::spoiler::notes(ed, &w, p.difficulty.insanity));
     let mut named: Vec<String> = Vec::with_capacity(p.excluded.len());

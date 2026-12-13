@@ -400,11 +400,26 @@ mod tests {
             }
             *aigs = keep;
         }
-        if hashes.is_empty() {
-            return now.clone();
-        }
         if let Some(acts) = r.get_mut("Actors").and_then(Nd::as_arr_mut) {
-            acts.retain(|a| hof(a).is_none_or(|h| !hashes.contains(&h)));
+            if !hashes.is_empty() {
+                acts.retain(|a| hof(a).is_none_or(|h| !hashes.contains(&h)));
+            }
+            if let Some(was_acts) = was.root.get("Actors").and_then(Nd::as_arr) {
+                for a in acts.iter_mut() {
+                    let (Some(h), Some(cur)) = (hof(a), a.get("Gyaml").and_then(Nd::as_str)) else {
+                        continue;
+                    };
+                    let Some(sb) = crate::difficulty::gates::SOUL_BARRIERS.iter().find(|b| b.name == cur) else {
+                        continue;
+                    };
+                    if was_acts.iter().any(|w| hof(w) == Some(h) && w.get("Gyaml").and_then(Nd::as_str) == Some(sb.base)) {
+                        a.set("Gyaml", Nd::Str(sb.base.to_string()));
+                    }
+                }
+            }
+        }
+        if hashes.is_empty() {
+            return By { root: r, version: now.version, big: now.big };
         }
         for key in ["SimultaneousGroups", "FarDeleteGroups"] {
             if let Some(arr) = r.get_mut(key).and_then(Nd::as_arr_mut) {
@@ -625,7 +640,7 @@ mod tests {
         assert!(off.iter().all(|n| !n.contains("souls, enemies held back per soul") && !n.starts_with("Enemy souls: ")), "{off:?}");
         let mut on: Vec<String> = Vec::new();
         dm::stage_planned(&mut rf, &o, &none, "note", &[], &mut on, &mut false, true).unwrap();
-        let hits: Vec<&String> = on.iter().filter(|n| n.contains("38 souls, enemies held back per soul: ")).collect();
+        let hits: Vec<&String> = on.iter().filter(|n| n.contains("39 souls, enemies held back per soul: ")).collect();
         assert_eq!(hits.len(), 1, "{on:?}");
         let rows: Vec<Row> = bound(d, true, &[], &[]);
         let want: String = format!("gates that need two or more souls: {};", crate::difficulty::enemy_bound::multi(d, &rows));
@@ -641,7 +656,7 @@ mod tests {
             return false;
         };
         let g: &str = crate::difficulty::extras::gyaml(a);
-        if ad.behavior.as_deref() == Some("dead_hand_hands") {
+        if ad.behavior.as_deref() == Some("dead_hand_hands") || crate::enemy_rando::write::origin(&ad.kind) == enc::HAND {
             return (g == enc::HAND || g == enc::FINGERS) && (p[0] - at[0]).hypot(p[2] - at[2]) <= enc::RING * 1.01 && (p[1] - at[1]).abs() < 0.01;
         }
         g == ad.kind && p == at
@@ -663,7 +678,7 @@ mod tests {
         let op: BS<&str> = off.iter().map(|x| x.path.as_str()).collect();
         let np: BS<&str> = on.iter().map(|x| x.path.as_str()).filter(|p| *p != LIST).collect();
         assert!(op.is_subset(&np), "every file the setting off writes is still written");
-        for x in on.iter().filter(|x| !x.path.ends_with(EXT) && x.path != LIST && x.path != crate::difficulty::enemy_seals::SOUL_CHECK_PACK && !x.path.starts_with("Logic/") && !x.path.starts_with("Event/EventFlow/Ootrr_SoulSeal_") && !x.path.starts_with("RSDB/") && !x.path.starts_with("Mals/")) {
+        for x in on.iter().filter(|x| !x.path.ends_with(EXT) && x.path != LIST && x.path != crate::difficulty::enemy_seals::SOUL_CHECK_PACK && crate::difficulty::gates::pack_peer(&x.path).is_none() && !x.path.starts_with("Logic/") && !x.path.starts_with("Event/EventFlow/Ootrr_SoulSeal_") && !x.path.starts_with("RSDB/") && !x.path.starts_with("Mals/")) {
             let y: &Ot = off.iter().find(|y| y.path == x.path).unwrap();
             assert!(x.z == y.z, "{}: not a map file, changed", x.path);
         }
@@ -672,7 +687,7 @@ mod tests {
             assert!(actors(&y).iter().all(|a| a.get(KEY).and_then(|p| p.get(KEYS[0])).and_then(Nd::as_str).is_none_or(|f| !f.starts_with(FP))), "{}: a soul with the setting off", x.path);
         }
         let picks: Vec<Pick> = if mix.on() { dm::picks(&o, seed, &[]).unwrap() } else { Vec::new() };
-        let adds: Vec<Add> = if extra > 0 { plan::extras(seed, mix, extra, d, &picks, &[]).unwrap() } else { Vec::new() };
+        let adds: Vec<Add> = if extra > 0 { plan::extras(seed, mix, extra, d).unwrap() } else { Vec::new() };
         let rows: Vec<Row> = bound(d, true, &picks, &adds);
         let c: Ct = counts(&rows);
         let mut souls: Map<String, Map<u64, String>> = vanilla_souls(&rf, d, &rows);

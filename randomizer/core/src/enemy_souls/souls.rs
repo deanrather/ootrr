@@ -8,7 +8,7 @@ const fn soul(tag: &'static str, name: &'static str, item: &'static str, flag: &
     Bo { tag, name, item, event: "", table: TABLE, flag, text, module: "", call: "", gates: &[], dict, poses: Ps, below: 0.0 }
 }
 
-pub const SOULS: [Bo; 38] = [
+pub const SOULS: [Bo; 39] = [
     soul("EAnubis", "Anubis", "Anubis Soul", "Ootrr_EnemySoul_Anubis", "You found the soul of the Anubis. Anubis now appear.", "Enemy_Anubis_Dictionary"),
     soul("EArmos", "Armos", "Armos Soul", "Ootrr_EnemySoul_Armos", "You found the soul of the Armos. Armos now appear.", "Enemy_Amos_Dictionary"),
     soul("EBeamos", "Beamos", "Beamos Soul", "Ootrr_EnemySoul_Beamos", "You found the soul of the Beamos. Beamos now appear.", "Enemy_Beamos_Dictionary"),
@@ -40,6 +40,7 @@ pub const SOULS: [Bo; 38] = [
     soul("ESkullKid", "Skull Kid", "Skull Kid Soul", "Ootrr_EnemySoul_Skull_Kid", "You found the soul of the Skull Kid. Skull Kids now appear.", "Enemy_SkullKid_Dictionary"),
     soul("ESkultula", "Skulltula", "Skulltula Soul", "Ootrr_EnemySoul_Skulltula", "You found the soul of the Skulltula. Skulltulas now appear.", "Enemy_Skulltula_Dictionary"),
     soul("ESpike", "Spike", "Spike Soul", "Ootrr_EnemySoul_Spike", "You found the soul of the Spike. Spikes now appear.", "Enemy_Spike_Dictionary"),
+    soul("EStalchld", "Stalchild", "Stalchild Soul", "Ootrr_EnemySoul_Stalchild", "You found the soul of the Stalchild. Stalchildren now appear.", "Enemy_Stalchild_Dictionary"),
     soul("EStalfos", "Stalfos", "Stalfos Soul", "Ootrr_EnemySoul_Stalfos", "You found the soul of the Stalfos. Stalfos now appear.", "Enemy_Stalfos_Dictionary"),
     soul("EStinger", "Stinger", "Stinger Soul", "Ootrr_EnemySoul_Stinger", "You found the soul of the Stinger. Stingers now appear.", "Enemy_Stinger_Dictionary"),
     soul("ETailpas", "Tailpasaran", "Tailpasaran Soul", "Ootrr_EnemySoul_Tailpasaran", "You found the soul of the Tailpasaran. Tailpasarans now appear.", "Enemy_Tailpasaran_Dictionary"),
@@ -237,10 +238,10 @@ mod tests {
     use crate::slice::data::Data as Da;
 
     #[test]
-    fn enemy_souls_are_the_38_souls_of_the_enemy_data_with_their_own_items_flags_and_texts() {
+    fn enemy_souls_are_the_39_souls_of_the_enemy_data_with_their_own_items_flags_and_texts() {
         let ed: &Ed = ed_mod::data().unwrap();
         let want: BS<String> = ed.kinds.values().filter(|k| !k.soul_exempt).filter_map(|k| k.soul.clone()).collect();
-        assert_eq!(want.len(), 38, "{want:?}");
+        assert_eq!(want.len(), 39, "{want:?}");
         let got: BS<String> = SOULS.iter().map(|b| b.flag.strip_prefix(FLAG_PREFIX).unwrap().to_string()).collect();
         assert_eq!(got, want);
         let d: Da = Da::load().unwrap();
@@ -283,7 +284,7 @@ mod tests {
         assert_eq!(of_item("Lizalfos Soul").unwrap().shown(), "Lizalfos Soul");
         assert_eq!(of_item("Forest Temple Soul").unwrap().shown(), "Forest Temple Soul");
         assert!(!is_item("Queen Gohma Soul") && is_item("Keese Soul") && is_item("Forest Temple Soul"));
-        assert_eq!(flags(true).len(), 38);
+        assert_eq!(flags(true).len(), 39);
         assert_eq!(flags_for(crate::enemy_souls::Mode::Regional).len(), 32);
         assert!(flags(false).is_empty());
     }

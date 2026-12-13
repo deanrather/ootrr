@@ -413,6 +413,7 @@ pub const LEFT_OUT: &[(&str, &[&str])] = &[
             "Skull Kid Soul",
             "Skulltula Soul",
             "Spike Soul",
+            "Stalchild Soul",
             "Stalfos Soul",
             "Stinger Soul",
             "Tailpasaran Soul",

@@ -22,7 +22,7 @@ mod tests {
     }
 
     #[test]
-    fn the_spoiler_and_the_report_of_a_seed_with_souls_show_all_38_and_the_playthrough_lists_only_needed_ones() {
+    fn the_spoiler_and_the_report_of_a_seed_with_souls_show_all_39_and_the_playthrough_lists_only_needed_ones() {
         let d: D = D::load().unwrap();
         let mut needed: usize = 0;
         for n in 0..3 {
@@ -33,7 +33,7 @@ mod tests {
                 let lines: usize = list.lines().filter(|l| l.contains(&format!(": {} (vanilla ", b.item))).count();
                 assert_eq!(lines, 1, "{n}: {} in the placement list", b.item);
             }
-            assert!(g.report.contains("38 enemy souls"), "{}", g.report);
+            assert!(g.report.contains("39 enemy souls"), "{}", g.report);
             let (w, place): (crate::world::World, crate::world::Placement) = crate::slice::starts::rebuild(&d, &g.seed_file).unwrap();
             let sp: crate::spoiler::Spoiler = crate::spoiler::playthrough(&w, &place).unwrap();
             let req: BS<usize> = sp.required.iter().copied().collect();
@@ -54,7 +54,7 @@ mod tests {
                 }
             }
             needed += shown.len();
-            println!("SPOILER seed {n}: 38 souls placed, {} of them in the playthrough", shown.len());
+            println!("SPOILER seed {n}: 39 souls placed, {} of them in the playthrough", shown.len());
         }
         println!("SPOILER souls needed across 3 seeds: {needed}");
     }
@@ -78,7 +78,7 @@ mod tests {
         let seed: SF = SF::parse(&g.seed_file.to_text()).unwrap();
         let said: Vec<String> = candidates(&d, &seed).into_iter().map(|h| h.item).collect();
         let n: usize = SL.iter().filter(|b| said.contains(&format!("the {}", b.shown()))).count();
-        println!("HINTS {n} of 38 souls are hint candidates, {} candidates in all", said.len());
+        println!("HINTS {n} of 39 souls are hint candidates, {} candidates in all", said.len());
         assert!(n >= 30, "{n}");
         assert!(said.iter().any(|t| t == "the Keese Soul") || said.iter().any(|t| t.ends_with(" Soul")));
         assert_eq!(item_text("Lizalfos Soul"), "the Lizalfos Soul");

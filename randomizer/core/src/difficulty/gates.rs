@@ -44,13 +44,31 @@ pub const SOUL_PACK: &str = "Pack/Actor/Obj_EnemyCounter_Soul.pack.zs";
 pub const SOUL_AI: &str = "AI/Obj_EnemyCounter_Soul.root.ainb";
 const COUNTER_AI: &str = "AI/Obj_EnemyCounter_A_01.root.ainb";
 const COUNTER_AI_INFO: &str = "AI/AIInfo/Obj_EnemyCounter_A_01.engine__actor__AIInfo.bgyml";
-const SOUL_AI_INFO: &str = "AI/AIInfo/Obj_EnemyCounter_Soul.engine__actor__AIInfo.bgyml";
+pub const SOUL_AI_INFO: &str = "AI/AIInfo/Obj_EnemyCounter_Soul.engine__actor__AIInfo.bgyml";
+#[cfg(test)]
 const SOUL_PARAM: &str = "Actor/Obj_EnemyCounter_Soul.engine__actor__ActorParam.bgyml";
 const AI_INFO_REF: &str = "AIInfoRef";
 const ROOT_AI_REF: &str = "RootAIRef";
 const SOUL_ROOT_REF: &str = "Work/AI/Root/Obj_EnemyCounter_Soul.root.ain";
 const SOUL_AI_TITLE: &str = "Obj_EnemyCounter_Soul.root";
-const BARRIER_PARENT: &str = "Work/Actor/Obj_EnemyCounter_A_08.engine__actor__ActorParam.gyml";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SoulBarrier {
+    pub base: &'static str,
+    pub name: &'static str,
+    pub base_pack: &'static str,
+    pub soul_pack: &'static str,
+}
+
+pub const SOUL_BARRIERS: &[SoulBarrier] = &[
+    SoulBarrier { base: BARRIER, name: SOUL_BARRIER, base_pack: BARRIER_PACK, soul_pack: SOUL_PACK },
+    SoulBarrier { base: "Obj_EnemyCounter_A_06", name: "Obj_EnemyCounter_Soul_06", base_pack: "Pack/Actor/Obj_EnemyCounter_A_06.pack.zs", soul_pack: "Pack/Actor/Obj_EnemyCounter_Soul_06.pack.zs" },
+    SoulBarrier { base: "Obj_EnemyCounter_A_01", name: "Obj_EnemyCounter_Soul_01", base_pack: "Pack/Actor/Obj_EnemyCounter_A_01.pack.zs", soul_pack: "Pack/Actor/Obj_EnemyCounter_Soul_01.pack.zs" },
+];
+
+pub fn soul_barrier_of(base: &str) -> Option<&'static SoulBarrier> {
+    SOUL_BARRIERS.iter().find(|v| v.base == base)
+}
 pub const WIDTH: f32 = 4.0;
 pub const MARGIN: f32 = 1.5;
 pub const REACH: f32 = 8.0;
@@ -154,7 +172,7 @@ fn build(d: &ed::Data) -> Res<Vec<Gate>> {
         while let Some(p) = d.placement(&format!("extra/gate/{n:02}/{}", spots.len())) {
             spots.push(f3(p.pos));
         }
-        let own: Option<[f32; 3]> = if b.held { b.spot } else { None };
+        let own: Option<[f32; 3]> = if b.held || b.guard_kind.is_none() { b.spot } else { None };
         let (spot, more): (&[f32; 3], &[[f32; 3]]) = match (spots.split_first(), own.as_ref()) {
             (Some((s, m)), _) => (s, m),
             (None, Some(s)) => (s, &[]),
@@ -823,7 +841,7 @@ pub fn stage_with_puts(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &M
     stage_with_souls(rf, have, gates, overrides, false)
 }
 
-fn guard_souls(d: &ed::Data, g: &Gate, found: &Found, mode: crate::enemy_souls::Mode) -> Vec<Option<String>> {
+fn guard_souls(d: &ed::Data, g: &Gate, found: &Found, mode: crate::enemy_souls::Mode, overrides: &Map<String, String>) -> Vec<Option<String>> {
     let gid: String = format!("extra/gate_{:02}", g.id);
     let traced: bool = d.gates.get(&gid).is_some_and(|x| x.is_gate && x.opens.as_ref().is_some_and(|o| !(o.locations.is_empty() && o.exits.is_empty() && o.entries.is_empty())));
     if !traced {
@@ -833,7 +851,8 @@ fn guard_souls(d: &ed::Data, g: &Gate, found: &Found, mode: crate::enemy_souls::
         .guards
         .iter()
         .map(|n| {
-            let k: &str = text(n, "Gyaml");
+            let over: Option<&str> = if makes(g) { None } else { hash_of(n).and_then(|h| overrides.get(&format!("{h:016x}"))).map(String::as_str) };
+            let k: &str = over.unwrap_or_else(|| text(n, "Gyaml"));
             let s: &String = d.kind(k).filter(|x| !x.soul_exempt).and_then(|x| x.soul.as_ref())?;
             if mode.regional() {
                 crate::enemy_souls::souls::region_for_map(g.map).map(|b| b.flag.to_string())
@@ -885,7 +904,7 @@ pub fn stage_with_mode(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &M
             }
         }
         let soul_flags: Vec<Option<String>> = match ed_data {
-            Some(d) => guard_souls(d, g, &found, mode),
+            Some(d) => guard_souls(d, g, &found, mode, overrides),
             None => Vec::new(),
         };
         plans.push(place_with(&mut m.ys, &raws, g, &found, &soul_flags)?);
@@ -919,7 +938,7 @@ pub fn stage_with_mode(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &M
 }
 
 pub fn pack_peer(path: &str) -> Option<String> {
-    (path == SOUL_PACK).then(|| BARRIER_PACK.to_string())
+    SOUL_BARRIERS.iter().find(|v| v.soul_pack == path).map(|v| v.base_pack.to_string())
 }
 
 pub(crate) fn read_zs(rf: &mut Romfs, have: Have, p: &str) -> Res<(Vec<u8>, Option<u32>)> {
@@ -928,9 +947,10 @@ pub(crate) fn read_zs(rf: &mut Romfs, have: Have, p: &str) -> Res<(Vec<u8>, Opti
     Ok((rf.zs.decompress(&z)?, dict))
 }
 
-fn soul_actor_param() -> Res<Vec<u8>> {
+fn soul_actor_param_for(base: &str) -> Res<Vec<u8>> {
+    let parent: String = format!("Work/Actor/{base}.engine__actor__ActorParam.gyml");
     let inner: Node = Node::Map(vec![(AI_INFO_REF.to_string(), Node::Str(format!("?{SOUL_AI_INFO}")))]);
-    Byml { root: Node::Map(vec![("$parent".to_string(), Node::Str(BARRIER_PARENT.to_string())), ("Components".to_string(), inner)]), version: 7, big: false }.write()
+    Byml { root: Node::Map(vec![("$parent".to_string(), Node::Str(parent)), ("Components".to_string(), inner)]), version: 7, big: false }.write()
 }
 
 fn soul_ai_info() -> Res<Vec<u8>> {
@@ -961,49 +981,74 @@ fn patch_barrier_ai(raw: &[u8]) -> Res<Vec<u8>> {
     a.write()
 }
 
-fn stage_barrier_soul_pack(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
-    if rf.has(SOUL_PACK)? {
-        return Err(E::Msg(format!("enemy gates: the game already ships {SOUL_BARRIER}")));
+pub fn stage_soul_barriers(rf: &mut Romfs, have: Have, bases: &[&str]) -> Res<Vec<Out>> {
+    let mut outs: Vec<Out> = Vec::new();
+    let mut cloned: Vec<(&'static str, &'static str, usize, usize)> = Vec::new();
+    for v in SOUL_BARRIERS.iter().filter(|v| bases.contains(&v.base)) {
+        if have(v.soul_pack).is_some() {
+            continue;
+        }
+        if rf.has(v.soul_pack)? {
+            return Err(E::Msg(format!("enemy gates: the game already ships {}", v.name)));
+        }
+        let (raw, dict): (Vec<u8>, Option<u32>) = read_zs(rf, have, v.base_pack)?;
+        let mut es: Vec<Entry> = sarc::parse(&raw)?;
+        let param: String = format!("Actor/{}.engine__actor__ActorParam.bgyml", v.name);
+        if es.iter().any(|e| e.name == SOUL_AI || e.name == SOUL_AI_INFO || e.name == param) {
+            return Err(E::Msg(format!("enemy gates: {} pack already holds {} files", v.base, v.name)));
+        }
+        let ai_raw: Vec<u8> = es.iter().find(|e| e.name == COUNTER_AI).ok_or_else(|| E::Msg(format!("enemy gates: {} lacks {COUNTER_AI}", v.base)))?.data.clone();
+        if !es.iter().any(|e| e.name == COUNTER_AI_INFO) {
+            return Err(E::Msg(format!("enemy gates: {} lacks {COUNTER_AI_INFO}", v.base)));
+        }
+        es.retain(|e| e.name != COUNTER_AI && e.name != COUNTER_AI_INFO);
+        es.push(Entry { name: SOUL_AI.to_string(), data: patch_barrier_ai(&ai_raw)? });
+        es.push(Entry { name: SOUL_AI_INFO.to_string(), data: soul_ai_info()? });
+        es.push(Entry { name: param, data: soul_actor_param_for(v.base)? });
+        let new_raw: Vec<u8> = sarc::write(&es)?;
+        outs.push(Out { path: v.soul_pack.to_string(), old: 0, new: new_raw.len(), z: zs::compress_raw(&new_raw, dict)? });
+        cloned.push((v.base, v.name, raw.len(), new_raw.len()));
     }
-    let (raw, dict): (Vec<u8>, Option<u32>) = read_zs(rf, have, BARRIER_PACK)?;
-    let mut es: Vec<Entry> = sarc::parse(&raw)?;
-    if es.iter().any(|e| matches!(e.name.as_str(), SOUL_AI | SOUL_AI_INFO | SOUL_PARAM)) {
-        return Err(E::Msg(format!("enemy gates: {BARRIER} pack already holds {SOUL_BARRIER} files")));
+    if !cloned.is_empty() {
+        outs.extend(clone_many_actor_rsdb(rf, have, &cloned)?);
     }
-    let ai_raw: Vec<u8> = es.iter().find(|e| e.name == COUNTER_AI).ok_or(E::Format("enemy gates: Obj_EnemyCounter_A_08 lacks AI/Obj_EnemyCounter_A_01.root.ainb"))?.data.clone();
-    if !es.iter().any(|e| e.name == COUNTER_AI_INFO) {
-        return Err(E::Format("enemy gates: Obj_EnemyCounter_A_08 lacks AI/AIInfo/Obj_EnemyCounter_A_01.engine__actor__AIInfo.bgyml"));
-    }
-    es.retain(|e| e.name != COUNTER_AI && e.name != COUNTER_AI_INFO);
-    es.push(Entry { name: SOUL_AI.to_string(), data: patch_barrier_ai(&ai_raw)? });
-    es.push(Entry { name: SOUL_AI_INFO.to_string(), data: soul_ai_info()? });
-    es.push(Entry { name: SOUL_PARAM.to_string(), data: soul_actor_param()? });
-    let new_raw: Vec<u8> = sarc::write(&es)?;
-    let mut outs: Vec<Out> = vec![Out { path: SOUL_PACK.to_string(), old: 0, new: new_raw.len(), z: zs::compress_raw(&new_raw, dict)? }];
-    outs.extend(clone_actor_rsdb(rf, have, BARRIER, SOUL_BARRIER, raw.len(), new_raw.len())?);
     Ok(outs)
 }
 
-pub(crate) fn clone_actor_rsdb(rf: &mut Romfs, have: Have, base: &str, name: &str, old_pack: usize, new_pack: usize) -> Res<Vec<Out>> {
+fn stage_barrier_soul_pack(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
+    stage_soul_barriers(rf, have, &[BARRIER])
+}
+
+pub(crate) fn clone_many_actor_rsdb(rf: &mut Romfs, have: Have, items: &[(&str, &str, usize, usize)]) -> Res<Vec<Out>> {
     let (iraw, idict): (Vec<u8>, Option<u32>) = read_zs(rf, have, ACTOR_INFO)?;
     let (graw, gdict): (Vec<u8>, Option<u32>) = read_zs(rf, have, GAME_ACTOR_INFO)?;
     let (traw, tdict): (Vec<u8>, Option<u32>) = read_zs(rf, have, TAG)?;
     let mut info: Byml = Byml::parse(&iraw)?;
     let mut game: Byml = Byml::parse(&graw)?;
     let mut tag: Table = Table::parse(&traw)?;
-    rows(&mut info, &mut game, base, name, old_pack, new_pack)?;
+    let mut tagged: bool = false;
+    for &(base, name, old_pack, new_pack) in items {
+        rows(&mut info, &mut game, base, name, old_pack, new_pack)?;
+        if !tag.tags_of(base).is_empty() {
+            tags(&mut tag, base, name)?;
+            tagged = true;
+        }
+    }
     let iout: Vec<u8> = info.write()?;
     let gout: Vec<u8> = game.write()?;
     let mut outs: Vec<Out> = vec![
         Out { path: ACTOR_INFO.to_string(), old: iraw.len(), new: iout.len(), z: zs::compress_raw(&iout, idict)? },
         Out { path: GAME_ACTOR_INFO.to_string(), old: graw.len(), new: gout.len(), z: zs::compress_raw(&gout, gdict)? },
     ];
-    if !tag.tags_of(base).is_empty() {
-        tags(&mut tag, base, name)?;
+    if tagged {
         let tout: Vec<u8> = tag.write()?;
         outs.push(Out { path: TAG.to_string(), old: traw.len(), new: tout.len(), z: zs::compress_raw(&tout, tdict)? });
     }
     Ok(outs)
+}
+
+pub(crate) fn clone_actor_rsdb(rf: &mut Romfs, have: Have, base: &str, name: &str, old_pack: usize, new_pack: usize) -> Res<Vec<Out>> {
+    clone_many_actor_rsdb(rf, have, &[(base, name, old_pack, new_pack)])
 }
 
 #[cfg(test)]
@@ -1027,7 +1072,7 @@ mod tests {
         assert_eq!(b.spot, Some([-6.5, 114.5, -70.0]));
         assert!(b.held && b.guard_kind.is_none());
         let real: ed::Data = ed::Data::parse(ed::KINDS, ed::PLACEMENTS, ed::GATES).unwrap();
-        assert!(real.gates.values().all(|g| g.barrier.as_ref().is_none_or(|b| b.spot.is_none())));
+        assert!(real.gates.values().all(|g| g.barrier.as_ref().is_none_or(|b| b.spot.is_none() || b.guard_kind.is_none())));
         let built: Vec<Gate> = build(&d).unwrap();
         let old: Vec<Gate> = build(&real).unwrap();
         assert_eq!((old.len(), built.len()), (21, 22));
@@ -1679,7 +1724,7 @@ mod tests {
         let g: &Gate = gs().iter().find(|g| g.id == 23).unwrap();
         let p: &crate::enemy_rando::data::Placement = d.placement("extra/gate/23/0").unwrap();
         assert_eq!(p.kind, g.new_kind);
-        assert!(d.can_be_placed(g.new_kind));
+        assert!(d.can_be_hand_placed(g.new_kind));
         assert_eq!(g.new_kind, crate::custom_enemies::darklink::CLASS);
     }
 

@@ -269,7 +269,7 @@ pub fn mix_with(slots: usize, rng: &mut Rng, areas: Areas, items: Vec<Hint>, sou
     let mut hero = hero.into_iter().map(Said::Hero);
     let mut fool = fool.into_iter().map(Said::Fool);
     let mut items = items.into_iter().map(Said::Item);
-    let mut souls = souls.into_iter().map(Said::Item);
+    let mut souls: std::iter::Map<std::vec::IntoIter<Hint>, fn(Hint) -> Said> = souls.into_iter().map(Said::Item);
     let mut junk = junk.into_iter().map(Said::Item);
     let mut jokes = jokes.into_iter().map(Said::Joke);
     let mut p: Plan = Plan { rows: Vec::new(), room: slots };
