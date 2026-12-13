@@ -79,8 +79,15 @@ function number(s, ctx, terms) {
   const val = h("span", { class: "val" });
   const step = s.step || 1;
   const range = h("input", { type: "range", id: `c_${s.id}`, min: s.min, max: s.max, step: String(step) });
-  range.addEventListener("input", () => (val.textContent = shown(s, range.value)));
-  range.addEventListener("change", () => ctx.set(s.id, Number.parseInt(range.value, 10)));
+  range.addEventListener("input", () => {
+    const next = Number.parseInt(range.value, 10);
+    val.textContent = shown(s, next);
+    if (next !== now) ctx.set(s.id, next, { live: true });
+  });
+  range.addEventListener("change", () => {
+    const next = Number.parseInt(range.value, 10);
+    if (next !== now) ctx.set(s.id, next);
+  });
   const less = h("button", { type: "button", class: "btn", "aria-label": `Less ${s.label}` }, "−");
   const more = h("button", { type: "button", class: "btn", "aria-label": `More ${s.label}` }, "+");
   let now = s.default;
@@ -95,7 +102,7 @@ function number(s, ctx, terms) {
       now = v;
       top = m;
       range.max = m;
-      range.value = v;
+      if (range.value !== String(v)) range.value = v;
       val.textContent = shown(s, v);
       range.disabled = !on;
       less.disabled = !on || v <= s.min;
@@ -268,7 +275,7 @@ export function make_row(schema, s, ctx, opts = {}) {
   const rst = h("button", { type: "button", class: "dot", title: "Changed from default. Click to reset.", "aria-label": `Reset ${s.label} to default`, hidden: true }, reset_icon());
   rst.onclick = () => ctx.set(s.id, clone(s.default));
   const why = h("div", { class: "why" });
-  const head = h("div", { class: "wl" }, c.label, tip_button(s.label, tip_content(s, () => vals)), rst);
+  const head = h("div", { class: "wl" }, c.label, tip_button(s.label, tip_content(s, () => vals), s.score_badge), rst);
   const top = c.after ? h("div", { class: "cbar" }, head, c.after) : head;
   const el = h("div", { class: "w", "data-id": s.id }, top, c.body, why, opts.note ? h("div", { class: "hitnote" }, opts.note) : null);
   return {

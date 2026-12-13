@@ -36,7 +36,22 @@ pub fn list(d: &Data) -> Vec<String> {
     }
     out.extend(crate::cow_clone::stage::sources());
     out.extend(crate::triforce_look::sources());
-    for s in [BIG_FLOW, SMALL_FLOW, SETTING_TABLE, ANALYZED_TABLE, TABLE_PATH, LIST_PATH, start::MODULE, songs::FLOW, hints::FLOW, LANGUAGE] {
+    for s in [
+        BIG_FLOW,
+        SMALL_FLOW,
+        SETTING_TABLE,
+        ANALYZED_TABLE,
+        TABLE_PATH,
+        LIST_PATH,
+        start::MODULE,
+        songs::FLOW,
+        hints::FLOW,
+        LANGUAGE,
+        crate::heat::hud::BLARC_PATH,
+        crate::heat::hud::BNTX_PATH,
+        crate::difficulty::flows::OVER_FILE,
+        crate::difficulty::flows::BOOT_FILE,
+    ] {
         out.insert(s.to_string());
     }
     out.extend(fast::FILES.iter().map(|s| s.to_string()));
@@ -81,6 +96,14 @@ mod tests {
         assert!(l.iter().any(|x| x.contains("Enemy_Scrub_Business_Common")));
         for p in crate::enemy_rando::write::drown_packs() {
             assert!(l.iter().any(|x| *x == p), "missing {p}");
+        }
+        for f in [
+            crate::heat::hud::BLARC_PATH,
+            crate::heat::hud::BNTX_PATH,
+            crate::difficulty::flows::OVER_FILE,
+            crate::difficulty::flows::BOOT_FILE,
+        ] {
+            assert!(l.iter().any(|x| x == f), "missing required file {f}");
         }
         assert!(l.windows(2).all(|w| w[0] < w[1]));
     }

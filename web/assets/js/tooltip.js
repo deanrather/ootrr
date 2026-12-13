@@ -1,4 +1,5 @@
 import { $, h, fill } from "./dom.js";
+import { score_tip_badges } from "./scores.js";
 
 let owner = null;
 let make = null;
@@ -57,13 +58,24 @@ export function redraw(btn) {
   place(btn);
 }
 
-export function tip_button(label, content) {
+function with_badge(content, badge) {
+  if (!badge) return content;
+  return () => {
+    const strip = score_tip_badges(badge);
+    const body = content();
+    if (!strip) return body;
+    return Array.isArray(body) ? [strip, ...body] : [strip, body];
+  };
+}
+
+export function tip_button(label, content, badge) {
+  const make_tip = with_badge(content, badge);
   const b = h("button", { type: "button", class: "qb", "aria-label": `About ${label}` }, "?");
-  b.addEventListener("mouseenter", () => show(b, content));
+  b.addEventListener("mouseenter", () => show(b, make_tip));
   b.addEventListener("mouseleave", () => leave(b));
-  b.addEventListener("focus", () => show(b, content));
+  b.addEventListener("focus", () => show(b, make_tip));
   b.addEventListener("blur", () => leave(b));
-  b.addEventListener("click", () => (owner === b ? hide() : show(b, content)));
+  b.addEventListener("click", () => (owner === b ? hide() : show(b, make_tip)));
   return b;
 }
 

@@ -177,7 +177,105 @@ pub fn build(a: &[String]) -> Res<()> {
     let p: ap::patch::Patch = ap::build::read_file(&std::fs::read(path)?)?;
     let name: String = rest.get(3).cloned().unwrap_or_else(|| ap::build::default_name(&p.slot));
     let (b, _) = ap::build::build(&p, romfs, load, &name, host)?;
+    ootrr_core::heat::hud::apply_bntx_for_patch(&b.root, romfs, &p.settings, &p.seed)?;
     print!("{}", b.report);
     println!("mod written to {}", b.root.display());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf as PB;
+
+    fn write_patch_file(d: &Data, dir: &P, name: &str, s: &Settings, seed: &str) -> PB {
+        let g: ootrr_core::slice::generate::Generated = ootrr_core::slice::generate::generate_data(d, s, seed, &ootrr_core::slice::GenOpts::default()).unwrap();
+        let places: Vec<(String, Json)> = g.seed_file.placements.into_iter().map(|(k, v)| (k, Json::Str(v))).collect();
+        let raw: String = Json::obj()
+            .with("format", Json::Str("ootrr-ap-patch".to_string()))
+            .with("version", Json::Int(1))
+            .with("game", Json::Str("OOTRR".to_string()))
+            .with("preset", Json::Str("custom".to_string()))
+            .with("settings", Json::Str(s.encode().unwrap()))
+            .with("seed", Json::Str(seed.to_string()))
+            .with("seed_name", Json::Str("1".to_string()))
+            .with("player", Json::Int(1))
+            .with("slot", Json::Str("Link".to_string()))
+            .with("seed_key", Json::Str("0123456789ab".to_string()))
+            .with("placements", Json::Obj(places))
+            .with("foreign", Json::obj())
+            .with("remote", Json::Arr(Vec::new()))
+            .with("start", Json::Arr(Vec::new()))
+            .with("location_ids", Json::obj())
+            .to_string();
+        let p: PB = dir.join(name);
+        std::fs::write(&p, raw).unwrap();
+        p
+    }
+
+    #[test]
+    fn ap_build_refuses_invalid_patch_without_writing_mod() {
+        let root: PB = std::env::temp_dir().join(format!("ootrr_ap_cmd_heat_unit_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let load: PB = root.join("load");
+        std::fs::create_dir_all(&load).unwrap();
+        let bad: PB = root.join("bad.apootrr");
+        std::fs::write(
+            &bad,
+            r#"{"format":"ootrr-ap-patch","version":1,"game":"OOTRR","preset":"default","settings":"x","seed":"archipelago","seed_name":"1","player":1,"slot":"Link","seed_key":"0123456789ab","placements":{},"foreign":{},"remote":[],"start":[],"location_ids":{}}"#,
+        )
+        .unwrap();
+        let args: Vec<String> = vec![bad.display().to_string(), "nonexistent_romfs".to_string(), load.display().to_string(), "bad_mod".to_string()];
+        assert!(build(&args).is_err());
+        assert_eq!(std::fs::read_dir(&load).unwrap().count(), 0);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn ap_build_heat_hud_real_romfs_writes_bntx_only_when_hud() {
+        use ootrr_core::heat::hud as heat_hud;
+        use ootrr_core::settings::Value;
+        use ootrr_core::start_age;
+
+        let romfs: PB = match std::env::var_os("OOTRR_ROMFS") {
+            Some(v) => PB::from(v),
+            None => {
+                eprintln!("skipped: no RomFS dump (set OOTRR_ROMFS)");
+                return;
+            }
+        };
+        if !romfs.join("Pack/ZsDic.pack.zs").is_file() {
+            eprintln!("skipped: no RomFS dump at {} (set OOTRR_ROMFS)", romfs.display());
+            return;
+        }
+        let root: PB = std::env::temp_dir().join(format!("ootrr_ap_cmd_heat_real_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let load: PB = root.join("load");
+        let direct_dir: PB = root.join("direct");
+        std::fs::create_dir_all(&load).unwrap();
+        std::fs::create_dir_all(&direct_dir).unwrap();
+
+        let d: Data = Data::load().unwrap();
+        let romfs_s: String = romfs.display().to_string();
+        let load_s: String = load.display().to_string();
+
+        let off_patch: PB = write_patch_file(&d, &root, "off.apootrr", &Settings::default(), "cli_real_off");
+        build(&[off_patch.display().to_string(), romfs_s.clone(), load_s.clone(), "off_mod".to_string()]).unwrap();
+        assert!(!load.join("off_mod").join("romfs").join(heat_hud::BNTX_PATH).exists());
+
+        let mut hud_s: Settings = Settings::default();
+        hud_s.set(ootrr_core::heat::SETTING, Value::s("hud")).unwrap();
+        hud_s.set("damage_taken", Value::s("one_hit")).unwrap();
+        hud_s.set(start_age::SETTING, Value::s("random")).unwrap();
+        let hud_enc: String = hud_s.encode().unwrap();
+        let hud_patch: PB = write_patch_file(&d, &root, "hud.apootrr", &hud_s, "cli_real_hud");
+        build(&[hud_patch.display().to_string(), romfs_s, load_s, "hud_mod".to_string()]).unwrap();
+
+        let hud_out: PB = load.join("hud_mod").join("romfs").join(heat_hud::BNTX_PATH);
+        assert!(hud_out.is_file());
+        heat_hud::apply_bntx_for_patch(&direct_dir, &romfs, &hud_enc, "cli_real_hud").unwrap();
+        let ref_out: PB = direct_dir.join("romfs").join(heat_hud::BNTX_PATH);
+        assert_eq!(std::fs::read(&hud_out).unwrap(), std::fs::read(&ref_out).unwrap());
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }
