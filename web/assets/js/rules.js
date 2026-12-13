@@ -168,3 +168,76 @@ function need_one(n, eff) {
 export function needs_met(n, eff) {
   return n.split("|").some((x) => need_one(x, eff));
 }
+
+export function hides_unstable(info) {
+  return Boolean(info && info.channel === "stable");
+}
+
+export function is_setting_stable(setting) {
+  return !setting || !setting.stability || setting.stability.stable === true;
+}
+
+export function is_choice_stable(choice) {
+  return !choice || !choice.stability || choice.stability.stable === true;
+}
+
+function sorted_list(v) {
+  return [...v].map((x) => JSON.stringify(x)).sort();
+}
+
+export function same_value(a, b) {
+  if (Array.isArray(a) && Array.isArray(b)) return same(sorted_list(a), sorted_list(b));
+  return same(a, b);
+}
+
+export function is_selected(id, current) {
+  if (Array.isArray(current)) return current.some((x) => same(x, id));
+  return current !== undefined && same(id, current);
+}
+
+export function is_row_visible(setting, value, default_val, show_experimental, hide) {
+  return !hide || is_setting_stable(setting) || Boolean(show_experimental) || !same_value(value, default_val);
+}
+
+export function is_choice_visible(choice, current_val, show_experimental, hide) {
+  return !hide || is_choice_stable(choice) || Boolean(show_experimental) || Boolean(choice && is_selected(choice.id, current_val));
+}
+
+export function visible_ids(schema_by_id, ids, vals, show_experimental, hide) {
+  const get = (id) => (schema_by_id instanceof Map ? schema_by_id.get(id) : schema_by_id[id]);
+  const v = vals || {};
+  return (ids || []).filter((id) => {
+    const s = get(id);
+    if (!s) return !hide;
+    const cur = id in v ? v[id] : s.default;
+    return is_row_visible(s, cur, s.default, show_experimental, hide);
+  });
+}
+
+export function active_experimental_ids(schema_by_id, vals) {
+  const all = schema_by_id instanceof Map ? [...schema_by_id.values()] : Object.values(schema_by_id || {});
+  const v = vals || {};
+  const out = [];
+  for (const s of all) {
+    if (!s || !(s.id in v) || same_value(v[s.id], s.default)) continue;
+    const cur = v[s.id];
+    const bad_choice = (s.choices || []).some((c) => !is_choice_stable(c) && is_selected(c.id, cur));
+    if (!is_setting_stable(s) || bad_choice) out.push(s.id);
+  }
+  return out.sort();
+}
+
+const BADGES = {
+  none: { state: "none", label: "", kind: "none", icon: null, experimental: false },
+  new: { state: "new", label: "New", kind: "new", icon: "star", experimental: false },
+  updated: { state: "updated", label: "Updated", kind: "updated", icon: "up", experimental: false },
+  new_experimental: { state: "new_experimental", label: "New · Experimental", kind: "experimental", icon: "warn", tag: "New", experimental: true },
+  updated_experimental: { state: "updated_experimental", label: "Updated · Experimental", kind: "experimental", icon: "warn", tag: "Updated", experimental: true },
+  experimental: { state: "experimental", label: "Experimental", kind: "experimental", icon: "warn", experimental: true },
+};
+
+export function badge_info(stability) {
+  const key = typeof stability === "string" ? stability : stability && stability.badge;
+  const b = BADGES[key] || BADGES.none;
+  return { tag: null, ...b, show: b.state !== "none" };
+}
