@@ -89,6 +89,9 @@ impl Graph {
     }
 
     pub fn glow(&mut self, seed: &str, red: bool, blue: bool) -> Res<usize> {
+        if !red && !blue {
+            return Err(E::Msg("custom enemy kit: glow requires red or blue when Color is unbound".to_string()));
+        }
         self.a.add_node(
             &Spec::node("ExecuteSetModelExtraColor", seed)
                 .constant(1, "DefaulBlue", flag(blue))
@@ -242,10 +245,9 @@ mod tests {
 
         let old_n: usize = tek_v.els.len();
         let built: Vec<u8> = attach_parallel(&tek_u.data, "TestKit.utility.root", "tk root", |g: &mut Graph| {
+            assert!(g.glow("tk bad gl", false, false).is_err());
             let calc: usize = g.player_dir_dist("tk dist")?;
-            let calm_sc: usize = g.change_scale("tk calm sc", 0.65)?;
-            let calm_gl: usize = g.glow("tk calm gl", false, false)?;
-            let calm: usize = g.parallel("tk calm", 0, 0, &[calm_sc, calm_gl])?;
+            let calm: usize = g.change_scale("tk calm sc", 0.65)?;
             let rage_sc: usize = g.change_scale("tk rage sc", 2.2)?;
             let rage_gl: usize = g.glow("tk rage gl", true, false)?;
             let rage: usize = g.parallel("tk rage", 0, 0, &[rage_sc, rage_gl])?;

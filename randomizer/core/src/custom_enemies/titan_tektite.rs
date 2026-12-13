@@ -28,9 +28,7 @@ pub fn placed(rf: &mut Romfs, outs: &[Out]) -> Res<Vec<&'static str>> {
 fn build_utility(raw: &[u8]) -> Res<Vec<u8>> {
     kit::attach_parallel(raw, "Enemy_C_TitanTektite.utility.root", "tt root", |g: &mut Graph| {
         let calc: usize = g.player_dir_dist("tt dist")?;
-        let calm_sc: usize = g.change_scale("tt calm", CALM_SCALE)?;
-        let calm_gl: usize = g.glow("tt unlit", false, false)?;
-        let calm: usize = g.parallel("tt calm par", 0, 0, &[calm_sc, calm_gl])?;
+        let calm: usize = g.change_scale("tt calm", CALM_SCALE)?;
         let big: usize = g.change_scale("tt big", RAGE_SCALE)?;
         let red: usize = g.glow("tt red", true, false)?;
         let rage: usize = g.parallel("tt rage", 0, 0, &[big, red])?;
@@ -85,9 +83,8 @@ mod tests {
         assert!(!a.find_els("QueryDungeonGetPlayerPos").is_empty());
         assert_eq!(a.find_els("ExecuteActorChangeScale").len(), 2);
         let glows: Vec<usize> = a.find_els("ExecuteSetModelExtraColor");
-        assert_eq!(glows.len(), 2);
+        assert_eq!(glows.len(), 1);
         let s: String = show(&a);
-        assert!(s.contains("in bool DefaultRed = false"));
         assert!(s.contains("in bool DefaultRed = true"));
     }
 }
