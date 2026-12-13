@@ -56,12 +56,39 @@ pub const PRESET: &str = "PresetName";
 pub const LOCK_PLUGS: [&str; 8] = ["LockOn", "ForceLockOn", "SituationLockOn", "SituationLockOnManual", "LockOnHuge", "SituationLockOnHuge", "SituationLockOnManualHuge", "Keep"];
 pub const LEAD: [&str; 4] = ["Crawl", "Crawl", "", ""];
 
+pub const AIM: &str = "ExecutePlayerCameraAiming";
+pub const AIM_PLUGS: [&str; 4] = ["Bow", "BowLockOn", "Boomerang", "Hookshot"];
+pub const AIM_MUST: &str = "Bow";
+pub const AIM_BASE: &str = "Bow";
+pub const AIM_CHILD_BASE: &str = "Bow_Child";
+
 pub const FIRST_NAME: &str = "Near";
 pub const FIRST_CHILD: &str = "LatNear";
 pub const FOLLOW_NAME: &str = "FovyFar";
 pub const FOLLOW_CHILD: &str = "FovyNear";
 pub const NORTH_NAME: &str = "RadiusFar";
 pub const NORTH_CHILD: &str = "LatFar";
+pub const EYE_AIM_NAME: &str = "FrontPowExponent";
+pub const EYE_AIM_CHILD: &str = "BackPowExponent";
+pub const OVER_AIM_NAME: &str = "RadiusCurveUp";
+pub const OVER_AIM_CHILD: &str = "RadiusCurveDown";
+
+pub const GEOMETRY: &str = "GeometryParams";
+pub const HEIGHT: &str = "Height";
+pub const CENTER: &str = "LocalCenter";
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Fade {
+    pub pack: &'static str,
+    pub file: &'static str,
+    pub height: f32,
+    pub center: f32,
+}
+
+pub const FADES: [Fade; 2] = [
+    Fade { pack: "Pack/Actor/Player_Adult.pack.zs", file: "Component/ActiveCameraAlphaParam/Player.game__component__ActiveCameraAlphaParam.bgyml", height: 0.9, center: 0.45 },
+    Fade { pack: "Pack/Actor/Player_Child.pack.zs", file: "Component/ActiveCameraAlphaParam/Player_Child.game__component__ActiveCameraAlphaParam.bgyml", height: 0.6, center: 0.3 },
+];
 
 pub const OVER_LAT: f32 = 55.0;
 pub const OVER_LOW: f32 = 45.0;
@@ -75,8 +102,12 @@ pub const EYE_PITCH: f32 = 60.0;
 pub const EYE_FOV: f32 = 60.0;
 pub const SWITCH_RATE: f32 = 0.5;
 pub const FOLLOW_CUS: f32 = 0.15;
+pub const AIM_NEAR: f32 = 6.0;
+pub const AIM_FAR: f32 = 10.0;
+pub const AIM_FOV: f32 = 50.0;
+pub const AIM_SIDE: f32 = 0.5;
 
-const OVER: [(&str, V); 16] = [
+const OVER: [(&str, V); 18] = [
     ("Lat", V::F(OVER_LAT)),
     ("LatMin", V::F(OVER_LOW)),
     ("LatMax", V::F(OVER_HIGH)),
@@ -87,6 +118,8 @@ const OVER: [(&str, V); 16] = [
     ("Radius", V::F(OVER_RADIUS)),
     ("RadiusMin", V::F(OVER_NEAR)),
     ("RadiusMax", V::F(OVER_FAR)),
+    ("ShieldControlRadiusMin", V::F(OVER_NEAR)),
+    ("ShieldControlRadiusMax", V::F(OVER_FAR)),
     ("LatStickScale", V::F(1.0)),
     ("Fovy", V::F(OVER_FOV_HIGH)),
     ("FovyLookUp", V::F(OVER_FOV_LOW)),
@@ -103,17 +136,20 @@ const FOLLOW_YAW: [(&str, V); 5] = [
     ("LngStickScale", V::F(1.0)),
 ];
 
-const HELD_YAW: [(&str, V); 5] = [
+const HELD_YAW: [(&str, V); 8] = [
     ("IsCameraResetTrigOnly", V::B(true)),
     ("LngCus", V::F(0.0)),
     ("LngCusSpeedEffect", V::F(0.0)),
     ("LngLimitAngleDegree", V::F(-1.0)),
     ("LngStickScale", V::F(1.0)),
+    ("ShieldControlLngOfsMax", V::F(0.0)),
+    ("LngPlayerShieldMoveRate", V::F(0.0)),
+    ("LatPlayerShieldMoveRate", V::F(0.0)),
 ];
 
 const FAST: [(&str, V); 3] = [("Connect", V::Scale(SWITCH_RATE)), ("ConnectFromVariation", V::Scale(SWITCH_RATE)), ("ConnectIndoor", V::Scale(SWITCH_RATE))];
 
-const EYE: [(&str, V); 10] = [
+const EYE: [(&str, V); 12] = [
     ("LatMin", V::F(-EYE_PITCH)),
     ("LatMax", V::F(EYE_PITCH)),
     ("LatLimitMin", V::F(-EYE_PITCH)),
@@ -124,6 +160,19 @@ const EYE: [(&str, V); 10] = [
     ("IsFirstReset", V::B(false)),
     ("Fovy", V::F(EYE_FOV)),
     ("FovyLookUp", V::F(EYE_FOV)),
+    ("ShieldControlRadiusMin", V::F(0.0)),
+    ("ShieldControlRadiusMax", V::F(0.0)),
+];
+
+const OVER_AIM: [(&str, V); 4] = [("RadiusMin", V::F(AIM_NEAR)), ("RadiusMax", V::F(AIM_FAR)), ("Fovy", V::F(AIM_FOV)), ("SideOffset", V::F(AIM_SIDE))];
+
+const EYE_AIM: [(&str, V); 6] = [
+    ("RadiusMin", V::F(0.0)),
+    ("RadiusMax", V::F(0.0)),
+    ("SideOffset", V::F(0.0)),
+    ("OffsetZMin", V::F(0.0)),
+    ("OffsetZMax", V::F(0.0)),
+    ("Fovy", V::F(EYE_FOV)),
 ];
 
 const fn join<const N: usize>(parts: &[&[(&'static str, V)]]) -> [(&'static str, V); N] {
@@ -143,33 +192,38 @@ const fn join<const N: usize>(parts: &[&[(&'static str, V)]]) -> [(&'static str,
     out
 }
 
-const OVER_FOLLOW: [(&str, V); 24] = join(&[&OVER, &FOLLOW_YAW, &FAST]);
-const OVER_HELD: [(&str, V); 24] = join(&[&OVER, &HELD_YAW, &FAST]);
-const EYE_FAST: [(&str, V); 13] = join(&[&EYE, &FAST]);
+const OVER_FOLLOW: [(&str, V); 26] = join(&[&OVER, &FOLLOW_YAW, &FAST]);
+const OVER_HELD: [(&str, V); 29] = join(&[&OVER, &HELD_YAW, &FAST]);
+const EYE_FAST: [(&str, V); 15] = join(&[&EYE, &FAST]);
 
-pub const SETS: [Set; 6] = [
+pub const SETS: [Set; 10] = [
     Set { name: FIRST_NAME, base: "Crawl", keys: &EYE_FAST },
     Set { name: FIRST_CHILD, base: "Crawl", keys: &EYE_FAST },
     Set { name: FOLLOW_NAME, base: "Normal", keys: &OVER_FOLLOW },
     Set { name: FOLLOW_CHILD, base: "Normal_Child", keys: &OVER_FOLLOW },
     Set { name: NORTH_NAME, base: "Normal", keys: &OVER_HELD },
     Set { name: NORTH_CHILD, base: "Normal_Child", keys: &OVER_HELD },
+    Set { name: EYE_AIM_NAME, base: AIM_BASE, keys: &EYE_AIM },
+    Set { name: EYE_AIM_CHILD, base: AIM_CHILD_BASE, keys: &EYE_AIM },
+    Set { name: OVER_AIM_NAME, base: AIM_BASE, keys: &OVER_AIM },
+    Set { name: OVER_AIM_CHILD, base: AIM_CHILD_BASE, keys: &OVER_AIM },
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Mode {
     pub sets: [&'static str; 4],
+    pub aim: [&'static str; 4],
     pub lead: i32,
     pub high: bool,
 }
 
-pub const FIRST: Mode = Mode { sets: [FIRST_NAME, FIRST_CHILD, "", ""], lead: 1, high: false };
-pub const FOLLOW: Mode = Mode { sets: [FOLLOW_NAME, FOLLOW_CHILD, "", ""], lead: 0, high: true };
-pub const NORTH: Mode = Mode { sets: [NORTH_NAME, NORTH_CHILD, "", ""], lead: 0, high: true };
+pub const FIRST: Mode = Mode { sets: [FIRST_NAME, FIRST_CHILD, "", ""], aim: [EYE_AIM_NAME, EYE_AIM_CHILD, "", ""], lead: 1, high: false };
+pub const FOLLOW: Mode = Mode { sets: [FOLLOW_NAME, FOLLOW_CHILD, "", ""], aim: [OVER_AIM_NAME, OVER_AIM_CHILD, "", ""], lead: 0, high: true };
+pub const NORTH: Mode = Mode { sets: [NORTH_NAME, NORTH_CHILD, "", ""], aim: [OVER_AIM_NAME, OVER_AIM_CHILD, "", ""], lead: 0, high: true };
 pub const MODES: [Mode; 3] = [FIRST, FOLLOW, NORTH];
 
 pub const TIP: &str = "Click the right stick to cycle Default, First-person, Overhead and Overhead held. Experimental.";
-pub const NOTE: &str = "Enhanced Camera: click the right stick while walking to cycle Default, First-person, Overhead and Overhead held. The right stick rotates both overhead views, Overhead held keeps its heading while you walk, and both stay high during and after Z-targeting. Aiming, climbing, swimming, horse riding, cutscenes and indoor rooms keep their usual view. Experimental.";
+pub const NOTE: &str = "Enhanced Camera: click the right stick while walking to cycle Default, First-person, Overhead and Overhead held. The right stick rotates both overhead views, Overhead held keeps its heading while you walk. Z-targeting keeps the view you chose, and aiming stays first-person in First-person and pulls back behind Link in both overhead views. Climbing, swimming, horse riding, cutscenes and indoor rooms keep their usual view. Experimental.";
 
 fn seed_name(n: &str) -> String {
     format!("ootrr camera modes {n}")
@@ -371,6 +425,28 @@ fn chase_named(a: &Ainb, set: &str) -> Res<usize> {
     }
 }
 
+fn aimable(a: &Ainb, el: usize) -> bool {
+    if el >= a.els.len() || a.el_type(el) != 0 || a.el_name(el) != AIM || a.in_str(el, NAMES[0]).is_none() || a.in_str(el, NAMES[1]).is_none() {
+        return false;
+    }
+    let mut trial: Ainb = a.clone();
+    graft(&mut trial, a, &[el], "ootrr camera modes aim probe").is_ok()
+}
+
+pub fn aim_targets(a: &Ainb) -> Res<Vec<(&'static str, usize)>> {
+    let (sw, _): (usize, usize) = normal_plug(a)?;
+    let mut out: Vec<(&'static str, usize)> = Vec::new();
+    for aim_name in AIM_PLUGS {
+        let el: Option<usize> = a.params[sw].group(2).iter().find(|p| a.s(p.b) == aim_name).map(|p| p.a as usize);
+        if let Some(el) = el
+            && aimable(a, el)
+        {
+            out.push((aim_name, el));
+        }
+    }
+    Ok(out)
+}
+
 pub fn normal_plug(a: &Ainb) -> Res<(usize, usize)> {
     let sws: Vec<usize> = a.find_els(SWITCHER);
     let [sw] = sws.as_slice() else {
@@ -456,13 +532,36 @@ pub fn patch_graph(raw: &[u8], modes: &[Mode]) -> Res<Vec<u8>> {
         let at: usize = a.params[sw].group(2).iter().position(|p| a.s(p.b) == lock_name).ok_or_else(|| Error::Msg(format!("camera views: the switcher has no {lock_name} plug")))?;
         let lp: usize = a.params[sw].pl[2][1] as usize + at;
         let mut low: usize = a.params[sw].plugs[lp].a as usize;
-        for (i, m) in modes.iter().enumerate().rev().filter(|(_, m)| m.high) {
+        for (i, m) in modes.iter().enumerate().rev() {
             let tag = |n: &str| format!("ootrr camera modes {lock_name} {} {n}", i + 1);
             let copy: usize = graft(&mut a, &src, &[template], &tag("chase"))?[0];
             for (n, v) in NAMES.iter().zip(m.sets) {
                 set_name(&mut a, copy, n, v)?;
             }
-            hear_at(&mut a, copy, EAR)?;
+            if m.high {
+                hear_at(&mut a, copy, EAR)?;
+            }
+            let on: usize = is_s32(&mut a, &tag("is"), now, values[i] + m.lead)?;
+            low = a.add_node(&switch(&tag("pick"), on, copy, low))?;
+        }
+        a.params[sw].plugs[lp].a = low as u32;
+    }
+    let aims: Vec<(&str, usize)> = aim_targets(&src)?;
+    if !aims.iter().any(|x| x.0 == AIM_MUST) {
+        return Err(Error::Msg(format!("camera views: the {AIM_MUST} plug is not the plain aiming camera this edit wraps")));
+    }
+    for (aim_name, vanilla) in aims {
+        let at: usize = a.params[sw].group(2).iter().position(|p| a.s(p.b) == aim_name).ok_or_else(|| Error::Msg(format!("camera views: the switcher has no {aim_name} plug")))?;
+        let lp: usize = a.params[sw].pl[2][1] as usize + at;
+        let mut low: usize = vanilla;
+        for (i, m) in modes.iter().enumerate().rev() {
+            let tag = |n: &str| format!("ootrr camera modes {aim_name} {} {n}", i + 1);
+            let copy: usize = graft(&mut a, &src, &[vanilla], &tag("aim"))?[0];
+            for (n, v) in NAMES.iter().zip(m.aim) {
+                if a.find_in(copy, STR, n).is_some() {
+                    set_name(&mut a, copy, n, v)?;
+                }
+            }
             let on: usize = is_s32(&mut a, &tag("is"), now, values[i] + m.lead)?;
             low = a.add_node(&switch(&tag("pick"), on, copy, low))?;
         }
@@ -530,6 +629,57 @@ pub fn patch_pack(raw: &[u8], modes: &[Mode], sets: &[Set], ear: &[u8]) -> Res<V
     sarc::write(&es)
 }
 
+fn fade_shape(y: &mut Byml) -> Option<&mut Node> {
+    y.root.get_mut(GEOMETRY)?.as_arr_mut()?.first_mut()
+}
+
+fn fade_mid(shape: &mut Node) -> Option<&mut Node> {
+    match shape.get_mut(CENTER)? {
+        Node::Arr(v) => v.get_mut(1),
+        Node::Map(m) => m.iter_mut().find(|e| e.0 == "Y").map(|e| &mut e.1),
+        _ => None,
+    }
+}
+
+pub fn fade_of(raw: &[u8]) -> Res<(f32, f32)> {
+    let mut y: Byml = Byml::parse(raw)?;
+    let shape: &mut Node = fade_shape(&mut y).ok_or(Error::Format("camera views: the player fade has no shape"))?;
+    let h: f32 = match shape.get(HEIGHT) {
+        Some(Node::F32(v)) => *v,
+        _ => return Err(Error::Format("camera views: the player fade shape has no height")),
+    };
+    let c: f32 = match fade_mid(shape) {
+        Some(Node::F32(v)) => *v,
+        _ => return Err(Error::Format("camera views: the player fade shape has no centre height")),
+    };
+    Ok((h, c))
+}
+
+pub fn patch_fade(raw: &[u8], height: f32, center: f32) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    let shape: &mut Node = fade_shape(&mut y).ok_or(Error::Format("camera views: the player fade has no shape"))?;
+    match shape.get_mut(HEIGHT) {
+        Some(n) if matches!(n, Node::F32(_)) => *n = Node::F32(height),
+        _ => return Err(Error::Format("camera views: the player fade shape has no height")),
+    }
+    match fade_mid(shape) {
+        Some(n) if matches!(n, Node::F32(_)) => *n = Node::F32(center),
+        _ => return Err(Error::Format("camera views: the player fade shape has no centre height")),
+    }
+    let out: Vec<u8> = y.write()?;
+    if fade_of(&out)? != (height, center) {
+        return Err(Error::Format("camera views: the player fade does not read back"));
+    }
+    Ok(out)
+}
+
+pub fn patch_fade_pack(raw: &[u8], f: &Fade) -> Res<Vec<u8>> {
+    let mut es: Vec<E> = sarc::parse(raw)?;
+    let data: Vec<u8> = sarc::get(&es, f.file).ok_or_else(|| Error::Msg(format!("camera views: {} has no {}", f.pack, f.file)))?.data.clone();
+    sarc::set(&mut es, f.file, patch_fade(&data, f.height, f.center)?);
+    sarc::write(&es)
+}
+
 pub fn heap_of(y: &Byml) -> Option<i32> {
     match rows::find(y, ACTOR)?.get(rows::HEAP)? {
         Node::I32(v) => Some(*v),
@@ -556,17 +706,20 @@ pub fn grow_heap(raw: &[u8], extra: i32) -> Res<Vec<u8>> {
     Ok(out)
 }
 
-pub fn stage(rf: &mut Rf, have: Have, modes: &[Mode], sets: &[Set], heap: i32) -> Res<Vec<Out>> {
+pub fn stage(rf: &mut Rf, have: Have, modes: &[Mode], sets: &[Set], heap: i32, fades: &[Fade]) -> Res<Vec<Out>> {
     let ear: Vec<u8> = ear_of(rf)?;
     let mut outs: Vec<Out> = vec![edit_zs(rf, have, PACK, |raw| patch_pack(raw, modes, sets, &ear))?];
     if heap > 0 {
         outs.push(edit_zs(rf, have, ACTOR_INFO, |raw| grow_heap(raw, heap))?);
     }
+    for f in fades {
+        outs.push(edit_zs(rf, have, f.pack, |raw| patch_fade_pack(raw, f))?);
+    }
     Ok(outs)
 }
 
 pub fn play(rf: &mut Rf, have: Have) -> Res<Vec<Out>> {
-    stage(rf, have, &MODES, &SETS, HEAP_EXTRA)
+    stage(rf, have, &MODES, &SETS, HEAP_EXTRA, &FADES)
 }
 
 pub fn worked(rf: &mut Rf, pk: &crate::modpack::Pack, late: &mut Vec<Out>) -> Res<()> {
@@ -587,7 +740,24 @@ pub fn scaled(entry: u32, old: usize, new: usize) -> Res<u32> {
     u32::try_from(rst::align(n)).map_err(|_| Error::Format("camera views: the size does not fit"))
 }
 
-pub fn size(rf: &mut Rf, t: &mut Rst, modes: &[Mode], sets: &[Set]) -> Res<usize> {
+fn grow_entry(base: &Rst, t: &mut Rst, f: &str, a: usize, b: usize) -> Res<usize> {
+    if b <= a {
+        return Ok(0);
+    }
+    let e: u32 = base.get(f).ok_or_else(|| Error::Msg(format!("camera views: the size table has no {f}")))?;
+    let want: u32 = scaled(e, a, b)?;
+    if t.get(f).is_none_or(|cur| cur < want) {
+        t.set_size(f, want)?;
+        return Ok(1);
+    }
+    Ok(0)
+}
+
+fn len_of(es: &[E], f: &str) -> usize {
+    sarc::get(es, f).map(|e| e.data.len()).unwrap_or(0)
+}
+
+pub fn size(rf: &mut Rf, t: &mut Rst, modes: &[Mode], sets: &[Set], fades: &[Fade]) -> Res<usize> {
     let base: Rst = rst::load(rf)?;
     let raw: Vec<u8> = rf.read_zs(PACK)?;
     let was: Vec<E> = sarc::parse(&raw)?;
@@ -598,22 +768,19 @@ pub fn size(rf: &mut Rf, t: &mut Rst, modes: &[Mode], sets: &[Set]) -> Res<usize
     }
     let mut n: usize = 0;
     for f in [GRAPH, camera_sets::FILE, LISTENER] {
-        let (a, b): (usize, usize) = (sarc::get(&was, f).map(|e| e.data.len()).unwrap_or(0), sarc::get(&now, f).map(|e| e.data.len()).unwrap_or(0));
-        if b <= a {
-            continue;
-        }
-        let e: u32 = base.get(f).ok_or_else(|| Error::Msg(format!("camera views: the size table has no {f}")))?;
-        let want: u32 = scaled(e, a, b)?;
-        if t.get(f).is_none_or(|cur| cur < want) {
-            t.set_size(f, want)?;
-            n += 1;
-        }
+        n += grow_entry(&base, t, f, len_of(&was, f), len_of(&now, f))?;
+    }
+    for fd in fades {
+        let raw_fade: Vec<u8> = rf.read_zs(fd.pack)?;
+        let old: Vec<E> = sarc::parse(&raw_fade)?;
+        let new: Vec<E> = sarc::parse(&patch_fade_pack(&raw_fade, fd)?)?;
+        n += grow_entry(&base, t, fd.file, len_of(&old, fd.file), len_of(&new, fd.file))?;
     }
     Ok(n)
 }
 
 pub fn play_size(rf: &mut Rf, t: &mut Rst) -> Res<usize> {
-    size(rf, t, &MODES, &SETS)
+    size(rf, t, &MODES, &SETS, &FADES)
 }
 
 #[cfg(test)]
@@ -666,6 +833,126 @@ mod tests {
         assert_eq!(g.find_els(CHECK).len(), v.find_els(CHECK).len() + 1);
         assert_eq!(g.find_els(GETB).len(), v.find_els(GETB).len() + 1, "one read of the held flag");
         assert_eq!(g.find_els(SETB).len(), v.find_els(SETB).len() + 3, "the held flag is set after a click, while held, and cleared on release");
+    }
+
+    fn has(keys: &[(&str, V)], k: &str, v: V) -> bool {
+        keys.iter().any(|x| x.0 == k && x.1 == v)
+    }
+
+    #[test]
+    fn shield_keys_keep_each_view_while_z_targeting() {
+        for keys in [&OVER_FOLLOW[..], &OVER_HELD[..]] {
+            assert!(has(keys, "ShieldControlRadiusMin", V::F(OVER_NEAR)));
+            assert!(has(keys, "ShieldControlRadiusMax", V::F(OVER_FAR)));
+        }
+        for k in ["ShieldControlLngOfsMax", "LngPlayerShieldMoveRate", "LatPlayerShieldMoveRate"] {
+            assert!(has(&OVER_HELD, k, V::F(0.0)), "{k}");
+            assert!(!OVER_FOLLOW.iter().any(|x| x.0 == k), "{k} stays vanilla in Overhead");
+        }
+        assert!(has(&EYE_FAST, "ShieldControlRadiusMin", V::F(0.0)));
+        assert!(has(&EYE_FAST, "ShieldControlRadiusMax", V::F(0.0)));
+        assert!(has(&EYE_AIM, "RadiusMax", V::F(0.0)));
+        assert!(has(&OVER_AIM, "RadiusMin", V::F(AIM_NEAR)));
+        for m in MODES {
+            assert!(SETS.iter().any(|s| s.name == m.aim[0]) && SETS.iter().any(|s| s.name == m.aim[1]));
+        }
+    }
+
+    fn fade_file(center: Node) -> Vec<u8> {
+        let shape: Node = Node::Map(vec![(HEIGHT.to_string(), Node::F32(1.8)), (CENTER.to_string(), center), ("Radius".to_string(), Node::F32(0.5))]);
+        Byml { root: Node::Map(vec![(GEOMETRY.to_string(), Node::Arr(vec![shape]))]), version: 7, big: false }.write().unwrap()
+    }
+
+    #[test]
+    fn the_fade_shape_shrinks_with_a_map_or_list_centre() {
+        let map: Vec<u8> = fade_file(Node::Map(vec![("X".to_string(), Node::F32(0.0)), ("Y".to_string(), Node::F32(0.9)), ("Z".to_string(), Node::F32(0.0))]));
+        let list: Vec<u8> = fade_file(Node::Arr(vec![Node::F32(0.0), Node::F32(0.9), Node::F32(0.0)]));
+        for raw in [map, list] {
+            assert_eq!(fade_of(&raw).unwrap(), (1.8, 0.9));
+            let out: Vec<u8> = patch_fade(&raw, 0.9, 0.45).unwrap();
+            assert_eq!(fade_of(&out).unwrap(), (0.9, 0.45));
+            let y: Byml = Byml::parse(&out).unwrap();
+            let shape: &Node = &y.root.get(GEOMETRY).unwrap().as_arr().unwrap()[0];
+            assert_eq!(shape.get("Radius"), Some(&Node::F32(0.5)), "the rest of the shape is kept");
+        }
+        let flat: Vec<u8> = Byml { root: Node::Map(vec![(GEOMETRY.to_string(), Node::Arr(vec![Node::Map(vec![(CENTER.to_string(), Node::Arr(vec![Node::F32(0.0); 3]))])]))]), version: 7, big: false }.write().unwrap();
+        assert!(patch_fade(&flat, 0.9, 0.45).is_err(), "a shape with no height is refused");
+    }
+
+    #[test]
+    fn every_new_set_names_only_keys_its_base_has() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let es: Vec<E> = sarc::parse(&rf.read_zs(PACK).unwrap()).unwrap();
+        let t: &[u8] = &sarc::get(&es, camera_sets::FILE).unwrap().data;
+        for s in SETS {
+            let have: Vec<String> = camera_sets::values_in(t, s.base).unwrap().into_iter().map(|x| x.0).collect();
+            let missing: Vec<&str> = s.keys.iter().map(|k| k.0).filter(|k| !have.iter().any(|h| h == k)).collect();
+            assert!(missing.is_empty(), "{} is based on {} which has no {missing:?}; it has {have:?}", s.name, s.base);
+        }
+        let out: Vec<E> = patched(&mut rf);
+        let nt: &[u8] = &sarc::get(&out, camera_sets::FILE).unwrap().data;
+        let read = |set: &str, k: &str| -> u32 { camera_sets::values_in(nt, set).unwrap().into_iter().find(|x| x.0 == k).unwrap().2 };
+        assert_eq!(read(FOLLOW_NAME, "ShieldControlRadiusMin"), OVER_NEAR.to_bits());
+        assert_eq!(read(NORTH_CHILD, "ShieldControlRadiusMax"), OVER_FAR.to_bits());
+        assert_eq!(read(FIRST_NAME, "ShieldControlRadiusMax"), 0f32.to_bits());
+        assert_eq!(read(OVER_AIM_CHILD, "RadiusMin"), AIM_NEAR.to_bits());
+        assert_eq!(read(EYE_AIM_NAME, "RadiusMax"), 0f32.to_bits());
+    }
+
+    #[test]
+    fn z_targeting_and_aiming_follow_every_mode() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let vanilla: Vec<E> = sarc::parse(&rf.read_zs(PACK).unwrap()).unwrap();
+        let v: Ainb = Ainb::parse(&sarc::get(&vanilla, GRAPH).unwrap().data).unwrap();
+        let aims: Vec<(&str, usize)> = aim_targets(&v).unwrap();
+        let skipped: Vec<&str> = AIM_PLUGS.iter().copied().filter(|n| !aims.iter().any(|x| x.0 == *n)).collect();
+        eprintln!("aim plugs wrapped: {aims:?}, left vanilla: {skipped:?}");
+        assert!(aims.iter().any(|x| x.0 == AIM_MUST));
+        let es: Vec<E> = patched(&mut rf);
+        let g: Ainb = Ainb::parse(&sarc::get(&es, GRAPH).unwrap().data).unwrap();
+        let chases: usize = MODES.iter().map(|m| 1 + m.lead as usize).sum::<usize>() + LOCK_PLUGS.len() * MODES.len();
+        assert_eq!(g.find_els(CHASE).len(), v.find_els(CHASE).len() + chases, "every mode wraps every lock-on plug");
+        assert_eq!(g.find_els(AIM).len(), v.find_els(AIM).len() + aims.len() * MODES.len());
+        let (sw, _): (usize, usize) = normal_plug(&g).unwrap();
+        for (n, el) in &aims {
+            let p: &Plug = g.params[sw].group(2).iter().find(|p| g.s(p.b) == *n).unwrap();
+            assert_ne!(p.a as usize, *el, "{n} is wrapped");
+        }
+        let firsts: Vec<usize> = g.find_els(CHASE).into_iter().filter(|i| g.in_str(*i, NAMES[0]) == Some(FIRST_NAME)).collect();
+        assert_eq!(firsts.len(), 1 + LOCK_PLUGS.len());
+        for i in firsts {
+            assert!(g.el_atts(i).iter().all(|j| g.att_str(*j, PRESET) != Some(EAR)), "first-person keeps the sound where it was");
+        }
+        let highs: usize = g.find_els(CHASE).into_iter().filter(|i| g.in_str(*i, NAMES[0]) == Some(FOLLOW_NAME) && g.el_atts(*i).iter().any(|j| g.att_str(*j, PRESET) == Some(EAR))).count();
+        assert_eq!(highs, 1 + LOCK_PLUGS.len(), "every Overhead copy hears from above");
+        let eye_aims: usize = g.find_els(AIM).into_iter().filter(|i| g.in_str(*i, NAMES[0]) == Some(EYE_AIM_NAME)).count();
+        assert_eq!(eye_aims, aims.len());
+    }
+
+    #[test]
+    fn the_player_fade_shrinks_in_both_player_packs_and_nothing_else_changes() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        for f in FADES {
+            let raw: Vec<u8> = rf.read_zs(f.pack).unwrap();
+            let old: Vec<E> = sarc::parse(&raw).unwrap();
+            let new: Vec<E> = sarc::parse(&patch_fade_pack(&raw, &f).unwrap()).unwrap();
+            assert_eq!(old.len(), new.len());
+            let was: (f32, f32) = fade_of(&sarc::get(&old, f.file).unwrap().data).unwrap();
+            eprintln!("{} fade was {was:?}", f.pack);
+            assert_ne!(was, (f.height, f.center));
+            assert_eq!(fade_of(&sarc::get(&new, f.file).unwrap().data).unwrap(), (f.height, f.center));
+            for e in &new {
+                if e.name != f.file {
+                    assert_eq!(e.data, sarc::get(&old, &e.name).unwrap().data, "{} {}", f.pack, e.name);
+                }
+            }
+        }
     }
 
     #[test]

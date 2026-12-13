@@ -166,6 +166,15 @@ pub fn names(raw: &[u8]) -> Res<Vec<String>> {
     Ok(d.map(params)?.into_iter().filter(|e| e.1.ty == MAP).map(|e| e.0).collect())
 }
 
+pub fn values_in(raw: &[u8], set: &str) -> Res<Vec<(String, u8, u32)>> {
+    let d: Doc = Doc::open(raw)?;
+    let top: Vec<(String, Slot)> = d.map(d.root()?)?;
+    let params: Slot = find(&top, PARAMS).filter(|s| s.ty == MAP).ok_or(Error::Format("camera sets: the camera table has no parameter sets"))?;
+    let named: Vec<(String, Slot)> = d.map(params)?;
+    let s: Slot = find(&named, set).filter(|x| x.ty == MAP).ok_or_else(|| Error::Msg(format!("camera sets: the camera table has no {set} set")))?;
+    Ok(d.map(s)?.into_iter().map(|(k, x)| (k, x.ty, x.val)).collect())
+}
+
 pub fn keys_of(raw: &[u8]) -> Res<Vec<String>> {
     let o: usize = u32_at(raw, 4)? as usize;
     if raw.get(o) != Some(&KEYS) {
