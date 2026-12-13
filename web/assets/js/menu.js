@@ -301,7 +301,7 @@ function steps_row(s, v, val) {
   range.addEventListener("change", () => {
     const p = nearest(Number(range.value));
     range.value = String(p.n);
-    if (!same(p.v, now)) ctx.set(s.id, p.v);
+    if (!same(p.v, now)) ctx.set(s.id, p.v, { live: true });
   });
   let now = pts[0];
   const live = pts.filter((p) => p.live).sort((a, b) => a.n - b.n);
@@ -309,11 +309,11 @@ function steps_row(s, v, val) {
   const more = h("button", { type: "button", class: "btn", "aria-label": `More ${v.label}` }, "+");
   less.onclick = () => {
     const p = [...live].reverse().find((x) => x.n < now.n);
-    if (p) ctx.set(s.id, p.v);
+    if (p) ctx.set(s.id, p.v, { live: true });
   };
   more.onclick = () => {
     const p = live.find((x) => x.n > now.n);
-    if (p) ctx.set(s.id, p.v);
+    if (p) ctx.set(s.id, p.v, { live: true });
   };
   const why = h("div", { class: "why" });
   const el = h("div", { class: "w", "data-id": s.id }, h("div", { class: "wl" }, h("label", { for: `c_${s.id}` }, v.label, ": ", shown), tip_of(v.label, v.tip, s.score_badge)), h("div", { class: "sl" }, less, range, more), why);

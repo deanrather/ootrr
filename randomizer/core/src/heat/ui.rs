@@ -8,6 +8,10 @@ use crate::staging::Out;
 pub use crate::heat::score::format_hud_line;
 
 pub const OVERLAY_FILES: [&str; 2] = ["LayoutMsg/MenuOverlay_00.msbt", "LayoutMsg/SystemOverlay_00.msbt"];
+pub const MENU_OVERLAY_FILE: &str = "LayoutMsg/MenuOverlay_00.msbt";
+pub const MENU_OVERLAY_BTN_R: &str = "T_BtnR_00";
+pub const PLAYER_STATUS_FILE: &str = "LayoutMsg/PlayerStatus_00.msbt";
+pub const PLAYER_STATUS_SHORTCUT: &str = "T_ShortCut_00";
 pub const GUIDE_BACK: &str = "Guide_Back";
 pub const GAME_OVER_FILE: &str = "LayoutMsg/GameOver_00.msbt";
 pub const GAME_OVER_TITLE: &str = "T_GameOver_00";
@@ -37,8 +41,12 @@ pub fn heat_summary_line(heat: u32, entropy: u32, count_tag: &str) -> String {
     if count_tag.is_empty() {
         hud
     } else {
-        format!("{hud}  Game Overs: {count_tag}")
+        format!("{hud}  Deaths: {count_tag}")
     }
+}
+
+pub fn end_deaths_line(count_tag: &str) -> String {
+    format!("Deaths: {count_tag}")
 }
 
 fn size_args(size: u16, be: bool) -> Vec<u8> {
@@ -48,6 +56,17 @@ fn size_args(size: u16, be: bool) -> Vec<u8> {
         size.to_le_bytes()
     }
     .to_vec()
+}
+
+fn replace_label(raw: &[u8], label: &str, markup: &str) -> Res<Vec<u8>> {
+    let mut m: Msbt = msbt::parse(raw)?;
+    if m.raw(label).is_none() {
+        return Err(E::Msg(format!("heat ui: missing label {label}")));
+    }
+    let toks: Vec<Tok> = msbt::from_markup(markup)?;
+    let encoded: Vec<u8> = m.encode(&toks)?;
+    m.set_raw(label, encoded)?;
+    m.write()
 }
 
 fn append_small_many(raw: &[u8], labels: &[&str], before: &str, size: u16, markup: &str) -> Res<Vec<u8>> {
@@ -65,6 +84,14 @@ fn append_small_many(raw: &[u8], labels: &[&str], before: &str, size: u16, marku
         m.set_raw(label, v)?;
     }
     m.write()
+}
+
+pub fn edit_player_status(raw: &[u8], count_tag: &str) -> Res<Vec<u8>> {
+    replace_label(raw, PLAYER_STATUS_SHORTCUT, count_tag)
+}
+
+pub fn edit_menu_overlay(raw: &[u8], count_tag: &str) -> Res<Vec<u8>> {
+    replace_label(raw, MENU_OVERLAY_BTN_R, count_tag)
 }
 
 pub fn edit_guide_back(raw: &[u8], hud_line: &str) -> Res<Vec<u8>> {
@@ -111,9 +138,12 @@ pub fn edit_staff_roll_end_in_sarc(raw: &[u8], summary: &str) -> Res<Vec<u8>> {
 pub fn edit_language_sarc(raw: &[u8], heat: u32, entropy: u32) -> Res<Vec<u8>> {
     let count_tag: String = number_tag(GAME_OVER_COUNT)?;
     let summary: String = heat_summary_line(heat, entropy, &count_tag);
+    let end_line: String = end_deaths_line(&count_tag);
     let mut es: Vec<Entry> = sarc::parse(raw)?;
+    edit_member(&mut es, PLAYER_STATUS_FILE, |b| edit_player_status(b, &count_tag))?;
+    edit_member(&mut es, MENU_OVERLAY_FILE, |b| edit_menu_overlay(b, &count_tag))?;
     edit_member(&mut es, GAME_OVER_FILE, |b| edit_game_over(b, &summary))?;
-    edit_member(&mut es, STAFF_ROLL_END_FILE, |b| edit_staff_roll_end(b, &summary))?;
+    edit_member(&mut es, STAFF_ROLL_END_FILE, |b| edit_staff_roll_end(b, &end_line))?;
     sarc::write(&es)
 }
 
@@ -186,18 +216,27 @@ mod tests {
         assert_eq!(format_hud_line(16, 49), "Entropy: 49  Heat: 16");
 
         let tag: String = number_tag(GAME_OVER_COUNT).unwrap();
-        assert_eq!(heat_summary_line(0, 49, &tag), format!("Entropy: 49  Heat: 0  Game Overs: {tag}"));
-        assert_eq!(heat_summary_line(16, 49, &tag), format!("Entropy: 49  Heat: 16  Game Overs: {tag}"));
+        assert_eq!(heat_summary_line(0, 49, &tag), format!("Entropy: 49  Heat: 0  Deaths: {tag}"));
+        assert_eq!(heat_summary_line(16, 49, &tag), format!("Entropy: 49  Heat: 16  Deaths: {tag}"));
         assert_eq!(heat_summary_line(16, 49, ""), "Entropy: 49  Heat: 16");
+        assert_eq!(end_deaths_line(&tag), format!("Deaths: {tag}"));
     }
 
     #[test]
     fn guide_back_game_over_and_staff_roll_edit_synthetic_msbts() {
-        let back_in: Vec<u8> = sample_msbt(&[(GUIDE_BACK, "{0.0:01000600e38282e381a9}戻る")], false);
+        let back_in: Vec<u8> = sample_msbt(&[(GUIDE_BACK, "{0.0:01000600e38282e381a9}戻る"), (MENU_OVERLAY_BTN_R, "R")], false);
         let back_out: Vec<u8> = edit_guide_back(&back_in, "Entropy 49").unwrap();
         assert_eq!(markup_of(&back_out, GUIDE_BACK), "{0.0:01000600e38282e381a9}戻る{0.2:5000}  Entropy 49");
 
         let tag: String = number_tag(GAME_OVER_COUNT).unwrap();
+        let mo_out: Vec<u8> = edit_menu_overlay(&back_in, &tag).unwrap();
+        assert_eq!(markup_of(&mo_out, GUIDE_BACK), "{0.0:01000600e38282e381a9}戻る");
+        assert_eq!(markup_of(&mo_out, MENU_OVERLAY_BTN_R), tag);
+
+        let ps_in: Vec<u8> = sample_msbt(&[(PLAYER_STATUS_SHORTCUT, "{1.2:0000}ShortCut")], false);
+        let ps_out: Vec<u8> = edit_player_status(&ps_in, &tag).unwrap();
+        assert_eq!(markup_of(&ps_out, PLAYER_STATUS_SHORTCUT), tag);
+
         let sum: String = heat_summary_line(16, 49, &tag);
         let go_in: Vec<u8> = sample_msbt(
             &[
@@ -215,17 +254,21 @@ mod tests {
             format!("Quit game and return to the title screen.\n\n{{0.2:5000}}{sum}")
         );
 
+        let end_line: String = end_deaths_line(&tag);
         let sr_in: Vec<u8> = sample_msbt(&[(STAFF_ROLL_THE_END, "The End")], false);
-        let sr_out: Vec<u8> = edit_staff_roll_end(&sr_in, &sum).unwrap();
-        assert_eq!(markup_of(&sr_out, STAFF_ROLL_THE_END), format!("The End\n\n{{0.2:2800}}{sum}"));
+        let sr_out: Vec<u8> = edit_staff_roll_end(&sr_in, &end_line).unwrap();
+        assert_eq!(markup_of(&sr_out, STAFF_ROLL_THE_END), format!("The End\n\n{{0.2:2800}}{end_line}"));
 
         assert!(edit_guide_back(&sr_in, "Heat 16").is_err());
         assert!(edit_game_over(&sr_in, &sum).is_err());
+        assert!(edit_player_status(&sr_in, &tag).is_err());
+        assert!(edit_menu_overlay(&sr_in, &tag).is_err());
     }
 
     #[test]
     fn sarc_helpers_update_only_target_msbts_and_preserve_siblings() {
-        let back_a: Vec<u8> = sample_msbt(&[(GUIDE_BACK, "Back")], false);
+        let ps: Vec<u8> = sample_msbt(&[(PLAYER_STATUS_SHORTCUT, "Button")], false);
+        let back_a: Vec<u8> = sample_msbt(&[(GUIDE_BACK, "Back"), (MENU_OVERLAY_BTN_R, "R")], false);
         let back_b: Vec<u8> = sample_msbt(&[(GUIDE_BACK, "Back")], false);
         let go: Vec<u8> = sample_msbt(
             &[
@@ -238,6 +281,7 @@ mod tests {
         let sr: Vec<u8> = sample_msbt(&[(STAFF_ROLL_THE_END, "The End")], false);
         let other: Vec<u8> = b"unchanged".to_vec();
         let archive: Vec<u8> = sarc::write(&[
+            Entry { name: PLAYER_STATUS_FILE.to_string(), data: ps },
             Entry { name: OVERLAY_FILES[0].to_string(), data: back_a },
             Entry { name: OVERLAY_FILES[1].to_string(), data: back_b },
             Entry { name: GAME_OVER_FILE.to_string(), data: go },
@@ -249,28 +293,30 @@ mod tests {
         let edited: Vec<u8> = edit_language_sarc(&archive, 0, 49).unwrap();
         let es: Vec<Entry> = sarc::parse(&edited).unwrap();
         assert_eq!(sarc::get(&es, "LayoutMsg/Other_00.msbt").unwrap().data, other);
+        let tag: String = number_tag(GAME_OVER_COUNT).unwrap();
+        assert_eq!(markup_of(&sarc::get(&es, PLAYER_STATUS_FILE).unwrap().data, PLAYER_STATUS_SHORTCUT), tag);
         for path in OVERLAY_FILES {
             assert_eq!(markup_of(&sarc::get(&es, path).unwrap().data, GUIDE_BACK), "Back");
         }
-        let tag: String = number_tag(GAME_OVER_COUNT).unwrap();
+        assert_eq!(markup_of(&sarc::get(&es, MENU_OVERLAY_FILE).unwrap().data, MENU_OVERLAY_BTN_R), tag);
         let go_data: &[u8] = &sarc::get(&es, GAME_OVER_FILE).unwrap().data;
         assert_eq!(markup_of(go_data, GAME_OVER_TITLE), "Game Over");
         assert_eq!(
             markup_of(go_data, "0000"),
-            format!("Continue from last save.\n\n{{0.2:5000}}Entropy: 49  Heat: 0  Game Overs: {tag}")
+            format!("Continue from last save.\n\n{{0.2:5000}}Entropy: 49  Heat: 0  Deaths: {tag}")
         );
         assert_eq!(
             markup_of(go_data, "0001"),
-            format!("Quit game and return to the title screen.\n\n{{0.2:5000}}Entropy: 49  Heat: 0  Game Overs: {tag}")
+            format!("Quit game and return to the title screen.\n\n{{0.2:5000}}Entropy: 49  Heat: 0  Deaths: {tag}")
         );
         assert_eq!(
             markup_of(&sarc::get(&es, STAFF_ROLL_END_FILE).unwrap().data, STAFF_ROLL_THE_END),
-            format!("The End\n\n{{0.2:2800}}Entropy: 49  Heat: 0  Game Overs: {tag}")
+            format!("The End\n\n{{0.2:2800}}Deaths: {tag}")
         );
     }
 
     #[test]
-    fn real_romfs_every_language_leaves_guide_back_vanilla_and_edits_game_over_and_staff_roll() {
+    fn real_romfs_every_language_edits_all_heat_screens_and_keeps_guide_back_vanilla() {
         let p: PB = ootrr_game::test_romfs::path();
         if !p.join("Pack/ZsDic.pack.zs").is_file() {
             eprintln!("skipped: no RomFS dump at {} (set OOTRR_ROMFS)", p.display());
@@ -286,23 +332,34 @@ mod tests {
             let edited: Vec<u8> = edit_language_sarc(&raw, 16, 49).unwrap();
             let after: Vec<Entry> = sarc::parse(&edited).unwrap();
             assert_eq!(before.len(), after.len(), "{lang}");
-            for path in OVERLAY_FILES {
-                let was: &[u8] = &sarc::get(&before, path).unwrap().data;
-                let now: &[u8] = &sarc::get(&after, path).unwrap().data;
-                assert_eq!(now, was, "{lang} {path}");
-            }
+
+            assert_eq!(
+                markup_of(&sarc::get(&after, PLAYER_STATUS_FILE).unwrap().data, PLAYER_STATUS_SHORTCUT),
+                tag,
+                "{lang}"
+            );
+            let mo_before: &[u8] = &sarc::get(&before, MENU_OVERLAY_FILE).unwrap().data;
+            let mo_after: &[u8] = &sarc::get(&after, MENU_OVERLAY_FILE).unwrap().data;
+            assert_eq!(markup_of(mo_after, GUIDE_BACK), markup_of(mo_before, GUIDE_BACK), "{lang}");
+            assert_eq!(markup_of(mo_after, MENU_OVERLAY_BTN_R), tag, "{lang}");
+            assert_eq!(
+                sarc::get(&after, OVERLAY_FILES[1]).unwrap().data,
+                sarc::get(&before, OVERLAY_FILES[1]).unwrap().data,
+                "{lang}"
+            );
+
             let go_before: &[u8] = &sarc::get(&before, GAME_OVER_FILE).unwrap().data;
             let go_after: &[u8] = &sarc::get(&after, GAME_OVER_FILE).unwrap().data;
             assert_eq!(markup_of(go_after, GAME_OVER_TITLE), markup_of(go_before, GAME_OVER_TITLE), "{lang}");
             for cap in GAME_OVER_CAPTIONS {
                 let cap_was: String = markup_of(go_before, cap);
                 let cap_now: String = markup_of(go_after, cap);
-                assert_eq!(cap_now, format!("{cap_was}\n\n{{0.2:5000}}Entropy: 49  Heat: 16  Game Overs: {tag}"), "{lang} {cap}");
+                assert_eq!(cap_now, format!("{cap_was}\n\n{{0.2:5000}}Entropy: 49  Heat: 16  Deaths: {tag}"), "{lang} {cap}");
             }
 
             let sr_was: String = markup_of(&sarc::get(&before, STAFF_ROLL_END_FILE).unwrap().data, STAFF_ROLL_THE_END);
             let sr_now: String = markup_of(&sarc::get(&after, STAFF_ROLL_END_FILE).unwrap().data, STAFF_ROLL_THE_END);
-            assert_eq!(sr_now, format!("{sr_was}\n\n{{0.2:2800}}Entropy: 49  Heat: 16  Game Overs: {tag}"), "{lang}");
+            assert_eq!(sr_now, format!("{sr_was}\n\n{{0.2:2800}}Deaths: {tag}"), "{lang}");
         }
     }
 }

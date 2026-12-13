@@ -15,8 +15,12 @@ use crate::staging::Out;
 pub const BLARC_PATH: &str = "UI/Layout2Archive/Common.Product.100.Nin_Ounce_NVN2.blarc.zs";
 pub const BNTX_PATH: &str = "UI/Layout2Archive/Common.Product.100.Nin_Ounce_NVN2.bntx.zs";
 pub const BUIL_NAME: &str = "PaItemBtn_00.buil";
+pub const PLAYER_STATUS_BUIL: &str = "PlayerStatus_00.buil";
+pub const MENU_OVERLAY_BUIL: &str = "MenuOverlay_00.buil";
+pub const STAFF_ROLL_END_BUIL: &str = "StaffRollEnd_00.buil";
 pub const TEX_NAME: &str = "SelectItemBase_00";
 pub const PAUSE_TEX_NAME: &str = "MenuHeader_00";
+pub const END_TEX_NAME: &str = "StaffRollEndFade_00";
 
 const VANILLA_SIZE: f32 = 380.0;
 const EXTENDED_W: f32 = 570.0;
@@ -32,32 +36,76 @@ const BUIL_U32_EDITS: [(usize, u32, u32); 2] = [
     (0xf44, 6, 0),
 ];
 
+const PLAYER_STATUS_FONT_OFF: usize = 0x6805;
+const PLAYER_STATUS_FONT_OLD: &[u8; 12] = b"External_00\0";
+const PLAYER_STATUS_FONT_NEW: &[u8; 12] = b"Number\0\0\0\0\0\0";
+const PLAYER_STATUS_F32_EDITS: [(usize, f32, f32); 5] = [
+    (0x1d18, 113.0, 90.0),
+    (0x1d1c, 113.0, 90.0),
+    (0x0a70, 0.0, 208.0),
+    (0x0a74, 0.0, -249.0),
+    (0x0a80, 175.0, 240.0),
+];
+
+const MENU_OVERLAY_U64_EDITS: [(usize, u64, u64); 1] = [
+    (0x2200, 0xa20d, 0xa21c),
+];
+const MENU_OVERLAY_F32_EDITS: [(usize, f32, f32); 5] = [
+    (0x2208, 90.0, 58.0),
+    (0x220c, 90.0, 58.0),
+    (0x0ad4, 990.0, 1820.0),
+    (0x0ad8, 2.0, -364.0),
+    (0x0ae4, 108.0, 220.0),
+];
+
+const STAFF_ROLL_END_U32_EDITS: [(usize, u32, u32); 2] = [
+    (0x0b78, 0x001c48b1, 0x001c4bb1),
+    (0x0b90, 2, 1),
+];
+
+const BC4_UNORM: u32 = 0x1d01;
 const COMP_GRAY: [u8; 4] = [2, 2, 2, 5];
 const COMP_RGBA: [u8; 4] = [2, 3, 4, 5];
 const BLACK_LIN: f32 = 0.0176;
 
 const ICON_SRC: usize = 64;
-const ICON_SIZE: usize = 38;
+const ICON_SIZE: usize = 36;
 const ICON_GAP: usize = 2;
 const DIGIT_SRC_W: usize = 36;
 const DIGIT_SRC_H: usize = 48;
 const DIGIT_STRIDE: usize = DIGIT_SRC_W * DIGIT_SRC_H * 4;
-const DIGIT_DRAW_W: usize = 24;
-const DIGIT_DRAW_H: usize = 32;
-const DIGIT_ADV: usize = 20;
-const ROW_OFFSET: usize = 32;
+const DIGIT_DRAW_W: usize = 22;
+const DIGIT_DRAW_H: usize = 30;
+const DIGIT_ADV: usize = 18;
+const PLAY_ROW_1_Y: usize = 62;
+const PLAY_ROW_2_Y: usize = 126;
+const PLAY_ROW_3_Y: usize = 190;
 const BADGE_X: usize = 234;
 
-const PAUSE_BOX_X: usize = 2224;
+const PAUSE_BOX_X: usize = 2112;
 const PAUSE_BOX_Y: usize = 268;
-const PAUSE_BOX_W: usize = 320;
+const PAUSE_BOX_W: usize = 420;
 const PAUSE_BOX_H: usize = 56;
-const PAUSE_ICON_SIZE: usize = 42;
+const PAUSE_ICON_SIZE: usize = 40;
 const PAUSE_ICON_GAP: usize = 2;
-const PAUSE_DIGIT_W: usize = 28;
-const PAUSE_DIGIT_H: usize = 38;
-const PAUSE_DIGIT_ADV: usize = 23;
+const PAUSE_DIGIT_W: usize = 26;
+const PAUSE_DIGIT_H: usize = 36;
+const PAUSE_DIGIT_ADV: usize = 21;
 const PAUSE_ITEM_GAP: usize = 14;
+const PAUSE_SKULL_X: usize = 300;
+
+const END_W: usize = 1280;
+const END_SRC_H: usize = 720;
+const END_DST_H: usize = 360;
+const END_GOLD_RGB: [u8; 3] = [204, 185, 91];
+const END_ROW_CY: usize = 245;
+const END_ICON_W: usize = 44;
+const END_ICON_H: usize = 22;
+const END_ICON_GAP: usize = 4;
+const END_DIGIT_W: usize = 26;
+const END_DIGIT_H: usize = 17;
+const END_DIGIT_ADV: usize = 22;
+const END_ITEM_GAP: usize = 28;
 
 fn virt_canvas_w(w: usize) -> usize {
     (w * 3).div_ceil(2)
@@ -88,22 +136,68 @@ fn read_f32(b: &[u8], off: usize) -> Res<f32> {
     Ok(f32::from_le_bytes([s[0], s[1], s[2], s[3]]))
 }
 
-pub fn patch_buil(raw: &[u8]) -> Res<Vec<u8>> {
-    let mut out: Vec<u8> = raw.to_vec();
-    for (off, expected, next) in BUIL_F32_EDITS {
-        let got: f32 = read_f32(&out, off)?;
+fn patch_f32s(out: &mut [u8], edits: &[(usize, f32, f32)]) -> Res<()> {
+    for &(off, expected, next) in edits {
+        let got: f32 = read_f32(out, off)?;
         if (got - expected).abs() > 0.001 {
             return Err(E::Msg(format!("heat hud: unexpected float at {off:#x}: {got} (expected {expected})")));
         }
         out[off..off + 4].copy_from_slice(&next.to_le_bytes());
     }
-    for (off, expected, next) in BUIL_U32_EDITS {
-        let got: u32 = read_u32(&out, off)?;
+    Ok(())
+}
+
+fn patch_u32s(out: &mut [u8], edits: &[(usize, u32, u32)]) -> Res<()> {
+    for &(off, expected, next) in edits {
+        let got: u32 = read_u32(out, off)?;
         if got != expected {
-            return Err(E::Msg(format!("heat hud: unexpected u32 at {off:#x}: {got} (expected {expected})")));
+            return Err(E::Msg(format!("heat hud: unexpected u32 at {off:#x}: {got:#x} (expected {expected:#x})")));
         }
         out[off..off + 4].copy_from_slice(&next.to_le_bytes());
     }
+    Ok(())
+}
+
+fn patch_u64s(out: &mut [u8], edits: &[(usize, u64, u64)]) -> Res<()> {
+    for &(off, expected, next) in edits {
+        let got: u64 = read_u64(out, off)?;
+        if got != expected {
+            return Err(E::Msg(format!("heat hud: unexpected u64 at {off:#x}: {got:#x} (expected {expected:#x})")));
+        }
+        out[off..off + 8].copy_from_slice(&next.to_le_bytes());
+    }
+    Ok(())
+}
+
+pub fn patch_buil(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut out: Vec<u8> = raw.to_vec();
+    patch_f32s(&mut out, &BUIL_F32_EDITS)?;
+    patch_u32s(&mut out, &BUIL_U32_EDITS)?;
+    Ok(out)
+}
+
+pub fn patch_player_status_buil(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut out: Vec<u8> = raw.to_vec();
+    let end: usize = PLAYER_STATUS_FONT_OFF + PLAYER_STATUS_FONT_OLD.len();
+    let cur: &[u8] = out.get(PLAYER_STATUS_FONT_OFF..end).ok_or(E::Format("heat hud: PlayerStatus_00.buil too short"))?;
+    if cur != PLAYER_STATUS_FONT_OLD {
+        return Err(E::Format("heat hud: unexpected font string in PlayerStatus_00.buil"));
+    }
+    out[PLAYER_STATUS_FONT_OFF..end].copy_from_slice(PLAYER_STATUS_FONT_NEW);
+    patch_f32s(&mut out, &PLAYER_STATUS_F32_EDITS)?;
+    Ok(out)
+}
+
+pub fn patch_menu_overlay_buil(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut out: Vec<u8> = raw.to_vec();
+    patch_u64s(&mut out, &MENU_OVERLAY_U64_EDITS)?;
+    patch_f32s(&mut out, &MENU_OVERLAY_F32_EDITS)?;
+    Ok(out)
+}
+
+pub fn patch_staff_roll_end_buil(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut out: Vec<u8> = raw.to_vec();
+    patch_u32s(&mut out, &STAFF_ROLL_END_U32_EDITS)?;
     Ok(out)
 }
 
@@ -115,27 +209,33 @@ pub fn patch_blarc(raw: &[u8]) -> Res<Vec<u8>> {
     let sfat: usize = read_u16(raw, 4)? as usize;
     let data: usize = read_u32(raw, 12)? as usize;
     let mut out: Vec<u8> = raw.to_vec();
-    let mut count: usize = 0;
+    let mut counts: [usize; 4] = [0; 4];
     for (i, e) in es.iter().enumerate() {
-        if e.name != BUIL_NAME {
-            continue;
-        }
+        let (slot, updated): (usize, Vec<u8>) = match e.name.as_str() {
+            BUIL_NAME => (0, patch_buil(&e.data)?),
+            PLAYER_STATUS_BUIL => (1, patch_player_status_buil(&e.data)?),
+            MENU_OVERLAY_BUIL => (2, patch_menu_overlay_buil(&e.data)?),
+            STAFF_ROLL_END_BUIL => (3, patch_staff_roll_end_buil(&e.data)?),
+            _ => continue,
+        };
         let node: usize = sfat + 12 + i * 16;
         let start: usize = data + read_u32(raw, node + 8)? as usize;
         let end: usize = data + read_u32(raw, node + 12)? as usize;
         if end < start || end - start != e.data.len() {
-            return Err(E::Format("heat hud: PaItemBtn_00.buil SARC span mismatch"));
+            return Err(E::Format("heat hud: buil SARC span mismatch"));
         }
-        let updated: Vec<u8> = patch_buil(&e.data)?;
         if updated.len() != end - start {
-            return Err(E::Format("heat hud: PaItemBtn_00.buil length changed"));
+            return Err(E::Format("heat hud: buil length changed"));
         }
-        let dst: &mut [u8] = out.get_mut(start..end).ok_or(E::Format("heat hud: PaItemBtn_00.buil span out of bounds"))?;
+        let dst: &mut [u8] = out.get_mut(start..end).ok_or(E::Format("heat hud: buil span out of bounds"))?;
         dst.copy_from_slice(&updated);
-        count += 1;
+        counts[slot] += 1;
     }
-    if count != EXPECTED_BUIL_COPIES {
-        return Err(E::Msg(format!("heat hud: expected {EXPECTED_BUIL_COPIES} copies of {BUIL_NAME}, found {count}")));
+    let names: [&str; 4] = [BUIL_NAME, PLAYER_STATUS_BUIL, MENU_OVERLAY_BUIL, STAFF_ROLL_END_BUIL];
+    for (name, count) in names.into_iter().zip(counts) {
+        if count != EXPECTED_BUIL_COPIES {
+            return Err(E::Msg(format!("heat hud: expected {EXPECTED_BUIL_COPIES} copies of {name}, found {count}")));
+        }
     }
     Ok(out)
 }
@@ -312,6 +412,32 @@ fn item_width(value: u32, icon_size: usize, icon_gap: usize, digit_w: usize, dig
     icon_size + icon_gap + (n.saturating_sub(1)) * digit_adv + digit_w
 }
 
+fn draw_item_rect(
+    dst: &mut Img,
+    x0: usize,
+    cy: usize,
+    icon: &[u8],
+    value: u32,
+    icon_w: usize,
+    icon_h: usize,
+    icon_gap: usize,
+    digit_w: usize,
+    digit_h: usize,
+    digit_adv: usize,
+) -> usize {
+    let text: String = value.min(999).to_string();
+    let icon_y: usize = cy.saturating_sub(icon_h / 2);
+    let digit_y: usize = cy.saturating_sub(digit_h / 2);
+    blit_rgba(dst, icon, ICON_SRC, ICON_SRC, x0, icon_y, icon_w, icon_h);
+    let mut dx: usize = x0 + icon_w + icon_gap;
+    for ch in text.bytes() {
+        let d: usize = (ch - b'0') as usize;
+        draw_digit_rgba(dst, d, dx, digit_y, digit_w, digit_h);
+        dx += digit_adv;
+    }
+    x0 + item_width(value, icon_w, icon_gap, digit_w, digit_adv)
+}
+
 fn draw_item_at(
     dst: &mut Img,
     x0: usize,
@@ -324,17 +450,7 @@ fn draw_item_at(
     digit_h: usize,
     digit_adv: usize,
 ) -> usize {
-    let text: String = value.min(999).to_string();
-    let icon_y: usize = cy.saturating_sub(icon_size / 2);
-    let digit_y: usize = cy.saturating_sub(digit_h / 2);
-    blit_rgba(dst, icon, ICON_SRC, ICON_SRC, x0, icon_y, icon_size, icon_size);
-    let mut dx: usize = x0 + icon_size + icon_gap;
-    for ch in text.bytes() {
-        let d: usize = (ch - b'0') as usize;
-        draw_digit_rgba(dst, d, dx, digit_y, digit_w, digit_h);
-        dx += digit_adv;
-    }
-    x0 + item_width(value, icon_size, icon_gap, digit_w, digit_adv)
+    draw_item_rect(dst, x0, cy, icon, value, icon_size, icon_size, icon_gap, digit_w, digit_h, digit_adv)
 }
 
 fn draw_row_at(dst: &mut Img, x0: usize, cy: usize, icon: &[u8], value: u32) {
@@ -346,8 +462,8 @@ pub fn compose_pause_badge(heat: u32, entropy: u32) -> Img {
     let mid_y: usize = PAUSE_BOX_H / 2;
     let w_dice: usize = item_width(entropy, PAUSE_ICON_SIZE, PAUSE_ICON_GAP, PAUSE_DIGIT_W, PAUSE_DIGIT_ADV);
     let w_flame: usize = item_width(heat, PAUSE_ICON_SIZE, PAUSE_ICON_GAP, PAUSE_DIGIT_W, PAUSE_DIGIT_ADV);
-    let total_w: usize = w_dice + PAUSE_ITEM_GAP + w_flame;
-    let x0: usize = PAUSE_BOX_W.saturating_sub(total_w) / 2;
+    let left_w: usize = w_dice + PAUSE_ITEM_GAP + w_flame;
+    let x0: usize = PAUSE_SKULL_X.saturating_sub(PAUSE_ITEM_GAP).saturating_sub(left_w);
     let x_after_dice: usize = draw_item_at(
         &mut box_img,
         x0,
@@ -372,12 +488,13 @@ pub fn compose_pause_badge(heat: u32, entropy: u32) -> Img {
         PAUSE_DIGIT_H,
         PAUSE_DIGIT_ADV,
     );
+    let skull_y: usize = mid_y.saturating_sub(PAUSE_ICON_SIZE / 2);
+    blit_rgba(&mut box_img, SKULL_RGBA, ICON_SRC, ICON_SRC, PAUSE_SKULL_X, skull_y, PAUSE_ICON_SIZE, PAUSE_ICON_SIZE);
     box_img
 }
 
 pub fn compose_virtual(vanilla: &Img, heat: u32, entropy: u32) -> Img {
     let virt_w: usize = virt_canvas_w(vanilla.w);
-    let mid_y: usize = vanilla.h / 2;
     let tinted: Img = bake_slot_tint(vanilla);
     let mut virt: Img = Img::new(virt_w, vanilla.h);
     for y in 0..vanilla.h {
@@ -386,8 +503,10 @@ pub fn compose_virtual(vanilla: &Img, heat: u32, entropy: u32) -> Img {
         }
     }
     let bx: usize = BADGE_X.min(virt_w.saturating_sub(1));
-    draw_row_at(&mut virt, bx, mid_y.saturating_sub(ROW_OFFSET), DICE_RGBA, entropy);
-    draw_row_at(&mut virt, bx, mid_y + ROW_OFFSET, FLAME_RGBA, heat);
+    draw_row_at(&mut virt, bx, PLAY_ROW_1_Y, DICE_RGBA, entropy);
+    draw_row_at(&mut virt, bx, PLAY_ROW_2_Y, FLAME_RGBA, heat);
+    let skull_y: usize = PLAY_ROW_3_Y.saturating_sub(ICON_SIZE / 2);
+    blit_rgba(&mut virt, SKULL_RGBA, ICON_SRC, ICON_SRC, bx, skull_y, ICON_SIZE, ICON_SIZE);
     virt
 }
 
@@ -395,6 +514,112 @@ pub fn compose_canvas(vanilla: &Img, heat: u32, entropy: u32) -> Img {
     let virt: Img = compose_virtual(vanilla, heat, entropy);
     let mut out: Img = Img::new(vanilla.w, vanilla.h);
     resample_horiz(&virt, &mut out, 0, vanilla.w);
+    out
+}
+
+fn swizzle_addr_bc4(x: usize, y: usize, wb: usize, gobs: usize) -> usize {
+    let gobs: usize = gobs.max(1);
+    let stride: usize = wb.div_ceil(8);
+    let rob: usize = 8 * gobs;
+    (y / rob) * 512 * gobs * stride
+        + (x / 8) * 512 * gobs
+        + ((y % rob) / 8) * 512
+        + (x & 1) * 8
+        + (y & 1) * 16
+        + ((y >> 1) & 1) * 32
+        + ((x >> 1) & 1) * 64
+        + ((y >> 2) & 1) * 128
+        + ((x >> 2) & 1) * 256
+}
+
+fn decode_bc4_block(blk: &[u8]) -> [u8; 16] {
+    let a0: u16 = blk[0] as u16;
+    let a1: u16 = blk[1] as u16;
+    let mut pal: [u8; 8] = [blk[0], blk[1], 0, 0, 0, 0, 0, 255];
+    if a0 > a1 {
+        for i in 1..=6 {
+            pal[i + 1] = (((7 - i as u16) * a0 + (i as u16) * a1 + 3) / 7) as u8;
+        }
+    } else {
+        for i in 1..=4 {
+            pal[i + 1] = (((5 - i as u16) * a0 + (i as u16) * a1 + 2) / 5) as u8;
+        }
+    }
+    let bits: u64 = u64::from_le_bytes([blk[2], blk[3], blk[4], blk[5], blk[6], blk[7], 0, 0]);
+    let mut out: [u8; 16] = [0; 16];
+    for (i, slot) in out.iter_mut().enumerate() {
+        let idx: usize = ((bits >> (3 * i)) & 7) as usize;
+        *slot = pal[idx];
+    }
+    out
+}
+
+fn decode_end_fade_half(raw: &[u8], tex: &bntx::Tex) -> Res<Img> {
+    let wb: usize = tex.w.div_ceil(4);
+    let hb: usize = tex.h.div_ceil(4);
+    let mut out: Img = Img::new(END_W, END_DST_H);
+    for by in 0..hb {
+        for bx in 0..wb {
+            let addr: usize = tex.off + swizzle_addr_bc4(bx, by, wb, tex.gobs);
+            let blk: &[u8] = raw.get(addr..addr + 8).ok_or(E::Format("heat hud: BC4 read out of bounds"))?;
+            let alphas: [u8; 16] = decode_bc4_block(blk);
+            for dy_pair in 0..2 {
+                let y_out: usize = by * 2 + dy_pair;
+                if y_out >= END_DST_H {
+                    continue;
+                }
+                let r0: usize = (dy_pair * 2) * 4;
+                let r1: usize = (dy_pair * 2 + 1) * 4;
+                for dx in 0..4 {
+                    let x_out: usize = bx * 4 + dx;
+                    if x_out >= END_W {
+                        continue;
+                    }
+                    let a: u8 = ((alphas[r0 + dx] as u16 + alphas[r1 + dx] as u16 + 1) / 2) as u8;
+                    if a > 0 {
+                        out.put(x_out, y_out, [END_GOLD_RGB[0], END_GOLD_RGB[1], END_GOLD_RGB[2], a]);
+                    }
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+pub fn compose_end_screen(bg: &Img, heat: u32, entropy: u32) -> Img {
+    let mut out: Img = bg.clone();
+    let w_dice: usize = item_width(entropy, END_ICON_W, END_ICON_GAP, END_DIGIT_W, END_DIGIT_ADV);
+    let w_flame: usize = item_width(heat, END_ICON_W, END_ICON_GAP, END_DIGIT_W, END_DIGIT_ADV);
+    let total_w: usize = w_dice + END_ITEM_GAP + w_flame + END_ITEM_GAP + END_ICON_W;
+    let x0: usize = out.w.saturating_sub(total_w) / 2;
+    let x_after_dice: usize = draw_item_rect(
+        &mut out,
+        x0,
+        END_ROW_CY,
+        DICE_RGBA,
+        entropy,
+        END_ICON_W,
+        END_ICON_H,
+        END_ICON_GAP,
+        END_DIGIT_W,
+        END_DIGIT_H,
+        END_DIGIT_ADV,
+    );
+    let x_after_flame: usize = draw_item_rect(
+        &mut out,
+        x_after_dice + END_ITEM_GAP,
+        END_ROW_CY,
+        FLAME_RGBA,
+        heat,
+        END_ICON_W,
+        END_ICON_H,
+        END_ICON_GAP,
+        END_DIGIT_W,
+        END_DIGIT_H,
+        END_DIGIT_ADV,
+    );
+    let skull_y: usize = END_ROW_CY.saturating_sub(END_ICON_H / 2);
+    blit_rgba(&mut out, SKULL_RGBA, ICON_SRC, ICON_SRC, x_after_flame + END_ITEM_GAP, skull_y, END_ICON_W, END_ICON_H);
     out
 }
 
@@ -413,7 +638,7 @@ fn find_brti_off(raw: &[u8], name: &str) -> Res<usize> {
             return Ok(o);
         }
     }
-    Err(E::Format("heat hud: SelectItemBase_00 BRTI missing from Common.bntx"))
+    Err(E::Msg(format!("heat hud: {name} BRTI missing from Common.bntx")))
 }
 
 fn encode_block(img: &Img, bx: usize, by: usize, srgb: bool, shape: &Shape, tb: &Tables) -> [u8; 16] {
@@ -445,6 +670,7 @@ pub fn patch_bntx_raw(raw: &mut [u8], heat: u32, entropy: u32) -> Res<()> {
     let ts: Vec<bntx::Tex> = bntx::parse(raw)?;
     let tex: bntx::Tex = bntx::find(&ts, TEX_NAME).ok_or(E::Format("heat hud: SelectItemBase_00 missing from Common.bntx"))?.clone();
     let pause_tex: bntx::Tex = bntx::find(&ts, PAUSE_TEX_NAME).ok_or(E::Format("heat hud: MenuHeader_00 missing from Common.bntx"))?.clone();
+    let end_tex: bntx::Tex = bntx::find(&ts, END_TEX_NAME).ok_or(E::Format("heat hud: StaffRollEndFade_00 missing from Common.bntx"))?.clone();
     for (t, msg) in [
         (&tex, "heat hud: SelectItemBase_00 is not ASTC 4x4"),
         (&pause_tex, "heat hud: MenuHeader_00 is not ASTC 4x4"),
@@ -456,11 +682,18 @@ pub fn patch_bntx_raw(raw: &mut [u8], heat: u32, entropy: u32) -> Res<()> {
     if PAUSE_BOX_X + PAUSE_BOX_W > pause_tex.w || PAUSE_BOX_Y + PAUSE_BOX_H > pause_tex.h {
         return Err(E::Format("heat hud: MenuHeader_00 too small for pause badge"));
     }
+    if end_tex.fmt != BC4_UNORM || end_tex.w != END_W || end_tex.h != END_SRC_H {
+        return Err(E::Format("heat hud: StaffRollEndFade_00 has unexpected format or size"));
+    }
     let brti: usize = find_brti_off(raw, TEX_NAME)?;
     let comp_slice: &[u8] = raw.get(brti + 0x58..brti + 0x5c).ok_or(E::Format("heat hud: BRTI comp out of bounds"))?;
     if comp_slice != COMP_GRAY && comp_slice != COMP_RGBA {
         return Err(E::Format("heat hud: unexpected SelectItemBase_00 channel swizzle"));
     }
+    let end_brti: usize = find_brti_off(raw, END_TEX_NAME)?;
+    let end_bg: Img = decode_end_fade_half(raw, &end_tex)?;
+    let end_img: Img = compose_end_screen(&end_bg, heat, entropy);
+
     let (img, _): (Img, usize) = bntx::decode(raw, &tex)?;
     let canvas: Img = compose_canvas(&img, heat, entropy);
     let wb: usize = tex.w.div_ceil(4);
@@ -492,6 +725,19 @@ pub fn patch_bntx_raw(raw: &mut [u8], heat: u32, entropy: u32) -> Res<()> {
             raw.get_mut(addr..addr + 16).ok_or(E::Format("heat hud: ASTC write out of bounds"))?.copy_from_slice(&blk);
         }
     }
+
+    let e_wb: usize = END_W / 4;
+    let e_hb: usize = END_DST_H / 4;
+    for by in 0..e_hb {
+        for bx in 0..e_wb {
+            let blk: [u8; 16] = encode_block(&end_img, bx, by, true, &shape, &tb);
+            let addr: usize = end_tex.off + swizzle::addr(bx, by, e_wb, end_tex.gobs);
+            raw.get_mut(addr..addr + 16).ok_or(E::Format("heat hud: ASTC write out of bounds"))?.copy_from_slice(&blk);
+        }
+    }
+    raw[end_brti + 0x1c..end_brti + 0x20].copy_from_slice(&bntx::ASTC_4X4_SRGB.to_le_bytes());
+    raw[end_brti + 0x28..end_brti + 0x2c].copy_from_slice(&(END_DST_H as u32).to_le_bytes());
+    raw[end_brti + 0x58..end_brti + 0x5c].copy_from_slice(&COMP_RGBA);
     Ok(())
 }
 
@@ -576,10 +822,12 @@ mod tests {
         };
 
         let bx0: usize = slot_w.saturating_sub(15);
-        assert!(count_alpha_rect(&c_both, bx0, c_both.w, 72, 118) > 100);
-        assert!(count_alpha_rect(&c_both, bx0, c_both.w, 136, 182) > 100);
-        assert!(count_alpha_rect(&c_zero, bx0, c_zero.w, 72, 118) > 100);
-        assert!(count_alpha_rect(&c_zero, bx0, c_zero.w, 136, 182) > 100);
+        assert!(count_alpha_rect(&c_both, bx0, c_both.w, 44, 80) > 100);
+        assert!(count_alpha_rect(&c_both, bx0, c_both.w, 108, 144) > 100);
+        assert!(count_alpha_rect(&c_both, bx0, c_both.w, 172, 208) > 100);
+        assert!(count_alpha_rect(&c_zero, bx0, c_zero.w, 44, 80) > 100);
+        assert!(count_alpha_rect(&c_zero, bx0, c_zero.w, 108, 144) > 100);
+        assert!(count_alpha_rect(&c_zero, bx0, c_zero.w, 172, 208) > 100);
 
         let pb_hundred: Img = compose_pause_badge(100, 100);
         let pb_zero: Img = compose_pause_badge(0, 0);
@@ -591,11 +839,17 @@ mod tests {
                 }
             }
         }
-        assert!(p_max_x + 1 < PAUSE_BOX_W, "100/100 pause badge clipped at right edge: {p_max_x}");
-        assert!(count_alpha_rect(&pb_hundred, 0, PAUSE_BOX_W / 2, 0, PAUSE_BOX_H) > 100);
-        assert!(count_alpha_rect(&pb_hundred, PAUSE_BOX_W / 2, PAUSE_BOX_W, 0, PAUSE_BOX_H) > 100);
-        assert!(count_alpha_rect(&pb_zero, 0, PAUSE_BOX_W / 2, 0, PAUSE_BOX_H) > 100);
-        assert!(count_alpha_rect(&pb_zero, PAUSE_BOX_W / 2, PAUSE_BOX_W, 0, PAUSE_BOX_H) > 100);
+        assert!(p_max_x < PAUSE_SKULL_X + PAUSE_ICON_SIZE && p_max_x + 1 < PAUSE_BOX_W, "100/100 pause badge clipped or entered death-count area: {p_max_x}");
+        assert!(count_alpha_rect(&pb_hundred, 0, PAUSE_SKULL_X, 0, PAUSE_BOX_H) > 200);
+        assert!(count_alpha_rect(&pb_hundred, PAUSE_SKULL_X, PAUSE_SKULL_X + PAUSE_ICON_SIZE, 0, PAUSE_BOX_H) > 100);
+        assert_eq!(count_alpha_rect(&pb_hundred, PAUSE_SKULL_X + PAUSE_ICON_SIZE + 2, PAUSE_BOX_W, 0, PAUSE_BOX_H), 0);
+        assert!(count_alpha_rect(&pb_zero, 0, PAUSE_SKULL_X, 0, PAUSE_BOX_H) > 200);
+        assert!(count_alpha_rect(&pb_zero, PAUSE_SKULL_X, PAUSE_SKULL_X + PAUSE_ICON_SIZE, 0, PAUSE_BOX_H) > 100);
+
+        let end_blank: Img = Img::new(END_W, END_DST_H);
+        let end_comp: Img = compose_end_screen(&end_blank, 100, 100);
+        assert!(count_alpha_rect(&end_comp, 400, 880, 225, 265) > 500);
+        assert_eq!(count_alpha_rect(&end_comp, 0, END_W, 0, 200), 0);
     }
 
     #[test]
@@ -611,18 +865,48 @@ mod tests {
         let blarc_out: Vec<u8> = patch_blarc(&blarc_raw).unwrap();
         assert_eq!(blarc_out.len(), blarc_raw.len());
         let es: Vec<Entry> = sarc::parse(&blarc_out).unwrap();
-        let mut copies: usize = 0;
-        for e in es.iter().filter(|e| e.name == BUIL_NAME) {
-            for (off, _, next) in BUIL_F32_EDITS {
-                assert!((read_f32(&e.data, off).unwrap() - next).abs() < 0.001);
+        let mut copies: [usize; 4] = [0; 4];
+        for e in &es {
+            match e.name.as_str() {
+                BUIL_NAME => {
+                    for (off, _, next) in BUIL_F32_EDITS {
+                        assert!((read_f32(&e.data, off).unwrap() - next).abs() < 0.001);
+                    }
+                    for (off, _, next) in BUIL_U32_EDITS {
+                        assert_eq!(read_u32(&e.data, off).unwrap(), next);
+                    }
+                    assert!(patch_buil(&e.data).is_err());
+                    copies[0] += 1;
+                }
+                PLAYER_STATUS_BUIL => {
+                    assert_eq!(&e.data[PLAYER_STATUS_FONT_OFF..PLAYER_STATUS_FONT_OFF + PLAYER_STATUS_FONT_NEW.len()], PLAYER_STATUS_FONT_NEW);
+                    for (off, _, next) in PLAYER_STATUS_F32_EDITS {
+                        assert!((read_f32(&e.data, off).unwrap() - next).abs() < 0.001);
+                    }
+                    assert!(patch_player_status_buil(&e.data).is_err());
+                    copies[1] += 1;
+                }
+                MENU_OVERLAY_BUIL => {
+                    for (off, _, next) in MENU_OVERLAY_U64_EDITS {
+                        assert_eq!(read_u64(&e.data, off).unwrap(), next);
+                    }
+                    for (off, _, next) in MENU_OVERLAY_F32_EDITS {
+                        assert!((read_f32(&e.data, off).unwrap() - next).abs() < 0.001);
+                    }
+                    assert!(patch_menu_overlay_buil(&e.data).is_err());
+                    copies[2] += 1;
+                }
+                STAFF_ROLL_END_BUIL => {
+                    for (off, _, next) in STAFF_ROLL_END_U32_EDITS {
+                        assert_eq!(read_u32(&e.data, off).unwrap(), next);
+                    }
+                    assert!(patch_staff_roll_end_buil(&e.data).is_err());
+                    copies[3] += 1;
+                }
+                _ => {}
             }
-            for (off, _, next) in BUIL_U32_EDITS {
-                assert_eq!(read_u32(&e.data, off).unwrap(), next);
-            }
-            assert!(patch_buil(&e.data).is_err());
-            copies += 1;
         }
-        assert_eq!(copies, EXPECTED_BUIL_COPIES);
+        assert_eq!(copies, [EXPECTED_BUIL_COPIES; 4]);
         assert!(patch_blarc(&blarc_out).is_err());
 
         let mut bntx_both: Vec<u8> = rf.read_zs(BNTX_PATH).unwrap();
@@ -630,7 +914,7 @@ mod tests {
         let t0: Instant = Instant::now();
         patch_bntx_raw(&mut bntx_both, 16, 49).unwrap();
         let dt_ms: u128 = t0.elapsed().as_millis();
-        eprintln!("ASTC 4x4 encode of SelectItemBase_00 took {dt_ms} ms");
+        eprintln!("ASTC 4x4 encode of all 3 heat HUD textures took {dt_ms} ms");
         patch_bntx_raw(&mut bntx_zero, 0, 49).unwrap();
         assert_ne!(bntx_both, bntx_zero);
 
@@ -657,38 +941,47 @@ mod tests {
         }
         assert!(slot_max_rgb <= 45);
         let mut bright_badge: usize = 0;
-        let mut bot_px_both: usize = 0;
-        let mut bot_px_zero: usize = 0;
-        for y in 152..188 {
+        let mut mid_px_both: usize = 0;
+        let mut mid_px_zero: usize = 0;
+        let mut skull_px: usize = 0;
+        for y in 108..144 {
             for x in badge_tex_x..tex.w {
                 let pb: [u8; 4] = dec_both.at(x, y);
                 if pb[3] > 64 {
-                    bot_px_both += 1;
+                    mid_px_both += 1;
                 }
                 if pb[0] > 180 && pb[1] > 170 && pb[2] > 150 && pb[3] > 200 {
                     bright_badge += 1;
                 }
                 if dec_zero.at(x, y)[3] > 64 {
-                    bot_px_zero += 1;
+                    mid_px_zero += 1;
                 }
             }
         }
-        assert!(bot_px_both > 100);
+        for y in 172..208 {
+            for x in badge_tex_x..tex.w {
+                if dec_both.at(x, y)[3] > 64 {
+                    skull_px += 1;
+                }
+            }
+        }
+        assert!(mid_px_both > 100);
         assert!(bright_badge > 40);
-        assert!(bot_px_zero > 100);
+        assert!(mid_px_zero > 100);
+        assert!(skull_px > 100);
 
         let pause_tex: &bntx::Tex = bntx::find(&ts, PAUSE_TEX_NAME).unwrap();
         let (pdec_both, pfail_both): (Img, usize) = bntx::decode(&bntx_both, pause_tex).unwrap();
         let (pdec_zero, pfail_zero): (Img, usize) = bntx::decode(&bntx_zero, pause_tex).unwrap();
         assert_eq!(pfail_both, 0);
         assert_eq!(pfail_zero, 0);
-        let p_mid_x: usize = PAUSE_BOX_X + PAUSE_BOX_W / 2;
+        let p_skull_x: usize = PAUSE_BOX_X + PAUSE_SKULL_X;
         let mut p_left_both: usize = 0;
-        let mut p_right_both: usize = 0;
+        let mut p_skull_both: usize = 0;
         let mut p_left_zero: usize = 0;
-        let mut p_right_zero: usize = 0;
+        let mut p_skull_zero: usize = 0;
         for y in PAUSE_BOX_Y..(PAUSE_BOX_Y + PAUSE_BOX_H) {
-            for x in PAUSE_BOX_X..p_mid_x {
+            for x in PAUSE_BOX_X..p_skull_x {
                 if pdec_both.at(x, y)[3] > 64 {
                     p_left_both += 1;
                 }
@@ -696,19 +989,35 @@ mod tests {
                     p_left_zero += 1;
                 }
             }
-            for x in p_mid_x..(PAUSE_BOX_X + PAUSE_BOX_W) {
+            for x in p_skull_x..(p_skull_x + PAUSE_ICON_SIZE) {
                 if pdec_both.at(x, y)[3] > 64 {
-                    p_right_both += 1;
+                    p_skull_both += 1;
                 }
                 if pdec_zero.at(x, y)[3] > 64 {
-                    p_right_zero += 1;
+                    p_skull_zero += 1;
                 }
             }
         }
-        assert!(p_left_both > 100);
-        assert!(p_right_both > 100);
-        assert!(p_left_zero > 100);
-        assert!(p_right_zero > 100);
+        assert!(p_left_both > 200);
+        assert!(p_skull_both > 100);
+        assert!(p_left_zero > 200);
+        assert!(p_skull_zero > 100);
+
+        let end_tex: &bntx::Tex = bntx::find(&ts, END_TEX_NAME).unwrap();
+        assert_eq!(end_tex.fmt, bntx::ASTC_4X4_SRGB);
+        assert_eq!((end_tex.w, end_tex.h), (END_W, END_DST_H));
+        assert_eq!(end_tex.comp, COMP_RGBA);
+        let (edec, efail): (Img, usize) = bntx::decode(&bntx_both, end_tex).unwrap();
+        assert_eq!(efail, 0);
+        let mut end_icons: usize = 0;
+        for y in 225..265 {
+            for x in 420..860 {
+                if edec.at(x, y)[3] > 64 {
+                    end_icons += 1;
+                }
+            }
+        }
+        assert!(end_icons > 500);
     }
 
     #[test]
@@ -751,7 +1060,7 @@ mod tests {
         assert_eq!(failed, 0);
         let badge_tex_x: usize = (BADGE_X * 2) / 3;
         let mut bright_badge: usize = 0;
-        for y in 152..188 {
+        for y in 108..144 {
             for x in badge_tex_x..tex.w {
                 let px: [u8; 4] = dec.at(x, y);
                 if px[0] > 180 && px[1] > 170 && px[2] > 150 && px[3] > 200 {
@@ -773,7 +1082,7 @@ mod tests {
         let (dec2, failed2): (Img, usize) = bntx::decode(&icon_raw, tex2).unwrap();
         assert_eq!(failed2, 0);
         let mut bright_badge2: usize = 0;
-        for y in 152..188 {
+        for y in 108..144 {
             for x in badge_tex_x..tex2.w {
                 let px: [u8; 4] = dec2.at(x, y);
                 if px[0] > 180 && px[1] > 170 && px[2] > 150 && px[3] > 200 {
@@ -811,6 +1120,15 @@ mod tests {
                 comp: COMP_RGBA,
                 rgba: zero_rgba,
             },
+            bntx::fixture::Fake {
+                name: END_TEX_NAME,
+                fmt: BC4_UNORM,
+                w: END_W,
+                h: END_SRC_H,
+                layout: 4,
+                comp: [1, 1, 1, 2],
+                rgba: zero_rgba,
+            },
         ]);
         let mut raw_hud: Vec<u8> = bad_hud.clone();
         let err_hud: E = patch_bntx_raw(&mut raw_hud, 16, 49).unwrap_err();
@@ -836,6 +1154,15 @@ mod tests {
                 comp: COMP_RGBA,
                 rgba: zero_rgba,
             },
+            bntx::fixture::Fake {
+                name: END_TEX_NAME,
+                fmt: BC4_UNORM,
+                w: END_W,
+                h: END_SRC_H,
+                layout: 4,
+                comp: [1, 1, 1, 2],
+                rgba: zero_rgba,
+            },
         ]);
         let mut raw_pause: Vec<u8> = bad_pause.clone();
         let err_pause: E = patch_bntx_raw(&mut raw_pause, 16, 49).unwrap_err();
@@ -850,6 +1177,15 @@ mod tests {
                 h: 8,
                 layout: 0,
                 comp: COMP_RGBA,
+                rgba: zero_rgba,
+            },
+            bntx::fixture::Fake {
+                name: END_TEX_NAME,
+                fmt: BC4_UNORM,
+                w: END_W,
+                h: END_SRC_H,
+                layout: 4,
+                comp: [1, 1, 1, 2],
                 rgba: zero_rgba,
             },
             bntx::fixture::Fake {

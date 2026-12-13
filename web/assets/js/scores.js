@@ -271,14 +271,13 @@ export function create_score_button(on_open) {
       return;
     }
     st.acc += delta;
-    if (!st.timer) {
-      st.timer = setTimeout(() => {
-        const total = st.acc;
-        st.acc = 0;
-        st.timer = null;
-        spawn_bubble(kind, total);
-      }, 130);
-    }
+    if (st.timer) clearTimeout(st.timer);
+    st.timer = setTimeout(() => {
+      const total = st.acc;
+      st.acc = 0;
+      st.timer = null;
+      spawn_bubble(kind, total);
+    }, 500);
   }
 
   return {
