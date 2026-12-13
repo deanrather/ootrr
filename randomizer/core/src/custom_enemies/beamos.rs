@@ -3,6 +3,7 @@ use std::fs;
 use std::path::PathBuf as PB;
 
 use ootrr_game::bfres::{self, Mat};
+use ootrr_game::tex::repaint;
 use crate::ainb::build::Spec;
 use crate::ainb::{audit, Ainb, Plug};
 use crate::difficulty::backup::feed;
@@ -38,12 +39,20 @@ pub const RANGE: f32 = 14.0;
 pub const ANGLE: f32 = 60.0;
 pub const MODEL_SRC: &str = "Model/Enemy_Beamos.Enemy_Beamos.bfres.zs";
 pub const MODEL_DST: &str = "Model/Enemy_Beamos.Enemy_CBeamo.bfres.zs";
+pub const BODY_TEX_SRC: &str = "Tex/Mt_Body_Enemy_Beamos_Alb.bntx.zs";
+pub const BODY_TEX_DST: &str = "Tex/Mt_Body_Enemy_CBeamo_Alb.bntx.zs";
+pub const MECHA_TEX_SRC: &str = "Tex/Mt_Mecha_Enemy_Beamos_Alb.bntx.zs";
+pub const MECHA_TEX_DST: &str = "Tex/Mt_Mecha_Enemy_CBeamo_Alb.bntx.zs";
+pub const BODY_TEX_OLD: &str = "Mt_Body_Enemy_Beamos_Alb";
+pub const BODY_TEX_NEW: &str = "Mt_Body_Enemy_CBeamo_Alb";
+pub const MECHA_TEX_OLD: &str = "Mt_Mecha_Enemy_Beamos_Alb";
+pub const MECHA_TEX_NEW: &str = "Mt_Mecha_Enemy_CBeamo_Alb";
 pub const SHADER_NAMES: &str = "Shader/ExternalBinaryString.bfres.zs";
 const STONE_MATS: [&str; 4] = ["Mt_Body", "Mt_Body_Visibility", "Mt_Mecha", "Mt_Mecha_Visibility"];
 const STONE_PETRIFY_RATIO: f32 = 0.90;
-const STONE_DIRT_RATIO: f32 = 0.90;
+const STONE_DIRT_RATIO: f32 = 0.15;
 const STONE_PETRIFY_COLOR: [f32; 4] = [0.44, 0.45, 0.48, 1.0];
-const STONE_ALBEDO_TINT: [f32; 4] = [0.72, 0.73, 0.76, 1.0];
+const STONE_ALBEDO_TINT: [f32; 4] = [0.88, 0.90, 0.94, 1.0];
 const AI_NODE_DAMAGE: usize = 32;
 const AI_NODE_RIGID_BODY: usize = 95;
 const AI_NODE_STATE: usize = 15;
@@ -243,6 +252,20 @@ pub fn recolor_model(raw: &[u8], keys: &BM<String, u64>) -> Res<Vec<u8>> {
     let pair_old: String = format!("{BASE}.{BASE}");
     let pair_new: String = format!("{BASE}.{FMDB}");
     rename_bfres_str(&mut out, &pair_old, &pair_new)?;
+    rename_bfres_str(&mut out, BODY_TEX_OLD, BODY_TEX_NEW)?;
+    rename_bfres_str(&mut out, MECHA_TEX_OLD, MECHA_TEX_NEW)?;
+    Ok(out)
+}
+
+fn stone_gray(rgb: [u8; 3]) -> [u8; 3] {
+    let lum: u32 = (54 * u32::from(rgb[0]) + 183 * u32::from(rgb[1]) + 19 * u32::from(rgb[2])) >> 8;
+    [((lum * 56) / 100).min(255) as u8, ((lum * 59) / 100).min(255) as u8, ((lum * 65) / 100).min(255) as u8]
+}
+
+pub fn stone_tex(raw: &[u8], old: &str, new: &str) -> Res<Vec<u8>> {
+    let mut out: Vec<u8> = raw.to_vec();
+    rename_bfres_str(&mut out, old, new)?;
+    repaint::repaint(&mut out, &stone_gray)?;
     Ok(out)
 }
 
@@ -654,6 +677,22 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) 
     let msz: u32 = rst.get(MODEL_SRC).unwrap_or(mnew.len() as u32);
     m.sizes.push((MODEL_DST.to_string(), msz));
     m.outs.push(Out { path: MODEL_DST.to_string(), z: zs::compress_raw(&mnew, mid)?, old: 0, new: mnew.len() });
+    for (src, dst, old_n, new_n) in [
+        (BODY_TEX_SRC, BODY_TEX_DST, BODY_TEX_OLD, BODY_TEX_NEW),
+        (MECHA_TEX_SRC, MECHA_TEX_DST, MECHA_TEX_OLD, MECHA_TEX_NEW),
+    ] {
+        let tz: Vec<u8> = match have(src) {
+            Some(z) => z,
+            None => rf.read(src)?,
+        };
+        let tid: Option<u32> = dict_id(&tz);
+        let traw: Vec<u8> = rf.zs.decompress(&tz)?;
+        let tnew: Vec<u8> = stone_tex(&traw, old_n, new_n)?;
+        let near_tex: [(String, usize); 1] = [(src.to_string(), traw.len())];
+        let tsz: u32 = entry_size(rst, &near_tex, dst, &tnew, src, traw.len())?;
+        m.sizes.push((dst.to_string(), tsz));
+        m.outs.push(Out { path: dst.to_string(), z: zs::compress_raw(&tnew, tid)?, old: 0, new: tnew.len() });
+    }
     let (iraw, iid): (Vec<u8>, u32) = current(rf, have, ACTOR_INFO)?;
     let (graw_i, gid): (Vec<u8>, u32) = current(rf, have, GAME_ACTOR_INFO)?;
     let mut info: Byml = Byml::parse(&iraw)?;
@@ -789,8 +828,13 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&r).unwrap();
         let t: Rst = rsizetable::load(&mut rf).unwrap();
         let m: Made = stage(&mut rf, &none, &t).unwrap();
-        assert!(m.outs.iter().all(|o| o.path != pack_of(BASE) && o.path != MODEL_SRC && o.path != GLOBAL));
+        assert!(m.outs.iter().all(|o| o.path != pack_of(BASE) && o.path != MODEL_SRC && o.path != BODY_TEX_SRC && o.path != MECHA_TEX_SRC && o.path != GLOBAL));
         assert!(m.outs.iter().any(|o| o.path == pack_of(CLASS)));
+        assert!(m.outs.iter().any(|o| o.path == BODY_TEX_DST) && m.outs.iter().any(|o| o.path == MECHA_TEX_DST));
+        let bto: &Out = m.outs.iter().find(|o| o.path == BODY_TEX_DST).unwrap();
+        let btraw: Vec<u8> = rf.zs.decompress(&bto.z).unwrap();
+        assert_eq!(ootrr_game::tex::bntx::parse(&btraw).unwrap()[0].name, BODY_TEX_NEW);
+        assert!(m.sizes.iter().any(|(p, sz)| p == BODY_TEX_DST && *sz >= btraw.len() as u32));
         let mo: &Out = m.outs.iter().find(|o| o.path == MODEL_DST).unwrap();
         let mraw: Vec<u8> = rf.zs.decompress(&mo.z).unwrap();
         let skeys: BM<String, u64> = bfres::keys(&rf.read_zs(SHADER_NAMES).unwrap()).unwrap();

@@ -83,6 +83,8 @@ pub fn sources() -> Vec<String> {
     out.push(pack::pack_of(wallmaster::BASE));
     out.push(pack::pack_of(beamos::BASE));
     out.push(beamos::MODEL_SRC.to_string());
+    out.push(beamos::BODY_TEX_SRC.to_string());
+    out.push(beamos::MECHA_TEX_SRC.to_string());
     out.push(beamos::SHADER_NAMES.to_string());
     out.push(pack::pack_of(floormaster_mini::BASE));
     out.push(pack::pack_of(guay::FLOCK_BASE));
