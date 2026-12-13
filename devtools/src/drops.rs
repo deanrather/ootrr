@@ -171,7 +171,7 @@ fn type_to_actor(t: u32) -> Option<&'static str> {
         diff_drops::STICK => Some("Obj_DekuStick"),
         diff_drops::CHUS => Some("Obj_Bombchu"),
         RUPEE_TYPE => Some("Obj_Rupee_Green"),
-        MAGIC_TYPE => Some("Obj_MagicJar_Large"),
+        MAGIC_TYPE => Some("Obj_MagicJar_Small"),
         _ => None,
     }
 }
@@ -365,6 +365,44 @@ fn resolve_actor_drop(
     (None, "none", Vec::new())
 }
 
+fn is_via_actor(gyaml: &str) -> bool {
+    gyaml.starts_with("Obj_Heart")
+        || gyaml.starts_with("Obj_Rupee")
+        || gyaml.starts_with("Enemy_Skulltula_Gold")
+        || gyaml.starts_with("Animal_Cow")
+        || gyaml.starts_with("Item_")
+}
+
+pub fn drop_info(
+    fs: &mut Files,
+    cache: &mut TableCache,
+    lookup: &ItemLookup,
+    gyaml: &str,
+    drop_actor: &str,
+    drop_table: &str,
+    drop_sub: &str,
+) -> Json {
+    let p: PlacedDrop = PlacedDrop {
+        map: String::new(),
+        file: String::new(),
+        hash: String::new(),
+        gyaml: gyaml.to_string(),
+        drop_actor: drop_actor.to_string(),
+        drop_table: drop_table.to_string(),
+        drop_sub: drop_sub.to_string(),
+    };
+    let via_actor: bool = is_via_actor(gyaml);
+    let (single_actor, source, possible): (Option<String>, &'static str, Vec<String>) = resolve_actor_drop(fs, cache, &p, via_actor);
+    let resolved_names: Vec<String> = single_actor.as_deref().map(|a| lookup.names_for_actor(a)).unwrap_or_default();
+    Json::obj()
+        .with("single_drop", single_actor.is_some().into())
+        .with("base_drop_actor", single_actor.as_deref().unwrap_or("").into())
+        .with("base_drop_names", Json::strs(resolved_names.iter().map(String::as_str)))
+        .with("drop_source", source.into())
+        .with("drop_table", drop_table.into())
+        .with("possible_drops", Json::strs(possible.iter().map(String::as_str)))
+}
+
 pub fn actor_drop(lib: &mut Library, names: &Names, data_dir: Option<&P>, map_name: &str, hash: &str) -> Res<Json> {
     let def: Def = lib.def(map_name)?;
     let lookup: ItemLookup = ItemLookup::load(data_dir);
@@ -401,11 +439,7 @@ pub fn actor_drop(lib: &mut Library, names: &Names, data_dir: Option<&P>, map_na
         return Ok(Json::obj().with("found", false.into()));
     };
 
-    let via_actor: bool = p.gyaml.starts_with("Obj_Heart")
-        || p.gyaml.starts_with("Obj_Rupee")
-        || p.gyaml.starts_with("Enemy_Skulltula_Gold")
-        || p.gyaml.starts_with("Animal_Cow")
-        || p.gyaml.starts_with("Item_");
+    let via_actor: bool = is_via_actor(&p.gyaml);
     let (single_actor, source, possible): (Option<String>, &'static str, Vec<String>) = resolve_actor_drop(&mut lib.fs, &mut cache, &p, via_actor);
     let resolved_names: Vec<String> = single_actor.as_deref().map(|a| lookup.names_for_actor(a)).unwrap_or_default();
 
@@ -791,5 +825,37 @@ mod tests {
 
         let unm: &[Json] = res.get("unmatched_vanilla").and_then(Json::as_arr).unwrap();
         assert!(unm.iter().any(|u| u.get("name").and_then(Json::as_str) == Some("Unmatched Test Spot")));
+    }
+
+    #[test]
+    fn magic_type_maps_to_small_magic_jar() {
+        assert_eq!(type_to_actor(MAGIC_TYPE), Some("Obj_MagicJar_Small"));
+        let sub: Byml = Byml {
+            root: Node::Map(vec![(
+                "Items".into(),
+                Node::Arr(vec![Node::Map(vec![
+                    ("Type".into(), Node::U32(MAGIC_TYPE)),
+                    ("DropProbability".into(), Node::I32(100)),
+                ])]),
+            )]),
+            version: 7,
+            big: false,
+        };
+        assert_eq!(parse_drop_subtable(&sub.write().unwrap()), TableDrop::Single("Obj_MagicJar_Small".into()));
+
+        let Some(root): Option<std::ffi::OsString> = std::env::var_os("OOTRR_ROMFS").filter(|r| !r.is_empty()) else {
+            return;
+        };
+        let mut fs: Files = Files::open(&PB::from(root), None).unwrap();
+        let mut cache: TableCache = TableCache::new();
+        let res: TableDrop = cache.resolve(&mut fs, "Obj_Pot_A_01", "DropTable_ResourceSupply_00");
+        match res {
+            TableDrop::Single(a) => assert_eq!(a, "Obj_MagicJar_Small"),
+            TableDrop::Multi(list) => {
+                assert!(list.iter().any(|x| x == "Obj_MagicJar_Small"), "got {list:?}");
+                assert!(!list.iter().any(|x| x == "Obj_MagicJar_Large"), "got {list:?}");
+            }
+            other => panic!("unexpected DropTable_ResourceSupply_00 result: {other:?}"),
+        }
     }
 }

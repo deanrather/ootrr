@@ -1,7 +1,86 @@
 (function () {
   "use strict";
-  const D = { loaded: false, loading: false, sub: "kinds", q: "", map: "", goal: "all", pool: "all", status: "all", kills: false, sort: "", asc: true, data: null, checks: [] };
+  const DIFF_SUB = "enemy_rando_difficulty";
+  const UI_SUB = "ui_manager";
+  const VALID_SUBS = new Set(["kinds", "placements", "gates", "groups", DIFF_SUB, UI_SUB]);
+  const D = {
+    loaded: false,
+    loading: false,
+    sub: "kinds",
+    q: "",
+    map: "",
+    goal: "all",
+    pool: "all",
+    status: "all",
+    gateScope: "all",
+    groupScope: "all",
+    kills: false,
+    sort: "",
+    asc: true,
+    data: null,
+    helpOpen: false
+  };
   const byId = id => document.getElementById(id);
+  const HELP_SOURCES = {
+    kinds: {
+      reads: [
+        { code: "RomFS" }, " (active ", { code: "--mod" }, "), ",
+        { code: "<longshot_mod>/data/{enemy_kinds,enemy_placements,goal-rules}.json" }
+      ],
+      writes: ["Read-only (edit ranks in Enemy Rando Difficulty)"]
+    },
+    placements: {
+      reads: [
+        { code: "RomFS" }, " (active ", { code: "--mod" }, "), ",
+        { code: "<longshot_mod>/data/{enemy_placements,goal-rules}.json" }
+      ],
+      writes: ["Read-only (edit spots in Map -> Enemies)"]
+    },
+    gates: {
+      reads: [
+        { code: "<longshot_mod>/data/{gates,enemy_placements}.json" }, ", ",
+        { code: "RomFS" }, " (AiGroups)"
+      ],
+      writes: ["Read-only (edit barriers & guards in Map -> Enemies)"]
+    },
+    groups: {
+      reads: [
+        { code: "RomFS" }, " (Banc ", { code: "AiGroups" }, ", active ", { code: "--mod" }, "), ",
+        { code: "<longshot_mod>/data/gates.json" }
+      ],
+      writes: ["Read-only"]
+    },
+    enemy_rando_difficulty: {
+      reads: [
+        { code: "<data>/{enemy_mode_weights,enemy_kinds,enemy_placements,goal-rules}.json" }
+      ],
+      writes: [
+        { code: "<data>/enemy_mode_weights.json" }, ", ",
+        { code: "<data>/enemy_kinds.json" }, " (ranks) (+ Export to ",
+        { code: "ootrr/data/" }, " with ", { code: "--longshot-mod" }, ")"
+      ]
+    },
+    ui_manager: {
+      reads: [
+        "Compiled ", { code: "ootrr_core" }, " settings schema & menu, ",
+        { code: "<data>/setting_heat_entropy.json" }
+      ],
+      writes: [{ code: "<data>/setting_heat_entropy.json" }]
+    }
+  };
+
+  function setFilterBarHidden(hidden) {
+    for (const id of ["dt-q", "dt-map", "dt-clear"]) {
+      const el = byId(id);
+      if (el) {
+        el.hidden = !!hidden;
+        if (el.style) el.style.display = hidden ? "none" : "";
+      }
+    }
+    const gb = byId("dt-goalbar");
+    if (gb && hidden && gb.style) gb.style.display = "none";
+  }
+
   const mk = (tag, props, ...kids) => {
     const e = document.createElement(tag);
     if (props) for (const [k, v] of Object.entries(props)) {
@@ -19,20 +98,52 @@
     return b;
   }
 
+  function isInside(node, root) {
+    let cur = node;
+    while (cur) {
+      if (cur === root) return true;
+      cur = cur.parentNode || cur.parent || null;
+    }
+    return false;
+  }
+
+  function helpPartsText(parts) {
+    return parts.map(p => (typeof p === "string" ? p : p.code)).join("");
+  }
+
+  function renderHelpParts(parts) {
+    return parts.map(p => (typeof p === "string" ? p : mk("code", { textContent: p.code })));
+  }
+
+  function renderHelp() {
+    const helpBtn = byId("dt-help-btn"), pop = byId("dt-help");
+    if (!helpBtn || !pop) return;
+    const spec = HELP_SOURCES[D.sub] || HELP_SOURCES.kinds;
+    helpBtn.title = "Sources — Reads from: " + helpPartsText(spec.reads) + "; Writes to: " + helpPartsText(spec.writes);
+    if (helpBtn.classList && typeof helpBtn.classList.toggle === "function") helpBtn.classList.toggle("on", D.helpOpen);
+    pop.hidden = !D.helpOpen;
+    if (!D.helpOpen) {
+      pop.replaceChildren();
+      return;
+    }
+    pop.replaceChildren(
+      mk("h4", { textContent: "Sources" }),
+      mk("ul", {},
+        mk("li", {}, mk("b", { textContent: "Reads from: " }), ...renderHelpParts(spec.reads)),
+        mk("li", {}, mk("b", { textContent: "Writes to: " }), ...renderHelpParts(spec.writes))
+      )
+    );
+  }
+
   async function ensureLoaded() {
     if (D.loaded || D.loading) return;
     D.loading = true;
     const status = byId("dt-status");
     if (status) status.textContent = "Loading live tables from romfs...";
     try {
-      const [r, cr] = await Promise.all([
-        fetch("/api/tables/summary", { cache: "no-store" }),
-        fetch("/api/search", { cache: "no-store" }).catch(() => null)
-      ]);
+      const r = await fetch("/api/tables/summary", { cache: "no-store" });
       if (!r.ok) throw new Error("HTTP " + r.status);
       D.data = await r.json();
-      const cj = (cr && cr.ok) ? await cr.json() : {};
-      D.checks = Array.isArray(cj) ? cj : (cj.checks || []);
       D.loaded = true;
       fillMaps();
       renderSources();
@@ -60,6 +171,7 @@
     if (!sel || !D.data) return;
     const maps = new Set();
     (D.data.placements || []).forEach(p => { if (p.map) maps.add(p.map); });
+    (D.data.gates || []).forEach(g => { if (g.map) maps.add(g.map); });
     (D.data.groups || []).forEach(g => { if (g.map) maps.add(g.map); });
     sel.replaceChildren(mk("option", { value: "", textContent: "All maps" }), ...[...maps].sort().map(m => mk("option", { value: m, textContent: m })));
     sel.value = D.map;
@@ -107,6 +219,41 @@
     return true;
   }
 
+  function passGateScope(r) {
+    if (D.gateScope === "all") return true;
+    if (D.gateScope === "custom") return !!r.custom;
+    if (D.gateScope === "vanilla") return !r.custom;
+    if (D.gateScope === "held") return !!r.held;
+    if (D.gateScope === "goal" || D.gateScope === "in_goal") return !!r.in_goal;
+    if (D.gateScope === "out" || D.gateScope === "out_of_scope") return !r.in_goal;
+    return true;
+  }
+
+  function groupStem(r) {
+    return (r.stem !== undefined && r.stem !== null ? r.stem : r.logic) || "";
+  }
+
+  function groupActors(r) {
+    return r.actors !== undefined && r.actors !== null ? r.actors : (r.refs !== undefined && r.refs !== null ? r.refs : 0);
+  }
+
+  function groupKey(r) {
+    return r.graph_key || r.key || "";
+  }
+
+  function groupHasEnemies(r) {
+    if (r.has_enemies !== undefined) return !!r.has_enemies;
+    if (r.enemy_count !== undefined) return Number(r.enemy_count) > 0;
+    return !!(r.enemies && String(r.enemies).trim());
+  }
+
+  function passGroupScope(r) {
+    if (D.groupScope === "all") return true;
+    if (D.groupScope === "enemies" || D.groupScope === "has_enemies") return groupHasEnemies(r);
+    if (D.groupScope === "gates" || D.groupScope === "in_gates") return !!r.in_gates;
+    return true;
+  }
+
   const STATUS_LABELS = { ready: "ready", needs_work: "needs work", broken: "broken", out_of_scope: "out of scope" };
 
   function statusPill(st) {
@@ -131,6 +278,16 @@
     return mk("span", { className: "dt-pill " + (v ? "ok" : "dim"), textContent: v ? "in goal" : "out" });
   }
 
+  function openGateMap(r) {
+    if (typeof window !== "undefined" && typeof window.openMapGate === "function") {
+      window.openMapGate(r.map, r.id);
+    } else if (typeof window !== "undefined" && window.DevTools && typeof window.DevTools.openMapActor === "function") {
+      window.DevTools.openMapActor(r.map, null, "gate");
+    } else if (typeof openMapActor === "function") {
+      openMapActor(r.map, null, "gate");
+    }
+  }
+
   function tableSpec() {
     const q = D.q.trim().toLowerCase(), mp = D.map;
     if (D.sub === "kinds") {
@@ -147,7 +304,7 @@
             { k: "can_kill", l: "can_kill", fmt: r => r.can_kill ? mk("span", { textContent: r.can_kill }) : mk("span", { className: "dt-pill warn", textContent: "no can_kill" }) },
             { k: "_act", l: "Open in", nosort: true, fmt: r => mk("div", { className: "dt-acts" },
               btn("Pack / AI", "dt-btn hot", () => window.DevTools.openGraphKind(r.kind), "Open actor pack & Blueprint AI graphs"),
-              btn("Placements", "dt-btn", () => window.DevTools.openData("placements", r.kind), "Filter Placements to this enemy kind")
+              btn("Placements", "dt-btn", () => window.DevTools.openData("placements", r.kind), "Filter Enemy Placements to this enemy kind")
             ) }
           ],
           rows
@@ -167,7 +324,7 @@
           { k: "reason", l: "Note" },
           { k: "_act", l: "Open in", nosort: true, fmt: r => mk("div", { className: "dt-acts" },
             btn("Pack / AI", "dt-btn hot", () => window.DevTools.openGraphKind(r.kind), "Open actor pack & Blueprint AI graphs"),
-            btn("Placements", "dt-btn", () => window.DevTools.openData("placements", r.kind), "Filter Placements to this enemy kind")
+            btn("Placements", "dt-btn", () => window.DevTools.openData("placements", r.kind), "Filter Enemy Placements to this enemy kind")
           ) }
         ],
         rows
@@ -198,41 +355,68 @@
         rows
       };
     }
-    if (D.sub === "groups") {
-      const base = D.data.groups || [];
-      let rows = base.filter(r => passGoal(r) && (!mp || r.map === mp) && (!q || (r.logic + " " + r.map + " " + r.enemies + " " + r.key).toLowerCase().includes(q)));
+    if (D.sub === "gates") {
+      const base = D.data.gates || [];
+      let rows = base.filter(r => passGateScope(r) && (!mp || r.map === mp) && (!q || (
+        (r.id || "") + " " + (r.name || "") + " " + (r.map || "") + " "
+        + (r.custom ? "custom" : "vanilla") + " " + (r.held ? "held" : "") + " "
+        + (r.status || "") + " " + (r.reason || "") + " "
+        + (r.sources || []).join(" ") + " " + (r.graph_key || "")
+      ).toLowerCase().includes(q)));
       return {
         base,
         cols: [
+          { k: "id", l: "Gate (ID / Name)", sortVal: r => String(r.id || r.name || ""), fmt: r => r.name
+            ? mk("div", {}, mk("div", { textContent: r.id || "" }), mk("div", { className: "soft", textContent: r.name }))
+            : mk("span", { textContent: r.id || "" }) },
           { k: "map", l: "Map" },
-          { k: "logic", l: "Logic Module" },
-          { k: "in_goal", l: "Gate", fmt: r => goalPill(r.in_goal) },
-          { k: "status", l: "Status", fmt: r => statusPill(r.status) },
-          { k: "enemies", l: "Enemies" },
-          { k: "refs", l: "Actors" },
+          { k: "type", l: "Type", sortVal: r => (r.custom ? 2 : 0) + (r.held ? 1 : 0), fmt: r => mk("div", { className: "dt-acts" },
+            mk("span", { className: "dt-pill " + (r.custom ? "mod" : "dim"), textContent: r.custom ? "Custom" : "Vanilla" }),
+            r.held ? mk("span", { className: "dt-pill warn", textContent: "Held" }) : null
+          ) },
+          { k: "guards", l: "Guards", sortVal: r => Number(r.guards) || 0, fmt: r => String(r.guards !== undefined && r.guards !== null ? r.guards : 0) },
+          { k: "walls", l: "Walls / Zone", sortVal: r => (Number(r.walls) || 0) * 2 + (r.has_zone ? 1 : 0), fmt: r => {
+            const w = Number(r.walls) || 0;
+            if (!w && !r.has_zone) return mk("span", { className: "soft", textContent: "—" });
+            const parts = [];
+            if (w) parts.push(w + (w === 1 ? " wall" : " walls"));
+            if (r.has_zone) parts.push("zone");
+            return mk("span", { textContent: parts.join(" · ") });
+          } },
+          { k: "status", l: "Status", fmt: r => r.reason
+            ? mk("div", {}, statusPill(r.status), " ", mk("span", { className: "soft", textContent: r.reason }))
+            : statusPill(r.status) },
           { k: "_act", l: "Open in", nosort: true, fmt: r => mk("div", { className: "dt-acts" },
-            btn("Graph", "dt-btn hot", () => window.DevTools.openGraph(r.key, {}), "Open AiGroup in Graph"),
-            btn("Map", "dt-btn", () => window.DevTools.openMapActor(r.map, "", {}), "Open this map in 3D Map")
+            btn("Map", "dt-btn hot", () => openGateMap(r), "Focus this gate on the 3D Map"),
+            (!r.custom && r.graph_key) ? btn("Graph", "dt-btn", () => window.DevTools && window.DevTools.openGraph && window.DevTools.openGraph(r.graph_key, {}), "Open AiGroup in Graph") : null
           ) }
         ],
         rows
       };
     }
-    const base = Array.isArray(D.checks) ? D.checks : [];
-    let rows = base.filter(c => (!mp || (c.maps || []).includes(mp)) && (!q || (c.n + " " + c.area + " " + (c.h || []).join(" ")).toLowerCase().includes(q)));
-    return {
-      base: null,
-      cols: [
-        { k: "n", l: "Check" },
-        { k: "area", l: "Area" },
-        { k: "maps", l: "Maps", fmt: r => (r.maps || []).join(", ") },
-        { k: "_act", l: "Open in", nosort: true, fmt: r => mk("div", { className: "dt-acts" },
-          btn("Map", "dt-btn hot", () => { window.DevTools.switchTab("map"); if (typeof openCheck === "function") openCheck(r.n); }, "Show check on 3D Map"),
-          btn("Logic", "dt-btn", () => window.DevTools.openLogic({ sub: "deps", dep: "check:" + r.n }), "Show dependency tree in Logic tab")
-        ) }
-      ],
-      rows
-    };
+    if (D.sub === "groups") {
+      const base = D.data.groups || [];
+      let rows = base.filter(r => passGroupScope(r) && (!mp || r.map === mp) && (!q || (groupStem(r) + " " + (r.map || "") + " " + (r.enemies || "") + " " + groupKey(r) + " " + (r.in_gates ? "in gates" : "")).toLowerCase().includes(q)));
+      return {
+        base,
+        cols: [
+          { k: "map", l: "Map" },
+          { k: "stem", l: "Logic Module", sortVal: groupStem, fmt: r => groupStem(r) },
+          { k: "enemies", l: "Enemies", fmt: r => r.enemies ? String(r.enemies) : mk("span", { className: "soft", textContent: "—" }) },
+          { k: "actors", l: "Actors", sortVal: r => Number(groupActors(r)) || 0, fmt: r => String(groupActors(r)) },
+          { k: "in_gates", l: "In Gates", sortVal: r => (r.in_gates ? 1 : 0), fmt: r => mk("span", { className: "dt-pill " + (r.in_gates ? "ok" : "dim"), textContent: r.in_gates ? "yes" : "no" }) },
+          { k: "_act", l: "Open in", nosort: true, fmt: r => {
+            const gk = groupKey(r);
+            return mk("div", { className: "dt-acts" },
+              gk ? btn("Graph", "dt-btn hot", () => window.DevTools && window.DevTools.openGraph && window.DevTools.openGraph(gk, {}), "Open AiGroup in Graph") : null,
+              btn("Map", "dt-btn", () => window.DevTools && window.DevTools.openMapActor && window.DevTools.openMapActor(r.map, "", {}), "Open this map in 3D Map")
+            );
+          } }
+        ],
+        rows
+      };
+    }
+    return { base: null, cols: [], rows: [] };
   }
 
   function renderGoalStrip(base) {
@@ -290,6 +474,48 @@
       box.replaceChildren(...nodes);
       return;
     }
+    if (D.sub === "gates") {
+      const cCustom = base.filter(r => r.custom).length;
+      const cVanilla = base.length - cCustom;
+      const cHeld = base.filter(r => r.held).length;
+      const cGoal = base.filter(r => r.in_goal).length;
+      const cOut = base.length - cGoal;
+      const chips = [
+        ["all", "All (" + base.length + ")"],
+        ["custom", "Custom (" + cCustom + ")"],
+        ["vanilla", "Vanilla (" + cVanilla + ")"],
+        ["held", "Held (" + cHeld + ")"],
+        ["goal", "In Goal (" + cGoal + ")"],
+        ["out", "Out of Scope (" + cOut + ")"]
+      ];
+      box.replaceChildren(
+        mk("span", { className: "dt-lbl", textContent: "Scope" }),
+        ...chips.map(([k, label]) => {
+          const b = mk("button", { className: "dt-chip" + (D.gateScope === k ? " on" : ""), textContent: label });
+          b.addEventListener("click", () => { D.gateScope = k; render(); syncHash(true); });
+          return b;
+        })
+      );
+      return;
+    }
+    if (D.sub === "groups") {
+      const cEnemies = base.filter(groupHasEnemies).length;
+      const cGates = base.filter(r => r.in_gates).length;
+      const chips = [
+        ["all", "All (" + base.length + ")"],
+        ["enemies", "Has Enemies (" + cEnemies + ")"],
+        ["gates", "In Gates (" + cGates + ")"]
+      ];
+      box.replaceChildren(
+        mk("span", { className: "dt-lbl", textContent: "Filter" }),
+        ...chips.map(([k, label]) => {
+          const b = mk("button", { className: "dt-chip" + (D.groupScope === k ? " on" : ""), textContent: label });
+          b.addEventListener("click", () => { D.groupScope = k; render(); syncHash(true); });
+          return b;
+        })
+      );
+      return;
+    }
     const cGoal = base.filter(r => r.in_goal).length;
     const cDone = base.filter(r => r.status === "placed" || r.status === "swapped").length;
     const cFix = base.filter(r => r.status === "needs fixing").length;
@@ -303,17 +529,43 @@
       ["todo", "Not Yet (" + cTodo + ")"],
       ["out", "Out of Scope (" + cOut + ")"]
     ];
-    box.replaceChildren(...chips.map(([k, label]) => {
-      const b = mk("button", { className: "dt-chip" + (D.goal === k ? " on" : ""), textContent: label });
-      b.addEventListener("click", () => { D.goal = k; render(); syncHash(true); });
-      return b;
-    }));
+    box.replaceChildren(
+      mk("span", { className: "dt-lbl", textContent: "Goal" }),
+      ...chips.map(([k, label]) => {
+        const b = mk("button", { className: "dt-chip" + (D.goal === k ? " on" : ""), textContent: label });
+        b.addEventListener("click", () => { D.goal = k; render(); syncHash(true); });
+        return b;
+      })
+    );
   }
 
   function render() {
-    const wrap = byId("dt-table"), status = byId("dt-status");
-    if (!wrap || !D.data) return;
+    const wrap = byId("dt-table"), status = byId("dt-status"), scoresPanel = byId("panel-scores");
+    if (!wrap) return;
     document.querySelectorAll("#dt-subtabs button").forEach(b => b.classList.toggle("on", b.dataset.sub === D.sub));
+    const isDiff = D.sub === DIFF_SUB;
+    const isUi = D.sub === UI_SUB;
+    setFilterBarHidden(isDiff || isUi);
+    renderHelp();
+    if (isUi) {
+      if (status) status.textContent = "";
+      if (wrap.style) wrap.style.display = "none";
+      if (scoresPanel && scoresPanel.style) scoresPanel.style.display = "flex";
+      if (typeof window !== "undefined" && window.ScoreWeights && typeof window.ScoreWeights.open === "function") {
+        return window.ScoreWeights.open();
+      }
+      return null;
+    }
+    if (scoresPanel && scoresPanel.style) scoresPanel.style.display = "none";
+    if (wrap.style) wrap.style.display = "";
+    if (isDiff) {
+      if (status) status.textContent = "";
+      if (typeof window !== "undefined" && window.DifficultyTab && window.DifficultyTab.render) {
+        return window.DifficultyTab.render(wrap);
+      }
+      return null;
+    }
+    if (!D.data) return;
     const spec = tableSpec();
     renderGoalStrip(spec.base);
     let rows = spec.rows.slice();
@@ -323,7 +575,10 @@
       rows.sort((a, b) => (D.asc ? 1 : -1) * cmp(val(a), val(b)));
     }
     const shown = rows.slice(0, 400);
-    if (status) status.textContent = shown.length + (rows.length > shown.length ? " of " + rows.length : "") + " rows";
+    const units = { kinds: ["kind", "kinds"], placements: ["placement", "placements"], gates: ["gate", "gates"], groups: ["AiGroup", "AiGroups"] };
+    const pair = units[D.sub] || ["row", "rows"];
+    const unit = shown.length === 1 && rows.length === 1 ? pair[0] : pair[1];
+    if (status) status.textContent = shown.length + (rows.length > shown.length ? " of " + rows.length : "") + " " + unit;
     const thead = mk("thead", {}, mk("tr", {}, ...spec.cols.map(c => {
       const th = mk("th", { textContent: c.l + (D.sort === c.k ? (D.asc ? " ▲" : " ▼") : "") });
       if (!c.nosort) { th.className = "sortable"; th.addEventListener("click", () => { if (D.sort === c.k) D.asc = !D.asc; else { D.sort = c.k; D.asc = true; } render(); syncHash(false); }); }
@@ -343,10 +598,15 @@
   function getHashParams() {
     const p = new URLSearchParams();
     if (D.sub && D.sub !== "kinds") p.set("sub", D.sub);
+    if (D.sub === DIFF_SUB || D.sub === UI_SUB) return p.toString();
     if (D.sub === "kinds") {
       if (D.pool && D.pool !== "all") p.set("pool", D.pool);
       if (D.status && D.status !== "all") p.set("status", D.status);
       if (D.kills) p.set("kills", "1");
+    } else if (D.sub === "gates") {
+      if (D.gateScope && D.gateScope !== "all") p.set("scope", D.gateScope);
+    } else if (D.sub === "groups") {
+      if (D.groupScope && D.groupScope !== "all") p.set("scope", D.groupScope);
     } else if (D.goal && D.goal !== "all") {
       p.set("goal", D.goal);
     }
@@ -357,12 +617,20 @@
   }
 
   async function applyHash(p) {
-    const validSubs = new Set(["kinds", "placements", "groups", "gates", "checks"]);
-    const rawSub = p.get("sub") || "kinds";
-    D.sub = rawSub === "gates" ? "groups" : (validSubs.has(rawSub) ? rawSub : "kinds");
+    const rawSub = (p.get("sub") || "kinds").toLowerCase();
+    if (rawSub === "checks") {
+      const qVal = p.get("q") || "";
+      if (typeof window !== "undefined" && window.DevTools && typeof window.DevTools.openLogic === "function") {
+        window.DevTools.openLogic("data_checks", qVal);
+        return;
+      }
+    }
+    D.sub = VALID_SUBS.has(rawSub) ? rawSub : "kinds";
     D.goal = p.get("goal") || "all";
     D.pool = p.get("pool") || "all";
     D.status = p.get("status") || "all";
+    D.gateScope = p.get("scope") || p.get("goal") || "all";
+    D.groupScope = p.get("scope") || p.get("goal") || "all";
     D.kills = p.get("kills") === "1";
     if (D.sub === "kinds" && !p.get("pool") && !p.get("status") && D.goal !== "all") {
       if (D.goal === "goal") D.pool = "rando";
@@ -380,32 +648,136 @@
     const q = byId("dt-q"), mp = byId("dt-map");
     if (q) q.value = D.q;
     if (mp) mp.value = D.map;
+    if (rawSub === "checks") syncHash(false);
+    if (D.sub === DIFF_SUB || D.sub === UI_SUB) {
+      return await render();
+    }
     await ensureLoaded();
     if (mp) mp.value = D.map;
-    render();
+    return render();
   }
 
   function initDataTab() {
     document.querySelectorAll("#dt-subtabs button").forEach(b => {
-      b.addEventListener("click", () => { D.sub = b.dataset.sub; D.goal = "all"; D.pool = "all"; D.status = "all"; D.kills = false; D.sort = ""; D.asc = true; render(); syncHash(true); });
+      if (b.dataset.sub === DIFF_SUB) b.hidden = false;
+      b.addEventListener("click", async () => {
+        D.sub = b.dataset.sub;
+        D.goal = "all";
+        D.pool = "all";
+        D.status = "all";
+        D.gateScope = "all";
+        D.groupScope = "all";
+        D.kills = false;
+        D.sort = "";
+        D.asc = true;
+        if (D.sub !== DIFF_SUB && D.sub !== UI_SUB && !D.loaded) await ensureLoaded();
+        render();
+        syncHash(true);
+      });
     });
     const q = byId("dt-q"), mp = byId("dt-map"), clr = byId("dt-clear");
     if (q) q.addEventListener("input", () => { D.q = q.value; render(); syncHash(false); });
     if (mp) mp.addEventListener("change", () => { D.map = mp.value; render(); syncHash(false); });
-    if (clr) clr.addEventListener("click", () => { D.q = ""; D.map = ""; D.goal = "all"; D.pool = "all"; D.status = "all"; D.kills = false; if (q) q.value = ""; if (mp) mp.value = ""; render(); syncHash(false); });
+    if (clr) clr.addEventListener("click", () => {
+      D.q = ""; D.map = ""; D.goal = "all"; D.pool = "all"; D.status = "all"; D.gateScope = "all"; D.groupScope = "all"; D.kills = false;
+      if (q) q.value = "";
+      if (mp) mp.value = "";
+      render();
+      syncHash(false);
+    });
+    const helpBtn = byId("dt-help-btn"), helpPop = byId("dt-help");
+    if (helpBtn && helpPop) {
+      renderHelp();
+      helpBtn.addEventListener("click", e => {
+        if (e && e.stopPropagation) e.stopPropagation();
+        D.helpOpen = !D.helpOpen;
+        renderHelp();
+      });
+      if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+        document.addEventListener("click", e => {
+          if (!D.helpOpen) return;
+          const t = e && e.target;
+          if (isInside(t, helpBtn) || isInside(t, helpPop)) return;
+          D.helpOpen = false;
+          renderHelp();
+        });
+        document.addEventListener("keydown", e => {
+          if (e && e.key === "Escape" && D.helpOpen) {
+            D.helpOpen = false;
+            renderHelp();
+          }
+        });
+      }
+      if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+        window.addEventListener("keydown", e => {
+          if (e && e.key === "Escape" && D.helpOpen) {
+            D.helpOpen = false;
+            renderHelp();
+          }
+        });
+      }
+    }
   }
 
   window.DataStudio = {
     open: async function (sub, filter) {
-      if (sub) D.sub = sub;
+      const normSub = sub ? String(sub).toLowerCase() : "";
+      if (normSub === "checks") {
+        if (typeof window !== "undefined" && window.DevTools && typeof window.DevTools.openLogic === "function") {
+          window.DevTools.openLogic("data_checks", filter !== undefined ? String(filter || "") : "");
+          return;
+        }
+        sub = "kinds";
+      }
+      const nextSub = sub ? (VALID_SUBS.has(normSub) ? normSub : "kinds") : D.sub;
+      if (nextSub !== D.sub) {
+        D.sub = nextSub;
+        D.goal = "all";
+        D.pool = "all";
+        D.status = "all";
+        D.gateScope = "all";
+        D.groupScope = "all";
+        D.kills = false;
+        D.sort = "";
+        D.asc = true;
+      }
       if (filter !== undefined) { D.q = String(filter || ""); const q = byId("dt-q"); if (q) q.value = D.q; }
+      if (D.sub === DIFF_SUB || D.sub === UI_SUB) {
+        await render();
+        syncHash(false);
+        return;
+      }
       await ensureLoaded();
       render();
       syncHash(false);
     },
+    openSearch: function (q) {
+      if (typeof window !== "undefined" && window.DevTools && typeof window.DevTools.openLogic === "function") {
+        window.DevTools.openLogic("data_checks", q === undefined || q === null ? "" : String(q));
+        return null;
+      }
+      return window.DataStudio.open("kinds", q);
+    },
     getHashParams,
     applyHash,
-    reload: function () { D.loaded = false; return ensureLoaded(); }
+    reload: function () {
+      D.loaded = false;
+      const diffPromise = (typeof window !== "undefined" && window.DifficultyTab && window.DifficultyTab.reload)
+        ? Promise.resolve(window.DifficultyTab.reload())
+        : Promise.resolve(null);
+      if (D.sub === UI_SUB) {
+        const scoresPromise = (typeof window !== "undefined" && window.ScoreWeights && window.ScoreWeights.reload)
+          ? Promise.resolve(window.ScoreWeights.reload())
+          : Promise.resolve(null);
+        return Promise.all([diffPromise, scoresPromise]);
+      }
+      return diffPromise.then(() => {
+        if (D.sub === DIFF_SUB) {
+          return render();
+        }
+        return ensureLoaded();
+      });
+    }
   };
   document.addEventListener("DOMContentLoaded", initDataTab);
 })();

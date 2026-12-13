@@ -22,16 +22,49 @@ fn walls(b: &Json) -> Option<Vec<([f32; 3], [f32; 3])>> {
     b.get("walls")?.as_arr()?.iter().map(|w| Some((f3(w.as_arr()?.first())?, f3(w.as_arr()?.get(1))?))).collect()
 }
 
-fn guard(mk: &P, id: &str) -> Hr<Option<(String, [f32; 3])>> {
+fn guard(mk: &P, id: &str, rec: &Json, b: &Json) -> Hr<Option<(Option<String>, [f32; 3])>> {
     let all: Json = read(mk, "enemy_placements.json")?;
     let rows: &[Json] = all.as_arr().ok_or_else(|| Fail::new(500, "enemy_placements.json is not a list"))?;
+    if let Some(suf) = id.strip_prefix("extra/gate_") {
+        let primary: String = format!("extra/gate/{suf}/0");
+        if let Some(pos) = rows
+            .iter()
+            .find(|r| r.get("id").and_then(Json::as_str) == Some(primary.as_str()))
+            .and_then(|r| f3(r.get("pos")))
+        {
+            return Ok(Some((Some(primary), pos)));
+        }
+    }
+    let held: bool = b.get("held").and_then(Json::as_bool) == Some(true);
+    if held && let Some(pos) = f3(b.get("spot")) {
+        return Ok(Some((None, pos)));
+    }
     let mut found: Vec<(String, [f32; 3])> = rows
         .iter()
         .filter(|r| r.get("gate").and_then(Json::as_str) == Some(id))
         .filter_map(|r| Some((r.get("id")?.as_str()?.to_string(), f3(r.get("pos"))?)))
         .collect();
+    if found.is_empty() {
+        let watched: Vec<&str> = rec
+            .get("watches")
+            .and_then(Json::as_arr)
+            .map(|a| a.iter().filter_map(|w| w.get("placement").and_then(Json::as_str)).collect())
+            .unwrap_or_default();
+        if !watched.is_empty() {
+            found = rows
+                .iter()
+                .filter_map(|r| {
+                    let pid: &str = r.get("id")?.as_str()?;
+                    if watched.contains(&pid) { Some((pid.to_string(), f3(r.get("pos"))?)) } else { None }
+                })
+                .collect();
+        }
+    }
     found.sort_by(|x, y| x.0.cmp(&y.0));
-    Ok(found.into_iter().next())
+    if let Some((pid, pos)) = found.into_iter().next() {
+        return Ok(Some((Some(pid), pos)));
+    }
+    Ok(f3(b.get("spot")).map(|pos| (None, pos)))
 }
 
 fn n(v: f32) -> Json {
@@ -53,14 +86,19 @@ pub fn check(mk: &P, id: &str, c: [f32; 2], h: [f32; 2], yaw: f32) -> Hr<Json> {
     let b: &Json = rec.get("barrier").ok_or_else(|| Fail::new(422, &format!("gate {id} has no barrier")))?;
     let ws: Vec<([f32; 3], [f32; 3])> = walls(b).ok_or_else(|| Fail::new(422, &format!("gate {id} has a wall that is not two points")))?;
     let base: Json = Json::obj().with("id", id.into()).with("inset", n(INSET));
-    let saved: Option<(Json, [f32; 3])> = guard(mk, id)?.map(|(g, s)| (g.as_str().into(), s)).or_else(|| f3(b.get("spot")).map(|s| (Json::Null, s)));
+    let saved: Option<(Json, [f32; 3])> = guard(mk, id, rec, b)?.map(|(g, s)| (g.map(|x| x.as_str().into()).unwrap_or(Json::Null), s));
     let Some((gid, spot)) = saved else {
         return Ok(base.with("level", "warn".into()).with("guard", Json::Null).with("walls", Json::Arr(Vec::new())).with("text", "This gate has no guard yet, so its guard side is unknown.".into()));
     };
     let mut rows: Vec<Json> = Vec::new();
     let mut bad: Vec<String> = Vec::new();
+    let turned: bool = yaw.abs() > 1e-4;
+    if turned {
+        bad.push("zone rotation (yaw) is ignored by the randomizer; keep yaw 0".into());
+    }
     for (i, (a, e)) in ws.iter().enumerate() {
-        let r: f32 = zone_room(*a, *e, spot, c, h, yaw);
+        let r0: f32 = zone_room(*a, *e, spot, c, h, 0.0);
+        let r: f32 = if turned { r0.min(zone_room(*a, *e, spot, c, h, yaw)) } else { r0 };
         let (near, across): (bool, bool) = (!is_clear(r), r < 0.0);
         if across {
             bad.push(format!("the zone crosses wall {} by {:.1}", i + 1, -r));
@@ -143,6 +181,41 @@ mod tests {
         let flat: Json = check(&d, "extra/gate_01", [5.0, 6.0], [4.0, 0.5], 0.0).unwrap();
         let turned: Json = check(&d, "extra/gate_01", [5.0, 6.0], [4.0, 0.5], std::f32::consts::FRAC_PI_2).unwrap();
         assert_eq!((level(&flat), level(&turned)), ("ok", "warn"));
+        let hidden_leak: Json = check(&d, "extra/gate_01", [5.0, 6.0], [0.5, 4.0], std::f32::consts::FRAC_PI_2).unwrap();
+        assert_eq!(level(&hidden_leak), "warn");
+        let w: &Json = &hidden_leak.get("walls").and_then(Json::as_arr).unwrap()[0];
+        assert_eq!(w.get("near").and_then(Json::as_bool), Some(true));
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn a_zone_resolves_watch_only_guards_when_placements_lack_a_gate_field() {
+        let d: PB = dir("watches");
+        let g: String = r#"{"extra/gate_06":{"watches":[{"placement":"p2","reads":["Dead","Logic_Alive"],"counted":true},{"placement":"p1","reads":["Dead","Logic_Alive"],"counted":true}],"barrier":{"map":"M_Child","walls":[[[0.0,5.0,0.0],[10.0,5.0,0.0]]],"zone":{"center":[5.0,5.0,10.0],"half":[2.0,2.0],"height":8.0,"yaw":0.0}}}}"#.to_string();
+        let p: String = r#"[{"id":"p1","origin":"vanilla","pos":[5.0,5.0,6.0]},{"id":"p2","origin":"vanilla","pos":[6.0,5.0,7.0]}]"#.to_string();
+        fs::write(d.join("data").join("gates.json"), g).unwrap();
+        fs::write(d.join("data").join("enemy_placements.json"), p).unwrap();
+        let ok: Json = check(&d, "extra/gate_06", [5.0, 10.0], [2.0, 2.0], 0.0).unwrap();
+        assert_eq!(level(&ok), "ok");
+        assert_eq!(ok.get("guard").and_then(|x| x.get("id")).and_then(Json::as_str), Some("p1"));
+        let across: Json = check(&d, "extra/gate_06", [5.0, -4.0], [2.0, 2.0], 0.0).unwrap();
+        assert_eq!(level(&across), "warn");
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn a_zone_resolves_primary_gate_slot_and_held_spot_like_gates_rs() {
+        let d: PB = dir("parity");
+        let g: String = r#"{"extra/gate_01":{"watches":[{"placement":"a_hand","reads":["Dead"],"counted":true}],"barrier":{"map":"M_Child","held":true,"spot":[5.0,5.0,6.0],"walls":[[[0.0,5.0,0.0],[10.0,5.0,0.0]]],"zone":{"center":[5.0,5.0,10.0],"half":[2.0,2.0],"height":8.0,"yaw":0.0}}},"extra/gate_02":{"barrier":{"map":"M_Child","walls":[[[0.0,5.0,0.0],[10.0,5.0,0.0]]]}}}"#.to_string();
+        let p: String = r#"[{"id":"a_hand","gate":"extra/gate_01","origin":"hand","pos":[5.0,5.0,-4.0]},{"id":"extra/gate/02/0","origin":"hand","pos":[5.0,5.0,6.0]},{"id":"a_other","gate":"extra/gate_02","origin":"hand","pos":[5.0,5.0,-4.0]}]"#.to_string();
+        fs::write(d.join("data").join("gates.json"), g).unwrap();
+        fs::write(d.join("data").join("enemy_placements.json"), p).unwrap();
+        let held_res: Json = check(&d, "extra/gate_01", [5.0, 10.0], [2.0, 2.0], 0.0).unwrap();
+        assert_eq!(level(&held_res), "ok");
+        assert_eq!(held_res.get("guard").and_then(|x| x.get("id")), Some(&Json::Null));
+        let slot_res: Json = check(&d, "extra/gate_02", [5.0, 10.0], [2.0, 2.0], 0.0).unwrap();
+        assert_eq!(level(&slot_res), "ok");
+        assert_eq!(slot_res.get("guard").and_then(|x| x.get("id")).and_then(Json::as_str), Some("extra/gate/02/0"));
         fs::remove_dir_all(&d).unwrap();
     }
 

@@ -32,6 +32,9 @@ const SV = {
   pollBusy: false,
   syncBusy: false,
   syncQueued: false,
+  syncResetQueued: false,
+  syncPromise: null,
+  roomSeq: 0,
   busy: false,
   seq: 0,
   said: null,
@@ -41,10 +44,20 @@ const SV = {
   pickQ: "",
   targetFilter: "all",
   targetsOpen: false,
+  helpOpen: false,
   drafts: {}
 };
 
+let svTopEl = null;
+let svGatesEl = null;
+let svInspEl = null;
+let svFootEl = null;
+let svGatesMounted = false;
+
 const svR3 = v => { const r = Math.round(v * 1000) / 1000; return r === 0 ? 0 : r; };
+const svR6 = v => { const r = Math.round(v * 1000000) / 1000000; return r === 0 ? 0 : r; };
+const svDegToRad = d => svR6(d * Math.PI / 180);
+const svRadToDeg = r => svR3(r * 180 / Math.PI);
 const svTwo = p => p.map(v => Number(v).toFixed(2)).join(", ");
 const svDist3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const svFamily = n => (n || "").replace(/_(Child|Adult)$/, "");
@@ -73,7 +86,7 @@ function svUniqueKey(mapName, rawSlug, existingRooms) {
 
 function svUniqueLabel(base, existingRooms) {
   const rooms = existingRooms || SV.rooms || {};
-  const used = new Set(Object.values(rooms).map(r => r && r.label).filter(Boolean));
+  const used = new Set(Object.values(rooms).map(r => r && r.label ? String(r.label).trim() : "").filter(Boolean));
   const clean = String(base || "").trim() || "Silver Rupee Room";
   if (!used.has(clean)) return clean;
   for (let n = 2; n < 10000; n++) {
@@ -235,7 +248,7 @@ function svApply(rec, ev) {
     if (!rec.timed) {
       return { rec, changed: false, warn: "turn on Timed first", note: "", spotIndex: -1 };
     }
-    const yaw = typeof ev.yaw === "number" && Number.isFinite(ev.yaw) ? svR3(ev.yaw) : 0;
+    const yaw = typeof ev.yaw === "number" && Number.isFinite(ev.yaw) ? svDegToRad(ev.yaw) : 0;
     return { rec: { ...rec, switch: { pos, yaw } }, changed: true, warn: "", note: `Placed switch at ${svTwo(pos)}`, spotIndex: -1 };
   }
   return { rec, changed: false, warn: "", note: "", spotIndex: -1 };
@@ -253,7 +266,8 @@ function svHexToDec(hexStr) {
 }
 
 function svGatePos(gateId, gate) {
-  const g = gate || (SV.targets && SV.targets.gates && SV.targets.gates[gateId]);
+  const gedRec = !gate && typeof GED !== "undefined" && GED.recs ? GED.recs[gateId] : null;
+  const g = gate || (gedRec && gedRec.barrier ? gedRec : null) || (SV.targets && SV.targets.gates && SV.targets.gates[gateId]) || gedRec;
   if (g && g.barrier) {
     const b = g.barrier;
     if (Array.isArray(b.spot) && b.spot.length === 3) return b.spot;
@@ -369,48 +383,70 @@ function svBadge() {
   if (!b) return;
   const count = Object.keys(SV.rooms || {}).length;
   const star = svAnyDirty() ? "*" : "";
-  b.textContent = SV.editing ? `EDIT${star}` : (SV.mapName ? `${count}${star}` : "SV");
+  b.textContent = SV.editing ? `EDIT${star}` : (SV.mapName ? `${count}${star}` : "");
   b.classList.toggle("live", SV.editing);
 }
 
 function svGameSetPayload(rec, resetEvents) {
+  let sw = null;
+  if (rec.timed && rec.switch && Array.isArray(rec.switch.pos)) {
+    const rawYaw = rec.switch.yaw;
+    const rad = rawYaw !== undefined && rawYaw !== null && Number.isFinite(Number(rawYaw)) ? Number(rawYaw) : 0;
+    sw = { pos: rec.switch.pos.slice(), yaw: svRadToDeg(rad) };
+  }
   const body = {
     op: "set",
     spots: (rec.spots || []).map(p => p.slice()),
-    switch: rec.timed && rec.switch ? { pos: rec.switch.pos.slice(), yaw: rec.switch.yaw ?? 0 } : null,
+    switch: sw,
     map: rec.map
   };
   if (resetEvents) body.reset_events = true;
   return body;
 }
 
-async function svSyncGame() {
-  if (!SV.editing || !SV.rec) return;
+function svSyncGame(resetEvents) {
+  if (!SV.editing || !SV.rec) return Promise.resolve();
   if (SV.syncBusy) {
     SV.syncQueued = true;
-    return;
+    if (resetEvents) SV.syncResetQueued = true;
+    return SV.syncPromise || Promise.resolve();
   }
-  SV.syncBusy = true;
-  let resync = false;
-  try {
-    await svReq("/api/silver/game", svGameSetPayload(SV.rec, false));
-  } catch (e) {
-    if (svTransient409(e)) {
-      SV.said = { text: e.message + " (waiting to sync wireframe...)", bad: false };
-      svShow();
-    } else if (e.status === 409) {
-      SV.said = { text: "Wireframe sync failed: " + e.message, bad: true };
-      svStopEdit(false, true);
-    } else {
-      SV.said = { text: "Wireframe sync failed: " + e.message, bad: true };
-      svShow();
+  SV.syncPromise = (async () => {
+    let reset = !!resetEvents;
+    while (SV.editing && SV.rec) {
+      SV.syncBusy = true;
+      SV.syncQueued = false;
+      SV.syncResetQueued = false;
+      try {
+        const res = await svReq("/api/silver/game", svGameSetPayload(SV.rec, reset));
+        if (reset && SV.editing) {
+          SV.since = Math.max(0, (res.next || 1) - 1);
+          SV.lastLost = res.lost || 0;
+        }
+      } catch (e) {
+        if (!SV.editing) break;
+        if (reset && SV.syncQueued) SV.syncResetQueued = true;
+        if (svTransient409(e)) {
+          SV.said = { text: e.message + " (waiting to sync wireframe...)", bad: false };
+          svShow();
+        } else if (e.status === 409) {
+          SV.said = { text: "Wireframe sync failed: " + e.message, bad: true };
+          svStopEdit(false, true);
+        } else {
+          SV.said = { text: "Wireframe sync failed: " + e.message, bad: true };
+          svShow();
+        }
+      } finally {
+        SV.syncBusy = false;
+      }
+      if (!SV.syncQueued || !SV.editing || !SV.rec) break;
+      reset = SV.syncResetQueued;
     }
-  } finally {
-    SV.syncBusy = false;
-    resync = SV.syncQueued && SV.editing && !!SV.rec;
     SV.syncQueued = false;
-  }
-  if (resync) await svSyncGame();
+    SV.syncResetQueued = false;
+    SV.syncPromise = null;
+  })();
+  return SV.syncPromise;
 }
 
 async function svStartEdit() {
@@ -429,6 +465,7 @@ async function svStartEdit() {
     turnedOn = true;
     const setRes = await svReq("/api/silver/game", svGameSetPayload(SV.rec, true));
     SV.editing = true;
+    SV.roomSeq++;
     SV.since = Math.max(0, (setRes.next || 1) - 1);
     SV.lastLost = setRes.lost || 0;
     const worldNote = setRes.world === false && setRes.why ? ` (Longshot world drawing paused: ${setRes.why})` : "";
@@ -454,7 +491,9 @@ function svStopEdit(quiet, keepSaid) {
   clearTimeout(SV.timer);
   SV.timer = 0;
   SV.syncQueued = false;
+  SV.syncResetQueued = false;
   SV.switchMode = false;
+  SV.roomSeq++;
   const was = SV.editing;
   SV.editing = false;
   if (was && typeof fetch === "function") {
@@ -481,9 +520,10 @@ async function svPoll() {
     return;
   }
   SV.pollBusy = true;
+  const seq = SV.roomSeq;
   try {
     const res = await svReq("/api/silver/game", { op: "events", since: SV.since });
-    if (!SV.editing) return;
+    if (!SV.editing || seq !== SV.roomSeq) return;
     if (res.enabled === false) {
       SV.said = { text: "Silver rupee editing mode was turned off in the game.", bad: true };
       svStopEdit(false, true);
@@ -665,8 +705,13 @@ function svOnMapChange(newMap) {
   SV.said = null;
   SV.conflict = false;
   svDisarm();
-  if (SV.open) svLoad(false);
-  else {
+  if (SV.open) {
+    const prevSeq = typeof GED !== "undefined" ? GED.loadSeq : -1;
+    svLoad(false);
+    if (typeof gedLoadMap === "function" && (typeof GED === "undefined" || GED.loadSeq === prevSeq || (typeof EM !== "undefined" && EM.name !== next))) {
+      gedLoadMap(next);
+    }
+  } else {
     SV.mapName = "";
     SV.rooms = {};
     SV.revs = {};
@@ -683,7 +728,7 @@ function svOnMapChange(newMap) {
 
 function svSelectRoom(key, skipDraw) {
   const r = SV.rooms[key];
-  if (!r) return;
+  if (!r) return Promise.resolve();
   svDisarm();
   SV.key = key;
   SV.isNew = false;
@@ -693,22 +738,19 @@ function svSelectRoom(key, skipDraw) {
   SV.spotSel = SV.rec.spots.length ? 0 : -1;
   SV.switchMode = false;
   SV.conflict = false;
-  if (SV.editing) {
-    svReq("/api/silver/game", svGameSetPayload(SV.rec, true)).then(res => {
-      SV.since = Math.max(0, (res.next || 1) - 1);
-      SV.lastLost = res.lost || 0;
-    }).catch(() => {});
-  }
+  SV.roomSeq++;
+  if (!skipDraw) SV.said = null;
+  const syncP = SV.editing ? svSyncGame(true) : Promise.resolve();
   if (!skipDraw) {
-    SV.said = null;
     svBadge();
     svShow();
     if (typeof touch === "function") touch();
   }
+  return syncP;
 }
 
 function svNewFromGate(gateId, gate) {
-  if (!S.map) return;
+  if (typeof S === "undefined" || !S.map) return Promise.resolve();
   svDisarm();
   const { key, rec } = svRoomFromGate(S.map.name, gateId, gate, SV.rooms);
   SV.key = key;
@@ -719,20 +761,31 @@ function svNewFromGate(gateId, gate) {
   SV.spotSel = -1;
   SV.switchMode = false;
   SV.conflict = false;
+  SV.roomSeq++;
   SV.said = { text: `Draft room for gate ${gateId}. Capture 5 spots then Save.`, bad: false };
-  if (SV.editing) {
-    svReq("/api/silver/game", svGameSetPayload(SV.rec, true)).then(res => {
-      SV.since = Math.max(0, (res.next || 1) - 1);
-      SV.lastLost = res.lost || 0;
-    }).catch(() => {});
-  }
+  const syncP = SV.editing ? svSyncGame(true) : Promise.resolve();
   svBadge();
   svShow();
-  touch();
+  if (typeof touch === "function") touch();
+  return syncP;
+}
+
+function svUseGateAsTarget(gid) {
+  if (!gid) return Promise.resolve();
+  const tGate = SV.targets && SV.targets.gates ? SV.targets.gates[gid] : null;
+  const emGate = typeof EM !== "undefined" && Array.isArray(EM.gates) ? EM.gates.find(g => g && g.id === gid) : null;
+  const gedRec = typeof GED !== "undefined" && GED.recs ? GED.recs[gid] : null;
+  if (!emGate && !gedRec) return svNewFromGate(gid, tGate || { barrier: {}, opens: null });
+  const name = (emGate && emGate.name) ?? (gedRec && gedRec.barrier && gedRec.barrier.name) ?? (tGate && tGate.barrier && tGate.barrier.name) ?? null;
+  const barrier = gedRec && gedRec.barrier ? { ...gedRec.barrier } : (tGate && tGate.barrier ? { ...tGate.barrier } : {});
+  if (name !== null && name !== undefined) barrier.name = name;
+  const opens = (emGate && emGate.opens) || (gedRec && gedRec.opens) || (tGate && tGate.opens) || null;
+  const room = tGate && tGate.room !== undefined ? tGate.room : (gedRec && gedRec.room !== undefined ? gedRec.room : null);
+  return svNewFromGate(gid, { ...(tGate || {}), room, barrier, opens });
 }
 
 function svNewFromChest(chest) {
-  if (!S.map) return;
+  if (typeof S === "undefined" || !S.map) return Promise.resolve();
   svDisarm();
   const { key, rec } = svRoomFromChest(S.map.name, chest, SV.rooms, svChestLabel(chest));
   SV.key = key;
@@ -743,16 +796,13 @@ function svNewFromChest(chest) {
   SV.spotSel = -1;
   SV.switchMode = false;
   SV.conflict = false;
+  SV.roomSeq++;
   SV.said = { text: `Draft room for chest ${chest.hash}. Capture 5 spots then Save.`, bad: false };
-  if (SV.editing) {
-    svReq("/api/silver/game", svGameSetPayload(SV.rec, true)).then(res => {
-      SV.since = Math.max(0, (res.next || 1) - 1);
-      SV.lastLost = res.lost || 0;
-    }).catch(() => {});
-  }
+  const syncP = SV.editing ? svSyncGame(true) : Promise.resolve();
   svBadge();
   svShow();
-  touch();
+  if (typeof touch === "function") touch();
+  return syncP;
 }
 
 function svFocus(p) {
@@ -823,9 +873,10 @@ function svRevertClick() {
   svDisarm();
   SV.conflict = false;
   delete SV.drafts[SV.mapName];
+  let didSwitch = false;
   if (SV.isNew) {
     const keys = Object.keys(SV.rooms || {});
-    if (keys.length) svSelectRoom(keys[0], true);
+    if (keys.length) { svSelectRoom(keys[0], true); didSwitch = true; }
     else { SV.key = ""; SV.isNew = false; SV.rec = null; SV.rev = ""; SV.base = ""; SV.spotSel = -1; }
     SV.said = { text: "Discarded draft room.", bad: false };
   } else {
@@ -833,7 +884,7 @@ function svRevertClick() {
     SV.spotSel = SV.rec.spots.length ? 0 : -1;
     SV.said = { text: "Reverted unsaved changes.", bad: false };
   }
-  if (SV.editing && SV.rec) svSyncGame();
+  if (!didSwitch && SV.editing && SV.rec) svSyncGame();
   svBadge();
   svShow();
   touch();
@@ -848,12 +899,20 @@ function svReload() {
   svLoad(false);
 }
 
+function svUnmountGates() {
+  svGatesMounted = false;
+  if ((typeof EM === "undefined" || !EM.open) && typeof gedMount === "function" && typeof GED !== "undefined" && GED.mode === "silver") {
+    gedMount(null);
+  }
+}
+
 function svClose() {
   if (!SV.open) return;
   svStopEdit(true, false);
   svDisarm();
   SV.open = false;
   SV.switchMode = false;
+  svUnmountGates();
   svShow();
   if (typeof touch === "function") touch();
 }
@@ -887,9 +946,45 @@ function svUsedTargets() {
   return { gates, chests };
 }
 
+function svHelpBox() {
+  return el("div", { id: "sv-help", className: "gs-help" },
+    el("h4", { textContent: "Sources" }),
+    el("ul", {},
+      el("li", {},
+        el("b", { textContent: "Reads from: " }),
+        el("code", { textContent: "RomFS" }),
+        el("span", { textContent: ", " }),
+        el("code", { textContent: "<longshot_mod>/data/{silver_rupee_rooms,gates}.json" }),
+        el("span", { textContent: " (+ live Longshot via " }),
+        el("code", { textContent: "ls4ctl.py" }),
+        el("span", { textContent: ")" })
+      ),
+      el("li", {},
+        el("b", { textContent: "Writes to: " }),
+        el("code", { textContent: "<longshot_mod>/data/{silver_rupee_rooms,gates}.json" })
+      )
+    ),
+    el("h4", { textContent: "Gates in SR" }),
+    el("ul", {},
+      el("li", {},
+        el("span", { textContent: "Edit custom gates (walls, trigger zone, place name, held state, or create a new gate) and inspect vanilla gates directly inside SR, then click Use as SR target without leaving this panel." })
+      )
+    )
+  );
+}
+
 function svHeader(box) {
   const n = Object.keys(SV.rooms || {}).length;
-  box.append(el("h3", { textContent: "Silver Rupee Rooms" }));
+  const hbtn = el("button", {
+    type: "button",
+    id: "sv-help-btn",
+    className: "gs-help-btn" + (SV.helpOpen ? " on" : ""),
+    textContent: "?",
+    title: "Reads from: RomFS, <longshot_mod>/data/{silver_rupee_rooms,gates}.json (+ live Longshot via ls4ctl.py); Writes to: <longshot_mod>/data/{silver_rupee_rooms,gates}.json"
+  });
+  hbtn.addEventListener("click", () => { SV.helpOpen = !SV.helpOpen; svShow(); });
+  box.append(el("div", { className: "sv-head" }, el("h3", { textContent: "Silver Rupee Rooms" }), hbtn));
+  if (SV.helpOpen) box.append(svHelpBox());
   box.append(el("div", { className: "row" },
     el("b", { textContent: SV.mapName || "No map open" }),
     el("span", { className: "soft", textContent: SV.mapName ? `${n} room${n === 1 ? "" : "s"} on this map` : "Pick a map to author silver rupee rooms." })
@@ -1167,18 +1262,18 @@ function svInspector(box) {
         if (SV.editing) svSyncGame();
       }, { w: "5.5em", key: `sw:${a}` }));
       const swYaw = svNumInput(rec.switch.yaw ?? 0, 0.1, x => {
-        rec.switch.yaw = svR3(x);
+        rec.switch.yaw = svR6(x);
         svBadge();
         touch();
         if (SV.editing) svSyncGame();
-      }, { w: "5.0em", key: "sw:yaw" });
+      }, { w: "6.0em", key: "sw:yaw" });
       const sf = el("button", { textContent: "Focus" });
       sf.addEventListener("click", () => svFocus(rec.switch.pos));
       const sw = el("button", { textContent: "Warp", className: "warpbtn" });
       sw.addEventListener("click", () => svWarp(rec.switch.pos));
       box.append(el("div", { className: "sv-spot" },
         el("div", { className: "row", style: "margin-top:0" }, el("b", { textContent: "SW" }), ...swPos),
-        el("div", { className: "row" }, el("span", { className: "soft", textContent: "yaw" }), swYaw, sf, sw)
+        el("div", { className: "row" }, el("span", { className: "soft", textContent: "yaw (rad)" }), swYaw, sf, sw)
       ));
     } else {
       box.append(el("div", { className: "soft", style: "margin-top:4px", textContent: "No switch set yet (press R in editing mode or click Place switch on map)." }));
@@ -1192,9 +1287,10 @@ function svInspector(box) {
   }
 }
 
-function svFoot() {
+function svFoot(box) {
   const dirty = svDirty();
-  const foot = el("div", { className: "sv-foot" });
+  const foot = box || el("div", { className: "sv-foot" });
+  foot.replaceChildren();
   if (SV.said) foot.append(el("div", { className: (SV.said.bad ? "warn" : "soft") + " sv-said", textContent: SV.said.text }));
   const spotsOk = !!SV.rec && SV.rec.spots.length === SV_MAX_SPOTS;
   const save = el("button", {
@@ -1223,6 +1319,17 @@ function svFoot() {
   return foot;
 }
 
+function svEnsureSections(panel) {
+  const ch = panel.children || [];
+  if (!svTopEl || (ch.length === 0 && !$("sv-top"))) svTopEl = el("div", { id: "sv-top" });
+  if (!svGatesEl || (ch.length === 0 && !$("sv-gates"))) svGatesEl = el("div", { id: "sv-gates" });
+  if (!svInspEl || (ch.length === 0 && !$("sv-insp"))) svInspEl = el("div", { id: "sv-insp" });
+  if (!svFootEl) svFootEl = el("div", { className: "sv-foot" });
+  if (ch.length !== 4 || ch[0] !== svTopEl || ch[1] !== svGatesEl || ch[2] !== svInspEl || ch[3] !== svFootEl) {
+    panel.replaceChildren(svTopEl, svGatesEl, svInspEl, svFootEl);
+  }
+}
+
 function svShow() {
   const btn = $("sv-btn"), panel = $("sv-panel");
   if (!btn || !panel) return;
@@ -1230,17 +1337,52 @@ function svShow() {
   panel.className = SV.open ? "open" : "";
   svBadge();
   if (!SV.open) return;
-  const act = document.activeElement, keep = panel.scrollTop, qFocus = !!act && act.id === "sv-q";
-  const fk = act && panel.contains(act) && act.dataset ? act.dataset.svf || "" : "";
-  panel.replaceChildren();
-  svHeader(panel);
-  if (!SV.mapName) return;
-  svPicker(panel);
-  svInspector(panel);
-  panel.append(svFoot());
-  panel.scrollTop = keep;
-  if (qFocus) { const i = $("sv-q"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
-  else if (fk) { const f = Array.from(panel.querySelectorAll("[data-svf]")).find(x => x.dataset.svf === fk); if (f) f.focus(); }
+  const act = typeof document !== "undefined" ? document.activeElement : null;
+  const keep = panel.scrollTop;
+  const qFocus = !!act && act.id === "sv-q";
+  const inPanel = !!act && typeof panel.contains === "function" && panel.contains(act);
+  const fk = inPanel && act.dataset ? act.dataset.svf || "" : "";
+  if (!SV.mapName) {
+    svUnmountGates();
+    svTopEl = null;
+    svGatesEl = null;
+    svInspEl = null;
+    svFootEl = null;
+    panel.replaceChildren();
+    svHeader(panel);
+    if (panel.scrollTop !== keep) panel.scrollTop = keep;
+    return;
+  }
+  const gedKeepFocus = !!act && (
+    act.id === "ged-new-name" ||
+    act.id === "ged-name" ||
+    (!!svGatesEl && typeof svGatesEl.contains === "function" && svGatesEl.contains(act) && svTyping(act))
+  );
+  svEnsureSections(panel);
+  svTopEl.replaceChildren();
+  svHeader(svTopEl);
+  svPicker(svTopEl);
+  svInspEl.replaceChildren();
+  svInspector(svInspEl);
+  svFoot(svFootEl);
+  const alreadyMounted = typeof GED !== "undefined"
+    ? GED.host === svGatesEl && GED.mode === "silver"
+    : svGatesMounted;
+  if (typeof gedMount === "function" && !(alreadyMounted && gedKeepFocus)) {
+    gedMount(svGatesEl, { mode: "silver", onUseForSilver: gid => svUseGateAsTarget(gid) });
+    svGatesMounted = true;
+  }
+  if (panel.scrollTop !== keep) panel.scrollTop = keep;
+  if (qFocus) {
+    const i = $("sv-q");
+    if (i) {
+      i.focus();
+      if (typeof i.setSelectionRange === "function") i.setSelectionRange(i.value.length, i.value.length);
+    }
+  } else if (fk && typeof panel.querySelectorAll === "function") {
+    const f = Array.from(panel.querySelectorAll("[data-svf]")).find(x => x.dataset.svf === fk);
+    if (f) f.focus();
+  }
 }
 
 function svRing(F, g, at, r, colour, dash) {
@@ -1394,7 +1536,7 @@ function svClick(x, y, shift) {
       return true;
     }
     const pos = [svR3(h.at[0]), svR3(h.at[1]), svR3(h.at[2])];
-    const yaw = SV.rec.switch && Number.isFinite(Number(SV.rec.switch.yaw)) ? svR3(Number(SV.rec.switch.yaw)) : 0;
+    const yaw = SV.rec.switch && Number.isFinite(Number(SV.rec.switch.yaw)) ? svR6(Number(SV.rec.switch.yaw)) : 0;
     SV.rec = { ...SV.rec, switch: { pos, yaw } };
     SV.switchMode = false;
     svSay("Placed switch at " + svTwo(pos));

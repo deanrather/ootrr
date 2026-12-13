@@ -110,9 +110,15 @@ pub fn gates(modkit: Option<&P>, map: &str) -> Res<Json> {
         };
         if k.starts_with("extra/") && b.get("map").and_then(Json::as_str) == Some(map) {
             let mut o: Json = Json::obj().with("id", k.as_str().into());
-            for f in ["name", "walls", "zone", "held"] {
+            for f in ["name", "walls", "zone", "held", "spot"] {
                 o.put(f, b.get(f).cloned().unwrap_or(Json::Null));
             }
+            let watches: Vec<Json> = r
+                .get("watches")
+                .and_then(Json::as_arr)
+                .map(|a| a.iter().filter_map(|w| w.get("placement").and_then(Json::as_str).map(Json::from)).collect())
+                .unwrap_or_default();
+            o.put("watches", Json::Arr(watches));
             o.put("opens", r.get("opens").cloned().unwrap_or(Json::Null));
             out.push(o);
         }
@@ -130,7 +136,7 @@ mod tests {
         fs::create_dir_all(d.join("data")).unwrap();
         fs::write(
             d.join("data").join("gates.json"),
-            r#"{"extra/gate_01":{"opens":{"exits":["a"]},"barrier":{"name":"N","map":"M1_Child","walls":[[[0,0,0],[1,0,0]]],"held":true,"zone":{"center":[0,0,0],"half":[1,1],"height":8,"yaw":0}}},"extra/gate_02":{"opens":null,"barrier":{"map":"M2_Child"}},"Real/x":{"barrier":{"map":"M1_Child"}},"Real/y":{"opens":null}}"#,
+            r#"{"extra/gate_01":{"opens":{"exits":["a"]},"watches":[{"placement":"p1","reads":["Dead"],"counted":true}],"barrier":{"name":"N","map":"M1_Child","walls":[[[0,0,0],[1,0,0]]],"held":true,"spot":[2,3,4],"zone":{"center":[0,0,0],"half":[1,1],"height":8,"yaw":0}}},"extra/gate_02":{"opens":null,"barrier":{"map":"M2_Child"}},"Real/x":{"barrier":{"map":"M1_Child"}},"Real/y":{"opens":null}}"#,
         )
         .unwrap();
         let j: Json = gates(Some(&d), "M1_Child").unwrap();
@@ -138,6 +144,8 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].get("id").and_then(Json::as_str), Some("extra/gate_01"));
         assert_eq!(rows[0].get("held").and_then(Json::as_bool), Some(true));
+        assert_eq!(rows[0].get("watches"), Some(&Json::strs(["p1"])));
+        assert_eq!(rows[0].get("spot"), Some(&Json::Arr(vec![Json::Int(2), Json::Int(3), Json::Int(4)])));
         assert!(rows[0].get("zone").is_some_and(|z| *z != Json::Null));
         assert!(gates(None, "M1_Child").is_err());
         fs::remove_dir_all(&d).unwrap();

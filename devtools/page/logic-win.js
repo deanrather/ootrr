@@ -112,7 +112,13 @@ async function lwPoolLoad() {
 
 function lwSelect(target) {
   if (!target || !target.id) return;
-  if (LW.t && lwSame(target, LW.t) && !LW.loading) { LW.pending = null; lwShow(); return; }
+  if (LW.t && lwSame(target, LW.t) && !LW.loading) {
+    if (Array.isArray(target.room_regions)) {
+      LW.t.room_regions = target.room_regions.slice();
+      if (LW.want && lwSame(target, LW.want)) LW.want.room_regions = target.room_regions.slice();
+    }
+    LW.pending = null; lwShow(); return;
+  }
   if (lwDirty()) { LW.pending = target; lwShow(); return; }
   LW.want = target; LW.pending = null;
   if (LW.open) lwLoad(); else lwShow();
@@ -120,7 +126,13 @@ function lwSelect(target) {
 
 function lwOpenFor(target) {
   LW.open = true; LW.min = false;
-  if (target && lwSame(target, LW.t) && !LW.loading) { LW.pending = null; lwShow(); return; }
+  if (target && lwSame(target, LW.t) && !LW.loading) {
+    if (Array.isArray(target.room_regions)) {
+      LW.t.room_regions = target.room_regions.slice();
+      if (LW.want && lwSame(target, LW.want)) LW.want.room_regions = target.room_regions.slice();
+    }
+    LW.pending = null; lwShow(); return;
+  }
   if (lwDirty() && target) { LW.pending = target; lwShow(); return; }
   LW.want = target; LW.pending = null;
   lwLoad();
@@ -141,7 +153,7 @@ async function lwLoad() {
   try {
     const j = await get("/api/logic-win/target?" + q.toString());
     if (seq !== LW.seq) return;
-    LW.t = Object.assign(j, { label: want.label || j.id });
+    LW.t = Object.assign(j, { label: want.label || j.id }, Array.isArray(want.room_regions) ? { room_regions: want.room_regions.slice() } : {});
     lwReset();
   } catch (e) {
     if (seq !== LW.seq) return;
@@ -215,7 +227,21 @@ async function lwSave() {
 function lwRegionSelect() {
   const sel = el("select", { className: "lw-region", title: "The OoTR region this check is in (from data/logic/World)" });
   const regions = (LW.t && LW.t.regions) || [];
-  if (!regions.some(r => r.region === LW.region)) sel.append(el("option", { value: LW.region, textContent: LW.region ? `${LW.region} (not in World)` : "pick a region" }));
+  const rawCands = (LW.t && Array.isArray(LW.t.room_regions) && LW.t.room_regions.length)
+    ? LW.t.room_regions
+    : (LW.want && Array.isArray(LW.want.room_regions) ? LW.want.room_regions : []);
+  const cands = [];
+  for (const c of rawCands) {
+    if (typeof c === "string" && c.trim() && !cands.includes(c)) cands.push(c);
+  }
+  if (!regions.some(r => r.region === LW.region) && !cands.includes(LW.region)) {
+    sel.append(el("option", { value: LW.region, textContent: LW.region ? `${LW.region} (not in World)` : "pick a region" }));
+  }
+  if (cands.length) {
+    const cg = el("optgroup", { label: "Room candidates" });
+    for (const c of cands) cg.append(el("option", { value: c, textContent: c }));
+    sel.append(cg);
+  }
   let group = null, file = "";
   for (const r of regions) {
     if (r.file !== file) { file = r.file; group = el("optgroup", { label: file.replace(/\.json$/, "") }); sel.append(group); }
@@ -324,7 +350,7 @@ function lwShow() {
   const btn = $("lw-btn"), win = $("logic-win");
   if (btn) {
     btn.classList.toggle("on", LW.open);
-    btn.title = LW.want ? `Logic window: ${LW.want.label || LW.want.id}` : "Floating logic rule editor for whatever you select on the map";
+    btn.title = LW.want ? `Logic window: ${LW.want.label || LW.want.id}` : "Floating logic rules editor for whatever you select on the map";
   }
   if (!win) return;
   win.className = (LW.open ? "open" : "") + (LW.min ? " min" : "");
@@ -335,9 +361,9 @@ function lwShow() {
   win.replaceChildren();
   const minb = el("button", { className: "lw-hbtn", textContent: LW.min ? "▸" : "▾", title: LW.min ? "Expand" : "Collapse" });
   minb.addEventListener("click", () => { LW.min = !LW.min; lwShow(); });
-  const close = el("button", { className: "lw-hbtn", textContent: "×", title: "Close (the Logic button opens it again)" });
+  const close = el("button", { className: "lw-hbtn", textContent: "×", title: "Close (the Rules button opens it again)" });
   close.addEventListener("click", () => { LW.open = false; lwShow(); });
-  const title = LW.t ? `Logic · ${LW.t.label || LW.t.id}` : "Logic";
+  const title = LW.t ? `Logic Rules · ${LW.t.label || LW.t.id}` : "Logic Rules";
   const head = el("div", { className: "lw-head", title: "Drag to move" }, el("b", { textContent: title + (lwDirty() ? " *" : "") }), minb, close);
   head.addEventListener("pointerdown", lwDragStart);
   win.append(head);
@@ -373,10 +399,12 @@ function lwDragEnd(e) {
   e.currentTarget.removeEventListener("pointermove", lwDragMove);
 }
 
-document.addEventListener("keydown", e => {
-  const win = $("logic-win");
-  if (!LW.open || !win || !win.contains(e.target)) return;
-  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); lwSave(); }
-});
-if ($("lw-btn")) $("lw-btn").addEventListener("click", lwToggle);
-lwShow();
+if (typeof document !== "undefined") {
+  document.addEventListener("keydown", e => {
+    const win = $("logic-win");
+    if (!LW.open || !win || !win.contains(e.target)) return;
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); lwSave(); }
+  });
+}
+if (typeof $ === "function" && $("lw-btn")) $("lw-btn").addEventListener("click", lwToggle);
+if (typeof $ === "function") lwShow();

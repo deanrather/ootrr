@@ -23,7 +23,6 @@ var PackView = (function () {
   var CHIPS = TYPES.filter(function (t) { return ['kind', 'pack', 'group'].indexOf(t.key) < 0; });
   var DIFFERS = ['changed', 'added', 'removed'];
   var SHORT = 30;
-  var KINDS_PAGE = '../enemy-kinds-enemy-kinds/kinds.html';
 
   function cut(s, n) {
     s = String(s);
@@ -384,18 +383,49 @@ var PackView = (function () {
       env.save(true);
     }
 
-    function tableState(id) { return 'f.id=' + encodeURIComponent(id) + '&f.copy=@&row=' + encodeURIComponent(id); }
-
     function kindsLink(id) {
-      var dt = null;
-      try { dt = window.parent && window.parent.DevTools; } catch (e) { dt = null; }
-      if (dt && typeof dt.openData === 'function') {
+      var hash = '#tab=data&sub=kinds' + (id ? '&q=' + encodeURIComponent(id) : '');
+      var url = '../' + hash;
+      var getDevTools = function () {
+        var dt = null;
+        try { dt = window.parent && window.parent.DevTools; } catch (e) { dt = null; }
+        if (dt && typeof dt.openData === 'function') return dt;
+        try { dt = window.top && window.top.DevTools; } catch (e) { dt = null; }
+        if (dt && typeof dt.openData === 'function') return dt;
+        return null;
+      };
+      var dt = getDevTools();
+      if (dt) {
         var b = h('button', { text: 'Show in Data (Enemy Kinds)' });
         b.onclick = function () { dt.openData('kinds', id); };
         return b;
       }
-      var a = h('a', { text: 'its row in the Enemy kinds table', href: KINDS_PAGE + '#' + tableState(id), title: 'opens the Enemy kinds table at this kind' });
-      a.onclick = function (ev) { if (env.framed()) { ev.preventDefault(); env.post({ op: 'tab', tab: 'enemy-kinds', s: tableState(id) }); } };
+      var a = h('a', { text: 'Show in Data (Enemy Kinds)', href: url, title: 'opens the Enemy kinds table at this kind' });
+      a.onclick = function (ev) {
+        var topDt = getDevTools();
+        if (topDt) {
+          if (ev && ev.preventDefault) ev.preventDefault();
+          topDt.openData('kinds', id);
+          return;
+        }
+        var isFramed = env && typeof env.framed === 'function' && env.framed();
+        try { isFramed = isFramed || (window.parent && window.parent !== window) || (window.top && window.top !== window); } catch (e) { isFramed = true; }
+        if (isFramed) {
+          if (ev && ev.preventDefault) ev.preventDefault();
+          try {
+            if (window.parent && typeof window.parent.postMessage === 'function') {
+              window.parent.postMessage({ t: 'ootrr-table', v: 1, op: 'tab', tab: 'data', sub: 'kinds', q: id || '', hash: hash }, '*');
+            } else if (env && typeof env.post === 'function') {
+              env.post({ op: 'tab', tab: 'data', sub: 'kinds', q: id || '', hash: hash });
+            }
+          } catch (e) {}
+          try {
+            if (window.top && window.top !== window && window.top.location) {
+              window.top.location.hash = hash;
+            }
+          } catch (e) {}
+        }
+      };
       return a;
     }
 

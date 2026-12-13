@@ -17,6 +17,8 @@ const RC = {
   search: "",
   uniformScale: true,
   liveInfo: null,
+  games: [],
+  targetPid: null,
   timers: {},
   pendingSets: {},
   setSending: false,
@@ -260,12 +262,15 @@ function rcSetStatus(text, cls) {
 function rcUpdateConnBadge() {
   const dot = rcById("rc-dot");
   const info = rcById("rc-conn");
+  const ctlBtn = rcById("rc-control-btn");
   const badge = rcById("rc-actor-badge");
   const st = RC.liveInfo;
+  let needControl = false;
   if (st && st.live) {
     if (st.warp && st.warp.ok === false) {
       if (dot) dot.className = "rc-dot warn";
       if (info) info.textContent = `pid ${st.pid || "?"} · ${st.map || "?"} · ${st.warp.why || "not controllable"}`;
+      needControl = !!(st.pid && (typeof HOSTED === "undefined" || !HOSTED));
     } else {
       if (dot) dot.className = "rc-dot ok";
       if (info) info.textContent = `pid ${st.pid || "?"} · ${st.map || "?"}`;
@@ -274,18 +279,69 @@ function rcUpdateConnBadge() {
     if (dot) dot.className = "rc-dot bad";
     if (info) info.textContent = (st && st.why) ? String(st.why) : "no running game connected";
   }
+  if (ctlBtn) {
+    ctlBtn.style.display = needControl ? "" : "none";
+    ctlBtn.textContent = st && st.pid ? `Control pid ${st.pid}` : "Control this game";
+  }
   if (badge) {
     badge.textContent = RC.doc ? `${rcNiceName(RC.doc.file)} [${RC.doc.key}]` : "no actor selected";
   }
 }
 
+function rcRenderPidSelect() {
+  const sel = rcById("rc-pid-select");
+  if (!sel) return;
+  if (typeof HOSTED !== "undefined" && HOSTED) {
+    sel.style.display = "none";
+    return;
+  }
+  sel.style.display = "";
+  rcClear(sel);
+  sel.appendChild(rcMk("option", { value: "", textContent: "Auto" }));
+  const byPid = new Map();
+  for (const g of RC.games) {
+    if (g && g.pid) byPid.set(g.pid, g);
+  }
+  if (RC.liveInfo && RC.liveInfo.pid && !byPid.has(RC.liveInfo.pid)) {
+    byPid.set(RC.liveInfo.pid, { pid: RC.liveInfo.pid, user: "", takeover: false, pipe: "" });
+  }
+  if (RC.targetPid && !byPid.has(RC.targetPid)) {
+    byPid.set(RC.targetPid, { pid: RC.targetPid, user: "", takeover: false, pipe: "" });
+  }
+  const pids = Array.from(byPid.keys()).sort((a, b) => a - b);
+  for (const pid of pids) {
+    const g = byPid.get(pid);
+    const tag = g.user ? ` (${g.user})` : g.takeover ? " (takeover)" : g.pipe ? " (pipe)" : "";
+    const cur = RC.liveInfo && RC.liveInfo.pid === pid ? " *" : "";
+    sel.appendChild(rcMk("option", { value: String(pid), textContent: `PID ${pid}${tag}${cur}` }));
+  }
+  sel.value = RC.targetPid ? String(RC.targetPid) : "";
+}
+
+async function rcRefreshGames() {
+  if (typeof HOSTED !== "undefined" && HOSTED) {
+    rcRenderPidSelect();
+    return;
+  }
+  if (!rcById("rc-pid-select")) return;
+  try {
+    const res = await rcApiJson("/api/live/games");
+    RC.games = Array.isArray(res.games) ? res.games : [];
+    if ("target_pid" in res) RC.targetPid = res.target_pid;
+  } catch {
+  }
+  rcRenderPidSelect();
+}
+
 async function rcPollLive() {
   try {
     RC.liveInfo = await rcApiJson("/api/live?probe=1");
+    if (RC.liveInfo && "target_pid" in RC.liveInfo) RC.targetPid = RC.liveInfo.target_pid;
   } catch (e) {
     RC.liveInfo = { live: false, why: e.message || "live probe failed" };
   }
   rcUpdateConnBadge();
+  rcRenderPidSelect();
 }
 
 async function rcLoadKinds() {
@@ -741,6 +797,7 @@ function rcOpen(opts) {
   rcRenderKindSelect();
   rcRenderPresets();
   rcPollLive();
+  rcRefreshGames();
 }
 
 function rcApplyHash(params) {
@@ -757,7 +814,10 @@ function rcInit() {
   rcById("rc-nearby-btn")?.addEventListener("click", rcScanNearby);
   rcById("rc-nearby-sel")?.addEventListener("change", e => { if (e.target.value) rcLoadActor(e.target.value); });
   rcById("rc-target-btn")?.addEventListener("click", () => rcLoadActor("target"));
-  rcById("rc-refresh-btn")?.addEventListener("click", () => { if (RC.key) rcLoadActor(RC.key); else rcPollLive(); });
+  rcById("rc-refresh-btn")?.addEventListener("click", () => {
+    rcRefreshGames();
+    if (RC.key) rcLoadActor(RC.key); else rcPollLive();
+  });
   rcById("rc-freeze-btn")?.addEventListener("click", async () => {
     if (!RC.key || !RC.doc) return;
     try {
@@ -899,6 +959,29 @@ function rcInit() {
     if (RC.comparePreset && RC.comparePreset.name === name) RC.comparePreset = null;
     rcRenderPresets();
     rcSetStatus(`deleted preset '${name}'`, "ok");
+  });
+  rcById("rc-pid-select")?.addEventListener("change", async e => {
+    const raw = e.target.value;
+    const pid = raw ? Number(raw) : null;
+    try {
+      const res = await rcApiJson("/api/live/select", { pid });
+      RC.targetPid = res.target_pid ?? null;
+      await rcPollLive();
+      rcSetStatus(pid ? `attached to pid ${pid}` : "attached to auto pid", "ok");
+    } catch (err) {
+      rcSetStatus(err.message || "pid select failed", "bad");
+    }
+  });
+  rcById("rc-control-btn")?.addEventListener("click", async () => {
+    const pid = RC.liveInfo && RC.liveInfo.pid;
+    if (!pid) return;
+    try {
+      await rcApiJson("/api/live/control", { pid });
+      await rcPollLive();
+      rcSetStatus(`attached control to pid ${pid}`, "ok");
+    } catch (e) {
+      rcSetStatus(e.message || "control attach failed", "bad");
+    }
   });
 }
 
