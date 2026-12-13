@@ -272,14 +272,6 @@ const RULES: &[Rule] = &[
         cut: &[],
     },
     Rule {
-        ainb: "Logic/SacredForestMeadow_Adult_Prefab_3bb0.logic.module.ainb",
-        node: "ActorLogicMoblin",
-        orig: "Enemy_Moblin",
-        hashes: &[0x1671_480c_2777_8737, 0x735a_be61_d984_63ac, 0x75a8_3a3a_e82e_e110, 0xc131_ab04_7801_ac08],
-        ports: &[(0, 0), (1, 1)],
-        cut: &[],
-    },
-    Rule {
         ainb: "Logic/ShadowTemple_Level_Room_B2F_B_Prefab_3238.logic.module.ainb",
         node: "ActorLogicEnemyReDead",
         orig: "Enemy_Gibdo",
@@ -553,7 +545,7 @@ mod tests {
         let Some(rf) = romfs() else {
             return;
         };
-        assert_eq!(RULES.len(), 27);
+        assert_eq!(RULES.len(), 26);
         for r in RULES {
             let raw: Vec<u8> = rf.read(r.ainb).unwrap();
             let orig: Ainb = Ainb::parse(&raw).unwrap();
