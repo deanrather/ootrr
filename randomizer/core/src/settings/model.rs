@@ -1,3 +1,4 @@
+use super::stability::StabilityMeta;
 use crate::error::{Error, Res};
 use crate::json::Json;
 
@@ -96,6 +97,7 @@ pub struct Choice {
     pub why: String,
     pub group: String,
     pub wire: Option<usize>,
+    pub stability: Option<StabilityMeta>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -162,6 +164,7 @@ pub struct Setting {
     pub needs_text: String,
     /// The builder hides the row, not only greys it, while its deps are unmet.
     pub hide_off: bool,
+    pub stability: Option<StabilityMeta>,
 }
 
 impl Setting {
@@ -190,6 +193,7 @@ impl Setting {
             ticked: false,
             needs_text: String::new(),
             hide_off: false,
+            stability: None,
         }
     }
 
@@ -235,12 +239,12 @@ impl Setting {
     }
 
     pub fn opt(mut self, id: &str, label: &str, tip: &str) -> Setting {
-        self.choices.push(Choice { id: id.to_string(), label: label.to_string(), tip: tip.to_string(), hidden: false, needs: Vec::new(), why: String::new(), group: String::new(), wire: None });
+        self.choices.push(Choice { id: id.to_string(), label: label.to_string(), tip: tip.to_string(), hidden: false, needs: Vec::new(), why: String::new(), group: String::new(), wire: None, stability: None });
         self
     }
 
     pub fn old_opt(mut self, id: &str, label: &str, tip: &str) -> Setting {
-        self.choices.push(Choice { id: id.to_string(), label: label.to_string(), tip: tip.to_string(), hidden: true, needs: Vec::new(), why: String::new(), group: String::new(), wire: None });
+        self.choices.push(Choice { id: id.to_string(), label: label.to_string(), tip: tip.to_string(), hidden: true, needs: Vec::new(), why: String::new(), group: String::new(), wire: None, stability: None });
         self
     }
 
@@ -268,7 +272,7 @@ impl Setting {
 
     pub fn opts(mut self, items: &[(&str, &str)]) -> Setting {
         for (id, label) in items {
-            self.choices.push(Choice { id: id.to_string(), label: label.to_string(), tip: String::new(), hidden: false, needs: Vec::new(), why: String::new(), group: String::new(), wire: None });
+            self.choices.push(Choice { id: id.to_string(), label: label.to_string(), tip: String::new(), hidden: false, needs: Vec::new(), why: String::new(), group: String::new(), wire: None, stability: None });
         }
         self
     }

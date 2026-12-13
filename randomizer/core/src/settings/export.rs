@@ -1,7 +1,23 @@
 use super::model::{Cond, Dep, Group, Kind, Schema, Setting, Value};
 use super::presets::Preset;
+use super::stability::{self as stab, Minor, StabilityMeta};
 use super::string::{PREFIX, STRING_VERSION};
 use crate::json::Json;
+
+pub fn stability_json(m: &StabilityMeta, current: Minor) -> Json {
+    let certified: Json = match m.certified {
+        Some(c) => c.to_string().into(),
+        None => Json::Null,
+    };
+    Json::obj()
+        .with("created", m.created.to_string().into())
+        .with("updated", m.updated.to_string().into())
+        .with("certified", certified)
+        .with("note", m.note.as_str().into())
+        .with("stable", m.is_stable().into())
+        .with("freshness", m.freshness(current).as_str().into())
+        .with("badge", m.badge(current).into())
+}
 
 fn group_json(g: &Group) -> Json {
     Json::obj()
@@ -20,6 +36,7 @@ fn dep_json(d: &Dep) -> Json {
 }
 
 fn setting_json(s: &Setting) -> Json {
+    let current: Minor = stab::target_minor();
     let mut o: Json = Json::obj()
         .with("id", s.id.as_str().into())
         .with("num", Json::Int(s.num as i64))
@@ -57,6 +74,9 @@ fn setting_json(s: &Setting) -> Json {
                 if !c.group.is_empty() {
                     x.put("group", c.group.as_str().into());
                 }
+                if let Some(m) = &c.stability {
+                    x.put("stability", stability_json(m, current));
+                }
                 x
             })
             .collect();
@@ -90,6 +110,9 @@ fn setting_json(s: &Setting) -> Json {
     }
     if let Some(meta) = crate::heat::weights::badge_meta(&s.id) {
         o.put("score_badge", meta.to_json());
+    }
+    if let Some(m) = &s.stability {
+        o.put("stability", stability_json(m, current));
     }
     o
 }
@@ -243,5 +266,74 @@ mod tests {
 
         let hm: &Json = all.iter().find(|s| s.get("id").and_then(|x| x.as_str()) == Some("heat_mode")).unwrap();
         assert!(hm.get("score_badge").is_none());
+    }
+
+    const V09: Minor = Minor::new(0, 9);
+    const V10: Minor = Minor::new(1, 0);
+    const V11: Minor = Minor::new(1, 1);
+
+    fn meta(created: Minor, updated: Minor, certified: Option<Minor>, note: &str) -> StabilityMeta {
+        StabilityMeta { created, updated, certified, note: note.to_string() }
+    }
+
+    #[test]
+    fn stability_json_has_the_exact_shape_the_ui_reads() {
+        let stable: Json = stability_json(&meta(V09, V09, Some(V09), ""), V10);
+        assert_eq!(stable.to_string(), r#"{"created":"0.9","updated":"0.9","certified":"0.9","note":"","stable":true,"freshness":"plain","badge":"none"}"#);
+        let fresh: Json = stability_json(&meta(V10, V10, None, "Tested in one seed."), V10);
+        assert_eq!(fresh.to_string(), r#"{"created":"1.0","updated":"1.0","certified":null,"note":"Tested in one seed.","stable":false,"freshness":"new","badge":"new_experimental"}"#);
+    }
+
+    #[test]
+    fn the_badge_is_none_only_for_plain_and_stable_metadata() {
+        let all: [StabilityMeta; 6] = [
+            meta(V09, V09, Some(V09), ""),
+            meta(V10, V10, Some(V10), ""),
+            meta(V09, V10, Some(V10), ""),
+            meta(V10, V10, None, ""),
+            meta(V09, V10, Some(V09), ""),
+            meta(V09, V09, None, ""),
+        ];
+        for m in &all {
+            for current in [V09, V10, V11] {
+                let j: Json = stability_json(m, current);
+                let plain: bool = j.get("freshness").and_then(Json::as_str) == Some("plain");
+                let stable: bool = j.get("stable").and_then(Json::as_bool) == Some(true);
+                let none: bool = j.get("badge").and_then(Json::as_str) == Some("none");
+                assert_eq!(none, plain && stable, "{m:?} at {current}");
+                assert_eq!(j.get("badge").and_then(Json::as_str), Some(m.badge(current)), "{m:?} at {current}");
+            }
+        }
+    }
+
+    #[test]
+    fn stamped_settings_and_choices_carry_stability_and_unstamped_ones_do_not() {
+        let mut s: Setting = Setting::choice(9999, "stamp_test", "g", "Stamp", "a").opt("a", "A", "").opt("b", "B", "");
+        let bare: Json = setting_json(&s);
+        assert!(bare.get("stability").is_none());
+        let bare_cs: &[Json] = bare.get("choices").and_then(Json::as_arr).unwrap();
+        assert!(bare_cs.iter().all(|c| c.get("stability").is_none()));
+        let sm: StabilityMeta = meta(V09, V10, Some(V10), "Checked.");
+        let cm: StabilityMeta = meta(V10, V10, None, "");
+        s.stability = Some(sm.clone());
+        s.choices[1].stability = Some(cm.clone());
+        let now: Minor = stab::target_minor();
+        let j: Json = setting_json(&s);
+        assert_eq!(j.get("stability"), Some(&stability_json(&sm, now)));
+        let st: &Json = j.get("stability").unwrap();
+        assert_eq!(st.get("created").and_then(Json::as_str), Some("0.9"));
+        assert_eq!(st.get("updated").and_then(Json::as_str), Some("1.0"));
+        assert_eq!(st.get("certified").and_then(Json::as_str), Some("1.0"));
+        assert_eq!(st.get("note").and_then(Json::as_str), Some("Checked."));
+        assert_eq!(st.get("stable").and_then(Json::as_bool), Some(true));
+        assert_eq!(st.get("freshness").and_then(Json::as_str), Some(sm.freshness(now).as_str()));
+        assert_eq!(st.get("badge").and_then(Json::as_str), Some(sm.badge(now)));
+        let cs: &[Json] = j.get("choices").and_then(Json::as_arr).unwrap();
+        assert!(cs[0].get("stability").is_none());
+        let ct: &Json = cs[1].get("stability").unwrap();
+        assert_eq!(ct, &stability_json(&cm, now));
+        assert_eq!(ct.get("certified"), Some(&Json::Null));
+        assert_eq!(ct.get("stable").and_then(Json::as_bool), Some(false));
+        assert_ne!(ct.get("badge").and_then(Json::as_str), Some("none"));
     }
 }
