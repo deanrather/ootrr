@@ -5,7 +5,7 @@ use std::process::{Command as Cmd, Stdio};
 use std::sync::atomic::{AtomicUsize as Count, Ordering as Seq};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
-use std::time::{Duration as Dur, Instant as Inst};
+use std::time::{Duration as Dur, Instant as Inst, SystemTime, UNIX_EPOCH};
 
 use ootrr_core::json::{self, Json};
 
@@ -213,6 +213,44 @@ pub fn manifest_of(run: &str) -> Option<Json> {
     json::parse(&fs::read_to_string(P::new(run).join("manifest.json")).ok()?).ok()
 }
 
+const TAKEOVER_LIMIT_S: f64 = 600.0;
+
+pub fn takeover_at(run: &str, now_s: f64) -> bool {
+    if run.is_empty() || !now_s.is_finite() {
+        return false;
+    }
+    let p: &P = P::new(run);
+    let mut dirs: Vec<PB> = Vec::new();
+    dirs.push(p.to_path_buf());
+    if let Some(up) = p.parent() {
+        dirs.push(up.to_path_buf());
+        if let Some(sess) = up.parent() {
+            dirs.push(sess.to_path_buf());
+        }
+    }
+    for dir in dirs {
+        let path: PB = dir.join("notes").join("takeover.json");
+        let Ok(raw) = fs::read_to_string(&path) else {
+            continue;
+        };
+        let Ok(j) = json::parse(&raw) else {
+            continue;
+        };
+        let active: bool = j.get("active").and_then(Json::as_bool) == Some(true);
+        let ended: bool = !matches!(j.get("ended_t"), None | Some(Json::Null));
+        let started: Option<f64> = j.get("started_t").and_then(Json::as_f64);
+        if active && !ended && started.is_some_and(|t| t > 0.0 && now_s < t + TAKEOVER_LIMIT_S) {
+            return true;
+        }
+    }
+    false
+}
+
+pub fn takeover_of(run: &str) -> bool {
+    let now_s: f64 = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+    takeover_at(run, now_s)
+}
+
 const HANDS_ON: &str = "the user's hands-on game";
 const OWN: [&str; 4] = ["USER-GAME marker", "not in a session folder under tmp", "not under the playtest folder", "no folder: the user's game"];
 const UNSURE: &str = "cannot tell";
@@ -231,10 +269,16 @@ pub fn target(row: &Row) -> String {
     }
 }
 
+#[cfg(test)]
 pub fn pick(rows: &[Row], pid: u32, manifest: &dyn Fn(&str) -> Option<Json>) -> Result<Row, String> {
+    pick_for(rows, pid, manifest, &takeover_of, None)
+}
+
+pub fn pick_for(rows: &[Row], pid: u32, manifest: &dyn Fn(&str) -> Option<Json>, takeover: &dyn Fn(&str) -> bool, control_pid: Option<u32>) -> Result<Row, String> {
     let r: &Row = rows.iter().find(|r| r.pid == pid).ok_or("no control pipe was found for this game: it was started without HOS_CONTROL")?;
-    if !users(&r.user) {
-        return Err("this game isn't known to be the user's own, so it isn't warped from here".to_string());
+    let allowed: bool = users(&r.user) || takeover(&r.run) || control_pid == Some(r.pid);
+    if !allowed {
+        return Err("this game isn't known to be the user's own (and has no active takeover), so DevTools won't control it automatically".to_string());
     }
     if r.run.is_empty() {
         if r.pipe.is_empty() {
@@ -418,14 +462,7 @@ impl Finder {
         self.asked.load(Seq::SeqCst)
     }
 
-    pub fn rows_for(&self, tools: &P, pid: u32) -> Option<Result<Vec<Row>, String>> {
-        self.asked.fetch_add(1, Seq::SeqCst);
-        let mut c: MutexGuard<Cache> = lock(&self.cache);
-        if c.pid != Some(pid) {
-            c.pid = Some(pid);
-            c.out = None;
-            c.at = None;
-        }
+    fn refresh(&self, tools: &P, c: &mut Cache) {
         if !c.looking && c.at.is_none_or(|t| t.elapsed() >= STALE) {
             c.looking = true;
             let (cache, py): (Arc<Mutex<Cache>>, Vec<String>) = (Arc::clone(&self.cache), vec![PYTHON.to_string(), "-I".to_string(), attach_of(tools).to_string_lossy().into_owned(), "list".to_string(), "--json".to_string()]);
@@ -444,6 +481,24 @@ impl Finder {
                 c.looking = false;
             });
         }
+    }
+
+    pub fn rows_for(&self, tools: &P, pid: u32) -> Option<Result<Vec<Row>, String>> {
+        self.asked.fetch_add(1, Seq::SeqCst);
+        let mut c: MutexGuard<Cache> = lock(&self.cache);
+        if c.pid != Some(pid) {
+            c.pid = Some(pid);
+            c.out = None;
+            c.at = None;
+        }
+        self.refresh(tools, &mut c);
+        c.out.clone()
+    }
+
+    pub fn all_rows(&self, tools: &P) -> Option<Result<Vec<Row>, String>> {
+        self.asked.fetch_add(1, Seq::SeqCst);
+        let mut c: MutexGuard<Cache> = lock(&self.cache);
+        self.refresh(tools, &mut c);
         c.out.clone()
     }
 }
@@ -590,6 +645,32 @@ mod tests {
         assert_eq!(pick(&[v4], 10, &|_| manifest(77, "longshot-control-aa")).unwrap().pid, 10);
         let bad_v4: Row = Row { pid: 10, server_pid: Some(78), pipe: "\\\\.\\pipe\\longshot-control-aa".into(), run: "R1".into(), owner: String::new(), user: "the user's hands-on game (h)".into() };
         assert!(pick(&[bad_v4], 10, &|_| manifest(77, "longshot-control-aa")).unwrap_err().contains("doesn't name"));
+    }
+
+    #[test]
+    fn active_takeover_and_explicit_control_pid_unlock_test_sessions() {
+        let r: Vec<Row> = rows(LIST).unwrap();
+        let ok = |_: &str| manifest(11, "\\\\.\\pipe\\longshot-control-bb");
+        assert!(pick_for(&r, 11, &ok, &|_| true, None).is_ok());
+        assert!(pick_for(&r, 11, &ok, &|_| false, Some(11)).is_ok());
+        assert!(pick_for(&r, 11, &ok, &|_| false, Some(99)).is_err());
+
+        let base: PB = std::env::temp_dir().join(format!("ootrr-devtools-takeover-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let run_dir: PB = base.join("runs").join("r1");
+        let notes_dir: PB = base.join("notes");
+        fs::create_dir_all(&run_dir).unwrap();
+        fs::create_dir_all(&notes_dir).unwrap();
+        let run_str: String = run_dir.to_string_lossy().into_owned();
+        let tk: PB = notes_dir.join("takeover.json");
+        fs::write(&tk, r#"{"active":true,"started_t":1000.0,"ended_t":null}"#).unwrap();
+        assert!(takeover_at(&run_str, 1599.0));
+        assert!(!takeover_at(&run_str, 1600.0));
+        fs::write(&tk, r#"{"active":false,"started_t":1000.0,"ended_t":null}"#).unwrap();
+        assert!(!takeover_at(&run_str, 1200.0));
+        fs::write(&tk, r#"{"active":true,"started_t":1000.0,"ended_t":1200.0}"#).unwrap();
+        assert!(!takeover_at(&run_str, 1200.0));
+        let _ = fs::remove_dir_all(&base);
     }
 
     #[test]

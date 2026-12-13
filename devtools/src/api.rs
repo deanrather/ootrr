@@ -13,7 +13,7 @@ use crate::attach;
 use crate::files::Files;
 use crate::fills::Fills;
 use crate::gs;
-use crate::gs_map::{self, Index as GsIndex};
+use crate::gs_map::{self, Index as GsIndex, RegionCatalog};
 use crate::library::{COMMIT, Library};
 use crate::live::Live;
 use crate::logic_win;
@@ -66,12 +66,15 @@ pub struct Api {
     paths: Mutex<OpenPaths>,
     warps: Warps,
     finder: Finder,
+    control_pid: Mutex<Option<u32>>,
     placing: Mutex<()>,
     recoloring: Mutex<()>,
+    editing: Mutex<()>,
     export_to: Option<PB>,
     exporting: AtomicBool,
     fills: Fills,
     gs_index: Mutex<Option<Arc<GsIndex>>>,
+    gs_regions: Mutex<Option<Arc<RegionCatalog>>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -144,8 +147,10 @@ fn is_longshot_post(path: &str) -> bool {
             | "/api/teleport"
             | "/api/game/spawn"
             | "/api/spawn"
+            | "/api/live/control"
             | "/api/silver/game"
             | "/api/recolor/game"
+            | "/api/editor/game"
             | "/api/placements/edit"
             | "/api/gates/edit"
             | "/api/enemies/reshuffle"
@@ -161,7 +166,7 @@ fn is_longshot_post(path: &str) -> bool {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), placing: Mutex::new(()), recoloring: Mutex::new(()), export_to: None, exporting: AtomicBool::new(false), fills: Fills::new(), gs_index: Mutex::new(None) }
+        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), editing: Mutex::new(()), export_to: None, exporting: AtomicBool::new(false), fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None) }
     }
 
     pub fn with_longshot_mod(mut self, dir: Option<PB>) -> Api {
@@ -206,11 +211,26 @@ impl Api {
         Ok(gs_map::state(idx.as_deref(), &l, &p, why))
     }
 
+    fn gs_regions(&self) -> Hr<Arc<RegionCatalog>> {
+        let mut g: MutexGuard<Option<Arc<RegionCatalog>>> = lock(&self.gs_regions);
+        if let Some(c) = g.as_ref() {
+            return Ok(Arc::clone(c));
+        }
+        let loaded: Arc<RegionCatalog> = Arc::new(RegionCatalog::load(
+            self.world_dir().as_deref(),
+            self.remake_dir().as_deref(),
+            self.tables_data_dir().as_deref(),
+        )?);
+        *g = Some(Arc::clone(&loaded));
+        Ok(loaded)
+    }
+
     fn gs_map(&self, name: &str) -> Hr<Json> {
         let p: gs::Paths = self.gs_paths()?;
         let l: gs::Loaded = gs::load(&p)?;
         let idx: Arc<GsIndex> = self.gs_need_index()?;
-        self.with(|s| gs_map::map_view(&mut s.lib, &idx, &l, name))
+        let cat: Arc<RegionCatalog> = self.gs_regions()?;
+        self.with(|s| gs_map::map_view(&mut s.lib, &idx, &l, name, &cat))
     }
 
     fn gs_check(&self, j: &Json) -> Hr<Json> {
@@ -219,11 +239,12 @@ impl Api {
         let p: gs::Paths = self.gs_paths()?;
         let l: gs::Loaded = gs::load(&p)?;
         let idx: Arc<GsIndex> = self.gs_need_index()?;
+        let cat: Arc<RegionCatalog> = self.gs_regions()?;
         let rule: Option<String> = match j.get("rule").and_then(Json::as_str) {
             Some(r) => Some(r.to_string()),
             None => spot.get("id").and_then(Json::as_str).and_then(|id| logic_win::pool_rule(self.world_dir().as_deref(), id)),
         };
-        let a: gs_map::Ask = gs_map::Ask { map, spot, rule };
+        let a: gs_map::Ask = gs_map::Ask { map, spot, rule, catalog: &cat };
         self.with(|s| gs_map::check(&mut s.lib, &idx, &l, &a))
     }
 
@@ -240,6 +261,13 @@ impl Api {
         crate::editor::data_dir(ov.as_deref())
     }
 
+    fn difficulty_dir(&self) -> Option<(PB, bool, &'static str)> {
+        self.longshot_mod
+            .as_ref()
+            .map(|mk| (mk.join("data"), true, "modkit"))
+            .or_else(|| self.remake_dir().map(|d| (d, false, "data_dir")))
+    }
+
     fn gs_commit(&self, p: &gs::Paths, cur: &gs::Loaded, doc: &Json) -> Hr<Json> {
         let errs: Vec<String> = gs::check_doc(doc, &cur.classes);
         if !errs.is_empty() {
@@ -247,7 +275,12 @@ impl Api {
         }
         let clean: Json = gs::clean(doc, &cur.classes);
         let idx: Option<Arc<GsIndex>> = self.gs_index();
-        let mut warnings: Vec<String> = gs::doc_warnings(&clean, &cur.classes);
+        let wr: Option<Arc<RegionCatalog>> = if self.world_dir().is_some() || self.current_data_dir().is_none() {
+            Some(self.gs_regions()?)
+        } else {
+            None
+        };
+        let mut warnings: Vec<String> = gs::doc_warnings_with(&clean, &cur.classes, wr.as_ref().map(|c| &c.world_set));
         if let Some(i) = &idx {
             warnings.extend(self.with(|s| gs_map::game_warnings(&mut s.lib, i, &cur.classes, &clean))?);
         }
@@ -407,6 +440,23 @@ impl Api {
         crate::recolor::execute(tools, &target, &op)
     }
 
+    fn editor_live(&self, j: &Json) -> Hr<Json> {
+        let no = |m: &str| Fail::new(409, m);
+        if !(self.desktop && self.look) {
+            return Err(no("this program isn't looking for a running game"));
+        }
+        let tools: &P = self.tools.as_deref().ok_or_else(|| no(warp::NEEDS_TOOLS))?;
+        if !warp::ls4ctl_of(tools).is_file() {
+            return Err(no("editor mode needs tools/game/ls4ctl.py"));
+        }
+        let op: crate::editor_live::Op = crate::editor_live::parse(j)?;
+        let (row, here): (Row, String) = self.game_ctl(false)?;
+        crate::editor_live::validate(&op, Some(&here))?;
+        let _guard: MutexGuard<()> = lock(&self.editing);
+        let target: String = warp::target(&row);
+        crate::editor_live::run(tools, &target, &op)
+    }
+
     pub fn with_export_to(mut self, to: Option<PB>) -> Api {
         self.export_to = to;
         self
@@ -525,6 +575,7 @@ impl Api {
 
     pub fn with_data_dir(self, data_dir: Option<PB>) -> Api {
         *lock(&self.data_dir) = data_dir.filter(|p| p.is_dir());
+        self.invalidate_names();
         self
     }
 
@@ -533,9 +584,89 @@ impl Api {
     }
 
     fn found(&self, pid: Option<u32>) -> Option<Result<Row, String>> {
+        let cp: Option<u32> = {
+            let mut g: MutexGuard<Option<u32>> = lock(&self.control_pid);
+            match (*g, pid) {
+                (Some(c), Some(p)) if c == p => Some(c),
+                _ => {
+                    *g = None;
+                    None
+                }
+            }
+        };
         let (tools, pid): (&P, u32) = (self.tools.as_deref()?, pid?);
         let rows: Result<Vec<Row>, String> = self.finder.rows_for(tools, pid)?;
-        Some(rows.and_then(|r| warp::pick(&r, pid, &warp::manifest_of)))
+        Some(rows.and_then(|r| warp::pick_for(&r, pid, &warp::manifest_of, &warp::takeover_of, cp)))
+    }
+
+    fn set_control(&self, j: &Json) -> Hr<Json> {
+        let no = |m: &str| Fail::new(409, m);
+        if !(self.desktop && self.look) {
+            return Err(no("this program isn't looking for a running game"));
+        }
+        let pid: Option<u32> = match j.get("pid") {
+            None | Some(Json::Null) => None,
+            Some(Json::Int(n)) => Some(u32::try_from(*n).ok().filter(|v| *v > 0).ok_or_else(|| Fail::bad("pid must be a positive integer"))?),
+            Some(_) => return Err(Fail::bad("pid must be an integer or null")),
+        };
+        *lock(&self.control_pid) = pid;
+        Ok(Json::obj().with("ok", true.into()).with("pid", pid.map(|p| Json::Int(i64::from(p))).unwrap_or(Json::Null)))
+    }
+
+    fn select_live(&self, j: &Json) -> Hr<Json> {
+        let no = |m: &str| Fail::new(409, m);
+        if !(self.desktop && self.look) {
+            return Err(no("this program isn't looking for a running game"));
+        }
+        let pid: Option<u32> = match j.get("pid") {
+            None | Some(Json::Null) => None,
+            Some(Json::Int(n)) => Some(u32::try_from(*n).ok().filter(|v| *v > 0).ok_or_else(|| Fail::bad("pid must be a positive integer"))?),
+            Some(_) => return Err(Fail::bad("pid must be an integer or null")),
+        };
+        self.live()?.set_target_pid(pid);
+        {
+            let mut cp: MutexGuard<Option<u32>> = lock(&self.control_pid);
+            if *cp != pid {
+                *cp = None;
+            }
+        }
+        Ok(Json::obj().with("ok", true.into()).with("target_pid", pid.map(|p| Json::Int(i64::from(p))).unwrap_or(Json::Null)))
+    }
+
+    fn live_games(&self) -> Hr<Json> {
+        if !(self.desktop && self.look) {
+            return Ok(Json::obj().with("live", false.into()).with("games", Json::Arr(Vec::new())));
+        }
+        let (target_pid, attached_pid): (Option<u32>, Option<u32>) = {
+            let l: MutexGuard<'_, Live> = self.live()?;
+            (l.target_pid(), l.attached_pid())
+        };
+        let mut by_pid: std::collections::BTreeMap<u32, (String, bool, String)> = std::collections::BTreeMap::new();
+        for pid in ootrr_mem::game::list_pids() {
+            by_pid.insert(pid, (String::new(), false, String::new()));
+        }
+        if let Some(tools) = self.tools.as_deref() {
+            if let Some(Ok(rows)) = self.finder.all_rows(tools) {
+                for row in rows {
+                    let tk: bool = warp::takeover_of(&row.run);
+                    by_pid.insert(row.pid, (row.user, tk, row.pipe));
+                }
+            }
+        }
+        let games: Vec<Json> = by_pid
+            .into_iter()
+            .map(|(pid, (user, tk, pipe))| {
+                Json::obj()
+                    .with("pid", Json::Int(i64::from(pid)))
+                    .with("user", user.as_str().into())
+                    .with("takeover", tk.into())
+                    .with("pipe", pipe.as_str().into())
+            })
+            .collect();
+        Ok(Json::obj()
+            .with("target_pid", target_pid.map(|p| Json::Int(i64::from(p))).unwrap_or(Json::Null))
+            .with("attached_pid", attached_pid.map(|p| Json::Int(i64::from(p))).unwrap_or(Json::Null))
+            .with("games", Json::Arr(games)))
     }
 
     fn live_state(&self, probe: bool) -> Res<Json> {
@@ -657,6 +788,7 @@ impl Api {
 
     fn invalidate_names(&self) {
         *lock(&self.names) = None;
+        *lock(&self.gs_regions) = None;
     }
 
     fn data(&self) -> Res<&Data> {
@@ -766,8 +898,9 @@ impl Api {
             "/api/check" => Answer::json(&crate::search::card(&*self.names()?, p("name")?)),
             "/api/boxes" => Answer::json(&self.with(|s| s.lib.boxes())?),
             "/api/presets" => Answer::json(&seeds::presets_json()?),
-            p if p.starts_with("/api/live") && !self.look => Answer { open: true, ..Answer::json(&Json::obj().with("live", false.into()).with("why", "this program was told not to look for a running game".into())) },
+            p if matches!(p, "/api/live" | "/api/live/seed" | "/api/live/save") && !self.look => Answer { open: true, ..Answer::json(&Json::obj().with("live", false.into()).with("why", "this program was told not to look for a running game".into())) },
             "/api/live" if self.desktop => Answer { open: true, ..Answer::json(&self.live_state(probing(r))?) },
+            "/api/live/games" => Answer::json(&self.live_games()?),
             "/api/warp" => {
                 let id: u64 = p("id")?.parse().map_err(|_| Fail::bad("id is not a number"))?;
                 Answer::json(&self.warps.json(id).ok_or_else(|| Fail::new(404, "no warp has that id (only the last few are kept)"))?)
@@ -868,6 +1001,14 @@ impl Api {
                 let mk: &P = self.require_longshot_mod()?;
                 Answer::json(&crate::enemies::kinds(Some(mk))?)
             }
+            "/api/enemies/difficulty" => {
+                let diff: Option<(PB, bool, &'static str)> = self.difficulty_dir();
+                let (dir, can_export, src): (Option<&P>, bool, &str) = match diff.as_ref() {
+                    Some((p, exp, src)) => (Some(p.as_path()), *exp, *src),
+                    None => (None, false, "data_dir"),
+                };
+                Answer::json(&crate::difficulty::load_dir(dir, can_export, src)?)
+            }
             "/api/enemies/fills" => {
                 let mk: &P = self.require_longshot_mod()?;
                 Answer::json(&self.fills.summary(Some(mk))?)
@@ -879,6 +1020,20 @@ impl Api {
             "/api/editor/catalog" => {
                 let ov: Option<PB> = self.current_data_dir();
                 Answer::json(&crate::editor::catalog(ov.as_deref())?)
+            }
+            "/api/editor/uncovered" => {
+                let map: &str = p("map")?;
+                if map.trim().is_empty() || !warp::plain_name(map) {
+                    return Err(Fail::bad("invalid map name"));
+                }
+                let include_scenery: bool = r.param("include_scenery").is_some_and(|v| v == "1" || v == "true");
+                let ov: Option<PB> = self.current_data_dir();
+                let dd: Option<PB> = crate::editor::data_dir(ov.as_deref());
+                let reg_cat: Option<Arc<RegionCatalog>> = self.gs_regions().ok();
+                Answer::json(&self.with(|s| {
+                    let names: Arc<Names> = self.names()?;
+                    crate::cross::uncovered_for_map(&mut s.lib, &names, dd.as_deref(), reg_cat.as_deref(), map, include_scenery)
+                })?)
             }
             "/api/cross/actor" => {
                 let map: &str = p("map")?;
@@ -985,6 +1140,7 @@ impl Api {
                 Answer::json(&logic_win::target(w.as_deref(), m.as_deref(), p("kind")?, p("id")?, r.param("region"))?)
             }
             "/api/logic-win/pool" => Answer::json(&logic_win::pool(self.world_dir().as_deref())?),
+            "/api/score-weights" => Answer::json(&crate::scores::load(self.remake_dir().as_deref())?),
             "/api/status" => Answer::json(&Json::obj().with("mode", "devtools".into()).with("services", Json::Arr(Vec::new()))),
             path if path.starts_with("/api/") => return Err(Fail::new(404, "no such endpoint")),
             path => {
@@ -1002,8 +1158,11 @@ impl Api {
             || r.path == "/api/teleport"
             || r.path == "/api/game/spawn"
             || r.path == "/api/spawn"
+            || r.path == "/api/live/control"
+            || r.path == "/api/live/select"
             || r.path == "/api/silver/game"
-            || r.path == "/api/recolor/game")
+            || r.path == "/api/recolor/game"
+            || r.path == "/api/editor/game")
             && r.head("origin") != Some(own_origin(r).as_str())
         {
             return Err(Fail::deny("a game action is sent from this program's own page only"));
@@ -1123,6 +1282,18 @@ impl Api {
                 self.invalidate_names();
                 Answer::json(&res)
             }
+            "/api/editor/rename-area" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("logic edits are accepted from this program's own page only"));
+                }
+                let from_area: &str = body::text(&j, "from")?;
+                let to_area: &str = body::text(&j, "to")?;
+                let ov: Option<PB> = self.current_data_dir();
+                let dd: PB = crate::editor::data_dir(ov.as_deref()).ok_or_else(|| Fail::new(404, "ootrr data/ folder not found"))?;
+                let res: Json = crate::editor::rename_area(&dd, from_area, to_area)?;
+                self.invalidate_names();
+                Answer::json(&res)
+            }
             "/api/placements/edit" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
                     return Err(Fail::deny("placement edits are accepted from this program's own page only"));
@@ -1169,6 +1340,14 @@ impl Api {
                 }
                 Answer::json(&self.export(&j)?)
             }
+            "/api/enemies/difficulty" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("difficulty edits are accepted from this program's own page only"));
+                }
+                let diff: Option<(PB, bool, &'static str)> = self.difficulty_dir();
+                let _g: MutexGuard<()> = lock(&self.placing);
+                Answer::json(&crate::difficulty::save_dir(diff.as_ref().map(|(p, _, _)| p.as_path()), &j)?)
+            }
             "/api/gates/edit" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
                     return Err(Fail::deny("gate edits are accepted from this program's own page only"));
@@ -1185,6 +1364,9 @@ impl Api {
             }
             "/api/silver/game" => Answer::json(&self.silver_game(&j)?),
             "/api/recolor/game" => Answer::json(&self.recolor_game(&j)?),
+            "/api/editor/game" => Answer::json(&self.editor_live(&j)?),
+            "/api/live/control" => Answer::json(&self.set_control(&j)?),
+            "/api/live/select" => Answer::json(&self.select_live(&j)?),
             "/api/gs/save" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
                     return Err(Fail::deny("Gold Skulltula edits are accepted from this program's own page only"));
@@ -1201,6 +1383,13 @@ impl Api {
                 self.invalidate_names();
                 Answer::json(&res)
             }
+            "/api/score-weights" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("score weight edits are accepted from this program's own page only"));
+                }
+                let res: Json = crate::scores::save(self.remake_dir().as_deref(), &j)?;
+                Answer::json(&res)
+            }
             _ => return Err(Fail::new(404, "no such endpoint")),
         })
     }
@@ -1208,7 +1397,7 @@ impl Api {
     pub fn answer(&self, r: &Req) -> Answer {
         let host: &str = r.head("host").unwrap_or("");
         let name: &str = host.rsplit_once(':').map(|h| h.0).unwrap_or(host);
-        let live: bool = r.path.starts_with("/api/live");
+        let live: bool = matches!(r.path.as_str(), "/api/live" | "/api/live/seed" | "/api/live/save");
         let out: Hr<Answer> = if !HOSTS.contains(&name) {
             Err(Fail::deny("open this by 127.0.0.1"))
         } else if r.head("origin").is_some_and(|o| o != format!("http://{host}")) && !live {
@@ -1577,6 +1766,21 @@ mod tests {
         assert!(api_some.longshot_mod_on() && api_some.tools.is_some());
         let _ = std::fs::remove_dir_all(&d);
         std::fs::remove_dir_all(&e).unwrap();
+    }
+
+    #[test]
+    fn live_control_enforces_origin_stores_pid_and_clears_on_pid_change() {
+        let d: PB = tools_dir("ctrl");
+        let a: Api = Api::new(true, true).with_longshot_mod(Some(d.clone()));
+        let own: &str = "http://127.0.0.1:47822";
+        assert_eq!(a.answer(&rq("POST", "/api/live/control", &[("content-type", "application/json")], "{\"pid\":55}")).status, 403);
+        assert_eq!(a.answer(&rq("POST", "/api/live/control", &[("origin", own), ("content-type", "application/json")], "{\"pid\":0}")).status, 400);
+        let res: Answer = a.answer(&rq("POST", "/api/live/control", &[("origin", own), ("content-type", "application/json")], "{\"pid\":55}"));
+        assert_eq!(res.status, 200);
+        assert_eq!(*lock(&a.control_pid), Some(55));
+        let _ = a.found(Some(99));
+        assert_eq!(*lock(&a.control_pid), None);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
@@ -2006,6 +2210,7 @@ mod tests {
             "/api/spawn",
             "/api/silver/game",
             "/api/recolor/game",
+            "/api/editor/game",
             "/api/placements/edit",
             "/api/gates/edit",
             "/api/enemies/reshuffle",
@@ -2022,8 +2227,562 @@ mod tests {
         assert_eq!(a.answer(&rq("GET", "/api/live/probe", &[], "")).status, 404);
         assert_ne!(a.answer(&rq("GET", "/api/tables/summary", &[], "")).status, 404);
         assert_ne!(a.answer(&rq("GET", "/api/logic-win/pool", &[], "")).status, 404);
+        assert_ne!(a.answer(&rq("GET", "/api/score-weights", &[], "")).status, 404);
+        assert_ne!(a.answer(&rq("GET", "/api/enemies/difficulty", &[], "")).status, 404);
+        assert_ne!(a.answer(&rq("POST", "/api/enemies/difficulty", &[("content-type", "application/json"), own], "{}")).status, 404);
         let d: PB = tools_dir("tables-no-modkit");
         assert_eq!(a.with_data_dir(Some(d.clone())).tables_data_dir(), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn gs_save_validates_region_container_attach_and_world_warnings() {
+        let mk: PB = tools_dir("gs-save-validation");
+        std::fs::create_dir_all(mk.join("data")).unwrap();
+        std::fs::write(
+            mk.join("data").join(gs::CLASSES),
+            r#"{"entries":[{"name":"KF GS Know It All House","hash":"17067594426901953848","region":"Kokiri Forest"}]}"#,
+        )
+        .unwrap();
+        let a: Api = Api::new(false, false).with_longshot_mod(Some(mk.clone()));
+        let own: [(&str, &str); 2] = [("content-type", "application/json"), ("origin", "http://127.0.0.1:47822")];
+        let kf_out: &str = r#"{"hash":"17067594426901953848","name":"KF GS Know It All House"}"#;
+
+        let no_reg: String = format!(r#"{{"pool":[{{"id":"kf-1","area":"KF","label":"L","file":"Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.zs","to":[1,2,3]}}],"excluded_vanilla":[{kf_out}]}}"#);
+        let r1: Answer = a.answer(&rq("POST", "/api/gs/save", &own, &no_reg));
+        assert_eq!(r1.status, 422);
+        let j1: Json = ootrr_core::json::parse(&String::from_utf8(r1.body).unwrap()).unwrap();
+        assert!(j1.get("error").and_then(Json::as_str).is_some_and(|e| e.contains("region is missing")), "{j1}");
+
+        let null_cont: String = format!(r#"{{"pool":[{{"id":"kf-1","area":"KF","label":"L","file":"Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.zs","region":"Kokiri Forest","to":[1,2,3],"container":null,"attach_hash":"77"}}],"excluded_vanilla":[{kf_out}]}}"#);
+        let r2: Answer = a.answer(&rq("POST", "/api/gs/save", &own, &null_cont));
+        assert_eq!(r2.status, 422);
+        let j2: Json = ootrr_core::json::parse(&String::from_utf8(r2.body).unwrap()).unwrap();
+        assert!(j2.get("error").and_then(Json::as_str).is_some_and(|e| e.contains("attach_hash needs a container")), "{j2}");
+        assert!(!mk.join("data").join(gs::POSITIONS).exists());
+
+        let world_reg: String = format!(r#"{{"pool":[{{"id":"kf-1","area":"KF","label":"L","file":"Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.zs","region":"KF Midos House","to":[1,2,3]}}],"excluded_vanilla":[{kf_out}]}}"#);
+        let r3: Answer = a.answer(&rq("POST", "/api/gs/save", &own, &world_reg));
+        assert_eq!(r3.status, 200);
+        let j3: Json = ootrr_core::json::parse(&String::from_utf8(r3.body).unwrap()).unwrap();
+        assert_eq!(j3.get("warnings").and_then(Json::as_arr).map(<[Json]>::len), Some(0), "{j3}");
+
+        let _ = std::fs::remove_dir_all(&mk);
+    }
+
+    #[test]
+    fn gs_map_and_check_spot_expose_room_regions_all_regions_and_inferred_region() {
+        let Some(root): Option<std::ffi::OsString> = std::env::var_os(crate::opts::ENV).filter(|r| !r.is_empty()) else {
+            return;
+        };
+        let mk: PB = tools_dir("gs-map-infer");
+        std::fs::create_dir_all(mk.join("data")).unwrap();
+        std::fs::write(
+            mk.join("data").join(gs::CLASSES),
+            r#"{"entries":[{"name":"Deku Tree GS Basement Back Room","hash":"17501688996789643983","region":"Deku Tree Basement Back Room"},{"name":"KF GS Know It All House","hash":"17067594426901953848","region":"Kokiri Forest"}]}"#,
+        )
+        .unwrap();
+        let a: Api = Api::new(false, false).with_longshot_mod(Some(mk.clone()));
+        a.open(&PB::from(root), None, &[]).unwrap();
+
+        let mut map_req: Req = rq("GET", "/api/gs/map", &[], "");
+        map_req.query = vec![("name".into(), "InsideTheDekuTree".into())];
+        let map_ans: Answer = a.answer(&map_req);
+        assert_eq!(map_ans.status, 200);
+        let map_j: Json = ootrr_core::json::parse(&String::from_utf8(map_ans.body).unwrap()).unwrap();
+        let rr: &Json = map_j.get("room_regions").unwrap();
+        assert_eq!(rr.get("2").and_then(Json::as_arr).map(|v| v.iter().filter_map(Json::as_str).collect::<Vec<&str>>()), Some(vec!["Deku Tree Slingshot Room"]));
+        assert!(map_j.get("all_regions").and_then(Json::as_arr).is_some_and(|v| v.len() > 300));
+        let pts: &[Json] = map_j.get("region_points").and_then(Json::as_arr).unwrap();
+        assert!(!pts.is_empty());
+        let sling_pos: &Json = pts.iter().find(|p| p.get("room").and_then(Json::as_i64) == Some(2)).and_then(|p| p.get("pos")).unwrap();
+
+        let own: [(&str, &str); 2] = [("content-type", "application/json"), ("origin", "http://127.0.0.1:47822")];
+        let body: String = format!(r#"{{"map":"InsideTheDekuTree","spot":{{"to":{sling_pos}}}}}"#);
+        let chk_ans: Answer = a.answer(&rq("POST", "/api/gs/check-spot", &own, &body));
+        assert_eq!(chk_ans.status, 200);
+        let chk_j: Json = ootrr_core::json::parse(&String::from_utf8(chk_ans.body).unwrap()).unwrap();
+        assert_eq!(chk_j.get("inferred_region").and_then(Json::as_str), Some("Deku Tree Slingshot Room"));
+        assert_eq!(chk_j.get("inference_kind").and_then(Json::as_str), Some("unique_room"));
+        assert_eq!(chk_j.get("room_regions").and_then(Json::as_arr).map(|v| v.iter().filter_map(Json::as_str).collect::<Vec<&str>>()), Some(vec!["Deku Tree Slingshot Room"]));
+        assert!(chk_j.get("all_regions").and_then(Json::as_arr).is_some_and(|v| v.len() > 300));
+
+        let _ = std::fs::remove_dir_all(&mk);
+    }
+
+    #[test]
+    fn enemies_difficulty_enforces_gates_validates_and_round_trips() {
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        let json_ct: (&str, &str) = ("content-type", "application/json");
+        let kinds_orig: &str = concat!(
+            "{\n",
+            " \"Enemy_Amos\": {\n",
+            "  \"name\": \"Armos\",\n",
+            "  \"rank\": 4,\n",
+            "  \"source\": \"vanilla\",\n",
+            "  \"anchors\": [\"floor\"],\n",
+            "  \"max_per_room\": 20,\n",
+            "  \"can_be_placed\": true,\n",
+            "  \"notes\": {\n",
+            "   \"basis\": \"seen\",\n",
+            "   \"local\": {\"hp\": 1}\n",
+            "  }\n",
+            " },\n",
+            " \"Enemy_Keese\": {\n",
+            "  \"name\": \"Keese\",\n",
+            "  \"rank\": 1,\n",
+            "  \"source\": \"vanilla\",\n",
+            "  \"anchors\": [\"air\"],\n",
+            "  \"max_per_room\": 20,\n",
+            "  \"can_be_placed\": true,\n",
+            "  \"notes\": {\"keep\": true}\n",
+            " }\n",
+            "}\n",
+        );
+        let places_orig: &str = r#"[{"id":"p1","source":"vanilla","scope":"enemy","kind":"Enemy_Amos","can_be_swapped":true},{"id":"p2","source":"vanilla","scope":"enemy","kind":"Enemy_Keese","can_be_swapped":false,"cannot_be_swapped_reason":"untested"}]"#;
+
+        let empty_dd: PB = tools_dir("enemies-difficulty-empty");
+        let empty_api: Api = Api::new(false, false).with_data_dir(Some(empty_dd.clone()));
+        assert_eq!(empty_api.answer(&rq("GET", "/api/enemies/difficulty", &[], "")).status, 422);
+        let _ = std::fs::remove_dir_all(&empty_dd);
+
+        let dd: PB = tools_dir("enemies-difficulty-data");
+        std::fs::write(dd.join("enemy_kinds.json"), kinds_orig).unwrap();
+        std::fs::write(dd.join("enemy_placements.json"), places_orig).unwrap();
+        let data_api: Api = Api::new(false, false).with_data_dir(Some(dd.clone()));
+        assert!(!data_api.longshot_mod_on());
+        assert_eq!(data_api.answer(&rq("POST", "/api/enemies/difficulty", &[json_ct], "{}")).status, 403);
+        assert_eq!(data_api.answer(&rq("POST", "/api/enemies/difficulty", &[json_ct, ("origin", "https://evil.example")], "{}")).status, 403);
+        assert_eq!(data_api.answer(&rq("POST", "/api/enemies/difficulty", &[json_ct, ("origin", "http://127.0.0.1:1")], "{}")).status, 403);
+        assert_eq!(data_api.answer(&rq("POST", "/api/enemies/difficulty", &[("content-type", "text/plain"), own], "{}")).status, 415);
+
+        let dd_get: Answer = data_api.answer(&rq("GET", "/api/enemies/difficulty", &[], ""));
+        assert_eq!(dd_get.status, 200);
+        let dd_loaded: Json = ootrr_core::json::parse(&String::from_utf8(dd_get.body).unwrap()).unwrap();
+        assert_eq!(dd_loaded.get("can_export"), Some(&Json::Bool(false)));
+        assert_eq!(dd_loaded.get("data_source").and_then(Json::as_str), Some("data_dir"));
+        let dd_in_goal: &Json = dd_loaded.get("vanilla").and_then(|v| v.get("in_goal")).unwrap();
+        assert_eq!(dd_in_goal.get("spots").and_then(Json::as_i64), Some(2));
+        assert_eq!(dd_in_goal.get("total").and_then(Json::as_i64), Some(5));
+        let mut dd_weights: Json = dd_loaded.get("weights").unwrap().clone();
+        let mut dd_ve: Json = dd_weights.get("very_easy").unwrap().clone();
+        dd_ve.put("1", Json::Int(39));
+        dd_weights.put("very_easy", dd_ve);
+        let dd_save_body: String = Json::obj()
+            .with("weights", dd_weights)
+            .with("ranks", Json::obj().with("Enemy_Amos", Json::Int(6)).with("Enemy_Keese", Json::Int(1)))
+            .to_string();
+        let dd_post: Answer = data_api.answer(&rq("POST", "/api/enemies/difficulty", &[json_ct, own], &dd_save_body));
+        assert_eq!(dd_post.status, 200, "{}", String::from_utf8_lossy(&dd_post.body));
+        let dd_saved: Json = ootrr_core::json::parse(&String::from_utf8(dd_post.body).unwrap()).unwrap();
+        assert_eq!(dd_saved.get("ok"), Some(&Json::Bool(true)));
+        assert_eq!(dd_saved.get("updated_ranks"), Some(&Json::obj().with("Enemy_Amos", Json::Int(6))));
+        let dd_reloaded_res: Answer = data_api.answer(&rq("GET", "/api/enemies/difficulty", &[], ""));
+        assert_eq!(dd_reloaded_res.status, 200);
+        let dd_reloaded: Json = ootrr_core::json::parse(&String::from_utf8(dd_reloaded_res.body).unwrap()).unwrap();
+        assert_eq!(dd_reloaded.get("can_export"), Some(&Json::Bool(false)));
+        assert_eq!(dd_reloaded.get("data_source").and_then(Json::as_str), Some("data_dir"));
+        assert_eq!(dd_reloaded.get("weights").and_then(|w| w.get("very_easy")).and_then(|r| r.get("1")).and_then(Json::as_i64), Some(39));
+        assert_eq!(dd_reloaded.get("vanilla").and_then(|v| v.get("in_goal")).and_then(|g| g.get("total")).and_then(Json::as_i64), Some(7));
+        assert!(!dd.join("data").exists());
+        let dd_kinds_disk: String = std::fs::read_to_string(dd.join("enemy_kinds.json")).unwrap();
+        assert!(dd_kinds_disk.contains("\"local\": {\"hp\": 1}"));
+        assert!(dd_kinds_disk.contains("\"rank\": 6,"));
+
+        let mk: PB = tools_dir("enemies-difficulty");
+        std::fs::create_dir_all(mk.join("data")).unwrap();
+        std::fs::write(mk.join("data").join("enemy_kinds.json"), kinds_orig).unwrap();
+        std::fs::write(mk.join("data").join("enemy_placements.json"), places_orig).unwrap();
+
+        let api: Api = Api::new(false, false).with_longshot_mod(Some(mk.clone())).with_data_dir(Some(dd.clone()));
+        assert_eq!(api.answer(&rq("POST", "/api/enemies/difficulty", &[json_ct], "{}")).status, 403);
+        assert_eq!(api.answer(&rq("POST", "/api/enemies/difficulty", &[json_ct, ("origin", "https://evil.example")], "{}")).status, 403);
+        assert_eq!(api.answer(&rq("POST", "/api/enemies/difficulty", &[json_ct, ("origin", "http://127.0.0.1:1")], "{}")).status, 403);
+        assert_eq!(api.answer(&rq("POST", "/api/enemies/difficulty", &[("content-type", "text/plain"), own], "{}")).status, 415);
+
+        let get_res: Answer = api.answer(&rq("GET", "/api/enemies/difficulty", &[], ""));
+        assert_eq!(get_res.status, 200);
+        let loaded: Json = ootrr_core::json::parse(&String::from_utf8(get_res.body).unwrap()).unwrap();
+        assert_eq!(loaded.get("can_export"), Some(&Json::Bool(true)));
+        assert_eq!(loaded.get("data_source").and_then(Json::as_str), Some("modkit"));
+        let in_goal: &Json = loaded.get("vanilla").and_then(|v| v.get("in_goal")).unwrap();
+        assert_eq!(in_goal.get("spots").and_then(Json::as_i64), Some(2));
+        assert_eq!(in_goal.get("total").and_then(Json::as_i64), Some(5));
+        let mut weights: Json = loaded.get("weights").unwrap().clone();
+
+        assert_eq!(api.answer(&rq("POST", "/api/enemies/difficulty", &[json_ct, own], "{}")).status, 400);
+        let mut bad_rank_w: Json = weights.clone();
+        let mut row: Json = bad_rank_w.get("very_easy").unwrap().clone();
+        row.put("1", Json::Int(-5));
+        bad_rank_w.put("very_easy", row);
+        let bad_w_body: String = Json::obj().with("weights", bad_rank_w).to_string();
+        assert_eq!(api.answer(&rq("POST", "/api/enemies/difficulty", &[json_ct, own], &bad_w_body)).status, 400);
+
+        let bad_r_body: String = Json::obj().with("weights", weights.clone()).with("ranks", Json::obj().with("Enemy_Amos", Json::Int(11))).to_string();
+        assert_eq!(api.answer(&rq("POST", "/api/enemies/difficulty", &[json_ct, own], &bad_r_body)).status, 400);
+
+        let mut ve: Json = weights.get("very_easy").unwrap().clone();
+        ve.put("1", Json::Int(42));
+        weights.put("very_easy", ve);
+        let save_body: String = Json::obj()
+            .with("weights", weights.clone())
+            .with("ranks", Json::obj().with("Enemy_Amos", Json::Int(7)).with("Enemy_Keese", Json::Int(1)))
+            .to_string();
+        let post_res: Answer = api.answer(&rq("POST", "/api/enemies/difficulty", &[json_ct, own], &save_body));
+        assert_eq!(post_res.status, 200, "{}", String::from_utf8_lossy(&post_res.body));
+        let saved: Json = ootrr_core::json::parse(&String::from_utf8(post_res.body).unwrap()).unwrap();
+        assert_eq!(saved.get("ok"), Some(&Json::Bool(true)));
+        assert_eq!(saved.get("updated_ranks"), Some(&Json::obj().with("Enemy_Amos", Json::Int(7))));
+
+        let reloaded_res: Answer = api.answer(&rq("GET", "/api/enemies/difficulty", &[], ""));
+        assert_eq!(reloaded_res.status, 200);
+        let reloaded: Json = ootrr_core::json::parse(&String::from_utf8(reloaded_res.body).unwrap()).unwrap();
+        assert_eq!(reloaded.get("can_export"), Some(&Json::Bool(true)));
+        assert_eq!(reloaded.get("data_source").and_then(Json::as_str), Some("modkit"));
+        assert_eq!(reloaded.get("weights").and_then(|w| w.get("very_easy")).and_then(|r| r.get("1")).and_then(Json::as_i64), Some(42));
+        assert_eq!(reloaded.get("vanilla").and_then(|v| v.get("in_goal")).and_then(|g| g.get("total")).and_then(Json::as_i64), Some(8));
+
+        let kinds_disk: String = std::fs::read_to_string(mk.join("data").join("enemy_kinds.json")).unwrap();
+        assert!(kinds_disk.contains("\"local\": {\"hp\": 1}"));
+        assert!(kinds_disk.contains("\"notes\": {\"keep\": true}"));
+        assert!(kinds_disk.contains("\"rank\": 7,"));
+        let _ = std::fs::remove_dir_all(&dd);
+        let _ = std::fs::remove_dir_all(&mk);
+    }
+
+    #[test]
+    fn score_weights_routes_work_without_longshot_mod_and_enforce_origin_and_validation() {
+        if std::env::var_os(crate::scores::WEIGHTS_ENV).filter(|v| !v.is_empty()).is_some() {
+            return;
+        }
+        struct CleanDir(PB);
+        impl Drop for CleanDir {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let dd: PB = std::env::temp_dir().join(format!("ootrr-devtools-api-scores-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dd);
+        std::fs::create_dir_all(&dd).unwrap();
+        let _guard: CleanDir = CleanDir(dd.clone());
+
+        let api: Api = Api::new(false, false).with_data_dir(Some(dd.clone()));
+        assert!(!api.longshot_mod_on());
+        let weights_file: PB = dd.join(crate::scores::WEIGHTS_FILE);
+        let expected_path: String = crate::gs::shown(&weights_file);
+
+        let missing_res: Answer = api.answer(&rq("GET", "/api/score-weights", &[], ""));
+        assert_eq!(missing_res.status, 200);
+        let missing_j: Json = ootrr_core::json::parse(&String::from_utf8(missing_res.body).unwrap()).unwrap();
+        assert_eq!(missing_j.get("found"), Some(&Json::Bool(false)));
+        assert_eq!(missing_j.get("weights_path").and_then(Json::as_str), Some(expected_path.as_str()));
+        assert_eq!(missing_j.get("version"), Some(&Json::Int(1)));
+        assert_eq!(missing_j.get("settings_count"), Some(&Json::Int(0)));
+        assert!(missing_j.get("catalog").and_then(Json::as_arr).is_some_and(|a| !a.is_empty()));
+
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        let json_ct: (&str, &str) = ("content-type", "application/json");
+        assert_eq!(api.answer(&rq("POST", "/api/score-weights", &[json_ct], "{}")).status, 403);
+        assert_eq!(api.answer(&rq("POST", "/api/score-weights", &[json_ct, ("origin", "https://evil.example")], "{}")).status, 403);
+        assert_eq!(api.answer(&rq("POST", "/api/score-weights", &[json_ct, ("origin", "http://127.0.0.1:1")], "{}")).status, 403);
+        assert_eq!(api.answer(&rq("POST", "/api/score-weights", &[("content-type", "text/plain"), own], "{}")).status, 415);
+
+        for bad in [
+            "{bad",
+            "[]",
+            "{}",
+            r#"{"version":2,"settings":{}}"#,
+            r#"{"version":1,"settings":{"open_forest":{"category":"bogus","options":{}}}}"#,
+            r#"{"version":1,"settings":{"enemy_health":{"category":"heat","knots":[{"value":100,"entropy":0,"heat":0},{"value":100,"entropy":0,"heat":5}]}}}"#,
+            r#"{"version":1,"settings":{"no_heart_drops":{"category":"heat","options":{"true":{"entropy":1.5,"heat":3}}}}}"#,
+        ] {
+            assert_eq!(api.answer(&rq("POST", "/api/score-weights", &[json_ct, own], bad)).status, 400, "{bad}");
+        }
+        assert!(!weights_file.exists());
+
+        let seeded: &str = "{\n  \"version\": 1,\n  \"settings\": {\n    \"no_heart_drops\": {\n      \"category\": \"heat\",\n      \"options\": {\n        \"false\": {\n          \"entropy\": 0,\n          \"heat\": 0\n        },\n        \"true\": {\n          \"entropy\": 0,\n          \"heat\": 3\n        }\n      }\n    }\n  }\n}\n";
+        std::fs::write(&weights_file, seeded).unwrap();
+        let found_res: Answer = api.answer(&rq("GET", "/api/score-weights", &[], ""));
+        assert_eq!(found_res.status, 200);
+        let found_j: Json = ootrr_core::json::parse(&String::from_utf8(found_res.body).unwrap()).unwrap();
+        assert_eq!(found_j.get("found"), Some(&Json::Bool(true)));
+        assert_eq!(found_j.get("weights_path").and_then(Json::as_str), Some(expected_path.as_str()));
+        assert_eq!(found_j.get("error"), Some(&Json::Null));
+        assert_eq!(found_j.get("settings_count"), Some(&Json::Int(1)));
+        assert_eq!(
+            found_j
+                .get("weights")
+                .and_then(|w| w.get("settings"))
+                .and_then(|s| s.get("no_heart_drops"))
+                .and_then(|e| e.get("options"))
+                .and_then(|o| o.get("true"))
+                .and_then(|d| d.get("heat")),
+            Some(&Json::Int(3))
+        );
+
+        let update_body: &str = r#"{"version":1,"settings":{"no_heart_drops":{"category":"heat","options":{"false":{"entropy":0,"heat":0},"true":{"entropy":0,"heat":7}}},"enemy_health":{"category":"heat","knots":[{"value":100,"entropy":0,"heat":0},{"value":500,"entropy":0,"heat":12}]}}}"#;
+        let post_res: Answer = api.answer(&rq("POST", "/api/score-weights", &[json_ct, own], update_body));
+        assert_eq!(post_res.status, 200, "{}", String::from_utf8_lossy(&post_res.body));
+        let post_j: Json = ootrr_core::json::parse(&String::from_utf8(post_res.body).unwrap()).unwrap();
+        assert_eq!(post_j.get("ok"), Some(&Json::Bool(true)));
+        assert_eq!(post_j.get("weights_path").and_then(Json::as_str), Some(expected_path.as_str()));
+        assert_eq!(post_j.get("settings_count"), Some(&Json::Int(2)));
+        assert_eq!(
+            post_j.get("summary").and_then(|s| s.get("max_heat")).and_then(|m| m.get("heat")),
+            Some(&Json::Int(19))
+        );
+
+        assert!(!weights_file.with_extension("json.tmp").exists());
+        let disk_text: String = std::fs::read_to_string(&weights_file).unwrap();
+        assert!(!disk_text.contains("\r\n"));
+        assert!(disk_text.ends_with('\n'));
+        let disk_j: Json = ootrr_core::json::parse(&disk_text).unwrap();
+        assert_eq!(
+            disk_j
+                .get("settings")
+                .and_then(|s| s.get("no_heart_drops"))
+                .and_then(|e| e.get("options"))
+                .and_then(|o| o.get("true"))
+                .and_then(|d| d.get("heat")),
+            Some(&Json::Int(7))
+        );
+
+        let reloaded_res: Answer = api.answer(&rq("GET", "/api/score-weights", &[], ""));
+        assert_eq!(reloaded_res.status, 200);
+        let reloaded_j: Json = ootrr_core::json::parse(&String::from_utf8(reloaded_res.body).unwrap()).unwrap();
+        assert_eq!(reloaded_j.get("found"), Some(&Json::Bool(true)));
+        assert_eq!(reloaded_j.get("settings_count"), Some(&Json::Int(2)));
+        assert_eq!(
+            reloaded_j
+                .get("weights")
+                .and_then(|w| w.get("settings"))
+                .and_then(|s| s.get("no_heart_drops"))
+                .and_then(|e| e.get("options"))
+                .and_then(|o| o.get("true"))
+                .and_then(|d| d.get("heat")),
+            Some(&Json::Int(7))
+        );
+    }
+
+    #[test]
+    fn live_select_enforces_origin_updates_target_pid_and_resets_control_pid() {
+        let a: Api = Api::new(true, true);
+        let own: &str = "http://127.0.0.1:47822";
+        let ct: (&str, &str) = ("content-type", "application/json");
+        assert_eq!(a.answer(&rq("POST", "/api/live/select", &[ct], "{\"pid\":42}")).status, 403);
+        assert_eq!(a.answer(&rq("POST", "/api/live/select", &[ct, ("origin", "https://evil.example")], "{\"pid\":42}")).status, 403);
+        assert_eq!(a.answer(&rq("OPTIONS", "/api/live/select", &[("origin", "https://evil.example")], "")).status, 403);
+        assert_eq!(a.answer(&rq("POST", "/api/live/select", &[ct, ("origin", own)], "{\"pid\":0}")).status, 400);
+        assert_eq!(a.answer(&rq("POST", "/api/live/select", &[ct, ("origin", own)], "{\"pid\":\"bad\"}")).status, 400);
+
+        *lock(&a.control_pid) = Some(55);
+        let set_res: Answer = a.answer(&rq("POST", "/api/live/select", &[ct, ("origin", own)], "{\"pid\":99}"));
+        assert_eq!((set_res.status, set_res.open), (200, false));
+        let set_j: Json = ootrr_core::json::parse(&String::from_utf8(set_res.body).unwrap()).unwrap();
+        assert_eq!(set_j.get("ok"), Some(&Json::Bool(true)));
+        assert_eq!(set_j.get("target_pid"), Some(&Json::Int(99)));
+        assert_eq!(a.live().unwrap().target_pid(), Some(99));
+        assert_eq!(*lock(&a.control_pid), None);
+
+        *lock(&a.control_pid) = Some(99);
+        let same_res: Answer = a.answer(&rq("POST", "/api/live/select", &[ct, ("origin", own)], "{\"pid\":99}"));
+        assert_eq!(same_res.status, 200);
+        assert_eq!(*lock(&a.control_pid), Some(99));
+
+        let clr_res: Answer = a.answer(&rq("POST", "/api/live/select", &[ct, ("origin", own)], "{\"pid\":null}"));
+        assert_eq!(clr_res.status, 200);
+        let clr_j: Json = ootrr_core::json::parse(&String::from_utf8(clr_res.body).unwrap()).unwrap();
+        assert_eq!(clr_j.get("target_pid"), Some(&Json::Null));
+        assert_eq!(a.live().unwrap().target_pid(), None);
+        assert_eq!(*lock(&a.control_pid), None);
+
+        let no_look: Api = Api::new(false, false);
+        assert_eq!(no_look.answer(&rq("POST", "/api/live/select", &[ct, ("origin", own)], "{\"pid\":12}")).status, 409);
+    }
+
+    #[test]
+    fn live_games_enforces_same_origin_and_respects_look_flag() {
+        let a: Api = Api::new(true, true);
+        let own: &str = "http://127.0.0.1:47822";
+        assert_eq!(a.answer(&rq("GET", "/api/live/games", &[("origin", "https://evil.example")], "")).status, 403);
+        assert_eq!(a.answer(&rq("OPTIONS", "/api/live/games", &[("origin", "https://evil.example")], "")).status, 403);
+
+        let off: Api = Api::new(false, false);
+        let r_off: Answer = off.answer(&rq("GET", "/api/live/games", &[("origin", own)], ""));
+        assert_eq!((r_off.status, r_off.open), (200, false));
+        let j_off: Json = ootrr_core::json::parse(&String::from_utf8(r_off.body).unwrap()).unwrap();
+        assert_eq!(j_off.get("live"), Some(&Json::Bool(false)));
+        assert_eq!(j_off.get("games").and_then(Json::as_arr).map(<[Json]>::len), Some(0));
+
+        let r_on: Answer = a.answer(&rq("GET", "/api/live/games", &[("origin", own)], ""));
+        assert_eq!((r_on.status, r_on.open), (200, false));
+        let j_on: Json = ootrr_core::json::parse(&String::from_utf8(r_on.body).unwrap()).unwrap();
+        assert!(j_on.get("games").and_then(Json::as_arr).is_some());
+        assert_eq!(j_on.get("target_pid"), Some(&Json::Null));
+    }
+
+    #[test]
+    fn editor_rename_area_and_uncovered_endpoints_enforce_guards_and_round_trip() {
+        let root: PB = std::env::temp_dir().join(format!("ootrr-api-ed-imp-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let data: PB = root.join("data");
+        let game: PB = root.join("game");
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::create_dir_all(game.join("Pack")).unwrap();
+        std::fs::create_dir_all(game.join("Banc").join("TestArea")).unwrap();
+        std::fs::create_dir_all(game.join("Phive").join("StaticCompoundBody").join("TestArea")).unwrap();
+        std::fs::write(
+            game.join("Phive").join("StaticCompoundBody").join("TestArea").join("TestArea_Child.Nin_Ounce_NVN2.bphsc.zs"),
+            b"",
+        )
+        .unwrap();
+
+        let actors: Vec<ootrr_core::byml::Node> = vec![
+            ootrr_core::byml::Node::Map(vec![
+                ("Gyaml".into(), ootrr_core::byml::Node::Str("Obj_Pot_A_01".into())),
+                ("Hash".into(), ootrr_core::byml::Node::U64(9001)),
+                (
+                    "Translate".into(),
+                    ootrr_core::byml::Node::Arr(vec![
+                        ootrr_core::byml::Node::F32(1.0),
+                        ootrr_core::byml::Node::F32(2.0),
+                        ootrr_core::byml::Node::F32(3.0),
+                    ]),
+                ),
+            ]),
+            ootrr_core::byml::Node::Map(vec![
+                ("Gyaml".into(), ootrr_core::byml::Node::Str("Obj_Plant_Grass_A_04".into())),
+                ("Hash".into(), ootrr_core::byml::Node::U64(9002)),
+                (
+                    "Translate".into(),
+                    ootrr_core::byml::Node::Arr(vec![
+                        ootrr_core::byml::Node::F32(4.0),
+                        ootrr_core::byml::Node::F32(2.0),
+                        ootrr_core::byml::Node::F32(3.0),
+                    ]),
+                ),
+            ]),
+        ];
+        let byml_dyn: ootrr_core::byml::Byml = ootrr_core::byml::Byml {
+            root: ootrr_core::byml::Node::Map(vec![("Actors".into(), ootrr_core::byml::Node::Arr(actors))]),
+            version: 7,
+            big: false,
+        };
+        let byml_stat: ootrr_core::byml::Byml = ootrr_core::byml::Byml {
+            root: ootrr_core::byml::Node::Map(vec![("Actors".into(), ootrr_core::byml::Node::Arr(Vec::new()))]),
+            version: 7,
+            big: false,
+        };
+        std::fs::write(
+            game.join("Banc").join("TestArea").join("TestArea_Child_Dynamic.bcett.byml.zs"),
+            ootrr_core::zs::compress_raw(&byml_dyn.write().unwrap(), None).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(
+            game.join("Banc").join("TestArea").join("TestArea_Child_Static.bcett.byml.zs"),
+            ootrr_core::zs::compress_raw(&byml_stat.write().unwrap(), None).unwrap(),
+        )
+        .unwrap();
+
+        std::fs::write(
+            data.join("locations.json"),
+            "{\"format\":1,\"locations\":[{\"name\":\"ZR Chest\",\"area\":\"Zoras River\",\"kind\":\"chest\",\"refs\":[]}]}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            data.join("pots_catalog.json"),
+            "{\"format\":1,\"retire\":[],\"locations\":[{\"name\":\"ZR Pot\",\"area\":\"Zoras River\",\"kind\":\"pot\",\"refs\":[]}]}\n",
+        )
+        .unwrap();
+
+        let api: Api = Api::new(false, false).with_data_dir(Some(data.clone()));
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        let ct: (&str, &str) = ("content-type", "application/json");
+
+        assert_eq!(api.answer(&rq("POST", "/api/editor/rename-area", &[ct], r#"{"from":"Zoras River","to":"Zora's River"}"#)).status, 403);
+        assert_eq!(api.answer(&rq("POST", "/api/editor/rename-area", &[ct, ("origin", "https://evil.example")], r#"{"from":"Zoras River","to":"Zora's River"}"#)).status, 403);
+        assert_eq!(api.answer(&rq("POST", "/api/editor/rename-area", &[own, ("content-type", "text/plain")], r#"{"from":"Zoras River","to":"Zora's River"}"#)).status, 415);
+        assert_eq!(api.answer(&rq("POST", "/api/editor/rename-area", &[own, ct], r#"{"from":"Zoras River","to":"Zoras River"}"#)).status, 400);
+        assert_eq!(api.answer(&rq("POST", "/api/editor/rename-area", &[own, ct], r#"{"from":""}"#)).status, 400);
+
+        let ok_rename: Answer = api.answer(&rq("POST", "/api/editor/rename-area", &[own, ct], r#"{"from":"Zoras River","to":"Zora's River"}"#));
+        assert_eq!(ok_rename.status, 200);
+        let rj: Json = ootrr_core::json::parse(&String::from_utf8(ok_rename.body).unwrap()).unwrap();
+        assert_eq!(rj.get("ok"), Some(&Json::Bool(true)));
+        assert_eq!(rj.get("updated"), Some(&Json::Int(2)));
+
+        assert_eq!(api.answer(&rq("GET", "/api/editor/uncovered", &[], "")).status, 400);
+        let mut bad_map: Req = rq("GET", "/api/editor/uncovered", &[], "");
+        bad_map.query = vec![("map".into(), "../bad".into())];
+        assert_eq!(api.answer(&bad_map).status, 400);
+
+        let mut no_game: Req = rq("GET", "/api/editor/uncovered", &[], "");
+        no_game.query = vec![("map".into(), "TestArea_Child".into())];
+        assert_eq!(api.answer(&no_game).status, 409);
+
+        *lock(&api.shown) = Some(Shown {
+            name: "test".into(),
+            game: Some(game.clone()),
+            lib: Library {
+                fs: crate::files::tests::folder(&game),
+                defs: vec![crate::maps::Def {
+                    base: "TestArea_Child".into(),
+                    area: "TestArea".into(),
+                    body: "TestArea_Child".into(),
+                    tiles: std::collections::BTreeSet::new(),
+                    variant: false,
+                }],
+                mods: Vec::new(),
+                actors: crate::actors::Actors::default(),
+            },
+            flags: None,
+        });
+        let u1: Answer = api.answer(&no_game);
+        assert_eq!(u1.status, 200);
+        let uj1: Json = ootrr_core::json::parse(&String::from_utf8(u1.body).unwrap()).unwrap();
+        let items1: &[Json] = uj1.get("items").and_then(Json::as_arr).unwrap();
+        assert_eq!(items1.len(), 1);
+        assert_eq!(items1[0].get("hash").and_then(Json::as_str), Some("9001"));
+
+        let mut with_sc: Req = rq("GET", "/api/editor/uncovered", &[], "");
+        with_sc.query = vec![("map".into(), "TestArea_Child".into()), ("include_scenery".into(), "1".into())];
+        let u2: Answer = api.answer(&with_sc);
+        assert_eq!(u2.status, 200);
+        let uj2: Json = ootrr_core::json::parse(&String::from_utf8(u2.body).unwrap()).unwrap();
+        assert_eq!(uj2.get("items").and_then(Json::as_arr).unwrap().len(), 2);
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn editor_game_enforces_origin_tools_and_input_validation() {
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        let ct: (&str, &str) = ("content-type", "application/json");
+        let d: PB = tools_dir("editor-game-guards");
+        let no_mod: Api = Api::new(true, true);
+        assert_eq!(no_mod.answer(&rq("POST", "/api/editor/game", &[ct, own], r#"{"op":"status"}"#)).status, 404);
+
+        let a: Api = Api::new(true, true).with_longshot_mod(Some(d.clone()));
+        assert_eq!(a.answer(&rq("POST", "/api/editor/game", &[ct], r#"{"op":"status"}"#)).status, 403);
+        assert_eq!(a.answer(&rq("POST", "/api/editor/game", &[ct, ("origin", "https://evil.example")], r#"{"op":"status"}"#)).status, 403);
+        assert_eq!(a.answer(&rq("POST", "/api/editor/game", &[("content-type", "text/plain"), own], r#"{"op":"status"}"#)).status, 415);
+
+        let no_look: Api = Api::new(false, false).with_longshot_mod(Some(d.clone()));
+        assert_eq!(no_look.answer(&rq("POST", "/api/editor/game", &[ct, own], r#"{"op":"status"}"#)).status, 409);
+
+        let bare_dir: PB = std::env::temp_dir().join(format!("ootrr-editor-bare-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&bare_dir);
+        let no_tools: Api = Api::new(true, true).with_longshot_mod(Some(bare_dir.clone()));
+        assert_eq!(no_tools.answer(&rq("POST", "/api/editor/game", &[ct, own], r#"{"op":"status"}"#)).status, 409);
+        let _ = std::fs::remove_dir_all(&bare_dir);
+
+        let ls4: PB = crate::warp::ls4ctl_of(&d);
+        std::fs::create_dir_all(ls4.parent().unwrap()).unwrap();
+        std::fs::write(&ls4, "").unwrap();
+        assert_eq!(a.answer(&rq("POST", "/api/editor/game", &[ct, own], r#"{"op":"bogus"}"#)).status, 400);
+        assert_eq!(a.answer(&rq("POST", "/api/editor/game", &[ct, own], r#"{"op":"on","mode":"invalid"}"#)).status, 400);
+        assert_eq!(a.answer(&rq("POST", "/api/editor/game", &[ct, own], r#"{"op":"set","mode":"actor","spots":[{"kind":"gs","actor":"../bad","pos":[1,2,3]}]}"#)).status, 400);
+
         let _ = std::fs::remove_dir_all(&d);
     }
 }

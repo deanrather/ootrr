@@ -17,6 +17,22 @@
     mismatches: [], unmatched: [], itemChoices: [], catalogLocations: [],
     active: null
   };
+  const DC = {
+    loaded: false, loading: false, error: "",
+    rows: [], q: "", helpOpen: false
+  };
+  const DEFAULT_UNCOVERED_CATS = ["pot", "crate", "flying_pot", "beehive", "rock", "grass", "freestanding", "chest", "cow", "scrub", "gs"];
+  const OPTIONAL_UNCOVERED_CATS = ["silver_rupee", "tree", "dig_soil", "rubble_prop", "gossip_stone", "shop_item"];
+  const U = {
+    on: false, loading: false, error: "", map: "", includeScenery: false,
+    items: [], cats: new Set(DEFAULT_UNCOVERED_CATS),
+    selectedHash: "", seq: 0, collapsed: false, createOpenHash: ""
+  };
+  const MV = {
+    activeCard: null, activeMap: "", activeRow: null, activeCatRows: [],
+    busy: false, statusMsg: ""
+  };
+  const RA = { open: false, from: "", to: "", busy: false, status: "", statusCls: "soft" };
   const byId = id => document.getElementById(id);
   const mk = (tag, props, ...kids) => {
     const e = document.createElement(tag);
@@ -46,6 +62,8 @@
       E.loaded = true;
       fillSelects();
       render();
+      updateMapVerifiedCounter();
+      if (RA.open) renderRenameAreaPanel();
     } catch (e) {
       if (st) st.textContent = "Catalog load failed: " + (e.message || e);
     } finally {
@@ -56,10 +74,166 @@
   function fillSelects() {
     const kinds = new Set(), areas = new Set();
     E.rows.forEach(r => { if (r.kind) kinds.add(r.kind); if (r.area) areas.add(r.area); });
-    const fk = byId("le-kind"), fa = byId("le-area"), ff = byId("le-file");
+    const sortedAreas = [...areas].sort();
+    const fk = byId("le-kind"), fa = byId("le-area"), ff = byId("le-file"), dl = byId("le-area-list");
     if (fk) { fk.replaceChildren(mk("option", { value: "", textContent: "All kinds" }), ...[...kinds].sort().map(k => mk("option", { value: k, textContent: k }))); fk.value = E.kind; }
-    if (fa) { fa.replaceChildren(mk("option", { value: "", textContent: "All areas" }), ...[...areas].sort().map(a => mk("option", { value: a, textContent: a }))); fa.value = E.area; }
+    if (fa) { fa.replaceChildren(mk("option", { value: "", textContent: "All areas" }), ...sortedAreas.map(a => mk("option", { value: a, textContent: a }))); fa.value = E.area; }
     if (ff) { ff.replaceChildren(mk("option", { value: "", textContent: "All files" }), ...E.files.map(f => mk("option", { value: f, textContent: f }))); ff.value = E.file; }
+    if (dl) { dl.replaceChildren(...sortedAreas.map(a => mk("option", { value: a }))); }
+  }
+
+  function showDanglingBanner(danglingRefs) {
+    const box = byId("le-dangling-banner");
+    if (!box) return;
+    const list = Array.isArray(danglingRefs) ? danglingRefs.filter(d => d && d.file && d.count > 0) : [];
+    if (!list.length) {
+      box.style.display = "none";
+      box.replaceChildren();
+      return;
+    }
+    const dismiss = mk("button", { textContent: "Dismiss" });
+    dismiss.addEventListener("click", () => {
+      box.style.display = "none";
+      box.replaceChildren();
+    });
+    const summary = list.map(d => d.file + " (" + d.count + ")").join(", ");
+    box.style.display = "flex";
+    box.replaceChildren(
+      mk("b", { textContent: "Dangling references after rename:" }),
+      mk("span", { className: "le-dang-list", textContent: summary }),
+      dismiss
+    );
+  }
+
+  function buildBatchAreaEdits(rows, areaText) {
+    const area = String(areaText || "").trim();
+    if (!area) return [];
+    return (rows || []).map(r => ({ file: r.file, idx: r.idx, area }));
+  }
+
+  function areaSummary(rows) {
+    const map = new Map();
+    (rows || []).forEach(r => {
+      if (!r || !r.area) return;
+      let entry = map.get(r.area);
+      if (!entry) {
+        entry = { area: r.area, total: 0, byFile: new Map() };
+        map.set(r.area, entry);
+      }
+      entry.total += 1;
+      const f = r.file || "unknown";
+      entry.byFile.set(f, (entry.byFile.get(f) || 0) + 1);
+    });
+    return [...map.values()]
+      .sort((a, b) => a.area.localeCompare(b.area))
+      .map(e => ({
+        area: e.area,
+        total: e.total,
+        files: [...e.byFile.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([file, count]) => ({ file, count }))
+      }));
+  }
+
+  async function submitRenameArea(fromArea, toArea) {
+    const snap = { from: String(fromArea || "").trim(), to: String(toArea || "").trim() };
+    if (!snap.from || !snap.to) {
+      RA.status = "Select an existing area and enter a replacement name.";
+      RA.statusCls = "warn";
+      renderRenameAreaPanel();
+      return null;
+    }
+    if (snap.from === snap.to) {
+      RA.status = "Replacement area must differ from current area.";
+      RA.statusCls = "warn";
+      renderRenameAreaPanel();
+      return null;
+    }
+    const bodyStr = JSON.stringify({ from: snap.from, to: snap.to });
+    RA.busy = true;
+    RA.status = "Renaming \"" + snap.from + "\" to \"" + snap.to + "\" across catalogs...";
+    RA.statusCls = "soft";
+    renderRenameAreaPanel();
+    const st = byId("le-status");
+    try {
+      const r = await fetch("/api/editor/rename-area", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: bodyStr
+      });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
+      const fileSummary = (j.files || []).map(f => f.file + " (" + f.count + ")").join(", ");
+      RA.status = "Renamed \"" + snap.from + "\" to \"" + snap.to + "\" (" + (j.updated || 0) + " row(s)" + (fileSummary ? " in " + fileSummary : "") + ")";
+      RA.statusCls = "dt-pill ok";
+      RA.from = "";
+      RA.to = "";
+      if (st) st.textContent = RA.status;
+      C.loaded = false;
+      V.loaded = false;
+      await ensureLoaded(true);
+      return j;
+    } catch (e) {
+      RA.status = "Rename area failed: " + (e.message || e);
+      RA.statusCls = "warn";
+      if (st) st.textContent = RA.status;
+      return null;
+    } finally {
+      RA.busy = false;
+      renderRenameAreaPanel();
+    }
+  }
+
+  function renderRenameAreaPanel() {
+    const box = byId("le-rename-area-panel");
+    if (!box) return;
+    if (!RA.open) {
+      box.style.display = "none";
+      box.replaceChildren();
+      return;
+    }
+    box.style.display = "flex";
+    const summary = areaSummary(E.rows);
+    if (!RA.from && summary.length) RA.from = summary[0].area;
+    if (RA.from && !summary.some(x => x.area === RA.from)) RA.from = summary.length ? summary[0].area : "";
+
+    const sel = mk("select", { id: "le-ra-from" },
+      ...summary.map(s => mk("option", { value: s.area, textContent: s.area + " (" + s.total + ")" }))
+    );
+    sel.value = RA.from;
+    const inpTo = mk("input", { id: "le-ra-to", type: "text", list: "le-area-list", value: RA.to, placeholder: "Replacement area (e.g. Zora's River)" });
+    const prev = mk("span", { id: "le-ra-preview", className: "soft" });
+
+    function syncPreview() {
+      const hit = summary.find(s => s.area === sel.value);
+      if (!hit) {
+        prev.textContent = "No matching rows.";
+        return;
+      }
+      prev.textContent = "Will update " + hit.total + " row(s): " + hit.files.map(f => f.file + " (" + f.count + ")").join(", ");
+    }
+    sel.addEventListener("change", () => { RA.from = sel.value; syncPreview(); });
+    inpTo.addEventListener("input", () => { RA.to = inpTo.value; });
+    syncPreview();
+
+    const submitBtn = mk("button", { id: "le-ra-submit", className: "on", textContent: "Rename Area" });
+    submitBtn.disabled = RA.busy || !summary.length;
+    submitBtn.addEventListener("click", () => submitRenameArea(sel.value, inpTo.value));
+
+    const closeBtn = mk("button", { id: "le-ra-close", textContent: "Close" });
+    closeBtn.addEventListener("click", () => { RA.open = false; RA.status = ""; renderRenameAreaPanel(); });
+
+    const statusNode = RA.status ? mk("span", { className: RA.statusCls, textContent: RA.status }) : null;
+    box.replaceChildren(
+      mk("div", { className: "le-ra-row" },
+        mk("b", { textContent: "Rename Area Everywhere:" }),
+        mk("span", { className: "soft", textContent: "From" }),
+        sel,
+        mk("span", { className: "soft", textContent: "To" }),
+        inpTo,
+        submitBtn,
+        closeBtn
+      ),
+      mk("div", { className: "le-ra-row" }, prev, statusNode)
+    );
   }
 
   function filtered() {
@@ -112,22 +286,27 @@
   }
 
   async function postEdits(edits, msg) {
+    const snapEdits = JSON.parse(JSON.stringify(edits || []));
+    const bodyStr = JSON.stringify({ edits: snapEdits });
     const st = byId("le-status");
-    if (st) st.textContent = "Saving " + edits.length + " edit(s) to repo data/...";
+    if (st) st.textContent = "Saving " + snapEdits.length + " edit(s) to repo data/...";
     try {
       const r = await fetch("/api/editor/apply", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ edits })
+        body: bodyStr
       });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
       if (st) st.textContent = (msg || "Saved") + " (" + j.updated + " row(s) in " + (j.files || []).join(", ") + ")";
+      if (j.dangling_refs && j.dangling_refs.length) showDanglingBanner(j.dangling_refs);
       C.loaded = false;
       V.loaded = false;
       await ensureLoaded(true);
+      return j;
     } catch (e) {
       if (st) st.textContent = "Save failed: " + (e.message || e);
+      return null;
     }
   }
 
@@ -230,17 +409,17 @@
 
   function inferKindAndVia(gyaml) {
     const g = String(gyaml || "");
-    if (g.startsWith("Obj_Pot_")) return { kind: "pot", via: "drop", file: "pots_catalog.json" };
+    if (g.startsWith("Obj_Pot_") || g.startsWith("Obj_ShadowTemple_SkullPot_") || g.startsWith("Obj_Gerudo_HorsebackArcheryPot_") || g.startsWith("Obj_GoronCity_LargePot_") || g.startsWith("Obj_Kakariko_CookingPot_")) return { kind: "pot", via: "drop", file: "pots_catalog.json" };
     if (g.startsWith("Enemy_FlyingPot_")) return { kind: "flying_pot", via: "drop", file: "pots_catalog.json" };
     if (g.startsWith("Obj_BrokenBox_")) return { kind: "crate", via: "drop", file: "pots_catalog.json" };
     if (g.startsWith("Obj_Kokiri_Beehive")) return { kind: "beehive", via: "drop", file: "pots_catalog.json" };
-    if (g.startsWith("TBox_")) return { kind: "chest", via: "drop", file: "locations.json" };
+    if (g.startsWith("Obj_TBox_") || g.startsWith("TBox_") || g.startsWith("Obj_HrlCity_Shop_TBox_")) return { kind: "chest", via: "drop", file: "locations.json" };
     if (g.startsWith("Enemy_Skulltula_Gold")) return { kind: "gs", via: "actor", file: "locations.json" };
-    if (g.startsWith("Obj_Heart")) return { kind: "freestanding", via: "actor", file: "locations.json" };
-    if (g.startsWith("Obj_Rupee")) return { kind: "freestanding", via: "actor", file: "locations.json" };
+    if (g.startsWith("Obj_Heart") || g.startsWith("Obj_Rupee_") || g.startsWith("Obj_MagicJar_") || g.startsWith("Obj_Arrow") || g.startsWith("Obj_Fairy") || g.startsWith("Item_") || g === "Obj_Bomb" || g === "Obj_DekuNut" || g === "Obj_DekuSeed" || g === "Obj_DekuStick") return { kind: "freestanding", via: "actor", file: "locations.json" };
     if (g.startsWith("Animal_Cow")) return { kind: "cow", via: "actor", file: "locations.json" };
-    if (g.startsWith("Obj_LiftRock_")) return { kind: "rock", via: "drop", file: "locations.json" };
-    if (g.startsWith("Obj_Plant_Grass_")) return { kind: "grass", via: "drop", file: "locations.json" };
+    if (g.startsWith("Enemy_Scrub_")) return { kind: "scrub", via: "drop", file: "locations.json" };
+    if (g.startsWith("Obj_LiftRock_") || g.startsWith("Obj_BrokenRock_") || g.startsWith("Obj_Goron_BrokenRock_")) return { kind: "rock", via: "drop", file: "locations.json" };
+    if (g.startsWith("Obj_Plant_Grass_") || g.startsWith("Land_kokiri_Plant_A_02_DropFixed_")) return { kind: "grass", via: "drop", file: "locations.json" };
     return { kind: "other_drop", via: "drop", file: "locations.json" };
   }
 
@@ -266,9 +445,12 @@
     const areaCatalog = opts.areaCatalog || [];
     const first = actors[0] || {};
     const inferred = inferKindAndVia(first.gyaml || opts.gyaml || "");
-    const existingArea = (areaCatalog[0] && areaCatalog[0].area) || (actors.flatMap(a => a.catalog || [])[0] && actors.flatMap(a => a.catalog || [])[0].area) || first.area || opts.area || "";
-    const folder = first.area || opts.area || "";
-    const dropItem = actors.map(a => a.drop).find(Boolean) || (inferred.via === "actor" ? (first.gyaml || opts.gyaml || "") : "");
+    const existingArea = opts.area || (areaCatalog[0] && areaCatalog[0].area) || (actors.flatMap(a => a.catalog || [])[0] && actors.flatMap(a => a.catalog || [])[0].area) || first.area || "";
+    const folder = opts.folder || first.area || opts.area || "";
+    const resolvedVia = opts.via || inferred.via;
+    const resolvedKind = opts.kind || inferred.kind;
+    const resolvedFile = opts.file || inferred.file;
+    const dropItem = opts.item !== undefined ? opts.item : (actors.map(a => a.drop).find(Boolean) || (resolvedVia === "actor" ? (first.gyaml || opts.gyaml || "") : ""));
 
     const fFile = mk("select", {},
       mk("option", { value: "locations.json", textContent: "locations.json (multi-ref)" }),
@@ -277,15 +459,15 @@
       mk("option", { value: "free_remake.json", textContent: "free_remake.json (1 hash/row)" }),
       mk("option", { value: "rocks_catalog.json", textContent: "rocks_catalog.json (1 hash/row)" })
     );
-    fFile.value = inferred.file;
+    fFile.value = resolvedFile;
 
     const fName = mk("input", { type: "text", placeholder: "e.g. KF Know it All House Pot 3" });
     const fArea = mk("input", { type: "text", value: existingArea });
-    const fKind = mk("input", { type: "text", value: inferred.kind });
-    const fVanilla = mk("input", { type: "text", placeholder: "e.g. Rupee (1), Recovery Heart..." });
+    const fKind = mk("input", { type: "text", value: resolvedKind });
+    const fVanilla = mk("input", { type: "text", value: opts.vanilla || "", placeholder: "e.g. Rupee (1), Recovery Heart..." });
     const fItem = mk("input", { type: "text", value: dropItem });
     const fVia = mk("select", {}, mk("option", { value: "drop", textContent: "drop" }), mk("option", { value: "actor", textContent: "actor" }));
-    fVia.value = inferred.via;
+    fVia.value = resolvedVia;
     const fConf = mk("select", {}, mk("option", { value: "forced", textContent: "forced" }), mk("option", { value: "item", textContent: "item" }), mk("option", { value: "pool", textContent: "pool" }));
     fConf.value = "forced";
     const fAge = mk("select", {},
@@ -294,7 +476,7 @@
       mk("option", { value: "child", textContent: "child" }),
       mk("option", { value: "adult", textContent: "adult" })
     );
-    const fRegion = mk("input", { type: "text", placeholder: "Optional logic region" });
+    const fRegion = mk("input", { type: "text", value: opts.region || "", placeholder: "Optional logic region" });
     const fRule = mk("input", { type: "text", placeholder: "Optional rule (e.g. True)" });
 
     const actorChecks = actors.map(a => {
@@ -595,9 +777,609 @@
     return box;
   }
 
+  function filterUncoveredItems(items, enabledCats) {
+    const cats = enabledCats || U.cats;
+    return (items || [])
+      .filter(it => it && cats.has(it.category))
+      .slice()
+      .sort((a, b) => {
+        const ra = (a.room === null || a.room === undefined) ? 1e9 : a.room;
+        const rb = (b.room === null || b.room === undefined) ? 1e9 : b.room;
+        if (ra !== rb) return ra - rb;
+        const pa = a.pos || [0, 0, 0], pb = b.pos || [0, 0, 0];
+        if (pa[0] !== pb[0]) return pa[0] - pb[0];
+        if (pa[2] !== pb[2]) return pa[2] - pb[2];
+        return String(a.hash || "").localeCompare(String(b.hash || ""));
+      });
+  }
+
+  function folderFromBancFile(bancFile) {
+    const parts = String(bancFile || "").replace(/\\/g, "/").split("/");
+    return parts.length >= 2 && parts[0] === "Banc" ? parts[1] : "";
+  }
+
+  function uncoveredCreateOptions(item, mapName, mapArea, catalogRows) {
+    const folder = mapArea || folderFromBancFile(item.banc_file) || mapName || "";
+    const matchArea = (catalogRows || []).find(r => r && r.folder === folder && r.area);
+    const area = (matchArea && matchArea.area) || folder;
+    const inferred = inferKindAndVia(item.gyaml || "");
+    const cat = item.category || inferred.kind;
+    let file = inferred.file;
+    let via = inferred.via;
+    if (cat === "pot" || cat === "crate" || cat === "flying_pot" || cat === "beehive") {
+      file = "pots_catalog.json";
+      via = "drop";
+    } else if (cat === "freestanding" || cat === "gs" || cat === "cow") {
+      file = "locations.json";
+      via = "actor";
+    } else if (cat === "rock" || cat === "grass" || cat === "chest" || cat === "scrub") {
+      file = "locations.json";
+      via = "drop";
+    }
+    const drop = item.drop || {};
+    const vanilla = (drop.base_drop_names && drop.base_drop_names[0]) || "";
+    const itemActor = drop.base_drop_actor || (via === "actor" ? (item.gyaml || "") : "");
+    return {
+      hash: String(item.hash || ""),
+      banc_file: item.banc_file || "",
+      kind: cat,
+      via,
+      file,
+      vanilla,
+      item: itemActor,
+      folder,
+      area,
+      region: item.region || "",
+      gyaml: item.gyaml || "",
+      actors: [{
+        map: mapName || "",
+        area: folder,
+        file: item.banc_file || "",
+        hash: String(item.hash || ""),
+        gyaml: item.gyaml || "",
+        pos: item.pos || [0, 0, 0],
+        drop: itemActor,
+        catalog: []
+      }]
+    };
+  }
+
+  function mapCatalogStats(mapRows, catalogRows) {
+    const mapHashes = new Set((mapRows || []).map(r => String(r && r.h || "")).filter(Boolean));
+    const seen = new Set();
+    const rows = [];
+    (catalogRows || []).forEach(r => {
+      if (!r || r.retired) return;
+      const k = rowKey(r);
+      if (seen.has(k)) return;
+      if ((r.hashes || []).some(h => mapHashes.has(String(h)))) {
+        seen.add(k);
+        rows.push(r);
+      }
+    });
+    const verified = rows.filter(r => r.verified).length;
+    return { total: rows.length, verified, rows };
+  }
+
+  function updateMapVerifiedCounter() {
+    const elCnt = byId("map-ver-cnt");
+    if (!elCnt) return;
+    const mv = window.mapview;
+    if (!mv || !mv.S || !mv.S.map || !E.loaded) {
+      elCnt.style.display = "none";
+      elCnt.textContent = "";
+      return;
+    }
+    const stats = mapCatalogStats(mv.S.rows, E.rows);
+    if (!stats.total) {
+      elCnt.style.display = "none";
+      elCnt.textContent = "";
+      return;
+    }
+    elCnt.style.display = "";
+    elCnt.className = stats.verified === stats.total ? "dt-pill ok" : "dt-pill mod";
+    elCnt.textContent = "Verified: " + stats.verified + " / " + stats.total;
+  }
+
+  function orderByTour(items, startPos) {
+    if (!items || !items.length) return [];
+    const rem = items.slice();
+    const out = [];
+    let cur = Array.isArray(startPos) && startPos.length === 3 ? startPos : rem[0].pos;
+    while (rem.length) {
+      let bestI = 0;
+      let bestD = Infinity;
+      for (let i = 0; i < rem.length; i++) {
+        const p = rem[i].pos || [0, 0, 0];
+        const d = Math.hypot(p[0] - cur[0], p[1] - cur[1], p[2] - cur[2]);
+        if (d < bestD - 1e-9 || (Math.abs(d - bestD) <= 1e-9 && String(rem[i].name || "").localeCompare(String(rem[bestI].name || "")) < 0)) {
+          bestD = d;
+          bestI = i;
+        }
+      }
+      const next = rem.splice(bestI, 1)[0];
+      out.push(next);
+      cur = next.pos || cur;
+    }
+    return out;
+  }
+
+  function findNextUnverifiedOnMap(mapRows, catalogRows, fromPos, excludeKey) {
+    const byHash = new Map();
+    (mapRows || []).forEach((r, idx) => {
+      if (r && r.h && !byHash.has(String(r.h))) byHash.set(String(r.h), { idx, row: r });
+    });
+    const candidates = [];
+    const seen = new Set();
+    (catalogRows || []).forEach(r => {
+      if (!r || r.retired || r.verified) return;
+      const k = rowKey(r);
+      if (k === excludeKey || seen.has(k)) return;
+      for (const h of (r.hashes || [])) {
+        const hit = byHash.get(String(h));
+        if (hit && Array.isArray(hit.row.p)) {
+          seen.add(k);
+          candidates.push({
+            key: k,
+            catRow: r,
+            name: r.name || "",
+            hash: String(h),
+            actorIdx: hit.idx,
+            pos: hit.row.p
+          });
+          break;
+        }
+      }
+    });
+    if (!candidates.length) return null;
+    const ordered = orderByTour(candidates, fromPos);
+    return ordered[0] || null;
+  }
+
+  function computeStatus(row, verified) {
+    if (row.retired) return "retired";
+    if (verified) return "verified";
+    if (row.conf === "pool" || (row.ev || []).includes("pool")) return "pooled";
+    if (row.grade === "guess") return "guess";
+    if (row.grade === "likely") return "likely";
+    if (row.conf === "item") return "item";
+    if (row.conf === "forced") return "forced";
+    return "unverified";
+  }
+
+  function applyVerifiedSnapshot(snap) {
+    if (!snap) return null;
+    const target = E.rows.find(r => r.file === snap.file && r.idx === snap.idx);
+    if (!target) return null;
+    target.verified = !!snap.verified;
+    const ev = Array.isArray(target.ev) ? target.ev.slice() : [];
+    if (snap.verified) {
+      if (!ev.includes("verified")) ev.push("verified");
+      target.grade = "confirmed";
+    } else {
+      const idx = ev.indexOf("verified");
+      if (idx >= 0) ev.splice(idx, 1);
+      if (target.grade === "confirmed") target.grade = "";
+    }
+    target.ev = ev;
+    target.status = computeStatus(target, target.verified);
+    return target;
+  }
+
+  function isTypingTarget(target) {
+    if (!target) return false;
+    const tag = String(target.tagName || "").toUpperCase();
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+    if (target.isContentEditable || target.contentEditable === "true") return true;
+    return false;
+  }
+
+  function notifyMapToast(msg) {
+    if (typeof toast === "function") {
+      toast(msg);
+      return;
+    }
+    const t = byId("toast");
+    if (t) {
+      t.textContent = msg;
+      t.style.display = "block";
+    }
+  }
+
+  async function verifyCatalogRow(catRow, nextVerified, advanceAfter) {
+    if (!catRow) return null;
+    const mv = window.mapview;
+    const mapName = MV.activeMap || (mv && mv.S && mv.S.map ? mv.S.map.name : "");
+    const snap = {
+      file: catRow.file,
+      idx: catRow.idx,
+      name: catRow.name,
+      verified: !!nextVerified,
+      key: rowKey(catRow),
+      fromPos: MV.activeRow && Array.isArray(MV.activeRow.p) ? MV.activeRow.p.slice() : null,
+      mapName
+    };
+    const bodyStr = JSON.stringify({
+      edits: [{ file: snap.file, idx: snap.idx, verified: snap.verified }]
+    });
+    MV.busy = true;
+    MV.statusMsg = (snap.verified ? "Verifying " : "Unverifying ") + snap.name + "...";
+    renderActiveVerifyBox();
+    try {
+      const r = await fetch("/api/editor/apply", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: bodyStr
+      });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
+      applyVerifiedSnapshot(snap);
+      if (j.dangling_refs && j.dangling_refs.length) showDanglingBanner(j.dangling_refs);
+      C.loaded = false;
+      V.loaded = false;
+      updateMapVerifiedCounter();
+      if (E.loaded && E.sub === "edit") render();
+
+      if (advanceAfter && mv && mv.S && mv.S.map) {
+        const next = findNextUnverifiedOnMap(mv.S.rows, E.rows, snap.fromPos, snap.key);
+        if (next) {
+          MV.statusMsg = "";
+          if (typeof reveal === "function") reveal(next.actorIdx);
+          mv.S.t = next.pos.slice();
+          mv.S.d = Math.min(mv.S.d || 30, 22);
+          mv.select(next.actorIdx);
+          return { ok: true, snap, next };
+        }
+        const doneMsg = "All checks on " + (snap.mapName || mv.S.map.name) + " verified";
+        MV.statusMsg = doneMsg;
+        notifyMapToast(doneMsg);
+        renderActiveVerifyBox();
+        return { ok: true, snap, next: null, allDone: true };
+      }
+      MV.statusMsg = (snap.verified ? "Verified " : "Unverified ") + snap.name;
+      renderActiveVerifyBox();
+      return { ok: true, snap };
+    } catch (e) {
+      MV.statusMsg = "Verify failed: " + (e.message || e);
+      renderActiveVerifyBox();
+      return { ok: false, error: e.message || String(e) };
+    } finally {
+      MV.busy = false;
+      renderActiveVerifyBox();
+    }
+  }
+
+  function renderActiveVerifyBox() {
+    if (!MV.activeCard || !MV.activeCard.isConnected) return;
+    const box = MV.activeCard.querySelector(".map-ver-box");
+    if (!box) return;
+    const rows = MV.activeCatRows || [];
+    if (!rows.length) {
+      box.remove();
+      return;
+    }
+    const children = [mk("h4", { textContent: "Catalog verification" })];
+    rows.forEach(catRow => {
+      const bVer = mk("button", {
+        className: catRow.verified ? "dt-btn" : "dt-btn on",
+        textContent: catRow.verified ? "Unverify" : "Verify",
+        title: "Shortcut: V"
+      });
+      bVer.disabled = MV.busy;
+      bVer.addEventListener("click", () => verifyCatalogRow(catRow, !catRow.verified, false));
+
+      const bNext = mk("button", {
+        className: "dt-btn hot",
+        textContent: "Verify & Next Unverified",
+        title: "Shortcut: Shift+V"
+      });
+      bNext.disabled = MV.busy;
+      bNext.addEventListener("click", () => verifyCatalogRow(catRow, true, true));
+
+      children.push(mk("div", { className: "map-ver-row" },
+        mk("div", { className: "cross-head" },
+          mk("b", { textContent: catRow.name }),
+          mk("span", { className: "dt-pill dim", textContent: catRow.file.replace(".json", "") }),
+          mk("span", { className: pillClass(catRow.status), textContent: catRow.verified ? "verified" : (catRow.status || "unverified") })
+        ),
+        mk("div", { className: "row" }, bVer, bNext)
+      ));
+    });
+    if (MV.statusMsg) {
+      children.push(mk("div", { className: MV.statusMsg.startsWith("Verify failed") ? "warn" : "soft", textContent: MV.statusMsg }));
+    }
+    box.replaceChildren(...children);
+  }
+
+  function handleMapVerifyKey(e) {
+    if (!e || e.ctrlKey || e.altKey || e.metaKey || e.repeat) return false;
+    if (typeof document !== "undefined" && document.body && document.body.dataset && document.body.dataset.tab !== "map") return false;
+    if (isTypingTarget(e.target)) return false;
+    if (!MV.activeCard || (MV.activeCard.style && MV.activeCard.style.display === "none")) return false;
+    if (!MV.activeCatRows || !MV.activeCatRows.length) return false;
+    const key = String(e.key || "");
+    if (key !== "v" && key !== "V") return false;
+    const primary = MV.activeCatRows.find(r => !r.verified) || MV.activeCatRows[0];
+    if (!primary) return false;
+    if (e.preventDefault) e.preventDefault();
+    if (e.shiftKey) verifyCatalogRow(primary, true, true);
+    else verifyCatalogRow(primary, !primary.verified, false);
+    return true;
+  }
+
+  async function fetchUncovered(mapName) {
+    if (!mapName) {
+      U.items = [];
+      U.map = "";
+      U.error = "";
+      U.selectedHash = "";
+      renderUncoveredPanel();
+      return;
+    }
+    const seq = ++U.seq;
+    U.loading = true;
+    U.error = "";
+    U.map = mapName;
+    renderUncoveredPanel();
+    const url = "/api/editor/uncovered?map=" + encodeURIComponent(mapName) + (U.includeScenery ? "&include_scenery=1" : "");
+    try {
+      const r = await fetch(url, { cache: "no-store" });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
+      if (seq !== U.seq) return;
+      U.items = j.items || [];
+      if (U.selectedHash && !U.items.some(it => String(it.hash) === U.selectedHash)) U.selectedHash = "";
+    } catch (e) {
+      if (seq !== U.seq) return;
+      U.error = e.message || String(e);
+      U.items = [];
+    } finally {
+      if (seq === U.seq) {
+        U.loading = false;
+        renderUncoveredPanel();
+        if (window.mapview && window.mapview.touch) window.mapview.touch();
+      }
+    }
+  }
+
+  function frameUncoveredItem(item) {
+    if (!item) return;
+    U.selectedHash = String(item.hash || "");
+    const mv = window.mapview;
+    if (mv && mv.S) {
+      if (Array.isArray(item.pos) && item.pos.length === 3) {
+        mv.S.t = item.pos.slice();
+        mv.S.d = Math.min(mv.S.d || 30, 22);
+      }
+      const idx = (mv.S.rows || []).findIndex(r => r && String(r.h) === U.selectedHash);
+      if (idx >= 0) {
+        if (typeof reveal === "function") reveal(idx);
+        mv.select(idx);
+      } else if (mv.touch) {
+        mv.touch();
+      }
+    }
+    renderUncoveredPanel();
+  }
+
+  function renderUncoveredPanel() {
+    const btn = byId("unc-btn");
+    const badge = byId("unc-badge");
+    const panel = byId("unc-panel");
+    const visible = filterUncoveredItems(U.items, U.cats);
+    if (btn && btn.classList) btn.classList.toggle("on", U.on);
+    if (badge) badge.textContent = U.on ? (U.loading ? "..." : "(" + visible.length + ")") : "";
+    if (!panel) return;
+    if (!U.on) {
+      if (panel.classList) panel.classList.remove("open");
+      panel.replaceChildren();
+      return;
+    }
+    if (panel.classList) panel.classList.add("open");
+
+    const collapseBtn = mk("button", { textContent: U.collapsed ? "Expand" : "Collapse" });
+    collapseBtn.addEventListener("click", () => { U.collapsed = !U.collapsed; renderUncoveredPanel(); });
+    const closeBtn = mk("button", { textContent: "Close" });
+    closeBtn.addEventListener("click", () => { U.on = false; renderUncoveredPanel(); if (window.mapview && window.mapview.touch) window.mapview.touch(); });
+
+    const head = mk("div", { className: "unc-head" },
+      mk("h3", { textContent: "Uncovered" + (U.map ? " — " + U.map : "") + " (" + visible.length + ")" }),
+      mk("div", { className: "row" }, collapseBtn, closeBtn)
+    );
+    if (U.collapsed) {
+      panel.replaceChildren(head);
+      return;
+    }
+
+    const catRow = (cats, title) => {
+      const checks = cats.map(c => {
+        const cb = mk("input", { type: "checkbox", checked: U.cats.has(c) });
+        cb.addEventListener("change", () => {
+          if (cb.checked) U.cats.add(c); else U.cats.delete(c);
+          renderUncoveredPanel();
+          if (window.mapview && window.mapview.touch) window.mapview.touch();
+        });
+        return mk("label", {}, cb, mk("span", { textContent: c }));
+      });
+      return mk("div", { className: "unc-cats" }, mk("span", { className: "soft", textContent: title + ":" }), ...checks);
+    };
+
+    const sceneryCb = mk("input", { type: "checkbox", checked: U.includeScenery });
+    sceneryCb.addEventListener("change", () => {
+      U.includeScenery = sceneryCb.checked;
+      if (U.map) fetchUncovered(U.map);
+    });
+    const sceneryRow = mk("label", { className: "unc-cats" }, sceneryCb, mk("span", { textContent: "Include scenery/DreamWorld" }));
+
+    const listEl = mk("div", { className: "unc-list" });
+    if (U.loading) {
+      listEl.append(mk("div", { className: "soft", style: "padding:8px", textContent: "Scanning uncovered actors..." }));
+    } else if (U.error) {
+      listEl.append(mk("div", { className: "warn", style: "padding:8px", textContent: U.error }));
+    } else if (!U.map) {
+      listEl.append(mk("div", { className: "soft", style: "padding:8px", textContent: "Open a map to discover uncovered actors." }));
+    } else if (!visible.length) {
+      listEl.append(mk("div", { className: "soft", style: "padding:8px", textContent: "No uncovered actors match the selected categories." }));
+    } else {
+      visible.forEach(item => {
+        const isSel = String(item.hash) === U.selectedHash;
+        const dropName = (item.drop && item.drop.base_drop_names && item.drop.base_drop_names[0]) || (item.drop && item.drop.base_drop_actor) || (item.drop && item.drop.drop_table) || "";
+        const rowEl = mk("div", { className: "unc-item" + (isSel ? " on" : "") },
+          mk("div", { className: "unc-item-head" },
+            mk("b", { textContent: item.gyaml }),
+            mk("span", { className: "dt-pill dim", textContent: item.category }),
+            item.room !== null && item.room !== undefined ? mk("span", { className: "dt-pill mk", textContent: "Rm " + item.room }) : null
+          ),
+          mk("div", { className: "soft", textContent: [dropName ? "Drop: " + dropName : "", item.region ? "Region: " + item.region : "", fmtPos(item.pos)].filter(Boolean).join(" · ") })
+        );
+        rowEl.addEventListener("click", () => frameUncoveredItem(item));
+        listEl.append(rowEl);
+      });
+    }
+
+    const createSlot = mk("div", { className: "unc-create-slot" });
+    const selItem = visible.find(it => String(it.hash) === U.selectedHash);
+    if (selItem) {
+      const mv = window.mapview;
+      const mapArea = mv && mv.S && mv.S.map ? mv.S.map.area : "";
+      const bCreate = mk("button", { className: "on", textContent: "Create location..." });
+      bCreate.addEventListener("click", () => {
+        U.createOpenHash = U.createOpenHash === String(selItem.hash) ? "" : String(selItem.hash);
+        renderUncoveredPanel();
+      });
+      createSlot.append(
+        mk("div", { className: "cross-head" },
+          mk("b", { textContent: selItem.gyaml }),
+          mk("span", { className: "cross-code", textContent: selItem.hash }),
+          bCreate
+        )
+      );
+      if (U.createOpenHash === String(selItem.hash)) {
+        const opts = uncoveredCreateOptions(selItem, U.map, mapArea, E.rows);
+        opts.onClose = () => { U.createOpenHash = ""; renderUncoveredPanel(); };
+        opts.onSaved = async () => {
+          U.createOpenHash = "";
+          U.selectedHash = "";
+          await ensureLoaded(true);
+          if (window.mapview && window.mapview.refreshMapActors) await window.mapview.refreshMapActors();
+          await fetchUncovered(U.map);
+        };
+        createSlot.append(buildCreatePanel(opts));
+      }
+    }
+
+    panel.replaceChildren(
+      head,
+      catRow(DEFAULT_UNCOVERED_CATS, "Default"),
+      catRow(OPTIONAL_UNCOVERED_CATS, "Optional"),
+      sceneryRow,
+      listEl,
+      createSlot
+    );
+  }
+
+  function drawUncovered(F, g) {
+    if (!U.on || !g || !window.mapview || !window.mapview.S || !window.mapview.S.map) return;
+    if (U.map !== window.mapview.S.map.name) return;
+    const dpr = typeof devicePixelRatio === "number" ? devicePixelRatio : 1;
+    const visible = filterUncoveredItems(U.items, U.cats);
+    for (const item of visible) {
+      if (!Array.isArray(item.pos) || item.pos.length !== 3) continue;
+      if (window.mapview.inCut && !window.mapview.inCut(item.pos[1])) continue;
+      const p = window.mapview.project(F, item.pos);
+      if (!p) continue;
+      const isSel = String(item.hash) === U.selectedHash;
+      g.strokeStyle = "#ff5ce6";
+      g.lineWidth = (isSel ? 3 : 2) * dpr;
+      g.beginPath();
+      g.arc(p[0], p[1], (isSel ? 13 : 9) * dpr, 0, Math.PI * 2);
+      g.stroke();
+      if (isSel) {
+        g.strokeStyle = "#ffffff";
+        g.lineWidth = 1.5 * dpr;
+        g.beginPath();
+        g.arc(p[0], p[1], 16 * dpr, 0, Math.PI * 2);
+        g.stroke();
+      }
+    }
+  }
+
+  function uncoveredClick(x, y) {
+    if (!U.on || !window.mapview || !window.mapview.S || !window.mapview.S.map) return false;
+    if (U.map !== window.mapview.S.map.name) return false;
+    const dpr = typeof devicePixelRatio === "number" ? devicePixelRatio : 1;
+    const F = window.mapview.frame();
+    const visible = filterUncoveredItems(U.items, U.cats);
+    let best = null;
+    let bd = 12 * dpr;
+    for (const item of visible) {
+      if (!Array.isArray(item.pos) || item.pos.length !== 3) continue;
+      if (window.mapview.inCut && !window.mapview.inCut(item.pos[1])) continue;
+      const p = window.mapview.project(F, item.pos);
+      if (!p) continue;
+      const d = Math.hypot(p[0] - x, p[1] - y);
+      if (d < bd) {
+        bd = d;
+        best = item;
+      }
+    }
+    if (!best) return false;
+    frameUncoveredItem(best);
+    return true;
+  }
+
+  async function toggleUncovered() {
+    U.on = !U.on;
+    if (U.on) {
+      const mv = window.mapview;
+      const curMap = mv && mv.S && mv.S.map ? mv.S.map.name : "";
+      if (curMap) await fetchUncovered(curMap);
+      else renderUncoveredPanel();
+    } else {
+      renderUncoveredPanel();
+      if (window.mapview && window.mapview.touch) window.mapview.touch();
+    }
+  }
+
+  function onMapChange(mapName) {
+    MV.activeCard = null;
+    MV.activeMap = mapName || "";
+    MV.activeRow = null;
+    MV.activeCatRows = [];
+    MV.statusMsg = "";
+    if (!mapName) {
+      U.items = [];
+      U.map = "";
+      U.selectedHash = "";
+      U.createOpenHash = "";
+      renderUncoveredPanel();
+      updateMapVerifiedCounter();
+      return;
+    }
+    if (!E.loaded && !E.loading) ensureLoaded(false);
+    else updateMapVerifiedCounter();
+    if (U.on) fetchUncovered(mapName);
+    else renderUncoveredPanel();
+  }
+
+  function onMapActorsRefreshed() {
+    updateMapVerifiedCounter();
+    if (U.on && window.mapview && window.mapview.S && window.mapview.S.map) {
+      fetchUncovered(window.mapview.S.map.name);
+    }
+  }
+
   async function attachCard(cardEl, mapName, row) {
     if (!cardEl || !mapName || !row || !row.h) return;
     const seq = ++C.cardSeq;
+    MV.activeCard = cardEl;
+    MV.activeMap = mapName;
+    MV.activeRow = row;
+    MV.activeCatRows = [];
+    MV.statusMsg = "";
+
+    const verBox = mk("div", { className: "map-ver-box" });
+    const uncSlot = mk("div");
     const dropBox = mk("div", { className: "cross-box" },
       mk("h4", { textContent: "Base-game vanilla drop" }),
       mk("div", { className: "soft", textContent: "Checking base-game drop..." })
@@ -606,7 +1388,49 @@
       mk("h4", { textContent: "Cross-map matches (same area & spot)" }),
       mk("div", { className: "soft", textContent: "Checking sibling maps..." })
     );
-    cardEl.append(dropBox, box);
+    cardEl.append(verBox, uncSlot, dropBox, box);
+
+    if (!E.loaded && !E.loading) {
+      await ensureLoaded(false);
+    }
+    if (seq !== C.cardSeq || !cardEl.isConnected) return;
+
+    const hStr = String(row.h);
+    const matched = E.rows.filter(r => r && !r.retired && (r.hashes || []).some(h => String(h) === hStr));
+    MV.activeCatRows = matched;
+    if (matched.length) {
+      renderActiveVerifyBox();
+    } else {
+      verBox.remove();
+    }
+    updateMapVerifiedCounter();
+
+    const uncItem = U.on ? U.items.find(it => String(it.hash) === hStr) : null;
+    if (uncItem) {
+      const formSlot = mk("div");
+      const bCreate = mk("button", { className: "on", textContent: "Create location..." });
+      bCreate.addEventListener("click", () => {
+        if (formSlot.childNodes.length) { formSlot.replaceChildren(); return; }
+        const mv = window.mapview;
+        const mapArea = mv && mv.S && mv.S.map ? mv.S.map.area : "";
+        const opts = uncoveredCreateOptions(uncItem, mapName, mapArea, E.rows);
+        opts.onClose = () => formSlot.replaceChildren();
+        opts.onSaved = async () => {
+          formSlot.replaceChildren();
+          await ensureLoaded(true);
+          if (window.mapview && window.mapview.refreshMapActors) await window.mapview.refreshMapActors(row.h);
+          if (U.on) await fetchUncovered(mapName);
+        };
+        formSlot.replaceChildren(buildCreatePanel(opts));
+      });
+      uncSlot.replaceChildren(mk("div", { className: "cross-box" },
+        mk("h4", { textContent: "Uncovered actor (" + uncItem.category + ")" }),
+        mk("div", { className: "row" }, bCreate),
+        formSlot
+      ));
+    } else {
+      uncSlot.remove();
+    }
 
     let j, dj = null;
     try {
@@ -1115,9 +1939,9 @@
         if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
         stLine.className = "dt-pill ok";
         stLine.textContent = "Saved to " + (j.files || []).join(", ");
+        if (j.dangling_refs && j.dangling_refs.length) showDanglingBanner(j.dangling_refs);
         E.loaded = false;
         C.loaded = false;
-        V.loaded = false;
         V.loaded = false;
         if (window.mapview && window.mapview.S && window.mapview.S.map && window.mapview.refreshMapActors) {
           await window.mapview.refreshMapActors();
@@ -1249,9 +2073,9 @@
         if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
         stLine.className = "dt-pill ok";
         stLine.textContent = "Renamed in " + (j.files || []).join(", ");
+        if (j.dangling_refs && j.dangling_refs.length) showDanglingBanner(j.dangling_refs);
         E.loaded = false;
         C.loaded = false;
-        V.loaded = false;
         V.loaded = false;
         if (window.mapview && window.mapview.S && window.mapview.S.map && window.mapview.refreshMapActors) {
           await window.mapview.refreshMapActors();
@@ -1390,18 +2214,144 @@
     wrap.replaceChildren(mk("table", { className: "dt-grid" }, thead, tbody));
   }
 
+  function isInside(node, root) {
+    let cur = node;
+    while (cur) {
+      if (cur === root) return true;
+      cur = cur.parentNode || cur.parent || null;
+    }
+    return false;
+  }
+
+  function renderLogicHelp() {
+    const wrap = byId("logic-src-wrap"), helpBtn = byId("logic-help-btn"), pop = byId("logic-help");
+    const isChecks = E.sub === "data_checks";
+    if (!isChecks) DC.helpOpen = false;
+    if (wrap) wrap.hidden = !isChecks;
+    if (!helpBtn || !pop) return;
+    helpBtn.title = "Sources — Reads from: logic/World/*.json, logic/*.json; Writes to: Read-only";
+    if (helpBtn.classList && typeof helpBtn.classList.toggle === "function") {
+      helpBtn.classList.toggle("on", isChecks && DC.helpOpen);
+    }
+    pop.hidden = !(isChecks && DC.helpOpen);
+    if (!isChecks || !DC.helpOpen) {
+      pop.replaceChildren();
+      return;
+    }
+    pop.replaceChildren(
+      mk("h4", { textContent: "Sources" }),
+      mk("ul", {},
+        mk("li", {},
+          mk("b", { textContent: "Reads from: " }),
+          mk("code", { textContent: "logic/World/*.json" }),
+          ", ",
+          mk("code", { textContent: "logic/*.json" })
+        ),
+        mk("li", {},
+          mk("b", { textContent: "Writes to: " }),
+          "Read-only"
+        )
+      )
+    );
+  }
+
+  async function ensureDataChecksLoaded(force) {
+    if ((DC.loaded && !force) || DC.loading) return;
+    DC.loading = true;
+    DC.error = "";
+    const dcSt = byId("dc-status");
+    if (dcSt && E.sub === "data_checks") dcSt.textContent = "Loading checks...";
+    try {
+      const r = await fetch("/api/search", { cache: "no-store" });
+      let j = null;
+      try { j = await r.json(); } catch {}
+      if (!r.ok) throw new Error((j && j.error) || ("HTTP " + r.status));
+      DC.rows = Array.isArray(j) ? j : ((j && j.checks) || []);
+      DC.loaded = true;
+    } catch (e) {
+      DC.error = (e && e.message) ? e.message : String(e);
+      DC.rows = [];
+    } finally {
+      DC.loading = false;
+      renderDataChecks();
+    }
+  }
+
+  function renderDataChecks() {
+    const wrap = byId("dc-table"), st = byId("dc-status");
+    if (!wrap || E.sub !== "data_checks") return;
+    if (DC.error) {
+      if (st) st.textContent = DC.error;
+      wrap.replaceChildren(mk("div", { className: "warn", style: "padding:16px", textContent: DC.error }));
+      return;
+    }
+    if (!DC.loaded) return;
+    const q = DC.q.trim().toLowerCase();
+    const rows = DC.rows.filter(r => !q || (
+      (r.n || "") + " " + (r.area || "") + " " + (r.maps || []).join(" ") + " " + (r.h || []).join(" ") + " " + (r.more || []).join(" ")
+    ).toLowerCase().includes(q));
+    const shown = rows.slice(0, 400);
+    if (st) {
+      const unit = shown.length === 1 && rows.length === 1 ? "check" : "checks";
+      st.textContent = shown.length + (rows.length > shown.length ? " of " + rows.length : "") + " " + unit;
+    }
+    const thead = mk("thead", {}, mk("tr", {},
+      mk("th", { textContent: "Check" }),
+      mk("th", { textContent: "Area" }),
+      mk("th", { textContent: "Maps" }),
+      mk("th", { textContent: "Open in" })
+    ));
+    const tbody = mk("tbody", {}, ...shown.map(r => {
+      const bMap = mk("button", { className: "dt-btn hot", textContent: "Map", title: "Show check on 3D Map" });
+      bMap.addEventListener("click", () => {
+        if (window.DevTools && typeof window.DevTools.switchTab === "function") window.DevTools.switchTab("map");
+        const openFn = typeof openCheck === "function" ? openCheck : (window && typeof window.openCheck === "function" ? window.openCheck : null);
+        if (openFn) openFn(r.n);
+      });
+      const bLogic = mk("button", { className: "dt-btn", textContent: "Logic", title: "Filter Logic Editor to this check" });
+      bLogic.addEventListener("click", () => {
+        E.sub = "edit";
+        E.q = r.n || "";
+        E.kind = "";
+        E.area = "";
+        E.file = "";
+        E.ver = "";
+        if (byId("le-q")) byId("le-q").value = E.q;
+        if (byId("le-kind")) byId("le-kind").value = "";
+        if (byId("le-area")) byId("le-area").value = "";
+        if (byId("le-file")) byId("le-file").value = "";
+        if (byId("le-ver")) byId("le-ver").value = "";
+        if (!E.loaded) ensureLoaded(false);
+        render();
+        syncHash(true);
+      });
+      return mk("tr", {},
+        mk("td", { textContent: r.n || "" }),
+        mk("td", { textContent: r.area || "" }),
+        mk("td", { textContent: (r.maps || []).join(", ") }),
+        mk("td", {}, mk("div", { className: "dt-acts" }, bMap, bLogic))
+      );
+    }));
+    wrap.replaceChildren(mk("table", { className: "dt-grid" }, thead, tbody));
+  }
+
   function render() {
     const wrap = byId("le-table"), st = byId("le-status");
-    if (!wrap) return;
     document.querySelectorAll("#logic-subtabs button").forEach(b => b.classList.toggle("on", b.dataset.sub === E.sub));
-    byId("le-wrap").style.display = E.sub === "edit" ? "flex" : "none";
+    if (byId("le-wrap")) byId("le-wrap").style.display = E.sub === "edit" ? "flex" : "none";
     if (byId("cross-wrap")) byId("cross-wrap").style.display = E.sub === "cross" ? "flex" : "none";
     if (byId("vd-wrap")) byId("vd-wrap").style.display = E.sub === "drops" ? "flex" : "none";
-    byId("deps").style.display = E.sub === "deps" ? "block" : "none";
-    if (st) st.style.display = (E.sub === "edit" || E.sub === "cross" || E.sub === "drops") ? "" : "none";
+    if (byId("deps")) byId("deps").style.display = E.sub === "deps" ? "block" : "none";
+    if (byId("dc-wrap")) byId("dc-wrap").style.display = E.sub === "data_checks" ? "flex" : "none";
+    if (st) {
+      st.style.display = (E.sub === "edit" || E.sub === "cross" || E.sub === "drops" || E.sub === "data_checks") ? "" : "none";
+      if (E.sub === "data_checks") st.textContent = "";
+    }
+    renderLogicHelp();
     if (E.sub === "cross") { ensureCrossLoaded(false); renderCross(); return; }
     if (E.sub === "drops") { ensureDropsLoaded(false); renderDrops(); return; }
-    if (E.sub !== "edit" || !E.loaded) return;
+    if (E.sub === "data_checks") { ensureDataChecksLoaded(false); renderDataChecks(); return; }
+    if (E.sub !== "edit" || !E.loaded || !wrap) return;
 
     const list = filtered();
     const shown = list.slice(0, 350);
@@ -1485,6 +2435,11 @@
       if (V.q) p.set("vq", V.q);
       return p.toString();
     }
+    if (E.sub === "data_checks") {
+      p.set("sub", "data_checks");
+      if (DC.q) p.set("q", DC.q);
+      return p.toString();
+    }
     if (E.q) p.set("q", E.q);
     if (E.kind) p.set("kind", E.kind);
     if (E.area) p.set("area", E.area);
@@ -1494,16 +2449,30 @@
   }
 
   async function applyHash(p) {
-    const rawSub = p.get("sub");
-    const sub = (rawSub === "deps" || p.get("tab") === "deps") ? "deps" : (rawSub === "cross" ? "cross" : (rawSub === "drops" ? "drops" : "edit"));
+    const rawSub = (p.get("sub") || "").toLowerCase();
+    const sub = (rawSub === "deps" || (p.get("tab") || "").toLowerCase() === "deps") ? "deps"
+      : (rawSub === "cross" ? "cross"
+      : (rawSub === "drops" ? "drops"
+      : ((rawSub === "data_checks" || rawSub === "checks") ? "data_checks" : "edit")));
     E.sub = sub;
-    E.q = p.get("q") || "";
+    const qParam = p.get("q");
+    const fParam = p.get("filter");
+    const resolvedQ = qParam !== null ? qParam : (fParam !== null ? fParam : "");
+    E.q = sub === "edit" ? resolvedQ : "";
     E.kind = p.get("kind") || "";
     E.area = p.get("area") || "";
     E.file = p.get("file") || "";
     E.ver = p.get("ver") || "";
     if (byId("le-q")) byId("le-q").value = E.q;
     if (byId("le-ver")) byId("le-ver").value = E.ver;
+    if (sub === "data_checks") {
+      DC.q = resolvedQ;
+      if (byId("dc-q")) byId("dc-q").value = DC.q;
+      render();
+      await ensureDataChecksLoaded(false);
+      renderDataChecks();
+      return;
+    }
     if (sub === "cross") {
       C.area = p.get("carea") || "";
       C.scope = p.get("cscope") || "locations";
@@ -1550,7 +2519,12 @@
 
   function initEditor() {
     document.querySelectorAll("#logic-subtabs button").forEach(b => {
-      b.addEventListener("click", () => { E.sub = b.dataset.sub; render(); syncHash(true); });
+      b.addEventListener("click", () => {
+        E.sub = b.dataset.sub;
+        if (E.sub === "edit" && !E.loaded) ensureLoaded(false);
+        render();
+        syncHash(true);
+      });
     });
     const bind = (id, key, ev) => {
       const e = byId(id);
@@ -1601,6 +2575,29 @@
       postEdits(list.map(r => ({ file: r.file, idx: r.idx, verified: false })), "Marked unverified");
     });
 
+    const bArea = byId("le-apply-area");
+    if (bArea) bArea.addEventListener("click", () => {
+      const list = selectedRows();
+      const areaVal = (byId("le-batch-area") && byId("le-batch-area").value || "").trim();
+      if (!list.length || !areaVal) return;
+      const edits = buildBatchAreaEdits(list, areaVal);
+      postEdits(edits, "Updated area to " + areaVal + " on " + edits.length + " row(s)");
+    });
+
+    const bRenArea = byId("le-rename-area-btn");
+    if (bRenArea) bRenArea.addEventListener("click", async () => {
+      RA.open = !RA.open;
+      if (RA.open && !E.loaded) await ensureLoaded(false);
+      renderRenameAreaPanel();
+    });
+
+    const bUnc = byId("unc-btn");
+    if (bUnc) bUnc.addEventListener("click", () => { toggleUncovered(); });
+
+    if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+      window.addEventListener("keydown", handleMapVerifyKey);
+    }
+
     const bClearSel = byId("le-clearsel");
     if (bClearSel) bClearSel.addEventListener("click", () => { E.selected.clear(); updateBatchBar(); render(); });
 
@@ -1640,6 +2637,49 @@
       renderDrops();
       syncHash(false);
     });
+
+    const dq = byId("dc-q"), dclr = byId("dc-clear");
+    if (dq) dq.addEventListener("input", () => { DC.q = dq.value; renderDataChecks(); syncHash(false); });
+    if (dclr) dclr.addEventListener("click", () => {
+      DC.q = "";
+      if (dq) dq.value = "";
+      renderDataChecks();
+      syncHash(false);
+    });
+
+    const helpBtn = byId("logic-help-btn"), helpPop = byId("logic-help");
+    if (helpBtn && helpPop) {
+      renderLogicHelp();
+      helpBtn.addEventListener("click", e => {
+        if (e && e.stopPropagation) e.stopPropagation();
+        if (E.sub !== "data_checks") return;
+        DC.helpOpen = !DC.helpOpen;
+        renderLogicHelp();
+      });
+      if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+        document.addEventListener("click", e => {
+          if (!DC.helpOpen) return;
+          const t = e && e.target;
+          if (isInside(t, helpBtn) || isInside(t, helpPop)) return;
+          DC.helpOpen = false;
+          renderLogicHelp();
+        });
+        document.addEventListener("keydown", e => {
+          if (e && e.key === "Escape" && DC.helpOpen) {
+            DC.helpOpen = false;
+            renderLogicHelp();
+          }
+        });
+      }
+      if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+        window.addEventListener("keydown", e => {
+          if (e && e.key === "Escape" && DC.helpOpen) {
+            DC.helpOpen = false;
+            renderLogicHelp();
+          }
+        });
+      }
+    }
   }
 
   window.CrossMap = {
@@ -1647,9 +2687,25 @@
   };
 
   window.LogicEditor = {
-    open: async function (opts) {
-      opts = opts || {};
-      if (opts.sub) E.sub = opts.sub;
+    open: async function (opts, filter) {
+      if (typeof opts === "string") {
+        opts = filter !== undefined ? { sub: opts, q: String(filter || "") } : { sub: opts };
+      } else {
+        opts = opts || {};
+      }
+      if (opts.sub) E.sub = opts.sub === "checks" ? "data_checks" : opts.sub;
+      if (E.sub === "data_checks") {
+        const nextQ = opts.q !== undefined ? opts.q : opts.filter;
+        if (nextQ !== undefined) {
+          DC.q = String(nextQ || "");
+          if (byId("dc-q")) byId("dc-q").value = DC.q;
+        }
+        render();
+        await ensureDataChecksLoaded(false);
+        renderDataChecks();
+        syncHash(false);
+        return;
+      }
       if (E.sub === "cross") {
         if (opts.crossArea !== undefined) {
           C.area = opts.crossArea || "";
@@ -1681,6 +2737,12 @@
         E.rows.forEach(r => { if ((r.hashes || []).some(h => want.has(String(h)))) E.selected.add(rowKey(r)); });
         E.q = ""; if (byId("le-q")) byId("le-q").value = "";
         if (opts.area) { E.area = opts.area; if (byId("le-area")) byId("le-area").value = opts.area; }
+      } else {
+        const nextQ = opts.q !== undefined ? opts.q : opts.filter;
+        if (E.sub === "edit" && nextQ !== undefined) {
+          E.q = String(nextQ || "");
+          if (byId("le-q")) byId("le-q").value = E.q;
+        }
       }
       render();
       syncHash(false);
@@ -1689,14 +2751,40 @@
       E.loaded = false;
       C.loaded = false;
       V.loaded = false;
+      DC.loaded = false;
       if (window.DevTools && window.DevTools.currentTab() === "logic") {
         if (E.sub === "edit") ensureLoaded(true);
         else if (E.sub === "cross") ensureCrossLoaded(true);
         else if (E.sub === "drops") ensureDropsLoaded(true);
+        else if (E.sub === "data_checks") ensureDataChecksLoaded(true);
       }
     },
     getHashParams,
-    applyHash
+    applyHash,
+    onMapChange,
+    onMapActorsRefreshed,
+    drawUncovered,
+    uncoveredClick,
+    toggleUncovered,
+    updateMapVerifiedCounter,
+    handleMapVerifyKey,
+    verifyCatalogRow,
+    showDanglingBanner,
+    submitRenameArea,
+    helpers: {
+      filterUncoveredItems,
+      uncoveredCreateOptions,
+      orderByTour,
+      findNextUnverifiedOnMap,
+      mapCatalogStats,
+      areaSummary,
+      buildBatchAreaEdits,
+      isTypingTarget,
+      applyVerifiedSnapshot,
+      DEFAULT_UNCOVERED_CATS,
+      OPTIONAL_UNCOVERED_CATS
+    },
+    _state: { E, U, MV, RA }
   };
   document.addEventListener("DOMContentLoaded", initEditor);
 })();

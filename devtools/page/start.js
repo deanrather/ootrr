@@ -5,6 +5,9 @@ function applyLongshotGate(on) {
     const node = $(id);
     if (node) node.style.display = window.LONGSHOT_MOD ? "" : "none";
   }
+  if (window.EditorModes && typeof window.EditorModes.refresh === "function") {
+    window.EditorModes.refresh();
+  }
   if (!window.LONGSHOT_MOD && window.DevTools && window.DevTools.currentTab() === "recolor") {
     window.DevTools.switchTab("map");
   }

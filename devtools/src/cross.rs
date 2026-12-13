@@ -14,6 +14,29 @@ use crate::names::Names;
 
 pub const DEFAULT_TOL: f64 = 0.5;
 
+pub const DEFAULT_UNCOVERED_CATEGORIES: [&str; 11] = [
+    "pot",
+    "crate",
+    "flying_pot",
+    "beehive",
+    "rock",
+    "grass",
+    "freestanding",
+    "chest",
+    "cow",
+    "scrub",
+    "gs",
+];
+
+pub const OPTIONAL_UNCOVERED_CATEGORIES: [&str; 6] = [
+    "silver_rupee",
+    "tree",
+    "dig_soil",
+    "rubble_prop",
+    "gossip_stone",
+    "shop_item",
+];
+
 const EMBEDDED: [(&str, &str); 5] = [
     ("locations.json", include_str!("../../data/locations.json")),
     ("pots_catalog.json", include_str!("../../data/pots_catalog.json")),
@@ -22,22 +45,124 @@ const EMBEDDED: [(&str, &str); 5] = [
     ("rocks_catalog.json", include_str!("../../data/rocks_catalog.json")),
 ];
 
+const EMBEDDED_AUX: [(&str, &str); 5] = [
+    ("scrubs_b.json", include_str!("../../data/scrubs_b.json")),
+    ("cow_clones.json", include_str!("../../data/cow_clones.json")),
+    ("skull_names.json", include_str!("../../data/skull_names.json")),
+    ("event_chests.json", include_str!("../../data/event_chests.json")),
+    ("shops.json", include_str!("../../data/shops.json")),
+];
+
 pub fn allows_multi_ref(file: &str) -> bool {
     matches!(file, "locations.json" | "pots_catalog.json")
 }
 
+pub fn classify_uncovered(gyaml: &str, folder: &str, include_scenery: bool) -> Option<&'static str> {
+    if gyaml.is_empty() || gyaml.contains("_Dictionary") {
+        return None;
+    }
+    if !include_scenery && folder.contains("DreamWorld") {
+        return None;
+    }
+    if gyaml == "Obj_Plant_Grass_A_04" {
+        return include_scenery.then_some("grass");
+    }
+    if gyaml.starts_with("Obj_Pot_")
+        || gyaml.starts_with("Obj_ShadowTemple_SkullPot_")
+        || gyaml.starts_with("Obj_Gerudo_HorsebackArcheryPot_")
+        || gyaml.starts_with("Obj_GoronCity_LargePot_")
+        || gyaml.starts_with("Obj_Kakariko_CookingPot_")
+    {
+        return Some("pot");
+    }
+    if gyaml.starts_with("Obj_BrokenBox_") {
+        return Some("crate");
+    }
+    if gyaml.starts_with("Enemy_FlyingPot_") {
+        return Some("flying_pot");
+    }
+    if gyaml.starts_with("Obj_Kokiri_Beehive") {
+        return Some("beehive");
+    }
+    if gyaml.starts_with("Obj_LiftRock_")
+        || gyaml.starts_with("Obj_BrokenRock_")
+        || gyaml.starts_with("Obj_Goron_BrokenRock_")
+    {
+        return Some("rock");
+    }
+    if gyaml.starts_with("Obj_Plant_Grass_") || gyaml.starts_with("Land_kokiri_Plant_A_02_DropFixed_") {
+        return Some("grass");
+    }
+    if gyaml == "Obj_RupeeToken_Silver" {
+        return Some("silver_rupee");
+    }
+    if gyaml.starts_with("Obj_GossipStone_") {
+        return Some("gossip_stone");
+    }
+    if gyaml.starts_with("Obj_Graveyard_DiggingHoleSoil_") {
+        return Some("dig_soil");
+    }
+    if gyaml.starts_with("Obj_Tree_")
+        || gyaml.starts_with("Obj_Gerudo_PalmFruit_")
+        || gyaml.starts_with("Obj_Gerudo_PalmTree_")
+        || gyaml.starts_with("Obj_WaterTemple_Plant_Tree_")
+    {
+        return Some("tree");
+    }
+    if gyaml.starts_with("Obj_IronKnuckle_Pillar_")
+        || gyaml.starts_with("Obj_IronKnuckle_Chair_")
+        || gyaml.starts_with("Obj_InsideGanonCastle_IronKnuckle_Chair_")
+        || gyaml.starts_with("Obj_GanonCastle_BrokenRubble_")
+        || gyaml.starts_with("Obj_CrumblingGanonCastle_CrackWall_")
+        || gyaml.starts_with("Obj_Gerudo_CowBoneDecoration_")
+        || gyaml == "WallCrack"
+    {
+        return Some("rubble_prop");
+    }
+    if gyaml.starts_with("Shop_") && !gyaml.starts_with("Shop_Board_") {
+        return Some("shop_item");
+    }
+    if gyaml.starts_with("Obj_TBox_") || gyaml.starts_with("TBox_") || gyaml.starts_with("Obj_HrlCity_Shop_TBox_") {
+        return Some("chest");
+    }
+    if gyaml.starts_with("Animal_Cow") {
+        return Some("cow");
+    }
+    if gyaml.starts_with("Enemy_Scrub_Business")
+        || gyaml.starts_with("Enemy_Scrub_Deku")
+        || gyaml.starts_with("Enemy_Scrub_ForestStage")
+    {
+        return Some("scrub");
+    }
+    if gyaml.starts_with("Enemy_Skulltula_Gold") {
+        return Some("gs");
+    }
+    if gyaml.starts_with("Obj_Heart")
+        || gyaml == "Obj_GerudoValley_Heart_Piece"
+        || gyaml == "HeartPieceAnchor"
+        || gyaml.starts_with("Obj_Rupee_")
+        || gyaml.starts_with("Obj_Arrow")
+        || gyaml == "Obj_Bomb"
+        || gyaml == "Obj_DekuNut"
+        || gyaml == "Obj_DekuSeed"
+        || gyaml == "Obj_DekuStick"
+        || gyaml.starts_with("Obj_MagicJar_")
+        || gyaml.starts_with("Obj_Fairy")
+        || gyaml == "Animal_ButterflyToFairy"
+        || gyaml == "Animal_Insect"
+        || gyaml == "Weapon_Sword_Master"
+        || gyaml == "Weapon_Bottle"
+        || gyaml.starts_with("Item_")
+        || gyaml.starts_with("Obj_Shield_")
+        || gyaml.starts_with("Obj_Armor_")
+    {
+        return Some("freestanding");
+    }
+    None
+}
+
 pub fn is_location_gyaml(g: &str) -> bool {
-    g.starts_with("Obj_Pot_")
-        || g.starts_with("TBox_")
-        || g.starts_with("Obj_Heart")
-        || g.starts_with("Obj_Rupee")
-        || g.starts_with("Enemy_Skulltula_Gold")
-        || g.starts_with("Obj_BrokenBox_")
-        || g.starts_with("Obj_LiftRock_")
-        || g.starts_with("Obj_Plant_Grass_")
-        || g.starts_with("Animal_Cow")
-        || g.starts_with("Obj_Kokiri_Beehive")
-        || g.starts_with("Enemy_FlyingPot_")
+    classify_uncovered(g, "", false).is_some_and(|c| DEFAULT_UNCOVERED_CATEGORIES.contains(&c))
 }
 
 #[derive(Clone, Debug)]
@@ -550,6 +675,219 @@ pub fn list_matches(lib: &mut Library, names: &Names, data_dir: Option<&P>, area
         .with("unread", Json::strs(unread_all.iter().map(String::as_str))))
 }
 
+fn load_aux_text(data_dir: Option<&P>, fname: &str) -> Option<String> {
+    match data_dir {
+        Some(d) => {
+            let p: std::path::PathBuf = d.join(fname);
+            p.is_file().then(|| fs::read_to_string(&p).ok()).flatten()
+        }
+        None => EMBEDDED_AUX.iter().find(|(n, _)| *n == fname).map(|(_, s)| (*s).to_string()),
+    }
+}
+
+fn collect_json_hashes(val: &Json, out: &mut BS<String>) {
+    match val {
+        Json::Obj(entries) => {
+            for (k, v) in entries {
+                if k == "hash" {
+                    if let Some(s) = v.as_str()
+                        && s.parse::<u64>().is_ok()
+                    {
+                        out.insert(s.to_string());
+                    }
+                } else if k == "hashes" {
+                    for h in v.as_arr().unwrap_or(&[]) {
+                        if let Some(s) = h.as_str()
+                            && s.parse::<u64>().is_ok()
+                        {
+                            out.insert(s.to_string());
+                        }
+                    }
+                } else {
+                    collect_json_hashes(v, out);
+                }
+            }
+        }
+        Json::Arr(items) => {
+            for item in items {
+                collect_json_hashes(item, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn claimed_hashes(cat: &CatalogIndex, data_dir: Option<&P>) -> BS<String> {
+    let mut out: BS<String> = cat.by_hash.keys().cloned().collect();
+    if let Some(text) = load_aux_text(data_dir, "scrubs_b.json")
+        && let Ok(doc) = json::parse(&text)
+    {
+        for sc in doc.get("scrubs").and_then(Json::as_arr).unwrap_or(&[]) {
+            for pl in sc.get("placements").and_then(Json::as_arr).unwrap_or(&[]) {
+                if let Some(h) = pl.get("hash").and_then(Json::as_str)
+                    && !h.is_empty()
+                {
+                    out.insert(h.to_string());
+                }
+            }
+        }
+    }
+    if let Some(text) = load_aux_text(data_dir, "cow_clones.json")
+        && let Ok(doc) = json::parse(&text)
+    {
+        for cl in doc.get("clones").and_then(Json::as_arr).unwrap_or(&[]) {
+            for sp in cl.get("spots").and_then(Json::as_arr).unwrap_or(&[]) {
+                if let Some(h) = sp.get("hash").and_then(Json::as_str)
+                    && !h.is_empty()
+                {
+                    out.insert(h.to_string());
+                }
+            }
+        }
+    }
+    if let Some(text) = load_aux_text(data_dir, "skull_names.json")
+        && let Ok(doc) = json::parse(&text)
+    {
+        for sp in doc.get("spots").and_then(Json::as_arr).unwrap_or(&[]) {
+            if let Some(h) = sp.get("hash").and_then(Json::as_str)
+                && !h.is_empty()
+            {
+                out.insert(h.to_string());
+            }
+        }
+    }
+    if let Some(text) = load_aux_text(data_dir, "event_chests.json")
+        && let Ok(doc) = json::parse(&text)
+    {
+        for key in ["strip_event", "strip_event_untested", "keep_event", "strip_but_set_flags", "keep_vanilla", "unresolved"] {
+            for h in doc.get(key).and_then(Json::as_arr).unwrap_or(&[]) {
+                if let Some(s) = h.as_str()
+                    && !s.is_empty()
+                {
+                    out.insert(s.to_string());
+                }
+            }
+        }
+        for tb in doc.get("test_batch").and_then(Json::as_arr).unwrap_or(&[]) {
+            if let Some(h) = tb.get("hash").and_then(Json::as_str)
+                && !h.is_empty()
+            {
+                out.insert(h.to_string());
+            }
+        }
+    }
+    if let Some(text) = load_aux_text(data_dir, "shops.json")
+        && let Ok(doc) = json::parse(&text)
+    {
+        collect_json_hashes(&doc, &mut out);
+    }
+    out
+}
+
+pub fn uncovered_for_map(
+    lib: &mut Library,
+    _names: &Names,
+    data_dir: Option<&P>,
+    region_cat: Option<&crate::gs_map::RegionCatalog>,
+    map: &str,
+    include_scenery: bool,
+) -> Res<Json> {
+    let def: Def = lib.def(map)?;
+    let cat: CatalogIndex = CatalogIndex::load(data_dir)?;
+    let claimed: BS<String> = claimed_hashes(&cat, data_dir);
+    let lookup: crate::drops::ItemLookup = crate::drops::ItemLookup::load(data_dir);
+    let mut table_cache: crate::drops::TableCache = crate::drops::TableCache::new();
+
+    let (site_opt, region_pts): (Option<crate::gs_map::Site>, Vec<crate::gs_map::RegionPoint>) = match region_cat {
+        Some(rc) => {
+            let files: Vec<String> = crate::gs_map::files_of(lib, map)?;
+            let st: crate::gs_map::Site = crate::gs_map::site(lib, &files)?;
+            let empty_idx: crate::gs_map::Index = crate::gs_map::Index::default();
+            let pts: Vec<crate::gs_map::RegionPoint> = rc.points(Some(&def), &empty_idx, &[], map, &files, &st);
+            (Some(st), pts)
+        }
+        None => (None, Vec::new()),
+    };
+
+    let folder: &str = if def.area.is_empty() { map } else { &def.area };
+    let mut rows: Vec<(i32, f64, f64, String, Json)> = Vec::new();
+    let mut seen: BS<String> = BS::new();
+
+    if include_scenery || (!folder.contains("DreamWorld") && !map.contains("DreamWorld")) {
+        for kind in KINDS {
+            let rel: String = def.banc_rel(kind);
+            let Ok(doc) = lib.fs.view(&rel) else {
+                continue;
+            };
+            for a in doc.get("Actors").and_then(Node::as_arr).unwrap_or(&[]) {
+                let Some(h) = hash_of(a) else {
+                    continue;
+                };
+                let hs: String = h.to_string();
+                if claimed.contains(&hs) || !seen.insert(hs.clone()) {
+                    continue;
+                }
+                let gyaml: &str = a.get("Gyaml").and_then(Node::as_str).unwrap_or("");
+                let Some(category) = classify_uncovered(gyaml, folder, include_scenery) else {
+                    continue;
+                };
+                let Some(pos) = vec3(a.get("Translate")) else {
+                    continue;
+                };
+                let mut room: Option<i32> = ootrr_core::difficulty::extras::room(a);
+                if room.is_none()
+                    && let Some(st) = site_opt.as_ref()
+                {
+                    room = crate::gs_map::room_at(st, pos);
+                }
+                let dynm: Option<&Node> = a.get("Dynamic");
+                let dtext = |k: &str| dynm.and_then(|d| d.get(k)).and_then(Node::as_str).unwrap_or("");
+                let drop_actor: &str = dtext("Drop__DropActor");
+                let drop_table: &str = dtext("Drop__DropTable");
+                let drop_sub: &str = dtext("Drop__DropActor_Substitute");
+                let drop_json: Json = crate::drops::drop_info(
+                    &mut lib.fs,
+                    &mut table_cache,
+                    &lookup,
+                    gyaml,
+                    drop_actor,
+                    drop_table,
+                    drop_sub,
+                );
+                let region: String = if !region_pts.is_empty() {
+                    crate::gs_map::infer_region(&region_pts, room, pos, None).region.unwrap_or_default()
+                } else {
+                    String::new()
+                };
+                let room_j: Json = room.map_or(Json::Null, |r| Json::Int(r as i64));
+                let item: Json = Json::obj()
+                    .with("hash", hs.as_str().into())
+                    .with("gyaml", gyaml.into())
+                    .with("category", category.into())
+                    .with("pos", pos_json(pos))
+                    .with("room", room_j)
+                    .with("banc_file", rel.as_str().into())
+                    .with("drop", drop_json)
+                    .with("region", region.as_str().into());
+                rows.push((room.unwrap_or(i32::MAX), pos[0], pos[2], hs, item));
+            }
+        }
+    }
+
+    rows.sort_by(|a, b| {
+        a.0.cmp(&b.0)
+            .then_with(|| a.1.total_cmp(&b.1))
+            .then_with(|| a.2.total_cmp(&b.2))
+            .then_with(|| a.3.cmp(&b.3))
+    });
+
+    Ok(Json::obj()
+        .with("map", map.into())
+        .with("items", Json::Arr(rows.into_iter().map(|x| x.4).collect()))
+        .with("default_categories", Json::strs(DEFAULT_UNCOVERED_CATEGORIES))
+        .with("optional_categories", Json::strs(OPTIONAL_UNCOVERED_CATEGORIES)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -681,5 +1019,138 @@ mod tests {
         let after_list: Json = list_matches(&mut lib, &reloaded, Some(&data.0), None, 0.5, true).unwrap();
         let after_rows: &[Json] = after_list.get("rows").and_then(Json::as_arr).unwrap();
         assert_eq!(after_rows[0].get("status").and_then(Json::as_str), Some("linked"));
+    }
+
+    #[test]
+    fn classify_uncovered_excludes_scenery_grass_and_dreamworld_by_default() {
+        assert_eq!(classify_uncovered("Obj_Plant_Grass_A_04", "KokiriForest", false), None);
+        assert_eq!(classify_uncovered("Obj_Plant_Grass_A_04", "KokiriForest", true), Some("grass"));
+        assert_eq!(classify_uncovered("Obj_Pot_A_01", "DreamWorld", false), None);
+        assert_eq!(classify_uncovered("Obj_Pot_A_01", "DreamWorld", true), Some("pot"));
+        assert_eq!(classify_uncovered("Obj_Pot_A_01", "KokiriForest", false), Some("pot"));
+        assert_eq!(classify_uncovered("Obj_RupeeToken_Silver", "ShadowTemple", false), Some("silver_rupee"));
+        assert_eq!(classify_uncovered("Obj_Tree_A_01", "KokiriForest", false), Some("tree"));
+        assert_eq!(classify_uncovered("Obj_Graveyard_DiggingHoleSoil_A_01", "Graveyard", false), Some("dig_soil"));
+        assert_eq!(classify_uncovered("Obj_IronKnuckle_Pillar_A_01", "SpiritTemple", false), Some("rubble_prop"));
+        assert_eq!(classify_uncovered("Obj_GossipStone_A_01", "KokiriForest", false), Some("gossip_stone"));
+        assert_eq!(classify_uncovered("Shop_DekuNutBundle_01", "KokiriForest", false), Some("shop_item"));
+        assert_eq!(classify_uncovered("Shop_Board_A_01", "KokiriForest", false), None);
+    }
+
+    #[test]
+    fn uncovered_for_map_excludes_claimed_and_scenery_actors() {
+        let game: TempDir = TempDir::new("uncov-game");
+        let data: TempDir = TempDir::new("uncov-data");
+
+        write_body(&game.0, "TestArea", "TestArea_Child");
+        write_body(&game.0, "DreamWorld", "GanondorfStage");
+
+        write_banc(
+            &game.0,
+            "TestArea",
+            "TestArea_Child",
+            "Dynamic",
+            &[
+                ("Obj_Pot_A_01", 1001, [1.0, 0.0, 1.0], Some("Obj_Rupee_Green")),
+                ("Obj_Pot_A_01", 1002, [2.0, 0.0, 1.0], Some("Obj_Heart")),
+                ("Obj_LiftRock_A_01", 1003, [3.0, 0.0, 1.0], Some("Obj_Rupee_Blue")),
+                ("Obj_Rupee_Green", 1004, [4.0, 0.0, 1.0], None),
+                ("Enemy_Scrub_Business", 1005, [5.0, 0.0, 1.0], None),
+                ("Animal_Cow", 1006, [6.0, 0.0, 1.0], None),
+                ("Enemy_Skulltula_Gold", 1007, [7.0, 0.0, 1.0], None),
+                ("Obj_TBox_A_01", 1008, [8.0, 0.0, 1.0], Some("TBox_Rupee_Red")),
+                ("Shop_DekuNutBundle_01", 1009, [9.0, 0.0, 1.0], None),
+                ("Obj_Plant_Grass_A_04", 1010, [10.0, 0.0, 1.0], None),
+                ("Obj_Pot_A_01", 1011, [11.0, 0.0, 1.0], Some("Obj_MagicJar_Small")),
+            ],
+        );
+        write_banc(&game.0, "TestArea", "TestArea_Child", "Static", &[]);
+        write_banc(
+            &game.0,
+            "DreamWorld",
+            "GanondorfStage",
+            "Static",
+            &[("Obj_Pot_A_01", 2001, [1.0, 0.0, 1.0], Some("Obj_MagicJar_Small"))],
+        );
+        write_banc(&game.0, "DreamWorld", "GanondorfStage", "Dynamic", &[]);
+
+        fs::write(data.0.join("locations.json"), r#"{"format":1,"locations":[]}"#).unwrap();
+        fs::write(
+            data.0.join("pots_catalog.json"),
+            r#"{"format":1,"retire":[],"locations":[{"name":"P1","area":"Test","kind":"pot","refs":[{"hash":"1001","files":["a.zs"]}]}]}"#,
+        )
+        .unwrap();
+        fs::write(
+            data.0.join("pots_remake.json"),
+            r#"{"format":1,"locations":[{"name":"P2","area":"Test","kind":"pot","refs":[{"hash":"1002","files":["a.zs"]}]}]}"#,
+        )
+        .unwrap();
+        fs::write(
+            data.0.join("rocks_catalog.json"),
+            r#"{"format":1,"retire":[],"locations":[{"name":"R1","area":"Test","kind":"rock","refs":[{"hash":"1003","files":["a.zs"]}]}]}"#,
+        )
+        .unwrap();
+        fs::write(
+            data.0.join("free_remake.json"),
+            r#"{"format":1,"locations":[{"name":"F1","area":"Test","kind":"freestanding","refs":[{"hash":"1004","files":["a.zs"]}]}]}"#,
+        )
+        .unwrap();
+        fs::write(
+            data.0.join("scrubs_b.json"),
+            r#"{"format":1,"scrubs":[{"key":"S1","placements":[{"file":"a.zs","hash":"1005"}]}]}"#,
+        )
+        .unwrap();
+        fs::write(
+            data.0.join("cow_clones.json"),
+            r#"{"format":1,"clones":[{"location":"C1","spots":[{"file":"a.zs","hash":"1006"}]}]}"#,
+        )
+        .unwrap();
+        fs::write(
+            data.0.join("skull_names.json"),
+            r#"{"format":1,"spots":[{"hash":"1007","name":"GS1"}]}"#,
+        )
+        .unwrap();
+        fs::write(
+            data.0.join("event_chests.json"),
+            r#"{"format":1,"strip_event":["1008"],"keep_event":[],"keep_vanilla":[]}"#,
+        )
+        .unwrap();
+        fs::write(
+            data.0.join("shops.json"),
+            r#"{"format":1,"shops":[],"items":[{"name":"Sh1","hash":"1009"}]}"#,
+        )
+        .unwrap();
+
+        let mut lib: Library = Library {
+            fs: crate::files::tests::folder(&game.0),
+            defs: vec![
+                Def { base: "TestArea_Child".into(), area: "TestArea".into(), body: "TestArea_Child".into(), tiles: BS::new(), variant: false },
+                Def { base: "GanondorfStage".into(), area: "DreamWorld".into(), body: "GanondorfStage".into(), tiles: BS::new(), variant: false },
+            ],
+            mods: Vec::new(),
+            actors: crate::actors::Actors::default(),
+        };
+        let names: Names = Names::load_from(Some(&data.0)).unwrap();
+
+        let res: Json = uncovered_for_map(&mut lib, &names, Some(&data.0), None, "TestArea_Child", false).unwrap();
+        let items: &[Json] = res.get("items").and_then(Json::as_arr).unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].get("hash").and_then(Json::as_str), Some("1011"));
+        assert_eq!(items[0].get("category").and_then(Json::as_str), Some("pot"));
+        assert_eq!(
+            items[0].get("drop").and_then(|d| d.get("base_drop_actor")).and_then(Json::as_str),
+            Some("Obj_MagicJar_Small")
+        );
+
+        let with_scenery: Json = uncovered_for_map(&mut lib, &names, Some(&data.0), None, "TestArea_Child", true).unwrap();
+        let sc_items: &[Json] = with_scenery.get("items").and_then(Json::as_arr).unwrap();
+        assert_eq!(sc_items.len(), 2);
+        assert!(sc_items.iter().any(|it| it.get("hash").and_then(Json::as_str) == Some("1010")));
+
+        let dream_off: Json = uncovered_for_map(&mut lib, &names, Some(&data.0), None, "GanondorfStage", false).unwrap();
+        assert_eq!(dream_off.get("items").and_then(Json::as_arr).unwrap().len(), 0);
+
+        let dream_on: Json = uncovered_for_map(&mut lib, &names, Some(&data.0), None, "GanondorfStage", true).unwrap();
+        assert_eq!(dream_on.get("items").and_then(Json::as_arr).unwrap().len(), 1);
     }
 }

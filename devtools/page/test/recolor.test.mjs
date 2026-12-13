@@ -146,3 +146,153 @@ test("rcApiJson serializes /api/recolor/game calls and retries 409 already runni
   assert.equal(b.op, "diff");
   assert.deepEqual(seen, ["set", "set", "diff"]);
 });
+
+test("rcUpdateConnBadge toggles #rc-control-btn and Control button posts /api/live/control", async () => {
+  const els = new Map();
+  const mk = id => {
+    const handlers = {};
+    const node = {
+      id,
+      className: "",
+      textContent: "",
+      style: {},
+      addEventListener(ev, fn) { (handlers[ev] = handlers[ev] || []).push(fn); },
+      dispatch(ev) { for (const fn of handlers[ev] || []) fn({ target: node }); }
+    };
+    els.set(id, node);
+    return node;
+  };
+  for (const id of ["rc-dot", "rc-conn", "rc-control-btn", "rc-actor-badge", "rc-status"]) mk(id);
+  const posts = [];
+  let controlled = false;
+  const ctx = loadRecolor({
+    document: { getElementById: id => els.get(id) || null },
+    window: {},
+    fetch: async (url, opts) => {
+      if (url === "/api/live?probe=1") {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            live: true,
+            pid: 4242,
+            map: "KokiriForest",
+            warp: controlled ? { ok: true, why: "" } : { ok: false, why: "not user's own" }
+          })
+        };
+      }
+      if (url === "/api/live/control") {
+        posts.push(JSON.parse(opts.body));
+        controlled = true;
+        return { ok: true, status: 200, json: async () => ({ ok: true, pid: 4242 }) };
+      }
+      throw new Error("unexpected " + url);
+    }
+  });
+
+  await ctx.rcPollLive();
+  assert.equal(els.get("rc-dot").className, "rc-dot warn");
+  assert.equal(els.get("rc-control-btn").style.display, "");
+  assert.equal(els.get("rc-control-btn").textContent, "Control pid 4242");
+
+  await els.get("rc-control-btn").dispatch("click");
+  await new Promise(r => setTimeout(r, 0));
+  assert.deepEqual(posts, [{ pid: 4242 }]);
+  assert.equal(els.get("rc-dot").className, "rc-dot ok");
+  assert.equal(els.get("rc-control-btn").style.display, "none");
+});
+
+test("rcRefreshGames populates #rc-pid-select and change posts /api/live/select", async () => {
+  const els = new Map();
+  const makeNode = (tag, id = "") => {
+    const handlers = {};
+    const children = [];
+    const node = {
+      tagName: tag.toUpperCase(),
+      id,
+      className: "",
+      textContent: "",
+      value: "",
+      style: {},
+      children,
+      get firstChild() { return children[0] || null; },
+      appendChild(c) { children.push(c); return c; },
+      removeChild(c) {
+        const i = children.indexOf(c);
+        if (i >= 0) children.splice(i, 1);
+        return c;
+      },
+      append(...kids) { for (const k of kids) children.push(k); },
+      setAttribute(k, v) { node[k] = v; },
+      addEventListener(ev, fn) { (handlers[ev] = handlers[ev] || []).push(fn); },
+      dispatch(ev) { for (const fn of handlers[ev] || []) fn({ target: node }); }
+    };
+    if (id) els.set(id, node);
+    return node;
+  };
+  for (const id of ["rc-dot", "rc-conn", "rc-control-btn", "rc-actor-badge", "rc-status", "rc-pid-select"]) {
+    makeNode(id === "rc-pid-select" ? "select" : "span", id);
+  }
+  const selects = [];
+  let targetPid = null;
+  let attachedPid = 1001;
+  const ctx = loadRecolor({
+    document: {
+      getElementById: id => els.get(id) || null,
+      createElement: tag => makeNode(tag),
+      createTextNode: text => ({ textContent: String(text) })
+    },
+    window: {},
+    fetch: async (url, opts) => {
+      if (url === "/api/live/games") {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            target_pid: targetPid,
+            attached_pid: attachedPid,
+            games: [
+              { pid: 1001, user: "hands-on", takeover: false, pipe: "\\\\.\\pipe\\a" },
+              { pid: 2002, user: "", takeover: true, pipe: "\\\\.\\pipe\\b" }
+            ]
+          })
+        };
+      }
+      if (url === "/api/live/select") {
+        const body = JSON.parse(opts.body);
+        selects.push(body);
+        targetPid = body.pid;
+        attachedPid = body.pid || 1001;
+        return { ok: true, status: 200, json: async () => ({ ok: true, target_pid: targetPid }) };
+      }
+      if (url === "/api/live?probe=1") {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ live: true, pid: attachedPid, target_pid: targetPid, map: "HyruleField", warp: { ok: true, why: "" } })
+        };
+      }
+      throw new Error("unexpected " + url);
+    }
+  });
+
+  await ctx.rcPollLive();
+  await ctx.rcRefreshGames();
+  const sel = els.get("rc-pid-select");
+  assert.deepEqual(sel.children.map(o => o.value), ["", "1001", "2002"]);
+  assert.equal(sel.value, "");
+  assert.ok(sel.children[1].textContent.includes("1001") && sel.children[1].textContent.includes("hands-on"));
+  assert.ok(sel.children[2].textContent.includes("2002") && sel.children[2].textContent.includes("takeover"));
+
+  sel.value = "2002";
+  await sel.dispatch("change");
+  await new Promise(r => setTimeout(r, 0));
+  assert.deepEqual(selects, [{ pid: 2002 }]);
+  assert.equal(sel.value, "2002");
+
+  sel.value = "";
+  await sel.dispatch("change");
+  await new Promise(r => setTimeout(r, 0));
+  assert.deepEqual(selects, [{ pid: 2002 }, { pid: null }]);
+  assert.equal(sel.value, "");
+});

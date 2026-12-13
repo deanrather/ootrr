@@ -247,7 +247,7 @@ function labels(F) {
       l2.beginPath(); l2.arc(mp[0], mp[1], 12 * devicePixelRatio, 0, 7); l2.stroke();
     }
   }
-  drawEnemyDots(F, l2); drawGs(F, l2); drawSilver(F, l2); compass(F); drawLink(F);
+  drawEnemyDots(F, l2); drawGs(F, l2); drawSilver(F, l2); if (window.LogicEditor && window.LogicEditor.drawUncovered) window.LogicEditor.drawUncovered(F, l2); compass(F); drawLink(F);
   if (S.ground) { const p = project(F, S.ground); if (p) { l2.strokeStyle = "#ff0"; l2.lineWidth = 2 * devicePixelRatio; l2.beginPath(); l2.moveTo(p[0] - 9, p[1]); l2.lineTo(p[0] + 9, p[1]); l2.moveTo(p[0], p[1] - 9); l2.lineTo(p[0], p[1] + 9); l2.stroke(); } }
 }
 const AXES = [[[1, 0, 0], "+X", "#ff8080"], [[0, 1, 0], "+Y", "#9be38a"], [[0, 0, 1], "+Z", "#80b8ff"]];
@@ -316,6 +316,8 @@ async function openMap(name, view, keep) {
   const seq = ++S.seq, began = performance.now();
   if (S.check && !keep) { const c = typeof P !== "undefined" && P.byName.get(S.check); if (!c || !c.maps.includes(name)) S.check = ""; }
   if (typeof svOnMapChange === "function") svOnMapChange("");
+  if (window.LogicEditor && window.LogicEditor.onMapChange) window.LogicEditor.onMapChange("");
+  if (window.EditorModes && window.EditorModes.onMapChange) window.EditorModes.onMapChange("");
   drop(); S.map = null; S.rows = []; S.shown = []; S.sel = S.hover = -1; S.ground = null; S.failed = []; S.empty = S.loaded = 0; S.loadMs = 0; S.wait = name; S.water = null; S.waterMap = "";
   $("card").style.display = $("none").style.display = "none"; listMaps(); rebuild(); absentShow();
   let m;
@@ -334,6 +336,8 @@ async function openMap(name, view, keep) {
   if (!(S.cutOn && S.flOn && S.fl >= S.lo && S.fl < S.cut)) { S.flOn = false; S.fl = S.lo; }
   cutShow(); rebuild(); showMods(); notes(); absentShow(); modeShow(); changed();
   if (typeof svOnMapChange === "function") svOnMapChange(m.name);
+  if (window.LogicEditor && window.LogicEditor.onMapChange) window.LogicEditor.onMapChange(m.name);
+  if (window.EditorModes && window.EditorModes.onMapChange) window.EditorModes.onMapChange(m.name);
   const mid2 = t => t.tile && m.tiles.length > 1 ? Math.hypot(t.at[0] + 125 - S.t[0], t.at[2] + 125 - S.t[2]) : 0;
   const todo = m.tiles.slice().sort((a, b) => mid2(a) - mid2(b));
   const batch = m.tiles.length > 64 ? 8 : 4;
@@ -905,6 +909,7 @@ async function refreshMapActors(keepHash) {
     }
     rebuild();
     absentShow();
+    if (window.LogicEditor && window.LogicEditor.onMapActorsRefreshed) window.LogicEditor.onMapActorsRefreshed();
     if (keepHash) {
       const idx = S.rows.findIndex(r => r.h === String(keepHash));
       if (idx >= 0) select(idx);
@@ -953,7 +958,7 @@ C.addEventListener("pointermove", e => {
   else { const k = S.mode === "fly" ? 0.003 : 0.006; S.yaw -= dx * k; S.pitch = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, S.pitch - dy * k)); }
   changed();
 });
-C.addEventListener("pointerup", e => { if (drag && drag.far < 4 && drag.b === 0 && !gsClick(...at(e), e.shiftKey) && !svClick(...at(e), e.shiftKey)) click(...at(e), e.shiftKey); drag = null; });
+C.addEventListener("pointerup", e => { if (drag && drag.far < 4 && drag.b === 0 && !gsClick(...at(e), e.shiftKey) && !svClick(...at(e), e.shiftKey) && !(window.LogicEditor && window.LogicEditor.uncoveredClick && window.LogicEditor.uncoveredClick(...at(e)))) click(...at(e), e.shiftKey); drag = null; });
 C.addEventListener("pointercancel", () => { drag = null; });
 C.addEventListener("wheel", e => {
   e.preventDefault(); const k = Math.sign(e.deltaY);
@@ -973,7 +978,7 @@ $("top").addEventListener("click", topDown);
 $("reset").addEventListener("click", () => { if (S.start) { Object.assign(S, S.start); S.t = S.start.t.slice(); modeShow(); changed(); } });
 $("link").addEventListener("click", () => { history.replaceState(null, "", hashText()); copy(location.href, $("link")); });
 $("campos").addEventListener("click", () => copy(two(eye()), $("campos")));
-const typing = e => e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement || document.body.dataset.tab !== "map";
+const typing = e => e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement || Boolean(e.target && e.target.isContentEditable) || document.body.dataset.tab !== "map";
 window.addEventListener("keydown", e => {
   if (typing(e) || e.ctrlKey || e.altKey || e.metaKey) return;
   const k = e.key.toLowerCase(); keys.add(k);
@@ -997,4 +1002,4 @@ async function loadMaps() {
   showFilters(); listMaps(); showMods(); notes(); status(); absentShow(); rebuild();
   return true;
 }
-window.mapview = { S, bench, frame, project, pickActor, pickGround, pickHit, openMap, refreshMapActors, two, labelOf, select, draw, hashText, applyMapHash };
+window.mapview = { S, bench, frame, project, inCut, touch, pickActor, pickGround, pickHit, openMap, refreshMapActors, two, labelOf, select, draw, hashText, applyMapHash };
