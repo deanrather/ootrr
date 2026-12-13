@@ -465,7 +465,7 @@ pub fn medigoron(seed: &crate::settings::seed::SeedFile) -> bool {
 mod tests {
     use super::*;
     use crate::json::Json;
-    use crate::settings::menu::{control, menu_json, problems, RANDOMIZER};
+    use crate::settings::menu::{control, menu_json, problems};
     use crate::settings::{schema, Loaded, Value};
     use crate::slice::support::{plan, Plan};
     use crate::logic_val::Val;
@@ -594,8 +594,8 @@ mod tests {
                 }
             }
         }
-        assert_eq!(homes, vec![RANDOMIZER.to_string()]);
-        assert_eq!(control(SETTING).map(|c| c.page.id), Some("locations"));
+        assert_eq!(homes, vec!["Randomizer".to_string()]);
+        assert_eq!(control(SETTING).map(|c| c.page.id.as_str()), Some("locations"));
         assert!(!schema().settings.iter().any(|s| s.id == "shuffle_tcg_keys"));
     }
 

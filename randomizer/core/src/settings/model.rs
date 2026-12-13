@@ -238,14 +238,29 @@ impl Setting {
         self
     }
 
-    pub fn opt(mut self, id: &str, label: &str, tip: &str) -> Setting {
-        self.choices.push(Choice { id: id.to_string(), label: label.to_string(), tip: tip.to_string(), hidden: false, needs: Vec::new(), why: String::new(), group: String::new(), wire: None, stability: None });
+    fn push_choice(mut self, id: &str, label: &str, tip: &str, hidden: bool) -> Setting {
+        self.choices.push(Choice { id: id.to_string(), label: label.to_string(), tip: tip.to_string(), hidden, needs: Vec::new(), why: String::new(), group: String::new(), wire: None, stability: None });
         self
     }
 
-    pub fn old_opt(mut self, id: &str, label: &str, tip: &str) -> Setting {
-        self.choices.push(Choice { id: id.to_string(), label: label.to_string(), tip: tip.to_string(), hidden: true, needs: Vec::new(), why: String::new(), group: String::new(), wire: None, stability: None });
-        self
+    pub fn opt(self, id: &str, label: &str, tip: &str) -> Setting {
+        self.push_choice(id, label, tip, false)
+    }
+
+    pub fn old_opt(self, id: &str, label: &str, tip: &str) -> Setting {
+        self.push_choice(id, label, tip, true)
+    }
+
+    pub fn key(self, id: &str) -> Setting {
+        self.push_choice(id, "", "", false)
+    }
+
+    pub fn old_key(self, id: &str) -> Setting {
+        self.push_choice(id, "", "", true)
+    }
+
+    pub fn keys(self, ids: &[&str]) -> Setting {
+        ids.iter().fold(self, |s: Setting, id: &&str| s.key(id))
     }
 
     pub fn wire_code(mut self, code: usize) -> Setting {
@@ -270,11 +285,8 @@ impl Setting {
         self
     }
 
-    pub fn opts(mut self, items: &[(&str, &str)]) -> Setting {
-        for (id, label) in items {
-            self.choices.push(Choice { id: id.to_string(), label: label.to_string(), tip: String::new(), hidden: false, needs: Vec::new(), why: String::new(), group: String::new(), wire: None, stability: None });
-        }
-        self
+    pub fn opts(self, items: &[(&str, &str)]) -> Setting {
+        items.iter().fold(self, |s: Setting, (id, label): &(&str, &str)| s.push_choice(id, label, "", false))
     }
 
     pub fn max_by(mut self, id: &str) -> Setting {

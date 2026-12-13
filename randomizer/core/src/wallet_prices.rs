@@ -28,10 +28,7 @@ pub const DEFAULT: Weights = Weights { w: [0, 50, 30, 20], affordable: false };
 
 const TIERS: [Tier; 4] = [Tier::None, Tier::Child, Tier::Adult, Tier::Giant];
 const KIDS: [&str; 4] = ["none", "child", "adult", "giant"];
-const NAMES: [&str; 4] = ["No Wallet", "Child Wallet", "Adult Wallet", "Giant Wallet"];
-const WALLETS: [&str; 4] = ["", "Child", "Adult's", "Giant's"];
 const STEP: i32 = crate::shops::price::STEP;
-const UNTESTED: &str = "Untested in game.";
 const FIXED: [&str; 2] = ["Colossus Great Fairy Reward", "OGC Great Fairy Reward"];
 const FIXED_NEED: &str = " and Progressive_Wallet";
 
@@ -108,17 +105,10 @@ pub fn settings() -> Vec<Setting> {
     let mut out: Vec<Setting> = Vec::new();
     for p in &PLACES {
         for (i, kind) in KIDS.iter().enumerate() {
-            let tip: String = if i == 0 {
-                format!("How often a {} price is free. {UNTESTED}", p.one)
-            } else {
-                format!("How often a {} price needs the {} wallet. {UNTESTED}", p.one, WALLETS[i])
-            };
-            let s: Setting = Setting::number(p.first + i as u16, &id(p, kind), "shuffle", &format!("{} {} Weight", p.label, NAMES[i]), i64::from(DEFAULT.w[i]), 0, 100).tip(&tip);
+            let s: Setting = Setting::number(p.first + i as u16, &id(p, kind), "shuffle", "", i64::from(DEFAULT.w[i]), 0, 100);
             out.push(when(p, s));
         }
-        let s: Setting = Setting::toggle(p.first + 4, &id(p, "affordable"), "shuffle", &format!("{} Affordable Prices", p.label), false)
-            .tip(&format!("Each price is the lowest one its wallet allows: 0, 5, 205 or 505 rupees. {UNTESTED}"))
-            .hide_off();
+        let s: Setting = Setting::toggle(p.first + 4, &id(p, "affordable"), "shuffle", "", false).hide_off();
         out.push(when(p, s));
     }
     out

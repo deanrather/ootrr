@@ -8,8 +8,6 @@ use crate::staging::Out;
 
 pub const SETTING: &str = "winter_hyrule";
 pub const NUM: u16 = 1225;
-pub const LABEL: &str = "Winter Hyrule";
-pub const TIP: &str = "Hyrule Field, Kakariko, the Graveyard and Zora's River turn wintry: icy grass and moss, snowy ground, icy rocks, snowy trees and frozen plants, with snow falling. The snowfall is untested in game.";
 
 pub struct Area {
     pub scene: &'static str,

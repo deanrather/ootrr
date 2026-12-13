@@ -48,9 +48,9 @@ pub const GROUPS: [(&str, &[&str]); 3] = [
 ];
 
 pub fn settings() -> Vec<Setting> {
-    let mut s: Setting = Setting::multi(NUM, SETTING, "shuffle", "Key Item Locations").tip(TIP);
-    for (id, label, tip) in BOXES {
-        s = s.opt(id, label, tip);
+    let mut s: Setting = Setting::multi(NUM, SETTING, "shuffle", "");
+    for (id, _, _) in BOXES {
+        s = s.key(id);
     }
     for (group, ids) in GROUPS {
         for id in ids {
@@ -62,8 +62,6 @@ pub fn settings() -> Vec<Setting> {
     }
     vec![s.all_ticked()]
 }
-
-pub const TIP: &str = "Key Items are the items you may need to beat the game. Another choice can still put one in an unticked place.\n\nMaps, compasses, rupees and Deku Stick and Nut upgrades don't count. Hearts and Skulltula Tokens count only while something needs them.\n\nPlaces that aren't shuffled are greyed out.";
 
 pub type Need = (&'static str, &'static [&'static str]);
 

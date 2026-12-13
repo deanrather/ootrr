@@ -1025,8 +1025,8 @@ test("found === false shows warning banner and Open Settings calls DevTools.swit
   const switchCalls = [];
   const missingPayload = samplePayload({
     found: false,
-    weights_path: "custom/setting_heat_entropy.json",
-    error: "custom/setting_heat_entropy.json not found; switch Data Folder in Settings or save to create it",
+    weights_path: "custom/ui_settings.json",
+    error: "custom/ui_settings.json not found; switch Data Folder in Settings or save to create it",
     settings_count: 0,
     weights: { version: 1, settings: {} }
   });
@@ -1559,10 +1559,10 @@ test("failed 422 load disables Save and blocks swSave POST", async () => {
 });
 
 test("swReload during in-flight load and in-flight save discards stale responses and reloads new folder", async () => {
-  const firstPayload = samplePayload({ weights_path: "/old/setting_heat_entropy.json" });
-  const secondPayload = samplePayload({ weights_path: "/new/setting_heat_entropy.json" });
+  const firstPayload = samplePayload({ weights_path: "/old/ui_settings.json" });
+  const secondPayload = samplePayload({ weights_path: "/new/ui_settings.json" });
   secondPayload.weights.settings.shuffle_pots.options.all.entropy = 45;
-  const thirdPayload = samplePayload({ weights_path: "/third/setting_heat_entropy.json" });
+  const thirdPayload = samplePayload({ weights_path: "/third/ui_settings.json" });
   thirdPayload.weights.settings.shuffle_pots.options.all.entropy = 55;
 
   let getCount = 0;
@@ -1599,7 +1599,7 @@ test("swReload during in-flight load and in-flight save discards stale responses
   resolveSecondGet(secondPayload);
   await Promise.all([openP, reloadDuringLoad]);
 
-  assert.equal(win.ScoreWeights.state.weightsPath, "/new/setting_heat_entropy.json");
+  assert.equal(win.ScoreWeights.state.weightsPath, "/new/ui_settings.json");
   assert.equal(win.ScoreWeights.state.settings.shuffle_pots.options.all.entropy, 45);
   assert.equal(win.ScoreWeights.state.loaded, true);
 
@@ -1609,13 +1609,13 @@ test("swReload during in-flight load and in-flight save discards stale responses
   await win.ScoreWeights.reload();
   assert.equal(win.ScoreWeights.state.reloadQueued, true);
 
-  resolvePost({ ok: true, weights_path: "/new/setting_heat_entropy.json", version: 1, settings_count: 6, weights: firstPayload.weights });
+  resolvePost({ ok: true, weights_path: "/new/ui_settings.json", version: 1, settings_count: 6, weights: firstPayload.weights });
   await new Promise(r => setTimeout(r, 0));
   assert.equal(getCount, 3);
   resolveThirdGet(thirdPayload);
   await saveP;
 
-  assert.equal(win.ScoreWeights.state.weightsPath, "/third/setting_heat_entropy.json");
+  assert.equal(win.ScoreWeights.state.weightsPath, "/third/ui_settings.json");
   assert.equal(win.ScoreWeights.state.settings.shuffle_pots.options.all.entropy, 55);
   assert.equal(win.ScoreWeights.state.loaded, true);
 });

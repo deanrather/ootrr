@@ -244,7 +244,7 @@ fn pickable(s: &Settings, c: &Control, st: &'static Setting) -> Vec<Pickable> {
         Some(v) => v
             .opts
             .iter()
-            .map(|o| Pickable { id: o.ours, label: o.label, live: o.live, offered: o.live && (o.needs.is_empty() || s.flag(o.needs).unwrap_or(false)) })
+            .map(|o| Pickable { id: o.ours.as_str(), label: o.label.as_str(), live: o.live, offered: o.live && (o.needs.is_empty() || s.flag(&o.needs).unwrap_or(false)) })
             .collect(),
         None => st.choices.iter().map(|x| Pickable { id: &x.id, label: &x.label, live: true, offered: true }).collect(),
     }
@@ -253,7 +253,7 @@ fn pickable(s: &Settings, c: &Control, st: &'static Setting) -> Vec<Pickable> {
 fn action(s: &Settings, o: &Open, on: &str) -> Option<String> {
     let c: Control = control(on)?;
     let st: &'static Setting = schema().get(on)?;
-    let name: &str = c.view.map_or(st.label.as_str(), |v| v.label);
+    let name: &str = c.view.map_or(st.label.as_str(), |v| v.label.as_str());
     let at: String = if c.page.id == "experimental" { "this page".to_string() } else { format!("the {} page", c.page.label) };
     let turn_on: String = format!("Turn on {name}, on {at}.");
     if st.kind == K::Toggle {

@@ -21,8 +21,6 @@ pub const KEY_KIND: &str = "SmallKey";
 pub const LOGIC_KEY: &str = "ootrr_key_rings";
 pub const LOGIC_ON: &str = "on";
 
-pub const TIP: &str = "A keyring is one item that gives all of a dungeon's small keys at once. The spots its other keys would have used hold a rupee.\n\nOff - No keyrings.\n\nRandom - A random number of dungeons, picked at random.\n\nCount - The set number of dungeons, picked at random.\n\nSelection - The dungeons you tick.\n\nA ring goes where the Small Keys setting lets that dungeon's keys go. No effect with Small Keys set to Vanilla. The Treasure Chest Game can have a ring when its keys are shuffled: tick it in Selection, set Count to 8, or let Random decide. That ring can be anywhere its keys can. Gerudo Fortress and Ganon's Castle, which has a single key, have no ring. Untested in game.";
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Ring {
     pub id: &'static str,
@@ -85,19 +83,11 @@ impl Opts {
 }
 
 pub fn settings() -> Vec<Setting> {
-    let picks: Vec<(&str, &str)> = all().map(|r| (r.id, r.label)).collect();
+    let picks: Vec<&str> = all().map(|r| r.id).collect();
     vec![
-        Setting::choice(MODE_NUM, MODE, "keys", "Keyrings", "off")
-            .tip(TIP)
-            .opt("off", "Off", "No keyrings.")
-            .opt("random", "Random", "A random number of dungeons, picked at random, have a keyring.")
-            .opt("count", "Count", "The set number of dungeons, picked at random, have a keyring.")
-            .opt("selection", "Selection", "The dungeons you tick have a keyring.")
-            .when_not(SMALL, "vanilla"),
-        Setting::number(COUNT_NUM, COUNT, "keys", "Keyring Dungeon Count", RINGS.len() as i64, 1, all().count() as i64)
-            .tip("How many dungeons have a keyring. The dungeons are picked at random. 8 adds the Treasure Chest Game. Untested in game.")
-            .when(MODE, "count"),
-        Setting::multi(PICK_NUM, PICK, "keys", "Keyring Dungeons").tip("The places that have a keyring. Untested in game.").opts(&picks).when(MODE, "selection"),
+        Setting::choice(MODE_NUM, MODE, "keys", "", "off").keys(&["off", "random", "count", "selection"]).when_not(SMALL, "vanilla"),
+        Setting::number(COUNT_NUM, COUNT, "keys", "", RINGS.len() as i64, 1, all().count() as i64).when(MODE, "count"),
+        Setting::multi(PICK_NUM, PICK, "keys", "").keys(&picks).when(MODE, "selection"),
     ]
 }
 
@@ -718,17 +708,19 @@ mod tests {
 
     #[test]
     fn the_tip_says_the_treasure_chest_game_can_have_a_ring_when_its_keys_are_shuffled() {
-        let lines: Vec<&str> = TIP.split(['.', '\n']).collect();
-        assert!(!TIP.contains("Gerudo Fortress, the Treasure Chest Game and Ganon's Castle"), "{TIP}");
+        let s: &Setting = crate::settings::schema().get(MODE).unwrap();
+        let tip: &str = s.tip.as_str();
+        let lines: Vec<&str> = tip.split(['.', '\n']).collect();
+        assert!(!tip.contains("Gerudo Fortress, the Treasure Chest Game and Ganon's Castle"), "{tip}");
         let game: Vec<&&str> = lines.iter().filter(|l| l.contains("Treasure Chest Game")).collect();
-        assert!(!game.is_empty(), "{TIP}");
+        assert!(!game.is_empty(), "{tip}");
         assert!(game.iter().any(|l| l.contains("shuffled")), "{game:?}");
         assert!(game.iter().all(|l| !l.contains("no ring")), "{game:?}");
         let none: Vec<&&str> = lines.iter().filter(|l| l.contains("no ring") || l.contains("none")).collect();
-        assert!(none.iter().any(|l| l.contains("Gerudo Fortress")), "{TIP}");
-        assert!(none.iter().any(|l| l.contains("Ganon's Castle")), "{TIP}");
-        assert!(TIP.ends_with("Untested in game."), "{TIP}");
-        assert!(!TIP.contains(';') && !TIP.contains('\u{2014}'), "{TIP}");
+        assert!(none.iter().any(|l| l.contains("Gerudo Fortress")), "{tip}");
+        assert!(none.iter().any(|l| l.contains("Ganon's Castle")), "{tip}");
+        assert!(s.stability.as_ref().is_some_and(|m| !m.is_stable()), "{:?}", s.stability);
+        assert!(!tip.contains(';') && !tip.contains('\u{2014}'), "{tip}");
     }
 
     #[test]

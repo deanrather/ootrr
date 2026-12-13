@@ -86,7 +86,7 @@ fn the_groups_hold_each_box_once_and_their_settings_sit_on_the_named_pages() {
         for id in ids {
             let c: &crate::settings::model::Choice = st.choices.iter().find(|c| c.id == *id).unwrap();
             assert_eq!(c.group, group, "{id}");
-            let pages: Vec<&str> = open_row(id).any.iter().flat_map(|a| a.iter()).filter(|n| n.0 != "plant_beans").filter_map(|n| control(n.0)).map(|c| c.page.id).collect();
+            let pages: Vec<&str> = open_row(id).any.iter().flat_map(|a| a.iter()).filter(|n| n.0 != "plant_beans").filter_map(|n| control(n.0)).map(|c| c.page.id.as_str()).collect();
             match group {
                 "Always shuffled" => assert!(pages.is_empty(), "{id}: {pages:?}"),
                 "From the Shuffle and Dungeons pages" => {

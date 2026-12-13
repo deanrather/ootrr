@@ -19,9 +19,6 @@ pub const MODE_NUM: u16 = 613;
 pub const MODE_ENEMIES: &str = "enemies";
 pub const MODE_REGIONAL: &str = "regional";
 pub const LOGIC: &str = "ootrr_enemy_souls";
-pub const TIP: &str = "Each kind of enemy stays away until you find its soul, shuffled into the pool. Rooms that wait for a kill need the soul. If you get stuck, use Return with Navi to escape. Needs Return with Navi on.";
-pub const START_TIP: &str = "Start the game with this many random enemy souls already owned. Those enemies appear right away and leave the shuffled pool. Untested in game.";
-pub const MODE_TIP: &str = "Group enemy souls by enemy family (39 souls) or by dungeon and overworld region (32 souls). Untested in game.";
 pub const NOTE: &str = "Enemy souls: each kind of enemy stays away until its soul is found, and the soul is shuffled into the pool.";
 pub const REGIONAL_NOTE: &str = "Enemy souls (by region): enemies in each dungeon and overworld area stay away until that region's soul is found.";
 pub const NEEDS_NAVI: &str = "shuffle_enemy_souls needs navi_return on, because Return with Navi is the way out of a room whose enemies have no soul yet";
@@ -198,7 +195,7 @@ mod tests {
     fn enemy_souls_is_greyed_out_without_navi_and_sits_on_the_dungeon_page() {
         let x: &crate::settings::Setting = crate::settings::schema().get(SETTING).unwrap();
         assert!(x.deps.iter().any(|d| d.on == crate::qol::NAVI && matches!(&d.cond, crate::settings::Cond::IsNot(_))));
-        assert_eq!(crate::settings::menu::control(SETTING).map(|c| c.page.id), Some("dungeon"));
+        assert_eq!(crate::settings::menu::control(SETTING).map(|c| c.page.id.as_str()), Some("dungeon"));
     }
 
     #[test]
@@ -206,9 +203,9 @@ mod tests {
         assert_eq!(crate::settings::schema().settings.iter().filter(|x| x.num == NUM).count(), 1);
         assert!(crate::settings::list::retired_num(NUM).is_none());
         assert!(!crate::settings::list::retired_id(SETTING));
-        assert!(!TIP.contains("Untested"));
-        assert!(TIP.split_whitespace().count() < 50, "{}", TIP.split_whitespace().count());
-        assert_eq!(crate::settings::schema().get(SETTING).unwrap().tip, TIP);
+        let tip: &str = crate::settings::schema().get(SETTING).unwrap().tip.as_str();
+        assert!(!tip.contains("Untested"));
+        assert!(tip.split_whitespace().count() < 50, "{}", tip.split_whitespace().count());
     }
 
     #[test]
@@ -226,7 +223,7 @@ mod tests {
         assert_eq!(crate::settings::schema().get(START_SETTING).unwrap().num, START_NUM);
         assert_eq!(crate::settings::schema().settings.iter().filter(|x| x.num == START_NUM).count(), 1);
         assert!(crate::settings::list::retired_num(START_NUM).is_none());
-        assert!(START_TIP.split_whitespace().count() < 50);
+        assert!(crate::settings::schema().get(START_SETTING).unwrap().tip.split_whitespace().count() < 50);
         let a: Vec<&'static crate::boss_souls::Boss> = starting_souls("seed-a", 5);
         let b: Vec<&'static crate::boss_souls::Boss> = starting_souls("seed-a", 5);
         assert_eq!(a.len(), 5);

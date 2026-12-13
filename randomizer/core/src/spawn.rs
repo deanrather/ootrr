@@ -24,8 +24,6 @@ use crate::world::{LocId, Placement, World};
 
 pub const SETTING: &str = "random_start_location";
 pub const NUM: u16 = 232;
-pub const LABEL: &str = "Randomize Start Location";
-pub const TIP: &str = "A new save starts at a random place in the overworld instead of Link's house or the Temple of Time, and the logic counts on it. Each age gets its own random place, and Navi's trip home goes there. The age you start as wakes up at his place; the other age's place is only his trip home, and it can always walk back to the Temple of Time.\n\nNeeds Kokiri Forest set to Open and Return with Navi set to Dungeons and overworld.\n\nUntested in game.";
 pub const NOTE: &str = "Randomize Start Location: a new save begins at the rolled place of its age, and Navi's trip home leads to the rolled place of each age. Untested in the game.";
 
 pub const NEEDS_FOREST: &str = "random_start_location is on while open_forest is closed, which cannot go together: the story keeps a child in the forest until the Deku Tree is done. Set Kokiri Forest to Open or turn Randomize Start Location off";

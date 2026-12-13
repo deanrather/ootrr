@@ -229,14 +229,10 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
 pub fn settings() -> Vec<crate::settings::Setting> {
     use crate::settings::Setting;
     vec![
-        Setting::toggle(night_skulls::SUNS_NUM, night_skulls::SUNS, "world", "Night Gold Skulltulas expect Sun's Song", false)
-            .tip("The logic won't expect night-only Gold Skulltulas until you have the Sun's Song."),
-        Setting::toggle(scarecrow::NUM, scarecrow::SETTING, "world", "Free Scarecrow's Song", false)
-            .tip("Start with Scarecrow's Song. Take out the Ocarina at a scarecrow spot and Pierre appears."),
-        Setting::toggle(tower_escape::NUM, tower_escape::SETTING, "goal", "Skip the tower escape", false)
-            .tip("Skip the escape down Ganon's Tower and go straight to the Ganon fight. The Longshot isn't needed to finish."),
-        Setting::toggle(low_health::NUM, low_health::SETTING, "world", "Disable low-health warnings", false)
-            .tip("Turn off the low-health beep, the flashing hearts and Link's tired look."),
+        Setting::toggle(night_skulls::SUNS_NUM, night_skulls::SUNS, "world", "", false),
+        Setting::toggle(scarecrow::NUM, scarecrow::SETTING, "world", "", false),
+        Setting::toggle(tower_escape::NUM, tower_escape::SETTING, "goal", "", false),
+        Setting::toggle(low_health::NUM, low_health::SETTING, "world", "", false),
     ]
 }
 

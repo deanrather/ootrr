@@ -88,28 +88,8 @@ pub(crate) fn with_deals(s: Setting) -> Setting {
 
 pub fn settings() -> Vec<Setting> {
     vec![
-        Setting::choice(58, SETTING, "shuffle", "Shopsanity", "off")
-            .tip("Whether the shelves of the eight shelf shops sell shuffled goods or random items, like shopsanity in the N64 randomizer. A slot that sells a random item is a special deal. The Happy Mask Shop gets no special deals. Shop goods keep their own price wherever they go (a tunic costs 600), and a child can buy a tunic. Prices above 200 rupees need a bigger wallet in the logic. Experimental, none of these edits are tested in the game yet except one Kokiri Shop deal.")
-            .opt("off", "Off", "Every shop sells its usual goods.")
-            .opt("shuffle", "0 Items", "The usual shop goods move between the shops and keep their prices: left side goods go to the same shelf position in another shop, right side goods to any right side shelf. Nothing new is sold.")
-            .opt("deals_1", "1 Item", "One right side shelf in each shop is a special deal that sells a random item once, its goods join the item pool. The other right side shelves sell right side goods from any shop, the left side sells left side goods shuffled by shelf position.")
-            .opt("deals_2", "2 Items", "Two right side shelves in each shop are special deals, their goods join the item pool. The other right side shelves sell right side goods from any shop, the left side sells left side goods shuffled by shelf position.")
-            .opt("deals_3", "3 Items", "Three right side shelves in each shop are special deals, their goods join the item pool. The other right side shelves sell right side goods from any shop, the left side sells left side goods shuffled by shelf position.")
-            .opt("deals_4", "4 Items", "The four right side shelves of each shop are special deals and their goods join the item pool. The left side sells the left side goods of every shop, each shuffled with the same shelf position elsewhere (Left Side Bottom Left with Left Side Bottom Left).")
-            .opt("random", "Random", "Each shop gets 0 to 8 special deals (the Bombchu Shop at most 7), the Kokiri Shop at least one. Untested in game.")
-            .opt("deals_5", "5 Items", "Five shelves in each shop are special deals. Some refills (bugs, fish, blue fire, potions) may not be sold in any shop. Untested in game.")
-            .opt("deals_6", "6 Items", "Six shelves in each shop are special deals. Some refills (bugs, fish, blue fire, potions) may not be sold in any shop. Untested in game.")
-            .opt("deals_7", "7 Items", "Seven shelves in each shop are special deals. Some refills (bugs, fish, blue fire, potions) may not be sold in any shop. Untested in game.")
-            .opt("deals_8", "8 Items", "Every shelf is a special deal, except one shelf in the Bombchu Shop that sells Bombchus. Some refills (bugs, fish, blue fire, potions) are not sold in any shop. Untested in game."),
-        with_deals(
-            Setting::choice(95, PRICES, "shuffle", "Shopsanity Prices", "cheap")
-                .tip("The price range of special deals. The remake's wallets hold 200, 500 and 1000 rupees. Prices lean to the middle of the range, in steps of 5 rupees. Kokiri Shop deals never cost more than 200, so the Kokiri Sword and other early items stay in reach. Shop goods always keep their own price.")
-                .opt("affordable", "Affordable", "Every special deal costs 10 rupees.")
-                .opt("cheap", "Cheap", "0 to 95 rupees, no wallet upgrade needed.")
-                .opt("adult", "Adult Wallet", "10 to 500 rupees, the logic asks for the Adult's Wallet above 200.")
-                .opt("giant", "Giant's Wallet", "10 to 995 rupees, the logic asks for the Giant's Wallet above 500.")
-                .opt("wallet", "Set By Wallet", "Each deal gets a wallet by the weights set under it. Untested in game."),
-        ),
+        Setting::choice(58, SETTING, "shuffle", "", "off").keys(&["off", "shuffle", "deals_1", "deals_2", "deals_3", "deals_4", "random", "deals_5", "deals_6", "deals_7", "deals_8"]),
+        with_deals(Setting::choice(95, PRICES, "shuffle", "", "cheap").keys(&["affordable", "cheap", "adult", "giant", "wallet"])),
     ]
 }
 

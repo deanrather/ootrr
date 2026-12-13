@@ -143,12 +143,8 @@ pub fn exps() -> Vec<Edit> {
 // Setting number 103 is a placeholder until the maintainer gives this branch a range.
 pub fn settings() -> Vec<crate::settings::Setting> {
     vec![
-        crate::settings::Setting::number(103, LACS_REWARDS, "keys", "Rewards for the Light Arrows Cutscene", 9, 1, 9)
-            .tip("How many Stones and Medallions start the Light Arrows Cutscene.")
-            .when("shuffle_ganon_bosskey", crate::lacs_key::VALUE),
-        crate::settings::Setting::number(LACS_MEDALLIONS_NUM, LACS_MEDALLIONS, "keys", "Medallions for the Light Arrows Cutscene", 6, 1, 6)
-            .tip("How many Medallions start the Light Arrows Cutscene.")
-            .when("shuffle_ganon_bosskey", LACS_MEDALLIONS_VALUE),
+        crate::settings::Setting::number(103, LACS_REWARDS, "keys", "", 9, 1, 9).when("shuffle_ganon_bosskey", crate::lacs_key::VALUE),
+        crate::settings::Setting::number(LACS_MEDALLIONS_NUM, LACS_MEDALLIONS, "keys", "", 6, 1, 6).when("shuffle_ganon_bosskey", LACS_MEDALLIONS_VALUE),
     ]
 }
 

@@ -63,9 +63,9 @@
     ui_manager: {
       reads: [
         "Compiled ", { code: "ootrr_core" }, " settings schema & menu, ",
-        { code: "<data>/setting_heat_entropy.json" }
+        { code: "<data>/ui_settings.json" }
       ],
-      writes: [{ code: "<data>/setting_heat_entropy.json" }]
+      writes: [{ code: "<data>/ui_settings.json" }]
     }
   };
 

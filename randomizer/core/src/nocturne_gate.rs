@@ -10,10 +10,7 @@ pub const MEDALS: [&str; 3] = ["IsGet.Item_Medal_Forest", "IsGet.Item_Medal_Fire
 pub const NOTE: &str = "Nocturne Trigger, Classic: Kakariko burns and Sheik teaches the Nocturne of Shadow once adult Link holds the Forest, Fire and Water Medallions (SageOfShadow_Kakariko_Burning is rewritten to the three medallions).";
 
 pub fn settings() -> Vec<Setting> {
-    vec![Setting::choice(137, SETTING, "goal", "Nocturne Trigger", VANILLA)
-        .tip("What makes Kakariko burn and Sheik teach the Nocturne of Shadow.")
-        .opt(VANILLA, "Vanilla", "Clear the Forest, Fire and Water Temples.")
-        .opt(CLASSIC, "Classic", "Hold the Forest, Fire and Water Medallions.")]
+    vec![Setting::choice(137, SETTING, "goal", "", VANILLA).keys(&[VANILLA, CLASSIC])]
 }
 
 pub fn read(s: &Settings, bad: &mut Vec<String>) -> bool {

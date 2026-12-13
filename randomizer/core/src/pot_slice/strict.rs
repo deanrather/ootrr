@@ -53,9 +53,7 @@ const AREAS: [(&[&str], &str); 18] = [
 ];
 
 pub fn settings() -> Vec<Setting> {
-    vec![Setting::toggle(NUM, SETTING, "shuffle", "Temporary Logic Fix", false).tip(
-        "It's not the logic we want, but it should allow for more seeds to be beatable with these settings on until we have the proper time to configure the logic.",
-    )]
+    vec![Setting::toggle(NUM, SETTING, "shuffle", "", false)]
 }
 
 pub fn read(s: &Settings, bad: &mut Vec<String>) -> bool {

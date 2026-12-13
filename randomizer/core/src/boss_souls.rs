@@ -18,15 +18,10 @@ pub const GANON_SETTING: &str = "shuffle_ganon_soul";
 pub const GANON_NUM: u16 = 606;
 pub const GANON_FLAG: &str = "Ootrr_BossSoul_Ganon";
 pub const KIND: &str = "BossSoul";
-pub const TIP: &str = "Each dungeon boss stays away until you find its soul. If you get stuck in an empty boss room, use Return with Navi to escape. Needs Return with Navi on. Ganondorf's soul is its own setting.";
-pub const GANON_TIP: &str = "Ganondorf stays away until you find his soul, shuffled into the pool. Navi names it with the other things his boss door wants. Works with or without the dungeon boss souls.";
 pub const NOTE: &str = "Boss souls: Queen Gohma, King Dodongo, Barinade, Phantom Ganon, Volvagia, Morpha, Bongo Bongo and Twinrova each have a soul item, shuffled into the pool in place of junk items. A soul sets its saved flag where it is found and names the boss. Each boss room creates its boss only when that flag is set, and its intro and door trap only then. The logic wants the soul for every boss. Souls are never put in pots, crates, rocks, grass or beehives, where they could be lost.";
 pub const GANON_NOTE: &str = "Ganondorf's soul: his boss door at the top of the tower opens only with his soul, and Navi names it among the things the door still wants. Behind the door, his room creates him and locks its stairs door only with the soul, and the door runs his intro only with it. The logic wants the soul for Ganon.";
 pub const NEEDS_NAVI: &str = "shuffle_boss_souls needs navi_return on, because Return with Navi is the way out of a boss room whose boss has no soul yet";
-pub const CHOICES: [(&str, &str, &str); 2] = [
-    ("off", "Off", "Every dungeon boss is there as usual."),
-    ("dungeons", "Dungeon bosses", "The eight dungeon bosses each need their soul."),
-];
+pub const CHOICES: [&str; 2] = ["off", "dungeons"];
 
 /// Which souls a seed has. The dungeon bosses' souls (shuffle_boss_souls) and Ganondorf's
 /// (shuffle_ganon_soul) are two settings, so Ganon's can go without the dungeon bosses'.
@@ -423,8 +418,8 @@ mod tests {
         let sch: &crate::settings::Schema = crate::settings::schema();
         let me: &crate::settings::Setting = sch.settings.iter().find(|x| x.id == SETTING).unwrap();
         let ids: Vec<&str> = me.choices.iter().map(|c| c.id.as_str()).collect();
-        assert_eq!(ids, CHOICES.iter().map(|c| c.0).collect::<Vec<&str>>());
-        assert!(CHOICES.iter().all(|c| Mode::of(c.0).is_some_and(|m| !m.ganon())));
+        assert_eq!(ids, CHOICES.to_vec());
+        assert!(CHOICES.iter().all(|c| Mode::of(c).is_some_and(|m| !m.ganon())));
     }
 
     #[test]
@@ -443,8 +438,11 @@ mod tests {
 
     #[test]
     fn the_tooltips_are_short() {
-        assert!(TIP.split_whitespace().count() <= 50, "{}", TIP.split_whitespace().count());
-        assert!(GANON_TIP.split_whitespace().count() <= 50, "{}", GANON_TIP.split_whitespace().count());
-        assert!(CHOICES.iter().all(|c| c.2.split_whitespace().count() <= 20));
+        let sch: &crate::settings::Schema = crate::settings::schema();
+        for id in [SETTING, GANON_SETTING] {
+            let tip: &str = sch.get(id).unwrap().tip.as_str();
+            assert!(tip.split_whitespace().count() <= 50, "{id}: {}", tip.split_whitespace().count());
+        }
+        assert!(sch.get(SETTING).unwrap().choices.iter().all(|c| c.tip.split_whitespace().count() <= 20));
     }
 }
