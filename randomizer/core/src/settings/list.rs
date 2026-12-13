@@ -270,7 +270,7 @@ fn difficulty() -> Vec<Setting> {
         Setting::toggle(d::SPAWN_COMBO_NUM, d::SPAWN_COMBO, "difficulty", "Spawn enemies (sticks + D-pad)", false)
             .tip("Hold both sticks in and press D-pad Down to spawn a random enemy, or Up for the same kind again."),
         Setting::toggle(d::VOLVAGIA_NUM, d::VOLVAGIA, "difficulty", "Volvagia roams Hyrule Field (Functional WIP)", false)
-            .tip("As an adult, Volvagia flies around Hyrule Field and breathes fire at you. Work in progress."),
+            .tip("As an adult, Volvagia flies over Hyrule Field and breathes fire at you. Beat her in the field for a purple rupee as she dives underground, returning when the area reloads. The Fire Temple battle is unchanged. Experimental, untested in the game."),
         Setting::toggle(d::MEGA_LIKE_NUM, d::MEGA_LIKE, "difficulty", "Shield-eating mega Like Likes", false)
             .tip("Three giant Like Likes in Kokiri Forest eat your shield. A swallow deals no damage."),
         Setting::toggle(d::FUSES_NUM, d::FUSES, "difficulty", "Random fuses", false)

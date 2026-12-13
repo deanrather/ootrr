@@ -20,6 +20,7 @@ pub mod skull_kid;
 pub mod stalchild;
 pub mod tektites;
 pub mod volvagia;
+pub mod volvagia_die;
 pub mod wallmaster;
 
 use crate::byml::Node;
@@ -59,6 +60,7 @@ pub fn sources() -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     out.extend(gerudo::sources());
     out.extend(darklink::sources());
+    out.extend(volvagia::sources(&volvagia::SHAPE));
     for (base, _) in knuckles::PAIRS {
         out.push(pack::pack_of(base));
     }
@@ -200,5 +202,33 @@ mod tests {
         assert_eq!(origin(gerudo::CLASS), gerudo::BASE);
         assert_eq!(shape(gerudo::CLASS), Some(gerudo::shape()));
         assert_eq!(shape("Enemy_Wolfos"), None);
+    }
+
+    #[test]
+    fn no_custom_enemy_reads_an_environment_variable_outside_tests() {
+        use std::fs;
+        use std::path::{Path as P, PathBuf as PB};
+
+        fn walk(dir: &P, out: &mut Vec<PB>) {
+            for e in fs::read_dir(dir).unwrap() {
+                let p: PB = e.unwrap().path();
+                if p.is_dir() {
+                    walk(&p, out);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    out.push(p);
+                }
+            }
+        }
+
+        let dir: PB = P::new(env!("CARGO_MANIFEST_DIR")).join("src/custom_enemies");
+        let mut files: Vec<PB> = Vec::new();
+        walk(&dir, &mut files);
+        assert!(files.len() >= 20, "{}", files.len());
+        let needle: String = ["env", "::var"].concat();
+        for f in &files {
+            let text: String = fs::read_to_string(f).unwrap();
+            let shipped: &str = text.split("#[cfg(test)]").next().unwrap();
+            assert!(!shipped.contains(&needle), "{} reads an environment variable outside its tests", f.display());
+        }
     }
 }
