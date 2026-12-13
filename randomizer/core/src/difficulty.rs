@@ -228,7 +228,7 @@ impl Opts {
             out.push(hurt::note(self.hurt));
         }
         if self.speed != NORMAL {
-            out.push(format!("Enemies are set to move and attack {} times as fast. Experimental: most enemies ignore it, and in our tests only Lizalfos clearly sped up.", times(self.speed)));
+            out.push(format!("Enemies with speed or attack timing files move and attack {} times as fast. Bosses, minibosses and animation-driven enemies keep their usual speed.", times(self.speed)));
         }
         if self.regen {
             out.push("Enemies and bosses you leave alone heal. About 15 seconds after the last hit they get back one point of health every 5 seconds, up to their usual health.".to_string());
@@ -403,6 +403,10 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
 
 }
 
+fn is_speed_boss(s: &str) -> bool {
+    s.starts_with("Enemy_DungeonBoss_") || s.starts_with("Enemy_MiddleBoss_") || s.contains("BattleManager") || s.contains("KotakeKoume")
+}
+
 fn edit_entry(e: &Entry, o: &Opts) -> Res<Option<Vec<u8>>> {
     let n: &str = &e.name;
     if o.minions && n == minions::DODONGO_PARAM {
@@ -433,12 +437,12 @@ fn edit_entry(e: &Entry, o: &Opts) -> Res<Option<Vec<u8>>> {
     if o.speed != NORMAL
         && let Some(s) = stats::stem(n, stats::MOVE_DIR, stats::MOVE_EXT)
     {
-        return if stats::is_enemy(s) { stats::movement(&e.data, o.speed) } else { Ok(None) };
+        return if stats::is_enemy(s) && !is_speed_boss(s) { stats::movement(&e.data, o.speed) } else { Ok(None) };
     }
     if o.speed != NORMAL
         && let Some(s) = stats::stem(n, stats::PACE_DIR, stats::PACE_EXT)
     {
-        return if stats::is_enemy(s) { stats::pace(&e.data, o.speed) } else { Ok(None) };
+        return if stats::is_enemy(s) && !is_speed_boss(s) { stats::pace(&e.data, o.speed) } else { Ok(None) };
     }
     if n.starts_with(drops::DIR) {
         return drops::edit(&e.data, drops::for_table(n, o.cut()));
@@ -1129,6 +1133,41 @@ mod tests {
         assert_eq!(max_life(&out, hero), Some(Node::I32(12)));
     }
 
+    #[test]
+    fn boss_and_miniboss_speeds_are_left_alone() {
+        let foe_m: &str = "BSA/MovementParam/Enemy_Stalfos.game__bsa__MovementParam.bgyml";
+        let boss_m: &str = "BSA/MovementParam/Enemy_DungeonBoss_Gohma.game__bsa__MovementParam.bgyml";
+        let mini_m: &str = "BSA/MovementParam/Enemy_MiddleBoss_DarkLink.game__bsa__MovementParam.bgyml";
+        let twin_m: &str = "BSA/MovementParam/Enemy_KotakeKoumeBattleManager.game__bsa__MovementParam.bgyml";
+        let boss_p: &str = "GameBalance/AttackInterval/Enemy_DungeonBoss_Ganon.game__gamebalance__AttackInterval.bgyml";
+        let mini_p: &str = "GameBalance/AttackInterval/Enemy_MiddleBoss_DarkLink_Berserk.game__gamebalance__AttackInterval.bgyml";
+        let es: Vec<Entry> = vec![
+            entry(foe_m, vec![("RunSpeed", Node::F32(6.0))]),
+            entry(boss_m, vec![("RunSpeed", Node::F32(6.0))]),
+            entry(mini_m, vec![("RunSpeed", Node::F32(6.0))]),
+            entry(twin_m, vec![("RunSpeed", Node::F32(6.0))]),
+            entry(boss_p, vec![("LongIntervalMax", Node::F32(240.0))]),
+            entry(mini_p, vec![("LongIntervalMax", Node::F32(240.0))]),
+        ];
+        let raw: Vec<u8> = sarc::write(&es).unwrap();
+        let out: Vec<Entry> = sarc::parse(&edit_pack(&raw, &Opts { speed: 200, ..Opts::default() }).unwrap().unwrap()).unwrap();
+        let f32_of = |list: &[Entry], name: &str, key: &str| -> Option<f32> {
+            match Byml::parse(&sarc::get(list, name)?.data).ok()?.root.get(key) {
+                Some(Node::F32(v)) => Some(*v),
+                _ => None,
+            }
+        };
+        assert_eq!(f32_of(&out, foe_m, "RunSpeed"), Some(12.0));
+        for untouched in [boss_m, mini_m, twin_m] {
+            assert_eq!(f32_of(&out, untouched, "RunSpeed"), Some(6.0), "{untouched}");
+        }
+        for untouched in [boss_p, mini_p] {
+            assert_eq!(f32_of(&out, untouched, "LongIntervalMax"), Some(240.0), "{untouched}");
+        }
+        let boss_only: Vec<u8> = sarc::write(&es[1..]).unwrap();
+        assert!(edit_pack(&boss_only, &Opts { speed: 200, ..Opts::default() }).unwrap().is_none());
+    }
+
     fn up(y: &Byml) -> Option<&str> {
         y.root.get("$parent")?.as_str()?.rsplit('/').next()?.strip_suffix(".game__attention__ClientParam.gyml")
     }
@@ -1354,6 +1393,77 @@ mod tests {
         assert_eq!(grabber(&mut rf, &half, "Pack/Actor/Enemy_DeadHand_Hand.pack.zs", "Enemy_DeadHand_Hand"), Some(Node::I32(1)));
         let stacked: Vec<Out> = stage(&mut rf, &Opts { damage: 200, hurt: hurt::Hurt::Double, ..Opts::default() }, &none, "seed").unwrap();
         assert_eq!(grabber(&mut rf, &stacked, "Pack/Actor/Enemy_ReDead.pack.zs", "Enemy_ReDead"), Some(Node::I32(8)));
+    }
+
+    #[test]
+    fn the_game_files_scale_enemy_speed() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let stalfos: &str = "Pack/Actor/Enemy_Stalfos.pack.zs";
+        let stalfos_mov: &str = "BSA/MovementParam/Enemy_Stalfos.game__bsa__MovementParam.bgyml";
+        let stalfos_pace: &str = "GameBalance/AttackInterval/Enemy_Stalfos.game__gamebalance__AttackInterval.bgyml";
+        let default_pace: &str = "GameBalance/AttackInterval/Default.game__gamebalance__AttackInterval.bgyml";
+        let stalfos_was: Vec<Entry> = sarc::parse(&rf.read_zs(stalfos).unwrap()).unwrap();
+        let mov_was: Byml = Byml::parse(&sarc::get(&stalfos_was, stalfos_mov).unwrap().data).unwrap();
+        let pace_was: Byml = Byml::parse(&sarc::get(&stalfos_was, stalfos_pace).unwrap().data).unwrap();
+        let def_was: Vec<u8> = sarc::get(&stalfos_was, default_pace).unwrap().data.clone();
+        let Some(Node::F32(run_was)) = mov_was.root.get("RunSpeed") else { panic!() };
+        let Some(Node::F32(rot_was)) = mov_was.root.get("DashRotateSpeed") else { panic!() };
+        let Node::Map(pace_map_was) = &pace_was.root else { panic!() };
+        let excluded: [&str; 7] = [
+            "Pack/Actor/Enemy_DungeonBoss_Gohma.pack.zs",
+            "Pack/Actor/Enemy_DungeonBoss_Ganon.pack.zs",
+            "Pack/Actor/Enemy_DungeonBoss_Ganondorf.pack.zs",
+            "Pack/Actor/Enemy_DungeonBoss_PhantomGanon.pack.zs",
+            "Pack/Actor/Enemy_DungeonBoss_Twinrova.pack.zs",
+            "Pack/Actor/Enemy_MiddleBoss_DarkLink.pack.zs",
+            "Pack/Actor/Enemy_MiddleBoss_FlareDancer.pack.zs",
+        ];
+        for pct in [200_i64, 75_i64] {
+            let f: f32 = pct as f32 / 100.0;
+            let o: Opts = Opts { speed: pct, ..Opts::default() };
+            let outs: Vec<Out> = stage(&mut rf, &o, &none, "seed").unwrap();
+            assert!(!outs.is_empty());
+            for x in &outs {
+                assert_eq!(x.new, x.old, "{} changed size at speed {pct}", x.path);
+            }
+            let out_stalfos: &Out = outs.iter().find(|x| x.path == stalfos).unwrap();
+            let stalfos_now: Vec<Entry> = sarc::parse(&rf.zs.decompress(&out_stalfos.z).unwrap()).unwrap();
+            let mov_now: Byml = Byml::parse(&sarc::get(&stalfos_now, stalfos_mov).unwrap().data).unwrap();
+            let pace_now: Byml = Byml::parse(&sarc::get(&stalfos_now, stalfos_pace).unwrap().data).unwrap();
+            assert_eq!(mov_now.root.get("RunSpeed"), Some(&Node::F32(*run_was * f)), "speed {pct}");
+            assert_eq!(mov_now.root.get("DashRotateSpeed"), Some(&Node::F32(*rot_was)), "speed {pct}");
+            let mut intervals: usize = 0;
+            for (k, v) in pace_map_was {
+                if k.contains("Interval")
+                    && let Node::F32(base) = v
+                {
+                    assert_eq!(pace_now.root.get(k.as_str()), Some(&Node::F32(*base / f)), "{k} at speed {pct}");
+                    intervals += 1;
+                }
+            }
+            assert!(intervals > 0);
+            assert_eq!(sarc::get(&stalfos_now, default_pace).unwrap().data, def_was, "speed {pct}");
+            for p in excluded {
+                assert!(!outs.iter().any(|x| x.path == p), "{p} staged at speed {pct}");
+            }
+            for x in outs.iter().filter(|x| x.path.ends_with(".pack.zs")) {
+                let was: Vec<Entry> = sarc::parse(&rf.read_zs(&x.path).unwrap()).unwrap();
+                let now: Vec<Entry> = sarc::parse(&rf.zs.decompress(&x.z).unwrap()).unwrap();
+                for e in &now {
+                    let boss_mov: bool = stats::stem(&e.name, stats::MOVE_DIR, stats::MOVE_EXT).is_some_and(is_speed_boss);
+                    let boss_pace: bool = stats::stem(&e.name, stats::PACE_DIR, stats::PACE_EXT).is_some_and(is_speed_boss);
+                    if boss_mov || boss_pace {
+                        assert_eq!(e.data, sarc::get(&was, &e.name).unwrap().data, "{} in {} changed at speed {pct}", e.name, x.path);
+                    }
+                }
+            }
+        }
+        assert_eq!(Opts { speed: 200, ..Opts::default() }.notes(), vec!["Enemies with speed or attack timing files move and attack 2 times as fast. Bosses, minibosses and animation-driven enemies keep their usual speed."]);
+        assert!(Opts { speed: 75, ..Opts::default() }.notes()[0].contains("0.75 times"));
     }
 
     #[test]
