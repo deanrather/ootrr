@@ -9022,7 +9022,7 @@
     },
     "scale": null,
     "needs": {
-      "clear_radius": 2.5,
+      "clear_radius": 0.857,
       "headroom": 3.836
     },
     "enters_voids": null,
@@ -9112,7 +9112,7 @@
     },
     "scale": null,
     "needs": {
-      "clear_radius": 2.5,
+      "clear_radius": 1.0,
       "headroom": 4.0
     },
     "enters_voids": null,

@@ -412,7 +412,7 @@ fn extra_kind_remap(kind: &str) -> &str {
 }
 
 fn extra_miniboss_allowed(extra_pct: i64, p: &Placement) -> bool {
-    extra_pct >= EXTRA_MINIBOSS_PCT && p.age != Age::Child && p.map != "InsideTheDekuTree"
+    extra_pct >= EXTRA_MINIBOSS_PCT && p.age == Age::Adult && p.map != "InsideTheDekuTree"
 }
 
 struct Near<'a> {
@@ -556,7 +556,8 @@ pub fn extras_with(seed: &str, mix: Mix, extra_pct: i64, d: &Data, groups: Optio
         let mut kind: &str = if p.always { p.kind.as_str() } else { extra_kind_remap(p.kind.as_str()) };
         let mb_ok: bool = p.always || extra_miniboss_allowed(extra_pct, p);
         let mut r: Rng = Rng::from_text(&format!("enemy-extra|{seed}|{}", p.id));
-        if mix.on() && p.can_be_swapped {
+        let swappable: bool = mix.on() && p.can_be_swapped;
+        if swappable {
             let ok: Vec<&Kind> = bag
                 .iter()
                 .copied()
@@ -567,7 +568,6 @@ pub fn extras_with(seed: &str, mix: Mix, extra_pct: i64, d: &Data, groups: Optio
             if total > 0 {
                 kind = ok[mx::at(&ws, r.below(total))].id.as_str();
             }
-            caps.put(p.map.as_str(), p.room, p.age, kind);
         }
         if !p.always {
             let Some(k) = d.kind(kind) else {
@@ -576,6 +576,9 @@ pub fn extras_with(seed: &str, mix: Mix, extra_pct: i64, d: &Data, groups: Optio
             if !k.can_be_randomly_placed || (!mb_ok && k.is_miniboss()) {
                 continue;
             }
+        }
+        if swappable {
+            caps.put(p.map.as_str(), p.room, p.age, kind);
         }
         out.push(Add { id: p.id.clone(), map: p.map.clone(), age: p.age, room: p.room, kind: kind.to_string(), pos: [p.pos[0], d.lifted_on(kind, p), p.pos[2]], rot_y: p.rot_y, scale: p.scale, behavior: p.behavior.clone() });
     }
