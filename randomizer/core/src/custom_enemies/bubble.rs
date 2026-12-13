@@ -40,7 +40,8 @@ const GREEN_BIG_ACTION_AIN: &str = "Work/AI/Root/Enemy/Enemy_C_BubbleGreenBig.ac
 const AS_QUERY: &str = "QueryASIsPlayingSame";
 const STR_KIND: usize = 3;
 const DISCOVER_RANGE: f32 = 12.0;
-const SUB_DISCOVER_RANGE: f32 = 30.0;
+const SUB_DISCOVER_RANGE: f32 = 18.0;
+const TRACK_RANGE: f32 = 20.0;
 const INTUITION_RANGE: f32 = 4.0;
 const FULL_ANGLE: f32 = 180.0;
 const VERT_CLOSE_MIN: f32 = -15.0;
@@ -48,6 +49,9 @@ const VERT_MIN: f32 = -20.0;
 const GROUND_RAY_LEN: f32 = 30.0;
 const APPROACH_DIST: f32 = 12.0;
 const FLOAT_HEIGHT: f32 = 1.0;
+const CHANCE_TIME: f32 = 60.0;
+const ESCAPE_TIME: f32 = 60.0;
+const TOO_FAR_DIST: f32 = 28.0;
 const WANDER_VERB: i64 = 696_969_026;
 const BATTLE_VERB: i64 = 860_217_336;
 const BLUE_WANDER_ASC: &str = "Game/BSA/ActionSeqContainer/Enemy_Bubble_Blue_Wander.game__bsa__ActionSeqContainer.bgyml";
@@ -64,6 +68,10 @@ const AS_PLAY: &str = "ExecuteASPlay";
 const STOP_PLAY_AS: &str = "Common.ExecuteStopAndPlayAS.module";
 const ONE_SHOT_AS: &str = "OneShotASPlay";
 const AS_CMD: &str = "ASCommand";
+const PHYSICS_REF: &str = "PhysicsRef";
+const SRC_PHYSICS: &str = "Component/Physics/Enemy_Bubble_Green_Big.engine__component__PhysicsParam.bgyml";
+const SRC_CTRL_SET: &str = "Phive/ControllerSetParam/Enemy_Bubble_Green_Big.phive__ControllerSetParam.bgyml";
+const SRC_BLUE_CCT: &str = "Phive/CharacterControllerParam/Enemy_Bubble.phive__CharacterControllerParam.bgyml";
 
 pub fn base_of(g: &str) -> Option<&'static str> {
     PAIRS.iter().find(|p| p.1 == g).map(|p| p.0)
@@ -105,11 +113,24 @@ fn bsa_file(name: &str) -> String {
     format!("Component/BSAParam/{name}.game__component__BSAParam.bgyml")
 }
 
+fn phys_file(name: &str) -> String {
+    format!("Component/Physics/{name}.engine__component__PhysicsParam.bgyml")
+}
+
+fn ctrl_file(name: &str) -> String {
+    format!("Phive/ControllerSetParam/{name}.phive__ControllerSetParam.bgyml")
+}
+
+fn cct_file(name: &str) -> String {
+    format!("Phive/CharacterControllerParam/{name}.phive__CharacterControllerParam.bgyml")
+}
+
 fn patch_sight(sight: &mut Nd, range: f32) {
     sight.set("DiscoverAngle", Nd::F32(FULL_ANGLE));
     sight.set("DiscoverHorizontalRange", Nd::F32(range));
     sight.set("DiscoverVerticalCloseRangeMin", Nd::F32(VERT_CLOSE_MIN));
     sight.set("DiscoverVerticalRangeMin", Nd::F32(VERT_MIN));
+    sight.set("TrackHorizontalRange", Nd::F32(TRACK_RANGE));
 }
 
 fn patch_perc(raw: &[u8]) -> Res<Vec<u8>> {
@@ -160,6 +181,7 @@ fn patch_bubble_param(raw: &[u8]) -> Res<Vec<u8>> {
     by.root.set("$parent", Nd::Str(pk::work(SRC_BASE_BUBBLE)));
     by.root.set("FloatHeight", Nd::F32(FLOAT_HEIGHT));
     by.root.set("WanderApproachDistance", Nd::F32(APPROACH_DIST));
+    by.root.set("EscapeTime", Nd::F32(ESCAPE_TIME));
     by.write()
 }
 
@@ -170,6 +192,7 @@ fn patch_common(raw: &[u8]) -> Res<Vec<u8>> {
     }
     by.root.set("IsDirectionAngleAttackDirection", Nd::Bool(false));
     by.root.set("IsEnableOutRoomHomePos", Nd::Bool(true));
+    by.root.set("ReturnToHomeTooFarDistance", Nd::F32(TOO_FAR_DIST));
     by.write()
 }
 
@@ -229,6 +252,8 @@ fn patch_repelled_mod(raw: &[u8]) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(raw)?;
     rewrite_prop_cmd(&mut a, ONE_SHOT_AS, "Escape", "Walk", GREEN_BIG_REPELLED_MOD)?;
     rewrite_prop_cmd(&mut a, AS_PLAY, "Escape_Ed", "Walk", GREEN_BIG_REPELLED_MOD)?;
+    rewrite_prop_cmd(&mut a, AS_PLAY, "Miss_St", "Walk", GREEN_BIG_REPELLED_MOD)?;
+    rewrite_prop_cmd(&mut a, ONE_SHOT_AS, "Miss_Lp", "Walk", GREEN_BIG_REPELLED_MOD)?;
     retitle(&mut a, stem(GREEN_BIG_REPELLED_MOD));
     let errs: Vec<String> = audit(&a);
     if !errs.is_empty() {
@@ -283,6 +308,9 @@ fn patch_action_ainb(raw: &[u8]) -> Res<Vec<u8>> {
         }
         for i in at {
             rename(&mut a, i, stem(new));
+            if old == BASIC_ATTACK_MOD {
+                a.set_prop_f32(i, "ChanceTime", CHANCE_TIME)?;
+            }
         }
         repoint(&mut a, file(old), file(new))?;
     }
@@ -401,6 +429,18 @@ fn patch_bsa(raw: &[u8], sched_path: &str) -> Res<Vec<u8>> {
     by.write()
 }
 
+fn patch_physics(raw: &[u8], ctrl_path: &str) -> Res<Vec<u8>> {
+    let mut by: By = By::parse(raw)?;
+    by.root.set("ControllerSetPath", Nd::Str(pk::work(ctrl_path)));
+    by.write()
+}
+
+fn patch_ctrl_set(raw: &[u8], cct_path: &str) -> Res<Vec<u8>> {
+    let mut by: By = By::parse(raw)?;
+    by.root.set("PathCharacterController", Nd::Str(pk::work(cct_path)));
+    by.write()
+}
+
 pub fn build_with(base: &[Entry], extra: &[Entry], global: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
     if base.iter().any(|e| e.name.contains(class)) {
         return Err(E::Msg(format!("bubble copy: the {from} pack already holds files named {class}")));
@@ -479,8 +519,15 @@ pub fn build_with(base: &[Entry], extra: &[Entry], global: &[Entry], from: &str,
         out.push(Entry { name: dst_sched.clone(), data: patch_scheduler(&find(base, &sched_file(from))?.data, &dst_asc)? });
         let dst_bsa: String = bsa_file(class);
         out.push(Entry { name: dst_bsa.clone(), data: patch_bsa(&find(base, &bsa_file(from))?.data, &dst_sched)? });
+        let dst_cct: String = cct_file(class);
+        out.push(Entry { name: dst_cct.clone(), data: find(extra, SRC_BLUE_CCT)?.data.clone() });
+        let dst_ctrl: String = ctrl_file(class);
+        out.push(Entry { name: dst_ctrl.clone(), data: patch_ctrl_set(&find(base, SRC_CTRL_SET)?.data, &dst_cct)? });
+        let dst_phys: String = phys_file(class);
+        out.push(Entry { name: dst_phys.clone(), data: patch_physics(&find(base, SRC_PHYSICS)?.data, &dst_ctrl)? });
         comps.push((GPT_REF, format!("?{dst_gpt}")));
         comps.push((BSA_REF, format!("?{dst_bsa}")));
+        comps.push((PHYSICS_REF, format!("?{dst_phys}")));
     }
     out.push(Entry { name: pk::actor_file(class), data: pk::actor_param_with(from, &comps)? });
     Ok(out)
@@ -566,6 +613,9 @@ pub fn stage(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, cla
             m.sizes.push(sized_copy(rst, &out_es, &near, GREEN_BIG_ACTION_AINB, SRC_BUBBLE_ACTION_AINB)?);
             m.sizes.push(sized_copy(rst, &out_es, &near, &sched_file(c), &sched_file(from))?);
             m.sizes.push(sized_copy(rst, &out_es, &near, &bsa_file(c), &bsa_file(from))?);
+            m.sizes.push(sized_copy(rst, &out_es, &near, &cct_file(c), SRC_BLUE_CCT)?);
+            m.sizes.push(sized_copy(rst, &out_es, &near, &ctrl_file(c), SRC_CTRL_SET)?);
+            m.sizes.push(sized_copy(rst, &out_es, &near, &phys_file(c), SRC_PHYSICS)?);
         }
         for e in out_es.iter().filter(|e| rst.get(&e.name).is_some()) {
             let was: usize = base.iter().chain(blue_entries.iter()).find(|b| b.name == e.name).map(|b| b.data.len()).unwrap_or(e.data.len());
@@ -715,6 +765,18 @@ mod tests {
         assert!(audit(&g_rep).is_empty());
         assert!(!g_rep.find_els(ONE_SHOT_AS).into_iter().any(|i| g_rep.prop_str(i, AS_CMD) == Some("Escape")));
         assert!(!g_rep.find_els(AS_PLAY).into_iter().any(|i| g_rep.prop_str(i, AS_CMD) == Some("Escape_Ed")));
+        assert!(!g_rep.find_els(AS_PLAY).into_iter().any(|i| g_rep.prop_str(i, AS_CMD) == Some("Miss_St")));
+        assert!(!g_rep.find_els(ONE_SHOT_AS).into_iter().any(|i| g_rep.prop_str(i, AS_CMD) == Some("Miss_Lp")));
+        for i in g_act.find_els(stem(GREEN_BIG_BASIC_ATTACK_MOD)) {
+            assert_eq!(g_act.prop_f32(i, "ChanceTime"), Some(CHANCE_TIME));
+        }
+        let g_com: By = By::parse(&g_es.iter().find(|e| e.name == common_file(GREEN_BIG)).unwrap().data).unwrap();
+        assert_eq!(g_com.root.get("ReturnToHomeTooFarDistance"), Some(&Nd::F32(TOO_FAR_DIST)));
+        let g_cct: By = By::parse(&g_es.iter().find(|e| e.name == cct_file(GREEN_BIG)).unwrap().data).unwrap();
+        assert_eq!(
+            g_cct.root.get("UpdateComponentParam").and_then(|n| n.get("Rotate")).and_then(|n| n.get("DefaultRotateType")),
+            Some(&Nd::Str("AlignForwarDirGivenY".to_string()))
+        );
         let g_fly: Ainb = Ainb::parse(&g_es.iter().find(|e| e.name == GREEN_BIG_FLY_MOD).unwrap().data).unwrap();
         assert!(audit(&g_fly).is_empty());
         assert!(!g_fly.find_els(AS_PLAY).into_iter().any(|i| g_fly.prop_str(i, AS_CMD) == Some("AppearOneTime")));
