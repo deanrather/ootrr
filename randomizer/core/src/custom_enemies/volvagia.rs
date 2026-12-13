@@ -41,6 +41,7 @@ pub const DEATH_OWN: &str = "Component/DeathParam/Enemy_DungeonBoss_Volvagia.gam
 pub const DEATH_PLAIN: &str = "Component/DeathParam/DungeonBossCommon.game__component__DeathParam.bgyml";
 pub const DEATH_CLONE: &str = "Component/DeathParam/Enemy_C_Volvagia.game__component__DeathParam.bgyml";
 pub const DEATH_TABLE_BASE: &str = "DungeonBossVolvagia";
+pub const DEATH_TABLE_PARENT: &str = "DungeonBossCommon";
 pub const DESTROY: &str = "IsRequestDestruction";
 pub const PROCEDURES: &str = "DeathProcedures";
 pub const WAIT: &str = "IsWaitForSignal";
@@ -437,7 +438,8 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, 
         None => rf.read(&tp)?,
     };
     let dt: Vec<u8> = procedures(&traw2)?;
-    let peers: Vec<(String, usize)> = vec![(tp.clone(), traw2.len()), (respawn::file("DungeonBossCommon"), rf.read(&respawn::file("DungeonBossCommon"))?.len())];
+    let parent: String = respawn::file(DEATH_TABLE_PARENT);
+    let peers: Vec<(String, usize)> = vec![(tp.clone(), traw2.len()), (parent.clone(), rf.read(&parent)?.len())];
     m.sizes.push((death_table(), file_size(rst, &peers, &death_table(), dt.len())?));
     m.outs.push(Out { path: death_table(), old: 0, new: dt.len(), z: dt });
     let r: Ring = ring(&rf.read_byml(STAGE)?)?;
@@ -466,7 +468,7 @@ pub fn sized(rf: &mut Romfs, t: &mut Rst, m: &Made) -> Res<usize> {
 }
 
 pub fn sources(s: &Shape) -> Vec<String> {
-    vec![pack_of(BASE), ACTOR_INFO.to_string(), GAME_ACTOR_INFO.to_string(), TAG.to_string(), respawn::file(DEATH_TABLE_BASE), STAGE.to_string(), s.arena.file.to_string()]
+    vec![pack_of(BASE), ACTOR_INFO.to_string(), GAME_ACTOR_INFO.to_string(), TAG.to_string(), respawn::file(DEATH_TABLE_BASE), respawn::file(DEATH_TABLE_PARENT), STAGE.to_string(), s.arena.file.to_string()]
 }
 
 pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>) -> Res<(usize, Vec<String>)> {
@@ -520,6 +522,7 @@ mod tests {
         assert!(!NOTE.contains("red rupee") && !NOTE.contains("planned") && !NOTE.contains(';') && !NOTE.contains('\u{2014}'));
         assert!(NOTE.contains("purple rupee") && NOTE.contains("50 rupees"));
         assert!(CLASS.len() <= BASE.len() && !CLASS.starts_with(BASE));
+        assert!(sources(&SHAPE).contains(&respawn::file(DEATH_TABLE_PARENT)));
         assert_eq!(TEST.file.replace("_Static.", "_Dynamic."), "Banc/Market/Market_Adult_Dynamic.bcett.byml.zs");
     }
 
@@ -875,5 +878,11 @@ mod tests {
         assert!(!format!("{:?}", real.root).contains(CLASS));
         let again: Vec<u8> = respawn::always(&o.z).unwrap();
         assert_eq!(again, o.z);
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let req: Vec<String> = crate::required::list(&d);
+        for p in sources(&SHAPE) {
+            assert!(rf.has(&p).unwrap(), "{p}");
+            assert!(req.contains(&p), "{p}");
+        }
     }
 }

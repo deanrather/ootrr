@@ -2,7 +2,7 @@ use crate::ainb::build::Spec;
 use crate::ainb::graft::{root as graph_root, SEQUENTIAL};
 use crate::ainb::{audit, Ainb, Plug};
 use crate::byml::{Byml, Node};
-use crate::difficulty::backup::{feed, mark, LIFT, MAKE, MAT33, MAT34, PLACE, SPLIT, WAKE};
+use crate::difficulty::backup::{feed, mark, IDLE, LIFT, MAKE, MAT33, MAT34, PLACE, SPLIT, WAKE};
 use crate::difficulty::hook::{both, flag, PARALLEL};
 use crate::difficulty::spawn::OVER;
 use crate::error::{Error as E, Res};
@@ -43,7 +43,7 @@ pub const COUNTER: &str = "ExecuteGenericCounter";
 pub const VISIBLE: &str = "OneShotGameModelControllerSetVisible";
 pub const SIGNAL: &str = "ExecuteDeathSignalDeathProcedure";
 pub const SEED: &str = "ootrr volvagia roams die";
-pub const ADDED_FLEE: usize = 4;
+pub const ADDED_FLEE: usize = 5;
 pub const ADDED_SPAWN: usize = 8;
 pub const ADDED: usize = ADDED_FLEE + ADDED_SPAWN;
 
@@ -143,6 +143,7 @@ fn flee_seq(a: &mut Ainb, as_idx: usize) -> Res<usize> {
             .idle(1, "IsVisible", flag(false)),
     )?;
     let signal: usize = a.add_node(&Spec::node(SIGNAL, &s("signal")))?;
+    let done: usize = a.add_node(&Spec::node(IDLE, &s("done")))?;
     a.add_node(
         &Spec::composite(SEQUENTIAL, &s("seq"))
             .prop(0, "BusyPolicy", 2i32.to_le_bytes().to_vec())
@@ -155,7 +156,8 @@ fn flee_seq(a: &mut Ainb, as_idx: usize) -> Res<usize> {
             .kid(as_idx, "")
             .kid(wait, "")
             .kid(hide, "")
-            .kid(signal, ""),
+            .kid(signal, "")
+            .kid(done, ""),
     )
 }
 
@@ -302,9 +304,7 @@ mod tests {
         assert_eq!(CLASS, "Enemy_C_Volvagia");
         assert!(HOLDER_CLONE.contains(CLASS) && BSA_CLONE.contains(CLASS));
         assert!(ACTION_ROOT_CLONE.contains(CLASS) && ACTION_MAIN_CLONE_WORK.contains(CLASS) && DIE_CLONE.contains(CLASS));
-        assert_eq!(RUPEE_VALUE, 50);
-        assert_eq!(DIVE_FRAMES, 60.0);
-        assert_eq!(ADDED, ADDED_FLEE + ADDED_SPAWN);
+        assert!(crate::custom_enemies::volvagia::NOTE.contains(&format!("{RUPEE_VALUE} rupees")));
         let e: Node = rupee_entry();
         assert_eq!(e.get(RECREATE), Some(&Node::Bool(false)));
         assert_eq!(e.get("Actor").and_then(Node::as_str), Some("Work/Actor/Obj_Rupee_Purple.engine__actor__ActorParam.gyml"));
@@ -402,7 +402,7 @@ mod tests {
         assert_eq!(a.el_type(seq), SEQUENTIAL);
         assert_eq!(now[1..was.len()], was[1..]);
         let seq_kids: Vec<usize> = kids(&a, seq);
-        assert_eq!(seq_kids.len(), 4);
+        assert_eq!(seq_kids.len(), 5);
         let as_idx: usize = seq_kids[0];
         assert_eq!(as_idx, was[0]);
         assert_eq!(a.el_name(as_idx), AS_STOP);
@@ -410,7 +410,7 @@ mod tests {
         assert_eq!(a.prop_bool(as_idx, "BusyUntilFinish"), Some(false));
         assert_eq!(a.prop_bool(as_idx, "IsIgnoreSameCommand"), Some(false));
         assert_eq!(a.parent_of(as_idx).unwrap(), (seq, 0));
-        assert_eq!(seq_kids[1..].iter().map(|&k| a.el_name(k)).collect::<Vec<_>>(), vec![COUNTER, VISIBLE, SIGNAL]);
+        assert_eq!(seq_kids[1..].iter().map(|&k| a.el_name(k)).collect::<Vec<_>>(), vec![COUNTER, VISIBLE, SIGNAL, IDLE]);
         let pair: usize = *now.last().unwrap();
         assert_eq!(a.el_type(pair), PARALLEL);
         assert_eq!(kids(&a, pair).iter().map(|&k| a.el_name(k)).collect::<Vec<_>>(), vec![WAKE, DISCONNECT]);
@@ -438,7 +438,13 @@ mod tests {
         let dive: Ainb = graph(&v, "AI/DungeonBossVolvagia.action.dive.module.ainb");
         let dive_seq: usize = (0..dive.els.len()).find(|&i| dive.el_type(i) == SEQUENTIAL).unwrap();
         assert_eq!(values(&mine, seq), values(&dive, dive_seq));
-        assert_eq!(plugs(&mine, seq), plugs(&dive, dive_seq));
+        let dive_plugs: (Vec<(String, usize)>, Vec<[u8; 2]>) = plugs(&dive, dive_seq);
+        let seq_plugs: (Vec<(String, usize)>, Vec<[u8; 2]>) = plugs(&mine, seq);
+        assert_eq!(dive_plugs.0, vec![(String::new(), 0); 4]);
+        assert_eq!(seq_plugs.0, vec![(String::new(), 0); 5]);
+        assert_eq!(seq_plugs.1.len(), dive_plugs.1.len());
+        assert_eq!((dive_plugs.1[2], seq_plugs.1[2]), ([4, 0], [5, 0]));
+        assert!(values(&mine, seq_kids[4]).is_empty() && plugs(&mine, seq_kids[4]).0.is_empty());
         let dive_counter: usize = dive.find_els(COUNTER)[0];
         assert_eq!(values(&mine, seq_kids[1]), values(&dive, dive_counter));
         assert_eq!(plugs(&mine, seq_kids[1]), plugs(&dive, dive_counter));
