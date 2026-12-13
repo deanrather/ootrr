@@ -168,8 +168,8 @@ pub const FOLLOW: Mode = Mode { sets: [FOLLOW_NAME, FOLLOW_CHILD, "", ""], lead:
 pub const NORTH: Mode = Mode { sets: [NORTH_NAME, NORTH_CHILD, "", ""], lead: 0, high: true };
 pub const MODES: [Mode; 3] = [FIRST, FOLLOW, NORTH];
 
-pub const TIP: &str = "More camera views while you walk. Click the right stick to cycle Default, First-person, Overhead follow and Overhead held. Experimental.";
-pub const NOTE: &str = "Enhanced Camera: click the right stick while walking to cycle between the usual camera, first-person, overhead follow, and overhead held-heading. The right stick rotates both overhead views, and both stay high during and after Z-targeting. Aiming, climbing, swimming, horse riding, cutscenes and indoor rooms keep their usual view. Experimental.";
+pub const TIP: &str = "Click the right stick to cycle Default, First-person, Overhead and Overhead held. Experimental.";
+pub const NOTE: &str = "Enhanced Camera: click the right stick while walking to cycle Default, First-person, Overhead and Overhead held. The right stick rotates both overhead views, Overhead held keeps its heading while you walk, and both stay high during and after Z-targeting. Aiming, climbing, swimming, horse riding, cutscenes and indoor rooms keep their usual view. Experimental.";
 
 fn seed_name(n: &str) -> String {
     format!("ootrr camera modes {n}")
