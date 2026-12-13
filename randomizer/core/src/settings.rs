@@ -12,6 +12,7 @@ pub mod menu;
 pub mod model;
 pub mod presets;
 pub mod seed;
+pub mod stability;
 pub mod state;
 pub mod string;
 
