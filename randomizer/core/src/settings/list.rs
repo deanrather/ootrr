@@ -231,7 +231,7 @@ fn difficulty() -> Vec<Setting> {
             .tip("How much damage Link takes. God mode takes none and doesn't knock Link back. Stacks with Enemy damage."),
         Setting::number(d::SPEED_NUM, d::SPEED, "difficulty", "Enemy speed", d::NORMAL, d::SPEED_RANGE.0, d::SPEED_RANGE.1)
             .multiplier(d::SPEED_STEP, d::NORMAL)
-            .tip("Ordinary enemies with speed files move and attack faster or slower, from 0.75x to 2x. Bosses, minibosses and animation-driven enemies keep their usual speed."),
+            .tip("Most ordinary enemies move and attack faster or slower, from 0.75x to 2x. Bosses, minibosses and some enemies keep their usual speed."),
         Setting::toggle(d::REGEN_NUM, d::REGEN, "difficulty", "Enemies regen health", false)
             .tip("Enemies heal if you stop hitting them."),
         Setting::toggle(d::BACKUP_NUM, d::BACKUP, "difficulty", "Enemies call for backup", false)

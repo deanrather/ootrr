@@ -233,7 +233,8 @@ mod tests {
         let d: &Data = ed::data().unwrap();
         let adds: Vec<Add> = plan::extras("seed", Mix::Vanilla, 900, d, &[], &[]).unwrap();
         let mut notes: Vec<String> = Vec::new();
-        let outs: Vec<Out> = ew::write_extras_with_notes(&mut rf, &none, &adds, &mut notes).unwrap();
+        let (outs, placed): (Vec<Out>, usize) = ew::write_extras_with_notes(&mut rf, &none, &adds, &mut notes).unwrap();
+        assert_eq!(placed, adds.len());
         assert!(notes.is_empty(), "unexpected actor-cap notes at extra=900: {notes:?}");
         for p in wake::PACKS {
             assert!(outs.iter().any(|o| o.path == p), "custom knight encounter should stage wake pack {p}");

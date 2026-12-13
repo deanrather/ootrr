@@ -1127,19 +1127,21 @@ pub fn write_extras(rf: &mut Rf, have: Hv, adds: &[Ad]) -> Res<Vec<Ot>> {
     Ok(write_extras_put(rf, have, adds)?.0)
 }
 
-pub fn write_extras_with_notes(rf: &mut Rf, have: Hv, adds: &[Ad], notes: &mut Vec<String>) -> Res<Vec<Ot>> {
-    Ok(write_extras_put_with_notes(rf, have, adds, notes)?.0)
+pub fn write_extras_with_notes(rf: &mut Rf, have: Hv, adds: &[Ad], notes: &mut Vec<String>) -> Res<(Vec<Ot>, usize)> {
+    let (outs, _, placed): (Vec<Ot>, Vec<Put>, usize) = write_extras_put_with_notes(rf, have, adds, notes)?;
+    Ok((outs, placed))
 }
 
 pub fn write_extras_put(rf: &mut Rf, have: Hv, adds: &[Ad]) -> Res<(Vec<Ot>, Vec<Put>)> {
     let mut notes: Vec<String> = Vec::new();
-    write_extras_put_with_notes(rf, have, adds, &mut notes)
+    let (outs, puts, _): (Vec<Ot>, Vec<Put>, usize) = write_extras_put_with_notes(rf, have, adds, &mut notes)?;
+    Ok((outs, puts))
 }
 
-pub fn write_extras_put_with_notes(rf: &mut Rf, have: Hv, adds: &[Ad], notes: &mut Vec<String>) -> Res<(Vec<Ot>, Vec<Put>)> {
+pub fn write_extras_put_with_notes(rf: &mut Rf, have: Hv, adds: &[Ad], notes: &mut Vec<String>) -> Res<(Vec<Ot>, Vec<Put>, usize)> {
     let mut puts: Vec<Put> = Vec::new();
     if adds.is_empty() {
-        return Ok((Vec::new(), puts));
+        return Ok((Vec::new(), puts, 0));
     }
     let mut outs: Vec<Ot> = Vec::new();
     let has_ambush: bool = adds.iter().any(|a| a.behavior.as_deref() == Some("zora_ambush"));
@@ -1148,7 +1150,7 @@ pub fn write_extras_put_with_notes(rf: &mut Rf, have: Hv, adds: &[Ad], notes: &m
     }
     let live: Vec<&Ad> = adds.iter().filter(|a| a.behavior.as_deref() != Some("zora_ambush")).collect();
     if live.is_empty() {
-        return Ok((outs, puts));
+        return Ok((outs, puts, adds.len()));
     }
     let kinds: Vec<&str> = live.iter().map(|a| a.kind.as_str()).collect();
     let s: Scan = scan(rf, have, &kinds)?;
@@ -1169,6 +1171,7 @@ pub fn write_extras_put_with_notes(rf: &mut Rf, have: Hv, adds: &[Ad], notes: &m
     let all_files: Vec<String> = files(rf)?;
     let mut rng: Rng = Rng::from_text("enemy-write-extras");
     let mut grounds: Map<String, Option<Gr>> = Map::new();
+    let mut total_skipped: usize = 0;
     for (map, xs) in by {
         let dir: String = format!("{BANC}{map}/");
         let statics: Vec<&String> = all_files.iter().filter(|f| f.starts_with(&dir) && f.ends_with(&format!("_Static{EXT}"))).collect();
@@ -1255,6 +1258,7 @@ pub fn write_extras_put_with_notes(rf: &mut Rf, have: Hv, adds: &[Ad], notes: &m
                 }
             }
             if skipped > 0 {
+                total_skipped += skipped;
                 let word: &str = if skipped == 1 { "extra" } else { "extras" };
                 notes.push(format!("More enemies: {skipped} {word} skipped in {stem} due to the actor limit."));
             }
@@ -1277,7 +1281,7 @@ pub fn write_extras_put_with_notes(rf: &mut Rf, have: Hv, adds: &[Ad], notes: &m
     anf::attach_banc_extras(rf, &live, &mut outs)?;
     fdf::attach_banc_extras(rf, &live, &mut outs)?;
     mlf::attach_banc_extras(rf, &live, &mut outs)?;
-    Ok((outs, puts))
+    Ok((outs, puts, adds.len().saturating_sub(total_skipped)))
 }
 
 pub fn drown_packs() -> Vec<String> {
@@ -2644,7 +2648,8 @@ mod tests {
             behavior: None,
         };
         let mut wake_notes: Vec<String> = Vec::new();
-        let wake_outs: Vec<Ot> = write_extras_with_notes(&mut rf, &none, &[knuckle], &mut wake_notes).unwrap();
+        let (wake_outs, wake_placed): (Vec<Ot>, usize) = write_extras_with_notes(&mut rf, &none, &[knuckle], &mut wake_notes).unwrap();
+        assert_eq!(wake_placed, 1);
         assert!(wake_notes.is_empty(), "{wake_notes:?}");
         for p in wk::PACKS {
             assert!(wake_outs.iter().any(|o| o.path == p), "missing wake pack {p}");
@@ -2694,10 +2699,12 @@ mod tests {
             behavior: Some("mad_scrub_leaf".to_string()),
         };
         let mut notes_one: Vec<String> = Vec::new();
-        write_extras_with_notes(&mut rf, &filled_have, &[keese.clone(), dead_hand.clone()], &mut notes_one).unwrap();
+        let (_, placed_one): (Vec<Ot>, usize) = write_extras_with_notes(&mut rf, &filled_have, &[keese.clone(), dead_hand.clone()], &mut notes_one).unwrap();
+        assert_eq!(placed_one, 1);
         assert_eq!(notes_one, vec!["More enemies: 1 extra skipped in DeathMountainTrail_Child due to the actor limit.".to_string()]);
         let mut notes_two: Vec<String> = Vec::new();
-        let outs_two: Vec<Ot> = write_extras_with_notes(&mut rf, &filled_have, &[keese.clone(), dead_hand.clone(), scrub.clone()], &mut notes_two).unwrap();
+        let (outs_two, placed_two): (Vec<Ot>, usize) = write_extras_with_notes(&mut rf, &filled_have, &[keese.clone(), dead_hand.clone(), scrub.clone()], &mut notes_two).unwrap();
+        assert_eq!(placed_two, 1);
         assert_eq!(notes_two, vec!["More enemies: 2 extras skipped in DeathMountainTrail_Child due to the actor limit.".to_string()]);
         assert!(!notes_two[0].contains(';') && !notes_two[0].contains('\u{2014}'));
         let outs_plain: Vec<Ot> = write_extras(&mut rf, &filled_have, &[keese, dead_hand, scrub]).unwrap();

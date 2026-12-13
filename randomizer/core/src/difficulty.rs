@@ -228,7 +228,7 @@ impl Opts {
             out.push(hurt::note(self.hurt));
         }
         if self.speed != NORMAL {
-            out.push(format!("Enemies with speed or attack timing files move and attack {} times as fast. Bosses, minibosses and animation-driven enemies keep their usual speed.", times(self.speed)));
+            out.push(format!("Most ordinary enemies move and attack {} times as fast. Bosses, minibosses and some enemies keep their usual speed.", times(self.speed)));
         }
         if self.regen {
             out.push("Enemies and bosses you leave alone heal. About 15 seconds after the last hit they get back one point of health every 5 seconds, up to their usual health.".to_string());
@@ -679,13 +679,13 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     let mut puts: Vec<enemy_write::Put> = Vec::new();
     if o.extra > 0 {
         adds = enemy_plan::extras_with(seed, o.mix, o.extra, enemy_data::data()?, o.groups.as_deref())?;
-        let xs: Vec<Out> = {
+        let (xs, placed): (Vec<Out>, usize) = {
             let seen = |p: &str| -> Option<Vec<u8>> { outs.iter().find(|x| x.path == p).map(|x| x.z.clone()).or_else(|| have(p)) };
-            let (xs, ps): (Vec<Out>, Vec<enemy_write::Put>) = enemy_write::write_extras_put_with_notes(rf, &seen, &adds, notes)?;
+            let (xs, ps, placed): (Vec<Out>, Vec<enemy_write::Put>, usize) = enemy_write::write_extras_put_with_notes(rf, &seen, &adds, notes)?;
             puts = ps;
-            xs
+            (xs, placed)
         };
-        notes.push(format!("More enemies: {} extra enemies placed.", adds.len()));
+        notes.push(format!("More enemies: {placed} extra enemies placed."));
         merge(&mut outs, xs);
     }
     if o.mix.on() || !plando.is_empty() || o.extra > 0 {
@@ -1485,7 +1485,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(Opts { speed: 200, ..Opts::default() }.notes(), vec!["Enemies with speed or attack timing files move and attack 2 times as fast. Bosses, minibosses and animation-driven enemies keep their usual speed."]);
+        assert_eq!(Opts { speed: 200, ..Opts::default() }.notes(), vec!["Most ordinary enemies move and attack 2 times as fast. Bosses, minibosses and some enemies keep their usual speed."]);
         assert!(Opts { speed: 75, ..Opts::default() }.notes()[0].contains("0.75 times"));
     }
 
