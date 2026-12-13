@@ -1818,19 +1818,20 @@
   },
   "Enemy_C_FloormasterMini": {
     "name": "Custom Floormaster (Mini)",
+    "rank": 3,
     "source": "custom",
     "type": "ordinary",
     "base": "Enemy_Floormaster_Little",
     "family": "Floormaster",
     "soul": "Floormaster",
-    "can_kill": null,
+    "can_kill": "can_kill_floormaster",
     "dies_by_sword": true,
-    "dies_by_bomb": null,
+    "dies_by_bomb": true,
     "dies_by_boomerang": null,
-    "dies_by_stick": null,
-    "dies_by_slingshot": null,
-    "dies_by_hammer": null,
-    "dies_by_dins_fire": null,
+    "dies_by_stick": false,
+    "dies_by_slingshot": true,
+    "dies_by_hammer": true,
+    "dies_by_dins_fire": true,
     "dies_by_hookshot": null,
     "dies_by_shield": null,
     "dies_by_bow": null,
@@ -1857,9 +1858,8 @@
       "Dead",
       "Logic_Alive"
     ],
-    "can_be_randomly_placed": false,
-    "can_be_hand_placed": false,
-    "cannot_be_placed_reason": "needs fixing: wanders passively without attacking Link (handson-30)"
+    "can_be_randomly_placed": true,
+    "can_be_hand_placed": true
   },
   "Enemy_C_Gerudo": {
     "name": "Custom Gerudo Thief",
