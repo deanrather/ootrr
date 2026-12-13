@@ -4,6 +4,7 @@ import { state, touch } from "./store.js";
 import { colour_editor } from "./cosmetics.js";
 import { music_editor, music_changed } from "./music.js";
 import { pick_folder, pick_package } from "./picker.js";
+import { pick_file } from "./picker.js";
 import { tip_button } from "./tooltip.js";
 import { marked } from "./controls.js";
 
@@ -130,7 +131,7 @@ function select(id, choices, value, onchange) {
   return sel;
 }
 
-const PACKAGE = /\.(nup|nx)$/i;
+const PACKAGE = /\.(nup|nx|z64|n64|v64)$/i;
 
 // Where a picker starts: the folder itself, or the folder holding a picked package file.
 function start_of(v) {
@@ -416,7 +417,7 @@ export function field_el(f, terms = []) {
       touch();
       later();
     });
-    const browse = pick_button("Browse", "Browse for your Ocarina of Time N64 ROM", pick_package, () => inp.value.trim(), "Pick your Ocarina of Time N64 ROM", set);
+    const browse = pick_button("Browse", "Browse for your Ocarina of Time N64 ROM", (start, title) => pick_file(start, title, "rom"), () => inp.value.trim(), "Pick your Ocarina of Time N64 ROM", set);
     const el = row(f, terms, h("div", { class: "pathrow" }, inp, browse));
     el.classList.add("sub");
     return el;
