@@ -681,7 +681,7 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
         adds = enemy_plan::extras_with(seed, o.mix, o.extra, enemy_data::data()?, o.groups.as_deref())?;
         let xs: Vec<Out> = {
             let seen = |p: &str| -> Option<Vec<u8>> { outs.iter().find(|x| x.path == p).map(|x| x.z.clone()).or_else(|| have(p)) };
-            let (xs, ps): (Vec<Out>, Vec<enemy_write::Put>) = enemy_write::write_extras_put(rf, &seen, &adds)?;
+            let (xs, ps): (Vec<Out>, Vec<enemy_write::Put>) = enemy_write::write_extras_put_with_notes(rf, &seen, &adds, notes)?;
             puts = ps;
             xs
         };
@@ -1556,7 +1556,10 @@ mod tests {
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let o: Opts = Opts { health: 200, damage: 150, speed: 150, no_hearts: true, no_fairies: true, no_ammo: true, lose_heart: true, no_bottles: true, no_target: true, no_dupes: true, extra: 100, respawn: true, minibosses: true, regen: true, minions: true, fairy_helps: true, backup: true, gates: true, encounters: true, cucco: true, bowling: true, ..Opts::default() };
-        let outs: Vec<Out> = stage(&mut rf, &o, &none, "seed").unwrap();
+        let mut notes: Vec<String> = Vec::new();
+        let outs: Vec<Out> = stage_noted(&mut rf, &o, &none, "seed", &mut notes).unwrap();
+        assert!(notes.iter().any(|n| n.starts_with("More enemies: ") && n.ends_with(" extra enemies placed.")), "{notes:?}");
+        assert!(!notes.iter().any(|n| n.contains("actor limit")), "{notes:?}");
         let at = |p: &str| -> &Out { outs.iter().find(|x| x.path == p).unwrap_or_else(|| panic!("{p} was not staged")) };
         for f in [fairy::ACTOR_INFO, fairy::GLOBAL, flows::GOSSIP_FILE, flows::OVER_FILE, flows::BOOT_FILE, drops::FOLIAGE, lottery::FILE, regen::GLOBAL, regen::ACTOR_INFO, "Pack/Actor/Enemy_Stalfos.pack.zs", "Pack/Actor/Enemy_Keese.pack.zs"] {
             at(f);

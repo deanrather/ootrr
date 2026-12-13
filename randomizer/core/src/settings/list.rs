@@ -252,7 +252,7 @@ fn difficulty() -> Vec<Setting> {
             .tip("Two bottles can't hold the same thing."),
         Setting::number(d::MORE_NUM, d::MORE, "difficulty", "More enemies", d::NORMAL, d::MORE_RANGE.0, d::MORE_RANGE.1)
             .multiplier(d::MORE_STEP, d::NORMAL)
-            .tip("More enemies in each area, up to 10x, adding extra enemy spots (all at 10x). With Random enemies on, extra enemies can be any kind that fits. Towns and boss rooms get none. Above 1x, about 1 in 4 broken pots and grass tufts holds one."),
+            .tip("More enemies in each area, up to 10x, adding special encounters and extra enemy spots (all at 10x). With Random enemies on, extra enemies can be any kind that fits. Towns and boss rooms get none. Above 1x, about 1 in 4 broken pots and grass tufts holds one."),
         Setting::toggle(d::RESPAWN_NUM, d::RESPAWN, "difficulty", "Enemies respawn sooner", false)
             .tip("Beaten enemies come back when you leave a room and return."),
         Setting::toggle(d::MINIBOSSES_NUM, d::MINIBOSSES, "difficulty", "Bosses spawn minibosses", false)
@@ -1070,6 +1070,15 @@ mod tests {
         assert!(t.contains("Bombchus"), "{t}");
         assert!(t.contains("Boss fights"), "{t}");
         assert!(t.contains("puzzle supply"), "{t}");
+        assert!(!t.contains(';') && !t.contains('\u{2014}'), "{t}");
+    }
+
+    #[test]
+    fn more_enemies_tip_notes_special_encounters_and_has_no_banned_punctuation() {
+        let s: &Setting = schema().get(crate::difficulty::MORE).unwrap();
+        let t: &str = s.tip.as_str();
+        assert!(t.contains("special encounters"), "{t}");
+        assert!(t.contains("10x"), "{t}");
         assert!(!t.contains(';') && !t.contains('\u{2014}'), "{t}");
     }
 }
