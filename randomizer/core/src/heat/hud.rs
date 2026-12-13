@@ -666,6 +666,18 @@ fn encode_block(img: &Img, bx: usize, by: usize, srgb: bool, shape: &Shape, tb: 
 pub fn patch_bntx_raw(raw: &mut [u8], heat: u32, entropy: u32) -> Res<()> {
     let ts: Vec<bntx::Tex> = bntx::parse(raw)?;
     let tex: bntx::Tex = bntx::find(&ts, TEX_NAME).ok_or(E::Format("heat hud: SelectItemBase_00 missing from Common.bntx"))?.clone();
+    let pause_tex: bntx::Tex = bntx::find(&ts, PAUSE_TEX_NAME).ok_or(E::Format("heat hud: MenuHeader_00 missing from Common.bntx"))?.clone();
+    for (t, msg) in [
+        (&tex, "heat hud: SelectItemBase_00 is not ASTC 4x4"),
+        (&pause_tex, "heat hud: MenuHeader_00 is not ASTC 4x4"),
+    ] {
+        if t.fmt != bntx::ASTC_4X4_UNORM && t.fmt != bntx::ASTC_4X4_SRGB {
+            return Err(E::Format(msg));
+        }
+    }
+    if PAUSE_BOX_X + PAUSE_BOX_W > pause_tex.w || PAUSE_BOX_Y + PAUSE_BOX_H > pause_tex.h {
+        return Err(E::Format("heat hud: MenuHeader_00 too small for pause badge"));
+    }
     let brti: usize = find_brti_off(raw, TEX_NAME)?;
     let comp_slice: &[u8] = raw.get(brti + 0x58..brti + 0x5c).ok_or(E::Format("heat hud: BRTI comp out of bounds"))?;
     if comp_slice != COMP_GRAY && comp_slice != COMP_RGBA {
@@ -683,15 +695,11 @@ pub fn patch_bntx_raw(raw: &mut [u8], heat: u32, entropy: u32) -> Res<()> {
         for bx in 0..wb {
             let blk: [u8; 16] = encode_block(&canvas, bx, by, srgb, &shape, &tb);
             let addr: usize = tex.off + swizzle::addr(bx, by, wb, tex.gobs);
-            raw[addr..addr + 16].copy_from_slice(&blk);
+            raw.get_mut(addr..addr + 16).ok_or(E::Format("heat hud: ASTC write out of bounds"))?.copy_from_slice(&blk);
         }
     }
     raw[brti + 0x58..brti + 0x5c].copy_from_slice(&COMP_RGBA);
 
-    let pause_tex: bntx::Tex = bntx::find(&ts, PAUSE_TEX_NAME).ok_or(E::Format("heat hud: MenuHeader_00 missing from Common.bntx"))?.clone();
-    if PAUSE_BOX_X + PAUSE_BOX_W > pause_tex.w || PAUSE_BOX_Y + PAUSE_BOX_H > pause_tex.h {
-        return Err(E::Format("heat hud: MenuHeader_00 too small for pause badge"));
-    }
     let pause_img: Img = compose_pause_badge(heat, entropy);
     let p_wb: usize = pause_tex.w.div_ceil(4);
     let p_srgb: bool = pause_tex.fmt == bntx::ASTC_4X4_SRGB;
@@ -703,7 +711,7 @@ pub fn patch_bntx_raw(raw: &mut [u8], heat: u32, entropy: u32) -> Res<()> {
         for lbx in 0..bw {
             let blk: [u8; 16] = encode_block(&pause_img, lbx, lby, p_srgb, &shape, &tb);
             let addr: usize = pause_tex.off + swizzle::addr(bx0 + lbx, by0 + lby, p_wb, pause_tex.gobs);
-            raw[addr..addr + 16].copy_from_slice(&blk);
+            raw.get_mut(addr..addr + 16).ok_or(E::Format("heat hud: ASTC write out of bounds"))?.copy_from_slice(&blk);
         }
     }
     Ok(())
@@ -733,6 +741,12 @@ pub fn apply_bntx_for(mod_root: &P, romfs: &P, s: &crate::settings::Settings) ->
     let hs: crate::heat::calc::HeatScore = crate::heat::calc::score(s)?;
     let es: crate::entropy::EntropyScore = crate::entropy::score(s);
     apply_bntx(mod_root, romfs, hs.total, es.total)
+}
+
+pub fn apply_bntx_for_patch(mod_root: &P, romfs: &P, settings_str: &str, seed: &str) -> Res<()> {
+    let l: crate::settings::Loaded = crate::settings::Settings::decode(settings_str)?;
+    let s: crate::settings::Settings = crate::start_age::settle(&l.settings, seed)?;
+    apply_bntx_for(mod_root, romfs, &s)
 }
 
 #[cfg(test)]
@@ -965,6 +979,146 @@ mod tests {
             }
         }
         assert!(bright_badge2 > 40);
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    fn zero_rgba(_bx: usize, _by: usize) -> [u8; 4] {
+        [0, 0, 0, 0]
+    }
+
+    #[test]
+    fn patch_bntx_raw_rejects_non_astc_formats_and_out_of_bounds_writes() {
+        let bad_hud: Vec<u8> = bntx::fixture::build(&[
+            bntx::fixture::Fake {
+                name: TEX_NAME,
+                fmt: 0x1d01,
+                w: 8,
+                h: 8,
+                layout: 0,
+                comp: COMP_RGBA,
+                rgba: zero_rgba,
+            },
+            bntx::fixture::Fake {
+                name: PAUSE_TEX_NAME,
+                fmt: bntx::ASTC_4X4_SRGB,
+                w: PAUSE_BOX_X + PAUSE_BOX_W,
+                h: PAUSE_BOX_Y + PAUSE_BOX_H,
+                layout: 0,
+                comp: COMP_RGBA,
+                rgba: zero_rgba,
+            },
+        ]);
+        let mut raw_hud: Vec<u8> = bad_hud.clone();
+        let err_hud: E = patch_bntx_raw(&mut raw_hud, 16, 49).unwrap_err();
+        assert!(matches!(err_hud, E::Format(_)), "got {err_hud}");
+        assert_eq!(raw_hud, bad_hud);
+
+        let bad_pause: Vec<u8> = bntx::fixture::build(&[
+            bntx::fixture::Fake {
+                name: TEX_NAME,
+                fmt: bntx::ASTC_4X4_UNORM,
+                w: 8,
+                h: 8,
+                layout: 0,
+                comp: COMP_GRAY,
+                rgba: zero_rgba,
+            },
+            bntx::fixture::Fake {
+                name: PAUSE_TEX_NAME,
+                fmt: 0x1d01,
+                w: PAUSE_BOX_X + PAUSE_BOX_W,
+                h: PAUSE_BOX_Y + PAUSE_BOX_H,
+                layout: 0,
+                comp: COMP_RGBA,
+                rgba: zero_rgba,
+            },
+        ]);
+        let mut raw_pause: Vec<u8> = bad_pause.clone();
+        let err_pause: E = patch_bntx_raw(&mut raw_pause, 16, 49).unwrap_err();
+        assert!(matches!(err_pause, E::Format(_)), "got {err_pause}");
+        assert_eq!(raw_pause, bad_pause);
+
+        let mut trunc: Vec<u8> = bntx::fixture::build(&[
+            bntx::fixture::Fake {
+                name: TEX_NAME,
+                fmt: bntx::ASTC_4X4_SRGB,
+                w: 8,
+                h: 8,
+                layout: 0,
+                comp: COMP_RGBA,
+                rgba: zero_rgba,
+            },
+            bntx::fixture::Fake {
+                name: PAUSE_TEX_NAME,
+                fmt: bntx::ASTC_4X4_SRGB,
+                w: PAUSE_BOX_X + PAUSE_BOX_W,
+                h: PAUSE_BOX_Y + PAUSE_BOX_H,
+                layout: 0,
+                comp: COMP_RGBA,
+                rgba: zero_rgba,
+            },
+        ]);
+        let ts: Vec<bntx::Tex> = bntx::parse(&trunc).unwrap();
+        let pause_off: usize = bntx::find(&ts, PAUSE_TEX_NAME).unwrap().off;
+        trunc.truncate(pause_off + 16);
+        let err_oob: E = patch_bntx_raw(&mut trunc, 16, 49).unwrap_err();
+        assert!(matches!(err_oob, E::Format("heat hud: ASTC write out of bounds")), "got {err_oob}");
+    }
+
+    #[test]
+    fn apply_bntx_for_patch_gates_heat_mode_and_settles_starting_age() {
+        let root: PB = std::env::temp_dir().join(format!("ootrr_heat_hud_patch_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let bad_dir: PB = root.join("bad");
+        let off_dir: PB = root.join("off");
+        let missing_dir: PB = root.join("missing");
+        fs::create_dir_all(&bad_dir).unwrap();
+        fs::create_dir_all(&off_dir).unwrap();
+        fs::create_dir_all(&missing_dir).unwrap();
+
+        assert!(apply_bntx_for_patch(&bad_dir, P::new("nonexistent_romfs"), "not_valid_settings", "seed").is_err());
+        assert_eq!(fs::read_dir(&bad_dir).unwrap().count(), 0);
+
+        let mut off_s: crate::settings::Settings = crate::settings::Settings::default();
+        off_s.set(crate::start_age::SETTING, crate::settings::Value::s("random")).unwrap();
+        let off_str: String = off_s.encode().unwrap();
+        apply_bntx_for_patch(&off_dir, P::new("nonexistent_romfs"), &off_str, "seed").unwrap();
+        assert_eq!(fs::read_dir(&off_dir).unwrap().count(), 0);
+
+        let mut hud_s: crate::settings::Settings = crate::settings::Settings::default();
+        hud_s.set(crate::heat::SETTING, crate::settings::Value::s("hud")).unwrap();
+        hud_s.set(crate::start_age::SETTING, crate::settings::Value::s("random")).unwrap();
+        let hud_str: String = hud_s.encode().unwrap();
+        assert!(apply_bntx_for_patch(&missing_dir, P::new("nonexistent_romfs"), &hud_str, "hud_patch_seed").is_err());
+
+        let p: PB = ootrr_game::test_romfs::path();
+        if !p.join("Pack/ZsDic.pack.zs").is_file() {
+            let _ = fs::remove_dir_all(&root);
+            eprintln!("skipped: no RomFS dump at {} (set OOTRR_ROMFS)", p.display());
+            return;
+        }
+
+        let settled: crate::settings::Settings = crate::start_age::settle(&hud_s, "hud_patch_seed").unwrap();
+        assert_ne!(settled.text(crate::start_age::SETTING).unwrap(), "random");
+        assert!(crate::entropy::score(&hud_s).total > crate::entropy::score(&settled).total);
+
+        let patch_dir: PB = root.join("patch");
+        let settled_dir: PB = root.join("settled");
+        let raw_dir: PB = root.join("unsettled");
+        fs::create_dir_all(&patch_dir).unwrap();
+        fs::create_dir_all(&settled_dir).unwrap();
+        fs::create_dir_all(&raw_dir).unwrap();
+
+        apply_bntx_for_patch(&patch_dir, &p, &hud_str, "hud_patch_seed").unwrap();
+        apply_bntx_for(&settled_dir, &p, &settled).unwrap();
+        apply_bntx_for(&raw_dir, &p, &hud_s).unwrap();
+
+        let patch_bntx: Vec<u8> = fs::read(patch_dir.join("romfs").join(BNTX_PATH)).unwrap();
+        let settled_bntx: Vec<u8> = fs::read(settled_dir.join("romfs").join(BNTX_PATH)).unwrap();
+        let raw_bntx: Vec<u8> = fs::read(raw_dir.join("romfs").join(BNTX_PATH)).unwrap();
+        assert_eq!(patch_bntx, settled_bntx);
+        assert_ne!(patch_bntx, raw_bntx);
 
         let _ = fs::remove_dir_all(&root);
     }

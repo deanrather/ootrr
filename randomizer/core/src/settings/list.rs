@@ -926,8 +926,8 @@ pub fn build() -> Schema {
     s.push(
         Setting::choice(crate::heat::NUM, crate::heat::SETTING, "difficulty", "Heat and Entropy Badge", "off")
             .opt("off", "Off", "Do not show the Heat and Entropy badge.")
-            .opt("hud", "Based on HUD Settings", "Show beside the top-right item button following your HUD setting, in the Pause footer, and on Game Over and the ending screen.")
-            .tip("Shows your Heat and Entropy scores on all hosts beside the top-right item button during play (following your HUD setting), in the Pause footer, and on Game Over and the ending screen. Untested in game."),
+            .opt("hud", "Based on HUD Settings", "Show beside the top-right item slot following your HUD setting, in the Pause menu, and on Game Over and the ending screen.")
+            .tip("Shows your Heat and Entropy scores beside the top-right item slot, in the Pause menu, and on Game Over and the ending screen. Untested in game."),
     );
     s.sort_by_key(|x| x.num);
     Schema {
