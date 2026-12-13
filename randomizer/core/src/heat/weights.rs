@@ -4,10 +4,9 @@ use std::sync::OnceLock as Once;
 use crate::entropy::{Category, CategoryScore, Factor};
 use crate::error::{Error as E, Res};
 use crate::heat::score::ScoreLine;
-use crate::json::{self as js, Json as J};
+use crate::json::Json as J;
+use crate::settings::ui_data::{self as ud, UiData, UiOption, UiSetting};
 use crate::settings::{schema, Kind, Setting, Settings, Value};
-
-pub const WEIGHTS_JSON: &str = include_str!("../../../../data/setting_heat_entropy.json");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct Delta {
@@ -43,7 +42,7 @@ impl WeightCategory {
             "goals_info" => Ok(WeightCategory::GoalsInfo),
             "heat" => Ok(WeightCategory::Heat),
             "none" => Ok(WeightCategory::None),
-            other => Err(E::Msg(format!("setting_heat_entropy: unknown category {other}"))),
+            other => Err(bad(&format!("unknown category {other}"))),
         }
     }
 
@@ -117,78 +116,58 @@ impl BadgeMeta {
 }
 
 fn bad(m: &str) -> E {
-    E::Msg(format!("setting_heat_entropy: {m}"))
+    E::Msg(format!("ui_settings weights: {m}"))
 }
 
-fn req_i32(obj: &J, key: &str, ctx: &str) -> Res<i32> {
-    let n: i64 = obj
-        .get(key)
-        .and_then(J::as_i64)
-        .ok_or_else(|| bad(&format!("{ctx}: missing integer {key}")))?;
+fn small(n: i64, key: &str, ctx: &str) -> Res<i32> {
     i32::try_from(n).map_err(|_| bad(&format!("{ctx}: {key} out of range")))
 }
 
-fn parse_delta(obj: &J, ctx: &str) -> Res<Delta> {
-    Ok(Delta {
-        entropy: req_i32(obj, "entropy", ctx)?,
-        heat: req_i32(obj, "heat", ctx)?,
-    })
+fn delta_of(entropy: i64, heat: i64, ctx: &str) -> Res<Delta> {
+    Ok(Delta { entropy: small(entropy, "entropy", ctx)?, heat: small(heat, "heat", ctx)? })
 }
 
-pub fn parse_weights(raw: &str) -> Res<WeightsTable> {
-    let root: J = js::parse(raw)?;
-    let version: i64 = root
-        .get("version")
-        .and_then(J::as_i64)
-        .ok_or_else(|| bad("missing version"))?;
-    let rows: &[(String, J)] = root
-        .get("settings")
-        .and_then(J::as_obj)
-        .ok_or_else(|| bad("missing settings object"))?;
-    let mut settings: BM<String, Entry> = BM::new();
-    for (id, row) in rows {
-        let cat_s: &str = row
-            .get("category")
-            .and_then(J::as_str)
-            .ok_or_else(|| bad(&format!("{id}: missing category")))?;
-        let category: WeightCategory = WeightCategory::parse(cat_s)?;
-        let mut options: BM<String, Delta> = BM::new();
-        if let Some(opts) = row.get("options") {
-            let pairs: &[(String, J)] = opts
-                .as_obj()
-                .ok_or_else(|| bad(&format!("{id}: options must be an object")))?;
-            for (k, v) in pairs {
-                let d: Delta = parse_delta(v, id)?;
-                options.insert(k.clone(), d);
-            }
+fn entry_of(u: &UiSetting) -> Res<Entry> {
+    let id: &str = u.id.as_str();
+    let category: WeightCategory = WeightCategory::parse(&u.category)?;
+    let mut options: BM<String, Delta> = BM::new();
+    for o in &u.options {
+        let opt: &UiOption = o;
+        if opt.entropy == 0 && opt.heat == 0 {
+            continue;
         }
-        let mut knots: Vec<Knot> = Vec::new();
-        if let Some(ks) = row.get("knots") {
-            let arr: &[J] = ks
-                .as_arr()
-                .ok_or_else(|| bad(&format!("{id}: knots must be an array")))?;
-            for item in arr {
-                let value: i64 = item
-                    .get("value")
-                    .and_then(J::as_i64)
-                    .ok_or_else(|| bad(&format!("{id}: knot missing value")))?;
-                let d: Delta = parse_delta(item, id)?;
-                knots.push(Knot { value, entropy: d.entropy, heat: d.heat });
-            }
-            knots.sort_by_key(|k: &Knot| k.value);
-        }
-        let per_item: Option<Delta> = match row.get("per_item") {
-            Some(v) => Some(parse_delta(v, id)?),
-            None => None,
-        };
-        settings.insert(id.clone(), Entry { category, options, knots, per_item });
+        let d: Delta = delta_of(opt.entropy, opt.heat, &format!("{id}.{}", opt.id))?;
+        options.insert(opt.id.clone(), d);
     }
-    Ok(WeightsTable { version, settings })
+    let mut knots: Vec<Knot> = Vec::new();
+    if let Some(ks) = &u.knots {
+        for k in ks {
+            let d: Delta = delta_of(k.entropy, k.heat, id)?;
+            knots.push(Knot { value: k.value, entropy: d.entropy, heat: d.heat });
+        }
+        knots.sort_by_key(|k: &Knot| k.value);
+    }
+    let per_item: Option<Delta> = match u.per_item {
+        Some(p) => Some(delta_of(p.entropy, p.heat, id)?),
+        None => None,
+    };
+    Ok(Entry { category, options, knots, per_item })
+}
+
+pub fn weights_from(ui: &UiData) -> Res<WeightsTable> {
+    if ui.settings.is_empty() {
+        return Err(bad("no settings"));
+    }
+    let mut settings: BM<String, Entry> = BM::new();
+    for u in &ui.settings {
+        settings.insert(u.id.clone(), entry_of(u)?);
+    }
+    Ok(WeightsTable { version: ui.version, settings })
 }
 
 pub fn weights() -> Res<&'static WeightsTable> {
     static W: Once<Result<WeightsTable, String>> = Once::new();
-    match W.get_or_init(|| parse_weights(WEIGHTS_JSON).map_err(|e| e.to_string())) {
+    match W.get_or_init(|| weights_from(ud::ui_data()).map_err(|e| e.to_string())) {
         Ok(w) => Ok(w),
         Err(e) => Err(E::Msg(e.clone())),
     }
@@ -584,6 +563,29 @@ mod tests {
         assert_eq!(si.entropy_max, -1);
 
         assert!(badge_meta("heat_mode").is_none());
+    }
+
+    #[test]
+    fn weights_come_from_ui_settings_and_skip_zero_options() {
+        let ui: &UiData = ud::ui_data();
+        let w: &WeightsTable = weights().unwrap();
+        assert_eq!(w.version, ui.version);
+        let nh: &Entry = w.settings.get("no_heart_drops").unwrap();
+        assert_eq!(nh.category, WeightCategory::Heat);
+        assert_eq!(nh.options.get("true"), Some(&Delta { entropy: 0, heat: 3 }));
+        assert!(!nh.options.contains_key("false"));
+        let si: &Entry = w.settings.get("starting_items").unwrap();
+        assert!(si.options.is_empty());
+        assert_eq!(si.per_item, Some(Delta { entropy: -1, heat: 0 }));
+        let hp: &Entry = w.settings.get("enemy_health").unwrap();
+        let vals: Vec<i64> = hp.knots.iter().map(|k: &Knot| k.value).collect();
+        assert_eq!(vals, vec![25, 100, 500]);
+        assert!(weights_from(&UiData::default()).is_err());
+        let mut odd: UiData = ui.clone();
+        if let Some(u) = odd.settings.first_mut() {
+            u.category = "nope".to_string();
+        }
+        assert!(weights_from(&odd).unwrap_err().to_string().contains("unknown category nope"));
     }
 
     #[test]
