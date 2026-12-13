@@ -350,7 +350,7 @@ function explainer_card() {
     h(
       "p",
       null,
-      "OOTRR tracks two independent 0\u2013100 numbers so you can tell a tangled puzzle seed apart from a punishing combat run. The Default preset scores 0 Entropy and 0 Heat; Max Random / Max Difficult reaches 100 Entropy and 100 Heat.",
+      "OOTRR tracks two independent 0\u2013100 numbers so you can tell a tangled puzzle seed apart from a punishing combat run. The Default preset scores 0 Entropy and 0 Heat. Max Random / Max Difficult reaches 100 Entropy and 100 Heat.",
     ),
     h(
       "dl",
