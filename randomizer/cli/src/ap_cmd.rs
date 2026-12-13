@@ -2,12 +2,14 @@ use std::path::Path as P;
 
 use ootrr_core::ap::{self, mailbox::Record, markers, saved};
 use ootrr_core::error::{Error, Res};
+use ootrr_core::heat::hud as heat_hud;
 use ootrr_core::json::Json;
 use ootrr_core::romfs::Romfs;
 use ootrr_core::settings::presets;
-use ootrr_core::settings::Settings;
+use ootrr_core::settings::{Loaded, Settings};
 use ootrr_core::slice::data::Data;
 use ootrr_core::staging::{commit, Committed, Out};
+use ootrr_core::start_age;
 use ootrr_mem::game::Game;
 use ootrr_mem::gdm;
 
@@ -157,6 +159,16 @@ pub fn export(a: &[String]) -> Res<()> {
     Ok(())
 }
 
+fn patch_settings(p: &ap::patch::Patch) -> Res<Settings> {
+    let l: Loaded = Settings::decode(&p.settings)?;
+    start_age::settle(&l.settings, &p.seed)
+}
+
+fn apply_heat_hud(p: &ap::patch::Patch, root: &P, romfs: &P) -> Res<()> {
+    let s: Settings = patch_settings(p)?;
+    heat_hud::apply_bntx_for(root, romfs, &s)
+}
+
 pub fn build(a: &[String]) -> Res<()> {
     let mut rest: Vec<String> = Vec::new();
     let mut host: ootrr_core::modpack::Host = ootrr_core::modpack::Host::Longshot;
@@ -177,7 +189,112 @@ pub fn build(a: &[String]) -> Res<()> {
     let p: ap::patch::Patch = ap::build::read_file(&std::fs::read(path)?)?;
     let name: String = rest.get(3).cloned().unwrap_or_else(|| ap::build::default_name(&p.slot));
     let (b, _) = ap::build::build(&p, romfs, load, &name, host)?;
+    apply_heat_hud(&p, &b.root, romfs)?;
     print!("{}", b.report);
     println!("mod written to {}", b.root.display());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf as PB;
+
+    fn patch_with(s: &Settings, seed: &str) -> ap::patch::Patch {
+        let enc: String = s.encode().unwrap();
+        let raw: String = format!(
+            r#"{{"format":"ootrr-ap-patch","version":1,"game":"OOTRR","preset":"default","settings":"{enc}","seed":"{seed}","seed_name":"1","player":1,"slot":"Link","seed_key":"0123456789ab","placements":{{}},"foreign":{{}},"remote":[],"start":[],"location_ids":{{}}}}"#
+        );
+        ap::patch::Patch::parse(&raw).unwrap()
+    }
+
+    #[test]
+    fn ap_build_heat_settings_resolve_off_hud_and_invalid() {
+        use ootrr_core::settings::Value;
+        let bad_raw: &str = r#"{"format":"ootrr-ap-patch","version":1,"game":"OOTRR","preset":"default","settings":"x","seed":"archipelago","seed_name":"1","player":1,"slot":"Link","seed_key":"0123456789ab","placements":{},"foreign":{},"remote":[],"start":[],"location_ids":{}}"#;
+        let bad: ap::patch::Patch = ap::patch::Patch::parse(bad_raw).unwrap();
+        assert!(patch_settings(&bad).is_err());
+
+        let off_s: Settings = Settings::default();
+        let off_p: ap::patch::Patch = patch_with(&off_s, "cli_off");
+        assert_eq!(patch_settings(&off_p).unwrap().text(ootrr_core::heat::SETTING).unwrap(), "off");
+
+        let mut hud_s: Settings = Settings::default();
+        hud_s.set(ootrr_core::heat::SETTING, Value::s("hud")).unwrap();
+        hud_s.set("damage_taken", Value::s("one_hit")).unwrap();
+        hud_s.set(start_age::SETTING, Value::s("random")).unwrap();
+        let hud_p: ap::patch::Patch = patch_with(&hud_s, "cli_hud_random_age");
+        let resolved: Settings = patch_settings(&hud_p).unwrap();
+        assert_eq!(resolved.text(ootrr_core::heat::SETTING).unwrap(), "hud");
+        assert_ne!(resolved.text(start_age::SETTING).unwrap(), "random");
+        assert_eq!(resolved, start_age::settle(&hud_s, "cli_hud_random_age").unwrap());
+
+        let root: PB = std::env::temp_dir().join(format!("ootrr_ap_cmd_heat_unit_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let off_dir: PB = root.join("off");
+        let hud_dir: PB = root.join("hud");
+        std::fs::create_dir_all(&off_dir).unwrap();
+        std::fs::create_dir_all(&hud_dir).unwrap();
+
+        apply_heat_hud(&off_p, &off_dir, P::new("nonexistent_romfs")).unwrap();
+        assert_eq!(std::fs::read_dir(&off_dir).unwrap().count(), 0);
+        assert!(apply_heat_hud(&hud_p, &hud_dir, P::new("nonexistent_romfs")).is_err());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn ap_build_heat_hud_real_romfs_writes_bntx_only_when_hud() {
+        use ootrr_core::settings::Value;
+        use ootrr_core::tex::bntx::{self, Tex};
+        use ootrr_core::tex::image::Img;
+
+        let romfs: PB = match std::env::var_os("OOTRR_ROMFS") {
+            Some(v) => PB::from(v),
+            None => {
+                eprintln!("skipped: no RomFS dump (set OOTRR_ROMFS)");
+                return;
+            }
+        };
+        if !romfs.join("Pack/ZsDic.pack.zs").is_file() {
+            eprintln!("skipped: no RomFS dump at {} (set OOTRR_ROMFS)", romfs.display());
+            return;
+        }
+        let root: PB = std::env::temp_dir().join(format!("ootrr_ap_cmd_heat_real_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let off_dir: PB = root.join("off");
+        let hud_dir: PB = root.join("hud");
+        std::fs::create_dir_all(&off_dir).unwrap();
+        std::fs::create_dir_all(&hud_dir).unwrap();
+
+        let off_p: ap::patch::Patch = patch_with(&Settings::default(), "cli_real_off");
+        apply_heat_hud(&off_p, &off_dir, &romfs).unwrap();
+        assert!(!off_dir.join("romfs").join(heat_hud::BNTX_PATH).exists());
+
+        let mut hud_s: Settings = Settings::default();
+        hud_s.set(ootrr_core::heat::SETTING, Value::s("hud")).unwrap();
+        hud_s.set("damage_taken", Value::s("one_hit")).unwrap();
+        let hud_p: ap::patch::Patch = patch_with(&hud_s, "cli_real_hud");
+        apply_heat_hud(&hud_p, &hud_dir, &romfs).unwrap();
+
+        let hud_out: PB = hud_dir.join("romfs").join(heat_hud::BNTX_PATH);
+        assert!(hud_out.is_file());
+        let mut rf: Romfs = Romfs::open(&romfs).unwrap();
+        let raw: Vec<u8> = rf.zs.decompress(&std::fs::read(&hud_out).unwrap()).unwrap();
+        let ts: Vec<Tex> = bntx::parse(&raw).unwrap();
+        let tex: &Tex = bntx::find(&ts, heat_hud::TEX_NAME).unwrap();
+        let (dec, failed): (Img, usize) = bntx::decode(&raw, tex).unwrap();
+        assert_eq!(failed, 0);
+        let badge_x: usize = 154;
+        let mut bright: usize = 0;
+        for y in 152..188 {
+            for x in badge_x..tex.w {
+                let px: [u8; 4] = dec.at(x, y);
+                if px[0] > 180 && px[1] > 170 && px[2] > 150 && px[3] > 200 {
+                    bright += 1;
+                }
+            }
+        }
+        assert!(bright > 40);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }
