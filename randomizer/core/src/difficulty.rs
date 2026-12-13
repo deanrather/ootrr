@@ -382,7 +382,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
             false
         })
     };
-    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: flag(MINIBOSSES_ANYWHERE), sizes: sizes::Range::Off, sized_health: flag(SIZES_HEALTH), one_hit: flag(ONE_HIT), fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL };
+    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: flag(MINIBOSSES_ANYWHERE), sizes: sizes::Range::Off, sized_health: false, one_hit: flag(ONE_HIT), fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL };
     let forest_open: bool = chosen(s.text(FOREST), bad).map(|t| t == "open").unwrap_or(true);
     let entrances: gates::Shuffle = chosen(s.text(ENTRANCES), bad).map(|t| gates::Shuffle::from_setting(t)).unwrap_or(gates::Shuffle::Wide);
     let shops: bool = chosen(s.text(crate::shops::plan::SETTING), bad).map(|t| t != "off").unwrap_or(false);
@@ -397,9 +397,8 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
             None
         }
     };
-    let sizes: sizes::Range = chosen(s.text(SIZES), bad).map(sizes::Range::from_setting).unwrap_or_default();
     let timers: i64 = chosen(s.text(timers::SETTING), bad).and_then(timers::percent).unwrap_or(NORMAL);
-    Opts { extra, sizes, mix, groups, timers, encounters: extra > 0, forest_open, mido_gone, entrances, shops, ..o }
+    Opts { extra, mix, groups, timers, encounters: extra > 0, forest_open, mido_gone, entrances, shops, ..o }
 
 }
 
@@ -1021,16 +1020,40 @@ mod tests {
         let mut bad: Vec<String> = Vec::new();
         let o: Opts = read(&Settings::default(), &mut bad);
         assert!(bad.is_empty() && o.sizes == sizes::Range::Off && !o.sized_health && !o.any());
-        let mut s: Settings = Settings::default();
-        s.set(SIZES, Value::s("wild")).unwrap();
-        let o: Opts = read(&s, &mut bad);
-        assert!(bad.is_empty() && o.sizes == sizes::Range::Wild && !o.sized_health && o.any() && !o.packs());
-        assert_eq!(o.notes().len(), 1);
-        s.set(SIZES, Value::s("mild")).unwrap();
-        s.set(SIZES_HEALTH, Value::Bool(true)).unwrap();
-        let o: Opts = read(&s, &mut bad);
-        assert!(o.sizes == sizes::Range::Mild && o.sized_health);
-        assert_eq!(o.notes().len(), 2);
+        let sch: &crate::settings::Schema = crate::settings::schema();
+        for (n, id) in [(SIZES_NUM, SIZES), (SIZES_HEALTH_NUM, SIZES_HEALTH)] {
+            assert!(sch.by_num(n).is_none() && sch.get(id).is_none());
+            assert_eq!(crate::settings::list::retired_num(n), Some(id));
+            assert!(crate::settings::list::retired_id(id));
+        }
+        let j: crate::json::Json = crate::json::Json::obj()
+            .with(SIZES, crate::json::Json::Str("wild".to_string()))
+            .with(SIZES_HEALTH, crate::json::Json::Bool(true));
+        let l: crate::settings::Loaded = Settings::from_json(&j).unwrap();
+        assert_eq!(l.warnings.len(), 2, "{:?}", l.warnings);
+        assert!(l.warnings.iter().any(|w| w.contains(SIZES) && w.contains("removed")));
+        assert!(l.warnings.iter().any(|w| w.contains(SIZES_HEALTH) && w.contains("removed")));
+        assert_eq!(l.settings.encode().unwrap(), Settings::default().encode().unwrap());
+        let o: Opts = read(&l.settings, &mut bad);
+        assert!(bad.is_empty() && o.sizes == sizes::Range::Off && !o.sized_health && !o.any());
+        let mut old: crate::settings::Schema = sch.clone();
+        old.settings.push(
+            crate::settings::Setting::choice(SIZES_NUM, SIZES, "difficulty", "Sizes", "off")
+                .opt("off", "Off", "")
+                .opt("mild", "Mild", "")
+                .opt("wild", "Wild", ""),
+        );
+        old.settings.push(crate::settings::Setting::toggle(SIZES_HEALTH_NUM, SIZES_HEALTH, "difficulty", "Health", false));
+        let mut v: crate::settings::Vals = old.defaults();
+        v.insert(SIZES.to_string(), Value::s("wild"));
+        v.insert(SIZES_HEALTH.to_string(), Value::Bool(true));
+        let t: String = old.encode(&v).unwrap();
+        let l: crate::settings::Loaded = Settings::decode(&t).unwrap();
+        assert_eq!(l.warnings.len(), 2, "{:?}", l.warnings);
+        assert!(l.warnings.iter().any(|w| w.contains(SIZES) && w.contains("removed")));
+        assert!(l.warnings.iter().any(|w| w.contains(SIZES_HEALTH) && w.contains("removed")));
+        let o: Opts = read(&l.settings, &mut bad);
+        assert!(bad.is_empty() && o.sizes == sizes::Range::Off && !o.sized_health && !o.any());
     }
 
     #[test]
