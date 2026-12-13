@@ -172,6 +172,10 @@ pub fn plan(b: &Json) -> Hr<Plan> {
     let (seed, race): (SeedFile, Option<ootrr_core::race::RaceFile>) = ootrr_core::race::open(body::text(b, "seed_text")?)?;
     let pl: Place = place_with(b, Some(&seed.seed))?;
     let cos: Cosmetics = cosmetics(b)?;
+    let l: ootrr_core::settings::Loaded = seed.settings()?;
+    if !cos.battle_music && l.settings.flag(ootrr_core::difficulty::NO_BOTTLES).unwrap_or(false) {
+        return Err(refuse("Battle music: keep Battle music on while No bottles in combat is on, so ordinary fights know you are in combat."));
+    }
     let merge: PB = match body::opt_text(b, "merge_dir")? {
         None | Some("") => pl.load.clone(),
         Some(m) => {
@@ -724,6 +728,35 @@ mod tests {
         assert!(plan(&base()).unwrap().cos.title);
         assert!(plan(&base().with("title_logo", true.into())).unwrap().cos.title);
         assert!(!plan(&base().with("title_logo", false.into())).unwrap().cos.title);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn no_bottles_in_combat_refuses_turning_battle_music_off() {
+        let d: PB = tmp("no_bottles");
+        let g: PB = game(&d);
+        let m: PB = d.join("mods");
+        fs::create_dir_all(&m).unwrap();
+        let mut st: Settings = Settings::default();
+        st.set(ootrr_core::difficulty::NO_BOTTLES, ootrr_core::settings::Value::Bool(true)).unwrap();
+        let s: String = SeedFile::new("s", &st, "oot-remake:test", BTreeMap::new()).unwrap().to_text();
+        let base = || req(&s, &g, &m, "x");
+        let err: Fail = match plan(&base().with("battle_music", false.into())) {
+            Err(e) => e,
+            Ok(_) => panic!("expected refusal"),
+        };
+        assert_eq!(err.status, 422);
+        assert_eq!(err.msg, "Battle music: keep Battle music on while No bottles in combat is on, so ordinary fights know you are in combat.");
+        assert!(plan(&base()).unwrap().cos.battle_music);
+        assert!(plan(&base().with("battle_music", true.into())).unwrap().cos.battle_music);
+        let silent: Plan = plan(&base().with("music", "none".into())).unwrap();
+        assert_eq!(silent.cos.music, Music::Silent);
+        assert!(silent.cos.battle_music);
+        let jobs: Arc<Jobs> = Jobs::new();
+        assert_eq!(run(&jobs, &base().with("battle_music", false.into())).unwrap_err().status, 422);
+        assert_eq!(jobs.running(), 0);
+        let plain: String = seed_text();
+        assert!(!plan(&req(&plain, &g, &m, "x").with("battle_music", false.into())).unwrap().cos.battle_music);
         let _ = fs::remove_dir_all(&d);
     }
 }

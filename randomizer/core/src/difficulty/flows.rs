@@ -6,10 +6,12 @@ pub const OVER_FILE: &str = "Event/EventFlow/DmF_SY_GameOver.bfevfl.zs";
 pub const OVER_FLOW: &str = "DmF_SY_GameOver";
 pub const GOSSIP_FILE: &str = "Event/EventFlow/GossipStone.bfevfl.zs";
 pub const GOSSIP_FLOW: &str = "GossipStone";
-pub const BOTTLE_FLOWS: [(&str, &str); 3] = [
+pub const BOTTLE_FLOWS: [(&str, &str); 5] = [
     ("Event/EventFlow/Dm_SY_DrinkBottle.bfevfl.zs", "Dm_SY_DrinkBottle"),
     ("Event/EventFlow/Dm_SY_OutBottle.bfevfl.zs", "Dm_SY_OutBottle"),
     ("Event/EventFlow/Dm_SY_OutBottleFairy.bfevfl.zs", "Dm_SY_OutBottleFairy"),
+    ("Event/EventFlow/Dm_SY_MessageBottle.bfevfl.zs", "Dm_SY_MessageBottle"),
+    ("Event/EventFlow/Dm_SY_DrinkPoe.bfevfl.zs", "Dm_SY_DrinkPoe"),
 ];
 
 pub const MAX_LIFE: &str = "PlayerStatus.MaxLife";
@@ -589,14 +591,7 @@ mod tests {
         assert!(fairy_used(&raw, "Other", OUT_FAIRY).is_err());
     }
 
-    #[test]
-    fn every_bottle_entry_is_gated_on_boss_fights_and_battle_music() {
-        let raw: Vec<u8> = file("Dm_SY_OutBottle", vec![sys("PouchSystemActor", &["Use"], &[])], vec![act("A", 0, 0, NONE, vec![]), act("B", 0, 0, NONE, vec![])], &[0, 1]);
-        let out: Vec<u8> = no_bottles(&raw, "Dm_SY_OutBottle").unwrap();
-        let b: Bf = Bf::parse(&out).unwrap();
-        let f: &Flow = &b.flows[0];
-        assert_eq!(f.events.len(), 16);
-        assert_eq!(f.actors.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), vec!["PouchSystemActor", DATA, SOUND, PLAYER, UI]);
+    fn assert_bottle_entry(f: &Flow, i: usize, vanilla_main: u16) {
         let name = |e: u16| -> String {
             let Kind::Action { actor, act, .. } = &f.events[e as usize].kind else { panic!() };
             f.actors[*actor as usize].actions[*act as usize].clone()
@@ -605,27 +600,83 @@ mod tests {
             let Kind::Action { next, .. } = &f.events[e as usize].kind else { panic!() };
             *next
         };
-        for (i, e) in f.entries.iter().enumerate() {
-            let Kind::Switch { cases, params, .. } = &f.events[e.main as usize].kind else { panic!() };
-            assert_eq!(params.as_ref().unwrap().get("GameDataName"), Some(&Val::Str(BOSS_FLAG.into())));
-            assert_eq!((cases[0].val, cases[1].val), (FIGHT, CLEAR));
-            let deny: u16 = cases[0].ev;
-            let mut at: u16 = cases[1].ev;
-            for bgm in FIGHT_BGMS {
-                let Kind::Switch { cases, params, .. } = &f.events[at as usize].kind else { panic!() };
-                assert_eq!(params.as_ref().unwrap().get("BgmName"), Some(&Val::Str(bgm.into())));
-                assert_eq!((cases[0], cases[1].val), (Case { val: FIGHT, ev: deny }, CLEAR));
-                at = cases[1].ev;
-            }
-            assert_eq!(at, i as u16, "calm music on both counts reaches the game's own start");
-            let chain: Vec<String> = vec![deny, next(deny), next(next(deny)), next(next(next(deny)))].into_iter().map(|e| name(e)).collect();
-            assert_eq!(chain, vec![START.to_string(), NOTICE.to_string(), PLAY_AS.to_string(), PUT_AWAY.to_string()], "the refusal shows the game's notice, shakes the head and puts the bottle away");
-            let Kind::Action { params, .. } = &f.events[next(deny) as usize].kind else { panic!() };
-            assert_eq!(params.as_ref().unwrap().get("Type"), Some(&Val::Int(NOTICE_TYPE)));
-            assert_eq!(next(next(next(next(deny)))), NONE, "a refused bottle still ends by putting the bottle away");
+        let e: &Entry = &f.entries[i];
+        let Kind::Switch { actor, query, cases, params } = &f.events[e.main as usize].kind else { panic!() };
+        assert_eq!((f.actors[*actor as usize].name.as_str(), f.actors[*actor as usize].queries[*query as usize].as_str()), (DATA, IS_BOOL));
+        assert_eq!(params.as_ref().unwrap().get("GameDataName"), Some(&Val::Str(BOSS_FLAG.into())));
+        assert_eq!((cases[0].val, cases[1].val), (FIGHT, CLEAR));
+        let deny: u16 = cases[0].ev;
+        let mut at: u16 = cases[1].ev;
+        for bgm in FIGHT_BGMS {
+            let Kind::Switch { actor, query, cases, params } = &f.events[at as usize].kind else { panic!() };
+            assert_eq!((f.actors[*actor as usize].name.as_str(), f.actors[*actor as usize].queries[*query as usize].as_str()), (SOUND, IS_BGM));
+            assert_eq!(params.as_ref().unwrap().get("BgmName"), Some(&Val::Str(bgm.into())));
+            assert_eq!((cases[0], cases[1].val), (Case { val: FIGHT, ev: deny }, CLEAR));
+            at = cases[1].ev;
+        }
+        assert_eq!(at, vanilla_main, "calm music on both counts reaches the game's own start");
+        let n1: u16 = next(deny);
+        let n2: u16 = next(n1);
+        let n3: u16 = next(n2);
+        let ids: [u16; 4] = [deny, n1, n2, n3];
+        assert!(ids.iter().all(|id| f.events[*id as usize].name.starts_with(BOTTLE_MARK)));
+        let chain: Vec<String> = ids.into_iter().map(|ev| name(ev)).collect();
+        assert_eq!(chain, vec![START.to_string(), NOTICE.to_string(), PLAY_AS.to_string(), PUT_AWAY.to_string()], "the refusal shows the game's notice, shakes the head and puts the bottle away");
+        let Kind::Action { params, .. } = &f.events[n1 as usize].kind else { panic!() };
+        assert_eq!(params.as_ref().unwrap().get("Type"), Some(&Val::Int(NOTICE_TYPE)));
+        let Kind::Action { params, .. } = &f.events[n2 as usize].kind else { panic!() };
+        assert_eq!(params.as_ref().unwrap().get("ASCommand"), Some(&Val::Str(REFUSE_AS.into())));
+        let Kind::Action { params, .. } = &f.events[n3 as usize].kind else { panic!() };
+        assert_eq!(params.as_ref().unwrap().get("IsWaitEnd"), Some(&Val::Bool(TRUE)));
+        assert_eq!(params.as_ref().unwrap().get("IsImmediateDrawn"), Some(&Val::Bool(FALSE)));
+        assert_eq!(next(n3), NONE, "a refused bottle still ends by putting the bottle away");
+    }
+
+    #[test]
+    fn every_bottle_entry_is_gated_on_boss_fights_and_battle_music() {
+        let raw: Vec<u8> = file("Dm_SY_OutBottle", vec![sys("PouchSystemActor", &["Use"], &[])], vec![act("A", 0, 0, NONE, vec![]), act("B", 0, 0, NONE, vec![])], &[0, 1]);
+        let out: Vec<u8> = no_bottles(&raw, "Dm_SY_OutBottle").unwrap();
+        let b: Bf = Bf::parse(&out).unwrap();
+        let f: &Flow = &b.flows[0];
+        assert_eq!(f.events.len(), 16);
+        assert_eq!(f.actors.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), vec!["PouchSystemActor", DATA, SOUND, PLAYER, UI]);
+        for i in 0..f.entries.len() {
+            assert_bottle_entry(f, i, i as u16);
         }
         assert!(no_bottles(&out, "Dm_SY_OutBottle").is_err());
         assert!(no_bottles(&raw, "Other").is_err());
+    }
+
+    #[test]
+    fn the_game_files_gate_all_five_bottle_flows() {
+        assert_eq!(BOTTLE_FLOWS.len(), 5);
+        assert_eq!(OUT_FAIRY_FILE, BOTTLE_FLOWS[2].0);
+        assert_eq!(OUT_FAIRY_FLOW, BOTTLE_FLOWS[2].1);
+        assert_eq!(BOTTLE_FLOWS[3], ("Event/EventFlow/Dm_SY_MessageBottle.bfevfl.zs", "Dm_SY_MessageBottle"));
+        assert_eq!(BOTTLE_FLOWS[4], ("Event/EventFlow/Dm_SY_DrinkPoe.bfevfl.zs", "Dm_SY_DrinkPoe"));
+        let Some(p) = ootrr_game::test_romfs::env_os() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: crate::romfs::Romfs = crate::romfs::Romfs::open(std::path::Path::new(&p)).unwrap();
+        for (path, flow_name) in BOTTLE_FLOWS {
+            let raw: Vec<u8> = rf.read_zs(path).unwrap();
+            let before_bf: Bf = Bf::parse(&raw).unwrap();
+            let before: &Flow = before_bf.flows.iter().find(|f| f.name == flow_name).unwrap();
+            let out: Vec<u8> = no_bottles(&raw, flow_name).unwrap();
+            assert!(no_bottles(&out, flow_name).is_err(), "{flow_name} refuses a second patch");
+            let after_bf: Bf = Bf::parse(&out).unwrap();
+            let f: &Flow = after_bf.flows.iter().find(|f| f.name == flow_name).unwrap();
+            assert!(marked(f, BOTTLE_MARK), "{flow_name}");
+            assert!(!f.entries.is_empty(), "{flow_name}");
+            assert_eq!(f.entries.len(), before.entries.len(), "{flow_name}");
+            for (i, (eb, ea)) in before.entries.iter().zip(f.entries.iter()).enumerate() {
+                assert_ne!(eb.main, NONE, "{flow_name} entry {}", eb.name);
+                assert_eq!(ea.subs, eb.subs, "{flow_name} entry {}", ea.name);
+                assert_bottle_entry(f, i, eb.main);
+            }
+            assert!(!f.events.iter().filter(|e| e.name.starts_with(BOTTLE_MARK)).any(|e| matches!(e.kind, Kind::Sub { .. } | Kind::SubSwitch { .. })), "{flow_name}");
+        }
     }
 
     #[test]
