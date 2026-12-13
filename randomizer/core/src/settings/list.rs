@@ -328,8 +328,6 @@ fn difficulty() -> Vec<Setting> {
             .tip("Using a fairy heals every awake enemy and boss too."),
         Setting::toggle(d::ONE_HIT_NUM, d::ONE_HIT, "difficulty", "One-hit bosses", false)
             .tip("For testing. Every boss has 1 health, so one hit wins the fight."),
-        Setting::toggle(d::camera::NUM, d::camera::SETTING, "difficulty", "Camera views", false)
-            .tip("Tilt past looking up for first-person or pull high for an overhead view. Click the right stick to leave first-person. Untested in game."),
     ]
 }
 
@@ -948,6 +946,7 @@ pub fn build() -> Schema {
     s.push(Setting::toggle(crate::full_wallet::NUM, crate::full_wallet::SETTING, "world", "Full Wallets", false).tip("Wallets start full, and every wallet upgrade comes full."));
     s.push(Setting::toggle(crate::arrow_gimmicks::BLUE_NUM, crate::arrow_gimmicks::BLUE, "world", "Blue Fire Arrows", false).tip("Ice Arrows melt red ice like Blue Fire, in the Ice Cavern, on King Zora and in the Ganon's Castle water trial. The logic counts on it, so Ice Arrows may be needed to progress. Experimental."));
     s.push(Setting::toggle(crate::arrow_gimmicks::SUN_NUM, crate::arrow_gimmicks::SUN, "world", "Sunlight Arrows", false).tip("A Light Arrow lights a sun switch like sunlight from the Mirror Shield, in the Spirit Temple and the Ganon's Castle spirit trial. The logic counts on it, so Light Arrows may be needed to progress. Experimental."));
+    s.push(Setting::toggle(crate::enhanced_camera::NUM, crate::enhanced_camera::SETTING, "world", "Enhanced Camera", false).tip(crate::enhanced_camera::TIP));
     s.sort_by_key(|x| x.num);
     Schema {
         version: SCHEMA_VERSION,

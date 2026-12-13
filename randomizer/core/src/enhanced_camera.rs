@@ -1,10 +1,12 @@
+pub mod sets;
+
 use crate::ainb::build::{NIn, Spec, Src, CONST, IDLE as IDLE_IN, PTR};
 use crate::ainb::{audit, graft, root, Ainb, Attachment as Att, Plug};
 use crate::byml::{Byml, Node};
-use crate::difficulty::backup::IDLE;
-use crate::difficulty::camera_sets::{self, Set, V};
-use crate::difficulty::hook::{flag, switch};
-use crate::difficulty::spawn::{ADD_S32, BB_HEAD, BB_PLAIN, BB_S32, BB_SIZES, BB_TYPES, CHECK, CONJUNCTION, GET_S32, LESS_S32, LOCAL, MASK, PARALLEL, PICK_S32, SET_S32, U32};
+use crate::difficulty::backup::{GETB, IDLE, SETB};
+use crate::difficulty::hook::{both, flag, switch};
+use crate::difficulty::spawn::{ADD_S32, BB_BOOL, BB_HEAD, BB_PLAIN, BB_S32, BB_SIZES, BB_TYPES, CHECK, CONJUNCTION, GET_S32, LESS_S32, LOCAL, MASK, PARALLEL, PICK_S32, SET_S32, U32};
+use crate::enhanced_camera::sets::{self as camera_sets, Set, V};
 use crate::error::{Error, Res};
 use crate::pickup_pack::rows;
 use crate::qol::{edit_zs, Have};
@@ -21,6 +23,7 @@ pub const GRAPH: &str = "AI/PlayerCamera.root.ainb";
 pub const ACTOR: &str = "PlayerCamera";
 pub const ACTOR_INFO: &str = rows::ACTOR_INFO;
 pub const MODE_KEY: &str = "OotrrCameraMode";
+pub const HELD_KEY: &str = "OotrrCameraStickHeld";
 pub const SWITCHER: &str = "ExecutePlayerCameraSwitcher";
 pub const CHASE: &str = "ExecutePlayerCameraChase";
 pub const EQUAL_S32: &str = "QueryMathEqualS32";
@@ -35,6 +38,8 @@ pub const SIZE_MARGIN: u64 = 0x4000;
 pub const TRIGS: [&str; 16] = ["TrigA", "TrigB", "TrigDown", "TrigL", "TrigLeft", "TrigLSPush", "TrigMinus", "TrigPlus", "TrigR", "TrigRight", "TrigRSPush", "TrigUp", "TrigX", "TrigY", "TrigZL", "TrigZR"];
 pub const LS: usize = 5;
 pub const RS: usize = 10;
+pub const HOLD_MASK: &str = "ControllerHoldMask";
+pub const TRIG_MASK: &str = "ControllerTrigMask";
 pub const STR: usize = 3;
 pub const STR_IN: usize = 16;
 pub const FLAGS_AT: usize = 8;
@@ -163,7 +168,8 @@ pub const FOLLOW: Mode = Mode { sets: [FOLLOW_NAME, FOLLOW_CHILD, "", ""], lead:
 pub const NORTH: Mode = Mode { sets: [NORTH_NAME, NORTH_CHILD, "", ""], lead: 0, high: true };
 pub const MODES: [Mode; 3] = [FIRST, FOLLOW, NORTH];
 
-pub const NOTE: &str = "Camera views: click the right stick while walking to cycle between the usual camera, first-person, overhead follow, and overhead held-heading. The right stick rotates both overhead views, and both stay high during and after Z-targeting. Aiming, climbing, swimming, horse riding, cutscenes and indoor rooms keep their usual view. Experimental.";
+pub const TIP: &str = "More camera views while you walk. Click the right stick to cycle Default, First-person, Overhead follow and Overhead held. Experimental.";
+pub const NOTE: &str = "Enhanced Camera: click the right stick while walking to cycle between the usual camera, first-person, overhead follow, and overhead held-heading. The right stick rotates both overhead views, and both stay high during and after Z-targeting. Aiming, climbing, swimming, horse riding, cutscenes and indoor rooms keep their usual view. Experimental.";
 
 fn seed_name(n: &str) -> String {
     format!("ootrr camera modes {n}")
@@ -185,11 +191,11 @@ fn route(a: &mut Ainb, from: usize, to: usize, out: &str, input: &str) -> Res<()
     a.params[from].add_plug(0, n, Plug { a: to as u32, b: label, extra: Vec::new() })
 }
 
-fn checker<'a>(seed: &'a str, mask: usize, at: i16, read: usize) -> Spec<'a> {
+fn checker<'a>(seed: &'a str, mask: usize, at: i16, read: &[usize]) -> Spec<'a> {
     let mut s: Spec = Spec::query(CHECK, seed);
-    s.ins.push(NIn { k: PTR, name: "ControllerTrigMask", class: U32, src: Src::Link(mask, at) });
+    s.ins.push(NIn { k: PTR, name: TRIG_MASK, class: U32, src: Src::Link(mask, at) });
     for (i, n) in TRIGS.iter().enumerate() {
-        s = if i == read { s.out(1, n) } else { s.spare(1, n) };
+        s = if read.contains(&i) { s.out(1, n) } else { s.spare(1, n) };
     }
     s
 }
@@ -302,24 +308,38 @@ fn in_range(a: &mut Ainb, seed: &dyn Fn(&str) -> String, now: usize, lo: i32, hi
     a.add_node(&Spec::query(CONJUNCTION, &seed("within")).linked(1, "ValueA", from, 0).linked(1, "ValueB", under, 0).out(1, "Result"))
 }
 
-fn click(a: &mut Ainb, seed: &dyn Fn(&str) -> String) -> Res<usize> {
+fn remember(a: &mut Ainb, seed: &str, v: bool) -> Res<usize> {
+    let k: Vec<u8> = a.pool.add(HELD_KEY).to_le_bytes().to_vec();
+    a.add_node(&Spec::node(SETB, seed).prop(0, "BlackboardType", LOCAL.to_le_bytes().to_vec()).prop(1, "ExecuteOnce", flag(false)).prop(1, "IsIgnoreNotExistsError", flag(false)).prop(3, "BlackboardKey", k).constant(1, "Bool", flag(v)))
+}
+
+fn click(a: &mut Ainb, seed: &dyn Fn(&str) -> String, step: usize) -> Res<usize> {
     let user: u32 = a.pool.add("");
     let mask_seed: String = seed("mask");
     let spec: Spec = Spec::query(MASK, &mask_seed)
         .constant(0, "ControllerIndex", vec![0; 4])
         .idle(3, "ControllerUserName", user.to_le_bytes().to_vec())
-        .out_ptr("ControllerHoldMask", U32)
+        .out_ptr(HOLD_MASK, U32)
         .spare_ptr("ControllerReleaseMask", U32)
         .spare_ptr("ControllerRepeatMask", U32)
-        .out_ptr("ControllerTrigMask", U32)
+        .spare_ptr(TRIG_MASK, U32)
         .spare_ptr("ControllerTrigWithRepeatMask", U32);
     let mask: usize = a.add_node(&spec)?;
-    let held: usize = a.add_node(&checker(&seed("hold check"), mask, 0, LS))?;
-    route(a, mask, held, "ControllerHoldMask", "ControllerTrigMask")?;
-    let pressed: usize = a.add_node(&checker(&seed("press check"), mask, 3, RS))?;
-    route(a, mask, pressed, "ControllerTrigMask", "ControllerTrigMask")?;
+    let held: usize = a.add_node(&checker(&seed("hold check"), mask, 0, &[LS, RS]))?;
+    route(a, mask, held, HOLD_MASK, TRIG_MASK)?;
+    let k: Vec<u8> = a.pool.add(HELD_KEY).to_le_bytes().to_vec();
+    let was: usize = a.add_node(&Spec::query(GETB, &seed("was held")).prop(0, "BlackboardType", LOCAL.to_le_bytes().to_vec()).prop(3, "BlackboardKey", k).out(1, "Bool"))?;
+    let fresh: usize = a.add_node(&Spec::query(INVERT, &seed("fresh")).linked(1, "Bool", was, 0).out(1, "Bool"))?;
+    let down: usize = a.add_node(&Spec::query(CONJUNCTION, &seed("down")).linked(1, "ValueA", held, RS as i16).linked(1, "ValueB", fresh, 0).out(1, "Result"))?;
     let free: usize = a.add_node(&Spec::query(INVERT, &seed("left stick free")).linked(1, "Bool", held, LS as i16).out(1, "Bool"))?;
-    a.add_node(&Spec::query(CONJUNCTION, &seed("click")).linked(1, "ValueA", pressed, RS as i16).linked(1, "ValueB", free, 0).out(1, "Result"))
+    let pressed: usize = a.add_node(&Spec::query(CONJUNCTION, &seed("click")).linked(1, "ValueA", down, 0).linked(1, "ValueB", free, 0).out(1, "Result"))?;
+    let up: usize = a.add_node(&Spec::query(INVERT, &seed("right stick up")).linked(1, "Bool", held, RS as i16).out(1, "Bool"))?;
+    let mark: usize = remember(a, &seed("held on after click"), true)?;
+    let stepped: usize = a.add_node(&both(&seed("click step"), step, mark))?;
+    let off: usize = remember(a, &seed("held off"), false)?;
+    let on: usize = remember(a, &seed("held on"), true)?;
+    let track: usize = a.add_node(&switch(&seed("held gate"), up, off, on))?;
+    a.add_node(&switch(&seed("click gate"), pressed, stepped, track))
 }
 
 fn set_name(a: &mut Ainb, el: usize, field: &str, v: &str) -> Res<()> {
@@ -397,7 +417,7 @@ pub fn patch_graph(raw: &[u8], modes: &[Mode]) -> Res<Vec<u8>> {
         return Err(Error::Format("camera views: the Normal plug is not the game's own follow camera"));
     }
     let template: usize = chase_named(&src, TEMPLATE)?;
-    add_keys(&mut a, &[(BB_S32, MODE_KEY)])?;
+    add_keys(&mut a, &[(BB_S32, MODE_KEY), (BB_BOOL, HELD_KEY)])?;
     let now: usize = get_s32(&mut a, &seed_name("mode"), MODE_KEY)?;
     let mut values: Vec<i32> = Vec::new();
     let mut count: i32 = 1;
@@ -448,11 +468,9 @@ pub fn patch_graph(raw: &[u8], modes: &[Mode]) -> Res<Vec<u8>> {
         }
         a.params[sw].plugs[lp].a = low as u32;
     }
-    let pressed: usize = click(&mut a, &seed_name)?;
     let step_seed = |n: &str| format!("ootrr camera modes step {n}");
     let step: usize = step_s32(&mut a, &step_seed, MODE_KEY, now, count)?;
-    let wait: usize = a.add_node(&Spec::node(IDLE, &seed_name("idle")))?;
-    let gate: usize = a.add_node(&switch(&seed_name("click gate"), pressed, step, wait))?;
+    let gate: usize = click(&mut a, &seed_name, step)?;
     let blank: u32 = a.pool.add("");
     a.params[top].add_plug(2, ROOT_KIDS, Plug { a: gate as u32, b: blank, extra: Vec::new() })?;
     for (k, (inside, i)) in leads.iter().rev().enumerate() {
@@ -551,6 +569,16 @@ pub fn play(rf: &mut Rf, have: Have) -> Res<Vec<Out>> {
     stage(rf, have, &MODES, &SETS, HEAP_EXTRA)
 }
 
+pub fn worked(rf: &mut Rf, pk: &crate::modpack::Pack, late: &mut Vec<Out>) -> Res<()> {
+    let work: std::path::PathBuf = pk.work.join("romfs");
+    let outs: Vec<Out> = {
+        let have = |p: &str| -> Option<Vec<u8>> { late.iter().rev().find(|x| x.path == p).map(|x| x.z.clone()).or_else(|| std::fs::read(p.split('/').fold(work.clone(), |a, s| a.join(s))).ok()) };
+        play(rf, &have)?
+    };
+    crate::difficulty::merge(late, outs);
+    Ok(())
+}
+
 pub fn scaled(entry: u32, old: usize, new: usize) -> Res<u32> {
     if old == 0 {
         return Err(Error::Format("camera views: an empty file has no size rule"));
@@ -597,15 +625,18 @@ mod tests {
         Rf::open(&p).ok()
     }
 
+    fn patched(rf: &mut Rf) -> Vec<E> {
+        let raw: Vec<u8> = rf.read_zs(PACK).unwrap();
+        let ear: Vec<u8> = ear_of(rf).unwrap();
+        sarc::parse(&patch_pack(&raw, &MODES, &SETS, &ear).unwrap()).unwrap()
+    }
+
     #[test]
     fn patches_real_pack_and_audits_cleanly() {
         let Some(mut rf) = game() else {
             return;
         };
-        let raw: Vec<u8> = rf.read_zs(PACK).unwrap();
-        let ear: Vec<u8> = ear_of(&mut rf).unwrap();
-        let patched: Vec<u8> = patch_pack(&raw, &MODES, &SETS, &ear).unwrap();
-        let es: Vec<E> = sarc::parse(&patched).unwrap();
+        let es: Vec<E> = patched(&mut rf);
         let g: Ainb = Ainb::parse(&sarc::get(&es, GRAPH).unwrap().data).unwrap();
         assert!(audit(&g).is_empty());
         assert_eq!(g.params[root(&g).unwrap()].group(2).len(), ROOT_KIDS + 2);
@@ -620,6 +651,24 @@ mod tests {
     }
 
     #[test]
+    fn the_click_reads_the_right_stick_from_the_held_buttons_like_the_spawn_combo() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let vanilla: Vec<E> = sarc::parse(&rf.read_zs(PACK).unwrap()).unwrap();
+        let v: Ainb = Ainb::parse(&sarc::get(&vanilla, GRAPH).unwrap().data).unwrap();
+        let es: Vec<E> = patched(&mut rf);
+        let g: Ainb = Ainb::parse(&sarc::get(&es, GRAPH).unwrap().data).unwrap();
+        let masks: Vec<usize> = g.find_els(MASK);
+        let [m] = masks.as_slice() else { panic!("expected one mask node, found {}", masks.len()) };
+        let sent: Vec<&str> = g.params[*m].group(0).iter().map(|p| g.s(p.b)).collect();
+        assert_eq!(sent, vec![HOLD_MASK], "only the held buttons are read");
+        assert_eq!(g.find_els(CHECK).len(), v.find_els(CHECK).len() + 1);
+        assert_eq!(g.find_els(GETB).len(), v.find_els(GETB).len() + 1, "one read of the held flag");
+        assert_eq!(g.find_els(SETB).len(), v.find_els(SETB).len() + 3, "the held flag is set after a click, while held, and cleared on release");
+    }
+
+    #[test]
     fn rejects_double_patch() {
         let Some(mut rf) = game() else {
             return;
@@ -629,5 +678,15 @@ mod tests {
         let g: &[u8] = &sarc::get(&es, GRAPH).unwrap().data;
         let once: Vec<u8> = patch_graph(g, &MODES).unwrap();
         assert!(patch_graph(&once, &MODES).is_err());
+    }
+
+    #[test]
+    fn the_setting_keeps_its_number_and_id_and_is_off_by_default() {
+        let sch: &crate::settings::Schema = crate::settings::schema();
+        let s: &crate::settings::Setting = sch.settings.iter().find(|x| x.id == SETTING).unwrap();
+        assert_eq!(s.num, NUM);
+        assert_eq!(s.label, "Enhanced Camera");
+        assert_eq!(s.default, crate::settings::Value::Bool(false));
+        assert!(!crate::settings::Settings::default().flag(SETTING).unwrap());
     }
 }

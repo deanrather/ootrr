@@ -1,6 +1,6 @@
 use std::collections::BTreeSet as BS;
 
-use super::lottery::{find, Doc, Slot};
+use crate::difficulty::lottery::{find, Doc, Slot};
 use crate::error::{Error, Res};
 
 pub const PACK: &str = "Pack/Actor/PlayerCamera.pack.zs";
