@@ -176,11 +176,7 @@ pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &
         let own: String = actor_file(class);
         m.sizes.push((own.clone(), file_size(rst, &near, &own, get(&es, &own)?.data.len())?));
         for e in es.iter().filter(|e| e.name != own && !base.iter().any(|b| b.name == e.name)) {
-            let sz: u32 = match file_size(rst, &near, &e.name, e.data.len()) {
-                Ok(v) => v,
-                Err(_) => pack_size(e.data.len())?,
-            };
-            m.sizes.push((e.name.clone(), sz));
+            m.sizes.push((e.name.clone(), file_size(rst, &near, &e.name, e.data.len())?));
         }
         for e in es.iter().filter(|e| rst.get(&e.name).is_some()) {
             let was: usize = base.iter().find(|b| b.name == e.name).map(|b| b.data.len()).unwrap_or(e.data.len());
@@ -327,20 +323,31 @@ mod tests {
         let rst: Rst = rsizetable::load(&mut rf).unwrap();
         let none = |_: &str| -> Option<Vec<u8>> { None };
         let base_of: Base = |c: &str| if c == "Enemy_C_PackUnitTest" { Some("Enemy_Tektite_Red") } else { None };
+        let perc_data: Vec<u8> = Byml { root: Node::Map(Vec::new()), version: 7, big: false }.write().unwrap();
         let build: Build = |base: &[Entry], from: &str, class: &str| -> Res<Vec<Entry>> {
             let mut es: Vec<Entry> = base.to_vec();
             let perc: String = perception_file(class);
             es.push(Entry { name: perc.clone(), data: Byml { root: Node::Map(Vec::new()), version: 7, big: false }.write()? });
-            es.push(Entry { name: "Custom/UnknownExt.bin".to_string(), data: vec![0u8; 64] });
             es.push(Entry { name: actor_file(class), data: actor_param_with(from, &[("PerceptionReceiverParamRef", format!("?{perc}"))])? });
             Ok(es)
         };
         let mut m: Made = stage_with(&mut rf, &none, &rst, &["Enemy_C_PackUnitTest"], base_of, build).unwrap();
         let perc: String = perception_file("Enemy_C_PackUnitTest");
-        assert!(m.sizes.iter().any(|(k, _)| k == &perc));
-        assert!(m.sizes.iter().any(|(k, _)| k == "Custom/UnknownExt.bin"));
+        let braw: Vec<u8> = rf.read_zs(&pack_of("Enemy_Tektite_Red")).unwrap();
+        let base: Vec<Entry> = sarc::parse(&braw).unwrap();
+        let near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
+        let want: u32 = file_size(&rst, &near, &perc, perc_data.len()).unwrap();
+        assert_eq!(m.sizes.iter().find(|(k, _)| k == &perc).map(|(_, sz)| *sz), Some(want));
         let before: usize = m.sizes.len();
         size_new(&mut rf, &none, &rst, &mut m, "Enemy_Tektite_Red", "Enemy_C_PackUnitTest", &[&perc]).unwrap();
         assert_eq!(m.sizes.len(), before);
+        assert_eq!(m.sizes.iter().find(|(k, _)| k == &perc).map(|(_, sz)| *sz), Some(want));
+        let bad_build: Build = |base: &[Entry], from: &str, class: &str| -> Res<Vec<Entry>> {
+            let mut es: Vec<Entry> = base.to_vec();
+            es.push(Entry { name: "Custom/UnknownExt.bin".to_string(), data: vec![0u8; 64] });
+            es.push(Entry { name: actor_file(class), data: actor_param(from)? });
+            Ok(es)
+        };
+        assert!(stage_with(&mut rf, &none, &rst, &["Enemy_C_PackUnitTest"], base_of, bad_build).is_err());
     }
 }
