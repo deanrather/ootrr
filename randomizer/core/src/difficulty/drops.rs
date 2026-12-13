@@ -13,6 +13,7 @@ use crate::zs::{self, dict_of};
 
 pub const DIR: &str = "Drop/DropSubTable/";
 pub const FOLIAGE: &str = "Pack/FoliageDropParam.pack.zs";
+pub const LIMITED_AMMO: &str = "limited_ammo";
 
 pub const HEART: u32 = 1872319531;
 pub const SHOTS: u32 = 1113099761;
@@ -26,7 +27,7 @@ pub const AMMO: [u32; 6] = [SHOTS, BOMB, NUT, STICK, ARROWS, CHUS];
 
 pub const BOSS_TABLES: [&str; 5] = ["DropTable_Enemy_RangedWeapon_01", "DropTable_Enemy_RangedWeapon_02", "DropTable_ResourceSupply_FinalBattle", "DropTable_ResourceSupply_Gohma", "Enemy_DungeonBoss_BongoBongo_00"];
 pub const BOSS_TABLE_PREFIXES: [&str; 2] = ["Drop_ResourceSupply_BeforeBoss", "DropTable_Ganon_Remedies_"];
-pub const PUZZLE_TABLES: [&str; 4] = ["DropTable_RangeWeapon_01", "DropTable_RangeWeapon_02", "DropTable_Obj_Bomb", "DropTable_Obj_DekuStick"];
+pub const PUZZLE_TABLES: [&str; 5] = ["DropTable_RangeWeapon_01", "DropTable_RangeWeapon_02", "DropTable_Obj_Bomb", "DropTable_Obj_DekuStick", "DropTable_Obj_DekuNut"];
 pub const TABLE_EXT: &str = ".game__drop__DropSubTable.bgyml";
 
 pub const DROP_ACTOR: &str = "Drop__DropActor";
@@ -264,7 +265,7 @@ mod tests {
             assert!(puzzle_table(&path) && !boss_table(&path), "{t}");
             assert!(!for_table(&path, all).ammo, "{t}");
         }
-        for t in ["DropTable_ResourceSupply_00", "DropTable_Enemy_RangedWeapon_00", "DropTable_Obj_Bomb_01", "DropTable_Obj_DekuNut", "DropTable_Enemy_None", "DropTable_LowLevelEnemy_01", "Obj_Tree_None"] {
+        for t in ["DropTable_ResourceSupply_00", "DropTable_Enemy_RangedWeapon_00", "DropTable_Obj_Bomb_01", "DropTable_Enemy_None", "DropTable_LowLevelEnemy_01", "Obj_Tree_None"] {
             let path: String = format!("{dir}{t}{ext}");
             assert!(!boss_table(&path) && !puzzle_table(&path), "{t}");
             assert!(for_table(&path, all).ammo, "{t}");
@@ -292,8 +293,10 @@ mod tests {
             return;
         };
         let mut rf: crate::romfs::Romfs = crate::romfs::Romfs::open(&p).unwrap();
-        let mut packs: Vec<String> = rf.list("Pack/Actor").unwrap();
-        packs.push(FOLIAGE.to_string());
+        let mut packs: BS<String> = rf.list("Pack").unwrap().into_iter().filter(|f| f.ends_with(".pack.zs")).collect();
+        packs.extend(rf.list("Pack/Actor").unwrap().into_iter().filter(|f| f.ends_with(".pack.zs")));
+        assert!(packs.contains(FOLIAGE), "{packs:?}");
+        assert!(packs.iter().any(|f| f.starts_with("Pack/Actor/")), "{packs:?}");
         let ammo_left = |es: &[crate::sarc::Entry], name: &str| -> bool {
             let Some(e) = crate::sarc::get(es, name) else {
                 return false;
@@ -311,36 +314,48 @@ mod tests {
         let mut kept: Vec<String> = Vec::new();
         let mut ordinary: Vec<String> = Vec::new();
         let mut typed: Vec<String> = Vec::new();
-        for f in packs.iter().filter(|f| f.ends_with(".pack.zs")) {
+        let mut empty_needed: Vec<String> = Vec::new();
+        let mut needed_seen: usize = 0;
+        for f in &packs {
             let raw: Vec<u8> = rf.zs.decompress(&rf.read(f).unwrap()).unwrap();
             let mut es: Vec<crate::sarc::Entry> = crate::sarc::parse(&raw).unwrap();
-            for e in es.iter_mut().filter(|e| e.name.starts_with(DIR)) {
+            for e in es.iter_mut().filter(|e| e.name.starts_with(DIR) || e.name.ends_with(TABLE_EXT)) {
                 if let Some(d) = edit(&e.data, for_table(&e.name, Cut { hearts: false, ammo: true })).unwrap() {
                     e.data = d;
                 }
             }
-            for e in es.iter().filter(|e| e.name.starts_with(DIR)) {
+            for e in es.iter().filter(|e| e.name.starts_with(DIR) || e.name.ends_with(TABLE_EXT)) {
                 let stem: String = e.name.trim_start_matches(DIR).trim_end_matches(TABLE_EXT).to_string();
                 let kept_table: bool = boss_table(&e.name) || puzzle_table(&e.name);
                 if ammo_left(&es, &e.name) {
                     if kept_table { kept.push(stem.clone()) } else { ordinary.push(format!("{stem} in {f}")) }
                 }
-                if !kept_table {
-                    let y: Byml = Byml::parse(&e.data).unwrap();
-                    if y.root.get("Items").and_then(|x| x.as_arr()).is_some_and(|l| l.iter().any(typed_ammo)) {
+                let y: Byml = Byml::parse(&e.data).unwrap();
+                if let Some(items) = y.root.get("Items").and_then(|x| x.as_arr()) {
+                    if !kept_table && items.iter().any(typed_ammo) {
                         typed.push(format!("{stem} in {f}"));
+                    }
+                    for it in items.iter().filter(|it| kind(it) == NEEDED) {
+                        if let Some(list) = it.get("MostDepletedResource").and_then(|x| x.as_arr()) {
+                            needed_seen += 1;
+                            if list.is_empty() {
+                                empty_needed.push(format!("{stem} in {f}"));
+                            }
+                        }
                     }
                 }
             }
         }
+        assert!(needed_seen > 0);
+        assert!(empty_needed.is_empty(), "empty NEEDED list after trim: {empty_needed:?}");
         assert!(ordinary.is_empty(), "ammo still drops from {ordinary:?}");
         assert!(typed.is_empty(), "the low-supply boost would still feed {typed:?}");
         kept.sort();
         kept.dedup();
-        for t in ["DropTable_Enemy_RangedWeapon_02", "DropTable_ResourceSupply_FinalBattle", "DropTable_Enemy_RangedWeapon_01", "DropTable_ResourceSupply_Gohma", "Enemy_DungeonBoss_BongoBongo_00", "DropTable_Ganon_Remedies_02", "DropTable_RangeWeapon_01", "DropTable_RangeWeapon_02", "DropTable_Obj_Bomb", "DropTable_Obj_DekuStick"] {
+        for t in ["DropTable_Enemy_RangedWeapon_02", "DropTable_ResourceSupply_FinalBattle", "DropTable_Enemy_RangedWeapon_01", "DropTable_ResourceSupply_Gohma", "Enemy_DungeonBoss_BongoBongo_00", "DropTable_Ganon_Remedies_02", "DropTable_RangeWeapon_01", "DropTable_RangeWeapon_02", "DropTable_Obj_Bomb", "DropTable_Obj_DekuStick", "DropTable_Obj_DekuNut"] {
             assert!(kept.contains(&t.to_string()), "{t} keeps its ammo: {kept:?}");
         }
-        for t in ["DropTable_ResourceSupply_00", "DropTable_Enemy_RangedWeapon_00", "DropTable_Obj_DekuNut", "DropTable_Enemy_None", "DropTable_LowLevelEnemy_01", "Obj_Tree_None"] {
+        for t in ["DropTable_ResourceSupply_00", "DropTable_Enemy_RangedWeapon_00", "DropTable_Enemy_None", "DropTable_LowLevelEnemy_01", "Obj_Tree_None"] {
             assert!(!kept.contains(&t.to_string()), "{t}");
         }
     }

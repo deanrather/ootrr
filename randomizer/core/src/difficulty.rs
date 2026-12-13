@@ -241,7 +241,7 @@ impl Opts {
         }
         if self.no_ammo {
             let shops: &str = if self.shops { " Shopsanity is on: a special deal can take the place of a shelf that sold arrows, bombs or seeds, and the logic does not check that any ammo can still be bought, so you may find a seed where the only arrows are in the shops you cannot afford or cannot reach." } else { "" };
-            out.push(format!("Enemies, pots, grass and other random drops never give arrows, seeds, bombs, Deku Nuts or Deku Sticks, except where the game stocks a boss fight: the Gohma larvae and eggs, the pots before the boss doors, the Ganon castle rubble and the Poe Meg fight.{shops} Round 2 is not played in the game yet."));
+            out.push(format!("Enemies (including Deku Baba sticks and nuts), pots, grass and other random drops never give arrows, seeds, bombs, Bombchus, Deku Nuts or Deku Sticks. Boss-fight supplies stay (Gohma larvae, eggs and room tufts, Poe Meg, Bongo Bongo hands, before-boss pots, Ganon's Castle remedies and final battle rubble), along with fixed puzzle supplies (Stick Pot, Nut Pot, Nut Crate, and eye-switch or bomb supply spots). Logic disables Deku Baba drops and overrides free Bombchu drops.{shops}"));
         }
         if self.no_fairies {
             out.push("Playing a song at a gossip stone no longer brings out a fairy.".to_string());
@@ -2371,5 +2371,42 @@ mod tests {
             }
         }
         assert!(crossed > 0, "expected minibosses_anywhere=true to allow cross-swaps");
+    }
+
+    #[test]
+    fn no_ammo_drops_note_describes_kept_supplies_and_logic_without_stale_text() {
+        let mut bad: Vec<String> = Vec::new();
+        let mut s: Settings = Settings::default();
+        s.set(NO_AMMO, Value::Bool(true)).unwrap();
+        let o: Opts = read(&s, &mut bad);
+        assert!(bad.is_empty());
+        let notes: Vec<String> = o.notes();
+        assert_eq!(notes.len(), 1);
+        let n: &str = notes[0].as_str();
+        assert!(n.contains("Deku Baba sticks and nuts"), "{n}");
+        assert!(n.contains("Bombchus"), "{n}");
+        assert!(n.contains("Stick Pot, Nut Pot, Nut Crate"), "{n}");
+        assert!(n.contains("Logic disables Deku Baba drops and overrides free Bombchu drops"), "{n}");
+        assert!(!n.contains("Round 2"), "{n}");
+        assert!(!n.contains(';') && !n.contains('\u{2014}'), "{n}");
+    }
+
+    #[test]
+    fn fifty_seeds_with_no_ammo_drops_generate_and_are_beatable() {
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let opts: crate::slice::generate::GenOpts = crate::slice::generate::GenOpts { spoiler: true, ..crate::slice::generate::GenOpts::default() };
+        for i in 0..50usize {
+            let mut s: Settings = Settings::default();
+            s.set(NO_AMMO, Value::Bool(true)).unwrap();
+            if i % 4 == 1 || i % 4 == 3 {
+                s.set(crate::shops::plan::SETTING, Value::s("deals_4")).unwrap();
+            }
+            if i % 4 == 2 || i % 4 == 3 {
+                s.set(crate::slice::bombchus::SETTING, Value::Bool(true)).unwrap();
+            }
+            let seed: String = format!("no_ammo_{i}");
+            let g: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &s, &seed, &opts).unwrap_or_else(|e| panic!("{seed}: {e}"));
+            assert!(!g.spheres.is_empty(), "{seed} had no playthrough spheres");
+        }
     }
 }

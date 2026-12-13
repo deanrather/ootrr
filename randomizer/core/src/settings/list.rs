@@ -241,7 +241,7 @@ fn difficulty() -> Vec<Setting> {
         Setting::toggle(d::NO_FAIRIES_NUM, d::NO_FAIRIES, "difficulty", "No gossip fairies", false)
             .tip("Gossip stones don't give fairies."),
         Setting::toggle(d::NO_AMMO_NUM, d::NO_AMMO, "difficulty", "Limited ammo", false)
-            .tip("Enemies, pots and grass never drop ammo, except in some boss fights."),
+            .tip("Enemies, pots and grass never drop ammo, including Deku Baba sticks and nuts or Bombchus. Boss fights and fixed puzzle supply spots still drop ammo."),
         Setting::toggle(d::LOSE_HEART_NUM, d::LOSE_HEART, "difficulty", "Lose heart on death", false)
             .tip("Each game over costs a heart container, down to three."),
         Setting::toggle(d::NO_BOTTLES_NUM, d::NO_BOTTLES, "difficulty", "No bottles during combat", false)
@@ -1059,6 +1059,17 @@ mod tests {
         assert!(t.contains("Catching things"), "{t}");
         assert!(t.contains("bottled fairy revives still work"), "{t}");
         assert!(t.contains("Needs Battle music on."), "{t}");
+        assert!(!t.contains(';') && !t.contains('\u{2014}'), "{t}");
+    }
+
+    #[test]
+    fn no_ammo_drops_tip_notes_baba_bombchus_and_puzzle_supplies() {
+        let s: &Setting = schema().get(crate::difficulty::NO_AMMO).unwrap();
+        let t: &str = s.tip.as_str();
+        assert!(t.contains("Deku Baba"), "{t}");
+        assert!(t.contains("Bombchus"), "{t}");
+        assert!(t.contains("Boss fights"), "{t}");
+        assert!(t.contains("puzzle supply"), "{t}");
         assert!(!t.contains(';') && !t.contains('\u{2014}'), "{t}");
     }
 }
