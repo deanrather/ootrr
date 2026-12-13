@@ -226,6 +226,9 @@ fn rewrite_prop_cmd(a: &mut Ainb, el_name: &str, from_cmd: &str, to_cmd: &str, w
     for i in a.find_els(el_name) {
         if a.prop_str(i, AS_CMD) == Some(from_cmd) {
             a.set_prop_str(i, AS_CMD, to_cmd)?;
+            if el_name == AS_PLAY && (to_cmd == "Walk" || to_cmd == "Run") {
+                a.set_prop_bool(i, "BusyUntilFinished", false)?;
+            }
             hit += 1;
         }
     }
