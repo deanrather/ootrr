@@ -71,6 +71,7 @@ pub fn sources() -> Vec<String> {
     for (base, _) in bubble::PAIRS {
         out.push(pack::pack_of(base));
     }
+    out.push(pack::pack_of(bubble::GREEN_BASE));
     for (base, _) in poe::PAIRS {
         out.push(pack::pack_of(base));
     }

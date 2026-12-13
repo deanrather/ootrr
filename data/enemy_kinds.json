@@ -1662,9 +1662,8 @@
       "IsNotBattle",
       "Logic_Alive"
     ],
-    "can_be_randomly_placed": false,
-    "can_be_hand_placed": false,
-    "cannot_be_placed_reason": "needs fixing: flies forever in a straight line until hitting a wall, needs max travel distance (handson-30)"
+    "can_be_randomly_placed": true,
+    "can_be_hand_placed": true
   },
   "Enemy_C_BubbleWhite": {
     "name": "Custom Bubble (White)",
