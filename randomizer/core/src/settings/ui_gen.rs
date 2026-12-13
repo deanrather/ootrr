@@ -18,6 +18,17 @@ const NEW: [&str; 6] = [
     crate::difficulty::GROUPS,
     crate::difficulty::MINIBOSSES_ANYWHERE,
 ];
+const CERTIFIED: [&str; 8] = [
+    "open_forest",
+    "skip_ganon_trials",
+    "shuffle_shops",
+    "shuffle_dungeon_rewards",
+    "scrub_prices",
+    "merchant_prices",
+    "fairy_prices",
+    "door_of_time_condition",
+];
+const UNSTABLE_CHOICES: [(&str, &str); 1] = [("door_of_time_condition", "open")];
 
 enum Slot {
     Set { id: &'static str, hidden: bool, each: bool, view: Option<&'static View> },
@@ -289,6 +300,8 @@ fn setting_entry(st: &Setting, at: &Place, exp: &BS<&str>, heat: Option<&Json>) 
     let view_marked: bool = at.view.is_some_and(|v| marked(v.tip) || marked(v.label));
     let (created, updated, certified): (&str, &str, Option<&str>) = if NEW.contains(&id) {
         (NEXT, NEXT, None)
+    } else if CERTIFIED.contains(&id) {
+        (SHIPPED, SHIPPED, Some(SHIPPED))
     } else if exp.contains(id) || marked(&st.tip) || marked(&st.label) || view_marked {
         (SHIPPED, NEXT, None)
     } else {
@@ -305,7 +318,7 @@ fn setting_entry(st: &Setting, at: &Place, exp: &BS<&str>, heat: Option<&Json>) 
     let mut opts: Json = Json::obj();
     for (key, olabel, otip, hidden, ch) in option_rows(st) {
         let w: Option<&Json> = heat.and_then(|h| h.get("options")).and_then(|o| o.get(&key));
-        let risky: bool = ch.is_some_and(|c| marked(&c.tip) || marked(&c.label));
+        let risky: bool = ch.is_some_and(|c| marked(&c.tip) || marked(&c.label)) || UNSTABLE_CHOICES.contains(&(id, key.as_str()));
         if risky && is_default(st, &key) {
             eprintln!("{id}: default choice {key} is marked untested; left without a stamp");
         }

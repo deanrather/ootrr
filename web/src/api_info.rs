@@ -4,7 +4,7 @@ use ootrr_core::json::Json;
 use ootrr_core::settings::export::schema_json;
 use ootrr_core::settings::presets::{self, Preset};
 use ootrr_core::settings::stability as stab;
-use ootrr_core::settings::{Setting, Settings, Value};
+use ootrr_core::settings::Settings;
 use ootrr_core::slice::support::plan;
 use ootrr_core::settings::schema;
 
@@ -61,30 +61,9 @@ fn gaps(p: &Preset) -> Vec<String> {
     }
 }
 
-fn unstable(st: &Setting, v: Option<&Value>) -> bool {
-    if st.stability.as_ref().is_some_and(|m| !m.is_stable()) {
-        return true;
-    }
-    let picked = |id: &str| -> bool { st.choices.iter().any(|c| c.id == id && c.stability.as_ref().is_some_and(|m| !m.is_stable())) };
-    match v {
-        Some(Value::Str(id)) => picked(id),
-        Some(Value::Set(ids)) => ids.iter().any(|id| picked(id)),
-        _ => false,
-    }
-}
-
-fn experimental(p: &Preset) -> Vec<String> {
-    let base: Settings = Settings::default();
-    let s: Settings = match p.apply(&base) {
-        Ok(s) => s,
-        Err(_) => return Vec::new(),
-    };
-    schema().settings.iter().filter(|st| s.get(&st.id) != base.get(&st.id) && unstable(st, s.get(&st.id))).map(|st| st.id.clone()).collect()
-}
-
 fn with_support(p: &Preset) -> Json {
     let g: Vec<String> = gaps(p);
-    let x: Vec<String> = experimental(p);
+    let x: Vec<String> = presets::experimental_ids(p, schema());
     p.to_json()
         .with("supported", g.is_empty().into())
         .with("unsupported", Json::Arr(g.iter().map(|x| x.as_str().into()).collect()))
@@ -134,25 +113,14 @@ mod tests {
     }
 
     #[test]
-    fn a_setting_is_experimental_when_it_or_its_picked_choice_is_unstable() {
-        let v10: stab::Minor = stab::Minor::new(1, 0);
-        let shaky: stab::StabilityMeta = stab::StabilityMeta { created: v10, updated: v10, certified: None, note: String::new() };
-        let sound: stab::StabilityMeta = stab::StabilityMeta { created: v10, updated: v10, certified: Some(v10), note: String::new() };
-        let mut s: Setting = Setting::choice(9999, "stamp_test", "g", "Stamp", "a").opt("a", "A", "").opt("b", "B", "").opt("c", "C", "");
-        assert!(!unstable(&s, Some(&Value::s("b"))));
-        s.choices[1].stability = Some(shaky.clone());
-        s.choices[2].stability = Some(sound.clone());
-        assert!(unstable(&s, Some(&Value::s("b"))));
-        assert!(!unstable(&s, Some(&Value::s("c"))));
-        assert!(!unstable(&s, Some(&Value::s("a"))));
-        assert!(unstable(&s, Some(&Value::set(&["a", "b"]))));
-        assert!(!unstable(&s, Some(&Value::set(&["a", "c"]))));
-        assert!(!unstable(&s, None));
-        s.stability = Some(sound);
-        assert!(!unstable(&s, Some(&Value::s("c"))));
-        s.stability = Some(shaky);
-        assert!(unstable(&s, Some(&Value::s("a"))));
-        assert!(unstable(&s, Some(&Value::Bool(true))));
+    fn every_preset_reply_matches_the_core_experimental_list() {
+        let j: Json = schema_reply().unwrap();
+        let ps: &[Json] = j.get("presets").and_then(|x| x.as_arr()).unwrap();
+        for p in presets::builtin().unwrap() {
+            let r: &Json = ps.iter().find(|x| x.get("id").and_then(|i| i.as_str()) == Some(p.id.as_str())).unwrap();
+            let got: Vec<String> = r.get("experimental").and_then(|x| x.as_arr()).unwrap().iter().map(|x| x.as_str().unwrap().to_string()).collect();
+            assert_eq!(got, presets::experimental_ids(&p, schema()), "{}", p.id);
+        }
     }
 
     #[test]

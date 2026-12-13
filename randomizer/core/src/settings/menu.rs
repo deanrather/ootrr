@@ -1434,6 +1434,13 @@ mod tests {
         assert!(m.is_some_and(|m| !m.is_stable()), "{id} should carry an unstable stamp: {m:?}");
     }
 
+    fn choice_stamped_unstable(id: &str, choice: &str) {
+        let parent: Option<&super::super::stability::StabilityMeta> = schema().get(id).and_then(|s| s.stability.as_ref());
+        assert!(parent.is_some_and(|m| m.is_stable()), "{id} itself should be stable: {parent:?}");
+        let m: Option<&super::super::stability::StabilityMeta> = schema().get(id).and_then(|s| s.choices.iter().find(|c| c.id == choice)).and_then(|c| c.stability.as_ref());
+        assert!(m.is_some_and(|m| !m.is_stable()), "{id}={choice} should carry an unstable stamp: {m:?}");
+    }
+
     #[test]
     fn the_starting_age_door_and_dungeon_rewards_tips_explain_closed_classic_on_an_adult_start() {
         let age: String = tip("starting_age");
@@ -1454,14 +1461,14 @@ mod tests {
         );
         assert!(door.contains("Closed - Vanilla cannot be used with Starting Age Adult."), "{door}");
         assert!(door.ends_with("Closed - Vanilla cannot be used with Starting Age Adult."), "{door}");
-        stamped_unstable("door_of_time_condition");
+        choice_stamped_unstable("door_of_time_condition", "open");
         let rew: String = tip("shuffle_dungeon_rewards");
         says_the_adult_start_door_rule("shuffle_dungeon_rewards", &rew);
         assert!(
             rew.starts_with("Where the Spiritual Stones and Medallions are.\n\nVanilla - Each boss and Rauru give their usual one.\n\nEnd of dungeons - Shuffled among the bosses and Rauru.\n\nAnywhere - Anywhere, and the bosses and Rauru can give any item."),
             "{rew}"
         );
-        stamped_unstable("shuffle_dungeon_rewards");
+        stamped_unstable("starting_age");
     }
 
     #[test]
@@ -1469,7 +1476,7 @@ mod tests {
         let tip: String = view("open_forest").get("tip").and_then(|x| x.as_str()).unwrap().to_string();
         assert!(tip.ends_with("On an adult start, Kokiri Forest is open."), "{tip}");
         assert!(!tip.contains("ntested"), "{tip}");
-        stamped_unstable("open_forest");
+        stamped_unstable("starting_age");
     }
 
     #[test]

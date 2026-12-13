@@ -1685,8 +1685,8 @@
       "hidden": false,
       "stability": {
         "created": "0.9",
-        "updated": "1.0",
-        "certified": null,
+        "updated": "0.9",
+        "certified": "0.9",
         "note": ""
       },
       "category": "gating",
@@ -1757,7 +1757,12 @@
           "label": "Open",
           "tip": "The Door of Time is open from the start.",
           "hidden": false,
-          "stability": null,
+          "stability": {
+            "created": "0.9",
+            "updated": "1.0",
+            "certified": null,
+            "note": ""
+          },
           "entropy": -2,
           "heat": 0
         }
@@ -2918,8 +2923,8 @@
       "hidden": false,
       "stability": {
         "created": "0.9",
-        "updated": "1.0",
-        "certified": null,
+        "updated": "0.9",
+        "certified": "0.9",
         "note": ""
       },
       "category": "keys",
@@ -4499,8 +4504,8 @@
       "hidden": false,
       "stability": {
         "created": "0.9",
-        "updated": "1.0",
-        "certified": null,
+        "updated": "0.9",
+        "certified": "0.9",
         "note": ""
       },
       "category": "keys",
@@ -5461,8 +5466,8 @@
       "hidden": false,
       "stability": {
         "created": "0.9",
-        "updated": "1.0",
-        "certified": null,
+        "updated": "0.9",
+        "certified": "0.9",
         "note": ""
       },
       "category": "gating",
@@ -6139,8 +6144,8 @@
       "hidden": false,
       "stability": {
         "created": "0.9",
-        "updated": "1.0",
-        "certified": null,
+        "updated": "0.9",
+        "certified": "0.9",
         "note": ""
       },
       "category": "keys",
@@ -7276,8 +7281,8 @@
       "hidden": false,
       "stability": {
         "created": "0.9",
-        "updated": "1.0",
-        "certified": null,
+        "updated": "0.9",
+        "certified": "0.9",
         "note": ""
       },
       "category": "keys",
@@ -8964,8 +8969,8 @@
       "hidden": false,
       "stability": {
         "created": "0.9",
-        "updated": "1.0",
-        "certified": null,
+        "updated": "0.9",
+        "certified": "0.9",
         "note": ""
       },
       "category": "pool",
@@ -9751,8 +9756,8 @@
       "hidden": false,
       "stability": {
         "created": "0.9",
-        "updated": "1.0",
-        "certified": null,
+        "updated": "0.9",
+        "certified": "0.9",
         "note": ""
       },
       "category": "goals_info",

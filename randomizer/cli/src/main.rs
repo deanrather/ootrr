@@ -109,7 +109,7 @@ const USAGE: &str = "usage:
   ootrr calibrate <romfs_root> <load_dir> <mod_name> <area> [--catalog <json>] [--dry]
   ootrr check-msbt <romfs_root> [language ... | all]
   ootrr msbt-dump <romfs_root> [language] [file_filter]
-  ootrr settings-dump [--compact] [--entropy] [--presets <dir>] [--decode <settings_string>]
+  ootrr settings-dump [--compact] [--entropy] [--presets <dir>] [--decode <settings_string>] [--stability [--strict]]
   ootrr entropy <preset|vanilla|OOTRR1-...> [--json] [--compact]
   ootrr heat <preset|vanilla|OOTRR1-...> [--json] [--compact]
   ootrr serve [--port N] [--lan] [--no-open] [--no-update-check] [--stdio] [--dev]

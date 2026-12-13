@@ -2,7 +2,7 @@ use std::fs;
 use std::path::Path as P;
 
 use super::check::id_ok;
-use super::model::{Setting, Value};
+use super::model::{Schema, Setting, Value};
 use super::{Settings, schema};
 use crate::error::{Error, Res};
 use crate::json::{self, Json};
@@ -90,6 +90,26 @@ impl Preset {
     }
 }
 
+pub fn unstable_at(st: &Setting, v: Option<&Value>) -> bool {
+    if st.stability.as_ref().is_some_and(|m| !m.is_stable()) {
+        return true;
+    }
+    let picked = |id: &str| -> bool { st.choices.iter().any(|c| c.id == id && c.stability.as_ref().is_some_and(|m| !m.is_stable())) };
+    match v {
+        Some(Value::Str(id)) => picked(id),
+        Some(Value::Set(ids)) => ids.iter().any(|id| picked(id)),
+        _ => false,
+    }
+}
+
+pub fn experimental_ids(preset: &Preset, sch: &Schema) -> Vec<String> {
+    let base: Settings = Settings::default();
+    let Ok(done) = preset.apply(&base) else {
+        return Vec::new();
+    };
+    sch.settings.iter().filter(|st| done.get(&st.id) != base.get(&st.id) && unstable_at(st, done.get(&st.id))).map(|st| st.id.clone()).collect()
+}
+
 pub fn parse(text: &str) -> Res<Preset> {
     Preset::from_json(&json::parse(text)?)
 }
@@ -141,6 +161,7 @@ pub fn load_dir(d: &P) -> Res<Vec<Preset>> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::stability::{Minor, StabilityMeta as Meta};
     use super::*;
 
     fn root_dir() -> std::path::PathBuf {
@@ -236,6 +257,91 @@ mod tests {
         let off: Preset = parse(&format!(r#"{{{head},"settings":{{"enemy_randomizer":false}}}}"#)).unwrap();
         assert_eq!(off.values, vec![("enemy_randomizer".to_string(), Value::s("off"))]);
         assert!(parse(&format!(r#"{{{head},"settings":{{"bridge":true}}}}"#)).is_err());
+    }
+
+    const ALLOWED_UNSTABLE: [(&str, &str, &str); 10] = [
+        ("full_shuffle", "shuffle_pots", "all"),
+        ("full_shuffle", "shuffle_crates", "all"),
+        ("full_shuffle", "shuffle_freestanding_items", "all"),
+        ("no_logic", "plant_beans", "true"),
+        ("no_logic", "gerudo_bridge_open", "true"),
+        ("no_logic", "door_of_time_condition", "open"),
+        ("open_world", "door_of_time_condition", "open"),
+        ("races", "plant_beans", "true"),
+        ("races", "door_of_time_condition", "open"),
+        ("races", "shuffle_ganon_bosskey", "lacs_dungeons"),
+    ];
+
+    fn shown(v: Option<&Value>) -> String {
+        match v {
+            Some(Value::Bool(b)) => b.to_string(),
+            Some(Value::Str(s)) => s.clone(),
+            Some(Value::Int(n)) => n.to_string(),
+            Some(Value::Set(xs)) => xs.join(","),
+            None => String::new(),
+        }
+    }
+
+    #[test]
+    fn no_builtin_preset_turns_on_an_unstable_setting_outside_the_temporary_allowlist() {
+        let mut found: Vec<(String, String, String)> = Vec::new();
+        for p in builtin().unwrap() {
+            let done: Settings = p.apply(&Settings::default()).unwrap();
+            for id in experimental_ids(&p, schema()) {
+                let v: String = shown(done.get(&id));
+                found.push((p.id.clone(), id, v));
+            }
+        }
+        let extra: Vec<String> = found
+            .iter()
+            .filter(|(p, id, v)| !ALLOWED_UNSTABLE.contains(&(p.as_str(), id.as_str(), v.as_str())))
+            .map(|(p, id, v)| format!("{p}: {id}={v}"))
+            .collect();
+        assert!(extra.is_empty(), "built-in presets turn on unstable settings outside the temporary allowlist: {extra:#?}");
+        let stale: Vec<String> = ALLOWED_UNSTABLE
+            .iter()
+            .filter(|(p, id, v)| !found.iter().any(|(fp, fid, fv)| fp == p && fid == id && fv == v))
+            .map(|(p, id, v)| format!("{p}: {id}={v}"))
+            .collect();
+        assert!(stale.is_empty(), "allowlist entries no longer needed, remove them: {stale:#?}");
+    }
+
+    #[test]
+    fn the_default_preset_turns_on_nothing_experimental() {
+        let v: Vec<Preset> = builtin().unwrap();
+        assert_eq!(experimental_ids(&v[0], schema()), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_preset_is_experimental_only_where_it_changes_an_unstable_value() {
+        let head: &str = r#""id":"x","name":"X","tip":"t""#;
+        let pots: Preset = parse(&format!(r#"{{{head},"settings":{{"shuffle_pots":"all"}}}}"#)).unwrap();
+        let unstable: bool = schema().get("shuffle_pots").and_then(|s| s.stability.as_ref()).is_some_and(|m| !m.is_stable());
+        assert_eq!(experimental_ids(&pots, schema()).contains(&"shuffle_pots".to_string()), unstable);
+        let same: Preset = parse(&format!(r#"{{{head},"settings":{{"shuffle_pots":"off"}}}}"#)).unwrap();
+        assert!(!experimental_ids(&same, schema()).contains(&"shuffle_pots".to_string()));
+    }
+
+    #[test]
+    fn a_setting_is_experimental_when_it_or_its_picked_choice_is_unstable() {
+        let v10: Minor = Minor::new(1, 0);
+        let shaky: Meta = Meta { created: v10, updated: v10, certified: None, note: String::new() };
+        let sound: Meta = Meta { created: v10, updated: v10, certified: Some(v10), note: String::new() };
+        let mut s: Setting = Setting::choice(9999, "stamp_test", "g", "Stamp", "a").opt("a", "A", "").opt("b", "B", "").opt("c", "C", "");
+        assert!(!unstable_at(&s, Some(&Value::s("b"))));
+        s.choices[1].stability = Some(shaky.clone());
+        s.choices[2].stability = Some(sound.clone());
+        assert!(unstable_at(&s, Some(&Value::s("b"))));
+        assert!(!unstable_at(&s, Some(&Value::s("c"))));
+        assert!(!unstable_at(&s, Some(&Value::s("a"))));
+        assert!(unstable_at(&s, Some(&Value::set(&["a", "b"]))));
+        assert!(!unstable_at(&s, Some(&Value::set(&["a", "c"]))));
+        assert!(!unstable_at(&s, None));
+        s.stability = Some(sound);
+        assert!(!unstable_at(&s, Some(&Value::s("c"))));
+        s.stability = Some(shaky);
+        assert!(unstable_at(&s, Some(&Value::s("a"))));
+        assert!(unstable_at(&s, Some(&Value::Bool(true))));
     }
 
     #[test]
