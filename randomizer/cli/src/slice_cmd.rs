@@ -276,11 +276,7 @@ pub fn build(a: &[String]) -> Res<()> {
         }
     }
     let st: ootrr_core::settings::Settings = seed.settings()?.settings;
-    if ootrr_core::heat::Opts::read(&st)?.is_on() {
-        let hs: ootrr_core::heat::calc::HeatScore = ootrr_core::heat::calc::score(&st)?;
-        let es: ootrr_core::entropy::EntropyScore = ootrr_core::entropy::score(&st);
-        ootrr_core::heat::hud::apply_bntx(&b.root, P::new(romfs), hs.total, es.total)?;
-    }
+    ootrr_core::heat::hud::apply_bntx_for(&b.root, P::new(romfs), &st)?;
     for n in ootrr_core::now_playing::cosmetics(&b.root, P::new(romfs), &cos)? {
         println!("{n}");
     }

@@ -431,15 +431,7 @@ pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
                         }
                     }
                 }
-                match p.seed.settings().and_then(|d| {
-                    let o: ootrr_core::heat::Opts = ootrr_core::heat::Opts::read(&d.settings)?;
-                    if !o.is_on() {
-                        return Ok(());
-                    }
-                    let hs: ootrr_core::heat::calc::HeatScore = ootrr_core::heat::calc::score(&d.settings)?;
-                    let es: ootrr_core::entropy::EntropyScore = ootrr_core::entropy::score(&d.settings);
-                    ootrr_core::heat::hud::apply_bntx(&built.root, &romfs, hs.total, es.total)
-                }) {
+                match p.seed.settings().and_then(|d| ootrr_core::heat::hud::apply_bntx_for(&built.root, &romfs, &d.settings)) {
                     Ok(()) => {}
                     Err(e) => {
                         c.mark("failed");
