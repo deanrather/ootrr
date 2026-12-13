@@ -1,0 +1,283 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "UI settings",
+  "description": "Menu layout, labels, tips, stability stamps and Heat/Entropy weights for every setting.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "categories", "pages", "settings", "stubs", "score_presets"],
+  "properties": {
+    "version": { "const": 1 },
+    "categories": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/category" }
+    },
+    "pages": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/page" }
+    },
+    "settings": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": { "$ref": "#/$defs/setting" }
+    },
+    "stubs": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/stub" }
+    },
+    "score_presets": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["max_heat", "max_entropy"],
+      "properties": {
+        "max_heat": { "$ref": "#/$defs/preset_values" },
+        "max_entropy": { "$ref": "#/$defs/preset_values" }
+      }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z0-9_]+$" },
+    "minor": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+$" },
+    "text_or_null": { "type": ["string", "null"] },
+    "category": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label", "is_entropy"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "label": { "type": "string", "minLength": 1 },
+        "is_entropy": { "type": "boolean" }
+      }
+    },
+    "page": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label", "heading", "note", "sections"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "label": { "type": "string", "minLength": 1 },
+        "heading": { "type": "string", "minLength": 1 },
+        "note": { "$ref": "#/$defs/text_or_null" },
+        "sections": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/section" }
+        }
+      }
+    },
+    "section": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "heading", "label", "note"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "heading": { "type": "string", "minLength": 1 },
+        "label": { "type": "string", "minLength": 1 },
+        "note": { "$ref": "#/$defs/text_or_null" }
+      }
+    },
+    "stability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["created", "updated", "certified", "note"],
+      "properties": {
+        "created": { "$ref": "#/$defs/minor" },
+        "updated": { "$ref": "#/$defs/minor" },
+        "certified": {
+          "oneOf": [
+            { "$ref": "#/$defs/minor" },
+            { "type": "null" }
+          ]
+        },
+        "note": { "type": "string", "maxLength": 120 }
+      }
+    },
+    "delta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entropy", "heat"],
+      "properties": {
+        "entropy": { "type": "integer" },
+        "heat": { "type": "integer" }
+      }
+    },
+    "knot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "entropy", "heat"],
+      "properties": {
+        "value": { "type": "integer" },
+        "entropy": { "type": "integer" },
+        "heat": { "type": "integer" }
+      }
+    },
+    "option": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "tip", "hidden", "stability", "entropy", "heat"],
+      "properties": {
+        "label": { "type": "string" },
+        "tip": { "type": "string" },
+        "hidden": { "type": "boolean" },
+        "stability": {
+          "oneOf": [
+            { "$ref": "#/$defs/stability" },
+            { "type": "null" }
+          ]
+        },
+        "entropy": { "type": "integer" },
+        "heat": { "type": "integer" }
+      }
+    },
+    "view_opt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "ours", "live", "needs", "also"],
+      "properties": {
+        "label": { "type": "string", "minLength": 1 },
+        "ours": { "type": "string" },
+        "live": { "type": "boolean" },
+        "needs": { "type": "string" },
+        "also": { "type": "string" }
+      }
+    },
+    "view": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "label", "tip", "note", "opts"],
+      "properties": {
+        "kind": { "enum": ["pick", "check", "steps", "number"] },
+        "label": { "type": "string", "minLength": 1 },
+        "tip": { "type": "string" },
+        "note": { "$ref": "#/$defs/text_or_null" },
+        "min": { "type": "integer" },
+        "max": { "type": "integer" },
+        "live": { "type": "boolean" },
+        "needs": { "type": "string" },
+        "opts": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/view_opt" }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "enum": ["steps", "number"] } } },
+          "then": { "required": ["min", "max"] }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "number" } } },
+          "then": { "required": ["live", "needs"] }
+        }
+      ]
+    },
+    "setting": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "page",
+        "section",
+        "order",
+        "entry_kind",
+        "label",
+        "tip",
+        "needs_text",
+        "tag",
+        "group",
+        "hidden",
+        "stability",
+        "category",
+        "knots",
+        "per_item",
+        "view",
+        "options"
+      ],
+      "properties": {
+        "page": { "$ref": "#/$defs/id" },
+        "section": { "$ref": "#/$defs/id" },
+        "order": { "type": "integer", "minimum": 0 },
+        "entry_kind": { "enum": ["plain", "each"] },
+        "label": { "type": "string", "minLength": 1 },
+        "tip": { "type": "string" },
+        "needs_text": { "$ref": "#/$defs/text_or_null" },
+        "tag": { "$ref": "#/$defs/text_or_null" },
+        "group": { "$ref": "#/$defs/text_or_null" },
+        "hidden": { "type": "boolean" },
+        "stability": { "$ref": "#/$defs/stability" },
+        "category": { "$ref": "#/$defs/id" },
+        "knots": {
+          "oneOf": [
+            { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/knot" } },
+            { "type": "null" }
+          ]
+        },
+        "per_item": {
+          "oneOf": [
+            { "$ref": "#/$defs/delta" },
+            { "type": "null" }
+          ]
+        },
+        "view": {
+          "oneOf": [
+            { "$ref": "#/$defs/view" },
+            { "type": "null" }
+          ]
+        },
+        "options": {
+          "type": "object",
+          "propertyNames": { "type": "string", "minLength": 1 },
+          "additionalProperties": { "$ref": "#/$defs/option" }
+        }
+      }
+    },
+    "widget": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": { "type": { "const": "check" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "choices", "value"],
+          "properties": {
+            "type": { "const": "pick" },
+            "choices": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+            "value": { "type": "integer", "minimum": 0 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "min", "max", "value"],
+          "properties": {
+            "type": { "const": "slider" },
+            "min": { "type": "integer" },
+            "max": { "type": "integer" },
+            "value": { "type": "integer" }
+          }
+        }
+      ]
+    },
+    "stub": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["page", "section", "order", "label", "widget", "tip"],
+      "properties": {
+        "page": { "$ref": "#/$defs/id" },
+        "section": { "$ref": "#/$defs/id" },
+        "order": { "type": "integer", "minimum": 0 },
+        "label": { "type": "string", "minLength": 1 },
+        "widget": { "$ref": "#/$defs/widget" },
+        "tip": { "type": "string" }
+      }
+    },
+    "preset_values": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": { "type": ["string", "integer", "boolean"] }
+    }
+  }
+}

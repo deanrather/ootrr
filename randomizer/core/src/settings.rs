@@ -15,6 +15,8 @@ pub mod seed;
 pub mod stability;
 pub mod state;
 pub mod string;
+#[cfg(test)]
+mod ui_gen;
 
 pub use model::{Cond, Kind, Schema, Setting, Tag, Value};
 pub use state::Vals;
