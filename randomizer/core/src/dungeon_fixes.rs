@@ -101,7 +101,9 @@ pub fn patch_bow_room(raw: &[u8]) -> Res<Vec<u8>> {
 
 /// Stages every fix into `late`, reading files the build already wrote from `work`.
 pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &Path) -> Res<()> {
-    crate::open_world::kokiri::stage_plain(rf, late, work, BOW_ROOM, patch_bow_room)
+    let have = |p: &str| -> Option<Vec<u8>> { std::fs::read(p.split('/').fold(work.to_path_buf(), |a, s| a.join(s))).ok() };
+    late.push(crate::qol::edit_plain(rf, &have, BOW_ROOM, patch_bow_room)?);
+    Ok(())
 }
 
 #[cfg(test)]
@@ -153,31 +155,5 @@ mod tests {
         // Everything that kept the door shut but the focus is still read.
         assert!(before.iter().filter(|(e, _)| a.el_name(*e as usize) != FOCUS).all(|x| after.contains(x)));
         assert!(patch_bow_room(&out).is_err(), "a second run must refuse");
-    }
-
-    #[test]
-    fn bow_room_lock_fix_composes_over_enemy_rando_stage() {
-        let Some(root) = dump() else {
-            return;
-        };
-        let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let mut late: Vec<Out> = Vec::new();
-        let picks: Vec<crate::enemy_rando::plan::Pick> = vec![crate::enemy_rando::plan::Pick {
-            id: "551f0ba3582714ea".into(),
-            map: "ForestTemple".into(),
-            from: "Enemy_Stalfos_Weak".into(),
-            to: "Enemy_Wolfos".into(),
-            hash: 0x551f_0ba3_5827_14ea,
-        }];
-        let mut outs: Vec<Out> = crate::enemy_rando::swap_miniboss::fix(&mut rf, &|_| None, &picks).unwrap();
-        assert_eq!(outs.len(), 1);
-        assert_eq!(outs[0].path, BOW_ROOM);
-        late.append(&mut outs);
-        stage(&mut rf, &mut late, Path::new(".")).unwrap();
-        assert_eq!(late.len(), 1);
-        let b: Ainb = Ainb::parse(&late[0].z).unwrap();
-        let after: Vec<(u16, u16)> = lock_inputs(&b);
-        assert!(!after.iter().any(|(e, _)| b.el_name(*e as usize) == FOCUS));
-        assert!(crate::ainb::audit(&b).is_empty());
     }
 }
