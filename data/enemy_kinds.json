@@ -1662,9 +1662,8 @@
       "IsNotBattle",
       "Logic_Alive"
     ],
-    "can_be_randomly_placed": false,
-    "can_be_hand_placed": false,
-    "cannot_be_placed_reason": "needs fixing: walks into walls / runs off into distance in handson-58 (h35)"
+    "can_be_randomly_placed": true,
+    "can_be_hand_placed": true
   },
   "Enemy_C_BubbleWhite": {
     "name": "Custom Bubble (White)",
@@ -1859,9 +1858,8 @@
       "Dead",
       "Logic_Alive"
     ],
-    "can_be_randomly_placed": false,
-    "can_be_hand_placed": false,
-    "cannot_be_placed_reason": "needs fixing: runs passively without attacking in handson-58 (h35)"
+    "can_be_randomly_placed": true,
+    "can_be_hand_placed": true
   },
   "Enemy_C_Gerudo": {
     "name": "Custom Gerudo Thief",
@@ -1940,7 +1938,7 @@
     "scale": null,
     "needs": {
       "clear_radius": 0.4,
-      "headroom": 1.0
+      "headroom": 3.5
     },
     "enters_voids": null,
     "spawns_alone": true,
@@ -1954,9 +1952,9 @@
       "IsNotBattle",
       "Logic_Alive"
     ],
-    "can_be_randomly_placed": false,
-    "can_be_hand_placed": false,
-    "cannot_be_placed_reason": "needs fixing: stuck in the ground instead of flying in air in handson-58 (h35)",
+    "can_be_randomly_placed": true,
+    "can_be_hand_placed": true,
+    "ground_lift": 3.0,
     "links_not_needed": "does not spawn in vanilla Banc; standalone boss Guay copy enables UseSight and replaces FlockGuayManager conditions with None"
   },
   "Enemy_C_GuayFlock": {
@@ -2380,9 +2378,8 @@
       "Dead",
       "Logic_Alive"
     ],
-    "can_be_randomly_placed": false,
-    "can_be_hand_placed": false,
-    "cannot_be_placed_reason": "needs fixing: still rotates instantly in handson-58 (h35)",
+    "can_be_randomly_placed": true,
+    "can_be_hand_placed": true,
     "links_not_needed": "its only links are a Name and a Presence flag, it has no rail and none of its 10 AI graphs holds a link query, so a copy stands free"
   },
   "Enemy_C_MoblinSpear": {
