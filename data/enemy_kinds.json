@@ -1952,9 +1952,8 @@
       "IsNotBattle",
       "Logic_Alive"
     ],
-    "can_be_randomly_placed": false,
-    "can_be_hand_placed": false,
-    "cannot_be_placed_reason": "needs fixing: stuck nose-down in the ground (handson-30)",
+    "can_be_randomly_placed": true,
+    "can_be_hand_placed": true,
     "links_not_needed": "does not spawn in vanilla Banc; standalone boss Guay copy enables UseSight and replaces FlockGuayManager conditions with None"
   },
   "Enemy_C_GuayFlock": {
