@@ -4,9 +4,9 @@ use std::path::PathBuf as PB;
 
 use ootrr_game::bfres::{self, Mat};
 use ootrr_game::tex::repaint;
-use crate::ainb::build::Spec;
+use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::{audit, retitle, Ainb, Plug};
-use crate::difficulty::backup::feed;
+use crate::difficulty::backup::{feed, MAT33};
 use crate::byml::{Byml, Node};
 use crate::cow_clone::rows::heap;
 use crate::custom_enemies::leevers::{current, sized, Made, GLOBAL};
@@ -372,12 +372,28 @@ pub fn statue_ai(ai_raw: &[u8]) -> Res<Vec<u8>> {
             .linked(1, "ValueB", q_not_woken, 0)
             .out(1, "Result"),
     )?;
+    let q_player: usize = a.add_node(
+        &Spec::query("QueryNaviGetPlayerPosAndRot", "beamos#player")
+            .out(4, "Position")
+            .spare(4, "Speed")
+            .spare_ptr("Rot", MAT33),
+    )?;
+    let mut dist_spec: Spec<'_> = Spec::node("QueryMathCalcVectorDistance", "beamos#dist");
+    dist_spec.role = QUERY;
+    let q_dist: usize = a.add_node(
+        &dist_spec
+            .prop(1, "IsCalcSquareDistance", b_bytes(false))
+            .prop(1, "IsCalcXZDistance", b_bytes(false))
+            .prop(1, "OutputOnlyOnEnter", b_bytes(false))
+            .linked(4, "FromVector", q_player, 0)
+            .constant(4, "ToVector", v3_bytes(WAKE_CENTER))
+            .out(2, "F32"),
+    )?;
     let q_sphere: usize = a.add_node(
-        &Spec::query("QueryUserPerceptionIsInsideSphereByInput", "beamos#sphere")
-            .idle(1, "IsUseGameBalanceClientRadius", b_bytes(false))
-            .constant(2, "Radius", f_bytes(WAKE_RADIUS))
-            .constant(4, "Center", v3_bytes(WAKE_CENTER))
-            .out(1, "IsInside"),
+        &Spec::query("QueryMathLessOrEqualF32", "beamos#sphere")
+            .linked(2, "F32", q_dist, 0)
+            .constant(2, "F32Base", f_bytes(WAKE_RADIUS))
+            .out(1, "Bool"),
     )?;
     let q_wake_cond: usize = a.add_node(
         &Spec::query("QueryLogicalDisjunction", "beamos#wake_cond")
@@ -802,8 +818,9 @@ mod tests {
         assert!(audit(&g).is_empty(), "{:?}", audit(&g));
         assert_eq!(g.write().unwrap(), out);
         assert_eq!(crate::ainb::title(&g), Some("Enemy_C_BeamosLongRange.root"));
-        let gates: Vec<usize> = g.find_els("QueryUserPerceptionIsInsideSphereByInput");
-        assert_eq!(gates.len(), 1);
+        assert_eq!(g.find_els("QueryNaviGetPlayerPosAndRot").len(), 1);
+        assert_eq!(g.find_els("QueryMathCalcVectorDistance").len(), 1);
+        assert_eq!(g.find_els("QueryMathLessOrEqualF32").len(), 2);
         assert_eq!(g.params[AI_NODE_STATE].plugs[AI_PLUG_UPDATE].a, g.params[AI_NODE_STATE].plugs[AI_PLUG_LEAVE].a);
         let gate: usize = g.params[AI_NODE_STATE].plugs[AI_PLUG_UPDATE].a as usize;
         assert_eq!(g.el_type(gate), 7);
