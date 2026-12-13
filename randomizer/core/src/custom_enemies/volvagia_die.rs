@@ -119,7 +119,7 @@ pub fn action_root(raw: &[u8]) -> Res<Vec<u8>> {
     let [idx] = at.as_slice() else {
         return Err(E::Msg(format!("volvagia roams: the action list does not name {old_stem} exactly once")));
     };
-    fm::retitle(&mut a, fm::stem(ACTION_ROOT_CLONE));
+    crate::ainb::retitle(&mut a, fm::stem(ACTION_ROOT_CLONE));
     fm::rename(&mut a, *idx, fm::stem(DIE_CLONE));
     fm::repoint(&mut a, fm::file(DIE_OWN), fm::file(DIE_CLONE))?;
     checked(&a)
@@ -198,7 +198,7 @@ fn spawn_nodes(a: &mut Ainb) -> Res<usize> {
 
 pub fn die(raw: &[u8]) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(raw)?;
-    fm::retitle(&mut a, fm::stem(DIE_CLONE));
+    crate::ainb::retitle(&mut a, fm::stem(DIE_CLONE));
     let top: usize = graph_root(&a).ok_or(E::Format("volvagia roams: the Volvagia die module has no root"))?;
     let ours: usize = [DISCONNECT, WAKE, VISIBLE, SIGNAL].iter().map(|n| a.find_els(n).len()).sum();
     if a.el_type(top) != PARALLEL || ours > 0 {
@@ -366,7 +366,7 @@ mod tests {
         let made: Ainb = Ainb::parse(&out).unwrap();
         assert!(audit(&made).is_empty());
         assert_eq!(made.write().unwrap(), out);
-        assert_eq!(fm::title(&made), Some(fm::stem(ACTION_ROOT_CLONE)));
+        assert_eq!(crate::ainb::title(&made), Some(fm::stem(ACTION_ROOT_CLONE)));
         assert_eq!(made.els.len(), old.els.len());
         assert!(made.find_els(fm::stem(DIE_OWN)).is_empty());
         let hit: Vec<usize> = made.find_els(fm::stem(DIE_CLONE));
@@ -391,7 +391,7 @@ mod tests {
         let a: Ainb = Ainb::parse(&out).unwrap();
         assert!(audit(&a).is_empty());
         assert_eq!(a.write().unwrap(), out);
-        assert_eq!(fm::title(&a), Some(fm::stem(DIE_CLONE)));
+        assert_eq!(crate::ainb::title(&a), Some(fm::stem(DIE_CLONE)));
         assert_eq!(a.els.len(), old.els.len() + ADDED);
         let top: usize = graph_root(&a).unwrap();
         assert_eq!(top, graph_root(&old).unwrap());

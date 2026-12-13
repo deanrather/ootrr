@@ -169,7 +169,7 @@ const HEAT_IDS: [&str; 32] = [
     "volvagia_roams",
 ];
 
-const ZERO_IDS: [&str; 39] = [
+const ZERO_IDS: [&str; 44] = [
     "anju_one_cucco",
     "big_poe_one",
     "bombchu_drops",
@@ -181,6 +181,8 @@ const ZERO_IDS: [&str; 39] = [
     "deku_bridge_safe",
     "disable_low_health_warnings",
     "early_beds",
+    "enemy_groups",
+    "enemy_souls_mode",
     "enemy_spawn_combo",
     "faster_blocks",
     "faster_chests",
@@ -191,11 +193,13 @@ const ZERO_IDS: [&str; 39] = [
     "ganon_bosskey_tokens",
     "heart_pool",
     "heat_mode",
+    "minibosses_anywhere",
     "navi_return",
     "one_hit_bosses",
     "open_door_of_time",
     "sanity_logic_fix",
     "shuffle_cows_other",
+    "shuffle_enemy_souls",
     "shuffle_hideoutkeys",
     "shuffle_scrubs",
     "skip_area_intros",
@@ -206,6 +210,7 @@ const ZERO_IDS: [&str; 39] = [
     "skip_mask_quest",
     "skip_tower_escape",
     "song_harp_colors",
+    "starting_enemy_souls",
     "starting_hearts",
     "time_always_passes",
     "winter_hyrule",
@@ -278,9 +283,9 @@ mod tests {
         let extra: Vec<&&str> = table_ids.difference(&sch_ids).collect();
         assert!(missing.is_empty(), "unclassified schema settings: {missing:?}");
         assert!(extra.is_empty(), "unknown ids in ownership_table: {extra:?}");
-        assert_eq!(sch_ids.len(), 197);
+        assert_eq!(sch_ids.len(), 202);
         assert_eq!(ENTROPY_IDS.len(), 126);
         assert_eq!(HEAT_IDS.len(), 32);
-        assert_eq!(ZERO_IDS.len(), 39);
+        assert_eq!(ZERO_IDS.len(), 44);
     }
 }

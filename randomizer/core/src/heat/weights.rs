@@ -401,7 +401,7 @@ mod tests {
             ("enemy_speed", Value::Int(200)),
             ("more_enemies", Value::Int(1000)),
             ("damage_taken", Value::s("one_hit")),
-            ("enemy_randomizer", Value::s("nightmare")),
+            ("enemy_randomizer", Value::s("very_hard")),
             ("enemy_sizes", Value::s("wild")),
             ("enemy_sizes_health", Value::Bool(true)),
             ("shorter_timers", Value::s("half")),

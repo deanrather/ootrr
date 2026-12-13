@@ -154,7 +154,7 @@ mod tests {
         for (v, want) in [("normal", 0), ("double", 3), ("quadruple", 6), ("one_hit", 14), ("god", 0)] {
             assert_eq!(score(&with(&[(d::HURT, Value::s(v))])).unwrap().total, want, "{v}");
         }
-        for (v, want) in [("off", 0), ("easier", 1), ("shuffle", 2), ("random", 3), ("harder", 4), ("nightmare", 6)] {
+        for (v, want) in [("off", 0), ("very_easy", 0), ("easy", 1), ("shuffle", 2), ("random", 3), ("hard", 4), ("very_hard", 6)] {
             assert_eq!(score(&with(&[(d::RANDOMIZER, Value::s(v))])).unwrap().total, want, "{v}");
         }
         for (v, want) in [("off", 0), ("mild", 1), ("wild", 2)] {

@@ -1534,7 +1534,7 @@ mod tests {
             "{\n",
             "  \"version\": 1,\n",
             "  \"settings\": {\n",
-            "    \"heat_mode\": {\n",
+            "    \"future_unknown_setting\": {\n",
             "      \"category\": \"none\",\n",
             "      \"options\": {\n",
             "        \"off\": {\n",
@@ -1590,7 +1590,7 @@ mod tests {
 
         let parsed: Json = json::parse_with(&saved_text, &BIG).unwrap();
         let keys: Vec<&str> = parsed.get("settings").and_then(Json::as_obj).unwrap().iter().map(|(k, _)| k.as_str()).collect();
-        assert_eq!(keys, vec!["enemy_health", "heat_mode", "shuffle_pots"]);
+        assert_eq!(keys, vec!["enemy_health", "future_unknown_setting", "shuffle_pots"]);
 
         let knots: &[Json] = parsed
             .get("settings")
