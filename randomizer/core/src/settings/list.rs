@@ -983,10 +983,19 @@ pub fn build() -> Schema {
 #[cfg(test)]
 mod tests {
     use super::super::schema;
+    use super::super::stability::StabilityMeta as Meta;
     use super::*;
 
+    fn unstable(id: &str, m: Option<&Meta>) {
+        assert!(m.is_some_and(|m| !m.is_stable()), "{id} should carry an unstable stamp: {m:?}");
+    }
+
+    fn no_untested_text(id: &str, t: &str) {
+        assert!(!t.contains("ntested"), "{id}: {t}");
+    }
+
     #[test]
-    fn starting_age_option_tips_explain_closed_classic_on_an_adult_start_and_say_untested() {
+    fn starting_age_option_tips_explain_closed_classic_on_an_adult_start_and_are_stamped_unstable() {
         let s: &Setting = schema().get("starting_age").unwrap();
         let ids: Vec<&str> = s.choices.iter().map(|c| c.id.as_str()).collect();
         assert_eq!(ids, vec!["child", "adult", "random"]);
@@ -1003,8 +1012,13 @@ mod tests {
             assert!(t.contains("only the Song of Time"), "{t}");
             assert!(!t.contains("a closed Door of Time needs only the Song of Time"), "{t}");
             assert!(t.contains("On an adult start, Kokiri Forest is open."), "{t}");
-            assert!(t.ends_with("Untested in game."), "{t}");
+            no_untested_text("starting_age", t);
             assert!(!t.contains(';') && !t.contains('\u{2014}'), "{t}");
+        }
+        unstable("starting_age", s.stability.as_ref());
+        assert_eq!(s.choices[0].stability, None);
+        for c in &s.choices[1..] {
+            unstable(&c.id, c.stability.as_ref());
         }
     }
 
@@ -1033,25 +1047,26 @@ mod tests {
         }
     }
 
-    fn says_no_sword_on_an_adult_start(id: &str, t: &str) {
+    fn says_no_sword_on_an_adult_start(id: &str, t: &str, m: Option<&Meta>) {
         assert!(t.contains("Master Sword Shuffle"), "{id}: {t}");
         assert!(t.to_lowercase().contains("no sword"), "{id}: {t}");
-        assert!(t.ends_with("Untested in game."), "{id}: {t}");
+        no_untested_text(id, t);
         assert!(!t.contains(';') && !t.contains('\u{2014}'), "{id}: {t}");
+        unstable(id, m);
     }
 
     #[test]
     fn starting_age_adult_and_random_tips_say_master_sword_shuffle_leaves_no_sword() {
         let s: &Setting = schema().get("starting_age").unwrap();
-        says_no_sword_on_an_adult_start("adult", s.choices[1].tip.as_str());
-        says_no_sword_on_an_adult_start("random", s.choices[2].tip.as_str());
+        says_no_sword_on_an_adult_start("adult", s.choices[1].tip.as_str(), s.choices[1].stability.as_ref());
+        says_no_sword_on_an_adult_start("random", s.choices[2].tip.as_str(), s.choices[2].stability.as_ref());
     }
 
     #[test]
     fn master_sword_shuffle_tip_says_an_adult_start_has_no_sword() {
         let s: &Setting = schema().get(crate::master_sword::SETTING).unwrap();
         let t: &str = s.tip.as_str();
-        says_no_sword_on_an_adult_start("shuffle_master_sword", t);
+        says_no_sword_on_an_adult_start("shuffle_master_sword", t, s.stability.as_ref());
         assert!(t.to_lowercase().contains("adult start"), "{t}");
         assert!(t.contains("Biggoron Sword"), "{t}");
     }

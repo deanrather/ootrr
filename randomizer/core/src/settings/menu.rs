@@ -2,6 +2,7 @@
 use std::collections::BTreeSet as Set;
 
 use super::model::Schema;
+use super::ui_data as ui;
 use crate::json::Json;
 
 pub struct Section {
@@ -965,107 +966,128 @@ pub fn control(id: &str) -> Option<Control> {
     })
 }
 
+pub const UNSORTED: &str = "Unsorted";
+
+enum Row<'a> {
+    Setting(&'a ui::UiSetting),
+    Stub(&'a ui::Stub),
+}
+
 pub fn menu_json(sch: &Schema) -> Json {
+    menu_json_from(sch, ui::ui_data())
+}
+
+pub fn menu_json_from(sch: &Schema, data: &ui::UiData) -> Json {
     let have: Set<&str> = sch.settings.iter().map(|s| s.id.as_str()).collect();
     let mut placed: Set<&str> = Set::new();
     let mut out: Vec<Json> = Vec::new();
-    for p in PORT {
-        let secs: Vec<Json> = port_secs(p.sections, &have, &mut placed);
-        out.push(page_json(p.id, p.label, SOH_PORT, secs));
-    }
-    for p in MENU {
-        let mut secs: Vec<Json> = match MOVED.iter().find(|(id, _)| *id == p.id) {
-            Some((_, tab)) => port_secs(tab, &have, &mut placed),
-            None => Vec::new(),
-        };
-        for s in p.sections {
-            let all: Vec<&str> = s.ids.iter().copied().filter(|x| have.contains(x) && placed.insert(x)).collect();
-            let (hidden, ids): (Vec<&str>, Vec<&str>) = all.into_iter().partition(|x| HIDDEN.contains(x));
-            if !ids.is_empty() {
-                let j: Json = Json::obj().with("label", s.label.into()).with("ids", Json::strs(ids.into_iter()));
-                secs.push(if hidden.is_empty() { j } else { j.with("hidden", Json::strs(hidden.into_iter())) });
+    for p in &data.pages {
+        let mut secs: Vec<Json> = Vec::new();
+        for s in &p.sections {
+            let mut rows: Vec<(i64, Row)> =
+                data.settings.iter().filter(|u| u.page == p.id && u.section == s.id && have.contains(u.id.as_str())).map(|u| (u.order, Row::Setting(u))).collect();
+            rows.extend(data.stubs.iter().filter(|st| st.page == p.id && st.section == s.id).map(|st| (st.order, Row::Stub(st))));
+            rows.sort_by_key(|(o, _)| *o);
+            let mut ids: Vec<&str> = Vec::new();
+            let mut hidden: Vec<&str> = Vec::new();
+            let mut items: Vec<Json> = Vec::new();
+            for (_, r) in &rows {
+                match r {
+                    Row::Setting(u) if placed.insert(u.id.as_str()) => {
+                        if u.hidden {
+                            hidden.push(u.id.as_str());
+                        } else {
+                            ids.push(u.id.as_str());
+                            items.push(item_json(u));
+                        }
+                    }
+                    Row::Setting(_) => {}
+                    Row::Stub(st) => items.push(stub_json(st)),
+                }
+            }
+            if !items.is_empty() || !hidden.is_empty() {
+                let mut sec: Json = Json::obj()
+                    .with("label", s.label.as_str().into())
+                    .with("ids", Json::strs(ids))
+                    .with("hidden", Json::strs(hidden))
+                    .with("items", Json::Arr(items));
+                if let Some(n) = &s.note {
+                    sec = sec.with("sub", n.as_str().into());
+                }
+                secs.push(sec);
             }
         }
         if !secs.is_empty() {
-            out.push(page_json(p.id, p.label, p.heading, secs));
+            out.push(page_json(&p.id, &p.label, &p.heading, p.note.as_deref(), secs));
         }
     }
     let left: Vec<&str> = sch.settings.iter().map(|s| s.id.as_str()).filter(|x| !placed.contains(x)).collect();
     if !left.is_empty() {
-        let sec: Json = Json::obj().with("label", "Not placed yet".into()).with("ids", Json::strs(left.into_iter()));
-        out.push(page_json("other", "Unsorted", IN_DEV, vec![sec]));
+        let items: Vec<Json> = left.iter().map(|x| Json::obj().with("id", (*x).into())).collect();
+        let sec: Json = Json::obj().with("label", "Not placed yet".into()).with("ids", Json::strs(left)).with("hidden", Json::Arr(Vec::new())).with("items", Json::Arr(items));
+        out.push(page_json("other", UNSORTED, UNSORTED, None, vec![sec]));
     }
     Json::Arr(out)
 }
 
-fn port_secs<'a>(sections: &'a [PortSection], have: &Set<&str>, placed: &mut Set<&'a str>) -> Vec<Json> {
-    let mut secs: Vec<Json> = Vec::new();
-    for s in sections {
-        let mut ids: Vec<&str> = Vec::new();
-        let mut hidden: Vec<&str> = Vec::new();
-        let mut items: Vec<Json> = Vec::new();
-        for e in s.entries {
-            match e {
-                Entry::View(v) if have.contains(v.id) && placed.insert(v.id) => {
-                    ids.push(v.id);
-                    items.push(Json::obj().with("id", v.id.into()).with("view", view_json(v)));
-                }
-                Entry::Hidden(id) if have.contains(id) && placed.insert(id) => hidden.push(id),
-                Entry::Plain(id) if have.contains(id) && placed.insert(id) => {
-                    ids.push(id);
-                    items.push(Json::obj().with("id", (*id).into()));
-                }
-                Entry::Each(id) if have.contains(id) && placed.insert(id) => {
-                    ids.push(id);
-                    items.push(Json::obj().with("id", (*id).into()).with("each", true.into()));
-                }
-                Entry::View(_) | Entry::Hidden(_) | Entry::Plain(_) | Entry::Each(_) => {}
-                Entry::Stub(label, w, tip) => items.push(stub_json(label, w).with("tip", (*tip).into())),
-            }
-        }
-        if !items.is_empty() || !hidden.is_empty() {
-            let mut sec: Json = Json::obj()
-                .with("label", s.label.into())
-                .with("ids", Json::strs(ids.into_iter()))
-                .with("hidden", Json::strs(hidden.into_iter()))
-                .with("items", Json::Arr(items));
-            if !s.sub.is_empty() {
-                sec = sec.with("sub", s.sub.into());
-            }
-            secs.push(sec);
-        }
+fn item_json(u: &ui::UiSetting) -> Json {
+    let mut j: Json = Json::obj().with("id", u.id.as_str().into());
+    if let Some(v) = &u.view {
+        j = j.with("view", view_json(v));
     }
-    secs
+    if u.entry_kind == ui::EntryKind::Each {
+        j = j.with("each", true.into());
+    }
+    j
 }
 
-fn view_json(v: &View) -> Json {
-    let opts: Vec<Json> =
-        v.opts.iter().map(|o| Json::obj().with("label", o.label.into()).with("ours", o.ours.into()).with("live", o.live.into()).with("needs", o.needs.into()).with("also", o.also.into())).collect();
-    let mut j: Json = Json::obj().with("label", v.label.into()).with("tip", v.tip.into()).with("opts", Json::Arr(opts));
-    if let Some((_, n)) = NOTES.iter().find(|(id, _)| *id == v.id) {
-        j = j.with("note", (*n).into());
+fn view_json(v: &ui::View) -> Json {
+    let opts: Vec<Json> = v
+        .opts
+        .iter()
+        .map(|o| {
+            Json::obj()
+                .with("label", o.label.as_str().into())
+                .with("ours", o.ours.as_str().into())
+                .with("live", o.live.into())
+                .with("needs", o.needs.as_str().into())
+                .with("also", o.also.as_str().into())
+        })
+        .collect();
+    let mut j: Json = Json::obj().with("label", v.label.as_str().into()).with("tip", v.tip.as_str().into()).with("opts", Json::Arr(opts));
+    if let Some(n) = &v.note {
+        j = j.with("note", n.as_str().into());
     }
-    match v.kind {
-        Kind::Pick => j.with("kind", "pick".into()),
-        Kind::Check => j.with("kind", "check".into()),
-        Kind::Steps(min, max) => j.with("kind", "steps".into()).with("min", min.into()).with("max", max.into()),
-        Kind::Number(min, max, live, needs) => j.with("kind", "number".into()).with("min", min.into()).with("max", max.into()).with("live", live.into()).with("needs", needs.into()),
+    j = j.with("kind", v.kind.name().into());
+    if let Some(min) = v.min {
+        j = j.with("min", min.into());
     }
+    if let Some(max) = v.max {
+        j = j.with("max", max.into());
+    }
+    if let Some(live) = v.live {
+        j = j.with("live", live.into());
+    }
+    if let Some(needs) = &v.needs {
+        j = j.with("needs", needs.as_str().into());
+    }
+    j
 }
 
-fn stub_json(label: &str, w: &Widget) -> Json {
-    let j: Json = Json::obj().with("stub", label.into());
-    match w {
-        Widget::Check => j.with("kind", "toggle".into()),
-        Widget::Pick(opts, at) => j.with("kind", "choice".into()).with("choices", Json::strs(opts.iter().copied())).with("value", (*at as i64).into()),
-        Widget::Slider(min, max, at) => j.with("kind", "number".into()).with("min", (*min).into()).with("max", (*max).into()).with("value", (*at).into()),
-    }
+fn stub_json(st: &ui::Stub) -> Json {
+    let j: Json = Json::obj().with("stub", st.label.as_str().into());
+    let w: Json = match &st.widget {
+        ui::Widget::Check => j.with("kind", "toggle".into()),
+        ui::Widget::Pick { choices, value } => j.with("kind", "choice".into()).with("choices", Json::strs(choices.iter().map(String::as_str))).with("value", (*value).into()),
+        ui::Widget::Slider { min, max, value } => j.with("kind", "number".into()).with("min", (*min).into()).with("max", (*max).into()).with("value", (*value).into()),
+    };
+    w.with("tip", st.tip.as_str().into())
 }
 
-fn page_json(id: &str, label: &str, heading: &str, secs: Vec<Json>) -> Json {
+fn page_json(id: &str, label: &str, heading: &str, note: Option<&str>, secs: Vec<Json>) -> Json {
     let j: Json = Json::obj().with("id", id.into()).with("label", label.into()).with("heading", heading.into()).with("sections", Json::Arr(secs));
-    match WARNINGS.iter().find(|(p, _)| *p == id) {
-        Some((_, w)) => j.with("warning", (*w).into()),
+    match note {
+        Some(w) => j.with("warning", w.into()),
         None => j,
     }
 }
@@ -1111,25 +1133,113 @@ mod tests {
         assert_eq!(seen, want);
     }
 
-    #[test]
-    fn the_sanities_and_key_items_sit_on_the_experimental_page_under_its_warning() {
-        let j: Json = menu_json(schema());
-        let p: &Json = j.as_arr().unwrap().iter().find(|p| p.get("id").and_then(|x| x.as_str()) == Some("experimental")).unwrap();
-        assert!(p.get("warning").and_then(|x| x.as_str()).unwrap().contains("unbeatable"));
-        let ids: Vec<&str> = p.get("sections").and_then(|x| x.as_arr()).unwrap().iter().flat_map(|s| s.get("ids").and_then(|x| x.as_arr()).unwrap().iter().map(|i| i.as_str().unwrap())).collect();
-        assert_eq!(ids, vec!["shuffle_pots", "shuffle_crates", "shuffle_rocks", "shuffle_grass", "shuffle_beehives", "shuffle_freestanding_items", "sanity_logic_fix", "progression_places"]);
-        let labels: Vec<&str> = p.get("sections").and_then(|x| x.as_arr()).unwrap().iter().map(|s| s.get("label").and_then(|x| x.as_str()).unwrap()).collect();
-        assert_eq!(labels, vec!["Sanities", "Key Item Locations"]);
-        let subs: Vec<Option<&str>> = p.get("sections").and_then(|x| x.as_arr()).unwrap().iter().map(|s| s.get("sub").and_then(|x| x.as_str())).collect();
-        assert_eq!(subs, vec![None, Some("Items required to beat the game will only appear in the selected locations. Junk will fill the un-checked locations.")]);
-        assert!(!j.as_arr().unwrap().iter().any(|p| p.get("id").and_then(|x| x.as_str()) == Some("progression")));
+    fn homes(j: &Json) -> Vec<(String, String, String)> {
+        let mut out: Vec<(String, String, String)> = Vec::new();
+        for p in j.as_arr().unwrap() {
+            let page: &str = p.get("id").and_then(|x| x.as_str()).unwrap();
+            for s in p.get("sections").and_then(|x| x.as_arr()).unwrap() {
+                let label: &str = s.get("label").and_then(|x| x.as_str()).unwrap();
+                let ids: Vec<Json> = s.get("ids").and_then(|x| x.as_arr()).unwrap().to_vec();
+                let hidden: Vec<Json> = s.get("hidden").and_then(|x| x.as_arr()).map(|a| a.to_vec()).unwrap_or_default();
+                for id in ids.iter().chain(hidden.iter()) {
+                    out.push((id.as_str().unwrap().to_string(), page.to_string(), label.to_string()));
+                }
+            }
+        }
+        out
+    }
+
+    fn page_of(j: &Json, id: &str) -> Option<String> {
+        homes(j).into_iter().find(|(x, _, _)| x == id).map(|(_, p, _)| p)
     }
 
     #[test]
-    fn former_in_dev_settings_have_their_homes_and_in_dev_lists_only_grottos_and_heat() {
-        let in_dev: Vec<&str> = MENU.iter().filter(|p| p.heading == IN_DEV).map(|p| p.id).collect();
-        assert_eq!(in_dev, vec!["grottos", "heat"]);
-        assert_eq!(control(crate::enemy_souls::SETTING).map(|c| c.page.id), Some("dungeon"));
+    fn the_sanities_and_key_items_sit_on_the_shuffle_page_with_the_key_item_note() {
+        let j: Json = menu_json(schema());
+        let p: &Json = j.as_arr().unwrap().iter().find(|p| p.get("id").and_then(|x| x.as_str()) == Some("locations")).unwrap();
+        assert!(p.get("warning").is_none());
+        let secs: &[Json] = p.get("sections").and_then(|x| x.as_arr()).unwrap();
+        fn sec<'a>(secs: &'a [Json], label: &str) -> &'a Json {
+            secs.iter().find(|s| s.get("label").and_then(|x| x.as_str()) == Some(label)).unwrap()
+        }
+        fn ids(s: &Json) -> Vec<String> {
+            s.get("ids").and_then(|x| x.as_arr()).unwrap().iter().map(|i| i.as_str().unwrap().to_string()).collect()
+        }
+        assert_eq!(ids(sec(secs, "Sanities")), vec!["shuffle_pots", "shuffle_crates", "shuffle_rocks", "shuffle_grass", "shuffle_beehives", "shuffle_freestanding_items", "sanity_logic_fix"]);
+        assert_eq!(ids(sec(secs, "Key Item Locations")), vec!["progression_places"]);
+        assert!(sec(secs, "Sanities").get("sub").is_none());
+        assert_eq!(
+            sec(secs, "Key Item Locations").get("sub").and_then(|x| x.as_str()),
+            Some("Items required to beat the game will only appear in the selected locations. Junk will fill the un-checked locations.")
+        );
+        for gone in ["experimental", "progression", "grottos", "heat", "other"] {
+            assert!(!j.as_arr().unwrap().iter().any(|p| p.get("id").and_then(|x| x.as_str()) == Some(gone)), "{gone}");
+        }
+    }
+
+    #[test]
+    fn no_page_sits_under_in_dev_and_no_setting_is_unsorted() {
+        let j: Json = menu_json(schema());
+        let headings: Set<String> = j.as_arr().unwrap().iter().map(|p| p.get("heading").and_then(|x| x.as_str()).unwrap().to_string()).collect();
+        assert!(!headings.contains(IN_DEV), "{headings:?}");
+        assert!(!headings.contains(UNSORTED), "{headings:?}");
+        assert!(!headings.contains(SOH_PORT), "{headings:?}");
+        assert!(!j.as_arr().unwrap().iter().any(|p| p.get("warning").is_some()));
+        let placed: Set<String> = homes(&j).into_iter().map(|(id, _, _)| id).collect();
+        let left: Vec<&str> = schema().settings.iter().map(|s| s.id.as_str()).filter(|x| !placed.contains(*x)).collect();
+        assert_eq!(left, Vec::<&str>::new());
+    }
+
+    #[test]
+    fn an_unplaced_setting_falls_back_to_the_unsorted_page() {
+        let mut sch: Schema = schema().clone();
+        sch.settings.push(super::super::model::Setting::toggle(9999, "zz_unplaced_probe", "g", "Probe", false));
+        let j: Json = menu_json_from(&sch, ui::ui_data());
+        let p: &Json = j.as_arr().unwrap().last().unwrap();
+        assert_eq!(p.get("id").and_then(|x| x.as_str()), Some("other"));
+        assert_eq!(p.get("heading").and_then(|x| x.as_str()), Some(UNSORTED));
+        assert_eq!(homes(&j).into_iter().filter(|(_, page, _)| page == "other").map(|(id, _, _)| id).collect::<Vec<String>>(), vec!["zz_unplaced_probe".to_string()]);
+    }
+
+    #[test]
+    fn the_stubs_sit_in_their_sections_by_order() {
+        let j: Json = menu_json(schema());
+        let world: &Json = j.as_arr().unwrap().iter().find(|p| p.get("id").and_then(|x| x.as_str()) == Some("world")).unwrap();
+        let doors: &Json = world.get("sections").and_then(|x| x.as_arr()).unwrap().iter().find(|s| s.get("label").and_then(|x| x.as_str()) == Some("Entrances and doors")).unwrap();
+        let rows: Vec<String> = doors
+            .get("items")
+            .and_then(|x| x.as_arr())
+            .unwrap()
+            .iter()
+            .map(|it| it.get("id").or_else(|| it.get("stub")).and_then(|x| x.as_str()).unwrap().to_string())
+            .collect();
+        assert_eq!(rows, vec!["shuffle_entrances", crate::grotto_shuffle::SETTING, "Lock Overworld Doors"]);
+        let stub: &Json = doors.get("items").and_then(|x| x.as_arr()).unwrap().iter().find(|it| it.get("stub").is_some()).unwrap();
+        assert_eq!(stub.get("kind").and_then(|x| x.as_str()), Some("toggle"));
+        assert_eq!(stub.get("tip").and_then(|x| x.as_str()), Some("Wooden overworld doors are locked and need small keys."));
+    }
+
+    #[test]
+    fn the_character_hints_row_is_an_each_entry() {
+        let j: Json = menu_json(schema());
+        let mut each: Vec<String> = Vec::new();
+        for p in j.as_arr().unwrap() {
+            for s in p.get("sections").and_then(|x| x.as_arr()).unwrap() {
+                for it in s.get("items").and_then(|x| x.as_arr()).map(|a| a.to_vec()).unwrap_or_default() {
+                    if it.get("each").and_then(|x| x.as_bool()) == Some(true) {
+                        each.push(it.get("id").and_then(|x| x.as_str()).unwrap().to_string());
+                    }
+                }
+            }
+        }
+        assert_eq!(each, vec![crate::npc_hints::SETTING.to_string()]);
+    }
+
+    #[test]
+    fn former_in_dev_settings_have_their_permanent_homes() {
+        let j: Json = menu_json(schema());
+        assert_eq!(page_of(&j, crate::heat::SETTING).as_deref(), Some("tweaks"));
+        assert_eq!(page_of(&j, crate::grotto_shuffle::SETTING).as_deref(), Some("world"));
         for (id, page) in [
             ("starting_age", "world"),
             (crate::spawn::SETTING, "world"),
@@ -1153,9 +1263,8 @@ mod tests {
             ("prize_text", "hints"),
             ("prize_reveal", "hints"),
         ] {
-            assert_eq!(control(id).map(|c| c.page.id), Some(page), "{id}");
+            assert_eq!(page_of(&j, id).as_deref(), Some(page), "{id}");
         }
-        let j: Json = menu_json(schema());
         assert!(!j.as_arr().unwrap().iter().any(|x| x.get("id").and_then(|v| v.as_str()) == Some("other")));
     }
 
@@ -1317,6 +1426,12 @@ mod tests {
         assert!(!t.contains("a closed door needs only the Song of Time"), "{id}: {t}");
         assert!(!t.contains("a closed Door of Time needs only the Song of Time"), "{id}: {t}");
         assert!(!t.contains(';') && !t.contains('\u{2014}'), "{id}: {t}");
+        assert!(!t.contains("ntested"), "{id}: {t}");
+    }
+
+    fn stamped_unstable(id: &str) {
+        let m: Option<&super::super::stability::StabilityMeta> = schema().get(id).and_then(|s| s.stability.as_ref());
+        assert!(m.is_some_and(|m| !m.is_stable()), "{id} should carry an unstable stamp: {m:?}");
     }
 
     #[test]
@@ -1329,7 +1444,8 @@ mod tests {
         );
         assert!(age.contains("Adult cannot be used with Closed - Vanilla."), "{age}");
         assert!(age.contains("On an adult start, Kokiri Forest is open."), "{age}");
-        assert!(age.ends_with("Untested in game."), "{age}");
+        assert!(age.ends_with("With Master Sword Shuffle on, an adult start has no sword until you find it."), "{age}");
+        stamped_unstable("starting_age");
         let door: String = tip("door_of_time_condition");
         says_the_adult_start_door_rule("door_of_time_condition", &door);
         assert!(
@@ -1337,19 +1453,23 @@ mod tests {
             "{door}"
         );
         assert!(door.contains("Closed - Vanilla cannot be used with Starting Age Adult."), "{door}");
-        assert!(door.ends_with("Untested in game."), "{door}");
+        assert!(door.ends_with("Closed - Vanilla cannot be used with Starting Age Adult."), "{door}");
+        stamped_unstable("door_of_time_condition");
         let rew: String = tip("shuffle_dungeon_rewards");
         says_the_adult_start_door_rule("shuffle_dungeon_rewards", &rew);
         assert!(
             rew.starts_with("Where the Spiritual Stones and Medallions are.\n\nVanilla - Each boss and Rauru give their usual one.\n\nEnd of dungeons - Shuffled among the bosses and Rauru.\n\nAnywhere - Anywhere, and the bosses and Rauru can give any item."),
             "{rew}"
         );
+        stamped_unstable("shuffle_dungeon_rewards");
     }
 
     #[test]
     fn the_kokiri_forest_tip_says_an_adult_start_opens_the_forest() {
         let tip: String = view("open_forest").get("tip").and_then(|x| x.as_str()).unwrap().to_string();
-        assert!(tip.ends_with("On an adult start, Kokiri Forest is open. Untested in game."), "{tip}");
+        assert!(tip.ends_with("On an adult start, Kokiri Forest is open."), "{tip}");
+        assert!(!tip.contains("ntested"), "{tip}");
+        stamped_unstable("open_forest");
     }
 
     #[test]
@@ -1369,8 +1489,9 @@ mod tests {
         let t: String = tip("starting_age");
         assert!(t.contains("Master Sword Shuffle"), "{t}");
         assert!(t.to_lowercase().contains("no sword"), "{t}");
-        assert!(t.ends_with("Untested in game."), "{t}");
+        assert!(!t.contains("ntested"), "{t}");
         assert!(!t.contains(';') && !t.contains('\u{2014}'), "{t}");
+        stamped_unstable("starting_age");
     }
 
     #[test]
@@ -1546,12 +1667,23 @@ mod tests {
     #[test]
     fn each_price_view_has_a_live_set_by_wallet_option_and_none_is_not_built() {
         let j: Json = menu_json(schema());
+        let all: Vec<(String, Json)> = json_views(&j);
         for id in ["shopsanity_prices", "scrub_prices", "merchant_prices", "fairy_prices"] {
-            let rows: Vec<(String, String, String, bool, String)> = opt_rows(&view_of(&j, id));
-            let hits: Vec<&(String, String, String, bool, String)> = rows.iter().filter(|r| r.0 == "Set By Wallet").collect();
-            assert_eq!(hits.len(), 1, "{id}: {rows:?}");
-            assert_eq!((hits[0].1.as_str(), hits[0].3), ("wallet", true), "{id}");
-            assert!(schema().get(id).unwrap().choice_index("wallet").is_some(), "{id}");
+            let s: &super::super::model::Setting = schema().get(id).unwrap();
+            let c: &super::super::model::Choice = s.choices.iter().find(|c| c.id == "wallet").unwrap_or_else(|| panic!("{id} has no wallet choice"));
+            assert_eq!((c.label.as_str(), c.hidden), ("Set By Wallet", false), "{id}");
+            assert!(page_of(&j, id).is_some(), "{id} is not in the menu");
+            let hits: Vec<&(String, Json)> = all.iter().filter(|(k, _)| k == id).collect();
+            match hits.as_slice() {
+                [] => assert!(ui::ui_data().setting(id).is_some_and(|u| u.view.is_none()), "{id}"),
+                [(_, v)] => {
+                    let rows: Vec<(String, String, String, bool, String)> = opt_rows(v);
+                    let wallet: Vec<&(String, String, String, bool, String)> = rows.iter().filter(|r| r.0 == "Set By Wallet").collect();
+                    assert_eq!(wallet.len(), 1, "{id}: {rows:?}");
+                    assert_eq!((wallet[0].1.as_str(), wallet[0].3), ("wallet", true), "{id}");
+                }
+                _ => panic!("{id} has more than one view"),
+            }
         }
         for (id, v) in json_views(&j) {
             for (label, _, _, live, _) in opt_rows(&v) {

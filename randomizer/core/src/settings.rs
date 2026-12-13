@@ -15,6 +15,7 @@ pub mod seed;
 pub mod stability;
 pub mod state;
 pub mod string;
+pub mod ui_data;
 #[cfg(test)]
 mod ui_gen;
 
@@ -24,7 +25,11 @@ pub use state::Vals;
 static SCHEMA: OnceLock<Schema> = OnceLock::new();
 
 pub fn schema() -> &'static Schema {
-    SCHEMA.get_or_init(list::build)
+    SCHEMA.get_or_init(|| {
+        let mut sch: Schema = list::build();
+        ui_data::hydrate(&mut sch, ui_data::ui_data());
+        sch
+    })
 }
 
 #[derive(Debug, Clone, PartialEq)]
