@@ -88,6 +88,9 @@ fn setting_json(s: &Setting) -> Json {
     if crate::slice::support::not_yet(&s.id) {
         o.put("unsupported", true.into());
     }
+    if let Some(meta) = crate::heat::weights::badge_meta(&s.id) {
+        o.put("score_badge", meta.to_json());
+    }
     o
 }
 
@@ -207,5 +210,38 @@ mod tests {
         assert_eq!(f.get("disabled").and_then(|x| x.as_str()), Some("open"));
         let p: Vec<String> = schema().problems();
         assert!(p.is_empty(), "{p:?}");
+    }
+
+    #[test]
+    fn score_badge_is_attached_when_nonzero_and_omitted_when_zero() {
+        let j: Json = schema_json(schema(), &[]);
+        let all: &[Json] = j.get("settings").and_then(|x| x.as_arr()).unwrap();
+        let hp: &Json = all.iter().find(|s| s.get("id").and_then(|x| x.as_str()) == Some("enemy_health")).unwrap();
+        let badge: &Json = hp.get("score_badge").unwrap();
+        assert_eq!(badge.get("heat_min").and_then(Json::as_i64), Some(-10));
+        assert_eq!(badge.get("heat_max").and_then(Json::as_i64), Some(9));
+        assert_eq!(badge.get("is_slider").and_then(Json::as_bool), Some(true));
+        assert_eq!(badge.get("is_toggle").and_then(Json::as_bool), Some(false));
+        assert_eq!(badge.get("is_list").and_then(Json::as_bool), Some(false));
+
+        let nh: &Json = all.iter().find(|s| s.get("id").and_then(|x| x.as_str()) == Some("no_heart_drops")).unwrap();
+        let nb: &Json = nh.get("score_badge").unwrap();
+        assert_eq!(nb.get("is_toggle").and_then(Json::as_bool), Some(true));
+        assert_eq!(nb.get("is_list").and_then(Json::as_bool), Some(false));
+        assert_eq!(nb.get("active_heat").and_then(Json::as_i64), Some(3));
+
+        let dot: &Json = all.iter().find(|s| s.get("id").and_then(|x| x.as_str()) == Some("door_of_time_song")).unwrap();
+        let db: &Json = dot.get("score_badge").unwrap();
+        assert_eq!(db.get("is_toggle").and_then(Json::as_bool), Some(true));
+        assert_eq!(db.get("active_entropy").and_then(Json::as_i64), Some(-1));
+
+        let si: &Json = all.iter().find(|s| s.get("id").and_then(|x| x.as_str()) == Some("starting_items")).unwrap();
+        let sb: &Json = si.get("score_badge").unwrap();
+        assert_eq!(sb.get("is_list").and_then(Json::as_bool), Some(true));
+        assert_eq!(sb.get("entropy_min").and_then(Json::as_i64), Some(-1));
+        assert_eq!(sb.get("entropy_max").and_then(Json::as_i64), Some(-1));
+
+        let hm: &Json = all.iter().find(|s| s.get("id").and_then(|x| x.as_str()) == Some("heat_mode")).unwrap();
+        assert!(hm.get("score_badge").is_none());
     }
 }

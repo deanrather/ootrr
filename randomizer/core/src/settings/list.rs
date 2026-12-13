@@ -923,6 +923,12 @@ pub fn build() -> Schema {
     s.push(Setting::toggle(crate::full_wallet::NUM, crate::full_wallet::SETTING, "world", "Full Wallets", false).tip("Wallets start full, and every wallet upgrade comes full."));
     s.push(Setting::toggle(crate::arrow_gimmicks::BLUE_NUM, crate::arrow_gimmicks::BLUE, "world", "Blue Fire Arrows", false).tip("Ice Arrows melt red ice like Blue Fire, in the Ice Cavern, on King Zora and in the Ganon's Castle water trial. The logic counts on it, so Ice Arrows may be needed to progress. Experimental."));
     s.push(Setting::toggle(crate::arrow_gimmicks::SUN_NUM, crate::arrow_gimmicks::SUN, "world", "Sunlight Arrows", false).tip("A Light Arrow lights a sun switch like sunlight from the Mirror Shield, in the Spirit Temple and the Ganon's Castle spirit trial. The logic counts on it, so Light Arrows may be needed to progress. Experimental."));
+    s.push(
+        Setting::choice(crate::heat::NUM, crate::heat::SETTING, "difficulty", "Heat and Entropy Badge", "off")
+            .opt("off", "Off", "Do not show the Heat and Entropy badge.")
+            .opt("hud", "Based on HUD Settings", "Show beside the top-right item slot following your HUD setting, in the Pause menu, and on Game Over and the ending screen.")
+            .tip("Shows your Heat and Entropy scores beside the top-right item slot, in the Pause menu, and on Game Over and the ending screen."),
+    );
     s.sort_by_key(|x| x.num);
     Schema {
         version: SCHEMA_VERSION,

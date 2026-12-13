@@ -147,6 +147,16 @@ pub fn build(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
                 Err(e) => return fail(c, &e.to_string()),
             }
         }
+        if ootrr_core::settings::Settings::decode(&p.settings)
+            .and_then(|d| ootrr_core::heat::Opts::read(&d.settings))
+            .map(|o| o.is_on())
+            .unwrap_or(false)
+        {
+            c.begin("Draw the Heat and Entropy badge");
+        }
+        if let Err(e) = ootrr_core::heat::hud::apply_bntx_for_patch(&built.root, &romfs, &p.settings, &p.seed) {
+            return fail(c, &e.to_string());
+        }
         if title {
             c.begin("Draw the Randomizer line under the title logo");
             match ootrr_core::title_logo::apply(&built.root, &romfs) {
@@ -612,5 +622,108 @@ mod tests {
         let p: Patch = Patch::parse(SMALL).unwrap();
         let t: String = note(&ap_build::summary(&p));
         assert!(t.contains("Slot: Link") && t.contains("Archipelago server"));
+    }
+
+    fn patch_with(s: &Settings, seed: &str) -> Patch {
+        let enc: String = s.encode().unwrap();
+        let raw: String = SMALL
+            .replace("\"settings\":\"x\"", &format!("\"settings\":\"{enc}\""))
+            .replace("\"seed\":\"archipelago\"", &format!("\"seed\":\"{seed}\""));
+        Patch::parse(&raw).unwrap()
+    }
+
+    #[test]
+    fn ap_heat_patch_apply_gates_heat_mode_and_invalid_settings() {
+        use ootrr_core::heat::hud as heat_hud;
+        use ootrr_core::settings::Value;
+        use ootrr_core::start_age;
+
+        let root: PB = std::env::temp_dir().join(format!("ootrr_api_ap_heat_unit_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bad_dir: PB = root.join("bad");
+        let off_dir: PB = root.join("off");
+        let hud_dir: PB = root.join("hud");
+        std::fs::create_dir_all(&bad_dir).unwrap();
+        std::fs::create_dir_all(&off_dir).unwrap();
+        std::fs::create_dir_all(&hud_dir).unwrap();
+
+        let bad: Patch = Patch::parse(SMALL).unwrap();
+        assert!(heat_hud::apply_bntx_for_patch(&bad_dir, P::new("nonexistent_romfs"), &bad.settings, &bad.seed).is_err());
+        assert_eq!(std::fs::read_dir(&bad_dir).unwrap().count(), 0);
+
+        let mut off_s: Settings = Settings::default();
+        off_s.set(start_age::SETTING, Value::s("random")).unwrap();
+        let off_p: Patch = patch_with(&off_s, "seed_off");
+        heat_hud::apply_bntx_for_patch(&off_dir, P::new("nonexistent_romfs"), &off_p.settings, &off_p.seed).unwrap();
+        assert_eq!(std::fs::read_dir(&off_dir).unwrap().count(), 0);
+
+        let mut hud_s: Settings = Settings::default();
+        hud_s.set(ootrr_core::heat::SETTING, Value::s("hud")).unwrap();
+        hud_s.set("damage_taken", Value::s("one_hit")).unwrap();
+        hud_s.set(start_age::SETTING, Value::s("random")).unwrap();
+        let hud_p: Patch = patch_with(&hud_s, "seed_hud_random_age");
+        assert!(heat_hud::apply_bntx_for_patch(&hud_dir, P::new("nonexistent_romfs"), &hud_p.settings, &hud_p.seed).is_err());
+        assert_eq!(std::fs::read_dir(&hud_dir).unwrap().count(), 0);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn ap_heat_hud_real_romfs_patches_bntx_and_preserves_hud_icon() {
+        use ootrr_core::heat::hud as heat_hud;
+        use ootrr_core::romfs::Romfs;
+        use ootrr_core::settings::Value;
+        use ootrr_core::tex::bntx::{self, Tex};
+        use ootrr_core::tex::image::Img;
+
+        let romfs: PB = ootrr_game::test_romfs::path();
+        if !romfs.join("Pack/ZsDic.pack.zs").is_file() {
+            eprintln!("skipped: no RomFS dump at {} (set OOTRR_ROMFS)", romfs.display());
+            return;
+        }
+        let root: PB = std::env::temp_dir().join(format!("ootrr_api_ap_heat_real_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let off_dir: PB = root.join("off");
+        let hud_dir: PB = root.join("hud");
+        std::fs::create_dir_all(&off_dir).unwrap();
+        std::fs::create_dir_all(&hud_dir).unwrap();
+
+        let off_p: Patch = patch_with(&Settings::default(), "ap_off");
+        let icon_off: Vec<String> = ootrr_core::hud_icon::apply(&off_dir, &romfs).unwrap();
+        assert!(!icon_off.is_empty());
+        let off_out: PB = off_dir.join("romfs").join(heat_hud::BNTX_PATH);
+        let before: Vec<u8> = std::fs::read(&off_out).unwrap();
+        heat_hud::apply_bntx_for_patch(&off_dir, &romfs, &off_p.settings, &off_p.seed).unwrap();
+        assert_eq!(std::fs::read(&off_out).unwrap(), before);
+
+        let mut hud_s: Settings = Settings::default();
+        hud_s.set(ootrr_core::heat::SETTING, Value::s("hud")).unwrap();
+        hud_s.set("damage_taken", Value::s("one_hit")).unwrap();
+        let hud_p: Patch = patch_with(&hud_s, "ap_hud");
+        let icon_hud: Vec<String> = ootrr_core::hud_icon::apply(&hud_dir, &romfs).unwrap();
+        assert!(!icon_hud.is_empty());
+        heat_hud::apply_bntx_for_patch(&hud_dir, &romfs, &hud_p.settings, &hud_p.seed).unwrap();
+
+        let hud_out: PB = hud_dir.join("romfs").join(heat_hud::BNTX_PATH);
+        assert!(hud_out.is_file());
+        let mut rf: Romfs = Romfs::open(&romfs).unwrap();
+        let raw: Vec<u8> = rf.zs.decompress(&std::fs::read(&hud_out).unwrap()).unwrap();
+        assert!(ootrr_core::hud_icon::drawn(&raw));
+
+        let ts: Vec<Tex> = bntx::parse(&raw).unwrap();
+        let tex: &Tex = bntx::find(&ts, heat_hud::TEX_NAME).unwrap();
+        let (dec, failed): (Img, usize) = bntx::decode(&raw, tex).unwrap();
+        assert_eq!(failed, 0);
+        let badge_x: usize = 154;
+        let mut bright: usize = 0;
+        for y in 152..188 {
+            for x in badge_x..tex.w {
+                let px: [u8; 4] = dec.at(x, y);
+                if px[0] > 180 && px[1] > 170 && px[2] > 150 && px[3] > 200 {
+                    bright += 1;
+                }
+            }
+        }
+        assert!(bright > 40);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

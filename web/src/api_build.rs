@@ -431,6 +431,23 @@ pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
                         }
                     }
                 }
+                match p.seed.settings() {
+                    Ok(d) => {
+                        if ootrr_core::heat::Opts::read(&d.settings).map(|o| o.is_on()).unwrap_or(false) {
+                            c.begin("Draw the Heat and Entropy badge");
+                        }
+                        if let Err(e) = ootrr_core::heat::hud::apply_bntx_for(&built.root, &romfs, &d.settings) {
+                            c.mark("failed");
+                            c.finish("failed", &e.to_string());
+                            return;
+                        }
+                    }
+                    Err(e) => {
+                        c.mark("failed");
+                        c.finish("failed", &e.to_string());
+                        return;
+                    }
+                }
                 if p.cos.any() {
                     c.begin(if p.cos.custom_music.is_some() { "Write the cosmetic changes and encode the songs new to this seed" } else { "Write the cosmetic changes" });
                     match ootrr_core::now_playing::cosmetics(&built.root, &romfs, &p.cos) {

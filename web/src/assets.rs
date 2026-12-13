@@ -4,7 +4,7 @@ const CSS: &str = "text/css; charset=utf-8";
 const FONT: &str = "font/woff2";
 
 #[cfg(test)]
-pub const JS_FILES: [&str; 42] = [
+pub const JS_FILES: [&str; 43] = [
     "/js/ap.js",
     "/app.js",
     "/js/dom.js",
@@ -24,6 +24,7 @@ pub const JS_FILES: [&str; 42] = [
     "/js/color_pop.js",
     "/js/run.js",
     "/js/menu.js",
+    "/js/scores.js",
     "/js/strings.js",
     "/js/colors_string.js",
     "/js/viewer.js",
@@ -90,6 +91,7 @@ pub fn get(p: &str) -> Option<(&'static str, &'static str)> {
         "/js/color_pop.js" => (JS, include_str!("../assets/js/color_pop.js")),
         "/js/run.js" => (JS, include_str!("../assets/js/run.js")),
         "/js/menu.js" => (JS, include_str!("../assets/js/menu.js")),
+        "/js/scores.js" => (JS, include_str!("../assets/js/scores.js")),
         "/js/strings.js" => (JS, include_str!("../assets/js/strings.js")),
         "/js/colors_string.js" => (JS, include_str!("../assets/js/colors_string.js")),
         "/js/viewer.js" => (JS, include_str!("../assets/js/viewer.js")),
@@ -261,7 +263,7 @@ assert.equal(next_level(2, 2), 0);
 assert.equal(owned([{ id: "a" }, { id: "b" }, { id: "c" }], (c) => ({ lv: c.id === "b" ? 0 : 1 })), 2);
 "#;
         std::fs::write(dir.join("run.mjs"), script).unwrap();
-        let o = std::process::Command::new("node").arg(dir.join("run.mjs")).output().unwrap();
+        let o: std::process::Output = std::process::Command::new("node").arg(dir.join("run.mjs")).output().unwrap();
         assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -314,7 +316,7 @@ assert.ok(f.includes("Pots          | Pot B         | Junk      | Rupees (5)"), 
 assert.ok(!/\b(key|junk)\b/.test(f), f);
 "#;
         std::fs::write(dir.join("run.mjs"), script).unwrap();
-        let o = std::process::Command::new("node").arg(dir.join("run.mjs")).output().unwrap();
+        let o: std::process::Output = std::process::Command::new("node").arg(dir.join("run.mjs")).output().unwrap();
         assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -343,7 +345,7 @@ assert.equal(count_text([3, 33, 36]), " (3, 33, or 36)");
 assert.equal(count_text([0, 1, 2, 3]), " (0, 1, 2, or 3)");
 "#;
         std::fs::write(dir.join("run.mjs"), script).unwrap();
-        let o = std::process::Command::new("node").arg(dir.join("run.mjs")).output().unwrap();
+        let o: std::process::Output = std::process::Command::new("node").arg(dir.join("run.mjs")).output().unwrap();
         assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -366,5 +368,226 @@ assert.equal(count_text([0, 1, 2, 3]), " (0, 1, 2, or 3)");
             assert!(!t.contains("innerHTML") && !t.contains("outerHTML") && !t.contains("insertAdjacentHTML"), "{p}");
             assert!(!t.contains("eval(") && !t.contains("new Function") && !t.contains("document.write"), "{p}");
         }
+    }
+
+    #[test]
+    fn scores_badges_and_page_render_when_node_is_installed() {
+        let probe: std::io::Result<std::process::Output> = std::process::Command::new("node").arg("--version").output();
+        if probe.map(|o| !o.status.success()).unwrap_or(true) {
+            return;
+        }
+        let dir: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr_scores_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for p in ["/js/dom.js", "/js/scores.js", "/js/tooltip.js"] {
+            let name: &str = p.rsplit('/').next().unwrap();
+            std::fs::write(dir.join(name), get(p).unwrap().1).unwrap();
+        }
+        let script: &str = r##"
+import assert from "node:assert";
+class MockClassList {
+  constructor(node) { this.node = node; this.set = new Set(); }
+  toggle(name, on) { if (on) this.set.add(name); else this.set.delete(name); }
+  contains(name) { return this.set.has(name); }
+}
+class MockNode {
+  constructor(tag, ns) {
+    this.tag = tag;
+    this.ns = ns || null;
+    this.attrs = {};
+    this.children = [];
+    this.listeners = {};
+    this.hidden = false;
+    this.checked = false;
+    this.className = "";
+    this.style = {};
+    this.offsetWidth = 200;
+    this.offsetHeight = 80;
+    this.classList = new MockClassList(this);
+  }
+  get textContent() { return this.text(); }
+  set textContent(v) { this.children = [new TextNode(String(v))]; }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  removeAttribute(k) { delete this.attrs[k]; }
+  addEventListener(ev, fn) { (this.listeners[ev] ||= []).push(fn); }
+  dispatch(ev, arg) { for (const fn of this.listeners[ev] || []) fn(arg); }
+  append(...kids) { this.children.push(...kids); }
+  replaceChildren(...kids) { this.children = [...kids]; }
+  remove() {}
+  querySelector() { return null; }
+  getBoundingClientRect() { return { left: 20, top: 20, bottom: 40, right: 40 }; }
+  click() { this.dispatch("click", { target: this }); }
+  findAll(pred, out = []) {
+    if (pred(this)) out.push(this);
+    for (const c of this.children) if (c instanceof MockNode) c.findAll(pred, out);
+    return out;
+  }
+  text() {
+    return this.children.map((c) => (c instanceof MockNode ? c.text() : c.data)).join("");
+  }
+}
+class TextNode { constructor(d) { this.data = d; } }
+const tip_box = new MockNode("div");
+tip_box.attrs.id = "tip";
+tip_box.hidden = true;
+const doc_listeners = {};
+globalThis.Node = MockNode;
+globalThis.window = { innerWidth: 1200, innerHeight: 800, addEventListener() {} };
+globalThis.document = {
+  createElement: (tag) => new MockNode(tag),
+  createElementNS: (ns, tag) => new MockNode(tag, ns),
+  createTextNode: (d) => new TextNode(String(d)),
+  querySelector: (sel) => (sel === "#tip" ? tip_box : null),
+  querySelectorAll: () => [],
+  addEventListener: (ev, fn) => { (doc_listeners[ev] ||= []).push(fn); },
+};
+const { create_score_button, create_score_modal, score_badges, flame_svg, dice_svg, diceIcon, flameIcon } = await import("./scores.js");
+const { tip_button, hide } = await import("./tooltip.js");
+
+const flame_a = flame_svg(16);
+const flame_b = flame_svg(16);
+const dice_a = dice_svg(16);
+const dice_b = dice_svg(16);
+assert.equal(flame_a.ns, "http://www.w3.org/2000/svg");
+assert.equal(dice_a.ns, "http://www.w3.org/2000/svg");
+assert.equal(flame_a.attrs.viewBox, "0 0 64 64");
+assert.equal(dice_a.attrs.viewBox, "0 0 64 64");
+assert.equal(diceIcon, dice_svg);
+assert.equal(flameIcon, flame_svg);
+const grad_ids = (svg) => svg.findAll((n) => n.tag === "linearGradient" || n.tag === "radialGradient").map((n) => n.attrs.id);
+assert.equal(grad_ids(dice_a).length, 4);
+assert.equal(grad_ids(flame_a).length, 2);
+assert.notDeepEqual(grad_ids(dice_a), grad_ids(dice_b));
+assert.notDeepEqual(grad_ids(flame_a), grad_ids(flame_b));
+
+function cls_of(n) {
+  return `${n.className || ""} ${n.attrs.class || ""}`;
+}
+
+var opened = 0;
+const top_btn = create_score_button(() => opened++);
+assert.equal(top_btn.el.attrs.title, "Heat / Entropy");
+assert.ok(cls_of(top_btn.el).includes("score-btn"));
+assert.ok(!top_btn.el.text().includes("|"));
+top_btn.update({ total: 0, tier: "Vanilla" }, { total: 0, tier: "Default" }, { silent: true });
+assert.equal(top_btn.el.text(), "00");
+top_btn.update({ total: 17, tier: "Spicy" }, { total: 3, tier: "Mild" }, { immediate: true });
+const bubbles_up = top_btn.el.findAll((n) => cls_of(n).includes("delta-bubble"));
+assert.equal(bubbles_up.length, 2);
+assert.equal(bubbles_up[0].text(), "+3");
+assert.ok(cls_of(bubbles_up[0]).includes("ent-up"));
+assert.equal(bubbles_up[1].text(), "+17");
+assert.ok(cls_of(bubbles_up[1]).includes("heat-up"));
+top_btn.update({ total: 12, tier: "Mild" }, { total: 3, tier: "Mild" }, { immediate: true });
+const bubbles_down = top_btn.el.findAll((n) => cls_of(n).includes("heat-down"));
+assert.equal(bubbles_down.length, 1);
+assert.equal(bubbles_down[0].text(), "-5");
+top_btn.el.click();
+assert.equal(opened, 1);
+
+const seed_btn = score_badges({ total: 0, tier: "Vanilla" }, { total: 49, tier: "Spicy" }, () => opened++);
+assert.equal(seed_btn.attrs.title, "Heat / Entropy");
+assert.equal(seed_btn.text(), "490");
+seed_btn.click();
+assert.equal(opened, 2);
+
+var show_hud = false;
+var modal_open_state = false;
+const modal = create_score_modal({
+  get_show_in_game: () => show_hud,
+  set_show_in_game: (v) => { show_hud = v; },
+  on_toggle: (on) => { modal_open_state = on; },
+});
+assert.equal(modal.el.hidden, true);
+modal.open({ total: 17, tier: "Spicy" }, { total: 3, tier: "Mild" });
+assert.equal(modal.el.hidden, false);
+assert.equal(modal_open_state, true);
+const modal_text = modal.el.text();
+assert.ok(modal_text.includes("Entropy and Heat"));
+assert.ok(modal_text.includes("Entropy increases the more you randomise. Make things harder to turn up the heat. Try beat your previous best!"));
+assert.ok(modal_text.includes("Change settings to increase (or decrease) your Heat and Entropy scores."));
+assert.ok(modal_text.includes("Show my score in-game"));
+assert.ok(modal_text.includes("You can adjust in-game visibility with the game's view mode settings."));
+assert.ok(modal_text.includes("Also shows death-count on death, and after final credits roll."));
+assert.ok(modal_text.includes("Mild"));
+assert.ok(modal_text.includes("Spicy"));
+assert.ok(!modal_text.includes("Inferno"));
+const fills = modal.el.findAll((n) => cls_of(n).includes("thermo-fill"));
+assert.equal(fills.length, 2);
+assert.equal(fills[0].style.width, "3%");
+assert.equal(fills[1].style.width, "17%");
+assert.equal(modal.checkbox.checked, false);
+modal.checkbox.checked = true;
+modal.checkbox.dispatch("change");
+assert.equal(show_hud, true);
+modal.el.dispatch("click", { target: modal.el });
+assert.equal(modal.el.hidden, true);
+assert.equal(modal_open_state, false);
+modal.open({ total: 17, tier: "Spicy" }, { total: 3, tier: "Mild" });
+for (const fn of doc_listeners.keydown || []) fn({ key: "Escape" });
+assert.equal(modal.el.hidden, true);
+
+function open_tip(label, badge) {
+  hide();
+  const btn = tip_button(label, () => [document.createElement("div")], badge);
+  btn.click();
+  return tip_box.findAll((n) => cls_of(n).includes("tip-score-pill"));
+}
+
+const toggle_pills = open_tip("No heart drops", {
+  entropy_min: 0, entropy_max: 0, heat_min: 0, heat_max: 5,
+  is_slider: false, is_toggle: true, active_entropy: 0, active_heat: 5,
+});
+assert.equal(toggle_pills.length, 1);
+assert.ok(cls_of(toggle_pills[0]).includes("tip-score-heat"));
+assert.equal(toggle_pills[0].text(), "+5");
+
+const neg_toggle_pills = open_tip("Easier toggle", {
+  entropy_min: -2, entropy_max: 0, heat_min: 0, heat_max: 0,
+  is_slider: false, is_toggle: true, active_entropy: -2, active_heat: 0,
+});
+assert.equal(neg_toggle_pills.length, 0);
+
+const slider_pills = open_tip("Enemy health", {
+  entropy_min: 0, entropy_max: 0, heat_min: -10, heat_max: 10,
+  is_slider: true, is_toggle: false, active_entropy: 0, active_heat: 0,
+});
+assert.equal(slider_pills.length, 1);
+assert.ok(cls_of(slider_pills[0]).includes("tip-score-heat"));
+assert.equal(slider_pills[0].text(), "+10");
+
+const choice_pills = open_tip("Bridge", {
+  entropy_min: -2, entropy_max: 6, heat_min: 0, heat_max: 0,
+  is_slider: false, is_toggle: false, active_entropy: 0, active_heat: 0,
+});
+assert.equal(choice_pills.length, 1);
+assert.ok(cls_of(choice_pills[0]).includes("tip-score-entropy"));
+assert.equal(choice_pills[0].text(), "+6");
+
+const dual_pills = open_tip("Ice traps", {
+  entropy_min: 0, entropy_max: 4, heat_min: -1, heat_max: 8,
+  is_slider: false, is_toggle: false, active_entropy: 0, active_heat: 0,
+});
+assert.equal(dual_pills.length, 2);
+assert.ok(cls_of(dual_pills[0]).includes("tip-score-entropy"));
+assert.equal(dual_pills[0].text(), "+4");
+assert.ok(cls_of(dual_pills[1]).includes("tip-score-heat"));
+assert.equal(dual_pills[1].text(), "+8");
+
+const zero_pills = open_tip("Cosmetic", {
+  entropy_min: 0, entropy_max: 0, heat_min: 0, heat_max: 0,
+  is_slider: false, is_toggle: false, active_entropy: 0, active_heat: 0,
+});
+assert.equal(zero_pills.length, 0);
+assert.equal(tip_box.findAll((n) => cls_of(n).includes("tip-scores")).length, 0);
+
+const none_pills = open_tip("No badge", null);
+assert.equal(none_pills.length, 0);
+assert.equal(tip_box.findAll((n) => cls_of(n).includes("tip-scores")).length, 0);
+"##;
+        std::fs::write(dir.join("run.mjs"), script).unwrap();
+        let o: std::process::Output = std::process::Command::new("node").arg(dir.join("run.mjs")).output().unwrap();
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

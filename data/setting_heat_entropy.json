@@ -1,0 +1,3189 @@
+{
+  "version": 1,
+  "settings": {
+    "adult_trade_shuffle": {
+      "category": "pool",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 1,
+          "heat": 0
+        }
+      }
+    },
+    "anju_one_cucco": {
+      "category": "none",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "big_poe_one": {
+      "category": "none",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "blue_fire_arrows": {
+      "category": "keys",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 1,
+          "heat": 0
+        }
+      }
+    },
+    "bombchu_bag": {
+      "category": "pool",
+      "options": {
+        "off": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "one": {
+          "entropy": 1,
+          "heat": 0
+        }
+      }
+    },
+    "bombchu_bowling": {
+      "category": "gating",
+      "options": {
+        "vanilla": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "bomb_bag": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "bombchu_drops": {
+      "category": "none",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "bombchus_in_logic": {
+      "category": "keys",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 1,
+          "heat": 0
+        }
+      }
+    },
+    "boss_minibosses": {
+      "category": "heat",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 2
+        }
+      }
+    },
+    "boss_minions": {
+      "category": "heat",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 2
+        }
+      }
+    },
+    "boss_shuffle": {
+      "category": "topology",
+      "options": {
+        "off": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "age_restricted": {
+          "entropy": 2,
+          "heat": 0
+        },
+        "full": {
+          "entropy": 3,
+          "heat": 0
+        }
+      }
+    },
+    "bridge": {
+      "category": "goals_info",
+      "options": {
+        "open": {
+          "entropy": -2,
+          "heat": 0
+        },
+        "vanilla": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "stones": {
+          "entropy": -2,
+          "heat": 0
+        },
+        "medallions": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "dungeons": {
+          "entropy": 1,
+          "heat": 0
+        },
+        "tokens": {
+          "entropy": -2,
+          "heat": 0
+        },
+        "hearts": {
+          "entropy": -2,
+          "heat": 0
+        },
+        "random": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "triforce": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "bridge_hearts": {
+      "category": "none",
+      "knots": [
+        {
+          "value": 4,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 20,
+          "entropy": 0,
+          "heat": 0
+        }
+      ]
+    },
+    "bridge_medallions": {
+      "category": "goals_info",
+      "knots": [
+        {
+          "value": 0,
+          "entropy": -2,
+          "heat": 0
+        },
+        {
+          "value": 6,
+          "entropy": 0,
+          "heat": 0
+        }
+      ]
+    },
+    "bridge_rewards": {
+      "category": "goals_info",
+      "knots": [
+        {
+          "value": 0,
+          "entropy": -3,
+          "heat": 0
+        },
+        {
+          "value": 9,
+          "entropy": 0,
+          "heat": 0
+        }
+      ]
+    },
+    "bridge_stones": {
+      "category": "none",
+      "knots": [
+        {
+          "value": 0,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 3,
+          "entropy": 0,
+          "heat": 0
+        }
+      ]
+    },
+    "bridge_tokens": {
+      "category": "none",
+      "knots": [
+        {
+          "value": 0,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 100,
+          "entropy": 0,
+          "heat": 0
+        }
+      ]
+    },
+    "bridge_triforce": {
+      "category": "goals_info",
+      "knots": [
+        {
+          "value": 1,
+          "entropy": -1,
+          "heat": 0
+        },
+        {
+          "value": 20,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 100,
+          "entropy": 1,
+          "heat": 0
+        }
+      ]
+    },
+    "bunny_hood": {
+      "category": "none",
+      "options": {
+        "off": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "speed": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "jump": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "chests_match_contents": {
+      "category": "goals_info",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": -2,
+          "heat": 0
+        }
+      }
+    },
+    "cucco_revenge": {
+      "category": "heat",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 2
+        }
+      }
+    },
+    "damage_taken": {
+      "category": "heat",
+      "options": {
+        "normal": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "double": {
+          "entropy": 0,
+          "heat": 3
+        },
+        "quadruple": {
+          "entropy": 0,
+          "heat": 6
+        },
+        "one_hit": {
+          "entropy": 0,
+          "heat": 14
+        },
+        "god": {
+          "entropy": 0,
+          "heat": -20
+        }
+      }
+    },
+    "debug_location_names": {
+      "category": "none",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "deku_bridge_safe": {
+      "category": "none",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "disable_low_health_warnings": {
+      "category": "none",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "disabled_locations": {
+      "category": "pool",
+      "options": {},
+      "per_item": {
+        "entropy": -1,
+        "heat": 0
+      }
+    },
+    "door_of_time_condition": {
+      "category": "gating",
+      "options": {
+        "vanilla": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "stones": {
+          "entropy": -1,
+          "heat": 0
+        },
+        "song": {
+          "entropy": -1,
+          "heat": 0
+        },
+        "open": {
+          "entropy": -2,
+          "heat": 0
+        }
+      }
+    },
+    "door_of_time_escape": {
+      "category": "gating",
+      "options": {
+        "vanilla": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "stones": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "moat": {
+          "entropy": -1,
+          "heat": 0
+        }
+      }
+    },
+    "door_of_time_song": {
+      "category": "gating",
+      "options": {
+        "false": {
+          "entropy": -1,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "early_beds": {
+      "category": "none",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "enemies_respawn_sooner": {
+      "category": "heat",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 2
+        }
+      }
+    },
+    "enemy_backup": {
+      "category": "heat",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 3
+        }
+      }
+    },
+    "enemy_damage": {
+      "category": "heat",
+      "knots": [
+        {
+          "value": 25,
+          "entropy": 0,
+          "heat": -10
+        },
+        {
+          "value": 100,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 500,
+          "entropy": 0,
+          "heat": 9
+        }
+      ]
+    },
+    "enemy_gates": {
+      "category": "heat",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 2
+        }
+      }
+    },
+    "enemy_health": {
+      "category": "heat",
+      "knots": [
+        {
+          "value": 25,
+          "entropy": 0,
+          "heat": -10
+        },
+        {
+          "value": 100,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 500,
+          "entropy": 0,
+          "heat": 9
+        }
+      ]
+    },
+    "enemy_randomizer": {
+      "category": "heat",
+      "options": {
+        "off": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "ground": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "any": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "logic": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "all": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "every": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "even": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "shuffle": {
+          "entropy": 0,
+          "heat": 2
+        },
+        "easier": {
+          "entropy": 0,
+          "heat": 1
+        },
+        "random": {
+          "entropy": 0,
+          "heat": 3
+        },
+        "harder": {
+          "entropy": 0,
+          "heat": 4
+        },
+        "nightmare": {
+          "entropy": 0,
+          "heat": 6
+        }
+      }
+    },
+    "enemy_regen": {
+      "category": "heat",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 2
+        }
+      }
+    },
+    "enemy_sizes": {
+      "category": "heat",
+      "options": {
+        "off": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "mild": {
+          "entropy": 0,
+          "heat": 1
+        },
+        "wild": {
+          "entropy": 0,
+          "heat": 2
+        }
+      }
+    },
+    "enemy_sizes_health": {
+      "category": "heat",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 1
+        }
+      }
+    },
+    "enemy_spawn_combo": {
+      "category": "none",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "enemy_speed": {
+      "category": "heat",
+      "knots": [
+        {
+          "value": 50,
+          "entropy": 0,
+          "heat": -4
+        },
+        {
+          "value": 100,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 200,
+          "entropy": 0,
+          "heat": 4
+        }
+      ]
+    },
+    "fairy_helps_enemies": {
+      "category": "heat",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 1
+        }
+      }
+    },
+    "fairy_price_fixed": {
+      "category": "keys",
+      "knots": [
+        {
+          "value": 0,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 10,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 99,
+          "entropy": 1,
+          "heat": 0
+        }
+      ]
+    },
+    "fairy_prices": {
+      "category": "keys",
+      "options": {
+        "vanilla": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "cheap": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "fixed": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "wallet": {
+          "entropy": 1,
+          "heat": 0
+        }
+      }
+    },
+    "fairy_wallet_adult": {
+      "category": "keys",
+      "knots": [
+        {
+          "value": 0,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 30,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 100,
+          "entropy": 0,
+          "heat": 0
+        }
+      ]
+    },
+    "fairy_wallet_affordable": {
+      "category": "keys",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": -1,
+          "heat": 0
+        }
+      }
+    },
+    "fairy_wallet_child": {
+      "category": "keys",
+      "knots": [
+        {
+          "value": 0,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 50,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 100,
+          "entropy": 0,
+          "heat": 0
+        }
+      ]
+    },
+    "fairy_wallet_giant": {
+      "category": "keys",
+      "knots": [
+        {
+          "value": 0,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 20,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 100,
+          "entropy": 0,
+          "heat": 0
+        }
+      ]
+    },
+    "fairy_wallet_none": {
+      "category": "keys",
+      "knots": [
+        {
+          "value": 0,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 100,
+          "entropy": 0,
+          "heat": 0
+        }
+      ]
+    },
+    "faster_blocks": {
+      "category": "none",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "faster_chests": {
+      "category": "none",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "fireball_storms": {
+      "category": "heat",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 3
+        }
+      }
+    },
+    "free_scarecrow": {
+      "category": "gating",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": -1,
+          "heat": 0
+        }
+      }
+    },
+    "full_wallets": {
+      "category": "gating",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "ganon_bosskey_hearts": {
+      "category": "none",
+      "knots": [
+        {
+          "value": 4,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 20,
+          "entropy": 0,
+          "heat": 0
+        }
+      ]
+    },
+    "ganon_bosskey_medallions": {
+      "category": "none",
+      "knots": [
+        {
+          "value": 0,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 6,
+          "entropy": 0,
+          "heat": 0
+        }
+      ]
+    },
+    "ganon_bosskey_rewards": {
+      "category": "none",
+      "knots": [
+        {
+          "value": 0,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 9,
+          "entropy": 0,
+          "heat": 0
+        }
+      ]
+    },
+    "ganon_bosskey_stones": {
+      "category": "none",
+      "knots": [
+        {
+          "value": 0,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 3,
+          "entropy": 0,
+          "heat": 0
+        }
+      ]
+    },
+    "ganon_bosskey_tokens": {
+      "category": "none",
+      "knots": [
+        {
+          "value": 0,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 100,
+          "entropy": 0,
+          "heat": 0
+        }
+      ]
+    },
+    "gerudo_bridge_open": {
+      "category": "gating",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": -1,
+          "heat": 0
+        }
+      }
+    },
+    "gerudo_fortress": {
+      "category": "gating",
+      "options": {
+        "normal": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "fast": {
+          "entropy": -1,
+          "heat": 0
+        },
+        "open": {
+          "entropy": -2,
+          "heat": 0
+        }
+      }
+    },
+    "gossip_hints": {
+      "category": "goals_info",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": -2,
+          "heat": 0
+        }
+      }
+    },
+    "grotto_shuffle": {
+      "category": "topology",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 3,
+          "heat": 0
+        }
+      }
+    },
+    "harder_talon_cuccos": {
+      "category": "heat",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 1
+        }
+      }
+    },
+    "heart_pool": {
+      "category": "none",
+      "options": {
+        "random": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "pieces": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "containers": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "heat_mode": {
+      "category": "none",
+      "options": {
+        "off": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "hud": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "ice_trap_count": {
+      "category": "heat",
+      "knots": [
+        {
+          "value": 1,
+          "entropy": 0,
+          "heat": -1
+        },
+        {
+          "value": 6,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 10,
+          "entropy": 0,
+          "heat": 3
+        }
+      ]
+    },
+    "jabu_open": {
+      "category": "gating",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": -1,
+          "heat": 0
+        }
+      }
+    },
+    "key_rings": {
+      "category": "keys",
+      "options": {
+        "off": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "random": {
+          "entropy": -1,
+          "heat": 0
+        },
+        "count": {
+          "entropy": -1,
+          "heat": 0
+        },
+        "selection": {
+          "entropy": -1,
+          "heat": 0
+        }
+      }
+    },
+    "key_rings_count": {
+      "category": "keys",
+      "knots": [
+        {
+          "value": 1,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 7,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 8,
+          "entropy": -1,
+          "heat": 0
+        }
+      ]
+    },
+    "key_rings_dungeons": {
+      "category": "keys",
+      "options": {},
+      "per_item": {
+        "entropy": -1,
+        "heat": 0
+      }
+    },
+    "lacs_medallions": {
+      "category": "goals_info",
+      "knots": [
+        {
+          "value": 1,
+          "entropy": -2,
+          "heat": 0
+        },
+        {
+          "value": 6,
+          "entropy": 0,
+          "heat": 0
+        }
+      ]
+    },
+    "lacs_rewards": {
+      "category": "goals_info",
+      "knots": [
+        {
+          "value": 1,
+          "entropy": -3,
+          "heat": 0
+        },
+        {
+          "value": 9,
+          "entropy": 0,
+          "heat": 0
+        }
+      ]
+    },
+    "lacs_triforce": {
+      "category": "goals_info",
+      "knots": [
+        {
+          "value": 1,
+          "entropy": -1,
+          "heat": 0
+        },
+        {
+          "value": 20,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 100,
+          "entropy": 1,
+          "heat": 0
+        }
+      ]
+    },
+    "logic_rules": {
+      "category": "topology",
+      "options": {
+        "glitchless": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "no_logic": {
+          "entropy": 10,
+          "heat": 0
+        }
+      }
+    },
+    "lose_heart_on_death": {
+      "category": "heat",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 3
+        }
+      }
+    },
+    "mega_like_likes": {
+      "category": "heat",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 1
+        }
+      }
+    },
+    "merchant_price_fixed": {
+      "category": "keys",
+      "knots": [
+        {
+          "value": 0,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 10,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 99,
+          "entropy": 0,
+          "heat": 0
+        }
+      ]
+    },
+    "merchant_prices": {
+      "category": "keys",
+      "options": {
+        "vanilla": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "cheap": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "fixed": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "wallet": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "merchant_wallet_adult": {
+      "category": "keys",
+      "knots": [
+        {
+          "value": 0,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 30,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 100,
+          "entropy": 0,
+          "heat": 0
+        }
+      ]
+    },
+    "merchant_wallet_affordable": {
+      "category": "keys",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "merchant_wallet_child": {
+      "category": "keys",
+      "knots": [
+        {
+          "value": 0,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 50,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 100,
+          "entropy": 0,
+          "heat": 0
+        }
+      ]
+    },
+    "merchant_wallet_giant": {
+      "category": "keys",
+      "knots": [
+        {
+          "value": 0,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 20,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 100,
+          "entropy": 0,
+          "heat": 0
+        }
+      ]
+    },
+    "merchant_wallet_none": {
+      "category": "keys",
+      "knots": [
+        {
+          "value": 0,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 100,
+          "entropy": 0,
+          "heat": 0
+        }
+      ]
+    },
+    "misc_hints": {
+      "category": "goals_info",
+      "options": {},
+      "per_item": {
+        "entropy": -1,
+        "heat": 0
+      }
+    },
+    "more_enemies": {
+      "category": "heat",
+      "knots": [
+        {
+          "value": 100,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 1000,
+          "entropy": 0,
+          "heat": 7
+        }
+      ]
+    },
+    "navi_return": {
+      "category": "none",
+      "options": {
+        "off": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "dungeons": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "everywhere": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "night_skulls_suns_song": {
+      "category": "keys",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 1,
+          "heat": 0
+        }
+      }
+    },
+    "no_ammo_drops": {
+      "category": "heat",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 2
+        }
+      }
+    },
+    "no_bottles_in_combat": {
+      "category": "heat",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 3
+        }
+      }
+    },
+    "no_dupe_items": {
+      "category": "heat",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 1
+        }
+      }
+    },
+    "no_gossip_fairies": {
+      "category": "heat",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 1
+        }
+      }
+    },
+    "no_heart_drops": {
+      "category": "heat",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 3
+        }
+      }
+    },
+    "no_logic_lockout_guard": {
+      "category": "topology",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": -2,
+          "heat": 0
+        }
+      }
+    },
+    "no_z_targeting": {
+      "category": "heat",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 4
+        }
+      }
+    },
+    "nocturne_trigger": {
+      "category": "goals_info",
+      "options": {
+        "vanilla": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "classic": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "one_hit_bosses": {
+      "category": "heat",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": -5
+        }
+      }
+    },
+    "open_door_of_time": {
+      "category": "none",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "open_forest": {
+      "category": "gating",
+      "options": {
+        "open": {
+          "entropy": -2,
+          "heat": 0
+        },
+        "closed": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "open_kakariko": {
+      "category": "gating",
+      "options": {
+        "open": {
+          "entropy": -1,
+          "heat": 0
+        },
+        "closed": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "plant_beans": {
+      "category": "gating",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": -1,
+          "heat": 0
+        }
+      }
+    },
+    "prelude_trigger": {
+      "category": "goals_info",
+      "options": {
+        "vanilla": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "classic": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "prize_reveal": {
+      "category": "goals_info",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": -1,
+          "heat": 0
+        }
+      }
+    },
+    "prize_text": {
+      "category": "goals_info",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": -1,
+          "heat": 0
+        }
+      }
+    },
+    "progression_places": {
+      "category": "pool",
+      "options": {}
+    },
+    "random_fuses": {
+      "category": "heat",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 1
+        }
+      }
+    },
+    "random_start_location": {
+      "category": "topology",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 3,
+          "heat": 0
+        }
+      }
+    },
+    "remove_dungeon_blockages": {
+      "category": "gating",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": -1,
+          "heat": 0
+        }
+      }
+    },
+    "sanity_logic_fix": {
+      "category": "none",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "scrub_hint_text": {
+      "category": "goals_info",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "scrub_price_fixed": {
+      "category": "keys",
+      "knots": [
+        {
+          "value": 0,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 10,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 99,
+          "entropy": 0,
+          "heat": 0
+        }
+      ]
+    },
+    "scrub_prices": {
+      "category": "keys",
+      "options": {
+        "vanilla": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "cheap": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "fixed": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "wallet": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "scrub_wallet_adult": {
+      "category": "keys",
+      "knots": [
+        {
+          "value": 0,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 30,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 100,
+          "entropy": 0,
+          "heat": 0
+        }
+      ]
+    },
+    "scrub_wallet_affordable": {
+      "category": "keys",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "scrub_wallet_child": {
+      "category": "keys",
+      "knots": [
+        {
+          "value": 0,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 50,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 100,
+          "entropy": 0,
+          "heat": 0
+        }
+      ]
+    },
+    "scrub_wallet_giant": {
+      "category": "keys",
+      "knots": [
+        {
+          "value": 0,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 20,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 100,
+          "entropy": 0,
+          "heat": 0
+        }
+      ]
+    },
+    "scrub_wallet_none": {
+      "category": "keys",
+      "knots": [
+        {
+          "value": 0,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 100,
+          "entropy": 0,
+          "heat": 0
+        }
+      ]
+    },
+    "shop_wallet_adult": {
+      "category": "keys",
+      "knots": [
+        {
+          "value": 0,
+          "entropy": -1,
+          "heat": 0
+        },
+        {
+          "value": 30,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 100,
+          "entropy": 0,
+          "heat": 0
+        }
+      ]
+    },
+    "shop_wallet_affordable": {
+      "category": "keys",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": -1,
+          "heat": 0
+        }
+      }
+    },
+    "shop_wallet_child": {
+      "category": "keys",
+      "knots": [
+        {
+          "value": 0,
+          "entropy": 1,
+          "heat": 0
+        },
+        {
+          "value": 50,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 100,
+          "entropy": -1,
+          "heat": 0
+        }
+      ]
+    },
+    "shop_wallet_giant": {
+      "category": "keys",
+      "knots": [
+        {
+          "value": 0,
+          "entropy": -1,
+          "heat": 0
+        },
+        {
+          "value": 20,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 100,
+          "entropy": 0,
+          "heat": 0
+        }
+      ]
+    },
+    "shop_wallet_none": {
+      "category": "keys",
+      "knots": [
+        {
+          "value": 0,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 100,
+          "entropy": -1,
+          "heat": 0
+        }
+      ]
+    },
+    "shopsanity_prices": {
+      "category": "keys",
+      "options": {
+        "affordable": {
+          "entropy": -1,
+          "heat": 0
+        },
+        "cheap": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "adult": {
+          "entropy": 1,
+          "heat": 0
+        },
+        "giant": {
+          "entropy": 2,
+          "heat": 0
+        },
+        "wallet": {
+          "entropy": 1,
+          "heat": 0
+        }
+      }
+    },
+    "shorter_timers": {
+      "category": "heat",
+      "options": {
+        "off": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "three_quarters": {
+          "entropy": 0,
+          "heat": 1
+        },
+        "half": {
+          "entropy": 0,
+          "heat": 2
+        }
+      }
+    },
+    "shuffle_100_gs_reward": {
+      "category": "pool",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 1,
+          "heat": 0
+        }
+      }
+    },
+    "shuffle_beehives": {
+      "category": "pool",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 1,
+          "heat": 0
+        }
+      }
+    },
+    "shuffle_boss_hearts": {
+      "category": "pool",
+      "options": {
+        "false": {
+          "entropy": -1,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "shuffle_boss_souls": {
+      "category": "keys",
+      "options": {
+        "off": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "dungeons": {
+          "entropy": 3,
+          "heat": 0
+        }
+      }
+    },
+    "shuffle_bosskeys": {
+      "category": "keys",
+      "options": {
+        "remove": {
+          "entropy": -1,
+          "heat": 0
+        },
+        "vanilla": {
+          "entropy": -1,
+          "heat": 0
+        },
+        "dungeon": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "regional": {
+          "entropy": 1,
+          "heat": 0
+        },
+        "overworld": {
+          "entropy": 2,
+          "heat": 0
+        },
+        "any_dungeon": {
+          "entropy": 2,
+          "heat": 0
+        },
+        "keysanity": {
+          "entropy": 3,
+          "heat": 0
+        }
+      }
+    },
+    "shuffle_chests": {
+      "category": "pool",
+      "options": {
+        "off": {
+          "entropy": -6,
+          "heat": 0
+        },
+        "overworld": {
+          "entropy": -4,
+          "heat": 0
+        },
+        "dungeons": {
+          "entropy": -2,
+          "heat": 0
+        },
+        "all": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "shuffle_child_wallet": {
+      "category": "pool",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 1,
+          "heat": 0
+        }
+      }
+    },
+    "shuffle_cows": {
+      "category": "pool",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 1,
+          "heat": 0
+        }
+      }
+    },
+    "shuffle_cows_other": {
+      "category": "none",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "shuffle_crates": {
+      "category": "pool",
+      "options": {
+        "off": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "overworld": {
+          "entropy": 2,
+          "heat": 0
+        },
+        "dungeons": {
+          "entropy": 1,
+          "heat": 0
+        },
+        "all": {
+          "entropy": 2,
+          "heat": 0
+        }
+      }
+    },
+    "shuffle_dungeon_rewards": {
+      "category": "keys",
+      "options": {
+        "vanilla": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "anywhere": {
+          "entropy": 4,
+          "heat": 0
+        },
+        "dungeons": {
+          "entropy": 2,
+          "heat": 0
+        }
+      }
+    },
+    "shuffle_entrances": {
+      "category": "topology",
+      "options": {
+        "off": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "dungeons": {
+          "entropy": 5,
+          "heat": 0
+        },
+        "overworld": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "everything": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "shuffle_freestanding_items": {
+      "category": "pool",
+      "options": {
+        "off": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "pieces": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "all": {
+          "entropy": 3,
+          "heat": 0
+        },
+        "dungeons": {
+          "entropy": 1,
+          "heat": 0
+        },
+        "overworld": {
+          "entropy": 3,
+          "heat": 0
+        }
+      }
+    },
+    "shuffle_frog_bug_heart": {
+      "category": "pool",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "shuffle_frog_songs": {
+      "category": "pool",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "shuffle_ganon_bosskey": {
+      "category": "keys",
+      "options": {
+        "lacs_dungeons": {
+          "entropy": 3,
+          "heat": 0
+        },
+        "lacs_medallions": {
+          "entropy": 2,
+          "heat": 0
+        },
+        "remove": {
+          "entropy": -1,
+          "heat": 0
+        },
+        "vanilla": {
+          "entropy": -1,
+          "heat": 0
+        },
+        "dungeon": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "regional": {
+          "entropy": 1,
+          "heat": 0
+        },
+        "overworld": {
+          "entropy": 1,
+          "heat": 0
+        },
+        "any_dungeon": {
+          "entropy": 1,
+          "heat": 0
+        },
+        "keysanity": {
+          "entropy": 2,
+          "heat": 0
+        },
+        "stones": {
+          "entropy": -1,
+          "heat": 0
+        },
+        "medallions": {
+          "entropy": -1,
+          "heat": 0
+        },
+        "dungeons": {
+          "entropy": -1,
+          "heat": 0
+        },
+        "tokens": {
+          "entropy": -1,
+          "heat": 0
+        },
+        "hearts": {
+          "entropy": -1,
+          "heat": 0
+        },
+        "lacs_triforce": {
+          "entropy": 2,
+          "heat": 0
+        }
+      }
+    },
+    "shuffle_ganon_soul": {
+      "category": "keys",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 1,
+          "heat": 0
+        }
+      }
+    },
+    "shuffle_gerudo_card": {
+      "category": "pool",
+      "options": {
+        "false": {
+          "entropy": -1,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "shuffle_grass": {
+      "category": "pool",
+      "options": {
+        "off": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "overworld": {
+          "entropy": 2,
+          "heat": 0
+        },
+        "dungeons": {
+          "entropy": 1,
+          "heat": 0
+        },
+        "all": {
+          "entropy": 3,
+          "heat": 0
+        }
+      }
+    },
+    "shuffle_hideoutkeys": {
+      "category": "none",
+      "options": {
+        "vanilla": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "regional": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "overworld": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "any_dungeon": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "keysanity": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "shuffle_ice_traps": {
+      "category": "heat",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 2
+        }
+      }
+    },
+    "shuffle_kokiri_sword": {
+      "category": "pool",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "shuffle_mapcompass": {
+      "category": "keys",
+      "options": {
+        "remove": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "startwith": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "vanilla": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "dungeon": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "regional": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "overworld": {
+          "entropy": 1,
+          "heat": 0
+        },
+        "any_dungeon": {
+          "entropy": 1,
+          "heat": 0
+        },
+        "keysanity": {
+          "entropy": 1,
+          "heat": 0
+        }
+      }
+    },
+    "shuffle_master_sword": {
+      "category": "pool",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 1,
+          "heat": 0
+        }
+      }
+    },
+    "shuffle_merchants": {
+      "category": "pool",
+      "options": {
+        "off": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "beans": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "no_beans": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "all": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "shuffle_ocarinas": {
+      "category": "pool",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "shuffle_potion_shop": {
+      "category": "pool",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "shuffle_pots": {
+      "category": "pool",
+      "options": {
+        "off": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "overworld": {
+          "entropy": 4,
+          "heat": 0
+        },
+        "dungeons": {
+          "entropy": 6,
+          "heat": 0
+        },
+        "all": {
+          "entropy": 9,
+          "heat": 0
+        }
+      }
+    },
+    "shuffle_rewards": {
+      "category": "pool",
+      "options": {
+        "off": {
+          "entropy": -3,
+          "heat": 0
+        },
+        "supported": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "shuffle_rewards_extra": {
+      "category": "pool",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "shuffle_rocks": {
+      "category": "pool",
+      "options": {
+        "off": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "overworld": {
+          "entropy": 4,
+          "heat": 0
+        },
+        "dungeons": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "all": {
+          "entropy": 4,
+          "heat": 0
+        }
+      }
+    },
+    "shuffle_scrubs": {
+      "category": "none",
+      "options": {
+        "off": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "low": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "regular": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "random": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "shuffle_scrubs_a": {
+      "category": "pool",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "shuffle_scrubs_b": {
+      "category": "pool",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 1,
+          "heat": 0
+        }
+      }
+    },
+    "shuffle_shops": {
+      "category": "pool",
+      "options": {
+        "off": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "shuffle": {
+          "entropy": 1,
+          "heat": 0
+        },
+        "deals_1": {
+          "entropy": 1,
+          "heat": 0
+        },
+        "deals_2": {
+          "entropy": 2,
+          "heat": 0
+        },
+        "deals_3": {
+          "entropy": 2,
+          "heat": 0
+        },
+        "deals_4": {
+          "entropy": 2,
+          "heat": 0
+        },
+        "random": {
+          "entropy": 2,
+          "heat": 0
+        },
+        "deals_5": {
+          "entropy": 3,
+          "heat": 0
+        },
+        "deals_6": {
+          "entropy": 3,
+          "heat": 0
+        },
+        "deals_7": {
+          "entropy": 4,
+          "heat": 0
+        },
+        "deals_8": {
+          "entropy": 4,
+          "heat": 0
+        }
+      }
+    },
+    "shuffle_silver_rupees": {
+      "category": "pool",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 3,
+          "heat": 0
+        }
+      }
+    },
+    "shuffle_skulltulas": {
+      "category": "pool",
+      "options": {
+        "off": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "all": {
+          "entropy": 5,
+          "heat": 0
+        },
+        "dungeons": {
+          "entropy": 2,
+          "heat": 0
+        }
+      }
+    },
+    "shuffle_smallkeys": {
+      "category": "keys",
+      "options": {
+        "remove": {
+          "entropy": -2,
+          "heat": 0
+        },
+        "vanilla": {
+          "entropy": -2,
+          "heat": 0
+        },
+        "dungeon": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "regional": {
+          "entropy": 2,
+          "heat": 0
+        },
+        "overworld": {
+          "entropy": 2,
+          "heat": 0
+        },
+        "any_dungeon": {
+          "entropy": 3,
+          "heat": 0
+        },
+        "keysanity": {
+          "entropy": 4,
+          "heat": 0
+        }
+      }
+    },
+    "shuffle_songs": {
+      "category": "keys",
+      "options": {
+        "off": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "own": {
+          "entropy": 1,
+          "heat": 0
+        },
+        "anywhere": {
+          "entropy": 3,
+          "heat": 0
+        }
+      }
+    },
+    "shuffle_treasure_reward": {
+      "category": "pool",
+      "options": {
+        "off": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "reward": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "keys": {
+          "entropy": 1,
+          "heat": 0
+        }
+      }
+    },
+    "shuffle_weird_egg": {
+      "category": "pool",
+      "options": {
+        "false": {
+          "entropy": -1,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "skip_area_intros": {
+      "category": "none",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "skip_child_zelda": {
+      "category": "gating",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": -3,
+          "heat": 0
+        }
+      }
+    },
+    "skip_cutscenes": {
+      "category": "none",
+      "options": {
+        "off": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "story": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "all": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "skip_epona_race": {
+      "category": "none",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "skip_first_pickup_text": {
+      "category": "none",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "skip_ganon_trials": {
+      "category": "goals_info",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": -2,
+          "heat": 0
+        }
+      }
+    },
+    "skip_intro": {
+      "category": "none",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "skip_mask_quest": {
+      "category": "none",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "skip_tower_escape": {
+      "category": "none",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "skull_repeat_shops": {
+      "category": "keys",
+      "options": {
+        "off": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "adult": {
+          "entropy": 1,
+          "heat": 0
+        },
+        "giant": {
+          "entropy": 1,
+          "heat": 0
+        }
+      }
+    },
+    "skull_repeat_tokens": {
+      "category": "pool",
+      "knots": [
+        {
+          "value": 1,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 100,
+          "entropy": 0,
+          "heat": 0
+        }
+      ]
+    },
+    "skulls_by_day": {
+      "category": "gating",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "sleeping_waterfall": {
+      "category": "gating",
+      "options": {
+        "closed": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "open": {
+          "entropy": -1,
+          "heat": 0
+        }
+      }
+    },
+    "song_harp_colors": {
+      "category": "none",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "song_of_time_age_swap": {
+      "category": "gating",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": -1,
+          "heat": 0
+        }
+      }
+    },
+    "start_reward": {
+      "category": "gating",
+      "options": {
+        "off": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "stone": {
+          "entropy": -1,
+          "heat": 0
+        },
+        "medal": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "any": {
+          "entropy": -1,
+          "heat": 0
+        }
+      }
+    },
+    "starting_age": {
+      "category": "topology",
+      "options": {
+        "child": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "adult": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "random": {
+          "entropy": 1,
+          "heat": 0
+        }
+      }
+    },
+    "starting_hearts": {
+      "category": "none",
+      "knots": [
+        {
+          "value": 1,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 3,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 20,
+          "entropy": 0,
+          "heat": 0
+        }
+      ]
+    },
+    "starting_items": {
+      "category": "gating",
+      "options": {},
+      "per_item": {
+        "entropy": -1,
+        "heat": 0
+      }
+    },
+    "starting_songs": {
+      "category": "gating",
+      "options": {},
+      "per_item": {
+        "entropy": -1,
+        "heat": 0
+      }
+    },
+    "sunlight_arrows": {
+      "category": "keys",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 1,
+          "heat": 0
+        }
+      }
+    },
+    "time_always_passes": {
+      "category": "none",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "trials": {
+      "category": "goals_info",
+      "knots": [
+        {
+          "value": 0,
+          "entropy": -2,
+          "heat": 0
+        },
+        {
+          "value": 6,
+          "entropy": 0,
+          "heat": 0
+        }
+      ]
+    },
+    "trials_random": {
+      "category": "goals_info",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": -1,
+          "heat": 0
+        }
+      }
+    },
+    "triforce_count_per_world": {
+      "category": "pool",
+      "knots": [
+        {
+          "value": 1,
+          "entropy": -1,
+          "heat": 0
+        },
+        {
+          "value": 30,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 100,
+          "entropy": 2,
+          "heat": 0
+        }
+      ]
+    },
+    "triforce_goal_per_world": {
+      "category": "goals_info",
+      "knots": [
+        {
+          "value": 1,
+          "entropy": -1,
+          "heat": 0
+        },
+        {
+          "value": 20,
+          "entropy": 0,
+          "heat": 0
+        },
+        {
+          "value": 100,
+          "entropy": 0,
+          "heat": 0
+        }
+      ]
+    },
+    "triforce_hunt": {
+      "category": "pool",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 1,
+          "heat": 0
+        }
+      }
+    },
+    "triforce_hunt_ganon": {
+      "category": "goals_info",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 1,
+          "heat": 0
+        }
+      }
+    },
+    "unbreakable_bowling_grass": {
+      "category": "heat",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 1
+        }
+      }
+    },
+    "volvagia_roams": {
+      "category": "heat",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 1
+        }
+      }
+    },
+    "winter_hyrule": {
+      "category": "none",
+      "options": {
+        "false": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "true": {
+          "entropy": 0,
+          "heat": 0
+        }
+      }
+    },
+    "zora_fountain": {
+      "category": "gating",
+      "options": {
+        "closed": {
+          "entropy": 0,
+          "heat": 0
+        },
+        "adult": {
+          "entropy": -2,
+          "heat": 0
+        },
+        "open": {
+          "entropy": -2,
+          "heat": 0
+        }
+      }
+    }
+  }
+}
