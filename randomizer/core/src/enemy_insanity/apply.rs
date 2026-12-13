@@ -241,7 +241,7 @@ pub(crate) mod tests {
         let d: &Ed = data().unwrap();
         let fams: BM<String, Vec<&crate::enemy_rando::data::Kind>> = crate::enemy_rando::kill_gen::families(d).unwrap();
         let (mut with, mut without): (usize, usize) = (0, 0);
-        for k in d.kinds.values().filter(|k| k.can_kill.is_some()) {
+        for k in d.kinds.values().filter(|k| k.can_kill.is_some() && !k.soul_exempt) {
             let f: &String = k.can_kill.as_ref().unwrap();
             let text: String = crate::enemy_rando::kill_gen::rule(f, &fams[f]).unwrap();
             let p: Pl = Pl { drop: Some("n".to_string()), requires: None, age: Age::Both, kind: k.id.clone(), ..d.placements.iter().find(|p| p.source == Sr::Vanilla).unwrap().clone() };

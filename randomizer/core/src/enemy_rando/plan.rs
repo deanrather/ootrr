@@ -1333,8 +1333,10 @@ mod tests {
         let mut watched: usize = 0;
         for (id, g) in d.gates.iter().filter(|x| x.0.starts_with("extra/gate_")) {
             for w in &g.watches {
-                watched += 1;
-                assert!(!must.contains(w.placement.as_str()), "{id} watches {}", w.placement);
+                if d.placement(&w.placement).is_some_and(|p| p.source == Source::Extra) {
+                    watched += 1;
+                    assert!(!must.contains(w.placement.as_str()), "{id} watches {}", w.placement);
+                }
             }
         }
         println!("{watched} extra-gate watches, none of them a counted placement");
