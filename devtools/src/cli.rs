@@ -139,6 +139,7 @@ fn answer(o: &Opts) -> Ask<Said> {
         "ray" => ray::ray(&mut s, o),
         "check-actor" => crate::check_actor::cli(&mut s, o),
         "water" => crate::water::cli(&mut s, o),
+        "verify-placements" => crate::verify_placements::cli(&mut s, o),
         c => Err(No::from(format!("{c} is no command"))),
     }
 }

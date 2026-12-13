@@ -40,10 +40,10 @@ class SoulRules(unittest.TestCase):
         self.assertIn("can_kill_guay has two souls", e[0])
 
     def test_a_placeable_kind_that_is_soul_exempt_fails(self):
-        k = {"A": dict(kind(None), can_be_placed=True, soul_exempt=True, soul_exempt_reason="ending only")}
+        k = {"A": dict(kind(None), can_be_randomly_placed=True, can_be_hand_placed=True, soul_exempt=True, soul_exempt_reason="ending only")}
         e = chk.soul_errors(k)
         self.assertEqual(len(e), 1)
-        self.assertIn("can_be_placed is true while soul_exempt is true", e[0])
+        self.assertIn("can_be_hand_placed is true while soul_exempt is true", e[0])
 
     def test_a_custom_kind_with_another_soul_than_its_base_fails(self):
         for s in ("Tektite", None):

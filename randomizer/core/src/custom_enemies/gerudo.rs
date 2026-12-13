@@ -521,8 +521,8 @@ mod tests {
         assert!(death_table().ends_with("_game__death__DeathReasonProcedures.pp__CombinationDataTableData.bgyml") && death_table().contains(CLASS));
         assert!(CLASS.len() <= BASE.len() && !CLASS.starts_with(BASE) && CLASS.starts_with("Enemy_") && !CLASS.contains("MiddleBoss"));
         let d: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data().unwrap();
-        assert!(d.kind(CLASS).is_some_and(|k| k.can_be_placed));
-        assert!(d.kinds.iter().filter(|(g, _)| g.starts_with(BASE)).all(|(_, k)| !k.can_be_placed));
+        assert!(d.kind(CLASS).is_some_and(|k| k.can_be_randomly_placed));
+        assert!(d.kinds.iter().filter(|(g, _)| g.starts_with(BASE)).all(|(_, k)| !k.can_be_randomly_placed));
         assert_eq!(parent_of(&actor_file(CLASS)), actor_file(BASE));
         assert_eq!(parent_of(&boss_file(CLASS)), boss_file(BASE));
         assert_eq!(parent_of(&table_file(CLASS)), table_file(BASE));
@@ -536,7 +536,7 @@ mod tests {
     fn gerudo_fighter_is_the_only_placeable_thief_and_takes_the_thief_kill_booleans_and_body() {
         let d: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data().unwrap();
         let (k, v) = (d.kind(CLASS).unwrap(), d.kind(BASE).unwrap());
-        assert!(k.can_be_placed && k.cannot_be_placed_reason.is_none());
+        assert!(k.can_be_randomly_placed && k.can_be_hand_placed && k.cannot_be_placed_reason.is_none());
         assert_eq!(k.base.as_deref(), Some(BASE));
         let mut kd: crate::enemy_rando::data::Dies = k.dies_by.clone();
         assert_eq!((kd.hookshot, v.dies_by.hookshot), (Some(false), None));
@@ -547,7 +547,7 @@ mod tests {
         let thieves: Vec<&str> = d.kinds.values().filter(|x| thief(&x.id)).map(|x| x.id.as_str()).collect();
         assert!(thieves.len() >= 5, "{thieves:?}");
         for t in thieves {
-            assert_eq!(d.can_be_placed(t), t == CLASS, "{t}");
+            assert_eq!(d.can_be_randomly_placed(t), t == CLASS, "{t}");
         }
     }
 

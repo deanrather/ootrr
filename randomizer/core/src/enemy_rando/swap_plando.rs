@@ -158,8 +158,8 @@ pub fn checks(d: &Ed, e: &Entry, p: &Pl) -> Vec<String> {
     if e.kind == p.kind {
         ws.push(W::SameKind);
     }
-    if !k.can_be_placed {
-        out.push(format!("enemy plando: {} {:016x} ({} -> {}) is not in the randomizer's draw: {}", e.map(), e.hash, p.kind, e.kind, k.cannot_be_placed_reason.as_deref().unwrap_or("the enemy data says it cannot be placed")));
+    if !k.can_be_hand_placed {
+        out.push(format!("enemy plando: {} {:016x} ({} -> {}) cannot be hand-placed: {}", e.map(), e.hash, p.kind, e.kind, k.cannot_be_placed_reason.as_deref().unwrap_or("the enemy data says it cannot be placed")));
     }
     if e.at.is_some() {
         out.push(point(e, p));
@@ -394,7 +394,7 @@ mod tests {
         assert!(d.kind("Enemy_Wolfos").unwrap().can_kill.is_some());
         let ok: Vec<Fixed> = resolve(&[entry(p, "Enemy_Wolfos")]).unwrap();
         assert!(!ok[0].warns.iter().any(|l| l.contains("is not in logic")), "{:?}", ok[0].warns);
-        let bare: &ed::Kind = d.kinds.values().find(|k| k.can_kill.is_none() && k.can_be_placed).or_else(|| d.kinds.values().find(|k| k.can_kill.is_none() && kinds(d).contains(&k.id))).unwrap();
+        let bare: &ed::Kind = d.kinds.values().find(|k| k.can_kill.is_none() && k.can_be_randomly_placed).or_else(|| d.kinds.values().find(|k| k.can_kill.is_none() && kinds(d).contains(&k.id))).unwrap();
         let e: String = resolve(&[entry(p, &bare.id)]).unwrap_err().to_string();
         assert!(e.contains(&g.id) && e.contains("no kill helper") && e.contains(&bare.id), "{e}");
     }
@@ -439,7 +439,7 @@ mod tests {
         }
         assert!(resolve(&[parse(&format!("{}:{:016x}=Enemy_Wolfos", s.map, s.hash.unwrap())).unwrap()]).is_ok());
         let w: Vec<String> = resolve(&[parse(&format!("{}:{:016x}=Enemy_Wallmaster", s.map, s.hash.unwrap())).unwrap()]).unwrap()[0].warns.clone();
-        assert!(w.iter().any(|l| l.contains("draw")), "{w:?}");
+        assert!(w.iter().any(|l| l.contains("hand-placed")), "{w:?}");
     }
 
     #[test]

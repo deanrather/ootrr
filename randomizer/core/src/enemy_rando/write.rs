@@ -59,7 +59,7 @@ pub fn spawn_slots(kind: &str) -> usize {
         _ => 1,
     }
 }
-pub const PLACE_KEYS: &[&str] = &["BottomOfTheWell", "CustomPerceptionRange", "SpJumpOut", "ApperMinHeightLimit", "Territory"];
+pub const PLACE_KEYS: &[&str] = &["BottomOfTheWell", "CustomPerceptionRange", "SpJumpOut", "ApperMinHeightLimit", "Territory", "IsCreateOnSurface"];
 pub const LINK_KEYS: &[&str] = &["Links", "Rails", "Name", "Presence"];
 pub const LINKED: &str = "copied from an enemy that has links to other actors, without those links";
 pub const NOTE: &str = "Enemy randomizer: one plan per seed changes the kind of the enemies that can change, each only where its kind fits. The item logic asks for what kills the new kinds in every room whose door or chest waits on them. Experimental.";
@@ -713,6 +713,7 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
             let mut extra_actors: Vec<Nd> = Vec::new();
             let mut extra_groups: Vec<(u64, Vec<u64>)> = Vec::new();
             let mut drop_hashes: Vec<u64> = Vec::new();
+            let mut swapped_knuckles: Vec<[f32; 3]> = Vec::new();
             let mut slots: usize = acts.len();
             for a in acts.iter_mut() {
                 let Some(h) = hof(a) else {
@@ -795,7 +796,11 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
                         }
                     }
                 }
+                let orig_pos: Option<[f32; 3]> = if p.from.starts_with("Enemy_IronKnuckle_") && p.from != p.to { pos(a) } else { None };
                 *a = n;
+                if let Some(kp) = orig_pos {
+                    swapped_knuckles.push(kp);
+                }
                 fates.push((p.id.clone(), fate));
                 done.push(p.id.as_str());
                 if p.from == p.to {
@@ -805,6 +810,25 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
                 sw.push(Wr { file: f.to_string(), pick: (*p).clone() });
                 if !walks && sh.get(&p.to).is_some_and(|x| x.1) {
                     notes.push(format!("Enemy randomizer: {map} {:016x}: {} -> {}: {LINKED}", p.hash, p.from, p.to));
+                }
+            }
+            if !swapped_knuckles.is_empty() {
+                let hide: Nd = never_present();
+                for a in acts.iter_mut() {
+                    let is_chair: bool = a.get("Gyaml").and_then(|v| v.as_str()).is_some_and(|g| g.contains("IronKnuckle_Chair"));
+                    if !is_chair {
+                        continue;
+                    }
+                    if let Some(cp) = pos(a) {
+                        if swapped_knuckles.iter().any(|kp| {
+                            let dx: f32 = cp[0] - kp[0];
+                            let dy: f32 = cp[1] - kp[1];
+                            let dz: f32 = cp[2] - kp[2];
+                            dx * dx + dy * dy + dz * dz < 4.0
+                        }) {
+                            a.set("Presence", hide.clone());
+                        }
+                    }
                 }
             }
             if !drop_hashes.is_empty() {
@@ -931,6 +955,14 @@ fn dead_hand_links(acts: &[Nd], bh: u64) -> Vec<u64> {
         }
     }
     out
+}
+
+fn never_present() -> Nd {
+    Nd::Map(vec![
+        ("FlagName".to_string(), Nd::Str(crate::always::NAME.to_string())),
+        ("IsCheckLazy".to_string(), Nd::Bool(false)),
+        ("IsNegation".to_string(), Nd::Bool(true)),
+    ])
 }
 
 fn wire_dead_hand_aigroups(rf: &mut Rf, have: Hv, picks: &[Pk], outs: &mut Vec<Ot>) -> Res<()> {
@@ -1422,7 +1454,8 @@ mod tests {
                 for a in new.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]) {
                     let h: Option<u64> = hof(a);
                     let mine: bool = picks.iter().any(|p| Some(p.hash) == h && p.map == o.path.split('/').nth(1).unwrap_or(""));
-                    if !was.contains(a) && !mine && gy(a) != "Area" && gy(a) != enc::LEAF && gy(a) != anf::ANCHOR && gy(a) != enc::FINGERS {
+                    let hidden_chair: bool = gy(a).contains("IronKnuckle_Chair") && a.get("Presence") == Some(&never_present());
+                    if !was.contains(a) && !mine && !hidden_chair && gy(a) != "Area" && gy(a) != enc::LEAF && gy(a) != anf::ANCHOR && gy(a) != enc::FINGERS {
                         stray.push(format!("{}: {:?} {}", o.path, h, gy(a)));
                     }
                 }
@@ -2535,5 +2568,33 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn swapping_an_iron_knuckle_removes_its_chair_prop() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let d: &ed::Data = ed::data().unwrap();
+        let pl: &ed::Placement = d.placements.iter().find(|p| p.hash == Some(0x6e0f_7c7c_3a15_93c4)).expect("Spirit rm 11 Iron Knuckle");
+        let pick: Pk = Pk {
+            id: pl.id.clone(),
+            hash: 0x6e0f_7c7c_3a15_93c4,
+            map: pl.map.clone(),
+            from: pl.kind.clone(),
+            to: "Enemy_Keese".to_string(),
+        };
+        let none = |_: &str| None;
+        let w: Written = write(&mut rf, &none, &[pick]).unwrap();
+        let out: &Ot = w.outs.iter().find(|o| o.path.contains("SpiritTemple_Static")).expect("SpiritTemple_Static edited");
+        let y: By = By::parse(&rf.zs.decompress(&out.z).unwrap()).unwrap();
+        let acts: &[Nd] = y.root.get("Actors").and_then(|v| v.as_arr()).unwrap();
+        let rm11_chair: &Nd = acts.iter().find(|a| hof(a) == Some(0x20d7_093a_8a20_876a)).expect("room 11 chair actor kept so Presence disables baked collision");
+        assert_eq!(rm11_chair.get("Presence"), Some(&never_present()), "room 11 chair should have never-present Presence");
+        let rm24_chair: &Nd = acts.iter().find(|a| hof(a) == Some(0x5f10_0070_42b3_b31f)).expect("unswapped room 24 chair should remain");
+        assert!(rm24_chair.get("Presence").is_none(), "unswapped room 24 chair should have no Presence");
+        let keese: &Nd = acts.iter().find(|a| hof(a) == Some(0x6e0f_7c7c_3a15_93c4)).expect("swapped Keese present");
+        let has_surface: bool = matches!(keese.get("Dynamic"), Some(Nd::Map(m)) if m.iter().any(|(k, _)| k == "IsCreateOnSurface"));
+        assert!(!has_surface, "swapped Keese should not inherit IsCreateOnSurface");
     }
 }

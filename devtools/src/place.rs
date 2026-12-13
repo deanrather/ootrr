@@ -83,7 +83,7 @@ pub fn placeable(modkit: &P, kind: &str) -> Hr<()> {
     let all: Json = ootrr_core::json::parse(&text)?;
     match all.get(kind) {
         None => Err(Fail::bad(&format!("{kind} is not a kind in the kinds file"))),
-        Some(r) if r.get("can_be_placed").and_then(Json::as_bool) == Some(true) => Ok(()),
+        Some(r) if r.get("can_be_hand_placed").and_then(Json::as_bool) == Some(true) => Ok(()),
         Some(_) => Err(Fail::bad(&format!("{kind} is not marked placeable in the kinds file"))),
     }
 }
@@ -328,7 +328,7 @@ mod tests {
     fn only_a_kind_marked_placeable_is_taken() {
         let d: std::path::PathBuf = std::env::temp_dir().join(format!("em05_{}", std::process::id()));
         fs::create_dir_all(d.join("data")).unwrap();
-        fs::write(d.join("data").join("enemy_kinds.json"), r#"{"A":{"can_be_placed":true},"B":{"can_be_placed":false}}"#).unwrap();
+        fs::write(d.join("data").join("enemy_kinds.json"), r#"{"A":{"can_be_randomly_placed":false,"can_be_hand_placed":true},"B":{"can_be_randomly_placed":false,"can_be_hand_placed":false}}"#).unwrap();
         assert!(placeable(&d, "A").is_ok());
         assert!(placeable(&d, "B").is_err() && placeable(&d, "C").is_err());
         fs::remove_dir_all(&d).unwrap();

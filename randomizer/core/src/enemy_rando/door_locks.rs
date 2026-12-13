@@ -164,10 +164,10 @@ mod tests {
                     let Some(side) = nm.strip_prefix(LATTICE_PREFIX) else {
                         continue;
                     };
-                    let nx = a.input(1, a.find_in(i, 1, nm).unwrap()).unwrap();
+                    let nx: crate::ainb::Input = a.input(1, a.find_in(i, 1, nm).unwrap()).unwrap();
                     if ox.val != nx.val {
                         let lock_name: String = format!("{LOCK_PREFIX}{side}");
-                        let lock_in = orig.input(1, orig.find_in(i, 1, &lock_name).unwrap()).unwrap();
+                        let lock_in: crate::ainb::Input = orig.input(1, orig.find_in(i, 1, &lock_name).unwrap()).unwrap();
                         assert_ne!(lock_in.src, -1, "{}: {} flipped without linked {}", o.path, nm, lock_name);
                         flipped_here = true;
                     }

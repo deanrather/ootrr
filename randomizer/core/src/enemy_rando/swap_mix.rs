@@ -173,7 +173,7 @@ mod tests {
         drawn.dedup();
         let missing: Vec<&&str> = drawn.iter().filter(|g| d.kind(g).is_none()).collect();
         assert!(missing.is_empty(), "{missing:?}");
-        println!("DRAWABLE {} BAGGED {}", drawn.len(), drawn.iter().filter(|g| d.can_be_placed(g)).count());
+        println!("DRAWABLE {} BAGGED {}", drawn.len(), drawn.iter().filter(|g| d.can_be_randomly_placed(g)).count());
     }
 
     #[test]

@@ -80,6 +80,7 @@ mod target;
 mod tile;
 mod told;
 mod tree;
+mod verify_placements;
 mod version_flag;
 mod versions;
 mod warp;

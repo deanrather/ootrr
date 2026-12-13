@@ -310,7 +310,7 @@ fn difficulty() -> Vec<Setting> {
             .wire_code(9),
         crate::enemy_rando::data::SOULS.iter().fold(
             Setting::multi(d::GROUPS_NUM, d::GROUPS, "difficulty", "Enemy kinds")
-                .tip("Choose which enemy families can appear when Random enemies, Extra enemies, or Enemy gates is on. Untested in game."),
+                .tip("Choose which enemy families can appear when Random enemies, Extra enemies, or Enemy gates is on."),
             |s: Setting, &(id, label, tip): &(&str, &str, &str)| s.opt(id, label, tip),
         )
         .all_ticked(),

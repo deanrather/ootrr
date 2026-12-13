@@ -32,9 +32,12 @@ fn kind_classification(
 ) -> (bool, bool, &'static str) {
     let reason: &str = rec.and_then(|r| r.get("cannot_be_placed_reason")).and_then(Json::as_str).unwrap_or("");
     let ktype: &str = rec.and_then(|r| r.get("type")).and_then(Json::as_str).unwrap_or("");
-    let placed: bool = rec.and_then(|r| r.get("can_be_placed")).and_then(Json::as_bool).unwrap_or(false);
+    let hand: bool = rec.and_then(|r| r.get("can_be_hand_placed")).and_then(Json::as_bool).unwrap_or(false);
+    let random: bool = rec.and_then(|r| r.get("can_be_randomly_placed")).and_then(Json::as_bool).unwrap_or(false);
     let in_rando_pool: bool = if let Some(b) = rec.and_then(|r| r.get("in_rando_pool")).and_then(Json::as_bool) {
         b
+    } else if hand && !random {
+        false
     } else if k.contains("_Dictionary") || not_goal.contains(k) || is_excluded_goal_reason(reason) {
         false
     } else if has_modkit {
@@ -46,7 +49,7 @@ fn kind_classification(
         b
     } else {
         in_rando_pool
-            || placed
+            || hand
             || (matches!(ktype, "mimic" | "boss") && !k.contains("_Dictionary") && !is_excluded_goal_reason(reason))
     };
     let status: &'static str = match rec.and_then(|r| r.get("status")).and_then(Json::as_str) {
@@ -57,7 +60,7 @@ fn kind_classification(
         _ => {
             if !spawnable {
                 "out_of_scope"
-            } else if placed || (rec.is_none() && is_custom) {
+            } else if hand || (rec.is_none() && is_custom) {
                 "ready"
             } else if reason.contains("FAIL") || reason.contains("broken") {
                 "broken"
@@ -400,12 +403,14 @@ mod tests {
     fn kind_and_placement_status_follow_goal_rules() {
         let empty: BS<String> = BS::new();
         assert_eq!(kind_classification(None, "Enemy_Foo", false, true, false, 0, &empty), (false, false, "out_of_scope"));
-        let fixed: Json = Json::obj().with("can_be_placed", false.into()).with("cannot_be_placed_reason", "needs fixing: despawns".into());
+        let fixed: Json = Json::obj().with("can_be_randomly_placed", false.into()).with("can_be_hand_placed", false.into()).with("cannot_be_placed_reason", "needs fixing: despawns".into());
         assert_eq!(kind_classification(Some(&fixed), "Enemy_Foo", false, true, true, 1, &empty), (true, true, "needs_work"));
-        let broken: Json = Json::obj().with("can_be_placed", false.into()).with("cannot_be_placed_reason", "handson-7 FAIL".into());
+        let broken: Json = Json::obj().with("can_be_randomly_placed", false.into()).with("can_be_hand_placed", false.into()).with("cannot_be_placed_reason", "handson-7 FAIL".into());
         assert_eq!(kind_classification(Some(&broken), "Enemy_Foo", true, true, false, 0, &empty), (true, true, "broken"));
-        let ready: Json = Json::obj().with("can_be_placed", true.into());
+        let ready: Json = Json::obj().with("can_be_randomly_placed", true.into()).with("can_be_hand_placed", true.into());
         assert_eq!(kind_classification(Some(&ready), "Enemy_Foo", true, true, false, 0, &empty), (true, true, "ready"));
+        let hand_only: Json = Json::obj().with("can_be_randomly_placed", false.into()).with("can_be_hand_placed", true.into());
+        assert_eq!(kind_classification(Some(&hand_only), "Enemy_C_Showcase", true, true, false, 0, &empty), (true, false, "ready"));
         let explicit: Json = Json::obj()
             .with("spawnable", true.into())
             .with("in_rando_pool", false.into())
