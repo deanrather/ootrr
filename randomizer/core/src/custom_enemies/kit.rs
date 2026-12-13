@@ -9,11 +9,10 @@ use crate::sarc::Entry;
 
 const COLOR4F: &str = "sead::Color4f";
 
-fn find_comp<'a>(es: &'a [Entry], exact: &str, prefix: &str) -> Res<&'a Entry> {
+fn find_comp<'a>(es: &'a [Entry], exact: &str) -> Res<&'a Entry> {
     es.iter()
         .find(|e| e.name == exact)
-        .or_else(|| es.iter().find(|e| e.name.starts_with(prefix) && !e.name.contains("Dummy")))
-        .ok_or_else(|| E::Msg(format!("custom enemy kit: pack has no {exact} or {prefix}*")))
+        .ok_or_else(|| E::Msg(format!("custom enemy kit: pack has no {exact}")))
 }
 
 fn bsa_file(name: &str) -> String {
@@ -46,7 +45,7 @@ pub fn attach_utility(
     util_ainb: Vec<u8>,
 ) -> Res<(&'static str, String)> {
     out.push(Entry { name: util_dst.to_string(), data: util_ainb });
-    let bsrc: &Entry = find_comp(base, &bsa_file(bsa_base), "Component/BSAParam/")?;
+    let bsrc: &Entry = find_comp(base, &bsa_file(bsa_base))?;
     let mut by: Byml = Byml::parse(&bsrc.data)?;
     let util_ain: String = util_dst.strip_prefix("AI/").and_then(|s| s.strip_suffix('b')).unwrap_or(util_dst).to_string();
     by.root.set("UtilityAinPath", Node::Str(format!("Work/AI/Root/Enemy/{util_ain}")));
@@ -55,17 +54,11 @@ pub fn attach_utility(
     Ok(("BSARef", format!("?{bdst}")))
 }
 
-pub fn override_life(out: &mut Vec<Entry>, base: &[Entry], class: &str, life_base: &str, max_hp: i32, vulnerable: bool) -> Res<(&'static str, String)> {
+pub fn override_life(out: &mut Vec<Entry>, base: &[Entry], class: &str, life_base: &str, max_life: i32) -> Res<(&'static str, String)> {
     let lp_dst: String = life_params_file(class);
-    out.push(Entry { name: lp_dst.clone(), data: byml_map(vec![("MaxLife", Node::I32(max_hp))])? });
-    let lsrc: &Entry = find_comp(base, &life_file(life_base), "Component/LifeParam/")?;
+    out.push(Entry { name: lp_dst.clone(), data: byml_map(vec![("MaxLife", Node::I32(max_life))])? });
+    let lsrc: &Entry = find_comp(base, &life_file(life_base))?;
     let mut ly: Byml = Byml::parse(&lsrc.data)?;
-    if vulnerable {
-        if let Node::Map(ref mut entries) = ly.root {
-            entries.retain(|(k, _)| k != "InitInvincibilityType");
-        }
-        ly.root.set("IsDamagedWhileInvincibile", Node::Bool(true));
-    }
     ly.root.set("LifeParameters", Node::Str(pk::work(&lp_dst)));
     let ldst: String = life_file(class);
     out.push(Entry { name: ldst.clone(), data: ly.write()? });
@@ -235,6 +228,17 @@ mod tests {
 
         let (pl_v, pl_i): (Ainb, usize) = find_vanilla_node(&mut rf, "QueryDungeonGetPlayerPos");
         let par_i: usize = (0..tek_v.els.len()).find(|i| tek_v.el_type(*i) == PARALLEL).unwrap();
+        let aidefn_raw: Vec<u8> = rf.read_zs("AI/NodeDefinition/Node.Product.111.aidefn.byml.zs").unwrap();
+        let aidefn: Byml = Byml::parse(&aidefn_raw).unwrap();
+        let scale_def: &Node = aidefn.root.get("ExecuteActorChangeScale").unwrap();
+        let Some(Node::Map(scale_ins)) = scale_def.get("Inputs") else { panic!("no Inputs map") };
+        assert_eq!(scale_ins.len(), 1);
+        assert_eq!(scale_ins[0].0, "Float");
+        let Node::Map(scale_floats) = &scale_ins[0].1 else { panic!("no Float map") };
+        assert_eq!(scale_floats.len(), 1);
+        assert_eq!(scale_floats[0].0, "Scale");
+        assert!(scale_def.get("Outputs").is_none());
+        assert!(scale_def.get("Internal").is_none());
 
         let old_n: usize = tek_v.els.len();
         let built: Vec<u8> = attach_parallel(&tek_u.data, "TestKit.utility.root", "tk root", |g: &mut Graph| {

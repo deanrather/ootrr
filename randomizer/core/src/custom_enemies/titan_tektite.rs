@@ -42,7 +42,7 @@ pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
     let mut out: Vec<Entry> = base.to_vec();
     let usrc: &Entry = base.iter().find(|e| e.name == UTILITY_SRC).ok_or_else(|| E::Msg(format!("titan tektite: pack has no {UTILITY_SRC}")))?;
     let bsa_ref: (&str, String) = kit::attach_utility(&mut out, base, class, BASE, UTILITY_DST, build_utility(&usrc.data)?)?;
-    let life_ref: (&str, String) = kit::override_life(&mut out, base, class, BASE, MAX_HP, false)?;
+    let life_ref: (&str, String) = kit::override_life(&mut out, base, class, BASE, MAX_HP)?;
     out.push(Entry { name: pk::actor_file(class), data: pk::actor_param_with(from, &[bsa_ref, life_ref])? });
     Ok(out)
 }
