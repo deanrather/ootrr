@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::PathBuf as PB;
 
+use super::volvagia_die as vd;
 use crate::byml::{Byml, Node};
 use crate::cow_clone::rows::heap;
 use crate::difficulty::ambush::{actor, fresh, vec3};
@@ -33,11 +34,6 @@ pub const CONDITION: &str = "EventStartConditionType";
 pub const EVENT_NAME: &str = "EventName";
 pub const GROUPS: [&str; 2] = ["FarDeleteGroups", "SimultaneousGroups"];
 pub const SEED: &str = "ootrr volvagia roams";
-pub const STAGE_VAR: &str = "OOTRR_VOLVAGIA_STAGE";
-pub const LIFT_VAR: &str = "OOTRR_VOLVAGIA_LIFT";
-pub const SCALE_VAR: &str = "OOTRR_VOLVAGIA_SCALE";
-pub const LIFT_RANGE: (f32, f32) = (0.0, 60.0);
-pub const SCALE_RANGE: (f32, f32) = (0.5, 4.0);
 pub const WIDE: [&str; 7] = ["AirDiveStartDistance", "BeforeCircleMoveDistance", "CircleMoveDistance", "FinalCircleMoveDistance", "JumpOutCircleMoveDistance", "MaxLeaveDistRoomCenter", "FireBreathMaxDistanceRoomCenter"];
 pub const BOSS_SHOW: &str = "?Component/BattlePresentationParam/EnemyCommon.game__component__BattlePresentationParam.bgyml";
 pub const DEATH_KEY: &str = "DeathRef";
@@ -45,12 +41,13 @@ pub const DEATH_OWN: &str = "Component/DeathParam/Enemy_DungeonBoss_Volvagia.gam
 pub const DEATH_PLAIN: &str = "Component/DeathParam/DungeonBossCommon.game__component__DeathParam.bgyml";
 pub const DEATH_CLONE: &str = "Component/DeathParam/Enemy_C_Volvagia.game__component__DeathParam.bgyml";
 pub const DEATH_TABLE_BASE: &str = "DungeonBossVolvagia";
+pub const DEATH_TABLE_PARENT: &str = "DungeonBossCommon";
 pub const DESTROY: &str = "IsRequestDestruction";
 pub const PROCEDURES: &str = "DeathProcedures";
 pub const WAIT: &str = "IsWaitForSignal";
 pub const BEATEN: &str = "HavePlayedEvent.Dm_FireTemple_BossOut";
 pub const PRESENCE: &str = "Presence";
-pub const NOTE: &str = "Volvagia roams Hyrule Field: as an adult, a copy of Volvagia under its own actor name flies over the open middle of Hyrule Field, coming out of the ground and diving back in at eight spots around one point, and breathes fire at you. It has no boss music, no intro scene and no death scene: beating it gives nothing and changes no story flag, a beaten one is never written down, so it is back the next time the field loads, and it stops appearing once you have beaten the real Volvagia in the Fire Temple (the flag that the Fire Temple victory scene has played). The Fire Temple fight is unchanged. Functional WIP: when beaten in the field she no longer waits for a signal from the Fire Temple death scene, which never comes there and used to freeze her before her death animation. She should still drop a red rupee and flee (planned).";
+pub const NOTE: &str = "Volvagia roams Hyrule Field: as an adult, a copy of Volvagia under its own actor name flies over the open middle of Hyrule Field, coming out of the ground and diving back in at eight spots around one point, and breathes fire at you. It has no boss music, no intro scene and no death scene: beating it drops a purple rupee (50 rupees) as she dives underground and hides, and changes no story flag. A beaten one is never written down, so she returns the next time the field loads, and stops appearing once you have beaten the real Volvagia in the Fire Temple (the flag that the Fire Temple victory scene has played). The Fire Temple fight is unchanged.";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Arena {
@@ -69,14 +66,7 @@ pub struct Shape {
     pub scale: f32,
 }
 
-fn num(var: &str, r: (f32, f32), or: f32) -> f32 {
-    std::env::var(var).ok().and_then(|v| v.trim().parse::<f32>().ok()).filter(|v| v.is_finite() && *v >= r.0 && *v <= r.1).unwrap_or(or)
-}
-
-pub fn shape() -> Shape {
-    let test: bool = std::env::var(STAGE_VAR).map(|v| v.trim() == "1").unwrap_or(false);
-    Shape { arena: if test { TEST } else { FIELD }, lift: num(LIFT_VAR, LIFT_RANGE, 0.0), scale: num(SCALE_VAR, SCALE_RANGE, 1.0) }
-}
+pub const SHAPE: Shape = Shape { arena: FIELD, lift: 0.0, scale: 1.0 };
 
 pub fn pack_of(name: &str) -> String {
     format!("Pack/Actor/{name}.pack.zs")
@@ -98,8 +88,18 @@ pub fn volvagia_file(name: &str) -> String {
     format!("GameParameter/DungeonBossVolvagiaParam/{name}.game__enemy__DungeonBossVolvagiaParam.bgyml")
 }
 
-pub fn own() -> [String; 5] {
-    [actor_file(CLASS), table_file(CLASS), boss_file(CLASS), volvagia_file(CLASS), DEATH_CLONE.to_string()]
+pub fn own() -> [String; 9] {
+    [
+        actor_file(CLASS),
+        table_file(CLASS),
+        boss_file(CLASS),
+        volvagia_file(CLASS),
+        DEATH_CLONE.to_string(),
+        vd::HOLDER_CLONE.to_string(),
+        vd::BSA_CLONE.to_string(),
+        vd::ACTION_ROOT_CLONE.to_string(),
+        vd::DIE_CLONE.to_string(),
+    ]
 }
 
 pub fn death_table() -> String {
@@ -134,7 +134,11 @@ pub fn actor_param(base: &[u8]) -> Res<Vec<u8>> {
     let c: &mut Node = comps(&mut y)?;
     expect(c, "GameParameterTableRef", &format!("?{}", table_file(BASE)))?;
     expect(c, DEATH_KEY, &format!("?{DEATH_OWN}"))?;
+    expect(c, vd::HOLDER_KEY, &format!("?{}", vd::HOLDER_OWN))?;
+    expect(c, vd::BSA_KEY, &format!("?{}", vd::BSA_OWN))?;
     let mut inner: Node = Node::Map(Vec::new());
+    inner.set(vd::HOLDER_KEY, Node::Str(format!("?{}", vd::HOLDER_CLONE)));
+    inner.set(vd::BSA_KEY, Node::Str(format!("?{}", vd::BSA_CLONE)));
     inner.set("BattlePresentationRef", Node::Str(BOSS_SHOW.to_string()));
     inner.set(DEATH_KEY, Node::Str(format!("?{DEATH_CLONE}")));
     inner.set("GameParameterTableRef", Node::Str(format!("?{}", table_file(CLASS))));
@@ -164,7 +168,7 @@ pub fn procedures(raw: &[u8]) -> Res<Vec<u8>> {
     if c.get(WAIT) != Some(&Node::Bool(true)) {
         return Err(E::Msg(format!("volvagia roams: the Volvagia death table does not wait for the death scene ({WAIT}), the game files differ")));
     }
-    if !c.set(DESTROY, Node::Bool(true)) || !c.set(WAIT, Node::Bool(false)) {
+    if !c.set(DESTROY, Node::Bool(true)) {
         return Err(E::Format("volvagia roams: the cell for a beaten Volvagia is not a map"));
     }
     y.write()
@@ -227,13 +231,18 @@ pub fn build(base: &[Entry], scale: f32) -> Res<Vec<Entry>> {
     out.push(Entry { name: boss_file(CLASS), data: boss(&get(base, &boss_file(BASE))?.data)? });
     out.push(Entry { name: volvagia_file(CLASS), data: widen(&get(base, &volvagia_file(BASE))?.data, scale)? });
     out.push(Entry { name: DEATH_CLONE.to_string(), data: death(&get(base, DEATH_OWN)?.data)? });
+    out.push(Entry { name: vd::HOLDER_CLONE.to_string(), data: vd::holder(&get(base, vd::HOLDER_OWN)?.data)? });
+    out.push(Entry { name: vd::BSA_CLONE.to_string(), data: vd::bsa(&get(base, vd::BSA_OWN)?.data)? });
+    out.push(Entry { name: vd::ACTION_ROOT_CLONE.to_string(), data: vd::action_root(&get(base, vd::ACTION_ROOT_OWN)?.data)? });
+    out.push(Entry { name: vd::DIE_CLONE.to_string(), data: vd::die(&get(base, vd::DIE_OWN)?.data)? });
     get(base, &BOSS_SHOW[1..])?;
     Ok(out)
 }
 
-pub fn rows(info: &mut Byml, game: &mut Byml, base_len: usize, len: usize) -> Res<usize> {
+pub fn rows(info: &mut Byml, game: &mut Byml, base_len: usize, len: usize, extra: i32) -> Res<usize> {
     let mut a: Node = rows::need(info, BASE, ACTOR_INFO)?.clone();
-    let h: i32 = heap(rows::own_heap(info, BASE)?, base_len, len)?;
+    let own_h: i32 = rows::own_heap(info, BASE)?.checked_add(extra).ok_or(E::Format("volvagia roams: the heap size does not fit"))?;
+    let h: i32 = heap(own_h, base_len, len)?;
     let v: Node = match a.get(HEAP) {
         Some(Node::U32(_)) => Node::U32(h.max(0) as u32),
         _ => Node::I32(h),
@@ -413,7 +422,7 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, 
     let (graw, gid): (Vec<u8>, u32) = current(rf, have, GAME_ACTOR_INFO)?;
     let mut info: Byml = Byml::parse(&iraw)?;
     let mut game: Byml = Byml::parse(&graw)?;
-    rows(&mut info, &mut game, braw.len(), raw.len())?;
+    rows(&mut info, &mut game, braw.len(), raw.len(), vd::HEAP_ROOM)?;
     for (p, y, old, id) in [(ACTOR_INFO, &info, iraw.len(), iid), (GAME_ACTOR_INFO, &game, graw.len(), gid)] {
         let out: Vec<u8> = y.write()?;
         m.outs.push(Out { path: p.to_string(), z: zs::compress_raw(&out, Some(id))?, old, new: out.len() });
@@ -429,7 +438,8 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, 
         None => rf.read(&tp)?,
     };
     let dt: Vec<u8> = procedures(&traw2)?;
-    let peers: Vec<(String, usize)> = vec![(tp.clone(), traw2.len()), (respawn::file("DungeonBossCommon"), rf.read(&respawn::file("DungeonBossCommon"))?.len())];
+    let parent: String = respawn::file(DEATH_TABLE_PARENT);
+    let peers: Vec<(String, usize)> = vec![(tp.clone(), traw2.len()), (parent.clone(), rf.read(&parent)?.len())];
     m.sizes.push((death_table(), file_size(rst, &peers, &death_table(), dt.len())?));
     m.outs.push(Out { path: death_table(), old: 0, new: dt.len(), z: dt });
     let r: Ring = ring(&rf.read_byml(STAGE)?)?;
@@ -458,7 +468,7 @@ pub fn sized(rf: &mut Romfs, t: &mut Rst, m: &Made) -> Res<usize> {
 }
 
 pub fn sources(s: &Shape) -> Vec<String> {
-    vec![pack_of(BASE), ACTOR_INFO.to_string(), GAME_ACTOR_INFO.to_string(), TAG.to_string(), respawn::file(DEATH_TABLE_BASE), STAGE.to_string(), s.arena.file.to_string()]
+    vec![pack_of(BASE), ACTOR_INFO.to_string(), GAME_ACTOR_INFO.to_string(), TAG.to_string(), respawn::file(DEATH_TABLE_BASE), respawn::file(DEATH_TABLE_PARENT), STAGE.to_string(), s.arena.file.to_string()]
 }
 
 pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>) -> Res<(usize, Vec<String>)> {
@@ -468,8 +478,7 @@ pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>) -> Res<(usize, Ve
     }
     let t: &mut Rst = rst.as_mut().ok_or(E::Format("volvagia roams: no size table"))?;
     let have = |p: &str| -> Option<Vec<u8>> { fs::read(p.split('/').fold(root.clone(), |a, s| a.join(s))).ok() };
-    let s: Shape = shape();
-    let m: Made = stage(rf, &have, t, &s)?;
+    let m: Made = stage(rf, &have, t, &SHAPE)?;
     for o in &m.outs {
         pk.write_romfs(&o.path, &o.z)?;
     }
@@ -479,7 +488,9 @@ pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>) -> Res<(usize, Ve
 
 #[cfg(test)]
 mod tests {
+    use super::super::floormaster_mini as fm;
     use super::*;
+    use crate::ainb::{audit, Ainb};
 
     fn root() -> Option<PB> {
         let p: PB = ootrr_game::test_romfs::path();
@@ -499,30 +510,43 @@ mod tests {
     }
 
     #[test]
-    fn the_shape_reads_its_switches_and_ignores_bad_values() {
-        assert_eq!(num("OOTRR_VOLVAGIA_TEST_UNSET_VAR", LIFT_RANGE, 3.0), 3.0);
+    fn the_shipped_shape_is_the_field_unlifted_and_unscaled() {
+        assert_eq!(SHAPE, Shape { arena: FIELD, lift: 0.0, scale: 1.0 });
         assert_eq!(work("Actor/X.engine__actor__ActorParam.bgyml"), "Work/Actor/X.engine__actor__ActorParam.gyml");
-        assert_eq!(own().len(), 5);
+        assert_eq!(own().len(), 9);
         assert!(death_table().ends_with("_game__death__DeathReasonProcedures.pp__CombinationDataTableData.bgyml") && death_table().contains(CLASS));
         assert!(own().iter().all(|p| p.contains(CLASS)));
+        for p in own() {
+            assert_ne!(p.replace(CLASS, BASE), p);
+        }
+        assert!(!NOTE.contains("red rupee") && !NOTE.contains("planned") && !NOTE.contains(';') && !NOTE.contains('\u{2014}'));
+        assert!(NOTE.contains("purple rupee") && NOTE.contains("50 rupees"));
         assert!(CLASS.len() <= BASE.len() && !CLASS.starts_with(BASE));
+        assert!(sources(&SHAPE).contains(&respawn::file(DEATH_TABLE_PARENT)));
         assert_eq!(TEST.file.replace("_Static.", "_Dynamic."), "Banc/Market/Market_Adult_Dynamic.bcett.byml.zs");
     }
 
     #[test]
-    fn the_clone_pack_is_the_volvagia_pack_plus_five_files_of_its_own() {
+    fn the_clone_pack_is_the_volvagia_pack_plus_nine_files_of_its_own() {
         let Some(r) = root() else { return };
         let mut rf: Romfs = Romfs::open(&r).unwrap();
         assert!(!r.join(pack_of(CLASS)).is_file());
         let base: Vec<Entry> = sarc::parse(&rf.read_zs(&pack_of(BASE)).unwrap()).unwrap();
         let es: Vec<Entry> = build(&base, 2.0).unwrap();
-        assert_eq!(es.len(), base.len() + 5);
+        assert_eq!(es.len(), base.len() + 9);
         let back: Vec<Entry> = sarc::parse(&sarc::write(&es).unwrap()).unwrap();
         for e in &base {
             assert_eq!(sarc::get(&back, &e.name).map(|x| &x.data), Some(&e.data), "{}", e.name);
         }
+        for p in own() {
+            assert!(sarc::get(&back, &p).is_some(), "{p}");
+            let vanilla: String = p.replace(CLASS, BASE);
+            assert_eq!(sarc::get(&back, &vanilla).map(|x| &x.data), sarc::get(&base, &vanilla).map(|x| &x.data), "{vanilla}");
+        }
         let a: Byml = y(&back, &actor_file(CLASS));
         assert_eq!(s(&a.root, &["$parent"]), "Work/Actor/Enemy_DungeonBoss_Volvagia.engine__actor__ActorParam.gyml");
+        assert_eq!(s(&a.root, &["Components", vd::HOLDER_KEY]), format!("?{}", vd::HOLDER_CLONE));
+        assert_eq!(s(&a.root, &["Components", vd::BSA_KEY]), format!("?{}", vd::BSA_CLONE));
         assert_eq!(s(&a.root, &["Components", "GameParameterTableRef"]), format!("?{}", table_file(CLASS)));
         assert_eq!(s(&a.root, &["Components", "BattlePresentationRef"]), BOSS_SHOW);
         assert_eq!(s(&a.root, &["Components", DEATH_KEY]), format!("?{DEATH_CLONE}"));
@@ -531,7 +555,19 @@ mod tests {
         assert!(!format!("{:?}", d.root).contains(BASE));
         assert_eq!(s(&d.root, &[PROCEDURES]), work(&death_table()));
         assert_eq!(s(&d.root, &["$parent"]), s(&y(&base, DEATH_OWN).root, &["$parent"]));
-        assert_eq!(a.root.get("Components").and_then(|c| if let Node::Map(m) = c { Some(m.len()) } else { None }), Some(3));
+        assert_eq!(a.root.get("Components").and_then(|c| if let Node::Map(m) = c { Some(m.len()) } else { None }), Some(5));
+        let h: Byml = y(&back, vd::HOLDER_CLONE);
+        let held: &Node = h.root.get(vd::HELD).unwrap();
+        assert!(held.get(vd::SIGN_KEY).is_some() && held.get(vd::RUPEE_KEY).is_some());
+        let bsa_y: Byml = y(&back, vd::BSA_CLONE);
+        assert_eq!(bsa_y.root.get(fm::MAIN_KEY).and_then(Node::as_str), Some(vd::ACTION_MAIN_CLONE_WORK));
+        let ar: Ainb = Ainb::parse(&sarc::get(&back, vd::ACTION_ROOT_CLONE).unwrap().data).unwrap();
+        assert!(audit(&ar).is_empty());
+        assert_eq!(ar.cmd_root("InterruptDie").map(|i| ar.el_name(i)), Some(fm::stem(vd::DIE_CLONE)));
+        let die_g: Ainb = Ainb::parse(&sarc::get(&back, vd::DIE_CLONE).unwrap().data).unwrap();
+        assert!(audit(&die_g).is_empty());
+        assert_eq!(die_g.find_els(vd::SIGNAL).len(), 1);
+        assert_eq!(die_g.find_els(crate::difficulty::backup::WAKE).len(), 1);
         let t: Byml = y(&back, &table_file(CLASS));
         assert_eq!(s(&t.root, &["Components", "DungeonBossCommonParam"]), format!("?{}", boss_file(CLASS)));
         assert_eq!(s(&t.root, &["Components", "DungeonBossVolvagiaParam"]), format!("?{}", volvagia_file(CLASS)));
@@ -585,15 +621,15 @@ mod tests {
         let mut info: Byml = rf.read_byml(ACTOR_INFO).unwrap();
         let mut game: Byml = rf.read_byml(GAME_ACTOR_INFO).unwrap();
         let n: usize = info.root.as_arr().unwrap().len();
-        rows(&mut info, &mut game, 1000, 1800).unwrap();
+        rows(&mut info, &mut game, 1000, 1800, vd::HEAP_ROOM).unwrap();
         assert_eq!(info.root.as_arr().unwrap().len(), n + 1);
         assert!(rows::sorted(&info).unwrap() && rows::sorted(&game).unwrap());
         let a: &Node = rows::find(&info, CLASS).unwrap();
         assert_eq!(s(a, &["ActorName"]), BASE);
         assert_eq!(s(a, &["ModelProjectName"]), BASE);
-        assert!(rows::own_heap(&info, CLASS).unwrap() >= rows::own_heap(&info, BASE).unwrap() + 800);
+        assert!(rows::own_heap(&info, CLASS).unwrap() >= rows::own_heap(&info, BASE).unwrap() + 800 + vd::HEAP_ROOM);
         assert_eq!(rows::find(&game, CLASS).and_then(|g| g.get("MaxLife")).map(|v| format!("{v:?}")), rows::find(&game, BASE).and_then(|g| g.get("MaxLife")).map(|v| format!("{v:?}")));
-        assert!(rows(&mut info, &mut game, 1000, 1800).is_err());
+        assert!(rows(&mut info, &mut game, 1000, 1800, 0).is_err());
         let mut t: Table = Table::parse(&rf.read_zs(TAG).unwrap()).unwrap();
         tags(&mut t).unwrap();
         assert_eq!(t.tags_of(CLASS), t.tags_of(BASE));
@@ -612,10 +648,17 @@ mod tests {
             let m: Made = stage(&mut rf, &none, &t, &sh).unwrap();
             let paths: Vec<&str> = m.outs.iter().map(|o| o.path.as_str()).collect();
             assert_eq!(paths, vec![pack_of(CLASS).as_str(), ACTOR_INFO, GAME_ACTOR_INFO, TAG, death_table().as_str(), arena.file]);
-            assert_eq!(m.sizes.len(), 7);
+            assert_eq!(m.sizes.len(), 11);
             for (p, sz) in &m.sizes {
                 assert!(*sz > 0 && t.get(p).is_none(), "{p}");
             }
+            for p in own() {
+                assert!(m.sizes.iter().any(|(sp, sz)| sp == &p && *sz > 0), "{p}");
+            }
+            let a_out: &Out = m.outs.iter().find(|o| o.path == ACTOR_INFO).unwrap();
+            let info_out: Byml = Byml::parse(&rf.zs.decompress(&a_out.z).unwrap()).unwrap();
+            let info_plain: Byml = rf.read_byml(ACTOR_INFO).unwrap();
+            assert!(rows::own_heap(&info_out, CLASS).unwrap() >= rows::own_heap(&info_plain, BASE).unwrap() + vd::HEAP_ROOM);
             let o: &Out = m.outs.iter().find(|o| o.path == arena.file).unwrap();
             let y: Byml = Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
             let old: Byml = rf.read_byml(arena.file).unwrap();
@@ -728,7 +771,7 @@ mod tests {
         assert_eq!(cell.get(respawn::KEPT), Some(&Node::Bool(false)));
         assert_eq!(cell.get(respawn::SAVED), Some(&Node::Bool(false)));
         assert_eq!(cell.get(DESTROY), Some(&Node::Bool(true)));
-        assert_eq!(cell.get(WAIT), Some(&Node::Bool(false)));
+        assert_eq!(cell.get(WAIT), Some(&Node::Bool(true)));
         let game: Byml = Byml::parse(&plain_table).unwrap();
         assert_eq!(s(&made.root, &["$parent"]), s(&game.root, &["$parent"]));
         let (Some(Node::Map(want)), Some(Node::Map(got))) = (game.root.get(respawn::CELLS), made.root.get(respawn::CELLS)) else { panic!() };
@@ -737,8 +780,8 @@ mod tests {
             let mine: &Node = made.root.get(respawn::CELLS).and_then(|c| c.get(k)).unwrap();
             if k == respawn::CELL {
                 let (Node::Map(a), Node::Map(b)) = (v, mine) else { panic!() };
-                let rest: Vec<&(String, Node)> = b.iter().filter(|(n, _)| n != DESTROY && n != WAIT && n != respawn::KEPT && n != respawn::SAVED).collect();
-                assert_eq!(rest, a.iter().filter(|(n, _)| n != DESTROY && n != WAIT && n != respawn::KEPT && n != respawn::SAVED).collect::<Vec<_>>());
+                let rest: Vec<&(String, Node)> = b.iter().filter(|(n, _)| n != DESTROY && n != respawn::KEPT && n != respawn::SAVED).collect();
+                assert_eq!(rest, a.iter().filter(|(n, _)| n != DESTROY && n != respawn::KEPT && n != respawn::SAVED).collect::<Vec<_>>());
             } else {
                 assert_eq!(mine, v, "{k}");
             }
@@ -774,7 +817,7 @@ mod tests {
         let a: Byml = y(&es, &actor_file(CLASS));
         let Some(Node::Map(c)) = a.root.get("Components") else { panic!() };
         let keys: Vec<&str> = c.iter().map(|(k, _)| k.as_str()).collect();
-        assert_eq!(keys, vec!["BattlePresentationRef", DEATH_KEY, "GameParameterTableRef"]);
+        assert_eq!(keys, vec![vd::HOLDER_KEY, vd::BSA_KEY, "BattlePresentationRef", DEATH_KEY, "GameParameterTableRef"]);
         let own: Byml = y(&es, DEATH_CLONE);
         let game: Byml = y(&st, DEATH_OWN);
         assert_eq!(s(&own.root, &["$parent"]), s(&game.root, &["$parent"]));
@@ -835,5 +878,11 @@ mod tests {
         assert!(!format!("{:?}", real.root).contains(CLASS));
         let again: Vec<u8> = respawn::always(&o.z).unwrap();
         assert_eq!(again, o.z);
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let req: Vec<String> = crate::required::list(&d);
+        for p in sources(&SHAPE) {
+            assert!(rf.has(&p).unwrap(), "{p}");
+            assert!(req.contains(&p), "{p}");
+        }
     }
 }
