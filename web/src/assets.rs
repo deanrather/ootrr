@@ -398,20 +398,25 @@ class MockNode {
     this.children = [];
     this.listeners = {};
     this.hidden = false;
+    this.checked = false;
     this.className = "";
     this.style = {};
     this.offsetWidth = 200;
     this.offsetHeight = 80;
     this.classList = new MockClassList(this);
   }
+  get textContent() { return this.text(); }
+  set textContent(v) { this.children = [new TextNode(String(v))]; }
   setAttribute(k, v) { this.attrs[k] = String(v); }
   removeAttribute(k) { delete this.attrs[k]; }
   addEventListener(ev, fn) { (this.listeners[ev] ||= []).push(fn); }
+  dispatch(ev, arg) { for (const fn of this.listeners[ev] || []) fn(arg); }
   append(...kids) { this.children.push(...kids); }
   replaceChildren(...kids) { this.children = [...kids]; }
+  remove() {}
   querySelector() { return null; }
   getBoundingClientRect() { return { left: 20, top: 20, bottom: 40, right: 40 }; }
-  click() { for (const fn of this.listeners.click || []) fn(); }
+  click() { this.dispatch("click", { target: this }); }
   findAll(pred, out = []) {
     if (pred(this)) out.push(this);
     for (const c of this.children) if (c instanceof MockNode) c.findAll(pred, out);
@@ -425,6 +430,7 @@ class TextNode { constructor(d) { this.data = d; } }
 const tip_box = new MockNode("div");
 tip_box.attrs.id = "tip";
 tip_box.hidden = true;
+const doc_listeners = {};
 globalThis.Node = MockNode;
 globalThis.window = { innerWidth: 1200, innerHeight: 800, addEventListener() {} };
 globalThis.document = {
@@ -433,69 +439,93 @@ globalThis.document = {
   createTextNode: (d) => new TextNode(String(d)),
   querySelector: (sel) => (sel === "#tip" ? tip_box : null),
   querySelectorAll: () => [],
-  addEventListener() {},
+  addEventListener: (ev, fn) => { (doc_listeners[ev] ||= []).push(fn); },
 };
-const { score_badges, scores_page, flame_svg, dice_svg, diceIcon, flameIcon } = await import("./scores.js");
+const { create_score_button, create_score_modal, score_badges, flame_svg, dice_svg, diceIcon, flameIcon } = await import("./scores.js");
 const { tip_button, hide } = await import("./tooltip.js");
-const flame = flame_svg(16);
-const dice = dice_svg(16);
-assert.equal(flame.ns, "http://www.w3.org/2000/svg");
-assert.equal(dice.ns, "http://www.w3.org/2000/svg");
-assert.equal(flame.attrs.viewBox, "0 0 24 24");
-assert.equal(dice.attrs.viewBox, "0 0 24 24");
-assert.ok(flame.children.length >= 3);
-assert.ok(dice.children.length >= 10);
+
+const flame_a = flame_svg(16);
+const flame_b = flame_svg(16);
+const dice_a = dice_svg(16);
+const dice_b = dice_svg(16);
+assert.equal(flame_a.ns, "http://www.w3.org/2000/svg");
+assert.equal(dice_a.ns, "http://www.w3.org/2000/svg");
+assert.equal(flame_a.attrs.viewBox, "0 0 64 64");
+assert.equal(dice_a.attrs.viewBox, "0 0 64 64");
 assert.equal(diceIcon, dice_svg);
 assert.equal(flameIcon, flame_svg);
-
-const ent = {
-  total: 49,
-  tier: "Spicy",
-  categories: [
-    { id: "pool", label: "Pool & Checks", points: 20 },
-    { id: "keys", label: "Keys & Routing", points: 5 },
-    { id: "topology", label: "Topology & Logic", points: 0 },
-    { id: "gating", label: "Gating & Loadout", points: 15 },
-    { id: "goals_info", label: "Goals & Scouting", points: 9 },
-  ],
-  factors: [{ id: "shuffle_chests", label: "Chest shuffle", category: "pool", points: 13, tenths: 130 }],
-  unsupported: [],
-};
-let opened = 0;
-const zero_badges = score_badges({ total: 0, tier: "Vanilla", lines: [] }, ent, () => opened++);
-assert.equal(zero_badges.children[0].hidden, false);
-assert.equal(zero_badges.children[1].hidden, true);
-assert.ok(zero_badges.children[0].text().includes("Entropy 49"));
-zero_badges.children[0].click();
-assert.equal(opened, 1);
-
-const active_heat = { total: 12, tier: "Mild", lines: [{ id: "damage_taken", label: "Damage Link takes", points: 12 }, { id: "enemy_health", label: "Enemy health", points: -2 }] };
-const active_badges = score_badges(active_heat, ent, () => opened++);
-assert.equal(active_badges.children[1].hidden, false);
-assert.ok(active_badges.children[1].text().includes("Heat 12"));
-active_badges.children[1].click();
-assert.equal(opened, 2);
-
-let backed = 0;
-const page = scores_page(active_heat, ent, () => backed++);
-const all_text = page.text();
-assert.ok(all_text.includes("Back to settings"));
-assert.ok(all_text.includes("Chest shuffle"));
-assert.ok(all_text.includes("Damage Link takes"));
-assert.ok(all_text.includes("+13"));
-assert.ok(all_text.includes("-2"));
-for (const word of ["0\u2013100", "Default", "Mild", "Standard", "Spicy", "Chaos", "Maximum", "Vanilla", "Brutal", "Nightmare", "Inferno"]) {
-  assert.ok(all_text.includes(word), `missing ${word}`);
-}
-page.children[0].children[1].click();
-assert.equal(backed, 1);
-
-const zero_page = scores_page({ total: 0, tier: "Vanilla", lines: [] }, ent, () => {});
-assert.ok(zero_page.text().includes("Heat is 0 (Vanilla)"));
+const grad_ids = (svg) => svg.findAll((n) => n.tag === "linearGradient" || n.tag === "radialGradient").map((n) => n.attrs.id);
+assert.equal(grad_ids(dice_a).length, 4);
+assert.equal(grad_ids(flame_a).length, 2);
+assert.notDeepEqual(grad_ids(dice_a), grad_ids(dice_b));
+assert.notDeepEqual(grad_ids(flame_a), grad_ids(flame_b));
 
 function cls_of(n) {
   return `${n.className || ""} ${n.attrs.class || ""}`;
 }
+
+let opened = 0;
+const top_btn = create_score_button(() => opened++);
+assert.equal(top_btn.el.attrs.title, "Heat / Entropy");
+assert.ok(cls_of(top_btn.el).includes("score-btn"));
+assert.ok(!top_btn.el.text().includes("|"));
+top_btn.update({ total: 0, tier: "Vanilla" }, { total: 0, tier: "Default" }, { silent: true });
+assert.equal(top_btn.el.text(), "00");
+top_btn.update({ total: 17, tier: "Spicy" }, { total: 3, tier: "Mild" }, { immediate: true });
+const bubbles_up = top_btn.el.findAll((n) => cls_of(n).includes("delta-bubble"));
+assert.equal(bubbles_up.length, 2);
+assert.equal(bubbles_up[0].text(), "+3");
+assert.ok(cls_of(bubbles_up[0]).includes("ent-up"));
+assert.equal(bubbles_up[1].text(), "+17");
+assert.ok(cls_of(bubbles_up[1]).includes("heat-up"));
+top_btn.update({ total: 12, tier: "Mild" }, { total: 3, tier: "Mild" }, { immediate: true });
+const bubbles_down = top_btn.el.findAll((n) => cls_of(n).includes("heat-down"));
+assert.equal(bubbles_down.length, 1);
+assert.equal(bubbles_down[0].text(), "-5");
+top_btn.el.click();
+assert.equal(opened, 1);
+
+const seed_btn = score_badges({ total: 0, tier: "Vanilla" }, { total: 49, tier: "Spicy" }, () => opened++);
+assert.equal(seed_btn.attrs.title, "Heat / Entropy");
+assert.equal(seed_btn.text(), "490");
+seed_btn.click();
+assert.equal(opened, 2);
+
+let show_hud = false;
+let modal_open_state = false;
+const modal = create_score_modal({
+  get_show_in_game: () => show_hud,
+  set_show_in_game: (v) => { show_hud = v; },
+  on_toggle: (on) => { modal_open_state = on; },
+});
+assert.equal(modal.el.hidden, true);
+modal.open({ total: 17, tier: "Spicy" }, { total: 3, tier: "Mild" });
+assert.equal(modal.el.hidden, false);
+assert.equal(modal_open_state, true);
+const modal_text = modal.el.text();
+assert.ok(modal_text.includes("Entropy and Heat"));
+assert.ok(modal_text.includes("Entropy increases the more you randomise. Make things harder to turn up the heat. Try beat your previous best!"));
+assert.ok(modal_text.includes("Change settings to increase (or decrease) your Heat and Entropy scores."));
+assert.ok(modal_text.includes("Show my score in-game"));
+assert.ok(modal_text.includes("You can adjust in-game visibility with the game's view mode settings."));
+assert.ok(modal_text.includes("Also shows death-count on death, and after final credits roll."));
+assert.ok(modal_text.includes("Mild"));
+assert.ok(modal_text.includes("Spicy"));
+assert.ok(!modal_text.includes("Inferno"));
+const fills = modal.el.findAll((n) => cls_of(n).includes("thermo-fill"));
+assert.equal(fills.length, 2);
+assert.equal(fills[0].style.width, "3%");
+assert.equal(fills[1].style.width, "17%");
+assert.equal(modal.checkbox.checked, false);
+modal.checkbox.checked = true;
+modal.checkbox.dispatch("change");
+assert.equal(show_hud, true);
+modal.el.dispatch("click", { target: modal.el });
+assert.equal(modal.el.hidden, true);
+assert.equal(modal_open_state, false);
+modal.open({ total: 17, tier: "Spicy" }, { total: 3, tier: "Mild" });
+for (const fn of doc_listeners.keydown || []) fn({ key: "Escape" });
+assert.equal(modal.el.hidden, true);
 
 function open_tip(label, badge) {
   hide();
@@ -516,9 +546,7 @@ const neg_toggle_pills = open_tip("Easier toggle", {
   entropy_min: -2, entropy_max: 0, heat_min: 0, heat_max: 0,
   is_slider: false, is_toggle: true, active_entropy: -2, active_heat: 0,
 });
-assert.equal(neg_toggle_pills.length, 1);
-assert.ok(cls_of(neg_toggle_pills[0]).includes("tip-score-entropy"));
-assert.equal(neg_toggle_pills[0].text(), "-2");
+assert.equal(neg_toggle_pills.length, 0);
 
 const slider_pills = open_tip("Enemy health", {
   entropy_min: 0, entropy_max: 0, heat_min: -10, heat_max: 10,
@@ -526,7 +554,7 @@ const slider_pills = open_tip("Enemy health", {
 });
 assert.equal(slider_pills.length, 1);
 assert.ok(cls_of(slider_pills[0]).includes("tip-score-heat"));
-assert.equal(slider_pills[0].text(), "-10 \u2013 +10");
+assert.equal(slider_pills[0].text(), "+10");
 
 const choice_pills = open_tip("Bridge", {
   entropy_min: -2, entropy_max: 6, heat_min: 0, heat_max: 0,
@@ -534,22 +562,7 @@ const choice_pills = open_tip("Bridge", {
 });
 assert.equal(choice_pills.length, 1);
 assert.ok(cls_of(choice_pills[0]).includes("tip-score-entropy"));
-assert.equal(choice_pills[0].text(), "-2 \u2013 +6");
-
-const single_choice_pills = open_tip("Single delta", {
-  entropy_min: 3, entropy_max: 3, heat_min: 0, heat_max: 0,
-  is_slider: false, is_toggle: false, is_list: false, active_entropy: 0, active_heat: 0,
-});
-assert.equal(single_choice_pills.length, 1);
-assert.equal(single_choice_pills[0].text(), "+3");
-
-const list_pills = open_tip("Starting items", {
-  entropy_min: -1, entropy_max: -1, heat_min: 0, heat_max: 0,
-  is_slider: false, is_toggle: false, is_list: true, active_entropy: 0, active_heat: 0,
-});
-assert.equal(list_pills.length, 1);
-assert.ok(cls_of(list_pills[0]).includes("tip-score-entropy"));
-assert.equal(list_pills[0].text(), "-1 / item");
+assert.equal(choice_pills[0].text(), "+6");
 
 const dual_pills = open_tip("Ice traps", {
   entropy_min: 0, entropy_max: 4, heat_min: -1, heat_max: 8,
@@ -557,9 +570,9 @@ const dual_pills = open_tip("Ice traps", {
 });
 assert.equal(dual_pills.length, 2);
 assert.ok(cls_of(dual_pills[0]).includes("tip-score-entropy"));
-assert.equal(dual_pills[0].text(), "0 \u2013 +4");
+assert.equal(dual_pills[0].text(), "+4");
 assert.ok(cls_of(dual_pills[1]).includes("tip-score-heat"));
-assert.equal(dual_pills[1].text(), "-1 \u2013 +8");
+assert.equal(dual_pills[1].text(), "+8");
 
 const zero_pills = open_tip("Cosmetic", {
   entropy_min: 0, entropy_max: 0, heat_min: 0, heat_max: 0,

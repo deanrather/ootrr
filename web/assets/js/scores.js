@@ -1,6 +1,7 @@
 import { h } from "./dom.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
+let svg_uid = 0;
 
 function svg_el(tag, attrs, ...kids) {
   const el = document.createElementNS(SVG_NS, tag);
@@ -17,400 +18,464 @@ function svg_el(tag, attrs, ...kids) {
   return el;
 }
 
-export function flame_svg(size = 16) {
-  return svg_el(
-    "svg",
-    {
-      viewBox: "0 0 24 24",
-      width: size,
-      height: size,
-      class: "score-icon score-icon-flame",
-      "aria-hidden": "true",
-    },
-    svg_el("path", {
-      d: "M11.6 21.4C5.6 21.4 3.4 16.4 4.4 11.8C5 9 6.8 7.4 8.8 6.7C7.6 9 7.7 11.4 8.9 13.4C9.6 9.4 12 6.8 13.6 4.5C14.3 3.5 14.5 2.7 14.4 2.3C17.4 5.2 17.2 9.2 15.1 12C14.2 13.1 13.8 13.8 13.5 14.5C15.9 13.3 18 11.4 19.1 8.9C20.6 13.8 18.3 21.4 11.6 21.4Z",
-      fill: "#f5efe2",
-    }),
-    svg_el("path", {
-      d: "M11.6 20.6C7 20.6 5.2 17.2 5.4 13.8C6.3 17 9 18.4 12.2 18.2C15.4 18 17.6 15.5 18.6 11.2C19.6 15.2 17.4 20.6 11.6 20.6Z",
-      fill: "#d7ccb4",
-    }),
-    svg_el("path", {
-      d: "M11.6 21.4C5.6 21.4 3.4 16.4 4.4 11.8C5 9 6.8 7.4 8.8 6.7C7.6 9 7.7 11.4 8.9 13.4C9.6 9.4 12 6.8 13.6 4.5C14.3 3.5 14.5 2.7 14.4 2.3C17.4 5.2 17.2 9.2 15.1 12C14.2 13.1 13.8 13.8 13.5 14.5C15.9 13.3 18 11.4 19.1 8.9C20.6 13.8 18.3 21.4 11.6 21.4Z",
-      fill: "none",
-      stroke: "#4d4236",
-      "stroke-width": "1.25",
-      "stroke-linejoin": "round",
-    }),
-  );
-}
-
 export function dice_svg(size = 16) {
+  const uid = ++svg_uid;
+  const g_top = `d1-top-${uid}`;
+  const g_left = `d1-left-${uid}`;
+  const g_right = `d1-right-${uid}`;
+  const g_red = `d1-red-${uid}`;
   return svg_el(
     "svg",
     {
-      viewBox: "0 0 24 24",
+      viewBox: "0 0 64 64",
       width: size,
       height: size,
       class: "score-icon score-icon-dice",
       "aria-hidden": "true",
     },
-    svg_el("path", { d: "M12 2.4L20.4 7L12 11.6L3.6 7Z", fill: "#f7f5fc" }),
-    svg_el("path", { d: "M3.6 7L12 11.6V21.4L3.6 16.6Z", fill: "#c8c2dc" }),
-    svg_el("path", { d: "M20.4 7L12 11.6V21.4L20.4 16.6Z", fill: "#e4dff1" }),
+    svg_el(
+      "defs",
+      null,
+      svg_el(
+        "linearGradient",
+        { id: g_top, x1: "0.2", y1: "0.1", x2: "0.85", y2: "0.9" },
+        svg_el("stop", { offset: "0%", "stop-color": "#ffffff" }),
+        svg_el("stop", { offset: "55%", "stop-color": "#f2eff9" }),
+        svg_el("stop", { offset: "100%", "stop-color": "#dfd9ec" }),
+      ),
+      svg_el(
+        "linearGradient",
+        { id: g_left, x1: "0", y1: "0", x2: "1", y2: "1" },
+        svg_el("stop", { offset: "0%", "stop-color": "#cdc5dc" }),
+        svg_el("stop", { offset: "100%", "stop-color": "#a59bb9" }),
+      ),
+      svg_el(
+        "linearGradient",
+        { id: g_right, x1: "0", y1: "0", x2: "1", y2: "1" },
+        svg_el("stop", { offset: "0%", "stop-color": "#f6f3fb" }),
+        svg_el("stop", { offset: "100%", "stop-color": "#d2cae2" }),
+      ),
+      svg_el(
+        "radialGradient",
+        { id: g_red, cx: "0.38", cy: "0.32", r: "0.7" },
+        svg_el("stop", { offset: "0%", "stop-color": "#ff6b81" }),
+        svg_el("stop", { offset: "55%", "stop-color": "#e83b56" }),
+        svg_el("stop", { offset: "100%", "stop-color": "#b81d38" }),
+      ),
+    ),
     svg_el("path", {
-      d: "M3.6 7L12 11.6L20.4 7M12 11.6V21.4",
-      fill: "none",
-      stroke: "#9e96b8",
-      "stroke-width": "0.85",
-      "stroke-linejoin": "round",
+      d: "M32 6 C34.4 6 36.2 6.7 37.8 7.7 L53.4 16.6 C55.6 17.9 56.8 19.8 56.8 22.3 L56.8 41.7 C56.8 44.2 55.6 46.1 53.4 47.4 L37.8 56.3 C35.6 57.6 34.4 58 32 58 C29.6 58 28.4 57.6 26.2 56.3 L10.6 47.4 C8.4 46.1 7.2 44.2 7.2 41.7 L7.2 22.3 C7.2 19.8 8.4 17.9 10.6 16.6 L26.2 7.7 C27.8 6.7 29.6 6 32 6 Z",
+      fill: "#b4aac8",
     }),
     svg_el("path", {
-      d: "M12 2.4L20.4 7V16.6L12 21.4L3.6 16.6V7Z",
-      fill: "none",
-      stroke: "#4d4660",
-      "stroke-width": "1.2",
-      "stroke-linejoin": "round",
+      d: "M32 7.2 C33.8 7.2 35.3 7.7 36.8 8.6 L52.6 17.7 C54.1 18.6 54.4 19.9 53.1 20.8 L35.2 31.1 C33.3 32.2 30.7 32.2 28.8 31.1 L10.9 20.8 C9.6 19.9 9.9 18.6 11.4 17.7 L27.2 8.6 C28.7 7.7 30.2 7.2 32 7.2 Z",
+      fill: `url(#${g_top})`,
     }),
-    svg_el("ellipse", { cx: "12", cy: "7", rx: "1.65", ry: "1.05", fill: "#3b2d52" }),
-    svg_el("ellipse", { cx: "6.3", cy: "11.5", rx: "1.0", ry: "1.35", transform: "rotate(-24 6.3 11.5)", fill: "#2c253b" }),
-    svg_el("ellipse", { cx: "9.4", cy: "16.5", rx: "1.0", ry: "1.35", transform: "rotate(-24 9.4 16.5)", fill: "#2c253b" }),
-    svg_el("ellipse", { cx: "18.0", cy: "11.3", rx: "1.0", ry: "1.35", transform: "rotate(24 18.0 11.3)", fill: "#2c253b" }),
-    svg_el("ellipse", { cx: "16.1", cy: "14.2", rx: "1.0", ry: "1.35", transform: "rotate(24 16.1 14.2)", fill: "#2c253b" }),
-    svg_el("ellipse", { cx: "14.2", cy: "17.1", rx: "1.0", ry: "1.35", transform: "rotate(24 14.2 17.1)", fill: "#2c253b" }),
+    svg_el("path", {
+      d: "M9.6 21.6 C10.4 21.1 11.5 21.3 12.6 22.0 L29.4 31.7 C30.8 32.5 31.4 33.7 31.4 35.4 L31.4 54.4 C31.4 56.0 30.3 56.7 28.8 55.8 L11.4 45.8 C9.5 44.7 8.6 43.1 8.6 40.9 L8.6 23.6 C8.6 22.5 9.0 21.9 9.6 21.6 Z",
+      fill: `url(#${g_left})`,
+    }),
+    svg_el("path", {
+      d: "M54.4 21.6 C53.6 21.1 52.5 21.3 51.4 22.0 L34.6 31.7 C33.2 32.5 32.6 33.7 32.6 35.4 L32.6 54.4 C32.6 56.0 33.7 56.7 35.2 55.8 L52.6 45.8 C54.5 44.7 55.4 43.1 55.4 40.9 L55.4 23.6 C55.4 22.5 55.0 21.9 54.4 21.6 Z",
+      fill: `url(#${g_right})`,
+    }),
+    svg_el("ellipse", { cx: "32", cy: "18.8", rx: "5.3", ry: "3.3", fill: `url(#${g_red})` }),
+    svg_el("ellipse", { cx: "15.2", cy: "31.5", rx: "2.7", ry: "4.1", transform: "rotate(-12 15.2 31.5)", fill: "#4c3d6e" }),
+    svg_el("ellipse", { cx: "24.6", cy: "46.2", rx: "2.7", ry: "4.1", transform: "rotate(-12 24.6 46.2)", fill: "#4c3d6e" }),
+    svg_el("ellipse", { cx: "49.5", cy: "31.2", rx: "2.6", ry: "4.0", transform: "rotate(12 49.5 31.2)", fill: "#4c3d6e" }),
+    svg_el("ellipse", { cx: "44.0", cy: "38.8", rx: "2.6", ry: "4.0", transform: "rotate(12 44.0 38.8)", fill: "#4c3d6e" }),
+    svg_el("ellipse", { cx: "38.5", cy: "46.4", rx: "2.6", ry: "4.0", transform: "rotate(12 38.5 46.4)", fill: "#4c3d6e" }),
+  );
+}
+
+export function flame_svg(size = 16) {
+  const uid = ++svg_uid;
+  const g_out = `f10-out-${uid}`;
+  const g_core = `f10-core-${uid}`;
+  return svg_el(
+    "svg",
+    {
+      viewBox: "0 0 64 64",
+      width: size,
+      height: size,
+      class: "score-icon score-icon-flame",
+      "aria-hidden": "true",
+    },
+    svg_el(
+      "defs",
+      null,
+      svg_el(
+        "linearGradient",
+        { id: g_out, x1: "0.5", y1: "0", x2: "0.5", y2: "1" },
+        svg_el("stop", { offset: "0%", "stop-color": "#ff511f" }),
+        svg_el("stop", { offset: "100%", "stop-color": "#c9250e" }),
+      ),
+      svg_el(
+        "radialGradient",
+        { id: g_core, cx: "0.5", cy: "0.68", r: "0.52" },
+        svg_el("stop", { offset: "0%", "stop-color": "#fff475" }),
+        svg_el("stop", { offset: "55%", "stop-color": "#ffbb24" }),
+        svg_el("stop", { offset: "100%", "stop-color": "#ff6e14" }),
+      ),
+    ),
+    svg_el("path", {
+      d: "M32 5 C36.5 14.5 43.5 22.0 45.2 30.0 C47.6 27.6 49.2 24.4 50.0 21.5 C53.4 28.4 54.0 37.8 50.2 46.2 C46.4 54.4 39.8 58.4 32 58.4 C24.2 58.4 17.6 54.4 13.8 46.2 C10.0 37.8 10.6 28.4 14.0 21.5 C14.8 24.4 16.4 27.6 18.8 30.0 C20.5 22.0 27.5 14.5 32 5 Z",
+      fill: `url(#${g_out})`,
+    }),
+    svg_el("path", {
+      d: "M32 19.5 C36.2 27.2 42.8 34.2 42.4 43.4 C42.0 51.0 37.6 55.8 32 55.8 C26.4 55.8 22.0 51.0 21.6 43.4 C21.2 34.2 27.8 27.2 32 19.5 Z",
+      fill: `url(#${g_core})`,
+    }),
   );
 }
 
 export const diceIcon = dice_svg;
 export const flameIcon = flame_svg;
 
-function format_signed(n) {
-  const v = Number(n) || 0;
-  return v > 0 ? `+${v}` : String(v);
+function clamp_score(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(0, Math.min(100, Math.round(n)));
 }
 
-function format_tenths(tenths) {
-  const n = Number(tenths) || 0;
-  const sign = n > 0 ? "+" : n < 0 ? "-" : "";
-  const abs = Math.abs(n);
-  const whole = Math.floor(abs / 10);
-  const frac = abs % 10;
-  return frac === 0 ? `${sign}${whole}` : `${sign}${whole}.${frac}`;
+function entropy_total(entropy) {
+  return entropy && typeof entropy.total === "number" ? clamp_score(entropy.total) : 0;
 }
 
-function badge_text(badge, kind) {
-  if (!badge) return "";
-  if (badge.is_toggle) {
-    const v = Number(kind === "entropy" ? badge.active_entropy : badge.active_heat) || 0;
-    return v === 0 ? "" : format_signed(v);
-  }
-  const lo = Number(kind === "entropy" ? badge.entropy_min : badge.heat_min) || 0;
-  const hi = Number(kind === "entropy" ? badge.entropy_max : badge.heat_max) || 0;
-  if (lo === 0 && hi === 0) return "";
-  if (badge.is_list) {
-    const v = lo !== 0 ? lo : hi;
-    return `${format_signed(v)} / item`;
-  }
-  if (lo === hi) return format_signed(lo);
-  return `${format_signed(lo)} \u2013 ${format_signed(hi)}`;
+function heat_total(heat) {
+  return heat && typeof heat.total === "number" ? clamp_score(heat.total) : 0;
+}
+
+function entropy_tier(entropy) {
+  if (entropy && entropy.tier) return String(entropy.tier);
+  const v = entropy_total(entropy);
+  if (v <= 0) return "Default";
+  if (v <= 15) return "Mild";
+  if (v <= 35) return "Standard";
+  if (v <= 55) return "Spicy";
+  if (v <= 79) return "Chaos";
+  return "Maximum";
+}
+
+function heat_tier(heat) {
+  if (heat && heat.tier) return String(heat.tier);
+  const v = heat_total(heat);
+  if (v <= 0) return "Vanilla";
+  if (v <= 15) return "Mild";
+  if (v <= 35) return "Spicy";
+  if (v <= 55) return "Brutal";
+  if (v <= 79) return "Nightmare";
+  return "Inferno";
+}
+
+function badge_upper(badge, kind) {
+  if (!badge) return 0;
+  const raw = badge.is_toggle
+    ? kind === "entropy"
+      ? badge.active_entropy
+      : badge.active_heat
+    : kind === "entropy"
+      ? badge.entropy_max
+      : badge.heat_max;
+  const v = Number(raw) || 0;
+  return v > 0 ? v : 0;
 }
 
 export function score_tip_badges(badge) {
-  const ent = badge_text(badge, "entropy");
-  const heat = badge_text(badge, "heat");
+  const ent = badge_upper(badge, "entropy");
+  const heat = badge_upper(badge, "heat");
   if (!ent && !heat) return null;
   const pills = [];
-  if (ent) {
+  if (ent > 0) {
     pills.push(
       h(
         "span",
-        { class: "tip-score-pill tip-score-entropy", title: `Entropy impact: ${ent}` },
-        dice_svg(12),
-        h("span", null, ent),
+        { class: "tip-score-pill tip-score-entropy", title: `Entropy: +${ent}` },
+        dice_svg(13),
+        h("span", null, `+${ent}`),
       ),
     );
   }
-  if (heat) {
+  if (heat > 0) {
     pills.push(
       h(
         "span",
-        { class: "tip-score-pill tip-score-heat", title: `Heat impact: ${heat}` },
-        flame_svg(12),
-        h("span", null, heat),
+        { class: "tip-score-pill tip-score-heat", title: `Heat: +${heat}` },
+        flame_svg(13),
+        h("span", null, `+${heat}`),
       ),
     );
   }
   return h("div", { class: "tip-scores" }, pills);
 }
 
-export function score_badges(heat, entropy, on_open) {
-  const ent_total = entropy && typeof entropy.total === "number" ? entropy.total : 0;
-  const ent_tier = entropy && entropy.tier ? ` (${entropy.tier})` : "";
-  const heat_total = heat && typeof heat.total === "number" ? heat.total : 0;
-  const heat_tier = heat && heat.tier ? ` (${heat.tier})` : "";
-  const heat_hidden = !heat || heat.total === 0;
-  const open = () => {
-    if (typeof on_open === "function") on_open();
+export function create_score_button(on_open) {
+  const ent_num = h("span", { class: "sb-num" }, "0");
+  const heat_num = h("span", { class: "sb-num" }, "0");
+  const ent_pair = h("span", { class: "sb-pair sb-ent" }, dice_svg(15), ent_num);
+  const heat_pair = h("span", { class: "sb-pair sb-heat" }, flame_svg(15), heat_num);
+  const btn = h(
+    "button",
+    {
+      type: "button",
+      id: "score-top-btn",
+      class: "btn score-btn",
+      title: "Heat / Entropy",
+      "aria-label": "Heat / Entropy",
+      onclick: () => {
+        if (typeof on_open === "function") on_open();
+      },
+    },
+    ent_pair,
+    heat_pair,
+  );
+
+  let prev_ent = null;
+  let prev_heat = null;
+  const bubble_state = {
+    ent: { acc: 0, timer: null, host: ent_pair },
+    heat: { acc: 0, timer: null, host: heat_pair },
   };
 
-  const ent_btn = h(
-    "button",
-    {
-      type: "button",
-      class: "btn small score-badge score-entropy",
-      title: `Entropy ${ent_total}${ent_tier}. View score breakdown.`,
-      onclick: open,
-    },
-    dice_svg(14),
-    h("span", null, `Entropy ${ent_total}`),
-  );
+  function spawn_bubble(kind, delta) {
+    if (!delta) return;
+    const host = bubble_state[kind].host;
+    const dir = delta > 0 ? "up" : "down";
+    const el = h(
+      "span",
+      { class: `delta-bubble ${kind}-${dir}`, "aria-hidden": "true" },
+      delta > 0 ? `+${delta}` : String(delta),
+    );
+    host.append(el);
+    let gone = false;
+    const cleanup = () => {
+      if (gone) return;
+      gone = true;
+      if (typeof el.remove === "function") el.remove();
+    };
+    el.addEventListener("animationend", cleanup);
+    setTimeout(cleanup, 1100);
+  }
 
-  const heat_btn = h(
-    "button",
-    {
-      type: "button",
-      class: "btn small score-badge score-heat",
-      hidden: heat_hidden,
-      title: `Heat ${heat_total}${heat_tier}. View score breakdown.`,
-      onclick: open,
-    },
-    flame_svg(14),
-    h("span", null, `Heat ${heat_total}`),
-  );
+  function queue_bubble(kind, delta, immediate) {
+    if (!delta) return;
+    const st = bubble_state[kind];
+    if (immediate) {
+      if (st.timer) {
+        clearTimeout(st.timer);
+        st.timer = null;
+      }
+      const total = st.acc + delta;
+      st.acc = 0;
+      spawn_bubble(kind, total);
+      return;
+    }
+    st.acc += delta;
+    if (!st.timer) {
+      st.timer = setTimeout(() => {
+        const total = st.acc;
+        st.acc = 0;
+        st.timer = null;
+        spawn_bubble(kind, total);
+      }, 130);
+    }
+  }
 
-  return h("div", { class: "score-badges row gap-s" }, ent_btn, heat_btn);
+  return {
+    el: btn,
+    update(heat, entropy, opts = {}) {
+      const has_data = Boolean(heat || entropy);
+      const ent = entropy_total(entropy);
+      const ht = heat_total(heat);
+      const immediate = opts.immediate !== false;
+      const silent = Boolean(opts.silent);
+      if (!silent && has_data) {
+        if (prev_ent !== null && ent !== prev_ent) queue_bubble("ent", ent - prev_ent, immediate);
+        if (prev_heat !== null && ht !== prev_heat) queue_bubble("heat", ht - prev_heat, immediate);
+      }
+      if (has_data) {
+        prev_ent = ent;
+        prev_heat = ht;
+      }
+      ent_num.textContent = String(ent);
+      heat_num.textContent = String(ht);
+    },
+    set_open(open) {
+      btn.classList.toggle("active-open", Boolean(open));
+    },
+  };
 }
 
-function entropy_card(entropy) {
-  const total = entropy && typeof entropy.total === "number" ? entropy.total : 0;
-  const tier = (entropy && entropy.tier) || "Default";
-  const categories = Array.isArray(entropy && entropy.categories) ? entropy.categories : [];
-  const factors = Array.isArray(entropy && entropy.factors) ? entropy.factors : [];
-  const cat_labels = new Map(categories.map((c) => [c.id, c.label]));
+export function score_badges(heat, entropy, on_open) {
+  const ent = entropy_total(entropy);
+  const ht = heat_total(heat);
+  return h(
+    "button",
+    {
+      type: "button",
+      class: "btn score-btn",
+      title: "Heat / Entropy",
+      "aria-label": "Heat / Entropy",
+      onclick: () => {
+        if (typeof on_open === "function") on_open();
+      },
+    },
+    h("span", { class: "sb-pair sb-ent" }, dice_svg(15), h("span", { class: "sb-num" }, String(ent))),
+    h("span", { class: "sb-pair sb-heat" }, flame_svg(15), h("span", { class: "sb-num" }, String(ht))),
+  );
+}
 
-  const cat_list = categories.length
-    ? h(
-        "dl",
-        { class: "kv score-cats" },
-        categories.map((c) => [
-          h("dt", null, c.label),
-          h("dd", { class: "mono" }, String(c.points)),
-        ]),
-      )
-    : h("p", { class: "muted small" }, "No category summary available yet.");
+let active_modal = null;
 
-  const factor_block = factors.length
-    ? h(
+export function open_score_modal(heat, entropy) {
+  if (active_modal) active_modal.open(heat, entropy);
+}
+
+export function create_score_modal(opts = {}) {
+  const show_check = h("input", { type: "checkbox", id: "iw-show-in-game" });
+  show_check.addEventListener("change", () => {
+    if (typeof opts.set_show_in_game === "function") opts.set_show_in_game(Boolean(show_check.checked));
+  });
+
+  const ent_tier_el = h("span", { class: "tier-badge ent" }, "Default");
+  const ent_num_el = h("span", { class: "thermo-num" }, "0");
+  const ent_fill_el = h("div", { class: "thermo-fill ent" });
+
+  const heat_tier_el = h("span", { class: "tier-badge heat" }, "Vanilla");
+  const heat_num_el = h("span", { class: "thermo-num" }, "0");
+  const heat_fill_el = h("div", { class: "thermo-fill heat" });
+
+  const close_btn = h(
+    "button",
+    { type: "button", class: "iw-close", "aria-label": "Close" },
+    "\u00d7",
+  );
+
+  const toggle_box = h(
+    "div",
+    { class: "iw-toggle-box" },
+    h(
+      "label",
+      { class: "iw-check-row", for: "iw-show-in-game" },
+      show_check,
+      h("span", null, "Show my score in-game"),
+    ),
+    h("p", { class: "iw-sub" }, "You can adjust in-game visibility with the game's view mode settings."),
+  );
+
+  const ent_card = h(
+    "div",
+    { class: "thermo-card" },
+    h(
+      "div",
+      { class: "thermo-top" },
+      h("span", { class: "thermo-name" }, dice_svg(18), h("span", null, "Entropy")),
+      h("span", { class: "thermo-tier" }, ent_tier_el, ent_num_el),
+    ),
+    h(
+      "div",
+      { class: "thermo-wrap" },
+      h("div", { class: "thermo-bulb ent" }),
+      h("div", { class: "thermo-tube" }, ent_fill_el, h("div", { class: "thermo-ticks" })),
+    ),
+    h("div", { class: "thermo-ends" }, h("span", null, "0"), h("span", null, "100")),
+  );
+
+  const heat_card = h(
+    "div",
+    { class: "thermo-card" },
+    h(
+      "div",
+      { class: "thermo-top" },
+      h("span", { class: "thermo-name" }, flame_svg(18), h("span", null, "Heat")),
+      h("span", { class: "thermo-tier" }, heat_tier_el, heat_num_el),
+    ),
+    h(
+      "div",
+      { class: "thermo-wrap" },
+      h("div", { class: "thermo-bulb heat" }),
+      h("div", { class: "thermo-tube" }, heat_fill_el, h("div", { class: "thermo-ticks" })),
+    ),
+    h("div", { class: "thermo-ends" }, h("span", null, "0"), h("span", null, "100")),
+  );
+
+  const dialog = h(
+    "div",
+    { class: "info-win", role: "dialog", "aria-modal": "true", "aria-labelledby": "iw-title" },
+    h(
+      "div",
+      { class: "iw-head" },
+      h(
         "div",
-        { class: "table-wrap" },
+        null,
+        h("h2", { id: "iw-title" }, "Entropy and Heat"),
         h(
-          "table",
-          { class: "score-table" },
-          h(
-            "thead",
-            null,
-            h(
-              "tr",
-              null,
-              h("th", null, "Setting"),
-              h("th", null, "Area"),
-              h("th", null, "Entropy"),
-            ),
-          ),
-          h(
-            "tbody",
-            null,
-            factors.map((f) =>
-              h(
-                "tr",
-                { "data-factor": f.id },
-                h("td", null, f.label),
-                h("td", { class: "muted" }, cat_labels.get(f.category) || f.category),
-                h("td", { class: "mono" }, typeof f.points === "number" ? format_signed(f.points) : format_tenths(f.tenths)),
-              ),
-            ),
-          ),
-        ),
-      )
-    : h("p", { class: "muted small" }, "No active shuffle factors are raising or lowering Entropy right now.");
-
-  return h(
-    "section",
-    { class: "card stack score-card score-card-entropy" },
-    h(
-      "div",
-      { class: "row between" },
-      h("h3", { class: "row gap-s" }, dice_svg(18), h("span", null, "Entropy")),
-      h("span", { class: "badge mono" }, `${total} · ${tier}`),
-    ),
-    h("p", { class: "muted small" }, "Measures how scrambled the world, item pool, routing, logic, and goals are."),
-    cat_list,
-    h("h4", null, "Active factors"),
-    factor_block,
-  );
-}
-
-function heat_card(heat) {
-  const total = heat && typeof heat.total === "number" ? heat.total : 0;
-  const tier = (heat && heat.tier) || "Vanilla";
-  const lines = Array.isArray(heat && heat.lines) ? heat.lines : [];
-
-  const body =
-    !lines.length
-      ? h(
           "p",
-          { class: "notice info" },
-          "Heat is 0 (Vanilla). No combat or survival modifiers are active, and the Heat badge stays hidden in-game when Heat is 0.",
-        )
-      : h(
-          "div",
-          { class: "table-wrap" },
-          h(
-            "table",
-            { class: "score-table" },
-            h(
-              "thead",
-              null,
-              h("tr", null, h("th", null, "Modifier"), h("th", null, "Heat")),
-            ),
-            h(
-              "tbody",
-              null,
-              lines.map((l) =>
-                h(
-                  "tr",
-                  { "data-modifier": l.id },
-                  h("td", null, l.label),
-                  h("td", { class: "mono" }, format_signed(l.points)),
-                ),
-              ),
-            ),
-          ),
-        );
-
-  return h(
-    "section",
-    { class: "card stack score-card score-card-heat" },
-    h(
-      "div",
-      { class: "row between" },
-      h("h3", { class: "row gap-s" }, flame_svg(18), h("span", null, "Heat")),
-      h("span", { class: "badge mono" }, `${total} · ${tier}`),
-    ),
-    h("p", { class: "muted small" }, "Measures combat and survival pressure from enemy buffs, incoming damage, traps, and restrictions."),
-    body,
-  );
-}
-
-const ENTROPY_TIERS = [
-  ["0", "Default"],
-  ["1\u201315", "Mild"],
-  ["16\u201335", "Standard"],
-  ["36\u201355", "Spicy"],
-  ["56\u201379", "Chaos"],
-  ["80\u2013100", "Maximum"],
-];
-
-const HEAT_TIERS = [
-  ["0", "Vanilla"],
-  ["1\u201315", "Mild"],
-  ["16\u201335", "Spicy"],
-  ["36\u201355", "Brutal"],
-  ["56\u201379", "Nightmare"],
-  ["80\u2013100", "Inferno"],
-];
-
-function tier_table(title, icon, rows) {
-  return h(
-    "div",
-    { class: "score-tier-box stack" },
-    h("h4", { class: "row gap-s" }, icon, h("span", null, title)),
-    h(
-      "div",
-      { class: "table-wrap" },
-      h(
-        "table",
-        { class: "score-table" },
-        h("thead", null, h("tr", null, h("th", null, "Score"), h("th", null, "Tier"))),
-        h(
-          "tbody",
-          null,
-          rows.map(([range, name]) => h("tr", null, h("td", { class: "mono" }, range), h("td", null, name))),
+          { class: "iw-tagline" },
+          "Entropy increases the more you randomise. Make things harder to turn up the heat. Try beat your previous best!",
         ),
       ),
-    ),
-  );
-}
-
-function explainer_card() {
-  return h(
-    "section",
-    { class: "card stack score-explainer" },
-    h("h3", null, "How Entropy and Heat work"),
-    h(
-      "p",
-      null,
-      "OOTRR tracks two independent 0\u2013100 numbers so you can tell a tangled puzzle seed apart from a punishing combat run. The Default preset scores 0 Entropy and 0 Heat. Max Random / Max Difficult reaches 100 Entropy and 100 Heat.",
-    ),
-    h(
-      "dl",
-      { class: "kv" },
-      h("dt", null, "0\u2013100 scale"),
-      h(
-        "dd",
-        null,
-        "Each setting carries signed deltas relative to the Default preset. Easier or less-random choices carry negative deltas that offset positive ones, and final totals clamp to 0\u2013100.",
-      ),
-      h("dt", null, "Entropy"),
-      h(
-        "dd",
-        null,
-        "Measures how scrambled the world, item pool, routing, logic, and goals are across five areas: Pool & Checks, Keys & Routing, Topology & Logic, Gating & Loadout, and Goals & Scouting.",
-      ),
-      h("dt", null, "Heat"),
-      h(
-        "dd",
-        null,
-        "Measures combat and survival pressure from enemy health, damage, speed, extra spawns, incoming Link damage, ice traps, heart/ammo/bottle limits, and hazard toggles. When Heat is 0, the Heat badge stays hidden in-game.",
-      ),
-      h("dt", null, "Kept separate"),
-      h(
-        "dd",
-        null,
-        "World and item shuffle settings and combat difficulty settings are tallied separately. A heavily shuffled seed with normal combat has high Entropy and 0 Heat, while a vanilla-progression run with lethal enemies has low Entropy and high Heat.",
-      ),
+      close_btn,
     ),
     h(
       "div",
-      { class: "score-tiers" },
-      tier_table("Entropy tiers", dice_svg(14), ENTROPY_TIERS),
-      tier_table("Heat tiers", flame_svg(14), HEAT_TIERS),
+      { class: "iw-body" },
+      h("p", { class: "iw-how" }, "Change settings to increase (or decrease) your Heat and Entropy scores."),
+      toggle_box,
+      h("div", { class: "thermo-list" }, ent_card, heat_card),
     ),
+    h("div", { class: "iw-foot" }, "Also shows death-count on death, and after final credits roll."),
   );
-}
 
-export function scores_page(heat, entropy, on_back) {
-  return h(
-    "div",
-    { class: "scores-page stack" },
-    h(
-      "div",
-      { class: "row between" },
-      h("h2", null, "Entropy and Heat"),
-      h(
-        "button",
-        {
-          type: "button",
-          class: "btn",
-          onclick: () => {
-            if (typeof on_back === "function") on_back();
-          },
-        },
-        "Back to settings",
-      ),
-    ),
-    entropy_card(entropy),
-    heat_card(heat),
-    explainer_card(),
-  );
+  const backdrop = h("div", { class: "modal-backdrop", id: "score-modal", hidden: true }, dialog);
+
+  function sync_checkbox() {
+    if (typeof opts.get_show_in_game === "function") {
+      show_check.checked = Boolean(opts.get_show_in_game());
+    }
+  }
+
+  function update(heat, entropy) {
+    const ent = entropy_total(entropy);
+    const ht = heat_total(heat);
+    ent_num_el.textContent = String(ent);
+    heat_num_el.textContent = String(ht);
+    ent_tier_el.textContent = entropy_tier(entropy);
+    heat_tier_el.textContent = heat_tier(heat);
+    ent_fill_el.style.width = `${ent}%`;
+    heat_fill_el.style.width = `${ht}%`;
+    sync_checkbox();
+  }
+
+  function close() {
+    if (backdrop.hidden) return;
+    backdrop.hidden = true;
+    if (typeof opts.on_toggle === "function") opts.on_toggle(false);
+  }
+
+  function open(heat, entropy) {
+    update(heat, entropy);
+    backdrop.hidden = false;
+    if (typeof opts.on_toggle === "function") opts.on_toggle(true);
+  }
+
+  close_btn.addEventListener("click", close);
+  backdrop.addEventListener("click", (e) => {
+    if (e.target === backdrop) close();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !backdrop.hidden) close();
+  });
+
+  const api = {
+    el: backdrop,
+    checkbox: show_check,
+    open,
+    close,
+    update,
+    sync_checkbox,
+    is_open: () => !backdrop.hidden,
+  };
+  active_modal = api;
+  return api;
 }

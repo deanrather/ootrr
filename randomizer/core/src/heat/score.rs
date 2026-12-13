@@ -60,11 +60,7 @@ impl ScoreSummary {
 }
 
 pub fn format_hud_line(heat: u32, entropy: u32) -> String {
-    if heat == 0 {
-        format!("Entropy {entropy}")
-    } else {
-        format!("Heat {heat}  Entropy {entropy}")
-    }
+    format!("Entropy: {entropy}  Heat: {heat}")
 }
 
 #[cfg(test)]
@@ -98,9 +94,9 @@ mod tests {
     }
 
     #[test]
-    fn hud_line_omits_heat_only_when_zero() {
-        assert_eq!(format_hud_line(0, 49), "Entropy 49");
-        assert_eq!(format_hud_line(0, 0), "Entropy 0");
-        assert_eq!(format_hud_line(16, 49), "Heat 16  Entropy 49");
+    fn hud_line_always_includes_entropy_and_heat() {
+        assert_eq!(format_hud_line(0, 49), "Entropy: 49  Heat: 0");
+        assert_eq!(format_hud_line(0, 0), "Entropy: 0  Heat: 0");
+        assert_eq!(format_hud_line(16, 49), "Entropy: 49  Heat: 16");
     }
 }

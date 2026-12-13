@@ -37,22 +37,27 @@ const COMP_RGBA: [u8; 4] = [2, 3, 4, 5];
 const BLACK_LIN: f32 = 0.0176;
 
 const ICON_SRC: usize = 64;
-const ICON_SIZE: usize = 36;
-const ICON_GAP: usize = 4;
-const DIGIT_W: usize = 12;
-const DIGIT_H: usize = 19;
-const DIGIT_DRAW_W: usize = 15;
-const DIGIT_DRAW_H: usize = 25;
-const DIGIT_PAD: usize = 3;
-const DIGIT_ADV: usize = 17;
-const ROW_OFFSET: usize = 31;
-const BADGE_X: usize = 232;
+const ICON_SIZE: usize = 38;
+const ICON_GAP: usize = 2;
+const DIGIT_SRC_W: usize = 36;
+const DIGIT_SRC_H: usize = 48;
+const DIGIT_STRIDE: usize = DIGIT_SRC_W * DIGIT_SRC_H * 4;
+const DIGIT_DRAW_W: usize = 24;
+const DIGIT_DRAW_H: usize = 32;
+const DIGIT_ADV: usize = 20;
+const ROW_OFFSET: usize = 32;
+const BADGE_X: usize = 234;
 
-const PAUSE_BOX_X: usize = 2296;
+const PAUSE_BOX_X: usize = 2224;
 const PAUSE_BOX_Y: usize = 268;
-const PAUSE_BOX_W: usize = 112;
-const PAUSE_BOX_H: usize = 104;
-const PAUSE_ROW_OFFSET: usize = 26;
+const PAUSE_BOX_W: usize = 320;
+const PAUSE_BOX_H: usize = 56;
+const PAUSE_ICON_SIZE: usize = 42;
+const PAUSE_ICON_GAP: usize = 2;
+const PAUSE_DIGIT_W: usize = 28;
+const PAUSE_DIGIT_H: usize = 38;
+const PAUSE_DIGIT_ADV: usize = 23;
+const PAUSE_ITEM_GAP: usize = 14;
 
 fn virt_canvas_w(w: usize) -> usize {
     (w * 3).div_ceil(2)
@@ -60,223 +65,8 @@ fn virt_canvas_w(w: usize) -> usize {
 
 const DICE_RGBA: &[u8] = include_bytes!("assets/dice.rgba");
 const FLAME_RGBA: &[u8] = include_bytes!("assets/flame.rgba");
-
-const OUTLINE_RGB: [u8; 3] = [20, 17, 14];
-const FILL_TOP_RGB: [u8; 3] = [234, 226, 208];
-const FILL_BOT_RGB: [u8; 3] = [204, 192, 168];
-
-const DIGITS: [[&str; DIGIT_H]; 10] = [
-    [
-        "...######...",
-        "..########..",
-        ".###....###.",
-        "###......###",
-        "###......###",
-        "###......###",
-        "###......###",
-        "###......###",
-        "###......###",
-        "###......###",
-        "###......###",
-        "###......###",
-        "###......###",
-        "###......###",
-        "###......###",
-        "###......###",
-        ".###....###.",
-        "..########..",
-        "...######...",
-    ],
-    [
-        ".....###....",
-        "....####....",
-        "..######....",
-        ".#######....",
-        "....####....",
-        "....####....",
-        "....####....",
-        "....####....",
-        "....####....",
-        "....####....",
-        "....####....",
-        "....####....",
-        "....####....",
-        "....####....",
-        "....####....",
-        "....####....",
-        "....####....",
-        ".##########.",
-        ".##########.",
-    ],
-    [
-        "..########..",
-        ".##########.",
-        "###......###",
-        "###......###",
-        ".........###",
-        ".........###",
-        "........###.",
-        ".......###..",
-        "......###...",
-        ".....###....",
-        "....###.....",
-        "...###......",
-        "..###.......",
-        ".###........",
-        "###.........",
-        "###.......#.",
-        "###......###",
-        "############",
-        "############",
-    ],
-    [
-        "..########..",
-        ".##########.",
-        "###......###",
-        "##.......###",
-        ".........###",
-        "........###.",
-        ".......###..",
-        ".....####...",
-        "....######..",
-        ".....######.",
-        "........###.",
-        ".........###",
-        ".........###",
-        ".........###",
-        ".........###",
-        "##.......###",
-        "###......###",
-        ".##########.",
-        "..########..",
-    ],
-    [
-        ".......###..",
-        "......####..",
-        ".....#####..",
-        "....######..",
-        "...###.###..",
-        "..###..###..",
-        ".###...###..",
-        "###....###..",
-        "###....###..",
-        "###....###..",
-        "###....###..",
-        "############",
-        "############",
-        ".......###..",
-        ".......###..",
-        ".......###..",
-        ".......###..",
-        ".....#######",
-        ".....#######",
-    ],
-    [
-        ".##########.",
-        ".##########.",
-        ".###........",
-        ".###........",
-        ".###........",
-        ".###........",
-        ".###.#####..",
-        ".##########.",
-        ".###....###.",
-        ".........###",
-        ".........###",
-        ".........###",
-        ".........###",
-        ".........###",
-        ".........###",
-        "##.......###",
-        "###.....###.",
-        ".#########..",
-        "..#######...",
-    ],
-    [
-        "....######..",
-        "..########..",
-        ".###....###.",
-        "###......##.",
-        "###.........",
-        "###.........",
-        "###.######..",
-        "###########.",
-        "####....###.",
-        "###......###",
-        "###......###",
-        "###......###",
-        "###......###",
-        "###......###",
-        "###......###",
-        "###......###",
-        ".###....###.",
-        "..########..",
-        "...######...",
-    ],
-    [
-        "############",
-        "############",
-        "##.......###",
-        "#.......###.",
-        "........###.",
-        ".......###..",
-        ".......###..",
-        "......###...",
-        "......###...",
-        ".....###....",
-        ".....###....",
-        "....###.....",
-        "....###.....",
-        "....###.....",
-        "...###......",
-        "...###......",
-        "...###......",
-        "...###......",
-        "...###......",
-    ],
-    [
-        "..########..",
-        ".##########.",
-        "###......###",
-        "###......###",
-        "###......###",
-        "###......###",
-        ".###....###.",
-        "..########..",
-        "...######...",
-        "..########..",
-        ".###....###.",
-        "###......###",
-        "###......###",
-        "###......###",
-        "###......###",
-        "###......###",
-        "###......###",
-        ".##########.",
-        "..########..",
-    ],
-    [
-        "...######...",
-        "..########..",
-        ".###....###.",
-        "###......###",
-        "###......###",
-        "###......###",
-        "###......###",
-        "###......###",
-        "###......###",
-        ".###....####",
-        "..##########",
-        "...######.##",
-        ".........###",
-        ".........###",
-        "........###.",
-        ".##.....###.",
-        ".###...###..",
-        "..#######...",
-        "...#####....",
-    ],
-];
+pub const SKULL_RGBA: &[u8] = include_bytes!("assets/skull.rgba");
+const DIGITS_RGBA: &[u8] = include_bytes!("assets/digits_cinzel.rgba");
 
 fn read_u16(b: &[u8], off: usize) -> Res<u16> {
     let s: &[u8] = b.get(off..off + 2).ok_or(E::Format("heat hud: buffer too short for u16"))?;
@@ -417,24 +207,28 @@ fn resample_horiz(src: &Img, dst: &mut Img, dst_x0: usize, dst_w: usize) {
     }
 }
 
-fn blit_icon(dst: &mut Img, rgba: &[u8], x0: usize, y0: usize, size: usize) {
-    let scale: f32 = ICON_SRC as f32 / size as f32;
-    for dy in 0..size {
+fn blit_rgba(dst: &mut Img, rgba: &[u8], src_w: usize, src_h: usize, x0: usize, y0: usize, dst_w: usize, dst_h: usize) {
+    if src_w == 0 || src_h == 0 || dst_w == 0 || dst_h == 0 {
+        return;
+    }
+    let scale_x: f32 = src_w as f32 / dst_w as f32;
+    let scale_y: f32 = src_h as f32 / dst_h as f32;
+    for dy in 0..dst_h {
         if y0 + dy >= dst.h {
             continue;
         }
-        let sy0: f32 = dy as f32 * scale;
-        let sy1: f32 = (dy + 1) as f32 * scale;
+        let sy0: f32 = dy as f32 * scale_y;
+        let sy1: f32 = (dy + 1) as f32 * scale_y;
         let iy0: usize = sy0.floor() as usize;
-        let iy1: usize = (sy1.ceil() as usize).min(ICON_SRC);
-        for dx in 0..size {
+        let iy1: usize = (sy1.ceil() as usize).min(src_h);
+        for dx in 0..dst_w {
             if x0 + dx >= dst.w {
                 continue;
             }
-            let sx0: f32 = dx as f32 * scale;
-            let sx1: f32 = (dx + 1) as f32 * scale;
+            let sx0: f32 = dx as f32 * scale_x;
+            let sx1: f32 = (dx + 1) as f32 * scale_x;
             let ix0: usize = sx0.floor() as usize;
-            let ix1: usize = (sx1.ceil() as usize).min(ICON_SRC);
+            let ix1: usize = (sx1.ceil() as usize).min(src_w);
             let mut r: f32 = 0.0;
             let mut g: f32 = 0.0;
             let mut b: f32 = 0.0;
@@ -448,7 +242,7 @@ fn blit_icon(dst: &mut Img, rgba: &[u8], x0: usize, y0: usize, size: usize) {
                     if w <= 0.0 {
                         continue;
                     }
-                    let idx: usize = (sy * ICON_SRC + sx) * 4;
+                    let idx: usize = (sy * src_w + sx) * 4;
                     let pa: f32 = rgba[idx + 3] as f32 / 255.0;
                     r += rgba[idx] as f32 * pa * w;
                     g += rgba[idx + 1] as f32 * pa * w;
@@ -506,90 +300,78 @@ fn bake_slot_tint(src: &Img) -> Img {
     out
 }
 
-fn glyph_sample(d: usize, x: isize, y: isize) -> bool {
-    if x < 0 || y < 0 || x >= DIGIT_DRAW_W as isize || y >= DIGIT_DRAW_H as isize {
-        return false;
-    }
-    let sx: usize = ((x as usize) * DIGIT_W) / DIGIT_DRAW_W;
-    let sy: usize = ((y as usize) * DIGIT_H) / DIGIT_DRAW_H;
-    DIGITS[d][sy].as_bytes()[sx] == b'#'
+fn draw_digit_rgba(dst: &mut Img, d: usize, x0: usize, y0: usize, dw: usize, dh: usize) {
+    let off: usize = d * DIGIT_STRIDE;
+    let glyph: &[u8] = &DIGITS_RGBA[off..off + DIGIT_STRIDE];
+    blit_rgba(dst, glyph, DIGIT_SRC_W, DIGIT_SRC_H, x0, y0, dw, dh);
 }
 
-fn draw_digit(dst: &mut Img, d: usize, x0: usize, y0: usize) {
-    let bw: usize = DIGIT_DRAW_W + DIGIT_PAD * 2;
-    let bh: usize = DIGIT_DRAW_H + DIGIT_PAD * 2;
-    for py in 0..bh {
-        let ty: usize = y0 + py;
-        if ty >= dst.h {
-            continue;
-        }
-        let gy: isize = py as isize - DIGIT_PAD as isize;
-        for px in 0..bw {
-            let tx: usize = x0 + px;
-            if tx >= dst.w {
-                continue;
-            }
-            let gx: isize = px as isize - DIGIT_PAD as isize;
-            if glyph_sample(d, gx, gy) {
-                let t: f32 = (gy.clamp(0, DIGIT_DRAW_H as isize - 1) as f32) / (DIGIT_DRAW_H - 1) as f32;
-                let c: [u8; 4] = [
-                    (FILL_TOP_RGB[0] as f32 + (FILL_BOT_RGB[0] as f32 - FILL_TOP_RGB[0] as f32) * t).round() as u8,
-                    (FILL_TOP_RGB[1] as f32 + (FILL_BOT_RGB[1] as f32 - FILL_TOP_RGB[1] as f32) * t).round() as u8,
-                    (FILL_TOP_RGB[2] as f32 + (FILL_BOT_RGB[2] as f32 - FILL_TOP_RGB[2] as f32) * t).round() as u8,
-                    255,
-                ];
-                dst.put(tx, ty, c);
-                continue;
-            }
-            let mut d2_min: i32 = 99;
-            for oy in -3isize..=3 {
-                for ox in -3isize..=3 {
-                    if glyph_sample(d, gx + ox, gy + oy) {
-                        let d2: i32 = (ox * ox + oy * oy) as i32;
-                        if d2 < d2_min {
-                            d2_min = d2;
-                        }
-                    }
-                }
-            }
-            let oa: u8 = match d2_min {
-                1 | 2 | 4 => 255,
-                5 => 220,
-                8 | 9 => 135,
-                _ => 0,
-            };
-            if oa > 0 {
-                let cur: [u8; 4] = dst.at(tx, ty);
-                dst.put(tx, ty, blend_over(cur, [OUTLINE_RGB[0], OUTLINE_RGB[1], OUTLINE_RGB[2], oa]));
-            }
-        }
+fn item_width(value: u32, icon_size: usize, icon_gap: usize, digit_w: usize, digit_adv: usize) -> usize {
+    let text: String = value.min(999).to_string();
+    let n: usize = text.len();
+    icon_size + icon_gap + (n.saturating_sub(1)) * digit_adv + digit_w
+}
+
+fn draw_item_at(
+    dst: &mut Img,
+    x0: usize,
+    cy: usize,
+    icon: &[u8],
+    value: u32,
+    icon_size: usize,
+    icon_gap: usize,
+    digit_w: usize,
+    digit_h: usize,
+    digit_adv: usize,
+) -> usize {
+    let text: String = value.min(999).to_string();
+    let icon_y: usize = cy.saturating_sub(icon_size / 2);
+    let digit_y: usize = cy.saturating_sub(digit_h / 2);
+    blit_rgba(dst, icon, ICON_SRC, ICON_SRC, x0, icon_y, icon_size, icon_size);
+    let mut dx: usize = x0 + icon_size + icon_gap;
+    for ch in text.bytes() {
+        let d: usize = (ch - b'0') as usize;
+        draw_digit_rgba(dst, d, dx, digit_y, digit_w, digit_h);
+        dx += digit_adv;
     }
+    x0 + item_width(value, icon_size, icon_gap, digit_w, digit_adv)
 }
 
 fn draw_row_at(dst: &mut Img, x0: usize, cy: usize, icon: &[u8], value: u32) {
-    let text: String = value.min(999).to_string();
-    let icon_y: usize = cy.saturating_sub(ICON_SIZE / 2);
-    let digit_h_tot: usize = DIGIT_DRAW_H + DIGIT_PAD * 2;
-    let digit_y: usize = cy.saturating_sub(digit_h_tot / 2);
-    blit_icon(dst, icon, x0, icon_y, ICON_SIZE);
-    let mut dx: usize = x0 + ICON_SIZE + ICON_GAP;
-    for ch in text.bytes() {
-        let d: usize = (ch - b'0') as usize;
-        draw_digit(dst, d, dx, digit_y);
-        dx += DIGIT_ADV;
-    }
+    draw_item_at(dst, x0, cy, icon, value, ICON_SIZE, ICON_GAP, DIGIT_DRAW_W, DIGIT_DRAW_H, DIGIT_ADV);
 }
 
 pub fn compose_pause_badge(heat: u32, entropy: u32) -> Img {
     let mut box_img: Img = Img::new(PAUSE_BOX_W, PAUSE_BOX_H);
     let mid_y: usize = PAUSE_BOX_H / 2;
-    let x0: usize = 4;
-    if heat > 0 {
-        draw_row_at(&mut box_img, x0, mid_y.saturating_sub(PAUSE_ROW_OFFSET), DICE_RGBA, entropy);
-        draw_row_at(&mut box_img, x0, mid_y + PAUSE_ROW_OFFSET, FLAME_RGBA, heat);
-    } else {
-        draw_row_at(&mut box_img, x0, mid_y, DICE_RGBA, entropy);
-    }
+    let w_dice: usize = item_width(entropy, PAUSE_ICON_SIZE, PAUSE_ICON_GAP, PAUSE_DIGIT_W, PAUSE_DIGIT_ADV);
+    let w_flame: usize = item_width(heat, PAUSE_ICON_SIZE, PAUSE_ICON_GAP, PAUSE_DIGIT_W, PAUSE_DIGIT_ADV);
+    let total_w: usize = w_dice + PAUSE_ITEM_GAP + w_flame;
+    let x0: usize = PAUSE_BOX_W.saturating_sub(total_w) / 2;
+    let x_after_dice: usize = draw_item_at(
+        &mut box_img,
+        x0,
+        mid_y,
+        DICE_RGBA,
+        entropy,
+        PAUSE_ICON_SIZE,
+        PAUSE_ICON_GAP,
+        PAUSE_DIGIT_W,
+        PAUSE_DIGIT_H,
+        PAUSE_DIGIT_ADV,
+    );
+    draw_item_at(
+        &mut box_img,
+        x_after_dice + PAUSE_ITEM_GAP,
+        mid_y,
+        FLAME_RGBA,
+        heat,
+        PAUSE_ICON_SIZE,
+        PAUSE_ICON_GAP,
+        PAUSE_DIGIT_W,
+        PAUSE_DIGIT_H,
+        PAUSE_DIGIT_ADV,
+    );
     box_img
 }
 
@@ -604,12 +386,8 @@ pub fn compose_virtual(vanilla: &Img, heat: u32, entropy: u32) -> Img {
         }
     }
     let bx: usize = BADGE_X.min(virt_w.saturating_sub(1));
-    if heat > 0 {
-        draw_row_at(&mut virt, bx, mid_y.saturating_sub(ROW_OFFSET), DICE_RGBA, entropy);
-        draw_row_at(&mut virt, bx, mid_y + ROW_OFFSET, FLAME_RGBA, heat);
-    } else {
-        draw_row_at(&mut virt, bx, mid_y, DICE_RGBA, entropy);
-    }
+    draw_row_at(&mut virt, bx, mid_y.saturating_sub(ROW_OFFSET), DICE_RGBA, entropy);
+    draw_row_at(&mut virt, bx, mid_y + ROW_OFFSET, FLAME_RGBA, heat);
     virt
 }
 
@@ -759,14 +537,16 @@ mod tests {
     }
 
     #[test]
-    fn icons_and_canvas_layout_keep_transparent_backdrop_and_hide_zero_heat() {
+    fn icons_and_canvas_layout_keep_transparent_backdrop_and_always_show_both() {
         assert_eq!(DICE_RGBA.len(), ICON_SRC * ICON_SRC * 4);
         assert_eq!(FLAME_RGBA.len(), ICON_SRC * ICON_SRC * 4);
+        assert_eq!(SKULL_RGBA.len(), ICON_SRC * ICON_SRC * 4);
+        assert_eq!(DIGITS_RGBA.len(), 10 * DIGIT_SRC_W * DIGIT_SRC_H * 4);
 
         let blank: Img = Img::new(253, 253);
         let slot_w: usize = slot_tex_w(blank.w);
         let c_both: Img = compose_canvas(&blank, 16, 49);
-        let c_zero: Img = compose_canvas(&blank, 0, 49);
+        let c_zero: Img = compose_canvas(&blank, 0, 0);
         let v_hundred: Img = compose_virtual(&blank, 100, 100);
 
         assert_eq!(c_both.at(slot_w + 2, 10), [0, 0, 0, 0]);
@@ -781,12 +561,12 @@ mod tests {
                 }
             }
         }
-        assert!(max_x_hundred < 335, "100/100 badge must stay well inside 1280px screen right edge (virt_x=359), got {max_x_hundred}");
+        assert!(max_x_hundred < 359 && max_x_hundred < v_hundred.w, "100/100 play badge clipped or exceeded 1280px edge: {max_x_hundred}");
 
-        let count_alpha = |im: &Img, x0: usize, y0: usize, y1: usize| -> usize {
+        let count_alpha_rect = |im: &Img, x0: usize, x1: usize, y0: usize, y1: usize| -> usize {
             let mut n: usize = 0;
             for y in y0..y1 {
-                for x in x0..im.w {
+                for x in x0..x1 {
                     if im.at(x, y)[3] > 32 {
                         n += 1;
                     }
@@ -795,17 +575,27 @@ mod tests {
             n
         };
 
-        assert!(count_alpha(&c_both, slot_w.saturating_sub(15), 72, 118) > 100);
-        assert!(count_alpha(&c_both, slot_w.saturating_sub(15), 136, 182) > 100);
-        assert!(count_alpha(&c_zero, slot_w.saturating_sub(15), 102, 150) > 100);
-        assert_eq!(count_alpha(&c_zero, slot_w.saturating_sub(15), 156, 220), 0);
+        let bx0: usize = slot_w.saturating_sub(15);
+        assert!(count_alpha_rect(&c_both, bx0, c_both.w, 72, 118) > 100);
+        assert!(count_alpha_rect(&c_both, bx0, c_both.w, 136, 182) > 100);
+        assert!(count_alpha_rect(&c_zero, bx0, c_zero.w, 72, 118) > 100);
+        assert!(count_alpha_rect(&c_zero, bx0, c_zero.w, 136, 182) > 100);
 
-        let pb_both: Img = compose_pause_badge(100, 100);
-        let pb_zero: Img = compose_pause_badge(0, 100);
-        assert!(count_alpha(&pb_both, 0, 6, 48) > 100);
-        assert!(count_alpha(&pb_both, 0, 56, 98) > 100);
-        assert!(count_alpha(&pb_zero, 0, 32, 72) > 100);
-        assert_eq!(count_alpha(&pb_zero, 0, 74, PAUSE_BOX_H), 0);
+        let pb_hundred: Img = compose_pause_badge(100, 100);
+        let pb_zero: Img = compose_pause_badge(0, 0);
+        let mut p_max_x: usize = 0;
+        for y in 0..pb_hundred.h {
+            for x in 0..pb_hundred.w {
+                if pb_hundred.at(x, y)[3] > 0 {
+                    p_max_x = p_max_x.max(x);
+                }
+            }
+        }
+        assert!(p_max_x + 1 < PAUSE_BOX_W, "100/100 pause badge clipped at right edge: {p_max_x}");
+        assert!(count_alpha_rect(&pb_hundred, 0, PAUSE_BOX_W / 2, 0, PAUSE_BOX_H) > 100);
+        assert!(count_alpha_rect(&pb_hundred, PAUSE_BOX_W / 2, PAUSE_BOX_W, 0, PAUSE_BOX_H) > 100);
+        assert!(count_alpha_rect(&pb_zero, 0, PAUSE_BOX_W / 2, 0, PAUSE_BOX_H) > 100);
+        assert!(count_alpha_rect(&pb_zero, PAUSE_BOX_W / 2, PAUSE_BOX_W, 0, PAUSE_BOX_H) > 100);
     }
 
     #[test]
@@ -885,27 +675,40 @@ mod tests {
         }
         assert!(bot_px_both > 100);
         assert!(bright_badge > 40);
-        assert_eq!(bot_px_zero, 0);
+        assert!(bot_px_zero > 100);
 
         let pause_tex: &bntx::Tex = bntx::find(&ts, PAUSE_TEX_NAME).unwrap();
         let (pdec_both, pfail_both): (Img, usize) = bntx::decode(&bntx_both, pause_tex).unwrap();
         let (pdec_zero, pfail_zero): (Img, usize) = bntx::decode(&bntx_zero, pause_tex).unwrap();
         assert_eq!(pfail_both, 0);
         assert_eq!(pfail_zero, 0);
-        let mut p_bot_both: usize = 0;
-        let mut p_bot_zero: usize = 0;
-        for y in (PAUSE_BOX_Y + 74)..(PAUSE_BOX_Y + PAUSE_BOX_H) {
-            for x in PAUSE_BOX_X..(PAUSE_BOX_X + PAUSE_BOX_W) {
+        let p_mid_x: usize = PAUSE_BOX_X + PAUSE_BOX_W / 2;
+        let mut p_left_both: usize = 0;
+        let mut p_right_both: usize = 0;
+        let mut p_left_zero: usize = 0;
+        let mut p_right_zero: usize = 0;
+        for y in PAUSE_BOX_Y..(PAUSE_BOX_Y + PAUSE_BOX_H) {
+            for x in PAUSE_BOX_X..p_mid_x {
                 if pdec_both.at(x, y)[3] > 64 {
-                    p_bot_both += 1;
+                    p_left_both += 1;
                 }
                 if pdec_zero.at(x, y)[3] > 64 {
-                    p_bot_zero += 1;
+                    p_left_zero += 1;
+                }
+            }
+            for x in p_mid_x..(PAUSE_BOX_X + PAUSE_BOX_W) {
+                if pdec_both.at(x, y)[3] > 64 {
+                    p_right_both += 1;
+                }
+                if pdec_zero.at(x, y)[3] > 64 {
+                    p_right_zero += 1;
                 }
             }
         }
-        assert!(p_bot_both > 100);
-        assert_eq!(p_bot_zero, 0);
+        assert!(p_left_both > 100);
+        assert!(p_right_both > 100);
+        assert!(p_left_zero > 100);
+        assert!(p_right_zero > 100);
     }
 
     #[test]

@@ -11,12 +11,12 @@ import { live, refresh_string } from "./strings.js";
 import { register, set_first, on_show, go, show, current_page } from "./nav.js";
 import { tip_button, hide as hide_tip } from "./tooltip.js";
 import { ap_page } from "./ap.js";
-import { score_badges, scores_page } from "./scores.js";
+import { create_score_button, create_score_modal } from "./scores.js";
 
 const TRACKER = "https://br00ty.github.io/ootrr_tracker/";
 const DISCORD = "https://discord.gg/jJ5V3NA2GM";
 const RELEASES = "https://github.com/ootrando/ootrr/releases";
-const WIDE = new Set(["seed", "archipelago", "scores"]);
+const WIDE = new Set(["seed", "archipelago"]);
 const OUT = "M4.5 2H2v8h8V7.5M7 2h3v3M10 2 5.5 6.5";
 const DISCORD_MARK =
   "M20.32 4.37a19.8 19.8 0 0 0-4.89-1.52.07.07 0 0 0-.08.04c-.21.38-.44.87-.61 1.25a18.3 18.3 0 0 0-5.49 0 12.6 12.6 0 0 0-.62-1.25.08.08 0 0 0-.08-.04 19.7 19.7 0 0 0-4.88 1.52.07.07 0 0 0-.03.03C.53 9.05-.32 13.58.1 18.06a.08.08 0 0 0 .03.05 19.9 19.9 0 0 0 5.99 3.03.08.08 0 0 0 .08-.03c.46-.63.87-1.3 1.23-1.99a.08.08 0 0 0-.04-.11 13.1 13.1 0 0 1-1.87-.89.08.08 0 0 1 0-.13l.37-.29a.07.07 0 0 1 .08-.01c3.93 1.79 8.18 1.79 12.06 0a.07.07 0 0 1 .08.01l.37.29a.08.08 0 0 1 0 .13c-.6.35-1.22.65-1.87.89a.08.08 0 0 0-.04.11c.36.7.77 1.36 1.22 1.99a.08.08 0 0 0 .08.03 19.8 19.8 0 0 0 6-3.03.08.08 0 0 0 .03-.06c.5-5.18-.84-9.67-3.55-13.66a.06.06 0 0 0-.03-.03ZM8.02 15.33c-1.18 0-2.16-1.09-2.16-2.42s.96-2.42 2.16-2.42c1.21 0 2.18 1.1 2.16 2.42 0 1.33-.96 2.42-2.16 2.42Zm7.97 0c-1.18 0-2.15-1.09-2.15-2.42s.95-2.42 2.15-2.42c1.21 0 2.18 1.1 2.16 2.42 0 1.33-.95 2.42-2.16 2.42Z";
@@ -61,8 +61,11 @@ let rows = [];
 let query = "";
 let gen_draw = () => {};
 
+let live_drag = false;
+
 const ctx = {
-  set(id, v) {
+  set(id, v, opts) {
+    live_drag = Boolean(opts && opts.live);
     state.vals = with_value(state.schema, state.vals, id, v);
     touch();
     sync_rows();
@@ -290,8 +293,16 @@ function steps_row(s, v, val) {
   const shown = h("span", { class: "val" });
   const range = h("input", { type: "range", id: `c_${s.id}`, min: v.min, max: v.max, step: "1" });
   const nearest = (n) => pts.filter((p) => p.live).reduce((a, p) => (Math.abs(p.n - n) < Math.abs(a.n - n) ? p : a));
-  range.addEventListener("input", () => (shown.textContent = String(nearest(Number(range.value)).n)));
-  range.addEventListener("change", () => ctx.set(s.id, nearest(Number(range.value)).v));
+  range.addEventListener("input", () => {
+    const p = nearest(Number(range.value));
+    shown.textContent = String(p.n);
+    if (!same(p.v, now)) ctx.set(s.id, p.v, { live: true });
+  });
+  range.addEventListener("change", () => {
+    const p = nearest(Number(range.value));
+    range.value = String(p.n);
+    if (!same(p.v, now)) ctx.set(s.id, p.v);
+  });
   let now = pts[0];
   const live = pts.filter((p) => p.live).sort((a, b) => a.n - b.n);
   const less = h("button", { type: "button", class: "btn", "aria-label": `Less ${v.label}` }, "\u2212");
@@ -312,7 +323,7 @@ function steps_row(s, v, val) {
     sync(eff, ok) {
       const p = pts.find((x) => same(x.v, eff[s.id])) || pts[0];
       now = p;
-      range.value = String(p.n);
+      if (document.activeElement !== range) range.value = String(p.n);
       shown.textContent = String(p.n);
       range.disabled = !ok;
       less.disabled = !ok || !live.some((x) => x.n < p.n);
@@ -533,15 +544,32 @@ function sidebar() {
 
 let top = {};
 let last_settings = "config";
-let rendered_scores_key = "";
 
-function draw_scores() {
-  if (!top.score_slot) return;
-  if (!live.entropy && !live.heat) {
-    fill(top.score_slot);
-    return;
+function hud_setting_id() {
+  const ss = (state.schema && state.schema.settings) || [];
+  if (ss.some((x) => x.id === "heat_mode")) return "heat_mode";
+  if (ss.some((x) => x.id === "heat_hud")) return "heat_hud";
+  return null;
+}
+
+function get_show_in_game() {
+  const id = hud_setting_id();
+  if (!id) return false;
+  return effective(state.schema, state.vals)[id] === "hud";
+}
+
+function set_show_in_game(on) {
+  const id = hud_setting_id();
+  if (!id) return;
+  ctx.set(id, on ? "hud" : "off");
+}
+
+function draw_scores(opts = {}) {
+  if (!top.score_btn) return;
+  top.score_btn.update(live.heat, live.entropy, opts);
+  if (top.score_modal && top.score_modal.is_open()) {
+    top.score_modal.update(live.heat, live.entropy);
   }
-  fill(top.score_slot, score_badges(live.heat, live.entropy, () => to_tab("scores")));
 }
 
 function to_tab(id) {
@@ -641,37 +669,61 @@ function topbar() {
   const ver = v ? h("a", { class: "mver", href: version_link(v), target: "_blank", rel: "noopener", title: `OOTRR ${v}. Open the release notes.` }, version_text(v)) : null;
   const t = tabs();
   const discord = h("a", { class: "btn", href: DISCORD, target: "_blank", rel: "noopener", title: "Talk, report bugs and share seeds", "aria-label": "Join the Discord" }, icon("0 0 24 24", DISCORD_MARK, true), h("span", null, "Join the Discord"));
+  const score_btn = create_score_button(() => {
+    if (score_modal.is_open()) score_modal.close();
+    else score_modal.open(live.heat, live.entropy);
+  });
+  const score_modal = create_score_modal({
+    get_show_in_game,
+    set_show_in_game,
+    on_toggle: (open) => score_btn.set_open(open),
+  });
+  document.body.append(score_modal.el);
   const box = $("#topbar");
   $(".mbrand", box).after(...[ver].filter(Boolean));
-  box.append(t.nav, h("span", { class: "msp" }), h("div", { class: "mact" }, discord, gen));
-  const score_slot = h("span", { id: "score-slot" });
+  box.append(t.nav, h("span", { class: "msp" }), h("div", { class: "mact" }, discord, score_btn.el, gen));
   const tools = h(
     "div",
     { class: "mtools" },
     h("label", { class: "mfield", for: "m_preset" }, "Preset", preset),
     h("span", { id: "theme-slot" }),
     changed_n,
-    score_slot,
     h("div", { class: "mstring" }, str, copy_btn, imp_btn),
   );
   box.after(tools);
   tools.after(bar);
-  top = { preset, changed_n, str, copy_btn, gen, dot: t.dot, score_slot };
+  top = { preset, changed_n, str, copy_btn, gen, dot: t.dot, score_btn, score_modal };
 }
 
-const refresh_str = debounce(async () => {
+let refresh_timer = null;
+let refresh_last = 0;
+
+async function run_refresh(immediate_bubble) {
+  refresh_last = Date.now();
   await refresh_string();
   top.str.value = live.text || live.error;
   top.copy_btn.disabled = !live.text;
-  draw_scores();
-  if (current_page() === "scores" && !query.trim()) {
-    const key = JSON.stringify([live.heat, live.entropy]);
-    if (key !== rendered_scores_key) {
-      rendered_scores_key = key;
-      fill($("#main"), scores_page(live.heat, live.entropy, () => to_tab(last_settings)));
+  draw_scores({ immediate: immediate_bubble });
+}
+
+function refresh_str() {
+  const immediate_bubble = !live_drag;
+  live_drag = false;
+  const gap = Date.now() - refresh_last;
+  if (gap >= 75) {
+    if (refresh_timer) {
+      clearTimeout(refresh_timer);
+      refresh_timer = null;
     }
+    run_refresh(immediate_bubble);
+    return;
   }
-}, 200);
+  if (refresh_timer) clearTimeout(refresh_timer);
+  refresh_timer = setTimeout(() => {
+    refresh_timer = null;
+    run_refresh(immediate_bubble);
+  }, 75 - gap);
+}
 
 function draw_top() {
   const schema = state.schema;
@@ -693,6 +745,7 @@ function draw_top() {
   top.gen.disabled = Boolean(miss) || busy();
   top.gen.title = miss ? `Fill in ${miss} on the Configuration page first.` : busy() ? "Generating" : install_on() ? "Generate a seed and build it into the install folder" : "Generate a seed and download the mod as a zip";
   refresh_str();
+  if (top.score_modal && top.score_modal.is_open()) top.score_modal.sync_checkbox();
   gen_draw();
 }
 
@@ -712,10 +765,6 @@ export function start_menu() {
   register("seed", screen(() => [head("Seed", state.result ? `Seed ${state.result.seed}` : ""), ...render_seed(show, state.result ? track_section() : null)]));
   register("plando", screen(plando_page));
   register("archipelago", screen(() => [head("Archipelago", "Play your seed in a multiworld with other games"), ...ap_page()]));
-  register("scores", screen(() => {
-    rendered_scores_key = JSON.stringify([live.heat, live.entropy]);
-    return scores_page(live.heat, live.entropy, () => to_tab(last_settings));
-  }));
   for (const p of pages) if (p.id !== "cosmetics") register(p.id, screen(() => settings_page(p)));
   set_first("config");
   on_show(() => {

@@ -8,7 +8,7 @@ import { panel as spoiler_panel, full_text } from "./spoiler.js";
 import { gen_missing, install_on, mod_target, name_ok, update_used } from "./config.js";
 import { mod_name, save_zip, zip_button } from "./download.js";
 import { go } from "./nav.js";
-import { score_badges } from "./scores.js";
+import { score_badges, open_score_modal } from "./scores.js";
 
 export const run = { phase: "idle", line: "", job: null, error: "", target: "", ticket: "" };
 const subs = new Set();
@@ -283,7 +283,7 @@ function summary(res) {
     h("dt", null, "Checksum"),
     h("dd", { class: "mono" }, res.checksum),
     res.race ? [h("dt", null, "Seed hash"), h("dd", null, hash_row(res))] : null,
-    res.heat || res.entropy ? [h("dt", null, "Scores"), h("dd", null, score_badges(res.heat, res.entropy, () => go("scores")))] : null,
+    res.heat || res.entropy ? [h("dt", null, "Scores"), h("dd", null, score_badges(res.heat, res.entropy, () => open_score_modal(res.heat, res.entropy)))] : null,
     h("dt", null, "Placements"),
     h("dd", null, res.race ? "Hidden: this is a race seed" : String(res.placement_count)),
   );
