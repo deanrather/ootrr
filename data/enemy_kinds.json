@@ -3138,9 +3138,8 @@
       "Dead",
       "Logic_Alive"
     ],
-    "can_be_randomly_placed": false,
-    "can_be_hand_placed": false,
-    "cannot_be_placed_reason": "needs fixing: appears without ceiling, rises from ground instead of above, briefly stuck Link in air (handson-30)"
+    "can_be_randomly_placed": true,
+    "can_be_hand_placed": true
   },
   "Enemy_CrazyFloorTile": {
     "name": "Flying Tile",
