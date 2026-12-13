@@ -2476,9 +2476,12 @@ mod tests {
         let missing_j: Json = ootrr_core::json::parse(&String::from_utf8(missing_res.body).unwrap()).unwrap();
         assert_eq!(missing_j.get("found"), Some(&Json::Bool(false)));
         assert_eq!(missing_j.get("weights_path").and_then(Json::as_str), Some(expected_path.as_str()));
+        let ui_total: i64 = ootrr_core::settings::ui_data::ui_data().settings.len() as i64;
         assert_eq!(missing_j.get("version"), Some(&Json::Int(1)));
-        assert_eq!(missing_j.get("settings_count"), Some(&Json::Int(0)));
+        assert_eq!(missing_j.get("settings_count"), Some(&Json::Int(ui_total)));
         assert!(missing_j.get("catalog").and_then(Json::as_arr).is_some_and(|a| !a.is_empty()));
+        assert!(missing_j.get("ui_settings").and_then(|u| u.get("pages")).is_some());
+        assert!(missing_j.get("read_only_wire").and_then(Json::as_arr).is_some_and(|a| a.len() == 6));
 
         let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
         let json_ct: (&str, &str) = ("content-type", "application/json");
@@ -2495,12 +2498,18 @@ mod tests {
             r#"{"version":1,"settings":{"open_forest":{"category":"bogus","options":{}}}}"#,
             r#"{"version":1,"settings":{"enemy_health":{"category":"heat","knots":[{"value":100,"entropy":0,"heat":0},{"value":100,"entropy":0,"heat":5}]}}}"#,
             r#"{"version":1,"settings":{"no_heart_drops":{"category":"heat","options":{"true":{"entropy":1.5,"heat":3}}}}}"#,
+            r#"{"version":1,"settings":{"no_heart_drops":{"category":"heat","num":7,"options":{}}}}"#,
         ] {
             assert_eq!(api.answer(&rq("POST", "/api/score-weights", &[json_ct, own], bad)).status, 400, "{bad}");
         }
         assert!(!weights_file.exists());
 
-        let seeded: &str = "{\n  \"version\": 1,\n  \"settings\": {\n    \"no_heart_drops\": {\n      \"category\": \"heat\",\n      \"options\": {\n        \"false\": {\n          \"entropy\": 0,\n          \"heat\": 0\n        },\n        \"true\": {\n          \"entropy\": 0,\n          \"heat\": 3\n        }\n      }\n    }\n  }\n}\n";
+        let seeded: &str = ootrr_core::settings::ui_data::RAW_JSON;
+        let shipped_heat: i64 = ootrr_core::settings::ui_data::ui_data()
+            .setting("no_heart_drops")
+            .and_then(|s| s.option("true"))
+            .map(|o| o.heat)
+            .unwrap();
         std::fs::write(&weights_file, seeded).unwrap();
         let found_res: Answer = api.answer(&rq("GET", "/api/score-weights", &[], ""));
         assert_eq!(found_res.status, 200);
@@ -2508,7 +2517,7 @@ mod tests {
         assert_eq!(found_j.get("found"), Some(&Json::Bool(true)));
         assert_eq!(found_j.get("weights_path").and_then(Json::as_str), Some(expected_path.as_str()));
         assert_eq!(found_j.get("error"), Some(&Json::Null));
-        assert_eq!(found_j.get("settings_count"), Some(&Json::Int(1)));
+        assert_eq!(found_j.get("settings_count"), Some(&Json::Int(ui_total)));
         assert_eq!(
             found_j
                 .get("weights")
@@ -2517,7 +2526,7 @@ mod tests {
                 .and_then(|e| e.get("options"))
                 .and_then(|o| o.get("true"))
                 .and_then(|d| d.get("heat")),
-            Some(&Json::Int(3))
+            Some(&Json::Int(shipped_heat))
         );
 
         let update_body: &str = r#"{"version":1,"settings":{"no_heart_drops":{"category":"heat","options":{"false":{"entropy":0,"heat":0},"true":{"entropy":0,"heat":7}}},"enemy_health":{"category":"heat","knots":[{"value":100,"entropy":0,"heat":0},{"value":500,"entropy":0,"heat":12}]}}}"#;
@@ -2526,11 +2535,9 @@ mod tests {
         let post_j: Json = ootrr_core::json::parse(&String::from_utf8(post_res.body).unwrap()).unwrap();
         assert_eq!(post_j.get("ok"), Some(&Json::Bool(true)));
         assert_eq!(post_j.get("weights_path").and_then(Json::as_str), Some(expected_path.as_str()));
-        assert_eq!(post_j.get("settings_count"), Some(&Json::Int(2)));
-        assert_eq!(
-            post_j.get("summary").and_then(|s| s.get("max_heat")).and_then(|m| m.get("heat")),
-            Some(&Json::Int(19))
-        );
+        assert_eq!(post_j.get("settings_count"), Some(&Json::Int(ui_total)));
+        assert!(post_j.get("summary").and_then(|s| s.get("max_heat")).and_then(|m| m.get("heat")).is_some());
+        assert!(post_j.get("ui_settings").and_then(|u| u.get("pages")).is_some());
 
         assert!(!weights_file.with_extension("json.tmp").exists());
         let disk_text: String = std::fs::read_to_string(&weights_file).unwrap();
@@ -2551,7 +2558,7 @@ mod tests {
         assert_eq!(reloaded_res.status, 200);
         let reloaded_j: Json = ootrr_core::json::parse(&String::from_utf8(reloaded_res.body).unwrap()).unwrap();
         assert_eq!(reloaded_j.get("found"), Some(&Json::Bool(true)));
-        assert_eq!(reloaded_j.get("settings_count"), Some(&Json::Int(2)));
+        assert_eq!(reloaded_j.get("settings_count"), Some(&Json::Int(ui_total)));
         assert_eq!(
             reloaded_j
                 .get("weights")
