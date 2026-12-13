@@ -95,6 +95,11 @@ export function search(index, q) {
   return hits;
 }
 
+export function visible_hits(hits, shown) {
+  const ok = new Set(shown(hits.filter((x) => x.kind === "setting").map((x) => x.id)));
+  return hits.filter((x) => x.kind !== "setting" || ok.has(x.id));
+}
+
 export function grouped(hits) {
   const by = new Map();
   for (const x of hits) {

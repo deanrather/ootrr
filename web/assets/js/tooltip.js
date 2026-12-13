@@ -1,5 +1,6 @@
 import { $, h, fill } from "./dom.js";
 import { score_tip_badges } from "./scores.js";
+import { badge_info } from "./rules.js";
 
 let owner = null;
 let make = null;
@@ -68,15 +69,74 @@ function with_badge(content, badge) {
   };
 }
 
-export function tip_button(label, content, badge) {
-  const make_tip = with_badge(content, badge);
-  const b = h("button", { type: "button", class: "qb", "aria-label": `About ${label}` }, "?");
+function wire(b, make_tip) {
   b.addEventListener("mouseenter", () => show(b, make_tip));
   b.addEventListener("mouseleave", () => leave(b));
   b.addEventListener("focus", () => show(b, make_tip));
   b.addEventListener("blur", () => leave(b));
   b.addEventListener("click", () => (owner === b ? hide() : show(b, make_tip)));
   return b;
+}
+
+export function tip_button(label, content, badge) {
+  const make_tip = with_badge(content, badge);
+  return wire(h("button", { type: "button", class: "qb", "aria-label": `About ${label}` }, "?"), make_tip);
+}
+
+const NS = "http://www.w3.org/2000/svg";
+const ICONS = {
+  star: "M8 1.6l1.95 4.05 4.45.55-3.27 3.05.85 4.4L8 11.5l-3.98 2.15.85-4.4L1.6 6.2l4.45-.55z",
+  up: "M8 13.5V3M3.5 7.5 8 3l4.5 4.5",
+  warn: "M8 1.8 14.8 13.8H1.2zM8 6.2v3.6M8 11.6v.2",
+};
+
+export function status_icon(name) {
+  const svg = document.createElementNS(NS, "svg");
+  const filled = name === "star";
+  const look = { viewBox: "0 0 16 16", "aria-hidden": "true", fill: filled ? "currentColor" : "none", stroke: "currentColor", "stroke-width": filled ? "1" : "1.7", "stroke-linecap": "round", "stroke-linejoin": "round" };
+  for (const [k, v] of Object.entries(look)) svg.setAttribute(k, v);
+  const p = document.createElementNS(NS, "path");
+  p.setAttribute("d", ICONS[name] || ICONS.warn);
+  svg.append(p);
+  return svg;
+}
+
+export function stamp_text(stability) {
+  const st = stability || {};
+  const lines = [];
+  if (st.created) lines.push(`Added in ${st.created}.`);
+  if (st.updated && st.updated !== st.created) lines.push(`Changed in ${st.updated}.`);
+  if (!st.certified) lines.push("Not tested in the game yet.");
+  else if (st.stable === false) lines.push(`Last tested in the game in ${st.certified}, before this change.`);
+  else lines.push(`Tested in the game in ${st.certified}.`);
+  return lines.join(" ");
+}
+
+function status_tip(stability, b) {
+  const note = stability && typeof stability.note === "string" ? stability.note.trim() : "";
+  return () => [
+    h("div", { class: `tiphead st-${b.kind}` }, status_icon(b.icon), h("span", null, b.label)),
+    h("div", { class: "tiptext" }, stamp_text(stability)),
+    note ? h("div", { class: "tiptext tipnote" }, note) : null,
+  ];
+}
+
+export function status_mark(stability) {
+  const b = badge_info(stability);
+  if (!b.show) return null;
+  return h("span", { class: `smark st-${b.kind}`, title: b.label }, status_icon(b.icon), h("span", null, b.label));
+}
+
+export function status_button(stability, label) {
+  const b = badge_info(stability);
+  if (!b.show) return null;
+  const btn = h(
+    "button",
+    { type: "button", class: `sb st-${b.kind}`, "data-badge": b.state, "aria-label": `${b.label}: ${label}` },
+    status_icon(b.icon),
+    b.tag ? h("span", { class: "sbtag" }, b.tag) : null,
+  );
+  return wire(btn, status_tip(stability, b));
 }
 
 function scrolled() {

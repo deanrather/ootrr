@@ -379,7 +379,7 @@ assert.equal(count_text([0, 1, 2, 3]), " (0, 1, 2, or 3)");
         let dir: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr_scores_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        for p in ["/js/dom.js", "/js/scores.js", "/js/tooltip.js"] {
+        for p in ["/js/dom.js", "/js/rules.js", "/js/scores.js", "/js/tooltip.js"] {
             let name: &str = p.rsplit('/').next().unwrap();
             std::fs::write(dir.join(name), get(p).unwrap().1).unwrap();
         }

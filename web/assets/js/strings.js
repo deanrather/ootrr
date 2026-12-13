@@ -1,6 +1,6 @@
 import { h, fill, notice, copy, debounce } from "./dom.js";
 import { post } from "./api.js";
-import { state, touch } from "./store.js";
+import { state, set_vals } from "./store.js";
 import { effective } from "./rules.js";
 
 export const live = { text: "", error: "", heat: null, entropy: null };
@@ -46,8 +46,7 @@ export function panel(on_loaded) {
     if (!t) return fill(imp_out, notice("warn", "Paste a settings string first."));
     try {
       const r = await post("/api/settings/decode", { settings_string: t });
-      state.vals = r.settings;
-      touch();
+      set_vals(r.settings);
       on_loaded();
       imp.value = "";
       fill(imp_out, notice("ok", "Settings loaded."), r.warnings.length ? notice("warn", r.warnings.join(" ")) : null);

@@ -126,6 +126,24 @@ html[data-theme="hyrule"] body {
 .qb { flex: none; width: 17px; height: 17px; border-radius: 50%; border: 1px solid var(--m-line); background: var(--m-panel); color: var(--m-muted);
   font: 600 10.5px/1 var(--m-sans); cursor: help; display: inline-grid; place-items: center; padding: 0; }
 .qb:hover, .qb:focus-visible { color: var(--m-text); border-color: var(--m-muted); }
+.sb { flex: none; height: 17px; min-width: 17px; border-radius: 9px; border: 1px solid var(--m-line); background: var(--m-panel); color: var(--m-muted);
+  font: 600 10px/1 var(--m-sans); cursor: help; display: inline-flex; align-items: center; justify-content: center; gap: 3px; padding: 0 3px; white-space: nowrap; }
+.sb svg, .smark svg, .tiphead svg { width: 11px; height: 11px; flex: none; }
+.sb:hover, .sb:focus-visible { border-color: var(--m-muted); }
+.sb.st-new, .smark.st-new, .tiphead.st-new { color: var(--ok); }
+.sb.st-updated, .smark.st-updated, .tiphead.st-updated { color: var(--info); }
+.sb.st-experimental, .smark.st-experimental, .tiphead.st-experimental { color: var(--warn); }
+.sb.st-experimental { border-color: var(--warn); }
+.sbtag { padding-right: 2px; letter-spacing: 0.02em; }
+.smark { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; font-size: 11px; font-weight: 600; vertical-align: baseline; white-space: nowrap; }
+.tiphead { display: flex; align-items: center; gap: 6px; font-weight: 600; margin-bottom: 4px; }
+.tipnote { margin-top: 4px; }
+.xhide { display: none !important; }
+.mexpt { cursor: pointer; white-space: nowrap; }
+.mexpt input { accent-color: var(--m-accent); width: 15px; height: 15px; margin: 0; cursor: pointer; }
+.mexp { margin: 0; border-radius: 0; border-left: 0; border-right: 0; padding: 6px 14px; font-size: 12.5px; }
+.mexp[hidden], .app.wide .mexp { display: none; }
+.mexp::before { content: "\26A0  "; }
 .dot { flex: none; width: 20px; height: 20px; display: inline-grid; place-items: center; border: 1px solid transparent; border-radius: var(--m-r);
   background: none; color: var(--m-mark); padding: 0; cursor: pointer; }
 .dot svg { width: 13px; height: 13px; }
@@ -309,6 +327,8 @@ html[data-theme="hyrule"] .tip { border-color: #d4a83a; box-shadow: 0 0 18px rgb
   .mmain { overflow: visible; padding: 14px; }
   .app.wide .mmain { padding-inline: 14px; }
   .mstring { flex-basis: 100%; }
+  .sb .sbtag { display: none; }
+  .mexp { padding: 6px 12px; }
   .mtabs { order: 3; flex-basis: 100%; overflow-x: auto; }
   .mact { margin-left: auto; }
   .mact .btn > span { display: none; }

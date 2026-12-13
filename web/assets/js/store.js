@@ -1,7 +1,8 @@
-import { defaults, sanitize } from "./rules.js";
+import { defaults, sanitize, hides_unstable, is_row_visible, is_choice_visible, visible_ids } from "./rules.js";
 
 const KEY = "ootrr.v1";
 const RKEY = "ootrr.result";
+const XKEY = "ootrr.show_experimental";
 
 export const state = {
   schema: null,
@@ -20,13 +21,65 @@ export const state = {
   race_seed: false,
   delete_others: false,
   install_folder: false,
+  show_experimental: false,
 };
 
 const subs = new Set();
+const val_subs = new Set();
+let by_id_cache = { schema: null, map: new Map() };
 
 export function on_change(fn) {
   subs.add(fn);
   return () => subs.delete(fn);
+}
+
+export function on_vals(fn) {
+  val_subs.add(fn);
+  return () => val_subs.delete(fn);
+}
+
+function vals_moved() {
+  for (const f of val_subs) f();
+}
+
+export function setting_map() {
+  if (by_id_cache.schema !== state.schema) {
+    const ss = (state.schema && state.schema.settings) || [];
+    by_id_cache = { schema: state.schema, map: new Map(ss.map((s) => [s.id, s])) };
+  }
+  return by_id_cache.map;
+}
+
+export function gate() {
+  const show = state.show_experimental === true;
+  return { show, hide: hides_unstable(state.info) || !show };
+}
+
+export function row_visible(s, v) {
+  const g = gate();
+  return is_row_visible(s, v, s.default, g.show, g.hide);
+}
+
+export function choice_visible(c, v) {
+  const g = gate();
+  return is_choice_visible(c, v, g.show, g.hide);
+}
+
+export function shown_ids(ids, vals) {
+  const g = gate();
+  return visible_ids(setting_map(), ids, vals, g.show, g.hide);
+}
+
+export function set_vals(v) {
+  state.vals = v;
+  vals_moved();
+  touch();
+}
+
+export function set_show_experimental(on) {
+  state.show_experimental = on === true;
+  put(localStorage, XKEY, state.show_experimental);
+  vals_moved();
 }
 
 function put(store, key, v) {
@@ -67,6 +120,8 @@ export function restore(schema) {
   state.schema = schema;
   const s = take(localStorage, KEY);
   state.vals = sanitize(schema, s && s.vals);
+  const x = take(localStorage, XKEY);
+  state.show_experimental = typeof x === "boolean" ? x : Boolean(state.info && state.info.channel === "nightly");
   if (s && typeof s.seed === "string") state.seed = s.seed.slice(0, 100);
   if (s && typeof s.hide_spoiler === "boolean") state.hide_spoiler = s.hide_spoiler;
   if (s && typeof s.spoiler_log === "boolean") state.spoiler_log = s.spoiler_log;
@@ -107,6 +162,7 @@ export function restore(schema) {
   const r = take(sessionStorage, RKEY);
   if (r && typeof r.seed_text === "string") state.result = r;
   if (!state.vals) state.vals = defaults(schema);
+  vals_moved();
 }
 
 export function color_groups() {

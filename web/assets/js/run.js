@@ -1,7 +1,7 @@
 import { h, fill, notice, copy, save_text } from "./dom.js";
 import { get, post, q } from "./api.js";
 import { get_blob, post_blob } from "./api.js";
-import { state, touch, color_request, music_request } from "./store.js";
+import { state, touch, set_vals, color_request, music_request } from "./store.js";
 import { effective } from "./rules.js";
 import { button as report_button } from "./report.js";
 import { panel as spoiler_panel, full_text } from "./spoiler.js";
@@ -197,10 +197,9 @@ export async function load_seed_file(f) {
     const res = await post("/api/seed/read", { seed_text: text });
     res.seed_text = text;
     res.file_name = f.name.replace(/[^A-Za-z0-9._-]/g, "-");
-    state.vals = res.settings;
     state.result = res;
     Object.assign(run, { phase: "idle", job: null, error: "", target: "" });
-    touch();
+    set_vals(res.settings);
     return "";
   } catch (e) {
     return e.message;

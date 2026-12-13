@@ -1,15 +1,15 @@
 import { $, h, fill, notice, copy, debounce } from "./dom.js";
 import { post } from "./api.js";
-import { state, touch, on_change } from "./store.js";
-import { defaults, effective, enabled, from_preset, match_preset, changed, with_value, bulk_set, clone, same, dep_text, needs_met } from "./rules.js";
+import { state, on_change, on_vals, set_vals, set_show_experimental, setting_map, row_visible, choice_visible, shown_ids } from "./store.js";
+import { defaults, effective, enabled, from_preset, match_preset, changed, with_value, bulk_set, clone, same, dep_text, needs_met, active_experimental_ids } from "./rules.js";
 import { make_row, is_wide } from "./controls.js";
 import { FIELDS, field_el, gen_line, gen_missing, install_on, page_fields } from "./config.js";
-import { build_index, search, grouped } from "./search.js";
+import { build_index, search, grouped, visible_hits } from "./search.js";
 import { generate, busy, on_run, render_seed, set_pages, load_seed_file } from "./run.js";
 import { panel as plando_panel } from "./plando.js";
 import { live, refresh_string } from "./strings.js";
 import { register, set_first, on_show, go, show, current_page } from "./nav.js";
-import { tip_button, hide as hide_tip } from "./tooltip.js";
+import { tip_button, status_button, hide as hide_tip } from "./tooltip.js";
 import { ap_page } from "./ap.js";
 import { create_score_button, create_score_modal } from "./scores.js";
 
@@ -60,15 +60,14 @@ let index = [];
 let rows = [];
 let query = "";
 let gen_draw = () => {};
+let vis_sig = "";
 
 let live_drag = false;
 
 const ctx = {
   set(id, v, opts) {
     live_drag = Boolean(opts && opts.live);
-    state.vals = with_value(state.schema, state.vals, id, v);
-    touch();
-    sync_rows();
+    set_vals(with_value(state.schema, state.vals, id, v));
   },
   spot,
   goto(id) {
@@ -110,9 +109,75 @@ function focus_row(el) {
   f.focus({ preventScroll: true });
 }
 
+function vis_vals() {
+  const eff = effective(state.schema, state.vals);
+  const out = {};
+  for (const s of state.schema.settings) out[s.id] = enabled(s, eff) ? eff[s.id] : clone(s.default);
+  return out;
+}
+
 function sync_rows() {
   const eff = effective(state.schema, state.vals);
-  for (const r of rows) r.sync(eff, enabled(r.s, eff));
+  const secs = new Set();
+  for (const r of rows) {
+    const on = enabled(r.s, eff);
+    r.sync(eff, on);
+    const v = on ? eff[r.s.id] : r.s.default;
+    r.el.classList.toggle("xhide", !(r.shown ? r.shown(v) : row_visible(r.s, v)));
+    const sec = r.el.closest(".msec");
+    if (sec) secs.add(sec);
+  }
+  for (const sec of secs) {
+    const ws = [...sec.querySelectorAll(".w")];
+    sec.classList.toggle("xhide", ws.length > 0 && ws.every((w) => w.classList.contains("xhide")));
+  }
+}
+
+function page_ids(p) {
+  return p.sections.flatMap((sec) => sec.ids);
+}
+
+function page_open(p, vv) {
+  const ids = page_ids(p);
+  if (!ids.length || p.sections.some((sec) => (sec.items || []).some((it) => it.stub))) return true;
+  return shown_ids(ids, vv).length > 0;
+}
+
+function find_hits() {
+  const vv = vis_vals();
+  return visible_hits(search(index, query), (ids) => shown_ids(ids, vv));
+}
+
+function experimental_names(vv) {
+  const map = setting_map();
+  const ids = new Set(active_experimental_ids(map, vv));
+  const pid = match_preset(state.schema, state.vals);
+  const p = pid ? state.schema.presets.find((x) => x.id === pid) : null;
+  for (const id of (p && p.experimental) || []) ids.add(id);
+  return [...ids].map((id) => map.get(id)).filter(Boolean).map((s) => s.label);
+}
+
+function draw_banner(vv) {
+  if (!top.exp) return;
+  const names = experimental_names(vv);
+  top.exp.hidden = names.length === 0;
+  top.exp.textContent = names.length ? `Experimental settings in use: ${names.join(", ")}. They may not work as they should yet.` : "";
+}
+
+function vis_signature(vv) {
+  return pages.map((p) => `${p.id}:${shown_ids(page_ids(p), vv).join(" ")}`).join("|");
+}
+
+function refresh_visibility() {
+  if (!state.schema) return;
+  sync_rows();
+  const vv = vis_vals();
+  const sig = vis_signature(vv);
+  if (sig !== vis_sig) {
+    vis_sig = sig;
+    draw_nav();
+  }
+  draw_banner(vv);
 }
 
 export function head(title, sub) {
@@ -158,9 +223,7 @@ function settings_secs(p) {
 }
 
 function settings_page(p) {
-  const { secs, stubs } = settings_secs(p);
-  const n = p.sections.reduce((a, s) => a + s.ids.length, 0);
-  const sub = `${p.heading} · ${n} setting${n === 1 ? "" : "s"}${stubs ? ` · ${stubs} not supported yet` : ""}`;
+  const { secs } = settings_secs(p);
   const warn = p.warning ? h("p", { class: "notice warn mwarn" }, p.warning) : null;
   if (!secs.length) return [head(p.label), warn, h("p", { class: "mempty" }, "Nothing here yet.")];
   const bar = p.id === "hints" ? bulk_bar(p) : null;
@@ -168,14 +231,12 @@ function settings_page(p) {
 }
 
 function bulk_bar(p) {
-  const ids = p.sections.flatMap((s) => s.ids);
   const msg = h("span", { class: "hint" });
   const run = (on) => {
+    const ids = shown_ids(page_ids(p), vis_vals());
     const r = bulk_set(state.schema, state.vals, ids, on);
-    state.vals = r.vals;
-    touch();
-    sync_rows();
-    const by_id = new Map(state.schema.settings.map((s) => [s.id, s]));
+    set_vals(r.vals);
+    const by_id = setting_map();
     msg.textContent = r.skipped.length ? `Not changed, because another setting blocks it: ${r.skipped.map((id) => by_id.get(id).label).join(", ")}.` : "";
   };
   return h(
@@ -252,7 +313,7 @@ function check_row(s, v, val) {
   const box = h("input", { type: "checkbox", id: `c_${s.id}` });
   box.onchange = () => ctx.set(s.id, val(box.checked ? on.ours : off.ours));
   const why = h("div", { class: "why" });
-  const el = h("div", { class: "w", "data-id": s.id }, h("div", { class: "wl" }, h("label", { class: "chk", for: `c_${s.id}` }, box, h("span", null, v.label)), tip_of(v.label, v.tip, s.score_badge)), why);
+  const el = h("div", { class: "w", "data-id": s.id }, h("div", { class: "wl" }, h("label", { class: "chk", for: `c_${s.id}` }, box, h("span", null, v.label)), tip_of(v.label, v.tip, s.score_badge), status_button(s.stability, v.label)), why);
   return {
     s,
     el,
@@ -275,10 +336,11 @@ function each_row(s, c) {
     ctx.set(s.id, s.choices.map((x) => x.id).filter((x) => want.has(x)));
   };
   const why = h("div", { class: "why" });
-  const el = h("div", { class: "w", "data-id": s.id }, h("div", { class: "wl" }, h("label", { class: "chk", for: key }, box, h("span", null, c.label)), tip_of(c.label, c.tip)), why);
+  const el = h("div", { class: "w", "data-id": s.id }, h("div", { class: "wl" }, h("label", { class: "chk", for: key }, box, h("span", null, c.label)), tip_of(c.label, c.tip), status_button(c.stability, c.label)), why);
   return {
     s,
     el,
+    shown: (v) => row_visible(s, v) && choice_visible(c, v || []),
     sync(eff, ok) {
       box.checked = (eff[s.id] || []).includes(c.id);
       box.disabled = !ok;
@@ -316,7 +378,7 @@ function steps_row(s, v, val) {
     if (p) ctx.set(s.id, p.v, { live: true });
   };
   const why = h("div", { class: "why" });
-  const el = h("div", { class: "w", "data-id": s.id }, h("div", { class: "wl" }, h("label", { for: `c_${s.id}` }, v.label, ": ", shown), tip_of(v.label, v.tip, s.score_badge)), h("div", { class: "sl" }, less, range, more), why);
+  const el = h("div", { class: "w", "data-id": s.id }, h("div", { class: "wl" }, h("label", { for: `c_${s.id}` }, v.label, ": ", shown), tip_of(v.label, v.tip, s.score_badge), status_button(s.stability, v.label)), h("div", { class: "sl" }, less, range, more), why);
   return {
     s,
     el,
@@ -392,7 +454,7 @@ function plando_page() {
 }
 
 function results() {
-  const hits = search(index, query);
+  const hits = find_hits();
   if (!hits.length) return [head("No results"), h("p", { class: "mempty" }, `Nothing matches “${query}”. Try fewer words, or a setting's name.`)];
   const groups = grouped(hits);
   const secs = groups.map((xs) => {
@@ -455,9 +517,10 @@ function set_query(v) {
 
 function nav_items() {
   const out = [{ heading: "Configuration", id: "config", label: "Configuration" }];
+  const vv = vis_vals();
   for (const p of pages) {
     if (p.id === "cosmetics") continue;
-    out.push({ heading: p.heading, id: p.id, label: p.label });
+    if (page_open(p, vv)) out.push({ heading: p.heading, id: p.id, label: p.label });
     if (p.id === "excluded") out.push({ heading: p.heading, id: "plando", label: "Plandomizer" });
     if (p.id === "hints") out.push({ heading: p.heading, id: "cosmetics", label: "Cosmetics" }, { heading: p.heading, id: "music", label: "Music" });
   }
@@ -469,7 +532,7 @@ function nav_items() {
 
 function draw_nav() {
   const box = $("#side .mnav");
-  const counts = query.trim() ? search(index, query).reduce((m, x) => m.set(x.page.id, (m.get(x.page.id) || 0) + 1), new Map()) : null;
+  const counts = query.trim() ? find_hits().reduce((m, x) => m.set(x.page.id, (m.get(x.page.id) || 0) + 1), new Map()) : null;
   const now = current_page();
   const kids = [];
   let last = "";
@@ -523,8 +586,7 @@ function sidebar() {
   });
   const reset = h("button", { type: "button", class: "btn small", id: "reset-all", title: "Put every randomizer setting back to its default" }, "Reset all");
   reset.onclick = () => {
-    state.vals = clone(defaults(state.schema));
-    touch();
+    set_vals(clone(defaults(state.schema)));
     show();
   };
   fill(
@@ -609,10 +671,16 @@ function topbar() {
   preset.addEventListener("change", () => {
     const p = schema.presets.find((x) => x.id === preset.value);
     if (!p) return;
-    state.vals = from_preset(schema, p);
-    touch();
+    set_vals(from_preset(schema, p));
     show();
   });
+  const exp_box = h("input", { type: "checkbox", id: "m_experimental", checked: state.show_experimental === true });
+  exp_box.addEventListener("change", () => {
+    set_show_experimental(exp_box.checked);
+    show();
+  });
+  const exp = h("label", { class: "mfield mexpt", for: "m_experimental", title: "Show settings that are not tested in the game yet" }, exp_box, h("span", null, "Show experimental"));
+  const exp_note = h("div", { class: "notice warn mexp", role: "status", "aria-live": "polite", hidden: true });
   const changed_n = h("span", { class: "mchanged" });
   const str = h("input", { type: "text", id: "m_string", readonly: true, "aria-label": "Settings string", spellcheck: "false" });
   const copy_btn = h("button", { type: "button", class: "btn", onclick: () => live.text && copy(live.text) }, "Copy");
@@ -652,11 +720,10 @@ function topbar() {
     if (!t) return fill(imp_out, notice("warn", "Paste a settings string first."));
     try {
       const r = await post("/api/settings/decode", { settings_string: t });
-      state.vals = r.settings;
       live.heat = r.heat || null;
       live.entropy = r.entropy || null;
       draw_scores();
-      touch();
+      set_vals(r.settings);
       ta.value = "";
       fill(imp_out, notice("ok", "Settings loaded."), r.warnings.length ? notice("warn", r.warnings.join(" ")) : null);
       show();
@@ -686,13 +753,15 @@ function topbar() {
     "div",
     { class: "mtools" },
     h("label", { class: "mfield", for: "m_preset" }, "Preset", preset),
+    exp,
     h("span", { id: "theme-slot" }),
     changed_n,
     h("div", { class: "mstring" }, str, copy_btn, imp_btn),
   );
   box.after(tools);
   tools.after(bar);
-  top = { preset, changed_n, str, copy_btn, gen, dot: t.dot, score_btn, score_modal };
+  bar.after(exp_note);
+  top = { preset, changed_n, str, copy_btn, gen, dot: t.dot, score_btn, score_modal, exp: exp_note, exp_box };
 }
 
 let refresh_timer = null;
@@ -773,6 +842,9 @@ export function start_menu() {
     draw_tabs();
   });
   on_change(() => draw_top());
+  vis_sig = vis_signature(vis_vals());
+  draw_banner(vis_vals());
+  on_vals(refresh_visibility);
   on_run(() => {
     draw_top();
     draw_nav();

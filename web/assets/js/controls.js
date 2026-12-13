@@ -1,8 +1,8 @@
 import { h } from "./dom.js";
-import { max_of, dep_text, effective, same, clone } from "./rules.js";
+import { max_of, dep_text, effective, same, clone, badge_info } from "./rules.js";
 import { post } from "./api.js";
-import { state } from "./store.js";
-import { tip_button } from "./tooltip.js";
+import { state, choice_visible } from "./store.js";
+import { tip_button, status_button, status_mark } from "./tooltip.js";
 import { PLACES, choice_open, places } from "./places.js";
 
 const NS = "http://www.w3.org/2000/svg";
@@ -40,8 +40,9 @@ function shown(s, v) {
 function tip_content(s, vals) {
   return () => {
     const kids = [h("div", { class: "tiptext" }, s.tip)];
-    const cs = (s.choices || []).filter((c) => c.tip && !c.hidden);
-    if (s.kind === "choice" && cs.length) kids.push(h("dl", null, cs.map((c) => [h("dt", null, c.label), h("dd", null, c.tip)])));
+    const v = vals()[s.id];
+    const cs = (s.choices || []).filter((c) => (c.tip || badge_info(c.stability).show) && !c.hidden && choice_visible(c, v));
+    if (s.kind === "choice" && cs.length) kids.push(h("dl", null, cs.map((c) => [h("dt", null, c.label, status_mark(c.stability)), h("dd", null, c.tip || "")])));
     if (s.kind === "number") kids.push(h("dl", null, h("dd", null, `From ${shown(s, s.min)} to ${shown(s, max_of(s, vals()))}. Default ${shown(s, s.default)}.`)));
     return kids;
   };
@@ -65,10 +66,12 @@ function choice(s, ctx, terms) {
     { id: `c_${s.id}`, onchange: () => ctx.set(s.id, sel.value) },
     s.choices.map((c) => h("option", { value: c.id, hidden: c.hidden === true }, c.label)),
   );
+  const opts = [...sel.options];
   return {
     label: h("label", { for: `c_${s.id}` }, marked(s.label, terms)),
     body: sel,
     sync(v, on) {
+      s.choices.forEach((c, i) => (opts[i].hidden = c.hidden === true || !choice_visible(c, v)));
       sel.value = v;
       sel.disabled = !on;
     },
@@ -150,7 +153,7 @@ function multi(s, ctx, terms) {
     body: grid,
     sync(v, on, vals) {
       have = v;
-      open = new Set(s.choices.filter((c) => choice_open(c, vals || {})).map((c) => c.id));
+      open = new Set(s.choices.filter((c) => choice_open(c, vals || {}) && (own || choice_visible(c, v))).map((c) => c.id));
       let ticked = 0;
       s.choices.forEach((c, i) => {
         const b = boxes.get(c.id);
@@ -158,6 +161,7 @@ function multi(s, ctx, terms) {
         b.checked = ok && v.includes(c.id);
         b.disabled = !on || (!ok && !own);
         labels[i].classList.toggle("shut", !ok);
+        if (!own) labels[i].classList.toggle("xhide", !choice_visible(c, v));
         ticked += b.checked ? 1 : 0;
       });
       if (own) own.sync(open);
@@ -275,7 +279,8 @@ export function make_row(schema, s, ctx, opts = {}) {
   const rst = h("button", { type: "button", class: "dot", title: "Changed from default. Click to reset.", "aria-label": `Reset ${s.label} to default`, hidden: true }, reset_icon());
   rst.onclick = () => ctx.set(s.id, clone(s.default));
   const why = h("div", { class: "why" });
-  const head = h("div", { class: "wl" }, c.label, tip_button(s.label, tip_content(s, () => vals), s.score_badge), rst);
+  const mark = s.stability && s.stability.badge !== "none" ? status_button(s.stability, s.label) : null;
+  const head = h("div", { class: "wl" }, c.label, tip_button(s.label, tip_content(s, () => vals), s.score_badge), mark, rst);
   const top = c.after ? h("div", { class: "cbar" }, head, c.after) : head;
   const el = h("div", { class: "w", "data-id": s.id }, top, c.body, why, opts.note ? h("div", { class: "hitnote" }, opts.note) : null);
   return {
