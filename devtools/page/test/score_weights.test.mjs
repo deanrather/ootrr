@@ -328,13 +328,144 @@ function loadScoreWeights({ fetchMock, extraGlobals, switchCalls } = {}) {
   return { sandbox, win, dom };
 }
 
-function samplePayload(overrides = {}) {
+const WIRE_KEYS = ["num", "id", "kind", "default", "deps", "unsupported"];
+const LOCKED_KEYS = ["num", "id", "kind", "default", "deps", "unsupported", "is_default"];
+
+function buildUiSettings(catalog, weightsSettings, categories) {
+  const pages = [
+    { id: "pool", label: "Item Pool", note: null, sections: [{ id: "containers", heading: "Main", label: "Containers", note: null }] },
+    {
+      id: "combat",
+      label: "Combat",
+      note: null,
+      sections: [
+        { id: "survival", heading: "Main", label: "Survival", note: null },
+        { id: "enemies", heading: "Main", label: "Enemies", note: null }
+      ]
+    },
+    {
+      id: "world",
+      label: "World",
+      note: null,
+      sections: [
+        { id: "info", heading: "Main", label: "Info", note: null },
+        { id: "loadout", heading: "Main", label: "Loadout", note: null }
+      ]
+    }
+  ];
+  const settings = {};
+  catalog.forEach((st, idx) => {
+    const w = weightsSettings[st.id] || { category: "none", options: {} };
+    let options = null;
+    if (st.kind !== "number" && st.kind !== "list") {
+      options = {};
+      for (const o of st.options || []) {
+        const d = (w.options || {})[o.value] || { entropy: 0, heat: 0 };
+        options[o.value] = { label: o.label, tip: o.tip, hidden: o.hidden, stability: null, entropy: d.entropy, heat: d.heat };
+      }
+    }
+    settings[st.id] = {
+      page: st.major_id,
+      section: String(st.minor).toLowerCase(),
+      order: (idx + 1) * 10,
+      entry_kind: "plain",
+      label: st.label,
+      tip: st.tip,
+      needs_text: null,
+      tag: st.tag,
+      group: st.group,
+      hidden: st.hidden,
+      stability: { created: "0.9", updated: "0.9", certified: "0.9", note: "" },
+      category: w.category,
+      knots: w.knots ? JSON.parse(JSON.stringify(w.knots)) : null,
+      per_item: w.per_item ? { ...w.per_item } : null,
+      view: null,
+      options
+    };
+  });
+  settings.retired_legacy_setting = {
+    page: "pool",
+    section: "containers",
+    order: 999,
+    entry_kind: "plain",
+    label: "Retired",
+    tip: "",
+    needs_text: null,
+    tag: "niche",
+    group: "old",
+    hidden: true,
+    stability: { created: "0.9", updated: "0.9", certified: "0.9", note: "" },
+    category: "none",
+    knots: null,
+    per_item: null,
+    view: null,
+    options: { off: { label: "Off", tip: "", hidden: false, stability: null, entropy: 0, heat: 0 } }
+  };
   return {
+    version: 1,
+    categories: JSON.parse(JSON.stringify(categories)),
+    pages,
+    settings,
+    stubs: [],
+    score_presets: {
+      max_heat: { enemy_health: 500, no_heart_drops: true, starting_items: ["ocarina", "bow"] },
+      max_entropy: { easy_mode_toggle: false, shuffle_pots: "all" }
+    }
+  };
+}
+
+function weightsFromDoc(doc) {
+  const settings = {};
+  for (const [id, row] of Object.entries(doc.settings)) {
+    const e = { category: row.category };
+    if (Array.isArray(row.knots) && row.knots.length > 0) {
+      e.knots = row.knots.map(k => ({ value: k.value, entropy: k.entropy, heat: k.heat }));
+    } else {
+      const opts = {};
+      for (const [k, o] of Object.entries(row.options || {})) opts[k] = { entropy: o.entropy, heat: o.heat };
+      e.options = opts;
+    }
+    if (row.per_item) e.per_item = { entropy: row.per_item.entropy, heat: row.per_item.heat };
+    settings[id] = e;
+  }
+  return { version: doc.version, settings };
+}
+
+function okSaveResponse(body, summary) {
+  const doc = JSON.parse(JSON.stringify(body.ui_settings));
+  return {
+    ok: true,
+    weights_path: "data/ui_settings.json",
+    version: doc.version,
+    settings_count: Object.keys(doc.settings).length,
+    weights: weightsFromDoc(doc),
+    ui_settings: doc,
+    summary
+  };
+}
+
+function assertNoLockedKeys(doc) {
+  for (const [id, row] of Object.entries(doc.settings)) {
+    for (const k of LOCKED_KEYS) {
+      assert.equal(Object.prototype.hasOwnProperty.call(row, k), false, `settings.${id} must not carry ${k}`);
+    }
+    for (const [ok, opt] of Object.entries(row.options || {})) {
+      for (const k of LOCKED_KEYS) {
+        assert.equal(Object.prototype.hasOwnProperty.call(opt, k), false, `settings.${id}.options.${ok} must not carry ${k}`);
+      }
+    }
+  }
+}
+
+function samplePayload(overrides = {}) {
+  const p = {
     found: true,
-    weights_path: "data/setting_heat_entropy.json",
+    weights_path: "data/ui_settings.json",
     error: null,
     version: 1,
     settings_count: 5,
+    target_minor: "1.0",
+    read_only_wire: WIRE_KEYS.slice(),
     categories: [
       { id: "pool", label: "Pool & Checks", is_entropy: true },
       { id: "keys", label: "Keys & Routing", is_entropy: true },
@@ -547,9 +678,10 @@ function samplePayload(overrides = {}) {
       default: { heat: 0, raw_heat: 0, entropy: 0, raw_entropy: 0, entropy_categories: { pool: 0, keys: 0, topology: 0, gating: 0, goals_info: 0 } },
       max_heat: { heat: 100, raw_heat: 100, entropy: 0, raw_entropy: -4, entropy_categories: { pool: 0, keys: 0, topology: 0, gating: -4, goals_info: 0 } },
       max_entropy: { heat: 0, raw_heat: 0, entropy: 100, raw_entropy: 100, entropy_categories: { pool: 90, keys: 0, topology: 0, gating: 0, goals_info: 10 } }
-    },
-    ...overrides
+    }
   };
+  p.ui_settings = buildUiSettings(p.catalog, p.weights.settings, p.categories);
+  return { ...p, ...overrides };
 }
 
 test("score_weights.js and index.html contain zero unsafe sinks, zero comments, and sw-prefixed functions", () => {
@@ -793,23 +925,16 @@ test("DOM compact table & drawer render, live edits preserve focus, popover upda
         return {
           ok: true,
           status: 200,
-          json: async () => ({
-            ok: true,
-            weights_path: "data/setting_heat_entropy.json",
-            version: 1,
-            settings_count: Object.keys(body.settings).length,
-            weights: body,
-            summary: {
+          json: async () => okSaveResponse(body, {
               schema_count: 5,
-              weights_count: Object.keys(body.settings).length,
+              weights_count: Object.keys(body.ui_settings.settings).length,
               mapped_count: 5,
               missing_ids: [],
               unknown_ids: ["retired_legacy_setting"],
               default: { heat: 0, raw_heat: 0, entropy: 0, raw_entropy: 0, entropy_categories: { pool: 0, keys: 0, topology: 0, gating: 0, goals_info: 0 } },
               max_heat: { heat: 95, raw_heat: 95, entropy: 0, raw_entropy: -4, entropy_categories: { pool: 0, keys: 0, topology: 0, gating: -4, goals_info: 0 } },
               max_entropy: { heat: 0, raw_heat: 0, entropy: 98, raw_entropy: 98, entropy_categories: { pool: 88, keys: 0, topology: 0, gating: 0, goals_info: 10 } }
-            }
-          })
+            })
         };
       }
       throw new Error("unexpected " + method + " " + url);
@@ -883,9 +1008,12 @@ test("DOM compact table & drawer render, live edits preserve focus, popover upda
   await dom.byId("sw-save-btn").click();
   const postCall = calls.find(c => c.url === "/api/score-weights" && c.method === "POST");
   assert.ok(postCall);
-  assert.equal(postCall.body.version, 1);
-  assert.equal(postCall.body.settings.shuffle_pots.options.all.entropy, 88);
-  assert.ok(postCall.body.settings.retired_legacy_setting, "must preserve unknown_ids in POST body");
+  assert.deepEqual(Object.keys(postCall.body), ["ui_settings"]);
+  assert.equal(postCall.body.ui_settings.version, 1);
+  assert.equal(postCall.body.ui_settings.settings.shuffle_pots.options.all.entropy, 88);
+  assert.equal(postCall.body.ui_settings.settings.enemy_health.knots.length, 3);
+  assert.ok(postCall.body.ui_settings.settings.retired_legacy_setting, "must preserve unknown_ids in POST body");
+  assertNoLockedKeys(postCall.body.ui_settings);
   assert.equal(win.ScoreWeights.isDirty(), false);
   assert.equal(dom.byId("sw-unsaved-pill").textContent, "0 unsaved");
   assert.equal(potRow.classList.contains("dirty"), false);
@@ -935,14 +1063,7 @@ test("category select, per_item live edit, Reset Unsaved, duplicate knot validat
       },
       post: async (url, body) => {
         postCalls.push({ url, body });
-        return {
-          ok: true,
-          weights_path: "data/setting_heat_entropy.json",
-          version: 1,
-          settings_count: Object.keys(body.settings).length,
-          weights: body,
-          summary: payload.summary
-        };
+        return okSaveResponse(body, payload.summary);
       }
     }
   });
@@ -1050,8 +1171,8 @@ test("column sorting, Hidden/Unsupported/Unmapped chips, Sources popover, Arrow 
   assert.equal(srcPop.hidden, false);
   assert.equal(srcBtn.classList.contains("on"), true);
   assert.equal(srcPop.querySelector("h4").textContent, "Sources");
-  assert.match(srcPop.allText(), /Reads from:.*Rust ootrr_core::settings.*setting_heat_entropy\.json/);
-  assert.match(srcPop.allText(), /Writes to:.*setting_heat_entropy\.json/);
+  assert.match(srcPop.allText(), /Reads from:.*Rust ootrr_core::settings.*ui_settings\.json/);
+  assert.match(srcPop.allText(), /Writes to:.*ui_settings\.json/);
   dom.doc.dispatch("click", { target: dom.byId("sw-table") });
   assert.equal(srcPop.hidden, true);
   assert.equal(srcBtn.classList.contains("on"), false);
@@ -1102,18 +1223,20 @@ test("column sorting, Hidden/Unsupported/Unmapped chips, Sources popover, Arrow 
   assert.match(rustBox.allText(), /From Rust \(read-only\)/);
   assert.equal(rustBox.querySelector('[data-rust-field="id"]').allText(), "bridge_stones");
   assert.equal(rustBox.querySelector('[data-rust-field="num"]').allText(), "25");
-  assert.equal(rustBox.querySelector('[data-rust-field="tag"]').allText(), "common");
-  assert.equal(rustBox.querySelector('[data-rust-field="group"]').allText(), "goal");
-  assert.equal(rustBox.querySelector('[data-rust-field="section"]').allText(), "Main > World > Bridge");
-  assert.equal(rustBox.querySelector('[data-rust-field="hidden"]').allText(), "true");
+  assert.equal(rustBox.querySelector('[data-rust-field="kind"]').allText(), "number");
+  assert.equal(rustBox.querySelector('[data-rust-field="default"]').allText(), "3");
   assert.equal(rustBox.querySelector('[data-rust-field="legacy"]').allText(), "true");
   assert.equal(rustBox.querySelector('[data-rust-field="unsupported"]').allText(), "true");
   assert.equal(rustBox.querySelector('[data-rust-field="deps"]').allText(), "Rainbow Bridge is Spiritual Stones");
+  assert.equal(rustBox.querySelector('[data-rust-field="label"]'), null, "label is JSON-owned, not shown as Rust");
+  assert.equal(rustBox.querySelector('[data-rust-field="hidden"]'), null, "hidden is JSON-owned, not shown as Rust");
+  for (const tag of ["input", "select", "textarea"]) {
+    assert.equal(rustBox.querySelectorAll(tag).length, 0, `Rust box must have no ${tag}`);
+  }
   const legOpt = rustBox.querySelector('[data-rust-opt="legacy_opt"]');
   assert.ok(legOpt);
-  assert.match(legOpt.allText(), /Legacy Choice/);
-  assert.match(legOpt.allText(), /Old option note\./);
-  assert.match(legOpt.allText(), /hidden: true/);
+  assert.match(legOpt.allText(), /legacy_opt/);
+  assert.match(drawer.querySelector(".sw-doc-missing").allText(), /ui_settings\.json has no row/);
 
   dom.panel.querySelector('#sw-quick-chips button[data-quick="all"]').click();
   dom.panel.querySelector('#sw-table th[data-sort-col="setting"]').click();

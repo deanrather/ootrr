@@ -32,6 +32,25 @@ const SW_COLUMNS = [
   { col: "heat", label: "Heat" },
   { col: "flags", label: "Flags" }
 ];
+const SW_FILE = "ui_settings.json";
+const SW_WIRE_KEYS = ["num", "id", "kind", "default", "deps", "unsupported"];
+const SW_LOCKED_KEYS = ["num", "id", "kind", "default", "deps", "unsupported", "is_default"];
+const SW_WEIGHT_KEYS = ["category", "knots", "per_item"];
+const SW_DOC_LEVEL_KEYS = ["version", "categories", "pages", "stubs", "score_presets"];
+const SW_STAMP_FIELDS = ["created", "updated", "certified", "note"];
+const SW_STAMP_LABELS = { created: "Created", updated: "Updated", certified: "Certified", note: "Note" };
+const SW_PRESET_KEYS = ["max_heat", "max_entropy"];
+const SW_PRESET_LABELS = { max_heat: "Max Heat preset", max_entropy: "Max Entropy preset" };
+const SW_NOTE_MAX = 120;
+const SW_BADGE_LABELS = {
+  none: "Plain · Stable",
+  new: "New",
+  updated: "Updated",
+  new_experimental: "New · Experimental",
+  updated_experimental: "Updated · Experimental",
+  experimental: "Experimental",
+  invalid: "Invalid stamp"
+};
 
 const SW = {
   loaded: false,
@@ -54,6 +73,15 @@ const SW = {
   settings: {},
   dirtyIds: new Set(),
   invalidInputs: new Map(),
+  doc: null,
+  baseDoc: null,
+  presetsFromDoc: null,
+  targetMinor: "",
+  readOnlyWire: SW_WIRE_KEYS.slice(),
+  catalogOrig: new Map(),
+  docDirty: new Set(),
+  saveErrors: [],
+  docOpen: false,
   filters: {
     search: "",
     major: "all",
@@ -243,7 +271,9 @@ async function swPostJson(url, body) {
       const j = await r.json();
       if (j && j.error) msg = j.error;
     } catch {}
-    throw new Error(msg);
+    const err = new Error(msg);
+    err.status = r.status;
+    throw err;
   }
   return await r.json();
 }
@@ -724,24 +754,296 @@ function swEntriesEqual(a, b) {
   return JSON.stringify(swNormalizeEntryForCompare(a)) === JSON.stringify(swNormalizeEntryForCompare(b));
 }
 
+function swStableJson(v) {
+  if (Array.isArray(v)) return "[" + v.map(swStableJson).join(",") + "]";
+  if (v && typeof v === "object") {
+    return "{" + Object.keys(v).sort().map(k => JSON.stringify(k) + ":" + swStableJson(v[k])).join(",") + "}";
+  }
+  return JSON.stringify(v === undefined ? null : v);
+}
+
+function swIsPlainObject(v) {
+  return !!v && typeof v === "object" && !Array.isArray(v);
+}
+
+function swParseMinor(raw) {
+  const m = /^(\d{1,4})\.(\d{1,4})$/.exec(String(raw === undefined || raw === null ? "" : raw).trim());
+  return m ? [Number(m[1]), Number(m[2])] : null;
+}
+
+function swCmpMinor(a, b) {
+  return a[0] !== b[0] ? a[0] - b[0] : a[1] - b[1];
+}
+
+function swStampProblems(stamp) {
+  const bad = [];
+  if (!swIsPlainObject(stamp)) return bad;
+  if (!swParseMinor(stamp.created)) bad.push("created");
+  if (!swParseMinor(stamp.updated)) bad.push("updated");
+  if (stamp.certified !== null && stamp.certified !== undefined && !swParseMinor(stamp.certified)) bad.push("certified");
+  if (stamp.note !== null && stamp.note !== undefined && (typeof stamp.note !== "string" || stamp.note.length > SW_NOTE_MAX)) bad.push("note");
+  return bad;
+}
+
+function swStabilityState(stamp, targetMinor) {
+  if (!swIsPlainObject(stamp)) return null;
+  if (swStampProblems(stamp).length > 0) return { stable: false, freshness: "plain", badge: "invalid" };
+  const created = swParseMinor(stamp.created);
+  const updated = swParseMinor(stamp.updated);
+  const certified = stamp.certified === null || stamp.certified === undefined ? null : swParseMinor(stamp.certified);
+  const target = swParseMinor(targetMinor) || [65535, 65535];
+  const stable = certified !== null && swCmpMinor(certified, updated) >= 0;
+  let freshness = "plain";
+  if (swCmpMinor(created, target) >= 0) freshness = "new";
+  else if (swCmpMinor(updated, target) >= 0) freshness = "updated";
+  let badge;
+  if (freshness === "plain") badge = stable ? "none" : "experimental";
+  else badge = stable ? freshness : freshness + "_experimental";
+  return { stable, freshness, badge };
+}
+
+function swBadgeLabel(badge) {
+  return SW_BADGE_LABELS[badge] || String(badge || "");
+}
+
+function swDerivedStamp(stamp) {
+  if (!swIsPlainObject(stamp)) return null;
+  const state = swStabilityState(stamp, SW.targetMinor);
+  return Object.assign({
+    created: stamp.created,
+    updated: stamp.updated,
+    certified: stamp.certified === undefined ? null : stamp.certified,
+    note: typeof stamp.note === "string" ? stamp.note : ""
+  }, state);
+}
+
+function swBuildBadgePreview(stamp) {
+  const state = swStabilityState(stamp, SW.targetMinor);
+  if (!state) return swEl("span", { className: "sw-tag sw-stab", "data-badge": "", textContent: "No stamp" });
+  let cls = state.stable ? "fresh" : "exp";
+  if (state.badge === "invalid") cls = "bad";
+  else if (state.badge === "none") cls = "ok";
+  return swEl("span", { className: "sw-tag sw-stab " + cls, "data-badge": state.badge, textContent: swBadgeLabel(state.badge) });
+}
+
+function swDocRow(id) {
+  const rows = SW.doc && SW.doc.settings;
+  return swIsPlainObject(rows) && Object.prototype.hasOwnProperty.call(rows, id) ? rows[id] : null;
+}
+
+function swBaseDocRow(id) {
+  const rows = SW.baseDoc && SW.baseDoc.settings;
+  return swIsPlainObject(rows) && Object.prototype.hasOwnProperty.call(rows, id) ? rows[id] : null;
+}
+
+function swPresentationOf(row) {
+  if (!swIsPlainObject(row)) return null;
+  const out = {};
+  for (const [k, v] of Object.entries(row)) {
+    if (SW_WEIGHT_KEYS.includes(k)) continue;
+    if (k === "options" && swIsPlainObject(v)) {
+      const opts = {};
+      for (const [ok, ov] of Object.entries(v)) {
+        const o = {};
+        for (const [fk, fv] of Object.entries(ov || {})) {
+          if (fk !== "entropy" && fk !== "heat") o[fk] = fv;
+        }
+        opts[ok] = o;
+      }
+      out.options = opts;
+    } else {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+function swRowPresentationEqual(a, b) {
+  return swStableJson(swPresentationOf(a)) === swStableJson(swPresentationOf(b));
+}
+
+function swIdIsDirty(id) {
+  if (!swEntriesEqual(SW.baselineSettings[id], SW.settings[id])) return true;
+  return !swRowPresentationEqual(swBaseDocRow(id), swDocRow(id));
+}
+
+function swRecomputeDocDirty() {
+  SW.docDirty.clear();
+  if (!SW.doc || !SW.baseDoc) return;
+  for (const k of SW_DOC_LEVEL_KEYS) {
+    if (swStableJson(SW.doc[k]) !== swStableJson(SW.baseDoc[k])) SW.docDirty.add(k);
+  }
+}
+
+function swDirtyCount() {
+  return SW.dirtyIds.size + SW.docDirty.size;
+}
+
 function swRecomputeDirtyId(id) {
-  const base = SW.baselineSettings[id];
-  const cur = SW.settings[id];
-  if (swEntriesEqual(base, cur)) SW.dirtyIds.delete(id);
-  else SW.dirtyIds.add(id);
+  if (swIdIsDirty(id)) SW.dirtyIds.add(id);
+  else SW.dirtyIds.delete(id);
 }
 
 function swRecomputeAllDirty() {
   SW.dirtyIds.clear();
   const ids = new Set([
     ...Object.keys(SW.baselineSettings || {}),
-    ...Object.keys(SW.settings || {})
+    ...Object.keys(SW.settings || {}),
+    ...Object.keys((SW.doc && SW.doc.settings) || {}),
+    ...Object.keys((SW.baseDoc && SW.baseDoc.settings) || {})
   ]);
   for (const id of ids) {
-    if (!swEntriesEqual(SW.baselineSettings[id], SW.settings[id])) {
-      SW.dirtyIds.add(id);
+    if (swIdIsDirty(id)) SW.dirtyIds.add(id);
+  }
+  swRecomputeDocDirty();
+}
+
+function swBindCategories() {
+  if (SW.doc && Array.isArray(SW.doc.categories) && SW.doc.categories.length > 0) {
+    SW.categories = SW.doc.categories;
+  }
+}
+
+function swOverlayPresets(scorePresets) {
+  const def = (SW.presets && SW.presets.default) || {};
+  const sp = scorePresets || {};
+  return {
+    default: def,
+    max_heat: Object.assign({}, def, sp.max_heat || {}),
+    max_entropy: Object.assign({}, def, sp.max_entropy || {})
+  };
+}
+
+function swEffectivePresets() {
+  if (!SW.doc || !swIsPlainObject(SW.doc.score_presets) || SW.presetsFromDoc === null) return SW.presets;
+  if (swStableJson(SW.doc.score_presets) === swStableJson(SW.presetsFromDoc)) return SW.presets;
+  return swOverlayPresets(SW.doc.score_presets);
+}
+
+function swFindPage(pageId) {
+  const pages = (SW.doc && Array.isArray(SW.doc.pages)) ? SW.doc.pages : [];
+  return pages.find(p => p && p.id === pageId) || null;
+}
+
+function swFindSection(pageId, sectionId) {
+  const page = swFindPage(pageId);
+  const secs = page && Array.isArray(page.sections) ? page.sections : [];
+  return secs.find(s => s && s.id === sectionId) || null;
+}
+
+function swApplyRowToCatalog(st, row, base) {
+  if (!st || !swIsPlainObject(row)) return;
+  const changed = k => !base || swStableJson(row[k]) !== swStableJson(base[k]);
+  if (changed("label") && row.label !== undefined) st.label = String(row.label === null ? "" : row.label);
+  if (changed("tip") && row.tip !== undefined) st.tip = String(row.tip === null ? "" : row.tip);
+  if (changed("hidden") && row.hidden !== undefined) st.hidden = !!row.hidden;
+  if (changed("needs_text") && row.needs_text !== undefined) st.needs_text = row.needs_text;
+  if (changed("page") || changed("section") || changed("order")) {
+    if (row.page !== undefined) st.page = row.page;
+    if (row.section !== undefined) st.section = row.section;
+    if (row.order !== undefined) st.order = row.order;
+    if (base && (changed("page") || changed("section"))) {
+      const page = swFindPage(row.page);
+      const sec = swFindSection(row.page, row.section);
+      if (page) st.major = page.label || page.id;
+      if (sec) st.minor = sec.label || sec.heading || sec.id;
     }
   }
+  if (changed("stability") && swIsPlainObject(row.stability)) st.stability = swDerivedStamp(row.stability);
+  if (Array.isArray(st.options) && swIsPlainObject(row.options) && (st.kind === "choice" || st.kind === "multi")) {
+    const baseOpts = base && swIsPlainObject(base.options) ? base.options : {};
+    for (const o of st.options) {
+      const r = row.options[o.value];
+      if (!swIsPlainObject(r)) continue;
+      const b = base ? (baseOpts[o.value] || {}) : null;
+      const optChanged = k => !b || swStableJson(r[k]) !== swStableJson(b[k]);
+      if (optChanged("label") && r.label !== undefined) o.label = String(r.label === null ? "" : r.label);
+      if (optChanged("tip") && r.tip !== undefined) o.tip = String(r.tip === null ? "" : r.tip);
+      if (optChanged("hidden") && r.hidden !== undefined) o.hidden = !!r.hidden;
+      if (optChanged("stability") && swIsPlainObject(r.stability)) o.stability = swDerivedStamp(r.stability);
+    }
+  }
+}
+
+function swSyncCatalogFromDoc(id) {
+  const st = SW.catalogById.get(id);
+  const orig = SW.catalogOrig.get(id);
+  if (!st || !orig) return;
+  for (const k of ["label", "tip", "hidden", "page", "section", "order", "needs_text", "major", "minor", "stability", "options"]) {
+    if (orig[k] === undefined) delete st[k];
+    else st[k] = swClone(orig[k]);
+  }
+  const row = swDocRow(id);
+  if (row) swApplyRowToCatalog(st, row, swBaseDocRow(id) || {});
+}
+
+function swStripLocked(obj) {
+  if (!swIsPlainObject(obj)) return;
+  for (const k of SW_LOCKED_KEYS) delete obj[k];
+}
+
+function swBuildSaveDoc() {
+  const draft = swClone(SW.doc) || {};
+  const rows = swIsPlainObject(draft.settings) ? draft.settings : {};
+  for (const row of Object.values(rows)) {
+    swStripLocked(row);
+    if (row && swIsPlainObject(row.options)) {
+      for (const opt of Object.values(row.options)) swStripLocked(opt);
+    }
+  }
+  for (const [id, entry] of Object.entries(SW.settings || {})) {
+    const row = rows[id];
+    if (!swIsPlainObject(row) || !entry) continue;
+    row.category = entry.category || "none";
+    row.knots = Array.isArray(entry.knots) && entry.knots.length > 0
+      ? swSortedKnots(entry.knots).map(k => ({ value: swInt(k.value), entropy: swInt(k.entropy), heat: swInt(k.heat) }))
+      : null;
+    row.per_item = entry.per_item
+      ? { entropy: swInt(entry.per_item.entropy), heat: swInt(entry.per_item.heat) }
+      : null;
+    if (swIsPlainObject(row.options)) {
+      for (const [k, opt] of Object.entries(row.options)) {
+        if (!swIsPlainObject(opt)) continue;
+        const d = entry.options && entry.options[k];
+        opt.entropy = swInt(d && d.entropy);
+        opt.heat = swInt(d && d.heat);
+      }
+    }
+  }
+  return draft;
+}
+
+function swErrorSettingId(line) {
+  const s = String(line || "");
+  const m = /settings\.([A-Za-z0-9_]+)/.exec(s) || /^\s*([A-Za-z0-9_]+)[:.]/.exec(s);
+  const id = m ? m[1] : "";
+  return id && SW.catalogById.has(id) ? id : "";
+}
+
+function swRenderSaveErrors() {
+  const box = SW.dom && SW.dom.errorBox;
+  if (!box) return;
+  const lines = Array.isArray(SW.saveErrors) ? SW.saveErrors : [];
+  box.hidden = lines.length === 0;
+  if (lines.length === 0) {
+    box.replaceChildren();
+    return;
+  }
+  const items = lines.map(line => {
+    const sid = swErrorSettingId(line);
+    if (!sid) return swEl("li", { textContent: line });
+    return swEl("li", null, swEl("button", {
+      type: "button",
+      className: "sw-err-link",
+      "data-setting": sid,
+      textContent: line,
+      onclick: () => swSelectSetting(sid)
+    }));
+  });
+  box.replaceChildren(
+    swEl("div", { className: "sw-err-head", textContent: `Not saved. ${SW_FILE} was left unchanged and your edits are kept.` }),
+    swEl("ul", null, ...items)
+  );
 }
 
 function swSetStatus(text, kind) {
@@ -849,7 +1151,7 @@ function swCategoryLabel(catId) {
 
 function swRefreshScoreboard() {
   if (!SW.dom) return;
-  const summary = swComputeSummary(SW.catalog, SW.settings, SW.presets);
+  const summary = swComputeSummary(SW.catalog, SW.settings, swEffectivePresets());
   const def = summary.default;
   const max = summary.max;
   const defOk = def.entropy === 0 && def.heat === 0 && def.entropyRaw === 0 && def.heatRaw === 0;
@@ -900,7 +1202,7 @@ function swRefreshScoreboard() {
     );
   }
 
-  const dirtyCount = SW.dirtyIds.size;
+  const dirtyCount = swDirtyCount();
   if (SW.dom.unsavedPill) {
     SW.dom.unsavedPill.className = "sw-pill " + (dirtyCount > 0 ? "warn" : "dim");
     SW.dom.unsavedPill.textContent = dirtyCount + " unsaved";
@@ -1029,6 +1331,13 @@ function swSyncRowDom(settingId, badIds) {
   }
   if (refs.entropyCell) refs.entropyCell.replaceChildren(swBuildMetricPill(st, entry, "entropy"));
   if (refs.heatCell) refs.heatCell.replaceChildren(swBuildMetricPill(st, entry, "heat"));
+  if (refs.labelEl) refs.labelEl.textContent = st.label || st.id;
+  if (refs.sectionCell) refs.sectionCell.textContent = swSectionText(st) || "—";
+  if (refs.hiddenTag) {
+    refs.hiddenTag.hidden = !st.hidden;
+    refs.hiddenTag.textContent = st.hidden ? "Hidden" : "";
+  }
+  if (refs.stabCell) refs.stabCell.replaceChildren(...swBuildRowStabTags(st));
   if (refs.unmappedTag) {
     refs.unmappedTag.hidden = isMapped;
     refs.unmappedTag.textContent = isMapped ? "" : "Unmapped";
@@ -1091,6 +1400,11 @@ function swUpdateCardInPlace(settingId, rowKey, delta, isPerItem) {
     }
     if (refs.headBadges) {
       refs.headBadges.replaceChildren(...swBuildPillChildren(st, entry));
+    }
+    if (refs.titleEl) refs.titleEl.textContent = st.label || st.id;
+    if (refs.headStab) {
+      const row = swDocRow(settingId);
+      refs.headStab.replaceChildren(swBuildBadgePreview(row ? row.stability : null));
     }
     if (rowKey && refs.rowPreviews.has(rowKey)) {
       const box = refs.rowPreviews.get(rowKey);
@@ -1530,53 +1844,439 @@ function swBuildRustSection(setting) {
     rows.push(swEl("dt", { textContent: label }));
     rows.push(swEl("dd", { "data-rust-field": fieldKey }, valNode));
   };
-  addField("id", "id", swEl("code", { className: "sw-card-id", textContent: setting.id || "" }));
-  addField("num", "num", String(setting.num !== undefined && setting.num !== null ? setting.num : ""));
-  addField("label", "label", setting.label || "");
-  addField("tip", "tip", setting.tip || "(none)");
-  addField("kind", "kind", setting.kind || "");
-  addField("tag", "tag", setting.tag || "—");
-  addField("group", "group", setting.group || "—");
-  addField("default", "default", swFormatRustDefault(setting));
-  addField("section", "section", swSectionText(setting) || "—");
-  addField("hidden", "hidden", String(!!setting.hidden));
+  const wire = Array.isArray(SW.readOnlyWire) && SW.readOnlyWire.length > 0 ? SW.readOnlyWire : SW_WIRE_KEYS;
+  for (const key of wire) {
+    if (key === "id") {
+      addField("id", "id", swEl("code", { className: "sw-card-id", textContent: setting.id || "" }));
+    } else if (key === "default") {
+      addField("default", "default", swFormatRustDefault(setting));
+    } else if (key === "deps") {
+      const depsList = Array.isArray(setting.deps) ? setting.deps : [];
+      addField("deps", "deps", depsList.length > 0 ? depsList.join("\n") : "(none)");
+    } else if (key === "unsupported") {
+      addField("unsupported", "unsupported", String(!!setting.unsupported));
+    } else {
+      const v = setting[key];
+      addField(key, key, v === undefined || v === null ? "" : String(v));
+    }
+  }
   addField("legacy", "legacy", String(!!setting.legacy));
-  addField("unsupported", "unsupported", String(!!setting.unsupported));
-  const depsList = Array.isArray(setting.deps) ? setting.deps : [];
-  addField("deps", "deps", depsList.length > 0 ? depsList.join("\n") : "(none)");
 
   const kids = [
     swEl("div", { className: "sw-sec-head" },
       swEl("h4", { textContent: "From Rust (read-only)" }),
       swEl("span", { className: "sw-tag", textContent: "ootrr_core::settings" })
     ),
+    swEl("div", { className: "soft", textContent: "Wire fields come from the Rust settings schema. Save never sends them." }),
     swEl("dl", { className: "sw-rust-dl" }, ...rows)
   ];
 
   if (Array.isArray(setting.options) && setting.options.length > 0) {
     const optNodes = setting.options.map(opt => {
-      const headKids = [
-        swEl("strong", { textContent: opt.label || opt.value }),
-        swEl("code", { className: "sw-card-id", textContent: opt.value })
-      ];
+      const headKids = [swEl("code", { className: "sw-card-id", textContent: opt.value })];
       if (opt.is_default) headKids.push(swEl("span", { className: "sw-tag def", textContent: "default" }));
-      headKids.push(swEl("span", {
-        className: "sw-tag" + (opt.hidden ? " hid" : ""),
-        textContent: opt.hidden ? "hidden: true" : "hidden: false"
-      }));
       return swEl("div", { className: "sw-rust-opt", "data-rust-opt": opt.value },
-        swEl("div", { className: "sw-rust-opt-head" }, ...headKids),
-        swEl("div", { className: "sw-rust-opt-tip", textContent: opt.tip ? opt.tip : "(no option tip)" })
+        swEl("div", { className: "sw-rust-opt-head" }, ...headKids)
       );
     });
     kids.push(
       swEl("div", { className: "sw-rust-opts" },
-        swEl("div", { className: "soft", textContent: `Options (${setting.options.length})` }),
+        swEl("div", { className: "soft", textContent: `Option keys (${setting.options.length})` }),
         ...optNodes
       )
     );
   }
   return swEl("section", { className: "sw-rust-box" }, ...kids);
+}
+
+function swBuildRowStabTags(setting) {
+  const stamp = setting && setting.stability;
+  if (!swIsPlainObject(stamp)) return [];
+  const badge = stamp.badge || (swStabilityState(stamp, SW.targetMinor) || {}).badge;
+  if (!badge || badge === "none") return [];
+  return [swEl("span", {
+    className: "sw-tag sw-stab" + (badge === "invalid" ? " bad" : ""),
+    "data-badge": badge,
+    textContent: swBadgeLabel(badge)
+  })];
+}
+
+function swAfterDocEdit(settingId) {
+  swSyncCatalogFromDoc(settingId);
+  swUpdateCardInPlace(settingId, null, null, false);
+}
+
+function swEditDocRow(settingId, fn) {
+  const row = swDocRow(settingId);
+  if (!row) return;
+  fn(row);
+  swAfterDocEdit(settingId);
+}
+
+function swSetInvalid(key, input, bad) {
+  if (bad) SW.invalidInputs.set(key, true);
+  else SW.invalidInputs.delete(key);
+  if (input && input.classList) input.classList.toggle("bad", !!bad);
+}
+
+function swClearInvalidPrefix(prefix) {
+  for (const key of Array.from(SW.invalidInputs.keys())) {
+    if (key.startsWith(prefix)) SW.invalidInputs.delete(key);
+  }
+}
+
+function swDocField(labelText, control, extraClass) {
+  return swEl("label", { className: "sw-doc-field" + (extraClass ? " " + extraClass : "") },
+    swEl("span", { className: "sw-doc-lbl", textContent: labelText }),
+    control
+  );
+}
+
+function swPageOptions(curPage) {
+  const pages = (SW.doc && Array.isArray(SW.doc.pages)) ? SW.doc.pages : [];
+  const opts = pages.map(p => swEl("option", { value: p.id, textContent: `${p.label || p.id} (${p.id})`, selected: p.id === curPage }));
+  if (!pages.some(p => p.id === curPage)) {
+    opts.unshift(swEl("option", { value: curPage || "", textContent: `${curPage || "(none)"} (not a page)`, selected: true }));
+  }
+  return opts;
+}
+
+function swSectionOptions(pageId, curSection) {
+  const page = swFindPage(pageId);
+  const secs = page && Array.isArray(page.sections) ? page.sections : [];
+  const opts = secs.map(s => swEl("option", {
+    value: s.id,
+    textContent: `${s.label || s.heading || s.id} (${s.id})`,
+    selected: s.id === curSection
+  }));
+  if (!secs.some(s => s.id === curSection)) {
+    opts.unshift(swEl("option", { value: curSection || "", textContent: `${curSection || "(none)"} (not in this page)`, selected: true }));
+  }
+  return opts;
+}
+
+function swBuildPresentationEditor(setting) {
+  const id = setting.id;
+  const row = swDocRow(id);
+  if (!row) {
+    return swEl("div", { className: "soft sw-doc-missing", textContent: `${SW_FILE} has no row for this setting, so its text and layout cannot be edited here.` });
+  }
+  const labelInp = swEl("input", {
+    type: "text",
+    className: "sw-doc-input",
+    value: row.label === null || row.label === undefined ? "" : String(row.label),
+    "data-setting": id,
+    "data-doc": "label",
+    "aria-label": "Label"
+  });
+  labelInp.addEventListener("input", () => {
+    const v = String(labelInp.value || "");
+    swSetInvalid(`${id}:doc:label`, labelInp, v.trim() === "");
+    swEditDocRow(id, r => { r.label = v; });
+  });
+
+  const tipInp = swEl("textarea", {
+    className: "sw-doc-input sw-doc-tip",
+    value: row.tip === null || row.tip === undefined ? "" : String(row.tip),
+    rows: "3",
+    "data-setting": id,
+    "data-doc": "tip",
+    "aria-label": "Tip"
+  });
+  tipInp.addEventListener("input", () => {
+    const v = String(tipInp.value || "");
+    swEditDocRow(id, r => { r.tip = v; });
+  });
+
+  const needsInp = swEl("input", {
+    type: "text",
+    className: "sw-doc-input",
+    value: typeof row.needs_text === "string" ? row.needs_text : "",
+    placeholder: "(none)",
+    "data-setting": id,
+    "data-doc": "needs_text",
+    "aria-label": "Needs text"
+  });
+  needsInp.addEventListener("input", () => {
+    const v = String(needsInp.value || "");
+    swEditDocRow(id, r => { r.needs_text = v.trim() === "" ? null : v; });
+  });
+
+  const sectionSel = swEl("select", {
+    className: "sw-doc-input",
+    value: row.section || "",
+    "data-setting": id,
+    "data-doc": "section",
+    "aria-label": "Section"
+  }, ...swSectionOptions(row.page, row.section));
+  sectionSel.value = row.section || "";
+  const pageSel = swEl("select", {
+    className: "sw-doc-input",
+    value: row.page || "",
+    "data-setting": id,
+    "data-doc": "page",
+    "aria-label": "Page"
+  }, ...swPageOptions(row.page));
+  pageSel.value = row.page || "";
+  pageSel.addEventListener("change", () => {
+    const pageId = String(pageSel.value || "");
+    swEditDocRow(id, r => {
+      r.page = pageId;
+      const page = swFindPage(pageId);
+      const secs = page && Array.isArray(page.sections) ? page.sections : [];
+      if (!secs.some(s => s.id === r.section)) r.section = secs.length > 0 ? secs[0].id : "";
+      sectionSel.replaceChildren(...swSectionOptions(r.page, r.section));
+      sectionSel.value = r.section;
+    });
+  });
+  sectionSel.addEventListener("change", () => {
+    const sectionId = String(sectionSel.value || "");
+    swEditDocRow(id, r => { r.section = sectionId; });
+  });
+
+  const orderInp = swEl("input", {
+    type: "number",
+    step: "1",
+    className: "sw-num-input",
+    value: String(swInt(row.order)),
+    "data-setting": id,
+    "data-doc": "order",
+    "aria-label": "Order"
+  });
+  orderInp.addEventListener("input", () => {
+    const parsed = swParseStrictInt(orderInp.value);
+    swSetInvalid(`${id}:doc:order`, orderInp, parsed === null);
+    if (parsed === null) {
+      swSyncValidityDom(id);
+      swRefreshScoreboard();
+      return;
+    }
+    swEditDocRow(id, r => { r.order = parsed; });
+  });
+
+  const hiddenChk = swEl("input", {
+    type: "checkbox",
+    checked: !!row.hidden,
+    "data-setting": id,
+    "data-doc": "hidden",
+    "aria-label": "Hidden"
+  });
+  hiddenChk.addEventListener("change", () => {
+    const on = !!hiddenChk.checked;
+    swEditDocRow(id, r => { r.hidden = on; });
+  });
+
+  const roItems = [];
+  for (const k of ["entry_kind", "tag", "group"]) {
+    const v = row[k];
+    roItems.push(swEl("dt", { textContent: k }));
+    roItems.push(swEl("dd", { "data-ro-field": k, textContent: v === null || v === undefined ? "—" : String(v) }));
+  }
+
+  return swEl("div", { className: "sw-doc-grid" },
+    swDocField("Label", labelInp),
+    swDocField("Tip", tipInp, "wide"),
+    swDocField("Needs text", needsInp),
+    swDocField("Page", pageSel),
+    swDocField("Section", sectionSel),
+    swDocField("Order", orderInp),
+    swDocField("Hidden", hiddenChk),
+    swEl("dl", { className: "sw-rust-dl sw-doc-ro" }, ...roItems)
+  );
+}
+
+function swDefaultStamp() {
+  const t = swParseMinor(SW.targetMinor) ? String(SW.targetMinor) : "1.0";
+  return { created: t, updated: t, certified: null, note: "" };
+}
+
+function swBuildStampEditor(settingId, keyBase, getStamp, onChange, extraAttrs) {
+  const stamp = getStamp() || {};
+  const preview = swEl("span", { className: "sw-stab-preview", "data-stab-preview": keyBase }, swBuildBadgePreview(stamp));
+  const noteCount = swEl("span", {
+    className: "soft sw-note-count",
+    textContent: `${String(stamp.note || "").length}/${SW_NOTE_MAX}`
+  });
+  const fields = SW_STAMP_FIELDS.map(f => {
+    const raw = stamp[f];
+    let placeholder = "M.m";
+    if (f === "certified") placeholder = "not certified";
+    else if (f === "note") placeholder = `optional, ${SW_NOTE_MAX} characters max`;
+    const inp = swEl("input", Object.assign({
+      type: "text",
+      className: "sw-doc-input sw-stamp-" + f,
+      value: raw === null || raw === undefined ? "" : String(raw),
+      placeholder,
+      maxlength: f === "note" ? String(SW_NOTE_MAX) : undefined,
+      "data-setting": settingId,
+      "data-stamp": f,
+      "data-stamp-of": keyBase
+    }, extraAttrs || {}));
+    inp.addEventListener("input", () => {
+      const s = getStamp();
+      if (!s) return;
+      const v = String(inp.value || "");
+      const t = v.trim();
+      let ok = true;
+      if (f === "note") {
+        s.note = v;
+        ok = v.length <= SW_NOTE_MAX;
+        noteCount.textContent = `${v.length}/${SW_NOTE_MAX}`;
+      } else if (f === "certified") {
+        s.certified = t === "" ? null : t;
+        ok = t === "" || !!swParseMinor(t);
+      } else {
+        s[f] = t;
+        ok = !!swParseMinor(t);
+      }
+      swSetInvalid(`${settingId}:${keyBase}:${f}`, inp, !ok);
+      preview.replaceChildren(swBuildBadgePreview(s));
+      onChange();
+    });
+    const kids = [swEl("span", { className: "sw-doc-lbl", textContent: SW_STAMP_LABELS[f] }), inp];
+    if (f === "note") kids.push(noteCount);
+    return swEl("label", { className: "sw-doc-field" + (f === "note" ? " wide" : "") }, ...kids);
+  });
+  return swEl("div", { className: "sw-stamp", "data-stamp-box": keyBase },
+    swEl("div", { className: "sw-stamp-head" }, swEl("span", { className: "soft", textContent: "Badge preview:" }), preview),
+    swEl("div", { className: "sw-doc-grid" }, ...fields)
+  );
+}
+
+function swBuildSettingStampSection(setting) {
+  const id = setting.id;
+  const row = swDocRow(id);
+  if (!row) return swEl("div", { className: "soft", textContent: "No stability stamp." });
+  if (!swIsPlainObject(row.stability)) {
+    return swEl("div", { className: "sw-stamp-empty" },
+      swEl("span", { className: "soft", textContent: "No stability stamp yet." }),
+      swEl("button", {
+        type: "button",
+        className: "sw-stamp-add",
+        "data-setting": id,
+        textContent: "+ Add stamp",
+        onclick: () => {
+          swEditDocRow(id, r => { r.stability = swDefaultStamp(); });
+          swRenderDrawer();
+        }
+      })
+    );
+  }
+  return swBuildStampEditor(id, "stab", () => {
+    const r = swDocRow(id);
+    return r && swIsPlainObject(r.stability) ? r.stability : null;
+  }, () => swAfterDocEdit(id));
+}
+
+function swBuildOptionDocEditor(setting) {
+  const id = setting.id;
+  const row = swDocRow(id);
+  if (!row || !swIsPlainObject(row.options)) return null;
+  if (setting.kind !== "choice" && setting.kind !== "multi") return null;
+  const keys = Object.keys(row.options);
+  if (keys.length === 0) return null;
+  const getOpt = k => {
+    const r = swDocRow(id);
+    return r && swIsPlainObject(r.options) && swIsPlainObject(r.options[k]) ? r.options[k] : null;
+  };
+  const blocks = keys.map(k => {
+    const o = row.options[k] || {};
+    const labelInp = swEl("input", {
+      type: "text",
+      className: "sw-doc-input",
+      value: o.label === null || o.label === undefined ? "" : String(o.label),
+      "data-setting": id,
+      "data-opt": k,
+      "data-doc": "opt-label",
+      "aria-label": `Label for option ${k}`
+    });
+    labelInp.addEventListener("input", () => {
+      const v = String(labelInp.value || "");
+      swSetInvalid(`${id}:opt:${k}:label`, labelInp, v.trim() === "");
+      const cur = getOpt(k);
+      if (!cur) return;
+      cur.label = v;
+      swAfterDocEdit(id);
+    });
+    const tipInp = swEl("input", {
+      type: "text",
+      className: "sw-doc-input",
+      value: o.tip === null || o.tip === undefined ? "" : String(o.tip),
+      "data-setting": id,
+      "data-opt": k,
+      "data-doc": "opt-tip",
+      "aria-label": `Tip for option ${k}`
+    });
+    tipInp.addEventListener("input", () => {
+      const cur = getOpt(k);
+      if (!cur) return;
+      cur.tip = String(tipInp.value || "");
+      swAfterDocEdit(id);
+    });
+    const hiddenChk = swEl("input", {
+      type: "checkbox",
+      checked: !!o.hidden,
+      "data-setting": id,
+      "data-opt": k,
+      "data-doc": "opt-hidden",
+      "aria-label": `Hide option ${k}`
+    });
+    hiddenChk.addEventListener("change", () => {
+      const cur = getOpt(k);
+      if (!cur) return;
+      cur.hidden = !!hiddenChk.checked;
+      swAfterDocEdit(id);
+    });
+    const stampHost = swEl("div", { className: "sw-opt-stamp" });
+    const keyBase = "opt:" + k + ":stab";
+    const buildStamp = () => {
+      const cur = getOpt(k);
+      if (!cur || !swIsPlainObject(cur.stability)) {
+        stampHost.replaceChildren(swEl("span", { className: "soft", textContent: "Uses the setting's stamp." }));
+        return;
+      }
+      stampHost.replaceChildren(swBuildStampEditor(id, keyBase, () => {
+        const c = getOpt(k);
+        return c && swIsPlainObject(c.stability) ? c.stability : null;
+      }, () => swAfterDocEdit(id), { "data-opt": k }));
+    };
+    const ownChk = swEl("input", {
+      type: "checkbox",
+      checked: swIsPlainObject(o.stability),
+      "data-setting": id,
+      "data-opt": k,
+      "data-doc": "opt-stamp",
+      "aria-label": `Own stability stamp for option ${k}`
+    });
+    ownChk.addEventListener("change", () => {
+      const cur = getOpt(k);
+      if (!cur) return;
+      if (ownChk.checked) {
+        const parent = swDocRow(id);
+        cur.stability = parent && swIsPlainObject(parent.stability) ? swClone(parent.stability) : swDefaultStamp();
+      } else {
+        cur.stability = null;
+        swClearInvalidPrefix(`${id}:${keyBase}:`);
+      }
+      buildStamp();
+      swAfterDocEdit(id);
+    });
+    buildStamp();
+    return swEl("div", { className: "sw-opt-doc", "data-opt-doc": k },
+      swEl("div", { className: "sw-opt-doc-head" }, swEl("code", { className: "sw-card-id", textContent: k })),
+      swEl("div", { className: "sw-doc-grid" },
+        swDocField("Label", labelInp),
+        swDocField("Tip", tipInp, "wide"),
+        swDocField("Hidden", hiddenChk),
+        swDocField("Own stamp", ownChk)
+      ),
+      stampHost
+    );
+  });
+  return swEl("section", { className: "sw-doc-sec sw-opt-docs" },
+    swEl("h5", { textContent: `Options (${keys.length})` }),
+    ...blocks
+  );
 }
 
 function swRenderDrawer() {
@@ -1668,12 +2368,15 @@ function swRenderDrawer() {
     onclick: () => swSelectSetting("")
   });
 
+  const docRow = swDocRow(setting.id);
+  const titleEl = swEl("span", { className: "sw-card-title", textContent: setting.label });
+  const headStab = swEl("span", { className: "sw-head-stab" }, swBuildBadgePreview(docRow ? docRow.stability : null));
   const metaTags = [
-    swEl("span", { className: "sw-card-title", textContent: setting.label }),
+    titleEl,
     swEl("code", { className: "sw-card-id", textContent: setting.id }),
-    swEl("span", { className: "sw-tag", textContent: setting.kind })
+    swEl("span", { className: "sw-tag", textContent: setting.kind }),
+    headStab
   ];
-  if (setting.hidden) metaTags.push(swEl("span", { className: "sw-tag hid", textContent: "Hidden" }));
   if (setting.unsupported) metaTags.push(swEl("span", { className: "sw-tag unsup", textContent: "Unsupported" }));
   if (setting.legacy) metaTags.push(swEl("span", { className: "sw-tag leg", textContent: "Legacy" }));
   metaTags.push(unmappedTag, dirtyTag, invalidTag);
@@ -1687,16 +2390,29 @@ function swRenderDrawer() {
   );
 
   const bodyWrap = swEl("div", { className: "sw-card-body" }, swBuildEditor(setting, refs));
+  const optDocs = swBuildOptionDocEditor(setting);
   const editBox = swEl("section", { className: "sw-edit-box" },
     swEl("div", { className: "sw-sec-head" },
       swEl("h4", { textContent: "Editable (JSON)" }),
-      swEl("code", { className: "sw-card-id", textContent: "setting_heat_entropy.json" })
+      swEl("code", { className: "sw-card-id", textContent: SW_FILE })
     ),
-    swEl("div", { className: "sw-edit-cat" },
-      swEl("label", { htmlFor: "sw-drawer-cat", textContent: "Category" }),
-      catSelect
+    swEl("section", { className: "sw-doc-sec sw-doc-text" },
+      swEl("h5", { textContent: "Text & layout" }),
+      swBuildPresentationEditor(setting)
     ),
-    bodyWrap
+    swEl("section", { className: "sw-doc-sec sw-doc-stab" },
+      swEl("h5", { textContent: "Stability" }),
+      swBuildSettingStampSection(setting)
+    ),
+    optDocs,
+    swEl("section", { className: "sw-doc-sec sw-doc-weights" },
+      swEl("h5", { textContent: "Heat & Entropy" }),
+      swEl("div", { className: "sw-edit-cat" },
+        swEl("label", { htmlFor: "sw-drawer-cat", textContent: "Category" }),
+        catSelect
+      ),
+      bodyWrap
+    )
   );
   const rustBox = swBuildRustSection(setting);
   const dbody = swEl("div", { className: "sw-dbody" }, editBox, rustBox);
@@ -1705,6 +2421,8 @@ function swRenderDrawer() {
   refs.unmappedTag = unmappedTag;
   refs.invalidTag = invalidTag;
   refs.headBadges = headBadges;
+  refs.titleEl = titleEl;
+  refs.headStab = headStab;
   refs.catSelect = catSelect;
   refs.tipBtn = tipBtn;
   refs.bodyWrap = bodyWrap;
@@ -1782,11 +2500,14 @@ function swBuildTableRow(setting, badIds) {
   const unmappedTag = swEl("span", { className: "sw-tag unmap", textContent: isMapped ? "" : "Unmapped", hidden: isMapped });
   const dirtyTag = swEl("span", { className: "sw-tag dirty", textContent: isDirty ? "Edited" : "", hidden: !isDirty });
   const invalidTag = swEl("span", { className: "sw-tag bad", textContent: isInvalid ? "Invalid" : "", hidden: !isInvalid });
-  const flagKids = [];
-  if (setting.hidden) flagKids.push(swEl("span", { className: "sw-tag hid", textContent: "Hidden" }));
+  const hiddenTag = swEl("span", { className: "sw-tag hid", textContent: setting.hidden ? "Hidden" : "", hidden: !setting.hidden });
+  const stabCell = swEl("span", { className: "sw-row-stab" }, ...swBuildRowStabTags(setting));
+  const flagKids = [hiddenTag];
   if (setting.unsupported) flagKids.push(swEl("span", { className: "sw-tag unsup", textContent: "Unsupported" }));
-  flagKids.push(unmappedTag, dirtyTag, invalidTag);
+  flagKids.push(stabCell, unmappedTag, dirtyTag, invalidTag);
   const flagsCell = swEl("td", { className: "sw-row-flags" }, ...flagKids);
+  const labelEl = swEl("span", { className: "sw-row-label", textContent: setting.label || setting.id });
+  const sectionCell = swEl("td", { className: "sw-row-section", textContent: swSectionText(setting) || "—" });
 
   const row = swEl("tr", {
     className: "sw-row" + (isSelected ? " sel" : "") + (isDirty ? " dirty" : "") + (isInvalid ? " invalid" : ""),
@@ -1795,11 +2516,11 @@ function swBuildTableRow(setting, badIds) {
   },
     swEl("td", null,
       swEl("div", { className: "sw-row-setting" },
-        swEl("span", { className: "sw-row-label", textContent: setting.label || setting.id }),
+        labelEl,
         swEl("code", { className: "sw-card-id", textContent: setting.id })
       )
     ),
-    swEl("td", { className: "sw-row-section", textContent: swSectionText(setting) || "—" }),
+    sectionCell,
     swEl("td", null, swEl("span", { className: "sw-tag", textContent: setting.kind || "" })),
     swEl("td", { className: "sw-row-default", textContent: swFormatDefault(setting) }),
     catCell,
@@ -1810,6 +2531,10 @@ function swBuildTableRow(setting, badIds) {
   row.addEventListener("click", () => swSelectSetting(setting.id));
   SW.rowRefs.set(setting.id, {
     row,
+    labelEl,
+    sectionCell,
+    hiddenTag,
+    stabCell,
     catCell,
     entropyCell,
     heatCell,
@@ -1876,7 +2601,7 @@ function swRenderBanner() {
   }
   const msg = SW.loadError || (SW.weightsPath
     ? `${SW.weightsPath} not found; switch Data Folder in Settings or save to create it.`
-    : "setting_heat_entropy.json not found; switch Data Folder in Settings or save to create it.");
+    : `${SW_FILE} not found; switch Data Folder in Settings or save to create it.`);
   const openBtn = swEl("button", {
     type: "button",
     id: "sw-open-settings-btn",
@@ -1960,7 +2685,7 @@ function swEnsureShell() {
     id: "sw-src-btn",
     className: "sw-src-btn",
     textContent: "?",
-    title: "Sources — Reads from: Rust ootrr_core::settings, setting_heat_entropy.json; Writes to: setting_heat_entropy.json",
+    title: `Sources — Reads from: Rust ootrr_core::settings, ${SW_FILE}; Writes to: ${SW_FILE}`,
     onclick: e => {
       if (e && typeof e.stopPropagation === "function") e.stopPropagation();
       swSetSrcOpen(!SW.srcOpen);
@@ -1973,12 +2698,12 @@ function swEnsureShell() {
         swEl("b", { textContent: "Reads from: " }),
         "Rust ",
         swEl("code", { textContent: "ootrr_core::settings" }),
-        ", ",
-        swEl("code", { textContent: "setting_heat_entropy.json" })
+        " (wire fields, read-only), ",
+        swEl("code", { textContent: SW_FILE })
       ),
       swEl("li", null,
         swEl("b", { textContent: "Writes to: " }),
-        swEl("code", { textContent: "setting_heat_entropy.json" })
+        swEl("code", { textContent: SW_FILE })
       )
     )
   );
@@ -2009,6 +2734,15 @@ function swEnsureShell() {
     id: "sw-save-btn",
     textContent: "Save",
     onclick: () => swSave()
+  });
+  const docBtn = swEl("button", {
+    type: "button",
+    id: "sw-doc-btn",
+    textContent: "Categories & Presets",
+    onclick: () => {
+      SW.docOpen = !SW.docOpen;
+      swRenderDocPanel();
+    }
   });
 
   const searchInp = swEl("input", {
@@ -2057,6 +2791,7 @@ function swEnsureShell() {
   );
 
   const filterCount = swEl("span", { id: "sw-filter-count", className: "sw-filter-count", textContent: "" });
+  const errorBox = swEl("div", { id: "sw-save-errors", className: "sw-save-errors", role: "alert", hidden: true });
   const catBreakdown = swEl("div", { id: "sw-cat-breakdown", className: "sw-catbar" });
   const topbar = swEl("div", { id: "sw-topbar", className: "sw-topbar" },
     swEl("div", { className: "sw-toprow" },
@@ -2065,16 +2800,18 @@ function swEnsureShell() {
       pathEl,
       countsPill,
       swEl("div", { className: "sw-metrics" }, defaultPill, maxPill, unsavedPill),
-      swEl("div", { className: "sw-actions" }, reloadBtn, resetBtn, saveBtn)
+      swEl("div", { className: "sw-actions" }, docBtn, reloadBtn, resetBtn, saveBtn)
     ),
     catBreakdown,
     swEl("div", { className: "sw-toprow" }, statusEl),
+    errorBox,
     swEl("div", { id: "sw-filters", className: "sw-filters" }, searchInp, majorSel, catSel, quickBar, filterCount)
   );
 
   const banner = swEl("div", { id: "sw-banner", className: "sw-banner", hidden: true });
   const cardsHost = swEl("div", { id: "sw-cards", className: "sw-cards" });
-  const tableWrap = swEl("div", { className: "sw-table-wrap" }, banner, cardsHost);
+  const docPanel = swEl("div", { id: "sw-doc-panel", className: "sw-doc-panel", hidden: true });
+  const tableWrap = swEl("div", { className: "sw-table-wrap" }, banner, docPanel, cardsHost);
   const drawer = swEl("div", { id: "sw-drawer", hidden: true });
   const body = swEl("div", { className: "sw-body" }, tableWrap, drawer);
   const tooltip = swEl("div", { id: "sw-tooltip", className: "sw-tooltip", hidden: true });
@@ -2145,6 +2882,9 @@ function swEnsureShell() {
     reloadBtn,
     resetBtn,
     saveBtn,
+    docBtn,
+    docPanel,
+    errorBox,
     searchInp,
     majorSel,
     catSel,
@@ -2161,6 +2901,197 @@ function swEnsureShell() {
   return SW.dom;
 }
 
+function swAfterCategoryEdit() {
+  swBindCategories();
+  swRecomputeDocDirty();
+  swPopulateFilterSelects();
+  const badIds = new Set(swValidationErrors());
+  for (const id of SW.rowRefs.keys()) swSyncRowDom(id, badIds);
+  if (SW.selectedId) swRenderDrawer();
+  swRefreshScoreboard();
+}
+
+function swAfterPresetEdit() {
+  swRecomputeDocDirty();
+  swRefreshScoreboard();
+}
+
+function swBuildCategoriesEditor() {
+  const cats = Array.isArray(SW.doc.categories) ? SW.doc.categories : [];
+  const trs = cats.map((c, idx) => {
+    const inp = swEl("input", {
+      type: "text",
+      className: "sw-doc-input",
+      value: c && c.label !== undefined && c.label !== null ? String(c.label) : "",
+      "data-cat": c && c.id,
+      "data-doc": "cat-label",
+      "aria-label": `Label for category ${c && c.id}`
+    });
+    inp.addEventListener("input", () => {
+      const cur = SW.doc && Array.isArray(SW.doc.categories) ? SW.doc.categories[idx] : null;
+      if (!cur) return;
+      const v = String(inp.value || "");
+      swSetInvalid(`@cat:${cur.id}`, inp, v.trim() === "");
+      cur.label = v;
+      swAfterCategoryEdit();
+    });
+    return swEl("tr", { "data-cat-row": c && c.id },
+      swEl("td", null, swEl("code", { className: "sw-card-id", textContent: String(c && c.id) })),
+      swEl("td", null, inp),
+      swEl("td", { className: "soft", textContent: c && c.is_entropy ? "Entropy" : "Not entropy" })
+    );
+  });
+  return swEl("section", { className: "sw-doc-sec sw-doc-cats", id: "sw-doc-cats" },
+    swEl("h4", { textContent: "Categories" }),
+    swEl("div", { className: "soft", textContent: "Category ids are fixed by the scorer; their labels are editable." }),
+    swEl("table", { className: "sw-table" },
+      swEl("thead", null, swEl("tr", null,
+        swEl("th", { textContent: "Id" }),
+        swEl("th", { textContent: "Label" }),
+        swEl("th", { textContent: "Kind" })
+      )),
+      swEl("tbody", null, ...trs)
+    )
+  );
+}
+
+function swParsePresetValue(raw) {
+  const s = String(raw === undefined || raw === null ? "" : raw).trim();
+  if (s === "") return { ok: false };
+  let v;
+  try {
+    v = JSON.parse(s);
+  } catch {
+    return { ok: false };
+  }
+  if (typeof v === "boolean" || typeof v === "string") return { ok: true, value: v };
+  if (typeof v === "number" && Number.isSafeInteger(v)) return { ok: true, value: v };
+  if (Array.isArray(v) && v.every(x => typeof x === "string")) return { ok: true, value: v };
+  return { ok: false };
+}
+
+function swBuildPresetBlock(pk) {
+  const sp = SW.doc.score_presets;
+  const map = swIsPlainObject(sp[pk]) ? sp[pk] : {};
+  const curMap = () => (SW.doc && swIsPlainObject(SW.doc.score_presets) && swIsPlainObject(SW.doc.score_presets[pk]) ? SW.doc.score_presets[pk] : null);
+  const trs = Object.keys(map).map(sid => {
+    const st = SW.catalogById.get(sid);
+    const key = `@preset:${pk}:${sid}`;
+    const inp = swEl("input", {
+      type: "text",
+      className: "sw-doc-input sw-preset-val" + (SW.invalidInputs.has(key) ? " bad" : ""),
+      value: JSON.stringify(map[sid]),
+      "data-preset": pk,
+      "data-preset-id": sid,
+      "aria-label": `${SW_PRESET_LABELS[pk]} value for ${sid}`
+    });
+    inp.addEventListener("input", () => {
+      const parsed = swParsePresetValue(inp.value);
+      swSetInvalid(key, inp, !parsed.ok);
+      const cur = curMap();
+      if (parsed.ok && cur) cur[sid] = parsed.value;
+      swAfterPresetEdit();
+    });
+    const rm = swEl("button", {
+      type: "button",
+      className: "sw-preset-rm",
+      textContent: "Remove",
+      "data-preset-rm": pk,
+      "data-preset-id": sid,
+      onclick: () => {
+        const cur = curMap();
+        if (cur) delete cur[sid];
+        SW.invalidInputs.delete(key);
+        swAfterPresetEdit();
+        swRenderDocPanel();
+      }
+    });
+    return swEl("tr", { "data-preset-row": sid },
+      swEl("td", null,
+        swEl("span", { textContent: st ? st.label : sid }),
+        " ",
+        swEl("code", { className: "sw-card-id", textContent: sid })
+      ),
+      swEl("td", null, inp),
+      swEl("td", null, rm)
+    );
+  });
+  const free = SW.catalog.filter(st => !Object.prototype.hasOwnProperty.call(map, st.id));
+  const addSel = swEl("select", { className: "sw-doc-input", "data-preset-add-id": pk, "aria-label": `Setting to add to ${SW_PRESET_LABELS[pk]}` },
+    swEl("option", { value: "", textContent: "Add a setting..." }),
+    ...free.map(st => swEl("option", { value: st.id, textContent: `${st.label || st.id} (${st.id})` }))
+  );
+  const addVal = swEl("input", {
+    type: "text",
+    className: "sw-doc-input",
+    placeholder: "JSON value: true, \"all\", 500, [\"bow\"]",
+    "data-preset-add-val": pk,
+    "aria-label": `Value to add to ${SW_PRESET_LABELS[pk]}`
+  });
+  const addBtn = swEl("button", {
+    type: "button",
+    className: "sw-preset-add",
+    textContent: "+ Add",
+    "data-preset-add": pk,
+    onclick: () => {
+      const sid = String(addSel.value || "");
+      const cur = curMap();
+      if (!sid || !cur) return;
+      let parsed = swParsePresetValue(addVal.value);
+      if (!parsed.ok && String(addVal.value || "").trim() === "") {
+        const st = SW.catalogById.get(sid);
+        parsed = st && st.default !== undefined && st.default !== null ? { ok: true, value: swClone(st.default) } : { ok: false };
+      }
+      if (!parsed.ok) {
+        addVal.classList.add("bad");
+        return;
+      }
+      cur[sid] = parsed.value;
+      swAfterPresetEdit();
+      swRenderDocPanel();
+    }
+  });
+  return swEl("div", { className: "sw-preset-block", "data-preset-block": pk },
+    swEl("h5", { textContent: `${SW_PRESET_LABELS[pk]} (${pk})` }),
+    swEl("table", { className: "sw-table" },
+      swEl("thead", null, swEl("tr", null,
+        swEl("th", { textContent: "Setting" }),
+        swEl("th", { textContent: "Value (JSON)" }),
+        swEl("th", { textContent: "" })
+      )),
+      swEl("tbody", null, ...trs)
+    ),
+    swEl("div", { className: "sw-preset-addrow" }, addSel, addVal, addBtn)
+  );
+}
+
+function swBuildPresetsEditor() {
+  if (!swIsPlainObject(SW.doc.score_presets)) {
+    return swEl("section", { className: "sw-doc-sec" }, swEl("h4", { textContent: "Score presets" }), swEl("div", { className: "soft", textContent: "No score_presets block." }));
+  }
+  return swEl("section", { className: "sw-doc-sec sw-doc-presets", id: "sw-doc-presets" },
+    swEl("h4", { textContent: "Score presets" }),
+    swEl("div", { className: "soft", textContent: "Values set on top of the defaults to score Max Heat and Max Entropy. Scores here are a preview until you save." }),
+    ...SW_PRESET_KEYS.map(pk => swBuildPresetBlock(pk))
+  );
+}
+
+function swRenderDocPanel() {
+  const host = SW.dom && SW.dom.docPanel;
+  if (!host) return;
+  host.hidden = !SW.docOpen;
+  if (SW.dom.docBtn && SW.dom.docBtn.classList) SW.dom.docBtn.classList.toggle("on", SW.docOpen);
+  if (!SW.docOpen) {
+    host.replaceChildren();
+    return;
+  }
+  if (!SW.doc) {
+    host.replaceChildren(swEl("div", { className: "soft", textContent: `No ${SW_FILE} document loaded.` }));
+    return;
+  }
+  host.replaceChildren(swBuildCategoriesEditor(), swBuildPresetsEditor());
+}
+
 function swApplyPayload(payload) {
   SW.found = payload.found !== false;
   SW.weightsPath = payload.weights_path || "";
@@ -2169,18 +3100,62 @@ function swApplyPayload(payload) {
   SW.version = payload.version || 1;
   SW.catalog = Array.isArray(payload.catalog) ? payload.catalog : [];
   SW.catalogById = new Map(SW.catalog.map(st => [st.id, st]));
+  SW.catalogOrig = new Map(SW.catalog.map(st => [st.id, swClone(st)]));
   SW.categories = Array.isArray(payload.categories) && payload.categories.length
     ? payload.categories
     : SW_DEFAULT_CATEGORIES.slice();
   SW.presets = payload.presets || { default: {}, max_heat: {}, max_entropy: {} };
   SW.serverSummary = payload.summary || null;
+  SW.targetMinor = typeof payload.target_minor === "string" ? payload.target_minor : "";
+  SW.readOnlyWire = Array.isArray(payload.read_only_wire) && payload.read_only_wire.length > 0
+    ? payload.read_only_wire.slice()
+    : SW_WIRE_KEYS.slice();
+  const doc = swIsPlainObject(payload.ui_settings) ? payload.ui_settings : null;
+  SW.baseDoc = swClone(doc);
+  SW.doc = swClone(doc);
+  SW.presetsFromDoc = doc && swIsPlainObject(doc.score_presets) ? swClone(doc.score_presets) : null;
+  swBindCategories();
 
   const rawSettings = (payload.weights && payload.weights.settings) || {};
   SW.baselineSettings = swClone(rawSettings);
   SW.settings = swClone(rawSettings);
   SW.dirtyIds.clear();
+  SW.docDirty.clear();
   SW.invalidInputs.clear();
+  SW.saveErrors = [];
   SW.loaded = !SW.loadFailed;
+}
+
+function swAdoptSavedDoc(savedDoc, sentDoc) {
+  const prevBase = SW.baseDoc;
+  SW.baseDoc = swClone(savedDoc);
+  const savedRows = swIsPlainObject(savedDoc.settings) ? savedDoc.settings : {};
+  const prevRows = prevBase && swIsPlainObject(prevBase.settings) ? prevBase.settings : {};
+  for (const [id, orig] of SW.catalogOrig.entries()) {
+    if (savedRows[id]) swApplyRowToCatalog(orig, savedRows[id], prevRows[id] || {});
+  }
+  if (!SW.doc) {
+    SW.doc = swClone(savedDoc);
+  } else {
+    const sentRows = sentDoc && swIsPlainObject(sentDoc.settings) ? sentDoc.settings : {};
+    if (!swIsPlainObject(SW.doc.settings)) SW.doc.settings = {};
+    const curRows = SW.doc.settings;
+    for (const id of Object.keys(curRows)) {
+      if (savedRows[id] && swRowPresentationEqual(curRows[id], sentRows[id])) curRows[id] = swClone(savedRows[id]);
+    }
+    for (const id of Object.keys(savedRows)) {
+      if (!curRows[id] && !sentRows[id]) curRows[id] = swClone(savedRows[id]);
+    }
+    for (const k of SW_DOC_LEVEL_KEYS) {
+      if (swStableJson(SW.doc[k]) === swStableJson(sentDoc ? sentDoc[k] : undefined)) SW.doc[k] = swClone(savedDoc[k]);
+    }
+  }
+  if (swIsPlainObject(savedDoc.score_presets) && swStableJson(savedDoc.score_presets) !== swStableJson(SW.presetsFromDoc)) {
+    SW.presets = swOverlayPresets(savedDoc.score_presets);
+    SW.presetsFromDoc = swClone(savedDoc.score_presets);
+  }
+  swBindCategories();
+  for (const id of SW.catalogById.keys()) swSyncCatalogFromDoc(id);
 }
 
 function swRenderAll() {
@@ -2190,7 +3165,9 @@ function swRenderAll() {
   }
   swPopulateFilterSelects();
   swRenderBanner();
+  swRenderSaveErrors();
   swRefreshScoreboard();
+  swRenderDocPanel();
   swRenderCards();
   swRenderDrawer();
   if (SW.tipSettingId) {
@@ -2248,10 +3225,18 @@ async function swLoad() {
 
 function swResetUnsaved() {
   SW.settings = swClone(SW.baselineSettings);
+  SW.doc = swClone(SW.baseDoc);
+  swBindCategories();
+  for (const id of SW.catalogById.keys()) swSyncCatalogFromDoc(id);
   SW.dirtyIds.clear();
+  SW.docDirty.clear();
   SW.invalidInputs.clear();
+  SW.saveErrors = [];
   swHideTooltip();
+  swPopulateFilterSelects();
+  swRenderSaveErrors();
   swRefreshScoreboard();
+  swRenderDocPanel();
   swRenderCards();
   swRenderDrawer();
   swSetStatus("Reverted unsaved changes.", "");
@@ -2302,30 +3287,33 @@ async function swSave() {
   if (SW.saving || SW.loading || SW.reloadQueued || !SW.loaded || SW.loadFailed) return null;
   const badIds = swValidationErrors();
   if (badIds.length > 0) {
-    swSetStatus("Fix invalid or duplicate knot values before saving: " + badIds.join(", "), "bad");
+    swSetStatus("Fix invalid values before saving: " + badIds.join(", "), "bad");
     swRefreshScoreboard();
     return null;
   }
   const epoch = SW.saveEpoch;
   SW.saving = true;
   swRefreshScoreboard();
-  swSetStatus("Saving score weights...", "");
+  swSetStatus(`Saving ${SW_FILE}...`, "");
 
   const settingsToPost = swBuildSaveSettings();
   const sentJsonById = new Map(Object.entries(settingsToPost).map(([k, v]) => [k, JSON.stringify(v)]));
+  const sentDoc = SW.doc ? swClone(SW.doc) : null;
+  const draft = SW.doc ? swBuildSaveDoc() : null;
+  const body = draft ? { ui_settings: draft } : { version: SW.version || 1, settings: settingsToPost };
   try {
-    const res = await swPostJson("/api/score-weights", {
-      version: SW.version || 1,
-      settings: settingsToPost
-    });
+    const res = await swPostJson("/api/score-weights", body);
     if (epoch !== SW.saveEpoch || SW.reloadQueued) return null;
     const savedSettings = (res && res.weights && res.weights.settings) || settingsToPost;
     SW.found = true;
     SW.loadFailed = false;
     SW.loadError = null;
+    SW.saveErrors = [];
     SW.weightsPath = (res && res.weights_path) || SW.weightsPath;
     SW.version = (res && res.version) || SW.version;
     SW.serverSummary = (res && res.summary) || null;
+    const savedDoc = res && swIsPlainObject(res.ui_settings) ? res.ui_settings : draft;
+    if (savedDoc) swAdoptSavedDoc(savedDoc, sentDoc);
     SW.baselineSettings = swClone(savedSettings);
 
     for (const id of Object.keys(SW.settings)) {
@@ -2344,6 +3332,7 @@ async function swSave() {
 
     swRecomputeAllDirty();
     swRenderBanner();
+    swRenderSaveErrors();
     swRefreshScoreboard();
     const badIds = new Set(swValidationErrors());
     for (const id of SW.rowRefs.keys()) {
@@ -2369,16 +3358,25 @@ async function swSave() {
       }
     }
 
-    const clientSummary = swComputeSummary(SW.catalog, SW.settings, SW.presets);
+    const clientSummary = swComputeSummary(SW.catalog, SW.settings, swEffectivePresets());
     const serverNote = swServerSummaryNote(SW.serverSummary, clientSummary);
     const count = (res && res.settings_count !== undefined) ? res.settings_count : Object.keys(savedSettings).length;
-    const inflightNote = SW.dirtyIds.size > 0 ? ` (${SW.dirtyIds.size} in-flight edits kept unsaved)` : "";
+    const pending = swDirtyCount();
+    const inflightNote = pending > 0 ? ` (${pending} in-flight edits kept unsaved)` : "";
     const msg = `Saved ${count} settings` + (serverNote ? " · " + serverNote : "") + inflightNote;
-    swSetStatus(msg, SW.dirtyIds.size > 0 ? "warn" : "ok");
+    swSetStatus(msg, pending > 0 ? "warn" : "ok");
+    if (SW.selectedId) swRenderDrawer();
+    if (SW.docOpen) swRenderDocPanel();
     return res;
   } catch (e) {
     if (epoch !== SW.saveEpoch || SW.reloadQueued) return null;
-    swSetStatus("Save failed: " + ((e && e.message) || String(e)), "bad");
+    const raw = (e && e.message) || String(e);
+    const lines = String(raw).split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    SW.saveErrors = lines.length > 0 ? lines : [String(raw)];
+    swRenderSaveErrors();
+    const statusCode = e && e.status ? ` (HTTP ${e.status})` : "";
+    const more = SW.saveErrors.length > 1 ? ` (+${SW.saveErrors.length - 1} more below)` : "";
+    swSetStatus("Save failed" + statusCode + ": " + SW.saveErrors[0] + more, "bad");
     return null;
   } finally {
     SW.saving = false;
@@ -2393,7 +3391,7 @@ async function swSave() {
 
 async function swOpen() {
   swEnsureShell();
-  if (!SW.loaded || SW.loadFailed || (!SW.found && SW.dirtyIds.size === 0)) {
+  if (!SW.loaded || SW.loadFailed || (!SW.found && swDirtyCount() === 0)) {
     return await swLoad();
   }
   swRenderAll();
@@ -2407,7 +3405,10 @@ async function swReload() {
   SW.loadFailed = false;
   SW.loadError = null;
   SW.dirtyIds.clear();
+  SW.docDirty.clear();
   SW.invalidInputs.clear();
+  SW.saveErrors = [];
+  swRenderSaveErrors();
   if (SW.loading || SW.saving) {
     SW.reloadQueued = true;
     swRefreshScoreboard();
@@ -2418,7 +3419,7 @@ async function swReload() {
 }
 
 function swIsDirty() {
-  return SW.dirtyIds.size > 0;
+  return swDirtyCount() > 0;
 }
 
 if (typeof window !== "undefined") {
