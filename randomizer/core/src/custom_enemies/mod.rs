@@ -7,6 +7,7 @@ pub mod flare_dancer;
 pub mod floormaster_mini;
 pub mod gerudo;
 pub mod guay;
+pub mod kit;
 pub mod knuckles;
 pub mod leevers;
 pub mod likelike_storage;
@@ -19,6 +20,7 @@ pub mod poe;
 pub mod skull_kid;
 pub mod stalchild;
 pub mod tektites;
+pub mod titan_tektite;
 pub mod volvagia;
 pub mod volvagia_die;
 pub mod wallmaster;
@@ -50,6 +52,7 @@ pub fn base_of(g: &str) -> Option<&'static str> {
         .or_else(|| wallmaster::base_of(g))
         .or_else(|| (g == beamos::CLASS).then_some(beamos::BASE))
         .or_else(|| (g == floormaster_mini::CLASS).then_some(floormaster_mini::BASE))
+        .or_else(|| titan_tektite::base_of(g))
 }
 
 pub fn origin(g: &str) -> &str {
@@ -93,6 +96,7 @@ pub fn sources() -> Vec<String> {
     out.push(skull_kid::DEATH_PROC.to_string());
     out.push(pack::pack_of(leevers::BASE));
     out.push(leevers::GLOBAL.to_string());
+    out.push(pack::pack_of(titan_tektite::BASE));
     out
 }
 
@@ -133,6 +137,7 @@ pub struct Placed {
     pub middle_boss_lizalfos: Vec<&'static str>,
     pub beamos: Vec<&'static str>,
     pub floormaster_minis: Vec<&'static str>,
+    pub titan_tektites: Vec<&'static str>,
 }
 
 pub fn scan_placed(rf: &mut Romfs, late: &[Out], giant: bool, swapped_leevers: bool) -> Res<Placed> {
@@ -156,6 +161,7 @@ pub fn scan_placed(rf: &mut Romfs, late: &[Out], giant: bool, swapped_leevers: b
         middle_boss_lizalfos: middle_boss_lizalfos::placed(rf, late)?,
         beamos: beamos::placed(rf, late)?,
         floormaster_minis: floormaster_mini::placed(rf, late)?,
+        titan_tektites: titan_tektite::placed(rf, late)?,
     })
 }
 
@@ -184,6 +190,7 @@ pub fn write_placed(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, p: &Placed
     if encounters || !p.floormaster_minis.is_empty() {
         extra += floormaster_mini::write(rf, pk, rst)?;
     }
+    extra += titan_tektite::write(rf, pk, rst, &p.titan_tektites)?;
     Ok(extra)
 }
 

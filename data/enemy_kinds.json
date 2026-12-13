@@ -3158,6 +3158,57 @@
   "can_be_randomly_placed": true,
   "can_be_hand_placed": true
  },
+ "Enemy_C_TitanTektite": {
+  "name": "Titan Tektite",
+  "rank": 3,
+  "source": "custom",
+  "type": "ordinary",
+  "base": "Enemy_Tektite_Red",
+  "family": "Tektite",
+  "soul": "Tektite",
+  "can_kill": "can_kill_tektite",
+  "dies_by_sword": true,
+  "dies_by_bomb": true,
+  "dies_by_boomerang": null,
+  "dies_by_stick": false,
+  "dies_by_slingshot": true,
+  "dies_by_hammer": true,
+  "dies_by_dins_fire": true,
+  "dies_by_hookshot": null,
+  "dies_by_shield": null,
+  "dies_by_bow": null,
+  "dies_by_fire_arrows": null,
+  "movement": "hops",
+  "anchors": [
+   "floor"
+  ],
+  "body": {
+   "radius": 1.1,
+   "height": 1.8,
+   "rise": 0.5
+  },
+  "scale": {
+   "min": 0.65,
+   "max": 2.2
+  },
+  "needs": {
+   "clear_radius": 1.4,
+   "headroom": 2.6
+  },
+  "enters_voids": true,
+  "enters_voids_note": "seen in the Shadow Temple via base Enemy_Tektite_Red: Tektites jump into the void",
+  "spawns_alone": true,
+  "companions": [],
+  "max_per_room": 3,
+  "drops": "Drop_LowLevelEnemy_02",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
+  "soul_exempt": false,
+  "can_be_randomly_placed": false,
+  "can_be_hand_placed": true
+ },
  "Enemy_C_Volvagia": {
   "name": "Custom Volvagia",
   "rank": 9,
