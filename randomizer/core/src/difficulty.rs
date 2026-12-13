@@ -222,7 +222,7 @@ impl Opts {
             out.push(format!("Enemies and bosses have {} times their usual health, up to 99. Enemies that always go down to one scripted hit, like Deku Scrubs, are not changed.", times(self.health)));
         }
         if self.damage != NORMAL {
-            out.push(format!("Enemies and their projectiles hit {} times as hard. Grabs, traps, lava and falls do their usual damage.", times(self.damage)));
+            out.push(format!("Enemies, grabs and their projectiles hit {} times as hard. Traps, lava and falls do their usual damage.", times(self.damage)));
         }
         if self.hurt != hurt::Hurt::Normal {
             out.push(hurt::note(self.hurt));
@@ -427,8 +427,8 @@ fn edit_entry(e: &Entry, o: &Opts) -> Res<Option<Vec<u8>>> {
     if n == hurt::FILE && o.hurt != hurt::Hurt::Normal {
         return hurt::edit(&e.data, o.hurt);
     }
-    if o.hurt != hurt::Hurt::Normal && hurt::is_grab(n) {
-        return hurt::grab(&e.data, o.hurt);
+    if (o.hurt != hurt::Hurt::Normal || o.damage != NORMAL) && hurt::is_grab(n) {
+        return hurt::grab_scaled(&e.data, o.hurt, o.damage);
     }
     if o.speed != NORMAL
         && let Some(s) = stats::stem(n, stats::MOVE_DIR, stats::MOVE_EXT)
@@ -1319,6 +1319,44 @@ mod tests {
     }
 
     #[test]
+    fn enemy_damage_scales_grabs_and_stacks_with_damage_taken_in_the_game() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let grabber = |rf: &mut Romfs, outs: &[Out], p: &str, stem: &str| -> Option<Node> {
+            let out: &Out = outs.iter().find(|x| x.path == p)?;
+            let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&out.z).unwrap()).unwrap();
+            let e: &Entry = sarc::get(&es, &format!("{}{stem}{}", hurt::GRAB_DIR, hurt::GRAB_EXT))?;
+            Byml::parse(&e.data).unwrap().root.get(hurt::GRAB_KEY).cloned()
+        };
+        let double: Opts = Opts { damage: 200, ..Opts::default() };
+        let outs: Vec<Out> = stage(&mut rf, &double, &none, "seed").unwrap();
+        for (p, stem, expected) in [
+            ("Pack/Actor/Enemy_ReDead.pack.zs", "Enemy_ReDead", 4),
+            ("Pack/Actor/Enemy_LikeLike.pack.zs", "Enemy_LikeLike", 4),
+            ("Pack/Actor/Enemy_DeadHand_Hand.pack.zs", "Enemy_DeadHand_Hand", 2),
+            ("Pack/Actor/Enemy_Floormaster_Little.pack.zs", "Enemy_Floormaster_Little", 2),
+        ] {
+            assert_eq!(grabber(&mut rf, &outs, p, stem), Some(Node::I32(expected)), "{stem}");
+        }
+        let wall: &str = "Pack/Actor/Enemy_Wallmaster.pack.zs";
+        let wall_file: String = format!("{}Enemy_Wallmaster{}", hurt::GRAB_DIR, hurt::GRAB_EXT);
+        let wall_old: Vec<Entry> = sarc::parse(&rf.read_zs(wall).unwrap()).unwrap();
+        let wall_was: Vec<u8> = sarc::get(&wall_old, &wall_file).unwrap().data.clone();
+        assert_eq!(grabber(&mut rf, &outs, wall, "Enemy_Wallmaster"), Some(Node::I32(0)));
+        let wall_out: &Out = outs.iter().find(|x| x.path == wall).unwrap();
+        let wall_now: Vec<Entry> = sarc::parse(&rf.zs.decompress(&wall_out.z).unwrap()).unwrap();
+        assert_eq!(sarc::get(&wall_now, &wall_file).unwrap().data, wall_was);
+        assert!(double.notes()[0].contains("Enemies, grabs and their projectiles hit 2 times as hard."));
+        let half: Vec<Out> = stage(&mut rf, &Opts { damage: 50, ..Opts::default() }, &none, "seed").unwrap();
+        assert_eq!(grabber(&mut rf, &half, "Pack/Actor/Enemy_DeadHand_Hand.pack.zs", "Enemy_DeadHand_Hand"), Some(Node::I32(1)));
+        let stacked: Vec<Out> = stage(&mut rf, &Opts { damage: 200, hurt: hurt::Hurt::Double, ..Opts::default() }, &none, "seed").unwrap();
+        assert_eq!(grabber(&mut rf, &stacked, "Pack/Actor/Enemy_ReDead.pack.zs", "Enemy_ReDead"), Some(Node::I32(8)));
+    }
+
+    #[test]
     fn god_mode_zeroes_the_players_damage_file_in_the_game() {
         let Some(root) = dump() else {
             eprintln!("skipped: set OOTRR_ROMFS");
@@ -1424,7 +1462,19 @@ mod tests {
         assert!(!outs.iter().any(|x| x.path.contains("Player_")), "the player packs are left alone");
         let plain: Vec<Out> = stage(&mut rf, &Opts { health: 200, damage: 150, speed: 150, no_hearts: true, no_ammo: true, no_target: true, ..Opts::default() }, &none, "seed").unwrap();
         for x in plain.iter().filter(|x| x.path.ends_with(".pack.zs")) {
-            assert!(x.new <= x.old, "{} grew", x.path);
+            if x.new > x.old {
+                let was: Vec<Entry> = sarc::parse(&rf.read_zs(&x.path).unwrap()).unwrap();
+                let now: Vec<Entry> = sarc::parse(&rf.zs.decompress(&x.z).unwrap()).unwrap();
+                let mut grab_added: bool = false;
+                for e in &now {
+                    let old: usize = sarc::get(&was, &e.name).map_or(0, |w| w.data.len());
+                    if e.data.len() > old {
+                        assert!(hurt::is_grab(&e.name) && Byml::parse(&sarc::get(&was, &e.name).unwrap().data).unwrap().root.get(hurt::GRAB_KEY).is_none(), "{} grew in {}", x.path, e.name);
+                        grab_added = true;
+                    }
+                }
+                assert!(grab_added, "{} grew", x.path);
+            }
         }
         let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&at("Pack/Actor/Enemy_Stalfos.pack.zs").z).unwrap()).unwrap();
         let was: Vec<Entry> = sarc::parse(&rf.read_zs("Pack/Actor/Enemy_Stalfos.pack.zs").unwrap()).unwrap();

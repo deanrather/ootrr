@@ -219,7 +219,7 @@ fn difficulty() -> Vec<Setting> {
             .tip("Enemy and boss health, from 0.5x to 5x. The lowest stop, Insta-kill, sets every enemy and boss to 1 health."),
         Setting::number(d::DAMAGE_NUM, d::DAMAGE, "difficulty", "Enemy damage", d::NORMAL, d::STAT_RANGE.0, d::STAT_RANGE.1)
             .multiplier(d::STAT_STEP, d::NORMAL)
-            .tip("How hard enemies hit, from 0.5x to 5x."),
+            .tip("How hard enemies hit, including grabs, from 0.5x to 5x."),
         Setting::choice(d::HURT_NUM, d::HURT, "difficulty", "Damage Link takes", "normal")
             .opt("normal", "Normal", "Usual damage.")
             .opt("double", "Double", "Twice the damage.")
