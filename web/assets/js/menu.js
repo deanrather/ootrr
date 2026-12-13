@@ -11,6 +11,7 @@ import { live, refresh_string } from "./strings.js";
 import { register, set_first, on_show, go, show, current_page } from "./nav.js";
 import { tip_button, hide as hide_tip } from "./tooltip.js";
 import { ap_page } from "./ap.js";
+import { create_score_button, create_score_modal } from "./scores.js";
 
 const TRACKER = "https://br00ty.github.io/ootrr_tracker/";
 const DISCORD = "https://discord.gg/jJ5V3NA2GM";
@@ -60,8 +61,11 @@ let rows = [];
 let query = "";
 let gen_draw = () => {};
 
+let live_drag = false;
+
 const ctx = {
-  set(id, v) {
+  set(id, v, opts) {
+    live_drag = Boolean(opts && opts.live);
     state.vals = with_value(state.schema, state.vals, id, v);
     touch();
     sync_rows();
@@ -248,7 +252,7 @@ function check_row(s, v, val) {
   const box = h("input", { type: "checkbox", id: `c_${s.id}` });
   box.onchange = () => ctx.set(s.id, val(box.checked ? on.ours : off.ours));
   const why = h("div", { class: "why" });
-  const el = h("div", { class: "w", "data-id": s.id }, h("div", { class: "wl" }, h("label", { class: "chk", for: `c_${s.id}` }, box, h("span", null, v.label)), tip_of(v.label, v.tip)), why);
+  const el = h("div", { class: "w", "data-id": s.id }, h("div", { class: "wl" }, h("label", { class: "chk", for: `c_${s.id}` }, box, h("span", null, v.label)), tip_of(v.label, v.tip, s.score_badge)), why);
   return {
     s,
     el,
@@ -289,29 +293,37 @@ function steps_row(s, v, val) {
   const shown = h("span", { class: "val" });
   const range = h("input", { type: "range", id: `c_${s.id}`, min: v.min, max: v.max, step: "1" });
   const nearest = (n) => pts.filter((p) => p.live).reduce((a, p) => (Math.abs(p.n - n) < Math.abs(a.n - n) ? p : a));
-  range.addEventListener("input", () => (shown.textContent = String(nearest(Number(range.value)).n)));
-  range.addEventListener("change", () => ctx.set(s.id, nearest(Number(range.value)).v));
+  range.addEventListener("input", () => {
+    const p = nearest(Number(range.value));
+    shown.textContent = String(p.n);
+    if (!same(p.v, now)) ctx.set(s.id, p.v, { live: true });
+  });
+  range.addEventListener("change", () => {
+    const p = nearest(Number(range.value));
+    range.value = String(p.n);
+    if (!same(p.v, now)) ctx.set(s.id, p.v, { live: true });
+  });
   let now = pts[0];
   const live = pts.filter((p) => p.live).sort((a, b) => a.n - b.n);
   const less = h("button", { type: "button", class: "btn", "aria-label": `Less ${v.label}` }, "\u2212");
   const more = h("button", { type: "button", class: "btn", "aria-label": `More ${v.label}` }, "+");
   less.onclick = () => {
     const p = [...live].reverse().find((x) => x.n < now.n);
-    if (p) ctx.set(s.id, p.v);
+    if (p) ctx.set(s.id, p.v, { live: true });
   };
   more.onclick = () => {
     const p = live.find((x) => x.n > now.n);
-    if (p) ctx.set(s.id, p.v);
+    if (p) ctx.set(s.id, p.v, { live: true });
   };
   const why = h("div", { class: "why" });
-  const el = h("div", { class: "w", "data-id": s.id }, h("div", { class: "wl" }, h("label", { for: `c_${s.id}` }, v.label, ": ", shown), tip_of(v.label, v.tip)), h("div", { class: "sl" }, less, range, more), why);
+  const el = h("div", { class: "w", "data-id": s.id }, h("div", { class: "wl" }, h("label", { for: `c_${s.id}` }, v.label, ": ", shown), tip_of(v.label, v.tip, s.score_badge)), h("div", { class: "sl" }, less, range, more), why);
   return {
     s,
     el,
     sync(eff, ok) {
       const p = pts.find((x) => same(x.v, eff[s.id])) || pts[0];
       now = p;
-      range.value = String(p.n);
+      if (document.activeElement !== range) range.value = String(p.n);
       shown.textContent = String(p.n);
       range.disabled = !ok;
       less.disabled = !ok || !live.some((x) => x.n < p.n);
@@ -337,8 +349,8 @@ function number_row(s, v) {
   return r;
 }
 
-function tip_of(label, tip) {
-  return tip ? tip_button(label, () => [h("div", { class: "tiptext" }, tip)]) : null;
+function tip_of(label, tip, badge) {
+  return tip ? tip_button(label, () => [h("div", { class: "tiptext" }, tip)], badge) : null;
 }
 
 function stub_row(it) {
@@ -533,6 +545,33 @@ function sidebar() {
 let top = {};
 let last_settings = "config";
 
+function hud_setting_id() {
+  const ss = (state.schema && state.schema.settings) || [];
+  if (ss.some((x) => x.id === "heat_mode")) return "heat_mode";
+  if (ss.some((x) => x.id === "heat_hud")) return "heat_hud";
+  return null;
+}
+
+function get_show_in_game() {
+  const id = hud_setting_id();
+  if (!id) return false;
+  return effective(state.schema, state.vals)[id] === "hud";
+}
+
+function set_show_in_game(on) {
+  const id = hud_setting_id();
+  if (!id) return;
+  ctx.set(id, on ? "hud" : "off");
+}
+
+function draw_scores(opts = {}) {
+  if (!top.score_btn) return;
+  top.score_btn.update(live.heat, live.entropy, opts);
+  if (top.score_modal && top.score_modal.is_open()) {
+    top.score_modal.update(live.heat, live.entropy);
+  }
+}
+
 function to_tab(id) {
   set_query("");
   go(id);
@@ -614,6 +653,9 @@ function topbar() {
     try {
       const r = await post("/api/settings/decode", { settings_string: t });
       state.vals = r.settings;
+      live.heat = r.heat || null;
+      live.entropy = r.entropy || null;
+      draw_scores();
       touch();
       ta.value = "";
       fill(imp_out, notice("ok", "Settings loaded."), r.warnings.length ? notice("warn", r.warnings.join(" ")) : null);
@@ -627,9 +669,19 @@ function topbar() {
   const ver = v ? h("a", { class: "mver", href: version_link(v), target: "_blank", rel: "noopener", title: `OOTRR ${v}. Open the release notes.` }, version_text(v)) : null;
   const t = tabs();
   const discord = h("a", { class: "btn", href: DISCORD, target: "_blank", rel: "noopener", title: "Talk, report bugs and share seeds", "aria-label": "Join the Discord" }, icon("0 0 24 24", DISCORD_MARK, true), h("span", null, "Join the Discord"));
+  const score_btn = create_score_button(() => {
+    if (score_modal.is_open()) score_modal.close();
+    else score_modal.open(live.heat, live.entropy);
+  });
+  const score_modal = create_score_modal({
+    get_show_in_game,
+    set_show_in_game,
+    on_toggle: (open) => score_btn.set_open(open),
+  });
+  document.body.append(score_modal.el);
   const box = $("#topbar");
   $(".mbrand", box).after(...[ver].filter(Boolean));
-  box.append(t.nav, h("span", { class: "msp" }), h("div", { class: "mact" }, discord, gen));
+  box.append(t.nav, h("span", { class: "msp" }), h("div", { class: "mact" }, discord, score_btn.el, gen));
   const tools = h(
     "div",
     { class: "mtools" },
@@ -640,14 +692,38 @@ function topbar() {
   );
   box.after(tools);
   tools.after(bar);
-  top = { preset, changed_n, str, copy_btn, gen, dot: t.dot };
+  top = { preset, changed_n, str, copy_btn, gen, dot: t.dot, score_btn, score_modal };
 }
 
-const refresh_str = debounce(async () => {
+let refresh_timer = null;
+let refresh_last = 0;
+
+async function run_refresh(immediate_bubble) {
+  refresh_last = Date.now();
   await refresh_string();
   top.str.value = live.text || live.error;
   top.copy_btn.disabled = !live.text;
-}, 200);
+  draw_scores({ immediate: immediate_bubble });
+}
+
+function refresh_str() {
+  const immediate_bubble = !live_drag;
+  live_drag = false;
+  const gap = Date.now() - refresh_last;
+  if (gap >= 75) {
+    if (refresh_timer) {
+      clearTimeout(refresh_timer);
+      refresh_timer = null;
+    }
+    run_refresh(immediate_bubble);
+    return;
+  }
+  if (refresh_timer) clearTimeout(refresh_timer);
+  refresh_timer = setTimeout(() => {
+    refresh_timer = null;
+    run_refresh(immediate_bubble);
+  }, 75 - gap);
+}
 
 function draw_top() {
   const schema = state.schema;
@@ -669,6 +745,7 @@ function draw_top() {
   top.gen.disabled = Boolean(miss) || busy();
   top.gen.title = miss ? `Fill in ${miss} on the Configuration page first.` : busy() ? "Generating" : install_on() ? "Generate a seed and build it into the install folder" : "Generate a seed and download the mod as a zip";
   refresh_str();
+  if (top.score_modal && top.score_modal.is_open()) top.score_modal.sync_checkbox();
   gen_draw();
 }
 

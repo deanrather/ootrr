@@ -207,3 +207,71 @@ pub fn zip_dir(root: &P, top: &str, out: &P) -> Res<u64> {
     fs::rename(&part, out)?;
     Ok(at + central.len() as u64 + 22)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::heat;
+    use crate::settings::{Settings, Value};
+    use std::collections::BTreeMap as Map;
+    use std::time::{SystemTime as ST, UNIX_EPOCH};
+
+    fn temp_dir(tag: &str) -> PB {
+        let nanos: u128 = ST::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let dir: PB = std::env::temp_dir().join(format!("ootrr-mod-out-{tag}-{}-{nanos}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn seed_with(settings: Settings) -> SeedFile {
+        SeedFile {
+            seed: "TESTSEED".to_string(),
+            settings_string: settings.encode().unwrap(),
+            game: "ootr".to_string(),
+            generator: "ootrr".to_string(),
+            placements: Map::new(),
+            shops: Map::new(),
+            entrances: Map::new(),
+            spawns: Map::new(),
+            copies: Map::new(),
+            named: Map::new(),
+            tiers: Map::new(),
+            drops: Map::new(),
+            kits: Map::new(),
+            giver_test: None,
+            enemies: Vec::new(),
+            cold: Map::new(),
+        }
+    }
+
+    fn no_merged() -> Merged {
+        Merged { notes: Vec::new(), mods: Vec::new() }
+    }
+
+    #[test]
+    fn write_mod_toml_is_always_pure_romfs_even_with_heat_enabled() {
+        for (choice, with_exefs) in [("off", false), ("hud", false), ("hud", true)] {
+            let dir: PB = temp_dir(choice);
+            if with_exefs {
+                fs::create_dir_all(dir.join("exefs")).unwrap();
+                fs::write(dir.join("exefs/patch.pchtxt"), b"ok").unwrap();
+            }
+            let mut s: Settings = Settings::default();
+            s.set(heat::SETTING, Value::s(choice)).unwrap();
+            let seed: SeedFile = seed_with(s);
+            let at: PB = write_mod_toml(&dir, "OOTRR-TEST", &seed, &no_merged()).unwrap();
+            let text: String = fs::read_to_string(&at).unwrap();
+            assert!(!text.contains("runtime ="));
+            assert!(!text.contains("api ="));
+            assert!(!text.contains("entry ="));
+            assert!(!text.contains("ui.hud"));
+            assert!(!text.contains("state.read"));
+            if with_exefs {
+                assert!(text.contains("permissions = [\"exefs\"]\n"));
+            } else {
+                assert!(!text.contains("permissions ="));
+            }
+            let _ = fs::remove_dir_all(&dir);
+        }
+    }
+}

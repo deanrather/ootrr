@@ -178,7 +178,7 @@ const MAX_HEAT_PAIRS: [(&str, PresetVal); 32] = [
     ("enemy_speed", PresetVal::Int(200)),
     ("more_enemies", PresetVal::Int(1000)),
     ("damage_taken", PresetVal::Str("one_hit")),
-    ("enemy_randomizer", PresetVal::Str("nightmare")),
+    ("enemy_randomizer", PresetVal::Str("very_hard")),
     ("enemy_sizes", PresetVal::Str("wild")),
     ("enemy_sizes_health", PresetVal::Bool(true)),
     ("shorter_timers", PresetVal::Str("half")),
@@ -1534,7 +1534,7 @@ mod tests {
             "{\n",
             "  \"version\": 1,\n",
             "  \"settings\": {\n",
-            "    \"heat_mode\": {\n",
+            "    \"future_setting\": {\n",
             "      \"category\": \"none\",\n",
             "      \"options\": {\n",
             "        \"off\": {\n",
@@ -1590,7 +1590,7 @@ mod tests {
 
         let parsed: Json = json::parse_with(&saved_text, &BIG).unwrap();
         let keys: Vec<&str> = parsed.get("settings").and_then(Json::as_obj).unwrap().iter().map(|(k, _)| k.as_str()).collect();
-        assert_eq!(keys, vec!["enemy_health", "heat_mode", "shuffle_pots"]);
+        assert_eq!(keys, vec!["enemy_health", "future_setting", "shuffle_pots"]);
 
         let knots: &[Json] = parsed
             .get("settings")

@@ -84,6 +84,9 @@ pub struct Plan {
     pub kit: crate::start_items::Kit,
     pub open: crate::open_world::Opts,
     pub difficulty: crate::difficulty::Opts,
+    pub heat: crate::heat::Opts,
+    pub heat_score: u32,
+    pub entropy_score: u32,
     pub npc: crate::npc_hints::Opts,
     /// crate::story_skip: Saria's gift, the child Temple of Time and the first sword draw.
     /// Always on; the field stays so the parts can be told apart in the build.
@@ -441,6 +444,16 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let open: crate::open_world::Opts = crate::open_world::read(s, &mut bad);
     let trials: crate::ganon_trials::Trials = crate::ganon_trials::read(s, &mut bad);
     let difficulty: crate::difficulty::Opts = crate::difficulty::read(s, &mut bad);
+    let heat: crate::heat::Opts = crate::heat::Opts::read(s)?;
+    let heat_scores: Option<(crate::heat::calc::HeatScore, crate::entropy::EntropyScore)> = if heat.is_on() {
+        Some((crate::heat::calc::score(s)?, crate::entropy::score(s)))
+    } else {
+        None
+    };
+    let (heat_score, entropy_score): (u32, u32) = match &heat_scores {
+        Some((h, e)) => (h.total, e.total),
+        None => (0, 0),
+    };
     if open.fortress == crate::open_world::Fortress::Open {
         crate::start_items::give::add(&mut kit, "gerudo_card");
     }
@@ -610,6 +623,9 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     }
     notes.extend(open.notes()?);
     notes.extend(difficulty.notes());
+    if let Some((h, e)) = &heat_scores {
+        notes.extend(crate::heat::notes(heat, h, e));
+    }
     if bridge {
         notes.push(crate::deku_bridge::NOTE.to_string());
     }
@@ -694,7 +710,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     }
     notes.extend(given.iter().map(|n| n.to_string()));
     let own_strict: Vec<(&'static str, &'static str)> = if matches!(chests, Mode::Dungeons | Mode::All) { OWN_STRICT.to_vec() } else { Vec::new() };
-    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, bag, chu_drops, qol, treasure, tcg_keys, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, triforce, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, child_wallet, enemy_souls, enemy_souls_mode, starting_enemy_souls, sot_swap, grottos, difficulty, trap_chests, arrows, places, no_logic, lockout_guard, blockages, winter, spawn, skull_repeat, rings, age })
+    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, bag, chu_drops, qol, treasure, tcg_keys, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, triforce, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, child_wallet, enemy_souls, enemy_souls_mode, starting_enemy_souls, sot_swap, grottos, difficulty, heat, heat_score, entropy_score, trap_chests, arrows, places, no_logic, lockout_guard, blockages, winter, spawn, skull_repeat, rings, age })
 }
 
 #[cfg(test)]

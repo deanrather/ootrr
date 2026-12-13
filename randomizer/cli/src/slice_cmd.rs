@@ -275,6 +275,8 @@ pub fn build(a: &[String]) -> Res<()> {
             println!("{n}");
         }
     }
+    let st: ootrr_core::settings::Settings = seed.settings()?.settings;
+    ootrr_core::heat::hud::apply_bntx_for(&b.root, P::new(romfs), &st)?;
     for n in ootrr_core::now_playing::cosmetics(&b.root, P::new(romfs), &cos)? {
         println!("{n}");
     }
