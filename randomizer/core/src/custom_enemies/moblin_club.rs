@@ -402,7 +402,7 @@ mod tests {
         assert_eq!(t.graph, BASIC_ATTACK);
         assert_eq!(t.shape.els, VANILLA_BASIC_ELS);
         let ba: &mut Entry = base.iter_mut().find(|e| e.name == BASIC_ATTACK).unwrap();
-        ba.data = ft::patch(&ba.data, &t.shape, 0.5, ft::react_chance(), ft::Hold::Sway, t.kind).unwrap();
+        ba.data = ft::patch(&ba.data, &t.shape, ft::Hold::Sway, t.kind).unwrap();
         let feinted: Ainb = Ainb::parse(&ba.data).unwrap();
         let sway: Vec<usize> = (VANILLA_BASIC_ELS..feinted.els.len()).filter(|&i| feinted.prop_bool(i, IS_LOOP) == Some(true)).collect();
         assert_eq!(sway.len(), 1);

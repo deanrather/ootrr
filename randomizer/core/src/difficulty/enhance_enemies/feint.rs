@@ -7,11 +7,23 @@ use crate::sarc::Entry;
 
 pub use graph::{patch, taken, Gap, Hold, React, Shape};
 
-pub const HEAP_EXTRA: i32 = 0x10000;
+pub const HEAP_EXTRA: i32 = 0x18000;
 pub const HEAP_PER_BYTE: usize = 2;
 pub const LABEL: &str = "enemy feints";
-pub const PCT: i64 = 30;
-pub const REACT_PCT: i64 = 30;
+pub const PCT_FLAG: &str = "OOTRR_EnemyFeintPct";
+pub const REACT_PCT_FLAG: &str = "OOTRR_EnemyFeintReactPct";
+pub const HOLD_BASE_FLAG: &str = "OOTRR_EnemyFeintHoldBase";
+pub const HOLD_EXTRA_FLAG: &str = "OOTRR_EnemyFeintHoldExtra";
+pub const PCT: i32 = 30;
+pub const REACT_PCT: i32 = 30;
+pub const HOLD_BASE: i32 = 24;
+pub const HOLD_EXTRA: i32 = 30;
+pub const FLAGS: [(&str, i32); 4] = [
+    (PCT_FLAG, PCT),
+    (REACT_PCT_FLAG, REACT_PCT),
+    (HOLD_BASE_FLAG, HOLD_BASE),
+    (HOLD_EXTRA_FLAG, HOLD_EXTRA),
+];
 pub const STALFOS_GUARD: React = React { command: "GuardShock", frames: 45.0 };
 pub const DINOLFOS_STEP: React = React { command: "BackStep", frames: 32.0 };
 pub const WOLFOS_GUARD: React = React { command: "GuardShock", frames: 50.0 };
@@ -75,14 +87,6 @@ pub const TARGETS: [Target; 12] = [
     Target { kind: "Stalchild swipe", graph: "AI/Stalchild.action.BasicAttack.module.ainb", shape: Shape { els: 101, state: Some(8), body: 0, holds: &STALCHILD_HOLD, gap: None, still: false, gap_still: false, react: None, lead: false } },
 ];
 
-pub fn chance() -> f32 {
-    PCT as f32 / 100.0
-}
-
-pub fn react_chance() -> f32 {
-    REACT_PCT as f32 / 100.0
-}
-
 pub fn graphs() -> Vec<&'static str> {
     TARGETS.iter().map(|t| t.graph).collect()
 }
@@ -91,13 +95,13 @@ pub fn target_of(name: &str) -> Option<&'static Target> {
     TARGETS.iter().find(|t| t.graph == name)
 }
 
-pub fn patch_pack(es: &mut [Entry], p: f32, c: f32, how: Hold, hit: &mut Set<&'static str>) -> Res<bool> {
+pub fn patch_pack(es: &mut [Entry], how: Hold, hit: &mut Set<&'static str>) -> Res<bool> {
     let mut any: bool = false;
     for e in es.iter_mut() {
         let Some(t) = target_of(&e.name) else {
             continue;
         };
-        e.data = patch(&e.data, &t.shape, p, c, how, t.kind)?;
+        e.data = patch(&e.data, &t.shape, how, t.kind)?;
         hit.insert(t.graph);
         any = true;
     }
@@ -166,9 +170,10 @@ mod tests {
     #[test]
     fn the_reaction_is_thirty_percent_and_finite() {
         assert_eq!(PCT, 30);
-        assert_eq!(chance(), 0.3);
         assert_eq!(REACT_PCT, 30);
-        assert_eq!(react_chance(), 0.3);
+        assert_eq!(HOLD_BASE, 24);
+        assert_eq!(HOLD_EXTRA, 30);
+        assert_eq!(FLAGS, [(PCT_FLAG, 30), (REACT_PCT_FLAG, 30), (HOLD_BASE_FLAG, 24), (HOLD_EXTRA_FLAG, 30)]);
         let react: Vec<(&str, &str, f32)> = TARGETS.iter().filter_map(|t| t.shape.react.map(|r| (t.kind, r.command, r.frames))).collect();
         assert_eq!(react, vec![("Stalfos swing", "GuardShock", 45.0), ("Stalfos combo", "GuardShock", 45.0), ("Dinolfos swing", "BackStep", 32.0), ("Wolfos lunge", "GuardShock", 50.0)], "each reaction is a finite clip of the enemy's own, timed to its length");
         assert!(!JUMP_LEAD, "the shipped jump attack holds at the crouch's first frame, the hold before the crouch is a test variant");
@@ -209,11 +214,12 @@ mod tests {
             assert!(!who.contains(x), "{x} runs no edited module");
         }
         let paths: Vec<&str> = outs.iter().map(|x| x.path.as_str()).collect();
-        assert_eq!((paths[0], paths[paths.len() - 1]), (hook::GLOBAL, hook::ACTOR_INFO), "{paths:?}");
+        assert_eq!((paths[0], paths[paths.len() - 2], paths[paths.len() - 1]), (hook::GLOBAL, hook::ACTOR_INFO, crate::chest_slot::LIST), "{paths:?}");
         let mut t: Rst = rs::load(&mut rf).unwrap();
         let before: Vec<(&str, Option<u32>)> = TARGETS.iter().map(|x| (x.graph, t.get(x.graph))).collect();
-        let mut graphs: Set<String> = Set::new();
-        for o in &outs[..outs.len() - 1] {
+        let list_before: Option<u32> = t.get(crate::chest_slot::LIST);
+        let mut graphs: std::collections::BTreeMap<String, Vec<u8>> = std::collections::BTreeMap::new();
+        for o in &outs[..outs.len() - 2] {
             assert_eq!(zs::dict_of(&o.z), zs::dict_of(&rf.read(&o.path).unwrap()), "{}", o.path);
             assert!(o.new > o.old, "{}", o.path);
             let now: Vec<Entry> = sarc::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
@@ -224,18 +230,31 @@ mod tests {
                 if x.data != y.data {
                     assert!(target_of(&x.name).is_some(), "{}: only attack modules change, not {}", o.path, x.name);
                     assert!(taken(&Ainb::parse(&x.data).unwrap()));
-                    graphs.insert(x.name.clone());
+                    if let Some(prev) = graphs.get(&x.name) {
+                        assert_eq!(prev, &x.data, "{}: shared graph {} differs between packs", o.path, x.name);
+                    } else {
+                        graphs.insert(x.name.clone(), x.data.clone());
+                    }
                 }
             }
         }
-        assert_eq!(graphs.len(), TARGETS.len(), "every attack module is edited: {graphs:?}");
-        assert_eq!(outs.len(), 1 + 4 + 1 + 4 + 2 + 1 + 1 + 2, "{paths:?}");
-        let table: Byml = Byml::parse(&rf.zs.decompress(&outs[outs.len() - 1].z).unwrap()).unwrap();
+        assert_eq!(graphs.len(), TARGETS.len(), "every attack module is edited: {:?}", graphs.keys().collect::<Vec<&String>>());
+        assert_eq!(outs.len(), 1 + 4 + 1 + 4 + 2 + 1 + 1 + 2 + 1, "{paths:?}");
+        let table: Byml = Byml::parse(&rf.zs.decompress(&outs[outs.len() - 2].z).unwrap()).unwrap();
         let old: Byml = rf.read_byml(hook::ACTOR_INFO).unwrap();
         let heap = |y: &Byml, n: &str| -> Option<Node> { rows::find(y, n)?.get(rows::HEAP).cloned() };
         for n in ["Enemy_Stalfos", "Enemy_Dinolfos", "Enemy_IronKnuckle_Black", "Enemy_Dekubaba", "Enemy_Dekubaba_Withered"] {
             let Some(Node::I32(h)) = heap(&old, n) else { panic!("{n}") };
             assert_eq!(heap(&table, n), Some(Node::I32(h + HEAP_EXTRA)), "{n}");
+        }
+        let gdl: Byml = Byml::parse(&rf.zs.decompress(&outs[outs.len() - 1].z).unwrap()).unwrap();
+        let ints: &[Node] = gdl.root.get("Data").unwrap().get("Int").unwrap().as_arr().unwrap();
+        for &(name, val) in &FLAGS {
+            let h: u32 = crate::murmur::murmur3_32(name.as_bytes(), 0);
+            let row: &Node = ints.iter().find(|r| r.get("Hash") == Some(&Node::U32(h))).unwrap_or_else(|| panic!("missing {name}"));
+            assert_eq!(row.get("DefaultValue"), Some(&Node::I32(val)), "{name}");
+            assert_eq!(row.get("ResetTypeValue"), Some(&Node::I32(0)), "{name}");
+            assert_eq!(row.get("SaveFileIndex"), Some(&Node::I32(-1)), "{name}");
         }
         for o in &outs {
             crate::staging::grow_out(&mut rf, &mut t, o).unwrap();
@@ -243,6 +262,7 @@ mod tests {
         for (g, was) in before {
             assert!(was.is_some() && t.get(g) > was, "{g}: its own size table entry grew");
         }
+        assert!(list_before.is_some() && t.get(crate::chest_slot::LIST) > list_before, "GameDataList size table entry grew");
     }
 
     #[test]
@@ -256,7 +276,7 @@ mod tests {
         let mut per: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
         for t in &TARGETS {
             let raw: &[u8] = &found.iter().find(|c| c.1 == t.graph).unwrap().2;
-            let grown: usize = patch(raw, &t.shape, 1.0, 1.0, Hold::Sway, t.kind).unwrap().len() - raw.len();
+            let grown: usize = patch(raw, &t.shape, Hold::Sway, t.kind).unwrap().len() - raw.len();
             println!("{}: {} new nodes, {} bytes larger ({} to {})", t.kind, t.shape.added(Hold::Sway), grown, raw.len(), raw.len() + grown);
             *per.entry(t.kind.split(' ').next().unwrap()).or_insert(0) += grown;
         }
@@ -281,7 +301,7 @@ mod tests {
         assert_eq!(old.el_type(CLUB_SEQUENCE), graph::SEQUENCE);
         assert_eq!(old.params[CLUB_SEQUENCE].group(2)[CLUB_SLAM].a, 6);
         assert_eq!(old.prop_bool(56, "IsLoop"), Some(true));
-        let patched: Vec<u8> = patch(raw, &t.shape, 0.5, react_chance(), Hold::Sway, t.kind).unwrap();
+        let patched: Vec<u8> = patch(raw, &t.shape, Hold::Sway, t.kind).unwrap();
         let a: Ainb = Ainb::parse(&patched).unwrap();
         let st: usize = t.shape.state.unwrap();
         assert_eq!(a.params[st], old.params[st]);
