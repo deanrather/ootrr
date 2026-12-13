@@ -58,6 +58,8 @@ const IS_LOOP: &str = "IsLoop";
 const ROT_SPEED_PROP: &str = "RotateAngularSpeedRad";
 const ROT_LERP_PROP: &str = "RotateLerpRatio";
 const DIR_ONCE_PROP: &str = "IsUpdateDirectionAngleOnce";
+const AS_CMD_PROP: &str = "ASCommand";
+const TURN_AS_CMD: &str = "Wait";
 const TURN_VERB: i32 = 22;
 const TARGET_POS_OUT: i16 = 3;
 const INT_K: usize = 0;
@@ -68,8 +70,8 @@ const VEC3_K: usize = 4;
 const CONST_FLAG: u32 = 0x180_0000;
 const VEC3_INSZ: usize = 24;
 const ATTACK_ANGLE: f32 = 10.0_f32.to_radians();
-const TURN_RAD_SPEED: f32 = 4.5;
-const TURN_LERP_RATIO: f32 = 0.24;
+const TURN_RAD_SPEED: f32 = 2.25;
+const TURN_LERP_RATIO: f32 = 0.12;
 const FAR: f32 = 999999.0;
 
 fn far_vec3() -> Vec<u8> {
@@ -208,12 +210,14 @@ pub fn patch_action_root(raw: &[u8]) -> Res<Vec<u8>> {
     let rad_ok: bool = a.prop_f32(turn, ROT_SPEED_PROP).is_some_and(|v| (v - TURN_RAD_SPEED).abs() <= f32::EPSILON);
     let lerp_ok: bool = a.prop_f32(turn, ROT_LERP_PROP).is_some_and(|v| (v - TURN_LERP_RATIO).abs() <= f32::EPSILON);
     let once_ok: bool = a.prop_bool(turn, DIR_ONCE_PROP) == Some(false);
-    if rad_ok && lerp_ok && once_ok && title(&a) == Some(stem(ACTION_ROOT_NEW)) {
+    let as_ok: bool = a.prop_str(turn, AS_CMD_PROP) == Some(TURN_AS_CMD);
+    if rad_ok && lerp_ok && once_ok && as_ok && title(&a) == Some(stem(ACTION_ROOT_NEW)) {
         return Ok(raw.to_vec());
     }
     a.set_prop_f32(turn, ROT_SPEED_PROP, TURN_RAD_SPEED)?;
     a.set_prop_f32(turn, ROT_LERP_PROP, TURN_LERP_RATIO)?;
     a.set_prop_bool(turn, DIR_ONCE_PROP, false)?;
+    a.set_prop_str(turn, AS_CMD_PROP, TURN_AS_CMD)?;
     let at: Vec<usize> = a.find_els(stem(BASIC_ATTACK));
     if at.is_empty() {
         return Err(E::Format("club moblin: action.root has no basicattack module"));
@@ -443,6 +447,7 @@ mod tests {
         assert_eq!(act1.prop_f32(act_turn, ROT_SPEED_PROP), Some(TURN_RAD_SPEED));
         assert_eq!(act1.prop_f32(act_turn, ROT_LERP_PROP), Some(TURN_LERP_RATIO));
         assert_eq!(act1.prop_bool(act_turn, DIR_ONCE_PROP), Some(false));
+        assert_eq!(act1.prop_str(act_turn, AS_CMD_PROP), Some(TURN_AS_CMD));
         assert_eq!(patch_action_root(act_bytes).unwrap(), act_bytes);
 
         let asg: &Entry = after1.iter().find(|e| e.name == pk::perception_file(CLASS)).unwrap();
