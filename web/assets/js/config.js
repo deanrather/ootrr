@@ -6,6 +6,7 @@ import { music_editor, music_changed } from "./music.js";
 import { pick_folder, pick_package } from "./picker.js";
 import { pick_file } from "./picker.js";
 import { tip_button } from "./tooltip.js";
+import { can_share } from "./seed_report.js";
 import { marked } from "./controls.js";
 
 const NAME_RE = /^[A-Za-z0-9 _\-!.]{1,64}$/;
@@ -80,6 +81,8 @@ export const FIELDS = [
     tip: "Write Spoiler.txt and Seed.ootrr next to the mod. The spoiler lists where every item is." },
   { id: "race_seed", page: CONFIG, section: "Seed", label: "Generate a race seed",
     tip: "A seed nobody can see the items of. Share its Seed.ootrr: everyone builds the same seed and sees the same five icons on the title screen. Everyone needs the same app version." },
+  { id: "share_seeds", page: CONFIG, section: "Seed", label: "Send seeds for bug reports",
+    tip: "Only on this website. Each seed you generate is sent to the OOTRR team's seed log: the seed, settings string, seed file and spoiler, the app version and the website build. The seed page then shows a report code to put in a bug report, so the team can make the exact same seed. Your game files, folders and builds are never sent. A race seed sends only its race file. The OOTRR app never sends anything." },
   { id: "music", page: MUSIC, section: "Music and sound", label: "Music",
     tip: "Turn it off for no music at all: background music, fanfares and jingles, including the Lost Woods music that guides you. Which track plays where is set in Music by place." },
   { id: "custom_music", page: MUSIC, section: "Music and sound", label: "Custom music folder",
@@ -102,7 +105,7 @@ export const FIELDS = [
   { id: "cosseed", page: COSMETICS, section: "Colors", label: "Cosmetic seed", tip: "Leave it empty for new random music, sounds and colors each build. Type a cosmetic seed from the build notes to repeat them." },
   { id: "music_places", page: MUSIC, section: "Music by place", label: "Tracks",
     tip: "The track each place plays: its own, another game track of its kind, or one of your songs. The seed plays exactly what is shown here. Turn on re-rolling to deal new tracks to the unlocked places at each build, the way part colors re-roll." },
-].map((f) => ({ ...f, page_label: f.page.label, heading: f.page.heading, page: f.page.id }));
+].filter((f) => f.id !== "share_seeds" || can_share()).map((f) => ({ ...f, page_label: f.page.label, heading: f.page.heading, page: f.page.id }));
 
 function set_status(el, kind, title) {
   el.className = `stat ${kind}`;
@@ -113,7 +116,7 @@ function set_status(el, kind, title) {
 }
 
 // Fields that are one checkbox: drawn as the box with its label beside it.
-const CHECKS = new Set(["install", "delete_others", "spoiler_log", "race_seed", "music", "fanfares", "battle_music", "now_playing", "title_logo", "hud_icon"]);
+const CHECKS = new Set(["install", "delete_others", "spoiler_log", "race_seed", "share_seeds", "music", "fanfares", "battle_music", "now_playing", "title_logo", "hud_icon"]);
 
 function row(f, terms, control, extra, badge) {
   const tip = tip_button(f.label, () => f.tip);
@@ -469,6 +472,14 @@ export function field_el(f, terms = []) {
     const box = h("input", { type: "checkbox", id: "f_race_seed", checked: !!state.race_seed });
     box.addEventListener("change", () => {
       state.race_seed = box.checked;
+      touch();
+    });
+    return row(f, terms, box);
+  }
+  if (f.id === "share_seeds") {
+    const box = h("input", { type: "checkbox", id: "f_share_seeds", checked: state.share_seeds !== false });
+    box.addEventListener("change", () => {
+      state.share_seeds = box.checked;
       touch();
     });
     return row(f, terms, box);

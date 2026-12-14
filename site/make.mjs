@@ -56,6 +56,14 @@ for (const f of ["LICENSE", "NOTICE"]) if (existsSync(join(repo, f))) cpSync(joi
 
 const js = (f) => join(out, "js", f);
 
+// The seed log (seed-log/) that each generated seed is sent to, from --seed-log
+// or SEED_LOG_URL. Left out, the page sends nothing and hides the setting.
+const seed_log = flag("--seed-log", process.env.SEED_LOG_URL || "").trim().replace(/\/+$/, "");
+if (seed_log) {
+  if (!/^(https:\/\/[^\s"'\\<>\/]+|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)(\/[^\s"'\\<>]*)?$/.test(seed_log)) throw new Error(`the seed log address must be https: ${seed_log}`);
+  edit(js("seed_report.js"), (t) => must(t, 'export const SEED_LOG = "";', `export const SEED_LOG = ${JSON.stringify(seed_log)};`));
+}
+
 edit(js("run.js"), (t) => must(t, "Check the server window.", "Reload the page and try again."));
 
 edit(js("ap.js"), (t) => must(t, "Check the server window.", "Reload the page and try again."));

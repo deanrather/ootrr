@@ -68,8 +68,15 @@ jobs:
         run: node site/test/parity.mjs --exe target/release/ootrr --wasm target/wasm32-wasip1/release/ootrr.wasm
       - name: Bulk toggles
         run: node site/test/bulk.mjs
+      - name: Seed log
+        run: node --no-warnings site/test/seed_log.mjs --exe target/release/ootrr --wasm target/wasm32-wasip1/release/ootrr.wasm
+      # SEED_LOG_URL is the seed log (seed-log/) that the page sends each
+      # generated seed to; unset, the page sends nothing.
       - name: Site
+        env:
+          SEED_LOG_URL: ${{ vars.SEED_LOG_URL }}
         run: |
+          [ -n "$SEED_LOG_URL" ] || echo "SEED_LOG_URL is not set, so the page sends no seeds." >> "$GITHUB_STEP_SUMMARY"
           node site/make.mjs
           echo "$GITHUB_SHA" > site/dist/built-from.txt
       # The race lobby page (race/page) at race/, pointed at the relay in the

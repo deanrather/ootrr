@@ -18,6 +18,7 @@ export const state = {
   hide_spoiler: false,
   spoiler_log: true,
   race_seed: false,
+  share_seeds: true,
   delete_others: false,
   install_folder: false,
 };
@@ -46,7 +47,7 @@ function take(store, key) {
 }
 
 export function save() {
-  put(localStorage, KEY, { vals: state.vals, seed: state.seed, plando: state.plando, paths: state.paths, cosmetic: state.cosmetic, hide_spoiler: state.hide_spoiler, spoiler_log: state.spoiler_log, race_seed: state.race_seed, delete_others: state.delete_others, install_folder: state.install_folder, include_update: state.include_update });
+  put(localStorage, KEY, { vals: state.vals, seed: state.seed, plando: state.plando, paths: state.paths, cosmetic: state.cosmetic, hide_spoiler: state.hide_spoiler, spoiler_log: state.spoiler_log, race_seed: state.race_seed, share_seeds: state.share_seeds, delete_others: state.delete_others, install_folder: state.install_folder, include_update: state.include_update });
   put(sessionStorage, RKEY, state.result);
 }
 
@@ -71,6 +72,7 @@ export function restore(schema) {
   if (s && typeof s.hide_spoiler === "boolean") state.hide_spoiler = s.hide_spoiler;
   if (s && typeof s.spoiler_log === "boolean") state.spoiler_log = s.spoiler_log;
   if (s && typeof s.race_seed === "boolean") state.race_seed = s.race_seed;
+  if (s && typeof s.share_seeds === "boolean") state.share_seeds = s.share_seeds;
   if (s && typeof s.delete_others === "boolean") state.delete_others = s.delete_others;
   if (s && typeof s.install_folder === "boolean") state.install_folder = s.install_folder;
   if (s && typeof s.include_update === "boolean") state.include_update = s.include_update;

@@ -7,6 +7,7 @@ import { button as report_button } from "./report.js";
 import { panel as spoiler_panel, full_text } from "./spoiler.js";
 import { gen_missing, install_on, mod_target, name_ok, update_used } from "./config.js";
 import { mod_name, save_zip, zip_button } from "./download.js";
+import { sharing, upload } from "./seed_report.js";
 
 export const run = { phase: "idle", line: "", job: null, error: "", target: "", ticket: "" };
 const subs = new Set();
@@ -109,8 +110,12 @@ export async function generate() {
     }
   }, 1000);
   try {
-    const res = await post("/api/generate", { seed: state.seed.trim(), settings: effective(state.schema, state.vals), spoiler: state.spoiler_log && !state.race_seed, race: !!state.race_seed, plando: state.plando, ticket });
+    const share = sharing();
+    const res = await post("/api/generate", { seed: state.seed.trim(), settings: effective(state.schema, state.vals), spoiler: state.spoiler_log && !state.race_seed, spoiler_text: share && !state.race_seed, race: !!state.race_seed, plando: state.plando, ticket });
     clearInterval(timer);
+    const text = res.spoiler_text;
+    delete res.spoiler_text;
+    if (share) send_report(res, text);
     state.result = res;
     state.last_error = "";
     touch();
@@ -123,6 +128,21 @@ export async function generate() {
   }
   clearInterval(timer);
   changed();
+}
+
+function send_report(res, text) {
+  upload(res, text, spoiler_for(res)).then(
+    (code) => {
+      res.report_code = code;
+    },
+    (e) => {
+      res.report_failed = e.message;
+    },
+  ).then(() => {
+    if (state.result !== res) return;
+    touch();
+    changed();
+  });
 }
 
 export function cancel() {
@@ -281,6 +301,8 @@ function summary(res) {
     h("dt", null, "Checksum"),
     h("dd", { class: "mono" }, res.checksum),
     res.race ? [h("dt", null, "Seed hash"), h("dd", null, hash_row(res))] : null,
+    res.report_code ? [h("dt", null, "Report code"), h("dd", { class: "mono", title: "Put this in a bug report so the team can make the exact same seed." }, res.report_code)] : null,
+    res.report_failed ? [h("dt", null, "Report code"), h("dd", { class: "muted" }, "None: the seed could not be sent to the seed log.")] : null,
     h("dt", null, "Placements"),
     h("dd", null, res.race ? "Hidden: this is a race seed" : String(res.placement_count)),
   );

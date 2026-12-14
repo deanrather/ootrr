@@ -14,6 +14,7 @@ export function text(res) {
     `Version: ${info.version || "unknown"} (${info.os || "unknown"})`,
     `Seed: ${res.seed}`,
     `Checksum: ${res.checksum}`,
+    ...(res.report_code ? [`Report code: ${res.report_code}`] : []),
     `Settings string: ${res.settings_string || "not available"}`,
     `Preset: ${preset}${n ? `, ${n} changed` : ""}`,
     `Game folder: ${game}`,

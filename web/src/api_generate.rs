@@ -39,12 +39,13 @@ pub fn run_in(gens: &Gens, log: Option<&P>, b: &Json) -> Hr<Json> {
     };
     let race: bool = b.get("race").and_then(|x| x.as_bool()).unwrap_or(false);
     let want_spoiler: bool = b.get("spoiler").and_then(|x| x.as_bool()).unwrap_or(true) && !race;
+    let want_text: bool = b.get("spoiler_text").and_then(|x| x.as_bool()).unwrap_or(false) && !race;
     let plando: Vec<Entry> = plando_of(b)?;
     if race && !plando.is_empty() {
         return Err(Fail::new(422, ootrr_core::race::NO_PLANDO));
     }
     let slot: Slot = gens.begin(body::opt_text(b, "ticket")?)?;
-    let run: Option<seed_log::Run> = match log {
+    let run: Option<seed_log::Run> = match log.filter(|_| !cfg!(target_os = "wasi")) {
         Some(_) => Some(seed_log::Run {
             at: SystemTime::now(),
             seed: seed.clone(),
@@ -56,7 +57,7 @@ pub fn run_in(gens: &Gens, log: Option<&P>, b: &Json) -> Hr<Json> {
         }),
         None => None,
     };
-    let opts: GenOpts = GenOpts { spoiler: want_spoiler, plando, limit: Some(LIMIT), live: Some(Arc::clone(&slot.live)), extras: true, ..GenOpts::default() };
+    let opts: GenOpts = GenOpts { spoiler: want_spoiler || want_text, plando, limit: Some(LIMIT), live: Some(Arc::clone(&slot.live)), extras: true, ..GenOpts::default() };
     let out: Hr<(Json, Option<String>)> = made(&l, &seed, race, want_spoiler, &opts);
     drop(slot);
     if let (Some(d), Some(r)) = (log, &run) {
@@ -71,7 +72,12 @@ pub fn run_in(gens: &Gens, log: Option<&P>, b: &Json) -> Hr<Json> {
             eprintln!("The seed log in {} could not be written: {e}", d.display());
         }
     }
-    out.map(|x| x.0)
+    out.map(|(mut j, sp)| {
+        if want_text {
+            j.put("spoiler_text", sp.map_or(Json::Null, Json::Str));
+        }
+        j
+    })
 }
 
 fn made(l: &Loaded, seed: &str, race: bool, want_spoiler: bool, opts: &GenOpts) -> Hr<(Json, Option<String>)> {
@@ -97,7 +103,7 @@ fn made(l: &Loaded, seed: &str, race: bool, want_spoiler: bool, opts: &GenOpts) 
     out.put("file_name", format!("ootrr-{}.ootrr", slug(seed)).into());
     out.put("seed_text", g.seed_file.to_text().into());
     out.put("spoiler", spoiler(&g, want_spoiler)?);
-    Ok((out, if want_spoiler { g.spoiler } else { None }))
+    Ok((out, if opts.spoiler { g.spoiler } else { None }))
 }
 
 pub fn progress(gens: &Gens, ticket: Option<&str>) -> Hr<Json> {
@@ -445,6 +451,25 @@ mod tests {
         assert_eq!(failed.get("plando").and_then(|x| x.as_arr()).map(|x| x.len()), Some(1));
         assert!(failed.get("seed_file").is_none());
         std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn the_spoiler_text_comes_only_when_asked_and_never_changes_the_seed_or_the_spoiler_shown() {
+        let on: Json = run(&j(r#"{"seed":"t","settings":{},"spoiler":true,"spoiler_text":true}"#)).unwrap();
+        let hid: Json = run(&j(r#"{"seed":"t","settings":{},"spoiler":false,"spoiler_text":true}"#)).unwrap();
+        let off: Json = run(&j(r#"{"seed":"t","settings":{},"spoiler":false}"#)).unwrap();
+        let plain: Json = run(&j(r#"{"seed":"t","settings":{}}"#)).unwrap();
+        let race: Json = run(&j(r#"{"seed":"t","settings":{},"race":true,"spoiler_text":true}"#)).unwrap();
+        for r in [&hid, &off, &plain] {
+            assert_eq!(on.get("seed_text"), r.get("seed_text"));
+        }
+        let text: Option<&str> = on.get("spoiler_text").and_then(|x| x.as_str());
+        assert!(text.is_some_and(|t| t.len() > 100));
+        assert_eq!(hid.get("spoiler_text").and_then(|x| x.as_str()), text);
+        assert_eq!(hid.get("spoiler"), off.get("spoiler"));
+        assert_eq!(off.get("spoiler_text"), None);
+        assert_eq!(plain.get("spoiler_text"), None);
+        assert_eq!(race.get("spoiler_text"), None);
     }
 
     #[test]
