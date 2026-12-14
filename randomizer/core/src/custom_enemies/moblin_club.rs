@@ -1,14 +1,13 @@
-use std::path::PathBuf as PB;
-
 use super::floormaster_mini::{file, rename, repoint, stem};
+use crate::custom_enemies::readback as rb;
 use crate::ainb::build::Spec;
-use crate::ainb::{audit, retitle, title, Ainb, Plug};
+use crate::ainb::{retitle, title, Ainb, Plug};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::error::{Error as E, Res};
 use crate::modpack::Pack;
 use crate::romfs::Romfs;
-use crate::rsizetable::{self, Rst};
+use crate::rsizetable::Rst;
 use crate::sarc::Entry;
 use crate::staging::Out;
 
@@ -82,10 +81,7 @@ fn far_vec3() -> Vec<u8> {
 }
 
 fn checked_write(a: &Ainb, what: &str) -> Res<Vec<u8>> {
-    let bad: Vec<String> = audit(a);
-    if !bad.is_empty() {
-        return Err(E::Msg(format!("club moblin: {what}: {}", bad.join(", "))));
-    }
+    rb::sound(a, format_args!("club moblin: {what}: "), ", ")?;
     let out: Vec<u8> = a.write()?;
     let back: Ainb = Ainb::parse(&out)?;
     if back.write()? != out
@@ -240,11 +236,7 @@ pub fn patch_sight(raw: &[u8]) -> Res<Vec<u8>> {
     if !s.set(DISCOVER_KEY, Nd::F32(DISCOVER_ANGLE)) {
         return Err(E::Format("club moblin: could not set DiscoverAngle"));
     }
-    let out: Vec<u8> = y.write()?;
-    if By::parse(&out)?.root != y.root {
-        return Err(E::Format("club moblin: patched PerceptionReceiverParam does not read back"));
-    }
-    Ok(out)
+    rb::byml(&y, E::Format("club moblin: patched PerceptionReceiverParam does not read back"))
 }
 
 fn patch_land_asc(raw: &[u8]) -> Res<Vec<u8>> {
@@ -338,22 +330,14 @@ pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str
     if !classes.contains(&CLASS) {
         return Ok(0);
     }
-    let root: PB = pack.work.join("romfs");
-    if rst.is_none() {
-        *rst = Some(rsizetable::load(rf)?);
-    }
-    let t: &mut Rst = rst.as_mut().ok_or(E::Format("club moblin: no size table"))?;
-    let m: Made = crate::staging::with_staged(&root, |have| stage(rf, have, t))?;
-    for o in &m.outs {
-        pack.write_romfs(&o.path, &o.z)?;
-    }
-    pk::sized(rf, t, &m)?;
-    Ok(m.outs.len())
+    pk::write_staged(rf, pack, rst, "club moblin: no size table", stage)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ainb::audit;
+    use crate::rsizetable;
     use crate::romfs::Romfs as Rf;
 
     fn game() -> Option<Rf> {

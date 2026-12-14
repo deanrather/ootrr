@@ -1,9 +1,8 @@
-use std::path::PathBuf as PB;
-
 use super::floormaster_mini::{file, rename, repoint, stem};
+use crate::custom_enemies::readback as rb;
 use crate::ainb::build::Spec;
 use crate::ainb::Plug;
-use crate::ainb::{audit, retitle, Ainb};
+use crate::ainb::{retitle, Ainb};
 use crate::byml::{Byml, Node};
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::difficulty::hook;
@@ -11,7 +10,7 @@ use crate::error::{Error as E, Res};
 use crate::modpack::Pack;
 use crate::pickup_pack::sizes::file_size;
 use crate::romfs::Romfs as Rf;
-use crate::rsizetable::{self, Rst};
+use crate::rsizetable::Rst;
 use crate::sarc::{self, Entry};
 use crate::staging::Out;
 
@@ -82,10 +81,7 @@ pub fn patch_wait(raw: &[u8]) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(raw)?;
     force_active(&mut a, "Wait module")?;
     retitle(&mut a, stem(WAIT_NEW));
-    let errs: Vec<String> = audit(&a);
-    if !errs.is_empty() {
-        return Err(E::Msg(format!("wallmaster fix: Wait module failed audit: {}", errs.join("; "))));
-    }
+    rb::sound(&a, format_args!("wallmaster fix: Wait module failed audit: "), "; ")?;
     a.write()
 }
 
@@ -124,10 +120,7 @@ pub fn patch_land(raw: &[u8]) -> Res<Vec<u8>> {
         return Err(E::Format("wallmaster fix: LandBattle module lacks BrainVerb 20 setter"));
     }
     retitle(&mut a, stem(LAND_NEW));
-    let errs: Vec<String> = audit(&a);
-    if !errs.is_empty() {
-        return Err(E::Msg(format!("wallmaster fix: LandBattle module failed audit: {}", errs.join("; "))));
-    }
+    rb::sound(&a, format_args!("wallmaster fix: LandBattle module failed audit: "), "; ")?;
     a.write()
 }
 
@@ -149,10 +142,7 @@ pub fn patch_brain_root(raw: &[u8]) -> Res<Vec<u8>> {
     }
     repoint(&mut a, file(LAND), file(LAND_NEW))?;
     retitle(&mut a, stem(BRAIN_NEW));
-    let errs: Vec<String> = audit(&a);
-    if !errs.is_empty() {
-        return Err(E::Msg(format!("wallmaster fix: brain root failed audit: {}", errs.join("; "))));
-    }
+    rb::sound(&a, format_args!("wallmaster fix: brain root failed audit: "), "; ")?;
     a.write()
 }
 
@@ -174,16 +164,8 @@ pub fn patch_land_seq(raw: &[u8]) -> Res<Vec<u8>> {
     a.force_bool(sel_el, "Input", false)?;
     a.link_bool(sel_el, "Input", grab_el as i16, 0)?;
     retitle(&mut a, stem(LAND_SEQ_NEW));
-    let errs: Vec<String> = audit(&a);
-    if !errs.is_empty() {
-        return Err(E::Msg(format!("wallmaster fix: LandBattle seq failed audit: {}", errs.join("; "))));
-    }
-    let out: Vec<u8> = a.write()?;
-    let back: Ainb = Ainb::parse(&out)?;
-    if back.write()? != out || back.params != a.params || back.ins != a.ins {
-        return Err(E::Format("wallmaster fix: LandBattle seq does not read back"));
-    }
-    Ok(out)
+    rb::sound(&a, format_args!("wallmaster fix: LandBattle seq failed audit: "), "; ")?;
+    rb::graph(&a, rb::Keep::Ins, E::Format("wallmaster fix: LandBattle seq does not read back"))
 }
 
 pub fn patch_disappear(raw: &[u8]) -> Res<Vec<u8>> {
@@ -202,16 +184,8 @@ pub fn patch_disappear(raw: &[u8]) -> Res<Vec<u8>> {
         .ok_or(E::Format("wallmaster fix: disappear module lacks fade-out BoolSelector"))?;
     a.force_bool(sel_el, "Input", true)?;
     retitle(&mut a, stem(DISAPPEAR_NEW));
-    let errs: Vec<String> = audit(&a);
-    if !errs.is_empty() {
-        return Err(E::Msg(format!("wallmaster fix: disappear module failed audit: {}", errs.join("; "))));
-    }
-    let out: Vec<u8> = a.write()?;
-    let back: Ainb = Ainb::parse(&out)?;
-    if back.write()? != out || back.params != a.params || back.ins != a.ins {
-        return Err(E::Format("wallmaster fix: disappear module does not read back"));
-    }
-    Ok(out)
+    rb::sound(&a, format_args!("wallmaster fix: disappear module failed audit: "), "; ")?;
+    rb::graph(&a, rb::Keep::Ins, E::Format("wallmaster fix: disappear module does not read back"))
 }
 
 pub fn patch_fallattack(raw: &[u8]) -> Res<Vec<u8>> {
@@ -232,16 +206,8 @@ pub fn patch_fallattack(raw: &[u8]) -> Res<Vec<u8>> {
     let tpl: Plug = a.params[seq_el].group(2)[pos].clone();
     a.params[seq_el].add_plug(2, pos, Plug { a: fade_el as u32, b: tpl.b, extra: vec![0; tpl.extra.len()] })?;
     retitle(&mut a, stem(FALLATTACK_NEW));
-    let errs: Vec<String> = audit(&a);
-    if !errs.is_empty() {
-        return Err(E::Msg(format!("wallmaster fix: fallattack module failed audit: {}", errs.join("; "))));
-    }
-    let out: Vec<u8> = a.write()?;
-    let back: Ainb = Ainb::parse(&out)?;
-    if back.write()? != out || back.params != a.params || back.ins != a.ins {
-        return Err(E::Format("wallmaster fix: fallattack module does not read back"));
-    }
-    Ok(out)
+    rb::sound(&a, format_args!("wallmaster fix: fallattack module failed audit: "), "; ")?;
+    rb::graph(&a, rb::Keep::Ins, E::Format("wallmaster fix: fallattack module does not read back"))
 }
 
 pub fn patch_action_root(raw: &[u8]) -> Res<Vec<u8>> {
@@ -257,16 +223,8 @@ pub fn patch_action_root(raw: &[u8]) -> Res<Vec<u8>> {
         repoint(&mut a, file(old), file(new))?;
     }
     retitle(&mut a, stem(ACTION_NEW));
-    let errs: Vec<String> = audit(&a);
-    if !errs.is_empty() {
-        return Err(E::Msg(format!("wallmaster fix: action root failed audit: {}", errs.join("; "))));
-    }
-    let out: Vec<u8> = a.write()?;
-    let back: Ainb = Ainb::parse(&out)?;
-    if back.write()? != out || back.params != a.params || back.ins != a.ins {
-        return Err(E::Format("wallmaster fix: action root does not read back"));
-    }
-    Ok(out)
+    rb::sound(&a, format_args!("wallmaster fix: action root failed audit: "), "; ")?;
+    rb::graph(&a, rb::Keep::Ins, E::Format("wallmaster fix: action root does not read back"))
 }
 
 pub fn patch_utility(raw: &[u8]) -> Res<Vec<u8>> {
@@ -282,10 +240,7 @@ pub fn patch_utility(raw: &[u8]) -> Res<Vec<u8>> {
         .ok_or(E::Format("wallmaster fix: utility Simultaneous does not call ExecuteSetHomePosFromRoomAnchor"))?;
     a.params[sim_el].remove_plug(2, pos)?;
     retitle(&mut a, stem(UTILITY_NEW));
-    let errs: Vec<String> = audit(&a);
-    if !errs.is_empty() {
-        return Err(E::Msg(format!("wallmaster fix: utility root failed audit: {}", errs.join("; "))));
-    }
+    rb::sound(&a, format_args!("wallmaster fix: utility root failed audit: "), "; ")?;
     a.write()
 }
 
@@ -404,10 +359,7 @@ pub fn placed(rf: &mut Rf, outs: &[Out]) -> Res<Vec<&'static str>> {
 
 pub fn stage(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
     let mut m: Made = pk::stage_with(rf, have, rst, &[CLASS], base_of, build)?;
-    let bz: Vec<u8> = match have(&pk::pack_of(BASE)) {
-        Some(z) => z,
-        None => rf.read(&pk::pack_of(BASE))?,
-    };
+    let bz: Vec<u8> = pk::read_z(rf, have, &pk::pack_of(BASE))?;
     let braw: Vec<u8> = rf.zs.decompress(&bz)?;
     let base: Vec<Entry> = sarc::parse(&braw)?;
     let near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
@@ -442,22 +394,15 @@ pub fn write(rf: &mut Rf, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str]) 
     if !classes.iter().all(|&c| c == CLASS) {
         return Err(E::Msg(format!("wallmaster fix: unknown class in {classes:?}")));
     }
-    let root: PB = pack.work.join("romfs");
-    if rst.is_none() {
-        *rst = Some(rsizetable::load(rf)?);
-    }
-    let t: &mut Rst = rst.as_mut().ok_or(E::Format("custom enemy: no size table"))?;
-    let m: Made = crate::staging::with_staged(&root, |have| stage(rf, have, t))?;
-    for o in &m.outs {
-        pack.write_romfs(&o.path, &o.z)?;
-    }
-    pk::sized(rf, t, &m)?;
-    Ok(m.outs.len())
+    pk::write_staged(rf, pack, rst, "custom enemy: no size table", stage)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf as PB;
+    use crate::ainb::audit;
+    use crate::rsizetable;
 
     fn game() -> Option<Rf> {
         let p: PB = PB::from(std::env::var_os("OOTRR_ROMFS")?);

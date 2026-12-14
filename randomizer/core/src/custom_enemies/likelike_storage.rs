@@ -1,22 +1,25 @@
 use std::path::PathBuf as PB;
 
+use crate::custom_enemies::readback as rb;
 use crate::ainb::build::{Spec, QUERY};
-use crate::ainb::{audit, Ainb, Plug};
+use crate::ainb::{Ainb, Plug};
 use crate::byml::{Byml, Node};
+pub use crate::custom_enemies::pack::{actor_file, pack_of, table_file};
+use crate::custom_enemies::pack::{self, current, work};
 use crate::cow_clone::rows::heap;
 use crate::difficulty::ambush::{actor, euler, fresh};
 use crate::difficulty::hook::{flag, switch};
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
 use crate::modpack::Pack;
-use crate::pickup_pack::rows::{self, ACTOR_INFO, GAME_ACTOR_INFO, HEAP, ROW_ID};
+use crate::pickup_pack::rows::{ACTOR_INFO, GAME_ACTOR_INFO};
 use crate::pickup_pack::sizes::{file_size, pack_size};
 use crate::pickup_pack::tag::{Table, TAG};
 use crate::pickup_pack::PACK_DICT;
 use crate::romfs::Romfs;
 use crate::rsizetable::{self, Rst};
 use crate::sarc::{self, Entry};
-use crate::staging::{Out, BANC_DICT, MARGIN};
+use crate::staging::{Out, MARGIN};
 use crate::zs;
 
 pub const BASE: &str = "Enemy_LikeLike";
@@ -80,18 +83,6 @@ pub fn maps() -> Vec<&'static str> {
     m
 }
 
-pub fn pack_of(name: &str) -> String {
-    format!("Pack/Actor/{name}.pack.zs")
-}
-
-pub fn actor_file(name: &str) -> String {
-    format!("Actor/{name}.engine__actor__ActorParam.bgyml")
-}
-
-pub fn table_file(name: &str) -> String {
-    format!("GameParameter/GameParameterTable/{name}.engine__actor__GameParameterTable.bgyml")
-}
-
 pub fn life_ref(name: &str) -> String {
     format!("Component/LifeParam/{name}.game__component__LifeParam.bgyml")
 }
@@ -110,13 +101,6 @@ pub fn attack_file(name: &str) -> String {
 
 pub fn own() -> [String; 6] {
     [actor_file(CLASS), table_file(CLASS), life_ref(CLASS), life_file(CLASS), grip_file(CLASS), attack_file(CLASS)]
-}
-
-fn work(p: &str) -> String {
-    match p.strip_suffix(".bgyml") {
-        Some(s) => format!("Work/{s}.gyml"),
-        None => format!("Work/{p}"),
-    }
 }
 
 fn get<'a>(es: &'a [Entry], p: &str) -> Res<&'a Entry> {
@@ -325,16 +309,8 @@ pub fn give(a: &mut Ainb, tag: &str) -> Res<usize> {
 }
 
 fn finish(a: Ainb, what: &str) -> Res<Vec<u8>> {
-    let bad: Vec<String> = audit(&a);
-    if !bad.is_empty() {
-        return Err(E::Msg(format!("mega like likes: {what}: {}", bad.join("; "))));
-    }
-    let out: Vec<u8> = a.write()?;
-    let back: Ainb = Ainb::parse(&out)?;
-    if back.write()? != out || back.params != a.params || back.ins != a.ins || back.outs != a.outs || back.qids != a.qids {
-        return Err(E::Msg(format!("mega like likes: {what}: the written graph does not read back")));
-    }
-    Ok(out)
+    rb::sound(&a, format_args!("mega like likes: {what}: "), "; ")?;
+    rb::graph(&a, rb::Keep::Links, E::Msg(format!("mega like likes: {what}: the written graph does not read back")))
 }
 
 pub fn eaten(raw: &[u8]) -> Res<Vec<u8>> {
@@ -437,37 +413,11 @@ pub fn build(base: &[Entry]) -> Res<(Vec<Entry>, Vec<(String, usize, usize)>)> {
 }
 
 pub fn rows(info: &mut Byml, game: &mut Byml, base_len: usize, len: usize) -> Res<usize> {
-    let mut a: Node = rows::need(info, BASE, ACTOR_INFO)?.clone();
-    let h: i32 = heap(rows::own_heap(info, BASE)?, base_len, len)?.checked_add(HEAP_EXTRA).ok_or(E::Format("mega like likes: the heap size does not fit"))?;
-    let v: Node = match a.get(HEAP) {
-        Some(Node::U32(_)) => Node::U32(h.max(0) as u32),
-        _ => Node::I32(h),
-    };
-    a.set(HEAP, v);
-    a.set(ROW_ID, Node::Str(CLASS.to_string()));
-    let mut g: Node = rows::need(game, BASE, GAME_ACTOR_INFO)?.clone();
-    g.set(ROW_ID, Node::Str(CLASS.to_string()));
-    if rows::find(info, CLASS).is_some() || rows::find(game, CLASS).is_some() {
-        return Err(E::Msg(format!("mega like likes: the actor tables already hold {CLASS}")));
-    }
-    let i: usize = rows::insert(info, a)?;
-    let j: usize = rows::insert(game, g)?;
-    if i != j {
-        return Err(E::Msg(format!("mega like likes: {CLASS} sits at {i} in the actor table and at {j} in the game actor table")));
-    }
-    Ok(i)
+    pack::rows_by("mega like likes", info, game, BASE, CLASS, |own| heap(own, base_len, len)?.checked_add(HEAP_EXTRA).ok_or(E::Format("mega like likes: the heap size does not fit")), &[])
 }
 
 pub fn tags(t: &mut Table) -> Res<()> {
-    let own: Vec<String> = t.tags_of(BASE);
-    if own.is_empty() {
-        return Err(E::Msg(format!("mega like likes: {BASE} has no tag row, the game files differ")));
-    }
-    if t.find(CLASS).is_some() {
-        return Err(E::Msg(format!("mega like likes: the tag table already holds {CLASS}")));
-    }
-    t.insert(CLASS, &own)?;
-    Ok(())
+    pack::tags_as("mega like likes", t, BASE, CLASS)
 }
 
 pub fn place(y: &mut Byml, s: &Spot, raws: &[&[u8]]) -> Res<u64> {
@@ -488,27 +438,12 @@ pub struct Made {
     pub lines: Vec<String>,
 }
 
-fn current(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, p: &str) -> Res<(Vec<u8>, u32)> {
-    let z: Vec<u8> = match have(p) {
-        Some(z) => z,
-        None => rf.read(p)?,
-    };
-    let id: u32 = match dict_id(&z) {
-        Some(i) => i,
-        None => rf.read_opt(p)?.and_then(|b| dict_id(&b)).unwrap_or(BANC_DICT),
-    };
-    Ok((rf.zs.decompress(&z)?, id))
-}
-
 pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
     let mut m: Made = Made::default();
     if rf.has(&pack_of(CLASS))? {
         return Err(E::Msg(format!("mega like likes: the game already ships {CLASS}")));
     }
-    let bz: Vec<u8> = match have(&pack_of(BASE)) {
-        Some(z) => z,
-        None => rf.read(&pack_of(BASE))?,
-    };
+    let bz: Vec<u8> = pack::read_z(rf, have, &pack_of(BASE))?;
     let braw: Vec<u8> = rf.zs.decompress(&bz)?;
     let base: Vec<Entry> = sarc::parse(&braw)?;
     let pid: u32 = dict_id(&bz).unwrap_or(PACK_DICT);
@@ -589,6 +524,7 @@ pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>) -> Res<(usize, Ve
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ainb::audit;
 
     fn root() -> Option<PB> {
         let p: PB = ootrr_game::test_romfs::path();

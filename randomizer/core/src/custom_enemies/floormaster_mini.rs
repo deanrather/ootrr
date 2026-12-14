@@ -1,23 +1,18 @@
-use std::path::PathBuf as PB;
-
-use super::leevers::{current, sized, Made};
-use super::pack;
-use crate::ainb::{audit, retitle, Ainb};
+use super::pack::{self, work, Made};
+use crate::custom_enemies::readback as rb;
+use crate::ainb::{retitle, Ainb};
 use crate::byml::{Byml, Node};
-use crate::cow_clone::rows::heap;
 use crate::error::{Error, Res};
 use crate::flow_locations::dict_id;
 use crate::modpack::Pack;
 use crate::murmur::murmur3_32;
-use crate::pickup_pack::rows::{self, ACTOR_INFO, GAME_ACTOR_INFO, HEAP, ROW_ID};
-use crate::pickup_pack::sizes::{file_size, pack_size};
-use crate::pickup_pack::tag::{Table, TAG};
+use crate::pickup_pack::sizes::file_size;
+use crate::pickup_pack::tag::Table;
 use crate::pickup_pack::PACK_DICT;
 use crate::romfs::Romfs;
 use crate::rsizetable::{self, Rst};
 use crate::sarc::{self, Entry};
 use crate::staging::Out;
-use crate::zs;
 
 pub const BASE: &str = "Enemy_Floormaster_Little";
 pub const CLASS: &str = "Enemy_C_FloormasterMini";
@@ -64,13 +59,6 @@ pub const FILE_ROW: usize = 12;
 
 pub fn own() -> [&'static str; 9] {
     [ACTOR_NEW, BSA_NEW, ROOT_NEW, ATTACK_NEW, MORPH_NEW, BRAIN_NEW, PERC_NEW, COMMON_NEW, GPT_NEW]
-}
-
-fn work(p: &str) -> String {
-    match p.strip_suffix(".bgyml") {
-        Some(s) => format!("Work/{s}.gyml"),
-        None => format!("Work/{p}"),
-    }
 }
 
 fn get<'a>(es: &'a [Entry], p: &str) -> Res<&'a Entry> {
@@ -131,16 +119,8 @@ fn reaches(a: &Ainb, from: usize, name: &str, seen: &mut Vec<usize>) -> bool {
 }
 
 fn checked(a: &Ainb) -> Res<Vec<u8>> {
-    let bad: Vec<String> = audit(a);
-    if !bad.is_empty() {
-        return Err(Error::Msg(format!("small hand: {}", bad.join("; "))));
-    }
-    let out: Vec<u8> = a.write()?;
-    let back: Ainb = Ainb::parse(&out)?;
-    if back.write()? != out || back.params != a.params || back.ins != a.ins {
-        return Err(Error::Format("small hand: the written graph does not read back"));
-    }
-    Ok(out)
+    rb::sound(a, format_args!("small hand: "), "; ")?;
+    rb::graph(a, rb::Keep::Ins, Error::Format("small hand: the written graph does not read back"))
 }
 
 pub fn no_merge(raw: &[u8]) -> Res<Vec<u8>> {
@@ -287,37 +267,11 @@ pub fn build(base: &[Entry]) -> Res<Vec<Entry>> {
 }
 
 pub fn rows_for(info: &mut Byml, game: &mut Byml, base_len: usize, len: usize) -> Res<usize> {
-    let mut a: Node = rows::need(info, BASE, ACTOR_INFO)?.clone();
-    let h: i32 = heap(rows::own_heap(info, BASE)?, base_len, len)?;
-    let v: Node = match a.get(HEAP) {
-        Some(Node::U32(_)) => Node::U32(h.max(0) as u32),
-        _ => Node::I32(h),
-    };
-    a.set(HEAP, v);
-    a.set(ROW_ID, Node::Str(CLASS.to_string()));
-    let mut g: Node = rows::need(game, BASE, GAME_ACTOR_INFO)?.clone();
-    g.set(ROW_ID, Node::Str(CLASS.to_string()));
-    if rows::find(info, CLASS).is_some() || rows::find(game, CLASS).is_some() {
-        return Err(Error::Msg(format!("small hand: the actor tables already hold {CLASS}")));
-    }
-    let i: usize = rows::insert(info, a)?;
-    let j: usize = rows::insert(game, g)?;
-    if i != j {
-        return Err(Error::Msg(format!("small hand: {CLASS} sits at {i} in the actor table and at {j} in the game actor table")));
-    }
-    Ok(i)
+    pack::rows_as("small hand", info, game, BASE, CLASS, base_len, len)
 }
 
 pub fn tags(t: &mut Table) -> Res<()> {
-    let own: Vec<String> = t.tags_of(BASE);
-    if own.is_empty() {
-        return Err(Error::Msg(format!("small hand: {BASE} has no tag row, the game files differ")));
-    }
-    if t.find(CLASS).is_some() {
-        return Err(Error::Msg(format!("small hand: the tag table already holds {CLASS}")));
-    }
-    t.insert(CLASS, &own)?;
-    Ok(())
+    pack::tags_as("small hand", t, BASE, CLASS)
 }
 
 pub fn pack_of() -> String {
@@ -334,10 +288,7 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) 
     if rf.has(&pack_of())? {
         return Err(Error::Msg(format!("small hand: the game already ships {CLASS}")));
     }
-    let bz: Vec<u8> = match have(&path) {
-        Some(z) => z,
-        None => rf.read(&path)?,
-    };
+    let bz: Vec<u8> = pack::read_z(rf, have, &path)?;
     let braw: Vec<u8> = rf.zs.decompress(&bz)?;
     let base: Vec<Entry> = sarc::parse(&braw)?;
     let pid: u32 = dict_id(&bz).unwrap_or(PACK_DICT);
@@ -358,42 +309,27 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) 
         };
         m.sizes.push((p.to_string(), sz));
     }
-    m.sizes.push((pack_of(), pack_size(raw.len())?));
-    m.outs.push(Out { path: pack_of(), z: zs::compress_raw(&raw, Some(pid))?, old: 0, new: raw.len() });
-    let (iraw, iid): (Vec<u8>, u32) = current(rf, have, ACTOR_INFO)?;
-    let (graw, gid): (Vec<u8>, u32) = current(rf, have, GAME_ACTOR_INFO)?;
-    let (traw, tid): (Vec<u8>, u32) = current(rf, have, TAG)?;
-    let mut info: Byml = Byml::parse(&iraw)?;
-    let mut game: Byml = Byml::parse(&graw)?;
-    let mut tag: Table = Table::parse(&traw)?;
-    rows_for(&mut info, &mut game, braw.len(), raw.len())?;
-    tags(&mut tag)?;
-    for (p, y, old, id) in [(ACTOR_INFO, &info, iraw.len(), iid), (GAME_ACTOR_INFO, &game, graw.len(), gid)] {
-        let out: Vec<u8> = y.write()?;
-        m.outs.push(Out { path: p.to_string(), z: zs::compress_raw(&out, Some(id))?, old, new: out.len() });
-    }
-    let tout: Vec<u8> = tag.write()?;
-    m.outs.push(Out { path: TAG.to_string(), z: zs::compress_raw(&tout, Some(tid))?, old: traw.len(), new: tout.len() });
+    pack::packed(&mut m, CLASS, &raw, pid)?;
+    let mut t: pack::Tables = pack::Tables::load(rf, have)?;
+    rows_for(&mut t.info, &mut t.game, braw.len(), raw.len())?;
+    tags(&mut t.tag)?;
+    t.outs(&mut m.outs)?;
     Ok(m)
 }
 
 pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>) -> Res<usize> {
-    let root: PB = pk.work.join("romfs");
-    if rst.is_none() {
-        *rst = Some(rsizetable::load(rf)?);
-    }
-    let t: &mut Rst = rst.as_mut().ok_or(Error::Format("small hand: no size table"))?;
-    let m: Made = crate::staging::with_staged(&root, |have| stage(rf, have, t))?;
-    for o in &m.outs {
-        pk.write_romfs(&o.path, &o.z)?;
-    }
-    sized(rf, t, &m)?;
-    Ok(m.outs.len())
+    pack::write_staged(rf, pk, rst, "small hand: no size table", stage)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::pickup_pack::rows::ACTOR_INFO;
+    use crate::pickup_pack::rows::GAME_ACTOR_INFO;
+    use std::path::PathBuf as PB;
+    use crate::pickup_pack::tag::TAG;
+    use crate::ainb::audit;
+    use crate::pickup_pack::rows;
     use std::fs;
     use crate::ainb::title;
 

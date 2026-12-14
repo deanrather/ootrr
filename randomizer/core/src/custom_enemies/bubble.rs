@@ -1,15 +1,15 @@
-use std::path::PathBuf as PB;
-
 use super::floormaster_mini::{file, rename, repoint, stem};
 use super::leevers::GLOBAL;
-use crate::ainb::{audit, retitle, Ainb};
+use crate::custom_enemies::readback as rb;
+use crate::ainb::{retitle, Ainb};
 use crate::byml::{Byml as By, Node as Nd};
+use crate::custom_enemies::pack::{bsa_file, common_file, land_asc_file, sched_file, table_file as gpt_file, verb_id};
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::error::{Error as E, Res};
 use crate::modpack::Pack;
 use crate::pickup_pack::sizes::file_size;
 use crate::romfs::Romfs as Rf;
-use crate::rsizetable::{self, Rst};
+use crate::rsizetable::Rst;
 use crate::sarc::Entry;
 use crate::staging::Out;
 
@@ -80,28 +80,8 @@ fn bubble_file(name: &str) -> String {
     format!("Game/Bubble/{name}.game__enemy__Bubble.bgyml")
 }
 
-fn common_file(name: &str) -> String {
-    format!("GameParameter/EnemyCommonParam/{name}.game__enemy__EnemyCommonParam.bgyml")
-}
-
 fn mov_file(name: &str) -> String {
     format!("BSA/MovementParam/{name}.game__bsa__MovementParam.bgyml")
-}
-
-fn gpt_file(name: &str) -> String {
-    format!("GameParameter/GameParameterTable/{name}.engine__actor__GameParameterTable.bgyml")
-}
-
-fn land_asc_file(name: &str) -> String {
-    format!("Game/BSA/ActionSeqContainer/{name}_LandBattle.game__bsa__ActionSeqContainer.bgyml")
-}
-
-fn sched_file(name: &str) -> String {
-    format!("BSA/SchedulerParam/{name}.game__bsa__SchedulerParam.bgyml")
-}
-
-fn bsa_file(name: &str) -> String {
-    format!("Component/BSAParam/{name}.game__component__BSAParam.bgyml")
 }
 
 fn patch_sight(sight: &mut Nd, range: f32) {
@@ -190,15 +170,8 @@ fn patch_as_mod(raw: &[u8], from_cmd: &str, to_cmd: &str, dst: &str) -> Res<Vec<
     let mut a: Ainb = Ainb::parse(raw)?;
     rewrite_prop_cmd(&mut a, AS_PLAY, from_cmd, to_cmd, dst)?;
     retitle(&mut a, stem(dst));
-    let errs: Vec<String> = audit(&a);
-    if !errs.is_empty() {
-        return Err(E::Msg(format!("bubble fix: {dst} failed audit: {}", errs.join("; "))));
-    }
-    let out: Vec<u8> = a.write()?;
-    if Ainb::parse(&out)?.write()? != out {
-        return Err(E::Msg(format!("bubble fix: {dst} does not read back")));
-    }
-    Ok(out)
+    rb::sound(&a, format_args!("bubble fix: {dst} failed audit: "), "; ")?;
+    rb::graph(&a, rb::Keep::Bytes, E::Msg(format!("bubble fix: {dst} does not read back")))
 }
 
 fn patch_basic_attack_mod(raw: &[u8]) -> Res<Vec<u8>> {
@@ -213,15 +186,8 @@ fn patch_basic_attack_mod(raw: &[u8]) -> Res<Vec<u8>> {
     }
     repoint(&mut a, file(REPELLED_MOD), file(GREEN_BIG_REPELLED_MOD))?;
     retitle(&mut a, stem(GREEN_BIG_BASIC_ATTACK_MOD));
-    let errs: Vec<String> = audit(&a);
-    if !errs.is_empty() {
-        return Err(E::Msg(format!("bubble fix: {GREEN_BIG_BASIC_ATTACK_MOD} failed audit: {}", errs.join("; "))));
-    }
-    let out: Vec<u8> = a.write()?;
-    if Ainb::parse(&out)?.write()? != out {
-        return Err(E::Msg(format!("bubble fix: {GREEN_BIG_BASIC_ATTACK_MOD} does not read back")));
-    }
-    Ok(out)
+    rb::sound(&a, format_args!("bubble fix: {GREEN_BIG_BASIC_ATTACK_MOD} failed audit: "), "; ")?;
+    rb::graph(&a, rb::Keep::Bytes, E::Msg(format!("bubble fix: {GREEN_BIG_BASIC_ATTACK_MOD} does not read back")))
 }
 
 fn patch_repelled_mod(raw: &[u8]) -> Res<Vec<u8>> {
@@ -229,15 +195,8 @@ fn patch_repelled_mod(raw: &[u8]) -> Res<Vec<u8>> {
     rewrite_prop_cmd(&mut a, ONE_SHOT_AS, "Escape", "Walk", GREEN_BIG_REPELLED_MOD)?;
     rewrite_prop_cmd(&mut a, AS_PLAY, "Escape_Ed", "Walk", GREEN_BIG_REPELLED_MOD)?;
     retitle(&mut a, stem(GREEN_BIG_REPELLED_MOD));
-    let errs: Vec<String> = audit(&a);
-    if !errs.is_empty() {
-        return Err(E::Msg(format!("bubble fix: {GREEN_BIG_REPELLED_MOD} failed audit: {}", errs.join("; "))));
-    }
-    let out: Vec<u8> = a.write()?;
-    if Ainb::parse(&out)?.write()? != out {
-        return Err(E::Msg(format!("bubble fix: {GREEN_BIG_REPELLED_MOD} does not read back")));
-    }
-    Ok(out)
+    rb::sound(&a, format_args!("bubble fix: {GREEN_BIG_REPELLED_MOD} failed audit: "), "; ")?;
+    rb::graph(&a, rb::Keep::Bytes, E::Msg(format!("bubble fix: {GREEN_BIG_REPELLED_MOD} does not read back")))
 }
 
 fn patch_land_ainb(raw: &[u8]) -> Res<Vec<u8>> {
@@ -255,15 +214,8 @@ fn patch_land_ainb(raw: &[u8]) -> Res<Vec<u8>> {
         return Err(E::Format("bubble fix: LandBattle lacks QueryASIsPlayingSame AppearOneTime"));
     }
     retitle(&mut a, stem(GREEN_BIG_LAND_AINB));
-    let errs: Vec<String> = audit(&a);
-    if !errs.is_empty() {
-        return Err(E::Msg(format!("bubble fix: {GREEN_BIG_LAND_AINB} failed audit: {}", errs.join("; "))));
-    }
-    let out: Vec<u8> = a.write()?;
-    if Ainb::parse(&out)?.write()? != out {
-        return Err(E::Msg(format!("bubble fix: {GREEN_BIG_LAND_AINB} does not read back")));
-    }
-    Ok(out)
+    rb::sound(&a, format_args!("bubble fix: {GREEN_BIG_LAND_AINB} failed audit: "), "; ")?;
+    rb::graph(&a, rb::Keep::Bytes, E::Msg(format!("bubble fix: {GREEN_BIG_LAND_AINB} does not read back")))
 }
 
 fn patch_action_ainb(raw: &[u8]) -> Res<Vec<u8>> {
@@ -286,15 +238,8 @@ fn patch_action_ainb(raw: &[u8]) -> Res<Vec<u8>> {
         repoint(&mut a, file(old), file(new))?;
     }
     retitle(&mut a, stem(GREEN_BIG_ACTION_AINB));
-    let errs: Vec<String> = audit(&a);
-    if !errs.is_empty() {
-        return Err(E::Msg(format!("bubble fix: {GREEN_BIG_ACTION_AINB} failed audit: {}", errs.join("; "))));
-    }
-    let out: Vec<u8> = a.write()?;
-    if Ainb::parse(&out)?.write()? != out {
-        return Err(E::Msg(format!("bubble fix: {GREEN_BIG_ACTION_AINB} does not read back")));
-    }
-    Ok(out)
+    rb::sound(&a, format_args!("bubble fix: {GREEN_BIG_ACTION_AINB} failed audit: "), "; ")?;
+    rb::graph(&a, rb::Keep::Bytes, E::Msg(format!("bubble fix: {GREEN_BIG_ACTION_AINB} does not read back")))
 }
 
 fn movement_param() -> Res<Vec<u8>> {
@@ -364,15 +309,6 @@ fn patch_land_asc(raw: &[u8]) -> Res<Vec<u8>> {
     let first: &mut Nd = seqs.first_mut().ok_or(E::Format("bubble fix: ActionSeqs is empty"))?;
     first.set("AinPath", Nd::Str(GREEN_BIG_LAND_AIN.to_string()));
     by.write()
-}
-
-fn verb_id(n: &Nd) -> Option<i64> {
-    match n.get("BrainVerb") {
-        Some(Nd::I32(v)) => Some(i64::from(*v)),
-        Some(Nd::U32(v)) => Some(i64::from(*v)),
-        Some(Nd::I64(v)) => Some(*v),
-        _ => None,
-    }
 }
 
 fn patch_scheduler(raw: &[u8], land_path: &str) -> Res<Vec<u8>> {
@@ -507,10 +443,7 @@ fn sized_copy(rst: &Rst, out_es: &[Entry], near: &[(String, usize)], dst: &str, 
 
 pub fn stage(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str]) -> Res<Made> {
     let (blue_entries, global_entries): (Vec<Entry>, Vec<Entry>) = if classes.contains(&GREEN_BIG) {
-        let bz: Vec<u8> = match have(&pk::pack_of(BLUE_BASE)) {
-            Some(z) => z,
-            None => rf.read(&pk::pack_of(BLUE_BASE))?,
-        };
+        let bz: Vec<u8> = pk::read_z(rf, have, &pk::pack_of(BLUE_BASE))?;
         let b_es: Vec<Entry> = crate::sarc::parse(&rf.zs.decompress(&bz)?)?;
         let g_es: Vec<Entry> = crate::sarc::parse(&rf.read_zs(GLOBAL)?)?;
         (b_es, g_es)
@@ -518,21 +451,13 @@ pub fn stage(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, cla
         (Vec::new(), Vec::new())
     };
     let mut m: Made = Made::default();
-    let (iraw, iid): (Vec<u8>, u32) = pk::current(rf, have, crate::pickup_pack::rows::ACTOR_INFO)?;
-    let (graw, gid): (Vec<u8>, u32) = pk::current(rf, have, crate::pickup_pack::rows::GAME_ACTOR_INFO)?;
-    let (traw, tid): (Vec<u8>, u32) = pk::current(rf, have, crate::pickup_pack::tag::TAG)?;
-    let mut info: By = By::parse(&iraw)?;
-    let mut game: By = By::parse(&graw)?;
-    let mut tag: crate::pickup_pack::tag::Table = crate::pickup_pack::tag::Table::parse(&traw)?;
+    let mut t: pk::Tables = pk::Tables::load(rf, have)?;
     for c in classes {
         let from: &str = base_of(c).ok_or_else(|| E::Msg(format!("bubble copy: unknown class {c}")))?;
         if rf.has(&pk::pack_of(c))? {
             return Err(E::Msg(format!("bubble copy: the game already ships {c}")));
         }
-        let bz: Vec<u8> = match have(&pk::pack_of(from)) {
-            Some(z) => z,
-            None => rf.read(&pk::pack_of(from))?,
-        };
+        let bz: Vec<u8> = pk::read_z(rf, have, &pk::pack_of(from))?;
         let braw: Vec<u8> = rf.zs.decompress(&bz)?;
         let base: Vec<Entry> = crate::sarc::parse(&braw)?;
         let pid: u32 = crate::flow_locations::dict_id(&bz).unwrap_or(crate::pickup_pack::PACK_DICT);
@@ -566,23 +491,12 @@ pub fn stage(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, cla
             m.sizes.push(sized_copy(rst, &out_es, &near, &sched_file(c), &sched_file(from))?);
             m.sizes.push(sized_copy(rst, &out_es, &near, &bsa_file(c), &bsa_file(from))?);
         }
-        for e in out_es.iter().filter(|e| rst.get(&e.name).is_some()) {
-            let was: usize = base.iter().chain(blue_entries.iter()).find(|b| b.name == e.name).map(|b| b.data.len()).unwrap_or(e.data.len());
-            if e.data.len() > was {
-                m.grown.push((e.name.clone(), was, e.data.len()));
-            }
-        }
-        m.sizes.push((pk::pack_of(c), crate::pickup_pack::sizes::pack_size(raw.len())?));
-        m.outs.push(Out { path: pk::pack_of(c), z: crate::zs::compress_raw(&raw, Some(pid))?, old: 0, new: raw.len() });
-        pk::rows(&mut info, &mut game, from, c, braw.len(), raw.len())?;
-        pk::tags(&mut tag, from, c)?;
+        pk::grown(&mut m, rst, &out_es, &[&base, &blue_entries]);
+        pk::packed(&mut m, c, &raw, pid)?;
+        pk::rows(&mut t.info, &mut t.game, from, c, braw.len(), raw.len())?;
+        pk::tags(&mut t.tag, from, c)?;
     }
-    for (p, y, old, id) in [(crate::pickup_pack::rows::ACTOR_INFO, &info, iraw.len(), iid), (crate::pickup_pack::rows::GAME_ACTOR_INFO, &game, graw.len(), gid)] {
-        let out: Vec<u8> = y.write()?;
-        m.outs.push(Out { path: p.to_string(), z: crate::zs::compress_raw(&out, Some(id))?, old, new: out.len() });
-    }
-    let tout: Vec<u8> = tag.write()?;
-    m.outs.push(Out { path: crate::pickup_pack::tag::TAG.to_string(), z: crate::zs::compress_raw(&tout, Some(tid))?, old: traw.len(), new: tout.len() });
+    t.outs(&mut m.outs)?;
     Ok(m)
 }
 
@@ -590,22 +504,15 @@ pub fn write(rf: &mut Rf, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str]) 
     if classes.is_empty() {
         return Ok(0);
     }
-    let root: PB = pack.work.join("romfs");
-    if rst.is_none() {
-        *rst = Some(rsizetable::load(rf)?);
-    }
-    let t: &mut Rst = rst.as_mut().ok_or(E::Format("bubble copy: no size table"))?;
-    let m: Made = crate::staging::with_staged(&root, |have| stage(rf, have, t, classes))?;
-    for o in &m.outs {
-        pack.write_romfs(&o.path, &o.z)?;
-    }
-    pk::sized(rf, t, &m)?;
-    Ok(m.outs.len())
+    pk::write_staged(rf, pack, rst, "bubble copy: no size table", |rf, have, t| stage(rf, have, t, classes))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf as PB;
+    use crate::ainb::audit;
+    use crate::rsizetable;
     use crate::sarc;
 
     fn game() -> Option<Rf> {

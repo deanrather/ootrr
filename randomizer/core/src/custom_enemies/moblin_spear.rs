@@ -1,7 +1,8 @@
 use std::collections::HashMap as Map;
 
 use super::floormaster_mini::{file, rename, repoint, stem};
-use crate::ainb::{audit, retitle, Ainb};
+use crate::custom_enemies::readback as rb;
+use crate::ainb::{retitle, Ainb};
 use crate::byml::{Byml, Node as Nd};
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::difficulty::ambush::vec3 as v3;
@@ -193,16 +194,8 @@ pub fn patch_rush(raw: &[u8]) -> Res<Vec<u8>> {
     };
     a.force_f32(*cmp, BASE, STOP_DIST)?;
     retitle(&mut a, stem(RUSH_NEW));
-    let bad: Vec<String> = audit(&a);
-    if !bad.is_empty() {
-        return Err(E::Msg(format!("moblin rail: RushAttack: {}", bad.join(", "))));
-    }
-    let out: Vec<u8> = a.write()?;
-    let back: Ainb = Ainb::parse(&out)?;
-    if back.write()? != out {
-        return Err(E::Format("moblin rail: the patched RushAttack does not read back"));
-    }
-    Ok(out)
+    rb::sound(&a, format_args!("moblin rail: RushAttack: "), ", ")?;
+    rb::graph(&a, rb::Keep::Bytes, E::Format("moblin rail: the patched RushAttack does not read back"))
 }
 
 fn patch_action_root(raw: &[u8]) -> Res<Vec<u8>> {
@@ -216,16 +209,8 @@ fn patch_action_root(raw: &[u8]) -> Res<Vec<u8>> {
     }
     repoint(&mut a, file(RUSH), file(RUSH_NEW))?;
     retitle(&mut a, stem(ACTION_ROOT_NEW));
-    let bad: Vec<String> = audit(&a);
-    if !bad.is_empty() {
-        return Err(E::Msg(format!("moblin rail: action.root: {}", bad.join(", "))));
-    }
-    let out: Vec<u8> = a.write()?;
-    let back: Ainb = Ainb::parse(&out)?;
-    if back.write()? != out || back.params != a.params {
-        return Err(E::Format("moblin rail: the patched action.root does not read back"));
-    }
-    Ok(out)
+    rb::sound(&a, format_args!("moblin rail: action.root: "), ", ")?;
+    rb::graph(&a, rb::Keep::Params, E::Format("moblin rail: the patched action.root does not read back"))
 }
 
 fn patch_bsa(raw: &[u8]) -> Res<Vec<u8>> {
@@ -270,6 +255,7 @@ pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ainb::audit;
     use crate::byml::Byml as By;
     use crate::enemy_rando::data::{self as ed, Anchor, Placement as Pl, Scope, Source};
     use crate::enemy_rando::plan::{self as plan, Pick as Pk};

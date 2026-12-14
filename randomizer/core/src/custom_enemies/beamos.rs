@@ -1,19 +1,19 @@
 use std::collections::BTreeMap as BM;
-use std::path::PathBuf as PB;
 
 use ootrr_game::bfres::{self, Mat};
 use crate::byml::{Byml, Node};
 use crate::cow_clone::rows::heap;
-use crate::custom_enemies::leevers::{current, sized, Made};
+pub use crate::custom_enemies::pack::{actor_file, pack_of};
+use crate::custom_enemies::pack::{self, current, work, Made};
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
 use crate::modpack::Pack;
-use crate::pickup_pack::rows::{self, ACTOR_INFO, GAME_ACTOR_INFO, HEAP, ROW_ID};
-use crate::pickup_pack::sizes::{file_size, pack_size};
+use crate::pickup_pack::rows::{ACTOR_INFO, GAME_ACTOR_INFO};
+use crate::pickup_pack::sizes::file_size;
 use crate::pickup_pack::tag::{Table, TAG};
 use crate::pickup_pack::PACK_DICT;
 use crate::romfs::Romfs;
-use crate::rsizetable::{self, Rst};
+use crate::rsizetable::Rst;
 use crate::sarc::{self, Entry};
 use crate::staging::Out;
 use crate::zs;
@@ -32,14 +32,6 @@ const STONE_DIRT_RATIO: f32 = 0.85;
 const STONE_PETRIFY_COLOR: [f32; 4] = [0.58, 0.54, 0.46, 1.0];
 const STONE_ALBEDO_TINT: [f32; 4] = [0.88, 0.84, 0.76, 1.0];
 
-pub fn pack_of(name: &str) -> String {
-    format!("Pack/Actor/{name}.pack.zs")
-}
-
-pub fn actor_file(name: &str) -> String {
-    format!("Actor/{name}.engine__actor__ActorParam.bgyml")
-}
-
 pub fn sight_file(name: &str) -> String {
     format!("Component/PerceptionReceiverParam/{name}.game__component__PerceptionReceiverParam.bgyml")
 }
@@ -54,13 +46,6 @@ pub fn own() -> [String; 3] {
 
 pub fn placed(rf: &mut Romfs, outs: &[Out]) -> Res<Vec<&'static str>> {
     crate::custom_enemies::pack::placed_of(rf, outs, &[CLASS])
-}
-
-fn work(p: &str) -> String {
-    match p.strip_suffix(".bgyml") {
-        Some(s) => format!("Work/{s}.gyml"),
-        None => format!("Work/{p}"),
-    }
 }
 
 fn get<'a>(es: &'a [Entry], p: &str) -> Res<&'a Entry> {
@@ -158,38 +143,11 @@ pub fn build(base: &[Entry]) -> Res<Vec<Entry>> {
 }
 
 pub fn rows(info: &mut Byml, game: &mut Byml, base_len: usize, len: usize) -> Res<usize> {
-    let mut a: Node = rows::need(info, BASE, ACTOR_INFO)?.clone();
-    let h: i32 = heap(rows::own_heap(info, BASE)?, base_len, len)?;
-    let v: Node = match a.get(HEAP) {
-        Some(Node::U32(_)) => Node::U32(h.max(0) as u32),
-        _ => Node::I32(h),
-    };
-    a.set(HEAP, v);
-    a.set(ROW_ID, Node::Str(CLASS.to_string()));
-    a.set("FmdbName", Node::Str(FMDB.to_string()));
-    let mut g: Node = rows::need(game, BASE, GAME_ACTOR_INFO)?.clone();
-    g.set(ROW_ID, Node::Str(CLASS.to_string()));
-    if rows::find(info, CLASS).is_some() || rows::find(game, CLASS).is_some() {
-        return Err(E::Msg(format!("temple beamos: the actor tables already hold {CLASS}")));
-    }
-    let i: usize = rows::insert(info, a)?;
-    let j: usize = rows::insert(game, g)?;
-    if i != j {
-        return Err(E::Msg(format!("temple beamos: {CLASS} sits at {i} in the actor table and at {j} in the game actor table")));
-    }
-    Ok(i)
+    pack::rows_by("temple beamos", info, game, BASE, CLASS, |own| heap(own, base_len, len), &[("FmdbName", Node::Str(FMDB.to_string()))])
 }
 
 pub fn tags(t: &mut Table) -> Res<()> {
-    let own: Vec<String> = t.tags_of(BASE);
-    if own.is_empty() {
-        return Err(E::Msg(format!("temple beamos: {BASE} has no tag row, the game files differ")));
-    }
-    if t.find(CLASS).is_some() {
-        return Err(E::Msg(format!("temple beamos: the tag table already holds {CLASS}")));
-    }
-    t.insert(CLASS, &own)?;
-    Ok(())
+    pack::tags_as("temple beamos", t, BASE, CLASS)
 }
 
 pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
@@ -197,10 +155,7 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) 
     if rf.has(&pack_of(CLASS))? {
         return Err(E::Msg(format!("temple beamos: the game already ships {CLASS}")));
     }
-    let bz: Vec<u8> = match have(&pack_of(BASE)) {
-        Some(z) => z,
-        None => rf.read(&pack_of(BASE))?,
-    };
+    let bz: Vec<u8> = pack::read_z(rf, have, &pack_of(BASE))?;
     let braw: Vec<u8> = rf.zs.decompress(&bz)?;
     let base: Vec<Entry> = sarc::parse(&braw)?;
     let pid: u32 = dict_id(&bz).unwrap_or(PACK_DICT);
@@ -215,12 +170,8 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) 
         let parent: u32 = if p == actor_own { rst.get(&base_actor).ok_or(E::Format("temple beamos: the actor file has no size table entry"))? } else { 0 };
         m.sizes.push((p.clone(), own_size + parent));
     }
-    m.sizes.push((pack_of(CLASS), pack_size(raw.len())?));
-    m.outs.push(Out { path: pack_of(CLASS), z: zs::compress_raw(&raw, Some(pid))?, old: 0, new: raw.len() });
-    let mz: Vec<u8> = match have(MODEL_SRC) {
-        Some(z) => z,
-        None => rf.read(MODEL_SRC)?,
-    };
+    pack::packed(&mut m, CLASS, &raw, pid)?;
+    let mz: Vec<u8> = pack::read_z(rf, have, MODEL_SRC)?;
     let mid: Option<u32> = dict_id(&mz);
     let mraw: Vec<u8> = rf.zs.decompress(&mz)?;
     let skeys: BM<String, u64> = bfres::keys(&rf.read_zs(SHADER_NAMES)?)?;
@@ -246,22 +197,15 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) 
 }
 
 pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>) -> Res<usize> {
-    let root: PB = pk.work.join("romfs");
-    if rst.is_none() {
-        *rst = Some(rsizetable::load(rf)?);
-    }
-    let t: &mut Rst = rst.as_mut().ok_or(E::Format("temple beamos: no size table"))?;
-    let m: Made = crate::staging::with_staged(&root, |have| stage(rf, have, t))?;
-    for o in &m.outs {
-        pk.write_romfs(&o.path, &o.z)?;
-    }
-    sized(rf, t, &m)?;
-    Ok(m.outs.len())
+    pack::write_staged(rf, pk, rst, "temple beamos: no size table", stage)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf as PB;
+    use crate::pickup_pack::rows;
+    use crate::rsizetable;
 
     fn root() -> Option<PB> {
         let p: PB = ootrr_game::test_romfs::path();
