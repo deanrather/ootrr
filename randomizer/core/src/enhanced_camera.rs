@@ -137,7 +137,7 @@ const FOLLOW_YAW: [(&str, V); 5] = [
     ("LngStickScale", V::F(1.0)),
 ];
 
-const HELD_YAW: [(&str, V); 12] = [
+const HELD_YAW: [(&str, V); 8] = [
     ("IsCameraResetTrigOnly", V::B(true)),
     ("LngCus", V::F(0.0)),
     ("LngCusSpeedEffect", V::F(0.0)),
@@ -146,15 +146,11 @@ const HELD_YAW: [(&str, V); 12] = [
     ("ShieldControlLngOfsMax", V::F(0.0)),
     ("LngPlayerShieldMoveRate", V::F(0.0)),
     ("LatPlayerShieldMoveRate", V::F(0.0)),
-    ("ShieldControlAngleApproachRatio", V::F(0.0)),
-    ("ResetSpeed", V::F(0.0)),
-    ("InvalidChaseBackDirOnResetKeep", V::B(true)),
-    ("NoChangeManualModeOnCameraReset", V::B(true)),
 ];
 
 const FAST: [(&str, V); 3] = [("Connect", V::Scale(SWITCH_RATE)), ("ConnectFromVariation", V::Scale(SWITCH_RATE)), ("ConnectIndoor", V::Scale(SWITCH_RATE))];
 
-const EYE: [(&str, V); 16] = [
+const EYE: [(&str, V); 12] = [
     ("LatMin", V::F(-EYE_PITCH)),
     ("LatMax", V::F(EYE_PITCH)),
     ("LatLimitMin", V::F(-EYE_PITCH)),
@@ -167,10 +163,6 @@ const EYE: [(&str, V); 16] = [
     ("FovyLookUp", V::F(EYE_FOV)),
     ("ShieldControlRadiusMin", V::F(0.0)),
     ("ShieldControlRadiusMax", V::F(0.0)),
-    ("ShieldControlLngOfsMax", V::F(0.0)),
-    ("LngPlayerShieldMoveRate", V::F(0.0)),
-    ("LatPlayerShieldMoveRate", V::F(0.0)),
-    ("ShieldControlAngleApproachRatio", V::F(0.0)),
 ];
 
 const OVER_AIM: [(&str, V); 4] = [("RadiusMin", V::F(AIM_NEAR)), ("RadiusMax", V::F(AIM_FAR)), ("Fovy", V::F(AIM_FOV)), ("SideOffset", V::F(AIM_SIDE))];
@@ -208,8 +200,8 @@ const fn join<const N: usize>(parts: &[&[(&'static str, V)]]) -> [(&'static str,
 }
 
 const OVER_FOLLOW: [(&str, V); 26] = join(&[&OVER, &FOLLOW_YAW, &FAST]);
-const OVER_HELD: [(&str, V); 33] = join(&[&OVER, &HELD_YAW, &FAST]);
-const EYE_FAST: [(&str, V); 19] = join(&[&EYE, &FAST]);
+const OVER_HELD: [(&str, V); 29] = join(&[&OVER, &HELD_YAW, &FAST]);
+const EYE_FAST: [(&str, V); 15] = join(&[&EYE, &FAST]);
 
 pub const SETS: [Set; 10] = [
     Set { name: FIRST_NAME, base: "Crawl", keys: &EYE_FAST },
@@ -227,15 +219,14 @@ pub const SETS: [Set; 10] = [
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Mode {
     pub sets: [&'static str; 4],
-    pub lock: [&'static str; 4],
     pub aim: [&'static str; 4],
     pub lead: i32,
     pub high: bool,
 }
 
-pub const FIRST: Mode = Mode { sets: [FIRST_NAME, FIRST_CHILD, "", ""], lock: [FIRST_NAME, FIRST_CHILD, "", ""], aim: [EYE_AIM_NAME, EYE_AIM_CHILD, "", ""], lead: 1, high: false };
-pub const FOLLOW: Mode = Mode { sets: [FOLLOW_NAME, FOLLOW_CHILD, "", ""], lock: [NORTH_NAME, NORTH_CHILD, "", ""], aim: [OVER_AIM_NAME, OVER_AIM_CHILD, "", ""], lead: 0, high: true };
-pub const NORTH: Mode = Mode { sets: [NORTH_NAME, NORTH_CHILD, "", ""], lock: [NORTH_NAME, NORTH_CHILD, "", ""], aim: [OVER_AIM_NAME, OVER_AIM_CHILD, "", ""], lead: 0, high: true };
+pub const FIRST: Mode = Mode { sets: [FIRST_NAME, FIRST_CHILD, "", ""], aim: [EYE_AIM_NAME, EYE_AIM_CHILD, "", ""], lead: 1, high: false };
+pub const FOLLOW: Mode = Mode { sets: [FOLLOW_NAME, FOLLOW_CHILD, "", ""], aim: [OVER_AIM_NAME, OVER_AIM_CHILD, "", ""], lead: 0, high: true };
+pub const NORTH: Mode = Mode { sets: [NORTH_NAME, NORTH_CHILD, "", ""], aim: [OVER_AIM_NAME, OVER_AIM_CHILD, "", ""], lead: 0, high: true };
 pub const MODES: [Mode; 3] = [FIRST, FOLLOW, NORTH];
 
 pub const TIP: &str = "Click the right stick to cycle Default, First-person, Overhead and Overhead held. Experimental.";
@@ -551,7 +542,7 @@ pub fn patch_graph(raw: &[u8], modes: &[Mode]) -> Res<Vec<u8>> {
         for (i, m) in modes.iter().enumerate().rev() {
             let tag = |n: &str| format!("ootrr camera modes {lock_name} {} {n}", i + 1);
             let copy: usize = graft(&mut a, &src, &[template], &tag("chase"))?[0];
-            for (n, v) in NAMES.iter().zip(m.lock) {
+            for (n, v) in NAMES.iter().zip(m.sets) {
                 set_name(&mut a, copy, n, v)?;
             }
             if m.high {
@@ -637,7 +628,7 @@ pub fn patch_pack(raw: &[u8], modes: &[Mode], sets: &[Set], ear: &[u8]) -> Res<V
         sarc::set(&mut es, camera_sets::FILE, t.clone());
     }
     let have: Vec<String> = camera_sets::names(&t)?;
-    for n in modes.iter().flat_map(|m| m.sets.into_iter().chain(m.lock)).filter(|n| !n.is_empty()) {
+    for n in modes.iter().flat_map(|m| m.sets).filter(|n| !n.is_empty()) {
         if !have.iter().any(|h| h == n) {
             return Err(Error::Msg(format!("camera views: a mode names the camera set {n}, which the camera table does not have")));
         }
@@ -861,18 +852,12 @@ mod tests {
             assert!(has(keys, "ShieldControlRadiusMin", V::F(OVER_NEAR)));
             assert!(has(keys, "ShieldControlRadiusMax", V::F(OVER_FAR)));
         }
-        for k in ["ShieldControlLngOfsMax", "LngPlayerShieldMoveRate", "LatPlayerShieldMoveRate", "ShieldControlAngleApproachRatio", "ResetSpeed"] {
+        for k in ["ShieldControlLngOfsMax", "LngPlayerShieldMoveRate", "LatPlayerShieldMoveRate"] {
             assert!(has(&OVER_HELD, k, V::F(0.0)), "{k}");
             assert!(!OVER_FOLLOW.iter().any(|x| x.0 == k), "{k} stays vanilla in Overhead");
         }
-        assert!(has(&OVER_HELD, "InvalidChaseBackDirOnResetKeep", V::B(true)));
-        assert!(has(&OVER_HELD, "NoChangeManualModeOnCameraReset", V::B(true)));
         assert!(has(&EYE_FAST, "ShieldControlRadiusMin", V::F(0.0)));
         assert!(has(&EYE_FAST, "ShieldControlRadiusMax", V::F(0.0)));
-        assert!(has(&EYE_FAST, "ShieldControlLngOfsMax", V::F(0.0)));
-        assert!(has(&EYE_FAST, "LngPlayerShieldMoveRate", V::F(0.0)));
-        assert!(has(&EYE_FAST, "LatPlayerShieldMoveRate", V::F(0.0)));
-        assert!(has(&EYE_FAST, "ShieldControlAngleApproachRatio", V::F(0.0)));
         assert!(has(&EYE_AIM, "RadiusMin", V::F(EYE_AIM_RADIUS)));
         assert!(has(&EYE_AIM, "RadiusMax", V::F(EYE_AIM_RADIUS)));
         assert!(has(&EYE_AIM, "SetupLatForAuto", V::F(0.0)));
@@ -880,7 +865,6 @@ mod tests {
         assert!(has(&OVER_AIM, "RadiusMin", V::F(AIM_NEAR)));
         for m in MODES {
             assert!(SETS.iter().any(|s| s.name == m.aim[0]) && SETS.iter().any(|s| s.name == m.aim[1]));
-            assert!(SETS.iter().any(|s| s.name == m.lock[0]) && SETS.iter().any(|s| s.name == m.lock[1]));
         }
     }
 
@@ -953,10 +937,8 @@ mod tests {
         for i in firsts {
             assert!(g.el_atts(i).iter().all(|j| g.att_str(*j, PRESET) != Some(EAR)), "first-person keeps the sound where it was");
         }
-        let highs: usize = g.find_els(CHASE).into_iter().filter(|i| g.in_str(*i, NAMES[0]) == Some(NORTH_NAME) && g.el_atts(*i).iter().any(|j| g.att_str(*j, PRESET) == Some(EAR))).count();
-        assert_eq!(highs, 1 + 2 * LOCK_PLUGS.len(), "Overhead held and every Overhead lock-on copy hears from above");
-        let follows: usize = g.find_els(CHASE).into_iter().filter(|i| g.in_str(*i, NAMES[0]) == Some(FOLLOW_NAME) && g.el_atts(*i).iter().any(|j| g.att_str(*j, PRESET) == Some(EAR))).count();
-        assert_eq!(follows, 1, "Overhead follow walk copy hears from above");
+        let highs: usize = g.find_els(CHASE).into_iter().filter(|i| g.in_str(*i, NAMES[0]) == Some(FOLLOW_NAME) && g.el_atts(*i).iter().any(|j| g.att_str(*j, PRESET) == Some(EAR))).count();
+        assert_eq!(highs, 1 + LOCK_PLUGS.len(), "every Overhead copy hears from above");
         let eye_aims: usize = g.find_els(AIM).into_iter().filter(|i| g.in_str(*i, NAMES[0]) == Some(EYE_AIM_NAME)).count();
         assert_eq!(eye_aims, aims.len());
     }
