@@ -6,11 +6,11 @@ use crate::romfs::Romfs;
 use crate::staging::Out;
 
 pub const FILE: &str = "System/CombinationDataTableData/Redead_game__death__DeathReasonProcedures.pp__CombinationDataTableData.bgyml";
-pub const DELAY_FRAMES: f32 = 60.0;
+pub const DELAY_FRAMES: f32 = 150.0;
 pub const DELAY_KEY: &str = "DelayFinalDeathProceduresFrames";
 pub const IS_DELAY_KEY: &str = "IsDelayFinalDeathProcedures";
 pub const WAIT_SIGNAL_KEY: &str = "IsWaitForSignal";
-pub const NOTE: &str = "ReDeads and Gibdos finish dying after about 2 seconds instead of waiting 30 seconds on the floor.";
+pub const NOTE: &str = "ReDeads and Gibdos finish dying after about 5 seconds instead of waiting 30 seconds on the floor.";
 
 pub fn patch(raw: &[u8]) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(raw)?;
