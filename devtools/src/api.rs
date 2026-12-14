@@ -305,6 +305,10 @@ impl Api {
         crate::editor::data_dir(ov.as_deref())
     }
 
+    fn sizes_dir(&self) -> Option<PB> {
+        self.tables_data_dir().or_else(|| self.remake_dir())
+    }
+
     fn difficulty_dir(&self) -> Option<(PB, bool, &'static str)> {
         if let Some(mk) = self.longshot_mod.as_deref()
             && mk.join("data").join("enemy_placements.json").is_file()
@@ -1068,6 +1072,10 @@ impl Api {
                 };
                 Answer::json(&crate::difficulty::load_dir_with_goal(dir, goal_d.as_deref(), can_export, src)?)
             }
+            "/api/enemies/sizes" => {
+                let dir: Option<PB> = self.sizes_dir();
+                Answer::json(&crate::sizes::load(dir.as_deref())?)
+            }
             "/api/enemies/fills" => {
                 let mk: &P = self.require_longshot_mod()?;
                 Answer::json(&self.fills.summary(Some(mk))?)
@@ -1406,6 +1414,14 @@ impl Api {
                 let diff: Option<(PB, bool, &'static str)> = self.difficulty_dir();
                 let _g: MutexGuard<()> = lock(&self.placing);
                 Answer::json(&crate::difficulty::save_dir(diff.as_ref().map(|(p, _, _)| p.as_path()), &j)?)
+            }
+            "/api/enemies/sizes" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("enemy size edits are accepted from this program's own page only"));
+                }
+                let dir: Option<PB> = self.sizes_dir();
+                let _g: MutexGuard<()> = lock(&self.placing);
+                Answer::json(&crate::sizes::save(dir.as_deref(), &j)?)
             }
             "/api/gates/edit" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
@@ -2387,6 +2403,121 @@ mod tests {
         assert!(chk_j.get("all_regions").and_then(Json::as_arr).is_some_and(|v| v.len() > 300));
 
         let _ = std::fs::remove_dir_all(&mk);
+    }
+
+    #[test]
+    fn enemy_sizes_reports_a_missing_file_then_gates_validates_and_round_trips() {
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        let json_ct: (&str, &str) = ("content-type", "application/json");
+        let path: &str = "/api/enemies/sizes";
+        let dd: PB = tools_dir("enemy-sizes");
+        let api: Api = Api::new(false, false).with_data_dir(Some(dd.clone()));
+        assert!(!api.longshot_mod_on());
+
+        let missing: Answer = api.answer(&rq("GET", path, &[], ""));
+        assert_eq!(missing.status, 200);
+        let missing_j: Json = ootrr_core::json::parse(&String::from_utf8(missing.body).unwrap()).unwrap();
+        assert_eq!(missing_j.get("found"), Some(&Json::Bool(false)));
+        assert_eq!(missing_j.get("path").and_then(Json::as_str), Some(gs::shown(&dd.join("enemy_sizes.json")).as_str()));
+        let good: &str = r#"{"kind":"Enemy_Amos","tiers":{"XS":{"scale":0.35},"XL":{"scale":3.333}}}"#;
+        assert_eq!(api.answer(&rq("POST", path, &[json_ct, own], good)).status, 404);
+
+        let entry = |actor: &str, scale: &str| format!(r#"{{"actor":"{actor}","scale":{scale},"hp_mult":9.0,"damage_mult":9.0,"speed_mult":9.0,"turn_speed_mult":9.0,"attack_interval_mult":9.0,"sight_mult":9.0,"overrides":{{"color_frame":2,"hp":null,"damage":7,"pins":{{"Speed":1.5}}}}}}"#);
+        let sizes: String = format!(
+            r#"{{"version":1,"weights":{{"XS":1,"S":2,"M":3,"L":4,"XL":5}},"kinds":{{"Enemy_Amos":{{"XS":{},"S":{},"L":{},"XL":{}}},"Enemy_Keese":{{"L":{},"XL":{}}}}}}}"#,
+            entry("Enemy_C_XS_Amos", "0.4"),
+            entry("Enemy_C_S_Amos", "0.632"),
+            entry("Enemy_C_L_Amos", "1.581"),
+            entry("Enemy_C_XL_Amos", "2.5"),
+            entry("Enemy_C_L_Keese", "1.581"),
+            entry("Enemy_C_XL_Keese", "2.5"),
+        );
+        std::fs::write(dd.join("enemy_sizes.json"), &sizes).unwrap();
+        std::fs::write(dd.join("enemy_kinds.json"), r#"{"Enemy_Amos":{"name":"Armos","body":{"radius":0.85,"height":1.925}},"Enemy_Keese":{"name":"Keese","body":{"radius":0.5,"height":0.4}}}"#).unwrap();
+
+        let get: Answer = api.answer(&rq("GET", path, &[], ""));
+        assert_eq!(get.status, 200, "{}", String::from_utf8_lossy(&get.body));
+        let loaded: Json = ootrr_core::json::parse(&String::from_utf8(get.body).unwrap()).unwrap();
+        assert_eq!(loaded.get("found"), Some(&Json::Bool(true)));
+        assert_eq!(loaded.get("weights").and_then(|w| w.get("XL")).and_then(Json::as_i64), Some(5));
+        let rows: &[Json] = loaded.get("kinds").and_then(Json::as_arr).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].get("kind").and_then(Json::as_str), Some("Enemy_Amos"));
+        assert_eq!(rows[0].get("name").and_then(Json::as_str), Some("Armos"));
+        assert_eq!(rows[0].get("body_size").and_then(Json::as_f64), Some(1.925));
+        assert_eq!(rows[0].get("hand_tuned"), Some(&Json::Bool(false)));
+        assert_eq!(rows[1].get("body_size").and_then(Json::as_f64), Some(1.0));
+        assert!(rows[1].get("tiers").and_then(|t| t.get("XS")).is_none());
+
+        assert_eq!(api.answer(&rq("POST", path, &[json_ct], good)).status, 403);
+        assert_eq!(api.answer(&rq("POST", path, &[json_ct, ("origin", "https://evil.example")], good)).status, 403);
+        assert_eq!(api.answer(&rq("POST", path, &[json_ct, ("origin", "http://127.0.0.1:1")], good)).status, 403);
+        assert_eq!(api.answer(&rq("POST", path, &[("content-type", "text/plain"), own], good)).status, 415);
+        for bad in [
+            r#"{}"#,
+            r#"{"kind":"Enemy_Amos","tiers":{}}"#,
+            r#"{"kind":"Enemy_Amos","tiers":{"XL":{"scale":20.5}}}"#,
+            r#"{"kind":"Enemy_Amos","tiers":{"XS":{"scale":0.01}}}"#,
+            r#"{"kind":"Enemy_Amos","tiers":{"XL":{"scale":"big"}}}"#,
+            r#"{"kind":"Enemy_Amos","tiers":{"M":{"scale":1.5}}}"#,
+        ] {
+            assert_eq!(api.answer(&rq("POST", path, &[json_ct, own], bad)).status, 400, "{bad}");
+        }
+        assert_eq!(api.answer(&rq("POST", path, &[json_ct, own], r#"{"kind":"Enemy_Nope","tiers":{"L":{"scale":1.5}}}"#)).status, 404);
+        assert_eq!(std::fs::read_to_string(dd.join("enemy_sizes.json")).unwrap(), sizes);
+
+        let post: Answer = api.answer(&rq("POST", path, &[json_ct, own], good));
+        assert_eq!(post.status, 200, "{}", String::from_utf8_lossy(&post.body));
+        let saved: Json = ootrr_core::json::parse(&String::from_utf8(post.body).unwrap()).unwrap();
+        assert_eq!(saved.get("ok"), Some(&Json::Bool(true)));
+        assert!(!dd.join("enemy_sizes.json.tmp").exists());
+        let disk: String = std::fs::read_to_string(dd.join("enemy_sizes.json")).unwrap();
+        assert!(disk.starts_with("{\n  \"version\": 1,\n  \"weights\": {\n    \"XS\": 1,") && disk.ends_with("}\n"), "{disk}");
+
+        let again: Answer = api.answer(&rq("GET", path, &[], ""));
+        let reloaded: Json = ootrr_core::json::parse(&String::from_utf8(again.body).unwrap()).unwrap();
+        assert_eq!(reloaded.get("weights"), loaded.get("weights"));
+        let amos: &Json = &reloaded.get("kinds").and_then(Json::as_arr).unwrap()[0];
+        assert_eq!(saved.get("kind"), Some(amos));
+        assert_eq!(amos.get("hand_tuned"), Some(&Json::Bool(true)));
+        let tiers: &Json = amos.get("tiers").unwrap();
+        let old_tiers: &Json = rows[0].get("tiers").unwrap();
+        let want: [(&str, f64, [f64; 6]); 2] = [("XS", 0.35, [0.35, 0.533, 1.604, 1.604, 0.623, 0.73]), ("XL", 3.333, [3.333, 2.059, 0.582, 0.582, 1.719, 1.435])];
+        for (t, scale, mults) in want {
+            let e: &Json = tiers.get(t).unwrap();
+            assert_eq!(e.get("scale").and_then(Json::as_f64), Some(scale));
+            for (k, m) in ["hp_mult", "damage_mult", "speed_mult", "turn_speed_mult", "attack_interval_mult", "sight_mult"].iter().zip(mults) {
+                assert_eq!(e.get(k).and_then(Json::as_f64), Some(m), "{t} {k}");
+            }
+            assert_eq!(e.get("hand_tuned"), Some(&Json::Bool(true)));
+            assert_eq!(e.get("actor"), old_tiers.get(t).and_then(|o| o.get("actor")));
+            assert_eq!(e.get("overrides"), old_tiers.get(t).and_then(|o| o.get("overrides")));
+            assert_eq!(e.get("overrides").and_then(|o| o.get("pins")).and_then(|p| p.get("Speed")).and_then(Json::as_f64), Some(1.5));
+        }
+        assert_eq!(tiers.get("S"), old_tiers.get("S"));
+        assert_eq!(tiers.get("L"), old_tiers.get("L"));
+        assert_eq!(reloaded.get("kinds").and_then(Json::as_arr).unwrap()[1], rows[1]);
+        let _ = std::fs::remove_dir_all(&dd);
+    }
+
+    #[test]
+    fn enemy_sizes_never_reads_the_modkit_copy() {
+        let base: PB = std::env::temp_dir().join(format!("ootrr-enemy-sizes-source-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let mk: PB = base.join("modkit");
+        let repo: PB = base.join("repos").join("ootrr");
+        std::fs::create_dir_all(mk.join("data")).unwrap();
+        std::fs::create_dir_all(repo.join("data")).unwrap();
+        std::fs::write(mk.join("data").join("enemy-tables-source.json"), r#"{"worktree": "repos/ootrr"}"#).unwrap();
+        std::fs::write(mk.join("data").join("enemy_sizes.json"), r#"{"version":1,"weights":{},"kinds":{"Enemy_Stale":{}}}"#).unwrap();
+        std::fs::write(repo.join("data").join("enemy_placements.json"), "[]").unwrap();
+        let api: Api = Api::new(false, false).with_longshot_mod(Some(mk.clone()));
+        let res: Answer = api.answer(&rq("GET", "/api/enemies/sizes", &[], ""));
+        assert_eq!(res.status, 200);
+        let j: Json = ootrr_core::json::parse(&String::from_utf8(res.body).unwrap()).unwrap();
+        assert_eq!(j.get("found"), Some(&Json::Bool(false)));
+        assert_eq!(j.get("path").and_then(Json::as_str), Some(gs::shown(&repo.join("data").join("enemy_sizes.json")).as_str()));
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

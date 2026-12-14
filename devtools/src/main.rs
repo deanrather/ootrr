@@ -74,6 +74,7 @@ mod shape;
 mod show;
 mod silver_live;
 mod silver_rooms;
+mod sizes;
 mod solid;
 mod spots;
 mod surf;
