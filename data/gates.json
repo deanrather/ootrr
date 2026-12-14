@@ -5470,7 +5470,7 @@
       ],
       "scale": 1.0,
       "closed_forest_only": false,
-      "held": false,
+      "held": true,
       "zone": {
         "center": [
           -161.0,
@@ -5558,7 +5558,7 @@
       ],
       "scale": 1.0,
       "closed_forest_only": false,
-      "held": false,
+      "held": true,
       "zone": {
         "center": [
           -161.0,

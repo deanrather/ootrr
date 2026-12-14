@@ -59,7 +59,7 @@ pub fn walks(k: &Kind) -> bool {
 }
 
 pub fn room_for(s: &Spot) -> bool {
-    s.has_voids == Some(false) && offered(s).iter().any(|o| o.anchor == Anchor::Floor && o.space.clear_radius.is_some_and(|c| c >= CLEAR))
+    s.has_voids == Some(false) && s.water_near != Some(true) && offered(s).iter().any(|o| o.anchor == Anchor::Floor && o.space.clear_radius.is_some_and(|c| c >= CLEAR))
 }
 
 pub fn yaw_of(a: &Nd) -> f32 {
@@ -542,7 +542,7 @@ mod tests {
         };
         let d: &ed::Data = ed::data().unwrap();
         let k: &ed::Kind = d.kind(KIND).unwrap();
-        let fits: Tree<u64, Vec<&Pl>> = d.placements.iter().filter(|p| p.scope == Scope::Enemy && p.source == Source::Vanilla && p.can_be_swapped && p.hash.is_some() && p.spot.as_ref().is_some_and(|s| s.has_voids == Some(false)) && ed::why_at(&k.anchors, k.needs.as_ref(), k.enters_voids, k.enters_water, k.movement, p.spot.as_ref(), 1.0).is_ok()).fold(Tree::new(), |mut m, p| {
+        let fits: Tree<u64, Vec<&Pl>> = d.placements.iter().filter(|p| p.scope == Scope::Enemy && p.source == Source::Vanilla && p.can_be_swapped && p.hash.is_some() && p.spot.as_ref().is_some_and(|s| s.has_voids == Some(false) && s.water_near != Some(true)) && ed::why_at(&k.anchors, k.needs.as_ref(), k.enters_voids, k.enters_water, k.movement, p.spot.as_ref(), 1.0).is_ok()).fold(Tree::new(), |mut m, p| {
             m.entry(p.hash.unwrap()).or_default().push(p);
             m
         });
