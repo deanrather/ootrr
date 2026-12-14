@@ -1,4 +1,5 @@
 use super::floormaster_mini::{file, rename, repoint, stem};
+use crate::ainb::graft::SEQUENTIAL;
 use crate::ainb::{audit, retitle, Ainb};
 use crate::byml::{Byml, Node};
 use crate::custom_enemies::kit::{self, Graph};
@@ -38,6 +39,7 @@ const JUMP_VALS: [f32; 5] = [1.7, 2.3, 3.1, 4.0, 5.0];
 const DMG_RATES: [f32; 5] = [1.0, 1.0, 1.5, 1.5, 2.0];
 const TRACK_RANGE: f32 = 45.0;
 const BULGE_HALF_FRAMES: f32 = 12.0;
+const GROW_COOLDOWN_FRAMES: f32 = 420.0;
 const GROW_WINDUP_FRAMES: f32 = 30.0;
 const GROW_TRUE_PROB: f32 = 0.28;
 const GROW_FALSE_PROB: f32 = 0.72;
@@ -98,6 +100,7 @@ fn build_utility(raw: &[u8]) -> Res<Vec<u8>> {
 
 fn build_discover(raw: &[u8]) -> Res<Vec<u8>> {
     let mut g: Graph = Graph::from_base(raw)?;
+    g.assert_el_type(1, SEQUENTIAL)?;
     let life: usize = g.query_life("tt disc life")?;
     let heal: usize = g.heal_life("tt disc intro", GROW_HEAL)?;
     let skip: usize = g.dummy("tt disc skip")?;
@@ -107,24 +110,29 @@ fn build_discover(raw: &[u8]) -> Res<Vec<u8>> {
 }
 
 fn build_actionseq(raw: &[u8]) -> Res<Vec<u8>> {
-    let mut g: Graph = Graph::from_base(raw)?;
-    let life: usize = g.query_life("tt act life")?;
-    let dmg: usize = g.is_damaged("tt act dmg")?;
-    let windup: usize = g.as_play("tt grow windup", "Finding")?;
-    let heal: usize = g.heal_life("tt grow heal", GROW_HEAL)?;
-    let grow_fc: usize = g.frame_counter("tt grow fc", GROW_WINDUP_FRAMES, false, windup, heal)?;
-    let cancel: usize = g.dummy("tt grow cancel")?;
-    let grow_move: usize = g.bool_switch("tt grow int", 0, dmg, cancel, grow_fc)?;
-    let no_grow: usize = g.dummy("tt grow skip")?;
-    let roll: usize = g.random_branch("tt grow roll", GROW_TRUE_PROB, GROW_FALSE_PROB, grow_move, no_grow)?;
-    let max_skip: usize = g.dummy("tt grow max")?;
-    let gated: usize = g.less_or_equal_s32("tt grow cap", life, 1, TIERS[3], roll, max_skip)?;
-    g.append_kid(3, gated, "")?;
-    g.finish_retitle(stem(ACTIONSEQ_DST))
+    kit::attach_parallel(raw, stem(ACTIONSEQ_DST), "tt act root", |g: &mut Graph| {
+        let life: usize = g.query_life("tt act life")?;
+        let dmg: usize = g.is_damaged("tt act dmg")?;
+        let cooldown: usize = g.wait_frames("tt grow cd", GROW_COOLDOWN_FRAMES)?;
+        let windup_as: usize = g.as_play("tt grow windup", "Finding")?;
+        let windup_t: usize = g.wait_frames("tt grow wt", GROW_WINDUP_FRAMES)?;
+        let windup: usize = g.parallel("tt grow wu par", 1, 0, &[windup_as, windup_t])?;
+        let heal: usize = g.heal_life("tt grow heal", GROW_HEAL)?;
+        let grow_seq: usize = g.sequential("tt grow seq", false, &[windup, heal])?;
+        let cancel: usize = g.set_success("tt grow cancel")?;
+        let grow_move: usize = g.bool_switch("tt grow int", 0, dmg, cancel, grow_seq)?;
+        let no_grow: usize = g.set_success("tt grow skip")?;
+        let roll: usize = g.random_branch("tt grow roll", GROW_TRUE_PROB, GROW_FALSE_PROB, grow_move, no_grow)?;
+        let max_skip: usize = g.set_success("tt grow max")?;
+        let gated: usize = g.less_or_equal_s32("tt grow cap", life, 1, TIERS[3], roll, max_skip)?;
+        g.sequential("tt grow loop", true, &[cooldown, gated])
+    })
 }
 
 fn build_jump_module(raw: &[u8], dst: &str, tag: &str, speed_node: usize, height_node: usize) -> Res<Vec<u8>> {
     let mut g: Graph = Graph::from_base(raw)?;
+    g.assert_el_name(speed_node, "QueryApproachSpeed")?;
+    g.assert_el_name(height_node, "QueryTektiteGetJumpHight")?;
     let life: usize = g.query_life(&format!("{tag} life"))?;
     let val: usize = g.tier_f32_query(&format!("{tag} val"), life, &TIERS, &JUMP_VALS)?;
     g.relink_f32_input(speed_node, "DesiredSpeed", val, 0)?;

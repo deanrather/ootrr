@@ -115,6 +115,37 @@ impl Graph {
         self.a.add_node(&Spec::node("ExecuteGenericDummyAction", seed))
     }
 
+    pub fn set_success(&mut self, seed: &str) -> Res<usize> {
+        self.a.add_node(&Spec::node("ExecuteGenericSetResultSuccess", seed))
+    }
+
+    pub fn wait_frames(&mut self, seed: &str, frames: f32) -> Res<usize> {
+        self.a.add_node(
+            &Spec::node("ExecuteGenericCounter", seed)
+                .prop(2, "BaseFrameTime", frames.to_le_bytes().to_vec())
+                .prop(2, "RandomTimeMax", 0f32.to_le_bytes().to_vec())
+                .prop(0, "ResultBeforeFinish", 1i32.to_le_bytes().to_vec())
+                .prop(0, "ResultOnFinish", 2i32.to_le_bytes().to_vec())
+                .spare(2, "ElapsedFrameTime")
+                .spare(2, "PercentComplete")
+                .spare(2, "RemainingFrameTime"),
+        )
+    }
+
+    pub fn assert_el_name(&self, idx: usize, expected: &str) -> Res<()> {
+        if idx >= self.a.els.len() || self.a.el_name(idx) != expected {
+            return Err(E::Msg(format!("custom enemy kit: element {idx} is not {expected}")));
+        }
+        Ok(())
+    }
+
+    pub fn assert_el_type(&self, idx: usize, expected: u16) -> Res<()> {
+        if idx >= self.a.els.len() || self.a.el_type(idx) != expected {
+            return Err(E::Msg(format!("custom enemy kit: element {idx} does not have type {expected}")));
+        }
+        Ok(())
+    }
+
     pub fn query_life(&mut self, seed: &str) -> Res<usize> {
         self.a.add_node(
             &Spec::query("QueryActorLife", seed)
@@ -205,12 +236,13 @@ impl Graph {
 
     pub fn bulge_scale(&mut self, tag: &str, start_scale: f32, peak_scale: f32, target_scale: f32, half_frames: f32) -> Res<usize> {
         let step_f: f32 = (half_frames / 3.0).max(1.0);
-        let keys: [f32; 5] = [
-            start_scale + (peak_scale - start_scale) * 0.35,
-            start_scale + (peak_scale - start_scale) * 0.72,
+        let keys: [f32; 6] = [
+            start_scale + (peak_scale - start_scale) * 0.33,
+            start_scale + (peak_scale - start_scale) * 0.67,
             peak_scale,
-            peak_scale + (target_scale - peak_scale) * 0.35,
-            peak_scale + (target_scale - peak_scale) * 0.72,
+            peak_scale + (target_scale - peak_scale) * 0.33,
+            peak_scale + (target_scale - peak_scale) * 0.67,
+            target_scale,
         ];
         let mut next: usize = self.change_scale(&format!("{tag} hold"), target_scale)?;
         for (i, &s) in keys.iter().enumerate().rev() {
@@ -257,8 +289,8 @@ impl Graph {
     }
 
     pub fn tier_f32_query(&mut self, tag: &str, life: usize, thresholds: &[i32], values: &[f32]) -> Res<usize> {
-        if thresholds.len() + 1 != values.len() {
-            return Err(E::Msg("custom enemy kit: tier_f32_query requires thresholds.len() + 1 == values.len()".to_string()));
+        if thresholds.is_empty() || thresholds.len() + 1 != values.len() {
+            return Err(E::Msg("custom enemy kit: tier_f32_query requires non-empty thresholds with thresholds.len() + 1 == values.len()".to_string()));
         }
         let last_idx: usize = thresholds.len() - 1;
         let mut cur: usize = {
@@ -295,10 +327,16 @@ impl Graph {
     }
 
     pub fn relink_f32_input(&mut self, node: usize, name: &str, src: usize, out_idx: i16) -> Res<()> {
+        if node >= self.a.params.len() {
+            return Err(E::Msg(format!("custom enemy kit: node {node} out of range")));
+        }
         let mut target_g: Option<usize> = None;
         for g in self.a.input_ids(node, 2) {
             if let Some(x) = self.a.input(2, g) {
                 if self.a.s(x.name) == name {
+                    if x.src != -1 {
+                        return Err(E::Msg(format!("custom enemy kit: node {node} input {name} is already linked")));
+                    }
                     target_g = Some(g);
                     break;
                 }
@@ -342,6 +380,9 @@ impl Graph {
     }
 
     pub fn append_kid(&mut self, parent: usize, kid: usize, name: &str) -> Res<()> {
+        if parent >= self.a.params.len() {
+            return Err(E::Msg(format!("custom enemy kit: parent {parent} out of range")));
+        }
         let nm: u32 = self.a.pool.add(name);
         let pos: usize = self.a.params[parent].pl[2][0] as usize;
         self.a.params[parent].add_plug(2, pos, Plug { a: kid as u32, b: nm, extra: Vec::new() })
@@ -458,11 +499,13 @@ mod tests {
             let atk: usize = g.setup_attack("tk atk", 1.5)?;
             let as_p: usize = g.as_play("tk as", "Finding")?;
             let idle: usize = g.dummy("tk idle")?;
-            let fc: usize = g.frame_counter("tk fc", 30.0, false, as_p, idle)?;
-            let rnd: usize = g.random_branch("tk rnd", 0.28, 0.72, fc, idle)?;
+            let ok_res: usize = g.set_success("tk ok")?;
+            let wait: usize = g.wait_frames("tk wait", 420.0)?;
+            let fc: usize = g.frame_counter("tk fc", 30.0, false, as_p, ok_res)?;
+            let rnd: usize = g.random_branch("tk rnd", 0.28, 0.72, fc, wait)?;
             let _tq: usize = g.tier_f32_query("tk tq", life, &[10, 20], &[1.0, 2.0, 3.0])?;
             let t1: usize = g.change_scale("tk t1", 0.7)?;
-            let t2: usize = g.parallel("tk t2", 0, 0, &[bulge, gl, atk])?;
+            let t2: usize = g.parallel("tk t2", 0, 0, &[bulge, gl, atk, idle])?;
             let sw: usize = g.bool_switch("tk sw", 1, dmg, t1, t2)?;
             let tiers: usize = g.life_tier("tk tiers", life, &[10], &[sw, rnd])?;
             g.sequential("tk seq", false, &[clamp, tiers])
@@ -484,6 +527,8 @@ mod tests {
             "ExecuteASPlay",
             "ExecuteSensorHitSetupAttack",
             "ExecuteGenericDummyAction",
+            "ExecuteGenericSetResultSuccess",
+            "ExecuteGenericCounter",
         ] {
             cache.insert(name, find_vanilla_node(&mut rf, name));
         }
