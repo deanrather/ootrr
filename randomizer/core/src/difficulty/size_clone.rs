@@ -916,9 +916,14 @@ mod tests {
         let kinds: J = js::parse(KINDS).unwrap();
         let placeable: Vec<String> = kinds.as_obj().unwrap().iter().filter(|(_, v)| ["can_be_randomly_placed", "can_be_hand_placed"].iter().any(|f| v.get(f).and_then(J::as_bool) == Some(true))).map(|(k, _)| k.clone()).collect();
         assert_eq!(placeable.len(), 75);
+        let all: Vec<String> = t.kinds.keys().cloned().collect();
+        assert_eq!(all.len(), 79);
+        for k in &placeable {
+            assert!(all.contains(k), "{k} is placeable but has no size row");
+        }
         let (mut good_kinds, mut tried, mut good): (usize, usize, usize) = (0, 0, 0);
         let mut rejects: Vec<String> = Vec::new();
-        for kind in &placeable {
+        for kind in &all {
             let mut files: Map<String, Vec<u8>> = Map::new();
             if kind.starts_with("Enemy_C_") {
                 let m: Made = match staged(&mut rf, &rst, kind) {
@@ -962,7 +967,7 @@ mod tests {
                 good_kinds += 1;
             }
         }
-        println!("survey: {good_kinds}/{} kinds clean, {good}/{tried} clones passed", placeable.len());
+        println!("survey: {good_kinds}/{} kinds clean, {good}/{tried} clones passed", all.len());
         for r in &rejects {
             println!("REJECT {r}");
         }

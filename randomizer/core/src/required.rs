@@ -47,6 +47,7 @@ pub fn list(d: &Data) -> Vec<String> {
     out.extend(song_models::SONGS.iter().map(|s| song_models::pack_of(s)));
     out.extend(crate::soul_model::sources());
     out.extend(crate::custom_enemies::sources());
+    out.extend(crate::difficulty::size_data::sources());
     for b in gates::SOUL_BARRIERS {
         out.insert(b.base_pack.to_string());
     }
@@ -83,6 +84,16 @@ mod tests {
             assert!(l.iter().any(|x| *x == p), "missing {p}");
         }
         assert!(l.windows(2).all(|w| w[0] < w[1]));
+    }
+
+    #[test]
+    fn the_list_names_the_vanilla_packs_random_enemy_sizes_clones() {
+        let d: Data = Data::load().unwrap();
+        let l: Vec<String> = list(&d);
+        assert!(l.iter().any(|x| x == "Pack/Actor/Enemy_Stalfos.pack.zs"));
+        for p in crate::difficulty::size_data::sources() {
+            assert!(l.contains(&p), "missing {p}");
+        }
     }
 
     #[test]

@@ -157,8 +157,20 @@ pub fn stage(rf: &mut Rf, have: Hv, d: &Data, rs: &[Resize], puts: &[Put]) -> Re
         let new: Vec<u8> = y.write()?;
         outs.push(Ot { path: file.clone(), old: b.len(), new: new.len(), z: zp::compress_raw(&new, Some(id.unwrap_or(BANC_DICT)))? });
     }
-    t.missed = rs.iter().filter(|r| !hit.contains(r.id.as_str())).count();
+    t.missed = missed(d, rs, &hit)?;
     Ok((outs, t))
+}
+
+pub fn missed(d: &Data, rs: &[Resize], hit: &Set<&str>) -> Res<usize> {
+    let mut n: usize = 0;
+    for r in rs.iter().filter(|r| !hit.contains(r.id.as_str())) {
+        let spot: Option<&Spot> = d.placement(&r.id).and_then(|p| p.spot.as_ref());
+        if !d.kind(&r.base).is_some_and(|k| fits_at(k, spot, 1.0)) {
+            return Err(E::Msg(format!("enemy sizes: {} was rolled {} for {} but its actor was not found, and the medium size does not fit there", r.id, r.tier.key(), r.base)));
+        }
+        n += 1;
+    }
+    Ok(n)
 }
 
 pub fn note(t: &Tally) -> String {
@@ -423,6 +435,43 @@ mod tests {
         assert_eq!(names, vec!["Enemy_C_XL_Stalfos", "Enemy_Keese", "Enemy_Stalfos"]);
         assert_eq!(hof(&acts[0]), Some(7));
         assert!(acts[0].get("Links").is_some());
+    }
+
+    #[test]
+    fn a_hash_that_cannot_be_renamed_fails_when_the_medium_size_does_not_fit() {
+        let (dd, t): (&Data, &SizeTable) = (d(), sizes());
+        let mut forced: Option<Resize> = None;
+        let mut roomy: Option<Resize> = None;
+        for (_, p) in plan::present(dd) {
+            for k in dd.placeable() {
+                let tiers: Vec<Tier> = fitting_tiers(k, p.spot.as_ref(), t);
+                let Some(small) = tiers.iter().copied().find(|x| *x != Tier::M) else {
+                    continue;
+                };
+                let r: Resize = Resize { id: p.id.clone(), base: k.id.clone(), tier: small };
+                if fits_at(k, p.spot.as_ref(), 1.0) {
+                    roomy.get_or_insert(r);
+                } else {
+                    forced.get_or_insert(r);
+                }
+            }
+            if forced.is_some() && roomy.is_some() {
+                break;
+            }
+        }
+        let (forced, roomy): (Resize, Resize) = (forced.unwrap(), roomy.unwrap());
+        let mut y: Vec<Nd> = vec![Nd::Map(vec![("Gyaml".to_string(), Nd::Str(forced.base.clone())), ("Hash".to_string(), Nd::U64(1))])];
+        let hs: Map<u64, &Resize> = [(2, &forced)].into_iter().collect();
+        let mut tl: Tally = Tally::default();
+        let mut hit: Set<&str> = Set::new();
+        assert_eq!(rename(&mut y, &hs, &mut tl, &mut hit), 0);
+        let e: String = missed(dd, std::slice::from_ref(&forced), &hit).unwrap_err().to_string();
+        assert!(e.contains(&forced.id) && e.contains("medium size does not fit"), "{e}");
+        assert_eq!(missed(dd, std::slice::from_ref(&roomy), &hit).unwrap(), 1);
+        hit.insert(forced.id.as_str());
+        assert_eq!(missed(dd, &[forced.clone()], &hit).unwrap(), 0);
+        let gone: Resize = Resize { id: "no-such-placement".to_string(), base: "Enemy_Nobody".to_string(), tier: Tier::Xs };
+        assert!(missed(dd, &[gone], &hit).is_err());
     }
 
     #[test]

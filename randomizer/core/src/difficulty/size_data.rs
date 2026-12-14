@@ -93,6 +93,13 @@ pub fn sized_names(base: &str) -> Vec<String> {
     Tier::ALL.into_iter().filter(|t| *t != Tier::M).map(|t| sized_actor_name(base, t)).collect()
 }
 
+pub fn sources() -> Vec<String> {
+    match table() {
+        Ok(t) => t.kinds.keys().filter(|k| !k.starts_with("Enemy_C_")).map(|k| format!("Pack/Actor/{k}.pack.zs")).collect(),
+        Err(_) => Vec::new(),
+    }
+}
+
 fn bad(what: &str) -> E {
     E::Msg(format!("enemy sizes: {FILE}: {what}"))
 }
@@ -210,6 +217,16 @@ mod tests {
         assert_eq!(t.tiers("Enemy_Stalfos"), Tier::ALL.to_vec());
         assert_eq!(t.tiers("Enemy_Nobody"), vec![Tier::M]);
         println!("SIZES {} kinds, {specs} sized clones", t.kinds.len());
+    }
+
+    #[test]
+    fn sources_name_every_vanilla_base_pack_and_skip_custom_kinds() {
+        let t: &SizeTable = table().unwrap();
+        let s: Vec<String> = sources();
+        let vanilla: usize = t.kinds.keys().filter(|k| !k.starts_with("Enemy_C_")).count();
+        assert_eq!(s.len(), vanilla);
+        assert!(s.contains(&"Pack/Actor/Enemy_Stalfos.pack.zs".to_string()));
+        assert!(s.iter().all(|p| !p.contains("Enemy_C_")));
     }
 
     #[test]
