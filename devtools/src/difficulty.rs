@@ -280,6 +280,10 @@ pub fn load(modkit: Option<&P>) -> Res<Json> {
 }
 
 pub fn load_dir(data_dir: Option<&P>, can_export: bool, data_source: &str) -> Res<Json> {
+    load_dir_with_goal(data_dir, data_dir, can_export, data_source)
+}
+
+pub fn load_dir_with_goal(data_dir: Option<&P>, goal_dir: Option<&P>, can_export: bool, data_source: &str) -> Res<Json> {
     let data: &P = data_dir.ok_or(Error::Format("no data folder is open for enemy difficulty"))?;
     let (weights, weights_from_file, weights_error): ([[u64; 10]; 4], bool, Option<String>) =
         match read_opt_json(&data.join(WEIGHTS_FILE)) {
@@ -294,7 +298,13 @@ pub fn load_dir(data_dir: Option<&P>, can_export: bool, data_source: &str) -> Re
     let kind_rows: &[(String, Json)] = kinds_j.as_obj().ok_or(Error::Format("enemy_kinds.json is not an object"))?;
     let places_j: Json = read_json(&data.join(PLACEMENTS_FILE))?;
     let placements: &[Json] = places_j.as_arr().ok_or(Error::Format("enemy_placements.json is not a list"))?;
-    let goal_rules: Option<Json> = read_opt_json(&data.join(GOAL_RULES_FILE))?;
+    let goal_rules: Option<Json> = match read_opt_json(&data.join(GOAL_RULES_FILE))? {
+        Some(j) => Some(j),
+        None => match goal_dir {
+            Some(gd) => read_opt_json(&gd.join(GOAL_RULES_FILE))?,
+            None => None,
+        },
+    };
 
     let mut all_ranks: HM<String, u8> = HM::new();
     let mut all_kind_ranks: Json = Json::obj();
