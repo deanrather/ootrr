@@ -107,8 +107,8 @@ mod tests {
 
     fn schedule() -> Byml {
         let d: Node = block(None, vec![entry(20, None, 10, "Walk_Slowly"), entry(6, Some(0), 20, "Act_Care")]);
-        let work: Node = block(Some("GraveYard_Hylia_Dampe_001_WorkPlace_Arrival"), vec![entry(20, None, 30, "Dig"), entry(6, Some(0), 20, "Home")]);
-        let tour: Node = block(Some("GraveYard_DiggingHoleTour_Start"), vec![Node::Map(vec![("ActionTimeDivision".to_string(), Node::U32(7))])]);
+        let work: Node = block(Some("Flag_Work"), vec![entry(20, None, 30, "Dig"), entry(6, Some(0), 20, "Home")]);
+        let tour: Node = block(Some("Flag_Tour"), vec![Node::Map(vec![("ActionTimeDivision".to_string(), Node::U32(7))])]);
         Byml { root: Node::Map(vec![(CONDS.to_string(), Node::Arr(vec![work, tour])), (DEFAULT.to_string(), d)]), version: 7, big: false }
     }
 
