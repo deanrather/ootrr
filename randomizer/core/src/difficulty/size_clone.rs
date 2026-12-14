@@ -91,8 +91,12 @@ fn entry<'a>(es: &'a [Entry], p: &str) -> Res<&'a Entry> {
     es.iter().find(|e| e.name == p).ok_or_else(|| E::Msg(format!("enemy sizes: {p} is not in the pack, the game files differ")))
 }
 
+fn parse(e: &Entry) -> Res<Byml> {
+    Byml::parse(&e.data).map_err(|x| E::Msg(format!("enemy sizes: {}: {x}", e.name)))
+}
+
 fn chain(es: &[Entry], p: &str) -> Res<Vec<Byml>> {
-    let mut out: Vec<Byml> = vec![Byml::parse(&entry(es, p)?.data)?];
+    let mut out: Vec<Byml> = vec![parse(entry(es, p)?)?];
     loop {
         let up: Option<String> = out.last().and_then(|y| y.root.get("$parent")).and_then(Node::as_str).and_then(unwork);
         let Some(up) = up else {
@@ -101,7 +105,10 @@ fn chain(es: &[Entry], p: &str) -> Res<Vec<Byml>> {
         if out.len() > sh::MAX_PARENTS {
             return Err(E::Msg(format!("enemy sizes: {p} has too many parents")));
         }
-        out.push(Byml::parse(&entry(es, &up)?.data)?);
+        let Some(e) = es.iter().find(|e| e.name == up) else {
+            return Ok(out);
+        };
+        out.push(parse(e)?);
     }
 }
 
@@ -126,6 +133,18 @@ fn keys(ys: &[Byml]) -> Vec<String> {
 fn comp(es: &[Entry], file: &str, key: &str) -> Res<Option<String>> {
     let ys: Vec<Byml> = chain(es, file)?;
     Ok(find(&ys, &["Components", key]).and_then(Node::as_str).and_then(|s| s.strip_prefix('?')).map(|s| s.to_string()))
+}
+
+fn merged(ys: &[Byml], key: &str) -> Option<Node> {
+    let mut out: Option<Node> = None;
+    for y in ys.iter().rev() {
+        let Some(Node::Map(m)) = y.root.get(key) else { continue };
+        let o: &mut Node = out.get_or_insert_with(|| Node::Map(Vec::new()));
+        for (k, v) in m {
+            o.set(k, v.clone());
+        }
+    }
+    out
 }
 
 fn num(n: &Node) -> Option<f64> {
@@ -161,7 +180,7 @@ struct Job<'a> {
 
 impl Job<'_> {
     fn copy(&self, src: &str) -> Res<(String, Byml)> {
-        Ok((file_for(src, self.class)?, Byml::parse(&entry(self.base, src)?.data)?))
+        Ok((file_for(src, self.class)?, parse(entry(self.base, src)?)?))
     }
 
     fn put(&mut self, name: String, y: &Byml) -> Res<()> {
@@ -324,12 +343,12 @@ impl Job<'_> {
         let ys: Vec<Byml> = chain(self.base, &src)?;
         let (to, mut y): (String, Byml) = self.copy(&src)?;
         let mut hit: bool = false;
+        if let Some(full) = merged(&ys, SIGHT) {
+            y.root.set(SIGHT, full);
+        }
         for k in SIGHT_RANGES {
             let Some(old) = find(&ys, &[SIGHT, k]) else { continue };
             let Some(v) = num(old).filter(|v| *v > 0.0) else { continue };
-            if y.root.get(SIGHT).is_none() {
-                y.root.set(SIGHT, Node::Map(Vec::new()));
-            }
             let s: &mut Node = y.root.get_mut(SIGHT).ok_or(E::Format("enemy sizes: a sight block is not a map"))?;
             s.set(k, like(old, v * self.spec.sight_mult));
             hit = true;
@@ -413,8 +432,14 @@ pub fn build_clones(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst:
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::difficulty::size_data::Overrides;
+    use std::collections::HashMap as Map;
+
+    use crate::ainb::Ainb;
+    use crate::custom_enemies as ce;
+    use crate::difficulty::size_data::{table, Overrides, SizeTable, Tier};
     use crate::difficulty::size_shapes::{physics_file, set_file, SHAPE_DIR, SHAPE_EXT};
+    use crate::json::{self as js, Json as J};
+    use crate::rsizetable;
 
     const KIND: &str = "Enemy_A";
     const CLASS: &str = "Enemy_C_XL_A";
@@ -648,6 +673,300 @@ mod tests {
         s.overrides.color_frame = Some(2.0);
         assert!(clone_pack_entries(&base, KIND, &s, GlobalScale::default()).is_err());
         assert!(clone_pack_entries(&plain, KIND, &spec(1.5, 1.5), GlobalScale::default()).is_err());
+    }
+
+    const KINDS: &str = include_str!("../../../../data/enemy_kinds.json");
+
+    fn s<T: std::fmt::Display>(e: T) -> String {
+        e.to_string()
+    }
+
+    fn staged(rf: &mut Romfs, rst: &Rst, kind: &str) -> Res<Made> {
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let one: &[&str] = &[kind];
+        match kind {
+            "Enemy_C_Anubis" => ce::anubis::stage(rf, &none, rst),
+            "Enemy_C_BeamosLongRange" => ce::beamos::stage(rf, &none, rst),
+            "Enemy_C_BigOcto" => ce::big_octo::stage(rf, &none, rst, one),
+            "Enemy_C_DarkLink" => ce::darklink::stage(rf, &none, rst),
+            "Enemy_C_FlareDancer" => ce::flare_dancer::stage(rf, &none, rst),
+            "Enemy_C_FloormasterMini" => ce::floormaster_mini::stage(rf, &none, rst),
+            "Enemy_C_Gerudo" => ce::gerudo::stage(rf, &none, rst),
+            "Enemy_C_GuayFlock" => ce::guay::stage(rf, &none, rst, one),
+            "Enemy_C_MiddleBossLizalfos" => ce::middle_boss_lizalfos::stage(rf, &none, rst),
+            "Enemy_C_MoblinClub" => ce::moblin_club::stage(rf, &none, rst),
+            "Enemy_C_MoblinSpear" => ce::moblin_spear::stage(rf, &none, rst),
+            "Enemy_C_SkullKid" => ce::skull_kid::stage(rf, &none, rst),
+            "Enemy_C_Wallmaster" => ce::wallmaster::stage(rf, &none, rst),
+            k if k.starts_with("Enemy_C_Bubble") => ce::bubble::stage(rf, &none, rst, one),
+            k if k.starts_with("Enemy_C_Knuckle") => pk::stage_with(rf, &none, rst, one, ce::knuckles::base_of, ce::knuckles::build),
+            k if k.starts_with("Enemy_C_Leever") => ce::leevers::stage(rf, &none, rst, one),
+            k if k.starts_with("Enemy_C_Poe") => ce::poe::stage(rf, &none, rst, one),
+            k if k.starts_with("Enemy_C_Stalchild") => ce::stalchild::stage(rf, &none, rst, one),
+            k if k.starts_with("Enemy_C_Tektite") => ce::tektites::stage(rf, &none, rst, one),
+            _ => Err(E::Msg(format!("survey: no stager for {kind}"))),
+        }
+    }
+
+    fn scales(es: &[Entry], actor: &str) -> Result<Vec<f64>, String> {
+        let src: String = comp(es, actor, MODEL_KEY).map_err(s)?.ok_or("no model file")?;
+        let ys: Vec<Byml> = chain(es, &src).map_err(s)?;
+        let old: Option<&Node> = find(&ys, &["DebugModelScale"]);
+        Ok(["X", "Y", "Z"].iter().map(|k| old.and_then(|o| o.get(k)).and_then(num).unwrap_or(1.0)).collect())
+    }
+
+    fn lens(n: &Node, inside: bool, out: &mut Vec<f64>) {
+        match n {
+            Node::F32(v) if inside => out.push(*v as f64),
+            Node::Map(m) => m.iter().for_each(|(k, v)| lens(v, inside || sh::LENGTHS.contains(&k.as_str()), out)),
+            Node::Arr(a) => a.iter().for_each(|v| lens(v, inside, out)),
+            _ => {}
+        }
+    }
+
+    fn shapes(es: &[Entry], actor: &str) -> Result<Vec<Vec<f64>>, String> {
+        let ph: String = comp(es, actor, PHYSICS_KEY).map_err(s)?.ok_or("no physics file")?;
+        let p: Byml = Byml::parse(&entry(es, &ph).map_err(s)?.data).map_err(s)?;
+        let set: String = p.root.get("ControllerSetPath").and_then(Node::as_str).and_then(unwork).ok_or("no controller set")?;
+        let y: Byml = sh::controller_set(es, actor, &set).map_err(s)?;
+        let list: &[Node] = y.root.get("ShapeNamePathAry").and_then(Node::as_arr).ok_or("no shape list")?;
+        let mut out: Vec<Vec<f64>> = Vec::new();
+        for row in list {
+            let at: String = row.get("FilePath").and_then(Node::as_str).and_then(unwork).ok_or("bad shape path")?;
+            let y: Byml = sh::flat_shape(es, &entry(es, &at).map_err(s)?.data).map_err(s)?;
+            let mut v: Vec<f64> = Vec::new();
+            lens(&y.root, false, &mut v);
+            out.push(v);
+        }
+        Ok(out)
+    }
+
+    fn life_at(es: &[Entry], actor: &str) -> Result<Option<i32>, String> {
+        let Some(src) = comp(es, actor, LIFE_KEY).map_err(s)? else { return Ok(None) };
+        let ys: Vec<Byml> = chain(es, &src).map_err(s)?;
+        let Some(lp) = find(&ys, &["LifeParameters"]).and_then(Node::as_str).and_then(unwork) else { return Ok(None) };
+        let ls: Vec<Byml> = chain(es, &lp).map_err(s)?;
+        Ok(match find(&ls, &["MaxLife"]) {
+            Some(Node::I32(v)) => Some(*v),
+            _ => None,
+        })
+    }
+
+    fn table_file(es: &[Entry], actor: &str, key: &str) -> Result<Option<Vec<Byml>>, String> {
+        let Some(t) = comp(es, actor, TABLE_KEY).map_err(s)? else { return Ok(None) };
+        let Some(f) = comp(es, &t, key).map_err(s)? else { return Ok(None) };
+        chain(es, &f).map(Some).map_err(s)
+    }
+
+    fn numbers(ys: &[Byml], at: &[&str], pick: fn(&str) -> bool) -> Vec<(String, f64, bool)> {
+        let mut out: Vec<(String, f64, bool)> = Vec::new();
+        let mut seen: Vec<String> = Vec::new();
+        for y in ys {
+            let Some(Node::Map(m)) = at.iter().try_fold(&y.root, |n, k| n.get(k)) else { continue };
+            for (k, v) in m.iter() {
+                if !pick(k) || seen.contains(k) {
+                    continue;
+                }
+                seen.push(k.clone());
+                if let Some(x) = num(v) {
+                    out.push((k.clone(), x, matches!(v, Node::I32(_) | Node::U32(_))));
+                }
+            }
+        }
+        out
+    }
+
+    fn interval_at(es: &[Entry], actor: &str) -> Result<Vec<(String, f64, bool)>, String> {
+        let Some(g) = comp(es, actor, BALANCE_KEY).map_err(s)? else { return Ok(Vec::new()) };
+        let gs: Vec<Byml> = chain(es, &g).map_err(s)?;
+        let Some(iv) = find(&gs, &[INTERVAL_KEY]).and_then(Node::as_str).and_then(unwork) else { return Ok(Vec::new()) };
+        Ok(numbers(&chain(es, &iv).map_err(s)?, &[], |k| k.contains("Interval")))
+    }
+
+    fn sight_at(es: &[Entry], actor: &str) -> Result<Vec<(String, f64, bool)>, String> {
+        let Some(src) = comp(es, actor, SENSE_KEY).map_err(s)? else { return Ok(Vec::new()) };
+        Ok(numbers(&chain(es, &src).map_err(s)?, &[SIGHT], |_| true))
+    }
+
+    fn same(what: &str, got: &[(String, f64, bool)], want: &[(String, f64, bool)], f: &dyn Fn(&str, f64) -> f64) -> Result<(), String> {
+        for (k, b, int) in want {
+            let e: f64 = f(k, *b);
+            let g: f64 = got.iter().find(|x| &x.0 == k).map(|x| x.1).ok_or(format!("{what} {k} is missing"))?;
+            let tol: f64 = if *int { 0.51 } else { e.abs() * 1e-4 + 1e-4 };
+            if (g - e).abs() > tol {
+                return Err(format!("{what} {k} is {g}, want {e}"));
+            }
+        }
+        Ok(())
+    }
+
+    fn added<'a>(base: &[Entry], es: &'a [Entry]) -> Vec<&'a Entry> {
+        es.iter().filter(|e| !base.iter().any(|b| b.name == e.name)).collect()
+    }
+
+    fn check(base: &[Entry], es: &[Entry], kind: &str, spec: &SizeSpec) -> Result<(), String> {
+        let g: GlobalScale = GlobalScale::default();
+        let (ba, ca): (String, String) = (pk::actor_file(kind), pk::actor_file(&spec.actor));
+        for b in base {
+            let hits: Vec<&Entry> = es.iter().filter(|e| e.name == b.name).collect();
+            if hits.len() != 1 || hits[0].data != b.data {
+                return Err(format!("the base entry {} changed", b.name));
+            }
+        }
+        let new: Vec<&Entry> = added(base, es);
+        if new.is_empty() {
+            return Err("the clone added no files".to_string());
+        }
+        for (i, e) in new.iter().enumerate() {
+            if new.iter().take(i).any(|o| o.name == e.name) {
+                return Err(format!("{} is written twice", e.name));
+            }
+        }
+        let (bs, cs): (Vec<f64>, Vec<f64>) = (scales(base, &ba)?, scales(es, &ca)?);
+        for (b, c) in bs.iter().zip(&cs) {
+            if (c - b * spec.scale).abs() > 1e-4 * (b * spec.scale).abs() + 1e-5 {
+                return Err(format!("DebugModelScale is {cs:?}, base {bs:?}"));
+            }
+        }
+        let (bp, cp): (Vec<Vec<f64>>, Vec<Vec<f64>>) = (shapes(base, &ba)?, shapes(es, &ca)?);
+        if bp.len() != cp.len() || bp.iter().zip(&cp).any(|(b, c)| b.len() != c.len()) {
+            return Err("the shape list changed shape".to_string());
+        }
+        for (b, c) in bp.iter().flatten().zip(cp.iter().flatten()) {
+            let w: f64 = b * spec.scale;
+            if (c - w).abs() > w.abs() * 1e-4 + 1e-5 {
+                return Err(format!("a shape length is {c}, want {w}"));
+            }
+        }
+        if let Some(b) = life_at(base, &ba)? {
+            let w: i32 = life_of(b, spec, g).unwrap_or(b);
+            if life_at(es, &ca)? != Some(w) {
+                return Err(format!("MaxLife is {:?}, want {w}", life_at(es, &ca)?));
+            }
+        }
+        if let Some(bys) = table_file(base, &ba, ATTACK_COMP)? {
+            if let Some(Node::I32(b)) = find(&bys, &["BaseAttackPower"]) {
+                let w: i32 = damage_of(*b, spec, g).unwrap_or(*b);
+                let cys: Vec<Byml> = table_file(es, &ca, ATTACK_COMP)?.ok_or("the attack file is gone")?;
+                if find(&cys, &["BaseAttackPower"]) != Some(&Node::I32(w)) {
+                    return Err(format!("BaseAttackPower is {:?}, want {w}", find(&cys, &["BaseAttackPower"])));
+                }
+            }
+        }
+        if let Some(bys) = table_file(base, &ba, MOVE_COMP)? {
+            let cys: Vec<Byml> = table_file(es, &ca, MOVE_COMP)?.ok_or("the movement file is gone")?;
+            let speed = |k: &str, v: f64| speed_of(k, v, spec, g).unwrap_or(v);
+            same("MovementParam", &numbers(&cys, &[], |k| k.ends_with("Speed")), &numbers(&bys, &[], |k| k.ends_with("Speed")), &speed)?;
+        }
+        let gap = |_: &str, v: f64| interval_of(v, spec.attack_interval_mult);
+        same("AttackInterval", &interval_at(es, &ca)?, &interval_at(base, &ba)?, &gap)?;
+        let sight = |k: &str, v: f64| if SIGHT_RANGES.contains(&k) && v > 0.0 { v * spec.sight_mult } else { v };
+        let bsight: Vec<(String, f64, bool)> = sight_at(base, &ba)?;
+        same("SightParam", &sight_at(es, &ca)?, &bsight, &sight)?;
+        if bsight.iter().any(|x| SIGHT_RANGES.contains(&x.0.as_str()) && x.1 > 0.0) {
+            let own: String = comp(es, &ca, SENSE_KEY).map_err(s)?.ok_or("no sense file")?;
+            let y: Byml = Byml::parse(&entry(es, &own).map_err(s)?.data).map_err(s)?;
+            let mine: Vec<(String, f64, bool)> = numbers(&[y], &[SIGHT], |_| true);
+            if let Some(k) = bsight.iter().find(|b| !mine.iter().any(|m| m.0 == b.0)) {
+                return Err(format!("the clone SightParam map drops {}", k.0));
+            }
+        }
+        Ok(())
+    }
+
+    fn packed(rf: &mut Romfs, m: &Made, rst: &Rst, base: &[Entry], kind: &str, spec: &SizeSpec) -> Result<(), String> {
+        let path: String = pk::pack_of(&spec.actor);
+        let o: &crate::staging::Out = m.outs.iter().find(|o| o.path == path).ok_or("no pack out")?;
+        let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&o.z).map_err(s)?).map_err(s)?;
+        check(base, &es, kind, spec)?;
+        for e in added(base, &es) {
+            let got: u32 = m.sizes.iter().find(|x| x.0 == e.name).map(|x| x.1).ok_or(format!("{} has no size entry", e.name))?;
+            let up: Option<String> = Byml::parse(&e.data).ok().and_then(|y| y.root.get("$parent").and_then(Node::as_str).and_then(unwork));
+            let parent: u32 = match up {
+                Some(p) => rst.get(&p).or_else(|| m.sizes.iter().find(|x| x.0 == p).map(|x| x.1)).ok_or(format!("the parent {p} has no size entry"))?,
+                None => 0,
+            };
+            if (got as usize) < e.data.len() + parent as usize {
+                return Err(format!("{} is sized {got}, below {} + {parent}", e.name, e.data.len()));
+            }
+        }
+        if !m.sizes.iter().any(|x| x.0 == path) {
+            return Err("the pack has no size entry".to_string());
+        }
+        for e in es.iter().filter(|e| e.name.ends_with(".ainb")) {
+            let a: Ainb = Ainb::parse(&e.data).map_err(|x| format!("{}: {x}", e.name))?;
+            let bad: Vec<String> = crate::ainb::audit(&a);
+            if !bad.is_empty() {
+                return Err(format!("{} audit: {}", e.name, bad.join(", ")));
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[ignore]
+    fn survey() {
+        let Some(root) = std::env::var_os("OOTRR_ROMFS").map(std::path::PathBuf::from).filter(|p| p.is_dir()) else {
+            eprintln!("skipped, no RomFS dump (set OOTRR_ROMFS)");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut rst: Rst = rsizetable::load(&mut rf).unwrap();
+        let t: &SizeTable = table().unwrap();
+        let kinds: J = js::parse(KINDS).unwrap();
+        let placeable: Vec<String> = kinds.as_obj().unwrap().iter().filter(|(_, v)| ["can_be_randomly_placed", "can_be_hand_placed"].iter().any(|f| v.get(f).and_then(J::as_bool) == Some(true))).map(|(k, _)| k.clone()).collect();
+        assert_eq!(placeable.len(), 75);
+        let (mut good_kinds, mut tried, mut good): (usize, usize, usize) = (0, 0, 0);
+        let mut rejects: Vec<String> = Vec::new();
+        for kind in &placeable {
+            let mut files: Map<String, Vec<u8>> = Map::new();
+            if kind.starts_with("Enemy_C_") {
+                let m: Made = match staged(&mut rf, &rst, kind) {
+                    Ok(m) => m,
+                    Err(e) => {
+                        rejects.push(format!("{kind}: staging failed: {e}"));
+                        continue;
+                    }
+                };
+                pk::sized(&mut rf, &mut rst, &m).unwrap();
+                files.extend(m.outs.into_iter().map(|o| (o.path, o.z)));
+            }
+            let have = |p: &str| files.get(p).cloned();
+            let bz: Vec<u8> = have(&pk::pack_of(kind)).unwrap_or_else(|| rf.read(&pk::pack_of(kind)).unwrap());
+            let base: Vec<Entry> = sarc::parse(&rf.zs.decompress(&bz).unwrap()).unwrap();
+            let mut ok: Vec<&SizeSpec> = Vec::new();
+            let before: usize = rejects.len();
+            for tier in t.tiers(kind).into_iter().filter(|x| *x != Tier::M) {
+                let spec: &SizeSpec = t.spec(kind, tier).unwrap();
+                tried += 1;
+                match clone_pack_entries(&base, kind, spec, GlobalScale::default()).map_err(s).and_then(|es| check(&base, &es, kind, spec)) {
+                    Ok(()) => ok.push(spec),
+                    Err(e) => rejects.push(format!("{kind} {}: {e}", tier.key())),
+                }
+            }
+            if !ok.is_empty() {
+                let reqs: Vec<(&str, &SizeSpec)> = ok.iter().map(|x| (kind.as_str(), *x)).collect();
+                match build_clones(&mut rf, &have, &rst, &reqs, GlobalScale::default()) {
+                    Ok(m) => {
+                        for x in &ok {
+                            match packed(&mut rf, &m, &rst, &base, kind, x) {
+                                Ok(()) => good += 1,
+                                Err(e) => rejects.push(format!("{} packed: {e}", x.actor)),
+                            }
+                        }
+                    }
+                    Err(e) => rejects.push(format!("{kind}: build_clones failed: {e}")),
+                }
+            }
+            if rejects.len() == before {
+                good_kinds += 1;
+            }
+        }
+        println!("survey: {good_kinds}/{} kinds clean, {good}/{tried} clones passed", placeable.len());
+        for r in &rejects {
+            println!("REJECT {r}");
+        }
+        assert!(rejects.is_empty(), "{} rejects", rejects.len());
     }
 
     #[test]

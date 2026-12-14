@@ -37,6 +37,10 @@ fn entry<'a>(es: &'a [Entry], p: &str) -> Option<&'a Entry> {
     es.iter().find(|e| e.name == p)
 }
 
+fn named(p: &str, raw: &[u8]) -> Res<Byml> {
+    Byml::parse(raw).map_err(|x| E::Msg(format!("enemy sizes: {p}: {x}")))
+}
+
 fn parent_path(n: &Node) -> Option<String> {
     n.get("$parent").and_then(|v| v.as_str()).and_then(unwork)
 }
@@ -80,7 +84,7 @@ pub fn flat_shape(es: &[Entry], raw: &[u8]) -> Res<Byml> {
         let Some(up) = parent_path(&y.root) else {
             return Ok(y);
         };
-        let mut parent: Byml = Byml::parse(&entry(es, &up).ok_or_else(|| E::Msg(format!("enemy sizes: the parent shape {up} is not in the pack")))?.data)?;
+        let mut parent: Byml = named(&up, &entry(es, &up).ok_or_else(|| E::Msg(format!("enemy sizes: the parent shape {up} is not in the pack")))?.data)?;
         if let Node::Map(m) = &y.root {
             for (k, v) in m.iter().filter(|(k, _)| k != "$parent") {
                 parent.root.set(k, v.clone());
@@ -126,30 +130,57 @@ pub fn shape_name(class: &str, base: &str, path: &str) -> Option<String> {
     Some(format!("{SHAPE_DIR}{class}_{tail}{SHAPE_EXT}"))
 }
 
-fn inherited(es: &[Entry], set: &Byml, base: &str) -> Res<Node> {
+fn inherited(es: &[Entry], set: &Node, base: &str) -> Res<Node> {
     let none = || E::Msg(format!("enemy sizes: the controller set of {base} lists no shapes"));
-    let mut at: Byml = set.clone();
+    let mut at: Node = set.clone();
     for _ in 0..MAX_PARENTS {
-        let up: String = parent_path(&at.root).ok_or_else(none)?;
-        at = Byml::parse(&entry(es, &up).ok_or_else(|| E::Msg(format!("enemy sizes: a parent controller set of {base} is not in its pack")))?.data)?;
-        if let Some(n) = at.root.get("ShapeNamePathAry") {
+        let up: String = parent_path(&at).ok_or_else(none)?;
+        at = Byml::view(&entry(es, &up).ok_or_else(|| E::Msg(format!("enemy sizes: a parent controller set of {base} is not in its pack")))?.data)?;
+        if let Some(n) = at.get("ShapeNamePathAry") {
             return Ok(n.clone());
         }
     }
     Err(none())
 }
 
+fn holds_null(n: &Node) -> bool {
+    match n {
+        Node::Null => true,
+        Node::Map(m) => m.iter().any(|(_, v)| holds_null(v)),
+        Node::Arr(a) => a.iter().any(holds_null),
+        _ => false,
+    }
+}
+
+pub fn controller_set(es: &[Entry], base: &str, path: &str) -> Res<Byml> {
+    let raw: &[u8] = &entry(es, path).ok_or_else(|| E::Msg(format!("enemy sizes: the controller set of {base} is not in its pack")))?.data;
+    let mut set: Byml = match Byml::parse(raw) {
+        Ok(y) => y,
+        Err(_) => {
+            let v: Node = Byml::view(raw)?;
+            let own: Vec<(String, Node)> = v.get("ShapeNamePathAry").map(|n| vec![("ShapeNamePathAry".to_string(), n.clone())]).unwrap_or_default();
+            let mut root: Vec<(String, Node)> = vec![("$parent".to_string(), Node::Str(work(path)))];
+            root.extend(own);
+            Byml { root: Node::Map(root), version: 7, big: false }
+        }
+    };
+    if set.root.get("ShapeNamePathAry").is_none() {
+        let list: Node = inherited(es, &set.root, base)?;
+        set.root.set("ShapeNamePathAry", list);
+    }
+    if set.root.get("ShapeNamePathAry").is_some_and(holds_null) {
+        return Err(E::Msg(format!("enemy sizes: the shape list of {path} holds a hash map the writer cannot keep")));
+    }
+    Ok(set)
+}
+
 pub fn physics_entries(es: &[Entry], base: &str, class: &str, physics: &str, scale: f32) -> Res<Vec<Entry>> {
     let s: f32 = checked(scale)?;
     let phys_bytes: &Entry = entry(es, physics).ok_or_else(|| E::Msg(format!("enemy sizes: {base} has no physics file in its pack")))?;
-    let mut phys: Byml = Byml::parse(&phys_bytes.data)?;
+    let mut phys: Byml = named(physics, &phys_bytes.data)?;
     let set_path: String = phys.root.get("ControllerSetPath").and_then(|v| v.as_str()).and_then(unwork).ok_or_else(|| E::Msg(format!("enemy sizes: {base} has no controller set path")))?;
-    let mut set: Byml = Byml::parse(&entry(es, &set_path).ok_or_else(|| E::Msg(format!("enemy sizes: the controller set of {base} is not in its pack")))?.data)?;
+    let mut set: Byml = controller_set(es, base, &set_path)?;
     let mut out: Vec<Entry> = Vec::new();
-    if set.root.get("ShapeNamePathAry").is_none() {
-        let list: Node = inherited(es, &set, base)?;
-        set.root.set("ShapeNamePathAry", list);
-    }
     let Some(Node::Arr(shapes)) = set.root.get_mut("ShapeNamePathAry") else {
         return Err(E::Msg(format!("enemy sizes: the controller set of {base} lists no shapes")));
     };
@@ -158,7 +189,8 @@ pub fn physics_entries(es: &[Entry], base: &str, class: &str, physics: &str, sca
         let to: String = shape_name(class, base, &at).ok_or_else(|| E::Msg(format!("enemy sizes: {at} is not a shape file")))?;
         if !out.iter().any(|e| e.name == to) {
             let src: &Entry = entry(es, &at).ok_or_else(|| E::Msg(format!("enemy sizes: the shape {at} of {base} is not in its pack")))?;
-            out.push(Entry { name: to.clone(), data: scaled_shape(es, &src.data, s)? });
+            let data: Vec<u8> = scaled_shape(es, &src.data, s).map_err(|x| E::Msg(format!("enemy sizes: {at}: {x}")))?;
+            out.push(Entry { name: to.clone(), data });
         }
         sh.set("FilePath", Node::Str(work(&to)));
     }
@@ -332,6 +364,26 @@ mod tests {
         let out: Vec<Entry> = physics_entries(&es, "Enemy_A", "Enemy_C_S_A", &physics_file("Enemy_A"), 0.5).unwrap();
         assert!(entry(&out, &format!("{SHAPE_DIR}Enemy_C_S_A_Body{SHAPE_EXT}")).is_some());
         assert!(physics_entries(&es[2..], "Enemy_A", "Enemy_C_S_A", &physics_file("Enemy_A"), 0.5).is_err());
+    }
+
+    #[test]
+    fn a_controller_set_with_a_hash_map_becomes_a_child_that_overrides_only_its_shape_list() {
+        let shape: String = format!("{SHAPE_DIR}Enemy_A_Body{SHAPE_EXT}");
+        let list: Node = Node::Arr(vec![Node::Map(vec![k("FilePath", Node::Str(work(&shape)))])]);
+        let mut raw: Vec<u8> = bytes(Node::Map(vec![k("Bones", Node::U32(7)), k("ShapeNamePathAry", list)]));
+        let at: usize = u32::from_le_bytes([raw[12], raw[13], raw[14], raw[15]]) as usize + 4 + 3;
+        assert_eq!(raw[at], 0xD3);
+        raw[at] = 0x20;
+        assert!(Byml::parse(&raw).is_err());
+        let phys: Node = Node::Map(vec![k("ControllerSetPath", Node::Str(work(&set_file("Enemy_A"))))]);
+        let es: Vec<Entry> = vec![Entry { name: shape, data: capsule() }, Entry { name: set_file("Enemy_A"), data: raw }, Entry { name: physics_file("Enemy_A"), data: bytes(phys) }];
+        let out: Vec<Entry> = physics_entries(&es, "Enemy_A", "Enemy_C_L_A", &physics_file("Enemy_A"), 2.0).unwrap();
+        let s: Byml = Byml::parse(&entry(&out, &set_file("Enemy_C_L_A")).unwrap().data).unwrap();
+        assert_eq!(s.root.get("$parent").and_then(|v| v.as_str()), Some(work(&set_file("Enemy_A")).as_str()));
+        assert!(s.root.get("Bones").is_none());
+        let row: String = s.root.get("ShapeNamePathAry").and_then(|a| a.as_arr()).unwrap()[0].get("FilePath").and_then(|v| v.as_str()).and_then(unwork).unwrap();
+        assert_eq!(row, format!("{SHAPE_DIR}Enemy_C_L_A_Body{SHAPE_EXT}"));
+        near(first(&entry(&out, &row).unwrap().data, "Capsule").get("Radius"), 1.0);
     }
 
     #[test]
