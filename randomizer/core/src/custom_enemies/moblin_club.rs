@@ -69,8 +69,8 @@ const VEC3_K: usize = 4;
 const CONST_FLAG: u32 = 0x180_0000;
 const VEC3_INSZ: usize = 24;
 const ATTACK_ANGLE: f32 = 10.0_f32.to_radians();
-const TURN_RAD_SPEED: f32 = 2.25;
-const TURN_LERP_RATIO: f32 = 0.12;
+const TURN_RAD_SPEED: f32 = 1.25;
+const TURN_LERP_RATIO: f32 = 0.04;
 const FAR: f32 = 999999.0;
 
 fn far_vec3() -> Vec<u8> {
@@ -206,17 +206,25 @@ pub fn patch_action_root(raw: &[u8]) -> Res<Vec<u8>> {
     if a.el_name(turn) != TURN_MODULE {
         return Err(E::Format("club moblin: Turn command is not Bokoblin.action.turn.module"));
     }
-    let rad_ok: bool = a.prop_f32(turn, ROT_SPEED_PROP).is_some_and(|v| (v - TURN_RAD_SPEED).abs() <= f32::EPSILON);
-    let lerp_ok: bool = a.prop_f32(turn, ROT_LERP_PROP).is_some_and(|v| (v - TURN_LERP_RATIO).abs() <= f32::EPSILON);
-    let once_ok: bool = a.prop_bool(turn, DIR_ONCE_PROP) == Some(false);
-    let as_ok: bool = a.prop_str(turn, AS_CMD_PROP) == Some(TURN_AS_CMD);
-    if rad_ok && lerp_ok && once_ok && as_ok && title(&a) == Some(stem(ACTION_ROOT_NEW)) {
+    let turns: Vec<usize> = a.find_els(TURN_MODULE);
+    if !turns.contains(&turn) {
+        return Err(E::Format("club moblin: action.root turn list is missing Turn command"));
+    }
+    let all_ok: bool = turns.iter().all(|&t| {
+        a.prop_f32(t, ROT_SPEED_PROP).is_some_and(|v| (v - TURN_RAD_SPEED).abs() <= f32::EPSILON)
+            && a.prop_f32(t, ROT_LERP_PROP).is_some_and(|v| (v - TURN_LERP_RATIO).abs() <= f32::EPSILON)
+            && a.prop_bool(t, DIR_ONCE_PROP) == Some(false)
+            && a.prop_str(t, AS_CMD_PROP) == Some(TURN_AS_CMD)
+    });
+    if all_ok && title(&a) == Some(stem(ACTION_ROOT_NEW)) {
         return Ok(raw.to_vec());
     }
-    a.set_prop_f32(turn, ROT_SPEED_PROP, TURN_RAD_SPEED)?;
-    a.set_prop_f32(turn, ROT_LERP_PROP, TURN_LERP_RATIO)?;
-    a.set_prop_bool(turn, DIR_ONCE_PROP, false)?;
-    a.set_prop_str(turn, AS_CMD_PROP, TURN_AS_CMD)?;
+    for t in turns {
+        a.set_prop_f32(t, ROT_SPEED_PROP, TURN_RAD_SPEED)?;
+        a.set_prop_f32(t, ROT_LERP_PROP, TURN_LERP_RATIO)?;
+        a.set_prop_bool(t, DIR_ONCE_PROP, false)?;
+        a.set_prop_str(t, AS_CMD_PROP, TURN_AS_CMD)?;
+    }
     let at: Vec<usize> = a.find_els(stem(BASIC_ATTACK));
     if at.is_empty() {
         return Err(E::Format("club moblin: action.root has no basicattack module"));
@@ -441,11 +449,15 @@ mod tests {
 
         let act_bytes: &[u8] = &after1.iter().find(|e| e.name == ACTION_ROOT_NEW).unwrap().data;
         let act1: Ainb = Ainb::parse(act_bytes).unwrap();
-        let act_turn: usize = act1.cmd_root(TURN_CMD).unwrap();
-        assert_eq!(act1.prop_f32(act_turn, ROT_SPEED_PROP), Some(TURN_RAD_SPEED));
-        assert_eq!(act1.prop_f32(act_turn, ROT_LERP_PROP), Some(TURN_LERP_RATIO));
-        assert_eq!(act1.prop_bool(act_turn, DIR_ONCE_PROP), Some(false));
-        assert_eq!(act1.prop_str(act_turn, AS_CMD_PROP), Some(TURN_AS_CMD));
+        let act_turns: Vec<usize> = act1.find_els(TURN_MODULE);
+        assert_eq!(act_turns.len(), 2);
+        assert!(act_turns.contains(&act1.cmd_root(TURN_CMD).unwrap()));
+        for act_turn in act_turns {
+            assert_eq!(act1.prop_f32(act_turn, ROT_SPEED_PROP), Some(TURN_RAD_SPEED));
+            assert_eq!(act1.prop_f32(act_turn, ROT_LERP_PROP), Some(TURN_LERP_RATIO));
+            assert_eq!(act1.prop_bool(act_turn, DIR_ONCE_PROP), Some(false));
+            assert_eq!(act1.prop_str(act_turn, AS_CMD_PROP), Some(TURN_AS_CMD));
+        }
         assert_eq!(patch_action_root(act_bytes).unwrap(), act_bytes);
 
         let asg: &Entry = after1.iter().find(|e| e.name == pk::perception_file(CLASS)).unwrap();

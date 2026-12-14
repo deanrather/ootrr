@@ -8,7 +8,7 @@ use crate::difficulty::encounters as enc;
 use crate::difficulty::ground::{self, Ground as Gr};
 use crate::enemy_rando::data::{self as ed, Age, Source as Src};
 use crate::enemy_rando::door_locks as dl;
-use crate::custom_enemies::{self as cp, anubis as anf, flare_dancer as fdf, leevers as lv, mad_scrub as msf, middle_boss_lizalfos as mlf, moblin_spear as rl, tektites as tk};
+use crate::custom_enemies::{self as cp, anubis as anf, beamos as bm, flare_dancer as fdf, leevers as lv, mad_scrub as msf, middle_boss_lizalfos as mlf, moblin_spear as rl, tektites as tk};
 use crate::enemy_rando::plan::{self as plan, Add as Ad, Pick as Pk};
 use crate::enemy_rando::swap_why::Why as W;
 use crate::difficulty::extras::{boss_rooms, files, fresh, gyaml as gy, own_body as obody, pos, raw, room, tally as tal, tied, EXT, KEYS, OWN, ROOM, SKIP_DIR, TIED};
@@ -237,14 +237,18 @@ pub fn carry(a: &Nd, n: &mut Nd) {
     n.set("Dynamic", Nd::Map(d));
 }
 
-pub fn woken(a: &mut Nd) {
+pub fn set_dyn_bool(a: &mut Nd, key: &str) {
     let mut d: Vec<(String, Nd)> = match a.get("Dynamic") {
-        Some(Nd::Map(d)) => d.iter().filter(|e| e.0 != wk::KEY).cloned().collect(),
+        Some(Nd::Map(d)) => d.iter().filter(|e| e.0 != key).cloned().collect(),
         _ => Vec::new(),
     };
-    d.push((wk::KEY.to_string(), Nd::Bool(true)));
+    d.push((key.to_string(), Nd::Bool(true)));
     d.sort_by(|x, y| x.0.cmp(&y.0));
     a.set("Dynamic", Nd::Map(d));
+}
+
+pub fn woken(a: &mut Nd) {
+    set_dyn_bool(a, wk::KEY);
 }
 
 pub fn swapped(a: &Nd, g: &str, shape: &[(String, Nd)]) -> Nd {
@@ -1234,6 +1238,7 @@ pub fn write_extras_put(rf: &mut Rf, have: Hv, adds: &[Ad]) -> Res<(Vec<Ot>, Vec
                 }
                 if beh == Some("temple_beamos") {
                     n.set("Presence", presence(enc::FIRST_ADULT));
+                    set_dyn_bool(&mut n, bm::STATUE_KEY);
                 }
                 if beh == Some("lake_octorok") && stem == enc::ADULT {
                     n.set("Presence", presence(enc::LAKE_FULL));
@@ -2670,6 +2675,68 @@ mod tests {
         for hh in hand_hashes {
             let hand: &Nd = acts_stay.iter().find(|a| hof(a) == Some(hh)).expect("unswapped linked hand kept");
             assert!(hand.get("Presence").is_none(), "unswapped hand {hh:016x} should stay untouched");
+        }
+    }
+
+    #[test]
+    fn temple_beamos_carry_statue_param_and_randomized_long_range_do_not() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let d: &ed::Data = ed::data().unwrap();
+        let fits: plan::Fits = plan::fits_of(d);
+        let temple_ids: std::collections::BTreeSet<&str> = d
+            .placements
+            .iter()
+            .filter(|p| p.behavior.as_deref() == Some("temple_beamos"))
+            .map(|p| p.id.as_str())
+            .collect();
+        assert_eq!(temple_ids.len(), 10);
+        let extra: Vec<Ad> = plan::extras("temple-beamos-test", Mix::Shuffle, 100, d).unwrap();
+        let mut picks: Vec<Pk> = Vec::new();
+        if let Some((_, spot)) = d.placements.iter().enumerate().find(|(idx, p)| {
+            p.source == Src::Vanilla
+                && p.scope == ed::Scope::Enemy
+                && p.can_be_swapped
+                && p.behavior.is_none()
+                && p.hash.is_some()
+                && fits.at[*idx].iter().any(|k| k.id == bm::CLASS)
+        }) {
+            picks.push(Pk {
+                id: spot.id.clone(),
+                map: spot.map.clone(),
+                hash: spot.hash.unwrap(),
+                from: spot.kind.clone(),
+                to: bm::CLASS.to_string(),
+            });
+        }
+        assert_eq!(picks.len(), 1);
+        let none = |_: &str| None;
+        let ex_outs: Vec<Ot> = write_extras(&mut rf, &none, &extra).unwrap();
+        let mo: &Ot = ex_outs.iter().find(|o| o.path == "Banc/Market/Market_Adult_Static.bcett.byml.zs").unwrap();
+        let my: By = By::parse(&rf.zs.decompress(&mo.z).unwrap()).unwrap();
+        let Nd::Arr(actors) = my.root.get("Actors").unwrap() else { panic!() };
+        let statues: Vec<&Nd> = actors.iter().filter(|a| a.get("Gyaml").and_then(|v| v.as_str()) == Some(bm::CLASS)).collect();
+        assert_eq!(statues.len(), 10);
+        for st in statues {
+            let has_statue: bool = st.get("Dynamic").and_then(|d| d.get(bm::STATUE_KEY)) == Some(&Nd::Bool(true));
+            assert!(has_statue, "temple beamos missing {}", bm::STATUE_KEY);
+        }
+        let w: Written = write(&mut rf, &none, &picks).unwrap();
+        if let Some(pk) = picks.first() {
+            let b_path: String = format!("{BANC}{}/", pk.map);
+            let matching_outs: Vec<&Ot> = w.outs.iter().filter(|o| o.path.starts_with(&b_path)).collect();
+            let mut checked: usize = 0;
+            for bo in matching_outs {
+                let by: By = By::parse(&rf.zs.decompress(&bo.z).unwrap()).unwrap();
+                if let Some(Nd::Arr(bs)) = by.root.get("Actors") {
+                    for ba in bs.iter().filter(|a| a.get("Gyaml").and_then(|v| v.as_str()) == Some(bm::CLASS)) {
+                        assert_eq!(ba.get("Dynamic").and_then(|d| d.get(bm::STATUE_KEY)), None);
+                        checked += 1;
+                    }
+                }
+            }
+            assert!(checked >= 1);
         }
     }
 }

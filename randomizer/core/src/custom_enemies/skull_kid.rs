@@ -33,6 +33,8 @@ pub const BRAIN_BATTLE: &str = "AI/SkullKid.brain.landbattle.module.ainb";
 pub const BRAIN_BATTLE_NEW: &str = "AI/SkullKidC.brain.landbattle.module.ainb";
 pub const BRAIN_DMG: &str = "AI/SkullKid.brain.returnfromdamage.module.ainb";
 pub const BRAIN_DMG_NEW: &str = "AI/SkullKidC.brain.returnfromdamage.module.ainb";
+pub const BRAIN_WAIT: &str = "AI/SkullKid.brain.wait.module.ainb";
+pub const BRAIN_WAIT_NEW: &str = "AI/SkullKidC.brain.wait.module.ainb";
 pub const ACTION_ROOT: &str = "AI/Enemy_SkullKid.action.root.ainb";
 pub const ACTION_ROOT_NEW: &str = "AI/Enemy_C_SkullKid.action.root.ainb";
 pub const ACTION_HIT: &str = "AI/SkullKid.action.interruptsmallhit.module.ainb";
@@ -58,6 +60,7 @@ const DEATH_REF: &str = "DeathRef";
 const DEATH_PROCS_KEY: &str = "DeathProcedures";
 const IGNORE_DEATH: &str = "IsIgnoreThisDeathReason";
 const ENABLE_DEATHS: [&str; 4] = ["FallIntoAbyss___Data", "Exploded___Data", "Burned___Data", "Crushed___Data"];
+const TARGET_SEARCH: &str = "EnemyCommon.TargetSearchAndSet.module";
 const SET_BOOL: &str = "ExecuteBlackboardSetBool";
 const ACT_DODGE_KEY: &str = "SkullKid_IsActDodge";
 const BOOL_SEL: u16 = 7;
@@ -204,6 +207,14 @@ fn patch_brain_root(raw: &[u8]) -> Res<Vec<u8>> {
         rename(&mut a, j, stem(BRAIN_DMG_NEW));
     }
     repoint(&mut a, file(BRAIN_DMG), file(BRAIN_DMG_NEW))?;
+    let waits: Vec<usize> = a.find_els(stem(BRAIN_WAIT));
+    if waits.is_empty() {
+        return Err(E::Format("skull kid fix: brain root lacks wait module"));
+    }
+    for j in waits {
+        rename(&mut a, j, stem(BRAIN_WAIT_NEW));
+    }
+    repoint(&mut a, file(BRAIN_WAIT), file(BRAIN_WAIT_NEW))?;
     retitle(&mut a, stem(BRAIN_ROOT_NEW));
     let errs: Vec<String> = audit(&a);
     if !errs.is_empty() {
@@ -238,6 +249,30 @@ fn patch_brain_module(raw: &[u8], new_path: &str) -> Res<Vec<u8>> {
     let back: Ainb = Ainb::parse(&out)?;
     if back.write()? != out || back.params != a.params {
         return Err(E::Format("skull kid fix: brain module does not read back"));
+    }
+    Ok(out)
+}
+
+fn patch_brain_wait(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    let searches: Vec<usize> = a.find_els(TARGET_SEARCH);
+    let [ts] = searches.as_slice() else {
+        return Err(E::Format("skull kid fix: brain wait lacks unique TargetSearchAndSet module"));
+    };
+    let ts: usize = *ts;
+    if a.in_s32(ts, "SenseType") != Some(1) {
+        return Err(E::Format("skull kid fix: brain wait TargetSearchAndSet SenseType is not 1"));
+    }
+    a.force_s32(ts, "SenseType", 0)?;
+    retitle(&mut a, stem(BRAIN_WAIT_NEW));
+    let errs: Vec<String> = audit(&a);
+    if !errs.is_empty() {
+        return Err(E::Msg(format!("skull kid fix: brain wait failed audit: {}", errs.join("; "))));
+    }
+    let out: Vec<u8> = a.write()?;
+    let back: Ainb = Ainb::parse(&out)?;
+    if back.write()? != out || back.params != a.params || back.ins != a.ins {
+        return Err(E::Format("skull kid fix: brain wait does not read back"));
     }
     Ok(out)
 }
@@ -430,6 +465,7 @@ pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
     let room_cut: Vec<u8> = poe::patch_land_room(&entry(base, BRAIN_BATTLE)?.data, BRAIN_BATTLE)?.0;
     out.push(Entry { name: BRAIN_BATTLE_NEW.to_string(), data: patch_brain_module(&room_cut, BRAIN_BATTLE_NEW)? });
     out.push(Entry { name: BRAIN_DMG_NEW.to_string(), data: patch_brain_module(&entry(base, BRAIN_DMG)?.data, BRAIN_DMG_NEW)? });
+    out.push(Entry { name: BRAIN_WAIT_NEW.to_string(), data: patch_brain_wait(&entry(base, BRAIN_WAIT)?.data)? });
     out.push(Entry { name: ACTION_HIT_NEW.to_string(), data: patch_action_hit(&entry(base, ACTION_HIT)?.data)? });
     out.push(Entry { name: ACTION_ROOT_NEW.to_string(), data: patch_action_root(&entry(base, ACTION_ROOT)?.data)? });
     out.push(Entry { name: UTIL_ROOT_NEW.to_string(), data: patch_util(&entry(base, UTIL_ROOT)?.data)? });
@@ -467,7 +503,7 @@ pub fn stage(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> 
     let out_pack: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(CLASS)).ok_or(E::Format("skull kid fix: missing staged pack"))?;
     let raw: Vec<u8> = rf.zs.decompress(&out_pack.z)?;
     let es: Vec<Entry> = sarc::parse(&raw)?;
-    let new_paths: [String; 15] = [
+    let new_paths: [String; 16] = [
         pk::perception_file(CLASS),
         BB_TABLE_NEW.to_string(),
         BB_INFO_NEW.to_string(),
@@ -476,6 +512,7 @@ pub fn stage(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> 
         BRAIN_ROOT_NEW.to_string(),
         BRAIN_BATTLE_NEW.to_string(),
         BRAIN_DMG_NEW.to_string(),
+        BRAIN_WAIT_NEW.to_string(),
         ACTION_ROOT_NEW.to_string(),
         ACTION_HIT_NEW.to_string(),
         UTIL_ROOT_NEW.to_string(),
@@ -630,11 +667,20 @@ mod tests {
         assert!(br.find_els(BATTLE_MODULE).is_empty());
         assert!(br.find_els(stem(BRAIN_DMG)).is_empty());
         assert!(!br.find_els(stem(BRAIN_DMG_NEW)).is_empty());
+        assert!(br.find_els(stem(BRAIN_WAIT)).is_empty());
+        assert!(!br.find_els(stem(BRAIN_WAIT_NEW)).is_empty());
         let br_files: Vec<&str> = super::super::floormaster_mini::files(&br);
         assert!(br_files.contains(&file(BRAIN_BATTLE_NEW)));
         assert!(br_files.contains(&file(BRAIN_DMG_NEW)));
+        assert!(br_files.contains(&file(BRAIN_WAIT_NEW)));
         assert!(!br_files.contains(&file(BRAIN_BATTLE)));
         assert!(!br_files.contains(&file(BRAIN_DMG)));
+        assert!(!br_files.contains(&file(BRAIN_WAIT)));
+
+        let bw: Ainb = Ainb::parse(&made.iter().find(|e| e.name == BRAIN_WAIT_NEW).unwrap().data).unwrap();
+        assert!(audit(&bw).is_empty(), "{:?}", audit(&bw));
+        let bw_ts: usize = bw.find_els(TARGET_SEARCH)[0];
+        assert_eq!(bw.in_s32(bw_ts, "SenseType"), Some(0));
 
         let ar: Ainb = Ainb::parse(&made.iter().find(|e| e.name == ACTION_ROOT_NEW).unwrap().data).unwrap();
         assert!(audit(&ar).is_empty(), "{:?}", audit(&ar));
@@ -679,6 +725,7 @@ mod tests {
             BRAIN_ROOT_NEW.to_string(),
             BRAIN_BATTLE_NEW.to_string(),
             BRAIN_DMG_NEW.to_string(),
+            BRAIN_WAIT_NEW.to_string(),
             ACTION_ROOT_NEW.to_string(),
             ACTION_HIT_NEW.to_string(),
             UTIL_ROOT_NEW.to_string(),

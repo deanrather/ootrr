@@ -4,16 +4,19 @@ use super::floormaster_mini::{file, rename, repoint, stem};
 use crate::ainb::build::Spec;
 use crate::ainb::Plug;
 use crate::ainb::{audit, retitle, Ainb};
+use crate::bfevfl::{Bf, Flow, Kind, Val};
 use crate::byml::{Byml, Node};
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::difficulty::hook;
 use crate::error::{Error as E, Res};
+use crate::flow_locations::dict_id;
 use crate::modpack::Pack;
 use crate::pickup_pack::sizes::file_size;
 use crate::romfs::Romfs as Rf;
 use crate::rsizetable::{self, Rst};
 use crate::sarc::{self, Entry};
 use crate::staging::Out;
+use crate::zs;
 
 pub const BASE: &str = "Enemy_Wallmaster";
 pub const CLASS: &str = "Enemy_C_Wallmaster";
@@ -34,6 +37,9 @@ pub const DISAPPEAR_NEW: &str = "AI/WallmasterC.action.disappear.module.ainb";
 pub const FALLATTACK_NEW: &str = "AI/WallmasterC.action.fallattack.module.ainb";
 pub const ACTION_NEW: &str = "AI/Enemy_C_Wallmaster.action.root.ainb";
 pub const UTILITY_NEW: &str = "AI/Enemy_C_Wallmaster.utility.root.ainb";
+pub const RETURN_FLOW: &str = "Event/EventFlow/Enemy_Wallmaster_ReturnToEntrance.bfevfl.zs";
+const NO_INSTANCE_ENTRY: &str = "No_instanceName";
+const LIFT_FADE_FRAMES: i32 = 5;
 const LAND_ASC: &str = "Game/BSA/ActionSeqContainer/Enemy_Wallmaster_LandBattle.game__bsa__ActionSeqContainer.bgyml";
 const LAND_ASC_NEW: &str = "Game/BSA/ActionSeqContainer/Enemy_C_Wallmaster_LandBattle.game__bsa__ActionSeqContainer.bgyml";
 const SCHED: &str = "BSA/SchedulerParam/Enemy_Wallmaster.game__bsa__SchedulerParam.bgyml";
@@ -398,6 +404,38 @@ pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
     Ok(out)
 }
 
+pub fn patch_return_flow(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut bf: Bf = Bf::parse(raw)?;
+    let flow: &mut Flow = bf.flows.first_mut().ok_or(E::Format("wallmaster fix: return flow has no flow"))?;
+    let main_idx: usize = flow
+        .entries
+        .iter()
+        .find(|e| e.name == NO_INSTANCE_ENTRY)
+        .map(|e| e.main as usize)
+        .ok_or(E::Format("wallmaster fix: return flow lacks No_instanceName entry"))?;
+    let ev: &mut crate::bfevfl::Event = flow
+        .events
+        .get_mut(main_idx)
+        .ok_or(E::Format("wallmaster fix: No_instanceName main event out of range"))?;
+    let Kind::Sub { params: Some(cont), .. } = &mut ev.kind else {
+        return Err(E::Format("wallmaster fix: No_instanceName main event is not a Sub with params"));
+    };
+    let frames: &mut i32 = cont
+        .items
+        .iter_mut()
+        .find_map(|(k, v)| match (k.as_str(), v) {
+            ("Frames", Val::Int(n)) => Some(n),
+            _ => None,
+        })
+        .ok_or(E::Format("wallmaster fix: No_instanceName Sub lacks Frames int param"))?;
+    *frames = LIFT_FADE_FRAMES;
+    let out: Vec<u8> = bf.write()?;
+    if Bf::parse(&out)?.write()? != out {
+        return Err(E::Format("wallmaster fix: patched return flow does not read back"));
+    }
+    Ok(out)
+}
+
 pub fn placed(rf: &mut Rf, outs: &[Out]) -> Res<Vec<&'static str>> {
     pk::placed_of(rf, outs, &[CLASS])
 }
@@ -432,6 +470,17 @@ pub fn stage(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> 
         let len: usize = entry(&es, &p)?.data.len();
         m.sizes.push((p.clone(), file_size(rst, &near, &p, len)?));
     }
+    let rf_z: Vec<u8> = match have(RETURN_FLOW) {
+        Some(z) => z,
+        None => rf.read(RETURN_FLOW)?,
+    };
+    let rf_raw: Vec<u8> = rf.zs.decompress(&rf_z)?;
+    let rf_out: Vec<u8> = patch_return_flow(&rf_raw)?;
+    let rf_id: Option<u32> = dict_id(&rf_z);
+    if rf_out.len() > rf_raw.len() {
+        m.grown.push((RETURN_FLOW.to_string(), rf_raw.len(), rf_out.len()));
+    }
+    m.outs.push(Out { path: RETURN_FLOW.to_string(), z: zs::compress_raw(&rf_out, rf_id)?, old: rf_raw.len(), new: rf_out.len() });
     Ok(m)
 }
 
@@ -617,5 +666,13 @@ mod tests {
         for (p, sz) in &m1.sizes {
             assert_eq!(rst.get(p), Some(*sz), "missing rsize for {p}");
         }
+        let rf_out: &Out = m1.outs.iter().find(|o| o.path == RETURN_FLOW).unwrap();
+        let rf_bf: Bf = Bf::parse(&rf.zs.decompress(&rf_out.z).unwrap()).unwrap();
+        let rf_flow: &Flow = rf_bf.flows.first().unwrap();
+        let no_inst: usize = rf_flow.entries.iter().find(|e| e.name == NO_INSTANCE_ENTRY).unwrap().main as usize;
+        let Kind::Sub { params: Some(cont), .. } = &rf_flow.events[no_inst].kind else {
+            panic!("No_instanceName main event is not a Sub");
+        };
+        assert!(cont.items.iter().any(|(k, v)| k == "Frames" && v == &Val::Int(LIFT_FADE_FRAMES)));
     }
 }
