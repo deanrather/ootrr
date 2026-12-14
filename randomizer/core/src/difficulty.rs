@@ -32,6 +32,8 @@ pub mod respawn;
 pub mod spawn;
 pub mod stats;
 pub mod surprises;
+pub mod size_data;
+pub mod size_shapes;
 pub mod sizes;
 pub mod target;
 pub mod timers;
