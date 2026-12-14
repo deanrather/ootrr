@@ -6,10 +6,11 @@ use crate::romfs::Romfs;
 use crate::staging::Out;
 
 pub const FILE: &str = "System/CombinationDataTableData/Redead_game__death__DeathReasonProcedures.pp__CombinationDataTableData.bgyml";
-pub const ALWAYS_RESPAWN_FILE: &str = "System/CombinationDataTableData/Redead_AlwaysRespawn_game__death__DeathReasonProcedures.pp__CombinationDataTableData.bgyml";
 pub const DELAY_FRAMES: f32 = 60.0;
 pub const DELAY_KEY: &str = "DelayFinalDeathProceduresFrames";
+pub const IS_DELAY_KEY: &str = "IsDelayFinalDeathProcedures";
 pub const WAIT_SIGNAL_KEY: &str = "IsWaitForSignal";
+pub const NOTE: &str = "ReDeads and Gibdos finish dying after about 2 seconds instead of waiting 30 seconds on the floor.";
 
 pub fn patch(raw: &[u8]) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(raw)?;
@@ -18,7 +19,10 @@ pub fn patch(raw: &[u8]) -> Res<Vec<u8>> {
         .get_mut(CELLS)
         .and_then(|c| c.get_mut(CELL))
         .ok_or(Error::Format("fast redead: the redead death table has no LifeDepleted cell"))?;
-    if !cell.set(DELAY_KEY, Node::F32(DELAY_FRAMES)) || !cell.set(WAIT_SIGNAL_KEY, Node::Bool(false)) {
+    if !cell.set(DELAY_KEY, Node::F32(DELAY_FRAMES))
+        || !cell.set(IS_DELAY_KEY, Node::Bool(true))
+        || !cell.set(WAIT_SIGNAL_KEY, Node::Bool(false))
+    {
         return Err(Error::Format("fast redead: the redead LifeDepleted cell is not a map"));
     }
     y.write()
@@ -34,16 +38,19 @@ mod tests {
     use crate::difficulty::{self, gates, respawn, swap_mix, Opts};
     use crate::sarc;
 
+    const ALWAYS_RESPAWN_FILE: &str = "System/CombinationDataTableData/Redead_AlwaysRespawn_game__death__DeathReasonProcedures.pp__CombinationDataTableData.bgyml";
+
     fn romfs() -> Option<Romfs> {
         let p: String = std::env::var("OOTRR_ROMFS").ok()?;
         let r: std::path::PathBuf = std::path::PathBuf::from(p);
         r.is_dir().then(|| Romfs::open(&r).unwrap())
     }
 
-    fn make_table(delay: f32, wait: bool) -> Vec<u8> {
+    fn make_table(delay: f32, is_delay: bool, wait: bool) -> Vec<u8> {
         let cell: Node = Node::Map(vec![
             ("$type".to_string(), Node::Str(respawn::CELL_TYPE.to_string())),
             (DELAY_KEY.to_string(), Node::F32(delay)),
+            (IS_DELAY_KEY.to_string(), Node::Bool(is_delay)),
             (WAIT_SIGNAL_KEY.to_string(), Node::Bool(wait)),
             (respawn::KEPT.to_string(), Node::Bool(true)),
         ]);
@@ -58,11 +65,12 @@ mod tests {
 
     #[test]
     fn patch_shortens_delay_clears_signal_wait_and_is_idempotent() {
-        let raw: Vec<u8> = make_table(900.0, true);
+        let raw: Vec<u8> = make_table(900.0, false, true);
         let out: Vec<u8> = patch(&raw).unwrap();
         let y: Byml = Byml::parse(&out).unwrap();
         let cell: &Node = y.root.get(CELLS).unwrap().get(CELL).unwrap();
         assert_eq!(cell.get(DELAY_KEY), Some(&Node::F32(DELAY_FRAMES)));
+        assert_eq!(cell.get(IS_DELAY_KEY), Some(&Node::Bool(true)));
         assert_eq!(cell.get(WAIT_SIGNAL_KEY), Some(&Node::Bool(false)));
         assert_eq!(cell.get(respawn::KEPT), Some(&Node::Bool(true)));
         assert_eq!(patch(&out).unwrap(), out);
@@ -70,13 +78,14 @@ mod tests {
 
     #[test]
     fn patch_composes_with_respawn_in_either_order() {
-        let raw: Vec<u8> = make_table(900.0, true);
+        let raw: Vec<u8> = make_table(900.0, false, true);
         let a: Vec<u8> = patch(&respawn::always(&raw).unwrap()).unwrap();
         let b: Vec<u8> = respawn::always(&patch(&raw).unwrap()).unwrap();
         for buf in [&a, &b] {
             let y: Byml = Byml::parse(buf).unwrap();
             let cell: &Node = y.root.get(CELLS).unwrap().get(CELL).unwrap();
             assert_eq!(cell.get(DELAY_KEY), Some(&Node::F32(DELAY_FRAMES)));
+            assert_eq!(cell.get(IS_DELAY_KEY), Some(&Node::Bool(true)));
             assert_eq!(cell.get(WAIT_SIGNAL_KEY), Some(&Node::Bool(false)));
             assert_eq!(cell.get(respawn::KEPT), Some(&Node::Bool(false)));
             assert_eq!(cell.get(respawn::SAVED), Some(&Node::Bool(false)));
@@ -97,12 +106,14 @@ mod tests {
         let before: Byml = Byml::parse(&raw).unwrap();
         let bcell: &Node = before.root.get(CELLS).unwrap().get(CELL).unwrap();
         assert_eq!(bcell.get(DELAY_KEY), Some(&Node::F32(900.0)));
+        assert_eq!(bcell.get(IS_DELAY_KEY), Some(&Node::Bool(false)));
         assert_eq!(bcell.get(WAIT_SIGNAL_KEY), Some(&Node::Bool(true)));
 
         let out: Vec<u8> = patch(&raw).unwrap();
         let after: Byml = Byml::parse(&out).unwrap();
         let acell: &Node = after.root.get(CELLS).unwrap().get(CELL).unwrap();
         assert_eq!(acell.get(DELAY_KEY), Some(&Node::F32(DELAY_FRAMES)));
+        assert_eq!(acell.get(IS_DELAY_KEY), Some(&Node::Bool(true)));
         assert_eq!(acell.get(WAIT_SIGNAL_KEY), Some(&Node::Bool(false)));
         assert_eq!(acell.get(respawn::KEPT), Some(&Node::Bool(true)));
         assert_eq!(acell.get("IsEmitDeathEffect"), Some(&Node::Bool(true)));
@@ -115,6 +126,7 @@ mod tests {
         );
         let ar_cell: &Node = ar.root.get(CELLS).unwrap().get(CELL).unwrap();
         assert_eq!(ar_cell.get(DELAY_KEY), None);
+        assert_eq!(ar_cell.get(IS_DELAY_KEY), None);
         assert_eq!(ar_cell.get(WAIT_SIGNAL_KEY), None);
 
         for pack_path in [
@@ -161,6 +173,7 @@ mod tests {
         let my: Byml = Byml::parse(&m_out.z).unwrap();
         let mcell: &Node = my.root.get(CELLS).unwrap().get(CELL).unwrap();
         assert_eq!(mcell.get(DELAY_KEY), Some(&Node::F32(DELAY_FRAMES)));
+        assert_eq!(mcell.get(IS_DELAY_KEY), Some(&Node::Bool(true)));
         assert_eq!(mcell.get(WAIT_SIGNAL_KEY), Some(&Node::Bool(false)));
         assert_eq!(mcell.get(respawn::KEPT), Some(&Node::Bool(false)));
     }
