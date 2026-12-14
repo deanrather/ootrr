@@ -103,7 +103,7 @@ pub struct PictureView {
 }
 
 fn cut() -> E {
-    E::Format("heat buil: read out of range")
+    E::Format("flair buil: read out of range")
 }
 
 fn rd<const N: usize>(b: &[u8], off: usize) -> Res<[u8; N]> {
@@ -131,12 +131,12 @@ fn rd_f32(b: &[u8], off: usize) -> Res<f32> {
 }
 
 fn rd_addr(b: &[u8], off: usize) -> Res<usize> {
-    usize::try_from(rd_u64(b, off)?).map_err(|_| E::Format("heat buil: pointer does not fit usize"))
+    usize::try_from(rd_u64(b, off)?).map_err(|_| E::Format("flair buil: pointer does not fit usize"))
 }
 
 fn wr(b: &mut [u8], off: usize, v: &[u8]) -> Res<()> {
-    let end: usize = off.checked_add(v.len()).ok_or(E::Format("heat buil: write out of range"))?;
-    b.get_mut(off..end).ok_or(E::Format("heat buil: write out of range"))?.copy_from_slice(v);
+    let end: usize = off.checked_add(v.len()).ok_or(E::Format("flair buil: write out of range"))?;
+    b.get_mut(off..end).ok_or(E::Format("flair buil: write out of range"))?.copy_from_slice(v);
     Ok(())
 }
 
@@ -157,17 +157,17 @@ fn wr_f32(b: &mut [u8], off: usize, v: f32) -> Res<()> {
 }
 
 fn to32(n: usize) -> Res<u32> {
-    u32::try_from(n).map_err(|_| E::Format("heat buil: value does not fit u32"))
+    u32::try_from(n).map_err(|_| E::Format("flair buil: value does not fit u32"))
 }
 
 fn to16(n: usize) -> Res<u16> {
-    u16::try_from(n).map_err(|_| E::Format("heat buil: index does not fit u16"))
+    u16::try_from(n).map_err(|_| E::Format("flair buil: index does not fit u16"))
 }
 
 fn cstr(b: &[u8], off: usize) -> Res<&str> {
     let tail: &[u8] = b.get(off..).ok_or_else(cut)?;
-    let z: usize = tail.iter().position(|c| *c == 0).ok_or(E::Format("heat buil: unterminated string"))?;
-    std::str::from_utf8(&tail[..z]).map_err(|_| E::Format("heat buil: string is not utf-8"))
+    let z: usize = tail.iter().position(|c| *c == 0).ok_or(E::Format("flair buil: unterminated string"))?;
+    std::str::from_utf8(&tail[..z]).map_err(|_| E::Format("flair buil: string is not utf-8"))
 }
 
 struct Hdr {
@@ -179,19 +179,19 @@ struct Hdr {
 
 fn read_hdr(d: &[u8]) -> Res<Hdr> {
     if d.get(..4) != Some(b"BFFH".as_slice()) {
-        return Err(E::Format("heat buil: bad BFFH magic"));
+        return Err(E::Format("flair buil: bad BFFH magic"));
     }
     let sec_off: usize = rd_addr(d, 0x10)?;
     let sec_cnt: u32 = rd_u32(d, 0x18)?;
     let sec_sz: usize = rd_u32(d, 0x1c)? as usize;
     if sec_cnt != 2 {
-        return Err(E::Format("heat buil: expected 2 BFSI sections"));
+        return Err(E::Format("flair buil: expected 2 BFSI sections"));
     }
     let def_off: usize = rd_u32(d, sec_off + 4)? as usize;
     let def_sz: usize = rd_u32(d, sec_off + 8)? as usize;
     let sp_off: usize = rd_u32(d, sec_off + sec_sz + 4)? as usize;
     if def_off != DEF_OFF || def_off + def_sz != sp_off || sp_off > d.len() {
-        return Err(E::Format("heat buil: BFSI section bounds mismatch"));
+        return Err(E::Format("flair buil: BFSI section bounds mismatch"));
     }
     Ok(Hdr { sec_off, sec_sz, def_sz, sp_off })
 }
@@ -208,8 +208,8 @@ impl Dict {
     }
 
     fn obj(&self, i: usize) -> Res<usize> {
-        let v: u64 = *self.objs.get(i).ok_or(E::Format("heat buil: dict index out of range"))?;
-        usize::try_from(v).map_err(|_| E::Format("heat buil: pointer does not fit usize"))
+        let v: u64 = *self.objs.get(i).ok_or(E::Format("flair buil: dict index out of range"))?;
+        usize::try_from(v).map_err(|_| E::Format("flair buil: pointer does not fit usize"))
     }
 }
 
@@ -231,7 +231,7 @@ fn read_dict(d: &[u8], off: usize) -> Res<Dict> {
 
 fn find_in(d: &[u8], dict: &Dict, name: &str) -> Res<Option<usize>> {
     for (i, p) in dict.names.iter().enumerate() {
-        let at: usize = usize::try_from(*p).map_err(|_| E::Format("heat buil: pointer does not fit usize"))?;
+        let at: usize = usize::try_from(*p).map_err(|_| E::Format("flair buil: pointer does not fit usize"))?;
         if cstr(d, at)? == name {
             return Ok(Some(i));
         }
@@ -240,7 +240,7 @@ fn find_in(d: &[u8], dict: &Dict, name: &str) -> Res<Option<usize>> {
 }
 
 fn need(d: &[u8], dict: &Dict, name: &str, what: &str) -> Res<usize> {
-    find_in(d, dict, name)?.ok_or_else(|| E::Msg(format!("heat buil: {what} {name} missing")))
+    find_in(d, dict, name)?.ok_or_else(|| E::Msg(format!("flair buil: {what} {name} missing")))
 }
 
 fn sp_starts(d: &[u8], sp_off: usize) -> Res<HS<u64>> {
@@ -248,7 +248,7 @@ fn sp_starts(d: &[u8], sp_off: usize) -> Res<HS<u64>> {
     let mut p: usize = sp_off;
     while p < d.len() {
         out.insert(p as u64);
-        let z: usize = d[p..].iter().position(|c| *c == 0).ok_or(E::Format("heat buil: unterminated StringPool"))?;
+        let z: usize = d[p..].iter().position(|c| *c == 0).ok_or(E::Format("flair buil: unterminated StringPool"))?;
         p += z + 1;
     }
     Ok(out)
@@ -258,7 +258,7 @@ fn obj_size(objs: &Dict, i: usize, bound: usize) -> Res<usize> {
     let start: usize = objs.obj(i)?;
     let end: usize = if i + 1 < objs.cnt() { objs.obj(i + 1)? } else { bound };
     if end <= start {
-        return Err(E::Format("heat buil: object size is not positive"));
+        return Err(E::Format("flair buil: object size is not positive"));
     }
     Ok(end - start)
 }
@@ -319,7 +319,7 @@ impl<'a> Plan<'a> {
     }
 
     fn put(&mut self, at: usize, b: &[u8]) -> Res<()> {
-        let rel: usize = at.checked_sub(self.hdr.sp_off).ok_or(E::Format("heat buil: extra write below StringPool"))?;
+        let rel: usize = at.checked_sub(self.hdr.sp_off).ok_or(E::Format("flair buil: extra write below StringPool"))?;
         wr(&mut self.extra, rel, b)
     }
 
@@ -363,7 +363,7 @@ fn grow_ancestors(head: &mut [u8], d0: &Dict, ancestors: &[usize], c0: usize) ->
         let at: usize = d0.obj(*a)? + 0x34;
         let end: u32 = rd_u32(head, at)?;
         if end as usize != c0 {
-            return Err(E::Msg(format!("heat buil: ancestor {a} end_subtree_idx={end} != {c0}")));
+            return Err(E::Msg(format!("flair buil: ancestor {a} end_subtree_idx={end} != {c0}")));
         }
         wr_u32(head, at, to32(c0 + 1)?)?;
     }
@@ -404,14 +404,14 @@ fn read_v300(d: &[u8], c1: usize) -> Res<Vec<u32>> {
     let cnt: usize = rd_u32(d, V300 + 8)? as usize;
     let stride: u32 = rd_u32(d, V300 + 12)?;
     if cnt != c1 || stride != 4 {
-        return Err(E::Format("heat buil: 0x300 array does not match dict[1]"));
+        return Err(E::Format("flair buil: 0x300 array does not match dict[1]"));
     }
     (0..cnt).map(|i| rd_u32(d, ptr + i * 4)).collect()
 }
 
 fn fill_v300(p: &mut Plan, head: &mut [u8], at: usize, vals: &[u32], v_idx: usize) -> Res<()> {
     let mut b: Vec<u8> = vals.iter().flat_map(|v| v.to_le_bytes()).collect();
-    let src: u32 = *vals.get(v_idx).ok_or(E::Format("heat buil: 0x300 index out of range"))?;
+    let src: u32 = *vals.get(v_idx).ok_or(E::Format("flair buil: 0x300 index out of range"))?;
     b.extend_from_slice(&src.to_le_bytes());
     p.put(at, &b)?;
     wr_u64(head, V300, at as u64)?;
@@ -420,7 +420,7 @@ fn fill_v300(p: &mut Plan, head: &mut [u8], at: usize, vals: &[u32], v_idx: usiz
 
 fn check_absent(d: &[u8], d0: &Dict, name: &str) -> Res<()> {
     if find_in(d, d0, name)?.is_some() {
-        return Err(E::Msg(format!("heat buil: pane {name} already exists")));
+        return Err(E::Msg(format!("flair buil: pane {name} already exists")));
     }
     Ok(())
 }
@@ -504,7 +504,7 @@ pub fn append_textbox(raw: &[u8], cfg: &TextBoxSpec) -> Res<Vec<u8>> {
     check_last(&out, &[D0, D1, D3], cfg.name)?;
     let tv: TextBoxView = textbox_view(&out, cfg.name)?;
     if tv.link != (to32(c1)?, to32(c0)?) {
-        return Err(E::Format("heat buil: new TextBox +0x88 link mismatch"));
+        return Err(E::Format("flair buil: new TextBox +0x88 link mismatch"));
     }
     Ok(out)
 }
@@ -524,16 +524,16 @@ pub fn append_picture(raw: &[u8], cfg: &PictureSpec) -> Res<Vec<u8>> {
     let vis_sz: usize = obj_size(&d1, v_idx, rd_addr(raw, D2 + 8)?)?;
     let pic_sz: usize = PIC_SZ;
     if g_idx + 1 < c2 && d2.obj(g_idx + 1)? < d2.obj(g_idx)? + PIC_SZ {
-        return Err(E::Format("heat buil: template Picture is smaller than 0x88 bytes"));
+        return Err(E::Format("flair buil: template Picture is smaller than 0x88 bytes"));
     }
     if vis_sz < VIS_MIN {
-        return Err(E::Format("heat buil: template Visual is too small"));
+        return Err(E::Format("flair buil: template Visual is too small"));
     }
 
     let m_ptr: usize = rd_addr(raw, MAT)?;
     let m_cnt: usize = rd_u32(raw, MAT + 8)? as usize;
     if rd_u32(raw, MAT + 12)? != 8 {
-        return Err(E::Format("heat buil: material table stride is not 8"));
+        return Err(E::Format("flair buil: material table stride is not 8"));
     }
     let mats: Vec<u64> = (0..m_cnt).map(|i| rd_u64(raw, m_ptr + i * 8)).collect::<Res<Vec<u64>>>()?;
     let old_mat_idx: usize = rd_u32(raw, old_vis + 0x14)? as usize;
@@ -550,7 +550,7 @@ pub fn append_picture(raw: &[u8], cfg: &PictureSpec) -> Res<Vec<u8>> {
         return Err(E::Format("flair buil: template material size is too small"));
     }
     if !p.starts.contains(&rd_u64(raw, old_mat + 0x98)?) {
-        return Err(E::Format("heat buil: template material +0x98 is not a texture name"));
+        return Err(E::Format("flair buil: template material +0x98 is not a texture name"));
     }
 
     let pane_at: usize = p.alloc(PANE_SZ);
@@ -840,10 +840,10 @@ pub fn append_visibility_anim(raw: &[u8], cfg: &VisAnimSpec) -> Res<Vec<u8>> {
 fn check_last(d: &[u8], dicts: &[usize], name: &str) -> Res<()> {
     for off in dicts {
         let dict: Dict = read_dict(d, *off)?;
-        let last: u64 = *dict.names.last().ok_or(E::Format("heat buil: empty dict after append"))?;
-        let at: usize = usize::try_from(last).map_err(|_| E::Format("heat buil: pointer does not fit usize"))?;
+        let last: u64 = *dict.names.last().ok_or(E::Format("flair buil: empty dict after append"))?;
+        let at: usize = usize::try_from(last).map_err(|_| E::Format("flair buil: pointer does not fit usize"))?;
         if cstr(d, at)? != name {
-            return Err(E::Msg(format!("heat buil: dict at {off:#x} does not end with {name}")));
+            return Err(E::Msg(format!("flair buil: dict at {off:#x} does not end with {name}")));
         }
     }
     Ok(())
@@ -852,12 +852,12 @@ fn check_last(d: &[u8], dicts: &[usize], name: &str) -> Res<()> {
 pub fn verify_buil(d: &[u8]) -> Res<()> {
     let h: Hdr = read_hdr(d)?;
     if rd_u32(d, 0x08)? as usize != d.len() {
-        return Err(E::Format("heat buil: file_size does not match length"));
+        return Err(E::Format("flair buil: file_size does not match length"));
     }
     let sp_sz: usize = rd_u32(d, h.sec_off + h.sec_sz + 8)? as usize;
     let sp_off64: usize = rd_addr(d, h.sec_off + h.sec_sz + 16)?;
     if sp_off64 != h.sp_off || h.sp_off + sp_sz != d.len() {
-        return Err(E::Format("heat buil: StringPool bounds mismatch"));
+        return Err(E::Format("flair buil: StringPool bounds mismatch"));
     }
     let in_def = |v: usize| -> bool { (DEF_OFF..h.sp_off).contains(&v) };
     let in_sp = |v: u64| -> bool { v >= h.sp_off as u64 && v < d.len() as u64 };
@@ -867,15 +867,15 @@ pub fn verify_buil(d: &[u8]) -> Res<()> {
             continue;
         }
         if !in_def(rd_addr(d, off)?) || !in_def(rd_addr(d, off + 8)?) || !in_def(rd_addr(d, off + 16)?) {
-            return Err(E::Msg(format!("heat buil: dict at {off:#x} arrays outside Default")));
+            return Err(E::Msg(format!("flair buil: dict at {off:#x} arrays outside Default")));
         }
         for i in 0..dict.cnt() {
             if !in_sp(dict.names[i]) {
-                return Err(E::Msg(format!("heat buil: dict at {off:#x} name {i} outside StringPool")));
+                return Err(E::Msg(format!("flair buil: dict at {off:#x} name {i} outside StringPool")));
             }
             cstr(d, dict.names[i] as usize)?;
             if !in_def(dict.obj(i)?) {
-                return Err(E::Msg(format!("heat buil: dict at {off:#x} object {i} outside Default")));
+                return Err(E::Msg(format!("flair buil: dict at {off:#x} object {i} outside Default")));
             }
         }
     }
@@ -884,20 +884,20 @@ pub fn verify_buil(d: &[u8]) -> Res<()> {
     let v_ptr: usize = rd_addr(d, V300)?;
     if c1 > 0 {
         if !in_def(v_ptr) || rd_u32(d, V300 + 8)? as usize != c1 || rd_u32(d, V300 + 12)? != 4 {
-            return Err(E::Format("heat buil: 0x300 array mismatch"));
+            return Err(E::Format("flair buil: 0x300 array mismatch"));
         }
     } else if v_ptr != 0 || rd_u32(d, V300 + 8)? != 0 {
-        return Err(E::Format("heat buil: 0x300 array mismatch"));
+        return Err(E::Format("flair buil: 0x300 array mismatch"));
     }
     let m_cnt: usize = rd_u32(d, MAT + 8)? as usize;
     if m_cnt > 0 {
         let m_ptr: usize = rd_addr(d, MAT)?;
         if !in_def(m_ptr) {
-            return Err(E::Format("heat buil: material table outside Default"));
+            return Err(E::Format("flair buil: material table outside Default"));
         }
         for i in 0..m_cnt {
             if !in_def(rd_addr(d, m_ptr + i * 8)?) {
-                return Err(E::Format("heat buil: material outside Default"));
+                return Err(E::Format("flair buil: material outside Default"));
             }
         }
     }
@@ -905,7 +905,7 @@ pub fn verify_buil(d: &[u8]) -> Res<()> {
     for i in 0..c0 {
         let end: usize = rd_u32(d, d0.obj(i)? + 0x34)? as usize;
         if end <= i || end > c0 {
-            return Err(E::Msg(format!("heat buil: pane {i} end_subtree_idx {end} out of range")));
+            return Err(E::Msg(format!("flair buil: pane {i} end_subtree_idx {end} out of range")));
         }
     }
     let d3: Dict = read_dict(d, D3)?;
@@ -914,7 +914,7 @@ pub fn verify_buil(d: &[u8]) -> Res<()> {
         for f in [0x00usize, 0x10, 0x18] {
             let v: u64 = rd_u64(d, tb + f)?;
             if !in_sp(v) {
-                return Err(E::Msg(format!("heat buil: textbox {i} +{f:#x} outside StringPool")));
+                return Err(E::Msg(format!("flair buil: textbox {i} +{f:#x} outside StringPool")));
             }
             cstr(d, v as usize)?;
         }
@@ -1002,7 +1002,7 @@ fn sarc_hash(name: &str, key: u32) -> u32 {
 
 pub fn write_sarc_aligned(entries: &[Entry], hash_key: u32, align: usize, data_off_align: usize) -> Res<Vec<u8>> {
     if align == 0 || data_off_align == 0 || entries.len() > u16::MAX as usize {
-        return Err(E::Format("heat buil: bad SARC write parameters"));
+        return Err(E::Format("flair buil: bad SARC write parameters"));
     }
     let mut names: Vec<u8> = Vec::new();
     let mut name_offs: Vec<usize> = Vec::with_capacity(entries.len());
@@ -1052,7 +1052,7 @@ pub fn write_sarc_aligned(entries: &[Entry], hash_key: u32, align: usize, data_o
 pub fn sarc_hash_key(raw: &[u8]) -> Res<u32> {
     let sfat: usize = rd_u16(raw, 4)? as usize;
     if raw.get(sfat..sfat + 4) != Some(b"SFAT".as_slice()) {
-        return Err(E::Format("heat buil: missing SFAT"));
+        return Err(E::Format("flair buil: missing SFAT"));
     }
     rd_u32(raw, sfat + 8)
 }

@@ -71,7 +71,6 @@ export function restore(schema) {
   if (s && typeof s.hide_spoiler === "boolean") state.hide_spoiler = s.hide_spoiler;
   if (s && typeof s.spoiler_log === "boolean") state.spoiler_log = s.spoiler_log;
   if (s && typeof s.race_seed === "boolean") state.race_seed = s.race_seed;
-  if (s && typeof s.flair === "boolean") state.cosmetic.flair = s.flair;
   if (s && typeof s.delete_others === "boolean") state.delete_others = s.delete_others;
   if (s && typeof s.install_folder === "boolean") state.install_folder = s.install_folder;
   if (s && typeof s.include_update === "boolean") state.include_update = s.include_update;

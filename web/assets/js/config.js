@@ -98,7 +98,7 @@ export const FIELDS = [
   { id: "hud_icon", page: COSMETICS, section: "Buttons", label: "OOTRR icon on the item button",
     tip: "Show an OOTRR icon in place of the amiibo icon on the item button. Turn it off if another mod changes the menus. Untested in game." },
   { id: "flair", page: COSMETICS, section: "Flair", label: "Flair",
-    tip: "Show Randomness and Difficulty scores in the menu, pause screen, death screen and end screen. Toggle Subtitles in the game options to show or hide them on the play HUD." },
+    tip: "Show Randomness and Difficulty scores, Game Overs and play time beside the item button and on the Pause, Game Over and The End screens. Turn Subtitles off in the game's options to hide them during play. Not in Archipelago builds. Untested in the game." },
   { id: "colors", page: COSMETICS, section: "Colors", label: "Part colors",
     tip: "Recolor the tunics, swords, shields, Navi, hair and more. Pick a color or roll one, and lock the parts you want to keep." },
   { id: "cosseed", page: COSMETICS, section: "Colors", label: "Cosmetic seed", tip: "Leave it empty for new random music, sounds and colors each build. Type a cosmetic seed from the build notes to repeat them." },

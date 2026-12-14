@@ -168,12 +168,12 @@ const FLAME_RGBA: &[u8] = include_bytes!("assets/flame.rgba");
 pub const SKULL_RGBA: &[u8] = include_bytes!("assets/skull.rgba");
 
 fn read_u16(b: &[u8], off: usize) -> Res<u16> {
-    let s: &[u8] = b.get(off..off + 2).ok_or(E::Format("heat hud: buffer too short for u16"))?;
+    let s: &[u8] = b.get(off..off + 2).ok_or(E::Format("flair hud: buffer too short for u16"))?;
     Ok(u16::from_le_bytes([s[0], s[1]]))
 }
 
 fn read_u32(b: &[u8], off: usize) -> Res<u32> {
-    let s: &[u8] = b.get(off..off + 4).ok_or(E::Format("heat hud: buffer too short for u32"))?;
+    let s: &[u8] = b.get(off..off + 4).ok_or(E::Format("flair hud: buffer too short for u32"))?;
     Ok(u32::from_le_bytes([s[0], s[1], s[2], s[3]]))
 }
 
@@ -186,7 +186,7 @@ fn patch_u32s(out: &mut [u8], edits: &[(usize, u32, u32)]) -> Res<()> {
     for &(off, expected, next) in edits {
         let got: u32 = read_u32(out, off)?;
         if got != expected {
-            return Err(E::Msg(format!("heat hud: unexpected u32 at {off:#x}: {got:#x} (expected {expected:#x})")));
+            return Err(E::Msg(format!("flair hud: unexpected u32 at {off:#x}: {got:#x} (expected {expected:#x})")));
         }
         out[off..off + 4].copy_from_slice(&next.to_le_bytes());
     }
@@ -510,20 +510,20 @@ pub fn compose_canvas(vanilla: &Img) -> Img {
 
 fn find_brti_off(raw: &[u8], name: &str) -> Res<usize> {
     if raw.len() < 0x40 || &raw[..4] != b"BNTX" {
-        return Err(E::Format("heat hud: bad BNTX header"));
+        return Err(E::Format("flair hud: bad BNTX header"));
     }
     let n: usize = read_u32(raw, 0x24)? as usize;
-    let arr: usize = usize::try_from(read_u64(raw, 0x28)?).map_err(|_| E::Format("heat hud: BNTX array pointer overflow"))?;
+    let arr: usize = usize::try_from(read_u64(raw, 0x28)?).map_err(|_| E::Format("flair hud: BNTX array pointer overflow"))?;
     for i in 0..n {
-        let o: usize = usize::try_from(read_u64(raw, arr + i * 8)?).map_err(|_| E::Format("heat hud: BRTI pointer overflow"))?;
-        let np: usize = usize::try_from(read_u64(raw, o + 0x60)?).map_err(|_| E::Format("heat hud: BRTI name pointer overflow"))?;
+        let o: usize = usize::try_from(read_u64(raw, arr + i * 8)?).map_err(|_| E::Format("flair hud: BRTI pointer overflow"))?;
+        let np: usize = usize::try_from(read_u64(raw, o + 0x60)?).map_err(|_| E::Format("flair hud: BRTI name pointer overflow"))?;
         let nlen: usize = read_u16(raw, np)? as usize;
-        let nb: &[u8] = raw.get(np + 2..np + 2 + nlen).ok_or(E::Format("heat hud: BRTI name out of bounds"))?;
+        let nb: &[u8] = raw.get(np + 2..np + 2 + nlen).ok_or(E::Format("flair hud: BRTI name out of bounds"))?;
         if nb == name.as_bytes() {
             return Ok(o);
         }
     }
-    Err(E::Msg(format!("heat hud: {name} BRTI missing from Common.bntx")))
+    Err(E::Msg(format!("flair hud: {name} BRTI missing from Common.bntx")))
 }
 
 fn encode_block(img: &Img, bx: usize, by: usize, srgb: bool, shape: &Shape, tb: &Tables) -> [u8; 16] {
@@ -553,23 +553,23 @@ fn encode_block(img: &Img, bx: usize, by: usize, srgb: bool, shape: &Shape, tb: 
 
 pub fn patch_bntx_raw(raw: &mut [u8]) -> Res<()> {
     let ts: Vec<bntx::Tex> = bntx::parse(raw)?;
-    let tex: bntx::Tex = bntx::find(&ts, TEX_NAME).ok_or(E::Format("heat hud: SelectItemBase_00 missing from Common.bntx"))?.clone();
-    let pause_tex: bntx::Tex = bntx::find(&ts, PAUSE_TEX_NAME).ok_or(E::Format("heat hud: MenuHeader_00 missing from Common.bntx"))?.clone();
+    let tex: bntx::Tex = bntx::find(&ts, TEX_NAME).ok_or(E::Format("flair hud: SelectItemBase_00 missing from Common.bntx"))?.clone();
+    let pause_tex: bntx::Tex = bntx::find(&ts, PAUSE_TEX_NAME).ok_or(E::Format("flair hud: MenuHeader_00 missing from Common.bntx"))?.clone();
     for (t, msg) in [
-        (&tex, "heat hud: SelectItemBase_00 is not ASTC 4x4"),
-        (&pause_tex, "heat hud: MenuHeader_00 is not ASTC 4x4"),
+        (&tex, "flair hud: SelectItemBase_00 is not ASTC 4x4"),
+        (&pause_tex, "flair hud: MenuHeader_00 is not ASTC 4x4"),
     ] {
         if t.fmt != bntx::ASTC_4X4_UNORM && t.fmt != bntx::ASTC_4X4_SRGB {
             return Err(E::Format(msg));
         }
     }
     if PAUSE_BOX_X + PAUSE_BOX_W > pause_tex.w || PAUSE_BOX_Y + PAUSE_BOX_H > pause_tex.h {
-        return Err(E::Format("heat hud: MenuHeader_00 too small for pause badge"));
+        return Err(E::Format("flair hud: MenuHeader_00 too small for pause badge"));
     }
     let brti: usize = find_brti_off(raw, TEX_NAME)?;
-    let comp_slice: &[u8] = raw.get(brti + 0x58..brti + 0x5c).ok_or(E::Format("heat hud: BRTI comp out of bounds"))?;
+    let comp_slice: &[u8] = raw.get(brti + 0x58..brti + 0x5c).ok_or(E::Format("flair hud: BRTI comp out of bounds"))?;
     if comp_slice != COMP_GRAY && comp_slice != COMP_RGBA {
-        return Err(E::Format("heat hud: unexpected SelectItemBase_00 channel swizzle"));
+        return Err(E::Format("flair hud: unexpected SelectItemBase_00 channel swizzle"));
     }
 
     let (img, _): (Img, usize) = bntx::decode(raw, &tex)?;
@@ -584,7 +584,7 @@ pub fn patch_bntx_raw(raw: &mut [u8]) -> Res<()> {
         for bx in 0..wb {
             let blk: [u8; 16] = encode_block(&canvas, bx, by, srgb, &shape, &tb);
             let addr: usize = tex.off + swizzle::addr(bx, by, wb, tex.gobs);
-            raw.get_mut(addr..addr + 16).ok_or(E::Format("heat hud: ASTC write out of bounds"))?.copy_from_slice(&blk);
+            raw.get_mut(addr..addr + 16).ok_or(E::Format("flair hud: ASTC write out of bounds"))?.copy_from_slice(&blk);
         }
     }
     raw[brti + 0x58..brti + 0x5c].copy_from_slice(&COMP_RGBA);
@@ -897,7 +897,7 @@ mod tests {
         let mut patched: Vec<u8> = vanilla.clone();
         let t0: Instant = Instant::now();
         patch_bntx_raw(&mut patched).unwrap();
-        eprintln!("ASTC 4x4 encode of the 2 heat HUD textures took {} ms", t0.elapsed().as_millis());
+        eprintln!("ASTC 4x4 encode of the 2 flair HUD textures took {} ms", t0.elapsed().as_millis());
         assert_ne!(patched, vanilla);
 
         let ts: Vec<bntx::Tex> = bntx::parse(&patched).unwrap();
@@ -1022,7 +1022,7 @@ mod tests {
             bntx::fixture::Fake { name: PAUSE_TEX_NAME, fmt: bntx::ASTC_4X4_SRGB, w: 64, h: 64, layout: 0, comp: COMP_RGBA, rgba: zero_rgba },
         ]);
         let mut raw_small: Vec<u8> = small_pause.clone();
-        assert!(matches!(patch_bntx_raw(&mut raw_small).unwrap_err(), E::Format("heat hud: MenuHeader_00 too small for pause badge")));
+        assert!(matches!(patch_bntx_raw(&mut raw_small).unwrap_err(), E::Format("flair hud: MenuHeader_00 too small for pause badge")));
         assert_eq!(raw_small, small_pause);
     }
 }

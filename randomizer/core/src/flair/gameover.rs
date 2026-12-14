@@ -22,11 +22,11 @@ const ADD_INT: &str = "EventTriggerAddOrSubGameDataInt";
 const DISPLAY_OVER: &str = "DisplayGameOver";
 const OPEN_OVER: &str = "EventOpenGameOverScreen";
 const SET_RESULT: &str = "EventSetEventResult";
-const INC_NAME: &str = "Ootrr_HeatIncDeath";
-const RES_NAME: &str = "Ootrr_HeatReserveBoot";
-const SAVE_NAME: &str = "Ootrr_HeatDeathSave";
-const WAIT_NAME: &str = "Ootrr_HeatWaitBoot";
-const GATE_NAME: &str = "Ootrr_HeatRetryGate";
+const INC_NAME: &str = "Ootrr_FlairIncDeath";
+const RES_NAME: &str = "Ootrr_FlairReserveBoot";
+const SAVE_NAME: &str = "Ootrr_FlairDeathSave";
+const WAIT_NAME: &str = "Ootrr_FlairWaitBoot";
+const GATE_NAME: &str = "Ootrr_FlairRetryGate";
 const AFTER_DESTROY: &str = "DoAfterDestroyBanc";
 const GET_NODE: &str = "SeqQueryGetNonStructGameDataInt";
 const SET_NODE: &str = "SeqOneShotSetNonStructGameDataInt";
@@ -59,7 +59,7 @@ pub const UI_FOR_MENU_AINB: &str = "Sequence/OpenCloseUnuseUIForMenu.module.ainb
 pub const UI_FOR_EVENT_AINB: &str = "Sequence/OpenCloseUnuseUIForEvent.module.ainb";
 
 fn flow_mut<'a>(b: &'a mut Bf, name: &str) -> Res<&'a mut Flow> {
-    b.flows.iter_mut().find(|f| f.name == name).ok_or_else(|| E::Msg(format!("heat gameover: missing flow {name}")))
+    b.flows.iter_mut().find(|f| f.name == name).ok_or_else(|| E::Msg(format!("flair gameover: missing flow {name}")))
 }
 
 fn actor_at(f: &mut Flow, name: &str) -> Res<usize> {
@@ -67,9 +67,9 @@ fn actor_at(f: &mut Flow, name: &str) -> Res<usize> {
         return Ok(i);
     }
     if f.actors.len() >= NONE as usize {
-        return Err(E::Format("heat gameover: too many actors in flow"));
+        return Err(E::Format("flair gameover: too many actors in flow"));
     }
-    let like: &Actor = f.actors.iter().find(|a| a.name.ends_with("SystemActor")).or(f.actors.first()).ok_or(E::Format("heat gameover: flow has no actors"))?;
+    let like: &Actor = f.actors.iter().find(|a| a.name.ends_with("SystemActor")).or(f.actors.first()).ok_or(E::Format("flair gameover: flow has no actors"))?;
     let a: Actor = Actor {
         name: name.to_string(),
         sub: String::new(),
@@ -104,7 +104,7 @@ fn qry_slot(f: &mut Flow, actor: &str, name: &str) -> Res<(u16, u16)> {
 
 fn push(f: &mut Flow, name: &str, kind: Kind) -> Res<u16> {
     if f.events.len() >= NONE as usize {
-        return Err(E::Format("heat gameover: too many events in flow"));
+        return Err(E::Format("flair gameover: too many events in flow"));
     }
     f.events.push(Event { name: name.to_string(), kind });
     Ok((f.events.len() - 1) as u16)
@@ -145,7 +145,7 @@ fn redirect(f: &mut Flow, upto: usize, from: u16, to: u16) {
 pub fn patch_game_over_flow(b: &mut Bf) -> Res<()> {
     let fl: &mut Flow = flow_mut(b, OVER_FLOW)?;
     if fl.events.iter().any(|e| e.name == INC_NAME) {
-        return Err(E::Format("heat gameover: game over flow already patched"));
+        return Err(E::Format("flair gameover: game over flow already patched"));
     }
     let old_len: usize = fl.events.len();
     let target_idx: u16 = match fl.entries.iter().find(|e| e.name == DISPLAY_OVER) {
@@ -159,8 +159,8 @@ pub fn patch_game_over_flow(b: &mut Bf) -> Res<()> {
                     Kind::Action { actor, act, .. }
                         if fl.actors.get(*actor as usize).is_some_and(|a| a.name == SYSTEM && a.actions.get(*act as usize).map(String::as_str) == Some(OPEN_OVER))
                 ))
-                .ok_or(E::Format("heat gameover: EventOpenGameOverScreen not found"))?;
-            u16::try_from(open_pos).map_err(|_| E::Format("heat gameover: open index overflow"))?
+                .ok_or(E::Format("flair gameover: EventOpenGameOverScreen not found"))?;
+            u16::try_from(open_pos).map_err(|_| E::Format("flair gameover: open index overflow"))?
         }
     };
     let retry_pos: usize = fl
@@ -172,8 +172,8 @@ pub fn patch_game_over_flow(b: &mut Bf) -> Res<()> {
                 if fl.actors.get(*actor as usize).is_some_and(|a| a.name == SYSTEM && a.actions.get(*act as usize).map(String::as_str) == Some(SET_RESULT))
                     && c.get("EventResult") == Some(&Val::Str(RETRY_RESULT.to_string()))
         ))
-        .ok_or(E::Format("heat gameover: Retry EventSetEventResult not found"))?;
-    let retry_idx: u16 = u16::try_from(retry_pos).map_err(|_| E::Format("heat gameover: retry index overflow"))?;
+        .ok_or(E::Format("flair gameover: Retry EventSetEventResult not found"))?;
+    let retry_idx: u16 = u16::try_from(retry_pos).map_err(|_| E::Format("flair gameover: retry index overflow"))?;
     let (da, add_i): (u16, u16) = act_slot(fl, DATA, ADD_INT)?;
     let inc_idx: u16 = push(
         fl,
@@ -218,9 +218,9 @@ enum BootEntry {
 pub fn patch_boot_flow(b: &mut Bf) -> Res<()> {
     let fl: &mut Flow = flow_mut(b, BOOT_FLOW)?;
     if fl.events.iter().any(|e| e.name == GATE_NAME || e.name == SAVE_NAME) {
-        return Err(E::Format("heat gameover: boot flow already patched"));
+        return Err(E::Format("flair gameover: boot flow already patched"));
     }
-    let orig_main: u16 = fl.entries.first().map(|e| e.main).filter(|m| *m != NONE).ok_or(E::Format("heat gameover: boot flow has no entry"))?;
+    let orig_main: u16 = fl.entries.first().map(|e| e.main).filter(|m| *m != NONE).ok_or(E::Format("flair gameover: boot flow has no entry"))?;
     let gate_name: String = format!("{HEART_MARK}Gate");
     let wait_name: String = format!("{HEART_MARK}Wait");
     let entry: BootEntry = match fl.events.get(orig_main as usize) {
@@ -236,7 +236,7 @@ pub fn patch_boot_flow(b: &mut Bf) -> Res<()> {
         {
             BootEntry::LoseHeart
         }
-        _ => return Err(E::Format("heat gameover: boot flow does not start with a transition")),
+        _ => return Err(E::Format("flair gameover: boot flow does not start with a transition")),
     };
 
     let old_len: usize = fl.events.len();
@@ -270,7 +270,7 @@ pub fn patch_boot_flow(b: &mut Bf) -> Res<()> {
                 }
             }
             if n == 0 {
-                return Err(E::Format("heat gameover: lose heart boot events have no NONE exit"));
+                return Err(E::Format("flair gameover: lose heart boot events have no NONE exit"));
             }
         }
     }
@@ -281,9 +281,9 @@ fn after_destroy(a: &Ainb) -> Res<usize> {
     let hits: Vec<usize> = a.params.iter().flat_map(|p| p.group(2).iter().filter(|g| a.s(g.b) == AFTER_DESTROY).map(|g| g.a as usize)).collect();
     match hits.as_slice() {
         [seq] if *seq < a.els.len() && a.el_type(*seq) == SEQUENTIAL => Ok(*seq),
-        [_] => Err(E::Format("heat retry: DoAfterDestroyBanc is not a Sequential node")),
-        [] => Err(E::Format("heat retry: the Retry graph has no DoAfterDestroyBanc plug")),
-        _ => Err(E::Format("heat retry: the Retry graph has more than one DoAfterDestroyBanc plug")),
+        [_] => Err(E::Format("flair retry: DoAfterDestroyBanc is not a Sequential node")),
+        [] => Err(E::Format("flair retry: the Retry graph has no DoAfterDestroyBanc plug")),
+        _ => Err(E::Format("flair retry: the Retry graph has more than one DoAfterDestroyBanc plug")),
     }
 }
 
