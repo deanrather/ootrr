@@ -127,7 +127,7 @@ pub struct Grants {
     pub sweep: Vec<Kind>,
     pub credits: BM<u64, (Kind, &'static str)>,
     /// Chests whose dungeon item is credited after their story event instead
-    /// (crate::debug_names::stage_credit_chests): the sweep leaves them alone.
+    /// (crate::dungeon_credit::gets::stage_credit_chests): the sweep leaves them alone.
     pub wrapped: std::collections::BTreeSet<u64>,
 }
 

@@ -180,7 +180,7 @@ pub fn picked_up(d: &Data, seed: &SeedFile) -> BS<Pack> {
 
 pub fn credits(d: &Data, seed: &SeedFile) -> BM<String, Pack> {
     let mut out: BM<String, Pack> = picked_up(d, seed).into_iter().map(|p| (p.name(), p)).collect();
-    for c in crate::debug_names::key_credits(d, seed) {
+    for c in crate::dungeon_credit::gets::key_credits(d, seed) {
         if let Some(p) = c.pack {
             for n in c.names {
                 out.insert(n, p);

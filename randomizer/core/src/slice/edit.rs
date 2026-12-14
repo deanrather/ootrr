@@ -272,12 +272,12 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     }
     let roam: bool = p.keys_roam() || crate::key_rings::active();
     let gift_keys: Vec<crate::gift_keys::Gift> = crate::gift_keys::gifts(&d, seed)?;
-    let key_cs: Vec<crate::debug_names::KeyCredit> = crate::debug_names::key_credits(&d, seed);
+    let key_cs: Vec<crate::dungeon_credit::gets::KeyCredit> = crate::dungeon_credit::gets::key_credits(&d, seed);
     // Dungeon items at NPCs with their own events, sale offers, story chests and the Treasure
     // Chest Game prize credit their dungeon after the get.
-    let mut flow_cs: Vec<crate::debug_names::LocCredit> = Vec::new();
+    let mut flow_cs: Vec<crate::dungeon_credit::gets::LocCredit> = Vec::new();
     let mut wrapped_chests: BS<u64> = BS::new();
-    let mut chest_cs: Vec<crate::debug_names::LocCredit> = Vec::new();
+    let mut chest_cs: Vec<crate::dungeon_credit::gets::LocCredit> = Vec::new();
     for (loc, item) in &seed.placements {
         let Some(i) = d.item(item) else { continue };
         let Some((k, dg)) = crate::gift_keys::credited(i) else { continue };
@@ -285,7 +285,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
         if (k == crate::gift_keys::Item::Small && !roam && !crate::dungeon_credit::away(&d, loc, dg)) || (whole && d.vanilla_of(loc) == Some(item.as_str())) || crate::gift_keys::spot(&d, loc) || crate::shops::is_loc(loc) {
             continue;
         }
-        let c = crate::debug_names::LocCredit { loc: loc.clone(), item: k, dungeon: dg };
+        let c = crate::dungeon_credit::gets::LocCredit { loc: loc.clone(), item: k, dungeon: dg };
         if d.flow.by_name(loc).is_some() {
             flow_cs.push(c);
         } else if d.cat.by_name(loc).is_some_and(|l| l.kind == "chest" && (loc == crate::slice::treasure::LOC || l.refs.iter().any(|r| d.events.keep.contains(&r.hash)))) {
@@ -969,10 +969,10 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
             crate::debug_names::stage_sweep(&mut rf, &d, &work, &mut tail)?;
         }
         // Dungeon items on the ground and at Gold Skulltulas credit their dungeon after the get.
-        crate::debug_names::stage_key_credit(&mut rf, &work, &mut tail, &key_cs)?;
-        let listed: Vec<crate::debug_names::LocCredit> = flow_cs.iter().filter(|c| !crate::flow_extra::scripted(&c.loc)).cloned().collect();
-        crate::debug_names::stage_credit_flows(&mut rf, &d, &work, &mut tail, &listed, &sales)?;
-        crate::debug_names::stage_credit_chests(&mut rf, &d, &work, &mut tail, &chest_cs)?;
+        crate::dungeon_credit::gets::stage_key_credit(&mut rf, &work, &mut tail, &key_cs)?;
+        let listed: Vec<crate::dungeon_credit::gets::LocCredit> = flow_cs.iter().filter(|c| !crate::flow_extra::scripted(&c.loc)).cloned().collect();
+        crate::dungeon_credit::gets::stage_credit_flows(&mut rf, &d, &work, &mut tail, &listed, &sales)?;
+        crate::dungeon_credit::gets::stage_credit_chests(&mut rf, &d, &work, &mut tail, &chest_cs)?;
         crate::staging::once("location name", tail.iter().map(|o| o.path.as_str()))?;
         for o in tail {
             pk.write_romfs(&o.path, &o.z)?;

@@ -1,5 +1,7 @@
 mod boss_heart_cmd;
+mod calibrate;
 mod calibrate_cmd;
+mod catalog_free;
 mod check_ainb;
 mod check_bfevfl;
 mod check_catalog;
@@ -21,6 +23,7 @@ mod flow_sim_cmd;
 mod game_cmd;
 mod gen_progress;
 mod hints_cmd;
+mod horde;
 mod intro_cmd;
 mod items_cmd;
 mod key_credit_cmd;

@@ -1164,8 +1164,8 @@ mod tests {
         assert_eq!(back.write().unwrap(), w);
     }
 
-    fn sweep_credit() -> crate::debug_names::KeyCredit {
-        crate::debug_names::KeyCredit {
+    fn sweep_credit() -> crate::dungeon_credit::gets::KeyCredit {
+        crate::dungeon_credit::gets::KeyCredit {
             names: vec!["Obj_SmallKey_ForestTemple_Test".to_string()],
             label: "Small Key (Forest Temple)".to_string(),
             base: crate::dungeon_credit::KEY.to_string(),
@@ -1180,7 +1180,7 @@ mod tests {
     }
 
     fn add_both(b: &mut Bf) {
-        let _: usize = crate::debug_names::add_key_sweep(b, &[sweep_credit()]).unwrap();
+        let _: usize = crate::dungeon_credit::gets::add_key_sweep(b, &[sweep_credit()]).unwrap();
         let _: usize = crate::key_log::add_get_check(b, &quest()).unwrap();
     }
 

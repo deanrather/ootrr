@@ -82,7 +82,7 @@ pub fn is_song(actor: &str) -> bool {
 /// and every spot credits a dungeon item to its dungeon (a chest or boss heart chest through its
 /// own credit, an NPC grant through crate::gift_keys, ground and skulltula pickups through their
 /// dungeon's pickup actor, shop deals through the shelf hook, the other NPCs, sale offers and
-/// story chests through crate::debug_names location credits).
+/// story chests through crate::dungeon_credit::gets location credits).
 pub fn buildable(d: &Data, w: &World, p: &Plan, it: ItemId, l: LocId) -> bool {
     let name: &str = &w.locs[l].name;
     let item: &str = &w.items.names[it];

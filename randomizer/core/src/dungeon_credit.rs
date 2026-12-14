@@ -13,6 +13,8 @@ use crate::progressive::{add_rows, edit_chest, Built, Size, ANALYZED_TABLE, BIG_
 use crate::romfs::Romfs;
 use crate::staging::{banc_out, banc_raw, commit, rewrite, Committed, Out};
 
+pub mod gets;
+
 pub const DUNGEONS: [&str; 14] = [
     "InsideTheDekuTree",
     "DodongoCavern",
