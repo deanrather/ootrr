@@ -80,7 +80,10 @@ function number(s, ctx, terms) {
   const val = h("span", { class: "val" });
   const step = s.step || 1;
   const range = h("input", { type: "range", id: `c_${s.id}`, min: s.min, max: s.max, step: String(step) });
-  range.addEventListener("input", () => (val.textContent = shown(s, range.value)));
+  range.addEventListener("input", () => {
+    val.textContent = shown(s, range.value);
+    if (ctx.preview) ctx.preview(s.id, Number.parseInt(range.value, 10));
+  });
   range.addEventListener("change", () => ctx.set(s.id, Number.parseInt(range.value, 10)));
   const less = h("button", { type: "button", class: "btn", "aria-label": `Less ${s.label}` }, "−");
   const more = h("button", { type: "button", class: "btn", "aria-label": `More ${s.label}` }, "+");

@@ -85,23 +85,19 @@ export function most_added(s) {
 
 export function with_scores(s, content) {
   return () => {
-    const added = state.flare ? most_added(s) : [];
+    const added = state.cosmetic.flare ? most_added(s) : [];
     return added.length ? [h("div", { class: "scores" }, added.map((x) => pill(x.kind, `+${x.n}`))), content()] : content();
   };
 }
 
-export function draw_totals(btn) {
-  btn.hidden = !state.flare;
+export function draw_totals(btn, vals = state.vals) {
+  btn.hidden = !state.cosmetic.flare;
   if (btn.hidden) return;
-  const n = totals(state.schema, state.vals);
+  const n = totals(state.schema, vals);
   btn.replaceChildren(...SCORES.map((kind) => pill(kind, String(n[kind.id]))));
   btn.setAttribute("aria-label", SCORES.map((kind) => `${kind.label} ${n[kind.id]}`).join(", "));
 }
 
 export function totals_tip() {
-  const n = totals(state.schema, state.vals);
-  return [
-    h("div", { class: "scores" }, SCORES.map((kind) => pill(kind, `${kind.label} ${n[kind.id]}, ${tier(kind, n[kind.id])}`))),
-    h("div", { class: "tiptext" }, "Both go from 0 to 100. Shuffle more to raise Randomness, and make the game harder to raise Difficulty."),
-  ];
+  return [h("div", { class: "tiptext" }, "Randomness and Difficulty each run from 0 to 100. Shuffle more to raise Randomness and make fights harder to raise Difficulty.")];
 }

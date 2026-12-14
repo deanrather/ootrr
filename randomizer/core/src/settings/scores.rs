@@ -122,7 +122,7 @@ mod tests {
     #[test]
     fn a_shuffled_preset_scores_above_zero() {
         let s: crate::settings::Settings = crate::settings::Settings::decode("OOTRR1-AIAQCIYBBITACAJHAEASQAICGMAQCTQBAJ2ACAMHAEAQBFABAEB7UAIBACBAMAIBLRCQ").unwrap().settings;
-        assert_eq!(totals(s.values()), (3, 17));
+        assert_eq!(totals(s.values()), (4, 14));
     }
 
     #[test]

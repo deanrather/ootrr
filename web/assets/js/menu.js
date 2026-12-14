@@ -67,6 +67,9 @@ const ctx = {
     touch();
     sync_rows();
   },
+  preview(id, v) {
+    draw_totals(top.totals, with_value(state.schema, state.vals, id, v));
+  },
   spot,
   goto(id) {
     const to = spot(id);
@@ -290,7 +293,11 @@ function steps_row(s, v, val) {
   const shown = h("span", { class: "val" });
   const range = h("input", { type: "range", id: `c_${s.id}`, min: v.min, max: v.max, step: "1" });
   const nearest = (n) => pts.filter((p) => p.live).reduce((a, p) => (Math.abs(p.n - n) < Math.abs(a.n - n) ? p : a));
-  range.addEventListener("input", () => (shown.textContent = String(nearest(Number(range.value)).n)));
+  range.addEventListener("input", () => {
+    const p = nearest(Number(range.value));
+    shown.textContent = String(p.n);
+    ctx.preview(s.id, p.v);
+  });
   range.addEventListener("change", () => ctx.set(s.id, nearest(Number(range.value)).v));
   let now = pts[0];
   const live = pts.filter((p) => p.live).sort((a, b) => a.n - b.n);
