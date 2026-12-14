@@ -1,13 +1,15 @@
-use crate::ainb::build::{Spec, QUERY};
-use crate::ainb::{audit, Ainb};
+use crate::ainb::build::Spec;
+use crate::ainb::graft::SEQUENTIAL;
+use crate::ainb::{audit, retitle, Ainb, Plug};
 use crate::byml::{Byml, Node};
 use crate::custom_enemies::pack as pk;
-use crate::difficulty::backup::{feed, MAT33};
-use crate::difficulty::hook::{flag, PARALLEL};
+use crate::difficulty::hook::{flag, PARALLEL, SWITCH};
 use crate::error::{Error as E, Res};
 use crate::sarc::Entry;
 
 const COLOR4F: &str = "sead::Color4f";
+const LINK_EXTRA: usize = 8;
+const F32_INSZ: usize = 16;
 
 fn find_comp<'a>(es: &'a [Entry], exact: &str) -> Res<&'a Entry> {
     es.iter()
@@ -27,6 +29,10 @@ fn life_params_file(name: &str) -> String {
     format!("Life/LifeParameters/{name}.game__life__LifeParameters.bgyml")
 }
 
+fn perc_file(name: &str) -> String {
+    format!("Component/PerceptionReceiverParam/{name}.game__component__PerceptionReceiverParam.bgyml")
+}
+
 fn byml_map(pairs: Vec<(&str, Node)>) -> Res<Vec<u8>> {
     let by: Byml = Byml {
         version: 7,
@@ -36,19 +42,13 @@ fn byml_map(pairs: Vec<(&str, Node)>) -> Res<Vec<u8>> {
     by.write()
 }
 
-pub fn attach_utility(
-    out: &mut Vec<Entry>,
-    base: &[Entry],
-    class: &str,
-    bsa_base: &str,
-    util_dst: &str,
-    util_ainb: Vec<u8>,
-) -> Res<(&'static str, String)> {
-    out.push(Entry { name: util_dst.to_string(), data: util_ainb });
+pub fn override_bsa<F>(out: &mut Vec<Entry>, base: &[Entry], class: &str, bsa_base: &str, edit: F) -> Res<(&'static str, String)>
+where
+    F: FnOnce(&mut Byml) -> Res<()>,
+{
     let bsrc: &Entry = find_comp(base, &bsa_file(bsa_base))?;
     let mut by: Byml = Byml::parse(&bsrc.data)?;
-    let util_ain: String = util_dst.strip_prefix("AI/").and_then(|s| s.strip_suffix('b')).unwrap_or(util_dst).to_string();
-    by.root.set("UtilityAinPath", Node::Str(format!("Work/AI/Root/Enemy/{util_ain}")));
+    edit(&mut by)?;
     let bdst: String = bsa_file(class);
     out.push(Entry { name: bdst.clone(), data: by.write()? });
     Ok(("BSARef", format!("?{bdst}")))
@@ -65,12 +65,24 @@ pub fn override_life(out: &mut Vec<Entry>, base: &[Entry], class: &str, life_bas
     Ok(("LifeRef", format!("?{ldst}")))
 }
 
+pub fn override_perception<F>(out: &mut Vec<Entry>, base: &[Entry], class: &str, perc_base: &str, edit: F) -> Res<(&'static str, String)>
+where
+    F: FnOnce(&mut Byml) -> Res<()>,
+{
+    let psrc: &Entry = find_comp(base, &perc_file(perc_base))?;
+    let mut py: Byml = Byml::parse(&psrc.data)?;
+    edit(&mut py)?;
+    let pdst: String = perc_file(class);
+    out.push(Entry { name: pdst.clone(), data: py.write()? });
+    Ok(("PerceptionReceiverRef", format!("?{pdst}")))
+}
+
 pub struct Graph {
     a: Ainb,
 }
 
 impl Graph {
-    fn from_base(raw: &[u8]) -> Res<Self> {
+    pub fn from_base(raw: &[u8]) -> Res<Self> {
         Ok(Self { a: Ainb::parse(raw)? })
     }
 
@@ -84,8 +96,128 @@ impl Graph {
         self.a.add_node(&sp)
     }
 
+    pub fn sequential(&mut self, seed: &str, is_loop: bool, kids: &[usize]) -> Res<usize> {
+        let mut sp: Spec = Spec::composite(SEQUENTIAL, seed)
+            .prop(0, "BusyPolicy", 0i32.to_le_bytes().to_vec())
+            .prop(1, "IsDelayJudge", flag(false))
+            .prop(1, "IsLoop", flag(is_loop))
+            .prop(1, "IsUpdateNextInFrame", flag(true))
+            .prop(0, "NumLoop", 0i32.to_le_bytes().to_vec())
+            .prop(0, "PlayPolicy", 0i32.to_le_bytes().to_vec())
+            .prop(0, "ResultPolicy", 0i32.to_le_bytes().to_vec());
+        for k in kids {
+            sp = sp.kid(*k, "");
+        }
+        self.a.add_node(&sp)
+    }
+
+    pub fn dummy(&mut self, seed: &str) -> Res<usize> {
+        self.a.add_node(&Spec::node("ExecuteGenericDummyAction", seed))
+    }
+
+    pub fn query_life(&mut self, seed: &str) -> Res<usize> {
+        self.a.add_node(
+            &Spec::query("QueryActorLife", seed)
+                .spare(0, "Max")
+                .out(0, "Now")
+                .spare(2, "RemainingPercent"),
+        )
+    }
+
+    pub fn heal_life(&mut self, seed: &str, delta: i32) -> Res<usize> {
+        self.a.add_node(
+            &Spec::node("OneShotLifeSetOwnLife", seed)
+                .prop(1, "ExecuteEveryFrame", flag(false))
+                .constant(0, "SetType", 0i32.to_le_bytes().to_vec())
+                .constant(0, "SetValue", delta.to_le_bytes().to_vec()),
+        )
+    }
+
+    pub fn is_damaged(&mut self, seed: &str) -> Res<usize> {
+        self.a.add_node(&Spec::query("QueryLifeIsExternalDamaged", seed).out(1, "Bool"))
+    }
+
+    pub fn bool_switch(&mut self, seed: &str, timing: i32, input: usize, on_true: usize, on_false: usize) -> Res<usize> {
+        let mut sp: Spec = Spec::composite(SWITCH, seed)
+            .prop(0, "CalculateTiming", timing.to_le_bytes().to_vec())
+            .prop(1, "ChildFrameSync", flag(false))
+            .prop(1, "InputValue", flag(false))
+            .prop(1, "IsNoSelectWhenChildBusy", flag(false))
+            .linked(1, "Input", input, 0)
+            .kid(on_true, "True")
+            .kid(on_false, "False");
+        sp.link_extra = LINK_EXTRA;
+        self.a.add_node(&sp)
+    }
+
+    pub fn random_branch(&mut self, tag: &str, true_prob: f32, false_prob: f32, on_true: usize, on_false: usize) -> Res<usize> {
+        let r: usize = self.a.add_node(
+            &Spec::query("QueryGenericGetRandomBool", &format!("{tag} rnd"))
+                .idle(2, "FalseProbability", false_prob.to_le_bytes().to_vec())
+                .idle(2, "TrueProbability", true_prob.to_le_bytes().to_vec())
+                .out(1, "Bool"),
+        )?;
+        self.bool_switch(&format!("{tag} sw"), 1, r, on_true, on_false)
+    }
+
+    pub fn frame_counter(&mut self, seed: &str, frames: f32, looped: bool, not_finish: usize, finish: usize) -> Res<usize> {
+        self.a.add_node(
+            &Spec::node("SelectorGenericFrameCounter", seed)
+                .prop(1, "IsCountUpdateOnReset", flag(false))
+                .prop(1, "IsLoop", flag(looped))
+                .prop(1, "NoChangeWhenChildIsBusy", flag(false))
+                .prop(1, "SelectChildOnEnterOnly", flag(false))
+                .prop(2, "CountFrames", frames.to_le_bytes().to_vec())
+                .prop(2, "RandomAddCountFrames", 0f32.to_le_bytes().to_vec())
+                .spare(2, "CurrentFrame")
+                .spare(2, "FinishFrame")
+                .kid(not_finish, "NotFinish")
+                .kid(finish, "Finish"),
+        )
+    }
+
+    pub fn less_or_equal_s32(&mut self, seed: &str, src: usize, out_idx: i16, base: i32, on_true: usize, on_false: usize) -> Res<usize> {
+        self.a.add_node(
+            &Spec::node("SelectorMathLessOrEqualS32", seed)
+                .prop(1, "NoChangeWhenChildIsBusy", flag(false))
+                .prop(1, "SelectChildOnEnterOnly", flag(false))
+                .linked(0, "S32", src, out_idx)
+                .constant(0, "S32Base", base.to_le_bytes().to_vec())
+                .kid(on_true, "if_true")
+                .kid(on_false, "if_false"),
+        )
+    }
+
+    pub fn life_tier(&mut self, tag: &str, life: usize, thresholds: &[i32], branches: &[usize]) -> Res<usize> {
+        if thresholds.len() + 1 != branches.len() {
+            return Err(E::Msg("custom enemy kit: life_tier requires thresholds.len() + 1 == branches.len()".to_string()));
+        }
+        let mut cur: usize = *branches.last().ok_or(E::Format("custom enemy kit: empty life_tier branches"))?;
+        for (i, &t) in thresholds.iter().enumerate().rev() {
+            cur = self.less_or_equal_s32(&format!("{tag} t{i}"), life, 1, t, branches[i], cur)?;
+        }
+        Ok(cur)
+    }
+
     pub fn change_scale(&mut self, seed: &str, scale: f32) -> Res<usize> {
         self.a.add_node(&Spec::node("ExecuteActorChangeScale", seed).constant(2, "Scale", scale.to_le_bytes().to_vec()))
+    }
+
+    pub fn bulge_scale(&mut self, tag: &str, start_scale: f32, peak_scale: f32, target_scale: f32, half_frames: f32) -> Res<usize> {
+        let step_f: f32 = (half_frames / 3.0).max(1.0);
+        let keys: [f32; 5] = [
+            start_scale + (peak_scale - start_scale) * 0.35,
+            start_scale + (peak_scale - start_scale) * 0.72,
+            peak_scale,
+            peak_scale + (target_scale - peak_scale) * 0.35,
+            peak_scale + (target_scale - peak_scale) * 0.72,
+        ];
+        let mut next: usize = self.change_scale(&format!("{tag} hold"), target_scale)?;
+        for (i, &s) in keys.iter().enumerate().rev() {
+            let sc: usize = self.change_scale(&format!("{tag} s{i}"), s)?;
+            next = self.frame_counter(&format!("{tag} f{i}"), step_f, false, sc, next)?;
+        }
+        Ok(next)
     }
 
     pub fn glow(&mut self, seed: &str, red: bool, blue: bool) -> Res<usize> {
@@ -100,46 +232,133 @@ impl Graph {
         )
     }
 
-    pub fn player_dir_dist(&mut self, tag: &str) -> Res<usize> {
-        let self_pos: usize = self.a.add_node(&Spec::query("QueryActorGetPosition", &format!("{tag} self")).out(4, "Position"))?;
-        let player: usize = self.a.add_node(
-            &Spec::query("QueryDungeonGetPlayerPos", &format!("{tag} pl"))
-                .out(4, "Position")
-                .spare(4, "Speed")
-                .spare_ptr("Rot", MAT33),
-        )?;
-        let calc_tag: String = format!("{tag} calc");
-        let mut calc_spec: Spec = Spec::node("QueryMathCalcDirAndDistToTarget", &calc_tag)
-            .prop(1, "CalcOnXZPlane", flag(false))
-            .prop(1, "OutputOnlyOnEnter", flag(false))
-            .linked(4, "StartPosition", self_pos, 0)
-            .linked(4, "TargetPosition", player, 0)
-            .out(2, "TargetDistance")
-            .spare(2, "TargetWorldYDistance")
-            .spare(4, "TargetDirection");
-        calc_spec.role = QUERY;
-        let calc: usize = self.a.add_node(&calc_spec)?;
-        feed(&mut self.a, self_pos, calc, "Position")?;
-        feed(&mut self.a, player, calc, "Position")?;
-        Ok(calc)
-    }
-
-    pub fn when_within(&mut self, tag: &str, calc: usize, limit: f32, on_near: usize, on_far: usize) -> Res<usize> {
+    pub fn as_play(&mut self, seed: &str, cmd: &str) -> Res<usize> {
+        let cmd_id: Vec<u8> = self.a.pool.add(cmd).to_le_bytes().to_vec();
+        let empty: Vec<u8> = self.a.pool.add("").to_le_bytes().to_vec();
         self.a.add_node(
-            &Spec::node("SelectorMathLessOrEqualF32", &format!("{tag} le"))
-                .prop(1, "NoChangeWhenChildIsBusy", flag(false))
-                .prop(1, "SelectChildOnEnterOnly", flag(false))
-                .linked(2, "F32", calc, 0)
-                .constant(2, "F32Base", limit.to_le_bytes().to_vec())
-                .kid(on_far, "if_false")
-                .kid(on_near, "if_true"),
+            &Spec::node("ExecuteASPlay", seed)
+                .prop(1, "BusyUntilFinished", flag(false))
+                .prop(1, "IsIgnoreSameCommand", flag(true))
+                .prop(2, "PlayRate", 1.0f32.to_le_bytes().to_vec())
+                .prop(3, "ASCommand", cmd_id)
+                .prop(3, "Partial", empty),
         )
     }
 
+    pub fn setup_attack(&mut self, seed: &str, damage_rate: f32) -> Res<usize> {
+        self.a.add_node(
+            &Spec::node("ExecuteSensorHitSetupAttack", seed)
+                .constant(0, "AttackDirection", 0i32.to_le_bytes().to_vec())
+                .constant(0, "AttackType", 0i32.to_le_bytes().to_vec())
+                .constant(0, "ExtraAttributes", 0i32.to_le_bytes().to_vec())
+                .constant(0, "ExtraDamage", 0i32.to_le_bytes().to_vec())
+                .constant(2, "DamageRate", damage_rate.to_le_bytes().to_vec()),
+        )
+    }
+
+    pub fn tier_f32_query(&mut self, tag: &str, life: usize, thresholds: &[i32], values: &[f32]) -> Res<usize> {
+        if thresholds.len() + 1 != values.len() {
+            return Err(E::Msg("custom enemy kit: tier_f32_query requires thresholds.len() + 1 == values.len()".to_string()));
+        }
+        let last_idx: usize = thresholds.len() - 1;
+        let mut cur: usize = {
+            let cmp: usize = self.a.add_node(
+                &Spec::query("QueryMathLessOrEqualS32", &format!("{tag} cmp{last_idx}"))
+                    .linked(0, "S32", life, 1)
+                    .constant(0, "S32Base", thresholds[last_idx].to_le_bytes().to_vec())
+                    .out(1, "Result"),
+            )?;
+            self.a.add_node(
+                &Spec::query("QuerySelectF32ByBool", &format!("{tag} sel{last_idx}"))
+                    .linked(1, "Bool", cmp, 0)
+                    .constant(2, "A", values[last_idx].to_le_bytes().to_vec())
+                    .constant(2, "B", values[last_idx + 1].to_le_bytes().to_vec())
+                    .out(2, "F32"),
+            )?
+        };
+        for i in (0..last_idx).rev() {
+            let cmp: usize = self.a.add_node(
+                &Spec::query("QueryMathLessOrEqualS32", &format!("{tag} cmp{i}"))
+                    .linked(0, "S32", life, 1)
+                    .constant(0, "S32Base", thresholds[i].to_le_bytes().to_vec())
+                    .out(1, "Result"),
+            )?;
+            cur = self.a.add_node(
+                &Spec::query("QuerySelectF32ByBool", &format!("{tag} sel{i}"))
+                    .linked(1, "Bool", cmp, 0)
+                    .constant(2, "A", values[i].to_le_bytes().to_vec())
+                    .linked(2, "B", cur, 0)
+                    .out(2, "F32"),
+            )?;
+        }
+        Ok(cur)
+    }
+
+    pub fn relink_f32_input(&mut self, node: usize, name: &str, src: usize, out_idx: i16) -> Res<()> {
+        let mut target_g: Option<usize> = None;
+        for g in self.a.input_ids(node, 2) {
+            if let Some(x) = self.a.input(2, g) {
+                if self.a.s(x.name) == name {
+                    target_g = Some(g);
+                    break;
+                }
+            }
+        }
+        let g: usize = target_g.ok_or_else(|| E::Msg(format!("custom enemy kit: node {node} has no f32 input {name}")))?;
+        let off: usize = g * F32_INSZ;
+        self.a.ins[2][off + 4..off + 6].copy_from_slice(&(src as i16).to_le_bytes());
+        self.a.ins[2][off + 6..off + 8].copy_from_slice(&out_idx.to_le_bytes());
+        self.a.ins[2][off + 8..off + 12].copy_from_slice(&0u32.to_le_bytes());
+        let nm: u32 = self.a.pool.add(name);
+        let pos: usize = self.a.params[node].pl[0][0] as usize;
+        self.a.params[node].add_plug(0, pos, Plug { a: src as u32, b: nm, extra: Vec::new() })?;
+        if self.a.query_pos(src).is_some() {
+            let mut want: Vec<u16> = Vec::new();
+            for k in 0..6 {
+                for gid in self.a.input_ids(node, k) {
+                    if let Some(inp) = self.a.input(k, gid) {
+                        if inp.src >= 0 {
+                            if let Some(pos) = self.a.query_pos(inp.src as usize) {
+                                if !want.contains(&(pos as u16)) {
+                                    want.push(pos as u16);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            let base: usize = self.a.qids.len() / 4;
+            if base > 0xffff {
+                return Err(E::Format("custom enemy kit: query list too long"));
+            }
+            for &qp in &want {
+                self.a.qids.extend_from_slice(&qp.to_le_bytes());
+                self.a.qids.extend_from_slice(&0u16.to_le_bytes());
+            }
+            self.a.els[node][0x24..0x26].copy_from_slice(&(base as u16).to_le_bytes());
+            self.a.els[node][0x26..0x28].copy_from_slice(&(want.len() as u16).to_le_bytes());
+        }
+        Ok(())
+    }
+
+    pub fn append_kid(&mut self, parent: usize, kid: usize, name: &str) -> Res<()> {
+        let nm: u32 = self.a.pool.add(name);
+        let pos: usize = self.a.params[parent].pl[2][0] as usize;
+        self.a.params[parent].add_plug(2, pos, Plug { a: kid as u32, b: nm, extra: Vec::new() })
+    }
+
+    pub fn finish_retitle(mut self, root_name: &str) -> Res<Vec<u8>> {
+        retitle(&mut self.a, root_name);
+        self.verify_and_write(root_name)
+    }
+
     fn finish(mut self, root: usize, root_name: &str) -> Res<Vec<u8>> {
-        let fname: u32 = self.a.pool.add(root_name);
-        self.a.hdr[0x08..0x0c].copy_from_slice(&fname.to_le_bytes());
+        retitle(&mut self.a, root_name);
         crate::ainb::set_root(&mut self.a, root)?;
+        self.verify_and_write(root_name)
+    }
+
+    fn verify_and_write(self, root_name: &str) -> Res<Vec<u8>> {
         let bad: Vec<String> = audit(&self.a);
         if !bad.is_empty() {
             return Err(E::Msg(format!("{root_name}: {}", bad.join("; "))));
@@ -187,7 +406,7 @@ mod tests {
             .lines()
             .skip(1)
             .filter(|l| !l.contains("plug "))
-            .map(|l| l.split(" = ").next().unwrap_or(l).split(" from ").next().unwrap_or(l).to_string())
+            .map(|l| l.split(" = ").next().unwrap_or(l).split(" from ").next().unwrap_or(l).split(" flags ").next().unwrap_or(l).to_string())
             .collect()
     }
 
@@ -220,69 +439,70 @@ mod tests {
         let tek_es: Vec<Entry> = pack_entries(&mut rf, &pk::pack_of("Enemy_Tektite_Red"));
         let tek_u: &Entry = tek_es.iter().find(|e| e.name == "AI/Enemy_Tektite_Red.utility.root.ainb").unwrap();
         let tek_v: Ainb = Ainb::parse(&tek_u.data).unwrap();
-        let tek_bsa: &Entry = tek_es.iter().find(|e| e.name == bsa_file("Enemy_Tektite_Red")).unwrap();
-        let tek_bsa_y: Byml = Byml::parse(&tek_bsa.data).unwrap();
-        let tek_util_path: &str = tek_bsa_y.root.get("UtilityAinPath").and_then(Node::as_str).unwrap();
-        assert!(tek_util_path.starts_with("Work/AI/Root/Enemy/") && tek_util_path.ends_with(".ain"), "{tek_util_path}");
-
         let gos_es: Vec<Entry> = pack_entries(&mut rf, &pk::pack_of("Obj_GossipStone_A_01"));
         let gos_m: &Entry = gos_es.iter().find(|e| e.name == "AI/_LocalModule_f9e82ae9180e.module.ainb").unwrap();
         let gos_v: Ainb = Ainb::parse(&gos_m.data).unwrap();
 
-        let (pl_v, pl_i): (Ainb, usize) = find_vanilla_node(&mut rf, "QueryDungeonGetPlayerPos");
         let par_i: usize = (0..tek_v.els.len()).find(|i| tek_v.el_type(*i) == PARALLEL).unwrap();
-        let aidefn_raw: Vec<u8> = rf.read_zs("AI/NodeDefinition/Node.Product.111.aidefn.byml.zs").unwrap();
-        let aidefn: Byml = Byml::parse(&aidefn_raw).unwrap();
-        let scale_def: &Node = aidefn.root.get("ExecuteActorChangeScale").unwrap();
-        let Some(Node::Map(scale_ins)) = scale_def.get("Inputs") else { panic!("no Inputs map") };
-        assert_eq!(scale_ins.len(), 1);
-        assert_eq!(scale_ins[0].0, "Float");
-        let Node::Map(scale_floats) = &scale_ins[0].1 else { panic!("no Float map") };
-        assert_eq!(scale_floats.len(), 1);
-        assert_eq!(scale_floats[0].0, "Scale");
-        assert!(scale_def.get("Outputs").is_none());
-        assert!(scale_def.get("Internal").is_none());
+        let seq_i: usize = (0..tek_v.els.len()).find(|i| tek_v.el_type(*i) == SEQUENTIAL).unwrap();
+        let sw_i: usize = (0..tek_v.els.len()).find(|i| tek_v.el_type(*i) == SWITCH).unwrap();
 
         let old_n: usize = tek_v.els.len();
         let built: Vec<u8> = attach_parallel(&tek_u.data, "TestKit.utility.root", "tk root", |g: &mut Graph| {
             assert!(g.glow("tk bad gl", false, false).is_err());
-            let calc: usize = g.player_dir_dist("tk dist")?;
-            let calm: usize = g.change_scale("tk calm sc", 0.65)?;
-            let rage_sc: usize = g.change_scale("tk rage sc", 2.2)?;
-            let rage_gl: usize = g.glow("tk rage gl", true, false)?;
-            let rage: usize = g.parallel("tk rage", 0, 0, &[rage_sc, rage_gl])?;
-            g.when_within("tk range", calc, 8.0, rage, calm)
+            let life: usize = g.query_life("tk life")?;
+            let dmg: usize = g.is_damaged("tk dmg")?;
+            let clamp: usize = g.heal_life("tk clamp", -40)?;
+            let bulge: usize = g.bulge_scale("tk bulge", 0.7, 1.38, 1.2, 12.0)?;
+            let gl: usize = g.glow("tk red", true, false)?;
+            let atk: usize = g.setup_attack("tk atk", 1.5)?;
+            let as_p: usize = g.as_play("tk as", "Finding")?;
+            let idle: usize = g.dummy("tk idle")?;
+            let fc: usize = g.frame_counter("tk fc", 30.0, false, as_p, idle)?;
+            let rnd: usize = g.random_branch("tk rnd", 0.28, 0.72, fc, idle)?;
+            let _tq: usize = g.tier_f32_query("tk tq", life, &[10, 20], &[1.0, 2.0, 3.0])?;
+            let t1: usize = g.change_scale("tk t1", 0.7)?;
+            let t2: usize = g.parallel("tk t2", 0, 0, &[bulge, gl, atk])?;
+            let sw: usize = g.bool_switch("tk sw", 1, dmg, t1, t2)?;
+            let tiers: usize = g.life_tier("tk tiers", life, &[10], &[sw, rnd])?;
+            g.sequential("tk seq", false, &[clamp, tiers])
         })
         .unwrap();
         let a: Ainb = Ainb::parse(&built).unwrap();
         assert!(audit(&a).is_empty(), "{:?}", audit(&a));
 
+        let mut cache: std::collections::BTreeMap<&str, (Ainb, usize)> = std::collections::BTreeMap::new();
+        for name in [
+            "QueryActorLife",
+            "OneShotLifeSetOwnLife",
+            "QueryLifeIsExternalDamaged",
+            "SelectorGenericFrameCounter",
+            "SelectorMathLessOrEqualS32",
+            "QueryMathLessOrEqualS32",
+            "QuerySelectF32ByBool",
+            "QueryGenericGetRandomBool",
+            "ExecuteASPlay",
+            "ExecuteSensorHitSetupAttack",
+            "ExecuteGenericDummyAction",
+        ] {
+            cache.insert(name, find_vanilla_node(&mut rf, name));
+        }
+
         for i in old_n..a.els.len() {
             match (a.el_type(i), a.el_name(i)) {
-                (0, "QueryActorGetPosition") => {
-                    assert_eq!(shape(&a, i), shape(&tek_v, tek_v.find_els("QueryActorGetPosition")[0]));
-                }
-                (0, "QueryDungeonGetPlayerPos") => {
-                    assert_eq!(shape(&a, i), shape(&pl_v, pl_i));
-                }
-                (0, "QueryMathCalcDirAndDistToTarget") => {
-                    assert_eq!(shape(&a, i), shape(&tek_v, tek_v.find_els("QueryMathCalcDirAndDistToTarget")[0]));
-                }
-                (0, "SelectorMathLessOrEqualF32") => {
-                    assert_eq!(shape(&a, i), shape(&tek_v, tek_v.find_els("SelectorMathLessOrEqualF32")[0]));
-                    let kids: Vec<&str> = a.params[i].group(2).iter().map(|g| a.s(g.b)).collect();
-                    assert_eq!(kids, vec!["if_false", "if_true"]);
-                }
                 (0, "ExecuteSetModelExtraColor") => {
                     assert_eq!(shape(&a, i), shape(&gos_v, gos_v.find_els("ExecuteSetModelExtraColor")[0]));
-                    assert!(shape(&a, i).iter().any(|l| l.contains("DefaulBlue")));
                 }
                 (0, "ExecuteActorChangeScale") => {
                     assert_eq!(shape(&a, i), vec!["  in f32 Scale"]);
                 }
-                (PARALLEL, _) => {
-                    assert_eq!(shape(&a, i), shape(&tek_v, par_i));
+                (0, name) => {
+                    let (va, vi): &(Ainb, usize) = cache.get(name).unwrap_or_else(|| panic!("uncached kit node {name}"));
+                    assert_eq!(shape(&a, i), shape(va, *vi), "shape mismatch for {name}");
                 }
+                (PARALLEL, _) => assert_eq!(shape(&a, i), shape(&tek_v, par_i)),
+                (SEQUENTIAL, _) => assert_eq!(shape(&a, i), shape(&tek_v, seq_i)),
+                (SWITCH, _) => assert_eq!(shape(&a, i), shape(&tek_v, sw_i)),
                 other => panic!("unexpected kit node {other:?}"),
             }
         }

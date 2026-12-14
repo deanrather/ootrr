@@ -3188,8 +3188,8 @@
    "rise": 0.5
   },
   "scale": {
-   "min": 0.65,
-   "max": 2.2
+   "min": 0.7,
+   "max": 4.5
   },
   "needs": {
    "clear_radius": 1.4,
