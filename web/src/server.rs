@@ -98,7 +98,7 @@ pub fn start(o: &Opts) -> Res<Handle> {
     let l: TcpListener = bind(o)?;
     let port: u16 = l.local_addr()?.port();
     let tok: String = token::token();
-    let sh: Arc<Shared> = Arc::new(Shared::new(Guard { port, token: tok.clone(), lan: o.lan }, o.updates));
+    let sh: Arc<Shared> = Arc::new(Shared::new(Guard { port, token: tok.clone(), lan: o.lan }, o.updates).logging(crate::seed_log::default_dir()));
     let stop: Arc<AtomicBool> = Arc::new(AtomicBool::new(false));
     let flag: Arc<AtomicBool> = Arc::clone(&stop);
     let active: Arc<AtomicUsize> = Arc::new(AtomicUsize::new(0));

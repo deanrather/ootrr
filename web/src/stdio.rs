@@ -14,8 +14,8 @@ pub const PORT: u16 = 1;
 pub const HELLO: &str = "OOTRR stdio";
 pub const TOKEN_ENV: &str = "OOTRR_STDIO_TOKEN";
 
-pub fn serve_on<R: Read, W: Write>(inp: R, out: &mut W, tok: &str) -> Res<()> {
-    let sh: Shared = Shared::new(Guard { port: PORT, token: tok.to_string(), lan: false }, false);
+pub fn serve_on<R: Read, W: Write>(inp: R, out: &mut W, tok: &str, log: Option<std::path::PathBuf>) -> Res<()> {
+    let sh: Shared = Shared::new(Guard { port: PORT, token: tok.to_string(), lan: false }, false).logging(log);
     let mut r: BufReader<R> = BufReader::new(inp);
     out.write_all(format!("{HELLO} {tok}\r\n").as_bytes())?;
     out.flush()?;
@@ -39,7 +39,7 @@ pub fn token_of(given: Option<String>) -> String {
 pub fn serve() -> Res<()> {
     let inp: StdinLock<'static> = io::stdin().lock();
     let mut out: StdoutLock<'static> = io::stdout().lock();
-    serve_on(inp, &mut out, &token_of(env::var(TOKEN_ENV).ok()))
+    serve_on(inp, &mut out, &token_of(env::var(TOKEN_ENV).ok()), crate::seed_log::default_dir())
 }
 
 #[cfg(test)]
@@ -64,7 +64,7 @@ mod tests {
         ];
         for (input, want) in cases {
             let mut out: Vec<u8> = Vec::new();
-            serve_on(input.as_bytes(), &mut out, "t").unwrap();
+            serve_on(input.as_bytes(), &mut out, "t", None).unwrap();
             let text: String = String::from_utf8_lossy(&out).to_string();
             assert!(text.starts_with(&format!("{HELLO} t\r\n{want}")), "{text}");
         }
@@ -83,7 +83,7 @@ mod tests {
     #[test]
     fn empty_input_only_says_hello() {
         let mut out: Vec<u8> = Vec::new();
-        serve_on(&b""[..], &mut out, "t").unwrap();
+        serve_on(&b""[..], &mut out, "t", None).unwrap();
         assert_eq!(out, format!("{HELLO} t\r\n").into_bytes());
     }
 }

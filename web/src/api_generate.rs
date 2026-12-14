@@ -1,5 +1,7 @@
 use std::sync::Arc;
+use std::path::Path as P;
 use std::sync::OnceLock as Once;
+use std::time::SystemTime;
 
 use ootrr_core::json::Json;
 use ootrr_core::progression_places::page::{self as pg, PagePlaces as PP};
@@ -16,9 +18,10 @@ use crate::api_settings;
 use crate::body;
 use crate::error::{Fail, Hr};
 use crate::gen_live::{Gens, Slot};
+use crate::seed_log;
 use crate::token;
 
-fn slug(seed: &str) -> String {
+pub fn slug(seed: &str) -> String {
     let s: String = seed
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '-' })
@@ -28,7 +31,7 @@ fn slug(seed: &str) -> String {
     if t.is_empty() { "seed".to_string() } else { t.to_string() }
 }
 
-pub fn run_in(gens: &Gens, b: &Json) -> Hr<Json> {
+pub fn run_in(gens: &Gens, log: Option<&P>, b: &Json) -> Hr<Json> {
     let l: Loaded = api_settings::from_body(b)?;
     let seed: String = match body::opt_text(b, "seed")? {
         Some(s) if !s.trim().is_empty() => s.to_string(),
@@ -41,33 +44,60 @@ pub fn run_in(gens: &Gens, b: &Json) -> Hr<Json> {
         return Err(Fail::new(422, ootrr_core::race::NO_PLANDO));
     }
     let slot: Slot = gens.begin(body::opt_text(b, "ticket")?)?;
+    let run: Option<seed_log::Run> = match log {
+        Some(_) => Some(seed_log::Run {
+            at: SystemTime::now(),
+            seed: seed.clone(),
+            settings_string: l.settings.encode().unwrap_or_default(),
+            settings: l.settings.to_json(),
+            plando: Json::Arr(plando.iter().map(|x| Json::obj().with("location", x.location.as_str().into()).with("item", x.item.as_str().into())).collect()),
+            race,
+            spoiler: want_spoiler,
+        }),
+        None => None,
+    };
     let opts: GenOpts = GenOpts { spoiler: want_spoiler, plando, limit: Some(LIMIT), live: Some(Arc::clone(&slot.live)), extras: true, ..GenOpts::default() };
+    let out: Hr<(Json, Option<String>)> = made(&l, &seed, race, want_spoiler, &opts);
+    drop(slot);
+    if let (Some(d), Some(r)) = (log, &run) {
+        let kept: std::io::Result<String> = match &out {
+            Ok((j, sp)) => {
+                let s = |k: &str| j.get(k).and_then(|x| x.as_str()).unwrap_or("");
+                seed_log::keep(d, r, Ok(&seed_log::Made { seed_text: s("seed_text"), checksum: s("checksum"), generator: s("generator"), spoiler: sp.as_deref() }))
+            }
+            Err(e) => seed_log::keep(d, r, Err(e.msg.as_str())),
+        };
+        if let Err(e) = kept {
+            eprintln!("The seed log in {} could not be written: {e}", d.display());
+        }
+    }
+    out.map(|x| x.0)
+}
+
+fn made(l: &Loaded, seed: &str, race: bool, want_spoiler: bool, opts: &GenOpts) -> Hr<(Json, Option<String>)> {
     if race {
-        let r = ootrr_core::race::generate(&l.settings, &seed, &opts);
-        drop(slot);
-        let (g, rf) = r?;
+        let (g, rf) = ootrr_core::race::generate(&l.settings, seed, opts)?;
         let mut out: Json = api_seed::describe_race(&rf)?;
         out.put("warnings", Json::strs(l.warnings.iter().map(|x| x.as_str())));
         out.put("ok", true.into());
         out.put("report", g.report.replace(&g.seed_file.seed, &rf.seed).into());
         out.put("notes", Json::strs(notes(&g.seed_file.settings()?.settings).iter().map(|x| x.as_str())));
-        out.put("file_name", format!("ootrr-race-{}.ootrr", slug(&seed)).into());
+        out.put("file_name", format!("ootrr-race-{}.ootrr", slug(seed)).into());
         out.put("seed_text", rf.to_text().into());
         out.put("spoiler", spoiler(&g, false)?);
-        return Ok(out);
+        return Ok((out, None));
     }
-    let g: Generated = slice::generate_with(&l.settings, &seed, &opts)?;
-    drop(slot);
+    let g: Generated = slice::generate_with(&l.settings, seed, opts)?;
     let mut out: Json = api_seed::describe(&g.seed_file)?;
     let w: Json = Json::strs(l.warnings.iter().map(|x| x.as_str()));
     out.put("warnings", w);
     out.put("ok", true.into());
     out.put("report", g.report.as_str().into());
     out.put("notes", Json::strs(notes(&g.seed_file.settings()?.settings).iter().map(|x| x.as_str())));
-    out.put("file_name", format!("ootrr-{}.ootrr", slug(&seed)).into());
+    out.put("file_name", format!("ootrr-{}.ootrr", slug(seed)).into());
     out.put("seed_text", g.seed_file.to_text().into());
     out.put("spoiler", spoiler(&g, want_spoiler)?);
-    Ok(out)
+    Ok((out, if want_spoiler { g.spoiler } else { None }))
 }
 
 pub fn progress(gens: &Gens, ticket: Option<&str>) -> Hr<Json> {
@@ -169,7 +199,7 @@ mod tests {
     use ootrr_core::settings::seed::SeedFile;
 
     fn run(b: &Json) -> Hr<Json> {
-        run_in(&Gens::default(), b)
+        run_in(&Gens::default(), None, b)
     }
 
     fn j(t: &str) -> Json {
@@ -380,6 +410,41 @@ mod tests {
         assert_eq!(run(&j(&long)).unwrap_err().status, 422);
         assert_eq!(run(&j(r#"{"seed":"x","settings":{"bridge":"nope"}}"#)).unwrap_err().status, 422);
         assert_eq!(run(&j(r#"{"seed":5,"settings":{}}"#)).unwrap_err().status, 400);
+    }
+
+    #[test]
+    fn each_run_is_kept_in_the_seed_log_and_its_record_makes_the_same_seed_again() {
+        let d: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr-gen-log-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let g: Gens = Gens::default();
+        let a: Json = run_in(&g, Some(&d), &j(r#"{"settings":{"shuffle_mapcompass":"vanilla"}}"#)).unwrap();
+        let e: Vec<Json> = seed_log::list(&d);
+        assert_eq!(e.len(), 1);
+        let r: &Json = &e[0];
+        let s = |k: &str| r.get(k).and_then(|x| x.as_str()).unwrap().to_string();
+        assert_eq!(Some(s("seed").as_str()), a.get("seed").and_then(|x| x.as_str()));
+        assert_eq!(Some(s("checksum").as_str()), a.get("checksum").and_then(|x| x.as_str()));
+        assert_eq!(Some(s("settings_string").as_str()), a.get("settings_string").and_then(|x| x.as_str()));
+        assert_eq!(Some(std::fs::read_to_string(d.join(s("seed_file"))).unwrap().as_str()), a.get("seed_text").and_then(|x| x.as_str()));
+        assert!(std::fs::read_to_string(d.join(s("spoiler_file"))).unwrap().len() > 100);
+        let again: Json = run(&j(&format!(r#"{{"seed":{},"settings_string":"{}"}}"#, Json::Str(s("seed")), s("settings_string")))).unwrap();
+        assert_eq!(again.get("seed_text"), a.get("seed_text"));
+        let bad: &str = r#"{"seed":"p","settings":{"shuffle_chests":"all"},"plando":[{"location":"Nowhere Chest","item":"Boomerang"}]}"#;
+        let msg: String = run_in(&g, Some(&d), &j(bad)).unwrap_err().msg;
+        run_in(&g, Some(&d), &j(r#"{"seed":"race day","settings":{"shuffle_mapcompass":"vanilla"},"race":true}"#)).unwrap();
+        let e: Vec<Json> = seed_log::list(&d);
+        assert_eq!(e.len(), 3);
+        let race: &Json = &e[0];
+        assert_eq!(race.get("race").and_then(|x| x.as_bool()), Some(true));
+        assert_eq!(race.get("spoiler_file"), Some(&Json::Null));
+        let rt: String = std::fs::read_to_string(d.join(race.get("seed_file").and_then(|x| x.as_str()).unwrap())).unwrap();
+        assert!(ootrr_core::race::is_race_text(&rt) && !rt.contains("placements"));
+        let failed: &Json = &e[1];
+        assert_eq!(failed.get("ok").and_then(|x| x.as_bool()), Some(false));
+        assert_eq!(failed.get("error").and_then(|x| x.as_str()), Some(msg.as_str()));
+        assert_eq!(failed.get("plando").and_then(|x| x.as_arr()).map(|x| x.len()), Some(1));
+        assert!(failed.get("seed_file").is_none());
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

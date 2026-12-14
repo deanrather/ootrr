@@ -32,6 +32,7 @@ pub mod opener;
 pub mod req;
 pub mod resp;
 mod router;
+pub mod seed_log;
 pub mod server;
 mod state;
 pub mod stdio;

@@ -1,3 +1,4 @@
+use std::path::PathBuf as PB;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -18,6 +19,7 @@ pub struct Shared {
     pub cache: Cached,
     pub tracker: Arc<Tracker>,
     pub gens: Gens,
+    pub seed_log: Option<PB>,
 }
 
 impl Shared {
@@ -26,6 +28,11 @@ impl Shared {
     }
 
     pub fn with_tracker(guard: Guard, updates: bool, tracker: Arc<Tracker>) -> Shared {
-        Shared { guard, jobs: Jobs::new(), updates, cache: Mutex::new(None), tracker, gens: Gens::default() }
+        Shared { guard, jobs: Jobs::new(), updates, cache: Mutex::new(None), tracker, gens: Gens::default(), seed_log: None }
+    }
+
+    pub fn logging(mut self, d: Option<PB>) -> Shared {
+        self.seed_log = d;
+        self
     }
 }

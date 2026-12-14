@@ -68,7 +68,7 @@ fn api(sh: &Shared, r: &Req) -> Hr<Resp> {
         }
         "/api/generate" => {
             need(r, "POST")?;
-            api_generate::run_in(&sh.gens, &body::json(r)?)?
+            api_generate::run_in(&sh.gens, sh.seed_log.as_deref(), &body::json(r)?)?
         }
         "/api/generate/progress" => {
             need(r, "GET")?;
