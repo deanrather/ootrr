@@ -32,7 +32,9 @@
     placements: {
       reads: [
         { code: "RomFS" }, " (active ", { code: "--mod" }, "), ",
-        { code: "<longshot_mod>/data/{enemy_placements,goal-rules}.json" }
+        { code: "<longshot_mod>/data/{enemy_placements,goal-rules}.json" }, " · API: ",
+        { code: "GET /api/tables/summary" }, " (", { code: "placements_goal" }, ") · CLI: ",
+        { code: "python -I modkit/tools/data/check_enemy_data.py --goals" }
       ],
       writes: ["Read-only (edit spots in Map -> Enemies)"]
     },
@@ -79,6 +81,11 @@
     }
     const gb = byId("dt-goalbar");
     if (gb && hidden && gb.style) gb.style.display = "none";
+    const gp = byId("dt-goal-progress");
+    if (gp && hidden) {
+      gp.hidden = true;
+      if (gp.style) gp.style.display = "none";
+    }
   }
 
   const mk = (tag, props, ...kids) => {
@@ -211,12 +218,91 @@
   function passGoal(r) {
     if (D.goal === "all") return true;
     if (D.goal === "goal" || D.goal === "kills") return !!r.in_goal;
+    if (D.goal === "remaining") return !!r.in_goal && !r.can_be_swapped;
+    if (D.goal === "rl_untested") return !!r.in_goal && r.room_logic_status === "untested";
+    if (D.goal === "rl_blocked") return !!r.in_goal && r.room_logic_status === "blocked";
+    if (D.goal === "sg_auto") return !!r.in_goal && r.spot_geometry_status === "auto_captured";
+    if (D.goal === "sg_fix") return !!r.in_goal && r.spot_geometry_status === "needs_fix";
     if (D.goal === "out") return !r.in_goal;
     if (D.goal === "done") return r.status === "placed" || r.status === "swapped";
     if (D.goal === "fix") return r.status === "needs fixing";
     if (D.goal === "todo") return r.status === "in scope, not yet";
     if (D.goal === "custom") return !!r.custom;
     return true;
+  }
+
+  function roomLogicPill(st) {
+    if (st === "ok") return mk("span", { className: "dt-pill ok", textContent: "ok" });
+    if (st === "blocked") return mk("span", { className: "dt-pill bad", textContent: "blocked" });
+    if (st === "untested") return mk("span", { className: "dt-pill warn", textContent: "untested" });
+    return mk("span", { className: "dt-pill dim", textContent: st || "out_of_scope" });
+  }
+
+  function spotGeometryPill(st) {
+    if (st === "verified") return mk("span", { className: "dt-pill ok", textContent: "verified" });
+    if (st === "needs_fix") return mk("span", { className: "dt-pill bad", textContent: "needs_fix" });
+    return mk("span", { className: "dt-pill dim", textContent: st || "auto_captured" });
+  }
+
+  function placementGoalStats(base) {
+    const pg = D.data && D.data.placements_goal;
+    if (pg && typeof pg.goal_total === "number") return pg;
+    const inGoal = (base || []).filter(r => r.in_goal);
+    const goalTotal = inGoal.length;
+    const canSwap = inGoal.filter(r => r.can_be_swapped || r.room_logic_status === "ok" || r.status === "swapped").length;
+    const rlOk = inGoal.filter(r => r.room_logic_status === "ok" || r.can_be_swapped).length;
+    const rlUntested = inGoal.filter(r => r.room_logic_status === "untested").length;
+    const rlBlocked = inGoal.filter(r => r.room_logic_status === "blocked").length;
+    const sgVerified = inGoal.filter(r => r.spot_geometry_status === "verified").length;
+    const sgAuto = inGoal.filter(r => !r.spot_geometry_status || r.spot_geometry_status === "auto_captured").length;
+    const sgFix = inGoal.filter(r => r.spot_geometry_status === "needs_fix").length;
+    const both = inGoal.filter(r => (r.room_logic_status === "ok" || r.can_be_swapped) && r.spot_geometry_status === "verified").length;
+    const pct = goalTotal > 0 ? Math.round((canSwap * 1000) / goalTotal) / 10 : 0;
+    return {
+      goal_total: goalTotal,
+      can_be_swapped: canSwap,
+      remaining: goalTotal - canSwap,
+      pct,
+      room_logic: { ok: rlOk, untested: rlUntested, blocked: rlBlocked },
+      spot_geometry: { verified: sgVerified, auto_captured: sgAuto, needs_fix: sgFix },
+      both_ok_and_verified: both
+    };
+  }
+
+  function renderGoalProgress(base) {
+    const box = byId("dt-goal-progress");
+    if (!box) return;
+    if (D.sub !== "placements") {
+      box.hidden = true;
+      if (box.style) box.style.display = "none";
+      box.replaceChildren();
+      return;
+    }
+    const g = placementGoalStats(base);
+    const total = Number(g.goal_total || 0);
+    const done = Number(g.can_be_swapped || 0);
+    const pct = total > 0 ? Number(g.pct !== undefined ? g.pct : Math.round((done * 1000) / total) / 10) : 0;
+    const pctStr = pct.toFixed(1) + "%";
+    const rl = g.room_logic || { ok: 0, untested: 0, blocked: 0 };
+    const sg = g.spot_geometry || { verified: 0, auto_captured: 0, needs_fix: 0 };
+    const both = Number(g.both_ok_and_verified || 0);
+    const fill = mk("div", { className: "dt-gp-fill" });
+    if (fill.style) fill.style.width = Math.max(0, Math.min(100, pct)) + "%";
+    box.hidden = false;
+    if (box.style) box.style.display = "flex";
+    box.replaceChildren(
+      mk("span", { className: "dt-gp-title", textContent: "Swappable Placements Goal: " + done + " / " + total + " (" + pctStr + ")" }),
+      mk("div", { className: "dt-gp-track" }, fill),
+      mk("div", { className: "dt-gp-meta" },
+        mk("span", { className: "dt-gp-stat", textContent: "Room Logic: " + rl.ok + "/" + total + " (untested " + rl.untested + ", blocked " + rl.blocked + ")" }),
+        mk("span", { className: "dt-gp-stat", textContent: "Spot Geometry: " + sg.verified + "/" + total + " (auto " + sg.auto_captured + ", needs_fix " + sg.needs_fix + ")" }),
+        mk("span", { className: "dt-gp-stat", textContent: "Both: " + both + "/" + total })
+      ),
+      mk("span", { className: "dt-gp-cli" },
+        "CLI: ", mk("code", { textContent: "check_enemy_data.py --goals" }),
+        " · API: ", mk("code", { textContent: "/api/tables/summary" })
+      )
+    );
   }
 
   function passGateScope(r) {
@@ -332,14 +418,15 @@
     }
     if (D.sub === "placements") {
       const base = D.data.placements || [];
-      let rows = base.filter(r => passGoal(r) && (!mp || r.map === mp) && (!q || (r.kind + " " + r.map + " " + r.hash + " " + r.scope + " " + r.status + " " + r.reason + " " + (r.groups || []).join(" ")).toLowerCase().includes(q)));
+      let rows = base.filter(r => passGoal(r) && (!mp || r.map === mp) && (!q || (r.kind + " " + r.map + " " + r.hash + " " + r.scope + " " + r.status + " " + (r.room_logic_status || "") + " " + (r.spot_geometry_status || "") + " " + r.reason + " " + (r.groups || []).join(" ")).toLowerCase().includes(q)));
       return {
         base,
         cols: [
           { k: "kind", l: "Enemy Kind" },
           { k: "map", l: "Map" },
           { k: "in_goal", l: "Goal", fmt: r => goalPill(r.in_goal) },
-          { k: "status", l: "Status", fmt: r => statusPill(r.status) },
+          { k: "room_logic_status", l: "Room Logic", fmt: r => roomLogicPill(r.room_logic_status) },
+          { k: "spot_geometry_status", l: "Spot Geometry", fmt: r => spotGeometryPill(r.spot_geometry_status) },
           { k: "scope", l: "Scope", fmt: r => mk("span", { className: "dt-pill dim", textContent: r.scope || "enemy" }) },
           { k: "pos", l: "Position", fmt: r => (r.pos || []).map(v => Number(v).toFixed(1)).join(", ") },
           { k: "reason", l: "Note" },
@@ -516,26 +603,34 @@
       );
       return;
     }
-    const cGoal = base.filter(r => r.in_goal).length;
-    const cDone = base.filter(r => r.status === "placed" || r.status === "swapped").length;
-    const cFix = base.filter(r => r.status === "needs fixing").length;
-    const cTodo = base.filter(r => r.status === "in scope, not yet").length;
+    const inGoalRows = base.filter(r => r.in_goal);
+    const cGoal = inGoalRows.length;
+    const cRem = inGoalRows.filter(r => !r.can_be_swapped).length;
+    const cRlUntested = inGoalRows.filter(r => r.room_logic_status === "untested").length;
+    const cRlBlocked = inGoalRows.filter(r => r.room_logic_status === "blocked").length;
+    const cSgAuto = inGoalRows.filter(r => r.spot_geometry_status === "auto_captured").length;
+    const cSgFix = inGoalRows.filter(r => r.spot_geometry_status === "needs_fix").length;
     const cOut = base.length - cGoal;
-    const chips = [
-      ["all", "All (" + base.length + ")"],
-      ["goal", "In Goal (" + cGoal + ")"],
-      ["done", "Swapped (" + cDone + ")"],
-      ["fix", "Needs Fixing (" + cFix + ")"],
-      ["todo", "Not Yet (" + cTodo + ")"],
-      ["out", "Out of Scope (" + cOut + ")"]
-    ];
+    const chipBtn = ([k, label]) => {
+      const b = mk("button", { className: "dt-chip" + (D.goal === k ? " on" : ""), textContent: label });
+      b.addEventListener("click", () => { D.goal = k; render(); syncHash(true); });
+      return b;
+    };
     box.replaceChildren(
       mk("span", { className: "dt-lbl", textContent: "Goal" }),
-      ...chips.map(([k, label]) => {
-        const b = mk("button", { className: "dt-chip" + (D.goal === k ? " on" : ""), textContent: label });
-        b.addEventListener("click", () => { D.goal = k; render(); syncHash(true); });
-        return b;
-      })
+      chipBtn(["goal", "In Goal (" + cGoal + ")"]),
+      chipBtn(["remaining", "Remaining (" + cRem + ")"]),
+      mk("span", { className: "dt-sep" }),
+      mk("span", { className: "dt-lbl", textContent: "Room Logic" }),
+      chipBtn(["rl_untested", "Untested (" + cRlUntested + ")"]),
+      chipBtn(["rl_blocked", "Blocked (" + cRlBlocked + ")"]),
+      mk("span", { className: "dt-sep" }),
+      mk("span", { className: "dt-lbl", textContent: "Spot Geometry" }),
+      chipBtn(["sg_auto", "Auto (" + cSgAuto + ")"]),
+      chipBtn(["sg_fix", "Needs Fix (" + cSgFix + ")"]),
+      mk("span", { className: "dt-sep" }),
+      chipBtn(["out", "Out of Scope (" + cOut + ")"]),
+      chipBtn(["all", "All (" + base.length + ")"])
     );
   }
 
@@ -567,6 +662,7 @@
     }
     if (!D.data) return;
     const spec = tableSpec();
+    renderGoalProgress(spec.base);
     renderGoalStrip(spec.base);
     let rows = spec.rows.slice();
     if (D.sort) {
@@ -607,6 +703,8 @@
       if (D.gateScope && D.gateScope !== "all") p.set("scope", D.gateScope);
     } else if (D.sub === "groups") {
       if (D.groupScope && D.groupScope !== "all") p.set("scope", D.groupScope);
+    } else if (D.sub === "placements") {
+      if (D.goal && D.goal !== "goal") p.set("goal", D.goal);
     } else if (D.goal && D.goal !== "all") {
       p.set("goal", D.goal);
     }
@@ -626,7 +724,7 @@
       }
     }
     D.sub = VALID_SUBS.has(rawSub) ? rawSub : "kinds";
-    D.goal = p.get("goal") || "all";
+    D.goal = p.get("goal") || (D.sub === "placements" ? "goal" : "all");
     D.pool = p.get("pool") || "all";
     D.status = p.get("status") || "all";
     D.gateScope = p.get("scope") || p.get("goal") || "all";
@@ -662,7 +760,7 @@
       if (b.dataset.sub === DIFF_SUB) b.hidden = false;
       b.addEventListener("click", async () => {
         D.sub = b.dataset.sub;
-        D.goal = "all";
+        D.goal = D.sub === "placements" ? "goal" : "all";
         D.pool = "all";
         D.status = "all";
         D.gateScope = "all";
@@ -679,7 +777,7 @@
     if (q) q.addEventListener("input", () => { D.q = q.value; render(); syncHash(false); });
     if (mp) mp.addEventListener("change", () => { D.map = mp.value; render(); syncHash(false); });
     if (clr) clr.addEventListener("click", () => {
-      D.q = ""; D.map = ""; D.goal = "all"; D.pool = "all"; D.status = "all"; D.gateScope = "all"; D.groupScope = "all"; D.kills = false;
+      D.q = ""; D.map = ""; D.goal = D.sub === "placements" ? "goal" : "all"; D.pool = "all"; D.status = "all"; D.gateScope = "all"; D.groupScope = "all"; D.kills = false;
       if (q) q.value = "";
       if (mp) mp.value = "";
       render();
@@ -732,7 +830,7 @@
       const nextSub = sub ? (VALID_SUBS.has(normSub) ? normSub : "kinds") : D.sub;
       if (nextSub !== D.sub) {
         D.sub = nextSub;
-        D.goal = "all";
+        D.goal = D.sub === "placements" ? "goal" : "all";
         D.pool = "all";
         D.status = "all";
         D.gateScope = "all";
