@@ -9,6 +9,7 @@ const D1: usize = 0x138;
 const D2: usize = 0x158;
 const D3: usize = 0x178;
 const MAT: usize = 0x228;
+const ANIM: usize = 0x238;
 const V300: usize = 0x300;
 const PANE_SZ: usize = 0x44;
 const TB_SZ: usize = 0xa8;
@@ -16,6 +17,26 @@ const PIC_SZ: usize = 0x88;
 const VIS_MIN: usize = 0x68;
 const MAT_MIN: usize = 0xa0;
 const NONE_IDX: u16 = 0xffff;
+const TARGET_MARK: u8 = 0x7f;
+const PANE_TARGET: u8 = 0x60;
+pub const VIS_TARGET: u8 = 0x02;
+
+#[derive(Clone, Copy, Debug)]
+pub struct NullPaneSpec<'a> {
+    pub template: &'a str,
+    pub name: &'a str,
+    pub hash: u64,
+    pub parent: u32,
+    pub ancestors: &'a [usize],
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct VisAnimSpec<'a> {
+    pub template: &'a str,
+    pub name: &'a str,
+    pub hash: u64,
+    pub pane_idx: usize,
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct TextBoxSpec<'a> {
@@ -274,8 +295,12 @@ impl<'a> Plan<'a> {
     }
 
     fn add_str(&mut self, s: &str) -> u64 {
+        self.add_raw(s.as_bytes())
+    }
+
+    fn add_raw(&mut self, b: &[u8]) -> u64 {
         let at: usize = self.d.len() + self.extra.len() + self.strings.len();
-        self.strings.extend_from_slice(s.as_bytes());
+        self.strings.extend_from_slice(b);
         self.strings.push(0);
         at as u64
     }
@@ -645,6 +670,173 @@ pub fn set_picture_uv_u1(raw: &mut [u8], name: &str, expected: f32, next: f32) -
     Ok(())
 }
 
+pub fn append_null_pane(raw: &[u8], cfg: &NullPaneSpec) -> Res<Vec<u8>> {
+    let mut p: Plan = Plan::new(raw)?;
+    let d0: Dict = read_dict(raw, D0)?;
+    let c0: usize = d0.cnt();
+    check_absent(raw, &d0, cfg.name)?;
+    let p_idx: usize = need(raw, &d0, cfg.template, "pane")?;
+    let old: usize = d0.obj(p_idx)?;
+    if rd_u16(raw, old + 0x3c)? != NONE_IDX || rd_u16(raw, old + 0x3e)? != NONE_IDX || rd_u16(raw, old + 0x40)? != NONE_IDX {
+        return Err(E::Msg(format!("flare buil: template {} is not a null pane", cfg.template)));
+    }
+
+    let pane_at: usize = p.alloc(PANE_SZ);
+    let n0: NewDict = alloc_dict(&mut p, c0 + 1);
+    let delta: usize = p.delta();
+    let name_off: u64 = p.add_str(cfg.name);
+    let mut head: Vec<u8> = p.head(delta)?;
+
+    let mut pane: Vec<u8> = clone_obj(&head, old, PANE_SZ, pane_at)?;
+    wr_f32(&mut pane, 0x10, 1.0)?;
+    wr_f32(&mut pane, 0x14, 1.0)?;
+    wr_f32(&mut pane, 0x18, 0.0)?;
+    wr_f32(&mut pane, 0x1c, 0.0)?;
+    wr_f32(&mut pane, 0x20, 0.0)?;
+    wr_u32(&mut pane, 0x28, cfg.parent)?;
+    wr_u32(&mut pane, 0x34, to32(c0 + 1)?)?;
+    p.put(pane_at, &pane)?;
+
+    fill_dict(&mut p, &mut head, D0, &d0, &n0, delta, name_off, pane_at, cfg.hash)?;
+    grow_ancestors(&mut head, &d0, cfg.ancestors, c0)?;
+
+    let out: Vec<u8> = p.finish(head, delta)?;
+    verify_buil(&out)?;
+    check_last(&out, &[D0], cfg.name)?;
+    Ok(out)
+}
+
+pub fn pane_anim_target(idx: usize, kind: u8) -> Res<[u8; 4]> {
+    if idx >= 0x200 {
+        return Err(E::Format("flare buil: pane index too large for an animation target"));
+    }
+    let lo: u8 = u8::try_from(((idx & 0xf) << 3) | 7).map_err(|_| E::Format("flare buil: bad target low byte"))?;
+    let hi: u8 = u8::try_from(usize::from(PANE_TARGET) | (idx >> 4)).map_err(|_| E::Format("flare buil: bad target high byte"))?;
+    Ok([TARGET_MARK, lo, hi, kind])
+}
+
+pub fn pane_of_target(t: &[u8]) -> Option<(usize, u8)> {
+    match t {
+        [m, lo, hi, kind] if *m == TARGET_MARK && lo & 0x87 == 7 && hi & 0xe0 == PANE_TARGET => Some(((usize::from(*lo >> 3) & 0xf) | (usize::from(hi & 0x1f) << 4), *kind)),
+        _ => None,
+    }
+}
+
+fn anim_header(d: &[u8], da: &Dict, i: usize) -> Res<usize> {
+    rd_addr(d, da.obj(i)?)
+}
+
+fn anim_target_ptrs(d: &[u8], hdr: usize) -> Res<Vec<usize>> {
+    let arr: usize = rd_addr(d, hdr + 0x08)?;
+    let cnt: usize = rd_u32(d, hdr + 0x10)? as usize;
+    (0..cnt).map(|k| rd_addr(d, arr + k * 8)).collect()
+}
+
+fn cbytes(d: &[u8], off: usize) -> Res<&[u8]> {
+    let tail: &[u8] = d.get(off..).ok_or_else(cut)?;
+    let z: usize = tail.iter().position(|c| *c == 0).ok_or(E::Format("flare buil: unterminated string"))?;
+    Ok(&tail[..z])
+}
+
+pub fn anim_names(d: &[u8]) -> Res<Vec<String>> {
+    let da: Dict = read_dict(d, ANIM)?;
+    da.names
+        .iter()
+        .map(|p| -> Res<String> {
+            let at: usize = usize::try_from(*p).map_err(|_| cut())?;
+            Ok(cstr(d, at)?.to_string())
+        })
+        .collect()
+}
+
+pub fn anim_targets(d: &[u8], name: &str) -> Res<Vec<Vec<u8>>> {
+    let da: Dict = read_dict(d, ANIM)?;
+    let i: usize = need(d, &da, name, "animation")?;
+    let hdr: usize = anim_header(d, &da, i)?;
+    anim_target_ptrs(d, hdr)?.into_iter().map(|t| Ok(cbytes(d, rd_addr(d, t)?)?.to_vec())).collect()
+}
+
+pub fn visibility_keys(d: &[u8], name: &str) -> Res<Vec<(f32, f32)>> {
+    let da: Dict = read_dict(d, ANIM)?;
+    let i: usize = need(d, &da, name, "animation")?;
+    let hdr: usize = anim_header(d, &da, i)?;
+    if rd_u32(d, hdr + 0x20)? != 1 {
+        return Err(E::Msg(format!("flare buil: animation {name} has more than one curve")));
+    }
+    let curve: usize = rd_addr(d, rd_addr(d, hdr + 0x18)?)?;
+    let keys: usize = rd_addr(d, curve)?;
+    let vals: usize = rd_addr(d, curve + 8)?;
+    let k_ptr: usize = rd_addr(d, keys + 0x08)?;
+    let k_cnt: usize = rd_u32(d, keys + 0x10)? as usize;
+    let v_ptr: usize = rd_addr(d, vals + 0x08)?;
+    let v_cnt: usize = rd_u32(d, vals + 0x10)? as usize;
+    if v_cnt != k_cnt * 2 {
+        return Err(E::Msg(format!("flare buil: animation {name} is not a (value, slope) curve")));
+    }
+    (0..k_cnt).map(|k| Ok((rd_f32(d, k_ptr + k * 4)?, rd_f32(d, v_ptr + k * 8)?))).collect()
+}
+
+pub fn append_visibility_anim(raw: &[u8], cfg: &VisAnimSpec) -> Res<Vec<u8>> {
+    let mut p: Plan = Plan::new(raw)?;
+    let da: Dict = read_dict(raw, ANIM)?;
+    let d0: Dict = read_dict(raw, D0)?;
+    let ca: usize = da.cnt();
+    if cfg.pane_idx >= d0.cnt() {
+        return Err(E::Format("flare buil: animation target pane out of range"));
+    }
+    if find_in(raw, &da, cfg.name)?.is_some() {
+        return Err(E::Msg(format!("flare buil: animation {} already exists", cfg.name)));
+    }
+    let t_idx: usize = need(raw, &da, cfg.template, "animation")?;
+    if t_idx + 1 >= ca {
+        return Err(E::Format("flare buil: template animation must not be the last one"));
+    }
+    let old: usize = da.obj(t_idx)?;
+    let sz: usize = obj_size(&da, t_idx, 0)?;
+    let hdr: usize = anim_header(raw, &da, t_idx)?;
+    let tgts: Vec<usize> = anim_target_ptrs(raw, hdr)?;
+    let tgt: usize = match tgts.as_slice() {
+        [one] => *one,
+        _ => return Err(E::Format("flare buil: template animation must have one target")),
+    };
+    let t_name: usize = rd_addr(raw, tgt)?;
+    match pane_of_target(cbytes(raw, t_name)?) {
+        Some((_, VIS_TARGET)) => {}
+        _ => return Err(E::Format("flare buil: template animation does not drive pane visibility")),
+    }
+    if hdr < old || hdr + 0x30 > old + sz || tgt < old || tgt + 8 > old + sz {
+        return Err(E::Format("flare buil: template animation reaches outside its object"));
+    }
+    let keys: Vec<(f32, f32)> = visibility_keys(raw, cfg.template)?;
+    let first: f32 = keys.first().map(|k| k.1).ok_or(E::Format("flare buil: template animation has no keys"))?;
+    let last: f32 = keys.last().map(|k| k.1).ok_or(E::Format("flare buil: template animation has no keys"))?;
+    if first != 0.0 || last != 1.0 {
+        return Err(E::Format("flare buil: template animation is not hidden-then-shown"));
+    }
+    let target: [u8; 4] = pane_anim_target(cfg.pane_idx, VIS_TARGET)?;
+
+    let obj_at: usize = p.alloc(sz);
+    let na: NewDict = alloc_dict(&mut p, ca + 1);
+    let delta: usize = p.delta();
+    let name_off: u64 = p.add_str(cfg.name);
+    let tgt_off: u64 = p.add_raw(&target);
+    let mut head: Vec<u8> = p.head(delta)?;
+
+    let mut obj: Vec<u8> = clone_obj(&head, old, sz, obj_at)?;
+    wr_u64(&mut obj, hdr - old, name_off)?;
+    wr_u64(&mut obj, tgt - old, tgt_off)?;
+    p.put(obj_at, &obj)?;
+    fill_dict(&mut p, &mut head, ANIM, &da, &na, delta, name_off, obj_at, cfg.hash)?;
+
+    let out: Vec<u8> = p.finish(head, delta)?;
+    verify_buil(&out)?;
+    check_last(&out, &[ANIM], cfg.name)?;
+    if anim_targets(&out, cfg.name)? != vec![target.to_vec()] {
+        return Err(E::Format("flare buil: new animation target mismatch"));
+    }
+    Ok(out)
+}
+
 fn check_last(d: &[u8], dicts: &[usize], name: &str) -> Res<()> {
     for off in dicts {
         let dict: Dict = read_dict(d, *off)?;
@@ -669,7 +861,7 @@ pub fn verify_buil(d: &[u8]) -> Res<()> {
     }
     let in_def = |v: usize| -> bool { (DEF_OFF..h.sp_off).contains(&v) };
     let in_sp = |v: u64| -> bool { v >= h.sp_off as u64 && v < d.len() as u64 };
-    for off in [D0, D1, D2, D3] {
+    for off in [D0, D1, D2, D3, ANIM] {
         let dict: Dict = read_dict(d, off)?;
         if dict.cnt() == 0 {
             continue;
@@ -690,7 +882,11 @@ pub fn verify_buil(d: &[u8]) -> Res<()> {
     let c0: usize = rd_u32(d, D0 + 24)? as usize;
     let c1: usize = rd_u32(d, D1 + 24)? as usize;
     let v_ptr: usize = rd_addr(d, V300)?;
-    if !in_def(v_ptr) || rd_u32(d, V300 + 8)? as usize != c1 || rd_u32(d, V300 + 12)? != 4 {
+    if c1 > 0 {
+        if !in_def(v_ptr) || rd_u32(d, V300 + 8)? as usize != c1 || rd_u32(d, V300 + 12)? != 4 {
+            return Err(E::Format("heat buil: 0x300 array mismatch"));
+        }
+    } else if v_ptr != 0 || rd_u32(d, V300 + 8)? != 0 {
         return Err(E::Format("heat buil: 0x300 array mismatch"));
     }
     let m_cnt: usize = rd_u32(d, MAT + 8)? as usize;
@@ -919,9 +1115,98 @@ mod tests {
         let Some(mut rf) = romfs() else { return };
         let raw: Vec<u8> = rf.read_zs(BLARC).unwrap();
         let es: Vec<Entry> = sarc::parse(&raw).unwrap();
-        for name in ["PlayerStatus_00.buil", "MenuOverlay_00.buil", "GameOver_00.buil", "StaffRollEnd_00.buil", "PaItemBtn_00.buil"] {
-            verify_buil(by_name(&es, name)).unwrap_or_else(|e| panic!("{name}: {e}"));
+        for e in es.iter().filter(|e| e.name.ends_with(".buil")) {
+            verify_buil(&e.data).unwrap_or_else(|err| panic!("{}: {err}", e.name));
         }
+    }
+
+    #[test]
+    fn real_romfs_every_vanilla_pane_animation_target_decodes_to_a_real_pane() {
+        let Some(mut rf) = romfs() else { return };
+        let raw: Vec<u8> = rf.read_zs(BLARC).unwrap();
+        let es: Vec<Entry> = sarc::parse(&raw).unwrap();
+        let mut seen: usize = 0;
+        for e in es.iter().filter(|e| e.name.ends_with(".buil")) {
+            let n: usize = pane_names(&e.data).unwrap().len();
+            for a in anim_names(&e.data).unwrap() {
+                for t in anim_targets(&e.data, &a).unwrap() {
+                    if let Some((idx, kind)) = pane_of_target(&t) {
+                        assert!(idx < n, "{} {a}: target {t:02x?} -> pane {idx} of {n}", e.name);
+                        assert_eq!(pane_anim_target(idx, kind).unwrap().to_vec(), t);
+                        seen += 1;
+                    }
+                }
+            }
+        }
+        assert!(seen > 100, "{seen}");
+        let ps: &[u8] = by_name(&es, "PlayerStatus_00.buil");
+        let at = |name: &str| -> Vec<(usize, u8)> { anim_targets(ps, name).unwrap().iter().map(|t| pane_of_target(t).unwrap()).collect() };
+        assert_eq!(at("IsItemVisible"), vec![(11, VIS_TARGET)]);
+        assert_eq!(at("IsOpenShortCut"), vec![(12, VIS_TARGET)]);
+        assert_eq!(at("IsSubItemVisible"), vec![(19, VIS_TARGET)]);
+        assert_eq!(at("IsMpGauge"), vec![(7, 1), (8, VIS_TARGET)]);
+        assert_eq!(at("SubItemChangeRight"), vec![(31, 4), (32, 1)]);
+        assert_eq!(pane_names(ps).unwrap()[19], "N_SubItemBaseFishing_00");
+        let sl: &[u8] = by_name(&es, "SystemLoadList_00.buil");
+        assert_eq!(anim_targets(sl, "IsTitleMenu").unwrap(), vec![vec![0x7f, 0x0f, 0x60, 0x02]]);
+        for i in [0usize, 7, 15, 16, 33, 255, 511] {
+            assert_eq!(pane_of_target(&pane_anim_target(i, VIS_TARGET).unwrap()), Some((i, VIS_TARGET)));
+        }
+        assert!(pane_anim_target(512, VIS_TARGET).is_err());
+    }
+
+    #[test]
+    fn real_romfs_visibility_curves_show_on_the_last_frame_for_the_item_anims_only() {
+        let Some(mut rf) = romfs() else { return };
+        let raw: Vec<u8> = rf.read_zs(BLARC).unwrap();
+        let es: Vec<Entry> = sarc::parse(&raw).unwrap();
+        let ps: &[u8] = by_name(&es, "PlayerStatus_00.buil");
+        for name in ["IsItemVisible", "IsSubItemVisible", "IsOpenShortCut"] {
+            assert_eq!(visibility_keys(ps, name).unwrap(), vec![(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)], "{name}");
+        }
+        let sl: &[u8] = by_name(&es, "SystemLoadList_00.buil");
+        assert_eq!(visibility_keys(sl, "IsTitleMenu").unwrap(), vec![(0.0, 1.0), (1.0, 1.0), (1.0, 0.0)]);
+    }
+
+    #[test]
+    fn real_romfs_null_pane_and_visibility_anim_append_cleanly() {
+        let Some(mut rf) = romfs() else { return };
+        let raw: Vec<u8> = rf.read_zs(BLARC).unwrap();
+        let es: Vec<Entry> = sarc::parse(&raw).unwrap();
+        let src: &[u8] = by_name(&es, "PlayerStatus_00.buil");
+        let n: usize = pane_names(src).unwrap().len();
+        let anims_before: Vec<String> = anim_names(src).unwrap();
+        let targets_before: Vec<Vec<Vec<u8>>> = anims_before.iter().map(|a| anim_targets(src, a).unwrap()).collect();
+        let np: NullPaneSpec = NullPaneSpec { template: "N_All_00", name: "N_InOut_00", hash: 0x9794f522c0e1971b, parent: 2, ancestors: &[0, 2] };
+        let grouped: Vec<u8> = append_null_pane(src, &np).unwrap();
+        let pv: PaneView = pane_view(&grouped, "N_InOut_00").unwrap();
+        assert_eq!(pv.idx, n);
+        assert_eq!(pv.parent, 2);
+        assert_eq!(pv.pos, (0.0, 0.0));
+        assert_eq!(pv.scale, (1.0, 1.0));
+        assert_eq!(pv.end as usize, n + 1);
+        assert_eq!(pv.vis, NONE_IDX);
+        assert_eq!(pane_view(&grouped, "RootPane").unwrap().end as usize, n + 1);
+        assert_eq!(pane_view(&grouped, "N_All_00").unwrap().end as usize, n + 1);
+        assert!(append_null_pane(&grouped, &np).is_err());
+        assert!(append_null_pane(src, &NullPaneSpec { template: "T_ShortCut_00", ..np }).is_err());
+
+        let va: VisAnimSpec = VisAnimSpec { template: "IsSubItemVisible", name: "IsTitleMenu", hash: 0x5beed1ac1a2d0c54, pane_idx: n };
+        let out: Vec<u8> = append_visibility_anim(&grouped, &va).unwrap();
+        let anims_after: Vec<String> = anim_names(&out).unwrap();
+        assert_eq!(anims_after.len(), anims_before.len() + 1);
+        assert_eq!(anims_after.last().map(String::as_str), Some("IsTitleMenu"));
+        for (a, t) in anims_before.iter().zip(&targets_before) {
+            assert_eq!(&anim_targets(&out, a).unwrap(), t, "{a}");
+        }
+        assert_eq!(anim_targets(&out, "IsTitleMenu").unwrap(), vec![pane_anim_target(n, VIS_TARGET).unwrap().to_vec()]);
+        assert_eq!(visibility_keys(&out, "IsTitleMenu").unwrap(), visibility_keys(src, "IsSubItemVisible").unwrap());
+        assert_eq!(pane_names(&out).unwrap(), pane_names(&grouped).unwrap());
+        assert!(append_visibility_anim(&out, &va).is_err());
+        assert!(append_visibility_anim(&grouped, &VisAnimSpec { template: "IsMpGauge", ..va }).is_err());
+        assert!(append_visibility_anim(&grouped, &VisAnimSpec { pane_idx: n + 1, ..va }).is_err());
+        let sl: &[u8] = by_name(&es, "SystemLoadList_00.buil");
+        assert!(append_visibility_anim(sl, &VisAnimSpec { template: "IsTitleMenu", name: "IsSubItemVisible", hash: 0x409f0af3a1f113cc, pane_idx: 1 }).is_err());
     }
 
     #[test]

@@ -1,6 +1,6 @@
 use crate::ainb::build::Spec;
-use crate::ainb::graft::{SEQUENTIAL, SIMULTANEOUS};
-use crate::ainb::{audit, Ainb, Plug};
+use crate::ainb::graft::{root as graft_root, set_root, SEQUENTIAL, SIMULTANEOUS};
+use crate::ainb::{audit, Ainb, Input, Plug};
 use crate::bfevfl::flow::NONE;
 use crate::bfevfl::{Actor, Bf, Case, Cont, Event, Flow, Kind, Val};
 use crate::difficulty::flows::{
@@ -8,6 +8,7 @@ use crate::difficulty::flows::{
     SYSTEM,
 };
 use crate::error::{Error as E, Res};
+use crate::flare::hud::{HUD_HIDDEN_FRAME, HUD_SHOWN_FRAME, HUD_TOGGLE_ANIM};
 use crate::flare::state::{GAME_OVER_COUNT, PLAY_FRAMES, PLAY_HOURS, PLAY_MIN_ONES, PLAY_MIN_TENS, SAVED_COUNTERS};
 use crate::romfs::Romfs;
 use crate::staging::Out;
@@ -33,14 +34,29 @@ const ADD_ONESHOT_NODE: &str = "SeqOneShotAddNonStructGameDataInt";
 const ADD_EXEC_NODE: &str = "SeqExecuteAddNonStructGameDataInt";
 const CMP_NODE: &str = "SeqSelectorMathCompareInt";
 const UNLOAD_NODE: &str = "SeqExecuteCloseAndUnloadScreen";
-const UNLOAD_ONESHOT_NODE: &str = "SeqOneShotUnloadScreen";
 const LOAD_NODE: &str = "SeqOneShotLoadScreen";
+const VISIBLE_NODE: &str = "SeqOneShotSetScreenVisible";
+const UNLOAD_ONESHOT_NODE: &str = "SeqOneShotUnloadScreen";
+const LOAD_OPEN_NODE: &str = "SeqExecuteLoadAndOpenScreen";
+const STOP_ANIM_NODE: &str = "SeqOneShotRequestStopAnimationScreen";
+const GET_BOOL_NODE: &str = "SeqQueryGetGameDataBool";
+const GET_STRUCT_NODE: &str = "SeqQueryGetNonStructGameDataStruct";
 const HUD_SCREEN: &str = "PlayerStatus_00";
 const PAUSE_SCREEN: &str = "MenuOverlay_00";
+const OPTION_DATA: &str = "OptionData";
+const SUBTITLES: &str = "VoiceSubtitle";
 const FULL_NAME: &str = "GameDataFullName";
+const BOOL_SELECTOR: u16 = 7;
 const S32: usize = 0;
 const BOOL: usize = 1;
+const F32: usize = 2;
 const STR: usize = 3;
+const PTR: usize = 5;
+
+pub const PLUS_MENU_AINB: &str = "Sequence/PlusMenu.module.ainb";
+pub const MINUS_MENU_AINB: &str = "Sequence/MinusMenu.module.ainb";
+pub const UI_FOR_MENU_AINB: &str = "Sequence/OpenCloseUnuseUIForMenu.module.ainb";
+pub const UI_FOR_EVENT_AINB: &str = "Sequence/OpenCloseUnuseUIForEvent.module.ainb";
 
 fn flow_mut<'a>(b: &'a mut Bf, name: &str) -> Res<&'a mut Flow> {
     b.flows.iter_mut().find(|f| f.name == name).ok_or_else(|| E::Msg(format!("heat gameover: missing flow {name}")))
@@ -363,21 +379,19 @@ pub fn add_retry_count(a: &mut Ainb) -> Res<usize> {
         pre.push(s1);
         post.push(s2);
     }
-    for (tag, screen) in [("hud", HUD_SCREEN), ("pause", PAUSE_SCREEN)] {
-        let nm: Vec<u8> = a.pool.add(screen).to_le_bytes().to_vec();
-        let unload: usize = a.add_node(
-            &Spec::node(UNLOAD_NODE, &format!("ootrr-flare#retry-{tag}-unload"))
-                .constant(BOOL, "IsDirect", 1u32.to_le_bytes().to_vec())
-                .constant(STR, "ScreenName", nm.clone()),
-        )?;
-        let load: usize = a.add_node(
-            &Spec::node(LOAD_NODE, &format!("ootrr-flare#retry-{tag}-load"))
-                .prop(BOOL, "ExecuteEveryFrame", vec![0; 4])
-                .constant(STR, "ScreenName", nm),
-        )?;
-        post.push(unload);
-        post.push(load);
-    }
+    let hud_nm: Vec<u8> = a.pool.add(HUD_SCREEN).to_le_bytes().to_vec();
+    let unload: usize = a.add_node(
+        &Spec::node(UNLOAD_NODE, "ootrr-flare#retry-hud-unload")
+            .constant(BOOL, "IsDirect", 1u32.to_le_bytes().to_vec())
+            .constant(STR, "ScreenName", hud_nm.clone()),
+    )?;
+    let load: usize = a.add_node(
+        &Spec::node(LOAD_NODE, "ootrr-flare#retry-hud-load")
+            .prop(BOOL, "ExecuteEveryFrame", vec![0; 4])
+            .constant(STR, "ScreenName", hud_nm),
+    )?;
+    post.push(unload);
+    post.push(load);
     let b: u32 = match a.params[seq].group(2).last().map(|g| g.b) {
         Some(b) => b,
         None => a.pool.add(""),
@@ -437,19 +451,8 @@ pub fn patch_main_update_ainb(raw: &[u8]) -> Res<Vec<u8>> {
     let inc_mo: usize = add_inc_oneshot(&mut a, PLAY_MIN_ONES, 1, "ootrr-flare#inc-mo")?;
     let step_mo: usize = add_cmp_int(&mut a, PLAY_MIN_ONES, 9, inc_mo, roll_mo, "mo")?;
 
-    let pause_nm: Vec<u8> = a.pool.add(PAUSE_SCREEN).to_le_bytes().to_vec();
-    let unload_pause: usize = a.add_node(
-        &Spec::node(UNLOAD_ONESHOT_NODE, "ootrr-flare#min-pause-unload")
-            .prop(BOOL, "ExecuteEveryFrame", vec![0; 4])
-            .constant(STR, "ScreenName", pause_nm.clone()),
-    )?;
-    let load_pause: usize = a.add_node(
-        &Spec::node(LOAD_NODE, "ootrr-flare#min-pause-load")
-            .prop(BOOL, "ExecuteEveryFrame", vec![0; 4])
-            .constant(STR, "ScreenName", pause_nm),
-    )?;
     let zero_f: usize = add_set_int_const(&mut a, PLAY_FRAMES, 0, "ootrr-flare#zero-f")?;
-    let roll_f: usize = add_sequential(&mut a, "ootrr-flare#roll-f", true, &[zero_f, step_mo, unload_pause, load_pause])?;
+    let roll_f: usize = add_sequential(&mut a, "ootrr-flare#roll-f", true, &[zero_f, step_mo])?;
     let f_nm: Vec<u8> = a.pool.add(PLAY_FRAMES).to_le_bytes().to_vec();
     let inc_f: usize = a.add_node(
         &Spec::node(ADD_EXEC_NODE, "ootrr-flare#inc-f")
@@ -464,12 +467,151 @@ pub fn patch_main_update_ainb(raw: &[u8]) -> Res<Vec<u8>> {
     check_and_write(&a, "main_update")
 }
 
+fn in_bool_const(a: &Ainb, i: usize, name: &str) -> Option<bool> {
+    let x: Input = a.input(BOOL, a.find_in(i, BOOL, name)?)?;
+    if x.src >= 0 {
+        return None;
+    }
+    Some(x.val.first().is_some_and(|b| *b != 0))
+}
+
+fn shown_screen_parent(a: &Ainb, screen: &str) -> Res<usize> {
+    let mut hits: Vec<usize> = Vec::new();
+    for i in a.find_els(VISIBLE_NODE) {
+        if a.in_str(i, "ScreenName") != Some(screen) || in_bool_const(a, i, "IsVisible") != Some(true) {
+            continue;
+        }
+        let (p, _): (usize, usize) = a.parent_of(i)?;
+        if a.el_type(p) == SIMULTANEOUS {
+            hits.push(p);
+        }
+    }
+    match hits.as_slice() {
+        [one] => Ok(*one),
+        [] => Err(E::Msg(format!("flare ui: no Simultaneous node shows {screen}"))),
+        _ => Err(E::Msg(format!("flare ui: more than one Simultaneous node shows {screen}"))),
+    }
+}
+
+fn append_kid(a: &mut Ainb, parent: usize, kid: usize) -> Res<()> {
+    let b: u32 = match a.params[parent].group(2).last().map(|g| g.b) {
+        Some(b) => b,
+        None => a.pool.add(""),
+    };
+    let at: usize = a.params[parent].group(2).len();
+    a.params[parent].add_plug(2, at, Plug { a: kid as u32, b, extra: Vec::new() })
+}
+
+fn str_val(a: &mut Ainb, s: &str) -> Vec<u8> {
+    a.pool.add(s).to_le_bytes().to_vec()
+}
+
+fn redirect_children(a: &mut Ainb, from: usize, to: usize) -> usize {
+    let mut n: usize = 0;
+    for i in 0..a.params.len() {
+        if i == to {
+            continue;
+        }
+        let b: usize = a.params[i].pl[2][1] as usize;
+        let c: usize = a.params[i].pl[2][0] as usize;
+        for g in a.params[i].plugs.iter_mut().skip(b).take(c) {
+            if g.a as usize == from {
+                g.a = to as u32;
+                n += 1;
+            }
+        }
+    }
+    n
+}
+
+pub fn patch_menu_refresh_ainb(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    if a.find_els(LOAD_OPEN_NODE).into_iter().any(|i| a.in_str(i, "ScreenName") == Some(PAUSE_SCREEN)) {
+        return Err(E::Format("flare menu refresh: the graph already reloads the pause overlay"));
+    }
+    let parent: usize = shown_screen_parent(&a, PAUSE_SCREEN)?;
+    let unload_nm: Vec<u8> = str_val(&mut a, PAUSE_SCREEN);
+    let unload: usize = a.add_node(
+        &Spec::node(UNLOAD_ONESHOT_NODE, "ootrr-flare#pause-unload")
+            .prop(BOOL, "ExecuteEveryFrame", vec![0; 4])
+            .constant(STR, "ScreenName", unload_nm),
+    )?;
+    let load_nm: Vec<u8> = str_val(&mut a, PAUSE_SCREEN);
+    let load_open: usize = a.add_node(&Spec::node(LOAD_OPEN_NODE, "ootrr-flare#pause-load-open").constant(STR, "ScreenName", load_nm))?;
+    let seq: usize = add_sequential(&mut a, "ootrr-flare#pause-refresh", true, &[unload, load_open, parent])?;
+    let mut moved: usize = redirect_children(&mut a, parent, seq);
+    if moved == 0 && graft_root(&a) == Some(parent) {
+        set_root(&mut a, seq)?;
+        moved += 1;
+    }
+    if moved == 0 {
+        return Err(E::Format("flare menu refresh: nothing pointed at the pause overlay node"));
+    }
+    check_and_write(&a, "menu refresh")
+}
+
+fn subtitle_query(a: &Ainb) -> Res<usize> {
+    let hits: Vec<usize> = a
+        .find_els(GET_BOOL_NODE)
+        .into_iter()
+        .filter(|&i| a.in_str(i, "GameDataName") == Some(SUBTITLES))
+        .filter(|&i| {
+            let src: Option<i16> = a.find_in(i, PTR, "ParentStruct").and_then(|g| a.input(PTR, g)).map(|x| x.src);
+            src.and_then(|s| usize::try_from(s).ok()).is_some_and(|s| s < a.els.len() && a.el_name(s) == GET_STRUCT_NODE && a.in_str(s, FULL_NAME) == Some(OPTION_DATA))
+        })
+        .collect();
+    match hits.as_slice() {
+        [one] => Ok(*one),
+        [] => Err(E::Format("flare hud toggle: no OptionData.VoiceSubtitle query in the graph")),
+        _ => Err(E::Format("flare hud toggle: more than one OptionData.VoiceSubtitle query in the graph")),
+    }
+}
+
+fn add_stop(a: &mut Ainb, frame: f32, seed: &str) -> Res<usize> {
+    let anim: Vec<u8> = str_val(a, HUD_TOGGLE_ANIM.0);
+    let screen: Vec<u8> = str_val(a, HUD_SCREEN);
+    a.add_node(
+        &Spec::node(STOP_ANIM_NODE, seed)
+            .prop(BOOL, "ExecuteEveryFrame", vec![0; 4])
+            .constant(F32, "Frame", frame.to_le_bytes().to_vec())
+            .constant(STR, "AnimationName", anim)
+            .constant(STR, "ScreenName", screen),
+    )
+}
+
+pub fn patch_hud_toggle_ainb(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    if a.find_els(STOP_ANIM_NODE).into_iter().any(|i| a.in_str(i, "ScreenName") == Some(HUD_SCREEN) && a.in_str(i, "AnimationName") == Some(HUD_TOGGLE_ANIM.0)) {
+        return Err(E::Format("flare hud toggle: the graph already toggles the HUD icons"));
+    }
+    let parent: usize = shown_screen_parent(&a, HUD_SCREEN)?;
+    let query: usize = subtitle_query(&a)?;
+    let show: usize = add_stop(&mut a, HUD_SHOWN_FRAME, "ootrr-flare#hud-icons-show")?;
+    let hide: usize = add_stop(&mut a, HUD_HIDDEN_FRAME, "ootrr-flare#hud-icons-hide")?;
+    let mut sel: Spec = Spec::composite(BOOL_SELECTOR, "ootrr-flare#hud-icons-toggle")
+        .prop(S32, "CalculateTiming", vec![0; 4])
+        .prop(BOOL, "ChildFrameSync", vec![0; 4])
+        .prop(BOOL, "InputValue", vec![0; 4])
+        .prop(BOOL, "IsNoSelectWhenChildBusy", vec![0; 4])
+        .linked(BOOL, "Input", query, 0)
+        .kid(show, "True")
+        .kid(hide, "False");
+    sel.link_extra = 8;
+    let node: usize = a.add_node(&sel)?;
+    append_kid(&mut a, parent, node)?;
+    check_and_write(&a, "hud toggle")
+}
+
 pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &P) -> Res<()> {
     crate::story_skip::stage_late(rf, late, work, OVER_FLOW, patch_game_over_flow)?;
     crate::story_skip::stage_late(rf, late, work, BOOT_FLOW, patch_boot_flow)?;
     let have = |p: &str| -> Option<Vec<u8>> { std::fs::read(p.split('/').fold(work.to_path_buf(), |a, s| a.join(s))).ok() };
     late.push(crate::qol::edit_plain(rf, &have, RETRY_AINB, patch_retry_ainb)?);
     late.push(crate::qol::edit_plain(rf, &have, MAIN_UPDATE_AINB, patch_main_update_ainb)?);
+    late.push(crate::qol::edit_plain(rf, &have, PLUS_MENU_AINB, patch_menu_refresh_ainb)?);
+    late.push(crate::qol::edit_plain(rf, &have, MINUS_MENU_AINB, patch_menu_refresh_ainb)?);
+    late.push(crate::qol::edit_plain(rf, &have, UI_FOR_MENU_AINB, patch_hud_toggle_ainb)?);
+    late.push(crate::qol::edit_plain(rf, &have, UI_FOR_EVENT_AINB, patch_hud_toggle_ainb)?);
     Ok(())
 }
 
@@ -561,9 +703,11 @@ mod tests {
         let back: Ainb = Ainb::parse(&out).unwrap();
         assert!(audit(&back).is_empty(), "{:?}", audit(&back));
         assert_eq!(back.write().unwrap(), out);
-        assert_eq!(back.els.len(), before.els.len() + SAVED_COUNTERS.len() * 4 + 4);
+        assert_eq!(back.els.len(), before.els.len() + SAVED_COUNTERS.len() * 4 + 2);
         let kids: Vec<u32> = back.params[seq].group(2).iter().map(|g| g.a).collect();
-        assert_eq!(kids.len(), kids_before.len() + SAVED_COUNTERS.len() * 2 + 4);
+        assert_eq!(kids.len(), kids_before.len() + SAVED_COUNTERS.len() * 2 + 2);
+        let screens: Vec<&str> = (before.els.len()..back.els.len()).filter_map(|i| back.in_str(i, "ScreenName")).collect();
+        assert_eq!(screens, vec![HUD_SCREEN, HUD_SCREEN]);
         assert_eq!(&kids[SAVED_COUNTERS.len()..SAVED_COUNTERS.len() + kids_before.len()], kids_before.as_slice());
         assert!(patch_retry_ainb(&out).is_err());
     }
@@ -577,6 +721,88 @@ mod tests {
         assert!(audit(&back).is_empty(), "{MAIN_UPDATE_AINB}: {:?}", audit(&back));
         assert_eq!(back.write().unwrap(), out, "{MAIN_UPDATE_AINB}");
         assert!(patch_main_update_ainb(&out).is_err(), "{MAIN_UPDATE_AINB} patched twice");
+        let before_n: usize = Ainb::parse(&raw).unwrap().els.len();
+        assert!((before_n..back.els.len()).all(|i| back.in_str(i, "ScreenName").is_none()), "MainUpdate must not touch screens");
+    }
+
+    fn f32_in(a: &Ainb, i: usize, name: &str) -> f32 {
+        let x: Input = a.input(F32, a.find_in(i, F32, name).unwrap()).unwrap();
+        f32::from_le_bytes([x.val[0], x.val[1], x.val[2], x.val[3]])
+    }
+
+    fn kids_of(a: &Ainb, i: usize) -> Vec<(usize, String)> {
+        a.params[i].group(2).iter().map(|g| (g.a as usize, a.s(g.b).to_string())).collect()
+    }
+
+    #[test]
+    fn real_romfs_plus_and_minus_menus_refresh_playtime_and_deaths_when_the_overlay_shows() {
+        let Some(rf) = romfs() else { return };
+        for (path, want_parent) in [(PLUS_MENU_AINB, 130usize), (MINUS_MENU_AINB, 5usize)] {
+            let raw: Vec<u8> = rf.read(path).unwrap();
+            let before: Ainb = Ainb::parse(&raw).unwrap();
+            let parent: usize = shown_screen_parent(&before, PAUSE_SCREEN).unwrap();
+            assert_eq!(parent, want_parent, "{path}");
+            let kids_before: Vec<(usize, String)> = kids_of(&before, parent);
+            let out: Vec<u8> = patch_menu_refresh_ainb(&raw).unwrap();
+            let back: Ainb = Ainb::parse(&out).unwrap();
+            assert!(audit(&back).is_empty(), "{path}: {:?}", audit(&back));
+            assert_eq!(back.write().unwrap(), out);
+            assert_eq!(back.els.len(), before.els.len() + 3, "{path}");
+            let seq: usize = back.els.len() - 1;
+            assert_eq!(back.el_type(seq), SEQUENTIAL, "{path}");
+            let steps: Vec<(usize, String)> = kids_of(&back, seq);
+            assert_eq!(steps.len(), 3, "{path}");
+            assert_eq!(back.el_name(steps[0].0), UNLOAD_ONESHOT_NODE, "{path}");
+            assert_eq!(back.el_name(steps[1].0), LOAD_OPEN_NODE, "{path}");
+            assert_eq!(steps[2].0, parent, "{path}");
+            for (node, _) in &steps[..2] {
+                assert_eq!(back.in_str(*node, "ScreenName"), Some(PAUSE_SCREEN), "{path}");
+            }
+            assert_eq!(kids_of(&back, parent), kids_before, "{path}");
+            let owners: Vec<usize> = (0..back.els.len()).filter(|i| kids_of(&back, *i).iter().any(|k| k.0 == parent)).collect();
+            assert_eq!(owners, vec![seq], "{path}");
+            assert!(patch_menu_refresh_ainb(&out).is_err(), "{path} patched twice");
+        }
+    }
+
+    #[test]
+    fn real_romfs_hud_icons_follow_the_subtitle_option_when_the_hud_shows() {
+        let Some(rf) = romfs() else { return };
+        let vanilla_sel: Ainb = Ainb::parse(&rf.read(UI_FOR_MENU_AINB).unwrap()).unwrap();
+        let like: usize = 61;
+        assert_eq!(vanilla_sel.el_type(like), BOOL_SELECTOR);
+        for (path, want_parent, want_query) in [(UI_FOR_MENU_AINB, 43usize, 73usize), (UI_FOR_EVENT_AINB, 54usize, 92usize)] {
+            let raw: Vec<u8> = rf.read(path).unwrap();
+            let before: Ainb = Ainb::parse(&raw).unwrap();
+            assert_eq!(shown_screen_parent(&before, HUD_SCREEN).unwrap(), want_parent, "{path}");
+            assert_eq!(subtitle_query(&before).unwrap(), want_query, "{path}");
+            let kids_before: Vec<(usize, String)> = kids_of(&before, want_parent);
+            let out: Vec<u8> = patch_hud_toggle_ainb(&raw).unwrap();
+            let back: Ainb = Ainb::parse(&out).unwrap();
+            assert!(audit(&back).is_empty(), "{path}: {:?}", audit(&back));
+            assert_eq!(back.write().unwrap(), out);
+            assert_eq!(back.els.len(), before.els.len() + 3, "{path}");
+            let kids: Vec<(usize, String)> = kids_of(&back, want_parent);
+            assert_eq!(&kids[..kids_before.len()], kids_before.as_slice(), "{path}");
+            let sel: usize = kids.last().unwrap().0;
+            assert_eq!(kids.len(), kids_before.len() + 1);
+            assert_eq!(back.el_type(sel), BOOL_SELECTOR);
+            assert_eq!(shape(&back, sel), shape(&vanilla_sel, like), "{path}");
+            assert_eq!(back.params[sel].pl, vanilla_sel.params[like].pl, "{path}");
+            let link: &Plug = &back.params[sel].group(0)[0];
+            assert_eq!((link.a as usize, back.s(link.b), link.extra.len()), (want_query, "Input", 8));
+            let x: Input = back.input(BOOL, back.find_in(sel, BOOL, "Input").unwrap()).unwrap();
+            assert_eq!((x.src as usize, x.plug), (want_query, 0));
+            let branch: Vec<(usize, String)> = kids_of(&back, sel);
+            assert_eq!(branch.iter().map(|k| k.1.as_str()).collect::<Vec<&str>>(), vec!["True", "False"]);
+            for ((node, _), frame) in branch.iter().zip([HUD_SHOWN_FRAME, HUD_HIDDEN_FRAME]) {
+                assert_eq!(back.el_name(*node), STOP_ANIM_NODE);
+                assert_eq!(back.in_str(*node, "ScreenName"), Some(HUD_SCREEN));
+                assert_eq!(back.in_str(*node, "AnimationName"), Some(HUD_TOGGLE_ANIM.0));
+                assert_eq!(f32_in(&back, *node, "Frame"), frame);
+            }
+            assert!(patch_hud_toggle_ainb(&out).is_err(), "{path} patched twice");
+        }
     }
 
     fn shape(a: &Ainb, i: usize) -> Vec<String> {
@@ -602,15 +828,17 @@ mod tests {
     #[test]
     fn real_romfs_added_node_has_the_shape_of_the_games_own() {
         let Some(rf) = romfs() else { return };
-        let checked: [&str; 8] = [
+        let checked: [&str; 10] = [
             GET_NODE,
             SET_NODE,
             ADD_ONESHOT_NODE,
             ADD_EXEC_NODE,
             CMP_NODE,
             UNLOAD_NODE,
-            UNLOAD_ONESHOT_NODE,
             LOAD_NODE,
+            UNLOAD_ONESHOT_NODE,
+            LOAD_OPEN_NODE,
+            STOP_ANIM_NODE,
         ];
         let mut by_name: std::collections::HashMap<&str, Vec<Vec<String>>> = std::collections::HashMap::new();
         for f in rf.list("Sequence").unwrap() {
@@ -624,9 +852,14 @@ mod tests {
                 }
             }
         }
+        let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
         for (path, f) in [
             (RETRY_AINB, patch_retry_ainb as fn(&[u8]) -> Res<Vec<u8>>),
             (MAIN_UPDATE_AINB, patch_main_update_ainb as fn(&[u8]) -> Res<Vec<u8>>),
+            (PLUS_MENU_AINB, patch_menu_refresh_ainb as fn(&[u8]) -> Res<Vec<u8>>),
+            (MINUS_MENU_AINB, patch_menu_refresh_ainb as fn(&[u8]) -> Res<Vec<u8>>),
+            (UI_FOR_MENU_AINB, patch_hud_toggle_ainb as fn(&[u8]) -> Res<Vec<u8>>),
+            (UI_FOR_EVENT_AINB, patch_hud_toggle_ainb as fn(&[u8]) -> Res<Vec<u8>>),
         ] {
             let raw: Vec<u8> = rf.read(path).unwrap();
             let before_n: usize = Ainb::parse(&raw).unwrap().els.len();
@@ -636,13 +869,13 @@ mod tests {
                 if !checked.contains(&name) {
                     continue;
                 }
-                let Some(want) = by_name.get(name) else {
-                    continue;
-                };
+                let want: &Vec<Vec<String>> = by_name.get(name).unwrap_or_else(|| panic!("{name}: no vanilla node to compare"));
+                seen.insert(checked.iter().copied().find(|c| *c == name).unwrap());
                 let have: Vec<String> = shape(&back, idx);
                 assert!(want.iter().any(|w| *w == have), "{path} {name}: {have:?} matches none of {want:?}");
             }
         }
+        assert!(seen.contains(UNLOAD_ONESHOT_NODE) && seen.contains(LOAD_OPEN_NODE) && seen.contains(STOP_ANIM_NODE), "{seen:?}");
     }
 
     #[test]

@@ -8,7 +8,7 @@ use ootrr_game::tex::image::Img;
 use ootrr_game::tex::{bntx, swizzle};
 
 use crate::error::{Error as E, Res};
-use crate::flare::buil::{self, PictureSpec as Pic, TextBoxSpec as Tbs};
+use crate::flare::buil::{self, NullPaneSpec as Nps, PictureSpec as Pic, TextBoxSpec as Tbs, VisAnimSpec as Vas};
 use crate::romfs::Romfs;
 use crate::sarc::{self, Entry};
 use crate::staging::Out;
@@ -29,6 +29,11 @@ pub const NAME_PANE: (&str, u64) = ("T_Name_00", 0x8832325e367d40f0);
 pub const TIME_PANE: (&str, u64) = ("T_Time_00", 0x0022f8494175e976);
 pub const ICON_PANE: (&str, u64) = ("P_Icon_01", 0x196ea1ef5d79f285);
 pub const NUMBER_PANES: [(&str, u64); 3] = [NUM_PANE, TOTAL_PANE, NAME_PANE];
+pub const HUD_GROUP_PANE: (&str, u64) = ("N_InOut_00", 0x9794f522c0e1971b);
+pub const HUD_TOGGLE_ANIM: (&str, u64) = ("IsTitleMenu", 0x5beed1ac1a2d0c54);
+pub const HUD_TOGGLE_TEMPLATE: &str = "IsSubItemVisible";
+pub const HUD_SHOWN_FRAME: f32 = 1.0;
+pub const HUD_HIDDEN_FRAME: f32 = 0.0;
 
 const EXPECTED_BUIL_COPIES: usize = 4;
 const SLOT_UV_U1: f32 = 2.0 / 3.0;
@@ -38,23 +43,25 @@ const BUIL_U32_EDITS: [(usize, u32, u32); 2] = [
     (0xf44, 6, 0),
 ];
 
-struct Nums {
-    template: &'static str,
+#[derive(Clone, Copy)]
+struct Nums<'a> {
+    template: &'a str,
     parent: u32,
-    ancestors: &'static [usize],
+    ancestors: &'a [usize],
     wh: (f32, f32),
     font_size: (f32, f32),
     scale: Option<(f32, f32)>,
     pos: [(f32, f32); 3],
-    panes: [(&'static str, u64); 3],
+    panes: [(&'a str, u64); 3],
     time_pos: Option<(f32, f32)>,
     alpha: Option<u32>,
 }
 
-struct Icon {
-    template: &'static str,
+#[derive(Clone, Copy)]
+struct Icon<'a> {
+    template: &'a str,
     parent: u32,
-    ancestors: &'static [usize],
+    ancestors: &'a [usize],
 }
 
 const NUM_FONT: &str = "Number";
@@ -66,6 +73,15 @@ const ICON_WH: (f32, f32) = (162.0, 323.0);
 const ICON_UV_SCALE: (f32, f32) = (1.0 / 3.0, 1.0);
 const ICON_UV_OFFSET: (f32, f32) = (2.0 / 3.0, 0.0);
 const ICON_COLOR_MODE: u32 = 0x001c4bb1;
+
+const PLAYER_STATUS_ALL: u32 = 2;
+const PLAYER_STATUS_GROUP: Nps = Nps {
+    template: "N_All_00",
+    name: HUD_GROUP_PANE.0,
+    hash: HUD_GROUP_PANE.1,
+    parent: PLAYER_STATUS_ALL,
+    ancestors: &[0, 2],
+};
 
 const PLAYER_STATUS_ICON: Icon = Icon { template: "P_SubItemBg_00", parent: 2, ancestors: &[0, 2] };
 
@@ -89,9 +105,9 @@ const MENU_OVERLAY_NUMS: Nums = Nums {
     wh: (96.0, 64.0),
     font_size: (56.0, 56.0),
     scale: None,
-    pos: [(1376.0, 852.0), (1586.0, 852.0), (1796.0, 852.0)],
+    pos: [(1430.0, 612.0), (1640.0, 612.0), (1850.0, 612.0)],
     panes: NUMBER_PANES,
-    time_pos: Some((1586.0, 798.0)),
+    time_pos: Some((1600.0, 540.0)),
     alpha: None,
 };
 
@@ -136,10 +152,10 @@ const PLAY_ROW_2_Y: usize = 126;
 const PLAY_ROW_3_Y: usize = 190;
 const BADGE_X: usize = 264;
 
-const PAUSE_BOX_X: usize = 2112;
-const PAUSE_BOX_Y: usize = 124;
-const PAUSE_BOX_W: usize = 420;
-const PAUSE_BOX_H: usize = 56;
+const PAUSE_BOX_X: usize = 2148;
+const PAUSE_BOX_Y: usize = 288;
+const PAUSE_BOX_W: usize = 320;
+const PAUSE_BOX_H: usize = 48;
 const PAUSE_ICON_SIZE: usize = 40;
 const PAUSE_ICON_X: [usize; 3] = [0, 140, 280];
 
@@ -241,8 +257,16 @@ fn add_icon(raw: &[u8], i: &Icon) -> Res<Vec<u8>> {
 }
 
 pub fn patch_player_status_buil(raw: &[u8]) -> Res<Vec<u8>> {
-    let with_icon: Vec<u8> = add_icon(raw, &PLAYER_STATUS_ICON)?;
-    add_numbers(&with_icon, &PLAYER_STATUS_NUMS)
+    let group: usize = buil::pane_names(raw)?.len();
+    let grouped: Vec<u8> = buil::append_null_pane(raw, &PLAYER_STATUS_GROUP)?;
+    let parent: u32 = u32::try_from(group).map_err(|_| E::Format("flare hud: group pane index overflow"))?;
+    let ancestors: [usize; 3] = [0, PLAYER_STATUS_ALL as usize, group];
+    let icon: Icon = Icon { parent, ancestors: &ancestors, ..PLAYER_STATUS_ICON };
+    let nums: Nums = Nums { parent, ancestors: &ancestors, ..PLAYER_STATUS_NUMS };
+    let with_icon: Vec<u8> = add_icon(&grouped, &icon)?;
+    let with_nums: Vec<u8> = add_numbers(&with_icon, &nums)?;
+    let anim: Vas = Vas { template: HUD_TOGGLE_TEMPLATE, name: HUD_TOGGLE_ANIM.0, hash: HUD_TOGGLE_ANIM.1, pane_idx: group };
+    buil::append_visibility_anim(&with_nums, &anim)
 }
 
 pub fn patch_menu_overlay_buil(raw: &[u8]) -> Res<Vec<u8>> {
@@ -641,6 +665,60 @@ mod tests {
         Some(p)
     }
 
+    fn px_of(v: (f32, f32)) -> (f32, f32) {
+        ((v.0 + 1920.0) / 1.5, (1080.0 - v.1) / 1.5)
+    }
+
+    fn virt_of(px: (usize, usize)) -> (f32, f32) {
+        (px.0 as f32 * 1.5 - 1920.0, 1080.0 - px.1 as f32 * 1.5)
+    }
+
+    fn rect_alpha(im: &Img, center: (f32, f32), wh: (f32, f32)) -> usize {
+        let (cx, cy): (f32, f32) = px_of(center);
+        let (hw, hh): (f32, f32) = (wh.0 / 3.0, wh.1 / 3.0);
+        let x0: usize = (cx - hw).max(0.0) as usize;
+        let x1: usize = ((cx + hw).ceil() as usize).min(im.w);
+        let y0: usize = (cy - hh).max(0.0) as usize;
+        let y1: usize = ((cy + hh).ceil() as usize).min(im.h);
+        if x0 >= x1 || y0 >= y1 {
+            return 0;
+        }
+        count_alpha_rect(im, x0, x1, y0, y1)
+    }
+
+    #[test]
+    fn real_romfs_pause_icons_and_numbers_sit_below_the_header_art_under_the_rupees() {
+        let Some(p) = romfs_path() else { return };
+        let mut rf: Romfs = Romfs::open(&p).unwrap();
+        let raw: Vec<u8> = rf.read_zs(BNTX_PATH).unwrap();
+        let ts: Vec<bntx::Tex> = bntx::parse(&raw).unwrap();
+        let t: &bntx::Tex = bntx::find(&ts, PAUSE_TEX_NAME).unwrap();
+        assert_eq!((t.w, t.h), (2560, 439));
+        let (van, _): (Img, usize) = bntx::decode(&raw, t).unwrap();
+        assert!(count_alpha_rect(&van, PAUSE_BOX_X, PAUSE_BOX_X + PAUSE_BOX_W, 0, PAUSE_BOX_Y) > 0);
+        assert_eq!(count_alpha_rect(&van, PAUSE_BOX_X, PAUSE_BOX_X + PAUSE_BOX_W, PAUSE_BOX_Y, PAUSE_BOX_Y + PAUSE_BOX_H), 0);
+        assert_eq!(PAUSE_BOX_X % 4 + PAUSE_BOX_Y % 4 + PAUSE_BOX_W % 4 + PAUSE_BOX_H % 4, 0);
+
+        let n: &Nums = &MENU_OVERLAY_NUMS;
+        let rupee_bottom: f32 = 986.0 - 60.0;
+        let icon_cy: usize = PAUSE_BOX_Y + PAUSE_BOX_H / 2;
+        for (x, pos) in PAUSE_ICON_X.into_iter().zip(n.pos) {
+            assert_eq!(rect_alpha(&van, pos, n.wh), 0, "number at {pos:?} overlaps the header art");
+            let (icon_cx, icon_cy_v): (f32, f32) = virt_of((PAUSE_BOX_X + x + PAUSE_ICON_SIZE / 2, icon_cy));
+            assert_eq!(icon_cy_v, pos.1, "icon and number rows differ");
+            let icon_right: f32 = icon_cx + PAUSE_ICON_SIZE as f32 * 0.75;
+            assert!(icon_right <= pos.0 - n.wh.0 / 2.0, "number at {pos:?} covers its icon");
+            assert!(pos.1 + n.wh.1 / 2.0 < rupee_bottom, "number at {pos:?} is not under the rupees");
+            assert!(pos.0 + n.wh.0 / 2.0 <= 1920.0, "number at {pos:?} leaves the screen");
+        }
+        let time: (f32, f32) = n.time_pos.unwrap();
+        assert_eq!(rect_alpha(&van, time, TIME_WH), 0);
+        assert!(time.1 + TIME_WH.1 / 2.0 <= n.pos[0].1 - n.wh.1 / 2.0, "playtime overlaps the icon row");
+        let row_left: f32 = virt_of((PAUSE_BOX_X, 0)).0;
+        let row_right: f32 = n.pos[2].0 + n.wh.0 / 2.0;
+        assert!((time.0 - (row_left + row_right) / 2.0).abs() < 2.0, "playtime is not centred under the row");
+    }
+
     #[test]
     fn icons_and_canvas_layout_keep_transparent_backdrop_and_draw_only_icons() {
         assert_eq!(DICE_RGBA.len(), ICON_SRC * ICON_SRC * 4);
@@ -773,8 +851,22 @@ mod tests {
             assert!(patch_buil(a).is_err());
         }
         for (b, a) in copies(&before, PLAYER_STATUS_BUIL).into_iter().zip(copies(&after, PLAYER_STATUS_BUIL)) {
-            check_numbers(b, a, &PLAYER_STATUS_NUMS, &[]);
-            check_icon(b, a, &PLAYER_STATUS_ICON);
+            let group: usize = buil::pane_names(b).unwrap().len();
+            let gv: buil::PaneView = buil::pane_view(a, HUD_GROUP_PANE.0).unwrap();
+            assert_eq!((gv.idx, gv.parent, gv.pos, gv.scale), (group, PLAYER_STATUS_ALL, (0.0, 0.0), (1.0, 1.0)));
+            assert_eq!(gv.end as usize, group + 1 + 1 + NUMBER_PANES.len());
+            let ancestors: [usize; 3] = [0, 2, group];
+            let parent: u32 = group as u32;
+            check_numbers(b, a, &Nums { parent, ancestors: &ancestors, ..PLAYER_STATUS_NUMS }, &[]);
+            check_icon(b, a, &Icon { parent, ancestors: &ancestors, ..PLAYER_STATUS_ICON });
+            assert_eq!(buil::anim_names(a).unwrap().last().map(String::as_str), Some(HUD_TOGGLE_ANIM.0));
+            assert_eq!(buil::anim_targets(a, HUD_TOGGLE_ANIM.0).unwrap(), vec![buil::pane_anim_target(group, buil::VIS_TARGET).unwrap().to_vec()]);
+            let keys: Vec<(f32, f32)> = buil::visibility_keys(a, HUD_TOGGLE_ANIM.0).unwrap();
+            assert_eq!(keys.first(), Some(&(HUD_HIDDEN_FRAME, 0.0)));
+            assert_eq!(keys.last(), Some(&(HUD_SHOWN_FRAME, 1.0)));
+            for name in buil::anim_names(b).unwrap() {
+                assert_eq!(buil::anim_targets(a, &name).unwrap(), buil::anim_targets(b, &name).unwrap(), "{name}");
+            }
             assert!(patch_player_status_buil(a).is_err());
         }
         for (b, a) in copies(&before, MENU_OVERLAY_BUIL).into_iter().zip(copies(&after, MENU_OVERLAY_BUIL)) {
