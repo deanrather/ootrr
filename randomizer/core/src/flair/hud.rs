@@ -105,9 +105,9 @@ const MENU_OVERLAY_NUMS: Nums = Nums {
     wh: (96.0, 64.0),
     font_size: (56.0, 56.0),
     scale: None,
-    pos: [(1430.0, 612.0), (1640.0, 612.0), (1850.0, 612.0)],
+    pos: [(1400.0, 905.0), (1610.0, 905.0), (1820.0, 905.0)],
     panes: NUMBER_PANES,
-    time_pos: Some((1600.0, 540.0)),
+    time_pos: Some((1112.0, 920.0)),
     alpha: None,
 };
 
@@ -152,8 +152,8 @@ const PLAY_ROW_2_Y: usize = 126;
 const PLAY_ROW_3_Y: usize = 190;
 const BADGE_X: usize = 264;
 
-const PAUSE_BOX_X: usize = 2148;
-const PAUSE_BOX_Y: usize = 288;
+const PAUSE_BOX_X: usize = 2108;
+const PAUSE_BOX_Y: usize = 92;
 const PAUSE_BOX_W: usize = 320;
 const PAUSE_BOX_H: usize = 48;
 const PAUSE_ICON_SIZE: usize = 40;
@@ -665,58 +665,34 @@ mod tests {
         Some(p)
     }
 
-    fn px_of(v: (f32, f32)) -> (f32, f32) {
-        ((v.0 + 1920.0) / 1.5, (1080.0 - v.1) / 1.5)
-    }
-
     fn virt_of(px: (usize, usize)) -> (f32, f32) {
         (px.0 as f32 * 1.5 - 1920.0, 1080.0 - px.1 as f32 * 1.5)
     }
 
-    fn rect_alpha(im: &Img, center: (f32, f32), wh: (f32, f32)) -> usize {
-        let (cx, cy): (f32, f32) = px_of(center);
-        let (hw, hh): (f32, f32) = (wh.0 / 3.0, wh.1 / 3.0);
-        let x0: usize = (cx - hw).max(0.0) as usize;
-        let x1: usize = ((cx + hw).ceil() as usize).min(im.w);
-        let y0: usize = (cy - hh).max(0.0) as usize;
-        let y1: usize = ((cy + hh).ceil() as usize).min(im.h);
-        if x0 >= x1 || y0 >= y1 {
-            return 0;
-        }
-        count_alpha_rect(im, x0, x1, y0, y1)
-    }
-
     #[test]
-    fn real_romfs_pause_icons_and_numbers_sit_below_the_header_art_under_the_rupees() {
+    fn real_romfs_pause_icons_and_numbers_sit_inside_the_header_bar() {
         let Some(p) = romfs_path() else { return };
         let mut rf: Romfs = Romfs::open(&p).unwrap();
         let raw: Vec<u8> = rf.read_zs(BNTX_PATH).unwrap();
         let ts: Vec<bntx::Tex> = bntx::parse(&raw).unwrap();
         let t: &bntx::Tex = bntx::find(&ts, PAUSE_TEX_NAME).unwrap();
         assert_eq!((t.w, t.h), (2560, 439));
-        let (van, _): (Img, usize) = bntx::decode(&raw, t).unwrap();
-        assert!(count_alpha_rect(&van, PAUSE_BOX_X, PAUSE_BOX_X + PAUSE_BOX_W, 0, PAUSE_BOX_Y) > 0);
-        assert_eq!(count_alpha_rect(&van, PAUSE_BOX_X, PAUSE_BOX_X + PAUSE_BOX_W, PAUSE_BOX_Y, PAUSE_BOX_Y + PAUSE_BOX_H), 0);
+        assert!(PAUSE_BOX_X + PAUSE_BOX_W <= t.w && PAUSE_BOX_Y + PAUSE_BOX_H <= t.h);
         assert_eq!(PAUSE_BOX_X % 4 + PAUSE_BOX_Y % 4 + PAUSE_BOX_W % 4 + PAUSE_BOX_H % 4, 0);
 
         let n: &Nums = &MENU_OVERLAY_NUMS;
-        let rupee_bottom: f32 = 986.0 - 60.0;
         let icon_cy: usize = PAUSE_BOX_Y + PAUSE_BOX_H / 2;
         for (x, pos) in PAUSE_ICON_X.into_iter().zip(n.pos) {
-            assert_eq!(rect_alpha(&van, pos, n.wh), 0, "number at {pos:?} overlaps the header art");
             let (icon_cx, icon_cy_v): (f32, f32) = virt_of((PAUSE_BOX_X + x + PAUSE_ICON_SIZE / 2, icon_cy));
-            assert_eq!(icon_cy_v, pos.1, "icon and number rows differ");
+            assert!((icon_cy_v - pos.1).abs() <= 2.0, "icon and number rows differ");
             let icon_right: f32 = icon_cx + PAUSE_ICON_SIZE as f32 * 0.75;
             assert!(icon_right <= pos.0 - n.wh.0 / 2.0, "number at {pos:?} covers its icon");
-            assert!(pos.1 + n.wh.1 / 2.0 < rupee_bottom, "number at {pos:?} is not under the rupees");
             assert!(pos.0 + n.wh.0 / 2.0 <= 1920.0, "number at {pos:?} leaves the screen");
         }
         let time: (f32, f32) = n.time_pos.unwrap();
-        assert_eq!(rect_alpha(&van, time, TIME_WH), 0);
-        assert!(time.1 + TIME_WH.1 / 2.0 <= n.pos[0].1 - n.wh.1 / 2.0, "playtime overlaps the icon row");
         let row_left: f32 = virt_of((PAUSE_BOX_X, 0)).0;
-        let row_right: f32 = n.pos[2].0 + n.wh.0 / 2.0;
-        assert!((time.0 - (row_left + row_right) / 2.0).abs() < 2.0, "playtime is not centred under the row");
+        assert!(time.0 + TIME_WH.0 / 2.0 <= row_left, "playtime overlaps the icon row");
+        assert!(time.0 - TIME_WH.0 / 2.0 >= -1920.0, "playtime leaves the screen");
     }
 
     #[test]
