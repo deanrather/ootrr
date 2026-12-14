@@ -193,10 +193,10 @@ mod tests {
         assert!(always_ids.contains("extra/encounter/dead_hand_death_mountain_hole"));
         assert!(always_ids.contains("extra/encounter/iron_knuckle_hyrule_field"));
         assert!(always_ids.len() >= 60, "expected full encounter set, got {}", always_ids.len());
-        assert!(plan::extras("seed", Mix::Vanilla, 0, d, &[], &[]).unwrap().is_empty());
+        assert!(plan::extras("seed", Mix::Vanilla, 0, d).unwrap().is_empty());
         let mut counts: Vec<usize> = Vec::new();
         for pct in [100_i64, 200, 500, 900, 1500] {
-            let adds: Vec<Add> = plan::extras("seed", Mix::Vanilla, pct, d, &[], &[]).unwrap();
+            let adds: Vec<Add> = plan::extras("seed", Mix::Vanilla, pct, d).unwrap();
             let got: Set<&str> = adds.iter().map(|a| a.id.as_str()).collect();
             for id in &always_ids {
                 assert!(got.contains(id), "always encounter {id} dropped at extra_pct={pct}");
@@ -205,9 +205,9 @@ mod tests {
         }
         assert!(counts[0] <= counts[1] && counts[1] <= counts[2] && counts[2] <= counts[3], "non-monotonic counts: {counts:?}");
         assert_eq!(counts[3], counts[4], "extra_pct above 900 should clamp to 900");
-        let easier: Vec<Add> = plan::extras("seed", Mix::Easier, 900, d, &[], &[]).unwrap();
-        let harder: Vec<Add> = plan::extras("seed", Mix::Harder, 900, d, &[], &[]).unwrap();
-        let nightmare: Vec<Add> = plan::extras("seed", Mix::Nightmare, 900, d, &[], &[]).unwrap();
+        let easier: Vec<Add> = plan::extras("seed", Mix::Easy, 900, d).unwrap();
+        let harder: Vec<Add> = plan::extras("seed", Mix::Hard, 900, d).unwrap();
+        let nightmare: Vec<Add> = plan::extras("seed", Mix::VeryHard, 900, d).unwrap();
         for (label, adds) in [("easier", &easier), ("harder", &harder), ("nightmare", &nightmare)] {
             let got: Set<&str> = adds.iter().map(|a| a.id.as_str()).collect();
             for id in &always_ids {
@@ -231,7 +231,7 @@ mod tests {
         };
         let mut rf: Rf = Rf::open(&root).unwrap();
         let d: &Data = ed::data().unwrap();
-        let adds: Vec<Add> = plan::extras("seed", Mix::Vanilla, 900, d, &[], &[]).unwrap();
+        let adds: Vec<Add> = plan::extras("seed", Mix::Vanilla, 900, d).unwrap();
         let mut notes: Vec<String> = Vec::new();
         let (outs, placed): (Vec<Out>, usize) = ew::write_extras_with_notes(&mut rf, &none, &adds, &mut notes).unwrap();
         assert_eq!(placed, adds.len());

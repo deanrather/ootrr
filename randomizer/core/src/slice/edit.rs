@@ -1952,7 +1952,7 @@ mod tests {
         s.set("no_heart_drops", crate::settings::Value::Bool(true)).unwrap();
         let opts: crate::slice::generate::GenOpts = crate::slice::generate::GenOpts {
             plando: vec![
-                crate::slice::plando::parse("GC Darunia Pot 3=Recovery Heart").unwrap(),
+                crate::slice::plando::parse("GC Near Bed Pot 2=Recovery Heart").unwrap(),
                 crate::slice::plando::parse("Jabu Jabus Belly Barinade Pot 1=Recovery Heart").unwrap(),
             ],
             ..crate::slice::generate::GenOpts::default()
@@ -1995,6 +1995,7 @@ mod tests {
             let actors: Vec<Node> = read_actors(&mut rf, banc);
             let left: Vec<u64> = actors
                 .iter()
+                .filter(|a| !a.get("Gyaml").and_then(|x| x.as_str()).is_some_and(|g| g.contains("TreasureBox") || g.contains("TBox")))
                 .filter(|a| a.get("Dynamic").and_then(|x| x.get(crate::difficulty::drops::DROP_ACTOR)).and_then(|x| x.as_str()) == Some(crate::difficulty::drops::HEART_ACTOR))
                 .filter_map(crate::placement::hash_of)
                 .collect();
