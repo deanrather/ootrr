@@ -1,6 +1,7 @@
 pub mod anju;
 pub mod blocks;
 pub mod chest_anim;
+pub mod dampe_day;
 pub mod dampe_dig;
 pub mod dampe_race;
 pub mod fishing;
@@ -57,6 +58,7 @@ pub struct Opts {
     pub fast_session: bool,
     pub one_race: bool,
     pub first_dig: bool,
+    pub dampe_day: bool,
     pub gear_cycle: bool,
     pub low_health: bool,
 }
@@ -88,6 +90,9 @@ impl Opts {
         }
         if self.skip_escape {
             out.push((tower_escape::SETTING, "true"));
+        }
+        if self.dampe_day {
+            out.push((dampe_day::LOGIC_KEY, "true"));
         }
         out
     }
@@ -145,6 +150,9 @@ impl Opts {
         if self.first_dig {
             out.push(dampe_dig::NOTE.to_string());
         }
+        if self.dampe_day {
+            out.push(dampe_day::NOTE.to_string());
+        }
         if self.gear_cycle {
             out.push(gear_cycle::NOTE.to_string());
         }
@@ -191,6 +199,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
     let fast_session: bool = true;
     let one_race: bool = true;
     let first_dig: bool = true;
+    let dampe_day: bool = flag(dampe_day::SETTING);
     let gear_cycle: bool = true;
     let low_health: bool = flag(low_health::SETTING);
     let navi: navi_return::Mode = match s.text(NAVI) {
@@ -219,7 +228,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
             bunny::Mode::Off
         }
     };
-    Opts { skip, anju, poe, navi, bunny, big_chests, blocks, owls, suns_skulls, any_fish, free_scarecrow, skip_escape, fast_session, one_race, first_dig, gear_cycle, low_health }
+    Opts { skip, anju, poe, navi, bunny, big_chests, blocks, owls, suns_skulls, any_fish, free_scarecrow, skip_escape, fast_session, one_race, first_dig, dampe_day, gear_cycle, low_health }
 }
 
 pub fn settings() -> Vec<crate::settings::Setting> {
@@ -233,6 +242,8 @@ pub fn settings() -> Vec<crate::settings::Setting> {
             .tip("Skip the escape down Ganon's Tower and go straight to the Ganon fight. The Longshot isn't needed to finish."),
         Setting::toggle(low_health::NUM, low_health::SETTING, "world", "Disable low-health warnings", false)
             .tip("Turn off the low-health beep, the flashing hearts and Link's tired look."),
+        Setting::toggle(dampe_day::NUM, dampe_day::SETTING, "world", "Dampé's tour at any time of day", false)
+            .tip("Dampé's Heart-Pounding Gravedigging Tour can be done as a child by day or by night. Not built yet: only the logic changes, and Dampé still only digs at night. Untested in game."),
     ]
 }
 
@@ -390,6 +401,21 @@ mod tests {
         assert_eq!(o.notes().len(), 3 + ALWAYS_NOTES);
         s.set(SKIP, Value::s("all")).unwrap();
         assert_eq!(read(&s, &mut bad).skip, Skip::All);
+    }
+
+    #[test]
+    fn the_any_time_tour_is_off_by_default_and_adds_its_logic_and_note() {
+        let mut bad: Vec<String> = Vec::new();
+        let mut s: Settings = quiet();
+        assert!(!read(&s, &mut bad).dampe_day);
+        s.set(dampe_day::SETTING, Value::Bool(true)).unwrap();
+        let o: Opts = read(&s, &mut bad);
+        assert!(bad.is_empty());
+        assert_eq!(o, Opts { dampe_day: true, ..always() });
+        assert!(!o.any());
+        assert_eq!(o.logic(), vec![(dampe_day::LOGIC_KEY, "true")]);
+        assert_eq!(o.notes().len(), 1 + ALWAYS_NOTES);
+        assert!(o.notes().iter().any(|n| n == dampe_day::NOTE));
     }
 
     #[test]
