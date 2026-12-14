@@ -6,12 +6,10 @@ pub const OVER_FILE: &str = "Event/EventFlow/DmF_SY_GameOver.bfevfl.zs";
 pub const OVER_FLOW: &str = "DmF_SY_GameOver";
 pub const GOSSIP_FILE: &str = "Event/EventFlow/GossipStone.bfevfl.zs";
 pub const GOSSIP_FLOW: &str = "GossipStone";
-pub const BOTTLE_FLOWS: [(&str, &str); 5] = [
+pub const BOTTLE_FLOWS: [(&str, &str); 3] = [
     ("Event/EventFlow/Dm_SY_DrinkBottle.bfevfl.zs", "Dm_SY_DrinkBottle"),
     ("Event/EventFlow/Dm_SY_OutBottle.bfevfl.zs", "Dm_SY_OutBottle"),
     ("Event/EventFlow/Dm_SY_OutBottleFairy.bfevfl.zs", "Dm_SY_OutBottleFairy"),
-    ("Event/EventFlow/Dm_SY_MessageBottle.bfevfl.zs", "Dm_SY_MessageBottle"),
-    ("Event/EventFlow/Dm_SY_DrinkPoe.bfevfl.zs", "Dm_SY_DrinkPoe"),
 ];
 
 pub const MAX_LIFE: &str = "PlayerStatus.MaxLife";
@@ -648,12 +646,10 @@ mod tests {
     }
 
     #[test]
-    fn the_game_files_gate_all_five_bottle_flows() {
-        assert_eq!(BOTTLE_FLOWS.len(), 5);
+    fn the_game_files_gate_all_three_bottle_flows() {
+        assert_eq!(BOTTLE_FLOWS.len(), 3);
         assert_eq!(OUT_FAIRY_FILE, BOTTLE_FLOWS[2].0);
         assert_eq!(OUT_FAIRY_FLOW, BOTTLE_FLOWS[2].1);
-        assert_eq!(BOTTLE_FLOWS[3], ("Event/EventFlow/Dm_SY_MessageBottle.bfevfl.zs", "Dm_SY_MessageBottle"));
-        assert_eq!(BOTTLE_FLOWS[4], ("Event/EventFlow/Dm_SY_DrinkPoe.bfevfl.zs", "Dm_SY_DrinkPoe"));
         let Some(p) = ootrr_game::test_romfs::env_os() else {
             eprintln!("skipped: set OOTRR_ROMFS");
             return;
