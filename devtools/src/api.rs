@@ -252,7 +252,30 @@ impl Api {
         self.remake_dir().and_then(|d| logic_win::world_dir(&[d]))
     }
 
+    fn enemy_repo_root(&self) -> Option<PB> {
+        let mk: &P = self.longshot_mod.as_deref()?;
+        let mk_data: PB = mk.join("data");
+        if mk_data.join("enemy_placements.json").is_file() || mk_data.join("gates.json").is_file() {
+            return Some(mk.to_path_buf());
+        }
+        if let Ok(t) = crate::export::default_target(mk)
+            && t.join("data").join("enemy_placements.json").is_file()
+        {
+            return Some(t);
+        }
+        self.remake_dir().and_then(|d| d.parent().map(P::to_path_buf))
+    }
+
+    fn require_enemy_repo_root(&self) -> Hr<PB> {
+        self.require_longshot_mod()?;
+        self.enemy_repo_root().ok_or_else(|| Fail::new(404, "no enemy data folder found"))
+    }
+
     fn tables_data_dir(&self) -> Option<PB> {
+        self.enemy_repo_root().map(|r| r.join("data"))
+    }
+
+    fn goal_rules_dir(&self) -> Option<PB> {
         self.longshot_mod.as_ref().map(|m| m.join("data"))
     }
 
@@ -262,10 +285,17 @@ impl Api {
     }
 
     fn difficulty_dir(&self) -> Option<(PB, bool, &'static str)> {
-        self.longshot_mod
-            .as_ref()
-            .map(|mk| (mk.join("data"), true, "modkit"))
-            .or_else(|| self.remake_dir().map(|d| (d, false, "data_dir")))
+        if let Some(mk) = self.longshot_mod.as_deref() {
+            if mk.join("data").join("enemy_placements.json").is_file() {
+                return Some((mk.join("data"), true, "modkit"));
+            }
+            if let Ok(t) = crate::export::default_target(mk)
+                && t.join("data").join("enemy_placements.json").is_file()
+            {
+                return Some((t.join("data"), false, "repo"));
+            }
+        }
+        self.remake_dir().map(|d| (d, false, "data_dir"))
     }
 
     fn gs_commit(&self, p: &gs::Paths, cur: &gs::Loaded, doc: &Json) -> Hr<Json> {
@@ -317,10 +347,10 @@ impl Api {
     }
 
     fn silver_gates(&self, map: &str) -> Hr<Json> {
-        let Some(mk) = self.longshot_mod.as_deref() else {
+        let Some(rk) = self.enemy_repo_root() else {
             return Ok(Json::obj());
         };
-        let gf: PB = crate::gates::path(mk);
+        let gf: PB = crate::gates::path(&rk);
         if !gf.is_file() {
             return Ok(Json::obj());
         }
@@ -475,14 +505,14 @@ impl Api {
     }
 
     fn placements_file(&self) -> Hr<PB> {
-        Ok(crate::placements::path(self.require_longshot_mod()?))
+        Ok(crate::placements::path(&self.require_enemy_repo_root()?))
     }
 
     fn place(&self, j: &Json) -> Hr<Json> {
         let f: PB = self.placements_file()?;
-        let mk: &P = self.require_longshot_mod()?;
+        let rk: PB = self.require_enemy_repo_root()?;
         let c: place::Click = place::parse(j)?;
-        place::placeable(mk, &c.kind)?;
+        place::placeable(&rk, &c.kind)?;
         let kind: &ootrr_core::enemy_rando::data::Kind = place::kind_of(&c.kind)?;
         let (base, age): (&str, &str) = (place::base_of(&c.variant), place::age_of(&c.variant));
         let _g: MutexGuard<()> = lock(&self.placing);
@@ -538,13 +568,13 @@ impl Api {
 
     fn copy_age(&self, j: &Json) -> Hr<Json> {
         let f: PB = self.placements_file()?;
-        let mk: &P = self.require_longshot_mod()?;
+        let rk: PB = self.require_enemy_repo_root()?;
         let _g: MutexGuard<()> = lock(&self.placing);
         let base: &str = place::base_of(body::text(j, "map")?);
         let doc: Json = crate::placements::list(&f, Some(base))?;
         let rows: &[Json] = doc.get("placements").and_then(Json::as_arr).unwrap_or(&[]);
         let p: crate::copy_age::Plan = crate::copy_age::plan(rows, j)?;
-        place::placeable(mk, &p.kind)?;
+        place::placeable(&rk, &p.kind)?;
         let kind: &ootrr_core::enemy_rando::data::Kind = place::kind_of(&p.kind)?;
         place::crowd(rows, &p.base, p.age, &p.kind)?;
         if !self.with(|s| Ok(s.lib.def(&p.to).is_ok()))? {
@@ -570,7 +600,7 @@ impl Api {
     }
 
     fn gates_file(&self) -> Hr<PB> {
-        Ok(crate::gates::path(self.require_longshot_mod()?))
+        Ok(crate::gates::path(&self.require_enemy_repo_root()?))
     }
 
     pub fn with_data_dir(self, data_dir: Option<PB>) -> Api {
@@ -986,28 +1016,30 @@ impl Api {
             }
             "/api/tables/summary" => {
                 let data_d: Option<PB> = self.tables_data_dir();
-                Answer::json(&self.with(|s| crate::tables::summary(&mut s.lib, data_d.as_deref()))?)
+                let goal_d: Option<PB> = self.goal_rules_dir();
+                Answer::json(&self.with(|s| crate::tables::summary_with_goal(&mut s.lib, data_d.as_deref(), goal_d.as_deref()))?)
             }
             "/api/enemies/placements" => {
-                let mk: &P = self.require_longshot_mod()?;
-                Answer::json(&crate::enemies::placements(Some(mk), p("map")?)?)
+                let rk: PB = self.require_enemy_repo_root()?;
+                Answer::json(&crate::enemies::placements(Some(&rk), p("map")?)?)
             }
             "/api/enemies/gates" => {
-                let mk: &P = self.require_longshot_mod()?;
-                Answer::json(&crate::enemies::gates(Some(mk), p("map")?)?)
+                let rk: PB = self.require_enemy_repo_root()?;
+                Answer::json(&crate::enemies::gates(Some(&rk), p("map")?)?)
             }
             "/api/enemies/goal" => Answer::json(&self.goal(p("map")?)?),
             "/api/enemies/kinds" => {
-                let mk: &P = self.require_longshot_mod()?;
-                Answer::json(&crate::enemies::kinds(Some(mk))?)
+                let rk: PB = self.require_enemy_repo_root()?;
+                Answer::json(&crate::enemies::kinds_with_local(Some(&rk), self.longshot_mod.as_deref())?)
             }
             "/api/enemies/difficulty" => {
                 let diff: Option<(PB, bool, &'static str)> = self.difficulty_dir();
+                let goal_d: Option<PB> = self.goal_rules_dir();
                 let (dir, can_export, src): (Option<&P>, bool, &str) = match diff.as_ref() {
                     Some((p, exp, src)) => (Some(p.as_path()), *exp, *src),
                     None => (None, false, "data_dir"),
                 };
-                Answer::json(&crate::difficulty::load_dir(dir, can_export, src)?)
+                Answer::json(&crate::difficulty::load_dir_with_goal(dir, goal_d.as_deref(), can_export, src)?)
             }
             "/api/enemies/fills" => {
                 let mk: &P = self.require_longshot_mod()?;
@@ -1098,11 +1130,11 @@ impl Api {
             }
             "/api/silver/targets" => Answer::json(&self.silver_targets(p("map")?)?),
             "/api/gates/zone-check" => {
-                let mk: &P = self.require_longshot_mod()?;
+                let rk: PB = self.require_enemy_repo_root()?;
                 let c: [f32; 2] = crate::zone::nums(p("center")?, "center")?;
                 let h: [f32; 2] = crate::zone::nums(p("half")?, "half")?;
                 let y: [f32; 1] = crate::zone::nums(p("yaw")?, "yaw")?;
-                Answer::json(&crate::zone::check(mk, p("id")?, c, h, y[0])?)
+                Answer::json(&crate::zone::check(&rk, p("id")?, c, h, y[0])?)
             }
             "/api/gates/zone-new" => {
                 let a: [f32; 3] = crate::zone::nums(p("a")?, "a")?;

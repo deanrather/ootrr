@@ -262,13 +262,23 @@ pub fn in_goal(rec: Option<&Json>, gy: &str, not_goal: &BS<String>) -> bool {
     let scope: &str = scope_of(rec, gy);
     let reason: &str = rec.and_then(|r| r.get("cannot_be_swapped_reason")).and_then(Json::as_str).unwrap_or("");
     if let Some(r) = rec {
-        scope == "enemy" && (r.get("can_be_swapped").and_then(Json::as_bool) == Some(true) || reason == "untested" || reason.starts_with("needs fixing: "))
+        scope == "enemy"
+            && (r.get("can_be_swapped").and_then(Json::as_bool) == Some(true)
+                || reason.starts_with("untested")
+                || reason.starts_with("needs fixing:")
+                || reason.starts_with("not ready")
+                || reason.starts_with("live FAIL")
+                || reason.starts_with("needs live"))
     } else {
         scope == "enemy" && !not_goal.contains(gy)
     }
 }
 
 pub fn summary(lib: &mut Library, data_dir: Option<&P>) -> Res<Json> {
+    summary_with_goal(lib, data_dir, data_dir)
+}
+
+pub fn summary_with_goal(lib: &mut Library, data_dir: Option<&P>, goal_dir: Option<&P>) -> Res<Json> {
     let active_mod: Option<usize> = if lib.mods.is_empty() { None } else { Some(0) };
     let mut modkit_kinds: Option<Json> = None;
     let mut modkit_placements: HM<String, Json> = HM::new();
@@ -279,9 +289,14 @@ pub fn summary(lib: &mut Library, data_dir: Option<&P>) -> Res<Json> {
     let mut standing_kinds: BS<String> = BS::new();
     let mut has_modkit: bool = false;
 
+    if let Some(gd) = goal_dir {
+        not_goal = self::not_goal(gd);
+    }
     if let Some(data_d) = data_dir {
         modkit_kinds = read_json_file(&data_d.join("enemy_kinds.json"));
-        not_goal = self::not_goal(data_d);
+        if not_goal.is_empty() {
+            not_goal = self::not_goal(data_d);
+        }
         if let Some(Json::Arr(pl)) = read_json_file(&data_d.join("enemy_placements.json")) {
             for row in pl {
                 if row.get("scope").and_then(Json::as_str) == Some("enemy")
