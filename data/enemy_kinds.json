@@ -1629,6 +1629,52 @@
   "links_not_needed": "big_octo.rs synthesizes a 3.5 m HomePosition offset in the unlinked fallback branch of brain.root and drops IsIntendedForEventAppear via BARE",
   "soul_exempt": false
  },
+ "Enemy_C_BombchuGibdo": {
+  "name": "Bombchu Lady Gibdo",
+  "rank": 7,
+  "source": "custom",
+  "type": "ordinary",
+  "base": "Enemy_Gibdo",
+  "family": "ReDead",
+  "soul": "ReDead",
+  "can_kill": "can_kill_redead",
+  "dies_by_sword": true,
+  "dies_by_bomb": null,
+  "dies_by_boomerang": null,
+  "dies_by_stick": false,
+  "dies_by_slingshot": null,
+  "dies_by_hammer": true,
+  "dies_by_dins_fire": true,
+  "dies_by_hookshot": null,
+  "dies_by_shield": null,
+  "dies_by_bow": null,
+  "movement": null,
+  "anchors": [
+   "floor"
+  ],
+  "body": {
+   "radius": 0.3,
+   "height": 2.0,
+   "rise": 0.0
+  },
+  "scale": null,
+  "needs": {
+   "clear_radius": 0.5,
+   "headroom": 2.2
+  },
+  "enters_voids": null,
+  "spawns_alone": true,
+  "companions": [],
+  "max_per_room": 10,
+  "drops": "Enemy_Gibdo",
+  "outputs": [
+   "Dead",
+   "Logic_Alive"
+  ],
+  "can_be_randomly_placed": false,
+  "can_be_hand_placed": true,
+  "dies_by_fire_arrows": null
+ },
  "Enemy_C_BubbleBlue": {
   "name": "Custom Bubble (Blue)",
   "rank": 1,

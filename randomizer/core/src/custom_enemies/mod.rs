@@ -1,6 +1,7 @@
 pub mod anubis;
 pub mod beamos;
 pub mod big_octo;
+pub mod bombchu_gibdo;
 pub mod bubble;
 pub mod darklink;
 pub mod flare_dancer;
@@ -53,6 +54,7 @@ pub fn base_of(g: &str) -> Option<&'static str> {
         .or_else(|| (g == beamos::CLASS).then_some(beamos::BASE))
         .or_else(|| (g == floormaster_mini::CLASS).then_some(floormaster_mini::BASE))
         .or_else(|| titan_tektite::base_of(g))
+        .or_else(|| bombchu_gibdo::base_of(g))
 }
 
 pub fn origin(g: &str) -> &str {
@@ -97,6 +99,7 @@ pub fn sources() -> Vec<String> {
     out.push(pack::pack_of(leevers::BASE));
     out.push(leevers::GLOBAL.to_string());
     out.push(pack::pack_of(titan_tektite::BASE));
+    out.push(pack::pack_of(bombchu_gibdo::BASE));
     out
 }
 
@@ -138,6 +141,7 @@ pub struct Placed {
     pub beamos: Vec<&'static str>,
     pub floormaster_minis: Vec<&'static str>,
     pub titan_tektites: Vec<&'static str>,
+    pub bombchu_gibdos: Vec<&'static str>,
 }
 
 pub fn scan_placed(rf: &mut Romfs, late: &[Out], giant: bool, swapped_leevers: bool) -> Res<Placed> {
@@ -162,6 +166,7 @@ pub fn scan_placed(rf: &mut Romfs, late: &[Out], giant: bool, swapped_leevers: b
         beamos: beamos::placed(rf, late)?,
         floormaster_minis: floormaster_mini::placed(rf, late)?,
         titan_tektites: titan_tektite::placed(rf, late)?,
+        bombchu_gibdos: bombchu_gibdo::placed(rf, late)?,
     })
 }
 
@@ -191,6 +196,7 @@ pub fn write_placed(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, p: &Placed
         extra += floormaster_mini::write(rf, pk, rst)?;
     }
     extra += titan_tektite::write(rf, pk, rst, &p.titan_tektites)?;
+    extra += bombchu_gibdo::write(rf, pk, rst, &p.bombchu_gibdos)?;
     Ok(extra)
 }
 

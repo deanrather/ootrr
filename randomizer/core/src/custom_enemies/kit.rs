@@ -33,6 +33,126 @@ fn perc_file(name: &str) -> String {
     format!("Component/PerceptionReceiverParam/{name}.game__component__PerceptionReceiverParam.bgyml")
 }
 
+pub fn model_file(name: &str) -> String {
+    format!("Component/ModelInfo/{name}.engine__component__ModelInfo.bgyml")
+}
+
+pub fn anim_file(name: &str) -> String {
+    format!("Component/AnimationParam/{name}.engine__component__AnimationParam.bgyml")
+}
+
+pub fn physics_file(name: &str) -> String {
+    format!("Component/Physics/{name}.engine__component__PhysicsParam.bgyml")
+}
+
+pub fn cs_file(name: &str) -> String {
+    format!("Phive/ControllerSetParam/{name}.phive__ControllerSetParam.bgyml")
+}
+
+pub fn ridable_file(name: &str) -> String {
+    format!("Component/RidableParam/{name}.game__component__RidableParam.bgyml")
+}
+
+fn replace_exact(n: &mut Node, from: &str, to: &str) -> usize {
+    match n {
+        Node::Str(s) if s == from => {
+            *s = to.to_string();
+            1
+        }
+        Node::Arr(items) => items.iter_mut().map(|x| replace_exact(x, from, to)).sum(),
+        Node::Map(pairs) => pairs.iter_mut().map(|(_, v)| replace_exact(v, from, to)).sum(),
+        _ => 0,
+    }
+}
+
+pub fn strip_cloth(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    if let Node::Map(ref mut entries) = y.root {
+        entries.retain(|(k, _)| {
+            !k.starts_with("Cloth")
+                && k != "HelperBoneControlBoneGroup"
+                && k != "LookIKControllerNamePathAry"
+                && k != "LookingControllerNamePathAry"
+        });
+    }
+    y.write()
+}
+
+pub fn patch_retarget_anim(base: &[u8], retarget_proj: &str) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(base)?;
+    let Node::Arr(items) = y.root.get_mut("AnimationResources").ok_or(E::Format("custom enemy kit: AnimationParam has no AnimationResources"))? else {
+        return Err(E::Format("custom enemy kit: AnimationResources is not an array"));
+    };
+    let mut hits: usize = 0;
+    for item in items.iter_mut() {
+        if item.get("ModelProjectName").and_then(Node::as_str) == Some(retarget_proj) {
+            item.set("IsRetarget", Node::Bool(true));
+            item.set("RetargetModel", Node::Str("Skeleton".to_string()));
+            hits += 1;
+        }
+    }
+    if hits == 0 {
+        return Err(E::Msg(format!("custom enemy kit: AnimationResources has no {retarget_proj}")));
+    }
+    y.write()
+}
+
+pub struct RetargetSpec<'a> {
+    pub model_base: &'a str,
+    pub donor_project: &'a str,
+    pub donor_fmdb: &'a str,
+    pub anim_base: &'a str,
+    pub retarget_proj: &'a str,
+    pub physics_base: &'a str,
+    pub ridable_fix: Option<(&'a str, &'a str, &'a str)>,
+}
+
+pub fn retarget_npc_model(out: &mut Vec<Entry>, base: &[Entry], class: &str, spec: &RetargetSpec<'_>) -> Res<Vec<(&'static str, String)>> {
+    let mf: String = model_file(class);
+    let af: String = anim_file(class);
+    let pf: String = physics_file(class);
+    let csf: String = cs_file(class);
+
+    let mut my: Byml = Byml::parse(&find_comp(base, &model_file(spec.model_base))?.data)?;
+    my.root.set("ModelProjectName", Node::Str(spec.donor_project.to_string()));
+    my.root.set("FmdbName", Node::Str(spec.donor_fmdb.to_string()));
+    my.root.set("ModelVariationAnims", Node::Arr(Vec::new()));
+    out.push(Entry { name: mf.clone(), data: my.write()? });
+
+    let asrc: &Entry = find_comp(base, &anim_file(spec.anim_base))?;
+    out.push(Entry { name: af.clone(), data: patch_retarget_anim(&asrc.data, spec.retarget_proj)? });
+
+    let cssrc: &Entry = find_comp(base, &cs_file(spec.physics_base))?;
+    out.push(Entry { name: csf.clone(), data: strip_cloth(&cssrc.data)? });
+
+    let mut phy: Byml = Byml::parse(&find_comp(base, &physics_file(spec.physics_base))?.data)?;
+    phy.root.set("ControllerSetPath", Node::Str(pk::work(&csf)));
+    out.push(Entry { name: pf.clone(), data: phy.write()? });
+
+    let mut comps: Vec<(&'static str, String)> = vec![
+        ("ModelInfoRef", format!("?{mf}")),
+        ("AnimationRef", format!("?{af}")),
+        ("PhysicsRef", format!("?{pf}")),
+    ];
+
+    if let Some((rbase, old_bone, new_bone)) = spec.ridable_fix {
+        let rf_path: String = ridable_file(class);
+        let mut rby: Byml = Byml::parse(&find_comp(base, &ridable_file(rbase))?.data)?;
+        let replaced: usize = replace_exact(&mut rby.root, old_bone, new_bone);
+        if replaced == 0 {
+            return Err(E::Msg(format!("custom enemy kit: RidableParam {rbase} has no bone {old_bone}")));
+        }
+        let rb_bytes: Vec<u8> = rby.write()?;
+        if let Some(at) = out.iter().position(|e| e.name == ridable_file(rbase)) {
+            out[at].data = rb_bytes.clone();
+        }
+        out.push(Entry { name: rf_path.clone(), data: rb_bytes });
+        comps.push(("RidableRef", format!("?{rf_path}")));
+    }
+
+    Ok(comps)
+}
+
 fn byml_map(pairs: Vec<(&str, Node)>) -> Res<Vec<u8>> {
     let by: Byml = Byml {
         version: 7,
@@ -471,6 +591,27 @@ mod tests {
             }
         }
         panic!("no vanilla graph contains {name}");
+    }
+
+    #[test]
+    fn strip_cloth_removes_cloth_helper_and_lookik_entries() {
+        let raw: Vec<u8> = byml_map(vec![
+            ("ClothReactionParam", Node::Arr(Vec::new())),
+            ("Cloth", Node::Bool(true)),
+            ("HelperBoneControlBoneGroup", Node::Arr(Vec::new())),
+            ("LookIKControllerNamePathAry", Node::Arr(vec![Node::Str("Head".to_string())])),
+            ("LookingControllerNamePathAry", Node::Arr(vec![Node::Str("Head".to_string())])),
+            ("RigidBodyControllerUnit", Node::Arr(Vec::new())),
+        ])
+        .unwrap();
+        let out: Vec<u8> = strip_cloth(&raw).unwrap();
+        let y: Byml = Byml::parse(&out).unwrap();
+        assert!(y.root.get("ClothReactionParam").is_none());
+        assert!(y.root.get("Cloth").is_none());
+        assert!(y.root.get("HelperBoneControlBoneGroup").is_none());
+        assert!(y.root.get("LookIKControllerNamePathAry").is_none());
+        assert!(y.root.get("LookingControllerNamePathAry").is_none());
+        assert!(y.root.get("RigidBodyControllerUnit").is_some());
     }
 
     #[test]
