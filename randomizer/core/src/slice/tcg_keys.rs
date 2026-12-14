@@ -1273,15 +1273,6 @@ mod tests {
         (old, b)
     }
 
-    fn next_of(k: &Kind) -> Vec<u16> {
-        match k {
-            Kind::Action { next, .. } | Kind::Join { next } | Kind::Sub { next, .. } => vec![*next],
-            Kind::Switch { cases, .. } | Kind::SubSwitch { cases, .. } => cases.iter().map(|c| c.ev).collect(),
-            Kind::Fork { join, forks } => forks.iter().copied().chain([*join]).collect(),
-            Kind::Label { .. } => Vec::new(),
-        }
-    }
-
     fn reach_from(f: &Flow, start: u16) -> BTreeSet<u16> {
         let mut seen: BTreeSet<u16> = BTreeSet::new();
         let mut todo: Vec<u16> = vec![start];
@@ -1290,7 +1281,7 @@ mod tests {
                 continue;
             }
             let k: &Kind = &f.events[usize::from(at)].kind;
-            todo.extend(next_of(k));
+            todo.extend(k.nexts());
             if let Kind::Sub { flow, entry, .. } | Kind::SubSwitch { flow, entry, .. } = k {
                 if flow.is_empty() || flow == GAME_FLOW {
                     if let Some(e) = f.entries.iter().find(|e| &e.name == entry) {

@@ -18,6 +18,7 @@
 //! call spliced into Saria's bridge event hung the game (2026-11-15, twice).
 
 
+use crate::bfevfl::idx;
 use crate::bfevfl::{Bf, Cont, Event, Flow, Kind, Val};
 use crate::error::{Error, Res};
 use crate::qol::{edit_zs, Have};
@@ -104,13 +105,6 @@ fn flag(v: bool) -> Val {
 
 fn item(k: &str, v: Val) -> (String, Val) {
     (k.to_string(), v)
-}
-
-fn idx(n: usize) -> Res<u16> {
-    if n >= NONE as usize {
-        return Err(Error::Format("story skip: too many events in the flow"));
-    }
-    Ok(n as u16)
 }
 
 fn find(f: &Flow, name: &str) -> Res<usize> {
@@ -203,10 +197,7 @@ fn flow_mut<'a>(b: &'a mut Bf, name: &str) -> Res<&'a mut Flow> {
 fn rebuild(raw: &[u8], edit: impl FnOnce(&mut Bf) -> Res<()>) -> Res<Vec<u8>> {
     let mut b: Bf = Bf::parse(raw)?;
     edit(&mut b)?;
-    let out: Vec<u8> = b.write()?;
-    if Bf::parse(&out)? != b {
-        return Err(Error::Format("story skip: the patched flow does not parse back to the edited model"));
-    }
+    let out: Vec<u8> = b.write_checked()?;
     Ok(out)
 }
 

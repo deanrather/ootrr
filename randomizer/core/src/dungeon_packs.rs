@@ -1,4 +1,5 @@
 
+use crate::bfevfl::idx16;
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 use std::path::Path;
 
@@ -194,12 +195,8 @@ pub fn handed(d: &Data, loc: &str, item: &str) -> bool {
     !stays(d, loc, item) && spot(d, loc).is_some() && of(d, item).is_some()
 }
 
-fn idx(n: usize) -> Res<u16> {
-    u16::try_from(n).map_err(|_| E::Format("dungeon packs: index does not fit in 16 bits"))
-}
-
 fn push(f: &mut Flow, kind: Ev) -> Res<u16> {
-    let i: u16 = idx(f.events.len())?;
+    let i: u16 = idx16(f.events.len())?;
     f.events.push(Event { name: format!("{PREFIX}{i}"), kind });
     Ok(i)
 }
@@ -318,10 +315,7 @@ pub fn shop_file(raw: &[u8], packs: &BS<Pack>) -> Res<Vec<u8>> {
     let mut b: Bf = Bf::parse(raw)?;
     let f: &mut Flow = b.flows.first_mut().ok_or(E::Format("dungeon packs: the shop flow file holds no flow"))?;
     patch_shop(f, packs)?;
-    let out: Vec<u8> = b.write()?;
-    if Bf::parse(&out)? != b {
-        return Err(E::Format("dungeon packs: the written shop flow does not parse back to the edited model"));
-    }
+    let out: Vec<u8> = b.write_checked()?;
     Ok(out)
 }
 

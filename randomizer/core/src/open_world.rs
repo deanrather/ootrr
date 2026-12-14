@@ -288,10 +288,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
 fn flow_edit(raw: &[u8], f: impl FnOnce(&mut Bf) -> Res<()>) -> Res<Vec<u8>> {
     let mut b: Bf = Bf::parse(raw)?;
     f(&mut b)?;
-    let out: Vec<u8> = b.write()?;
-    if Bf::parse(&out)? != b {
-        return Err(Error::Format("open world: the edited flow does not parse back"));
-    }
+    let out: Vec<u8> = b.write_checked()?;
     Ok(out)
 }
 

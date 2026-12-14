@@ -1,10 +1,11 @@
+use crate::bfevfl::idx16;
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 use std::path::Path as P;
 
 use crate::bfevfl::flow::NONE;
 use crate::bfevfl::{Bf, Case, Cont, Entry, Flow, Kind, Val};
 use crate::byml::{Byml, Node};
-use crate::debug_names::{actors, args_from, case_to, chest_event, current, has_row, next_of, parents, patch_pick_as, reach, row_of, wait, wait_slot, Row, Wrap, ADD_DELAY, ADD_FLOWS, ADD_OWN, ASK_TEXT, DROP, EVENT, GET_FLOW, SCRUB_FLOW, SET_TEXT, WINDOW_PREFIX};
+use crate::debug_names::{actors, args_from, case_to, chest_event, current, has_row, parents, patch_pick_as, row_of, wait, wait_slot, Row, Wrap, ADD_DELAY, ADD_FLOWS, ADD_OWN, ASK_TEXT, DROP, EVENT, GET_FLOW, SCRUB_FLOW, SET_TEXT, WINDOW_PREFIX};
 use crate::error::{Error as E, Res};
 use crate::msbt::{self, Msbt};
 use crate::placement::hash_of;
@@ -14,7 +15,7 @@ use crate::sarc;
 use crate::slice::data::Data;
 use crate::staging::Out;
 use crate::story_skip::{stage_late, stage_late_file};
-use super::{action_slot, idx, push, query_slot, HOLDER};
+use super::{action_slot, push, query_slot, HOLDER};
 
 /// The Death Mountain Crater scrub's sold flag write (event 326), reached from his row
 /// (Enemy_Scrub_Business_Heart_02) only after his sale set ScrubBusiness_BuySuccess.
@@ -123,7 +124,7 @@ pub fn add_key_sweep(b: &mut Bf, cs: &[KeyCredit]) -> Res<usize> {
             continue;
         }
         let k: &Kind = &f.events[usize::from(i)].kind;
-        let nx: Vec<u16> = next_of(k);
+        let nx: Vec<u16> = k.nexts();
         if matches!(k, Kind::Action { .. } | Kind::Sub { .. } | Kind::Join { .. } | Kind::Switch { .. } | Kind::SubSwitch { .. }) && nx.contains(&NONE) {
             ends.push(i);
         }
@@ -160,7 +161,7 @@ pub fn key_sweep_after_add(b: &mut Bf) -> Res<usize> {
     for f in b.flows.iter_mut() {
         let Some((ai, a)) = f.actors.iter().enumerate().find(|(_, a)| a.actions.iter().any(|x| x == ADD_OWN)) else { continue };
         let Some(add) = a.actions.iter().position(|x| x == ADD_OWN) else { continue };
-        let (who, what): (u16, u16) = (idx(ai)?, idx(add)?);
+        let (who, what): (u16, u16) = (idx16(ai)?, idx16(add)?);
         if f.events.iter().any(|e| matches!(&e.kind, Kind::Sub { entry, .. } if entry == KEY_SWEEP)) {
             continue;
         }
@@ -171,7 +172,7 @@ pub fn key_sweep_after_add(b: &mut Bf) -> Res<usize> {
                 Kind::Action { next, .. } => *next,
                 _ => continue,
             };
-            let owners: Vec<usize> = f.entries.iter().enumerate().filter(|(_, e)| reach(f, e.main).contains(&idx(at).unwrap_or(NONE))).map(|(j, _)| j).collect();
+            let owners: Vec<usize> = f.entries.iter().enumerate().filter(|(_, e)| f.reach([e.main]).contains(&idx16(at).unwrap_or(NONE))).map(|(j, _)| j).collect();
             let call: u16 = push(f, Kind::Sub { next: then, params: None, flow: GET_FLOW.to_string(), entry: KEY_SWEEP.to_string() })?;
             let hold: u16 = push(f, Kind::Action { next: call, actor: wa, act: wt, params: Some(wait(ADD_DELAY)) })?;
             if let Kind::Action { next, .. } = &mut f.events[at].kind {
@@ -309,7 +310,7 @@ fn credit_at(f: &mut Flow, at: usize, c: &LocCredit) -> Res<bool> {
             }
         }
         None => {
-            let w: u16 = idx(at)?;
+            let w: u16 = idx16(at)?;
             let first: u16 = crate::gift_keys::credit(f, c.item, c.dungeon, w)?;
             retarget_to(f, w, first);
         }
@@ -333,7 +334,7 @@ fn credit_first(f: &mut Flow, at: usize, c: &LocCredit) -> Res<bool> {
         .and_then(|p| p.get("GameDataName"))
         .cloned()
         .ok_or_else(|| E::Msg(format!("key credit: {} has no GameDataName to ask before it", f.events[at].name)))?;
-    let w: u16 = idx(at)?;
+    let w: u16 = idx16(at)?;
     let first: u16 = crate::gift_keys::credit(f, c.item, c.dungeon, next)?;
     let copy: u16 = push(f, Kind::Sub { next: first, flow, entry, params })?;
     let (qa, qi): (u16, u16) = query_slot(f, HOLDER, "EventQueryIsGameDataBool")?;
@@ -541,7 +542,7 @@ pub fn stage_credit_chests(rf: &mut Romfs, d: &Data, work: &P, more: &mut Vec<Ou
                 };
                 let args: BS<String> = args_from(f, main);
                 let params: Option<Cont> = if args.is_empty() { None } else { Some(Cont { items: args.iter().map(|a| (a.clone(), Val::Arg(a.clone()))).collect() }) };
-                let at: u16 = idx(f.events.len())?;
+                let at: u16 = idx16(f.events.len())?;
                 push(f, Kind::Sub { next: NONE, params, flow: String::new(), entry: r.entry.clone() })?;
                 let first: u16 = crate::gift_keys::credit(f, c.item, c.dungeon, NONE)?;
                 if let Kind::Sub { next, .. } = &mut f.events[usize::from(at)].kind {

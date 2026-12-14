@@ -28,15 +28,6 @@ pub struct Need {
     pub kids: BS<String>,
 }
 
-fn targets(k: &Kind) -> Vec<u16> {
-    match k {
-        Kind::Action { next, .. } | Kind::Join { next } | Kind::Sub { next, .. } => vec![*next],
-        Kind::Switch { cases, .. } | Kind::SubSwitch { cases, .. } => cases.iter().map(|c| c.ev).collect(),
-        Kind::Fork { join, forks } => forks.iter().copied().chain([*join]).collect(),
-        Kind::Label { .. } => Vec::new(),
-    }
-}
-
 fn calls(k: &Kind) -> Option<(&str, &str)> {
     match k {
         Kind::Sub { flow, entry, .. } | Kind::SubSwitch { flow, entry, .. } => Some((flow.as_str(), entry.as_str())),
@@ -101,7 +92,7 @@ impl<'a> Reach<'a> {
                 if let Some(n) = moves_to(f, k) {
                     out.kids.insert(n);
                 }
-                todo.extend(targets(k));
+                todo.extend(k.nexts());
             }
         }
         Ok(out)

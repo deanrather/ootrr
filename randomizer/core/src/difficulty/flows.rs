@@ -103,23 +103,12 @@ pub(super) fn action(f: &mut Flow, actor: &str, name: &str) -> Res<(u16, u16)> {
     Ok((a as u16, slot(&mut f.actors[a].actions, name)))
 }
 
-pub(super) fn push(f: &mut Flow, name: String, kind: Kind) -> Res<u16> {
-    if f.events.len() >= NONE as usize {
-        return Err(Error::Format("difficulty: too many events in a flow"));
-    }
-    f.events.push(Event { name, kind });
-    Ok((f.events.len() - 1) as u16)
-}
-
 pub(super) fn cont(items: Vec<(&str, Val)>) -> Option<Cont> {
     Some(Cont { items: items.into_iter().map(|(k, v)| (k.to_string(), v)).collect() })
 }
 
 pub(super) fn finish(b: &Bf) -> Res<Vec<u8>> {
-    let out: Vec<u8> = b.write()?;
-    if Bf::parse(&out)? != *b {
-        return Err(Error::Format("difficulty: an edited flow does not read back"));
-    }
+    let out: Vec<u8> = b.write_checked()?;
     Ok(out)
 }
 
@@ -143,13 +132,13 @@ pub fn lose_heart_boot(raw: &[u8]) -> Res<Vec<u8>> {
 
 fn trigger(f: &mut Flow, name: String, next: u16, actor: &str, act: &str, params: Option<Cont>) -> Res<u16> {
     let (a, n): (u16, u16) = action(f, actor, act)?;
-    push(f, name, Kind::Action { next, actor: a, act: n, params })
+    f.push(name, Kind::Action { next, actor: a, act: n, params })
 }
 
 fn int_check(f: &mut Flow, name: String, key: &str, value: i32, cases: [u16; 3]) -> Res<u16> {
     let (qa, q): (u16, u16) = query(f, DATA, IS_INT)?;
     let list: Vec<Case> = cases.iter().enumerate().map(|(i, ev)| Case { val: i as u32, ev: *ev }).collect();
-    push(f, name, Kind::Switch { actor: qa, query: q, cases: list, params: cont(vec![("Index", Val::Int(-1)), ("GameDataName", Val::Str(key.to_string())), ("Value", Val::Int(value))]) })
+    f.push(name, Kind::Switch { actor: qa, query: q, cases: list, params: cont(vec![("Index", Val::Int(-1)), ("GameDataName", Val::Str(key.to_string())), ("Value", Val::Int(value))]) })
 }
 
 fn set_key(key: &str, value: Val) -> Option<Cont> {
@@ -227,10 +216,9 @@ pub fn lose_heart_boot_with(raw: &[u8], keep: Keep) -> Res<Vec<u8>> {
         let above: u16 = int_check(f, format!("{HEART_MARK}Above{h}"), MAX_LIFE, to, [tail, tail, set])?;
         first = int_check(f, format!("{HEART_MARK}Count{h}"), COUNT_KEY, to, [first, above, first])?;
     }
-    let wait: u16 = push(f, format!("{HEART_MARK}Wait"), Kind::Action { next: first, actor: ta, act: tn, params: tp })?;
+    let wait: u16 = f.push(format!("{HEART_MARK}Wait"), Kind::Action { next: first, actor: ta, act: tn, params: tp })?;
     let (qa, q): (u16, u16) = query(f, DATA, IS_ENUM)?;
-    let gate: u16 = push(
-        f,
+    let gate: u16 = f.push(
         format!("{HEART_MARK}Gate"),
         Kind::Switch { actor: qa, query: q, cases: vec![Case { val: 0, ev: wait }, Case { val: 1, ev: main }], params: set_key_enum() },
     )?;
@@ -265,8 +253,7 @@ pub fn fairy_used(raw: &[u8], name: &str, used: &str) -> Res<Vec<u8>> {
             Kind::Action { next, .. } => *next,
             _ => NONE,
         };
-        let tell: u16 = push(
-            f,
+        let tell: u16 = f.push(
             format!("{FAIRY_MARK}Tell{n}"),
             Kind::Action { next: old, actor: aa, act: a, params: cont(vec![("Index", Val::Int(-1)), ("GameDataName", Val::Str(FAIRY_FLAG.to_string())), ("Value", Val::Bool(TRUE))]) },
         )?;
@@ -286,7 +273,7 @@ pub(super) fn refusal(f: &mut Flow, tag: &str, i: usize, before: Vec<Step>, afte
     let mut next: u16 = NONE;
     for (n, (actor, name, params)) in steps.into_iter().enumerate().rev() {
         let (a, act): (u16, u16) = action(f, actor, name)?;
-        next = push(f, format!("{tag}Refuse{i}_{n}"), Kind::Action { next, actor: a, act, params })?;
+        next = f.push(format!("{tag}Refuse{i}_{n}"), Kind::Action { next, actor: a, act, params })?;
     }
     Ok(next)
 }
@@ -327,14 +314,12 @@ pub fn no_bottles(raw: &[u8], name: &str) -> Res<Vec<u8>> {
         let deny: u16 = refusal(f, BOTTLE_MARK, i, vec![(PLAYER, START, None), (UI, NOTICE, notice())], vec![(PLAYER, PUT_AWAY, away)])?;
         let mut quiet: u16 = main;
         for (n, bgm) in FIGHT_BGMS.iter().enumerate().rev() {
-            quiet = push(
-                f,
+            quiet = f.push(
                 format!("{BOTTLE_MARK}Music{i}_{n}"),
                 Kind::Switch { actor: sa, query: sq, cases: vec![Case { val: FIGHT, ev: deny }, Case { val: CLEAR, ev: quiet }], params: cont(vec![("BgmName", Val::Str(bgm.to_string()))]) },
             )?;
         }
-        let calm: u16 = push(
-            f,
+        let calm: u16 = f.push(
             format!("{BOTTLE_MARK}Boss{i}"),
             Kind::Switch { actor: ba, query: bq, cases: vec![Case { val: FIGHT, ev: deny }, Case { val: CLEAR, ev: quiet }], params: cont(vec![("Index", Val::Int(-1)), ("GameDataName", Val::Str(BOSS_FLAG.to_string()))]) },
         )?;

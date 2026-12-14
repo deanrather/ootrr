@@ -153,10 +153,7 @@ pub fn patch_flow(b: &mut Bf) -> Res<()> {
 pub fn flow_bytes(raw: &[u8]) -> Res<Vec<u8>> {
     let mut b: Bf = Bf::parse(raw)?;
     patch_flow(&mut b)?;
-    let out: Vec<u8> = b.write()?;
-    if Bf::parse(&out)? != b {
-        return Err(Error::Format("ganon trials: the patched flow does not parse back"));
-    }
+    let out: Vec<u8> = b.write_checked()?;
     Ok(out)
 }
 

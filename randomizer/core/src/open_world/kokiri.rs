@@ -201,7 +201,7 @@ fn bypass(f: &mut Flow, i: usize) -> Res<()> {
     let Kind::Action { next, .. } = f.events[i].kind else {
         return Err(Error::Msg(format!("kokiri: {} event {i} is not an action", f.name)));
     };
-    let from: u16 = guard::idx(i)?;
+    let from: u16 = crate::bfevfl::idx(i)?;
     if next == NONE {
         // Only an action, a join or a sub may end the flow in place of the bypassed event.
         let bad: bool = f.events.iter().any(|e| match &e.kind {

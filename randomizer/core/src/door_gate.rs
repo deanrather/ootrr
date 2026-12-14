@@ -570,10 +570,7 @@ pub fn stage_flow(rf: &mut Romfs, o: &Opts) -> Res<Out> {
         } else {
             patch_song(&mut b, &[crate::boss_kills::DODONGO, crate::boss_kills::BARINADE])?;
         }
-        let out: Vec<u8> = b.write()?;
-        if Bf::parse(&out)? != b {
-            return Err(Error::Format("door gate: the patched flow does not parse back to the edited model"));
-        }
+        let out: Vec<u8> = b.write_checked()?;
         Ok(out)
     })
 }

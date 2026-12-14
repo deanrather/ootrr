@@ -1,3 +1,4 @@
+use crate::bfevfl::idx16;
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 use std::fs;
 use std::path::Path as P;
@@ -5,7 +6,7 @@ use std::path::Path as P;
 use crate::bfevfl::flow::NONE;
 use crate::bfevfl::{Bf, Case, Cont, Entry, Flow, Kind, Val};
 use crate::byml::{Byml, Node};
-use crate::dungeon_credit::{action_slot, idx, push, set_bool, talk, HOLDER, SET, TALK, TALKER};
+use crate::dungeon_credit::{action_slot, push, set_bool, talk, HOLDER, SET, TALK, TALKER};
 use crate::dungeon_text::{FILE, FILE_ID};
 use crate::error::{Error as E, Res};
 use crate::msbt::{self, Msbt};
@@ -191,15 +192,6 @@ pub(crate) fn has_row(y: &Byml, id: &str) -> bool {
     y.root.as_arr().is_some_and(|a| a.iter().any(|r| text(r, ROW_ID) == id))
 }
 
-pub(crate) fn next_of(k: &Kind) -> Vec<u16> {
-    match k {
-        Kind::Action { next, .. } | Kind::Join { next } | Kind::Sub { next, .. } => vec![*next],
-        Kind::Switch { cases, .. } | Kind::SubSwitch { cases, .. } => cases.iter().map(|c| c.ev).collect(),
-        Kind::Fork { join, forks } => forks.iter().copied().chain([*join]).collect(),
-        Kind::Label { .. } => Vec::new(),
-    }
-}
-
 pub fn args_from(f: &Flow, main: u16) -> BS<String> {
     let mut out: BS<String> = BS::new();
     let mut seen: BS<u16> = BS::new();
@@ -216,7 +208,7 @@ pub fn args_from(f: &Flow, main: u16) -> BS<String> {
                 }
             }
         }
-        todo.extend(next_of(&e.kind));
+        todo.extend(e.kind.nexts());
     }
     out
 }
@@ -237,7 +229,7 @@ pub fn wrap_flow(b: &mut Bf, stem: &str, ws: &[(&Wrap, &Row)]) -> Res<()> {
         let args: BS<String> = args_from(f, main);
         let params: Option<Cont> = if args.is_empty() { None } else { Some(Cont { items: args.iter().map(|a| (a.clone(), Val::Arg(a.clone()))).collect() }) };
         let (t, say): (u16, u16) = action_slot(f, TALKER, TALK)?;
-        let at: u16 = idx(f.events.len())?;
+        let at: u16 = idx16(f.events.len())?;
         push(f, Kind::Sub { next: at + 1, params, flow: String::new(), entry: r.entry.clone() })?;
         push(f, Kind::Action { next: NONE, actor: t, act: say, params: Some(talk(line_id(w.loc))) })?;
         f.entries.push(Entry { name: w.entry.clone(), subs: vec![at], vars, main: at, pad });
@@ -354,14 +346,14 @@ fn say_after(f: &mut Flow, at: usize, id: String) -> Res<bool> {
 
 fn say_before(f: &mut Flow, at: usize, id: String) -> Res<()> {
     let (t, say): (u16, u16) = action_slot(f, TALKER, TALK)?;
-    let w: u16 = idx(at)?;
+    let w: u16 = idx16(at)?;
     before(f, at, Kind::Action { next: w, actor: t, act: say, params: Some(talk(id)) })?;
     Ok(())
 }
 
 /// Puts `k` right before event `at`, on every way into it.
 pub fn before(f: &mut Flow, at: usize, k: Kind) -> Res<u16> {
-    let w: u16 = idx(at)?;
+    let w: u16 = idx16(at)?;
     let n: u16 = push(f, k)?;
     for (i, ev) in f.events.iter_mut().enumerate() {
         if i == usize::from(n) {
@@ -549,12 +541,12 @@ pub fn add_sweep(b: &mut Bf, gs: &[(u64, usize)], picks: &[(String, String)]) ->
     let tail: usize = base + 4 * gs.len() + 3 * picks.len();
     for (k, (h, i)) in gs.iter().enumerate() {
         let at: usize = base + 4 * k;
-        let after: u16 = idx(at + 4)?;
-        let dead: Kind = ask(f, &skull_flag(*h), idx(at + 1)?, after)?;
-        let seen: Kind = ask(f, &shown_flag(*h), after, idx(at + 2)?)?;
+        let after: u16 = idx16(at + 4)?;
+        let dead: Kind = ask(f, &skull_flag(*h), idx16(at + 1)?, after)?;
+        let seen: Kind = ask(f, &shown_flag(*h), after, idx16(at + 2)?)?;
         push(f, dead)?;
         push(f, seen)?;
-        push(f, Kind::Action { next: idx(at + 3)?, actor: ta, act: ts, params: Some(talk(line_id(*i))) })?;
+        push(f, Kind::Action { next: idx16(at + 3)?, actor: ta, act: ts, params: Some(talk(line_id(*i))) })?;
         push(f, Kind::Action { next: after, actor: sa, act: ss, params: Some(set_bool(shown_flag(*h))) })?;
     }
     let (qa, qt): (u16, u16) = crate::start_state::query_slot(f, HOLDER, ASK_TEXT)?;
@@ -562,22 +554,22 @@ pub fn add_sweep(b: &mut Bf, gs: &[(u64, usize)], picks: &[(String, String)]) ->
     let text_of = |v: &str| -> Cont { Cont { items: vec![("GameDataName".to_string(), Val::Str(PICK.to_string())), ("Index".to_string(), Val::Int(-1)), ("Value".to_string(), Val::Str(v.to_string()))] } };
     for (k, (name, label)) in picks.iter().enumerate() {
         let at: usize = base + 4 * gs.len() + 3 * k;
-        let after: u16 = idx(at + 3)?;
-        push(f, Kind::Switch { actor: qa, query: qt, cases: vec![Case { val: 0, ev: idx(at + 1)? }, Case { val: 1, ev: after }], params: Some(text_of(name)) })?;
-        push(f, Kind::Action { next: idx(at + 2)?, actor: qa, act: st, params: Some(text_of(DONE)) })?;
+        let after: u16 = idx16(at + 3)?;
+        push(f, Kind::Switch { actor: qa, query: qt, cases: vec![Case { val: 0, ev: idx16(at + 1)? }, Case { val: 1, ev: after }], params: Some(text_of(name)) })?;
+        push(f, Kind::Action { next: idx16(at + 2)?, actor: qa, act: st, params: Some(text_of(DONE)) })?;
         push(f, Kind::Action { next: after, actor: ta, act: ts, params: Some(talk(format!("{FILE_ID}:{label}"))) })?;
     }
     let (wa, wt): (u16, u16) = wait_slot(f)?;
-    if push(f, Kind::Action { next: NONE, actor: wa, act: wt, params: Some(wait(0)) })? != idx(tail)? {
+    if push(f, Kind::Action { next: NONE, actor: wa, act: wt, params: Some(wait(0)) })? != idx16(tail)? {
         return Err(E::Format("debug names: the sweep events are out of order"));
     }
-    f.entries.push(Entry { name: SWEEP.to_string(), subs: Vec::new(), vars: Vec::new(), main: idx(base)?, pad });
+    f.entries.push(Entry { name: SWEEP.to_string(), subs: Vec::new(), vars: Vec::new(), main: idx16(base)?, pad });
     let m: usize = f.events.len();
-    push(f, Kind::Switch { actor: qa, query: qt, cases: vec![Case { val: 0, ev: NONE }, Case { val: 1, ev: idx(m + 1)? }], params: Some(text_of(DONE)) })?;
-    push(f, Kind::Switch { actor: qa, query: qt, cases: vec![Case { val: 0, ev: NONE }, Case { val: 1, ev: idx(m + 2)? }], params: Some(text_of(WAITING)) })?;
-    push(f, Kind::Action { next: idx(m + 3)?, actor: ta, act: ts, params: Some(talk(format!("{FILE_ID}:{MISS_SPAWN}"))) })?;
+    push(f, Kind::Switch { actor: qa, query: qt, cases: vec![Case { val: 0, ev: NONE }, Case { val: 1, ev: idx16(m + 1)? }], params: Some(text_of(DONE)) })?;
+    push(f, Kind::Switch { actor: qa, query: qt, cases: vec![Case { val: 0, ev: NONE }, Case { val: 1, ev: idx16(m + 2)? }], params: Some(text_of(WAITING)) })?;
+    push(f, Kind::Action { next: idx16(m + 3)?, actor: ta, act: ts, params: Some(talk(format!("{FILE_ID}:{MISS_SPAWN}"))) })?;
     push(f, Kind::Action { next: NONE, actor: qa, act: st, params: Some(text_of(DONE)) })?;
-    f.entries.push(Entry { name: SWEEP_MISS.to_string(), subs: Vec::new(), vars: Vec::new(), main: idx(m)?, pad });
+    f.entries.push(Entry { name: SWEEP_MISS.to_string(), subs: Vec::new(), vars: Vec::new(), main: idx16(m)?, pad });
     let starts: Vec<u16> = f.entries.iter().filter(|e| e.name.starts_with(WINDOW_PREFIX)).map(|e| e.main).collect();
     let mut seen: BS<u16> = BS::new();
     let mut todo: Vec<u16> = starts;
@@ -587,7 +579,7 @@ pub fn add_sweep(b: &mut Bf, gs: &[(u64, usize)], picks: &[(String, String)]) ->
             continue;
         }
         let k: &Kind = &f.events[usize::from(i)].kind;
-        let nx: Vec<u16> = next_of(k);
+        let nx: Vec<u16> = k.nexts();
         if matches!(k, Kind::Action { .. } | Kind::Sub { .. } | Kind::Join { .. } | Kind::Switch { .. } | Kind::SubSwitch { .. }) && nx.contains(&NONE) {
             ends.push(i);
         }
@@ -616,18 +608,6 @@ pub fn add_sweep(b: &mut Bf, gs: &[(u64, usize)], picks: &[(String, String)]) ->
     Ok(n)
 }
 
-pub(crate) fn reach(f: &Flow, from: u16) -> BS<u16> {
-    let mut seen: BS<u16> = BS::new();
-    let mut todo: Vec<u16> = vec![from];
-    while let Some(i) = todo.pop() {
-        if i == NONE || usize::from(i) >= f.events.len() || !seen.insert(i) {
-            continue;
-        }
-        todo.extend(next_of(&f.events[usize::from(i)].kind));
-    }
-    seen
-}
-
 pub fn wait_slot(f: &mut Flow) -> Res<(u16, u16)> {
     match f.actors.iter().find(|a| a.sub.is_empty() && a.actions.iter().any(|x| x == WAIT)) {
         Some(a) => {
@@ -648,7 +628,7 @@ pub fn sweep_after_add(b: &mut Bf) -> Res<usize> {
         let Some((ai, a)) = f.actors.iter().enumerate().find(|(_, a)| a.actions.iter().any(|x| x == ADD_OWN)) else { continue };
         let Some(add) = a.actions.iter().position(|x| x == ADD_OWN) else { continue };
         let adder: String = a.name.clone();
-        let (who, what): (u16, u16) = (idx(ai)?, idx(add)?);
+        let (who, what): (u16, u16) = (idx16(ai)?, idx16(add)?);
         if f.events.iter().any(|e| matches!(&e.kind, Kind::Sub { entry, .. } if entry == SWEEP)) {
             continue;
         }
@@ -662,7 +642,7 @@ pub fn sweep_after_add(b: &mut Bf) -> Res<usize> {
                 Kind::Action { next, .. } => *next,
                 _ => continue,
             };
-            let owners: Vec<usize> = f.entries.iter().enumerate().filter(|(_, e)| reach(f, e.main).contains(&idx(at).unwrap_or(NONE))).map(|(j, _)| j).collect();
+            let owners: Vec<usize> = f.entries.iter().enumerate().filter(|(_, e)| f.reach([e.main]).contains(&idx16(at).unwrap_or(NONE))).map(|(j, _)| j).collect();
             let miss: u16 = push(f, Kind::Sub { next: then, params: None, flow: GET_FLOW.to_string(), entry: SWEEP_MISS.to_string() })?;
             let cases: Vec<Case> = (0..TAG_CASES).map(|v| Case { val: v, ev: if v == TOKEN_TAG { then } else { miss } }).collect();
             let tag: u16 = push(f, Kind::Switch { actor: ga, query: gt, cases, params: None })?;
@@ -671,7 +651,7 @@ pub fn sweep_after_add(b: &mut Bf) -> Res<usize> {
             if let Kind::Action { next, .. } = &mut f.events[at].kind {
                 *next = hold;
             }
-            before(f, at, Kind::Action { next: idx(at)?, actor: ha, act: hs, params: Some(reset.clone()) })?;
+            before(f, at, Kind::Action { next: idx16(at)?, actor: ha, act: hs, params: Some(reset.clone()) })?;
             for j in owners {
                 f.entries[j].subs.push(call);
                 f.entries[j].subs.push(miss);

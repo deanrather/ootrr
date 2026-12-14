@@ -136,15 +136,15 @@ pub fn patch_lacs_step(b: &mut Bf) -> Res<()> {
                 actor.queries.len() - 1
             }
         };
-        crate::dungeon_credit::idx(j)?
+        crate::bfevfl::idx16(j)?
     };
-    let at: u16 = crate::dungeon_credit::idx(f.events.len())?;
+    let at: u16 = crate::bfevfl::idx16(f.events.len())?;
     f.events.push(Event {
         name: "OOTRRBridgeStep".to_string(),
         kind: Kind::Switch {
             actor: a,
             query: q,
-            cases: vec![Case { val: 1, ev: crate::dungeon_credit::idx(i)? }],
+            cases: vec![Case { val: 1, ev: crate::bfevfl::idx16(i)? }],
             params: Some(Cont { items: vec![("GameDataName".to_string(), Val::Str(READY_EXP.to_string()))] }),
         },
     });
