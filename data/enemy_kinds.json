@@ -1662,8 +1662,9 @@
       "IsNotBattle",
       "Logic_Alive"
     ],
-    "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_randomly_placed": false,
+    "can_be_hand_placed": false,
+    "cannot_be_placed_reason": "parked for follow-up: stalls after ~25m roam (ASRef/InterruptSeqParam/PhysicsRef diff vs Enemy_C_BubbleWhite)"
   },
   "Enemy_C_BubbleWhite": {
     "name": "Custom Bubble (White)",
