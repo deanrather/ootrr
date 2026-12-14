@@ -189,6 +189,11 @@ pub fn build(a: &[String]) -> Res<()> {
             i += 1;
             continue;
         }
+        if a[i] == "--flair" {
+            cos.flair = true;
+            i += 1;
+            continue;
+        }
         if a[i] == "--color-part" {
             let v: &str = a.get(i + 1).map(|s| s.as_str()).ok_or(Error::Format("missing part=color after --color-part"))?;
             let (k, c): (&str, &str) = v.split_once('=').ok_or(Error::Format("--color-part takes part=color, as boots=#804020, used with --colors custom"))?;
@@ -262,7 +267,23 @@ pub fn build(a: &[String]) -> Res<()> {
             cos.icon = false;
         }
     }
-    let b: Built = slice::build_for(&seed, romfs, P::new(load), name, host)?;
+    let flair_scores: Option<(u8, u8)> = if cos.flair {
+        let s: ootrr_core::settings::Settings = seed.settings()?.settings;
+        Some(ootrr_core::settings::scores::totals(s.values()))
+    } else {
+        None
+    };
+    let mut flair_hook = |rf: &mut ootrr_core::romfs::Romfs, work: &P, outs: &mut Vec<ootrr_core::staging::Out>| -> Res<()> {
+        if let Some((r, d)) = flair_scores {
+            ootrr_core::flair::stage(rf, work, outs, r, d)?;
+        }
+        Ok(())
+    };
+    let b: Built = if flair_scores.is_some() {
+        slice::build_for_with(&seed, romfs, P::new(load), name, host, Some(&mut flair_hook))?
+    } else {
+        slice::build_for(&seed, romfs, P::new(load), name, host)?
+    };
     let c: &BuildCounts = &b.counts;
     print!("{}", b.report);
     if cos.title {
@@ -274,6 +295,9 @@ pub fn build(a: &[String]) -> Res<()> {
         for n in ootrr_core::hud_icon::apply(&b.root, P::new(romfs))? {
             println!("{n}");
         }
+    }
+    if cos.flair {
+        ootrr_core::flair::hud::apply_bntx(&b.root, P::new(romfs))?;
     }
     for n in ootrr_core::now_playing::cosmetics(&b.root, P::new(romfs), &cos)? {
         println!("{n}");

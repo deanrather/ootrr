@@ -61,6 +61,7 @@ async function build(res) {
     cosmetic_seed: state.cosmetic.seed,
     title_logo: state.cosmetic.title !== false,
     hud_icon: state.cosmetic.icon !== false,
+    flair: state.cosmetic.flair === true,
     delete_others: install_on() && !!state.delete_others,
     spoiler_text: spoiler_for(res),
   });

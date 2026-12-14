@@ -30,6 +30,7 @@ pub mod deku_bridge;
 pub mod difficulty;
 pub mod enemy_rando;
 pub mod enhanced_camera;
+pub mod flair;
 pub mod always;
 pub mod bombchu_bag;
 pub mod bombchu_open;
