@@ -57,6 +57,10 @@ pub fn list(d: &Data) -> Vec<String> {
     out.extend(crate::enemy_rando::write::drown_packs());
     out.extend(bomb_lift::PACKS.iter().map(|s| bomb_lift::pack_of(s)));
     out.insert(crate::dungeon_credit::POUCH_TABLE.to_string());
+    out.insert(crate::enhanced_camera::PACK.to_string());
+    out.insert(crate::enhanced_camera::EAR_PACK.to_string());
+    out.insert(crate::enhanced_camera::ACTOR_INFO.to_string());
+    out.extend(crate::enhanced_camera::FADES.iter().map(|f| f.pack.to_string()));
     out.insert("Pack/ZsDic.pack.zs".to_string());
     out.into_iter().collect()
 }

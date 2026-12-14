@@ -820,6 +820,7 @@ const EXPERIMENTAL_TAB: &[PortSection] = &[
         ],
     ),
     port_sub("Key Item Locations", "Items required to beat the game will only appear in the selected locations. Junk will fill the un-checked locations.", &[Entry::Plain("progression_places")]),
+    port("Camera", &[Entry::Plain(crate::enhanced_camera::SETTING)]),
 ];
 
 pub const RANDOMIZER: &str = "Randomizer";
@@ -1116,16 +1117,16 @@ mod tests {
         let p: &Json = j.as_arr().unwrap().iter().find(|p| p.get("id").and_then(|x| x.as_str()) == Some("experimental")).unwrap();
         assert!(p.get("warning").and_then(|x| x.as_str()).unwrap().contains("unbeatable"));
         let ids: Vec<&str> = p.get("sections").and_then(|x| x.as_arr()).unwrap().iter().flat_map(|s| s.get("ids").and_then(|x| x.as_arr()).unwrap().iter().map(|i| i.as_str().unwrap())).collect();
-        assert_eq!(ids, vec!["shuffle_pots", "shuffle_crates", "shuffle_rocks", "shuffle_grass", "shuffle_beehives", "shuffle_freestanding_items", "sanity_logic_fix", "progression_places"]);
+        assert_eq!(ids, vec!["shuffle_pots", "shuffle_crates", "shuffle_rocks", "shuffle_grass", "shuffle_beehives", "shuffle_freestanding_items", "sanity_logic_fix", "progression_places", crate::enhanced_camera::SETTING]);
         let labels: Vec<&str> = p.get("sections").and_then(|x| x.as_arr()).unwrap().iter().map(|s| s.get("label").and_then(|x| x.as_str()).unwrap()).collect();
-        assert_eq!(labels, vec!["Sanities", "Key Item Locations"]);
+        assert_eq!(labels, vec!["Sanities", "Key Item Locations", "Camera"]);
         let subs: Vec<Option<&str>> = p.get("sections").and_then(|x| x.as_arr()).unwrap().iter().map(|s| s.get("sub").and_then(|x| x.as_str())).collect();
-        assert_eq!(subs, vec![None, Some("Items required to beat the game will only appear in the selected locations. Junk will fill the un-checked locations.")]);
+        assert_eq!(subs, vec![None, Some("Items required to beat the game will only appear in the selected locations. Junk will fill the un-checked locations."), None]);
         assert!(!j.as_arr().unwrap().iter().any(|p| p.get("id").and_then(|x| x.as_str()) == Some("progression")));
     }
 
     #[test]
-    fn former_in_dev_settings_have_their_homes_and_in_dev_lists_only_grottos() {
+    fn former_in_dev_settings_have_their_homes_and_only_grotto_shuffle_stays_in_dev() {
         let in_dev: Vec<&str> = MENU.iter().filter(|p| p.heading == IN_DEV).map(|p| p.id).collect();
         assert_eq!(in_dev, vec!["grottos"]);
         assert_eq!(control(crate::enemy_souls::SETTING).map(|c| c.page.id), Some("dungeon"));
@@ -1149,6 +1150,7 @@ mod tests {
             (crate::enemy_souls::START_SETTING, "dungeon"),
             (crate::skull_repeat::SETTING, "locations"),
             (crate::sot_swap::SETTING, "tweaks"),
+            (crate::enhanced_camera::SETTING, "experimental"),
             ("prize_text", "hints"),
             ("prize_reveal", "hints"),
         ] {
