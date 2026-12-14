@@ -154,7 +154,7 @@ fn starting_songs() -> Setting {
 fn difficulty() -> Vec<Setting> {
     use crate::difficulty as d;
     vec![
-        Setting::number(d::HEALTH_NUM, d::HEALTH, "difficulty", "", d::NORMAL, d::HEALTH_RANGE.0, d::HEALTH_RANGE.1).multiplier(d::STAT_STEP, d::NORMAL).min_label("Insta-kill"),
+        Setting::number(d::HEALTH_NUM, d::HEALTH, "difficulty", "", d::NORMAL, d::HEALTH_RANGE.0, d::HEALTH_RANGE.1).multiplier(d::STAT_STEP, d::NORMAL).min_label("Insta-Kill"),
         Setting::number(d::DAMAGE_NUM, d::DAMAGE, "difficulty", "", d::NORMAL, d::STAT_RANGE.0, d::STAT_RANGE.1).multiplier(d::STAT_STEP, d::NORMAL),
         Setting::choice(d::HURT_NUM, d::HURT, "difficulty", "", "normal").keys(&["normal", "double", "quadruple", "one_hit", "god"]),
         Setting::number(d::SPEED_NUM, d::SPEED, "difficulty", "", d::NORMAL, d::SPEED_RANGE.0, d::SPEED_RANGE.1).multiplier(d::SPEED_STEP, d::NORMAL),
@@ -398,7 +398,7 @@ pub fn build() -> Schema {
             group("keys", "Keys", "Where dungeon keys and maps can appear."),
             group("goal", "Goals", "What you need to do to finish the game."),
             group("starting", "Starting items", "What you begin the game with."),
-            group("difficulty", "Difficulty", "How hard enemies hit and how much help the game hands out."),
+            group("difficulty", "Difficulty", "How hard enemies are and how much help you get."),
         ],
         settings: s,
     }

@@ -167,7 +167,7 @@ pub const SOULS: &[(&str, &str, &str)] = &[
     ("torch_slug", "Torch Slugs", "Torch Slug"),
     ("wallmaster", "Wallmasters", "Wallmaster"),
     ("wolfos", "Wolfos", "Wolfos, White Wolfos"),
-    (OTHER_SOUL, "Other", "Any other enemy not in the families above"),
+    (OTHER_SOUL, "Other", "Any enemy not listed above."),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
