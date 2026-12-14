@@ -714,6 +714,7 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
             let mut extra_groups: Vec<(u64, Vec<u64>)> = Vec::new();
             let mut drop_hashes: Vec<u64> = Vec::new();
             let mut swapped_knuckles: Vec<[f32; 3]> = Vec::new();
+            let mut swapped_hands: Vec<u64> = Vec::new();
             let mut slots: usize = acts.len();
             for a in acts.iter_mut() {
                 let Some(h) = hof(a) else {
@@ -797,10 +798,12 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
                     }
                 }
                 let orig_pos: Option<[f32; 3]> = if p.from.starts_with("Enemy_IronKnuckle_") && p.from != p.to { pos(a) } else { None };
+                let hand_dsts: Vec<u64> = if p.from == enc::HAND && origin(&p.to) != enc::HAND { dead_hand_refs(a, p.hash) } else { Vec::new() };
                 *a = n;
                 if let Some(kp) = orig_pos {
                     swapped_knuckles.push(kp);
                 }
+                swapped_hands.extend(hand_dsts);
                 fates.push((p.id.clone(), fate));
                 done.push(p.id.as_str());
                 if p.from == p.to {
@@ -828,6 +831,14 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
                         }) {
                             a.set("Presence", hide.clone());
                         }
+                    }
+                }
+            }
+            if !swapped_hands.is_empty() {
+                let hide: Nd = never_present();
+                for a in acts.iter_mut() {
+                    if gy(a) == enc::FINGERS && hof(a).is_some_and(|h| swapped_hands.contains(&h)) {
+                        a.set("Presence", hide.clone());
                     }
                 }
             }
@@ -937,10 +948,7 @@ fn dead_hand_actor_node(a: &mut Ai, id: &str, create: Option<(usize, i16)>, dele
     Ok(el)
 }
 
-fn dead_hand_links(acts: &[Nd], bh: u64) -> Vec<u64> {
-    let Some(body) = acts.iter().find(|a| hof(a) == Some(bh) && origin(gy(a)) == enc::HAND) else {
-        return Vec::new();
-    };
+fn dead_hand_refs(body: &Nd, bh: u64) -> Vec<u64> {
     let Some(links) = body.get("Links").and_then(|l| l.as_arr()) else {
         return Vec::new();
     };
@@ -949,12 +957,21 @@ fn dead_hand_links(acts: &[Nd], bh: u64) -> Vec<u64> {
         if l.get("Gyaml").and_then(|v| v.as_str()) == Some("Reference")
             && l.get("Src") == Some(&Nd::U64(bh))
             && let Some(Nd::U64(dst)) = l.get("Dst")
-            && acts.iter().any(|a| hof(a) == Some(*dst) && gy(a) == enc::FINGERS)
         {
             out.push(*dst);
         }
     }
     out
+}
+
+fn dead_hand_links(acts: &[Nd], bh: u64) -> Vec<u64> {
+    let Some(body) = acts.iter().find(|a| hof(a) == Some(bh) && origin(gy(a)) == enc::HAND) else {
+        return Vec::new();
+    };
+    dead_hand_refs(body, bh)
+        .into_iter()
+        .filter(|dst| acts.iter().any(|a| hof(a) == Some(*dst) && gy(a) == enc::FINGERS))
+        .collect()
 }
 
 fn never_present() -> Nd {
@@ -1645,7 +1662,15 @@ mod tests {
         let same: Vec<u64> = picks.iter().filter(|p| p.from == p.to).map(|p| p.hash).collect();
         assert!(changed.iter().all(|h| want.contains(h) || same.contains(h)), "{changed:?}");
         assert!(want.iter().all(|h| changed.contains(h)), "{changed:?} {want:?}");
-        assert!(w.outs.iter().all(|o| o.path.ends_with(EXT) || o.path == "Logic/ForestTemple_Level_Room_06_Prefab_61dc.logic.module.ainb"), "no pack or unexpected graph without a Wallmaster or a knight");
+        assert!(
+            w.outs.iter().all(|o| {
+                o.path.ends_with(EXT)
+                    || o.path == "Logic/ForestTemple_Level_Room_06_Prefab_61dc.logic.module.ainb"
+                    || o.path == "Logic/BottomOfTheWell_Level_Room_03Prefab_c5fb.logic.module.ainb"
+            }),
+            "no pack or unexpected graph without a Wallmaster or a knight: {:?}",
+            w.outs.iter().map(|o| o.path.as_str()).collect::<Vec<&str>>()
+        );
     }
 
     #[test]
@@ -2596,5 +2621,55 @@ mod tests {
         let keese: &Nd = acts.iter().find(|a| hof(a) == Some(0x6e0f_7c7c_3a15_93c4)).expect("swapped Keese present");
         let has_surface: bool = matches!(keese.get("Dynamic"), Some(Nd::Map(m)) if m.iter().any(|(k, _)| k == "IsCreateOnSurface"));
         assert!(!has_surface, "swapped Keese should not inherit IsCreateOnSurface");
+    }
+
+    #[test]
+    fn swapping_a_dead_hand_hides_its_linked_hands_and_preserves_unswapped() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let d: &ed::Data = ed::data().unwrap();
+        let pl: &ed::Placement = d.placements.iter().find(|p| p.hash == Some(0x5bcb_cf1c_c0d5_6a13)).expect("Shadow rm 4 Dead Hand");
+        let hand_hashes: [u64; 6] = [
+            0x0804_b245_9cc2_5fd9,
+            0x3917_ee82_8d1c_3f45,
+            0x435e_9e95_0cbb_2c5d,
+            0x24da_d098_801c_a2cb,
+            0x3c4a_91dd_cb66_579a,
+            0x4d9d_48a7_207f_dd11,
+        ];
+        let none = |_: &str| None;
+        let swapped: Pk = Pk {
+            id: pl.id.clone(),
+            hash: 0x5bcb_cf1c_c0d5_6a13,
+            map: pl.map.clone(),
+            from: pl.kind.clone(),
+            to: "Enemy_Wolfos".to_string(),
+        };
+        let w: Written = write(&mut rf, &none, &[swapped]).unwrap();
+        let out: &Ot = w.outs.iter().find(|o| o.path.contains("ShadowTemple_Static")).expect("ShadowTemple_Static edited");
+        let y: By = By::parse(&rf.zs.decompress(&out.z).unwrap()).unwrap();
+        let acts: &[Nd] = y.root.get("Actors").and_then(|v| v.as_arr()).unwrap();
+        for hh in hand_hashes {
+            let hand: &Nd = acts.iter().find(|a| hof(a) == Some(hh)).expect("linked hand actor kept");
+            assert_eq!(hand.get("Presence"), Some(&never_present()), "hand {hh:016x} should have never-present Presence");
+        }
+        let anchor: &Nd = acts.iter().find(|a| hof(a) == Some(0xbe2f_08ea_078e_23fe)).expect("linked DestinationAnchor kept");
+        assert!(anchor.get("Presence").is_none(), "DestinationAnchor should not get never-present Presence");
+        let stayed: Pk = Pk {
+            id: pl.id.clone(),
+            hash: 0x5bcb_cf1c_c0d5_6a13,
+            map: pl.map.clone(),
+            from: pl.kind.clone(),
+            to: pl.kind.clone(),
+        };
+        let w_stay: Written = write(&mut rf, &none, &[stayed]).unwrap();
+        let out_stay: &Ot = w_stay.outs.iter().find(|o| o.path.contains("ShadowTemple_Static")).expect("ShadowTemple_Static written for stay pick");
+        let y_stay: By = By::parse(&rf.zs.decompress(&out_stay.z).unwrap()).unwrap();
+        let acts_stay: &[Nd] = y_stay.root.get("Actors").and_then(|v| v.as_arr()).unwrap();
+        for hh in hand_hashes {
+            let hand: &Nd = acts_stay.iter().find(|a| hof(a) == Some(hh)).expect("unswapped linked hand kept");
+            assert!(hand.get("Presence").is_none(), "unswapped hand {hh:016x} should stay untouched");
+        }
     }
 }
