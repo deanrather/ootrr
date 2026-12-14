@@ -1859,8 +1859,9 @@
       "Dead",
       "Logic_Alive"
     ],
-    "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_randomly_placed": false,
+    "can_be_hand_placed": false,
+    "cannot_be_placed_reason": "parked for follow-up: rushes outdoors but does not attack (h41); split into separate TODO"
   },
   "Enemy_C_Gerudo": {
     "name": "Custom Gerudo Thief",
@@ -1953,8 +1954,9 @@
       "IsNotBattle",
       "Logic_Alive"
     ],
-    "can_be_randomly_placed": true,
-    "can_be_hand_placed": true,
+    "can_be_randomly_placed": false,
+    "can_be_hand_placed": false,
+    "cannot_be_placed_reason": "parked for follow-up: flies in air but does not attack (still uses Enemy_Guay_Flock brain + Enemy_Guay_Boss action root instead of vanilla Enemy_Guay)",
     "ground_lift": 3.0,
     "links_not_needed": "does not spawn in vanilla Banc; standalone boss Guay copy enables UseSight and replaces FlockGuayManager conditions with None"
   },
