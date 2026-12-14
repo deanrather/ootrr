@@ -17,7 +17,7 @@ const SPEC: RetargetSpec<'static> = RetargetSpec {
     anim_base: "Enemy_ReDead",
     retarget_proj: "Enemy_ReDead_Animation",
     physics_base: "Enemy_ReDead",
-    ridable_fix: Some(("Enemy_ReDead", "PlayerRide", "Spine_2")),
+    ridable_fix: Some(("Enemy_ReDead", "PlayerRide", "Root")),
 };
 
 pub fn base_of(g: &str) -> Option<&'static str> {
@@ -94,7 +94,7 @@ mod tests {
         let rb: &Entry = es.iter().find(|e| e.name == kit::ridable_file(CLASS)).unwrap();
         let rby: Byml = Byml::parse(&rb.data).unwrap();
         let rb_str: String = format!("{:?}", rby.root);
-        assert!(rb_str.contains("Spine_2"));
+        assert!(rb_str.contains("Root"));
         assert!(!rb_str.contains("PlayerRide"));
 
         let ai_out: &Out = m.outs.iter().find(|o| o.path == ACTOR_INFO).unwrap();
