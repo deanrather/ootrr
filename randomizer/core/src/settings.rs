@@ -11,7 +11,7 @@ pub mod list;
 pub mod menu;
 pub mod model;
 pub mod presets;
-mod scores;
+pub mod scores;
 pub mod seed;
 pub mod state;
 pub mod string;

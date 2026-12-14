@@ -11,7 +11,7 @@ export const state = {
   plando: [],
   paths: { game: "", update: "", mod: "", dev: "", merge: "", name: "OOTRR-<seed>", host: "eden" },
   include_update: false,
-  cosmetic: { music_on: true, music_reroll: false, music_style: "grouped", fanfares: true, sfx: "off", custom_music: "", n64_rom: "", music_picks: {}, music_locks: {}, music_blocked: {}, battle: true, now_playing: false, seed: "", title: true, icon: true, parts: {}, locks: {}, reroll: false, style: "random" },
+  cosmetic: { music_on: true, music_reroll: false, music_style: "grouped", fanfares: true, sfx: "off", custom_music: "", n64_rom: "", music_picks: {}, music_locks: {}, music_blocked: {}, battle: true, now_playing: false, seed: "", title: true, icon: true, flare: false, parts: {}, locks: {}, reroll: false, style: "random" },
   game_check: null,
   mod_check: null,
   result: null,
@@ -104,6 +104,7 @@ export function restore(schema) {
     if (typeof s.cosmetic.seed === "string") state.cosmetic.seed = s.cosmetic.seed.slice(0, 64);
     if (typeof s.cosmetic.title === "boolean") state.cosmetic.title = s.cosmetic.title;
     if (typeof s.cosmetic.icon === "boolean") state.cosmetic.icon = s.cosmetic.icon;
+    if (typeof s.cosmetic.flare === "boolean") state.cosmetic.flare = s.cosmetic.flare;
     restore_colors(s.cosmetic);
   }
   const r = take(sessionStorage, RKEY);
