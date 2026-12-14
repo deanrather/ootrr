@@ -1,6 +1,172 @@
+use crate::byml::{Byml, Node};
+use crate::error::{Error, Res};
+use crate::qol::Have;
+use crate::romfs::Romfs;
+use crate::staging::Out;
+
 pub const SETTING: &str = "dampe_tour_any_time";
 pub const NUM: u16 = 212;
 pub const LOGIC_KEY: &str = "dampe_tour_any_time";
 pub const TOUR: &str = "Graveyard Dampe Gravedigging Tour";
+pub const FILE: &str = "Component/AIScheduleParam/Npc_Hylia_Dampe_001.game__component__AIScheduleParam.bgyml";
 
-pub const NOTE: &str = "Dampé's gravedigging tour at any time of day: the logic expects the tour as a child by day or by night, so its check no longer waits for night. The game edit that keeps Dampé in the Graveyard by day is not built yet, so in the game the tour still needs night.";
+const DEFAULT: &str = "DefaultSchedule";
+const CONDS: &str = "ConditionalSchedule";
+const ACTION: &str = "ActionSchedule";
+const START: &str = "StartTime";
+const KEEP: [&str; 2] = [START, "Minutes"];
+const NIGHT: i64 = 20;
+const MORNING: i64 = 6;
+const BLOCKS: usize = 2;
+
+pub const NOTE: &str = "Dampé's gravedigging tour at any time of day: Dampé keeps his night routine around the clock. In his schedule the 06:00 entry of the default list and of the workplace list becomes a copy of the 20:00 entry, so he no longer goes home for the day. The logic expects the tour as a child by day or by night. Untested in game.";
+
+fn hour(n: &Node) -> Option<i64> {
+    match n.get(START) {
+        Some(Node::I32(v)) => Some(*v as i64),
+        Some(Node::U32(v)) => Some(*v as i64),
+        Some(Node::I64(v)) => Some(*v),
+        Some(Node::U64(v)) => Some(*v as i64),
+        _ => None,
+    }
+}
+
+fn night_all_day(block: &mut Node) -> Res<bool> {
+    let Some(list) = block.get_mut(ACTION).and_then(|a| a.as_arr_mut()) else {
+        return Ok(false);
+    };
+    let night: Vec<usize> = (0..list.len()).filter(|&i| hour(&list[i]) == Some(NIGHT)).collect();
+    let morning: Vec<usize> = (0..list.len()).filter(|&i| hour(&list[i]) == Some(MORNING)).collect();
+    match (night.as_slice(), morning.as_slice()) {
+        ([], []) => Ok(false),
+        ([i], [j]) if list.len() == 2 => {
+            let mut e: Node = list[*i].clone();
+            for k in KEEP {
+                match list[*j].get(k) {
+                    Some(v) => {
+                        e.set(k, v.clone());
+                    }
+                    None => {
+                        e.remove(k);
+                    }
+                }
+            }
+            list[*j] = e;
+            Ok(true)
+        }
+        _ => Err(Error::Format("dampe any time: a schedule list is not one 20:00 entry and one 06:00 entry, the game files differ")),
+    }
+}
+
+pub fn patch(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    let mut n: usize = 0;
+    let d: &mut Node = y.root.get_mut(DEFAULT).ok_or(Error::Format("dampe any time: Dampé's schedule has no default, the game files differ"))?;
+    if night_all_day(d)? {
+        n += 1;
+    }
+    if let Some(conds) = y.root.get_mut(CONDS).and_then(|c| c.as_arr_mut()) {
+        for c in conds.iter_mut() {
+            if night_all_day(c)? {
+                n += 1;
+            }
+        }
+    }
+    if n != BLOCKS {
+        return Err(Error::Msg(format!("dampe any time: expected {BLOCKS} day and night lists in Dampé's schedule, found {n}, the game files differ")));
+    }
+    y.write()
+}
+
+pub fn stage(rf: &Romfs, have: Have) -> Res<Out> {
+    crate::qol::edit_plain(rf, have, FILE, patch)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(start: u32, minutes: Option<u32>, kind: u32, walk: &str) -> Node {
+        let mut m: Vec<(String, Node)> = vec![("ActionTimeDivision".to_string(), Node::U32(kind + 1)), ("ActionType".to_string(), Node::U32(kind))];
+        if let Some(x) = minutes {
+            m.push(("Minutes".to_string(), Node::U32(x)));
+        }
+        m.push(("Setting".to_string(), Node::Map(vec![("MovingAS".to_string(), Node::Str(walk.to_string()))])));
+        m.push((START.to_string(), Node::U32(start)));
+        Node::Map(m)
+    }
+
+    fn block(flag: Option<&str>, acts: Vec<Node>) -> Node {
+        let mut m: Vec<(String, Node)> = vec![(ACTION.to_string(), Node::Arr(acts))];
+        if let Some(f) = flag {
+            m.push(("ConditionFlag".to_string(), Node::Str(f.to_string())));
+        }
+        m.push(("EventEntry".to_string(), Node::Map(vec![("OnPlayerTalk".to_string(), Node::Str("talk".to_string()))])));
+        Node::Map(m)
+    }
+
+    fn schedule() -> Byml {
+        let d: Node = block(None, vec![entry(20, None, 10, "Walk_Slowly"), entry(6, Some(0), 20, "Act_Care")]);
+        let work: Node = block(Some("GraveYard_Hylia_Dampe_001_WorkPlace_Arrival"), vec![entry(20, None, 30, "Dig"), entry(6, Some(0), 20, "Home")]);
+        let tour: Node = block(Some("GraveYard_DiggingHoleTour_Start"), vec![Node::Map(vec![("ActionTimeDivision".to_string(), Node::U32(7))])]);
+        Byml { root: Node::Map(vec![(CONDS.to_string(), Node::Arr(vec![work, tour])), (DEFAULT.to_string(), d)]), version: 7, big: false }
+    }
+
+    fn blocks(y: &Byml) -> Vec<Node> {
+        let mut v: Vec<Node> = vec![y.root.get(DEFAULT).unwrap().clone()];
+        v.extend(y.root.get(CONDS).unwrap().as_arr().unwrap().iter().cloned());
+        v
+    }
+
+    fn acts(n: &Node) -> Vec<Node> {
+        n.get(ACTION).and_then(|a| a.as_arr()).unwrap().to_vec()
+    }
+
+    #[test]
+    fn the_morning_entries_become_the_night_entries_at_six() {
+        let before: Byml = schedule();
+        let after: Byml = Byml::parse(&patch(&before.write().unwrap()).unwrap()).unwrap();
+        let (b, a): (Vec<Node>, Vec<Node>) = (blocks(&before), blocks(&after));
+        for k in [0, 1] {
+            let (old, new): (Vec<Node>, Vec<Node>) = (acts(&b[k]), acts(&a[k]));
+            assert_eq!(new[0], old[0]);
+            assert_eq!(hour(&new[1]), Some(MORNING));
+            assert_eq!(new[1].get("Minutes"), Some(&Node::U32(0)));
+            for f in ["ActionTimeDivision", "ActionType", "Setting"] {
+                assert_eq!(new[1].get(f), old[0].get(f), "{k} {f}");
+            }
+            assert_eq!(b[k].get("EventEntry"), a[k].get("EventEntry"));
+            assert_eq!(b[k].get("ConditionFlag"), a[k].get("ConditionFlag"));
+        }
+        assert_eq!(b[2], a[2]);
+    }
+
+    #[test]
+    fn a_schedule_that_differs_from_the_game_is_refused() {
+        let mut y: Byml = schedule();
+        y.root.get_mut(CONDS).unwrap().as_arr_mut().unwrap().remove(0);
+        assert!(patch(&y.write().unwrap()).is_err());
+        let mut z: Byml = schedule();
+        z.root.get_mut(DEFAULT).unwrap().get_mut(ACTION).unwrap().as_arr_mut().unwrap().push(entry(12, None, 40, "Nap"));
+        assert!(patch(&z.write().unwrap()).is_err());
+        let mut w: Byml = schedule();
+        w.root.get_mut(DEFAULT).unwrap().set(ACTION, Node::Arr(vec![entry(20, None, 10, "Walk_Slowly")]));
+        assert!(patch(&w.write().unwrap()).is_err());
+    }
+
+    #[test]
+    fn the_game_schedule_takes_the_edit() {
+        let p: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !p.is_dir() {
+            eprintln!("skipped: no romfs at {}, set OOTRR_ROMFS", p.display());
+            return;
+        }
+        let rf: Romfs = Romfs::open(&p).unwrap();
+        let out: Vec<u8> = patch(&rf.read(FILE).unwrap()).unwrap();
+        let y: Byml = Byml::parse(&out).unwrap();
+        for k in [0, 1] {
+            let a: Vec<Node> = acts(&blocks(&y)[k]);
+            assert_eq!(a[0].get("ActionType"), a[1].get("ActionType"));
+        }
+    }
+}

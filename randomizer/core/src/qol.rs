@@ -71,7 +71,7 @@ impl Opts {
     }
 
     pub fn any(&self) -> bool {
-        self.skip != Skip::Off || self.anju || self.poe || self.navi != navi_return::Mode::Off || self.bunny != bunny::Mode::Off || self.big_chests || self.blocks || self.owls || self.low_health
+        self.skip != Skip::Off || self.anju || self.poe || self.navi != navi_return::Mode::Off || self.bunny != bunny::Mode::Off || self.big_chests || self.blocks || self.owls || self.low_health || self.dampe_day
     }
 
     pub fn logic(&self) -> Vec<(&'static str, &'static str)> {
@@ -243,7 +243,7 @@ pub fn settings() -> Vec<crate::settings::Setting> {
         Setting::toggle(low_health::NUM, low_health::SETTING, "world", "Disable low-health warnings", false)
             .tip("Turn off the low-health beep, the flashing hearts and Link's tired look."),
         Setting::toggle(dampe_day::NUM, dampe_day::SETTING, "world", "Dampé's tour at any time of day", false)
-            .tip("Dampé's Heart-Pounding Gravedigging Tour can be done as a child by day or by night. Not built yet: only the logic changes, and Dampé still only digs at night. Untested in game."),
+            .tip("Dampé keeps his night routine all day, so his Heart-Pounding Gravedigging Tour can be done as a child by day or by night. Untested in game."),
     ]
 }
 
@@ -259,6 +259,7 @@ pub fn files() -> Vec<String> {
     out.push(bunny::ADULT_FILE.to_string());
     out.extend(chest_anim::files().iter().map(|s| s.to_string()));
     out.extend(blocks::files());
+    out.push(dampe_day::FILE.to_string());
     out
 }
 
@@ -302,6 +303,9 @@ pub fn stage(rf: &mut Romfs, o: &Opts, have: Have) -> Res<Vec<Out>> {
     }
     if o.owls {
         owl::stage(rf, have, &mut outs)?;
+    }
+    if o.dampe_day {
+        outs.push(dampe_day::stage(rf, have)?);
     }
     if o.gear_cycle {
         outs.extend(gear_cycle::stage(rf, have)?);
@@ -412,7 +416,7 @@ mod tests {
         let o: Opts = read(&s, &mut bad);
         assert!(bad.is_empty());
         assert_eq!(o, Opts { dampe_day: true, ..always() });
-        assert!(!o.any());
+        assert!(o.any());
         assert_eq!(o.logic(), vec![(dampe_day::LOGIC_KEY, "true")]);
         assert_eq!(o.notes().len(), 1 + ALWAYS_NOTES);
         assert!(o.notes().iter().any(|n| n == dampe_day::NOTE));
@@ -664,6 +668,7 @@ mod tests {
             ("shuffle_rewards", Value::s("supported")),
             ("faster_chests", Value::Bool(true)),
             (blocks::SETTING, Value::Bool(true)),
+            (dampe_day::SETTING, Value::Bool(true)),
             ("skip_intro", Value::Bool(true)),
         ]);
         let out: std::path::PathBuf = built(&root, &s, "qol all", "OOTRR Qol All Test");
@@ -684,7 +689,7 @@ mod tests {
     #[test]
     fn the_file_list_is_complete_and_unique() {
         let v: Vec<String> = files();
-        assert_eq!(v.len(), 26);
+        assert_eq!(v.len(), 27);
         let mut w: Vec<String> = v.clone();
         w.sort();
         w.dedup();
