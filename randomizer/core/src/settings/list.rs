@@ -8,7 +8,7 @@ pub const SCHEMA_VERSION: u32 = 1;
 /// ins gave one extra item, the trade items stayed) turns 171 on instead
 /// (crate::open_world::trade_shuffle::merge_old). 52 (Gold Skulltulas with confident or pooled
 /// matches) became 220 (crate::slice::skulls::merge_old). 153 (More owl rides) is gone and always off.
-pub const RETIRED: [(u16, &str); 16] = [
+pub const RETIRED: [(u16, &str); 18] = [
     (crate::difficulty::ENCOUNTERS_NUM, crate::difficulty::ENCOUNTERS),
     (crate::difficulty::ZORA_AMBUSH_NUM, crate::difficulty::ZORA_AMBUSH),
     (crate::difficulty::BEAN_PITCH_NUM, crate::difficulty::BEAN_PITCH),
@@ -25,6 +25,8 @@ pub const RETIRED: [(u16, &str); 16] = [
     crate::shops::plan::OLD[3],
     crate::enemy_rando::swap_mix::OLD,
     crate::skull_repeat::OLD,
+    (crate::difficulty::SIZES_NUM, crate::difficulty::SIZES),
+    (crate::difficulty::SIZES_HEALTH_NUM, crate::difficulty::SIZES_HEALTH),
 ];
 
 pub fn retired_num(num: u16) -> Option<&'static str> {
@@ -317,13 +319,8 @@ fn difficulty() -> Vec<Setting> {
         Setting::toggle(d::MINIBOSSES_ANYWHERE_NUM, d::MINIBOSSES_ANYWHERE, "difficulty", "Minibosses anywhere", false)
             .tip("Minibosses and ordinary foes can trade places. When off, miniboss fights only swap with other minibosses. Untested in game.")
             .when_not(d::RANDOMIZER, "off"),
-        Setting::choice(d::SIZES_NUM, d::SIZES, "difficulty", "Random enemy sizes (not working yet)", "off")
-            .opt("off", "Off", "Usual size.")
-            .opt("mild", "Mild", "0.75x to 1.5x.")
-            .opt("wild", "Wild", "0.5x to 2.5x.")
-            .tip("Enemies get random sizes. Not working yet."),
-        Setting::toggle(d::SIZES_HEALTH_NUM, d::SIZES_HEALTH, "difficulty", "Health follows size (not working yet)", false)
-            .tip("Bigger enemies get more health. Not working yet."),
+        Setting::toggle(d::RANDOM_SIZES_NUM, d::RANDOM_SIZES, "difficulty", "Random Enemy Sizes", false)
+            .tip("Enemies appear in five sizes from tiny to giant, with smaller foes faster and bigger foes tougher."),
         Setting::toggle(d::FAIRY_HELPS_NUM, d::FAIRY_HELPS, "difficulty", "Fairies help enemies too", false)
             .tip("Using a fairy heals every awake enemy and boss too."),
         Setting::toggle(d::ONE_HIT_NUM, d::ONE_HIT, "difficulty", "One-hit bosses", false)
