@@ -1,5 +1,4 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
-use std::fs;
 use std::path::Path as P;
 
 use crate::bfevfl::flow::NONE;
@@ -164,12 +163,13 @@ pub fn patch_chest(b: &mut Bf) -> Res<()> {
 }
 
 pub fn stage_chest(rf: &mut Romfs, work: &P) -> Res<Out> {
-    let staged = |p: &str| -> Option<Vec<u8>> { fs::read(p.split('/').fold(work.to_path_buf(), |a, s| a.join(s))).ok() };
     let p: String = format!("Event/EventFlow/{CHEST_FLOW}.bfevfl.zs");
-    crate::qol::edit_zs(rf, &staged, &p, |raw| {
-        let mut b: Bf = Bf::parse(raw)?;
-        patch_chest(&mut b)?;
-        b.write()
+    crate::staging::with_staged(work, |staged| {
+        crate::qol::edit_zs(rf, staged, &p, |raw| {
+            let mut b: Bf = Bf::parse(raw)?;
+            patch_chest(&mut b)?;
+            b.write()
+        })
     })
 }
 

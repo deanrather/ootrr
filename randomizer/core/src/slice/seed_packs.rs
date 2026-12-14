@@ -198,13 +198,18 @@ pub fn build(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host) -
 }
 
 pub fn build_hooked(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, hook: Option<&mut crate::slice::edit::Hook>) -> Res<Built> {
+    let root: PB = crate::modpack::Pack::root_for(load, crate::TITLE_ID, mod_name, host)?;
+    crate::modpack::finish(&root, build_held(seed, romfs, load, mod_name, host, hook))
+}
+
+pub fn build_held(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, hook: Option<&mut crate::slice::edit::Hook>) -> Res<Built> {
     let d: Data = crate::child_wallet::load(&seed.settings()?.settings)?;
     let order: Verdict = fixed_actors(&d, seed)?;
     let wants: BM<String, Want> = need(&d, seed, &order.assign)?;
     let gives: Vec<crate::pot_slice::targets::Give> = crate::pot_slice::targets::targets_with(&d, seed, &order.assign)?;
     let twins: Vec<&str> = fall::wanted(gives.iter().map(|g| g.actor.as_str()));
     if wants.is_empty() && twins.is_empty() {
-        let mut b: Built = crate::slice::edit::build_data(Data::load()?, seed, romfs, load, mod_name, host, &Extra::default(), hook)?;
+        let mut b: Built = crate::slice::edit::build_data_held(Data::load()?, seed, romfs, load, mod_name, host, &Extra::default(), hook)?;
         souls(&d, seed, romfs, &mut b)?;
         return Ok(b);
     }
@@ -214,7 +219,7 @@ pub fn build_hooked(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: 
     let x: Extra = if wants.is_empty() { Extra::default() } else { pool(romfs, host, &wants)? };
     let mut rf: Romfs = Romfs::open(romfs)?;
     check_swaps_with(&mut rf, &[], &x)?;
-    let mut b: Built = crate::slice::edit::build_data(Data::load()?, seed, romfs, load, mod_name, host, &x, hook)?;
+    let mut b: Built = crate::slice::edit::build_data_held(Data::load()?, seed, romfs, load, mod_name, host, &x, hook)?;
     let base: PB = b.root.join("romfs");
     batch::run(romfs, Some(&base), &jobs(&wants, false)?)?;
     if !twins.is_empty() {

@@ -7,7 +7,9 @@ exists) against data/schemas/<name>.schema.json, then the cross references: a pl
 a kind, a custom kind's base is a kind, placement ids are unique, a gate attachment names a gate,
 a gate watches placements that exist, a kind that can be placed (may be drawn by the randomizer) has the
 anchors and needs the fit rule reads, no kind needs less room than its measured body, a kind that cannot says why, a placement that cannot be swapped has a hash, and the soul rules (soul_errors: one of the 36, one soul per can_kill family, a custom kind has its base's soul, soul_exempt has a reason). Counts the gates
-whose opens is null (not traced) and those traced as guarding nothing. Prints one line per error and a count. Exit 0 when the
+whose opens is null (not traced) and those traced as guarding nothing. A gate with a barrier and held false
+must be a gate and name what it opens: one that is marked "needs fixing" is listed as UNBUILT (the randomizer leaves it out
+like a held gate) and any other is an error. Prints one line per error and a count. Exit 0 when the
 count is 0, 1 otherwise. The schemas are standard JSON Schema 2020-12; this script checks the part
 of it they use by itself, so it needs no package.
 """
@@ -189,6 +191,19 @@ def soul_errors(kinds, places=None):
     return out
 
 
+def unbuilt(gates):
+    """The gates with a barrier that is not held that are no gate or whose opens names nothing: the logic cannot account for them."""
+    out = []
+    for g, v in gates.items():
+        b = v.get("barrier") if isinstance(v, dict) else None
+        if not isinstance(b, dict) or b.get("held") is not False:
+            continue
+        o = v.get("opens")
+        if v.get("is_gate") is False or not isinstance(o, dict) or not any(o.get(f) for f in ("locations", "exits", "entries")):
+            out.append(g)
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data"))
@@ -257,6 +272,13 @@ def main():
         untraced = sum(1 for o in opens if o is None)
         nothing = sum(1 for o in opens if isinstance(o, dict) and not any(o.get(f) for f in ("locations", "exits", "entries")))
         print("gates: %d not traced (opens null), %d traced as guarding nothing, %d name what they open" % (untraced, nothing, len(opens) - untraced - nothing))
+    if gates is not None:
+        for g in unbuilt(gates):
+            why = str(gates[g].get("guards_cannot_be_swapped_reason") or "")
+            if gates[g].get("guards_can_be_swapped") is False and why.startswith("needs fixing"):
+                print("UNBUILT gates.json %s: has a barrier with held false but opens names nothing, so it is left out (%s)" % (g, why))
+            else:
+                errors.append("gates.json %s: has a barrier with held false but opens names nothing, and is not marked needs fixing" % g)
     if gates is not None and places is not None:
         by_id = {p.get("id"): p for p in places if isinstance(p, dict)}
         for g, v in gates.items():

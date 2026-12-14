@@ -37,7 +37,6 @@ pub mod target;
 pub mod timers;
 pub mod wake;
 
-use std::fs;
 use crate::enemy_rando::{data as enemy_data, plan as enemy_plan, swap_mix, swap_plando, write as enemy_write};
 
 use crate::error::Res;
@@ -731,10 +730,10 @@ pub fn worked_mode(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts, seed: &s
         return Ok((notes, gates));
     }
     let root: std::path::PathBuf = pk.work.join("romfs");
-    let outs: Vec<Out> = {
-        let have = |p: &str| -> Option<Vec<u8>> { late.iter().rev().find(|x| x.path == p).map(|x| x.z.clone()).or_else(|| fs::read(p.split('/').fold(root.clone(), |a, s| a.join(s))).ok()) };
-        stage_planned_mode(rf, o, &have, seed, plando, &mut notes, &mut gates, soul_mode)?
-    };
+    let outs: Vec<Out> = crate::staging::with_staged(&root, |disk| {
+        let have = |p: &str| -> Option<Vec<u8>> { late.iter().rev().find(|x| x.path == p).map(|x| x.z.clone()).or_else(|| disk(p)) };
+        stage_planned_mode(rf, o, &have, seed, plando, &mut notes, &mut gates, soul_mode)
+    })?;
     merge(late, outs);
     Ok((notes, gates))
 }

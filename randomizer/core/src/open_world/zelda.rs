@@ -532,11 +532,12 @@ pub fn meadow_bytes(raw: &[u8]) -> Res<Vec<u8>> {
 }
 
 pub fn stage_meadow(rf: &mut crate::romfs::Romfs, late: &mut Vec<crate::staging::Out>, work: &std::path::Path) -> Res<()> {
-    let have = |p: &str| -> Option<Vec<u8>> { std::fs::read(p.split('/').fold(work.to_path_buf(), |a, s| a.join(s))).ok() };
-    for m in MEADOW_MODULES {
-        super::fortress::merge_plain(rf, late, &have, m, meadow_bytes)?;
-    }
-    Ok(())
+    crate::staging::with_staged(work, |have| {
+        for m in MEADOW_MODULES {
+            super::fortress::merge_plain(rf, late, have, m, meadow_bytes)?;
+        }
+        Ok(())
+    })
 }
 
 /// The files ORDER edits, once each.

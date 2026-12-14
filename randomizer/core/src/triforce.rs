@@ -781,8 +781,7 @@ fn late(rf: &mut Romfs, work: &std::path::Path, more: &mut Vec<Out>, path: &str,
         more[i].z = crate::zs::compress_raw(&out, id)?;
         return Ok(());
     }
-    let have = |p: &str| -> Option<Vec<u8>> { std::fs::read(p.split('/').fold(work.to_path_buf(), |a, s| a.join(s))).ok() };
-    more.push(crate::qol::edit_zs(rf, &have, path, f)?);
+    more.push(crate::staging::with_staged(work, |have| crate::qol::edit_zs(rf, have, path, f))?);
     Ok(())
 }
 

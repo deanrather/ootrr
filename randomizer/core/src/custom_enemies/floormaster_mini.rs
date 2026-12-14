@@ -1,4 +1,3 @@
-use std::fs;
 use std::path::PathBuf as PB;
 
 use super::leevers::{current, sized, Made};
@@ -384,8 +383,7 @@ pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>) -> Res<usize> {
         *rst = Some(rsizetable::load(rf)?);
     }
     let t: &mut Rst = rst.as_mut().ok_or(Error::Format("small hand: no size table"))?;
-    let have = |p: &str| -> Option<Vec<u8>> { fs::read(p.split('/').fold(root.clone(), |a, s| a.join(s))).ok() };
-    let m: Made = stage(rf, &have, t)?;
+    let m: Made = crate::staging::with_staged(&root, |have| stage(rf, have, t))?;
     for o in &m.outs {
         pk.write_romfs(&o.path, &o.z)?;
     }
@@ -396,6 +394,7 @@ pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>) -> Res<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
     use crate::ainb::title;
 
     fn dump() -> Option<PB> {

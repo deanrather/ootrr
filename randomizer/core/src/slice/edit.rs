@@ -176,13 +176,18 @@ pub fn build_for(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Hos
 }
 
 pub fn build_for_with(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, hook: Option<&mut Hook>) -> Res<Built> {
+    let root: PB = Pack::root_for(load, TITLE_ID, mod_name, host)?;
+    crate::modpack::finish(&root, build_for_held(seed, romfs, load, mod_name, host, hook))
+}
+
+fn build_for_held(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, hook: Option<&mut Hook>) -> Res<Built> {
     // The race hash is the checksum of the seed as it was generated, before the build's own passes.
     let race: Option<SeedFile> = crate::race::is_race(seed).then(|| seed.clone());
     crate::open_world::trade_shuffle::refuse_old(&seed.settings_string)?;
     let _rings: crate::key_rings::Scope = crate::key_rings::enter(seed);
     let (seed, cold): (SeedFile, Vec<crate::frost::Trap>) = crate::frost::prepare(&crate::key_rings::prepare(&crate::giver_test::counted(seed)))?;
     let seed: SeedFile = crate::key_rings::prepare(&seed);
-    let b: Built = crate::slice::seed_packs::build_hooked(&seed, romfs, load, mod_name, host, hook)?;
+    let b: Built = crate::slice::seed_packs::build_held(&seed, romfs, load, mod_name, host, hook)?;
     let b: Built = crate::slice::silver_box::after(&seed, romfs, b)?;
     let b: Built = crate::slice::silver_gems::after(&seed, romfs, b)?;
     let b: Built = crate::shelf::seed::after(&seed, romfs, load, mod_name, host, b)?;
@@ -198,6 +203,20 @@ pub fn build_for_with(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host
         b.chests.clear();
     }
     Ok(b)
+}
+
+fn child_rows(raw: &[u8], kids: &[(String, String)]) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    crate::progressive::add_children(&mut y, kids);
+    y.write()
+}
+
+fn merge_kids(rf: &mut Romfs, outs: &mut Vec<crate::staging::Out>, kids: &[(String, String)]) -> Res<bool> {
+    if !outs.iter().any(|o| o.path == crate::progressive::ANALYZED_TABLE) {
+        return Ok(false);
+    }
+    crate::dungeon_grant::merge(rf, outs, crate::progressive::ANALYZED_TABLE, |raw| child_rows(raw, kids))?;
+    Ok(true)
 }
 
 pub type Hook<'a> = dyn FnMut(&mut Romfs, &P, &mut Vec<crate::staging::Out>) -> Res<()> + 'a;
@@ -221,7 +240,13 @@ pub fn build_plan(s: &crate::settings::Settings, seed: &SeedFile) -> Res<(crate:
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, extra: &Extra, mut hook: Option<&mut Hook>) -> Res<Built> {
+pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, extra: &Extra, hook: Option<&mut Hook>) -> Res<Built> {
+    let root: PB = Pack::root_for(load, TITLE_ID, mod_name, host)?;
+    crate::modpack::finish(&root, build_data_held(d, seed, romfs, load, mod_name, host, extra, hook))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, extra: &Extra, mut hook: Option<&mut Hook>) -> Res<Built> {
     let loaded = seed.settings()?;
     let p = plan(&loaded.settings)?;
     let d: Data = crate::slice::treasure::with(d, p.treasure);
@@ -386,6 +411,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     let pk: Pack = Pack::begin_for(load, TITLE_ID, mod_name, host)?;
     let mut rst: Option<Rst> = None;
     let mut grown: usize = 0;
+    crate::staging::once("map", edits.iter().map(|e| e.file.as_str()))?;
     for e in &edits {
         let z: Vec<u8> = zs::compress_raw(&e.bytes, Some(3))?;
         pk.write_romfs(&e.file, &z)?;
@@ -413,14 +439,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     } else {
         special::stage(&mut rf, &wraps, &retarget, &touched)?
     };
-    if !kids.is_empty() && upgrades.is_empty() && !roam {
-        // No upgrade stage writes the analyzed table, so the resized chests list their open event here.
-        special_outs.push(crate::staging::rewrite(&mut rf, crate::progressive::ANALYZED_TABLE, |raw| {
-            let mut y: Byml = Byml::parse(raw)?;
-            crate::progressive::add_children(&mut y, &kids);
-            y.write()
-        })?);
-    }
+    let mut kid_rows: bool = !kids.is_empty() && upgrades.is_empty() && !roam;
     let placed: BM<String, &'static str> = flow_wraps(&d, seed);
     let chest_fams: BS<&str> = upgrades.iter().map(|u| u.0.as_str()).collect();
     let gs: Vec<crate::progressive::Grant> = wrap_grants(&d, seed, &chest_fams, &placed);
@@ -431,6 +450,10 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
         crate::slice::silver::stage(&mut rf, &mut outs, &passes.silver_used)?;
         crate::boss_souls::chest::stage(&mut rf, &mut outs, &passes.souls_used)?;
         scrub_rows = crate::scrubs_b::stage_rows(&mut rf, &scrub_jobs, &mut outs, false)?;
+        if kid_rows && merge_kids(&mut rf, &mut outs, &kids)? {
+            kid_rows = false;
+        }
+        crate::staging::once("chest event", outs.iter().map(|o| o.path.as_str()))?;
         for o in outs {
             pk.write_romfs(&o.path, &o.z)?;
             extra += 1;
@@ -445,6 +468,9 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
                 }
             }
         }
+    }
+    if kid_rows {
+        special_outs.push(crate::staging::rewrite(&mut rf, crate::progressive::ANALYZED_TABLE, |raw| child_rows(raw, &kids))?);
     }
     let mut staged: Stage = flow_locations::stage_merged(&mut rf, &d.flow, &flows, &gs, &cow_grants, &placed, &FlowOpts { songs: p.songs != Songs::Off, untested: true, cuts: p.qol.cuts(), bag: p.bag })?;
     crate::scrubs_b::stage_flow(&mut rf, &scrub_jobs, &mut staged.files)?;
@@ -480,6 +506,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
         }
         special_outs.retain(|o| o.path != *path);
     }
+    crate::staging::once("reward event", staged.files.iter().map(|f| f.path.as_str()))?;
     for f in &staged.files {
         pk.write_romfs(&f.path, &f.z)?;
         if f.new > f.old {
@@ -551,6 +578,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     }
     crate::pot_slice::rows::stage_new(&mut rf, &mut more, &fresh)?;
     crate::pot_slice::rows::stage_twins(&mut rf, &mut more, &twins.picks(), &twins.flags())?;
+    crate::staging::once("staged", more.iter().map(|o| o.path.as_str()))?;
     for o in more {
         pk.write_romfs(&o.path, &o.z)?;
         extra += 1;
@@ -619,6 +647,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
             outs.push(crate::start_state::stage_free_quest(&mut rf)?);
         }
         crate::key_log::stage_table(&mut rf, &mut outs, &crate::quest_events::plan(&p), p.souls, crate::key_log::silver_on(seed), p.triforce.is_some(), p.tcg_keys)?;
+        crate::staging::once("new game", outs.iter().map(|o| o.path.as_str()))?;
         for o in outs {
             pk.write_romfs(&o.path, &o.z)?;
             extra += 1;
@@ -838,10 +867,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     let giant: bool = p.difficulty.gate_list().iter().any(|g| g.new_kind == crate::difficulty::gates::LEEVER_GIANT);
     let custom_placed: crate::custom_enemies::Placed = crate::custom_enemies::scan_placed(&mut rf, &late, giant, swapped_leevers)?;
     let mut debug_missed: Vec<String> = Vec::new();
-    let mut paths: BS<&str> = BS::new();
-    if let Some(o) = late.iter().find(|o| !paths.insert(o.path.as_str())) {
-        return Err(E::Msg(format!("build: {} is edited twice in the late files, and the later edit would drop the earlier one", o.path)));
-    }
+    crate::staging::once("late", late.iter().map(|o| o.path.as_str()))?;
     for o in late {
         pk.write_romfs(&o.path, &o.z)?;
         extra += 1;
@@ -947,6 +973,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
         let listed: Vec<crate::debug_names::LocCredit> = flow_cs.iter().filter(|c| !crate::flow_extra::scripted(&c.loc)).cloned().collect();
         crate::debug_names::stage_credit_flows(&mut rf, &d, &work, &mut tail, &listed, &sales)?;
         crate::debug_names::stage_credit_chests(&mut rf, &d, &work, &mut tail, &chest_cs)?;
+        crate::staging::once("location name", tail.iter().map(|o| o.path.as_str()))?;
         for o in tail {
             pk.write_romfs(&o.path, &o.z)?;
             extra += 1;
@@ -969,6 +996,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
         crate::key_colors::tcg_ring::plain(&mut rf, &work, &mut key_outs)?;
         crate::key_colors::tcg_ring::wear_actor(&mut rf, &work, &mut key_outs)?;
     }
+    crate::staging::once("key color", key_outs.iter().map(|o| o.path.as_str()))?;
     for o in key_outs {
         pk.write_romfs(&o.path, &o.z)?;
         extra += 1;
@@ -983,6 +1011,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     if !marks.is_empty() {
         let mut tail: Vec<crate::staging::Out> = Vec::new();
         crate::ap::checks::stage(&mut rf, &d, &work, &mut tail, &marks)?;
+        crate::staging::once("Archipelago", tail.iter().map(|o| o.path.as_str()))?;
         for o in tail {
             pk.write_romfs(&o.path, &o.z)?;
             extra += 1;
@@ -998,6 +1027,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     if let Some(h) = hook.as_mut() {
         let mut outs: Vec<crate::staging::Out> = Vec::new();
         h(&mut rf, &work, &mut outs)?;
+        crate::staging::once("hook", outs.iter().map(|o| o.path.as_str()))?;
         for o in outs {
             pk.write_romfs(&o.path, &o.z)?;
             extra += 1;
@@ -1009,7 +1039,9 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
             }
         }
     }
-    for o in crate::no_bag_view::stage(&mut rf, &pk.work.join("romfs"))? {
+    let bag_outs: Vec<crate::staging::Out> = crate::no_bag_view::stage(&mut rf, &pk.work.join("romfs"))?;
+    crate::staging::once("bag view", bag_outs.iter().map(|o| o.path.as_str()))?;
+    for o in bag_outs {
         pk.write_romfs(&o.path, &o.z)?;
         extra += 1;
         if rst.is_none() {
@@ -1032,7 +1064,9 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     }
     // Last chest edit: the cow grotto rocks chest asks for the fairy note whatever event the
     // features above gave it (crate::note_chest).
-    for o in crate::note_chest::stage(&mut rf, &pk.work.join("romfs"))? {
+    let note_outs: Vec<crate::staging::Out> = crate::note_chest::stage(&mut rf, &pk.work.join("romfs"))?;
+    crate::staging::once("note chest", note_outs.iter().map(|o| o.path.as_str()))?;
+    for o in note_outs {
         pk.write_romfs(&o.path, &o.z)?;
         extra += 1;
         if rst.is_none() {
@@ -1177,7 +1211,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     if !placed.is_empty() {
         notes.push(format!("{} flow locations hand out upgrade items that the game resolves by ownership.", placed.len()));
     }
-    pk.commit()?;
+    pk.swap()?;
     if host == Host::Hookshot {
         std::fs::write(pk.root.join("coop-seed.txt"), format!("{}\n", coop_word(&seed.seed)))?;
     }
@@ -1686,7 +1720,6 @@ mod tests {
         for k in ["shuffle_ocarinas", "skip_intro", "faster_chests"] {
             s.set(k, Value::Bool(true)).unwrap();
         }
-        s.set("starting_hearts", Value::Int(20)).unwrap();
         let s: Settings = s.finish().unwrap();
         let mut hearts: Vec<&str> = vec![crate::slice::flow_rules::SARIA, crate::story_skip::REQUIEM_LOC, crate::open_world::zelda::LETTER_LOC];
         hearts.extend(crate::story_skip::FAIRIES.iter().map(|f| f.0));
@@ -1901,5 +1934,88 @@ mod tests {
         let r: Res<Built> = build_data(Data::load().unwrap(), &seed, &tmp.join("no game"), &tmp.join("load"), "m", Host::Eden, &Extra::default(), None);
         let e: String = r.err().unwrap_or_else(|| panic!("the build was made")).to_string();
         assert!(e.contains("generate"), "{e}");
+    }
+
+    #[test]
+    fn a_build_that_fails_after_its_files_are_written_leaves_the_mod_folder_as_it_found_it() {
+        let Some(root) = real() else {
+            return;
+        };
+        let d: Data = Data::load().unwrap();
+        let g: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &crate::settings::Settings::default(), "late fail", &crate::slice::generate::GenOpts::default()).unwrap();
+        let mut bad: SeedFile = g.seed_file.clone();
+        bad.giver_test = Some(crate::giver_test::Mark { item: "No Such Item".to_string(), copies: BM::new() });
+        let load: PB = std::env::temp_dir().join(format!("ootrr-late-fail-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&load);
+        let at: PB = load.join("m");
+        let names = |p: &P| -> Vec<String> {
+            let mut out: Vec<String> = std::fs::read_dir(p).map(|r| r.flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect()).unwrap_or_default();
+            out.sort();
+            out
+        };
+        let first: String = build_for(&bad, &root, &load, "m", Host::Longshot).err().unwrap_or_else(|| panic!("the build was made")).to_string();
+        let fresh: Vec<String> = names(&at);
+        let old: Pack = Pack::create_for(&load, TITLE_ID, "m", Host::Longshot).unwrap();
+        let _ = std::fs::remove_dir_all(at.join("romfs"));
+        old.write_romfs("Old/File.bin", b"old").unwrap();
+        let second: String = build_for(&bad, &root, &load, "m", Host::Longshot).err().unwrap_or_else(|| panic!("the build was made")).to_string();
+        let top: Vec<String> = names(&at);
+        let inside: Vec<String> = names(&at.join("romfs"));
+        let kept: Option<Vec<u8>> = std::fs::read(at.join("romfs").join("Old").join("File.bin")).ok();
+        let _ = std::fs::remove_dir_all(&load);
+        assert!(first.contains("No Such Item is not an item"), "{first}");
+        assert!(second.contains("No Such Item is not an item"), "{second}");
+        assert!(fresh.is_empty(), "a failed first build left {fresh:?} in the mod folder");
+        assert_eq!(kept.as_deref(), Some(&b"old"[..]), "a failed build over an old mod left {top:?} with romfs {inside:?}");
+        assert_eq!(inside, vec!["Old".to_string()]);
+        assert_eq!(top, vec!["exefs".to_string(), "romfs".to_string()]);
+    }
+
+    #[test]
+    fn a_file_staged_twice_by_the_build_hook_is_refused() {
+        let Some(root) = real() else {
+            return;
+        };
+        let d: Data = Data::load().unwrap();
+        let g: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &crate::settings::Settings::default(), "twice hook", &crate::slice::generate::GenOpts::default()).unwrap();
+        let load: PB = std::env::temp_dir().join("ootrr-twice-hook");
+        let _ = std::fs::remove_dir_all(&load);
+        let mut h = |_: &mut Romfs, _: &P, outs: &mut Vec<crate::staging::Out>| -> Res<()> {
+            for z in [b"first".to_vec(), b"second".to_vec()] {
+                outs.push(crate::staging::Out { path: "OotrrTest/twice.bin".to_string(), old: 0, new: z.len(), z });
+            }
+            Ok(())
+        };
+        let r: Res<Built> = build_for_with(&g.seed_file, &root, &load, "m", Host::Eden, Some(&mut h));
+        let kept: Option<Vec<u8>> = r.as_ref().ok().and_then(|b| std::fs::read(b.root.join("romfs").join("OotrrTest").join("twice.bin")).ok());
+        let _ = std::fs::remove_dir_all(&load);
+        let e: String = r.err().unwrap_or_else(|| panic!("the build was made and kept only {:?}", kept.map(|b| String::from_utf8_lossy(&b).to_string()))).to_string();
+        assert!(e.contains("OotrrTest/twice.bin is edited twice in the hook files"), "{e}");
+    }
+
+    #[test]
+    fn a_resized_story_chest_joins_the_event_table_the_silver_rupee_chests_staged() {
+        let Some(root) = real() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let tag: &'static str = crate::slice::silver::ROOMS[0].tag;
+        let kids: Vec<(String, String)> = vec![(special::MORE[0].parent.to_string(), special::SMALL_BASE.to_string())];
+        let mut outs: Vec<crate::staging::Out> = Vec::new();
+        assert!(!merge_kids(&mut rf, &mut outs, &kids).unwrap());
+        assert!(outs.is_empty());
+        crate::slice::silver::stage(&mut rf, &mut outs, &BS::from([tag])).unwrap();
+        assert!(merge_kids(&mut rf, &mut outs, &kids).unwrap());
+        crate::staging::once("chest event", outs.iter().map(|o| o.path.as_str())).unwrap();
+        let o: &crate::staging::Out = outs.iter().find(|o| o.path == crate::progressive::ANALYZED_TABLE).unwrap();
+        let y: Byml = Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+        let id = |r: &Node| -> String { r.get("__RowId").and_then(|v| v.as_str()).unwrap_or("").to_string() };
+        let rows: &[Node] = y.root.as_arr().unwrap();
+        for z in [Size::Small, Size::Big] {
+            let e: String = crate::slice::silver::event_name(tag, z);
+            assert!(rows.iter().any(|r| id(r) == e), "{e}");
+        }
+        let parent: &Node = rows.iter().find(|r| id(r) == special::MORE[0].parent).unwrap();
+        assert!(parent.get("ChildEventList").and_then(|c| c.as_arr()).unwrap().iter().any(|c| c.as_str() == Some(special::SMALL_BASE)));
     }
 }

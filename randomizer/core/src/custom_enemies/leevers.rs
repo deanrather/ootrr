@@ -1,4 +1,3 @@
-use std::fs;
 use std::path::PathBuf as PB;
 
 use crate::ainb::{audit, retitle, Ainb, Input, Plug};
@@ -682,8 +681,7 @@ pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, classes: &[&str])
         *rst = Some(rsizetable::load(rf)?);
     }
     let t: &mut Rst = rst.as_mut().ok_or(Error::Format("leever gate: no size table"))?;
-    let have = |p: &str| -> Option<Vec<u8>> { fs::read(p.split('/').fold(root.clone(), |a, s| a.join(s))).ok() };
-    let m: Made = stage(rf, &have, t, classes)?;
+    let m: Made = crate::staging::with_staged(&root, |have| stage(rf, have, t, classes))?;
     for o in &m.outs {
         pk.write_romfs(&o.path, &o.z)?;
     }

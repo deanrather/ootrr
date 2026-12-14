@@ -129,8 +129,7 @@ impl Trials {
         if !self.some() {
             return Ok(());
         }
-        let have = |p: &str| -> Option<Vec<u8>> { std::fs::read(p.split('/').fold(work.to_path_buf(), |a, s| a.join(s))).ok() };
-        more.push(crate::qol::edit_zs(rf, &have, FLOW_FILE, flow_bytes)?);
+        more.push(crate::staging::with_staged(work, |have| crate::qol::edit_zs(rf, have, FLOW_FILE, flow_bytes))?);
         Ok(())
     }
 }

@@ -14,6 +14,7 @@ mod entrance_cmd;
 mod entrance_json;
 mod event_chests_cmd;
 mod extra_enemies_cmd;
+mod failures;
 mod flags_cmd;
 mod flow_cmd;
 mod flow_sim_cmd;
@@ -272,7 +273,7 @@ fn check_byml(a: &[String]) -> Res<()> {
         println!("  {m}");
     }
     println!("elapsed: {:.1}s", t0.elapsed().as_secs_f32());
-    Ok(())
+    failures::none(bad.len(), "files failed the byml check")
 }
 
 fn find_drop(a: &[String]) -> Res<()> {

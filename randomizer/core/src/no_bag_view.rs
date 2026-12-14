@@ -1,5 +1,4 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
-use std::fs;
 use std::path::Path as P;
 
 use crate::bfevfl::flow::NONE;
@@ -475,11 +474,11 @@ pub fn apply(flows: &mut [Flow]) -> Res<usize> {
 }
 
 pub fn stage(rf: &mut Romfs, work: &P) -> Res<Vec<Out>> {
-    let staged = |p: &str| -> Option<Vec<u8>> { fs::read(p.split('/').fold(work.to_path_buf(), |a, s| a.join(s))).ok() };
+    let staged = |p: &str| -> Res<Option<Vec<u8>>> { crate::staging::staged(work, p) };
     let paths: [String; 3] = flow_paths();
     let mut guarded: bool = false;
     for p in &paths {
-        if let Some(z) = staged(p) {
+        if let Some(z) = staged(p)? {
             let b: Bf = Bf::parse(&rf.zs.decompress(&z)?)?;
             guarded |= !guard_calls(&b.flows)?.is_empty();
         }
@@ -490,7 +489,7 @@ pub fn stage(rf: &mut Romfs, work: &P) -> Res<Vec<Out>> {
     let mut files: Vec<(Bf, usize, Option<u32>)> = Vec::new();
     let mut flows: Vec<Flow> = Vec::new();
     for p in &paths {
-        let z: Vec<u8> = match staged(p) {
+        let z: Vec<u8> = match staged(p)? {
             Some(z) => z,
             None => rf.read(p)?,
         };

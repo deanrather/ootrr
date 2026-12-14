@@ -262,8 +262,7 @@ pub fn stage_plain(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, 
         o.z = b;
         return Ok(());
     }
-    let have = |p: &str| -> Option<Vec<u8>> { std::fs::read(p.split('/').fold(work.to_path_buf(), |a, s| a.join(s))).ok() };
-    late.push(crate::qol::edit_plain(rf, &have, path, edit)?);
+    late.push(crate::staging::with_staged(work, |have| crate::qol::edit_plain(rf, have, path, edit))?);
     Ok(())
 }
 
