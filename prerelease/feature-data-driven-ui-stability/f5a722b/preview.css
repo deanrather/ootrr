@@ -1,4 +1,0 @@
-.preview-bar { box-sizing: border-box; min-height: 32px; padding: 6px 14px; display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: center; background: #7a4b00; color: #fff; font: 13px/1.35 system-ui, sans-serif; }
-.preview-bar a { color: #fff; text-decoration: underline; }
-.preview-bar .preview-all { margin-left: auto; }
-.preview-bar ~ .app { height: calc(100% - var(--preview-bar-h, 32px)); }
