@@ -279,6 +279,7 @@ pub fn load(modkit: Option<&P>) -> Res<Json> {
     load_dir(data.as_deref(), true, "modkit")
 }
 
+#[cfg(test)]
 pub fn load_dir(data_dir: Option<&P>, can_export: bool, data_source: &str) -> Res<Json> {
     load_dir_with_goal(data_dir, data_dir, can_export, data_source)
 }

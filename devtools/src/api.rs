@@ -253,12 +253,19 @@ impl Api {
     }
 
     fn enemy_repo_root(&self) -> Option<PB> {
-        let mk: &P = self.longshot_mod.as_deref()?;
-        let mk_data: PB = mk.join("data");
-        if mk_data.join("enemy_placements.json").is_file() || mk_data.join("gates.json").is_file() {
-            return Some(mk.to_path_buf());
+        if let Some(mk) = self.longshot_mod.as_deref() {
+            let mk_data: PB = mk.join("data");
+            if mk_data.join("enemy_placements.json").is_file() || mk_data.join("gates.json").is_file() {
+                return Some(mk.to_path_buf());
+            }
         }
-        if let Ok(t) = crate::export::default_target(mk)
+        if let Some(dd) = self.current_data_dir()
+            && (dd.join("enemy_placements.json").is_file() || dd.join("gates.json").is_file())
+        {
+            return dd.parent().map(P::to_path_buf);
+        }
+        if let Some(mk) = self.longshot_mod.as_deref()
+            && let Ok(t) = crate::export::default_target(mk)
             && t.join("data").join("enemy_placements.json").is_file()
         {
             return Some(t);
@@ -272,6 +279,20 @@ impl Api {
     }
 
     fn tables_data_dir(&self) -> Option<PB> {
+        if let Some(mk) = self.longshot_mod.as_deref() {
+            let mk_data: PB = mk.join("data");
+            if mk_data.join("enemy_placements.json").is_file() || mk_data.join("gates.json").is_file() {
+                return Some(mk_data);
+            }
+        }
+        if let Some(dd) = self.current_data_dir()
+            && (dd.join("enemy_placements.json").is_file()
+                || dd.join("enemy_kinds.json").is_file()
+                || dd.join("gates.json").is_file())
+        {
+            return Some(dd);
+        }
+        self.longshot_mod.as_deref()?;
         self.enemy_repo_root().map(|r| r.join("data"))
     }
 
@@ -285,15 +306,21 @@ impl Api {
     }
 
     fn difficulty_dir(&self) -> Option<(PB, bool, &'static str)> {
-        if let Some(mk) = self.longshot_mod.as_deref() {
-            if mk.join("data").join("enemy_placements.json").is_file() {
-                return Some((mk.join("data"), true, "modkit"));
-            }
-            if let Ok(t) = crate::export::default_target(mk)
-                && t.join("data").join("enemy_placements.json").is_file()
-            {
-                return Some((t.join("data"), false, "repo"));
-            }
+        if let Some(mk) = self.longshot_mod.as_deref()
+            && mk.join("data").join("enemy_placements.json").is_file()
+        {
+            return Some((mk.join("data"), true, "modkit"));
+        }
+        if let Some(dd) = self.current_data_dir()
+            && dd.join("enemy_placements.json").is_file()
+        {
+            return Some((dd, false, "data_dir"));
+        }
+        if let Some(mk) = self.longshot_mod.as_deref()
+            && let Ok(t) = crate::export::default_target(mk)
+            && t.join("data").join("enemy_placements.json").is_file()
+        {
+            return Some((t.join("data"), false, "repo"));
         }
         self.remake_dir().map(|d| (d, false, "data_dir"))
     }
@@ -604,7 +631,7 @@ impl Api {
     }
 
     pub fn with_data_dir(self, data_dir: Option<PB>) -> Api {
-        *lock(&self.data_dir) = data_dir.filter(|p| p.is_dir());
+        *lock(&self.data_dir) = data_dir.map(|p| normalize_data_dir(&p)).filter(|p| p.is_dir());
         self.invalidate_names();
         self
     }
@@ -1227,7 +1254,7 @@ impl Api {
                 };
                 if let Some(dd) = data_opt {
                     let t: &str = dd.trim();
-                    *lock(&self.data_dir) = (!t.is_empty()).then(|| PB::from(t));
+                    *lock(&self.data_dir) = (!t.is_empty()).then(|| normalize_data_dir(P::new(t)));
                     self.invalidate_names();
                 }
                 Answer::json(&Json::obj().with("maps", Json::Int(n as i64)).with("info", self.info()))
@@ -1251,7 +1278,7 @@ impl Api {
                             return Err(Fail::bad(v.get("error").and_then(Json::as_str).unwrap_or("invalid ootrr_data_dir")));
                         }
                     }
-                    *lock(&self.data_dir) = (!t.is_empty()).then(|| PB::from(t));
+                    *lock(&self.data_dir) = (!t.is_empty()).then(|| normalize_data_dir(P::new(t)));
                     self.invalidate_names();
                 }
                 Answer::json(&self.info())
@@ -1474,6 +1501,15 @@ fn val_res(field: &str, ok: bool, empty: bool, detail: &str, error: &str) -> Jso
         .with("error", error.into())
 }
 
+fn normalize_data_dir(p: &P) -> PB {
+    let sub: PB = p.join("data");
+    if sub.is_dir() {
+        sub
+    } else {
+        p.to_path_buf()
+    }
+}
+
 pub fn validate_path_field(field: &str, value: &str, game_ctx: &str, update_ctx: &str) -> Json {
     match field {
         "game" => {
@@ -1534,15 +1570,26 @@ pub fn validate_path_field(field: &str, value: &str, game_ctx: &str, update_ctx:
             if value.is_empty() {
                 return match crate::editor::data_dir(None) {
                     Some(d) => val_res(field, true, true, &format!("Using default data/ folder: {}", d.display()), ""),
-                    None => val_res(field, true, true, "Optional: no default data/ folder found. Browse to select data/ for Logic Editor writes.", ""),
+                    None => val_res(field, true, true, "Optional: no default data/ folder found. Browse to select a worktree or data/ folder.", ""),
                 };
             }
-            let p: &P = P::new(value);
-            if !p.is_dir() {
+            let raw: &P = P::new(value);
+            if !raw.is_dir() {
                 return val_res(field, false, false, "", &format!("Data folder does not exist or is not a directory: {value}"));
             }
+            let p: PB = normalize_data_dir(raw);
             let mut found: Vec<&str> = Vec::new();
-            for f in crate::editor::CATALOG_FILES {
+            let check_files: [&str; 8] = [
+                "locations.json",
+                "pots_catalog.json",
+                "pots_remake.json",
+                "free_remake.json",
+                "rocks_catalog.json",
+                "enemy_placements.json",
+                "enemy_kinds.json",
+                "gates.json",
+            ];
+            for f in check_files {
                 let fp: PB = p.join(f);
                 if fp.is_file() {
                     match std::fs::read_to_string(&fp).and_then(|s| ootrr_core::json::parse(&s).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e.to_string()))) {
@@ -1552,9 +1599,9 @@ pub fn validate_path_field(field: &str, value: &str, game_ctx: &str, update_ctx:
                 }
             }
             if found.is_empty() {
-                return val_res(field, false, false, "", "Folder does not contain any OOTRR catalog JSONs (expected locations.json, pots_catalog.json, pots_remake.json, free_remake.json, or rocks_catalog.json).");
+                return val_res(field, false, false, "", "Folder does not contain any OOTRR data JSONs (expected enemy_placements.json, locations.json, etc.).");
             }
-            val_res(field, true, false, &format!("Found {}/{} catalog file(s): {}", found.len(), crate::editor::CATALOG_FILES.len(), found.join(", ")), "")
+            val_res(field, true, false, &format!("Found {} data file(s) in {}: {}", found.len(), p.display(), found.join(", ")), "")
         }
         _ => val_res(field, false, false, "", &format!("Unknown path field '{field}'")),
     }
@@ -2816,5 +2863,40 @@ mod tests {
         assert_eq!(a.answer(&rq("POST", "/api/editor/game", &[ct, own], r#"{"op":"set","mode":"actor","spots":[{"kind":"gs","actor":"../bad","pos":[1,2,3]}]}"#)).status, 400);
 
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn explicit_data_dir_overrides_enemy_source_and_normalizes_worktree_root() {
+        let base: PB = std::env::temp_dir().join(format!("ootrr-data-path-override-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let mk: PB = base.join("modkit");
+        let default_repo: PB = base.join("repos").join("ootrr");
+        let wt_repo: PB = base.join("wt_repo");
+        std::fs::create_dir_all(mk.join("data")).unwrap();
+        std::fs::create_dir_all(default_repo.join("data")).unwrap();
+        std::fs::create_dir_all(wt_repo.join("data")).unwrap();
+        std::fs::write(default_repo.join("data").join("enemy_placements.json"), "[]").unwrap();
+        std::fs::write(wt_repo.join("data").join("enemy_placements.json"), "[]").unwrap();
+        std::fs::write(
+            mk.join("data").join("enemy-tables-source.json"),
+            r#"{"worktree": "repos/ootrr"}"#,
+        )
+        .unwrap();
+
+        let v_root: Json = validate_path_field("data_dir", wt_repo.to_str().unwrap(), "", "");
+        assert_eq!(v_root.get("ok"), Some(&Json::Bool(true)), "{v_root}");
+
+        let api_default: Api = Api::new(false, false).with_longshot_mod(Some(mk.clone()));
+        assert_eq!(api_default.tables_data_dir(), Some(default_repo.join("data")));
+        assert_eq!(api_default.difficulty_dir(), Some((default_repo.join("data"), false, "repo")));
+
+        let api_override: Api = Api::new(false, false)
+            .with_longshot_mod(Some(mk.clone()))
+            .with_data_dir(Some(wt_repo.clone()));
+        assert_eq!(api_override.tables_data_dir(), Some(wt_repo.join("data")));
+        assert_eq!(api_override.enemy_repo_root(), Some(wt_repo.clone()));
+        assert_eq!(api_override.difficulty_dir(), Some((wt_repo.join("data"), false, "data_dir")));
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

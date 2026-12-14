@@ -274,6 +274,7 @@ pub fn in_goal(rec: Option<&Json>, gy: &str, not_goal: &BS<String>) -> bool {
     }
 }
 
+#[cfg(test)]
 pub fn summary(lib: &mut Library, data_dir: Option<&P>) -> Res<Json> {
     summary_with_goal(lib, data_dir, data_dir)
 }

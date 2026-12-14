@@ -65,6 +65,7 @@ fn hp(notes: Option<&Json>, local: Option<&Json>) -> Json {
     num(from_notes.or(from_local).filter(|v| v.as_f64().is_some()).or(old))
 }
 
+#[cfg(test)]
 pub fn kinds(modkit: Option<&P>) -> Res<Json> {
     kinds_with_local(modkit, modkit)
 }
