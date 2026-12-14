@@ -97,6 +97,8 @@ export const FIELDS = [
     tip: "Show a Randomizer line under the title logo. Turn it off if another mod changes the title screen." },
   { id: "hud_icon", page: COSMETICS, section: "Buttons", label: "OOTRR icon on the item button",
     tip: "Show an OOTRR icon in place of the amiibo icon on the item button. Turn it off if another mod changes the menus. Untested in game." },
+  { id: "flare", page: COSMETICS, section: "Flare", label: "Randomness and Difficulty scores",
+    tip: "Show your Randomness and Difficulty totals in the top bar, and the most each setting can add to them in its tooltip. Never changes the seed or the mod." },
   { id: "colors", page: COSMETICS, section: "Colors", label: "Part colors",
     tip: "Recolor the tunics, swords, shields, Navi, hair and more. Pick a color or roll one, and lock the parts you want to keep." },
   { id: "cosseed", page: COSMETICS, section: "Colors", label: "Cosmetic seed", tip: "Leave it empty for new random music, sounds and colors each build. Type a cosmetic seed from the build notes to repeat them." },
@@ -113,7 +115,7 @@ function set_status(el, kind, title) {
 }
 
 // Fields that are one checkbox: drawn as the box with its label beside it.
-const CHECKS = new Set(["install", "delete_others", "spoiler_log", "race_seed", "music", "fanfares", "battle_music", "now_playing", "title_logo", "hud_icon"]);
+const CHECKS = new Set(["install", "delete_others", "spoiler_log", "race_seed", "music", "fanfares", "battle_music", "now_playing", "title_logo", "hud_icon", "flare"]);
 
 function row(f, terms, control, extra, badge) {
   const tip = tip_button(f.label, () => f.tip);
@@ -511,6 +513,14 @@ export function field_el(f, terms = []) {
     const box = h("input", { type: "checkbox", id: "f_hud_icon", checked: cos.icon !== false });
     box.addEventListener("change", () => {
       cos.icon = box.checked;
+      touch();
+    });
+    return row(f, terms, box);
+  }
+  if (f.id === "flare") {
+    const box = h("input", { type: "checkbox", id: "f_flare", checked: state.flare });
+    box.addEventListener("change", () => {
+      state.flare = box.checked;
       touch();
     });
     return row(f, terms, box);

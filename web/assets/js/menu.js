@@ -9,7 +9,8 @@ import { generate, busy, on_run, render_seed, set_pages, load_seed_file } from "
 import { panel as plando_panel } from "./plando.js";
 import { live, refresh_string } from "./strings.js";
 import { register, set_first, on_show, go, show, current_page } from "./nav.js";
-import { tip_button, hide as hide_tip } from "./tooltip.js";
+import { tip_button, wire_tip, hide as hide_tip } from "./tooltip.js";
+import { draw_totals, totals_tip, with_scores } from "./scores.js";
 import { ap_page } from "./ap.js";
 
 const TRACKER = "https://br00ty.github.io/ootrr_tracker/";
@@ -248,7 +249,7 @@ function check_row(s, v, val) {
   const box = h("input", { type: "checkbox", id: `c_${s.id}` });
   box.onchange = () => ctx.set(s.id, val(box.checked ? on.ours : off.ours));
   const why = h("div", { class: "why" });
-  const el = h("div", { class: "w", "data-id": s.id }, h("div", { class: "wl" }, h("label", { class: "chk", for: `c_${s.id}` }, box, h("span", null, v.label)), tip_of(v.label, v.tip)), why);
+  const el = h("div", { class: "w", "data-id": s.id }, h("div", { class: "wl" }, h("label", { class: "chk", for: `c_${s.id}` }, box, h("span", null, v.label)), tip_of(v.label, v.tip, s)), why);
   return {
     s,
     el,
@@ -304,7 +305,7 @@ function steps_row(s, v, val) {
     if (p) ctx.set(s.id, p.v);
   };
   const why = h("div", { class: "why" });
-  const el = h("div", { class: "w", "data-id": s.id }, h("div", { class: "wl" }, h("label", { for: `c_${s.id}` }, v.label, ": ", shown), tip_of(v.label, v.tip)), h("div", { class: "sl" }, less, range, more), why);
+  const el = h("div", { class: "w", "data-id": s.id }, h("div", { class: "wl" }, h("label", { for: `c_${s.id}` }, v.label, ": ", shown), tip_of(v.label, v.tip, s)), h("div", { class: "sl" }, less, range, more), why);
   return {
     s,
     el,
@@ -337,8 +338,9 @@ function number_row(s, v) {
   return r;
 }
 
-function tip_of(label, tip) {
-  return tip ? tip_button(label, () => [h("div", { class: "tiptext" }, tip)]) : null;
+function tip_of(label, tip, s) {
+  const content = () => [h("div", { class: "tiptext" }, tip)];
+  return tip ? tip_button(label, s ? with_scores(s, content) : content) : null;
 }
 
 function stub_row(it) {
@@ -575,6 +577,7 @@ function topbar() {
     show();
   });
   const changed_n = h("span", { class: "mchanged" });
+  const totals = wire_tip(h("button", { type: "button", class: "scores mscores", hidden: true }), totals_tip);
   const str = h("input", { type: "text", id: "m_string", readonly: true, "aria-label": "Settings string", spellcheck: "false" });
   const copy_btn = h("button", { type: "button", class: "btn", onclick: () => live.text && copy(live.text) }, "Copy");
   const imp_btn = h("button", { type: "button", class: "btn", "aria-expanded": "false" }, "Import");
@@ -636,11 +639,12 @@ function topbar() {
     h("label", { class: "mfield", for: "m_preset" }, "Preset", preset),
     h("span", { id: "theme-slot" }),
     changed_n,
+    totals,
     h("div", { class: "mstring" }, str, copy_btn, imp_btn),
   );
   box.after(tools);
   tools.after(bar);
-  top = { preset, changed_n, str, copy_btn, gen, dot: t.dot };
+  top = { preset, changed_n, totals, str, copy_btn, gen, dot: t.dot };
 }
 
 const refresh_str = debounce(async () => {
@@ -663,6 +667,7 @@ function draw_top() {
   top.preset.value = now || "";
   const n = changed(schema, state.vals).length;
   top.changed_n.textContent = n ? `${n} changed` : "All defaults";
+  draw_totals(top.totals);
   const reset = $("#reset-all");
   if (reset) reset.disabled = n === 0;
   const miss = gen_missing();

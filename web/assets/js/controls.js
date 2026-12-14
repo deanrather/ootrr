@@ -3,6 +3,7 @@ import { max_of, dep_text, effective, same, clone } from "./rules.js";
 import { post } from "./api.js";
 import { state } from "./store.js";
 import { tip_button } from "./tooltip.js";
+import { with_scores } from "./scores.js";
 import { PLACES, choice_open, places } from "./places.js";
 
 const NS = "http://www.w3.org/2000/svg";
@@ -268,7 +269,7 @@ export function make_row(schema, s, ctx, opts = {}) {
   const rst = h("button", { type: "button", class: "dot", title: "Changed from default. Click to reset.", "aria-label": `Reset ${s.label} to default`, hidden: true }, reset_icon());
   rst.onclick = () => ctx.set(s.id, clone(s.default));
   const why = h("div", { class: "why" });
-  const head = h("div", { class: "wl" }, c.label, tip_button(s.label, tip_content(s, () => vals)), rst);
+  const head = h("div", { class: "wl" }, c.label, tip_button(s.label, with_scores(s, tip_content(s, () => vals))), rst);
   const top = c.after ? h("div", { class: "cbar" }, head, c.after) : head;
   const el = h("div", { class: "w", "data-id": s.id }, top, c.body, why, opts.note ? h("div", { class: "hitnote" }, opts.note) : null);
   return {
