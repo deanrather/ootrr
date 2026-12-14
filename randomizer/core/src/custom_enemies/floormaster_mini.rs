@@ -58,6 +58,9 @@ pub const WANDER_MOD: &str = "Floormaster.brain.wander.module";
 const LAND_BATTLE_MOD: &str = "Bokoblin.brain.landbattle.module";
 const SWITCH_ROOM: &str = "EnemyCommon.brain.switchbraincheckdungeonroom.module";
 const INSIDE_TERR: &str = "QueryPerceptionFilterConditionInsideTerritory";
+const CHECK_TERR: &str = "EnemyCommon.SelectorCheckTerritory.module.module";
+const INSIDE_PLUG: &str = "InsideTerritory";
+const OUTSIDE_PLUG: &str = "IsOutOfTerritory";
 const ANCHOR_HOME: &str = "ExecuteSetHomePosFromRoomAnchor";
 const LAND_VERB: i32 = 12;
 const WANDER_VERB: u32 = 696_969_026;
@@ -209,6 +212,25 @@ pub fn min_perc(raw: &[u8]) -> Res<Vec<u8>> {
     }
     for i in terrs {
         a.force_bool(i, "IsActive", false)?;
+    }
+    let checks: Vec<usize> = a.find_els(CHECK_TERR);
+    if checks.is_empty() {
+        return Err(Error::Format("small hand: MinimumPerceptionSetTarget lacks SelectorCheckTerritory"));
+    }
+    for i in checks {
+        let base: usize = a.params[i].pl[2][1] as usize;
+        let len: usize = a.params[i].pl[2][0] as usize;
+        let inside: u32 = a.params[i].group(2).iter().find(|p| a.pool.get(p.b) == Some(INSIDE_PLUG)).map(|p| p.a).ok_or(Error::Format("small hand: SelectorCheckTerritory lacks InsideTerritory plug"))?;
+        let mut wired: bool = false;
+        for p in &mut a.params[i].plugs[base..base + len] {
+            if a.pool.get(p.b) == Some(OUTSIDE_PLUG) {
+                p.a = inside;
+                wired = true;
+            }
+        }
+        if !wired {
+            return Err(Error::Format("small hand: SelectorCheckTerritory lacks IsOutOfTerritory plug"));
+        }
     }
     retitle(&mut a, stem(MIN_PERC_NEW));
     checked(&a)
@@ -627,6 +649,13 @@ mod tests {
         for i in mp.find_els(INSIDE_TERR) {
             let g: usize = mp.find_in(i, 1, "IsActive").unwrap();
             assert_eq!(mp.input(1, g).unwrap().val, &[0, 0, 0, 0]);
+        }
+        let checks: Vec<usize> = mp.find_els(CHECK_TERR);
+        assert_eq!(checks.len(), 2);
+        for i in checks {
+            let inside: u32 = mp.params[i].group(2).iter().find(|p| mp.pool.get(p.b) == Some(INSIDE_PLUG)).unwrap().a;
+            let outside: u32 = mp.params[i].group(2).iter().find(|p| mp.pool.get(p.b) == Some(OUTSIDE_PLUG)).unwrap().a;
+            assert_eq!(outside, inside);
         }
         let ut: Ainb = Ainb::parse(&get(&back, UTILITY_NEW).unwrap().data).unwrap();
         assert!(audit(&ut).is_empty(), "{:?}", audit(&ut));

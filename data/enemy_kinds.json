@@ -1935,9 +1935,8 @@
       "Dead",
       "Logic_Alive"
     ],
-    "can_be_randomly_placed": false,
-    "can_be_hand_placed": false,
-    "cannot_be_placed_reason": "parked for follow-up: rushes outdoors but does not attack (h41); split into separate TODO",
+    "can_be_randomly_placed": true,
+    "can_be_hand_placed": true,
     "soul_exempt": false,
     "rank": 3
   },
