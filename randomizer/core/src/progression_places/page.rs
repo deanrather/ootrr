@@ -254,7 +254,7 @@ fn action(s: &Settings, o: &Open, on: &str) -> Option<String> {
     let c: Control = control(on)?;
     let st: &'static Setting = schema().get(on)?;
     let name: &str = c.view.map_or(st.label.as_str(), |v| v.label.as_str());
-    let at: String = if c.page.id == "experimental" { "this page".to_string() } else { format!("the {} page", c.page.label) };
+    let at: String = format!("the {} page", c.page.label);
     let turn_on: String = format!("Turn on {name}, on {at}.");
     if st.kind == K::Toggle {
         return Some(turn_on);

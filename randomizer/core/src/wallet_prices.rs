@@ -397,27 +397,31 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn every_setting_tip_ends_untested_in_game_with_no_semicolon_or_em_dash() {
-        let s: Vec<Setting> = settings();
-        assert_eq!(s.len(), 20);
-        for x in &s {
+    fn every_setting_tip_is_plain_and_every_stamp_marks_it_experimental() {
+        let ids: Vec<String> = settings().iter().map(|x| x.id.clone()).collect();
+        assert_eq!(ids.len(), 20);
+        let sch: &crate::settings::Schema = crate::settings::schema();
+        for id in &ids {
+            let x: &Setting = sch.get(id).unwrap_or_else(|| panic!("{id} is not in the schema"));
             let t: &str = x.tip.as_str();
-            assert!(t.ends_with("Untested in game."), "{}: {t}", x.id);
-            assert!(!t.contains(';') && !t.contains('\u{2014}'), "{}: {t}", x.id);
+            assert!(!t.is_empty(), "{id}");
+            assert!(!t.contains("Untested in game."), "{id}: {t}");
+            assert!(!t.contains(';') && !t.contains('\u{2014}'), "{id}: {t}");
+            assert!(x.stability.as_ref().is_some_and(|m| !m.is_stable()), "{id}: {:?}", x.stability);
         }
     }
 
     #[test]
     fn every_weight_tip_names_one_price_of_its_place_and_the_wallet_it_needs() {
-        let s: Vec<Setting> = settings();
+        let sch: &crate::settings::Schema = crate::settings::schema();
         let ones: [&str; 4] = ["shop deal", "scrub", "merchant", "Great Fairy"];
         let wallets: [&str; 3] = ["Child", "Adult's", "Giant's"];
         for (i, p) in PLACES.iter().enumerate() {
             assert_eq!(p.one, ones[i], "{}", p.key);
-            let tip = |k: &str| -> String { s.iter().find(|x| x.id == format!("{}_wallet_{k}", p.key)).unwrap().tip.clone() };
-            assert_eq!(tip("none"), format!("How often a {} price is free. Untested in game.", ones[i]));
+            let tip = |k: &str| -> String { sch.get(&format!("{}_wallet_{k}", p.key)).unwrap().tip.clone() };
+            assert_eq!(tip("none"), format!("How often a {} price is free.", ones[i]));
             for (k, wl) in ["child", "adult", "giant"].iter().zip(wallets) {
-                assert_eq!(tip(k), format!("How often a {} price needs the {wl} wallet. Untested in game.", ones[i]), "{} {k}", p.key);
+                assert_eq!(tip(k), format!("How often a {} price needs the {wl} wallet.", ones[i]), "{} {k}", p.key);
             }
         }
     }
@@ -616,7 +620,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn every_new_option_tip_ends_untested_in_game_with_no_semicolon_or_em_dash() {
+    fn every_new_option_tip_is_plain_and_every_new_option_is_stamped_experimental() {
         let sch: &crate::settings::Schema = crate::settings::schema();
         let want: [(&str, &str); 9] = [
             ("shuffle_shops", "random"),
@@ -632,9 +636,14 @@ pub(crate) mod tests {
         for (id, c) in want {
             let x: &crate::settings::model::Choice = sch.get(id).unwrap().choices.iter().find(|x| x.id == c).unwrap_or_else(|| panic!("{id} has no choice {c}"));
             let t: &str = x.tip.as_str();
-            assert!(t.ends_with("Untested in game."), "{id} {c}: {t}");
+            assert!(!t.is_empty(), "{id} {c}");
+            assert!(!t.contains("Untested in game."), "{id} {c}: {t}");
             assert!(!t.contains(';') && !t.contains('\u{2014}'), "{id} {c}: {t}");
+            assert!(x.stability.as_ref().is_some_and(|m| !m.is_stable()), "{id} {c}: {:?}", x.stability);
         }
+        let shops: &crate::settings::Setting = sch.get("shuffle_shops").unwrap();
+        assert!(shops.stability.as_ref().is_some_and(|m| m.is_stable()), "{:?}", shops.stability);
+        assert!(!shops.tip.contains("Experimental"), "{}", shops.tip);
         let r: &crate::settings::model::Choice = sch.get("shuffle_shops").unwrap().choices.iter().find(|x| x.id == "random").unwrap();
         assert!(r.tip.contains("the Bombchu Shop at most 7"), "{}", r.tip);
     }

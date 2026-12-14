@@ -439,7 +439,10 @@ mod tests {
         let t: &str = NOTE;
         assert!(t.contains("Biggoron Sword"), "{t}");
         assert!(t.contains("only plays when Link has found the Master Sword"), "{t}");
-        assert!(t.ends_with("Untested in game."), "{t}");
+        let s: &crate::settings::Setting = crate::settings::schema().get(SETTING).unwrap();
+        assert!(!s.tip.contains("Untested in game."), "{}", s.tip);
+        assert!(s.tip.contains("Only the Master Sword can finish Ganon."), "{}", s.tip);
+        assert!(s.stability.as_ref().is_some_and(|m| !m.is_stable()), "{:?}", s.stability);
     }
 
     #[test]

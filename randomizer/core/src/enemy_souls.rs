@@ -203,8 +203,11 @@ mod tests {
         assert_eq!(crate::settings::schema().settings.iter().filter(|x| x.num == NUM).count(), 1);
         assert!(crate::settings::list::retired_num(NUM).is_none());
         assert!(!crate::settings::list::retired_id(SETTING));
-        let tip: &str = crate::settings::schema().get(SETTING).unwrap().tip.as_str();
-        assert!(!tip.contains("Untested"));
+        let s: &crate::settings::Setting = crate::settings::schema().get(SETTING).unwrap();
+        let tip: &str = s.tip.as_str();
+        assert!(!tip.contains("Untested in game."), "{tip}");
+        assert!(tip.contains("Return with Navi"), "{tip}");
+        assert!(s.stability.as_ref().is_some_and(|m| !m.is_stable()), "{:?}", s.stability);
         assert!(tip.split_whitespace().count() < 50, "{}", tip.split_whitespace().count());
     }
 

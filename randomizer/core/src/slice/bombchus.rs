@@ -88,10 +88,11 @@ mod tests {
     }
 
     #[test]
-    fn the_schema_entry_is_an_experimental_toggle_with_the_caution_in_its_tip() {
+    fn the_schema_entry_is_a_toggle_stamped_experimental_with_the_caution_in_its_tip() {
         let st: &crate::settings::model::Setting = crate::settings::schema().get(SETTING).unwrap();
         assert_eq!(st.default, Value::Bool(false));
-        assert!(st.label.to_lowercase().contains("experimental"));
+        assert!(!st.label.to_lowercase().contains("experimental"), "{}", st.label);
+        assert!(st.stability.as_ref().is_some_and(|m| !m.is_stable()), "{:?}", st.stability);
         for w in ["Bombchu Bag", "Bombs", "Bomb Bag"] {
             assert!(st.tip.contains(w), "{w}");
         }

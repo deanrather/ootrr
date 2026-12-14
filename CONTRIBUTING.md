@@ -50,7 +50,7 @@ Never run `ootrr` with no arguments. It starts the local web server and may open
 
 - A rule about which item may sit at which spot goes in `randomizer/core/src/slice/place_rules.rs`: write a function that answers for the spots it knows (Some) and passes on the rest (None), and add it to `RULES`. The first rule with an answer wins, so its place in the list matters.
 - A file the build adds or edits after the chests goes in `randomizer/core/src/slice/stages.rs`: write a stage function that pushes its files, and add it to `STAGES`. Stages run in list order. If a stage needs something new from the build, add it to `Ctx`.
-- Settings go in the feature's own module where it has one (see `shops/plan.rs`), and on an In Dev menu page.
+- Settings go in the feature's own module where it has one (see `shops/plan.rs`), with their menu entry and stability stamp in `data/ui_settings.json` (see "Settings" below).
 
 ## Enemy data (randomizer, extra enemies, custom gates)
 
@@ -87,7 +87,12 @@ Common edits:
 - Old settings strings must keep their meaning. The settings model has an optional baseline for this, see the commit that made story and NPC rewards on by default.
 - Number your settings in a range the maintainer gives you, so two branches never collide.
 - Write a short, plain tip for each setting, option and page field. See "Writing tooltips" below.
-- Every new setting goes under the **In Dev** heading of the settings menu first, never straight onto the Randomizer or Gameplay pages. Add it to an In Dev page in `randomizer/core/src/settings/menu.rs` (an existing one, or a new page named after the feature with `heading: IN_DEV`). A maintainer moves it to its proper page once it is reviewed. This keeps the main pages to settings that are known to work. A setting with no place in the menu also lands under In Dev, on the Unsorted page, but the menu test still asks you to place it.
+- Rust holds only the wire schema of a setting: its number, id, kind, legal choice keys, bounds, default and dependencies, in `randomizer/core/src/settings/list.rs` (or the feature's module). Everything the player reads lives in `data/ui_settings.json`: label, tip, `needs_text`, page, section and order, hidden choices, choice labels and tips, Heat and Entropy weights, and the stability stamp. The `settings/check.rs` tests fail when a Rust setting or choice has no entry there, or an entry has no Rust setting.
+- Put every new setting straight on its permanent page and section. There is no In Dev heading or Experimental tab any more. A setting with no page lands on the Unsorted fallback, and the menu test fails until you place it.
+- Every setting carries a `stability` stamp in `data/ui_settings.json`: `created` (the minor version it first shipped in, such as `"1.0"`), `updated` (the minor version its behaviour last changed in), `certified` (the minor version someone last played it through in the game, or `null`) and an optional `note` of at most 120 characters for players. A choice can carry its own stamp when only that choice is unproven. A setting is stable when `certified` is at least `updated`. Anything else shows as experimental in the web page and is hidden by default on stable builds from 1.0 on.
+- A new setting starts with `created` and `updated` at the next minor version (`[workspace.metadata.nightly] next` in `Cargo.toml`) and `certified: null`. When you change how a setting behaves, bump its `updated` to the next minor version. Set `certified` only once someone has played the current behaviour in the game. A default choice is never unstable.
+- `ootrr settings-dump --stability` lists the settings waiting for certification, and `--strict` fails when a certified setting has changed since or a built-in preset turns on an experimental setting.
+- DevTools `Data -> UI Manager` edits `data/ui_settings.json` live, with the same checks. The wire fields stay read-only there because they come from Rust.
 
 ## Writing tooltips
 
@@ -97,7 +102,7 @@ Tooltips are for players, not for us. Keep them as short as the setting allows.
 - Leave out how it is built: flags, event flows, packs, AI graphs, "like the OoTR option" and so on. That goes in the pull request.
 - For a choice, one short line per option: `Option - What it does.` with a blank line between options.
 - Keep what the player must know: an item that can be lost ("save first"), a needed setting ("Needs Chests shuffled."), something that is not built yet.
-- End with "Untested in game." when nobody has played it yet.
+- Never write "Untested in game." or "Experimental." in a label, tip or note. Whether a setting is proven comes from its `stability` stamp, and the web page shows that on its own. A test fails on either phrase.
 - No semicolons or em-dashes.
 
 Too long: "Calling Navi with the D-pad asks whether to head back, like the original game restarting a saved file at the dungeon entrance, in Kokiri Forest or in the Temple of Time. Needs no item..."
@@ -146,7 +151,7 @@ Unnamed flags show as a hash such as `0xef10b80f` (the world clock in seconds).
 
 - Longshot is what we test on. Put one randomizer mod at a time in its `mods` folder (a leading underscore disables a mod), because each mod carries its own size table.
 - Keep test saves under the wallet cap, and place the player with `ootrr save-unlock ... --start Map/StartPos --romfs <game>`. Pick open field spots, not the chicken room in Lon Lon Ranch.
-- Say in your pull request what you tested in the game and what you did not. Experimental features stay marked experimental until someone has played them.
+- Say in your pull request what you tested in the game and what you did not. A setting stays experimental (`certified` is `null` or older than `updated` in `data/ui_settings.json`) until someone has played its current behaviour.
 
 ### The in-game test tool
 
@@ -162,6 +167,7 @@ AI agents (Claude Code and others) working in this repo:
 - Builds with no warnings and the full tests pass (say whether you ran the game tests)
 - No comments in the code, style rules followed
 - New settings default off, parity shown, old settings strings still parse
+- Each new or changed setting has its `stability.updated` bumped in `data/ui_settings.json`
 - Anything that grows a file in a pack grows its size table entry
 - No game data, no saves, no generated files committed
 - A line on what you tested in the game

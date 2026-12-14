@@ -608,7 +608,10 @@ mod tests {
         assert_eq!(s.default, Value::s(OFF));
         let ids: Vec<&str> = s.choices.iter().map(|c| c.id.as_str()).collect();
         assert_eq!(ids, vec![OFF, REWARD, KEYS]);
-        assert!(s.choices[2].tip.ends_with("Untested in game."), "{}", s.choices[2].tip);
+        assert!(!s.choices[2].tip.contains("Untested in game."), "{}", s.choices[2].tip);
+        assert!(s.stability.as_ref().is_some_and(|m| m.is_stable()), "{:?}", s.stability);
+        assert!(s.choices[2].stability.as_ref().is_some_and(|m| !m.is_stable()), "{:?}", s.choices[2].stability);
+        assert!(s.choices[..2].iter().all(|c| c.stability.is_none()), "{:?}", s.choices);
         for t in std::iter::once(&s.tip).chain(s.choices.iter().map(|c| &c.tip)) {
             assert!(!t.contains(';'), "{t}");
             assert!(!t.contains('\u{2014}'), "{t}");
@@ -3318,11 +3321,13 @@ mod tests {
     }
 
     #[test]
-    fn the_tip_says_no_key_at_gold_skulltulas_warns_that_a_key_in_a_holder_is_lost_and_ends_untested() {
+    fn the_tip_says_no_key_at_gold_skulltulas_warns_that_a_key_in_a_holder_is_lost_and_is_stamped_experimental() {
         let s: &crate::settings::Setting = schema().get(SETTING).unwrap();
-        let t: String = s.choices.iter().find(|c| c.id == KEYS).unwrap().tip.clone();
+        let c: &crate::settings::model::Choice = s.choices.iter().find(|c| c.id == KEYS).unwrap();
+        let t: String = c.tip.clone();
         let low: String = t.to_lowercase();
-        assert!(t.ends_with("Untested in game."), "{t}");
+        assert!(!t.contains("Untested in game."), "{t}");
+        assert!(c.stability.as_ref().is_some_and(|m| !m.is_stable()), "{:?}", c.stability);
         assert!(!t.contains(';'), "{t}");
         assert!(!t.contains('\u{2014}'), "{t}");
         let skull: &str = t.split(". ").find(|x| x.contains("Gold Skulltula")).unwrap_or_else(|| panic!("no sentence on Gold Skulltulas: {t}"));

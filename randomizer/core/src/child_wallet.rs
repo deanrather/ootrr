@@ -242,10 +242,13 @@ mod tests {
     }
 
     #[test]
-    fn the_tip_ends_untested_in_game_with_no_semicolon_or_em_dash() {
-        let t: &str = schema().get(SETTING).unwrap().tip.as_str();
-        assert!(t.ends_with("Untested in game."), "{t}");
+    fn the_tip_is_plain_and_the_stamp_marks_it_experimental() {
+        let s: &crate::settings::Setting = schema().get(SETTING).unwrap();
+        let t: &str = s.tip.as_str();
+        assert!(!t.contains("Untested in game."), "{t}");
+        assert!(t.contains("child wallet (200 rupees)"), "{t}");
         assert!(!t.contains(';') && !t.contains('\u{2014}'), "{t}");
+        assert!(s.stability.as_ref().is_some_and(|m| !m.is_stable()), "{:?}", s.stability);
     }
 
     #[test]

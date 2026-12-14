@@ -94,13 +94,13 @@ fn the_groups_hold_each_box_once_and_their_settings_sit_on_the_named_pages() {
                     assert!(!pages.is_empty() || *id == "scrubs", "{id}");
                 }
                 _ => {
-                    assert!(pages.iter().all(|p| *p == "experimental"), "{id}: {pages:?}");
+                    assert!(pages.iter().all(|p| *p == "locations"), "{id}: {pages:?}");
                     assert!(!pages.is_empty() || *id == "loose", "{id}");
                 }
             }
         }
     }
-    assert_eq!(control("shuffle_freestanding_items").unwrap().page.id, "experimental");
+    assert_eq!(control("shuffle_freestanding_items").unwrap().page.id, "locations");
     assert_eq!(control("shuffle_scrubs_a").unwrap().page.id, "locations");
     assert!(control("shuffle_rewards").is_none() && control("shuffle_boss_hearts").is_none() && control("shuffle_chests").is_none());
 }
@@ -114,11 +114,11 @@ fn every_closed_box_says_how_to_open_it_from_the_defaults() {
         ("rewards", "shuffle_dungeon_rewards", "Dungeon Rewards aren't shuffled. Turn on Dungeon Rewards, on the Dungeons page."),
         ("cows", "shuffle_cows", "Cows aren't shuffled. Turn on Shuffle Cows, on the Shuffle page."),
         ("merchants", "shuffle_merchants", "Merchants aren't shuffled. Set Shuffle Merchants to All But Beans, on the Shuffle page."),
-        ("pots", "shuffle_pots", "Pots aren't shuffled. Turn on Pots, on this page."),
-        ("crates", "shuffle_crates", "Crates aren't shuffled. Turn on Crates, on this page."),
-        ("rocks", "shuffle_rocks", "Small Rocks aren't shuffled. Set Small Rocks to Overworld only or Everywhere, on this page."),
-        ("grass", "shuffle_grass", "Grass isn't shuffled. Turn on Grass, on this page."),
-        ("hives", "shuffle_beehives", "Beehives aren't shuffled. Turn on Beehives, on this page."),
+        ("pots", "shuffle_pots", "Pots aren't shuffled. Turn on Pots, on the Shuffle page."),
+        ("crates", "shuffle_crates", "Crates aren't shuffled. Turn on Crates, on the Shuffle page."),
+        ("rocks", "shuffle_rocks", "Small Rocks aren't shuffled. Set Small Rocks to Overworld only or Everywhere, on the Shuffle page."),
+        ("grass", "shuffle_grass", "Grass isn't shuffled. Turn on Grass, on the Shuffle page."),
+        ("hives", "shuffle_beehives", "Beehives aren't shuffled. Turn on Beehives, on the Shuffle page."),
     ];
     let shut_ids: Vec<&str> = BOXES.iter().map(|b| b.0).filter(|id| !is_open(&s, id)).collect();
     assert_eq!(shut_ids, want.iter().map(|w| w.0).collect::<Vec<_>>());
