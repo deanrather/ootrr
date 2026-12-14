@@ -1,0 +1,11 @@
+{
+  "label": "nightly",
+  "sha": "686a686e0bcf022208601cb1e45fd17c1dee4ba8",
+  "version": "1.0.0-preview.g686a686",
+  "date": "2026-12-13T16:43:26-03:00",
+  "subject": "Repair nightly after the logic merge (#320)",
+  "repo": "deanrather/ootrr",
+  "branch": "nightly",
+  "base": "686a686e0bcf022208601cb1e45fd17c1dee4ba8",
+  "base_date": "2026-12-13T16:43:26-03:00"
+}

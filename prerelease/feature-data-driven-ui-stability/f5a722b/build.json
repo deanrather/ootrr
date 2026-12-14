@@ -1,0 +1,11 @@
+{
+  "label": "feature-data-driven-ui-stability",
+  "sha": "f5a722ba8d1b1b45624e93c681f92fa78c9e15c8",
+  "version": "1.0.0-preview.gf5a722b",
+  "date": "2026-12-14T11:22:11+11:00",
+  "subject": "Update difficulty.test.mjs Sources regex to ui_settings.json",
+  "repo": "deanrather/ootrr",
+  "branch": "feature/data-driven-ui-stability",
+  "base": "686a686e0bcf022208601cb1e45fd17c1dee4ba8",
+  "base_date": "2026-12-13T16:43:26-03:00"
+}
