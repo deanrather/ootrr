@@ -1,8 +1,8 @@
 use std::path::Path as P;
 
 use crate::error::{Error as E, Res};
-use crate::flare::hud::{NAME_PANE, NUM_PANE, TIME_PANE, TOTAL_PANE};
-use crate::flare::state::{GAME_OVER_COUNT, PLAY_HOURS, PLAY_MIN_ONES, PLAY_MIN_TENS};
+use crate::flair::hud::{NAME_PANE, NUM_PANE, TIME_PANE, TOTAL_PANE};
+use crate::flair::state::{GAME_OVER_COUNT, PLAY_HOURS, PLAY_MIN_ONES, PLAY_MIN_TENS};
 use crate::msbt::{self, Msbt, Tok};
 use crate::romfs::Romfs;
 use crate::sarc::{self, Entry};
@@ -20,7 +20,7 @@ pub const STAFF_ROLL_THE_END: &str = "T_TheEnd_00";
 pub const FULL_LAYOUT_FILES: [&str; 3] = [MENU_OVERLAY_FILE, GAME_OVER_FILE, STAFF_ROLL_END_FILE];
 
 pub fn number_tag(flag_name: &str) -> Res<String> {
-    let n: u16 = u16::try_from(flag_name.len()).map_err(|_| E::Format("flare ui: flag name is too long for number tag"))?;
+    let n: u16 = u16::try_from(flag_name.len()).map_err(|_| E::Format("flair ui: flag name is too long for number tag"))?;
     let mut b: Vec<u8> = Vec::with_capacity(flag_name.len() + 5);
     b.extend_from_slice(&n.to_le_bytes());
     b.extend_from_slice(flag_name.as_bytes());
@@ -40,7 +40,7 @@ pub fn add_labels(raw: &[u8], pairs: &[(&str, &str)]) -> Res<Vec<u8>> {
     let mut m: Msbt = msbt::parse(raw)?;
     for (label, markup) in pairs {
         if m.find(label).is_some() {
-            return Err(E::Msg(format!("flare ui: label {label} already exists")));
+            return Err(E::Msg(format!("flair ui: label {label} already exists")));
         }
         let toks: Vec<Tok> = msbt::from_markup(markup)?;
         let encoded: Vec<u8> = m.encode(&toks)?;
@@ -50,10 +50,10 @@ pub fn add_labels(raw: &[u8], pairs: &[(&str, &str)]) -> Res<Vec<u8>> {
 }
 
 fn edit_member(es: &mut Vec<Entry>, name: &str, f: impl FnOnce(&[u8]) -> Res<Vec<u8>>) -> Res<()> {
-    let data: Vec<u8> = sarc::get(es, name).ok_or_else(|| E::Msg(format!("flare ui: {name} missing from language archive")))?.data.clone();
+    let data: Vec<u8> = sarc::get(es, name).ok_or_else(|| E::Msg(format!("flair ui: {name} missing from language archive")))?.data.clone();
     let updated: Vec<u8> = f(&data)?;
     if !sarc::set(es, name, updated) {
-        return Err(E::Msg(format!("flare ui: failed to update {name} in language archive")));
+        return Err(E::Msg(format!("flair ui: failed to update {name} in language archive")));
     }
     Ok(())
 }
@@ -84,7 +84,7 @@ pub fn edit_language_sarc(raw: &[u8], randomness: u8, difficulty: u8) -> Res<Vec
 
 pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, randomness: u8, difficulty: u8) -> Res<()> {
     for l in crate::hints::languages(rf)? {
-        crate::flare::edit_zs(rf, work, outs, &l, |raw: &[u8]| edit_language_sarc(raw, randomness, difficulty))?;
+        crate::flair::edit_zs(rf, work, outs, &l, |raw: &[u8]| edit_language_sarc(raw, randomness, difficulty))?;
     }
     Ok(())
 }

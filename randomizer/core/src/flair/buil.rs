@@ -538,16 +538,16 @@ pub fn append_picture(raw: &[u8], cfg: &PictureSpec) -> Res<Vec<u8>> {
     let mats: Vec<u64> = (0..m_cnt).map(|i| rd_u64(raw, m_ptr + i * 8)).collect::<Res<Vec<u64>>>()?;
     let old_mat_idx: usize = rd_u32(raw, old_vis + 0x14)? as usize;
     if old_mat_idx >= m_cnt {
-        return Err(E::Format("flare buil: template material index out of range"));
+        return Err(E::Format("flair buil: template material index out of range"));
     }
-    let old_mat: usize = usize::try_from(mats[old_mat_idx]).map_err(|_| E::Format("flare buil: pointer does not fit usize"))?;
+    let old_mat: usize = usize::try_from(mats[old_mat_idx]).map_err(|_| E::Format("flair buil: pointer does not fit usize"))?;
     let end_mat: usize = if old_mat_idx + 1 < m_cnt {
-        usize::try_from(mats[old_mat_idx + 1]).map_err(|_| E::Format("flare buil: pointer does not fit usize"))?
+        usize::try_from(mats[old_mat_idx + 1]).map_err(|_| E::Format("flair buil: pointer does not fit usize"))?
     } else {
         p.hdr.sp_off
     };
     if end_mat <= old_mat || end_mat - old_mat < MAT_MIN {
-        return Err(E::Format("flare buil: template material size is too small"));
+        return Err(E::Format("flair buil: template material size is too small"));
     }
     if !p.starts.contains(&rd_u64(raw, old_mat + 0x98)?) {
         return Err(E::Format("heat buil: template material +0x98 is not a texture name"));
@@ -644,7 +644,7 @@ pub fn append_picture(raw: &[u8], cfg: &PictureSpec) -> Res<Vec<u8>> {
     check_last(&out, &[D0, D1, D2], cfg.name)?;
     let pv: PictureView = picture_view(&out, cfg.name)?;
     if pv.tex != cfg.tex || pv.pic_vis as usize != c1 || pv.mat_idx as usize != m_cnt {
-        return Err(E::Format("flare buil: new Picture links mismatch"));
+        return Err(E::Format("flair buil: new Picture links mismatch"));
     }
     Ok(out)
 }
@@ -657,13 +657,13 @@ pub fn set_picture_uv_u1(raw: &mut [u8], name: &str, expected: f32, next: f32) -
     let m_ptr: usize = rd_addr(raw, MAT)?;
     let m_cnt: usize = rd_u32(raw, MAT + 8)? as usize;
     if mat_idx >= m_cnt {
-        return Err(E::Format("flare buil: material index out of range"));
+        return Err(E::Format("flair buil: material index out of range"));
     }
-    let mat: usize = usize::try_from(rd_u64(raw, m_ptr + mat_idx * 8)?).map_err(|_| E::Format("flare buil: material ptr overflow"))?;
+    let mat: usize = usize::try_from(rd_u64(raw, m_ptr + mat_idx * 8)?).map_err(|_| E::Format("flair buil: material ptr overflow"))?;
     for off in [mat + 0xd0, mat + 0xe0] {
         let got: f32 = rd_f32(raw, off)?;
         if (got - expected).abs() > 0.001 {
-            return Err(E::Msg(format!("flare buil: unexpected uv at {off:#x}: {got} (expected {expected})")));
+            return Err(E::Msg(format!("flair buil: unexpected uv at {off:#x}: {got} (expected {expected})")));
         }
         wr_f32(raw, off, next)?;
     }
@@ -678,7 +678,7 @@ pub fn append_null_pane(raw: &[u8], cfg: &NullPaneSpec) -> Res<Vec<u8>> {
     let p_idx: usize = need(raw, &d0, cfg.template, "pane")?;
     let old: usize = d0.obj(p_idx)?;
     if rd_u16(raw, old + 0x3c)? != NONE_IDX || rd_u16(raw, old + 0x3e)? != NONE_IDX || rd_u16(raw, old + 0x40)? != NONE_IDX {
-        return Err(E::Msg(format!("flare buil: template {} is not a null pane", cfg.template)));
+        return Err(E::Msg(format!("flair buil: template {} is not a null pane", cfg.template)));
     }
 
     let pane_at: usize = p.alloc(PANE_SZ);
@@ -708,10 +708,10 @@ pub fn append_null_pane(raw: &[u8], cfg: &NullPaneSpec) -> Res<Vec<u8>> {
 
 pub fn pane_anim_target(idx: usize, kind: u8) -> Res<[u8; 4]> {
     if idx >= 0x200 {
-        return Err(E::Format("flare buil: pane index too large for an animation target"));
+        return Err(E::Format("flair buil: pane index too large for an animation target"));
     }
-    let lo: u8 = u8::try_from(((idx & 0xf) << 3) | 7).map_err(|_| E::Format("flare buil: bad target low byte"))?;
-    let hi: u8 = u8::try_from(usize::from(PANE_TARGET) | (idx >> 4)).map_err(|_| E::Format("flare buil: bad target high byte"))?;
+    let lo: u8 = u8::try_from(((idx & 0xf) << 3) | 7).map_err(|_| E::Format("flair buil: bad target low byte"))?;
+    let hi: u8 = u8::try_from(usize::from(PANE_TARGET) | (idx >> 4)).map_err(|_| E::Format("flair buil: bad target high byte"))?;
     Ok([TARGET_MARK, lo, hi, kind])
 }
 
@@ -734,7 +734,7 @@ fn anim_target_ptrs(d: &[u8], hdr: usize) -> Res<Vec<usize>> {
 
 fn cbytes(d: &[u8], off: usize) -> Res<&[u8]> {
     let tail: &[u8] = d.get(off..).ok_or_else(cut)?;
-    let z: usize = tail.iter().position(|c| *c == 0).ok_or(E::Format("flare buil: unterminated string"))?;
+    let z: usize = tail.iter().position(|c| *c == 0).ok_or(E::Format("flair buil: unterminated string"))?;
     Ok(&tail[..z])
 }
 
@@ -761,7 +761,7 @@ pub fn visibility_keys(d: &[u8], name: &str) -> Res<Vec<(f32, f32)>> {
     let i: usize = need(d, &da, name, "animation")?;
     let hdr: usize = anim_header(d, &da, i)?;
     if rd_u32(d, hdr + 0x20)? != 1 {
-        return Err(E::Msg(format!("flare buil: animation {name} has more than one curve")));
+        return Err(E::Msg(format!("flair buil: animation {name} has more than one curve")));
     }
     let curve: usize = rd_addr(d, rd_addr(d, hdr + 0x18)?)?;
     let keys: usize = rd_addr(d, curve)?;
@@ -771,7 +771,7 @@ pub fn visibility_keys(d: &[u8], name: &str) -> Res<Vec<(f32, f32)>> {
     let v_ptr: usize = rd_addr(d, vals + 0x08)?;
     let v_cnt: usize = rd_u32(d, vals + 0x10)? as usize;
     if v_cnt != k_cnt * 2 {
-        return Err(E::Msg(format!("flare buil: animation {name} is not a (value, slope) curve")));
+        return Err(E::Msg(format!("flair buil: animation {name} is not a (value, slope) curve")));
     }
     (0..k_cnt).map(|k| Ok((rd_f32(d, k_ptr + k * 4)?, rd_f32(d, v_ptr + k * 8)?))).collect()
 }
@@ -782,14 +782,14 @@ pub fn append_visibility_anim(raw: &[u8], cfg: &VisAnimSpec) -> Res<Vec<u8>> {
     let d0: Dict = read_dict(raw, D0)?;
     let ca: usize = da.cnt();
     if cfg.pane_idx >= d0.cnt() {
-        return Err(E::Format("flare buil: animation target pane out of range"));
+        return Err(E::Format("flair buil: animation target pane out of range"));
     }
     if find_in(raw, &da, cfg.name)?.is_some() {
-        return Err(E::Msg(format!("flare buil: animation {} already exists", cfg.name)));
+        return Err(E::Msg(format!("flair buil: animation {} already exists", cfg.name)));
     }
     let t_idx: usize = need(raw, &da, cfg.template, "animation")?;
     if t_idx + 1 >= ca {
-        return Err(E::Format("flare buil: template animation must not be the last one"));
+        return Err(E::Format("flair buil: template animation must not be the last one"));
     }
     let old: usize = da.obj(t_idx)?;
     let sz: usize = obj_size(&da, t_idx, 0)?;
@@ -797,21 +797,21 @@ pub fn append_visibility_anim(raw: &[u8], cfg: &VisAnimSpec) -> Res<Vec<u8>> {
     let tgts: Vec<usize> = anim_target_ptrs(raw, hdr)?;
     let tgt: usize = match tgts.as_slice() {
         [one] => *one,
-        _ => return Err(E::Format("flare buil: template animation must have one target")),
+        _ => return Err(E::Format("flair buil: template animation must have one target")),
     };
     let t_name: usize = rd_addr(raw, tgt)?;
     match pane_of_target(cbytes(raw, t_name)?) {
         Some((_, VIS_TARGET)) => {}
-        _ => return Err(E::Format("flare buil: template animation does not drive pane visibility")),
+        _ => return Err(E::Format("flair buil: template animation does not drive pane visibility")),
     }
     if hdr < old || hdr + 0x30 > old + sz || tgt < old || tgt + 8 > old + sz {
-        return Err(E::Format("flare buil: template animation reaches outside its object"));
+        return Err(E::Format("flair buil: template animation reaches outside its object"));
     }
     let keys: Vec<(f32, f32)> = visibility_keys(raw, cfg.template)?;
-    let first: f32 = keys.first().map(|k| k.1).ok_or(E::Format("flare buil: template animation has no keys"))?;
-    let last: f32 = keys.last().map(|k| k.1).ok_or(E::Format("flare buil: template animation has no keys"))?;
+    let first: f32 = keys.first().map(|k| k.1).ok_or(E::Format("flair buil: template animation has no keys"))?;
+    let last: f32 = keys.last().map(|k| k.1).ok_or(E::Format("flair buil: template animation has no keys"))?;
     if first != 0.0 || last != 1.0 {
-        return Err(E::Format("flare buil: template animation is not hidden-then-shown"));
+        return Err(E::Format("flair buil: template animation is not hidden-then-shown"));
     }
     let target: [u8; 4] = pane_anim_target(cfg.pane_idx, VIS_TARGET)?;
 
@@ -832,7 +832,7 @@ pub fn append_visibility_anim(raw: &[u8], cfg: &VisAnimSpec) -> Res<Vec<u8>> {
     verify_buil(&out)?;
     check_last(&out, &[ANIM], cfg.name)?;
     if anim_targets(&out, cfg.name)? != vec![target.to_vec()] {
-        return Err(E::Format("flare buil: new animation target mismatch"));
+        return Err(E::Format("flair buil: new animation target mismatch"));
     }
     Ok(out)
 }

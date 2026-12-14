@@ -85,13 +85,13 @@ export function most_added(s) {
 
 export function with_scores(s, content) {
   return () => {
-    const added = state.cosmetic.flare ? most_added(s) : [];
+    const added = state.cosmetic.flair ? most_added(s) : [];
     return added.length ? [h("div", { class: "scores" }, added.map((x) => pill(x.kind, `+${x.n}`))), content()] : content();
   };
 }
 
 export function draw_totals(btn, vals = state.vals) {
-  btn.hidden = !state.cosmetic.flare;
+  btn.hidden = !state.cosmetic.flair;
   if (btn.hidden) return;
   const n = totals(state.schema, vals);
   btn.replaceChildren(...SCORES.map((kind) => pill(kind, String(n[kind.id]))));

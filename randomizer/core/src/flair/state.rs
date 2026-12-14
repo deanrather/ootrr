@@ -62,14 +62,14 @@ fn ram_int_row(name: &str) -> Node {
 fn add_ram_int(y: &mut Byml, name: &str) -> Res<()> {
     let h: u32 = saved::hash(name);
     if has_hash(y, h) {
-        return Err(E::Msg(format!("flare state: flag hash for {name} already exists")));
+        return Err(E::Msg(format!("flair state: flag hash for {name} already exists")));
     }
     let rows: &mut Vec<Node> = y
         .root
         .get_mut("Data")
         .and_then(|d| d.get_mut("Int"))
         .and_then(|b| b.as_arr_mut())
-        .ok_or(E::Format("flare state: the flag list has no Int table"))?;
+        .ok_or(E::Format("flair state: the flag list has no Int table"))?;
     rows.push(ram_int_row(name));
     Ok(())
 }
@@ -90,7 +90,7 @@ pub fn patch_game_data(raw: &[u8]) -> Res<Vec<u8>> {
 }
 
 pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>) -> Res<()> {
-    crate::flare::edit_zs(rf, work, outs, LIST, patch_game_data)
+    crate::flair::edit_zs(rf, work, outs, LIST, patch_game_data)
 }
 
 #[cfg(test)]
@@ -169,7 +169,7 @@ mod tests {
     }
 
     #[test]
-    fn the_real_flag_list_takes_the_flare_flags_and_reads_back() {
+    fn the_real_flag_list_takes_the_flair_flags_and_reads_back() {
         let p: std::path::PathBuf = ootrr_game::test_romfs::path();
         if !p.join("Pack").join("ZsDic.pack.zs").is_file() {
             eprintln!("skipped, no RomFS dump at {} (set OOTRR_ROMFS)", p.display());

@@ -8,7 +8,7 @@ use ootrr_game::tex::image::Img;
 use ootrr_game::tex::{bntx, swizzle};
 
 use crate::error::{Error as E, Res};
-use crate::flare::buil::{self, NullPaneSpec as Nps, PictureSpec as Pic, TextBoxSpec as Tbs, VisAnimSpec as Vas};
+use crate::flair::buil::{self, NullPaneSpec as Nps, PictureSpec as Pic, TextBoxSpec as Tbs, VisAnimSpec as Vas};
 use crate::romfs::Romfs;
 use crate::sarc::{self, Entry};
 use crate::staging::Out;
@@ -178,7 +178,7 @@ fn read_u32(b: &[u8], off: usize) -> Res<u32> {
 }
 
 fn read_u64(b: &[u8], off: usize) -> Res<u64> {
-    let s: &[u8] = b.get(off..off + 8).ok_or(E::Format("flare hud: buffer too short for u64"))?;
+    let s: &[u8] = b.get(off..off + 8).ok_or(E::Format("flair hud: buffer too short for u64"))?;
     Ok(u64::from_le_bytes([s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]]))
 }
 
@@ -259,7 +259,7 @@ fn add_icon(raw: &[u8], i: &Icon) -> Res<Vec<u8>> {
 pub fn patch_player_status_buil(raw: &[u8]) -> Res<Vec<u8>> {
     let group: usize = buil::pane_names(raw)?.len();
     let grouped: Vec<u8> = buil::append_null_pane(raw, &PLAYER_STATUS_GROUP)?;
-    let parent: u32 = u32::try_from(group).map_err(|_| E::Format("flare hud: group pane index overflow"))?;
+    let parent: u32 = u32::try_from(group).map_err(|_| E::Format("flair hud: group pane index overflow"))?;
     let ancestors: [usize; 3] = [0, PLAYER_STATUS_ALL as usize, group];
     let icon: Icon = Icon { parent, ancestors: &ancestors, ..PLAYER_STATUS_ICON };
     let nums: Nums = Nums { parent, ancestors: &ancestors, ..PLAYER_STATUS_NUMS };
@@ -287,7 +287,7 @@ const PATCHED_BUILS: [&str; 5] = [BUIL_NAME, PLAYER_STATUS_BUIL, MENU_OVERLAY_BU
 
 pub fn patch_blarc(raw: &[u8]) -> Res<Vec<u8>> {
     if raw.get(6..8) != Some([0xff, 0xfe].as_slice()) {
-        return Err(E::Format("flare hud: Common.blarc is not little-endian SARC"));
+        return Err(E::Format("flair hud: Common.blarc is not little-endian SARC"));
     }
     let key: u32 = buil::sarc_hash_key(raw)?;
     let mut es: Vec<Entry> = sarc::parse(raw)?;
@@ -306,14 +306,14 @@ pub fn patch_blarc(raw: &[u8]) -> Res<Vec<u8>> {
     }
     for (name, count) in PATCHED_BUILS.into_iter().zip(counts) {
         if count != EXPECTED_BUIL_COPIES {
-            return Err(E::Msg(format!("flare hud: expected {EXPECTED_BUIL_COPIES} copies of {name}, found {count}")));
+            return Err(E::Msg(format!("flair hud: expected {EXPECTED_BUIL_COPIES} copies of {name}, found {count}")));
         }
     }
     buil::write_sarc_aligned(&es, key, 16, 16)
 }
 
 pub fn stage_blarc(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>) -> Res<()> {
-    crate::flare::edit_zs(rf, work, outs, BLARC_PATH, patch_blarc)
+    crate::flair::edit_zs(rf, work, outs, BLARC_PATH, patch_blarc)
 }
 
 fn blend_over(dst: [u8; 4], src: [u8; 4]) -> [u8; 4] {
@@ -608,7 +608,7 @@ pub fn patch_bntx_raw(raw: &mut [u8]) -> Res<()> {
         for lbx in 0..bw {
             let blk: [u8; 16] = encode_block(&pause_img, lbx, lby, p_srgb, &shape, &tb);
             let addr: usize = pause_tex.off + swizzle::addr(bx0 + lbx, by0 + lby, p_wb, pause_tex.gobs);
-            raw.get_mut(addr..addr + 16).ok_or(E::Format("flare hud: ASTC write out of bounds"))?.copy_from_slice(&blk);
+            raw.get_mut(addr..addr + 16).ok_or(E::Format("flair hud: ASTC write out of bounds"))?.copy_from_slice(&blk);
         }
     }
     Ok(())
@@ -634,7 +634,7 @@ pub fn apply_bntx(mod_root: &P, romfs: &P) -> Res<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::flare::buil::{PictureView, TextBoxView};
+    use crate::flair::buil::{PictureView, TextBoxView};
     use std::time::Instant;
 
     const END_TEX_NAME: &str = "StaffRollEndFade_00";
@@ -941,7 +941,7 @@ mod tests {
     #[test]
     fn apply_bntx_layers_over_hud_icon_and_preserves_existing_out_path() {
         let Some(p) = romfs_path() else { return };
-        let root: PB = std::env::temp_dir().join(format!("ootrr_flare_hud_{}", std::process::id()));
+        let root: PB = std::env::temp_dir().join(format!("ootrr_flair_hud_{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let hud_dir: PB = root.join("a").join("hud");
         let icon_dir: PB = root.join("b").join("icon_then_hud");

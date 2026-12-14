@@ -8,8 +8,8 @@ use crate::difficulty::flows::{
     SYSTEM,
 };
 use crate::error::{Error as E, Res};
-use crate::flare::hud::{HUD_HIDDEN_FRAME, HUD_SHOWN_FRAME, HUD_TOGGLE_ANIM};
-use crate::flare::state::{GAME_OVER_COUNT, PLAY_FRAMES, PLAY_HOURS, PLAY_MIN_ONES, PLAY_MIN_TENS, SAVED_COUNTERS};
+use crate::flair::hud::{HUD_HIDDEN_FRAME, HUD_SHOWN_FRAME, HUD_TOGGLE_ANIM};
+use crate::flair::state::{GAME_OVER_COUNT, PLAY_FRAMES, PLAY_HOURS, PLAY_MIN_ONES, PLAY_MIN_TENS, SAVED_COUNTERS};
 use crate::romfs::Romfs;
 use crate::staging::Out;
 use std::path::Path as P;
@@ -334,8 +334,8 @@ fn add_inc_oneshot(a: &mut Ainb, flag: &str, val: i32, seed: &str) -> Res<usize>
 }
 
 fn add_cmp_int(a: &mut Ainb, flag: &str, limit: i32, smaller: usize, eq_big: usize, tag: &str) -> Res<usize> {
-    let get_s: String = format!("ootrr-flare#get-{tag}");
-    let cmp_s: String = format!("ootrr-flare#cmp-{tag}");
+    let get_s: String = format!("ootrr-flair#get-{tag}");
+    let cmp_s: String = format!("ootrr-flair#cmp-{tag}");
     let get: usize = add_get_int(a, flag, &get_s)?;
     let cmp: usize = a.add_node(
         &Spec::node(CMP_NODE, &cmp_s)
@@ -354,39 +354,39 @@ fn add_cmp_int(a: &mut Ainb, flag: &str, limit: i32, smaller: usize, eq_big: usi
 fn check_and_write(a: &Ainb, label: &str) -> Res<Vec<u8>> {
     let bad: Vec<String> = audit(a);
     if !bad.is_empty() {
-        return Err(E::Msg(format!("flare {label}: patched graph fails audit: {}", bad.join("; "))));
+        return Err(E::Msg(format!("flair {label}: patched graph fails audit: {}", bad.join("; "))));
     }
     let out: Vec<u8> = a.write()?;
     let back: Ainb = Ainb::parse(&out)?;
     if back.write()? != out {
-        return Err(E::Msg(format!("flare {label}: patched graph does not read back")));
+        return Err(E::Msg(format!("flair {label}: patched graph does not read back")));
     }
     Ok(out)
 }
 
 pub fn add_retry_count(a: &mut Ainb) -> Res<usize> {
     if (0..a.els.len()).any(|i| a.in_str(i, FULL_NAME) == Some(GAME_OVER_COUNT)) {
-        return Err(E::Format("flare retry: the Retry graph already carries counters"));
+        return Err(E::Format("flair retry: the Retry graph already carries counters"));
     }
     let seq: usize = after_destroy(a)?;
     let mut pre: Vec<usize> = Vec::with_capacity(SAVED_COUNTERS.len());
     let mut post: Vec<usize> = Vec::with_capacity(SAVED_COUNTERS.len() + 4);
     for (idx, &(saved_flag, carry_flag)) in SAVED_COUNTERS.iter().enumerate() {
-        let g1: usize = add_get_int(a, saved_flag, &format!("ootrr-flare#retry-gs-{idx}"))?;
-        let s1: usize = add_set_int_linked(a, carry_flag, g1, &format!("ootrr-flare#retry-sc-{idx}"))?;
-        let g2: usize = add_get_int(a, carry_flag, &format!("ootrr-flare#retry-gc-{idx}"))?;
-        let s2: usize = add_set_int_linked(a, saved_flag, g2, &format!("ootrr-flare#retry-ss-{idx}"))?;
+        let g1: usize = add_get_int(a, saved_flag, &format!("ootrr-flair#retry-gs-{idx}"))?;
+        let s1: usize = add_set_int_linked(a, carry_flag, g1, &format!("ootrr-flair#retry-sc-{idx}"))?;
+        let g2: usize = add_get_int(a, carry_flag, &format!("ootrr-flair#retry-gc-{idx}"))?;
+        let s2: usize = add_set_int_linked(a, saved_flag, g2, &format!("ootrr-flair#retry-ss-{idx}"))?;
         pre.push(s1);
         post.push(s2);
     }
     let hud_nm: Vec<u8> = a.pool.add(HUD_SCREEN).to_le_bytes().to_vec();
     let unload: usize = a.add_node(
-        &Spec::node(UNLOAD_NODE, "ootrr-flare#retry-hud-unload")
+        &Spec::node(UNLOAD_NODE, "ootrr-flair#retry-hud-unload")
             .constant(BOOL, "IsDirect", 1u32.to_le_bytes().to_vec())
             .constant(STR, "ScreenName", hud_nm.clone()),
     )?;
     let load: usize = a.add_node(
-        &Spec::node(LOAD_NODE, "ootrr-flare#retry-hud-load")
+        &Spec::node(LOAD_NODE, "ootrr-flair#retry-hud-load")
             .prop(BOOL, "ExecuteEveryFrame", vec![0; 4])
             .constant(STR, "ScreenName", hud_nm),
     )?;
@@ -432,30 +432,30 @@ fn add_sequential(a: &mut Ainb, seed: &str, next_in_frame: bool, kids: &[usize])
 pub fn patch_main_update_ainb(raw: &[u8]) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(raw)?;
     if (0..a.els.len()).any(|i| a.in_str(i, FULL_NAME) == Some(PLAY_FRAMES)) {
-        return Err(E::Format("flare playtime: MainUpdate already ticks playtime"));
+        return Err(E::Format("flair playtime: MainUpdate already ticks playtime"));
     }
     if a.els.is_empty() || a.el_type(0) != SIMULTANEOUS {
-        return Err(E::Format("flare playtime: MainUpdate node 0 is not Simultaneous"));
+        return Err(E::Format("flair playtime: MainUpdate node 0 is not Simultaneous"));
     }
-    let inc_h: usize = add_inc_oneshot(&mut a, PLAY_HOURS, 1, "ootrr-flare#inc-hours")?;
-    let cap_h: usize = add_set_int_const(&mut a, PLAY_HOURS, 999, "ootrr-flare#cap-hours")?;
+    let inc_h: usize = add_inc_oneshot(&mut a, PLAY_HOURS, 1, "ootrr-flair#inc-hours")?;
+    let cap_h: usize = add_set_int_const(&mut a, PLAY_HOURS, 999, "ootrr-flair#cap-hours")?;
     let step_h: usize = add_cmp_int(&mut a, PLAY_HOURS, 999, inc_h, cap_h, "hours")?;
 
-    let zero_mt: usize = add_set_int_const(&mut a, PLAY_MIN_TENS, 0, "ootrr-flare#zero-mt")?;
-    let roll_mt: usize = add_sequential(&mut a, "ootrr-flare#roll-mt", true, &[zero_mt, step_h])?;
-    let inc_mt: usize = add_inc_oneshot(&mut a, PLAY_MIN_TENS, 1, "ootrr-flare#inc-mt")?;
+    let zero_mt: usize = add_set_int_const(&mut a, PLAY_MIN_TENS, 0, "ootrr-flair#zero-mt")?;
+    let roll_mt: usize = add_sequential(&mut a, "ootrr-flair#roll-mt", true, &[zero_mt, step_h])?;
+    let inc_mt: usize = add_inc_oneshot(&mut a, PLAY_MIN_TENS, 1, "ootrr-flair#inc-mt")?;
     let step_mt: usize = add_cmp_int(&mut a, PLAY_MIN_TENS, 5, inc_mt, roll_mt, "mt")?;
 
-    let zero_mo: usize = add_set_int_const(&mut a, PLAY_MIN_ONES, 0, "ootrr-flare#zero-mo")?;
-    let roll_mo: usize = add_sequential(&mut a, "ootrr-flare#roll-mo", true, &[zero_mo, step_mt])?;
-    let inc_mo: usize = add_inc_oneshot(&mut a, PLAY_MIN_ONES, 1, "ootrr-flare#inc-mo")?;
+    let zero_mo: usize = add_set_int_const(&mut a, PLAY_MIN_ONES, 0, "ootrr-flair#zero-mo")?;
+    let roll_mo: usize = add_sequential(&mut a, "ootrr-flair#roll-mo", true, &[zero_mo, step_mt])?;
+    let inc_mo: usize = add_inc_oneshot(&mut a, PLAY_MIN_ONES, 1, "ootrr-flair#inc-mo")?;
     let step_mo: usize = add_cmp_int(&mut a, PLAY_MIN_ONES, 9, inc_mo, roll_mo, "mo")?;
 
-    let zero_f: usize = add_set_int_const(&mut a, PLAY_FRAMES, 0, "ootrr-flare#zero-f")?;
-    let roll_f: usize = add_sequential(&mut a, "ootrr-flare#roll-f", true, &[zero_f, step_mo])?;
+    let zero_f: usize = add_set_int_const(&mut a, PLAY_FRAMES, 0, "ootrr-flair#zero-f")?;
+    let roll_f: usize = add_sequential(&mut a, "ootrr-flair#roll-f", true, &[zero_f, step_mo])?;
     let f_nm: Vec<u8> = a.pool.add(PLAY_FRAMES).to_le_bytes().to_vec();
     let inc_f: usize = a.add_node(
-        &Spec::node(ADD_EXEC_NODE, "ootrr-flare#inc-f")
+        &Spec::node(ADD_EXEC_NODE, "ootrr-flair#inc-f")
             .idle(S32, "GameDataIndex", (-1i32).to_le_bytes().to_vec())
             .constant(S32, "Value", 1i32.to_le_bytes().to_vec())
             .constant(STR, FULL_NAME, f_nm),
@@ -488,8 +488,8 @@ fn shown_screen_parent(a: &Ainb, screen: &str) -> Res<usize> {
     }
     match hits.as_slice() {
         [one] => Ok(*one),
-        [] => Err(E::Msg(format!("flare ui: no Simultaneous node shows {screen}"))),
-        _ => Err(E::Msg(format!("flare ui: more than one Simultaneous node shows {screen}"))),
+        [] => Err(E::Msg(format!("flair ui: no Simultaneous node shows {screen}"))),
+        _ => Err(E::Msg(format!("flair ui: more than one Simultaneous node shows {screen}"))),
     }
 }
 
@@ -527,25 +527,25 @@ fn redirect_children(a: &mut Ainb, from: usize, to: usize) -> usize {
 pub fn patch_menu_refresh_ainb(raw: &[u8]) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(raw)?;
     if a.find_els(LOAD_OPEN_NODE).into_iter().any(|i| a.in_str(i, "ScreenName") == Some(PAUSE_SCREEN)) {
-        return Err(E::Format("flare menu refresh: the graph already reloads the pause overlay"));
+        return Err(E::Format("flair menu refresh: the graph already reloads the pause overlay"));
     }
     let parent: usize = shown_screen_parent(&a, PAUSE_SCREEN)?;
     let unload_nm: Vec<u8> = str_val(&mut a, PAUSE_SCREEN);
     let unload: usize = a.add_node(
-        &Spec::node(UNLOAD_ONESHOT_NODE, "ootrr-flare#pause-unload")
+        &Spec::node(UNLOAD_ONESHOT_NODE, "ootrr-flair#pause-unload")
             .prop(BOOL, "ExecuteEveryFrame", vec![0; 4])
             .constant(STR, "ScreenName", unload_nm),
     )?;
     let load_nm: Vec<u8> = str_val(&mut a, PAUSE_SCREEN);
-    let load_open: usize = a.add_node(&Spec::node(LOAD_OPEN_NODE, "ootrr-flare#pause-load-open").constant(STR, "ScreenName", load_nm))?;
-    let seq: usize = add_sequential(&mut a, "ootrr-flare#pause-refresh", true, &[unload, load_open, parent])?;
+    let load_open: usize = a.add_node(&Spec::node(LOAD_OPEN_NODE, "ootrr-flair#pause-load-open").constant(STR, "ScreenName", load_nm))?;
+    let seq: usize = add_sequential(&mut a, "ootrr-flair#pause-refresh", true, &[unload, load_open, parent])?;
     let mut moved: usize = redirect_children(&mut a, parent, seq);
     if moved == 0 && graft_root(&a) == Some(parent) {
         set_root(&mut a, seq)?;
         moved += 1;
     }
     if moved == 0 {
-        return Err(E::Format("flare menu refresh: nothing pointed at the pause overlay node"));
+        return Err(E::Format("flair menu refresh: nothing pointed at the pause overlay node"));
     }
     check_and_write(&a, "menu refresh")
 }
@@ -562,8 +562,8 @@ fn subtitle_query(a: &Ainb) -> Res<usize> {
         .collect();
     match hits.as_slice() {
         [one] => Ok(*one),
-        [] => Err(E::Format("flare hud toggle: no OptionData.VoiceSubtitle query in the graph")),
-        _ => Err(E::Format("flare hud toggle: more than one OptionData.VoiceSubtitle query in the graph")),
+        [] => Err(E::Format("flair hud toggle: no OptionData.VoiceSubtitle query in the graph")),
+        _ => Err(E::Format("flair hud toggle: more than one OptionData.VoiceSubtitle query in the graph")),
     }
 }
 
@@ -582,13 +582,13 @@ fn add_stop(a: &mut Ainb, frame: f32, seed: &str) -> Res<usize> {
 pub fn patch_hud_toggle_ainb(raw: &[u8]) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(raw)?;
     if a.find_els(STOP_ANIM_NODE).into_iter().any(|i| a.in_str(i, "ScreenName") == Some(HUD_SCREEN) && a.in_str(i, "AnimationName") == Some(HUD_TOGGLE_ANIM.0)) {
-        return Err(E::Format("flare hud toggle: the graph already toggles the HUD icons"));
+        return Err(E::Format("flair hud toggle: the graph already toggles the HUD icons"));
     }
     let parent: usize = shown_screen_parent(&a, HUD_SCREEN)?;
     let query: usize = subtitle_query(&a)?;
-    let show: usize = add_stop(&mut a, HUD_SHOWN_FRAME, "ootrr-flare#hud-icons-show")?;
-    let hide: usize = add_stop(&mut a, HUD_HIDDEN_FRAME, "ootrr-flare#hud-icons-hide")?;
-    let mut sel: Spec = Spec::composite(BOOL_SELECTOR, "ootrr-flare#hud-icons-toggle")
+    let show: usize = add_stop(&mut a, HUD_SHOWN_FRAME, "ootrr-flair#hud-icons-show")?;
+    let hide: usize = add_stop(&mut a, HUD_HIDDEN_FRAME, "ootrr-flair#hud-icons-hide")?;
+    let mut sel: Spec = Spec::composite(BOOL_SELECTOR, "ootrr-flair#hud-icons-toggle")
         .prop(S32, "CalculateTiming", vec![0; 4])
         .prop(BOOL, "ChildFrameSync", vec![0; 4])
         .prop(BOOL, "InputValue", vec![0; 4])

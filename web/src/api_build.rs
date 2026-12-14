@@ -213,7 +213,7 @@ pub fn cosmetics(b: &Json) -> Hr<Cosmetics> {
     }
     let title: bool = b.get("title_logo").and_then(|x| x.as_bool()) != Some(false);
     let icon: bool = b.get("hud_icon").and_then(|x| x.as_bool()) != Some(false);
-    let flare: bool = b.get("flare").and_then(|x| x.as_bool()) == Some(true);
+    let flair: bool = b.get("flair").and_then(|x| x.as_bool()) == Some(true);
     let mut pairs: Vec<(String, String)> = Vec::new();
     if let Some(v) = b.get("color_parts") {
         let o: &[(String, Json)] = v.as_obj().ok_or_else(|| refuse("Colors: the part colors must be a list of part names and colors."))?;
@@ -248,7 +248,7 @@ pub fn cosmetics(b: &Json) -> Hr<Cosmetics> {
     let battle_music: bool = b.get("battle_music").and_then(|x| x.as_bool()) != Some(false);
     let fanfares: bool = b.get("fanfares").and_then(|x| x.as_bool()) != Some(false);
     let now_playing: bool = music != Music::Silent && b.get("now_playing").and_then(|x| x.as_bool()) == Some(true);
-    Ok(Cosmetics { music, sfx, colors, seed: seed_text, title, icon, flare, parts, custom_music, music_cache, n64_rom, music_picks, music_blocked, battle_music, fanfares, now_playing })
+    Ok(Cosmetics { music, sfx, colors, seed: seed_text, title, icon, flair, parts, custom_music, music_cache, n64_rom, music_picks, music_blocked, battle_music, fanfares, now_playing })
 }
 
 /// The folder of WAV/Ogg songs for the music shuffle and the music editor, checked: it exists,
@@ -400,7 +400,7 @@ pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
             }
         }
         c.begin("Read the game files and edit the chests");
-        let flare_scores: Option<(u8, u8)> = if p.cos.flare {
+        let flair_scores: Option<(u8, u8)> = if p.cos.flair {
             match p.seed.settings() {
                 Ok(l) => Some(ootrr_core::settings::scores::totals(l.settings.values())),
                 Err(e) => {
@@ -412,14 +412,14 @@ pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
         } else {
             None
         };
-        let mut flare_hook = |rf: &mut ootrr_core::romfs::Romfs, work: &std::path::Path, outs: &mut Vec<ootrr_core::staging::Out>| -> ootrr_core::error::Res<()> {
-            if let Some((r, d)) = flare_scores {
-                ootrr_core::flare::stage(rf, work, outs, r, d)?;
+        let mut flair_hook = |rf: &mut ootrr_core::romfs::Romfs, work: &std::path::Path, outs: &mut Vec<ootrr_core::staging::Out>| -> ootrr_core::error::Res<()> {
+            if let Some((r, d)) = flair_scores {
+                ootrr_core::flair::stage(rf, work, outs, r, d)?;
             }
             Ok(())
         };
-        let built_res: ootrr_core::error::Res<slice::Built> = if flare_scores.is_some() {
-            slice::build_for_with(&p.seed, &romfs, &p.load, &p.name, p.host, Some(&mut flare_hook))
+        let built_res: ootrr_core::error::Res<slice::Built> = if flair_scores.is_some() {
+            slice::build_for_with(&p.seed, &romfs, &p.load, &p.name, p.host, Some(&mut flair_hook))
         } else {
             slice::build_for(&p.seed, &romfs, &p.load, &p.name, p.host)
         };
@@ -455,9 +455,9 @@ pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
                         }
                     }
                 }
-                if p.cos.flare {
-                    c.begin("Draw the Flare icons into the menu textures");
-                    if let Err(e) = ootrr_core::flare::hud::apply_bntx(&built.root, &romfs) {
+                if p.cos.flair {
+                    c.begin("Draw the Flair icons into the menu textures");
+                    if let Err(e) = ootrr_core::flair::hud::apply_bntx(&built.root, &romfs) {
                         c.mark("failed");
                         c.finish("failed", &e.to_string());
                         return;

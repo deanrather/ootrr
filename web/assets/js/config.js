@@ -97,7 +97,7 @@ export const FIELDS = [
     tip: "Show a Randomizer line under the title logo. Turn it off if another mod changes the title screen." },
   { id: "hud_icon", page: COSMETICS, section: "Buttons", label: "OOTRR icon on the item button",
     tip: "Show an OOTRR icon in place of the amiibo icon on the item button. Turn it off if another mod changes the menus. Untested in game." },
-  { id: "flare", page: COSMETICS, section: "Flare", label: "Flare",
+  { id: "flair", page: COSMETICS, section: "Flair", label: "Flair",
     tip: "Show Randomness and Difficulty scores in the menu, pause screen, death screen and end screen. Toggle Subtitles in the game options to show or hide them on the play HUD." },
   { id: "colors", page: COSMETICS, section: "Colors", label: "Part colors",
     tip: "Recolor the tunics, swords, shields, Navi, hair and more. Pick a color or roll one, and lock the parts you want to keep." },
@@ -115,7 +115,7 @@ function set_status(el, kind, title) {
 }
 
 // Fields that are one checkbox: drawn as the box with its label beside it.
-const CHECKS = new Set(["install", "delete_others", "spoiler_log", "race_seed", "music", "fanfares", "battle_music", "now_playing", "title_logo", "hud_icon", "flare"]);
+const CHECKS = new Set(["install", "delete_others", "spoiler_log", "race_seed", "music", "fanfares", "battle_music", "now_playing", "title_logo", "hud_icon", "flair"]);
 
 function row(f, terms, control, extra, badge) {
   const tip = tip_button(f.label, () => f.tip);
@@ -517,10 +517,10 @@ export function field_el(f, terms = []) {
     });
     return row(f, terms, box);
   }
-  if (f.id === "flare") {
-    const box = h("input", { type: "checkbox", id: "f_flare", checked: cos.flare === true });
+  if (f.id === "flair") {
+    const box = h("input", { type: "checkbox", id: "f_flair", checked: cos.flair === true });
     box.addEventListener("change", () => {
-      cos.flare = box.checked;
+      cos.flair = box.checked;
       touch();
     });
     return row(f, terms, box);
