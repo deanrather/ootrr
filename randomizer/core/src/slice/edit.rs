@@ -655,6 +655,11 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
             crate::story_skip::stage_late(&mut rf, &mut late, &work, flow, crate::qol::dampe_dig::patch)?;
         }
     }
+    if p.qol.dampe_day {
+        for flow in crate::qol::dampe_day::FLOWS {
+            crate::story_skip::stage_late(&mut rf, &mut late, &work, flow, |b| crate::qol::dampe_day::patch_flow(b).map(|_| ()))?;
+        }
+    }
     if p.qol.one_race {
         crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::qol::dampe_race::FLOW, crate::qol::dampe_race::patch)?;
     }
