@@ -7,6 +7,7 @@ use crate::cow_clone::rows::heap;
 use super::floormaster_mini::{file, rename, repoint, stem};
 pub use crate::custom_enemies::pack::{actor_file, current, pack_of, perception_file, sized, work, Made};
 use crate::difficulty::extras::EXT;
+use crate::difficulty::size_data::is_sized_of;
 use crate::error::{Error, Res};
 use crate::flow_locations::dict_id;
 use crate::modpack::Pack;
@@ -74,7 +75,7 @@ pub fn base_of(kind: &str) -> Option<&'static str> {
 }
 
 fn matches_class(gy: &str, class: &str) -> bool {
-    gy == class || gy.strip_prefix(class).is_some_and(|r: &str| r.starts_with("_Size"))
+    gy == class || gy.strip_prefix(class).is_some_and(|r: &str| r.starts_with("_Size")) || is_sized_of(gy, class)
 }
 
 pub fn placed(rf: &mut Romfs, outs: &[Out]) -> Res<Vec<&'static str>> {
@@ -702,6 +703,14 @@ mod tests {
 
     fn none(_p: &str) -> Option<Vec<u8>> {
         None
+    }
+
+    #[test]
+    fn a_sized_leever_counts_as_its_base_leever_class() {
+        assert!(matches_class("Enemy_C_XL_Leever", SMALL_CLASS));
+        assert!(matches_class("Enemy_C_XS_LeeverGiant", GIANT_CLASS));
+        assert!(!matches_class("Enemy_C_XS_LeeverGiant", SMALL_CLASS));
+        assert!(!matches_class("Enemy_C_M_Leever", SMALL_CLASS));
     }
 
     fn readers(a: &Ainb) -> usize {

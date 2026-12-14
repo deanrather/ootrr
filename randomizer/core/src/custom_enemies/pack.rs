@@ -4,6 +4,7 @@ use std::path::PathBuf as PB;
 use crate::byml::{Byml, Node};
 use crate::cow_clone::rows::heap;
 use crate::difficulty::extras::EXT;
+use crate::difficulty::size_data::sized_names;
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
 use crate::modpack::Pack;
@@ -77,8 +78,12 @@ pub fn placed_of(rf: &mut Romfs, outs: &[Out], names: &[&'static str]) -> Res<Ve
     for o in outs.iter().filter(|o| o.path.starts_with("Banc/") && o.path.ends_with(EXT)) {
         let raw: Vec<u8> = rf.zs.decompress(&o.z)?;
         for c in names {
-            let n: &[u8] = c.as_bytes();
-            if !found.contains(c) && raw.windows(n.len()).any(|w| w == n) {
+            if found.contains(c) {
+                continue;
+            }
+            let mut needles: Vec<String> = vec![c.to_string()];
+            needles.extend(sized_names(c));
+            if needles.iter().any(|n| raw.windows(n.len()).any(|w| w == n.as_bytes())) {
                 found.push(c);
             }
         }

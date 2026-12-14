@@ -34,6 +34,7 @@ pub mod stats;
 pub mod surprises;
 pub mod size_data;
 pub mod size_clone;
+pub mod size_place;
 pub mod size_shapes;
 pub mod target;
 pub mod timers;
@@ -90,6 +91,7 @@ pub const MINIBOSSES_ANYWHERE: &str = "minibosses_anywhere";
 pub const SIZES: &str = "enemy_sizes";
 pub const SIZES_HEALTH: &str = "enemy_sizes_health";
 pub const RANDOM_SIZES: &str = "random_enemy_sizes";
+pub const SIZES_NOTE: &str = "Enemies come in five sizes from tiny to giant: smaller ones are faster and weaker, bigger ones slower and tougher, and each size only appears where it has room.";
 pub const ONE_HIT: &str = "one_hit_bosses";
 
 pub const HEALTH_NUM: u16 = 110;
@@ -214,7 +216,18 @@ impl Opts {
     }
 
     pub fn any(&self) -> bool {
-        self.packs() || self.no_fairies || self.lose_heart || self.no_bottles || self.no_dupes || self.extra > 0 || self.respawn || self.minibosses || self.regen || self.minions || self.fairy_helps || self.backup || self.encounters || self.cucco || self.bowling || self.talon || self.fireballs || self.spawn_combo || self.mix.on() || self.fuses || self.mega_like || self.volvagia || self.timers != NORMAL || self.gates()
+        self.packs() || self.no_fairies || self.lose_heart || self.no_bottles || self.no_dupes || self.extra > 0 || self.respawn || self.minibosses || self.regen || self.minions || self.fairy_helps || self.backup || self.encounters || self.cucco || self.bowling || self.talon || self.fireballs || self.spawn_combo || self.mix.on() || self.fuses || self.mega_like || self.volvagia || self.timers != NORMAL || self.gates() || self.random_sizes
+    }
+
+    pub fn sizes(&self) -> Res<Option<&'static size_data::SizeTable>> {
+        if !self.random_sizes {
+            return Ok(None);
+        }
+        Ok(Some(size_data::table()?))
+    }
+
+    pub fn pin_life(&self) -> bool {
+        self.health == stats::INSTA_KILL
     }
 
     pub fn notes(&self) -> Vec<String> {
@@ -325,6 +338,9 @@ impl Opts {
         }
         if self.fairy_helps {
             out.push("When you use a bottled fairy, or one revives you, every enemy and boss that is awake heals to full health too.".to_string());
+        }
+        if self.random_sizes {
+            out.push(SIZES_NOTE.to_string());
         }
         if self.gates {
             let names: Vec<&str> = self.gate_list().iter().map(|g| g.name).collect();
@@ -527,7 +543,12 @@ pub fn stage_flagged(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, notes: &m
 }
 
 pub fn picks(o: &Opts, seed: &str, plando: &[swap_plando::Entry]) -> Res<Vec<enemy_plan::Pick>> {
-    enemy_plan::plan_with(seed, o.mix, enemy_data::data()?, plando, o.minibosses_anywhere, o.groups.as_deref())
+    let ed: &enemy_data::Data = enemy_data::data()?;
+    Ok(enemy_plan::planned(seed, o.mix, ed, &fits(ed, o)?, plando)?.picks)
+}
+
+pub fn fits<'a>(ed: &'a enemy_data::Data, o: &Opts) -> Res<enemy_plan::Fits<'a>> {
+    Ok(enemy_plan::fits_of_sized(ed, o.minibosses_anywhere, o.groups.as_deref(), o.sizes()?))
 }
 
 pub fn gate_picks(o: &Opts, seed: &str, base: &[enemy_plan::Pick]) -> Res<Vec<enemy_plan::Pick>> {
@@ -636,7 +657,7 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     let gl: Vec<gates::Gate> = o.gate_list();
     let planned: Option<enemy_plan::Plan> = if o.mix.on() || !plando.is_empty() {
         let ed: &enemy_data::Data = enemy_data::data()?;
-        Some(enemy_plan::planned(seed, o.mix, ed, &enemy_plan::fits_of_with(ed, o.minibosses_anywhere, o.groups.as_deref()), plando)?)
+        Some(enemy_plan::planned(seed, o.mix, ed, &fits(ed, o)?, plando)?)
     } else {
         None
     };
@@ -684,6 +705,11 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     if o.mix.on() || !plando.is_empty() || o.extra > 0 {
         step(rf, &mut outs, have, enemy_write::stage_drown)?;
     }
+    let mut size_puts: Vec<enemy_write::Put> = Vec::new();
+    if o.random_sizes {
+        size_puts.extend(puts.iter().cloned());
+        size_puts.extend(gput.iter().cloned());
+    }
     if soul_mode.on() {
         let ed: &enemy_data::Data = enemy_data::data()?;
         let wrote: Vec<enemy_plan::Pick> = gate.iter().filter(|p| gput.iter().any(|x| x.id == p.id)).cloned().collect();
@@ -708,6 +734,18 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
         let mut c: enemy_bound::Counts = enemy_bound::counts(&rows);
         c.multi = enemy_bound::multi(ed, &rows);
         notes.push(enemy_presence::note(&c, &t));
+    }
+    if let Some(st) = o.sizes()? {
+        let ed: &enemy_data::Data = enemy_data::data()?;
+        let wrote: Vec<enemy_plan::Pick> = gate.iter().filter(|p| size_puts.iter().any(|x| x.id == p.id)).cloned().collect();
+        let rs: Vec<size_place::Resize> = size_place::roll(seed, ed, st, &size_place::kinds_placed(ed, &picked, &wrote, &adds));
+        let mut tl: size_place::Tally = size_place::Tally::default();
+        step(rf, &mut outs, have, |rf, have| {
+            let (x, n): (Vec<Out>, size_place::Tally) = size_place::stage(rf, have, ed, &rs, &size_puts)?;
+            tl = n;
+            Ok(x)
+        })?;
+        notes.push(size_place::note(&tl));
     }
     Ok(outs)
 }
@@ -1023,6 +1061,26 @@ mod tests {
         s.set(RANDOM_SIZES, Value::Bool(true)).unwrap();
         let o: Opts = read(&s, &mut bad);
         assert!(bad.is_empty() && o.random_sizes);
+        assert!(o.any() && !o.packs() && !o.pin_life());
+        assert_eq!(o.notes(), vec![SIZES_NOTE.to_string()]);
+        assert!(o.sizes().unwrap().is_some() && Opts::default().sizes().unwrap().is_none());
+        assert!(Opts { health: stats::INSTA_KILL, ..o.clone() }.pin_life());
+    }
+
+    #[test]
+    fn the_size_setting_leaves_the_enemy_plan_alone_when_off_and_only_widens_it_when_on() {
+        let off: Opts = Opts { mix: swap_mix::Mix::PureRandom, ..Opts::default() };
+        let on: Opts = Opts { random_sizes: true, ..off.clone() };
+        let ed: &enemy_data::Data = enemy_data::data().unwrap();
+        let old: Vec<enemy_plan::Pick> = enemy_plan::plan_with("p", off.mix, ed, &[], off.minibosses_anywhere, None).unwrap();
+        assert_eq!(picks(&off, "p", &[]).unwrap(), old);
+        let wide: Vec<enemy_plan::Pick> = picks(&on, "p", &[]).unwrap();
+        assert_eq!(wide, picks(&on, "p", &[]).unwrap());
+        let f: enemy_plan::Fits = fits(ed, &on).unwrap();
+        for k in &wide {
+            let i: usize = ed.placements.iter().position(|p| p.id == k.id).unwrap();
+            assert!(f.at[i].iter().any(|x| x.id == k.to), "{} {}", k.id, k.to);
+        }
     }
 
     #[test]

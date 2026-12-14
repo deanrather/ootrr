@@ -2,6 +2,8 @@ use std::collections::{BTreeMap as Tree, BTreeSet as Set, HashMap as Map};
 
 use crate::enemy_rando::data::{self as ed, Age, Data, Kind, Placement, Scope, Source, RANK_MIN};
 use crate::custom_enemies::moblin_spear as rl;
+use crate::difficulty::size_data::SizeTable;
+use crate::difficulty::size_place as sp;
 use crate::enemy_rando::write::clings as cl;
 use crate::enemy_rando::swap_mix::{self as mx, Mix, RANKS};
 use crate::enemy_rando::swap_plando::Entry;
@@ -84,6 +86,17 @@ pub fn eligible_kinds<'a>(d: &'a Data, souls: Option<&[String]>) -> Vec<&'a Kind
 }
 
 pub fn fits_of_with<'a>(d: &'a Data, minibosses_anywhere: bool, souls: Option<&[String]>) -> Fits<'a> {
+    fits_of_sized(d, minibosses_anywhere, souls, None)
+}
+
+fn space_fits(k: &Kind, p: &Placement, sizes: Option<&SizeTable>) -> bool {
+    match sizes {
+        None => ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok(),
+        Some(t) => sp::any_fits(k, p.spot.as_ref(), t),
+    }
+}
+
+pub fn fits_of_sized<'a>(d: &'a Data, minibosses_anywhere: bool, souls: Option<&[String]>, sizes: Option<&SizeTable>) -> Fits<'a> {
     let pool: Vec<&Kind> = eligible_kinds(d, souls);
     let watched: Set<&str> = termed(d);
     let mut at: Vec<Vec<&Kind>> = vec![Vec::new(); d.placements.len()];
@@ -93,7 +106,7 @@ pub fn fits_of_with<'a>(d: &'a Data, minibosses_anywhere: bool, souls: Option<&[
         at[i] = pool
             .iter()
             .copied()
-            .filter(|k| (minibosses_anywhere || k.is_miniboss() == spot_mb) && gate_refusal(d, k, p).is_none() && age_fits(k, p, gated) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p))
+            .filter(|k| (minibosses_anywhere || k.is_miniboss() == spot_mb) && gate_refusal(d, k, p).is_none() && age_fits(k, p, gated) && space_fits(k, p, sizes) && holds(d, k, p) && rails(k, p))
             .collect();
     }
     Fits { at, filtered: souls.is_some() }

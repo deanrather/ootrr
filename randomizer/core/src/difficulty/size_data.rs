@@ -85,6 +85,14 @@ pub fn base_kind_of<'a>(actor: &str, table: &'a SizeTable) -> Option<&'a str> {
     table.kinds.iter().find(|(_, tiers)| tiers.values().any(|s| s.actor == actor)).map(|(k, _)| k.as_str())
 }
 
+pub fn is_sized_of(actor: &str, base: &str) -> bool {
+    Tier::ALL.into_iter().filter(|t| *t != Tier::M).any(|t| sized_actor_name(base, t) == actor)
+}
+
+pub fn sized_names(base: &str) -> Vec<String> {
+    Tier::ALL.into_iter().filter(|t| *t != Tier::M).map(|t| sized_actor_name(base, t)).collect()
+}
+
 fn bad(what: &str) -> E {
     E::Msg(format!("enemy sizes: {FILE}: {what}"))
 }
@@ -223,6 +231,16 @@ mod tests {
         }
         assert_eq!(base_kind_of("Enemy_Stalfos", t), None);
         assert_eq!(base_kind_of("Enemy_C_M_Stalfos", t), None);
+    }
+
+    #[test]
+    fn sized_names_cover_the_four_clone_tiers_only() {
+        assert_eq!(sized_names("Enemy_C_Leever"), vec!["Enemy_C_XS_Leever", "Enemy_C_S_Leever", "Enemy_C_L_Leever", "Enemy_C_XL_Leever"]);
+        assert!(is_sized_of("Enemy_C_XL_Leever", "Enemy_C_Leever"));
+        assert!(is_sized_of("Enemy_C_XS_Stalfos", "Enemy_Stalfos"));
+        assert!(!is_sized_of("Enemy_C_M_Stalfos", "Enemy_Stalfos"));
+        assert!(!is_sized_of("Enemy_Stalfos", "Enemy_Stalfos"));
+        assert!(!is_sized_of("Enemy_C_XL_LeeverGiant", "Enemy_C_Leever"));
     }
 
     #[test]
