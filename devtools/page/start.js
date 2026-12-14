@@ -1,14 +1,14 @@
 "use strict";
 function applyLongshotGate(on) {
   window.LONGSHOT_MOD = !!on;
-  for (const id of ["tab-recolor", "em-btn", "gs-btn", "sv-btn"]) {
+  for (const id of ["tab-actor-mod", "em-btn", "gs-btn", "sv-btn"]) {
     const node = $(id);
     if (node) node.style.display = window.LONGSHOT_MOD ? "" : "none";
   }
   if (window.EditorModes && typeof window.EditorModes.refresh === "function") {
     window.EditorModes.refresh();
   }
-  if (!window.LONGSHOT_MOD && window.DevTools && window.DevTools.currentTab() === "recolor") {
+  if (!window.LONGSHOT_MOD && window.DevTools && window.DevTools.currentTab() === "actor_mod") {
     window.DevTools.switchTab("map");
   }
 }

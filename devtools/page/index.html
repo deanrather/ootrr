@@ -331,7 +331,19 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 #sheet { display: none; position: absolute; inset: 40px 44px 30px 20px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 10px; overflow: auto; z-index: 5; }
 #sheet a { color: var(--hot); cursor: pointer; }
 
-#panel-graph { display: none; flex: 1; min-height: 0; flex-direction: column; }
+#panel-romfs, #panel-actor-mod { display: none; flex: 1; min-height: 0; flex-direction: column; background: var(--bg); }
+.sub-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 7px 12px; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; }
+.sub-tabs { display: flex; gap: 4px; }
+#panel-graph { display: flex; flex: 1; min-height: 0; flex-direction: column; }
+#panel-groups { display: none; flex: 1; min-height: 0; flex-direction: column; }
+#rg-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 7px 12px; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; }
+#rg-q { width: 260px; max-width: 100%; }
+#rg-src-wrap { margin-left: auto; }
+#rg-sources { display: flex; gap: 5px; align-items: center; }
+#rg-status { color: var(--soft); font-size: 12px; }
+#rg-chips { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding: 5px 12px; background: #181c24; border-bottom: 1px solid var(--line); flex: none; }
+#rg-table { flex: 1; min-height: 0; overflow: auto; }
+#sc-panel { display: none; flex: 1; min-height: 0; overflow: auto; padding: 14px; flex-direction: column; gap: 12px; }
 #graph-frame { width: 100%; height: 100%; border: 0; display: block; background: var(--bg); }
 
 #panel-data { display: none; flex: 1; min-height: 0; flex-direction: column; background: var(--bg); }
@@ -454,7 +466,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 #fl-detail h3 { margin-top: 8px; }
 .fl-ref { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 5px; }
 
-#panel-recolor { display: none; flex: 1; min-height: 0; overflow: auto; padding: 14px; background: var(--bg); flex-direction: column; gap: 12px; }
+#panel-recolor { display: flex; flex: 1; min-height: 0; overflow: auto; padding: 14px; background: var(--bg); flex-direction: column; gap: 12px; }
 .rc-wrap { width: 100%; max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
 .rc-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
 .rc-card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 9px; }
@@ -1147,11 +1159,10 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
   <div id="tabs">
     <span class="brand">OOTRR DevTools</span>
     <button id="tab-map" class="on">Map</button>
-    <button id="tab-graph">Graph</button>
     <button id="tab-data">Data</button>
-    <button id="tab-flags">Flags</button>
     <button id="tab-logic">Logic</button>
-    <button id="tab-recolor" style="display:none">Recolor</button>
+    <button id="tab-actor-mod" style="display:none">Actor Modifier</button>
+    <button id="tab-romfs">RomFS</button>
     <button id="tab-settings">Settings</button>
   </div>
 
@@ -1255,11 +1266,9 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
     </div>
   </div>
 
-  <div id="panel-graph"><iframe id="graph-frame" title="Logic Graphs"></iframe></div>
-
   <div id="panel-data">
     <div id="dt-bar">
-      <div id="dt-subtabs"><button class="on" data-sub="kinds">Enemy Kinds</button><button data-sub="placements">Enemy Placements</button><button data-sub="gates">Gates</button><button data-sub="groups">AiGroups</button><button data-sub="enemy_rando_difficulty">Enemy Rando Difficulty</button><button data-sub="ui_manager">UI Manager</button></div>
+      <div id="dt-subtabs"><button class="on" data-sub="kinds">Enemy Kinds</button><button data-sub="placements">Enemy Placements</button><button data-sub="gates">Gates</button><button data-sub="enemy_rando_difficulty">Enemy Rando Difficulty</button><button data-sub="score_manager">Score Manager</button></div>
       <input id="dt-q" type="search" placeholder="Filter rows (kind, map, hash, module...)">
       <select id="dt-map" aria-label="Filter by map"><option value="">All maps</option></select>
       <button id="dt-clear">Clear</button>
@@ -1377,6 +1386,22 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
     <div id="dc-wrap"><div id="dc-filters"><input id="dc-q" type="search" placeholder="Filter checks, areas, maps..."><button id="dc-clear">Clear</button><span id="dc-status" class="soft"></span></div><div id="dc-table"></div></div>
   </div>
 
+  <div id="panel-romfs">
+    <div id="romfs-bar" class="sub-bar">
+      <div id="romfs-subtabs" class="sub-tabs"><button class="on" data-sub="graph">Graph</button><button data-sub="groups">AiGroups</button><button data-sub="flags">Flags</button></div>
+    </div>
+    <div id="panel-graph"><iframe id="graph-frame" title="Logic Graphs"></iframe></div>
+    <div id="panel-groups">
+      <div id="rg-bar">
+        <input id="rg-q" type="search" placeholder="Filter AiGroups (map, module, enemy, key...)">
+        <select id="rg-map" aria-label="Filter by map"><option value="">All maps</option></select>
+        <button id="rg-clear">Clear</button>
+        <span id="rg-status"></span>
+        <div class="src-help-wrap" id="rg-src-wrap"><span id="rg-sources"></span><button id="rg-help-btn" class="src-help-btn" type="button" title="Sources">?</button><div id="rg-help" class="src-help-pop" hidden></div></div>
+      </div>
+      <div id="rg-chips"></div>
+      <div id="rg-table"></div>
+    </div>
   <div id="panel-flags">
     <div id="fl-bar">
       <input type="text" id="fl-q" placeholder="Search flags by name, hex hash, or decimal hash" autocomplete="off">
@@ -1390,7 +1415,13 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
       <div id="fl-detail"><div class="soft">Click any flag to see its Murmur3 hash, BoolExp formula, and every writer &amp; reader across Banc, Logic, EventFlows, and Challenges.</div></div>
     </div>
   </div>
+  </div>
 
+  <div id="panel-actor-mod">
+    <div id="actor-mod-bar" class="sub-bar">
+      <div id="actor-mod-subtabs" class="sub-tabs"><button class="on" data-sub="color">Color</button><button data-sub="scale">Scale</button></div>
+    </div>
+    <div id="sc-panel"><div class="soft">Scale editing is not available yet.</div></div>
   <div id="panel-recolor">
     <div class="rc-wrap">
       <div class="rc-bar">
@@ -1499,6 +1530,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
       </div>
     </div>
   </div>
+  </div>
 
   <div id="panel-settings">
     <div class="set-grid">
@@ -1518,6 +1550,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 <script src="deps.js"></script>
 <script src="difficulty.js"></script>
 <script src="data.js"></script>
+<script src="groups.js"></script>
 <script src="flags.js"></script>
 <script src="editor.js"></script>
 <script src="editor_modes.js"></script>

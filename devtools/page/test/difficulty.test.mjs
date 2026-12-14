@@ -255,9 +255,8 @@ function buildDataPageDom(dom) {
     ["kinds", "Enemy Kinds", false],
     ["placements", "Enemy Placements", false],
     ["gates", "Gates", false],
-    ["groups", "AiGroups", false],
     ["enemy_rando_difficulty", "Enemy Rando Difficulty", false],
-    ["ui_manager", "UI Manager", false]
+    ["score_manager", "Score Manager", false]
   ]) {
     const b = dom.mkEl("button", { textContent: label, hidden });
     b.dataset.sub = sub;
@@ -648,7 +647,7 @@ test("Save posts { weights, ranks } and Export posts {} with clear feedback", as
   assert.match(dom.byId("eq-action-msg").textContent, /Easy weights must sum to more than 0/);
 });
 
-test("data.js keeps enemy_rando_difficulty un-gated, hides export when can_export is false, splits gates & groups, opens ui_manager, and toggles Sources popover", async () => {
+test("data.js keeps enemy_rando_difficulty un-gated, hides export when can_export is false, hands groups to RomFS, opens score_manager (and legacy ui_manager), and toggles Sources popover", async () => {
   const textOf = node => {
     if (typeof node === "string") return node;
     if (!node || typeof node !== "object") return "";
@@ -698,6 +697,7 @@ test("data.js keeps enemy_rando_difficulty un-gated, hides export when can_expor
   let scoreOpens = 0;
   let scoreReloads = 0;
   const logicCalls = [];
+  const romfsCalls = [];
   const onCtx = loadScripts({
     files: ["difficulty.js", "data.js"],
     windowExtra: {
@@ -705,7 +705,8 @@ test("data.js keeps enemy_rando_difficulty un-gated, hides export when can_expor
       DevTools: {
         currentTab: () => "data",
         syncHash: push => onCtx.hashSyncs.push(!!push),
-        openLogic: (sub, filter) => logicCalls.push({ sub, filter })
+        openLogic: (sub, filter) => logicCalls.push({ sub, filter }),
+        openRomfs: (sub, filter) => romfsCalls.push({ sub, filter })
       },
       ScoreWeights: {
         open: async () => { scoreOpens++; },
@@ -752,24 +753,32 @@ test("data.js keeps enemy_rando_difficulty un-gated, hides export when can_expor
   assert.equal(onCtx.dataDom.status.textContent, "1 gate");
   assert.equal(onCtx.win.DataStudio.getHashParams(), "sub=gates&scope=custom");
 
-  await onCtx.win.DataStudio.open("groups");
-  assert.equal(onCtx.dom.doc.querySelector('#dt-subtabs button[data-sub="groups"]').classList.contains("on"), true);
-  assert.equal(onCtx.dataDom.status.textContent, "2 AiGroups");
-  assert.match(textOf(onCtx.dataDom.goalbar), /Has Enemies \(1\).*In Gates \(1\)/);
-  assert.match(textOf(onCtx.dataDom.table), /Logic Module.*In Gates.*Room1Logic/);
+  assert.equal(onCtx.dom.doc.querySelector('#dt-subtabs button[data-sub="groups"]'), null);
+  await onCtx.win.DataStudio.open("groups", "Deku");
   await onCtx.win.DataStudio.applyHash(new URLSearchParams("sub=groups&scope=enemies"));
-  assert.equal(onCtx.dataDom.status.textContent, "1 AiGroup");
-  assert.equal(onCtx.win.DataStudio.getHashParams(), "sub=groups&scope=enemies");
+  assert.deepEqual(romfsCalls, [{ sub: "groups", filter: "Deku" }, { sub: "groups", filter: undefined }]);
+  assert.equal(onCtx.win.DataStudio.getHashParams(), "sub=gates&scope=custom");
+  assert.equal(onCtx.dataDom.status.textContent, "1 gate");
+  assert.doesNotMatch(textOf(onCtx.dataDom.table), /Room1Logic/);
 
   await onCtx.win.DataStudio.applyHash(new URLSearchParams("sub=checks&q=Kokiri"));
   assert.deepEqual(logicCalls, [{ sub: "data_checks", filter: "Kokiri" }]);
 
-  await onCtx.win.DataStudio.open("ui_manager");
+  await onCtx.win.DataStudio.open("score_manager");
   assert.equal(scoreOpens, 1);
+  assert.equal(onCtx.dom.doc.querySelector('#dt-subtabs button[data-sub="score_manager"]').classList.contains("on"), true);
   assert.equal(onCtx.dataDom.panelScores.style.display, "flex");
   assert.equal(onCtx.dataDom.table.style.display, "none");
   assert.equal(onCtx.dataDom.q.hidden, true);
-  assert.equal(onCtx.win.DataStudio.getHashParams(), "sub=ui_manager");
+  assert.equal(onCtx.win.DataStudio.getHashParams(), "sub=score_manager");
+  await onCtx.win.DataStudio.open("kinds");
+  await onCtx.win.DataStudio.open("ui_manager");
+  assert.equal(scoreOpens, 2);
+  assert.equal(onCtx.win.DataStudio.getHashParams(), "sub=score_manager");
+  await onCtx.win.DataStudio.open("kinds");
+  await onCtx.win.DataStudio.applyHash(new URLSearchParams("sub=ui_manager"));
+  assert.equal(scoreOpens, 3);
+  assert.equal(onCtx.win.DataStudio.getHashParams(), "sub=score_manager");
   await onCtx.win.DataStudio.reload();
   assert.equal(scoreReloads, 1);
 

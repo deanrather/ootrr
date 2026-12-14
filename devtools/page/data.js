@@ -1,8 +1,9 @@
 (function () {
   "use strict";
   const DIFF_SUB = "enemy_rando_difficulty";
-  const UI_SUB = "ui_manager";
-  const VALID_SUBS = new Set(["kinds", "placements", "gates", "groups", DIFF_SUB, UI_SUB]);
+  const UI_SUB = "score_manager";
+  const LEGACY_UI_SUB = "ui_manager";
+  const VALID_SUBS = new Set(["kinds", "placements", "gates", DIFF_SUB, UI_SUB]);
   const D = {
     loaded: false,
     loading: false,
@@ -13,7 +14,6 @@
     pool: "all",
     status: "all",
     gateScope: "all",
-    groupScope: "all",
     kills: false,
     sort: "",
     asc: true,
@@ -45,13 +45,6 @@
       ],
       writes: ["Read-only (edit barriers & guards in Map -> Enemies)"]
     },
-    groups: {
-      reads: [
-        { code: "RomFS" }, " (Banc ", { code: "AiGroups" }, ", active ", { code: "--mod" }, "), ",
-        { code: "<longshot_mod>/data/gates.json" }
-      ],
-      writes: ["Read-only"]
-    },
     enemy_rando_difficulty: {
       reads: [
         { code: "<data>/{enemy_mode_weights,enemy_kinds,enemy_placements,goal-rules}.json" }
@@ -62,7 +55,7 @@
         { code: "ootrr/data/" }, " with ", { code: "--longshot-mod" }, ")"
       ]
     },
-    ui_manager: {
+    score_manager: {
       reads: [
         "Compiled ", { code: "ootrr_core" }, " settings schema & menu, ",
         { code: "<data>/setting_heat_entropy.json" }
@@ -179,7 +172,6 @@
     const maps = new Set();
     (D.data.placements || []).forEach(p => { if (p.map) maps.add(p.map); });
     (D.data.gates || []).forEach(g => { if (g.map) maps.add(g.map); });
-    (D.data.groups || []).forEach(g => { if (g.map) maps.add(g.map); });
     sel.replaceChildren(mk("option", { value: "", textContent: "All maps" }), ...[...maps].sort().map(m => mk("option", { value: m, textContent: m })));
     sel.value = D.map;
   }
@@ -312,31 +304,6 @@
     if (D.gateScope === "held") return !!r.held;
     if (D.gateScope === "goal" || D.gateScope === "in_goal") return !!r.in_goal;
     if (D.gateScope === "out" || D.gateScope === "out_of_scope") return !r.in_goal;
-    return true;
-  }
-
-  function groupStem(r) {
-    return (r.stem !== undefined && r.stem !== null ? r.stem : r.logic) || "";
-  }
-
-  function groupActors(r) {
-    return r.actors !== undefined && r.actors !== null ? r.actors : (r.refs !== undefined && r.refs !== null ? r.refs : 0);
-  }
-
-  function groupKey(r) {
-    return r.graph_key || r.key || "";
-  }
-
-  function groupHasEnemies(r) {
-    if (r.has_enemies !== undefined) return !!r.has_enemies;
-    if (r.enemy_count !== undefined) return Number(r.enemy_count) > 0;
-    return !!(r.enemies && String(r.enemies).trim());
-  }
-
-  function passGroupScope(r) {
-    if (D.groupScope === "all") return true;
-    if (D.groupScope === "enemies" || D.groupScope === "has_enemies") return groupHasEnemies(r);
-    if (D.groupScope === "gates" || D.groupScope === "in_gates") return !!r.in_gates;
     return true;
   }
 
@@ -481,28 +448,6 @@
         rows
       };
     }
-    if (D.sub === "groups") {
-      const base = D.data.groups || [];
-      let rows = base.filter(r => passGroupScope(r) && (!mp || r.map === mp) && (!q || (groupStem(r) + " " + (r.map || "") + " " + (r.enemies || "") + " " + groupKey(r) + " " + (r.in_gates ? "in gates" : "")).toLowerCase().includes(q)));
-      return {
-        base,
-        cols: [
-          { k: "map", l: "Map" },
-          { k: "stem", l: "Logic Module", sortVal: groupStem, fmt: r => groupStem(r) },
-          { k: "enemies", l: "Enemies", fmt: r => r.enemies ? String(r.enemies) : mk("span", { className: "soft", textContent: "—" }) },
-          { k: "actors", l: "Actors", sortVal: r => Number(groupActors(r)) || 0, fmt: r => String(groupActors(r)) },
-          { k: "in_gates", l: "In Gates", sortVal: r => (r.in_gates ? 1 : 0), fmt: r => mk("span", { className: "dt-pill " + (r.in_gates ? "ok" : "dim"), textContent: r.in_gates ? "yes" : "no" }) },
-          { k: "_act", l: "Open in", nosort: true, fmt: r => {
-            const gk = groupKey(r);
-            return mk("div", { className: "dt-acts" },
-              gk ? btn("Graph", "dt-btn hot", () => window.DevTools && window.DevTools.openGraph && window.DevTools.openGraph(gk, {}), "Open AiGroup in Graph") : null,
-              btn("Map", "dt-btn", () => window.DevTools && window.DevTools.openMapActor && window.DevTools.openMapActor(r.map, "", {}), "Open this map in 3D Map")
-            );
-          } }
-        ],
-        rows
-      };
-    }
     return { base: null, cols: [], rows: [] };
   }
 
@@ -585,24 +530,6 @@
       );
       return;
     }
-    if (D.sub === "groups") {
-      const cEnemies = base.filter(groupHasEnemies).length;
-      const cGates = base.filter(r => r.in_gates).length;
-      const chips = [
-        ["all", "All (" + base.length + ")"],
-        ["enemies", "Has Enemies (" + cEnemies + ")"],
-        ["gates", "In Gates (" + cGates + ")"]
-      ];
-      box.replaceChildren(
-        mk("span", { className: "dt-lbl", textContent: "Filter" }),
-        ...chips.map(([k, label]) => {
-          const b = mk("button", { className: "dt-chip" + (D.groupScope === k ? " on" : ""), textContent: label });
-          b.addEventListener("click", () => { D.groupScope = k; render(); syncHash(true); });
-          return b;
-        })
-      );
-      return;
-    }
     const inGoalRows = base.filter(r => r.in_goal);
     const cGoal = inGoalRows.length;
     const cRem = inGoalRows.filter(r => !r.can_be_swapped).length;
@@ -671,7 +598,7 @@
       rows.sort((a, b) => (D.asc ? 1 : -1) * cmp(val(a), val(b)));
     }
     const shown = rows.slice(0, 400);
-    const units = { kinds: ["kind", "kinds"], placements: ["placement", "placements"], gates: ["gate", "gates"], groups: ["AiGroup", "AiGroups"] };
+    const units = { kinds: ["kind", "kinds"], placements: ["placement", "placements"], gates: ["gate", "gates"] };
     const pair = units[D.sub] || ["row", "rows"];
     const unit = shown.length === 1 && rows.length === 1 ? pair[0] : pair[1];
     if (status) status.textContent = shown.length + (rows.length > shown.length ? " of " + rows.length : "") + " " + unit;
@@ -701,8 +628,6 @@
       if (D.kills) p.set("kills", "1");
     } else if (D.sub === "gates") {
       if (D.gateScope && D.gateScope !== "all") p.set("scope", D.gateScope);
-    } else if (D.sub === "groups") {
-      if (D.groupScope && D.groupScope !== "all") p.set("scope", D.groupScope);
     } else if (D.sub === "placements") {
       if (D.goal && D.goal !== "goal") p.set("goal", D.goal);
     } else if (D.goal && D.goal !== "all") {
@@ -714,8 +639,21 @@
     return p.toString();
   }
 
+  function normSub(raw) {
+    const s = String(raw || "").toLowerCase();
+    return s === LEGACY_UI_SUB ? UI_SUB : s;
+  }
+
+  function openGroups(filter) {
+    if (typeof window !== "undefined" && window.DevTools && typeof window.DevTools.openRomfs === "function") {
+      window.DevTools.openRomfs("groups", filter);
+      return true;
+    }
+    return false;
+  }
+
   async function applyHash(p) {
-    const rawSub = (p.get("sub") || "kinds").toLowerCase();
+    const rawSub = normSub(p.get("sub") || "kinds");
     if (rawSub === "checks") {
       const qVal = p.get("q") || "";
       if (typeof window !== "undefined" && window.DevTools && typeof window.DevTools.openLogic === "function") {
@@ -723,12 +661,12 @@
         return;
       }
     }
+    if (rawSub === "groups" && openGroups(p.get("q") || undefined)) return;
     D.sub = VALID_SUBS.has(rawSub) ? rawSub : "kinds";
     D.goal = p.get("goal") || (D.sub === "placements" ? "goal" : "all");
     D.pool = p.get("pool") || "all";
     D.status = p.get("status") || "all";
     D.gateScope = p.get("scope") || p.get("goal") || "all";
-    D.groupScope = p.get("scope") || p.get("goal") || "all";
     D.kills = p.get("kills") === "1";
     if (D.sub === "kinds" && !p.get("pool") && !p.get("status") && D.goal !== "all") {
       if (D.goal === "goal") D.pool = "rando";
@@ -764,7 +702,6 @@
         D.pool = "all";
         D.status = "all";
         D.gateScope = "all";
-        D.groupScope = "all";
         D.kills = false;
         D.sort = "";
         D.asc = true;
@@ -777,7 +714,7 @@
     if (q) q.addEventListener("input", () => { D.q = q.value; render(); syncHash(false); });
     if (mp) mp.addEventListener("change", () => { D.map = mp.value; render(); syncHash(false); });
     if (clr) clr.addEventListener("click", () => {
-      D.q = ""; D.map = ""; D.goal = D.sub === "placements" ? "goal" : "all"; D.pool = "all"; D.status = "all"; D.gateScope = "all"; D.groupScope = "all"; D.kills = false;
+      D.q = ""; D.map = ""; D.goal = D.sub === "placements" ? "goal" : "all"; D.pool = "all"; D.status = "all"; D.gateScope = "all"; D.kills = false;
       if (q) q.value = "";
       if (mp) mp.value = "";
       render();
@@ -819,22 +756,22 @@
 
   window.DataStudio = {
     open: async function (sub, filter) {
-      const normSub = sub ? String(sub).toLowerCase() : "";
-      if (normSub === "checks") {
+      const want = sub ? normSub(sub) : "";
+      if (want === "checks") {
         if (typeof window !== "undefined" && window.DevTools && typeof window.DevTools.openLogic === "function") {
           window.DevTools.openLogic("data_checks", filter !== undefined ? String(filter || "") : "");
           return;
         }
         sub = "kinds";
       }
-      const nextSub = sub ? (VALID_SUBS.has(normSub) ? normSub : "kinds") : D.sub;
+      if (want === "groups" && openGroups(filter)) return;
+      const nextSub = sub ? (VALID_SUBS.has(want) ? want : "kinds") : D.sub;
       if (nextSub !== D.sub) {
         D.sub = nextSub;
         D.goal = D.sub === "placements" ? "goal" : "all";
         D.pool = "all";
         D.status = "all";
         D.gateScope = "all";
-        D.groupScope = "all";
         D.kills = false;
         D.sort = "";
         D.asc = true;

@@ -115,7 +115,7 @@ function rcGetHashParams() {
 }
 
 function rcSyncHash(push) {
-  if (typeof window !== "undefined" && window.DevTools && window.DevTools.currentTab() === "recolor") {
+  if (typeof window !== "undefined" && window.DevTools && window.DevTools.currentTab() === "actor_mod" && window.DevTools.currentSub && window.DevTools.currentSub() === "color") {
     window.DevTools.syncHash(!!push);
   }
 }
