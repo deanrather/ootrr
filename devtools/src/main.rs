@@ -17,6 +17,7 @@ mod cli;
 mod cross;
 mod crowd;
 mod cut;
+mod data_lock;
 mod deps;
 mod diff;
 mod difficulty;

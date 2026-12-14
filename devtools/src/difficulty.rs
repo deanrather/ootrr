@@ -596,6 +596,7 @@ fn save_dir_with<F: FnMut(&P, &P) -> Hr<()>>(data_dir: Option<&P>, body: &Json, 
     let weights_j: &Json = body.get("weights").ok_or_else(|| Fail::bad("weights is missing"))?;
     let weights: [[u64; 10]; 4] = parse_weights_json(weights_j)?;
     let ranks: Vec<(String, i64)> = parse_ranks(body)?;
+    let _g: std::sync::MutexGuard<'static, ()> = crate::data_lock::hold();
     let kinds_path: PB = data.join(KINDS_FILE);
     let (new_kinds, updated): (Option<String>, Vec<(String, i64)>) = if ranks.is_empty() {
         (None, Vec::new())
@@ -1114,6 +1115,17 @@ mod tests {
         assert_eq!(err.status, 500);
         assert_eq!(fs::read_to_string(&weights_p).unwrap(), weights_orig);
         assert_eq!(fs::read_to_string(&kinds_p).unwrap(), kinds_orig);
+        fs::remove_dir_all(&mk).unwrap();
+    }
+
+    #[test]
+    fn a_weights_save_waits_for_the_data_lock() {
+        let mk: PB = temp_modkit("lock");
+        let dd: PB = mk.join("data");
+        let body: Json = Json::obj().with("weights", weights_to_json(&DEFAULT_WEIGHTS));
+        let saved: Json = crate::data_lock::waits(move || save_dir(Some(&dd), &body)).unwrap();
+        assert_eq!(saved.get("ok"), Some(&Json::Bool(true)));
+        assert!(mk.join("data").join(WEIGHTS_FILE).is_file());
         fs::remove_dir_all(&mk).unwrap();
     }
 }

@@ -2785,4 +2785,129 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&d);
     }
+
+    const POT_A: &str = r#"{"name":"Pot A","area":"Kokiri Forest","kind":"pot","vanilla":"Rupee (1)","item":"Obj_Rupee_Green","refs":[{"hash":"100","files":["a.zs"]}]}"#;
+    const POT_B: &str = r#"{"name":"Pot B","area":"Kokiri Forest","kind":"pot","vanilla":"Rupee (1)","item":"Obj_Rupee_Green","refs":[{"hash":"200","files":["b.zs"]}]}"#;
+    const POT_NEW: &str = r#"{"name":"Pot New","area":"Kokiri Forest","kind":"pot","vanilla":"Rupee (1)","item":"Obj_Rupee_Green","refs":[{"hash":"300","files":["n.zs"]}]}"#;
+    const NO_RETIRED: &str = "{\n \"format\": 1,\n \"retire\": [],\n \"locations\": [\n ]\n}\n";
+
+    fn catalog_text(rows: &[&str]) -> String {
+        format!("{{\n \"format\": 1,\n \"locations\": [\n  {}\n ]\n}}\n", rows.join(",\n  "))
+    }
+
+    fn page_at(n: &str, pulled: bool) -> (Api, PB, i64) {
+        let d: PB = std::env::temp_dir().join(format!("ootrr-api-stale-{n}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("locations.json"), catalog_text(&[POT_A, POT_B])).unwrap();
+        std::fs::write(d.join("pots_catalog.json"), NO_RETIRED).unwrap();
+        let a: Api = Api::new(false, false).with_data_dir(Some(d.clone()));
+        let got: Answer = a.answer(&rq("GET", "/api/editor/catalog", &[], ""));
+        let shown: Json = ootrr_core::json::parse(&String::from_utf8(got.body).unwrap()).unwrap();
+        let row: &Json = shown.get("rows").and_then(Json::as_arr).unwrap().iter().find(|r| r.get("name").and_then(Json::as_str) == Some("Pot B")).unwrap();
+        let i: i64 = row.get("idx").and_then(Json::as_i64).unwrap();
+        if pulled {
+            std::fs::write(d.join("locations.json"), catalog_text(&[POT_NEW, POT_A, POT_B])).unwrap();
+        }
+        (a, d, i)
+    }
+
+    fn files_of(d: &P) -> Vec<(String, String)> {
+        let mut out: Vec<(String, String)> = std::fs::read_dir(d).unwrap().map(|e| e.unwrap().path()).map(|f| (f.file_name().unwrap().to_string_lossy().into_owned(), std::fs::read_to_string(&f).unwrap())).collect();
+        out.sort();
+        out
+    }
+
+    fn edit_post(a: &Api, path: &str, body: &str) -> (u16, String) {
+        let r: Answer = a.answer(&rq("POST", path, &[("content-type", "application/json"), ("origin", "http://127.0.0.1:47822")], body));
+        (r.status, String::from_utf8(r.body).unwrap())
+    }
+
+    fn refused_as_stale(n: &str, path: &str, body: &str) {
+        let (a, d, i): (Api, PB, i64) = page_at(n, true);
+        let before: Vec<(String, String)> = files_of(&d);
+        let (st, t): (u16, String) = edit_post(&a, path, &body.replace("IDX", &i.to_string()));
+        let after: Vec<(String, String)> = files_of(&d);
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!((st, after), (409, before), "{t}");
+        assert!(t.contains("Pot B") && t.contains("reload"), "{t}");
+    }
+
+    fn saved_as_before(n: &str, path: &str, body: &str, file: &str, want: &str) {
+        let (a, d, i): (Api, PB, i64) = page_at(n, false);
+        let (st, t): (u16, String) = edit_post(&a, path, &body.replace("IDX", &i.to_string()));
+        let got: String = std::fs::read_to_string(d.join(file)).unwrap();
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!((st, got.as_str()), (200, want), "{t}");
+    }
+
+    #[test]
+    fn a_row_edit_made_before_the_rows_moved_on_disk_is_refused_and_changes_nothing() {
+        refused_as_stale("apply", "/api/editor/apply", r#"{"edits":[{"file":"locations.json","idx":IDX,"was":"Pot B","area":"Lost Woods"}]}"#);
+    }
+
+    #[test]
+    fn an_associate_made_before_the_rows_moved_on_disk_is_refused_and_changes_nothing() {
+        refused_as_stale("assoc", "/api/editor/associate", r#"{"file":"locations.json","idx":IDX,"was":"Pot B","add_refs":[{"hash":"900","files":["z.zs"]}]}"#);
+    }
+
+    #[test]
+    fn an_associate_that_takes_a_hash_from_a_row_that_moved_on_disk_is_refused_and_changes_nothing() {
+        refused_as_stale("assoc-take", "/api/editor/associate", r#"{"file":"locations.json","idx":0,"was":"Pot New","add_refs":[{"hash":"200","files":["b.zs"]}],"remove_from":[{"idx":IDX,"was":"Pot B","hash":"200"}]}"#);
+    }
+
+    #[test]
+    fn a_create_that_takes_a_hash_from_a_row_that_moved_on_disk_is_refused_and_changes_nothing() {
+        refused_as_stale("create-take", "/api/editor/create", r#"{"file":"locations.json","name":"Pot C","area":"Kokiri Forest","kind":"pot","folder":"KokiriForest","refs":[{"hash":"200","files":["b.zs"]}],"remove_from":[{"idx":IDX,"was":"Pot B","hash":"200"}]}"#);
+    }
+
+    #[test]
+    fn a_retire_by_index_made_before_the_rows_moved_on_disk_is_refused_and_changes_nothing() {
+        refused_as_stale("retire", "/api/editor/retire", r#"{"file":"locations.json","idx":IDX,"was":"Pot B","retired":true}"#);
+    }
+
+    #[test]
+    fn a_vanilla_edit_made_before_the_rows_moved_on_disk_is_refused_and_changes_nothing() {
+        refused_as_stale("vanilla", "/api/editor/vanilla", r#"{"catalog":{"file":"locations.json","idx":IDX,"was":"Pot B","vanilla":"Rupee (5)","item":"Obj_Rupee_Blue"}}"#);
+    }
+
+    #[test]
+    fn a_row_edit_made_against_the_rows_on_disk_saves_the_bytes_it_always_did() {
+        saved_as_before(
+            "apply-ok",
+            "/api/editor/apply",
+            r#"{"edits":[{"file":"locations.json","idx":IDX,"was":"Pot B","area":"Lost Woods"}]}"#,
+            "locations.json",
+            &catalog_text(&[POT_A, &POT_B.replace("Kokiri Forest", "Lost Woods")]),
+        );
+        saved_as_before(
+            "assoc-ok",
+            "/api/editor/associate",
+            r#"{"file":"locations.json","idx":IDX,"was":"Pot B","add_refs":[{"hash":"900","files":["z.zs"]}]}"#,
+            "locations.json",
+            &catalog_text(&[POT_A, &POT_B.replace("]}]}", "]},{\"hash\":\"900\",\"files\":[\"z.zs\"]}]}")]),
+        );
+        let made: &str = r#"{"name":"Pot C","area":"Kokiri Forest","kind":"pot","vanilla":"","item":"","conf":"forced","folder":"KokiriForest","via":"drop","age":"both","refs":[{"hash":"200","files":["b.zs"]}],"ev":["new"]}"#;
+        saved_as_before(
+            "create-ok",
+            "/api/editor/create",
+            r#"{"file":"locations.json","name":"Pot C","area":"Kokiri Forest","kind":"pot","folder":"KokiriForest","refs":[{"hash":"200","files":["b.zs"]}],"remove_from":[{"idx":IDX,"was":"Pot B","hash":"200"}]}"#,
+            "locations.json",
+            &catalog_text(&[POT_A, &POT_B.replace("[{\"hash\":\"200\",\"files\":[\"b.zs\"]}]", "[]"), made]),
+        );
+        saved_as_before(
+            "retire-ok",
+            "/api/editor/retire",
+            r#"{"file":"locations.json","idx":IDX,"was":"Pot B","retired":true}"#,
+            "pots_catalog.json",
+            &NO_RETIRED.replace("[],", "[\"Pot B\"],"),
+        );
+        saved_as_before(
+            "vanilla-ok",
+            "/api/editor/vanilla",
+            r#"{"catalog":{"file":"locations.json","idx":IDX,"was":"Pot B","vanilla":"Rupee (5)","item":"Obj_Rupee_Blue"}}"#,
+            "locations.json",
+            &catalog_text(&[POT_A, &POT_B.replace("Rupee (1)", "Rupee (5)").replace("Obj_Rupee_Green", "Obj_Rupee_Blue")]),
+        );
+    }
 }
