@@ -107,7 +107,7 @@ const PLAYER_STATUS_NUMS: Nums = Nums {
     scale: Some((1.0, 1.0)),
     pos: [(HUD_NUM_LEFT, HUD_Y), (HUD_NUM_LEFT + HUD_STEP, HUD_Y), (HUD_NUM_LEFT + 2.0 * HUD_STEP, HUD_Y)],
     panes: NUMBER_PANES,
-    time_pos: Some((HUD_LEFT + 3.0 * HUD_STEP, HUD_Y)),
+    time_pos: None,
     alpha: None,
 };
 
@@ -864,7 +864,7 @@ mod tests {
             assert_eq!((gv.idx, gv.parent, gv.pos, gv.scale), (group, PLAYER_STATUS_ALL, buil::pane_view(b, HEARTS_MOVE.1).unwrap().pos, (1.0, 1.0)));
             let mv: buil::PaneView = buil::pane_view(a, HUD_MAGIC_PANE.0).unwrap();
             assert_eq!((mv.idx, mv.parent, mv.pos), (group + 1, group as u32, buil::pane_view(b, MAGIC_MOVE.1).unwrap().pos));
-            let end: usize = group + 2 + HUD_ICON_PANES.len() + NUMBER_PANES.len() + 1;
+            let end: usize = group + 2 + HUD_ICON_PANES.len() + NUMBER_PANES.len();
             assert_eq!((gv.end as usize, mv.end as usize), (end, end));
             let ancestors: [usize; 4] = [0, 2, group, group + 1];
             let parent: u32 = group as u32 + 1;
