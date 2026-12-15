@@ -5,8 +5,11 @@ const KINDS = [
 ];
 const REACH = 10;
 const UNDO = 300;
+const CONTROLS = "button, input, select, textarea, label, [role=button], [contenteditable]";
+const FREE = "#sc-pop, #sc-bar, nav, a[href], [type=search], #theme-slot";
 
 const copy = (x) => (x === undefined || x === null ? null : JSON.parse(JSON.stringify(x)));
+const same = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
 const signed = (n) => (n > 0 ? `+${n}` : String(n));
 const of = (scores, id, key) => (scores[id] && scores[id][key]) || {};
 const usual = (row) => [...new Set([row.min, row.default, row.max])].sort((a, b) => a - b).map((at) => ({ at }));
@@ -95,9 +98,11 @@ export function make_store(send) {
   let undo = [];
   let queue = [];
   let busy = null;
+  let edits = 0;
   const tell = (why) => listeners.forEach((f) => f(why));
 
   function fill(j) {
+    undo = undo.filter((u) => !u.id || same(held[u.id], j.scores[u.id]));
     st.rows = new Map(j.rows.map((r) => [r.id, r]));
     held = j.scores;
     st.scores = copy(j.scores);
@@ -107,18 +112,28 @@ export function make_store(send) {
   }
 
   async function load() {
-    fill(await send("GET", "/api/score"));
+    const before = edits;
+    const j = await send("GET", "/api/score");
+    if (edits !== before) return;
+    fill(j);
     tell("all");
   }
 
-  async function refused(e) {
+  function forget() {
     queue = [];
     undo = [];
     taken.clear();
+  }
+
+  async function refused(e) {
+    forget();
     st.message = e.status === 409 || e.message === "" ? e.message : `Your last change was not saved. ${e.message}`;
     try {
-      fill(await send("GET", "/api/score"));
+      const j = await send("GET", "/api/score");
+      forget();
+      fill(j);
     } catch {
+      forget();
       st.scores = copy(held);
       st.done = new Set(ticked);
     }
@@ -137,6 +152,7 @@ export function make_store(send) {
     busy = null;
   }
   const push = (job) => {
+    edits += 1;
     queue.push(job);
     busy = busy || run();
   };
@@ -169,7 +185,7 @@ export function make_store(send) {
   }
 
   function change(row, next, why = "value") {
-    if (!next || JSON.stringify(next.now) === JSON.stringify(st.scores[next.id] || null)) return;
+    if (!next || same(next.now, st.scores[next.id])) return;
     const ticks = !st.done.has(row.id);
     remember({ row: row.id, id: next.id, now: copy(st.scores[next.id]), ticks });
     write(next);
@@ -184,6 +200,10 @@ export function make_store(send) {
       while (busy) await busy;
     },
     idle: () => !busy,
+    say(text) {
+      st.message = text;
+      tell("totals");
+    },
     set: (row, line, kind, n) => change(row, set_score(row, st.scores, line, kind, n)),
     add: (row, at) => change(row, add_point(row, st.scores, at), "all"),
     remove(row, line) {
@@ -228,6 +248,7 @@ async function send(method, path, body) {
   } catch {
     throw new Error("DevTools does not answer. Is it still running?");
   }
+  if (res.status === 401) throw new Error("DevTools was started again. Reload this page.");
   const j = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(j.error || `DevTools answered ${res.status}.`), { status: res.status });
   return j;
@@ -254,9 +275,13 @@ function slider(store, row, uid, kind, syncs) {
     show(now());
   };
   const typed = () => {
+    if (syncs.over) return;
     const n = Number(box.value.trim().replace("−", "-") || 0);
     if (Number.isInteger(n) && Math.abs(n) <= store.far) commit(n);
-    else show(now());
+    else {
+      show(now());
+      store.say(`A score is a whole number from -${store.far} to ${store.far}.`);
+    }
   };
   range.addEventListener("input", () => show(Number(range.value)));
   range.addEventListener("change", () => commit(Number(range.value)));
@@ -338,6 +363,7 @@ function overlay(store) {
   let anchor = null;
   let syncs = [];
   const scoring = () => root.classList.contains("scoring");
+  const shut = (t) => t instanceof Element && t.closest(CONTROLS) && !t.closest(FREE);
   const row_at = (t) => t instanceof Element && t.closest("#main .w[data-id]");
 
   function close() {
@@ -361,6 +387,7 @@ function overlay(store) {
 
   function draw() {
     const label = pop.contains(document.activeElement) ? document.activeElement.getAttribute("aria-label") : "";
+    syncs.over = true;
     syncs = [];
     pop.replaceChildren(
       el("div", { class: "sc-keys" }, el("span"), KINDS.map((k) => el("span", { class: `sc-${k.id}` }, k.label)), el("button", { type: "button", class: "sc-x", "aria-label": "Close", onclick: close }, "×")),
@@ -399,7 +426,7 @@ function overlay(store) {
       if (b && b.dataset.want === want) continue;
       if (!b) line.append((b = el("span", { class: "sc-badge" })));
       b.dataset.want = want;
-      b.replaceChildren(...(parts.length ? parts.map((x) => el("span", { class: `sc-${x.k.id}` }, x.t)) : [el("span", { class: "none" }, "0")]), ...(done ? [el("span", { class: "ok" }, "✓")] : []));
+      b.replaceChildren(...(parts.length ? parts.map((x) => el("span", { class: `score-${x.k.id}` }, x.t)) : [el("span", { class: "none" }, "0")]), ...(done ? [el("span", { class: "ok" }, "✓")] : []));
     }
   }
 
@@ -436,6 +463,10 @@ function overlay(store) {
     if (!scoring() || pop.contains(e.target)) return;
     const w = row_at(e.target);
     if (!w) {
+      if (shut(e.target)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
       if (e.type === "click" && !e.target.closest("#sc-bar") && document.contains(e.target)) close();
       return;
     }
@@ -455,10 +486,10 @@ function overlay(store) {
     if (!scoring()) return;
     if (e.key === "Escape") return close();
     const w = !pop.contains(e.target) && row_at(e.target);
-    if (!w || ["Tab", "Shift", "Control", "Alt", "Meta"].includes(e.key)) return;
+    if (!(w || shut(e.target)) || e.ctrlKey || e.metaKey || ["Tab", "Shift", "Control", "Alt", "Meta"].includes(e.key)) return;
     e.preventDefault();
     e.stopPropagation();
-    if (e.key === "Enter" || e.key === " ") show(w);
+    if (w && (e.key === "Enter" || e.key === " ")) show(w);
   }
 
   for (const type of ["pointerdown", "mousedown", "click"]) document.addEventListener(type, guard, true);

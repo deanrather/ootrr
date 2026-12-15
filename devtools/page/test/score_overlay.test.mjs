@@ -32,7 +32,7 @@ function server(scores = {}) {
       if (body.done) s.done.push(body.id);
       return { done: s.done };
     }
-    assert.deepEqual(body.was, s.scores[body.id] || null);
+    if (JSON.stringify(body.was) !== JSON.stringify(s.scores[body.id] || null)) throw Object.assign(new Error("The scores changed somewhere else."), { status: 409 });
     if (body.now) s.scores[body.id] = structuredClone(body.now);
     else delete s.scores[body.id];
     return { row: body.now, most: { randomness: 1, difficulty: 2 } };
@@ -115,7 +115,6 @@ test("a refused save says why, shows the file again and forgets what was waiting
   const st = make_store(s.send);
   await st.load();
   s.scores.flip.true.randomness = 5;
-  s.fail = Object.assign(new Error("The scores changed somewhere else."), { status: 409 });
   st.set(row("flip"), at("flip", st.scores, "On"), "randomness", 3);
   st.set(row("flip"), at("flip", st.scores, "On"), "randomness", 4);
   await st.settled();
@@ -123,13 +122,42 @@ test("a refused save says why, shows the file again and forgets what was waiting
   assert.deepEqual(st.scores, { flip: { true: { randomness: 5 } } });
   assert.equal(st.done.size, 0);
   assert.equal(s.calls.filter((c) => c[0] === "POST").length, 1);
-  s.fail = null;
   st.undo();
   st.mark("flip", true);
   st.set(row("flip"), at("flip", st.scores, "On"), "randomness", 6);
   await st.settled();
   assert.equal(st.message, "");
   assert.deepEqual(s.scores, { flip: { true: { randomness: 6 } } });
+});
+
+test("undo never takes back a change made somewhere else", async () => {
+  const s = server({ flip: { true: { randomness: 2 } }, keys: { far: { randomness: 1 } } });
+  const st = make_store(s.send);
+  await st.load();
+  st.set(row("keys"), at("keys", st.scores, "Far"), "randomness", 5);
+  st.set(row("flip"), at("flip", st.scores, "On"), "randomness", 3);
+  await st.settled();
+  s.scores.flip = { true: { randomness: 9, difficulty: 9 } };
+  await st.load();
+  st.undo();
+  st.undo();
+  await st.settled();
+  assert.deepEqual(s.scores, { flip: { true: { randomness: 9, difficulty: 9 } }, keys: { far: { randomness: 1 } } });
+});
+
+test("an edit made while the scores load again is kept", async () => {
+  const s = server({ flip: { true: { randomness: 2 } } });
+  const st = make_store(s.send);
+  await st.load();
+  const again = st.load();
+  st.set(row("flip"), at("flip", st.scores, "On"), "randomness", 3);
+  await again;
+  assert.equal(st.scores.flip.true.randomness, 3);
+  await st.settled();
+  st.set(row("flip"), at("flip", st.scores, "On"), "randomness", 4);
+  await st.settled();
+  assert.equal(st.message, "");
+  assert.deepEqual(s.scores, { flip: { true: { randomness: 4 } } });
 });
 
 test("when the program is gone the last saved scores come back", async () => {
