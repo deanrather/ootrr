@@ -379,6 +379,7 @@ pub fn wire(w: &mut World, x: &Wires, p: &Pairing, l: Option<&Layout>) -> Res<()
         let d: usize = find(BOSSES[src].dungeon).ok_or(E::Format("boss shuffle: a boss dungeon is not in the entrance pool"))?;
         w.exits[x.warp[b].exit].to = x.land[l.map_or(d, |l| l.spot_of(d))];
     }
+    w.reindex();
     Ok(())
 }
 
@@ -868,6 +869,35 @@ mod tests {
         wire(&mut w, &x, &Pairing::vanilla(), None).unwrap();
         assert_eq!((0..BOSSES.len()).map(|b| region_of(&w, &x, b)).collect::<Vec<String>>(), vanilla);
         assert_eq!(rule(&w), plain, "Morpha home, the Water Temple rule is back");
+    }
+
+    #[test]
+    fn the_item_index_follows_the_exit_rules_after_wire() {
+        let d: Data = Data::load().unwrap();
+        let mut w: World = crate::slice::logic::world(&d).unwrap();
+        let x: Wires = wires(&w).unwrap();
+        let p: Pairing = Pairing { to: [1, 2, 0, 4, 5, 6, 7, 3] };
+        let barinade: usize = index("Jabu Jabus Belly").unwrap();
+        let morpha: usize = index("Water Temple").unwrap();
+        assert!(p.to[barinade] != barinade && p.to[morpha] != morpha);
+        for pairing in [&p, &Pairing::vanilla()] {
+            wire(&mut w, &x, pairing, None).unwrap();
+            let mut missing: Vec<String> = Vec::new();
+            let mut rules: usize = 0;
+            for (e, ex) in w.exits.iter().enumerate() {
+                if ex.rule.always || ex.rule.never {
+                    continue;
+                }
+                for dep in &ex.rule.deps {
+                    rules += 1;
+                    if !w.users[*dep].contains(&(e as u32)) {
+                        missing.push(format!("{} under item {}", ex.name, dep));
+                    }
+                }
+            }
+            assert!(rules > 0);
+            assert!(missing.is_empty(), "exits missing from the item index: {missing:?}");
+        }
     }
 
     #[test]
