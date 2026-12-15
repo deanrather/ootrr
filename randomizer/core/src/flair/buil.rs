@@ -858,7 +858,6 @@ pub fn anim_curves(d: &[u8], name: &str) -> Res<Vec<u64>> {
     (0..rd_u32(d, hdr + 0x20)? as usize).map(|k| rd_u64(d, at + k * 8)).collect()
 }
 
-// A curve points at its keys and its values, each a header and a list, all in one run of bytes.
 fn curve_size(d: &[u8], at: usize) -> Res<usize> {
     let (keys, vals): (usize, usize) = (rd_addr(d, at)?, rd_addr(d, at + 8)?);
     let k_ptr: usize = rd_addr(d, keys + 0x08)?;
@@ -871,8 +870,6 @@ fn curve_size(d: &[u8], at: usize) -> Res<usize> {
     Ok(v_end.next_multiple_of(8) - at)
 }
 
-// The game turns every pointer of the file into an address once for each way it reaches it, so the new target
-// needs a curve of its own: one curve used twice crashes the game at the start.
 pub fn append_anim_target(raw: &[u8], anim: &str, like: &str, kind: u8, pane_idx: usize) -> Res<Vec<u8>> {
     let mut p: Plan = Plan::new(raw)?;
     let da: Dict = read_dict(raw, ANIM)?;

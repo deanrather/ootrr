@@ -32,7 +32,6 @@ pub struct SeedFile {
     pub kits: Map<String, String>,
     pub giver_test: Option<crate::giver_test::Mark>,
     pub enemies: Vec<String>,
-    /// Items were placed by hand. Written only when true, so other seeds keep their text and checksum.
     pub plando: bool,
     /// Build-time only, never written: the locations crate::frost::prepare turned from Ice Traps
     /// into the items they look like. Logic that judges the seed (crate::slice::tier_order) reads
@@ -166,7 +165,6 @@ impl SeedFile {
         Settings::decode(&self.settings_string)
     }
 
-    /// Whether items or enemies were placed by hand.
     pub fn hand_placed(&self) -> bool {
         self.plando || !self.enemies.is_empty()
     }

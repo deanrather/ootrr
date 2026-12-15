@@ -65,7 +65,7 @@ struct Icon<'a> {
 
 const NUM_FONT: &str = "Number";
 const NUM_TEXT: &str = "*";
-const TIME_WH: (f32, f32) = (160.0, 64.0);
+const TIME_WH: (f32, f32) = (156.0, 64.0);
 const TIME_FONT_SIZE: (f32, f32) = (52.0, 52.0);
 const ICON_POS: (f32, f32) = (1830.0, 822.0);
 const ICON_WH: (f32, f32) = (162.0, 323.0);
@@ -83,7 +83,6 @@ const PLAYER_STATUS_GROUP: Nps = Nps {
     pos: (0.0, -30.0),
 };
 
-// The game moves its magic bar by the rows of hearts, and what is under it by whether Link has magic.
 const HEARTS_MOVE: (&str, &str) = ("HeartPos", "N_HeartPos_00");
 const MAGIC_MOVE: (&str, &str) = ("IsMpGauge", "N_MpGauge_00");
 const MAGIC_POS: (f32, f32) = (0.0, 60.0);
@@ -708,6 +707,18 @@ mod tests {
         let time: (f32, f32) = n.time_pos.unwrap();
         let row_left: f32 = virt_of((PAUSE_BOX_X, 0)).0;
         assert!(time.0 + TIME_WH.0 <= row_left, "playtime overlaps the icon row");
+    }
+
+    #[test]
+    fn every_number_and_play_time_box_stays_on_the_screen() {
+        for n in [&PLAYER_STATUS_NUMS, &MENU_OVERLAY_NUMS, &GAME_OVER_NUMS, &STAFF_ROLL_END_NUMS] {
+            let mut boxes: Vec<((f32, f32), (f32, f32))> = n.pos.into_iter().map(|p| (p, n.wh)).collect();
+            boxes.extend(n.time_pos.map(|p| (p, TIME_WH)));
+            for (pos, wh) in boxes {
+                assert!(pos.0 >= -1920.0 && pos.0 + wh.0 <= 1920.0, "{} at {pos:?} leaves the screen", n.template);
+                assert!(pos.1.abs() + wh.1 / 2.0 <= 1080.0, "{} at {pos:?} leaves the screen", n.template);
+            }
+        }
     }
 
     #[test]
