@@ -1,6 +1,7 @@
 use std::path::{Path as P, PathBuf as PB};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::Instant;
 
 use ootrr_core::error::Res;
 use ootrr_core::json::Json;
@@ -10,6 +11,7 @@ use ootrr_web::error::{Fail, Hr};
 use ootrr_web::req::Req;
 
 use crate::attach;
+use crate::ear::{Ear, Facts};
 use crate::files::Files;
 use crate::fills::Fills;
 use crate::gs;
@@ -74,6 +76,7 @@ pub struct Api {
     paths: Mutex<OpenPaths>,
     warps: Warps,
     finder: Finder,
+    ear: Mutex<Ear>,
     control_pid: Mutex<Option<u32>>,
     placing: Mutex<()>,
     recoloring: Mutex<()>,
@@ -174,7 +177,7 @@ fn is_longshot_post(path: &str) -> bool {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), editing: Mutex::new(()), export_to: None, exporting: AtomicBool::new(false), fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None) }
+        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), editing: Mutex::new(()), export_to: None, exporting: AtomicBool::new(false), fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None) }
     }
 
     pub fn with_longshot_mod(mut self, dir: Option<PB>) -> Api {
@@ -755,8 +758,19 @@ impl Api {
             .with("games", Json::Arr(games)))
     }
 
+    fn pipe_of(&self, pid: u32) -> Option<String> {
+        let rows: Vec<Row> = self.finder.rows_for(self.tools.as_deref()?, pid)?.ok()?;
+        rows.iter().find(|r| r.pid == pid && !r.pipe.is_empty()).map(warp::pipe_path)
+    }
+
+    fn live_now(&self) -> Res<Json> {
+        let pid: Option<u32> = self.live()?.attached_pid();
+        let facts: Option<Facts> = lock(&self.ear).facts(Instant::now(), pid, &|p| self.pipe_of(p));
+        Ok(self.live()?.state(facts.as_ref()))
+    }
+
     fn live_state(&self, probe: bool) -> Res<Json> {
-        let mut j: Json = self.live()?.state();
+        let mut j: Json = self.live_now()?;
         self.add_warp(&mut j, probe);
         Ok(j)
     }
@@ -775,7 +789,7 @@ impl Api {
 
     fn game_ctl(&self, check_busy: bool) -> Hr<(Row, String)> {
         let no = |m: &str| Fail::new(409, m);
-        let state: Json = self.live()?.state();
+        let state: Json = self.live_now()?;
         if state.get("live").and_then(Json::as_bool) != Some(true) {
             return Err(no("no running game is connected"));
         }
