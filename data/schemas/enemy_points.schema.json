@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Enemy points",
+  "description": "Measured points at every swappable enemy placement: the spot's own point and the points round it that have a floor and are joined to it, keyed by the placement id.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["header", "rows"],
+  "properties": {
+    "header": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tool", "version", "measured_by", "columns", "counts"],
+      "properties": {
+        "tool": { "type": "string", "minLength": 1 },
+        "version": { "type": "integer", "minimum": 1 },
+        "measured_by": {
+          "type": "object",
+          "description": "The measuring tool, its version and the options it ran with.",
+          "required": ["tool", "version", "options"]
+        },
+        "columns": {
+          "description": "The order of the values in every point.",
+          "const": ["x", "y", "z", "drop", "head", "up", "clear", "slope", "reach"]
+        },
+        "counts": {
+          "type": "object",
+          "required": ["rows", "points", "ring_points", "reach_true", "reach_false", "spots_no_floor", "rows_no_reachable_point", "rows_no_reachable_point_by_map"],
+          "properties": {
+            "rows": { "type": "integer", "minimum": 0 },
+            "points": { "type": "integer", "minimum": 0 },
+            "ring_points": { "type": "integer", "minimum": 0 },
+            "reach_true": { "type": "integer", "minimum": 0 },
+            "reach_false": { "type": "integer", "minimum": 0 },
+            "spots_no_floor": { "type": "integer", "minimum": 0 },
+            "rows_no_reachable_point": { "type": "integer", "minimum": 0 },
+            "rows_no_reachable_point_by_map": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 1 } }
+          }
+        }
+      }
+    },
+    "rows": {
+      "type": "object",
+      "description": "One row per placement in enemy_placements.json with can_be_swapped true; the key is the placement id.",
+      "additionalProperties": { "$ref": "#/$defs/row" }
+    }
+  },
+  "$defs": {
+    "row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["map", "spot", "ring"],
+      "properties": {
+        "map": { "type": "string", "minLength": 1, "description": "The map file the measuring tool found for the placement." },
+        "spot": { "$ref": "#/$defs/point" },
+        "ring": {
+          "type": "array",
+          "description": "Ring points with a floor that are joined to the spot, nearest first, then by ring order (angle k * 45 degrees from +x towards +z).",
+          "items": { "$ref": "#/$defs/point" }
+        }
+      }
+    },
+    "point": {
+      "type": "array",
+      "minItems": 9,
+      "maxItems": 9,
+      "description": "[x, y, z, drop, head, up, clear, slope, reach]. y is the floor's height. y, drop, head, clear and slope are null only at a spot with no floor. up is null when no ceiling is within 30 m of the point's height. reach: the walk mesh holds the point, or the only refusal left is another actor standing there.",
+      "prefixItems": [
+        { "type": "number" },
+        { "type": ["number", "null"] },
+        { "type": "number" },
+        { "type": ["number", "null"] },
+        { "type": ["number", "null"], "minimum": 0 },
+        { "type": ["number", "null"] },
+        { "type": ["number", "null"], "minimum": 0 },
+        { "type": ["number", "null"], "minimum": 0 },
+        { "type": "boolean" }
+      ]
+    }
+  }
+}

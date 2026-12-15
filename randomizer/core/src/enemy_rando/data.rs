@@ -1018,7 +1018,7 @@ impl Data {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     const KIND: &str = r#"{"name": "K", "source": "vanilla", "type": "ordinary", "base": null, "family": "K", "soul": null, "can_kill": null, "dies_by_sword": null, "dies_by_bomb": null, "dies_by_boomerang": null, "dies_by_stick": null, "dies_by_slingshot": null, "dies_by_hammer": null, "dies_by_dins_fire": null, "dies_by_hookshot": null, "dies_by_shield": null, "dies_by_bow": null, "dies_by_fire_arrows": null, "movement": "walks", "anchors": ["floor"], "body": null, "scale": null, "needs": {"clear_radius": 1.0, "headroom": 2.0}, "enters_voids": null, "spawns_alone": true, "companions": [], "max_per_room": null, "drops": null, "outputs": null, "can_be_randomly_placed": RAND, "can_be_hand_placed": HAND}"#;
 
@@ -1565,7 +1565,7 @@ mod tests {
         }
     }
 
-    fn validate_schema(v: &J, s: &J, root: &J, at: &str, out: &mut Vec<String>) {
+    pub(in crate::enemy_rando) fn validate_schema(v: &J, s: &J, root: &J, at: &str, out: &mut Vec<String>) {
         if let Some(r) = s.get("$ref").and_then(J::as_str) {
             let mut t: &J = root;
             for part in r.trim_start_matches("#/").split('/') {
