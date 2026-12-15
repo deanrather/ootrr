@@ -22,7 +22,7 @@ Where the three tables and the bars read `enemy_placements.json`, `enemy_kinds.j
 
 When a row has no goal field (`spot_geometry_status`, `can_be_randomly_placed`, `guards_can_be_swapped`), that bar reads `no goal data in <source>` and shows no number.
 
-The Placements table lists what stands in the game files, so it leaves out the placements OOTRR adds. The bar counts those and says how many they are (`added`). An enemy in the game files with no row in `enemy_placements.json` (Enemy Museum, boss rush rooms) is out of scope.
+The Placements table lists what stands in the game files and, marked `added`, the placements OOTRR adds. The bar counts both, so `In Goal` is the same number as the goal. An enemy in the game files with no row in `enemy_placements.json` (Enemy Museum, boss rush rooms) is out of scope.
 
 The map editors do not use the ref. They read and save the folder that `"worktree"` names, and the line under the bar shows it, so an edit saved there reaches these tables only once it is in the ref.
 
