@@ -165,6 +165,7 @@ fn gates_goal_summary(gates: &BM<String, Json>) -> Json {
 pub fn placements_goal_summary(rows: &[Json]) -> Json {
     let mut goal_total: i64 = 0;
     let mut can_swap: i64 = 0;
+    let mut added: i64 = 0;
     let mut rl_ok: i64 = 0;
     let mut rl_untested: i64 = 0;
     let mut rl_blocked: i64 = 0;
@@ -183,6 +184,9 @@ pub fn placements_goal_summary(rows: &[Json]) -> Json {
         let ig: bool = in_goal(Some(r), kind, &empty);
         if ig {
             goal_total += 1;
+            if r.get("source").and_then(Json::as_str) == Some("extra") {
+                added += 1;
+            }
             let swapped: bool = r.get("can_be_swapped").and_then(Json::as_bool).unwrap_or(false);
             let rl: &str = room_logic_status_of(Some(r), true);
             let sg: &str = spot_geometry_status_of(Some(r));
@@ -222,6 +226,7 @@ pub fn placements_goal_summary(rows: &[Json]) -> Json {
         .with("goal_total", Json::Int(goal_total))
         .with("done", Json::Int(can_swap))
         .with("can_be_swapped", Json::Int(can_swap))
+        .with("added", Json::Int(added))
         .with("remaining", Json::Int(goal_total - can_swap))
         .with("pct", Json::Num(percent(can_swap, goal_total)))
         .with(
@@ -350,6 +355,7 @@ pub fn summary(lib: &mut Library, from: &Tables, not_goal: &BS<String>) -> Res<J
     }
     let has_modkit: bool = modkit_kinds.is_some() || !modkit_placements.is_empty() || !modkit_gates.is_empty();
 
+    let has_goal: bool = from.has_placements_goal();
     let mut kind_counts: BM<String, i64> = BM::new();
     let mut kind_maps: BM<String, Vec<String>> = BM::new();
     let mut placements: Vec<Json> = Vec::new();
@@ -468,7 +474,7 @@ pub fn summary(lib: &mut Library, from: &Tables, not_goal: &BS<String>) -> Res<J
                 let mk_p: Option<&Json> = modkit_placements.get(&hex_h);
                 let scope: &str = scope_of(mk_p, gy);
                 let reason: &str = mk_p.and_then(|r| r.get("cannot_be_swapped_reason")).and_then(Json::as_str).unwrap_or("");
-                let in_goal: bool = in_goal(mk_p, gy, not_goal);
+                let in_goal: bool = (mk_p.is_some() || !has_goal) && in_goal(mk_p, gy, not_goal);
                 let can_be_swapped: bool = mk_p.and_then(|r| r.get("can_be_swapped")).and_then(Json::as_bool).unwrap_or(false);
                 let rl_status: &str = room_logic_status_of(mk_p, in_goal);
                 let sg_status: &str = spot_geometry_status_of(mk_p);
@@ -958,6 +964,22 @@ mod tests {
         assert_eq!(g_ex7.get("reason").and_then(Json::as_str), Some("needs fixing: held"));
         assert_eq!(g_ex7.get("sources"), Some(&Json::strs(["gates.json"])));
         assert_eq!(g_ex7.get("graph_key"), Some(&Json::Null));
+
+        let goal_rows: &str = r#"[
+            {"id": "a", "hash": "0000000000000065", "source": "vanilla", "scope": "enemy", "kind": "Enemy_DeadHand", "can_be_swapped": true, "spot_geometry_status": "verified"},
+            {"id": "b", "hash": null, "source": "extra", "scope": "enemy", "kind": "Enemy_Wolfos", "can_be_swapped": true, "spot_geometry_status": "verified"}
+        ]"#;
+        fs::write(data_d.join("enemy_placements.json"), goal_rows).unwrap();
+        let res: Json = summary(&mut lib, &Tables::folder(&data_d), &BS::new()).unwrap();
+        let g: &Json = res.get("placements_goal").unwrap();
+        assert_eq!(g.get("goal_total").and_then(Json::as_i64), Some(2));
+        assert_eq!(g.get("added").and_then(Json::as_i64), Some(1));
+        let goal_of = |hex: &str| -> Option<bool> {
+            let rows: &[Json] = res.get("placements").and_then(Json::as_arr).unwrap();
+            rows.iter().find(|r| r.get("hex").and_then(Json::as_str) == Some(hex)).and_then(|r| r.get("in_goal")).and_then(Json::as_bool)
+        };
+        assert_eq!(goal_of("0000000000000065"), Some(true));
+        assert_eq!(goal_of("00000000000000c9"), Some(false));
 
         let _ = fs::remove_dir_all(&root);
     }
