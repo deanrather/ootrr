@@ -279,7 +279,8 @@ test("RomFS and Actor Modifier tab and sub-tab clicks push explicit sub hashes",
   assert.deepEqual(s.pushes.slice(-2), ["#tab=actor_mod&sub=color", "#tab=actor_mod&sub=scale"]);
 });
 
-test("Actor Modifier routes color and scale, defaults to color, and stays gated on LONGSHOT_MOD", () => {
+test("Actor Modifier routes color and scale, defaults to color, and stays open without LONGSHOT_MOD", () => {
+  const scaleCalls = [];
   const s = loadShell("#tab=actor_mod");
   assert.equal(s.dt.currentTab(), "actor_mod");
   assert.equal(s.dt.currentSub(), "color");
@@ -304,12 +305,18 @@ test("Actor Modifier routes color and scale, defaults to color, and stays gated 
   s.dt.openActorMod("scale");
   assert.equal(s.loc.hash, "#tab=actor_mod&sub=scale");
 
-  const off = loadShell("", { LONGSHOT_MOD: false });
+  const off = loadShell("", { LONGSHOT_MOD: false, ScaleStudio: { open(arg) { scaleCalls.push(arg === undefined ? null : arg); }, getHashParams: () => "kind=Enemy_Keese" } });
   off.dt.switchTab("actor_mod");
-  assert.equal(off.dt.currentTab(), "map");
-  off.dt.openRecolor("Enemy_Keese");
+  assert.equal(off.dt.currentTab(), "actor_mod");
+  assert.equal(off.shown("panel-actor-mod"), true);
   off.dt.openActorMod("scale");
-  assert.equal(off.dt.currentTab(), "map");
+  assert.equal(off.dt.currentTab() + "/" + off.dt.currentSub(), "actor_mod/scale");
+  assert.equal(off.shown("sc-panel"), true);
+  assert.equal(off.loc.hash, "#tab=actor_mod&sub=scale&kind=Enemy_Keese");
+  off.dt.openScale("Enemy_Keese");
+  assert.deepEqual(JSON.parse(JSON.stringify(scaleCalls)), [null, { kind: "Enemy_Keese" }]);
+  off.dt.openRecolor("Enemy_Keese");
+  assert.equal(off.dt.currentTab() + "/" + off.dt.currentSub(), "actor_mod/color");
 });
 
 test("every legacy hash redirects to its new tab and sub-tab", () => {

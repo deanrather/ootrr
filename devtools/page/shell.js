@@ -148,6 +148,7 @@
     if (tab === "romfs" && sub === "groups") return window.GroupsStudio && window.GroupsStudio.getHashParams ? window.GroupsStudio.getHashParams() : "";
     if (tab === "romfs" && sub === "flags") return window.FlagsStudio && window.FlagsStudio.getHashParams ? window.FlagsStudio.getHashParams() : "";
     if (tab === "actor_mod" && sub === "color") return window.RecolorStudio && window.RecolorStudio.getHashParams ? window.RecolorStudio.getHashParams() : "";
+    if (tab === "actor_mod" && sub === "scale") return window.ScaleStudio && window.ScaleStudio.getHashParams ? window.ScaleStudio.getHashParams() : "";
     return "";
   }
 
@@ -231,6 +232,7 @@
     if (tab === "romfs" && sub === "groups" && window.GroupsStudio) window.GroupsStudio.open();
     if (tab === "romfs" && sub === "flags" && window.FlagsStudio) window.FlagsStudio.open();
     if (tab === "actor_mod" && sub === "color" && window.RecolorStudio) window.RecolorStudio.open();
+    if (tab === "actor_mod" && sub === "scale" && window.ScaleStudio) window.ScaleStudio.open();
   }
 
   function switchTab(tab, opts) {
@@ -249,7 +251,6 @@
       sub = LEGACY_TABS[tab][1];
       tab = LEGACY_TABS[tab][0];
     }
-    if (tab === "actor_mod" && window.LONGSHOT_MOD === false) tab = "map";
     currentTab = tab;
     closeMapPops();
     document.body.dataset.tab = tab;
@@ -308,7 +309,7 @@
     }
     switchTab(r.tab, { sub: r.sub, skipHash: true, skipOpen: true });
     if (currentTab !== r.tab) return;
-    const studio = r.sub === "groups" ? window.GroupsStudio : r.sub === "flags" ? window.FlagsStudio : r.sub === "color" ? window.RecolorStudio : null;
+    const studio = r.sub === "groups" ? window.GroupsStudio : r.sub === "flags" ? window.FlagsStudio : r.sub === "color" ? window.RecolorStudio : r.sub === "scale" ? window.ScaleStudio : null;
     if (studio && studio.applyHash) studio.applyHash(r.params);
     else if (studio) studio.open();
   }
@@ -450,12 +451,15 @@
   }
 
   function openActorMod(sub) {
-    if (!window.LONGSHOT_MOD) return;
     switchTab("actor_mod", { sub: validSub("actor_mod", sub) || "color", push: true });
   }
 
+  function openScale(kind) {
+    switchTab("actor_mod", { sub: "scale", push: true, skipOpen: true });
+    if (window.ScaleStudio) window.ScaleStudio.open(kind ? { kind } : {});
+  }
+
   function openRecolor(kind) {
-    if (!window.LONGSHOT_MOD) return;
     switchTab("actor_mod", { sub: "color", push: true, skipOpen: true });
     if (window.RecolorStudio) window.RecolorStudio.open(kind ? { kind } : {});
   }
@@ -500,6 +504,7 @@
     openRomfs,
     openActorMod,
     openRecolor,
+    openScale,
     openScores,
     closeMapPops,
     syncHash,
