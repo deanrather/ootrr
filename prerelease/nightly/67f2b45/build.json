@@ -1,0 +1,11 @@
+{
+  "label": "nightly",
+  "sha": "67f2b458b446590110ff1231bde47100700a6aff",
+  "version": "1.0.0-preview.g67f2b45",
+  "date": "2026-12-13T22:11:39-03:00",
+  "subject": "Required files: name the soul seal template flow .bfevfl.zs",
+  "repo": "deanrather/ootrr",
+  "branch": "nightly",
+  "base": "67f2b458b446590110ff1231bde47100700a6aff",
+  "base_date": "2026-12-13T22:11:39-03:00"
+}

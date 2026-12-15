@@ -1,0 +1,11 @@
+{
+  "label": "feature-tooltip-voice-rewrite-2",
+  "sha": "7b939e4640397a3ce1c6dc6962dc979174fac85d",
+  "version": "1.0.0-preview.g7b939e4",
+  "date": "2026-12-15T14:09:19+11:00",
+  "subject": "Merge dean/feature/random-enemy-sizes and rewrite Random Enemy Sizes tooltip",
+  "repo": "deanrather/ootrr",
+  "branch": "feature/tooltip-voice-rewrite-2",
+  "base": "67f2b458b446590110ff1231bde47100700a6aff",
+  "base_date": "2026-12-13T22:11:39-03:00"
+}
