@@ -91,7 +91,7 @@ function showLive() {
     }
     out.push(check("follow", "Follow Link", L.follow, v => { L.follow = v; L.map = ""; try { localStorage.setItem("follow", v ? "1" : "0"); } catch {} }));
     if (L.now && L.now.moving && L.now.yaw !== null) out.push(para(`Facing ${Math.round(heading(L.now)) % 360} degrees (0 is +z, 90 is +x)`, "soft"));
-    if (L.now && !L.now.moving) out.push(para("Link is hidden until he moves twice on this map (for example after a warp), because a position that never changes may be left over from an earlier game. Walk a few steps and he appears; the height cut at his floor starts then too.", "warn"));
+    if (L.now && !L.now.moving) out.push(para("Link's position hasn't been seen to move on this map, so it may be old. Until it does, he isn't marked and the height isn't cut at his floor.", "warn"));
     if (S.foundChecks) out.push(para(`${S.foundChecks.size} checks collected`, "soft"));
     if (L.save) out.push(para(`Save ${L.save.slot}`, "soft"));
     if (L.seedWhy) out.push(para(L.seedWhy, "soft"));
