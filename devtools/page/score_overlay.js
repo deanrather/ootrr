@@ -6,7 +6,7 @@ const KINDS = [
 const REACH = 10;
 const UNDO = 300;
 const CONTROLS = "button, input, select, textarea, label, [role=button], [contenteditable]";
-const FREE = "#sc-pop, #sc-bar, nav, a[href], [type=search], #theme-slot";
+const FREE = "#sc-pop, #sc-bar, nav, a[href], [type=search], #theme-pick, [for=theme-pick]";
 
 const copy = (x) => (x === undefined || x === null ? null : JSON.parse(JSON.stringify(x)));
 const same = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);

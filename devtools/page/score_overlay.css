@@ -18,7 +18,7 @@ html.scoring #main .w[data-id][hidden] { display: grid; }
 html.scoring #main .w[data-id].off * { opacity: 1; }
 html.scoring #main .w[data-id] .why, html.scoring #main .w .qb, html.scoring #main .w .dot { display: none; }
 html.scoring #main .w.stub { opacity: 0.35; }
-html.scoring :is(button, select, textarea, input:not([type="search"])):not(nav *, .w *, #theme-slot *, #sc-pop *, #sc-bar *) { opacity: 0.4; cursor: not-allowed; }
+html.scoring :is(button, select, textarea, input:not([type="search"])):not(nav *, .w *, #theme-pick, #sc-pop *, #sc-bar *) { opacity: 0.4; cursor: not-allowed; }
 html.scoring.sc-dim #main .w.sc-done:not(.sc-open) { opacity: 0.25; }
 
 .sc-badge { display: none; margin-left: auto; flex: none; gap: 6px; font: 600 11.5px/1 system-ui; font-variant-numeric: tabular-nums; white-space: nowrap; }

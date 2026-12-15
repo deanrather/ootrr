@@ -178,6 +178,9 @@ test("the randomizer page still marks its settings the way the overlay finds the
   for (const l of made) assert.match(l, /class: "w", "data-id": s\.id/);
   for (const f of ["controls.js", "menu.js"]) assert.match(page(`../../../web/assets/js/${f}`), /class: "wl"/);
   assert.match(page("../../../web/assets/index.html"), /id="main"/);
+  assert.match(page("../../../web/assets/js/theme.js"), /id: "theme-pick"/);
+  assert.match(page("../../../web/assets/js/theme.js"), /for: "theme-pick"/);
+  assert.match(src, /#theme-pick, \[for=theme-pick\]/);
 });
 
 test("every real setting on the page can be opened and scored", { skip: !process.env.SCORE_DATA }, () => {
