@@ -10,6 +10,7 @@ use crate::diff::{KINDS, hash_of};
 use crate::goals::Tables;
 use crate::library::Library;
 use crate::maps::{Def, vec3};
+use crate::place::{age_of, base_of};
 
 pub fn read_json_file(p: &P) -> Option<Json> {
     let text: String = fs::read_to_string(p).ok()?;
@@ -165,7 +166,6 @@ fn gates_goal_summary(gates: &BM<String, Json>) -> Json {
 pub fn placements_goal_summary(rows: &[Json]) -> Json {
     let mut goal_total: i64 = 0;
     let mut can_swap: i64 = 0;
-    let mut added: i64 = 0;
     let mut rl_ok: i64 = 0;
     let mut rl_untested: i64 = 0;
     let mut rl_blocked: i64 = 0;
@@ -184,9 +184,6 @@ pub fn placements_goal_summary(rows: &[Json]) -> Json {
         let ig: bool = in_goal(Some(r), kind, &empty);
         if ig {
             goal_total += 1;
-            if r.get("source").and_then(Json::as_str) == Some("extra") {
-                added += 1;
-            }
             let swapped: bool = r.get("can_be_swapped").and_then(Json::as_bool).unwrap_or(false);
             let rl: &str = room_logic_status_of(Some(r), true);
             let sg: &str = spot_geometry_status_of(Some(r));
@@ -226,7 +223,6 @@ pub fn placements_goal_summary(rows: &[Json]) -> Json {
         .with("goal_total", Json::Int(goal_total))
         .with("done", Json::Int(can_swap))
         .with("can_be_swapped", Json::Int(can_swap))
-        .with("added", Json::Int(added))
         .with("remaining", Json::Int(goal_total - can_swap))
         .with("pct", Json::Num(percent(can_swap, goal_total)))
         .with(
@@ -319,6 +315,36 @@ pub fn in_goal(rec: Option<&Json>, gy: &str, not_goal: &BS<String>) -> bool {
     } else {
         scope == "enemy" && !not_goal.contains(gy)
     }
+}
+
+fn with_goal_fields(row: Json, rec: Option<&Json>, gy: &str, in_goal: bool) -> Json {
+    let text = |f: &str, or: &'static str| -> Json { rec.and_then(|r| r.get(f)).and_then(Json::as_str).unwrap_or(or).into() };
+    row.with("scope", scope_of(rec, gy).into())
+        .with("source", text("source", "vanilla"))
+        .with("in_goal", in_goal.into())
+        .with("can_be_swapped", rec.and_then(|r| r.get("can_be_swapped")).and_then(Json::as_bool).unwrap_or(false).into())
+        .with("room_logic_status", room_logic_status_of(rec, in_goal).into())
+        .with("spot_geometry_status", spot_geometry_status_of(rec).into())
+        .with("status", placement_status(rec, in_goal).into())
+        .with("reason", text("cannot_be_swapped_reason", ""))
+}
+
+fn added_row(defs: &[Def], rec: &Json, not_goal: &BS<String>) -> Json {
+    let text = |f: &str| -> &str { rec.get(f).and_then(Json::as_str).unwrap_or("") };
+    let (gy, base, age): (&str, &str, &str) = (text("kind"), text("map"), text("age"));
+    let fits = |d: &&Def| -> bool { !d.variant && base_of(&d.base) == base && (age == "both" || [age, "both"].contains(&age_of(&d.base))) };
+    let def: Option<&Def> = defs.iter().find(fits);
+    let row: Json = Json::obj()
+        .with("hash", "".into())
+        .with("hex", "".into())
+        .with("id", text("id").into())
+        .with("kind", gy.into())
+        .with("map", def.map_or(base, |d| d.base.as_str()).into())
+        .with("area", def.map_or(base, |d| d.area.as_str()).into())
+        .with("file", "".into());
+    with_goal_fields(row, Some(rec), gy, in_goal(Some(rec), gy, not_goal))
+        .with("pos", rec.get("pos").cloned().unwrap_or(Json::Arr(Vec::new())))
+        .with("groups", Json::Arr(Vec::new()))
 }
 
 pub fn summary(lib: &mut Library, from: &Tables, not_goal: &BS<String>) -> Res<Json> {
@@ -472,36 +498,24 @@ pub fn summary(lib: &mut Library, from: &Tables, not_goal: &BS<String>) -> Res<J
                 let pos: [f64; 3] = vec3(a.get("Translate")).unwrap_or([0.0; 3]);
                 let gkeys: Vec<Json> = actor_groups.get(&h).map_or(&[][..], Vec::as_slice).iter().map(|s| s.as_str().into()).collect();
                 let mk_p: Option<&Json> = modkit_placements.get(&hex_h);
-                let scope: &str = scope_of(mk_p, gy);
-                let reason: &str = mk_p.and_then(|r| r.get("cannot_be_swapped_reason")).and_then(Json::as_str).unwrap_or("");
                 let in_goal: bool = (mk_p.is_some() || !has_goal) && in_goal(mk_p, gy, not_goal);
-                let can_be_swapped: bool = mk_p.and_then(|r| r.get("can_be_swapped")).and_then(Json::as_bool).unwrap_or(false);
-                let rl_status: &str = room_logic_status_of(mk_p, in_goal);
-                let sg_status: &str = spot_geometry_status_of(mk_p);
-                let source: &str = mk_p.and_then(|r| r.get("source")).and_then(Json::as_str).unwrap_or("vanilla");
-                let status: &str = placement_status(mk_p, in_goal);
+                let row: Json = Json::obj()
+                    .with("hash", h.to_string().into())
+                    .with("hex", hex_h.as_str().into())
+                    .with("kind", gy.into())
+                    .with("map", d.base.as_str().into())
+                    .with("area", d.area.as_str().into())
+                    .with("file", file_kind.into());
                 placements.push(
-                    Json::obj()
-                        .with("hash", h.to_string().into())
-                        .with("hex", hex_h.as_str().into())
-                        .with("kind", gy.into())
-                        .with("map", d.base.as_str().into())
-                        .with("area", d.area.as_str().into())
-                        .with("file", file_kind.into())
-                        .with("scope", scope.into())
-                        .with("source", source.into())
-                        .with("in_goal", in_goal.into())
-                        .with("can_be_swapped", can_be_swapped.into())
-                        .with("room_logic_status", rl_status.into())
-                        .with("spot_geometry_status", sg_status.into())
-                        .with("status", status.into())
-                        .with("reason", reason.into())
+                    with_goal_fields(row, mk_p, gy, in_goal)
                         .with("pos", Json::Arr(pos.iter().map(|v| Json::Num((v * 100.0).round() / 100.0)).collect()))
                         .with("groups", Json::Arr(gkeys)),
                 );
             }
         }
     }
+
+    placements.extend(all_rows.iter().filter(|r| r.get("source").and_then(Json::as_str) == Some("extra")).map(|r| added_row(&lib.defs, r, not_goal)));
 
     let mut kinds_out: Vec<Json> = Vec::new();
     let mut all_kinds: BM<String, bool> = BM::new();
@@ -967,15 +981,20 @@ mod tests {
 
         let goal_rows: &str = r#"[
             {"id": "a", "hash": "0000000000000065", "source": "vanilla", "scope": "enemy", "kind": "Enemy_DeadHand", "can_be_swapped": true, "spot_geometry_status": "verified"},
-            {"id": "b", "hash": null, "source": "extra", "scope": "enemy", "kind": "Enemy_Wolfos", "can_be_swapped": true, "spot_geometry_status": "verified"}
+            {"id": "b", "hash": null, "source": "extra", "map": "DeathMountainCrater", "age": "adult", "pos": [1.0, 2.0, 3.0], "scope": "enemy", "kind": "Enemy_Wolfos", "can_be_swapped": true, "spot_geometry_status": "verified"}
         ]"#;
         fs::write(data_d.join("enemy_placements.json"), goal_rows).unwrap();
         let res: Json = summary(&mut lib, &Tables::folder(&data_d), &BS::new()).unwrap();
         let g: &Json = res.get("placements_goal").unwrap();
         assert_eq!(g.get("goal_total").and_then(Json::as_i64), Some(2));
-        assert_eq!(g.get("added").and_then(Json::as_i64), Some(1));
+        let rows: &[Json] = res.get("placements").and_then(Json::as_arr).unwrap();
+        assert_eq!(rows.iter().filter(|r| r.get("in_goal").and_then(Json::as_bool) == Some(true)).count(), 2);
+        let added: &Json = rows.iter().find(|r| r.get("source").and_then(Json::as_str) == Some("extra")).unwrap();
+        assert_eq!(added.get("id").and_then(Json::as_str), Some("b"));
+        assert_eq!(added.get("map").and_then(Json::as_str), Some("DeathMountainCrater_Adult"));
+        assert_eq!(added.get("status").and_then(Json::as_str), Some("swapped"));
+        assert_eq!(added.get("pos").and_then(Json::as_arr).map(<[Json]>::len), Some(3));
         let goal_of = |hex: &str| -> Option<bool> {
-            let rows: &[Json] = res.get("placements").and_then(Json::as_arr).unwrap();
             rows.iter().find(|r| r.get("hex").and_then(Json::as_str) == Some(hex)).and_then(|r| r.get("in_goal")).and_then(Json::as_bool)
         };
         assert_eq!(goal_of("0000000000000065"), Some(true));

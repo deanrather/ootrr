@@ -884,7 +884,6 @@ test("Placements sub-tab renders canonical Swappable Placements Goal progress ba
     placements_goal: {
       goal_total: 4,
       done: 2,
-      added: 1,
       can_be_swapped: 2,
       remaining: 2,
       pct: 50.0,
@@ -898,7 +897,7 @@ test("Placements sub-tab renders canonical Swappable Placements Goal progress ba
     groups: [],
     placements: [
       { kind: "Enemy_Keese", map: "DekuTree", hash: "1", scope: "enemy", in_goal: true, can_be_swapped: true, room_logic_status: "ok", spot_geometry_status: "verified", status: "swapped", reason: "", pos: [0, 0, 0], groups: [] },
-      { kind: "Enemy_Stalfos", map: "ForestTemple", hash: "2", scope: "enemy", in_goal: true, can_be_swapped: true, room_logic_status: "ok", spot_geometry_status: "auto_captured", status: "swapped", reason: "", pos: [1, 0, 0], groups: [] },
+      { kind: "Enemy_Stalfos", map: "ForestTemple", hash: "", id: "extra/hf/1", source: "extra", scope: "enemy", in_goal: true, can_be_swapped: true, room_logic_status: "ok", spot_geometry_status: "auto_captured", status: "swapped", reason: "", pos: [1, 0, 0], groups: [] },
       { kind: "Enemy_Anubis", map: "SpiritTemple", hash: "3", scope: "enemy", in_goal: true, can_be_swapped: false, room_logic_status: "untested", spot_geometry_status: "needs_fix", status: "in scope, not yet", reason: "untested", pos: [2, 0, 0], groups: [] },
       { kind: "Enemy_Moblin", map: "SacredForestMeadow", hash: "4", scope: "enemy", in_goal: true, can_be_swapped: false, room_logic_status: "blocked", spot_geometry_status: "auto_captured", status: "needs fixing", reason: "crash", pos: [3, 0, 0], groups: [] },
       { kind: "Enemy_Skulltula_Gold", map: "KokiriForest", hash: "5", scope: "gold_skulltula", in_goal: false, can_be_swapped: false, room_logic_status: "out_of_scope", spot_geometry_status: "auto_captured", status: "out of scope", reason: "", pos: [4, 0, 0], groups: [] }
@@ -920,13 +919,14 @@ test("Placements sub-tab renders canonical Swappable Placements Goal progress ba
   assert.match(gpText, /Room Logic: 2\/4 \(untested 1, blocked 1\)/);
   assert.match(gpText, /Spot Geometry: 1\/4 \(auto 2, needs_fix 1\)/);
   assert.match(gpText, /Both: 1\/4/);
-  assert.match(gpText, /Not in the table: 1 that OOTRR adds/);
   assert.match(gpText, /check_enemy_data\.py --goals/);
   assert.match(gpText, /From origin\/nightly 361d4126, 2026-12-15 · Map editors read and save C:\/x\/repos\/ootrr\/data/);
 
   const rowCount = () => dataDom.table.querySelectorAll("tbody tr").length;
   assert.equal(rowCount(), 4);
   assert.equal(win.DataStudio.getHashParams(), "sub=placements");
+
+  assert.equal((textOf(dataDom.table).match(/added/g) || []).length, 1);
 
   const clickChip = prefix => {
     const btn = dataDom.goalbar.querySelectorAll("button").find(b => b.textContent.startsWith(prefix));

@@ -246,8 +246,7 @@
       stats: (g, total) => [
         "Room Logic: " + g.room_logic.ok + "/" + total + " (untested " + g.room_logic.untested + ", blocked " + g.room_logic.blocked + ")",
         "Spot Geometry: " + g.spot_geometry.verified + "/" + total + " (auto " + g.spot_geometry.auto_captured + ", needs_fix " + g.spot_geometry.needs_fix + ")",
-        "Both: " + g.both_ok_and_verified + "/" + total,
-        ...(g.added ? ["Not in the table: " + g.added + " that OOTRR adds"] : [])
+        "Both: " + g.both_ok_and_verified + "/" + total
       ]
     },
     kinds: { title: "Placeable Kinds Goal", key: "kinds_goal", cli: "goal_status.py kinds --todo", stats: todoStats },
@@ -256,6 +255,10 @@
 
   function todoStats(g) {
     return ["To do: " + g.remaining + " (needs fixing " + g.needs_fixing + ", untested " + g.untested + ")"];
+  }
+
+  function isAdded(r) {
+    return r.source === "extra";
   }
 
   function goalSourceText() {
@@ -392,7 +395,7 @@
     }
     if (D.sub === "placements") {
       const base = D.data.placements || [];
-      let rows = base.filter(r => passGoal(r) && (!mp || r.map === mp) && (!q || (r.kind + " " + r.map + " " + r.hash + " " + r.scope + " " + r.status + " " + (r.room_logic_status || "") + " " + (r.spot_geometry_status || "") + " " + r.reason + " " + (r.groups || []).join(" ")).toLowerCase().includes(q)));
+      let rows = base.filter(r => passGoal(r) && (!mp || r.map === mp) && (!q || (r.kind + " " + r.map + " " + r.hash + " " + (r.id || "") + " " + r.scope + " " + (isAdded(r) ? "added" : "") + " " + r.status + " " + (r.room_logic_status || "") + " " + (r.spot_geometry_status || "") + " " + r.reason + " " + (r.groups || []).join(" ")).toLowerCase().includes(q)));
       return {
         base,
         cols: [
@@ -401,7 +404,10 @@
           { k: "in_goal", l: "Goal", fmt: r => goalPill(r.in_goal) },
           { k: "room_logic_status", l: "Room Logic", fmt: r => roomLogicPill(r.room_logic_status) },
           { k: "spot_geometry_status", l: "Spot Geometry", fmt: r => spotGeometryPill(r.spot_geometry_status) },
-          { k: "scope", l: "Scope", fmt: r => mk("span", { className: "dt-pill dim", textContent: r.scope || "enemy" }) },
+          { k: "scope", l: "Scope", fmt: r => mk("div", {},
+            mk("span", { className: "dt-pill dim", textContent: r.scope || "enemy" }),
+            ...(isAdded(r) ? [" ", mk("span", { className: "dt-pill mod", textContent: "added", title: "OOTRR adds this enemy: it is not in the game files. " + (r.id || "") })] : [])
+          ) },
           { k: "pos", l: "Position", fmt: r => (r.pos || []).map(v => Number(v).toFixed(1)).join(", ") },
           { k: "reason", l: "Note" },
           { k: "_act", l: "Open in", nosort: true, fmt: r => {
