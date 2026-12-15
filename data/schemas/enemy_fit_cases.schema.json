@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Enemy fit cases",
+  "description": "Kind and place pairs somebody saw in the game, with the answer the fit rule must give. A test calls the pose function for every pair.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["about", "cases", "not_placed_yet"],
+  "properties": {
+    "about": { "type": "string", "minLength": 1 },
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/case" }
+    },
+    "not_placed_yet": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["what", "seen", "missing"],
+        "properties": {
+          "what": { "type": "string", "minLength": 1 },
+          "seen": { "type": "string", "minLength": 1 },
+          "missing": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "case": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kinds", "placements", "expect", "why", "seen"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "kinds": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+        "placements": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+        "expect": { "type": "string", "enum": ["refuse", "pose", "refuse_or_pose"] },
+        "min_y": { "type": "number", "description": "Height in metres a pose must keep at least." },
+        "max_y": { "type": "number", "description": "Height in metres a pose must keep at most." },
+        "known_gap": { "type": "string", "minLength": 1, "description": "The rule gets this case wrong today; the text says what cures it. The test fails when the case comes out right." },
+        "with_anchors": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "enum": ["floor", "ceiling", "wall", "air", "water_surface", "underwater", "sand"] }, "description": "The kind's anchors are read as these instead." },
+        "why": { "type": "string", "minLength": 1 },
+        "seen": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

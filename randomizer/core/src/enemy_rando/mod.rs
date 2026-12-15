@@ -1,5 +1,7 @@
 pub mod data;
 pub mod door_locks;
+#[cfg(test)]
+mod fit_cases;
 pub mod kill_gen;
 pub mod plan;
 pub mod pose;

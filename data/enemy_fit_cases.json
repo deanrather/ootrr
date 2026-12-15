@@ -1,0 +1,133 @@
+{
+ "about": "Kind/place pairs somebody saw in the game, with the answer the fit rule must give. expect: refuse (the kind must not go there), pose (it must go there), refuse_or_pose (either, but a pose must keep min_y and max_y). min_y and max_y are heights in metres. known_gap: the rule gets it wrong today, and the text says what cures it; the test fails when a gap is cured, so that the mark comes out. with_anchors: the kind's anchors are read as this instead.",
+ "cases": [
+  {
+   "id": "tomb-poe",
+   "kinds": ["Enemy_Poe", "Enemy_C_PoeFlat", "Enemy_C_PoeSharp"],
+   "placements": ["9b68efc6a861c030", "2c5344aa5c222122"],
+   "expect": "refuse",
+   "why": "Graveyard tomb Keese: the ceiling is 0.27 m above the spot and the pillar is 0.03 m wide, so a Poe stuck in the ceiling.",
+   "seen": "playtest, 15 Dec"
+  },
+  {
+   "id": "colossus-wall-stalfos",
+   "kinds": ["Enemy_Stalfos", "Enemy_Stalfos_ForChild", "Enemy_Stalfos_Weak"],
+   "placements": ["1fb8e72052e7163a", "3aa7a8ebe1bed714", "3f3006c86431b57b", "463a11ce235257c4", "4b28364f2d38220f", "6488303da2d99fa0", "67ba1fe3d1b31bfe", "6cb11fd96af0346f", "c93b6d9121bfc44c", "d33baec4f0c793b5"],
+   "expect": "refuse_or_pose",
+   "max_y": 77.5,
+   "why": "Desert Colossus grotto wall Skulltulas hang at 80.2 to 81.0 m, the grotto floor is at 77. A Stalfos stood on the wall.",
+   "seen": "playtest, before 12 Dec"
+  },
+  {
+   "id": "deku-baba-in-the-air",
+   "kinds": ["Enemy_Dekubaba", "Enemy_Dekubaba_Withered"],
+   "placements": ["9e5c61dcd64f5e7c"],
+   "expect": "refuse_or_pose",
+   "max_y": 146.7,
+   "why": "Hyrule Field Guay spot at 152.7 m, floor at 145.87 m: \"its just floating up there\".",
+   "seen": "playtest, 5 Dec"
+  },
+  {
+   "id": "peahat-in-the-air",
+   "kinds": ["Enemy_Peahat"],
+   "placements": ["9e5c61dcd64f5e7c", "fd6c8585193a9ccf", "5bfabe34908a01e9"],
+   "expect": "refuse_or_pose",
+   "max_y": 146.7,
+   "why": "A Peahat starts in the ground. On spots in the air it hung there.",
+   "seen": "playtest, 5 Dec; the exact spot was not written down, these are the Guay spots of the same field"
+  },
+  {
+   "id": "peahat-kokiri-barrier",
+   "kinds": ["Enemy_Peahat", "Enemy_Peahat_AircraftCarrier"],
+   "placements": ["2aeff97ee0b5388c", "fc29187ae9e8945e"],
+   "expect": "refuse",
+   "why": "Path to the Deku Tree: 4.8 m and 6.6 m of headroom, and a Peahat hit the ceiling.",
+   "seen": "playtest, 9 Dec"
+  },
+  {
+   "id": "stalfos-underwater",
+   "kinds": ["Enemy_Stalfos", "Enemy_Stalfos_Weak", "Enemy_Stalfos_ForChild"],
+   "placements": ["c5a683a08b56c83b", "411d64312650d522"],
+   "expect": "refuse",
+   "why": "Gerudo Training Ground Shell Blade spots under water: \"stalfos does not fight underwater\".",
+   "seen": "playtest, 5 Dec"
+  },
+  {
+   "id": "dark-link-deep-water",
+   "kinds": ["Enemy_C_DarkLink"],
+   "placements": ["06c40741975cf86f"],
+   "expect": "refuse",
+   "why": "Hyrule Field Blue Tektite beside deep water: \"he's stuck underwater\".",
+   "seen": "playtest, 5 Dec"
+  },
+  {
+   "id": "walkers-in-zoras-fountain",
+   "kinds": ["Enemy_Lizalfos", "Enemy_Dinolfos", "Enemy_Gibdo", "Enemy_ReDead", "Enemy_Stalfos", "Enemy_Wolfos"],
+   "placements": ["2ddfec453cdceb79", "356e974a5929341b", "3b12b865af9176aa", "911417be103e6424"],
+   "expect": "refuse",
+   "why": "\"they fall to the bottom and get stuck\". Seen on extra spots of the same lake; these are its Octorok spots.",
+   "seen": "playtest, 9 Dec"
+  },
+  {
+   "id": "wall-skulltula-in-water",
+   "kinds": ["Enemy_Skullwalltula"],
+   "placements": ["34a2f14862189446", "e5d11a2c5b362634", "83353f9c91b32a6a"],
+   "expect": "refuse",
+   "why": "Zora's River water: wall Skulltulas spawned under water.",
+   "seen": "playtest, 9 Dec"
+  },
+  {
+   "id": "scrub-in-water",
+   "kinds": ["Enemy_Scrub_Mad"],
+   "placements": ["4c9ca47a98882218"],
+   "expect": "refuse",
+   "why": "Kokiri Forest water: \"the scrubs there should not be placed in water\".",
+   "seen": "playtest, 9 Dec"
+  },
+  {
+   "id": "wolfos-in-a-room-that-floods",
+   "kinds": ["Enemy_Wolfos"],
+   "placements": ["2ee9779f4f50fbb0", "6a94d24eb4fdb673", "9aadac42596b8380"],
+   "expect": "refuse",
+   "known_gap": "The data does not mark a room whose water level changes. Plan step H01.",
+   "why": "Water Temple room 18: after the water went down the Wolfos stood still and could not be hit, and it guards a door.",
+   "seen": "playtest, 8 Dec, and a player's soft-lock"
+  },
+  {
+   "id": "biri-set-in-the-ground",
+   "kinds": ["Enemy_Biri"],
+   "placements": ["296bca0720ab2c6f", "8831c7d633ff5c3d"],
+   "expect": "pose",
+   "min_y": 83.0,
+   "why": "Sacred Forest Meadow Wolfos grotto: stuck under the map, \"must be about 1u higher than the walker they replace\".",
+   "seen": "playtest, 5 Dec"
+  },
+  {
+   "id": "tailpasaran-set-in-the-ground",
+   "kinds": ["Enemy_Tailpasaran"],
+   "placements": ["d9dd527fedcfe892"],
+   "expect": "pose",
+   "min_y": 152.5,
+   "why": "Hyrule Field Blue Tektite spot: \"stuck in the ground. might need to spawn those a bit higher\".",
+   "seen": "playtest, 5 Dec"
+  },
+  {
+   "id": "shell-blade-on-land",
+   "kinds": ["Enemy_ShellBlade"],
+   "placements": ["296bca0720ab2c6f", "b021ac9a3f867105", "d9dd527fedcfe892"],
+   "expect": "pose",
+   "with_anchors": ["underwater", "floor"],
+   "why": "\"shell blade works perfectly fine as a crawler\". The three spots are ordinary ground with room, chosen by us.",
+   "seen": "the user, 15 Dec"
+  }
+ ],
+ "not_placed_yet": [
+  {"what": "Poe on the wrong side of a wall in the Deku Tree, and the player was locked in", "seen": "playtest, 15 Dec", "missing": "which spot; it may be the tomb Poe of the same day under a wrong place name"},
+  {"what": "Bari stuck in the floor in the main hall of Dodongo's Cavern", "seen": "playtest, 9 Dec", "missing": "which spot: it was an extra spot of the 10x fill"},
+  {"what": "Two Biri behind the wall in the Desert Colossus grotto; the low one was fine", "seen": "playtest, 5 Dec", "missing": "which of the 5 wall spots"},
+  {"what": "A walker partly inside Jabu-Jabu in Zora's Fountain, near 46.1 100.9 -4.2 and 33.1 100.9 -37.5", "seen": "playtest, 9 Dec", "missing": "Jabu-Jabu is an actor, and the collision files do not hold actors"},
+  {"what": "Wall Skulltula under the map in Zora's River near 27.3 106.8 -17.0", "seen": "playtest, 9 Dec", "missing": "an extra spot, not in the measured 835"},
+  {"what": "Gerudo fighter on the roof beside a Peahat's spot in the air", "seen": "playtest, 5 Dec", "missing": "which spot"},
+  {"what": "Keese stuck in the Iron Knuckle's chair, Spirit Temple rooms 11 and 24", "seen": "playtest, before 13 Dec", "missing": "cured by taking the chair away, so it is no fit case"}
+ ]
+}
