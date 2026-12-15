@@ -54,6 +54,7 @@ mod origin;
 #[cfg(test)]
 mod oracle;
 mod page;
+mod patch;
 mod pit;
 mod copy_age;
 mod place;
