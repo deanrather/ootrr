@@ -1200,7 +1200,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
         notes.extend(volvagia_lines.iter().map(|l| format!("  {l}")));
     }
     if !mega_lines.is_empty() {
-        notes.push("Mega Like Likes, files made:".to_string());
+        notes.push("Storage Like Likes, files made:".to_string());
         notes.extend(mega_lines.iter().map(|l| format!("  {l}")));
     }
     if let Some((_, a)) = &loads {

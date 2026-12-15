@@ -1,14 +1,18 @@
 use std::path::PathBuf as PB;
 
+use ootrr_game::tex::{repaint, shift};
+
 use crate::custom_enemies::readback as rb;
 use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::{Ainb, Plug};
 use crate::byml::{Byml, Node};
 pub use crate::custom_enemies::pack::{actor_file, pack_of, table_file};
+use crate::custom_enemies::beamos::rename_bfres_str;
 use crate::custom_enemies::pack::{self, current, work};
 use crate::cow_clone::rows::heap;
 use crate::difficulty::ambush::{actor, euler, fresh};
 use crate::difficulty::hook::{flag, switch};
+use crate::difficulty::stats;
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
 use crate::modpack::Pack;
@@ -29,7 +33,17 @@ pub const SHIELDS: [&str; 3] = ["Weapon_Shield_Mirror", "Weapon_Shield_Hylian", 
 pub const NEVER: f32 = 1.0e9;
 pub const LIFE_TIMES: i32 = 3;
 pub const GRIP_TIMES: f32 = 1.5;
-pub const SIZE: f32 = 1.8;
+pub const SIZE: f32 = 1.44;
+pub const FMDB: &str = "Enemy_CLikLike";
+pub const MODEL_SRC: &str = "Model/Enemy_LikeLike.Enemy_LikeLike.bfres.zs";
+pub const MODEL_DST: &str = "Model/Enemy_LikeLike.Enemy_CLikLike.bfres.zs";
+pub const SKIN_SRC: &str = "Tex/Mt_Body_Enemy_LikeLike_Alb.bntx.zs";
+pub const SKIN_DST: &str = "Tex/Mt_Body_Enemy_CLikLike_Alb.bntx.zs";
+pub const SKIN_OLD: &str = "Mt_Body_Enemy_LikeLike_Alb";
+pub const SKIN_NEW: &str = "Mt_Body_Enemy_CLikLike_Alb";
+pub const TINT_HUE: f32 = 305.0;
+pub const TINT_GAIN: f32 = 1.2;
+pub const TINT_LIFT: f32 = 0.04;
 pub const ATTACK: i32 = 0;
 pub const GRAB_DAMAGE: i32 = 0;
 pub const ATTACK_BASE: &str = "GameBalance/AttackParam/Enemy_LikeLike.game__gamebalance__AttackParam.bgyml";
@@ -51,7 +65,7 @@ pub const IDLE: &str = "ExecuteGenericDummyAction";
 pub const SEQUENCE: u16 = 2;
 pub const BY_NUMBER: u16 = 1;
 pub const STATE: u16 = 500;
-pub const NOTE: &str = "Mega Like Likes: three bigger and tougher Like Likes (a copy of the Like Like under its own actor name that does not use the game's own shield steal, three times the life, a longer grip, and nearly twice the size) wait in the Deku Tree meadow of Kokiri Forest, as a child and as an adult. When one swallows you it takes one of your shields, any of them, the Mirror Shield first, then the Hylian Shield, then the Deku Shield: the shield leaves the pouch and your hand. Nothing is written down: the missing shield is the record, read from the game's own flags (a shield you have owned and now have none of). When any mega Like Like dies it hands back one such shield, the Mirror Shield first. The Mirror Shield goes straight back into the pouch, with the Farore's Wind sparkle rings and orb around the Like Like as the sign. A swallow deals no damage.";
+pub const NOTE: &str = "Storage Like Likes: three bigger and tougher violet Like Likes that never leave their spot (a copy of the Like Like under its own actor name that does not use the game's own shield steal, three times the life, a longer grip, and nearly half again the size) wait in the Deku Tree meadow of Kokiri Forest, as a child and as an adult. When one swallows you it takes one of your shields, any of them, the Mirror Shield first, then the Hylian Shield, then the Deku Shield: the shield leaves the pouch and your hand. Nothing is written down: the missing shield is the record, read from the game's own flags (a shield you have owned and now have none of). When any Storage Like Like dies it hands back one such shield, the Mirror Shield first. The Mirror Shield goes straight back into the pouch, with the Farore's Wind sparkle rings and orb around the Like Like as the sign. A swallow deals no damage.";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Spot {
@@ -104,8 +118,12 @@ pub fn model_file(name: &str) -> String {
     format!("Component/ModelInfo/{name}.engine__component__ModelInfo.bgyml")
 }
 
-pub fn own() -> [String; 7] {
-    [actor_file(CLASS), table_file(CLASS), life_ref(CLASS), life_file(CLASS), grip_file(CLASS), attack_file(CLASS), model_file(CLASS)]
+pub fn move_file(name: &str) -> String {
+    format!("{}{name}{}", stats::MOVE_DIR, stats::MOVE_EXT)
+}
+
+pub fn own() -> [String; 8] {
+    [actor_file(CLASS), table_file(CLASS), life_ref(CLASS), life_file(CLASS), grip_file(CLASS), attack_file(CLASS), model_file(CLASS), move_file(CLASS)]
 }
 
 fn get<'a>(es: &'a [Entry], p: &str) -> Res<&'a Entry> {
@@ -140,6 +158,9 @@ pub fn actor_param(base: &[u8]) -> Res<Vec<u8>> {
 
 pub fn model_info(base: &[u8]) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(base)?;
+    expect(&y.root, "FmdbName", BASE)?;
+    expect(&y.root, "ModelProjectName", BASE)?;
+    y.root.set("FmdbName", Node::Str(FMDB.to_string()));
     if !y.root.set("DebugModelScale", Node::Map(vec![("X".to_string(), Node::F32(SIZE)), ("Y".to_string(), Node::F32(SIZE)), ("Z".to_string(), Node::F32(SIZE))])) {
         return Err(E::Format("mega like likes: the Like Like model info has no map root, the game files differ"));
     }
@@ -153,7 +174,39 @@ pub fn table(base: &[u8]) -> Res<Vec<u8>> {
     c.set("RestraintParam", Node::Str(format!("?{}", grip_file(CLASS))));
     expect(c, "gamebalance_AttackParam", &format!("?{}", ATTACK_BASE))?;
     c.set("gamebalance_AttackParam", Node::Str(format!("?{}", attack_file(CLASS))));
+    expect(c, "MovementParam", &format!("?{}", move_file(BASE)))?;
+    c.set("MovementParam", Node::Str(format!("?{}", move_file(CLASS))));
     y.write()
+}
+
+pub fn rooted(base: &[u8]) -> Res<Vec<u8>> {
+    stats::movement(base, 0)?.ok_or(E::Format("mega like likes: the Like Like movement file has no speed, the game files differ"))
+}
+
+pub fn violet(px: [u8; 3]) -> [u8; 3] {
+    let [l, a, b]: [f32; 3] = shift::oklab(shift::lin(px));
+    let c: f32 = a.hypot(b) * TINT_GAIN + TINT_LIFT * l;
+    let (sin, cos): (f32, f32) = TINT_HUE.to_radians().sin_cos();
+    shift::srgb(shift::from_oklab([l, c * cos, c * sin]))
+}
+
+pub fn model(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut out: Vec<u8> = raw.to_vec();
+    rename_bfres_str(&mut out, BASE, FMDB)?;
+    rename_bfres_str(&mut out, &format!("{BASE}.{BASE}"), &format!("{BASE}.{FMDB}"))?;
+    rename_bfres_str(&mut out, SKIN_OLD, SKIN_NEW)?;
+    Ok(out)
+}
+
+pub fn skin(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut out: Vec<u8> = raw.to_vec();
+    rename_bfres_str(&mut out, SKIN_OLD, SKIN_NEW)?;
+    let n: repaint::Count = repaint::repaint(&mut out, &violet)?;
+    // About 2% of the skin's blocks can't be read, and keep the ordinary colour.
+    if n.changed == 0 || n.skipped * 20 > n.blocks {
+        return Err(E::Msg(format!("mega like likes: the skin took {} of {} blocks, {} skipped", n.changed, n.blocks, n.skipped)));
+    }
+    Ok(out)
 }
 
 pub fn life_component(base: &[u8]) -> Res<Vec<u8>> {
@@ -438,11 +491,12 @@ pub fn build(base: &[Entry]) -> Res<(Vec<Entry>, Vec<(String, usize, usize)>)> {
     out.push(Entry { name: grip_file(CLASS), data: grip(&get(base, &grip_file(BASE))?.data)? });
     out.push(Entry { name: attack_file(CLASS), data: attack(&get(base, ATTACK_BASE)?.data)? });
     out.push(Entry { name: model_file(CLASS), data: model_info(&get(base, &model_file(BASE))?.data)? });
+    out.push(Entry { name: move_file(CLASS), data: rooted(&get(base, &move_file(BASE))?.data)? });
     Ok((out, grown))
 }
 
 pub fn rows(info: &mut Byml, game: &mut Byml, base_len: usize, len: usize) -> Res<usize> {
-    pack::rows_by("mega like likes", info, game, BASE, CLASS, |own| heap(own, base_len, len)?.checked_add(HEAP_EXTRA).ok_or(E::Format("mega like likes: the heap size does not fit")), &[])
+    pack::rows_by("mega like likes", info, game, BASE, CLASS, |own| heap(own, base_len, len)?.checked_add(HEAP_EXTRA).ok_or(E::Format("mega like likes: the heap size does not fit")), &[("FmdbName", Node::Str(FMDB.to_string()))])
 }
 
 pub fn tags(t: &mut Table) -> Res<()> {
@@ -464,6 +518,10 @@ pub struct Made {
     pub sizes: Vec<(String, u32)>,
     pub grown: Vec<(String, usize, usize)>,
     pub lines: Vec<String>,
+}
+
+pub fn sources() -> Vec<String> {
+    vec![pack_of(BASE), MODEL_SRC.to_string(), SKIN_SRC.to_string()]
 }
 
 pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
@@ -491,6 +549,13 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) 
     m.sizes.push((pack_of(CLASS), pack_size(raw.len())?));
     m.grown = grown;
     m.outs.push(Out { path: pack_of(CLASS), z: zs::compress_raw(&raw, Some(pid))?, old: 0, new: raw.len() });
+    for (src, dst, edit) in [(MODEL_SRC, MODEL_DST, model as fn(&[u8]) -> Res<Vec<u8>>), (SKIN_SRC, SKIN_DST, skin)] {
+        let z: Vec<u8> = pack::read_z(rf, have, src)?;
+        let new: Vec<u8> = edit(&rf.zs.decompress(&z)?)?;
+        let sz: u32 = rst.get(src).ok_or_else(|| E::Msg(format!("mega like likes: {src} has no size table entry")))?;
+        m.sizes.push((dst.to_string(), sz));
+        m.outs.push(Out { path: dst.to_string(), z: zs::compress_raw(&new, dict_id(&z))?, old: 0, new: new.len() });
+    }
     let (iraw, iid): (Vec<u8>, u32) = current(rf, have, ACTOR_INFO)?;
     let (graw, gid): (Vec<u8>, u32) = current(rf, have, GAME_ACTOR_INFO)?;
     let mut info: Byml = Byml::parse(&iraw)?;
@@ -571,11 +636,11 @@ mod tests {
     }
 
     #[test]
-    fn the_clone_adds_seven_files_and_changes_three_graphs() {
+    fn the_clone_adds_eight_files_and_changes_three_graphs() {
         let Some(b) = base() else { return };
         let (es, grown): (Vec<Entry>, Vec<(String, usize, usize)>) = build(&b).unwrap();
-        assert_eq!(own().len(), 7);
-        assert_eq!(es.len(), b.len() + 7);
+        assert_eq!(own().len(), 8);
+        assert_eq!(es.len(), b.len() + 8);
         assert_eq!(grown.len(), 3);
         for p in own() {
             assert!(sarc::get(&es, &p).is_some(), "{p}");
@@ -607,6 +672,51 @@ mod tests {
         assert_eq!(crate::difficulty::stats::attack(&sarc::get(&es, &attack_file(CLASS)).unwrap().data, 1000).unwrap(), None);
         let t: Byml = Byml::parse(&sarc::get(&es, &table_file(CLASS)).unwrap().data).unwrap();
         assert_eq!(t.root.get("Components").and_then(|c| c.get("RestraintParam")).and_then(|v| v.as_str()), Some(format!("?{}", grip_file(CLASS)).as_str()));
+        assert_eq!(t.root.get("Components").and_then(|c| c.get("MovementParam")).and_then(|v| v.as_str()), Some(format!("?{}", move_file(CLASS)).as_str()));
+        assert_eq!(mi.root.get("FmdbName").and_then(|v| v.as_str()), Some(FMDB));
+        assert_eq!(mi.root.get("ModelProjectName").and_then(|v| v.as_str()), Some(BASE));
+    }
+
+    #[test]
+    fn the_clone_cannot_walk_but_still_turns_and_the_plain_like_like_keeps_its_speed() {
+        let Some(b) = base() else { return };
+        let (es, _): (Vec<Entry>, Vec<(String, usize, usize)>) = build(&b).unwrap();
+        let own: Byml = Byml::parse(&sarc::get(&es, &move_file(CLASS)).unwrap().data).unwrap();
+        let plain: Byml = Byml::parse(&sarc::get(&es, &move_file(BASE)).unwrap().data).unwrap();
+        let speed = |y: &Byml, k: &str| -> f32 { match y.root.get(k) { Some(Node::F32(v)) => *v, _ => panic!("{k}") } };
+        for k in ["WalkSpeed", "JogSpeed", "RunSpeed", "DashSpeed", "EscapeSpeed", "StrafeSpeed", "WalkBackwardsSpeed", "SpecialMoveSpeed"] {
+            assert_eq!(speed(&own, k), 0.0, "{k}");
+            assert_ne!(speed(&plain, k), 0.0, "{k}");
+        }
+        for k in ["WalkRotateSpeed", "RotateSpeed"] {
+            assert_eq!(speed(&own, k), speed(&plain, k), "{k}");
+        }
+    }
+
+    #[test]
+    fn violet_keeps_the_lightness_and_turns_every_colour_to_one_hue() {
+        for px in [[180, 150, 90], [90, 60, 40], [200, 200, 200]] {
+            let (was, now): ([f32; 3], [f32; 3]) = (shift::oklab(shift::lin(px)), shift::oklab(shift::lin(violet(px))));
+            assert!((was[0] - now[0]).abs() < 0.03, "{px:?}");
+            let hue: f32 = now[2].atan2(now[1]).to_degrees().rem_euclid(360.0);
+            assert!((hue - TINT_HUE).abs() < 12.0, "{px:?} {hue}");
+        }
+    }
+
+    #[test]
+    fn the_model_and_skin_are_copies_under_their_own_names() {
+        let Some(r) = root() else { return };
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let has = |b: &[u8], n: &str| -> bool { b.windows(n.len()).any(|w| w == n.as_bytes()) };
+        let old: Vec<u8> = rf.read_zs(MODEL_SRC).unwrap();
+        let new: Vec<u8> = model(&old).unwrap();
+        assert_eq!(new.len(), old.len());
+        assert!(has(&new, SKIN_NEW) && !has(&new, SKIN_OLD));
+        let old: Vec<u8> = rf.read_zs(SKIN_SRC).unwrap();
+        let new: Vec<u8> = skin(&old).unwrap();
+        assert_eq!(new.len(), old.len());
+        assert!(has(&new, SKIN_NEW) && !has(&new, SKIN_OLD));
+        assert!(!rf.has(MODEL_DST).unwrap() && !rf.has(SKIN_DST).unwrap());
     }
 
     #[test]
@@ -634,7 +744,7 @@ mod tests {
 
     #[test]
     fn staging_covers_the_parent_actor_size_and_the_note_drops_experimental() {
-        assert!(NOTE.contains("nearly twice the size") && !NOTE.contains("Experimental"));
+        assert!(NOTE.contains("nearly half again the size") && !NOTE.contains("Experimental"));
         let Some(r) = root() else { return };
         let mut rf: Romfs = Romfs::open(&r).unwrap();
         let rst: Rst = rsizetable::load(&mut rf).unwrap();
