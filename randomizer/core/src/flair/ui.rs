@@ -9,6 +9,8 @@ use crate::sarc::{self, Entry};
 use crate::staging::Out;
 
 pub const PLAYER_STATUS_FILE: &str = "LayoutMsg/PlayerStatus_00.msbt";
+/// The play time under a second name: the game writes a text again only when its name changes.
+pub const TIME_TWIN: &str = "T_Time_01";
 pub const MENU_OVERLAY_FILE: &str = "LayoutMsg/MenuOverlay_00.msbt";
 pub const MENU_OVERLAY_BTN_R: &str = "T_BtnR_00";
 pub const GUIDE_BACK: &str = "Guide_Back";
@@ -69,10 +71,12 @@ pub fn edit_language_sarc(raw: &[u8], randomness: u8, difficulty: u8) -> Res<Vec
         (NAME_PANE.0, count_tag.as_str()),
         (TIME_PANE.0, time_tag.as_str()),
     ];
-    let hud_pairs: [(&str, &str); 3] = [
+    let hud_pairs: [(&str, &str); 5] = [
         (NUM_PANE.0, rand_s.as_str()),
         (TOTAL_PANE.0, diff_s.as_str()),
         (NAME_PANE.0, count_tag.as_str()),
+        (TIME_PANE.0, time_tag.as_str()),
+        (TIME_TWIN, time_tag.as_str()),
     ];
     let mut es: Vec<Entry> = sarc::parse(raw)?;
     for path in FULL_LAYOUT_FILES {
@@ -196,6 +200,7 @@ mod tests {
         assert_eq!(markup_of(ps_now, NUM_PANE.0), "49");
         assert_eq!(markup_of(ps_now, TOTAL_PANE.0), "16");
         assert_eq!(markup_of(ps_now, NAME_PANE.0), tag);
+        assert_eq!((markup_of(ps_now, TIME_PANE.0), markup_of(ps_now, TIME_TWIN)), (time.clone(), time));
         assert!(edit_language_sarc(&edited, 49, 16).is_err());
     }
 

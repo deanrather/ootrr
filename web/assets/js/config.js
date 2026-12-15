@@ -99,7 +99,7 @@ export const FIELDS = [
   { id: "hud_icon", page: COSMETICS, section: "Buttons", label: "OOTRR icon on the item button",
     tip: "Show an OOTRR icon in place of the amiibo icon on the item button. Turn it off if another mod changes the menus. Untested in game." },
   { id: "flair", page: COSMETICS, section: "Flair", label: "Show Flair Scores",
-    tip: "Show Randomness and Difficulty scores on the HUD, Pause, Game Over and ending screens. Turn Subtitles off in the game options to hide them during play. Untested in game." },
+    tip: "Show your scores, Game Overs and play time in the game. Turn Subtitles off to hide them during play." },
   { id: "colors", page: COSMETICS, section: "Colors", label: "Part colors",
     tip: "Recolor the tunics, swords, shields, Navi, hair and more. Pick a color or roll one, and lock the parts you want to keep." },
   { id: "cosseed", page: COSMETICS, section: "Colors", label: "Cosmetic seed", tip: "Leave it empty for new random music, sounds and colors each build. Type a cosmetic seed from the build notes to repeat them." },

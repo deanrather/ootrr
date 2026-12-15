@@ -102,5 +102,5 @@ export function draw_totals(btn, vals = state.vals) {
 }
 
 export function totals_tip() {
-  return [h("div", { class: "tiptext" }, "Randomness and Difficulty each run from 0 to 200. Shuffling more raises Randomness and harder fights raise Difficulty. Using the Plandomizer takes 100 off Randomness.")];
+  return [h("div", { class: "tiptext" }, "Shuffling more raises Randomness. Harder fights raise Difficulty.")];
 }

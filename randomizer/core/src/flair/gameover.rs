@@ -8,7 +8,8 @@ use crate::difficulty::flows::{
     SYSTEM,
 };
 use crate::error::{Error as E, Res};
-use crate::flair::hud::{HUD_HIDDEN_FRAME, HUD_SHOWN_FRAME, HUD_TOGGLE_ANIM};
+use crate::flair::hud::{HUD_HIDDEN_FRAME, HUD_SHOWN_FRAME, HUD_TOGGLE_ANIM, TIME_PANE};
+use crate::flair::ui::TIME_TWIN;
 use crate::flair::state::{GAME_OVER_COUNT, PLAY_FRAMES, PLAY_HOURS, PLAY_MIN_ONES, PLAY_MIN_TENS, SAVED_COUNTERS};
 use crate::romfs::Romfs;
 use crate::staging::Out;
@@ -17,6 +18,8 @@ use std::path::Path as P;
 pub const RETRY_AINB: &str = "Sequence/Retry.module.ainb";
 pub const MAIN_UPDATE_AINB: &str = "Sequence/MainUpdate.module.ainb";
 pub const PLAY_FRAMES_PER_MIN: i32 = 3600;
+const TWIN_FRAME: i32 = 30;
+const CLOCK_FRAME: i32 = 60;
 
 const ADD_INT: &str = "EventTriggerAddOrSubGameDataInt";
 const DISPLAY_OVER: &str = "DisplayGameOver";
@@ -42,6 +45,8 @@ const STOP_ANIM_NODE: &str = "SeqOneShotRequestStopAnimationScreen";
 const GET_BOOL_NODE: &str = "SeqQueryGetGameDataBool";
 const GET_STRUCT_NODE: &str = "SeqQueryGetNonStructGameDataStruct";
 const HUD_SCREEN: &str = "PlayerStatus_00";
+const HUD_TEXT: &str = "LayoutMsg/PlayerStatus_00";
+const TEXT_NODE: &str = "SeqOneShotSetMessageScreen";
 const PAUSE_SCREEN: &str = "MenuOverlay_00";
 const OPTION_DATA: &str = "OptionData";
 const SUBTITLES: &str = "VoiceSubtitle";
@@ -334,6 +339,10 @@ fn add_inc_oneshot(a: &mut Ainb, flag: &str, val: i32, seed: &str) -> Res<usize>
 }
 
 fn add_cmp_int(a: &mut Ainb, flag: &str, limit: i32, smaller: usize, eq_big: usize, tag: &str) -> Res<usize> {
+    add_cmp_three(a, flag, limit, [smaller, eq_big, eq_big], tag)
+}
+
+fn add_cmp_three(a: &mut Ainb, flag: &str, limit: i32, [smaller, equal, bigger]: [usize; 3], tag: &str) -> Res<usize> {
     let get_s: String = format!("ootrr-flair#get-{tag}");
     let cmp_s: String = format!("ootrr-flair#cmp-{tag}");
     let get: usize = add_get_int(a, flag, &get_s)?;
@@ -344,8 +353,8 @@ fn add_cmp_int(a: &mut Ainb, flag: &str, limit: i32, smaller: usize, eq_big: usi
             .linked(S32, "ValueA", get, 0)
             .constant(S32, "ValueB", limit.to_le_bytes().to_vec())
             .kid(smaller, "Smaller")
-            .kid(eq_big, "Equal")
-            .kid(eq_big, "Bigger"),
+            .kid(equal, "Equal")
+            .kid(bigger, "Bigger"),
     )?;
     a.params[cmp].pl = [[0, 0], [0, 0], [3, 0], [0, 3], [0, 3], [1, 3], [0, 4], [0, 4], [0, 4], [0, 4]];
     Ok(cmp)
@@ -429,6 +438,31 @@ fn add_sequential(a: &mut Ainb, seed: &str, next_in_frame: bool, kids: &[usize])
     a.add_node(&s)
 }
 
+fn add_frame_tick(a: &mut Ainb, seed: &str) -> Res<usize> {
+    let nm: Vec<u8> = str_val(a, PLAY_FRAMES);
+    a.add_node(
+        &Spec::node(ADD_EXEC_NODE, seed)
+            .idle(S32, "GameDataIndex", (-1i32).to_le_bytes().to_vec())
+            .constant(S32, "Value", 1i32.to_le_bytes().to_vec())
+            .constant(STR, FULL_NAME, nm),
+    )
+}
+
+// At this frame of each minute: write the HUD's play time from `label`, and count the frame.
+fn add_clock_step(a: &mut Ainb, label: &str, tag: &str) -> Res<usize> {
+    let (lb, path, screen, pane): (Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>) = (str_val(a, label), str_val(a, HUD_TEXT), str_val(a, HUD_SCREEN), str_val(a, TIME_PANE.0));
+    let write: usize = a.add_node(
+        &Spec::node(TEXT_NODE, &format!("ootrr-flair#clock-write-{tag}"))
+            .prop(BOOL, "ExecuteEveryFrame", vec![0; 4])
+            .constant(STR, "LabelName", lb)
+            .constant(STR, "MessagePath", path)
+            .constant(STR, "ScreenName", screen)
+            .constant(STR, "TextID", pane),
+    )?;
+    let tick: usize = add_inc_oneshot(a, PLAY_FRAMES, 1, &format!("ootrr-flair#clock-tick-{tag}"))?;
+    add_sequential(a, &format!("ootrr-flair#clock-{tag}"), true, &[write, tick])
+}
+
 pub fn patch_main_update_ainb(raw: &[u8]) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(raw)?;
     if (0..a.els.len()).any(|i| a.in_str(i, FULL_NAME) == Some(PLAY_FRAMES)) {
@@ -453,14 +487,14 @@ pub fn patch_main_update_ainb(raw: &[u8]) -> Res<Vec<u8>> {
 
     let zero_f: usize = add_set_int_const(&mut a, PLAY_FRAMES, 0, "ootrr-flair#zero-f")?;
     let roll_f: usize = add_sequential(&mut a, "ootrr-flair#roll-f", true, &[zero_f, step_mo])?;
-    let f_nm: Vec<u8> = a.pool.add(PLAY_FRAMES).to_le_bytes().to_vec();
-    let inc_f: usize = a.add_node(
-        &Spec::node(ADD_EXEC_NODE, "ootrr-flair#inc-f")
-            .idle(S32, "GameDataIndex", (-1i32).to_le_bytes().to_vec())
-            .constant(S32, "Value", 1i32.to_le_bytes().to_vec())
-            .constant(STR, FULL_NAME, f_nm),
-    )?;
-    let root_cmp: usize = add_cmp_int(&mut a, PLAY_FRAMES, PLAY_FRAMES_PER_MIN, inc_f, roll_f, "frames")?;
+    let between: usize = add_frame_tick(&mut a, "ootrr-flair#inc-between")?;
+    let clock: usize = add_clock_step(&mut a, TIME_PANE.0, "own")?;
+    let after: usize = add_frame_tick(&mut a, "ootrr-flair#inc-f")?;
+    let late: usize = add_cmp_three(&mut a, PLAY_FRAMES, CLOCK_FRAME, [between, clock, after], "clock")?;
+    let early: usize = add_frame_tick(&mut a, "ootrr-flair#inc-early")?;
+    let twin: usize = add_clock_step(&mut a, TIME_TWIN, "twin")?;
+    let tick: usize = add_cmp_three(&mut a, PLAY_FRAMES, TWIN_FRAME, [early, twin, late], "twin")?;
+    let root_cmp: usize = add_cmp_int(&mut a, PLAY_FRAMES, PLAY_FRAMES_PER_MIN, tick, roll_f, "frames")?;
     let at: usize = a.params[0].group(2).len();
     let label: u32 = a.pool.add(&format!("Child {}", at + 1));
     a.params[0].add_plug(2, at, Plug { a: root_cmp as u32, b: label, extra: Vec::new() })?;
@@ -722,7 +756,12 @@ mod tests {
         assert_eq!(back.write().unwrap(), out, "{MAIN_UPDATE_AINB}");
         assert!(patch_main_update_ainb(&out).is_err(), "{MAIN_UPDATE_AINB} patched twice");
         let before_n: usize = Ainb::parse(&raw).unwrap().els.len();
-        assert!((before_n..back.els.len()).all(|i| back.in_str(i, "ScreenName").is_none()), "MainUpdate must not touch screens");
+        let writes: Vec<[Option<&str>; 4]> = (before_n..back.els.len())
+            .filter(|&i| back.in_str(i, "ScreenName").is_some())
+            .map(|i| ["ScreenName", "TextID", "MessagePath", "LabelName"].map(|k| back.in_str(i, k)))
+            .collect();
+        let want = |label: &'static str| [Some(HUD_SCREEN), Some(TIME_PANE.0), Some(HUD_TEXT), Some(label)];
+        assert_eq!(writes, vec![want(TIME_PANE.0), want(TIME_TWIN)], "MainUpdate may only rewrite the HUD's play time");
     }
 
     fn f32_in(a: &Ainb, i: usize, name: &str) -> f32 {
@@ -828,7 +867,8 @@ mod tests {
     #[test]
     fn real_romfs_added_node_has_the_shape_of_the_games_own() {
         let Some(rf) = romfs() else { return };
-        let checked: [&str; 10] = [
+        let checked: [&str; 11] = [
+            TEXT_NODE,
             GET_NODE,
             SET_NODE,
             ADD_ONESHOT_NODE,
@@ -875,7 +915,7 @@ mod tests {
                 assert!(want.iter().any(|w| *w == have), "{path} {name}: {have:?} matches none of {want:?}");
             }
         }
-        assert!(seen.contains(UNLOAD_ONESHOT_NODE) && seen.contains(LOAD_OPEN_NODE) && seen.contains(STOP_ANIM_NODE), "{seen:?}");
+        assert!(seen.contains(TEXT_NODE) && seen.contains(UNLOAD_ONESHOT_NODE) && seen.contains(LOAD_OPEN_NODE) && seen.contains(STOP_ANIM_NODE), "{seen:?}");
     }
 
     #[test]
