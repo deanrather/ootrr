@@ -41,6 +41,8 @@ const SZ = {
   kind: "",
   wantKind: "",
   edit: {},
+  editGen: 0,
+  saving: false,
   spawned: {},
   pending: {},
   flushRun: null,
@@ -377,41 +379,43 @@ function szQueueScale(tier, value) {
 }
 
 function szFlush() {
-  if (!SZ.flushRun) SZ.flushRun = szFlushLoop();
+  if (!SZ.flushRun) {
+    const run = szFlushLoop().finally(() => {
+      if (SZ.flushRun === run) SZ.flushRun = null;
+      if (!SZ.flushRun && Object.keys(SZ.pending).length) szFlush();
+    });
+    SZ.flushRun = run;
+  }
   return SZ.flushRun;
 }
 
 async function szFlushLoop() {
   let tries = 0;
-  try {
-    while (true) {
-      const keys = Object.keys(SZ.pending);
-      if (!keys.length) break;
-      const key = keys[0];
-      const value = SZ.pending[key];
-      delete SZ.pending[key];
-      try {
-        const res = await szApi("/api/recolor/game", { op: "set", key, param: "scale", value });
+  while (true) {
+    const keys = Object.keys(SZ.pending);
+    if (!keys.length) break;
+    const key = keys[0];
+    const value = SZ.pending[key];
+    delete SZ.pending[key];
+    try {
+      const res = await szApi("/api/recolor/game", { op: "set", key, param: "scale", value });
+      tries = 0;
+      if (res && res.ok === false) {
+        szSetStatus(szErrText(res, "scale was not applied to " + key), "bad");
+      } else {
+        SZ.sent += 1;
+        szSetStatus("scale " + value + " applied to [" + key + "]", "ok");
+      }
+    } catch (e) {
+      if (szIsBusyError(e) && tries < 40) {
+        tries += 1;
+        if (!(key in SZ.pending)) SZ.pending[key] = value;
+        await szSleep(SZ.retryMs);
+      } else {
         tries = 0;
-        if (res && res.ok === false) {
-          szSetStatus(szErrText(res, "scale was not applied to " + key), "bad");
-        } else {
-          SZ.sent += 1;
-          szSetStatus("scale " + value + " applied to [" + key + "]", "ok");
-        }
-      } catch (e) {
-        if (szIsBusyError(e) && tries < 40) {
-          tries += 1;
-          if (!(key in SZ.pending)) SZ.pending[key] = value;
-          await szSleep(SZ.retryMs);
-        } else {
-          tries = 0;
-          szSetStatus(e.message || "scale was not applied to " + key, "bad");
-        }
+        szSetStatus(e.message || "scale was not applied to " + key, "bad");
       }
     }
-  } finally {
-    SZ.flushRun = null;
   }
 }
 
@@ -449,10 +453,17 @@ async function szSpawnVisual(tiers, lineup) {
       SZ.spawned = {};
       SZ.pending = {};
     }
+    const moved = () => {
+      if (SZ.kind === row.kind) return false;
+      szSetStatus("stopped spawning " + row.kind + " because another enemy was picked", "bad");
+      return true;
+    };
     for (let i = 0; i < list.length; i++) {
       const tier = list[i];
+      if (moved()) return false;
       szSetStatus("spawning " + tier + " " + row.kind + " (" + (i + 1) + " of " + list.length + ")...");
       const got = await szSpawnOne(row.kind, spots ? spots[i] : null, seen);
+      if (moved()) return false;
       if (!got.key) {
         szSetStatus(tier + ": " + got.why, "bad");
         return false;
@@ -461,6 +472,7 @@ async function szSpawnVisual(tiers, lineup) {
       if (!SZ.spawned[tier]) SZ.spawned[tier] = [];
       SZ.spawned[tier].push(got.key);
       if (SZ.freeze) await szGameCall({ op: "freeze", key: got.key, on: true });
+      if (moved()) return false;
       if (tier !== "M") {
         SZ.pending[got.key] = szTierScale(tier);
         await szFlush();
@@ -568,6 +580,7 @@ function szRevert() {
   const row = szRow();
   if (!row) return;
   SZ.edit = szEditFromRow(row);
+  SZ.editGen += 1;
   for (const t of SZ_TIERS) {
     szSyncTier(t);
     if (SZ.edit[t].on) szQueueScale(t, SZ.edit[t].scale);
@@ -577,14 +590,30 @@ function szRevert() {
   szSetStatus("reverted to the saved scales");
 }
 
+function szAdoptSaved(oldRow, newRow, before, gen) {
+  if (SZ.editGen === gen) {
+    if (JSON.stringify(SZ.edit) === before) SZ.edit = szEditFromRow(newRow);
+    return;
+  }
+  const stale = szEditFromRow(oldRow);
+  const fresh = szEditFromRow(newRow);
+  for (const t of SZ_TIERS) {
+    if (JSON.stringify(SZ.edit[t]) === JSON.stringify(stale[t])) SZ.edit[t] = fresh[t];
+  }
+}
+
 async function szSave() {
   const row = szRow();
-  if (!row) return false;
+  if (!row || SZ.saving) return false;
   const payload = szSavePayload(row, SZ.edit);
   if (!payload) {
     szSetStatus("no scale changes to save", "");
     return false;
   }
+  const before = JSON.stringify(SZ.edit);
+  const gen = SZ.editGen;
+  SZ.saving = true;
+  szSyncReadout();
   szSetStatus("saving " + Object.keys(payload.tiers).join(", ") + "...");
   try {
     const res = await szApi("/api/enemies/sizes", payload);
@@ -596,7 +625,8 @@ async function szSave() {
       const i = SZ.doc.kinds.findIndex(r => r && r.kind === res.kind.kind);
       if (i >= 0) SZ.doc.kinds[i] = res.kind;
     }
-    if (res.kind && res.kind.kind === SZ.kind) SZ.edit = szEditFromRow(res.kind);
+    if (res.kind && res.kind.kind === SZ.kind) szAdoptSaved(row, res.kind, before, gen);
+    SZ.saving = false;
     szRenderList();
     szRenderEditor();
     szSetStatus("saved " + Object.keys(payload.tiers).join(", ") + " for " + szLabel(row) + " as hand-tuned in " + (res.path || "enemy_sizes.json") + ". Rebuild the mod to playtest the hitbox.", "ok");
@@ -604,6 +634,9 @@ async function szSave() {
   } catch (e) {
     szSetStatus("save failed: " + (e.message || e), "bad");
     return false;
+  } finally {
+    SZ.saving = false;
+    szSyncReadout();
   }
 }
 
@@ -620,6 +653,9 @@ function szSyncHash(push) {
 }
 
 function szSelect(kind, push) {
+  const old = szRow();
+  const dropped = old ? szSavePayload(old, SZ.edit) : null;
+  const lost = dropped ? "discarded unsaved " + Object.keys(dropped.tiers).join(", ") + " for " + szLabel(old) : "";
   if (SZ.kind !== kind) {
     SZ.spawned = {};
     SZ.pending = {};
@@ -628,9 +664,11 @@ function szSelect(kind, push) {
   }
   SZ.kind = kind || "";
   SZ.edit = szEditFromRow(szRow());
+  SZ.editGen += 1;
   szRenderList();
   szRenderEditor();
   szSyncHash(!!push);
+  if (lost) szSetStatus(lost, "");
 }
 
 function szShownRows() {
@@ -730,7 +768,7 @@ function szSyncReadout() {
   }
   const payload = szSavePayload(row, SZ.edit);
   ed.dirty.textContent = payload ? "unsaved: " + Object.keys(payload.tiers).join(", ") : "no unsaved changes";
-  ed.saveBtn.disabled = !payload;
+  ed.saveBtn.disabled = !payload || SZ.saving;
 }
 
 function szRenderLive() {
@@ -991,6 +1029,7 @@ async function szLoad(force) {
   }
   SZ.kind = first;
   SZ.edit = szEditFromRow(szRow());
+  SZ.editGen += 1;
   szRenderAll();
 }
 

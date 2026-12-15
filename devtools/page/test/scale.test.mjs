@@ -131,6 +131,7 @@ function makeGame(opts) {
     g.calls.push({ url, body });
     if (url === "/api/enemies/sizes" && !body) return ok(JSON.parse(JSON.stringify(g.sizes)));
     if (url === "/api/enemies/sizes") {
+      if (g.saveGate) await g.saveGate;
       g.saves.push(body);
       const row = g.sizes.kinds.find(k => k.kind === body.kind);
       if (!row) return bad(404, body.kind + " has no entry in enemy_sizes.json");
@@ -143,6 +144,7 @@ function makeGame(opts) {
     }
     if (url === "/api/live?probe=1") return ok(g.live);
     if (url === "/api/game/spawn") {
+      if (g.spawnGate) await g.spawnGate;
       g.jobs += 1;
       if (g.known.has(body.kind)) {
         g.next += 1;
@@ -518,6 +520,119 @@ test("Save posts only the changed tiers to /api/enemies/sizes, reports status, a
   assert.equal(f.dom.byId("sc-status").className, "rc-msg bad");
   assert.ok(f.dom.byId("sc-status").textContent.includes("XL scale must be above 1.0"));
   assert.equal(f.dom.byId("sc-dirty").textContent, "unsaved: XL");
+});
+
+test("a slider edit made while Save is in flight survives, and Save is disabled until the request ends", async () => {
+  const g = makeGame();
+  const s = loadScale(g);
+  await s.studio.open({ kind: "Enemy_Stalfos" });
+  s.setInput("sc-sl-XS", 0.3);
+  let release = null;
+  g.saveGate = new Promise(r => { release = r; });
+  const saving = s.dom.byId("sc-save").click();
+  await new Promise(r => setTimeout(r, 5));
+  assert.equal(s.state().saving, true);
+  assert.equal(s.dom.byId("sc-save").disabled, true);
+  s.setInput("sc-sl-XL", 3);
+  assert.equal(s.dom.byId("sc-save").disabled, true);
+  await s.dom.byId("sc-save").click();
+  assert.equal(g.calls.filter(c => c.url === "/api/enemies/sizes" && c.body).length, 1);
+  g.saveGate = null;
+  release();
+  await saving;
+  assert.deepEqual(g.saves, [{ kind: "Enemy_Stalfos", tiers: { XS: { scale: 0.3 } } }]);
+  assert.equal(s.state().saving, false);
+  assert.equal(s.state().edit.XS.scale, 0.3);
+  assert.equal(s.state().edit.XL.scale, 3);
+  assert.equal(s.dom.byId("sc-sl-XL").value, "3");
+  assert.equal(s.dom.byId("sc-dirty").textContent, "unsaved: XL");
+  assert.equal(s.dom.byId("sc-save").disabled, false);
+  assert.equal(s.dom.byId("sc-status").className, "rc-msg ok");
+  await s.dom.byId("sc-save").click();
+  assert.deepEqual(g.saves[1], { kind: "Enemy_Stalfos", tiers: { XL: { scale: 3 } } });
+  assert.equal(s.dom.byId("sc-dirty").textContent, "no unsaved changes");
+
+  s.setInput("sc-sl-L", 1.9);
+  g.saveGate = new Promise(r => { release = r; });
+  const again = s.dom.byId("sc-save").click();
+  await new Promise(r => setTimeout(r, 5));
+  await s.dom.byId("sc-list").children.find(n => n.dataset.kind === "Enemy_Keese").click();
+  await s.dom.byId("sc-list").children.find(n => n.dataset.kind === "Enemy_Stalfos").click();
+  s.setInput("sc-sl-XS", 0.2);
+  g.saveGate = null;
+  release();
+  await again;
+  assert.equal(s.state().edit.L.scale, 1.9);
+  assert.equal(s.state().edit.XS.scale, 0.2);
+  assert.equal(s.dom.byId("sc-dirty").textContent, "unsaved: XS");
+
+  const failing = makeGame();
+  const f = loadScale({ fetch: async (url, init) => (url === "/api/enemies/sizes" && init && init.body ? { ok: false, status: 500, json: async () => ({ error: "disk full" }) } : failing.fetch(url, init)) });
+  await f.studio.open({ kind: "Enemy_Stalfos" });
+  f.setInput("sc-sl-XL", 3);
+  await f.dom.byId("sc-save").click();
+  assert.equal(f.state().saving, false);
+  assert.equal(f.dom.byId("sc-save").disabled, false);
+});
+
+test("switching enemy during a lineup spawn stops the run and keeps the old enemy's actors out of the new enemy's sliders", async () => {
+  const g = makeGame();
+  const s = loadScale(g);
+  await s.studio.open({ kind: "Enemy_Stalfos" });
+  let release = null;
+  g.spawnGate = new Promise(r => { release = r; });
+  const run = s.editorBtn("Spawn Lineup (XS–XL)").click();
+  await new Promise(r => setTimeout(r, 5));
+  assert.equal(s.state().busy, true);
+  await s.dom.byId("sc-list").children.find(n => n.dataset.kind === "Enemy_Dodongo").click();
+  g.spawnGate = null;
+  release();
+  await run;
+  assert.equal(s.state().kind, "Enemy_Dodongo");
+  assert.equal(s.state().busy, false);
+  assert.equal(g.calls.filter(c => c.url === "/api/game/spawn").length, 1);
+  assert.deepEqual(plain(s.state().spawned), {});
+  assert.deepEqual(plain(s.state().pending), {});
+  assert.equal(g.calls.filter(c => c.body && c.body.op === "freeze").length, 0);
+  assert.equal(s.dom.byId("sc-status").className, "rc-msg bad");
+  assert.ok(s.dom.byId("sc-status").textContent.includes("stopped spawning Enemy_Stalfos"));
+  assert.ok(s.dom.byId("sc-spawned").textContent.includes("No preview spawned yet"));
+  s.setInput("sc-sl-XL", 3);
+  s.setInput("sc-sl-XS", 0.3);
+  await s.ctx.szFlush();
+  assert.deepEqual(g.sets, []);
+
+  await s.editorBtn("Spawn XL").click();
+  assert.deepEqual(plain(s.state().spawned), { XL: ["102.1"] });
+  assert.deepEqual(g.sets, [{ key: "102.1", param: "scale", value: 3 }]);
+});
+
+test("picking another enemy with unsaved slider edits says which tiers were discarded", async () => {
+  const s = loadScale(makeGame());
+  await s.studio.open({ kind: "Enemy_Stalfos" });
+  const pick = kind => s.dom.byId("sc-list").children.find(n => n.dataset.kind === kind).click();
+  s.setInput("sc-sl-XS", 0.3);
+  s.setInput("sc-num-L", 1.75, "change");
+  await pick("Enemy_Keese");
+  assert.equal(s.dom.byId("sc-status").textContent, "discarded unsaved XS, L for Stalfos");
+  assert.equal(s.dom.byId("sc-status").className, "rc-msg");
+  await pick("Enemy_Stalfos");
+  assert.equal(s.dom.byId("sc-status").textContent, "discarded unsaved XS, L for Stalfos");
+  assert.equal(s.dom.byId("sc-dirty").textContent, "no unsaved changes");
+  s.setInput("sc-sl-XL", 3);
+  await pick("Enemy_Stalfos");
+  assert.equal(s.state().edit.XL.scale, 2.5);
+  assert.equal(s.dom.byId("sc-status").textContent, "discarded unsaved XL for Stalfos");
+});
+
+test("the scale queue clears its runner even when it starts with nothing pending", async () => {
+  const s = loadScale(makeGame());
+  await s.studio.open({ kind: "Enemy_Stalfos" });
+  await s.ctx.szFlush();
+  assert.equal(s.state().flushRun, null);
+  await s.editorBtn("Spawn XL").click();
+  assert.equal(s.state().flushRun, null);
+  assert.deepEqual(plain(s.state().pending), {});
 });
 
 test("without Longshot the Scale tab still browses, edits and saves, and spawn actions are disabled with a reason", async () => {

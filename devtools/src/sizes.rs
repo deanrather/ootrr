@@ -1,5 +1,5 @@
 use std::fs;
-use std::io::ErrorKind as IK;
+use std::io::{ErrorKind as IK, Write as _};
 use std::path::{Path as P, PathBuf as PB};
 
 use ootrr_core::json::{self, Json, Limits as JL};
@@ -162,9 +162,15 @@ fn in_tier_order(tiers: Json) -> Json {
     Json::Obj(rows)
 }
 
+fn write_synced(tmp: &P, text: &str) -> std::io::Result<()> {
+    let mut f: fs::File = fs::File::create(tmp)?;
+    f.write_all(text.as_bytes())?;
+    f.sync_all()
+}
+
 fn write_rename(path: &P, text: &str) -> Hr<()> {
     let tmp: PB = path.with_extension("json.tmp");
-    let done: std::io::Result<()> = fs::write(&tmp, text.as_bytes()).and_then(|()| fs::rename(&tmp, path));
+    let done: std::io::Result<()> = write_synced(&tmp, text).and_then(|()| fs::rename(&tmp, path));
     if let Err(e) = done {
         let _ = fs::remove_file(&tmp);
         return Err(Fail::new(500, &format!("failed to save {}: {e}", gs::shown(path))));
