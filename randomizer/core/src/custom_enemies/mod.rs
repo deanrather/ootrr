@@ -8,6 +8,7 @@ pub mod flare_dancer;
 pub mod floormaster_mini;
 pub mod gerudo;
 pub mod guay;
+pub mod kit;
 pub mod knuckles;
 pub mod leevers;
 pub mod likelike_storage;

@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Enemy sizes",
+  "description": "Random Enemy Sizes: for each base enemy kind, the sized copies (XS, S, L, XL) the randomizer may place, with the model and collision scale and the stat multipliers each copy gets. M is the base kind itself and has no entry.",
+  "type": "object",
+  "required": ["version", "weights", "kinds"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": 1 },
+    "kinds_from": { "type": "string", "minLength": 1, "description": "The enemy_kinds.json revision the defaults were generated from." },
+    "weights": {
+      "type": "object",
+      "required": ["XS", "S", "M", "L", "XL"],
+      "additionalProperties": false,
+      "properties": {
+        "XS": { "$ref": "#/$defs/weight" },
+        "S": { "$ref": "#/$defs/weight" },
+        "M": { "$ref": "#/$defs/weight" },
+        "L": { "$ref": "#/$defs/weight" },
+        "XL": { "$ref": "#/$defs/weight" }
+      }
+    },
+    "kinds": {
+      "type": "object",
+      "description": "Keyed by base kind id from enemy_kinds.json.",
+      "additionalProperties": { "$ref": "#/$defs/tiers" }
+    }
+  },
+  "$defs": {
+    "weight": { "type": "integer", "minimum": 0 },
+    "mult": { "type": "number", "exclusiveMinimum": 0, "maximum": 10 },
+    "tiers": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "XS": { "$ref": "#/$defs/entry" },
+        "S": { "$ref": "#/$defs/entry" },
+        "L": { "$ref": "#/$defs/entry" },
+        "XL": { "$ref": "#/$defs/entry" }
+      }
+    },
+    "entry": {
+      "type": "object",
+      "required": ["actor", "scale", "hp_mult", "damage_mult", "speed_mult", "turn_speed_mult", "attack_interval_mult", "sight_mult", "overrides"],
+      "additionalProperties": false,
+      "properties": {
+        "actor": { "type": "string", "minLength": 11, "description": "Enemy_C_<Tier>_<Stem>, unique across the file." },
+        "scale": { "type": "number", "minimum": 0.1, "maximum": 4 },
+        "hp_mult": { "$ref": "#/$defs/mult" },
+        "damage_mult": { "$ref": "#/$defs/mult" },
+        "speed_mult": { "$ref": "#/$defs/mult" },
+        "turn_speed_mult": { "$ref": "#/$defs/mult" },
+        "attack_interval_mult": { "$ref": "#/$defs/mult" },
+        "sight_mult": { "$ref": "#/$defs/mult" },
+        "hand_tuned": { "type": "boolean" },
+        "overrides": { "$ref": "#/$defs/overrides" }
+      }
+    },
+    "overrides": {
+      "type": "object",
+      "required": ["color_frame", "hp", "damage", "pins"],
+      "additionalProperties": false,
+      "properties": {
+        "color_frame": { "type": ["number", "null"], "minimum": 0 },
+        "hp": { "type": ["integer", "null"], "minimum": 1 },
+        "damage": { "type": ["integer", "null"], "minimum": 1 },
+        "pins": {
+          "type": "object",
+          "description": "Hand-pinned game values by key, kept by the generator's --update.",
+          "additionalProperties": { "type": ["number", "boolean", "string"] }
+        }
+      }
+    }
+  }
+}
