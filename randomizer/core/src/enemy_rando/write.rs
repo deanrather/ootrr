@@ -524,6 +524,7 @@ fn built(a: &Nd, p: &Pk, sh: &Shapes, tilts: &Map<String, bool>, g: Option<&Gr>)
         return Ok((a.clone(), Fate::Kept));
     }
     let mut n: Nd = generic(a, &p.to, s);
+    n.remove("Rails");
     if let Some(sc) = to.scale {
         if sc.min == sc.max && (sc.min - 1.0).abs() > 1e-6 {
             n.set("Scale", am::floats([sc.min as f32; 3]));
@@ -1610,6 +1611,24 @@ mod tests {
         linked.set("Dynamic", Nd::Map(vec![("Drop__DropActor".to_string(), Nd::I32(2)), ("Own".to_string(), Nd::I32(7)), ("Territory".to_string(), Nd::I32(3))]));
         assert_eq!(shape_for(&[linked.clone()], &Map::new(), "Enemy_Moblin"), Some(vec![("Own".to_string(), Nd::I32(7))]));
         assert_eq!(shape_for(&[linked, donor], &Map::new(), "Enemy_Moblin"), Some(vec![("Own".to_string(), Nd::I32(1))]));
+    }
+
+    #[test]
+    fn a_swapped_enemy_drops_the_old_ones_rail_and_a_kept_one_keeps_it() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        for id in ["1a020e7a161974ed", "2f01a0e189c0f5d0"] {
+            let p: Pk = pick_of(id, "Enemy_Wolfos");
+            let a: Nd = vanilla(&mut rf, &p);
+            assert_eq!(a.get("Rails").and_then(|r| r.as_arr()).map(|r| r.len()), Some(1), "{id}");
+            let sh: Shapes = [p.from.as_str(), p.to.as_str()].iter().map(|k| (k.to_string(), (Vec::new(), false))).collect();
+            let (n, _): (Nd, Fate) = built(&a, &p, &sh, &Map::new(), None).unwrap();
+            assert!(n.get("Rails").is_none(), "{id}");
+            let same: Pk = Pk { to: p.from.clone(), ..p.clone() };
+            let (k, _): (Nd, Fate) = built(&a, &same, &sh, &Map::new(), None).unwrap();
+            assert_eq!(k.get("Rails"), a.get("Rails"), "{id}");
+        }
     }
 
     #[test]
