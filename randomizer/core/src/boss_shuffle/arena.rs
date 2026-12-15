@@ -854,4 +854,52 @@ mod tests {
         let back: Byml = Byml::parse(&y.write().unwrap()).unwrap();
         assert_eq!(back.root, y.root);
     }
+
+    #[test]
+    fn every_moved_boss_is_met_and_beaten_on_its_own_flags_whatever_else_the_scene_asks() {
+        use crate::boss_shuffle::Pairing;
+        use crate::staging::Out;
+        let Some(mut rf) = real() else {
+            return;
+        };
+        let work: PB = std::env::temp_dir().join(format!("ootrr-arena-stage-{}", std::process::id()));
+        std::fs::create_dir_all(&work).unwrap();
+        let mut late: Vec<Out> = Vec::new();
+        crate::boss_souls::door::stage(&mut rf, &mut late, &work).unwrap();
+        crate::story_skip::stage_late_file(&mut rf, &mut late, &work, crate::chest_slot::LIST, |raw| {
+            let mut y: Byml = Byml::parse(raw)?;
+            crate::start_defaults::apply(&mut y, &crate::boss_kills::edits())?;
+            y.write()
+        })
+        .unwrap();
+        let p: Pairing = Pairing { to: [1, 2, 0, 4, 5, 6, 7, 3] };
+        assert_eq!(moved(&p).len(), ARENAS.len());
+        crate::boss_shuffle::stage(&mut rf, &mut late, &work, &p, false).unwrap();
+        std::fs::remove_dir_all(&work).unwrap();
+        let mut bad: Vec<String> = Vec::new();
+        for a in &ARENAS {
+            let path: String = format!("Event/EventFlow/{}.bfevfl.zs", a.flow);
+            let old: Bf = Bf::parse(&rf.read_zs(&path).unwrap()).unwrap();
+            let z: Vec<u8> = late.iter().find(|o| o.path == path).unwrap().z.clone();
+            let new: Bf = Bf::parse(&rf.zs.decompress(&z).unwrap()).unwrap();
+            let f: &Flow = old.flows.iter().find(|f| f.name == a.flow).unwrap();
+            let g: &Flow = new.flows.iter().find(|f| f.name == a.flow).unwrap();
+            let mut seen: usize = 0;
+            for name in a.entries {
+                let main: u16 = f.entries.iter().find(|e| e.name == *name).unwrap().main;
+                for i in reach(f, main) {
+                    if who(f, i) != Some((STEPS, PROGRESS)) || text(f, i, "ChallengeName").as_deref() != Some(a.quest) {
+                        continue;
+                    }
+                    let want: String = flag(a.tag, state_of(a, &text(f, i, "StepName").unwrap()).unwrap());
+                    seen += 1;
+                    if who(g, i) != Some((DATA, SET_FLAG)) || text(g, i, "GameDataName").as_deref() != Some(want.as_str()) {
+                        bad.push(format!("{} {name} event {i} is {:?} {:?} and not a plain set of {want}", a.tag, who(g, i), text(g, i, "GameDataName")));
+                    }
+                }
+            }
+            assert!(seen >= 2, "{} {seen}", a.tag);
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
 }

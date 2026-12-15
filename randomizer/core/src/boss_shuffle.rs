@@ -638,13 +638,9 @@ pub fn patch_endings(b: &mut Bf) -> Res<()> {
 pub const BARINADE: usize = 2;
 pub const WATER_STONE: &str = "Get_StoneOfWater";
 const WATER_STONE_PATH: &str = "Work/Challenge/Get_StoneOfWater.game__challenge__Challenge.gyml";
-pub const BARINADE_MET: &str = "OOTRR_BarinadeMet";
-pub const BARINADE_DOWN: &str = "OOTRR_BarinadeDown";
 pub const BARINADE_DONE: &str = "OOTRR_BarinadeDone";
 pub const OCTO_DOWN: &str = "Get_StoneOfWater_BigOctoDefeat";
-pub const WATER_EXPS: [(&str, &str); 4] = [
-    ("Get_StoneOfWater_IsAfter_Step13_Exp", BARINADE_MET),
-    ("Get_StoneOfWater_IsAfter_Step13_01_Exp", BARINADE_DOWN),
+pub const WATER_EXPS: [(&str, &str); 2] = [
     ("Get_StoneOfWater_IsAfter_Step14_Exp", BARINADE_DONE),
     ("Get_StoneOfWater_IsCompleted_Exp", BARINADE_DONE),
 ];
@@ -685,18 +681,13 @@ fn guard_one(b: &mut Bf, flow: &str, step: &str, flag: &str) -> Res<()> {
     Ok(())
 }
 
-pub fn patch_barinade(b: &mut Bf) -> Res<()> {
-    guard_one(b, WATER_STONE, "Step13_01", BARINADE_MET)?;
-    guard_one(b, WATER_STONE, "Step14", BARINADE_DOWN)
-}
-
 pub fn patch_barinade_ending(b: &mut Bf) -> Res<()> {
     guard_one(b, crate::story_skip::ENDING_FLOW, "Complete", BARINADE_DONE)
 }
 
 pub fn add_barinade_flags(y: &mut Byml) -> Res<()> {
     use crate::bool_exp::{row_hash, tok, OP_BOOL, OP_OR};
-    crate::ap::saved::add_bools(y, &[BARINADE_MET.to_string(), BARINADE_DOWN.to_string(), BARINADE_DONE.to_string()])?;
+    crate::ap::saved::add_bools(y, &[BARINADE_DONE.to_string()])?;
     let exps: &mut Vec<Node> = y.root.get_mut("Data").and_then(|d| d.get_mut("BoolExp")).and_then(Node::as_arr_mut).ok_or(E::Format("boss shuffle: the flag list has no BoolExp table"))?;
     for (name, flag) in WATER_EXPS {
         let h: u64 = u64::from(crate::flags::hash_name(name));
@@ -814,7 +805,6 @@ pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, p: &Pa
     }
     let barinade: bool = p.from(BARINADE) != BARINADE;
     if barinade {
-        crate::story_skip::stage_late(rf, late, work, WATER_STONE, patch_barinade)?;
         crate::story_skip::stage_late(rf, late, work, crate::story_skip::ENDING_FLOW, patch_barinade_ending)?;
     }
     arena::stage(rf, late, work, p)?;
