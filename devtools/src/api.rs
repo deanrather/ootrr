@@ -853,11 +853,34 @@ impl Api {
         if !warp::plain_name(kind) {
             return Err(Fail::bad("that is not an actor kind name"));
         }
-        let at: Option<V3> = spawn_at(j)?;
+        let asked: Option<V3> = spawn_at(j)?;
+        let ground: bool = match j.get("ground") {
+            None | Some(Json::Null) => false,
+            Some(v) => v.as_bool().ok_or_else(|| Fail::bad("ground must be true or false"))?,
+        };
         let (row, here): (Row, String) = self.game_ctl(false)?;
+        let landed: Option<(V3, &'static str)> = match asked {
+            Some(p) if ground => Some(ground_spot(p, self.spawn_floors(&here, p).as_deref())),
+            _ => None,
+        };
+        let at: Option<V3> = landed.map(|l| l.0).or(asked);
         let id: u64 = self.warps.begin_spawn(&here, at.unwrap_or([0.0; 3]), kind).map_err(|m| no(&m))?;
         self.warps.start(id, warp::spawn_command("python", tools, &warp::target(&row), kind, at));
-        Ok(Json::obj().with("id", Json::Int(id as i64)).with("kind", kind.into()))
+        let mut out: Json = Json::obj().with("id", Json::Int(id as i64)).with("kind", kind.into());
+        if let Some((p, how)) = landed {
+            out = out.with("at", Json::Arr(p.iter().map(|v| Json::Num(*v)).collect())).with("ground", how.into());
+        }
+        Ok(out)
+    }
+
+    fn spawn_floors(&self, here: &str, p: V3) -> Option<Vec<f64>> {
+        let got: Hr<Option<Vec<f64>>> = self.with(|s| {
+            let Some(map) = ground_map(&s.lib.defs, here) else {
+                return Ok(None);
+            };
+            Ok(gs_map::floor_heights(&mut s.lib, &map, p[0], p[2]).ok())
+        });
+        got.ok().flatten()
     }
 
     fn names(&self) -> Res<Arc<Names>> {
@@ -1511,6 +1534,32 @@ impl Api {
             }
         };
         out.unwrap_or_else(|f| Answer { open: live && f.status != 403, ..Answer::fail(&f) })
+    }
+}
+
+const SPAWN_UP: f64 = 6.0;
+const SPAWN_DOWN: f64 = 30.0;
+const SPAWN_LIFT: f64 = 0.5;
+const SPAWN_LIFT_BLIND: f64 = 1.5;
+
+fn ground_map(defs: &[crate::maps::Def], here: &str) -> Option<String> {
+    if defs.iter().any(|d| d.base == here) {
+        return Some(here.to_string());
+    }
+    let fam: &str = warp::family(here);
+    defs.iter().filter(|d| warp::family(&d.base) == fam).min_by_key(|d| (d.variant, d.base.len())).map(|d| d.base.clone())
+}
+
+fn ground_spot(p: V3, floors: Option<&[f64]>) -> (V3, &'static str) {
+    let near: Option<f64> = floors
+        .unwrap_or(&[])
+        .iter()
+        .copied()
+        .filter(|y| y.is_finite() && *y <= p[1] + SPAWN_UP && *y >= p[1] - SPAWN_DOWN)
+        .min_by(|a, b| (a - p[1]).abs().total_cmp(&(b - p[1]).abs()));
+    match near {
+        Some(y) => ([p[0], y + SPAWN_LIFT, p[2]], "floor"),
+        None => ([p[0], p[1] + SPAWN_LIFT_BLIND, p[2]], "link"),
     }
 }
 
@@ -2428,6 +2477,46 @@ mod tests {
         assert!(chk_j.get("all_regions").and_then(Json::as_arr).is_some_and(|v| v.len() > 300));
 
         let _ = std::fs::remove_dir_all(&mk);
+    }
+
+    #[test]
+    fn enemy_sizes_spawn_lands_on_the_floor_nearest_links_height_or_above_link_when_none() {
+        let p: V3 = [3.0, 10.0, -4.0];
+        assert_eq!(ground_spot(p, Some(&[12.0])), ([3.0, 12.5, -4.0], "floor"));
+        assert_eq!(ground_spot(p, Some(&[7.0])), ([3.0, 7.5, -4.0], "floor"));
+        assert_eq!(ground_spot(p, Some(&[-5.0, 9.25, 14.5])), ([3.0, 9.75, -4.0], "floor"));
+        assert_eq!(ground_spot(p, Some(&[10.0, 15.0])), ([3.0, 10.5, -4.0], "floor"));
+        assert_eq!(ground_spot(p, Some(&[16.5, -21.0, f64::NAN])), ([3.0, 11.5, -4.0], "link"));
+        assert_eq!(ground_spot(p, Some(&[16.0])), ([3.0, 16.5, -4.0], "floor"));
+        assert_eq!(ground_spot(p, Some(&[-20.0])), ([3.0, -19.5, -4.0], "floor"));
+        assert_eq!(ground_spot(p, Some(&[])), ([3.0, 11.5, -4.0], "link"));
+        assert_eq!(ground_spot(p, None), ([3.0, 11.5, -4.0], "link"));
+    }
+
+    #[test]
+    fn enemy_sizes_spawn_finds_the_games_map_by_name_then_by_family() {
+        let def = |base: &str, variant: bool| crate::maps::Def { base: base.to_string(), area: base.to_string(), body: base.to_string(), tiles: std::collections::BTreeSet::new(), variant };
+        let defs: Vec<crate::maps::Def> = vec![def("KokiriForest_Child", false), def("KokiriForest_Adult", false), def("HyruleField", false), def("HyruleField_Night", true)];
+        assert_eq!(ground_map(&defs, "KokiriForest_Adult").as_deref(), Some("KokiriForest_Adult"));
+        assert_eq!(ground_map(&defs, "HyruleField").as_deref(), Some("HyruleField"));
+        assert_eq!(ground_map(&defs, "HyruleField_Child").as_deref(), Some("HyruleField"));
+        assert_eq!(ground_map(&defs, "KokiriForest").as_deref(), Some("KokiriForest_Child"));
+        assert_eq!(ground_map(&defs, "FireTemple"), None);
+        assert_eq!(ground_map(&[], "HyruleField"), None);
+    }
+
+    #[test]
+    fn enemy_sizes_spawn_refuses_a_ground_flag_that_is_not_true_or_false() {
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        let d: PB = tools_dir("spawn-ground");
+        let ctl: PB = crate::warp::ls4ctl_of(&d);
+        std::fs::create_dir_all(ctl.parent().unwrap()).unwrap();
+        std::fs::write(&ctl, "x").unwrap();
+        let a: Api = Api::new(true, true).with_longshot_mod(Some(d.clone()));
+        let bad: Answer = a.answer(&rq("POST", "/api/game/spawn", &[("content-type", "application/json"), own], r#"{"kind":"Enemy_Stalfos","at":[1,2,3],"ground":"yes"}"#));
+        assert_eq!(bad.status, 400);
+        assert!(String::from_utf8(bad.body).unwrap().contains("ground must be true or false"));
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
