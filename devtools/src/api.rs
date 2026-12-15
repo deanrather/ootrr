@@ -307,6 +307,21 @@ impl Api {
         self.enemy_repo_root().map(|r| r.join("data"))
     }
 
+    fn goal_tables(&self) -> crate::goals::Tables {
+        if self.current_data_dir().is_none()
+            && let Some(mk) = self.longshot_mod.as_deref()
+            && let Some(r) = crate::goals::named_ref(mk)
+        {
+            return crate::goals::at_ref(mk, &r);
+        }
+        self.tables_data_dir().map(|d| crate::goals::Tables::folder(&d)).unwrap_or_default()
+    }
+
+    fn not_goal(&self) -> std::collections::BTreeSet<String> {
+        let dirs: [Option<PB>; 2] = [self.goal_rules_dir(), self.tables_data_dir()];
+        dirs.iter().flatten().map(|d| crate::tables::not_goal(d)).find(|s| !s.is_empty()).unwrap_or_default()
+    }
+
     fn goal_rules_dir(&self) -> Option<PB> {
         self.longshot_mod.as_ref().map(|m| m.join("data"))
     }
@@ -1108,9 +1123,10 @@ impl Api {
                 Answer::json(&res.ok_or_else(|| Fail::new(404, "no flag matches that name or hash"))?)
             }
             "/api/tables/summary" => {
-                let data_d: Option<PB> = self.tables_data_dir();
-                let goal_d: Option<PB> = self.goal_rules_dir();
-                Answer::json(&self.with(|s| crate::tables::summary_with_goal(&mut s.lib, data_d.as_deref(), goal_d.as_deref()))?)
+                let from: crate::goals::Tables = self.goal_tables();
+                let not_goal: std::collections::BTreeSet<String> = self.not_goal();
+                let editors: Json = self.enemy_repo_root().map_or(Json::Null, |r| gs::shown(&r.join("data")).as_str().into());
+                Answer::json(&self.with(|s| crate::tables::summary(&mut s.lib, &from, &not_goal))?.with("editors", editors))
             }
             "/api/enemies/placements" => {
                 let rk: PB = self.require_enemy_repo_root()?;
@@ -3205,12 +3221,18 @@ mod tests {
         let api_default: Api = Api::new(false, false).with_longshot_mod(Some(mk.clone()));
         assert_eq!(api_default.tables_data_dir(), Some(default_repo.join("data")));
         assert_eq!(api_default.difficulty_dir(), Some((default_repo.join("data"), false, "repo")));
+        assert_eq!(api_default.goal_tables().source, gs::shown(&default_repo.join("data")));
+        std::fs::write(mk.join("data").join("enemy-tables-source.json"), r#"{"worktree": "repos/ootrr", "goals": "no/such"}"#).unwrap();
+        assert_eq!(api_default.goal_tables().source, "no/such");
+        assert!(api_default.goal_tables().placements.is_none());
+        assert_eq!(api_default.enemy_repo_root(), Some(default_repo.clone()));
 
         let api_override: Api = Api::new(false, false)
             .with_longshot_mod(Some(mk.clone()))
             .with_data_dir(Some(wt_repo.clone()));
         assert_eq!(api_override.tables_data_dir(), Some(wt_repo.join("data")));
         assert_eq!(api_override.enemy_repo_root(), Some(wt_repo.clone()));
+        assert_eq!(api_override.goal_tables().source, gs::shown(&wt_repo.join("data")));
         assert_eq!(api_override.difficulty_dir(), Some((wt_repo.join("data"), false, "data_dir")));
 
         let _ = std::fs::remove_dir_all(&base);

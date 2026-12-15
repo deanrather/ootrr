@@ -21,18 +21,21 @@
     helpOpen: false
   };
   const byId = id => document.getElementById(id);
+  const TABLES_FROM = " at the git ref named by \"goals\" in <longshot_mod>/data/enemy-tables-source.json (a Data path you set wins), ";
   const HELP_SOURCES = {
     kinds: {
       reads: [
         { code: "RomFS" }, " (active ", { code: "--mod" }, "), ",
-        { code: "<longshot_mod>/data/{enemy_kinds,enemy_placements,goal-rules}.json" }
+        { code: "{enemy_kinds,enemy_placements}.json" }, TABLES_FROM, { code: "<longshot_mod>/data/goal-rules.json" },
+        " · API: ", { code: "GET /api/tables/summary" }, " (", { code: "kinds_goal" }, ") · CLI: ",
+        { code: "python -I modkit/tools/data/goal_status.py summary" }
       ],
       writes: ["Read-only (edit ranks in Enemy Rando Difficulty)"]
     },
     placements: {
       reads: [
         { code: "RomFS" }, " (active ", { code: "--mod" }, "), ",
-        { code: "<longshot_mod>/data/{enemy_placements,goal-rules}.json" }, " · API: ",
+        { code: "enemy_placements.json" }, TABLES_FROM, { code: "<longshot_mod>/data/goal-rules.json" }, " · API: ",
         { code: "GET /api/tables/summary" }, " (", { code: "placements_goal" }, ") · CLI: ",
         { code: "python -I modkit/tools/data/check_enemy_data.py --goals" }
       ],
@@ -40,8 +43,9 @@
     },
     gates: {
       reads: [
-        { code: "<longshot_mod>/data/{gates,enemy_placements}.json" }, ", ",
-        { code: "RomFS" }, " (AiGroups)"
+        { code: "{gates,enemy_placements}.json" }, TABLES_FROM, { code: "RomFS" }, " (AiGroups) · API: ",
+        { code: "GET /api/tables/summary" }, " (", { code: "gates_goal" }, ") · CLI: ",
+        { code: "python -I modkit/tools/data/goal_status.py summary" }
       ],
       writes: ["Read-only (edit barriers & guards in Map -> Enemies)"]
     },
@@ -236,64 +240,66 @@
     return mk("span", { className: "dt-pill dim", textContent: st || "auto_captured" });
   }
 
-  function placementGoalStats(base) {
-    const pg = D.data && D.data.placements_goal;
-    if (pg && typeof pg.goal_total === "number") return pg;
-    const inGoal = (base || []).filter(r => r.in_goal);
-    const goalTotal = inGoal.length;
-    const canSwap = inGoal.filter(r => r.can_be_swapped || r.room_logic_status === "ok" || r.status === "swapped").length;
-    const rlOk = inGoal.filter(r => r.room_logic_status === "ok" || r.can_be_swapped).length;
-    const rlUntested = inGoal.filter(r => r.room_logic_status === "untested").length;
-    const rlBlocked = inGoal.filter(r => r.room_logic_status === "blocked").length;
-    const sgVerified = inGoal.filter(r => r.spot_geometry_status === "verified").length;
-    const sgAuto = inGoal.filter(r => !r.spot_geometry_status || r.spot_geometry_status === "auto_captured").length;
-    const sgFix = inGoal.filter(r => r.spot_geometry_status === "needs_fix").length;
-    const both = inGoal.filter(r => (r.room_logic_status === "ok" || r.can_be_swapped) && r.spot_geometry_status === "verified").length;
-    const pct = goalTotal > 0 ? Math.round((canSwap * 1000) / goalTotal) / 10 : 0;
-    return {
-      goal_total: goalTotal,
-      can_be_swapped: canSwap,
-      remaining: goalTotal - canSwap,
-      pct,
-      room_logic: { ok: rlOk, untested: rlUntested, blocked: rlBlocked },
-      spot_geometry: { verified: sgVerified, auto_captured: sgAuto, needs_fix: sgFix },
-      both_ok_and_verified: both
-    };
+  const GOALS = {
+    placements: {
+      title: "Swappable Placements Goal", key: "placements_goal", cli: "check_enemy_data.py --goals",
+      stats: (g, total) => [
+        "Room Logic: " + g.room_logic.ok + "/" + total + " (untested " + g.room_logic.untested + ", blocked " + g.room_logic.blocked + ")",
+        "Spot Geometry: " + g.spot_geometry.verified + "/" + total + " (auto " + g.spot_geometry.auto_captured + ", needs_fix " + g.spot_geometry.needs_fix + ")",
+        "Both: " + g.both_ok_and_verified + "/" + total
+      ]
+    },
+    kinds: { title: "Placeable Kinds Goal", key: "kinds_goal", cli: "goal_status.py kinds --todo", stats: todoStats },
+    gates: { title: "Swappable Gates Goal", key: "gates_goal", cli: "goal_status.py gates --todo", stats: todoStats }
+  };
+
+  function todoStats(g) {
+    return ["To do: " + g.remaining + " (needs fixing " + g.needs_fixing + ", untested " + g.untested + ")"];
   }
 
-  function renderGoalProgress(base) {
+  function goalSourceText() {
+    const from = (D.data.sources || {}).tables || "";
+    const editors = D.data.editors || "";
+    const parts = [];
+    if (from) parts.push("From " + from);
+    if (editors && editors !== from) parts.push("Map editors read and save " + editors);
+    return parts.join(" · ");
+  }
+
+  function renderGoalProgress() {
     const box = byId("dt-goal-progress");
     if (!box) return;
-    if (D.sub !== "placements") {
+    const spec = GOALS[D.sub];
+    const g = spec && D.data && D.data[spec.key];
+    if (!g) {
       box.hidden = true;
       if (box.style) box.style.display = "none";
       box.replaceChildren();
       return;
     }
-    const g = placementGoalStats(base);
-    const total = Number(g.goal_total || 0);
-    const done = Number(g.can_be_swapped || 0);
-    const pct = total > 0 ? Number(g.pct !== undefined ? g.pct : Math.round((done * 1000) / total) / 10) : 0;
-    const pctStr = pct.toFixed(1) + "%";
-    const rl = g.room_logic || { ok: 0, untested: 0, blocked: 0 };
-    const sg = g.spot_geometry || { verified: 0, auto_captured: 0, needs_fix: 0 };
-    const both = Number(g.both_ok_and_verified || 0);
-    const fill = mk("div", { className: "dt-gp-fill" });
-    if (fill.style) fill.style.width = Math.max(0, Math.min(100, pct)) + "%";
+    const counted = typeof g.goal_total === "number";
+    const head = [];
+    if (counted) {
+      const pct = Number(g.pct || 0);
+      const fill = mk("div", { className: "dt-gp-fill" });
+      if (fill.style) fill.style.width = Math.max(0, Math.min(100, pct)) + "%";
+      head.push(
+        mk("span", { className: "dt-gp-title", textContent: spec.title + ": " + g.done + " / " + g.goal_total + " (" + pct.toFixed(1) + "%)" }),
+        mk("div", { className: "dt-gp-track" }, fill),
+        mk("div", { className: "dt-gp-meta" }, ...spec.stats(g, g.goal_total).map(s => mk("span", { className: "dt-gp-stat", textContent: s })))
+      );
+    } else {
+      head.push(mk("span", { className: "dt-gp-title", textContent: spec.title + ": " + (g.no_data || "no goal data") }));
+    }
     box.hidden = false;
     if (box.style) box.style.display = "flex";
     box.replaceChildren(
-      mk("span", { className: "dt-gp-title", textContent: "Swappable Placements Goal: " + done + " / " + total + " (" + pctStr + ")" }),
-      mk("div", { className: "dt-gp-track" }, fill),
-      mk("div", { className: "dt-gp-meta" },
-        mk("span", { className: "dt-gp-stat", textContent: "Room Logic: " + rl.ok + "/" + total + " (untested " + rl.untested + ", blocked " + rl.blocked + ")" }),
-        mk("span", { className: "dt-gp-stat", textContent: "Spot Geometry: " + sg.verified + "/" + total + " (auto " + sg.auto_captured + ", needs_fix " + sg.needs_fix + ")" }),
-        mk("span", { className: "dt-gp-stat", textContent: "Both: " + both + "/" + total })
-      ),
+      ...head,
       mk("span", { className: "dt-gp-cli" },
-        "CLI: ", mk("code", { textContent: "check_enemy_data.py --goals" }),
+        "CLI: ", mk("code", { textContent: spec.cli }),
         " · API: ", mk("code", { textContent: "/api/tables/summary" })
-      )
+      ),
+      mk("div", { className: "dt-gp-src", textContent: goalSourceText() })
     );
   }
 
@@ -589,7 +595,7 @@
     }
     if (!D.data) return;
     const spec = tableSpec();
-    renderGoalProgress(spec.base);
+    renderGoalProgress();
     renderGoalStrip(spec.base);
     let rows = spec.rows.slice();
     if (D.sort) {

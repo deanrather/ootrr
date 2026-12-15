@@ -877,9 +877,13 @@ test("saveBtn title adapts to data_source (data_dir vs modkit)", async () => {
 
 test("Placements sub-tab renders canonical Swappable Placements Goal progress bar, defaults to In Goal, and filters all chips", async () => {
   const summary = {
-    sources: { romfs: true, mod: null, modkit: true },
+    sources: { romfs: true, mod: null, modkit: true, tables: "origin/nightly 361d4126, 2026-12-15" },
+    editors: "C:/x/repos/ootrr/data",
+    kinds_goal: { goal_total: 88, done: 77, remaining: 11, pct: 87.5, needs_fixing: 7, untested: 4, out_of_goal: 271 },
+    gates_goal: { no_data: "no goal data in origin/nightly 361d4126, 2026-12-15" },
     placements_goal: {
       goal_total: 4,
+      done: 2,
       can_be_swapped: 2,
       remaining: 2,
       pct: 50.0,
@@ -916,6 +920,7 @@ test("Placements sub-tab renders canonical Swappable Placements Goal progress ba
   assert.match(gpText, /Spot Geometry: 1\/4 \(auto 2, needs_fix 1\)/);
   assert.match(gpText, /Both: 1\/4/);
   assert.match(gpText, /check_enemy_data\.py --goals/);
+  assert.match(gpText, /From origin\/nightly 361d4126, 2026-12-15 · Map editors read and save C:\/x\/repos\/ootrr\/data/);
 
   const rowCount = () => dataDom.table.querySelectorAll("tbody tr").length;
   assert.equal(rowCount(), 4);
@@ -962,4 +967,14 @@ test("Placements sub-tab renders canonical Swappable Placements Goal progress ba
   dataDom.helpBtn.click();
   assert.match(textOf(dataDom.helpPop), /placements_goal/);
   assert.match(textOf(dataDom.helpPop), /check_enemy_data\.py --goals/);
+
+  await win.DataStudio.open("kinds");
+  assert.equal(dataDom.goalProgress.hidden, false);
+  assert.match(textOf(dataDom.goalProgress), /Placeable Kinds Goal: 77 \/ 88 \(87\.5%\)/);
+  assert.match(textOf(dataDom.goalProgress), /To do: 11 \(needs fixing 7, untested 4\)/);
+  assert.match(textOf(dataDom.goalProgress), /From origin\/nightly 361d4126/);
+
+  await win.DataStudio.open("gates");
+  assert.match(textOf(dataDom.goalProgress), /Swappable Gates Goal: no goal data in origin\/nightly 361d4126, 2026-12-15/);
+  assert.doesNotMatch(textOf(dataDom.goalProgress), /\d+ \/ \d+|%/);
 });
