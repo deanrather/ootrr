@@ -40,15 +40,6 @@ const SLOT_UV_U1: f32 = 2.0 / 3.0;
 
 const SLOT_PANES: [&str; 2] = ["P_HUDBg_00", "P_ShortcutBg_01"];
 
-const BUIL_U32_EDITS: [(usize, u32, u32); 6] = [
-    (0xf40, 5, 6),
-    (0xf44, 6, 1),
-    (0x69a0, 0x3f80_0000, 0x3cb6_9f8e),
-    (0x69a4, 0x3f7c_ed91, 0x3ca8_9b44),
-    (0x69a8, 0x3f46_a7f0, 0x3ca6_29ed),
-    (0x69ac, 0x3f80_0000, 0x3f80_0000),
-];
-
 #[derive(Clone, Copy)]
 struct Nums<'a> {
     template: &'a str,
@@ -187,23 +178,11 @@ fn read_u64(b: &[u8], off: usize) -> Res<u64> {
     Ok(u64::from_le_bytes([s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]]))
 }
 
-fn patch_u32s(out: &mut [u8], edits: &[(usize, u32, u32)]) -> Res<()> {
-    for &(off, expected, next) in edits {
-        let got: u32 = read_u32(out, off)?;
-        if got != expected {
-            return Err(E::Msg(format!("flair hud: unexpected u32 at {off:#x}: {got:#x} (expected {expected:#x})")));
-        }
-        out[off..off + 4].copy_from_slice(&next.to_le_bytes());
-    }
-    Ok(())
-}
-
 pub fn patch_buil(raw: &[u8]) -> Res<Vec<u8>> {
     let mut out: Vec<u8> = raw.to_vec();
     for pane in SLOT_PANES {
         buil::set_picture_uv_u1(&mut out, pane, 1.0, SLOT_UV_U1)?;
     }
-    patch_u32s(&mut out, &BUIL_U32_EDITS)?;
     Ok(out)
 }
 
@@ -624,7 +603,7 @@ mod tests {
 
     const END_TEX_NAME: &str = "StaffRollEndFade_00";
     const COLOR_TABLE: usize = 0x6940;
-    const SHORTCUT_COLORS: usize = 0xcd8;
+    const SLOT_COLORS: [(usize, [u32; 2]); 2] = [(0xf40, [5, 6]), (0xcd8, [2, 3])];
     const BC4_UNORM: u32 = 0x1d01;
 
     fn slot_tex_w(w: usize) -> usize {
@@ -808,18 +787,16 @@ mod tests {
 
         for (b, a) in copies(&before, BUIL_NAME).into_iter().zip(copies(&after, BUIL_NAME)) {
             assert_eq!(a.len(), b.len());
-            for (off, _, next) in BUIL_U32_EDITS {
-                assert_eq!(read_u32(a, off).unwrap(), next);
-            }
             for pane in SLOT_PANES {
                 let (bv, av): (PictureView, PictureView) = (buil::picture_view(b, pane).unwrap(), buil::picture_view(a, pane).unwrap());
                 assert_eq!((bv.tex.as_str(), av.tex.as_str()), (TEX_NAME, TEX_NAME), "{pane}");
                 assert_eq!((bv.uv_scale, av.uv_scale), ((1.0, 1.0), (SLOT_UV_U1, 1.0)), "{pane}");
                 assert_eq!(av.uv_offset, (0.0, 0.0), "{pane}");
             }
-            assert_eq!([read_u32(a, SHORTCUT_COLORS).unwrap(), read_u32(a, SHORTCUT_COLORS + 4).unwrap()], [2, 3]);
-            assert_eq!(a[COLOR_TABLE..COLOR_TABLE + 6 * 16], b[COLOR_TABLE..COLOR_TABLE + 6 * 16]);
-            assert_eq!(a[COLOR_TABLE + 7 * 16..], b[COLOR_TABLE + 7 * 16..]);
+            for (off, want) in SLOT_COLORS {
+                assert_eq!([read_u32(a, off).unwrap(), read_u32(a, off + 4).unwrap()], want);
+            }
+            assert_eq!(a[COLOR_TABLE..], b[COLOR_TABLE..]);
             assert!(patch_buil(a).is_err());
         }
         for (b, a) in copies(&before, PLAYER_STATUS_BUIL).into_iter().zip(copies(&after, PLAYER_STATUS_BUIL)) {
