@@ -293,7 +293,9 @@ function swEvalKnots(knots, val) {
   return { entropy: 0, heat: 0 };
 }
 
-function swEvalEntry(entry, val) {
+const SW_TOP = 200;
+
+function swEvalEntry(entry, val, def) {
   if (!entry || val === undefined || val === null) return { entropy: 0, heat: 0 };
   if (typeof val === "boolean") {
     const k = val ? "true" : "false";
@@ -309,9 +311,10 @@ function swEvalEntry(entry, val) {
   }
   if (Array.isArray(val)) {
     if (!entry.per_item) return { entropy: 0, heat: 0 };
+    const n = entry.unticked ? (Array.isArray(def) ? def : []).filter(x => !val.includes(x)).length : val.length;
     return {
-      entropy: swInt(swInt(entry.per_item.entropy) * val.length),
-      heat: swInt(swInt(entry.per_item.heat) * val.length)
+      entropy: swInt(swInt(entry.per_item.entropy) * n),
+      heat: swInt(swInt(entry.per_item.heat) * n)
     };
   }
   return { entropy: 0, heat: 0 };
@@ -338,13 +341,15 @@ function swEvalPreset(weightsSettings, presetMap, weightsTableMeta) {
   const table = weightsSettings || {};
   const values = presetMap || {};
   const known = swKnownIdSet(weightsTableMeta);
+  const catalog = Array.isArray(weightsTableMeta) ? weightsTableMeta : (weightsTableMeta && weightsTableMeta.catalog) || [];
+  const defaults = new Map(catalog.map(item => [item && item.id, item && item.default]));
   let rawEntropy = 0;
   let rawHeat = 0;
   for (const [id, val] of Object.entries(values)) {
     if (known && !known.has(id)) continue;
     const entry = table[id];
     if (!entry) continue;
-    const d = swEvalEntry(entry, val);
+    const d = swEvalEntry(entry, val, defaults.get(id));
     rawHeat += d.heat;
     if (d.entropy !== 0) {
       const cat = Object.prototype.hasOwnProperty.call(categories, entry.category) ? entry.category : "pool";
@@ -353,8 +358,8 @@ function swEvalPreset(weightsSettings, presetMap, weightsTableMeta) {
     }
   }
   return {
-    entropy: swClamp(rawEntropy, 0, 100),
-    heat: swClamp(rawHeat, 0, 100),
+    entropy: swClamp(rawEntropy, 0, SW_TOP),
+    heat: swClamp(rawHeat, 0, SW_TOP),
     entropyRaw: swInt(rawEntropy),
     heatRaw: swInt(rawHeat),
     categories
@@ -715,6 +720,7 @@ function swNormalizeEntryForCompare(entry) {
       };
     }
   }
+  if (entry.unticked) out.unticked = true;
   return out;
 }
 
@@ -853,8 +859,8 @@ function swRefreshScoreboard() {
   const def = summary.default;
   const max = summary.max;
   const defOk = def.entropy === 0 && def.heat === 0 && def.entropyRaw === 0 && def.heatRaw === 0;
-  const maxExact = max.entropy === 100 && max.heat === 100 && max.entropyRaw === 100 && max.heatRaw === 100;
-  const maxClampedOnly = max.entropy === 100 && max.heat === 100 && !maxExact;
+  const maxExact = max.entropy === SW_TOP && max.heat === SW_TOP && max.entropyRaw === SW_TOP && max.heatRaw === SW_TOP;
+  const maxClampedOnly = max.entropy === SW_TOP && max.heat === SW_TOP && !maxExact;
 
   const defRawNote = (def.entropyRaw !== def.entropy || def.heatRaw !== def.heat)
     ? ` (raw ${def.entropyRaw}/${def.heatRaw})`
@@ -1421,6 +1427,7 @@ function swBuildEditor(setting, refs) {
     });
 
     const noteParts = [`Default count: ${setting.default_count !== undefined ? setting.default_count : 0}`];
+    if (entry.unticked) noteParts.push("Counts each item the player un-ticks");
     if (setting.max_items !== undefined) noteParts.push(`Max items: ${setting.max_items}`);
     const kids = [
       swEl("div", { className: "sw-peritem-row" },
@@ -1624,15 +1631,12 @@ function swRenderDrawer() {
     id: "sw-drawer-cat",
     className: "sw-cat-select",
     value: curCat,
+    disabled: true,
+    title: "Set by the setting's group",
     "aria-label": "Score category for " + setting.label,
     "data-setting": setting.id
   }, ...catOpts);
   catSelect.value = curCat;
-  catSelect.addEventListener("change", () => {
-    const w = swEnsureWorkingEntry(setting);
-    w.category = catSelect.value || "none";
-    swUpdateCardInPlace(setting.id, null, null, false);
-  });
 
   const tipBtn = swEl("button", {
     type: "button",
@@ -1690,7 +1694,7 @@ function swRenderDrawer() {
   const editBox = swEl("section", { className: "sw-edit-box" },
     swEl("div", { className: "sw-sec-head" },
       swEl("h4", { textContent: "Editable (JSON)" }),
-      swEl("code", { className: "sw-card-id", textContent: "setting_heat_entropy.json" })
+      swEl("code", { className: "sw-card-id", textContent: "setting_scores.json" })
     ),
     swEl("div", { className: "sw-edit-cat" },
       swEl("label", { htmlFor: "sw-drawer-cat", textContent: "Category" }),
@@ -1876,7 +1880,7 @@ function swRenderBanner() {
   }
   const msg = SW.loadError || (SW.weightsPath
     ? `${SW.weightsPath} not found; switch Data Folder in Settings or save to create it.`
-    : "setting_heat_entropy.json not found; switch Data Folder in Settings or save to create it.");
+    : "setting_scores.json not found; switch Data Folder in Settings or save to create it.");
   const openBtn = swEl("button", {
     type: "button",
     id: "sw-open-settings-btn",
@@ -1960,7 +1964,7 @@ function swEnsureShell() {
     id: "sw-src-btn",
     className: "sw-src-btn",
     textContent: "?",
-    title: "Sources — Reads from: Rust ootrr_core::settings, setting_heat_entropy.json; Writes to: setting_heat_entropy.json",
+    title: "Sources — Reads from: Rust ootrr_core::settings, setting_scores.json; Writes to: setting_scores.json",
     onclick: e => {
       if (e && typeof e.stopPropagation === "function") e.stopPropagation();
       swSetSrcOpen(!SW.srcOpen);
@@ -1974,11 +1978,11 @@ function swEnsureShell() {
         "Rust ",
         swEl("code", { textContent: "ootrr_core::settings" }),
         ", ",
-        swEl("code", { textContent: "setting_heat_entropy.json" })
+        swEl("code", { textContent: "setting_scores.json" })
       ),
       swEl("li", null,
         swEl("b", { textContent: "Writes to: " }),
-        swEl("code", { textContent: "setting_heat_entropy.json" })
+        swEl("code", { textContent: "setting_scores.json" })
       )
     )
   );
@@ -2281,6 +2285,7 @@ function swBuildSaveSettings() {
         };
       }
     }
+    if (entry.unticked) item.unticked = true;
     out[id] = item;
   }
   return out;

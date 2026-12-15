@@ -2792,7 +2792,7 @@ mod tests {
         }
         assert!(!weights_file.exists());
 
-        let seeded: &str = "{\n  \"version\": 1,\n  \"settings\": {\n    \"no_heart_drops\": {\n      \"category\": \"heat\",\n      \"options\": {\n        \"false\": {\n          \"entropy\": 0,\n          \"heat\": 0\n        },\n        \"true\": {\n          \"entropy\": 0,\n          \"heat\": 3\n        }\n      }\n    }\n  }\n}\n";
+        let seeded: &str = "{\n  \"no_heart_drops\": {\"true\": {\"difficulty\": 3}}\n}\n";
         std::fs::write(&weights_file, seeded).unwrap();
         let found_res: Answer = api.answer(&rq("GET", "/api/score-weights", &[], ""));
         assert_eq!(found_res.status, 200);
@@ -2831,11 +2831,9 @@ mod tests {
         let disk_j: Json = ootrr_core::json::parse(&disk_text).unwrap();
         assert_eq!(
             disk_j
-                .get("settings")
-                .and_then(|s| s.get("no_heart_drops"))
-                .and_then(|e| e.get("options"))
+                .get("no_heart_drops")
                 .and_then(|o| o.get("true"))
-                .and_then(|d| d.get("heat")),
+                .and_then(|d| d.get("difficulty")),
             Some(&Json::Int(7))
         );
 

@@ -8,13 +8,14 @@ use std::sync::MutexGuard as MG;
 use ootrr_core::json::{self, Json, Limits as JL};
 use ootrr_core::settings::{Kind, Schema, Setting, Settings, Value, menu::menu_json, schema};
 use ootrr_core::settings::model::{Cond as SC, Dep as SD};
+use ootrr_core::settings::scores::TOP;
 use ootrr_web::error::{Fail, Hr};
 
 use crate::gs;
 
 const BIG: JL = JL { depth: 64, bytes: 1 << 30 };
 pub const WEIGHTS_ENV: &str = "OOTRR_SCORE_WEIGHTS";
-pub const WEIGHTS_FILE: &str = "setting_heat_entropy.json";
+pub const WEIGHTS_FILE: &str = "setting_scores.json";
 const WEIGHTS_VERSION: i64 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -124,13 +125,15 @@ pub struct Entry {
     options: Vec<(String, Delta)>,
     knots: Vec<Knot>,
     per_item: Option<Delta>,
+    unticked: bool,
     has_options: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct WeightsTable {
     version: i64,
     settings: BM<String, Entry>,
+    kept: BM<String, Json>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -153,105 +156,6 @@ struct MenuLoc {
     hidden: bool,
     has_view: bool,
 }
-
-#[derive(Clone, Copy)]
-enum PresetVal {
-    Bool(bool),
-    Str(&'static str),
-    Int(i64),
-}
-
-impl PresetVal {
-    fn to_value(self) -> Value {
-        match self {
-            PresetVal::Bool(b) => Value::Bool(b),
-            PresetVal::Str(s) => Value::s(s),
-            PresetVal::Int(n) => Value::Int(n),
-        }
-    }
-}
-
-const MAX_HEAT_PAIRS: [(&str, PresetVal); 32] = [
-    ("enemy_health", PresetVal::Int(500)),
-    ("enemy_damage", PresetVal::Int(500)),
-    ("enemy_speed", PresetVal::Int(200)),
-    ("more_enemies", PresetVal::Int(1000)),
-    ("damage_taken", PresetVal::Str("one_hit")),
-    ("enemy_randomizer", PresetVal::Str("nightmare")),
-    ("enemy_sizes", PresetVal::Str("wild")),
-    ("enemy_sizes_health", PresetVal::Bool(true)),
-    ("shorter_timers", PresetVal::Str("half")),
-    ("shuffle_ice_traps", PresetVal::Bool(true)),
-    ("ice_trap_count", PresetVal::Int(10)),
-    ("no_heart_drops", PresetVal::Bool(true)),
-    ("no_gossip_fairies", PresetVal::Bool(true)),
-    ("no_ammo_drops", PresetVal::Bool(true)),
-    ("lose_heart_on_death", PresetVal::Bool(true)),
-    ("no_bottles_in_combat", PresetVal::Bool(true)),
-    ("enemy_regen", PresetVal::Bool(true)),
-    ("boss_minibosses", PresetVal::Bool(true)),
-    ("boss_minions", PresetVal::Bool(true)),
-    ("no_dupe_items", PresetVal::Bool(true)),
-    ("enemies_respawn_sooner", PresetVal::Bool(true)),
-    ("no_z_targeting", PresetVal::Bool(true)),
-    ("fairy_helps_enemies", PresetVal::Bool(true)),
-    ("enemy_backup", PresetVal::Bool(true)),
-    ("enemy_gates", PresetVal::Bool(true)),
-    ("cucco_revenge", PresetVal::Bool(true)),
-    ("unbreakable_bowling_grass", PresetVal::Bool(true)),
-    ("fireball_storms", PresetVal::Bool(true)),
-    ("volvagia_roams", PresetVal::Bool(true)),
-    ("mega_like_likes", PresetVal::Bool(true)),
-    ("random_fuses", PresetVal::Bool(true)),
-    ("harder_talon_cuccos", PresetVal::Bool(true)),
-];
-
-const MAX_ENTROPY_PAIRS: [(&str, PresetVal); 44] = [
-    ("navi_return", PresetVal::Str("everywhere")),
-    ("open_forest", PresetVal::Str("open")),
-    ("random_start_location", PresetVal::Bool(true)),
-    ("logic_rules", PresetVal::Str("no_logic")),
-    ("shuffle_entrances", PresetVal::Str("dungeons")),
-    ("boss_shuffle", PresetVal::Str("full")),
-    ("grotto_shuffle", PresetVal::Bool(true)),
-    ("starting_age", PresetVal::Str("random")),
-    ("shuffle_pots", PresetVal::Str("all")),
-    ("shuffle_skulltulas", PresetVal::Str("all")),
-    ("shuffle_rocks", PresetVal::Str("all")),
-    ("shuffle_shops", PresetVal::Str("deals_8")),
-    ("shopsanity_prices", PresetVal::Str("giant")),
-    ("shuffle_freestanding_items", PresetVal::Str("all")),
-    ("shuffle_grass", PresetVal::Str("all")),
-    ("shuffle_silver_rupees", PresetVal::Bool(true)),
-    ("shuffle_crates", PresetVal::Str("all")),
-    ("triforce_hunt", PresetVal::Bool(true)),
-    ("triforce_count_per_world", PresetVal::Int(100)),
-    ("triforce_hunt_ganon", PresetVal::Bool(true)),
-    ("shuffle_master_sword", PresetVal::Bool(true)),
-    ("shuffle_child_wallet", PresetVal::Bool(true)),
-    ("adult_trade_shuffle", PresetVal::Bool(true)),
-    ("shuffle_treasure_reward", PresetVal::Str("keys")),
-    ("shuffle_beehives", PresetVal::Bool(true)),
-    ("shuffle_cows", PresetVal::Bool(true)),
-    ("shuffle_scrubs_b", PresetVal::Bool(true)),
-    ("shuffle_100_gs_reward", PresetVal::Bool(true)),
-    ("bombchu_bag", PresetVal::Str("one")),
-    ("shuffle_smallkeys", PresetVal::Str("keysanity")),
-    ("shuffle_bosskeys", PresetVal::Str("keysanity")),
-    ("shuffle_ganon_bosskey", PresetVal::Str("lacs_dungeons")),
-    ("shuffle_mapcompass", PresetVal::Str("keysanity")),
-    ("shuffle_dungeon_rewards", PresetVal::Str("anywhere")),
-    ("shuffle_boss_souls", PresetVal::Str("dungeons")),
-    ("shuffle_ganon_soul", PresetVal::Bool(true)),
-    ("shuffle_songs", PresetVal::Str("anywhere")),
-    ("fairy_prices", PresetVal::Str("wallet")),
-    ("skull_repeat_shops", PresetVal::Str("giant")),
-    ("bombchus_in_logic", PresetVal::Bool(true)),
-    ("blue_fire_arrows", PresetVal::Bool(true)),
-    ("sunlight_arrows", PresetVal::Bool(true)),
-    ("night_skulls_suns_song", PresetVal::Bool(true)),
-    ("bridge", PresetVal::Str("dungeons")),
-];
 
 const CATEGORIES: [(&str, &str, bool); 7] = [
     ("pool", "Pool & Checks", true),
@@ -474,12 +378,26 @@ fn categories_json() -> Json {
     Json::Arr(items)
 }
 
-fn build_preset(pairs: &[(&str, PresetVal)]) -> Settings {
-    let sch: &Schema = schema();
+fn max_settings(table: &WeightsTable, by_heat: bool) -> Settings {
     let mut s: Settings = Settings::default();
-    for (k, v) in pairs {
-        if sch.get(k).is_some() {
-            let _ = s.set(k, v.to_value());
+    let _ = s.set("open_forest", Value::s("open"));
+    for st in &schema().settings {
+        let Some(e) = table.settings.get(&st.id) else {
+            continue;
+        };
+        let rank = |v: &Value| -> (i32, i32) {
+            let d: Delta = eval_entry(st, e, v);
+            if by_heat { (d.heat, d.entropy) } else { (d.entropy, d.heat) }
+        };
+        let vals: Vec<Value> = match st.kind {
+            Kind::Toggle => vec![Value::Bool(false), Value::Bool(true)],
+            Kind::Choice => st.choices.iter().map(|c| Value::s(&c.id)).collect(),
+            Kind::Number => e.knots.iter().map(|k| Value::Int(k.value)).collect(),
+            Kind::Multi => vec![Value::Set(Vec::new()), Value::Set(st.choices.iter().map(|c| c.id.clone()).collect())],
+            Kind::List => Vec::new(),
+        };
+        if let Some(best) = vals.into_iter().max_by_key(|v| rank(v)).filter(|v| rank(v) > rank(&st.default)) {
+            let _ = s.set(&st.id, best);
         }
     }
     match s.clone().finish() {
@@ -489,14 +407,6 @@ fn build_preset(pairs: &[(&str, PresetVal)]) -> Settings {
             s
         }
     }
-}
-
-fn max_heat_settings() -> Settings {
-    build_preset(&MAX_HEAT_PAIRS)
-}
-
-fn max_entropy_settings() -> Settings {
-    build_preset(&MAX_ENTROPY_PAIRS)
 }
 
 fn enabled_settings_map(s: &Settings) -> Json {
@@ -514,10 +424,10 @@ fn enabled_settings_map(s: &Settings) -> Json {
     out
 }
 
-fn presets_json() -> Json {
+fn presets_json(table: &WeightsTable) -> Json {
     let def: Settings = Settings::default();
-    let mh: Settings = max_heat_settings();
-    let me: Settings = max_entropy_settings();
+    let mh: Settings = max_settings(table, true);
+    let me: Settings = max_settings(table, false);
     Json::obj()
         .with("default", enabled_settings_map(&def))
         .with("max_heat", enabled_settings_map(&mh))
@@ -561,7 +471,7 @@ pub fn eval_knots(knots: &[Knot], val: i64) -> Delta {
     Delta::default()
 }
 
-pub fn eval_entry(e: &Entry, v: &Value) -> Delta {
+pub fn eval_entry(st: &Setting, e: &Entry, v: &Value) -> Delta {
     match v {
         Value::Bool(b) => {
             let k: &str = if *b { "true" } else { "false" };
@@ -571,7 +481,11 @@ pub fn eval_entry(e: &Entry, v: &Value) -> Delta {
         Value::Int(n) => eval_knots(&e.knots, *n),
         Value::Set(xs) => match e.per_item {
             Some(d) => {
-                let n: i32 = i32::try_from(xs.len()).unwrap_or(i32::MAX);
+                let count: usize = match &st.default {
+                    Value::Set(all) if e.unticked => all.iter().filter(|x| !xs.contains(x)).count(),
+                    _ => xs.len(),
+                };
+                let n: i32 = i32::try_from(count).unwrap_or(i32::MAX);
                 Delta {
                     entropy: d.entropy.saturating_mul(n),
                     heat: d.heat.saturating_mul(n),
@@ -598,7 +512,7 @@ pub fn eval_settings(table: &WeightsTable, s: &Settings) -> EvalScore {
         let Some(val) = norm.get(&st.id) else {
             continue;
         };
-        let d: Delta = eval_entry(entry, val);
+        let d: Delta = eval_entry(st, entry, val);
         raw_heat += i64::from(d.heat);
         if d.entropy != 0 {
             let cat: EntropyCat = entry.category.to_entropy_category().unwrap_or(EntropyCat::Pool);
@@ -608,9 +522,9 @@ pub fn eval_settings(table: &WeightsTable, s: &Settings) -> EvalScore {
         }
     }
     EvalScore {
-        entropy: raw_entropy.clamp(0, 100),
+        entropy: raw_entropy.clamp(0, TOP),
         raw_entropy,
-        heat: raw_heat.clamp(0, 100),
+        heat: raw_heat.clamp(0, TOP),
         raw_heat,
         entropy_categories: cats,
     }
@@ -622,8 +536,8 @@ pub fn default_totals(table: &WeightsTable) -> EvalScore {
 
 pub fn max_totals(table: &WeightsTable) -> (EvalScore, EvalScore) {
     (
-        eval_settings(table, &max_heat_settings()),
-        eval_settings(table, &max_entropy_settings()),
+        eval_settings(table, &max_settings(table, true)),
+        eval_settings(table, &max_settings(table, false)),
     )
 }
 
@@ -645,13 +559,13 @@ fn build_summary(table: &WeightsTable) -> Json {
     let sch_ids: BS<&str> = sch.settings.iter().map(|s| s.id.as_str()).collect();
     let tbl_ids: BS<&str> = table.settings.keys().map(String::as_str).collect();
     let missing_ids: Vec<&str> = sch_ids.difference(&tbl_ids).copied().collect();
-    let unknown_ids: Vec<&str> = tbl_ids.difference(&sch_ids).copied().collect();
+    let unknown_ids: Vec<&str> = table.kept.keys().map(String::as_str).collect();
     let mapped_count: i64 = sch_ids.intersection(&tbl_ids).count() as i64;
     let def: EvalScore = default_totals(table);
     let (mh, me): (EvalScore, EvalScore) = max_totals(table);
     Json::obj()
         .with("schema_count", Json::Int(sch.settings.len() as i64))
-        .with("weights_count", Json::Int(table.settings.len() as i64))
+        .with("weights_count", Json::Int(file_rows(table).len() as i64))
         .with("mapped_count", Json::Int(mapped_count))
         .with("missing_ids", Json::strs(missing_ids))
         .with("unknown_ids", Json::strs(unknown_ids))
@@ -721,7 +635,7 @@ fn normalize_options(id: &str, opts: &mut Vec<(String, Delta)>) {
 }
 
 fn parse_entry(id: &str, row: &Json) -> Hr<Entry> {
-    let _pairs: &[(String, Json)] = check_obj_keys(row, &["category", "options", "knots", "per_item"], id)?;
+    let _pairs: &[(String, Json)] = check_obj_keys(row, &["category", "options", "knots", "per_item", "unticked"], id)?;
     let cat_str: &str = row
         .get("category")
         .and_then(Json::as_str)
@@ -774,6 +688,10 @@ fn parse_entry(id: &str, row: &Json) -> Hr<Entry> {
         Some(v) => Some(parse_delta(v, &format!("{id}.per_item"))?),
         None => None,
     };
+    let unticked: bool = match row.get("unticked") {
+        Some(v) => v.as_bool().ok_or_else(|| Fail::bad(&format!("{id}: unticked must be true or false")))?,
+        None => false,
+    };
     if !knots.is_empty() && !options.is_empty() {
         return Err(Fail::bad(&format!("{id}: cannot have both knots and options")));
     }
@@ -786,6 +704,7 @@ fn parse_entry(id: &str, row: &Json) -> Hr<Entry> {
         options,
         knots,
         per_item,
+        unticked,
         has_options: keep_options,
     })
 }
@@ -805,8 +724,8 @@ fn parse_weights_table(j: &Json) -> Hr<WeightsTable> {
         .ok_or_else(|| Fail::bad("settings must be an object"))?;
     let mut settings: BM<String, Entry> = BM::new();
     for (id, row) in rows {
-        if id.is_empty() {
-            return Err(Fail::bad("setting id must not be empty"));
+        if schema().get(id).is_none() {
+            return Err(Fail::bad(&format!("{id} is not a setting")));
         }
         if settings.contains_key(id) {
             return Err(Fail::bad(&format!("duplicate setting id {id}")));
@@ -814,13 +733,164 @@ fn parse_weights_table(j: &Json) -> Hr<WeightsTable> {
         let entry: Entry = parse_entry(id, row)?;
         settings.insert(id.clone(), entry);
     }
-    Ok(WeightsTable { version, settings })
+    Ok(WeightsTable { version, settings, kept: BM::new() })
 }
 
-#[cfg(test)]
-pub fn validate_weights(j: &Json) -> Hr<()> {
-    let _table: WeightsTable = parse_weights_table(j)?;
-    Ok(())
+fn category_of(st: &Setting) -> WeightCategory {
+    match st.group.as_str() {
+        "world" => WeightCategory::Topology,
+        "shuffle" => WeightCategory::Pool,
+        "keys" => WeightCategory::Keys,
+        "goal" => WeightCategory::GoalsInfo,
+        "starting" => WeightCategory::Gating,
+        "difficulty" => WeightCategory::Heat,
+        _ => WeightCategory::None,
+    }
+}
+
+fn zero_entry(st: &Setting) -> Entry {
+    let zero = |k: &str| (k.to_string(), Delta::default());
+    let mut e: Entry = Entry {
+        category: category_of(st),
+        options: Vec::new(),
+        knots: Vec::new(),
+        per_item: None,
+        unticked: false,
+        has_options: st.kind != Kind::Number,
+    };
+    match st.kind {
+        Kind::Toggle => e.options = vec![zero("false"), zero("true")],
+        Kind::Choice => e.options = st.choices.iter().map(|c| zero(&c.id)).collect(),
+        Kind::Multi | Kind::List => e.per_item = Some(Delta::default()),
+        Kind::Number => {
+            let value: i64 = if let Value::Int(n) = st.default { n } else { st.min };
+            e.knots = vec![Knot { value, entropy: 0, heat: 0 }];
+        }
+    }
+    e
+}
+
+fn file_delta(j: &Json, ctx: &str) -> Hr<Delta> {
+    let get = |key: &str| if j.get(key).is_some() { req_i32(j, key, ctx) } else { Ok(0) };
+    Ok(Delta { entropy: get("randomness")?, heat: get("difficulty")? })
+}
+
+fn entry_from_file(st: &Setting, row: &Json) -> Hr<Entry> {
+    let id: &str = &st.id;
+    let mut e: Entry = zero_entry(st);
+    match st.kind {
+        Kind::Number => {
+            let arr: &[Json] = row.as_arr().ok_or_else(|| Fail::bad(&format!("{id} must be a list")))?;
+            if arr.is_empty() {
+                return Err(Fail::bad(&format!("{id} must not be empty")));
+            }
+            e.knots.clear();
+            for (i, p) in arr.iter().enumerate() {
+                let ctx: String = format!("{id}[{i}]");
+                check_obj_keys(p, &["at", "randomness", "difficulty"], &ctx)?;
+                let value: i64 =
+                    p.get("at").and_then(Json::as_i64).ok_or_else(|| Fail::bad(&format!("{ctx}: at must be an integer")))?;
+                if e.knots.last().is_some_and(|k| k.value >= value) {
+                    return Err(Fail::bad(&format!("{ctx}: at must rise")));
+                }
+                let d: Delta = file_delta(p, &ctx)?;
+                e.knots.push(Knot { value, entropy: d.entropy, heat: d.heat });
+            }
+        }
+        Kind::Multi | Kind::List => {
+            let [(k, d)] = check_obj_keys(row, &["each", "unticked"], id)? else {
+                return Err(Fail::bad(&format!("{id} must hold either each or unticked")));
+            };
+            check_obj_keys(d, &["randomness", "difficulty"], id)?;
+            e.per_item = Some(file_delta(d, id)?);
+            e.unticked = k == "unticked";
+        }
+        Kind::Toggle | Kind::Choice => {
+            let known: Vec<String> = e.options.iter().map(|(k, _)| k.clone()).collect();
+            let known: Vec<&str> = known.iter().map(String::as_str).collect();
+            for (k, d) in check_obj_keys(row, &known, id)? {
+                let ctx: String = format!("{id}.{k}");
+                check_obj_keys(d, &["randomness", "difficulty"], &ctx)?;
+                let d: Delta = file_delta(d, &ctx)?;
+                e.options.iter_mut().filter(|(o, _)| o == k).for_each(|(_, x)| *x = d);
+            }
+        }
+    }
+    Ok(e)
+}
+
+fn table_from_file(j: &Json) -> Hr<WeightsTable> {
+    let rows: &[(String, Json)] = j.as_obj().ok_or_else(|| Fail::bad("the scores must be an object"))?;
+    let mut t: WeightsTable = empty_table();
+    let mut seen: BS<&str> = BS::new();
+    for (id, row) in rows {
+        if !seen.insert(id) {
+            return Err(Fail::bad(&format!("duplicate setting id {id}")));
+        }
+        match schema().get(id) {
+            Some(st) => {
+                t.settings.insert(id.clone(), entry_from_file(st, row)?);
+            }
+            None if row.as_obj().is_some() || row.as_arr().is_some() => {
+                t.kept.insert(id.clone(), row.clone());
+            }
+            None => return Err(Fail::bad(&format!("{id} is not a score"))),
+        }
+    }
+    for st in &schema().settings {
+        t.settings.entry(st.id.clone()).or_insert_with(|| zero_entry(st));
+    }
+    Ok(t)
+}
+
+fn put_delta(mut out: Json, entropy: i32, heat: i32) -> Json {
+    for (k, n) in [("randomness", entropy), ("difficulty", heat)] {
+        if n != 0 {
+            out.put(k, Json::Int(i64::from(n)));
+        }
+    }
+    out
+}
+
+fn entry_to_file(e: &Entry) -> Option<Json> {
+    let zero = |d: &Delta| *d == Delta::default();
+    if !e.knots.is_empty() {
+        let scored: bool = e.knots.iter().any(|k| k.entropy != 0 || k.heat != 0);
+        let at = |k: &Knot| put_delta(Json::obj().with("at", Json::Int(k.value)), k.entropy, k.heat);
+        return scored.then(|| Json::Arr(e.knots.iter().map(at).collect()));
+    }
+    let mut out: Json = Json::obj();
+    for (k, d) in e.options.iter().filter(|(_, d)| !zero(d)) {
+        out.put(k, put_delta(Json::obj(), d.entropy, d.heat));
+    }
+    if let Some(d) = e.per_item.filter(|d| !zero(d)) {
+        out.put(if e.unticked { "unticked" } else { "each" }, put_delta(Json::obj(), d.entropy, d.heat));
+    }
+    out.as_obj().is_some_and(|o| !o.is_empty()).then_some(out)
+}
+
+fn file_rows(t: &WeightsTable) -> BM<&str, Json> {
+    let mut rows: BM<&str, Json> = t.kept.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
+    rows.extend(t.settings.iter().filter_map(|(k, e)| Some((k.as_str(), entry_to_file(e)?))));
+    rows
+}
+
+fn one_line(j: &Json) -> String {
+    let name = |k: &str| Json::from(k).pretty();
+    match j {
+        Json::Obj(ps) => {
+            let ps: Vec<String> = ps.iter().map(|(k, v)| format!("{}: {}", name(k), one_line(v))).collect();
+            format!("{{{}}}", ps.join(", "))
+        }
+        Json::Arr(xs) => format!("[{}]", xs.iter().map(one_line).collect::<Vec<_>>().join(", ")),
+        x => x.pretty(),
+    }
+}
+
+fn file_text(t: &WeightsTable) -> String {
+    let rows: Vec<String> =
+        file_rows(t).iter().map(|(k, v)| format!("  {}: {}", Json::from(*k).pretty(), one_line(v))).collect();
+    if rows.is_empty() { "{}\n".to_string() } else { format!("{{\n{}\n}}\n", rows.join(",\n")) }
 }
 
 fn delta_json(d: Delta) -> Json {
@@ -853,6 +923,9 @@ fn entry_to_json(e: &Entry) -> Json {
     if let Some(d) = e.per_item {
         out.put("per_item", delta_json(d));
     }
+    if e.unticked {
+        out.put("unticked", Json::Bool(true));
+    }
     out
 }
 
@@ -867,7 +940,7 @@ fn table_to_json(t: &WeightsTable) -> Json {
 }
 
 fn empty_table() -> WeightsTable {
-    WeightsTable { version: WEIGHTS_VERSION, settings: BM::new() }
+    WeightsTable { version: WEIGHTS_VERSION, settings: BM::new(), kept: BM::new() }
 }
 
 fn load_response(
@@ -881,11 +954,11 @@ fn load_response(
         .with("weights_path", weights_path_str.into())
         .with("error", error.map_or(Json::Null, Json::from))
         .with("version", Json::Int(table.version))
-        .with("settings_count", Json::Int(table.settings.len() as i64))
+        .with("settings_count", Json::Int(file_rows(table).len() as i64))
         .with("weights", table_to_json(table))
         .with("catalog", catalog())
         .with("categories", categories_json())
-        .with("presets", presets_json())
+        .with("presets", presets_json(table))
         .with("summary", build_summary(table))
 }
 
@@ -913,7 +986,7 @@ fn load_from(data_dir: Option<&P>, env_val: Option<&OsStr>) -> Hr<Json> {
     };
     let parsed: Json = json::parse_with(&text, &BIG)
         .map_err(|e| Fail::new(422, &format!("{shown}: {e}")))?;
-    let table: WeightsTable = parse_weights_table(&parsed)
+    let table: WeightsTable = table_from_file(&parsed)
         .map_err(|f| Fail::new(422, &format!("{shown}: {}", f.msg)))?;
     Ok(load_response(true, &shown, None, &table))
 }
@@ -967,17 +1040,9 @@ fn save_from<F: FnMut(&P, &P, &str) -> Hr<()>>(
     match fs::read_to_string(&path) {
         Ok(existing_text) => {
             if let Ok(existing_json) = json::parse_with(&existing_text, &BIG)
-                && let Some(rows) = existing_json.get("settings").and_then(Json::as_obj)
+                && let Ok(old) = table_from_file(&existing_json)
             {
-                let sch: &Schema = schema();
-                for (k, raw_entry) in rows {
-                    if !table.settings.contains_key(k)
-                        && sch.get(k).is_none()
-                        && let Ok(parsed_entry) = parse_entry(k, raw_entry)
-                    {
-                        table.settings.insert(k.clone(), parsed_entry);
-                    }
-                }
+                table.kept = old.kept;
             }
         }
         Err(e) if e.kind() == IK::NotFound => {}
@@ -985,13 +1050,15 @@ fn save_from<F: FnMut(&P, &P, &str) -> Hr<()>>(
             return Err(Fail::new(500, &format!("failed to read {shown}: {e}")));
         }
     }
+    let formatted: String = file_text(&table);
+    let check = |text: &str| -> Hr<WeightsTable> {
+        table_from_file(&json::parse_with(text, &BIG).map_err(|e| Fail::bad(&e.to_string()))?)
+    };
+    check(&formatted)?;
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty() && !p.is_dir()) {
         fs::create_dir_all(parent)
             .map_err(|e| Fail::new(500, &format!("failed to create {}: {e}", parent.display())))?;
     }
-    let out_json: Json = table_to_json(&table);
-    let mut formatted: String = out_json.pretty();
-    formatted.push('\n');
     let tmp: PB = path.with_extension("json.tmp");
     if let Err(e) = write_rename(&tmp, &path, &formatted) {
         let _ = fs::remove_file(&tmp);
@@ -999,16 +1066,14 @@ fn save_from<F: FnMut(&P, &P, &str) -> Hr<()>>(
     }
     let verify_text: String = fs::read_to_string(&path)
         .map_err(|e| Fail::new(500, &format!("failed to verify saved {shown}: {e}")))?;
-    let verify_json: Json = json::parse_with(&verify_text, &BIG)
-        .map_err(|e| Fail::new(500, &format!("saved {shown} failed JSON verification: {e}")))?;
-    let verify_table: WeightsTable = parse_weights_table(&verify_json)
+    let verify_table: WeightsTable = check(&verify_text)
         .map_err(|f| Fail::new(500, &format!("saved {shown} failed validation: {}", f.msg)))?;
     let summary: Json = build_summary(&verify_table);
     Ok(Json::obj()
         .with("ok", true.into())
         .with("weights_path", shown.into())
         .with("version", Json::Int(verify_table.version))
-        .with("settings_count", Json::Int(verify_table.settings.len() as i64))
+        .with("settings_count", Json::Int(file_rows(&verify_table).len() as i64))
         .with("summary", summary)
         .with("weights", table_to_json(&verify_table)))
 }
@@ -1019,6 +1084,7 @@ mod tests {
 
     use super::*;
 
+    const SHIPPED: &str = include_str!("../../data/setting_scores.json");
     static SEQ: AtomicU64 = AtomicU64::new(0);
 
     struct TempDir(PB);
@@ -1041,76 +1107,6 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
-    }
-
-    fn env_weights_file() -> Option<PB> {
-        let p: PB = PB::from(std::env::var_os(WEIGHTS_ENV).filter(|v| !v.is_empty())?);
-        p.is_file().then_some(p)
-    }
-
-    fn synthetic_full_table_json() -> Json {
-        let mut settings_j: Json = Json::obj();
-        for st in &schema().settings {
-            let mut entry: Json = Json::obj().with("category", "none".into());
-            match st.kind {
-                Kind::Toggle => {
-                    entry.put(
-                        "options",
-                        Json::obj()
-                            .with("false", delta_json(Delta::default()))
-                            .with("true", delta_json(Delta::default())),
-                    );
-                }
-                Kind::Choice => {
-                    let mut opts: Json = Json::obj();
-                    for c in &st.choices {
-                        opts.put(&c.id, delta_json(Delta::default()));
-                    }
-                    entry.put("options", opts);
-                }
-                Kind::Multi | Kind::List => {
-                    entry.put("options", Json::obj());
-                    entry.put("per_item", delta_json(Delta::default()));
-                }
-                Kind::Number => {
-                    let k: Json = Json::obj()
-                        .with("value", st.default.to_json())
-                        .with("entropy", Json::Int(0))
-                        .with("heat", Json::Int(0));
-                    entry.put("knots", Json::Arr(vec![k]));
-                }
-            }
-            settings_j.put(&st.id, entry);
-        }
-        settings_j.put(
-            "enemy_health",
-            Json::obj()
-                .with("category", "heat".into())
-                .with(
-                    "knots",
-                    Json::Arr(vec![
-                        Json::obj().with("value", Json::Int(25)).with("entropy", Json::Int(0)).with("heat", Json::Int(-10)),
-                        Json::obj().with("value", Json::Int(100)).with("entropy", Json::Int(0)).with("heat", Json::Int(0)),
-                        Json::obj().with("value", Json::Int(500)).with("entropy", Json::Int(0)).with("heat", Json::Int(100)),
-                    ]),
-                ),
-        );
-        settings_j.put(
-            "shuffle_pots",
-            Json::obj()
-                .with("category", "pool".into())
-                .with(
-                    "options",
-                    Json::obj()
-                        .with("off", delta_json(Delta::default()))
-                        .with("overworld", delta_json(Delta { entropy: 10, heat: 0 }))
-                        .with("dungeons", delta_json(Delta { entropy: 20, heat: 0 }))
-                        .with("all", delta_json(Delta { entropy: 100, heat: 0 })),
-                ),
-        );
-        Json::obj()
-            .with("version", Json::Int(1))
-            .with("settings", settings_j)
     }
 
     #[test]
@@ -1278,121 +1274,94 @@ mod tests {
     }
 
     #[test]
-    fn default_and_max_presets_score_zero_and_hundred() {
-        assert!(max_heat_settings().finish().is_ok());
-        assert!(max_entropy_settings().finish().is_ok());
+    fn the_shipped_file_scores_zero_and_top_and_saves_unchanged() {
+        let parsed: Json = json::parse_with(SHIPPED, &BIG).unwrap();
+        let table: WeightsTable = table_from_file(&parsed).unwrap();
+        let def: EvalScore = default_totals(&table);
+        assert_eq!((def.raw_heat, def.raw_entropy), (0, 0));
+        let (mh, me): (EvalScore, EvalScore) = max_totals(&table);
+        assert_eq!((mh.heat, mh.raw_heat), (TOP, TOP));
+        assert_eq!((me.entropy, me.raw_entropy), (TOP, TOP));
+        assert_eq!(me.entropy_categories.iter().sum::<i64>(), TOP);
+        assert!(table.kept.is_empty());
 
-        let presets: Json = presets_json();
-        let def_map: &[(String, Json)] = presets.get("default").and_then(Json::as_obj).unwrap();
-        let mh_map: &[(String, Json)] = presets.get("max_heat").and_then(Json::as_obj).unwrap();
-        let me_map: &[(String, Json)] = presets.get("max_entropy").and_then(Json::as_obj).unwrap();
-        assert!(!def_map.iter().any(|(k, _)| k == "ice_trap_count"));
-        assert!(mh_map.iter().any(|(k, v)| k == "ice_trap_count" && v == &Json::Int(10)));
-        assert!(me_map.iter().any(|(k, v)| k == "triforce_count_per_world" && v == &Json::Int(100)));
-        for (k, _) in def_map.iter().chain(mh_map.iter()).chain(me_map.iter()) {
-            assert!(schema().get(k).is_some(), "non-schema preset key {k}");
-        }
-
-        let synth: WeightsTable = parse_weights_table(&synthetic_full_table_json()).unwrap();
-        let synth_def: EvalScore = default_totals(&synth);
-        assert_eq!((synth_def.heat, synth_def.entropy), (0, 0));
-        let (synth_mh, synth_me): (EvalScore, EvalScore) = max_totals(&synth);
-        assert_eq!((synth_mh.heat, synth_mh.raw_heat), (100, 100));
-        assert_eq!((synth_me.entropy, synth_me.raw_entropy), (100, 100));
-
-        if let Some(real_path) = env_weights_file() {
-            let raw: String = fs::read_to_string(&real_path).unwrap();
-            let parsed: Json = json::parse_with(&raw, &BIG).unwrap();
-            let real_table: WeightsTable = parse_weights_table(&parsed).unwrap();
-            let def: EvalScore = default_totals(&real_table);
-            assert_eq!(def.heat, 0);
-            assert_eq!(def.raw_heat, 0);
-            assert_eq!(def.entropy, 0);
-            assert_eq!(def.raw_entropy, 0);
-            assert_eq!(def.entropy_categories, [0, 0, 0, 0, 0]);
-
-            let (mh, me): (EvalScore, EvalScore) = max_totals(&real_table);
-            assert_eq!(mh.heat, 100);
-            assert_eq!(mh.raw_heat, 100);
-            assert_eq!(me.entropy, 100);
-            assert_eq!(me.raw_entropy, 100);
-            assert_eq!(me.entropy_categories.iter().sum::<i64>(), 100);
-
-            let out_dir: TempDir = TempDir::new("roundtrip");
-            let saved: Json = save_from(Some(out_dir.path()), None, &parsed, default_write_rename).unwrap();
-            assert_eq!(saved.get("ok"), Some(&Json::Bool(true)));
-            let saved_text: String = fs::read_to_string(out_dir.path().join(WEIGHTS_FILE)).unwrap();
-            assert_eq!(saved_text.replace("\r\n", "\n"), raw.replace("\r\n", "\n"));
-        } else {
-            eprintln!("scores::tests: {WEIGHTS_ENV} unset; skipping optional external round-trip check");
-        }
+        let dir: TempDir = TempDir::new("roundtrip");
+        let saved: Json = save_from(Some(dir.path()), None, &table_to_json(&table), default_write_rename).unwrap();
+        assert_eq!(saved.get("ok"), Some(&Json::Bool(true)));
+        assert_eq!(saved.get("settings_count"), Some(&Json::Int(parsed.as_obj().unwrap().len() as i64)));
+        let text: String = fs::read_to_string(dir.path().join(WEIGHTS_FILE)).unwrap();
+        assert_eq!(text, SHIPPED.replace("\r\n", "\n"));
     }
 
     #[test]
-    fn eval_entry_and_settings_clamp_and_route_categories_and_ignore_disabled() {
-        let mut settings_j: Json = Json::obj();
-        settings_j.put(
-            "enemy_health",
-            Json::obj().with("category", "heat".into()).with(
-                "knots",
-                Json::Arr(vec![
-                    Json::obj().with("value", Json::Int(25)).with("entropy", Json::Int(0)).with("heat", Json::Int(-15)),
-                    Json::obj().with("value", Json::Int(100)).with("entropy", Json::Int(0)).with("heat", Json::Int(0)),
-                    Json::obj().with("value", Json::Int(500)).with("entropy", Json::Int(0)).with("heat", Json::Int(120)),
-                ]),
-            ),
-        );
-        settings_j.put(
-            "starting_items",
+    fn the_manager_and_the_randomizer_give_the_same_scores() {
+        let table: WeightsTable = table_from_file(&json::parse_with(SHIPPED, &BIG).unwrap()).unwrap();
+        let mut some: Settings = Settings::default();
+        some.set("enemy_health", Value::Int(330)).unwrap();
+        some.set("shuffle_pots", Value::s("all")).unwrap();
+        some.set("shuffle_songs", Value::s("anywhere")).unwrap();
+        let Some(Value::Set(groups)) = some.get("enemy_groups").cloned() else { panic!("enemy_groups is not a set") };
+        some.set("enemy_randomizer", Value::s("all")).unwrap();
+        some.set("enemy_groups", Value::Set(groups[2..].to_vec())).unwrap();
+        for s in [Settings::default(), max_settings(&table, true), max_settings(&table, false), some] {
+            let mine: EvalScore = eval_settings(&table, &s);
+            let (r, d): (u8, u8) = ootrr_core::settings::scores::totals(s.values(), false);
+            assert_eq!((mine.entropy, mine.heat), (i64::from(r), i64::from(d)));
+        }
+    }
+
+    fn one(id: &str, entry: Json) -> Json {
+        Json::obj().with("version", Json::Int(1)).with("settings", Json::obj().with(id, entry))
+    }
+
+    fn toggle(entropy: i32, heat: i32) -> Json {
+        Json::obj().with("category", "heat".into()).with(
+            "options",
             Json::obj()
-                .with("category", "gating".into())
-                .with("options", Json::obj())
-                .with("per_item", delta_json(Delta { entropy: -2, heat: 1 })),
-        );
-        settings_j.put(
-            "ice_trap_count",
-            Json::obj().with("category", "heat".into()).with(
-                "knots",
-                Json::Arr(vec![
-                    Json::obj().with("value", Json::Int(0)).with("entropy", Json::Int(0)).with("heat", Json::Int(0)),
-                    Json::obj().with("value", Json::Int(10)).with("entropy", Json::Int(5)).with("heat", Json::Int(20)),
-                ]),
-            ),
-        );
-        settings_j.put(
-            "no_heart_drops",
-            Json::obj().with("category", "none".into()).with(
-                "options",
-                Json::obj()
-                    .with("false", delta_json(Delta::default()))
-                    .with("true", delta_json(Delta { entropy: 110, heat: 0 })),
-            ),
-        );
-        let table: WeightsTable = parse_weights_table(
-            &Json::obj().with("version", Json::Int(1)).with("settings", settings_j),
+                .with("false", delta_json(Delta::default()))
+                .with("true", delta_json(Delta { entropy, heat })),
         )
-        .unwrap();
+    }
+
+    fn knots(ks: &[(i64, i32, i32)]) -> Json {
+        let ks: Vec<Json> = ks
+            .iter()
+            .map(|(v, e, h)| {
+                Json::obj()
+                    .with("value", Json::Int(*v))
+                    .with("entropy", Json::Int(i64::from(*e)))
+                    .with("heat", Json::Int(i64::from(*h)))
+            })
+            .collect();
+        Json::obj().with("category", "heat".into()).with("knots", Json::Arr(ks))
+    }
+
+    #[test]
+    fn eval_settings_clamps_routes_categories_and_ignores_disabled() {
+        let file: &str = r#"{
+            "enemy_health": [{"at": 25, "difficulty": -15}, {"at": 100}, {"at": 500, "difficulty": 220}],
+            "starting_items": {"each": {"randomness": -2, "difficulty": 1}},
+            "ice_trap_count": [{"at": 0}, {"at": 10, "randomness": 5, "difficulty": 20}],
+            "no_heart_drops": {"true": {"randomness": 210}}
+        }"#;
+        let table: WeightsTable = table_from_file(&json::parse_with(file, &BIG).unwrap()).unwrap();
 
         let mut low: Settings = Settings::default();
         low.set("enemy_health", Value::Int(25)).unwrap();
         low.set("starting_items", Value::set(&["ocarina", "bow", "hookshot"])).unwrap();
         low.set("ice_trap_count", Value::Int(10)).unwrap();
         let ev_low: EvalScore = eval_settings(&table, &low);
-        assert_eq!(ev_low.raw_heat, -12);
-        assert_eq!(ev_low.heat, 0);
-        assert_eq!(ev_low.raw_entropy, -6);
-        assert_eq!(ev_low.entropy, 0);
+        assert_eq!((ev_low.raw_heat, ev_low.heat), (-12, 0));
+        assert_eq!((ev_low.raw_entropy, ev_low.entropy), (-6, 0));
         assert_eq!(ev_low.entropy_categories, [0, 0, 0, -6, 0]);
 
         let mut high: Settings = Settings::default();
         high.set("enemy_health", Value::Int(500)).unwrap();
         high.set("no_heart_drops", Value::Bool(true)).unwrap();
         let ev_high: EvalScore = eval_settings(&table, &high);
-        assert_eq!(ev_high.raw_heat, 120);
-        assert_eq!(ev_high.heat, 100);
-        assert_eq!(ev_high.raw_entropy, 110);
-        assert_eq!(ev_high.entropy, 100);
-        assert_eq!(ev_high.entropy_categories, [110, 0, 0, 0, 0]);
+        assert_eq!((ev_high.raw_heat, ev_high.heat), (220, 200));
+        assert_eq!((ev_high.raw_entropy, ev_high.entropy), (210, 200));
+        assert_eq!(ev_high.entropy_categories, [210, 0, 0, 0, 0]);
     }
 
     #[test]
@@ -1400,16 +1369,10 @@ mod tests {
         let empty_ok: Json = Json::obj().with("version", Json::Int(1)).with("settings", Json::obj());
         assert_eq!(save_from(None, None, &empty_ok, default_write_rename).unwrap_err().status, 404);
         let dir: TempDir = TempDir::new("extra-keys");
-        let extra_top: Json = Json::obj()
-            .with("version", Json::Int(1))
-            .with("settings", Json::obj())
-            .with("extra", Json::Bool(true));
+        let extra_top: Json = empty_ok.clone().with("extra", Json::Bool(true));
         assert_eq!(save_from(Some(dir.path()), None, &extra_top, default_write_rename).unwrap_err().status, 400);
 
-        let wrapped: Json = Json::obj().with(
-            "weights",
-            Json::obj().with("version", Json::Int(1)).with("settings", Json::obj()),
-        );
+        let wrapped: Json = Json::obj().with("weights", empty_ok);
         let res: Json = save_from(Some(dir.path()), None, &wrapped, default_write_rename).unwrap();
         assert_eq!(res.get("ok"), Some(&Json::Bool(true)));
         assert_eq!(res.get("settings_count"), Some(&Json::Int(0)));
@@ -1443,174 +1406,102 @@ mod tests {
     fn load_rejects_corrupt_or_invalid_existing_file_with_422() {
         let dir: TempDir = TempDir::new("corrupt");
         let p: PB = dir.path().join(WEIGHTS_FILE);
-        fs::write(&p, "{bad json").unwrap();
-        let err_json: Fail = load_from(Some(dir.path()), None).unwrap_err();
-        assert_eq!(err_json.status, 422);
-
-        fs::write(&p, "{\"version\": 2, \"settings\": {}}\n").unwrap();
-        let err_ver: Fail = load_from(Some(dir.path()), None).unwrap_err();
-        assert_eq!(err_ver.status, 422);
+        for bad in [
+            "{bad json",
+            "[]",
+            r#"{"version": 2, "settings": {}}"#,
+            r#"{"no_heart_drops": {"maybe": {"difficulty": 3}}}"#,
+            r#"{"no_heart_drops": {"true": {"heat": 3}}}"#,
+            r#"{"no_heart_drops": {"true": {"difficulty": 1.5}}}"#,
+            r#"{"enemy_health": []}"#,
+            r#"{"enemy_health": [{"at": 100}, {"at": 100, "difficulty": 5}]}"#,
+            r#"{"enemy_health": {"each": {"difficulty": 5}}}"#,
+            r#"{"enemy_groups": {}}"#,
+            r#"{"enemy_groups": {"each": {"difficulty": 5}, "unticked": {"difficulty": 5}}}"#,
+        ] {
+            fs::write(&p, bad).unwrap();
+            assert_eq!(load_from(Some(dir.path()), None).unwrap_err().status, 422, "{bad}");
+        }
     }
 
     #[test]
-    fn validation_rejects_bad_category_duplicate_knots_and_non_int_weights_with_400() {
+    fn save_rejects_bad_scores_with_400_and_writes_nothing() {
         let dir: TempDir = TempDir::new("validate");
-
-        let bad_cat: Json = Json::obj().with("version", Json::Int(1)).with(
-            "settings",
-            Json::obj().with(
-                "open_forest",
-                Json::obj().with("category", "bogus".into()).with("options", Json::obj()),
-            ),
-        );
-        assert_eq!(validate_weights(&bad_cat).unwrap_err().status, 400);
-        assert_eq!(save_from(Some(dir.path()), None, &bad_cat, default_write_rename).unwrap_err().status, 400);
-
-        let dup_knot: Json = Json::obj().with("version", Json::Int(1)).with(
-            "settings",
-            Json::obj().with(
-                "enemy_health",
-                Json::obj().with("category", "heat".into()).with(
-                    "knots",
-                    Json::Arr(vec![
-                        Json::obj().with("value", Json::Int(100)).with("entropy", Json::Int(0)).with("heat", Json::Int(0)),
-                        Json::obj().with("value", Json::Int(100)).with("entropy", Json::Int(0)).with("heat", Json::Int(5)),
-                    ]),
-                ),
-            ),
-        );
-        assert_eq!(validate_weights(&dup_knot).unwrap_err().status, 400);
-        assert_eq!(save_from(Some(dir.path()), None, &dup_knot, default_write_rename).unwrap_err().status, 400);
-
-        let empty_knots: Json = Json::obj().with("version", Json::Int(1)).with(
-            "settings",
-            Json::obj().with(
-                "enemy_health",
-                Json::obj().with("category", "heat".into()).with("knots", Json::Arr(Vec::new())),
-            ),
-        );
-        assert_eq!(validate_weights(&empty_knots).unwrap_err().status, 400);
-
-        let float_weight: Json = Json::obj().with("version", Json::Int(1)).with(
-            "settings",
-            Json::obj().with(
+        let per_item = |d: Json| Json::obj().with("category", "gating".into()).with("options", Json::obj()).with("per_item", d);
+        let half: Json = Json::obj().with("entropy", Json::Num(1.5)).with("heat", Json::Int(3));
+        let word: Json = Json::obj().with("entropy", "nope".into()).with("heat", Json::Int(0));
+        for bad in [
+            one("open_forest", Json::obj().with("category", "bogus".into()).with("options", Json::obj())),
+            one("enemy_health", knots(&[(100, 0, 0), (100, 0, 5)])),
+            one("enemy_health", knots(&[])),
+            one("no_heart_drops", Json::obj().with("category", "heat".into()).with("options", Json::obj().with("true", half))),
+            one("starting_items", per_item(word)),
+            one("no_such_setting", toggle(0, 3)),
+            one("no_heart_drops", knots(&[(0, 0, 5)])),
+            one("enemy_health", toggle(0, 5)),
+            one(
                 "no_heart_drops",
-                Json::obj().with("category", "heat".into()).with(
-                    "options",
-                    Json::obj().with(
-                        "true",
-                        Json::obj().with("entropy", Json::Num(1.5)).with("heat", Json::Int(3)),
-                    ),
-                ),
-            ),
-        );
-        assert_eq!(validate_weights(&float_weight).unwrap_err().status, 400);
-        assert_eq!(save_from(Some(dir.path()), None, &float_weight, default_write_rename).unwrap_err().status, 400);
-
-        let bad_per_item: Json = Json::obj().with("version", Json::Int(1)).with(
-            "settings",
-            Json::obj().with(
-                "starting_items",
                 Json::obj()
-                    .with("category", "gating".into())
-                    .with("options", Json::obj())
-                    .with("per_item", Json::obj().with("entropy", "nope".into()).with("heat", Json::Int(0))),
+                    .with("category", "heat".into())
+                    .with("options", Json::obj().with("maybe", delta_json(Delta { entropy: 0, heat: 2 }))),
             ),
-        );
-        assert_eq!(validate_weights(&bad_per_item).unwrap_err().status, 400);
+        ] {
+            let err: Fail = save_from(Some(dir.path()), None, &bad, default_write_rename).unwrap_err();
+            assert_eq!(err.status, 400, "{}: {}", bad.pretty(), err.msg);
+        }
         assert!(!dir.path().join(WEIGHTS_FILE).exists());
     }
 
     #[test]
-    fn save_preserves_unknown_keys_sorts_knots_and_formats_cleanly() {
+    fn save_writes_the_randomizers_format_and_keeps_unknown_rows() {
         let dir: TempDir = TempDir::new("preserve");
         let p: PB = dir.path().join(WEIGHTS_FILE);
-        let initial: &str = concat!(
-            "{\n",
-            "  \"version\": 1,\n",
-            "  \"settings\": {\n",
-            "    \"heat_mode\": {\n",
-            "      \"category\": \"none\",\n",
-            "      \"options\": {\n",
-            "        \"off\": {\n",
-            "          \"entropy\": 0,\n",
-            "          \"heat\": 0\n",
-            "        },\n",
-            "        \"hud\": {\n",
-            "          \"entropy\": 0,\n",
-            "          \"heat\": 0\n",
-            "        }\n",
-            "      }\n",
-            "    }\n",
-            "  }\n",
-            "}\n"
-        );
-        fs::write(&p, initial).unwrap();
+        fs::write(&p, "{\n  \"heat_mode\": {\"hud\": {\"difficulty\": 1}},\n  \"shuffle_cows\": {\"true\": {\"randomness\": 1}}\n}\n").unwrap();
 
+        let pots: Json = Json::obj().with("category", "pool".into()).with(
+            "options",
+            Json::obj()
+                .with("all", delta_json(Delta { entropy: 9, heat: 1 }))
+                .with("dungeons", delta_json(Delta { entropy: 4, heat: 0 }))
+                .with("off", delta_json(Delta::default())),
+        );
+        let groups: Json = Json::obj()
+            .with("category", "heat".into())
+            .with("options", Json::obj())
+            .with("per_item", delta_json(Delta { entropy: -1, heat: 0 }))
+            .with("unticked", Json::Bool(true));
         let body: Json = Json::obj().with("version", Json::Int(1)).with(
             "settings",
             Json::obj()
-                .with(
-                    "shuffle_pots",
-                    Json::obj().with("category", "pool".into()).with(
-                        "options",
-                        Json::obj()
-                            .with("all", delta_json(Delta { entropy: 9, heat: 0 }))
-                            .with("off", delta_json(Delta { entropy: 0, heat: 0 })),
-                    ),
-                )
-                .with(
-                    "enemy_health",
-                    Json::obj().with("category", "heat".into()).with(
-                        "knots",
-                        Json::Arr(vec![
-                            Json::obj().with("value", Json::Int(500)).with("entropy", Json::Int(0)).with("heat", Json::Int(9)),
-                            Json::obj().with("value", Json::Int(25)).with("entropy", Json::Int(0)).with("heat", Json::Int(-10)),
-                            Json::obj().with("value", Json::Int(100)).with("entropy", Json::Int(0)).with("heat", Json::Int(0)),
-                        ]),
-                    ),
-                ),
+                .with("shuffle_pots", pots)
+                .with("enemy_groups", groups)
+                .with("no_heart_drops", toggle(0, 0))
+                .with("enemy_health", knots(&[(500, 0, 9), (25, 0, -10), (100, 0, 0)])),
         );
-
         let res: Json = save_from(Some(dir.path()), None, &body, default_write_rename).unwrap();
-        assert_eq!(res.get("ok"), Some(&Json::Bool(true)));
-        assert_eq!(res.get("version"), Some(&Json::Int(1)));
-        assert_eq!(res.get("settings_count"), Some(&Json::Int(3)));
-        assert!(res.get("summary").and_then(|s| s.get("default")).is_some());
+        assert_eq!(res.get("settings_count"), Some(&Json::Int(4)));
+        assert_eq!(res.get("summary").and_then(|s| s.get("unknown_ids")), Some(&Json::strs(["heat_mode"])));
+        let pool: Option<&Json> =
+            res.get("weights").and_then(|w| w.get("settings")).and_then(|s| s.get("shuffle_pots")).and_then(|e| e.get("category"));
+        assert_eq!(pool, Some(&Json::from("pool")));
 
-        let saved_text: String = fs::read_to_string(&p).unwrap();
-        assert!(!saved_text.contains("\r\n"));
-        assert!(saved_text.ends_with('\n'));
+        let want: &str = concat!(
+            "{\n",
+            "  \"enemy_groups\": {\"unticked\": {\"randomness\": -1}},\n",
+            "  \"enemy_health\": [{\"at\": 25, \"difficulty\": -10}, {\"at\": 100}, {\"at\": 500, \"difficulty\": 9}],\n",
+            "  \"heat_mode\": {\"hud\": {\"difficulty\": 1}},\n",
+            "  \"shuffle_pots\": {\"dungeons\": {\"randomness\": 4}, \"all\": {\"randomness\": 9, \"difficulty\": 1}}\n",
+            "}\n"
+        );
+        assert_eq!(fs::read_to_string(&p).unwrap(), want);
         assert!(!p.with_extension("json.tmp").exists());
-
-        let parsed: Json = json::parse_with(&saved_text, &BIG).unwrap();
-        let keys: Vec<&str> = parsed.get("settings").and_then(Json::as_obj).unwrap().iter().map(|(k, _)| k.as_str()).collect();
-        assert_eq!(keys, vec!["enemy_health", "heat_mode", "shuffle_pots"]);
-
-        let knots: &[Json] = parsed
-            .get("settings")
-            .and_then(|s| s.get("enemy_health"))
-            .and_then(|e| e.get("knots"))
-            .and_then(Json::as_arr)
-            .unwrap();
-        let knot_vals: Vec<i64> = knots.iter().filter_map(|k| k.get("value").and_then(Json::as_i64)).collect();
-        assert_eq!(knot_vals, vec![25, 100, 500]);
-
-        let pots_opts: Vec<&str> = parsed
-            .get("settings")
-            .and_then(|s| s.get("shuffle_pots"))
-            .and_then(|e| e.get("options"))
-            .and_then(Json::as_obj)
-            .unwrap()
-            .iter()
-            .map(|(k, _)| k.as_str())
-            .collect();
-        assert_eq!(pots_opts, vec!["off", "all"]);
 
         let loaded: Json = load_from(Some(dir.path()), None).unwrap();
         assert_eq!(loaded.get("found"), Some(&Json::Bool(true)));
         assert_eq!(loaded.get("error"), Some(&Json::Null));
-        assert_eq!(loaded.get("settings_count"), Some(&Json::Int(3)));
+        assert_eq!(loaded.get("settings_count"), Some(&Json::Int(4)));
+        let back: &Json = loaded.get("weights").and_then(|w| w.get("settings")).and_then(|s| s.get("enemy_groups")).unwrap();
+        assert_eq!(back.get("unticked"), Some(&Json::Bool(true)));
     }
 
     #[test]
@@ -1618,23 +1509,10 @@ mod tests {
         let dir: TempDir = TempDir::new("tmp-cleanup");
         let p: PB = dir.path().join(WEIGHTS_FILE);
         let tmp_p: PB = p.with_extension("json.tmp");
-        let orig: &str = "{\n  \"version\": 1,\n  \"settings\": {}\n}\n";
+        let orig: &str = "{\n}\n";
         fs::write(&p, orig).unwrap();
 
-        let body: Json = Json::obj().with("version", Json::Int(1)).with(
-            "settings",
-            Json::obj().with(
-                "no_heart_drops",
-                Json::obj().with("category", "heat".into()).with(
-                    "options",
-                    Json::obj()
-                        .with("false", delta_json(Delta { entropy: 0, heat: 0 }))
-                        .with("true", delta_json(Delta { entropy: 0, heat: 3 })),
-                ),
-            ),
-        );
-
-        let err: Fail = save_from(Some(dir.path()), None, &body, |tmp, _dst, text| {
+        let err: Fail = save_from(Some(dir.path()), None, &one("no_heart_drops", toggle(0, 3)), |tmp, _dst, text| {
             assert_eq!(tmp, tmp_p);
             fs::write(tmp, text.as_bytes()).unwrap();
             assert!(tmp.exists());

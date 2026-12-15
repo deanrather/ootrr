@@ -331,7 +331,7 @@ function loadScoreWeights({ fetchMock, extraGlobals, switchCalls } = {}) {
 function samplePayload(overrides = {}) {
   return {
     found: true,
-    weights_path: "data/setting_heat_entropy.json",
+    weights_path: "data/setting_scores.json",
     error: null,
     version: 1,
     settings_count: 5,
@@ -502,7 +502,7 @@ function samplePayload(overrides = {}) {
           options: {
             off: { entropy: 0, heat: 0 },
             dungeons: { entropy: 20, heat: 0 },
-            all: { entropy: 90, heat: 0 }
+            all: { entropy: 190, heat: 0 }
           }
         },
         no_heart_drops: {
@@ -524,7 +524,7 @@ function samplePayload(overrides = {}) {
           knots: [
             { value: 25, entropy: 0, heat: -10 },
             { value: 100, entropy: 0, heat: 0 },
-            { value: 500, entropy: 0, heat: 78 }
+            { value: 500, entropy: 0, heat: 178 }
           ]
         },
         starting_items: {
@@ -545,8 +545,8 @@ function samplePayload(overrides = {}) {
       missing_ids: [],
       unknown_ids: ["retired_legacy_setting"],
       default: { heat: 0, raw_heat: 0, entropy: 0, raw_entropy: 0, entropy_categories: { pool: 0, keys: 0, topology: 0, gating: 0, goals_info: 0 } },
-      max_heat: { heat: 100, raw_heat: 100, entropy: 0, raw_entropy: -4, entropy_categories: { pool: 0, keys: 0, topology: 0, gating: -4, goals_info: 0 } },
-      max_entropy: { heat: 0, raw_heat: 0, entropy: 100, raw_entropy: 100, entropy_categories: { pool: 90, keys: 0, topology: 0, gating: 0, goals_info: 10 } }
+      max_heat: { heat: 200, raw_heat: 200, entropy: 0, raw_entropy: -4, entropy_categories: { pool: 0, keys: 0, topology: 0, gating: -4, goals_info: 0 } },
+      max_entropy: { heat: 0, raw_heat: 0, entropy: 200, raw_entropy: 200, entropy_categories: { pool: 190, keys: 0, topology: 0, gating: 0, goals_info: 10 } }
     },
     ...overrides
   };
@@ -637,7 +637,7 @@ test("swEvalEntry evaluates boolean, string, number, and per_item array values",
   assert.deepEqual(JSON.parse(JSON.stringify(sandbox.swEvalEntry(listEntry, []))), { entropy: 0, heat: 0 });
 });
 
-test("swComputeSummary returns Default 0/0 and Max 100/100 and reflects live edits", () => {
+test("swComputeSummary returns Default 0/0 and Max 200/200 and reflects live edits", () => {
   const { sandbox } = loadScoreWeights();
   const payload = samplePayload();
   const s1 = JSON.parse(JSON.stringify(sandbox.swComputeSummary(payload.catalog, payload.weights.settings, payload.presets)));
@@ -645,24 +645,24 @@ test("swComputeSummary returns Default 0/0 and Max 100/100 and reflects live edi
   assert.equal(s1.default.heat, 0);
   assert.equal(s1.default.entropyRaw, 0);
   assert.equal(s1.default.heatRaw, 0);
-  assert.equal(s1.max.entropy, 100);
-  assert.equal(s1.max.heat, 100);
-  assert.equal(s1.max.entropyRaw, 100);
-  assert.equal(s1.max.heatRaw, 100);
-  assert.deepEqual(s1.maxEntropy.categories, { pool: 90, keys: 0, topology: 0, gating: 0, goals_info: 10 });
+  assert.equal(s1.max.entropy, 200);
+  assert.equal(s1.max.heat, 200);
+  assert.equal(s1.max.entropyRaw, 200);
+  assert.equal(s1.max.heatRaw, 200);
+  assert.deepEqual(s1.maxEntropy.categories, { pool: 190, keys: 0, topology: 0, gating: 0, goals_info: 10 });
 
   const edited = JSON.parse(JSON.stringify(payload.weights.settings));
-  edited.shuffle_pots.options.all.entropy = 95;
+  edited.shuffle_pots.options.all.entropy = 195;
   edited.no_heart_drops.options.true.heat = 25;
   edited.no_heart_drops.options.true.entropy = 3;
   edited.shuffle_pots.options.off.heat = -2;
   const s2 = JSON.parse(JSON.stringify(sandbox.swComputeSummary(payload.catalog, edited, payload.presets)));
   assert.equal(s2.default.heat, 0);
   assert.equal(s2.default.heatRaw, -2);
-  assert.equal(s2.max.entropy, 100);
-  assert.equal(s2.max.entropyRaw, 105);
-  assert.equal(s2.max.heat, 100);
-  assert.equal(s2.max.heatRaw, 103);
+  assert.equal(s2.max.entropy, 200);
+  assert.equal(s2.max.entropyRaw, 205);
+  assert.equal(s2.max.heat, 200);
+  assert.equal(s2.max.heatRaw, 203);
   const mh = JSON.parse(JSON.stringify(sandbox.swEvalPreset(edited, payload.presets.max_heat, payload.catalog)));
   assert.equal(mh.categories.pool, 3);
   assert.equal(mh.categories.gating, -4);
@@ -686,10 +686,10 @@ test("swBadgeMeta and swFormatBadges format signed, range, per-item, and toggle 
   assert.deepEqual(JSON.parse(JSON.stringify(negToggle)), { entropy: "-2", heat: "" });
 
   const slider = sandbox.swFormatBadges(byId.get("enemy_health"), p.weights.settings.enemy_health);
-  assert.deepEqual(JSON.parse(JSON.stringify(slider)), { entropy: "", heat: "-10 \u2013 +78" });
+  assert.deepEqual(JSON.parse(JSON.stringify(slider)), { entropy: "", heat: "-10 \u2013 +178" });
 
   const choice = sandbox.swFormatBadges(byId.get("shuffle_pots"), p.weights.settings.shuffle_pots);
-  assert.deepEqual(JSON.parse(JSON.stringify(choice)), { entropy: "0 \u2013 +90", heat: "" });
+  assert.deepEqual(JSON.parse(JSON.stringify(choice)), { entropy: "0 \u2013 +190", heat: "" });
 
   const multi = sandbox.swFormatBadges(byId.get("starting_items"), p.weights.settings.starting_items);
   assert.deepEqual(JSON.parse(JSON.stringify(multi)), { entropy: "-2 / item", heat: "+1 / item" });
@@ -795,7 +795,7 @@ test("DOM compact table & drawer render, live edits preserve focus, popover upda
           status: 200,
           json: async () => ({
             ok: true,
-            weights_path: "data/setting_heat_entropy.json",
+            weights_path: "data/setting_scores.json",
             version: 1,
             settings_count: Object.keys(body.settings).length,
             weights: body,
@@ -825,7 +825,7 @@ test("DOM compact table & drawer render, live edits preserve focus, popover upda
   assert.ok(dom.byId("sw-table"));
   assert.equal(dom.panel.querySelectorAll("#sw-cards .sw-row").length, 5);
   assert.match(dom.byId("sw-default-pill").allText(), /Default: 0 \/ 0/);
-  assert.match(dom.byId("sw-max-pill").allText(), /Max: 100 \/ 100/);
+  assert.match(dom.byId("sw-max-pill").allText(), /Max: 200 \/ 200/);
   assert.equal(dom.byId("sw-default-pill").classList.contains("ok"), true);
   assert.equal(dom.byId("sw-max-pill").classList.contains("ok"), true);
 
@@ -846,24 +846,24 @@ test("DOM compact table & drawer render, live edits preserve focus, popover upda
   const potTipBtn = drawer.querySelector(".sw-tip-btn");
   potTipBtn.click();
   assert.equal(dom.byId("sw-tooltip").hidden, false);
-  assert.match(dom.byId("sw-tooltip").allText(), /0 – \+90/);
+  assert.match(dom.byId("sw-tooltip").allText(), /0 – \+190/);
 
   const allEntInp = drawer.querySelector('input[data-opt="all"][data-field="entropy"]');
   allEntInp.focus();
   assert.equal(dom.doc.activeElement, allEntInp);
-  allEntInp.value = "88";
+  allEntInp.value = "188";
   allEntInp.dispatch("input");
 
   assert.equal(dom.doc.activeElement, allEntInp, "live input edit must not replace or steal focus");
   assert.equal(drawer.querySelector('input[data-opt="all"][data-field="entropy"]'), allEntInp);
   assert.equal(win.ScoreWeights.isDirty(), true);
   assert.equal(dom.byId("sw-unsaved-pill").textContent, "1 unsaved");
-  assert.match(dom.byId("sw-max-pill").allText(), /Max: 98 \/ 100/);
-  assert.match(drawer.querySelector(".sw-head-badges").allText(), /0 – \+88/);
+  assert.match(dom.byId("sw-max-pill").allText(), /Max: 198 \/ 200/);
+  assert.match(drawer.querySelector(".sw-head-badges").allText(), /0 – \+188/);
   assert.equal(potRow.classList.contains("dirty"), true);
   assert.equal(potRow.querySelector(".sw-tag.dirty").hidden, false);
-  assert.match(potRow.querySelector(".sw-row-entropy").allText(), /0 – \+88/);
-  assert.match(dom.byId("sw-tooltip").allText(), /0 – \+88/);
+  assert.match(potRow.querySelector(".sw-row-entropy").allText(), /0 – \+188/);
+  assert.match(dom.byId("sw-tooltip").allText(), /0 – \+188/);
 
   const ehRow = dom.panel.querySelector('#sw-cards .sw-row[data-setting-id="enemy_health"]');
   ehRow.click();
@@ -884,7 +884,7 @@ test("DOM compact table & drawer render, live edits preserve focus, popover upda
   const postCall = calls.find(c => c.url === "/api/score-weights" && c.method === "POST");
   assert.ok(postCall);
   assert.equal(postCall.body.version, 1);
-  assert.equal(postCall.body.settings.shuffle_pots.options.all.entropy, 88);
+  assert.equal(postCall.body.settings.shuffle_pots.options.all.entropy, 188);
   assert.ok(postCall.body.settings.retired_legacy_setting, "must preserve unknown_ids in POST body");
   assert.equal(win.ScoreWeights.isDirty(), false);
   assert.equal(dom.byId("sw-unsaved-pill").textContent, "0 unsaved");
@@ -897,8 +897,8 @@ test("found === false shows warning banner and Open Settings calls DevTools.swit
   const switchCalls = [];
   const missingPayload = samplePayload({
     found: false,
-    weights_path: "custom/setting_heat_entropy.json",
-    error: "custom/setting_heat_entropy.json not found; switch Data Folder in Settings or save to create it",
+    weights_path: "custom/setting_scores.json",
+    error: "custom/setting_scores.json not found; switch Data Folder in Settings or save to create it",
     settings_count: 0,
     weights: { version: 1, settings: {} }
   });
@@ -923,7 +923,7 @@ test("found === false shows warning banner and Open Settings calls DevTools.swit
   assert.deepEqual(switchCalls, ["settings"]);
 });
 
-test("category select, per_item live edit, Reset Unsaved, duplicate knot validation, and reload/get/post globals", async () => {
+test("read-only category, per_item live edit, Reset Unsaved, duplicate knot validation, and reload/get/post globals", async () => {
   const payload = samplePayload();
   const postCalls = [];
   const getCalls = [];
@@ -937,7 +937,7 @@ test("category select, per_item live edit, Reset Unsaved, duplicate knot validat
         postCalls.push({ url, body });
         return {
           ok: true,
-          weights_path: "data/setting_heat_entropy.json",
+          weights_path: "data/setting_scores.json",
           version: 1,
           settings_count: Object.keys(body.settings).length,
           weights: body,
@@ -953,10 +953,8 @@ test("category select, per_item live edit, Reset Unsaved, duplicate knot validat
   const drawer = dom.byId("sw-drawer");
   dom.panel.querySelector('#sw-cards .sw-row[data-setting-id="shuffle_pots"]').click();
   const catSel = drawer.querySelector(".sw-cat-select");
-  catSel.value = "keys";
-  catSel.dispatch("change");
-  assert.match(dom.byId("sw-cat-breakdown").allText(), /Keys & Routing: 90/);
-  assert.equal(dom.panel.querySelector('#sw-cards .sw-row[data-setting-id="shuffle_pots"] .sw-row-cat').textContent, "Keys & Routing");
+  assert.equal(catSel.disabled, true);
+  assert.equal(catSel.value, "pool");
 
   const multiRow = dom.panel.querySelector('#sw-cards .sw-row[data-setting-id="starting_items"]');
   multiRow.click();
@@ -967,12 +965,12 @@ test("category select, per_item live edit, Reset Unsaved, duplicate knot validat
   assert.equal(dom.doc.activeElement, piHeat);
   assert.match(drawer.querySelector(".sw-head-badges").allText(), /\+3 \/ item/);
   assert.match(multiRow.querySelector(".sw-row-heat").allText(), /\+3 \/ item/);
-  assert.match(dom.byId("sw-max-pill").allText(), /Max: 100 \/ 100 \(raw 100\/104\)/);
+  assert.match(dom.byId("sw-max-pill").allText(), /Max: 200 \/ 200 \(raw 200\/204\)/);
 
   dom.byId("sw-reset-btn").click();
   assert.equal(win.ScoreWeights.isDirty(), false);
-  assert.match(dom.byId("sw-cat-breakdown").allText(), /Pool & Checks: 90/);
-  assert.match(dom.byId("sw-max-pill").allText(), /Max: 100 \/ 100/);
+  assert.match(dom.byId("sw-cat-breakdown").allText(), /Pool & Checks: 190/);
+  assert.match(dom.byId("sw-max-pill").allText(), /Max: 200 \/ 200/);
   assert.match(dom.panel.querySelector('#sw-cards .sw-row[data-setting-id="starting_items"] .sw-row-heat').allText(), /\+1 \/ item/);
 
   const ehRow = dom.panel.querySelector('#sw-cards .sw-row[data-setting-id="enemy_health"]');
@@ -1050,8 +1048,8 @@ test("column sorting, Hidden/Unsupported/Unmapped chips, Sources popover, Arrow 
   assert.equal(srcPop.hidden, false);
   assert.equal(srcBtn.classList.contains("on"), true);
   assert.equal(srcPop.querySelector("h4").textContent, "Sources");
-  assert.match(srcPop.allText(), /Reads from:.*Rust ootrr_core::settings.*setting_heat_entropy\.json/);
-  assert.match(srcPop.allText(), /Writes to:.*setting_heat_entropy\.json/);
+  assert.match(srcPop.allText(), /Reads from:.*Rust ootrr_core::settings.*setting_scores\.json/);
+  assert.match(srcPop.allText(), /Writes to:.*setting_scores\.json/);
   dom.doc.dispatch("click", { target: dom.byId("sw-table") });
   assert.equal(srcPop.hidden, true);
   assert.equal(srcBtn.classList.contains("on"), false);
@@ -1438,10 +1436,10 @@ test("failed 422 load disables Save and blocks swSave POST", async () => {
 });
 
 test("swReload during in-flight load and in-flight save discards stale responses and reloads new folder", async () => {
-  const firstPayload = samplePayload({ weights_path: "/old/setting_heat_entropy.json" });
-  const secondPayload = samplePayload({ weights_path: "/new/setting_heat_entropy.json" });
+  const firstPayload = samplePayload({ weights_path: "/old/setting_scores.json" });
+  const secondPayload = samplePayload({ weights_path: "/new/setting_scores.json" });
   secondPayload.weights.settings.shuffle_pots.options.all.entropy = 45;
-  const thirdPayload = samplePayload({ weights_path: "/third/setting_heat_entropy.json" });
+  const thirdPayload = samplePayload({ weights_path: "/third/setting_scores.json" });
   thirdPayload.weights.settings.shuffle_pots.options.all.entropy = 55;
 
   let getCount = 0;
@@ -1478,7 +1476,7 @@ test("swReload during in-flight load and in-flight save discards stale responses
   resolveSecondGet(secondPayload);
   await Promise.all([openP, reloadDuringLoad]);
 
-  assert.equal(win.ScoreWeights.state.weightsPath, "/new/setting_heat_entropy.json");
+  assert.equal(win.ScoreWeights.state.weightsPath, "/new/setting_scores.json");
   assert.equal(win.ScoreWeights.state.settings.shuffle_pots.options.all.entropy, 45);
   assert.equal(win.ScoreWeights.state.loaded, true);
 
@@ -1488,13 +1486,13 @@ test("swReload during in-flight load and in-flight save discards stale responses
   await win.ScoreWeights.reload();
   assert.equal(win.ScoreWeights.state.reloadQueued, true);
 
-  resolvePost({ ok: true, weights_path: "/new/setting_heat_entropy.json", version: 1, settings_count: 6, weights: firstPayload.weights });
+  resolvePost({ ok: true, weights_path: "/new/setting_scores.json", version: 1, settings_count: 6, weights: firstPayload.weights });
   await new Promise(r => setTimeout(r, 0));
   assert.equal(getCount, 3);
   resolveThirdGet(thirdPayload);
   await saveP;
 
-  assert.equal(win.ScoreWeights.state.weightsPath, "/third/setting_heat_entropy.json");
+  assert.equal(win.ScoreWeights.state.weightsPath, "/third/setting_scores.json");
   assert.equal(win.ScoreWeights.state.settings.shuffle_pots.options.all.entropy, 55);
   assert.equal(win.ScoreWeights.state.loaded, true);
 });
@@ -1836,4 +1834,16 @@ test("packview.js kindsLink uses DevTools.openData('kinds', id) with window.top 
   assert.equal(posted[0].msg.q, "Enemy_Keese");
   assert.equal(posted[0].msg.hash, "#tab=data&sub=kinds&q=Enemy_Keese");
   assert.equal(topLoc.hash, "#tab=data&sub=kinds&q=Enemy_Keese");
+});
+
+test("a score for un-ticked items counts what the default has and the setting lacks, and is saved back", () => {
+  const { sandbox } = loadScoreWeights();
+  const entry = { category: "heat", options: {}, per_item: { entropy: -1, heat: 0 }, unticked: true };
+  const catalog = [{ id: "enemy_groups", kind: "multi", default: ["a", "b", "c"] }];
+  const score = val => sandbox.swEvalPreset({ enemy_groups: entry }, { enemy_groups: val }, catalog).entropyRaw;
+  assert.equal(score(["a", "b", "c"]), 0);
+  assert.equal(score(["b"]), -2);
+  assert.equal(sandbox.swNormalizeEntryForCompare(entry).unticked, true);
+  const each = { ...entry, unticked: false };
+  assert.equal(sandbox.swEvalPreset({ enemy_groups: each }, { enemy_groups: ["b"] }, catalog).entropyRaw, -1);
 });
