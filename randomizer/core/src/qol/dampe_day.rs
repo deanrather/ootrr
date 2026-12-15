@@ -1,4 +1,3 @@
-use crate::bfevfl::{Bf, Case, Kind, Val};
 use crate::byml::{Byml, Node};
 use crate::error::{Error, Res};
 use crate::qol::Have;
@@ -11,23 +10,17 @@ pub const LOGIC_KEY: &str = "dampe_tour_any_time";
 pub const TOUR: &str = "Graveyard Dampe Gravedigging Tour";
 pub const FILE: &str = "Component/AIScheduleParam/Npc_Hylia_Dampe_001.game__component__AIScheduleParam.bgyml";
 
-pub const FLOWS: [&str; 2] = ["Npc_Hylia_Dampe_001", "Npc_Hylia_Dampe_001.110"];
-
-const RANGE: &str = "EventQueryIsCurrentTimeInSpecifiedTimeRange";
-const RANGE_START: &str = "StartTime";
-const RANGE_END: [&str; 2] = ["EndTime", "EndTme"];
-const OTHER_TIME: [&str; 4] = ["EventQueryTimeDivision", "EventQueryCheckTime", "EventQueryGreetingTimeDivision", "EventQueryIsSunSongMakesMiddleTimeFromCurrentBanc"];
-const MIDNIGHT: i64 = 0;
 const DEFAULT: &str = "DefaultSchedule";
 const CONDS: &str = "ConditionalSchedule";
 const ACTION: &str = "ActionSchedule";
 const START: &str = "StartTime";
-const KEEP: [&str; 2] = [START, "Minutes"];
+const MINUTES: &str = "StartTime_Minutes";
+const KEEP: [&str; 2] = [START, MINUTES];
 const NIGHT: i64 = 20;
 const MORNING: i64 = 6;
 const BLOCKS: usize = 2;
 
-pub const NOTE: &str = "Dampé's gravedigging tour at any time of day: Dampé keeps his night routine around the clock. In his schedule the 06:00 entry of the default list and of the workplace list becomes a copy of the 20:00 entry, so he no longer goes home for the day, and every time-of-day check in his talk flows answers as at midnight. The logic expects the tour as a child by day or by night. Untested in game.";
+pub const NOTE: &str = "Dampé's gravedigging tour at any time of day: Dampé keeps his night routine around the clock. In his schedule the 06:00 entry of the default list and of the workplace list becomes a copy of the 20:00 entry, so he no longer goes home for the day. His talk asks which routine he is in and never the clock, so it follows the schedule with no edit of its own. The logic expects the tour as a child by day or by night. Untested in game.";
 
 fn hour(n: &Node) -> Option<i64> {
     match n.get(START) {
@@ -86,51 +79,6 @@ pub fn patch(raw: &[u8]) -> Res<Vec<u8>> {
     y.write()
 }
 
-fn int(v: Option<&Val>) -> Option<i64> {
-    match v? {
-        Val::Int(x) => Some(*x as i64),
-        _ => None,
-    }
-}
-
-fn in_range(start: i64, end: i64, t: i64) -> bool {
-    if start <= end {
-        t >= start && t < end
-    } else {
-        t >= start || t < end
-    }
-}
-
-pub fn patch_flow(b: &mut Bf) -> Res<usize> {
-    let mut n: usize = 0;
-    for f in b.flows.iter_mut() {
-        let queries: Vec<Vec<String>> = f.actors.iter().map(|a| a.queries.clone()).collect();
-        for e in f.events.iter_mut() {
-            let Kind::Switch { actor, query, cases, params } = &mut e.kind else {
-                continue;
-            };
-            let q: &str = queries.get(*actor as usize).and_then(|qs| qs.get(*query as usize)).map(|q| q.as_str()).unwrap_or("");
-            if OTHER_TIME.contains(&q) {
-                return Err(Error::Msg(format!("dampe any time: {} asks {q} in {}, which this edit does not answer yet", f.name, e.name)));
-            }
-            if q != RANGE {
-                continue;
-            }
-            let c = params.as_ref();
-            let start: Option<i64> = int(c.and_then(|c| c.get(RANGE_START)));
-            let end: Option<i64> = RANGE_END.iter().find_map(|k| int(c.and_then(|c| c.get(k))));
-            let (Some(start), Some(end)) = (start, end) else {
-                return Err(Error::Msg(format!("dampe any time: the time range in {} {} is not fixed hours", f.name, e.name)));
-            };
-            let pick: u32 = if in_range(start, end, MIDNIGHT) { 0 } else { 1 };
-            let to: u16 = cases.iter().find(|c| c.val == pick).map(|c| c.ev).ok_or_else(|| Error::Msg(format!("dampe any time: {} {} has no case {pick}", f.name, e.name)))?;
-            *cases = cases.iter().map(|c| Case { val: c.val, ev: to }).collect();
-            n += 1;
-        }
-    }
-    Ok(n)
-}
-
 pub fn stage(rf: &Romfs, have: Have) -> Res<Out> {
     crate::qol::edit_plain(rf, have, FILE, patch)
 }
@@ -138,13 +86,16 @@ pub fn stage(rf: &Romfs, have: Have) -> Res<Out> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bfevfl::flow::NONE;
-    use crate::bfevfl::{Actor, Cont, Event, Flow};
+    use crate::bfevfl::{Bf, Kind};
+
+    const FLOWS: [&str; 2] = ["Npc_Hylia_Dampe_001", "Npc_Hylia_Dampe_001.110"];
+    const ROUTINE: &str = "EventQueryAIScheduleCheckActorActionAll";
+    const CLOCK: &str = "Time";
 
     fn entry(start: u32, minutes: Option<u32>, kind: u32, walk: &str) -> Node {
         let mut m: Vec<(String, Node)> = vec![("ActionTimeDivision".to_string(), Node::U32(kind + 1)), ("ActionType".to_string(), Node::U32(kind))];
         if let Some(x) = minutes {
-            m.push(("Minutes".to_string(), Node::U32(x)));
+            m.push((MINUTES.to_string(), Node::U32(x)));
         }
         m.push(("Setting".to_string(), Node::Map(vec![("MovingAS".to_string(), Node::Str(walk.to_string()))])));
         m.push((START.to_string(), Node::U32(start)));
@@ -186,7 +137,7 @@ mod tests {
             let (old, new): (Vec<Node>, Vec<Node>) = (acts(&b[k]), acts(&a[k]));
             assert_eq!(new[0], old[0]);
             assert_eq!(hour(&new[1]), Some(MORNING));
-            assert_eq!(new[1].get("Minutes"), Some(&Node::U32(0)));
+            assert_eq!(new[1].get(MINUTES), Some(&Node::U32(0)));
             for f in ["ActionTimeDivision", "ActionType", "Setting"] {
                 assert_eq!(new[1].get(f), old[0].get(f), "{k} {f}");
             }
@@ -209,46 +160,6 @@ mod tests {
         assert!(patch(&w.write().unwrap()).is_err());
     }
 
-    fn talk(q: &str, params: Option<Cont>) -> Bf {
-        let a: Actor = Actor { name: "Npc_Hylia_Dampe_001".to_string(), sub: String::new(), arg: String::new(), actions: vec!["Say".to_string()], queries: vec!["EventQueryIsOnRecentTalkFlag".to_string(), q.to_string()], params: None, ep: 0, cut: 0 };
-        let say = |n: &str| Event { name: n.to_string(), kind: Kind::Action { next: NONE, actor: 0, act: 0, params: None } };
-        let ask: Event = Event { name: "Ask".to_string(), kind: Kind::Switch { actor: 0, query: 1, cases: vec![Case { val: 0, ev: 1 }, Case { val: 1, ev: 2 }], params } };
-        let other: Event = Event { name: "Other".to_string(), kind: Kind::Switch { actor: 0, query: 0, cases: vec![Case { val: 0, ev: 1 }, Case { val: 1, ev: 2 }], params: None } };
-        let f: Flow = Flow { name: "Npc_Hylia_Dampe_001".to_string(), actors: vec![a], events: vec![ask, say("Tour"), say("Home"), other], entries: Vec::new() };
-        Bf { ver: [0, 4, 0, 0], bom: 0xFEFF, shift: 3, pad: 0, name: "Npc_Hylia_Dampe_001".to_string(), flows: vec![f], tls: Vec::new() }
-    }
-
-    fn hours(s: i32, e: &str, end: i32) -> Option<Cont> {
-        Some(Cont { items: vec![(e.to_string(), Val::Int(end)), (RANGE_START.to_string(), Val::Int(s))] })
-    }
-
-    fn targets(b: &Bf, at: usize) -> Vec<u16> {
-        match &b.flows[0].events[at].kind {
-            Kind::Switch { cases, .. } => cases.iter().map(|c| c.ev).collect(),
-            _ => Vec::new(),
-        }
-    }
-
-    #[test]
-    fn every_time_range_answers_as_at_midnight() {
-        for (s, e, end, to) in [(6, "EndTime", 20, 2u16), (20, "EndTime", 6, 1), (18, "EndTme", 24, 2), (0, "EndTime", 6, 1)] {
-            let mut b: Bf = talk(RANGE, hours(s, e, end));
-            assert_eq!(patch_flow(&mut b).unwrap(), 1);
-            assert_eq!(targets(&b, 0), vec![to, to], "{s}..{end}");
-            assert_eq!(targets(&b, 3), vec![1, 2]);
-        }
-    }
-
-    #[test]
-    fn a_time_check_the_edit_cannot_answer_is_refused() {
-        assert!(patch_flow(&mut talk("EventQueryTimeDivision", None)).is_err());
-        assert!(patch_flow(&mut talk(RANGE, None)).is_err());
-        let mut b: Bf = talk(RANGE, Some(Cont { items: vec![("EndTime".to_string(), Val::Arg("x".to_string())), (RANGE_START.to_string(), Val::Int(6))] }));
-        assert!(patch_flow(&mut b).is_err());
-        let mut c: Bf = talk("EventQueryIsOnRecentTalkFlag", None);
-        assert_eq!(patch_flow(&mut c).unwrap(), 0);
-    }
-
     #[test]
     fn the_game_talk_flows_take_the_edit() {
         let p: std::path::PathBuf = ootrr_game::test_romfs::path();
@@ -257,12 +168,26 @@ mod tests {
             return;
         }
         let mut rf: Romfs = Romfs::open(&p).unwrap();
-        let mut n: usize = 0;
-        for f in FLOWS {
-            let mut b: Bf = Bf::parse(&rf.read_zs(&format!("Event/EventFlow/{f}.bfevfl.zs")).unwrap()).unwrap();
-            n += patch_flow(&mut b).unwrap();
+        for name in FLOWS {
+            let b: Bf = Bf::parse(&rf.read_zs(&format!("Event/EventFlow/{name}.bfevfl.zs")).unwrap()).unwrap();
+            let mut routine: usize = 0;
+            for f in &b.flows {
+                for a in &f.actors {
+                    for q in &a.queries {
+                        assert!(!q.contains(CLOCK), "{name} {} can ask {q}", f.name);
+                    }
+                }
+                for e in &f.events {
+                    let Kind::Switch { actor, query, .. } = &e.kind else {
+                        continue;
+                    };
+                    if f.actors[*actor as usize].queries[*query as usize] == ROUTINE {
+                        routine += 1;
+                    }
+                }
+            }
+            assert!(routine > 0, "{name} never asks which routine Dampé is in");
         }
-        assert!(n > 0);
     }
 
     #[test]
