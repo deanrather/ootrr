@@ -19,11 +19,13 @@ const SZ_STAT_LABELS = {
   sight_mult: "Sight"
 };
 const SZ_SMALL = [0.05, 0.999];
-const SZ_LARGE = [1.001, 5];
-const SZ_TRACK = [0, 5];
+const SZ_LARGE = [1.001, 20];
+const SZ_REC_LARGE = [1.001, 5];
+const SZ_TRACK = [0.05, 5];
+const SZ_PHYS = [0.35, 8];
 const SZ_BLIND_LIFT = 1.5;
 const SZ_FLOOR_LIFT = 0.5;
-const SZ_DEFAULTS = { XS: 0.8, S: 0.894, L: 1.414, XL: 2 };
+const SZ_DEFAULTS = { XS: 0.5, S: 0.75, L: 1.414, XL: 2 };
 const SZ_SORTS = [
   ["size_asc", "Vanilla Size (small first)"],
   ["size_desc", "Vanilla Size (large first)"],
@@ -58,6 +60,7 @@ const SZ = {
   notice: "",
   noticeKind: "",
   helpOpen: false,
+  statsOpen: false,
   pollMs: 500,
   pollMax: 120,
   retryMs: 80,
@@ -107,8 +110,12 @@ function szLimits(tier) {
   return szIsSmall(tier) ? SZ_SMALL : SZ_LARGE;
 }
 
+function szRecLimits(tier) {
+  return szIsSmall(tier) ? SZ_SMALL : SZ_REC_LARGE;
+}
+
 function szBounds(row, tier) {
-  const [lo, hi] = szLimits(tier);
+  const [lo, hi] = szRecLimits(tier);
   const l = row && row.limits && row.limits[tier];
   const num = v => (v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
   const a = l && num(l.min) !== null ? Math.max(lo, Math.min(hi, num(l.min))) : lo;
@@ -116,21 +123,39 @@ function szBounds(row, tier) {
   return [Math.min(a, b), b];
 }
 
-function szClampScale(tier, raw, bounds) {
+function szClampScale(tier, raw) {
   if (raw === null || raw === undefined || raw === "") return null;
   const n = Number(raw);
   if (!Number.isFinite(n)) return null;
-  const [lo, hi] = bounds || szLimits(tier);
+  const [lo, hi] = szLimits(tier);
   return Math.max(lo, Math.min(hi, szR3(n)));
+}
+
+function szPos(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 50;
+  const v = Math.max(SZ_TRACK[0], Math.min(SZ_TRACK[1], n));
+  if (v <= 1) return Math.log(v / SZ_TRACK[0]) / Math.log(1 / SZ_TRACK[0]) * 50;
+  return 50 + Math.log(v) / Math.log(SZ_TRACK[1]) * 50;
+}
+
+function szScaleAt(pos) {
+  const n = Number(pos);
+  if (!Number.isFinite(n)) return 1;
+  const p = Math.max(0, Math.min(100, n));
+  const v = p <= 50 ? SZ_TRACK[0] * Math.pow(1 / SZ_TRACK[0], p / 50) : Math.pow(SZ_TRACK[1], (p - 50) / 50);
+  return szR3(v);
+}
+
+function szPct(value) {
+  return Number(szPos(value).toFixed(2)) + 0;
 }
 
 function szZones(bounds) {
   const [lo, hi] = bounds;
-  const span = SZ_TRACK[1] - SZ_TRACK[0];
-  const pct = v => szR3(Math.max(0, Math.min(100, (v - SZ_TRACK[0]) / span * 100)));
-  const a = pct(lo);
-  const b = pct(hi);
-  return { low: [0, a], high: [b, szR3(100 - b)] };
+  const a = szPct(lo);
+  const b = szPct(hi);
+  return { low: [0, a], high: [b, Number((100 - b).toFixed(2)) + 0] };
 }
 
 function szOutside(bounds, value) {
@@ -149,8 +174,8 @@ function szStatMults(scale) {
   return out;
 }
 
-function szAutoMid(xs, xl, row) {
-  const mid = (tier, v) => (v === null || v === undefined || !Number.isFinite(Number(v)) ? null : szClampScale(tier, szR3(Math.sqrt(Number(v))), row ? szBounds(row, tier) : null));
+function szAutoMid(xs, xl) {
+  const mid = (tier, v) => (v === null || v === undefined || !Number.isFinite(Number(v)) ? null : szClampScale(tier, szR3(Math.sqrt(Number(v)))));
   return { S: mid("S", xs), L: mid("L", xl) };
 }
 
@@ -215,7 +240,7 @@ function szEditFromRow(row) {
   const edit = {};
   for (const t of SZ_TIERS) {
     const scale = szSavedScale(row && row.tiers && row.tiers[t]);
-    edit[t] = { on: scale !== null, scale: scale !== null ? scale : szClampScale(t, SZ_DEFAULTS[t], szBounds(row, t)) };
+    edit[t] = { on: scale !== null, scale: scale !== null ? scale : SZ_DEFAULTS[t] };
   }
   return edit;
 }
@@ -228,7 +253,7 @@ function szSavePayload(row, edit) {
     if (!e || !e.on) continue;
     const saved = szSavedScale(row.tiers && row.tiers[t]);
     if (saved !== null && saved === szR3(e.scale)) continue;
-    const scale = szClampScale(t, e.scale, szBounds(row, t));
+    const scale = szClampScale(t, e.scale);
     if (scale === null || saved === scale) continue;
     tiers[t] = { scale };
   }
@@ -472,7 +497,7 @@ async function szSpawnVisual(tiers, lineup) {
   if (!row || SZ.busy) return false;
   const list = tiers.filter(t => szTierScale(t) !== null);
   if (!list.length) {
-    szSetStatus("That tier is omitted for this enemy. Tick it to add it first.", "bad");
+    szSetStatus("That tier is omitted for this enemy. Drag its slider to add it first.", "bad");
     return false;
   }
   SZ.busy = true;
@@ -582,14 +607,26 @@ async function szSpawnPlaytest(tier) {
 
 function szSetTier(tier, raw, src) {
   const e = SZ.edit[tier];
-  if (!e || !e.on) return null;
-  const v = szClampScale(tier, raw, szBounds(szRow(), tier));
+  if (!e || !szRow()) return null;
+  const v = szClampScale(tier, raw);
   if (v === null) return null;
+  const was = e.on;
+  e.on = true;
   e.scale = v;
   szSyncTier(tier, src);
   szSyncReadout();
+  if (!was) szRenderLive();
   szQueueScale(tier, v);
   return v;
+}
+
+function szWakeTier(tier) {
+  const e = SZ.edit[tier];
+  if (!e || e.on || !szRow()) return;
+  e.on = true;
+  szSyncTier(tier, "slider");
+  szSyncReadout();
+  szRenderLive();
 }
 
 function szToggleTier(tier, on) {
@@ -600,8 +637,8 @@ function szToggleTier(tier, on) {
     e.on = true;
   } else {
     e.on = !!on;
-    if (e.on && tier === "S" && SZ.edit.XS.on) e.scale = szAutoMid(SZ.edit.XS.scale, null, row).S;
-    if (e.on && tier === "L" && SZ.edit.XL.on) e.scale = szAutoMid(null, SZ.edit.XL.scale, row).L;
+    if (e.on && tier === "S" && SZ.edit.XS.on) e.scale = szAutoMid(SZ.edit.XS.scale, null).S;
+    if (e.on && tier === "L" && SZ.edit.XL.on) e.scale = szAutoMid(null, SZ.edit.XL.scale).L;
   }
   szSyncTier(tier);
   szSyncReadout();
@@ -609,7 +646,7 @@ function szToggleTier(tier, on) {
 }
 
 function szApplyAuto() {
-  const mid = szAutoMid(SZ.edit.XS && SZ.edit.XS.on ? SZ.edit.XS.scale : null, SZ.edit.XL && SZ.edit.XL.on ? SZ.edit.XL.scale : null, szRow());
+  const mid = szAutoMid(SZ.edit.XS && SZ.edit.XS.on ? SZ.edit.XS.scale : null, SZ.edit.XL && SZ.edit.XL.on ? SZ.edit.XL.scale : null);
   const done = [];
   if (mid.S !== null && SZ.edit.S && SZ.edit.S.on) {
     szSetTier("S", mid.S);
@@ -782,11 +819,34 @@ function szRangeText(bounds) {
 
 function szBoundsWhy(row, tier, bounds) {
   const base = szBodySize(row);
-  const range = szRangeText(bounds);
-  if (base === null) return tier + " can be " + range + ". This enemy has no vanilla body size, so only the general limits apply.";
+  const side = szIsSmall(tier) ? tier + " stays below 1." : tier + " stays above 1.";
+  const track = " The track is logarithmic from " + SZ_TRACK[0] + " to " + SZ_TRACK[1] + " with 1 on the center line. Grey parts are outside the recommended range; you can still drag and save there.";
+  if (base === null) return side + " This enemy has no vanilla body size, so no size range is recommended." + track;
   const small = szIsSmall(tier);
-  const edge = small ? (base * bounds[0]).toFixed(2) + " m at the smallest" : (base * bounds[1]).toFixed(2) + " m at the largest";
-  return tier + " can be " + range + " for this " + base.toFixed(2) + " m enemy (" + edge + "). The grey parts are " + (small ? "1 or more, or too small" : "1 or less, or too big") + " for it.";
+  const meters = " keeps this " + base.toFixed(2) + " m enemy from " + SZ_PHYS[0] + " m to " + SZ_PHYS[1] + " m.";
+  if (small && base <= SZ_PHYS[0]) return side + " This " + base.toFixed(2) + " m enemy is already " + SZ_PHYS[0] + " m or smaller, so any " + tier + " is smaller than recommended." + track;
+  return side + " Recommended: " + szRangeText(bounds) + meters + track;
+}
+
+function szWarnText(row, tier, scale) {
+  const bounds = szBounds(row, tier);
+  if (!szOutside(bounds, scale)) return "";
+  const v = Number(scale);
+  const base = szBodySize(row);
+  const end = " Save still takes it.";
+  if (base !== null && v < bounds[0] && base * v < SZ_PHYS[0]) {
+    return tier + " " + v + "x makes this " + base.toFixed(2) + " m enemy " + (base * v).toFixed(2) + " m, under the recommended " + SZ_PHYS[0] + " m smallest." + end;
+  }
+  if (base !== null && v > bounds[1] && base * v > SZ_PHYS[1]) {
+    return tier + " " + v + "x makes this " + base.toFixed(2) + " m enemy " + (base * v).toFixed(2) + " m, over the recommended " + SZ_PHYS[1] + " m largest." + end;
+  }
+  return tier + " " + v + "x is outside the recommended " + szRangeText(bounds) + " for this enemy." + end;
+}
+
+function szTagTip(tier, saved, on) {
+  if (saved) return tier + " is saved in enemy_sizes.json. It cannot be removed here.";
+  if (on) return tier + " is added but not saved. Click to drop it again.";
+  return tier + " is not in this enemy yet. Drag its slider or click here to add it. Save writes it with the default cloned actor name.";
 }
 
 function szSyncTier(tier, src) {
@@ -797,13 +857,9 @@ function szSyncTier(tier, src) {
   const saved = !!(row && row.tiers && row.tiers[tier]);
   const bounds = szBounds(row, tier);
   const zones = szZones(bounds);
-  c.toggle.checked = e.on;
-  c.toggle.disabled = saved;
-  c.toggle.title = saved ? "This tier is saved in enemy_sizes.json and cannot be removed here." : "Tick to add this tier for this enemy. Save writes it with the default cloned actor name.";
-  c.slider.disabled = !e.on;
-  c.num.disabled = !e.on;
-  c.num.min = String(bounds[0]);
-  c.num.max = String(bounds[1]);
+  c.wrap.classList.toggle("off", !e.on);
+  c.tag.classList.toggle("on", e.on);
+  c.tag.title = szTagTip(tier, saved, e.on);
   c.low.style.left = zones.low[0] + "%";
   c.low.style.width = zones.low[1] + "%";
   c.high.style.left = zones.high[0] + "%";
@@ -811,13 +867,13 @@ function szSyncTier(tier, src) {
   const why = szBoundsWhy(row, tier, bounds);
   c.slider.title = why;
   c.num.title = why;
-  c.range.textContent = szRangeText(bounds);
-  c.range.title = why;
-  if (src !== "slider" || Number(c.slider.value) !== e.scale) c.slider.value = String(e.scale);
+  if (src !== "slider" || szScaleAt(c.slider.value) !== e.scale) c.slider.value = String(szPct(e.scale));
   if (src !== "typing") c.num.value = String(e.scale);
-  const off = e.on && szOutside(bounds, e.scale);
-  c.note.textContent = off ? "The saved " + tier + " scale " + e.scale + " is outside " + szRangeText(bounds) + " for this enemy. Move the slider to bring it back in range." : "";
-  c.note.hidden = !off;
+  const warn = e.on ? szWarnText(row, tier, e.scale) : "";
+  c.warn.hidden = !warn;
+  c.warn.title = warn;
+  c.note.textContent = warn;
+  c.note.hidden = !warn;
 }
 
 function szSyncReadout() {
@@ -869,30 +925,50 @@ function szRenderLive() {
 
 function szTierRow(tier) {
   const [lo, hi] = szLimits(tier);
-  const toggle = szMk("input", { type: "checkbox", id: "sc-on-" + tier });
-  const slider = szMk("input", { type: "range", id: "sc-sl-" + tier, min: SZ_TRACK[0], max: SZ_TRACK[1], step: 0.001 });
+  const tag = szMk("button", { type: "button", id: "sc-tag-" + tier, className: "sz-tag", textContent: tier });
+  const slider = szMk("input", { type: "range", id: "sc-sl-" + tier, min: 0, max: 100, step: 0.01 });
   const num = szMk("input", { type: "number", id: "sc-num-" + tier, min: lo, max: hi, step: 0.001, className: "sz-num" });
   const low = szMk("div", { className: "sz-block", id: "sc-low-" + tier });
   const high = szMk("div", { className: "sz-block", id: "sc-high-" + tier });
-  const range = szMk("span", { className: "rc-kind sz-range", id: "sc-range-" + tier });
+  const one = szMk("div", { className: "sz-one", id: "sc-one-" + tier, title: "1x, the vanilla size" });
+  one.style.left = szPct(1) + "%";
+  const oneTag = szMk("span", { className: "sz-one-tag", textContent: "1x" });
+  oneTag.style.left = szPct(1) + "%";
+  const warn = szMk("span", { className: "sz-warn", id: "sc-warn-" + tier, textContent: "⚠" });
+  warn.hidden = true;
   const note = szMk("div", { className: "sz-notice bad sz-tier-note", id: "sc-note-" + tier });
   note.hidden = true;
-  toggle.addEventListener("change", () => szToggleTier(tier, toggle.checked));
-  slider.addEventListener("input", () => szSetTier(tier, slider.value, "slider"));
-  num.addEventListener("input", () => szSetTier(tier, num.value, "typing"));
-  num.addEventListener("change", () => { if (szSetTier(tier, num.value) === null) szSyncTier(tier); });
-  SZ.ed.tiers[tier] = { toggle, slider, num, low, high, range, note };
-  const side = szIsSmall(tier) ? "below 1" : "above 1";
-  return szMk("div", { className: "sz-tier-wrap" },
-    szMk("div", { className: "rc-ctrl sz-tier" },
-      szMk("label", { className: "sz-tier-name", title: tier + " scale is " + side + ". The track runs from " + SZ_TRACK[0] + " to " + SZ_TRACK[1] + " for every tier." }, toggle, " " + tier),
-      szMk("div", { className: "sz-track" }, slider, low, high),
+  const wrap = szMk("div", { className: "sz-tier-wrap", id: "sc-tier-" + tier },
+    szMk("div", { className: "sz-tier" },
+      tag,
+      szMk("div", { className: "sz-track" }, slider, low, high, one, oneTag),
       num,
-      szMk("span", { className: "rc-kind", textContent: "x" }),
-      range
+      szMk("span", { className: "sz-x", textContent: "x" }),
+      warn
     ),
     note
   );
+  tag.addEventListener("click", () => {
+    const e = SZ.edit[tier];
+    if (e) szToggleTier(tier, !e.on);
+  });
+  slider.addEventListener("pointerdown", () => szWakeTier(tier));
+  slider.addEventListener("input", () => szSetTier(tier, szScaleAt(slider.value), "slider"));
+  num.addEventListener("input", () => szSetTier(tier, num.value, "typing"));
+  num.addEventListener("change", () => { if (szSetTier(tier, num.value) === null) szSyncTier(tier); });
+  SZ.ed.tiers[tier] = { wrap, tag, slider, num, low, high, one, warn, note };
+  return wrap;
+}
+
+function szStatsBox() {
+  const box = szMk("details", { id: "sc-stats", className: "sz-stats" },
+    szMk("summary", { textContent: "Stat multipliers" }),
+    szReadoutTable(),
+    szMk("div", { className: "rc-sub", textContent: "M is the vanilla enemy at scale 1. The six multipliers are computed from each scale, as Save writes them." })
+  );
+  if (SZ.statsOpen) box.open = true;
+  box.addEventListener("toggle", () => { SZ.statsOpen = !!box.open; });
+  return box;
 }
 
 function szReadoutTable() {
@@ -948,8 +1024,7 @@ function szRenderEditor() {
     title,
     ...SZ_TIERS.map(szTierRow),
     szMk("div", { className: "rc-row" }, autoBtn, revertBtn, ed.saveBtn, ed.dirty),
-    szReadoutTable(),
-    szMk("div", { className: "rc-sub", textContent: "M is the vanilla enemy at scale 1. The six multipliers are computed from each scale, as Save writes them." })
+    szStatsBox()
   );
 
   const freeze = szMk("input", { type: "checkbox", id: "sc-freeze", checked: SZ.freeze });

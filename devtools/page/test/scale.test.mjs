@@ -202,8 +202,11 @@ function loadScale(game, winExtra) {
     n.value = String(value);
     return n.dispatch(type || "input");
   };
-  return { ctx, dom, win, switched, state, editorBtn, setInput, studio: win.ScaleStudio };
+  const drag = (t, scale) => setInput("sc-sl-" + t, ctx.szPos(scale));
+  return { ctx, dom, win, switched, state, editorBtn, setInput, drag, studio: win.ScaleStudio };
 }
+
+const tierRows = s => ["XS", "S", "L", "XL"].map(t => s.dom.byId("sc-tier-" + t));
 
 const gameCalls = g => g.calls.filter(c => c.url !== "/api/enemies/sizes" && c.url !== "/api/live?probe=1" && !c.url.startsWith("/api/warp"));
 
@@ -275,14 +278,29 @@ test("Auto S/L computes the square roots of XS and XL to 3 decimals, and the but
   assert.deepEqual(plain(s.ctx.szAutoMid(0.9999, 1.0001)), { S: 0.999, L: 1.001 });
 
   await s.studio.open({ kind: "Enemy_Stalfos" });
-  s.setInput("sc-sl-XS", 0.25);
+  s.drag("XS", 0.25);
   s.setInput("sc-num-XL", 4, "change");
   await s.editorBtn("Auto S/L from XS/XL").click();
   const edit = plain(s.state().edit);
   assert.deepEqual([edit.XS.scale, edit.S.scale, edit.L.scale, edit.XL.scale], [0.25, 0.5, 2, 4]);
   assert.equal(s.dom.byId("sc-num-S").value, "0.5");
-  assert.equal(s.dom.byId("sc-sl-L").value, "2");
+  assert.equal(s.dom.byId("sc-sl-L").value, String(s.ctx.szPct(2)));
   assert.equal(s.dom.byId("sc-dirty").textContent, "unsaved: XS, S, L, XL");
+  const stats = s.dom.byId("sc-stats");
+  assert.equal(stats.tagName, "DETAILS");
+  assert.equal(stats.open, undefined);
+  assert.equal(stats.children[0].tagName, "SUMMARY");
+  assert.equal(stats.children[0].textContent, "Stat multipliers");
+  assert.ok(walk(stats, []).includes(s.dom.byId("sc-readout")));
+  for (const row of tierRows(s)) assert.equal(walk(row, []).includes(s.dom.byId("sc-readout")), false);
+  stats.open = true;
+  stats.dispatch("toggle");
+  await s.dom.byId("sc-list").children.find(n => n.dataset.kind === "Enemy_Keese").click();
+  assert.equal(s.dom.byId("sc-stats").open, true);
+  await s.dom.byId("sc-list").children.find(n => n.dataset.kind === "Enemy_Stalfos").click();
+  s.drag("XS", 0.25);
+  s.setInput("sc-num-XL", 4, "change");
+  await s.editorBtn("Auto S/L from XS/XL").click();
   const readout = textOf(s.dom.byId("sc-readout"));
   assert.ok(readout.includes("Damage (damage_mult)") && readout.includes("Sight (sight_mult)"));
   const cells = plain(s.ctx.szStatMults(0.25));
@@ -350,7 +368,7 @@ test("Visual preview spawns the base actor through /api/game/spawn and scales it
   const g = makeGame();
   const s = loadScale(g);
   await s.studio.open({ kind: "Enemy_Stalfos" });
-  s.setInput("sc-sl-XL", 3);
+  s.drag("XL", 3);
   await s.editorBtn("Spawn XL").click();
   const calls = gameCalls(g);
   assert.deepEqual(calls.map(c => c.url + ":" + (c.body.op || "spawn")), [
@@ -416,11 +434,11 @@ test("Spawn Lineup places XS to XL side by side in front of Link and slider drag
   g.busyOnce = 1;
   let release = null;
   g.gate = new Promise(r => { release = r; });
-  s.setInput("sc-sl-XL", 2.1);
-  s.setInput("sc-sl-XL", 2.2);
-  s.setInput("sc-sl-XL", 2.3);
+  s.drag("XL", 2.1);
+  s.drag("XL", 2.2);
+  s.drag("XL", 2.3);
   s.setInput("sc-num-XS", 0.5);
-  s.setInput("sc-sl-XL", 2.4);
+  s.drag("XL", 2.4);
   await new Promise(r => setTimeout(r, 5));
   assert.equal(g.inFlight, 1);
   assert.deepEqual(g.sets, []);
@@ -443,7 +461,7 @@ test("Playtest hitbox spawns the cloned tier actor, and says so inline when the 
   const g = makeGame();
   const s = loadScale(g);
   await s.studio.open({ kind: "Enemy_Stalfos" });
-  s.setInput("sc-sl-XL", 3);
+  s.drag("XL", 3);
   await s.editorBtn("Spawn XL clone").click();
   const calls = gameCalls(g);
   assert.deepEqual(calls.map(c => c.body.op || "spawn"), ["nearby", "spawn", "nearby"]);
@@ -481,7 +499,36 @@ function moblinDoc(xl) {
   };
 }
 
-test("every tier slider runs 0 to 5 with grey zones from the kind's limits, and dragging or typing past them clamps", async () => {
+test("the track is logarithmic from 0.05 to 5 with 1 at exactly 50%, and its inverse rounds back to every 3-decimal scale", () => {
+  const { ctx } = loadScale(null);
+  assert.equal(ctx.szPos(1), 50);
+  assert.equal(ctx.szPos(0.05), 0);
+  assert.equal(ctx.szPos(5), 100);
+  assert.equal(ctx.szPos(Math.sqrt(0.05)), 25);
+  assert.equal(ctx.szPos(Math.sqrt(5)), 75);
+  assert.equal(ctx.szPos(0.01), 0);
+  assert.equal(ctx.szPos(20), 100);
+  assert.equal(ctx.szPos("x"), 50);
+  assert.equal(ctx.szScaleAt(50), 1);
+  assert.equal(ctx.szScaleAt(0), 0.05);
+  assert.equal(ctx.szScaleAt(100), 5);
+  assert.equal(ctx.szScaleAt(25), 0.224);
+  assert.equal(ctx.szScaleAt(75), 2.236);
+  assert.equal(ctx.szScaleAt(-5), 0.05);
+  assert.equal(ctx.szScaleAt(140), 5);
+  assert.equal(ctx.szPct(0.5), 38.43);
+  assert.equal(ctx.szPct(2.965), 83.77);
+  let last = -1;
+  for (let i = 50; i <= 5000; i++) {
+    const v = i / 1000;
+    const p = ctx.szPos(v);
+    assert.ok(p > last, "the track rises with the scale at " + v);
+    last = p;
+    assert.equal(ctx.szScaleAt(p), v, "round trip at " + v);
+  }
+});
+
+test("every tier row is a badge, a wide log slider with a 1x center line and grey zones in log space, and a compact number", async () => {
   const g = makeGame({ sizes: moblinDoc(2) });
   const s = loadScale(g);
   const row = plain(moblinDoc(2).kinds[0]);
@@ -492,68 +539,167 @@ test("every tier slider runs 0 to 5 with grey zones from the kind's limits, and 
   assert.deepEqual(plain(s.ctx.szBounds({ limits: { XL: { min: "x", max: 9 } } }, "XL")), [1.001, 5]);
   assert.deepEqual(plain(s.ctx.szBounds({ limits: { XS: { min: 0.001, max: 0.5 } } }, "XS")), [0.05, 0.5]);
   assert.deepEqual(plain(s.ctx.szBounds({ limits: { L: { min: 3, max: 2 } } }, "L")), [2, 2]);
-  assert.deepEqual(plain(s.ctx.szZones([0.087, 0.999])), { low: [0, 1.74], high: [19.98, 80.02] });
-  assert.deepEqual(plain(s.ctx.szZones([1.001, 2])), { low: [0, 20.02], high: [40, 60] });
-  assert.deepEqual(plain(s.ctx.szZones([1.001, 5])), { low: [0, 20.02], high: [100, 0] });
-  assert.equal(s.ctx.szClampScale("XL", 4.5, [1.001, 2]), 2);
+  assert.deepEqual(plain(s.ctx.szZones([0.087, 0.999])), { low: [0, 9.24], high: [49.98, 50.02] });
+  assert.deepEqual(plain(s.ctx.szZones([1.001, 2])), { low: [0, 50.03], high: [71.53, 28.47] });
+  assert.deepEqual(plain(s.ctx.szZones([1.001, 5])), { low: [0, 50.03], high: [100, 0] });
   assert.equal(s.ctx.szClampScale("XL", 4.5), 4.5);
-  assert.equal(s.ctx.szClampScale("XL", 7), 5);
+  assert.equal(s.ctx.szClampScale("XL", 7), 7);
+  assert.equal(s.ctx.szClampScale("XL", 25), 20);
+  assert.equal(s.ctx.szClampScale("L", 0.5), 1.001);
+  assert.equal(s.ctx.szClampScale("XS", 1.4), 0.999);
+  assert.equal(s.ctx.szClampScale("XS", 0.01), 0.05);
 
   await s.studio.open();
   for (const t of ["XS", "S", "L", "XL"]) {
-    assert.equal(s.dom.byId("sc-sl-" + t).attributes.min, "0");
-    assert.equal(s.dom.byId("sc-sl-" + t).attributes.max, "5");
+    const sl = s.dom.byId("sc-sl-" + t);
+    assert.deepEqual([sl.attributes.min, sl.attributes.max, sl.attributes.step], ["0", "100", "0.01"]);
+    const one = s.dom.byId("sc-one-" + t);
+    assert.equal(one.style.left, "50%");
+    assert.equal(one.parentNode, sl.parentNode);
+    assert.ok(one.parentNode.children.some(n => n.textContent === "1x" && n.style.left === "50%"));
+    const wrap = s.dom.byId("sc-tier-" + t);
+    const kids = walk(wrap, []);
+    assert.equal(kids.some(n => n.tagName === "INPUT" && n.attributes.type === "checkbox"), false, t + " has no checkbox");
+    assert.equal(kids.some(n => n.tagName === "TABLE"), false, t + " has no stat readout beside it");
+    assert.equal(kids.filter(n => n.tagName === "INPUT").length, 2);
+    assert.equal(s.dom.byId("sc-tag-" + t).textContent, t);
+    assert.equal(wrap.classList.contains("off"), false);
   }
+  assert.equal(walk(s.dom.byId("sc-editor"), []).filter(n => n.tagName === "INPUT" && n.attributes.type === "checkbox").map(n => n.id).join(), "sc-freeze");
+  assert.equal(s.dom.byId("sc-sl-XL").value, "71.53");
+  assert.equal(s.dom.byId("sc-sl-XS").value, String(s.ctx.szPct(0.4)));
   const low = s.dom.byId("sc-low-XL").style;
   const high = s.dom.byId("sc-high-XL").style;
-  assert.deepEqual([low.left, low.width, high.left, high.width], ["0%", "20.02%", "40%", "60%"]);
-  assert.deepEqual([s.dom.byId("sc-low-XS").style.width, s.dom.byId("sc-high-XS").style.left], ["1.74%", "19.98%"]);
-  assert.equal(s.dom.byId("sc-range-XL").textContent, "1.001 to 2");
-  assert.equal(s.dom.byId("sc-num-XL").max, "2");
-  assert.equal(s.dom.byId("sc-num-XS").min, "0.087");
+  assert.deepEqual([low.left, low.width, high.left, high.width], ["0%", "50.03%", "71.53%", "28.47%"]);
+  assert.deepEqual([s.dom.byId("sc-low-XS").style.width, s.dom.byId("sc-high-XS").style.left], ["9.24%", "49.98%"]);
+  const attr = (id, k) => s.dom.byId(id).attributes[k];
+  assert.deepEqual([attr("sc-num-XL", "min"), attr("sc-num-XL", "max"), attr("sc-num-XS", "min"), attr("sc-num-XS", "max")], ["1.001", "20", "0.05", "0.999"]);
   const tip = s.dom.byId("sc-sl-XL").title;
-  assert.ok(tip.includes("4.00 m enemy") && tip.includes("8.00 m at the largest") && tip.includes("grey"), tip);
-  assert.ok(s.dom.byId("sc-sl-XS").title.includes("0.35 m at the smallest"));
+  assert.ok(tip.includes("Recommended: 1.001 to 2 keeps this 4.00 m enemy from 0.35 m to 8 m") && tip.includes("logarithmic") && tip.includes("center line") && tip.includes("still drag and save"), tip);
   assert.equal(s.dom.byId("sc-note-XL").hidden, true);
-
-  s.setInput("sc-sl-XL", 4.5);
-  assert.equal(s.state().edit.XL.scale, 2);
-  assert.equal(s.dom.byId("sc-sl-XL").value, "2");
-  assert.equal(s.dom.byId("sc-num-XL").value, "2");
-  s.setInput("sc-sl-L", 0.5);
-  assert.equal(s.state().edit.L.scale, 1.001);
-  assert.equal(s.dom.byId("sc-sl-L").value, "1.001");
-  s.setInput("sc-num-XS", 0.01, "change");
-  assert.equal(s.state().edit.XS.scale, 0.087);
-  assert.equal(s.dom.byId("sc-num-XS").value, "0.087");
-  s.setInput("sc-sl-S", 3);
-  assert.equal(s.state().edit.S.scale, 0.999);
-  s.setInput("sc-num-XL", 1.6, "change");
-  await s.editorBtn("Auto S/L from XS/XL").click();
-  assert.deepEqual([s.state().edit.S.scale, s.state().edit.L.scale], [0.295, 1.265]);
+  assert.equal(s.dom.byId("sc-warn-XL").hidden, true);
 });
 
-test("a saved scale outside the kind's limits shows as is with a note, is not dirty, and comes back in range when moved", async () => {
+test("dragging or typing past the kind's recommended range is allowed, warns, and saves; only the side of 1 and 0.05 to 20 are hard", async () => {
+  const g = makeGame({ sizes: moblinDoc(2) });
+  const s = loadScale(g);
+  await s.studio.open();
+  s.drag("XL", 4.5);
+  assert.equal(s.state().edit.XL.scale, 4.5);
+  assert.equal(s.dom.byId("sc-num-XL").value, "4.5");
+  const note = s.dom.byId("sc-note-XL");
+  assert.equal(note.hidden, false);
+  assert.equal(note.textContent, "XL 4.5x makes this 4.00 m enemy 18.00 m, over the recommended 8 m largest. Save still takes it.");
+  assert.equal(s.dom.byId("sc-warn-XL").hidden, false);
+  assert.equal(s.dom.byId("sc-warn-XL").title, note.textContent);
+  s.setInput("sc-num-XS", 0.06, "change");
+  assert.equal(s.state().edit.XS.scale, 0.06);
+  assert.equal(s.dom.byId("sc-note-XS").textContent, "XS 0.06x makes this 4.00 m enemy 0.24 m, under the recommended 0.35 m smallest. Save still takes it.");
+  s.setInput("sc-num-L", 12, "change");
+  assert.equal(s.state().edit.L.scale, 12);
+  assert.equal(s.dom.byId("sc-sl-L").value, "100");
+  s.drag("L", 0.5);
+  assert.equal(s.state().edit.L.scale, 1.001);
+  assert.equal(s.dom.byId("sc-sl-L").value, "50.03");
+  s.drag("S", 3);
+  assert.equal(s.state().edit.S.scale, 0.999);
+  s.setInput("sc-num-XS", 0.01, "change");
+  assert.equal(s.state().edit.XS.scale, 0.05);
+  s.setInput("sc-num-XS", 0.06, "change");
+  assert.equal(s.dom.byId("sc-save").disabled, false);
+  await s.dom.byId("sc-save").click();
+  assert.deepEqual(plain(g.saves), [{ kind: "Enemy_C_MoblinClub", tiers: { XS: { scale: 0.06 }, S: { scale: 0.999 }, L: { scale: 1.001 }, XL: { scale: 4.5 } } }]);
+  assert.equal(s.dom.byId("sc-status").className, "rc-msg ok");
+  assert.equal(s.dom.byId("sc-note-XL").hidden, false);
+  s.setInput("sc-num-XL", 1.6, "change");
+  assert.equal(s.dom.byId("sc-note-XL").hidden, true);
+  await s.editorBtn("Auto S/L from XS/XL").click();
+  assert.deepEqual([s.state().edit.S.scale, s.state().edit.L.scale], [0.245, 1.265]);
+  const bare = plain(s.ctx.szWarnText({ kind: "Enemy_X" }, "XL", 7));
+  assert.equal(bare, "XL 7x is outside the recommended 1.001 to 5 for this enemy. Save still takes it.");
+  assert.equal(s.ctx.szWarnText({ kind: "Enemy_X" }, "XL", 4.9), "");
+});
+
+test("a saved scale outside the kind's limits shows as is with a warning, is not dirty, and the warning clears when moved in range", async () => {
   const g = makeGame({ sizes: moblinDoc(3.5) });
   const s = loadScale(g);
   await s.studio.open();
   assert.equal(s.state().edit.XL.scale, 3.5);
   assert.equal(s.dom.byId("sc-num-XL").value, "3.5");
-  assert.equal(s.dom.byId("sc-sl-XL").value, "3.5");
+  assert.equal(s.dom.byId("sc-sl-XL").value, String(s.ctx.szPct(3.5)));
   const note = s.dom.byId("sc-note-XL");
   assert.equal(note.hidden, false);
-  assert.ok(note.textContent.includes("saved XL scale 3.5 is outside 1.001 to 2"), note.textContent);
+  assert.ok(note.textContent.includes("XL 3.5x makes this 4.00 m enemy 14.00 m"), note.textContent);
   assert.equal(s.dom.byId("sc-dirty").textContent, "no unsaved changes");
   assert.equal(s.dom.byId("sc-save").disabled, true);
-  s.setInput("sc-sl-XL", 1.8);
+  s.drag("XL", 1.8);
   assert.equal(note.hidden, true);
   await s.dom.byId("sc-save").click();
   assert.deepEqual(g.saves, [{ kind: "Enemy_C_MoblinClub", tiers: { XL: { scale: 1.8 } } }]);
-  const doc = { kinds: [{ kind: "Enemy_Tiny", body_size: 0.2, limits: { XS: { min: 0.999, max: 0.999 }, S: { min: 0.999, max: 0.999 }, L: { min: 1.001, max: 5 }, XL: { min: 1.001, max: 5 } }, tiers: { L: tier("Enemy_C_L_Tiny", 1.2) } }] };
-  const edit = plain(s.ctx.szEditFromRow(doc.kinds[0]));
-  assert.deepEqual(edit.XS, { on: false, scale: 0.999 });
-  assert.deepEqual(edit.L, { on: true, scale: 1.2 });
-  assert.equal(s.ctx.szSavePayload(doc.kinds[0], edit), null);
+});
+
+function tailDoc() {
+  return {
+    found: true,
+    path: "data/enemy_sizes.json",
+    weights: null,
+    kinds: [
+      { kind: "Enemy_Tailpasaran", name: "Tailpasaran", base: null, body_size: 0.26, hand_tuned: false, limits: { XS: { min: 0.999, max: 0.999 }, S: { min: 0.999, max: 0.999 }, L: { min: 1.001, max: 5 }, XL: { min: 1.001, max: 5 } }, tiers: { L: tier("Enemy_C_L_Tailpasaran", 2.965), XL: tier("Enemy_C_XL_Tailpasaran", 4.145) } }
+    ]
+  };
+}
+
+test("Tailpasaran (0.26 m) does not collapse XS and S to 0.999: they start off at 0.5 and 0.75, wake on drag, warn, and save", async () => {
+  const g = makeGame({ sizes: tailDoc(), known: ["Enemy_Tailpasaran"] });
+  const s = loadScale(g);
+  const edit = plain(s.ctx.szEditFromRow(tailDoc().kinds[0]));
+  assert.deepEqual(edit, { XS: { on: false, scale: 0.5 }, S: { on: false, scale: 0.75 }, L: { on: true, scale: 2.965 }, XL: { on: true, scale: 4.145 } });
+  assert.equal(s.ctx.szSavePayload(tailDoc().kinds[0], edit), null);
+
+  await s.studio.open();
+  assert.equal(s.state().kind, "Enemy_Tailpasaran");
+  for (const t of ["XS", "S"]) {
+    assert.equal(s.dom.byId("sc-tier-" + t).classList.contains("off"), true);
+    assert.equal(s.dom.byId("sc-tag-" + t).classList.contains("on"), false);
+    assert.equal(s.dom.byId("sc-sl-" + t).disabled, false);
+    assert.equal(s.dom.byId("sc-note-" + t).hidden, true);
+    assert.ok(s.dom.byId("sc-tag-" + t).title.includes("Drag its slider"));
+  }
+  assert.deepEqual([s.dom.byId("sc-num-XS").value, s.dom.byId("sc-num-S").value], ["0.5", "0.75"]);
+  assert.deepEqual([s.dom.byId("sc-sl-XS").value, s.dom.byId("sc-sl-S").value], ["38.43", "45.2"]);
+  assert.deepEqual([s.dom.byId("sc-num-L").value, s.dom.byId("sc-num-XL").value], ["2.965", "4.145"]);
+  assert.deepEqual([s.dom.byId("sc-sl-L").value, s.dom.byId("sc-sl-XL").value], ["83.77", "94.17"]);
+  assert.ok(s.dom.byId("sc-sl-XS").title.includes("0.26 m enemy is already 0.35 m or smaller"));
+  assert.equal(s.dom.byId("sc-tier-L").classList.contains("off"), false);
+  assert.equal(s.dom.byId("sc-note-XL").hidden, true);
+  assert.equal(s.dom.byId("sc-dirty").textContent, "no unsaved changes");
+
+  s.dom.byId("sc-sl-XS").dispatch("pointerdown");
+  assert.equal(s.state().edit.XS.on, true);
+  assert.equal(s.state().edit.XS.scale, 0.5);
+  assert.equal(s.dom.byId("sc-sl-XS").value, "38.43");
+  assert.equal(s.dom.byId("sc-tier-XS").classList.contains("off"), false);
+  assert.equal(s.dom.byId("sc-note-XS").textContent, "XS 0.5x makes this 0.26 m enemy 0.13 m, under the recommended 0.35 m smallest. Save still takes it.");
+  s.drag("S", 0.8);
+  assert.equal(s.state().edit.S.on, true);
+  assert.equal(s.state().edit.S.scale, 0.8);
+  assert.equal(s.dom.byId("sc-warn-S").hidden, false);
+  assert.equal(s.dom.byId("sc-dirty").textContent, "unsaved: XS, S");
+  await s.dom.byId("sc-tag-S").click();
+  assert.equal(s.state().edit.S.on, false);
+  assert.equal(s.dom.byId("sc-tier-S").classList.contains("off"), true);
+  assert.equal(s.dom.byId("sc-note-S").hidden, true);
+  await s.dom.byId("sc-tag-S").click();
+  assert.equal(s.state().edit.S.scale, 0.707);
+  await s.dom.byId("sc-save").click();
+  assert.deepEqual(plain(g.saves), [{ kind: "Enemy_Tailpasaran", tiers: { XS: { scale: 0.5 }, S: { scale: 0.707 } } }]);
+  assert.equal(s.dom.byId("sc-status").className, "rc-msg ok");
+  assert.equal(s.dom.byId("sc-tier-XS").classList.contains("off"), false);
+  assert.ok(s.dom.byId("sc-tag-XS").title.includes("cannot be removed"));
+  await s.dom.byId("sc-tag-XS").click();
+  assert.equal(s.state().edit.XS.on, true);
+  assert.equal(s.dom.byId("sc-note-XS").hidden, false);
+  assert.deepEqual([s.state().edit.L.scale, s.state().edit.XL.scale], [2.965, 4.145]);
 });
 
 test("a custom Enemy_C_ kind previews its vanilla base actor, and every spawn asks the server to land it on the floor", async () => {
@@ -601,7 +747,7 @@ test("Save posts only the changed tiers to /api/enemies/sizes, reports status, a
   assert.equal(g.saves.length, 0);
   assert.equal(s.dom.byId("sc-status").textContent, "no scale changes to save");
 
-  s.setInput("sc-sl-XS", 0.3);
+  s.drag("XS", 0.3);
   s.setInput("sc-num-L", 1.75, "change");
   assert.equal(s.dom.byId("sc-save").disabled, false);
   await s.dom.byId("sc-save").click();
@@ -616,36 +762,32 @@ test("Save posts only the changed tiers to /api/enemies/sizes, reports status, a
   assert.equal(plain(s.state().doc.kinds.find(k => k.kind === "Enemy_Stalfos")).hand_tuned, true);
 
   await s.dom.byId("sc-list").children.find(n => n.dataset.kind === "Enemy_Keese").click();
-  assert.equal(s.dom.byId("sc-on-XS").checked, false);
-  assert.equal(s.dom.byId("sc-on-XS").disabled, false);
-  assert.equal(s.dom.byId("sc-sl-XS").disabled, true);
-  assert.equal(s.dom.byId("sc-on-L").disabled, true);
-  for (const t of ["XS", "S", "L", "XL"]) {
-    assert.equal(s.dom.byId("sc-sl-" + t).attributes.min, "0");
-    assert.equal(s.dom.byId("sc-sl-" + t).attributes.max, "5");
-  }
-  assert.equal(s.dom.byId("sc-num-XS").min, "0.05");
-  assert.equal(s.dom.byId("sc-num-XL").max, "5");
+  assert.equal(s.dom.byId("sc-tier-XS").classList.contains("off"), true);
+  assert.equal(s.dom.byId("sc-tier-L").classList.contains("off"), false);
+  assert.equal(s.dom.byId("sc-sl-XS").disabled, false);
+  assert.ok(s.dom.byId("sc-tag-L").title.includes("cannot be removed"));
+  assert.equal(s.dom.byId("sc-num-XS").attributes.min, "0.05");
+  assert.equal(s.dom.byId("sc-num-XL").attributes.max, "20");
   const hp = () => walk(s.dom.byId("sc-readout"), []).filter(n => n.tagName === "TR").map(tr => tr.children.map(c => c.textContent)).find(r => r[0].startsWith("HP"));
   assert.deepEqual(hp().slice(1), ["—", "—", "1", "1.7", "2.5"]);
-  s.dom.byId("sc-on-XS").checked = true;
-  s.dom.byId("sc-on-XS").dispatch("change");
+  await s.dom.byId("sc-tag-L").click();
+  assert.equal(s.state().edit.L.on, true);
   s.setInput("sc-num-XS", 0.64, "change");
-  s.dom.byId("sc-on-S").checked = true;
-  s.dom.byId("sc-on-S").dispatch("change");
+  assert.equal(s.state().edit.XS.on, true);
+  await s.dom.byId("sc-tag-S").click();
   assert.deepEqual(hp().slice(1, 3), ["0.64", "0.8"]);
   s.setInput("sc-num-XS", 1.4, "change");
   assert.equal(s.state().edit.XS.scale, 0.999);
   s.setInput("sc-num-XS", 0.64, "change");
   await s.dom.byId("sc-save").click();
   assert.deepEqual(g.saves[1], { kind: "Enemy_Keese", tiers: { XS: { scale: 0.64 }, S: { scale: 0.8 } } });
-  assert.equal(s.dom.byId("sc-on-XS").disabled, true);
+  assert.ok(s.dom.byId("sc-tag-XS").title.includes("cannot be removed"));
 
   g.fetch = null;
   const failing = makeGame();
   const f = loadScale({ fetch: async (url, init) => (url === "/api/enemies/sizes" && init && init.body ? { ok: false, status: 400, json: async () => ({ error: "XL scale must be above 1.0" }) } : failing.fetch(url, init)) });
   await f.studio.open({ kind: "Enemy_Stalfos" });
-  f.setInput("sc-sl-XL", 3);
+  f.drag("XL", 3);
   await f.dom.byId("sc-save").click();
   assert.equal(f.dom.byId("sc-status").className, "rc-msg bad");
   assert.ok(f.dom.byId("sc-status").textContent.includes("XL scale must be above 1.0"));
@@ -656,14 +798,14 @@ test("a slider edit made while Save is in flight survives, and Save is disabled 
   const g = makeGame();
   const s = loadScale(g);
   await s.studio.open({ kind: "Enemy_Stalfos" });
-  s.setInput("sc-sl-XS", 0.3);
+  s.drag("XS", 0.3);
   let release = null;
   g.saveGate = new Promise(r => { release = r; });
   const saving = s.dom.byId("sc-save").click();
   await new Promise(r => setTimeout(r, 5));
   assert.equal(s.state().saving, true);
   assert.equal(s.dom.byId("sc-save").disabled, true);
-  s.setInput("sc-sl-XL", 3);
+  s.drag("XL", 3);
   assert.equal(s.dom.byId("sc-save").disabled, true);
   await s.dom.byId("sc-save").click();
   assert.equal(g.calls.filter(c => c.url === "/api/enemies/sizes" && c.body).length, 1);
@@ -674,7 +816,7 @@ test("a slider edit made while Save is in flight survives, and Save is disabled 
   assert.equal(s.state().saving, false);
   assert.equal(s.state().edit.XS.scale, 0.3);
   assert.equal(s.state().edit.XL.scale, 3);
-  assert.equal(s.dom.byId("sc-sl-XL").value, "3");
+  assert.equal(s.dom.byId("sc-sl-XL").value, String(s.ctx.szPct(3)));
   assert.equal(s.dom.byId("sc-dirty").textContent, "unsaved: XL");
   assert.equal(s.dom.byId("sc-save").disabled, false);
   assert.equal(s.dom.byId("sc-status").className, "rc-msg ok");
@@ -682,13 +824,13 @@ test("a slider edit made while Save is in flight survives, and Save is disabled 
   assert.deepEqual(g.saves[1], { kind: "Enemy_Stalfos", tiers: { XL: { scale: 3 } } });
   assert.equal(s.dom.byId("sc-dirty").textContent, "no unsaved changes");
 
-  s.setInput("sc-sl-L", 1.9);
+  s.drag("L", 1.9);
   g.saveGate = new Promise(r => { release = r; });
   const again = s.dom.byId("sc-save").click();
   await new Promise(r => setTimeout(r, 5));
   await s.dom.byId("sc-list").children.find(n => n.dataset.kind === "Enemy_Keese").click();
   await s.dom.byId("sc-list").children.find(n => n.dataset.kind === "Enemy_Stalfos").click();
-  s.setInput("sc-sl-XS", 0.2);
+  s.drag("XS", 0.2);
   g.saveGate = null;
   release();
   await again;
@@ -699,7 +841,7 @@ test("a slider edit made while Save is in flight survives, and Save is disabled 
   const failing = makeGame();
   const f = loadScale({ fetch: async (url, init) => (url === "/api/enemies/sizes" && init && init.body ? { ok: false, status: 500, json: async () => ({ error: "disk full" }) } : failing.fetch(url, init)) });
   await f.studio.open({ kind: "Enemy_Stalfos" });
-  f.setInput("sc-sl-XL", 3);
+  f.drag("XL", 3);
   await f.dom.byId("sc-save").click();
   assert.equal(f.state().saving, false);
   assert.equal(f.dom.byId("sc-save").disabled, false);
@@ -727,8 +869,8 @@ test("switching enemy during a lineup spawn stops the run and keeps the old enem
   assert.equal(s.dom.byId("sc-status").className, "rc-msg bad");
   assert.ok(s.dom.byId("sc-status").textContent.includes("stopped spawning Enemy_Stalfos"));
   assert.ok(s.dom.byId("sc-spawned").textContent.includes("No preview spawned yet"));
-  s.setInput("sc-sl-XL", 3);
-  s.setInput("sc-sl-XS", 0.3);
+  s.drag("XL", 3);
+  s.drag("XS", 0.3);
   await s.ctx.szFlush();
   assert.deepEqual(g.sets, []);
 
@@ -741,7 +883,7 @@ test("picking another enemy with unsaved slider edits says which tiers were disc
   const s = loadScale(makeGame());
   await s.studio.open({ kind: "Enemy_Stalfos" });
   const pick = kind => s.dom.byId("sc-list").children.find(n => n.dataset.kind === kind).click();
-  s.setInput("sc-sl-XS", 0.3);
+  s.drag("XS", 0.3);
   s.setInput("sc-num-L", 1.75, "change");
   await pick("Enemy_Keese");
   assert.equal(s.dom.byId("sc-status").textContent, "discarded unsaved XS, L for Stalfos");
@@ -749,7 +891,7 @@ test("picking another enemy with unsaved slider edits says which tiers were disc
   await pick("Enemy_Stalfos");
   assert.equal(s.dom.byId("sc-status").textContent, "discarded unsaved XS, L for Stalfos");
   assert.equal(s.dom.byId("sc-dirty").textContent, "no unsaved changes");
-  s.setInput("sc-sl-XL", 3);
+  s.drag("XL", 3);
   await pick("Enemy_Stalfos");
   assert.equal(s.state().edit.XL.scale, 2.5);
   assert.equal(s.dom.byId("sc-status").textContent, "discarded unsaved XL for Stalfos");
@@ -778,7 +920,7 @@ test("without Longshot the Scale tab still browses, edits and saves, and spawn a
   assert.ok(textOf(s.dom.byId("sc-editor")).includes("Longshot is not connected, so spawning in a running game is off."));
   assert.equal(await s.ctx.szSpawnLineup(), false);
   assert.equal(gameCalls(g).length, 0);
-  s.setInput("sc-sl-XL", 3.2);
+  s.drag("XL", 3.2);
   await s.dom.byId("sc-save").click();
   assert.deepEqual(g.saves, [{ kind: "Enemy_Stalfos", tiers: { XL: { scale: 3.2 } } }]);
 
