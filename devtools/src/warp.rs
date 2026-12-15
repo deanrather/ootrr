@@ -259,14 +259,12 @@ pub fn users(why: &str) -> bool {
     !why.contains(UNSURE) && (why.starts_with(HANDS_ON) || OWN.iter().any(|s| why.contains(s)))
 }
 
+pub fn pipe_path(row: &Row) -> String {
+    if row.pipe.starts_with(r"\\.\pipe\") { row.pipe.clone() } else { format!(r"\\.\pipe\{}", tail(&row.pipe)) }
+}
+
 pub fn target(row: &Row) -> String {
-    if !row.run.is_empty() {
-        row.run.clone()
-    } else if row.pipe.starts_with(r"\\.\pipe\") {
-        row.pipe.clone()
-    } else {
-        format!(r"\\.\pipe\{}", tail(&row.pipe))
-    }
+    if row.run.is_empty() { pipe_path(row) } else { row.run.clone() }
 }
 
 #[cfg(test)]
