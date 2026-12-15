@@ -81,10 +81,15 @@ pub fn claim(y: &Byml, h: u64) -> Option<Claim> {
     if out.len() == 1 { out.pop() } else { None }
 }
 
+/// The link by which the crate that hides a Gold Skulltula shares the refill row of the plain
+/// crate that the scene logic creates once that skulltula is dead (`Gimmick_BoxBroken_Skulltula`).
+/// It reads only the plain crate's own row, so a twin beside that crate changes nothing for it.
+pub const SYNC: &str = "RespawnFlagSyncLink";
+
 /// The class of the twin this actor can have, or the reason it keeps the old behaviour. An actor
 /// with a presence condition or a name stays as it is, and so does one that another actor than
-/// the supply reset links to (red ice holds a pot by a link). One that a logic group steers can
-/// have a twin if its graph can share it (`steer::can`).
+/// the supply reset links to (red ice holds a pot by a link), but for the row sync of `SYNC`. One
+/// that a logic group steers can have a twin if its graph can share it (`steer::can`).
 pub fn twinable(y: &Byml, hash: u64) -> Result<&'static Kind, &'static str> {
     let mine: Vec<&Node> = actors(y).iter().filter(|a| hash_of(a) == Some(hash)).collect();
     let [a] = mine.as_slice() else {
@@ -100,7 +105,7 @@ pub fn twinable(y: &Byml, hash: u64) -> Result<&'static Kind, &'static str> {
     if links(a).iter().any(|l| l.get("Gyaml").and_then(|v| v.as_str()) != Some("Reference")) {
         return Err("it has a link that is not a plain reference");
     }
-    if actors(y).iter().filter(|s| gyaml(s) != RESET).any(|s| links(s).iter().any(|l| l.get("Dst") == Some(&Node::U64(hash)))) {
+    if actors(y).iter().filter(|s| gyaml(s) != RESET).any(|s| links(s).iter().any(|l| l.get("Dst") == Some(&Node::U64(hash)) && l.get("Gyaml").and_then(|v| v.as_str()) != Some(SYNC))) {
         return Err("another actor links to it");
     }
     Ok(k)

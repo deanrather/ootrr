@@ -126,17 +126,17 @@ const MOVES: [(&str, &str); 32] = [
     ("SFM Adult Grass 6", "SFM Fairy Grotto"),
     ("SFM Child Grass 1", "SFM Fairy Grotto"),
     ("SFM Child Grass 6", "SFM Fairy Grotto"),
-    ("Zora River Adult Remake Pot 1", "ZR Storms Grotto"),
-    ("Zora River Adult Remake Pot 2", "ZR Storms Grotto"),
-    ("Zora River Adult Remake Pot 3", "ZR Storms Grotto"),
-    ("Zora River Adult Remake Pot 4", "ZR Storms Grotto"),
+    ("ZR Storms Grotto Adult Pot 1", "ZR Storms Grotto"),
+    ("ZR Storms Grotto Adult Pot 2", "ZR Storms Grotto"),
+    ("ZR Storms Grotto Adult Pot 3", "ZR Storms Grotto"),
+    ("ZR Storms Grotto Adult Pot 4", "ZR Storms Grotto"),
 ];
 
 const MORE_MOVES: [(&str, &str); 4] = [
-    ("Zora River Child Remake Pot 1", "ZR Storms Grotto"),
-    ("Zora River Child Remake Pot 2", "ZR Storms Grotto"),
-    ("Zora River Child Remake Pot 3", "ZR Storms Grotto"),
-    ("Zora River Child Remake Pot 4", "ZR Storms Grotto"),
+    ("ZR Storms Grotto Pot 1", "ZR Storms Grotto"),
+    ("ZR Storms Grotto Pot 2", "ZR Storms Grotto"),
+    ("ZR Storms Grotto Pot 3", "ZR Storms Grotto"),
+    ("ZR Storms Grotto Pot 4", "ZR Storms Grotto"),
 ];
 
 pub fn read(s: &Settings) -> bool {

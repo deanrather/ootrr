@@ -175,7 +175,7 @@ pub const FIRE_SPARE_KEY: &str = "Fire Temple Highest Jail Chest";
 /// chains remove themselves when they load with it set (DoorChainLock.root.ainb).
 pub const WATER_NORTH: (&str, &str) = ("water_north_door", "open");
 pub const WATER_NORTH_FLAG: &str = "IsChainLockDoorOpen.8936252369722474095";
-pub const WATER_SPARE_KEY: &str = "Water Temple Central Bow Target Chest";
+pub const WATER_SPARE_KEY: &str = "Water Temple North Eye Switch Chest";
 pub const WATER_NORTH_NOTE: &str = "The Water Temple north door, which leads to the Boss Key, starts unlocked. It takes the Longshot to reach it.";
 /// The first key door of the Forest Temple (entrance room to the hall). With own dungeon keys it
 /// starts unlocked and one Forest key leaves the pool, so no key has to sit in the First Room Chest.
