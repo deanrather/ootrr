@@ -7,10 +7,11 @@ use ootrr_core::error::Res;
 use ootrr_core::json::Json;
 
 use crate::diff::{KINDS, hash_of};
+use crate::goals::Tables;
 use crate::library::Library;
 use crate::maps::{Def, vec3};
 
-fn read_json_file(p: &P) -> Option<Json> {
+pub fn read_json_file(p: &P) -> Option<Json> {
     let text: String = fs::read_to_string(p).ok()?;
     ootrr_core::json::parse(&text).ok()
 }
@@ -118,6 +119,49 @@ fn placement_status(rec: Option<&Json>, in_goal: bool) -> &'static str {
     }
 }
 
+fn percent(done: i64, total: i64) -> f64 {
+    if total > 0 { ((done as f64) * 1000.0 / (total as f64)).round() / 10.0 } else { 0.0 }
+}
+
+fn goal_counts<'a>(rows: impl Iterator<Item = (bool, bool, &'a str)>) -> Json {
+    let (mut total, mut done, mut fixing, mut out): (i64, i64, i64, i64) = (0, 0, 0, 0);
+    for (in_goal, is_done, reason) in rows {
+        if !in_goal {
+            out += 1;
+            continue;
+        }
+        total += 1;
+        if is_done {
+            done += 1;
+        } else if reason.starts_with("needs fixing:") || reason.contains("FAIL") || reason.contains("broken") {
+            fixing += 1;
+        }
+    }
+    Json::obj()
+        .with("goal_total", Json::Int(total))
+        .with("done", Json::Int(done))
+        .with("remaining", Json::Int(total - done))
+        .with("pct", Json::Num(percent(done, total)))
+        .with("needs_fixing", Json::Int(fixing))
+        .with("untested", Json::Int(total - done - fixing))
+        .with("out_of_goal", Json::Int(out))
+}
+
+fn kinds_goal_summary(kinds: &[(String, Json)], standing: &BS<String>, not_goal: &BS<String>) -> Json {
+    goal_counts(kinds.iter().map(|(k, r)| {
+        let custom: bool = r.get("source").and_then(Json::as_str) == Some("custom");
+        let (_, in_goal, _): (bool, bool, &str) = kind_classification(Some(r), k, custom, true, standing.contains(k), 0, not_goal);
+        (in_goal, r.get("can_be_randomly_placed").and_then(Json::as_bool) == Some(true), r.get("cannot_be_placed_reason").and_then(Json::as_str).unwrap_or(""))
+    }))
+}
+
+fn gates_goal_summary(gates: &BM<String, Json>) -> Json {
+    goal_counts(gates.values().map(|r| {
+        let (in_goal, _, reason): (bool, &str, &str) = gate_eval(Some(r), r.get("map").and_then(Json::as_str).unwrap_or(""), true);
+        (in_goal, r.get("guards_can_be_swapped").and_then(Json::as_bool) == Some(true), reason)
+    }))
+}
+
 pub fn placements_goal_summary(rows: &[Json]) -> Json {
     let mut goal_total: i64 = 0;
     let mut can_swap: i64 = 0;
@@ -174,16 +218,12 @@ pub fn placements_goal_summary(rows: &[Json]) -> Json {
         }
     }
 
-    let pct: f64 = if goal_total > 0 {
-        ((can_swap as f64) * 1000.0 / (goal_total as f64)).round() / 10.0
-    } else {
-        0.0
-    };
     Json::obj()
         .with("goal_total", Json::Int(goal_total))
+        .with("done", Json::Int(can_swap))
         .with("can_be_swapped", Json::Int(can_swap))
         .with("remaining", Json::Int(goal_total - can_swap))
-        .with("pct", Json::Num(pct))
+        .with("pct", Json::Num(percent(can_swap, goal_total)))
         .with(
             "room_logic",
             Json::obj()
@@ -214,7 +254,9 @@ fn gate_eval<'a>(mk_g: Option<&'a Json>, map: &str, default_is_gate: bool) -> (b
     let swaps: Option<bool> = mk_g.and_then(|r| r.get("guards_can_be_swapped")).and_then(Json::as_bool);
     let swap_reason: &str = mk_g.and_then(|r| r.get("guards_cannot_be_swapped_reason")).and_then(Json::as_str).unwrap_or("");
     let not_gate_reason: &str = mk_g.and_then(|r| r.get("not_a_gate_reason")).and_then(Json::as_str).unwrap_or("");
+    let kept: bool = ["every guard is kept", "every guard is left", "kept room", "out of scope"].iter().any(|s| swap_reason.starts_with(s));
     let in_goal: bool = is_gate
+        && (swaps == Some(true) || !kept)
         && map != "DreamWorld"
         && !map.starts_with("DreamWorld_")
         && !swap_reason.contains("dream_world")
@@ -224,7 +266,7 @@ fn gate_eval<'a>(mk_g: Option<&'a Json>, map: &str, default_is_gate: bool) -> (b
         "out of scope"
     } else if swaps == Some(true) {
         "swapped"
-    } else if swap_reason.starts_with("needs fixing: ") {
+    } else if swap_reason.starts_with("needs fixing:") || swap_reason.contains("FAIL") {
         "needs fixing"
     } else {
         "in scope, not yet"
@@ -274,59 +316,39 @@ pub fn in_goal(rec: Option<&Json>, gy: &str, not_goal: &BS<String>) -> bool {
     }
 }
 
-#[cfg(test)]
-pub fn summary(lib: &mut Library, data_dir: Option<&P>) -> Res<Json> {
-    summary_with_goal(lib, data_dir, data_dir)
-}
-
-pub fn summary_with_goal(lib: &mut Library, data_dir: Option<&P>, goal_dir: Option<&P>) -> Res<Json> {
+pub fn summary(lib: &mut Library, from: &Tables, not_goal: &BS<String>) -> Res<Json> {
     let active_mod: Option<usize> = if lib.mods.is_empty() { None } else { Some(0) };
-    let mut modkit_kinds: Option<Json> = None;
+    let modkit_kinds: Option<&Json> = from.kinds.as_ref();
     let mut modkit_placements: HM<String, Json> = HM::new();
-    let mut modkit_all_placements: Vec<Json> = Vec::new();
     let mut gate_placements: HM<String, BS<String>> = HM::new();
     let mut modkit_gates: BM<String, Json> = BM::new();
-    let mut not_goal: BS<String> = BS::new();
     let mut standing_kinds: BS<String> = BS::new();
-    let mut has_modkit: bool = false;
-
-    if let Some(gd) = goal_dir {
-        not_goal = self::not_goal(gd);
+    let all_rows: &[Json] = from.placements.as_ref().and_then(Json::as_arr).unwrap_or(&[]);
+    for row in all_rows {
+        if row.get("scope").and_then(Json::as_str) == Some("enemy")
+            && let Some(k) = row.get("kind").and_then(Json::as_str)
+        {
+            standing_kinds.insert(k.to_string());
+        }
+        if let Some(gid) = row.get("gate").and_then(Json::as_str).filter(|s| !s.is_empty())
+            && let Some(pid) = row
+                .get("id")
+                .and_then(Json::as_str)
+                .filter(|s| !s.is_empty())
+                .or_else(|| row.get("hash").and_then(Json::as_str).filter(|s| !s.is_empty()))
+        {
+            gate_placements.entry(gid.to_string()).or_default().insert(pid.to_string());
+        }
+        if let Some(h) = row.get("hash").and_then(Json::as_str) {
+            modkit_placements.insert(h.to_lowercase(), row.clone());
+        }
     }
-    if let Some(data_d) = data_dir {
-        modkit_kinds = read_json_file(&data_d.join("enemy_kinds.json"));
-        if not_goal.is_empty() {
-            not_goal = self::not_goal(data_d);
+    if let Some(Json::Obj(gt)) = &from.gates {
+        for (k, v) in gt {
+            modkit_gates.insert(k.clone(), v.clone());
         }
-        if let Some(Json::Arr(pl)) = read_json_file(&data_d.join("enemy_placements.json")) {
-            for row in pl {
-                if row.get("scope").and_then(Json::as_str) == Some("enemy")
-                    && let Some(k) = row.get("kind").and_then(Json::as_str)
-                {
-                    standing_kinds.insert(k.to_string());
-                }
-                if let Some(gid) = row.get("gate").and_then(Json::as_str).filter(|s| !s.is_empty())
-                    && let Some(pid) = row
-                        .get("id")
-                        .and_then(Json::as_str)
-                        .filter(|s| !s.is_empty())
-                        .or_else(|| row.get("hash").and_then(Json::as_str).filter(|s| !s.is_empty()))
-                {
-                    gate_placements.entry(gid.to_string()).or_default().insert(pid.to_string());
-                }
-                if let Some(h) = row.get("hash").and_then(Json::as_str) {
-                    modkit_placements.insert(h.to_lowercase(), row.clone());
-                }
-                modkit_all_placements.push(row);
-            }
-        }
-        if let Some(Json::Obj(gt)) = read_json_file(&data_d.join("gates.json")) {
-            for (k, v) in gt {
-                modkit_gates.insert(k, v);
-            }
-        }
-        has_modkit = modkit_kinds.is_some() || !modkit_placements.is_empty() || !modkit_gates.is_empty();
     }
+    let has_modkit: bool = modkit_kinds.is_some() || !modkit_placements.is_empty() || !modkit_gates.is_empty();
 
     let mut kind_counts: BM<String, i64> = BM::new();
     let mut kind_maps: BM<String, Vec<String>> = BM::new();
@@ -446,7 +468,7 @@ pub fn summary_with_goal(lib: &mut Library, data_dir: Option<&P>, goal_dir: Opti
                 let mk_p: Option<&Json> = modkit_placements.get(&hex_h);
                 let scope: &str = scope_of(mk_p, gy);
                 let reason: &str = mk_p.and_then(|r| r.get("cannot_be_swapped_reason")).and_then(Json::as_str).unwrap_or("");
-                let in_goal: bool = in_goal(mk_p, gy, &not_goal);
+                let in_goal: bool = in_goal(mk_p, gy, not_goal);
                 let can_be_swapped: bool = mk_p.and_then(|r| r.get("can_be_swapped")).and_then(Json::as_bool).unwrap_or(false);
                 let rl_status: &str = room_logic_status_of(mk_p, in_goal);
                 let sg_status: &str = spot_geometry_status_of(mk_p);
@@ -480,7 +502,7 @@ pub fn summary_with_goal(lib: &mut Library, data_dir: Option<&P>, goal_dir: Opti
     for k in kind_counts.keys() {
         all_kinds.insert(k.clone(), false);
     }
-    if let Some(Json::Obj(mk)) = &modkit_kinds {
+    if let Some(Json::Obj(mk)) = modkit_kinds {
         for (k, v) in mk {
             let custom: bool = v.get("source").and_then(Json::as_str) == Some("custom");
             all_kinds.entry(k.clone()).or_insert(custom);
@@ -508,7 +530,7 @@ pub fn summary_with_goal(lib: &mut Library, data_dir: Option<&P>, goal_dir: Opti
     }
 
     for (k, custom) in all_kinds {
-        let mk_rec: Option<&Json> = modkit_kinds.as_ref().and_then(|j| j.get(&k));
+        let mk_rec: Option<&Json> = modkit_kinds.and_then(|j| j.get(&k));
         let is_custom: bool = custom || mk_rec.and_then(|r| r.get("source")).and_then(Json::as_str) == Some("custom");
         let name: String = mk_rec.and_then(|r| r.get("name")).and_then(Json::as_str).map(str::to_string).unwrap_or_else(|| k.trim_start_matches("Enemy_").replace('_', " "));
         let family: &str = mk_rec.and_then(|r| r.get("family")).and_then(Json::as_str).unwrap_or("");
@@ -518,7 +540,7 @@ pub fn summary_with_goal(lib: &mut Library, data_dir: Option<&P>, goal_dir: Opti
         let reason: &str = mk_rec.and_then(|r| r.get("cannot_be_placed_reason")).and_then(Json::as_str).unwrap_or("");
         let count: i64 = *kind_counts.get(&k).unwrap_or(&0);
         let (spawnable, in_rando_pool, status): (bool, bool, &'static str) =
-            kind_classification(mk_rec, &k, is_custom, has_modkit, standing_kinds.contains(&k), count, &not_goal);
+            kind_classification(mk_rec, &k, is_custom, has_modkit, standing_kinds.contains(&k), count, not_goal);
         let in_goal: bool = in_rando_pool;
         let can_kill: &str = mk_rec.and_then(|r| r.get("can_kill")).and_then(Json::as_str).unwrap_or("");
         let pairs: String = mk_rec
@@ -616,19 +638,23 @@ pub fn summary_with_goal(lib: &mut Library, data_dir: Option<&P>, goal_dir: Opti
         );
     }
 
-    let goal_rows: &[Json] = if !modkit_all_placements.is_empty() {
-        &modkit_all_placements
+    let placements_goal: Json = if from.has_placements_goal() { placements_goal_summary(all_rows) } else { from.no_goal() };
+    let kinds_goal: Json = if from.has_kinds_goal() {
+        kinds_goal_summary(modkit_kinds.and_then(Json::as_obj).unwrap_or(&[]), &standing_kinds, not_goal)
     } else {
-        &placements
+        from.no_goal()
     };
-    let placements_goal: Json = placements_goal_summary(goal_rows);
+    let gates_goal: Json = if from.has_gates_goal() { gates_goal_summary(&modkit_gates) } else { from.no_goal() };
     let sources: Json = Json::obj()
         .with("romfs", true.into())
         .with("mod", lib.mods.first().map(|m| Json::from(m.name.as_str())).unwrap_or(Json::Null))
-        .with("modkit", has_modkit.into());
+        .with("modkit", has_modkit.into())
+        .with("tables", from.source.as_str().into());
     Ok(Json::obj()
         .with("sources", sources)
         .with("placements_goal", placements_goal)
+        .with("kinds_goal", kinds_goal)
+        .with("gates_goal", gates_goal)
         .with("kinds", Json::Arr(kinds_out))
         .with("placements", Json::Arr(placements))
         .with("groups", Json::Arr(aigroups))
@@ -695,6 +721,45 @@ mod tests {
         assert_eq!(gate_eval(Some(&dream), "DreamWorld", true), (false, "out of scope", ""));
         assert_eq!(gate_eval(None, "KokiriForest", true), (true, "in scope, not yet", ""));
         assert_eq!(gate_eval(None, "KokiriForest", false), (false, "out of scope", ""));
+    }
+
+    #[test]
+    fn kinds_and_gates_goals_count_what_is_done_and_what_is_left() {
+        let kind = |random: bool, hand: bool, reason: &str| {
+            Json::obj().with("can_be_randomly_placed", random.into()).with("can_be_hand_placed", hand.into()).with("cannot_be_placed_reason", reason.into())
+        };
+        let kinds: Vec<(String, Json)> = vec![
+            ("Enemy_Keese".into(), kind(true, true, "")),
+            ("Enemy_Wolfos".into(), kind(false, false, "needs fixing: freezes")),
+            ("Enemy_Amos".into(), kind(false, false, "untested")),
+            ("Enemy_C_New".into(), kind(true, true, "").with("source", "custom".into())),
+            ("Enemy_HandOnly".into(), kind(false, true, "untested")),
+            ("Enemy_Excluded".into(), kind(true, true, "")),
+            ("Enemy_Old".into(), kind(false, false, "replaced by custom copy")),
+            ("Enemy_Nowhere".into(), kind(true, true, "")),
+        ];
+        let standing: BS<String> = ["Enemy_Keese", "Enemy_Wolfos", "Enemy_Amos", "Enemy_HandOnly", "Enemy_Excluded", "Enemy_Old"].iter().map(|s| s.to_string()).collect();
+        let not_goal: BS<String> = BS::from(["Enemy_Excluded".to_string()]);
+        let n = |g: &Json, f: &str| g.get(f).and_then(Json::as_i64).unwrap();
+        let g: Json = kinds_goal_summary(&kinds, &standing, &not_goal);
+        assert_eq!((n(&g, "done"), n(&g, "goal_total"), n(&g, "needs_fixing"), n(&g, "untested"), n(&g, "out_of_goal")), (2, 4, 1, 1, 4));
+        assert_eq!(g.get("pct").and_then(Json::as_f64), Some(50.0));
+
+        let gate = |is_gate: bool, swapped: bool, reason: &str| {
+            Json::obj().with("map", "KokiriForest".into()).with("is_gate", is_gate.into()).with("guards_can_be_swapped", swapped.into()).with("guards_cannot_be_swapped_reason", reason.into())
+        };
+        let gates: BM<String, Json> = BM::from([
+            ("a".to_string(), gate(true, true, "")),
+            ("b".to_string(), gate(true, false, "needs fixing: every guard is kept for its own reason")),
+            ("c".to_string(), gate(true, false, "live FAIL (s1)")),
+            ("d".to_string(), gate(true, false, "untested")),
+            ("e".to_string(), gate(true, false, "every guard is left as it is")),
+            ("f".to_string(), gate(true, false, "kept room: a cutscene")),
+            ("g".to_string(), gate(false, true, "")),
+        ]);
+        let g: Json = gates_goal_summary(&gates);
+        assert_eq!((n(&g, "done"), n(&g, "goal_total"), n(&g, "needs_fixing"), n(&g, "untested"), n(&g, "out_of_goal")), (1, 4, 2, 1, 3));
+        assert_eq!(gate_eval(gates.get("c"), "KokiriForest", true).1, "needs fixing");
     }
 
     #[test]
@@ -811,7 +876,12 @@ mod tests {
             Def { base: "DeathMountainCrater_Adult".into(), area: "DeathMountainCrater".into(), body: "DeathMountainCrater_Adult".into(), tiles: BS::new(), variant: false },
         ];
         let mut lib: Library = Library { fs: crate::files::tests::folder(&game), defs, mods: Vec::new(), actors: Actors::default() };
-        let res: Json = summary(&mut lib, Some(&data_d)).unwrap();
+        let res: Json = summary(&mut lib, &Tables::folder(&data_d), &BS::new()).unwrap();
+
+        let shown: String = format!("no goal data in {}", crate::gs::shown(&data_d));
+        assert_eq!(res.get("placements_goal").and_then(|g| g.get("no_data")).and_then(Json::as_str), Some(shown.as_str()));
+        assert_eq!(res.get("kinds_goal").and_then(|g| g.get("no_data")).and_then(Json::as_str), Some(shown.as_str()));
+        assert_eq!(res.get("gates_goal").and_then(|g| g.get("goal_total")).and_then(Json::as_i64), Some(3));
 
         let groups: &[Json] = res.get("groups").and_then(Json::as_arr).unwrap();
         assert_eq!(groups.len(), 3);

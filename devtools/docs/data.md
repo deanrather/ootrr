@@ -11,8 +11,21 @@ Fast, filterable, sortable tables computed live from `romfs` + `--mod` (`devtool
 - **Score Manager:** Heat/entropy score weights per setting (`#tab=data&sub=score_manager`; legacy `#tab=scores` and `#tab=data&sub=ui_manager` links redirect).
 - **Checks:** All randomizer checks from `/api/search` (name, area, maps) with direct links to **`Map`** and **`Logic`** (Dependency Tree).
 
+## Goal Bars
+
+Placements, Enemy Kinds and Gates each open with a bar: done / goal (percent), then what is left. The counts are `placements_goal`, `kinds_goal` and `gates_goal` of `GET /api/tables/summary`, by the rules in `devtools/src/tables.rs`.
+
+Where the three tables and the bars read `enemy_placements.json`, `enemy_kinds.json` and `gates.json` (`devtools/src/goals.rs`):
+1. A Data path you set, when there is one.
+2. With `--longshot-mod <dir>`, the git ref that `"goals"` in `<dir>/data/enemy-tables-source.json` names, read from the `ootrr` clone's last fetch. The bar shows the ref, its commit and its date. The checked-out branch does not matter.
+3. Without that key, the folder the map editors use.
+
+When a row has no goal field (`spot_geometry_status`, `can_be_randomly_placed`, `guards_can_be_swapped`), that bar reads `no goal data in <source>` and shows no number.
+
+The map editors do not use the ref. They read and save the folder that `"worktree"` names, and the line under the bar shows it, so an edit saved there reaches these tables only once it is in the ref.
+
 ## Standalone vs `--longshot-mod` Mode
 
 The source pills on the right of the toolbar show which data layers are active:
 - **Standalone (no `--longshot-mod`):** Works out of the box from `romfs` + `ootrr` repo `data/` alone, computing counts, placements, packs, and `AiGroups` live.
-- **With `--longshot-mod <dir>`:** Reads `<dir>/data/{enemy_kinds,enemy_placements,gates,goal-rules}.json` to apply custom goal rules, `needs fixing:` statuses, difficulty ranks, `dies_by_*` kill matrix, and placement exceptions.
+- **With `--longshot-mod <dir>`:** Reads the enemy data (see Goal Bars for where from) and `<dir>/data/goal-rules.json` to apply custom goal rules, `needs fixing:` statuses, difficulty ranks, `dies_by_*` kill matrix, and placement exceptions.

@@ -58,6 +58,7 @@ mod pit;
 mod copy_age;
 mod place;
 mod gates;
+mod goals;
 mod placements;
 mod ray;
 mod recolor;
