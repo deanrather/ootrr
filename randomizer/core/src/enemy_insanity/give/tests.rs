@@ -184,6 +184,7 @@ fn every_given_enemy_reveals_its_pickup_through_one_group_and_the_build_repeats(
         assert!((at[0] - want[0] as f32).abs() < 1e-3 && (at[1] - want[1] as f32 - LIFT).abs() < 1e-3 && (at[2] - want[2] as f32).abs() < 1e-3, "{} {at:?} {want:?}", s.loc);
         let enemy_node: &Node = actors(y).iter().find(|a| hash_of(a) == Some(s.hash)).unwrap_or_else(|| panic!("{} is not in {}", s.loc, s.file));
         let room: Option<&Node> = enemy_node.get("Dynamic").and_then(|d| d.get(ROOM));
+        assert_eq!(enemy_node.get("Dynamic").and_then(|d| d.get(DROP_TABLE_KEY)), Some(&Node::Str(NO_DROP.to_string())), "{} keeps its own drop", s.loc);
         let gs: Vec<(String, String)> = group_of(y, s.hash);
         assert_eq!(gs.len(), 1, "{} is in {} groups", s.loc, gs.len());
         let (module, enemy): (String, String) = gs[0].clone();
@@ -394,12 +395,69 @@ fn every_in_place_room_module_is_used_by_a_single_group_in_romfs() {
 fn a_redead_death_table_shortens_its_corpse_delay() {
     let Some(rf) = real() else { return };
     let raw: Vec<u8> = rf.read(REDEAD_DEATH).unwrap();
+    let before: Byml = Byml::parse(&raw).unwrap();
+    let old: &Node = before.root.get("CellList").unwrap().get("LifeDepleted___Data").unwrap();
+    assert_eq!((old.get(DELAY_KEY), old.get(HOLD_KEY), old.get(WAIT_KEY)), (Some(&Node::F32(900.0)), Some(&Node::Bool(false)), Some(&Node::Bool(true))));
     let out: Vec<u8> = quick_redead(&raw).unwrap();
     let y: Byml = Byml::parse(&out).unwrap();
     let cell: &Node = y.root.get("CellList").unwrap().get("LifeDepleted___Data").unwrap();
-    assert_eq!(cell.get("DelayFinalDeathProceduresFrames"), Some(&Node::F32(REDEAD_DELAY)));
-    assert_eq!(cell.get("IsWaitForSignal"), Some(&Node::Bool(false)));
+    assert_eq!(cell.get(DELAY_KEY), Some(&Node::F32(REDEAD_DELAY)));
+    assert_eq!(cell.get(HOLD_KEY), Some(&Node::Bool(true)));
+    assert_eq!(cell.get(WAIT_KEY), Some(&Node::Bool(false)));
     assert_eq!(cell.get("IsSetRespawnFlagToFalse"), Some(&Node::Bool(true)));
+    assert_eq!(cell.get("IsEmitDeathEffect"), Some(&Node::Bool(true)));
+    assert_eq!(cell.get("DeathProcedureType"), old.get("DeathProcedureType"));
+    assert_eq!(cell.get("IsDropItem"), Some(&Node::Bool(false)));
+    assert!(REDEAD_DELAY >= 150.0);
+    assert_eq!(quick_redead(&out).unwrap(), out);
+}
+
+#[test]
+fn a_given_enemy_drops_nothing_of_its_own() {
+    let room: (String, Node) = (ROOM.to_string(), Node::I32(7));
+    let none: (String, Node) = (DROP_TABLE_KEY.to_string(), Node::Str(NO_DROP.to_string()));
+    let mut bare: Node = Node::Map(vec![("Gyaml".to_string(), Node::Str("Enemy_ReDead".to_string()))]);
+    assert!(no_drop(&mut bare));
+    assert_eq!(bare.get("Dynamic"), Some(&Node::Map(vec![none.clone()])));
+    let mut roomed: Node = Node::Map(vec![("Dynamic".to_string(), Node::Map(vec![room.clone()]))]);
+    assert!(no_drop(&mut roomed));
+    let mut want: Vec<(String, Node)> = vec![room, none.clone()];
+    want.sort_by(|a, b| a.0.cmp(&b.0));
+    assert_eq!(roomed.get("Dynamic"), Some(&Node::Map(want)));
+    let mut tabled: Node = Node::Map(vec![("Dynamic".to_string(), Node::Map(vec![(DROP_TABLE_KEY.to_string(), Node::Str("DropTable_Obj_Heart".to_string()))]))]);
+    assert!(no_drop(&mut tabled));
+    assert_eq!(tabled.get("Dynamic"), Some(&Node::Map(vec![none.clone()])));
+    let mut quiet: Node = Node::Map(vec![("Dynamic".to_string(), Node::Map(vec![none]))]);
+    let was: Node = quiet.clone();
+    assert!(!no_drop(&mut quiet));
+    assert_eq!(quiet, was);
+}
+
+#[test]
+fn every_named_enemy_carries_no_drop_actor_that_no_drop_would_leave_behind() {
+    let Some(mut rf) = real() else { return };
+    let d: &Ed = data().unwrap();
+    let all: Vec<String> = files(&rf).unwrap();
+    let mut seen: usize = 0;
+    let mut quiet: usize = 0;
+    for f in all.iter().filter(|f| f.ends_with(EXT)) {
+        let hs: BS<u64> = d.placements.iter().filter(|p| p.drop.is_some() && f.starts_with(&format!("Banc/{}/", p.map))).filter_map(|p| p.hash).collect();
+        if hs.is_empty() {
+            continue;
+        }
+        let y: Byml = Byml::parse(&rf.read_zs(f).unwrap()).unwrap();
+        for a in actors(&y).iter().filter(|a| hash_of(a).is_some_and(|h| hs.contains(&h))) {
+            seen += 1;
+            let keys: Vec<&str> = match a.get("Dynamic") {
+                Some(Node::Map(m)) => m.iter().map(|e| e.0.as_str()).filter(|k| k.starts_with("Drop__")).collect(),
+                _ => Vec::new(),
+            };
+            assert!(keys.iter().all(|k| *k == DROP_TABLE_KEY), "{f} {:016x} {keys:?}", hash_of(a).unwrap_or(0));
+            quiet += usize::from(a.get("Dynamic").and_then(|x| x.get(DROP_TABLE_KEY)) == Some(&Node::Str(NO_DROP.to_string())));
+        }
+    }
+    eprintln!("enemy items: {seen} named enemies in the maps, {quiet} already drop nothing in the game");
+    assert!(seen > 0 && quiet > 0 && quiet < seen);
 }
 
 #[test]

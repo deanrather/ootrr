@@ -8,6 +8,7 @@ use crate::difficulty::ambush::{actor, fresh};
 use crate::enemy_rando::data::{Data as Ed, Placement as Pl, Scope as Sc, Source as Sr};
 use crate::difficulty::extras::{files, EXT};
 use crate::difficulty::gates::id_for;
+use crate::difficulty::surprises::DROP_TABLE_KEY;
 use crate::enemy_insanity::apply::kept;
 use crate::enemy_insanity::check::flag;
 use crate::enemy_insanity::credit::Item;
@@ -30,7 +31,11 @@ pub const TELL_LIFT: f32 = 1.0;
 pub const SALT: u64 = 0x454e_4d00_0000_0000;
 pub const CHUNK: usize = 16;
 pub const REDEAD_DEATH: &str = "System/CombinationDataTableData/Redead_game__death__DeathReasonProcedures.pp__CombinationDataTableData.bgyml";
-pub const REDEAD_DELAY: f32 = 60.0;
+pub const REDEAD_DELAY: f32 = 150.0;
+pub const DELAY_KEY: &str = "DelayFinalDeathProceduresFrames";
+pub const HOLD_KEY: &str = "IsDelayFinalDeathProcedures";
+pub const WAIT_KEY: &str = "IsWaitForSignal";
+pub const NO_DROP: &str = "None";
 const STATIC: &str = "_Static";
 const DYNAMIC: &str = "_Dynamic";
 const TITLE_AT: usize = 0x08;
@@ -121,7 +126,7 @@ impl Plan {
         let moved: usize = self.spots.iter().filter(|s| s.moved).count();
         let tells: usize = self.spots.iter().filter(|s| s.tell).count();
         Some(format!(
-            "Enemy items: {} enemies in {} map files hold an item that appears at their spot when they die ({} through a copy of their room's own logic in {} graphs, {} through {} new logic groups, {} of those moved from the map's dynamic file to its static one). {} carry a visual tell while their item is not taken.",
+            "Enemy items: {} enemies in {} map files hold an item that appears at their spot when they die, in place of their own drop ({} through a copy of their room's own logic in {} graphs, {} through {} new logic groups, {} of those moved from the map's dynamic file to its static one). {} carry a visual tell while their item is not taken.",
             self.spots.len(),
             self.maps().len(),
             owned,
@@ -248,6 +253,19 @@ fn pickup(item: &str, h: u64, at: [f32; 3], room: Option<Node>, flag: &str) -> N
     p
 }
 
+pub fn no_drop(n: &mut Node) -> bool {
+    let want: Node = Node::Str(NO_DROP.to_string());
+    if n.get("Dynamic").and_then(|d| d.get(DROP_TABLE_KEY)) == Some(&want) {
+        return false;
+    }
+    let mut dy: Node = match n.get("Dynamic") {
+        Some(d @ Node::Map(_)) => d.clone(),
+        _ => Node::Map(Vec::new()),
+    };
+    dy.set(DROP_TABLE_KEY, want);
+    n.set("Dynamic", dy)
+}
+
 struct Job<'a> {
     item: &'a Item,
     p: &'a Pl,
@@ -293,21 +311,24 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
         }
         let owned: bool = claimed(&fs.get(rf, &stat)?.0, j.h);
         let moved: bool = home != stat && !owned;
-        let node: Node = {
+        if moved && j.p.id.contains('/') {
+            return Err(E::Msg(format!("enemy items: {} would move out of the file its id names", j.p.id)));
+        }
+        let (node, quiet): (Node, bool) = {
             let y: &mut Byml = &mut fs.get(rf, &home)?.0;
             let l: &mut Vec<Node> = list(y)?;
             let k: usize = l.iter().position(|a| hash_of(a) == Some(j.h)).ok_or_else(|| E::Msg(format!("enemy items: {} left {home}", j.p.id)))?;
+            let quiet: bool = no_drop(&mut l[k]);
             if moved {
-                if j.p.id.contains('/') {
-                    return Err(E::Msg(format!("enemy items: {} would move out of the file its id names", j.p.id)));
-                }
-                l.remove(k)
+                (l.remove(k), quiet)
             } else {
-                l[k].clone()
+                (l[k].clone(), quiet)
             }
         };
-        if moved {
+        if moved || quiet {
             fs.dirty.insert(home.clone());
+        }
+        if moved {
             list(&mut fs.get(rf, &stat)?.0)?.push(node.clone());
         }
         let kind: String = node.get("Gyaml").and_then(|v| v.as_str()).unwrap_or("").to_string();
@@ -534,7 +555,7 @@ fn source(rf: &Romfs, work: &P, outs: &[Out], path: &str) -> Res<Vec<u8>> {
 pub fn quick_redead(raw: &[u8]) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(raw)?;
     let cell: &mut Node = y.root.get_mut("CellList").and_then(|c| c.get_mut("LifeDepleted___Data")).ok_or(E::Format("enemy items: the redead death table has no LifeDepleted cell"))?;
-    if !cell.set("DelayFinalDeathProceduresFrames", Node::F32(REDEAD_DELAY)) || !cell.set("IsWaitForSignal", Node::Bool(false)) {
+    if !cell.set(DELAY_KEY, Node::F32(REDEAD_DELAY)) || !cell.set(HOLD_KEY, Node::Bool(true)) || !cell.set(WAIT_KEY, Node::Bool(false)) {
         return Err(E::Format("enemy items: the redead LifeDepleted cell is not a map"));
     }
     y.write()
