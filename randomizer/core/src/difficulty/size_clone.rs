@@ -915,7 +915,7 @@ mod tests {
         let t: &SizeTable = table().unwrap();
         let kinds: J = js::parse(KINDS).unwrap();
         let placeable: Vec<String> = kinds.as_obj().unwrap().iter().filter(|(_, v)| ["can_be_randomly_placed", "can_be_hand_placed"].iter().any(|f| v.get(f).and_then(J::as_bool) == Some(true))).map(|(k, _)| k.clone()).collect();
-        assert_eq!(placeable.len(), 75);
+        assert_eq!(placeable.len(), 79);
         let all: Vec<String> = t.kinds.keys().cloned().collect();
         assert_eq!(all.len(), 79);
         for k in &placeable {

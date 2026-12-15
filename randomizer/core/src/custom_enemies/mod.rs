@@ -276,6 +276,30 @@ mod tests {
     }
 
     #[test]
+    fn a_map_holding_only_a_sized_clone_still_builds_its_custom_base_pack() {
+        use crate::byml::Byml;
+        use crate::difficulty::size_data::{table, SizeSpec, SizeTable, Tier};
+
+        let mut rf: Romfs = Romfs::bare(&std::env::temp_dir().join("ootrr_custom_enemy_sized_scan_no_game"));
+        let t: &SizeTable = table().unwrap();
+        let mut seen: usize = 0;
+        for (kind, tiers) in t.kinds.iter().filter(|(k, _)| k.starts_with("Enemy_C_")) {
+            for (tier, spec) in tiers.iter() {
+                let s: &SizeSpec = spec;
+                assert_ne!(*tier, Tier::M);
+                let actor: Node = Node::Map(vec![("Gyaml".to_string(), Node::Str(s.actor.clone()))]);
+                let raw: Vec<u8> = Byml { root: Node::Map(vec![("Actors".to_string(), Node::Arr(vec![actor]))]), version: 7, big: false }.write().unwrap();
+                let out: Out = Out { path: "Banc/Test/Test_Static.bcett.byml.zs".to_string(), old: 0, new: raw.len(), z: crate::zs::compress_raw(&raw, None).unwrap() };
+                let p: Placed = scan_placed(&mut rf, &[out], false, false).unwrap();
+                let hit: bool = p.found.iter().flatten().any(|c| *c == kind.as_str());
+                assert!(hit, "a map holding only {} does not build the {kind} pack it is cloned from", s.actor);
+                seen += 1;
+            }
+        }
+        assert!(seen >= 100, "{seen}");
+    }
+
+    #[test]
     fn no_custom_enemy_reads_an_environment_variable_outside_tests() {
         use std::fs;
         use std::path::{Path as P, PathBuf as PB};

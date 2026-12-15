@@ -291,6 +291,26 @@ mod tests {
     }
 
     #[test]
+    fn a_standing_shape_keeps_its_feet_on_the_actor_origin_at_every_size() {
+        let calc: Node = Node::Map(vec![k("Center", xyz(0.0, 1.065, 0.0)), k("Max", xyz(0.373, 2.13, 0.373)), k("Min", xyz(-0.373, 0.0, -0.373))]);
+        let prism: Node = Node::Map(vec![k("HeightHead", Node::F32(2.13)), k("HeightShoulder", Node::F32(1.707)), k("HeightStep", Node::F32(0.501)), k("Radius", Node::F32(0.373))]);
+        let raw: Vec<u8> = bytes(Node::Map(vec![k("AutoCalc", calc), k("Prism", Node::Arr(vec![prism]))]));
+        for s in [0.4_f32, 0.632, 1.581, 2.5] {
+            let y: Byml = Byml::parse(&scaled_shape(&[], &raw, s).unwrap()).unwrap();
+            let c: &Node = y.root.get("AutoCalc").unwrap();
+            near(c.get("Min").and_then(|m| m.get("Y")), 0.0);
+            near(c.get("Max").and_then(|m| m.get("Y")), 2.13 * s);
+            let p: Node = first(&y.write().unwrap(), "Prism");
+            near(p.get("HeightStep"), 0.501 * s);
+            near(p.get("HeightHead"), 2.13 * s);
+        }
+        let low: Node = Node::Map(vec![k("CenterA", xyz(0.0, 1.5, 0.0)), k("CenterB", xyz(0.0, 0.7, 0.0)), k("Radius", Node::F32(1.3))]);
+        let c: Node = first(&scaled_shape(&[], &one("Capsule", low), 2.5).unwrap(), "Capsule");
+        near(c.get("CenterB").and_then(|m| m.get("Y")), 1.75);
+        near(c.get("Radius"), 3.25);
+    }
+
+    #[test]
     fn a_polytope_scales_every_vertex() {
         let part: Node = Node::Map(vec![k("Vertices", Node::Arr(vec![xyz(1.0, 0.0, 0.0), xyz(0.0, 2.0, 0.0), xyz(0.0, 0.0, -3.0)]))]);
         let p: Node = first(&scaled_shape(&[], &one("Polytope", part), 2.0).unwrap(), "Polytope");
