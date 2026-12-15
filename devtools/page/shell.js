@@ -214,7 +214,7 @@
     if (tbl) tbl.style.display = "none";
     const ps = byId("panel-scores");
     if (ps) ps.style.display = "flex";
-    if (window.ScoreWeights && window.ScoreWeights.open) window.ScoreWeights.open();
+    if (window.ScoreFrame && window.ScoreFrame.open) window.ScoreFrame.open();
   }
 
   function showSub(tab, sub) {

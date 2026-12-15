@@ -708,7 +708,7 @@ test("data.js keeps enemy_rando_difficulty un-gated, hides export when can_expor
         openLogic: (sub, filter) => logicCalls.push({ sub, filter }),
         openRomfs: (sub, filter) => romfsCalls.push({ sub, filter })
       },
-      ScoreWeights: {
+      ScoreFrame: {
         open: async () => { scoreOpens++; },
         reload: async () => { scoreReloads++; }
       }

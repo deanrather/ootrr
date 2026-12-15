@@ -83,6 +83,7 @@ pub struct Api {
     fills: Fills,
     gs_index: Mutex<Option<Arc<GsIndex>>>,
     gs_regions: Mutex<Option<Arc<RegionCatalog>>>,
+    score_port: Option<u16>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -98,11 +99,11 @@ fn once<T>(c: &OnceLock<T>, load: impl FnOnce() -> Res<T>) -> Res<&T> {
 }
 
 impl Answer {
-    fn bytes(kind: &'static str, body: Vec<u8>) -> Answer {
+    pub fn bytes(kind: &'static str, body: Vec<u8>) -> Answer {
         Answer { status: 200, kind, body, open: false }
     }
 
-    fn json(j: &Json) -> Answer {
+    pub fn json(j: &Json) -> Answer {
         Answer::bytes("application/json", j.to_string().into_bytes())
     }
 
@@ -174,7 +175,20 @@ fn is_longshot_post(path: &str) -> bool {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), editing: Mutex::new(()), export_to: None, exporting: AtomicBool::new(false), fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None) }
+        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), editing: Mutex::new(()), export_to: None, exporting: AtomicBool::new(false), fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None), score_port: None }
+    }
+
+    pub fn with_score_port(mut self, port: Option<u16>) -> Api {
+        self.score_port = port;
+        self
+    }
+
+    pub fn score_port(&self) -> Option<u16> {
+        self.score_port
+    }
+
+    pub fn scores_dir(&self) -> Option<PB> {
+        self.remake_dir()
     }
 
     pub fn with_longshot_mod(mut self, dir: Option<PB>) -> Api {
@@ -934,6 +948,7 @@ impl Api {
             .with("data_dir", dd_set.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default().as_str().into())
             .with("resolved_data_dir", dd_res.as_str().into())
             .with("why", lock(&self.why).as_str().into())
+            .with("score_port", self.score_port.map_or(Json::Null, |p| Json::Int(i64::from(p))))
     }
 
     fn get(&self, r: &Req) -> Hr<Answer> {
@@ -1232,7 +1247,6 @@ impl Api {
                 Answer::json(&logic_win::target(w.as_deref(), m.as_deref(), p("kind")?, p("id")?, r.param("region"))?)
             }
             "/api/logic-win/pool" => Answer::json(&logic_win::pool(self.world_dir().as_deref())?),
-            "/api/score-weights" => Answer::json(&crate::scores::load(self.remake_dir().as_deref())?),
             "/api/status" => Answer::json(&Json::obj().with("mode", "devtools".into()).with("services", Json::Arr(Vec::new()))),
             path if path.starts_with("/api/") => return Err(Fail::new(404, "no such endpoint")),
             path => {
@@ -1481,13 +1495,6 @@ impl Api {
                 let (w, m): (Option<PB>, Option<PB>) = (self.world_dir(), self.remake_dir());
                 let res: Json = logic_win::save(w.as_deref(), m.as_deref(), &j)?;
                 self.invalidate_names();
-                Answer::json(&res)
-            }
-            "/api/score-weights" => {
-                if r.head("origin") != Some(own_origin(r).as_str()) {
-                    return Err(Fail::deny("score weight edits are accepted from this program's own page only"));
-                }
-                let res: Json = crate::scores::save(self.remake_dir().as_deref(), &j)?;
                 Answer::json(&res)
             }
             _ => return Err(Fail::new(404, "no such endpoint")),
@@ -2347,7 +2354,6 @@ mod tests {
         assert_eq!(a.answer(&rq("GET", "/api/live/probe", &[], "")).status, 404);
         assert_ne!(a.answer(&rq("GET", "/api/tables/summary", &[], "")).status, 404);
         assert_ne!(a.answer(&rq("GET", "/api/logic-win/pool", &[], "")).status, 404);
-        assert_ne!(a.answer(&rq("GET", "/api/score-weights", &[], "")).status, 404);
         assert_ne!(a.answer(&rq("GET", "/api/enemies/difficulty", &[], "")).status, 404);
         assert_ne!(a.answer(&rq("POST", "/api/enemies/difficulty", &[("content-type", "application/json"), own], "{}")).status, 404);
         let d: PB = tools_dir("tables-no-modkit");
@@ -2742,117 +2748,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&mk);
     }
 
-    #[test]
-    fn score_weights_routes_work_without_longshot_mod_and_enforce_origin_and_validation() {
-        if std::env::var_os(crate::scores::WEIGHTS_ENV).filter(|v| !v.is_empty()).is_some() {
-            return;
-        }
-        struct CleanDir(PB);
-        impl Drop for CleanDir {
-            fn drop(&mut self) {
-                let _ = std::fs::remove_dir_all(&self.0);
-            }
-        }
-        let dd: PB = std::env::temp_dir().join(format!("ootrr-devtools-api-scores-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dd);
-        std::fs::create_dir_all(&dd).unwrap();
-        let _guard: CleanDir = CleanDir(dd.clone());
-
-        let api: Api = Api::new(false, false).with_data_dir(Some(dd.clone()));
-        assert!(!api.longshot_mod_on());
-        let weights_file: PB = dd.join(crate::scores::WEIGHTS_FILE);
-        let expected_path: String = crate::gs::shown(&weights_file);
-
-        let missing_res: Answer = api.answer(&rq("GET", "/api/score-weights", &[], ""));
-        assert_eq!(missing_res.status, 200);
-        let missing_j: Json = ootrr_core::json::parse(&String::from_utf8(missing_res.body).unwrap()).unwrap();
-        assert_eq!(missing_j.get("found"), Some(&Json::Bool(false)));
-        assert_eq!(missing_j.get("weights_path").and_then(Json::as_str), Some(expected_path.as_str()));
-        assert_eq!(missing_j.get("version"), Some(&Json::Int(1)));
-        assert_eq!(missing_j.get("settings_count"), Some(&Json::Int(0)));
-        assert!(missing_j.get("catalog").and_then(Json::as_arr).is_some_and(|a| !a.is_empty()));
-
-        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
-        let json_ct: (&str, &str) = ("content-type", "application/json");
-        assert_eq!(api.answer(&rq("POST", "/api/score-weights", &[json_ct], "{}")).status, 403);
-        assert_eq!(api.answer(&rq("POST", "/api/score-weights", &[json_ct, ("origin", "https://evil.example")], "{}")).status, 403);
-        assert_eq!(api.answer(&rq("POST", "/api/score-weights", &[json_ct, ("origin", "http://127.0.0.1:1")], "{}")).status, 403);
-        assert_eq!(api.answer(&rq("POST", "/api/score-weights", &[("content-type", "text/plain"), own], "{}")).status, 415);
-
-        for bad in [
-            "{bad",
-            "[]",
-            "{}",
-            r#"{"version":2,"settings":{}}"#,
-            r#"{"version":1,"settings":{"open_forest":{"category":"bogus","options":{}}}}"#,
-            r#"{"version":1,"settings":{"enemy_health":{"category":"heat","knots":[{"value":100,"entropy":0,"heat":0},{"value":100,"entropy":0,"heat":5}]}}}"#,
-            r#"{"version":1,"settings":{"no_heart_drops":{"category":"heat","options":{"true":{"entropy":1.5,"heat":3}}}}}"#,
-        ] {
-            assert_eq!(api.answer(&rq("POST", "/api/score-weights", &[json_ct, own], bad)).status, 400, "{bad}");
-        }
-        assert!(!weights_file.exists());
-
-        let seeded: &str = "{\n  \"no_heart_drops\": {\"true\": {\"difficulty\": 3}}\n}\n";
-        std::fs::write(&weights_file, seeded).unwrap();
-        let found_res: Answer = api.answer(&rq("GET", "/api/score-weights", &[], ""));
-        assert_eq!(found_res.status, 200);
-        let found_j: Json = ootrr_core::json::parse(&String::from_utf8(found_res.body).unwrap()).unwrap();
-        assert_eq!(found_j.get("found"), Some(&Json::Bool(true)));
-        assert_eq!(found_j.get("weights_path").and_then(Json::as_str), Some(expected_path.as_str()));
-        assert_eq!(found_j.get("error"), Some(&Json::Null));
-        assert_eq!(found_j.get("settings_count"), Some(&Json::Int(1)));
-        assert_eq!(
-            found_j
-                .get("weights")
-                .and_then(|w| w.get("settings"))
-                .and_then(|s| s.get("no_heart_drops"))
-                .and_then(|e| e.get("options"))
-                .and_then(|o| o.get("true"))
-                .and_then(|d| d.get("heat")),
-            Some(&Json::Int(3))
-        );
-
-        let update_body: &str = r#"{"version":1,"settings":{"no_heart_drops":{"category":"heat","options":{"false":{"entropy":0,"heat":0},"true":{"entropy":0,"heat":7}}},"enemy_health":{"category":"heat","knots":[{"value":100,"entropy":0,"heat":0},{"value":500,"entropy":0,"heat":12}]}}}"#;
-        let post_res: Answer = api.answer(&rq("POST", "/api/score-weights", &[json_ct, own], update_body));
-        assert_eq!(post_res.status, 200, "{}", String::from_utf8_lossy(&post_res.body));
-        let post_j: Json = ootrr_core::json::parse(&String::from_utf8(post_res.body).unwrap()).unwrap();
-        assert_eq!(post_j.get("ok"), Some(&Json::Bool(true)));
-        assert_eq!(post_j.get("weights_path").and_then(Json::as_str), Some(expected_path.as_str()));
-        assert_eq!(post_j.get("settings_count"), Some(&Json::Int(2)));
-        assert_eq!(
-            post_j.get("summary").and_then(|s| s.get("max_heat")).and_then(|m| m.get("heat")),
-            Some(&Json::Int(19))
-        );
-
-        assert!(!weights_file.with_extension("json.tmp").exists());
-        let disk_text: String = std::fs::read_to_string(&weights_file).unwrap();
-        assert!(!disk_text.contains("\r\n"));
-        assert!(disk_text.ends_with('\n'));
-        let disk_j: Json = ootrr_core::json::parse(&disk_text).unwrap();
-        assert_eq!(
-            disk_j
-                .get("no_heart_drops")
-                .and_then(|o| o.get("true"))
-                .and_then(|d| d.get("difficulty")),
-            Some(&Json::Int(7))
-        );
-
-        let reloaded_res: Answer = api.answer(&rq("GET", "/api/score-weights", &[], ""));
-        assert_eq!(reloaded_res.status, 200);
-        let reloaded_j: Json = ootrr_core::json::parse(&String::from_utf8(reloaded_res.body).unwrap()).unwrap();
-        assert_eq!(reloaded_j.get("found"), Some(&Json::Bool(true)));
-        assert_eq!(reloaded_j.get("settings_count"), Some(&Json::Int(2)));
-        assert_eq!(
-            reloaded_j
-                .get("weights")
-                .and_then(|w| w.get("settings"))
-                .and_then(|s| s.get("no_heart_drops"))
-                .and_then(|e| e.get("options"))
-                .and_then(|o| o.get("true"))
-                .and_then(|d| d.get("heat")),
-            Some(&Json::Int(7))
-        );
-    }
 
     #[test]
     fn live_select_enforces_origin_updates_target_pid_and_resets_control_pid() {
