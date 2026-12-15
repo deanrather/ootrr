@@ -38,9 +38,15 @@ pub const HUD_HIDDEN_FRAME: f32 = 0.0;
 const EXPECTED_BUIL_COPIES: usize = 4;
 const SLOT_UV_U1: f32 = 2.0 / 3.0;
 
-const BUIL_U32_EDITS: [(usize, u32, u32); 2] = [
-    (0xf40, 5, 1),
-    (0xf44, 6, 0),
+const SLOT_PANES: [&str; 2] = ["P_HUDBg_00", "P_ShortcutBg_01"];
+
+const BUIL_U32_EDITS: [(usize, u32, u32); 6] = [
+    (0xf40, 5, 6),
+    (0xf44, 6, 1),
+    (0x69a0, 0x3f80_0000, 0x3cb6_9f8e),
+    (0x69a4, 0x3f7c_ed91, 0x3ca8_9b44),
+    (0x69a8, 0x3f46_a7f0, 0x3ca6_29ed),
+    (0x69ac, 0x3f80_0000, 0x3f80_0000),
 ];
 
 #[derive(Clone, Copy)]
@@ -143,7 +149,6 @@ const STAFF_ROLL_END_NUMS: Nums = Nums {
 
 const COMP_GRAY: [u8; 4] = [2, 2, 2, 5];
 const COMP_RGBA: [u8; 4] = [2, 3, 4, 5];
-const BLACK_LIN: f32 = 0.0176;
 
 const ICON_SRC: usize = 64;
 const ICON_SIZE: usize = 36;
@@ -195,7 +200,9 @@ fn patch_u32s(out: &mut [u8], edits: &[(usize, u32, u32)]) -> Res<()> {
 
 pub fn patch_buil(raw: &[u8]) -> Res<Vec<u8>> {
     let mut out: Vec<u8> = raw.to_vec();
-    buil::set_picture_uv_u1(&mut out, "P_HUDBg_00", 1.0, SLOT_UV_U1)?;
+    for pane in SLOT_PANES {
+        buil::set_picture_uv_u1(&mut out, pane, 1.0, SLOT_UV_U1)?;
+    }
     patch_u32s(&mut out, &BUIL_U32_EDITS)?;
     Ok(out)
 }
@@ -437,36 +444,14 @@ fn blit_rgba(dst: &mut Img, rgba: &[u8], src_w: usize, src_h: usize, x0: usize, 
     }
 }
 
-fn srgb_to_lin(v: u8) -> f32 {
-    let s: f32 = v as f32 / 255.0;
-    if s <= 0.04045 {
-        s / 12.92
-    } else {
-        ((s + 0.055) / 1.055).powf(2.4)
-    }
-}
-
-fn lin_to_srgb(l: f32) -> u8 {
-    let c: f32 = l.clamp(0.0, 1.0);
-    let s: f32 = if c <= 0.0031308 {
-        c * 12.92
-    } else {
-        1.055 * c.powf(1.0 / 2.4) - 0.055
-    };
-    (s * 255.0).round().clamp(0.0, 255.0) as u8
-}
-
-fn bake_slot_tint(src: &Img) -> Img {
+fn gray_slot(src: &Img) -> Img {
     let mut out: Img = Img::new(src.w, src.h);
     for y in 0..src.h {
         for x in 0..src.w {
             let p: [u8; 4] = src.at(x, y);
-            if p[3] == 0 {
-                continue;
+            if p[3] != 0 {
+                out.put(x, y, [p[0], p[0], p[0], p[3]]);
             }
-            let t: f32 = srgb_to_lin(p[0]);
-            let v: u8 = lin_to_srgb(BLACK_LIN * (1.0 - t));
-            out.put(x, y, [v, v, v, p[3]]);
         }
     }
     out
@@ -487,11 +472,11 @@ pub fn compose_pause_badge() -> Img {
 
 pub fn compose_virtual(vanilla: &Img) -> Img {
     let virt_w: usize = virt_canvas_w(vanilla.w);
-    let tinted: Img = bake_slot_tint(vanilla);
+    let slot: Img = gray_slot(vanilla);
     let mut virt: Img = Img::new(virt_w, vanilla.h);
     for y in 0..vanilla.h {
         for x in 0..vanilla.w {
-            virt.put(x, y, tinted.at(x, y));
+            virt.put(x, y, slot.at(x, y));
         }
     }
     let bx: usize = BADGE_X.min(virt_w.saturating_sub(1));
@@ -638,6 +623,8 @@ mod tests {
     use std::time::Instant;
 
     const END_TEX_NAME: &str = "StaffRollEndFade_00";
+    const COLOR_TABLE: usize = 0x6940;
+    const SHORTCUT_COLORS: usize = 0xcd8;
     const BC4_UNORM: u32 = 0x1d01;
 
     fn slot_tex_w(w: usize) -> usize {
@@ -824,6 +811,15 @@ mod tests {
             for (off, _, next) in BUIL_U32_EDITS {
                 assert_eq!(read_u32(a, off).unwrap(), next);
             }
+            for pane in SLOT_PANES {
+                let (bv, av): (PictureView, PictureView) = (buil::picture_view(b, pane).unwrap(), buil::picture_view(a, pane).unwrap());
+                assert_eq!((bv.tex.as_str(), av.tex.as_str()), (TEX_NAME, TEX_NAME), "{pane}");
+                assert_eq!((bv.uv_scale, av.uv_scale), ((1.0, 1.0), (SLOT_UV_U1, 1.0)), "{pane}");
+                assert_eq!(av.uv_offset, (0.0, 0.0), "{pane}");
+            }
+            assert_eq!([read_u32(a, SHORTCUT_COLORS).unwrap(), read_u32(a, SHORTCUT_COLORS + 4).unwrap()], [2, 3]);
+            assert_eq!(a[COLOR_TABLE..COLOR_TABLE + 6 * 16], b[COLOR_TABLE..COLOR_TABLE + 6 * 16]);
+            assert_eq!(a[COLOR_TABLE + 7 * 16..], b[COLOR_TABLE + 7 * 16..]);
             assert!(patch_buil(a).is_err());
         }
         for (b, a) in copies(&before, PLAYER_STATUS_BUIL).into_iter().zip(copies(&after, PLAYER_STATUS_BUIL)) {
@@ -891,16 +887,19 @@ mod tests {
         assert_eq!(dec.at(slot_w + 4, 8), [0, 0, 0, 0]);
         assert_eq!(dec.at(slot_w + 4, tex.h - 8), [0, 0, 0, 0]);
         let badge_tex_x: usize = (BADGE_X * 2) / 3;
-        let mut slot_max_rgb: u8 = 0;
+        let (van, _): (Img, usize) = bntx::decode(&vanilla, bntx::find(&vts, TEX_NAME).unwrap()).unwrap();
+        let want: Img = compose_canvas(&van);
+        let (mut off, mut n): (u64, u64) = (0, 0);
         for y in 0..tex.h {
-            for x in 0..badge_tex_x {
-                let px: [u8; 4] = dec.at(x, y);
-                if px[3] > 32 {
-                    slot_max_rgb = slot_max_rgb.max(px[0]).max(px[1]).max(px[2]);
+            for x in 0..slot_w {
+                let (px, w): ([u8; 4], [u8; 4]) = (dec.at(x, y), want.at(x, y));
+                if w[3] > 32 {
+                    off += (0..3).map(|c| px[c].abs_diff(w[c]) as u64).sum::<u64>();
+                    n += 3;
                 }
             }
         }
-        assert!(slot_max_rgb <= 45);
+        assert!(n > 0 && off <= n * 4, "slot art is {off} off over {n} channels");
         for (y0, y1) in [(44, 80), (108, 144), (172, 208)] {
             assert!(count_alpha_rect(&dec, badge_tex_x, tex.w, y0, y1) > 100, "rows {y0}..{y1}");
         }
