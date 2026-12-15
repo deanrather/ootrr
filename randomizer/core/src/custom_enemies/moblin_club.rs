@@ -57,7 +57,7 @@ const ROT_SPEED_PROP: &str = "RotateAngularSpeedRad";
 const ROT_LERP_PROP: &str = "RotateLerpRatio";
 const DIR_ONCE_PROP: &str = "IsUpdateDirectionAngleOnce";
 const AS_CMD_PROP: &str = "ASCommand";
-const TURN_AS_CMD: &str = "Wait";
+const TURN_AS_CMD: &str = "DictionaryPose";
 const TURN_VERB: i32 = 22;
 const TARGET_POS_OUT: i16 = 3;
 const INT_K: usize = 0;
@@ -465,5 +465,29 @@ mod tests {
         for (p, sz) in &m.sizes {
             assert_eq!(rst.get(p), Some(*sz), "missing rsize for {p}");
         }
+    }
+
+    fn le(b: &[u8], at: usize) -> usize {
+        u32::from_le_bytes(b[at..at + 4].try_into().unwrap()) as usize
+    }
+
+    fn text(b: &[u8], at: usize) -> String {
+        let end: usize = at + b[at..].iter().position(|&c| c == 0).unwrap();
+        String::from_utf8(b[at..end].to_vec()).unwrap()
+    }
+
+    #[test]
+    fn the_turn_command_holds_the_still_pose_with_the_club_up() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let b: Vec<u8> = rf.read_zs("AS/Enemy_Moblin_Club.root.asb.zs").unwrap();
+        let own: &[u8] = b"Enemy_Moblin_Club.root\0";
+        let pool: usize = b.windows(own.len()).position(|w| w == own).unwrap();
+        let cmds: Vec<(String, usize)> = (0..le(&b, 0xC)).map(|i| 0x80 + i * 0x30).map(|o| (text(&b, pool + le(&b, o)), le(&b, o + 0x2C))).collect();
+        assert!(!cmds.iter().any(|(n, _)| n == TURN_CMD), "{cmds:?}");
+        let (_, node): &(String, usize) = cmds.iter().find(|(n, _)| n == TURN_AS_CMD).unwrap();
+        let body: usize = le(&b, le(&b, 0x18) + node * 0x24 + 8);
+        assert_eq!(text(&b, pool + le(&b, body + 4)), "DictionaryPose");
     }
 }
