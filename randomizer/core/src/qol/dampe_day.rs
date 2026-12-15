@@ -15,12 +15,14 @@ const CONDS: &str = "ConditionalSchedule";
 const ACTION: &str = "ActionSchedule";
 const START: &str = "StartTime";
 const MINUTES: &str = "StartTime_Minutes";
-const KEEP: [&str; 2] = [START, MINUTES];
+const DROP: [&str; 2] = [START, MINUTES];
+const DIVISION: &str = "ActionTimeDivision";
+const ALWAYS: &str = "Always";
 const NIGHT: i64 = 20;
 const MORNING: i64 = 6;
 const BLOCKS: usize = 2;
 
-pub const NOTE: &str = "Dampé's gravedigging tour at any time of day: Dampé keeps his night routine around the clock. In his schedule the 06:00 entry of the default list and of the workplace list becomes a copy of the 20:00 entry, so he no longer goes home for the day. His talk asks which routine he is in and never the clock, so it follows the schedule with no edit of its own. The logic expects the tour as a child by day or by night. Untested in game.";
+pub const NOTE: &str = "Dampé's gravedigging tour at any time of day: Dampé keeps his night routine around the clock. In his schedule the default list and the workplace list each become one always-on entry, his 20:00 entry with no start time, the same shape as his tour list, so he has no morning switch and never goes home for the day. His talk asks which routine he is in and never the clock, so it follows the schedule with no edit of its own. The logic expects the tour as a child by day or by night. Untested in game.";
 
 fn hour(n: &Node) -> Option<i64> {
     match n.get(START) {
@@ -32,6 +34,10 @@ fn hour(n: &Node) -> Option<i64> {
     }
 }
 
+fn always() -> u32 {
+    ootrr_game::murmur::murmur3_32(ALWAYS.as_bytes(), 0)
+}
+
 fn night_all_day(block: &mut Node) -> Res<bool> {
     let Some(list) = block.get_mut(ACTION).and_then(|a| a.as_arr_mut()) else {
         return Ok(false);
@@ -40,19 +46,18 @@ fn night_all_day(block: &mut Node) -> Res<bool> {
     let morning: Vec<usize> = (0..list.len()).filter(|&i| hour(&list[i]) == Some(MORNING)).collect();
     match (night.as_slice(), morning.as_slice()) {
         ([], []) => Ok(false),
-        ([i], [j]) if list.len() == 2 => {
+        ([i], [_]) if list.len() == 2 => {
             let mut e: Node = list[*i].clone();
-            for k in KEEP {
-                match list[*j].get(k) {
-                    Some(v) => {
-                        e.set(k, v.clone());
-                    }
-                    None => {
-                        e.remove(k);
-                    }
-                }
+            for k in DROP {
+                e.remove(k);
             }
-            list[*j] = e;
+            match e.get(DIVISION) {
+                Some(Node::U32(_)) => {
+                    e.set(DIVISION, Node::U32(always()));
+                }
+                _ => return Err(Error::Format("dampe any time: a schedule entry has no time division, the game files differ")),
+            }
+            *list = vec![e];
             Ok(true)
         }
         _ => Err(Error::Format("dampe any time: a schedule list is not one 20:00 entry and one 06:00 entry, the game files differ")),
@@ -129,17 +134,18 @@ mod tests {
     }
 
     #[test]
-    fn the_morning_entries_become_the_night_entries_at_six() {
+    fn each_day_and_night_list_becomes_one_always_on_night_entry() {
         let before: Byml = schedule();
         let after: Byml = Byml::parse(&patch(&before.write().unwrap()).unwrap()).unwrap();
         let (b, a): (Vec<Node>, Vec<Node>) = (blocks(&before), blocks(&after));
         for k in [0, 1] {
             let (old, new): (Vec<Node>, Vec<Node>) = (acts(&b[k]), acts(&a[k]));
-            assert_eq!(new[0], old[0]);
-            assert_eq!(hour(&new[1]), Some(MORNING));
-            assert_eq!(new[1].get(MINUTES), Some(&Node::U32(0)));
-            for f in ["ActionTimeDivision", "ActionType", "Setting"] {
-                assert_eq!(new[1].get(f), old[0].get(f), "{k} {f}");
+            assert_eq!(new.len(), 1, "{k}");
+            assert_eq!(new[0].get(START), None);
+            assert_eq!(new[0].get(MINUTES), None);
+            assert_eq!(new[0].get(DIVISION), Some(&Node::U32(always())));
+            for f in ["ActionType", "Setting"] {
+                assert_eq!(new[0].get(f), old[0].get(f), "{k} {f}");
             }
             assert_eq!(b[k].get("EventEntry"), a[k].get("EventEntry"));
             assert_eq!(b[k].get("ConditionFlag"), a[k].get("ConditionFlag"));
@@ -198,11 +204,23 @@ mod tests {
             return;
         }
         let rf: Romfs = Romfs::open(&p).unwrap();
-        let out: Vec<u8> = patch(&rf.read(FILE).unwrap()).unwrap();
-        let y: Byml = Byml::parse(&out).unwrap();
+        let raw: Vec<u8> = rf.read(FILE).unwrap();
+        let before: Byml = Byml::parse(&raw).unwrap();
+        let y: Byml = Byml::parse(&patch(&raw).unwrap()).unwrap();
+        let (b, a): (Vec<Node>, Vec<Node>) = (blocks(&before), blocks(&y));
+        let tour: Vec<Node> = acts(&b[2]);
+        assert_eq!(tour.len(), 1);
+        assert_eq!(tour[0].get(DIVISION), Some(&Node::U32(always())), "the tour entry is not tagged Always");
+        assert_eq!(tour[0].get(START), None);
         for k in [0, 1] {
-            let a: Vec<Node> = acts(&blocks(&y)[k]);
-            assert_eq!(a[0].get("ActionType"), a[1].get("ActionType"));
+            let old: Vec<Node> = acts(&b[k]);
+            let new: Vec<Node> = acts(&a[k]);
+            let night: &Node = old.iter().find(|e| hour(e) == Some(NIGHT)).unwrap();
+            assert_eq!(new.len(), 1);
+            assert_eq!(new[0].get("ActionType"), night.get("ActionType"));
+            assert_eq!(new[0].get(START), None);
+            assert_eq!(new[0].get(DIVISION), Some(&Node::U32(always())));
         }
+        assert_eq!(b[2], a[2]);
     }
 }
