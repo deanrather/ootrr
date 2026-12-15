@@ -851,6 +851,28 @@ pub fn append_visibility_anim(raw: &[u8], cfg: &VisAnimSpec) -> Res<Vec<u8>> {
     Ok(out)
 }
 
+pub fn anim_curves(d: &[u8], name: &str) -> Res<Vec<u64>> {
+    let da: Dict = read_dict(d, ANIM)?;
+    let hdr: usize = anim_header(d, &da, need(d, &da, name, "animation")?)?;
+    let at: usize = rd_addr(d, hdr + 0x18)?;
+    (0..rd_u32(d, hdr + 0x20)? as usize).map(|k| rd_u64(d, at + k * 8)).collect()
+}
+
+// A curve points at its keys and its values, each a header and a list, all in one run of bytes.
+fn curve_size(d: &[u8], at: usize) -> Res<usize> {
+    let (keys, vals): (usize, usize) = (rd_addr(d, at)?, rd_addr(d, at + 8)?);
+    let k_ptr: usize = rd_addr(d, keys + 0x08)?;
+    let v_ptr: usize = rd_addr(d, vals + 0x08)?;
+    let k_end: usize = k_ptr + rd_u32(d, keys + 0x10)? as usize * 4;
+    let v_end: usize = v_ptr + rd_u32(d, vals + 0x10)? as usize * 4;
+    if !(at < keys && keys < k_ptr && k_end <= vals && vals < v_ptr && v_ptr < v_end) {
+        return Err(E::Format("flair buil: animation curve is not one run of bytes"));
+    }
+    Ok(v_end.next_multiple_of(8) - at)
+}
+
+// The game turns every pointer of the file into an address once for each way it reaches it, so the new target
+// needs a curve of its own: one curve used twice crashes the game at the start.
 pub fn append_anim_target(raw: &[u8], anim: &str, like: &str, kind: u8, pane_idx: usize) -> Res<Vec<u8>> {
     let mut p: Plan = Plan::new(raw)?;
     let da: Dict = read_dict(raw, ANIM)?;
@@ -882,7 +904,11 @@ pub fn append_anim_target(raw: &[u8], anim: &str, like: &str, kind: u8, pane_idx
         return Err(E::Format("flair buil: animation target does not name its own curve"));
     }
 
+    let curve: usize = usize::try_from(curves[from]).map_err(|_| cut())?;
+    let curve_sz: usize = curve_size(raw, curve)?;
+
     let tgt_at: usize = p.alloc(ANIM_TARGET_SZ);
+    let curve_at: usize = p.alloc(curve_sz);
     let tgts_at: usize = p.alloc((n + 1) * 8);
     let curves_at: usize = p.alloc((n + 1) * 8);
     let modes_at: usize = p.alloc(n + 1);
@@ -895,7 +921,9 @@ pub fn append_anim_target(raw: &[u8], anim: &str, like: &str, kind: u8, pane_idx
     wr_u16(&mut tgt, 8, to16(n)?)?;
     p.put(tgt_at, &tgt)?;
     tgts.push(tgt_at as u64);
-    curves.push(curves[from]);
+    let own: Vec<u8> = clone_obj(&head, curve, curve_sz, curve_at)?;
+    p.put(curve_at, &own)?;
+    curves.push(curve_at as u64);
     modes.push(modes[from]);
     p.put_u64s(tgts_at, &tgts)?;
     p.put_u64s(curves_at, &curves)?;
@@ -1304,6 +1332,14 @@ mod tests {
             let after: Vec<Vec<u8>> = anim_targets(&out, anim).unwrap();
             assert_eq!(&after[..before.len()], before.as_slice());
             assert_eq!(pane_of_target(&after[before.len()]), Some((agony, MOVE_Y_TARGET)));
+            let curves: Vec<u64> = anim_curves(&out, anim).unwrap();
+            assert_eq!(curves.iter().collect::<HS<&u64>>().len(), before.len() + 1, "{anim}: a curve is used twice");
+            let (old, new): (usize, usize) = (curves[0] as usize, curves[before.len()] as usize);
+            let parts = |c: usize| -> [(usize, usize); 2] { [c, c + 8].map(|p| rd_addr(&out, p).unwrap()).map(|h| (rd_addr(&out, h + 8).unwrap(), rd_u32(&out, h + 0x10).unwrap() as usize * 4)) };
+            for ((a, n), (b, m)) in parts(old).into_iter().zip(parts(new)) {
+                assert_ne!(a, b, "{anim}: the two curves share a list");
+                assert_eq!(out[a..a + n], out[b..b + m], "{anim}");
+            }
             for other in anim_names(src).unwrap().iter().filter(|n| n.as_str() != anim) {
                 assert_eq!(anim_targets(&out, other).unwrap(), anim_targets(src, other).unwrap(), "{other}");
             }
