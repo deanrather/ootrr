@@ -2747,14 +2747,14 @@
       "air"
     ],
     "body": {
-      "radius": 0.25,
-      "height": 1.5,
+      "radius": 1.17,
+      "height": 2.28,
       "rise": 0.0
     },
     "scale": null,
     "needs": {
-      "clear_radius": 0.46,
-      "headroom": 2.25
+      "clear_radius": 1.17,
+      "headroom": 2.28
     },
     "enters_voids": null,
     "spawns_alone": true,
@@ -2953,13 +2953,13 @@
       "air"
     ],
     "body": {
-      "radius": 0.25,
-      "height": 1.5,
+      "radius": 1.17,
+      "height": 2.21,
       "rise": 0.0
     },
     "scale": null,
     "needs": {
-      "clear_radius": 0.46,
+      "clear_radius": 1.17,
       "headroom": 2.25
     },
     "enters_voids": null,
@@ -10286,14 +10286,14 @@
       "air"
     ],
     "body": {
-      "radius": 0.25,
-      "height": 1.5,
+      "radius": 1.2,
+      "height": 1.64,
       "rise": 0.0
     },
     "scale": null,
     "needs": {
-      "clear_radius": 0.25,
-      "headroom": 1.5
+      "clear_radius": 1.2,
+      "headroom": 1.64
     },
     "enters_voids": null,
     "spawns_alone": true,

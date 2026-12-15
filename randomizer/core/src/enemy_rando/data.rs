@@ -1858,4 +1858,26 @@ mod tests {
         assert!(!d.kind("Enemy_Keese").unwrap().is_miniboss());
         assert_eq!(d.kind("Enemy_Keese").unwrap().kind_type, KindType::Ordinary);
     }
+
+    #[test]
+    fn no_poe_kind_is_offered_the_low_keese_spot_in_the_royal_tomb() {
+        let d: &Data = data().unwrap();
+        let poes: Vec<&Kind> = d.placeable().into_iter().filter(|k| k.family == "Poe").collect();
+        assert!(poes.len() >= 3, "{}", poes.len());
+        for id in ["9b68efc6a861c030", "2c5344aa5c222122"] {
+            let p: &Placement = d.placement(id).unwrap();
+            assert_eq!(p.kind, "Enemy_Keese");
+            for k in &poes {
+                assert!(!fits(k, p), "{} is offered {id}", k.id);
+            }
+        }
+        let reach: f64 = 1.17;
+        for k in &poes {
+            let n: &Space = k.needs.as_ref().unwrap();
+            assert!(n.clear_radius.unwrap() >= reach.min(k.body.map_or(0.0, |b| b.radius)), "{} needs less room than a Poe's reach", k.id);
+        }
+        let poe: &Kind = d.kind("Enemy_Poe").unwrap();
+        let n: &Space = poe.needs.as_ref().unwrap();
+        assert!(n.clear_radius.unwrap() >= 1.2 && n.headroom.unwrap() >= 1.64);
+    }
 }
