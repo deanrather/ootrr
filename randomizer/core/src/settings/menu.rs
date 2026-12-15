@@ -563,7 +563,7 @@ const DUNGEONS_TAB: &[PortSection] = &[
                     Entry::View(&GERUDO_KEYS),
                 ],
             ),
-            port("Boss Souls", &[Entry::Plain(crate::boss_souls::SETTING), Entry::Plain(crate::boss_souls::GANON_SETTING), Entry::Plain(crate::enemy_souls::SETTING), Entry::Plain(crate::enemy_souls::MODE_SETTING), Entry::Plain(crate::enemy_souls::START_SETTING)]),
+            port("Boss and Enemy Souls", &[Entry::Plain(crate::boss_souls::SETTING), Entry::Plain(crate::boss_souls::GANON_SETTING), Entry::Plain(crate::enemy_souls::SETTING), Entry::Plain(crate::enemy_souls::MODE_SETTING), Entry::Plain(crate::enemy_souls::START_SETTING)]),
             port("Keyrings", &[Entry::View(&KEY_RINGS), Entry::View(&KEY_RING_COUNT), Entry::Plain(crate::key_rings::PICK)]),
             port("Boss Shuffle", &[Entry::Plain(crate::boss_shuffle::SETTING)]),
         ];
@@ -890,7 +890,7 @@ pub const MENU: &[Page] = &[
         sections: &[
             sec("Enemy strength", &["enemy_health", "enemy_damage", "enemy_speed", "enemy_regen", "enemies_respawn_sooner"]),
             sec("Enemy behavior", &["enemy_backup", "more_enemies", "enemy_randomizer", crate::difficulty::MINIBOSSES_ANYWHERE, "enemy_gates", "volvagia_roams"]),
-            sec("Enemy kinds", &["enemy_groups"]),
+            sec("Allowed Enemies", &["enemy_groups"]),
             sec("Player", &["damage_taken", "no_z_targeting", "lose_heart_on_death", "random_fuses"]),
             sec("Environment", &["cucco_revenge", "fireball_storms", "shorter_timers"]),
             sec("Drops and healing", &["no_heart_drops", "no_ammo_drops", "no_gossip_fairies", "no_bottles_in_combat", "no_dupe_items", "fairy_helps_enemies"]),

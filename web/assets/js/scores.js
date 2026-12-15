@@ -99,5 +99,5 @@ export function draw_totals(btn, vals = state.vals) {
 }
 
 export function totals_tip() {
-  return [h("div", { class: "tiptext" }, "Randomness and Difficulty each run from 0 to 100. Shuffle more to raise Randomness and make fights harder to raise Difficulty.")];
+  return [h("div", { class: "tiptext" }, "Randomness and Difficulty each run from 0 to 100. Shuffling more raises Randomness and harder fights raise Difficulty.")];
 }

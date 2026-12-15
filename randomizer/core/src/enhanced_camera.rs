@@ -260,7 +260,7 @@ pub const FOLLOW: Mode = Mode { sets: [FOLLOW_NAME, FOLLOW_CHILD, "", ""], lock:
 pub const NORTH: Mode = Mode { sets: [NORTH_NAME, NORTH_CHILD, "", ""], lock: None, aim: [OVER_AIM_NAME, OVER_AIM_CHILD, "", ""], lead: 0, high: true };
 pub const MODES: [Mode; 3] = [FIRST, FOLLOW, NORTH];
 
-pub const TIP: &str = "Click the right stick to cycle Default, First-person, Overhead and Overhead held. Experimental.";
+pub const TIP: &str = "Click the right stick to cycle Default, First-Person, Overhead and Locked Overhead views. Untested in game.";
 pub const NOTE: &str = "Enhanced Camera: click the right stick while walking to cycle Default, First-person, Overhead and Overhead held. The right stick rotates both overhead views, Overhead held keeps its heading while you walk. Z-targeting keeps the view you chose, and aiming stays first-person in First-person and pulls back behind Link in both overhead views. Climbing, swimming, horse riding, cutscenes and indoor rooms keep their usual view. Experimental.";
 
 fn seed_name(n: &str) -> String {
