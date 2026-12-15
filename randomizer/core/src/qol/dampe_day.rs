@@ -5,7 +5,7 @@ use crate::romfs::Romfs;
 use crate::staging::Out;
 
 pub const SETTING: &str = "dampe_tour_any_time";
-pub const NUM: u16 = 212;
+pub const NUM: u16 = 765;
 pub const LOGIC_KEY: &str = "dampe_tour_any_time";
 pub const TOUR: &str = "Graveyard Dampe Gravedigging Tour";
 pub const FILE: &str = "Component/AIScheduleParam/Npc_Hylia_Dampe_001.game__component__AIScheduleParam.bgyml";
