@@ -540,7 +540,7 @@ mod tests {
         for i in loss.iter().take(15) {
             println!("NUMBERS loses {} ({}): {} -> {}", t.kinds[*i].id, t.kinds[*i].name, per[*i].0, per[*i].1);
         }
-        for id in ["Enemy_C_PoeBlue", "Enemy_C_PoeFire", "Enemy_C_PoeGreen", "Enemy_C_PoeMeg", "Enemy_C_PoeRed", "Enemy_C_Anubis", "Enemy_C_BigOcto", "Enemy_C_FlareDancer"] {
+        for id in ["Enemy_C_PoeBlue", "Enemy_C_PoeFire", "Enemy_C_PoeGreen", "Enemy_C_PoeMeg", "Enemy_C_PoeRed", "Enemy_C_Anubis", "Enemy_C_BigOcto", "Enemy_C_FlareDancer", "Enemy_ShellBlade"] {
             let i: Option<usize> = t.kinds.iter().position(|k| k.id == id);
             println!("NUMBERS named {id}: {:?}", i.map(|i| per[i]));
             assert!(i.is_some() && d.kind(id).is_some());

@@ -12625,7 +12625,8 @@
     "dies_by_fire_arrows": null,
     "movement": null,
     "anchors": [
-      "underwater"
+      "underwater",
+      "floor"
     ],
     "body": {
       "radius": 0.95,

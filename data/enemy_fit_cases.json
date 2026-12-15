@@ -116,7 +116,6 @@
    "kinds": ["Enemy_ShellBlade"],
    "placements": ["296bca0720ab2c6f", "b021ac9a3f867105", "d9dd527fedcfe892"],
    "expect": "pose",
-   "with_anchors": ["underwater", "floor"],
    "why": "\"shell blade works perfectly fine as a crawler\". The three spots are ordinary ground with room, chosen by us.",
    "seen": "the user, 15 Dec"
   }
