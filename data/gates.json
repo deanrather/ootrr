@@ -3216,7 +3216,7 @@
     "opens": {
       "locations": [
         "Shadow Temple After Wind Enemy Chest",
-        "Shadow Temple After Wind Hidden Chest"
+        "Shadow Temple After Wind Bombable Wall Hidden Chest"
       ],
       "exits": [],
       "entries": []
@@ -3953,7 +3953,7 @@
     "timed": false,
     "opens": {
       "locations": [
-        "Water Temple Torches Chest"
+        "Water Temple East Basement Torches Chest"
       ],
       "exits": [],
       "entries": []

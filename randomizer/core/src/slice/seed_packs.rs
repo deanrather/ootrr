@@ -24,11 +24,14 @@ pub enum Kind {
     Free,
     Holder,
     Skull,
+    /// The kit a gold twin drops for a holder's item (`pot_slice::twin`): it falls where the
+    /// twin breaks.
+    Drop,
 }
 
 impl Kind {
     pub fn kit(self) -> bool {
-        self == Kind::Skull
+        matches!(self, Kind::Skull | Kind::Drop)
     }
 }
 
@@ -45,6 +48,7 @@ impl Want {
     pub fn spec(&self) -> Res<(Spec, Layers)> {
         let (s, l): (Spec, Layers) = match self.kind {
             Kind::Skull => self.pick.hang_with()?,
+            Kind::Drop => self.pick.kit_with()?,
             _ => self.pick.spec()?,
         };
         Ok(if self.named { (Spec { name: self.name.clone(), ..s }, l) } else { (s, l) })
@@ -85,6 +89,14 @@ pub fn need(d: &Data, seed: &SeedFile, fixed: &BM<String, String>) -> Res<BM<Str
             Err(e) => return Err(E::Msg(format!("{loc} holds {item}, which this build cannot place there yet: {e}"))),
         };
         let name: String = if k.kit() { p.hang() } else { p.pack.clone() };
+        // A holder may get a gold twin, which drops the kit of the item; an item whose kit cannot
+        // be made stays in the holder itself.
+        // As for a skulltula, the kit is the plain pickup (a Bow without its ammo layer).
+        let kp: Option<Pick> = if k == Kind::Holder { crate::slice::key_spots::resolve_kit(d, item, fixed.get(loc).map(|s| s.as_str())).ok().filter(|kp| kp.pack == p.pack && kp.kit_with().is_ok()) } else { None };
+        if let Some(kp) = kp {
+            let w: &mut Want = out.entry(kp.kit()).or_insert_with(|| Want { name: kp.kit(), pick: kp.clone(), kind: Kind::Drop, spots: Vec::new(), named: false });
+            w.spots.push(loc.clone());
+        }
         let w: &mut Want = out.entry(name.clone()).or_insert_with(|| Want { name, pick: p, kind: k, spots: Vec::new(), named: false });
         w.spots.push(loc.clone());
     }
@@ -166,6 +178,7 @@ pub fn audit(rf: &mut Romfs, base: &P, wants: &BM<String, Want>) -> Res<Vec<Stri
             Kind::Free => "on the ground",
             Kind::Holder => "dropped by a pot, crate, flying pot, beehive, rock or grass tuft",
             Kind::Skull => "skulltula kit drop",
+            Kind::Drop => "kit dropped by the gold twin of a pot, crate, beehive, rock or grass tuft",
         }));
     }
     for y in &ys {
@@ -293,15 +306,19 @@ mod tests {
         // Every seed also builds the song and Ocarina pickups the story skips hold up (crate::ocarina_hold).
         let scene: Vec<String> = crate::ocarina_hold::wanted(&d, &s).into_iter().map(|(_, p)| p.pack).collect();
         let names: Vec<&str> = w.keys().map(|k| k.as_str()).filter(|k| !scene.iter().any(|x| x == k)).collect();
-        assert_eq!(names, vec!["Obj_Boomerang", "Obj_Hammer", "Obj_Hookshot_GH"]);
+        assert_eq!(names, vec!["Obj_Boomerang", "Obj_Hammer", "Obj_Hammer_GS", "Obj_Hookshot_GH"]);
         assert_eq!(w["Obj_Boomerang"].kind, Kind::Free);
         assert_eq!(w["Obj_Hammer"].kind, Kind::Holder);
         assert_eq!(w["Obj_Hammer"].spec().unwrap().0.name, "Obj_Hammer");
+        // The gold twin of the pot drops the falling kit of the item.
+        assert_eq!(w["Obj_Hammer_GS"].kind, Kind::Drop);
+        assert_eq!(w["Obj_Hammer_GS"].spec().unwrap().0.name, "Obj_Hammer_GS");
+        assert_eq!(w["Obj_Hammer_GS"].spots, vec![pot.clone()]);
         assert_eq!(w["Obj_Hookshot_GH"].kind, Kind::Skull);
         assert_eq!(w["Obj_Hookshot_GH"].spec().unwrap().0.name, "Obj_Hookshot_GH");
         let both: SeedFile = seed(&[(pot.as_str(), "Megaton Hammer"), (skull, "Megaton Hammer")]);
         let wb: BM<String, Want> = need(&d, &both, &BM::new()).unwrap();
-        assert_eq!(wb.keys().map(|k| k.as_str()).filter(|k| !scene.iter().any(|x| x == k)).collect::<Vec<&str>>(), vec!["Obj_Hammer", "Obj_Hammer_GH"]);
+        assert_eq!(wb.keys().map(|k| k.as_str()).filter(|k| !scene.iter().any(|x| x == k)).collect::<Vec<&str>>(), vec!["Obj_Hammer", "Obj_Hammer_GH", "Obj_Hammer_GS"]);
         assert_eq!((wb["Obj_Hammer"].kind, wb["Obj_Hammer_GH"].kind), (Kind::Holder, Kind::Skull));
         assert!(need(&d, &s, &BM::new()).is_err());
         let plain: SeedFile = seed(&[(free, "Rupees (5)"), (pot.as_str(), "Rupees (20)"), ("KF Midos Top Left Chest", "Bow")]);
@@ -317,7 +334,7 @@ mod tests {
         assert!(wbow["Obj_Range_Bow"].spec().unwrap().1.ammo);
         let two: SeedFile = seed(&[(free, "Megaton Hammer"), (pot.as_str(), "Megaton Hammer")]);
         let both: BM<String, Want> = need(&d, &two, &BM::new()).unwrap();
-        assert_eq!(both.keys().filter(|k| !scene.iter().any(|x| x == *k)).count(), 1);
+        assert_eq!(both.keys().filter(|k| !scene.iter().any(|x| x == *k)).count(), 2, "the pickup and the kit the pot's twin drops");
         assert_eq!(both["Obj_Hammer"].spots.len(), 2);
         let shipped: SeedFile = seed(&[(pot.as_str(), "Fire Arrows")]);
         assert!(need(&d, &shipped, &BM::new()).unwrap().keys().all(|k| scene.iter().any(|x| x == k)));
