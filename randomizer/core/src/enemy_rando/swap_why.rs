@@ -18,6 +18,8 @@ pub enum Why {
     NoFloor,
     PointRoom,
     PointUnchecked,
+    PointStand,
+    PointBlank,
     Keep,
     GateGuards,
 }
@@ -40,6 +42,8 @@ impl Why {
             Why::NoFloor => "no_floor",
             Why::PointRoom => "point_room",
             Why::PointUnchecked => "point_unchecked",
+            Why::PointStand => "point_stand",
+            Why::PointBlank => "point_blank",
             Why::Keep => "keep_field",
             Why::GateGuards => "gate_guards_cannot_be_swapped",
         }
@@ -62,6 +66,8 @@ impl Why {
             Why::NoFloor => "no floor right below the spot that this kind could stand on, or a flier that can't come down to walk here",
             Why::PointRoom => "the placed actor nearest the point belongs to another room than this placement, so the point may be outside its room",
             Why::PointUnchecked => "the map has no walk mesh, so nothing checks the floor under the point",
+            Why::PointStand => "points within 3 m of the spot have the room, but none is flat enough, close enough to the floor below and reachable on foot",
+            Why::PointBlank => "a measured point or offer the fit has to read is blank, so the data is missing and nothing was decided",
             Why::Keep => "this enemy is kept as it is in every mix",
             Why::GateGuards => "the guards of this kill room are not allowed to change",
         }
@@ -89,6 +95,8 @@ mod tests {
         Why::NoFloor,
         Why::PointRoom,
         Why::PointUnchecked,
+        Why::PointStand,
+        Why::PointBlank,
         Why::Keep,
         Why::GateGuards,
     ];
