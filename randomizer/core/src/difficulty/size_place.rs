@@ -1,5 +1,4 @@
 use std::collections::{BTreeMap as Tree, BTreeSet as Set, HashMap as Map};
-use std::fs;
 use std::path::PathBuf as PB;
 
 use crate::byml::{Byml as By, Node as Nd};
@@ -222,8 +221,7 @@ pub fn write(rf: &mut Rf, pack: &Pack, rst: &mut Option<Rst>, placed: &[(String,
         *rst = Some(rsizetable::load(rf)?);
     }
     let tb: &mut Rst = rst.as_mut().ok_or(E::Format("enemy sizes: no size table"))?;
-    let have = |p: &str| -> Option<Vec<u8>> { fs::read(p.split('/').fold(root.clone(), |a, s| a.join(s))).ok() };
-    let m: Made = sc::build_clones(rf, &have, tb, &reqs, STAGED)?;
+    let m: Made = crate::staging::with_staged(&root, |have| sc::build_clones(rf, have, tb, &reqs, STAGED))?;
     for o in &m.outs {
         pack.write_romfs(&o.path, &o.z)?;
     }

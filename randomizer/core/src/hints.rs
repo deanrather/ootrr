@@ -202,10 +202,7 @@ pub fn unmask(raw: &[u8]) -> Res<Vec<u8>> {
     if done != GATES.len() || talk != 2 {
         return Err(Error::Format("hints: the mask checks of the gossip stone flow were not found, the game files differ"));
     }
-    let out: Vec<u8> = b.write()?;
-    if Bf::parse(&out)? != b {
-        return Err(Error::Format("hints: the written flow does not parse back to the edited model"));
-    }
+    let out: Vec<u8> = b.write_checked()?;
     Ok(out)
 }
 

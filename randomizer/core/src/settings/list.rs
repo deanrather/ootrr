@@ -12,6 +12,8 @@ pub const RETIRED: [(u16, &str); 18] = [
     (crate::difficulty::ENCOUNTERS_NUM, crate::difficulty::ENCOUNTERS),
     (crate::difficulty::ZORA_AMBUSH_NUM, crate::difficulty::ZORA_AMBUSH),
     (crate::difficulty::BEAN_PITCH_NUM, crate::difficulty::BEAN_PITCH),
+    (crate::difficulty::SIZES_NUM, crate::difficulty::SIZES),
+    (crate::difficulty::SIZES_HEALTH_NUM, crate::difficulty::SIZES_HEALTH),
     crate::open_world::trade_shuffle::OLD,
     crate::slice::skulls::OLD,
     (crate::qol::owl::NUM, crate::qol::owl::SETTING),
@@ -25,8 +27,6 @@ pub const RETIRED: [(u16, &str); 18] = [
     crate::shops::plan::OLD[3],
     crate::enemy_rando::swap_mix::OLD,
     crate::skull_repeat::OLD,
-    (crate::difficulty::SIZES_NUM, crate::difficulty::SIZES),
-    (crate::difficulty::SIZES_HEALTH_NUM, crate::difficulty::SIZES_HEALTH),
 ];
 
 pub fn retired_num(num: u16) -> Option<&'static str> {
@@ -221,7 +221,7 @@ fn difficulty() -> Vec<Setting> {
             .tip("Enemy and boss health, from 0.5x to 5x. The lowest stop, Insta-kill, sets every enemy and boss to 1 health."),
         Setting::number(d::DAMAGE_NUM, d::DAMAGE, "difficulty", "Enemy damage", d::NORMAL, d::STAT_RANGE.0, d::STAT_RANGE.1)
             .multiplier(d::STAT_STEP, d::NORMAL)
-            .tip("How hard enemies hit, from 0.5x to 5x."),
+            .tip("How hard enemies hit, including grabs, from 0.5x to 5x."),
         Setting::choice(d::HURT_NUM, d::HURT, "difficulty", "Damage Link takes", "normal")
             .opt("normal", "Normal", "Usual damage.")
             .opt("double", "Double", "Twice the damage.")
@@ -231,7 +231,7 @@ fn difficulty() -> Vec<Setting> {
             .tip("How much damage Link takes. God mode takes none and doesn't knock Link back. Stacks with Enemy damage."),
         Setting::number(d::SPEED_NUM, d::SPEED, "difficulty", "Enemy speed", d::NORMAL, d::SPEED_RANGE.0, d::SPEED_RANGE.1)
             .multiplier(d::SPEED_STEP, d::NORMAL)
-            .tip("How fast enemies move, from 0.75x to 2x. Most enemies ignore it so far."),
+            .tip("Most ordinary enemies move and attack faster or slower, from 0.75x to 2x. Bosses, minibosses and some enemies keep their usual speed."),
         Setting::toggle(d::REGEN_NUM, d::REGEN, "difficulty", "Enemies regen health", false)
             .tip("Enemies heal if you stop hitting them."),
         Setting::toggle(d::BACKUP_NUM, d::BACKUP, "difficulty", "Enemies call for backup", false)
@@ -241,24 +241,24 @@ fn difficulty() -> Vec<Setting> {
         Setting::toggle(d::NO_FAIRIES_NUM, d::NO_FAIRIES, "difficulty", "No gossip fairies", false)
             .tip("Gossip stones don't give fairies."),
         Setting::toggle(d::NO_AMMO_NUM, d::NO_AMMO, "difficulty", "Limited ammo", false)
-            .tip("Enemies, pots and grass never drop ammo, except in some boss fights."),
+            .tip("Enemies, pots and grass never drop ammo, including Deku Baba sticks and nuts or Bombchus. Boss fights and fixed puzzle supply spots still drop ammo."),
         Setting::toggle(d::LOSE_HEART_NUM, d::LOSE_HEART, "difficulty", "Lose heart on death", false)
             .tip("Each game over costs a heart container, down to three."),
         Setting::toggle(d::NO_BOTTLES_NUM, d::NO_BOTTLES, "difficulty", "No bottles during combat", false)
-            .tip("No bottles during battles or boss fights. A bottled fairy still revives you."),
+            .tip("No bottles during battles or boss fights. Catching things and bottled fairy revives still work. Needs Battle music on."),
         Setting::toggle(d::NO_TARGET_NUM, d::NO_TARGET, "difficulty", "No Z-targeting", false)
             .tip("You can't lock on to enemies."),
         Setting::toggle(d::NO_DUPES_NUM, d::NO_DUPES, "difficulty", "No dupe items", false)
             .tip("Two bottles can't hold the same thing."),
         Setting::number(d::MORE_NUM, d::MORE, "difficulty", "More enemies", d::NORMAL, d::MORE_RANGE.0, d::MORE_RANGE.1)
             .multiplier(d::MORE_STEP, d::NORMAL)
-            .tip("More enemies in each area, up to 10x, adding extra enemy spots (all at 10x). With Random enemies on, extra enemies can be any kind that fits. Towns and boss rooms get none. Above 1x, about 1 in 4 broken pots and grass tufts holds one."),
+            .tip("More enemies in each area, up to 10x, adding special encounters and extra enemy spots (all at 10x). With Random enemies on, extra enemies can be any kind that fits. Towns and boss rooms get none. Above 1x, about 1 in 4 broken pots and grass tufts holds one."),
         Setting::toggle(d::RESPAWN_NUM, d::RESPAWN, "difficulty", "Enemies respawn sooner", false)
             .tip("Beaten enemies come back when you leave a room and return."),
         Setting::toggle(d::MINIBOSSES_NUM, d::MINIBOSSES, "difficulty", "Bosses spawn minibosses", false)
             .tip("A Stalfos or Dinolfos joins some boss fights. Only tested with Gohma and Phantom Ganon."),
         Setting::toggle(d::MINIONS_NUM, d::MINIONS, "difficulty", "Bosses spawn minions", false)
-            .tip("Bosses bring Keese, Biri or Baby Dodongos. Only tested with Gohma and Phantom Ganon."),
+            .tip("Bosses bring Keese, Biri or Baby Dodongos. They appear when the fight starts and leave after, except Bongo Bongo's Keese which stay."),
         Setting::toggle(d::GATES_NUM, d::GATES, "difficulty", "Enemies block the way", false)
             .tip("Barriers block narrow paths until you beat their guards. Off with shuffled entrances."),
         Setting::toggle(d::CUCCO_NUM, d::CUCCO, "difficulty", "Short-Tempered Cuccos", false)
@@ -274,7 +274,7 @@ fn difficulty() -> Vec<Setting> {
         Setting::toggle(d::VOLVAGIA_NUM, d::VOLVAGIA, "difficulty", "Volvagia roams Hyrule Field (Functional WIP)", false)
             .tip("As an adult, Volvagia roams Hyrule Field, dives away when beaten, and drops a purple rupee. She returns each time you come back. Experimental."),
         Setting::toggle(d::MEGA_LIKE_NUM, d::MEGA_LIKE, "difficulty", "Shield-eating mega Like Likes", false)
-            .tip("Three giant Like Likes in Kokiri Forest eat your shield. A swallow deals no damage."),
+            .tip("Three giant Like Likes in Kokiri Forest eat your shield. A swallow deals no damage. Kill one to get the shield back."),
         Setting::toggle(d::FUSES_NUM, d::FUSES, "difficulty", "Random fuses", false)
             .tip("Bombs, Bombchus and lit Deku Sticks get random fuse times."),
         Setting::choice(d::timers::NUM, d::timers::SETTING, "difficulty", "Shorter timers", "off")
@@ -956,6 +956,7 @@ pub fn build() -> Schema {
     s.push(Setting::toggle(crate::full_wallet::NUM, crate::full_wallet::SETTING, "world", "Full Wallets", false).tip("Wallets start full, and every wallet upgrade comes full."));
     s.push(Setting::toggle(crate::arrow_gimmicks::BLUE_NUM, crate::arrow_gimmicks::BLUE, "world", "Blue Fire Arrows", false).tip("Ice Arrows melt red ice like Blue Fire, in the Ice Cavern, on King Zora and in the Ganon's Castle water trial. The logic counts on it, so Ice Arrows may be needed to progress. Experimental."));
     s.push(Setting::toggle(crate::arrow_gimmicks::SUN_NUM, crate::arrow_gimmicks::SUN, "world", "Sunlight Arrows", false).tip("A Light Arrow lights a sun switch like sunlight from the Mirror Shield, in the Spirit Temple and the Ganon's Castle spirit trial. The logic counts on it, so Light Arrows may be needed to progress. Experimental."));
+    s.push(Setting::toggle(crate::enhanced_camera::NUM, crate::enhanced_camera::SETTING, "world", "Enhanced Camera", false).tip(crate::enhanced_camera::TIP));
     s.sort_by_key(|x| x.num);
     Schema {
         version: SCHEMA_VERSION,
@@ -1052,5 +1053,35 @@ mod tests {
         let s: &Setting = schema().get("shuffle_scrubs_b").unwrap();
         assert!(!s.tip.contains("Lost Woods") && !s.tip.contains("Jabu"), "{}", s.tip);
         assert!(!s.tip.contains("rupees") && !s.tip.contains("20") && !s.tip.contains("30"), "{}", s.tip);
+    }
+
+    #[test]
+    fn no_bottles_in_combat_tip_notes_catching_fairy_revives_and_battle_music() {
+        let s: &Setting = schema().get(crate::difficulty::NO_BOTTLES).unwrap();
+        let t: &str = s.tip.as_str();
+        assert!(t.contains("Catching things"), "{t}");
+        assert!(t.contains("bottled fairy revives still work"), "{t}");
+        assert!(t.contains("Needs Battle music on."), "{t}");
+        assert!(!t.contains(';') && !t.contains('\u{2014}'), "{t}");
+    }
+
+    #[test]
+    fn no_ammo_drops_tip_notes_baba_bombchus_and_puzzle_supplies() {
+        let s: &Setting = schema().get(crate::difficulty::NO_AMMO).unwrap();
+        let t: &str = s.tip.as_str();
+        assert!(t.contains("Deku Baba"), "{t}");
+        assert!(t.contains("Bombchus"), "{t}");
+        assert!(t.contains("Boss fights"), "{t}");
+        assert!(t.contains("puzzle supply"), "{t}");
+        assert!(!t.contains(';') && !t.contains('\u{2014}'), "{t}");
+    }
+
+    #[test]
+    fn more_enemies_tip_notes_special_encounters_and_has_no_banned_punctuation() {
+        let s: &Setting = schema().get(crate::difficulty::MORE).unwrap();
+        let t: &str = s.tip.as_str();
+        assert!(t.contains("special encounters"), "{t}");
+        assert!(t.contains("10x"), "{t}");
+        assert!(!t.contains(';') && !t.contains('\u{2014}'), "{t}");
     }
 }

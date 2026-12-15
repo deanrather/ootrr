@@ -77,6 +77,10 @@
           "type": ["string", "null"],
           "minLength": 1
         },
+        "spot_geometry_status": {
+          "description": "Spot collision/geometry quality: verified (live-tested in game or hand-placed), auto_captured (scraped from collision, not yet live-verified), needs_fix (fails self-fit, missing collision, or ceiling/floor geometry issue).",
+          "enum": ["verified", "auto_captured", "needs_fix"]
+        },
         "soul_exempt": {
           "description": "Present and true when this placement is never soul-bound (Enemy Souls): an enemy used as a tool or wired to a non-enemy actor that no traced gate covers. Absent means false.",
           "type": "boolean"

@@ -20,6 +20,7 @@ pub mod ground;
 pub mod moving_ground;
 pub mod horde;
 pub mod fairy;
+pub mod fast_redead;
 pub mod flows;
 pub use ootrr_game::elink;
 pub mod fuses;
@@ -40,7 +41,6 @@ pub mod target;
 pub mod timers;
 pub mod wake;
 
-use std::fs;
 use crate::enemy_rando::{data as enemy_data, plan as enemy_plan, swap_mix, swap_plando, write as enemy_write};
 
 use crate::error::Res;
@@ -238,13 +238,13 @@ impl Opts {
             out.push(format!("Enemies and bosses have {} times their usual health, up to 99. Enemies that always go down to one scripted hit, like Deku Scrubs, are not changed.", times(self.health)));
         }
         if self.damage != NORMAL {
-            out.push(format!("Enemies and their projectiles hit {} times as hard. Grabs, traps, lava and falls do their usual damage.", times(self.damage)));
+            out.push(format!("Enemies, grabs and their projectiles hit {} times as hard. Traps, lava and falls do their usual damage.", times(self.damage)));
         }
         if self.hurt != hurt::Hurt::Normal {
             out.push(hurt::note(self.hurt));
         }
         if self.speed != NORMAL {
-            out.push(format!("Enemies are set to move and attack {} times as fast. Experimental: most enemies ignore it, and in our tests only Lizalfos clearly sped up.", times(self.speed)));
+            out.push(format!("Most ordinary enemies move and attack {} times as fast. Bosses, minibosses and some enemies keep their usual speed.", times(self.speed)));
         }
         if self.regen {
             out.push("Enemies and bosses you leave alone heal. About 15 seconds after the last hit they get back one point of health every 5 seconds, up to their usual health.".to_string());
@@ -253,11 +253,11 @@ impl Opts {
             out.push("An ordinary enemy that fights you for 10 to 25 seconds calls in one weaker enemy at its side, once. Helpers never call anyone. Bosses, minibosses and Iron Knuckles never call.".to_string());
         }
         if self.no_hearts {
-            out.push("Enemies, pots, grass and other random drops never give recovery hearts. Where the game would hand you a heart because you're low, you get a green rupee.".to_string());
+            out.push("Enemies, pots, grass and other random drops never give recovery hearts. Fixed heart drops (including Spirit Temple pillars and Ganon's Tower pots) and low-health hearts become green rupees. Shuffled Recovery Hearts still appear.".to_string());
         }
         if self.no_ammo {
             let shops: &str = if self.shops { " Shopsanity is on: a special deal can take the place of a shelf that sold arrows, bombs or seeds, and the logic does not check that any ammo can still be bought, so you may find a seed where the only arrows are in the shops you cannot afford or cannot reach." } else { "" };
-            out.push(format!("Enemies, pots, grass and other random drops never give arrows, seeds, bombs, Deku Nuts or Deku Sticks, except where the game stocks a boss fight: the Gohma larvae and eggs, the pots before the boss doors, the Ganon castle rubble and the Poe Meg fight.{shops} Round 2 is not played in the game yet."));
+            out.push(format!("Enemies (including Deku Baba sticks and nuts), pots, grass and other random drops never give arrows, seeds, bombs, Bombchus, Deku Nuts or Deku Sticks. Boss-fight supplies stay (Gohma larvae, eggs and room tufts, Poe Meg, Bongo Bongo hands, before-boss pots, Ganon's Castle remedies and final battle rubble), along with fixed puzzle supplies (Stick Pot, Nut Pot, Nut Crate, and eye-switch or bomb supply spots). Logic disables Deku Baba drops and overrides free Bombchu drops.{shops}"));
         }
         if self.no_fairies {
             out.push("Playing a song at a gossip stone no longer brings out a fairy.".to_string());
@@ -415,6 +415,10 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
 
 }
 
+fn is_speed_boss(s: &str) -> bool {
+    s.starts_with("Enemy_DungeonBoss_") || s.starts_with("Enemy_MiddleBoss_") || s.contains("BattleManager") || s.contains("KotakeKoume")
+}
+
 fn edit_entry(e: &Entry, o: &Opts) -> Res<Option<Vec<u8>>> {
     let n: &str = &e.name;
     if o.minions && n == minions::DODONGO_PARAM {
@@ -439,18 +443,18 @@ fn edit_entry(e: &Entry, o: &Opts) -> Res<Option<Vec<u8>>> {
     if n == hurt::FILE && o.hurt != hurt::Hurt::Normal {
         return hurt::edit(&e.data, o.hurt);
     }
-    if o.hurt != hurt::Hurt::Normal && hurt::is_grab(n) {
-        return hurt::grab(&e.data, o.hurt);
+    if (o.hurt != hurt::Hurt::Normal || o.damage != NORMAL) && hurt::is_grab(n) {
+        return hurt::grab_scaled(&e.data, o.hurt, o.damage);
     }
     if o.speed != NORMAL
         && let Some(s) = stats::stem(n, stats::MOVE_DIR, stats::MOVE_EXT)
     {
-        return if stats::is_enemy(s) { stats::movement(&e.data, o.speed) } else { Ok(None) };
+        return if stats::is_enemy(s) && !is_speed_boss(s) { stats::movement(&e.data, o.speed) } else { Ok(None) };
     }
     if o.speed != NORMAL
         && let Some(s) = stats::stem(n, stats::PACE_DIR, stats::PACE_EXT)
     {
-        return if stats::is_enemy(s) { stats::pace(&e.data, o.speed) } else { Ok(None) };
+        return if stats::is_enemy(s) && !is_speed_boss(s) { stats::pace(&e.data, o.speed) } else { Ok(None) };
     }
     if n.starts_with(drops::DIR) {
         return drops::edit(&e.data, drops::for_table(n, o.cut()));
@@ -693,17 +697,21 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     let mut puts: Vec<enemy_write::Put> = Vec::new();
     if o.extra > 0 {
         adds = enemy_plan::extras_with(seed, o.mix, o.extra, enemy_data::data()?, o.groups.as_deref())?;
-        let xs: Vec<Out> = {
+        let (xs, placed): (Vec<Out>, usize) = {
             let seen = |p: &str| -> Option<Vec<u8>> { outs.iter().find(|x| x.path == p).map(|x| x.z.clone()).or_else(|| have(p)) };
-            let (xs, ps): (Vec<Out>, Vec<enemy_write::Put>) = enemy_write::write_extras_put(rf, &seen, &adds)?;
+            let (xs, ps, placed): (Vec<Out>, Vec<enemy_write::Put>, usize) = enemy_write::write_extras_put_with_notes(rf, &seen, &adds, notes)?;
             puts = ps;
-            xs
+            (xs, placed)
         };
-        notes.push(format!("More enemies: {} extra enemies placed.", adds.len()));
+        notes.push(format!("More enemies: {placed} extra enemies placed."));
         merge(&mut outs, xs);
     }
     if o.mix.on() || !plando.is_empty() || o.extra > 0 {
         step(rf, &mut outs, have, enemy_write::stage_drown)?;
+    }
+    if o.mix.on() || !plando.is_empty() || o.extra > 0 || !gl.is_empty() || o.backup || o.encounters || o.spawn_combo {
+        step(rf, &mut outs, have, fast_redead::stage)?;
+        notes.push(fast_redead::NOTE.to_string());
     }
     let mut size_puts: Vec<enemy_write::Put> = Vec::new();
     if o.random_sizes {
@@ -762,10 +770,10 @@ pub fn worked_mode(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts, seed: &s
         return Ok((notes, gates));
     }
     let root: std::path::PathBuf = pk.work.join("romfs");
-    let outs: Vec<Out> = {
-        let have = |p: &str| -> Option<Vec<u8>> { late.iter().rev().find(|x| x.path == p).map(|x| x.z.clone()).or_else(|| fs::read(p.split('/').fold(root.clone(), |a, s| a.join(s))).ok()) };
-        stage_planned_mode(rf, o, &have, seed, plando, &mut notes, &mut gates, soul_mode)?
-    };
+    let outs: Vec<Out> = crate::staging::with_staged(&root, |disk| {
+        let have = |p: &str| -> Option<Vec<u8>> { late.iter().rev().find(|x| x.path == p).map(|x| x.z.clone()).or_else(|| disk(p)) };
+        stage_planned_mode(rf, o, &have, seed, plando, &mut notes, &mut gates, soul_mode)
+    })?;
     merge(late, outs);
     Ok((notes, gates))
 }
@@ -795,6 +803,7 @@ mod tests {
         s.set(FAIRY_HELPS, Value::Bool(false)).unwrap();
         s.set(BACKUP, Value::Bool(false)).unwrap();
         s.set(GATES, Value::Bool(false)).unwrap();
+        s.set(crate::enhanced_camera::SETTING, Value::Bool(false)).unwrap();
         assert_eq!(s.encode().unwrap(), Settings::default().encode().unwrap());
     }
 
@@ -1096,6 +1105,25 @@ mod tests {
         assert_eq!(l.warnings, vec!["setting enemy_sizes was removed, its value is ignored".to_string(), "setting enemy_sizes_health was removed, its value is ignored".to_string()]);
         let mut bad: Vec<String> = Vec::new();
         assert!(!read(&l.settings, &mut bad).random_sizes && bad.is_empty());
+        assert!(crate::settings::list::retired_id(SIZES) && crate::settings::list::retired_id(SIZES_HEALTH));
+        let mut old: crate::settings::Schema = real.clone();
+        old.settings.push(
+            crate::settings::Setting::choice(SIZES_NUM, SIZES, "difficulty", "Sizes", "off")
+                .opt("off", "Off", "")
+                .opt("mild", "Mild", "")
+                .opt("wild", "Wild", ""),
+        );
+        old.settings.push(crate::settings::Setting::toggle(SIZES_HEALTH_NUM, SIZES_HEALTH, "difficulty", "Health", false));
+        let mut v: crate::settings::Vals = old.defaults();
+        v.insert(SIZES.to_string(), Value::s("wild"));
+        v.insert(SIZES_HEALTH.to_string(), Value::Bool(true));
+        let t: String = old.encode(&v).unwrap();
+        let l: crate::settings::Loaded = Settings::decode(&t).unwrap();
+        assert_eq!(l.warnings.len(), 2, "{:?}", l.warnings);
+        assert!(l.warnings.iter().any(|w| w.contains(SIZES) && w.contains("removed")));
+        assert!(l.warnings.iter().any(|w| w.contains(SIZES_HEALTH) && w.contains("removed")));
+        let o: Opts = read(&l.settings, &mut bad);
+        assert!(bad.is_empty() && !o.random_sizes && !o.any());
     }
 
     #[test]
@@ -1196,6 +1224,41 @@ mod tests {
         let out: Vec<Entry> = sarc::parse(&edit_pack(&raw, &Opts { health: 300, ..Opts::default() }).unwrap().unwrap()).unwrap();
         assert_eq!(max_life(&out, foe), Some(Node::I32(54)));
         assert_eq!(max_life(&out, hero), Some(Node::I32(12)));
+    }
+
+    #[test]
+    fn boss_and_miniboss_speeds_are_left_alone() {
+        let foe_m: &str = "BSA/MovementParam/Enemy_Stalfos.game__bsa__MovementParam.bgyml";
+        let boss_m: &str = "BSA/MovementParam/Enemy_DungeonBoss_Gohma.game__bsa__MovementParam.bgyml";
+        let mini_m: &str = "BSA/MovementParam/Enemy_MiddleBoss_DarkLink.game__bsa__MovementParam.bgyml";
+        let twin_m: &str = "BSA/MovementParam/Enemy_KotakeKoumeBattleManager.game__bsa__MovementParam.bgyml";
+        let boss_p: &str = "GameBalance/AttackInterval/Enemy_DungeonBoss_Ganon.game__gamebalance__AttackInterval.bgyml";
+        let mini_p: &str = "GameBalance/AttackInterval/Enemy_MiddleBoss_DarkLink_Berserk.game__gamebalance__AttackInterval.bgyml";
+        let es: Vec<Entry> = vec![
+            entry(foe_m, vec![("RunSpeed", Node::F32(6.0))]),
+            entry(boss_m, vec![("RunSpeed", Node::F32(6.0))]),
+            entry(mini_m, vec![("RunSpeed", Node::F32(6.0))]),
+            entry(twin_m, vec![("RunSpeed", Node::F32(6.0))]),
+            entry(boss_p, vec![("LongIntervalMax", Node::F32(240.0))]),
+            entry(mini_p, vec![("LongIntervalMax", Node::F32(240.0))]),
+        ];
+        let raw: Vec<u8> = sarc::write(&es).unwrap();
+        let out: Vec<Entry> = sarc::parse(&edit_pack(&raw, &Opts { speed: 200, ..Opts::default() }).unwrap().unwrap()).unwrap();
+        let f32_of = |list: &[Entry], name: &str, key: &str| -> Option<f32> {
+            match Byml::parse(&sarc::get(list, name)?.data).ok()?.root.get(key) {
+                Some(Node::F32(v)) => Some(*v),
+                _ => None,
+            }
+        };
+        assert_eq!(f32_of(&out, foe_m, "RunSpeed"), Some(12.0));
+        for untouched in [boss_m, mini_m, twin_m] {
+            assert_eq!(f32_of(&out, untouched, "RunSpeed"), Some(6.0), "{untouched}");
+        }
+        for untouched in [boss_p, mini_p] {
+            assert_eq!(f32_of(&out, untouched, "LongIntervalMax"), Some(240.0), "{untouched}");
+        }
+        let boss_only: Vec<u8> = sarc::write(&es[1..]).unwrap();
+        assert!(edit_pack(&boss_only, &Opts { speed: 200, ..Opts::default() }).unwrap().is_none());
     }
 
     fn up(y: &Byml) -> Option<&str> {
@@ -1388,6 +1451,115 @@ mod tests {
     }
 
     #[test]
+    fn enemy_damage_scales_grabs_and_stacks_with_damage_taken_in_the_game() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let grabber = |rf: &mut Romfs, outs: &[Out], p: &str, stem: &str| -> Option<Node> {
+            let out: &Out = outs.iter().find(|x| x.path == p)?;
+            let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&out.z).unwrap()).unwrap();
+            let e: &Entry = sarc::get(&es, &format!("{}{stem}{}", hurt::GRAB_DIR, hurt::GRAB_EXT))?;
+            Byml::parse(&e.data).unwrap().root.get(hurt::GRAB_KEY).cloned()
+        };
+        let double: Opts = Opts { damage: 200, ..Opts::default() };
+        let outs: Vec<Out> = stage(&mut rf, &double, &none, "seed").unwrap();
+        for (p, stem, expected) in [
+            ("Pack/Actor/Enemy_ReDead.pack.zs", "Enemy_ReDead", 4),
+            ("Pack/Actor/Enemy_LikeLike.pack.zs", "Enemy_LikeLike", 4),
+            ("Pack/Actor/Enemy_DeadHand_Hand.pack.zs", "Enemy_DeadHand_Hand", 2),
+            ("Pack/Actor/Enemy_Floormaster_Little.pack.zs", "Enemy_Floormaster_Little", 2),
+        ] {
+            assert_eq!(grabber(&mut rf, &outs, p, stem), Some(Node::I32(expected)), "{stem}");
+        }
+        let wall: &str = "Pack/Actor/Enemy_Wallmaster.pack.zs";
+        let wall_file: String = format!("{}Enemy_Wallmaster{}", hurt::GRAB_DIR, hurt::GRAB_EXT);
+        let wall_old: Vec<Entry> = sarc::parse(&rf.read_zs(wall).unwrap()).unwrap();
+        let wall_was: Vec<u8> = sarc::get(&wall_old, &wall_file).unwrap().data.clone();
+        assert_eq!(grabber(&mut rf, &outs, wall, "Enemy_Wallmaster"), Some(Node::I32(0)));
+        let wall_out: &Out = outs.iter().find(|x| x.path == wall).unwrap();
+        let wall_now: Vec<Entry> = sarc::parse(&rf.zs.decompress(&wall_out.z).unwrap()).unwrap();
+        assert_eq!(sarc::get(&wall_now, &wall_file).unwrap().data, wall_was);
+        assert!(double.notes()[0].contains("Enemies, grabs and their projectiles hit 2 times as hard."));
+        let half: Vec<Out> = stage(&mut rf, &Opts { damage: 50, ..Opts::default() }, &none, "seed").unwrap();
+        assert_eq!(grabber(&mut rf, &half, "Pack/Actor/Enemy_DeadHand_Hand.pack.zs", "Enemy_DeadHand_Hand"), Some(Node::I32(1)));
+        let stacked: Vec<Out> = stage(&mut rf, &Opts { damage: 200, hurt: hurt::Hurt::Double, ..Opts::default() }, &none, "seed").unwrap();
+        assert_eq!(grabber(&mut rf, &stacked, "Pack/Actor/Enemy_ReDead.pack.zs", "Enemy_ReDead"), Some(Node::I32(8)));
+    }
+
+    #[test]
+    fn the_game_files_scale_enemy_speed() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let stalfos: &str = "Pack/Actor/Enemy_Stalfos.pack.zs";
+        let stalfos_mov: &str = "BSA/MovementParam/Enemy_Stalfos.game__bsa__MovementParam.bgyml";
+        let stalfos_pace: &str = "GameBalance/AttackInterval/Enemy_Stalfos.game__gamebalance__AttackInterval.bgyml";
+        let default_pace: &str = "GameBalance/AttackInterval/Default.game__gamebalance__AttackInterval.bgyml";
+        let stalfos_was: Vec<Entry> = sarc::parse(&rf.read_zs(stalfos).unwrap()).unwrap();
+        let mov_was: Byml = Byml::parse(&sarc::get(&stalfos_was, stalfos_mov).unwrap().data).unwrap();
+        let pace_was: Byml = Byml::parse(&sarc::get(&stalfos_was, stalfos_pace).unwrap().data).unwrap();
+        let def_was: Vec<u8> = sarc::get(&stalfos_was, default_pace).unwrap().data.clone();
+        let Some(Node::F32(run_was)) = mov_was.root.get("RunSpeed") else { panic!() };
+        let Some(Node::F32(rot_was)) = mov_was.root.get("DashRotateSpeed") else { panic!() };
+        let Node::Map(pace_map_was) = &pace_was.root else { panic!() };
+        let excluded: [&str; 7] = [
+            "Pack/Actor/Enemy_DungeonBoss_Gohma.pack.zs",
+            "Pack/Actor/Enemy_DungeonBoss_Ganon.pack.zs",
+            "Pack/Actor/Enemy_DungeonBoss_Ganondorf.pack.zs",
+            "Pack/Actor/Enemy_DungeonBoss_PhantomGanon.pack.zs",
+            "Pack/Actor/Enemy_DungeonBoss_Twinrova.pack.zs",
+            "Pack/Actor/Enemy_MiddleBoss_DarkLink.pack.zs",
+            "Pack/Actor/Enemy_MiddleBoss_FlareDancer.pack.zs",
+        ];
+        for pct in [200_i64, 75_i64] {
+            let f: f32 = pct as f32 / 100.0;
+            let o: Opts = Opts { speed: pct, ..Opts::default() };
+            let outs: Vec<Out> = stage(&mut rf, &o, &none, "seed").unwrap();
+            assert!(!outs.is_empty());
+            for x in &outs {
+                assert_eq!(x.new, x.old, "{} changed size at speed {pct}", x.path);
+            }
+            let out_stalfos: &Out = outs.iter().find(|x| x.path == stalfos).unwrap();
+            let stalfos_now: Vec<Entry> = sarc::parse(&rf.zs.decompress(&out_stalfos.z).unwrap()).unwrap();
+            let mov_now: Byml = Byml::parse(&sarc::get(&stalfos_now, stalfos_mov).unwrap().data).unwrap();
+            let pace_now: Byml = Byml::parse(&sarc::get(&stalfos_now, stalfos_pace).unwrap().data).unwrap();
+            assert_eq!(mov_now.root.get("RunSpeed"), Some(&Node::F32(*run_was * f)), "speed {pct}");
+            assert_eq!(mov_now.root.get("DashRotateSpeed"), Some(&Node::F32(*rot_was)), "speed {pct}");
+            let mut intervals: usize = 0;
+            for (k, v) in pace_map_was {
+                if k.contains("Interval")
+                    && let Node::F32(base) = v
+                {
+                    assert_eq!(pace_now.root.get(k.as_str()), Some(&Node::F32(*base / f)), "{k} at speed {pct}");
+                    intervals += 1;
+                }
+            }
+            assert!(intervals > 0);
+            assert_eq!(sarc::get(&stalfos_now, default_pace).unwrap().data, def_was, "speed {pct}");
+            for p in excluded {
+                assert!(!outs.iter().any(|x| x.path == p), "{p} staged at speed {pct}");
+            }
+            for x in outs.iter().filter(|x| x.path.ends_with(".pack.zs")) {
+                let was: Vec<Entry> = sarc::parse(&rf.read_zs(&x.path).unwrap()).unwrap();
+                let now: Vec<Entry> = sarc::parse(&rf.zs.decompress(&x.z).unwrap()).unwrap();
+                for e in &now {
+                    let boss_mov: bool = stats::stem(&e.name, stats::MOVE_DIR, stats::MOVE_EXT).is_some_and(is_speed_boss);
+                    let boss_pace: bool = stats::stem(&e.name, stats::PACE_DIR, stats::PACE_EXT).is_some_and(is_speed_boss);
+                    if boss_mov || boss_pace {
+                        assert_eq!(e.data, sarc::get(&was, &e.name).unwrap().data, "{} in {} changed at speed {pct}", e.name, x.path);
+                    }
+                }
+            }
+        }
+        assert_eq!(Opts { speed: 200, ..Opts::default() }.notes(), vec!["Most ordinary enemies move and attack 2 times as fast. Bosses, minibosses and some enemies keep their usual speed."]);
+        assert!(Opts { speed: 75, ..Opts::default() }.notes()[0].contains("0.75 times"));
+    }
+
+    #[test]
     fn god_mode_zeroes_the_players_damage_file_in_the_game() {
         let Some(root) = dump() else {
             eprintln!("skipped: set OOTRR_ROMFS");
@@ -1454,7 +1626,10 @@ mod tests {
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let o: Opts = Opts { health: 200, damage: 150, speed: 150, no_hearts: true, no_fairies: true, no_ammo: true, lose_heart: true, no_bottles: true, no_target: true, no_dupes: true, extra: 100, respawn: true, minibosses: true, regen: true, minions: true, fairy_helps: true, backup: true, gates: true, encounters: true, cucco: true, bowling: true, ..Opts::default() };
-        let outs: Vec<Out> = stage(&mut rf, &o, &none, "seed").unwrap();
+        let mut notes: Vec<String> = Vec::new();
+        let outs: Vec<Out> = stage_noted(&mut rf, &o, &none, "seed", &mut notes).unwrap();
+        assert!(notes.iter().any(|n| n.starts_with("More enemies: ") && n.ends_with(" extra enemies placed.")), "{notes:?}");
+        assert!(!notes.iter().any(|n| n.contains("actor limit")), "{notes:?}");
         let at = |p: &str| -> &Out { outs.iter().find(|x| x.path == p).unwrap_or_else(|| panic!("{p} was not staged")) };
         for f in [fairy::ACTOR_INFO, fairy::GLOBAL, flows::GOSSIP_FILE, flows::OVER_FILE, flows::BOOT_FILE, drops::FOLIAGE, lottery::FILE, regen::GLOBAL, regen::ACTOR_INFO, "Pack/Actor/Enemy_Stalfos.pack.zs", "Pack/Actor/Enemy_Keese.pack.zs"] {
             at(f);
@@ -1493,7 +1668,19 @@ mod tests {
         assert!(!outs.iter().any(|x| x.path.contains("Player_")), "the player packs are left alone");
         let plain: Vec<Out> = stage(&mut rf, &Opts { health: 200, damage: 150, speed: 150, no_hearts: true, no_ammo: true, no_target: true, ..Opts::default() }, &none, "seed").unwrap();
         for x in plain.iter().filter(|x| x.path.ends_with(".pack.zs")) {
-            assert!(x.new <= x.old, "{} grew", x.path);
+            if x.new > x.old {
+                let was: Vec<Entry> = sarc::parse(&rf.read_zs(&x.path).unwrap()).unwrap();
+                let now: Vec<Entry> = sarc::parse(&rf.zs.decompress(&x.z).unwrap()).unwrap();
+                let mut grab_added: bool = false;
+                for e in &now {
+                    let old: usize = sarc::get(&was, &e.name).map_or(0, |w| w.data.len());
+                    if e.data.len() > old {
+                        assert!(hurt::is_grab(&e.name) && Byml::parse(&sarc::get(&was, &e.name).unwrap().data).unwrap().root.get(hurt::GRAB_KEY).is_none(), "{} grew in {}", x.path, e.name);
+                        grab_added = true;
+                    }
+                }
+                assert!(grab_added, "{} grew", x.path);
+            }
         }
         let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&at("Pack/Actor/Enemy_Stalfos.pack.zs").z).unwrap()).unwrap();
         let was: Vec<Entry> = sarc::parse(&rf.read_zs("Pack/Actor/Enemy_Stalfos.pack.zs").unwrap()).unwrap();
@@ -2257,5 +2444,42 @@ mod tests {
             }
         }
         assert!(crossed > 0, "expected minibosses_anywhere=true to allow cross-swaps");
+    }
+
+    #[test]
+    fn no_ammo_drops_note_describes_kept_supplies_and_logic_without_stale_text() {
+        let mut bad: Vec<String> = Vec::new();
+        let mut s: Settings = Settings::default();
+        s.set(NO_AMMO, Value::Bool(true)).unwrap();
+        let o: Opts = read(&s, &mut bad);
+        assert!(bad.is_empty());
+        let notes: Vec<String> = o.notes();
+        assert_eq!(notes.len(), 1);
+        let n: &str = notes[0].as_str();
+        assert!(n.contains("Deku Baba sticks and nuts"), "{n}");
+        assert!(n.contains("Bombchus"), "{n}");
+        assert!(n.contains("Stick Pot, Nut Pot, Nut Crate"), "{n}");
+        assert!(n.contains("Logic disables Deku Baba drops and overrides free Bombchu drops"), "{n}");
+        assert!(!n.contains("Round 2"), "{n}");
+        assert!(!n.contains(';') && !n.contains('\u{2014}'), "{n}");
+    }
+
+    #[test]
+    fn fifty_seeds_with_no_ammo_drops_generate_and_are_beatable() {
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let opts: crate::slice::generate::GenOpts = crate::slice::generate::GenOpts { spoiler: true, ..crate::slice::generate::GenOpts::default() };
+        for i in 0..50usize {
+            let mut s: Settings = Settings::default();
+            s.set(NO_AMMO, Value::Bool(true)).unwrap();
+            if i % 4 == 1 || i % 4 == 3 {
+                s.set(crate::shops::plan::SETTING, Value::s("deals_4")).unwrap();
+            }
+            if i % 4 == 2 || i % 4 == 3 {
+                s.set(crate::slice::bombchus::SETTING, Value::Bool(true)).unwrap();
+            }
+            let seed: String = format!("no_ammo_{i}");
+            let g: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &s, &seed, &opts).unwrap_or_else(|e| panic!("{seed}: {e}"));
+            assert!(!g.spheres.is_empty(), "{seed} had no playthrough spheres");
+        }
     }
 }

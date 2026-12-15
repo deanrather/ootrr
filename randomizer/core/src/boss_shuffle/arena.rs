@@ -367,25 +367,7 @@ fn who(f: &Flow, i: usize) -> Option<(&str, &str)> {
 }
 
 fn reach(f: &Flow, from: u16) -> Vec<usize> {
-    let mut seen: Vec<bool> = vec![false; f.events.len()];
-    let mut todo: Vec<u16> = vec![from];
-    while let Some(i) = todo.pop() {
-        let i: usize = i as usize;
-        if i >= seen.len() || seen[i] {
-            continue;
-        }
-        seen[i] = true;
-        match &f.events[i].kind {
-            Kind::Action { next, .. } | Kind::Join { next } | Kind::Sub { next, .. } => todo.push(*next),
-            Kind::Switch { cases, .. } | Kind::SubSwitch { cases, .. } => todo.extend(cases.iter().map(|c| c.ev)),
-            Kind::Fork { join, forks } => {
-                todo.extend(forks.iter().copied());
-                todo.push(*join);
-            }
-            Kind::Label { .. } => {}
-        }
-    }
-    (0..seen.len()).filter(|&i| seen[i]).collect()
+    f.reach([from]).into_iter().map(usize::from).collect()
 }
 
 fn text(f: &Flow, i: usize, k: &str) -> Option<String> {

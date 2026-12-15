@@ -8,11 +8,12 @@
 //! flag set after it could be missing from that save: the NPC would have given its item, and
 //! another player would never get theirs.
 
+use crate::bfevfl::idx16;
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 use std::path::Path as P;
 
 use crate::bfevfl::{Bf, Flow, Kind, Val};
-use crate::dungeon_credit::{action_slot, idx, set_bool, HOLDER, SET};
+use crate::dungeon_credit::{action_slot, set_bool, HOLDER, SET};
 use crate::error::{Error as E, Res};
 use crate::romfs::Romfs;
 use crate::slice::data::Data;
@@ -84,7 +85,7 @@ fn mark(b: &mut Bf, event: &str, flag: &str) -> Res<bool> {
     for f in b.flows.iter_mut() {
         let Some(at) = f.events.iter().position(|e| e.name == event) else { continue };
         let (a, set): (u16, u16) = action_slot(f, HOLDER, SET)?;
-        crate::debug_names::before(f, at, Kind::Action { next: idx(at)?, actor: a, act: set, params: Some(set_bool(flag.to_string())) })?;
+        crate::debug_names::before(f, at, Kind::Action { next: idx16(at)?, actor: a, act: set, params: Some(set_bool(flag.to_string())) })?;
         return Ok(true);
     }
     Ok(false)
@@ -95,7 +96,7 @@ fn set_by(f: &Flow, want: &BS<&str>, out: &mut BS<String>) -> Res<()> {
     for (i, e) in f.events.iter().enumerate() {
         let Kind::Action { params: Some(c), .. } = &e.kind else { continue };
         let Some(Val::Str(n)) = c.get("GameDataName") else { continue };
-        if want.contains(n.as_str()) && !out.contains(n) && super::markers::reached(f, idx(i)?) {
+        if want.contains(n.as_str()) && !out.contains(n) && super::markers::reached(f, idx16(i)?) {
             out.insert(n.clone());
         }
     }

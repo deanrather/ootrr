@@ -56,8 +56,13 @@ pub fn list(d: &Data) -> Vec<String> {
     out.insert(path_of(&format!("{}.bfevfl", enemy_seals::TEMPLATE_FLOW)));
     out.extend(enemy_shutters::DOORS.iter().map(|d| format!("Logic/{}.logic.module.ainb", d.module)));
     out.extend(crate::enemy_rando::write::drown_packs());
+    out.insert(crate::difficulty::fast_redead::FILE.to_string());
     out.extend(bomb_lift::PACKS.iter().map(|s| bomb_lift::pack_of(s)));
     out.insert(crate::dungeon_credit::POUCH_TABLE.to_string());
+    out.insert(crate::enhanced_camera::PACK.to_string());
+    out.insert(crate::enhanced_camera::EAR_PACK.to_string());
+    out.insert(crate::enhanced_camera::ACTOR_INFO.to_string());
+    out.extend(crate::enhanced_camera::FADES.iter().map(|f| f.pack.to_string()));
     out.insert("Pack/ZsDic.pack.zs".to_string());
     out.into_iter().collect()
 }
@@ -83,6 +88,7 @@ mod tests {
         for p in crate::enemy_rando::write::drown_packs() {
             assert!(l.iter().any(|x| *x == p), "missing {p}");
         }
+        assert!(l.iter().any(|x| x == crate::difficulty::fast_redead::FILE), "missing fast redead death table");
         assert!(l.windows(2).all(|w| w[0] < w[1]));
     }
 

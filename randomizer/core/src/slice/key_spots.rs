@@ -125,7 +125,7 @@ pub fn dungeon_pick(d: &Data, item: &str) -> Option<Pick> {
     };
     let name: String = format!("{DUNGEON_PREFIX}{tag}_{dungeon}");
     // Pressed, so its get runs the Dm_SY_Get add that the key sweep follows
-    // (crate::debug_names::key_sweep_after_add). A skulltula kit is always taken by touch.
+    // (crate::dungeon_credit::gets::key_sweep_after_add). A skulltula kit is always taken by touch.
     let mut args: Vec<String> = vec!["--name".to_string(), name.clone(), "--heap".to_string(), "199928".to_string(), "--press".to_string()];
     if soul.is_some() {
         args.extend(["--model-from".to_string(), crate::soul_model::TOKEN.to_string()]);
