@@ -165,7 +165,7 @@
     const s = D.data.sources || {};
     box.replaceChildren(
       mk("span", { className: "dt-pill ok", textContent: "romfs live" }),
-      s.mod ? mk("span", { className: "dt-pill mod", textContent: "mod: " + s.mod }) : null,
+      ...(s.mod ? [mk("span", { className: "dt-pill mod", textContent: "mod: " + s.mod })] : []),
       s.modkit ? mk("span", { className: "dt-pill mk", textContent: "modkit goal & notes" }) : mk("span", { className: "dt-pill dim", textContent: "standalone" })
     );
   }
@@ -246,7 +246,8 @@
       stats: (g, total) => [
         "Room Logic: " + g.room_logic.ok + "/" + total + " (untested " + g.room_logic.untested + ", blocked " + g.room_logic.blocked + ")",
         "Spot Geometry: " + g.spot_geometry.verified + "/" + total + " (auto " + g.spot_geometry.auto_captured + ", needs_fix " + g.spot_geometry.needs_fix + ")",
-        "Both: " + g.both_ok_and_verified + "/" + total
+        "Both: " + g.both_ok_and_verified + "/" + total,
+        ...(g.added ? ["Not in the table: " + g.added + " that OOTRR adds"] : [])
       ]
     },
     kinds: { title: "Placeable Kinds Goal", key: "kinds_goal", cli: "goal_status.py kinds --todo", stats: todoStats },

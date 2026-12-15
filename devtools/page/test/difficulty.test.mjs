@@ -884,6 +884,7 @@ test("Placements sub-tab renders canonical Swappable Placements Goal progress ba
     placements_goal: {
       goal_total: 4,
       done: 2,
+      added: 1,
       can_be_swapped: 2,
       remaining: 2,
       pct: 50.0,
@@ -919,6 +920,7 @@ test("Placements sub-tab renders canonical Swappable Placements Goal progress ba
   assert.match(gpText, /Room Logic: 2\/4 \(untested 1, blocked 1\)/);
   assert.match(gpText, /Spot Geometry: 1\/4 \(auto 2, needs_fix 1\)/);
   assert.match(gpText, /Both: 1\/4/);
+  assert.match(gpText, /Not in the table: 1 that OOTRR adds/);
   assert.match(gpText, /check_enemy_data\.py --goals/);
   assert.match(gpText, /From origin\/nightly 361d4126, 2026-12-15 · Map editors read and save C:\/x\/repos\/ootrr\/data/);
 
