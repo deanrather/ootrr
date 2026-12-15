@@ -23,7 +23,9 @@ export const SCORES = [
   { id: "randomness", label: "Randomness", shapes: DICE, tiers: ["Default", "Mild", "Standard", "Spicy", "Chaos", "Maximum"] },
   { id: "difficulty", label: "Difficulty", shapes: FLAME, tiers: ["Vanilla", "Mild", "Spicy", "Brutal", "Nightmare", "Inferno"] },
 ];
-const TIER_TOPS = [0, 15, 35, 55, 79];
+const TOP = 200;
+const PLANDO = { randomness: -100 };
+const TIER_TOPS = [0, 30, 70, 110, 159];
 
 function svg(shapes) {
   const el = document.createElementNS(NS, "svg");
@@ -57,6 +59,7 @@ function points(ps, v, id) {
 
 function score_of(s, v, id) {
   if (s.kind === "number") return points(s.scores, v, id);
+  if (s.scores.unticked) return (s.scores.unticked[id] || 0) * s.default.filter((x) => !v.includes(x)).length;
   if (s.scores.each) return (s.scores.each[id] || 0) * v.length;
   return (s.scores[String(v)] || {})[id] || 0;
 }
@@ -67,10 +70,10 @@ function most(s, id) {
   return Math.max(...all.map((x) => x[id] || 0));
 }
 
-export function totals(schema, vals) {
+export function totals(schema, vals, plando = false) {
   const eff = effective(schema, vals);
   const on = schema.settings.filter((s) => s.scores && enabled(s, eff));
-  return Object.fromEntries(SCORES.map(({ id }) => [id, Math.max(0, Math.min(100, on.reduce((n, s) => n + score_of(s, eff[s.id], id), 0)))]));
+  return Object.fromEntries(SCORES.map(({ id }) => [id, Math.max(0, Math.min(TOP, on.reduce((n, s) => n + score_of(s, eff[s.id], id), plando ? PLANDO[id] || 0 : 0)))]));
 }
 
 export function tier(kind, n) {
@@ -93,11 +96,11 @@ export function with_scores(s, content) {
 export function draw_totals(btn, vals = state.vals) {
   btn.hidden = !state.cosmetic.flair;
   if (btn.hidden) return;
-  const n = totals(state.schema, vals);
+  const n = totals(state.schema, vals, state.plando.length > 0);
   btn.replaceChildren(...SCORES.map((kind) => pill(kind, String(n[kind.id]))));
   btn.setAttribute("aria-label", SCORES.map((kind) => `${kind.label} ${n[kind.id]}`).join(", "));
 }
 
 export function totals_tip() {
-  return [h("div", { class: "tiptext" }, "Randomness and Difficulty each run from 0 to 100. Shuffling more raises Randomness and harder fights raise Difficulty.")];
+  return [h("div", { class: "tiptext" }, "Randomness and Difficulty each run from 0 to 200. Shuffling more raises Randomness and harder fights raise Difficulty. Using the Plandomizer takes 100 off Randomness.")];
 }

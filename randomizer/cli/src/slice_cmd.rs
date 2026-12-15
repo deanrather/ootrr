@@ -277,8 +277,7 @@ pub fn build(a: &[String]) -> Res<()> {
         }
     }
     let flair_scores: Option<(u8, u8)> = if cos.flair {
-        let s: ootrr_core::settings::Settings = seed.settings()?.settings;
-        Some(ootrr_core::settings::scores::totals(s.values()))
+        Some(ootrr_core::settings::scores::of_seed(&seed)?)
     } else {
         None
     };

@@ -32,6 +32,8 @@ pub struct SeedFile {
     pub kits: Map<String, String>,
     pub giver_test: Option<crate::giver_test::Mark>,
     pub enemies: Vec<String>,
+    /// Items were placed by hand. Written only when true, so other seeds keep their text and checksum.
+    pub plando: bool,
     /// Build-time only, never written: the locations crate::frost::prepare turned from Ice Traps
     /// into the items they look like. Logic that judges the seed (crate::slice::tier_order) reads
     /// them as junk, as the generator did.
@@ -100,6 +102,7 @@ impl SeedFile {
             kits: Map::new(),
             giver_test: None,
             enemies: Vec::new(),
+            plando: false,
             cold: Default::default(),
         };
         f.check_fields()?;
@@ -163,6 +166,11 @@ impl SeedFile {
         Settings::decode(&self.settings_string)
     }
 
+    /// Whether items or enemies were placed by hand.
+    pub fn hand_placed(&self) -> bool {
+        self.plando || !self.enemies.is_empty()
+    }
+
     pub fn checksum(&self) -> String {
         let mut t: String = String::new();
         t.push_str(&format!("{FORMAT}\nversion\t{FORMAT_VERSION}\n"));
@@ -189,6 +197,9 @@ impl SeedFile {
         }
         for e in &self.enemies {
             t.push_str(&format!("N\t{e}\n"));
+        }
+        if self.plando {
+            t.push_str("H\ttrue\n");
         }
         sha256_hex(t.as_bytes())
     }
@@ -233,6 +244,9 @@ impl SeedFile {
         if !self.enemies.is_empty() {
             j = j.with("enemies", Json::Arr(self.enemies.iter().map(|e| Json::Str(e.clone())).collect()));
         }
+        if self.plando {
+            j = j.with("plando", Json::Bool(true));
+        }
         j.with("checksum", self.checksum().into())
     }
 
@@ -253,6 +267,14 @@ impl SeedFile {
             return Err(bad("giver_test.copies must only trade junk for copies of its item"));
         }
         Ok(Some(crate::giver_test::Mark { item: item.to_string(), copies }))
+    }
+
+    fn plando_from(j: &Json) -> Res<bool> {
+        match j.get("plando") {
+            None => Ok(false),
+            Some(Json::Bool(true)) => Ok(true),
+            Some(_) => Err(bad("field plando must be true when it is there")),
+        }
     }
 
     fn enemies_from(j: &Json) -> Res<Vec<String>> {
@@ -370,6 +392,7 @@ impl SeedFile {
             kits: Map::new(),
             giver_test: SeedFile::giver_from(j)?,
             enemies: SeedFile::enemies_from(j)?,
+            plando: SeedFile::plando_from(j)?,
             cold: Default::default(),
         };
         f.check_fields()?;
@@ -436,6 +459,19 @@ mod tests {
         let l: Loaded = back.settings().unwrap();
         assert_eq!(l.settings.text("shuffle_smallkeys").unwrap(), "keysanity");
         assert!(l.warnings.is_empty());
+    }
+
+    #[test]
+    fn plando_is_written_only_when_used_and_counts_in_the_checksum() {
+        let plain: SeedFile = sample();
+        assert!(!plain.to_text().contains("\"plando\"") && !plain.hand_placed());
+        let mut f: SeedFile = plain.clone();
+        f.plando = true;
+        assert_ne!(f.checksum(), plain.checksum());
+        let t: String = f.to_text();
+        let back: SeedFile = SeedFile::parse(&t).unwrap();
+        assert!(back == f && back.hand_placed());
+        assert!(SeedFile::parse(&edit(&t, "\"plando\": true", "\"plando\": false")).is_err());
     }
 
     #[test]
