@@ -146,13 +146,14 @@ function makeGame(opts) {
     if (url === "/api/game/spawn") {
       if (g.spawnGate) await g.spawnGate;
       g.jobs += 1;
+      const landed = body.ground && body.at && g.land ? g.land(body.at) : null;
       if (g.known.has(body.kind)) {
         g.next += 1;
-        g.actors.push({ id: g.next + ".1", name: body.kind, pos: body.at || [10, 2, 24] });
+        g.actors.push({ id: g.next + ".1", name: body.kind, pos: (landed && landed.at) || body.at || [10, 2, 24] });
       }
-      return ok({ id: g.jobs, kind: body.kind });
+      return ok(landed ? { id: g.jobs, kind: body.kind, at: landed.at, ground: landed.ground } : { id: g.jobs, kind: body.kind });
     }
-    if (url.startsWith("/api/warp?id=")) return ok({ id: Number(url.split("=")[1]), state: "done", ok: true, meaning: "spawned: the game took the spawn command", line: "" });
+    if (url.startsWith("/api/warp?id=")) return ok({ id: Number(url.split("=")[1]), state: "done", ok: true, meaning: "spawned: the game took the spawn command", line: g.warpLine || "" });
     if (url === "/api/recolor/game") {
       if (body.op === "nearby") return ok({ ok: true, actors: g.actors.slice(), total: g.actors.length });
       if (body.op === "freeze") return ok({ ok: true });
@@ -361,6 +362,7 @@ test("Visual preview spawns the base actor through /api/game/spawn and scales it
   ]);
   assert.equal(calls[1].body.kind, "Enemy_Stalfos");
   assert.deepEqual(calls[1].body.at, [10, 2, 25.7]);
+  assert.equal(calls[1].body.ground, true);
   assert.deepEqual(calls[3].body, { op: "freeze", key: "101.1", on: true });
   assert.deepEqual(calls[4].body, { op: "set", key: "101.1", param: "scale", value: 3 });
   assert.deepEqual(plain(s.state().spawned), { XL: ["101.1"] });
@@ -392,6 +394,7 @@ test("Spawn Lineup places XS to XL side by side in front of Link and slider drag
   for (let i = 1; i < xs.length; i++) assert.ok(xs[i] > xs[i - 1] + 1, "lineup spots step sideways with a gap");
   assert.ok(Math.abs(xs[0] + xs[4] - 2 * 10 - (0.4 - 2.5) * 1.8 / 2) < 0.01);
   assert.deepEqual(spawns.map(b => b.at[1]), [2, 2, 2, 2, 2]);
+  assert.deepEqual(spawns.map(b => b.ground), Array(5).fill(true));
   assert.deepEqual(spawns.map(b => b.at[2]), Array(5).fill(spawns[0].at[2]));
   assert.ok(spawns[0].at[2] >= 24, "lineup is ahead of Link along +z at yaw 0");
   assert.deepEqual(plain(s.state().spawned), { XS: ["101.1"], S: ["102.1"], M: ["103.1"], L: ["104.1"], XL: ["105.1"] });
@@ -466,6 +469,129 @@ test("Playtest hitbox spawns the cloned tier actor, and says so inline when the 
   assert.ok(s.dom.byId("sc-notice").textContent.includes("XS is not saved for Keese yet"));
 });
 
+function moblinDoc(xl) {
+  const lim = { XS: { min: 0.087, max: 0.999 }, S: { min: 0.087, max: 0.999 }, L: { min: 1.001, max: 2 }, XL: { min: 1.001, max: 2 } };
+  return {
+    found: true,
+    path: "data/enemy_sizes.json",
+    weights: null,
+    kinds: [
+      { kind: "Enemy_C_MoblinClub", name: "Custom Moblin (Club)", base: "Enemy_Moblin_Club", body_size: 4, hand_tuned: false, limits: lim, tiers: { XS: tier("Enemy_C_XS_MoblinClub", 0.4), S: tier("Enemy_C_S_MoblinClub", 0.632), L: tier("Enemy_C_L_MoblinClub", 1.414), XL: tier("Enemy_C_XL_MoblinClub", xl) } }
+    ]
+  };
+}
+
+test("every tier slider runs 0 to 5 with grey zones from the kind's limits, and dragging or typing past them clamps", async () => {
+  const g = makeGame({ sizes: moblinDoc(2) });
+  const s = loadScale(g);
+  const row = plain(moblinDoc(2).kinds[0]);
+  assert.deepEqual(plain(s.ctx.szBounds(row, "XS")), [0.087, 0.999]);
+  assert.deepEqual(plain(s.ctx.szBounds(row, "XL")), [1.001, 2]);
+  assert.deepEqual(plain(s.ctx.szBounds({ kind: "Enemy_X" }, "XL")), [1.001, 5]);
+  assert.deepEqual(plain(s.ctx.szBounds({ kind: "Enemy_X" }, "S")), [0.05, 0.999]);
+  assert.deepEqual(plain(s.ctx.szBounds({ limits: { XL: { min: "x", max: 9 } } }, "XL")), [1.001, 5]);
+  assert.deepEqual(plain(s.ctx.szBounds({ limits: { XS: { min: 0.001, max: 0.5 } } }, "XS")), [0.05, 0.5]);
+  assert.deepEqual(plain(s.ctx.szBounds({ limits: { L: { min: 3, max: 2 } } }, "L")), [2, 2]);
+  assert.deepEqual(plain(s.ctx.szZones([0.087, 0.999])), { low: [0, 1.74], high: [19.98, 80.02] });
+  assert.deepEqual(plain(s.ctx.szZones([1.001, 2])), { low: [0, 20.02], high: [40, 60] });
+  assert.deepEqual(plain(s.ctx.szZones([1.001, 5])), { low: [0, 20.02], high: [100, 0] });
+  assert.equal(s.ctx.szClampScale("XL", 4.5, [1.001, 2]), 2);
+  assert.equal(s.ctx.szClampScale("XL", 4.5), 4.5);
+  assert.equal(s.ctx.szClampScale("XL", 7), 5);
+
+  await s.studio.open();
+  for (const t of ["XS", "S", "L", "XL"]) {
+    assert.equal(s.dom.byId("sc-sl-" + t).attributes.min, "0");
+    assert.equal(s.dom.byId("sc-sl-" + t).attributes.max, "5");
+  }
+  const low = s.dom.byId("sc-low-XL").style;
+  const high = s.dom.byId("sc-high-XL").style;
+  assert.deepEqual([low.left, low.width, high.left, high.width], ["0%", "20.02%", "40%", "60%"]);
+  assert.deepEqual([s.dom.byId("sc-low-XS").style.width, s.dom.byId("sc-high-XS").style.left], ["1.74%", "19.98%"]);
+  assert.equal(s.dom.byId("sc-range-XL").textContent, "1.001 to 2");
+  assert.equal(s.dom.byId("sc-num-XL").max, "2");
+  assert.equal(s.dom.byId("sc-num-XS").min, "0.087");
+  const tip = s.dom.byId("sc-sl-XL").title;
+  assert.ok(tip.includes("4.00 m enemy") && tip.includes("8.00 m at the largest") && tip.includes("grey"), tip);
+  assert.ok(s.dom.byId("sc-sl-XS").title.includes("0.35 m at the smallest"));
+  assert.equal(s.dom.byId("sc-note-XL").hidden, true);
+
+  s.setInput("sc-sl-XL", 4.5);
+  assert.equal(s.state().edit.XL.scale, 2);
+  assert.equal(s.dom.byId("sc-sl-XL").value, "2");
+  assert.equal(s.dom.byId("sc-num-XL").value, "2");
+  s.setInput("sc-sl-L", 0.5);
+  assert.equal(s.state().edit.L.scale, 1.001);
+  assert.equal(s.dom.byId("sc-sl-L").value, "1.001");
+  s.setInput("sc-num-XS", 0.01, "change");
+  assert.equal(s.state().edit.XS.scale, 0.087);
+  assert.equal(s.dom.byId("sc-num-XS").value, "0.087");
+  s.setInput("sc-sl-S", 3);
+  assert.equal(s.state().edit.S.scale, 0.999);
+  s.setInput("sc-num-XL", 1.6, "change");
+  await s.editorBtn("Auto S/L from XS/XL").click();
+  assert.deepEqual([s.state().edit.S.scale, s.state().edit.L.scale], [0.295, 1.265]);
+});
+
+test("a saved scale outside the kind's limits shows as is with a note, is not dirty, and comes back in range when moved", async () => {
+  const g = makeGame({ sizes: moblinDoc(3.5) });
+  const s = loadScale(g);
+  await s.studio.open();
+  assert.equal(s.state().edit.XL.scale, 3.5);
+  assert.equal(s.dom.byId("sc-num-XL").value, "3.5");
+  assert.equal(s.dom.byId("sc-sl-XL").value, "3.5");
+  const note = s.dom.byId("sc-note-XL");
+  assert.equal(note.hidden, false);
+  assert.ok(note.textContent.includes("saved XL scale 3.5 is outside 1.001 to 2"), note.textContent);
+  assert.equal(s.dom.byId("sc-dirty").textContent, "no unsaved changes");
+  assert.equal(s.dom.byId("sc-save").disabled, true);
+  s.setInput("sc-sl-XL", 1.8);
+  assert.equal(note.hidden, true);
+  await s.dom.byId("sc-save").click();
+  assert.deepEqual(g.saves, [{ kind: "Enemy_C_MoblinClub", tiers: { XL: { scale: 1.8 } } }]);
+  const doc = { kinds: [{ kind: "Enemy_Tiny", body_size: 0.2, limits: { XS: { min: 0.999, max: 0.999 }, S: { min: 0.999, max: 0.999 }, L: { min: 1.001, max: 5 }, XL: { min: 1.001, max: 5 } }, tiers: { L: tier("Enemy_C_L_Tiny", 1.2) } }] };
+  const edit = plain(s.ctx.szEditFromRow(doc.kinds[0]));
+  assert.deepEqual(edit.XS, { on: false, scale: 0.999 });
+  assert.deepEqual(edit.L, { on: true, scale: 1.2 });
+  assert.equal(s.ctx.szSavePayload(doc.kinds[0], edit), null);
+});
+
+test("a custom Enemy_C_ kind previews its vanilla base actor, and every spawn asks the server to land it on the floor", async () => {
+  const g = makeGame({ sizes: moblinDoc(2), known: ["Enemy_Moblin_Club", "Enemy_C_XL_MoblinClub"] });
+  g.land = at => ({ at: [at[0], 7.5, at[2]], ground: "floor" });
+  const s = loadScale(g);
+  assert.equal(s.ctx.szPreviewActor({ kind: "Enemy_C_MoblinClub", base: "Enemy_Moblin_Club" }), "Enemy_Moblin_Club");
+  assert.equal(s.ctx.szPreviewActor({ kind: "Enemy_Stalfos", base: null }), "Enemy_Stalfos");
+  assert.equal(s.ctx.szPreviewActor({ kind: "Enemy_Stalfos", base: "../Pack/x" }), "Enemy_Stalfos");
+  assert.equal(s.ctx.szPreviewActor({ kind: "Enemy_Stalfos" }), "Enemy_Stalfos");
+  await s.studio.open();
+  assert.ok(s.dom.byId("sc-preview-actor").textContent.includes("previews spawn Enemy_Moblin_Club, the vanilla actor it is cloned from"));
+  assert.ok(s.editorBtn("Spawn XL").dataset.tip.includes("Enemy_Moblin_Club on the floor"));
+  await s.editorBtn("Spawn Lineup (XS–XL)").click();
+  const spawns = g.calls.filter(c => c.url === "/api/game/spawn").map(c => c.body);
+  assert.deepEqual(spawns.map(b => b.kind), Array(5).fill("Enemy_Moblin_Club"));
+  assert.deepEqual(spawns.map(b => b.ground), Array(5).fill(true));
+  assert.deepEqual(plain(s.state().spawned), { XS: ["101.1"], S: ["102.1"], M: ["103.1"], L: ["104.1"], XL: ["105.1"] });
+  assert.deepEqual(g.actors.slice(1).map(a => a.pos[1]), Array(5).fill(7.5));
+  assert.equal(s.dom.byId("sc-status").className, "rc-msg ok");
+  assert.equal(s.dom.byId("sc-status").textContent.includes("No map floor"), false);
+
+  g.land = at => ({ at: [at[0], at[1] + 1.5, at[2]], ground: "link" });
+  await s.editorBtn("Spawn L").click();
+  assert.ok(s.dom.byId("sc-status").textContent.includes("spawned L Enemy_Moblin_Club (the vanilla actor Enemy_C_MoblinClub is cloned from)"));
+  assert.ok(s.dom.byId("sc-status").textContent.includes("No map floor was found under some spots, so those were placed 1.5 m above Link's height."));
+
+  await s.editorBtn("Spawn XL clone").click();
+  assert.equal(g.calls.filter(c => c.url === "/api/game/spawn").pop().body.kind, "Enemy_C_XL_MoblinClub");
+  assert.equal(g.calls.filter(c => c.url === "/api/game/spawn").pop().body.ground, true);
+  assert.equal(s.dom.byId("sc-notice").className, "sz-notice ok");
+
+  g.known.delete("Enemy_Moblin_Club");
+  g.warpLine = "spawn Enemy_Moblin_Club: not available here (refused)";
+  await s.editorBtn("Spawn S").click();
+  assert.ok(s.dom.byId("sc-status").textContent.includes("Enemy_Moblin_Club did not appear in this scene (spawn Enemy_Moblin_Club: not available here (refused))"));
+});
+
 test("Save posts only the changed tiers to /api/enemies/sizes, reports status, and supports adding omitted XS/S", async () => {
   const g = makeGame();
   const s = loadScale(g);
@@ -494,8 +620,12 @@ test("Save posts only the changed tiers to /api/enemies/sizes, reports status, a
   assert.equal(s.dom.byId("sc-on-XS").disabled, false);
   assert.equal(s.dom.byId("sc-sl-XS").disabled, true);
   assert.equal(s.dom.byId("sc-on-L").disabled, true);
-  assert.equal(s.dom.byId("sc-sl-XS").attributes.min, "0.05");
-  assert.equal(s.dom.byId("sc-num-XL").attributes.max, "20");
+  for (const t of ["XS", "S", "L", "XL"]) {
+    assert.equal(s.dom.byId("sc-sl-" + t).attributes.min, "0");
+    assert.equal(s.dom.byId("sc-sl-" + t).attributes.max, "5");
+  }
+  assert.equal(s.dom.byId("sc-num-XS").min, "0.05");
+  assert.equal(s.dom.byId("sc-num-XL").max, "5");
   const hp = () => walk(s.dom.byId("sc-readout"), []).filter(n => n.tagName === "TR").map(tr => tr.children.map(c => c.textContent)).find(r => r[0].startsWith("HP"));
   assert.deepEqual(hp().slice(1), ["—", "—", "1", "1.7", "2.5"]);
   s.dom.byId("sc-on-XS").checked = true;

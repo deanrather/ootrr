@@ -361,6 +361,12 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .sz-editor { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .sz-tier-name { width: 62px; display: flex; align-items: center; gap: 4px; font-weight: 600; font-size: 13px; cursor: pointer; }
 .sz-num { width: 84px; }
+.sz-tier-wrap { display: flex; flex-direction: column; gap: 2px; }
+.sz-track { position: relative; flex: 1; display: flex; align-items: center; min-width: 120px; }
+.sz-track input[type=range] { flex: 1; width: 100%; margin: 0; }
+.sz-block { position: absolute; top: 50%; height: 14px; transform: translateY(-50%); pointer-events: none; border-radius: 3px; background: repeating-linear-gradient(135deg, #0b0e1499 0 4px, #5a6272aa 4px 8px); }
+.sz-range { width: 104px; font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; white-space: nowrap; }
+.sz-tier-note { padding-left: 70px; }
 .sz-check { display: flex; align-items: center; gap: 4px; cursor: pointer; }
 .sz-table { border-collapse: collapse; font-size: 12px; width: 100%; }
 .sz-table th, .sz-table td { border: 1px solid var(--line); padding: 3px 8px; text-align: right; font-family: ui-monospace, Consolas, monospace; }

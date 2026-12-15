@@ -20,7 +20,11 @@ const EXPONENTS: [(&str, f64); 6] = [
     ("sight_mult", 0.30),
 ];
 const SCALE_MIN: f64 = 0.05;
-const SCALE_MAX: f64 = 20.0;
+const SCALE_MAX: f64 = 5.0;
+const SMALL_TOP: f64 = 0.999;
+const LARGE_LOW: f64 = 1.001;
+const PHYS_MIN: f64 = 0.35;
+const PHYS_MAX: f64 = 8.0;
 
 fn r3(x: f64) -> f64 {
     format!("{x:.3}").parse::<f64>().unwrap_or(x) + 0.0
@@ -36,6 +40,43 @@ fn body_size(kind: &Json) -> Option<f64> {
     let height: f64 = body.get("height").and_then(Json::as_f64)?;
     let d: f64 = (2.0 * radius).max(height);
     (d.is_finite() && d > 0.0).then_some(d)
+}
+
+fn limits(d: Option<f64>, tier: &str) -> (f64, f64) {
+    if tier == "XS" || tier == "S" {
+        let lo: f64 = d.map_or(SCALE_MIN, |d| SCALE_MIN.max(r3(PHYS_MIN / d)));
+        (lo.min(SMALL_TOP), SMALL_TOP)
+    } else {
+        let hi: f64 = d.map_or(SCALE_MAX, |d| SCALE_MAX.min(r3(PHYS_MAX / d)));
+        (LARGE_LOW, hi.max(LARGE_LOW))
+    }
+}
+
+fn limits_json(d: Option<f64>) -> Json {
+    let mut out: Json = Json::obj();
+    for t in TIERS {
+        let (lo, hi): (f64, f64) = limits(d, t);
+        out.put(t, Json::obj().with("min", Json::Num(lo)).with("max", Json::Num(hi)));
+    }
+    out
+}
+
+fn check_limits(kind: &str, d: Option<f64>, edits: &[(&'static str, f64)]) -> Hr<()> {
+    for (t, s) in edits {
+        let (lo, hi): (f64, f64) = limits(d, t);
+        if *s < lo || *s > hi {
+            let why: String = match d {
+                Some(b) => format!(" (its body is {b:.2} m, and a sized enemy stays from {PHYS_MIN} m to {PHYS_MAX} m)"),
+                None => String::new(),
+            };
+            return Err(Fail::bad(&format!("{t} scale for {kind} must be from {lo} to {hi}{why}")));
+        }
+    }
+    Ok(())
+}
+
+fn base_of(row: Option<&Json>) -> Json {
+    row.and_then(|r| r.get("base")).and_then(Json::as_str).filter(|b| !b.is_empty()).map_or(Json::Null, Json::from)
 }
 
 fn sized_actor(base: &str, tier: &str) -> String {
@@ -79,11 +120,14 @@ fn kind_out(kind: &str, tiers: &Json, kinds: Option<&Json>) -> Json {
             shown.put(t, tier_out(e));
         }
     }
+    let d: Option<f64> = row.and_then(body_size);
     Json::obj()
         .with("kind", kind.into())
         .with("name", row.and_then(|r| r.get("name")).cloned().unwrap_or(Json::Null))
-        .with("body_size", row.and_then(body_size).map_or(Json::Null, Json::Num))
+        .with("base", base_of(row))
+        .with("body_size", d.map_or(Json::Null, Json::Num))
         .with("hand_tuned", tuned.into())
+        .with("limits", limits_json(d))
         .with("tiers", shown)
 }
 
@@ -188,6 +232,7 @@ pub fn save(data_dir: Option<&P>, body: &Json) -> Hr<Json> {
     let mut all: Json = doc.get("kinds").filter(|k| k.as_obj().is_some()).cloned().ok_or_else(|| Fail::new(422, &format!("{shown} has no kinds object")))?;
     let mut tiers: Json = all.get(kind).filter(|t| t.as_obj().is_some()).cloned().ok_or_else(|| Fail::new(404, &format!("{kind} has no entry in {SIZES_FILE}")))?;
     let kinds: Option<Json> = read_opt(&d.join(KINDS_FILE))?;
+    check_limits(kind, kinds.as_ref().and_then(|k| k.get(kind)).and_then(body_size), &edits)?;
     for (t, s) in edits {
         let e: Json = retuned(kind, t, tiers.get(t), s);
         tiers.put(t, e);
@@ -261,7 +306,7 @@ mod tests {
     }
 
     fn kinds_text() -> &'static str {
-        r#"{"Enemy_Amos":{"name":"Armos","body":{"radius":0.85,"height":1.925,"rise":0.55}},"Enemy_C_MoblinClub":{"name":"Club Moblin","body":{"radius":1.5,"height":2.0}},"Enemy_NoBody":{"name":"Ghost"}}"#
+        r#"{"Enemy_Amos":{"name":"Armos","base":null,"body":{"radius":0.85,"height":1.925,"rise":0.55}},"Enemy_C_MoblinClub":{"name":"Club Moblin","base":"Enemy_Moblin_Club","body":{"radius":1.5,"height":2.0}},"Enemy_NoBody":{"name":"Ghost"}}"#
     }
 
     fn seeded(n: &str) -> PB {
@@ -302,6 +347,85 @@ mod tests {
         assert_eq!(body_size(&json::parse(r#"{"body":{"radius":"1","height":2}}"#).unwrap()), None);
         assert_eq!(sized_actor("Enemy_Stalfos", "XS"), "Enemy_C_XS_Stalfos");
         assert_eq!(sized_actor("Enemy_C_MoblinClub", "XL"), "Enemy_C_XL_MoblinClub");
+    }
+
+    fn lim(j: &Json, tier: &str) -> (f64, f64) {
+        let t: &Json = j.get("limits").and_then(|l| l.get(tier)).unwrap();
+        (t.get("min").and_then(Json::as_f64).unwrap(), t.get("max").and_then(Json::as_f64).unwrap())
+    }
+
+    #[test]
+    fn limits_keep_a_sized_enemy_between_the_generators_physical_floor_and_ceiling() {
+        assert_eq!(limits(None, "XS"), (0.05, 0.999));
+        assert_eq!(limits(None, "S"), (0.05, 0.999));
+        assert_eq!(limits(None, "L"), (1.001, 5.0));
+        assert_eq!(limits(None, "XL"), (1.001, 5.0));
+        assert_eq!(limits(Some(1.925), "XS"), (0.182, 0.999));
+        assert_eq!(limits(Some(1.925), "XL"), (1.001, 4.156));
+        assert_eq!(limits(Some(4.0), "XS"), (0.087, 0.999));
+        assert_eq!(limits(Some(4.0), "L"), (1.001, 2.0));
+        assert_eq!(limits(Some(20.0), "S"), (0.05, 0.999));
+        assert_eq!(limits(Some(1.0), "XL"), (1.001, 5.0));
+        assert_eq!(limits(Some(0.2), "XS"), (0.999, 0.999));
+        assert_eq!(limits(Some(12.0), "XL"), (1.001, 1.001));
+    }
+
+    #[test]
+    fn every_scale_the_generator_writes_is_inside_the_limits() {
+        for i in 1..=400 {
+            let d: f64 = f64::from(i) * 0.05;
+            let xs: f64 = (0.35 / d).max(0.40).min(1.0);
+            let xl: f64 = (8.0 / d).min(2.50).max(1.0);
+            let mut made: Vec<(&str, f64)> = Vec::new();
+            if xs < 0.95 {
+                made.push(("XS", r3(xs)));
+                made.push(("S", r3(xs.sqrt())));
+            }
+            if r3(xl) > 1.0 {
+                made.push(("L", r3(xl.sqrt())));
+                made.push(("XL", r3(xl)));
+            }
+            for (t, s) in made {
+                let (lo, hi): (f64, f64) = limits(Some(d), t);
+                assert!(lo <= s && s <= hi, "{t} {s} for a {d} m body is outside {lo}..{hi}");
+            }
+        }
+    }
+
+    #[test]
+    fn load_gives_each_kind_its_vanilla_base_and_tier_limits() {
+        let d: PB = seeded("limits");
+        let j: Json = load(Some(&d)).unwrap();
+        let club: &Json = row(&j, "Enemy_C_MoblinClub");
+        assert_eq!(club.get("base").and_then(Json::as_str), Some("Enemy_Moblin_Club"));
+        assert_eq!(lim(club, "XS"), (0.117, 0.999));
+        assert_eq!(lim(club, "XL"), (1.001, 2.667));
+        let amos: &Json = row(&j, "Enemy_Amos");
+        assert_eq!(amos.get("base"), Some(&Json::Null));
+        assert_eq!(lim(amos, "S"), (0.182, 0.999));
+        assert_eq!(lim(amos, "L"), (1.001, 4.156));
+        let keys: Vec<&str> = amos.as_obj().unwrap().iter().map(|(k, _)| k.as_str()).collect();
+        assert_eq!(keys, ["kind", "name", "base", "body_size", "hand_tuned", "limits", "tiers"]);
+        fs::remove_file(d.join(KINDS_FILE)).unwrap();
+        let bare: Json = load(Some(&d)).unwrap();
+        assert_eq!(row(&bare, "Enemy_C_MoblinClub").get("base"), Some(&Json::Null));
+        assert_eq!(lim(row(&bare, "Enemy_C_MoblinClub"), "XL"), (1.001, 5.0));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn save_refuses_a_scale_past_the_kinds_limits_and_says_why() {
+        let d: PB = seeded("past");
+        let big: Fail = save(Some(&d), &json::parse(r#"{"kind":"Enemy_C_MoblinClub","tiers":{"XL":{"scale":2.7}}}"#).unwrap()).unwrap_err();
+        assert_eq!(big.status, 400);
+        assert!(big.msg.contains("XL scale for Enemy_C_MoblinClub must be from 1.001 to 2.667") && big.msg.contains("3.00 m"), "{}", big.msg);
+        let tiny: Fail = save(Some(&d), &json::parse(r#"{"kind":"Enemy_C_MoblinClub","tiers":{"XS":{"scale":0.1}}}"#).unwrap()).unwrap_err();
+        assert!(tiny.msg.contains("from 0.117 to 0.999"), "{}", tiny.msg);
+        assert_eq!(fs::read_to_string(d.join(SIZES_FILE)).unwrap(), fixture());
+        save(Some(&d), &json::parse(r#"{"kind":"Enemy_C_MoblinClub","tiers":{"XL":{"scale":2.667},"XS":{"scale":0.117}}}"#).unwrap()).unwrap();
+        fs::remove_file(d.join(KINDS_FILE)).unwrap();
+        save(Some(&d), &json::parse(r#"{"kind":"Enemy_C_MoblinClub","tiers":{"XL":{"scale":4.9}}}"#).unwrap()).unwrap();
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]

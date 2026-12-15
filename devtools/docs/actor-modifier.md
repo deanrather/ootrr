@@ -19,7 +19,8 @@ Recolors one actor in the running game and hands back a recipe for the randomize
 Edits the size tiers that Random Enemy Sizes uses, one enemy at a time.
 
 - **Picker (left):** every enemy in `enemy_sizes.json` with its name, vanilla body size and tier summary. Filter by name, kind or sized actor, show hand-tuned enemies only, and sort by vanilla size, name or hand-tuned first.
-- **Tiers:** `XS` and `S` take a scale from 0.05 to below 1. `L` and `XL` take a scale above 1 up to 20. `M` is the vanilla enemy at scale 1 and is not stored. A tier the enemy lacks can be ticked on. A saved tier cannot be removed here.
+- **Tiers:** every tier's slider runs over the same 0 to 5 track, so the four line up. The parts a tier cannot take for this enemy are greyed out, and the slider and number box stop at their edge. `XS` and `S` stay below 1, and `L` and `XL` stay above 1. On top of that each enemy has its own limits, from the same physical floor and ceiling `gen_enemy_sizes.py` uses: a sized enemy stays from 0.35 m to 8 m tall or wide. So `XS` and `S` start at 0.35 m divided by the vanilla body size (at least 0.05), and `L` and `XL` end at 8 m divided by it (at most 5). The allowed range shows beside each tier, and hovering explains it. An enemy with no vanilla body size gets 0.05 to 0.999 and 1.001 to 5. `M` is the vanilla enemy at scale 1 and is not stored. A tier the enemy lacks can be ticked on. A saved tier cannot be removed here.
+- **Saved values outside the limits:** a saved scale outside the enemy's range, such as one written from an older body size, shows as it is, with a note under the tier. It is not counted as an unsaved change. Moving its slider brings it back into range.
 - **Auto S/L from XS/XL:** sets `S` to the square root of `XS` and `L` to the square root of `XL`, rounded to 3 decimals.
 - **Readout:** the table shows the body size and the six stat multipliers (`hp_mult`, `damage_mult`, `speed_mult`, `turn_speed_mult`, `attack_interval_mult`, `sight_mult`) each scale gives, exactly as **Save** writes them.
 - **Save:** writes only the changed tiers and marks them hand-tuned. **Save** is disabled while a save is running, and a slider moved during that time stays unsaved. **Revert** returns to the saved scales. Picking another enemy drops unsaved edits and the status line names the dropped tiers.
@@ -30,12 +31,14 @@ The two spawn cards answer different questions.
 
 | | Visual preview | Playtest hitbox |
 |---|---|---|
-| Spawns | the vanilla enemy | the cloned `Enemy_C_<Tier>_<Stem>` actor from the loaded mod |
+| Spawns | the vanilla enemy; for a custom `Enemy_C_*` kind, its vanilla `base` actor | the cloned `Enemy_C_<Tier>_<Stem>` actor from the loaded mod |
 | Size comes from | the slider, saved or not | the scale the mod was built with |
 | Hitbox and stats | vanilla | scaled |
 | Needs a mod rebuild | no | yes |
 | Calls | `POST /api/game/spawn`, then `POST /api/recolor/game` (`set` `scale`) | `POST /api/game/spawn` |
 
+- **Custom kinds:** a custom kind such as `Enemy_C_MoblinClub` exists only in a mod built with that custom enemy, so spawning it in another game fails. Visual preview spawns its vanilla `base` from `enemy_kinds.json` (`Enemy_Moblin_Club`), which has the same model. The card names the actor it spawns.
+- **Where they land:** each spot in front of Link is sent with `"ground": true`. The server moves it onto the map's floor there, 0.5 m above it, using the map's collision: the floor nearest Link's height, from 6 m above to 30 m below him. With no floor found it goes 1.5 m above Link's height, and the status line says so. Both cards land this way.
 - **Visual preview:** **Spawn XS** to **Spawn XL** place one enemy, and **Spawn Lineup (XS–XL)** places all five side by side in front of Link. Dragging a slider afterwards resizes that tier's preview live. The resize calls go through one queue, so only the latest value per actor is sent. Picking another enemy during a spawn stops the run, and the actors already spawned are no longer resized.
 - **Playtest hitbox:** use it to judge how the size plays. Save, build a mod with `feature-random-enemy-sizes` from the saved file, load it in the game, then spawn the clone. When the loaded mod lacks the clone, or the slider differs from the saved scale, the card says so.
 
@@ -45,14 +48,16 @@ Read only. Works without `--longshot-mod`.
 
 ```
 {"found": true, "path": "<shown path>/enemy_sizes.json", "weights": {...}, "kinds": [
-  {"kind": "Enemy_Amos", "name": "Armos", "body_size": 1.925, "hand_tuned": false, "tiers": {
+  {"kind": "Enemy_Amos", "name": "Armos", "base": null, "body_size": 1.925, "hand_tuned": false,
+   "limits": {"XS": {"min": 0.182, "max": 0.999}, "S": {...}, "L": {"min": 1.001, "max": 4.156}, "XL": {...}}, "tiers": {
     "XS": {"actor": "Enemy_C_XS_Amos", "scale": 0.4, "hp_mult": 0.4, "damage_mult": 0.577, "speed_mult": 1.51,
            "turn_speed_mult": 1.51, "attack_interval_mult": 0.662, "sight_mult": 0.76, "overrides": {...}, "hand_tuned": false}
   }}
 ]}
 ```
 
-- `name` and `body_size` come from `enemy_kinds.json` beside the file (`body_size` is the larger of twice `body.radius` and `body.height`). Both are `null` when the kind or its body is missing.
+- `name`, `base` and `body_size` come from `enemy_kinds.json` beside the file (`body_size` is the larger of twice `body.radius` and `body.height`). Each is `null` when the kind, its base or its body is missing.
+- `limits` gives each tier's allowed scale. Small tiers: from the larger of 0.05 and 0.35 m divided by `body_size`, to 0.999. Large tiers: from 1.001 to the smaller of 5 and 8 m divided by `body_size`. Both are rounded to 3 decimals as `gen_enemy_sizes.py` rounds, so every scale it writes is inside. With no `body_size` the limits are 0.05 to 0.999 and 1.001 to 5.
 - A missing file answers 200 with `"found": false`, the path that was tried and an empty `kinds`. With no data folder at all `path` is `null`. A file that is not JSON or has no `kinds` object answers 422.
 
 ## `POST /api/enemies/sizes`
@@ -61,7 +66,11 @@ Body: `{"kind": "Enemy_Amos", "tiers": {"XS": {"scale": 0.35}, "XL": {"scale": 3
 
 - Each given tier gets the scale rounded to 3 decimals, the six multipliers recomputed from it (exponents 1.0, 0.60, -0.45, -0.45, 0.45, 0.30, as in `gen_enemy_sizes.py`) and `"hand_tuned": true`. Its `actor` and `overrides` are kept. A new tier gets the actor name `Enemy_C_<Tier>_<Stem>` and empty overrides.
 - `version`, `weights`, `kinds_from`, every other kind and every tier not named stay as they were. The file is written to `enemy_sizes.json.tmp`, flushed to disk and renamed over the old file.
-- Origin-checked like the other save routes (403), JSON only (415). 400 for a bad body: no kind, no tiers, an unknown tier, a scale that is not a number, outside 0.05 to 20, or on the wrong side of 1 after rounding. 404 when no data folder is set, the file is missing or the kind has no entry.
+- Origin-checked like the other save routes (403), JSON only (415). 400 for a bad body: no kind, no tiers, an unknown tier, a scale that is not a number, outside 0.05 to 5, on the wrong side of 1 after rounding, or outside the kind's `limits` (the message gives the range and the body size). 404 when no data folder is set, the file is missing or the kind has no entry.
+
+## `POST /api/game/spawn` with `ground`
+
+Scale sends `{"kind": ..., "at": [x, y, z], "ground": true}`. With `ground` true the server looks up the floor heights at `x`, `z` in the game's map (by its name, else another map of the same family, child or adult), using the open game's collision. It keeps the one nearest `y` from 6 m above to 30 m below, and spawns 0.5 m above it. With no floor there, or no game folder open, it spawns 1.5 m above `y`. The reply adds `"at"` (the spot used) and `"ground"` (`"floor"` or `"link"`). Without `ground`, or with `false`, the spot is used as given, as the Gold Skulltula and map spawns need. A `ground` that is not true or false answers 400.
 
 ## Data path rule
 
