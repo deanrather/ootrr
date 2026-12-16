@@ -142,12 +142,15 @@ function settings_secs(p) {
         rows.push(...rs);
         return rs.map((r) => r.el);
       }
+      const always = sec.notes && sec.notes[s.id];
       if (it.view) {
         const r = view_row(s, it.view);
+        if (always) r.el.append(h("div", { class: "hitnote rownote" }, always));
         rows.push(r);
         return r.el;
       }
       const r = make_row(state.schema, s, ctx);
+      if (always) r.el.append(h("div", { class: "hitnote rownote" }, always));
       if (it.only) for (const o of r.el.querySelectorAll("select option")) o.disabled = !it.only.includes(o.value);
       rows.push(r);
       return r.el;
