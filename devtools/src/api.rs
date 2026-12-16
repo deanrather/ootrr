@@ -555,7 +555,7 @@ impl Api {
                 Ok(reply(true, &text))
             }
             crate::skin_live::Op::Show => {
-                let (skin, parts, _): (String, Vec<crate::skins::Part>, bool) = crate::skins::parse(j).map_err(|why| Fail::bad(&why))?;
+                let (skin, parts): (String, Vec<crate::skins::Part>) = crate::skins::parse_ready(j).map_err(|why| Fail::bad(&why))?;
                 crate::skin_live::skin_name(&skin).map_err(|why| Fail::bad(&why))?;
                 let got: Result<Vec<u8>, String> = self.with(|s| crate::skins::paint_png(&mut s.lib, &mut s.skins, &skin, &parts))?;
                 let png: Vec<u8> = got.map_err(|why| Fail::new(404, &why))?;
@@ -1579,6 +1579,15 @@ impl Api {
                 let got: Result<Json, String> = self.with(|s| crate::skins::paint(&mut s.lib, &mut s.skins, &skin, &parts, full))?;
                 Answer::json(&got.map_err(|why| Fail::new(404, &why))?)
             }
+            "/api/skin/pick" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("a pick is shown from this program's own page only"));
+                }
+                let (skin, parts, _): (String, Vec<crate::skins::Part>, bool) = crate::skins::parse(&j).map_err(|why| Fail::bad(&why))?;
+                let aim: crate::skins::Aim = crate::skins::aim(&j, parts.len()).map_err(|why| Fail::bad(&why))?;
+                let got: Result<Json, String> = self.with(|s| crate::skins::pick(&mut s.lib, &mut s.skins, &skin, parts, aim))?;
+                Answer::json(&got.map_err(|why| Fail::new(404, &why))?)
+            }
             _ => return Err(Fail::new(404, "no such endpoint")),
         })
     }
@@ -2296,6 +2305,21 @@ mod tests {
         assert_eq!(a.answer(&rq("POST", "/api/skin/paint", &[json], body)).status, 403);
         assert_eq!(a.answer(&rq("POST", "/api/skin/paint", &[json, ("origin", "https://evil.example")], body)).status, 403);
         assert_ne!(a.answer(&rq("POST", "/api/skin/paint", &[json, own], body)).status, 403);
+    }
+
+    #[test]
+    fn feat_skin_pick_is_taken_from_the_own_page_only_and_a_bad_aim_is_a_sentence() {
+        let a: Api = Api::new(false, false);
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        let json: (&str, &str) = ("content-type", "application/json");
+        let body: &str = r#"{"skin":"A_Alb","parts":[],"at":[0.5,0.5],"reach":15}"#;
+        assert_eq!(a.answer(&rq("POST", "/api/skin/pick", &[json], body)).status, 403);
+        assert_eq!(a.answer(&rq("POST", "/api/skin/pick", &[json, ("origin", "https://evil.example")], body)).status, 403);
+        assert_eq!(a.answer(&rq("POST", "/api/skin/pick", &[json, own], body)).status, 409);
+        for bad in [r#"{"skin":"A_Alb","parts":[]}"#, r#"{"skin":"A_Alb","parts":[],"part":0}"#, r#"{"skin":"A_Alb","parts":[{"pick":"hue"}],"part":0,"at":[0,0],"reach":15}"#] {
+            let got: Answer = a.answer(&rq("POST", "/api/skin/pick", &[json, own], bad));
+            assert_eq!(got.status, 400, "{bad}");
+        }
     }
 
     #[test]

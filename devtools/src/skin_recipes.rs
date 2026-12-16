@@ -84,7 +84,7 @@ fn clean(j: &Json) -> Result<Json, String> {
             return Err(format!("{tex} is listed twice"));
         }
         let probe: Json = Json::obj().with("skin", tex.as_str().into()).with("parts", list.clone());
-        let (_, got, _): (String, Vec<skins::Part>, bool) = skins::parse(&probe).map_err(|e| format!("{tex}: {e}"))?;
+        let (_, got): (String, Vec<skins::Part>) = skins::parse_ready(&probe).map_err(|e| format!("{tex}: {e}"))?;
         parts += got.len();
     }
     if parts == 0 {
@@ -368,6 +368,15 @@ mod tests {
         }
         assert!(!f.exists());
         assert_eq!(save(&f, &jp(r##"{"name":"a","enemy":"E","skins":{"A_Alb":[{"to":"#112233","pick":"grey"}]}}"##).unwrap(), false).map(|j| names(&j)).unwrap(), ["a"]);
+    }
+
+    #[test]
+    fn feat_a_recolour_with_a_part_that_has_no_colour_is_refused_naming_the_part() {
+        let r: PB = root("colourless");
+        let f: PB = path(&r);
+        let e: Fail = save(&f, &jp(r##"{"name":"a","enemy":"E","skins":{"A_Alb":[{"to":"#112233","pick":"hue"},{"pick":"hue"}]}}"##).unwrap(), false).unwrap_err();
+        assert_eq!((e.status, e.msg.as_str()), (400, "A_Alb: part 1 has no new colour yet"));
+        assert!(!f.exists());
     }
 
     #[test]

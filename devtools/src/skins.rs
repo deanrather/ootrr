@@ -20,6 +20,7 @@ const GREY_CHROMA: (f32, f32) = (6.0, 18.0);
 const GREY_BELOW: f32 = 12.0;
 const WINDOW: usize = 2;
 const KEEP: usize = 4;
+const DIM: f32 = 0.25;
 
 pub fn valid(s: &str) -> bool {
     !s.is_empty() && s.len() <= MAX_NAME && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
@@ -46,7 +47,7 @@ impl Cache {
 }
 
 pub struct Part {
-    pub to: [u8; 3],
+    pub to: Option<[u8; 3]>,
     pub grey: bool,
     pub mid: f32,
     pub span: f32,
@@ -213,7 +214,10 @@ fn part(j: &Json, at: usize) -> Result<Part, String> {
     if !matches!(j, Json::Obj(_)) {
         return Err(format!("part {at} must be an object"));
     }
-    let to: [u8; 3] = j.get("to").and_then(Json::as_str).and_then(hex).ok_or_else(|| format!("part {at}: to must be a colour like #rrggbb"))?;
+    let to: Option<[u8; 3]> = match j.get("to") {
+        None | Some(Json::Null) => None,
+        Some(v) => Some(v.as_str().and_then(hex).ok_or_else(|| format!("part {at}: to must be a colour like #rrggbb"))?),
+    };
     let grey: bool = match j.get("pick").and_then(Json::as_str) {
         Some("hue") => false,
         Some("grey") => true,
@@ -255,38 +259,75 @@ pub fn parse(j: &Json) -> Result<(String, Vec<Part>, bool), String> {
     Ok((skin.to_string(), parts, full))
 }
 
+pub fn parse_ready(j: &Json) -> Result<(String, Vec<Part>), String> {
+    let (skin, parts, _): (String, Vec<Part>, bool) = parse(j)?;
+    match parts.iter().position(|p| p.to.is_none()) {
+        Some(i) => Err(format!("part {i} has no new colour yet")),
+        None => Ok((skin, parts)),
+    }
+}
+
+pub enum Aim {
+    At(f32, f32, f32),
+    Part(usize),
+}
+
+pub fn aim(j: &Json, n: usize) -> Result<Aim, String> {
+    match (j.get("at"), j.get("part")) {
+        (Some(a), None) => {
+            let bad: &str = "at must be [x, y], each a number from 0 to 1";
+            let a: &[Json] = a.as_arr().filter(|a| a.len() == 2).ok_or(bad)?;
+            let xy: Vec<f32> = a.iter().filter_map(Json::as_f64).filter(|v| (0.0..=1.0).contains(v)).map(|v| v as f32).collect();
+            if xy.len() != 2 {
+                return Err(bad.to_string());
+            }
+            let reach: f64 = j.get("reach").and_then(Json::as_f64).filter(|r| r.is_finite() && (1.0..=360.0).contains(r)).ok_or("reach must be a number from 1 to 360")?;
+            Ok(Aim::At(xy[0], xy[1], reach as f32))
+        }
+        (None, Some(p)) => match p.as_i64().filter(|i| *i >= 0 && (*i as usize) < n) {
+            Some(i) => Ok(Aim::Part(i as usize)),
+            None => Err(format!("part must be the place of a part in the list, which holds {n}")),
+        },
+        _ => Err("give either at with reach, or part".to_string()),
+    }
+}
+
 fn tint_of(p: &Part) -> Tint {
-    let t: Tint = Tint::new(p.to);
+    let t: Tint = Tint::new(p.to.unwrap_or_default());
     if p.grey { t.grey(GREY_CHROMA.0, GREY_CHROMA.1) } else { t.band(p.mid, p.span).chroma(HUE_CHROMA.0, HUE_CHROMA.1) }.light(p.light.0, p.light.1)
 }
 
-fn fits(parts: &[Part], img: &Img) -> (Vec<Tint>, Vec<usize>) {
-    let mut ts: Vec<Tint> = Vec::new();
+fn fits(parts: &[Part], img: &Img, pick: bool) -> (Vec<(usize, Tint)>, Vec<usize>) {
+    let mut ts: Vec<(usize, Tint)> = Vec::new();
     let mut empty: Vec<usize> = Vec::new();
-    for (i, p) in parts.iter().enumerate() {
+    for (i, p) in parts.iter().enumerate().filter(|(_, p)| pick || p.to.is_some()) {
         match tint_of(p).fit(img) {
-            Some(t) => ts.push(t),
+            Some(t) => ts.push((i, t)),
             None => empty.push(i),
         }
     }
     (ts, empty)
 }
 
-fn map(ts: &[Tint], c: [u8; 3]) -> [u8; 3] {
-    let mut best: Option<(f32, usize)> = None;
-    for (i, t) in ts.iter().enumerate() {
+fn winner(ts: &[(usize, Tint)], c: [u8; 3]) -> Option<(usize, f32)> {
+    let mut best: Option<(usize, f32)> = None;
+    for (k, (_, t)) in ts.iter().enumerate() {
         let w: f32 = t.weight(c);
-        if w > 0.0 && best.is_none_or(|b| w > b.0) {
-            best = Some((w, i));
+        if w > 0.0 && best.is_none_or(|b| w > b.1) {
+            best = Some((k, w));
         }
     }
-    match best {
-        Some((_, i)) => ts[i].rgb(c),
+    best
+}
+
+fn map(ts: &[(usize, Tint)], c: [u8; 3]) -> [u8; 3] {
+    match winner(ts, c) {
+        Some((k, _)) => ts[k].1.rgb(c),
         None => c,
     }
 }
 
-fn painted(img: &Img, ts: &[Tint]) -> Img {
+fn painted(img: &Img, ts: &[(usize, Tint)]) -> Img {
     let mut out: Img = img.clone();
     for p in out.px.chunks_exact_mut(4) {
         let c: [u8; 3] = map(ts, [p[0], p[1], p[2]]);
@@ -296,7 +337,7 @@ fn painted(img: &Img, ts: &[Tint]) -> Img {
 }
 
 pub fn paint_picture(base: &Img, parts: &[Part]) -> (Img, Vec<usize>) {
-    let (ts, empty): (Vec<Tint>, Vec<usize>) = fits(parts, base);
+    let (ts, empty): (Vec<(usize, Tint)>, Vec<usize>) = fits(parts, base, false);
     if ts.is_empty() {
         return (base.clone(), empty);
     }
@@ -323,18 +364,16 @@ pub fn paint_png(lib: &mut Library, cache: &mut Cache, skin: &str, parts: &[Part
 }
 
 fn paint_img(lib: &mut Library, cache: &mut Cache, skin: &str, parts: &[Part], full: bool) -> Res<Result<(Img, Count, Vec<usize>), String>> {
-    if let Err(why) = load(lib, cache, skin)? {
-        return Ok(Err(why));
-    }
-    let Some(last) = cache.get(skin) else {
-        return Ok(Err(format!("{skin} is not loaded")));
+    let last: &Last = match loaded(lib, cache, skin)? {
+        Ok(l) => l,
+        Err(why) => return Ok(Err(why)),
     };
     let base: &Img = if full { &last.full } else { &last.small };
     let mut count: Count = Count::default();
     let (img, empty): (Img, Vec<usize>) = if !full {
         paint_picture(base, parts)
     } else {
-        let (ts, empty): (Vec<Tint>, Vec<usize>) = fits(parts, base);
+        let (ts, empty): (Vec<(usize, Tint)>, Vec<usize>) = fits(parts, base, false);
         if ts.is_empty() {
             (base.clone(), empty)
         } else {
@@ -353,14 +392,7 @@ pub fn unit(v: Option<&str>, what: &str) -> Result<f32, String> {
     v.and_then(|s| s.parse::<f32>().ok()).filter(|n| n.is_finite() && (0.0..=1.0).contains(n)).ok_or_else(|| format!("{what} must be a number from 0 to 1"))
 }
 
-pub fn pixel(lib: &mut Library, cache: &mut Cache, skin: &str, x: f32, y: f32) -> Res<Result<Json, String>> {
-    if let Err(why) = load(lib, cache, skin)? {
-        return Ok(Err(why));
-    }
-    let Some(last) = cache.get(skin) else {
-        return Ok(Err(format!("{skin} is not loaded")));
-    };
-    let im: &Img = &last.full;
+fn sample(im: &Img, x: f32, y: f32) -> ([u8; 3], f32, f32, bool) {
     let cx: usize = (x * (im.w - 1) as f32).round() as usize;
     let cy: usize = (y * (im.h - 1) as f32).round() as usize;
     let mut sum: [u32; 3] = [0; 3];
@@ -376,14 +408,69 @@ pub fn pixel(lib: &mut Library, cache: &mut Cache, skin: &str, x: f32, y: f32) -
     }
     let rgb: [u8; 3] = sum.map(|s| ((s + n / 2) / n) as u8);
     let (h, chroma): (f32, f32) = sh::hue(rgb.map(|v| v as f32));
+    (rgb, h, chroma, chroma < GREY_BELOW)
+}
+
+fn loaded<'a>(lib: &mut Library, cache: &'a mut Cache, skin: &str) -> Res<Result<&'a Last, String>> {
+    if let Err(why) = load(lib, cache, skin)? {
+        return Ok(Err(why));
+    }
+    Ok(cache.get(skin).ok_or_else(|| format!("{skin} is not loaded")))
+}
+
+pub fn pixel(lib: &mut Library, cache: &mut Cache, skin: &str, x: f32, y: f32) -> Res<Result<Json, String>> {
+    let last: &Last = match loaded(lib, cache, skin)? {
+        Ok(l) => l,
+        Err(why) => return Ok(Err(why)),
+    };
+    let (rgb, h, chroma, grey): ([u8; 3], f32, f32, bool) = sample(&last.full, x, y);
     let light: f32 = sh::oklab(sh::lin(rgb))[0];
-    let pick: &str = if chroma < GREY_BELOW { "grey" } else { "hue" };
     Ok(Ok(Json::obj()
         .with("rgb", format!("#{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2]).into())
         .with("hue", Json::Num(h as f64))
         .with("chroma", Json::Num(chroma as f64))
         .with("light", Json::Num(light as f64))
-        .with("pick", pick.into())))
+        .with("pick", if grey { "grey" } else { "hue" }.into())))
+}
+
+fn picked(img: &Img, parts: &[Part], i: usize) -> (Img, usize) {
+    let (ts, _): (Vec<(usize, Tint)>, Vec<usize>) = fits(parts, img, true);
+    let me: Option<usize> = ts.iter().position(|t| t.0 == i);
+    let mut out: Img = img.clone();
+    let mut taken: usize = 0;
+    for p in out.px.chunks_exact_mut(4) {
+        let w: f32 = match (me, winner(&ts, [p[0], p[1], p[2]])) {
+            (Some(m), Some((k, w))) if k == m => w,
+            _ => 0.0,
+        };
+        taken += (w > 0.0) as usize;
+        for v in &mut p[..3] {
+            let f: f32 = *v as f32;
+            *v = (f * DIM + w * f * (1.0 - DIM)).round() as u8;
+        }
+    }
+    (out, taken)
+}
+
+pub fn pick(lib: &mut Library, cache: &mut Cache, skin: &str, mut parts: Vec<Part>, aim: Aim) -> Res<Result<Json, String>> {
+    let last: &Last = match loaded(lib, cache, skin)? {
+        Ok(l) => l,
+        Err(why) => return Ok(Err(why)),
+    };
+    let i: usize = match aim {
+        Aim::Part(i) => i,
+        Aim::At(x, y, reach) => {
+            let (_, mid, _, grey): ([u8; 3], f32, f32, bool) = sample(&last.full, x, y);
+            parts.push(Part { to: None, grey, mid, span: reach, light: (0.0, 1.0) });
+            parts.len() - 1
+        }
+    };
+    let (img, taken): (Img, usize) = picked(&last.small, &parts, i);
+    Ok(Ok(Json::obj()
+        .with("w", Json::Int(img.w as i64))
+        .with("h", Json::Int(img.h as i64))
+        .with("png", base64(&png::encode(&img)).into())
+        .with("taken", Json::Int(taken as i64))))
 }
 
 #[cfg(test)]
@@ -412,6 +499,167 @@ mod tests {
     fn part_of(to: &str, pick: &str, mid: f64, span: f64) -> Part {
         let j: Json = jp(&format!(r##"{{"to": "{to}", "pick": "{pick}", "mid": {mid}, "span": {span}}}"##)).unwrap();
         part(&j, 0).unwrap()
+    }
+
+    fn wheel() -> Img {
+        let mut a: Img = Img::new(180, 20);
+        for y in 0..20 {
+            for x in 0..180 {
+                let h: f32 = (x / 5) as f32 * 10.0;
+                let v: f32 = 120.0 + (y / 5) as f32 * 40.0;
+                let f = |n: f32| {
+                    let k: f32 = (n + h / 60.0) % 6.0;
+                    v - v * 0.8 * k.min(4.0 - k).clamp(0.0, 1.0)
+                };
+                a.put(x, y, [f(5.0) as u8, f(3.0) as u8, f(1.0) as u8, 255]);
+            }
+        }
+        a
+    }
+
+    fn bare(grey: bool, mid: f32, span: f32) -> Part {
+        Part { to: None, grey, mid, span, light: (0.0, 1.0) }
+    }
+
+    fn dim(img: &Img) -> Img {
+        let mut out: Img = img.clone();
+        for p in out.px.chunks_exact_mut(4) {
+            for v in &mut p[..3] {
+                *v = (*v as f32 * 0.25).round() as u8;
+            }
+        }
+        out
+    }
+
+    fn lit(img: &Img, shown: &Img) -> Vec<usize> {
+        let d: Img = dim(img);
+        (0..img.w * img.h).filter(|i| shown.px[i * 4..i * 4 + 3] != d.px[i * 4..i * 4 + 3]).collect()
+    }
+
+    fn changed(a: &Img, b: &Img) -> Vec<usize> {
+        (0..a.w * a.h).filter(|i| a.px[i * 4..i * 4 + 4] != b.px[i * 4..i * 4 + 4]).collect()
+    }
+
+    #[test]
+    fn feat_a_part_with_no_colour_paints_nothing_and_empty_keeps_list_places() {
+        let img: Img = two();
+        let j: Json = jp(r##"{"skin": "A_Alb", "parts": [{"pick": "hue", "mid": 0, "span": 30}, {"to": null, "pick": "hue"}, {"to": "#2040e0", "pick": "hue", "mid": 0, "span": 30}, {"to": "#2040e0", "pick": "hue", "mid": 200, "span": 20}]}"##).unwrap();
+        let (_, parts, _): (String, Vec<Part>, bool) = parse(&j).unwrap();
+        assert_eq!(parts.iter().map(|p| p.to.is_some()).collect::<Vec<bool>>(), [false, false, true, true]);
+        let (out, empty): (Img, Vec<usize>) = paint_picture(&img, &parts);
+        let (only, _): (Img, Vec<usize>) = paint_picture(&img, &[part_of("#2040e0", "hue", 0.0, 30.0)]);
+        assert_eq!(empty, [3]);
+        assert_eq!(out, only);
+        assert_ne!(out, img);
+    }
+
+    #[test]
+    fn feat_saving_or_showing_a_part_with_no_colour_names_the_part() {
+        let j: Json = jp(r##"{"skin": "A_Alb", "parts": [{"to": "#102030", "pick": "hue"}, {"to": null, "pick": "grey"}]}"##).unwrap();
+        let why: String = parse_ready(&j).err().unwrap_or_default();
+        assert_eq!(why, "part 1 has no new colour yet");
+        let ok: Json = jp(r##"{"skin": "A_Alb", "parts": [{"to": "#102030", "pick": "hue"}]}"##).unwrap();
+        assert_eq!(parse_ready(&ok).map(|r| r.1.len()), Ok(1));
+    }
+
+    #[test]
+    fn feat_a_pick_by_at_lights_exactly_what_the_part_takes_once_it_has_a_colour() {
+        let img: Img = wheel();
+        let at: (f32, f32) = (22.0 / 179.0, 12.0 / 19.0);
+        let (rgb, mid, _, grey): ([u8; 3], f32, f32, bool) = sample(&img, at.0, at.1);
+        assert!(!grey, "{rgb:?}");
+        let mut parts: Vec<Part> = vec![part_of("#2040e0", "hue", 10.0, 30.0)];
+        parts.push(bare(grey, mid, 15.0));
+        let (shown, taken): (Img, usize) = picked(&img, &parts, 1);
+        let before: (Img, Vec<usize>) = paint_picture(&img, &parts[..1]);
+        parts[1].to = Some([0, 255, 0]);
+        let after: (Img, Vec<usize>) = paint_picture(&img, &parts);
+        let won: Vec<usize> = changed(&before.0, &after.0);
+        eprintln!("pick at {at:?} took {taken} of {} pixels", img.w * img.h);
+        assert!(taken > 0 && taken < img.w * img.h / 4, "{taken}");
+        assert_eq!(lit(&img, &shown), won);
+        assert_eq!(taken, won.len());
+    }
+
+    #[test]
+    fn feat_two_parts_over_one_hue_each_pixel_lights_for_the_part_the_paint_gives_it() {
+        let img: Img = wheel();
+        let a: Part = part_of("#00ff00", "hue", 0.0, 30.0);
+        let b: Part = part_of("#0000ff", "hue", 20.0, 30.0);
+        let both: (Img, Vec<usize>) = paint_picture(&img, &[part_of("#00ff00", "hue", 0.0, 30.0), part_of("#0000ff", "hue", 20.0, 30.0)]);
+        let only_a: (Img, Vec<usize>) = paint_picture(&img, &[part_of("#00ff00", "hue", 0.0, 30.0)]);
+        let only_b: (Img, Vec<usize>) = paint_picture(&img, &[part_of("#0000ff", "hue", 20.0, 30.0)]);
+        let parts: Vec<Part> = vec![a, b];
+        let (la, lb): (Vec<usize>, Vec<usize>) = (lit(&img, &picked(&img, &parts, 0).0), lit(&img, &picked(&img, &parts, 1).0));
+        eprintln!("part 0 lights {}, part 1 lights {}", la.len(), lb.len());
+        assert!(!la.is_empty() && !lb.is_empty());
+        let px = |m: &Img, i: usize| m.px[i * 4..i * 4 + 4].to_vec();
+        for i in 0..img.w * img.h {
+            let (ia, ib): (bool, bool) = (la.contains(&i), lb.contains(&i));
+            assert!(!(ia && ib), "{i}");
+            if ia {
+                assert_eq!(px(&both.0, i), px(&only_a.0, i), "{i}");
+            } else if ib {
+                assert_eq!(px(&both.0, i), px(&only_b.0, i), "{i}");
+            } else {
+                assert_eq!(px(&both.0, i), px(&img, i), "{i}");
+            }
+        }
+        let twins: Vec<Part> = vec![bare(false, 0.0, 30.0), bare(false, 0.0, 30.0)];
+        assert!(picked(&img, &twins, 0).1 > 0);
+        assert_eq!(picked(&img, &twins, 1).1, 0);
+    }
+
+    #[test]
+    fn feat_a_pick_of_a_part_that_fits_nothing_dims_everything() {
+        let img: Img = two();
+        let (shown, taken): (Img, usize) = picked(&img, &[part_of("#2040e0", "hue", 0.0, 30.0), bare(false, 200.0, 20.0)], 1);
+        assert_eq!((shown, taken), (dim(&img), 0));
+    }
+
+    #[test]
+    fn feat_a_pick_needs_one_of_at_or_part_and_a_known_part() {
+        let a = |s: &str| aim(&jp(s).unwrap(), 2);
+        assert!(matches!(a(r#"{"at": [0.5, 0.25], "reach": 15}"#), Ok(Aim::At(x, y, r)) if (x, y, r) == (0.5, 0.25, 15.0)));
+        assert!(matches!(a(r#"{"part": 1}"#), Ok(Aim::Part(1))));
+        for bad in [
+            r#"{}"#,
+            r#"{"at": [0.5, 0.5], "reach": 15, "part": 0}"#,
+            r#"{"part": 2}"#,
+            r#"{"part": -1}"#,
+            r#"{"part": "0"}"#,
+            r#"{"at": [0.5, 0.5]}"#,
+            r#"{"at": [0.5, 0.5], "reach": 0}"#,
+            r#"{"at": [0.5, 1.5], "reach": 15}"#,
+            r#"{"at": [0.5], "reach": 15}"#,
+            r#"{"at": [0.5, "x"], "reach": 15}"#,
+        ] {
+            let got: Result<Aim, String> = a(bad);
+            assert!(got.as_ref().is_err_and(|w| w.ends_with(|c: char| c.is_alphanumeric()) && !w.contains('\n')), "{bad}");
+        }
+        assert!(aim(&jp(r#"{"part": 0}"#).unwrap(), 0).is_err());
+    }
+
+    #[test]
+    fn feat_paint_bytes_with_every_part_coloured_are_unchanged() {
+        let img: Img = wheel();
+        let parts: Vec<Part> = vec![part_of("#00ff00", "hue", 0.0, 30.0), part_of("#0000ff", "hue", 0.0, 30.0), part_of("#ff00ff", "hue", 120.0, 60.0)];
+        let ts: Vec<Tint> = parts.iter().filter_map(|p| tint_of(p).fit(&img)).collect();
+        assert_eq!(ts.len(), 3);
+        let mut want: Img = img.clone();
+        for p in want.px.chunks_exact_mut(4) {
+            let c: [u8; 3] = [p[0], p[1], p[2]];
+            let mut best: Option<(f32, usize)> = None;
+            for (i, t) in ts.iter().enumerate() {
+                let w: f32 = t.weight(c);
+                if w > 0.0 && best.is_none_or(|b| w > b.0) {
+                    best = Some((w, i));
+                }
+            }
+            p[..3].copy_from_slice(&best.map_or(c, |b| ts[b.1].rgb(c)));
+        }
+        assert_ne!(want, img);
+        assert_eq!(paint_picture(&img, &parts).0, want);
     }
 
     #[test]
@@ -573,7 +821,7 @@ mod tests {
     fn bad_input_is_refused_with_a_sentence() {
         let ok: &str = r##"{"skin": "A_Alb", "parts": [{"to": "#102030", "pick": "hue", "mid": 10, "span": 40, "light": [0.1, 0.9]}], "full": false}"##;
         let (s, p, f): (String, Vec<Part>, bool) = parse(&jp(ok).unwrap()).unwrap();
-        assert_eq!((s.as_str(), p.len(), f, p[0].to), ("A_Alb", 1, false, [0x10, 0x20, 0x30]));
+        assert_eq!((s.as_str(), p.len(), f, p[0].to), ("A_Alb", 1, false, Some([0x10, 0x20, 0x30])));
         let nine: String = format!(r##"{{"skin": "A_Alb", "parts": [{}]}}"##, vec![r##"{"to": "#000000", "pick": "grey"}"##; MAX_PARTS + 1].join(","));
         let bad: Vec<String> = vec![
             nine,
@@ -635,6 +883,23 @@ mod tests {
         let px: Json = pixel(&mut lib, &mut c, skin, 0.5, 0.5).unwrap().unwrap();
         eprintln!("pixel {px}");
         assert!(px.get("rgb").and_then(Json::as_str).is_some_and(|s| hex(s).is_some()));
+    }
+
+    #[test]
+    fn feat_a_pick_on_the_like_like_answers_on_the_small_picture() {
+        let Some(mut lib) = lib() else {
+            return;
+        };
+        let mut c: Cache = Cache::default();
+        let skin: &str = "Mt_Body_Enemy_LikeLike_Alb";
+        let t: Tm = Tm::now();
+        let j: Json = pick(&mut lib, &mut c, skin, Vec::new(), Aim::At(0.5, 0.5, 15.0)).unwrap().unwrap();
+        eprintln!("like like pick in {} ms, taken {}", t.elapsed().as_millis(), j.get("taken").unwrap());
+        assert_eq!((j.get("w").and_then(Json::as_i64), j.get("h").and_then(Json::as_i64)), (Some(384), Some(384)));
+        assert!(j.get("taken").and_then(Json::as_i64).is_some_and(|n| n > 0 && n < 384 * 384));
+        let again: Json = pick(&mut lib, &mut c, skin, vec![part_of("#2040e0", "hue", 0.0, 360.0)], Aim::Part(0)).unwrap().unwrap();
+        assert!(again.get("png").and_then(Json::as_str).is_some_and(|p| !p.is_empty()));
+        assert!(pick(&mut lib, &mut c, "No_Such_Alb", Vec::new(), Aim::Part(0)).unwrap().is_err());
     }
 
     #[test]
