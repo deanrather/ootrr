@@ -1784,17 +1784,19 @@
     list.replaceChildren();
     r.items.forEach(function (it) {
       var g = BYKEY[it.key], open = it.key === S.g;
-      var b = h('button', { class: 'actg' + (open ? ' open' : '') + (it.flash ? ' flash' : ''), title: it.tip + (open ? '\nopen now' : ''), 'data-key': it.key },
-        g ? logicLabel(g) : it.key, h('span', { class: 'act-a', text: ' · ' + (it.actor || '?') }), it.note ? h('span', { class: 'act-ch', text: it.note }) : null);
+      var b = h('button', { class: 'actg' + (open ? ' open' : '') + (it.flash ? ' flash' : ''), title: (g ? logicLabel(g) + '\n' : '') + (it.actor ? it.actor + '\n' : '') + it.tip + (open ? '\nopen now' : ''), 'data-key': it.key },
+        g ? LiveGraph.activeName(g.logic, g.map, it.actor) : it.key, it.far ? h('span', { class: 'act-a', text: ' ' + it.far }) : null,it.note ? h('span', { class: 'act-ch', text: it.note }) : null);
       if (open) b.setAttribute('aria-current', 'true');
       b.onclick = function (e) { if (e.detail) b.blur(); pickGroup(it.key); activeDraw(true); };
       list.appendChild(b);
       if (it.key === had) b.focus();
     });
-    more.hidden = !ACT.all && !r.more;
-    more.textContent = ACT.all ? 'show fewer' : '+' + r.more + ' more';
+    var left = r.more;
+    function count() { more.hidden = !ACT.all && !left; more.textContent = ACT.all ? 'show fewer' : '+' + left + ' more'; }
     more.setAttribute('aria-expanded', ACT.all ? 'true' : 'false');
     row.classList.toggle('all', ACT.all);
+    count();
+    while (!ACT.all && list.children.length > 1 && list.scrollWidth > list.clientWidth) { list.lastChild.remove(); left++; count(); }
   }
   function activePoll() {
     if (ACT.gone) return;

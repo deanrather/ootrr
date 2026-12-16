@@ -52,6 +52,16 @@ test("feat: a just-changed graph flashes and says how long ago, and its tooltip 
   assert.equal(activeItems(ans([g("c", 1, NOW - 500)]), NOW, false).items[0].flash, true);
 });
 
+test("feat: a link's name leaves out the map, the hash and filler words, and names the actor when nothing telling is left", () => {
+  const name = ctx.LiveGraph.activeName;
+  assert.equal(name("Gimmick_DodongoCavern_BossBattle_75a7.logic.module", "DodongoCavern", "Obj_A"), "BossBattle");
+  assert.equal(name("DodongoCavern_Level_Room_19_Prefab_6291.logic.module", "DodongoCavern", "Obj_SwitchShutter_A_06"), "Room_19 · Obj_SwitchShutter_A_06");
+  assert.equal(name("GoronCity_Child_Prefab_5fa2.logic.module", "GoronCity", "Npc_Goron_006_Child"), "Child · Npc_Goron_006_Child");
+  assert.equal(name("GoronCity_Prefab_5fa2.logic.module", "GoronCity", "Npc_A"), "Npc_A");
+  assert.equal(name("GoronCity_Prefab_5fa2.logic.module", "GoronCity", ""), "GoronCity_Prefab");
+  assert.deepEqual(Array.from(activeItems(ans([g("a", 12.6), g("b", null)]), NOW, false).items, (i) => i.far), ["13 m", ""]);
+});
+
 test("feat: the row keeps its order while the pointer or focus is in it, and catches up after", () => {
   const first = activeView(ans([g("a", 1), g("b", 2)]), NOW, { all: false, held: false, last: null });
   assert.deepEqual(keys(first.items), ["a", "b"]);

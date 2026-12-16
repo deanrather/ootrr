@@ -181,6 +181,15 @@ var LiveGraph = (function () {
     return r;
   }
 
+  function activeName(logic, map, actor) {
+    var all = String(logic || '').replace(/\.logic\.module$/, '').replace(/_[0-9a-f]{4}$/, '');
+    var parts = all.split('_').filter(function (p) { return p && p !== map && ['Gimmick', 'Level', 'Prefab'].indexOf(p) < 0; });
+    var says = parts.some(function (p) { return !/^(Room|Child|Adult|Common|\d+)$/.test(p); });
+    var short = parts.join('_');
+    if (says || !actor) return short || all;
+    return (short ? short + ' · ' : '') + actor;
+  }
+
   function activeItems(ans, now, all) {
     var list = ans && ans.state === 'on' && ans.listed ? activeOrder(ans.groups, now) : [];
     var shown = all ? list : list.slice(0, SHOWN);
@@ -190,10 +199,10 @@ var LiveGraph = (function () {
         var tip = [g.key, g.loaded + ' of ' + g.of + ' actors loaded'];
         if (g.distance !== null && g.distance !== undefined) tip.push(Math.round(g.distance * 10) / 10 + ' m from Link');
         tip.push(g.changed === null || g.changed === undefined ? 'no flag change seen' : 'a flag changed ' + agoText(now - g.changed));
-        return { key: g.key, actor: g.actor, tip: tip.join('\n'), note: recent(g, now) ? 'changed ' + agoText(now - g.changed) : '', flash: recent(g, now) && now - g.changed < FLASH_MS };
+        return { key: g.key, actor: g.actor, far: g.distance === null || g.distance === undefined ? '' : Math.round(g.distance) + ' m', tip: tip.join('\n'), note: recent(g, now) ? 'changed ' + agoText(now - g.changed) : '', flash: recent(g, now) && now - g.changed < FLASH_MS };
       })
     };
   }
 
-  return { infer: infer, step: step, view: view, statusText: statusText, agoText: agoText, pinKey: pinKey, activeOrder: activeOrder, activeHead: activeHead, activeItems: activeItems, activeView: activeView };
+  return { infer: infer, step: step, view: view, statusText: statusText, agoText: agoText, pinKey: pinKey, activeName: activeName, activeOrder: activeOrder, activeHead: activeHead, activeItems: activeItems, activeView: activeView };
 })();
