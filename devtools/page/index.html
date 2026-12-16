@@ -523,6 +523,14 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .sk-wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 8px; text-align: center; font-size: 12px; color: var(--soft); pointer-events: none; }
 .sk-wait[hidden] { display: none; }
 #sk-before { cursor: crosshair; }
+#sk-before-box { touch-action: none; user-select: none; }
+.sk-area { position: absolute; box-sizing: border-box; border: 2px solid #ffd54a; background: rgba(255, 213, 74, 0.08); cursor: move; }
+.sk-handle { position: absolute; width: 12px; height: 12px; background: #ffd54a; }
+.sk-handle[data-h="nw"] { left: -2px; top: -2px; cursor: nwse-resize; }
+.sk-handle[data-h="ne"] { right: -2px; top: -2px; cursor: nesw-resize; }
+.sk-handle[data-h="sw"] { left: -2px; bottom: -2px; cursor: nesw-resize; }
+.sk-handle[data-h="se"] { right: -2px; bottom: -2px; cursor: nwse-resize; }
+.sk-part button.sk-on { outline: 2px solid #ffd54a; }
 #sk-skin-row[hidden], #sk-ask[hidden], #sk-hint[hidden], .sk-part [hidden] { display: none; }
 .sk-parts { display: flex; flex-direction: column; gap: 8px; }
 .sk-part { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; }
@@ -1493,9 +1501,10 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
           <button id="sk-all">Copy parts to all skins</button>
         </div>
         <div class="sk-pics">
-          <figure class="sk-pic"><figcaption class="rc-kind">Before (click a colour to colour that part)</figcaption><div class="sk-box"><img id="sk-before" alt="The skin as the game has it"><span id="sk-before-wait" class="sk-wait" hidden></span></div></figure>
+          <figure class="sk-pic"><figcaption class="rc-kind">Before (click a colour to colour that part)</figcaption><div class="sk-box" id="sk-before-box"><img id="sk-before" alt="The skin as the game has it" draggable="false"><div id="sk-area" class="sk-area" data-h="move" hidden><span class="sk-handle" data-h="nw"></span><span class="sk-handle" data-h="ne"></span><span class="sk-handle" data-h="sw"></span><span class="sk-handle" data-h="se"></span></div><span id="sk-before-wait" class="sk-wait" hidden></span></div></figure>
           <figure class="sk-pic"><figcaption class="rc-kind">After</figcaption><div class="sk-box"><img id="sk-after" alt="The skin with your colours"><span id="sk-after-wait" class="sk-wait" hidden></span></div></figure>
         </div>
+        <div id="sk-draw" class="rc-msg" hidden>Drag a box on the Before picture.</div>
         <div id="sk-cap" class="rc-msg"></div>
         <div id="sk-hint" class="rc-msg" hidden>Click a part of the Before picture to pick its colour, then choose the colour it should become.</div>
         <div id="sk-parts" class="sk-parts"></div>
