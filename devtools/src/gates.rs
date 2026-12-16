@@ -96,9 +96,23 @@ fn made(recs: &[(String, Json)]) -> Json {
     Json::Arr(recs.iter().map(|(id, r)| Json::obj().with("id", id.as_str().into()).with("record", r.clone()).with("rev", rs::rev(r).into())).collect())
 }
 
+fn written(op: &str, (gp, pp): (&P, &P), j: &Json, old: (&str, &str), new: (&str, &str), recs: (&[(String, Json)], &[(String, Json)]), f: Option<&Facts>) -> Hr<Json> {
+    let (gv, pv): (&str, &str) = versions(j)?;
+    let said: Json = crate::gate_check::on_both(gp, f, old, new)?;
+    rs::save_both((pp, PK, old.1, new.1), (gp, KIND, old.0, new.0))?;
+    Ok(Json::obj()
+        .with("op", op.into())
+        .with("gates", made(recs.0))
+        .with("placements", made(recs.1))
+        .with("gates_version", rs::hash(new.0.as_bytes()).into())
+        .with("placements_version", rs::hash(new.1.as_bytes()).into())
+        .with("reapplied", (gv != rs::hash(old.0.as_bytes()) || pv != rs::hash(old.1.as_bytes())).into())
+        .with("checked", said))
+}
+
 pub fn make(gp: &P, pp: &P, j: &Json, loc: &str, h: u64, sides: &[Side], f: Option<&Facts>) -> Hr<Json> {
     let name: &str = body::text(j, "name")?;
-    let (gv, pv): (&str, &str) = versions(j)?;
+    versions(j)?;
     let (gt, gi): (String, Vec<(String, Json)>) = rs::text_of(gp, KIND)?;
     let (pt, pi): (String, Vec<(String, Json)>) = rs::text_of(pp, PK)?;
     let num = |id: &str, pre: &str| id.strip_prefix(pre).and_then(|s| s.split('/').next()).and_then(|s| s.parse::<u32>().ok());
@@ -111,16 +125,28 @@ pub fn make(gp: &P, pp: &P, j: &Json, loc: &str, h: u64, sides: &[Side], f: Opti
         gates.push((gid, record(name, loc, h, &pid, s)));
     }
     let (g1, p1): (String, String) = (rs::with_added(&gt, KIND, &gates)?, rs::with_added(&pt, PK, &guards)?);
-    let said: Json = crate::gate_check::on_both(gp, f, (&gt, &pt), (&g1, &p1))?;
-    rs::save_both((pp, PK, &pt, &p1), (gp, KIND, &gt, &g1))?;
-    Ok(Json::obj()
-        .with("op", "make".into())
-        .with("gates", made(&gates))
-        .with("placements", made(&guards))
-        .with("gates_version", rs::hash(g1.as_bytes()).into())
-        .with("placements_version", rs::hash(p1.as_bytes()).into())
-        .with("reapplied", (gv != rs::hash(gt.as_bytes()) || pv != rs::hash(pt.as_bytes())).into())
-        .with("checked", said))
+    written("make", (gp, pp), j, (&gt, &pt), (&g1, &p1), (&gates, &guards), f)
+}
+
+fn deleted(j: &Json, k: &str) -> Hr<Vec<(String, usize, String)>> {
+    let bad = || Fail::bad(&format!("{k} must be the list of id, index and text the delete answered"));
+    let at = |x: &Json| x.get("index").and_then(Json::as_i64).and_then(|n| usize::try_from(n).ok()).ok_or_else(bad);
+    j.get(k).and_then(Json::as_arr).ok_or_else(bad)?.iter().map(|x| Ok((body::text(x, "id")?.to_string(), at(x)?, body::text(x, "text")?.to_string()))).collect()
+}
+
+pub fn restore(gp: &P, pp: &P, j: &Json, f: Option<&Facts>) -> Hr<Json> {
+    let (gb, pb): (Vec<(String, usize, String)>, Vec<(String, usize, String)>) = (deleted(j, "gates")?, deleted(j, "placements")?);
+    if gb.is_empty() {
+        return Err(Fail::bad("gates must name at least one gate"));
+    }
+    for x in &gb {
+        rs::custom_only(&KIND, &x.0)?;
+    }
+    versions(j)?;
+    let (gt, pt): (String, String) = (rs::text_of(gp, KIND)?.0, rs::text_of(pp, PK)?.0);
+    let (g1, gates): (String, Vec<(String, Json)>) = rs::put_back(&gt, KIND, &gb)?;
+    let (p1, guards): (String, Vec<(String, Json)>) = rs::put_back(&pt, PK, &pb)?;
+    written("restore", (gp, pp), j, (&gt, &pt), (&g1, &p1), (&gates, &guards), f)
 }
 
 pub fn unmake(gp: &P, pp: &P, j: &Json, f: Option<&Facts>) -> Hr<Json> {
@@ -420,10 +446,15 @@ mod tests {
         Some((a, d, gt, pt))
     }
 
-    fn chest_at(a: &Api, map: &str, h: &str) -> ([f64; 3], Json) {
+    fn get(a: &Api, path: &str, q: &[(&str, &str)]) -> Json {
         let heads: Vec<(String, String)> = vec![("host".into(), "127.0.0.1:47822".into())];
-        let r: Answer = a.answer(&Req { method: "GET".into(), path: "/api/silver/targets".into(), query: vec![("map".into(), map.into())], heads, body: Vec::new() });
-        let j: Json = json::parse(&String::from_utf8(r.body).unwrap()).unwrap();
+        let query: Vec<(String, String)> = q.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        let r: Answer = a.answer(&Req { method: "GET".into(), path: path.into(), query, heads, body: Vec::new() });
+        json::parse(&String::from_utf8(r.body).unwrap()).unwrap()
+    }
+
+    fn chest_at(a: &Api, map: &str, h: &str) -> ([f64; 3], Json) {
+        let j: Json = get(a, "/api/silver/targets", &[("map", map)]);
         let c: Json = j.get("chests").and_then(Json::as_arr).unwrap().iter().find(|c| c.get("hash").and_then(Json::as_str) == Some(h)).unwrap().clone();
         let p: Vec<f64> = c.get("pos").and_then(Json::as_arr).unwrap().iter().map(|x| x.as_f64().unwrap()).collect();
         ([p[0], p[1], p[2]], c.get("room").unwrap().clone())
@@ -446,6 +477,111 @@ mod tests {
         j.get(k).and_then(Json::as_arr).unwrap().iter().map(|x| x.get("id").and_then(Json::as_str).unwrap().to_string()).collect()
     }
 
+    fn answered_as_saved(j: &Json, g1: &str, p1: &str) {
+        assert_eq!(j.get("gates_version").and_then(Json::as_str), Some(vt(g1).as_str()));
+        assert_eq!(j.get("placements_version").and_then(Json::as_str), Some(vt(p1).as_str()));
+        let (gj, pj): (Json, Json) = (json::parse(g1).unwrap(), json::parse(p1).unwrap());
+        for k in ["gates", "placements"] {
+            for x in j.get(k).and_then(Json::as_arr).unwrap() {
+                let id: &str = x.get("id").and_then(Json::as_str).unwrap();
+                let saved: &Json = if k == "gates" { gj.get(id).unwrap() } else { pj.as_arr().unwrap().iter().find(|p| p.get("id").and_then(Json::as_str) == Some(id)).unwrap() };
+                assert_eq!(x.get("record"), Some(saved), "{id}");
+                assert_eq!(x.get("rev").and_then(Json::as_str), Some(rev(saved).as_str()), "{id}");
+            }
+        }
+    }
+
+    fn delete_both(a: &Api, d: &P) -> Json {
+        let (g, p): (String, String) = both_files(d);
+        let (st, j): (u16, Json) = post(a, ROUTE, &format!(r#"{{"op":"delete","ids":["extra/gate_41","extra/gate_42"],"gates_version":"{}","placements_version":"{}"}}"#, vt(&g), vt(&p)));
+        assert_eq!(st, 200, "{j}");
+        j
+    }
+
+    fn restore_body(d: &P, gates: &Json, places: &Json) -> String {
+        let (g, p): (String, String) = both_files(d);
+        format!(r#"{{"op":"restore","gates":{gates},"placements":{places},"gates_version":"{}","placements_version":"{}"}}"#, vt(&g), vt(&p))
+    }
+
+    #[test]
+    fn feat_a_deleted_chest_gate_comes_back_byte_for_byte_with_its_edited_zone_and_second_guard_for_both_ages() {
+        let (d, gt, pt): (PB, String, String) = both_ages_files("restore", false);
+        let a: Api = Api::new(false, false).with_longshot_mod(Some(d.clone()));
+        let mut second: Json = json::parse(&pt).unwrap().as_arr().unwrap().iter().find(|p| p.get("id").and_then(Json::as_str) == Some("extra/gate/41/0")).unwrap().clone();
+        second.put("id", "extra/gate/41/1".into());
+        second.put("pos", json::parse("[-84.0, 122.263, 35.0]").unwrap());
+        let zone: &str = r#"{"guard_kind":"Enemy_Stalfos","more_kind":null,"zone":{"center":[-82.0,122.263,33.5],"half":[12.0,9.0],"height":8.0,"yaw":0.0}}"#;
+        let edits: [(&str, String); 2] = [
+            ("/api/gates/edit", format!(r#"{{"op":"update","id":"extra/gate_41","version":"{}","record":{{"locks":{{"enemies":{zone}}}}}}}"#, vt(&gt))),
+            ("/api/placements/edit", format!(r#"{{"op":"add","version":"{}","record":{second}}}"#, vt(&pt))),
+        ];
+        for (route, body) in &edits {
+            let (st, j): (u16, Json) = post(&a, route, body);
+            assert_eq!(st, 200, "{route} {j}");
+        }
+        let before: (String, String) = both_files(&d);
+        let gone: Json = delete_both(&a, &d);
+        assert_eq!(ids(&gone, "placements"), ["extra/gate/41/0", "extra/gate/41/1", "extra/gate/42/0"]);
+        let body: String = restore_body(&d, gone.get("gates").unwrap(), gone.get("placements").unwrap());
+        let (st, j): (u16, Json) = post(&a, ROUTE, &body);
+        println!("ASK {ROUTE} {body}\nANSWER {st} {j}");
+        let after: (String, String) = both_files(&d);
+        let _ = fs::remove_dir_all(&d);
+        assert_eq!(st, 200, "{j}");
+        assert_eq!(j.get("op").and_then(Json::as_str), Some("restore"));
+        assert_eq!(ids(&j, "gates"), ["extra/gate_41", "extra/gate_42"]);
+        assert_eq!(ids(&j, "placements"), ["extra/gate/41/0", "extra/gate/41/1", "extra/gate/42/0"]);
+        answered_as_saved(&j, &after.0, &after.1);
+        assert!(before.0 != gt && before.1 != pt, "the edits did not change the files");
+        assert!(after == before, "deleted and restored is not byte for byte the files before");
+    }
+
+    #[test]
+    fn feat_a_restore_that_leaves_one_age_or_whose_id_is_taken_again_is_refused_and_writes_nothing() {
+        let (d, _, _): (PB, String, String) = both_ages_files("unrestore", false);
+        let a: Api = Api::new(false, false).with_longshot_mod(Some(d.clone()));
+        let gone: Json = delete_both(&a, &d);
+        let first = |k: &str| Json::Arr(gone.get(k).and_then(Json::as_arr).unwrap()[..1].to_vec());
+        let mut wrong: Vec<String> = Vec::new();
+        let mut ask = |body: String, want_st: u16, want: &str| {
+            let files: (String, String) = both_files(&d);
+            let (st, j): (u16, Json) = post(&a, ROUTE, &body);
+            println!("ASK {ROUTE} {body}\nANSWER {st} {j}");
+            let msg: &str = j.get("error").and_then(Json::as_str).unwrap_or("");
+            let same: bool = both_files(&d) == files;
+            if st != want_st || !msg.contains(want) || !same {
+                wrong.push(format!("{want}: {st} {msg}, files unchanged {same}"));
+            }
+        };
+        ask(restore_body(&d, &first("gates"), &first("placements")), 422, "extra/gate_41 one_age_only");
+        let p: String = both_files(&d).1;
+        let squat: String = format!(r#"{{"op":"add","version":"{}","record":{{"id":"extra/gate/42/0","map":"KokiriForest","age":"child","kind":"Enemy_Stalfos","pos":[0.0,0.0,0.0]}}}}"#, vt(&p));
+        let (st, j): (u16, Json) = post(&a, "/api/placements/edit", &squat);
+        assert_eq!(st, 200, "{j}");
+        ask(restore_body(&d, gone.get("gates").unwrap(), gone.get("placements").unwrap()), 409, "placement extra/gate/42/0 is taken again");
+        let _ = fs::remove_dir_all(&d);
+        assert!(wrong.is_empty(), "restores not refused as they should be: {wrong:#?}");
+    }
+
+    #[test]
+    fn feat_the_zone_check_of_a_chest_gate_takes_the_chest_from_the_open_game_else_from_the_saved_zone() {
+        let Some((a, d, _, _)) = opened("zone") else {
+            println!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let shut: Api = Api::new(false, false).with_longshot_mod(Some(d.clone()));
+        let (c, _): ([f64; 3], Json) = chest_at(&a, "KokiriForest_Child", KF);
+        let q: [(&str, &str); 4] = [("id", "extra/gate_41"), ("center", "-82.623,32.954"), ("half", "10,10"), ("yaw", "0")];
+        let (open, closed): (Json, Json) = (get(&a, "/api/gates/zone-check", &q), get(&shut, "/api/gates/zone-check", &q));
+        println!("GAME {open}\nNO GAME {closed}");
+        let _ = fs::remove_dir_all(&d);
+        let chest = |j: &Json, k: &str| j.get("chest").and_then(|x| x.get(k)).cloned().unwrap_or(Json::Null);
+        assert_eq!(chest(&open, "from").as_str(), Some("game"), "{open}");
+        let at: Vec<f64> = chest(&open, "pos").as_arr().unwrap().iter().map(|x| x.as_f64().unwrap()).collect();
+        assert!(at.iter().zip(c).all(|(z, w)| (z - w).abs() < 0.01), "{open}");
+        assert_eq!(chest(&closed, "from").as_str(), Some("saved zone"), "{closed}");
+    }
+
     #[test]
     fn feat_a_chest_gate_for_both_ages_is_made_in_one_call_loads_as_the_build_loads_it_and_one_delete_takes_it_back() {
         let Some((a, d, gt, pt)) = opened("make") else {
@@ -460,17 +596,8 @@ mod tests {
         assert_eq!(st, 200, "{j}");
         assert_eq!(ids(&j, "gates"), ["extra/gate_43", "extra/gate_44"]);
         assert_eq!(ids(&j, "placements"), ["extra/gate/43/0", "extra/gate/44/0"]);
-        assert_eq!(j.get("gates_version").and_then(Json::as_str), Some(vt(&g1).as_str()));
-        assert_eq!(j.get("placements_version").and_then(Json::as_str), Some(vt(&p1).as_str()));
+        answered_as_saved(&j, &g1, &p1);
         let (gj, pj): (Json, Json) = (json::parse(&g1).unwrap(), json::parse(&p1).unwrap());
-        for k in ["gates", "placements"] {
-            for x in j.get(k).and_then(Json::as_arr).unwrap() {
-                let id: &str = x.get("id").and_then(Json::as_str).unwrap();
-                let saved: &Json = if k == "gates" { gj.get(id).unwrap() } else { pj.as_arr().unwrap().iter().find(|p| p.get("id").and_then(Json::as_str) == Some(id)).unwrap() };
-                assert_eq!(x.get("record"), Some(saved), "{id}");
-                assert_eq!(x.get("rev").and_then(Json::as_str), Some(rev(saved).as_str()), "{id}");
-            }
-        }
         let guard: &Json = pj.as_arr().unwrap().iter().find(|p| p.get("id").and_then(Json::as_str) == Some("extra/gate/43/0")).unwrap();
         assert_eq!(guard.get("room"), Some(&room));
         let zone: &Json = gj.get("extra/gate_43").and_then(|g| g.get("locks")).and_then(|l| l.get("enemies")).and_then(|e| e.get("zone")).unwrap();
@@ -528,7 +655,16 @@ mod tests {
         let (d, gt, pt): (PB, String, String) = both_ages_files("bad", false);
         let a: Api = Api::new(false, false).with_longshot_mod(Some(d.clone()));
         let mut seen: Vec<String> = Vec::new();
-        for (body, want) in [(r#"{"op":"move"}"#, "op must be make or delete"), (r#"{"map":"--age","chest":"1"}"#, "not a map name"), (r#"{"op":"delete","ids":[3]}"#, "ids must be a list of gate ids"), (r#"{"op":"delete","ids":[]}"#, "ids must be a list of gate ids")] {
+        let asks: [(&str, &str); 7] = [
+            (r#"{"op":"move"}"#, "op must be make, delete or restore"),
+            (r#"{"map":"--age","chest":"1"}"#, "not a map name"),
+            (r#"{"op":"delete","ids":[3]}"#, "ids must be a list of gate ids"),
+            (r#"{"op":"delete","ids":[]}"#, "ids must be a list of gate ids"),
+            (r#"{"op":"restore","gates":[{"id":"extra/gate_41","index":-1,"text":"{}"}],"placements":[]}"#, "gates must be the list of id, index and text the delete answered"),
+            (r#"{"op":"restore","gates":[],"placements":[]}"#, "gates must name at least one gate"),
+            (r#"{"op":"restore","gates":[{"id":"extra/gate_99","index":0,"text":"[]"}],"placements":[],"gates_version":"x","placements_version":"y"}"#, "the text of gate extra/gate_99 is not its record"),
+        ];
+        for (body, want) in asks {
             let (st, j): (u16, Json) = post(&a, ROUTE, body);
             let msg: &str = j.get("error").and_then(Json::as_str).unwrap_or("");
             if st != 400 || !msg.contains(want) {

@@ -663,15 +663,21 @@ impl Api {
         Ok(crate::respot::with_spot(&j, spot))
     }
 
+    fn chest_seen(&self, map: &str, h: u64) -> Hr<Option<([f64; 3], Option<i32>)>> {
+        self.with(|s| {
+            let files: Vec<String> = gs_map::files_of(&s.lib, map)?;
+            let site: gs_map::Site = gs_map::site(&mut s.lib, &files)?;
+            Ok(site.things.iter().find(|t| t.hash == h && t.gyaml.starts_with("Obj_TBox")).map(|t| (t.pos, t.room)))
+        })
+    }
+
     fn chest_side(&self, map: &str, h: u64, j: &Json, field: &str) -> Hr<crate::gates::Side> {
         let (kind, pos): (&str, [f64; 3]) = crate::gates::ask(j, field)?;
         let k: &ootrr_core::enemy_rando::data::Kind = place::kind_of(kind)?;
-        let (seen, spot): (Option<([f64; 3], Option<i32>)>, Option<Json>) = self.with(|s| {
-            let files: Vec<String> = gs_map::files_of(&s.lib, map)?;
-            let site: gs_map::Site = gs_map::site(&mut s.lib, &files)?;
-            let seen: Option<([f64; 3], Option<i32>)> = site.things.iter().find(|t| t.hash == h && t.gyaml.starts_with("Obj_TBox")).map(|t| (t.pos, t.room));
+        let seen: Option<([f64; 3], Option<i32>)> = self.chest_seen(map, h)?;
+        let spot: Option<Json> = self.with(|s| {
             s.lib.def(map)?;
-            Ok((seen, place::measure(&mut s.lib, map, k, pos)?.0))
+            Ok(place::measure(&mut s.lib, map, k, pos)?.0)
         })?;
         let (chest, room): ([f64; 3], Option<i32>) = seen.ok_or_else(|| Fail::new(404, &format!("no chest {h} stands on {map}")))?;
         let spot: Json = spot.ok_or_else(|| place::too_tight(k))?;
@@ -686,8 +692,12 @@ impl Api {
                 let _g: MutexGuard<()> = lock(&self.placing);
                 return crate::gates::unmake(&gf, &pf, j, facts.as_deref());
             }
+            Some("restore") => {
+                let _g: MutexGuard<()> = lock(&self.placing);
+                return crate::gates::restore(&gf, &pf, j, facts.as_deref());
+            }
             None | Some("make") => {}
-            Some(_) => return Err(Fail::bad("op must be make or delete")),
+            Some(_) => return Err(Fail::bad("op must be make, delete or restore")),
         }
         let map: &str = body::text(j, "map")?;
         if !warp::plain_name(map) {
@@ -1246,7 +1256,14 @@ impl Api {
                 let c: [f32; 2] = crate::zone::nums(p("center")?, "center")?;
                 let h: [f32; 2] = crate::zone::nums(p("half")?, "half")?;
                 let y: [f32; 1] = crate::zone::nums(p("yaw")?, "yaw")?;
-                Answer::json(&crate::zone::check(&rk, p("id")?, c, h, y[0])?)
+                let seen = |m: &str, ch: u64| -> Hr<Option<[f64; 3]>> {
+                    let open: bool = lock(&self.shown).is_some();
+                    if !open {
+                        return Ok(None);
+                    }
+                    Ok(self.chest_seen(m, ch)?.map(|x| x.0))
+                };
+                Answer::json(&crate::zone::check(&rk, p("id")?, c, h, y[0], &seen)?)
             }
             "/api/gates/zone-new" => {
                 let a: [f32; 3] = crate::zone::nums(p("a")?, "a")?;

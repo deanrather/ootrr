@@ -26,9 +26,20 @@ fn walls(b: &Json) -> Option<Vec<([f32; 3], [f32; 3])>> {
     b.get("walls")?.as_arr()?.iter().map(|w| Some((f3(w.as_arr()?.first())?, f3(w.as_arr()?.get(1))?))).collect()
 }
 
-fn guard(mk: &P, id: &str, rec: &Json, b: &Json) -> Hr<Option<(Option<String>, [f32; 3])>> {
-    let all: Json = read(mk, "enemy_placements.json")?;
-    let rows: &[Json] = all.as_arr().ok_or_else(|| Fail::new(500, "enemy_placements.json is not a list"))?;
+fn watched(rec: &Json) -> Vec<&str> {
+    rec.get("watches").and_then(Json::as_arr).map(|a| a.iter().filter_map(|w| w.get("placement").and_then(Json::as_str)).collect()).unwrap_or_default()
+}
+
+fn guards(rows: &[Json], id: &str, rec: &Json) -> Vec<(String, [f32; 3])> {
+    let w: Vec<&str> = watched(rec);
+    rows.iter()
+        .filter_map(|r| Some((r.get("id")?.as_str()?, r)))
+        .filter(|(pid, r)| r.get("gate").and_then(Json::as_str) == Some(id) || w.contains(pid))
+        .filter_map(|(pid, r)| Some((pid.to_string(), f3(r.get("pos"))?)))
+        .collect()
+}
+
+fn guard(rows: &[Json], id: &str, rec: &Json, b: &Json) -> Option<(Option<String>, [f32; 3])> {
     if let Some(suf) = id.strip_prefix("extra/gate_") {
         let primary: String = format!("extra/gate/{suf}/0");
         if let Some(pos) = rows
@@ -36,12 +47,12 @@ fn guard(mk: &P, id: &str, rec: &Json, b: &Json) -> Hr<Option<(Option<String>, [
             .find(|r| r.get("id").and_then(Json::as_str) == Some(primary.as_str()))
             .and_then(|r| f3(r.get("pos")))
         {
-            return Ok(Some((Some(primary), pos)));
+            return Some((Some(primary), pos));
         }
     }
     let held: bool = b.get("held").and_then(Json::as_bool) == Some(true);
     if held && let Some(pos) = f3(b.get("spot")) {
-        return Ok(Some((None, pos)));
+        return Some((None, pos));
     }
     let mut found: Vec<(String, [f32; 3])> = rows
         .iter()
@@ -49,26 +60,30 @@ fn guard(mk: &P, id: &str, rec: &Json, b: &Json) -> Hr<Option<(Option<String>, [
         .filter_map(|r| Some((r.get("id")?.as_str()?.to_string(), f3(r.get("pos"))?)))
         .collect();
     if found.is_empty() {
-        let watched: Vec<&str> = rec
-            .get("watches")
-            .and_then(Json::as_arr)
-            .map(|a| a.iter().filter_map(|w| w.get("placement").and_then(Json::as_str)).collect())
-            .unwrap_or_default();
-        if !watched.is_empty() {
-            found = rows
-                .iter()
-                .filter_map(|r| {
-                    let pid: &str = r.get("id")?.as_str()?;
-                    if watched.contains(&pid) { Some((pid.to_string(), f3(r.get("pos"))?)) } else { None }
-                })
-                .collect();
-        }
+        found = guards(rows, id, rec);
     }
     found.sort_by(|x, y| x.0.cmp(&y.0));
     if let Some((pid, pos)) = found.into_iter().next() {
-        return Ok(Some((Some(pid), pos)));
+        return Some((Some(pid), pos));
     }
-    Ok(f3(b.get("spot")).map(|pos| (None, pos)))
+    f3(b.get("spot")).map(|pos| (None, pos))
+}
+
+fn holds(c: [f32; 2], h: [f32; 2], p: [f32; 3]) -> bool {
+    (p[0] - c[0]).abs() <= h[0] + 1e-3 && (p[2] - c[1]).abs() <= h[1] + 1e-3
+}
+
+pub type Seen<'a> = &'a dyn Fn(&str, u64) -> Hr<Option<[f64; 3]>>;
+
+fn chest(t: &Json, rec: &Json, seen: Seen) -> Hr<([f32; 3], &'static str)> {
+    let h: Option<u64> = t.get("chest_hash").and_then(Json::as_str).and_then(|x| u64::from_str_radix(x, 16).ok());
+    if let (Some(m), Some(h)) = (t.get("map").and_then(Json::as_str), h)
+        && let Some(p) = seen(m, h)?
+    {
+        return Ok((p.map(|v| v as f32), "game"));
+    }
+    let saved: Option<[f32; 3]> = f3(rec.get("locks").and_then(|l| l.get("enemies")).and_then(|e| e.get("zone")).and_then(|z| z.get("center")));
+    saved.map(|p| (p, "saved zone")).ok_or_else(|| Fail::new(409, "no game is open and the gate has no saved zone, so where its chest stands is not known"))
 }
 
 fn n(v: f32) -> Json {
@@ -84,19 +99,32 @@ pub fn nums<const K: usize>(s: &str, what: &str) -> Hr<[f32; K]> {
     Ok(out)
 }
 
-pub fn check(mk: &P, id: &str, c: [f32; 2], h: [f32; 2], yaw: f32) -> Hr<Json> {
+pub fn check(mk: &P, id: &str, c: [f32; 2], h: [f32; 2], yaw: f32, seen: Seen) -> Hr<Json> {
     let all: Json = read(mk, "gates.json")?;
     let rec: &Json = all.get(id).ok_or_else(|| Fail::new(404, &format!("no gate {id}")))?;
-    let b: &Json = rec.get("barrier").ok_or_else(|| Fail::new(422, &format!("gate {id} has no barrier")))?;
-    let ws: Vec<([f32; 3], [f32; 3])> = walls(b).ok_or_else(|| Fail::new(422, &format!("gate {id} has a wall that is not two points")))?;
-    let base: Json = Json::obj().with("id", id.into()).with("inset", n(INSET));
-    let saved: Option<(Json, [f32; 3])> = guard(mk, id, rec, b)?.map(|(g, s)| (g.map(|x| x.as_str().into()).unwrap_or(Json::Null), s));
+    let target: Option<&Json> = rec.get("target");
+    let b: &Json = if target.is_some() { rec } else { rec.get("barrier").ok_or_else(|| Fail::new(422, &format!("gate {id} has no barrier")))? };
+    let ws: Vec<([f32; 3], [f32; 3])> = if target.is_some() { Vec::new() } else { walls(b).ok_or_else(|| Fail::new(422, &format!("gate {id} has a wall that is not two points")))? };
+    let ps: Json = read(mk, "enemy_placements.json")?;
+    let places: &[Json] = ps.as_arr().ok_or_else(|| Fail::new(500, "enemy_placements.json is not a list"))?;
+    let mut base: Json = Json::obj().with("id", id.into()).with("inset", n(INSET));
+    let saved: Option<(Json, [f32; 3])> = guard(places, id, rec, b).map(|(g, s)| (g.map(|x| x.as_str().into()).unwrap_or(Json::Null), s));
     let Some((gid, spot)) = saved else {
         return Ok(base.with("level", "warn".into()).with("guard", Json::Null).with("walls", Json::Arr(Vec::new())).with("text", "This gate has no guard yet, so its guard side is unknown.".into()));
     };
     let mut rows: Vec<Json> = Vec::new();
     let mut bad: Vec<String> = Vec::new();
     let turned: bool = yaw.abs() > 1e-4;
+    let mut says: (String, &str) = (format!("Clear of every wall by at least {INSET}."), "It could fire from the wrong side");
+    if let Some(t) = target {
+        let (at, from): ([f32; 3], &str) = chest(t, rec, seen)?;
+        base = base.with("chest", Json::obj().with("pos", Json::Arr(at.iter().map(|v| n(*v)).collect())).with("from", from.into()));
+        if !holds(c, h, at) {
+            bad.push("the chest lies outside the zone".into());
+        }
+        bad.extend(guards(places, id, rec).into_iter().filter(|g| !holds(c, h, g.1)).map(|g| format!("guard {} lies outside the zone", g.0)));
+        says = ("The zone holds the chest and every guard.".into(), "Not all of it is in the zone");
+    }
     if turned {
         bad.push("zone rotation (yaw) is ignored by the randomizer; keep yaw 0".into());
     }
@@ -112,7 +140,7 @@ pub fn check(mk: &P, id: &str, c: [f32; 2], h: [f32; 2], yaw: f32) -> Hr<Json> {
         rows.push(Json::obj().with("wall", ((i + 1) as i64).into()).with("room", n(r)).with("near", near.into()).with("across", across.into()));
     }
     let level: &str = if bad.is_empty() { "ok" } else { "warn" };
-    let text: String = if bad.is_empty() { format!("Clear of every wall by at least {INSET}.") } else { format!("It could fire from the wrong side: {}.", bad.join("; ")) };
+    let text: String = if bad.is_empty() { says.0 } else { format!("{}: {}.", says.1, bad.join("; ")) };
     Ok(base.with("level", level.into()).with("guard", Json::obj().with("id", gid).with("pos", Json::Arr(spot.iter().map(|v| n(*v)).collect()))).with("walls", Json::Arr(rows)).with("text", text.into()))
 }
 
@@ -169,28 +197,62 @@ mod tests {
         j.get("level").and_then(Json::as_str).unwrap()
     }
 
+    fn none(_: &str, _: u64) -> Hr<Option<[f64; 3]>> {
+        Ok(None)
+    }
+
+    fn opened(m: &str, h: u64) -> Hr<Option<[f64; 3]>> {
+        Ok((m == "M_Child" && h == 0xaa).then_some([50.0, 5.0, 0.0]))
+    }
+
+    #[test]
+    fn feat_a_chest_gate_s_zone_is_checked_for_holding_its_chest_and_every_guard_and_has_no_walls() {
+        let d: PB = dir("chest");
+        let g: &str = r#"{"extra/gate_41":{"watches":[{"placement":"w2","reads":["Dead"],"counted":true}],"target":{"kind":"chest","map":"M_Child","chest_hash":"00000000000000aa"},"locks":{"enemies":{"guard_kind":"Enemy_Stalfos","zone":{"center":[0.0,5.0,0.0],"half":[10.0,10.0],"height":8.0,"yaw":0.0}}},"held":true}}"#;
+        let p: &str = r#"[{"id":"extra/gate/41/0","gate":"extra/gate_41","pos":[3.0,5.0,3.0]},{"id":"w2","pos":[30.0,5.0,0.0]},{"id":"z","pos":[90.0,0.0,0.0]}]"#;
+        fs::write(d.join("data").join("gates.json"), g).unwrap();
+        fs::write(d.join("data").join("enemy_placements.json"), p).unwrap();
+        let said = |c: [f32; 2], h: [f32; 2], yaw: f32, seen: Seen| -> (String, String, String, Json) {
+            let j: Json = check(&d, "extra/gate_41", c, h, yaw, seen).unwrap();
+            let from: String = j.get("chest").and_then(|x| x.get("from")).and_then(Json::as_str).unwrap_or("").to_string();
+            (level(&j).to_string(), j.get("text").and_then(Json::as_str).unwrap_or("").to_string(), from, j)
+        };
+        let (lv, text, from, ok): (String, String, String, Json) = said([0.0, 0.0], [31.0, 10.0], 0.0, &none);
+        assert_eq!((lv.as_str(), text.as_str(), from.as_str()), ("ok", "The zone holds the chest and every guard.", "saved zone"));
+        assert_eq!(ok.get("walls"), Some(&Json::Arr(Vec::new())));
+        assert_eq!(ok.get("guard").and_then(|x| x.get("id")).and_then(Json::as_str), Some("extra/gate/41/0"));
+        let (lv, text, _, _): (String, String, String, Json) = said([0.0, 0.0], [10.0, 10.0], 0.0, &none);
+        assert!(lv == "warn" && text.contains("guard w2 lies outside the zone") && !text.contains("chest") && !text.contains("extra/gate/41/0") && !text.contains("guard z"), "{text}");
+        let (lv, text, from, j): (String, String, String, Json) = said([0.0, 0.0], [31.0, 10.0], 0.0, &opened);
+        assert!(lv == "warn" && text.contains("the chest lies outside the zone") && from == "game", "{text} {from}");
+        assert_eq!(j.get("chest").and_then(|x| x.get("pos")), Some(&Json::Arr(vec![Json::Num(50.0), Json::Num(5.0), Json::Num(0.0)])));
+        let (lv, text, _, _): (String, String, String, Json) = said([0.0, 0.0], [31.0, 10.0], 0.5, &none);
+        assert!(lv == "warn" && text.contains("yaw") && !text.contains("outside"), "{text}");
+        fs::remove_dir_all(&d).unwrap();
+    }
+
     #[test]
     fn a_zone_warns_within_the_randomizers_inset_of_a_wall_or_across_it_on_the_first_guards_side() {
         let d: PB = dir("rule");
-        let ok: Json = check(&d, "extra/gate_01", [5.0, 10.0], [2.0, 2.0], 0.0).unwrap();
+        let ok: Json = check(&d, "extra/gate_01", [5.0, 10.0], [2.0, 2.0], 0.0, &none).unwrap();
         assert_eq!(level(&ok), "ok");
         assert_eq!(ok.get("guard").and_then(|g| g.get("id")).and_then(Json::as_str), Some("extra/gate/01/0"));
         let room: f64 = ok.get("walls").and_then(Json::as_arr).unwrap()[0].get("room").and_then(Json::as_f64).unwrap();
         assert!((room - 8.0).abs() < 1e-6);
-        let edge: Json = check(&d, "extra/gate_01", [5.0, 5.5], [2.0, 2.0], 0.0).unwrap();
+        let edge: Json = check(&d, "extra/gate_01", [5.0, 5.5], [2.0, 2.0], 0.0, &none).unwrap();
         assert_eq!(level(&edge), "ok");
-        let near: Json = check(&d, "extra/gate_01", [5.0, 5.4], [2.0, 2.0], 0.0).unwrap();
+        let near: Json = check(&d, "extra/gate_01", [5.0, 5.4], [2.0, 2.0], 0.0, &none).unwrap();
         assert_eq!(level(&near), "warn");
         let w: &Json = &near.get("walls").and_then(Json::as_arr).unwrap()[0];
         assert_eq!((w.get("near").and_then(Json::as_bool), w.get("across").and_then(Json::as_bool)), (Some(true), Some(false)));
-        let across: Json = check(&d, "extra/gate_01", [5.0, -4.0], [2.0, 2.0], 0.0).unwrap();
+        let across: Json = check(&d, "extra/gate_01", [5.0, -4.0], [2.0, 2.0], 0.0, &none).unwrap();
         assert_eq!(level(&across), "warn");
         assert_eq!(across.get("walls").and_then(Json::as_arr).unwrap()[0].get("across").and_then(Json::as_bool), Some(true));
         assert!(across.get("text").and_then(Json::as_str).unwrap().contains("crosses wall 1"));
-        let flat: Json = check(&d, "extra/gate_01", [5.0, 6.0], [4.0, 0.5], 0.0).unwrap();
-        let turned: Json = check(&d, "extra/gate_01", [5.0, 6.0], [4.0, 0.5], std::f32::consts::FRAC_PI_2).unwrap();
+        let flat: Json = check(&d, "extra/gate_01", [5.0, 6.0], [4.0, 0.5], 0.0, &none).unwrap();
+        let turned: Json = check(&d, "extra/gate_01", [5.0, 6.0], [4.0, 0.5], std::f32::consts::FRAC_PI_2, &none).unwrap();
         assert_eq!((level(&flat), level(&turned)), ("ok", "warn"));
-        let hidden_leak: Json = check(&d, "extra/gate_01", [5.0, 6.0], [0.5, 4.0], std::f32::consts::FRAC_PI_2).unwrap();
+        let hidden_leak: Json = check(&d, "extra/gate_01", [5.0, 6.0], [0.5, 4.0], std::f32::consts::FRAC_PI_2, &none).unwrap();
         assert_eq!(level(&hidden_leak), "warn");
         let w: &Json = &hidden_leak.get("walls").and_then(Json::as_arr).unwrap()[0];
         assert_eq!(w.get("near").and_then(Json::as_bool), Some(true));
@@ -204,10 +266,10 @@ mod tests {
         let p: String = r#"[{"id":"p1","origin":"vanilla","pos":[5.0,5.0,6.0]},{"id":"p2","origin":"vanilla","pos":[6.0,5.0,7.0]}]"#.to_string();
         fs::write(d.join("data").join("gates.json"), g).unwrap();
         fs::write(d.join("data").join("enemy_placements.json"), p).unwrap();
-        let ok: Json = check(&d, "extra/gate_06", [5.0, 10.0], [2.0, 2.0], 0.0).unwrap();
+        let ok: Json = check(&d, "extra/gate_06", [5.0, 10.0], [2.0, 2.0], 0.0, &none).unwrap();
         assert_eq!(level(&ok), "ok");
         assert_eq!(ok.get("guard").and_then(|x| x.get("id")).and_then(Json::as_str), Some("p1"));
-        let across: Json = check(&d, "extra/gate_06", [5.0, -4.0], [2.0, 2.0], 0.0).unwrap();
+        let across: Json = check(&d, "extra/gate_06", [5.0, -4.0], [2.0, 2.0], 0.0, &none).unwrap();
         assert_eq!(level(&across), "warn");
         fs::remove_dir_all(&d).unwrap();
     }
@@ -219,10 +281,10 @@ mod tests {
         let p: String = r#"[{"id":"a_hand","gate":"extra/gate_01","origin":"hand","pos":[5.0,5.0,-4.0]},{"id":"extra/gate/02/0","origin":"hand","pos":[5.0,5.0,6.0]},{"id":"a_other","gate":"extra/gate_02","origin":"hand","pos":[5.0,5.0,-4.0]}]"#.to_string();
         fs::write(d.join("data").join("gates.json"), g).unwrap();
         fs::write(d.join("data").join("enemy_placements.json"), p).unwrap();
-        let held_res: Json = check(&d, "extra/gate_01", [5.0, 10.0], [2.0, 2.0], 0.0).unwrap();
+        let held_res: Json = check(&d, "extra/gate_01", [5.0, 10.0], [2.0, 2.0], 0.0, &none).unwrap();
         assert_eq!(level(&held_res), "ok");
         assert_eq!(held_res.get("guard").and_then(|x| x.get("id")), Some(&Json::Null));
-        let slot_res: Json = check(&d, "extra/gate_02", [5.0, 10.0], [2.0, 2.0], 0.0).unwrap();
+        let slot_res: Json = check(&d, "extra/gate_02", [5.0, 10.0], [2.0, 2.0], 0.0, &none).unwrap();
         assert_eq!(level(&slot_res), "ok");
         assert_eq!(slot_res.get("guard").and_then(|x| x.get("id")).and_then(Json::as_str), Some("extra/gate/02/0"));
         fs::remove_dir_all(&d).unwrap();
@@ -245,10 +307,10 @@ mod tests {
         let d: PB = dir("spot");
         let g: String = r#"{"extra/gate_04":{"barrier":{"map":"M_Child","walls":[[[0.0,5.0,0.0],[10.0,5.0,0.0]]],"spot":[5.0,5.0,6.0],"zone":{"center":[5.0,5.0,10.0],"half":[2.0,2.0],"height":8.0,"yaw":0.0}}}}"#.to_string();
         fs::write(d.join("data").join("gates.json"), g).unwrap();
-        let ok: Json = check(&d, "extra/gate_04", [5.0, 10.0], [2.0, 2.0], 0.0).unwrap();
+        let ok: Json = check(&d, "extra/gate_04", [5.0, 10.0], [2.0, 2.0], 0.0, &none).unwrap();
         assert_eq!(level(&ok), "ok");
         assert_eq!(ok.get("guard").and_then(|g| g.get("id")), Some(&Json::Null));
-        let across: Json = check(&d, "extra/gate_04", [5.0, -4.0], [2.0, 2.0], 0.0).unwrap();
+        let across: Json = check(&d, "extra/gate_04", [5.0, -4.0], [2.0, 2.0], 0.0, &none).unwrap();
         assert_eq!(level(&across), "warn");
         fs::remove_dir_all(&d).unwrap();
     }
@@ -256,9 +318,9 @@ mod tests {
     #[test]
     fn an_unknown_gate_a_broken_wall_and_a_gate_with_no_guard_are_told_apart() {
         let d: PB = dir("bad");
-        assert_eq!(check(&d, "extra/gate_09", [0.0, 0.0], [1.0, 1.0], 0.0).unwrap_err().status, 404);
-        assert_eq!(check(&d, "extra/gate_03", [0.0, 0.0], [1.0, 1.0], 0.0).unwrap_err().status, 422);
-        let none: Json = check(&d, "extra/gate_02", [5.0, 10.0], [1.0, 1.0], 0.0).unwrap();
+        assert_eq!(check(&d, "extra/gate_09", [0.0, 0.0], [1.0, 1.0], 0.0, &none).unwrap_err().status, 404);
+        assert_eq!(check(&d, "extra/gate_03", [0.0, 0.0], [1.0, 1.0], 0.0, &none).unwrap_err().status, 422);
+        let none: Json = check(&d, "extra/gate_02", [5.0, 10.0], [1.0, 1.0], 0.0, &none).unwrap();
         assert_eq!(level(&none), "warn");
         assert!(none.get("guard").is_some_and(|g| *g == Json::Null));
         assert_eq!(nums::<2>("1, -2.5", "half").unwrap(), [1.0, -2.5]);

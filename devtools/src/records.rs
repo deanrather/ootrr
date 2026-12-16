@@ -373,6 +373,32 @@ pub(crate) fn without(text: &str, k: Kind, ids: &[String]) -> Hr<(String, Vec<Js
     Ok((out, gone))
 }
 
+pub(crate) fn put_back(text: &str, k: Kind, recs: &[(String, usize, String)]) -> Hr<(String, Vec<(String, Json)>)> {
+    let mut out: String = text.to_string();
+    let mut back: Vec<(String, Json)> = Vec::new();
+    for (id, at, body) in recs.iter().rev() {
+        let d: Doc = load(out, k)?;
+        if d.items.iter().any(|x| &x.id == id) {
+            return Err(Fail::new(409, &format!("{} {id} is taken again, so the deleted records cannot go back", k.noun)));
+        }
+        let raw: String = body.replace("\r\n", "\n").replace('\n', d.nl);
+        let rec: Json = json::parse_with(&raw, &BIG).map_err(|e| Fail::bad(&format!("the text of {} {id} is not a record: {e}", k.noun)))?;
+        if !matches!(rec, Json::Obj(_)) || (!k.keyed && rec.get("id").and_then(Json::as_str) != Some(id.as_str())) {
+            return Err(Fail::bad(&format!("the text of {} {id} is not its record", k.noun)));
+        }
+        let mut new: String = String::new();
+        if k.keyed {
+            self::text(id, &mut new);
+            new.push_str(": ");
+        }
+        new.push_str(&raw);
+        out = inserted(&d, (*at).min(d.items.len()), &new);
+        back.push((id.clone(), rec));
+    }
+    back.reverse();
+    Ok((out, back))
+}
+
 pub(crate) fn save_both(first: (&P, Kind, &str, &str), second: (&P, Kind, &str, &str)) -> Hr<()> {
     save(first.0, &first.1, first.3)?;
     save(second.0, &second.1, second.3).map_err(|e| match save(first.0, &first.1, first.2) {
