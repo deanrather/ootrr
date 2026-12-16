@@ -385,9 +385,7 @@ mod tests {
         ours.extend(crate::boss_kills::ALL.iter().map(|(_, n)| key(n)));
         // The gold twins of breakables: a saved flag per location, a saved row per twin and per revealed pickup.
         ours.extend(d.pots.locs.iter().filter_map(|l| crate::pot_slice::twin::flag_of(l.refs.iter().map(|r| r.hash))).map(|f| crate::ap::saved::hash(&f)));
-        // A shuffled holder that grew back on every visit gets a permanent row of its own. Only a
-        // row the build added is skipped: a holder the game already saves keeps its row, which the
-        // build may change.
+        // A shuffled holder that grew back on every visit gets a permanent row of its own.
         let twins: std::collections::HashSet<u64> = d.pots.locs.iter().flat_map(|l| l.refs.iter().flat_map(|r| [crate::pot_slice::twin::twin_hash(r.hash), crate::pot_slice::twin::pick_hash(r.hash), r.hash])).collect();
         for ((k, x), (_, z)) in tables(a).iter().zip(tables(b).iter()) {
             let xa: &[Node] = x.as_arr().unwrap();
@@ -421,7 +419,6 @@ mod tests {
             ])
         };
         let list = |rows: Vec<Node>| Byml { root: Node::Map(vec![("Data".to_string(), Node::Map(vec![(crate::pots::TABLE.to_string(), Node::Arr(rows))]))]), version: 2, big: false };
-        // The game saves one holder; the build makes that row permanent and adds one for a holder that grew back.
         let game: Byml = list(vec![row(saved, 88)]);
         let mut rows: Vec<Node> = vec![row(saved, 24), row(grown, 24)];
         rows.sort_by_key(|r| match r.get("Hash") {
