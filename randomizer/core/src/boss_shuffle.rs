@@ -352,9 +352,8 @@ pub fn wire(w: &mut World, x: &Wires, p: &Pairing, l: Option<&Layout>) -> Res<()
         }
         let inner: Rule = if BOSSES[t].gate_inside { x.door[t][0].rule.clone() } else { yes.clone() };
         for o in doors {
-            let own: Rule = if BOSSES[i].gate_inside { yes.clone() } else { o.rule.clone() };
             w.exits[o.exit].to = x.room[t];
-            w.exits[o.exit].rule = and(&own, &inner);
+            w.exits[o.exit].rule = and(&o.rule, &inner);
         }
     }
     if let Some((o, boots)) = &x.water {
@@ -887,13 +886,101 @@ mod tests {
     fn world_gates_wait_on_cleared_dungeons_and_not_on_bosses() {
         let helpers: String = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/logic/LogicHelpers.json")).unwrap();
         let goals: [&str; 3] = ["door_of_time_condition == 'vanilla'", "lacs_condition == 'vanilla'", "bridge == 'vanilla'"];
-        for boss in ["Queen Gohma", "King Dodongo", "Barinade", "Phantom Ganon", "Bongo Bongo", "Twinrova"] {
+        let names: [&str; 8] = ["Queen Gohma", "King Dodongo", "Barinade", "Phantom Ganon", "Volvagia", "Morpha", "Bongo Bongo", "Twinrova"];
+        for boss in names {
             for line in helpers.lines().filter(|l| l.contains(&format!("'Defeat {boss}'"))) {
                 assert!(goals.iter().any(|g| line.contains(g)), "{boss}: {line}");
             }
         }
         for dungeon in ["Deku Tree", "Dodongos Cavern"] {
             assert!(helpers.contains(&format!("'{}'", cleared(dungeon))), "{dungeon}");
+        }
+        let mut files: Vec<std::path::PathBuf> = Vec::new();
+        let mut todo: Vec<std::path::PathBuf> = vec![std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/logic/World"))];
+        while let Some(dir) = todo.pop() {
+            for e in std::fs::read_dir(&dir).unwrap() {
+                let p: std::path::PathBuf = e.unwrap().path();
+                if p.is_dir() {
+                    todo.push(p);
+                } else if p.extension().is_some_and(|x| x == "json") {
+                    files.push(p);
+                }
+            }
+        }
+        assert!(files.len() > 20, "{}", files.len());
+        let mut seen: usize = 0;
+        for f in &files {
+            let text: String = std::fs::read_to_string(f).unwrap();
+            let home: bool = f.file_name().is_some_and(|n| n == "Bosses.json");
+            for boss in names {
+                for line in text.lines().filter(|l| l.contains(&format!("'Defeat {boss}'"))) {
+                    seen += 1;
+                    let key: &str = line.trim().trim_start_matches('"').split('"').next().unwrap_or("");
+                    let own: bool = key == boss || key == format!("{boss} Blue Warp") || key.ends_with("Heart");
+                    assert!(home && own, "{boss} in {}: {line}", f.display());
+                }
+            }
+        }
+        assert!(seen >= 16, "{seen}");
+    }
+
+    const ADULT: [(&str, &str); 3] = [("open_forest", "open"), ("starting_age", "adult"), ("open_door_of_time", "open")];
+
+    fn event_of(w: &World, boss: &str) -> LocId {
+        let at: String = format!("Defeat {boss} from ");
+        w.locs.iter().position(|l| l.event.is_some() && l.name.starts_with(&at)).unwrap()
+    }
+
+    fn lake(d: &Data, w: &World, p: &Pairing, x: &Wires, lost: &str) -> Vec<bool> {
+        let mut w: World = w.clone();
+        wire(&mut w, x, p, None).unwrap();
+        let l: LocId = event_of(&w, lost);
+        w.locs[l].rule = Rule::truth(false);
+        let vanilla: Placement = crate::slice::fill::vanilla_place(&w, d).unwrap();
+        let pool: Vec<ItemId> = w.real.iter().filter_map(|l| vanilla.get(*l)).collect();
+        let mut s: crate::search::Search = crate::search::Search::new(&w);
+        s.add_all(&pool);
+        s.settle(&Placement::new(w.locs.len()), true);
+        ["LH Sun", "ZD Near Diving Minigame Pot 1", "ZD (Complete Water Temple) Near Diving Minigame Adult Pot 1"]
+            .iter()
+            .map(|n| s.loc_access(w.locs.iter().position(|l| l.name == *n).unwrap()))
+            .collect()
+    }
+
+    #[test]
+    fn the_lake_waits_for_the_boss_behind_the_water_door_and_not_for_morpha() {
+        let d: Data = Data::load().unwrap();
+        let w: World = crate::slice::logic::world_with(&d, &ADULT).unwrap();
+        let x: Wires = wires(&w).unwrap();
+        let water: usize = index("Water Temple").unwrap();
+        let forest: usize = index("Forest Temple").unwrap();
+        let p: Pairing = Pairing { to: [0, 1, 2, water, 4, forest, 6, 7] };
+        p.check().unwrap();
+        assert_eq!(BOSSES[p.to[water]].name, "Phantom Ganon");
+        assert_eq!(lake(&d, &w, &Pairing::vanilla(), &x, "Twinrova"), vec![true; 3]);
+        assert_eq!(lake(&d, &w, &p, &x, "Phantom Ganon"), vec![false; 3], "Morpha beaten behind the Forest door, the Water door's boss not");
+        assert_eq!(lake(&d, &w, &p, &x, "Morpha"), vec![true; 3], "the Water door's boss beaten and its warp reached");
+        assert_eq!(lake(&d, &w, &Pairing::vanilla(), &x, "Morpha"), vec![false; 3], "vanilla: Morpha is the Water door's boss");
+    }
+
+    #[test]
+    fn the_jabu_door_keeps_its_own_rule_with_any_boss_behind_it() {
+        let d: Data = Data::load().unwrap();
+        let mut w: World = crate::slice::logic::world(&d).unwrap();
+        let x: Wires = wires(&w).unwrap();
+        let jabu: usize = index("Jabu Jabus Belly").unwrap();
+        assert!(x.door[jabu].iter().any(|o| !o.rule.always && !o.rule.never));
+        for t in (0..BOSSES.len()).filter(|t| *t != jabu) {
+            let mut to: [usize; 8] = [0, 1, 2, 3, 4, 5, 6, 7];
+            to[jabu] = t;
+            to[t] = jabu;
+            let p: Pairing = Pairing { to };
+            p.check().unwrap();
+            wire(&mut w, &x, &p, None).unwrap();
+            for o in &x.door[jabu] {
+                assert_eq!(w.exits[o.exit].to, x.room[t], "{}", BOSSES[t].name);
+                assert_eq!(format!("{:?}", w.exits[o.exit].rule.node), format!("{:?}", o.rule.node), "{}", BOSSES[t].name);
+            }
         }
     }
 }

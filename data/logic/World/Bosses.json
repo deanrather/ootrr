@@ -158,7 +158,7 @@
         "events": {
             "Defeat Morpha": "
                 (can_use(Hookshot) and has_adult_sword) or (logic_water_morpha and (adult_sword or child_only(Kokiri_Sword)))",
-            "Water Temple Clear": "'Defeat Morpha'"
+            "Water Temple Clear": "'Water Temple Cleared'"
         },
         "locations": {
             "Morpha": "'Defeat Morpha'",
