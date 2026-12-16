@@ -4,7 +4,7 @@ import test from "node:test";
 
 const page = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 const src = page("../score_overlay.js");
-const { add_point, badge, lines, make_store, one_line, put_back, set_score, shown, spaced, spread, take_out } = await import(`data:text/javascript;base64,${Buffer.from(src).toString("base64")}`);
+const { add_point, badge, lines, make_store, one_line, put_back, set_score, shown, spaced, spread, spreads, take_out } = await import(`data:text/javascript;base64,${Buffer.from(src).toString("base64")}`);
 
 const pick = (value, name, also = []) => ({ value, name, tip: "", also });
 const ROWS = [
@@ -123,16 +123,30 @@ test("changing one value leaves every other value as it was", () => {
 test("spreading fills one side from 0 at the default to the number at its end", () => {
   const r = row("gifts");
   const start = { gifts: [{ at: 1, randomness: 4, difficulty: -4 }, { at: 9 }] };
-  const half = { gifts: spread(r, start, 1, "randomness").now };
+  const half = { gifts: spread(r, start, spreads(r, start).top, "randomness").now };
   assert.deepEqual(half.gifts.map((p) => p.difficulty), lines(r, start).map((l) => l.v.difficulty));
-  const { now } = spread(r, half, 1, "difficulty");
+  const { now } = spread(r, half, spreads(r, half).top, "difficulty");
   assert.deepEqual(now.map((p) => p.randomness || 0), [4, 4, 3, 3, 2, 2, 1, 1, 0]);
   assert.deepEqual(now.map((p) => p.difficulty || 0), [-4, -4, -3, -3, -2, -2, -1, -1, 0]);
   const hearts = { hearts: [{ at: 1, difficulty: 6 }, { at: 3 }, { at: 20, difficulty: -14 }] };
-  const up = spread(row("hearts"), hearts, 20, "difficulty").now;
+  const up = spread(row("hearts"), hearts, spreads(row("hearts"), hearts).bottom, "difficulty").now;
   assert.deepEqual(up.slice(0, 4).map((p) => p.difficulty || 0), [6, 3, 0, -1]);
   assert.equal(up.at(-1).difficulty, -14);
-  assert.equal(spread(r, { gifts: [{ at: 1 }, { at: 5, randomness: 3 }, { at: 9 }] }, 1, "randomness").now, null);
+  assert.equal(spread(r, { gifts: [{ at: 1 }, { at: 5, randomness: 3 }, { at: 9 }] }, { zero: 9, end: 1 }, "randomness").now, null);
+});
+
+test("a list that ends at the default also spreads from 0 at its first value", () => {
+  const r = row("gifts");
+  const start = { gifts: [{ at: 1, randomness: 5, difficulty: 2 }, { at: 8, randomness: 7 }, { at: 9 }] };
+  const { top, bottom } = spreads(r, start);
+  assert.deepEqual([top, bottom], [{ zero: 9, end: 1 }, { zero: 1, end: 8 }]);
+  const { now } = spread(r, start, bottom, "randomness");
+  assert.deepEqual(now.map((p) => p.randomness || 0), [0, 1, 2, 3, 4, 5, 6, 7, 0]);
+  assert.deepEqual(now.map((p) => p.difficulty || 0), lines(r, start).map((l) => l.v.difficulty || 0));
+  assert.deepEqual(spreads(row("hearts"), {}), { top: { zero: 3, end: 1 }, bottom: { zero: 3, end: 20 } });
+  assert.deepEqual(spreads({ ...r, default: 1 }, {}), { top: null, bottom: { zero: 1, end: 9 } });
+  assert.deepEqual(spreads({ ...r, default: 8 }, {}).bottom, { zero: 1, end: 7 });
+  assert.deepEqual(spreads({ ...r, min: 8 }, {}), { top: null, bottom: null });
 });
 
 test("one spread is one save and one undo", async () => {
@@ -140,7 +154,7 @@ test("one spread is one save and one undo", async () => {
   const st = make_store(s.send);
   await st.load();
   const start = structuredClone(s.scores);
-  st.spread(row("gifts"), 1, "randomness");
+  st.spread(row("gifts"), { zero: 9, end: 1 }, "randomness");
   await st.settled();
   assert.equal(s.calls.filter((c) => c[1] === "/api/score" && c[0] === "POST").length, 1);
   assert.equal(s.scores.gifts.length, 9);

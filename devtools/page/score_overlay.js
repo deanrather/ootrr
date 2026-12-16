@@ -112,12 +112,21 @@ export function add_point(row, scores, at) {
   return { id: row.id, now: [...ps, point_at(ps, at)].sort((x, y) => x.at - y.at) };
 }
 
-export function spread(row, scores, end, kind) {
+export function spreads(row, scores) {
+  const all = points(row, scores).map((p) => p.at);
+  const below = all.filter((at) => at < row.default);
+  const above = all.filter((at) => at > row.default);
+  const top = below.length > 1 ? { zero: row.default, end: row.min } : null;
+  if (above.length > 1) return { top, bottom: { zero: row.default, end: row.max } };
+  return { top, bottom: below.length > 1 ? { zero: row.min, end: below.at(-1) } : null };
+}
+
+export function spread(row, scores, { zero, end }, kind) {
   const ps = points(row, scores);
   const top = ps.find((p) => p.at === end)[kind] || 0;
   for (const p of ps) {
-    if ((p.at - row.default) * (end - row.default) <= 0) continue;
-    const n = near(top * Math.abs(p.at - row.default), Math.abs(end - row.default));
+    if (p.at === row.default || (p.at - zero) * (end - zero) < 0 || Math.abs(p.at - zero) > Math.abs(end - zero)) continue;
+    const n = near(top * Math.abs(p.at - zero), Math.abs(end - zero));
     if (n) p[kind] = n;
     else delete p[kind];
   }
@@ -247,7 +256,7 @@ export function make_store(send) {
       tell("totals");
     },
     set: (row, line, kind, n) => change(row, set_score(row, st.scores, line, kind, n)),
-    spread: (row, end, kind) => change(row, spread(row, st.scores, end, kind)),
+    spread: (row, span, kind) => change(row, spread(row, st.scores, span, kind)),
     add: (row, at) => change(row, add_point(row, st.scores, at), "all"),
     remove(row, line) {
       taken.set(`${line.sid}|${line.key}`, copy(of(st.scores, line.sid, line.key)));
@@ -391,16 +400,19 @@ function editor(store, row, syncs) {
     block.append(el("div", { class: "sc-row" }, head(note), l.v.skip ? el("div", { class: "sc-fixed" }, back(l, "Taken off. Put back")) : [sliders(l), may && x(l)]), tip || "");
     return block;
   }
-  const spreader = (end, way) => {
+  const spreader = (span, way) => {
+    if (!span) return "";
+    const { zero, end } = span;
+    const far = zero !== row.default;
     const button = (k) => {
-      const b = el("button", { type: "button", class: `sc-link sc-spread sc-${k.id}`, onclick: () => store.spread(row, end, k.id) });
+      const b = el("button", { type: "button", class: `sc-link sc-spread sc-${k.id}`, onclick: () => store.spread(row, span, k.id) });
       const show = () => {
         const l = all_now().find((l) => l.key === end);
         const d = syncs.draft;
         const n = d && d.uid === l.uid && d.kind === k.id ? d.n : l.v[k.id] || 0;
-        b.textContent = n ? `${way} Spread 0 to ${signed(n)}` : `${way} Set all to 0`;
-        b.title = `Fills every value from ${number_name(row, row.default)} to ${number_name(row, end)}`;
-        b.setAttribute("aria-label", `${row.label}, ${k.label}, spread from ${number_name(row, row.default)} to ${number_name(row, end)}`);
+        b.textContent = !n ? `${way} Set all to 0` : far ? `${way} Spread 0 at ${number_name(row, zero)} to ${signed(n)} at ${number_name(row, end)}` : `${way} Spread 0 to ${signed(n)}`;
+        b.title = `Fills every value from ${number_name(row, zero)} to ${number_name(row, end)}`;
+        b.setAttribute("aria-label", `${row.label}, ${k.label}, spread from ${number_name(row, zero)} to ${number_name(row, end)}`);
       };
       syncs.push(show);
       show();
@@ -409,12 +421,12 @@ function editor(store, row, syncs) {
     return el("div", { class: "sc-row spread" }, el("span"), KINDS.map(button));
   };
   const all_now = () => lines(row, store.scores);
-  const side = (end, way) => row.kind === "number" && all.filter((l) => (l.key - row.default) * (end - row.default) > 0).length > 1 && spreader(end, way);
-  block.append(el("div", { class: "sc-row head" }, head("")), tip || "", side(row.min, "▼") || "");
+  const sides = row.kind === "number" ? spreads(row, store.scores) : {};
+  block.append(el("div", { class: "sc-row head" }, head("")), tip || "", spreader(sides.top, "▼"));
   for (const l of all.filter((l) => !l.v.skip)) {
     block.append(el("div", { class: `sc-row opt${l.fixed ? " fixed" : ""}`, title: l.tip || null }, el("div", { class: "sc-name" }, el("span", null, l.name)), l.fixed ? el("div", { class: "sc-fixed" }, "default, always 0") : [sliders(l), (row.kind !== "number" || !shown(row).includes(l.key)) && x(l)]));
   }
-  block.append(side(row.max, "▲") || "");
+  block.append(spreader(sides.bottom, "▲"));
   if (row.kind === "number" && spaced(row)) {
     const at = el("input", { type: "number", min: row.min, max: row.max, placeholder: `${row.min} to ${row.max}`, "aria-label": `New point for ${row.label}`, class: "sc-at" });
     const add = () => at.value !== "" && store.add(row, Number(at.value));
