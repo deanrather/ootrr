@@ -29,8 +29,9 @@ pub fn add(w: &World, free: &mut Vec<LocId>) -> usize {
     n
 }
 
+/// Whether an enemy may hold the item. Never a token: its pickup saves the skulltula that dropped it, not the enemy, so `give` refuses it.
 pub fn at(d: &Data, name: &str, item: &str) -> Option<bool> {
-    is_loc(name).then(|| pickup::of(item).is_some() || placeable(d, item, Spot::Pot))
+    is_loc(name).then(|| item != crate::slice::skulls::TOKEN && (pickup::of(item).is_some() || placeable(d, item, Spot::Pot)))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,6 +71,7 @@ mod tests {
         assert_eq!(at(&d, name, "Rupees (20)"), Some(true));
         assert_eq!(at(&d, name, "Megaton Hammer"), crate::pot_slice::rules::at(&d, "KF Outside House of Twins Pot 1", "Megaton Hammer"));
         assert_eq!(at(&d, "KF Midos Top Left Chest", "Rupees (20)"), None);
+        assert_eq!(at(&d, name, crate::slice::skulls::TOKEN), Some(false), "the build refuses a token on an enemy");
         let m: BM<String, String> = [(name.to_string(), "Rupees (20)".to_string()), ("KF Midos Top Left Chest".to_string(), "Boomerang".to_string())].into_iter().collect();
         let s: SeedFile = SeedFile::new("s", &Settings::default(), "g", m).unwrap();
         let got: Vec<Item> = items(&d, &s, &BM::new()).unwrap();
