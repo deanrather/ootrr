@@ -200,8 +200,10 @@
 
   function passPool(r) {
     if (D.pool === "all") return true;
-    if (D.pool === "rando") return !!r.in_rando_pool;
-    if (D.pool === "spawnable") return !!r.spawnable;
+    if (D.pool === "goal") return !!r.in_goal;
+    if (D.pool === "remaining") return !!r.in_goal && r.status !== "ready";
+    if (D.pool === "random") return !!r.can_be_randomly_placed;
+    if (D.pool === "hand") return !!r.can_be_hand_placed;
     if (D.pool === "custom") return !!r.custom;
     return true;
   }
@@ -249,7 +251,10 @@
         "Both: " + g.both_ok_and_verified + "/" + total
       ]
     },
-    kinds: { title: "Placeable Kinds Goal", key: "kinds_goal", cli: "goal_status.py kinds --todo", stats: todoStats },
+    kinds: {
+      title: "Placeable Kinds Goal", key: "kinds_goal", cli: "goal_status.py kinds --todo",
+      stats: g => [...todoStats(g), "Randomly: " + g.can_be_randomly_placed, "By hand: " + g.can_be_hand_placed]
+    },
     gates: { title: "Swappable Gates Goal", key: "gates_goal", cli: "goal_status.py gates --todo", stats: todoStats }
   };
 
@@ -327,14 +332,18 @@
     return mk("span", { className: "dt-pill " + cls, textContent: STATUS_LABELS[st] || st || "-" });
   }
 
-  function poolPill(r) {
-    if (r.in_rando_pool) return mk("span", { className: "dt-pill ok", textContent: "rando pool" });
-    if (r.spawnable) return mk("span", { className: "dt-pill mk", textContent: "spawnable" });
-    return mk("span", { className: "dt-pill dim", textContent: "none" });
+  function placedText(r) {
+    const ways = [r.can_be_randomly_placed ? "random" : "", r.can_be_hand_placed ? "hand" : ""].filter(Boolean);
+    return ways.join(" + ") || "no";
   }
 
-  function poolRank(r) {
-    return r.in_rando_pool ? 2 : r.spawnable ? 1 : 0;
+  function placedPill(r) {
+    const t = placedText(r);
+    return mk("span", { className: "dt-pill " + (t === "no" ? "dim" : "ok"), textContent: t });
+  }
+
+  function poolOf(raw) {
+    return { rando: "goal", spawnable: "goal" }[raw] || raw || "all";
   }
 
   function goalPill(v) {
@@ -355,7 +364,7 @@
     const q = D.q.trim().toLowerCase(), mp = D.map;
     if (D.sub === "kinds") {
       const base = D.data.kinds || [];
-      let rows = base.filter(r => passPool(r) && passKindStatus(r) && (!q || (r.kind + " " + r.name + " " + r.family + " " + r.base + " " + r.status + " " + (STATUS_LABELS[r.status] || "") + " " + (r.in_rando_pool ? "rando pool" : "") + " " + (r.spawnable ? "spawnable" : "") + " " + r.reason + " " + (r.can_kill || "") + " " + (r.pairs || "")).toLowerCase().includes(q)));
+      let rows = base.filter(r => passPool(r) && passKindStatus(r) && (!q || (r.kind + " " + r.name + " " + r.family + " " + r.base + " " + r.status + " " + (STATUS_LABELS[r.status] || "") + " " + (placedText(r) === "no" ? "" : placedText(r)) + " " + r.reason + " " + (r.can_kill || "") + " " + (r.pairs || "")).toLowerCase().includes(q)));
       if (D.kills) {
         return {
           base,
@@ -378,7 +387,8 @@
         cols: [
           { k: "name", l: "Name" },
           { k: "kind", l: "Actor Kind" },
-          { k: "pool", l: "Pool", sortVal: poolRank, fmt: poolPill },
+          { k: "in_goal", l: "Goal", fmt: r => goalPill(r.in_goal) },
+          { k: "placed", l: "Placeable", sortVal: placedText, fmt: placedPill },
           { k: "status", l: "Status", fmt: r => statusPill(r.status) },
           { k: "custom", l: "Source", fmt: r => mk("span", { className: "dt-pill " + (r.custom ? "mod" : "dim"), textContent: r.custom ? "custom" : "vanilla" }) },
           { k: "family", l: "Family" },
@@ -472,13 +482,17 @@
     if (D.sub === "kinds") {
       const byStatus = base.filter(passKindStatus);
       const byPool = base.filter(passPool);
-      const cRando = byStatus.filter(r => r.in_rando_pool).length;
-      const cSpawn = byStatus.filter(r => r.spawnable).length;
+      const cGoal = byStatus.filter(r => r.in_goal).length;
+      const cLeft = byStatus.filter(r => r.in_goal && r.status !== "ready").length;
+      const cRandom = byStatus.filter(r => r.can_be_randomly_placed).length;
+      const cHand = byStatus.filter(r => r.can_be_hand_placed).length;
       const cCust = byStatus.filter(r => r.custom).length;
       const poolChips = [
         ["all", "All (" + byStatus.length + ")"],
-        ["rando", "Rando Pool (" + cRando + ")"],
-        ["spawnable", "Spawnable (" + cSpawn + ")"]
+        ["goal", "In Goal (" + cGoal + ")"],
+        ["remaining", "Remaining (" + cLeft + ")"],
+        ["random", "Randomly Placed (" + cRandom + ")"],
+        ["hand", "Hand Placed (" + cHand + ")"]
       ];
       if (base.some(r => r.custom) || D.pool === "custom") poolChips.push(["custom", "Custom (" + cCust + ")"]);
       const cReady = byPool.filter(r => r.status === "ready").length;
@@ -493,7 +507,7 @@
         ["out_of_scope", "Out of Scope (" + cOut + ")"]
       ];
       const nodes = [
-        mk("span", { className: "dt-lbl", textContent: "Pool" }),
+        mk("span", { className: "dt-lbl", textContent: "Show" }),
         ...poolChips.map(([k, label]) => {
           const b = mk("button", { className: "dt-chip" + (D.pool === k ? " on" : ""), textContent: label });
           b.addEventListener("click", () => { D.pool = k; render(); syncHash(true); });
@@ -511,7 +525,7 @@
       const kb = mk("button", { className: "dt-chip" + (D.kills ? " on" : ""), textContent: "Kill Tracker" });
       kb.addEventListener("click", () => {
         D.kills = !D.kills;
-        if (D.kills && D.pool === "all") D.pool = "rando";
+        if (D.kills && D.pool === "all") D.pool = "goal";
         render();
         syncHash(true);
       });
@@ -677,13 +691,13 @@
     if (rawSub === "groups" && openGroups(p.get("q") || undefined)) return;
     D.sub = VALID_SUBS.has(rawSub) ? rawSub : "kinds";
     D.goal = p.get("goal") || (D.sub === "placements" ? "goal" : "all");
-    D.pool = p.get("pool") || "all";
+    D.pool = poolOf(p.get("pool"));
     D.status = p.get("status") || "all";
     D.gateScope = p.get("scope") || p.get("goal") || "all";
     D.kills = p.get("kills") === "1";
     if (D.sub === "kinds" && !p.get("pool") && !p.get("status") && D.goal !== "all") {
-      if (D.goal === "goal") D.pool = "rando";
-      else if (D.goal === "kills") { D.pool = "rando"; D.kills = true; }
+      if (D.goal === "goal") D.pool = "goal";
+      else if (D.goal === "kills") { D.pool = "goal"; D.kills = true; }
       else if (D.goal === "custom") D.pool = "custom";
       else if (D.goal === "done") D.status = "ready";
       else if (D.goal === "fix") D.status = "needs_work";
