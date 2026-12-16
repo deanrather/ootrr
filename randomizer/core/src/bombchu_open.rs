@@ -232,9 +232,6 @@ mod tests {
         assert!(Bowl::Vanilla.exp().is_none());
     }
 
-    /// A player report (2026-12-16): Bombchu Bowling set to Bomb Bag with the Bombchu Bag on
-    /// stayed shut after a Bomb Bag, as built, because the alley then waits for the Bombchu Bag.
-    /// The menu shows "Bomb Bag" no more, and its choice names both bags.
     #[test]
     fn the_bag_choice_waits_for_the_bombchu_bag_when_bombchus_have_their_own_and_its_menu_text_says_so() {
         use crate::settings::model::Value;
