@@ -92,6 +92,7 @@ pub struct Api {
     fills: Fills,
     gs_index: Mutex<Option<Arc<GsIndex>>>,
     gs_regions: Mutex<Option<Arc<RegionCatalog>>>,
+    fight_mod: Option<PB>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -192,7 +193,25 @@ fn is_longshot_post(path: &str) -> bool {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), flag_watch: Watcher::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), skinning: Mutex::new(()), editing: Mutex::new(()), export_to: None, page_dir: None, exporting: AtomicBool::new(false), fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None) }
+        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), flag_watch: Watcher::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), skinning: Mutex::new(()), editing: Mutex::new(()), export_to: None, page_dir: None, exporting: AtomicBool::new(false), fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None), fight_mod: None }
+    }
+
+    pub fn with_fight_mod(mut self, dir: Option<&P>) -> Res<Api> {
+        if let Some(d) = dir {
+            self.fight_mod = Some(crate::fight_mod::start(d, self.fight_game().as_deref(), self.remake_dir().as_deref())?);
+        }
+        Ok(self)
+    }
+
+    fn fight_tried(&self, o: crate::fight::Out) -> crate::fight::Out {
+        if o.0 != 200 {
+            return o;
+        }
+        let g: Json = match (&self.fight_mod, self.fight_game()) {
+            (Some(m), Some(game)) => crate::fight_mod::answer(m, &game, &o.1),
+            _ => Json::Null,
+        };
+        (o.0, o.1.with("game", g))
     }
 
     pub fn with_longshot_mod(mut self, dir: Option<PB>) -> Api {
@@ -1708,7 +1727,7 @@ impl Api {
                     return Err(Fail::deny("a fight is saved from this program's own page only"));
                 }
                 let rec: &Json = j.get("recipe").ok_or_else(|| Fail::bad("give the recipe"))?;
-                fought(crate::fight::save(self.fight_game().as_deref(), self.remake_dir().as_deref(), rec)?)
+                fought(self.fight_tried(crate::fight::save(self.fight_game().as_deref(), self.remake_dir().as_deref(), rec)?))
             }
             "/api/skin/paint" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
@@ -2483,7 +2502,7 @@ mod tests {
                 assert_eq!(o.status, 400, "{path} {to} {}", String::from_utf8_lossy(&o.body));
             }
         }
-        assert_eq!(std::fs::read_to_string(crate::fight::tests::file_of(&d)).unwrap(), crate::fight::tests::SHIPPED);
+        assert_eq!(std::fs::read_to_string(crate::fight::file(&d)).unwrap(), crate::fight::tests::SHIPPED);
         fight_dir_is(&d);
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -2497,7 +2516,7 @@ mod tests {
         assert_eq!(a.answer(&rq("POST", "/api/fight/save", &[json], &body)).status, 403);
         assert_eq!(a.answer(&rq("POST", "/api/fight/save", &[json, ("origin", "https://evil.example")], &body)).status, 403);
         assert_eq!(a.answer(&rq("POST", "/api/fight/save", &[json, ("origin", "http://127.0.0.1:47822")], &body)).status, 409);
-        assert_eq!(std::fs::read_to_string(crate::fight::tests::file_of(&d)).unwrap(), crate::fight::tests::SHIPPED);
+        assert_eq!(std::fs::read_to_string(crate::fight::file(&d)).unwrap(), crate::fight::tests::SHIPPED);
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -2520,13 +2539,37 @@ mod tests {
         let body: String = format!("{{\"recipe\": {c}}}");
         let (st, v): (u16, Json) = read(a.answer(&rq("POST", "/api/fight/check", &heads, &body)));
         assert_eq!((st, v.get("recipe")), (200, Some(&c)));
-        assert_eq!(std::fs::read_to_string(crate::fight::tests::file_of(&d)).unwrap(), crate::fight::tests::SHIPPED);
+        assert_eq!(std::fs::read_to_string(crate::fight::file(&d)).unwrap(), crate::fight::tests::SHIPPED);
         fight_dir_is(&d);
-        assert_eq!(read(a.answer(&rq("POST", "/api/fight/save", &heads, &body))).0, 200);
-        let saved: String = std::fs::read_to_string(crate::fight::tests::file_of(&d)).unwrap();
+        let (st, v): (u16, Json) = read(a.answer(&rq("POST", "/api/fight/save", &heads, &body)));
+        assert_eq!((st, v.get("game")), (200, Some(&Json::Null)), "{v}");
+        let saved: String = std::fs::read_to_string(crate::fight::file(&d)).unwrap();
         assert_eq!(ootrr_core::fight::recipe::parse(&saved).unwrap(), ootrr_core::fight::recipe::parse(&c.to_string()).unwrap());
         fight_dir_is(&d);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn feat_a_save_with_the_test_mod_writes_its_pack_and_says_so() {
+        let Some(g) = crate::fight::tests::game() else {
+            return;
+        };
+        let d: PB = crate::fight::tests::data("api-try");
+        let m: PB = crate::fight_mod::tests::fixture("api-try", &g);
+        let a: Api = Api::new(false, false).with_data_dir(Some(d.clone()));
+        a.open(&g, None, &[]).unwrap();
+        let a: Api = a.with_fight_mod(Some(m.as_path())).unwrap();
+        let pack: PB = m.join("romfs").join(ootrr_core::custom_enemies::pack::pack_of(crate::fight::ENEMY));
+        let before: Vec<u8> = std::fs::read(&pack).unwrap();
+        let heads: [(&str, &str); 2] = [("content-type", "application/json"), ("origin", "http://127.0.0.1:47822")];
+        let o: Answer = a.answer(&rq("POST", "/api/fight/save", &heads, &format!("{{\"recipe\": {}}}", crate::fight::tests::changed())));
+        let v: Json = ootrr_core::json::parse(&String::from_utf8(o.body).unwrap()).unwrap();
+        println!("{v}");
+        assert_eq!((o.status, v.get("game").and_then(|x| x.get("written"))), (200, Some(&Json::Bool(true))), "{v}");
+        assert!(v.get("game").and_then(|x| x.get("text")).and_then(Json::as_str).is_some_and(|t| !t.is_empty()));
+        assert_ne!(std::fs::read(&pack).unwrap(), before);
+        let _ = std::fs::remove_dir_all(&d);
+        let _ = std::fs::remove_dir_all(&m);
     }
 
     #[test]

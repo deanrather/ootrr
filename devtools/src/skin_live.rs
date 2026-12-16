@@ -24,12 +24,12 @@ pub fn op(j: &Json) -> Result<Op, String> {
     }
 }
 
-fn plain_dir(p: &P) -> bool {
+pub(crate) fn plain_dir(p: &P) -> bool {
     fs::symlink_metadata(p).is_ok_and(|m| m.is_dir() && !m.file_type().is_symlink())
 }
 
-fn is_pack(dir: &P) -> bool {
-    if !plain_dir(dir) || !plain_dir(&dir.join("textures")) {
+pub(crate) fn has_id(dir: &P, id: &str) -> bool {
+    if !plain_dir(dir) {
         return false;
     }
     let Ok(toml) = fs::read_to_string(dir.join("mod.toml")) else {
@@ -37,8 +37,12 @@ fn is_pack(dir: &P) -> bool {
     };
     toml.lines().any(|l| {
         let t: &str = l.trim();
-        t.strip_prefix("id").map(str::trim_start).and_then(|r| r.strip_prefix('=')).is_some_and(|v| v.trim().trim_matches('"') == PACK_ID)
+        t.strip_prefix("id").map(str::trim_start).and_then(|r| r.strip_prefix('=')).is_some_and(|v| v.trim().trim_matches('"') == id)
     })
+}
+
+fn is_pack(dir: &P) -> bool {
+    plain_dir(&dir.join("textures")) && has_id(dir, PACK_ID)
 }
 
 pub fn pack_of(run: &str, manifest: &dyn Fn(&str) -> Option<Json>) -> Result<PB, String> {

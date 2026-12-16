@@ -26,7 +26,7 @@ pub fn ours(enemy: &str) -> Hr<()> {
     if enemy == ENEMY { Ok(()) } else { Err(other()) }
 }
 
-fn file(data: &P) -> PB {
+pub(crate) fn file(data: &P) -> PB {
     data.join("fights").join(format!("{ENEMY}.json"))
 }
 
@@ -100,10 +100,6 @@ pub(crate) mod tests {
     use super::*;
 
     pub const SHIPPED: &str = include_str!("../../data/fights/Enemy_C_MoblinClub.json");
-
-    pub fn file_of(d: &P) -> PB {
-        file(d)
-    }
 
     pub fn game() -> Option<PB> {
         let p: PB = std::env::var_os(crate::opts::ENV).filter(|r| !r.is_empty()).map(PB::from)?;
