@@ -14,6 +14,17 @@ Recolors one actor in the running game and hands back a recipe for the randomize
 - **Take it away:** **Copy JSON Recipe** and **Copy Rust Snippet** copy the current values. Nothing is written to disk.
 - **Calls:** every action is one `POST /api/recolor/game` with an `op` (`nearby`, `spawn`, `get`, `set`, `diff`, `freeze`, `reset`, `noon`).
 
+### Skin
+
+The card at the top of **Color** shows an enemy's skin picture in another colour. It needs a game folder open in DevTools, and no running game and no `--longshot-mod`.
+
+- **Pick:** filter the enemy list, choose an enemy (Like Like at first), and a skin when it has more than one. An enemy with no skin the page can show says so.
+- **Tune:** **Hue** (0 to 360), **Strength** (0 to 3) and **Lift** (0 to 0.3) each have a slider and a number box. They start at 305, 1.2 and 0.04. The left picture is the skin as the game has it, the right one the result. **Show original** shows the skin unchanged on the right.
+- **Speed:** while a slider moves, a copy of at most 512 pixels on its longer side is repainted once per frame. On release the full size is painted.
+- **Maths:** the same as the Like Like skin repaint: the colour is turned into lightness and a green-red and a blue-yellow part, the strength multiplies the size of those two, lift adds lift times the lightness to it, the hue sets their direction, and the colour is turned back with the same clamping as the randomizer's texture shift. Alpha is kept.
+- **Take it away:** **Copy numbers** copies `TINT_HUE`, `TINT_GAIN` and `TINT_LIFT` as three Rust constants. Nothing is written to disk.
+- **Calls:** `GET /api/skins?kind=<Enemy_...>` gives `{kind, model, skins: [{name, w, h}]}`, and `GET /api/skin.png?name=<texture>` gives one skin as a PNG. The picture comes from the open game and is never saved or committed.
+
 ## Scale
 
 Edits the size tiers that Random Enemy Sizes uses, one enemy at a time.

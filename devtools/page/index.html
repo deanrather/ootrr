@@ -515,6 +515,12 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .rc-ctrl input[type=range] { flex: 1; accent-color: var(--accent); }
 .rc-ctrl input[type=color] { width: 34px; height: 26px; border: 0; background: transparent; padding: 0; cursor: pointer; }
 .rc-pval { font-family: ui-monospace, Consolas, monospace; font-size: 12px; min-width: 50px; text-align: right; color: #cfe6ff; }
+.sk-pics { display: flex; flex-wrap: wrap; gap: 12px; }
+.sk-pic { margin: 0; flex: 1 1 300px; max-width: 480px; display: flex; flex-direction: column; gap: 4px; }
+.sk-pic canvas { width: 100%; height: auto; background: #0f1215; border: 1px solid var(--line); border-radius: 6px; image-rendering: auto; }
+#sk-skin-row[hidden] { display: none; }
+.sk-sliders { display: flex; flex-direction: column; gap: 6px; }
+.sk-lab { min-width: 300px; font-size: 12px; color: var(--soft); }
 .rc-sub { font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: var(--soft); }
 .rc-pills { display: flex; flex-wrap: wrap; gap: 6px; }
 .rc-pill { padding: 4px 10px; border-radius: 14px; font-size: 12px; }
@@ -1464,6 +1470,34 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
         </div>
         <span id="rc-status" class="rc-msg">idle</span>
       </div>
+      <div class="rc-card" id="sk-card">
+        <div class="rc-row">
+          <strong>Skin</strong>
+          <span class="rc-msg">See an enemy's skin in another colour and copy the numbers. No game needed.</span>
+        </div>
+        <div class="rc-row">
+          <input id="sk-filter" type="text" placeholder="Filter enemies..." style="width:170px;">
+          <select id="sk-enemy" style="min-width:240px;"></select>
+        </div>
+        <div class="rc-row" id="sk-skin-row" hidden>
+          <label class="rc-kind">Skin <select id="sk-skin" style="min-width:300px;"></select></label>
+        </div>
+        <div class="sk-pics">
+          <figure class="sk-pic"><figcaption class="rc-kind">Before</figcaption><canvas id="sk-before" width="1" height="1"></canvas></figure>
+          <figure class="sk-pic"><figcaption class="rc-kind">After</figcaption><canvas id="sk-after" width="1" height="1"></canvas></figure>
+        </div>
+        <div class="sk-sliders">
+          <label class="rc-ctrl"><span class="sk-lab">Hue (colour, 0 to 360)</span><input id="sk-hue" type="range" min="0" max="360" step="1" value="305"><input id="sk-hue-n" type="number" min="0" max="360" step="1" value="305" style="width:70px;"></label>
+          <label class="rc-ctrl"><span class="sk-lab">Strength (how strong the colour is, 0 to 3)</span><input id="sk-gain" type="range" min="0" max="3" step="0.05" value="1.2"><input id="sk-gain-n" type="number" min="0" max="3" step="0.05" value="1.2" style="width:70px;"></label>
+          <label class="rc-ctrl"><span class="sk-lab">Lift (adds colour to grey and light parts, 0 to 0.3)</span><input id="sk-lift" type="range" min="0" max="0.3" step="0.01" value="0.04"><input id="sk-lift-n" type="number" min="0" max="0.3" step="0.01" value="0.04" style="width:70px;"></label>
+        </div>
+        <div class="rc-row">
+          <label class="rc-kind"><input id="sk-original" type="checkbox"> Show original</label>
+          <button id="sk-reset">Reset sliders</button>
+          <button id="sk-copy">Copy numbers</button>
+          <span id="sk-status" class="rc-msg">idle</span>
+        </div>
+      </div>
       <div class="rc-card">
         <div class="rc-row">
           <select id="rc-enemy-sel"></select>
@@ -1592,6 +1626,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 <script src="logic-win.js"></script>
 <script src="silver.js"></script>
 <script src="recolor.js"></script>
+<script src="skin.js"></script>
 <script src="scale.js"></script>
 <script src="score_weights.js"></script>
 <script src="shell.js"></script>
