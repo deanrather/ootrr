@@ -212,7 +212,6 @@ pub fn most(sch: &Schema, table: &Json) -> (i64, i64) {
     (top(KINDS[0], [1, 0]), top(KINDS[1], [0, 1]))
 }
 
-/// What one seed reaches of both scores together, and the settings that keep it from the most of each.
 pub struct Together {
     pub most: (i64, i64),
     pub both: (i64, i64),
