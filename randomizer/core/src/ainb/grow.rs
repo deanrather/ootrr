@@ -159,6 +159,11 @@ impl Ainb {
         self.force_val(i, S32, name, v.to_le_bytes())
     }
 
+    pub fn force_str(&mut self, i: usize, name: &str, v: &str) -> Res<bool> {
+        let off: u32 = self.pool.add(v);
+        self.force_val(i, STR, name, off.to_le_bytes())
+    }
+
     pub fn link_bool(&mut self, i: usize, name: &str, src: i16, out: i16) -> Res<()> {
         let g: usize = self.find_in(i, BOOL, name).ok_or(Error::Format("ainb: the element has no such input"))?;
         let x: super::Input = self.input(BOOL, g).ok_or(Error::Format("ainb: input out of range"))?;
