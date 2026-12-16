@@ -232,4 +232,28 @@ mod tests {
         assert!(Bowl::Vanilla.exp().is_none());
     }
 
+    /// A player report (2026-12-16): Bombchu Bowling set to Bomb Bag with the Bombchu Bag on
+    /// stayed shut after a Bomb Bag, as built, because the alley then waits for the Bombchu Bag.
+    /// The menu shows "Bomb Bag" no more, and its choice names both bags.
+    #[test]
+    fn the_bag_choice_waits_for_the_bombchu_bag_when_bombchus_have_their_own_and_its_menu_text_says_so() {
+        use crate::settings::model::Value;
+        let pick = |bag: &str| -> Bowl {
+            let mut s: crate::settings::Settings = crate::settings::Settings::default();
+            s.set(crate::bombchu_bag::SETTING, Value::s(bag)).unwrap();
+            s.set(SETTING, Value::s("bomb_bag")).unwrap();
+            let mut bad: Vec<String> = Vec::new();
+            let b: crate::bombchu_bag::Bag = crate::bombchu_bag::read(&s, &mut bad);
+            let bowl: Bowl = read(&s, b, &mut bad);
+            assert!(bad.is_empty(), "{bad:?}");
+            bowl
+        };
+        assert_eq!(pick("off"), Bowl::BombBag);
+        assert_eq!(pick("one"), Bowl::BombchuBag);
+        assert_eq!(Bowl::BombchuBag.exp(), Some(crate::start_defaults::Edit::Exp(BOWL_EXP.to_string(), vec![(0, crate::bombchu_bag::guard::OWNED.to_string())])));
+        let schema: crate::settings::Schema = crate::settings::list::build();
+        let c = schema.get(SETTING).unwrap().choices.iter().find(|c| c.id == "bomb_bag").unwrap();
+        assert_ne!(c.label, "Bomb Bag", "the label alone reads as any Bomb Bag");
+        assert!(c.tip.contains("Bomb Bag") && c.tip.contains("Bombchu Bag"), "{}", c.tip);
+    }
 }
