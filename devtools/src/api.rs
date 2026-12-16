@@ -13,6 +13,7 @@ use ootrr_web::req::Req;
 use crate::attach;
 use crate::ear::{Ear, Facts};
 use crate::files::Files;
+use crate::flag_watch::{self, Watcher};
 use crate::fills::Fills;
 use crate::gs;
 use crate::gs_map::{self, Index as GsIndex, RegionCatalog};
@@ -78,6 +79,7 @@ pub struct Api {
     warps: Warps,
     finder: Finder,
     ear: Mutex<Ear>,
+    flag_watch: Watcher,
     control_pid: Mutex<Option<u32>>,
     placing: Mutex<()>,
     recoloring: Mutex<()>,
@@ -151,6 +153,7 @@ fn is_longshot_get(path: &str) -> bool {
             | "/api/gs/state"
             | "/api/gs/map"
             | "/api/skin/recipes"
+            | "/api/flags/live"
     )
 }
 
@@ -182,7 +185,7 @@ fn is_longshot_post(path: &str) -> bool {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), skinning: Mutex::new(()), editing: Mutex::new(()), export_to: None, exporting: AtomicBool::new(false), fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None) }
+        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), flag_watch: Watcher::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), skinning: Mutex::new(()), editing: Mutex::new(()), export_to: None, exporting: AtomicBool::new(false), fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None) }
     }
 
     pub fn with_longshot_mod(mut self, dir: Option<PB>) -> Api {
@@ -776,6 +779,33 @@ impl Api {
         Ok(Json::obj().with("ok", true.into()).with("target_pid", pid.map(|p| Json::Int(i64::from(p))).unwrap_or(Json::Null)))
     }
 
+    fn flags_live(&self, want: &str, since: u64) -> Hr<Json> {
+        let off = |why: &str| Ok(self.flag_watch.idle(why, since));
+        if !(self.desktop && self.look) {
+            return off("this program isn't looking for a running game");
+        }
+        let Some(tools) = self.tools.as_deref() else {
+            return off("live flags need the playtest tools folder");
+        };
+        let pid: Option<u32> = {
+            let mut l: MutexGuard<'_, Live> = self.live()?;
+            let _ = l.state(None);
+            l.target_pid().or(l.attached_pid())
+        };
+        let Some(pid) = pid else {
+            return off("no running game is connected");
+        };
+        let row: Row = match self.finder.rows_for(tools, pid) {
+            None => return off("looking for the game's control pipe"),
+            Some(Err(e)) => return off(&e),
+            Some(Ok(rows)) => match rows.into_iter().find(|r| r.pid == pid && !r.pipe.is_empty()) {
+                Some(r) => r,
+                None => return off("this game has no control pipe: start it from the playtest tools or with HOS_CONTROL set"),
+            },
+        };
+        Ok(self.flag_watch.ask(tools, pid, &warp::pipe_path(&row), flag_watch::want_of(want), since))
+    }
+
     fn live_games(&self) -> Hr<Json> {
         if !(self.desktop && self.look) {
             return Ok(Json::obj().with("live", false.into()).with("games", Json::Arr(Vec::new())));
@@ -1150,6 +1180,7 @@ impl Api {
                 };
                 Ok(flags.summary_json())
             })?),
+            "/api/flags/live" => Answer::json(&self.flags_live(r.param("flags").unwrap_or(""), r.param("since").and_then(|s| s.parse().ok()).unwrap_or(0))?),
             "/api/flags/detail" => {
                 let q: &str = p("q")?;
                 let res: Option<Json> = self.with(|s| {

@@ -503,6 +503,10 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 #fl-meta { display: flex; gap: 6px; align-items: center; }
 #fl-status { color: var(--soft); font-size: 12px; margin-left: auto; }
 #fl-chips { display: flex; flex-wrap: wrap; gap: 5px; padding: 6px 12px; background: #181c24; border-bottom: 1px solid var(--line); flex: none; }
+#fl-feed { flex: none; display: flex; flex-direction: column; height: 38%; min-height: 120px; border-bottom: 1px solid var(--line); background: var(--panel); }
+#fl-feed-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 12px; flex: none; }
+#fl-feed-rows { flex: 1; min-height: 0; overflow: auto; padding: 0 12px 6px; font-variant-numeric: tabular-nums; }
+#fl-table td.fl-hot { background: #4a3a10; color: #ffd98a; font-weight: 600; }
 #fl-main { display: flex; flex: 1; min-height: 0; }
 #fl-table { flex: 1; min-width: 0; overflow: auto; }
 #fl-table tr.fl-sel td { background: #1f3550; }
@@ -1465,6 +1469,10 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
       <span id="fl-status"></span>
     </div>
     <div id="fl-chips"></div>
+    <div id="fl-feed">
+      <div id="fl-feed-bar"></div>
+      <div id="fl-feed-rows"></div>
+    </div>
     <div id="fl-main">
       <div id="fl-table"></div>
       <div id="fl-detail"><div class="soft">Click any flag to see its Murmur3 hash, BoolExp formula, and every writer &amp; reader across Banc, Logic, EventFlows, and Challenges.</div></div>

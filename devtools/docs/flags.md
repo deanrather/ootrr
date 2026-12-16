@@ -16,10 +16,16 @@ Searchable whole-game index of `GameData` flags built lazily on first open from 
 | `GET /api/flags/summary` | Returns counts, type breakdown, and the summary table for all indexed flags |
 | `GET /api/flags/detail?q=<name_or_hash>` | Returns metadata, `BoolExp` operands, and full writer/reader cross-references for one flag |
 
-## Backlog (Longshot HTTP Server Integration)
+| `GET /api/flags/live?since=<seq>&flags=<hex,...>` | Returns flag changes after `seq` in the running game, and the current value of up to 64 named hashes. Needs `--longshot-mod` |
 
-The **Flags** tab table and detail inspector already include a `Live` value column and status indicator (`longshot-pending`). Once the Longshot HTTP server is ready:
+## Live Values
 
-1. Poll live `GameData` flag values from the running game and populate the `Live` column with real-time change highlights (recently flipped flags).
-2. Add a live filter chip ("Changed recently" / "Currently true") to discover undocumented flags by playing the game and watching them flip.
-3. Highlight currently executing `EventFlow` and `AiGroup` nodes in real time in the **Graph** tab.
+While the tab is open, **Changed while you play** lists each flag the running game changes, newest first, with its old and new value and how often it changed. Hover a row for its last 12 changes; click it for its writers and readers. **Hide noisy** (on by default) leaves out flags that changed 12 times within 15 seconds, such as timers. The **Changed** chip filters the table to flags seen changing, and the `Live` column shows the value of the rows on screen.
+
+- **How it reads the game:** `flag_watch.rs` starts Longshot's own HTTP server (`mod mcp --http 127.0.0.1:0 --read-only`) for the game DevTools is attached to, and subscribes with its `watch` tool. The server stops 180 seconds after the last request, or when DevTools exits.
+- **Which game:** the one picked in **Settings -> Running game**. It needs a control pipe.
+- **Limits:** `BoolExp` flags have no live value. `Float` and `String` changes are not reported, though their value shows in the `Live` column. A flag that changes and changes back between two scans is missed. The game reports at most 32 changes in one sample; the bar shows how many were missed.
+
+## Backlog
+
+1. Highlight currently executing `EventFlow` and `AiGroup` nodes in real time in the **Graph** tab.
