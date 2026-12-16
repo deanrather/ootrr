@@ -366,16 +366,7 @@ impl Opts {
             out.push(SIZES_NOTE.to_string());
         }
         if self.gates {
-            let names: Vec<&str> = self.gate_list().iter().map(|g| g.name).collect();
-            let left: Vec<&str> = self.fitting(true).iter().map(|g| g.name).collect();
-            if !names.is_empty() {
-                out.push(format!("A barrier blocks the way at {} while its guards are alive, and drops when they are beaten. At Zora's River the guards are Lizalfos added for this. The barrier and guards come back whenever the area reloads.", names.join(", ")));
-            } else if left.is_empty() {
-                out.push("Enemies block the way is on, but no gate fits these entrance and forest settings, so nothing is blocked.".to_string());
-            }
-            if !left.is_empty() {
-                out.push(format!("No barrier at {}: its guards need an item that lies behind it and is not shuffled.", left.join(", ")));
-            }
+            out.extend(gate_lines(&self.gate_list(), &self.fitting(true)));
             if self.gate_list().iter().any(|g| g.new_kind == gates::LEEVER_GIANT) {
                 out.push(crate::custom_enemies::leevers::NOTE.to_string());
             }
@@ -385,6 +376,40 @@ impl Opts {
         }
         out
     }
+}
+
+fn gate_names(gs: &[gates::Gate], chest: bool) -> Vec<&'static str> {
+    let mut v: Vec<&'static str> = Vec::new();
+    for g in gs.iter().filter(|g| g.target.chest().is_some() == chest) {
+        if !chest || !v.contains(&g.name) {
+            v.push(g.name);
+        }
+    }
+    v
+}
+
+fn gate_lines(on: &[gates::Gate], left: &[gates::Gate]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let walls: Vec<&str> = gate_names(on, false);
+    let chests: Vec<&str> = gate_names(on, true);
+    let open: Vec<&str> = gate_names(left, false);
+    let shown: Vec<&str> = gate_names(left, true);
+    if !walls.is_empty() {
+        out.push(format!("A barrier blocks the way at {} while its guards are alive, and drops when they are beaten. At Zora's River the guards are Lizalfos added for this. The barrier and guards come back whenever the area reloads.", walls.join(", ")));
+    }
+    if !chests.is_empty() {
+        out.push(format!("Hidden until their guards are beaten: {}.", chests.join(", ")));
+    }
+    if on.is_empty() && left.is_empty() {
+        out.push("Enemies block the way is on, but no gate fits these entrance and forest settings, so nothing is blocked.".to_string());
+    }
+    if !open.is_empty() {
+        out.push(format!("No barrier at {}: its guards need an item that lies behind it and is not shuffled.", open.join(", ")));
+    }
+    if !shown.is_empty() {
+        out.push(format!("Not hidden: {}: their guards need an item that lies inside and is not shuffled.", shown.join(", ")));
+    }
+    out
 }
 
 fn chosen<'a>(r: Res<&'a str>, bad: &mut Vec<String>) -> Option<&'a str> {
@@ -1221,6 +1246,32 @@ mod tests {
         let notes: Vec<String> = none.notes();
         assert!(none.gate_list().is_empty() && !none.gates() && gate_picks(&none, "left-out", &[]).unwrap().is_empty());
         assert!(notes.iter().any(|n| n.starts_with("No barrier at")) && !notes.iter().any(|n| n.contains("no gate fits") || n.starts_with("A barrier blocks the way")), "{notes:?}");
+    }
+
+    fn chest_gate(g: gates::Gate, name: &'static str) -> gates::Gate {
+        let t: &'static crate::enemy_rando::gate_lock::Target = Box::leak(Box::new(crate::enemy_rando::gate_lock::Target::Chest { name: name.to_string(), map: g.map.to_string(), chest: 1 }));
+        gates::Gate { name, target: t, ..g }
+    }
+
+    #[test]
+    fn feat_the_build_report_names_each_hidden_chest_once_and_no_barrier_at_it() {
+        let walls: Vec<gates::Gate> = Opts { gates: true, ..Opts::default() }.gate_list();
+        let (w0, w1): (gates::Gate, gates::Gate) = (walls[0], walls[1]);
+        let a: gates::Gate = chest_gate(w0, "Chest A");
+        let b: gates::Gate = chest_gate(w1, "Chest B");
+        let c: gates::Gate = chest_gate(w0, "Chest C");
+        let on: Vec<gates::Gate> = walls[2..].iter().copied().chain([a, a, b]).collect();
+        let names: String = walls[2..].iter().map(|g| g.name).collect::<Vec<&str>>().join(", ");
+        let barrier: String = format!("A barrier blocks the way at {names} while its guards are alive, and drops when they are beaten. At Zora's River the guards are Lizalfos added for this. The barrier and guards come back whenever the area reloads.");
+        let open: String = format!("No barrier at {}, {}: its guards need an item that lies behind it and is not shuffled.", w0.name, w1.name);
+        let hidden: String = "Hidden until their guards are beaten: Chest A, Chest B.".to_string();
+        let shown: String = "Not hidden: Chest C: their guards need an item that lies inside and is not shuffled.".to_string();
+        let lines: Vec<String> = gate_lines(&on, &[w0, c, c, w1]);
+        println!("{lines:#?}");
+        assert_eq!(lines, vec![barrier.clone(), hidden.clone(), open.clone(), shown]);
+        assert_eq!(gate_lines(&walls[2..], &[w0, w1]), vec![barrier, open]);
+        assert_eq!(gate_lines(&[a, b, a], &[]), vec![hidden]);
+        assert_eq!(gate_lines(&[], &[]), vec!["Enemies block the way is on, but no gate fits these entrance and forest settings, so nothing is blocked.".to_string()]);
     }
 
     #[test]
