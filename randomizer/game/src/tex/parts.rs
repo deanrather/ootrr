@@ -445,6 +445,19 @@ mod tests {
         }
     }
 
+    #[test]
+    fn feat_a_full_paint_with_more_than_eight_parts_with_areas_is_refused_and_writes_nothing() {
+        use crate::tex::bntx::{self, Tex, fixture};
+        let old: Vec<u8> = fixture::chain(&[fixture::Fake { name: "A", fmt: bntx::ASTC_4X4_SRGB, w: 64, h: 48, layout: 0, comp: [2, 3, 4, 5], rgba: red_block }], 2);
+        let t: Tex = bntx::parse(&old).unwrap().remove(0);
+        let base: Img = crate::tex::surface::decode(&old, &t).unwrap();
+        let parts: Vec<Part> = (0..MAX_PARTS + 1).map(|_| Part { to: Some([32, 64, 224]), grey: false, mid: 0.0, span: 30.0, light: (0.0, 1.0), area: Some([0.0, 0.0, 0.5, 0.5]) }).collect();
+        let mut b: Vec<u8> = old.clone();
+        let why: String = paint_file(&mut b, &base, &parts).unwrap_err().to_string();
+        assert!(why.contains(&format!("at most {MAX_PARTS} parts")), "{why}");
+        assert!(b == old);
+    }
+
     fn fitted(img: &Img, parts: &[Part]) -> Tint {
         fits(parts, img, false).0.remove(0).tint
     }

@@ -296,8 +296,9 @@ mod tests {
         (b * cell + ((b + 1) * cell).min(side)) as f32 / 2.0 / side as f32
     }
 
-    fn changed_by_level(old: &[u8], new: &[u8], name: &str) -> Vec<usize> {
-        let (t, ls): (Tex, Vec<Level>) = bntx::levels(new, 0).unwrap();
+    fn changed_by_level(old: &[u8], new: &[u8], i: usize, name: &str) -> Vec<usize> {
+        let (t, ls): (Tex, Vec<Level>) = bntx::levels(new, i).unwrap();
+        assert_eq!(t, bntx::parse(new).unwrap()[i], "{name}");
         let (cw, ch): (usize, usize) = surface::kind(t.fmt).unwrap().cell();
         let mut out: Vec<usize> = Vec::new();
         for (k, l) in ls.iter().enumerate() {
@@ -330,11 +331,15 @@ mod tests {
 
     #[test]
     fn feat_an_area_changes_only_the_blocks_inside_it_on_every_level_of_a_chain() {
-        let old: Vec<u8> = chain(&[Fake { name: "A", fmt: bntx::ASTC_4X4_SRGB, w: 64, h: 48, layout: 1, comp: [2, 3, 4, 5], rgba: paint }], 4);
+        let a: Fake = Fake { name: "A", fmt: bntx::ASTC_4X4_SRGB, w: 64, h: 48, layout: 1, comp: [2, 3, 4, 5], rgba: paint };
+        let small: Fake = Fake { name: "B", w: 40, h: 24, ..a };
+        let old: Vec<u8> = chain(&[a, small], 4);
         let mut b: Vec<u8> = old.clone();
         repaint_in(&mut b, &|x, y| inside(x, y) as u8, &invert).unwrap();
-        let n: Vec<usize> = changed_by_level(&old, &b, "fixture");
-        assert!(n[0] > 0 && n[1] > 0, "{n:?}");
+        for (i, name) in ["A", "B"].into_iter().enumerate() {
+            let n: Vec<usize> = changed_by_level(&old, &b, i, name);
+            assert!(n[0] > 0 && n[1] > 0, "{name} {n:?}");
+        }
     }
 
     #[test]
@@ -342,7 +347,7 @@ mod tests {
         let old: Vec<u8> = chain(&[Fake { name: "A", fmt: bntx::ASTC_4X4_SRGB, w: 160, h: 120, layout: 0, comp: [2, 3, 4, 5], rgba: paint }], 1);
         let mut b: Vec<u8> = old.clone();
         repaint_in(&mut b, &|x, y| inside(x, y) as u8, &invert).unwrap();
-        let n: Vec<usize> = changed_by_level(&old, &b, "fixture");
+        let n: Vec<usize> = changed_by_level(&old, &b, 0, "fixture");
         assert!(n[0] > 0, "{n:?}");
     }
 
@@ -395,7 +400,7 @@ mod tests {
         for (name, raw) in all {
             let mut b: Vec<u8> = raw.clone();
             repaint_in(&mut b, &|x, y| inside(x, y) as u8, &invert).unwrap();
-            let n: Vec<usize> = changed_by_level(raw, &b, name);
+            let n: Vec<usize> = changed_by_level(raw, &b, 0, name);
             eprintln!("{name}: texels changed by level {n:?}");
             assert!(n[0] > 0, "{name}");
             if n.len() > 1 {
