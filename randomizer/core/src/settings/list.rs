@@ -245,7 +245,7 @@ fn difficulty() -> Vec<Setting> {
         Setting::toggle(d::LOSE_HEART_NUM, d::LOSE_HEART, "difficulty", "Lose Heart on Death", false)
             .tip("Each game over costs a heart container, down to three."),
         Setting::toggle(d::NO_BOTTLES_NUM, d::NO_BOTTLES, "difficulty", "No Bottles in Combat", false)
-            .tip("You cannot drink from bottles during battles or boss fights. Catching things and bottled fairies still work. Needs Battle Music on. Untested in game."),
+            .tip("Bottles stay shut during battles and boss fights: potions, milk, fish, bugs, Blue Fire, Poes, Ruto's Letter and fairies you let out by hand. Catching things and bottled fairies that revive you still work. Needs Battle Music on."),
         Setting::toggle(d::NO_TARGET_NUM, d::NO_TARGET, "difficulty", "No Z-Targeting", false)
             .tip("You can't lock on to enemies."),
         Setting::toggle(d::NO_DUPES_NUM, d::NO_DUPES, "difficulty", "No Duplicate Bottle Items", false)
@@ -1060,10 +1060,13 @@ mod tests {
     fn no_bottles_in_combat_tip_notes_catching_fairy_revives_and_battle_music() {
         let s: &Setting = schema().get(crate::difficulty::NO_BOTTLES).unwrap();
         let t: &str = s.tip.as_str();
+        for w in ["potions", "milk", "fish", "bugs", "Blue Fire", "Poes", "Ruto's Letter", "let out by hand"] {
+            assert!(t.contains(w), "{w}: {t}");
+        }
         assert!(t.contains("Catching things"), "{t}");
-        assert!(t.contains("bottled fairies still work"), "{t}");
+        assert!(t.contains("bottled fairies that revive you still work"), "{t}");
         assert!(t.contains("Needs Battle Music on."), "{t}");
-        assert!(t.contains("Untested in game."), "{t}");
+        assert!(!t.contains("Untested in game."), "{t}");
         assert!(!t.contains(';') && !t.contains('\u{2014}'), "{t}");
     }
 

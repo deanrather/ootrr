@@ -397,8 +397,6 @@ pub fn spread(w: &World, got: &Placement, free: &[LocId], fixed: &[LocId], ok: &
     best.map(|b| b.1).unwrap_or_else(|| got.clone())
 }
 
-/// The spots the logic reaches when Triforce Pieces count for nothing. A piece moved only to these can not
-/// end up behind a door that pieces open (the Rainbow Bridge or the Light Arrows Cutscene on pieces).
 fn without_pieces(w: &World, g: &Placement, free: &[LocId], piece: ItemId) -> Vec<bool> {
     let mut none: Placement = g.clone();
     for l in free {
@@ -1500,8 +1498,6 @@ mod tests {
         }
     }
 
-    // The late third is only a room that all 6 pieces open, like Ganon's Castle behind a Rainbow Bridge on
-    // pieces. Pieces moved there lock themselves in.
     const BRIDGE: &str = r#"[
         {"region_name": "Root", "exits": {"R1": "Key1"},
          "locations": {"A0": "True", "A1": "True", "A2": "True", "A3": "True", "A4": "True", "A5": "True", "A6": "True"}},
