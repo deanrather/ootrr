@@ -26,6 +26,16 @@ pub fn valid(s: &str) -> bool {
     !s.is_empty() && s.len() <= MAX_NAME && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
+pub(crate) const SKIN_RULE: &str = "letters, digits and underscores ending in _Alb, or in _Alb. and a number of 1 or 2 digits";
+
+pub(crate) fn is_skin(s: &str) -> bool {
+    let (stem, n): (&str, Option<&str>) = match s.split_once('.') {
+        Some((a, b)) => (a, Some(b)),
+        None => (s, None),
+    };
+    s.len() <= MAX_NAME && valid(stem) && stem.ends_with(SUFFIX) && n.is_none_or(|n| (1..=2).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
 struct Last {
     name: String,
     raw: Vec<u8>,
@@ -55,19 +65,26 @@ pub struct Part {
 }
 
 fn names(model: &[u8]) -> Vec<String> {
+    let word = |i: usize| model.get(i).is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_');
     let mut out: Vec<String> = Vec::new();
     let mut at: usize = 0;
     while at < model.len() {
-        if !(model[at].is_ascii_alphanumeric() || model[at] == b'_') {
+        if !word(at) {
             at += 1;
             continue;
         }
         let mut end: usize = at;
-        while end < model.len() && (model[end].is_ascii_alphanumeric() || model[end] == b'_') {
+        while word(end) {
             end += 1;
         }
+        if model.get(end) == Some(&b'.') {
+            let digits: usize = model[end + 1..].iter().take_while(|b| b.is_ascii_digit()).count();
+            if (1..=2).contains(&digits) && !word(end + 1 + digits) {
+                end += 1 + digits;
+            }
+        }
         let run: &str = std::str::from_utf8(&model[at..end]).unwrap_or_default();
-        if run.ends_with(SUFFIX) && run.len() <= MAX_NAME + 1 {
+        if is_skin(run) || is_skin(&run[1..]) {
             out.push(run.to_string());
         }
         at = end;
@@ -76,11 +93,24 @@ fn names(model: &[u8]) -> Vec<String> {
 }
 
 fn candidates(run: &str) -> Vec<&str> {
-    let mut out: Vec<&str> = vec![run];
-    if run.len() > SUFFIX.len() + 1 {
-        out.push(&run[1..]);
+    let mut out: Vec<&str> = vec![run, &run[1..]];
+    out.retain(|c| is_skin(c) && c.split('.').next().is_some_and(|s| s.len() > SUFFIX.len()));
+    out
+}
+
+fn variants(skin: &str) -> Vec<String> {
+    let Some((stem, _)) = skin.split_once('.') else {
+        return vec![skin.to_string()];
+    };
+    let mut out: Vec<String> = Vec::new();
+    for n in 0..100 {
+        for s in [n.to_string(), format!("{n:02}")] {
+            let v: String = format!("{stem}.{s}");
+            if !out.contains(&v) {
+                out.push(v);
+            }
+        }
     }
-    out.retain(|c| c.len() <= MAX_NAME);
     out
 }
 
@@ -89,6 +119,9 @@ fn tex_path(name: &str) -> String {
 }
 
 fn read_tex(lib: &mut Library, name: &str) -> Res<Result<(Vec<u8>, Tex), String>> {
+    if !is_skin(name) {
+        return Ok(Err(format!("{name} is not a skin: skin names are {SKIN_RULE}")));
+    }
     let Some(raw) = read_dec(lib, &tex_path(name), None)? else {
         return Ok(Err(format!("the game has no texture {name}")));
     };
@@ -104,11 +137,17 @@ fn skins_of(lib: &mut Library, model: &[u8]) -> Res<Vec<(String, Tex)>> {
     let mut out: Vec<(String, Tex)> = Vec::new();
     for run in names(model) {
         for c in candidates(&run) {
-            if out.iter().any(|o| o.0 == c) {
+            let all: Vec<String> = variants(c);
+            if out.iter().any(|o| all.contains(&o.0)) {
                 break;
             }
-            if let Ok((_, t)) = read_tex(lib, c)? {
-                out.push((c.to_string(), t));
+            let before: usize = out.len();
+            for v in all {
+                if let Ok((_, t)) = read_tex(lib, &v)? {
+                    out.push((v, t));
+                }
+            }
+            if out.len() > before {
                 break;
             }
         }
@@ -138,9 +177,6 @@ fn decoded(raw: &[u8], t: &Tex, name: &str) -> Result<Img, String> {
 }
 
 pub fn png_of(lib: &mut Library, name: &str) -> Res<Result<Vec<u8>, String>> {
-    if !name.ends_with(SUFFIX) {
-        return Ok(Err(format!("{name} is not a skin: skin names end in {SUFFIX}")));
-    }
     let (raw, t): (Vec<u8>, Tex) = match read_tex(lib, name)? {
         Ok(x) => x,
         Err(why) => return Ok(Err(why)),
@@ -171,9 +207,6 @@ pub fn enemies(lib: &mut Library, cache: &mut Cache) -> Res<Json> {
 fn load(lib: &mut Library, cache: &mut Cache, name: &str) -> Res<Result<(), String>> {
     if cache.get(name).is_some() {
         return Ok(Ok(()));
-    }
-    if !name.ends_with(SUFFIX) {
-        return Ok(Err(format!("{name} is not a skin: skin names end in {SUFFIX}")));
     }
     let (raw, tex): (Vec<u8>, Tex) = match read_tex(lib, name)? {
         Ok(x) => x,
@@ -242,7 +275,7 @@ fn part(j: &Json, at: usize) -> Result<Part, String> {
 }
 
 pub fn parse(j: &Json) -> Result<(String, Vec<Part>, bool), String> {
-    let skin: &str = j.get("skin").and_then(Json::as_str).filter(|s| valid(s)).ok_or("skin must be a name of letters, digits and underscores")?;
+    let skin: &str = j.get("skin").and_then(Json::as_str).filter(|s| is_skin(s)).ok_or_else(|| format!("skin must be a name of {SKIN_RULE}"))?;
     let arr: &[Json] = j.get("parts").and_then(Json::as_arr).ok_or("parts must be a list")?;
     if arr.len() > MAX_PARTS {
         return Err(format!("parts holds at most {MAX_PARTS} entries"));
@@ -695,6 +728,67 @@ mod tests {
         let with: String = format!("A{big}");
         assert_eq!(names(with.as_bytes()), [with.clone()]);
         assert_eq!(candidates(&with), [big.as_str()]);
+    }
+
+    #[test]
+    fn feat_a_skin_name_ends_in_alb_or_in_alb_and_a_number_of_one_or_two_digits() {
+        let edge: String = format!("{}_Alb.0", "a".repeat(MAX_NAME - 6));
+        for ok in ["Mt_Body_Enemy_LikeLike_Alb", "Mt_Armor_Enemy_IronKnuckle_Silver_Alb.0", "X_Alb.12", "X_Alb.07", edge.as_str()] {
+            assert!(is_skin(ok), "{ok}");
+        }
+        let long: String = format!("{}_Alb.0", "a".repeat(MAX_NAME - 5));
+        for bad in ["", "X_Nrm", "X_Nrm.0", "X_Alb.", "X_Alb.123", "X_Alb.0.1", "X_Alb.a", "X_Alb.png", "X.0_Alb", "../X_Alb", "X_Alb/.0", "X_Alb.-1", "X_Alb. 1", ".0", long.as_str()] {
+            assert!(!is_skin(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn feat_a_numbered_skin_is_picked_out_of_a_model_with_its_number() {
+        let name: String = format!("{}_Alb.1", "a".repeat(42));
+        assert_eq!(name.len(), 48);
+        let mut m: Vec<u8> = vec![0, name.len() as u8];
+        m.extend_from_slice(name.as_bytes());
+        m.extend_from_slice(b"\0\x08Y_Alb.12\0\x09Z_Alb.123\0\x07V_Alb.5x\0\x05W_Alb\0\x05U_Nrm.0\0");
+        let runs: Vec<String> = names(&m);
+        assert_eq!(runs, [format!("0{name}"), "Y_Alb.12".to_string(), "Z_Alb".to_string(), "V_Alb".to_string(), "W_Alb".to_string()]);
+        assert_eq!(candidates(&runs[0]), [runs[0].as_str(), name.as_str()]);
+        assert_eq!(candidates("Y_Alb.12"), ["Y_Alb.12"]);
+    }
+
+    #[test]
+    fn feat_every_variant_of_a_numbered_skin_is_tried_in_number_order() {
+        let all: Vec<String> = variants("X_Alb.2");
+        assert_eq!(all[..5], ["X_Alb.0", "X_Alb.00", "X_Alb.1", "X_Alb.01", "X_Alb.2"]);
+        assert_eq!(all.last().map(String::as_str), Some("X_Alb.99"));
+        assert_eq!(all.len(), 110);
+        assert!(all.iter().all(|v| is_skin(v)));
+        assert_eq!(variants("X_Alb"), ["X_Alb"]);
+    }
+
+    #[test]
+    fn feat_iron_knuckles_list_three_armour_variants_and_guay_two_bodies_each_with_a_picture() {
+        let Some(mut lib) = lib() else {
+            return;
+        };
+        let want = |stem: &str, n: usize| (0..n).map(|i| format!("{stem}.{i}")).collect::<Vec<String>>();
+        let cases: [(&str, &str, usize); 4] = [
+            ("Enemy_IronKnuckle_Black", "Mt_Armor_Enemy_IronKnuckle_", 3),
+            ("Enemy_IronKnuckle_Silver", "Mt_Armor_Enemy_IronKnuckle_", 3),
+            ("Enemy_IronKnuckle_White", "Mt_Armor_Enemy_IronKnuckle_", 3),
+            ("Enemy_Guay", "Mt_Body_Enemy_Guay_", 2),
+        ];
+        for (kind, start, n) in cases {
+            let t: Tm = Tm::now();
+            let j: Json = list(&mut lib, kind).unwrap().unwrap();
+            let all: Vec<&str> = j.get("skins").and_then(Json::as_arr).unwrap().iter().filter_map(|s| s.get("name").and_then(Json::as_str)).collect();
+            eprintln!("{kind} listed in {} ms: {all:?}", t.elapsed().as_millis());
+            let got: Vec<String> = all.iter().filter(|s| s.starts_with(start)).map(|s| s.to_string()).collect();
+            let stem: &str = got.first().and_then(|g| g.split_once('.')).map(|g| g.0).unwrap_or("");
+            assert_eq!(got, want(stem, n), "{kind}");
+            for s in &got {
+                assert!(png::looks_ok(&png_of(&mut lib, s).unwrap().unwrap()), "{s}");
+            }
+        }
     }
 
     #[test]

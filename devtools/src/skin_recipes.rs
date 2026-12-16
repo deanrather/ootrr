@@ -371,6 +371,27 @@ mod tests {
     }
 
     #[test]
+    fn feat_a_recolour_of_numbered_skins_saves_and_an_old_recolour_loads_unchanged() {
+        let r: PB = root("numbered");
+        let f: PB = path(&r);
+        save(&f, &recipe("Old", "#112233"), false).unwrap();
+        let old: Json = list(&f).unwrap().get("recipes").and_then(Json::as_arr).unwrap()[0].clone();
+        let p: String = part("#445566");
+        let new: Json = jp(&format!("{{\"name\":\"New\",\"enemy\":\"Enemy_IronKnuckle_Silver\",\"skins\":{{\"Mt_Armor_X_Alb.1\":[{p}],\"Mt_Armor_X_Alb.0\":[{p}],\"Mt_Body_X_Alb\":[{p}]}}}}")).unwrap();
+        let got: Json = save(&f, &new, false).unwrap();
+        let rs: &[Json] = got.get("recipes").and_then(Json::as_arr).unwrap();
+        assert_eq!(names(&got), ["New", "Old"]);
+        let keys: Vec<&str> = rs[0].get("skins").and_then(Json::as_obj).unwrap().iter().map(|e| e.0.as_str()).collect();
+        assert_eq!(keys, ["Mt_Armor_X_Alb.0", "Mt_Armor_X_Alb.1", "Mt_Body_X_Alb"]);
+        assert_eq!(rs[1], old);
+        for bad in ["A_Alb.123", "A_Alb.0.png", "A_Alb."] {
+            let b: Json = jp(&format!("{{\"name\":\"b\",\"enemy\":\"E\",\"skins\":{{\"{bad}\":[{p}]}}}}")).unwrap();
+            assert_eq!(save(&f, &b, false).unwrap_err().status, 400, "{bad}");
+        }
+        assert_eq!(names(&list(&f).unwrap()), ["New", "Old"]);
+    }
+
+    #[test]
     fn feat_a_recolour_with_a_part_that_has_no_colour_is_refused_naming_the_part() {
         let r: PB = root("colourless");
         let f: PB = path(&r);
