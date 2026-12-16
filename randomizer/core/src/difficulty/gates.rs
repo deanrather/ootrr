@@ -136,6 +136,7 @@ pub struct Gate {
     pub scale: f32,
     pub closed_forest_only: bool,
     pub held: bool,
+    pub shut_in: bool,
     pub zone: Option<([f32; 3], [f32; 3], f32)>,
 }
 
@@ -208,6 +209,7 @@ fn build(d: &ed::Data) -> Res<Vec<Gate>> {
             scale: b.scale as f32,
             closed_forest_only: b.closed_forest_only,
             held: b.held || !traced(dg),
+            shut_in: dg.shut_in,
             zone: b.zone.as_ref().map(|z| (f3(z.center), [z.half[0] as f32, z.height as f32, z.half[1] as f32], z.yaw as f32)),
         });
     }
@@ -598,7 +600,7 @@ pub fn names(g: &Gate, kinds: &[String], modes: &[Mode], hand_kinds: &[String]) 
     }
     let tag: u32 = murmur3_32(format!("{SEED} gate {} module", g.id).as_bytes(), 0) & 0xffff;
     let name: String = format!("{PREFIX}{:02}_{tag:04x}", g.id);
-    Plan { module: format!("Logic/Module/{PREFIX}{:02}/{name}.logic.module.ain", g.id), graph: format!("Logic/{name}.logic.module.ainb"), guards, modes: modes.to_vec(), hands, area, counters, sword: g.map.ends_with("_Child"), soul_flags: Vec::new() }
+    Plan { module: format!("Logic/Module/{PREFIX}{:02}/{name}.logic.module.ain", g.id), graph: format!("Logic/{name}.logic.module.ainb"), guards, modes: modes.to_vec(), hands, area, counters, sword: g.shut_in, soul_flags: Vec::new() }
 }
 
 fn pair(a: u64, b: u64) -> Node {
@@ -1152,7 +1154,7 @@ mod tests {
         table().unwrap()
     }
 
-    const G: Gate = Gate { id: 9, name: "t", map: "T_Child", a: [0.0, 5.0, 0.0], b: [6.0, 6.0, 0.0], spot: [3.0, 5.0, 10.0], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: "Enemy_New", more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false, zone: None };
+    const G: Gate = Gate { id: 9, name: "t", map: "T_Child", a: [0.0, 5.0, 0.0], b: [6.0, 6.0, 0.0], spot: [3.0, 5.0, 10.0], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: "Enemy_New", more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false, shut_in: false, zone: None };
 
     #[test]
     fn a_gate_from_the_editor_parses_and_is_held_out() {
@@ -1186,7 +1188,7 @@ mod tests {
         for g in &gl {
             let gid: String = format!("extra/gate_{:02}", g.id);
             assert!(traced(&d.gates[&gid]), "{gid} is built but its opens is not traced");
-            assert!(ts.iter().any(|t| t.gate == gid && !t.term.is_empty() && !(t.locations.is_empty() && t.exits.is_empty())), "{gid} is built but adds nothing to the logic");
+            assert!(g.shut_in || ts.iter().any(|t| t.gate == gid && !t.term.is_empty() && !(t.locations.is_empty() && t.exits.is_empty())), "{gid} is built but adds nothing to the logic");
         }
         for g in gs() {
             let dg: &ed::Gate = &d.gates[&format!("extra/gate_{:02}", g.id)];
@@ -1709,15 +1711,13 @@ mod tests {
             }
             let id: u8 = o.path["Logic/Gimmick_EnemyGate_".len()..][..2].parse().unwrap();
             let gate: &Gate = gs().iter().find(|g| g.id == id).unwrap();
-            let swords: usize = (0..a.els.len()).filter(|&i| a.el_name(i) == crate::gerudo_card::GET_BOOL && a.in_str(i, "GameDataNameBool") == Some(SWORD)).count();
-            assert_eq!(swords > 0, gate.map.ends_with("_Child"), "gate {id}: a child gate waits for the Kokiri Sword, an adult one does not");
             let foes: Vec<usize> = (0..a.els.len()).filter(|&i| a.el_name(i) == NODE && a.prop_str(i, NAME).is_some_and(|n| n.starts_with("Enemy_"))).collect();
             assert!(!foes.is_empty());
             for i in foes {
                 let c: crate::ainb::Input = a.input(BOOL, a.find_in(i, BOOL, CREATE).unwrap()).unwrap();
                 if makes(gate) {
                     assert!(and_create(i), "gate {id}: a new guard is created by the trigger that raises the barrier");
-                } else if gate.map.ends_with("_Child") {
+                } else if gate.shut_in {
                     assert!(c.src >= 0 && !and_create(i), "gate {id}: an existing guard is created by the sword flag alone");
                 } else {
                     assert!(c.src < 0, "gate {id}: an existing guard is not created by the trigger");
@@ -1732,6 +1732,35 @@ mod tests {
         }
         let again: Vec<Out> = stage(&mut rf, &none, gs()).unwrap();
         assert!(outs.iter().zip(again.iter()).all(|(x, y)| x.path == y.path && x.z == y.z));
+    }
+
+    #[test]
+    fn feat_only_a_gate_that_shuts_link_in_waits_for_the_kokiri_sword() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let outs: Vec<Out> = stage(&mut rf, &none, gs()).unwrap();
+        let mut reads: Vec<u8> = Vec::new();
+        let mut child: Vec<u8> = Vec::new();
+        for o in outs.iter().filter(|o| o.path.starts_with("Logic/Gimmick_EnemyGate_")) {
+            let a: Ainb = Ainb::parse(&o.z).unwrap();
+            let id: u8 = o.path["Logic/Gimmick_EnemyGate_".len()..][..2].parse().unwrap();
+            if gs().iter().any(|g| g.id == id && g.map.ends_with("_Child")) {
+                child.push(id);
+            }
+            if (0..a.els.len()).any(|i| a.el_name(i) == crate::gerudo_card::GET_BOOL && a.in_str(i, "GameDataNameBool") == Some(SWORD)) {
+                reads.push(id);
+            }
+        }
+        reads.sort();
+        let mut shut: Vec<u8> = gs().iter().filter(|g| g.shut_in).map(|g| g.id).collect();
+        shut.sort();
+        eprintln!("child gates staged: {child:?}, gates that read the sword flag: {reads:?}, shut-in gates: {shut:?}");
+        assert!(!shut.is_empty() && shut.iter().all(|id| child.contains(id)), "every shut-in gate is a child gate and is staged");
+        assert!(child.iter().any(|id| !shut.contains(id)), "a child gate that shuts nobody in is staged too");
+        assert_eq!(reads, shut, "only the shut-in gates read the Kokiri Sword flag");
     }
 
     #[test]
