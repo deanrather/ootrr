@@ -851,6 +851,10 @@ fn room_of(g: &Node) -> Json {
     }
 }
 
+pub(crate) fn maps_with(defs: &[Def], scene: &str) -> Vec<String> {
+    defs.iter().filter(|d| d.body == scene).map(|d| d.base.clone()).collect()
+}
+
 pub fn map_graphs(lib: &mut Library, map_name: &str, mod_idx: Option<usize>) -> Res<Json> {
     let matching: Vec<Def> = lib.defs.iter().filter(|d| !d.variant && (d.base == map_name || d.area == map_name)).cloned().collect();
     if matching.is_empty() {
@@ -1356,6 +1360,14 @@ pub fn index(lib: &mut Library) -> Res<Json> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bug_a_group_is_on_the_maps_made_of_its_own_scene_only() {
+        let d = |base: &str, body: &str| Def { base: base.into(), area: "GoronCity".into(), body: body.into(), tiles: Default::default(), variant: base != body };
+        let defs: Vec<Def> = vec![d("GoronCity_Adult", "GoronCity_Adult"), d("GoronCity_Child", "GoronCity_Child"), d("GoronCity_Child_V2", "GoronCity_Child")];
+        assert_eq!(maps_with(&defs, "GoronCity_Child"), vec!["GoronCity_Child".to_string(), "GoronCity_Child_V2".to_string()]);
+        assert_eq!(maps_with(&defs, "GoronCity"), Vec::<String>::new());
+    }
 
     #[test]
     fn built_in_ainb_types_and_short_ops_map_cleanly() {

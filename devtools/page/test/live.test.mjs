@@ -123,3 +123,60 @@ test("showLive preserves #live-pid-select DOM node and options across polls whil
   assert.equal(L.pidSel.children.length, 4);
   assert.equal(L.pidSel.children[3].textContent, "PID 303 (c)");
 });
+
+function texts(node) {
+  const own = node.textContent ? [[node.className, node.textContent]] : [];
+  return [...own, ...node.children.flatMap(c => (c && c.children ? texts(c) : []))];
+}
+
+function shown(now) {
+  const { ctx, liveBox, L } = loadLive();
+  L.now = { map: "KokiriForest_Child", child: true, pos: [1, 2, 3], yaw: 90, pid: 101, ...now };
+  ctx.showLive();
+  return texts(liveBox);
+}
+
+function marked(now) {
+  const { ctx, L } = loadLive();
+  const drawn = [];
+  ctx.S.map = { name: "KokiriForest_Child" };
+  ctx.project = (_f, p) => [p[0], p[2]];
+  ctx.devicePixelRatio = 1;
+  ctx.l2 = { beginPath() {}, arc() {}, fill() {}, moveTo() {}, lineTo() {}, stroke() {}, fillText: t => drawn.push(t) };
+  L.now = { map: "KokiriForest_Child", pos: [1, 2, 3], yaw: null, ...now };
+  ctx.drawLink({});
+  return drawn.length > 0;
+}
+
+const says = (rows, cls, part) => rows.some(([c, t]) => c === cls && t.includes(part));
+
+test("a placed Link is drawn with his position and no note", () => {
+  const rows = shown({ moving: true, link: "placed", stopped: false });
+  assert.ok(says(rows, "", "KokiriForest_Child, child at 1,2,3"));
+  assert.ok(!rows.some(([c]) => c === "warn"));
+  assert.ok(!rows.some(([, t]) => t.includes("Waiting")));
+  assert.ok(marked({ moving: true, link: "placed" }));
+});
+
+test("a load is named in the status line and is no warning", () => {
+  const rows = shown({ moving: false, link: "loading", stopped: false });
+  assert.ok(says(rows, "", "Loading KokiriForest_Child..."));
+  assert.ok(!rows.some(([c, t]) => c === "warn" || t.includes("Waiting")));
+  assert.ok(!marked({ moving: false, link: "loading" }));
+});
+
+test("a position that hasn't changed yet gets a soft line, also from a program that sends no link key", () => {
+  for (const now of [{ moving: false, link: "waiting", stopped: false }, { moving: false }]) {
+    const rows = shown(now);
+    assert.ok(says(rows, "soft", "Waiting for Link's position on this map. He appears when it changes."));
+    assert.ok(!rows.some(([c]) => c === "warn"));
+  }
+});
+
+test("a game that stopped responding is the only warning, and Link stays drawn", () => {
+  const rows = shown({ moving: true, link: "placed", stopped: true });
+  assert.deepEqual(rows.filter(([c]) => c === "warn").map(([, t]) => t), ["The game has stopped responding. Link is shown where he was last seen."]);
+  const hidden = shown({ moving: false, link: "waiting", stopped: true });
+  assert.deepEqual(hidden.filter(([c]) => c === "warn").map(([, t]) => t), ["The game has stopped responding."]);
+  assert.ok(marked({ moving: true, link: "placed", stopped: true }));
+});
