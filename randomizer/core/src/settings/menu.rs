@@ -443,7 +443,7 @@ const WIN_CONDITION: PortSection = port(
 const TRIFORCE_COUNT: View = View {
     id: "triforce_count_per_world",
     label: "Triforce pieces in the pool",
-    tip: "How many Triforce pieces are placed in the world.",
+    tip: "How many Triforce pieces are placed in the world, spread evenly from early to late.",
     kind: Kind::Number(1, crate::triforce::MAX_SETTING, true, ""),
     opts: &[],
 };
