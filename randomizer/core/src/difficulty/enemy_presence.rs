@@ -20,6 +20,9 @@ pub const KEY: &str = "Presence";
 pub const KEYS: [&str; 3] = ["FlagName", "IsCheckLazy", "IsNegation"];
 pub const JOIN: &str = "_And_";
 pub const NOT: &str = "_Not";
+pub const SOIL: &str = "Obj_SoftSoil";
+pub const GS: &str = "gs/";
+pub const SOIL_ID: &str = "/soil";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Tally {
@@ -29,6 +32,15 @@ pub struct Tally {
     pub maps: usize,
     pub files: usize,
     pub unwritten: usize,
+    pub soils: usize,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Marks {
+    pub plain: usize,
+    pub exp: usize,
+    pub soils: usize,
+    pub hits: Vec<String>,
 }
 
 type Want = Tree<String, Map<u64, (String, String)>>;
@@ -103,6 +115,73 @@ pub fn apply(a: &mut Nd, soul: &str, list: &By, exps: &mut Tree<String, Vec<Nd>>
     }
     a.set(KEY, presence(&name));
     Ok(true)
+}
+
+fn link_id(n: Option<&Nd>) -> Option<u64> {
+    match n? {
+        Nd::U64(x) => Some(*x),
+        Nd::I64(x) => Some(*x as u64),
+        _ => None,
+    }
+}
+
+pub fn soil_mates(acts: &[Nd], gs: u64) -> Vec<u64> {
+    let mut near: BS<u64> = BS::new();
+    for a in acts {
+        for l in a.get("Links").and_then(Nd::as_arr).unwrap_or(&[]) {
+            let (s, d): (Option<u64>, Option<u64>) = (link_id(l.get("Src")), link_id(l.get("Dst")));
+            if s == Some(gs) {
+                near.extend(d);
+            }
+            if d == Some(gs) {
+                near.extend(s);
+            }
+        }
+    }
+    near.remove(&gs);
+    acts.iter()
+        .filter(|a| a.get("Gyaml").and_then(Nd::as_str).is_some_and(|g| g.starts_with(SOIL)))
+        .filter_map(hof)
+        .filter(|h| near.contains(h))
+        .collect()
+}
+
+pub fn mark(acts: &mut [Nd], hs: &Map<u64, (String, String)>, list: &By, exps: &mut Tree<String, Vec<Nd>>) -> Res<Marks> {
+    let mut soils: Map<u64, (String, String)> = Map::new();
+    for a in acts.iter() {
+        let Some(h) = hof(a) else {
+            continue;
+        };
+        let Some((pid, f)) = hs.get(&h).filter(|x| x.0.starts_with(GS)) else {
+            continue;
+        };
+        for m in soil_mates(acts, h) {
+            if !hs.contains_key(&m) {
+                soils.insert(m, (format!("{pid}{SOIL_ID}"), f.clone()));
+            }
+        }
+    }
+    let mut out: Marks = Marks::default();
+    for a in acts.iter_mut() {
+        let Some(h) = hof(a) else {
+            continue;
+        };
+        let (pid, f, soil): (&String, &String, bool) = match (hs.get(&h), soils.get(&h)) {
+            (Some(x), _) => (&x.0, &x.1, false),
+            (None, Some(x)) => (&x.0, &x.1, true),
+            (None, None) => continue,
+        };
+        let was_exp: bool = apply(a, f, list, exps)?;
+        if soil {
+            out.soils += 1;
+        } else if was_exp {
+            out.exp += 1;
+        } else {
+            out.plain += 1;
+        }
+        out.hits.push(pid.clone());
+    }
+    Ok(out)
 }
 
 fn put(w: &mut Want, file: &str, h: u64, id: &str, f: &str) -> Res<()> {
@@ -180,7 +259,7 @@ pub fn stage_mode(rf: &mut Rf, have: Hv, d: &Data, rows: &[Row], puts: &[Put], m
                 } else {
                     f_default.clone()
                 };
-                let pid: String = format!("gs/{}", loc.name);
+                let pid: String = format!("{GS}{}", loc.name);
                 let mut n: usize = 0;
                 for r in &loc.refs {
                     for file in &r.files {
@@ -205,20 +284,14 @@ pub fn stage_mode(rf: &mut Rf, have: Hv, d: &Data, rows: &[Row], puts: &[Put], m
         let Some(acts) = y.root.get_mut("Actors").and_then(Nd::as_arr_mut) else {
             continue;
         };
-        let mut n: usize = 0;
-        for a in acts.iter_mut() {
-            let Some((pid, f)) = hof(a).and_then(|h| hs.get(&h)) else {
-                continue;
-            };
-            if apply(a, f, &list, &mut exps)? {
-                t.exp += 1;
-            } else {
-                t.plain += 1;
-            }
+        let m: Marks = mark(acts, hs, &list, &mut exps)?;
+        t.plain += m.plain;
+        t.exp += m.exp;
+        t.soils += m.soils;
+        for pid in &m.hits {
             *hits.entry(pid.clone()).or_insert(0) += 1;
-            n += 1;
         }
-        if n == 0 {
+        if m.hits.is_empty() {
             continue;
         }
         let new: Vec<u8> = y.write()?;
@@ -247,13 +320,14 @@ pub fn stage_mode(rf: &mut Rf, have: Hv, d: &Data, rows: &[Row], puts: &[Put], m
 
 pub fn note(c: &Ct, t: &Tally) -> String {
     format!(
-        "Enemy souls: {} enemies wait for their soul in {} maps ({} as their own presence, {} under {} formulas that keep their old condition, {} extra placements not written); {}.",
+        "Enemy souls: {} enemies wait for their soul in {} maps ({} as their own presence, {} under {} formulas that keep their old condition, {} extra placements not written, {} soft soil patches wait with their Gold Skulltula); {}.",
         t.plain + t.exp,
         t.maps,
         t.plain,
         t.exp,
         t.formulas,
         t.unwritten,
+        t.soils,
         full(c)
     )
 }
@@ -360,6 +434,60 @@ mod tests {
         assert!(apply(&mut actor(Some(odd)), s, &l, &mut exps).is_err());
     }
 
+    fn placed(g: &str, h: u64, links: &[(u64, u64)], p: Option<Nd>) -> Nd {
+        let mut a: Nd = Nd::Map(vec![("Gyaml".to_string(), Nd::Str(g.to_string())), ("Hash".to_string(), Nd::U64(h))]);
+        if !links.is_empty() {
+            let ls: Vec<Nd> = links.iter().map(|(s, d)| Nd::Map(vec![("Dst".to_string(), Nd::U64(*d)), ("Gyaml".to_string(), Nd::Str("BasicSignal".to_string())), ("Src".to_string(), Nd::U64(*s))])).collect();
+            a.set("Links", Nd::Arr(ls));
+        }
+        if let Some(p) = p {
+            a.set(KEY, p);
+        }
+        a
+    }
+
+    #[test]
+    fn a_locked_gold_skulltula_takes_its_soft_soil_with_it_and_nothing_else_on_planted_data() {
+        let l: By = planted_list();
+        let s: &str = "Ootrr_EnemySoul_A";
+        let mut acts: Vec<Nd> = vec![
+            placed("Enemy_Skulltula_Gold", 77, &[(77, 300)], None),
+            placed("Obj_SoftSoil_A_01", 300, &[(300, 77)], None),
+            placed("Enemy_Skulltula_Gold", 78, &[], None),
+            placed("Obj_SoftSoil_A_01", 301, &[(301, 78)], Some(old("Old_Flag", true, true))),
+            placed("Obj_Tree_A_01", 400, &[(400, 77)], None),
+            placed("Obj_SoftSoil_A_01", 500, &[], None),
+            placed("Enemy_Keese", 600, &[(600, 501)], None),
+            placed("Obj_SoftSoil_A_01", 501, &[(501, 600)], None),
+        ];
+        let was: Vec<Nd> = acts.clone();
+        assert_eq!(soil_mates(&acts, 77), vec![300]);
+        assert_eq!(soil_mates(&acts, 78), vec![301]);
+        assert!(soil_mates(&acts, 400).is_empty());
+        let hs: Map<u64, (String, String)> = [
+            (77u64, (format!("{GS}A"), s.to_string())),
+            (78u64, (format!("{GS}B"), s.to_string())),
+            (600u64, ("keese".to_string(), s.to_string())),
+        ]
+        .into_iter()
+        .collect();
+        let mut exps: Tree<String, Vec<Nd>> = Tree::new();
+        let m: Marks = mark(&mut acts, &hs, &l, &mut exps).unwrap();
+        assert_eq!((m.plain, m.exp, m.soils), (3, 0, 2));
+        assert_eq!(m.hits.iter().filter(|x| x.ends_with(SOIL_ID)).count(), 2);
+        for h in [77u64, 78, 300, 600] {
+            let a: &Nd = acts.iter().find(|a| hof(a) == Some(h)).unwrap();
+            assert_eq!(a.get(KEY), Some(&presence(s)), "{h}");
+        }
+        let formula_soil: &Nd = acts.iter().find(|a| hof(a) == Some(301)).unwrap();
+        assert_eq!(formula_soil.get(KEY), Some(&presence(&exp_name(s, "Old_Flag_Not"))), "a soil with its own condition keeps it under the soul");
+        assert_eq!(exps.len(), 1);
+        for h in [400u64, 500, 501] {
+            let (a, b): (&Nd, &Nd) = (acts.iter().find(|a| hof(a) == Some(h)).unwrap(), was.iter().find(|a| hof(a) == Some(h)).unwrap());
+            assert_eq!(a, b, "{h}: a tree, a free soil and a soil linked to a plain enemy stay as they are");
+        }
+    }
+
     fn actors(y: &By) -> Vec<Nd> {
         y.root.get("Actors").and_then(Nd::as_arr).unwrap_or(&[]).to_vec()
     }
@@ -377,6 +505,7 @@ mod tests {
         maps: BS<String>,
         kept: usize,
         eager: Vec<String>,
+        soils: usize,
     }
 
     fn strip_seals(was: &By, now: &By) -> By {
@@ -443,7 +572,7 @@ mod tests {
     fn compare(rf: &mut Rf, outs: &[Ot], base: &dyn Fn(&mut Rf, &str) -> Vec<u8>, souls: &Map<String, Map<u64, String>>, list: &By, built: &By) -> Seen {
         let db: Db = Db::from_list(built).unwrap();
         let exps: &[Nd] = table(built, "BoolExp").unwrap();
-        let mut s: Seen = Seen { plain: 0, exp: 0, files: 0, maps: BS::new(), kept: 0, eager: Vec::new() };
+        let mut s: Seen = Seen { plain: 0, exp: 0, files: 0, maps: BS::new(), kept: 0, eager: Vec::new(), soils: 0 };
         let mut bad: Vec<String> = Vec::new();
         for o in outs.iter().filter(|o| o.path.ends_with(EXT)) {
             let was: By = By::parse(&base(rf, &o.path)).unwrap();
@@ -472,15 +601,19 @@ mod tests {
                 if &back != a {
                     bad.push(format!("{} {:?}: more than the presence changed", o.path, hof(a)));
                 }
+                let soil: bool = crate::difficulty::extras::gyaml(a).starts_with(SOIL);
+                if soil {
+                    s.soils += 1;
+                }
                 match a.get(KEY) {
                     None => {
-                        s.plain += 1;
+                        s.plain += usize::from(!soil);
                         if b.get(KEY) != Some(&presence(f)) {
                             bad.push(format!("{} {:?}: no plain soul presence", o.path, hof(a)));
                         }
                     }
                     Some(p) => {
-                        s.exp += 1;
+                        s.exp += usize::from(!soil);
                         if p.get(KEYS[1]) != Some(&Nd::Bool(true)) {
                             s.eager.push(format!("{} | {} | {} | {:?}", dir_of(&o.path), crate::difficulty::extras::gyaml(a), p.get(KEYS[0]).and_then(Nd::as_str).unwrap_or(""), hof(a)));
                         }
@@ -544,6 +677,26 @@ mod tests {
         m
     }
 
+    fn soil_souls(rf: &mut Rf, souls: &mut Map<String, Map<u64, String>>) -> usize {
+        let cd: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let mut n: usize = 0;
+        for loc in cd.cat.locs.iter().filter(|l| l.kind == crate::slice::skulls::KIND) {
+            for r in &loc.refs {
+                for file in &r.files {
+                    let Some(f) = souls.get(file).and_then(|m| m.get(&r.hash)).cloned() else {
+                        continue;
+                    };
+                    let y: By = rf.read_byml(file).unwrap();
+                    for m in soil_mates(&actors(&y), r.hash) {
+                        souls.entry(file.clone()).or_default().insert(m, f.clone());
+                        n += 1;
+                    }
+                }
+            }
+        }
+        n
+    }
+
     fn with_flags(rf: &mut Rf) -> Vec<u8> {
         let raw: Vec<u8> = rf.read_zs(LIST).unwrap();
         crate::enemy_souls::flags::add_flags(&raw).unwrap()
@@ -567,10 +720,18 @@ mod tests {
         let (outs, t): (Vec<Ot>, Tally) = stage(&mut rf, &have, d, &rows, &[]).unwrap();
         let list: By = By::parse(&with_flags(&mut rf)).unwrap();
         let built: By = list_of(&mut rf, &outs);
-        let souls: Map<String, Map<u64, String>> = vanilla_souls(&rf, d, &rows);
+        let mut souls: Map<String, Map<u64, String>> = vanilla_souls(&rf, d, &rows);
+        let soils: usize = soil_souls(&mut rf, &mut souls);
         let base = |rf: &mut Rf, p: &str| -> Vec<u8> { rf.read_zs(p).unwrap() };
         let s: Seen = compare(&mut rf, &outs, &base, &souls, &list, &built);
-        assert_eq!((s.plain, s.exp, s.files, s.maps.len()), (t.plain, t.exp, t.files, t.maps));
+        assert_eq!((s.plain, s.exp, s.soils, s.files, s.maps.len()), (t.plain, t.exp, t.soils, t.files, t.maps));
+        assert_eq!(t.soils, soils, "each soft soil linked to a locked Gold Skulltula waits with it");
+        let grave: &Map<u64, String> = souls.get("Banc/Graveyard/Graveyard_Child_Static.bcett.byml.zs").unwrap();
+        let y: By = rf.read_byml("Banc/Graveyard/Graveyard_Child_Static.bcett.byml.zs").unwrap();
+        let mates: Vec<u64> = soil_mates(&actors(&y), 16798263777516949500);
+        assert_eq!(mates.len(), 1, "the Graveyard GS Bean Patch has one soft soil");
+        assert_eq!(grave.get(&mates[0]), grave.get(&16798263777516949500), "the Graveyard soil waits for the same soul as its Gold Skulltula");
+        println!("SOILS {} soft soil patches wait with their Gold Skulltula", t.soils);
         let gs: usize = if d.kind("Enemy_Skulltula_Gold").is_some_and(|k| !k.soul_exempt && k.soul.is_some()) {
             crate::slice::data::Data::load().unwrap().cat.locs.iter().filter(|l| l.kind == crate::slice::skulls::KIND).map(|l| l.refs.iter().map(|r| r.files.len()).sum::<usize>()).sum()
         } else {
@@ -691,6 +852,7 @@ mod tests {
         let rows: Vec<Row> = bound(d, true, &picks, &adds);
         let c: Ct = counts(&rows);
         let mut souls: Map<String, Map<u64, String>> = vanilla_souls(&rf, d, &rows);
+        soil_souls(&mut rf, &mut souls);
         let by: Map<&str, &str> = rows.iter().filter_map(|r| if let Vd::Bound(s) = &r.verdict { Some((r.id.as_str(), s.as_str())) } else { None }).collect();
         let offs: Map<&str, &Ot> = off.iter().map(|x| (x.path.as_str(), x)).collect();
         let base = |rf: &mut Rf, p: &str| -> Vec<u8> { match offs.get(p) {
