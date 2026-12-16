@@ -2,8 +2,12 @@ use std::fs;
 use std::path::Path as P;
 
 use ootrr_core::difficulty::gates::{Gate as G, HEIGHT as HT, INSET, RADIUS as RAD, area_box as abox, is_clear, wall_side as wside, zone_room};
+use ootrr_core::enemy_rando::gate_lock::{Kind as Lk, Lock, Target};
 use ootrr_core::json::{self as js, Json};
 use ootrr_web::error::{Fail, Hr};
+
+const WALL: &Target = &Target::Wall { name: String::new(), map: String::new() };
+const LOCK: &Lock = &Lock { kind: Lk::Enemies, guard_kind: None, more_kind: None, zone: None };
 
 fn read(mk: &P, f: &str) -> Hr<Json> {
     let text: String = fs::read_to_string(mk.join("data").join(f)).map_err(|e| Fail::new(500, &format!("data/{f}: {e}")))?;
@@ -120,7 +124,7 @@ pub fn fresh(a: [f32; 3], b: [f32; 3], spot: [f32; 3]) -> Hr<Json> {
     if side < 0.1 {
         return Err(Fail::bad("the guard side is on the wall's line: click on one side of it"));
     }
-    let g: G = G { id: 0, name: "", map: "", a, b, spot, more: &[], also: &[], sink: 0.0, radius: RAD, new_kind: "", more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false, shut_in: false, zone: None };
+    let g: G = G { id: 0, name: "", map: "", a, b, spot, more: &[], also: &[], sink: 0.0, radius: RAD, new_kind: "", more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false, shut_in: false, zone: None, target: WALL, lock: LOCK };
     let (c, h): ([f32; 2], [f32; 2]) = abox(&g);
     let (c, h): ([f32; 2], [f32; 2]) = ([n_f(c[0]), n_f(c[1])], [n_f(h[0]), n_f(h[1])]);
     let room: f32 = zone_room(a, b, spot, c, h, 0.0);
