@@ -209,9 +209,6 @@ mod tests {
 
     const DMT_SOIL: &str = "DMT GS Bean Patch";
 
-    // Seed f4scd69pz4gr (nightly 20261215.71) put the Hookshot on this Skulltula in an adult start
-    // with the song door and the Ocarina shuffled: the rule was a strength upgrade alone, so an
-    // adult who could never become a child was expected to collect it.
     #[test]
     fn an_adult_who_cannot_become_a_child_does_not_get_the_dmt_soil_skulltula() {
         let d: Data = Data::load().unwrap();

@@ -290,6 +290,25 @@ pub fn prepare(seed: &SeedFile) -> SeedFile {
     out
 }
 
+pub fn whole(seed: &SeedFile) -> SeedFile {
+    let mut out: SeedFile = seed.clone();
+    let on: BS<&'static str> = ON.with(|s| s.borrow().last().cloned().unwrap_or_default());
+    for r in all().filter(|r| on.contains(r.data)) {
+        let key: String = key_name(r.logic);
+        for (loc, v) in out.placements.iter_mut() {
+            if *v == key && !seed.cold.contains_key(loc) {
+                *v = ring_name(r.logic);
+            }
+        }
+        for (loc, e) in out.shops.iter_mut() {
+            if e.item == key && !seed.cold.contains_key(loc) {
+                e.item = ring_name(r.logic);
+            }
+        }
+    }
+    out
+}
+
 thread_local! {
     static ON: RefCell<Vec<BS<&'static str>>> = const { RefCell::new(Vec::new()) };
 }
