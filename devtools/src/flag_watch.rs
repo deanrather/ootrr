@@ -9,7 +9,7 @@ use std::time::{Duration as Dur, Instant as Inst, SystemTime, UNIX_EPOCH};
 
 use ootrr_core::json::{self, Json};
 
-use crate::graph_live::{Group, Live, Reader, Step};
+use crate::graph_live::{Group, Listed, Live, Reader, Step};
 
 pub const MAX_WANT: usize = 64;
 const KEPT: usize = 4000;
@@ -367,7 +367,7 @@ impl Watcher {
                     Err(e) => return Err(e),
                 };
                 self.on_graph(run, &id, |a| {
-                    let present: BS<String> = rd.listed(&a.group, &got, Inst::now());
+                    let present: BS<String> = rd.listed(&a.group, &Listed::of(&got), Inst::now());
                     a.live.keep(&a.group, &present);
                 });
             }
