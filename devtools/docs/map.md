@@ -26,9 +26,10 @@ Map controls live in a single top ribbon directly under the main tabs so switchi
 
 ## Live Game Tracking, Warp & Teleport
 
-When a game is running (and `--no-live` is not set), `/api/live` polls once per second via `randomizer/mem` to show Link's live position, heading arrow, and collected checks (and auto-cuts height at Link's floor when *Follow Link* is enabled).
+When a game is running (and `--no-live` is not set), `/api/live` polls once per second via `randomizer/mem` to show Link's live position, heading arrow, and collected checks (and auto-cuts height at Link's floor when *Follow Link* is enabled). `link` in its answer says whether the position can be trusted: `placed` (Link is drawn), `loading` (a map is loading) or `waiting` (the position hasn't changed on this map yet). After a map change the game keeps the old map's position until the load ends, so Link is drawn from the first new one. A page that first looks after the load has ended sees no change, so without the control pipe below Link appears once he moves.
 
 With `--longshot-mod <dir>` pointing to the Longshot modkit folder:
+- **Control pipe:** for a game started with `HOS_CONTROL`, one read-only `subscribe` connection tells `/api/live` when a load has ended and when the last frame came. `stopped` is true after 5 seconds with no frame, and the page then warns that the game has stopped responding.
 - **Warp here** (on a clicked Ground card): validates walkable ground via `spot` rules and sends `POST /api/warp` (origin-checked, user-owned game only).
 - **Teleport to map** (top viewport bar): sends `POST /api/teleport` to jump to the open map's default entrance.
 

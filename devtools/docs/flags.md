@@ -16,10 +16,41 @@ Searchable whole-game index of `GameData` flags built lazily on first open from 
 | `GET /api/flags/summary` | Returns counts, type breakdown, and the summary table for all indexed flags |
 | `GET /api/flags/detail?q=<name_or_hash>` | Returns metadata, `BoolExp` operands, and full writer/reader cross-references for one flag |
 
-## Backlog (Longshot HTTP Server Integration)
+| `GET /api/flags/live?since=<seq>&flags=<hex,...>` | Returns flag changes after `seq` in the running game, and the current value of up to 64 named hashes. Needs `--longshot-mod` |
+| `GET /api/graph/live?map=<name>&mod=<as /api/graph/map>&key=<group key>&since=<seq>` | Returns the live pin values of one logic group's actor nodes and the values of its flag nodes in the running game, and their changes after `seq`. Needs `--longshot-mod` |
 
-The **Flags** tab table and detail inspector already include a `Live` value column and status indicator (`longshot-pending`). Once the Longshot HTTP server is ready:
+## Live Values
 
-1. Poll live `GameData` flag values from the running game and populate the `Live` column with real-time change highlights (recently flipped flags).
-2. Add a live filter chip ("Changed recently" / "Currently true") to discover undocumented flags by playing the game and watching them flip.
-3. Highlight currently executing `EventFlow` and `AiGroup` nodes in real time in the **Graph** tab.
+While the tab is open, **Changed while you play** lists each flag the running game changes, newest first, with its old and new value ("first seen" when the game gave no old value), its origin (first writer, else first reader; click to open it), Link's map at the change, and how often it changed. A change whose old value equals its new one is left out. Hover a row for its last 12 changes; click it for its writers and readers. **Timeline** switches to one row per change (the last 2000), with map and position. **Mark** (with an optional label) draws a line in the list, and **Since mark** hides what came before the last one. **Hide noisy** (on by default) leaves out flags that changed 12 times within 15 seconds, such as timers; it, **Bool only**, **Saved only** (flags the save file keeps) and **Hide** work in both views. A game restart keeps the list and draws a "new game" line; until then the pill says `Live: restarting`. The **Changed** chip filters the table to flags seen changing, and the `Live` column shows the value of the rows on screen.
+
+- **How it reads the game:** `flag_watch.rs` starts Longshot's own HTTP server (`mod mcp --http 127.0.0.1:0 --read-only`) for the game DevTools is attached to, and subscribes with its `watch` tool. The server stops 180 seconds after the last request, or when DevTools exits.
+- **Which game:** the one picked in **Settings -> Running game**. It needs a control pipe. When that game is missing from the playtest tools' game list, DevTools reads the list again at most once a second (otherwise every 15 seconds), so a restarted game is found within a second or two.
+- **Each change** in `changes` has `seq`, `t`, `hex`, `old` and `new`, plus `map`, `pos` (`[x, y, z]` in metres) and `event` (an event was playing) of the game sample that reported it; each is `null` when the sample had none. `old` is the last value the change stream gave, so the asked-for values the `Live` column reads never make `old` equal `new`. The one exception is a flag's first change when only the `Live` column has given a value for it so far.
+- **States:** `state` is `off`, `starting`, `on`, `failed` or `restarting`. `restarting` (with `why` "game restarting") runs from the moment the followed game closes until the next one is followed. After 60 seconds without a new game it gives way to `off` or `failed` and their reason.
+- **Limits:** `BoolExp` flags have no live value. `Float` and `String` changes are not reported, though their value shows in the `Live` column. A flag that changes and changes back between two scans is missed. The game reports at most 32 changes in one sample; the bar shows how many were missed.
+
+## Live Logic Groups
+
+`/api/graph/live` uses the same game, server and state words as `/api/flags/live`. It answers `state`, `why`, `pid`, `run`, `map` (the game's map), `on_map`, `seq`, `nodes` and `changes`.
+
+- **What it reads:** while the Graph tab asks (at least once every 10 seconds), the session lists the game's actors (`actor list`) at once when the group is first asked, when the map changes and when an actor answers `not_found`, and again 5 seconds after the last list was answered or refused, so actors that load later are found. A refused list changes nothing: the nodes stay and the next try is 5 seconds later. A new list keeps the round and the place in it, and an actor with the same key keeps its values. It then reads each of the group's actors with `bb <key> list`, one at a time, starting a round at most 4 times a second. The group's flag nodes come from one more `watch` with their hashes, at most 64. Flag samples are taken between two reads. Ten seconds after the last request it stops reading and ends that `watch`. Two pages asking for different groups: the last one asked wins.
+- **Nodes:** an actor node is `{"pins": {<pin>: <value>}, "t"}`, a flag node `{"flag", "value", "t"}`; `t` is the time of the last read in ms. A pin's name is found from its key (`MurmurHash3(name) xor plug_type`, 0 to 2 inputs, 7 to 9 outputs). A bool input with no wire is left out, because the game always reads 1 there. One actor that is 2 or more nodes gives its values to each of them. A node the game does not have is left out: `Area` nodes never appear, and a node leaves when its actor is missing from a new list or still answers `not_found` after one. When it comes back it starts afresh.
+- **Changes:** `{seq, t, node, pin, old, new}`. A flag node's change has `pin` `value`. The first value of a pin and a new actor key for the same placement log no change.
+- **`run`:** changes whenever the asked group, its map, its `mod`, the game or its run changes. Values and changes from before are then gone and `seq` starts again from 0: the page asks again with `since=0` when `run` differs from the last answer.
+- **`on_map`:** true when the game's map is the group's own scene or a variant of it. A `GoronCity_Child` group is on the map in `GoronCity_Child`, whether `map` was asked as `GoronCity` or `GoronCity_Child`, and not in `GoronCity_Adult`.
+
+### In the Graph tab
+
+An open map group (not an AI graph, an EventFlow, a pack or a gate drawing) gets a **Live** box at the top right: a switch (on by default), a status line and a legend. While the switch is on and the tab shows, the page asks `/api/graph/live` about twice a second, one request at a time, and draws over the graph without moving a box: pan, zoom, selection and folds stay.
+
+- **Status:** it goes by `state` first, since an `off` or `restarting` answer still holds the old `nodes`: `Live: game restarting`, `Live: <why>`, then `Link is not on this map (he is in <map>)`, else `Live: game <pid> in <map>`. Only the last one shows values.
+- **Read values:** beside each drawn pin, in bold, with a solid outline round the node. A flag node shows `flag <value>` above it; a flag with no value yet is unknown, not false. An unwired bool input shows its parameter only (the game reads 1 there). Pins the graph does not draw are listed in the tooltip of the line above the node.
+- **Inferred values:** slanted, with a dashed outline when the node has no read value. `live-graph.js` works them out from read values: `OperateAND`, `OperateOR` and `OperateInvertBool` from known inputs (an AND with one unknown input stays unknown unless another is false; `UpdateOnce` nodes and the `Pulse` and `FixInputTrue` kinds stay unknown), the output of a `HoldGameDataGet*Simple` node from its flag, an input from the output at the other end of its only wire, and that output from the input's read value when the wire is the input's only one. A loop of unknowns stays unknown.
+- **Unknown:** drawn as without Live.
+- **Wires:** a wire whose source is `true` is drawn lit (green).
+- **Changes:** a node flashes for 1.5 seconds when one of its values changes, read or inferred, and the line above it says which pin, from what to what, and how long ago. A `TriggerGameData*` node whose flag changed while its `IsDrive` was on says `ran ... ago (inferred)`; something else may have written the flag.
+- **Not in the game now:** a node that had values in this run and leaves `nodes` while Link stays on the map (the game removed the actor) is faded with a dotted outline, and keeps its last change. A new `run` forgets all changes and asks again with `since=0`.
+
+## Backlog
+
+1. Highlight currently executing `EventFlow` and `AiGroup` nodes in real time in the **Graph** tab.

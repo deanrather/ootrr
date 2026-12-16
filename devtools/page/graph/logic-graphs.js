@@ -1737,6 +1737,38 @@
   };
 
   function refreshOverlays() { applyDiffClasses(); applySpecClasses(); drawMinimap(); updateSpecBtn(); }
+
+  var LIVE = { on: true, key: '', mem: null, ans: null, blank: true };
+  function liveGroup() {
+    var g = REC && !GVIEW && !PV.active() ? BYKEY[S.g] : null;
+    return g && g.type === 'map' ? g : null;
+  }
+  function liveShown() { return !document.hidden && $('stage').getBoundingClientRect().width > 0; }
+  function liveDraw() {
+    var g = liveGroup(), v = g && LIVE.on ? LiveGraph.view(REC, LIVE.mem, Date.now()) : null;
+    $('live').hidden = !g;
+    $('livestat').textContent = LiveGraph.statusText(LIVE.ans, LIVE.on);
+    if (!v && LIVE.blank) return;
+    NG.setLive(v);
+    LIVE.blank = !v;
+  }
+  function livePoll() {
+    var g = liveGroup();
+    if (!g || g.key !== LIVE.key) { LIVE.key = g ? g.key : ''; LIVE.mem = null; LIVE.ans = null; LIVE.blank = true; }
+    if (!g || !LIVE.on || !liveShown()) { if (liveShown()) liveDraw(); setTimeout(livePoll, 500); return; }
+    var rec = REC, since = LIVE.mem ? LIVE.mem.seq : 0;
+    getJson('/api/graph/live?map=' + enc(g.map) + '&key=' + enc(g.key) + '&since=' + since).then(function (ans) {
+      if (rec !== REC || g.key !== LIVE.key) return false;
+      if (LIVE.mem && ans.run !== LIVE.mem.run && since) { LIVE.mem = null; return true; }
+      LIVE.ans = ans;
+      LIVE.mem = LiveGraph.step(LIVE.mem, rec, ans, Date.now());
+      return false;
+    }).catch(function (e) {
+      if (rec === REC) LIVE.ans = { state: 'failed', why: String(e && e.message || e) };
+      return false;
+    }).then(function (again) { liveDraw(); setTimeout(livePoll, again ? 0 : 500); });
+  }
+  $('liveon').addEventListener('change', function () { LIVE.on = $('liveon').checked; liveDraw(); });
   if (typeof ResizeObserver !== 'undefined') {
     var roT = null;
     new ResizeObserver(function () {
@@ -1909,6 +1941,7 @@
       openKind: function (kind) { if (BYKEY[kind]) pickKind(kind); else note('No actor pack ' + kind); },
       openEventFlow: function (name) { openEventFlow(name); }
     };
+    livePoll();
     if (window._pendingBridge) {
       var fn = window._pendingBridge;
       window._pendingBridge = null;

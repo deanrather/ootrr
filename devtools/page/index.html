@@ -359,8 +359,24 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .sz-item-size { margin-left: auto; font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: #cfe6ff; white-space: nowrap; }
 .sz-pill { font-size: 10.5px; padding: 0 7px; border-radius: 999px; border: 1px solid var(--ok); color: var(--ok); white-space: nowrap; }
 .sz-editor { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.sz-tier-name { width: 62px; display: flex; align-items: center; gap: 4px; font-weight: 600; font-size: 13px; cursor: pointer; }
-.sz-num { width: 84px; }
+.sz-tier-wrap { display: flex; flex-direction: column; gap: 2px; }
+.sz-tier { display: flex; align-items: center; gap: 8px; }
+.sz-tag { width: 36px; flex: none; padding: 2px 0; font-size: 12px; font-weight: 700; text-align: center; border-radius: 4px; }
+.sz-tag.on { border-color: var(--hot); color: var(--text); }
+.sz-tier-wrap.off .sz-tag { color: var(--soft); border-style: dashed; }
+.sz-tier-wrap.off .sz-track, .sz-tier-wrap.off .sz-num, .sz-tier-wrap.off .sz-x { opacity: 0.4; }
+.sz-num { width: 66px; flex: none; padding: 2px 4px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; text-align: right; }
+.sz-x { font-size: 11px; color: var(--soft); }
+.sz-warn { width: 14px; flex: none; color: var(--warn); font-size: 13px; cursor: help; }
+.sz-warn[hidden] { display: inline-block; visibility: hidden; }
+.sz-track { position: relative; flex: 1; display: flex; align-items: center; min-width: 160px; padding-top: 11px; }
+.sz-track input[type=range] { flex: 1; width: 100%; margin: 0; accent-color: var(--hot); }
+.sz-block { position: absolute; top: calc(50% + 5px); height: 14px; transform: translateY(-50%); pointer-events: none; border-radius: 3px; background: repeating-linear-gradient(135deg, #0b0e1499 0 4px, #5a6272aa 4px 8px); }
+.sz-one { position: absolute; top: 10px; bottom: -1px; width: 2px; margin-left: -1px; pointer-events: none; background: #cfe6ffd9; border-radius: 1px; }
+.sz-one-tag { position: absolute; top: -2px; transform: translateX(-50%); pointer-events: none; font-size: 9.5px; line-height: 1; color: #cfe6ff; font-family: ui-monospace, Consolas, monospace; }
+.sz-tier-note { padding-left: 44px; }
+.sz-stats summary { cursor: pointer; font-size: 12px; color: var(--soft); }
+.sz-stats[open] summary { margin-bottom: 6px; }
 .sz-check { display: flex; align-items: center; gap: 4px; cursor: pointer; }
 .sz-table { border-collapse: collapse; font-size: 12px; width: 100%; }
 .sz-table th, .sz-table td { border: 1px solid var(--line); padding: 3px 8px; text-align: right; font-family: ui-monospace, Consolas, monospace; }
@@ -388,6 +404,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .dt-gp-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; color: var(--soft); }
 .dt-gp-stat { white-space: nowrap; }
 .dt-gp-cli { margin-left: auto; font-size: 11px; color: var(--soft); white-space: nowrap; }
+.dt-gp-src { flex-basis: 100%; font-size: 11px; color: var(--soft); overflow-wrap: anywhere; }
 .dt-gp-cli code { font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: var(--text); background: #202531; padding: 1px 5px; border-radius: 4px; }
 #dt-goalbar { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding: 5px 12px; background: #181c24; border-bottom: 1px solid var(--line); flex: none; }
 .dt-chip { font-size: 11.5px; padding: 2px 9px; border-radius: 12px; background: #222834; border: 1px solid var(--line); color: var(--soft); }
@@ -486,6 +503,16 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 #fl-meta { display: flex; gap: 6px; align-items: center; }
 #fl-status { color: var(--soft); font-size: 12px; margin-left: auto; }
 #fl-chips { display: flex; flex-wrap: wrap; gap: 5px; padding: 6px 12px; background: #181c24; border-bottom: 1px solid var(--line); flex: none; }
+#fl-feed { flex: none; display: flex; flex-direction: column; height: 38%; min-height: 120px; border-bottom: 1px solid var(--line); background: var(--panel); }
+#fl-feed-top { display: flex; align-items: center; gap: 6px; padding-right: 12px; flex: none; }
+#fl-feed-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 12px; flex: 1; }
+#fl-mark-box { display: flex; gap: 4px; align-items: center; }
+#fl-mark-label { width: 170px; }
+#fl-feed-rows td { white-space: nowrap; }
+#fl-feed-rows td:nth-child(2), #fl-feed-rows td:nth-child(5) .dt-btn { white-space: normal; overflow-wrap: anywhere; text-align: left; }
+#fl-feed-rows tr.fl-line td { color: var(--hot); border-top: 1px solid var(--hot); font-weight: 600; }
+#fl-feed-rows { flex: 1; min-height: 0; overflow: auto; padding: 0 12px 6px; font-variant-numeric: tabular-nums; }
+#fl-table td.fl-hot { background: #4a3a10; color: #ffd98a; font-weight: 600; }
 #fl-main { display: flex; flex: 1; min-height: 0; }
 #fl-table { flex: 1; min-width: 0; overflow: auto; }
 #fl-table tr.fl-sel td { background: #1f3550; }
@@ -515,6 +542,17 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .rc-ctrl input[type=range] { flex: 1; accent-color: var(--accent); }
 .rc-ctrl input[type=color] { width: 34px; height: 26px; border: 0; background: transparent; padding: 0; cursor: pointer; }
 .rc-pval { font-family: ui-monospace, Consolas, monospace; font-size: 12px; min-width: 50px; text-align: right; color: #cfe6ff; }
+.sk-pics { display: flex; flex-wrap: wrap; gap: 12px; }
+.sk-pic { margin: 0; flex: 1 1 300px; max-width: 480px; display: flex; flex-direction: column; gap: 4px; }
+.sk-pic img { width: 100%; height: auto; background: #0f1215; border: 1px solid var(--line); border-radius: 6px; image-rendering: auto; min-height: 40px; }
+#sk-before { cursor: crosshair; }
+#sk-skin-row[hidden], #sk-ask[hidden], #sk-hint[hidden], .sk-part [hidden] { display: none; }
+.sk-parts { display: flex; flex-direction: column; gap: 8px; }
+.sk-part { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; }
+.sk-copybox { width: 100%; box-sizing: border-box; background: #0f1215; color: inherit; border: 1px solid var(--line); border-radius: 6px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+.sk-copybox[hidden] { display: none; }
+.sk-swatch { display: inline-block; width: 26px; height: 26px; border: 1px solid var(--line); border-radius: 4px; }
+.sk-lab { min-width: 150px; font-size: 12px; color: var(--soft); }
 .rc-sub { font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: var(--soft); }
 .rc-pills { display: flex; flex-wrap: wrap; gap: 6px; }
 .rc-pill { padding: 4px 10px; border-radius: 14px; font-size: 12px; }
@@ -998,6 +1036,13 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
       <span id="fl-status"></span>
     </div>
     <div id="fl-chips"></div>
+    <div id="fl-feed">
+      <div id="fl-feed-top">
+        <div id="fl-feed-bar"></div>
+        <span id="fl-mark-box"><input type="text" id="fl-mark-label" placeholder="Mark label (optional)" autocomplete="off"><button id="fl-mark" class="dt-btn" title="Draw a line in the list here">Mark</button></span>
+      </div>
+      <div id="fl-feed-rows"></div>
+    </div>
     <div id="fl-main">
       <div id="fl-table"></div>
       <div id="fl-detail"><div class="soft">Click any flag to see its Murmur3 hash, BoolExp formula, and every writer &amp; reader across Banc, Logic, EventFlows, and Challenges.</div></div>
@@ -1024,6 +1069,61 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
           <span id="rc-actor-badge" class="rc-msg">no actor selected</span>
         </div>
         <span id="rc-status" class="rc-msg">idle</span>
+      </div>
+      <div class="rc-card" id="sk-card">
+        <div class="rc-row">
+          <strong>Skin</strong>
+          <span class="rc-msg">Colour an enemy's skin part by part and copy the recipe. No game needed.</span>
+        </div>
+        <div class="rc-row">
+          <input id="sk-filter" type="text" placeholder="Filter enemies..." style="width:170px;">
+          <select id="sk-enemy" style="min-width:240px;"></select>
+        </div>
+        <div class="rc-row" id="sk-skin-row" hidden>
+          <label class="rc-kind">Skin <select id="sk-skin" style="min-width:300px;"></select></label>
+          <button id="sk-all">Copy parts to all skins</button>
+        </div>
+        <div class="sk-pics">
+          <figure class="sk-pic"><figcaption class="rc-kind">Before (click a colour to colour that part)</figcaption><img id="sk-before" alt="The skin as the game has it"></figure>
+          <figure class="sk-pic"><figcaption class="rc-kind">After</figcaption><img id="sk-after" alt="The skin with your colours"></figure>
+        </div>
+        <div id="sk-cap" class="rc-msg"></div>
+        <div id="sk-hint" class="rc-msg" hidden>Click a part of the Before picture to pick its colour, then choose the colour it should become.</div>
+        <div id="sk-parts" class="sk-parts"></div>
+        <div class="rc-row">
+          <label class="rc-kind"><input id="sk-live" type="checkbox"> Show in game</label>
+          <button id="sk-putback">Put back</button>
+          <span class="rc-msg">Shows on every enemy with this skin, a few seconds after you let go.</span>
+          <span id="sk-live-msg" class="rc-msg"></span>
+        </div>
+        <textarea id="sk-copybox" class="sk-copybox" readonly rows="6" hidden></textarea>
+        <div id="sk-ask" class="rc-row" hidden>
+          <span id="sk-ask-text" class="rc-msg bad"></span>
+          <button id="sk-ask-yes">Yes</button>
+          <button id="sk-ask-no">Cancel</button>
+        </div>
+        <div class="rc-row">
+          <strong>Saved</strong>
+          <select id="sk-saved" style="min-width:260px;"></select>
+          <button id="sk-load">Load</button>
+          <button id="sk-remove">Remove</button>
+        </div>
+        <div class="rc-row">
+          <input id="sk-name" type="text" maxlength="60" placeholder="Name..." style="width:200px;">
+          <button id="sk-save">Save</button>
+          <button id="sk-save-as">Save as</button>
+          <span id="sk-saved-msg" class="rc-msg"></span>
+        </div>
+        <div class="rc-row">
+          <button id="sk-undo" disabled>Undo</button>
+          <button id="sk-redo" disabled>Redo</button>
+          <label class="rc-kind"><input id="sk-original" type="checkbox"> Show original</label>
+          <button id="sk-clear">Remove all parts</button>
+          <button id="sk-copy">Copy recipe</button>
+          <button id="sk-copy-rust">Copy Rust</button>
+          <span id="sk-count" class="rc-msg">0 of 8 parts</span>
+          <span id="sk-status" class="rc-msg">idle</span>
+        </div>
       </div>
       <div class="rc-card">
         <div class="rc-row">
@@ -1153,6 +1253,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 <script src="logic-win.js"></script>
 <script src="silver.js"></script>
 <script src="recolor.js"></script>
+<script src="skin.js"></script>
 <script src="scale.js"></script>
 <script src="score_frame.js"></script>
 <script src="shell.js"></script>

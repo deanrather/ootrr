@@ -285,13 +285,13 @@ mod tests {
 
     #[test]
     fn rows_come_go_and_keep_their_neighbours() {
-        let d: Dir = Dir::new("{\n  \"heat_mode\": {\"hud\": {\"difficulty\": 1}},\n  \"shuffle_cows\": {\"true\": {\"randomness\": 1}}\n}\n");
+        let d: Dir = Dir::new("{\n  \"gone_mode\": {\"hud\": {\"difficulty\": 1}},\n  \"shuffle_cows\": {\"true\": {\"randomness\": 1}}\n}\n");
         let f: Files = d.files();
         f.save(&j(r#"{"id":"no_heart_drops","was":null,"now":{"true":{"skip":true}}}"#)).unwrap();
-        assert_eq!(d.text(), "{\n  \"heat_mode\": {\"hud\": {\"difficulty\": 1}},\n  \"no_heart_drops\": {\"true\": {\"skip\": true}},\n  \"shuffle_cows\": {\"true\": {\"randomness\": 1}}\n}\n");
+        assert_eq!(d.text(), "{\n  \"gone_mode\": {\"hud\": {\"difficulty\": 1}},\n  \"no_heart_drops\": {\"true\": {\"skip\": true}},\n  \"shuffle_cows\": {\"true\": {\"randomness\": 1}}\n}\n");
         f.save(&j(r#"{"id":"no_heart_drops","was":{"true":{"skip":true}},"now":{"true":{"difficulty":0}}}"#)).unwrap();
         assert_eq!(f.save(&j(r#"{"id":"shuffle_cows","was":{"true":{"randomness":1}},"now":null}"#)).unwrap().get("row"), Some(&Json::Null));
-        assert_eq!(d.text(), "{\n  \"heat_mode\": {\"hud\": {\"difficulty\": 1}}\n}\n");
+        assert_eq!(d.text(), "{\n  \"gone_mode\": {\"hud\": {\"difficulty\": 1}}\n}\n");
     }
 
     #[test]

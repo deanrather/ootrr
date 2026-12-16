@@ -1,0 +1,1082 @@
+const SK = {
+  kinds: [],
+  kind: "",
+  skins: [],
+  skin: "",
+  note: "",
+  parts: [],
+  store: {},
+  hist: [],
+  at: 0,
+  savedKey: "",
+  name: "",
+  recipes: [],
+  saving: false,
+  ask: null,
+  original: false,
+  beforeUrl: "",
+  afterUrl: "",
+  flight: false,
+  pending: null,
+  loaded: false,
+  live: false,
+  liveFlight: false,
+  liveAgain: false,
+  liveSent: {},
+  liveRun: null,
+  gen: 0
+};
+
+const SK_MAX_PARTS = 8;
+const SK_STEPS = 100;
+const SK_DEFAULT_KIND = "Enemy_LikeLike";
+const SK_REACH = { min: 5, max: 90, step: 1, start: 15 };
+const SK_LIGHT = { min: 0, max: 1, step: 0.01 };
+const SK_REM = "/".repeat(2) + " ";
+const SK_TEXT_TYPES = ["", "text", "number", "search", "email", "url", "tel", "password"];
+
+function skById(id) {
+  return typeof document === "undefined" ? null : document.getElementById(id);
+}
+
+function skClear(el) {
+  if (!el) return;
+  while (el.firstChild) el.removeChild(el.firstChild);
+}
+
+function skEl(tag, props, kids) {
+  const el = document.createElement(tag);
+  for (const k of Object.keys(props || {})) el[k] = props[k];
+  for (const c of kids || []) el.appendChild(c);
+  return el;
+}
+
+function skNum(n) {
+  const v = Math.round(Number(n) * 100) / 100;
+  return Number.isInteger(v) ? v.toFixed(1) : String(v);
+}
+
+function skClamp(v, lo, hi) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return lo;
+  return Math.min(hi, Math.max(lo, n));
+}
+
+function skHex(s) {
+  const m = /^#([0-9a-fA-F]{6})$/.exec(String(s || ""));
+  if (!m) return [0, 0, 0];
+  const v = parseInt(m[1], 16);
+  return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+}
+
+function skGuessRgb(grey, hue) {
+  if (grey) return "#808080";
+  const f = n => {
+    const k = (n + hue / 60) % 6;
+    const v = 0.7 - 0.42 * Math.max(0, Math.min(k, 4 - k, 1));
+    return Math.round(v * 255).toString(16).padStart(2, "0");
+  };
+  return "#" + f(5) + f(3) + f(1);
+}
+
+function skBody(p) {
+  const o = { to: p.to, pick: p.pick, light: [p.lo, p.hi] };
+  if (p.pick === "hue") {
+    o.mid = p.hue;
+    o.span = p.span;
+  }
+  return o;
+}
+
+function skSaved(p) {
+  const o = skBody(p);
+  o.rgb = p.rgb;
+  return o;
+}
+
+function skFromBody(b) {
+  const grey = b.pick === "grey";
+  const light = Array.isArray(b.light) ? b.light : [0, 1];
+  const hue = grey ? 0 : skClamp(b.mid, 0, 360);
+  const rgb = /^#[0-9a-fA-F]{6}$/.test(String(b.rgb || "")) ? String(b.rgb) : skGuessRgb(grey, hue);
+  return {
+    rgb,
+    to: String(b.to),
+    hue,
+    pick: grey ? "grey" : "hue",
+    span: grey ? SK_REACH.start : skClamp(b.span, SK_REACH.min, SK_REACH.max),
+    lo: skClamp(light[0], 0, 1),
+    hi: skClamp(light[1], 0, 1),
+    empty: false
+  };
+}
+
+function skBodies() {
+  return SK.parts.map(skBody);
+}
+
+function skKey() {
+  return JSON.stringify([SK.kind, SK.skin, skBodies()]);
+}
+
+function skStash() {
+  if (SK.skin) SK.store[SK.skin] = SK.parts;
+}
+
+function skMap() {
+  const m = Object.assign({}, SK.store);
+  if (SK.skin) m[SK.skin] = SK.parts;
+  return m;
+}
+
+function skUsed() {
+  const m = skMap();
+  return Object.keys(m).filter(k => m[k].length > 0).sort();
+}
+
+function skSnap() {
+  const m = skMap();
+  const out = {};
+  for (const k of skUsed()) out[k] = m[k].map(skSaved);
+  return JSON.stringify({ skins: out });
+}
+
+function skRecipeObj(saved) {
+  const m = skMap();
+  const skins = {};
+  for (const k of skUsed()) skins[k] = m[k].map(saved ? skSaved : skBody);
+  const o = {};
+  if (SK.name) o.name = SK.name;
+  o.enemy = SK.kind;
+  o.skins = skins;
+  return o;
+}
+
+function skRecipe() {
+  return JSON.stringify(skRecipeObj(false), null, 2);
+}
+
+function skRustLine(p) {
+  const c = skHex(p.to);
+  const head = "Tint::new([" + c.join(", ") + "])";
+  const mid = p.pick === "grey" ? ".grey(6.0, 18.0)" : ".band(" + skNum(p.hue) + ", " + skNum(p.span) + ").chroma(3.0, 12.0)";
+  return head + mid + ".light(" + skNum(p.lo) + ", " + skNum(p.hi) + ")";
+}
+
+function skRust() {
+  const m = skMap();
+  return skUsed().map(k => SK_REM + k + "\n" + m[k].map(skRustLine).join("\n")).join("\n\n");
+}
+
+function skStatus(text, cls) {
+  const el = skById("sk-status");
+  if (!el) return;
+  el.textContent = text;
+  el.className = "rc-msg" + (cls ? " " + cls : "");
+}
+
+function skSetPic(id, url) {
+  const el = skById(id);
+  if (!el) return;
+  if (url) el.src = url;
+  else el.removeAttribute("src");
+}
+
+function skDrawAfter() {
+  skSetPic("sk-after", SK.original ? SK.beforeUrl : SK.afterUrl);
+}
+
+function skClearPics() {
+  SK.gen += 1;
+  SK.beforeUrl = "";
+  SK.afterUrl = "";
+  SK.pending = null;
+  skSetPic("sk-before", "");
+  skSetPic("sk-after", "");
+  const cap = skById("sk-cap");
+  if (cap) cap.textContent = "";
+}
+
+function skRenderSkins() {
+  const sel = skById("sk-skin");
+  const row = skById("sk-skin-row");
+  if (row) row.hidden = SK.skins.length < 2;
+  if (!sel) return;
+  skClear(sel);
+  for (const s of SK.skins) {
+    const o = document.createElement("option");
+    o.value = s.name;
+    o.textContent = s.name + " (" + s.w + " x " + s.h + ")";
+    sel.appendChild(o);
+  }
+  sel.value = SK.skin;
+}
+
+function skSyncPair(a, b, v) {
+  if (a && (typeof document === "undefined" || document.activeElement !== a)) a.value = String(v);
+  if (b && (typeof document === "undefined" || document.activeElement !== b)) b.value = String(v);
+}
+
+function skField(p, key, label, lim, after) {
+  const sl = skEl("input", { type: "range", min: String(lim.min), max: String(lim.max), step: String(lim.step), value: String(p[key]) });
+  const nb = skEl("input", { type: "number", min: String(lim.min), max: String(lim.max), step: String(lim.step), value: String(p[key]) });
+  nb.style.width = "70px";
+  const set = (el, final) => {
+    if (el.value === "" || !Number.isFinite(Number(el.value))) return;
+    p[key] = skClamp(el.value, lim.min, lim.max);
+    if (after) after();
+    skSyncPair(sl, nb, p[key]);
+    if (final) skRelease();
+    else skPaint(false);
+  };
+  for (const el of [sl, nb]) {
+    el.addEventListener("input", () => set(el, false));
+    el.addEventListener("change", () => {
+      if (el.value === "") el.value = String(p[key]);
+      set(el, true);
+    });
+  }
+  const row = skEl("label", { className: "rc-ctrl" }, [skEl("span", { className: "sk-lab", textContent: label }), sl, nb]);
+  return { row, sync: () => skSyncPair(sl, nb, p[key]) };
+}
+
+function skPartCard(p, i) {
+  const swatch = skEl("span", { className: "sk-swatch", title: "Picked " + p.rgb });
+  swatch.style.background = p.rgb;
+  const col = skEl("input", { type: "color", value: p.to });
+  col.addEventListener("input", () => {
+    p.to = col.value;
+    skPaint(false);
+  });
+  col.addEventListener("change", () => {
+    p.to = col.value;
+    skRelease();
+  });
+  const rm = skEl("button", { textContent: "Remove" });
+  rm.addEventListener("click", () => {
+    SK.parts.splice(i, 1);
+    skRenderParts();
+    skRelease();
+  });
+  const kind = p.pick === "grey" ? "A grey part" : "Colour " + Math.round(p.hue) + " degrees";
+  const kids = [
+    skEl("div", { className: "rc-row" }, [
+      skEl("strong", { textContent: "Part " + (i + 1) }),
+      skEl("span", { className: "sk-lab", textContent: "Picked" }),
+      swatch,
+      skEl("span", { className: "sk-lab", textContent: kind }),
+      skEl("span", { className: "sk-lab", textContent: "Becomes" }),
+      col,
+      rm
+    ])
+  ];
+  if (p.pick === "hue") kids.push(skField(p, "span", "Reach (how far from the picked colour, 5 to 90)", SK_REACH, null).row);
+  const dark = skField(p, "lo", "Darkest (0 to 1)", SK_LIGHT, () => {
+    if (p.lo > p.hi) p.hi = p.lo;
+    light.sync();
+  });
+  const light = skField(p, "hi", "Lightest (0 to 1)", SK_LIGHT, () => {
+    if (p.hi < p.lo) p.lo = p.hi;
+    dark.sync();
+  });
+  kids.push(dark.row);
+  kids.push(light.row);
+  const gone = skEl("div", { className: "rc-msg bad", textContent: "This part matches nothing.", hidden: !p.empty });
+  gone.dataset.gone = "1";
+  kids.push(gone);
+  const card = skEl("div", { className: "sk-part" }, kids);
+  card.dataset.index = String(i);
+  return card;
+}
+
+function skRenderParts() {
+  const box = skById("sk-parts");
+  if (!box) return;
+  skClear(box);
+  SK.parts.forEach((p, i) => box.appendChild(skPartCard(p, i)));
+  const hint = skById("sk-hint");
+  if (hint) hint.hidden = SK.parts.length > 0 || !SK.skin;
+  const add = skById("sk-count");
+  if (add) add.textContent = SK.parts.length + " of " + SK_MAX_PARTS + " parts";
+}
+
+function skMarkEmpty(list) {
+  const box = skById("sk-parts");
+  const set = new Set(Array.isArray(list) ? list : []);
+  SK.parts.forEach((p, i) => {
+    p.empty = set.has(i);
+  });
+  if (!box || !box.children) return;
+  for (const card of Array.from(box.children)) {
+    const g = card.querySelector ? card.querySelector("[data-gone]") : null;
+    const idx = Number(card.dataset && card.dataset.index);
+    if (g) g.hidden = !set.has(idx);
+  }
+}
+
+async function skJson(url, body) {
+  const opt = body === undefined
+    ? { method: "GET", cache: "no-store" }
+    : { method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  const r = await fetch(url, opt);
+  let j = null;
+  try { j = await r.json(); } catch { j = null; }
+  if (!r.ok) {
+    const e = new Error(j && j.error ? String(j.error) : "the server answered " + r.status);
+    e.status = r.status;
+    throw e;
+  }
+  return j || {};
+}
+
+async function skLoadPic(name) {
+  const r = await fetch("/api/skin.png?name=" + encodeURIComponent(name), { method: "GET", cache: "no-store" });
+  if (!r.ok) {
+    let j = null;
+    try { j = await r.json(); } catch { j = null; }
+    throw new Error(j && j.error ? String(j.error) : "the server answered " + r.status);
+  }
+  return skDataUrl(await r.blob());
+}
+
+function skDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onload = () => resolve(String(fr.result));
+    fr.onerror = () => reject(new Error("the skin picture could not be read"));
+    fr.readAsDataURL(blob);
+  });
+}
+
+function skPaintDone(full, res, same) {
+  SK.afterUrl = "data:image/png;base64," + res.png;
+  skDrawAfter();
+  if (!same) return;
+  skMarkEmpty(res.empty);
+  const cap = skById("sk-cap");
+  if (!full) return;
+  const skipped = Number(res.skipped) || 0;
+  const text = skipped > 0
+    ? "The build cannot recolour " + skipped + " of " + (Number(res.blocks) || 0) + " blocks of this skin, so those stay as they are."
+    : "";
+  if (cap) cap.textContent = text;
+}
+
+async function skPaint(full) {
+  if (!SK.skin) return false;
+  if (SK.flight) {
+    SK.pending = { full: !!full || !!(SK.pending && SK.pending.full) };
+    return false;
+  }
+  SK.flight = true;
+  const key = skKey();
+  const gen = SK.gen;
+  const want = !!full;
+  let res = null;
+  let err = null;
+  try {
+    res = await skJson("/api/skin/paint", { skin: SK.skin, parts: skBodies(), full: want });
+  } catch (e) {
+    err = e;
+  }
+  SK.flight = false;
+  const same = key === skKey();
+  const open = gen === SK.gen;
+  const next = SK.pending;
+  SK.pending = null;
+  let shown = false;
+  if (open && err && same) {
+    SK.afterUrl = "";
+    skSetPic("sk-after", "");
+    SK.note = String(err.message || err);
+    skStatus(SK.note, "bad");
+  } else if (open && !err) {
+    skPaintDone(want, res, same);
+    shown = true;
+  }
+  if (next) skPaint(next.full);
+  return shown;
+}
+
+function skLiveSay(text, cls) {
+  const el = skById("sk-live-msg");
+  if (!el) return;
+  el.textContent = text;
+  el.className = "rc-msg" + (cls ? " " + cls : "");
+}
+
+function skLiveNames() {
+  const all = Array.from(new Set(skUsed().concat(Object.keys(SK.liveSent))));
+  return all.filter(n => n === SK.skin).concat(all.filter(n => n !== SK.skin));
+}
+
+function skLiveStale(sent) {
+  for (const k of Object.keys(sent)) sent[k] = null;
+}
+
+async function skLiveSend() {
+  if (!SK.live || !SK.skin) return false;
+  if (SK.liveFlight) {
+    SK.liveAgain = true;
+    return false;
+  }
+  SK.liveFlight = true;
+  const run = skLiveRound();
+  SK.liveRun = run;
+  return run;
+}
+
+async function skLiveRound() {
+  let ok = false;
+  for (;;) {
+    SK.liveAgain = false;
+    const kind = SK.kind;
+    const sent = SK.liveSent;
+    const names = skLiveNames();
+    const map = skMap();
+    const todo = [];
+    for (const name of names) {
+      const parts = (map[name] || []).map(skBody);
+      const key = JSON.stringify(parts);
+      if (parts.length ? sent[name] !== key : name in sent) todo.push({ name, parts, key });
+    }
+    ok = names.length > 0;
+    let text = "";
+    let wrote = 0;
+    for (const t of todo) {
+      if (!SK.live || SK.kind !== kind) {
+        ok = false;
+        break;
+      }
+      try {
+        const res = await skJson("/api/skin/live", { op: "show", skin: t.name, parts: t.parts });
+        if (t.parts.length) sent[t.name] = t.key;
+        else delete sent[t.name];
+        text = String(res.text || "");
+        wrote += 1;
+      } catch (e) {
+        skLiveStale(sent);
+        skLiveSay(String(e.message || e), "bad");
+        ok = false;
+        break;
+      }
+    }
+    if (ok && wrote) {
+      skLiveSay(wrote > 1 ? "Wrote " + wrote + " skin pictures into the skin preview. The game picks them up in a few seconds." : text, "ok");
+    } else if (!names.length) {
+      skLiveSay("Nothing to show yet: pick a part first.", "");
+    }
+    if (!(SK.liveAgain && SK.live)) break;
+  }
+  SK.liveFlight = false;
+  return ok;
+}
+
+function skHistUi() {
+  const u = skById("sk-undo");
+  const r = skById("sk-redo");
+  if (u) u.disabled = SK.at <= 0;
+  if (r) r.disabled = SK.at >= SK.hist.length - 1;
+}
+
+function skHistReset() {
+  SK.hist = [skSnap()];
+  SK.at = 0;
+  SK.savedKey = SK.hist[0];
+  skHistUi();
+}
+
+function skRecord() {
+  const key = skSnap();
+  if (key === SK.hist[SK.at]) return false;
+  SK.hist.splice(SK.at + 1);
+  SK.hist.push(key);
+  while (SK.hist.length > SK_STEPS + 1) SK.hist.shift();
+  SK.at = SK.hist.length - 1;
+  skHistUi();
+  return true;
+}
+
+function skRestore(key) {
+  const doc = JSON.parse(key);
+  SK.store = {};
+  for (const k of Object.keys(doc.skins)) SK.store[k] = doc.skins[k].map(skFromBody);
+  SK.parts = SK.store[SK.skin] || [];
+}
+
+async function skStep(d) {
+  const to = SK.at + d;
+  if (to < 0 || to >= SK.hist.length) return false;
+  SK.at = to;
+  skRestore(SK.hist[to]);
+  skHistUi();
+  skRenderParts();
+  skPaint(true);
+  skLiveSend();
+  return true;
+}
+
+function skUndo() {
+  return skStep(-1);
+}
+
+function skRedo() {
+  return skStep(1);
+}
+
+function skRelease() {
+  skRecord();
+  skPaint(true);
+  return skLiveSend();
+}
+
+function skTyping(el) {
+  if (!el) return false;
+  const tag = String(el.tagName || "").toLowerCase();
+  if (tag === "textarea" || el.isContentEditable) return true;
+  return tag === "input" && SK_TEXT_TYPES.includes(String(el.type || "").toLowerCase());
+}
+
+function skCardOn() {
+  if (!SK.skin) return false;
+  const card = skById("sk-card");
+  if (!card || card.offsetParent === undefined) return true;
+  return card.offsetParent !== null;
+}
+
+function skKeyDown(ev) {
+  if (!ev || !(ev.ctrlKey || ev.metaKey) || ev.altKey) return false;
+  const k = String(ev.key || "").toLowerCase();
+  const redo = k === "y" || (k === "z" && !!ev.shiftKey);
+  const undo = k === "z" && !ev.shiftKey;
+  if (!undo && !redo) return false;
+  if (!skCardOn() || skTyping(ev.target)) return false;
+  ev.preventDefault();
+  skStep(redo ? 1 : -1);
+  return true;
+}
+
+function skDirty() {
+  return skUsed().length > 0 && skSnap() !== SK.savedKey;
+}
+
+function skAsk(text, yes, fn) {
+  SK.ask = fn;
+  const box = skById("sk-ask");
+  if (!box) return;
+  const t = skById("sk-ask-text");
+  if (t) t.textContent = text;
+  const y = skById("sk-ask-yes");
+  if (y) y.textContent = yes;
+  box.hidden = false;
+}
+
+function skAskDone(go) {
+  const fn = SK.ask;
+  SK.ask = null;
+  const box = skById("sk-ask");
+  if (box) box.hidden = true;
+  if (go && fn) return fn();
+  return false;
+}
+
+async function skLiveTick(on) {
+  SK.live = !!on;
+  if (!SK.live) {
+    skLiveSay("", "");
+    return false;
+  }
+  skLiveStale(SK.liveSent);
+  return skLiveSend();
+}
+
+async function skPutBack() {
+  SK.live = false;
+  SK.liveAgain = false;
+  const tick = skById("sk-live");
+  if (tick) tick.checked = false;
+  if (SK.liveRun) {
+    try {
+      await SK.liveRun;
+    } catch (e) {
+      SK.liveFlight = false;
+    }
+  }
+  try {
+    const res = await skJson("/api/skin/live", { op: "clear" });
+    SK.liveSent = {};
+    skLiveSay(String(res.text || ""), "ok");
+    return true;
+  } catch (e) {
+    skLiveSay(String(e.message || e), "bad");
+    return false;
+  }
+}
+
+async function skClick(ev) {
+  if (!SK.skin || !SK.beforeUrl) return false;
+  if (SK.parts.length >= SK_MAX_PARTS) {
+    skStatus("Eight parts is the most. Remove one to pick another.", "bad");
+    return false;
+  }
+  const el = ev.currentTarget || ev.target;
+  const r = el.getBoundingClientRect();
+  if (!r.width || !r.height) return false;
+  const x = skClamp((ev.clientX - r.left) / r.width, 0, 1);
+  const y = skClamp((ev.clientY - r.top) / r.height, 0, 1);
+  const skin = SK.skin;
+  let px = null;
+  try {
+    px = await skJson("/api/skin/pixel?skin=" + encodeURIComponent(skin) + "&x=" + x + "&y=" + y);
+  } catch (e) {
+    if (SK.skin !== skin) return false;
+    skStatus(String(e.message || e), "bad");
+    return false;
+  }
+  if (SK.skin !== skin || SK.parts.length >= SK_MAX_PARTS) return false;
+  SK.parts.push({
+    rgb: px.rgb,
+    to: px.rgb,
+    hue: Number(px.hue) || 0,
+    pick: px.pick === "grey" ? "grey" : "hue",
+    span: SK_REACH.start,
+    lo: 0,
+    hi: 1,
+    empty: false
+  });
+  skRenderParts();
+  skRelease();
+  return true;
+}
+
+function skCopyAll() {
+  if (!SK.skin || !SK.parts.length) {
+    skStatus("Pick a part first.", "bad");
+    return false;
+  }
+  for (const s of SK.skins) {
+    if (s.name !== SK.skin) SK.store[s.name] = SK.parts.map(p => Object.assign({}, p, { empty: false }));
+  }
+  skStatus("Every skin of this enemy has these parts now.", "ok");
+  skRelease();
+  return true;
+}
+
+async function skPick(name) {
+  SK.skin = name;
+  SK.parts = SK.store[name] || [];
+  SK.note = "";
+  skClearPics();
+  skRenderSkins();
+  skRenderParts();
+  skStatus("Loading " + name + "...", "");
+  let url = "";
+  try {
+    url = await skLoadPic(name);
+  } catch (e) {
+    if (SK.skin !== name) return false;
+    SK.note = String(e.message || e);
+    skStatus(SK.note, "bad");
+    return false;
+  }
+  if (SK.skin !== name) return false;
+  SK.beforeUrl = url;
+  SK.afterUrl = url;
+  skSetPic("sk-before", url);
+  skDrawAfter();
+  skRenderParts();
+  const s = SK.skins.find(k => k.name === name);
+  skStatus(name + (s ? ": " + s.w + " x " + s.h : ""), "ok");
+  if (SK.parts.length) skPaint(true);
+  return true;
+}
+
+function skSwitch(name) {
+  skStash();
+  return skPick(name);
+}
+
+function skShowName() {
+  const box = skById("sk-name");
+  if (box) box.value = SK.name;
+}
+
+async function skPickKind(kind) {
+  SK.kind = kind;
+  SK.skins = [];
+  SK.skin = "";
+  SK.parts = [];
+  SK.store = {};
+  SK.name = "";
+  SK.liveSent = {};
+  SK.note = "";
+  skHistReset();
+  skShowName();
+  skClearPics();
+  skRenderSkins();
+  skRenderParts();
+  if (!kind) return false;
+  let res = null;
+  try {
+    res = await skJson("/api/skins?kind=" + encodeURIComponent(kind));
+  } catch (e) {
+    if (SK.kind !== kind) return false;
+    SK.note = String(e.message || e);
+    skStatus(SK.note, "bad");
+    return false;
+  }
+  if (SK.kind !== kind) return false;
+  SK.skins = Array.isArray(res.skins) ? res.skins : [];
+  SK.note = SK.skins.length ? "" : "This enemy has no skin the page can show.";
+  skRenderSkins();
+  if (!SK.skins.length) {
+    skStatus(SK.note, "bad");
+    return true;
+  }
+  return skPick(SK.skins[0].name);
+}
+
+function skPickEnemyBox(kind) {
+  const sel = skById("sk-enemy");
+  if (sel) sel.value = kind;
+}
+
+function skRequestKind(kind) {
+  if (kind === SK.kind) return Promise.resolve(false);
+  if (skDirty()) {
+    skAsk("These parts are not saved. Changing the enemy drops them.", "Change enemy", () => {
+      skPickEnemyBox(kind);
+      return skPickKind(kind);
+    });
+    skPickEnemyBox(SK.kind);
+    return Promise.resolve(false);
+  }
+  return skPickKind(kind);
+}
+
+function skMatches() {
+  const q = String((skById("sk-filter") || { value: "" }).value || "").trim().toLowerCase();
+  return SK.kinds.filter(k => !q || String(k.kind).toLowerCase().includes(q) || String(k.name || "").toLowerCase().includes(q));
+}
+
+function skRenderKinds() {
+  const sel = skById("sk-enemy");
+  if (!sel) return [];
+  const rows = skMatches();
+  skClear(sel);
+  for (const k of rows) {
+    const o = document.createElement("option");
+    o.value = k.kind;
+    o.textContent = k.name && k.name !== k.kind ? k.name + " (" + k.kind + ")" : k.kind;
+    sel.appendChild(o);
+  }
+  if (!rows.length) {
+    skStatus("No enemy matches that filter.", "bad");
+    return rows;
+  }
+  sel.value = rows.some(k => k.kind === SK.kind) ? SK.kind : rows[0].kind;
+  return rows;
+}
+
+async function skLoadKinds() {
+  SK.loaded = true;
+  try {
+    const res = await skJson("/api/skins/enemies");
+    SK.kinds = Array.isArray(res.enemies) ? res.enemies.filter(k => k && k.kind) : [];
+  } catch (e) {
+    SK.note = "The enemy list could not be loaded: " + String(e.message || e);
+    skStatus(SK.note, "bad");
+    return false;
+  }
+  const rows = skRenderKinds();
+  if (!rows.length) return false;
+  const first = rows.some(k => k.kind === SK_DEFAULT_KIND) ? SK_DEFAULT_KIND : rows[0].kind;
+  const sel = skById("sk-enemy");
+  if (sel) sel.value = first;
+  return skPickKind(first);
+}
+
+function skSayRecipes(text, cls) {
+  const el = skById("sk-saved-msg");
+  if (!el) return;
+  el.textContent = text;
+  el.className = "rc-msg" + (cls ? " " + cls : "");
+}
+
+function skRenderSaved() {
+  const sel = skById("sk-saved");
+  if (sel) {
+    skClear(sel);
+    for (const r of SK.recipes) {
+      const o = document.createElement("option");
+      o.value = r.name;
+      o.textContent = r.name + " (" + r.enemy + ")";
+      sel.appendChild(o);
+    }
+    if (SK.name && SK.recipes.some(r => r.name === SK.name)) sel.value = SK.name;
+  }
+  for (const id of ["sk-load", "sk-save", "sk-save-as", "sk-remove", "sk-name", "sk-saved"]) {
+    const el = skById(id);
+    if (el) el.disabled = !SK.saving;
+  }
+}
+
+async function skLoadRecipes() {
+  try {
+    const res = await skJson("/api/skin/recipes");
+    SK.saving = true;
+    SK.recipes = Array.isArray(res.recipes) ? res.recipes : [];
+    skSayRecipes("", "");
+  } catch (e) {
+    SK.saving = false;
+    SK.recipes = [];
+    skSayRecipes(e.status === 404 ? "Saving is off: DevTools was started without --longshot-mod." : String(e.message || e), "bad");
+  }
+  skRenderSaved();
+  return SK.saving;
+}
+
+function skSelected() {
+  const sel = skById("sk-saved");
+  return sel ? String(sel.value || "") : "";
+}
+
+async function skSave(asNew, replace) {
+  if (!SK.saving) {
+    skSayRecipes("Saving is off: DevTools was started without --longshot-mod.", "bad");
+    return false;
+  }
+  if (!skUsed().length) {
+    skStatus("Pick a part first.", "bad");
+    return false;
+  }
+  const box = skById("sk-name");
+  const typed = box ? String(box.value || "").trim() : "";
+  const name = asNew ? typed : SK.name || typed;
+  if (!name) {
+    skSayRecipes("Type a name first.", "bad");
+    return false;
+  }
+  const again = !!replace || (!asNew && name === SK.name);
+  const recipe = skRecipeObj(true);
+  recipe.name = name;
+  const key = skSnap();
+  try {
+    const res = await skJson("/api/skin/recipes", { op: "save", recipe, replace: again });
+    SK.recipes = Array.isArray(res.recipes) ? res.recipes : [];
+    SK.name = name;
+    SK.savedKey = key;
+    skShowName();
+    skRenderSaved();
+    skSayRecipes("Saved " + name + ".", "ok");
+    return true;
+  } catch (e) {
+    const msg = String(e.message || e);
+    if (e.status === 409 && !again && msg.includes("is already saved")) {
+      skAsk("A recolour named " + name + " is saved already. Replace it?", "Replace", () => skSave(asNew, true));
+      return false;
+    }
+    skSayRecipes(msg, "bad");
+    return false;
+  }
+}
+
+async function skLoadRecipe(r) {
+  const enemy = String(r.enemy || "");
+  if (enemy !== SK.kind || !SK.skins.length) {
+    if (!SK.kinds.some(k => k.kind === enemy)) {
+      skSayRecipes("This game has no enemy named " + enemy + ".", "bad");
+      return false;
+    }
+    const f = skById("sk-filter");
+    if (f) f.value = "";
+    skRenderKinds();
+    skPickEnemyBox(enemy);
+    await skPickKind(enemy);
+    if (SK.kind !== enemy) return false;
+  }
+  const have = new Set(SK.skins.map(s => s.name));
+  const doc = r.skins && typeof r.skins === "object" ? r.skins : {};
+  const store = {};
+  const dropped = [];
+  let over = 0;
+  for (const k of Object.keys(doc)) {
+    if (!have.has(k)) {
+      dropped.push(k);
+      continue;
+    }
+    const list = Array.isArray(doc[k]) ? doc[k] : [];
+    over += Math.max(0, list.length - SK_MAX_PARTS);
+    store[k] = list.slice(0, SK_MAX_PARTS).map(skFromBody);
+  }
+  const target = SK.skins.map(s => s.name).find(n => store[n] && store[n].length) || SK.skin;
+  SK.store = store;
+  SK.skin = target;
+  SK.parts = store[target] || [];
+  SK.name = String(r.name || "");
+  skShowName();
+  skRecord();
+  SK.savedKey = skSnap();
+  await skPick(target);
+  skRenderParts();
+  skLiveSend();
+  skSayRecipes("", "");
+  let msg = "Loaded " + SK.name + ".";
+  if (dropped.length) msg += " This game has no skin " + dropped.join(", ") + ", so those parts were left out.";
+  if (over) msg += " " + over + (over === 1 ? " part" : " parts") + " over " + SK_MAX_PARTS + " " + (over === 1 ? "was" : "were") + " left out; saving again drops " + (over === 1 ? "it" : "them") + ".";
+  skStatus(msg, dropped.length || over ? "bad" : "ok");
+  return true;
+}
+
+function skLoadClick() {
+  const name = skSelected();
+  const r = SK.recipes.find(x => x.name === name);
+  if (!r) {
+    skSayRecipes("Pick a saved recolour first.", "bad");
+    return false;
+  }
+  if (skDirty()) {
+    skAsk("These parts are not saved. Loading " + name + " replaces them.", "Load", () => skLoadRecipe(r));
+    return false;
+  }
+  return skLoadRecipe(r);
+}
+
+async function skRemoveRecipe(name) {
+  try {
+    const res = await skJson("/api/skin/recipes", { op: "remove", name });
+    SK.recipes = Array.isArray(res.recipes) ? res.recipes : [];
+    if (SK.name === name) {
+      SK.name = "";
+      SK.savedKey = "";
+      skShowName();
+    }
+    skRenderSaved();
+    skSayRecipes("Removed " + name + ".", "ok");
+    return true;
+  } catch (e) {
+    skSayRecipes(String(e.message || e), "bad");
+    return false;
+  }
+}
+
+function skRemoveClick() {
+  const name = skSelected();
+  if (!name) {
+    skSayRecipes("Pick a saved recolour first.", "bad");
+    return false;
+  }
+  skAsk("Remove the saved recolour " + name + "? This cannot be undone.", "Remove", () => skRemoveRecipe(name));
+  return true;
+}
+
+async function skCopy(text, what) {
+  if (!SK.skin || !skUsed().length) {
+    skStatus("Pick a part first.", "bad");
+    return false;
+  }
+  const box = skById("sk-copybox");
+  if (box) box.hidden = true;
+  let done = false;
+  try {
+    await navigator.clipboard.writeText(text);
+    done = true;
+  } catch {
+    done = skExecCopy(text);
+  }
+  if (done) {
+    skStatus("Copied the " + what + ".", "ok");
+    return true;
+  }
+  if (box) {
+    box.value = text;
+    box.hidden = false;
+    box.focus();
+    box.select();
+  }
+  skStatus("This page may not use the clipboard. The text is selected in the box below: press Ctrl+C to copy it.", "bad");
+  return false;
+}
+
+function skExecCopy(text) {
+  if (typeof document === "undefined" || !document.body || !document.execCommand) return false;
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.setAttribute("readonly", "");
+  ta.style.position = "fixed";
+  ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try {
+    ok = !!document.execCommand("copy");
+  } catch {
+    ok = false;
+  }
+  document.body.removeChild(ta);
+  return ok;
+}
+
+function skFirstShown(fn) {
+  const card = skById("sk-card");
+  if (!card || typeof IntersectionObserver === "undefined") {
+    fn();
+    return;
+  }
+  const ob = new IntersectionObserver(es => {
+    if (!es.some(e => e.isIntersecting)) return;
+    ob.disconnect();
+    fn();
+  });
+  ob.observe(card);
+}
+
+function skInit() {
+  skById("sk-before")?.addEventListener("click", skClick);
+  skById("sk-original")?.addEventListener("change", e => {
+    SK.original = !!e.target.checked;
+    skDrawAfter();
+  });
+  skById("sk-clear")?.addEventListener("click", () => {
+    SK.parts = [];
+    skRenderParts();
+    SK.afterUrl = SK.beforeUrl;
+    skDrawAfter();
+    skRelease();
+  });
+  skById("sk-undo")?.addEventListener("click", skUndo);
+  skById("sk-redo")?.addEventListener("click", skRedo);
+  skById("sk-all")?.addEventListener("click", skCopyAll);
+  skById("sk-live")?.addEventListener("change", e => skLiveTick(e.target.checked));
+  skById("sk-putback")?.addEventListener("click", skPutBack);
+  skById("sk-copy")?.addEventListener("click", () => skCopy(skRecipe(), "recipe"));
+  skById("sk-copy-rust")?.addEventListener("click", () => skCopy(skRust(), "Rust lines"));
+  skById("sk-filter")?.addEventListener("input", () => {
+    const rows = skRenderKinds();
+    if (rows.length && !rows.some(k => k.kind === SK.kind)) skRequestKind(rows[0].kind);
+  });
+  skById("sk-enemy")?.addEventListener("change", e => skRequestKind(e.target.value));
+  skById("sk-skin")?.addEventListener("change", e => skSwitch(e.target.value));
+  skById("sk-load")?.addEventListener("click", skLoadClick);
+  skById("sk-save")?.addEventListener("click", () => skSave(false, false));
+  skById("sk-save-as")?.addEventListener("click", () => skSave(true, false));
+  skById("sk-remove")?.addEventListener("click", skRemoveClick);
+  skById("sk-ask-yes")?.addEventListener("click", () => skAskDone(true));
+  skById("sk-ask-no")?.addEventListener("click", () => {
+    skAskDone(false);
+    const f = skById("sk-filter");
+    if (f) f.value = "";
+    skRenderKinds();
+  });
+  if (typeof document !== "undefined") document.addEventListener("keydown", skKeyDown);
+  skRenderSaved();
+  skFirstShown(() => {
+    skLoadKinds();
+    skLoadRecipes();
+  });
+}
+
+if (typeof document !== "undefined" && typeof window !== "undefined") {
+  window.SkinCard = { init: skInit };
+  skInit();
+}

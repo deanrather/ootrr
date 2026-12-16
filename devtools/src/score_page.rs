@@ -53,6 +53,10 @@ impl ScorePage {
         ScorePage { api, look: Look::new(port), main }
     }
 
+    fn own_file(&self, path: &str, built_in: &str) -> String {
+        self.api.page_file(path).map_or_else(|| built_in.to_string(), |b| String::from_utf8_lossy(&b).into_owned())
+    }
+
     fn files(&self) -> Hr<Files> {
         Files::find(self.api.scores_dir().as_deref())
     }
@@ -69,8 +73,8 @@ impl ScorePage {
     fn own(&self, r: &Req) -> Hr<Answer> {
         self.look.check(r)?;
         Ok(match (r.method.as_str(), r.path.as_str()) {
-            ("GET", "/score_overlay.css") => Answer::bytes("text/css; charset=utf-8", STYLE.as_bytes().to_vec()),
-            ("GET", "/score_overlay.js") => Answer::bytes("text/javascript; charset=utf-8", SCRIPT.replace("{{TOKEN}}", self.look.token()).into_bytes()),
+            ("GET", "/score_overlay.css") => Answer::bytes("text/css; charset=utf-8", self.own_file(&r.path, STYLE).into_bytes()),
+            ("GET", "/score_overlay.js") => Answer::bytes("text/javascript; charset=utf-8", self.own_file(&r.path, SCRIPT).replace("{{TOKEN}}", self.look.token()).into_bytes()),
             ("GET", "/api/score") => Answer::json(&self.files()?.load()?),
             ("POST", "/api/score") => Answer::json(&self.files()?.save(&body::json(r)?)?),
             ("POST", "/api/score/done") => Answer::json(&self.files()?.mark(&body::json(r)?)?),
@@ -155,6 +159,20 @@ mod tests {
         }
         let js: String = String::from_utf8(p.answer(&rq(&p, "GET", "/score_overlay.js", "")).body).unwrap();
         assert!(js.contains(p.look.token()) && !js.contains("{{TOKEN}}"));
+    }
+
+    #[test]
+    fn feat_the_score_editor_s_files_are_read_from_the_page_folder_at_each_request() {
+        let d: Dir = Dir::new("folder");
+        let api: Api = Api::new(false, false).with_data_dir(Some(d.0.clone())).with_page_dir(Some(d.0.clone()));
+        let p: ScorePage = ScorePage::new(Arc::new(api), PORT, PORT - 10);
+        let get = |f: &str| String::from_utf8(p.answer(&rq(&p, "GET", f, "")).body).unwrap();
+        assert_eq!(get("/score_overlay.css"), STYLE);
+        for t in ["one", "two"] {
+            std::fs::write(d.0.join("score_overlay.css"), t).unwrap();
+            std::fs::write(d.0.join("score_overlay.js"), format!("{t} {{{{TOKEN}}}}")).unwrap();
+            assert_eq!((get("/score_overlay.css"), get("/score_overlay.js")), (t.to_string(), format!("{t} {}", p.look.token())));
+        }
     }
 
     #[test]
