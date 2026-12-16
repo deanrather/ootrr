@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap as BM, BTreeSet as BS, VecDeque as VD};
+use std::collections::{BTreeMap as BM, BTreeSet as BS, HashMap as HM, VecDeque as VD};
 use std::io::{BufRead, BufReader, ErrorKind, Read, Write as W};
 use std::net::{SocketAddr, TcpStream};
 use std::path::Path as P;
@@ -9,7 +9,7 @@ use std::time::{Duration as Dur, Instant as Inst, SystemTime, UNIX_EPOCH};
 
 use ootrr_core::json::{self, Json};
 
-use crate::graph_live::{Group, Listed, Live, Reader, Step};
+use crate::graph_live::{Group, Groups, Listed, Live, Reader, Step, active};
 
 pub const MAX_WANT: usize = 64;
 const KEPT: usize = 4000;
@@ -95,9 +95,17 @@ struct Book {
     map: Option<String>,
     graph: Option<Asked>,
     graph_run: u64,
+    active_at: Option<Inst>,
+    seen: Option<Seen>,
 }
 
-type Wanted = (Vec<String>, Option<(String, Vec<String>)>);
+struct Seen {
+    map: String,
+    list: Listed,
+    at: Inst,
+}
+
+type Wanted = (Vec<String>, Option<(String, Vec<String>)>, bool);
 
 #[derive(Clone)]
 pub struct Watcher {
@@ -123,13 +131,16 @@ pub fn want_of(text: &str) -> Vec<String> {
 
 impl Default for Watcher {
     fn default() -> Watcher {
-        Watcher { book: Arc::new(Mutex::new(Book { run: 0, pid: None, state: State::Off, why: String::new(), ended: None, closed: None, asked: None, seq: 0, missed: 0, log: VD::new(), values: BM::new(), base: BM::new(), want: Vec::new(), map: None, graph: None, graph_run: 0 })) }
+        Watcher { book: Arc::new(Mutex::new(Book { run: 0, pid: None, state: State::Off, why: String::new(), ended: None, closed: None, asked: None, seq: 0, missed: 0, log: VD::new(), values: BM::new(), base: BM::new(), want: Vec::new(), map: None, graph: None, graph_run: 0, active_at: None, seen: None })) }
     }
 }
 
 impl Book {
     fn take(&mut self, game: &Json, t: i64, side: bool) {
         if let Some(m) = game.get("map").and_then(Json::as_str) {
+            if self.map.as_deref() != Some(m) {
+                self.seen = None;
+            }
             self.map = Some(m.to_string());
         }
         if let Some(all) = game.get("flags").and_then(Json::as_obj) {
@@ -220,6 +231,33 @@ impl Book {
         j
     }
 
+    fn active_told(&self, on: Option<(&str, &Groups)>) -> Json {
+        let (state, why): (&str, &str) = self.word();
+        let seen: Option<&Seen> = self.seen.as_ref().filter(|s| self.map.as_deref() == Some(s.map.as_str()));
+        let groups: Vec<Json> = match (seen, on) {
+            (Some(s), Some((m, g))) if m == s.map => active(g, &s.list, &self.last_changes()),
+            _ => Vec::new(),
+        };
+        Json::obj()
+            .with("state", state.into())
+            .with("why", why.into())
+            .with("pid", self.pid.map(|p| Json::Int(i64::from(p))).unwrap_or(Json::Null))
+            .with("map", self.map.as_deref().map(Json::from).unwrap_or(Json::Null))
+            .with("listed", seen.is_some().into())
+            .with("capped", seen.is_some_and(|s| s.list.capped).into())
+            .with("groups", Json::Arr(groups))
+    }
+
+    fn last_changes(&self) -> HM<u32, i64> {
+        let mut out: HM<u32, i64> = HM::new();
+        for c in &self.log {
+            if let Some(h) = c.hex.strip_prefix("0x").and_then(|h| u32::from_str_radix(h, 16).ok()) {
+                out.insert(h, c.t);
+            }
+        }
+        out
+    }
+
     fn graph_flags(&mut self, game: &Json, t: i64) {
         let Some(a) = self.graph.as_mut() else {
             return;
@@ -249,6 +287,7 @@ impl Book {
         self.values.clear();
         self.base.clear();
         self.map = None;
+        self.seen = None;
         if let Some(a) = self.graph.as_mut() {
             a.live = Live::default();
         }
@@ -296,6 +335,21 @@ impl Watcher {
         })
     }
 
+    pub fn ask_active(&self, tools: &P, pid: u32, pipe: &str, on: Option<(&str, &Groups)>) -> Json {
+        self.go(tools, pid, pipe, |b| {
+            b.active_at = Some(Inst::now());
+            b.active_told(on)
+        })
+    }
+
+    pub fn active_idle(&self, why: &str) -> Json {
+        self.off(why, |b| b.active_told(None))
+    }
+
+    pub fn game_map(&self) -> Option<String> {
+        lock(&self.book).map.clone()
+    }
+
     pub fn graph_is(&self, id: &str) -> bool {
         lock(&self.book).graph.as_ref().is_some_and(|a| a.id == id)
     }
@@ -340,7 +394,8 @@ impl Watcher {
         let b: MutexGuard<Book> = lock(&self.book);
         let flags: bool = b.asked.is_some_and(|t| t.elapsed() < IDLE);
         let graph: Option<(String, Vec<String>)> = b.graph.as_ref().filter(|a| a.at.elapsed() < GRAPH_IDLE).map(|a| (a.id.clone(), a.group.hexes()));
-        (b.run == run && (flags || graph.is_some())).then(|| (if flags { b.want.clone() } else { Vec::new() }, graph))
+        let listing: bool = b.active_at.is_some_and(|t| t.elapsed() < GRAPH_IDLE);
+        (b.run == run && (flags || graph.is_some() || listing)).then(|| (if flags { b.want.clone() } else { Vec::new() }, graph, listing))
     }
 
     fn on_graph(&self, run: u64, id: &str, f: impl FnOnce(&mut Asked)) {
@@ -350,6 +405,32 @@ impl Watcher {
                 f(a);
             }
         }
+    }
+
+    fn give(b: &mut Book, rd: &mut Reader, l: &Listed, at: Inst) {
+        match b.graph.as_mut().filter(|a| a.id == rd.id) {
+            Some(a) => {
+                let present: BS<String> = rd.listed(&a.group, l, at);
+                a.live.keep(&a.group, &present);
+            }
+            None => {
+                rd.listed(&Group::default(), l, at);
+            }
+        }
+    }
+
+    fn reader(&self, run: u64, id: &str) -> Reader {
+        let mut rd: Reader = Reader::new(id);
+        let mut g: MutexGuard<Book> = lock(&self.book);
+        let b: &mut Book = &mut g;
+        if let Some(s) = b.seen.take() {
+            if b.run == run && b.map.as_deref() == Some(s.map.as_str()) {
+                rd.on_map(&s.map);
+                Watcher::give(b, &mut rd, &s.list, s.at);
+            }
+            b.seen = Some(s);
+        }
+        rd
     }
 
     fn read_step(&self, run: u64, s: &mut Session, rd: &mut Reader) -> Result<(), String> {
@@ -366,10 +447,15 @@ impl Watcher {
                     }
                     Err(e) => return Err(e),
                 };
-                self.on_graph(run, &id, |a| {
-                    let present: BS<String> = rd.listed(&a.group, &Listed::of(&got), Inst::now());
-                    a.live.keep(&a.group, &present);
-                });
+                let l: Listed = Listed::of(&got);
+                let mut g: MutexGuard<Book> = lock(&self.book);
+                let b: &mut Book = &mut g;
+                if b.run == run {
+                    Watcher::give(b, rd, &l, Inst::now());
+                    if let Some(m) = map.filter(|m| b.map.as_ref() == Some(m)) {
+                        b.seen = Some(Seen { map: m, list: l, at: Inst::now() });
+                    }
+                }
             }
             Step::Read(key, place) => match bb(s, &key) {
                 Ok(r) => {
@@ -420,7 +506,7 @@ impl Watcher {
         let (mut side, mut shown): (Option<String>, Vec<String>) = (None, Vec::new());
         let (mut gw, mut rd): (Option<String>, Option<Reader>) = (None, None);
         lock(&self.book).followed(run);
-        while let Some((want, graph)) = self.wanted(run) {
+        while let Some((want, graph, listing)) = self.wanted(run) {
             if want != shown {
                 if let Some(id) = side.take() {
                     s.tool("unwatch", Json::obj().with("watch", id.as_str().into()))?;
@@ -430,16 +516,18 @@ impl Watcher {
                 }
                 shown = want;
             }
-            if rd.as_ref().map(|r| r.id.as_str()) != graph.as_ref().map(|g| g.0.as_str()) {
+            let reading: bool = graph.is_some();
+            let id: Option<String> = graph.as_ref().map(|g| g.0.clone()).or_else(|| listing.then(String::new));
+            if rd.as_ref().map(|r| &r.id) != id.as_ref() {
                 if let Some(id) = gw.take() {
                     s.tool("unwatch", Json::obj().with("watch", id.as_str().into()))?;
                 }
-                rd = graph.as_ref().map(|g| Reader::new(&g.0));
+                rd = id.map(|i| self.reader(run, &i));
                 if let Some((_, hexes)) = graph.filter(|g| !g.1.is_empty()) {
                     gw = Some(s.watch(flags_of(&hexes))?);
                 }
             }
-            events.wait(if rd.is_some() { BEAT } else { SLICE })?;
+            events.wait(if reading { BEAT } else { SLICE })?;
             for _ in 0..DRAIN {
                 let Some(m) = events.next()? else {
                     break;
@@ -954,13 +1042,114 @@ mod tests {
         let run: u64 = lock(&w.book).start(1).unwrap_or(0);
         assert!(w.wanted(run).is_none());
         w.set_graph("GoronCity|None|g", goron(), Vec::new());
-        assert_eq!(w.wanted(run), Some((Vec::new(), Some(("GoronCity|None|g".to_string(), vec!["0xd94b20d8".to_string()])))));
+        assert_eq!(w.wanted(run), Some((Vec::new(), Some(("GoronCity|None|g".to_string(), vec!["0xd94b20d8".to_string()])), false)));
         if let Some(a) = lock(&w.book).graph.as_mut() {
             a.at = Inst::now().checked_sub(GRAPH_IDLE).unwrap_or(a.at);
         }
         assert!(w.wanted(run).is_none());
         lock(&w.book).asked = Some(Inst::now());
-        assert_eq!(w.wanted(run), Some((Vec::new(), None)));
+        assert_eq!(w.wanted(run), Some((Vec::new(), None, false)));
+    }
+
+    #[test]
+    fn feat_the_active_line_keeps_the_session_up_with_no_flags_page_and_no_group_asked() {
+        let w: Watcher = Watcher::default();
+        let run: u64 = lock(&w.book).start(1).unwrap_or(0);
+        lock(&w.book).active_at = Some(Inst::now());
+        assert_eq!(w.wanted(run), Some((Vec::new(), None, true)));
+        lock(&w.book).active_at = Inst::now().checked_sub(GRAPH_IDLE);
+        assert!(w.wanted(run).is_none());
+    }
+
+    fn groups() -> Groups {
+        vec![("GoronCity_Child_Static#1".to_string(), goron()), ("GoronCity_Child_Static#2".to_string(), Group::of(&game(r#"{"nodes":[{"id":"1","params":{},"ins":[],"outs":[],"actor":{"dec_hash":"77"}}],"wires":[]}"#)))]
+    }
+
+    fn active_of(w: &Watcher) -> Json {
+        let g: Groups = groups();
+        lock(&w.book).active_told(Some(("GoronCity_Child", &g)))
+    }
+
+    fn listed_goron(w: &Watcher, map: &str) {
+        let l: Listed = Listed::of(&game(r#"{"actors":[{"key":"310.1","placement":"8605079872767834211","distance":4.5}]}"#));
+        lock(&w.book).seen = Some(Seen { map: map.to_string(), list: l, at: Inst::now() });
+    }
+
+    #[test]
+    fn feat_the_active_groups_are_those_with_a_listed_actor_and_a_map_change_empties_them() {
+        let w: Watcher = Watcher::default();
+        lock(&w.book).take(&game(r#"{"map":"GoronCity_Child"}"#), 0, false);
+        assert_eq!((active_of(&w).get("listed"), active_of(&w).get("groups")), (Some(&Json::Bool(false)), Some(&Json::Arr(Vec::new()))));
+        listed_goron(&w, "GoronCity_Child");
+        let j: Json = active_of(&w);
+        assert_eq!(j.get("listed"), Some(&Json::Bool(true)));
+        assert_eq!(j.get("groups"), Some(&game(r#"[{"key":"GoronCity_Child_Static#1","actor":"","loaded":1,"of":1,"distance":4.5,"changed":null}]"#)));
+        lock(&w.book).take(&game(r#"{"map":"Kakariko_Child"}"#), 0, false);
+        let j: Json = active_of(&w);
+        assert_eq!((j.get("map"), j.get("listed"), j.get("groups")), (Some(&game(r#""Kakariko_Child""#)), Some(&Json::Bool(false)), Some(&Json::Arr(Vec::new()))));
+    }
+
+    #[test]
+    fn feat_an_active_group_s_changed_is_the_time_of_the_last_change_of_its_flag() {
+        let w: Watcher = Watcher::default();
+        lock(&w.book).take(&game(r#"{"map":"GoronCity_Child","changed":{"0xD94B20D8":1}}"#), 40, false);
+        lock(&w.book).take(&game(r#"{"changed":{"0xd94b20d8":0,"0x00000001":1}}"#), 50, false);
+        listed_goron(&w, "GoronCity_Child");
+        assert_eq!(got(&active_of(&w), &["groups"]).and_then(Json::as_arr).and_then(|g| g.first()).and_then(|g| g.get("changed")), Some(&Json::Int(50)));
+    }
+
+    #[test]
+    fn feat_a_group_opened_on_the_listed_map_reads_from_the_last_list_without_listing_again() {
+        let w: Watcher = Watcher::default();
+        let run: u64 = lock(&w.book).start(1).unwrap_or(0);
+        lock(&w.book).map = Some("GoronCity_Child".to_string());
+        listed_goron(&w, "GoronCity_Child");
+        w.set_graph("GoronCity|None|g", goron(), Vec::new());
+        let mut rd: Reader = w.reader(run, "GoronCity|None|g");
+        assert_eq!(rd.next(Some("GoronCity_Child"), Inst::now()), Step::Read("310.1".to_string(), "8605079872767834211".to_string()));
+        lock(&w.book).map = Some("Kakariko_Child".to_string());
+        let mut other: Reader = w.reader(run, "GoronCity|None|g");
+        assert_eq!(other.next(Some("Kakariko_Child"), Inst::now()), Step::List);
+    }
+
+    #[test]
+    fn feat_the_session_lists_actors_for_the_active_line_with_no_group_asked() {
+        let calls: Arc<Mutex<Vec<String>>> = Arc::default();
+        let at: SocketAddr = fake(calls.clone(), usize::MAX);
+        let w: Watcher = Watcher::default();
+        let run: u64 = lock(&w.book).start(1).unwrap_or(0);
+        lock(&w.book).map = Some("GoronCity_Child".to_string());
+        lock(&w.book).active_at = Some(Inst::now());
+        let me: Watcher = w.clone();
+        let t: thread::JoinHandle<Result<(), String>> = thread::spawn(move || me.session(run, at));
+        assert!(until(|| active_of(&w).get("listed") == Some(&Json::Bool(true))));
+        assert_eq!(got(&active_of(&w), &["groups"]).and_then(Json::as_arr).map(<[Json]>::len), Some(1));
+        lock(&w.book).active_at = None;
+        assert_eq!(t.join().ok(), Some(Ok(())));
+        assert_eq!(*lock(&calls), ["watch", "actor"]);
+    }
+
+    #[test]
+    fn feat_one_actor_list_serves_the_active_line_and_a_group_opened_after_it() {
+        let calls: Arc<Mutex<Vec<String>>> = Arc::default();
+        let at: SocketAddr = fake(calls.clone(), usize::MAX);
+        let w: Watcher = Watcher::default();
+        let run: u64 = lock(&w.book).start(1).unwrap_or(0);
+        lock(&w.book).map = Some("GoronCity_Child".to_string());
+        lock(&w.book).active_at = Some(Inst::now());
+        let me: Watcher = w.clone();
+        let t: thread::JoinHandle<Result<(), String>> = thread::spawn(move || me.session(run, at));
+        assert!(until(|| active_of(&w).get("listed") == Some(&Json::Bool(true))));
+        w.set_graph("GoronCity|None|g", goron(), vec!["GoronCity_Child".to_string()]);
+        assert!(until(|| got(&told(&w), &["nodes", "1", "pins"]).is_some()));
+        assert_eq!(count(&calls, "actor"), 1);
+        let mut b: MutexGuard<Book> = lock(&w.book);
+        b.active_at = None;
+        if let Some(a) = b.graph.as_mut() {
+            a.at = Inst::now().checked_sub(GRAPH_IDLE).unwrap_or(a.at);
+        }
+        drop(b);
+        assert_eq!(t.join().ok(), Some(Ok(())));
     }
 
     #[test]

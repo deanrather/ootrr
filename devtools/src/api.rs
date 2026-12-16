@@ -14,7 +14,7 @@ use crate::attach;
 use crate::ear::{Ear, Facts};
 use crate::files::Files;
 use crate::flag_watch::{self, Watcher};
-use crate::graph_live::Group;
+use crate::graph_live::{Group, Groups};
 use crate::fills::Fills;
 use crate::gs;
 use crate::gs_map::{self, Index as GsIndex, RegionCatalog};
@@ -55,6 +55,7 @@ struct Shown {
     lib: Library,
     flags: Option<crate::flags::FlagIndex>,
     skins: crate::skins::Cache,
+    groups: Option<(String, Option<usize>, Arc<Groups>)>,
 }
 
 #[derive(Default, Clone)]
@@ -157,6 +158,7 @@ fn is_longshot_get(path: &str) -> bool {
             | "/api/skin/recipes"
             | "/api/flags/live"
             | "/api/graph/live"
+            | "/api/graph/active"
     )
 }
 
@@ -836,6 +838,39 @@ impl Api {
         Ok(self.flag_watch.ask_graph(tools, pid, &pipe, since))
     }
 
+    fn first_mod(&self, r: &Req) -> Hr<Option<usize>> {
+        match r.param("mod") {
+            Some("none") | Some("") => Ok(None),
+            Some(t) => Ok(Some(t.parse().map_err(|_| Fail::bad("mod is not a number"))?)),
+            None => self.with(|s| Ok(if s.lib.mods.is_empty() { None } else { Some(0) })),
+        }
+    }
+
+    fn graph_active(&self, mi: Option<usize>) -> Hr<Json> {
+        let (tools, pid, pipe): (&P, u32, String) = match self.game_pipe()? {
+            Err(why) => return Ok(self.flag_watch.active_idle(&why)),
+            Ok(t) => t,
+        };
+        let map: Option<String> = self.flag_watch.game_map();
+        let groups: Option<Arc<Groups>> = match map.as_deref() {
+            None => None,
+            Some(m) => Some(self.with(|s| {
+                if let Some((k, i, g)) = &s.groups
+                    && k == m
+                    && *i == mi
+                {
+                    return Ok(g.clone());
+                }
+                let base: String = ground_map(&s.lib.defs, m).unwrap_or_default();
+                let g: Arc<Groups> = Arc::new(crate::graph::groups_on(&mut s.lib, &base, mi)?);
+                s.groups = Some((m.to_string(), mi, g.clone()));
+                Ok(g)
+            })?),
+        };
+        let on: Option<(&str, &Groups)> = map.as_deref().zip(groups.as_deref());
+        Ok(self.flag_watch.ask_active(tools, pid, &pipe, on))
+    }
+
     fn live_games(&self) -> Hr<Json> {
         if !(self.desktop && self.look) {
             return Ok(Json::obj().with("live", false.into()).with("games", Json::Arr(Vec::new())));
@@ -1046,7 +1081,7 @@ impl Api {
         let lib: Library = Library::open(Files::open(game, update)?, found)?;
         let name: String = game.file_name().and_then(|n| n.to_str()).unwrap_or("game").to_string();
         let n: usize = lib.defs.len();
-        *slot = Some(Shown { name, game: update.is_none().then(|| game.to_path_buf()), lib, flags: None, skins: Default::default() });
+        *slot = Some(Shown { name, game: update.is_none().then(|| game.to_path_buf()), lib, flags: None, skins: Default::default(), groups: None });
         *lock(&self.gs_index) = None;
         *lock(&self.paths) = OpenPaths {
             game: game.to_string_lossy().into_owned(),
@@ -1156,11 +1191,7 @@ impl Api {
             "/api/graph/gates" | "/data/logic-graphs/gates.json" => Answer::json(&Json::obj().with("gates", Json::obj()).with("maps", Json::obj())),
             "/api/graph/map" => {
                 let name: &str = p("name")?;
-                let mi: Option<usize> = match r.param("mod") {
-                    Some("none") | Some("") => None,
-                    Some(t) => Some(t.parse().map_err(|_| Fail::bad("mod is not a number"))?),
-                    None => self.with(|s| Ok(if s.lib.mods.is_empty() { None } else { Some(0) }))?,
-                };
+                let mi: Option<usize> = self.first_mod(r)?;
                 Answer::json(&self.with(|s| crate::graph::map_graphs(&mut s.lib, name, mi))?)
             }
             "/api/graph/ai" => {
@@ -1187,20 +1218,12 @@ impl Api {
             }
             "/api/graph/ainb" => {
                 let rel: &str = p("path")?;
-                let mi: Option<usize> = match r.param("mod") {
-                    Some("none") | Some("") => None,
-                    Some(t) => Some(t.parse().map_err(|_| Fail::bad("mod is not a number"))?),
-                    None => self.with(|s| Ok(if s.lib.mods.is_empty() { None } else { Some(0) }))?,
-                };
+                let mi: Option<usize> = self.first_mod(r)?;
                 Answer::json(&self.with(|s| crate::graph::standalone_ainb(&mut s.lib, rel, mi))?)
             }
             "/api/graph/eventflow" => {
                 let name: &str = p("name")?;
-                let mi: Option<usize> = match r.param("mod") {
-                    Some("none") | Some("") => None,
-                    Some(t) => Some(t.parse().map_err(|_| Fail::bad("mod is not a number"))?),
-                    None => self.with(|s| Ok(if s.lib.mods.is_empty() { None } else { Some(0) }))?,
-                };
+                let mi: Option<usize> = self.first_mod(r)?;
                 Answer::json(&self.with(|s| crate::eventflow::eventflow_graph(&mut s.lib, name, mi))?)
             }
             "/api/flags/summary" => Answer::json(&self.with(|s| {
@@ -1212,13 +1235,10 @@ impl Api {
             })?),
             "/api/flags/live" => Answer::json(&self.flags_live(r.param("flags").unwrap_or(""), r.param("since").and_then(|s| s.parse().ok()).unwrap_or(0))?),
             "/api/graph/live" => {
-                let mi: Option<usize> = match r.param("mod") {
-                    Some("none") | Some("") => None,
-                    Some(t) => Some(t.parse().map_err(|_| Fail::bad("mod is not a number"))?),
-                    None => self.with(|s| Ok(if s.lib.mods.is_empty() { None } else { Some(0) }))?,
-                };
+                let mi: Option<usize> = self.first_mod(r)?;
                 Answer::json(&self.graph_live(p("map")?, mi, p("key")?, r.param("since").and_then(|s| s.parse().ok()).unwrap_or(0))?)
             }
+            "/api/graph/active" => Answer::json(&self.graph_active(self.first_mod(r)?)?),
             "/api/flags/detail" => {
                 let q: &str = p("q")?;
                 let res: Option<Json> = self.with(|s| {
@@ -3364,6 +3384,7 @@ mod tests {
             },
             flags: None,
             skins: Default::default(),
+            groups: None,
         });
         let u1: Answer = api.answer(&no_game);
         assert_eq!(u1.status, 200);

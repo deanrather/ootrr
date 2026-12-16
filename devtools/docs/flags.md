@@ -18,6 +18,7 @@ Searchable whole-game index of `GameData` flags built lazily on first open from 
 
 | `GET /api/flags/live?since=<seq>&flags=<hex,...>` | Returns flag changes after `seq` in the running game, and the current value of up to 64 named hashes. Needs `--longshot-mod` |
 | `GET /api/graph/live?map=<name>&mod=<as /api/graph/map>&key=<group key>&since=<seq>` | Returns the live pin values of one logic group's actor nodes and the values of its flag nodes in the running game, and their changes after `seq`. Needs `--longshot-mod` |
+| `GET /api/graph/active?mod=<as /api/graph/map>` | Returns the logic groups of the running game's map that are in use: at least one of their actors is in the game's actor list. Needs `--longshot-mod` |
 
 ## Live Values
 
@@ -38,6 +39,15 @@ While the tab is open, **Changed while you play** lists each flag the running ga
 - **Changes:** `{seq, t, node, pin, old, new}`. A flag node's change has `pin` `value`. The first value of a pin and a new actor key for the same placement log no change.
 - **`run`:** changes whenever the asked group, its map, its `mod`, the game or its run changes. Values and changes from before are then gone and `seq` starts again from 0: the page asks again with `since=0` when `run` differs from the last answer.
 - **`on_map`:** true when the game's map is the group's own scene or a variant of it. A `GoronCity_Child` group is on the map in `GoronCity_Child`, whether `map` was asked as `GoronCity` or `GoronCity_Child`, and not in `GoronCity_Adult`.
+
+### Groups in use
+
+`/api/graph/active` uses the same game, server and state words. It answers `state`, `why`, `pid`, `map` (the game's map, or `null`), `listed` (false until the first actor list on this map), `capped` (the game cut the list at 1024 rows) and `groups`, each `{key, actor, loaded, of, distance, changed}`.
+
+- **In use** means that an actor of the group is loaded: one of its actor nodes has a placement that is in the game's `actor list`. It does not say that the group's logic ran.
+- **Which groups:** those of the game's map's own scene (`GoronCity_Child_V2` gives the `GoronCity_Child` groups), worked out once per game map and `mod` and kept.
+- **Each group:** `key` as `/api/graph/index` gives it. `actor` is the type of its nearest loaded actor, one that is not `EventProxyRequestActor` when another is loaded. `loaded` and `of` count placements. `distance` is the nearest of them in metres from Link (`null` when the game gave none). `changed` is the time (ms) of the last change of a flag one of its nodes names, or `null`. Nearest first, `null` last, then by key.
+- **Reading:** while this route is asked (at least once every 10 seconds) the session stays up, with or without a flags page or an open group, and lists the actors at once on a new map and then every 5 seconds. One list serves both this route and an open group: a group opened on the same map starts from the last list. A map change empties `groups` until the next list. A refused list keeps the last one.
 
 ### In the Graph tab
 

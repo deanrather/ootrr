@@ -341,6 +341,10 @@ impl Reader {
         Step::Read(k, p)
     }
 
+    pub(crate) fn on_map(&mut self, map: &str) {
+        self.map = Some(map.to_string());
+    }
+
     pub(crate) fn refused(&mut self, now: Inst) {
         (self.list, self.listed_at) = (false, Some(now));
     }
