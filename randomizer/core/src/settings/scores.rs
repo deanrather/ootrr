@@ -120,8 +120,9 @@ pub fn totals(vals: &Vals, plando: bool) -> (u16, u16) {
     totals_in(table(), vals, plando)
 }
 
+/// The totals the settings page showed: a random choice scores as random, not as what was drawn.
 pub fn of_seed(seed: &SeedFile) -> Res<(u16, u16)> {
-    Ok(totals(seed.settings()?.settings.values(), seed.hand_placed()))
+    Ok(totals(seed.asked_settings()?.settings.values(), seed.hand_placed()))
 }
 
 #[cfg(test)]

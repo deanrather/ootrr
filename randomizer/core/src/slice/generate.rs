@@ -545,6 +545,7 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     let watch: Watch = Watch::new(o.limit, o.live.clone());
     let gt: Option<crate::giver_test::Mode> = o.giver.as_ref().map(|a| crate::giver_test::Mode::new(d, s, a)).transpose()?;
     let s: &Settings = gt.as_ref().map(|m| &m.settings).unwrap_or(s);
+    let asked: &Settings = s;
     let aged: Settings = crate::start_age::settle(s, seed)?;
     let s: &Settings = &aged;
     let settled: Option<crate::ganon_trials::Settled> = crate::ganon_trials::settle(s, seed)?;
@@ -931,6 +932,7 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     }
     seed_file.giver_test = mark;
     seed_file.plando = !o.plando.is_empty();
+    seed_file.asked = (asked != s).then(|| asked.encode()).transpose()?;
     seed_file.enemies = enemies.iter().map(|e| e.to_string()).collect();
     if let Some(l) = gates.as_ref().filter(|_| !o.race) {
         rep.push_str(&crate::entr::text::report(l));
@@ -1194,6 +1196,23 @@ pub(crate) mod tests {
         // A held chest, released with the other remake chests now that they follow Chests.
         assert!(g.seed_file.placements.contains_key("Ice Cavern Iron Boots Chest"));
         assert!(!g.seed_file.placements.keys().any(|k| k.starts_with("Market Treasure Chest Game")));
+    }
+
+    #[test]
+    fn random_choices_score_as_the_settings_page_shows_them() {
+        use crate::settings::scores::{of_seed, totals};
+        let d: Data = synthetic();
+        let mut s: Settings = all_chests();
+        let plain: Generated = generate_data(&d, &s, "same", &GenOpts::default()).unwrap();
+        assert_eq!(plain.seed_file.asked, None);
+        s.set(crate::ganon_trials::RANDOM, Value::Bool(true)).unwrap();
+        s.set(crate::start_age::SETTING, Value::s("random")).unwrap();
+        for n in 0..4 {
+            let g: Generated = generate_data(&d, &s, &format!("drawn {n}"), &GenOpts::default()).unwrap();
+            let f: SeedFile = SeedFile::parse(&g.seed_file.to_text()).unwrap();
+            assert!(!crate::ganon_trials::unsettled(&f.settings().unwrap().settings));
+            assert_eq!(of_seed(&f).unwrap(), totals(s.values(), false));
+        }
     }
 
     #[test]

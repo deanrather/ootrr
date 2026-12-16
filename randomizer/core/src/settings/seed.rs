@@ -33,6 +33,8 @@ pub struct SeedFile {
     pub giver_test: Option<crate::giver_test::Mark>,
     pub enemies: Vec<String>,
     pub plando: bool,
+    /// The settings string the player picked, kept only when generating drew one of its random choices.
+    pub asked: Option<String>,
     /// Build-time only, never written: the locations crate::frost::prepare turned from Ice Traps
     /// into the items they look like. Logic that judges the seed (crate::slice::tier_order) reads
     /// them as junk, as the generator did.
@@ -102,6 +104,7 @@ impl SeedFile {
             giver_test: None,
             enemies: Vec::new(),
             plando: false,
+            asked: None,
             cold: Default::default(),
         };
         f.check_fields()?;
@@ -158,11 +161,19 @@ impl SeedFile {
         }
         Settings::decode(&self.settings_string)
             .map_err(|e| bad(&format!("the settings string is not usable: {e}")))?;
+        if let Some(a) = &self.asked {
+            Settings::decode(a).map_err(|e| bad(&format!("the asked settings string is not usable: {e}")))?;
+        }
         Ok(())
     }
 
     pub fn settings(&self) -> Res<Loaded> {
         Settings::decode(&self.settings_string)
+    }
+
+    /// The settings as the player picked them, random choices not drawn yet.
+    pub fn asked_settings(&self) -> Res<Loaded> {
+        Settings::decode(self.asked.as_deref().unwrap_or(&self.settings_string))
     }
 
     pub fn hand_placed(&self) -> bool {
@@ -198,6 +209,9 @@ impl SeedFile {
         }
         if self.plando {
             t.push_str("H\ttrue\n");
+        }
+        if let Some(a) = &self.asked {
+            t.push_str(&format!("A\t{a}\n"));
         }
         sha256_hex(t.as_bytes())
     }
@@ -244,6 +258,9 @@ impl SeedFile {
         }
         if self.plando {
             j = j.with("plando", Json::Bool(true));
+        }
+        if let Some(a) = &self.asked {
+            j = j.with("asked", a.as_str().into());
         }
         j.with("checksum", self.checksum().into())
     }
@@ -391,6 +408,7 @@ impl SeedFile {
             giver_test: SeedFile::giver_from(j)?,
             enemies: SeedFile::enemies_from(j)?,
             plando: SeedFile::plando_from(j)?,
+            asked: j.get("asked").map(|_| field(j, "asked").map(str::to_string)).transpose()?,
             cold: Default::default(),
         };
         f.check_fields()?;
@@ -504,6 +522,21 @@ mod tests {
         let e: String = SeedFile::parse(&edit(&t, "\"Fire Temple\"", "\"Water Temple\"")).unwrap_err().to_string();
         assert!(e.contains("checksum"), "{e}");
         assert!(SeedFile::parse(&edit(&t, "\"Fire Temple\"", "7")).is_err());
+    }
+
+    #[test]
+    fn asked_settings_are_written_only_when_a_choice_was_drawn_and_count_in_the_checksum() {
+        let mut f: SeedFile = SeedFile::new("s", &Settings::default(), "g", Map::new()).unwrap();
+        assert!(!f.to_text().contains("\"asked\""));
+        let plain: String = f.checksum();
+        let mut random: Settings = Settings::default();
+        random.set(crate::ganon_trials::RANDOM, crate::settings::Value::Bool(true)).unwrap();
+        f.asked = Some(random.encode().unwrap());
+        assert_ne!(f.checksum(), plain);
+        let back: SeedFile = SeedFile::parse(&f.to_text()).unwrap();
+        assert_eq!(back, f);
+        assert_eq!(back.asked_settings().unwrap().settings, random);
+        assert_eq!(back.settings().unwrap().settings, Settings::default());
     }
 
     #[test]
