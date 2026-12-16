@@ -2933,4 +2933,27 @@ pub(crate) mod tests {
             assert_eq!(a.seed_file.to_text(), b.seed_file.to_text(), "{name}");
         }
     }
+
+    // A player's Triforce Hunt seed (baz2gftfgb34, 100 of 100 pieces, every sanity shuffled) had all its
+    // pieces in the first 2 spheres, so its playthrough needed nothing else and the spoiler called every
+    // other item Junk.
+    const ALL_SPOTS_HUNT: &str = "OOTRR1-AMAQABABAADACAQJAEBQUAIDBQAQEDIZAELUOQZAKBXXIICGOJSWK43UMFXGI2LOM4QFA32IBYAQMDYBAYIACBYSAEBRQAIIEAAQCIICZAASEAWIAERQCAREAIATMJQBAETQCAJIAEBCSAIBFUAQCLQBAEZQCAJWAEATQAIBHEAQCOQBBJBQCAKGAEBEOAIBJAAQCSIBAJFACAKLAEAU2AIBJYAQETYBAJIAUCIAAEBAGBAFAYDQQUQBAFJQCAKVAEAVMAIDK4AQGXIBAFPACAK7AECGAAIBMEAQCYQBANSACALNAEAW6ALERAAQCAMJAEAQDCQBAEAY2AIBAGKACAIESUAQCANDAEAQDJABAEA2WAIBAG2QCALEZMAQCAOOAEAQDUQBAEA5IAIBAHKQCAIB3AAQCAO4AEAQDXIBAEA6OAIBAHUACAIB6EAQCFHSAEAQD4YBAEA7IAIBAGCAEAIBQ4BACFEJAIASRCQCAEKIWAQBAGGAEAJIRUBACPEOAIARJDYCAEFJAAQBAHOQIAIB3YCACAPCAQAQDYYEAEA6IBABAHWAIAIBXQCQCAOGAUBACEXOAUAQCSGF";
+
+    #[test]
+    fn a_triforce_hunt_with_every_spot_shuffled_labels_the_items_it_needs_as_key() {
+        let d: Data = Data::load().unwrap();
+        let s: Settings = Settings::decode(ALL_SPOTS_HUNT).unwrap().settings;
+        assert!(s.flag(crate::triforce::SETTING).unwrap());
+        for seed in ["baz2gftfgb34", "baz2gftfgb34-3", "baz2gftfgb34-15"] {
+            let g: Generated = generate_data(&d, &s, seed, &GenOpts::default()).unwrap();
+            let key: Vec<&String> = g
+                .seed_file
+                .placements
+                .iter()
+                .filter(|(l, i)| i.as_str() != crate::triforce::ITEM && crate::progression_places::item_kind(&g.places, l) == crate::progression_places::KEY)
+                .map(|(_, i)| i)
+                .collect();
+            assert!(key.len() >= 20, "{seed}: only {} items besides the pieces read Key: {key:?}", key.len());
+        }
+    }
 }
