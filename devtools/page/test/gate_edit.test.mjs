@@ -270,7 +270,7 @@ function createFakeDom() {
   };
 }
 
-function loadApp(mockFetch, extra) {
+function loadApp(mockFetch, extra, more) {
   const dom = createFakeDom();
   const frameObj = { w: 800, h: 600, e: [0, 50, 0], f: [0, -1, 0], r: [1, 0, 0], u: [0, 0, 1], ax: 5, k: 5 };
   const add = (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
@@ -335,12 +335,12 @@ function loadApp(mockFetch, extra) {
   };
 
   vm.createContext(sandbox);
-  for (const f of ["api.js", "enemies.js", "gate-edit.js", "undo.js", "move.js"]) {
+  for (const f of ["api.js", "enemies.js", "gate-edit.js", "undo.js", "move.js"].concat(more || [])) {
     const code = fs.readFileSync(path.join(pageDir, f), "utf8");
     vm.runInContext(code, sandbox, { filename: f });
   }
   vm.runInContext(
-    "this.EM = EM; this.GED = GED; this.UNDO = UNDO; this.MV = MV; this.undoBase = undoBase; this.emRec = emRec; this.gedRow = gedRow; this.gedKey = gedKey; this.emGuard = emGuard; this._setEmAim = v => { emAim = v; }; this._getEmAim = () => emAim;",
+    "this.EM = EM; this.GED = GED; this.UNDO = UNDO; this.MV = MV; this.undoBase = undoBase; this.emRec = emRec; this.gedRow = gedRow; this.gedKey = gedKey; this.emGuard = emGuard; this._setEmAim = v => { emAim = v; }; this._getEmAim = () => emAim;" + ((more || []).includes("silver.js") ? " this.SV = SV;" : ""),
     sandbox
   );
   sandbox._dom = dom;
@@ -1302,8 +1302,8 @@ function chestServer(init) {
 
 const settle = async () => { for (let i = 0; i < 30; i++) await new Promise(r => setTimeout(r, 0)); };
 
-async function chestApp(srv, extra) {
-  const ctx = loadApp(srv.fetch, extra);
+async function chestApp(srv, extra, more) {
+  const ctx = loadApp(srv.fetch, extra, more);
   seedGateState(ctx, srv);
   ctx.EM.kinds = KINDS.slice();
   await ctx.gedReload();
@@ -1550,4 +1550,142 @@ test("feat: deleting a chest gate says both ages go, deletes both and their guar
   assert.deepEqual(srv.state.gates["extra/gate_43"].target, pair.gates["extra/gate_43"].target);
   assert.deepEqual(ctx.EM.gates.map(g => g.id), ["extra/gate_43"]);
   assert.equal(ctx.UNDO.steps.length, 0);
+});
+
+const MOVER = { id: "p_move", kind: "Enemy_Keese", origin: "hand", pos: [8, 0, 8], rot_y: 0, age: "child", room: 0 };
+const TOOLS = {
+  chest: { on: c => !!c.GED.cn, go: c => { pickChest(c, "255", "the test clearing", "Enemy_Lizalfos"); c.$("ged-cnew-go").click(); } },
+  newgate: { on: c => !!c.GED.nw, go: c => { const i = c.$("ged-new-name"); i.value = "a wall"; i.dispatchEvent({ type: "input" }); c.$("ged-new-go").click(); } },
+  guards: { on: c => !!c.GED.mg, go: c => { c.EM.gsel = "extra/gate_01"; c.gedRefresh(); c.$("ged-mg").click(); } },
+  addwall: { on: c => !!c.GED.add, go: c => { c.EM.gsel = "extra/gate_01"; c.gedRefresh(); c.$("ged-add").click(); } },
+  place: { on: c => c.EM.sel.size > 0, go: c => c.emPick1("Enemy_Lizalfos", {}) },
+  move: { on: c => c.MV.picked.size > 0, go: c => { const p = c._project(MOVER.pos); clickFloor(c, p[0], p[1]); } },
+  switch: { on: c => !!c.SV.switchMode, go: c => c.svSwitchGo() },
+};
+
+async function toolPairs(starters, others, silver) {
+  const seen = [];
+  for (const a of starters) {
+    for (const b of others.filter(x => x !== a)) {
+      const srv = chestServer({ gates: { "extra/gate_01": wallRec() }, placements: [MOVER] });
+      const ctx = await chestApp(srv, {}, ["silver.js"]);
+      if (silver) { ctx.EM.open = false; ctx.SV.open = true; ctx.SV.mapName = "KokiriForest_Child"; ctx.gedMount(ctx.$("sv-gates"), { mode: "silver" }); }
+      TOOLS[b].go(ctx);
+      assert.equal(TOOLS[b].on(ctx), true, `${b} starts`);
+      TOOLS[a].go(ctx);
+      clickFloor(ctx, 480, 300);
+      for (let i = 0; i < 30; i++) await new Promise(r => setImmediate(r));
+      seen.push([`${b} then ${a}`, Object.keys(TOOLS).filter(t => t !== "switch" || silver).filter(t => TOOLS[t].on(ctx)), srv.state.chestCalls.length]);
+    }
+  }
+  return seen;
+}
+
+test("bug: starting any gate or enemy tool turns every other one off, so a floor click never saves a chest gate the user left", async () => {
+  const starters = ["chest", "newgate", "guards", "addwall", "place"];
+  const seen = await toolPairs(starters, starters.concat("move"), false);
+  assert.deepEqual(seen, seen.map(([pair]) => { const a = pair.split(" then ")[1]; return [pair, a === "chest" ? [] : [a], a === "chest" ? 1 : 0]; }));
+});
+
+test("bug: in the silver panel, starting the switch, a new gate, a chest gate or a wall turns the others off", async () => {
+  const starters = ["chest", "newgate", "addwall", "switch"];
+  const seen = await toolPairs(starters, starters, true);
+  assert.deepEqual(seen, seen.map(([pair]) => { const a = pair.split(" then ")[1]; return [pair, a === "chest" ? [] : [a], a === "chest" ? 1 : 0]; }));
+});
+
+test("bug: Escape and Cancel do nothing while a chest gate is being saved, and the save's own message stays", async () => {
+  const srv = chestServer({ gates: { "extra/gate_01": wallRec() } });
+  const ctx = await chestApp(srv);
+  pickChest(ctx, "255", "the test clearing", "Enemy_Lizalfos");
+  ctx.$("ged-cnew-go").click();
+  clickFloor(ctx, 480, 300);
+  assert.equal(ctx.GED.busy, true);
+  assert.deepEqual([ctx.$("ged-cnew-go").textContent, ctx.$("ged-cnew-go").disabled], ["Cancel new chest gate", true]);
+  ctx._dom.windowObj.dispatchEvent({ type: "keydown", key: "Escape" });
+  ctx.$("ged-cnew-go").click();
+  assert.equal(ctx.$("ged-cnew-msg").textContent, "Saving the chest gate...");
+  await settle();
+  assert.equal(srv.state.chestCalls.length, 1);
+  assert.equal(ctx.GED.cn, null);
+  assert.equal(ctx.$("ged-cnew-msg").textContent, "Added gate_43 and gate_44 (one for each age). It starts held.");
+  assert.equal(ctx.UNDO.steps.length, 1);
+});
+
+test("bug: a chest list or gate list that arrives after a map change does not fill the new map", async () => {
+  const LW = { hash: "300", location: "LW Test Chest", pos: [1, 0, 1], room: 2, other_map: null, why: null, taken: null };
+  const srv = chestServer({ gates: { "extra/gate_01": wallRec() } });
+  const held = [];
+  let hold = "";
+  const fetch = (url, opts) => {
+    if (hold && url.startsWith(hold)) { hold = ""; return new Promise(r => held.push(r)); }
+    if (url.startsWith("/api/silver/targets?map=LostWoods")) return Promise.resolve({ ok: true, status: 200, json: async () => ({ chests: [LW], game_open: true }) });
+    if (url.startsWith("/api/enemies/gates?map=LostWoods")) return Promise.resolve({ ok: true, status: 200, json: async () => ({ rows: [] }) });
+    return srv.fetch(url, opts);
+  };
+  const ctx = await chestApp({ state: srv.state, fetch });
+  const toLostWoods = async () => { ctx.S.map = { name: "LostWoods" }; await ctx.gedLoadMap("LostWoods"); };
+  const late = async (old) => { held.pop()(old); await settle(); };
+  const picker = () => ctx.$("ged-cnew-chest").children.map(o => o.value);
+
+  hold = "/api/silver/targets?map=KokiriForest_Child";
+  pickChest(ctx, "255", "the test clearing", "Enemy_Lizalfos");
+  ctx.$("ged-cnew-go").click();
+  clickFloor(ctx, 480, 300);
+  await settle();
+  assert.equal(held.length, 1);
+  await toLostWoods();
+  await late({ ok: true, status: 200, json: async () => ({ chests: [CHEST], game_open: true }) });
+  assert.deepEqual(ctx.GED.chests.map(c => c.hash), ["300"]);
+  ctx.gedNewShow();
+  assert.deepEqual(picker(), ["", "300"]);
+
+  ctx.S.map = { name: "KokiriForest_Child" };
+  await ctx.gedLoadMap("KokiriForest_Child");
+  hold = "/api/enemies/gates?map=KokiriForest_Child";
+  const p = ctx.gedReload();
+  await settle();
+  assert.equal(held.length, 1);
+  await toLostWoods();
+  await late({ ok: true, status: 200, json: async () => ({ rows: [{ id: "extra/gate_01", name: "Wall Gate", walls: [], held: true }] }) });
+  await p;
+  assert.deepEqual(ctx.EM.gates, []);
+  assert.deepEqual(ctx.GED.chests.map(c => c.hash), ["300"]);
+});
+
+test("feat: make a chest gate, move its zone, undo twice: the zone goes back, then both gates and guards go, and the page shows the chest free again", async () => {
+  const srv = chestServer({ gates: { "extra/gate_01": wallRec() } });
+  const ctx = await chestApp(srv);
+  pickChest(ctx, "255", "the test clearing", "Enemy_Lizalfos");
+  ctx.$("ged-cnew-go").click();
+  clickFloor(ctx, 480, 300);
+  await settle();
+  const id = "extra/gate_43", was = JSON.parse(JSON.stringify(srv.state.gates[id].locks));
+  const z = { center: [12, 0, 22], half: [4, 3], height: 8, yaw: 0 };
+  await ctx.gedRun(id, { zone: z }, "moved the trigger zone");
+  assert.deepEqual(srv.state.gates[id].locks.enemies.zone, z);
+  const edited = srv.state.gates[id]._rev, from = srv.state.calls.length;
+
+  undoKey(ctx);
+  await settle();
+  const writes = () => srv.state.calls.slice(from).filter(c => c.method === "POST").map(c => [c.url, c.body]);
+  assert.deepEqual(writes(), [["/api/gates/edit", { op: "update", id, version: `gv${srv.state.gVer - 1}`, rev: edited, record: { locks: was }, unset: [] }]]);
+  assert.deepEqual(srv.state.gates[id].locks, was);
+  assert.deepEqual(ctx.EM.gates.find(g => g.id === id).zone, was.enemies.zone);
+  assert.equal(ctx.UNDO.steps.length, 1);
+
+  undoKey(ctx);
+  await settle();
+  assert.deepEqual(writes().slice(1), [["/api/gates/chest-new", {
+    op: "delete", ids: ["extra/gate_43", "extra/gate_44"],
+    revs: { "extra/gate_43": "gr2", "extra/gate_44": "gr3", "extra/gate/43/0": "pr2", "extra/gate/44/0": "pr3" },
+    gates_version: `gv${srv.state.gVer - 1}`, placements_version: `pv${srv.state.pVer - 1}`,
+  }]]);
+  assert.deepEqual(Object.keys(srv.state.gates), ["extra/gate_01"]);
+  assert.deepEqual(srv.state.placements, []);
+  assert.deepEqual(Object.keys(ctx.GED.recs), ["extra/gate_01"]);
+  assert.deepEqual(ctx.EM.gates.map(g => g.id), ["extra/gate_01"]);
+  assert.deepEqual(ctx.EM.baseRows, []);
+  assert.equal(ctx.EM.gsel, "");
+  assert.equal(ctx.UNDO.steps.length, 0);
+  assert.deepEqual([ctx.$("ged-cnew-chest").children[1].textContent, ctx.$("ged-cnew-chest").children[1].disabled], ["KF Test Chest, room none", false]);
 });

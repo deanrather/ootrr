@@ -39,6 +39,7 @@ async function emLoadKinds() {
 }
 
 function emPick1(k, ev) {
+  if (!EM.sel.size) gedToolsOff();
   if (ev.ctrlKey || ev.metaKey) { if (EM.sel.has(k)) EM.sel.delete(k); else EM.sel.add(k); }
   else EM.sel = new Set([k]);
   emShow();
@@ -672,10 +673,8 @@ $("em-btn").addEventListener("click", () => {
   EM.open = !EM.open;
   EM.hover = null;
   if (!EM.open) {
-    if (typeof gedCancelTools === "function") gedCancelTools();
-    EM.sel = new Set();
+    gedToolsOff();
     EM.said = null;
-    mvClear();
     emAim = null;
   }
   emInfo(); emShow(); emLoad();

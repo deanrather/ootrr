@@ -113,11 +113,13 @@ async function gedReadChests(m) {
     return [[], `The chests can't be read: ${e.message}`];
   }
 }
+const gedHere = (seq, m) => seq === GED.loadSeq && (EM.name || gedMapName()) === m;
 async function gedReload() {
-  const m = EM.name || gedMapName();
+  const m = EM.name || gedMapName(), seq = GED.loadSeq;
   const gj = await get("/api/enemies/gates?map=" + encodeURIComponent(m));
+  if (!gedHere(seq, m)) return;
   EM.gates = gj.rows;
-  await gedLoad(undoBase(m));
+  await gedLoad(undoBase(m), seq);
 }
 async function gedLoadMap(mapName) {
   if (!mapName) return;
@@ -279,6 +281,13 @@ function gedCancelTools() {
   GED.cn = null; GED.cnDown = null; GED.cnMsg = "";
   GED.msg = "";
   if ($("ged-new") || gedNewEl) gedNewShow();
+}
+function gedToolsOff() {
+  gedCancelTools();
+  if (EM.sel.size) { EM.sel = new Set(); if (EM.open && typeof emShow === "function") emShow(); }
+  if (typeof mvClear === "function") mvClear();
+  if (typeof SV !== "undefined" && SV.switchMode) { SV.switchMode = false; if (typeof svShow === "function") svShow(); }
+  emInfo();
 }
 function gedMove() {
   GED.raf = 0;
@@ -610,7 +619,7 @@ function gedGuardControls(gt, box) {
   const b = el("button", { id: "ged-mg", textContent: on ? "Done managing guards" : "Manage guards", disabled: GED.busy || !custom, title: custom ? "Click an enemy you added to make it a guard of this gate, or to release it. Esc ends." : "Only a custom gate can have its guards changed here" });
   b.addEventListener("click", () => {
     if (on) { gedMgOff("Stopped managing guards."); return; }
-    gedAddOff(); EM.sel = new Set(); mvClear();
+    gedToolsOff();
     GED.mg = gt.id; GED.msg = "Click an enemy you added to make it a guard of this gate; click a guard (blue ring) to release it. Vanilla enemies can't be guards. Esc ends.";
     emShow(); emInfo(); touch();
   });
@@ -685,8 +694,7 @@ function gedNewShow() {
       if (GED.nw) { gedNewOff("New gate cancelled."); return; }
       const name = inp.value.trim();
       if (!name || !gedNewReady() || GED.busy || EM.busy) return;
-      gedAddOff(); if (GED.mg) gedMgOff(""); EM.sel = new Set(); if (typeof mvClear === "function") mvClear();
-      if (EM.open && typeof emShow === "function") emShow();
+      gedToolsOff();
       GED.nw = { name, map: gedMapName() || EM.name, pts: [] }; GED.nwMsg = "Click the first end of the wall on the floor.";
       gedNewShow(); touch();
     });
@@ -738,7 +746,7 @@ function gedChestShow(box) {
   const why = gedChestWhy(), c = GED.chests.find(x => x.hash === cs.value), on = !!GED.cn;
   cs.disabled = ck.disabled = cname.disabled = on;
   cgo.textContent = on ? "Cancel new chest gate" : "New chest gate";
-  cgo.disabled = on ? false : !!(why || !c || c.why || !cname.value.trim() || !ck.value || GED.busy || EM.busy);
+  cgo.disabled = on ? GED.busy : !!(why || !c || c.why || !cname.value.trim() || !ck.value || GED.busy || EM.busy);
   cgo.title = why || "Pick a chest, type the place name and pick the guard's kind, press this, then click on the floor where the guard stands";
   gedById(box, "ged-cnew-other").textContent = c && c.other_map ? `This chest stands in ${c.other_map} too: that age gets its own gate, with a guard at the same spot.` : "";
   gedById(box, "ged-cnew-msg").textContent = GED.cnMsg || why;
@@ -746,11 +754,12 @@ function gedChestShow(box) {
 function gedChestSay(text) { GED.cnMsg = text; gedNewShow(); touch(); }
 function gedChestOff(text) { GED.cn = null; GED.cnDown = null; gedChestSay(text || ""); }
 function gedChestGo() {
+  if (GED.busy) return;
   if (GED.cn) { gedChestOff("New chest gate cancelled."); return; }
   const box = $("ged-new") || gedNewEl, c = GED.chests.find(x => x.hash === gedById(box, "ged-cnew-chest").value);
   const name = gedById(box, "ged-cnew-name").value.trim(), kind = gedById(box, "ged-cnew-kind").value;
-  if (gedChestWhy() || !c || c.why || !name || !kind || GED.busy || EM.busy) return;
-  gedAddOff(); if (GED.mg) gedMgOff(""); if (GED.nw) gedNewOff("");
+  if (gedChestWhy() || !c || c.why || !name || !kind || EM.busy) return;
+  gedToolsOff();
   GED.cn = { map: gedMapName() || EM.name, chest: c.hash, other: c.other_map || null, name, kind };
   gedChestSay("Click on the floor where the guard stands. Esc cancels.");
 }
@@ -774,8 +783,10 @@ async function gedChestMake(pos) {
 }
 async function gedChestDone(base, j) {
   for (const g of j.gates || []) gedSync({ id: g.id, map: base }, { version: j.gates_version, rev: g.rev, record: g.record === undefined ? null : g.record });
+  const m = EM.name || gedMapName(), seq = GED.loadSeq;
   try { await mvReload(); } catch {}
-  [GED.chests, GED.cwhy] = await gedReadChests(EM.name || gedMapName());
+  const r = await gedReadChests(m);
+  if (gedHere(seq, m)) [GED.chests, GED.cwhy] = r;
 }
 $("gl").addEventListener("pointerdown", e => { GED.cnDown = gedActive() && GED.cn ? [e.clientX, e.clientY, e.button] : null; }, true);
 $("gl").addEventListener("pointerup", e => {
@@ -789,7 +800,7 @@ $("gl").addEventListener("pointerup", e => {
   gedChestMake(gedPoint(g));
 }, true);
 window.addEventListener("keydown", e => {
-  if (e.key === "Escape" && GED.cn && !gedTyping(e)) gedChestOff("New chest gate cancelled.");
+  if (e.key === "Escape" && GED.cn && !GED.busy && !gedTyping(e)) gedChestOff("New chest gate cancelled.");
 });
 
 async function gedNewMake() {
@@ -987,7 +998,7 @@ function gedWallControls(gt, box) {
   });
   const a = el("button", { id: "ged-add", textContent: GED.add ? "Cancel add wall" : "Add wall", disabled: GED.busy, title: "Click the floor twice: the two ends of the new wall" });
   a.addEventListener("click", () => {
-    if (GED.add) { gedAddOff(); GED.msg = "Add wall cancelled."; } else { GED.add = { id: gt.id, p1: null }; GED.msg = "Click the first end of the new wall on the floor."; }
+    if (GED.add) { gedAddOff(); GED.msg = "Add wall cancelled."; } else { gedToolsOff(); GED.add = { id: gt.id, p1: null }; GED.msg = "Click the first end of the new wall on the floor."; }
     emInfo(); touch();
   });
   box.append(el("div", { style: "margin-top:4px" }, a));
