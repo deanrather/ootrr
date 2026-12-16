@@ -1,0 +1,835 @@
+mod data;
+mod graph;
+mod verify;
+
+use std::fmt;
+
+use crate::ainb::{retitle, Ainb};
+use crate::byml::{Byml as By, Node as Nd};
+use crate::custom_enemies::floormaster_mini::{file, rename, repoint, stem};
+use crate::custom_enemies::pack::{self as pk, Made};
+use crate::custom_enemies::readback as rb;
+use crate::error::{Error as E, Res};
+use crate::fight::recipe::{check, Change, Graph, Kind, Recipe, Refusal};
+use crate::modpack::Pack;
+use crate::romfs::Romfs;
+use crate::rsizetable::Rst;
+use crate::sarc::{self, Entry};
+
+pub use verify::{graph as check_graph, reached, LOOPING};
+
+pub const BASES: [&str; 1] = ["Enemy_Moblin_Club"];
+pub const FIGHT: &str = "LandBattle";
+pub const ACTION: &str = "BasicAttack";
+const PERCEPTION: &str = "PerceptionReceiverParam";
+const PERCEPTION_REF: &str = "PerceptionReceiverRef";
+const BSA_REF: &str = "BSARef";
+const AI_DIR: &str = "AI/";
+const MODULE_END: &str = ".action.basicattack.module.ainb";
+const WORK_AI: &str = "Work/AI/Root/Enemy/";
+
+#[derive(Debug)]
+pub enum Fail {
+    Refused(Refusal),
+    Build(E),
+}
+
+impl From<Refusal> for Fail {
+    fn from(r: Refusal) -> Fail {
+        Fail::Refused(r)
+    }
+}
+
+impl From<E> for Fail {
+    fn from(e: E) -> Fail {
+        Fail::Build(e)
+    }
+}
+
+impl fmt::Display for Fail {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Fail::Refused(r) => write!(f, "refused: {r}"),
+            Fail::Build(e) => write!(f, "{e}"),
+        }
+    }
+}
+
+impl std::error::Error for Fail {}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Note {
+    pub change: usize,
+    pub text: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct Applied {
+    pub entries: Vec<Entry>,
+    pub notes: Vec<Note>,
+    pub own: Vec<String>,
+}
+
+struct Names {
+    base: String,
+    enemy: String,
+    fight: String,
+    fight_new: String,
+    asc: String,
+    asc_new: String,
+    sched: String,
+    bsa: String,
+    root: String,
+    root_new: String,
+    module: String,
+    module_new: String,
+    perc: String,
+    perc_new: String,
+}
+
+fn find<'a>(es: &'a [Entry], p: &str) -> Result<&'a Entry, Fail> {
+    es.iter().find(|e| e.name == p).ok_or_else(|| Refusal::new(Kind::Base, format!("the {p} file is not in the base enemy's pack")).into())
+}
+
+impl Names {
+    fn of(base_pack: &[Entry], r: &Recipe) -> Result<Names, Fail> {
+        let tail: &str = r.enemy.strip_prefix("Enemy_C_").unwrap_or(&r.enemy);
+        let mods: Vec<&str> = base_pack.iter().map(|e| e.name.as_str()).filter(|n| n.starts_with(AI_DIR) && n.ends_with(MODULE_END)).collect();
+        let [m] = mods.as_slice() else {
+            return Err(Refusal::new(Kind::Base, format!("{}: the pack must hold one basic attack module, it holds {}", r.base, mods.len())).into());
+        };
+        let short: &str = m.strip_prefix(AI_DIR).and_then(|s| s.strip_suffix(MODULE_END)).unwrap_or(m);
+        let n: Names = Names {
+            base: r.base.clone(),
+            enemy: r.enemy.clone(),
+            fight: format!("{AI_DIR}{}_{FIGHT}.actionseq.root.ainb", r.base),
+            fight_new: format!("{AI_DIR}{}_{FIGHT}.actionseq.root.ainb", r.enemy),
+            asc: format!("Game/BSA/ActionSeqContainer/{}_{FIGHT}.game__bsa__ActionSeqContainer.bgyml", r.base),
+            asc_new: format!("Game/BSA/ActionSeqContainer/{}_{FIGHT}.game__bsa__ActionSeqContainer.bgyml", r.enemy),
+            sched: pk::sched_file(&r.base),
+            bsa: pk::bsa_file(&r.base),
+            root: format!("{AI_DIR}{}.action.root.ainb", r.base),
+            root_new: format!("{AI_DIR}{}.action.root.ainb", r.enemy),
+            module: (*m).to_string(),
+            module_new: format!("{AI_DIR}{short}C_{tail}{MODULE_END}"),
+            perc: pk::perception_file(&r.base),
+            perc_new: pk::perception_file(&r.enemy),
+        };
+        for p in [&n.fight, &n.asc, &n.sched, &n.bsa, &n.root, &n.perc] {
+            find(base_pack, p)?;
+        }
+        Ok(n)
+    }
+
+    fn sched_new(&self) -> String {
+        pk::sched_file(&self.enemy)
+    }
+
+    fn bsa_new(&self) -> String {
+        pk::bsa_file(&self.enemy)
+    }
+
+    fn own(&self) -> Vec<String> {
+        vec![self.perc_new.clone(), self.fight_new.clone(), self.module_new.clone(), self.root_new.clone(), self.asc_new.clone(), self.sched_new(), self.bsa_new()]
+    }
+}
+
+fn ain(p: &str) -> String {
+    format!("{WORK_AI}{}.ain", stem(p))
+}
+
+fn root_graph(raw: &[u8], n: &Names) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    let at: Vec<usize> = a.find_els(stem(&n.module));
+    if at.is_empty() {
+        return Err(E::Format("fight editor: the action root has no basic attack module"));
+    }
+    for i in at {
+        rename(&mut a, i, stem(&n.module_new));
+    }
+    repoint(&mut a, file(&n.module), file(&n.module_new))?;
+    retitle(&mut a, stem(&n.root_new));
+    rb::sound(&a, format_args!("fight editor: action root: "), "; ")?;
+    rb::graph(&a, rb::Keep::Links, E::Format("fight editor: the written action root does not read back"))
+}
+
+fn asc_file(raw: &[u8], n: &Names) -> Res<Vec<u8>> {
+    let mut y: By = By::parse(raw)?;
+    let Nd::Arr(seqs) = y.root.get_mut("ActionSeqs").ok_or(E::Format("fight editor: the fight container has no ActionSeqs"))? else {
+        return Err(E::Format("fight editor: ActionSeqs is not a list"));
+    };
+    let mut hit: usize = 0;
+    for s in seqs.iter_mut() {
+        if s.get("AinPath").and_then(Nd::as_str) == Some(ain(&n.fight).as_str()) {
+            s.set("AinPath", Nd::Str(ain(&n.fight_new)));
+            hit += 1;
+        }
+    }
+    if hit == 0 {
+        return Err(E::Msg(format!("fight editor: the fight container does not name {}", ain(&n.fight))));
+    }
+    y.write()
+}
+
+fn sched_file(raw: &[u8], n: &Names) -> Res<Vec<u8>> {
+    let mut y: By = By::parse(raw)?;
+    let Nd::Arr(verbs) = y.root.get_mut("BrainVerbs").ok_or(E::Format("fight editor: SchedulerParam has no BrainVerbs"))? else {
+        return Err(E::Format("fight editor: BrainVerbs is not a list"));
+    };
+    let mut hit: usize = 0;
+    for v in verbs.iter_mut() {
+        if v.get("ActionSeqContainer").and_then(Nd::as_str) == Some(pk::work(&n.asc).as_str()) {
+            v.set("ActionSeqContainer", Nd::Str(pk::work(&n.asc_new)));
+            hit += 1;
+        }
+    }
+    if hit != 1 {
+        return Err(E::Msg(format!("fight editor: SchedulerParam does not name {} once", pk::work(&n.asc))));
+    }
+    y.write()
+}
+
+fn bsa_file(raw: &[u8], n: &Names) -> Res<Vec<u8>> {
+    let mut y: By = By::parse(raw)?;
+    if y.root.get("ActionSlotMainAin").and_then(Nd::as_str) != Some(ain(&n.root).as_str()) {
+        return Err(E::Msg(format!("fight editor: BSAParam ActionSlotMainAin does not name {}", ain(&n.root))));
+    }
+    y.root.set("ActionSlotMainAin", Nd::Str(ain(&n.root_new)));
+    if y.root.get("SchedulerParamPath").and_then(Nd::as_str) != Some(pk::work(&n.sched).as_str()) {
+        return Err(E::Msg(format!("fight editor: BSAParam SchedulerParamPath does not name {}", pk::work(&n.sched))));
+    }
+    y.root.set("SchedulerParamPath", Nd::Str(pk::work(&n.sched_new())));
+    y.write()
+}
+
+fn perception(raw: &[u8], items: &[(usize, &Change)], notes: &mut Vec<Note>) -> Result<Vec<u8>, Fail> {
+    if items.is_empty() {
+        return Ok(raw.to_vec());
+    }
+    let mut y: By = By::parse(raw)?;
+    for &(at, c) in items {
+        let Change::Data { path, mode, to, .. } = c else {
+            continue;
+        };
+        if let Some(t) = data::change(&mut y.root, path, *mode, to.as_ref()).map_err(|e| e.at_change(at))? {
+            notes.push(Note { change: at, text: t });
+        }
+    }
+    Ok(rb::byml(&y, E::Format("fight editor: the changed perception file does not read back"))?)
+}
+
+pub fn apply(base_pack: &[Entry], r: &Recipe) -> Result<Applied, Fail> {
+    check(r)?;
+    for (i, c) in r.changes.iter().enumerate() {
+        if let Change::Add { .. } | Change::Feed { .. } = c {
+            let what: &str = if matches!(c, Change::Add { .. }) { "add" } else { "feed" };
+            return Err(Refusal::new(Kind::NotBuilt, format!("{what} is not built yet")).at_change(i).into());
+        }
+    }
+    if !BASES.contains(&r.base.as_str()) {
+        return Err(Refusal::new(Kind::Base, format!("base {}: this build knows {BASES:?}", r.base)).into());
+    }
+    if base_pack.iter().any(|e| e.name.contains(&r.enemy)) {
+        return Err(E::Msg(format!("fight editor: the {} pack already holds files named {}", r.base, r.enemy)).into());
+    }
+    let n: Names = Names::of(base_pack, r)?;
+    let mut fights: Vec<(usize, &Change)> = Vec::new();
+    let mut actions: Vec<(usize, &Change)> = Vec::new();
+    let mut datas: Vec<(usize, &Change)> = Vec::new();
+    for (i, c) in r.changes.iter().enumerate() {
+        match c {
+            Change::Link { graph, .. } | Change::Remove { graph, .. } | Change::Set { graph, .. } => match graph {
+                Graph::Fight(f) if f == FIGHT => fights.push((i, c)),
+                Graph::Action(a) if a == ACTION => actions.push((i, c)),
+                g => return Err(Refusal::new(Kind::Graph, format!("in {}: not built yet", g.text())).at_change(i).into()),
+            },
+            Change::Data { file, .. } => {
+                if file != PERCEPTION {
+                    return Err(Refusal::new(Kind::DataFile, format!("file {file}: only {PERCEPTION} is built so far")).at_change(i).into());
+                }
+                datas.push((i, c));
+            }
+            _ => {}
+        }
+    }
+    let mut notes: Vec<Note> = Vec::new();
+    let mut out: Vec<Entry> = base_pack.to_vec();
+    let (fight, mut nf): (Vec<u8>, Vec<Note>) = graph::patch(&find(base_pack, &n.fight)?.data, stem(&n.fight_new), "fight:LandBattle", &fights)?;
+    notes.append(&mut nf);
+    let (module, mut nm): (Vec<u8>, Vec<Note>) = graph::patch(&find(base_pack, &n.module)?.data, stem(&n.module_new), "action:BasicAttack", &actions)?;
+    notes.append(&mut nm);
+    out.push(Entry { name: n.fight_new.clone(), data: fight });
+    out.push(Entry { name: n.module_new.clone(), data: module });
+    out.push(Entry { name: n.root_new.clone(), data: root_graph(&find(base_pack, &n.root)?.data, &n)? });
+    out.push(Entry { name: n.asc_new.clone(), data: asc_file(&find(base_pack, &n.asc)?.data, &n)? });
+    out.push(Entry { name: n.sched_new(), data: sched_file(&find(base_pack, &n.sched)?.data, &n)? });
+    out.push(Entry { name: n.bsa_new(), data: bsa_file(&find(base_pack, &n.bsa)?.data, &n)? });
+    out.push(Entry { name: n.perc_new.clone(), data: perception(&find(base_pack, &n.perc)?.data, &datas, &mut notes)? });
+    out.push(Entry { name: pk::actor_file(&n.enemy), data: pk::actor_param_with(&n.base, &[(PERCEPTION_REF, format!("?{}", n.perc_new)), (BSA_REF, format!("?{}", n.bsa_new()))])? });
+    notes.sort_by_key(|x| x.change);
+    Ok(Applied { entries: out, notes, own: n.own() })
+}
+
+pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, r: &Recipe) -> Result<(Made, Vec<Note>), Fail> {
+    let base: &'static str = BASES.iter().copied().find(|b| *b == r.base).ok_or_else(|| Refusal::new(Kind::Base, format!("base {}: this build knows {BASES:?}", r.base)))?;
+    let bz: Vec<u8> = pk::read_z(rf, have, &pk::pack_of(base))?;
+    let raw: Vec<u8> = rf.zs.decompress(&bz)?;
+    let es: Vec<Entry> = sarc::parse(&raw)?;
+    let ap: Applied = apply(&es, r)?;
+    let mut m: Made = pk::stage_with(rf, have, rst, &[r.enemy.as_str()], |c| (c == r.enemy).then_some(base), |_, _, _| Ok(ap.entries.clone()))?;
+    let own: Vec<&str> = ap.own.iter().map(String::as_str).collect();
+    pk::size_new(rf, have, rst, &mut m, base, &r.enemy, &own)?;
+    Ok((m, ap.notes))
+}
+
+pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, r: &Recipe) -> Res<usize> {
+    pk::write_staged(rf, pack, rst, "fight editor: no size table", |rf, have, t| stage(rf, have, t, r).map(|x| x.0).map_err(|f| E::Msg(f.to_string())))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path as P, PathBuf as PB};
+
+    use super::*;
+    use crate::ainb::{root, Ainb};
+    use crate::fight::recipe::{class_of, label_of, parse, resolve, Card, Mode, NodeRef, Source, Target};
+    use crate::json::Json as J;
+    use crate::rsizetable;
+
+    const ENEMY: &str = "Enemy_C_MoblinClub";
+    const BASE: &str = "Enemy_Moblin_Club";
+    const FIGHT_PATH: &str = "AI/Enemy_Moblin_Club_LandBattle.actionseq.root.ainb";
+    const FIGHT_NEW: &str = "AI/Enemy_C_MoblinClub_LandBattle.actionseq.root.ainb";
+    const MODULE_PATH: &str = "AI/MoblinClub.action.basicattack.module.ainb";
+    const MODULE_NEW: &str = "AI/MoblinClubC_MoblinClub.action.basicattack.module.ainb";
+    const SEL: &str = "SelectorRangeAntiChattering";
+
+    fn game() -> Option<Romfs> {
+        let p: PB = ootrr_game::test_romfs::path();
+        if !p.join("Pack").is_dir() {
+            eprintln!("skipped: no game folder at {}, set OOTRR_ROMFS and OOTRR_TESTS=all", p.display());
+            return None;
+        }
+        Some(Romfs::open(&p).unwrap())
+    }
+
+    fn pack_of(rf: &mut Romfs, name: &str) -> Vec<Entry> {
+        sarc::parse(&rf.read_zs(&pk::pack_of(name)).unwrap()).unwrap()
+    }
+
+    fn graph_of(es: &[Entry], p: &str) -> Ainb {
+        Ainb::parse(&es.iter().find(|e| e.name == p).unwrap().data).unwrap()
+    }
+
+    fn nref(a: &Ainb, i: usize) -> NodeRef {
+        let l: String = label_of(a, i);
+        let (c, g): (&str, &str) = l.split_once(':').unwrap();
+        NodeRef { class: c.to_string(), guid: g.to_string() }
+    }
+
+    fn card(a: &Ainb, i: usize) -> Card {
+        Card::Node(nref(a, i))
+    }
+
+    fn recipe(changes: Vec<Change>) -> Recipe {
+        Recipe { enemy: ENEMY.to_string(), base: BASE.to_string(), changes, layout: None }
+    }
+
+    fn fight() -> Graph {
+        Graph::Fight(FIGHT.to_string())
+    }
+
+    fn action() -> Graph {
+        Graph::Action(ACTION.to_string())
+    }
+
+    fn link(graph: Graph, from: Source, exit: Option<&str>, to: Target) -> Change {
+        Change::Link { graph, from, exit: exit.map(str::to_string), to }
+    }
+
+    fn refused(es: &[Entry], r: &Recipe) -> Refusal {
+        match apply(es, r) {
+            Err(Fail::Refused(x)) => x,
+            Err(Fail::Build(e)) => panic!("a build error, not a refusal: {e}"),
+            Ok(_) => panic!("the recipe was accepted"),
+        }
+    }
+
+    fn fight_in(ap: &Applied) -> Ainb {
+        graph_of(&ap.entries, FIGHT_NEW)
+    }
+
+    fn module_in(ap: &Applied) -> Ainb {
+        graph_of(&ap.entries, MODULE_NEW)
+    }
+
+    fn child_of(a: &Ainb, el: usize, name: &str) -> usize {
+        a.params[el].group(2).iter().find(|q| a.s(q.b) == name).map(|q| q.a as usize).unwrap()
+    }
+
+    fn kid_list(a: &Ainb, el: usize) -> Vec<usize> {
+        a.params[el].group(2).iter().map(|q| q.a as usize).collect()
+    }
+
+    fn same_graph(a: &Ainb, b: &Ainb) {
+        assert_eq!(a.els, b.els);
+        assert_eq!(a.params, b.params);
+        assert_eq!(a.props, b.props);
+        assert_eq!(a.ins, b.ins);
+        assert_eq!(a.outs, b.outs);
+        assert_eq!(a.qids, b.qids);
+        assert_eq!(verify::reached(a), verify::reached(b));
+    }
+
+    struct Lb {
+        es: Vec<Entry>,
+        a: Ainb,
+        sel: usize,
+        top: usize,
+        seq: usize,
+        inside: usize,
+        wait: usize,
+        set: usize,
+    }
+
+    fn lb() -> Option<Lb> {
+        let mut rf: Romfs = game()?;
+        let es: Vec<Entry> = pack_of(&mut rf, BASE);
+        let a: Ainb = graph_of(&es, FIGHT_PATH);
+        let sel: usize = a.find_els(SEL)[0];
+        let top: usize = root(&a).unwrap();
+        let seq: usize = child_of(&a, sel, "OutsideRange");
+        let inside: usize = child_of(&a, sel, "InsideRange");
+        let set: usize = a.find_els("ExecuteBlackboardSetF32")[0];
+        let wait: usize = kid_list(&a, seq)[1];
+        assert_eq!((a.el_type(top), a.el_type(seq), a.el_name(wait)), (3, 2, "ExecuteBSASetActionVerb"));
+        Some(Lb { es, a, sel, top, seq, inside, wait, set })
+    }
+
+    #[test]
+    fn a_relink_moves_one_named_exit_and_leaves_the_rest() {
+        let Some(l) = lb() else { return };
+        let r: Recipe = recipe(vec![link(fight(), Source::Card(card(&l.a, l.sel)), Some("InsideRange"), Target::Card(card(&l.a, l.wait)))]);
+        let ap: Applied = apply(&l.es, &r).unwrap();
+        let b: Ainb = fight_in(&ap);
+        assert_eq!(child_of(&b, l.sel, "InsideRange"), l.wait);
+        assert_eq!(child_of(&b, l.sel, "OutsideRange"), l.seq);
+        assert_eq!(b.els.len(), l.a.els.len());
+        assert!(!verify::reached(&b)[l.inside]);
+        assert_eq!(b.params[l.sel].plugs.len(), l.a.params[l.sel].plugs.len());
+        for i in (0..b.els.len()).filter(|&i| i != l.sel) {
+            assert_eq!(b.params[i], l.a.params[i], "element {i}");
+        }
+        assert!(ap.notes.is_empty());
+    }
+
+    #[test]
+    fn a_plus_adds_a_last_exit_to_a_row_and_the_unnamed_exits_are_counted_from_zero() {
+        let Some(l) = lb() else { return };
+        let r: Recipe = recipe(vec![
+            link(fight(), Source::Card(card(&l.a, l.top)), Some("+"), Target::Card(card(&l.a, l.wait))),
+            link(fight(), Source::Card(card(&l.a, l.seq)), Some("#1"), Target::Card(card(&l.a, l.inside))),
+            link(fight(), Source::Card(card(&l.a, l.seq)), Some("#0"), Target::Card(card(&l.a, l.set))),
+        ]);
+        let b: Ainb = fight_in(&apply(&l.es, &r).unwrap());
+        let mut want: Vec<usize> = kid_list(&l.a, l.top);
+        want.push(l.wait);
+        assert_eq!(kid_list(&b, l.top), want);
+        let was: Vec<usize> = kid_list(&l.a, l.seq);
+        assert_eq!(kid_list(&b, l.seq), vec![l.set, l.inside]);
+        assert_eq!(was.len(), 2);
+        assert!(b.params[l.top].group(2).iter().all(|q| b.s(q.b).is_empty()));
+    }
+
+    #[test]
+    fn linking_to_end_adds_one_do_nothing_step_that_both_exits_share() {
+        let Some(l) = lb() else { return };
+        let r: Recipe = recipe(vec![
+            link(fight(), Source::Card(card(&l.a, l.sel)), Some("InsideRange"), Target::End),
+            link(fight(), Source::Card(card(&l.a, l.seq)), Some("#0"), Target::End),
+        ]);
+        let b: Ainb = fight_in(&apply(&l.es, &r).unwrap());
+        assert_eq!(b.els.len(), l.a.els.len() + 1);
+        let end: usize = b.els.len() - 1;
+        assert_eq!(b.el_name(end), "ExecuteGenericDummyAction");
+        assert_eq!(child_of(&b, l.sel, "InsideRange"), end);
+        assert_eq!(kid_list(&b, l.seq)[0], end);
+    }
+
+    #[test]
+    fn the_start_can_lead_to_another_card_and_to_end() {
+        let Some(l) = lb() else { return };
+        let to_sel: Recipe = recipe(vec![link(fight(), Source::Start, None, Target::Card(card(&l.a, l.sel)))]);
+        let b: Ainb = fight_in(&apply(&l.es, &to_sel).unwrap());
+        assert_eq!(root(&b), Some(l.sel));
+        let to_end: Recipe = recipe(vec![link(fight(), Source::Start, None, Target::End)]);
+        let c: Ainb = fight_in(&apply(&l.es, &to_end).unwrap());
+        assert_eq!(c.el_name(root(&c).unwrap()), "ExecuteGenericDummyAction");
+        assert_eq!(root(&c), Some(l.a.els.len()));
+    }
+
+    #[test]
+    fn a_remove_takes_one_card_out_of_its_row_and_the_card_stays_in_the_file() {
+        let Some(l) = lb() else { return };
+        let r: Recipe = recipe(vec![Change::Remove { graph: fight(), node: card(&l.a, l.set) }]);
+        let b: Ainb = fight_in(&apply(&l.es, &r).unwrap());
+        let mut want: Vec<usize> = kid_list(&l.a, l.top);
+        want.retain(|&k| k != l.set);
+        assert_eq!(kid_list(&b, l.top), want);
+        assert_eq!(b.els.len(), l.a.els.len());
+        assert!(!verify::reached(&b)[l.set]);
+    }
+
+    #[test]
+    fn a_set_fixes_a_value_and_clears_the_parameter_flag_or_the_link_it_read() {
+        let Some(l) = lb() else { return };
+        let was: crate::ainb::Input = l.a.input(2, l.a.find_in(l.sel, 2, "Range").unwrap()).unwrap();
+        assert_eq!(was.flags, 0x8000_0000);
+        let dist: crate::ainb::Input = l.a.input(2, l.a.find_in(l.sel, 2, "Distance").unwrap()).unwrap();
+        assert!(dist.src >= 0 && !l.a.params[l.sel].group(0).is_empty());
+        let r: Recipe = recipe(vec![
+            Change::Set { graph: fight(), node: card(&l.a, l.sel), value: "Range".to_string(), to: J::Num(0.1745) },
+            Change::Set { graph: fight(), node: card(&l.a, l.sel), value: "Distance".to_string(), to: J::Int(3) },
+            Change::Set { graph: fight(), node: card(&l.a, l.sel), value: "NoChangeWhenChildIsBusy".to_string(), to: J::Bool(false) },
+        ]);
+        let b: Ainb = fight_in(&apply(&l.es, &r).unwrap());
+        let rg: crate::ainb::Input = b.input(2, b.find_in(l.sel, 2, "Range").unwrap()).unwrap();
+        assert_eq!((rg.src, rg.flags & 0x8000_0000, rg.val), (-1, 0, 0.1745f32.to_le_bytes().to_vec()));
+        let ds: crate::ainb::Input = b.input(2, b.find_in(l.sel, 2, "Distance").unwrap()).unwrap();
+        assert_eq!((ds.src, ds.flags & 0x8000_0000, ds.val), (-1, 0, 3.0f32.to_le_bytes().to_vec()));
+        assert!(b.params[l.sel].group(0).iter().all(|q| b.s(q.b) != "Distance"));
+        assert_eq!(b.prop_bool(l.sel, "NoChangeWhenChildIsBusy"), Some(false));
+        assert_eq!(l.a.prop_bool(l.sel, "NoChangeWhenChildIsBusy"), Some(true));
+        let verb: Recipe = recipe(vec![Change::Set { graph: fight(), node: card(&l.a, l.wait), value: "ActionVerb".to_string(), to: J::Int(22) }]);
+        let c: Ainb = fight_in(&apply(&l.es, &verb).unwrap());
+        assert_eq!(c.in_s32(l.wait, "ActionVerb"), Some(22));
+    }
+
+    #[test]
+    fn a_change_with_no_effect_is_a_note_with_its_reason_and_never_silence() {
+        let Some(l) = lb() else { return };
+        let r: Recipe = recipe(vec![
+            link(fight(), Source::Card(card(&l.a, l.sel)), Some("InsideRange"), Target::Card(card(&l.a, l.inside))),
+            Change::Set { graph: fight(), node: card(&l.a, l.wait), value: "ActionVerb".to_string(), to: J::Int(40) },
+            link(fight(), Source::Start, None, Target::Card(card(&l.a, l.top))),
+            Change::Remove { graph: fight(), node: card(&l.a, l.set) },
+            Change::Remove { graph: fight(), node: card(&l.a, l.set) },
+        ]);
+        let ap: Applied = apply(&l.es, &r).unwrap();
+        let at: Vec<usize> = ap.notes.iter().map(|n| n.change).collect();
+        assert_eq!(at, vec![0, 1, 2, 4]);
+        assert!(ap.notes.iter().all(|n| n.text.contains("nothing changed")), "{:?}", ap.notes);
+        assert_eq!(kid_list(&fight_in(&ap), l.top).len(), kid_list(&l.a, l.top).len() - 1);
+    }
+
+    #[test]
+    fn every_refusal_names_its_change_and_its_card() {
+        let Some(l) = lb() else { return };
+        let sel: Source = Source::Card(card(&l.a, l.sel));
+        let tgt = |i: usize| Target::Card(card(&l.a, i));
+        let q: usize = l.a.find_els("QueryCalcSubsTwoVecAngleXZ")[0];
+        let stray: NodeRef = NodeRef { class: SEL.to_string(), guid: "00000000000000000000000000000000".to_string() };
+        let cases: Vec<(&str, Vec<Change>, Kind)> = vec![
+            ("no node matches", vec![link(fight(), Source::Card(Card::Node(stray)), Some("InsideRange"), Target::End)], Kind::NoMatch),
+            ("no such exit", vec![link(fight(), sel.clone(), Some("Nope"), Target::End)], Kind::NoExit),
+            ("no such unnamed exit", vec![link(fight(), Source::Card(card(&l.a, l.seq)), Some("#2"), Target::End)], Kind::NoExit),
+            ("plus on a choice", vec![link(fight(), sel.clone(), Some("+"), Target::End)], Kind::BadExit),
+            ("a query as a step", vec![link(fight(), sel.clone(), Some("InsideRange"), tgt(q))], Kind::BadTarget),
+            ("a remove under a choice", vec![Change::Remove { graph: fight(), node: card(&l.a, l.inside) }], Kind::BadRemove),
+            ("a remove of the top", vec![Change::Remove { graph: fight(), node: card(&l.a, l.top) }], Kind::NoParent),
+            ("no such value", vec![Change::Set { graph: fight(), node: card(&l.a, l.sel), value: "Nope".to_string(), to: J::Int(1) }], Kind::NoInput),
+            ("a text for a number", vec![Change::Set { graph: fight(), node: card(&l.a, l.sel), value: "Range".to_string(), to: J::Str("x".to_string()) }], Kind::BadValue),
+            ("a loop", vec![link(fight(), Source::Card(card(&l.a, l.seq)), Some("#0"), tgt(l.top))], Kind::Loop),
+            (
+                "a row with nothing left",
+                vec![Change::Remove { graph: fight(), node: card(&l.a, l.sel) }, Change::Remove { graph: fight(), node: card(&l.a, l.set) }],
+                Kind::OpenExit,
+            ),
+            (
+                "an add",
+                vec![Change::Add { graph: fight(), id: "x".to_string(), card: "turn_while".to_string(), values: Vec::new() }],
+                Kind::NotBuilt,
+            ),
+            (
+                "a feed",
+                vec![Change::Feed { graph: fight(), node: card(&l.a, l.sel), value: "Range".to_string(), source: card(&l.a, l.sel), source_value: "Distance".to_string() }],
+                Kind::NotBuilt,
+            ),
+            ("a code", vec![Change::Code { routine: "R".to_string(), values: Vec::new() }], Kind::NotBuilt),
+            ("a graph not built", vec![link(Graph::Brain, Source::Start, None, Target::End)], Kind::Graph),
+            (
+                "an unknown file",
+                vec![Change::Data { file: "EnemyCommonParam".to_string(), path: "A/B".to_string(), mode: Mode::Set, to: Some(J::Int(1)) }],
+                Kind::DataFile,
+            ),
+        ];
+        for (what, changes, kind) in cases {
+            let n: usize = changes.len();
+            let e: Refusal = refused(&l.es, &recipe(changes));
+            assert_eq!(e.kind, kind, "{what}: {e}");
+            if !matches!(kind, Kind::Loop | Kind::OpenExit) {
+                assert_eq!(e.change, Some(n - 1), "{what}: {e}");
+            }
+            assert!(!e.text.is_empty(), "{what}");
+        }
+    }
+
+    fn ba() -> Option<(Vec<Entry>, Ainb)> {
+        let mut rf: Romfs = game()?;
+        let es: Vec<Entry> = pack_of(&mut rf, BASE);
+        let a: Ainb = graph_of(&es, MODULE_PATH);
+        Some((es, a))
+    }
+
+    fn clip(a: &Ainb, name: &str) -> usize {
+        a.find_els(verify::PLAY).into_iter().find(|&i| a.prop_str(i, "ASCommand") == Some(name)).unwrap()
+    }
+
+    #[test]
+    fn a_card_that_waits_for_a_looping_animation_is_refused_and_the_game_own_clips_pass() {
+        let Some((es, a)) = ba() else { return };
+        let wait: usize = clip(&a, "Wait");
+        assert_eq!(a.prop_bool(wait, "BusyUntilFinish"), Some(false));
+        let busy: Recipe = recipe(vec![Change::Set { graph: action(), node: card(&a, wait), value: "BusyUntilFinish".to_string(), to: J::Bool(true) }]);
+        let e: Refusal = refused(&es, &busy);
+        assert_eq!((e.kind, e.change), (Kind::Looping, None));
+        assert!(e.text.contains("Wait") && e.card.is_some());
+        let attack: usize = clip(&a, "Attack");
+        assert_eq!(a.prop_bool(attack, "BusyUntilFinish"), Some(true));
+        let run: Recipe = recipe(vec![Change::Set { graph: action(), node: card(&a, attack), value: "ASCommand".to_string(), to: J::Str("Run".to_string()) }]);
+        assert_eq!(refused(&es, &run).kind, Kind::Looping);
+        let fine: Recipe = recipe(vec![
+            Change::Set { graph: action(), node: card(&a, wait), value: "BusyUntilFinish".to_string(), to: J::Bool(true) },
+            Change::Set { graph: action(), node: card(&a, wait), value: "ASCommand".to_string(), to: J::Str("Shivering".to_string()) },
+        ]);
+        let b: Ainb = module_in(&apply(&es, &fine).unwrap());
+        assert_eq!((b.prop_str(wait, "ASCommand"), b.prop_bool(wait, "BusyUntilFinish")), (Some("Shivering"), Some(true)));
+        assert_eq!(a.prop_str(wait, "ASCommand"), Some("Wait"));
+    }
+
+    #[test]
+    fn a_card_is_taken_out_of_the_swing_and_a_link_in_the_action_is_built_the_same_way() {
+        let Some((es, a)) = ba() else { return };
+        let prep: usize = a.find_els("ExecuteShooterPrepare")[0];
+        let shoot: usize = a.find_els("OneShotShooterShoot")[0];
+        let row: usize = a.parent_of(prep).unwrap().0;
+        assert_eq!(kid_list(&a, row), vec![prep, shoot]);
+        let r: Recipe = recipe(vec![Change::Remove { graph: action(), node: card(&a, prep) }]);
+        let ap: Applied = apply(&es, &r).unwrap();
+        let b: Ainb = module_in(&ap);
+        assert_eq!(kid_list(&b, row), vec![shoot]);
+        assert_eq!(b.els.len(), a.els.len());
+        let root_new: Ainb = graph_of(&ap.entries, "AI/Enemy_C_MoblinClub.action.root.ainb");
+        assert!(root_new.find_els(stem(MODULE_NEW)).len() == 1 && root_new.find_els(stem(MODULE_PATH)).is_empty());
+        assert!(crate::custom_enemies::floormaster_mini::files(&root_new).contains(&file(MODULE_NEW)));
+        let end: Recipe = recipe(vec![link(action(), Source::Card(card(&a, row)), Some("#0"), Target::End)]);
+        let c: Ainb = module_in(&apply(&es, &end).unwrap());
+        assert_eq!(c.el_name(kid_list(&c, row)[0]), "ExecuteGenericDummyAction");
+    }
+
+    #[test]
+    fn an_empty_recipe_gives_graphs_with_the_same_reached_nodes_links_and_values_as_the_games() {
+        let Some(l) = lb() else { return };
+        let ap: Applied = apply(&l.es, &recipe(Vec::new())).unwrap();
+        assert!(ap.notes.is_empty());
+        same_graph(&fight_in(&ap), &l.a);
+        let ba0: Ainb = graph_of(&l.es, MODULE_PATH);
+        same_graph(&module_in(&ap), &ba0);
+        let root0: Ainb = graph_of(&l.es, "AI/Enemy_Moblin_Club.action.root.ainb");
+        let root1: Ainb = graph_of(&ap.entries, "AI/Enemy_C_MoblinClub.action.root.ainb");
+        assert_eq!((root1.els.len(), &root1.params, &root1.ins, &root1.props, &root1.outs), (root0.els.len(), &root0.params, &root0.ins, &root0.props, &root0.outs));
+        assert_eq!(verify::reached(&root0), verify::reached(&root1));
+        assert_eq!(crate::ainb::title(&fight_in(&ap)), Some(stem(FIGHT_NEW)));
+        assert_eq!(crate::ainb::title(&module_in(&ap)), Some(stem(MODULE_NEW)));
+        for g in [&l.a, &ba0, &root0, &fight_in(&ap), &module_in(&ap), &root1] {
+            check_graph(g, "a game graph").unwrap();
+        }
+        let perc0: &Entry = l.es.iter().find(|e| e.name == pk::perception_file(BASE)).unwrap();
+        let perc1: &Entry = ap.entries.iter().find(|e| e.name == pk::perception_file(ENEMY)).unwrap();
+        assert_eq!(perc0.data, perc1.data);
+    }
+
+    fn sight(ap: &Applied) -> Nd {
+        let e: &Entry = ap.entries.iter().find(|e| e.name == pk::perception_file(ENEMY)).unwrap();
+        By::parse(&e.data).unwrap().root
+    }
+
+    #[test]
+    fn data_sets_adds_and_removes_a_value_by_path_in_his_own_copy_of_the_file() {
+        let Some(l) = lb() else { return };
+        let d = |path: &str, mode: Mode, to: Option<J>| Change::Data { file: PERCEPTION.to_string(), path: path.to_string(), mode, to };
+        let r: Recipe = recipe(vec![
+            d("SightParam/DiscoverAngle", Mode::Set, Some(J::Int(360))),
+            d("SightParam/NewValue", Mode::Add, Some(J::Num(2.5))),
+            d("SightParam/DiscoverHorizontalRange", Mode::Remove, None),
+            d("SightParam/DiscoverAngle", Mode::Set, Some(J::Int(360))),
+        ]);
+        let ap: Applied = apply(&l.es, &r).unwrap();
+        let after: Nd = sight(&ap);
+        let before: Nd = By::parse(&l.es.iter().find(|e| e.name == pk::perception_file(BASE)).unwrap().data).unwrap().root;
+        let s: &Nd = after.get("SightParam").unwrap();
+        assert_eq!(s.get("DiscoverAngle"), Some(&Nd::F32(360.0)));
+        assert_eq!(s.get("NewValue"), Some(&Nd::F32(2.5)));
+        assert!(s.get("DiscoverHorizontalRange").is_none());
+        let mut want: Nd = before.clone();
+        let w: &mut Nd = want.get_mut("SightParam").unwrap();
+        w.set("DiscoverAngle", Nd::F32(360.0));
+        w.set("NewValue", Nd::F32(2.5));
+        w.remove("DiscoverHorizontalRange");
+        assert_eq!(after, want);
+        assert_eq!(ap.notes.len(), 1);
+        assert_eq!(ap.notes[0].change, 3);
+        let was: &Entry = l.es.iter().find(|e| e.name == pk::perception_file(BASE)).unwrap();
+        assert_eq!(By::parse(&was.data).unwrap().root, before);
+    }
+
+    #[test]
+    fn a_data_change_that_cannot_be_made_is_refused_with_its_index() {
+        let Some(l) = lb() else { return };
+        let d = |path: &str, mode: Mode, to: Option<J>| Change::Data { file: PERCEPTION.to_string(), path: path.to_string(), mode, to };
+        let cases: Vec<(Change, Kind)> = vec![
+            (d("SightParam/Nope", Mode::Set, Some(J::Int(1))), Kind::DataPath),
+            (d("Nope/DiscoverAngle", Mode::Set, Some(J::Int(1))), Kind::DataPath),
+            (d("SightParam/DiscoverAngle/X", Mode::Set, Some(J::Int(1))), Kind::DataPath),
+            (d("SightParam/DiscoverAngle", Mode::Add, Some(J::Int(1))), Kind::DataPath),
+            (d("SightParam/Nope", Mode::Remove, None), Kind::DataPath),
+            (d("SightParam/DiscoverAngle", Mode::Set, Some(J::Str("x".to_string()))), Kind::DataType),
+            (d("SightParam", Mode::Set, Some(J::Int(1))), Kind::DataType),
+            (d("SightParam/New", Mode::Add, Some(J::Arr(Vec::new()))), Kind::DataType),
+        ];
+        for (c, k) in cases {
+            let e: Refusal = refused(&l.es, &recipe(vec![c]));
+            assert_eq!((e.kind, e.change), (k, Some(0)), "{e}");
+        }
+    }
+
+    #[test]
+    fn the_games_own_entries_stay_byte_equal_and_a_test_mod_with_a_relinked_fight_loads() {
+        let Some(mut rf) = game() else { return };
+        let es: Vec<Entry> = pack_of(&mut rf, BASE);
+        let a: Ainb = graph_of(&es, FIGHT_PATH);
+        let sel: usize = a.find_els(SEL)[0];
+        let wait: usize = kid_list(&a, child_of(&a, sel, "OutsideRange"))[1];
+        let r: Recipe = recipe(vec![
+            link(fight(), Source::Card(card(&a, sel)), Some("InsideRange"), Target::Card(card(&a, wait))),
+            Change::Data { file: PERCEPTION.to_string(), path: "SightParam/DiscoverAngle".to_string(), mode: Mode::Set, to: Some(J::Int(360)) },
+        ]);
+        let mut rst: Rst = rsizetable::load(&mut rf).unwrap();
+        let (m, notes): (Made, Vec<Note>) = stage(&mut rf, &|_| None, &rst, &r).unwrap();
+        assert!(notes.is_empty());
+        assert!(m.grown.is_empty(), "{:?}", m.grown);
+        assert!(!m.outs.iter().any(|o| o.path == pk::pack_of(BASE)));
+        let out: &crate::staging::Out = m.outs.iter().find(|o| o.path == pk::pack_of(ENEMY)).unwrap();
+        let after: Vec<Entry> = sarc::parse(&rf.zs.decompress(&out.z).unwrap()).unwrap();
+        assert_eq!(after.len(), es.len() + 8);
+        for b in &es {
+            assert_eq!(after.iter().find(|e| e.name == b.name).unwrap().data, b.data, "{} changed", b.name);
+        }
+        let mut audited: usize = 0;
+        for e in after.iter().filter(|e| e.name.ends_with(".ainb")) {
+            let g: Ainb = Ainb::parse(&e.data).unwrap();
+            assert!(crate::ainb::audit(&g).is_empty(), "{}", e.name);
+            assert_eq!(g.write().unwrap(), e.data, "{}", e.name);
+            audited += 1;
+        }
+        assert_eq!(audited, es.iter().filter(|e| e.name.ends_with(".ainb")).count() + 3);
+        let ap: Applied = apply(&es, &r).unwrap();
+        for p in &ap.own {
+            assert!(m.sizes.iter().any(|(k, _)| k == p), "no size for {p}");
+        }
+        assert!(m.sizes.iter().any(|(k, _)| *k == pk::pack_of(ENEMY)));
+        assert!(pk::sized(&mut rf, &mut rst, &m).unwrap() >= m.sizes.len());
+        let load: PB = match std::env::var_os("OOTRR_T04_MOD") {
+            Some(p) => PB::from(p),
+            None => P::new(env!("CARGO_MANIFEST_DIR")).join("../../target/fight_t04_mod"),
+        };
+        let pack: Pack = Pack::create_for(&load, "0100F2C0115B6000", "ace-t04", crate::modpack::Host::Longshot).unwrap();
+        let _ = std::fs::remove_dir_all(pack.root.join("romfs"));
+        let mut rst2: Option<Rst> = Some(rsizetable::load(&mut rf).unwrap());
+        let n: usize = write(&mut rf, &pack, &mut rst2, &r).unwrap();
+        assert_eq!(n, m.outs.len());
+        pack.write_romfs(rsizetable::TABLE_PATH, &rst2.unwrap().to_zs().unwrap()).unwrap();
+        let romfs: PB = pack.root.join("romfs");
+        assert!(romfs.join(pk::pack_of(ENEMY)).is_file());
+        assert!(!romfs.join(pk::pack_of(BASE)).exists());
+        assert!(crate::flow_extra::analyzed::worked(&mut rf, &romfs).unwrap().is_none());
+        eprintln!("test mod written to {}", pack.root.display());
+    }
+
+    #[test]
+    fn both_moblin_graphs_resolve_node_by_node_and_the_game_class_names_fit_the_recipe() {
+        let Some(l) = lb() else { return };
+        let mut seen: usize = 0;
+        let mut composites: usize = 0;
+        for p in [FIGHT_PATH, MODULE_PATH, "AI/Enemy_Moblin_Club.action.root.ainb"] {
+            let a: Ainb = graph_of(&l.es, p);
+            for i in 0..a.els.len() {
+                let c: String = class_of(&a, i);
+                assert!(!c.is_empty() && c.split('.').all(|s| !s.is_empty() && s.chars().all(|x| x.is_ascii_alphanumeric() || x == '_')), "{p} {i} {c:?}");
+                assert!(!c.starts_with("Type"), "{p} {i}: no class name for type {}", a.el_type(i));
+                composites += usize::from(a.el_type(i) != 0);
+                let n: NodeRef = nref(&a, i);
+                let rec: Recipe = parse(&format!(
+                    r#"{{"format": 1, "enemy": "{ENEMY}", "base": "{BASE}", "changes": [{{"op": "remove", "in": "fight:LandBattle", "node": {{"class": "{}", "guid": "{}"}}}}]}}"#,
+                    n.class, n.guid
+                ))
+                .unwrap();
+                assert!(matches!(&rec.changes[0], Change::Remove { node: Card::Node(x), .. } if *x == n));
+                match resolve(&a, &n) {
+                    Ok(j) => assert_eq!(j, i, "{p}"),
+                    Err(e) => panic!("{p} element {i} {}: {e}", label_of(&a, i)),
+                }
+                seen += 1;
+            }
+            check_graph(&a, p).unwrap();
+        }
+        assert!(composites > 30, "{composites}");
+        eprintln!("resolved {seen} nodes of the 3 Moblin graphs, {composites} of them rows or choices");
+    }
+
+    #[test]
+    fn the_checks_pass_on_every_enemy_graph_of_the_game_and_no_exit_name_can_clash_with_the_unnamed_forms() {
+        let Some(mut rf) = game() else { return };
+        let mut packs: Vec<String> = rf.list("Pack/Actor").unwrap().into_iter().filter(|p| p.contains("/Enemy_") && p.ends_with(".pack.zs")).collect();
+        packs.push("Pack/AI.Global.Product.111.pack.zs".to_string());
+        packs.sort();
+        let (mut graphs, mut nodes, mut parse_fail, mut dup, mut odd_class, mut odd_exit): (usize, usize, usize, usize, usize, usize) = (0, 0, 0, 0, 0, 0);
+        let mut trips: Vec<String> = Vec::new();
+        for p in &packs {
+            let es: Vec<Entry> = sarc::parse(&rf.read_zs(p).unwrap()).unwrap();
+            for e in es.iter().filter(|e| e.name.ends_with(".ainb")) {
+                let Ok(a) = Ainb::parse(&e.data) else {
+                    parse_fail += 1;
+                    continue;
+                };
+                graphs += 1;
+                nodes += a.els.len();
+                if let Err(x) = check_graph(&a, &e.name) {
+                    trips.push(format!("{p} {}: {}", e.name, x));
+                }
+                for i in 0..a.els.len() {
+                    let c: String = class_of(&a, i);
+                    if c.is_empty() || c.starts_with("Type") || !c.split('.').all(|s| !s.is_empty() && s.chars().all(|x| x.is_ascii_alphanumeric() || x == '_')) {
+                        odd_class += 1;
+                    }
+                    for q in a.params[i].group(2) {
+                        let n: &str = a.s(q.b);
+                        if n.chars().any(|x| !(x.is_ascii_alphanumeric() || x == '_')) {
+                            odd_exit += 1;
+                        }
+                    }
+                    if resolve(&a, &nref(&a, i)).is_err() {
+                        dup += 1;
+                    }
+                }
+            }
+        }
+        eprintln!("swept {} packs, {graphs} graphs, {nodes} nodes: {parse_fail} unparsed, {} checks tripped, {odd_class} odd class names, {odd_exit} exit names with other characters, {dup} nodes not addressable", packs.len(), trips.len());
+        for t in trips.iter().take(15) {
+            eprintln!("TRIP {t}");
+        }
+        assert!(trips.is_empty(), "{} graphs tripped a check, first: {:?}", trips.len(), &trips[..trips.len().min(5)]);
+        assert_eq!(odd_class, 0);
+        assert_eq!(odd_exit, 0);
+    }
+}

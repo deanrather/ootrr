@@ -4,7 +4,7 @@ mod refusal;
 
 use crate::json::Json as J;
 
-pub use check::{check, resolve};
+pub use check::{check, class_of, label_of, resolve};
 pub use parse::parse;
 pub use refusal::{Kind, Refusal};
 
@@ -460,7 +460,23 @@ mod tests {
 
     #[test]
     fn every_kind_has_its_own_name() {
-        let all: [Kind; 14] = [
+        let all: [Kind; 30] = [
+            Kind::NoExit,
+            Kind::ManyExit,
+            Kind::BadExit,
+            Kind::NoInput,
+            Kind::BadValue,
+            Kind::BadRemove,
+            Kind::NoParent,
+            Kind::ManyParents,
+            Kind::BadTarget,
+            Kind::OpenExit,
+            Kind::Loop,
+            Kind::Looping,
+            Kind::DataFile,
+            Kind::DataPath,
+            Kind::DataType,
+            Kind::Base,
             Kind::Json,
             Kind::Format,
             Kind::Change,

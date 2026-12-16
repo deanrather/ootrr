@@ -163,8 +163,9 @@ fn card(v: &J, k: &str, ix: Option<usize>) -> R<Card> {
 
 fn exit_of(v: &J, ix: Option<usize>) -> R<String> {
     let s: String = text_of(v, "exit", ix)?;
-    if s.chars().any(|c| c.is_whitespace() || c.is_control()) {
-        return Err(tag(Refusal::new(Kind::Shape, format!("exit {s}: no spaces")).at_exit(s), ix));
+    let numbered: bool = s.strip_prefix('#').is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+    if s != "+" && !numbered && !word_ok(&s, "") {
+        return Err(tag(Refusal::new(Kind::Shape, format!("exit {s}: the exit's own name, + for a new exit, or #n for the n-th exit that has no name")).at_exit(s), ix));
     }
     Ok(s)
 }
