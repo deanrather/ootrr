@@ -1893,9 +1893,8 @@ pub fn stage_sun_give(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Pat
 
 /// The winning spin still plays the pot's Heart Piece scene (cut by patch_goron_pot_scene to
 /// the roulette, the prize drop and the camera reset, which stop the pot and end its spin; without
-/// them the pot kept spinning, ignored bombs and the HUD never came back). After the scene, while the
-/// drop flag is still unset, the Heart Piece and drop flags are set and then the placed item is given
-/// once, so the pot counts its Heart Piece as taken before the item get starts.
+/// them the pot kept spinning, ignored bombs and the HUD never came back). After the scene, the placed item
+/// is given once, while the drop flag is still unset.
 pub fn patch_goron_pot_give(b: &mut Bf, g: &SceneGive) -> Res<()> {
     use crate::bfevfl::Case;
     use crate::flow_extra::goron_pot as pot;
@@ -1930,9 +1929,8 @@ pub fn patch_goron_pot_give(b: &mut Bf, g: &SceneGive) -> Res<()> {
 }
 
 /// Cuts the Heart Piece out of the pot's win scene: the pot still drops its prizes, which lets the
-/// Heart Piece out of its holder slot, then the Heart Piece's own taken flag is set (the pickup
-/// sets it in the game), the Heart Piece deletes itself and the scene goes straight to the
-/// after-drop camera reset. Without the drop the pot kept the win's prizes: it
+/// Heart Piece out of its holder slot, then the Heart Piece deletes itself and the scene goes
+/// straight to the after-drop camera reset. Without the drop the pot kept the win's prizes: it
 /// played the normal roulette right after and dropped them, vanilla Heart Piece included.
 pub fn patch_goron_pot_scene(b: &mut Bf) -> Res<()> {
     use crate::flow_extra::goron_pot as pot;
