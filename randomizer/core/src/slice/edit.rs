@@ -1351,7 +1351,7 @@ mod tests {
             assert_eq!(signs, 1, "{m}");
         }
         for (code, _) in crate::custom_enemies::likelike_sign::TEXTS {
-            let z: Vec<u8> = std::fs::read(b.root.join("romfs").join(crate::custom_enemies::likelike_sign::language_file(code))).unwrap();
+            let z: Vec<u8> = std::fs::read(b.root.join("romfs").join(format!("Mals/{code}.Product.110.sarc.zs"))).unwrap();
             let es: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.zs.decompress(&z).unwrap()).unwrap();
             let msg: crate::msbt::Msbt = crate::msbt::parse(&crate::sarc::get(&es, crate::custom_enemies::likelike_sign::FILE).unwrap().data).unwrap();
             assert!(msg.find(crate::custom_enemies::likelike_sign::LABEL).is_some(), "{code}");

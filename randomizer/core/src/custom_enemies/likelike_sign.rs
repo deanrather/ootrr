@@ -47,21 +47,13 @@ pub const TEXTS: [(&str, &str); 16] = [
     ("USpt", "Armazém de escudos inofensivo"),
 ];
 
-pub fn language_file(code: &str) -> String {
-    format!("Mals/{code}.Product.110.sarc.zs")
-}
-
 pub fn code(path: &str) -> &str {
     let name: &str = path.rsplit('/').next().unwrap_or(path);
     name.split('.').next().unwrap_or(name)
 }
 
 pub fn sources() -> Vec<String> {
-    let mut out: Vec<String> = TEXTS.iter().map(|(c, _)| language_file(c)).collect();
-    for m in [POSTS[0].map, POSTS[1].map] {
-        out.push(banc(m));
-    }
-    out
+    POSTS.iter().map(|p| banc(p.map)).collect()
 }
 
 pub fn reader(p: &Post) -> [f32; 3] {
@@ -136,7 +128,7 @@ mod tests {
             assert!(!t.is_empty() && !t.contains(';') && t.chars().count() < 40, "{c}");
         }
         assert_eq!(code("Mals/USen.Product.110.sarc.zs"), "USen");
-        assert_eq!(sources().len(), 18);
+        assert!(sources().len() == 2 && sources().iter().all(|f| !f.starts_with("Mals/")));
     }
 
     #[test]
@@ -228,7 +220,7 @@ mod tests {
     fn the_label_and_the_other_edits_of_the_same_message_file_survive_in_either_order() {
         let Some(r) = root() else { return };
         let mut rf: Romfs = Romfs::open(&r).unwrap();
-        let raw: Vec<u8> = rf.read_zs(&language_file("USen")).unwrap();
+        let raw: Vec<u8> = rf.read_zs(crate::required::LANGUAGE).unwrap();
         let other = |raw: &[u8]| -> Vec<u8> {
             let mut es: Vec<Entry> = sarc::parse(raw).unwrap();
             let mut m: Msbt = msbt::parse(&sarc::get(&es, FILE).unwrap().data).unwrap();
