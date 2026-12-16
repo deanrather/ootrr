@@ -61,4 +61,5 @@
 .ng-lv-read { fill: #ffc94d; }
 .ng-lv-inferred { fill: #ffc94d; font-style: italic; font-weight: normal; }
 .ng-lv-line { fill: #f2e6c2; font-weight: normal; pointer-events: auto; }
-.ng-wire.ng-live-on .ng-line { stroke: #a6ff4d; stroke-width: 3.5; }
+.ng-wire.ng-live-on .ng-line { stroke: #a6ff4d; stroke-width: 3.5; stroke-dasharray: none; }
+.ng-wire.ng-live-guess .ng-line { stroke-dasharray: 8 5; }

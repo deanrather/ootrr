@@ -35,7 +35,7 @@ test("feat: a change whose old value equals its new one is left out", () => {
   assert.equal(W.log.length, 0);
 });
 
-test("a change sent twice is counted once, and the newest flag is first", () => {
+test("feat: a change sent twice is counted once, and the newest flag is first", () => {
   const { takeLive, feedRows } = load();
   takeLive(reply(1, [change(1, "0x00000001", null, 1)]));
   takeLive(reply(2, [change(1, "0x00000001", null, 1), change(2, "0x00000002", 4, 5)]));
@@ -43,7 +43,7 @@ test("a change sent twice is counted once, and the newest flag is first", () => 
   assert.deepEqual(Array.from(rows, f => [f.name, f.n]), [["Timer", 1], ["IsOpen", 1]]);
 });
 
-test("a flag that changes all the time is hidden until asked for", () => {
+test("feat: a flag that changes all the time is hidden until asked for", () => {
   const { W, takeLive, feedRows } = load();
   const many = Array.from({ length: 12 }, (_, i) => change(i + 1, "0x00000002", i, i + 1, i * 100));
   takeLive(reply(13, [...many, change(13, "0x00000001", 0, 1)]));
@@ -130,4 +130,68 @@ test("feat: a flag's origin is asked once and is its first writer, else its firs
   await Promise.all(waits);
   assert.deepEqual(asked, ["0x00000001", "0x00000002", "0x00000003"]);
   assert.deepEqual([W.origin.get("0x00000001").label, W.origin.get("0x00000002").label, W.origin.get("0x00000003")], ["Grp", "Talk", false]);
+});
+
+function el(tag) {
+  const e = {
+    tag, kids: [], attrs: {}, on: {}, style: {}, className: "", textContent: "", nodeType: 1,
+    setAttribute(k, v) { e.attrs[k] = v; }, append(...c) { e.kids.push(...c); }, replaceChildren(...c) { e.kids = c.map(k => k || { nodeType: 3, remove() {} }); },
+    get childNodes() { return e.kids; }, addEventListener(t, f) { (e.on[t] = e.on[t] || []).push(f); },
+  };
+  return e;
+}
+const walk = (e, out = []) => { out.push(e); (e.kids || []).forEach(c => walk(c, out)); return out; };
+
+async function loadDom(detail) {
+  const ids = { "fl-feed-bar": el("div"), "fl-feed-rows": el("div") }, docOn = {}, timers = [], polls = [];
+  const window = { DevTools: { currentTab: () => "romfs", currentSub: () => "flags", syncHash() {} } };
+  const document = { getElementById: id => ids[id] || null, createElement: el, createTextNode: t => ({ nodeType: 3, textContent: t, remove() {} }), addEventListener: (t, f) => { docOn[t] = f; } };
+  const rows = [{ hex: "0x00000001", name: "IsOpen", ty: "Bool", save: true }, { hex: "0x00000002", name: "Timer", ty: "Int", save: false }];
+  const answer = j => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(j) });
+  const fetch = url => url.startsWith("/api/flags/summary") ? answer({ rows }) : url.startsWith("/api/flags/live") ? answer(reply(0, [])) : detail(url);
+  vm.runInNewContext(fs.readFileSync(path.resolve(here, "..", "flags.js"), "utf8"), { window, document, URLSearchParams, setInterval: f => polls.push(f), setTimeout: f => timers.push(f), Date, fetch });
+  docOn.DOMContentLoaded();
+  await window.FlagsStudio.open();
+  const poll = async () => { await polls[0](); await new Promise(r => setImmediate(r)); };
+  return { live: window.FlagsStudio.live, box: ids["fl-feed-rows"], docOn, timers, poll };
+}
+
+test("bug: a refused or failed origin request shows … and is asked again at the next poll, not before", async () => {
+  let mode = "refuse";
+  const asked = [];
+  const detail = url => {
+    asked.push(url);
+    if (mode === "refuse") return Promise.resolve({ ok: false, status: 500 });
+    if (mode === "fail") return Promise.reject(new Error("down"));
+    return Promise.resolve({ ok: true, json: () => Promise.resolve({ writers: [{ kind: "logic", label: "Grp" }], readers: [] }) });
+  };
+  const { live, box, poll } = await loadDom(detail);
+  live.takeLive(reply(1, [change(1, "0x00000001", 0, 1)]));
+  await live.askOrigin("0x00000001");
+  live.renderFeed(true);
+  const cell = () => walk(box).filter(e => e.tag === "td")[4];
+  assert.deepEqual([live.W.origin.get("0x00000001"), cell().textContent, asked.length], [null, "…", 1]);
+  mode = "fail";
+  await poll();
+  assert.deepEqual([live.W.origin.get("0x00000001"), asked.length], [null, 2]);
+  mode = "ok";
+  await poll();
+  await poll();
+  live.renderFeed(true);
+  assert.deepEqual([live.W.origin.get("0x00000001").label, walk(cell()).find(e => e.tag === "button").textContent, asked.length], ["Grp", "Grp", 3]);
+});
+
+test("bug: a redraw while the mouse is down on the list waits for the release, so the click is not lost", async () => {
+  const { live, box, docOn, timers } = await loadDom(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ writers: [], readers: [] }) }));
+  live.takeLive(reply(1, [change(1, "0x00000001", 0, 1)]));
+  live.renderFeed(false);
+  const table = box.kids[0];
+  (box.on.mousedown || []).forEach(f => f());
+  live.takeLive(reply(2, [change(2, "0x00000002", 1, 2)]));
+  live.renderFeed(false);
+  assert.equal(box.kids[0], table);
+  (docOn.mouseup || (() => {}))();
+  assert.equal(box.kids[0], table);
+  timers.forEach(f => f());
+  assert.notEqual(box.kids[0], table);
 });

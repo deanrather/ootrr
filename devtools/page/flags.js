@@ -32,7 +32,7 @@
 
   const W = {
     timer: 0, busy: false, since: 0, run: -1, pid: null, state: "", why: "", missed: 0,
-    flags: new Map(), values: new Map(), byHex: new Map(), hidden: new Set(), origin: new Map(),
+    flags: new Map(), values: new Map(), byHex: new Map(), hidden: new Set(), origin: new Map(), failed: new Set(), held: false,
     log: [], lines: [], i: 0, got: 0,
     paused: false, quiet: true, bools: false, saved: false, timeline: false, sinceMark: false, drawn: ""
   };
@@ -132,9 +132,8 @@
     if (W.origin.has(hex)) return;
     W.origin.set(hex, null);
     return fetch("/api/flags/detail?q=" + encodeURIComponent(hex), { cache: "no-store" })
-      .then(r => r.ok ? r.json() : {})
-      .catch(() => ({}))
-      .then(d => { W.origin.set(hex, originOf(d)); W.got++; });
+      .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(d => { W.origin.set(hex, originOf(d)); W.got++; }, () => { W.failed.add(hex); });
   }
 
   function originCell(hex) {
@@ -169,7 +168,7 @@
     if (!bar || !box || !F.loaded) return;
     const { rows, noisy, lines } = feedRows(), marked = lastMark() > 0;
     const key = JSON.stringify([W.state, W.why, W.pid, W.missed, W.paused, W.quiet, W.bools, W.saved, W.timeline, W.sinceMark, W.hidden.size, noisy, rows.length, W.i, W.got]);
-    if (!force && (W.paused || key === W.drawn)) return;
+    if (!force && (W.paused || W.held || key === W.drawn)) return;
     W.drawn = key;
     bar.replaceChildren(
       mk("strong", { textContent: "Changed while you play (" + rows.length + ")" }),
@@ -255,6 +254,7 @@
   async function pollLive() {
     if (W.busy || !watching()) return;
     W.busy = true;
+    for (const hex of W.failed) { W.failed.delete(hex); W.origin.delete(hex); askOrigin(hex); }
     try {
       const r = await fetch("/api/flags/live?since=" + W.since + "&flags=" + wanted().join(","), { cache: "no-store" });
       if (r.status === 404) throw new Error("Live flags need DevTools started with --longshot-mod");
@@ -475,6 +475,9 @@
     const put = () => { addMark(lbl ? lbl.value.trim() : ""); if (lbl) lbl.value = ""; renderFeed(true); };
     if (mark) mark.addEventListener("click", put);
     if (lbl) lbl.addEventListener("keydown", e => { if (e.key === "Enter") put(); });
+    const feed = byId("fl-feed-rows");
+    if (feed) feed.addEventListener("mousedown", () => { W.held = true; });
+    document.addEventListener("mouseup", () => { if (W.held) { W.held = false; setTimeout(() => renderFeed(false), 0); } });
   }
 
   window.FlagsStudio = {
@@ -491,7 +494,7 @@
       syncHash(false);
     },
     getHashParams,
-    live: { W, takeLive, feedRows, shownValue, addMark, askOrigin, liveLabel },
+    live: { W, takeLive, feedRows, shownValue, addMark, askOrigin, liveLabel, renderFeed },
     applyHash: async function (p) {
       F.q = p.get("q") || "";
       F.filter = p.get("filter") || "all";

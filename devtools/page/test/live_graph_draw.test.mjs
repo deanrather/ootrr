@@ -69,6 +69,13 @@ test("feat: each drawn pin with a value shows it beside the pin, and a wire carr
   assert.equal(nodeG("8").classList.contains("ng-live-gone"), true);
 });
 
+test("bug: a wire lit from an inferred true is drawn dashed, one lit from a read true solid", () => {
+  const { svg, ng } = drawn();
+  ng.setLive(LiveGraph.view(rec, LiveGraph.step(null, rec, ans({ 8: { pins: { Dead: true } } }), 0), 0));
+  const wire = (from) => all(svg).find((e) => e.classList.contains("ng-live-on") && all(e).some((c) => c.name === "title" && c.textContent.startsWith(from)));
+  assert.deepEqual([wire("Dead").classList.contains("ng-live-guess"), wire("True").classList.contains("ng-live-guess")], [false, true]);
+});
+
 test("feat: a poll keeps the nodes, their places and the view, and Live off clears the values", () => {
   const { ng, nodeG } = drawn();
   const g = nodeG("1"), place = g.attrs.transform;

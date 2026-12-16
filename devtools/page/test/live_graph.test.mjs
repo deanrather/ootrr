@@ -90,16 +90,17 @@ test("feat: a node flashes and says how long ago when a value changes", () => {
   m = step(m, goron, on(1, { 1: { pins: { IsArrived: true } } }, [{ seq: 1, t: 2000, node: "1", pin: "IsArrived", old: false, new: true }]), 2000);
   let v = view(goron, m, 2500);
   assert.deepEqual([v.nodes["1"].how, v.nodes["1"].flash, v.nodes["1"].line], ["read", 500, "IsArrived false → true, just now"]);
-  assert.equal(v.lit[pinKey("1", "out", "IsArrived")], true);
+  assert.equal(v.lit[pinKey("1", "out", "IsArrived")], "read");
   v = view(goron, m, 5000);
   assert.deepEqual([v.nodes["1"].flash, v.nodes["1"].line], [null, "IsArrived false → true, 3 s ago"]);
 });
 
-test("feat: an inferred value that changes flashes its node, drawn as inferred", () => {
+test("bug: an inferred value that changes flashes its node, drawn as inferred, and its line says inferred", () => {
   let m = step(null, goron, on(0, { 5: { flag: "BombHits", value: 0 } }), 1000);
   m = step(m, goron, on(1, { 5: { flag: "BombHits", value: 1 } }), 3000);
   const v = view(goron, m, 3000);
-  assert.deepEqual([v.nodes["6"].how, v.nodes["6"].flash, v.nodes["6"].line], ["inferred", 0, "True false → true, just now"]);
+  assert.deepEqual([v.nodes["6"].how, v.nodes["6"].flash, v.nodes["6"].line], ["inferred", 0, "True false → true (inferred), just now"]);
+  assert.equal(view(goron, m, 5000).nodes["1"].line, "IsForceArrived false → true (inferred), 2 s ago");
 });
 
 test("feat: a trigger whose flag changes while its drive is on is shown as ran", () => {

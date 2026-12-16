@@ -127,7 +127,7 @@ var LiveGraph = (function () {
     var out = { nodes: {}, pins: {}, lit: {} }, vals = mem.vals.vals;
     Object.keys(vals).forEach(function (k) {
       out.pins[k] = { text: text(vals[k].v), how: vals[k].how };
-      if (k.split('\u0000')[1] === 'out' && vals[k].v === true) out.lit[k] = true;
+      if (k.split('\u0000')[1] === 'out' && vals[k].v === true) out.lit[k] = vals[k].how;
     });
     (rec.nodes || []).forEach(function (n) {
       var id = n.id, how = 'unknown', parts = [], last = mem.last[id], all = [];
@@ -145,7 +145,7 @@ var LiveGraph = (function () {
       var gone = !!mem.seen[id] && !mem.present[id];
       if (gone) { how = 'gone'; parts.push('not in the game now'); }
       if (mem.ran[id] !== undefined) parts.push('ran ' + agoText(now - mem.ran[id]) + ' (inferred)');
-      if (last) parts.push(last.pin + ' ' + text(last.old) + ' → ' + text(last.now) + ', ' + agoText(now - last.t));
+      if (last) parts.push(last.pin + ' ' + text(last.old) + ' → ' + text(last.now) + (last.how === 'inferred' ? ' (inferred)' : '') + ', ' + agoText(now - last.t));
       if (how === 'read' && !parts.length) parts.push(all.length + (all.length === 1 ? ' value' : ' values'));
       if (how === 'unknown' && !parts.length) return;
       out.nodes[id] = { how: how, line: parts.join(' · '), tip: all.join('\n'), flash: last && now - last.t < FLASH_MS ? Math.max(0, now - last.t) : null };

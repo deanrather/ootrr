@@ -561,7 +561,10 @@ var NodeGraph = (function () {
         });
       });
       wires.forEach(function (w) {
-        if (w.g) w.g.classList.toggle('ng-live-on', !!live && w.a.type === 'n' && !!live.lit[w.a.id + '\u0000out\u0000' + w.a.pin]);
+        var how = live && w.a.type === 'n' && live.lit[w.a.id + '\u0000out\u0000' + w.a.pin];
+        if (!w.g) return;
+        w.g.classList.toggle('ng-live-on', !!how);
+        w.g.classList.toggle('ng-live-guess', how === 'inferred');
       });
     }
 
