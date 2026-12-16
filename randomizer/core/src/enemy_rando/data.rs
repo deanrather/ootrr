@@ -394,6 +394,7 @@ pub struct Gate {
     pub not_a_gate_reason: Option<String>,
     pub guards_can_be_swapped: bool,
     pub guards_cannot_be_swapped_reason: Option<String>,
+    pub shut_in: bool,
 }
 
 impl Gate {
@@ -725,6 +726,7 @@ fn gate(id: &str, j: &J) -> Res<Gate> {
         not_a_gate_reason: not,
         guards_can_be_swapped: can,
         guards_cannot_be_swapped_reason: why,
+        shut_in: if j.get("shut_in").is_some() { must(j, w, "shut_in", J::as_bool, "true or false")? } else { false },
     })
 }
 
@@ -1442,6 +1444,19 @@ mod tests {
         let untraced: usize = d.gates.values().filter(|g| g.opens.is_none()).count();
         let nothing: usize = d.gates.values().filter(|g| g.opens.as_ref().is_some_and(|o| o.locations.is_empty() && o.exits.is_empty() && o.entries.is_empty())).count();
         println!("GATES {} in the data: {untraced} not traced, {nothing} traced as guarding nothing", d.gates.len());
+    }
+
+    #[test]
+    fn feat_only_the_second_narrows_and_the_small_room_shut_a_child_in() {
+        let d: &Data = data().unwrap();
+        let shut: Vec<&str> = d.gates.values().filter(|g| g.shut_in).map(|g| g.id.as_str()).collect();
+        println!("SHUT-IN gates: {shut:?}");
+        assert_eq!(shut, ["extra/gate_04", "extra/gate_09"]);
+        let e: String = Data::parse(&one_kind("true"), "[]", &GATE.replace("OPENS", "null").replace("\"timed\"", "\"shut_in\": 1, \"timed\"")).unwrap_err().to_string();
+        assert!(e.contains(GATES_FILE) && e.contains("field shut_in is not true or false"), "{e}");
+        let schema: J = parsed(include_str!("../../../../data/schemas/gates.schema.json"), "schema").unwrap();
+        let s: &J = schema.get("$defs").and_then(|x| x.get("gate")).and_then(|x| x.get("properties")).and_then(|x| x.get("shut_in")).unwrap();
+        assert_eq!(s.get("type").and_then(J::as_str), Some("boolean"));
     }
 
     const PLACE: &str = r#"[{"id": "1", "hash": "1", "source": "vanilla", "origin": "vanilla", "setting": null, "shuffle": true, "map": "M", "room": null, "age": "both", "kind": "Enemy_K", "scale": null, "scope": "enemy", "pos": [0, 0, 0], "rot_y": 0, "spot": null, "drop": {"location": null}KEEP}]"#;

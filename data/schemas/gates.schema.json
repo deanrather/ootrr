@@ -68,6 +68,10 @@
           "type": ["string", "null"],
           "minLength": 1
         },
+        "shut_in": {
+          "description": "True where a child shut in by the barrier has no other way on, so the gate waits for the Kokiri Sword and draws only guards the sword kills. Missing means false.",
+          "type": "boolean"
+        },
         "barrier": {
           "description": "The wall a custom gate raises. The guard positions are the gate's extra/gate/NN/J placements (J 0 is the first guard).",
           "type": "object",
