@@ -13,7 +13,7 @@ use crate::json::Json as J;
 const END_NODE: &str = "ExecuteGenericDummyAction";
 const END_SEED: &str = "ootrr fight end";
 const ROWS: [u16; 2] = [2, 3];
-pub const KINDS: [&str; 4] = ["a whole number", "true or false", "a number", "a text"];
+pub const KINDS: [&str; 5] = ["a whole number", "true or false", "a number", "a text", "a direction"];
 
 type Ids<'k> = BM<String, Added<'k>>;
 
@@ -36,6 +36,7 @@ enum Step {
     Link { at: usize, from: Option<(usize, Exit, String)>, to: Dest },
     Remove { at: usize, child: usize },
     Set { at: usize, el: usize, slot: Slot, name: String, to: J },
+    Feed { at: usize, el: usize, k: usize, name: String, src: usize, out: String },
 }
 
 struct Row {
@@ -113,6 +114,57 @@ fn slot_of(a: &Ainb, el: usize, name: &str, at: usize) -> Result<Slot, Fail> {
     }
 }
 
+fn reads(a: &Ainb, from: usize, to: usize) -> bool {
+    let mut todo: Vec<usize> = vec![from];
+    let mut seen: BS<usize> = BS::new();
+    while let Some(n) = todo.pop() {
+        if n == to {
+            return true;
+        }
+        if seen.insert(n) {
+            todo.extend((0..5).flat_map(|k| a.input_ids(n, k).into_iter().filter_map(move |g| a.input(k, g))).filter_map(|x| usize::try_from(x.src).ok()));
+        }
+    }
+    false
+}
+
+fn feed(a: &Ainb, ids: &Ids, (n, value): (&Card, &str), (source, out): (&Card, &str), at: usize) -> Result<Step, Fail> {
+    let (el, name): (usize, String) = match n {
+        Card::Added(id) => added(ids, id, at)?.field(value).map_err(|e| fail(e.at_card(id.as_str()), at))?,
+        Card::Node(_) => (node(a, ids, n, at)?, value.to_string()),
+    };
+    let me: String = label_of(a, el);
+    let r = |k: Kind, t: String| fail(Refusal::new(k, t).at_card(me.clone()), at);
+    let [_, ins, _] = a.slots(el);
+    let Some(x) = ins.iter().find(|x| x.name == name) else {
+        return Err(r(Kind::NoInput, format!("{me} has no input named {name}: a feed fills an input, never a property")));
+    };
+    if x.k >= KINDS.len() {
+        return Err(r(Kind::NotBuilt, format!("{name} on {me} holds a game object, and this version feeds only numbers, true or false, text and directions")));
+    }
+    if x.src <= -100 {
+        return Err(r(Kind::BadValue, format!("{me} {name} is read from several places at once, and this version cannot feed it")));
+    }
+    let srcs: Vec<usize> = match source {
+        Card::Added(id) => added(ids, id, at)?.els.values().copied().collect(),
+        Card::Node(_) => vec![node(a, ids, source, at)?],
+    };
+    let hits: Vec<(usize, usize)> = srcs.iter().flat_map(|&s| a.slots(s)[2].iter().filter(|o| o.name == out).map(|o| (s, o.k)).collect::<Vec<(usize, usize)>>()).collect();
+    let (s, k): (usize, usize) = match hits.as_slice() {
+        [one] => *one,
+        [] => return Err(r(Kind::NoMatch, format!("the source of {name} on {me} has no output named {out}"))),
+        many => return Err(r(Kind::ManyMatch, format!("the source of {name} on {me} has {} outputs named {out}", many.len()))),
+    };
+    let them: String = label_of(a, s);
+    if k != x.k {
+        return Err(r(Kind::BadValue, format!("{name} on {me} is {}, and {out} of {them} is {}", KINDS[x.k], KINDS.get(k).unwrap_or(&"a game object"))));
+    }
+    if a.role(s) & QUERY == 0 {
+        return Err(r(Kind::BadSource, format!("{them} is a step, not a question: this version feeds only from a question, because when a step's {out} is ready for {name} is not known yet")));
+    }
+    Ok(Step::Feed { at, el, k, name, src: s, out: out.to_string() })
+}
+
 pub fn bytes(k: usize, to: &J) -> Option<[u8; 4]> {
     match (k, to) {
         (0, J::Int(i)) => Some(i32::try_from(*i).ok()?.to_le_bytes()),
@@ -173,7 +225,8 @@ fn plan(a: &mut Ainb, kit: Option<&Kit>, what: &str, items: &[(usize, &Change)],
                 }
                 out.push(Step::Set { at, el, slot, name: value.clone(), to: to.clone() });
             }
-            Change::Feed { .. } | Change::Code { .. } | Change::Data { .. } => {
+            Change::Feed { node: n, value, source, source_value, .. } => out.push(feed(a, &ids, (n, value), (source, source_value), at)?),
+            Change::Code { .. } | Change::Data { .. } => {
                 return Err(fail(Refusal::new(Kind::NotBuilt, "this change is not a graph change that is built yet"), at));
             }
         }
@@ -279,6 +332,20 @@ impl Work {
             Step::Set { at, el, slot, name, to } => {
                 if let Some(t) = self.set(*at, *el, slot, name, to)? {
                     self.note(*at, t);
+                }
+            }
+            Step::Feed { at, el, k, name, src, out } => {
+                let g: usize = self.a.find_in(*el, *k, name).ok_or(E::Format("fight editor: the input is gone"))?;
+                let now: i16 = self.a.input(*k, g).ok_or(E::Format("fight editor: the input is out of range"))?.src;
+                let j: Option<usize> = self.a.slots(*src)[2].iter().filter(|o| o.k == *k).position(|o| o.name == out.as_str());
+                let was: Option<usize> = self.a.input(*k, g).and_then(|x| usize::try_from(x.plug).ok());
+                let (me, them): (String, String) = (label_of(&self.a, *el), label_of(&self.a, *src));
+                if usize::try_from(now).ok() == Some(*src) && was == j {
+                    self.note(*at, format!("{me} {name} already reads {out} of {them}, nothing changed"));
+                } else if reads(&self.a, *src, *el) {
+                    return Err(fail(Refusal::new(Kind::BadSource, format!("{them} reads {me} already, so {name} would wait on itself")).at_card(me), *at));
+                } else {
+                    self.a.feed(*el, *k, name, *src, out)?;
                 }
             }
         }

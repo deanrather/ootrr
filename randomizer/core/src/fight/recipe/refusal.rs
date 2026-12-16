@@ -38,6 +38,7 @@ pub enum Kind {
     NoCard,
     NoClip,
     ActionRoot,
+    BadSource,
 }
 
 impl Kind {
@@ -76,6 +77,7 @@ impl Kind {
             Kind::NoCard => "no_card",
             Kind::NoClip => "no_clip",
             Kind::ActionRoot => "action_root",
+            Kind::BadSource => "bad_source",
         }
     }
 }

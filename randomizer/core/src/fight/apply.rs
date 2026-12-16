@@ -222,9 +222,6 @@ fn perception(raw: &[u8], items: &[(usize, &Change)], notes: &mut Vec<Note>) -> 
 
 pub fn apply(base_pack: &[Entry], r: &Recipe, rf: &mut Romfs) -> Result<Applied, Fail> {
     check(r)?;
-    if let Some(i) = r.changes.iter().position(|c| matches!(c, Change::Feed { .. })) {
-        return Err(Refusal::new(Kind::NotBuilt, "feed is not built yet").at_change(i).into());
-    }
     if !BASES.contains(&r.base.as_str()) {
         return Err(Refusal::new(Kind::Base, format!("base {}: this build knows {BASES:?}", r.base)).into());
     }
@@ -237,7 +234,7 @@ pub fn apply(base_pack: &[Entry], r: &Recipe, rf: &mut Romfs) -> Result<Applied,
     let mut datas: Vec<(usize, &Change)> = Vec::new();
     for (i, c) in r.changes.iter().enumerate() {
         match c {
-            Change::Link { graph, .. } | Change::Remove { graph, .. } | Change::Set { graph, .. } | Change::Add { graph, .. } => match graph {
+            Change::Link { graph, .. } | Change::Remove { graph, .. } | Change::Set { graph, .. } | Change::Add { graph, .. } | Change::Feed { graph, .. } => match graph {
                 Graph::Fight(f) if f == FIGHT => fights.push((i, c)),
                 Graph::Action(a) if a == ACTION => actions.push((i, c)),
                 g => return Err(Refusal::new(Kind::Graph, format!("in {}: not built yet", g.text())).at_change(i).into()),
@@ -292,6 +289,7 @@ mod tests {
     use std::path::{Path as P, PathBuf as PB};
 
     use super::*;
+    use crate::ainb::build::LINKED;
     use crate::ainb::{root, Ainb};
     use crate::fight::cards::{Card as CardTpl, Cards};
     use crate::fight::recipe::{class_of, label_of, parse, resolve, Card, Mode, NodeRef, Source, Target};
@@ -353,12 +351,20 @@ mod tests {
         Change::Link { graph, from, exit: exit.map(str::to_string), to }
     }
 
-    fn refused(es: &[Entry], r: &Recipe) -> Refusal {
+    fn feed_of(graph: Graph, node: Card, value: &str, source: Card, source_value: &str) -> Change {
+        Change::Feed { graph, node, value: value.to_string(), source, source_value: source_value.to_string() }
+    }
+
+    fn outcome(es: &[Entry], r: &Recipe) -> Result<Refusal, String> {
         match apply(es, r) {
-            Err(Fail::Refused(x)) => x,
-            Err(Fail::Build(e)) => panic!("a build error, not a refusal: {e}"),
-            Ok(_) => panic!("the recipe was accepted"),
+            Err(Fail::Refused(x)) => Ok(x),
+            Err(Fail::Build(e)) => Err(format!("a build error, not a refusal: {e}")),
+            Ok(_) => Err("the recipe was accepted".to_string()),
         }
+    }
+
+    fn refused(es: &[Entry], r: &Recipe) -> Refusal {
+        outcome(es, r).unwrap_or_else(|e| panic!("{e}"))
     }
 
     fn fight_in(ap: &Applied) -> Ainb {
@@ -564,11 +570,8 @@ mod tests {
                 vec![Change::Remove { graph: fight(), node: card(&l.a, l.sel) }, Change::Remove { graph: fight(), node: card(&l.a, l.set) }],
                 Kind::OpenExit,
             ),
-            (
-                "a feed",
-                vec![Change::Feed { graph: fight(), node: card(&l.a, l.sel), value: "Range".to_string(), source: card(&l.a, l.sel), source_value: "Distance".to_string() }],
-                Kind::NotBuilt,
-            ),
+            ("a feed into a property", vec![feed_of(fight(), card(&l.a, l.sel), "NoChangeWhenChildIsBusy", card(&l.a, q), "SubsAngle")], Kind::NoInput),
+            ("a feed from an output the card lacks", vec![feed_of(fight(), card(&l.a, l.sel), "Range", card(&l.a, q), "Nope")], Kind::NoMatch),
             ("a code", vec![Change::Code { routine: "R".to_string(), values: Vec::new() }], Kind::NotBuilt),
             ("a graph not built", vec![link(Graph::Brain, Source::Start, None, Target::End)], Kind::Graph),
             (
@@ -1103,14 +1106,19 @@ mod tests {
             ("an unknown card", vec![add_of(fight(), "q", "nope", Vec::new())], Kind::NoCard, "nope"),
             ("a link from an exit the card lacks", vec![add_of(fight(), "q", "close", Vec::new()), link(fight(), Source::Card(by_id("q")), Some("+"), Target::End)], Kind::NoExit, "InsideRange"),
         ];
+        let mut bad: Vec<String> = Vec::new();
         for (what, changes, kind, word) in cases {
             let n: usize = changes.len();
-            let e: Refusal = refused(&l.es, &recipe(changes));
-            assert_eq!((e.kind, e.change, e.card.as_deref()), (kind, Some(n - 1), Some("q")), "{what}: {e}");
-            assert!(e.text.contains(word), "{what}: {e}");
+            match outcome(&l.es, &recipe(changes)) {
+                Ok(e) if (e.kind, e.change, e.card.as_deref()) == (kind, Some(n - 1), Some("q")) && e.text.contains(word) => {}
+                x => bad.push(format!("{what}: {x:?}")),
+            }
         }
-        let open: Refusal = refused(&l.es, &recipe(vec![add_of(fight(), "q", "in_front", Vec::new()), into("q")]));
-        assert_eq!((open.kind, open.card.as_deref(), open.exit.as_deref()), (Kind::OpenExit, Some("q"), Some("InsideRange")), "{open}");
+        match outcome(&l.es, &recipe(vec![add_of(fight(), "q", "in_front", Vec::new()), into("q")])) {
+            Ok(o) if (o.kind, o.card.as_deref(), o.exit.as_deref()) == (Kind::OpenExit, Some("q"), Some("InsideRange")) => {}
+            x => bad.push(format!("an exit that leads nowhere: {x:?}")),
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
         let unlinked: Applied = apply(&l.es, &recipe(vec![add_of(fight(), "q", "in_front", Vec::new())])).unwrap();
         assert!(!verify::reached(&fight_in(&unlinked))[l.a.els.len()]);
     }
@@ -1151,5 +1159,107 @@ mod tests {
         }
         assert!(crate::flow_extra::analyzed::worked(&mut rf, &romfs).unwrap().is_none());
         eprintln!("test mod with three added cards written to {}", pack.root.display());
+    }
+
+    fn fed(a: &Ainb, el: usize, k: usize, name: &str) -> crate::ainb::Input {
+        a.input(k, a.find_in(el, k, name).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn feat_a_feed_makes_a_value_read_another_cards_output_and_marks_that_output_read() {
+        let Some(l) = lb() else { return };
+        let q: usize = l.a.find_els("QueryCalcSubsTwoVecAngleXZ")[0];
+        assert_eq!(fed(&l.a, l.sel, 2, "Range").src, -1);
+        let ap: Applied = apply(&l.es, &recipe(vec![feed_of(fight(), card(&l.a, l.sel), "Range", card(&l.a, q), "SubsAngle")])).unwrap();
+        assert!(ap.notes.is_empty(), "{:?}", ap.notes);
+        let b: Ainb = fight_in(&ap);
+        let j: usize = b.slots(q)[2].iter().filter(|o| o.k == 2).position(|o| o.name == "SubsAngle").unwrap();
+        let x: crate::ainb::Input = fed(&b, l.sel, 2, "Range");
+        let again: Applied = apply(&l.es, &recipe(vec![feed_of(fight(), card(&l.a, l.sel), "Distance", card(&l.a, q), "SubsAngle")])).unwrap();
+        let checks: Vec<(&str, bool)> = vec![
+            ("Range reads SubsAngle", (x.src, x.plug, x.flags) == (q as i16, j as i16, 0)),
+            ("SubsAngle has its read bit", b.out_word(q, 2, j).unwrap() & LINKED != 0),
+            ("the listed questions are the ones read", by_value(b.queries_listed(l.sel)) == by_value(b.queries_read(l.sel))),
+            ("the question is listed", b.queries_listed(l.sel).contains(&(b.query_pos(q).unwrap() as u16))),
+            ("one read plug", b.params[l.sel].group(0).iter().filter(|p| p.a as usize == q && b.s(p.b) == "Range").count() == 1),
+            ("the audit is clean", crate::ainb::audit(&b).is_empty()),
+            ("the checks pass", check_graph(&b, "fed").is_ok()),
+            ("a feed that is there already is a note", again.notes.len() == 1 && again.notes[0].text.contains("already reads")),
+        ];
+        let bad: Vec<&str> = checks.iter().filter(|c| !c.1).map(|c| c.0).collect();
+        assert!(bad.is_empty(), "{bad:?}");
+        same_graph(&fight_in(&again), &l.a);
+    }
+
+    fn first_pair(a: &Ainb, ok: impl Fn(usize, usize, &crate::ainb::build::Slot, &crate::ainb::build::Slot) -> bool) -> Option<(usize, String, usize, String)> {
+        for s in 0..a.els.len() {
+            for o in a.slots(s)[2].iter().filter(|o| o.k < 5 && a.slots(s)[2].iter().filter(|p| p.name == o.name).count() == 1) {
+                for r in 0..a.els.len() {
+                    if let Some(x) = a.slots(r)[1].iter().find(|x| x.src > -100 && ok(s, r, o, x)) {
+                        return Some((r, x.name.to_string(), s, o.name.to_string()));
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    #[test]
+    fn feat_a_feed_from_an_output_of_another_type_or_one_the_game_cannot_work_out_there_is_refused() {
+        let Some(l) = lb() else { return };
+        let (es, m): (Vec<Entry>, Ainb) = ba().unwrap();
+        let q = |a: &Ainb, i: usize| a.role(i) & crate::ainb::build::QUERY != 0;
+        let direct = |a: &Ainb, from: usize, to: usize| a.slots(from)[1].iter().any(|x| usize::try_from(x.src).ok() == Some(to));
+        let feeds = |a: &Ainb, g: &Graph, ps: &[(usize, String, usize, String)]| -> Vec<Change> { ps.iter().map(|(r, n, s, o)| feed_of(g.clone(), card(a, *r), n, card(a, *s), o)).collect() };
+        let pair = |a: &Ainb, ok: &dyn Fn(usize, usize, &crate::ainb::build::Slot, &crate::ainb::build::Slot) -> bool| first_pair(a, ok).into_iter().collect::<Vec<(usize, String, usize, String)>>();
+        let looped = |a: &Ainb| -> Vec<(usize, String, usize, String)> {
+            for x in (0..a.els.len()).filter(|&x| q(a, x)) {
+                if let Some(one) = first_pair(a, |s, r, o, i| r == x && s != x && q(a, s) && o.k == i.k && !direct(a, x, s) && !direct(a, s, x)) {
+                    let y: usize = one.2;
+                    if let Some(two) = first_pair(a, |s, r, o, i| r == y && s == x && o.k == i.k) {
+                        return vec![one, two];
+                    }
+                }
+            }
+            Vec::new()
+        };
+        let cases: Vec<(&str, Graph, &Ainb, &Vec<Entry>, Vec<(usize, String, usize, String)>, Kind)> = vec![
+            ("another type", fight(), &l.a, &l.es, pair(&l.a, &|s, r, o, x| q(&l.a, s) && r == l.sel && x.name == "Range" && o.k != x.k), Kind::BadValue),
+            ("a step", action(), &m, &es, pair(&m, &|s, r, o, x| !q(&m, s) && s != r && o.k == x.k), Kind::BadSource),
+            ("itself", fight(), &l.a, &l.es, pair(&l.a, &|s, r, o, x| q(&l.a, s) && s == r && o.k == x.k), Kind::BadSource),
+            ("two feeds that read each other", action(), &m, &es, looped(&m), Kind::BadSource),
+        ];
+        let mut bad: Vec<String> = Vec::new();
+        for (what, g, a, es, ps, kind) in cases {
+            let Some((r, _, s, _)) = ps.last().cloned() else {
+                bad.push(format!("{what}: no such pair in this graph"));
+                continue;
+            };
+            match outcome(es, &recipe(feeds(a, &g, &ps))) {
+                Ok(e) if (e.kind, e.change, e.card.clone()) == (kind, Some(ps.len() - 1), Some(label_of(a, r))) => eprintln!("{what}: {} -> {}: {e}", label_of(a, s), label_of(a, r)),
+                x => bad.push(format!("{what}: {x:?}")),
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    #[test]
+    fn feat_a_feed_from_an_added_card_names_an_output_that_occurs_once_among_its_nodes() {
+        let Some((es, a)) = ba() else { return };
+        let sw: usize = (0..a.els.len()).find(|&i| a.el_type(i) == 7 && a.find_in(i, 1, "Input").and_then(|g| a.input(1, g)).is_some_and(|x| x.src >= 0)).unwrap();
+        let r = |out: &str| recipe(vec![add_of(action(), "t", "turn_while", Vec::new()), feed_of(action(), card(&a, sw), "Input", by_id("t"), out)]);
+        let m: Ainb = module_in(&apply(&es, &r("Result")).unwrap());
+        let src: i16 = fed(&m, sw, 1, "Input").src;
+        let mut bad: Vec<String> = Vec::new();
+        if !(src as usize >= a.els.len() && src >= 0 && m.el_name(src as usize) == "QueryLogicalConjunction") {
+            bad.push(format!("Input reads element {src}, not the added card's QueryLogicalConjunction"));
+        }
+        for (out, k) in [("Bool", Kind::ManyMatch), ("Nope", Kind::NoMatch)] {
+            match outcome(&es, &r(out)) {
+                Ok(e) if (e.kind, e.change) == (k, Some(1)) => {}
+                x => bad.push(format!("{out}: {x:?}")),
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
     }
 }

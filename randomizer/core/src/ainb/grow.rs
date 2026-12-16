@@ -227,6 +227,36 @@ impl Ainb {
         Ok(())
     }
 
+    pub fn feed(&mut self, i: usize, k: usize, name: &str, src: usize, out: &str) -> Res<()> {
+        if k > 4 {
+            return Err(Error::Format("ainb: only number, bool, text and vector inputs are fed"));
+        }
+        let (g, x): (usize, super::Input) = self.input_at(i, k, name)?;
+        if x.src <= -100 {
+            return Err(Error::Format("ainb: the input is read from several places"));
+        }
+        let at: i16 = self.read_out(src, k, out)?;
+        let (on, to): (usize, usize) = if k == BOOL || k == F32 { (i, src) } else { (src, i) };
+        let mut pos: usize = self.params[on].group(0).len();
+        let mut extra: usize = self.params[on].group(0).first().map_or(if self.el_type(on) == 0 { 0 } else { 8 }, |p| p.extra.len());
+        for (n, m) in usize::try_from(x.src).map_or(Vec::new(), |s| vec![(i, s), (s, i)]) {
+            if let Some(j) = self.params[n].group(0).iter().position(|q| q.a as usize == m && self.pool.get(q.b) == Some(name)) {
+                let p: super::Plug = self.params[n].remove_plug(0, j)?;
+                if n == on {
+                    (pos, extra) = (j, p.extra.len());
+                }
+            }
+        }
+        let b: u32 = self.pool.add(name);
+        self.params[on].add_plug(0, pos, super::Plug { a: to as u32, b, extra: vec![0; extra] })?;
+        let o: usize = g * INSZ[k];
+        let rec: &mut [u8] = self.ins[k].get_mut(o..o + INSZ[k]).ok_or(Error::Format("ainb: input out of range"))?;
+        rec[4..6].copy_from_slice(&(src as i16).to_le_bytes());
+        rec[6..8].copy_from_slice(&at.to_le_bytes());
+        rec[8..12].copy_from_slice(&0u32.to_le_bytes());
+        self.sync_queries(i)
+    }
+
     pub fn queries_read(&self, i: usize) -> Vec<u16> {
         let mut want: Vec<u16> = Vec::new();
         for k in 0..6 {
