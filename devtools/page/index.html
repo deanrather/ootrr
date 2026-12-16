@@ -532,6 +532,17 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .rc-ctrl input[type=range] { flex: 1; accent-color: var(--accent); }
 .rc-ctrl input[type=color] { width: 34px; height: 26px; border: 0; background: transparent; padding: 0; cursor: pointer; }
 .rc-pval { font-family: ui-monospace, Consolas, monospace; font-size: 12px; min-width: 50px; text-align: right; color: #cfe6ff; }
+.sk-pics { display: flex; flex-wrap: wrap; gap: 12px; }
+.sk-pic { margin: 0; flex: 1 1 300px; max-width: 480px; display: flex; flex-direction: column; gap: 4px; }
+.sk-pic img { width: 100%; height: auto; background: #0f1215; border: 1px solid var(--line); border-radius: 6px; image-rendering: auto; min-height: 40px; }
+#sk-before { cursor: crosshair; }
+#sk-skin-row[hidden], #sk-ask[hidden], #sk-hint[hidden], .sk-part [hidden] { display: none; }
+.sk-parts { display: flex; flex-direction: column; gap: 8px; }
+.sk-part { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; }
+.sk-copybox { width: 100%; box-sizing: border-box; background: #0f1215; color: inherit; border: 1px solid var(--line); border-radius: 6px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+.sk-copybox[hidden] { display: none; }
+.sk-swatch { display: inline-block; width: 26px; height: 26px; border: 1px solid var(--line); border-radius: 4px; }
+.sk-lab { min-width: 150px; font-size: 12px; color: var(--soft); }
 .rc-sub { font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: var(--soft); }
 .rc-pills { display: flex; flex-wrap: wrap; gap: 6px; }
 .rc-pill { padding: 4px 10px; border-radius: 14px; font-size: 12px; }
@@ -1481,6 +1492,61 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
         </div>
         <span id="rc-status" class="rc-msg">idle</span>
       </div>
+      <div class="rc-card" id="sk-card">
+        <div class="rc-row">
+          <strong>Skin</strong>
+          <span class="rc-msg">Colour an enemy's skin part by part and copy the recipe. No game needed.</span>
+        </div>
+        <div class="rc-row">
+          <input id="sk-filter" type="text" placeholder="Filter enemies..." style="width:170px;">
+          <select id="sk-enemy" style="min-width:240px;"></select>
+        </div>
+        <div class="rc-row" id="sk-skin-row" hidden>
+          <label class="rc-kind">Skin <select id="sk-skin" style="min-width:300px;"></select></label>
+          <button id="sk-all">Copy parts to all skins</button>
+        </div>
+        <div class="sk-pics">
+          <figure class="sk-pic"><figcaption class="rc-kind">Before (click a colour to colour that part)</figcaption><img id="sk-before" alt="The skin as the game has it"></figure>
+          <figure class="sk-pic"><figcaption class="rc-kind">After</figcaption><img id="sk-after" alt="The skin with your colours"></figure>
+        </div>
+        <div id="sk-cap" class="rc-msg"></div>
+        <div id="sk-hint" class="rc-msg" hidden>Click a part of the Before picture to pick its colour, then choose the colour it should become.</div>
+        <div id="sk-parts" class="sk-parts"></div>
+        <div class="rc-row">
+          <label class="rc-kind"><input id="sk-live" type="checkbox"> Show in game</label>
+          <button id="sk-putback">Put back</button>
+          <span class="rc-msg">Shows on every enemy with this skin, a few seconds after you let go.</span>
+          <span id="sk-live-msg" class="rc-msg"></span>
+        </div>
+        <textarea id="sk-copybox" class="sk-copybox" readonly rows="6" hidden></textarea>
+        <div id="sk-ask" class="rc-row" hidden>
+          <span id="sk-ask-text" class="rc-msg bad"></span>
+          <button id="sk-ask-yes">Yes</button>
+          <button id="sk-ask-no">Cancel</button>
+        </div>
+        <div class="rc-row">
+          <strong>Saved</strong>
+          <select id="sk-saved" style="min-width:260px;"></select>
+          <button id="sk-load">Load</button>
+          <button id="sk-remove">Remove</button>
+        </div>
+        <div class="rc-row">
+          <input id="sk-name" type="text" maxlength="60" placeholder="Name..." style="width:200px;">
+          <button id="sk-save">Save</button>
+          <button id="sk-save-as">Save as</button>
+          <span id="sk-saved-msg" class="rc-msg"></span>
+        </div>
+        <div class="rc-row">
+          <button id="sk-undo" disabled>Undo</button>
+          <button id="sk-redo" disabled>Redo</button>
+          <label class="rc-kind"><input id="sk-original" type="checkbox"> Show original</label>
+          <button id="sk-clear">Remove all parts</button>
+          <button id="sk-copy">Copy recipe</button>
+          <button id="sk-copy-rust">Copy Rust</button>
+          <span id="sk-count" class="rc-msg">0 of 8 parts</span>
+          <span id="sk-status" class="rc-msg">idle</span>
+        </div>
+      </div>
       <div class="rc-card">
         <div class="rc-row">
           <select id="rc-enemy-sel"></select>
@@ -1609,6 +1675,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 <script src="logic-win.js"></script>
 <script src="silver.js"></script>
 <script src="recolor.js"></script>
+<script src="skin.js"></script>
 <script src="scale.js"></script>
 <script src="score_weights.js"></script>
 <script src="shell.js"></script>

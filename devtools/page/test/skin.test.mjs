@@ -1,0 +1,1040 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import vm from "node:vm";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const skinPath = path.resolve(here, "..", "skin.js");
+
+function loadSkin(extra) {
+  const sandbox = {
+    console,
+    Math,
+    Number,
+    String,
+    Array,
+    Object,
+    Promise,
+    Error,
+    JSON,
+    Set,
+    ...(extra || {})
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(skinPath, "utf8"), sandbox, { filename: "skin.js" });
+  sandbox.SK = vm.runInContext("SK", sandbox);
+  return sandbox;
+}
+
+function later() {
+  let go = null;
+  const p = new Promise(r => { go = r; });
+  return { p, go };
+}
+
+function ok(j) {
+  return { ok: true, status: 200, json: async () => j };
+}
+
+function png(extra) {
+  return ok({ w: 4, h: 4, png: "AAAA", blocks: 10, skipped: 0, changed: 3, empty: [], ...(extra || {}) });
+}
+
+function part(over) {
+  return { rgb: "#aa2828", to: "#2828aa", hue: 0, pick: "hue", span: 25, lo: 0, hi: 1, empty: false, ...(over || {}) };
+}
+
+function ready(ctx) {
+  const pics = [];
+  ctx.skSetPic = (id, url) => pics.push([id, url]);
+  ctx.SK.kind = "Enemy_X";
+  ctx.SK.skin = "X_Alb";
+  ctx.SK.beforeUrl = "blob:before";
+  ctx.SK.afterUrl = "blob:before";
+  ctx.SK.parts = [part()];
+  return pics;
+}
+
+test("paint keeps one request in flight and sends the newest values when it returns", async () => {
+  const gates = [later(), later(), later()];
+  const sent = [];
+  const ctx = loadSkin({
+    fetch: (url, opt) => {
+      sent.push({ url, body: JSON.parse(opt.body) });
+      return gates[sent.length - 1].p;
+    }
+  });
+  const pics = ready(ctx);
+  const first = ctx.skPaint(false);
+  ctx.SK.parts[0].to = "#111111";
+  ctx.skPaint(false);
+  ctx.SK.parts[0].to = "#222222";
+  ctx.skPaint(false);
+  ctx.SK.parts[0].to = "#333333";
+  ctx.skPaint(true);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].url, "/api/skin/paint");
+  assert.equal(sent[0].body.full, false);
+  assert.equal(sent[0].body.skin, "X_Alb");
+  gates[0].go(png());
+  assert.equal(await first, true);
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].body.parts[0].to, "#333333");
+  assert.equal(sent[1].body.full, true);
+  assert.equal(pics.length, 1);
+  gates[1].go(png({ png: "BBBB" }));
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(sent.length, 2);
+  assert.deepEqual(pics[1], ["sk-after", "data:image/png;base64,BBBB"]);
+  assert.equal(ctx.SK.afterUrl, "data:image/png;base64,BBBB");
+});
+
+test("a drag of 5 changes with slow answers shows a picture before it ends and ends on the last values", async () => {
+  const gates = [];
+  const sent = [];
+  const ctx = loadSkin({
+    fetch: (url, opt) => {
+      const g = later();
+      gates.push(g);
+      sent.push(JSON.parse(opt.body));
+      return g.p;
+    }
+  });
+  const pics = ready(ctx);
+  const tick = () => new Promise(r => setTimeout(r, 0));
+  const colours = ["#101010", "#202020", "#303030", "#404040", "#505050"];
+  ctx.SK.parts[0].to = colours[0];
+  ctx.skPaint(false);
+  for (let i = 1; i < 4; i++) {
+    ctx.SK.parts[0].to = colours[i];
+    ctx.skPaint(false);
+  }
+  gates[0].go(png({ png: "P0" }));
+  await tick();
+  assert.deepEqual(pics, [["sk-after", "data:image/png;base64,P0"]]);
+  ctx.SK.parts[0].to = colours[4];
+  ctx.skPaint(true);
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].parts[0].to, colours[3]);
+  gates[1].go(png({ png: "P1" }));
+  await tick();
+  assert.equal(sent.length, 3);
+  assert.equal(sent[2].parts[0].to, colours[4]);
+  assert.equal(sent[2].full, true);
+  gates[2].go(png({ png: "P2" }));
+  await tick();
+  assert.equal(ctx.SK.afterUrl, "data:image/png;base64,P2");
+  assert.equal(pics.length, 3);
+});
+
+test("an old preview answer never replaces a newer full one", async () => {
+  const gates = [];
+  const sent = [];
+  const ctx = loadSkin({
+    fetch: (url, opt) => {
+      const g = later();
+      gates.push(g);
+      sent.push(JSON.parse(opt.body));
+      return g.p;
+    }
+  });
+  ready(ctx);
+  ctx.skSetPic = () => {};
+  const tick = () => new Promise(r => setTimeout(r, 0));
+  ctx.skPaint(false);
+  ctx.skPaint(true);
+  assert.equal(sent.length, 1);
+  gates[0].go(png({ png: "PREVIEW" }));
+  await tick();
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].full, true);
+  gates[1].go(png({ png: "FULL" }));
+  await tick();
+  assert.equal(ctx.SK.afterUrl, "data:image/png;base64,FULL");
+  assert.equal(sent.length, 2);
+});
+
+test("an answer for a skin that was left and opened again is dropped", async () => {
+  const slow = later();
+  const ctx = loadSkin({ fetch: () => slow.p });
+  const pics = ready(ctx);
+  const first = ctx.skPaint(true);
+  ctx.skClearPics();
+  pics.length = 0;
+  slow.go(png());
+  assert.equal(await first, false);
+  assert.equal(pics.length, 0);
+  assert.equal(ctx.SK.afterUrl, "");
+});
+
+test("the empty marks, the skipped caption and an error wait for the same values", async () => {
+  const slow = later();
+  const ctx = loadSkin({ fetch: () => slow.p });
+  const pics = ready(ctx);
+  const marks = [];
+  const caps = [];
+  ctx.skMarkEmpty = l => marks.push(l);
+  ctx.skById = id => (id === "sk-cap" ? { set textContent(t) { caps.push(t); } } : null);
+  const first = ctx.skPaint(true);
+  ctx.SK.parts[0].to = "#999999";
+  slow.go(png({ empty: [0], skipped: 4 }));
+  assert.equal(await first, true);
+  assert.equal(pics.length, 1);
+  assert.deepEqual(marks, []);
+  assert.deepEqual(caps, []);
+  const bad = later();
+  const c2 = loadSkin({ fetch: () => bad.p });
+  const p2 = ready(c2);
+  const run = c2.skPaint(true);
+  c2.SK.parts[0].to = "#999999";
+  bad.go({ ok: false, status: 400, json: async () => ({ error: "boom" }) });
+  await run;
+  assert.equal(c2.SK.note, "");
+  assert.equal(p2.length, 0);
+});
+
+test("Remove all parts during a request does not leave the late picture up", async () => {
+  const gates = [];
+  const ctx = loadSkin({
+    fetch: () => {
+      const g = later();
+      gates.push(g);
+      return g.p;
+    }
+  });
+  ready(ctx);
+  ctx.skSetPic = () => {};
+  const tick = () => new Promise(r => setTimeout(r, 0));
+  ctx.skPaint(true);
+  ctx.SK.parts = [];
+  ctx.skPaint(true);
+  gates[0].go(png({ png: "OLDPARTS" }));
+  await tick();
+  assert.equal(gates.length, 2);
+  gates[1].go(png({ png: "NOPARTS" }));
+  await tick();
+  assert.equal(ctx.SK.afterUrl, "data:image/png;base64,NOPARTS");
+});
+
+test("a paint answer for another opened skin is dropped", async () => {
+  const slow = later();
+  const ctx = loadSkin({ fetch: () => slow.p });
+  const pics = ready(ctx);
+  const first = ctx.skPaint(true);
+  ctx.skClearPics();
+  ctx.SK.skin = "Other_Alb";
+  ctx.SK.parts = [];
+  pics.length = 0;
+  slow.go(png());
+  assert.equal(await first, false);
+  assert.equal(pics.length, 0);
+});
+
+test("a late skin picture for a skin no longer picked is dropped", async () => {
+  const slow = later();
+  const ctx = loadSkin();
+  const pics = [];
+  ctx.skSetPic = (id, url) => pics.push([id, url]);
+  ctx.skLoadPic = name => (name === "One_Alb" ? slow.p : Promise.resolve("blob:two"));
+  const first = ctx.skPick("One_Alb");
+  const second = ctx.skPick("Two_Alb");
+  assert.equal(await second, true);
+  slow.go("blob:one");
+  assert.equal(await first, false);
+  assert.equal(ctx.SK.skin, "Two_Alb");
+  assert.equal(ctx.SK.beforeUrl, "blob:two");
+  assert.ok(!pics.some(p => p[1] === "blob:one"));
+});
+
+test("an answer for an enemy no longer picked is dropped", async () => {
+  const slow = later();
+  const fast = later();
+  const ctx = loadSkin({ fetch: url => (url.includes("Enemy_A") ? slow.p : fast.p) });
+  ctx.skSetPic = () => {};
+  const loaded = [];
+  ctx.skLoadPic = name => { loaded.push(name); return Promise.resolve("blob:" + name); };
+  const first = ctx.skPickKind("Enemy_A");
+  const second = ctx.skPickKind("Enemy_B");
+  fast.go(ok({ skins: [{ name: "B_Alb", w: 4, h: 4 }] }));
+  await second;
+  slow.go(ok({ skins: [{ name: "A_Alb", w: 4, h: 4 }] }));
+  assert.equal(await first, false);
+  assert.equal(ctx.SK.kind, "Enemy_B");
+  assert.deepEqual(loaded, ["B_Alb"]);
+});
+
+test("changing the enemy or skin clears the pictures and parts at once, and a failed load leaves them cleared with the server's sentence", async () => {
+  const gate = later();
+  const ctx = loadSkin({ fetch: () => gate.p });
+  const pics = ready(ctx);
+  ctx.skPickKind("Enemy_Y");
+  assert.deepEqual(pics, [["sk-before", ""], ["sk-after", ""]]);
+  assert.equal(ctx.SK.parts.length, 0);
+  assert.equal(ctx.SK.beforeUrl, "");
+  gate.go({ ok: false, status: 404, json: async () => ({ error: "the game has no model file Model/Y.bfres.zs" }) });
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(ctx.SK.note, "the game has no model file Model/Y.bfres.zs");
+  const pics2 = ready(ctx);
+  ctx.skLoadPic = () => Promise.reject(new Error("Y_Alb can't be read as a picture"));
+  const run = ctx.skPick("Z_Alb");
+  assert.deepEqual(pics2, [["sk-before", ""], ["sk-after", ""]]);
+  assert.equal(ctx.SK.beforeUrl, "");
+  assert.equal(await run, false);
+  assert.equal(ctx.SK.note, "Y_Alb can't be read as a picture");
+  assert.equal(ctx.SK.afterUrl, "");
+});
+
+test("a failed paint empties the After picture and shows the server's sentence", async () => {
+  const ctx = loadSkin({ fetch: async () => ({ ok: false, status: 400, json: async () => ({ error: "part 0: to must be a colour like #rrggbb" }) }) });
+  const pics = ready(ctx);
+  assert.equal(await ctx.skPaint(true), false);
+  assert.deepEqual(pics, [["sk-after", ""]]);
+  assert.equal(ctx.SK.note, "part 0: to must be a colour like #rrggbb");
+});
+
+test("the enemy list comes from /api/skins/enemies, and nothing loads until the card is shown", async () => {
+  const asked = [];
+  let seen = null;
+  const card = {};
+  const ctx = loadSkin({
+    document: { getElementById: id => (id === "sk-card" ? card : null) },
+    IntersectionObserver: function (cb) {
+      seen = cb;
+      this.observe = () => {};
+      this.disconnect = () => {};
+    },
+    fetch: async url => {
+      asked.push(url);
+      return ok({ enemies: [{ kind: "Enemy_LikeLike", skins: 1 }] });
+    }
+  });
+  ctx.skPickKind = async () => true;
+  ctx.skRenderKinds = () => [{ kind: "Enemy_LikeLike" }];
+  ctx.skFirstShown(ctx.skLoadKinds);
+  assert.deepEqual(asked, []);
+  seen([{ isIntersecting: false }]);
+  assert.deepEqual(asked, []);
+  seen([{ isIntersecting: true }]);
+  await new Promise(r => setTimeout(r, 0));
+  assert.deepEqual(asked, ["/api/skins/enemies"]);
+  assert.deepEqual(ctx.SK.kinds.map(k => k.kind), ["Enemy_LikeLike"]);
+});
+
+test("a click on the Before picture asks for the pixel and adds a part, at most 8", async () => {
+  const asked = [];
+  const ctx = loadSkin({
+    fetch: async url => {
+      asked.push(url);
+      return ok({ rgb: "#aa2828", hue: 25.5, chroma: 0.1, light: 0.5, pick: "hue" });
+    }
+  });
+  ready(ctx);
+  ctx.SK.parts = [];
+  ctx.skPaint = () => {};
+  const ev = { clientX: 60, clientY: 30, currentTarget: { getBoundingClientRect: () => ({ left: 10, top: 10, width: 100, height: 100 }) } };
+  assert.equal(await ctx.skClick(ev), true);
+  assert.match(asked[0], /^\/api\/skin\/pixel\?skin=X_Alb&x=0\.5&y=0\.2/);
+  const p = ctx.SK.parts[0];
+  assert.deepEqual([p.to, p.rgb, p.span, p.lo, p.hi, p.pick], ["#aa2828", "#aa2828", 15, 0, 1, "hue"]);
+  while (ctx.SK.parts.length < 8) ctx.SK.parts.push(part());
+  assert.equal(await ctx.skClick(ev), false);
+  assert.equal(ctx.SK.parts.length, 8);
+  assert.equal(asked.length, 1);
+});
+
+test("a part named in empty says it matches nothing", () => {
+  const ctx = loadSkin();
+  ctx.SK.parts = [part(), part(), part()];
+  ctx.skMarkEmpty([1]);
+  assert.deepEqual(ctx.SK.parts.map(p => p.empty), [false, true, false]);
+});
+
+test("after a full paint the page says how many blocks the build cannot recolour", () => {
+  const ctx = loadSkin();
+  ctx.SK.skin = "X_Alb";
+  ctx.skSetPic = () => {};
+  const caps = [];
+  ctx.skById = id => (id === "sk-cap" ? { set textContent(t) { caps.push(t); } } : null);
+  ctx.skPaintDone(true, { w: 4, h: 4, png: "AA", blocks: 200, skipped: 6, changed: 20, empty: [] }, true);
+  ctx.skPaintDone(true, { w: 4, h: 4, png: "AA", blocks: 200, skipped: 0, changed: 20, empty: [] }, true);
+  ctx.skPaintDone(false, { w: 4, h: 4, png: "AA", blocks: 0, skipped: 0, changed: 0, empty: [] }, true);
+  assert.equal(caps.length, 2);
+  assert.match(caps[0], /6 of 200 blocks/);
+  assert.equal(caps[1], "");
+});
+
+test("a number box being typed in is not rewritten", () => {
+  const a = { value: "" };
+  const b = { value: "" };
+  const ctx = loadSkin({ document: { activeElement: b } });
+  ctx.skSyncPair(a, b, 40);
+  assert.equal(a.value, "40");
+  assert.equal(b.value, "");
+});
+
+test("Copy recipe gives enemy and the parts of every skin as JSON", () => {
+  const ctx = loadSkin();
+  ready(ctx);
+  ctx.SK.parts = [part({ hue: 25.5, span: 30, lo: 0.2, hi: 0.9 }), part({ pick: "grey", to: "#00ff00" })];
+  const j = JSON.parse(ctx.skRecipe());
+  assert.deepEqual(Object.keys(j), ["enemy", "skins"]);
+  assert.equal(j.enemy, "Enemy_X");
+  assert.deepEqual(Object.keys(j.skins), ["X_Alb"]);
+  assert.deepEqual(JSON.parse(JSON.stringify(j.skins.X_Alb[0])), { to: "#2828aa", pick: "hue", light: [0.2, 0.9], mid: 25.5, span: 30 });
+  assert.deepEqual(JSON.parse(JSON.stringify(j.skins.X_Alb[1])), { to: "#00ff00", pick: "grey", light: [0, 1] });
+});
+
+test("Copy Rust gives one Tint line a part, and a grey part uses grey", () => {
+  const ctx = loadSkin();
+  ready(ctx);
+  ctx.SK.parts = [part({ hue: 25.5, span: 30, lo: 0.2, hi: 0.9 }), part({ pick: "grey", to: "#00ff00" })];
+  assert.equal(
+    ctx.skRust(),
+    "// X_Alb\nTint::new([40, 40, 170]).band(25.5, 30.0).chroma(3.0, 12.0).light(0.2, 0.9)\nTint::new([0, 255, 0]).grey(6.0, 18.0).light(0.0, 1.0)"
+  );
+});
+
+test("Copy recipe and Copy Rust cover every skin that has parts, the skin named first", () => {
+  const ctx = loadSkin();
+  ready(ctx);
+  ctx.SK.skins = [{ name: "X_Alb" }, { name: "Y_Alb" }, { name: "Z_Alb" }];
+  ctx.SK.store = { Z_Alb: [part({ to: "#00ff00" })], Y_Alb: [] };
+  ctx.SK.name = "Mine";
+  const j = JSON.parse(ctx.skRecipe());
+  assert.deepEqual(Object.keys(j), ["name", "enemy", "skins"]);
+  assert.equal(j.name, "Mine");
+  assert.equal(Object.keys(j.skins).join(","), "X_Alb,Z_Alb");
+  const rust = ctx.skRust().split("\n");
+  assert.deepEqual([rust[0], rust[2], rust[3]], ["// X_Alb", "", "// Z_Alb"]);
+  assert.match(rust[4], /^Tint::new\(\[0, 255, 0\]\)/);
+});
+
+test("the copy buttons put the text on the clipboard and refuse with no part", async () => {
+  const wrote = [];
+  const ctx = loadSkin({ navigator: { clipboard: { writeText: async t => { wrote.push(t); } } } });
+  ready(ctx);
+  assert.equal(await ctx.skCopy(ctx.skRecipe(), "recipe"), true);
+  assert.equal(JSON.parse(wrote[0]).enemy, "Enemy_X");
+  ctx.SK.parts = [];
+  assert.equal(await ctx.skCopy("x", "recipe"), false);
+  assert.equal(wrote.length, 1);
+});
+
+test("the page does no colour maths any more", () => {
+  const ctx = loadSkin();
+  for (const gone of ["skTint", "skRepaint", "SK_LIN", "skCurve"]) assert.equal(typeof ctx[gone], "undefined", gone);
+});
+
+test("skin.js is plain DOM and the card has images, no canvas, and the new controls", () => {
+  const src = fs.readFileSync(skinPath, "utf8");
+  for (const bad of ["innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "<!--", "/*", "canvas"]) {
+    assert.equal(src.includes(bad), false, bad);
+  }
+  assert.equal(/\beval\s*\(/.test(src), false);
+  assert.equal(src.includes("//"), false);
+  const html = fs.readFileSync(path.resolve(here, "..", "index.html"), "utf8");
+  assert.ok(html.includes('<script src="skin.js"></script>'));
+  const from = html.indexOf('id="sk-card"');
+  const card = html.slice(from, html.indexOf('<div class="rc-card"', from + 10));
+  assert.equal(card.includes("canvas"), false);
+  assert.ok(card.includes('<img id="sk-before"') && card.includes('<img id="sk-after"'));
+  for (const id of ["sk-filter", "sk-enemy", "sk-skin", "sk-parts", "sk-original", "sk-clear", "sk-copy", "sk-copy-rust", "sk-status", "sk-cap", "sk-undo", "sk-redo", "sk-all", "sk-saved", "sk-load", "sk-save", "sk-save-as", "sk-remove", "sk-name", "sk-saved-msg", "sk-ask", "sk-ask-text", "sk-ask-yes", "sk-ask-no"]) {
+    assert.ok(card.includes(`id="${id}"`), id);
+  }
+  for (const gone of ["sk-hue", "sk-gain", "sk-lift"]) assert.equal(html.includes(`id="${gone}`), false, gone);
+  assert.ok(from > html.indexOf('id="panel-recolor"') && from < html.indexOf('id="rc-enemy-sel"'));
+  const rs = fs.readFileSync(path.resolve(here, "..", "..", "src", "page.rs"), "utf8");
+  assert.ok(rs.includes('("/skin.js"'));
+});
+
+test("the skin picture is read into a data address, and the card uses no blob address", async () => {
+  const src = fs.readFileSync(skinPath, "utf8");
+  for (const bad of ["blob:", "createObjectURL", "revokeObjectURL"]) assert.equal(src.includes(bad), false, bad);
+  const html = fs.readFileSync(path.resolve(here, "..", "index.html"), "utf8");
+  const from = html.indexOf('id="sk-card"');
+  assert.equal(html.slice(from, html.indexOf('<div class="rc-card"', from + 10)).includes("blob:"), false);
+  const asked = [];
+  const ctx = loadSkin({
+    fetch: async url => {
+      asked.push(url);
+      return { ok: true, status: 200, blob: async () => "BLOB" };
+    },
+    FileReader: function () {
+      this.readAsDataURL = b => {
+        this.result = "data:image/png;base64,from-" + b;
+        this.onload();
+      };
+    }
+  });
+  assert.equal(await ctx.skLoadPic("X_Alb"), "data:image/png;base64,from-BLOB");
+  assert.deepEqual(asked, ["/api/skin.png?name=X_Alb"]);
+});
+
+test("opening a skin sets the Skin list to it", async () => {
+  const ctx = loadSkin();
+  const seen = [];
+  ctx.skRenderSkins = () => seen.push(ctx.SK.skin);
+  ctx.skSetPic = () => {};
+  ctx.skLoadPic = async () => "data:image/png;base64,AA";
+  await ctx.skPick("Two_Alb");
+  assert.ok(seen.length > 0);
+  assert.ok(seen.every(s => s === "Two_Alb"));
+});
+
+function fakeDoc(over) {
+  const box = { hidden: true, value: "", focus() {}, select() { this.selected = true; } };
+  const document = {
+    body: { appendChild: () => {}, removeChild: () => {} },
+    getElementById: id => (id === "sk-copybox" ? box : null),
+    createElement: () => ({ style: {}, setAttribute() {}, select() {} }),
+    execCommand: () => true,
+    ...(over || {})
+  };
+  return { box, document };
+}
+
+test("Copy tries the clipboard, then a hidden textarea, then a read-only box", async () => {
+  const refuse = { clipboard: { writeText: async () => { throw new Error("refused"); } } };
+  const a = fakeDoc();
+  const c1 = loadSkin({ navigator: refuse, document: a.document });
+  ready(c1);
+  assert.equal(await c1.skCopy("T", "recipe"), true);
+  assert.equal(a.box.hidden, true);
+  const b = fakeDoc({ execCommand: () => false });
+  const c2 = loadSkin({ navigator: refuse, document: b.document });
+  ready(c2);
+  const said = [];
+  c2.skStatus = (t, cls) => said.push([t, cls]);
+  assert.equal(await c2.skCopy("TEXT", "recipe"), false);
+  assert.equal(b.box.hidden, false);
+  assert.equal(b.box.value, "TEXT");
+  assert.equal(b.box.selected, true);
+  assert.match(said[0][0], /selected in the box/);
+});
+
+function liveCtx() {
+  const sent = [];
+  const gates = [];
+  const ctx = loadSkin({
+    fetch: (url, opt) => {
+      if (url === "/api/skin/live") {
+        sent.push(JSON.parse(opt.body));
+        const g = later();
+        gates.push(g);
+        return g.p;
+      }
+      return Promise.resolve(png());
+    }
+  });
+  ready(ctx);
+  ctx.skSetPic = () => {};
+  return { ctx, sent, gates };
+}
+
+const tickOf = () => new Promise(r => setTimeout(r, 0));
+
+test("Show in game sends nothing while dragging or unticked, and the tick sends at once", async () => {
+  const { ctx, sent, gates } = liveCtx();
+  ctx.skPaint(false);
+  await ctx.skRelease();
+  assert.equal(sent.length, 0);
+  ctx.SK.live = false;
+  ctx.skLiveSend();
+  assert.equal(sent.length, 0);
+  ctx.skLiveTick(true);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].op, "show");
+  assert.equal(sent[0].skin, "X_Alb");
+  assert.equal(sent[0].parts.length, 1);
+  gates[0].go(ok({ ready: true, text: "Wrote X_Alb.png into the skin preview." }));
+  await tickOf();
+  ctx.skLiveTick(false);
+  ctx.skRelease();
+  assert.equal(sent.length, 1);
+});
+
+test("Show in game keeps one request in flight and the newest values win", async () => {
+  const { ctx, sent, gates } = liveCtx();
+  ctx.SK.live = true;
+  ctx.SK.parts[0].to = "#111111";
+  ctx.skLiveSend();
+  ctx.SK.parts[0].to = "#222222";
+  ctx.skLiveSend();
+  ctx.SK.parts[0].to = "#333333";
+  ctx.skLiveSend();
+  assert.equal(sent.length, 1);
+  gates[0].go(ok({ ready: true, text: "a" }));
+  await tickOf();
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].parts[0].to, "#333333");
+  gates[1].go(ok({ ready: true, text: "b" }));
+  await tickOf();
+  assert.equal(sent.length, 2);
+});
+
+test("Put back sends clear and unticks, and a refusal sentence is shown", async () => {
+  const { ctx, sent, gates } = liveCtx();
+  const said = [];
+  ctx.skLiveSay = (t, c) => said.push([t, c]);
+  ctx.SK.live = true;
+  const run = ctx.skPutBack();
+  assert.deepEqual(sent, [{ op: "clear" }]);
+  assert.equal(ctx.SK.live, false);
+  gates[0].go({ ok: false, status: 409, json: async () => ({ error: "This game was started without the skin preview. Start it again from a playtest." }) });
+  assert.equal(await run, false);
+  assert.match(said[0][0], /started without the skin preview/);
+});
+
+test("a paint that ends later does not overwrite the copy message", async () => {
+  const slow = later();
+  const ctx = loadSkin({ fetch: () => slow.p });
+  ready(ctx);
+  const said = [];
+  ctx.skStatus = t => said.push(t);
+  const run = ctx.skPaint(true);
+  slow.go(png());
+  await run;
+  assert.deepEqual(said, []);
+});
+
+function fresh(extra) {
+  const ctx = loadSkin({ fetch: async () => png(), ...(extra || {}) });
+  ctx.skSetPic = () => {};
+  ctx.skLoadPic = async n => "data:image/png;base64," + n;
+  ctx.SK.kind = "Enemy_X";
+  ctx.SK.skin = "X_Alb";
+  ctx.SK.skins = [{ name: "X_Alb" }, { name: "Y_Alb" }, { name: "Z_Alb" }];
+  ctx.SK.beforeUrl = "data:before";
+  ctx.skHistReset();
+  return ctx;
+}
+
+const tos = ctx => ctx.SK.parts.map(p => p.to).join(",");
+
+test("undo and redo step back through releases, added parts, removed parts, and a new step drops the redo", async () => {
+  const ctx = fresh();
+  const put = to => {
+    ctx.SK.parts.push(part({ to }));
+    ctx.skRelease();
+  };
+  put("#111111");
+  put("#222222");
+  ctx.SK.parts[0].to = "#333333";
+  ctx.skRelease();
+  ctx.skRelease();
+  ctx.SK.parts.splice(1, 1);
+  ctx.skRelease();
+  assert.equal(ctx.SK.hist.length, 5);
+  assert.equal(tos(ctx), "#333333");
+  assert.equal(await ctx.skUndo(), true);
+  assert.equal(tos(ctx), "#333333,#222222");
+  await ctx.skUndo();
+  assert.equal(tos(ctx), "#111111,#222222");
+  await ctx.skUndo();
+  assert.equal(tos(ctx), "#111111");
+  await ctx.skUndo();
+  assert.equal(tos(ctx), "");
+  assert.equal(await ctx.skUndo(), false);
+  await ctx.skRedo();
+  await ctx.skRedo();
+  assert.equal(tos(ctx), "#111111,#222222");
+  put("#444444");
+  assert.equal(await ctx.skRedo(), false);
+  assert.equal(tos(ctx), "#111111,#222222,#444444");
+  assert.equal(ctx.SK.hist.length, 4);
+});
+
+test("undo keeps at most 100 steps", async () => {
+  const ctx = fresh();
+  for (let i = 0; i < 150; i++) {
+    ctx.SK.parts = [part({ to: "#" + (0x100000 + i).toString(16) })];
+    ctx.skRecord();
+  }
+  assert.equal(ctx.SK.hist.length, 101);
+  let undone = 0;
+  while (await ctx.skUndo()) undone += 1;
+  assert.equal(undone, 100);
+  assert.equal(tos(ctx), "#100031");
+  let redone = 0;
+  while (await ctx.skRedo()) redone += 1;
+  assert.equal(redone, 100);
+  assert.equal(tos(ctx), "#100095");
+});
+
+test("an undo of a part sends the new picture and the skins to the game", async () => {
+  const sent = [];
+  const ctx = fresh({ fetch: async (url, opt) => { sent.push([url, JSON.parse(opt.body)]); return png(); } });
+  ctx.SK.live = true;
+  ctx.SK.parts.push(part());
+  ctx.skRelease();
+  await tickOf();
+  sent.length = 0;
+  await ctx.skUndo();
+  await tickOf();
+  assert.ok(sent.some(s => s[0] === "/api/skin/paint" && s[1].parts.length === 0));
+  assert.ok(sent.some(s => s[0] === "/api/skin/live" && s[1].skin === "X_Alb" && s[1].parts.length === 0));
+});
+
+test("changing skin inside one enemy keeps the parts of every skin", async () => {
+  const ctx = fresh();
+  ctx.SK.parts.push(part({ to: "#aa0000" }));
+  await ctx.skSwitch("Y_Alb");
+  assert.equal(ctx.SK.skin, "Y_Alb");
+  assert.equal(ctx.SK.parts.length, 0);
+  ctx.SK.parts.push(part({ to: "#00bb00" }));
+  ctx.skRelease();
+  await ctx.skSwitch("X_Alb");
+  assert.equal(tos(ctx), "#aa0000");
+  await ctx.skSwitch("Y_Alb");
+  assert.equal(tos(ctx), "#00bb00");
+  assert.equal(ctx.skUsed().join(","), "X_Alb,Y_Alb");
+  await ctx.skSwitch("Z_Alb");
+  assert.equal(ctx.skUsed().join(","), "X_Alb,Y_Alb");
+  assert.equal(ctx.skSnap().includes("#aa0000") && ctx.skSnap().includes("#00bb00"), true);
+});
+
+test("changing the enemy forgets the parts and the steps of the old one", async () => {
+  const ctx = fresh({ fetch: async url => (url.startsWith("/api/skins?") ? ok({ skins: [{ name: "B_Alb", w: 4, h: 4 }] }) : png()) });
+  ctx.SK.parts.push(part());
+  ctx.skRelease();
+  assert.equal(ctx.SK.hist.length, 2);
+  await ctx.skPickKind("Enemy_B");
+  assert.equal(ctx.skUsed().length, 0);
+  assert.equal(ctx.SK.hist.length, 1);
+  assert.equal(ctx.SK.skin, "B_Alb");
+});
+
+test("Copy parts to all skins gives every skin the same parts, as separate copies, in one step", async () => {
+  const ctx = fresh();
+  assert.equal(ctx.skCopyAll(), false);
+  ctx.SK.parts.push(part({ to: "#123456" }), part({ to: "#654321", empty: true }));
+  ctx.skRelease();
+  const before = ctx.SK.hist.length;
+  assert.equal(ctx.skCopyAll(), true);
+  assert.equal(ctx.SK.hist.length, before + 1);
+  assert.equal(ctx.skUsed().join(","), "X_Alb,Y_Alb,Z_Alb");
+  for (const n of ["Y_Alb", "Z_Alb"]) {
+    assert.equal(ctx.SK.store[n].map(p => p.to).join(","), "#123456,#654321");
+    assert.equal(ctx.SK.store[n].some(p => p.empty), false);
+    assert.notEqual(ctx.SK.store[n][0], ctx.SK.parts[0]);
+  }
+  ctx.SK.store.Y_Alb[0].to = "#ffffff";
+  assert.equal(tos(ctx), "#123456,#654321");
+  await ctx.skUndo();
+  assert.equal(ctx.skUsed().join(","), "X_Alb");
+});
+
+test("Ctrl+Z and Ctrl+Y undo and redo, but not while a text box has the cursor or the card is hidden", async () => {
+  const ctx = fresh();
+  ctx.SK.parts.push(part({ to: "#111111" }));
+  ctx.skRelease();
+  const ev = (key, target, more) => ({ ctrlKey: true, key, target, preventDefault() { this.stopped = true; }, ...(more || {}) });
+  const typed = ev("z", { tagName: "INPUT", type: "text" });
+  assert.equal(ctx.skKeyDown(typed), false);
+  assert.equal(typed.stopped, undefined);
+  assert.equal(ctx.skKeyDown(ev("z", { tagName: "INPUT", type: "number" })), false);
+  assert.equal(ctx.skKeyDown(ev("z", { tagName: "TEXTAREA" })), false);
+  assert.equal(ctx.skKeyDown({ key: "z", target: { tagName: "BODY" } }), false);
+  assert.equal(tos(ctx), "#111111");
+  const slider = ev("z", { tagName: "INPUT", type: "range" });
+  assert.equal(ctx.skKeyDown(slider), true);
+  assert.equal(slider.stopped, true);
+  await tickOf();
+  assert.equal(tos(ctx), "");
+  assert.equal(ctx.skKeyDown(ev("y", { tagName: "BODY" })), true);
+  await tickOf();
+  assert.equal(tos(ctx), "#111111");
+  await ctx.skUndo();
+  assert.equal(ctx.skKeyDown(ev("Z", { tagName: "BODY" }, { shiftKey: true })), true);
+  await tickOf();
+  assert.equal(tos(ctx), "#111111");
+  ctx.skById = id => (id === "sk-card" ? { offsetParent: null } : null);
+  assert.equal(ctx.skKeyDown(ev("z", { tagName: "BODY" })), false);
+  assert.equal(tos(ctx), "#111111");
+});
+
+test("changing the enemy with unsaved parts asks on the page first, and with none changes at once", async () => {
+  const ctx = fresh();
+  const picked = [];
+  ctx.skPickKind = async k => {
+    picked.push(k);
+    return true;
+  };
+  await ctx.skRequestKind("Enemy_B");
+  assert.deepEqual(picked, ["Enemy_B"]);
+  ctx.SK.parts.push(part());
+  ctx.skRelease();
+  assert.equal(ctx.skDirty(), true);
+  await ctx.skRequestKind("Enemy_C");
+  assert.deepEqual(picked, ["Enemy_B"]);
+  assert.equal(typeof ctx.SK.ask, "function");
+  ctx.skAskDone(false);
+  assert.equal(ctx.SK.ask, null);
+  assert.deepEqual(picked, ["Enemy_B"]);
+  await ctx.skRequestKind("Enemy_C");
+  await ctx.skAskDone(true);
+  assert.deepEqual(picked, ["Enemy_B", "Enemy_C"]);
+  const src = fs.readFileSync(skinPath, "utf8");
+  for (const bad of ["confirm(", "alert(", "prompt("]) assert.equal(src.includes(bad), false, bad);
+});
+
+function recipesCtx(handler) {
+  const posts = [];
+  const ctx = fresh({
+    fetch: async (url, opt) => {
+      if (url === "/api/skin/recipes") {
+        const body = opt.method === "POST" ? JSON.parse(opt.body) : null;
+        if (body) posts.push(body);
+        return handler(body);
+      }
+      if (url.startsWith("/api/skins?")) return ok({ skins: [{ name: "W_Alb", w: 4, h: 4 }, { name: "Y_Alb", w: 4, h: 4 }] });
+      return png();
+    }
+  });
+  const ui = { "sk-name": { value: "Mine" }, "sk-saved": { value: "Old" } };
+  ctx.skById = id => ui[id] || null;
+  ctx.skRenderSaved = () => {};
+  return { ctx, posts, ui };
+}
+
+test("without --longshot-mod the page says saving is off and sends nothing", async () => {
+  const { ctx, posts } = recipesCtx(async () => ({ ok: false, status: 404, json: async () => ({ error: "requires --longshot-mod" }) }));
+  assert.equal(await ctx.skLoadRecipes(), false);
+  assert.equal(ctx.SK.saving, false);
+  ctx.SK.parts.push(part());
+  assert.equal(await ctx.skSave(true, false), false);
+  assert.equal(posts.length, 0);
+});
+
+test("Save as sends every skin with parts, asks before replacing a twin, and Save replaces the loaded name", async () => {
+  let answer = { ok: false, status: 409, json: async () => ({ error: "A recolour named \"Mine\" is already saved." }) };
+  const { ctx, posts, ui } = recipesCtx(async () => answer);
+  ctx.SK.saving = true;
+  ctx.SK.parts.push(part({ to: "#123456" }));
+  ctx.skRelease();
+  ctx.skCopyAll();
+  assert.equal(await ctx.skSave(true, false), false);
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].op, "save");
+  assert.equal(posts[0].replace, false);
+  assert.equal(posts[0].recipe.name, "Mine");
+  assert.equal(posts[0].recipe.enemy, "Enemy_X");
+  assert.equal(Object.keys(posts[0].recipe.skins).join(","), "X_Alb,Y_Alb,Z_Alb");
+  assert.equal(posts[0].recipe.skins.Y_Alb[0].rgb, "#aa2828");
+  assert.equal(typeof ctx.SK.ask, "function");
+  assert.equal(ctx.skDirty(), true);
+  answer = ok({ recipes: [{ name: "Mine", enemy: "Enemy_X" }] });
+  await ctx.skAskDone(true);
+  assert.equal(posts.length, 2);
+  assert.equal(posts[1].replace, true);
+  assert.equal(ctx.SK.name, "Mine");
+  assert.equal(ctx.skDirty(), false);
+  ui["sk-name"].value = "Other";
+  ctx.SK.parts[0].to = "#abcdef";
+  ctx.skRelease();
+  assert.equal(ctx.skDirty(), true);
+  assert.equal(await ctx.skSave(false, false), true);
+  assert.equal(posts[2].replace, true);
+  assert.equal(posts[2].recipe.name, "Mine");
+  assert.equal(ctx.skDirty(), false);
+  ctx.SK.parts = [];
+  ctx.SK.store = {};
+  assert.equal(await ctx.skSave(false, false), false);
+  assert.equal(posts.length, 3);
+});
+
+test("Remove asks once on the page and then sends remove", async () => {
+  const { ctx, posts } = recipesCtx(async () => ok({ recipes: [] }));
+  ctx.SK.saving = true;
+  ctx.SK.recipes = [{ name: "Old", enemy: "Enemy_X" }];
+  ctx.skRemoveClick();
+  assert.equal(posts.length, 0);
+  assert.equal(typeof ctx.SK.ask, "function");
+  await ctx.skAskDone(true);
+  assert.deepEqual(JSON.parse(JSON.stringify(posts)), [{ op: "remove", name: "Old" }]);
+  assert.equal(ctx.SK.recipes.length, 0);
+});
+
+test("Load picks the enemy and all its parts, leaves out a skin the game lacks, and is one undo step", async () => {
+  const { ctx } = recipesCtx(async () => ok({ recipes: [] }));
+  ctx.SK.kinds = [{ kind: "Enemy_X" }, { kind: "Enemy_W" }];
+  const saved = { name: "R", enemy: "Enemy_W", skins: {
+    Y_Alb: [{ to: "#00ff00", pick: "hue", light: [0.1, 0.9], mid: 120, span: 20 }, { to: "#ff0000", pick: "grey", light: [0, 1], rgb: "#808080" }],
+    Q_Alb: [{ to: "#0000ff", pick: "grey", light: [0, 1] }]
+  } };
+  const said = [];
+  ctx.skStatus = (t, c) => said.push([t, c]);
+  assert.equal(await ctx.skLoadRecipe(saved), true);
+  assert.equal(ctx.SK.kind, "Enemy_W");
+  assert.equal(ctx.SK.skin, "Y_Alb");
+  assert.equal(ctx.SK.name, "R");
+  assert.equal(tos(ctx), "#00ff00,#ff0000");
+  assert.match(ctx.SK.parts[0].rgb, /^#[0-9a-f]{6}$/);
+  assert.equal(ctx.SK.parts[1].rgb, "#808080");
+  assert.equal(ctx.SK.parts[0].span, 20);
+  assert.equal(ctx.skDirty(), false);
+  assert.equal(ctx.SK.hist.length, 2);
+  assert.match(said[said.length - 1][0], /no skin Q_Alb/);
+  await ctx.skUndo();
+  assert.equal(ctx.skUsed().length, 0);
+  assert.equal(await ctx.skLoadRecipe({ name: "N", enemy: "Enemy_Nope", skins: {} }), false);
+});
+
+test("Show in game sends every skin that has parts, one request at a time, and a skin emptied is sent once more", async () => {
+  const { ctx, sent, gates } = liveCtx();
+  ctx.SK.skins = [{ name: "X_Alb" }, { name: "Y_Alb" }, { name: "Z_Alb" }];
+  ctx.SK.store = { Y_Alb: [part({ to: "#010101" })], Z_Alb: [] };
+  ctx.skLiveTick(true);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].skin, "X_Alb");
+  await tickOf();
+  assert.equal(sent.length, 1);
+  gates[0].go(ok({ ready: true, text: "a" }));
+  await tickOf();
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].skin, "Y_Alb");
+  assert.equal(sent[1].parts[0].to, "#010101");
+  gates[1].go(ok({ ready: true, text: "b" }));
+  await tickOf();
+  assert.equal(sent.length, 2);
+  ctx.SK.store.Y_Alb = [];
+  const again = ctx.skLiveSend();
+  gates[2].go(ok({ ready: true, text: "c" }));
+  await again;
+  assert.deepEqual(sent.slice(2).map(s => [s.skin, s.parts.length]), [["Y_Alb", 0]]);
+  await ctx.skLiveSend();
+  assert.equal(sent.length, 3);
+});
+
+test("unticking and ticking again sends unchanged skins again, and a skin emptied since is sent with no parts", async () => {
+  const { ctx, sent, gates } = liveCtx();
+  ctx.SK.skins = [{ name: "X_Alb" }, { name: "Y_Alb" }];
+  ctx.SK.store = { Y_Alb: [part({ to: "#010101" })] };
+  const run = ctx.skLiveTick(true);
+  gates[0].go(ok({ ready: true, text: "a" }));
+  await tickOf();
+  gates[1].go(ok({ ready: true, text: "b" }));
+  await run;
+  assert.equal(sent.length, 2);
+  await ctx.skLiveTick(false);
+  ctx.SK.store.Y_Alb = [];
+  const again = ctx.skLiveTick(true);
+  gates[2].go(ok({ ready: true, text: "c" }));
+  await tickOf();
+  gates[3].go(ok({ ready: true, text: "d" }));
+  await again;
+  assert.deepEqual(sent.slice(2).map(s => [s.skin, s.parts.length]), [["X_Alb", 1], ["Y_Alb", 0]]);
+});
+
+test("after a failed show the next send has all skins", async () => {
+  const { ctx, sent, gates } = liveCtx();
+  ctx.skLiveSay = () => {};
+  ctx.SK.skins = [{ name: "X_Alb" }, { name: "Y_Alb" }];
+  ctx.SK.store = { Y_Alb: [part({ to: "#010101" })] };
+  const run = ctx.skLiveTick(true);
+  gates[0].go(ok({ ready: true, text: "a" }));
+  await tickOf();
+  gates[1].go({ ok: false, status: 500, json: async () => ({ error: "gone" }) });
+  assert.equal(await run, false);
+  ctx.SK.parts[0].to = "#333333";
+  const next = ctx.skLiveSend();
+  gates[2].go(ok({ ready: true, text: "c" }));
+  await tickOf();
+  gates[3].go(ok({ ready: true, text: "d" }));
+  await next;
+  assert.deepEqual(sent.slice(2).map(s => s.skin), ["X_Alb", "Y_Alb"]);
+});
+
+test("Put back waits for a show under way, sends clear last, and nothing follows it", async () => {
+  const { ctx, sent, gates } = liveCtx();
+  ctx.SK.skins = [{ name: "X_Alb" }, { name: "Y_Alb" }];
+  ctx.SK.store = { Y_Alb: [part({ to: "#010101" })] };
+  ctx.skLiveTick(true);
+  assert.equal(sent.length, 1);
+  const back = ctx.skPutBack();
+  await tickOf();
+  assert.equal(sent.length, 1);
+  gates[0].go(ok({ ready: true, text: "a" }));
+  await tickOf();
+  assert.deepEqual(sent.map(s => s.op), ["show", "clear"]);
+  gates[1].go(ok({ ready: true, text: "cleared" }));
+  assert.equal(await back, true);
+  await tickOf();
+  ctx.skRelease();
+  await tickOf();
+  assert.deepEqual(sent.map(s => s.op), ["show", "clear"]);
+  assert.equal(Object.keys(ctx.SK.liveSent).length, 0);
+});
+
+test("a refused clear shows the server's sentence and keeps the record, so a second Put back works", async () => {
+  const { ctx, sent, gates } = liveCtx();
+  const said = [];
+  ctx.skLiveSay = (t, c) => said.push([t, c]);
+  ctx.skLiveTick(true);
+  gates[0].go(ok({ ready: true, text: "a" }));
+  await tickOf();
+  assert.deepEqual(Object.keys(ctx.SK.liveSent), ["X_Alb"]);
+  const first = ctx.skPutBack();
+  await tickOf();
+  gates[1].go({ ok: false, status: 409, json: async () => ({ error: "Not now." }) });
+  assert.equal(await first, false);
+  assert.equal(said[said.length - 1][0], "Not now.");
+  assert.deepEqual(Object.keys(ctx.SK.liveSent), ["X_Alb"]);
+  const second = ctx.skPutBack();
+  await tickOf();
+  gates[2].go(ok({ ready: true, text: "cleared" }));
+  assert.equal(await second, true);
+  assert.deepEqual(sent.map(s => s.op), ["show", "clear", "clear"]);
+  assert.equal(Object.keys(ctx.SK.liveSent).length, 0);
+});
+
+test("Show in game sends only the skins whose parts changed since they were sent", async () => {
+  const { ctx, sent, gates } = liveCtx();
+  ctx.SK.skins = [{ name: "X_Alb" }, { name: "Y_Alb" }];
+  ctx.SK.store = { Y_Alb: [part({ to: "#010101" })] };
+  ctx.skLiveTick(true);
+  gates[0].go(ok({ ready: true, text: "a" }));
+  await tickOf();
+  gates[1].go(ok({ ready: true, text: "b" }));
+  await tickOf();
+  assert.equal(sent.length, 2);
+  ctx.SK.parts[0].to = "#222222";
+  const next = ctx.skLiveSend();
+  gates[2].go(ok({ ready: true, text: "c" }));
+  await next;
+  assert.deepEqual(sent.slice(2).map(s => s.skin), ["X_Alb"]);
+  await ctx.skLiveSend();
+  assert.equal(sent.length, 3);
+});
+
+test("the Show in game loop ends when the enemy changes and sends nothing of the old enemy", async () => {
+  const { ctx, sent, gates } = liveCtx();
+  ctx.SK.skins = [{ name: "X_Alb" }, { name: "Y_Alb" }];
+  ctx.SK.store = { Y_Alb: [part({ to: "#010101" })] };
+  ctx.skLiveTick(true);
+  assert.equal(sent.length, 1);
+  ctx.SK.kind = "Enemy_Other";
+  ctx.SK.store = {};
+  ctx.SK.liveSent = {};
+  gates[0].go(ok({ ready: true, text: "a" }));
+  await tickOf();
+  await tickOf();
+  assert.equal(sent.length, 1);
+  assert.equal(sent.some(s => s.skin === "Y_Alb"), false);
+});
+
+test("Load says how many parts over 8 were left out and that saving again drops them", async () => {
+  const { ctx } = recipesCtx(async () => ok({ recipes: [] }));
+  ctx.SK.kinds = [{ kind: "Enemy_W" }];
+  const many = [];
+  for (let i = 0; i < 11; i++) many.push({ to: "#00ff00", pick: "grey", light: [0, 1], rgb: "#808080" });
+  const said = [];
+  ctx.skStatus = (t, c) => said.push([t, c]);
+  assert.equal(await ctx.skLoadRecipe({ name: "R", enemy: "Enemy_W", skins: { Y_Alb: many } }), true);
+  assert.equal(ctx.SK.parts.length, 8);
+  assert.match(said[said.length - 1][0], /3 parts over 8 were left out; saving again drops them/);
+  assert.equal(said[said.length - 1][1], "bad");
+});
