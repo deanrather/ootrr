@@ -1,5 +1,6 @@
 use std::path::{Path as P, PathBuf as PB};
 
+use ootrr_core::enemy_rando::gate_lock::Facts;
 use ootrr_core::json::Json;
 use ootrr_web::error::Hr;
 
@@ -16,8 +17,8 @@ pub fn list(p: &P, map: Option<&str>) -> Hr<Json> {
     rs::list(p, KIND, map)
 }
 
-pub fn edit(p: &P, j: &Json) -> Hr<Json> {
-    rs::edit(p, KIND, j)
+pub fn edit(p: &P, j: &Json, f: Option<&Facts>) -> Hr<Json> {
+    rs::edit(p, KIND, j, &|old: &str, new: &str| crate::gate_check::on_gates(p, f, old, new))
 }
 
 pub fn matches_map(key: &str, rec: &Json, map: &str) -> bool {
@@ -96,7 +97,7 @@ mod tests {
     }
 
     fn ask(p: &P, req: &str) -> Hr<Json> {
-        edit(p, &json::parse(req).unwrap())
+        edit(p, &json::parse(req).unwrap(), None)
     }
 
     fn on_disk(p: &P) -> String {

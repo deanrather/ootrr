@@ -739,7 +739,7 @@ fn refusals(d: &Data) -> Res<()> {
     Ok(())
 }
 
-fn gate(id: &str, j: &J) -> Res<Gate> {
+pub fn gate(id: &str, j: &J) -> Res<Gate> {
     let w: String = format!("{GATES_FILE} {id}");
     let w: &str = &w;
     let can: bool = must(j, w, "guards_can_be_swapped", J::as_bool, "true or false")?;

@@ -386,7 +386,9 @@ fn fresh_id(d: &Doc, segs: &[Seg]) -> String {
     }
 }
 
-pub fn batch(p: &P, k: Kind, j: &Json) -> Hr<Json> {
+pub type Check<'a> = &'a dyn Fn(&str, &str) -> Hr<Json>;
+
+pub fn batch(p: &P, k: Kind, j: &Json, check: Check) -> Hr<Json> {
     if k.keyed {
         return Err(Fail::bad(&format!("the {} file takes no batch", k.plural)));
     }
@@ -445,11 +447,13 @@ pub fn batch(p: &P, k: Kind, j: &Json) -> Hr<Json> {
     }
     let out: String = rebuilt(&d, &segs.iter().map(|s| s.text.as_str()).collect::<Vec<&str>>());
     let changed: bool = out != d.text;
+    let mut said: Json = Json::Null;
     let after: Doc = if changed {
-        let check: Doc = load(out.clone(), k).map_err(|f| Fail::new(500, &format!("refused to save: the edit would break the file ({})", f.msg)))?;
-        if check.items.len() != segs.len() {
+        let loaded: Doc = load(out.clone(), k).map_err(|f| Fail::new(500, &format!("refused to save: the edit would break the file ({})", f.msg)))?;
+        if loaded.items.len() != segs.len() {
             return Err(Fail::new(500, "refused to save: the edit would change the number of records wrongly"));
         }
+        said = check(&d.text, &out)?;
         save(p, &k, &out)?;
         read(p, k)?
     } else {
@@ -469,13 +473,14 @@ pub fn batch(p: &P, k: Kind, j: &Json) -> Hr<Json> {
         .with("changed", changed.into())
         .with("reapplied", (stale && changed).into())
         .with("deleted", Json::Arr(gone))
-        .with("added", Json::Arr(added)))
+        .with("added", Json::Arr(added))
+        .with("checked", said))
 }
 
-pub fn edit(p: &P, k: Kind, j: &Json) -> Hr<Json> {
+pub fn edit(p: &P, k: Kind, j: &Json, check: Check) -> Hr<Json> {
     let op: &str = body::text(j, "op")?;
     if op == "batch" {
-        return batch(p, k, j);
+        return batch(p, k, j, check);
     }
     let version: &str = body::text(j, "version")?;
     let given: Option<&str> = body::opt_text(j, "rev")?;
@@ -565,12 +570,14 @@ pub fn edit(p: &P, k: Kind, j: &Json) -> Hr<Json> {
         _ => return Err(Fail::bad("op must be add, update or delete")),
     };
     let changed: bool = out != d.text;
+    let mut said: Json = Json::Null;
     if changed {
-        let check: Doc = load(out.clone(), k).map_err(|f| Fail::new(500, &format!("refused to save: the edit would break the file ({})", f.msg)))?;
+        let loaded: Doc = load(out.clone(), k).map_err(|f| Fail::new(500, &format!("refused to save: the edit would break the file ({})", f.msg)))?;
         let want: usize = if op == "delete" { d.items.len() - 1 } else if op == "add" { d.items.len() + 1 } else { d.items.len() };
-        if check.items.len() != want {
+        if loaded.items.len() != want {
             return Err(Fail::new(500, "refused to save: the edit would change the number of records wrongly"));
         }
+        said = check(&d.text, &out)?;
         save(p, &k, &out)?;
     }
     let after: Doc = if changed { read(p, k)? } else { d };
@@ -586,7 +593,8 @@ pub fn edit(p: &P, k: Kind, j: &Json) -> Hr<Json> {
         .with("rev", r)
         .with("version", hash(after.text.as_bytes()).into())
         .with("changed", changed.into())
-        .with("reapplied", (stale && changed).into());
+        .with("reapplied", (stale && changed).into())
+        .with("checked", said);
     if let Some((at, t)) = gone_at {
         out.put("index", Json::Int(at as i64));
         out.put("text", t.as_str().into());

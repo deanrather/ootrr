@@ -2,6 +2,7 @@ use std::path::{Path as P, PathBuf as PB};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
+use ootrr_core::enemy_rando::gate_lock::Facts;
 use ootrr_core::error::Res;
 use ootrr_core::json::Json;
 use ootrr_core::slice::data::Data;
@@ -50,6 +51,7 @@ struct Shown {
     game: Option<PB>,
     lib: Library,
     flags: Option<crate::flags::FlagIndex>,
+    facts: Option<Arc<Facts>>,
 }
 
 #[derive(Default, Clone)]
@@ -402,7 +404,7 @@ impl Api {
         Ok(Answer { status, ..Answer::json(&body) })
     }
 
-    fn silver_gates(&self, map: &str) -> Hr<Json> {
+    fn silver_gates(&self) -> Hr<Json> {
         let Some(rk) = self.enemy_repo_root() else {
             return Ok(Json::obj());
         };
@@ -410,24 +412,32 @@ impl Api {
         if !gf.is_file() {
             return Ok(Json::obj());
         }
-        let listed: Json = {
-            let _g: MutexGuard<()> = lock(&self.placing);
-            crate::gates::list(&gf, None)?
+        let _g: MutexGuard<()> = lock(&self.placing);
+        Ok(crate::gates::list(&gf, None)?.get("gates").cloned().unwrap_or_else(Json::obj))
+    }
+
+    fn facts(&self) -> Hr<Option<Arc<Facts>>> {
+        let mut g: MutexGuard<Option<Shown>> = lock(&self.shown);
+        let Some(s) = g.as_mut() else {
+            return Ok(None);
         };
-        let mut out: Vec<(String, Json)> = Vec::new();
-        for (k, v) in listed.get("gates").and_then(Json::as_obj).unwrap_or(&[]) {
-            if crate::gates::matches_map(k, v, map) {
-                out.push((k.clone(), v.clone()));
-            }
+        let Some(game) = s.game.as_deref() else {
+            return Ok(None);
+        };
+        if s.facts.is_none() {
+            let mut rf: ootrr_core::romfs::Romfs = ootrr_core::romfs::Romfs::open(game)?;
+            s.facts = Some(Arc::new(Facts::read(&mut rf, crate::gate_check::cat()?)?));
         }
-        Ok(Json::Obj(out))
+        Ok(s.facts.clone())
     }
 
     fn silver_targets(&self, map: &str) -> Hr<Json> {
         if !warp::plain_name(map) {
             return Err(Fail::bad("that is not a map name"));
         }
-        let gates: Json = self.silver_gates(map)?;
+        let all: Json = self.silver_gates()?;
+        let gates: Json = Json::Obj(all.as_obj().unwrap_or(&[]).iter().filter(|(k, v)| crate::gates::matches_map(k, v, map)).cloned().collect());
+        let facts: Option<Arc<Facts>> = self.facts()?;
         let chests: Result<Vec<Json>, Fail> = self.with(|s| {
             let files: Vec<String> = gs_map::files_of(&s.lib, map)?;
             let site: gs_map::Site = gs_map::site(&mut s.lib, &files)?;
@@ -446,13 +456,8 @@ impl Api {
                         .collect(),
                 );
                 let room: Json = t.room.map_or(Json::Null, |v| Json::Int(v as i64));
-                out.push(
-                    Json::obj()
-                        .with("hash", t.hash.to_string().as_str().into())
-                        .with("gyaml", t.gyaml.as_str().into())
-                        .with("pos", pos)
-                        .with("room", room),
-                );
+                let o: Json = Json::obj().with("hash", t.hash.to_string().as_str().into()).with("gyaml", t.gyaml.as_str().into()).with("pos", pos).with("room", room);
+                out.push(crate::gate_check::chest(o, facts.as_deref(), &all, map, t.hash)?);
             }
             Ok(out)
         });
@@ -461,7 +466,8 @@ impl Api {
                 .with("map", map.into())
                 .with("gates", gates)
                 .with("chests", Json::Arr(list))
-                .with("game_open", true.into())),
+                .with("game_open", true.into())
+                .with("checked", crate::gate_check::ran(facts.as_deref()))),
             Err(f) if f.status == 409 => Ok(Json::obj()
                 .with("map", map.into())
                 .with("gates", gates)
@@ -585,7 +591,8 @@ impl Api {
         let warning: Option<String> = self.with(|s| crate::movers::warn(&mut s.lib, &c.variant, put.at, &spot))?;
         let ver: &str = doc.get("version").and_then(Json::as_str).unwrap_or("");
         let add: Json = Json::obj().with("op", "add".into()).with("version", ver.into()).with("record", place::record(&c, &put, base, age, spot, room));
-        let done: Json = crate::placements::edit(&f, &add)?;
+        let facts: Option<Arc<Facts>> = self.facts()?;
+        let done: Json = crate::placements::edit(&f, &add, facts.as_deref())?;
         Ok(match warning {
             Some(w) => done.with("warning", w.as_str().into()),
             None => done,
@@ -895,7 +902,7 @@ impl Api {
         let lib: Library = Library::open(Files::open(game, update)?, found)?;
         let name: String = game.file_name().and_then(|n| n.to_str()).unwrap_or("game").to_string();
         let n: usize = lib.defs.len();
-        *slot = Some(Shown { name, game: update.is_none().then(|| game.to_path_buf()), lib, flags: None });
+        *slot = Some(Shown { name, game: update.is_none().then(|| game.to_path_buf()), lib, flags: None, facts: None });
         *lock(&self.gs_index) = None;
         *lock(&self.paths) = OpenPaths {
             game: game.to_string_lossy().into_owned(),
@@ -1391,14 +1398,15 @@ impl Api {
                     return Err(Fail::deny("placement edits are accepted from this program's own page only"));
                 }
                 let f: PB = self.placements_file()?;
+                let facts: Option<Arc<Facts>> = self.facts()?;
                 let _g: MutexGuard<()> = lock(&self.placing);
                 if j.get("op").and_then(Json::as_str) == Some("batch") {
-                    Answer::json(&crate::placements::edit(&f, &crate::origin::batch(&f, &j)?)?)
+                    Answer::json(&crate::placements::edit(&f, &crate::origin::batch(&f, &j)?, facts.as_deref())?)
                 } else {
                     let cur: Option<Json> = crate::origin::current(&f, &j)?;
                     let checked: Json = crate::origin::rule(cur.as_ref(), &j)?;
                     let checked: Json = self.respot(cur.as_ref(), checked)?;
-                    Answer::json(&crate::placements::edit(&f, &checked)?)
+                    Answer::json(&crate::placements::edit(&f, &checked, facts.as_deref())?)
                 }
             }
             "/api/enemies/reshuffle" => {
@@ -1453,8 +1461,9 @@ impl Api {
                     return Err(Fail::deny("gate edits are accepted from this program's own page only"));
                 }
                 let f: PB = self.gates_file()?;
+                let facts: Option<Arc<Facts>> = self.facts()?;
                 let _g: MutexGuard<()> = lock(&self.placing);
-                Answer::json(&crate::gates::edit(&f, &j)?)
+                Answer::json(&crate::gates::edit(&f, &j, facts.as_deref())?)
             }
             "/api/silver-rooms" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
@@ -3028,6 +3037,7 @@ mod tests {
                 actors: crate::actors::Actors::default(),
             },
             flags: None,
+            facts: None,
         });
         let u1: Answer = api.answer(&no_game);
         assert_eq!(u1.status, 200);

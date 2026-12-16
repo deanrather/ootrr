@@ -109,7 +109,7 @@ pub fn refused(w: &str, y: Why) -> E {
     E::Msg(format!("enemy data: {w}: refused {c} (refusal {n}): {t}"))
 }
 
-pub(crate) fn map_age(map: &str) -> Age {
+pub fn map_age(map: &str) -> Age {
     if map.contains("_Child") {
         Age::Child
     } else if map.contains("_Adult") {
