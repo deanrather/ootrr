@@ -1,3 +1,4 @@
+use std::collections::BTreeMap as BM;
 use std::collections::BTreeSet as BS;
 
 use ootrr_core::ap::pack::base64;
@@ -20,6 +21,7 @@ use crate::library::Library;
 pub const MAX_NAME: usize = 96;
 const ENDS: [&str; 2] = ["_Alb", "_Emc"];
 const GLOW: &str = "_Emc";
+const SWITCH: &str = "ns_enable_emission";
 const COMMON: &str = "CmnTex_";
 const SMALL: usize = 384;
 const GREY_BELOW: f32 = 12.0;
@@ -60,6 +62,7 @@ struct Last {
 #[derive(Default)]
 pub struct Cache {
     enemies: Option<Json>,
+    lists: BM<String, Json>,
     last: Vec<Last>,
 }
 
@@ -160,7 +163,18 @@ fn skins_of(lib: &mut Library, model: &[u8]) -> Res<Vec<(String, Tex)>> {
     Ok(out)
 }
 
-pub fn list(lib: &mut Library, kind: &str) -> Res<Result<Json, String>> {
+pub fn list(lib: &mut Library, cache: &mut Cache, kind: &str) -> Res<Result<Json, String>> {
+    if let Some(j) = cache.lists.get(kind) {
+        return Ok(Ok(j.clone()));
+    }
+    let got: Result<Json, String> = listed(lib, kind)?;
+    if let Ok(j) = &got {
+        cache.lists.insert(kind.to_string(), j.clone());
+    }
+    Ok(got)
+}
+
+fn listed(lib: &mut Library, kind: &str) -> Res<Result<Json, String>> {
     let path: String = match model_file(lib, kind, None)? {
         Ok(p) => p,
         Err(why) => return Ok(Err(format!("{kind} has no model to read: {why}"))),
@@ -196,9 +210,9 @@ fn locked(lib: &mut Library, kind: &str, key: u64) -> Res<Option<BS<String>>> {
         if !has(&b, key) {
             continue;
         }
-        match bfres::animated(&b, key) {
-            Ok(Some(s)) => out.extend(s),
-            Ok(None) | Err(_) => return Ok(None),
+        match bfres::animated(&b, key)? {
+            Some(s) => out.extend(s),
+            None => return Ok(None),
         }
     }
     Ok(Some(out))
@@ -208,21 +222,27 @@ fn materials(lib: &mut Library, kind: &str, model: &[u8]) -> Res<Result<Vec<Json
     let Some(names) = read_dec(lib, NAMES, None)? else {
         return Ok(Err(format!("the game has no shader name file {NAMES}")));
     };
-    let Some(key) = bfres::keys(&names)?.get(SHINE).copied() else {
-        return Ok(Err(format!("{NAMES} names no {SHINE}")));
+    let ks: BM<String, u64> = bfres::keys(&names)?;
+    let (Some(key), Some(on)) = (ks.get(SHINE).copied(), ks.get(SWITCH).copied()) else {
+        return Ok(Err(format!("{NAMES} names no {SHINE} or no {SWITCH}")));
     };
     let ms: Vec<Mat> = bfres::mats(model)?;
-    let fixed: Option<BS<String>> = locked(lib, kind, key)?;
     let mut seen: BS<&str> = BS::new();
-    let mut out: Vec<Json> = Vec::new();
+    let mut lit: Vec<(&str, f32)> = Vec::new();
     for m in &ms {
-        let Some(p) = bfres::scalar(&ms, &m.name, key).filter(|_| seen.insert(m.name.as_str())) else {
+        if bfres::options(model, m)?.get(&on).and_then(Option::as_deref) != Some("1") {
             continue;
-        };
-        let v: f32 = bfres::read1(model, p.at)?;
+        }
+        if let Some(p) = bfres::scalar(std::slice::from_ref(m), &m.name, key).filter(|_| seen.insert(m.name.as_str())) {
+            lit.push((m.name.as_str(), bfres::read1(model, p.at)?));
+        }
+    }
+    let fixed: Option<BS<String>> = if lit.is_empty() { Some(BS::new()) } else { locked(lib, kind, key)? };
+    let mut out: Vec<Json> = Vec::new();
+    for (n, v) in lit {
         let strength: f64 = format!("{v}").parse::<f64>().unwrap_or(v as f64);
-        let lock: bool = fixed.as_ref().is_none_or(|f| f.contains(&m.name));
-        out.push(Json::obj().with("name", m.name.as_str().into()).with("strength", Json::Num(strength)).with("locked", lock.into()));
+        let lock: bool = fixed.as_ref().is_none_or(|f| f.contains(n));
+        out.push(Json::obj().with("name", n.into()).with("strength", Json::Num(strength)).with("locked", lock.into()));
     }
     Ok(Ok(out))
 }
@@ -695,7 +715,7 @@ mod tests {
         };
         let mut c: Cache = Cache::default();
         for kind in ["Enemy_Anubis", "Enemy_Floormaster_Little", "Enemy_Tektite_Red", "Enemy_IronKnuckle_Silver", "Enemy_LikeLike"] {
-            let j: Json = list(&mut lib, kind).unwrap().unwrap();
+            let j: Json = listed(&mut lib, kind).unwrap().unwrap();
             eprintln!("{kind}: {j}");
             let skins: &[Json] = rows(&j, "skins");
             let glow: Vec<bool> = skins.iter().map(|s| s.get("glow").and_then(Json::as_bool) == Some(true)).collect();
@@ -712,17 +732,88 @@ mod tests {
         }
         let want: [(&str, &[&str], &[&str]); 5] = [
             ("Enemy_Floormaster_Little", &[], &["Mt_Body", "Mt_Hole", "Mt_Rubber"]),
-            ("Enemy_Anubis", &["Mt_Stone_Enemy_Anubis_2_Emc", "Mt_Stone_Enemy_Anubis_Emc"], &["Mt_Accessories", "Mt_Emi", "Mt_Eye", "Mt_Mouth", "Mt_Stone"]),
+            ("Enemy_Anubis", &["Mt_Stone_Enemy_Anubis_2_Emc", "Mt_Stone_Enemy_Anubis_Emc"], &["Mt_Emi", "Mt_Eye", "Mt_Mouth", "Mt_Stone"]),
             ("Enemy_Tektite_Red", &["Mt_Eye_Enemy_Tektite_Red_Emc.0", "Mt_Eye_Enemy_Tektite_Red_Emc.1", "Mt_Eye_Enemy_Tektite_Red_Emc.2", "Mt_Eye_Enemy_Tektite_Red_Emc.3"], &["Mt_Eye"]),
             ("Enemy_IronKnuckle_Silver", &["Mt_Weapon_Axe_Enemy_IronKnuckle_Silver_Emc"], &[]),
             ("Enemy_LikeLike", &[], &[]),
         ];
         for (kind, pics, locks) in want {
             eprintln!("{kind} animation files: {:?}", anim_files(&mut lib, kind).unwrap());
-            let j: Json = list(&mut lib, kind).unwrap().unwrap();
+            let j: Json = listed(&mut lib, kind).unwrap().unwrap();
             assert_eq!(named(rows(&j, "skins"), "glow"), pics, "{kind}");
             assert_eq!(named(rows(&j, "materials"), "locked"), locks, "{kind}");
         }
+    }
+
+    #[test]
+    fn feat_only_materials_whose_glow_is_switched_on_are_listed() {
+        let Some(mut lib) = lib() else {
+            return;
+        };
+        let want: [(&str, &[&str]); 7] = [
+            ("Enemy_LikeLike", &[]),
+            ("Enemy_Stalchild", &["Mt_Eye"]),
+            ("Enemy_IronKnuckle_Silver", &["Mt_Weapon_Axe"]),
+            ("Enemy_Anubis", &["Mt_Body", "Mt_Emi", "Mt_Eye", "Mt_Mouth", "Mt_Stone", "Mt_Weight"]),
+            ("Enemy_DungeonBoss_Ganon_Crystal", &["Mt_Crystal"]),
+            ("Enemy_Floormaster_Little", &["Mt_Body", "Mt_Hole", "Mt_Rubber"]),
+            ("Enemy_Tektite_Red", &["Mt_Crystal", "Mt_Eye", "Mt_Lens"]),
+        ];
+        for (kind, mats) in want {
+            let j: Json = listed(&mut lib, kind).unwrap().unwrap();
+            eprintln!("{kind}: {}", Json::Arr(rows(&j, "materials").to_vec()));
+            let got: Vec<&str> = rows(&j, "materials").iter().filter_map(|m| m.get("name").and_then(Json::as_str)).collect();
+            assert_eq!(got, mats, "{kind}");
+        }
+    }
+
+    #[test]
+    fn feat_dark_link_answers_quickly_again_and_ganons_crystal_reads_its_own_animation() {
+        let Some(mut lib) = lib() else {
+            return;
+        };
+        let mut c: Cache = Cache::default();
+        let t: Tm = Tm::now();
+        let first: Json = list(&mut lib, &mut c, "Enemy_MiddleBoss_DarkLink").unwrap().unwrap();
+        let cold: u128 = t.elapsed().as_millis();
+        let t: Tm = Tm::now();
+        let again: Json = list(&mut lib, &mut c, "Enemy_MiddleBoss_DarkLink").unwrap().unwrap();
+        let warm: u128 = t.elapsed().as_millis();
+        eprintln!("dark link listed in {cold} ms, again in {warm} ms: {}", first.get("materials").unwrap());
+        assert_eq!(first, again);
+        assert!(warm < 50, "{warm}");
+        let files: Vec<String> = anim_files(&mut lib, "Enemy_DungeonBoss_Ganon_Crystal").unwrap();
+        assert!(files.contains(&"Model/Enemy_DungeonBoss_Ganon_Crystal.anim.bfres.zs".to_string()), "{files:?}");
+        let j: Json = listed(&mut lib, "Enemy_DungeonBoss_Ganon_Crystal").unwrap().unwrap();
+        assert_eq!(named(rows(&j, "materials"), "locked"), ["Mt_Crystal"]);
+    }
+
+    #[test]
+    fn feat_every_enemy_animation_that_sets_a_glow_strength_is_read_for_some_enemy() {
+        let Some(mut lib) = lib() else {
+            return;
+        };
+        let names: Vec<u8> = read_dec(&mut lib, NAMES, None).unwrap().unwrap();
+        let key: u64 = bfres::keys(&names).unwrap()[SHINE];
+        let mut reached: BS<String> = BS::new();
+        for f in lib.fs.list("Pack/Actor").unwrap() {
+            if let Some(kind) = enemy_kind(&f).map(str::to_string) {
+                reached.extend(anim_files(&mut lib, &kind).unwrap());
+            }
+        }
+        let mut left: Vec<String> = Vec::new();
+        for f in lib.fs.list("Model").unwrap() {
+            let n: &str = f.rsplit('/').next().unwrap_or_default();
+            if !n.starts_with("Enemy_") || !n.ends_with(".anim.bfres.zs") {
+                continue;
+            }
+            let p: String = format!("Model/{n}");
+            if !reached.contains(&p) && has(&read_dec(&mut lib, &p, None).unwrap().unwrap(), key) {
+                left.push(n.to_string());
+            }
+        }
+        eprintln!("{} animation files reached; holding the glow strength but reached by no enemy: {left:?}", reached.len());
+        assert_eq!(left, ["Enemy_PoeCantera_Animation.anim.bfres.zs"]);
     }
 
     #[test]
@@ -750,7 +841,7 @@ mod tests {
             if found.windows(2).any(|w| is_glow(&w[0].0) && !is_glow(&w[1].0)) {
                 early.push(kind.clone());
             }
-            let j: Json = list(&mut lib, &kind).unwrap().unwrap();
+            let j: Json = listed(&mut lib, &kind).unwrap().unwrap();
             kinds += 1;
             pics += named(rows(&j, "skins"), "glow").len();
             mats += rows(&j, "materials").len();
@@ -797,7 +888,7 @@ mod tests {
         ];
         for (kind, start, n) in cases {
             let t: Tm = Tm::now();
-            let j: Json = list(&mut lib, kind).unwrap().unwrap();
+            let j: Json = listed(&mut lib, kind).unwrap().unwrap();
             let all: Vec<&str> = j.get("skins").and_then(Json::as_arr).unwrap().iter().filter_map(|s| s.get("name").and_then(Json::as_str)).collect();
             eprintln!("{kind} listed in {} ms: {all:?}", t.elapsed().as_millis());
             let got: Vec<String> = all.iter().filter(|s| s.starts_with(start)).map(|s| s.to_string()).collect();
@@ -843,7 +934,7 @@ mod tests {
         let Some(mut lib) = lib() else {
             return;
         };
-        let j: Json = list(&mut lib, "Enemy_LikeLike").unwrap().unwrap();
+        let j: Json = listed(&mut lib, "Enemy_LikeLike").unwrap().unwrap();
         let skins: &[Json] = j.get("skins").and_then(Json::as_arr).unwrap();
         assert_eq!(skins.len(), 1);
         assert_eq!(skins[0].get("name").and_then(Json::as_str), Some("Mt_Body_Enemy_LikeLike_Alb"));
@@ -860,7 +951,7 @@ mod tests {
         let Some(mut lib) = lib() else {
             return;
         };
-        assert!(list(&mut lib, "Enemy_NoSuchThing").unwrap().is_err());
+        assert!(list(&mut lib, &mut Cache::default(), "Enemy_NoSuchThing").unwrap().is_err());
         assert!(png_of(&mut lib, "No_Such_Alb").unwrap().is_err());
         assert!(png_of(&mut lib, "Mt_Body_Enemy_LikeLike_Nrm").unwrap().is_err());
     }

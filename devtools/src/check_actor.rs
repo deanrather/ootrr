@@ -296,11 +296,15 @@ pub(crate) fn anim_files(lib: &mut Library, kind: &str) -> Res<Vec<String>> {
         return Ok(Vec::new());
     };
     let mut out: Vec<String> = anim_projects(&pack, &comps);
-    if let Some(mr) = comps.get("ModelInfoRef").and_then(|v| norm_ref(v))
-        && let Some(p) = merge_byml_chain(&pack, &mr).get("ModelProjectName").and_then(Node::as_str)
-        && !out.iter().any(|o| o == p)
-    {
-        out.push(p.to_string());
+    if let Some(mr) = comps.get("ModelInfoRef").and_then(|v| norm_ref(v)) {
+        let merged: BM<String, Node> = merge_byml_chain(&pack, &mr);
+        for k in ["ModelProjectName", "FmdbName"] {
+            if let Some(p) = merged.get(k).and_then(Node::as_str).filter(|p| !p.is_empty())
+                && !out.iter().any(|o| o == p)
+            {
+                out.push(p.to_string());
+            }
+        }
     }
     Ok(out.iter().map(|p| anim_path(p)).collect())
 }
