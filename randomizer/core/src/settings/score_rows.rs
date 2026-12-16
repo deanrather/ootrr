@@ -3,7 +3,7 @@ use std::collections::BTreeSet as Set;
 
 use super::menu::menu_json;
 use super::model::{Kind, Schema, Setting, Value};
-use super::scores::{key, num, points, score_of, sum_of};
+use super::scores::{key, num, parts, points, score_of, sum_of};
 use super::Settings;
 use super::state::Vals;
 use crate::error::{Error, Res};
@@ -212,6 +212,26 @@ pub fn most(sch: &Schema, table: &Json) -> (i64, i64) {
     (top(KINDS[0], [1, 0]), top(KINDS[1], [0, 1]))
 }
 
+/// What one seed reaches of both scores together, and the settings that keep it from the most of each.
+pub struct Together {
+    pub most: (i64, i64),
+    pub both: (i64, i64),
+    pub clash: Vec<String>,
+}
+
+pub fn together(sch: &Schema, table: &Json) -> Together {
+    let all: Vec<&Setting> = sch.settings.iter().collect();
+    let total = |ps: &[(String, i64)]| ps.iter().map(|p| p.1).sum::<i64>();
+    let tops: [Vec<(String, i64)>; 2] = [parts(&all, table, &best(sch, table, [1, 0]), KINDS[0]), parts(&all, table, &best(sch, table, [0, 1]), KINDS[1])];
+    let most: (i64, i64) = (total(&tops[0]), total(&tops[1]));
+    let held: Vals = best(sch, table, [most.1.max(1), most.0.max(1)]);
+    let got: [Vec<(String, i64)>; 2] = KINDS.map(|k| parts(&all, table, &held, k));
+    let points = |ps: &[(String, i64)], id: &str| ps.iter().find(|p| p.0 == id).map_or(0, |p| p.1);
+    let less = |id: &str| (0..2).any(|i| total(&got[i]) < total(&tops[i]) && points(&got[i], id) < points(&tops[i], id));
+    let clash: Vec<String> = all.iter().filter(|s| less(&s.id)).map(|s| s.id.clone()).collect();
+    Together { most, both: (total(&got[0]), total(&got[1])), clash }
+}
+
 fn bad<T>(why: String) -> Res<T> {
     Err(Error::Msg(why))
 }
@@ -323,6 +343,15 @@ mod tests {
 
     fn j(t: &str) -> Json {
         json::parse(t).unwrap()
+    }
+
+    #[test]
+    fn feat_the_editor_is_told_which_settings_keep_both_scores_from_their_most() {
+        let t = |no_hearts: i64| together(schema(), &j(&format!(r#"{{"no_heart_drops":{{"true":{{"randomness":{no_hearts},"difficulty":15}}}},"shuffle_cows":{{"true":{{"randomness":7}}}}}}"#)));
+        let clean: Together = t(0);
+        assert_eq!((clean.most, clean.both, clean.clash), ((7, 15), (7, 15), Vec::new()));
+        let clash: Together = t(-2);
+        assert_eq!((clash.most, clash.both, clash.clash), ((7, 15), (5, 15), vec!["no_heart_drops".to_string()]));
     }
 
     fn row_of(id: &str) -> Option<Row> {

@@ -100,14 +100,18 @@ pub(super) fn score_of(s: &Setting, t: &Json, v: &Value, id: &str) -> i64 {
     }
 }
 
-pub(super) fn sum_of(settings: &[&Setting], scores: &Json, vals: &Vals, id: &str) -> i64 {
+pub(super) fn parts(settings: &[&Setting], scores: &Json, vals: &Vals, id: &str) -> Vec<(String, i64)> {
     let eff: Vals = effective(settings, vals);
     settings
         .iter()
         .filter(|s| on(s, &eff))
         .filter_map(|s| scores.get(&s.id).map(|t| (s, t)))
-        .map(|(s, t)| eff.get(&s.id).map_or(0, |v| score_of(s, t, v, id)))
-        .sum()
+        .map(|(s, t)| (s.id.clone(), eff.get(&s.id).map_or(0, |v| score_of(s, t, v, id))))
+        .collect()
+}
+
+pub(super) fn sum_of(settings: &[&Setting], scores: &Json, vals: &Vals, id: &str) -> i64 {
+    parts(settings, scores, vals, id).iter().map(|p| p.1).sum()
 }
 
 /// The most points one seed can reach with the shipped table, before scaling.
@@ -117,7 +121,7 @@ pub fn most() -> (i64, i64) {
 }
 
 /// Points as the player sees them: `most` points show as TOP.
-fn scaled(n: i64, most: i64) -> i64 {
+pub fn scaled(n: i64, most: i64) -> i64 {
     if most <= 0 { 0 } else { (n.clamp(0, most) * TOP + most / 2) / most }
 }
 

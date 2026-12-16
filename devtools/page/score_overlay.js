@@ -140,6 +140,13 @@ export function badge(row, scores, kind) {
   return lo && hi ? `${lo}..${signed(hi)}` : lo || hi ? signed(lo || hi) : "";
 }
 
+export function together(most, rows) {
+  const b = most.both;
+  if (!b) return null;
+  const names = most.clash.map((id) => rows.get(id)?.label || id);
+  return { text: KINDS.map((k) => `${b[k.id]} ${k.label}`).join(" / "), why: names.length ? `Held back by: ${names.join(", ")}` : "" };
+}
+
 export function make_store(send) {
   const st = { rows: new Map(), scores: {}, done: new Set(), most: {}, top: 0, far: 0, message: "" };
   const listeners = [];
@@ -517,9 +524,11 @@ function overlay(store) {
 
   function bar() {
     const done = [...store.rows.keys()].filter((id) => store.done.has(id)).length;
+    const both = together(store.most, store.rows);
     totals.replaceChildren(
       ...KINDS.map((k) => el("span", { class: `sc-${k.id}` }, `${k.label} `, el("b", null, String(store.most[k.id])), ` → ${store.top}`)),
       el("span", null, el("b", null, String(done)), ` of ${store.rows.size} done`),
+      ...(both ? [el("span", { class: "sc-both" }, "Best of both in one seed: ", el("b", null, both.text), both.why && `. ${both.why}`)] : []),
     );
     message.textContent = store.message;
   }

@@ -183,9 +183,9 @@ mod tests {
         let d: Dir = Dir::new("save");
         let p: ScorePage = d.page();
         let got: Json = read(&p.answer(&rq(&p, "GET", "/api/score", "")));
-        assert_eq!(got.get("most").unwrap().to_string(), r#"{"randomness":7,"difficulty":0}"#);
+        assert_eq!(got.get("most").unwrap().to_string(), r#"{"randomness":7,"difficulty":0,"both":{"randomness":999,"difficulty":0},"clash":[]}"#);
         let a: Answer = p.answer(&rq(&p, "POST", "/api/score", r#"{"id":"shuffle_cows","was":{"true":{"randomness":7}},"now":{"true":{"randomness":8}}}"#));
-        assert_eq!((a.status, read(&a).get("most").unwrap().to_string().as_str()), (200, r#"{"randomness":8,"difficulty":0}"#));
+        assert_eq!((a.status, read(&a).get("most").unwrap().to_string().as_str()), (200, r#"{"randomness":8,"difficulty":0,"both":{"randomness":999,"difficulty":0},"clash":[]}"#));
         assert_eq!(p.answer(&rq(&p, "POST", "/api/score/done", r#"{"id":"shuffle_cows","done":true}"#)).status, 200);
         let sch: Json = read(&p.answer(&rq(&p, "GET", "/api/schema", "")));
         let scored: Vec<(&str, String)> =
