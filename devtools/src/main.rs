@@ -61,6 +61,7 @@ mod gates;
 mod placements;
 mod ray;
 mod recolor;
+mod skins;
 mod records;
 mod reshuffle;
 mod respot;

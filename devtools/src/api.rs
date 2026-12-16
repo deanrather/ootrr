@@ -1233,6 +1233,22 @@ impl Api {
             }
             "/api/logic-win/pool" => Answer::json(&logic_win::pool(self.world_dir().as_deref())?),
             "/api/score-weights" => Answer::json(&crate::scores::load(self.remake_dir().as_deref())?),
+            "/api/skins" => {
+                let kind: &str = p("kind")?;
+                if !crate::skins::valid(kind) {
+                    return Err(Fail::bad("kind holds only letters, digits and underscores"));
+                }
+                let got: Result<Json, String> = self.with(|s| crate::skins::list(&mut s.lib, kind))?;
+                Answer::json(&got.map_err(|why| Fail::new(404, &why))?)
+            }
+            "/api/skin.png" => {
+                let name: &str = p("name")?;
+                if !crate::skins::valid(name) {
+                    return Err(Fail::bad("name holds only letters, digits and underscores"));
+                }
+                let got: Result<Vec<u8>, String> = self.with(|s| crate::skins::png_of(&mut s.lib, name))?;
+                Answer::bytes("image/png", got.map_err(|why| Fail::new(404, &why))?)
+            }
             "/api/status" => Answer::json(&Json::obj().with("mode", "devtools".into()).with("services", Json::Arr(Vec::new()))),
             path if path.starts_with("/api/") => return Err(Fail::new(404, "no such endpoint")),
             path => {
