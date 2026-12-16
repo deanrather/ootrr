@@ -84,9 +84,9 @@ var LiveGraph = (function () {
     Object.keys(ans.nodes || {}).forEach(function (id) { m.present[id] = true; m.seen[id] = true; });
     (ans.changes || []).forEach(function (c) {
       if (c.seq <= m.seq) return;
-      m.last[c.node] = { t: c.t, pin: c.pin, old: c.old, now: c.new, how: 'read' };
+      var n = byId[c.node], drive = inf.vals[pinKey(c.node, 'in', 'IsDrive')], flag = c.pin === 'value' && n && flagOf(n);
+      m.last[c.node] = { t: c.t, pin: c.pin, old: flag ? flagValue(n, { value: c.old }) : c.old, now: flag ? flagValue(n, { value: c.new }) : c.new, how: 'read' };
       done[c.node] = true;
-      var n = byId[c.node], drive = inf.vals[pinKey(c.node, 'in', 'IsDrive')];
       if (n && /^TriggerGameData/.test(n.cls) && drive && drive.v === true) m.ran[c.node] = c.t;
     });
     m.seq = Math.max(m.seq, ans.seq || 0);

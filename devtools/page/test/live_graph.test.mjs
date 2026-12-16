@@ -66,6 +66,13 @@ test("bug: an unwired bool input shows its parameter, not the 1 the game reads",
   assert.deepEqual({ ...r.vals[pinKey("1", "out", "IsArrived")] }, { v: false, how: "read" });
 });
 
+test("bug: a true/false flag's change reads false → true, not 0 → 1, and a number stays a number", () => {
+  const rec = { nodes: [goron.nodes[1], { id: "n", cls: "HoldGameDataGetIntSimple", params: { GameDataNameInt: "Count" }, ins: [], outs: pins(["Int"]) }], wires: [] };
+  const m = step(null, rec, on(2, { 5: { flag: "BombHits", value: 1 }, n: { flag: "Count", value: 1 } }, [{ seq: 1, t: 0, node: "5", pin: "value", old: 0, new: 1 }, { seq: 2, t: 0, node: "n", pin: "value", old: 0, new: 1 }]), 0);
+  const v = view(rec, m, 0);
+  assert.deepEqual([v.nodes["5"].line, v.nodes.n.line], ["flag true · value false → true, just now", "flag 1 · value 0 → 1, just now"]);
+});
+
 test("feat: a flag node with no value yet is unknown, not false", () => {
   assert.equal(out(infer(goron, { 5: { flag: "BombHits", value: null } }), "5", "Bool"), null);
   assert.equal(view(goron, step(null, goron, on(0, { 5: { flag: "BombHits", value: null } }), 0), 0).nodes["5"], undefined);
