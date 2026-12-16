@@ -202,7 +202,6 @@ pub fn skin(raw: &[u8]) -> Res<Vec<u8>> {
     let mut out: Vec<u8> = raw.to_vec();
     rename_bfres_str(&mut out, SKIN_OLD, SKIN_NEW)?;
     let n: repaint::Count = repaint::repaint(&mut out, &violet)?;
-    // About 2% of the skin's blocks can't be read, and keep the ordinary colour.
     if n.changed == 0 || n.skipped * 20 > n.blocks {
         return Err(E::Msg(format!("mega like likes: the skin took {} of {} blocks, {} skipped", n.changed, n.blocks, n.skipped)));
     }
