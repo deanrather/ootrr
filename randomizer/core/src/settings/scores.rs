@@ -7,10 +7,10 @@ use crate::error::Res;
 use crate::json::{self as js, Json};
 
 const SCORES: &str = include_str!("../../../../data/setting_scores.json");
-pub const TOP: i64 = 200;
+pub const TOP: i64 = 999;
 pub const PLANDO_RANDOMNESS: i64 = -100;
 
-fn table() -> &'static Json {
+pub fn table() -> &'static Json {
     static T: Once<Json> = Once::new();
     T.get_or_init(|| js::parse(SCORES).unwrap_or_else(|_| Json::obj()))
 }
@@ -59,7 +59,7 @@ fn effective(sch: &Schema, vals: &Vals) -> Vals {
     out
 }
 
-fn num(d: &Json, id: &str) -> i64 {
+pub(super) fn num(d: &Json, id: &str) -> i64 {
     d.get(id).and_then(Json::as_i64).unwrap_or(0)
 }
 
@@ -71,7 +71,7 @@ fn between(a: &Json, b: &Json, at: i64, id: &str) -> i64 {
     from + n.signum() * ((n.abs() + span / 2) / span)
 }
 
-fn points(ps: &[Json], v: i64, id: &str) -> i64 {
+pub(super) fn points(ps: &[Json], v: i64, id: &str) -> i64 {
     match ps.iter().position(|p| v <= num(p, "at")) {
         Some(0) => ps.first().map_or(0, |p| num(p, id)),
         Some(i) => between(&ps[i - 1], &ps[i], v, id),
@@ -79,7 +79,7 @@ fn points(ps: &[Json], v: i64, id: &str) -> i64 {
     }
 }
 
-fn key(v: &Value) -> String {
+pub(super) fn key(v: &Value) -> String {
     match v {
         Value::Bool(b) => b.to_string(),
         Value::Str(s) => s.clone(),
@@ -88,7 +88,7 @@ fn key(v: &Value) -> String {
     }
 }
 
-fn score_of(s: &Setting, t: &Json, v: &Value, id: &str) -> i64 {
+pub(super) fn score_of(s: &Setting, t: &Json, v: &Value, id: &str) -> i64 {
     match (&s.kind, v) {
         (Kind::Number, Value::Int(n)) => t.as_arr().map_or(0, |ps| points(ps, *n, id)),
         (_, Value::Set(xs)) if t.get("unticked").is_some() => {
@@ -100,23 +100,27 @@ fn score_of(s: &Setting, t: &Json, v: &Value, id: &str) -> i64 {
     }
 }
 
-pub fn totals(vals: &Vals, plando: bool) -> (u8, u8) {
+fn sum(scores: &Json, vals: &Vals, id: &str) -> i64 {
     let sch: &Schema = super::schema();
     let eff: Vals = effective(sch, vals);
-    let sum = |id: &str, extra: i64| -> u8 {
-        let n: i64 = sch
-            .settings
-            .iter()
-            .filter(|s| on(s, &eff))
-            .filter_map(|s| of(&s.id).map(|t| (s, t)))
-            .map(|(s, t)| eff.get(&s.id).map_or(0, |v| score_of(s, t, v, id)))
-            .sum();
-        (n + extra).clamp(0, TOP) as u8
-    };
-    (sum("randomness", if plando { PLANDO_RANDOMNESS } else { 0 }), sum("difficulty", 0))
+    sch.settings
+        .iter()
+        .filter(|s| on(s, &eff))
+        .filter_map(|s| scores.get(&s.id).map(|t| (s, t)))
+        .map(|(s, t)| eff.get(&s.id).map_or(0, |v| score_of(s, t, v, id)))
+        .sum()
 }
 
-pub fn of_seed(seed: &SeedFile) -> Res<(u8, u8)> {
+fn totals_in(scores: &Json, vals: &Vals, plando: bool) -> (u16, u16) {
+    let total = |id: &str, extra: i64| (sum(scores, vals, id) + extra).clamp(0, TOP) as u16;
+    (total("randomness", if plando { PLANDO_RANDOMNESS } else { 0 }), total("difficulty", 0))
+}
+
+pub fn totals(vals: &Vals, plando: bool) -> (u16, u16) {
+    totals_in(table(), vals, plando)
+}
+
+pub fn of_seed(seed: &SeedFile) -> Res<(u16, u16)> {
     Ok(totals(seed.settings()?.settings.values(), seed.hand_placed()))
 }
 
@@ -132,62 +136,40 @@ mod tests {
         assert_eq!(totals(s.values(), true), (0, 0));
     }
 
-    fn best(s: &Setting) -> (Value, i64, i64) {
-        let t: &Json = of(&s.id).unwrap();
-        let all: Vec<Value> = match &s.kind {
-            Kind::Toggle => vec![Value::Bool(true), Value::Bool(false)],
-            Kind::Choice => s.choices.iter().map(|c| Value::s(&c.id)).collect(),
-            Kind::Number => t.as_arr().unwrap().iter().map(|p| Value::Int(num(p, "at"))).collect(),
-            Kind::Multi | Kind::List => vec![s.default.clone()],
-        };
-        let rows: Vec<(Value, i64, i64)> = all.into_iter().map(|v| (v.clone(), score_of(s, t, &v, "randomness"), score_of(s, t, &v, "difficulty"))).collect();
-        let top: (Value, i64, i64) = rows.iter().max_by_key(|x| x.1 + x.2).unwrap().clone();
-        for r in &rows {
-            assert!(r.1 <= top.1 && r.2 <= top.2, "{}: no single option is highest in both scores", s.id);
-        }
-        top
-    }
-
-    fn maxed() -> Vals {
-        let mut v: Vals = crate::settings::Settings::default().values().clone();
-        v.insert("open_forest".to_string(), Value::s("open"));
-        for s in schema().settings.iter().filter(|s| of(&s.id).is_some()) {
-            let (b, r, d) = best(s);
-            if r + d > 0 {
-                v.insert(s.id.clone(), b);
-            }
-        }
-        v
+    #[test]
+    fn the_most_a_player_can_reach_is_never_cut_off() {
+        let (r, d): (i64, i64) = super::super::score_rows::most(schema(), table());
+        assert!(r > 0 && d > 0 && r <= TOP && d <= TOP, "{r} {d}");
     }
 
     #[test]
-    fn every_setting_at_its_highest_scores_exactly_the_top() {
-        let (mut r, mut d): (i64, i64) = (0, 0);
-        for s in schema().settings.iter().filter(|s| of(&s.id).is_some()) {
-            let b: (Value, i64, i64) = best(s);
-            r += b.1;
-            d += b.2;
-        }
-        assert_eq!((r, d), (TOP, TOP));
-        assert_eq!(totals(&maxed(), false), (200, 200));
+    fn totals_stop_at_three_digits() {
+        let mut v: Vals = crate::settings::Settings::default().values().clone();
+        v.insert("shuffle_pots".to_string(), Value::s("all"));
+        let pots = |n: i64| js::parse(&format!(r#"{{"shuffle_pots":{{"all":{{"randomness":{n},"difficulty":{n}}}}}}}"#)).unwrap();
+        assert_eq!(totals_in(&pots(553), &v, false), (553, 553));
+        assert_eq!(totals_in(&pots(1200), &v, false), (999, 999));
     }
 
     #[test]
     fn plando_insta_kill_and_unticked_enemies_take_points_off() {
-        let mut v: Vals = maxed();
-        assert_eq!(totals(&v, true), (100, 200));
+        let scores: Json = js::parse(r#"{"shuffle_pots":{"all":{"randomness":150,"difficulty":120}},"enemy_groups":{"unticked":{"randomness":-1}},"enemy_health":[{"at":25,"difficulty":-100},{"at":100},{"at":500,"difficulty":15}],"shuffle_cows":{"true":{"skip":true}}}"#).unwrap();
+        let mut v: Vals = crate::settings::Settings::default().values().clone();
+        for (id, x) in [("shuffle_pots", Value::s("all")), ("shuffle_cows", Value::Bool(true)), ("enemy_randomizer", Value::s("all")), ("enemy_health", Value::Int(500))] {
+            v.insert(id.to_string(), x);
+        }
+        assert_eq!(totals_in(&scores, &v, false), (150, 135));
+        assert_eq!(totals_in(&scores, &v, true), (50, 135));
         let Some(Value::Set(xs)) = v.get("enemy_groups").cloned() else { panic!("enemy_groups is not a set") };
         v.insert("enemy_groups".to_string(), Value::Set(xs[3..].to_vec()));
-        assert_eq!(totals(&v, false), (197, 200));
-        let health: i64 = score_of(schema().get("enemy_health").unwrap(), of("enemy_health").unwrap(), &Value::Int(500), "difficulty");
         v.insert("enemy_health".to_string(), Value::Int(25));
-        assert_eq!(totals(&v, true), (97, (TOP - health - 100) as u8));
+        assert_eq!(totals_in(&scores, &v, true), (47, 20));
     }
 
     #[test]
     fn a_shuffled_preset_scores_above_zero() {
         let s: crate::settings::Settings = crate::settings::Settings::decode("OOTRR1-AIAQCIYBBITACAJHAEASQAICGMAQCTQBAJ2ACAMHAEAQBFABAEB7UAIBACBAMAIBLRCQ").unwrap().settings;
-        let (r, d): (u8, u8) = totals(s.values(), false);
+        let (r, d): (u16, u16) = totals(s.values(), false);
         assert!(r > 0 && d > 0, "{r} {d}");
     }
 
@@ -201,39 +183,13 @@ mod tests {
         assert_eq!(points(&ps, 900, "difficulty"), 9);
     }
 
-    fn check_delta(id: &str, d: &Json, extra: &[&str]) {
-        let rows: &[(String, Json)] = d.as_obj().unwrap();
-        assert!(rows.iter().any(|(k, _)| k == "randomness" || k == "difficulty") || !extra.is_empty(), "{id} has an empty score");
-        for (k, v) in rows {
-            assert!(k == "randomness" || k == "difficulty" || extra.contains(&k.as_str()), "{id}: {k}");
-            assert!(v.as_i64().is_some(), "{id}: {k}");
-        }
-    }
-
     #[test]
     fn every_score_names_a_real_setting_and_option() {
-        let rows: Vec<(String, Json)> = js::parse(SCORES).unwrap().as_obj().unwrap().to_vec();
+        let rows: &[(String, Json)] = table().as_obj().unwrap();
         assert!(!rows.is_empty());
-        for (id, v) in &rows {
+        for (id, row) in rows {
             let s: &Setting = schema().get(id).unwrap_or_else(|| panic!("{id} is not a setting"));
-            match s.kind {
-                Kind::Number => {
-                    let at: Vec<i64> = v.as_arr().unwrap().iter().map(|p| p.get("at").and_then(Json::as_i64).unwrap()).collect();
-                    assert!(at.windows(2).all(|w| w[0] < w[1]), "{id}: {at:?}");
-                    v.as_arr().unwrap().iter().for_each(|p| check_delta(id, p, &["at"]));
-                }
-                Kind::Multi | Kind::List => {
-                    assert_eq!(v.as_obj().unwrap().len(), 1, "{id}");
-                    check_delta(id, v.get("each").or_else(|| v.get("unticked")).unwrap(), &[]);
-                }
-                Kind::Toggle | Kind::Choice => {
-                    for (k, d) in v.as_obj().unwrap() {
-                        let known: bool = if s.kind == Kind::Toggle { k == "true" || k == "false" } else { s.choices.iter().any(|c| c.id == *k) };
-                        assert!(known, "{id} has no option {k}");
-                        check_delta(id, d, &[]);
-                    }
-                }
-            }
+            super::super::score_rows::check(s, row).unwrap();
         }
     }
 }

@@ -23,7 +23,7 @@ export const SCORES = [
   { id: "randomness", label: "Randomness", shapes: DICE, tiers: ["Default", "Mild", "Standard", "Spicy", "Chaos", "Maximum"] },
   { id: "difficulty", label: "Difficulty", shapes: FLAME, tiers: ["Vanilla", "Mild", "Spicy", "Brutal", "Nightmare", "Inferno"] },
 ];
-const TOP = 200;
+const TOP = 999;
 const PLANDO = { randomness: -100 };
 const TIER_TOPS = [0, 30, 70, 110, 159];
 
