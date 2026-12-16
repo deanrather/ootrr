@@ -6,10 +6,13 @@ pub const OVER_FILE: &str = "Event/EventFlow/DmF_SY_GameOver.bfevfl.zs";
 pub const OVER_FLOW: &str = "DmF_SY_GameOver";
 pub const GOSSIP_FILE: &str = "Event/EventFlow/GossipStone.bfevfl.zs";
 pub const GOSSIP_FLOW: &str = "GossipStone";
-pub const BOTTLE_FLOWS: [(&str, &str); 3] = [
+pub const BOTTLE_FLOWS: [(&str, &str); 6] = [
     ("Event/EventFlow/Dm_SY_DrinkBottle.bfevfl.zs", "Dm_SY_DrinkBottle"),
     ("Event/EventFlow/Dm_SY_OutBottle.bfevfl.zs", "Dm_SY_OutBottle"),
     ("Event/EventFlow/Dm_SY_OutBottleFairy.bfevfl.zs", "Dm_SY_OutBottleFairy"),
+    ("Event/EventFlow/Dm_SY_DrinkPoe.bfevfl.zs", "Dm_SY_DrinkPoe"),
+    ("Event/EventFlow/Dm_SY_MessageBottle.bfevfl.zs", "Dm_SY_MessageBottle"),
+    ("Event/EventFlow/Dm_SY_LetterBottle.bfevfl.zs", "Dm_SY_LetterBottle"),
 ];
 
 pub const MAX_LIFE: &str = "PlayerStatus.MaxLife";
@@ -631,8 +634,15 @@ mod tests {
     }
 
     #[test]
-    fn the_game_files_gate_all_three_bottle_flows() {
-        assert_eq!(BOTTLE_FLOWS.len(), 3);
+    fn the_game_files_gate_all_six_bottle_flows() {
+        assert_eq!(BOTTLE_FLOWS.len(), 6);
+        let names: Vec<&str> = BOTTLE_FLOWS.iter().map(|(_, n)| *n).collect();
+        for n in ["Dm_SY_DrinkBottle", "Dm_SY_OutBottle", "Dm_SY_OutBottleFairy", "Dm_SY_DrinkPoe", "Dm_SY_MessageBottle", "Dm_SY_LetterBottle"] {
+            assert!(names.contains(&n), "{n}");
+        }
+        for n in ["Dm_SY_InsertBottle", "DmF_SY_GameOver"] {
+            assert!(!names.contains(&n), "{n} stays open");
+        }
         assert_eq!(OUT_FAIRY_FILE, BOTTLE_FLOWS[2].0);
         assert_eq!(OUT_FAIRY_FLOW, BOTTLE_FLOWS[2].1);
         let Some(p) = ootrr_game::test_romfs::env_os() else {
