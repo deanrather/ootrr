@@ -10,8 +10,43 @@ pub fn check(r: &Recipe) -> Result<(), Refusal> {
     Ok(())
 }
 
+fn type_class(t: u16) -> Option<&'static str> {
+    Some(match t {
+        1 => "S32Selector",
+        2 => "Sequential",
+        3 => "Simultaneous",
+        4 => "F32Selector",
+        5 => "StringSelector",
+        6 => "RandomSelector",
+        7 => "BoolSelector",
+        8 => "Fork",
+        9 => "Join",
+        10 => "Alert",
+        20 => "Expression",
+        300 => "ModuleIF_Child",
+        400 => "StateEnd",
+        500 => "SplitTiming",
+        _ => return None,
+    })
+}
+
+pub fn class_of(a: &Ainb, i: usize) -> String {
+    let t: u16 = a.el_type(i);
+    if t == 0 {
+        return a.el_name(i).to_string();
+    }
+    match type_class(t) {
+        Some(c) => c.to_string(),
+        None => format!("Type{t}"),
+    }
+}
+
+pub fn label_of(a: &Ainb, i: usize) -> String {
+    format!("{}:{}", class_of(a, i), hex(&a.els[i][0x2c..0x3c]))
+}
+
 pub fn resolve(a: &Ainb, r: &NodeRef) -> Result<usize, Refusal> {
-    let hits: Vec<usize> = a.find_els(&r.class).into_iter().filter(|&i| hex(&a.els[i][0x2c..0x3c]) == r.guid).collect();
+    let hits: Vec<usize> = (0..a.els.len()).filter(|&i| class_of(a, i) == r.class && hex(&a.els[i][0x2c..0x3c]) == r.guid).collect();
     if hits.len() == 1 {
         return Ok(hits[0]);
     }

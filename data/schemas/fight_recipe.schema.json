@@ -46,7 +46,7 @@
         "op": { "enum": ["link", "add", "remove", "set", "feed", "data", "code"] },
         "in": { "$ref": "#/$defs/graph" },
         "from": { "$ref": "#/$defs/card" },
-        "exit": { "type": "string", "minLength": 1 },
+        "exit": { "type": "string", "pattern": "^(\\+|#[0-9]+|[A-Za-z0-9_]+)$", "description": "Which exit of the card: its own name (for example InsideRange), + for a new exit on a card that takes any number (Sequential, Simultaneous), or #n for the n-th exit that has no name, counting from #0 in the order the graph lists them. A real exit name has only letters, digits and _, so #n cannot clash with one." },
         "to": {},
         "id": { "$ref": "#/$defs/word" },
         "card": { "$ref": "#/$defs/word" },
