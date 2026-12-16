@@ -33,6 +33,8 @@ mod fills;
 mod flag_watch;
 mod flags;
 mod graph;
+#[cfg(test)]
+mod graph_live;
 mod gs;
 mod gs_map;
 mod help;
