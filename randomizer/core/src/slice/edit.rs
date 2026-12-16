@@ -570,6 +570,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
         scrub_jobs: &scrub_jobs,
         scrub_rows,
         traps: &traps,
+        door: bosses.as_ref(),
     };
     crate::slice::stages::run(&mut rf, &c, &mut more)?;
     // Ground spots whose actor kept no saved row get one when another pickup stands there.
@@ -982,7 +983,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
             crate::debug_names::stage_sweep(&mut rf, &d, &work, &mut tail)?;
         }
         // Dungeon items on the ground and at Gold Skulltulas credit their dungeon after the get.
-        crate::dungeon_credit::gets::stage_key_credit(&mut rf, &work, &mut tail, &key_cs)?;
+        crate::dungeon_credit::gets::stage_key_credit(&mut rf, &work, &mut tail, &key_cs, bosses.as_ref())?;
         let listed: Vec<crate::dungeon_credit::gets::LocCredit> = flow_cs.iter().filter(|c| !crate::flow_extra::scripted(&c.loc)).cloned().collect();
         crate::dungeon_credit::gets::stage_credit_flows(&mut rf, &d, &work, &mut tail, &listed, &sales)?;
         crate::dungeon_credit::gets::stage_credit_chests(&mut rf, &d, &work, &mut tail, &chest_cs)?;

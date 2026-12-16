@@ -253,7 +253,7 @@ pub mod tests {
         s
     }
 
-    fn plando_entries() -> Vec<crate::slice::plando::Entry> {
+    pub fn plando_entries() -> Vec<crate::slice::plando::Entry> {
         PLANDO.iter().map(|(l, i, _)| crate::slice::plando::parse(&format!("{l}={i}")).unwrap()).collect()
     }
 
