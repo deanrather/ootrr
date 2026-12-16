@@ -239,10 +239,15 @@ impl Ainb {
         let (on, to): (usize, usize) = if k == BOOL || k == F32 { (i, src) } else { (src, i) };
         let mut pos: usize = self.params[on].group(0).len();
         let mut extra: usize = self.params[on].group(0).first().map_or(if self.el_type(on) == 0 { 0 } else { 8 }, |p| p.extra.len());
+        let shared: bool = on != i && self.input_ids(i, k).into_iter().any(|h| h != g && self.input(k, h).is_some_and(|y| y.src == x.src && y.plug == x.plug));
         let old: Vec<(usize, usize, String)> = match usize::try_from(x.src) {
             Ok(s) => {
                 let o: Option<&str> = usize::try_from(x.plug).ok().filter(|&p| p < self.params[s].ioe[k][3] as usize).and_then(|p| self.out_word(s, k, p)).and_then(|w| self.pool.get(w & !LINKED));
-                vec![(i, s, name.to_string()), (s, i, o.unwrap_or(name).to_string())]
+                let mut v: Vec<(usize, usize, String)> = vec![(i, s, name.to_string())];
+                if !shared {
+                    v.push((s, i, o.unwrap_or(name).to_string()));
+                }
+                v
             }
             Err(_) => Vec::new(),
         };
@@ -254,8 +259,11 @@ impl Ainb {
                 }
             }
         }
-        let b: u32 = self.pool.add(if on == i { name } else { out });
-        self.params[on].add_plug(0, pos, super::Plug { a: to as u32, b, extra: vec![0; extra] })?;
+        let nm: &str = if on == i { name } else { out };
+        if !self.params[on].group(0).iter().any(|q| q.a as usize == to && self.pool.get(q.b) == Some(nm)) {
+            let b: u32 = self.pool.add(nm);
+            self.params[on].add_plug(0, pos, super::Plug { a: to as u32, b, extra: vec![0; extra] })?;
+        }
         let o: usize = g * INSZ[k];
         let rec: &mut [u8] = self.ins[k].get_mut(o..o + INSZ[k]).ok_or(Error::Format("ainb: input out of range"))?;
         rec[4..6].copy_from_slice(&(src as i16).to_le_bytes());

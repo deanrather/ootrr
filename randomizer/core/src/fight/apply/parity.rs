@@ -167,6 +167,7 @@ mod tests {
 
     use super::*;
     use crate::ainb::title;
+    use crate::ainb::Input as In;
     use crate::byml::Byml as By;
     use crate::custom_enemies::floormaster_mini::{file, files, rename, repoint, stem};
     use crate::custom_enemies::moblin_club as mc;
@@ -242,6 +243,40 @@ mod tests {
         es.iter().find(|e| e.name == p).unwrap().data.clone()
     }
 
+    fn plug_to(a: &Ainb, on: usize, to: usize, nm: &str) -> usize {
+        a.params[on].group(0).iter().filter(|q| q.a as usize == to && a.pool.get(q.b) == Some(nm)).count()
+    }
+
+    fn read_of(a: &Ainb, i: usize, k: usize, name: &str) -> Option<(usize, String)> {
+        let x: In = a.find_in(i, k, name).and_then(|g| a.input(k, g))?;
+        let src: usize = usize::try_from(x.src).ok().filter(|&s| s < a.els.len())?;
+        let o: String = usize::try_from(x.plug).ok().and_then(|p| a.slots(src)[2].iter().filter(|o| o.k == k).nth(p).map(|o| o.name.to_string()))?;
+        Some((src, o))
+    }
+
+    fn plugged(a: &Ainb, i: usize, but: &str) -> Vec<String> {
+        a.slots(i)[1]
+            .iter()
+            .filter(|s| s.name != but)
+            .filter(|s| read_of(a, i, s.k, s.name).is_some_and(|(src, o)| if s.k == 1 || s.k == 2 { plug_to(a, i, src, s.name) } else { plug_to(a, src, i, &o) } > 0))
+            .map(|s| s.name.to_string())
+            .collect()
+    }
+
+    fn lost(a: &Ainb, b: &Ainb, i: usize, but: &str) -> Vec<String> {
+        let now: Vec<String> = plugged(b, i, but);
+        plugged(a, i, but).into_iter().filter(|n| !now.contains(n)).collect()
+    }
+
+    fn global() -> Option<Vec<Entry>> {
+        let mut rf: Romfs = game()?;
+        Some(sarc::parse(&rf.read_zs("Pack/AI.Global.Product.111.pack.zs").unwrap()).unwrap().into_iter().filter(|e| e.name.ends_with(".ainb")).collect())
+    }
+
+    fn new_source(a: &Ainb, i: usize, k: usize, name: &str, not: usize) -> Option<(usize, String)> {
+        (0..a.els.len()).filter(|&t| t != not && t != i && a.role(t) & QUERY != 0).find_map(|t| a.slots(t)[2].iter().find(|o| o.k == k && o.name != name && plug_to(a, t, i, o.name) == 0 && a.slots(i)[1].iter().all(|r| read_of(a, i, r.k, r.name) != Some((t, o.name.to_string())))).map(|o| (t, o.name.to_string())))
+    }
+
     #[test]
     fn feat_the_moblin_recipe_makes_the_hand_written_club_moblin_and_one_changed_value_shows() {
         let Some(mut rf) = game() else { return };
@@ -273,12 +308,14 @@ mod tests {
         let mut n: BM<(usize, &str), usize> = BM::new();
         let mut named: BM<(&str, &str), usize> = BM::new();
         let mut seen: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        let mut shared: BM<String, usize> = BM::new();
         for p in &packs {
             for e in sarc::parse(&rf.read_zs(p).unwrap()).unwrap().into_iter().filter(|e| e.name.ends_with(".ainb")) {
                 let Ok(a) = Ainb::parse(&e.data) else { continue };
                 if !seen.insert(e.name.clone()) {
                     continue;
                 }
+                let mut reads: BM<(usize, usize, usize, String), usize> = BM::new();
                 for i in 0..a.els.len() {
                     for s in a.slots(i)[1].iter().filter(|s| s.src >= 0 && (s.src as usize) < a.els.len() && a.role(s.src as usize) & QUERY != 0) {
                         let src: usize = s.src as usize;
@@ -290,6 +327,9 @@ mod tests {
                         };
                         *n.entry((s.k, at)).or_insert(0) += 1;
                         let out: Option<&str> = a.find_in(i, s.k, s.name).and_then(|g| a.input(s.k, g)).and_then(|x| usize::try_from(x.plug).ok()).and_then(|p| a.slots(src)[2].iter().filter(|o| o.k == s.k).nth(p).map(|o| o.name));
+                        if let Some(o) = out.filter(|_| matches!(s.k, 0 | 3 | 4)) {
+                            *reads.entry((i, src, s.k, o.to_string())).or_insert(0) += 1;
+                        }
                         for (side, on, to) in [("reader", i, src), ("source", src, i)] {
                             for q in a.params[on].group(0).iter().filter(|q| q.a as usize == to) {
                                 let pn: Option<&str> = a.pool.get(q.b);
@@ -304,10 +344,17 @@ mod tests {
                         }
                     }
                 }
+                for ((i, src, _, o), c) in reads.into_iter().filter(|r| r.1 >= 2) {
+                    let plugs: usize = a.params[src].group(0).iter().filter(|q| q.a as usize == i && a.pool.get(q.b) == Some(o.as_str())).count();
+                    *shared.entry(if plugs == 1 { "one plug".to_string() } else if plugs == c { "a plug per input".to_string() } else { format!("other ({plugs} plugs)") }).or_insert(0) += 1;
+                }
             }
         }
         eprintln!("inputs that read a question, in {} graphs, by kind and where the read plug is: {n:?}", seen.len());
         eprintln!("read plugs by side and the name they carry: {named:?}");
+        eprintln!("one output of one source read by 2 or more inputs of one reader, by plugs on the source: {} groups, {shared:?}", shared.values().sum::<usize>());
+        let one: usize = shared.get("one plug").copied().unwrap_or(0);
+        assert!(one > 30 && one * 4 > 3 * shared.values().sum::<usize>() && !shared.contains_key("a plug per input"), "{shared:?}");
         let m = |side: &str, w: &str| -> usize { named.get(&(side, w)).copied().unwrap_or(0) };
         assert!(m("source", "output") > 100 * m("source", "input"), "{named:?}");
         assert!(m("reader", "input") > 10 * (m("reader", "output") + m("reader", "other")), "{named:?}");
@@ -323,34 +370,88 @@ mod tests {
 
     #[test]
     fn bug_a_feed_where_input_and_output_names_differ_takes_off_the_old_plug_and_names_the_new_one_by_the_output() {
-        let Some(mut rf) = game() else { return };
-        let es: Vec<Entry> = sarc::parse(&rf.read_zs("Pack/AI.Global.Product.111.pack.zs").unwrap()).unwrap();
-        let plug_to = |a: &Ainb, on: usize, to: usize, nm: &str| -> usize { a.params[on].group(0).iter().filter(|q| q.a as usize == to && a.pool.get(q.b) == Some(nm)).count() };
+        let Some(es) = global() else { return };
         let mut done: Vec<String> = Vec::new();
-        for e in es.iter().filter(|e| e.name.ends_with(".ainb")) {
+        for e in &es {
             let Ok(a) = Ainb::parse(&e.data) else { continue };
             for i in 0..a.els.len() {
-                for s in a.slots(i)[1].iter().filter(|s| matches!(s.k, 0 | 3 | 4) && s.src >= 0 && (s.src as usize) < a.els.len()) {
-                    let src: usize = s.src as usize;
-                    let Some(old) = a.find_in(i, s.k, s.name).and_then(|g| a.input(s.k, g)).and_then(|x| usize::try_from(x.plug).ok()).and_then(|p| a.slots(src)[2].iter().filter(|o| o.k == s.k).nth(p).map(|o| o.name.to_string())) else { continue };
-                    if old == s.name || plug_to(&a, src, i, &old) != 1 || done.len() >= 20 {
+                for s in a.slots(i)[1].iter().filter(|s| matches!(s.k, 0 | 3 | 4)) {
+                    let Some((src, old)) = read_of(&a, i, s.k, s.name) else { continue };
+                    let alone: bool = a.slots(i)[1].iter().all(|r| r.name == s.name || r.k != s.k || read_of(&a, i, r.k, r.name) != Some((src, old.clone())));
+                    if old == s.name || !alone || plug_to(&a, src, i, &old) != 1 || done.len() >= 20 {
                         continue;
                     }
-                    let Some((t, out)) = (0..a.els.len()).filter(|&t| t != src && t != i && a.role(t) & QUERY != 0).find_map(|t| a.slots(t)[2].iter().find(|o| o.k == s.k && o.name != s.name && plug_to(&a, t, i, o.name) == 0).map(|o| (t, o.name.to_string()))) else { continue };
+                    let Some((t, out)) = new_source(&a, i, s.k, s.name, src) else { continue };
                     let mut b: Ainb = a.clone();
                     b.feed(i, s.k, s.name, t, &out).unwrap();
-                    let now: Option<i16> = b.find_in(i, s.k, s.name).and_then(|g| b.input(s.k, g)).map(|x| x.src);
                     let what: String = format!("{} node {i} input {} (read {old} of node {src}), now {out} of node {t}", e.name, s.name);
-                    assert_eq!(now, Some(t as i16), "{what}");
+                    assert_eq!(read_of(&b, i, s.k, s.name), Some((t, out.clone())), "{what}");
                     assert_eq!(plug_to(&b, src, i, &old), 0, "{what}: the old source keeps its plug");
                     assert_eq!(plug_to(&b, t, i, &out), 1, "{what}: the new source has no plug named {out}");
                     assert_eq!(plug_to(&b, t, i, s.name), 0, "{what}: the new plug carries the input's name");
+                    assert_eq!(lost(&a, &b, i, s.name), Vec::<String>::new(), "{what}: these inputs lost their plug");
                     done.push(what);
                 }
             }
         }
         eprintln!("{} feeds checked:\n{}", done.len(), done.join("\n"));
         assert!(done.len() >= 5, "{}", done.len());
+    }
+
+    #[test]
+    fn bug_a_feed_of_one_of_two_inputs_that_read_one_output_leaves_the_plug_the_other_still_reads() {
+        let Some(es) = global() else { return };
+        let mut done: Vec<String> = Vec::new();
+        for e in &es {
+            let Ok(a) = Ainb::parse(&e.data) else { continue };
+            for i in 0..a.els.len() {
+                for s in a.slots(i)[1].iter().filter(|s| matches!(s.k, 0 | 3 | 4)) {
+                    let Some((src, o)) = read_of(&a, i, s.k, s.name) else { continue };
+                    let Some(other): Option<String> = a.slots(i)[1].iter().find(|r| r.name != s.name && r.k == s.k && read_of(&a, i, r.k, r.name) == Some((src, o.clone()))).map(|r| r.name.to_string()) else { continue };
+                    if plug_to(&a, src, i, &o) != 1 || done.len() >= 20 {
+                        continue;
+                    }
+                    let Some((t, out)) = new_source(&a, i, s.k, s.name, src) else { continue };
+                    let mut b: Ainb = a.clone();
+                    b.feed(i, s.k, s.name, t, &out).unwrap();
+                    let what: String = format!("{} node {i}: inputs {} and {} read {o} of node {src}, {} now reads {out} of node {t}", e.name, s.name, other, s.name);
+                    assert_eq!(read_of(&b, i, s.k, s.name), Some((t, out.clone())), "{what}");
+                    assert_eq!(read_of(&b, i, s.k, &other), Some((src, o.clone())), "{what}");
+                    assert_eq!(plug_to(&b, src, i, &o), 1, "{what}: the plug {other} still reads is gone");
+                    assert_eq!(plug_to(&b, t, i, &out), 1, "{what}");
+                    assert_eq!(lost(&a, &b, i, s.name), Vec::<String>::new(), "{what}: these inputs lost their plug");
+                    done.push(what);
+                }
+            }
+        }
+        eprintln!("{} feeds checked:\n{}", done.len(), done.join("\n"));
+        assert!(!done.is_empty());
+    }
+
+    #[test]
+    fn bug_a_feed_to_an_output_another_input_already_reads_adds_no_second_plug() {
+        let Some(es) = global() else { return };
+        let mut done: Vec<String> = Vec::new();
+        for e in &es {
+            let Ok(a) = Ainb::parse(&e.data) else { continue };
+            for i in 0..a.els.len() {
+                for s in a.slots(i)[1].iter().filter(|s| matches!(s.k, 0 | 3 | 4) && s.src > -100) {
+                    let Some((t, o, by)): Option<(usize, String, String)> = a.slots(i)[1].iter().filter(|r| r.name != s.name && r.k == s.k).find_map(|r| read_of(&a, i, r.k, r.name).filter(|(t, o)| plug_to(&a, *t, i, o) == 1 && read_of(&a, i, s.k, s.name) != Some((*t, o.clone()))).map(|(t, o)| (t, o, r.name.to_string()))) else { continue };
+                    if done.len() >= 20 {
+                        continue;
+                    }
+                    let mut b: Ainb = a.clone();
+                    b.feed(i, s.k, s.name, t, &o).unwrap();
+                    let what: String = format!("{} node {i}: {by} reads {o} of node {t}, {} now reads it too", e.name, s.name);
+                    assert_eq!(read_of(&b, i, s.k, s.name), Some((t, o.clone())), "{what}");
+                    assert_eq!(plug_to(&b, t, i, &o), 1, "{what}: a second plug");
+                    assert_eq!(lost(&a, &b, i, s.name), Vec::<String>::new(), "{what}: these inputs lost their plug");
+                    done.push(what);
+                }
+            }
+        }
+        eprintln!("{} feeds checked:\n{}", done.len(), done.join("\n"));
+        assert!(!done.is_empty());
     }
 
     #[test]
