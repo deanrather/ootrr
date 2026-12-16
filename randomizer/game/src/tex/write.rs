@@ -157,7 +157,8 @@ pub fn cell(fmt: u32) -> Option<(usize, usize, usize)> {
     }
 }
 
-/// The mip levels of the one texture in a BNTX file.
+/// The mip levels of the one texture in a BNTX file. A level's GOB height halves while the level
+/// is no more than half as tall as it, the way the GPU lays out mip chains.
 pub fn levels(b: &[u8]) -> Res<(Tex, Vec<Level>)> {
     if bntx::parse(b)?.len() != 1 {
         return Err(bad("the file holds more than one texture".to_string()));

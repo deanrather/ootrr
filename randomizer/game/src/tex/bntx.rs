@@ -102,8 +102,6 @@ fn entry(b: &[u8], i: usize) -> Res<usize> {
     ptr_at(b, ptr_at(b, 0x28)? + 8 * i)
 }
 
-/// The mip levels of the `i`th texture of the file. A level's GOB height halves while the level
-/// is no more than half as tall as it, the way the GPU lays out mip chains.
 pub(crate) fn levels(b: &[u8], i: usize) -> Res<(Tex, Vec<Level>)> {
     let o: usize = entry(b, i)?;
     let t: Tex = info(b, o)?;
