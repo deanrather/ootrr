@@ -24,6 +24,7 @@ pub struct Param {
 pub struct Mat {
     pub name: String,
     pub params: Vec<Param>,
+    pub at: usize,
 }
 
 fn bad(m: &'static str) -> Error {
@@ -79,7 +80,33 @@ fn mat(b: &[u8], o: usize) -> Res<Mat> {
             params.push(Param { key: u64_at(b, e + 8)?, kind: u16_at(b, e + 0x12)? as u16, at });
         }
     }
-    Ok(Mat { name, params })
+    Ok(Mat { name, params, at: o })
+}
+
+pub fn options(b: &[u8], m: &Mat) -> Res<BM<u64, Option<String>>> {
+    let info: usize = ptr_at(b, m.at + 0x10)?;
+    let assign: usize = ptr_at(b, info)?;
+    let mut keys: Vec<u64> = Vec::new();
+    if u64_at(b, assign + 0x40)? != 0 {
+        let dict: usize = ptr_at(b, assign + 0x40)?;
+        for i in 0..u32_at(b, dict + 4)?.min(MAX) {
+            keys.push(u64_at(b, dict + 0x20 + 16 * i)?);
+        }
+    }
+    let mut out: BM<u64, Option<String>> = keys.iter().map(|k| (*k, None)).collect();
+    let (bits, n): (usize, usize) = (u16_at(b, info + 0x46)?, u16_at(b, info + 0x48)?);
+    for v in 0..n.min(MAX) {
+        let val: String = if v < bits {
+            (u64_at(b, ptr_at(b, info + 0x28)? + 8 * (v / 64))? >> (v % 64) & 1).to_string()
+        } else {
+            text(b, ptr_at(b, ptr_at(b, info + 0x30)? + 8 * (v - bits))?)?
+        };
+        let at: usize = if u64_at(b, info + 0x38)? == 0 { v } else { u16_at(b, ptr_at(b, info + 0x38)? + 2 * v)? };
+        if let Some(k) = keys.get(at) {
+            out.insert(*k, Some(val));
+        }
+    }
+    Ok(out)
 }
 
 pub fn mats(b: &[u8]) -> Res<Vec<Mat>> {
@@ -366,6 +393,48 @@ mod tests {
         assert_eq!(seen["Enemy_Anubis_Animation"], set(&["Mt_Accessories", "Mt_Emi", "Mt_Eye", "Mt_Mouth", "Mt_Stone"]));
         assert_eq!(seen["Enemy_Floormaster_Little"], set(&["Mt_Body", "Mt_Hole", "Mt_Rubber"]));
         assert_eq!(seen["Enemy_Tektite_Red_Animation"], set(&["Mt_Eye"]));
+    }
+
+    #[test]
+    fn feat_each_enemy_material_tells_whether_its_glow_is_switched_on() {
+        let Some(root) = crate::test_romfs::env_var().map(PB::from).ok().filter(|p| p.join("Pack").join("ZsDic.pack.zs").is_file()) else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let k: u64 = keys(&rf.read_zs("Shader/ExternalBinaryString.bfres.zs").unwrap()).unwrap()["ns_enable_emission"];
+        let mut seen: BM<String, usize> = BM::new();
+        let mut on: BS<String> = BS::new();
+        let mut files: usize = 0;
+        for f in rf.list("Model").unwrap() {
+            let n: &str = f.rsplit('/').next().unwrap_or_default();
+            if !n.starts_with("Enemy_") || n.ends_with(".anim.bfres.zs") || !n.ends_with(".bfres.zs") {
+                continue;
+            }
+            files += 1;
+            let b: Vec<u8> = rf.read_zs(&format!("Model/{n}")).unwrap();
+            for m in mats(&b).unwrap() {
+                let state: String = match options(&b, &m).unwrap().get(&k) {
+                    None => "absent".to_string(),
+                    Some(None) => "not set".to_string(),
+                    Some(Some(v)) => v.clone(),
+                };
+                if state == "1" {
+                    on.insert(format!("{n}: {}", m.name));
+                }
+                *seen.entry(state).or_default() += 1;
+            }
+        }
+        eprintln!("{files} enemy models: {seen:?}");
+        assert_eq!(files, 125);
+        assert_eq!(seen, BM::from([("1".to_string(), 329), ("not set".to_string(), 212), ("absent".to_string(), 42)]));
+        assert!(on.contains("Enemy_Stalchild.Enemy_Stalchild.bfres.zs: Mt_Eye"));
+        assert!(!on.contains("Enemy_Stalchild.Enemy_Stalchild.bfres.zs: Mt_Body"));
+        assert!(on.contains("Enemy_DungeonBoss_Ganon.Enemy_DungeonBoss_Ganon_Crystal.bfres.zs: Mt_Crystal"));
+        assert!(on.contains("Enemy_ScrubDeku_DekuNut.Enemy_ScrubDeku_DekuNut.bfres.zs: Mt_Body"));
+        let b: Vec<u8> = fake();
+        let ms: Vec<Mat> = mats(&b).unwrap();
+        assert_eq!(options(&b, &ms[0]).unwrap(), BM::new());
+        assert!(options(&b[..ms[0].at + 0x10], &ms[0]).is_err());
     }
 
     #[test]
