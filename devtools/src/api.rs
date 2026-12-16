@@ -1113,6 +1113,14 @@ impl Api {
                 let ov: Option<PB> = self.current_data_dir();
                 Answer::json(&crate::editor::catalog(ov.as_deref())?)
             }
+            "/api/logic/regions" => {
+                let ov: Option<PB> = self.current_data_dir();
+                Answer::json(&crate::logic_win::regions_list(ov.as_deref())?)
+            }
+            "/api/logic/location" => {
+                let ov: Option<PB> = self.current_data_dir();
+                Answer::json(&crate::logic_win::find_location(ov.as_deref(), p("name")?)?)
+            }
             "/api/editor/uncovered" => {
                 let map: &str = p("map")?;
                 if map.trim().is_empty() || !warp::plain_name(map) {
@@ -1383,6 +1391,15 @@ impl Api {
                 let ov: Option<PB> = self.current_data_dir();
                 let dd: PB = crate::editor::data_dir(ov.as_deref()).ok_or_else(|| Fail::new(404, "ootrr data/ folder not found"))?;
                 let res: Json = crate::editor::rename_area(&dd, from_area, to_area)?;
+                self.invalidate_names();
+                Answer::json(&res)
+            }
+            "/api/logic/location" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("logic edits are accepted from this program's own page only"));
+                }
+                let ov: Option<PB> = self.current_data_dir();
+                let res: Json = crate::logic_win::set_location(ov.as_deref(), &j)?;
                 self.invalidate_names();
                 Answer::json(&res)
             }
@@ -3236,5 +3253,47 @@ mod tests {
             "locations.json",
             &catalog_text(&[POT_A, &POT_B.replace("Rupee (1)", "Rupee (5)").replace("Obj_Rupee_Green", "Obj_Rupee_Blue")]),
         );
+    }
+
+    #[test]
+    fn logic_location_and_regions_routes_enforce_origin_and_round_trip() {
+        let dir: PB = std::env::temp_dir().join(format!("ootrr-api-logic-loc-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("logic/World/Overworld")).unwrap();
+        std::fs::write(
+            dir.join("logic/World/Overworld/Kokiri Forest.json"),
+            "[\n    {\n        \"region_name\": \"Kokiri Forest\",\n        \"scene\": \"Kokiri Forest\",\n        \"locations\": {\n            \"KF Sword\": \"is_child\"\n        }\n    }\n]\n",
+        )
+        .unwrap();
+        let api: Api = Api::new(false, false).with_data_dir(Some(dir.clone()));
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        let ct: (&str, &str) = ("content-type", "application/json");
+
+        let regs: Answer = api.answer(&rq("GET", "/api/logic/regions", &[], ""));
+        assert_eq!(regs.status, 200);
+        let regs_j: Json = ootrr_core::json::parse(&String::from_utf8(regs.body).unwrap()).unwrap();
+        assert_eq!(regs_j.get("regions").and_then(Json::as_arr).map(<[Json]>::len), Some(1));
+
+        let mut get_loc: Req = rq("GET", "/api/logic/location", &[], "");
+        get_loc.query = vec![("name".into(), "KF Sword".into())];
+        let loc_ans: Answer = api.answer(&get_loc);
+        assert_eq!(loc_ans.status, 200);
+        let loc_j: Json = ootrr_core::json::parse(&String::from_utf8(loc_ans.body).unwrap()).unwrap();
+        assert_eq!(loc_j.get("found").and_then(Json::as_bool), Some(true));
+        assert_eq!(loc_j.get("rule").and_then(Json::as_str), Some("is_child"));
+
+        assert_eq!(api.answer(&rq("POST", "/api/logic/location", &[ct], r#"{"name":"KF New","region":"Kokiri Forest","rule":"True"}"#)).status, 403);
+        assert_eq!(api.answer(&rq("POST", "/api/logic/location", &[ct, ("origin", "https://evil.example")], r#"{"name":"KF New","region":"Kokiri Forest","rule":"True"}"#)).status, 403);
+        assert_eq!(api.answer(&rq("POST", "/api/logic/location", &[own, ("content-type", "text/plain")], r#"{"name":"KF New","region":"Kokiri Forest","rule":"True"}"#)).status, 415);
+
+        let set_ans: Answer = api.answer(&rq("POST", "/api/logic/location", &[own, ct], r#"{"name":"KF New","region":"Kokiri Forest","rule":"can_use(Hookshot)"}"#));
+        assert_eq!(set_ans.status, 200);
+        let mut get_new: Req = rq("GET", "/api/logic/location", &[], "");
+        get_new.query = vec![("name".into(), "KF New".into())];
+        let new_j: Json = ootrr_core::json::parse(&String::from_utf8(api.answer(&get_new).body).unwrap()).unwrap();
+        assert_eq!(new_j.get("found").and_then(Json::as_bool), Some(true));
+        assert_eq!(new_j.get("rule").and_then(Json::as_str), Some("can_use(Hookshot)"));
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

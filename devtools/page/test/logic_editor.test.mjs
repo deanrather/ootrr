@@ -654,3 +654,167 @@ test("An edit refused for another reason keeps its message and the loaded catalo
   assert.equal(res.error, "locations.json already has a location named 'X'");
   assert.equal(LE._state.E.loaded, true);
 });
+
+test("Region picker filters World regions and buildEditForm preserves was, syncs World logic, and opens Logic Window", async () => {
+  const openedTargets = [];
+  const { dom, LE } = loadEditor({
+    fetch: async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        regions: [
+          { file: "logic/World/Overworld/Kokiri Forest.json", region: "Kokiri Forest", scene: "Kokiri Forest", dungeon: "" },
+          { file: "logic/World/Overworld/Lost Woods.json", region: "Lost Woods", scene: "Lost Woods", dungeon: "" }
+        ]
+      })
+    })
+  });
+  dom.window.LogicWindow = { openFor: t => openedTargets.push(t) };
+  LE._state.E.regions = [
+    { file: "logic/World/Overworld/Kokiri Forest.json", name: "Kokiri Forest", scene: "Kokiri Forest", dungeon: "" },
+    { file: "logic/World/Overworld/Lost Woods.json", name: "Lost Woods", scene: "Lost Woods", dungeon: "" }
+  ];
+
+  const picker = LE.helpers.buildRegionPicker("logic/World/Overworld/Kokiri Forest.json", "Kokiri Forest");
+  assert.equal(picker.getValue().region, "Kokiri Forest");
+  picker.filterInp.value = "lost";
+  picker.filterInp.dispatch("input");
+  const texts = picker.sel.children.map(o => o.textContent);
+  assert.ok(texts.some(t => t.includes("Lost Woods")));
+  assert.ok(!texts.some(t => t === "Kokiri Forest (Overworld/Kokiri Forest.json)"));
+
+  const row = {
+    file: "locations.json",
+    idx: 3,
+    name: "KF House Pot 1",
+    area: "Kokiri Forest",
+    kind: "pot",
+    conf: "forced",
+    grade: "",
+    verified: false,
+    vanilla: "Rupee (1)",
+    vanilla_json: "Rupee (1)",
+    item: "Obj_Rupee_Green",
+    logic_file: "logic/World/Overworld/Kokiri Forest.json",
+    logic_region: "Kokiri Forest",
+    logic_rule: "is_child"
+  };
+  const form = LE.helpers.buildEditForm(row);
+  const collected = form.collect();
+  assert.equal(collected.was, "KF House Pot 1");
+  assert.equal(collected.sync_logic, true);
+  assert.equal(collected.sync_vanilla, true);
+  assert.equal(collected.region, "Kokiri Forest");
+  assert.equal(collected.rule, "is_child");
+
+  const stack = [...form.nodes];
+  let lwBtn = null;
+  let rmChk = null;
+  while (stack.length) {
+    const n = stack.shift();
+    if (!n || typeof n !== "object") continue;
+    if (n.tagName === "BUTTON" && n.textContent === "Open Logic Window") lwBtn = n;
+    if (n.tagName === "LABEL" && (n.children || []).some(c => typeof c === "object" && c.textContent === "Remove logic entry")) {
+      rmChk = n.children.find(c => typeof c === "object" && c.tagName === "INPUT");
+    }
+    if (n.children) stack.push(...n.children);
+  }
+  assert.ok(lwBtn);
+  lwBtn.dispatch("click");
+  assert.deepEqual(JSON.parse(JSON.stringify(openedTargets)), [{ kind: "location", id: "KF House Pot 1", label: "KF House Pot 1", region: "Kokiri Forest" }]);
+
+  assert.ok(rmChk);
+  rmChk.checked = true;
+  rmChk.dispatch("change");
+  assert.equal(form.collect().remove_logic, true);
+});
+
+test("buildCreatePanel validates remake required fields and syncs World logic with was on remove_from", async () => {
+  const posts = [];
+  const { LE } = loadEditor({
+    fetch: async (url, opts) => {
+      if (url === "/api/editor/create") {
+        posts.push(JSON.parse(opts.body));
+        return { ok: true, status: 200, json: async () => ({ file: "locations.json", idx: 1, name: "KF New Pot", files: ["locations.json", "logic/World/Overworld/Kokiri Forest.json"] }) };
+      }
+      return { ok: true, status: 200, json: async () => ({ rows: [], files: ["locations.json"] }) };
+    }
+  });
+  LE._state.E.regions = [
+    { file: "logic/World/Overworld/Kokiri Forest.json", name: "Kokiri Forest", scene: "Kokiri Forest", dungeon: "" }
+  ];
+
+  const panel = LE.helpers.buildCreatePanel({
+    actors: [{ map: "KokiriForest_Child", area: "Kokiri Forest", gyaml: "Obj_Pot_01", hash: "777", file: "Banc/KokiriForest/KokiriForest_Child_Dynamic.bcett.byml.zs", catalog: [{ file: "locations.json", idx: 0, name: "Old Pot" }] }],
+    area: "Kokiri Forest"
+  });
+
+  const walk = root => {
+    const out = [];
+    const st = [root];
+    while (st.length) {
+      const x = st.shift();
+      if (!x || typeof x !== "object") continue;
+      out.push(x);
+      if (x.children) st.push(...x.children);
+    }
+    return out;
+  };
+
+  const all = walk(panel);
+  const selects = all.filter(n => n.tagName === "SELECT");
+  const inputs = all.filter(n => n.tagName === "INPUT");
+  const textareas = all.filter(n => n.tagName === "TEXTAREA");
+  const buttons = all.filter(n => n.tagName === "BUTTON");
+
+  const fFile = selects[0];
+  const createBtn = buttons.find(b => b.textContent === "Create Location Entry");
+  assert.equal(createBtn.disabled, false);
+
+  fFile.value = "pots_remake.json";
+  fFile.dispatch("change");
+  const regInp = inputs.find(i => i.placeholder && i.placeholder.includes("Required logic region"));
+  assert.ok(regInp);
+  regInp.value = "";
+  regInp.dispatch("input");
+  assert.equal(createBtn.disabled, true);
+
+  fFile.value = "locations.json";
+  fFile.dispatch("change");
+  assert.equal(createBtn.disabled, false);
+
+  const afterAll = walk(panel);
+  const afterInputs = afterAll.filter(n => n.tagName === "INPUT");
+  const afterTextareas = afterAll.filter(n => n.tagName === "TEXTAREA");
+  const nameInp = afterInputs[0];
+  nameInp.value = "KF New Pot";
+  afterTextareas[0].value = "is_child";
+  const rmChk = afterInputs.find(i => i.parentNode && i.parentNode.className === "cross-rm-row");
+  assert.ok(rmChk);
+  rmChk.checked = true;
+
+  createBtn.dispatch("click");
+  await new Promise(r => setTimeout(r, 0));
+
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].sync_logic, true);
+  assert.equal(posts[0].sync_vanilla, true);
+  assert.deepEqual(posts[0].remove_from, [{ idx: 0, was: "Old Pot", hash: "777" }]);
+  assert.equal(posts[0].logic.region, "Kokiri Forest");
+  assert.equal(posts[0].logic.rule, "is_child");
+});
+
+test("onLogicWinSaved invalidates cached catalog and refreshes active map actors", async () => {
+  let refreshed = 0;
+  const { dom, LE } = loadEditor({
+    fetch: async () => ({ ok: true, status: 200, json: async () => ({ rows: [], files: [] }) })
+  });
+  LE._state.E.loaded = true;
+  dom.window.mapview = {
+    S: { map: { name: "KokiriForest_Child" }, rows: [] },
+    async refreshMapActors() { refreshed += 1; }
+  };
+  await LE.onLogicWinSaved({ file: "World/Overworld/Kokiri Forest.json" });
+  assert.equal(LE._state.E.loaded, false);
+  assert.equal(refreshed, 1);
+});
