@@ -34,6 +34,17 @@ async function undoBatchRun(step) {
   try { await mvReload(); } catch (e) { EM.baseRows = []; emSyncRows(); }
 }
 
+function undoChest(label, map, call) {
+  UNDO.steps.push({ label, recs: [], chest: { map, call: undoCopy(call) } });
+}
+
+async function undoChestRun(step) {
+  const c = step.chest, q = "?map=" + encodeURIComponent(c.map);
+  const gj = await get("/api/gates" + q), pj = await get("/api/placements" + q);
+  const j = await post("/api/gates/chest-new", { ...c.call, gates_version: gj.version, placements_version: pj.version });
+  await gedChestDone(c.map, j);
+}
+
 async function undoRead(recs) {
   const seen = {};
   for (const r of recs) {
@@ -129,9 +140,9 @@ async function undoRun() {
   UNDO.busy = true;
   const todo = step.recs.slice().reverse();
   let done = 0;
-  if (step.batch) {
+  if (step.batch || step.chest) {
     try {
-      await undoBatchRun(step);
+      await (step.batch ? undoBatchRun : undoChestRun)(step);
       UNDO.steps.pop();
       undoMsg(`Undone: ${step.label}.`);
     } catch (e) {
@@ -174,7 +185,7 @@ window.addEventListener("keydown", e => {
   const ged = typeof GED !== "undefined" ? GED : null;
   const emOpen = typeof EM !== "undefined" && !!EM.open;
   const emBusy = typeof EM !== "undefined" && !!EM.busy;
-  if (!(emOpen || (typeof gedActive === "function" && gedActive())) || UNDO.busy || emBusy || (typeof MV !== "undefined" && MV.drag) || (typeof emAim !== "undefined" && emAim) || (ged && (ged.busy || ged.drag || ged.nw))) return;
+  if (!(emOpen || (typeof gedActive === "function" && gedActive())) || UNDO.busy || emBusy || (typeof MV !== "undefined" && MV.drag) || (typeof emAim !== "undefined" && emAim) || (ged && (ged.busy || ged.drag || ged.nw || ged.cn))) return;
   e.preventDefault();
   if (ged && (ged.add || ged.mg) && typeof gedCancelTools === "function") gedCancelTools();
   undoRun();

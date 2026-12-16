@@ -414,7 +414,7 @@ function drawGates(F, g) {
       g.fillStyle = colour; g.strokeStyle = "#000"; g.lineWidth = 1 * k;
       g.beginPath(); g.moveTo(ap[0], ap[1] - 8 * k); g.lineTo(ap[0] + 7 * k, ap[1]); g.lineTo(ap[0], ap[1] + 8 * k); g.lineTo(ap[0] - 7 * k, ap[1]); g.closePath(); g.fill(); g.stroke();
       g.font = `${11 * k}px system-ui, sans-serif`; g.textAlign = "left"; g.textBaseline = "middle"; g.fillStyle = "#fff"; g.strokeStyle = "#000"; g.lineWidth = 3 * k;
-      const t = (held ? "held " : "") + gt.id.replace("extra/", "");
+      const t = (held ? "held " : "") + (gt.target ? "chest " : "") + gt.id.replace("extra/", "");
       g.strokeText(t, ap[0] + 11 * k, ap[1]); g.fillText(t, ap[0] + 11 * k, ap[1]);
     }
   }
