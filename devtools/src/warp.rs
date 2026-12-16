@@ -262,11 +262,13 @@ pub fn users(why: &str) -> bool {
 pub fn target(row: &Row) -> String {
     if !row.run.is_empty() {
         row.run.clone()
-    } else if row.pipe.starts_with(r"\\.\pipe\") {
-        row.pipe.clone()
     } else {
-        format!(r"\\.\pipe\{}", tail(&row.pipe))
+        pipe_of(row)
     }
+}
+
+pub fn pipe_of(row: &Row) -> String {
+    if row.pipe.starts_with(r"\\.\pipe\") { row.pipe.clone() } else { format!(r"\\.\pipe\{}", tail(&row.pipe)) }
 }
 
 #[cfg(test)]

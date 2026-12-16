@@ -480,7 +480,7 @@ impl FlagIndex {
             .with("total", Json::Int(self.by_hash.len() as i64))
             .with("named", Json::Int(named))
             .with("types", tobj)
-            .with("live_source", "longshot-pending".into())
+            .with("live_source", "longshot-http".into())
             .with("rows", Json::Arr(rows))
     }
 

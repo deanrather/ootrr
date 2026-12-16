@@ -2,7 +2,7 @@
   "use strict";
   const F = {
     loaded: false, loading: false,
-    rows: [], types: {}, total: 0, named: 0, liveSource: "",
+    rows: [], types: {}, total: 0, named: 0,
     q: "", filter: "all", sort: "name", asc: true,
     activeFlag: ""
   };
@@ -30,6 +30,197 @@
     return p.toString();
   }
 
+  const W = {
+    timer: 0, busy: false, since: 0, run: -1, pid: null, state: "", why: "", missed: 0,
+    flags: new Map(), values: new Map(), byHex: new Map(), hidden: new Set(),
+    paused: false, quiet: true, bools: false, drawn: ""
+  };
+  const POLL_MS = 500, NOISY_N = 12, NOISY_MS = 15000, HOT_MS = 5000, KEEP = 12, FEED_MAX = 200, WANT_MAX = 64;
+
+  function shownValue(v, ty) {
+    if (v === null || v === undefined) return "?";
+    if (ty === "Bool") return v === true || v === 1 ? "true" : "false";
+    return String(v);
+  }
+
+  function priorValue(c, ty) {
+    if (c.old !== null && c.old !== undefined) return shownValue(c.old, ty);
+    if (ty === "Bool") return c.new === true || c.new === 1 ? "false" : "true";
+    return "?";
+  }
+
+  function resetFeed() {
+    W.flags.clear();
+    W.hidden.clear();
+    W.missed = 0;
+  }
+
+  function takeLive(j) {
+    if (W.pid !== null && j.pid !== null && j.pid !== W.pid) { resetFeed(); W.since = 0; W.values.clear(); }
+    if (j.run !== W.run) W.values.clear();
+    if (j.pid !== null) W.pid = j.pid;
+    W.run = j.run;
+    W.state = j.state;
+    W.why = j.why || "";
+    W.missed = j.missed || 0;
+    if (j.seq < W.since) W.since = 0;
+    let fresh = 0;
+    for (const c of j.changes || []) {
+      if (c.seq <= W.since) continue;
+      const r = W.byHex.get(c.hex), ty = r ? r.ty : "";
+      let f = W.flags.get(c.hex);
+      if (!f) {
+        f = { hex: c.hex, name: r && r.name ? r.name : "", ty, n: 0, t: 0, past: [] };
+        W.flags.set(c.hex, f);
+        fresh++;
+      }
+      f.n++;
+      f.t = c.t;
+      f.old = priorValue(c, ty);
+      f.now = shownValue(c.new, ty);
+      f.past.push({ t: c.t, old: f.old, now: f.now });
+      if (f.past.length > KEEP) f.past.shift();
+      W.values.set(c.hex, c.new);
+    }
+    for (const [k, v] of Object.entries(j.values || {})) W.values.set(k, v);
+    W.since = j.seq;
+    return fresh;
+  }
+
+  function isNoisy(f) {
+    return f.past.length >= NOISY_N && f.past[f.past.length - 1].t - f.past[f.past.length - NOISY_N].t < NOISY_MS;
+  }
+
+  function feedRows() {
+    const all = [...W.flags.values()].filter(f => !W.hidden.has(f.hex) && (!W.bools || f.ty === "Bool"));
+    for (const f of all) if (isNoisy(f)) f.noisy = true;
+    const rows = all.filter(f => !W.quiet || !f.noisy).sort((a, b) => b.t - a.t);
+    return { rows, noisy: all.filter(f => f.noisy).length };
+  }
+
+  function clock(t) {
+    const d = new Date(t), p = (n, w) => String(n).padStart(w, "0");
+    return p(d.getHours(), 2) + ":" + p(d.getMinutes(), 2) + ":" + p(d.getSeconds(), 2) + "." + p(d.getMilliseconds(), 3);
+  }
+
+  function openFlag(key) {
+    F.activeFlag = key;
+    render();
+    loadDetail(key);
+    syncHash(true);
+  }
+
+  function toggle(label, on, title, act) {
+    const b = mk("button", { className: "dt-chip" + (on ? " on" : ""), textContent: label, title });
+    b.addEventListener("click", () => { act(); renderFeed(true); });
+    return b;
+  }
+
+  function renderFeed(force) {
+    const bar = byId("fl-feed-bar"), box = byId("fl-feed-rows");
+    if (!bar || !box || !F.loaded) return;
+    const { rows, noisy } = feedRows();
+    const key = JSON.stringify([W.state, W.why, W.pid, W.missed, W.paused, W.quiet, W.bools, W.hidden.size, noisy, rows.length, W.since]);
+    if (!force && (W.paused || key === W.drawn)) return;
+    W.drawn = key;
+    bar.replaceChildren(
+      mk("strong", { textContent: "Changed while you play (" + rows.length + ")" }),
+      toggle(W.paused ? "Resume" : "Pause", W.paused, "Stop redrawing this list; changes are still recorded", () => { W.paused = !W.paused; }),
+      toggle("Clear", false, "Empty this list", resetFeed),
+      toggle("Bool only", W.bools, "Show only true/false flags", () => { W.bools = !W.bools; }),
+      toggle("Hide noisy (" + noisy + ")", W.quiet, "Hide flags that changed " + NOISY_N + " times within " + NOISY_MS / 1000 + " seconds, such as timers", () => { W.quiet = !W.quiet; }),
+      W.hidden.size ? toggle("Unhide " + W.hidden.size, false, "Show the flags you hid", () => W.hidden.clear()) : null,
+      W.missed ? mk("span", { className: "warn", textContent: W.missed + " changes missed", title: "More flags changed at once than the game reports in one sample" }) : null
+    );
+    for (const c of [...bar.childNodes]) if (c.nodeType === 3) c.remove();
+    if (!rows.length) {
+      box.replaceChildren(mk("div", { className: "soft", textContent: W.state === "on" ? "Connected. Flags appear here as the game changes them." : W.why || "Connecting to the game..." }));
+      return;
+    }
+    box.replaceChildren(mk("table", { className: "dt-grid" }, mk("tbody", {}, ...rows.slice(0, FEED_MAX).map(f => {
+      const hide = mk("button", { className: "dt-btn", textContent: "Hide", title: "Leave this flag out of the list" });
+      hide.addEventListener("click", e => { e.stopPropagation(); W.hidden.add(f.hex); renderFeed(true); });
+      const tr = mk("tr", { title: f.past.map(p => clock(p.t) + "  " + p.old + " → " + p.now).join("\n") },
+        mk("td", { className: "soft", textContent: clock(f.t) }),
+        mk("td", { className: f.name ? "" : "soft", textContent: f.name || f.hex }),
+        mk("td", {}, mk("span", { className: "dt-pill " + (f.ty === "Bool" ? "ok" : "dim"), textContent: f.ty || "unknown" })),
+        mk("td", {}, mk("span", { className: "soft", textContent: f.old + " → " }), mk("strong", { textContent: f.now })),
+        mk("td", { className: "soft", textContent: f.n > 1 ? "×" + f.n : "" }),
+        mk("td", {}, hide)
+      );
+      tr.style.cursor = "pointer";
+      tr.addEventListener("click", () => openFlag(f.name || f.hex));
+      return tr;
+    }))));
+  }
+
+  function liveText(r) {
+    return W.values.has(r.hex) ? shownValue(W.values.get(r.hex), r.ty) : "—";
+  }
+
+  function paintLive() {
+    const wrap = byId("fl-table");
+    if (!wrap) return;
+    const now = Date.now();
+    for (const td of wrap.querySelectorAll("td[data-live]")) {
+      const hex = td.getAttribute("data-live"), r = W.byHex.get(hex), f = W.flags.get(hex);
+      if (!r) continue;
+      const s = liveText(r);
+      if (td.textContent !== s) td.textContent = s;
+      td.className = f && now - f.t < HOT_MS ? "fl-hot" : s === "—" ? "soft" : "";
+    }
+    const d = byId("fl-live-one"), one = activeRow();
+    if (d && one) d.textContent = "Live: " + liveText(one);
+  }
+
+  function activeRow() {
+    return F.activeFlag ? F.rows.find(r => r.name === F.activeFlag || r.hex === F.activeFlag) : null;
+  }
+
+  function wanted() {
+    const wrap = byId("fl-table"), out = [], one = activeRow();
+    if (one) out.push(one.hex);
+    if (!wrap) return out;
+    const box = wrap.getBoundingClientRect();
+    for (const td of wrap.querySelectorAll("td[data-live]")) {
+      if (out.length >= WANT_MAX) break;
+      const b = td.getBoundingClientRect(), hex = td.getAttribute("data-live"), r = W.byHex.get(hex);
+      if (b.bottom < box.top) continue;
+      if (b.top > box.bottom) break;
+      if (r && r.ty !== "BoolExp" && !out.includes(hex)) out.push(hex);
+    }
+    return out;
+  }
+
+  function watching() {
+    return F.loaded && window.DevTools && window.DevTools.currentTab() === "romfs" && window.DevTools.currentSub() === "flags";
+  }
+
+  async function pollLive() {
+    if (W.busy || !watching()) return;
+    W.busy = true;
+    try {
+      const r = await fetch("/api/flags/live?since=" + W.since + "&flags=" + wanted().join(","), { cache: "no-store" });
+      if (r.status === 404) throw new Error("Live flags need DevTools started with --longshot-mod");
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const fresh = takeLive(await r.json());
+      if (fresh && F.filter === "changed" && !W.paused) render();
+    } catch (e) {
+      W.state = "off";
+      W.why = e.message || String(e);
+    } finally {
+      W.busy = false;
+    }
+    renderMeta();
+    renderFeed(false);
+    paintLive();
+  }
+
+  function startLive() {
+    if (!W.timer) W.timer = setInterval(pollLive, POLL_MS);
+    pollLive();
+  }
+
   async function ensureLoaded() {
     if (F.loaded || F.loading) return;
     F.loading = true;
@@ -43,11 +234,13 @@
       F.types = j.types || {};
       F.total = j.total || F.rows.length;
       F.named = j.named || 0;
-      F.liveSource = j.live_source || "";
+      W.byHex = new Map(F.rows.map(r => [r.hex, r]));
       F.loaded = true;
       renderMeta();
       render();
       if (F.activeFlag) loadDetail(F.activeFlag);
+      renderFeed(true);
+      startLive();
     } catch (e) {
       if (st) st.textContent = "Could not load flags: " + (e.message || e);
     } finally {
@@ -60,11 +253,12 @@
     if (!box) return;
     box.replaceChildren(
       mk("span", { className: "dt-pill ok", textContent: F.total + " flags (" + F.named + " named)" }),
-      mk("span", { className: "dt-pill dim", textContent: "Live: Longshot HTTP pending", title: "Real-time flag values will plug in once the Longshot HTTP server is available" })
+      mk("span", { className: "dt-pill " + (W.state === "on" ? "ok" : "dim"), textContent: W.state === "on" ? "Live: game " + W.pid : "Live: " + (W.why || "connecting"), title: "Read through Longshot's HTTP server, read-only. BoolExp flags have no live value." })
     );
   }
 
   function passFilter(r) {
+    if (F.filter === "changed") return W.flags.has(r.hex);
     if (F.filter === "named") return !!r.name;
     if (F.filter === "Bool") return r.ty === "Bool";
     if (F.filter === "BoolExp") return r.ty === "BoolExp";
@@ -81,6 +275,7 @@
     if (!bar) return;
     const chips = [
       ["all", "All (" + F.rows.length + ")"],
+      ["changed", "Changed"],
       ["named", "Named (" + F.named + ")"],
       ["Bool", "Bool (" + (F.types.Bool || 0) + ")"],
       ["BoolExp", "BoolExp (" + (F.types.BoolExp || 0) + ")"],
@@ -113,6 +308,7 @@
         const an = a.name || "~" + a.hex, bn = b.name || "~" + b.hex;
         return (F.asc ? 1 : -1) * an.localeCompare(bn);
       }
+      if (F.sort === "live") return (F.asc ? 1 : -1) * cmp(liveText(a), liveText(b));
       return (F.asc ? 1 : -1) * cmp(a[F.sort], b[F.sort]);
     });
     const shown = rows.slice(0, 400);
@@ -138,10 +334,10 @@
         mk("td", { textContent: r.default === null || r.default === undefined ? "" : String(r.default) }),
         mk("td", { textContent: r.writers ? String(r.writers) : "" }),
         mk("td", { textContent: r.readers ? String(r.readers) : "" }),
-        mk("td", {}, mk("span", { className: "soft", textContent: r.live === null || r.live === undefined ? "—" : String(r.live) }))
+        mk("td", { "data-live": r.hex, textContent: liveText(r) })
       );
       tr.style.cursor = "pointer";
-      tr.addEventListener("click", () => { F.activeFlag = key; render(); loadDetail(key); syncHash(true); });
+      tr.addEventListener("click", () => openFlag(key));
       return tr;
     }));
     wrap.replaceChildren(mk("table", { className: "dt-grid" }, thead, tbody));
@@ -194,7 +390,7 @@
           mk("span", { className: "dt-pill ok", textContent: d.ty }),
           mk("span", { className: "dt-pill dim", textContent: d.hex + " (" + d.hash + ")" }),
           d.save ? mk("span", { className: "dt-pill mod", textContent: "saved" }) : null,
-          mk("span", { className: "dt-pill dim", textContent: "Live: " + (d.live === null || d.live === undefined ? "pending Longshot" : String(d.live)) })
+          mk("span", { className: "dt-pill dim", id: "fl-live-one", textContent: "Live: " + liveText(d) })
         )
       ];
       if (d.exp_op || (d.exp_args && d.exp_args.length)) {
@@ -240,6 +436,7 @@
       syncHash(false);
     },
     getHashParams,
+    live: { W, takeLive, feedRows, shownValue },
     applyHash: async function (p) {
       F.q = p.get("q") || "";
       F.filter = p.get("filter") || "all";

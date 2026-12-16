@@ -28,6 +28,7 @@ mod export;
 mod eventflow;
 mod files;
 mod fills;
+mod flag_watch;
 mod flags;
 mod graph;
 mod gs;
