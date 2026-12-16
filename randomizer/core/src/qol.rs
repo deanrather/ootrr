@@ -263,6 +263,7 @@ pub fn files() -> Vec<String> {
     out.extend(chest_anim::files().iter().map(|s| s.to_string()));
     out.extend(blocks::files());
     out.push(dampe_day::FILE.to_string());
+    out.push(dampe_day::MODULE.to_string());
     out
 }
 
@@ -308,7 +309,7 @@ pub fn stage(rf: &mut Romfs, o: &Opts, have: Have) -> Res<Vec<Out>> {
         owl::stage(rf, have, &mut outs)?;
     }
     if o.dampe_day {
-        outs.push(dampe_day::stage(rf, have)?);
+        outs.extend(dampe_day::stage(rf, have)?);
     }
     if o.gear_cycle {
         outs.extend(gear_cycle::stage(rf, have)?);
@@ -692,7 +693,7 @@ mod tests {
     #[test]
     fn the_file_list_is_complete_and_unique() {
         let v: Vec<String> = files();
-        assert_eq!(v.len(), 34);
+        assert_eq!(v.len(), 35);
         let mut w: Vec<String> = v.clone();
         w.sort();
         w.dedup();

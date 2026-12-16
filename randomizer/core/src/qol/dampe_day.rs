@@ -1,3 +1,4 @@
+use crate::ainb::Ainb;
 use crate::byml::{Byml, Node};
 use crate::error::{Error, Res};
 use crate::qol::Have;
@@ -9,6 +10,7 @@ pub const NUM: u16 = 765;
 pub const LOGIC_KEY: &str = "dampe_tour_any_time";
 pub const TOUR: &str = "Graveyard Dampe Gravedigging Tour";
 pub const FILE: &str = "Component/AIScheduleParam/Npc_Hylia_Dampe_001.game__component__AIScheduleParam.bgyml";
+pub const MODULE: &str = "Logic/Graveyard_Child_DanmpeSetPrefab_b605.logic.module.ainb";
 
 const DEFAULT: &str = "DefaultSchedule";
 const CONDS: &str = "ConditionalSchedule";
@@ -21,8 +23,13 @@ const ALWAYS: &str = "Always";
 const NIGHT: i64 = 20;
 const MORNING: i64 = 6;
 const BLOCKS: usize = 2;
+const RANGE: &str = "OperateIsInTimeRange";
+const S32: usize = 0;
+const DAY: [(&str, i32); 4] = [("HourA", 6), ("MinA", 0), ("HourC", 19), ("MinC", 59)];
+const CLOCK_HOUR: &str = "HourB";
+const CLOCK_MIN: &str = "MinB";
 
-pub const NOTE: &str = "Dampé's gravedigging tour at any time of day: Dampé keeps his night routine around the clock. In his schedule the default list and the workplace list each become one always-on entry, his 20:00 entry with no start time, the same shape as his tour list, so he has no morning switch and never goes home for the day. His talk asks which routine he is in and never the clock, so it follows the schedule with no edit of its own. The logic expects the tour as a child by day or by night. Untested in game.";
+pub const NOTE: &str = "Dampé's gravedigging tour at any time of day: Dampé keeps his night routine around the clock. In his schedule the default list and the workplace list each become one always-on entry, his 20:00 entry with no start time, the same shape as his tour list, so he has no morning switch and never goes home for the day. His talk asks which routine he is in and never the clock, so it follows the schedule with no edit of its own. The Graveyard's map logic declares the tour over and stops a running one from 6:00 to 19:59: its clock check reads a fixed 20:00, so it never does. The logic expects the tour as a child by day or by night. Untested in game.";
 
 fn hour(n: &Node) -> Option<i64> {
     match n.get(START) {
@@ -84,8 +91,35 @@ pub fn patch(raw: &[u8]) -> Res<Vec<u8>> {
     y.write()
 }
 
-pub fn stage(rf: &Romfs, have: Have) -> Res<Out> {
-    crate::qol::edit_plain(rf, have, FILE, patch)
+fn const_s32(a: &Ainb, i: usize, name: &str) -> Option<i32> {
+    let g: usize = a.find_in(i, S32, name)?;
+    let x: crate::ainb::Input = a.input(S32, g)?;
+    let v: [u8; 4] = x.val.as_slice().try_into().ok()?;
+    (x.src == -1).then(|| i32::from_le_bytes(v))
+}
+
+pub fn patch_logic(a: &mut Ainb) -> Res<()> {
+    let ranges: Vec<usize> = a.find_els(RANGE);
+    let [i] = ranges.as_slice() else {
+        return Err(Error::Msg(format!("dampe any time: expected one clock check in the Graveyard's tour logic, found {}", ranges.len())));
+    };
+    if DAY.iter().any(|(name, v)| const_s32(a, *i, name) != Some(*v)) {
+        return Err(Error::Format("dampe any time: the clock check is not 6:00 to 19:59, the game files differ"));
+    }
+    if !a.force_s32(*i, CLOCK_HOUR, NIGHT as i32)? || !a.force_s32(*i, CLOCK_MIN, 0)? {
+        return Err(Error::Format("dampe any time: the clock check does not read the clock, the game files differ"));
+    }
+    Ok(())
+}
+
+pub fn patch_module(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    patch_logic(&mut a)?;
+    a.write()
+}
+
+pub fn stage(rf: &Romfs, have: Have) -> Res<Vec<Out>> {
+    Ok(vec![crate::qol::edit_plain(rf, have, FILE, patch)?, crate::qol::edit_plain(rf, have, MODULE, patch_module)?])
 }
 
 #[cfg(test)]
@@ -194,6 +228,40 @@ mod tests {
             }
             assert!(routine > 0, "{name} never asks which routine Dampé is in");
         }
+    }
+
+    #[test]
+    fn the_graveyard_never_calls_the_tour_over_by_the_clock() {
+        let p: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !p.is_dir() {
+            eprintln!("skipped: no romfs at {}, set OOTRR_ROMFS", p.display());
+            return;
+        }
+        let rf: Romfs = Romfs::open(&p).unwrap();
+        let raw: Vec<u8> = rf.read(MODULE).unwrap();
+        let old: Ainb = Ainb::parse(&raw).unwrap();
+        let out: Vec<u8> = patch_module(&raw).unwrap();
+        let new: Ainb = Ainb::parse(&out).unwrap();
+        assert!(crate::ainb::audit(&new).is_empty());
+        let i: usize = old.find_els(RANGE)[0];
+        assert_eq!(new.find_els(RANGE), vec![i]);
+        for name in [CLOCK_HOUR, CLOCK_MIN] {
+            assert_eq!(const_s32(&old, i, name), None, "{name}");
+        }
+        let at = |h: &str, m: &str| -> i32 { const_s32(&new, i, h).unwrap() * 60 + const_s32(&new, i, m).unwrap() };
+        assert!(at(CLOCK_HOUR, CLOCK_MIN) > at("HourC", "MinC"));
+        assert_eq!((at("HourA", "MinA"), at("HourC", "MinC")), (6 * 60, 19 * 60 + 59));
+        assert_eq!(old.els.len(), new.els.len());
+        for j in 0..old.els.len() {
+            for k in 0..6 {
+                for (g, h) in old.input_ids(j, k).into_iter().zip(new.input_ids(j, k)) {
+                    if j != i {
+                        assert_eq!(old.input(k, g).map(|x| (x.src, x.plug, x.val)), new.input(k, h).map(|x| (x.src, x.plug, x.val)), "element {j}");
+                    }
+                }
+            }
+        }
+        assert!(patch_module(&out).is_err());
     }
 
     #[test]
