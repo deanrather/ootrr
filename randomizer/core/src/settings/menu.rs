@@ -903,6 +903,7 @@ pub const MENU: &[Page] = &[
     Page { id: "seasonal", label: "Seasonal", heading: GAMEPLAY, sections: &[sec("Winter", &[crate::winter::SETTING])] },
     Page { id: "grottos", label: "Grotto Shuffle", heading: IN_DEV, sections: &[sec("Grotto Shuffle", &[crate::grotto_shuffle::SETTING])] },
     Page { id: "moved_gold_skulltulas", label: crate::difficulty::gs_move::LABEL, heading: IN_DEV, sections: &[sec(crate::difficulty::gs_move::LABEL, &[crate::difficulty::gs_move::SETTING])] },
+    Page { id: "dampe_tour", label: "Dampé's Tour",heading: GAMEPLAY, sections: &[sec("Time of day", &["dampe_tour_any_time"])] },
     Page { id: "debug", label: "Debug", heading: DEBUG, sections: &[sec("Debug", &["debug_location_names", crate::difficulty::ONE_HIT]), sec("Spawn enemies", &["enemy_spawn_combo"])] },
 ];
 pub fn problems(sch: &Schema) -> Vec<String> {

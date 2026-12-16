@@ -52,18 +52,17 @@ pub struct Plan {
 
 pub const SPOILER_FILE: &str = "Spoiler.txt";
 
-pub fn delete_others(root: &std::path::Path) -> std::io::Result<Vec<String>> {
+pub fn other_seeds(root: &std::path::Path) -> std::io::Result<Vec<PB>> {
     let Some(parent) = root.parent() else {
         return Ok(Vec::new());
     };
-    let own = root.file_name();
-    let mut gone: Vec<String> = Vec::new();
     let mut folders: Vec<&std::path::Path> = vec![parent];
     if parent.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.eq_ignore_ascii_case(TITLE_ID)) {
         if let Some(up) = parent.parent() {
             folders.push(up);
         }
     }
+    let mut out: Vec<PB> = Vec::new();
     for folder in folders {
         for e in fs::read_dir(folder)? {
             let p: PB = e?.path();
@@ -71,14 +70,43 @@ pub fn delete_others(root: &std::path::Path) -> std::io::Result<Vec<String>> {
                 continue;
             }
             if ootrr_core::mod_out::is_seed_dir(&p) && p.join("romfs").is_dir() {
-                fs::remove_dir_all(&p)?;
-                gone.push(p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default());
+                out.push(p);
             }
         }
     }
-    let _ = own;
+    out.sort();
+    Ok(out)
+}
+
+fn leaf(p: &std::path::Path) -> String {
+    p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
+}
+
+pub fn delete_others(root: &std::path::Path) -> std::io::Result<Vec<String>> {
+    let mut gone: Vec<String> = Vec::new();
+    for p in other_seeds(root)? {
+        fs::remove_dir_all(&p)?;
+        gone.push(leaf(&p));
+    }
     gone.sort();
     Ok(gone)
+}
+
+const NAMED: usize = 5;
+
+pub fn others_note(root: &std::path::Path) -> Option<String> {
+    let others: Vec<String> = other_seeds(root).ok()?.iter().map(|p| leaf(p)).collect();
+    if others.is_empty() {
+        return None;
+    }
+    let mut names: String = others.iter().take(NAMED).cloned().collect::<Vec<_>>().join(", ");
+    if others.len() > NAMED {
+        names.push_str(&format!(" and {} more", others.len() - NAMED));
+    }
+    let (count, whose, them): (String, &str, &str) = if others.len() == 1 { ("1 other OOTRR seed is".to_string(), "Its", "it") } else { (format!("{} other OOTRR seeds are", others.len()), "Their", "them") };
+    Some(format!(
+        "Warning: {count} still in the mod folder: {names}. {whose} items and hints can replace this seed's. Switch {them} off or delete {them}, or tick Delete Other OOTRR Seeds.\n"
+    ))
 }
 const SPOILER_MAX: usize = 4 * 1024 * 1024;
 
@@ -554,8 +582,13 @@ pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
                     }
                     match crate::dev::register(&built.root, !p.delete_others) {
                         Ok(Some(line)) => built.report.push_str(&line),
-                        Ok(None) => built.report.push_str("No Longshot profile.json next to the install folder, so no profile was changed.
-"),
+                        Ok(None) => {
+                            built.report.push_str("No Longshot profile.json next to the install folder, so no profile was changed.
+");
+                            if !p.delete_others {
+                                built.report.push_str(&others_note(&built.root).unwrap_or_default());
+                            }
+                        }
                         Err(e) => built.report.push_str(&format!("The Longshot profile could not be updated: {e}
 ")),
                     }
@@ -563,6 +596,9 @@ pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
                     c.begin("Pack the mod as a zip");
                     let line: String = pack_zip(&built.root, &p.load, &p.name, p.zip_only);
                     built.report.push_str(&line);
+                    if !p.zip_only && !p.delete_others {
+                        built.report.push_str(&others_note(&built.root).unwrap_or_default());
+                    }
                 }
                 c.begin("Mod files written");
                 c.ok(100);
@@ -789,6 +825,50 @@ mod tests {
         assert_eq!(jobs.running(), 0);
         let plain: String = seed_text();
         assert!(!plan(&req(&plain, &g, &m, "x").with("battle_music", false.into())).unwrap().cos.battle_music);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    fn seed_dir(parent: &PB, name: &str) -> PB {
+        let p: PB = parent.join(name);
+        fs::create_dir_all(p.join("romfs")).unwrap();
+        fs::write(p.join(SEED_FILE), "{}").unwrap();
+        p
+    }
+
+    #[test]
+    fn other_seeds_left_in_the_mod_folder_are_named_in_a_warning() {
+        let d: PB = tmp("others");
+        let new: PB = seed_dir(&d, "OOTRR-new");
+        assert_eq!(others_note(&new), None, "alone in the folder");
+        seed_dir(&d, "OOTRR-old");
+        fs::create_dir_all(d.join("Some other mod").join("romfs")).unwrap();
+        fs::create_dir_all(d.join("OOTRR-no-romfs")).unwrap();
+        fs::write(d.join("OOTRR-no-romfs").join(SEED_FILE), "{}").unwrap();
+        let note: String = others_note(&new).unwrap();
+        assert!(note.starts_with("Warning: 1 other OOTRR seed is still in the mod folder: OOTRR-old."), "{note}");
+        assert!(note.contains("Switch it off or delete it"), "{note}");
+        assert!(!note.contains("Some other mod") && !note.contains("OOTRR-no-romfs"), "{note}");
+        for i in 0..6 {
+            seed_dir(&d, &format!("OOTRR-s{i}"));
+        }
+        let many: String = others_note(&new).unwrap();
+        assert!(many.starts_with("Warning: 7 other OOTRR seeds are still in the mod folder: "), "{many}");
+        assert!(many.contains(" and 2 more."), "{many}");
+        assert!(many.contains("Switch them off or delete them"), "{many}");
+        assert_eq!(delete_others(&new).unwrap().len(), 7);
+        assert_eq!(others_note(&new), None, "nothing left after the delete");
+        assert!(new.join("romfs").is_dir() && d.join("Some other mod").is_dir());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn other_seeds_one_folder_above_the_title_id_folder_count_too() {
+        let d: PB = tmp("others_title");
+        let title: PB = d.join(TITLE_ID);
+        let new: PB = seed_dir(&title, "OOTRR-new");
+        seed_dir(&d, "OOTRR-old");
+        let names: Vec<PB> = other_seeds(&new).unwrap();
+        assert_eq!(names, vec![d.join("OOTRR-old")]);
         let _ = fs::remove_dir_all(&d);
     }
 }

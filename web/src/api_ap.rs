@@ -195,6 +195,9 @@ pub fn build(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
             let line: String = api_build::pack_zip(&built.root, &pl.load, &pl.name, pl.zip_only);
             built.report.push_str(&line);
         }
+        if !pl.zip_only && !pl.delete_others {
+            built.report.push_str(&api_build::others_note(&built.root).unwrap_or_default());
+        }
         c.begin("Mod files written");
         c.ok(100);
         c.finish("done", &built.report);

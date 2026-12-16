@@ -852,9 +852,9 @@ pub fn build() -> Schema {
     );
     s.push(
         Setting::choice(crate::bombchu_open::NUM, crate::bombchu_open::SETTING, "world", "Bombchu Bowling", "vanilla")
-            .tip("When the Bombchu Bowling Alley in Castle Town opens. The Bombchu Shop is open from the start either way.")
+            .tip("What opens the Bombchu Bowling Alley in Castle Town. The Bombchu Shop is open from the start either way.")
             .opt("vanilla", "Vanilla", "Opens once Dodongo's Cavern is cleared, as in the original game.")
-            .opt("bomb_bag", "Bomb Bag", "Opens once you have your first Bomb Bag, or the Bombchu Bag when the seed has one."),
+            .opt("bomb_bag", "Bag for Bombchus", "Opens with your first Bomb Bag, or with the Bombchu Bag instead when Bombchus need their own bag."),
     );
     s.push(
         Setting::toggle(57, "bombchus_in_logic", "world", "Bombchus in logic (experimental)", false)
