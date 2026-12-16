@@ -1893,8 +1893,9 @@ pub fn stage_sun_give(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Pat
 
 /// The winning spin still plays the pot's Heart Piece scene (cut by patch_goron_pot_scene to
 /// the roulette, the prize drop and the camera reset, which stop the pot and end its spin; without
-/// them the pot kept spinning, ignored bombs and the HUD never came back). After the scene, the placed item
-/// is given once, while the drop flag is still unset.
+/// them the pot kept spinning, ignored bombs and the HUD never came back). After the scene, while the
+/// drop flag is still unset, the Heart Piece and drop flags are set and then the placed item is given
+/// once, so the pot counts its Heart Piece as taken before the item get starts.
 pub fn patch_goron_pot_give(b: &mut Bf, g: &SceneGive) -> Res<()> {
     use crate::bfevfl::Case;
     use crate::flow_extra::goron_pot as pot;
@@ -1909,9 +1910,10 @@ pub fn patch_goron_pot_give(b: &mut Bf, g: &SceneGive) -> Res<()> {
     if action(f, dropped as usize).as_deref() != Some("GameDataActor.EventTriggerSetGameDataBool") || text(&f.events[dropped as usize], "GameDataName") != Some(pot::DROPPED) {
         return Err(Error::Format("goron pot: the Heart Piece scene is no longer followed by its drop flag"));
     }
+    let give: u16 = item_get(f, "OOTRRPotGive", g, dropped, &[pot::ENTRY])?;
     let taken: Kind = set_bool(f, pot::TAKEN, true)?;
-    let after: u16 = chain(f, "OOTRRPotTaken", vec![taken], dropped)?;
-    let give: u16 = item_get(f, "OOTRRPotGive", g, after, &[pot::ENTRY])?;
+    let out: Kind = set_bool(f, pot::DROPPED, true)?;
+    let first: u16 = chain(f, "OOTRRPotTaken", vec![taken, out], give)?;
     let (a, q): (u16, u16) = crate::start_state::query_slot(f, DATA_ACTOR, "EventQueryIsGameDataBool")?;
     let check: u16 = idx(f.events.len())?;
     // Case 0 is true: the item was already given.
@@ -1920,7 +1922,7 @@ pub fn patch_goron_pot_give(b: &mut Bf, g: &SceneGive) -> Res<()> {
         kind: Kind::Switch {
             actor: a,
             query: q,
-            cases: vec![Case { val: 0, ev: NONE }, Case { val: 1, ev: give }],
+            cases: vec![Case { val: 0, ev: NONE }, Case { val: 1, ev: first }],
             params: Some(Cont { items: vec![item("GameDataName", Val::Str(pot::DROPPED.to_string())), item("Index", Val::Int(-1))] }),
         },
     });
@@ -1928,8 +1930,9 @@ pub fn patch_goron_pot_give(b: &mut Bf, g: &SceneGive) -> Res<()> {
 }
 
 /// Cuts the Heart Piece out of the pot's win scene: the pot still drops its prizes, which lets the
-/// Heart Piece out of its holder slot, then the Heart Piece deletes itself and the scene goes
-/// straight to the after-drop camera reset. Without the drop the pot kept the win's prizes: it
+/// Heart Piece out of its holder slot, then the Heart Piece's own taken flag is set (the pickup
+/// sets it in the game), the Heart Piece deletes itself and the scene goes straight to the
+/// after-drop camera reset. Without the drop the pot kept the win's prizes: it
 /// played the normal roulette right after and dropped them, vanilla Heart Piece included.
 pub fn patch_goron_pot_scene(b: &mut Bf) -> Res<()> {
     use crate::flow_extra::goron_pot as pot;
@@ -1956,7 +1959,8 @@ pub fn patch_goron_pot_scene(b: &mut Bf) -> Res<()> {
         return Err(Error::Msg(format!("goron pot: {} no longer moves the Heart Piece after the drop", pot::SCENE)));
     }
     let (a, x): (u16, u16) = crate::dungeon_credit::action_slot(f, pot::HEART, pot::DELETE)?;
-    let gone: u16 = chain(f, "OOTRRPotHeart", vec![Kind::Action { next: NONE, actor: a, act: x, params: None }], to)?;
+    let taken: Kind = set_bool(f, pot::TAKEN, true)?;
+    let gone: u16 = chain(f, "OOTRRPotHeart", vec![taken, Kind::Action { next: NONE, actor: a, act: x, params: None }], to)?;
     set_next(&mut f.events[join].kind, gone)?;
     set_next(&mut f.events[after].kind, NONE)
 }
@@ -2580,20 +2584,17 @@ mod tests {
         assert!(matches!(switch.kind, Kind::Switch { .. }) && text(switch, "GameDataName") == Some(pot::DROPPED), "{switch:?}");
         let Kind::Switch { cases, .. } = &switch.kind else { unreachable!() };
         assert!(cases.contains(&Case { val: 0, ev: NONE }));
-        let give: u16 = cases.iter().find(|c| c.val == 1).unwrap().ev;
-        let Kind::Sub { next, params, flow, .. } = &f.events[give as usize].kind else { panic!("{:?}", f.events[give as usize]) };
+        let mut at: u16 = cases.iter().find(|c| c.val == 1).unwrap().ev;
+        let mut set: Vec<&str> = Vec::new();
+        while !matches!(f.events[at as usize].kind, Kind::Sub { .. }) {
+            set.extend(text(&f.events[at as usize], "GameDataName"));
+            at = next_of(&f.events[at as usize].kind).unwrap();
+        }
+        assert_eq!(set, [pot::TAKEN, pot::DROPPED]);
+        let give: u16 = at;
+        let Kind::Sub { params, flow, .. } = &f.events[give as usize].kind else { unreachable!() };
         assert_eq!(flow, ITEM_GET.0);
         assert_eq!(params.as_ref().and_then(|c| c.get("ActorName")), Some(&Val::Str("Item_Bow".to_string())));
-        let mut at: u16 = *next;
-        let mut set: Vec<&str> = Vec::new();
-        while at != NONE {
-            let e: &Event = &f.events[at as usize];
-            if let Some(n) = text(e, "GameDataName") {
-                set.push(n);
-            }
-            at = next_of(&e.kind).unwrap_or(NONE);
-        }
-        assert!(set.ends_with(&[pot::TAKEN, pot::DROPPED]), "{set:?}");
         let entry = f.entries.iter().find(|e| e.name == pot::ENTRY).unwrap();
         assert!(entry.subs.contains(&give));
         let mut again: Bf = b.clone();
@@ -2635,13 +2636,129 @@ mod tests {
         let heart: Vec<usize> = (0..f.events.len()).filter(|&i| seen[i] && action(f, i).is_some_and(|a| a.starts_with("Obj_Heart_Piece."))).collect();
         let [gone] = heart.as_slice() else { panic!("{heart:?}") };
         assert_eq!(action(f, *gone).as_deref(), Some("Obj_Heart_Piece.EventTriggerDeleteSelf"));
-        let join: usize = (0..f.events.len()).find(|&i| seen[i] && matches!(&f.events[i].kind, Kind::Join { next } if usize::from(*next) == *gone)).unwrap();
+        let taken: usize = (0..f.events.len()).find(|&i| seen[i] && text(&f.events[i], "GameDataName") == Some(pot::TAKEN)).unwrap();
+        assert_eq!(next_of(&f.events[taken].kind), Some(idx(*gone).unwrap()), "the Heart Piece is taken before it deletes itself");
+        let join: usize = (0..f.events.len()).find(|&i| seen[i] && matches!(&f.events[i].kind, Kind::Join { next } if usize::from(*next) == taken)).unwrap();
         let fork = f.events.iter().find_map(|e| match &e.kind { Kind::Fork { join: j, forks } if usize::from(*j) == join => Some(forks.clone()), _ => None }).unwrap();
         assert!(fork.iter().any(|&i| action(f, usize::from(i)).as_deref() == Some(pot::DROP_PRIZE)), "the Heart Piece goes before the drop ends");
         let end: usize = usize::from(next_of(&f.events[*gone].kind).unwrap());
         assert!(sub(end, "AfterDrop") && next_of(&f.events[end].kind) == Some(NONE));
         let mut again: Bf = b.clone();
         assert!(patch_goron_pot_scene(&mut again).is_err());
+    }
+
+    fn pot_actor(n: &str, acts: &[&str]) -> crate::bfevfl::Actor {
+        crate::bfevfl::Actor {
+            name: n.to_string(),
+            sub: String::new(),
+            arg: String::new(),
+            actions: acts.iter().map(|s| s.to_string()).collect(),
+            queries: Vec::new(),
+            params: Some(Cont { items: vec![("EventMemberCreateMethod".to_string(), Val::Int(0))] }),
+            ep: NONE,
+            cut: 1,
+        }
+    }
+
+    fn pot_bf(f: Flow) -> Bf {
+        Bf { ver: [0, 4, 0, 0], bom: 0xFEFF, shift: 3, pad: 0, name: f.name.clone(), flows: vec![f], tls: Vec::new() }
+    }
+
+    fn pot_entry(name: &str) -> crate::bfevfl::Entry {
+        crate::bfevfl::Entry { name: name.to_string(), subs: Vec::new(), vars: Vec::new(), main: 0, pad: 0 }
+    }
+
+    fn pot_text(k: &str, v: &str) -> Option<Cont> {
+        Some(Cont { items: vec![(k.to_string(), Val::Str(v.to_string()))] })
+    }
+
+    fn pot_calls(f: &Flow, from: u16) -> std::collections::BTreeSet<usize> {
+        let mut seen: std::collections::BTreeSet<usize> = std::collections::BTreeSet::new();
+        let mut todo: Vec<u16> = vec![from];
+        while let Some(i) = todo.pop() {
+            if i == NONE || !seen.insert(usize::from(i)) {
+                continue;
+            }
+            match &f.events[usize::from(i)].kind {
+                Kind::Switch { cases, .. } => todo.extend(cases.iter().map(|c| c.ev)),
+                Kind::Fork { join, forks } => todo.extend(forks.iter().copied().chain([*join])),
+                k => todo.extend(next_of(k)),
+            }
+        }
+        seen
+    }
+
+    #[test]
+    fn the_goron_pot_marks_its_heart_piece_taken_before_a_progressive_wallet_is_given() {
+        use crate::bfevfl::Case;
+        use crate::flow_extra::goron_pot as pot;
+        let f: Flow = Flow {
+            name: pot::FLOW.to_string(),
+            actors: vec![pot_actor("EventSystemActor", &["EventTransition"]), pot_actor(DATA_ACTOR, &["EventTriggerSetGameDataBool"])],
+            events: vec![
+                Event { name: "Event1".to_string(), kind: Kind::Action { next: 1, actor: 0, act: 0, params: pot_text("EventName", pot::SCENE) } },
+                Event { name: "Event2".to_string(), kind: Kind::Action { next: NONE, actor: 1, act: 0, params: pot_text("GameDataName", pot::DROPPED) } },
+            ],
+            entries: vec![pot_entry(pot::ENTRY)],
+        };
+        let mut b: Bf = pot_bf(f);
+        let g: SceneGive = SceneGive { actor: "Item_Wallet_Small".to_string(), family: Some(crate::child_wallet::FAMILY), key: None, line: None, mark: None, bag: crate::bombchu_bag::Bag::One };
+        patch_goron_pot_give(&mut b, &g).unwrap();
+        let b: Bf = Bf::parse(&b.write().unwrap()).unwrap();
+        let f: &Flow = &b.flows[0];
+        let check: u16 = next_of(&f.events[0].kind).unwrap();
+        let Kind::Switch { cases, .. } = &f.events[usize::from(check)].kind else { panic!("{:?}", f.events[usize::from(check)]) };
+        assert_eq!(text(&f.events[usize::from(check)], "GameDataName"), Some(pot::DROPPED));
+        assert!(cases.contains(&Case { val: 0, ev: NONE }));
+        let mut at: u16 = cases.iter().find(|c| c.val == 1).unwrap().ev;
+        let mut set: Vec<&str> = Vec::new();
+        while action(f, usize::from(at)).as_deref() == Some("GameDataActor.EventTriggerSetGameDataBool") {
+            set.extend(text(&f.events[usize::from(at)], "GameDataName"));
+            at = next_of(&f.events[usize::from(at)].kind).unwrap();
+        }
+        assert_eq!(set, [pot::TAKEN, pot::DROPPED], "the pot counts its Heart Piece as taken before the item get");
+        let after: std::collections::BTreeSet<usize> = pot_calls(f, at);
+        let items: Vec<&Event> = after.iter().map(|&i| &f.events[i]).filter(|e| matches!(&e.kind, Kind::Sub { flow, .. } if flow == ITEM_GET.0)).collect();
+        assert!(!items.is_empty(), "the wallet is given after the flags");
+        assert!(after.contains(&1), "the vanilla drop flag still ends the win");
+        assert_eq!(next_of(&f.events[1].kind), Some(NONE));
+        assert!(!after.contains(&usize::from(check)), "the item is given once");
+    }
+
+    #[test]
+    fn the_goron_pot_scene_marks_its_heart_piece_taken_before_deleting_it() {
+        use crate::flow_extra::goron_pot as pot;
+        let sub = |next: u16, entry: &str| Kind::Sub { next, params: None, flow: pot::ROULETTE_FLOW.to_string(), entry: entry.to_string() };
+        let f: Flow = Flow {
+            name: pot::SCENE.to_string(),
+            actors: vec![
+                pot_actor("Obj_GoronCity_LargePot_A_01", &["EventGoronLargePotDropPrize"]),
+                pot_actor("CameraActor", &["EventResetCamera"]),
+                pot_actor(pot::HEART, &["EventWarpToTargetPosAndRot"]),
+            ],
+            events: vec![
+                Event { name: "Event0".to_string(), kind: sub(1, "RoulettePot") },
+                Event { name: "Event1".to_string(), kind: Kind::Fork { join: 4, forks: vec![2, 3] } },
+                Event { name: "Event2".to_string(), kind: Kind::Action { next: NONE, actor: 0, act: 0, params: None } },
+                Event { name: "Event3".to_string(), kind: Kind::Action { next: NONE, actor: 1, act: 0, params: None } },
+                Event { name: "Event4".to_string(), kind: Kind::Join { next: 5 } },
+                Event { name: "Event5".to_string(), kind: Kind::Action { next: 6, actor: 2, act: 0, params: None } },
+                Event { name: "Event6".to_string(), kind: sub(7, "AfterDrop") },
+                Event { name: "Event7".to_string(), kind: Kind::Action { next: NONE, actor: 1, act: 0, params: None } },
+            ],
+            entries: vec![pot_entry(pot::SCENE)],
+        };
+        let mut b: Bf = pot_bf(f);
+        patch_goron_pot_scene(&mut b).unwrap();
+        let b: Bf = Bf::parse(&b.write().unwrap()).unwrap();
+        let f: &Flow = &b.flows[0];
+        let Kind::Join { next: taken } = f.events[4].kind else { panic!() };
+        assert_eq!(text(&f.events[usize::from(taken)], "GameDataName"), Some(pot::TAKEN), "the Heart Piece is taken right after the drop");
+        let gone: usize = usize::from(next_of(&f.events[usize::from(taken)].kind).unwrap());
+        assert_eq!(action(f, gone).as_deref(), Some("Obj_Heart_Piece.EventTriggerDeleteSelf"));
+        assert_eq!(next_of(&f.events[gone].kind), Some(6));
+        assert_eq!(next_of(&f.events[6].kind), Some(NONE));
+        assert!(!pot_calls(f, 0).contains(&5), "the Heart Piece no longer flies out");
     }
 
     #[test]
