@@ -17,6 +17,7 @@ Searchable whole-game index of `GameData` flags built lazily on first open from 
 | `GET /api/flags/detail?q=<name_or_hash>` | Returns metadata, `BoolExp` operands, and full writer/reader cross-references for one flag |
 
 | `GET /api/flags/live?since=<seq>&flags=<hex,...>` | Returns flag changes after `seq` in the running game, and the current value of up to 64 named hashes. Needs `--longshot-mod` |
+| `GET /api/graph/live?map=<name>&mod=<as /api/graph/map>&key=<group key>&since=<seq>` | Returns the live pin values of one logic group's actor nodes and the values of its flag nodes in the running game, and their changes after `seq`. Needs `--longshot-mod` |
 
 ## Live Values
 
@@ -27,6 +28,16 @@ While the tab is open, **Changed while you play** lists each flag the running ga
 - **Each change** in `changes` has `seq`, `t`, `hex`, `old` and `new`, plus `map`, `pos` (`[x, y, z]` in metres) and `event` (an event was playing) of the game sample that reported it; each is `null` when the sample had none. `old` is the last value the change stream gave, so the asked-for values the `Live` column reads never make `old` equal `new`. The one exception is a flag's first change when only the `Live` column has given a value for it so far.
 - **States:** `state` is `off`, `starting`, `on`, `failed` or `restarting`. `restarting` (with `why` "game restarting") runs from the moment the followed game closes until the next one is followed. After 60 seconds without a new game it gives way to `off` or `failed` and their reason.
 - **Limits:** `BoolExp` flags have no live value. `Float` and `String` changes are not reported, though their value shows in the `Live` column. A flag that changes and changes back between two scans is missed. The game reports at most 32 changes in one sample; the bar shows how many were missed.
+
+## Live Logic Groups
+
+`/api/graph/live` uses the same game, server and state words as `/api/flags/live`. It answers `state`, `why`, `pid`, `run`, `map` (the game's map), `on_map`, `seq`, `nodes` and `changes`.
+
+- **What it reads:** while the Graph tab asks (at least once every 10 seconds), the session lists the game's actors (`actor list`) when the group is first asked, when the map changes and when an actor answers `not_found`. It then reads each of the group's actors with `bb <key> list`, one at a time, starting a round at most 4 times a second. The group's flag nodes come from one more `watch` with their hashes, at most 64. Flag samples are taken between two reads. Ten seconds after the last request it stops reading and ends that `watch`. Two pages asking for different groups: the last one asked wins.
+- **Nodes:** an actor node is `{"pins": {<pin>: <value>}, "t"}`, a flag node `{"flag", "value", "t"}`; `t` is the time of the last read in ms. A pin's name is found from its key (`MurmurHash3(name) xor plug_type`, 0 to 2 inputs, 7 to 9 outputs). A bool input with no wire is left out, because the game always reads 1 there. One actor that is 2 or more nodes gives its values to each of them. A node the game does not have is left out: `Area` nodes never appear, and a node leaves when its actor is missing from a new list or still answers `not_found` after one. When it comes back it starts afresh.
+- **Changes:** `{seq, t, node, pin, old, new}`. A flag node's change has `pin` `value`. The first value of a pin and a new actor key for the same placement log no change.
+- **`run`:** changes whenever the asked group, its map, its `mod`, the game or its run changes. Values and changes from before are then gone and `seq` starts again from 0: the page asks again with `since=0` when `run` differs from the last answer.
+- **`on_map`:** true when the game's map is one of the areas `/api/graph/map` reads for the asked `map`: `GoronCity` and `GoronCity_Child` are both true in `GoronCity_Child`.
 
 ## Backlog
 

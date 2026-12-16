@@ -851,8 +851,12 @@ fn room_of(g: &Node) -> Json {
     }
 }
 
+pub(crate) fn of_map<'a>(defs: &'a [Def], name: &'a str) -> impl Iterator<Item = &'a Def> {
+    defs.iter().filter(move |d| !d.variant && (d.base == name || d.area == name))
+}
+
 pub fn map_graphs(lib: &mut Library, map_name: &str, mod_idx: Option<usize>) -> Res<Json> {
-    let matching: Vec<Def> = lib.defs.iter().filter(|d| !d.variant && (d.base == map_name || d.area == map_name)).cloned().collect();
+    let matching: Vec<Def> = of_map(&lib.defs, map_name).cloned().collect();
     if matching.is_empty() {
         return Err(Error::Msg(format!("no map named {map_name}")));
     }
@@ -1356,6 +1360,16 @@ pub fn index(lib: &mut Library) -> Res<Json> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn feat_a_map_is_found_by_its_scene_or_its_area_name() {
+        let d = |base: &str, area: &str, variant: bool| Def { base: base.into(), area: area.into(), body: String::new(), tiles: Default::default(), variant };
+        let defs: Vec<Def> = vec![d("GoronCity", "GoronCity_Child", false), d("GoronCity", "GoronCity_Child_V2", true), d("Kakariko", "Kakariko_Child", false)];
+        let areas = |n: &str| of_map(&defs, n).map(|d| d.area.clone()).collect::<Vec<String>>();
+        assert_eq!(areas("GoronCity"), vec!["GoronCity_Child".to_string()]);
+        assert_eq!(areas("GoronCity_Child"), vec!["GoronCity_Child".to_string()]);
+        assert_eq!(areas("Goron"), Vec::<String>::new());
+    }
 
     #[test]
     fn built_in_ainb_types_and_short_ops_map_cleanly() {

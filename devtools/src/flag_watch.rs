@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap as BM, VecDeque as VD};
+use std::collections::{BTreeMap as BM, BTreeSet as BS, VecDeque as VD};
 use std::io::{BufRead, BufReader, ErrorKind, Read, Write as W};
 use std::net::{SocketAddr, TcpStream};
 use std::path::Path as P;
@@ -9,16 +9,23 @@ use std::time::{Duration as Dur, Instant as Inst, SystemTime, UNIX_EPOCH};
 
 use ootrr_core::json::{self, Json};
 
+use crate::graph_live::{Group, Live, Reader, Step};
+
 pub const MAX_WANT: usize = 64;
 const KEPT: usize = 4000;
 const SENT: usize = 1000;
 const EVERY: i64 = 6;
 const IDLE: Dur = Dur::from_secs(180);
+const GRAPH_IDLE: Dur = Dur::from_secs(10);
+const BEAT: Dur = Dur::from_millis(10);
+const DRAIN: usize = 32;
+const PLUGS: usize = 256;
 const RETRY: Dur = Dur::from_secs(5);
 const SLICE: Dur = Dur::from_millis(500);
 const REPLY: Dur = Dur::from_secs(20);
 const BACK: Dur = Dur::from_secs(60);
 const SERVING: &str = "mod mcp: serving MCP on ";
+const REFUSED: &str = "the game refused";
 
 const HOST_PY: &str = r##"import os, subprocess, sys, threading
 sys.path.insert(0, sys.argv[1])
@@ -63,6 +70,14 @@ struct Change {
     event: Json,
 }
 
+struct Asked {
+    id: String,
+    group: Group,
+    areas: Vec<String>,
+    at: Inst,
+    live: Live,
+}
+
 struct Book {
     run: u64,
     pid: Option<u32>,
@@ -70,14 +85,19 @@ struct Book {
     why: String,
     ended: Option<Inst>,
     closed: Option<Inst>,
-    asked: Inst,
+    asked: Option<Inst>,
     seq: u64,
     missed: i64,
     log: VD<Change>,
     values: BM<String, Json>,
     base: BM<String, Json>,
     want: Vec<String>,
+    map: Option<String>,
+    graph: Option<Asked>,
+    graph_run: u64,
 }
+
+type Wanted = (Vec<String>, Option<(String, Vec<String>)>);
 
 #[derive(Clone)]
 pub struct Watcher {
@@ -103,12 +123,15 @@ pub fn want_of(text: &str) -> Vec<String> {
 
 impl Default for Watcher {
     fn default() -> Watcher {
-        Watcher { book: Arc::new(Mutex::new(Book { run: 0, pid: None, state: State::Off, why: String::new(), ended: None, closed: None, asked: Inst::now(), seq: 0, missed: 0, log: VD::new(), values: BM::new(), base: BM::new(), want: Vec::new() })) }
+        Watcher { book: Arc::new(Mutex::new(Book { run: 0, pid: None, state: State::Off, why: String::new(), ended: None, closed: None, asked: None, seq: 0, missed: 0, log: VD::new(), values: BM::new(), base: BM::new(), want: Vec::new(), map: None, graph: None, graph_run: 0 })) }
     }
 }
 
 impl Book {
     fn take(&mut self, game: &Json, t: i64, side: bool) {
+        if let Some(m) = game.get("map").and_then(Json::as_str) {
+            self.map = Some(m.to_string());
+        }
         if let Some(all) = game.get("flags").and_then(Json::as_obj) {
             for (k, v) in all {
                 let hex: String = k.to_ascii_lowercase();
@@ -158,14 +181,7 @@ impl Book {
                 values.put(k, v.clone());
             }
         }
-        let state: &str = match self.state {
-            _ if self.restarting() => "restarting",
-            State::Off => "off",
-            State::Starting => "starting",
-            State::On => "on",
-            State::Failed => "failed",
-        };
-        let why: &str = if self.restarting() { "game restarting" } else { &self.why };
+        let (state, why): (&str, &str) = self.word();
         Json::obj()
             .with("state", state.into())
             .with("why", why.into())
@@ -175,6 +191,44 @@ impl Book {
             .with("missed", Json::Int(self.missed))
             .with("changes", Json::Arr(changes))
             .with("values", values)
+    }
+
+    fn word(&self) -> (&'static str, &str) {
+        let state: &'static str = match self.state {
+            _ if self.restarting() => "restarting",
+            State::Off => "off",
+            State::Starting => "starting",
+            State::On => "on",
+            State::Failed => "failed",
+        };
+        (state, if self.restarting() { "game restarting" } else { &self.why })
+    }
+
+    fn graph_told(&self, since: u64) -> Json {
+        let (state, why): (&str, &str) = self.word();
+        let mut j: Json = match &self.graph {
+            Some(a) => a.live.json(&a.group, since),
+            None => Live::default().json(&Group::default(), since),
+        };
+        let on: bool = self.graph.as_ref().is_some_and(|a| self.map.as_ref().is_some_and(|m| a.areas.contains(m)));
+        j.put("state", state.into());
+        j.put("why", why.into());
+        j.put("pid", self.pid.map(|p| Json::Int(i64::from(p))).unwrap_or(Json::Null));
+        j.put("run", Json::Int(self.graph_run as i64));
+        j.put("map", self.map.as_deref().map(Json::from).unwrap_or(Json::Null));
+        j.put("on_map", on.into());
+        j
+    }
+
+    fn graph_flags(&mut self, game: &Json, t: i64) {
+        let Some(a) = self.graph.as_mut() else {
+            return;
+        };
+        for (k, v) in game.get("flags").and_then(Json::as_obj).unwrap_or(&[]) {
+            if let Some(h) = k.strip_prefix("0x").and_then(|h| u32::from_str_radix(h, 16).ok()) {
+                a.live.flag(&a.group, h, v, t);
+            }
+        }
     }
 
     fn restarting(&self) -> bool {
@@ -194,6 +248,11 @@ impl Book {
         }
         self.values.clear();
         self.base.clear();
+        self.map = None;
+        if let Some(a) = self.graph.as_mut() {
+            a.live = Live::default();
+        }
+        self.graph_run += 1;
         self.run += 1;
         self.pid = Some(pid);
         self.state = State::Starting;
@@ -221,9 +280,34 @@ impl Book {
 
 impl Watcher {
     pub fn ask(&self, tools: &P, pid: u32, pipe: &str, want: Vec<String>, since: u64) -> Json {
+        self.go(tools, pid, pipe, |b| {
+            b.asked = Some(Inst::now());
+            b.want = want;
+            b.told(since)
+        })
+    }
+
+    pub fn ask_graph(&self, tools: &P, pid: u32, pipe: &str, since: u64) -> Json {
+        self.go(tools, pid, pipe, |b| {
+            if let Some(a) = b.graph.as_mut() {
+                a.at = Inst::now();
+            }
+            b.graph_told(since)
+        })
+    }
+
+    pub fn graph_is(&self, id: &str) -> bool {
+        lock(&self.book).graph.as_ref().is_some_and(|a| a.id == id)
+    }
+
+    pub fn set_graph(&self, id: &str, group: Group, areas: Vec<String>) {
         let mut b: MutexGuard<Book> = lock(&self.book);
-        b.asked = Inst::now();
-        b.want = want;
+        b.graph = Some(Asked { id: id.to_string(), group, areas, at: Inst::now(), live: Live::default() });
+        b.graph_run += 1;
+    }
+
+    fn go(&self, tools: &P, pid: u32, pipe: &str, f: impl FnOnce(&mut Book) -> Json) -> Json {
+        let mut b: MutexGuard<Book> = lock(&self.book);
         if let Some(run) = b.start(pid) {
             let (me, core, pipe): (Watcher, String, String) = (self.clone(), tools.join("tools").join("core").to_string_lossy().into_owned(), pipe.to_string());
             thread::spawn(move || {
@@ -231,12 +315,20 @@ impl Watcher {
                 lock(&me.book).ended(run, got);
             });
         }
-        b.told(since)
+        f(&mut b)
     }
 
     pub fn idle(&self, why: &str, since: u64) -> Json {
+        self.off(why, |b| b.told(since))
+    }
+
+    pub fn graph_idle(&self, why: &str, since: u64) -> Json {
+        self.off(why, |b| b.graph_told(since))
+    }
+
+    fn off(&self, why: &str, f: impl FnOnce(&Book) -> Json) -> Json {
         let b: MutexGuard<Book> = lock(&self.book);
-        let mut j: Json = b.told(since);
+        let mut j: Json = f(&b);
         if !b.restarting() {
             j.put("state", "off".into());
             j.put("why", why.into());
@@ -244,9 +336,53 @@ impl Watcher {
         j
     }
 
-    fn wanted(&self, run: u64) -> Option<Vec<String>> {
+    fn wanted(&self, run: u64) -> Option<Wanted> {
         let b: MutexGuard<Book> = lock(&self.book);
-        (b.run == run && b.asked.elapsed() < IDLE).then(|| b.want.clone())
+        let flags: bool = b.asked.is_some_and(|t| t.elapsed() < IDLE);
+        let graph: Option<(String, Vec<String>)> = b.graph.as_ref().filter(|a| a.at.elapsed() < GRAPH_IDLE).map(|a| (a.id.clone(), a.group.hexes()));
+        (b.run == run && (flags || graph.is_some())).then(|| (if flags { b.want.clone() } else { Vec::new() }, graph))
+    }
+
+    fn on_graph(&self, run: u64, id: &str, f: impl FnOnce(&mut Asked)) {
+        let mut b: MutexGuard<Book> = lock(&self.book);
+        if b.run == run {
+            if let Some(a) = b.graph.as_mut().filter(|a| a.id == id) {
+                f(a);
+            }
+        }
+    }
+
+    fn read_step(&self, run: u64, s: &mut Session, rd: &mut Reader) -> Result<(), String> {
+        let map: Option<String> = lock(&self.book).map.clone();
+        let id: String = rd.id.clone();
+        match rd.next(map.as_deref(), Inst::now()) {
+            Step::Wait => {}
+            Step::List => {
+                let got: Json = match s.tool("actor", Json::obj().with("op", "list".into()).with("limit", Json::Int(1024))) {
+                    Ok(d) => d.get("result").cloned().unwrap_or(Json::Null),
+                    Err(e) if e.starts_with(REFUSED) => Json::Null,
+                    Err(e) => return Err(e),
+                };
+                self.on_graph(run, &id, |a| {
+                    let present: BS<String> = rd.listed(&a.group, &got);
+                    a.live.keep(&a.group, &present);
+                });
+            }
+            Step::Read(key, place) => match bb(s, &key) {
+                Ok(r) => {
+                    rd.found(&place);
+                    self.on_graph(run, &id, |a| a.live.read(&a.group, &place, &key, &r, now_ms()));
+                }
+                Err(e) if e.starts_with(REFUSED) && e.contains("not_found") => {
+                    if rd.missing(&key, &place) {
+                        self.on_graph(run, &id, |a| a.live.forget(&a.group, &place));
+                    }
+                }
+                Err(e) if e.starts_with(REFUSED) => {}
+                Err(e) => return Err(e),
+            },
+        }
+        Ok(())
     }
 
     fn follow(&self, run: u64, core: &str, pipe: &str) -> Result<(), String> {
@@ -271,42 +407,90 @@ impl Watcher {
             said = l;
         };
         thread::spawn(move || lines.map_while(Result::ok).for_each(drop));
+        self.session(run, at)
+    }
+
+    fn session(&self, run: u64, at: SocketAddr) -> Result<(), String> {
         let mut s: Session = Session::open(at)?;
         let mut events: Events = s.events()?;
         let main: String = s.watch(Json::obj().with("events", Json::strs(["game"])).with("every", Json::Int(EVERY)).with("changes", true.into()))?;
         let (mut side, mut shown): (Option<String>, Vec<String>) = (None, Vec::new());
+        let (mut gw, mut rd): (Option<String>, Option<Reader>) = (None, None);
         lock(&self.book).followed(run);
-        while let Some(want) = self.wanted(run) {
+        while let Some((want, graph)) = self.wanted(run) {
             if want != shown {
                 if let Some(id) = side.take() {
                     s.tool("unwatch", Json::obj().with("watch", id.as_str().into()))?;
                 }
                 if !want.is_empty() {
-                    side = Some(s.watch(Json::obj().with("events", Json::strs(["game"])).with("every", Json::Int(EVERY * 2)).with("flags", Json::strs(want.iter().map(String::as_str))))?);
+                    side = Some(s.watch(flags_of(&want))?);
                 }
                 shown = want;
             }
-            let Some(m) = events.next()? else {
-                continue;
-            };
-            let Some(d) = m.get("params").and_then(|p| p.get("data")) else {
-                continue;
-            };
-            let id: &str = d.get("watch").and_then(Json::as_str).unwrap_or("");
-            if id != main && Some(id) != side.as_deref() {
-                continue;
-            }
-            if let Some(why) = d.get("ended").and_then(Json::as_str) {
-                return Err(why.to_string());
-            }
-            if let Some(g) = d.get("event").and_then(|e| e.get("game")) {
-                let mut b: MutexGuard<Book> = lock(&self.book);
-                if b.run == run {
-                    b.take(g, now_ms(), id != main);
+            if rd.as_ref().map(|r| r.id.as_str()) != graph.as_ref().map(|g| g.0.as_str()) {
+                if let Some(id) = gw.take() {
+                    s.tool("unwatch", Json::obj().with("watch", id.as_str().into()))?;
                 }
+                rd = graph.as_ref().map(|g| Reader::new(&g.0));
+                if let Some((_, hexes)) = graph.filter(|g| !g.1.is_empty()) {
+                    gw = Some(s.watch(flags_of(&hexes))?);
+                }
+            }
+            events.wait(if rd.is_some() { BEAT } else { SLICE })?;
+            for _ in 0..DRAIN {
+                let Some(m) = events.next()? else {
+                    break;
+                };
+                self.take_event(run, &m, (main.as_str(), side.as_deref(), gw.as_deref()))?;
+            }
+            if let Some(r) = rd.as_mut() {
+                self.read_step(run, &mut s, r)?;
             }
         }
         Ok(())
+    }
+
+    fn take_event(&self, run: u64, m: &Json, (main, side, gw): (&str, Option<&str>, Option<&str>)) -> Result<(), String> {
+        let Some(d) = m.get("params").and_then(|p| p.get("data")) else {
+            return Ok(());
+        };
+        let id: &str = d.get("watch").and_then(Json::as_str).unwrap_or("");
+        if id != main && Some(id) != side && Some(id) != gw {
+            return Ok(());
+        }
+        if let Some(why) = d.get("ended").and_then(Json::as_str) {
+            return Err(why.to_string());
+        }
+        if let Some(g) = d.get("event").and_then(|e| e.get("game")) {
+            let mut b: MutexGuard<Book> = lock(&self.book);
+            if b.run == run && Some(id) == gw {
+                b.graph_flags(g, now_ms());
+            } else if b.run == run {
+                b.take(g, now_ms(), id != main);
+            }
+        }
+        Ok(())
+    }
+}
+
+fn flags_of(hexes: &[String]) -> Json {
+    Json::obj().with("events", Json::strs(["game"])).with("every", Json::Int(EVERY * 2)).with("flags", Json::strs(hexes.iter().map(String::as_str)))
+}
+
+fn bb(s: &mut Session, key: &str) -> Result<Json, String> {
+    let mut all: Vec<Json> = Vec::new();
+    loop {
+        let mut q: Json = Json::obj().with("actor", key.into()).with("key", "list".into());
+        if !all.is_empty() {
+            q.put("skip", Json::Int(all.len() as i64));
+        }
+        let r: Json = s.tool("bb", q)?.get("result").cloned().unwrap_or(Json::Null);
+        let page: &[Json] = r.get("list").and_then(Json::as_arr).unwrap_or(&[]);
+        all.extend(page.iter().cloned());
+        let plugs: usize = r.get("plugs").and_then(Json::as_i64).and_then(|n| usize::try_from(n).ok()).unwrap_or(0);
+        if page.is_empty() || all.len() >= plugs.min(PLUGS) {
+            return Ok(Json::obj().with("list", Json::Arr(all)));
+        }
     }
 }
 
@@ -380,7 +564,7 @@ impl Session {
         let r: Json = self.call("tools/call", Json::obj().with("name", name.into()).with("arguments", args))?;
         let doc: Json = r.get("structuredContent").cloned().unwrap_or(Json::Null);
         if r.get("isError").and_then(Json::as_bool) == Some(true) {
-            return Err(format!("the game refused {name}: {}", doc.get("error").unwrap_or(&doc)));
+            return Err(format!("{REFUSED} {name}: {}", doc.get("error").unwrap_or(&doc)));
         }
         Ok(doc)
     }
@@ -410,15 +594,23 @@ struct Events {
 
 impl Events {
     fn next(&mut self) -> Result<Option<Json>, String> {
-        match self.r.read_until(b'\n', &mut self.buf) {
-            Ok(0) => Err("the game closed".to_string()),
-            Ok(_) => {
-                let line: String = String::from_utf8_lossy(&std::mem::take(&mut self.buf)).into_owned();
-                Ok(line.strip_prefix("data:").and_then(|d| json::parse(d.trim()).ok()))
+        loop {
+            match self.r.read_until(b'\n', &mut self.buf) {
+                Ok(0) => return Err("the game closed".to_string()),
+                Ok(_) => {
+                    let line: String = String::from_utf8_lossy(&std::mem::take(&mut self.buf)).into_owned();
+                    if let Some(j) = line.strip_prefix("data:").and_then(|d| json::parse(d.trim()).ok()) {
+                        return Ok(Some(j));
+                    }
+                }
+                Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted) => return Ok(None),
+                Err(e) => return Err(io(e)),
             }
-            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted) => Ok(None),
-            Err(e) => Err(io(e)),
         }
+    }
+
+    fn wait(&self, d: Dur) -> Result<(), String> {
+        self.r.get_ref().set_read_timeout(Some(d)).map_err(io)
     }
 }
 
@@ -530,6 +722,217 @@ mod tests {
         assert_eq!(address("http://127.0.0.1:5123/mcp").unwrap().port(), 5123);
         assert!(address("http://10.0.0.5:80/mcp").is_err());
         assert!(address("nothing").is_err());
+    }
+
+    fn goron() -> Group {
+        Group::of(&game(
+            r#"{"nodes":[{"id":"1","params":{},"ins":[],"outs":[{"name":"IsArrived"}],"actor":{"dec_hash":"8605079872767834211"}},
+ {"id":"5","params":{"GameDataNameBool":"GoronCity_BombHitsGoron006"},"ins":[],"outs":[]}],"wires":[]}"#,
+        ))
+    }
+
+    fn bb_reply(v: i64) -> Json {
+        game(&format!(r#"{{"list":[{{"key":"0xfdd8afd1","plug_type":7,"s32":{v},"value":{v}}}]}}"#))
+    }
+
+    fn got<'a>(j: &'a Json, path: &[&str]) -> Option<&'a Json> {
+        path.iter().try_fold(j, |j, k| j.get(k))
+    }
+
+    fn read(w: &Watcher, v: i64) {
+        let mut b: MutexGuard<Book> = lock(&w.book);
+        if let Some(a) = b.graph.as_mut() {
+            a.live.read(&a.group, "8605079872767834211", "310.1", &bb_reply(v), 0);
+        }
+    }
+
+    fn told(w: &Watcher) -> Json {
+        lock(&w.book).graph_told(0)
+    }
+
+    #[test]
+    fn feat_the_game_s_map_is_kept_from_its_samples() {
+        let w: Watcher = Watcher::default();
+        lock(&w.book).take(&game(r#"{"map":"GoronCity_Child"}"#), 0, false);
+        assert_eq!(told(&w).get("map"), Some(&game(r#""GoronCity_Child""#)));
+    }
+
+    #[test]
+    fn feat_on_map_is_true_only_in_an_area_of_the_asked_map() {
+        let w: Watcher = Watcher::default();
+        w.set_graph("GoronCity|None|g", goron(), vec!["GoronCity_Child".to_string()]);
+        lock(&w.book).map = Some("GoronCity_Child".to_string());
+        assert_eq!(told(&w).get("on_map"), Some(&Json::Bool(true)));
+        lock(&w.book).map = Some("Kakariko_Child".to_string());
+        assert_eq!(told(&w).get("on_map"), Some(&Json::Bool(false)));
+        let j: Json = w.graph_idle("no running game is connected", 0);
+        assert_eq!((j.get("state"), j.get("seq")), (Some(&game(r#""off""#)), Some(&Json::Int(0))));
+    }
+
+    #[test]
+    fn feat_a_flag_node_takes_its_value_from_the_flag_watch() {
+        let w: Watcher = Watcher::default();
+        w.set_graph("GoronCity|None|g", goron(), Vec::new());
+        lock(&w.book).graph_flags(&game(r#"{"flags":{"0xD94B20D8":1,"0x00000001":1}}"#), 7);
+        assert_eq!(got(&told(&w), &["nodes", "5"]), Some(&game(r#"{"flag":"GoronCity_BombHitsGoron006","value":1,"t":7}"#)));
+    }
+
+    #[test]
+    fn feat_a_new_group_or_mod_starts_the_graph_answer_afresh() {
+        let w: Watcher = Watcher::default();
+        w.set_graph("GoronCity|None|g", goron(), Vec::new());
+        read(&w, 0);
+        read(&w, 1);
+        let first: Json = told(&w);
+        assert_eq!(first.get("seq"), Some(&Json::Int(1)));
+        w.set_graph("GoronCity|Some(0)|g", goron(), Vec::new());
+        let j: Json = told(&w);
+        assert_ne!(j.get("run"), first.get("run"));
+        assert_eq!((j.get("seq"), got(&j, &["nodes", "1"])), (Some(&Json::Int(0)), None));
+    }
+
+    #[test]
+    fn feat_a_new_game_or_run_starts_the_graph_answer_afresh() {
+        let w: Watcher = Watcher::default();
+        w.set_graph("GoronCity|None|g", goron(), Vec::new());
+        read(&w, 0);
+        lock(&w.book).map = Some("GoronCity_Child".to_string());
+        let before: Json = told(&w);
+        assert!(lock(&w.book).start(7).is_some());
+        let j: Json = told(&w);
+        assert_ne!(j.get("run"), before.get("run"));
+        assert_eq!((got(&j, &["nodes", "1"]), j.get("map")), (None, Some(&Json::Null)));
+    }
+
+    fn fake(calls: Arc<Mutex<Vec<String>>>) -> SocketAddr {
+        let l: std::net::TcpListener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let at: SocketAddr = l.local_addr().unwrap();
+        thread::spawn(move || {
+            let mut held: Vec<TcpStream> = Vec::new();
+            for mut c in l.incoming().map_while(Result::ok) {
+                let mut r: BufReader<TcpStream> = BufReader::new(c.try_clone().unwrap());
+                let (mut len, mut line): (usize, String) = (0, String::new());
+                r.read_line(&mut line).unwrap();
+                let get: bool = line.starts_with("GET");
+                line.clear();
+                while r.read_line(&mut line).unwrap_or(0) > 2 {
+                    if let Some(v) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                        len = v.trim().parse().unwrap_or(0);
+                    }
+                    line.clear();
+                }
+                if get {
+                    c.write_all(b"HTTP/1.1 200 OK\r\n\r\n").unwrap();
+                    held.push(c);
+                    continue;
+                }
+                let mut body: Vec<u8> = vec![0; len];
+                r.read_exact(&mut body).unwrap();
+                let q: Json = game(&String::from_utf8_lossy(&body));
+                let name: String = got(&q, &["params", "name"]).and_then(Json::as_str).unwrap_or("").to_string();
+                let mut calls: MutexGuard<Vec<String>> = lock(&calls);
+                if !name.is_empty() {
+                    calls.push(name.clone());
+                }
+                let doc: Json = match name.as_str() {
+                    "watch" => game(&format!(r#"{{"watch":"w{}"}}"#, calls.len())),
+                    "actor" => game(r#"{"actors":[{"key":"1.2","placement":null},{"key":"310.1","placement":"8605079872767834211"}]}"#),
+                    "bb" => game(r#"{"list":[{"key":"0xfdd8afd1","plug_type":7,"s32":1,"value":1}],"plugs":1}"#),
+                    _ => Json::obj(),
+                };
+                drop(calls);
+                let text: String = Json::obj().with("jsonrpc", "2.0".into()).with("id", q.get("id").cloned().unwrap_or(Json::Null)).with("result", Json::obj().with("structuredContent", Json::obj().with("result", doc))).to_string();
+                c.write_all(format!("HTTP/1.1 200 OK\r\nMcp-Session-Id: s1\r\nContent-Length: {}\r\n\r\n{text}", text.len()).as_bytes()).unwrap();
+            }
+        });
+        at
+    }
+
+    fn until(what: impl Fn() -> bool) -> bool {
+        let t: Inst = Inst::now();
+        while !what() && t.elapsed() < Dur::from_secs(10) {
+            thread::sleep(Dur::from_millis(20));
+        }
+        what()
+    }
+
+    fn count(calls: &Mutex<Vec<String>>, name: &str) -> usize {
+        lock(calls).iter().filter(|c| *c == name).count()
+    }
+
+    #[test]
+    fn feat_the_session_reads_the_asked_group_and_stops_reading_10_s_after_the_last_ask() {
+        let calls: Arc<Mutex<Vec<String>>> = Arc::default();
+        let at: SocketAddr = fake(calls.clone());
+        let w: Watcher = Watcher::default();
+        let run: u64 = lock(&w.book).start(1).unwrap_or(0);
+        lock(&w.book).asked = Some(Inst::now());
+        w.set_graph("GoronCity|None|g", goron(), Vec::new());
+        let me: Watcher = w.clone();
+        let t: thread::JoinHandle<Result<(), String>> = thread::spawn(move || me.session(run, at));
+        assert!(until(|| got(&told(&w), &["nodes", "1"]).is_some()));
+        assert_eq!(got(&told(&w), &["nodes", "1", "pins"]), Some(&game(r#"{"IsArrived":true}"#)));
+        assert_eq!(lock(&calls)[..3], ["watch", "watch", "actor"]);
+        if let Some(a) = lock(&w.book).graph.as_mut() {
+            a.at = Inst::now().checked_sub(GRAPH_IDLE).unwrap_or(a.at);
+        }
+        assert_eq!(w.wanted(run).map(|x| x.1), Some(None));
+        assert!(until(|| count(&calls, "unwatch") == 1));
+        let reads: usize = count(&calls, "bb");
+        thread::sleep(Dur::from_millis(600));
+        assert_eq!(count(&calls, "bb"), reads);
+        lock(&w.book).asked = None;
+        assert_eq!(t.join().ok(), Some(Ok(())));
+    }
+
+    #[test]
+    fn feat_the_last_group_asked_wins_and_the_old_one_s_flag_watch_ends() {
+        let calls: Arc<Mutex<Vec<String>>> = Arc::default();
+        let at: SocketAddr = fake(calls.clone());
+        let w: Watcher = Watcher::default();
+        let run: u64 = lock(&w.book).start(1).unwrap_or(0);
+        w.set_graph("GoronCity|None|a", goron(), Vec::new());
+        let me: Watcher = w.clone();
+        let t: thread::JoinHandle<Result<(), String>> = thread::spawn(move || me.session(run, at));
+        assert!(until(|| count(&calls, "actor") == 1));
+        w.set_graph("GoronCity|None|b", goron(), Vec::new());
+        assert!(until(|| count(&calls, "actor") == 2));
+        assert_eq!((count(&calls, "watch"), count(&calls, "unwatch")), (3, 1));
+        if let Some(a) = lock(&w.book).graph.as_mut() {
+            a.at = Inst::now().checked_sub(GRAPH_IDLE).unwrap_or(a.at);
+        }
+        drop(t);
+    }
+
+    #[test]
+    fn feat_with_the_graph_tab_closed_no_actor_is_read() {
+        let calls: Arc<Mutex<Vec<String>>> = Arc::default();
+        let at: SocketAddr = fake(calls.clone());
+        let w: Watcher = Watcher::default();
+        let run: u64 = lock(&w.book).start(1).unwrap_or(0);
+        lock(&w.book).asked = Some(Inst::now());
+        let me: Watcher = w.clone();
+        let t: thread::JoinHandle<Result<(), String>> = thread::spawn(move || me.session(run, at));
+        assert!(until(|| count(&calls, "watch") == 1));
+        thread::sleep(Dur::from_millis(600));
+        lock(&w.book).asked = None;
+        assert_eq!(t.join().ok(), Some(Ok(())));
+        assert_eq!(*lock(&calls), ["watch"]);
+    }
+
+    #[test]
+    fn feat_with_the_graph_tab_closed_nothing_of_the_group_is_read() {
+        let w: Watcher = Watcher::default();
+        let run: u64 = lock(&w.book).start(1).unwrap_or(0);
+        assert!(w.wanted(run).is_none());
+        w.set_graph("GoronCity|None|g", goron(), Vec::new());
+        assert_eq!(w.wanted(run), Some((Vec::new(), Some(("GoronCity|None|g".to_string(), vec!["0xd94b20d8".to_string()])))));
+        if let Some(a) = lock(&w.book).graph.as_mut() {
+            a.at = Inst::now().checked_sub(GRAPH_IDLE).unwrap_or(a.at);
+        }
+        assert!(w.wanted(run).is_none());
+        lock(&w.book).asked = Some(Inst::now());
+        assert_eq!(w.wanted(run), Some((Vec::new(), None)));
     }
 
     #[test]

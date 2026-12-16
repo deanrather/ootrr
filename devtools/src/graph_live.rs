@@ -1,9 +1,13 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS, HashMap as HM, VecDeque as VD};
+use std::time::{Duration as Dur, Instant as Inst};
 
 use ootrr_core::json::Json;
 use ootrr_core::murmur::murmur3_32 as mm;
 
+use crate::flag_watch::MAX_WANT;
+
 const KEPT: usize = 4000;
+const ROUND: Dur = Dur::from_millis(250);
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub(crate) enum Side {
@@ -82,6 +86,14 @@ impl Group {
         g
     }
 
+    pub(crate) fn hexes(&self) -> Vec<String> {
+        let mut v: Vec<String> = self.flags.values().map(|(_, h)| format!("0x{h:08x}")).collect();
+        v.sort();
+        v.dedup();
+        v.truncate(MAX_WANT);
+        v
+    }
+
     pub(crate) fn values(&self, node: &str, reply: &Json) -> BM<String, Json> {
         let mut out: BM<String, Json> = BM::new();
         let Some(ps) = self.pins.get(node) else {
@@ -148,6 +160,19 @@ impl Live {
         }
     }
 
+    pub(crate) fn forget(&mut self, g: &Group, placement: &str) {
+        self.keys.remove(placement);
+        for id in g.actors.get(placement).map(Vec::as_slice).unwrap_or(&[]) {
+            self.nodes.remove(id);
+        }
+    }
+
+    pub(crate) fn keep(&mut self, g: &Group, present: &BS<String>) {
+        for p in g.actors.keys().filter(|p| !present.contains(*p)) {
+            self.forget(g, p);
+        }
+    }
+
     fn set(&mut self, id: &str, new: BM<String, Json>, fresh: bool, t: i64) {
         let had: BM<String, Json> = self.nodes.remove(id).filter(|_| !fresh).map(|(p, _)| p).unwrap_or_default();
         for (pin, v) in &new {
@@ -188,6 +213,88 @@ impl Live {
             })
             .collect();
         Json::obj().with("seq", Json::Int(self.seq as i64)).with("nodes", nodes).with("changes", Json::Arr(changes))
+    }
+}
+
+#[derive(Debug, PartialEq)]
+pub(crate) enum Step {
+    List,
+    Read(String, String),
+    Wait,
+}
+
+pub(crate) struct Reader {
+    pub(crate) id: String,
+    rows: Vec<(String, String)>,
+    at: usize,
+    round: Option<Inst>,
+    list: bool,
+    map: Option<String>,
+    tried: BS<String>,
+    gone: BM<String, String>,
+}
+
+impl Reader {
+    pub(crate) fn new(id: &str) -> Reader {
+        Reader { id: id.to_string(), rows: Vec::new(), at: 0, round: None, list: true, map: None, tried: BS::new(), gone: BM::new() }
+    }
+
+    pub(crate) fn next(&mut self, map: Option<&str>, now: Inst) -> Step {
+        if self.map.as_deref() != map {
+            self.map = map.map(str::to_string);
+            self.gone.clear();
+            self.list = true;
+        }
+        if self.list {
+            return Step::List;
+        }
+        if self.at >= self.rows.len() {
+            if self.round.is_some_and(|r| now.duration_since(r) < ROUND) {
+                return Step::Wait;
+            }
+            self.at = 0;
+        }
+        let Some((k, p)) = self.rows.get(self.at).cloned() else {
+            return Step::Wait;
+        };
+        if self.at == 0 {
+            self.round = Some(now);
+        }
+        self.at += 1;
+        Step::Read(k, p)
+    }
+
+    pub(crate) fn listed(&mut self, g: &Group, result: &Json) -> BS<String> {
+        self.rows.clear();
+        for a in arr(result.get("actors")) {
+            let (Some(k), Some(p)) = (a.get("key").and_then(Json::as_str), a.get("placement").and_then(Json::as_str)) else {
+                continue;
+            };
+            if g.actors.contains_key(p) && self.gone.get(p).map(String::as_str) != Some(k) {
+                self.rows.push((k.to_string(), p.to_string()));
+            }
+        }
+        let present: BS<String> = self.rows.iter().map(|(_, p)| p.clone()).collect();
+        self.tried.retain(|p| present.contains(p));
+        (self.list, self.at, self.round) = (false, 0, None);
+        present
+    }
+
+    pub(crate) fn found(&mut self, placement: &str) {
+        self.tried.remove(placement);
+    }
+
+    pub(crate) fn missing(&mut self, key: &str, placement: &str) -> bool {
+        if self.tried.insert(placement.to_string()) {
+            self.list = true;
+            return false;
+        }
+        self.tried.remove(placement);
+        self.gone.insert(placement.to_string(), key.to_string());
+        let before: usize = self.rows[..self.at.min(self.rows.len())].iter().filter(|(_, p)| p == placement).count();
+        self.rows.retain(|(_, p)| p != placement);
+        self.at -= before;
+        true
     }
 }
 
@@ -332,5 +439,102 @@ mod tests {
         let ch: &[Json] = a.get("changes").and_then(Json::as_arr).unwrap_or(&[]);
         assert_eq!(ch.len(), KEPT);
         assert_eq!(ch.first().and_then(|c| c.get("seq")), Some(&Json::Int(2)));
+    }
+
+    fn list(rows: &[(&str, &str)]) -> Json {
+        let a: Vec<String> = rows.iter().map(|(k, p)| format!(r#"{{"key":"{k}","type":"Npc","placement":"{p}"}}"#)).collect();
+        parse(&format!(r#"{{"actors":[{{"key":"1.2","placement":null}},{}]}}"#, a.join(","))).unwrap()
+    }
+
+    #[test]
+    fn feat_a_node_the_game_no_longer_has_leaves_and_comes_back_afresh() {
+        let g: Group = group();
+        let mut live: Live = Live::default();
+        live.read(&g, GORON, "310.1", &reply(1, 9), 0);
+        live.flag(&g, 0xd94b20d8, &Json::Int(0), 0);
+        live.keep(&g, &BS::new());
+        let a: Json = live.json(&g, 0);
+        assert_eq!(a.get("nodes").and_then(Json::as_obj).map(<[_]>::len), Some(1));
+        assert_eq!(a.get("seq"), Some(&Json::Int(0)));
+        live.read(&g, GORON, "310.1", &reply(0, 12), 10);
+        assert_eq!(live.json(&g, 0).get("seq"), Some(&Json::Int(0)));
+        assert_eq!(pins(&live, &g, "1").get("ActionType"), Some(&Json::Int(12)));
+        live.keep(&g, &BS::from([GORON.to_string()]));
+        assert_eq!(pins(&live, &g, "1").get("ActionType"), Some(&Json::Int(12)));
+    }
+
+    #[test]
+    fn feat_the_actor_list_s_placement_is_read_as_text() {
+        let rec: Json = parse(r#"{"nodes":[{"id":"3","params":{},"ins":[],"outs":[],"actor":{"dec_hash":"16200660570320895454"}}],"wires":[]}"#).unwrap();
+        let g: Group = Group::of(&rec);
+        let mut rd: Reader = Reader::new("x");
+        assert_eq!(rd.next(None, Inst::now()), Step::List);
+        let r: Json = parse(r#"{"actors":[{"key":"4.1","placement":16200660570320895454},{"key":"6.1","placement":"123"},{"key":"5.1","placement":"16200660570320895454"}]}"#).unwrap();
+        assert_eq!(rd.listed(&g, &r), BS::from(["16200660570320895454".to_string()]));
+        assert_eq!(rd.next(None, Inst::now()), Step::Read("5.1".to_string(), "16200660570320895454".to_string()));
+    }
+
+    #[test]
+    fn feat_one_actor_is_read_at_a_time_and_rounds_start_at_most_4_a_second() {
+        let g: Group = group();
+        let mut rd: Reader = Reader::new("x");
+        let t0: Inst = Inst::now();
+        assert_eq!(rd.next(Some("GoronCity_Child"), t0), Step::List);
+        rd.listed(&g, &list(&[("310.1", GORON)]));
+        assert_eq!(rd.next(Some("GoronCity_Child"), t0), Step::Read("310.1".to_string(), GORON.to_string()));
+        assert_eq!(rd.next(Some("GoronCity_Child"), t0 + Dur::from_millis(100)), Step::Wait);
+        assert_eq!(rd.next(Some("GoronCity_Child"), t0 + ROUND), Step::Read("310.1".to_string(), GORON.to_string()));
+    }
+
+    #[test]
+    fn feat_a_map_change_lists_the_actors_again() {
+        let g: Group = group();
+        let mut rd: Reader = Reader::new("x");
+        let t0: Inst = Inst::now();
+        rd.next(Some("GoronCity_Child"), t0);
+        rd.listed(&g, &list(&[("310.1", GORON)]));
+        assert_eq!(rd.next(Some("Kakariko_Child"), t0 + ROUND), Step::List);
+    }
+
+    fn missed_twice(g: &Group, rd: &mut Reader) -> (bool, Step, bool) {
+        let t0: Inst = Inst::now();
+        rd.next(None, t0);
+        rd.listed(g, &list(&[("310.1", GORON)]));
+        rd.next(None, t0);
+        let first: bool = rd.missing("310.1", GORON);
+        let then: Step = rd.next(None, t0);
+        rd.listed(g, &list(&[("310.1", GORON)]));
+        rd.next(None, t0);
+        (first, then, rd.missing("310.1", GORON))
+    }
+
+    #[test]
+    fn feat_a_placement_not_found_is_listed_again_then_dropped() {
+        let g: Group = group();
+        let mut rd: Reader = Reader::new("x");
+        assert_eq!(missed_twice(&g, &mut rd), (false, Step::List, true));
+        assert_eq!(rd.next(None, Inst::now() + ROUND), Step::Wait);
+        rd.found(GORON);
+        assert_eq!(rd.listed(&g, &list(&[("311.1", GORON)])).len(), 1);
+        assert!(!rd.missing("311.1", GORON));
+    }
+
+    #[test]
+    fn feat_a_dropped_actor_is_read_again_only_under_a_new_key() {
+        let g: Group = group();
+        let mut rd: Reader = Reader::new("x");
+        missed_twice(&g, &mut rd);
+        assert_eq!(rd.listed(&g, &list(&[("310.1", GORON)])), BS::new());
+        assert_eq!(rd.listed(&g, &list(&[("311.1", GORON)])), BS::from([GORON.to_string()]));
+    }
+
+    #[test]
+    fn feat_the_flag_nodes_are_asked_for_by_hash_once_each() {
+        let rec: Json = parse(
+            r#"{"nodes":[{"id":"5","params":{"GameDataNameBool":"GoronCity_BombHitsGoron006"},"ins":[],"outs":[]},
+ {"id":"7","params":{"GameDataNameBool":"GoronCity_BombHitsGoron006"},"ins":[],"outs":[]}],"wires":[]}"#,
+        )
+        .unwrap();
+        assert_eq!(Group::of(&rec).hexes(), vec!["0xd94b20d8".to_string()]);
     }
 }

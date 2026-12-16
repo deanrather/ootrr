@@ -14,6 +14,7 @@ use crate::attach;
 use crate::ear::{Ear, Facts};
 use crate::files::Files;
 use crate::flag_watch::{self, Watcher};
+use crate::graph_live::Group;
 use crate::fills::Fills;
 use crate::gs;
 use crate::gs_map::{self, Index as GsIndex, RegionCatalog};
@@ -155,6 +156,7 @@ fn is_longshot_get(path: &str) -> bool {
             | "/api/gs/map"
             | "/api/skin/recipes"
             | "/api/flags/live"
+            | "/api/graph/live"
     )
 }
 
@@ -785,8 +787,8 @@ impl Api {
         Ok(Json::obj().with("ok", true.into()).with("target_pid", pid.map(|p| Json::Int(i64::from(p))).unwrap_or(Json::Null)))
     }
 
-    fn flags_live(&self, want: &str, since: u64) -> Hr<Json> {
-        let off = |why: &str| Ok(self.flag_watch.idle(why, since));
+    fn game_pipe(&self) -> Hr<Result<(&P, u32, String), String>> {
+        let off = |why: &str| Ok(Err(why.to_string()));
         if !(self.desktop && self.look) {
             return off("this program isn't looking for a running game");
         }
@@ -805,7 +807,32 @@ impl Api {
                 None => return off("this game has no control pipe: start it from the playtest tools or with HOS_CONTROL set"),
             },
         };
-        Ok(self.flag_watch.ask(tools, pid, &warp::pipe_path(&row), flag_watch::want_of(want), since))
+        Ok(Ok((tools, pid, warp::pipe_path(&row))))
+    }
+
+    fn flags_live(&self, want: &str, since: u64) -> Hr<Json> {
+        Ok(match self.game_pipe()? {
+            Err(why) => self.flag_watch.idle(&why, since),
+            Ok((tools, pid, pipe)) => self.flag_watch.ask(tools, pid, &pipe, flag_watch::want_of(want), since),
+        })
+    }
+
+    fn graph_live(&self, map: &str, mi: Option<usize>, key: &str, since: u64) -> Hr<Json> {
+        let (tools, pid, pipe): (&P, u32, String) = match self.game_pipe()? {
+            Err(why) => return Ok(self.flag_watch.graph_idle(&why, since)),
+            Ok(t) => t,
+        };
+        let id: String = format!("{map}|{mi:?}|{key}");
+        if !self.flag_watch.graph_is(&id) {
+            let (rec, areas): (Option<Json>, Vec<String>) = self.with(|s| {
+                let all: Json = crate::graph::map_graphs(&mut s.lib, map, mi)?;
+                let areas: Vec<String> = crate::graph::of_map(&s.lib.defs, map).map(|d| d.area.clone()).collect();
+                Ok((all.get("groups").and_then(|g| g.get(key)).cloned(), areas))
+            })?;
+            let rec: Json = rec.ok_or_else(|| Fail::new(404, &format!("no logic group {key} on {map}")))?;
+            self.flag_watch.set_graph(&id, Group::of(&rec), areas);
+        }
+        Ok(self.flag_watch.ask_graph(tools, pid, &pipe, since))
     }
 
     fn live_games(&self) -> Hr<Json> {
@@ -1183,6 +1210,14 @@ impl Api {
                 Ok(flags.summary_json())
             })?),
             "/api/flags/live" => Answer::json(&self.flags_live(r.param("flags").unwrap_or(""), r.param("since").and_then(|s| s.parse().ok()).unwrap_or(0))?),
+            "/api/graph/live" => {
+                let mi: Option<usize> = match r.param("mod") {
+                    Some("none") | Some("") => None,
+                    Some(t) => Some(t.parse().map_err(|_| Fail::bad("mod is not a number"))?),
+                    None => self.with(|s| Ok(if s.lib.mods.is_empty() { None } else { Some(0) }))?,
+                };
+                Answer::json(&self.graph_live(p("map")?, mi, p("key")?, r.param("since").and_then(|s| s.parse().ok()).unwrap_or(0))?)
+            }
             "/api/flags/detail" => {
                 let q: &str = p("q")?;
                 let res: Option<Json> = self.with(|s| {
