@@ -508,6 +508,8 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 #fl-feed-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 12px; flex: 1; }
 #fl-mark-box { display: flex; gap: 4px; align-items: center; }
 #fl-mark-label { width: 170px; }
+#fl-feed-rows td { white-space: nowrap; }
+#fl-feed-rows td:nth-child(2), #fl-feed-rows td:nth-child(5) .dt-btn { white-space: normal; overflow-wrap: anywhere; text-align: left; }
 #fl-feed-rows tr.fl-line td { color: var(--hot); border-top: 1px solid var(--hot); font-weight: 600; }
 #fl-feed-rows { flex: 1; min-height: 0; overflow: auto; padding: 0 12px 6px; font-variant-numeric: tabular-nums; }
 #fl-table td.fl-hot { background: #4a3a10; color: #ffd98a; font-weight: 600; }
