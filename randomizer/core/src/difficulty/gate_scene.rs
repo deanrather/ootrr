@@ -243,29 +243,87 @@ fn hashes_of(refs: &[Node], ids: &[&str]) -> Res<Vec<u64>> {
         .collect()
 }
 
-pub fn place_gate(ys: &mut Byml, yd: &Byml, raws: &[&[u8]], g: &Gate, found: &Found, plan: &Plan) -> Res<(Scene, Scene)> {
+fn names_for<'a>(ys: &Byml, yd: &Byml, raws: &'a [&'a [u8]], id: u8, plan: &Plan) -> Names<'a> {
     let mut used: Vec<u64> = hashes(ys);
     used.extend(hashes(yd));
     let mut taken: Vec<String> = plan.guards.clone();
     taken.extend(plan.hands.iter().cloned());
     taken.push(plan.area.clone());
     taken.extend(plan.counters.iter().map(|c| c.1.clone()));
-    let mut n: Names = Names { raws, seed: format!("{SEED} gate {:02}", g.id), taken, used };
-    let mid: [f32; 3] = mid_of(&found.guards)?;
-    let lock: Scene = place_lock(ys, &mut n, mid, turn_from(g, mid) + PI, None)?;
-    let wall: Scene = place_wall(ys, &mut n, g.a, g.b, g.spot, None)?;
+    Names { raws, seed: format!("{SEED} gate {id:02}"), taken, used }
+}
+
+fn join(ys: &mut Byml, plan: &Plan, lock: &Scene, other: &Scene) -> Res<(Vec<u64>, Vec<u64>)> {
     let groups: &mut Vec<Node> = list(ys, "AiGroups")?;
     let grp: &mut Node = groups.iter_mut().find(|x| matches!(x.get("Logic"), Some(Node::Str(m)) if *m == plan.module)).ok_or_else(|| E::Msg(format!("gate scene: no group for {}", plan.module)))?;
     let refs: &mut Vec<Node> = grp.get_mut("References").and_then(|r| r.as_arr_mut()).ok_or(E::Format("gate scene: the group has no references"))?;
     refs.extend(lock.refs.iter().cloned());
-    refs.extend(wall.refs.iter().cloned());
+    refs.extend(other.refs.iter().cloned());
     let foes: Vec<&str> = plan.guards.iter().chain(plan.hands.iter()).map(String::as_str).collect();
     let bars: Vec<&str> = plan.counters.iter().map(|c| c.1.as_str()).collect();
-    let barrier: Vec<u64> = hashes_of(refs, &bars)?;
-    let seen: Vec<u64> = [hashes_of(refs, &foes)?, barrier.clone()].concat();
+    Ok((hashes_of(refs, &foes)?, hashes_of(refs, &bars)?))
+}
+
+pub fn place_gate(ys: &mut Byml, yd: &Byml, raws: &[&[u8]], g: &Gate, found: &Found, plan: &Plan) -> Res<(Scene, Scene)> {
+    let mut n: Names = names_for(ys, yd, raws, g.id, plan);
+    let mid: [f32; 3] = mid_of(&found.guards)?;
+    let lock: Scene = place_lock(ys, &mut n, mid, turn_from(g, mid) + PI, None)?;
+    let wall: Scene = place_wall(ys, &mut n, g.a, g.b, g.spot, None)?;
+    let (foes, barrier): (Vec<u64>, Vec<u64>) = join(ys, plan, &lock, &wall)?;
+    let seen: Vec<u64> = [foes, barrier.clone()].concat();
     show(ys, &lock, &seen)?;
     show(ys, &wall, &barrier)?;
     Ok((lock, wall))
+}
+
+fn room_of(n: &Node) -> Option<i32> {
+    match n.get("Dynamic")?.get(ROOM_KEY)? {
+        Node::I32(x) => Some(*x),
+        Node::U32(x) => i32::try_from(*x).ok(),
+        _ => None,
+    }
+}
+
+fn in_room(ys: &mut Byml, hs: &[u64], room: i32) -> Res<()> {
+    for a in list(ys, "Actors")?.iter_mut().filter(|a| hash_of(a).is_some_and(|h| hs.contains(&h))) {
+        match a.get_mut("Dynamic") {
+            Some(Node::Map(d)) if !d.iter().any(|(k, _)| k == ROOM_KEY) => d.push((ROOM_KEY.to_string(), Node::I32(room))),
+            Some(_) => {}
+            None => {
+                a.set("Dynamic", Node::Map(vec![(ROOM_KEY.to_string(), Node::I32(room))]));
+            }
+        }
+    }
+    Ok(())
+}
+
+pub fn place_chest_gate(ys: &mut Byml, yd: &mut Byml, raws: &[&[u8]], id: u8, found: &Found, plan: &Plan, h: u64) -> Res<(Scene, Scene, bool)> {
+    let mut n: Names = names_for(ys, yd, raws, id, plan);
+    let room: Option<i32> = list(ys, "Actors")?.iter().chain(list(yd, "Actors")?.iter()).find(|a| hash_of(a) == Some(h)).and_then(room_of);
+    let (scene, moved): (Scene, bool) = place_chest(ys, yd, &mut n, h, room)?;
+    let c: &Node = list(ys, "Actors")?.iter().find(|a| hash_of(a) == Some(h)).ok_or(E::Format("gate scene: the chest vanished"))?;
+    let yaw: f32 = facing(vec3(c, "Rotate").unwrap_or([0.0; 3]))?;
+    let lock: Scene = place_lock(ys, &mut n, mid_of(&found.guards)?, yaw, room)?;
+    let (foes, _): (Vec<u64>, Vec<u64>) = join(ys, plan, &lock, &scene)?;
+    show(ys, &lock, &foes)?;
+    if let Some(r) = room {
+        let mine: Vec<u64> = found.add.iter().filter_map(hash_of).chain(plan_hashes(ys, plan)).filter(|x| *x != h).collect();
+        in_room(ys, &mine, r)?;
+    }
+    Ok((lock, scene, moved))
+}
+
+fn plan_hashes(ys: &Byml, plan: &Plan) -> Vec<u64> {
+    let groups: &[Node] = ys.root.get("AiGroups").and_then(|a| a.as_arr()).unwrap_or(&[]);
+    groups
+        .iter()
+        .filter(|x| matches!(x.get("Logic"), Some(Node::Str(m)) if *m == plan.module))
+        .flat_map(|x| x.get("References").and_then(|r| r.as_arr()).unwrap_or(&[]).iter())
+        .filter_map(|r| match r.get("Reference") {
+            Some(Node::U64(v)) => Some(*v),
+            _ => None,
+        })
+        .collect()
 }
 
 fn bytes(v: u32) -> Vec<u8> {

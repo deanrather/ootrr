@@ -115,6 +115,7 @@ pub const SMALLEST: f32 = 0.5;
 pub const MARKET_GUARD: &str = HAND;
 pub const FIELD_GUARD: &str = KNIGHT;
 pub const SAVED_KIND: &str = "Gate";
+pub const CHEST_KIND: &str = "Chest";
 pub const DELAY_NODE: &str = "HoldGeneralDelayBool";
 pub const SETTLE_FRAMES: f32 = 180.0;
 pub const F32: usize = 2;
@@ -250,11 +251,38 @@ pub fn all() -> &'static [Gate] {
 }
 
 pub fn dir_of(g: &Gate) -> &'static str {
-    g.map.split('_').next().unwrap_or(g.map)
+    folder(g.map)
+}
+
+fn folder(map: &str) -> &str {
+    map.split('_').next().unwrap_or(map)
 }
 
 pub fn file(g: &Gate, kind: &str) -> String {
-    format!("Banc/{}/{}_{kind}.bcett.byml.zs", dir_of(g), g.map)
+    map_file(g.map, kind)
+}
+
+fn map_file(map: &str, kind: &str) -> String {
+    format!("Banc/{}/{map}_{kind}.bcett.byml.zs", folder(map))
+}
+
+pub fn variants(map: &str) -> Vec<&'static str> {
+    crate::sot_swap::AREAS.iter().filter(|a| a.adult == map).filter_map(|a| a.alt.map(|x| x.1)).collect()
+}
+
+fn chest_maps(g: &Gate) -> Vec<&'static str> {
+    std::iter::once(g.map).chain(variants(g.map)).collect()
+}
+
+pub fn sources(gates: &[Gate]) -> Vec<String> {
+    gates.iter().filter(|g| g.target.chest().is_some()).flat_map(chest_maps).flat_map(|m| [map_file(m, "Static"), map_file(m, "Dynamic")]).collect()
+}
+
+pub fn flag_of(g: &Gate) -> String {
+    match g.target.chest() {
+        Some(h) => saved_flags::name(CHEST_KIND, dir_of(g), h),
+        None => saved_flags::name(SAVED_KIND, g.map, u64::from(g.id)),
+    }
 }
 
 pub fn makes(g: &Gate) -> bool {
@@ -293,6 +321,9 @@ pub fn faces_guards(g: &Gate) -> bool {
 }
 
 pub fn walls(g: &Gate) -> Vec<([f32; 3], [f32; 3])> {
+    if g.target.chest().is_some() {
+        return Vec::new();
+    }
     std::iter::once((g.a, g.b)).chain(g.also.iter().copied()).collect()
 }
 
@@ -430,12 +461,13 @@ pub fn approach(g: &Gate, back: f32) -> [f32; 3] {
 }
 
 pub fn active(g: &Gate, forest_open: bool, mido_gone: bool, entrances: Shuffle) -> bool {
-    let shuffle_ok: bool = match entrances {
-        Shuffle::Off => true,
-        Shuffle::Dungeons => !BEYOND_DUNGEON_DOOR.contains(&g.id),
-        Shuffle::Wide => false,
+    let shuffle_ok: bool = match (entrances, g.target.chest()) {
+        (Shuffle::Off, _) => true,
+        (Shuffle::Dungeons, None) => !BEYOND_DUNGEON_DOOR.contains(&g.id),
+        (Shuffle::Dungeons, Some(_)) => gl::map_age(g.map) != ed::Age::Both,
+        (Shuffle::Wide, _) => false,
     };
-    shuffle_ok && g.target.chest().is_none() && !(g.closed_forest_only && (forest_open || mido_gone))
+    shuffle_ok && !(g.closed_forest_only && (forest_open || mido_gone))
 }
 
 pub fn shuffle_note(entrances: Shuffle) -> Option<String> {
@@ -872,9 +904,34 @@ pub fn wire(a: &mut Ainb, p: &Plan) -> Res<usize> {
     Ok(p.guards.len() + p.hands.len() + p.counters.len() + 3)
 }
 
+struct Fight {
+    lock: usize,
+    before: usize,
+    open: gs::Signal,
+}
+
 pub fn wire_gate(a: &mut Ainb, p: &Plan, flag: &str, lock: &Scene, wall: &Scene) -> Res<usize> {
     fresh_ids(a, p)?;
     let base: usize = a.els.len();
+    let f: Fight = fight(a, p, flag, lock, wall)?;
+    for (_, id) in &p.counters {
+        barrier_node(a, id, (f.open.latch, 1), f.lock, Some(f.before))?;
+    }
+    checked(a)?;
+    Ok(a.els.len() - base)
+}
+
+pub fn wire_chest(a: &mut Ainb, p: &Plan, flag: &str, lock: &Scene, scene: &Scene, chest: u64) -> Res<usize> {
+    fresh_ids(a, p)?;
+    let base: usize = a.els.len();
+    let f: Fight = fight(a, p, flag, lock, scene)?;
+    let opened: usize = bool_node(a, &crate::special::open_flag(chest), &format!("{SEED} {} opened", p.area))?;
+    gs::reveal_chest(a, scene, f.open, &[(f.before, 1), (opened, 0)])?;
+    checked(a)?;
+    Ok(a.els.len() - base)
+}
+
+fn fight(a: &mut Ainb, p: &Plan, flag: &str, lock: &Scene, shown: &Scene) -> Res<Fight> {
     let (held_at, armed): (usize, Option<usize>) = zone(a, p)?;
     let beaten: usize = saved_flags::logic_get(a, flag, &format!("{SEED} {} beaten", p.area))?;
     let (fresh, before): (usize, usize) = kept(a, &p.area, beaten)?;
@@ -903,12 +960,8 @@ pub fn wire_gate(a: &mut Ainb, p: &Plan, flag: &str, lock: &Scene, wall: &Scene)
     saved_flags::logic_set(a, flag, &format!("{SEED} {} save", p.area), won, 1)?;
     let go_open: usize = multi_node(a, AND_PLAIN, &format!("{SEED} {} win loud", p.area), &[(won, 1), (quiet, 0)])?;
     let calm_open: usize = multi_node(a, AND_PLAIN, &format!("{SEED} {} win quiet", p.area), &[(won, 1), (quiet, 1)])?;
-    let o: gs::Signal = gs::open(a, wall, (go_open, 1), &[(calm_open, 1)])?;
-    for (_, id) in &p.counters {
-        barrier_node(a, id, (o.latch, 1), l.latch, Some(before))?;
-    }
-    checked(a)?;
-    Ok(a.els.len() - base)
+    let o: gs::Signal = gs::open(a, shown, (go_open, 1), &[(calm_open, 1)])?;
+    Ok(Fight { lock: l.latch, before, open: o })
 }
 
 fn source(rf: &mut Romfs, have: Have, p: &str) -> Res<Vec<u8>> {
@@ -931,13 +984,38 @@ struct Loaded {
     moved: bool,
 }
 
-fn load(rf: &mut Romfs, have: Have, g: &Gate) -> Res<Loaded> {
-    let (ps, pd): (String, String) = (file(g, "Static"), file(g, "Dynamic"));
+fn load(rf: &mut Romfs, have: Have, map: &'static str) -> Res<Loaded> {
+    let (ps, pd): (String, String) = (map_file(map, "Static"), map_file(map, "Dynamic"));
     let zs_s: Vec<u8> = source(rf, have, &ps)?;
     let zs_d: Vec<u8> = source(rf, have, &pd)?;
     let raw_s: Vec<u8> = rf.zs.decompress(&zs_s)?;
     let raw_d: Vec<u8> = rf.zs.decompress(&zs_d)?;
-    Ok(Loaded { map: g.map, path_s: ps, path_d: pd, dict_s: dict_id(&zs_s).unwrap_or(BANC_DICT), dict_d: dict_id(&zs_d).unwrap_or(BANC_DICT), ys: Byml::parse(&raw_s)?, yd: Byml::parse(&raw_d)?, raw_s, raw_d, moved: false })
+    Ok(Loaded { map, path_s: ps, path_d: pd, dict_s: dict_id(&zs_s).unwrap_or(BANC_DICT), dict_d: dict_id(&zs_d).unwrap_or(BANC_DICT), ys: Byml::parse(&raw_s)?, yd: Byml::parse(&raw_d)?, raw_s, raw_d, moved: false })
+}
+
+fn loaded(rf: &mut Romfs, have: Have, maps: &mut Vec<Loaded>, map: &'static str) -> Res<usize> {
+    match maps.iter().position(|m| m.map == map) {
+        Some(i) => Ok(i),
+        None => {
+            maps.push(load(rf, have, map)?);
+            Ok(maps.len() - 1)
+        }
+    }
+}
+
+fn checked_chest(rf: &mut Romfs, d: &ed::Data, cat: &crate::catalog::Catalog, g: &Gate) -> Res<()> {
+    let id: String = format!("extra/gate_{:02}", g.id);
+    let dg: &ed::Gate = d.gate(&id).ok_or_else(|| E::Msg(format!("enemy gates: no record {id}")))?;
+    let files: Vec<String> = sources(std::slice::from_ref(g));
+    let f: gl::Facts = gl::Facts::read_files(rf, cat, &files)?;
+    match gl::game(d, cat, &f, dg) {
+        Some(y) => Err(gl::refused(&format!("{} {id}", ed::GATES_FILE), y)),
+        None => Ok(()),
+    }
+}
+
+fn has_actor(m: &Loaded, h: u64) -> bool {
+    actors(&m.ys).iter().chain(actors(&m.yd).iter()).any(|a| hash_of(a) == Some(h))
 }
 
 pub fn stage(rf: &mut Romfs, have: Have, gates: &[Gate]) -> Res<Vec<Out>> {
@@ -980,18 +1058,81 @@ pub fn stage_with_souls(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &
 }
 
 pub fn stage_with_mode(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &Map<String, String>, mode: crate::enemy_souls::Mode) -> Res<(Vec<Out>, Vec<Pt>)> {
-    let ed_data: Option<&ed::Data> = if mode.on() { Some(ed::data()?) } else { None };
+    stage_in(rf, have, ed::data()?, gates, overrides, mode)
+}
+
+fn puts_of(g: &Gate, found: &Found, file: &str) -> Res<Vec<Pt>> {
+    let mut out: Vec<Pt> = Vec::new();
+    if !makes(g) {
+        return Ok(out);
+    }
+    for (j, n) in found.guards.iter().enumerate() {
+        let h: u64 = hash_of(n).ok_or(E::Format("enemy gates: a guard has no hash"))?;
+        let mut hs: Vec<u64> = vec![h];
+        if j == 0 {
+            for r in &found.ring {
+                hs.push(hash_of(r).ok_or(E::Format("enemy gates: a guard ring actor has no hash"))?);
+            }
+        }
+        out.push(Pt { id: format!("extra/gate/{:02}/{j}", g.id), file: file.to_string(), hashes: hs });
+    }
+    Ok(out)
+}
+
+struct Chest {
+    plan: Plan,
+    flag: String,
+    lock: Scene,
+    scene: Scene,
+    hash: u64,
+}
+
+fn stage_chest(rf: &mut Romfs, have: Have, d: Option<&ed::Data>, g: &Gate, h: u64, overrides: &Map<String, String>, mode: crate::enemy_souls::Mode, maps: &mut Vec<Loaded>, puts: &mut Vec<Pt>) -> Res<Vec<Chest>> {
+    let mut out: Vec<Chest> = Vec::new();
+    for map in chest_maps(g) {
+        let at: usize = loaded(rf, have, maps, map)?;
+        let m: &mut Loaded = &mut maps[at];
+        if map != g.map && !has_actor(m, h) {
+            continue;
+        }
+        let raws: [&[u8]; 2] = [&m.raw_s, &m.raw_d];
+        let had: usize = actors(&m.yd).len();
+        let found: Found = resolve_with(&m.ys, &mut m.yd, &raws, g, overrides)?.ok_or_else(|| E::Msg(format!("enemy gates: chest gate {} has no guard", g.id)))?;
+        m.moved |= actors(&m.yd).len() != had;
+        puts.extend(puts_of(g, &found, &m.path_s)?);
+        let souls: Vec<Option<String>> = match d {
+            Some(d) => guard_souls(d, g, &found, mode, overrides),
+            None => Vec::new(),
+        };
+        let plan: Plan = place_with(&mut m.ys, &raws, g, &found, &souls)?;
+        let (lock, scene, moved): (Scene, Scene, bool) = gs::place_chest_gate(&mut m.ys, &mut m.yd, &raws, g.id, &found, &plan, h)?;
+        m.moved |= moved;
+        if out.first().is_some_and(|c: &Chest| c.plan != plan) {
+            return Err(E::Msg(format!("enemy gates: chest gate {} is not the same in {map}", g.id)));
+        }
+        out.push(Chest { plan, flag: flag_of(g), lock, scene, hash: h });
+    }
+    Ok(out)
+}
+
+fn stage_in(rf: &mut Romfs, have: Have, d: &ed::Data, gates: &[Gate], overrides: &Map<String, String>, mode: crate::enemy_souls::Mode) -> Res<(Vec<Out>, Vec<Pt>)> {
+    let ed_data: Option<&ed::Data> = if mode.on() { Some(d) } else { None };
     let mut maps: Vec<Loaded> = Vec::new();
     let mut plans: Vec<(Plan, String, Scene, Scene)> = Vec::new();
+    let mut chests: Vec<Chest> = Vec::new();
     let mut puts: Vec<Pt> = Vec::new();
+    if gates.iter().any(|g| g.target.chest().is_some()) {
+        let cat: crate::catalog::Catalog = crate::catalog::Catalog::parse(crate::slice::data::CATALOG_JSON)?;
+        for g in gates.iter().filter(|g| g.target.chest().is_some()) {
+            checked_chest(rf, d, &cat, g)?;
+        }
+    }
     for g in gates {
-        let at: usize = match maps.iter().position(|m| m.map == g.map) {
-            Some(i) => i,
-            None => {
-                maps.push(load(rf, have, g)?);
-                maps.len() - 1
-            }
-        };
+        if let Some(h) = g.target.chest() {
+            chests.extend(stage_chest(rf, have, ed_data, g, h, overrides, mode, &mut maps, &mut puts)?);
+            continue;
+        }
+        let at: usize = loaded(rf, have, &mut maps, g.map)?;
         let m: &mut Loaded = &mut maps[at];
         let mut yd: Byml = m.yd.clone();
         let raws: [&[u8]; 2] = [&m.raw_s, &m.raw_d];
@@ -1002,25 +1143,14 @@ pub fn stage_with_mode(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &M
             m.moved = true;
         }
         m.yd = yd;
-        if makes(g) {
-            for (j, n) in found.guards.iter().enumerate() {
-                let h: u64 = hash_of(n).ok_or(E::Format("enemy gates: a guard has no hash"))?;
-                let mut hs: Vec<u64> = vec![h];
-                if j == 0 {
-                    for r in &found.ring {
-                        hs.push(hash_of(r).ok_or(E::Format("enemy gates: a guard ring actor has no hash"))?);
-                    }
-                }
-                puts.push(Pt { id: format!("extra/gate/{:02}/{j}", g.id), file: m.path_s.clone(), hashes: hs });
-            }
-        }
+        puts.extend(puts_of(g, &found, &m.path_s)?);
         let soul_flags: Vec<Option<String>> = match ed_data {
             Some(d) => guard_souls(d, g, &found, mode, overrides),
             None => Vec::new(),
         };
         let plan: Plan = place_with(&mut m.ys, &raws, g, &found, &soul_flags)?;
         let (lock, wall): (Scene, Scene) = gs::place_gate(&mut m.ys, &m.yd, &raws, g, &found, &plan)?;
-        plans.push((plan, saved_flags::name(SAVED_KIND, g.map, u64::from(g.id)), lock, wall));
+        plans.push((plan, flag_of(g), lock, wall));
     }
     let mut outs: Vec<Out> = Vec::new();
     for m in &maps {
@@ -1031,10 +1161,15 @@ pub fn stage_with_mode(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &M
             outs.push(Out { path: m.path_d.clone(), old: m.raw_d.len(), new: bd.len(), z: zs::compress_raw(&bd, Some(m.dict_d))? });
         }
     }
-    if plans.is_empty() {
+    if plans.is_empty() && chests.is_empty() {
         return Ok((Vec::new(), Vec::new()));
     }
-    let flags: Vec<&str> = plans.iter().map(|(_, f, _, _)| f.as_str()).collect();
+    let mut flags: Vec<&str> = plans.iter().map(|(_, f, _, _)| f.as_str()).collect();
+    for c in &chests {
+        if !flags.contains(&c.flag.as_str()) {
+            flags.push(&c.flag);
+        }
+    }
     outs.push(crate::qol::edit_zs(rf, have, crate::chest_slot::LIST, |raw| saved_flags::register_list(raw, &flags))?);
     let was: Vec<u8> = source(rf, have, GRAPH)?;
     for (p, f, lock, wall) in &plans {
@@ -1042,6 +1177,15 @@ pub fn stage_with_mode(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &M
         wire_gate(&mut a, p, f, lock, wall)?;
         let g: Vec<u8> = a.write()?;
         outs.push(Out { path: p.graph.clone(), old: 0, new: g.len(), z: g });
+    }
+    for c in &chests {
+        if outs.iter().any(|o| o.path == c.plan.graph) {
+            continue;
+        }
+        let mut a: Ainb = Ainb::parse(&was)?;
+        wire_chest(&mut a, &c.plan, &c.flag, &c.lock, &c.scene, c.hash)?;
+        let g: Vec<u8> = a.write()?;
+        outs.push(Out { path: c.plan.graph.clone(), old: 0, new: g.len(), z: g });
     }
     if (gates.iter().any(|x| x.new_kind == KNIGHT) || overrides.values().any(|k| k == KNIGHT)) && have(wake::PACK).is_none() {
         outs.extend(wake::stage(rf, have)?);
@@ -1214,7 +1358,7 @@ mod tests {
     }
 
     #[test]
-    fn feat_a_chest_gate_is_in_the_gate_table_and_its_id_is_a_known_changed_gate_but_it_is_not_built_yet() {
+    fn feat_a_chest_gate_is_in_the_gate_table_and_its_id_is_a_known_changed_gate() {
         let c: crate::json::Json = crate::json::parse(include_str!("../../../../data/schemas/gates.refusals.json")).unwrap();
         let case: &crate::json::Json = c.get("cases").and_then(|x| x.as_arr()).unwrap().iter().find(|x| x.get("case").and_then(|v| v.as_str()) == Some("ok one age")).unwrap();
         let base: &str = ed::GATES.trim_end().strip_suffix('}').unwrap().trim_end();
@@ -1231,7 +1375,7 @@ mod tests {
         let id: String = crate::enemy_rando::plan::gate_id(g.id);
         assert!(built.iter().any(|x| crate::enemy_rando::plan::gate_id(x.id) == id) && d.gates.contains_key(&id), "{id}");
         assert_eq!((g.lock.kind, g.new_kind), (gl::Kind::Enemies, "Enemy_Stalfos"));
-        assert!(!active(g, false, false, Shuffle::Off));
+        assert!(active(g, false, false, Shuffle::Off));
     }
 
     #[test]
@@ -2286,7 +2430,7 @@ mod tests {
     }
 
     fn built(rf: &mut Romfs, g: &Gate) -> Option<(Byml, Found, Plan, Scene, Scene)> {
-        let mut l: Loaded = load(rf, &none, g).unwrap();
+        let mut l: Loaded = load(rf, &none, g.map).unwrap();
         let mut yd: Byml = l.yd.clone();
         let raws: [&[u8]; 2] = [&l.raw_s, &l.raw_d];
         let found: Found = resolve_with(&l.ys, &mut yd, &raws, g, &Map::new()).unwrap()?;
@@ -2518,5 +2662,205 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let (outs, puts): (Vec<Out>, Vec<Pt>) = stage_with_mode(&mut rf, &none, &[], &Map::new(), crate::enemy_souls::Mode::Off).unwrap();
         assert!(outs.is_empty() && puts.is_empty());
+    }
+
+    const CHEST_TESTS: &str = include_str!("chest_gates.test.json");
+    const CHEST_MAPS: [(&str, u64); 6] = [
+        ("ZoraRiver_Child", 0x7aa865b1d1bc6070),
+        ("ZoraRiver_Adult", 0x7aa865b1d1bc6070),
+        ("InsideTheDekuTree", 0xb2df4cb474484f29),
+        ("KakarikoVillage_Child", 0xb30e25a1c5e03c1e),
+        ("KakarikoVillage_Adult", 0xb30e25a1c5e03c1e),
+        ("KakarikoVillage_Adult_Alternative", 0xb30e25a1c5e03c1e),
+    ];
+
+    fn chest_data() -> ed::Data {
+        let j: crate::json::Json = crate::json::parse(CHEST_TESTS).unwrap();
+        ed::Data::parse(ed::KINDS, &j.get("placements").unwrap().to_string(), &j.get("gates").unwrap().to_string()).unwrap()
+    }
+
+    fn chest_stage(d: &ed::Data, mode: crate::enemy_souls::Mode) -> Option<(Romfs, Vec<Gate>, Res<(Vec<Out>, Vec<Pt>)>)> {
+        let root: std::path::PathBuf = dump()?;
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let gates: Vec<Gate> = build(d).unwrap();
+        let r: Res<(Vec<Out>, Vec<Pt>)> = stage_in(&mut rf, &none, d, &gates, &Map::new(), mode);
+        Some((rf, gates, r))
+    }
+
+    fn out_or_game(rf: &mut Romfs, outs: &[Out], p: &str) -> Byml {
+        match outs.iter().find(|o| o.path == p) {
+            Some(o) => Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap(),
+            None => rf.read_byml(p).unwrap(),
+        }
+    }
+
+    fn chest_graphs(outs: &[Out]) -> Vec<(String, Ainb)> {
+        outs.iter().filter(|o| o.path.starts_with("Logic/Gimmick_EnemyGate_")).map(|o| (o.path.clone(), Ainb::parse(&o.z).unwrap())).collect()
+    }
+
+    fn named_one(a: &Ainb, id: &str) -> usize {
+        let v: Vec<usize> = named(a, id);
+        assert_eq!(v.len(), 1, "{id}");
+        v[0]
+    }
+
+    fn src_of(a: &Ainb, i: usize, name: &str) -> (usize, i16) {
+        let x: crate::ainb::Input = a.input(BOOL, a.find_in(i, BOOL, name).unwrap()).unwrap();
+        (x.src as usize, x.plug)
+    }
+
+    #[test]
+    fn feat_chest_gates_pass_the_entrance_settings_and_leave_out_dungeon_chests_with_dungeon_entrances_shuffled() {
+        let gates: Vec<Gate> = build(&chest_data()).unwrap();
+        assert_eq!(gates.len(), 5);
+        let on = |e: Shuffle| -> Vec<u8> { gates.iter().filter(|g| active(g, false, false, e)).map(|g| g.id).collect() };
+        assert_eq!(on(Shuffle::Off), vec![43, 44, 45, 46, 47]);
+        assert_eq!(on(Shuffle::Dungeons), vec![43, 44, 46, 47]);
+        assert!(on(Shuffle::Wide).is_empty());
+        assert!(gates.iter().all(|g| walls(g).is_empty() && count(g) == 0), "a chest gate has no barrier");
+    }
+
+    #[test]
+    fn feat_each_gated_chest_is_one_hidden_chest_in_the_static_file_of_every_map_it_stands_in_and_nothing_else_moves() {
+        let d: ed::Data = chest_data();
+        let Some((mut rf, gates, r)) = chest_stage(&d, crate::enemy_souls::Mode::Off) else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let (outs, puts): (Vec<Out>, Vec<Pt>) = r.unwrap();
+        let lo: &Out = outs.iter().find(|o| o.path == crate::chest_slot::LIST).unwrap();
+        let list: Byml = Byml::parse(&rf.zs.decompress(&lo.z).unwrap()).unwrap();
+        let mut flags: Vec<String> = gates.iter().map(flag_of).collect();
+        flags.dedup();
+        println!("CHEST flags {flags:?}");
+        assert_eq!(flags.len(), 3, "both ages and the story variant share one flag per chest");
+        for f in &flags {
+            assert!(saved_flags::has(&list, f), "{f}");
+        }
+        let read: Vec<String> = sources(&gates);
+        for o in outs.iter().filter(|o| o.path.starts_with("Banc/")) {
+            assert!(read.contains(&o.path), "{} is written but not in the files the build reads", o.path);
+        }
+        for (map, h) in CHEST_MAPS {
+            let (ps, pd): (String, String) = (map_file(map, "Static"), map_file(map, "Dynamic"));
+            assert!(read.contains(&ps) && read.contains(&pd), "{map}");
+            let (s0, d0): (Byml, Byml) = (rf.read_byml(&ps).unwrap(), rf.read_byml(&pd).unwrap());
+            let (s1, d1): (Byml, Byml) = (out_or_game(&mut rf, &outs, &ps), out_or_game(&mut rf, &outs, &pd));
+            let was: Vec<&Node> = actors(&s0).iter().chain(actors(&d0).iter()).collect();
+            let now: Vec<&Node> = actors(&s1).iter().chain(actors(&d1).iter()).collect();
+            let chest0: &Node = was.iter().find(|a| hash_of(a) == Some(h)).copied().unwrap();
+            let in_s: Vec<&Node> = actors(&s1).iter().filter(|a| hash_of(a) == Some(h)).collect();
+            assert_eq!(in_s.len(), 1, "{map}: one chest in the static file");
+            assert!(!actors(&d1).iter().any(|a| hash_of(a) == Some(h)), "{map}: no chest left in the dynamic file");
+            assert_eq!(text(in_s[0], "Gyaml"), gs::no_bake(text(chest0, "Gyaml")), "{map}: the chest is the hidden model");
+            let mut c: Node = in_s[0].clone();
+            c.set("Gyaml", Node::Str(text(chest0, "Gyaml").to_string()));
+            assert_eq!(&c, chest0, "{map}: only the chest's model changes");
+            for a in was.iter().filter(|a| hash_of(a) != Some(h)) {
+                assert!(now.contains(a), "{map}: {} {:?} changed or went", text(a, "Gyaml"), hash_of(a));
+            }
+            let added: Vec<&str> = now.iter().filter(|a| !was.iter().any(|w| hash_of(w) == hash_of(a))).map(|a| text(a, "Gyaml")).collect();
+            let requests: Vec<String> = actors(&s1).iter().filter(|a| text(a, "Gyaml") == gs::REQUEST && !actors(&s0).iter().any(|w| hash_of(w) == hash_of(a))).map(|a| a.get("Dynamic").and_then(|x| x.get(gs::REQUEST_KEY)).and_then(|x| x.as_str()).unwrap_or("").to_string()).collect();
+            let wrote: Vec<&str> = outs.iter().filter(|o| o.path == ps || o.path == pd).map(|o| o.path.as_str()).collect();
+            println!("CHEST {map} {h:016x}: files {wrote:?}, requests {requests:?}, added {added:?}");
+            assert_eq!(requests.len(), 2, "{map}: the lock scene and the chest scene");
+            assert!(!added.iter().any(|k| k.starts_with("Obj_EnemyCounter")), "{map}: a chest gate has no barrier");
+            let room: Option<&Node> = chest0.get("Dynamic").and_then(|x| x.get(gs::ROOM_KEY));
+            for a in now.iter().filter(|a| !was.iter().any(|w| hash_of(w) == hash_of(a))) {
+                assert_eq!(a.get("Dynamic").and_then(|x| x.get(gs::ROOM_KEY)), room, "{map}: an added {} stands in the chest's room", text(a, "Gyaml"));
+            }
+            assert!(added.iter().filter(|k| k.starts_with("Enemy_")).count() >= 1, "{map}: a guard");
+        }
+        let gs_out: Vec<(String, Ainb)> = chest_graphs(&outs);
+        assert_eq!(gs_out.len(), 5, "one graph per gate, the story variant shares the adult's");
+        for (p, a) in &gs_out {
+            assert!(audit(a).is_empty(), "{p}");
+            let sword: bool = a.find_els(crate::gerudo_card::GET_BOOL).iter().any(|&i| a.in_str(i, "GameDataNameBool") == Some(SWORD));
+            assert!(!sword, "{p}: a chest gate that shuts nobody in reads no sword flag");
+        }
+        assert_eq!(puts.len(), 6, "one guard per gate and map file");
+    }
+
+    #[test]
+    fn feat_no_state_leaves_a_gated_chest_hidden_with_no_guard_to_beat() {
+        let d: ed::Data = chest_data();
+        let Some((mut rf, gates, r)) = chest_stage(&d, crate::enemy_souls::Mode::Off) else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let (outs, _): (Vec<Out>, Vec<Pt>) = r.unwrap();
+        for g in &gates {
+            let h: u64 = g.target.chest().unwrap();
+            let p: Plan = names(g, &[g.new_kind.to_string()], &[Mode::Trigger], &[]);
+            let a: Ainb = Ainb::parse(&outs.iter().find(|o| o.path == p.graph).unwrap().z).unwrap();
+            let flag: String = flag_of(g);
+            let gets: Vec<usize> = a.find_els(saved_flags::LOGIC_GET).into_iter().filter(|&i| a.in_str(i, saved_flags::LOGIC_NAME) == Some(flag.as_str())).collect();
+            let sets: Vec<usize> = a.find_els(saved_flags::LOGIC_SET).into_iter().filter(|&i| a.in_str(i, saved_flags::LOGIC_NAME) == Some(flag.as_str())).collect();
+            assert_eq!((gets.len(), sets.len()), (1, 1), "gate {}", g.id);
+            let (before, _): (usize, usize) = unbeaten_parts(&a, gets[0], g.id);
+            let chest: usize = (0..a.els.len()).find(|&i| a.el_name(i) == gs::CHEST_NODE).unwrap();
+            let (present, plug): (usize, i16) = src_of(&a, chest, CREATE);
+            assert_eq!((a.el_name(present), plug), (gs::OR, 1), "gate {}", g.id);
+            let why: Vec<(usize, u16)> = multi_of(&a, present);
+            assert_eq!(why.len(), 3, "gate {}", g.id);
+            assert_eq!(why[1], (before, 1), "gate {}: beaten at load", g.id);
+            assert_eq!(a.in_str(why[2].0, "GameDataNameBool"), Some(crate::special::open_flag(h).as_str()), "gate {}: the chest was opened before", g.id);
+            let open: usize = why[0].0;
+            assert_eq!((a.el_name(open), why[0].1), (gs::LATCH, 1), "gate {}: the open latch", g.id);
+            let won: (usize, i16) = src_of(&a, sets[0], saved_flags::DRIVE);
+            let either: Vec<(usize, u16)> = multi_of(&a, multi_of(&a, open)[0].0);
+            let late: Vec<usize> = either.iter().map(|x| x.0).filter(|&i| a.el_name(i) == gs::DELAY).collect();
+            assert_eq!(late.len(), 1, "gate {}: a frame limit in case the scene is dropped", g.id);
+            let (from, _): (usize, i16) = src_of(&a, late[0], "Bool");
+            assert!(a.el_name(from) == AND_PLAIN && multi_of(&a, from).contains(&(won.0, won.1 as u16)), "gate {}: the frame limit counts from the win that sets the flag", g.id);
+            let guard: usize = named_one(&a, &p.guards[0]);
+            let (made, mp): (usize, i16) = src_of(&a, guard, CREATE);
+            assert_eq!((a.el_name(made), mp), (gs::LATCH, 1), "gate {}: the guard comes on the lock latch", g.id);
+            assert_eq!(src_of(&a, guard, DELETE), (before, 1), "gate {}: and is gone once beaten", g.id);
+            println!("CHEST gate {} {}: guard {} reads node {made} ({}); the chest reads node {present} ({}) of {:?}", g.id, g.map, p.guards[0], a.el_name(made), a.el_name(present), why.iter().map(|x| a.el_name(x.0)).collect::<Vec<&str>>());
+        }
+        let alt: Byml = out_or_game(&mut rf, &outs, &map_file("KakarikoVillage_Adult_Alternative", "Static"));
+        let adult: &Gate = gates.iter().find(|g| g.id == 47).unwrap();
+        let module: String = names(adult, &[adult.new_kind.to_string()], &[Mode::Trigger], &[]).module;
+        assert!(alt.root.get("AiGroups").and_then(|x| x.as_arr()).unwrap().iter().any(|x| x.get("Logic").and_then(|m| m.as_str()) == Some(module.as_str())), "the story variant runs the adult's gate");
+    }
+
+    #[test]
+    fn feat_with_enemy_souls_a_gated_chest_is_won_only_with_its_guards_soul() {
+        let d: ed::Data = chest_data();
+        let Some((_, gates, r)) = chest_stage(&d, crate::enemy_souls::Mode::Enemies) else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let (outs, _): (Vec<Out>, Vec<Pt>) = r.unwrap();
+        for g in &gates {
+            let p: Plan = names(g, &[g.new_kind.to_string()], &[Mode::Trigger], &[]);
+            let a: Ainb = Ainb::parse(&outs.iter().find(|o| o.path == p.graph).unwrap().z).unwrap();
+            let flag: String = flag_of(g);
+            let set: usize = a.find_els(saved_flags::LOGIC_SET).into_iter().find(|&i| a.in_str(i, saved_flags::LOGIC_NAME) == Some(flag.as_str())).unwrap();
+            let (won, _): (usize, i16) = src_of(&a, set, saved_flags::DRIVE);
+            let all: usize = multi_of(&a, won)[0].0;
+            let souls: Vec<String> = multi_of(&a, all)
+                .iter()
+                .filter(|x| a.el_name(x.0) == AND_PLAIN)
+                .flat_map(|x| multi_of(&a, x.0))
+                .filter_map(|x| a.in_str(x.0, "GameDataNameBool").map(str::to_string))
+                .collect();
+            println!("CHEST gate {}: won needs {souls:?}", g.id);
+            assert!(souls.len() == 1 && souls[0].starts_with(FP), "gate {}: the win waits for the guard's soul", g.id);
+        }
+    }
+
+    #[test]
+    fn feat_the_build_refuses_a_chest_gate_the_game_files_refuse_and_names_why() {
+        let mut d: ed::Data = chest_data();
+        d.placements.iter_mut().find(|p| p.id == "extra/gate/45/0").unwrap().room = Some(3);
+        let Some((_, _, r)) = chest_stage(&d, crate::enemy_souls::Mode::Off) else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let e: String = r.err().map(|e| e.to_string()).unwrap_or_default();
+        println!("CHEST refused: {e}");
+        assert!(e.contains("extra/gate_45") && e.contains("other_room"), "{e}");
     }
 }

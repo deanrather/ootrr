@@ -250,10 +250,14 @@ fn room_of(a: &Node) -> Option<i64> {
 
 impl Facts {
     pub fn read(rf: &mut Romfs, cat: &Catalog) -> Res<Facts> {
+        let files: Vec<String> = rf.list("Banc")?.into_iter().filter(|x| x.ends_with(".bcett.byml.zs")).collect();
+        Facts::read_files(rf, cat, &files)
+    }
+
+    pub fn read_files(rf: &mut Romfs, cat: &Catalog, files: &[String]) -> Res<Facts> {
         let want: Set<u64> = cat.of_kind("chest").flat_map(|l| l.refs.iter().map(|r| r.hash)).collect();
         let mut f: Facts = Facts::default();
-        let files: Vec<String> = rf.list("Banc")?.into_iter().filter(|x| x.ends_with(".bcett.byml.zs")).collect();
-        for file in &files {
+        for file in files {
             let y: Byml = rf.read_byml(file)?;
             for a in y.root.get("Actors").and_then(|x| x.as_arr()).unwrap_or(&[]) {
                 let Some(h) = hash_of(a).filter(|h| want.contains(h)) else {

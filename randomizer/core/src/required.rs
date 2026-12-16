@@ -48,6 +48,7 @@ pub fn list(d: &Data) -> Vec<String> {
     out.extend(crate::soul_model::sources());
     out.extend(crate::custom_enemies::sources());
     out.extend(crate::difficulty::size_data::sources());
+    out.extend(gates::sources(gates::all()));
     for b in gates::SOUL_BARRIERS {
         out.insert(b.base_pack.to_string());
     }
