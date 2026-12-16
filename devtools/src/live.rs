@@ -152,6 +152,11 @@ impl Live {
         self.reader.attached()
     }
 
+    pub fn game_pid(&mut self) -> Option<u32> {
+        let _ = self.reader.place(Instant::now());
+        self.target_pid().or(self.attached_pid())
+    }
+
     fn target_json(&self) -> Json {
         self.reader.target_pid().map(|p| Json::Int(i64::from(p))).unwrap_or(Json::Null)
     }
@@ -380,6 +385,22 @@ mod tests {
         assert!(l.answer(t + Duration::from_secs(3), Some(7), Err(E::Msg("no map loaded yet".into())), None).is_err());
         assert!(!moving(&mut l, 4, 3.0));
         assert_eq!([moving(&mut l, 5, 3.0), moving(&mut l, 6, 5.0)], [false, true]);
+    }
+
+    #[test]
+    fn bug_a_flags_poll_during_a_load_stops_link_showing_as_loading() {
+        use crate::ear::Sample;
+        let mut l: Live = Live::new().unwrap();
+        let t: Instant = Instant::now();
+        let link = |l: &mut Live, map: &str, frame: i64, said: &str| {
+            let f: Facts = Facts { pid: 7, heard: Some(t), sample: Some(Sample { frame, map: said.into(), loading: false, pos: Some([1.0, 0.0, 0.0]) }) };
+            let p: Place = Place { map: map.into(), child: None, pos: Some([1.0, 0.0, 0.0]), yaw: None };
+            l.answer(t, Some(7), Ok(p), Some(&f)).unwrap().get("link").and_then(Json::as_str).unwrap().to_string()
+        };
+        assert_eq!(link(&mut l, "A", 10, "A"), "placed");
+        assert_eq!(link(&mut l, "B", 11, "A"), "loading");
+        let _ = l.game_pid();
+        assert_eq!(link(&mut l, "B", 11, "A"), "loading");
     }
 
     #[test]

@@ -17,6 +17,7 @@ const IDLE: Dur = Dur::from_secs(180);
 const RETRY: Dur = Dur::from_secs(5);
 const SLICE: Dur = Dur::from_millis(500);
 const REPLY: Dur = Dur::from_secs(20);
+const BACK: Dur = Dur::from_secs(60);
 const SERVING: &str = "mod mcp: serving MCP on ";
 
 const HOST_PY: &str = r##"import os, subprocess, sys, threading
@@ -57,6 +58,9 @@ struct Change {
     hex: String,
     old: Json,
     new: Json,
+    map: Json,
+    pos: Json,
+    event: Json,
 }
 
 struct Book {
@@ -65,11 +69,13 @@ struct Book {
     state: State,
     why: String,
     ended: Option<Inst>,
+    closed: Option<Inst>,
     asked: Inst,
     seq: u64,
     missed: i64,
     log: VD<Change>,
     values: BM<String, Json>,
+    base: BM<String, Json>,
     want: Vec<String>,
 }
 
@@ -97,23 +103,29 @@ pub fn want_of(text: &str) -> Vec<String> {
 
 impl Default for Watcher {
     fn default() -> Watcher {
-        Watcher { book: Arc::new(Mutex::new(Book { run: 0, pid: None, state: State::Off, why: String::new(), ended: None, asked: Inst::now(), seq: 0, missed: 0, log: VD::new(), values: BM::new(), want: Vec::new() })) }
+        Watcher { book: Arc::new(Mutex::new(Book { run: 0, pid: None, state: State::Off, why: String::new(), ended: None, closed: None, asked: Inst::now(), seq: 0, missed: 0, log: VD::new(), values: BM::new(), base: BM::new(), want: Vec::new() })) }
     }
 }
 
 impl Book {
-    fn take(&mut self, game: &Json, t: i64) {
+    fn take(&mut self, game: &Json, t: i64, side: bool) {
         if let Some(all) = game.get("flags").and_then(Json::as_obj) {
             for (k, v) in all {
-                self.values.insert(k.to_ascii_lowercase(), v.clone());
+                let hex: String = k.to_ascii_lowercase();
+                if !side || !self.base.contains_key(&hex) {
+                    self.base.insert(hex.clone(), v.clone());
+                }
+                self.values.insert(hex, v.clone());
             }
         }
         if let Some(all) = game.get("changed").and_then(Json::as_obj) {
+            let of = |k: &str| game.get(k).cloned().unwrap_or(Json::Null);
             for (k, v) in all {
                 let hex: String = k.to_ascii_lowercase();
-                let old: Json = self.values.insert(hex.clone(), v.clone()).unwrap_or(Json::Null);
+                let old: Json = self.base.insert(hex.clone(), v.clone()).unwrap_or(Json::Null);
+                self.values.insert(hex.clone(), v.clone());
                 self.seq += 1;
-                self.log.push_back(Change { seq: self.seq, t, hex, old, new: v.clone() });
+                self.log.push_back(Change { seq: self.seq, t, hex, old, new: v.clone(), map: of("map"), pos: of("pos"), event: of("event") });
             }
             while self.log.len() > KEPT {
                 self.log.pop_front();
@@ -128,7 +140,17 @@ impl Book {
         let skip: usize = fresh.len().saturating_sub(SENT);
         let changes: Vec<Json> = fresh[skip..]
             .iter()
-            .map(|c| Json::obj().with("seq", Json::Int(c.seq as i64)).with("t", Json::Int(c.t)).with("hex", c.hex.as_str().into()).with("old", c.old.clone()).with("new", c.new.clone()))
+            .map(|c| {
+                Json::obj()
+                    .with("seq", Json::Int(c.seq as i64))
+                    .with("t", Json::Int(c.t))
+                    .with("hex", c.hex.as_str().into())
+                    .with("old", c.old.clone())
+                    .with("new", c.new.clone())
+                    .with("map", c.map.clone())
+                    .with("pos", c.pos.clone())
+                    .with("event", c.event.clone())
+            })
             .collect();
         let mut values: Json = Json::obj();
         for k in &self.want {
@@ -137,20 +159,63 @@ impl Book {
             }
         }
         let state: &str = match self.state {
+            _ if self.restarting() => "restarting",
             State::Off => "off",
             State::Starting => "starting",
             State::On => "on",
             State::Failed => "failed",
         };
+        let why: &str = if self.restarting() { "game restarting" } else { &self.why };
         Json::obj()
             .with("state", state.into())
-            .with("why", self.why.as_str().into())
+            .with("why", why.into())
             .with("pid", self.pid.map(|p| Json::Int(i64::from(p))).unwrap_or(Json::Null))
             .with("run", Json::Int(self.run as i64))
             .with("seq", Json::Int(self.seq as i64))
             .with("missed", Json::Int(self.missed))
             .with("changes", Json::Arr(changes))
             .with("values", values)
+    }
+
+    fn restarting(&self) -> bool {
+        self.state != State::On && self.closed.is_some_and(|t| t.elapsed() < BACK)
+    }
+
+    fn start(&mut self, pid: u32) -> Option<u64> {
+        let same: bool = self.pid == Some(pid);
+        let busy: bool = same && matches!(self.state, State::Starting | State::On);
+        let soon: bool = same && self.state == State::Failed && self.ended.is_some_and(|t| t.elapsed() < RETRY);
+        if busy || soon {
+            return None;
+        }
+        if !same {
+            self.log.clear();
+            self.missed = 0;
+        }
+        self.values.clear();
+        self.base.clear();
+        self.run += 1;
+        self.pid = Some(pid);
+        self.state = State::Starting;
+        self.why = String::new();
+        Some(self.run)
+    }
+
+    fn followed(&mut self, run: u64) {
+        if self.run == run {
+            self.state = State::On;
+        }
+    }
+
+    fn ended(&mut self, run: u64, got: Result<(), String>) {
+        if self.run == run {
+            if self.state == State::On && got.is_err() {
+                self.closed = Some(Inst::now());
+            }
+            self.ended = Some(Inst::now());
+            self.state = if got.is_ok() { State::Off } else { State::Failed };
+            self.why = got.err().unwrap_or_default();
+        }
     }
 }
 
@@ -159,37 +224,23 @@ impl Watcher {
         let mut b: MutexGuard<Book> = lock(&self.book);
         b.asked = Inst::now();
         b.want = want;
-        let same: bool = b.pid == Some(pid);
-        let busy: bool = same && matches!(b.state, State::Starting | State::On);
-        let soon: bool = same && b.state == State::Failed && b.ended.is_some_and(|t| t.elapsed() < RETRY);
-        if !busy && !soon {
-            if !same {
-                b.log.clear();
-                b.missed = 0;
-            }
-            b.values.clear();
-            b.run += 1;
-            b.pid = Some(pid);
-            b.state = State::Starting;
-            b.why = String::new();
-            let (me, run, core, pipe): (Watcher, u64, String, String) = (self.clone(), b.run, tools.join("tools").join("core").to_string_lossy().into_owned(), pipe.to_string());
+        if let Some(run) = b.start(pid) {
+            let (me, core, pipe): (Watcher, String, String) = (self.clone(), tools.join("tools").join("core").to_string_lossy().into_owned(), pipe.to_string());
             thread::spawn(move || {
                 let got: Result<(), String> = me.follow(run, &core, &pipe);
-                let mut b: MutexGuard<Book> = lock(&me.book);
-                if b.run == run {
-                    b.ended = Some(Inst::now());
-                    b.state = if got.is_ok() { State::Off } else { State::Failed };
-                    b.why = got.err().unwrap_or_default();
-                }
+                lock(&me.book).ended(run, got);
             });
         }
         b.told(since)
     }
 
     pub fn idle(&self, why: &str, since: u64) -> Json {
-        let mut j: Json = lock(&self.book).told(since);
-        j.put("state", "off".into());
-        j.put("why", why.into());
+        let b: MutexGuard<Book> = lock(&self.book);
+        let mut j: Json = b.told(since);
+        if !b.restarting() {
+            j.put("state", "off".into());
+            j.put("why", why.into());
+        }
         j
     }
 
@@ -224,12 +275,7 @@ impl Watcher {
         let mut events: Events = s.events()?;
         let main: String = s.watch(Json::obj().with("events", Json::strs(["game"])).with("every", Json::Int(EVERY)).with("changes", true.into()))?;
         let (mut side, mut shown): (Option<String>, Vec<String>) = (None, Vec::new());
-        {
-            let mut b: MutexGuard<Book> = lock(&self.book);
-            if b.run == run {
-                b.state = State::On;
-            }
-        }
+        lock(&self.book).followed(run);
         while let Some(want) = self.wanted(run) {
             if want != shown {
                 if let Some(id) = side.take() {
@@ -256,7 +302,7 @@ impl Watcher {
             if let Some(g) = d.get("event").and_then(|e| e.get("game")) {
                 let mut b: MutexGuard<Book> = lock(&self.book);
                 if b.run == run {
-                    b.take(g, now_ms());
+                    b.take(g, now_ms(), id != main);
                 }
             }
         }
@@ -396,10 +442,10 @@ mod tests {
         let w: Watcher = Watcher::default();
         let mut b: MutexGuard<Book> = lock(&w.book);
         b.want = want_of("0x00000001");
-        b.take(&game(r#"{"flags":{"0x00000001":5},"changed":{}}"#), 10);
+        b.take(&game(r#"{"flags":{"0x00000001":5},"changed":{}}"#), 10, true);
         assert_eq!(b.seq, 0);
-        b.take(&game(r#"{"changed":{"0x00000001":6,"0x00000002":1},"more":3}"#), 20);
-        b.take(&game(r#"{"changed":{"0x00000002":0}}"#), 30);
+        b.take(&game(r#"{"changed":{"0x00000001":6,"0x00000002":1},"more":3}"#), 20, false);
+        b.take(&game(r#"{"changed":{"0x00000002":0}}"#), 30, false);
         let j: Json = b.told(0);
         let c: &[Json] = j.get("changes").and_then(Json::as_arr).unwrap();
         assert_eq!(c.len(), 3);
@@ -410,6 +456,73 @@ mod tests {
         assert_eq!(j.get("values").and_then(|v| v.get("0x00000002")), None);
         assert_eq!(b.told(2).get("changes").and_then(Json::as_arr).unwrap().len(), 1);
         assert_eq!(b.told(99).get("changes").and_then(Json::as_arr).unwrap().len(), 3);
+    }
+
+    #[test]
+    fn bug_old_is_the_new_value_when_the_asked_for_flags_arrive_before_the_change() {
+        let w: Watcher = Watcher::default();
+        let mut b: MutexGuard<Book> = lock(&w.book);
+        b.want = want_of("0x00000001");
+        b.take(&game(r#"{"flags":{"0x00000001":200}}"#), 10, true);
+        b.take(&game(r#"{"flags":{"0x00000001":205}}"#), 20, true);
+        b.take(&game(r#"{"changed":{"0x00000001":205}}"#), 30, false);
+        b.take(&game(r#"{"flags":{"0x00000001":206}}"#), 40, true);
+        b.take(&game(r#"{"changed":{"0x00000001":206}}"#), 50, false);
+        let j: Json = b.told(0);
+        let old: Vec<Option<&Json>> = j.get("changes").and_then(Json::as_arr).unwrap().iter().map(|c| c.get("old")).collect();
+        assert_eq!(old, [Some(&Json::Int(200)), Some(&Json::Int(205))]);
+        assert_eq!(j.get("values").and_then(|v| v.get("0x00000001")), Some(&Json::Int(206)));
+    }
+
+    #[test]
+    fn feat_a_change_says_where_link_was_and_whether_an_event_played() {
+        let w: Watcher = Watcher::default();
+        let mut b: MutexGuard<Book> = lock(&w.book);
+        b.take(&game(r#"{"map":"KokiriForest_Child","pos":[1.5,2,-3],"event":true,"changed":{"0x00000001":1}}"#), 10, false);
+        b.take(&game(r#"{"changed":{"0x00000002":1}}"#), 20, false);
+        let j: Json = b.told(0);
+        let c: &[Json] = j.get("changes").and_then(Json::as_arr).unwrap();
+        assert_eq!(c[0].get("map").and_then(Json::as_str), Some("KokiriForest_Child"));
+        assert_eq!(c[0].get("pos"), Some(&game("[1.5,2,-3]")));
+        assert_eq!(c[0].get("event").and_then(Json::as_bool), Some(true));
+        assert_eq!((c[1].get("map"), c[1].get("pos"), c[1].get("event")), (Some(&Json::Null), Some(&Json::Null), Some(&Json::Null)));
+    }
+
+    #[test]
+    fn feat_the_state_says_restarting_from_a_game_closing_until_the_next_is_followed() {
+        let w: Watcher = Watcher::default();
+        let mut b: MutexGuard<Book> = lock(&w.book);
+        let word = |b: &Book| (b.told(0).get("state").and_then(Json::as_str).unwrap_or("").to_string(), b.told(0).get("why").and_then(Json::as_str).unwrap_or("").to_string());
+        let first: u64 = b.start(1).unwrap();
+        b.followed(first);
+        assert_eq!(word(&b).0, "on");
+        b.ended(first, Err("the game closed".into()));
+        assert_eq!(word(&b), ("restarting".to_string(), "game restarting".to_string()));
+        drop(b);
+        assert_eq!(w.idle("no running game is connected", 0).get("state").and_then(Json::as_str), Some("restarting"));
+        let mut b: MutexGuard<Book> = lock(&w.book);
+        let second: u64 = b.start(2).unwrap();
+        assert_eq!(word(&b).0, "restarting");
+        b.followed(second);
+        assert_eq!(word(&b).0, "on");
+        b.ended(second, Err("the game closed".into()));
+        b.closed = Inst::now().checked_sub(BACK);
+        assert_eq!(word(&b), ("failed".to_string(), "the game closed".to_string()));
+        drop(b);
+        assert_eq!(w.idle("no running game is connected", 0).get("why").and_then(Json::as_str), Some("no running game is connected"));
+    }
+
+    #[test]
+    fn a_game_that_fails_to_start_or_goes_idle_is_not_restarting() {
+        let w: Watcher = Watcher::default();
+        let mut b: MutexGuard<Book> = lock(&w.book);
+        let run: u64 = b.start(1).unwrap();
+        b.ended(run, Err("the Longshot HTTP server didn't start".into()));
+        assert_eq!(b.told(0).get("state").and_then(Json::as_str), Some("failed"));
+        let run: u64 = b.start(2).unwrap();
+        b.followed(run);
+        b.ended(run, Ok(()));
+        assert_eq!(b.told(0).get("state").and_then(Json::as_str), Some("off"));
     }
 
     #[test]

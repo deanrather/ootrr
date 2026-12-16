@@ -793,11 +793,7 @@ impl Api {
         let Some(tools) = self.tools.as_deref() else {
             return off("live flags need the playtest tools folder");
         };
-        let pid: Option<u32> = {
-            let mut l: MutexGuard<'_, Live> = self.live()?;
-            let _ = l.state(None);
-            l.target_pid().or(l.attached_pid())
-        };
+        let pid: Option<u32> = self.live()?.game_pid();
         let Some(pid) = pid else {
             return off("no running game is connected");
         };
