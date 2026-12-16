@@ -128,6 +128,10 @@ fn probing(r: &Req) -> bool {
     r.param("probe") == Some("1") && r.head("origin").is_none_or(|o| o == own_origin(r))
 }
 
+fn fought(o: crate::fight::Out) -> Answer {
+    Answer { status: o.0, ..Answer::json(&o.1) }
+}
+
 fn texts(j: &Json, k: &str) -> Vec<String> {
     j.get(k).and_then(Json::as_arr).unwrap_or(&[]).iter().filter_map(Json::as_str).map(str::to_string).collect()
 }
@@ -335,6 +339,10 @@ impl Api {
 
     fn goal_rules_dir(&self) -> Option<PB> {
         self.longshot_mod.as_ref().map(|m| m.join("data"))
+    }
+
+    fn fight_game(&self) -> Option<PB> {
+        lock(&self.shown).as_ref().and_then(|s| s.game.clone())
     }
 
     fn remake_dir(&self) -> Option<PB> {
@@ -1407,6 +1415,7 @@ impl Api {
                 let _g: MutexGuard<()> = lock(&self.placing);
                 Answer::json(&crate::skin_recipes::list(&f)?)
             }
+            "/api/fight/view" => fought(crate::fight::view(self.fight_game().as_deref(), self.remake_dir().as_deref(), p("enemy")?)?),
             "/api/skins/enemies" => Answer::json(&self.with(|s| crate::skins::enemies(&mut s.lib, &mut s.skins))?),
             "/api/skin/pixel" => {
                 let skin: &str = p("skin")?;
@@ -1692,6 +1701,14 @@ impl Api {
                 let f: PB = crate::skin_recipes::path(self.require_longshot_mod()?);
                 let _g: MutexGuard<()> = lock(&self.placing);
                 Answer::json(&crate::skin_recipes::post(&f, &j)?)
+            }
+            "/api/fight/check" => fought(crate::fight::check(self.fight_game().as_deref(), j.get("recipe").ok_or_else(|| Fail::bad("give the recipe"))?)?),
+            "/api/fight/save" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("a fight is saved from this program's own page only"));
+                }
+                let rec: &Json = j.get("recipe").ok_or_else(|| Fail::bad("give the recipe"))?;
+                fought(crate::fight::save(self.fight_game().as_deref(), self.remake_dir().as_deref(), rec)?)
             }
             "/api/skin/paint" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
@@ -2444,6 +2461,72 @@ mod tests {
         assert_eq!(a.answer(&rq("POST", "/api/skin/paint", &[json], body)).status, 403);
         assert_eq!(a.answer(&rq("POST", "/api/skin/paint", &[json, ("origin", "https://evil.example")], body)).status, 403);
         assert_ne!(a.answer(&rq("POST", "/api/skin/paint", &[json, own], body)).status, 403);
+    }
+
+    fn fight_dir_is(d: &P) {
+        let names: Vec<String> = std::fs::read_dir(d.join("fights")).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        assert_eq!(names, ["Enemy_C_MoblinClub.json"]);
+    }
+
+    #[test]
+    fn feat_another_enemy_is_refused_on_every_fight_route_and_nothing_is_written() {
+        let d: PB = crate::fight::tests::data("api-other");
+        let a: Api = Api::new(false, false).with_data_dir(Some(d.clone()));
+        let heads: [(&str, &str); 2] = [("content-type", "application/json"), ("origin", "http://127.0.0.1:47822")];
+        let mut get: Req = rq("GET", "/api/fight/view", &[], "");
+        get.query = vec![("enemy".to_string(), "Enemy_C_Other".to_string())];
+        assert_eq!(a.answer(&get).status, 400);
+        for (from, to) in [("\"Enemy_C_MoblinClub\"", "\"Enemy_C_Other\""), ("\"Enemy_Moblin_Club\"", "\"Enemy_Moblin\"")] {
+            let body: String = format!("{{\"recipe\": {}}}", crate::fight::tests::SHIPPED.replace(from, to));
+            for path in ["/api/fight/check", "/api/fight/save"] {
+                let o: Answer = a.answer(&rq("POST", path, &heads, &body));
+                assert_eq!(o.status, 400, "{path} {to} {}", String::from_utf8_lossy(&o.body));
+            }
+        }
+        assert_eq!(std::fs::read_to_string(crate::fight::tests::file_of(&d)).unwrap(), crate::fight::tests::SHIPPED);
+        fight_dir_is(&d);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn feat_a_fight_is_saved_from_the_own_page_only() {
+        let d: PB = crate::fight::tests::data("api-origin");
+        let a: Api = Api::new(false, false).with_data_dir(Some(d.clone()));
+        let json: (&str, &str) = ("content-type", "application/json");
+        let body: String = format!("{{\"recipe\": {}}}", crate::fight::tests::changed());
+        assert_eq!(a.answer(&rq("POST", "/api/fight/save", &[json], &body)).status, 403);
+        assert_eq!(a.answer(&rq("POST", "/api/fight/save", &[json, ("origin", "https://evil.example")], &body)).status, 403);
+        assert_eq!(a.answer(&rq("POST", "/api/fight/save", &[json, ("origin", "http://127.0.0.1:47822")], &body)).status, 409);
+        assert_eq!(std::fs::read_to_string(crate::fight::tests::file_of(&d)).unwrap(), crate::fight::tests::SHIPPED);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn feat_the_fight_routes_answer_from_the_shown_game_and_check_writes_nothing() {
+        let Some(g) = crate::fight::tests::game() else {
+            return;
+        };
+        let d: PB = crate::fight::tests::data("api-game");
+        let a: Api = Api::new(false, false).with_data_dir(Some(d.clone()));
+        a.open(&g, None, &[]).unwrap();
+        let heads: [(&str, &str); 2] = [("content-type", "application/json"), ("origin", "http://127.0.0.1:47822")];
+        let read = |o: Answer| (o.status, ootrr_core::json::parse(&String::from_utf8(o.body).unwrap()).unwrap());
+        let mut get: Req = rq("GET", "/api/fight/view", &[], "");
+        get.query = vec![("enemy".to_string(), crate::fight::ENEMY.to_string())];
+        let (st, v): (u16, Json) = read(a.answer(&get));
+        let n: Option<usize> = v.get("view").and_then(|x| x.get("levels")).and_then(Json::as_arr).map(<[Json]>::len);
+        assert_eq!((st, n), (200, Some(2)), "{v}");
+        let c: Json = crate::fight::tests::changed();
+        let body: String = format!("{{\"recipe\": {c}}}");
+        let (st, v): (u16, Json) = read(a.answer(&rq("POST", "/api/fight/check", &heads, &body)));
+        assert_eq!((st, v.get("recipe")), (200, Some(&c)));
+        assert_eq!(std::fs::read_to_string(crate::fight::tests::file_of(&d)).unwrap(), crate::fight::tests::SHIPPED);
+        fight_dir_is(&d);
+        assert_eq!(read(a.answer(&rq("POST", "/api/fight/save", &heads, &body))).0, 200);
+        let saved: String = std::fs::read_to_string(crate::fight::tests::file_of(&d)).unwrap();
+        assert_eq!(ootrr_core::fight::recipe::parse(&saved).unwrap(), ootrr_core::fight::recipe::parse(&c.to_string()).unwrap());
+        fight_dir_is(&d);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

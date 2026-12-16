@@ -28,6 +28,7 @@ mod editor_live;
 mod enemies;
 mod export;
 mod eventflow;
+mod fight;
 mod files;
 mod fills;
 mod flag_watch;
