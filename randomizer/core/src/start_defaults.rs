@@ -408,9 +408,9 @@ mod tests {
     #[test]
     fn the_row_compare_skips_only_the_holder_rows_the_build_added() {
         let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
-        let mut hs = d.pots.locs.iter().flat_map(|l| l.refs.iter().map(|r| r.hash));
-        let saved: u64 = hs.next().unwrap();
-        let grown: u64 = hs.find(|h| *h != saved).unwrap();
+        let hs: Vec<u64> = d.pots.locs.iter().flat_map(|l| l.refs.iter().map(|r| r.hash)).collect();
+        let saved: u64 = hs[0];
+        let grown: u64 = *hs.iter().find(|h| **h != saved).unwrap();
         let row = |h: u64, t: i32| {
             Node::Map(vec![
                 ("Hash".to_string(), Node::U64(h)),
