@@ -29,7 +29,7 @@ const DAY: [(&str, i32); 4] = [("HourA", 6), ("MinA", 0), ("HourC", 19), ("MinC"
 const CLOCK_HOUR: &str = "HourB";
 const CLOCK_MIN: &str = "MinB";
 
-pub const NOTE: &str = "Dampé's gravedigging tour at any time of day: Dampé keeps his night routine around the clock. In his schedule the default list and the workplace list each become one always-on entry, his 20:00 entry with no start time, the same shape as his tour list, so he has no morning switch and never goes home for the day. His talk asks which routine he is in and never the clock, so it follows the schedule with no edit of its own. The Graveyard's map logic declares the tour over and stops a running one from 6:00 to 19:59: its clock check reads a fixed 20:00, so it never does. The logic expects the tour as a child by day or by night. Untested in game.";
+pub const NOTE: &str = "Dampé's gravedigging tour at any time of day: Dampé keeps his night routine around the clock. In his schedule the default list and the workplace list each become one always-on entry, his 20:00 entry with no start time, the same shape as his tour list, so he has no morning switch and never goes home for the day. His talk asks which routine he is in and never the clock, so it follows the schedule with no edit of its own. The Graveyard's map logic declares the tour over and stops a running one from 6:00 to 19:59: its clock check reads a fixed 20:00, so it never does. The logic expects the tour as a child by day or by night.";
 
 fn hour(n: &Node) -> Option<i64> {
     match n.get(START) {

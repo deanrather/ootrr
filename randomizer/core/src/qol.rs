@@ -246,7 +246,7 @@ pub fn settings() -> Vec<crate::settings::Setting> {
         Setting::toggle(low_health::NUM, low_health::SETTING, "world", "Disable low-health warnings", false)
             .tip("Turn off the low-health beep, the flashing hearts and Link's tired look."),
         Setting::toggle(dampe_day::NUM, dampe_day::SETTING, "world", "Dampé's tour at any time of day", false)
-            .tip("Dampé keeps his night routine all day, so his Heart-Pounding Gravedigging Tour can be done as a child by day or by night. Untested in game."),
+            .tip("Dampé keeps his night routine all day, so his Heart-Pounding Gravedigging Tour can be done as a child by day or by night."),
     ]
 }
 
