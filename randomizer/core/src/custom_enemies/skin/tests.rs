@@ -15,9 +15,11 @@ use super::*;
 use crate::custom_enemies::{write_placed, Placed, FAMILIES};
 use crate::enemy_rando::data::{data, Data, Source};
 use crate::modpack::Pack;
-use crate::pickup_pack::rows::ACTOR_INFO;
+use crate::custom_enemies::pack::Made;
+use crate::pickup_pack::rows::{self, ACTOR_INFO};
 use crate::romfs::Romfs;
 use crate::rsizetable::{self, Rst};
+use crate::staging::Out;
 
 const BLUE: &str = "#2040e0";
 
@@ -229,6 +231,9 @@ fn feat_the_page_hears_for_each_custom_enemy_and_texture_whether_it_may_be_paint
     }
     let knuckle: &Verdict = vs.iter().find(|v| v.class == "Enemy_C_KnuckleBlack").unwrap();
     assert!((0..3).all(|n| knuckle.skins.iter().any(|s| s.name == format!("Mt_Armor_Enemy_IronKnuckle_Silver_Alb.{n}") && s.why.is_none())), "{knuckle:?}");
+    let flare: &Verdict = vs.iter().find(|v| v.class == "Enemy_C_FlareDancer").unwrap();
+    let unnamed: Vec<&str> = flare.skins.iter().filter(|s| s.why.as_deref().is_some_and(|w| w.contains("is named in no model or animation file"))).map(|s| s.name.as_str()).collect();
+    assert_eq!(unnamed, ["Mt_Body_Enemy_MiddleBoss_FlareDancer_Emc.1", "Mt_Body_Enemy_MiddleBoss_FlareDancer_Emc.2"], "{flare:?}");
 }
 
 fn first_with(vs: &[(String, Look)], f: impl Fn(&Look) -> Option<String>) -> (String, String) {
@@ -293,6 +298,77 @@ fn feat_an_empty_file_or_no_placed_entry_reads_and_writes_nothing() {
 }
 
 #[test]
+fn feat_a_recolour_name_over_40_characters_or_with_a_control_character_is_refused_by_the_file() {
+    let with = |n: &str| file_of(&[format!("\"Enemy_C_Anubis\": {{\"name\": \"{n}\", \"glow\": {{\"Mt_Eye\": 2}}}}")]);
+    let long: String = "a".repeat(file::NAME_LEN + 1);
+    for n in [long.as_str(), "Te\\u0001st", "Te\\nst", "Te\\u007fst", "Te\\u0085st"] {
+        let got: String = refused(&with(n));
+        assert!(got.contains("Enemy_C_Anubis: the name must be at most 40 characters with no control character"), "{n}: {got:?}");
+    }
+    assert!(file::parse(&with(&"\u{e9}".repeat(file::NAME_LEN))).is_ok());
+}
+
+#[test]
+fn feat_a_recolour_name_over_40_characters_or_with_a_control_character_is_refused_by_the_schema() {
+    let s: json::Json = json::parse(include_str!("../../../../../data/schemas/custom_enemy_skins.schema.json")).unwrap();
+    let name: &json::Json = ["properties", "enemies", "additionalProperties", "properties", "name"].iter().fold(&s, |j, k| j.get(k).unwrap());
+    assert_eq!(name.get("maxLength").and_then(json::Json::as_i64), Some(file::NAME_LEN as i64));
+    assert_eq!(name.get("pattern").and_then(json::Json::as_str), Some(r"^[^\u0000-\u001F\u007F-\u009F]*$"));
+    assert!((0..=0x10FFFF).filter_map(char::from_u32).all(|c| c.is_control() == (c <= '\u{1F}' || ('\u{7F}'..='\u{9F}').contains(&c))));
+}
+
+#[test]
+fn feat_a_copy_already_made_in_this_run_is_taken_and_the_refusal_names_the_enemy() {
+    let mut rf: Romfs = Romfs::bare(&std::env::temp_dir());
+    let p: &str = "Tex/Mt_Body_CAnub_Anubis_Alb.bntx.zs";
+    let none = |_: &str| -> Option<Vec<u8>> { None };
+    let mut m: Made = Made::default();
+    assert!(build::taken(&mut rf, &none, &m, "Enemy_C_Anubis", p).is_ok());
+    m.outs.push(Out { path: p.to_string(), z: Vec::new(), old: 0, new: 0 });
+    let got: String = build::taken(&mut rf, &none, &m, "Enemy_C_Anubis", p).err().map(|e| e.to_string()).unwrap_or_default();
+    assert_eq!(got, format!("custom enemy skins: Enemy_C_Anubis: {p} is taken."));
+}
+
+#[test]
+fn feat_the_build_report_names_each_enemy_with_its_skins_painted_and_glow_strengths_changed() {
+    let c: Count = Count { blocks: 1000, changed: 0, skipped: 9 };
+    let cases: [(usize, usize, &str); 4] = [
+        (1, 1, "Enemy_C_Anubis wears Test: 1 skin painted, 0.9% of its blocks could not be painted; 1 glow strength changed"),
+        (2, 0, "Enemy_C_Anubis wears Test: 2 skins painted, 0.9% of its blocks could not be painted"),
+        (0, 1, "Enemy_C_Anubis wears Test: 1 glow strength changed"),
+        (3, 2, "Enemy_C_Anubis wears Test: 3 skins painted, 0.9% of its blocks could not be painted; 2 glow strengths changed"),
+    ];
+    for (s, g, want) in cases {
+        assert_eq!(build::note("Enemy_C_Anubis", "Test", s, &c, g), want);
+    }
+}
+
+fn bgyml(pairs: Vec<(&str, &str)>) -> Vec<u8> {
+    Byml { root: Node::Map(pairs.into_iter().map(|(k, v)| (k.to_string(), Node::Str(v.to_string()))).collect()), version: 7, big: false }.write().unwrap()
+}
+
+fn chain_pool() -> Pool {
+    let mut p: Pool = Pool::default();
+    p.add("A.bgyml", &bgyml(vec![(PARENT, "?B.gyml")])).unwrap();
+    p.add("B.bgyml", &bgyml(vec![(FMDB, "Enemy_X")])).unwrap();
+    p.add("C.bgyml", &bgyml(vec![(PARENT, "?C.gyml")])).unwrap();
+    p
+}
+
+#[test]
+fn feat_a_model_name_set_only_in_the_parent_file_is_read_from_the_parent() {
+    let p: Pool = chain_pool();
+    assert_eq!(node_in(&p, "A.bgyml", FMDB).unwrap(), Some(Node::Str("Enemy_X".to_string())));
+    assert_eq!(node_in(&p, "A.bgyml", PROJECT).unwrap(), None);
+}
+
+#[test]
+fn feat_a_parent_chain_that_loops_is_refused_with_its_file() {
+    let got: String = node_in(&chain_pool(), "C.bgyml", FMDB).err().map(|e| e.to_string()).unwrap_or_default();
+    assert!(got.contains("C.bgyml has a parent chain that does not end"), "{got:?}");
+}
+
+#[test]
 fn feat_the_files_the_step_reads_join_the_list_for_a_package_build_only_for_entries_of_the_file() {
     assert_eq!(sources().is_empty(), file::load().unwrap().is_empty());
     let all: Vec<String> = crate::custom_enemies::sources();
@@ -317,6 +393,13 @@ fn custom_built(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>) {
 fn out(rf: &mut Romfs, pk: &Pack, p: &str) -> Option<Vec<u8>> {
     let f: PB = pk.work.join("romfs").join(p);
     if f.is_file() { Some(rf.zs.decompress(&fs::read(&f).unwrap()).unwrap()) } else { None }
+}
+
+fn holds(b: &[u8], s: &str) -> bool {
+    let mut w: Vec<u8> = (s.len() as u16).to_le_bytes().to_vec();
+    w.extend_from_slice(s.as_bytes());
+    w.push(0);
+    b.windows(w.len()).any(|x| x == w.as_slice())
 }
 
 struct Test {
@@ -362,6 +445,7 @@ fn feat_every_allowed_enemy_takes_a_test_recolour_with_glow_into_copies_of_its_o
     let text: String = file_of(&tests.iter().map(|t| entry(&t.class, &t.skins, &t.glow)).collect::<Vec<String>>());
     let rs: Vec<Recolour> = file::parse(&text).unwrap();
     let was: Rst = rst.clone().unwrap();
+    let info_was: Byml = Byml::parse(&out(&mut rf, &pk, ACTOR_INFO).unwrap()).unwrap();
     let (n, lines): (usize, Vec<String>) = build::write_with(&mut rf, &pk, &mut rst, &rs).unwrap();
     let t: Rst = rst.unwrap();
     let mut gaps: Vec<String> = Vec::new();
@@ -377,6 +461,7 @@ fn feat_every_allowed_enemy_takes_a_test_recolour_with_glow_into_copies_of_its_o
     let info: Byml = Byml::parse(&out(&mut rf, &pk, ACTOR_INFO).unwrap()).unwrap();
     let names: Vec<u8> = rf.read_zs(NAMES).unwrap();
     let mut copies: Vec<String> = Vec::new();
+    let mut wrong: Vec<String> = Vec::new();
     let (mut lights, mut painted, mut anims): (usize, usize, usize) = (0, 0, 0);
     for (test, r) in tests.iter().zip(&rs) {
         let c: &str = &test.class;
@@ -394,11 +479,24 @@ fn feat_every_allowed_enemy_takes_a_test_recolour_with_glow_into_copies_of_its_o
         assert_eq!(l.project, if test.split { renamed(&game_look.project, &k).unwrap() } else { game_look.project.clone() }, "{c}");
         let row: &Node = crate::pickup_pack::rows::find(&info, c).unwrap();
         assert_eq!(row.get("FmdbName").and_then(|v| v.as_str()), Some(l.fmdb.as_str()), "{c}");
+        if test.split && row.get("ModelProjectName").and_then(|v| v.as_str()) != Some(l.project.as_str()) {
+            wrong.push(format!("{c}: its actor row names the project {:?}, not {}", row.get("ModelProjectName"), l.project));
+        }
+        let grew: usize = pz.len().saturating_sub(before[c].len());
+        let (h_was, h): (i32, i32) = (rows::own_heap(&info_was, c).unwrap(), rows::own_heap(&info, c).unwrap());
+        if (h as i64) < h_was as i64 + grew as i64 {
+            wrong.push(format!("{c}: its heap is {h}, less than {h_was} and the {grew} bytes its pack grew"));
+        }
         let dst: String = model_path(&l.project, &l.fmdb);
         let src: String = model_path(&game_look.project, &game_look.fmdb);
         assert!(out(&mut rf, &pk, &src).is_none(), "{src} is written");
         assert_eq!(l.model.len(), game_look.model.len(), "{dst}");
-        fits(&dst, l.model.len());
+        for (new, old) in [(l.fmdb.clone(), game_look.fmdb.clone()), (format!("{}.{}", l.project, l.fmdb), format!("{}.{}", game_look.project, game_look.fmdb))] {
+            if !holds(&l.model, &new) || holds(&l.model, &old) {
+                wrong.push(format!("{dst}: holds {new} {}, holds {old} {}", holds(&l.model, &new), holds(&l.model, &old)));
+            }
+        }
+        fits(&dst, l.model.len().max(was.get(&src).unwrap() as usize));
         copies.push(dst);
         let (_, lit): (u64, Vec<Light>) = glows(&l.model, &names, &[]).unwrap();
         for (m, v) in &r.glow {
@@ -408,8 +506,13 @@ fn feat_every_allowed_enemy_takes_a_test_recolour_with_glow_into_copies_of_its_o
         if test.split {
             let adst: String = anim_path(&l.project);
             let a: Vec<u8> = out(&mut rf, &pk, &adst).unwrap();
-            fits(&adst, a.len());
-            assert!(out(&mut rf, &pk, &anim_path(&game_look.project)).is_none());
+            let asrc: String = anim_path(&game_look.project);
+            let (new, old): (String, String) = (format!("{}.anim", l.project), format!("{}.anim", game_look.project));
+            if !holds(&a, &new) || holds(&a, &old) {
+                wrong.push(format!("{adst}: holds {new} {}, holds {old} {}", holds(&a, &new), holds(&a, &old)));
+            }
+            fits(&adst, a.len().max(was.get(&asrc).unwrap() as usize));
+            assert!(out(&mut rf, &pk, &asrc).is_none());
             copies.push(adst);
             anims += 1;
         }
@@ -428,7 +531,7 @@ fn feat_every_allowed_enemy_takes_a_test_recolour_with_glow_into_copies_of_its_o
             assert_eq!(got, want, "{p}: the build's blocks differ from the parts paint");
             assert_ne!(got[..], raw[..], "{p} is not painted");
             assert_eq!(bntx::parse(&got).unwrap()[0].name, new);
-            fits(&p, got.len());
+            fits(&p, got.len().max(was.get(&tex_path(old)).unwrap() as usize));
             copies.push(p);
             painted += 1;
         }
@@ -444,7 +547,7 @@ fn feat_every_allowed_enemy_takes_a_test_recolour_with_glow_into_copies_of_its_o
         }
         fits(&pk::pack_of(c), pz.len());
     }
-    assert!(gaps.is_empty(), "{} size table gaps:\n{}", gaps.len(), gaps.join("\n"));
+    assert!(gaps.is_empty() && wrong.is_empty(), "{} size table gaps:\n{}\n{} wrong rows or names:\n{}", gaps.len(), gaps.join("\n"), wrong.len(), wrong.join("\n"));
     let mut unique: Vec<String> = copies.clone();
     unique.sort();
     unique.dedup();
