@@ -7,24 +7,32 @@ import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-function load() {
+function load(fetch = () => Promise.reject(new Error("no fetch"))) {
   const window = {};
   const document = { getElementById: () => null, addEventListener: () => {} };
-  vm.runInNewContext(fs.readFileSync(path.resolve(here, "..", "flags.js"), "utf8"), { window, document, URLSearchParams, setInterval: () => 1, Date });
+  vm.runInNewContext(fs.readFileSync(path.resolve(here, "..", "flags.js"), "utf8"), { window, document, URLSearchParams, setInterval: () => 1, Date, fetch });
   const live = window.FlagsStudio.live;
-  live.W.byHex.set("0x00000001", { hex: "0x00000001", name: "IsOpen", ty: "Bool" });
-  live.W.byHex.set("0x00000002", { hex: "0x00000002", name: "Timer", ty: "Int" });
+  live.W.byHex.set("0x00000001", { hex: "0x00000001", name: "IsOpen", ty: "Bool", save: true });
+  live.W.byHex.set("0x00000002", { hex: "0x00000002", name: "Timer", ty: "Int", save: false });
   return live;
 }
 
 const reply = (seq, changes, more = {}) => ({ state: "on", why: "", pid: 5, run: 1, seq, missed: 0, changes, values: {}, ...more });
-const change = (seq, hex, old, now, t = seq * 1000) => ({ seq, hex, old, new: now, t });
+const change = (seq, hex, old, now, t = seq * 1000, more = {}) => ({ seq, hex, old, new: now, t, map: null, pos: null, event: false, ...more });
+const names = rows => Array.from(rows, f => f.name || f.hex);
 
-test("a bool flag's first change shows the value it had before", () => {
+test("feat: a flag's first change says first seen, not a guessed value", () => {
   const { takeLive, feedRows } = load();
   assert.equal(takeLive(reply(1, [change(1, "0x00000001", null, 1)])), 1);
   const [f] = feedRows().rows;
-  assert.deepEqual([f.name, f.old, f.now, f.n], ["IsOpen", "false", "true", 1]);
+  assert.deepEqual([f.name, f.old, f.now, f.n], ["IsOpen", null, "true", 1]);
+});
+
+test("feat: a change whose old value equals its new one is left out", () => {
+  const { takeLive, feedRows, W } = load();
+  assert.equal(takeLive(reply(2, [change(1, "0x578d41e1", 3, 3), change(2, "0x00000001", true, 1)])), 0);
+  assert.equal(feedRows().rows.length, 0);
+  assert.equal(W.log.length, 0);
 });
 
 test("a change sent twice is counted once, and the newest flag is first", () => {
@@ -39,16 +47,87 @@ test("a flag that changes all the time is hidden until asked for", () => {
   const { W, takeLive, feedRows } = load();
   const many = Array.from({ length: 12 }, (_, i) => change(i + 1, "0x00000002", i, i + 1, i * 100));
   takeLive(reply(13, [...many, change(13, "0x00000001", 0, 1)]));
-  assert.deepEqual(Array.from(feedRows().rows, f => f.name), ["IsOpen"]);
+  assert.deepEqual(names(feedRows().rows), ["IsOpen"]);
   assert.equal(feedRows().noisy, 1);
   W.quiet = false;
   assert.equal(feedRows().rows.length, 2);
 });
 
-test("another game starts an empty list", () => {
-  const { W, takeLive, feedRows } = load();
+test("feat: another game keeps the list and draws a new game line", () => {
+  const { W, takeLive, feedRows, liveLabel } = load();
   takeLive(reply(9, [change(9, "0x00000001", 0, 1)]));
+  takeLive(reply(9, [], { state: "restarting", why: "game restarting", pid: null }));
+  assert.equal(liveLabel(), "Live: restarting");
   takeLive(reply(1, [change(1, "0x00000002", 1, 2)], { pid: 6, run: 2 }));
-  assert.deepEqual(Array.from(feedRows().rows, f => f.name), ["Timer"]);
+  const { rows, lines } = feedRows();
+  assert.deepEqual(names(rows), ["Timer", "IsOpen"]);
+  assert.deepEqual(Array.from(lines, l => l.text), ["new game"]);
+  assert.ok(rows[1].i < lines[0].i && lines[0].i < rows[0].i);
   assert.equal(W.since, 1);
+});
+
+test("feat: since mark shows only the changes after the last mark", () => {
+  const { W, takeLive, feedRows, addMark } = load();
+  takeLive(reply(2, [change(1, "0x00000001", 0, 1), change(2, "0x00000002", 1, 2)]));
+  addMark("before rupee");
+  takeLive(reply(3, [change(3, "0x00000002", 2, 3)]));
+  W.sinceMark = true;
+  assert.deepEqual(names(feedRows().rows), ["Timer"]);
+  assert.deepEqual(Array.from(feedRows().lines, l => l.text), ["Mark: before rupee"]);
+  W.timeline = true;
+  assert.deepEqual(Array.from(feedRows().rows, e => e.now), ["3"]);
+  addMark("");
+  assert.equal(feedRows().rows.length, 0);
+  W.sinceMark = false;
+  assert.equal(feedRows().rows.length, 3);
+});
+
+test("feat: the timeline lists every change in order with map and position, and the filters apply", () => {
+  const { W, takeLive, feedRows } = load();
+  const at = { map: "HyruleField", pos: [1, 2, 3] };
+  takeLive(reply(3, [change(1, "0x00000001", 0, 1, 1000, at), change(2, "0x00000002", 1, 2), change(3, "0x00000001", 1, 0, 3000, at)]));
+  W.timeline = true;
+  assert.deepEqual(Array.from(feedRows().rows, e => [e.hex, e.now, e.map, e.pos && e.pos.join()]),
+    [["0x00000001", "false", "HyruleField", "1,2,3"], ["0x00000002", "2", "", null], ["0x00000001", "true", "HyruleField", "1,2,3"]]);
+  W.bools = true;
+  assert.equal(feedRows().rows.length, 2);
+  W.bools = false;
+  W.hidden.add("0x00000001");
+  assert.deepEqual(Array.from(feedRows().rows, e => e.hex), ["0x00000002"]);
+  W.hidden.clear();
+  const many = Array.from({ length: 2005 }, (_, i) => change(10 + i, "0x00000002", i, i + 1, 10000 + i));
+  takeLive(reply(3000, many));
+  W.quiet = false;
+  assert.equal(feedRows().rows.length, 2000);
+  assert.equal(feedRows().rows[0].now, "2005");
+});
+
+test("feat: saved only shows flags the save file keeps, in both views", () => {
+  const { W, takeLive, feedRows } = load();
+  takeLive(reply(2, [change(1, "0x00000001", 0, 1), change(2, "0x00000002", 1, 2)]));
+  W.saved = true;
+  assert.deepEqual(names(feedRows().rows), ["IsOpen"]);
+  W.timeline = true;
+  assert.deepEqual(Array.from(feedRows().rows, e => e.hex), ["0x00000001"]);
+});
+
+test("feat: a flag's origin is asked once and is its first writer, else its first reader", async () => {
+  const asked = [];
+  const answers = {
+    "0x00000001": { writers: [{ kind: "logic", label: "Grp" }], readers: [{ kind: "banc", label: "Door" }] },
+    "0x00000002": { writers: [], readers: [{ kind: "evflow", label: "Talk" }] },
+    "0x00000003": { writers: [], readers: [] }
+  };
+  const fetch = url => {
+    const hex = decodeURIComponent(url.split("q=")[1]);
+    asked.push(hex);
+    return Promise.resolve({ ok: true, json: () => Promise.resolve(answers[hex]) });
+  };
+  const { W, askOrigin } = load(fetch);
+  const waits = ["0x00000001", "0x00000002", "0x00000003"].map(askOrigin);
+  assert.equal(askOrigin("0x00000001"), undefined);
+  assert.equal(W.origin.get("0x00000001"), null);
+  await Promise.all(waits);
+  assert.deepEqual(asked, ["0x00000001", "0x00000002", "0x00000003"]);
+  assert.deepEqual([W.origin.get("0x00000001").label, W.origin.get("0x00000002").label, W.origin.get("0x00000003")], ["Grp", "Talk", false]);
 });
