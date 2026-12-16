@@ -1001,6 +1001,35 @@ mod tests {
         check_added(&g.module, s, &m.module).unwrap();
     }
 
+    fn exit_done<'a>(s: &'a J, id: &str) -> &'a J {
+        list(card_by_id(s, id), "exits").iter().find(|e| text(e, "name") == "done").unwrap()
+    }
+
+    #[test]
+    fn bug_after_the_second_at_the_same_time_is_taken_out_the_first_ends_the_swing() {
+        let Some((es, v)) = base_view() else { return };
+        let after: String = get(get(card_by_id(level(&v, "swing"), "after"), "remove"), "node").pretty();
+        let w: J = run(&es, &rec(&format!(r#"{{"op": "remove", "in": "{SWING_G}", "node": {after}}}"#)), None);
+        assert_eq!(get(&w, "refusal"), &J::Null, "{}", get(&w, "refusal").pretty());
+        let s: &J = level(&w, "swing");
+        eprintln!("{}", plain(s));
+        assert_eq!(to_text(exit_done(s, "all")), "done->endL");
+        assert!(exit_done(s, "all").pretty().contains("starts the swing again"));
+        assert_eq!(to_text(exit_done(s, "after")), "done->OPENL");
+        assert_eq!(get(card_by_id(s, "after"), "linked"), &J::Bool(false));
+    }
+
+    #[test]
+    fn bug_a_swing_whose_repeat_is_off_is_not_said_to_start_again() {
+        let Some((es, v)) = base_view() else { return };
+        let club: J = run(&es, &parse(CLUB).unwrap(), None);
+        for (j, want) in [(&v, true), (&club, false)] {
+            let s: &J = level(j, "swing");
+            assert_eq!(exit_done(s, "after").pretty().contains("starts the swing again"), want);
+            assert_eq!(s.pretty().contains("repeats until the fight takes over"), want);
+        }
+    }
+
     #[test]
     fn feat_after_each_remove_the_swing_offers_every_exit_leads_where_the_graph_says() {
         let Some((es, v)) = base_view() else { return };

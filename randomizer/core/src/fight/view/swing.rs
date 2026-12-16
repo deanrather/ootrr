@@ -8,9 +8,11 @@ use crate::fight::apply::Adds;
 use crate::fight::cards::{node_class, Cards, FieldSlot, Names, Type};
 
 const LOOP_AGAIN: &str = "The game starts the swing again until the fight takes over.";
+const LOOP_OFF: &str = "The swing is over: its repeat is off.";
 const GOES_ON: &str = "The game goes on to the next part by itself.";
 const NOT_RUN: &str = "Nothing runs this card now, so nothing can follow it.";
 const SETUP_KEPT: &str = "The swing always begins with its own set-up, which this version keeps.";
+const REPEAT: usize = 56;
 const MIDDLE: (usize, &str) = (40, "type:1");
 const PICK_MIDDLE: &str = "Always the middle swing";
 const PICK_SAME: &str = "Always the same part of the choice";
@@ -26,7 +28,7 @@ pub struct N {
 pub fn named() -> Vec<N> {
     vec![
         N { root: 19, class: "ExecuteBlackboardSetVec3fToBlackBoard", name: "the shockwave's direction", values: &[("Vector", ""), ("ExecuteOnce", "only once")] },
-        N { root: 56, class: "Sequential", name: "", values: &[("IsLoop", "the repeat of the swing")] },
+        N { root: REPEAT, class: "Sequential", name: "", values: &[("IsLoop", "the repeat of the swing")] },
     ]
 }
 
@@ -39,12 +41,15 @@ pub fn led(a: &Ainb, t: &[K]) -> Vec<(usize, String, usize, String)> {
     }
 }
 
-fn row_end(t: &[K], row: usize) -> Option<Ex> {
+fn row_end(a: &Ainb, t: &[K], row: usize) -> Option<Ex> {
     let l: &K = t.iter().rev().find(|k| k.row.is_some_and(|r| r.0 == row))?;
     let done = |to: To, edge: Option<Edge>, locked: Option<String>| Ex { name: "done".to_string(), label: "done".to_string(), to, edge, locked };
     Some(match (l.row.and_then(|r| r.1), l.done_locked) {
         (Some(_), None) => done(To::End, Some(Edge::Exit(row, "+".to_string())), None),
-        (_, lock) => done(then(l), None, Some(lock.unwrap_or(GOES_ON).to_string())),
+        _ => {
+            let (to, lock) = then(a, t, l);
+            done(to, None, Some(lock))
+        }
     })
 }
 
@@ -74,12 +79,20 @@ pub struct F {
     pub says: &'static str,
 }
 
-fn then(x: &K) -> To {
-    if x.next.is_empty() {
-        To::End
-    } else {
-        To::Card(x.next.to_string())
+fn then(a: &Ainb, t: &[K], x: &K) -> (To, String) {
+    let mut x: &K = x;
+    while let Some(y) = t.iter().find(|y| y.id == x.next) {
+        if !parents(a, y.main).is_empty() {
+            return (To::Card(y.id.to_string()), x.done_locked.unwrap_or(GOES_ON).to_string());
+        }
+        x = y;
     }
+    let lock: &str = x.done_locked.unwrap_or(GOES_ON);
+    (To::End, if lock == LOOP_AGAIN && !repeats(a) { LOOP_OFF } else { lock }.to_string())
+}
+
+fn repeats(a: &Ainb) -> bool {
+    a.prop_bool(REPEAT, "IsLoop") != Some(false)
 }
 
 fn fill(a: &Ainb, el: usize, says: &str, names: &Names) -> String {
@@ -143,7 +156,7 @@ pub fn folds() -> Vec<F> {
         F { root: 57, class: "BoolSelector", name: "Guard: Link is down", says: "When Link is in a state numbered 37, he plays his AttackSuccess animation, then waits." },
         F { root: 88, class: "BoolSelector", name: "Guard: the game forbids attacking", says: "He waits instead of swinging." },
         F { root: 78, class: "BoolSelector", name: "Hit box of the club", says: "Switched on and off by the animation." },
-        F { root: 56, class: "Sequential", name: "Swing again and again", says: "The swing repeats until the fight takes over." },
+        F { root: REPEAT, class: "Sequential", name: "Swing again and again", says: "The swing repeats until the fight takes over." },
         F { root: 22, class: "type:500", name: "Set-up of the swing", says: "Writes the values the swing reads when it starts and when it ends." },
     ]
 }
@@ -294,12 +307,13 @@ pub fn level(a: &Ainb, t: &[K], f: &[F], names: &Names, cards: &Cards, adds: &Ad
                     let text: String = format!("#{}", super::model::unnamed_index(a, row, j) + 1);
                     match child_at(a, row, &text) {
                         Some(n) => c.exits.push(Ex { name: "done".to_string(), label: "done".to_string(), to: to_of(n), edge: Some(Edge::Exit(row, text)), locked: x.done_locked.map(str::to_string) }),
-                        None => c.exits.extend(row_end(t, row)),
+                        None => c.exits.extend(row_end(a, t, row)),
                     }
                 }
             }
-        } else if let Some(l) = x.done_locked {
-            c.exits.push(Ex { name: "done".to_string(), label: "done".to_string(), to: then(x), edge: None, locked: Some(l.to_string()) });
+        } else if x.done_locked.is_some() {
+            let (to, lock) = if parents(a, x.main).is_empty() { (To::Open, NOT_RUN.to_string()) } else { then(a, t, x) };
+            c.exits.push(Ex { name: "done".to_string(), label: "done".to_string(), to, edge: None, locked: Some(lock) });
         }
         c.fields = match x.id {
             "wave" => plain(a, 27, "shake", "Camera shake strength", FieldSlot::Property, "Power", Type::F32, "").into_iter().collect(),
@@ -325,7 +339,7 @@ pub fn level(a: &Ainb, t: &[K], f: &[F], names: &Names, cards: &Cards, adds: &Ad
                 let text: String = format!("#{}", super::model::unnamed_index(a, *q, *j) + 1);
                 match child_at(a, *q, &text) {
                     Some(n) => c.exits.push(Ex { name: "done".to_string(), label: "done".to_string(), to: to_of(n), edge: Some(Edge::Exit(*q, text)), locked: None }),
-                    None => c.exits.push(row_end(t, *q).unwrap_or_else(|| Ex { name: "done".to_string(), label: "done".to_string(), to: To::Open, edge: None, locked: Some(GOES_ON.to_string()) })),
+                    None => c.exits.push(row_end(a, t, *q).unwrap_or_else(|| Ex { name: "done".to_string(), label: "done".to_string(), to: To::Open, edge: None, locked: Some(GOES_ON.to_string()) })),
                 }
             }
             _ => c.exits.push(Ex { name: "done".to_string(), label: "done".to_string(), to: To::Open, edge: None, locked: Some(NOT_RUN.to_string()) }),
@@ -337,7 +351,7 @@ pub fn level(a: &Ainb, t: &[K], f: &[F], names: &Names, cards: &Cards, adds: &Ad
         let mut stop: Set<usize> = stops.clone();
         stop.remove(&z.root);
         let ns: Vec<usize> = closure(a, z.root, &stop).into_iter().filter(|n| !own.contains_key(n)).collect();
-        named.push(Fold { name: z.name.to_string(), says: z.says.to_string(), class: z.class.to_string(), no_name: false, nodes: ns });
+        named.push(Fold { name: z.name.to_string(), says: if z.root == REPEAT && !repeats(a) { LOOP_OFF } else { z.says }.to_string(), class: z.class.to_string(), no_name: false, nodes: ns });
     }
     let start: Ex = Ex { name: String::new(), label: "The swing begins".to_string(), to: To::Card("pick".to_string()), edge: None, locked: Some(SETUP_KEPT.to_string()) };
     Ok(super::finish("swing", title, graph, a, names, start, out, named, base_len))
