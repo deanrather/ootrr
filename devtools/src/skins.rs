@@ -1,5 +1,11 @@
+use std::collections::BTreeMap as BM;
+use std::collections::BTreeSet as BS;
+
 use ootrr_core::ap::pack::base64;
+use ootrr_core::bfres::{self, Mat};
+use ootrr_core::colors::NAMES;
 use ootrr_core::error::Res;
+use ootrr_core::key_colors::look::SHINE;
 use ootrr_core::json::Json;
 use ootrr_core::tex::bntx::{self, Tex};
 use ootrr_core::tex::image::Img;
@@ -9,11 +15,14 @@ use ootrr_core::tex::repaint::Count;
 use ootrr_core::tex::shift as sh;
 use ootrr_core::tex::surface;
 
-use crate::check_actor::{model_file, read_dec};
+use crate::check_actor::{anim_files, model_file, read_dec};
 use crate::library::Library;
 
 pub const MAX_NAME: usize = 96;
-const SUFFIX: &str = "_Alb";
+const ENDS: [&str; 2] = ["_Alb", "_Emc"];
+const GLOW: &str = "_Emc";
+const SWITCH: &str = "ns_enable_emission";
+const COMMON: &str = "CmnTex_";
 const SMALL: usize = 384;
 const GREY_BELOW: f32 = 12.0;
 const WINDOW: usize = 2;
@@ -24,14 +33,22 @@ pub fn valid(s: &str) -> bool {
     !s.is_empty() && s.len() <= MAX_NAME && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
-pub(crate) const SKIN_RULE: &str = "letters, digits and underscores ending in _Alb, or in _Alb. and a number of 1 or 2 digits";
+pub(crate) const SKIN_RULE: &str = "letters, digits and underscores ending in _Alb or _Emc, which may be followed by a dot and a number of 1 or 2 digits";
+
+fn stem(s: &str) -> &str {
+    s.split('.').next().unwrap_or(s)
+}
 
 pub(crate) fn is_skin(s: &str) -> bool {
     let (stem, n): (&str, Option<&str>) = match s.split_once('.') {
         Some((a, b)) => (a, Some(b)),
         None => (s, None),
     };
-    s.len() <= MAX_NAME && valid(stem) && stem.ends_with(SUFFIX) && n.is_none_or(|n| (1..=2).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit()))
+    s.len() <= MAX_NAME && valid(stem) && ENDS.iter().any(|e| stem.ends_with(e)) && n.is_none_or(|n| (1..=2).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
+fn is_glow(s: &str) -> bool {
+    is_skin(s) && stem(s).ends_with(GLOW)
 }
 
 struct Last {
@@ -45,6 +62,7 @@ struct Last {
 #[derive(Default)]
 pub struct Cache {
     enemies: Option<Json>,
+    lists: BM<String, Json>,
     last: Vec<Last>,
 }
 
@@ -84,7 +102,7 @@ fn names(model: &[u8]) -> Vec<String> {
 
 fn candidates(run: &str) -> Vec<&str> {
     let mut out: Vec<&str> = vec![run, &run[1..]];
-    out.retain(|c| is_skin(c) && c.split('.').next().is_some_and(|s| s.len() > SUFFIX.len()));
+    out.retain(|c| is_skin(c) && stem(c).len() > ENDS[0].len());
     out
 }
 
@@ -145,7 +163,18 @@ fn skins_of(lib: &mut Library, model: &[u8]) -> Res<Vec<(String, Tex)>> {
     Ok(out)
 }
 
-pub fn list(lib: &mut Library, kind: &str) -> Res<Result<Json, String>> {
+pub fn list(lib: &mut Library, cache: &mut Cache, kind: &str) -> Res<Result<Json, String>> {
+    if let Some(j) = cache.lists.get(kind) {
+        return Ok(Ok(j.clone()));
+    }
+    let got: Result<Json, String> = listed(lib, kind)?;
+    if let Ok(j) = &got {
+        cache.lists.insert(kind.to_string(), j.clone());
+    }
+    Ok(got)
+}
+
+fn listed(lib: &mut Library, kind: &str) -> Res<Result<Json, String>> {
     let path: String = match model_file(lib, kind, None)? {
         Ok(p) => p,
         Err(why) => return Ok(Err(format!("{kind} has no model to read: {why}"))),
@@ -153,11 +182,69 @@ pub fn list(lib: &mut Library, kind: &str) -> Res<Result<Json, String>> {
     let Some(model) = read_dec(lib, &path, None)? else {
         return Ok(Err(format!("the game has no model file {path}")));
     };
+    let mut all: Vec<(String, Tex)> = skins_of(lib, &model)?;
+    all.retain(|(n, t)| !(is_glow(n) && (surface::grey(t.fmt) || n.starts_with(COMMON))));
+    all.sort_by_key(|(n, _)| is_glow(n));
     let mut rows: Vec<Json> = Vec::new();
-    for (n, t) in skins_of(lib, &model)? {
-        rows.push(Json::obj().with("name", n.as_str().into()).with("w", Json::Int(t.w as i64)).with("h", Json::Int(t.h as i64)));
+    for (n, t) in all {
+        let row: Json = Json::obj().with("name", n.as_str().into()).with("w", Json::Int(t.w as i64)).with("h", Json::Int(t.h as i64));
+        rows.push(if is_glow(&n) { row.with("glow", true.into()) } else { row });
     }
-    Ok(Ok(Json::obj().with("kind", kind.into()).with("model", path.as_str().into()).with("skins", Json::Arr(rows))))
+    let mats: Vec<Json> = match materials(lib, kind, &model)? {
+        Ok(m) => m,
+        Err(why) => return Ok(Err(why)),
+    };
+    Ok(Ok(Json::obj().with("kind", kind.into()).with("model", path.as_str().into()).with("skins", Json::Arr(rows)).with("materials", Json::Arr(mats))))
+}
+
+fn has(b: &[u8], key: u64) -> bool {
+    b.windows(8).any(|w| w == key.to_le_bytes())
+}
+
+fn locked(lib: &mut Library, kind: &str, key: u64) -> Res<Option<BS<String>>> {
+    let mut out: BS<String> = BS::new();
+    for f in anim_files(lib, kind)? {
+        let Some(b) = read_dec(lib, &f, None)? else {
+            continue;
+        };
+        if !has(&b, key) {
+            continue;
+        }
+        match bfres::animated(&b, key)? {
+            Some(s) => out.extend(s),
+            None => return Ok(None),
+        }
+    }
+    Ok(Some(out))
+}
+
+fn materials(lib: &mut Library, kind: &str, model: &[u8]) -> Res<Result<Vec<Json>, String>> {
+    let Some(names) = read_dec(lib, NAMES, None)? else {
+        return Ok(Err(format!("the game has no shader name file {NAMES}")));
+    };
+    let ks: BM<String, u64> = bfres::keys(&names)?;
+    let (Some(key), Some(on)) = (ks.get(SHINE).copied(), ks.get(SWITCH).copied()) else {
+        return Ok(Err(format!("{NAMES} names no {SHINE} or no {SWITCH}")));
+    };
+    let ms: Vec<Mat> = bfres::mats(model)?;
+    let mut seen: BS<&str> = BS::new();
+    let mut lit: Vec<(&str, f32)> = Vec::new();
+    for m in &ms {
+        if bfres::options(model, m)?.get(&on).and_then(Option::as_deref) != Some("1") {
+            continue;
+        }
+        if let Some(p) = bfres::scalar(std::slice::from_ref(m), &m.name, key).filter(|_| seen.insert(m.name.as_str())) {
+            lit.push((m.name.as_str(), bfres::read1(model, p.at)?));
+        }
+    }
+    let fixed: Option<BS<String>> = if lit.is_empty() { Some(BS::new()) } else { locked(lib, kind, key)? };
+    let mut out: Vec<Json> = Vec::new();
+    for (n, v) in lit {
+        let strength: f64 = format!("{v}").parse::<f64>().unwrap_or(v as f64);
+        let lock: bool = fixed.as_ref().is_none_or(|f| f.contains(n));
+        out.push(Json::obj().with("name", n.into()).with("strength", Json::Num(strength)).with("locked", lock.into()));
+    }
+    Ok(Ok(out))
 }
 
 fn decoded(raw: &[u8], t: &Tex, name: &str) -> Result<Img, String> {
@@ -577,7 +664,7 @@ mod tests {
         let runs: Vec<String> = names(&m);
         assert_eq!(runs, [format!("0{name}")]);
         assert_eq!(candidates(&runs[0]), [runs[0].as_str(), name.as_str()]);
-        let big: String = format!("{}_Alb", "n".repeat(MAX_NAME - SUFFIX.len()));
+        let big: String = format!("{}_Alb", "n".repeat(MAX_NAME - ENDS[0].len()));
         let with: String = format!("A{big}");
         assert_eq!(names(with.as_bytes()), [with.clone()]);
         assert_eq!(candidates(&with), [big.as_str()]);
@@ -593,6 +680,175 @@ mod tests {
         for bad in ["", "X_Nrm", "X_Nrm.0", "X_Alb.", "X_Alb.123", "X_Alb.0.1", "X_Alb.a", "X_Alb.png", "X.0_Alb", "../X_Alb", "X_Alb/.0", "X_Alb.-1", "X_Alb. 1", ".0", long.as_str()] {
             assert!(!is_skin(bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn feat_a_glow_picture_ends_in_emc_and_is_taken_like_a_skin() {
+        for ok in ["Mt_Stone_Enemy_Anubis_Emc", "Npc_Navi_Wings_Emc.01", "X_Emc.1"] {
+            assert!(is_skin(ok) && is_glow(ok), "{ok}");
+        }
+        for skin in ["Mt_Body_Enemy_LikeLike_Alb", "X_Alb.2"] {
+            assert!(is_skin(skin) && !is_glow(skin), "{skin}");
+        }
+        for bad in ["X_Emm", "X_Emc.123", "X_Emc.", "../X_Emc", "X_Emc_Alb.x"] {
+            assert!(!is_glow(bad), "{bad}");
+        }
+        let m: &[u8] = b"\0\x0dMt_Eye_X_Emc\0\x05A_Alb\0\x08B_Emc.01\0\x05C_Emm\0";
+        assert_eq!(names(m), ["Mt_Eye_X_Emc", "A_Alb", "B_Emc.01"]);
+        assert_eq!(candidates("B_Emc.01"), ["B_Emc.01"]);
+        let j: Json = jp(r##"{"skin": "Mt_Eye_X_Emc", "parts": [{"to": "#102030", "pick": "hue"}]}"##).unwrap();
+        assert_eq!(parse_ready(&j).map(|r| r.0), Ok("Mt_Eye_X_Emc".to_string()));
+    }
+
+    fn rows<'a>(j: &'a Json, k: &str) -> &'a [Json] {
+        j.get(k).and_then(Json::as_arr).unwrap()
+    }
+
+    fn named<'a>(rs: &'a [Json], k: &str) -> Vec<&'a str> {
+        rs.iter().filter(|r| r.get(k).and_then(Json::as_bool) == Some(true)).filter_map(|r| r.get("name").and_then(Json::as_str)).collect()
+    }
+
+    #[test]
+    fn feat_five_enemies_list_glow_pictures_after_their_skins_and_their_materials_glow_strength() {
+        let Some(mut lib) = lib() else {
+            return;
+        };
+        let mut c: Cache = Cache::default();
+        for kind in ["Enemy_Anubis", "Enemy_Floormaster_Little", "Enemy_Tektite_Red", "Enemy_IronKnuckle_Silver", "Enemy_LikeLike"] {
+            let j: Json = listed(&mut lib, kind).unwrap().unwrap();
+            eprintln!("{kind}: {j}");
+            let skins: &[Json] = rows(&j, "skins");
+            let glow: Vec<bool> = skins.iter().map(|s| s.get("glow").and_then(Json::as_bool) == Some(true)).collect();
+            assert!(glow.windows(2).all(|w| w[0] <= w[1]), "{kind}");
+            for s in skins {
+                let n: &str = s.get("name").and_then(Json::as_str).unwrap();
+                assert_eq!(s.get("glow").is_some(), is_glow(n), "{n}");
+                if is_glow(n) {
+                    assert!(png::looks_ok(&png_of(&mut lib, n).unwrap().unwrap()), "{n}");
+                    assert!(paint(&mut lib, &mut c, n, &[part_of("#2040e0", "hue", 0.0, 360.0)], false).unwrap().is_ok(), "{n}");
+                }
+            }
+            assert!(rows(&j, "materials").iter().all(|m| m.get("strength").and_then(Json::as_f64).is_some_and(|s| (0.0..=40.0).contains(&s))), "{kind}");
+        }
+        let want: [(&str, &[&str], &[&str]); 5] = [
+            ("Enemy_Floormaster_Little", &[], &["Mt_Body", "Mt_Hole", "Mt_Rubber"]),
+            ("Enemy_Anubis", &["Mt_Stone_Enemy_Anubis_2_Emc", "Mt_Stone_Enemy_Anubis_Emc"], &["Mt_Emi", "Mt_Eye", "Mt_Mouth", "Mt_Stone"]),
+            ("Enemy_Tektite_Red", &["Mt_Eye_Enemy_Tektite_Red_Emc.0", "Mt_Eye_Enemy_Tektite_Red_Emc.1", "Mt_Eye_Enemy_Tektite_Red_Emc.2", "Mt_Eye_Enemy_Tektite_Red_Emc.3"], &["Mt_Eye"]),
+            ("Enemy_IronKnuckle_Silver", &["Mt_Weapon_Axe_Enemy_IronKnuckle_Silver_Emc"], &[]),
+            ("Enemy_LikeLike", &[], &[]),
+        ];
+        for (kind, pics, locks) in want {
+            eprintln!("{kind} animation files: {:?}", anim_files(&mut lib, kind).unwrap());
+            let j: Json = listed(&mut lib, kind).unwrap().unwrap();
+            assert_eq!(named(rows(&j, "skins"), "glow"), pics, "{kind}");
+            assert_eq!(named(rows(&j, "materials"), "locked"), locks, "{kind}");
+        }
+    }
+
+    #[test]
+    fn feat_only_materials_whose_glow_is_switched_on_are_listed() {
+        let Some(mut lib) = lib() else {
+            return;
+        };
+        let want: [(&str, &[&str]); 7] = [
+            ("Enemy_LikeLike", &[]),
+            ("Enemy_Stalchild", &["Mt_Eye"]),
+            ("Enemy_IronKnuckle_Silver", &["Mt_Weapon_Axe"]),
+            ("Enemy_Anubis", &["Mt_Body", "Mt_Emi", "Mt_Eye", "Mt_Mouth", "Mt_Stone", "Mt_Weight"]),
+            ("Enemy_DungeonBoss_Ganon_Crystal", &["Mt_Crystal"]),
+            ("Enemy_Floormaster_Little", &["Mt_Body", "Mt_Hole", "Mt_Rubber"]),
+            ("Enemy_Tektite_Red", &["Mt_Crystal", "Mt_Eye", "Mt_Lens"]),
+        ];
+        for (kind, mats) in want {
+            let j: Json = listed(&mut lib, kind).unwrap().unwrap();
+            eprintln!("{kind}: {}", Json::Arr(rows(&j, "materials").to_vec()));
+            let got: Vec<&str> = rows(&j, "materials").iter().filter_map(|m| m.get("name").and_then(Json::as_str)).collect();
+            assert_eq!(got, mats, "{kind}");
+        }
+    }
+
+    #[test]
+    fn feat_dark_link_answers_quickly_again_and_ganons_crystal_reads_its_own_animation() {
+        let Some(mut lib) = lib() else {
+            return;
+        };
+        let mut c: Cache = Cache::default();
+        let t: Tm = Tm::now();
+        let first: Json = list(&mut lib, &mut c, "Enemy_MiddleBoss_DarkLink").unwrap().unwrap();
+        let cold: u128 = t.elapsed().as_millis();
+        let t: Tm = Tm::now();
+        let again: Json = list(&mut lib, &mut c, "Enemy_MiddleBoss_DarkLink").unwrap().unwrap();
+        let warm: u128 = t.elapsed().as_millis();
+        eprintln!("dark link listed in {cold} ms, again in {warm} ms: {}", first.get("materials").unwrap());
+        assert_eq!(first, again);
+        assert!(warm < 50, "{warm}");
+        let files: Vec<String> = anim_files(&mut lib, "Enemy_DungeonBoss_Ganon_Crystal").unwrap();
+        assert!(files.contains(&"Model/Enemy_DungeonBoss_Ganon_Crystal.anim.bfres.zs".to_string()), "{files:?}");
+        let j: Json = listed(&mut lib, "Enemy_DungeonBoss_Ganon_Crystal").unwrap().unwrap();
+        assert_eq!(named(rows(&j, "materials"), "locked"), ["Mt_Crystal"]);
+    }
+
+    #[test]
+    fn feat_every_enemy_animation_that_sets_a_glow_strength_is_read_for_some_enemy() {
+        let Some(mut lib) = lib() else {
+            return;
+        };
+        let names: Vec<u8> = read_dec(&mut lib, NAMES, None).unwrap().unwrap();
+        let key: u64 = bfres::keys(&names).unwrap()[SHINE];
+        let mut reached: BS<String> = BS::new();
+        for f in lib.fs.list("Pack/Actor").unwrap() {
+            if let Some(kind) = enemy_kind(&f).map(str::to_string) {
+                reached.extend(anim_files(&mut lib, &kind).unwrap());
+            }
+        }
+        let mut left: Vec<String> = Vec::new();
+        for f in lib.fs.list("Model").unwrap() {
+            let n: &str = f.rsplit('/').next().unwrap_or_default();
+            if !n.starts_with("Enemy_") || !n.ends_with(".anim.bfres.zs") {
+                continue;
+            }
+            let p: String = format!("Model/{n}");
+            if !reached.contains(&p) && has(&read_dec(&mut lib, &p, None).unwrap().unwrap(), key) {
+                left.push(n.to_string());
+            }
+        }
+        eprintln!("{} animation files reached; holding the glow strength but reached by no enemy: {left:?}", reached.len());
+        assert_eq!(left, ["Enemy_PoeCantera_Animation.anim.bfres.zs"]);
+    }
+
+    #[test]
+    fn feat_every_enemy_lists_its_glow_and_a_lock_only_where_an_animation_sets_it() {
+        let Some(mut lib) = lib() else {
+            return;
+        };
+        let (mut kinds, mut pics, mut mats, mut locks): (usize, usize, usize, usize) = (0, 0, 0, 0);
+        let mut grey: Vec<String> = Vec::new();
+        let mut early: Vec<String> = Vec::new();
+        for f in lib.fs.list("Pack/Actor").unwrap() {
+            let Some(kind) = enemy_kind(&f).map(str::to_string) else {
+                continue;
+            };
+            let Ok(path) = model_file(&mut lib, &kind, None).unwrap() else {
+                continue;
+            };
+            let model: Vec<u8> = read_dec(&mut lib, &path, None).unwrap().unwrap();
+            let found: Vec<(String, Tex)> = skins_of(&mut lib, &model).unwrap();
+            for (n, t) in &found {
+                if is_glow(n) && surface::grey(t.fmt) {
+                    grey.push(format!("{kind}: {n}"));
+                }
+            }
+            if found.windows(2).any(|w| is_glow(&w[0].0) && !is_glow(&w[1].0)) {
+                early.push(kind.clone());
+            }
+            let j: Json = listed(&mut lib, &kind).unwrap().unwrap();
+            kinds += 1;
+            pics += named(rows(&j, "skins"), "glow").len();
+            mats += rows(&j, "materials").len();
+            locks += named(rows(&j, "materials"), "locked").len();
+        }
+        eprintln!("{kinds} enemies: {pics} glow pictures, {mats} materials with a glow strength, {locks} locked; grey glow pictures left out: {grey:?}; a glow picture before a skin in the model: {early:?}");
+        assert!(pics >= 20 && mats >= 20 && locks > 0 && locks < mats, "{pics} {mats} {locks}");
     }
 
     #[test]
@@ -632,7 +888,7 @@ mod tests {
         ];
         for (kind, start, n) in cases {
             let t: Tm = Tm::now();
-            let j: Json = list(&mut lib, kind).unwrap().unwrap();
+            let j: Json = listed(&mut lib, kind).unwrap().unwrap();
             let all: Vec<&str> = j.get("skins").and_then(Json::as_arr).unwrap().iter().filter_map(|s| s.get("name").and_then(Json::as_str)).collect();
             eprintln!("{kind} listed in {} ms: {all:?}", t.elapsed().as_millis());
             let got: Vec<String> = all.iter().filter(|s| s.starts_with(start)).map(|s| s.to_string()).collect();
@@ -678,7 +934,7 @@ mod tests {
         let Some(mut lib) = lib() else {
             return;
         };
-        let j: Json = list(&mut lib, "Enemy_LikeLike").unwrap().unwrap();
+        let j: Json = listed(&mut lib, "Enemy_LikeLike").unwrap().unwrap();
         let skins: &[Json] = j.get("skins").and_then(Json::as_arr).unwrap();
         assert_eq!(skins.len(), 1);
         assert_eq!(skins[0].get("name").and_then(Json::as_str), Some("Mt_Body_Enemy_LikeLike_Alb"));
@@ -695,7 +951,7 @@ mod tests {
         let Some(mut lib) = lib() else {
             return;
         };
-        assert!(list(&mut lib, "Enemy_NoSuchThing").unwrap().is_err());
+        assert!(list(&mut lib, &mut Cache::default(), "Enemy_NoSuchThing").unwrap().is_err());
         assert!(png_of(&mut lib, "No_Such_Alb").unwrap().is_err());
         assert!(png_of(&mut lib, "Mt_Body_Enemy_LikeLike_Nrm").unwrap().is_err());
     }

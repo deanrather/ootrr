@@ -555,6 +555,17 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .sk-copybox[hidden] { display: none; }
 .sk-swatch { display: inline-block; width: 26px; height: 26px; border: 1px solid var(--line); border-radius: 4px; }
 .sk-lab { min-width: 150px; font-size: 12px; color: var(--soft); }
+.sk-glow { display: flex; flex-direction: column; gap: 4px; }
+.sk-glow[hidden] { display: none; }
+.sk-glow-rows { display: flex; flex-direction: column; gap: 2px; max-height: 320px; overflow-y: auto; }
+.sk-glow-row { gap: 6px; }
+.sk-glow-row .rc-ctrl { flex: 1 1 240px; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.sk-glow-row .sk-lab { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
+.sk-glow-row input[type=range] { flex: 1 1 100px; min-width: 0; }
+.sk-glow-row button { padding: 1px 8px; }
+.sk-glow-row.sk-locked { opacity: 0.5; }
+.sk-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #ffd54a; }
+.sk-dot[hidden] { visibility: hidden; }
 .rc-sub { font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: var(--soft); }
 .rc-pills { display: flex; flex-wrap: wrap; gap: 6px; }
 .rc-pill { padding: 4px 10px; border-radius: 14px; font-size: 12px; }
@@ -1525,6 +1536,12 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
         <div id="sk-cap" class="rc-msg"></div>
         <div id="sk-hint" class="rc-msg" hidden>Click a part of the Before picture to pick its colour, then choose the colour it should become.</div>
         <div id="sk-parts" class="sk-parts"></div>
+        <div id="sk-glow" class="sk-glow" hidden>
+          <div class="rc-row"><strong>Glow</strong><span class="rc-msg">The colour of a glow comes from its glow picture or the skin.</span></div>
+          <span id="sk-glow-none" class="rc-msg" hidden>This enemy has nothing that glows.</span>
+          <div id="sk-glow-rows" class="sk-glow-rows"></div>
+          <span id="sk-glow-msg" class="rc-msg"></span>
+        </div>
         <div class="rc-row">
           <label class="rc-kind"><input id="sk-live" type="checkbox"> Show in game</label>
           <button id="sk-putback">Put back</button>

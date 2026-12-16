@@ -1329,7 +1329,7 @@ impl Api {
                 if !crate::skins::valid(kind) {
                     return Err(Fail::bad("kind holds only letters, digits and underscores"));
                 }
-                let got: Result<Json, String> = self.with(|s| crate::skins::list(&mut s.lib, kind))?;
+                let got: Result<Json, String> = self.with(|s| crate::skins::list(&mut s.lib, &mut s.skins, kind))?;
                 Answer::json(&got.map_err(|why| Fail::new(404, &why))?)
             }
             "/api/skin/recipes" => {
