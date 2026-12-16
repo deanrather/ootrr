@@ -122,7 +122,7 @@ function showGame(info) {
     key: "data_dir", label: "Data path (ootrr_data_dir)", init: initData, optional: true,
     pickFolder: true,
     folderTitle: "Choose ootrr worktree or data/ folder",
-    desc: "OOTRR worktree or data/ folder used by Data tables, Enemy/Gate/GS editors, Difficulty, Score Weights, and Logic Editor. Leave blank for the relative repo default; also settable via --data.",
+    desc: "OOTRR worktree or data/ folder used by Data tables, Enemy/Gate/GS editors, Difficulty, Score Manager, and Logic Editor. Leave blank for the relative repo default; also settable via --data.",
     expect: "An ootrr worktree folder (with data/) or a data/ subfolder containing enemy_placements.json, locations.json, etc."
   });
 
