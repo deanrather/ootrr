@@ -851,12 +851,12 @@ fn room_of(g: &Node) -> Json {
     }
 }
 
-pub(crate) fn of_map<'a>(defs: &'a [Def], name: &'a str) -> impl Iterator<Item = &'a Def> {
-    defs.iter().filter(move |d| !d.variant && (d.base == name || d.area == name))
+pub(crate) fn maps_with(defs: &[Def], scene: &str) -> Vec<String> {
+    defs.iter().filter(|d| d.body == scene).map(|d| d.base.clone()).collect()
 }
 
 pub fn map_graphs(lib: &mut Library, map_name: &str, mod_idx: Option<usize>) -> Res<Json> {
-    let matching: Vec<Def> = of_map(&lib.defs, map_name).cloned().collect();
+    let matching: Vec<Def> = lib.defs.iter().filter(|d| !d.variant && (d.base == map_name || d.area == map_name)).cloned().collect();
     if matching.is_empty() {
         return Err(Error::Msg(format!("no map named {map_name}")));
     }
@@ -1362,13 +1362,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn feat_a_map_is_found_by_its_scene_or_its_area_name() {
-        let d = |base: &str, area: &str, variant: bool| Def { base: base.into(), area: area.into(), body: String::new(), tiles: Default::default(), variant };
-        let defs: Vec<Def> = vec![d("GoronCity", "GoronCity_Child", false), d("GoronCity", "GoronCity_Child_V2", true), d("Kakariko", "Kakariko_Child", false)];
-        let areas = |n: &str| of_map(&defs, n).map(|d| d.area.clone()).collect::<Vec<String>>();
-        assert_eq!(areas("GoronCity"), vec!["GoronCity_Child".to_string()]);
-        assert_eq!(areas("GoronCity_Child"), vec!["GoronCity_Child".to_string()]);
-        assert_eq!(areas("Goron"), Vec::<String>::new());
+    fn bug_a_group_is_on_the_maps_made_of_its_own_scene_only() {
+        let d = |base: &str, body: &str| Def { base: base.into(), area: "GoronCity".into(), body: body.into(), tiles: Default::default(), variant: base != body };
+        let defs: Vec<Def> = vec![d("GoronCity_Adult", "GoronCity_Adult"), d("GoronCity_Child", "GoronCity_Child"), d("GoronCity_Child_V2", "GoronCity_Child")];
+        assert_eq!(maps_with(&defs, "GoronCity_Child"), vec!["GoronCity_Child".to_string(), "GoronCity_Child_V2".to_string()]);
+        assert_eq!(maps_with(&defs, "GoronCity"), Vec::<String>::new());
     }
 
     #[test]

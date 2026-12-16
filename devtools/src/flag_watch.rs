@@ -73,7 +73,7 @@ struct Change {
 struct Asked {
     id: String,
     group: Group,
-    areas: Vec<String>,
+    maps: Vec<String>,
     at: Inst,
     live: Live,
 }
@@ -210,7 +210,7 @@ impl Book {
             Some(a) => a.live.json(&a.group, since),
             None => Live::default().json(&Group::default(), since),
         };
-        let on: bool = self.graph.as_ref().is_some_and(|a| self.map.as_ref().is_some_and(|m| a.areas.contains(m)));
+        let on: bool = self.graph.as_ref().is_some_and(|a| self.map.as_ref().is_some_and(|m| a.maps.contains(m)));
         j.put("state", state.into());
         j.put("why", why.into());
         j.put("pid", self.pid.map(|p| Json::Int(i64::from(p))).unwrap_or(Json::Null));
@@ -300,9 +300,9 @@ impl Watcher {
         lock(&self.book).graph.as_ref().is_some_and(|a| a.id == id)
     }
 
-    pub fn set_graph(&self, id: &str, group: Group, areas: Vec<String>) {
+    pub fn set_graph(&self, id: &str, group: Group, maps: Vec<String>) {
         let mut b: MutexGuard<Book> = lock(&self.book);
-        b.graph = Some(Asked { id: id.to_string(), group, areas, at: Inst::now(), live: Live::default() });
+        b.graph = Some(Asked { id: id.to_string(), group, maps, at: Inst::now(), live: Live::default() });
         b.graph_run += 1;
     }
 
@@ -761,7 +761,7 @@ mod tests {
     }
 
     #[test]
-    fn feat_on_map_is_true_only_in_an_area_of_the_asked_map() {
+    fn feat_on_map_is_true_only_on_a_map_of_the_asked_group() {
         let w: Watcher = Watcher::default();
         w.set_graph("GoronCity|None|g", goron(), vec!["GoronCity_Child".to_string()]);
         lock(&w.book).map = Some("GoronCity_Child".to_string());

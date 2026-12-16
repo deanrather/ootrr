@@ -37,7 +37,7 @@ While the tab is open, **Changed while you play** lists each flag the running ga
 - **Nodes:** an actor node is `{"pins": {<pin>: <value>}, "t"}`, a flag node `{"flag", "value", "t"}`; `t` is the time of the last read in ms. A pin's name is found from its key (`MurmurHash3(name) xor plug_type`, 0 to 2 inputs, 7 to 9 outputs). A bool input with no wire is left out, because the game always reads 1 there. One actor that is 2 or more nodes gives its values to each of them. A node the game does not have is left out: `Area` nodes never appear, and a node leaves when its actor is missing from a new list or still answers `not_found` after one. When it comes back it starts afresh.
 - **Changes:** `{seq, t, node, pin, old, new}`. A flag node's change has `pin` `value`. The first value of a pin and a new actor key for the same placement log no change.
 - **`run`:** changes whenever the asked group, its map, its `mod`, the game or its run changes. Values and changes from before are then gone and `seq` starts again from 0: the page asks again with `since=0` when `run` differs from the last answer.
-- **`on_map`:** true when the game's map is one of the areas `/api/graph/map` reads for the asked `map`: `GoronCity` and `GoronCity_Child` are both true in `GoronCity_Child`.
+- **`on_map`:** true when the game's map is the group's own scene or a variant of it. A `GoronCity_Child` group is on the map in `GoronCity_Child`, whether `map` was asked as `GoronCity` or `GoronCity_Child`, and not in `GoronCity_Adult`.
 
 ## Backlog
 

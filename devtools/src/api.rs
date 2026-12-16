@@ -824,13 +824,14 @@ impl Api {
         };
         let id: String = format!("{map}|{mi:?}|{key}");
         if !self.flag_watch.graph_is(&id) {
-            let (rec, areas): (Option<Json>, Vec<String>) = self.with(|s| {
+            let (rec, maps): (Option<Json>, Vec<String>) = self.with(|s| {
                 let all: Json = crate::graph::map_graphs(&mut s.lib, map, mi)?;
-                let areas: Vec<String> = crate::graph::of_map(&s.lib.defs, map).map(|d| d.area.clone()).collect();
-                Ok((all.get("groups").and_then(|g| g.get(key)).cloned(), areas))
+                let rec: Option<Json> = all.get("groups").and_then(|g| g.get(key)).cloned();
+                let maps: Vec<String> = rec.as_ref().and_then(|r| r.get("scene")).and_then(Json::as_str).map(|scene| crate::graph::maps_with(&s.lib.defs, scene)).unwrap_or_default();
+                Ok((rec, maps))
             })?;
             let rec: Json = rec.ok_or_else(|| Fail::new(404, &format!("no logic group {key} on {map}")))?;
-            self.flag_watch.set_graph(&id, Group::of(&rec), areas);
+            self.flag_watch.set_graph(&id, Group::of(&rec), maps);
         }
         Ok(self.flag_watch.ask_graph(tools, pid, &pipe, since))
     }
