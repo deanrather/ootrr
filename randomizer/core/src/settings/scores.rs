@@ -111,13 +111,24 @@ fn sum(scores: &Json, vals: &Vals, id: &str) -> i64 {
         .sum()
 }
 
-fn totals_in(scores: &Json, vals: &Vals, plando: bool) -> (u16, u16) {
-    let total = |id: &str, extra: i64| (sum(scores, vals, id) + extra).clamp(0, TOP) as u16;
-    (total("randomness", if plando { PLANDO_RANDOMNESS } else { 0 }), total("difficulty", 0))
+/// The most points a player can reach with the shipped table, before scaling.
+pub fn most() -> (i64, i64) {
+    static M: Once<(i64, i64)> = Once::new();
+    *M.get_or_init(|| super::score_rows::most(super::schema(), table()))
+}
+
+/// Points as the player sees them: `most` points show as TOP.
+fn scaled(n: i64, most: i64) -> i64 {
+    if most <= 0 { 0 } else { (n.clamp(0, most) * TOP + most / 2) / most }
+}
+
+fn totals_in(scores: &Json, most: (i64, i64), vals: &Vals, plando: bool) -> (u16, u16) {
+    let total = |id: &str, extra: i64, most: i64| scaled(sum(scores, vals, id) + extra, most) as u16;
+    (total("randomness", if plando { PLANDO_RANDOMNESS } else { 0 }, most.0), total("difficulty", 0, most.1))
 }
 
 pub fn totals(vals: &Vals, plando: bool) -> (u16, u16) {
-    totals_in(table(), vals, plando)
+    totals_in(table(), most(), vals, plando)
 }
 
 /// The totals the settings page showed: a random choice scores as random, not as what was drawn.
@@ -138,9 +149,19 @@ mod tests {
     }
 
     #[test]
-    fn the_most_a_player_can_reach_is_never_cut_off() {
-        let (r, d): (i64, i64) = super::super::score_rows::most(schema(), table());
-        assert!(r > 0 && d > 0 && r <= TOP && d <= TOP, "{r} {d}");
+    fn the_most_a_player_can_reach_shows_as_the_top() {
+        let (r, d): (i64, i64) = most();
+        assert!(r > 0 && d > 0, "{r} {d}");
+        for m in [r, d] {
+            assert_eq!((scaled(m, m), scaled(0, m)), (TOP, 0));
+        }
+    }
+
+    #[test]
+    fn scaling_rounds_half_up_and_stays_in_range() {
+        let got: Vec<i64> = [-5, 0, 1, 2, 3, 4, 9].iter().map(|n| scaled(*n, 4)).collect();
+        assert_eq!(got, [0, 0, 250, 500, 749, 999, 999]);
+        assert_eq!((scaled(1000, 1998), scaled(5, 0)), (500, 0));
     }
 
     #[test]
@@ -148,8 +169,8 @@ mod tests {
         let mut v: Vals = crate::settings::Settings::default().values().clone();
         v.insert("shuffle_pots".to_string(), Value::s("all"));
         let pots = |n: i64| js::parse(&format!(r#"{{"shuffle_pots":{{"all":{{"randomness":{n},"difficulty":{n}}}}}}}"#)).unwrap();
-        assert_eq!(totals_in(&pots(553), &v, false), (553, 553));
-        assert_eq!(totals_in(&pots(1200), &v, false), (999, 999));
+        assert_eq!(totals_in(&pots(553), (999, 1106), &v, false), (553, 500));
+        assert_eq!(totals_in(&pots(1200), (999, 1100), &v, false), (999, 999));
     }
 
     #[test]
@@ -159,12 +180,14 @@ mod tests {
         for (id, x) in [("shuffle_pots", Value::s("all")), ("shuffle_cows", Value::Bool(true)), ("enemy_randomizer", Value::s("all")), ("enemy_health", Value::Int(500))] {
             v.insert(id.to_string(), x);
         }
-        assert_eq!(totals_in(&scores, &v, false), (150, 135));
-        assert_eq!(totals_in(&scores, &v, true), (50, 135));
+        let same: (i64, i64) = (TOP, TOP);
+        assert_eq!(totals_in(&scores, same, &v, false), (150, 135));
+        assert_eq!(totals_in(&scores, same, &v, true), (50, 135));
+        assert_eq!(totals_in(&scores, (333, 333), &v, true), (150, 405));
         let Some(Value::Set(xs)) = v.get("enemy_groups").cloned() else { panic!("enemy_groups is not a set") };
         v.insert("enemy_groups".to_string(), Value::Set(xs[3..].to_vec()));
         v.insert("enemy_health".to_string(), Value::Int(25));
-        assert_eq!(totals_in(&scores, &v, true), (47, 20));
+        assert_eq!(totals_in(&scores, same, &v, true), (47, 20));
     }
 
     #[test]

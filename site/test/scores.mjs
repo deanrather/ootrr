@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { SCORES, most_added, tier, totals } from "../../web/assets/js/scores.js";
 
 const schema = {
+  score_most: { randomness: 999, difficulty: 999 },
   settings: [
     { id: "pots", kind: "choice", default: "off", deps: [], scores: { some: { randomness: 4 }, all: { randomness: 9, difficulty: 1 } } },
     { id: "open", kind: "toggle", default: false, deps: [], scores: { true: { randomness: -2 } } },
@@ -17,7 +18,7 @@ const sum = (vals, plando) => {
   const t = totals(schema, vals, plando);
   return [t.randomness, t.difficulty];
 };
-const most = (id) => most_added(schema.settings.find((s) => s.id === id)).map((x) => [x.kind.id, x.n]);
+const most = (id) => most_added(schema, schema.settings.find((s) => s.id === id)).map((x) => [x.kind.id, x.n]);
 
 assert.deepEqual(sum({}), [0, 0]);
 assert.deepEqual(sum({ pots: "all" }), [9, 1]);
@@ -39,6 +40,17 @@ assert.deepEqual(most("health"), [["difficulty", 9]]);
 assert.deepEqual(most("items"), []);
 assert.deepEqual(most("foes"), []);
 assert.deepEqual(most("plain"), []);
+
+schema.score_most = { randomness: 18, difficulty: 4 };
+assert.deepEqual(sum({}), [0, 0]);
+assert.deepEqual(sum({ pots: "all" }), [500, 250]);
+assert.deepEqual(sum({ pots: "all", open: true }), [389, 250]);
+assert.deepEqual(sum({ drops: false }), [0, 749]);
+assert.deepEqual(sum({ drops: false, health: 500 }), [0, 999]);
+assert.deepEqual(sum({ pots: "all" }, true), [0, 250]);
+assert.deepEqual(most("pots"), [["randomness", 500], ["difficulty", 250]]);
+schema.score_most = { randomness: 0, difficulty: 0 };
+assert.deepEqual(sum({ pots: "all" }), [0, 0]);
 
 assert.deepEqual([0, 1, 30, 31, 159, 160, 200].map((n) => tier(SCORES[1], n)), ["Vanilla", "Mild", "Mild", "Spicy", "Nightmare", "Inferno", "Inferno"]);
 console.log("scores ok");

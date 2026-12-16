@@ -7,6 +7,7 @@ use std::sync::MutexGuard as MG;
 
 use ootrr_core::json::{self, Json, Limits as JL};
 use ootrr_core::settings::score_rows::{self, Pick, Row};
+use ootrr_core::settings::scores::TOP;
 use ootrr_core::settings::{Kind, Schema, Setting, Value, schema};
 use ootrr_web::body;
 use ootrr_web::error::{Fail, Hr};
@@ -86,6 +87,7 @@ impl Files {
             .with("far", Json::Int(score_rows::FAR))
             .with("rows", Json::Arr(score_rows::rows(sch).iter().filter_map(|r| Some(row_json(sch.get(&r.id)?, r))).collect()))
             .with("most", most_json(&scores))
+            .with("top", Json::Int(TOP))
             .with("scores", scores)
             .with("done", Json::strs(self.done()?.iter().map(String::as_str))))
     }

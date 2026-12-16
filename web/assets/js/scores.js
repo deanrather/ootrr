@@ -70,10 +70,14 @@ function most(s, id) {
   return Math.max(...all.map((x) => x[id] || 0));
 }
 
+function scaled(n, most) {
+  return most > 0 ? Math.floor((Math.max(0, Math.min(most, n)) * TOP + Math.floor(most / 2)) / most) : 0;
+}
+
 export function totals(schema, vals, plando = false) {
   const eff = effective(schema, vals);
   const on = schema.settings.filter((s) => s.scores && enabled(s, eff));
-  return Object.fromEntries(SCORES.map(({ id }) => [id, Math.max(0, Math.min(TOP, on.reduce((n, s) => n + score_of(s, eff[s.id], id), plando ? PLANDO[id] || 0 : 0)))]));
+  return Object.fromEntries(SCORES.map(({ id }) => [id, scaled(on.reduce((n, s) => n + score_of(s, eff[s.id], id), plando ? PLANDO[id] || 0 : 0), schema.score_most[id])]));
 }
 
 export function tier(kind, n) {
@@ -81,14 +85,14 @@ export function tier(kind, n) {
   return kind.tiers[i < 0 ? TIER_TOPS.length : i];
 }
 
-export function most_added(s) {
+export function most_added(schema, s) {
   if (!s.scores) return [];
-  return SCORES.map((kind) => ({ kind, n: most(s, kind.id) })).filter((x) => x.n > 0);
+  return SCORES.map((kind) => ({ kind, n: scaled(most(s, kind.id), schema.score_most[kind.id]) })).filter((x) => x.n > 0);
 }
 
 export function with_scores(s, content) {
   return () => {
-    const added = state.cosmetic.flair ? most_added(s) : [];
+    const added = state.cosmetic.flair ? most_added(state.schema, s) : [];
     return added.length ? [h("div", { class: "scores" }, added.map((x) => pill(x.kind, `+${x.n}`))), content()] : content();
   };
 }
