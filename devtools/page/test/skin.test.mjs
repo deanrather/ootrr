@@ -1342,3 +1342,120 @@ test("feat: the enemy's skin list shows Loading too, and a failed or empty list 
   ctx.skPickKind("");
   assert.equal(waits["sk-before-wait"].hidden, true);
 });
+
+function dragCtx() {
+  const l = lookCtx();
+  const doc = fakeEl("document");
+  Object.assign(l.ctx.document, { on: doc.on, addEventListener: doc.addEventListener, fire: doc.fire });
+  l.ctx.skFirstShown = () => {};
+  l.ctx.skInit();
+  l.ctx.SK.parts.push(part());
+  const cards = [0, 1].map(i => l.ctx.skPartCard(l.ctx.SK.parts[i], i));
+  return { ...l, doc: l.ctx.document, cards };
+}
+
+test("bug: a slider let go where it started, on the card or off it, or a cancelled pointer, brings the plain picture back and the next card is not stuck", () => {
+  for (const end of ["pointerup", "pointercancel"]) {
+    for (const where of ["on", "off"]) {
+      const { ctx, doc, cards, pics } = dragCtx();
+      const reach = walk(cards[0]).find(e => e.type === "range");
+      const say = end + " " + where;
+      cards[0].fire("mouseenter");
+      cards[0].fire("input", { target: reach });
+      if (where === "off") cards[0].fire("mouseleave");
+      doc.fire(end);
+      if (where === "on") {
+        assert.equal(JSON.stringify(ctx.SK.look), "{\"part\":0}", say);
+        cards[0].fire("mouseleave");
+      }
+      assert.equal(ctx.SK.look, null, say);
+      assert.equal(befores(pics).at(-1), "blob:before", say);
+      cards[1].fire("mouseenter");
+      cards[1].fire("mouseleave");
+      assert.equal(ctx.SK.look, null, say);
+    }
+  }
+});
+
+test("bug: a number box typed in and left without a change brings the plain picture back", () => {
+  const { ctx, cards, pics } = dragCtx();
+  const nb = walk(cards[0]).find(e => e.type === "number");
+  cards[0].fire("mouseenter");
+  cards[0].fire("input", { target: nb });
+  cards[0].fire("mouseleave");
+  assert.equal(JSON.stringify(ctx.SK.look), "{\"part\":0}");
+  cards[0].fire("focusout", { target: nb });
+  assert.equal(ctx.SK.look, null);
+  assert.equal(befores(pics).at(-1), "blob:before");
+});
+
+test("bug: a pick answer that lands while a click waits for its pixel is taken down once the part is added", async () => {
+  const { ctx, t, picks, gates, pics } = lookCtx();
+  ctx.skPaint = async () => true;
+  const px = later();
+  ctx.skJson = async (url, body) => {
+    if (url !== "/api/skin/pick") return px.p;
+    picks.push(body);
+    const g = later();
+    gates.push(g);
+    return g.p.then(r => r.json());
+  };
+  const click = ctx.skClick(over(10, 20));
+  ctx.skHover(over(30, 30));
+  t.run(120);
+  assert.equal(picks.length, 1);
+  gates[0].go(png({ png: "BETWEEN" }));
+  await tickOf();
+  await tickOf();
+  assert.equal(befores(pics).at(-1), "data:image/png;base64,BETWEEN");
+  px.go({ rgb: "#aa2828", hue: 0, pick: "hue" });
+  assert.equal(await click, true);
+  assert.equal(ctx.SK.parts.length, 2);
+  assert.equal(ctx.SK.look, null);
+  assert.equal(befores(pics).at(-1), "blob:before");
+});
+
+test("bug: while the enemy list loads both boxes say Loading, the first skin carries it on with one timer, and a failed or empty list leaves no Loading", async () => {
+  for (const answer of ["ok", "fail", "empty"]) {
+    const waits = { "sk-before-wait": { hidden: true, textContent: "" }, "sk-after-wait": { hidden: true, textContent: "" }, "sk-enemy": fakeEl("select") };
+    const t = clock();
+    const gates = {};
+    const ctx = loadSkin({ setTimeout: t.setTimeout, clearTimeout: t.clearTimeout, document: { createElement: fakeEl } });
+    ctx.skById = id => waits[id] || null;
+    ctx.skSetPic = () => {};
+    ctx.skJson = url => {
+      gates[url] = later();
+      return gates[url].p;
+    };
+    const pic = later();
+    ctx.skLoadPic = () => pic.p;
+    const run = ctx.skLoadKinds();
+    for (const id of ["sk-before-wait", "sk-after-wait"]) assert.deepEqual([waits[id].hidden, waits[id].textContent], [false, "Loading"], answer);
+    const list = gates["/api/skins/enemies"];
+    if (answer === "fail") list.go(Promise.reject(new Error("no")));
+    else list.go({ enemies: answer === "empty" ? [] : [{ kind: "Enemy_LikeLike" }] });
+    if (answer !== "ok") {
+      assert.equal(await run, false, answer);
+      assert.equal(waits["sk-before-wait"].hidden, true, answer);
+      continue;
+    }
+    await tickOf();
+    gates["/api/skins?kind=Enemy_LikeLike"].go({ skins: [{ name: "A_Alb", w: 4, h: 4 }] });
+    await tickOf();
+    assert.equal(waits["sk-before-wait"].hidden, false);
+    assert.equal(t.q.filter(x => x.ms === 1500).length, 1);
+    t.run(1500);
+    assert.equal(waits["sk-after-wait"].textContent, "Loading. The first load after a restart takes about 10 seconds.");
+    pic.go("data:image/png;base64,AA");
+    assert.equal(await run, true);
+    assert.equal(waits["sk-before-wait"].hidden, true);
+  }
+});
+
+test("bug: a picture box with no picture hides the broken-image icon and alt text and keeps its size and frame", () => {
+  const html = fs.readFileSync(path.resolve(here, "..", "index.html"), "utf8");
+  assert.ok(html.includes(".sk-pic img:not([src]) { visibility: hidden; }"));
+  assert.ok(html.includes('<img id="sk-before" alt="') && html.includes('<img id="sk-after" alt="'));
+  const box = html.match(/\.sk-box \{[^}]*\}/)[0];
+  for (const k of ["background:", "border:"]) assert.ok(box.includes(k), k);
+});
