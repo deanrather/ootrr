@@ -45,6 +45,8 @@ pub mod wake;
 
 use crate::enemy_rando::{data as enemy_data, plan as enemy_plan, swap_mix, swap_plando, write as enemy_write};
 
+use std::collections::BTreeMap as BM;
+
 use crate::error::Res;
 use crate::qol::{edit_plain, edit_zs, Have};
 use crate::romfs::Romfs;
@@ -144,6 +146,12 @@ pub const ACTOR_PACKS: &str = "Pack/Actor";
 pub const MORE_RANGE: (i64, i64) = (100, 1000);
 pub const MORE_STEP: i64 = 50;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Regate {
+    Draw(u32),
+    Out,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Opts {
     pub health: i64,
@@ -185,11 +193,12 @@ pub struct Opts {
     pub entrances: gates::Shuffle,
     pub timers: i64,
     pub insanity: crate::slice::support::Mode,
+    pub regates: BM<String, Regate>,
 }
 
 impl Default for Opts {
     fn default() -> Opts {
-        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: false, random_sizes: false, one_hit: false, fuses: false, mega_like: false, volvagia: false, forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off }
+        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: false, random_sizes: false, one_hit: false, fuses: false, mega_like: false, volvagia: false, forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off, regates: BM::new() }
     }
 }
 
@@ -207,11 +216,22 @@ impl Opts {
         self.health != NORMAL || self.one_hit || self.damage != NORMAL || self.hurt != hurt::Hurt::Normal || self.speed != NORMAL || self.cut().any() || self.no_target || self.no_bottles
     }
 
-    pub fn gate_list(&self) -> Vec<gates::Gate> {
+    fn fitting(&self, out: bool) -> Vec<gates::Gate> {
         if !self.gates {
             return Vec::new();
         }
-        gates::all().iter().filter(|g| !g.held &&gates::active(g, self.forest_open, self.mido_gone, self.entrances)).copied().collect()
+        gates::all().iter().filter(|g| !g.held && gates::active(g, self.forest_open, self.mido_gone, self.entrances) && (self.regates.get(&enemy_plan::gate_id(g.id)) == Some(&Regate::Out)) == out).copied().collect()
+    }
+
+    pub fn gate_list(&self) -> Vec<gates::Gate> {
+        self.fitting(false)
+    }
+
+    fn draw(&self, id: u8) -> u32 {
+        match self.regates.get(&enemy_plan::gate_id(id)) {
+            Some(Regate::Draw(n)) => *n,
+            _ => 0,
+        }
     }
 
     pub fn gates(&self) -> bool {
@@ -347,10 +367,14 @@ impl Opts {
         }
         if self.gates {
             let names: Vec<&str> = self.gate_list().iter().map(|g| g.name).collect();
-            if names.is_empty() {
-                out.push("Enemies block the way is on, but no gate fits these entrance and forest settings, so nothing is blocked.".to_string());
-            } else {
+            let left: Vec<&str> = self.fitting(true).iter().map(|g| g.name).collect();
+            if !names.is_empty() {
                 out.push(format!("A barrier blocks the way at {} while its guards are alive, and drops when they are beaten. At Zora's River the guards are Lizalfos added for this. The barrier and guards come back whenever the area reloads.", names.join(", ")));
+            } else if left.is_empty() {
+                out.push("Enemies block the way is on, but no gate fits these entrance and forest settings, so nothing is blocked.".to_string());
+            }
+            if !left.is_empty() {
+                out.push(format!("No barrier at {}: its guards need an item that lies behind it and is not shuffled.", left.join(", ")));
             }
             if self.gate_list().iter().any(|g| g.new_kind == gates::LEEVER_GIANT) {
                 out.push(crate::custom_enemies::leevers::NOTE.to_string());
@@ -398,7 +422,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
             false
         })
     };
-    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: flag(MINIBOSSES_ANYWHERE), random_sizes: flag(RANDOM_SIZES), one_hit: flag(ONE_HIT), fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off };
+    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: flag(MINIBOSSES_ANYWHERE), random_sizes: flag(RANDOM_SIZES), one_hit: flag(ONE_HIT), fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off, regates: BM::new() };
     let forest_open: bool = chosen(s.text(FOREST), bad).map(|t| t == "open").unwrap_or(true);
     let entrances: gates::Shuffle = chosen(s.text(ENTRANCES), bad).map(|t| gates::Shuffle::from_setting(t)).unwrap_or(gates::Shuffle::Wide);
     let shops: bool = chosen(s.text(crate::shops::plan::SETTING), bad).map(|t| t != "off").unwrap_or(false);
@@ -560,8 +584,8 @@ pub fn fits<'a>(ed: &'a enemy_data::Data, o: &Opts) -> Res<enemy_plan::Fits<'a>>
 }
 
 pub fn gate_picks(o: &Opts, seed: &str, base: &[enemy_plan::Pick]) -> Res<Vec<enemy_plan::Pick>> {
-    let ids: Vec<u8> = o.gate_list().into_iter().map(|g| g.id).collect();
-    enemy_plan::extra_gate_picks_with(seed, o.mix, &ids, enemy_data::data()?, base, o.groups.as_deref())
+    let ids: Vec<(u8, u32)> = o.gate_list().into_iter().map(|g| (g.id, o.draw(g.id))).collect();
+    enemy_plan::extra_gate_picks_drawn(seed, o.mix, &ids, enemy_data::data()?, base, o.groups.as_deref())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1157,6 +1181,90 @@ mod tests {
         assert!(o.entrances == gates::Shuffle::Wide && !o.gates());
         let off: Opts = Opts { gates: false, ..Opts::default() };
         assert!(off.gate_list().is_empty() && !off.any() && off.notes().is_empty());
+    }
+
+    fn watched(id: u8) -> Vec<String> {
+        enemy_data::data().unwrap().gates[&enemy_plan::gate_id(id)].watches.iter().map(|w| w.placement.clone()).collect()
+    }
+
+    #[test]
+    fn feat_a_left_out_gate_has_no_barrier_guards_or_logic_and_the_notes_name_it() {
+        let ed: &enemy_data::Data = enemy_data::data().unwrap();
+        let mode: crate::enemy_souls::Mode = crate::enemy_souls::Mode::Enemies;
+        let o: Opts = Opts { gates: true, mix: swap_mix::Mix::PureRandom, ..Opts::default() };
+        let full: Vec<gates::Gate> = o.gate_list();
+        let all: Vec<enemy_plan::Pick> = gate_picks(&o, "left-out", &[]).unwrap();
+        let ids: Vec<u8> = full.iter().map(|g| g.id).collect();
+        let terms: Vec<crate::slice::enemy_rules::Term> = crate::slice::enemy_rules::terms_mode_for(&all, Some(&ids), ed, mode).unwrap();
+        let mut termed: usize = 0;
+        for g in &full {
+            let gid: String = enemy_plan::gate_id(g.id);
+            let x: Opts = Opts { regates: BM::from([(gid.clone(), Regate::Out)]), ..o.clone() };
+            let rest: Vec<gates::Gate> = full.iter().filter(|h| h.id != g.id).copied().collect();
+            assert_eq!(x.gate_list(), rest, "{gid}");
+            let mine: Vec<String> = watched(g.id);
+            let picks: Vec<enemy_plan::Pick> = gate_picks(&x, "left-out", &[]).unwrap();
+            assert!(!mine.is_empty() && all.iter().any(|p| mine.contains(&p.id)), "{gid}");
+            assert_eq!(picks, all.iter().filter(|p| !mine.contains(&p.id)).cloned().collect::<Vec<enemy_plan::Pick>>(), "{gid}");
+            let rids: Vec<u8> = x.gate_list().iter().map(|h| h.id).collect();
+            let ts: Vec<crate::slice::enemy_rules::Term> = crate::slice::enemy_rules::terms_mode_for(&picks, Some(&rids), ed, mode).unwrap();
+            termed += usize::from(terms.iter().any(|t| t.gate == gid));
+            assert!(!ts.iter().any(|t| t.gate == gid), "{gid} still has a logic rule");
+            let notes: Vec<String> = x.notes();
+            assert!(notes.iter().any(|n| n.starts_with("No barrier at") && n.contains(g.name)), "{gid}: {notes:?}");
+            let named: String = format!("A barrier blocks the way at {} while", rest.iter().map(|h| h.name).collect::<Vec<&str>>().join(", "));
+            assert!(notes.iter().any(|n| n.starts_with(&named)), "{gid}: {notes:?}");
+        }
+        println!("LEFT OUT gates {} with a logic rule before {termed}", full.len());
+        assert!(full.len() > 1 && termed > 0);
+        let none: Opts = Opts { regates: full.iter().map(|g| (enemy_plan::gate_id(g.id), Regate::Out)).collect(), ..o.clone() };
+        let notes: Vec<String> = none.notes();
+        assert!(none.gate_list().is_empty() && !none.gates() && gate_picks(&none, "left-out", &[]).unwrap().is_empty());
+        assert!(notes.iter().any(|n| n.starts_with("No barrier at")) && !notes.iter().any(|n| n.contains("no gate fits") || n.starts_with("A barrier blocks the way")), "{notes:?}");
+    }
+
+    #[test]
+    fn feat_a_redrawn_gate_in_the_options_changes_only_its_own_guards() {
+        let ed: &enemy_data::Data = enemy_data::data().unwrap();
+        let o: Opts = Opts { gates: true, mix: swap_mix::Mix::PureRandom, ..Opts::default() };
+        let g: gates::Gate = o.gate_list().into_iter().find(|g| enemy_plan::redrawable(ed, o.mix, &enemy_plan::gate_id(g.id))).unwrap();
+        let mine: Vec<String> = watched(g.id);
+        let before: Vec<enemy_plan::Pick> = gate_picks(&o, "options", &[]).unwrap();
+        let mut moved: usize = 0;
+        for n in 1..=20 {
+            let x: Opts = Opts { regates: BM::from([(enemy_plan::gate_id(g.id), Regate::Draw(n))]), ..o.clone() };
+            assert_eq!(x.gate_list(), o.gate_list());
+            let now: Vec<enemy_plan::Pick> = gate_picks(&x, "options", &[]).unwrap();
+            assert_eq!(now.len(), before.len());
+            for (a, b) in now.iter().zip(&before) {
+                if mine.contains(&a.id) {
+                    moved += usize::from(a != b);
+                } else {
+                    assert_eq!(a, b, "draw {n}");
+                }
+            }
+        }
+        println!("OPTIONS gate {}: {moved} guard draws differ from draw 0", g.id);
+        assert!(moved > 0);
+    }
+
+    #[test]
+    fn feat_a_left_out_gate_writes_no_files() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let o: Opts = Opts { gates: true, ..Opts::default() };
+        let g: gates::Gate = o.gate_list()[0];
+        let x: Opts = Opts { regates: BM::from([(enemy_plan::gate_id(g.id), Regate::Out)]), ..o.clone() };
+        let tag: String = format!("{}{:02}", gates::PREFIX, g.id);
+        let with: Vec<Out> = stage(&mut rf, &o, &none, "left-out").unwrap();
+        let without: Vec<Out> = stage(&mut rf, &x, &none, "left-out").unwrap();
+        let mine: Vec<&str> = with.iter().map(|f| f.path.as_str()).filter(|p| p.contains(&tag)).collect();
+        println!("LEFT OUT gate {}: {} files of its own staged with it, {} without", g.id, mine.len(), without.iter().filter(|f| f.path.contains(&tag)).count());
+        assert!(!mine.is_empty() && !without.iter().any(|f| f.path.contains(&tag)));
+        assert!(without.len() < with.len());
     }
 
     #[test]
