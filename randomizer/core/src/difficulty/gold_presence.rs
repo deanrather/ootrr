@@ -92,14 +92,21 @@ mod tests {
         let raw: Vec<u8> = rf.read_zs(crate::chest_slot::LIST).unwrap();
         let list: Vec<u8> = crate::zs::compress_raw(&crate::enemy_souls::flags::add_flags_gold(&raw, crate::enemy_souls::Mode::Off, true, &[]).unwrap(), None).unwrap();
         let flagged = |p: &str| -> Option<Vec<u8>> { if p == crate::chest_slot::LIST { Some(list.clone()) } else { None } };
-        let mut outs: Vec<Ot> = gs_move::stage(&mut rf, &flagged, &seed).unwrap();
+        let outs: Vec<Ot> = gs_move::stage(&mut rf, &flagged, &seed).unwrap();
         let staged: Vec<Ot> = outs.clone();
         let after = |p: &str| -> Option<Vec<u8>> { staged.iter().find(|o| o.path == p).map(|o| o.z.clone()).or_else(|| flagged(p)) };
-        let (locked, t): (Vec<Ot>, Tally) = stage(&mut rf, &after, &d, &plan.swaps).unwrap();
-        crate::difficulty::merge(&mut outs, locked);
+        let mut st: crate::settings::Settings = crate::settings::Settings::default();
+        st.set(gs_move::SETTING, crate::settings::Value::Bool(true)).unwrap();
+        st.set(crate::gold_souls::SETTING, crate::settings::Value::s(crate::gold_souls::ONE)).unwrap();
+        let none: std::path::PathBuf = std::env::temp_dir().join("ootrr-gold-moved-no-such-folder");
+        let pk: crate::modpack::Pack = crate::modpack::Pack { root: none.clone(), work: none };
+        let mut late: Vec<Ot> = outs.clone();
+        late.push(Ot { path: crate::chest_slot::LIST.to_string(), z: list.clone(), ..outs[0].clone() });
+        let notes: Vec<String> = worked(&mut rf, &pk, &crate::slice::support::plan(&st).unwrap(), &seed, &mut late).unwrap();
+        let away: std::collections::BTreeSet<u64> = plan.swaps.iter().map(|s| s.vanilla.hash).collect();
         let mut held: std::collections::BTreeSet<u64> = std::collections::BTreeSet::new();
         let (mut n, mut soil, mut fresh): (usize, usize, usize) = (0, 0, 0);
-        for o in outs.iter().filter(|o| o.path.ends_with(crate::difficulty::extras::EXT)) {
+        for o in late.iter().filter(|o| o.path.ends_with(crate::difficulty::extras::EXT)) {
             let y: By = By::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
             let was: By = rf.read_byml(&o.path).unwrap();
             let acts = |y: &By| -> Vec<Nd> { y.root.get("Actors").and_then(Nd::as_arr).unwrap().to_vec() };
@@ -108,6 +115,7 @@ mod tests {
                 let flag: String = a.get(KEY).and_then(|p| p.get(KEYS[0])).and_then(Nd::as_str).unwrap_or("").to_string();
                 if gyaml(&a) == gs_move::SKULL {
                     assert!(flag.starts_with(gold), "{}: {flag}", o.path);
+                    assert!(!away.contains(&hash_of(&a).unwrap()) || (flag == gold && a.get("Rails").is_none()), "{}: a moved one still waits for its old spot: {flag}", o.path);
                     held.insert(hash_of(&a).unwrap());
                     n += 1;
                     let lazy: bool = a.get(KEY).and_then(|p| p.get(KEYS[1])) == Some(&Nd::Bool(true));
@@ -123,7 +131,8 @@ mod tests {
             }
         }
         println!("GOLD MOVED {seed}: {} moved, {} held in {n} map entries, {soil} in soft soil, {fresh} stand-in in the Kokiri Forest soil", plan.swaps.len(), held.len());
-        assert_eq!((held.len(), n, soil, fresh), (crate::gold_souls::COUNT, t.plain + t.exp, 9, 1));
+        assert_eq!((held.len(), soil, fresh), (crate::gold_souls::COUNT, 9, 1));
+        assert!(notes[0].contains(&format!("({n} map entries")), "{notes:?}");
         assert!(stage(&mut rf, &after, &d, &[]).is_err(), "a moved Gold Skulltula that is not followed fails the build");
     }
 

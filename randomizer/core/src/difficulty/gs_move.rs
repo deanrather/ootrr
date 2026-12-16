@@ -1132,7 +1132,9 @@ pub fn place(y: &mut Byml, mut node: Node, c: &Custom, raw: &[u8]) -> Res<usize>
     let (rooms, anchor): (Vec<([f32; 3], i32)>, [f32; 3]) = (rooms_of(actors_of(y)), anchor_of(c, actors_of(y)));
     let own: Option<i32> = c.room.or_else(|| room_at(&rooms, anchor));
     rm_dyn(&mut node, &[GS_POP, GS_CHECK, GS_HIGHT, GS_SPEED, GS_WARP_ROT, NOCTURNAL, ROOM, crate::difficulty::enemy_presence::SOIL]);
-    node.remove("Links");
+    for k in ["Links", "Rails", crate::difficulty::enemy_presence::KEY] {
+        node.remove(k);
+    }
     if c.nocturnal {
         set_dyn(&mut node, NOCTURNAL, Node::Bool(true));
     }
@@ -2082,6 +2084,14 @@ mod tests {
         for sw in &plan.swaps {
             assert_eq!(spec_rule(&s.regions, &sw.custom.region, &sw.vanilla.name).as_deref(), Some("True"), "No Logic: {}", sw.vanilla.name);
         }
+        st.set(crate::difficulty::RANDOMIZER, V::s("off")).unwrap();
+        st.set(crate::slice::no_logic::SETTING, V::s(crate::slice::no_logic::ON)).unwrap();
+        let p: crate::slice::support::Plan = crate::slice::support::plan(&st).unwrap();
+        let real: crate::world::World = crate::slice::no_logic::real_world(&d, &p, None, &seed, None, None).unwrap();
+        for sw in &plan.swaps {
+            assert_eq!(region_of_loc(&real, &sw.vanilla.name), sw.custom.region, "the lockout guard judges {} at its new spot", sw.vanilla.name);
+            assert!(!real.locs[real.loc(&sw.vanilla.name).unwrap()].rule.always, "{} keeps its rule for the guard", sw.vanilla.name);
+        }
     }
 
     #[test]
@@ -2165,6 +2175,9 @@ mod tests {
             ]),
         );
         gs.set("Links", Node::Arr(vec![link_of(77, 300)]));
+        let bugs: Node = Node::Map(vec![("FlagName".to_string(), Node::Str("Gimmick_MagicBeanSoil_Test".to_string()))]);
+        gs.set(crate::difficulty::enemy_presence::KEY, bugs.clone());
+        gs.set("Rails", Node::Arr(vec![link_of(77, 400)]));
         let mut soil: Node = actor("Obj_SoftSoil_A_01", 300, [1.0, 2.0, 3.0], [0.0; 3]);
         soil.set("Links", Node::Arr(vec![link_of(300, 77)]));
         let mut a: Byml = byml(vec![gs, soil]);
@@ -2186,6 +2199,7 @@ mod tests {
         assert_eq!((vec3(d[0], "Translate"), vec3(d[0], "Rotate")), (Some([1.0, 2.0, 3.0]), Some([0.0, 0.5, 0.0])), "it keeps the soil spot");
         assert_eq!(dyn_keys(d[0]), vec![ROOM.to_string(), "SoilDepth".to_string()], "only the Gold Skulltula keys and the drop go");
         assert_eq!(d[0].get("Links"), Some(&Node::Arr(vec![link_of(h, 300)])));
+        assert_eq!(d[0].get(crate::difficulty::enemy_presence::KEY), Some(&bugs), "it still waits for the bugs");
         assert_eq!(by_hash(a, 300).unwrap().get("Links"), Some(&Node::Arr(vec![link_of(300, h)])));
         assert_eq!(refs_of(a), vec![h, 300], "the soil logic now points at the regular Skulltula");
         assert_eq!(a.root.get("FarDeleteGroups"), Some(&Node::Arr(vec![Node::Arr(vec![Node::U64(h), Node::U64(300)])])));
@@ -2193,7 +2207,8 @@ mod tests {
         let gs: &Node = by_hash(b, 77).unwrap();
         assert_eq!(text(gs, "Gyaml"), SKULL);
         assert_eq!(drop_of(gs), Some("Obj_Heart"));
-        assert!(!nocturnal(gs) && gs.get("Links").is_none());
+        assert!(!nocturnal(gs) && gs.get("Links").is_none() && gs.get("Rails").is_none());
+        assert!(gs.get(crate::difficulty::enemy_presence::KEY).is_none(), "it does not wait for bugs in the soil it left");
         assert_eq!(dyn_keys(gs), vec![crate::pots::DROP.to_string(), "SoilDepth".to_string()], "the pop-out, night and room keys of the soil spot do not follow");
     }
 
