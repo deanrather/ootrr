@@ -14,6 +14,156 @@ use crate::patch;
 
 static SEQ: AtomicU64 = AtomicU64::new(0);
 
+pub fn uses_world_logic(fname: &str) -> bool {
+    matches!(fname, "locations.json" | "pots_catalog.json")
+}
+
+fn read_vanilla_map(dir: &P) -> BM<String, String> {
+    let p: PB = dir.join("logic").join("vanilla.json");
+    let Ok(text) = fs::read_to_string(&p) else {
+        return BM::new();
+    };
+    let Ok(doc) = json::parse(&text) else {
+        return BM::new();
+    };
+    let mut out: BM<String, String> = BM::new();
+    if let Some(Json::Obj(locs)) = doc.get("locations") {
+        for (k, v) in locs {
+            if let Some(s) = v.as_str() {
+                out.insert(k.clone(), s.to_string());
+            }
+        }
+    }
+    out
+}
+
+struct VanillaEdits {
+    path: PB,
+    orig_text: String,
+    doc: Option<Json>,
+    dirty: bool,
+}
+
+impl VanillaEdits {
+    fn load(dir: &P) -> Res<VanillaEdits> {
+        let path: PB = dir.join("logic").join("vanilla.json");
+        if !path.is_file() {
+            return Ok(VanillaEdits { path, orig_text: String::new(), doc: None, dirty: false });
+        }
+        let text: String = fs::read_to_string(&path)?;
+        let doc: Json = json::parse(&text)?;
+        Ok(VanillaEdits { path, orig_text: text, doc: Some(doc), dirty: false })
+    }
+
+    fn is_loaded(&self) -> bool {
+        self.doc.is_some()
+    }
+
+    fn locs_mut(&mut self) -> Res<Option<&mut Vec<(String, Json)>>> {
+        let Some(doc) = self.doc.as_mut() else {
+            return Ok(None);
+        };
+        let Json::Obj(top) = doc else {
+            return Err(Error::Msg("logic/vanilla.json: top-level JSON is not an object".into()));
+        };
+        let Some((_, Json::Obj(locs))) = top.iter_mut().find(|(k, _)| k == "locations") else {
+            return Err(Error::Msg("logic/vanilla.json: missing locations object".into()));
+        };
+        Ok(Some(locs))
+    }
+
+    fn set_item(&mut self, name: &str, vanilla: &str) -> Res<bool> {
+        let v: &str = vanilla.trim();
+        if name.is_empty() || v.is_empty() {
+            return Ok(false);
+        }
+        let Some(locs) = self.locs_mut()? else {
+            return Ok(false);
+        };
+        if let Some((_, cur)) = locs.iter_mut().find(|(k, _)| k == name) {
+            if cur.as_str() == Some(v) {
+                return Ok(false);
+            }
+            *cur = v.into();
+        } else {
+            locs.push((name.to_string(), v.into()));
+        }
+        self.dirty = true;
+        Ok(true)
+    }
+
+    fn edit_item(&mut self, old_name: &str, new_name: &str, new_vanilla: Option<&str>) -> Res<bool> {
+        let Some(locs) = self.locs_mut()? else {
+            return Ok(false);
+        };
+        let nv: Option<&str> = new_vanilla.map(str::trim).filter(|s| !s.is_empty());
+        let old_pos: Option<usize> = locs.iter().position(|(k, _)| k == old_name);
+        let new_pos: Option<usize> = locs.iter().position(|(k, _)| k == new_name);
+
+        if old_name != new_name {
+            match (old_pos, new_pos) {
+                (Some(oi), None) => {
+                    locs[oi].0 = new_name.to_string();
+                    if let Some(v) = nv {
+                        locs[oi].1 = v.into();
+                    }
+                    self.dirty = true;
+                    return Ok(true);
+                }
+                (Some(_), Some(_)) => {
+                    return Err(Error::Msg(format!(
+                        "cannot rename '{old_name}' to '{new_name}' in logic/vanilla.json: '{new_name}' already exists"
+                    )));
+                }
+                (None, Some(ni)) => {
+                    if let Some(v) = nv
+                        && locs[ni].1.as_str() != Some(v)
+                    {
+                        locs[ni].1 = v.into();
+                        self.dirty = true;
+                        return Ok(true);
+                    }
+                    return Ok(false);
+                }
+                (None, None) => {
+                    if let Some(v) = nv {
+                        locs.push((new_name.to_string(), v.into()));
+                        self.dirty = true;
+                        return Ok(true);
+                    }
+                    return Ok(false);
+                }
+            }
+        }
+
+        if let Some(v) = nv {
+            if let Some(oi) = old_pos {
+                if locs[oi].1.as_str() != Some(v) {
+                    locs[oi].1 = v.into();
+                    self.dirty = true;
+                    return Ok(true);
+                }
+            } else {
+                locs.push((new_name.to_string(), v.into()));
+                self.dirty = true;
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    fn prepared_write(&self) -> Res<Option<(PB, String)>> {
+        if !self.dirty {
+            return Ok(None);
+        }
+        let Some(doc) = self.doc.as_ref() else {
+            return Ok(None);
+        };
+        let out: String = patch::patched(&self.orig_text, doc)?;
+        Ok(Some((self.path.clone(), out)))
+    }
+}
+
 pub fn can_retire_row(fname: &str, kind: &str) -> bool {
     fname == "rocks_catalog.json" || (fname == "locations.json" && Kind::of(kind).is_some())
 }
@@ -135,6 +285,18 @@ pub fn catalog(override_dir: Option<&P>) -> Res<Json> {
 
     let pots_retire: BS<String> = read_retire_set(&dir, "pots_catalog.json");
     let rocks_retire: BS<String> = read_retire_set(&dir, "rocks_catalog.json");
+    let world_dir: PB = dir.join("logic").join("World");
+    let world_locs: BM<String, crate::logic_win::Hit> = if world_dir.is_dir() {
+        crate::logic_win::all_locations_map(&world_dir)
+    } else {
+        BM::new()
+    };
+    let world_regions: Vec<crate::logic_win::RegionMeta> = if world_dir.is_dir() {
+        crate::logic_win::load(&world_dir).map(|w| w.region_metas()).unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let vanilla_map: BM<String, String> = read_vanilla_map(&dir);
 
     for fname in CATALOG_FILES {
         let p: PB = dir.join(fname);
@@ -145,6 +307,7 @@ pub fn catalog(override_dir: Option<&P>) -> Res<Json> {
             continue;
         };
         files_read.push(fname.to_string());
+        let is_world: bool = uses_world_logic(fname);
         for (idx, loc) in doc.get("locations").and_then(Json::as_arr).unwrap_or(&[]).iter().enumerate() {
             let mut hashes: Vec<Json> = Vec::new();
             for r in loc.get("refs").and_then(Json::as_arr).unwrap_or(&[]) {
@@ -171,6 +334,19 @@ pub fn catalog(override_dir: Option<&P>) -> Res<Json> {
                 .filter_map(Json::as_str)
                 .map(|s| s.into())
                 .collect();
+            let wl: Option<&crate::logic_win::Hit> = if is_world { world_locs.get(name) } else { None };
+            let eff_region: &str = if !s("region").is_empty() {
+                s("region")
+            } else {
+                wl.map_or("", |h| h.region.as_str())
+            };
+            let eff_rule: &str = if !s("rule").is_empty() {
+                s("rule")
+            } else {
+                wl.map_or("", |h| h.rule.as_str())
+            };
+            let logic_file: &str = wl.map_or("", |h| h.file.as_str());
+            let v_json: &str = vanilla_map.get(name).map(String::as_str).unwrap_or("");
             rows.push(
                 Json::obj()
                     .with("file", fname.into())
@@ -179,13 +355,18 @@ pub fn catalog(override_dir: Option<&P>) -> Res<Json> {
                     .with("area", s("area").into())
                     .with("kind", kind.into())
                     .with("vanilla", s("vanilla").into())
+                    .with("vanilla_json", v_json.into())
                     .with("item", s("item").into())
                     .with("conf", s("conf").into())
                     .with("grade", s("grade").into())
                     .with("folder", s("folder").into())
                     .with("age", s("age").into())
-                    .with("region", s("region").into())
-                    .with("rule", s("rule").into())
+                    .with("region", eff_region.into())
+                    .with("rule", eff_rule.into())
+                    .with("logic_file", logic_file.into())
+                    .with("logic_linked", is_world.into())
+                    .with("logic_region", wl.map_or("", |h| h.region.as_str()).into())
+                    .with("logic_rule", wl.map_or("", |h| h.rule.as_str()).into())
                     .with("ev", Json::Arr(ev))
                     .with("hashes", Json::Arr(hashes))
                     .with("verified", verified.into())
@@ -196,9 +377,21 @@ pub fn catalog(override_dir: Option<&P>) -> Res<Json> {
         }
     }
 
+    let regions: Vec<Json> = world_regions
+        .into_iter()
+        .map(|r| {
+            Json::obj()
+                .with("name", r.name.as_str().into())
+                .with("file", r.file.as_str().into())
+                .with("scene", r.scene.as_str().into())
+                .with("dungeon", r.dungeon.as_str().into())
+        })
+        .collect();
+
     Ok(Json::obj()
         .with("data_dir", dir.to_string_lossy().as_ref().into())
         .with("files", Json::strs(files_read.iter().map(String::as_str)))
+        .with("regions", Json::Arr(regions))
         .with("rows", Json::Arr(rows)))
 }
 
@@ -613,9 +806,30 @@ fn create_location_in(override_dir: Option<&P>, body: &Json) -> Res<Hr<Json>> {
         return Err(Error::Msg(format!("invalid via '{via}': expected drop or actor")));
     }
     let age: &str = body.get("age").and_then(Json::as_str).filter(|s| !s.is_empty()).unwrap_or("both");
-    let region: &str = body.get("region").and_then(Json::as_str).map(str::trim).unwrap_or("");
-    let rule: &str = body.get("rule").and_then(Json::as_str).map(str::trim).unwrap_or("");
+    let logic_obj: Option<&Json> = body.get("logic").filter(|v| v.as_obj().is_some());
+    let region_in: &str = body.get("region").and_then(Json::as_str).map(str::trim).unwrap_or("");
+    let rule_in: &str = body.get("rule").and_then(Json::as_str).map(str::trim).unwrap_or("");
+    let region: &str = logic_obj
+        .and_then(|lg| lg.get("region"))
+        .and_then(Json::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(region_in);
+    let rule: &str = logic_obj
+        .and_then(|lg| lg.get("rule"))
+        .and_then(Json::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(rule_in);
+    let logic_file_hint: &str = logic_obj
+        .and_then(|lg| lg.get("file"))
+        .and_then(Json::as_str)
+        .map(str::trim)
+        .unwrap_or("");
     let grade: &str = body.get("grade").and_then(Json::as_str).map(str::trim).unwrap_or("");
+    let is_world: bool = uses_world_logic(fname);
+    let sync_logic: bool = is_world && body.get("sync_logic").and_then(Json::as_bool).unwrap_or(true);
+    let sync_vanilla: bool = is_world && body.get("sync_vanilla").and_then(Json::as_bool).unwrap_or(true);
 
     let raw_refs: &[Json] = body
         .get("refs")
@@ -686,6 +900,56 @@ fn create_location_in(override_dir: Option<&P>, body: &Json) -> Res<Hr<Json>> {
         _ => {}
     }
 
+    let world_dir: PB = dir.join("logic").join("World");
+    let mut world_ops: Vec<crate::logic_win::WorldOp> = Vec::new();
+    let mut resolved_region: Option<String> = None;
+    if is_world && (!rule.is_empty() || sync_logic) {
+        if !rule.is_empty() {
+            if let Err(f) = crate::logic_win::check_rule(rule) {
+                return Ok(Err(f));
+            }
+        }
+        if sync_logic && world_dir.is_dir() {
+            let w: crate::logic_win::World = crate::logic_win::load(&world_dir)?;
+            let target_reg: String = if !region.is_empty() {
+                if let Some(pg) = w.page_of(region) {
+                    let shown_rel: String = format!("logic/World/{}", pg.rel);
+                    if !logic_file_hint.is_empty() && logic_file_hint != shown_rel && logic_file_hint != pg.rel {
+                        return Ok(Err(Fail::new(422, &format!("region '{region}' belongs to '{shown_rel}', not '{logic_file_hint}'"))));
+                    }
+                    region.to_string()
+                } else {
+                    return Ok(Err(Fail::new(422, &format!("logic region '{region}' not found in data/logic/World"))));
+                }
+            } else {
+                match w.default_region_for_area(area, folder) {
+                    Some(r) => r,
+                    None => {
+                        return Ok(Err(Fail::bad(&format!("could not determine default logic region for area '{area}'; specify a region"))));
+                    }
+                }
+            };
+            let eff_rule: String = if rule.is_empty() {
+                "True".to_string()
+            } else {
+                match crate::logic_win::check_rule(rule) {
+                    Ok(r) => r,
+                    Err(f) => return Ok(Err(f)),
+                }
+            };
+            resolved_region = Some(target_reg.clone());
+            world_ops.push(crate::logic_win::WorldOp::Upsert {
+                name: name.to_string(),
+                region: target_reg,
+                rule: eff_rule,
+            });
+        }
+    }
+    let mut vanilla_edits: VanillaEdits = VanillaEdits::load(&dir)?;
+    if sync_vanilla && !vanilla.is_empty() && vanilla_edits.is_loaded() {
+        vanilla_edits.set_item(name, vanilla)?;
+    }
+
     let p: PB = dir.join(fname);
     let text: String = fs::read_to_string(&p)?;
     let mut doc: Json = json::parse(&text)?;
@@ -748,10 +1012,10 @@ fn create_location_in(override_dir: Option<&P>, body: &Json) -> Res<Hr<Json>> {
         .with("folder", folder.into())
         .with("via", via.into())
         .with("age", age.into());
-    if !region.is_empty() {
+    if !is_world && !region.is_empty() {
         row.put("region", region.into());
     }
-    if !rule.is_empty() {
+    if !is_world && !rule.is_empty() {
         row.put("rule", rule.into());
     }
     row.put("refs", Json::Arr(new_refs.clone()));
@@ -767,14 +1031,34 @@ fn create_location_in(override_dir: Option<&P>, body: &Json) -> Res<Hr<Json>> {
         .filter_map(|r| r.get("hash").and_then(Json::as_str))
         .map(str::to_string)
         .collect();
-    let writes: Vec<(PB, String)> = prepare_pruned_writes(&dir, fname, doc, Some(name), &claimed_hashes)?;
+    let mut writes: Vec<(PB, String)> = prepare_pruned_writes(&dir, fname, doc, Some(name), &claimed_hashes)?;
+    let mut touched: Vec<String> = writes.iter().map(|(wp, _)| rel_slash(&dir, wp)).collect();
+    if !world_ops.is_empty() {
+        let world_writes: Vec<(PB, String, String)> = match crate::logic_win::prepare_world_writes(&world_dir, &world_ops, None) {
+            Ok(w) => w,
+            Err(f) => return Ok(Err(f)),
+        };
+        for (wp, rel, txt) in world_writes {
+            writes.push((wp, txt));
+            touched.push(rel);
+        }
+    }
+    if let Some((vp, vtxt)) = vanilla_edits.prepared_write()? {
+        writes.push((vp, vtxt));
+        touched.push("logic/vanilla.json".to_string());
+    }
     commit_files(&writes)?;
 
-    Ok(Ok(Json::obj()
+    let mut res: Json = Json::obj()
         .with("file", fname.into())
         .with("idx", Json::Int(new_idx as i64))
         .with("name", name.into())
-        .with("refs", Json::Arr(new_refs))))
+        .with("refs", Json::Arr(new_refs))
+        .with("files", Json::strs(touched.iter().map(String::as_str)));
+    if let Some(reg) = resolved_region {
+        res.put("region", reg.as_str().into());
+    }
+    Ok(Ok(res))
 }
 
 pub fn set_retired(override_dir: Option<&P>, body: &Json) -> Hr<Json> {
@@ -1290,6 +1574,21 @@ fn apply_edits_in(override_dir: Option<&P>, body: &Json) -> Res<Hr<Json>> {
     let mut touched: Vec<String> = Vec::new();
     let mut writes: Vec<(PB, String)> = Vec::new();
     let mut renames: Vec<(String, String)> = Vec::new();
+    let world_dir: PB = dir.join("logic").join("World");
+    let world_exists: bool = world_dir.is_dir();
+    let world_cache: Option<crate::logic_win::World> = if world_exists {
+        Some(crate::logic_win::load(&world_dir)?)
+    } else {
+        None
+    };
+    let world_locs: BM<String, crate::logic_win::Hit> = if world_exists {
+        crate::logic_win::all_locations_map(&world_dir)
+    } else {
+        BM::new()
+    };
+    let mut world_ops: Vec<crate::logic_win::WorldOp> = Vec::new();
+    let mut vanilla_edits: VanillaEdits = VanillaEdits::load(&dir)?;
+
     for (fname, list) in by_file {
         let p: PB = dir.join(&fname);
         let text: String = fs::read_to_string(&p)?;
@@ -1307,6 +1606,7 @@ fn apply_edits_in(override_dir: Option<&P>, body: &Json) -> Res<Hr<Json>> {
                 return Ok(Err(f));
             }
         }
+        let is_world: bool = uses_world_logic(&fname);
         let mut changed_here: bool = false;
         for e in list {
             let Some(idx) = e.get("idx").and_then(Json::as_i64).and_then(|i| usize::try_from(i).ok()) else {
@@ -1315,15 +1615,31 @@ fn apply_edits_in(override_dir: Option<&P>, body: &Json) -> Res<Hr<Json>> {
             if idx >= locs.len() {
                 continue;
             }
-            if let Some(nm) = e.get("name").and_then(Json::as_str).map(str::trim).filter(|s| !s.is_empty()) {
-                let old_name: String = locs[idx].get("name").and_then(Json::as_str).unwrap_or("").to_string();
-                check_rename(&dir, &fname, locs, idx, nm)?;
-                if !old_name.is_empty() && old_name != nm {
-                    renames.push((old_name, nm.to_string()));
+            let old_name: String = locs[idx].get("name").and_then(Json::as_str).unwrap_or("").to_string();
+            let new_name: String = e
+                .get("name")
+                .and_then(Json::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or(&old_name)
+                .to_string();
+            if new_name != old_name {
+                check_rename(&dir, &fname, locs, idx, &new_name)?;
+                if !old_name.is_empty() {
+                    renames.push((old_name.clone(), new_name.clone()));
                 }
             }
+            let sync_logic: bool = is_world
+                && e.get("sync_logic")
+                    .and_then(Json::as_bool)
+                    .unwrap_or_else(|| e.get("region").is_some() || e.get("rule").is_some() || e.get("remove_logic").is_some());
+            let sync_vanilla: bool = is_world && e.get("sync_vanilla").and_then(Json::as_bool).unwrap_or_else(|| e.get("vanilla").is_some());
+            let mut row_synced: bool = false;
             let row: &mut Json = &mut locs[idx];
             for field in ["name", "area", "kind", "conf", "grade", "region", "rule", "vanilla", "item"] {
+                if is_world && matches!(field, "region" | "rule") {
+                    continue;
+                }
                 if let Some(v) = e.get(field).and_then(Json::as_str) {
                     if !v.is_empty() || matches!(field, "grade" | "region" | "rule" | "item") {
                         if v.is_empty() && field != "item" {
@@ -1362,7 +1678,65 @@ fn apply_edits_in(override_dir: Option<&P>, body: &Json) -> Res<Hr<Json>> {
                 row.put("ev", Json::strs(ev.iter().map(String::as_str)));
                 changed_here = true;
             }
-            updated += 1;
+            if is_world && sync_logic && world_exists {
+                if !old_name.is_empty() && new_name != old_name && !cascade_world {
+                    world_ops.push(crate::logic_win::WorldOp::Rename {
+                        old_name: old_name.clone(),
+                        new_name: new_name.clone(),
+                    });
+                    row_synced = true;
+                }
+                let rm_logic: bool = e.get("remove_logic").and_then(Json::as_bool).unwrap_or(false);
+                if rm_logic {
+                    world_ops.push(crate::logic_win::WorldOp::Remove { name: new_name.clone() });
+                    row_synced = true;
+                } else if e.get("region").is_some() || e.get("rule").is_some() {
+                    let reg_in: &str = e.get("region").and_then(Json::as_str).map(str::trim).unwrap_or("");
+                    let rule_in: &str = e.get("rule").and_then(Json::as_str).map(str::trim).unwrap_or("");
+                    if !reg_in.is_empty() || !rule_in.is_empty() {
+                        let existing: Option<&crate::logic_win::Hit> = world_locs.get(&new_name).or_else(|| world_locs.get(&old_name));
+                        let row_area: &str = row.get("area").and_then(Json::as_str).unwrap_or("");
+                        let row_folder: &str = row.get("folder").and_then(Json::as_str).unwrap_or("");
+                        let resolved_reg: String = if !reg_in.is_empty() {
+                            reg_in.to_string()
+                        } else if let Some(h) = existing {
+                            h.region.clone()
+                        } else if let Some(r) = world_cache.as_ref().and_then(|w| w.default_region_for_area(row_area, row_folder)) {
+                            r
+                        } else {
+                            return Ok(Err(Fail::bad(&format!("logic region is required for '{new_name}'"))));
+                        };
+                        let resolved_rule: &str = if !rule_in.is_empty() {
+                            rule_in
+                        } else if let Some(h) = existing {
+                            h.rule.as_str()
+                        } else {
+                            "True"
+                        };
+                        let checked_rule: String = match crate::logic_win::check_rule(resolved_rule) {
+                            Ok(r) => r,
+                            Err(f) => return Ok(Err(f)),
+                        };
+                        world_ops.push(crate::logic_win::WorldOp::Upsert {
+                            name: new_name.clone(),
+                            region: resolved_reg,
+                            rule: checked_rule,
+                        });
+                        row_synced = true;
+                    }
+                }
+            }
+            if is_world && sync_vanilla && vanilla_edits.is_loaded() {
+                let v_opt: Option<&str> = e.get("vanilla").and_then(Json::as_str);
+                if (!old_name.is_empty() && new_name != old_name) || v_opt.is_some() {
+                    if vanilla_edits.edit_item(&old_name, &new_name, v_opt)? {
+                        row_synced = true;
+                    }
+                }
+            }
+            if changed_here || row_synced {
+                updated += 1;
+            }
         }
         if changed_here {
             let out: String = data_text(&p, &doc)?;
@@ -1372,6 +1746,29 @@ fn apply_edits_in(override_dir: Option<&P>, body: &Json) -> Res<Hr<Json>> {
     }
 
     prepare_cascade_writes(&dir, &renames, cascade, cascade_world, &mut writes, &mut touched)?;
+    if !world_ops.is_empty() {
+        let preloaded: BM<PB, String> = writes.iter().cloned().collect();
+        let world_writes: Vec<(PB, String, String)> = match crate::logic_win::prepare_world_writes(&world_dir, &world_ops, Some(&preloaded)) {
+            Ok(w) => w,
+            Err(f) => return Ok(Err(f)),
+        };
+        for (wp, rel, txt) in world_writes {
+            if let Some(slot) = writes.iter_mut().find(|(p, _)| *p == wp) {
+                slot.1 = txt;
+            } else {
+                writes.push((wp, txt));
+            }
+            if !touched.iter().any(|t| t == &rel) {
+                touched.push(rel);
+            }
+        }
+    }
+    if let Some((vp, vtxt)) = vanilla_edits.prepared_write()? {
+        writes.push((vp, vtxt));
+        if !touched.iter().any(|t| t == "logic/vanilla.json") {
+            touched.push("logic/vanilla.json".to_string());
+        }
+    }
     commit_files(&writes)?;
     let dangling: Vec<Json> = scan_dangling_refs(&dir, &renames);
 
@@ -1919,6 +2316,127 @@ mod tests {
         let moved: Json = data_lock::waits(move || rename_area(&d6, "Kokiri Forest", "Kokiri")).unwrap();
         assert_eq!(moved.get("updated").and_then(Json::as_i64), Some(3));
         assert_eq!(fs::read_to_string(dir.join("locations.json")).unwrap(), text.replace("Kokiri Forest", "Kokiri"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn create_location_updates_catalog_logic_and_vanilla_with_default_region() {
+        let dir: PB = std::env::temp_dir().join(format!("ootrr-editor-world-create-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("logic/World/Overworld")).unwrap();
+        fs::write(dir.join("locations.json"), "{\n \"format\": 1,\n \"locations\": [\n ]\n}\n").unwrap();
+        fs::write(
+            dir.join("logic/World/Overworld/Gerudo Fortress.json"),
+            "# GF comment\n[\n    {\n        \"region_name\": \"Gerudo Fortress\",\n        \"scene\": \"Gerudo Fortress\",\n        \"locations\": {\n            \"GF Crate 1\": \"can_break_crate\"\n        }\n    }\n]\n",
+        )
+        .unwrap();
+        fs::write(dir.join("logic/vanilla.json"), "{\n\"locations\": {\n}\n}\n").unwrap();
+
+        let req: Json = json::parse(
+            r#"{"file":"locations.json","name":"GF New Pot","area":"Gerudo Fortress","kind":"pot","vanilla":"Rupees (5)","item":"Obj_Rupee_Blue","folder":"GerudoFortress","age":"both","rule":"is_adult","refs":[{"hash":"500","files":["a.zs"]}]}"#,
+        )
+        .unwrap();
+        let res: Json = create_location(Some(&dir), &req).unwrap();
+        assert_eq!(res.get("region").and_then(Json::as_str), Some("Gerudo Fortress"));
+        let files: Vec<&str> = res.get("files").and_then(Json::as_arr).unwrap().iter().filter_map(Json::as_str).collect();
+        assert!(files.contains(&"locations.json"));
+        assert!(files.contains(&"logic/World/Overworld/Gerudo Fortress.json"));
+        assert!(files.contains(&"logic/vanilla.json"));
+
+        let saved_cat: Json = json::parse(&fs::read_to_string(dir.join("locations.json")).unwrap()).unwrap();
+        let row: &Json = &saved_cat.get("locations").and_then(Json::as_arr).unwrap()[0];
+        assert!(row.get("region").is_none());
+        assert!(row.get("rule").is_none());
+
+        let saved_logic: String = fs::read_to_string(dir.join("logic/World/Overworld/Gerudo Fortress.json")).unwrap();
+        assert!(saved_logic.contains("# GF comment"));
+        assert!(saved_logic.contains("\"GF New Pot\": \"is_adult\""));
+
+        let saved_v: Json = json::parse(&fs::read_to_string(dir.join("logic/vanilla.json")).unwrap()).unwrap();
+        assert_eq!(saved_v.get("locations").and_then(|l| l.get("GF New Pot")).and_then(Json::as_str), Some("Rupees (5)"));
+
+        let cat_view: Json = catalog(Some(&dir)).unwrap();
+        let cat_row: &Json = &cat_view.get("rows").and_then(Json::as_arr).unwrap()[0];
+        assert_eq!(cat_row.get("logic_region").and_then(Json::as_str), Some("Gerudo Fortress"));
+        assert_eq!(cat_row.get("logic_rule").and_then(Json::as_str), Some("is_adult"));
+        assert_eq!(cat_row.get("vanilla_json").and_then(Json::as_str), Some("Rupees (5)"));
+        assert_eq!(cat_view.get("regions").and_then(Json::as_arr).map(<[Json]>::len), Some(1));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn create_remake_location_stays_inline_only() {
+        let dir: PB = std::env::temp_dir().join(format!("ootrr-editor-remake-only-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("logic/World/Overworld")).unwrap();
+        let logic_orig: &str = "[\n    {\n        \"region_name\": \"Kokiri Forest\",\n        \"locations\": {\n            \"KF Pot 1\": \"True\"\n        }\n    }\n]\n";
+        let vanilla_orig: &str = "{\n\"locations\": {\n}\n}\n";
+        fs::write(dir.join("pots_remake.json"), "{\n \"format\": 1,\n \"locations\": [\n ]\n}\n").unwrap();
+        fs::write(dir.join("logic/World/Overworld/Kokiri Forest.json"), logic_orig).unwrap();
+        fs::write(dir.join("logic/vanilla.json"), vanilla_orig).unwrap();
+
+        let req: Json = json::parse(
+            r#"{"file":"pots_remake.json","name":"KF Remake Pot 1","area":"Kokiri Forest","kind":"pot","vanilla":"Rupee (1)","folder":"KokiriForest","region":"Kokiri Forest","rule":"True","refs":[{"hash":"600","files":["a.zs"]}]}"#,
+        )
+        .unwrap();
+        create_location(Some(&dir), &req).unwrap();
+        assert_eq!(fs::read_to_string(dir.join("logic/World/Overworld/Kokiri Forest.json")).unwrap(), logic_orig);
+        assert_eq!(fs::read_to_string(dir.join("logic/vanilla.json")).unwrap(), vanilla_orig);
+        let saved: Json = json::parse(&fs::read_to_string(dir.join("pots_remake.json")).unwrap()).unwrap();
+        let row: &Json = &saved.get("locations").and_then(Json::as_arr).unwrap()[0];
+        assert_eq!(row.get("region").and_then(Json::as_str), Some("Kokiri Forest"));
+        assert_eq!(row.get("rule").and_then(Json::as_str), Some("True"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn apply_edits_syncs_rename_region_rule_vanilla_and_preserves_was_guard() {
+        let dir: PB = std::env::temp_dir().join(format!("ootrr-editor-sync-edit-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("logic/World/Overworld")).unwrap();
+        fs::write(
+            dir.join("locations.json"),
+            "{\n \"format\": 1,\n \"locations\": [\n  {\"name\":\"GF Pot 1\",\"area\":\"Gerudo Fortress\",\"kind\":\"pot\",\"vanilla\":\"Rupee (1)\",\"refs\":[]},\n  {\"name\":\"GF Pot 2\",\"area\":\"Gerudo Fortress\",\"kind\":\"pot\",\"refs\":[]}\n ]\n}\n",
+        )
+        .unwrap();
+        fs::write(
+            dir.join("logic/World/Overworld/Gerudo Fortress.json"),
+            "[\n    {\n        \"region_name\": \"Gerudo Fortress\",\n        \"locations\": {\n            \"GF Pot 1\": \"True\",\n            \"GF Pot 2\": \"is_adult\"\n        }\n    }\n]\n",
+        )
+        .unwrap();
+        fs::write(
+            dir.join("logic/World/Overworld/Kokiri Forest.json"),
+            "[\n    {\n        \"region_name\": \"Kokiri Forest\",\n        \"locations\": {\n            \"KF Pot 1\": \"True\"\n        }\n    }\n]\n",
+        )
+        .unwrap();
+        fs::write(
+            dir.join("logic/vanilla.json"),
+            "{\n\"locations\": {\n\"GF Pot 1\":\"Rupee (1)\"\n}\n}\n",
+        )
+        .unwrap();
+
+        let bad_was: Json = json::parse(r#"{"edits":[{"file":"locations.json","idx":0,"was":"Wrong Name","rule":"is_child"}]}"#).unwrap();
+        assert_eq!(apply_edits(Some(&dir), &bad_was).unwrap_err().status, 409);
+
+        let req: Json = json::parse(
+            r#"{"edits":[{"file":"locations.json","idx":0,"was":"GF Pot 1","name":"GF Courtyard Pot 1","vanilla":"Rupees (5)","region":"Kokiri Forest","rule":"is_child"},{"file":"locations.json","idx":1,"was":"GF Pot 2","name":"GF Courtyard Pot 2","sync_logic":true}]}"#,
+        )
+        .unwrap();
+        let res: Json = apply_edits(Some(&dir), &req).unwrap();
+        let files: Vec<&str> = res.get("files").and_then(Json::as_arr).unwrap().iter().filter_map(Json::as_str).collect();
+        assert!(files.contains(&"locations.json"));
+        assert!(files.contains(&"logic/World/Overworld/Gerudo Fortress.json"));
+        assert!(files.contains(&"logic/World/Overworld/Kokiri Forest.json"));
+        assert!(files.contains(&"logic/vanilla.json"));
+
+        let gf: String = fs::read_to_string(dir.join("logic/World/Overworld/Gerudo Fortress.json")).unwrap();
+        let kf: String = fs::read_to_string(dir.join("logic/World/Overworld/Kokiri Forest.json")).unwrap();
+        assert!(!gf.contains("GF Pot 1"));
+        assert!(gf.contains("\"GF Courtyard Pot 2\": \"is_adult\""));
+        assert!(kf.contains("\"GF Courtyard Pot 1\": \"is_child\""));
+        let saved_v: Json = json::parse(&fs::read_to_string(dir.join("logic/vanilla.json")).unwrap()).unwrap();
+        assert_eq!(saved_v.get("locations").and_then(|l| l.get("GF Courtyard Pot 1")).and_then(Json::as_str), Some("Rupees (5)"));
+        assert!(saved_v.get("locations").and_then(|l| l.get("GF Pot 1")).is_none());
         let _ = fs::remove_dir_all(&dir);
     }
 }
