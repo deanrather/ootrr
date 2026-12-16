@@ -81,7 +81,7 @@ const ALWAYS_RANGE: f32 = 999.0;
 const TURN_FROM: f32 = 21.0;
 const TURN_TO: f32 = 48.0;
 const TURN_SPEED: f32 = 2.0;
-const TURN_LERP: f32 = 0.03;
+const TURN_LERP: f32 = 0.15;
 const MIN_ROTATE: f32 = 0.1;
 const REACH: f32 = 0.0875;
 
