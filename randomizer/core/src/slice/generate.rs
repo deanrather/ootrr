@@ -1207,6 +1207,7 @@ pub(crate) mod tests {
         assert_eq!(plain.seed_file.asked, None);
         s.set(crate::ganon_trials::RANDOM, Value::Bool(true)).unwrap();
         s.set(crate::start_age::SETTING, Value::s("random")).unwrap();
+        s.set(crate::door_gate::SETTING, Value::s("open")).unwrap();
         for n in 0..4 {
             let g: Generated = generate_data(&d, &s, &format!("drawn {n}"), &GenOpts::default()).unwrap();
             let f: SeedFile = SeedFile::parse(&g.seed_file.to_text()).unwrap();
@@ -2321,6 +2322,12 @@ pub(crate) mod tests {
         child.into_iter().chain(adult).collect()
     }
 
+    /// The seed file as a player who picked the drawn values by hand gets it.
+    fn without_asked(g: &Generated) -> String {
+        assert!(g.seed_file.asked.is_some());
+        SeedFile { asked: None, ..g.seed_file.clone() }.to_text()
+    }
+
     #[test]
     fn a_random_start_with_a_closed_vanilla_or_classic_door_generates_for_both_rolls() {
         let d: Data = Data::load().unwrap();
@@ -2336,7 +2343,7 @@ pub(crate) mod tests {
                     let p: Plan = plan(&st).unwrap_or_else(|e| panic!("{door} {seed}: {e}"));
                     assert!(p.door.only, "{door} {seed}: {:?}", p.door);
                     let again: Generated = generate_data(&d, &st, &seed, &GenOpts::default()).unwrap_or_else(|e| panic!("{door} {seed} again: {e}"));
-                    assert_eq!(again.seed_file.to_text(), g.seed_file.to_text(), "{door} {seed}");
+                    assert_eq!(again.seed_file.to_text(), without_asked(&g), "{door} {seed}");
                 }
                 ages.push(want);
             }
@@ -2851,7 +2858,7 @@ pub(crate) mod tests {
                 assert!(p.door.song, "{seed}: {:?}", p.door);
             } else {
                 let c: Generated = generate_data(&d, &child, &seed, &GenOpts::default()).unwrap_or_else(|e| panic!("child {seed}: {e}"));
-                assert_eq!(g.seed_file.to_text(), c.seed_file.to_text(), "{seed}");
+                assert_eq!(without_asked(&g), c.seed_file.to_text(), "{seed}");
             }
         }
     }
