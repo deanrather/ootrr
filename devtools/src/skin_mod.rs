@@ -369,9 +369,9 @@ mod tests {
         println!("{used}\n{}", on_disk(&data));
         assert!(others(&on_disk(&data)) && wears(&on_disk(&data)).as_deref() == Some("Moss"));
         let before: String = on_disk(&data);
-        let asked: (u16, String) = ask(&data, &recipes, r#"{"op":"use","recipe":"Rust","enemy":"Enemy_C_Anubis","version":"$V"}"#, &mut any).unwrap_err();
+        let asked: Result<Json, (u16, String)> = ask(&data, &recipes, r#"{"op":"use","recipe":"Rust","enemy":"Enemy_C_Anubis","version":"$V"}"#, &mut any);
         println!("{asked:?}");
-        assert_eq!(asked, (409, "Enemy_C_Anubis wears \"Moss\" in the mod. Replace it?".to_string()));
+        assert_eq!(asked, Err((409, "Enemy_C_Anubis wears \"Moss\" in the mod. Replace it?".to_string())));
         assert_eq!(on_disk(&data), before);
         ask(&data, &recipes, r#"{"op":"use","recipe":"Rust","enemy":"Enemy_C_Anubis","replace":true,"version":"$V"}"#, &mut any).unwrap();
         assert!(others(&on_disk(&data)) && wears(&on_disk(&data)).as_deref() == Some("Rust"));
@@ -384,7 +384,7 @@ mod tests {
         ask(&data, &recipes, r#"{"op":"take_out","enemy":"Enemy_C_Anubis","version":"$V"}"#, &mut any).unwrap();
         assert_eq!(on_disk(&data), start());
         ask(&data, &recipes, r#"{"op":"take_out","enemy":"Enemy_C_Leever","version":"$V"}"#, &mut any).unwrap();
-        assert!(on_disk(&data).contains(POE) && !on_disk(&data).contains("Sand"));
+        assert_eq!(on_disk(&data), start().replace(&format!("{LEEVER},\r\n    "), ""));
         keep(&recipes, "Ghost", "", r#""Mt_Body": 1.0"#);
         let kept: String = on_disk(&data);
         sr::post(&recipes, &jp(r#"{"op":"remove","name":"Ghost"}"#).unwrap()).unwrap();
@@ -396,26 +396,26 @@ mod tests {
         let (data, recipes): (PB, PB) = dirs("refuse");
         fs::write(data.join(FILE), start()).unwrap();
         keep(&recipes, "Moss", &format!("\"{ANUBIS}\": [{BLUE}]"), "");
+        let long: String = "L".repeat(sf::NAME_LEN + 1);
+        keep(&recipes, &long, &format!("\"{ANUBIS}\": [{BLUE}]"), "");
+        let too_long: String = format!(r#"{{"op":"use","recipe":"{long}","enemy":"Enemy_C_Anubis","version":"$V"}}"#);
         let no_fit = &mut |r: &Recolour| -> Hr<()> { Err(Fail::new(422, &format!("{} cannot", r.class))) };
-        let stale: Result<Json, (u16, String)> = post(&data, &recipes, &jp(r#"{"op":"use","recipe":"Moss","enemy":"Enemy_C_Anubis","version":"0"}"#).unwrap(), &mut any).map_err(|f| (f.status, f.msg));
-        let cases: Vec<(Result<Json, (u16, String)>, u16, &str)> = vec![
-            (stale, 409, "changed since you read it"),
-            (ask(&data, &recipes, r#"{"op":"use","recipe":"Nope","enemy":"Enemy_C_Anubis","version":"$V"}"#, &mut any), 404, "Nope"),
-            (ask(&data, &recipes, r#"{"op":"take_out","enemy":"Enemy_C_Anubis","version":"$V"}"#, &mut any), 404, "Enemy_C_Anubis wears no recolour"),
-            (ask(&data, &recipes, r#"{"op":"use","recipe":"Moss","enemy":"Enemy_C_DarkLink","version":"$V"}"#, &mut any), 422, "custom enemy skins: Enemy_C_DarkLink cannot take a recolour: it wears the skins of Link."),
-            (ask(&data, &recipes, r#"{"op":"use","recipe":"Moss","enemy":"Enemy_C_Anubis","version":"$V"}"#, no_fit), 422, "Enemy_C_Anubis cannot"),
-            (ask(&data, &recipes, r#"{"op":"paint","enemy":"Enemy_C_Anubis","version":"$V"}"#, &mut any), 400, "op must be"),
-        ];
-        for (got, status, says) in cases {
+        let refused = |got: Result<Json, (u16, String)>, status: u16, says: &str| {
             println!("{got:?}");
-            let (s, m): (u16, String) = got.unwrap_err();
-            assert!(s == status && m.contains(says), "{s} {m}");
-            assert_eq!(on_disk(&data), start());
-        }
+            assert!(matches!(&got, Err((s, m)) if *s == status && m.contains(says)), "{got:?}");
+            assert_eq!(on_disk(&data), start(), "{says}");
+        };
+        refused(post(&data, &recipes, &jp(r#"{"op":"use","recipe":"Moss","enemy":"Enemy_C_Anubis","version":"0"}"#).unwrap(), &mut any).map_err(|f| (f.status, f.msg)), 409, "changed since you read it");
+        refused(ask(&data, &recipes, r#"{"op":"use","recipe":"Nope","enemy":"Enemy_C_Anubis","version":"$V"}"#, &mut any), 404, "Nope");
+        refused(ask(&data, &recipes, r#"{"op":"take_out","enemy":"Enemy_C_Anubis","version":"$V"}"#, &mut any), 404, "Enemy_C_Anubis wears no recolour");
+        refused(ask(&data, &recipes, r#"{"op":"use","recipe":"Moss","enemy":"Enemy_C_DarkLink","version":"$V"}"#, &mut any), 422, "custom enemy skins: Enemy_C_DarkLink cannot take a recolour: it wears the skins of Link.");
+        refused(ask(&data, &recipes, r#"{"op":"use","recipe":"Moss","enemy":"Enemy_C_Anubis","version":"$V"}"#, no_fit), 422, "Enemy_C_Anubis cannot");
+        refused(ask(&data, &recipes, &too_long, &mut any), 422, "custom enemy skins: Enemy_C_Anubis: the name must be at most 40 characters with no control character.");
+        refused(ask(&data, &recipes, r#"{"op":"paint","enemy":"Enemy_C_Anubis","version":"$V"}"#, &mut any), 400, "op must be");
         fs::write(data.join(FILE), "{\"format\": 1, \"enemies\": {\"Enemy_C_Leever\": {\"name\": \"Sand\"}}}").unwrap();
-        let (s, m): (u16, String) = ask(&data, &recipes, r#"{"op":"use","recipe":"Moss","enemy":"Enemy_C_Anubis","version":"$V"}"#, &mut any).unwrap_err();
-        println!("{s} {m}");
-        assert_eq!((s, m.as_str()), (422, "custom enemy skins: Enemy_C_Leever: the entry changes no skin and no glow."));
+        let got: Result<Json, (u16, String)> = ask(&data, &recipes, r#"{"op":"use","recipe":"Moss","enemy":"Enemy_C_Anubis","version":"$V"}"#, &mut any);
+        println!("{got:?}");
+        assert_eq!(got, Err((422, "custom enemy skins: Enemy_C_Leever: the entry changes no skin and no glow.".to_string())));
     }
 
     #[test]
@@ -425,19 +425,12 @@ mod tests {
         let mut c: Cache = Cache::default();
         let silver: &str = "Mt_Armor_Enemy_IronKnuckle_Silver_Alb.1";
         keep(&recipes, "Moss", &format!("\"{ANUBIS}\": [{BLUE}]"), r#""Mt_Weight": 4.0"#);
-        let mut done: Vec<&str> = Vec::new();
-        for pick in ["hue", "grey"] {
-            keep(&recipes, "Steel", &format!("\"{silver}\": [{}]", BLUE.replace("hue", pick)), "");
-            let mut fit = |r: &Recolour| fits(&mut l, &mut c, r).map_err(|w| Fail::new(422, &w));
-            if ask(&data, &recipes, r#"{"op":"use","recipe":"Steel","enemy":"Enemy_C_KnuckleSilver","replace":true,"version":"$V"}"#, &mut fit).is_ok() {
-                done.push(pick);
-                break;
-            }
-        }
+        keep(&recipes, "Steel", &format!("\"{silver}\": [{BLUE}]"), "");
         let mut fit = |r: &Recolour| fits(&mut l, &mut c, r).map_err(|w| Fail::new(422, &w));
+        ask(&data, &recipes, r#"{"op":"use","recipe":"Steel","enemy":"Enemy_C_KnuckleSilver","version":"$V"}"#, &mut fit).unwrap();
         ask(&data, &recipes, r#"{"op":"use","recipe":"Moss","enemy":"Enemy_C_Anubis","version":"$V"}"#, &mut fit).unwrap();
         let all: Vec<Recolour> = sf::parse(&on_disk(&data)).unwrap();
-        println!("{} picks {done:?}", on_disk(&data));
+        println!("{}", on_disk(&data));
         assert_eq!(all.iter().map(|r| r.class.as_str()).collect::<Vec<_>>(), vec!["Enemy_C_KnuckleSilver", "Enemy_C_Anubis"]);
         for r in &all {
             let v: Verdict = sk::verdict(&mut |p: &str| read_dec(&mut l, p, None), &r.class).unwrap();
@@ -450,9 +443,9 @@ mod tests {
         for (name, says) in [("Dull", "part 1 of Mt_Body_Enemy_Anubis_Alb takes no colour"), ("Away", "its model has no material Mt_Nothing")] {
             let mut fit = |r: &Recolour| fits(&mut l, &mut c, r).map_err(|w| Fail::new(422, &w));
             let body: String = format!(r#"{{"op":"use","recipe":"{name}","enemy":"Enemy_C_Anubis","replace":true,"version":"$V"}}"#);
-            let (s, m): (u16, String) = ask(&data, &recipes, &body, &mut fit).unwrap_err();
-            println!("{s} {m}");
-            assert!(s == 422 && m.contains(says) && m.contains("Enemy_C_Anubis"), "{m}");
+            let got: Result<Json, (u16, String)> = ask(&data, &recipes, &body, &mut fit);
+            println!("{got:?}");
+            assert!(matches!(&got, Err((422, m)) if m.contains(says) && m.contains("Enemy_C_Anubis")), "{got:?}");
             assert_eq!(on_disk(&data), before);
         }
     }
@@ -480,6 +473,11 @@ mod tests {
         let anubis: &Json = rows.iter().find(|r| r.get("enemy").and_then(Json::as_str) == Some("Enemy_C_Anubis")).unwrap();
         assert_eq!(anubis.get("has").and_then(Json::as_str), Some("Old"));
         assert!(anubis.get("why").and_then(Json::as_str).is_some_and(|w| w.contains("its model has no material Mt_Nothing")), "{anubis}");
+        let long: String = "L".repeat(sf::NAME_LEN + 1);
+        keep(&recipes, &long, &format!("\"{ANUBIS}\": [{BLUE}]"), "");
+        let named: Json = enemies(&mut l, &mut c, &sr::find(&recipes, &long).unwrap(), &listed);
+        let row: Option<&Json> = named.as_arr().unwrap().iter().find(|r| r.get("enemy").and_then(Json::as_str) == Some("Enemy_C_Anubis"));
+        assert_eq!(row.and_then(|r| r.get("why")).and_then(Json::as_str), Some("custom enemy skins: Enemy_C_Anubis: the name must be at most 40 characters with no control character."), "{named}");
         let beamos: &str = NOT[0].0;
         let mut on_beamos: Json = recipe.clone();
         on_beamos.put("enemy", sk::base(beamos).unwrap().into());

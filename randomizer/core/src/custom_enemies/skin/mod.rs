@@ -163,7 +163,7 @@ fn model_path(project: &str, fmdb: &str) -> String {
     format!("Model/{project}.{fmdb}.bfres.zs")
 }
 
-fn anim_path(project: &str) -> String {
+pub fn anim_path(project: &str) -> String {
     format!("Model/{project}.anim.bfres.zs")
 }
 

@@ -276,10 +276,6 @@ fn anim_projects(pack: &BM<String, Vec<u8>>, comps: &BM<String, String>) -> Vec<
     merged.get("AnimationResources").and_then(Node::as_arr).unwrap_or(&[]).iter().filter_map(|i| i.get("ModelProjectName").and_then(Node::as_str)).map(str::to_string).collect()
 }
 
-fn anim_path(proj: &str) -> String {
-    format!("Model/{proj}.anim.bfres.zs")
-}
-
 type Actor = (BM<String, Vec<u8>>, BM<String, String>, Vec<String>);
 
 fn actor(lib: &mut Library, kind: &str, mi: Option<usize>) -> Res<Result<Actor, String>> {
@@ -386,7 +382,7 @@ pub fn check(lib: &mut Library, kind: &str, mi: Option<usize>) -> Res<Json> {
 
     let mut anim_clips: BM<String, Vec<String>> = BM::new();
     for proj in &anim_projects {
-        let apath: String = anim_path(proj);
+        let apath: String = skin::anim_path(proj);
         match read_dec(lib, &apath, mi)? {
             Some(ab) => {
                 anim_clips.insert(proj.clone(), parse_bfres_anims(&ab));

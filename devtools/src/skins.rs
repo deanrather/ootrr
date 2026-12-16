@@ -3,7 +3,7 @@ use std::collections::BTreeMap as BM;
 use ootrr_core::ap::pack::base64;
 use ootrr_core::colors::NAMES;
 pub(crate) use ootrr_core::custom_enemies::skin::is_skin;
-use ootrr_core::custom_enemies::skin::{glows, is_glow, stem, variants, Light, ENDS};
+use ootrr_core::custom_enemies::skin::{glows, is_glow, stem, tex_path, variants, Light, ENDS};
 use ootrr_core::error::Res;
 use ootrr_core::json::Json;
 use ootrr_core::tex::bntx::{self, Tex};
@@ -84,10 +84,6 @@ fn candidates(run: &str) -> Vec<&str> {
     let mut out: Vec<&str> = vec![run, &run[1..]];
     out.retain(|c| is_skin(c) && stem(c).len() > ENDS[0].len());
     out
-}
-
-fn tex_path(name: &str) -> String {
-    format!("Tex/{name}.bntx.zs")
 }
 
 fn read_tex(lib: &mut Library, name: &str) -> Res<Result<(Vec<u8>, Tex), String>> {
