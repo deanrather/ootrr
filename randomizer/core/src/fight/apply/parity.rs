@@ -1,0 +1,328 @@
+use std::collections::BTreeMap as BM;
+
+use crate::ainb::build::QUERY;
+use crate::ainb::Ainb;
+use crate::fight::recipe::{class_of, label_of};
+
+const CMD: usize = 0x18;
+const ROOT_AT: usize = 0x14;
+
+fn roots(a: &Ainb) -> Vec<usize> {
+    (0..a.cmds.len() / CMD).map(|c| c * CMD + ROOT_AT).map(|o| u32::from_le_bytes([a.cmds[o], a.cmds[o + 1], a.cmds[o + 2], a.cmds[o + 3]]) as usize).collect()
+}
+
+fn value(a: &Ainb, k: usize, v: &[u8]) -> String {
+    let w = |i: usize| -> [u8; 4] { [v[4 * i], v[4 * i + 1], v[4 * i + 2], v[4 * i + 3]] };
+    match (k, v.len()) {
+        (0, 4) => i32::from_le_bytes(w(0)).to_string(),
+        (1, 4) => (u32::from_le_bytes(w(0)) != 0).to_string(),
+        (2, 4) => f32::from_le_bytes(w(0)).to_string(),
+        (3, 4) => format!("{:?}", a.s(u32::from_le_bytes(w(0)))),
+        (4, 12) => format!("({}, {}, {})", f32::from_le_bytes(w(0)), f32::from_le_bytes(w(1)), f32::from_le_bytes(w(2))),
+        _ => format!("{v:02x?}"),
+    }
+}
+
+fn props(a: &Ainb, i: usize) -> Vec<String> {
+    a.slots(i)[0].iter().map(|p| format!("property {} {} = {}", p.k, p.name, value(a, p.k, &p.val))).collect()
+}
+
+fn outs(a: &Ainb, i: usize) -> Vec<String> {
+    a.slots(i)[2].iter().map(|o| format!("output {} {} {} read {}", o.k, o.name, o.class, o.flags != 0)).collect()
+}
+
+fn nth_query(a: &Ainb, pos: u16) -> Option<usize> {
+    (0..a.els.len()).filter(|&j| a.role(j) & QUERY != 0).nth(pos as usize)
+}
+
+struct Walk<'g> {
+    a: &'g Ainb,
+    b: &'g Ainb,
+    pairs: BM<usize, usize>,
+    back: BM<usize, usize>,
+    todo: Vec<(usize, usize, String)>,
+    diffs: Vec<String>,
+}
+
+pub struct Found {
+    pub nodes: usize,
+    pub diffs: Vec<String>,
+}
+
+impl Walk<'_> {
+    fn pair(&mut self, x: usize, y: usize, at: &str) {
+        let (xa, yb): (bool, bool) = (x < self.a.els.len(), y < self.b.els.len());
+        if !xa || !yb {
+            if xa != yb {
+                self.diffs.push(format!("{at}: one side leads to no card"));
+            }
+            return;
+        }
+        match (self.pairs.get(&x).copied(), self.back.get(&y).copied()) {
+            (None, None) => {
+                self.pairs.insert(x, y);
+                self.back.insert(y, x);
+                self.todo.push((x, y, at.to_string()));
+            }
+            (Some(z), _) if z == y => {}
+            _ => self.diffs.push(format!("{at}: {} and {} are each met as another node elsewhere", label_of(self.a, x), label_of(self.b, y))),
+        }
+    }
+
+    fn ins(&mut self, x: usize, y: usize, at: &str) -> (Vec<String>, Vec<String>) {
+        let side = |g: &Ainb, i: usize| -> Vec<(String, Option<(usize, String)>)> {
+            g.slots(i)[1]
+                .iter()
+                .map(|s| {
+                    if s.src >= 0 {
+                        let src: usize = s.src as usize;
+                        let plug: Option<usize> = g.find_in(i, s.k, s.name).and_then(|n| g.input(s.k, n)).and_then(|x| usize::try_from(x.plug).ok());
+                        let o: String = plug.and_then(|p| g.slots(src)[2].iter().filter(|o| o.k == s.k).nth(p).map(|o| o.name.to_string())).unwrap_or_else(|| "nothing".to_string());
+                        (format!("input {} {} {} reads {o}", s.k, s.name, s.class), Some((src, s.name.to_string())))
+                    } else if s.src <= -100 {
+                        (format!("input {} {} reads several places {} {}", s.k, s.name, s.src, s.flags), None)
+                    } else {
+                        (format!("input {} {} {} flags {:#x} = {}", s.k, s.name, s.class, s.flags, value(g, s.k, &s.val)), None)
+                    }
+                })
+                .collect()
+        };
+        let (l, r): (Vec<(String, Option<(usize, String)>)>, Vec<(String, Option<(usize, String)>)>) = (side(self.a, x), side(self.b, y));
+        for ((dl, sl), (dr, sr)) in l.iter().zip(r.iter()) {
+            if let (Some((p, n)), Some((q, _))) = (sl, sr)
+                && dl == dr
+            {
+                self.pair(*p, *q, &format!("{at} > input {n}"));
+            }
+        }
+        (l.into_iter().map(|x| x.0).collect(), r.into_iter().map(|x| x.0).collect())
+    }
+
+    fn node(&mut self, x: usize, y: usize, at: &str) {
+        let (a, b): (&Ainb, &Ainb) = (self.a, self.b);
+        let here: String = format!("{at} {}", class_of(a, x));
+        if class_of(a, x) != class_of(b, y) || a.el_type(x) != b.el_type(y) {
+            self.diffs.push(format!("{at}: {} against {}", label_of(a, x), label_of(b, y)));
+            return;
+        }
+        let (il, ir): (Vec<String>, Vec<String>) = self.ins(x, y, &here);
+        for (what, l, r) in [("properties", props(a, x), props(b, y)), ("inputs", il, ir), ("outputs", outs(a, x), outs(b, y))] {
+            if l != r {
+                let only_l: Vec<&String> = l.iter().filter(|s| !r.contains(s)).collect();
+                let only_r: Vec<&String> = r.iter().filter(|s| !l.contains(s)).collect();
+                self.diffs.push(format!("{here}: {what} differ: recipe has {only_l:?}, hand-written has {only_r:?}"));
+            }
+        }
+        let reads = |g: &Ainb, i: usize| -> Vec<String> { g.params[i].group(0).iter().map(|q| format!("{} {}", if (q.a as usize) < g.els.len() { class_of(g, q.a as usize) } else { q.a.to_string() }, g.s(q.b))).collect() };
+        let (pl, pr): (Vec<String>, Vec<String>) = (reads(a, x), reads(b, y));
+        if pl != pr {
+            self.diffs.push(format!("{}: read plugs {pl:?} from the recipe, {pr:?} by hand", label_of(a, x)));
+        }
+        let (kl, kr): (Vec<(String, usize)>, Vec<(String, usize)>) = (exits(a, x), exits(b, y));
+        if kl.iter().map(|k| &k.0).ne(kr.iter().map(|k| &k.0)) {
+            self.diffs.push(format!("{here}: exits differ: recipe {:?}, hand-written {:?}", kl.iter().map(|k| &k.0).collect::<Vec<&String>>(), kr.iter().map(|k| &k.0).collect::<Vec<&String>>()));
+        }
+        for (j, ((n, c), (_, d))) in kl.iter().zip(kr.iter()).enumerate() {
+            self.pair(*c, *d, &format!("{here} > exit {j} {n:?}"));
+        }
+    }
+
+    fn queries(&mut self) {
+        let pairs: Vec<(usize, usize)> = self.pairs.iter().map(|(x, y)| (*x, *y)).collect();
+        for (x, y) in pairs {
+            let mut l: Vec<Option<usize>> = self.a.queries_listed(x).into_iter().map(|p| nth_query(self.a, p).and_then(|q| self.pairs.get(&q).copied())).collect();
+            let mut r: Vec<Option<usize>> = self.b.queries_listed(y).into_iter().map(|p| nth_query(self.b, p)).collect();
+            l.sort();
+            r.sort();
+            if l != r {
+                self.diffs.push(format!("{}: the questions it lists differ", label_of(self.a, x)));
+            }
+        }
+    }
+}
+
+fn exits(a: &Ainb, i: usize) -> Vec<(String, usize)> {
+    a.params[i].group(2).iter().map(|q| (a.s(q.b).to_string(), q.a as usize)).collect()
+}
+
+pub fn differences(a: &Ainb, b: &Ainb) -> Found {
+    let mut w: Walk = Walk { a, b, pairs: BM::new(), back: BM::new(), todo: Vec::new(), diffs: Vec::new() };
+    let (ra, rb): (Vec<usize>, Vec<usize>) = (roots(a), roots(b));
+    if ra.len() != rb.len() {
+        w.diffs.push(format!("{} starts against {}", ra.len(), rb.len()));
+    }
+    for (j, (x, y)) in ra.into_iter().zip(rb).enumerate() {
+        w.pair(x, y, &format!("start {j}"));
+    }
+    while let Some((x, y, at)) = w.todo.pop() {
+        w.node(x, y, &at);
+    }
+    w.queries();
+    Found { nodes: w.pairs.len(), diffs: w.diffs }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path as P, PathBuf as PB};
+
+    use super::*;
+    use crate::ainb::title;
+    use crate::byml::Byml as By;
+    use crate::custom_enemies::floormaster_mini::{file, files, rename, repoint, stem};
+    use crate::custom_enemies::moblin_club as mc;
+    use crate::custom_enemies::pack as pk;
+    use crate::fight::apply::{apply, write, Applied};
+    use crate::fight::recipe::{parse, Change, Recipe};
+    use crate::json::Json as J;
+    use crate::modpack::Pack;
+    use crate::romfs::Romfs;
+    use crate::rsizetable::{self, Rst};
+    use crate::sarc::{self, Entry};
+
+    const RECIPE: &str = include_str!("../../../../../data/fights/Enemy_C_MoblinClub.json");
+    const MODULE_END: &str = ".action.basicattack.module.ainb";
+
+    fn game() -> Option<Romfs> {
+        let p: PB = ootrr_game::test_romfs::path();
+        if !p.join("Pack").is_dir() {
+            eprintln!("skipped: no game folder at {}, set OOTRR_ROMFS and OOTRR_TESTS=all", p.display());
+            return None;
+        }
+        Some(Romfs::open(&p).unwrap())
+    }
+
+    fn graph(es: &[Entry], p: &str) -> Ainb {
+        Ainb::parse(&es.iter().find(|e| e.name == p).unwrap_or_else(|| panic!("no {p}")).data).unwrap()
+    }
+
+    fn against_hand_written(rf: &mut Romfs, r: &Recipe) -> Found {
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(mc::BASE)).unwrap()).unwrap();
+        let ap: Applied = apply(&es, r, rf).unwrap();
+        assert!(ap.notes.is_empty(), "{:?}", ap.notes);
+        let hand: Vec<Entry> = mc::build(&es, mc::BASE, mc::CLASS).unwrap();
+        let module: &str = ap.own.iter().find(|p| p.ends_with(MODULE_END)).unwrap();
+        eprintln!("the swing file is {module} from the recipe and {} by hand", mc::BASIC_ATTACK_NEW);
+        let mut f: Found = differences(&graph(&ap.entries, mc::LAND_BATTLE_NEW), &graph(&hand, mc::LAND_BATTLE_NEW));
+        let s: Found = differences(&graph(&ap.entries, module), &graph(&hand, mc::BASIC_ATTACK_NEW));
+        f.nodes += s.nodes;
+        f.diffs.extend(s.diffs.into_iter().map(|x| format!("swing: {x}")));
+        let perc: String = pk::perception_file(mc::CLASS);
+        if By::parse(&graph_bytes(&ap.entries, &perc)).unwrap().root != By::parse(&graph_bytes(&hand, &perc)).unwrap().root {
+            f.diffs.push("the perception file differs".to_string());
+        }
+        let mut root: Ainb = graph(&ap.entries, mc::ACTION_ROOT_NEW);
+        for i in root.find_els(stem(module)) {
+            rename(&mut root, i, stem(mc::BASIC_ATTACK_NEW));
+        }
+        repoint(&mut root, file(module), file(mc::BASIC_ATTACK_NEW)).unwrap();
+        let hr: Ainb = graph(&hand, mc::ACTION_ROOT_NEW);
+        let rt: Found = differences(&root, &hr);
+        f.nodes += rt.nodes;
+        f.diffs.extend(rt.diffs.into_iter().map(|x| format!("action root: {x}")));
+        if files(&root) != files(&hr) || title(&root) != title(&hr) {
+            f.diffs.push(format!("action root: files {:?} title {:?} from the recipe, files {:?} title {:?} by hand", files(&root), title(&root), files(&hr), title(&hr)));
+        }
+        let names = |es: &[Entry]| -> Vec<String> {
+            let mut v: Vec<String> = es.iter().map(|e| if e.name == module { mc::BASIC_ATTACK_NEW.to_string() } else { e.name.clone() }).collect();
+            v.sort();
+            v
+        };
+        if names(&ap.entries) != names(&hand) {
+            f.diffs.push("the two packs hold different file names".to_string());
+        }
+        for p in [mc::LAND_ASC_NEW.to_string(), mc::SCHED_NEW.to_string(), mc::BSA_NEW.to_string(), pk::actor_file(mc::CLASS)] {
+            if graph_bytes(&ap.entries, &p) != graph_bytes(&hand, &p) {
+                f.diffs.push(format!("{p} differs"));
+            }
+        }
+        f
+    }
+
+    fn graph_bytes(es: &[Entry], p: &str) -> Vec<u8> {
+        es.iter().find(|e| e.name == p).unwrap().data.clone()
+    }
+
+    #[test]
+    fn feat_the_moblin_recipe_makes_the_hand_written_club_moblin_and_one_changed_value_shows() {
+        let Some(mut rf) = game() else { return };
+        let r: Recipe = parse(RECIPE).unwrap();
+        let f: Found = against_hand_written(&mut rf, &r);
+        for x in &f.diffs {
+            eprintln!("DIFF {x}");
+        }
+        eprintln!("compared {} reached nodes of the fight, the swing and the action root, {} differences", f.nodes, f.diffs.len());
+        assert!(f.nodes > 50, "{}", f.nodes);
+        assert!(f.diffs.is_empty(), "{} differences, first {:?}", f.diffs.len(), f.diffs.first());
+        let mut bent: Recipe = r.clone();
+        let Some(Change::Add { values, .. }) = bent.changes.iter_mut().find(|c| matches!(c, Change::Add { card, .. } if card == "turn_while")) else {
+            panic!("the recipe adds no turn_while");
+        };
+        values.retain(|v| v.0 != "lerp");
+        values.push(("lerp".to_string(), J::Num(0.16)));
+        let d2: Vec<String> = against_hand_written(&mut rf, &bent).diffs;
+        assert_eq!(d2.len(), 1, "{d2:?}");
+        assert!(d2[0].contains("RotateBaseLerpRate"), "{d2:?}");
+        eprintln!("with lerp 0.16: {}", d2[0]);
+    }
+
+    #[test]
+    fn feat_a_feed_puts_its_read_plug_where_the_games_own_graphs_put_it_for_that_kind_of_value() {
+        let Some(mut rf) = game() else { return };
+        let mut packs: Vec<String> = rf.list("Pack/Actor").unwrap().into_iter().filter(|p| p.ends_with(".pack.zs")).collect();
+        packs.push("Pack/AI.Global.Product.111.pack.zs".to_string());
+        let mut n: BM<(usize, &str), usize> = BM::new();
+        let mut seen: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        for p in &packs {
+            for e in sarc::parse(&rf.read_zs(p).unwrap()).unwrap().into_iter().filter(|e| e.name.ends_with(".ainb")) {
+                let Ok(a) = Ainb::parse(&e.data) else { continue };
+                if !seen.insert(e.name.clone()) {
+                    continue;
+                }
+                for i in 0..a.els.len() {
+                    for s in a.slots(i)[1].iter().filter(|s| s.src >= 0 && (s.src as usize) < a.els.len() && a.role(s.src as usize) & QUERY != 0) {
+                        let src: usize = s.src as usize;
+                        let at: &str = match (a.params[i].group(0).iter().any(|q| q.a as usize == src), a.params[src].group(0).iter().any(|q| q.a as usize == i)) {
+                            (true, true) => "both",
+                            (true, false) => "reader",
+                            (false, true) => "source",
+                            (false, false) => "neither",
+                        };
+                        *n.entry((s.k, at)).or_insert(0) += 1;
+                    }
+                }
+            }
+        }
+        eprintln!("inputs that read a question, in {} graphs, by kind and where the read plug is: {n:?}", seen.len());
+        let c = |k: usize, at: &str| -> usize { n.get(&(k, at)).copied().unwrap_or(0) };
+        for k in [1, 2] {
+            assert!(c(k, "reader") > 1000 && c(k, "source") + c(k, "neither") == 0, "kind {k}");
+        }
+        for k in [0, 3, 4] {
+            assert!(c(k, "reader") * 100 < c(k, "source") + c(k, "neither"), "kind {k}");
+        }
+        assert!(c(4, "source") > 2 * c(4, "neither"));
+    }
+
+    #[test]
+    fn feat_a_test_mod_made_from_the_moblin_recipe_loads_its_flows() {
+        let Some(mut rf) = game() else { return };
+        let r: Recipe = parse(RECIPE).unwrap();
+        let load: PB = match std::env::var_os("OOTRR_T06B_MOD") {
+            Some(p) => PB::from(p),
+            None => P::new(env!("CARGO_MANIFEST_DIR")).join("../../target/fight_t06b_mod"),
+        };
+        let pack: Pack = Pack::create_for(&load, "0100F2C0115B6000", "ace-t06", crate::modpack::Host::Longshot).unwrap();
+        let _ = std::fs::remove_dir_all(pack.root.join("romfs"));
+        let mut rst: Option<Rst> = Some(rsizetable::load(&mut rf).unwrap());
+        assert!(write(&mut rf, &pack, &mut rst, &r).unwrap() > 0);
+        pack.write_romfs(rsizetable::TABLE_PATH, &rst.unwrap().to_zs().unwrap()).unwrap();
+        let romfs: PB = pack.root.join("romfs");
+        let out: Vec<Entry> = sarc::parse(&rf.zs.decompress(&std::fs::read(romfs.join(pk::pack_of(mc::CLASS))).unwrap()).unwrap()).unwrap();
+        for e in out.iter().filter(|e| e.name.ends_with(".ainb")) {
+            let g: Ainb = Ainb::parse(&e.data).unwrap();
+            assert!(crate::ainb::audit(&g).is_empty(), "{}: {:?}", e.name, crate::ainb::audit(&g));
+        }
+        assert!(crate::flow_extra::analyzed::worked(&mut rf, &romfs).unwrap().is_none());
+        eprintln!("test mod from the Moblin recipe written to {}", pack.root.display());
+    }
+}

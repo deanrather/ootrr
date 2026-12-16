@@ -1,6 +1,8 @@
 mod add;
 mod data;
 mod graph;
+#[cfg(test)]
+mod parity;
 mod verify;
 
 use std::fmt;
@@ -1018,9 +1020,14 @@ mod tests {
     }
 
     #[test]
+    fn feat_shockwave_follows_his_facing_adds_into_the_swing() {
+        added_and_linked("face_home");
+    }
+
+    #[test]
     fn feat_every_card_template_has_a_test_that_adds_it() {
         let names: Vec<String> = Cards::load().unwrap().cards.into_iter().map(|c| c.id).collect();
-        assert_eq!(names, ["turn_to_link", "run_to_link", "walk_to_link", "stand_still", "wait_frames", "turn_while", "in_front", "close", "at_random"]);
+        assert_eq!(names, ["turn_to_link", "run_to_link", "walk_to_link", "stand_still", "wait_frames", "turn_while", "in_front", "close", "at_random", "face_home"]);
     }
 
     fn f32_in(a: &Ainb, el: usize, name: &str) -> f32 {

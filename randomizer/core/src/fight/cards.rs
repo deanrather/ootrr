@@ -187,6 +187,7 @@ pub struct Card {
     pub fields: Vec<Field>,
     pub sources: Vec<Source>,
     pub own_copy: Option<OwnCopy>,
+    pub offered: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -412,7 +413,7 @@ fn field_of(key: &str, v: &J, nodes: &[Node], at: &str) -> Res<Field> {
 
 fn card_of(id: &str, v: &J, verbs: &[Verb]) -> Res<Card> {
     let at: String = format!("{FILE}: card {id}");
-    keys(v, &["name", "group", "verb", "command", "clips", "clips_note", "tested", "nodes", "links", "needs_linked", "exits", "fields", "sources", "own_copy"], &at)?;
+    keys(v, &["name", "group", "verb", "command", "clips", "clips_note", "tested", "nodes", "links", "needs_linked", "exits", "fields", "sources", "own_copy", "offered"], &at)?;
     let mut nodes: Vec<Node> = Vec::new();
     for (i, x) in list(v, "nodes", &at)?.iter().enumerate() {
         let n: Node = node_of(x, &format!("{at}, node {i}"))?;
@@ -493,7 +494,8 @@ fn card_of(id: &str, v: &J, verbs: &[Verb]) -> Res<Card> {
             Some(OwnCopy { file: text(o, "file", &w)?, commit: text(o, "commit", &w)?, function: text(o, "function", &w)? })
         }
     };
-    Ok(Card { id: id.to_string(), name: text(v, "name", &at)?, kind, verb, command, clips, clips_note: clips_note.to_string(), tested: flag(v, "tested", &at)?, nodes, links, needs_linked, exits, fields, sources, own_copy })
+    let offered: bool = v.get("offered").is_none() || flag(v, "offered", &at)?;
+    Ok(Card { id: id.to_string(), name: text(v, "name", &at)?, kind, verb, command, clips, clips_note: clips_note.to_string(), tested: flag(v, "tested", &at)?, nodes, links, needs_linked, exits, fields, sources, own_copy, offered })
 }
 
 #[cfg(test)]
@@ -536,7 +538,7 @@ mod tests {
     #[test]
     fn the_nine_cards_are_the_nine_of_the_spec_in_order() {
         let c: Cards = cards();
-        let got: Vec<(&str, &str)> = c.cards.iter().map(|x| (x.id.as_str(), x.name.as_str())).collect();
+        let got: Vec<(&str, &str)> = c.cards.iter().filter(|x| x.offered).map(|x| (x.id.as_str(), x.name.as_str())).collect();
         let want: Vec<(&str, &str)> = vec![
             ("turn_to_link", "Turn to Link"),
             ("run_to_link", "Run to Link"),
@@ -549,6 +551,8 @@ mod tests {
             ("at_random", "At random"),
         ];
         assert_eq!(got, want);
+        let hidden: Vec<(&str, &str)> = c.cards.iter().filter(|x| !x.offered).map(|x| (x.id.as_str(), x.name.as_str())).collect();
+        assert_eq!(hidden, [("face_home", "Shockwave follows his facing")]);
         assert_eq!(c.cards.iter().filter(|k| k.kind == Kind::Question).count(), 3);
         for q in c.cards.iter().filter(|x| x.kind == Kind::Question) {
             assert_eq!(q.exits.len(), 2, "{}", q.id);

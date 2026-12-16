@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Fight Editor cards",
-  "description": "The nine cards of the Fight Editor: their nodes by class, links, exits, fields and the places where the game itself uses the pattern. Names, GUIDs and our own values only; nothing of the game's own data. Read by fight::cards, which also checks that a GUID is 32 lower-case hex digits, that every card names a verb listed in verbs, and that every source is found exactly once in the game files.",
+  "description": "The cards of the Fight Editor (the nine the page offers and the ones it never offers): their nodes by class, links, exits, fields and the places where the game itself uses the pattern. Names, GUIDs and our own values only; nothing of the game's own data. Read by fight::cards, which also checks that a GUID is 32 lower-case hex digits, that every card names a verb listed in verbs, and that every source is found exactly once in the game files.",
   "type": "object",
   "additionalProperties": false,
   "required": ["format", "note", "verbs", "cards"],
@@ -156,7 +156,8 @@
         "exits": { "type": "array", "items": { "$ref": "#/$defs/exit" } },
         "fields": { "type": "object", "additionalProperties": { "$ref": "#/$defs/field" } },
         "sources": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/source" } },
-        "own_copy": { "$ref": "#/$defs/own_copy" }
+        "own_copy": { "$ref": "#/$defs/own_copy" },
+        "offered": { "type": "boolean", "description": "false: a recipe may add the card, and the page never offers it. Missing means true." }
       }
     }
   }

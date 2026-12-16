@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "note": "The nine cards of the Fight Editor, read by fight::cards. Names, GUIDs and our own values only, no game bytes. A GUID is only found together with its graph, its class and (for a composite node) its element type: GUIDs repeat inside 77 of the 1,844 graphs. Verb numbers: 1 Walk, 2 WalkBackwards (guess), 3 Strafe, 4 Run, 22 Turn, 40 Wait, 73 Search (guess), 112 BasicAttack; Run is verb 4 and Walk is verb 1, found 16 Dec by matching the variation names the fight nodes pass against each enemy's action list (the game has no name table). The Club Moblin's action root answers Run, Walk, Strafe and WalkBackwards, but his animation file has no clip of those names: a card that needs one is kept and the page decides how to show it. A clip is never substituted. Turn needs no clip check by name: his Turn plays whatever ASCommand says. A value is stored as the game stores it, with its unit and the unit to show. tested is false on every card and tried is false on every field unless a game run is cited in tried_source. Where research.md and the first cards.json disagree, research.md wins (the Range constant of the in-front question is radians).",
+  "note": "The cards of the Fight Editor, read by fight::cards: the nine the page offers, and face_home, which a recipe may add and the page never offers (offered false). Names, GUIDs and our own values only, no game bytes. A GUID is only found together with its graph, its class and (for a composite node) its element type: GUIDs repeat inside 77 of the 1,844 graphs. Verb numbers: 1 Walk, 2 WalkBackwards (guess), 3 Strafe, 4 Run, 22 Turn, 40 Wait, 73 Search (guess), 112 BasicAttack; Run is verb 4 and Walk is verb 1, found 16 Dec by matching the variation names the fight nodes pass against each enemy's action list (the game has no name table). The Club Moblin's action root answers Run, Walk, Strafe and WalkBackwards, but his animation file has no clip of those names: a card that needs one is kept and the page decides how to show it. A clip is never substituted. Turn needs no clip check by name: his Turn plays whatever ASCommand says. A value is stored as the game stores it, with its unit and the unit to show. tested is false on every card and tried is false on every field unless a game run is cited in tried_source. Where research.md and the first cards.json disagree, research.md wins (the Range constant of the in-front question is radians).",
   "verbs": {
     "1": { "name": "Walk", "sure": "read", "proof": "18 invoke nodes pass variations that each equal an action row Walk:<variation>; no other action name fits all 18" },
     "2": { "name": "WalkBackwards", "sure": "guess", "proof": "the only user is the Gohma back-walk graph node 0; a rail move of the big Poe" },
@@ -159,11 +159,11 @@
       "tested": false,
       "nodes": [
         { "id": "args", "class": "QueryBSAGetActionVerbArgs", "shared": true },
-        { "id": "frame", "class": "QueryASGetSklAnmCurrentFrame", "inputs": { "Slot": 0 } },
+        { "id": "frame", "class": "QueryASGetSklAnmCurrentFrame", "note": "Slot keeps the donor's value 0 and its flags, as add_turn wrote it; a value here would be written with the plain constant flag" },
         { "id": "from", "class": "QueryMathLessOrEqualF32", "note": "from <= frame" },
         { "id": "to", "class": "QueryMathLessOrEqualF32", "note": "frame <= to" },
         { "id": "both", "class": "QueryLogicalConjunction" },
-        { "id": "rot", "class": "QueryPhysicsCctCalcDirRotateToTarget", "inputs": { "MinRotateRate": 0.1, "ReachingThreshold": 0.0875 } },
+        { "id": "rot", "class": "QueryPhysicsCctCalcDirRotateToTarget", "note": "MinRotateRate 0.1 and ReachingThreshold 0.0875 keep the Iron Knuckle's values and flags, as add_turn wrote them; a value here would be written with the plain constant flag" },
         { "id": "set", "class": "ExecutePhysicsSetForwardDir", "props": { "IsDirZeroWhenLeave": false } },
         { "id": "idle", "class": "ExecuteGenericDummyAction" },
         { "id": "switch", "class": "BoolSelector", "el_type": 7 }
@@ -298,6 +298,30 @@
         { "role": "example", "pack": "AI.Global.Product.111", "graph": "AI/Enemy_Lizalfos_LandBattle.actionseq.root.ainb", "class": "SelectorMathLessOrEqualF32", "guid": "0b0b63e933a6af41bfab09d2ea4c4029" },
         { "role": "example_random", "pack": "AI.Global.Product.111", "graph": "AI/Enemy_Lizalfos_LandBattle.actionseq.root.ainb", "class": "QueryMathRandomInRangeF32", "guid": "67c165fc84c7ba4eae3dd344bae624a4", "expect": { "in.f32:ValueA": 0.0, "in.f32:ValueB": 100.0 } }
       ]
+    },
+    "face_home": {
+      "name": "Shockwave follows his facing",
+      "group": "modifier",
+      "verb": null,
+      "command": null,
+      "clips": [],
+      "clips_note": "It plays no clip of its own: it writes the way he faces into HomeForwardDir each frame of the action it sits beside, and the shockwave flies along HomeForwardDir.",
+      "tested": false,
+      "offered": false,
+      "nodes": [
+        { "id": "forward", "class": "QueryPhysicsCctGetForwardDir", "shared": true },
+        { "id": "set", "class": "ExecuteBlackboardSetVec3fToBlackBoard", "props": { "BlackboardType": 0, "ExecuteOnce": false, "IsIgnoreNotExistsError": false, "BlackboardKey": "HomeForwardDir" } }
+      ],
+      "links": [
+        { "from": "forward", "output": "Vector", "to": "set", "input": "Vector" }
+      ],
+      "exits": [],
+      "fields": {},
+      "sources": [
+        { "role": "forward", "pack": "Actor/Enemy_Moblin_Club", "graph": "AI/Enemy_Moblin_Club_LandBattle.actionseq.root.ainb", "class": "QueryPhysicsCctGetForwardDir", "guid": "cc25c6fe9d102a488a7597931ce6b553" },
+        { "role": "copy", "pack": "Actor/Enemy_Moblin_Club", "graph": "AI/MoblinClub.action.basicattack.module.ainb", "class": "ExecuteBlackboardSetVec3fToBlackBoard", "guid": "a5c3ad6bc7bb2e4b9195a2ddcd58b2e4", "note": "his own HomeForwardDir setter, which writes once when the swing starts" }
+      ],
+      "own_copy": { "file": "randomizer/core/src/custom_enemies/moblin_club.rs", "commit": "f216afe1", "function": "add_follow", "note": "the step that the user played on 16 Dec in f216afe1; the page does not offer this card" }
     }
   }
 }
