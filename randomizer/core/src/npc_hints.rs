@@ -698,6 +698,7 @@ mod tests {
             kits: BTreeMap::new(),
             giver_test: None,
             enemies: Vec::new(),
+            regates: BTreeMap::new(),
             cold: Default::default(),
         }
     }
