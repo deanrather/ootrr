@@ -300,6 +300,91 @@ pub fn fill_pool(w: &World, h: Hunt, free: &[LocId], base: &mut Placement, seed:
     Ok(h.note())
 }
 
+const ROUNDS: usize = 8;
+
+pub fn thirds(w: &World, g: &Placement, free: &[LocId]) -> Vec<Option<usize>> {
+    let at: Vec<usize> = crate::progression_places::need::sphere_of(w, g, free);
+    let total: usize = free.iter().filter(|l| at[**l] != usize::MAX).map(|l| at[*l]).max().unwrap_or(0) + 1;
+    at.iter().map(|a| (*a != usize::MAX).then(|| *a * 3 / total)).collect()
+}
+
+fn targets(have: [usize; 3]) -> [usize; 3] {
+    let count: usize = have.iter().sum();
+    let mut want: [usize; 3] = [count / 3; 3];
+    let mut order: [usize; 3] = [0, 1, 2];
+    order.sort_by_key(|t| std::cmp::Reverse(have[*t]));
+    for t in order.iter().take(count % 3) {
+        want[*t] += 1;
+    }
+    want
+}
+
+pub fn spread(w: &World, got: &Placement, free: &[LocId], fixed: &[LocId], ok: &dyn Fn(ItemId, LocId) -> bool, good: &dyn Fn(&Placement) -> bool, rng: &mut Rng) -> Placement {
+    let Some(piece) = w.item(ITEM) else {
+        return got.clone();
+    };
+    let junk: Vec<ItemId> = JUNK.iter().filter_map(|n| w.item(n)).filter(|i| !w.items.adv[*i]).collect();
+    let mut g: Placement = got.clone();
+    let mut best: Option<(usize, Placement)> = None;
+    for round in 0..=ROUNDS {
+        let at: Vec<Option<usize>> = thirds(w, &g, free);
+        let third = |l: LocId| at[l];
+        let mut cnt: [usize; 3] = [0; 3];
+        let mut mov: [Vec<LocId>; 3] = [Vec::new(), Vec::new(), Vec::new()];
+        for l in free.iter().filter(|l| g.get(**l) == Some(piece)) {
+            if let Some(t) = third(*l) {
+                cnt[t] += 1;
+                if !fixed.contains(l) {
+                    mov[t].push(*l);
+                }
+            }
+        }
+        let score: usize = cnt.iter().max().copied().unwrap_or(0) - cnt.iter().min().copied().unwrap_or(0);
+        if best.as_ref().is_none_or(|b| score < b.0 && good(&g)) {
+            best = Some((score, g.clone()));
+        }
+        if score <= 1 || round == ROUNDS {
+            break;
+        }
+        let want: [usize; 3] = targets(cnt);
+        let mut swaps: usize = 0;
+        for to in 0..3 {
+            let mut open: Vec<LocId> = free
+                .iter()
+                .copied()
+                .filter(|l| third(*l) == Some(to) && !fixed.contains(l) && g.get(*l).is_some_and(|i| junk.contains(&i)) && ok(piece, *l))
+                .collect();
+            rng.shuffle(&mut open);
+            for from in 0..3 {
+                rng.shuffle(&mut mov[from]);
+                while from != to && cnt[to] < want[to] && cnt[from] > want[from] {
+                    let Some((a, b)) = mov[from]
+                        .iter()
+                        .enumerate()
+                        .find_map(|(a, src)| open.iter().position(|dst| g.get(*dst).is_some_and(|j| ok(j, *src))).map(|b| (a, b)))
+                    else {
+                        break;
+                    };
+                    let src: LocId = mov[from].swap_remove(a);
+                    let dst: LocId = open.swap_remove(b);
+                    if let Some(j) = g.get(dst) {
+                        g.put(src, j);
+                        g.put(dst, piece);
+                        mov[to].push(dst);
+                        cnt[from] -= 1;
+                        cnt[to] += 1;
+                        swaps += 1;
+                    }
+                }
+            }
+        }
+        if swaps == 0 {
+            break;
+        }
+    }
+    best.map(|b| b.1).unwrap_or_else(|| got.clone())
+}
+
 pub fn event_name(size: Size) -> String {
     match size {
         Size::Small => "OOTRR_Triforce_Small".to_string(),
@@ -1227,5 +1312,174 @@ mod tests {
         assert!(s.set(COUNT, crate::settings::Value::Int(101)).is_err());
         s.set(GANON_SETTING, crate::settings::Value::Bool(true)).unwrap();
         assert!(read(&s, &mut bad).is_some_and(|h| h.ganon));
+    }
+
+    const CHAIN: &str = r#"[
+        {"region_name": "Root", "exits": {"R1": "Key1"},
+         "locations": {"A0": "True", "A1": "True", "A2": "True", "A3": "True", "A4": "True", "A5": "True"}},
+        {"region_name": "R1", "exits": {"R2": "Key2"},
+         "locations": {"B0": "True", "B1": "True", "B2": "True", "B3": "True", "B4": "True", "B5": "True"}},
+        {"region_name": "R2",
+         "locations": {"C0": "True", "C1": "True", "C2": "True", "C3": "True", "C4": "True", "C5": "True"}}
+    ]"#;
+
+    fn chain() -> World {
+        let mut s: crate::world::Spec = crate::world::Spec::new();
+        s.add_item("Key1", true, 1);
+        s.add_item("Key2", true, 1);
+        s.add_item(ITEM, true, 6);
+        s.add_item("Rupee (1)", false, 10);
+        s.add_item("Rupees (5)", false, 10);
+        s.add_regions(CHAIN).unwrap();
+        World::build(&s).unwrap()
+    }
+
+    fn laid(w: &World, rows: &[(&str, &str)]) -> Placement {
+        let mut p: Placement = Placement::new(w.locs.len());
+        for l in &w.real {
+            p.put(*l, w.item("Rupee (1)").unwrap());
+        }
+        for (l, i) in rows {
+            p.put(w.loc(l).unwrap(), w.item(i).unwrap());
+        }
+        p
+    }
+
+    fn uneven(w: &World) -> Placement {
+        laid(w, &[("A0", "Key1"), ("B0", "Key2"), ("A1", ITEM), ("A2", ITEM), ("A3", ITEM), ("A4", ITEM), ("A5", ITEM), ("B1", ITEM)])
+    }
+
+    fn per_third(w: &World, g: &Placement) -> [usize; 3] {
+        let at: Vec<Option<usize>> = thirds(w, g, &w.real);
+        let piece: ItemId = w.item(ITEM).unwrap();
+        let mut out: [usize; 3] = [0; 3];
+        for l in &w.real {
+            if g.get(*l) == Some(piece) {
+                out[at[*l].unwrap()] += 1;
+            }
+        }
+        out
+    }
+
+    fn sorted(w: &World, g: &Placement) -> Vec<Option<ItemId>> {
+        let mut v: Vec<Option<ItemId>> = w.real.iter().map(|l| g.get(*l)).collect();
+        v.sort();
+        v
+    }
+
+    fn yes(_: ItemId, _: LocId) -> bool {
+        true
+    }
+
+    fn any(_: &Placement) -> bool {
+        true
+    }
+
+    #[test]
+    fn uneven_pieces_end_even_and_only_filler_trades_places() {
+        let w: World = chain();
+        let g: Placement = uneven(&w);
+        assert_eq!(per_third(&w, &g), [5, 1, 0]);
+        let mut r: Rng = Rng::from_text("even");
+        let out: Placement = spread(&w, &g, &w.real, &[], &yes, &any, &mut r);
+        assert_eq!(per_third(&w, &out), [2, 2, 2]);
+        assert_eq!(sorted(&w, &out), sorted(&w, &g));
+        for n in ["Key1", "Key2"] {
+            let i: ItemId = w.item(n).unwrap();
+            let at: Vec<LocId> = w.real.iter().copied().filter(|l| g.get(*l) == Some(i)).collect();
+            assert!(at.iter().all(|l| out.get(*l) == Some(i)), "{n}");
+        }
+        let mut r2: Rng = Rng::from_text("even");
+        let again: Placement = spread(&w, &g, &w.real, &[], &yes, &any, &mut r2);
+        assert_eq!(sorted(&w, &again), sorted(&w, &out));
+        assert!(w.real.iter().all(|l| again.get(*l) == out.get(*l)));
+    }
+
+    #[test]
+    fn a_count_that_does_not_divide_keeps_its_extra_in_the_fullest_third() {
+        let w: World = chain();
+        let g: Placement = laid(&w, &[("A0", "Key1"), ("B0", "Key2"), ("A1", ITEM), ("A2", ITEM), ("A3", ITEM), ("A4", ITEM), ("B1", ITEM)]);
+        let mut r: Rng = Rng::from_text("odd");
+        let out: Placement = spread(&w, &g, &w.real, &[], &yes, &any, &mut r);
+        assert_eq!(per_third(&w, &out), [2, 2, 1]);
+        assert_eq!(targets([4, 1, 0]), [2, 2, 1]);
+        assert_eq!(targets([2, 3, 2]), [2, 3, 2]);
+    }
+
+    #[test]
+    fn a_fixed_piece_stays() {
+        let w: World = chain();
+        let g: Placement = uneven(&w);
+        let fixed: Vec<LocId> = ["A1", "A2", "A3", "A4", "A5"].iter().map(|n| w.loc(n).unwrap()).collect();
+        let mut r: Rng = Rng::from_text("fixed");
+        let out: Placement = spread(&w, &g, &w.real, &fixed, &yes, &any, &mut r);
+        assert!(w.real.iter().all(|l| out.get(*l) == g.get(*l)));
+        let some: Vec<LocId> = ["A1", "A2"].iter().map(|n| w.loc(n).unwrap()).collect();
+        let out: Placement = spread(&w, &g, &w.real, &some, &yes, &any, &mut Rng::from_text("fixed"));
+        let piece: ItemId = w.item(ITEM).unwrap();
+        assert!(some.iter().all(|l| out.get(*l) == Some(piece)));
+        assert_eq!(per_third(&w, &out), [2, 2, 2]);
+    }
+
+    #[test]
+    fn a_refused_spot_never_gets_a_piece() {
+        let w: World = chain();
+        let g: Placement = uneven(&w);
+        let piece: ItemId = w.item(ITEM).unwrap();
+        let no: Vec<LocId> = ["C0", "C1", "C2", "C3", "C4"].iter().map(|n| w.loc(n).unwrap()).collect();
+        let ok = |it: ItemId, l: LocId| !(it == piece && no.contains(&l));
+        let out: Placement = spread(&w, &g, &w.real, &[], &ok, &any, &mut Rng::from_text("refused"));
+        assert!(no.iter().all(|l| out.get(*l) != Some(piece)));
+        assert_eq!(per_third(&w, &out), [3, 2, 1]);
+        assert_eq!(out.get(w.loc("C5").unwrap()), Some(piece));
+    }
+
+    #[test]
+    fn a_failed_check_returns_the_input() {
+        let w: World = chain();
+        let g: Placement = uneven(&w);
+        let out: Placement = spread(&w, &g, &w.real, &[], &yes, &|_: &Placement| false, &mut Rng::from_text("bad"));
+        assert!(w.real.iter().all(|l| out.get(*l) == g.get(*l)));
+    }
+
+    const GATED: &str = r#"[
+        {"region_name": "Root", "exits": {"R1": "(Triforce_Piece, 3)"},
+         "locations": {"A0": "True", "A1": "True", "A2": "True", "A3": "True", "A4": "True", "A5": "True"}},
+        {"region_name": "R1", "exits": {"R2": "(Triforce_Piece, 5)"},
+         "locations": {"B0": "True", "B1": "True", "B2": "True", "B3": "True", "B4": "True", "B5": "True"}},
+        {"region_name": "R2",
+         "locations": {"C0": "True", "C1": "True", "C2": "True", "C3": "True", "C4": "True", "C5": "True"}}
+    ]"#;
+
+    #[test]
+    fn a_trade_that_moves_later_spheres_is_measured_again_and_kept_only_when_good() {
+        let mut s: crate::world::Spec = crate::world::Spec::new();
+        s.add_item(ITEM, true, 6);
+        s.add_item("Rupee (1)", false, 12);
+        s.add_regions(GATED).unwrap();
+        let w: World = World::build(&s).unwrap();
+        let rows: Vec<(&str, &str)> = ["A0", "A1", "A2", "A3", "A4", "A5"].iter().map(|n| (*n, ITEM)).collect();
+        let g: Placement = laid(&w, &rows);
+        let reach = |p: &Placement| w.real.iter().all(|l| crate::search::explore(&w, p, &[]).loc_access(*l));
+        assert!(reach(&g));
+        let gap = |p: &Placement| {
+            let t: [usize; 3] = per_third(&w, p);
+            t.iter().max().unwrap() - t.iter().min().unwrap()
+        };
+        assert_eq!(gap(&g), 6);
+        for seed in ["gate 1", "gate 2", "gate 3", "gate 4"] {
+            let out: Placement = spread(&w, &g, &w.real, &[], &yes, &reach, &mut Rng::from_text(seed));
+            assert!(reach(&out), "{seed}");
+            assert!(gap(&out) <= gap(&g), "{seed}");
+            assert_eq!(sorted(&w, &out), sorted(&w, &g), "{seed}");
+        }
+    }
+
+    #[test]
+    fn an_even_placement_is_returned_untouched() {
+        let w: World = chain();
+        let g: Placement = laid(&w, &[("A0", "Key1"), ("B0", "Key2"), ("A1", ITEM), ("A2", ITEM), ("B1", ITEM), ("B2", ITEM), ("C1", ITEM), ("C2", ITEM)]);
+        let out: Placement = spread(&w, &g, &w.real, &[], &yes, &any, &mut Rng::from_text("even"));
+        assert!(w.real.iter().all(|l| out.get(*l) == g.get(*l)));
     }
 }

@@ -10,6 +10,7 @@ use ootrr_core::pot_slice::data::Kind;
 use ootrr_web::error::{Fail, Hr};
 
 use crate::data_lock;
+use crate::patch;
 
 static SEQ: AtomicU64 = AtomicU64::new(0);
 
@@ -201,60 +202,8 @@ pub fn catalog(override_dir: Option<&P>) -> Res<Json> {
         .with("rows", Json::Arr(rows)))
 }
 
-fn format_pretty(j: &Json, indent: usize, out: &mut String) {
-    let pad = |n: usize| " ".repeat(n);
-    match j {
-        Json::Obj(entries) => {
-            if entries.is_empty() {
-                out.push_str("{}");
-                return;
-            }
-            out.push_str("{\n");
-            for (i, (k, v)) in entries.iter().enumerate() {
-                out.push_str(&pad(indent + 1));
-                out.push_str(&Json::from(k.as_str()).to_string());
-                out.push_str(": ");
-                if k == "locations"
-                    && let Json::Arr(items) = v
-                {
-                    out.push_str("[\n");
-                    for (j_i, item) in items.iter().enumerate() {
-                        out.push_str(&pad(indent + 2));
-                        out.push_str(&item.to_string());
-                        if j_i + 1 < items.len() {
-                            out.push(',');
-                        }
-                        out.push('\n');
-                    }
-                    out.push_str(&pad(indent + 1));
-                    out.push(']');
-                } else if k == "retire"
-                    && let Json::Arr(items) = v
-                {
-                    let parts: Vec<String> = items.iter().map(Json::to_string).collect();
-                    out.push('[');
-                    out.push_str(&parts.join(", "));
-                    out.push(']');
-                } else {
-                    out.push_str(&v.to_string());
-                }
-                if i + 1 < entries.len() {
-                    out.push(',');
-                }
-                out.push('\n');
-            }
-            out.push_str(&pad(indent));
-            out.push('}');
-        }
-        _ => out.push_str(&j.to_string()),
-    }
-}
-
-fn format_catalog_string(doc: &Json) -> String {
-    let mut out: String = String::new();
-    format_pretty(doc, 0, &mut out);
-    out.push('\n');
-    out
+fn data_text(p: &P, doc: &Json) -> Res<String> {
+    patch::patched(&fs::read_to_string(p)?, doc)
 }
 
 fn commit_files_with<F>(writes: &[(PB, String)], mut rename_fn: F) -> Res<()>
@@ -327,7 +276,7 @@ fn commit_files(writes: &[(PB, String)]) -> Res<()> {
 }
 
 fn write_catalog_doc(p: &P, doc: &Json) -> Res<()> {
-    let out: String = format_catalog_string(doc);
+    let out: String = data_text(p, doc)?;
     commit_files(&[(p.to_path_buf(), out)])
 }
 
@@ -379,17 +328,20 @@ fn prepare_pruned_writes(
     claimed_name: Option<&str>,
     claimed_hashes: &BS<String>,
 ) -> Res<Vec<(PB, String)>> {
-    if fname == "locations.json" {
+    let own: bool = fname == "locations.json";
+    if own {
         prune_unmatched_in_doc(&mut doc, claimed_name, claimed_hashes);
-        return Ok(vec![(dir.join(fname), format_catalog_string(&doc))]);
     }
-    let mut writes: Vec<(PB, String)> = vec![(dir.join(fname), format_catalog_string(&doc))];
+    let p: PB = dir.join(fname);
+    let out: String = data_text(&p, &doc)?;
+    let mut writes: Vec<(PB, String)> = vec![(p, out)];
     let loc_p: PB = dir.join("locations.json");
-    if loc_p.is_file() {
+    if !own && loc_p.is_file() {
         let loc_text: String = fs::read_to_string(&loc_p)?;
         let mut loc_doc: Json = json::parse(&loc_text)?;
         if prune_unmatched_in_doc(&mut loc_doc, claimed_name, claimed_hashes) {
-            writes.push((loc_p, format_catalog_string(&loc_doc)));
+            let out: String = data_text(&loc_p, &loc_doc)?;
+            writes.push((loc_p, out));
         }
     }
     Ok(writes)
@@ -462,7 +414,8 @@ where
             }
         }
         if count > 0 {
-            writes.push((p, format_catalog_string(&doc)));
+            let out: String = data_text(&p, &doc).map_err(|e| Fail::new(500, &e.to_string()))?;
+            writes.push((p, out));
             file_counts.push((fname, count));
             total += count;
         }
@@ -947,72 +900,6 @@ fn set_retired_in(override_dir: Option<&P>, body: &Json) -> Res<Hr<Json>> {
         .with("retire_count", Json::Int(list.len() as i64))))
 }
 
-fn format_vanilla_json(doc: &Json, out: &mut String) {
-    if let Json::Obj(entries) = doc {
-        out.push_str("{\n");
-        for (i, (k, v)) in entries.iter().enumerate() {
-            out.push_str(&Json::from(k.as_str()).to_string());
-            out.push_str(": ");
-            if k == "locations"
-                && let Json::Obj(locs) = v
-            {
-                out.push_str("{\n");
-                for (j_i, (lk, lv)) in locs.iter().enumerate() {
-                    out.push_str(&Json::from(lk.as_str()).to_string());
-                    out.push(':');
-                    out.push_str(&lv.to_string());
-                    if j_i + 1 < locs.len() {
-                        out.push(',');
-                    }
-                    out.push('\n');
-                }
-                out.push('}');
-            } else {
-                out.push_str(&v.to_string());
-            }
-            if i + 1 < entries.len() {
-                out.push(',');
-            }
-            out.push('\n');
-        }
-        out.push('}');
-        return;
-    }
-    format_pretty(doc, 0, out);
-}
-
-fn format_targets_json(doc: &Json, out: &mut String) {
-    if let Json::Obj(entries) = doc {
-        out.push_str("{\n");
-        for (i, (k, v)) in entries.iter().enumerate() {
-            out.push_str(&Json::from(k.as_str()).to_string());
-            out.push_str(": ");
-            if k == "targets"
-                && let Json::Arr(items) = v
-            {
-                out.push_str("[\n");
-                for (j_i, item) in items.iter().enumerate() {
-                    out.push_str(&item.to_string());
-                    if j_i + 1 < items.len() {
-                        out.push(',');
-                    }
-                    out.push('\n');
-                }
-                out.push(']');
-            } else {
-                out.push_str(&v.to_string());
-            }
-            if i + 1 < entries.len() {
-                out.push(',');
-            }
-            out.push('\n');
-        }
-        out.push('}');
-        return;
-    }
-    format_pretty(doc, 0, out);
-}
-
 fn collect_world_json_files(dir: &P, out: &mut Vec<PB>) {
     let Ok(rd) = fs::read_dir(dir) else {
         return;
@@ -1081,9 +968,7 @@ fn prepare_cascade_writes(
             }
         }
         if changed {
-            let mut out: String = String::new();
-            format_targets_json(&doc, &mut out);
-            out.push('\n');
+            let out: String = patch::patched(&text, &doc)?;
             writes.push((tt_p, out));
             touched.push("tracker_targets.json".to_string());
         }
@@ -1105,9 +990,7 @@ fn prepare_cascade_writes(
             }
         }
         if changed {
-            let mut out: String = String::new();
-            format_vanilla_json(&doc, &mut out);
-            out.push('\n');
+            let out: String = patch::patched(&text, &doc)?;
             writes.push((rv_p, out));
             touched.push("remake_vanilla.json".to_string());
         }
@@ -1322,9 +1205,7 @@ fn update_vanilla_in(override_dir: Option<&P>, body: &Json) -> Res<Hr<Json>> {
             return Err(Error::Msg("logic/vanilla.json: missing locations object".into()));
         };
         locs_val.put(name, val.into());
-        let mut out: String = String::new();
-        format_vanilla_json(&doc, &mut out);
-        out.push('\n');
+        let out: String = patch::patched(&text, &doc)?;
         prepared_vanilla = Some((vp, out));
     }
 
@@ -1335,7 +1216,8 @@ fn update_vanilla_in(override_dir: Option<&P>, body: &Json) -> Res<Hr<Json>> {
     let mut writes: Vec<(PB, String)> = Vec::new();
     let mut touched: Vec<String> = Vec::new();
     if let Some((p, fname, doc)) = prepared_cat {
-        writes.push((p, format_catalog_string(&doc)));
+        let out: String = data_text(&p, &doc)?;
+        writes.push((p, out));
         touched.push(fname);
     }
     if let Some((vp, out)) = prepared_vanilla {
@@ -1483,7 +1365,8 @@ fn apply_edits_in(override_dir: Option<&P>, body: &Json) -> Res<Hr<Json>> {
             updated += 1;
         }
         if changed_here {
-            writes.push((p, format_catalog_string(&doc)));
+            let out: String = data_text(&p, &doc)?;
+            writes.push((p, out));
             touched.push(fname);
         }
     }
@@ -1931,14 +1814,45 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
+    fn changed(a: &str, b: &str) -> Option<usize> {
+        let (a, b): (Vec<&str>, Vec<&str>) = (a.split('\n').collect(), b.split('\n').collect());
+        (a.len() == b.len()).then(|| a.iter().zip(&b).filter(|(x, y)| x != y).count())
+    }
+
     #[test]
-    fn catalog_files_round_trip_unchanged() {
+    fn a_new_value_changes_one_line_of_each_keyed_file() {
         let dir: PB = manifest_data_dir().unwrap();
-        for fname in CATALOG_FILES {
-            let text: String = fs::read_to_string(dir.join(fname)).unwrap().replace("\r\n", "\n");
-            let doc: Json = json::parse(&text).unwrap();
-            assert_eq!(format_catalog_string(&doc), text, "{fname}");
+        for (fname, key) in [("logic/vanilla.json", "locations"), ("remake_vanilla.json", "locations"), ("tracker_targets.json", "targets")] {
+            let text: String = fs::read_to_string(dir.join(fname)).unwrap();
+            let mut doc: Json = json::parse(&text).unwrap();
+            let Json::Obj(top) = &mut doc else { panic!("{fname}") };
+            match top.iter_mut().find(|(k, _)| k == key).map(|(_, v)| v) {
+                Some(Json::Obj(rows)) => rows[3].1 = "Something Else".into(),
+                Some(Json::Arr(rows)) => rows[3].put("ootr", "Something Else".into()),
+                _ => panic!("{fname}"),
+            }
+            assert_eq!(changed(&text, &data_text(&dir.join(fname), &doc).unwrap()), Some(1), "{fname}");
         }
+    }
+
+    #[test]
+    fn a_save_changes_only_the_edited_row_of_a_real_catalog() {
+        let (from, dir): (PB, PB) = (manifest_data_dir().unwrap(), std::env::temp_dir().join(format!("ootrr-editor-one-row-{}", std::process::id())));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        for fname in CATALOG_FILES {
+            fs::copy(from.join(fname), dir.join(fname)).unwrap();
+        }
+        for fname in CATALOG_FILES {
+            let before: String = fs::read_to_string(dir.join(fname)).unwrap();
+            let doc: Json = json::parse(&before).unwrap();
+            let was: &Json = doc.get("locations").and_then(Json::as_arr).unwrap()[3].get("name").unwrap();
+            let edit: Json = Json::obj().with("file", fname.into()).with("idx", Json::Int(3)).with("was", was.clone()).with("area", "Somewhere Else".into());
+            apply_edits(Some(&dir), &Json::obj().with("edits", Json::Arr(vec![edit]))).unwrap();
+            let after: String = fs::read_to_string(dir.join(fname)).unwrap();
+            assert_eq!(changed(&before, &after), Some(1), "{fname}");
+        }
+        let _ = fs::remove_dir_all(&dir);
     }
 
     fn pots(tag: &str) -> (PB, String) {
