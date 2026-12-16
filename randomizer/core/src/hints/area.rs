@@ -13,6 +13,8 @@
 use std::collections::BTreeMap as BM;
 use std::sync::OnceLock;
 
+use crate::boss_shuffle::{Pairing as Pair, BOSSES as BOSS};
+use crate::settings::seed::SeedFile as Seed;
 use crate::slice::data::Data;
 use crate::world::{RegionId, World};
 
@@ -191,6 +193,21 @@ fn told(d: &Data, loc: &str) -> Option<&'static str> {
 
 pub fn area_of(d: &Data, loc: &str) -> Option<String> {
     told(d, loc).or_else(|| plain(d).get(loc).copied()).map(str::to_string)
+}
+
+fn rooms(d: &Data) -> &'static BM<String, usize> {
+    static MAP: OnceLock<BM<String, usize>> = OnceLock::new();
+    MAP.get_or_init(|| {
+        let Ok(w) = crate::slice::logic::world(d) else {
+            return BM::new();
+        };
+        w.locs.iter().filter_map(|l| BOSS.iter().position(|b| b.room == w.regions[l.region].name).map(|b| (l.name.clone(), b))).collect()
+    })
+}
+
+pub fn area_in(d: &Data, seed: &Seed, loc: &str) -> Option<String> {
+    let p: Pair = Pair::from_map(&seed.entrances).ok().flatten().unwrap_or_else(Pair::vanilla);
+    rooms(d).get(loc).and_then(|b| of_text(BOSS[p.from(*b)].dungeon)).map(str::to_string).or_else(|| area_of(d, loc))
 }
 
 #[cfg(test)]

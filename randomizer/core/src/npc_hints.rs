@@ -8,7 +8,7 @@
 use std::collections::BTreeSet as BS;
 
 use crate::error::{Error, Res};
-use crate::hints::area_of;
+use crate::hints::area_in;
 use crate::msbt::{self, Msbt};
 use crate::sarc;
 use crate::settings::seed::SeedFile;
@@ -73,15 +73,7 @@ pub const MEDALLIONS: [(&str, &str); 6] = [
 ];
 
 /// Places that are events rather than catalog spots.
-const EVENT_PLACES: [(&str, &str); 10] = [
-    ("Queen Gohma", "the Deku Tree"),
-    ("King Dodongo", "Dodongo's Cavern"),
-    ("Barinade", "Jabu Jabu's Belly"),
-    ("Phantom Ganon", "the Forest Temple"),
-    ("Volvagia", "the Fire Temple"),
-    ("Morpha", "the Water Temple"),
-    ("Bongo Bongo", "the Shadow Temple"),
-    ("Twinrova", "the Spirit Temple"),
+const EVENT_PLACES: [(&str, &str); 2] = [
     ("ToT Reward from Rauru", "the Temple of Time"),
     ("Links Pocket", "the Temple of Time"),
 ];
@@ -317,22 +309,12 @@ pub fn where_is(d: &Data, seed: &SeedFile, item: &str) -> Option<String> {
     v.first().map(|l| l.to_string())
 }
 
-fn door_boss<'a>(seed: &SeedFile, loc: &'a str) -> &'a str {
-    use crate::boss_shuffle::{Pairing, BOSSES};
-    let Ok(Some(p)) = Pairing::from_map(&seed.entrances) else { return loc };
-    match BOSSES.iter().position(|b| b.name == loc) {
-        Some(b) => BOSSES[p.from(b)].name,
-        None => loc,
-    }
-}
-
 /// A location as a place name a character could say.
 pub fn place(d: &Data, seed: &SeedFile, loc: &str) -> Option<String> {
-    let loc: &str = door_boss(seed, loc);
     if let Some((_, p)) = EVENT_PLACES.iter().find(|(l, _)| *l == loc) {
         return Some(p.to_string());
     }
-    area_of(d, loc)
+    area_in(d, seed, loc)
 }
 
 fn hi(s: &str) -> String {

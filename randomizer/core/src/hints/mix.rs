@@ -9,7 +9,7 @@
 
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
-use super::{area_of, candidates, item_text, sentence, Hint, LABEL, MINOR, SKIP};
+use super::{area_in, candidates, item_text, sentence, Hint, LABEL, MINOR, SKIP};
 use crate::error::Res;
 use crate::rng::Rng;
 use crate::settings::seed::SeedFile;
@@ -167,7 +167,7 @@ pub fn sort_areas(d: &Data, seed: &SeedFile, w: &World, place: &Placement, requi
     let mut covered: BS<&str> = BS::new();
     // The seed's own world knows the locations a setting adds that are named after no place.
     let own: BM<String, &'static str> = super::area::atlas(w);
-    let area = |name: &str| area_of(d, name).or_else(|| own.get(name).map(|a| a.to_string()));
+    let area = |name: &str| area_in(d, seed, name).or_else(|| own.get(name).map(|a| a.to_string()));
     for &l in &w.real {
         let name: &str = &w.locs[l].name;
         let Some(area) = area(name) else {
@@ -218,7 +218,7 @@ pub fn junk(d: &Data, seed: &SeedFile) -> Vec<Hint> {
         if i.adv || !JUNK_KINDS.contains(&i.kind.as_str()) || NOT_JUNK.contains(&item.as_str()) || item.starts_with("Buy ") {
             continue;
         }
-        let Some(place) = area_of(d, loc) else {
+        let Some(place) = area_in(d, seed, loc) else {
             continue;
         };
         let h: Hint = Hint { item: item_text(item), place };
@@ -349,7 +349,7 @@ fn soul_candidates(d: &Data, seed: &SeedFile) -> Res<(Vec<Hint>, Vec<Hint>)> {
         if !crate::enemy_souls::is_item(item) {
             continue;
         }
-        let Some(place) = area_of(d, loc) else {
+        let Some(place) = area_in(d, seed, loc) else {
             continue;
         };
         if seen.insert((item.clone(), place.clone())) {
@@ -379,7 +379,7 @@ fn regular_candidates(d: &Data, seed: &SeedFile) -> Vec<Hint> {
         if !told(item) {
             continue;
         }
-        let Some(place) = area_of(d, loc) else {
+        let Some(place) = area_in(d, seed, loc) else {
             continue;
         };
         if seen.insert((item.clone(), place.clone())) {
@@ -449,7 +449,7 @@ pub fn spread(labels: &[String], hints: &[Said]) -> Vec<Said> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hints::markup;
+    use crate::hints::{area_of, markup};
 
     fn hint(item: &str, place: &str) -> Hint {
         Hint { item: item.to_string(), place: place.to_string() }
@@ -683,6 +683,103 @@ mod tests {
             assert_eq!(none.fool, a.fool);
         }
         assert!(loose > 0, "the playthrough of these seeds walks through nothing another item could replace");
+    }
+
+    fn behind(d: &Data, to: [usize; 8], put: &[(&str, &str)]) -> SeedFile {
+        let put: BM<String, String> = put.iter().map(|(l, i)| (l.to_string(), i.to_string())).collect();
+        let mut s: SeedFile = SeedFile::new("boss doors", &crate::settings::Settings::default(), &d.scan.game, put).unwrap();
+        s.entrances = crate::boss_shuffle::Pairing { to }.to_map();
+        s
+    }
+
+    const GOHMA_BEHIND_FIRE: [usize; 8] = [4, 1, 2, 3, 0, 5, 6, 7];
+    const HEART: &str = "Deku Tree Queen Gohma Heart";
+
+    #[test]
+    fn bug_gohmas_heart_behind_the_fire_door_is_told_in_the_fire_temple() {
+        let d: Data = Data::load().unwrap();
+        let w: World = crate::slice::logic::world(&d).unwrap();
+        let tree: Vec<String> = w.real.iter().map(|l| w.locs[*l].name.clone()).filter(|n| n.starts_with("Deku Tree ") && !n.contains("Gohma") && area_of(&d, n).as_deref() == Some("the Deku Tree")).take(FOOL_SPOTS).collect();
+        assert_eq!(tree.len(), FOOL_SPOTS);
+        let mut put: Vec<(&str, &str)> = vec![(HEART, "Progressive Hookshot")];
+        put.extend(tree.iter().map(|n| (n.as_str(), "Rupees (5)")));
+        let seed: SeedFile = behind(&d, GOHMA_BEHIND_FIRE, &put);
+        let (w, place): (World, Placement) = crate::slice::starts::rebuild(&d, &seed).unwrap();
+        let heart: LocId = w.loc(HEART).unwrap();
+        let need: BS<LocId> = [heart].into_iter().collect();
+        let got: Areas = sort_areas(&d, &seed, &w, &place, &need, &need);
+        assert_eq!(got.hero, vec!["the Fire Temple".to_string()]);
+        assert!(got.fool.iter().any(|a| a == "the Deku Tree"), "{:?}", got.fool);
+        assert!(!got.fool.iter().any(|a| a == "the Fire Temple"), "{:?}", got.fool);
+        let hook: String = item_text("Progressive Hookshot");
+        let told: Vec<String> = candidates(&d, &seed).into_iter().filter(|h| h.item == hook).map(|h| h.place).collect();
+        assert_eq!(told, vec!["the Fire Temple".to_string()]);
+        assert_eq!(crate::npc_hints::place(&d, &seed, HEART).as_deref(), Some("the Fire Temple"));
+    }
+
+    #[test]
+    fn bug_junk_and_soul_hints_of_a_moved_boss_room_name_the_door_dungeon() {
+        let d: Data = Data::load().unwrap();
+        let soul: &str = crate::enemy_souls::souls::all().next().unwrap().item;
+        let fire: String = "the Fire Temple".to_string();
+        let junk_seed: SeedFile = behind(&d, GOHMA_BEHIND_FIRE, &[(HEART, "Bombs (20)")]);
+        let mut soul_seed: SeedFile = seed_of(&d, &[("boss_shuffle", "full")], "boss soul hints");
+        let p: crate::boss_shuffle::Pairing = crate::boss_shuffle::Pairing::from_map(&soul_seed.entrances).unwrap().unwrap();
+        let b: usize = (0..8).find(|b| p.from(*b) != *b).unwrap();
+        let boss: &crate::boss_shuffle::Boss = &crate::boss_shuffle::BOSSES[b];
+        soul_seed.placements.insert(format!("{} {} Heart", boss.dungeon, boss.name), soul.to_string());
+        let (need, rest): (Vec<Hint>, Vec<Hint>) = soul_candidates(&d, &soul_seed).unwrap();
+        let got: [Vec<String>; 3] = [
+            junk(&d, &junk_seed).into_iter().map(|h| h.place).collect(),
+            need.into_iter().chain(rest).filter(|h| h.item == item_text(soul)).map(|h| h.place).collect(),
+            regular_candidates(&d, &behind(&d, GOHMA_BEHIND_FIRE, &[(HEART, "Progressive Hookshot")])).into_iter().map(|h| h.place).collect(),
+        ];
+        assert_eq!(got, [vec![fire.clone()], vec![PLACES[p.from(b)].to_string()], vec![fire]], "junk, soul hints, item hints with souls on");
+    }
+
+    const ROTATED: [usize; 8] = [1, 2, 0, 4, 5, 6, 7, 3];
+    const PLACES: [&str; 8] = ["the Deku Tree", "Dodongo's Cavern", "Jabu Jabu's Belly", "the Forest Temple", "the Fire Temple", "the Water Temple", "the Shadow Temple", "the Spirit Temple"];
+
+    fn boss_rooms(d: &Data) -> Vec<(String, usize)> {
+        let w: World = crate::slice::logic::world(d).unwrap();
+        w.real
+            .iter()
+            .filter_map(|l| crate::boss_shuffle::BOSSES.iter().position(|b| b.room == w.regions[w.locs[*l].region].name).map(|b| (w.locs[*l].name.clone(), b)))
+            .collect()
+    }
+
+    #[test]
+    fn feat_every_check_in_a_boss_room_is_told_in_the_dungeon_of_its_door() {
+        let d: Data = Data::load().unwrap();
+        let rooms: Vec<(String, usize)> = boss_rooms(&d);
+        assert_eq!(rooms.len(), 29);
+        for want in ["Dodongos Cavern Boss Room Chest", "Jabu Jabus Belly Barinade Pot 6", "Jabu Jabus Belly Before Barinade Pot 3", "Shadow Temple Boss Room Pot 3"] {
+            assert!(rooms.iter().any(|(l, _)| l == want), "{want}");
+        }
+        let p: crate::boss_shuffle::Pairing = crate::boss_shuffle::Pairing { to: ROTATED };
+        let seed: SeedFile = behind(&d, ROTATED, &[]);
+        let plain: SeedFile = behind(&d, [0, 1, 2, 3, 4, 5, 6, 7], &[]);
+        let mut off: SeedFile = plain.clone();
+        off.entrances.clear();
+        for (loc, b) in &rooms {
+            assert_eq!(area_in(&d, &seed, loc).as_deref(), Some(PLACES[p.from(*b)]), "{loc}");
+            assert_eq!(area_in(&d, &off, loc), area_of(&d, loc), "{loc}");
+            assert_eq!(area_in(&d, &plain, loc), area_of(&d, loc), "{loc}");
+            assert_eq!(area_in(&d, &off, loc).as_deref(), Some(PLACES[*b]), "{loc}");
+        }
+    }
+
+    #[test]
+    fn feat_gossip_and_characters_name_the_same_dungeon_for_each_boss() {
+        let d: Data = Data::load().unwrap();
+        for to in [ROTATED, GOHMA_BEHIND_FIRE, [0, 1, 2, 3, 4, 5, 6, 7]] {
+            let seed: SeedFile = behind(&d, to, &[]);
+            for (b, boss) in crate::boss_shuffle::BOSSES.iter().enumerate() {
+                let door: usize = crate::boss_shuffle::Pairing { to }.from(b);
+                assert_eq!(area_in(&d, &seed, boss.name).as_deref(), Some(PLACES[door]), "{}", boss.name);
+                assert_eq!(crate::npc_hints::place(&d, &seed, boss.name).as_deref(), Some(PLACES[door]), "{}", boss.name);
+            }
+        }
     }
 
     const WANTED: [&str; 5] = ["Bow", "Bomb Bag", "Mirror Shield", "Zeldas Lullaby", "Progressive Hookshot"];
