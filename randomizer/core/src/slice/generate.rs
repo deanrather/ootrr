@@ -3045,6 +3045,35 @@ pub(crate) mod tests {
         assert_eq!(twice(&r.report), twice(&plain.report), "a note comes twice");
     }
 
+    fn loc_rules(w: &World) -> BM<String, String> {
+        w.locs.iter().map(|l| (l.name.clone(), format!("{:?}", l.rule))).collect()
+    }
+
+    fn rebuilt_locs(d: &Data, f: &SeedFile) -> BM<String, String> {
+        loc_rules(&crate::slice::starts::rebuild(d, f).unwrap().0)
+    }
+
+    #[test]
+    fn feat_the_rebuilt_logic_has_the_location_rules_of_the_generation_with_gates_drawn_again_or_left_out() {
+        let d: Data = Data::load().unwrap();
+        let s: Settings = gate_settings(false);
+        let seed: &str = "gate seam 0";
+        let all: BM<String, Option<u32>> = gates_by(&s, true).into_iter().map(|g| (g, Some(1))).chain(gates_by(&s, false).into_iter().map(|g| (g, None))).collect();
+        let _seam: Seam = bad_until(all);
+        let pr: Prep = prepare(&d, &s, seed, &[]).unwrap();
+        let g: Generated = generate_data(&d, &s, seed, &GenOpts::default()).unwrap();
+        assert_eq!(g.seed_file.regates, pr.p.difficulty.regates);
+        assert!(g.seed_file.regates.values().any(|r| *r == RG::Out) && g.seed_file.regates.values().any(|r| *r == RG::Draw(1)), "{:?}", g.seed_file.regates);
+        let made: BM<String, String> = loc_rules(&pr.w);
+        let back: BM<String, String> = rebuilt_locs(&d, &g.seed_file);
+        let differ: BS<&String> = made.keys().chain(back.keys()).filter(|k| made.get(*k) != back.get(*k)).collect();
+        println!("{} locations, {} gates changed, {} rules differ after rebuild: {differ:?}", made.len(), g.seed_file.regates.len(), differ.len());
+        assert!(differ.is_empty(), "{differ:?}");
+        let mut first: SeedFile = g.seed_file.clone();
+        first.regates.clear();
+        assert_ne!(rebuilt_locs(&d, &first), back, "the changed gates change no location rule");
+    }
+
     #[test]
     fn feat_no_logic_and_enemy_gates_off_change_no_gate() {
         let d: Data = Data::load().unwrap();
