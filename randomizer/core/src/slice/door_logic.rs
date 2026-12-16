@@ -207,6 +207,32 @@ mod tests {
         assert!(at(&w, &p, &PLAIN, "Temple of Time", Age::Adult));
     }
 
+    const DMT_SOIL: &str = "DMT GS Bean Patch";
+
+    #[test]
+    fn an_adult_who_cannot_become_a_child_does_not_get_the_dmt_soil_skulltula() {
+        let d: Data = Data::load().unwrap();
+        let w: World = world_with(&d, &ADULT).unwrap();
+        let p: Placement = stripped(&w, &d, &PLAIN);
+        let kit: [&str; 4] = ["Progressive Strength Upgrade", "Bottle", "Bomb Bag", "Bow"];
+        assert!(at(&w, &p, &kit, "Death Mountain", Age::Adult));
+        assert!(!at(&w, &p, &kit, "Death Mountain", Age::Child));
+        assert!(!reached(&w, &p, &kit, DMT_SOIL));
+    }
+
+    #[test]
+    fn the_dmt_soil_skulltula_wants_a_child_with_bugs_and_a_strength_upgrade() {
+        let d: Data = Data::load().unwrap();
+        let w: World = world(&d).unwrap();
+        let bottles: Vec<&str> = w.items.names.iter().filter(|n| n.starts_with("Bottle")).map(|n| n.as_str()).collect();
+        let mut gone: Vec<&str> = vec!["Progressive Strength Upgrade", "Buy Bottle Bug", "Rutos Letter"];
+        gone.extend(bottles.iter().copied());
+        let p: Placement = stripped(&w, &d, &gone);
+        assert!(!reached(&w, &p, &["Bottle"], DMT_SOIL));
+        assert!(!reached(&w, &p, &["Progressive Strength Upgrade"], DMT_SOIL));
+        assert!(reached(&w, &p, &["Progressive Strength Upgrade", "Bottle"], DMT_SOIL));
+    }
+
     const SARIA: &str = "LW Gift from Saria";
     const LW_BRIDGE: &str = "LW Bridge From Forest";
     const OPEN_ADULT: [(&str, &str); 3] = [("starting_age", "adult"), ("skip_reward_from_rauru", "free"), ("open_door_of_time", "open")];

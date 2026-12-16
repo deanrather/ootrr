@@ -1157,7 +1157,7 @@ mod tests {
         ("count 7 b", "33937d0c7e336b508c6c8c6388452d662a89484bd74bfa5fe4eef17e06cb4cda d21caf41"),
         ("count 7 c", "bc08073169bbfefb3554bfe43af40a443756c3f684ec3c40ed5c62e528b835b9 b8b49d9a"),
         ("random a", "8b2342630ad71a86684b4d2f84fb6194c6325154489f886f819927631e0e9da4 6938f625"),
-        ("random b", "5c574a110b92a9efbfc0905571be94a58e2d2729aa54f8b3c1983a42e8d43c0a dd7225f8"),
+        ("random b", "5c574a110b92a9efbfc0905571be94a58e2d2729aa54f8b3c1983a42e8d43c0a 1459d6dc"),
         ("random c", "324894db6206ea1223ea461559562dd35068133912c9795b7582092d219f3370 89cfb505"),
         ("selection a", "0141b4a4b44eeed0f32d5d9c709a53c81fade0652e4effbeabea83683bd22d54 f2cd57c1"),
         ("selection b", "cc45b47433d30cdbe82e95e87d075164b00f896d07cf2dc9eed2baf32fd33435 c54efaaa"),
