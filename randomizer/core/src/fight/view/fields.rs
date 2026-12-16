@@ -5,7 +5,12 @@ use crate::fight::cards::{node_class, Card as Tc, Field, FieldSlot, Names, Tried
 use crate::json::Json as J;
 
 pub const WHY_ACTION: &str = "One setting for every use of this action, kept in his action file. This version cannot change it.";
-pub const WHY_NO_EFFECT: &str = "Known to do nothing: the game was seen to ignore it.";
+pub const WHY_NO_EFFECT: &str = "Tried in the game: he turned faster than this value, so it is not a limit.";
+pub const ANY_WAY: &str = "Any direction: he does not need to face Link.";
+
+pub fn any_way(unit: &str, shown: f64) -> bool {
+    unit == unit_text(Unit::Deg) && shown >= 180.0
+}
 
 pub enum Got {
     Value(J),
@@ -128,13 +133,18 @@ pub fn of_field(a: &Ainb, names: &Names, f: &Field, el: Option<usize>, tc: &Tc, 
         scale: if f.unit == f.shown_unit { 1.0 } else { std::f64::consts::PI / 180.0 },
     };
     if root {
-        d.read_only = Some(if f.tried == Tried::NoEffect { WHY_NO_EFFECT } else { WHY_ACTION }.to_string());
+        d.read_only = Some(WHY_ACTION.to_string());
         d.fixed = Some(WHY_ACTION.to_string());
         return Some(d);
     }
     let el: usize = el.filter(|_| graph_has)?;
     match read(a, el, f.slot, &f.name, f.ty) {
-        Got::Value(v) => d.value = shown(f, &v),
+        Got::Value(v) => {
+            d.value = shown(f, &v);
+            if d.value.as_f64().is_some_and(|x| any_way(&d.unit, x)) {
+                d.note = Some(ANY_WAY.to_string());
+            }
+        }
         Got::Fed(s) => {
             d.value = J::Null;
             d.read_only = Some(format!("Another card feeds this value: {}.", feeder(a, names, s)));

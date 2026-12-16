@@ -32,13 +32,13 @@ swing "Swing the club" start The swing begins->pickL
   folded "Until the shockwave ends" x1
   folded "QueryShooterHasAnySleepShootable" x1 NO NAME
   folded "QueryTargetGetTargetInfoActor" x1 NO NAME
-In the fight: “Is Link in front?”, angle set to 57238.4837°.
-In the fight: “Is Link in front?”, considerweaponrange set to off.
+In the fight: “Is Link in front?”, angle set to any direction.
+In the fight: “Is Link in front?”, count his weapon's reach set to off.
 In the swing: added the card “Shockwave follows his facing”.
-In the swing: ExecuteBlackboardSetVec3fToBlackBoard (a5c3ad6b) reads Vector from the new card “Shockwave follows his facing” (Vector).
-In the swing: ExecuteBlackboardSetVec3fToBlackBoard (a5c3ad6b), executeonce set to off.
-In the swing: Sequential (1a7c6ba0), isloop set to off.
-In the swing: Sequential (f69d4503), “#1” now leads to S32Selector (4d757714).
+In the swing: the shockwave's direction now comes from the new card “Shockwave follows his facing”.
+In the swing: the shockwave's direction, only once set to off.
+In the swing: the repeat of the swing set to off.
+In the swing: “Pick the swing” is now always the middle swing.
 In the swing: added the card “Turn while doing this”.
 In the swing: “At the same time” gets one more exit, to the new card “Turn while doing this”.
 In the swing: “At the same time” gets one more exit, to the new card “Shockwave follows his facing”.

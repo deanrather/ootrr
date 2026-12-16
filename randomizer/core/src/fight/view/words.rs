@@ -1,4 +1,5 @@
 use super::enemy::{base_value, changed, ROWS};
+use super::fields::any_way;
 use crate::fight::cards::Cards;
 use crate::fight::recipe::{Card, Change, Graph, Mode, NodeRef, Recipe, Source, Target};
 use crate::json::Json as J;
@@ -9,6 +10,22 @@ pub struct Tt {
     pub title: String,
     pub exits: Vec<(String, String)>,
     pub fields: Vec<(String, String, String, f64)>,
+    pub led: Vec<(String, NodeRef, String)>,
+}
+
+const ANY: &str = "any direction";
+
+fn field<'a>(tt: &'a [Tt], l: &'static str, c: &Card, value: &str) -> Option<(String, &'a (String, String, String, f64))> {
+    let Card::Node(n) = c else { return None };
+    tt.iter().filter(|t| t.level == l && t.r == *n).find_map(|t| t.fields.iter().find(|z| z.0 == value).map(|z| (t.title.clone(), z)))
+}
+
+fn join(a: &str, b: &str) -> String {
+    match (a.is_empty(), b.is_empty()) {
+        (true, _) => b.to_string(),
+        (_, true) => a.to_string(),
+        _ => format!("{a}, {b}"),
+    }
 }
 
 fn level(g: &Graph) -> &'static str {
@@ -37,7 +54,7 @@ fn title(tt: &[Tt], cards: &Cards, r: &Recipe, l: &'static str, c: &Card) -> Str
                 _ => None,
             })
             .unwrap_or_else(|| format!("the new card {id}")),
-        Card::Node(n) => tt.iter().find(|t| t.level == l && t.r == *n).map_or_else(|| format!("{} ({})", n.class, &n.guid[..n.guid.len().min(8)]), |t| format!("\u{201c}{}\u{201d}", t.title)),
+        Card::Node(n) => tt.iter().find(|t| t.level == l && t.r == *n && !t.title.is_empty()).map_or_else(|| format!("{} ({})", n.class, &n.guid[..n.guid.len().min(8)]), |t| t.title.clone()),
     }
 }
 
@@ -61,9 +78,14 @@ pub fn words(r: &Recipe, tt: &[Tt], cards: &Cards, perception: Option<&[u8]>) ->
                     Target::End => "the end".to_string(),
                     Target::Card(x) => title(tt, cards, r,l, x),
                 };
-                match (from, exit) {
-                    (Source::Start, _) => format!("{}: the start now leads to {t}.", where_in(graph)),
-                    (Source::Card(x), e) => {
+                let said: Option<&String> = match (from, exit, to) {
+                    (Source::Card(Card::Node(n)), Some(e), Target::Card(Card::Node(m))) => tt.iter().filter(|y| y.level == l && y.r == *n).find_map(|y| y.led.iter().find(|z| z.0 == *e && z.1 == *m)).map(|z| &z.2),
+                    _ => None,
+                };
+                match (from, exit, said) {
+                    (_, _, Some(s)) => format!("{}: {s}.", where_in(graph)),
+                    (Source::Start, _, _) => format!("{}: the start now leads to {t}.", where_in(graph)),
+                    (Source::Card(x), e, None) => {
                         let at: String = e.clone().unwrap_or_default();
                         let label: String = match x {
                             Card::Node(n) => tt.iter().find(|y| y.level == l && y.r == *n).and_then(|y| y.exits.iter().find(|z| z.0 == at).map(|z| z.1.clone())).unwrap_or(at.clone()),
@@ -84,16 +106,22 @@ pub fn words(r: &Recipe, tt: &[Tt], cards: &Cards, perception: Option<&[u8]>) ->
             Change::Remove { graph, node } => format!("{}: took {} out of its row.", where_in(graph), title(tt, cards, r,level(graph), node)),
             Change::Set { graph, node, value, to } => {
                 let l: &'static str = level(graph);
-                let f: Option<&(String, String, String, f64)> = match node {
-                    Card::Node(n) => tt.iter().find(|y| y.level == l && y.r == *n).and_then(|y| y.fields.iter().find(|z| z.0 == *value)),
-                    Card::Added(_) => None,
+                let (what, unit, scale): (String, String, f64) = match field(tt, l, node, value) {
+                    Some((t, f)) => (join(&t, &f.1.to_lowercase()), f.2.clone(), f.3),
+                    None => (join(&title(tt, cards, r, l, node), &value.to_lowercase()), String::new(), 1.0),
                 };
-                let (name, unit, scale): (String, String, f64) = f.map_or((value.clone(), String::new(), 1.0), |f| (f.1.clone(), f.2.clone(), f.3));
-                format!("{}: {}, {} set to {}{}.", where_in(graph), title(tt, cards, r,l, node), name.to_lowercase(), shown(to, scale), unit_text(&unit))
+                let v: String = match to.as_f64() {
+                    Some(x) if any_way(&unit, x / scale) => ANY.to_string(),
+                    _ => format!("{}{}", shown(to, scale), unit_text(&unit)),
+                };
+                format!("{}: {what} set to {v}.", where_in(graph))
             }
             Change::Feed { graph, node, value, source, source_value } => {
                 let l: &'static str = level(graph);
-                format!("{}: {} reads {value} from {} ({source_value}).", where_in(graph), title(tt, cards, r,l, node), title(tt, cards, r,l, source))
+                match field(tt, l, node, value) {
+                    Some((t, f)) => format!("{}: {} now comes from {}.", where_in(graph), join(&t, &f.1.to_lowercase()), title(tt, cards, r, l, source)),
+                    None => format!("{}: {} reads {value} from {} ({source_value}).", where_in(graph), title(tt, cards, r, l, node), title(tt, cards, r, l, source)),
+                }
             }
             Change::Data { file, path, mode, to } => {
                 let row = ROWS.iter().find(|w| w.path == path && file == super::enemy::FILE);

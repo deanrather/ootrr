@@ -11,6 +11,42 @@ const LOOP_AGAIN: &str = "The game starts the swing again until the fight takes 
 const GOES_ON: &str = "The game goes on to the next part by itself.";
 const NOT_RUN: &str = "Nothing runs this card now, so nothing can follow it.";
 const SETUP_KEPT: &str = "The swing always begins with its own set-up, which this version keeps.";
+const MIDDLE: (usize, &str) = (40, "type:1");
+const PICK_MIDDLE: &str = "Always the middle swing";
+const PICK_SAME: &str = "Always the same part of the choice";
+
+#[derive(Clone, Debug)]
+pub struct N {
+    pub root: usize,
+    pub class: &'static str,
+    pub name: &'static str,
+    pub values: &'static [(&'static str, &'static str)],
+}
+
+pub fn named() -> Vec<N> {
+    vec![
+        N { root: 19, class: "ExecuteBlackboardSetVec3fToBlackBoard", name: "the shockwave's direction", values: &[("Vector", ""), ("ExecuteOnce", "only once")] },
+        N { root: 56, class: "Sequential", name: "", values: &[("IsLoop", "the repeat of the swing")] },
+    ]
+}
+
+pub fn led(a: &Ainb, t: &[K]) -> Vec<(usize, String, usize, String)> {
+    let Some(x) = t.iter().find(|x| x.id == "pick") else { return Vec::new() };
+    let Some((row, _)) = x.row else { return Vec::new() };
+    match plugs(a, row).iter().position(|q| q.a as usize == x.main) {
+        Some(j) => vec![(row, format!("#{}", super::model::unnamed_index(a, row, j)), MIDDLE.0, format!("\u{201c}{}\u{201d} is now {}", x.title, PICK_MIDDLE.to_lowercase()))],
+        None => Vec::new(),
+    }
+}
+
+fn row_end(t: &[K], row: usize) -> Option<Ex> {
+    let l: &K = t.iter().rev().find(|k| k.row.is_some_and(|r| r.0 == row))?;
+    let done = |to: To, edge: Option<Edge>, locked: Option<String>| Ex { name: "done".to_string(), label: "done".to_string(), to, edge, locked };
+    Some(match (l.row.and_then(|r| r.1), l.done_locked) {
+        (Some(_), None) => done(To::End, Some(Edge::Exit(row, "+".to_string())), None),
+        (_, lock) => done(then(l), None, Some(lock.unwrap_or(GOES_ON).to_string())),
+    })
+}
 
 #[derive(Clone, Debug)]
 pub struct K {
@@ -131,6 +167,11 @@ pub fn fit_classes(a: &Ainb, t: &[K], f: &[F]) -> Result<(), String> {
             return Err(format!("the fold {}: {}", z.name, bad(z.root, z.class)));
         }
     }
+    for (i, c) in named().iter().map(|n| (n.root, n.class)).chain([MIDDLE]) {
+        if i >= a.els.len() || node_class(a, i) != c {
+            return Err(format!("a named node: {}", bad(i, c)));
+        }
+    }
     Ok(())
 }
 
@@ -166,7 +207,8 @@ pub fn level(a: &Ainb, t: &[K], f: &[F], names: &Names, cards: &Cards, adds: &Ad
     for x in t {
         let mut stop: Set<usize> = stops.clone();
         stop.remove(&x.entry);
-        let mut ns: Vec<usize> = closure(a, x.entry, &stop);
+        let root: usize = if x.entry != x.main && removed.contains(&x.main) { x.main } else { x.entry };
+        let mut ns: Vec<usize> = closure(a, root, &stop);
         if x.id == "wave" {
             ns.extend(feeds(a, &ns.clone()));
         }
@@ -231,23 +273,28 @@ pub fn level(a: &Ainb, t: &[K], f: &[F], names: &Names, cards: &Cards, adds: &Ad
                 c.exits.push(Ex { name, label: k.1.to_string(), to: To::Open, edge: Some(Edge::Exit(x.entry, "+".to_string())), locked: None });
                 continue;
             }
-            c.exits.push(Ex { name, label: k.1.to_string(), to: to_of(ps[p].a as usize), edge: Some(Edge::Exit(x.entry, format!("#{}", super::model::unnamed_index(a, x.entry, p)))), locked: None });
+            let at: usize = ps[p].a as usize;
+            let to: To = if at == y.entry && y.entry != y.main && removed.contains(&y.main) { child_at(a, at, "#0").map_or(To::Open, &to_of) } else { to_of(at) };
+            c.exits.push(Ex { name, label: k.1.to_string(), to, edge: Some(Edge::Exit(x.entry, format!("#{}", super::model::unnamed_index(a, x.entry, p)))), locked: None });
             p += 1;
         }
         for (m, q) in ps.iter().enumerate().skip(p).filter(|_| !x.kids.is_empty()) {
             let label: String = char::from(b'a' + (x.kids.len() + m - p).min(25) as u8).to_string();
             c.exits.push(Ex { name: format!("#{}", x.kids.len() + m - p), label, to: to_of(q.a as usize), edge: Some(Edge::Exit(x.entry, format!("#{}", super::model::unnamed_index(a, x.entry, m)))), locked: None });
         }
-        if let Some((row, tail)) = x.row {
+        if let Some((row, _)) = x.row {
             let me: Option<usize> = plugs(a, row).iter().position(|q| q.a as usize == x.main || q.a as usize == x.entry || own.get(&(q.a as usize)).is_some_and(|i| i == x.id));
             match me {
                 None => c.exits.push(Ex { name: "done".to_string(), label: "done".to_string(), to: To::Open, edge: None, locked: Some(NOT_RUN.to_string()) }),
                 Some(j) => {
+                    let at: usize = plugs(a, row)[j].a as usize;
+                    if x.id == "pick" && at != x.main {
+                        c.says = if at == MIDDLE.0 { PICK_MIDDLE } else { PICK_SAME }.to_string();
+                    }
                     let text: String = format!("#{}", super::model::unnamed_index(a, row, j) + 1);
-                    match (child_at(a, row, &text), tail, x.done_locked) {
-                        (Some(n), _, lock) => c.exits.push(Ex { name: "done".to_string(), label: "done".to_string(), to: to_of(n), edge: Some(Edge::Exit(row, text)), locked: lock.map(str::to_string) }),
-                        (None, Some(_), None) => c.exits.push(Ex { name: "done".to_string(), label: "done".to_string(), to: To::End, edge: Some(Edge::Exit(row, "+".to_string())), locked: None }),
-                        (None, _, lock) => c.exits.push(Ex { name: "done".to_string(), label: "done".to_string(), to: then(x), edge: None, locked: Some(lock.unwrap_or(GOES_ON).to_string()) }),
+                    match child_at(a, row, &text) {
+                        Some(n) => c.exits.push(Ex { name: "done".to_string(), label: "done".to_string(), to: to_of(n), edge: Some(Edge::Exit(row, text)), locked: x.done_locked.map(str::to_string) }),
+                        None => c.exits.extend(row_end(t, row)),
                     }
                 }
             }
@@ -278,7 +325,7 @@ pub fn level(a: &Ainb, t: &[K], f: &[F], names: &Names, cards: &Cards, adds: &Ad
                 let text: String = format!("#{}", super::model::unnamed_index(a, *q, *j) + 1);
                 match child_at(a, *q, &text) {
                     Some(n) => c.exits.push(Ex { name: "done".to_string(), label: "done".to_string(), to: to_of(n), edge: Some(Edge::Exit(*q, text)), locked: None }),
-                    None => c.exits.push(Ex { name: "done".to_string(), label: "done".to_string(), to: To::Open, edge: None, locked: Some(GOES_ON.to_string()) }),
+                    None => c.exits.push(row_end(t, *q).unwrap_or_else(|| Ex { name: "done".to_string(), label: "done".to_string(), to: To::Open, edge: None, locked: Some(GOES_ON.to_string()) })),
                 }
             }
             _ => c.exits.push(Ex { name: "done".to_string(), label: "done".to_string(), to: To::Open, edge: None, locked: Some(NOT_RUN.to_string()) }),

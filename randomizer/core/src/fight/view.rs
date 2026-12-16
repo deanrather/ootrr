@@ -241,7 +241,7 @@ fn fill_says(cd: &mut Cd) {
     }
 }
 
-fn tts(base: &Levels, base_g: &Graphs) -> Vec<Tt> {
+fn tts(base: &Levels, base_g: &Graphs, names: &Names) -> Vec<Tt> {
     let mut out: Vec<Tt> = Vec::new();
     let mut put = |l: &Level, a: &Ainb| {
         for c in &l.cards {
@@ -249,15 +249,28 @@ fn tts(base: &Levels, base_g: &Graphs) -> Vec<Tt> {
                 Some(Edge::Exit(_, t)) => Some((t.clone(), x.label.clone())),
                 _ => None,
             }).collect();
-            let fields: Vec<(String, String, String, f64)> = c.fields.iter().filter_map(|f| f.set.as_ref().map(|(_, v)| (v.clone(), f.name.clone(), f.unit.clone(), f.scale))).collect();
+            let mut fields: Vec<(String, String, String, f64)> = c.fields.iter().filter_map(|f| f.set.as_ref().map(|(_, v)| (v.clone(), f.name.clone(), f.unit.clone(), f.scale))).collect();
+            for v in names.questions_for(&c.game_name).into_iter().flat_map(|q| q.values.iter()) {
+                if !fields.iter().any(|f| f.0 == v.key) {
+                    fields.push((v.key.clone(), v.name.clone(), v.unit.clone(), 1.0));
+                }
+            }
             for n in [c.entry, c.main] {
-                out.push(Tt { level: l.id, r: node_ref(a, n), title: c.title.clone(), exits: exits.clone(), fields: fields.clone() });
+                out.push(Tt { level: l.id, r: node_ref(a, n), title: format!("\u{201c}{}\u{201d}", c.title), exits: exits.clone(), fields: fields.clone(), led: Vec::new() });
             }
         }
     };
     put(&base.fight, &base_g.fight);
     if let Ok(s) = &base.swing {
         put(s, &base_g.module);
+        let a: &Ainb = &base_g.module;
+        for n in swing::named() {
+            let fields: Vec<(String, String, String, f64)> = n.values.iter().map(|(k, v)| (k.to_string(), v.to_string(), String::new(), 1.0)).collect();
+            out.push(Tt { level: s.id, r: node_ref(a, n.root), title: n.name.to_string(), exits: Vec::new(), fields, led: Vec::new() });
+        }
+        for (from, exit, to, text) in swing::led(a, &swing::table()) {
+            out.push(Tt { level: s.id, r: node_ref(a, from), title: String::new(), exits: Vec::new(), fields: Vec::new(), led: vec![(exit, node_ref(a, to), text)] });
+        }
     }
     out
 }
@@ -360,7 +373,7 @@ pub fn view(i: &Inputs, rf: &mut Romfs) -> J {
         .with("swing_error", swing_error)
         .with("enemy_values", enemy::json(perc, i.recipe))
         .with("addable", addable(i))
-        .with("changes", J::Arr(words::words(i.recipe, &tts(&base, &base_g), i.cards, perc).into_iter().map(J::from).collect()))
+        .with("changes", J::Arr(words::words(i.recipe, &tts(&base, &base_g, i.names), i.cards, perc).into_iter().map(J::from).collect()))
         .with("notes", J::Arr(rows))
         .with("refusal", refusal)
 }
@@ -796,7 +809,7 @@ mod tests {
         eprintln!("fed values on cards: {fed:?}");
         let set_on_fed: usize = list(s, "cards").iter().flat_map(|c| list(c, "fields").iter()).filter(|f| get(f, "set").get("node").and_then(|n| n.get("guid")).and_then(J::as_str) == Some("a5c3ad6bc7bb2e4b9195a2ddcd58b2e4")).count();
         assert_eq!(set_on_fed, 0, "the fed Vector of the HomeForwardDir setter is offered for editing");
-        assert!(words.iter().any(|w| w.contains("reads Vector from the new card \u{201c}Shockwave follows his facing\u{201d}")), "{words:?}");
+        assert!(words.iter().any(|w| w.contains("now comes from the new card \u{201c}Shockwave follows his facing\u{201d}")), "{words:?}");
     }
 
     #[test]
@@ -944,7 +957,7 @@ mod tests {
         assert!(text(run_c, "reason").contains("no animation for it"), "{}", text(run_c, "reason"));
         let turn: &J = cards.iter().find(|c| text(c, "card") == "turn_to_link").unwrap();
         let speed: &J = list(turn, "fields").iter().find(|f| text(f, "key") == "speed").unwrap();
-        assert!(text(speed, "read_only").contains("do nothing"));
+        assert_eq!(text(speed, "read_only"), fields::WHY_NO_EFFECT);
         let stop: &J = list(run_c, "fields").iter().find(|f| text(f, "key") == "stop_distance").unwrap();
         assert_eq!(get(stop, "read_only"), &J::Null);
         assert_eq!(get(get(&v, "addable"), "checked_animations"), &J::Bool(true));
@@ -962,6 +975,134 @@ mod tests {
         }
         let fa: Ainb = graph_in(&es, &format!("AI/{BASE}_{FIGHT}.actionseq.root.ainb")).unwrap();
         assert!(matches!(fields::read(&fa, 5, crate::fight::cards::FieldSlot::Input, "Range", crate::fight::cards::Type::F32), fields::Got::Param));
+    }
+
+    fn module_of(es: &[Entry]) -> Ainb {
+        graph_in(es, &module_name(es).unwrap()).unwrap()
+    }
+
+    fn says(v: &J, id: &str) -> String {
+        text(card_by_id(level(v, "swing"), id), "says")
+    }
+
+    #[test]
+    fn bug_after_until_the_shockwave_ends_is_taken_out_its_at_the_same_time_leads_on_to_wait() {
+        let Some((es, v)) = base_view() else { return };
+        let past: String = get(get(card_by_id(level(&v, "swing"), "past"), "remove"), "node").pretty();
+        let w: J = run(&es, &rec(&format!(r#"{{"op": "remove", "in": "{SWING_G}", "node": {past}}}"#)), None);
+        assert_eq!(get(&w, "refusal"), &J::Null, "{}", get(&w, "refusal").pretty());
+        let s: &J = level(&w, "swing");
+        eprintln!("{}", plain(s));
+        let a: Vec<String> = list(card_by_id(s, "after"), "exits").iter().map(to_text).collect();
+        assert_eq!(a, ["a->wait", "b->still", "done->endL"]);
+        assert_eq!(get(card_by_id(s, "past"), "linked"), &J::Bool(false));
+        assert_eq!(list(card_by_id(s, "past"), "exits").iter().map(to_text).collect::<Vec<String>>(), ["done->OPENL"]);
+        let (g, m): (Graphs, Made) = applied(&es, &rec(&format!(r#"{{"op": "remove", "in": "{SWING_G}", "node": {past}}}"#)));
+        check_added(&g.module, s, &m.module).unwrap();
+    }
+
+    #[test]
+    fn feat_after_each_remove_the_swing_offers_every_exit_leads_where_the_graph_says() {
+        let Some((es, v)) = base_view() else { return };
+        let mut done: Vec<String> = Vec::new();
+        for c in list(level(&v, "swing"), "cards").iter().filter(|c| get(get(c, "remove"), "ok") == &J::Bool(true)) {
+            let r: Recipe = rec(&format!(r#"{{"op": "remove", "in": "{SWING_G}", "node": {}}}"#, get(get(c, "remove"), "node").pretty()));
+            let w: J = run(&es, &r, None);
+            assert_eq!(get(&w, "refusal"), &J::Null, "{}", get(&w, "refusal").pretty());
+            let (g, m): (Graphs, Made) = applied(&es, &r);
+            let n: usize = check_added(&g.module, level(&w, "swing"), &m.module).unwrap_or_else(|e| panic!("after removing {}: {e}", text(c, "id")));
+            done.push(format!("{} ({n} exits)", text(c, "id")));
+        }
+        eprintln!("removed one at a time: {done:?}");
+        assert_eq!(done.len(), 7, "{done:?}");
+    }
+
+    #[test]
+    fn bug_an_added_card_last_in_a_swing_row_shows_what_follows_that_row() {
+        let Some((es, _)) = base_view() else { return };
+        let a: Ainb = module_of(&es);
+        for (row, want) in [(4, "after"), (68, "end")] {
+            let r: Recipe = rec(&format!(r#"{{"op": "add", "in": "{SWING_G}", "id": "x", "card": "wait_frames"}}, {{"op": "link", "in": "{SWING_G}", "from": {}, "exit": "+", "to": "x"}}"#, model::ref_json(&a, row).pretty()));
+            let w: J = run(&es, &r, None);
+            assert_eq!(get(&w, "refusal"), &J::Null, "{}", get(&w, "refusal").pretty());
+            let s: &J = level(&w, "swing");
+            eprintln!("row {row}:\n{}", plain(s));
+            let x: &J = list(card_by_id(s, "x"), "exits").iter().find(|e| text(e, "name") == "done").unwrap();
+            assert_eq!(text(x, "to"), want, "row {row}: {}", x.pretty());
+            assert_eq!(get(x, "open"), &J::Bool(false), "row {row}");
+            assert_eq!(get(card_by_id(s, "x"), "linked"), &J::Bool(true), "row {row}");
+            let (g, m): (Graphs, Made) = applied(&es, &r);
+            check_added(&g.module, s, &m.module).unwrap();
+        }
+    }
+
+    #[test]
+    fn bug_a_turn_speed_seen_above_its_setting_is_not_called_ignored() {
+        let Some(mut rf) = game() else { return };
+        let es: Vec<Entry> = pack(&mut rf);
+        let v: J = run(&es, &rec(""), None);
+        let turn: &J = list(get(&v, "addable"), "cards").iter().find(|c| text(c, "card") == "turn_to_link").unwrap();
+        let speed: String = text(list(turn, "fields").iter().find(|f| text(f, "key") == "speed").unwrap(), "read_only");
+        eprintln!("offered card: {speed}");
+        assert_eq!(speed, "Tried in the game: he turned faster than this value, so it is not a limit.");
+        let (n, c): (Names, Cards) = (Names::load().unwrap(), Cards::load().unwrap());
+        let t: &Tc = c.card("turn_to_link").unwrap();
+        let fa: Ainb = graph_in(&es, &format!("AI/{BASE}_{FIGHT}.actionseq.root.ainb")).unwrap();
+        let d: Fd = fields::of_field(&fa, &n, t.field("speed").unwrap(), None, t, false).unwrap();
+        eprintln!("placed card: {:?}", d.read_only);
+        assert_eq!(d.read_only.as_deref(), Some(fields::WHY_ACTION));
+    }
+
+    #[test]
+    fn feat_pick_the_swing_says_which_swing_his_row_now_runs() {
+        let Some((es, v)) = base_view() else { return };
+        let a: Ainb = module_of(&es);
+        assert_eq!(says(&v, "pick"), "1 of 9 by side and distance");
+        let club: J = run(&es, &parse(CLUB).unwrap(), None);
+        assert_eq!(says(&club, "pick"), "Always the middle swing");
+        let side: J = run(&es, &rec(&format!(r##"{{"op": "link", "in": "{SWING_G}", "from": {}, "exit": "#1", "to": {}}}"##, model::ref_json(&a, 4).pretty(), model::ref_json(&a, 32).pretty())), None);
+        assert_eq!(get(&side, "refusal"), &J::Null, "{}", get(&side, "refusal").pretty());
+        assert_eq!(says(&side, "pick"), "Always the same part of the choice");
+        let words: Vec<String> = list(&side, "changes").iter().map(|x| x.as_str().unwrap().to_string()).collect();
+        eprintln!("{} / {} / {}\n{words:?}", says(&v, "pick"), says(&club, "pick"), says(&side, "pick"));
+        assert!(!words[0].contains("middle"), "{words:?}");
+    }
+
+    #[test]
+    fn feat_an_in_front_angle_of_half_a_turn_or_more_reads_any_direction_and_keeps_its_value() {
+        let Some((es, v)) = base_view() else { return };
+        let angle = |j: &J| -> J { list(card(level(j, "fight"), "Is Link in front?"), "fields").iter().find(|f| text(f, "key") == "angle").unwrap().clone() };
+        assert_eq!(get(&angle(&v), "note"), &J::Null);
+        let mut seen: Vec<String> = Vec::new();
+        for (rad, any) in [(3.0, false), (3.1416, true), (999.0, true)] {
+            let sel: String = get(card(level(&v, "fight"), "Is Link in front?"), "node").pretty();
+            let w: J = run(&es, &rec(&format!(r#"{{"op": "set", "in": "{FIGHT_G}", "node": {sel}, "value": "Range", "to": {rad}}}"#)), None);
+            let f: J = angle(&w);
+            let line: String = list(&w, "changes")[0].as_str().unwrap().to_string();
+            seen.push(format!("{rad} rad: {} {} / {line}", get(&f, "value").pretty(), text(&f, "note")));
+            assert_eq!(get(&f, "note") == &J::from("Any direction: he does not need to face Link."), any, "{rad}");
+            assert_eq!(line.ends_with("angle set to any direction."), any, "{line}");
+            assert!(get(&f, "value").as_f64().is_some_and(|d| (d - rad * 180.0 / std::f64::consts::PI).abs() < 0.01), "{}", f.pretty());
+        }
+        eprintln!("{seen:#?}");
+    }
+
+    #[test]
+    fn feat_the_club_moblin_change_lines_name_what_each_change_does() {
+        let Some((es, _)) = base_view() else { return };
+        let w: J = run(&es, &parse(CLUB).unwrap(), None);
+        let words: Vec<String> = list(&w, "changes").iter().map(|x| x.as_str().unwrap().to_string()).collect();
+        eprintln!("{}", words.join("\n"));
+        for want in [
+            "In the fight: \u{201c}Is Link in front?\u{201d}, angle set to any direction.",
+            "In the fight: \u{201c}Is Link in front?\u{201d}, count his weapon's reach set to off.",
+            "In the swing: the shockwave's direction now comes from the new card \u{201c}Shockwave follows his facing\u{201d}.",
+            "In the swing: the shockwave's direction, only once set to off.",
+            "In the swing: the repeat of the swing set to off.",
+            "In the swing: \u{201c}Pick the swing\u{201d} is now always the middle swing.",
+        ] {
+            assert!(words.iter().any(|x| x == want), "missing: {want}");
+        }
     }
 
     #[test]

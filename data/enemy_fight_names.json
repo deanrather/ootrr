@@ -179,6 +179,11 @@
           "name": "Angle",
           "unit": "°",
           "sure": "seen"
+        },
+        "ConsiderWeaponRange": {
+          "name": "Count his weapon's reach",
+          "unit": "",
+          "sure": "guess"
         }
       },
       "sure": "seen"

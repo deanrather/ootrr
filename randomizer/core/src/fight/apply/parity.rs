@@ -271,6 +271,7 @@ mod tests {
         let mut packs: Vec<String> = rf.list("Pack/Actor").unwrap().into_iter().filter(|p| p.ends_with(".pack.zs")).collect();
         packs.push("Pack/AI.Global.Product.111.pack.zs".to_string());
         let mut n: BM<(usize, &str), usize> = BM::new();
+        let mut named: BM<(&str, &str), usize> = BM::new();
         let mut seen: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
         for p in &packs {
             for e in sarc::parse(&rf.read_zs(p).unwrap()).unwrap().into_iter().filter(|e| e.name.ends_with(".ainb")) {
@@ -288,11 +289,28 @@ mod tests {
                             (false, false) => "neither",
                         };
                         *n.entry((s.k, at)).or_insert(0) += 1;
+                        let out: Option<&str> = a.find_in(i, s.k, s.name).and_then(|g| a.input(s.k, g)).and_then(|x| usize::try_from(x.plug).ok()).and_then(|p| a.slots(src)[2].iter().filter(|o| o.k == s.k).nth(p).map(|o| o.name));
+                        for (side, on, to) in [("reader", i, src), ("source", src, i)] {
+                            for q in a.params[on].group(0).iter().filter(|q| q.a as usize == to) {
+                                let pn: Option<&str> = a.pool.get(q.b);
+                                let w: &str = match (pn == Some(s.name), pn == out) {
+                                    (true, true) => "input and output",
+                                    (true, false) => "input",
+                                    (false, true) => "output",
+                                    (false, false) => "other",
+                                };
+                                *named.entry((side, w)).or_insert(0) += 1;
+                            }
+                        }
                     }
                 }
             }
         }
         eprintln!("inputs that read a question, in {} graphs, by kind and where the read plug is: {n:?}", seen.len());
+        eprintln!("read plugs by side and the name they carry: {named:?}");
+        let m = |side: &str, w: &str| -> usize { named.get(&(side, w)).copied().unwrap_or(0) };
+        assert!(m("source", "output") > 100 * m("source", "input"), "{named:?}");
+        assert!(m("reader", "input") > 10 * (m("reader", "output") + m("reader", "other")), "{named:?}");
         let c = |k: usize, at: &str| -> usize { n.get(&(k, at)).copied().unwrap_or(0) };
         for k in [1, 2] {
             assert!(c(k, "reader") > 1000 && c(k, "source") + c(k, "neither") == 0, "kind {k}");
@@ -301,6 +319,38 @@ mod tests {
             assert!(c(k, "reader") * 100 < c(k, "source") + c(k, "neither"), "kind {k}");
         }
         assert!(c(4, "source") > 2 * c(4, "neither"));
+    }
+
+    #[test]
+    fn bug_a_feed_where_input_and_output_names_differ_takes_off_the_old_plug_and_names_the_new_one_by_the_output() {
+        let Some(mut rf) = game() else { return };
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs("Pack/AI.Global.Product.111.pack.zs").unwrap()).unwrap();
+        let plug_to = |a: &Ainb, on: usize, to: usize, nm: &str| -> usize { a.params[on].group(0).iter().filter(|q| q.a as usize == to && a.pool.get(q.b) == Some(nm)).count() };
+        let mut done: Vec<String> = Vec::new();
+        for e in es.iter().filter(|e| e.name.ends_with(".ainb")) {
+            let Ok(a) = Ainb::parse(&e.data) else { continue };
+            for i in 0..a.els.len() {
+                for s in a.slots(i)[1].iter().filter(|s| matches!(s.k, 0 | 3 | 4) && s.src >= 0 && (s.src as usize) < a.els.len()) {
+                    let src: usize = s.src as usize;
+                    let Some(old) = a.find_in(i, s.k, s.name).and_then(|g| a.input(s.k, g)).and_then(|x| usize::try_from(x.plug).ok()).and_then(|p| a.slots(src)[2].iter().filter(|o| o.k == s.k).nth(p).map(|o| o.name.to_string())) else { continue };
+                    if old == s.name || plug_to(&a, src, i, &old) != 1 || done.len() >= 20 {
+                        continue;
+                    }
+                    let Some((t, out)) = (0..a.els.len()).filter(|&t| t != src && t != i && a.role(t) & QUERY != 0).find_map(|t| a.slots(t)[2].iter().find(|o| o.k == s.k && o.name != s.name && plug_to(&a, t, i, o.name) == 0).map(|o| (t, o.name.to_string()))) else { continue };
+                    let mut b: Ainb = a.clone();
+                    b.feed(i, s.k, s.name, t, &out).unwrap();
+                    let now: Option<i16> = b.find_in(i, s.k, s.name).and_then(|g| b.input(s.k, g)).map(|x| x.src);
+                    let what: String = format!("{} node {i} input {} (read {old} of node {src}), now {out} of node {t}", e.name, s.name);
+                    assert_eq!(now, Some(t as i16), "{what}");
+                    assert_eq!(plug_to(&b, src, i, &old), 0, "{what}: the old source keeps its plug");
+                    assert_eq!(plug_to(&b, t, i, &out), 1, "{what}: the new source has no plug named {out}");
+                    assert_eq!(plug_to(&b, t, i, s.name), 0, "{what}: the new plug carries the input's name");
+                    done.push(what);
+                }
+            }
+        }
+        eprintln!("{} feeds checked:\n{}", done.len(), done.join("\n"));
+        assert!(done.len() >= 5, "{}", done.len());
     }
 
     #[test]
