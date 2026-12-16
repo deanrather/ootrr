@@ -35,7 +35,13 @@ const SK = {
   drag: false,
   arm: -1,
   show: -1,
-  grab: null
+  grab: null,
+  mats: null,
+  glow: {},
+  glowSent: {},
+  glowFlight: false,
+  glowAgain: false,
+  glowRun: null
 };
 
 const SK_MAX_PARTS = 8;
@@ -51,6 +57,10 @@ const SK_REM = "/".repeat(2) + " ";
 const SK_TEXT_TYPES = ["", "text", "number", "search", "email", "url", "tel", "password"];
 const SK_MIN_BOX = 0.02;
 const SK_CLICK_PX = 4;
+const SK_GLOW = { min: 0, max: 40, step: 0.01 };
+const SK_GLOW_PARAM = "ns_emission_intensity";
+const SK_LOCKED = "His animation sets this glow.";
+const SK_NO_PICK = "Glow strength shows on one enemy: pick one with Scan Nearby first.";
 
 function skById(id) {
   return typeof document === "undefined" ? null : document.getElementById(id);
@@ -161,6 +171,16 @@ function skUsed() {
   return Object.keys(m).filter(k => m[k].length > 0).sort();
 }
 
+function skGlowObj() {
+  const o = {};
+  for (const k of Object.keys(SK.glow).sort()) o[k] = SK.glow[k];
+  return o;
+}
+
+function skHasAny() {
+  return skUsed().length > 0 || Object.keys(SK.glow).length > 0;
+}
+
 function skMissing() {
   const m = skMap();
   for (const k of skUsed()) {
@@ -174,7 +194,7 @@ function skSnap() {
   const m = skMap();
   const out = {};
   for (const k of skUsed()) out[k] = m[k].map(skSaved);
-  return JSON.stringify({ skins: out });
+  return JSON.stringify({ skins: out, glow: skGlowObj() });
 }
 
 function skRecipeObj(saved) {
@@ -185,6 +205,7 @@ function skRecipeObj(saved) {
   if (SK.name) o.name = SK.name;
   o.enemy = SK.kind;
   o.skins = skins;
+  if (Object.keys(SK.glow).length) o.glow = skGlowObj();
   return o;
 }
 
@@ -202,7 +223,11 @@ function skRustLine(p) {
 
 function skRust() {
   const m = skMap();
-  return skUsed().map(k => SK_REM + k + "\n" + m[k].map(skRustLine).join("\n")).join("\n\n");
+  const out = skUsed().map(k => SK_REM + k + "\n" + m[k].map(skRustLine).join("\n"));
+  const g = skGlowObj();
+  const lines = Object.keys(g).map(k => SK_REM + "glow strength of " + k + ": " + skNum(g[k]));
+  if (lines.length) out.push(lines.join("\n"));
+  return out.join("\n\n");
 }
 
 function skStatus(text, cls) {
@@ -337,7 +362,7 @@ function skRenderSkins() {
   for (const s of SK.skins) {
     const o = document.createElement("option");
     o.value = s.name;
-    o.textContent = s.name + " (" + s.w + " x " + s.h + ")";
+    o.textContent = s.name + " (" + s.w + " x " + s.h + ")" + (s.glow ? " glow" : "");
     sel.appendChild(o);
   }
   sel.value = SK.skin;
@@ -348,7 +373,7 @@ function skSyncPair(a, b, v) {
   if (b && (typeof document === "undefined" || document.activeElement !== b)) b.value = String(v);
 }
 
-function skField(p, key, label, lim, after) {
+function skField(p, key, label, lim, after, drag, done) {
   const sl = skEl("input", { type: "range", min: String(lim.min), max: String(lim.max), step: String(lim.step), value: String(p[key]) });
   const nb = skEl("input", { type: "number", min: String(lim.min), max: String(lim.max), step: String(lim.step), value: String(p[key]) });
   nb.style.width = "70px";
@@ -357,8 +382,8 @@ function skField(p, key, label, lim, after) {
     p[key] = skClamp(el.value, lim.min, lim.max);
     if (after) after();
     skSyncPair(sl, nb, p[key]);
-    if (final) skRelease();
-    else skPaint(false);
+    if (final) (done || skRelease)();
+    else (drag || skPaint)(false);
   };
   for (const el of [sl, nb]) {
     el.addEventListener("input", () => set(el, false));
@@ -368,7 +393,49 @@ function skField(p, key, label, lim, after) {
     });
   }
   const row = skEl("label", { className: "rc-ctrl" }, [skEl("span", { className: "sk-lab", textContent: label }), sl, nb]);
-  return { row, sync: () => skSyncPair(sl, nb, p[key]) };
+  return { row, inputs: [sl, nb], sync: () => skSyncPair(sl, nb, p[key]) };
+}
+
+function skGlowRow(m) {
+  const h = { v: m.name in SK.glow ? SK.glow[m.name] : m.strength };
+  const dot = skEl("span", { className: "sk-dot", title: "Changed", hidden: !(m.name in SK.glow) });
+  const f = skField(h, "v", m.name, SK_GLOW, () => {
+    if (h.v === m.strength) delete SK.glow[m.name];
+    else SK.glow[m.name] = h.v;
+    dot.hidden = !(m.name in SK.glow);
+  }, () => {}, skGlowDone);
+  const reset = skEl("button", { textContent: "Reset", disabled: !!m.locked });
+  reset.addEventListener("click", () => {
+    delete SK.glow[m.name];
+    h.v = m.strength;
+    dot.hidden = true;
+    f.sync();
+    skGlowDone();
+  });
+  const kids = [f.row, dot, reset];
+  if (m.locked) {
+    for (const el of f.inputs) el.disabled = true;
+    kids.push(skEl("span", { className: "sk-lab", textContent: SK_LOCKED }));
+  }
+  const row = skEl("div", { className: "rc-row sk-glow-row" + (m.locked ? " sk-locked" : "") }, kids);
+  row.dataset.material = m.name;
+  return row;
+}
+
+function skRenderGlow() {
+  const box = skById("sk-glow");
+  if (box) box.hidden = !SK.mats;
+  const none = skById("sk-glow-none");
+  if (none) none.hidden = !SK.mats || SK.mats.length > 0;
+  const rows = skById("sk-glow-rows");
+  if (!rows) return;
+  skClear(rows);
+  for (const m of SK.mats || []) rows.appendChild(skGlowRow(m));
+}
+
+function skGlowDone() {
+  skRecord();
+  return skGlowSend();
 }
 
 function skPartCard(p, i) {
@@ -771,6 +838,108 @@ async function skLiveRound() {
   return ok;
 }
 
+function skGlowSay(text, cls) {
+  const el = skById("sk-glow-msg");
+  if (!el) return;
+  el.textContent = text;
+  el.className = "rc-msg" + (cls ? " " + cls : "");
+}
+
+function skPicked() {
+  return typeof RC === "undefined" || !RC.key || !RC.doc ? null : RC;
+}
+
+function skGlowSet(key, material, value) {
+  return rcApiJson("/api/recolor/game", { op: "set", key, material, param: SK_GLOW_PARAM, value }).then(res => {
+    if (res && res.ok === false) throw new Error(rcErrText(res, "the game refused the glow strength"));
+    return res;
+  });
+}
+
+function skGlowStale() {
+  for (const k of Object.keys(SK.glowSent)) {
+    for (const m of Object.keys(SK.glowSent[k])) SK.glowSent[k][m].v = null;
+  }
+}
+
+function skGlowSend() {
+  if (!SK.live) return Promise.resolve(false);
+  if (SK.glowFlight) {
+    SK.glowAgain = true;
+    return Promise.resolve(false);
+  }
+  SK.glowFlight = true;
+  SK.glowRun = skGlowRounds();
+  return SK.glowRun;
+}
+
+async function skGlowRounds() {
+  let ok = false;
+  for (;;) {
+    SK.glowAgain = false;
+    ok = await skGlowRound();
+    if (!(SK.glowAgain && SK.live)) break;
+  }
+  SK.glowFlight = false;
+  return ok;
+}
+
+async function skGlowRound() {
+  const rc = skPicked();
+  const changed = Object.keys(SK.glow);
+  if (!rc) {
+    if (changed.length) skGlowSay(SK_NO_PICK, "bad");
+    return false;
+  }
+  const file = String(rc.doc.file || "");
+  if (file !== SK.kind) {
+    if (changed.length) skGlowSay("The enemy picked under Scan Nearby is " + (file || "unknown") + ", not " + SK.kind + ", so no glow strength was sent.", "bad");
+    return false;
+  }
+  const key = rc.key;
+  const sent = SK.glowSent[key] || {};
+  SK.glowSent[key] = sent;
+  let wrote = 0;
+  for (const m of SK.mats || []) {
+    const want =m.name in SK.glow ? SK.glow[m.name] : m.strength;
+    if (!(m.name in SK.glow) && !(m.name in sent)) continue;
+    if (sent[m.name] && sent[m.name].v === want) continue;
+    if (!SK.live) return false;
+    try {
+      await skGlowSet(key, m.name, want);
+    } catch (e) {
+      skGlowStale();
+      skGlowSay(String(e.message || e), "bad");
+      return false;
+    }
+    sent[m.name] = { v: want, base: m.strength };
+    wrote += 1;
+  }
+  if (wrote) skGlowSay("Sent the glow strength to " + file + " [" + key + "].", "ok");
+  return true;
+}
+
+async function skGlowBack() {
+  if (SK.glowRun) await SK.glowRun;
+  let back = 0;
+  for (const key of Object.keys(SK.glowSent)) {
+    const sent = SK.glowSent[key];
+    for (const m of Object.keys(sent)) {
+      try {
+        await skGlowSet(key, m, sent[m].base);
+      } catch (e) {
+        skGlowSay(String(e.message || e), "bad");
+        return false;
+      }
+      delete sent[m];
+      back += 1;
+    }
+    delete SK.glowSent[key];
+  }
+  if (back) skGlowSay("Put back the game's glow strength.", "ok");
+  return true;
+}
+
 function skHistUi() {
   const u = skById("sk-undo");
   const r = skById("sk-redo");
@@ -801,6 +970,7 @@ function skRestore(key) {
   SK.store = {};
   for (const k of Object.keys(doc.skins)) SK.store[k] = doc.skins[k].map(skFromBody);
   SK.parts = SK.store[SK.skin] || [];
+  SK.glow = Object.assign({}, doc.glow);
 }
 
 async function skStep(d) {
@@ -810,8 +980,10 @@ async function skStep(d) {
   skRestore(SK.hist[to]);
   skHistUi();
   skRenderParts();
+  skRenderGlow();
   skPaint(true);
   skLiveSend();
+  skGlowSend();
   return true;
 }
 
@@ -857,7 +1029,7 @@ function skKeyDown(ev) {
 }
 
 function skDirty() {
-  return skUsed().length > 0 && skSnap() !== SK.savedKey;
+  return skHasAny() && skSnap() !== SK.savedKey;
 }
 
 function skAsk(text, yes, fn) {
@@ -884,9 +1056,12 @@ async function skLiveTick(on) {
   SK.live = !!on;
   if (!SK.live) {
     skLiveSay("", "");
+    skGlowSay("", "");
     return false;
   }
   skLiveStale(SK.liveSent);
+  skGlowStale();
+  skGlowSend();
   return skLiveSend();
 }
 
@@ -902,15 +1077,16 @@ async function skPutBack() {
       SK.liveFlight = false;
     }
   }
+  let ok = false;
   try {
     const res = await skJson("/api/skin/live", { op: "clear" });
     SK.liveSent = {};
     skLiveSay(String(res.text || ""), "ok");
-    return true;
+    ok = true;
   } catch (e) {
     skLiveSay(String(e.message || e), "bad");
-    return false;
   }
+  return (await skGlowBack()) && ok;
 }
 
 async function skClick(ev) {
@@ -954,10 +1130,11 @@ function skCopyAll() {
     skStatus("Pick a part first.", "bad");
     return false;
   }
+  const glow = SK.skins.some(s => s.name === SK.skin && s.glow);
   for (const s of SK.skins) {
-    if (s.name !== SK.skin) SK.store[s.name] = SK.parts.map(p => Object.assign({}, p, { empty: false, area: null }));
+    if (s.name !== SK.skin && !!s.glow === glow) SK.store[s.name] = SK.parts.map(p => Object.assign({}, p, { empty: false, area: null }));
   }
-  skStatus("Every skin of this enemy has these parts now.", "ok");
+  skStatus(glow ? "Every glow picture of this enemy has these parts now." : "Every skin of this enemy has these parts now.", "ok");
   skRelease();
   return true;
 }
@@ -1014,6 +1191,8 @@ async function skPickKind(kind) {
   SK.skin = "";
   SK.parts = [];
   SK.store = {};
+  SK.glow = {};
+  SK.mats = null;
   SK.name = "";
   SK.liveSent = {};
   SK.note = "";
@@ -1022,6 +1201,8 @@ async function skPickKind(kind) {
   skClearPics();
   skRenderSkins();
   skRenderParts();
+  skRenderGlow();
+  skGlowSay("", "");
   skLoading(!!kind);
   if (!kind) return false;
   let res = null;
@@ -1035,9 +1216,12 @@ async function skPickKind(kind) {
     return false;
   }
   if (SK.kind !== kind) return false;
-  SK.skins = Array.isArray(res.skins) ? res.skins : [];
+  const all = Array.isArray(res.skins) ? res.skins : [];
+  SK.skins = all.filter(s => !s.glow).concat(all.filter(s => s.glow));
+  SK.mats = Array.isArray(res.materials) ? res.materials.filter(m => m && m.name) : [];
   SK.note = SK.skins.length ? "" : "This enemy has no skin the page can show.";
   skRenderSkins();
+  skRenderGlow();
   if (!SK.skins.length) {
     skLoading(false);
     skStatus(SK.note, "bad");
@@ -1161,8 +1345,8 @@ async function skSave(asNew, replace) {
     skSayRecipes("Saving is off: DevTools was started without --longshot-mod.", "bad");
     return false;
   }
-  if (!skUsed().length) {
-    skStatus("Pick a part first.", "bad");
+  if (!skHasAny()) {
+    skStatus("Pick a part or change a glow strength first.", "bad");
     return false;
   }
   const miss = skMissing();
@@ -1229,22 +1413,40 @@ async function skLoadRecipe(r) {
     over += Math.max(0, list.length - SK_MAX_PARTS);
     store[k] = list.slice(0, SK_MAX_PARTS).map(skFromBody);
   }
+  const mats = new Map((SK.mats || []).map(m => [m.name, m]));
+  const want = r.glow && typeof r.glow === "object" ? r.glow : {};
+  const glow = {};
+  const noMat = [];
+  const locked = [];
+  for (const k of Object.keys(want)) {
+    const m = mats.get(k);
+    const v = skClamp(want[k], SK_GLOW.min, SK_GLOW.max);
+    if (!m) noMat.push(k);
+    else if (m.locked) locked.push(k);
+    else if (v !== m.strength) glow[k] = v;
+  }
   const target = SK.skins.map(s => s.name).find(n => store[n] && store[n].length) || SK.skin;
   SK.store = store;
   SK.skin = target;
   SK.parts = store[target] || [];
+  SK.glow = glow;
   SK.name = String(r.name || "");
   skShowName();
   skRecord();
   SK.savedKey = skSnap();
-  await skPick(target);
+  if (target) await skPick(target);
   skRenderParts();
+  skRenderGlow();
   skLiveSend();
+  skGlowSend();
   skSayRecipes("", "");
+  const its = n => (n === 1 ? "its strength was" : "their strengths were");
   let msg = "Loaded " + SK.name + ".";
   if (dropped.length) msg += " This game has no skin " + dropped.join(", ") + ", so those parts were left out.";
   if (over) msg += " " + over + (over === 1 ? " part" : " parts") + " over " + SK_MAX_PARTS + " " + (over === 1 ? "was" : "were") + " left out; saving again drops " + (over === 1 ? "it" : "them") + ".";
-  skStatus(msg, dropped.length || over ? "bad" : "ok");
+  if (noMat.length) msg += " This enemy has no glow material " + noMat.join(", ") + ", so " + its(noMat.length) + " left out.";
+  if (locked.length) msg += " His animation sets the glow of " + locked.join(", ") + ", so " + its(locked.length) + " left out.";
+  skStatus(msg, dropped.length || over || noMat.length || locked.length ? "bad" : "ok");
   return true;
 }
 
@@ -1291,8 +1493,8 @@ function skRemoveClick() {
 }
 
 async function skCopy(text, what) {
-  if (!SK.skin || !skUsed().length) {
-    skStatus("Pick a part first.", "bad");
+  if (!skHasAny()) {
+    skStatus("Pick a part or change a glow strength first.", "bad");
     return false;
   }
   const miss = skMissing();

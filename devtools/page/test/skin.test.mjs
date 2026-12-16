@@ -1842,3 +1842,307 @@ test("feat: Copy Rust puts an only-inside line before a part with an area", () =
     "// X_Alb\n// only inside [0.1, 0.25, 0.5, 1.0]\nTint::new([40, 40, 170]).band(0.0, 25.0).chroma(3.0, 12.0).light(0.0, 1.0)\nTint::new([0, 255, 0]).grey(6.0, 18.0).light(0.0, 1.0)"
   );
 });
+
+const MATS = [
+  { name: "Mt_Eye", strength: 2, locked: false },
+  { name: "Mt_Body", strength: 0.5, locked: false },
+  { name: "Mt_Flame", strength: 1, locked: true }
+];
+
+function glowEls() {
+  const rows = fakeEl("div");
+  Object.defineProperty(rows, "firstChild", { get() { return this.children[0]; } });
+  rows.removeChild = c => rows.children.splice(rows.children.indexOf(c), 1);
+  return {
+    "sk-glow": { hidden: true },
+    "sk-glow-none": { hidden: true },
+    "sk-glow-rows": rows,
+    "sk-glow-msg": { textContent: "", className: "" }
+  };
+}
+
+function glowCtx(extra) {
+  const els = glowEls();
+  const ctx = fresh({ document: { createElement: fakeEl, getElementById: id => els[id] || null }, ...(extra || {}) });
+  ctx.SK.mats = MATS.map(m => ({ ...m }));
+  ctx.skRenderGlow();
+  return { ctx, els };
+}
+
+function glowRow(els, name) {
+  const row = els["sk-glow-rows"].children.find(r => r.dataset.material === name);
+  const [label, dot, reset, why] = row.children;
+  const [lab, sl, nb] = label.children;
+  return { row, lab, sl, nb, dot, reset, why };
+}
+
+function slide(el, v, done) {
+  el.value = String(v);
+  el.fire("input");
+  if (done) el.fire("change");
+}
+
+function gameCtx(rc) {
+  const sets = [];
+  const gates = [];
+  const g = glowCtx({
+    RC: rc,
+    rcErrText: (d, f) => (d && d.error) || f,
+    rcApiJson: (url, body) => {
+      sets.push({ url, body: JSON.parse(JSON.stringify(body)) });
+      const l = later();
+      gates.push(l);
+      return l.p;
+    }
+  });
+  g.ctx.SK.parts = [];
+  return { ...g, sets, gates, all: async () => { for (let i = 0; i < 20; i++) { for (const l of gates) l.go({ ok: true }); await tickOf(); } } };
+}
+
+test("feat: glow pictures stand after the skins, marked glow, and an enemy with glow and no skin still gets the Glow rows", async () => {
+  const els = glowEls();
+  const opts = [];
+  els["sk-skin"] = { appendChild: o => opts.push(o.textContent), set value(v) {} };
+  const ctx = loadSkin({
+    document: { createElement: fakeEl, getElementById: id => els[id] || null },
+    fetch: async url => {
+      if (url === "/api/skins?kind=Enemy_A") return ok({ skins: [{ name: "A_Emc", w: 8, h: 8, glow: true }, { name: "A_Alb", w: 16, h: 16 }], materials: MATS });
+      if (url === "/api/skins?kind=Enemy_B") return ok({ skins: [], materials: [MATS[0]] });
+      return png();
+    }
+  });
+  ctx.skSetPic = () => {};
+  ctx.skLoadPic = async n => "data:" + n;
+  await ctx.skPickKind("Enemy_A");
+  assert.deepEqual(opts.slice(-2), ["A_Alb (16 x 16)", "A_Emc (8 x 8) glow"]);
+  assert.equal(ctx.SK.skin, "A_Alb");
+  assert.equal(els["sk-glow-rows"].children.length, 3);
+  ctx.SK.glow = { Mt_Eye: 9 };
+  await ctx.skPickKind("Enemy_B");
+  assert.deepEqual({ ...ctx.SK.glow }, {});
+  assert.equal(els["sk-glow"].hidden, false);
+  assert.equal(els["sk-glow-rows"].children.length, 1);
+  assert.equal(els["sk-glow-rows"].children[0].dataset.material, "Mt_Eye");
+});
+
+test("feat: an enemy with nothing that glows says so in one line and shows no rows", async () => {
+  const els = glowEls();
+  const ctx = loadSkin({
+    document: { createElement: fakeEl, getElementById: id => els[id] || null },
+    fetch: async url => (url.startsWith("/api/skins?") ? ok({ skins: [], materials: [] }) : png())
+  });
+  ctx.skSetPic = () => {};
+  const run = ctx.skPickKind("Enemy_A");
+  assert.equal(els["sk-glow"].hidden, true);
+  await run;
+  assert.equal(els["sk-glow"].hidden, false);
+  assert.equal(els["sk-glow-none"].hidden, false);
+  assert.equal(els["sk-glow-rows"].children.length, 0);
+  const html = fs.readFileSync(path.resolve(here, "..", "index.html"), "utf8");
+  assert.match(html, /id="sk-glow-none"[^>]*>This enemy has nothing that glows\.</);
+  ctx.SK.mats = [MATS[0]];
+  ctx.skRenderGlow();
+  assert.equal(els["sk-glow-none"].hidden, true);
+});
+
+test("feat: Copy parts to all skins copies skins to skins and glow pictures to glow pictures", () => {
+  const ctx = fresh();
+  ctx.SK.skins = [{ name: "X_Alb" }, { name: "Y_Alb" }, { name: "X_Emc", glow: true }, { name: "Y_Emc", glow: true }];
+  ctx.SK.parts.push(part({ to: "#123456" }));
+  ctx.skCopyAll();
+  assert.equal(ctx.skUsed().join(","), "X_Alb,Y_Alb");
+  ctx.skSwitch("X_Emc");
+  ctx.SK.parts.push(part({ to: "#654321" }));
+  ctx.skCopyAll();
+  assert.equal(ctx.skUsed().join(","), "X_Alb,X_Emc,Y_Alb,Y_Emc");
+  assert.equal(ctx.SK.store.Y_Emc[0].to, "#654321");
+  assert.equal(ctx.SK.store.Y_Alb[0].to, "#123456");
+});
+
+test("feat: a glow row has the name, a 0 to 40 slider, a number box, a dot when changed and Reset, and a drag is one undo step", async () => {
+  const { ctx, els } = glowCtx();
+  const r = glowRow(els, "Mt_Eye");
+  assert.equal(r.lab.textContent, "Mt_Eye");
+  assert.deepEqual([r.sl.type, r.sl.min, r.sl.max, r.nb.type, r.nb.value], ["range", "0", "40", "number", "2"]);
+  assert.equal(r.dot.hidden, true);
+  const steps = ctx.SK.hist.length;
+  slide(r.sl, 5);
+  slide(r.sl, 9);
+  assert.equal(ctx.SK.hist.length, steps);
+  assert.equal(r.dot.hidden, false);
+  slide(r.sl, 12, true);
+  assert.equal(ctx.SK.hist.length, steps + 1);
+  assert.deepEqual({ ...ctx.SK.glow }, { Mt_Eye: 12 });
+  assert.equal(r.nb.value, "12");
+  r.reset.fire("click");
+  assert.deepEqual({ ...ctx.SK.glow }, {});
+  assert.equal(r.dot.hidden, true);
+  assert.equal(r.nb.value, "2");
+  assert.equal(ctx.SK.hist.length, steps + 2);
+  await ctx.skUndo();
+  assert.deepEqual({ ...ctx.SK.glow }, { Mt_Eye: 12 });
+  assert.equal(glowRow(els, "Mt_Eye").nb.value, "12");
+  assert.equal(glowRow(els, "Mt_Eye").dot.hidden, false);
+  await ctx.skUndo();
+  assert.deepEqual({ ...ctx.SK.glow }, {});
+  await ctx.skRedo();
+  assert.deepEqual({ ...ctx.SK.glow }, { Mt_Eye: 12 });
+});
+
+test("feat: a locked material is greyed with its controls off and says his animation sets this glow", () => {
+  const { els } = glowCtx();
+  const r = glowRow(els, "Mt_Flame");
+  assert.match(r.row.className, /sk-locked/);
+  assert.deepEqual([r.sl.disabled, r.nb.disabled, r.reset.disabled], [true, true, true]);
+  assert.equal(r.why.textContent, "His animation sets this glow.");
+  const open = glowRow(els, "Mt_Eye");
+  assert.deepEqual([open.sl.disabled, open.nb.disabled, open.reset.disabled, open.why], [undefined, undefined, false, undefined]);
+});
+
+test("feat: a game strength over 40 shows its real value, counts as unchanged, is held to 40 once changed, and Reset brings it back", () => {
+  const { ctx, els } = glowCtx();
+  ctx.SK.mats = [{ name: "Mt_Eye_Out", strength: 300, locked: false }];
+  ctx.skRenderGlow();
+  const r = glowRow(els, "Mt_Eye_Out");
+  assert.equal(r.nb.value, "300");
+  assert.equal(r.dot.hidden, true);
+  assert.equal(ctx.skDirty(), false);
+  slide(r.nb, 300, true);
+  assert.deepEqual({ ...ctx.SK.glow }, { Mt_Eye_Out: 40 });
+  assert.equal(r.nb.value, "40");
+  r.reset.fire("click");
+  assert.deepEqual({ ...ctx.SK.glow }, {});
+  assert.equal(r.nb.value, "300");
+  assert.equal(r.dot.hidden, true);
+});
+
+test("feat: Save, Copy recipe and Copy Rust take a glow with no part, and the unsaved check counts it", async () => {
+  const posts = [];
+  const { ctx, els } = glowCtx({
+    navigator: { clipboard: { writeText: async () => {} } },
+    fetch: async (url, opt) => {
+      if (url === "/api/skin/recipes") {
+        posts.push(JSON.parse(opt.body));
+        return ok({ recipes: [] });
+      }
+      return png();
+    }
+  });
+  els["sk-name"] = { value: "Glowy" };
+  ctx.SK.saving = true;
+  ctx.skRenderSaved = () => {};
+  assert.equal(await ctx.skSave(true, false), false);
+  slide(glowRow(els, "Mt_Eye").sl, 7.5, true);
+  slide(glowRow(els, "Mt_Body").nb, 3, true);
+  assert.equal(ctx.skDirty(), true);
+  assert.deepEqual(JSON.parse(ctx.skRecipe()), { enemy: "Enemy_X", skins: {}, glow: { Mt_Body: 3, Mt_Eye: 7.5 } });
+  assert.equal(ctx.skRust(), "// glow strength of Mt_Body: 3.0\n// glow strength of Mt_Eye: 7.5");
+  assert.equal(await ctx.skCopy(ctx.skRecipe(), "recipe"), true);
+  assert.equal(await ctx.skSave(true, false), true);
+  assert.deepEqual(JSON.parse(JSON.stringify(posts[0].recipe)), { name: "Glowy", enemy: "Enemy_X", skins: {}, glow: { Mt_Body: 3, Mt_Eye: 7.5 } });
+  assert.equal(ctx.skDirty(), false);
+  ctx.SK.parts.push(part());
+  assert.equal(ctx.skRust().split("\n\n")[1], "// glow strength of Mt_Body: 3.0\n// glow strength of Mt_Eye: 7.5");
+});
+
+test("feat: a recipe without glow loads and copies as before, and a glow for a missing or locked material is left out and named", async () => {
+  const { ctx } = glowCtx({ fetch: async url => (url.startsWith("/api/skins?") ? ok({ skins: [{ name: "X_Alb", w: 4, h: 4 }], materials: MATS }) : png()) });
+  ctx.SK.kinds = [{ kind: "Enemy_X" }];
+  ctx.SK.skins = [{ name: "X_Alb", w: 4, h: 4 }];
+  const said = [];
+  ctx.skStatus = (t, c) => said.push([t, c]);
+  const old = { name: "Old", enemy: "Enemy_X", skins: { X_Alb: [{ to: "#00ff00", pick: "grey", light: [0, 1], rgb: "#808080" }] } };
+  ctx.SK.glow = { Mt_Eye: 9 };
+  assert.equal(await ctx.skLoadRecipe(old), true);
+  assert.deepEqual({ ...ctx.SK.glow }, {});
+  assert.deepEqual(Object.keys(JSON.parse(ctx.skRecipe())), ["name", "enemy", "skins"]);
+  assert.deepEqual(said[said.length - 1], ["Loaded Old.", "ok"]);
+  const g = { name: "G", enemy: "Enemy_X", skins: {}, glow: { Mt_Eye: 4, Mt_Gone: 3, Mt_Flame: 2 } };
+  assert.equal(await ctx.skLoadRecipe(g), true);
+  assert.deepEqual({ ...ctx.SK.glow }, { Mt_Eye: 4 });
+  assert.equal(ctx.skDirty(), false);
+  const [msg, cls] = said[said.length - 1];
+  assert.equal(cls, "bad");
+  assert.match(msg, /no glow material Mt_Gone, so its strength was left out/);
+  assert.match(msg, /His animation sets the glow of Mt_Flame, so its strength was left out/);
+  await ctx.skUndo();
+  assert.deepEqual({ ...ctx.SK.glow }, {});
+});
+
+test("feat: with Show in game ticked a changed strength goes to the picked enemy, and one back at the game's value is set to it, never reset", async () => {
+  const rc = { key: "12.3", doc: { file: "Enemy_X" } };
+  const { ctx, els, sets, all } = gameCtx(rc);
+  const r = glowRow(els, "Mt_Eye");
+  slide(r.sl, 6, true);
+  assert.equal(sets.length, 0);
+  ctx.skLiveTick(true);
+  await all();
+  assert.deepEqual(sets.map(s => s.body), [{ op: "set", key: "12.3", material: "Mt_Eye", param: "ns_emission_intensity", value: 6 }]);
+  assert.equal(sets[0].url, "/api/recolor/game");
+  assert.match(els["sk-glow-msg"].textContent, /Enemy_X \[12\.3\]/);
+  slide(r.sl, 8);
+  assert.equal(sets.length, 1);
+  slide(r.sl, 8, true);
+  await all();
+  assert.equal(sets[1].body.value, 8);
+  r.reset.fire("click");
+  await all();
+  assert.deepEqual(sets[2].body, { op: "set", key: "12.3", material: "Mt_Eye", param: "ns_emission_intensity", value: 2 });
+  assert.equal(sets.length, 3);
+  await ctx.skUndo();
+  await all();
+  assert.deepEqual([sets[3].body.material, sets[3].body.value], ["Mt_Eye", 8]);
+  slide(glowRow(els, "Mt_Body").sl, 1, true);
+  await all();
+  assert.equal(sets.length, 5);
+  const pb = ctx.skPutBack();
+  await all();
+  assert.equal(await pb, true);
+  const back = sets.slice(5).map(s => s.body);
+  assert.deepEqual(back.map(b => [b.material, b.value]).sort(), [["Mt_Body", 0.5], ["Mt_Eye", 2]]);
+  assert.ok(sets.every(s => s.body.op === "set"));
+  assert.equal(ctx.SK.live, false);
+});
+
+test("feat: with nobody picked, or one of another enemy, the page says so and sends nothing, and one picked later gets every changed strength", async () => {
+  const rc = { key: "", doc: null };
+  const { ctx, els, sets, all } = gameCtx(rc);
+  slide(glowRow(els, "Mt_Eye").sl, 6, true);
+  slide(glowRow(els, "Mt_Body").sl, 4, true);
+  ctx.skLiveTick(true);
+  await all();
+  assert.equal(sets.length, 0);
+  assert.equal(els["sk-glow-msg"].textContent, "Glow strength shows on one enemy: pick one with Scan Nearby first.");
+  rc.key = "7.1";
+  rc.doc = { file: "Enemy_Other" };
+  slide(glowRow(els, "Mt_Eye").sl, 7, true);
+  await all();
+  assert.equal(sets.length, 0);
+  assert.match(els["sk-glow-msg"].textContent, /Enemy_Other, not Enemy_X/);
+  rc.key = "9.9";
+  rc.doc = { file: "Enemy_X" };
+  slide(glowRow(els, "Mt_Eye").sl, 8, true);
+  await all();
+  assert.deepEqual(sets.map(s => [s.body.key, s.body.material, s.body.value]), [["9.9", "Mt_Eye", 8], ["9.9", "Mt_Body", 4]]);
+  ctx.skLiveTick(false);
+  assert.equal(els["sk-glow-msg"].textContent, "");
+  ctx.skLiveTick(true);
+  await all();
+  assert.equal(sets.length, 4);
+});
+
+test("feat: a refused glow strength shows the game's sentence and the next change sends every changed strength again", async () => {
+  const rc = { key: "9.9", doc: { file: "Enemy_X" } };
+  const { ctx, els, sets, gates, all } = gameCtx(rc);
+  ctx.SK.live = true;
+  slide(glowRow(els, "Mt_Body").sl, 4, true);
+  await all();
+  slide(glowRow(els, "Mt_Eye").sl, 6, true);
+  gates[1].go({ ok: false, error: "actor 9.9 is gone" });
+  await all();
+  assert.equal(els["sk-glow-msg"].textContent, "actor 9.9 is gone");
+  assert.equal(els["sk-glow-msg"].className, "rc-msg bad");
+  slide(glowRow(els, "Mt_Eye").sl, 7, true);
+  await all();
+  assert.deepEqual(sets.slice(2).map(s => [s.body.material, s.body.value]), [["Mt_Eye", 7], ["Mt_Body", 4]]);
+});
