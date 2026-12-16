@@ -20,6 +20,7 @@ pub const KEY: &str = "Presence";
 pub const KEYS: [&str; 3] = ["FlagName", "IsCheckLazy", "IsNegation"];
 pub const JOIN: &str = "_And_";
 pub const NOT: &str = "_Not";
+pub const SOIL: &str = "Enemy_Skulltula_Gold_IsMagicBeanSoil";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Tally {
@@ -38,7 +39,15 @@ pub fn flag(soul: &str) -> String {
 }
 
 pub fn presence(name: &str) -> Nd {
-    Nd::Map(vec![(KEYS[0].to_string(), Nd::Str(name.to_string())), (KEYS[1].to_string(), Nd::Bool(true)), (KEYS[2].to_string(), Nd::Bool(false))])
+    presence_as(name, true)
+}
+
+fn presence_as(name: &str, lazy: bool) -> Nd {
+    Nd::Map(vec![(KEYS[0].to_string(), Nd::Str(name.to_string())), (KEYS[1].to_string(), Nd::Bool(lazy)), (KEYS[2].to_string(), Nd::Bool(false))])
+}
+
+pub fn in_soil(a: &Nd) -> bool {
+    a.get("Dynamic").and_then(|d| d.get(SOIL)) == Some(&Nd::Bool(true))
 }
 
 fn table<'a>(y: &'a By, name: &str) -> Res<&'a [Nd]> {
@@ -91,6 +100,7 @@ pub fn apply(a: &mut Nd, soul: &str, list: &By, exps: &mut Tree<String, Vec<Nd>>
         a.set(KEY, presence(soul));
         return Ok(false);
     };
+    let lazy: bool = !in_soil(a) || p.get(KEYS[1]) != Some(&Nd::Bool(false));
     let (old, terms): (String, Vec<Nd>) = old_terms(list, p)?;
     let name: String = exp_name(soul, &old);
     let f: Vec<Nd> = formula(soul, terms);
@@ -101,7 +111,7 @@ pub fn apply(a: &mut Nd, soul: &str, list: &By, exps: &mut Tree<String, Vec<Nd>>
             exps.insert(name.clone(), f);
         }
     }
-    a.set(KEY, presence(&name));
+    a.set(KEY, presence_as(&name, lazy));
     Ok(true)
 }
 
@@ -360,6 +370,57 @@ mod tests {
         assert!(apply(&mut actor(Some(odd)), s, &l, &mut exps).is_err());
     }
 
+    #[test]
+    fn a_soft_soil_gold_skulltula_keeps_its_own_check_and_every_other_actor_gets_the_lazy_one_on_planted_data() {
+        let l: By = planted_list();
+        let s: &str = "Ootrr_EnemySoul_A";
+        for (soil, was, want) in [(true, false, false), (true, true, true), (false, false, true), (false, true, true)] {
+            let mut a: Nd = actor(Some(old("Old_Flag", false, was)));
+            a.set("Dynamic", Nd::Map(vec![(SOIL.to_string(), Nd::Bool(soil))]));
+            let mut exps: Tree<String, Vec<Nd>> = Tree::new();
+            assert!(apply(&mut a, s, &l, &mut exps).unwrap());
+            assert_eq!(a.get(KEY), Some(&old(&exp_name(s, "Old_Flag"), false, want)), "soil {soil}, lazy before {was}");
+        }
+    }
+
+    #[test]
+    fn every_soft_soil_gold_skulltula_waits_for_its_soul_and_keeps_the_check_its_soil_needs() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let d: &Data = data().unwrap();
+        let rows: Vec<Row> = bound(d, true, &[], &[]);
+        let flagged: Vec<u8> = crate::zs::compress_raw(&with_flags(&mut rf), None).unwrap();
+        let have = |p: &str| -> Option<Vec<u8>> { if p == LIST { Some(flagged.clone()) } else { None } };
+        let (outs, _): (Vec<Ot>, Tally) = stage(&mut rf, &have, d, &rows, &[]).unwrap();
+        let start: String = exp_name(&flag("Skulltula"), "Gimmick_MagicBeanSoil_");
+        let mut linked: usize = 0;
+        let mut locked: usize = 0;
+        let mut bad: Vec<String> = Vec::new();
+        for o in outs.iter().filter(|o| o.path.ends_with(EXT)) {
+            let acts: Vec<Nd> = actors(&By::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap());
+            for a in acts.iter().filter(|a| in_soil(a)) {
+                let h: u64 = hof(a).unwrap();
+                let soils: usize = acts
+                    .iter()
+                    .filter(|x| x.get("Dynamic").is_some_and(|d| d.get("DiveInsectGameData").is_some()))
+                    .filter(|x| x.get("Links").and_then(Nd::as_arr).is_some_and(|l| l.iter().any(|k| k.get("Dst") == Some(&Nd::U64(h)))))
+                    .count();
+                assert_eq!(soils, 1, "{} {h}: one soil names it", o.path);
+                linked += 1;
+                let p: &Nd = a.get(KEY).unwrap();
+                locked += usize::from(p.get(KEYS[0]).and_then(Nd::as_str).unwrap().starts_with(&start));
+                if p.get(KEYS[1]) != Some(&Nd::Bool(false)) {
+                    bad.push(format!("{} {h}", o.path));
+                }
+            }
+        }
+        println!("SOIL {linked} soft soil Gold Skulltulas, {locked} wait for the soul, {} with a lazy check", bad.len());
+        assert_eq!(linked, 10);
+        assert!(locked >= 9, "{locked} wait for the soul");
+        assert!(bad.is_empty(), "{} of {linked} soft soil Gold Skulltulas have a lazy check: {bad:?}", bad.len());
+    }
+
     fn actors(y: &By) -> Vec<Nd> {
         y.root.get("Actors").and_then(Nd::as_arr).unwrap_or(&[]).to_vec()
     }
@@ -486,7 +547,7 @@ mod tests {
                         }
                         let (on, terms): (String, Vec<Nd>) = old_terms(list, p).unwrap();
                         let name: String = exp_name(f, &on);
-                        if b.get(KEY) != Some(&presence(&name)) {
+                        if b.get(KEY) != Some(&presence_as(&name, !in_soil(a))) {
                             bad.push(format!("{} {:?}: not the formula presence {name}", o.path, hof(a)));
                             continue;
                         }
