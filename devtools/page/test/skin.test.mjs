@@ -1459,3 +1459,385 @@ test("bug: a picture box with no picture hides the broken-image icon and alt tex
   const box = html.match(/\.sk-box \{[^}]*\}/)[0];
   for (const k of ["background:", "border:"]) assert.ok(box.includes(k), k);
 });
+
+function areaCtx(extra) {
+  const sent = [];
+  const img = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }) };
+  const els = { "sk-before": img, "sk-area": { hidden: true, style: {} }, "sk-draw": { hidden: true } };
+  const ctx = fresh({
+    document: { createElement: fakeEl, getElementById: id => els[id] || null },
+    fetch: async (url, opt) => {
+      sent.push([url, opt && opt.body ? JSON.parse(opt.body) : null]);
+      if (url.startsWith("/api/skin/pixel")) return ok({ rgb: "#112233", hue: 200, pick: "hue" });
+      return png();
+    },
+    ...(extra || {})
+  });
+  ctx.SK.parts.push(part());
+  ctx.skHistReset();
+  const ptr = (type, x, y, target) => ({ type, clientX: x, clientY: y, target: target || img, pointerId: 1, button: 0 });
+  const drag = (pts, target) => {
+    ctx.skDown(ptr("pointerdown", pts[0][0], pts[0][1], target));
+    for (const q of pts.slice(1)) ctx.skMove(ptr("pointermove", q[0], q[1]));
+    const end = pts[pts.length - 1];
+    return ctx.skUp(ptr("pointerup", end[0], end[1]));
+  };
+  const paints = () => sent.filter(s => s[0] === "/api/skin/paint").map(s => s[1]);
+  const area = () => JSON.stringify(ctx.SK.parts[0].area || null);
+  return { ctx, sent, els, ptr, drag, paints, area, box: { dataset: { h: "move" } }, handle: h => ({ dataset: { h } }) };
+}
+
+const buttonOf = (card, text) => walk(card).find(e => e.tag === "button" && e.textContent === text);
+
+test("feat: Draw area arms the part, a drag draws its box, the small paint follows the drag, and the release is one step with a full paint", async () => {
+  const { ctx, els, drag, paints, area } = areaCtx();
+  const card = ctx.skPartCard(ctx.SK.parts[0], 0);
+  assert.equal(buttonOf(card, "Whole skin").hidden, true);
+  buttonOf(card, "Draw area").fire("click");
+  assert.equal(ctx.SK.arm, 0);
+  assert.equal(els["sk-draw"].hidden, false);
+  assert.equal(buttonOf(ctx.skPartCard(ctx.SK.parts[0], 0), "Drawing area").className, "sk-on");
+  ctx.SK.parts.push(part({ area: [0.8, 0.8, 0.9, 0.9] }));
+  ctx.skPartCard(ctx.SK.parts[1], 1).fire("mouseenter");
+  drag([[10, 20], [30, 40], [60, 70]]);
+  await tickOf();
+  await tickOf();
+  assert.equal(area(), "[0.1,0.2,0.6,0.7]");
+  assert.equal(ctx.SK.arm, -1);
+  assert.equal(els["sk-draw"].hidden, true);
+  assert.equal(els["sk-area"].hidden, false);
+  assert.deepEqual([els["sk-area"].style.left, els["sk-area"].style.top, els["sk-area"].style.width], ["10%", "20%", "50%"]);
+  assert.equal(ctx.SK.hist.length, 2);
+  const p = paints();
+  assert.equal(p[0].full, false);
+  assert.equal(JSON.stringify(p[0].parts[0].area), "[0.1,0.2,0.3,0.4]");
+  assert.equal(p[p.length - 1].full, true);
+  assert.equal(JSON.stringify(p[p.length - 1].parts[0].area), "[0.1,0.2,0.6,0.7]");
+  assert.equal(buttonOf(ctx.skPartCard(ctx.SK.parts[0], 0), "Whole skin").hidden, false);
+});
+
+test("feat: a box under 2 % of a side is no box, sends nothing and drawing stays armed", async () => {
+  const { ctx, els, drag, sent, area } = areaCtx();
+  ctx.skArm(0);
+  drag([[10, 10], [60, 11.5]]);
+  drag([[10, 10], [11, 60]]);
+  await tickOf();
+  assert.equal(area(), "null");
+  assert.equal(ctx.SK.arm, 0);
+  assert.equal(els["sk-draw"].hidden, false);
+  assert.equal(els["sk-area"].hidden, true);
+  assert.equal(ctx.SK.hist.length, 1);
+  assert.equal(sent.length, 0);
+  drag([[10, 10], [40, 40], [10.5, 40]]);
+  assert.equal(area(), "null");
+  assert.equal(ctx.SK.arm, 0);
+  assert.equal(ctx.SK.hist.length, 1);
+});
+
+test("feat: the box stops at the picture's edge and a release outside it ends the drag there", async () => {
+  const { ctx, drag, ptr, area, paints } = areaCtx();
+  ctx.skArm(0);
+  ctx.skDown(ptr("pointerdown", 50, 50));
+  ctx.skMove(ptr("pointermove", 70, 70));
+  ctx.skUp(ptr("pointerup", 150, -30));
+  assert.equal(area(), "[0.5,0,1,0.5]");
+  ctx.SK.show = 0;
+  drag([[70, 20], [-500, 900]], { dataset: { h: "move" } });
+  assert.equal(area(), "[0,0.5,0.5,1]");
+  await tickOf();
+  const before = [paints().length, ctx.SK.hist.length];
+  drag([[20, 70], [-50, 99]], { dataset: { h: "move" } });
+  await tickOf();
+  assert.deepEqual([paints().length, ctx.SK.hist.length], before);
+});
+
+test("feat: removing a part, or an undo that takes it away, ends drawing and showing its box", async () => {
+  const { ctx, els } = areaCtx();
+  ctx.SK.parts.push(part(), part({ area: [0.1, 0.1, 0.3, 0.3] }));
+  ctx.skRelease();
+  ctx.skArm(1);
+  ctx.SK.show = 2;
+  buttonOf(ctx.skPartCard(ctx.SK.parts[0], 0), "Remove").fire("click");
+  assert.deepEqual([ctx.SK.arm, ctx.SK.show, els["sk-area"].hidden], [-1, -1, true]);
+  ctx.skArm(1);
+  await ctx.skUndo();
+  await ctx.skUndo();
+  assert.equal(ctx.SK.parts.length, 1);
+  assert.deepEqual([ctx.SK.arm, els["sk-draw"].hidden], [-1, true]);
+});
+
+test("feat: a drag inside the box moves it, kept on the picture, and undo and redo walk the moves", async () => {
+  const { ctx, drag, box, area } = areaCtx();
+  ctx.SK.parts[0].area = [0.1, 0.1, 0.3, 0.3];
+  ctx.skHistReset();
+  ctx.SK.show = 0;
+  drag([[20, 20], [30, 25]], box);
+  assert.equal(area(), "[0.2,0.15,0.4,0.35]");
+  drag([[30, 30], [200, 200]], box);
+  assert.equal(area(), "[0.8,0.8,1,1]");
+  assert.equal(ctx.SK.hist.length, 3);
+  await ctx.skUndo();
+  assert.equal(JSON.stringify(ctx.SK.parts[0].area), "[0.2,0.15,0.4,0.35]");
+  await ctx.skUndo();
+  assert.equal(JSON.stringify(ctx.SK.parts[0].area), "[0.1,0.1,0.3,0.3]");
+  await ctx.skRedo();
+  assert.equal(JSON.stringify(ctx.SK.parts[0].area), "[0.2,0.15,0.4,0.35]");
+});
+
+test("feat: the four corner handles resize the box, a corner past the other side turns it round, and a box under 2 % keeps the last size", () => {
+  const { ctx, drag, handle, area } = areaCtx();
+  ctx.SK.parts[0].area = [0.2, 0.2, 0.6, 0.6];
+  ctx.SK.show = 0;
+  drag([[60, 60], [80, 90]], handle("se"));
+  assert.equal(area(), "[0.2,0.2,0.8,0.9]");
+  drag([[20, 20], [10, 5]], handle("nw"));
+  assert.equal(area(), "[0.1,0.05,0.8,0.9]");
+  drag([[80, 5], [70, 10]], handle("ne"));
+  assert.equal(area(), "[0.1,0.1,0.7,0.9]");
+  drag([[10, 90], [30, 80]], handle("sw"));
+  assert.equal(area(), "[0.3,0.1,0.7,0.8]");
+  drag([[70, 80], [50, 80], [30.5, 80]], handle("se"));
+  assert.equal(area(), "[0.3,0.1,0.5,0.8]");
+  drag([[50, 80], [20, 0]], handle("se"));
+  assert.equal(area(), "[0.2,0,0.3,0.1]");
+  const html = fs.readFileSync(path.resolve(here, "..", "index.html"), "utf8");
+  const h = html.match(/\.sk-handle \{[^}]*\}/)[0];
+  assert.ok(h.includes("width: 12px") && h.includes("height: 12px"));
+  for (const c of ["nw", "ne", "sw", "se"]) {
+    assert.ok(html.includes(`<span class="sk-handle" data-h="${c}"></span>`), c);
+    assert.match(html, new RegExp(`\\.sk-handle\\[data-h="${c}"\\] \\{ [a-z]+: 0; [a-z]+: 0;`), c);
+  }
+});
+
+test("feat: a press and release under 4 px picks a colour, inside a box too, and a drag never picks or previews", async () => {
+  const t = clock();
+  const { ctx, drag, box, sent, ptr, area } = areaCtx({ setTimeout: t.setTimeout, clearTimeout: t.clearTimeout });
+  ctx.SK.parts[0].area = [0.1, 0.1, 0.5, 0.5];
+  ctx.SK.show = 0;
+  assert.equal(await drag([[20, 20], [22, 22]], box), true);
+  assert.match(sent[0][0], /^\/api\/skin\/pixel\?skin=X_Alb&x=0\.22&y=0\.22/);
+  assert.equal(ctx.SK.parts.length, 2);
+  assert.equal(area(), "[0.1,0.1,0.5,0.5]");
+  sent.length = 0;
+  drag([[60, 60], [90, 90]]);
+  assert.equal(ctx.skDown({ ...ptr("pointerdown", 60, 60), button: 2 }), false);
+  ctx.skHover(ptr("mousemove", 60, 60));
+  ctx.SK.look = { at: [0.6, 0.6], reach: 15 };
+  ctx.skDown(ptr("pointerdown", 60, 60));
+  t.run(120);
+  ctx.skMove(ptr("pointermove", 90, 90));
+  assert.equal(ctx.SK.look, null);
+  assert.equal(ctx.skHover(ptr("mousemove", 90, 90)), false);
+  t.run(120);
+  ctx.skUp(ptr("pointercancel", 90, 90));
+  await tickOf();
+  assert.deepEqual(sent, []);
+  assert.equal(ctx.SK.parts.length, 2);
+});
+
+test("feat: a press takes the pointer and stops the browser's image drag", () => {
+  const { ctx } = areaCtx();
+  const took = [];
+  let stopped = 0;
+  ctx.skDown({ type: "pointerdown", clientX: 5, clientY: 5, pointerId: 7, button: 0, target: {}, currentTarget: { setPointerCapture: id => took.push(id) }, preventDefault: () => { stopped += 1; } });
+  assert.deepEqual(took, [7]);
+  assert.equal(stopped, 1);
+  const html = fs.readFileSync(path.resolve(here, "..", "index.html"), "utf8");
+  assert.ok(html.includes('<img id="sk-before" alt="The skin as the game has it" draggable="false">'));
+  const src = fs.readFileSync(skinPath, "utf8");
+  for (const t of ["pointerdown", "pointermove", "pointerup", "pointercancel", "lostpointercapture", "dragstart"]) assert.ok(src.includes(`"${t}"`), t);
+});
+
+test("feat: a cancelled or lost pointer picks nothing and leaves the box where the last move put it, and a lost capture after a release does nothing", async () => {
+  const { ctx, sent, ptr, box, area } = areaCtx();
+  for (const t of ["pointercancel", "lostpointercapture"]) {
+    ctx.skDown(ptr("pointerdown", 50, 50));
+    ctx.skUp(ptr(t, 50, 50));
+    assert.equal(ctx.SK.grab, null, t);
+  }
+  await tickOf();
+  assert.deepEqual(sent, []);
+  assert.equal(ctx.SK.parts.length, 1);
+  ctx.skArm(0);
+  ctx.skDown(ptr("pointerdown", 10, 10));
+  ctx.skUp(ptr("pointercancel", 60, 60));
+  assert.equal(area(), "null");
+  assert.equal(ctx.SK.arm, 0);
+  ctx.skArm(-1);
+  ctx.SK.show = 0;
+  for (const t of ["pointercancel", "lostpointercapture"]) {
+    ctx.SK.parts[0].area = [0.1, 0.1, 0.3, 0.3];
+    ctx.skDown(ptr("pointerdown", 20, 20, box));
+    ctx.skMove(ptr("pointermove", 30, 30));
+    ctx.skUp(ptr(t, 80, 80));
+    assert.equal(area(), "[0.2,0.2,0.4,0.4]", t);
+  }
+  ctx.SK.parts[0].area = [0.1, 0.1, 0.3, 0.3];
+  ctx.skDown(ptr("pointerdown", 20, 20, box));
+  ctx.skUp(ptr("pointerup", 40, 40));
+  assert.equal(area(), "[0.3,0.3,0.5,0.5]");
+  const steps = ctx.SK.hist.length;
+  assert.equal(ctx.skUp(ptr("lostpointercapture", 90, 90)), false);
+  assert.equal(area(), "[0.3,0.3,0.5,0.5]");
+  assert.equal(ctx.SK.hist.length, steps);
+});
+
+test("feat: a second finger or pen does not take over a drag", async () => {
+  const { ctx, ptr, box, area, sent } = areaCtx();
+  ctx.SK.parts[0].area = [0.1, 0.1, 0.3, 0.3];
+  ctx.SK.show = 0;
+  const other = (type, x, y) => ({ ...ptr(type, x, y), pointerId: 2 });
+  ctx.skDown(ptr("pointerdown", 20, 20, box));
+  assert.equal(ctx.skDown(other("pointerdown", 60, 60)), false);
+  ctx.skMove(other("pointermove", 90, 90));
+  assert.equal(area(), "[0.1,0.1,0.3,0.3]");
+  ctx.skUp(other("pointerup", 90, 90));
+  ctx.skUp(other("pointercancel", 90, 90));
+  assert.notEqual(ctx.SK.grab, null);
+  ctx.skMove(ptr("pointermove", 30, 30));
+  ctx.skUp(ptr("pointerup", 30, 30));
+  assert.equal(area(), "[0.2,0.2,0.4,0.4]");
+  await tickOf();
+  assert.equal(sent.some(s => s[0].startsWith("/api/skin/pixel")), false);
+});
+
+test("feat: Whole skin asks the card's preview again and drops a late answer made with the old area, and undo takes the preview down", async () => {
+  const gates = [];
+  const picks = [];
+  const { ctx } = areaCtx({
+    fetch: (url, opt) => {
+      if (url !== "/api/skin/pick") return Promise.resolve(png());
+      picks.push(JSON.parse(opt.body));
+      const g = later();
+      gates.push(g);
+      return g.p;
+    }
+  });
+  const pics = [];
+  ctx.skSetPic = (id, u) => pics.push([id, u]);
+  ctx.SK.parts[0].area = [0.1, 0.1, 0.3, 0.3];
+  ctx.skHistReset();
+  const card = ctx.skPartCard(ctx.SK.parts[0], 0);
+  card.fire("mouseenter");
+  assert.equal(picks.length, 1);
+  buttonOf(card, "Whole skin").fire("click");
+  gates[0].go(png({ png: "OLD" }));
+  await tickOf();
+  await tickOf();
+  assert.equal(befores(pics).includes("data:image/png;base64,OLD"), false);
+  assert.equal(picks.length, 2);
+  assert.equal("area" in picks[1].parts[0], false);
+  gates[1].go(png({ png: "NEW" }));
+  await tickOf();
+  assert.equal(befores(pics).at(-1), "data:image/png;base64,NEW");
+  card.fire("mouseenter");
+  await ctx.skUndo();
+  assert.equal(JSON.stringify(ctx.SK.parts[0].area), "[0.1,0.1,0.3,0.3]");
+  gates[2].go(png({ png: "LATE" }));
+  await tickOf();
+  assert.equal(befores(pics).includes("data:image/png;base64,LATE"), false);
+  assert.equal(befores(pics).at(-1), "data:before");
+});
+
+test("feat: a drag that ends where it began is no step, and Whole skin is one step that undo takes back", async () => {
+  const { ctx, drag, box, paints, area } = areaCtx();
+  ctx.SK.parts[0].area = [0.1, 0.1, 0.3, 0.3];
+  ctx.skHistReset();
+  ctx.SK.show = 0;
+  drag([[20, 20], [40, 40], [20, 20]], box);
+  await tickOf();
+  await tickOf();
+  assert.equal(ctx.SK.hist.length, 1);
+  assert.equal(paints().at(-1).full, true);
+  const card = ctx.skPartCard(ctx.SK.parts[0], 0);
+  buttonOf(card, "Whole skin").fire("click");
+  assert.equal(area(), "null");
+  assert.equal(ctx.SK.hist.length, 2);
+  await tickOf();
+  assert.equal("area" in paints().at(-1).parts[0], false);
+  await ctx.skUndo();
+  assert.equal(area(), "[0.1,0.1,0.3,0.3]");
+  await ctx.skRedo();
+  assert.equal(area(), "null");
+});
+
+test("feat: the box shows while the mouse is on the part's card and on to the picture, until another part's card or a new pick", async () => {
+  const { ctx, els, drag } = areaCtx();
+  ctx.SK.parts.push(part());
+  ctx.SK.parts[0].area = [0.1, 0.1, 0.3, 0.3];
+  const cards = [0, 1].map(i => ctx.skPartCard(ctx.SK.parts[i], i));
+  cards[0].fire("mouseenter");
+  assert.equal(els["sk-area"].hidden, false);
+  cards[0].fire("mouseleave");
+  assert.equal(els["sk-area"].hidden, false);
+  cards[1].fire("mouseenter");
+  assert.equal(els["sk-area"].hidden, true);
+  cards[0].fire("mouseenter");
+  await drag([[50, 50], [50, 51]]);
+  assert.equal(ctx.SK.parts.length, 3);
+  assert.equal(ctx.SK.show, -1);
+  assert.equal(els["sk-area"].hidden, true);
+});
+
+test("feat: a second press of Draw area, Escape, or a change of skin or enemy ends drawing and no box carries over", async () => {
+  const { ctx, els } = areaCtx({ });
+  const card = ctx.skPartCard(ctx.SK.parts[0], 0);
+  buttonOf(card, "Draw area").fire("click");
+  buttonOf(card, "Draw area").fire("click");
+  assert.equal(ctx.SK.arm, -1);
+  ctx.skArm(0);
+  assert.equal(ctx.skKeyDown({ key: "Escape" }), true);
+  assert.equal(ctx.SK.arm, -1);
+  assert.equal(els["sk-draw"].hidden, true);
+  ctx.SK.parts[0].area = [0.1, 0.1, 0.3, 0.3];
+  ctx.SK.store.Y_Alb = [part({ area: [0.5, 0.5, 0.7, 0.7] })];
+  for (const go of [() => ctx.skSwitch("Y_Alb"), () => ctx.skPickKind("Enemy_B")]) {
+    ctx.skArm(0);
+    ctx.SK.show = 0;
+    ctx.skBoxUi();
+    assert.equal(els["sk-area"].hidden, false);
+    await go();
+    assert.deepEqual([ctx.SK.arm, ctx.SK.show, els["sk-area"].hidden, els["sk-draw"].hidden], [-1, -1, true, true]);
+    await ctx.skSwitch("X_Alb");
+  }
+});
+
+test("feat: Copy parts to all skins gives the copies no area and the shown skin keeps its own", () => {
+  const { ctx } = areaCtx();
+  ctx.SK.parts[0].area = [0.1, 0.1, 0.3, 0.3];
+  ctx.skCopyAll();
+  for (const n of ["Y_Alb", "Z_Alb"]) assert.equal(ctx.SK.store[n][0].area, null, n);
+  const j = JSON.parse(ctx.skRecipe());
+  assert.deepEqual(j.skins.X_Alb[0].area, [0.1, 0.1, 0.3, 0.3]);
+  assert.equal("area" in j.skins.Y_Alb[0], false);
+});
+
+test("feat: an area is saved, copied and loaded back, and a part without one sends no area key", async () => {
+  const { ctx, posts } = recipesCtx(async () => ok({ recipes: [{ name: "Mine", enemy: "Enemy_X" }] }));
+  ctx.SK.saving = true;
+  ctx.SK.parts.push(part({ area: [0.1, 0.2, 0.5, 0.6] }), part());
+  assert.equal(await ctx.skSave(true, false), true);
+  const saved = posts[0].recipe.skins.X_Alb;
+  assert.deepEqual(saved[0].area, [0.1, 0.2, 0.5, 0.6]);
+  assert.equal("area" in saved[1], false);
+  assert.deepEqual(JSON.parse(ctx.skRecipe()).skins.X_Alb[0].area, [0.1, 0.2, 0.5, 0.6]);
+  ctx.SK.kinds = [{ kind: "Enemy_X" }, { kind: "Enemy_W" }];
+  await ctx.skLoadRecipe({ name: "Mine", enemy: "Enemy_W", skins: { Y_Alb: saved } });
+  assert.equal(JSON.stringify(ctx.SK.parts[0].area), "[0.1,0.2,0.5,0.6]");
+  assert.equal(ctx.SK.parts[1].area, null);
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.skBodies())), [
+    { to: "#2828aa", pick: "hue", light: [0, 1], mid: 0, span: 25, area: [0.1, 0.2, 0.5, 0.6] },
+    { to: "#2828aa", pick: "hue", light: [0, 1], mid: 0, span: 25 }
+  ]);
+  assert.equal(ctx.skFromBody({ pick: "grey", area: [0.5, 0.1, 0.2, 0.9] }).area, null);
+});
+
+test("feat: Copy Rust puts an only-inside line before a part with an area", () => {
+  const ctx = loadSkin();
+  ready(ctx);
+  ctx.SK.parts = [part({ area: [0.1, 0.25, 0.5, 1] }), part({ pick: "grey", to: "#00ff00" })];
+  assert.equal(
+    ctx.skRust(),
+    "// X_Alb\n// only inside [0.1, 0.25, 0.5, 1.0]\nTint::new([40, 40, 170]).band(0.0, 25.0).chroma(3.0, 12.0).light(0.0, 1.0)\nTint::new([0, 255, 0]).grey(6.0, 18.0).light(0.0, 1.0)"
+  );
+});

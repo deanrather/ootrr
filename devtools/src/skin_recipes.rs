@@ -84,7 +84,7 @@ fn clean(j: &Json) -> Result<Json, String> {
             return Err(format!("{tex} is listed twice"));
         }
         let probe: Json = Json::obj().with("skin", tex.as_str().into()).with("parts", list.clone());
-        let (_, got): (String, Vec<skins::Part>) = skins::parse_ready(&probe).map_err(|e| format!("{tex}: {e}"))?;
+        let (_, got): (String, Vec<ootrr_core::tex::parts::Part>) = skins::parse_ready(&probe).map_err(|e| format!("{tex}: {e}"))?;
         parts += got.len();
     }
     if parts == 0 {
@@ -398,6 +398,30 @@ mod tests {
         let e: Fail = save(&f, &jp(r##"{"name":"a","enemy":"E","skins":{"A_Alb":[{"to":"#112233","pick":"hue"},{"pick":"hue"}]}}"##).unwrap(), false).unwrap_err();
         assert_eq!((e.status, e.msg.as_str()), (400, "A_Alb: part 1 has no new colour yet"));
         assert!(!f.exists());
+    }
+
+    #[test]
+    fn feat_an_area_is_saved_and_loaded_a_bad_one_names_its_part_and_an_old_recolour_keeps_its_bytes() {
+        let r: PB = root("area");
+        let f: PB = path(&r);
+        save(&f, &recipe("Old", "#112233"), false).unwrap();
+        let before: String = fs::read_to_string(&f).unwrap();
+        let old: String = recipe_text(&list(&f).unwrap().get("recipes").and_then(Json::as_arr).unwrap()[0]);
+        assert!(before.contains(&old));
+        let bad: Json = jp(r##"{"name":"Bad","enemy":"E","skins":{"A_Alb":[{"to":"#112233","pick":"hue","area":[0.5,0.2,0.1,0.6]}]}}"##).unwrap();
+        let e: Fail = save(&f, &bad, false).unwrap_err();
+        assert_eq!(e.status, 400);
+        assert!(e.msg.starts_with("A_Alb: part 0: area must be"), "{}", e.msg);
+        assert_eq!(fs::read_to_string(&f).unwrap(), before);
+        let p: &str = r##"{"to":"#445566","pick":"hue","light":[0.0,1.0],"mid":25.5,"span":15.0,"area":[0.1,0.2,0.5,0.6]}"##;
+        save(&f, &jp(&format!(r##"{{"name":"Boxed","enemy":"E","skins":{{"A_Alb":[{p}]}}}}"##)).unwrap(), false).unwrap();
+        let text: String = fs::read_to_string(&f).unwrap();
+        assert!(text.contains(&old) && text.contains(p), "{text}");
+        let got: Json = list(&f).unwrap();
+        let boxed: &Json = got.get("recipes").and_then(Json::as_arr).unwrap().iter().find(|r| name_of(r) == "Boxed").unwrap();
+        let part: &Json = &boxed.get("skins").and_then(|s| s.get("A_Alb")).and_then(Json::as_arr).unwrap()[0];
+        assert_eq!(part, &jp(p).unwrap());
+        assert_eq!(part.get("area").and_then(Json::as_arr).map(|a| a.len()), Some(4));
     }
 
     #[test]
