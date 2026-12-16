@@ -57,7 +57,7 @@ pub fn worked(rf: &mut crate::romfs::Romfs, pk: &crate::modpack::Pack, on: bool,
         stage(rf, &have, &d)
     })?;
     crate::difficulty::merge(late, outs);
-    Ok(vec![format!("Gold Skulltula Soul: {} Gold Skulltulas wait for the soul in {} maps ({} as their own presence, {} under {} formulas that keep their old condition).", t.plain + t.exp, t.maps, t.plain, t.exp, t.formulas)])
+    Ok(vec![format!("Gold Skulltula Soul: all {} Gold Skulltulas wait for the soul ({} map entries in {} maps).", crate::gold_souls::COUNT, t.plain + t.exp, t.maps)])
 }
 
 #[cfg(test)]
