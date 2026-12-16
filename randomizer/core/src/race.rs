@@ -32,6 +32,7 @@ pub const FORMAT_VERSION: u32 = 1;
 pub const MARK: &str = "race:";
 pub const RESERVED: &str = "seed texts that start with \"race:\" are kept for race seeds, pick another seed text";
 pub const NO_PLANDO: &str = "a race seed cannot use plandomizer entries: everyone must be able to make the same seed from the race file, and hand-placed items would be known to whoever placed them";
+pub const NO_GIVER: &str = "a race seed cannot use --giver-test: the race file cannot carry the item it gives, so nobody could make the same seed from it";
 pub const NO_SPOILER: &str = "Race seed: no spoiler log is made, for anyone.";
 
 /// The seed text a race seed made from `seed` rolls with.
@@ -92,7 +93,7 @@ impl RaceFile {
         if full.seed != rolled(seed) {
             return Err(bad("the seed was not made as a race seed from this seed text"));
         }
-        Ok(RaceFile { seed: seed.to_string(), settings_string: full.settings_string.clone(), game: full.game.clone(), generator: full.generator.clone(), hash: full.checksum() })
+        Ok(RaceFile { seed: seed.to_string(), settings_string: full.asked_string().to_string(), game: full.game.clone(), generator: full.generator.clone(), hash: full.checksum() })
     }
 
     fn sum(&self) -> String {
@@ -182,7 +183,7 @@ pub fn remember(full: &SeedFile) {
 
 fn known(rf: &RaceFile) -> Option<SeedFile> {
     let want: String = rolled(&rf.seed);
-    MADE.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|s| s.seed == want && s.settings_string == rf.settings_string && s.checksum() == rf.hash).cloned()
+    MADE.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|s| s.seed == want && s.asked_string() == rf.settings_string && s.checksum() == rf.hash).cloned()
 }
 
 /// How many seed texts a race generation tries before it gives up on a seed the build would refuse.
@@ -208,6 +209,9 @@ pub fn buildable(d: &crate::slice::data::Data, full: &SeedFile) -> Res<()> {
 pub fn generate(s: &Settings, seed: &str, o: &GenOpts) -> Res<(Generated, RaceFile)> {
     if !o.plando.is_empty() {
         return Err(E::Msg(NO_PLANDO.to_string()));
+    }
+    if o.giver.is_some() {
+        return Err(E::Msg(NO_GIVER.to_string()));
     }
     let base: GenOpts = opts();
     let o: GenOpts = GenOpts { spoiler: false, race: true, extras: base.extras, tries: base.tries, switch: base.switch, ..o.clone() };
@@ -337,20 +341,56 @@ mod tests {
         assert!(generate(&small(), "p", &o).unwrap_err().to_string().contains("plandomizer"));
     }
 
-    #[test]
-    fn a_random_age_race_seed_carries_the_same_settled_age_in_the_race_file_and_the_full_seed() {
+    fn random_age() -> Settings {
         let mut s: Settings = small();
         s.set(crate::start_age::SETTING, Value::s("random")).unwrap();
         s.set(crate::door_gate::SETTING, Value::s(crate::door_gate::OPEN)).unwrap();
-        let (g, rf) = generate(&s, "age", &GenOpts::default()).unwrap_or_else(|e| panic!("{e}"));
-        let full: String = g.seed_file.settings().unwrap().settings.text(crate::start_age::SETTING).unwrap().to_string();
-        let race: String = Settings::decode(&rf.settings_string).unwrap().settings.text(crate::start_age::SETTING).unwrap().to_string();
-        assert!(full == "child" || full == "adult", "{full}");
-        assert_eq!(race, full);
+        s
     }
 
     #[test]
-    fn a_random_age_race_seed_behind_a_closed_vanilla_door_that_rolls_adult_generates_with_the_same_settings_in_both_files() {
+    fn bug_a_giver_test_race_seed_is_refused_instead_of_made_unbuildable() {
+        let o: GenOpts = GenOpts { giver: Some("Bombchus (10)".into()), ..GenOpts::default() };
+        let e: String = generate(&small(), "g", &o).unwrap_err().to_string();
+        assert_eq!(e, NO_GIVER);
+    }
+
+    #[test]
+    fn bug_a_race_seed_with_a_random_choice_builds_again_from_its_race_file() {
+        let mut trials: Settings = small();
+        trials.set(crate::ganon_trials::RANDOM, Value::Bool(true)).unwrap();
+        for (name, s) in [("random age", random_age()), ("random trials", trials)] {
+            let (g, rf): (Generated, RaceFile) = generate(&s, name, &GenOpts::default()).unwrap_or_else(|e| panic!("{name}: {e}"));
+            assert_eq!(g.seed_file.asked, Some(s.encode().unwrap()), "{name}");
+            MADE.lock().unwrap().clear();
+            let (full, again): (SeedFile, Option<RaceFile>) = open(&rf.to_text()).unwrap_or_else(|e| panic!("{name}: {e}"));
+            assert_eq!(again, Some(rf), "{name}");
+            assert_eq!(full, g.seed_file, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_race_file_made_before_asked_existed_still_builds() {
+        let (g, rf): (Generated, RaceFile) = generate(&random_age(), "old form", &GenOpts::default()).unwrap_or_else(|e| panic!("{e}"));
+        let mut was: SeedFile = g.seed_file.clone();
+        was.asked = None;
+        let old: RaceFile = RaceFile { settings_string: was.settings_string.clone(), hash: was.checksum(), ..rf };
+        MADE.lock().unwrap().clear();
+        let (full, _): (SeedFile, Option<RaceFile>) = open(&old.to_text()).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(full, was);
+    }
+
+    #[test]
+    fn a_random_age_race_seed_keeps_random_in_the_race_file_and_the_settled_age_in_the_full_seed() {
+        let (g, rf) = generate(&random_age(), "age", &GenOpts::default()).unwrap_or_else(|e| panic!("{e}"));
+        let full: String = g.seed_file.settings().unwrap().settings.text(crate::start_age::SETTING).unwrap().to_string();
+        let race: String = Settings::decode(&rf.settings_string).unwrap().settings.text(crate::start_age::SETTING).unwrap().to_string();
+        assert!(full == "child" || full == "adult", "{full}");
+        assert_eq!(race, "random");
+    }
+
+    #[test]
+    fn a_random_age_race_seed_behind_a_closed_vanilla_door_that_rolls_adult_keeps_random_in_the_race_file() {
         let mut s: Settings = small();
         s.set(crate::start_age::SETTING, Value::s("random")).unwrap();
         s.set(crate::door_gate::SETTING, Value::s(crate::door_gate::VANILLA)).unwrap();
@@ -359,7 +399,7 @@ mod tests {
         let full: Settings = g.seed_file.settings().unwrap().settings;
         assert_eq!(full.text(crate::start_age::SETTING).unwrap(), "adult", "{text}");
         assert_eq!(full.text(crate::door_gate::SETTING).unwrap(), crate::door_gate::VANILLA, "{text}");
-        assert_eq!(rf.settings_string, g.seed_file.settings_string);
-        assert_eq!(Settings::decode(&rf.settings_string).unwrap().settings, full);
+        assert_eq!(rf.settings_string, s.encode().unwrap());
+        assert_eq!(g.seed_file.asked, Some(rf.settings_string.clone()));
     }
 }

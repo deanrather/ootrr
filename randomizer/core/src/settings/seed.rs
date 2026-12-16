@@ -173,7 +173,11 @@ impl SeedFile {
 
     /// The settings as the player picked them, random choices not drawn yet.
     pub fn asked_settings(&self) -> Res<Loaded> {
-        Settings::decode(self.asked.as_deref().unwrap_or(&self.settings_string))
+        Settings::decode(self.asked_string())
+    }
+
+    pub fn asked_string(&self) -> &str {
+        self.asked.as_deref().unwrap_or(&self.settings_string)
     }
 
     pub fn hand_placed(&self) -> bool {
