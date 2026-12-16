@@ -1113,7 +1113,7 @@ fn stage_chest(rf: &mut Romfs, have: Have, d: Option<&ed::Data>, g: &Gate, h: u6
             None => Vec::new(),
         };
         let plan: Plan = place_with(&mut m.ys, &raws, g, &found, &souls)?;
-        let (lock, scene, moved): (Scene, Scene, bool) = gs::place_chest_gate(&mut m.ys, &mut m.yd, &raws, g.id, &found, &plan, h)?;
+        let (lock, scene, moved): (Scene, Scene, bool) = gs::place_chest_gate(&mut m.ys, &mut m.yd, &raws, g.id, &found, &plan, h).map_err(|e| E::Msg(format!("enemy gates: chest gate {} in {map}: {e}", g.id)))?;
         m.moved |= moved;
         let c: Chest = Chest { plan, flag: flag_of(g), lock, scene, hash: h };
         if let Some(what) = out.first().and_then(|f: &Chest| differs(f, &c)) {
@@ -2961,23 +2961,9 @@ mod tests {
         assert!(e.contains("extra/gate_45") && e.contains("other_room"), "{e}");
     }
 
-    const TILTED: [&str; 10] = [
-        "DMC Upper Grotto Chest in DeathMountainCrater_Adult",
-        "DMC Upper Grotto Chest in DeathMountainCrater_Child",
-        "GV Octorok Grotto Chest in GerudoValley_Adult",
-        "GV Octorok Grotto Chest in GerudoValley_Child",
-        "HF East Poe Chest in HyruleField_Adult",
-        "HF South Poe Chest in HyruleField_Adult",
-        "KF Kokiri Sword Chest in KokiriForest_Adult",
-        "KF Kokiri Sword Chest in KokiriForest_Child",
-        "SFM Time Block Grotto Chest in SacredForestMeadow_Adult",
-        "SFM Time Block Grotto Chest in SacredForestMeadow_Child",
-    ];
-
     struct Every {
         names: Vec<String>,
         seen: Map<u64, Vec<String>>,
-        tilted: Vec<(String, String, String)>,
         gates: String,
         places: String,
     }
@@ -2991,12 +2977,11 @@ mod tests {
         }
     }
 
-    fn chest_at(rf: &mut Romfs, map: &str, h: u64) -> ([f32; 3], Res<f32>, f32, Option<i64>) {
+    fn chest_at(rf: &mut Romfs, map: &str, h: u64) -> ([f32; 3], f32, Option<i64>) {
         for k in ["Static", "Dynamic"] {
             let y: Byml = rf.read_byml(&map_file(map, k)).unwrap();
             if let Some(a) = actors(&y).iter().find(|a| hash_of(a) == Some(h)) {
-                let r: [f32; 3] = vec3(a, "Rotate").unwrap_or([0.0; 3]);
-                return (vec3(a, "Translate").unwrap(), gs::facing(r), r[1], room_num(a));
+                return (vec3(a, "Translate").unwrap(), gs::facing(vec3(a, "Rotate").unwrap_or([0.0; 3])).unwrap(), room_num(a));
             }
         }
         panic!("{map}: no chest {h:016x}");
@@ -3011,7 +2996,6 @@ mod tests {
             let alts: Vec<&str> = crate::sot_swap::AREAS.iter().filter_map(|a| a.alt.map(|x| x.1)).collect();
             let (mut names, mut seen, mut gates, mut places): (Vec<String>, Map<u64, Vec<String>>, Vec<String>, Vec<String>) = (Vec::new(), Map::new(), Vec::new(), Vec::new());
             let mut n: u32 = 100;
-            let mut tilted: Vec<(String, String, String)> = Vec::new();
             let live: &ed::Data = ed::data().unwrap();
             let taken = |n: &str| -> bool { live.gates.values().any(|g| g.opens.as_ref().is_some_and(|o| o.locations.iter().any(|x| x == n))) };
             for l in cat.of_kind("chest").filter(|l| gl::chest_why(&f, l).is_none() && !taken(&l.name)) {
@@ -3025,11 +3009,8 @@ mod tests {
                 maps.sort();
                 maps.dedup();
                 for m in &maps {
-                    let (at, faced, turned, room): ([f32; 3], Res<f32>, f32, Option<i64>) = chest_at(&mut rf, m, h);
-                    if let Err(x) = &faced {
-                        tilted.push((m.clone(), l.name.clone(), x.to_string()));
-                    }
-                    let (s, c): (f32, f32) = faced.unwrap_or(turned).sin_cos();
+                    let (at, yaw, room): ([f32; 3], f32, Option<i64>) = chest_at(&mut rf, m, h);
+                    let (s, c): (f32, f32) = yaw.sin_cos();
                     let guard: [f32; 3] = [at[0] + 3.0 * s, at[1], at[2] + 3.0 * c];
                     let zone: [f32; 3] = [at[0] + 1.5 * s, at[1] - 1.0, at[2] + 1.5 * c];
                     let age: &str = match gl::map_age(m) {
@@ -3051,7 +3032,7 @@ mod tests {
                     n += 1;
                 }
             }
-            Some(Every { names, seen, tilted, gates: format!("{{{}}}", gates.join(",")), places: format!("[{}]", places.join(",")) })
+            Some(Every { names, seen, gates: format!("{{{}}}", gates.join(",")), places: format!("[{}]", places.join(",")) })
         })
         .as_ref()
     }
@@ -3077,19 +3058,9 @@ mod tests {
             return;
         };
         assert_eq!(e.names.len(), 53);
-        let every: Vec<Gate> = build(&d).unwrap();
+        let gates: Vec<Gate> = build(&d).unwrap();
+        assert_eq!(gates.len(), 72);
         let mut rf: Romfs = Romfs::open(&dump().unwrap()).unwrap();
-        let tilted = |g: &Gate| -> bool { e.tilted.iter().any(|(m, n, _)| m == g.map && n == g.name) };
-        let mut refused: Vec<String> = Vec::new();
-        for g in every.iter().filter(|g| tilted(g)) {
-            let why: String = stage_in(&mut rf, &none, &d, std::slice::from_ref(g), &Map::new(), crate::enemy_souls::Mode::Off).err().map(|x| x.to_string()).unwrap_or_default();
-            println!("CHEST refused {} in {}: {why}", g.name, g.map);
-            assert!(why.contains("is tilted"), "{}: {why}", g.name);
-            refused.push(format!("{} in {}", g.name, g.map));
-        }
-        refused.sort();
-        assert_eq!(refused, TILTED.to_vec());
-        let gates: Vec<Gate> = every.iter().filter(|g| !tilted(g)).copied().collect();
         let t: std::time::Instant = std::time::Instant::now();
         let (outs, puts): (Vec<Out>, Vec<Pt>) = stage_in(&mut rf, &none, &d, &gates, &Map::new(), crate::enemy_souls::Mode::Off).unwrap();
         println!("CHEST staged {} records of {} chests in {:?}", gates.len(), e.names.len(), t.elapsed());

@@ -10,6 +10,7 @@ use crate::gerudo_card::multi_node;
 use crate::placement::hash_of;
 
 pub const SEED: &str = "ootrr gate scene";
+const MAX_TILT_DEG: f32 = 6.0;
 pub const NO_BAKE: &str = "_NoBake";
 pub const REQUEST: &str = "EventRequestActor";
 pub const REQUEST_NODE: &str = "ActorLogicEventRequestActor";
@@ -97,6 +98,10 @@ pub fn facing(r: [f32; 3]) -> Res<f32> {
     }
     if over(r[0]) && over(r[2]) {
         return Ok(wrap(PI - r[1]));
+    }
+    let ((sa, ca), (sb, cb), (sc, cc)): ((f32, f32), (f32, f32), (f32, f32)) = (r[0].sin_cos(), r[1].sin_cos(), r[2].sin_cos());
+    if sa * sb * sc + ca * cc >= MAX_TILT_DEG.to_radians().cos() {
+        return Ok((ca * sb * cc + sa * sc).atan2(ca * cb));
     }
     Err(E::Msg(format!("gate scene: the actor is tilted ({}, {}, {}), the game files differ", r[0], r[1], r[2])))
 }
@@ -573,6 +578,25 @@ mod tests {
         assert_eq!(event_of(req), WALL_EVENT);
         assert_eq!(dsts(req), vec![s.hashes[1]]);
         assert!(close(vec3(req, "Translate").unwrap(), at));
+    }
+
+    #[test]
+    fn feat_a_chest_tilted_up_to_six_degrees_faces_its_true_way_and_more_is_refused() {
+        let real: [([f32; 3], f32); 6] = [
+            ([-0.0060651447, 0.7071709, -0.01454606], 0.7072),
+            ([-3.1166263, 0.7975517, 3.14157], PI - 0.7976),
+            ([1.1151291, -1.56621, -1.1930488], -1.569),
+            ([-0.051369347, 0.063955165, -0.027793322], 0.0654),
+            ([0.066244036, -0.8881701, -0.023102194], -0.889),
+            ([-3.1165993, -0.5987117, 3.1415734], wrap(PI + 0.5987)),
+        ];
+        for (r, want) in real {
+            let got: f32 = facing(r).unwrap_or(f32::NAN);
+            println!("TILT {r:?}: yaw {got}, want {want}");
+            assert!((wrap(got - want)).abs() < 0.005, "{r:?}: yaw {got}, want {want}");
+        }
+        assert!(facing([0.0, 0.5, MAX_TILT_DEG.to_radians() - 0.002]).is_ok());
+        assert!(facing([0.0, 0.5, MAX_TILT_DEG.to_radians() + 0.002]).is_err());
     }
 
     #[test]
