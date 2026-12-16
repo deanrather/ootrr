@@ -2,6 +2,7 @@ pub mod data;
 pub mod door_locks;
 pub mod kill_gen;
 pub mod plan;
+pub mod points;
 pub mod swap_ceiling;
 pub mod swap_miniboss;
 pub mod swap_mix;

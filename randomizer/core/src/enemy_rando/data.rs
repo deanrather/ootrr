@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap as Tree, HashMap as Map};
 use std::sync::OnceLock as Once;
 
+use crate::enemy_rando::points::{points, Point as Pt, Row};
 use crate::enemy_rando::swap_why::Why as W;
 use crate::error::{Error as E, Res};
 use crate::json::{self as js, Json as J};
@@ -203,6 +204,7 @@ pub struct Body {
 }
 
 pub const SLACK: f64 = 1e-6;
+const ROUNDED: f64 = 0.01;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sizes {
@@ -261,6 +263,7 @@ pub struct Kind {
     pub ground_lift: Option<f64>,
     pub holds_item: Option<bool>,
     pub dies: Option<Death>,
+    pub perches: bool,
 }
 
 impl Kind {
@@ -301,6 +304,14 @@ pub struct Spot {
     pub has_voids: Option<bool>,
     pub offers_from: String,
     pub water_near: Option<bool>,
+    pub measured: Option<Measured>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Measured {
+    pub kind: String,
+    pub inside: bool,
+    pub row: &'static Row,
 }
 
 pub const REGION: f64 = 3.0;
@@ -477,7 +488,7 @@ fn open(v: &J) -> Option<Open> {
 fn spot(v: &J) -> Option<Spot> {
     let offers: Vec<Offer> = v.get("offers")?.as_arr()?.iter().map(offer).collect::<Option<Vec<Offer>>>()?;
     let from: String = text(v.get("offers_from")?).filter(|s| OFFERS_FROM.contains(&s.as_str()))?;
-    Some(Spot { offers, floor_drop: or_null(v.get("floor_drop")?, num)?, water_depth: or_null(v.get("water_depth")?, num)?, nearest_open: or_null(v.get("nearest_open")?, open)?, has_voids: or_null(v.get("has_voids")?, J::as_bool)?, offers_from: from, water_near: or_null(v.get("water_near")?, J::as_bool)? })
+    Some(Spot { offers, floor_drop: or_null(v.get("floor_drop")?, num)?, water_depth: or_null(v.get("water_depth")?, num)?, nearest_open: or_null(v.get("nearest_open")?, open)?, has_voids: or_null(v.get("has_voids")?, J::as_bool)?, offers_from: from, water_near: or_null(v.get("water_near")?, J::as_bool)?, measured: None })
 }
 
 fn watch(v: &J) -> Option<Watch> {
@@ -604,6 +615,7 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
         ground_lift: if j.get("ground_lift").is_some() { Some(must(j, w, "ground_lift", |v: &J| v.as_f64().filter(|n| *n > 0.0), "a number above 0")?) } else { None },
         holds_item: if j.get("holds_item").is_some() { maybe(j, w, "holds_item", J::as_bool, "true, false or null")? } else { None },
         dies: if j.get("dies").is_some() { maybe(j, w, "dies", word(DEATHS), "once, respawns_on_load, always_respawns, splits, revives or never")? } else { None },
+        perches: false,
     };
     above_body(&k, w)?;
     Ok(k)
@@ -783,8 +795,37 @@ pub fn why_at(anchors: &[Anchor], needs: Option<&Space>, voids: Option<bool>, wa
     }
 }
 
+fn hover(k: &Kind, s: &Spot, scale: f64) -> Option<(f64, f64)> {
+    let m: &Measured = s.measured.as_ref().filter(|m| (k.anchors == [Anchor::Air] || k.ground_lift.is_some()) && m.kind != k.id && !wet(s) && !(k.perches && m.row.wall))?;
+    let front: Option<&Pt> = m.row.front.as_ref().map(|f| &f.room);
+    if front.is_none() && m.inside {
+        return None;
+    }
+    let q: &Pt = front.unwrap_or(&m.row.spot);
+    let drop: Option<f64> = if front.is_some() { q.drop } else { s.floor_drop };
+    let today: f64 = k.ground_lift.zip(drop).map_or(0.0, |(l, d)| (l - d).max(0.0));
+    let low: f64 = q.drop.map_or(f64::NEG_INFINITY, |d| k.ground_lift.unwrap_or(0.0) - d);
+    Some((today.min(low.max(q.roof() - k.body?.height * scale.max(1.0))), q.roof()))
+}
+
+pub(crate) fn sunk(k: &Kind, s: &Spot, scale: f64) -> f64 {
+    hover(k, s, 1.0).zip(hover(k, s, scale)).map_or(0.0, |(a, b)| a.0 - b.0)
+}
+
+pub(crate) fn walled(k: &Kind, s: &Spot) -> bool {
+    let holds: bool = k.perches || k.anchors.iter().any(|a| matches!(a, Anchor::Floor | Anchor::Wall | Anchor::Ceiling));
+    !holds && s.measured.as_ref().is_some_and(|m| m.kind != k.id && m.row.wall && m.row.front.is_none())
+}
+
 pub fn fit_why(k: &Kind, s: Option<&Spot>, scale: f64) -> Result<(), W> {
-    why_at(&k.anchors, k.needs.as_ref(), k.enters_voids, k.enters_water, k.movement, s, scale)
+    why_at(&k.anchors, k.needs.as_ref(), k.enters_voids, k.enters_water, k.movement, s, scale)?;
+    if s.is_some_and(|s| walled(k, s)) {
+        return Err(W::FitWall);
+    }
+    match s.and_then(|s| hover(k, s, scale)).zip(k.body) {
+        Some(((up, roof), b)) if up + b.height * scale > roof + ROUNDED => Err(W::FitTall),
+        _ => Ok(()),
+    }
 }
 
 pub fn fits_at(k: &Kind, s: Option<&Spot>, scale: f64) -> bool {
@@ -867,7 +908,7 @@ pub fn extra_fill(index: usize) -> Res<Vec<Placement>> {
             scope: Scope::Enemy,
             pos: [x, y, z],
             rot_y,
-            spot: Some(Spot { offers, floor_drop: Some(fd), water_depth: None, nearest_open: None, has_voids: Some(false), offers_from: "point".to_string(), water_near: Some(water_near) }),
+            spot: Some(Spot { offers, floor_drop: Some(fd), water_depth: None, nearest_open: None, has_voids: Some(false), offers_from: "point".to_string(), water_near: Some(water_near), measured: None }),
             drop: None,
             can_be_swapped: true,
             cannot_be_swapped_reason: None,
@@ -902,9 +943,14 @@ impl Data {
         let pj: J = parsed(placements, PLACEMENTS_FILE)?;
         let list: &[J] = pj.as_arr().ok_or_else(|| E::Msg(format!("enemy data: {PLACEMENTS_FILE}: the top level is not a list")))?;
         for (i, j) in list.iter().enumerate() {
-            let p: Placement = placement(i, j)?;
-            if !d.kinds.contains_key(&p.kind) {
+            let mut p: Placement = placement(i, j)?;
+            let Some(own) = d.kinds.get(&p.kind) else {
                 return Err(bad(&format!("{PLACEMENTS_FILE} {}", p.id), "kind", &format!("{} is not in {KINDS_FILE}", p.kind)));
+            };
+            if let (Some(s), Some(row)) = (p.spot.as_mut(), points()?.get(&p.id)) {
+                let room: Option<f64> = row.spot.head.or(row.spot.up);
+                let inside: bool = own.anchors.contains(&Anchor::Floor) && room.zip(own.body).is_some_and(|(r, b)| r < b.height);
+                s.measured = Some(Measured { kind: p.kind.clone(), inside, row });
             }
             if d.ids.insert(p.id.clone(), d.placements.len()).is_some() {
                 return Err(bad(&format!("{PLACEMENTS_FILE} {}", p.id), "id", "occurs twice"));
@@ -917,6 +963,10 @@ impl Data {
                 d.hashes.entry(h).or_default().push(d.placements.len());
             }
             d.placements.push(p);
+        }
+        let mounted: Vec<&str> = d.placements.iter().filter(|p| p.spot.as_ref().and_then(|s| s.measured.as_ref()).is_some_and(|m| m.row.wall)).map(|p| p.kind.as_str()).collect();
+        for k in d.kinds.values_mut() {
+            k.perches = mounted.contains(&k.base.as_deref().unwrap_or(&k.id));
         }
         let gj: J = parsed(gates, GATES_FILE)?;
         for (id, j) in entries(&gj, GATES_FILE)? {
@@ -990,22 +1040,24 @@ impl Data {
     }
 
     pub fn ground_y(&self, kind: &str, h: u64, y: f64) -> Option<f64> {
-        let drop: f64 = self.by_hash(h)?.spot.as_ref()?.floor_drop?;
-        self.lifted(kind, drop, y)
+        self.lifted(kind, self.by_hash(h)?.spot.as_ref()?, y)
     }
 
-    pub fn lifted(&self, kind: &str, drop: f64, y: f64) -> Option<f64> {
-        let rise: f64 = self.kind(kind)?.ground_lift?;
-        let up: f64 = y - drop + rise;
-        (up > y + SLACK).then_some(up)
+    fn lifted(&self, kind: &str, s: &Spot, y: f64) -> Option<f64> {
+        let k: &Kind = self.kind(kind)?;
+        let up: f64 = match hover(k, s, 1.0) {
+            Some((up, _)) => up,
+            None => (k.ground_lift? - s.floor_drop?).max(0.0),
+        };
+        (up.abs() > SLACK).then_some(y + up)
     }
 
     pub fn lifted_at(&self, kind: &str, id: &str, y: f64) -> f64 {
-        self.placement(id).and_then(|p| p.spot.as_ref()).and_then(|s| s.floor_drop).and_then(|d| self.lifted(kind, d, y)).unwrap_or(y)
+        self.placement(id).and_then(|p| p.spot.as_ref()).and_then(|s| self.lifted(kind, s, y)).unwrap_or(y)
     }
 
     pub fn lifted_on(&self, kind: &str, p: &Placement) -> f64 {
-        p.spot.as_ref().and_then(|s| s.floor_drop).and_then(|d| self.lifted(kind, d, p.pos[1])).unwrap_or(p.pos[1])
+        p.spot.as_ref().and_then(|s| self.lifted(kind, s, p.pos[1])).unwrap_or(p.pos[1])
     }
 
     pub fn self_misfits(&self) -> Vec<&Placement> {
@@ -1075,7 +1127,7 @@ mod tests {
     }
 
     fn spot_of(anchor: Anchor, c: Option<f64>, h: Option<f64>, near: Option<Open>) -> Spot {
-        Spot { offers: vec![Offer { anchor, space: Space { clear_radius: c, headroom: h } }], floor_drop: None, water_depth: None, nearest_open: near, has_voids: None, offers_from: "region".to_string(), water_near: None }
+        Spot { offers: vec![Offer { anchor, space: Space { clear_radius: c, headroom: h } }], floor_drop: None, water_depth: None, nearest_open: near, has_voids: None, offers_from: "region".to_string(), water_near: None, measured: None }
     }
 
     #[test]
