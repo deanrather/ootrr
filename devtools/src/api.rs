@@ -2,7 +2,7 @@ use std::path::{Path as P, PathBuf as PB};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
-use ootrr_core::enemy_rando::gate_lock::Facts;
+use ootrr_core::enemy_rando::gate_lock::{Facts, Why};
 use ootrr_core::error::Res;
 use ootrr_core::json::Json;
 use ootrr_core::slice::data::Data;
@@ -163,6 +163,7 @@ fn is_longshot_post(path: &str) -> bool {
             | "/api/editor/game"
             | "/api/placements/edit"
             | "/api/gates/edit"
+            | "/api/gates/chest-new"
             | "/api/enemies/reshuffle"
             | "/api/enemies/place"
             | "/api/enemies/copy-age"
@@ -660,6 +661,50 @@ impl Api {
         let (spot, _): (Option<Json>, Option<i32>) = self.with(|s| place::measure(&mut s.lib, &v, kind, a.at))?;
         let spot: Json = spot.ok_or_else(|| place::too_tight(kind))?;
         Ok(crate::respot::with_spot(&j, spot))
+    }
+
+    fn chest_side(&self, map: &str, h: u64, j: &Json, field: &str) -> Hr<crate::gates::Side> {
+        let (kind, pos): (&str, [f64; 3]) = crate::gates::ask(j, field)?;
+        let k: &ootrr_core::enemy_rando::data::Kind = place::kind_of(kind)?;
+        let (seen, spot): (Option<([f64; 3], Option<i32>)>, Option<Json>) = self.with(|s| {
+            let files: Vec<String> = gs_map::files_of(&s.lib, map)?;
+            let site: gs_map::Site = gs_map::site(&mut s.lib, &files)?;
+            let seen: Option<([f64; 3], Option<i32>)> = site.things.iter().find(|t| t.hash == h && t.gyaml.starts_with("Obj_TBox")).map(|t| (t.pos, t.room));
+            s.lib.def(map)?;
+            Ok((seen, place::measure(&mut s.lib, map, k, pos)?.0))
+        })?;
+        let (chest, room): ([f64; 3], Option<i32>) = seen.ok_or_else(|| Fail::new(404, &format!("no chest {h} stands on {map}")))?;
+        let spot: Json = spot.ok_or_else(|| place::too_tight(k))?;
+        Ok(crate::gates::Side { map: map.to_string(), chest, room, kind: kind.to_string(), pos, spot })
+    }
+
+    fn chest_gate(&self, j: &Json) -> Hr<Json> {
+        let (gf, pf): (PB, PB) = (self.gates_file()?, self.placements_file()?);
+        let facts: Option<Arc<Facts>> = self.facts()?;
+        match body::opt_text(j, "op")? {
+            Some("delete") => {
+                let _g: MutexGuard<()> = lock(&self.placing);
+                return crate::gates::unmake(&gf, &pf, j, facts.as_deref());
+            }
+            None | Some("make") => {}
+            Some(_) => return Err(Fail::bad("op must be make or delete")),
+        }
+        let map: &str = body::text(j, "map")?;
+        if !warp::plain_name(map) {
+            return Err(Fail::bad("that is not a map name"));
+        }
+        let h: u64 = body::text(j, "chest")?.parse().map_err(|_| Fail::bad("chest must be a chest id in decimal"))?;
+        let c: Json = crate::gate_check::chest(Json::obj(), None, &Json::obj(), map, h)?;
+        let loc: &str = c.get("location").and_then(Json::as_str).ok_or_else(|| crate::gate_check::refusal(&format!("chest {h}"), Why::NotItsId, ""))?;
+        let mut sides: Vec<crate::gates::Side> = vec![self.chest_side(map, h, j, "guard")?];
+        if let Some(o) = c.get("other_map").and_then(Json::as_str) {
+            if j.get("other").is_none_or(|x| *x == Json::Null) {
+                return Err(crate::gate_check::refusal(loc, Why::OneAgeOnly,&format!("; give other, the guard for {o}")));
+            }
+            sides.push(self.chest_side(o, h, j, "other")?);
+        }
+        let _g: MutexGuard<()> = lock(&self.placing);
+        crate::gates::make(&gf, &pf, j, loc, h, &sides, facts.as_deref())
     }
 
     fn gates_file(&self) -> Hr<PB> {
@@ -1464,6 +1509,12 @@ impl Api {
                 let facts: Option<Arc<Facts>> = self.facts()?;
                 let _g: MutexGuard<()> = lock(&self.placing);
                 Answer::json(&crate::gates::edit(&f, &j, facts.as_deref())?)
+            }
+            "/api/gates/chest-new" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("gate edits are accepted from this program's own page only"));
+                }
+                Answer::json(&self.chest_gate(&j)?)
             }
             "/api/silver-rooms" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
@@ -2342,6 +2393,7 @@ mod tests {
             "/api/editor/game",
             "/api/placements/edit",
             "/api/gates/edit",
+            "/api/gates/chest-new",
             "/api/enemies/reshuffle",
             "/api/enemies/place",
             "/api/enemies/copy-age",

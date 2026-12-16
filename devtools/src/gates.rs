@@ -2,11 +2,15 @@ use std::path::{Path as P, PathBuf as PB};
 
 use ootrr_core::enemy_rando::gate_lock::Facts;
 use ootrr_core::json::Json;
-use ootrr_web::error::Hr;
+use ootrr_web::body;
+use ootrr_web::error::{Fail, Hr};
 
+use crate::one_spot::r3;
+use crate::placements::KIND as PK;
 use crate::records::{self as rs, Kind};
 
 pub const FILE: &str = "data/gates.json";
+const SETTING: &str = "enemy_gates";
 const KIND: Kind = Kind { noun: "gate", plural: "gates", keyed: true, custom: "extra/gate_", fresh: "" };
 
 pub fn path(modkit: &P) -> PB {
@@ -19,6 +23,139 @@ pub fn list(p: &P, map: Option<&str>) -> Hr<Json> {
 
 pub fn edit(p: &P, j: &Json, f: Option<&Facts>) -> Hr<Json> {
     rs::edit(p, KIND, j, &|old: &str, new: &str| crate::gate_check::on_gates(p, f, old, new))
+}
+
+pub struct Side {
+    pub map: String,
+    pub chest: [f64; 3],
+    pub room: Option<i32>,
+    pub kind: String,
+    pub pos: [f64; 3],
+    pub spot: Json,
+}
+
+pub fn ask<'a>(j: &'a Json, field: &str) -> Hr<(&'a str, [f64; 3])> {
+    let g: &Json = j.get(field).filter(|g| matches!(g, Json::Obj(_))).ok_or_else(|| Fail::bad(&format!("{field} must be an object with kind and pos")))?;
+    let at: [f64; 3] = crate::place::three(g.get("pos").and_then(Json::as_arr), &format!("{field} pos must be a list of three numbers"))?;
+    Ok((body::text(g, "kind")?, at))
+}
+
+fn versions(j: &Json) -> Hr<(&str, &str)> {
+    Ok((body::text(j, "gates_version")?, body::text(j, "placements_version")?))
+}
+
+fn guard(pid: &str, gid: &str, s: &Side) -> Json {
+    Json::obj()
+        .with("id", pid.into())
+        .with("hash", Json::Null)
+        .with("source", "extra".into())
+        .with("setting", SETTING.into())
+        .with("shuffle", Json::Bool(true))
+        .with("map", crate::place::base_of(&s.map).into())
+        .with("room", s.room.map_or(Json::Null, |r| Json::Int(i64::from(r))))
+        .with("age", crate::place::age_of(&s.map).into())
+        .with("kind", s.kind.as_str().into())
+        .with("scale", Json::Null)
+        .with("scope", "enemy".into())
+        .with("pos", Json::Arr(s.pos.iter().map(|v| Json::Num(r3(*v))).collect()))
+        .with("rot_y", Json::Num(0.0))
+        .with("spot", s.spot.clone())
+        .with("drop", Json::obj().with("location", Json::Null))
+        .with("can_be_swapped", Json::Bool(true))
+        .with("cannot_be_swapped_reason", Json::Null)
+        .with("always", Json::Bool(true))
+        .with("origin", "hand".into())
+        .with("gate", gid.into())
+        .with("soul_exempt", Json::Bool(false))
+}
+
+fn record(name: &str, loc: &str, h: u64, pid: &str, s: &Side) -> Json {
+    let target: Json = Json::obj().with("kind", "chest".into()).with("name", name.into()).with("map", s.map.as_str().into()).with("chest_hash", format!("{h:016x}").as_str().into());
+    let lock: Json = Json::obj().with("guard_kind", s.kind.as_str().into()).with("more_kind", Json::Null).with("zone", crate::zone::around(s.chest, s.pos));
+    let watch: Json = Json::obj().with("placement", pid.into()).with("reads", Json::strs(["Dead", "Logic_Alive"])).with("counted", Json::Bool(true));
+    Json::obj()
+        .with("source", "extra".into())
+        .with("setting", SETTING.into())
+        .with("map", crate::place::base_of(&s.map).into())
+        .with("room", Json::Null)
+        .with("module", Json::Null)
+        .with("timed", Json::Bool(false))
+        .with("opens", Json::obj().with("locations", Json::strs([loc])).with("exits", Json::Arr(Vec::new())).with("entries", Json::Arr(Vec::new())))
+        .with("watches", Json::Arr(vec![watch]))
+        .with("requires", Json::Null)
+        .with("is_gate", Json::Bool(true))
+        .with("not_a_gate_reason", Json::Null)
+        .with("guards_can_be_swapped", Json::Bool(true))
+        .with("guards_cannot_be_swapped_reason", Json::Null)
+        .with("target", target)
+        .with("locks", Json::obj().with("enemies", lock))
+        .with("held", Json::Bool(true))
+}
+
+fn made(recs: &[(String, Json)]) -> Json {
+    Json::Arr(recs.iter().map(|(id, r)| Json::obj().with("id", id.as_str().into()).with("record", r.clone()).with("rev", rs::rev(r).into())).collect())
+}
+
+pub fn make(gp: &P, pp: &P, j: &Json, loc: &str, h: u64, sides: &[Side], f: Option<&Facts>) -> Hr<Json> {
+    let name: &str = body::text(j, "name")?;
+    let (gv, pv): (&str, &str) = versions(j)?;
+    let (gt, gi): (String, Vec<(String, Json)>) = rs::text_of(gp, KIND)?;
+    let (pt, pi): (String, Vec<(String, Json)>) = rs::text_of(pp, PK)?;
+    let num = |id: &str, pre: &str| id.strip_prefix(pre).and_then(|s| s.split('/').next()).and_then(|s| s.parse::<u32>().ok());
+    let top: u32 = gi.iter().filter_map(|x| num(&x.0, KIND.custom)).chain(pi.iter().filter_map(|x| num(&x.0, "extra/gate/"))).max().unwrap_or(0);
+    let mut gates: Vec<(String, Json)> = Vec::new();
+    let mut guards: Vec<(String, Json)> = Vec::new();
+    for (i, s) in (1u32..).zip(sides) {
+        let (gid, pid): (String, String) = (format!("{}{:02}", KIND.custom, top + i), format!("extra/gate/{:02}/0", top + i));
+        guards.push((pid.clone(), guard(&pid, &gid, s)));
+        gates.push((gid, record(name, loc, h, &pid, s)));
+    }
+    let (g1, p1): (String, String) = (rs::with_added(&gt, KIND, &gates)?, rs::with_added(&pt, PK, &guards)?);
+    let said: Json = crate::gate_check::on_both(gp, f, (&gt, &pt), (&g1, &p1))?;
+    rs::save_both((pp, PK, &pt, &p1), (gp, KIND, &gt, &g1))?;
+    Ok(Json::obj()
+        .with("op", "make".into())
+        .with("gates", made(&gates))
+        .with("placements", made(&guards))
+        .with("gates_version", rs::hash(g1.as_bytes()).into())
+        .with("placements_version", rs::hash(p1.as_bytes()).into())
+        .with("reapplied", (gv != rs::hash(gt.as_bytes()) || pv != rs::hash(pt.as_bytes())).into())
+        .with("checked", said))
+}
+
+pub fn unmake(gp: &P, pp: &P, j: &Json, f: Option<&Facts>) -> Hr<Json> {
+    let bad = || Fail::bad("ids must be a list of gate ids");
+    let ids: Vec<String> = j.get("ids").and_then(Json::as_arr).filter(|a| !a.is_empty()).ok_or_else(bad)?.iter().map(|x| x.as_str().map(str::to_string).ok_or_else(bad)).collect::<Hr<Vec<String>>>()?;
+    let (gv, pv): (&str, &str) = versions(j)?;
+    let (gt, gi): (String, Vec<(String, Json)>) = rs::text_of(gp, KIND)?;
+    let (pt, pi): (String, Vec<(String, Json)>) = rs::text_of(pp, PK)?;
+    let (gs, ps): (bool, bool) = (gv != rs::hash(gt.as_bytes()), pv != rs::hash(pt.as_bytes()));
+    let given = |id: &str| j.get("revs").and_then(|r| r.get(id)).and_then(Json::as_str);
+    let mut guards: Vec<String> = Vec::new();
+    for id in &ids {
+        rs::custom_only(&KIND, id)?;
+        let cur: &Json = gi.iter().find(|x| &x.0 == id).map(|x| &x.1).ok_or_else(|| if gs { Fail::new(409, &format!("gate {id} was deleted on disk since you read it; reload the gates")) } else { Fail::new(404, &format!("no gate has id {id}")) })?;
+        rs::stale_check(&KIND, id, cur, gs, given(id))?;
+        for (pid, rec) in pi.iter().filter(|x| x.1.get("gate").and_then(Json::as_str) == Some(id.as_str())) {
+            rs::stale_check(&PK, pid, rec, ps, given(pid))?;
+            guards.push(pid.clone());
+        }
+    }
+    let (g1, gone): (String, Vec<Json>) = rs::without(&gt, KIND, &ids)?;
+    let (p1, left): (String, Vec<Json>) = rs::without(&pt, PK, &guards)?;
+    let said: Json = crate::gate_check::on_both(gp, f, (&gt, &pt), (&g1, &p1))?;
+    rs::save_both((pp, PK, &pt, &p1), (gp, KIND, &gt, &g1))?;
+    Ok(Json::obj()
+        .with("op", "delete".into())
+        .with("gates", Json::Arr(gone))
+        .with("placements", Json::Arr(left))
+        .with("gates_version", rs::hash(g1.as_bytes()).into())
+        .with("placements_version", rs::hash(p1.as_bytes()).into())
+        .with("checked", said))
+}
+
+fn owner(rec: &Json) -> Option<&str> {
+    rec.get("barrier").or_else(|| rec.get("target")).and_then(|b| b.get("map")).and_then(Json::as_str)
 }
 
 pub fn matches_map(key: &str, rec: &Json, map: &str) -> bool {
@@ -38,7 +175,7 @@ pub fn matches_map(key: &str, rec: &Json, map: &str) -> bool {
         {
             return false;
         }
-        if let Some(bm) = rec.get("barrier").and_then(|b| b.get("map")).and_then(Json::as_str) {
+        if let Some(bm) = owner(rec) {
             return bm == map;
         }
     }
@@ -56,7 +193,7 @@ pub fn map_mismatch_owner(key: &str, rec: &Json, map: &str) -> String {
         {
             return prefix.to_string();
         }
-        if let Some(bm) = rec.get("barrier").and_then(|b| b.get("map")).and_then(Json::as_str) {
+        if let Some(bm) = owner(rec) {
             return bm.to_string();
         }
     }
@@ -67,10 +204,17 @@ pub fn map_mismatch_owner(key: &str, rec: &Json, map: &str) -> String {
 mod tests {
     use std::fs;
 
+    use ootrr_core::enemy_rando::data::{self as ed, Data};
+    use ootrr_core::enemy_rando::gate_lock as gl;
     use ootrr_core::json;
+    use ootrr_core::romfs::Romfs;
     use ootrr_web::error::Fail;
+    use ootrr_web::req::Req;
 
     use super::*;
+    use crate::api::{Answer, Api};
+    use crate::gate_check::cat;
+    use crate::gate_check::tests::{both_ages_files, game_dir, post, version as vt};
     use crate::records::{record_text, rev};
 
     const X: &str = " \"extra/gate_01\": {\r\n  \"source\": \"extra\",\r\n  \"map\": \"M\",\r\n  \"room\": null,\r\n  \"barrier\": {\r\n   \"radius\": 10.0,\r\n   \"zone\": {\r\n    \"center\": [\r\n     -6.4,\r\n     103.81,\r\n     -53.4\r\n    ],\r\n    \"half\": [\r\n     10.0,\r\n     10.0\r\n    ],\r\n    \"height\": 8.0,\r\n    \"yaw\": 0.0\r\n   }\r\n  },\r\n  \"notes\": {\r\n   \"why\": \"caf\u{e9} \\\"kept\\\"\"\r\n  }\r\n }";
@@ -262,6 +406,164 @@ mod tests {
         }
         assert_eq!(on_disk(&p), file(&[X]));
         fs::remove_dir_all(&d).unwrap();
+    }
+
+    const ROUTE: &str = "/api/gates/chest-new";
+    const ZR: &str = "8838426083116998768";
+    const KF: &str = "16757992849254467386";
+
+    fn opened(n: &str) -> Option<(Api, PB, String, String)> {
+        let root: PB = game_dir()?;
+        let (d, gt, pt): (PB, String, String) = both_ages_files(n, false);
+        let a: Api = Api::new(false, false).with_longshot_mod(Some(d.clone()));
+        a.open(&root, None, &[]).unwrap();
+        Some((a, d, gt, pt))
+    }
+
+    fn chest_at(a: &Api, map: &str, h: &str) -> ([f64; 3], Json) {
+        let heads: Vec<(String, String)> = vec![("host".into(), "127.0.0.1:47822".into())];
+        let r: Answer = a.answer(&Req { method: "GET".into(), path: "/api/silver/targets".into(), query: vec![("map".into(), map.into())], heads, body: Vec::new() });
+        let j: Json = json::parse(&String::from_utf8(r.body).unwrap()).unwrap();
+        let c: Json = j.get("chests").and_then(Json::as_arr).unwrap().iter().find(|c| c.get("hash").and_then(Json::as_str) == Some(h)).unwrap().clone();
+        let p: Vec<f64> = c.get("pos").and_then(Json::as_arr).unwrap().iter().map(|x| x.as_f64().unwrap()).collect();
+        ([p[0], p[1], p[2]], c.get("room").unwrap().clone())
+    }
+
+    fn near(c: [f64; 3]) -> String {
+        format!("[{},{},{}]", c[0] + 3.0, c[1], c[2] + 3.0)
+    }
+
+    fn make_body(map: &str, h: &str, files: (&str, &str), guard: [f64; 3], other: Option<[f64; 3]>) -> String {
+        let o: String = other.map_or(String::new(), |p| format!(r#""other":{{"kind":"Enemy_Stalfos","pos":{}}},"#, near(p)));
+        format!(r#"{{"map":"{map}","chest":"{h}","name":"the test chest","guard":{{"kind":"Enemy_Stalfos","pos":{}}},{o}"gates_version":"{}","placements_version":"{}"}}"#, near(guard), vt(files.0), vt(files.1))
+    }
+
+    fn both_files(d: &P) -> (String, String) {
+        (on_disk(&path(d)), on_disk(&crate::placements::path(d)))
+    }
+
+    fn ids(j: &Json, k: &str) -> Vec<String> {
+        j.get(k).and_then(Json::as_arr).unwrap().iter().map(|x| x.get("id").and_then(Json::as_str).unwrap().to_string()).collect()
+    }
+
+    #[test]
+    fn feat_a_chest_gate_for_both_ages_is_made_in_one_call_loads_as_the_build_loads_it_and_one_delete_takes_it_back() {
+        let Some((a, d, gt, pt)) = opened("make") else {
+            println!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let ((c, room), (ca, _)): (([f64; 3], Json), ([f64; 3], Json)) = (chest_at(&a, "ZoraRiver_Child", ZR), chest_at(&a, "ZoraRiver_Adult", ZR));
+        let body: String = make_body("ZoraRiver_Child", ZR, (&gt, &pt), c, Some(ca));
+        let (st, j): (u16, Json) = post(&a, ROUTE, &body);
+        println!("ASK {ROUTE} {body}\nANSWER {st} {j}");
+        let (g1, p1): (String, String) = both_files(&d);
+        assert_eq!(st, 200, "{j}");
+        assert_eq!(ids(&j, "gates"), ["extra/gate_43", "extra/gate_44"]);
+        assert_eq!(ids(&j, "placements"), ["extra/gate/43/0", "extra/gate/44/0"]);
+        assert_eq!(j.get("gates_version").and_then(Json::as_str), Some(vt(&g1).as_str()));
+        assert_eq!(j.get("placements_version").and_then(Json::as_str), Some(vt(&p1).as_str()));
+        let (gj, pj): (Json, Json) = (json::parse(&g1).unwrap(), json::parse(&p1).unwrap());
+        for k in ["gates", "placements"] {
+            for x in j.get(k).and_then(Json::as_arr).unwrap() {
+                let id: &str = x.get("id").and_then(Json::as_str).unwrap();
+                let saved: &Json = if k == "gates" { gj.get(id).unwrap() } else { pj.as_arr().unwrap().iter().find(|p| p.get("id").and_then(Json::as_str) == Some(id)).unwrap() };
+                assert_eq!(x.get("record"), Some(saved), "{id}");
+                assert_eq!(x.get("rev").and_then(Json::as_str), Some(rev(saved).as_str()), "{id}");
+            }
+        }
+        let guard: &Json = pj.as_arr().unwrap().iter().find(|p| p.get("id").and_then(Json::as_str) == Some("extra/gate/43/0")).unwrap();
+        assert_eq!(guard.get("room"), Some(&room));
+        let zone: &Json = gj.get("extra/gate_43").and_then(|g| g.get("locks")).and_then(|l| l.get("enemies")).and_then(|e| e.get("zone")).unwrap();
+        let centre: Vec<f64> = zone.get("center").and_then(Json::as_arr).unwrap().iter().map(|x| x.as_f64().unwrap()).collect();
+        assert!(centre.iter().zip(c).all(|(z, w)| (z - w).abs() < 0.01), "{zone}");
+        let data: Data = Data::parse(ed::KINDS, &p1, &g1).unwrap();
+        let facts: Facts = Facts::read(&mut Romfs::open(&game_dir().unwrap()).unwrap(), cat().unwrap()).unwrap();
+        for id in ["extra/gate_43", "extra/gate_44"] {
+            let g: &ed::Gate = data.gates.get(id).unwrap();
+            assert_eq!(gl::record(&data, Some(cat().unwrap()), g), None, "{id}");
+            assert_eq!(gl::game(&data, cat().unwrap(), &facts, g), None, "{id}");
+        }
+        let del: String = format!(r#"{{"op":"delete","ids":["extra/gate_43","extra/gate_44"],"gates_version":"{}","placements_version":"{}"}}"#, vt(&g1), vt(&p1));
+        let (st, j): (u16, Json) = post(&a, ROUTE, &del);
+        println!("ASK {ROUTE} {del}\nANSWER {st} {j}");
+        let back: (String, String) = both_files(&d);
+        let _ = fs::remove_dir_all(&d);
+        assert_eq!(st, 200, "{j}");
+        assert_eq!(ids(&j, "placements"), ["extra/gate/43/0", "extra/gate/44/0"]);
+        assert!(back.0 == gt && back.1 == pt, "made and deleted again is not byte for byte the files before");
+    }
+
+    #[test]
+    fn feat_each_refusal_of_the_chest_gate_call_writes_nothing() {
+        let Some((a, d, gt, pt)) = opened("refuse") else {
+            println!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let (c, ca, k, ka): ([f64; 3], [f64; 3], [f64; 3], [f64; 3]) = (chest_at(&a, "ZoraRiver_Child", ZR).0, chest_at(&a, "ZoraRiver_Adult", ZR).0, chest_at(&a, "KokiriForest_Child", KF).0, chest_at(&a, "KokiriForest_Adult", KF).0);
+        let f: (&str, &str) = (&gt, &pt);
+        let fixture = |p: [f64; 3]| [p[0] - 0.377, p[1], p[2] - 5.954];
+        let asks: [(String, u16, &str); 5] = [
+            (make_body("ZoraRiver_Child", ZR, f, c, None), 422, "one_age_only: the chest stands in both ages' maps and only one has a record; give other, the guard for ZoraRiver_Adult"),
+            (make_body("KokiriForest_Child", KF, f, fixture(k), Some(fixture(ka))), 422, "taken"),
+            (make_body("ZoraRiver_Child", "1", f, c, Some(ca)), 422, "chest 1 not_its_id"),
+            (format!(r#"{{"op":"delete","ids":["extra/gate_41"],"gates_version":"{}","placements_version":"{}"}}"#, vt(&gt), vt(&pt)), 422, "extra/gate_42 one_age_only"),
+            (format!(r#"{{"op":"delete","ids":["extra/gate_41","extra/gate_42"],"gates_version":"old","placements_version":"{}"}}"#, vt(&pt)), 409, "no rev for gate extra/gate_41"),
+        ];
+        let mut wrong: Vec<String> = Vec::new();
+        for (body, want_st, want) in &asks {
+            let (st, j): (u16, Json) = post(&a, ROUTE, body);
+            println!("ASK {ROUTE} {body}\nANSWER {st} {j}");
+            let msg: &str = j.get("error").and_then(Json::as_str).unwrap_or("");
+            let same: bool = both_files(&d) == (gt.clone(), pt.clone());
+            if st != *want_st || !msg.contains(want) || !same {
+                wrong.push(format!("{want}: {st} {msg}, files unchanged {same}"));
+            }
+        }
+        let _ = fs::remove_dir_all(&d);
+        assert!(wrong.is_empty(), "asks not refused as they should be: {wrong:#?}");
+    }
+
+    #[test]
+    fn feat_a_chest_gate_request_with_a_bad_op_map_or_ids_is_refused_and_writes_nothing() {
+        let (d, gt, pt): (PB, String, String) = both_ages_files("bad", false);
+        let a: Api = Api::new(false, false).with_longshot_mod(Some(d.clone()));
+        let mut seen: Vec<String> = Vec::new();
+        for (body, want) in [(r#"{"op":"move"}"#, "op must be make or delete"), (r#"{"map":"--age","chest":"1"}"#, "not a map name"), (r#"{"op":"delete","ids":[3]}"#, "ids must be a list of gate ids"), (r#"{"op":"delete","ids":[]}"#, "ids must be a list of gate ids")] {
+            let (st, j): (u16, Json) = post(&a, ROUTE, body);
+            let msg: &str = j.get("error").and_then(Json::as_str).unwrap_or("");
+            if st != 400 || !msg.contains(want) {
+                seen.push(format!("{body}: {st} {msg}"));
+            }
+        }
+        let after: (String, String) = both_files(&d);
+        let _ = fs::remove_dir_all(&d);
+        assert!(seen.is_empty(), "{seen:#?}");
+        assert!(after.0 == gt && after.1 == pt);
+    }
+
+    #[test]
+    fn feat_a_failed_second_write_puts_the_first_file_back_byte_for_byte() {
+        let Some((a, d, gt, pt)) = opened("half") else {
+            println!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let (c, ca): ([f64; 3], [f64; 3]) = (chest_at(&a, "ZoraRiver_Child", ZR).0, chest_at(&a, "ZoraRiver_Adult", ZR).0);
+        fs::create_dir_all(path(&d).with_extension("json.tmp")).unwrap();
+        let (st, j): (u16, Json) = post(&a, ROUTE, &make_body("ZoraRiver_Child", ZR, (&gt, &pt), c, Some(ca)));
+        println!("ANSWER {st} {j}");
+        let after: (String, String) = both_files(&d);
+        let _ = fs::remove_dir_all(&d);
+        assert_eq!(st, 500, "{j}");
+        assert!(j.get("error").and_then(Json::as_str).unwrap_or("").contains("put back as it was"), "{j}");
+        assert!(after.0 == gt && after.1 == pt, "a failed second write left a file changed");
+    }
+
+    #[test]
+    fn feat_a_chest_gate_is_listed_on_its_target_s_map_only() {
+        let ch: Json = json::parse(r#"{"map":"ZoraRiver","target":{"kind":"chest","map":"ZoraRiver_Adult"}}"#).unwrap();
+        assert!(matches_map("extra/gate_43", &ch, "ZoraRiver_Adult"));
+        assert!(!matches_map("extra/gate_43", &ch, "ZoraRiver_Child"));
+        assert_eq!(map_mismatch_owner("extra/gate_43", &ch, "ZoraRiver_Child"), "ZoraRiver_Adult");
     }
 
     #[test]

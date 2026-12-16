@@ -346,7 +346,42 @@ pub(crate) fn stale_check(k: &Kind, id: &str, cur: &Json, stale: bool, given: Op
     }
 }
 
-fn custom_only(k: &Kind, id: &str) -> Hr<()> {
+pub(crate) fn text_of(p: &P, k: Kind) -> Hr<(String, Vec<(String, Json)>)> {
+    let d: Doc = read(p, k)?;
+    let items: Vec<(String, Json)> = d.items.iter().map(|x| (x.id.clone(), x.rec.clone())).collect();
+    Ok((d.text, items))
+}
+
+pub(crate) fn with_added(text: &str, k: Kind, recs: &[(String, Json)]) -> Hr<String> {
+    let mut out: String = text.to_string();
+    for (id, rec) in recs {
+        let d: Doc = load(out, k)?;
+        out = added(&d, &entry(&d, id, rec));
+    }
+    Ok(out)
+}
+
+pub(crate) fn without(text: &str, k: Kind, ids: &[String]) -> Hr<(String, Vec<Json>)> {
+    let mut out: String = text.to_string();
+    let mut gone: Vec<Json> = Vec::new();
+    for id in ids {
+        let d: Doc = load(out, k)?;
+        let at: usize = d.items.iter().position(|x| &x.id == id).ok_or_else(|| Fail::new(404, &format!("no {} has id {id}", k.noun)))?;
+        gone.push(Json::obj().with("id", id.as_str().into()).with("index", Json::Int(at as i64)).with("text", record_text(&d.items[at].rec, "\n").as_str().into()));
+        out = removed(&d, at);
+    }
+    Ok((out, gone))
+}
+
+pub(crate) fn save_both(first: (&P, Kind, &str, &str), second: (&P, Kind, &str, &str)) -> Hr<()> {
+    save(first.0, &first.1, first.3)?;
+    save(second.0, &second.1, second.3).map_err(|e| match save(first.0, &first.1, first.2) {
+        Ok(()) => Fail::new(e.status, &format!("{}; the {} file was put back as it was", e.msg, first.1.plural)),
+        Err(r) => Fail::new(500, &format!("{}; and the {} file could not be put back: {}", e.msg, first.1.plural, r.msg)),
+    })
+}
+
+pub(crate) fn custom_only(k: &Kind, id: &str) -> Hr<()> {
     if id.starts_with(k.custom) {
         Ok(())
     } else {

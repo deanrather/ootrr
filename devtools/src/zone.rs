@@ -130,12 +130,17 @@ pub fn fresh(a: [f32; 3], b: [f32; 3], spot: [f32; 3]) -> Hr<Json> {
     let room: f32 = zone_room(a, b, spot, c, h, 0.0);
     let ok: bool = is_clear(room);
     let text: String = if ok { format!("Clear of the wall by {room:.1} (keep {INSET}).") } else { format!("The guard side is too close to the wall for a clear zone: {room:.1} from it (keep {INSET}).") };
-    let zone: Json = Json::obj()
-        .with("center", Json::Arr(vec![n(c[0]), n(spot[1] - 1.0), n(c[1])]))
-        .with("half", Json::Arr(vec![n(h[0]), n(h[1])]))
-        .with("height", n(HT))
-        .with("yaw", Json::Num(0.0));
-    Ok(Json::obj().with("zone", zone).with("radius", n(RAD)).with("room", n(room)).with("level", (if ok { "ok" } else { "warn" }).into()).with("text", text.into()))
+    Ok(Json::obj().with("zone", boxed([c[0], spot[1] - 1.0, c[1]], h)).with("radius", n(RAD)).with("room", n(room)).with("level", (if ok { "ok" } else { "warn" }).into()).with("text", text.into()))
+}
+
+fn boxed(c: [f32; 3], h: [f32; 2]) -> Json {
+    Json::obj().with("center", Json::Arr(c.iter().map(|v| n(*v)).collect())).with("half", Json::Arr(vec![n(h[0]), n(h[1])])).with("height", n(HT)).with("yaw", Json::Num(0.0))
+}
+
+pub fn around(chest: [f64; 3], guard: [f64; 3]) -> Json {
+    let c: [f32; 3] = chest.map(|v| v as f32);
+    let reach = |i: usize| RAD.max((guard[i] as f32 - c[i]).abs() + 1.0);
+    boxed(c, [reach(0), reach(2)])
 }
 
 fn n_f(v: f32) -> f32 {

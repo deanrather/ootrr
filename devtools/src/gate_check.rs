@@ -81,6 +81,10 @@ fn check(kinds: &str, before: (&str, &str), after: (&str, &str), f: Option<&Fact
     Ok(ran(f))
 }
 
+pub fn refusal(what: &str, y: Why, more: &str) -> Fail {
+    Fail::new(422, &format!("refused, nothing was changed: {what} {}: {}{more}", gl::code(y), text(y)))
+}
+
 fn beside(p: &P, file: &str) -> Hr<Option<String>> {
     let f: std::path::PathBuf = p.with_file_name(P::new(file).file_name().unwrap_or_default());
     match fs::read_to_string(&f) {
@@ -97,6 +101,10 @@ fn kinds(p: &P) -> Hr<String> {
 pub fn on_gates(p: &P, f: Option<&Facts>, old: &str, new: &str) -> Hr<Json> {
     let places: String = beside(p, ed::PLACEMENTS_FILE)?.unwrap_or_else(|| "[]".to_string());
     check(&kinds(p)?, (old, &places), (new, &places), f)
+}
+
+pub fn on_both(p: &P, f: Option<&Facts>, before: (&str, &str), after: (&str, &str)) -> Hr<Json> {
+    check(&kinds(p)?, before, after, f)
 }
 
 pub fn on_placements(p: &P, f: Option<&Facts>, old: &str, new: &str) -> Hr<Json> {
@@ -125,7 +133,7 @@ pub fn chest(o: Json, f: Option<&Facts>, gates: &Json, map: &str, h: u64) -> Res
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::fs;
     use std::path::PathBuf as PB;
 
@@ -137,7 +145,7 @@ mod tests {
 
     const FIXTURES: &str = include_str!("../../data/schemas/gates.refusals.json");
 
-    fn game_dir() -> Option<PB> {
+    pub(crate) fn game_dir() -> Option<PB> {
         std::env::var_os(crate::opts::ENV).filter(|r| !r.is_empty()).map(PB::from).filter(|p| p.is_dir())
     }
 
@@ -234,7 +242,7 @@ mod tests {
         format!("{open}\n {}\n{close}\n", items.join(",\n "))
     }
 
-    fn both_ages_files(n: &str, wall: bool) -> (PB, String, String) {
+    pub(crate) fn both_ages_files(n: &str, wall: bool) -> (PB, String, String) {
         let c: Json = cases().into_iter().find(|c| named(c, "case") == "ok both ages").unwrap();
         let (mut gates, places): (Json, Json) = expand(&c);
         if wall {
@@ -261,13 +269,13 @@ mod tests {
         (d, gt, pt)
     }
 
-    fn post(a: &Api, path: &str, body: &str) -> (u16, Json) {
+    pub(crate) fn post(a: &Api, path: &str, body: &str) -> (u16, Json) {
         let heads: Vec<(String, String)> = vec![("host".into(), "127.0.0.1:47822".into()), ("content-type".into(), "application/json".into()), ("origin".into(), "http://127.0.0.1:47822".into())];
         let r: Answer = a.answer(&Req { method: "POST".into(), path: path.into(), query: Vec::new(), heads, body: body.as_bytes().to_vec() });
         (r.status, js::parse(&String::from_utf8(r.body).unwrap()).unwrap())
     }
 
-    fn version(t: &str) -> String {
+    pub(crate) fn version(t: &str) -> String {
         crate::records::hash(t.as_bytes())
     }
 

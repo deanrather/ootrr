@@ -7,7 +7,7 @@ use ootrr_web::error::Hr;
 use crate::records::{self as rs, Kind};
 
 pub const FILE: &str = "data/enemy_placements.json";
-const KIND: Kind = Kind { noun: "placement", plural: "placements", keyed: false, custom: "", fresh: "extra/hand/" };
+pub(crate) const KIND: Kind = Kind { noun: "placement", plural: "placements", keyed: false, custom: "", fresh: "extra/hand/" };
 
 pub fn path(modkit: &P) -> PB {
     modkit.join(FILE)

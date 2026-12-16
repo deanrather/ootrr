@@ -27,7 +27,7 @@ pub struct Click {
     pub turn: Option<f64>,
 }
 
-fn three(list: Option<&[Json]>, why: &str) -> Hr<[f64; 3]> {
+pub(crate) fn three(list:Option<&[Json]>, why: &str) -> Hr<[f64; 3]> {
     let list: &[Json] = list.filter(|l| l.len() == 3).ok_or_else(|| Fail::bad(why))?;
     let mut at: [f64; 3] = [0.0; 3];
     for (i, v) in list.iter().enumerate() {
