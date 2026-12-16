@@ -13,6 +13,7 @@ pub const LABEL: &str = "OOTRR_ShieldStorage";
 pub const FILE: &str = "EventFlowMsg/SignboardWood.msbt";
 pub const SEED: &str = "ootrr storage sign";
 pub const READ_FROM: f32 = 1.5;
+pub const TURN: f32 = 2.094;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Post {
@@ -23,8 +24,8 @@ pub struct Post {
 }
 
 pub const POSTS: [Post; 2] = [
-    Post { map: "KokiriForest_Child", name: "child_meadow_sign", at: [78.0, 112.96, -8.4], turn: std::f32::consts::PI },
-    Post { map: "KokiriForest_Adult", name: "adult_meadow_sign", at: [78.0, 112.96, -8.4], turn: std::f32::consts::PI },
+    Post { map: "KokiriForest_Child", name: "child_meadow_sign", at: [80.98, 112.79, -7.16], turn: TURN },
+    Post { map: "KokiriForest_Adult", name: "adult_meadow_sign", at: [80.98, 112.79, -7.16], turn: TURN },
 ];
 
 pub const TEXTS: [(&str, &str); 16] = [
