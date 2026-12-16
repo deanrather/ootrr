@@ -367,7 +367,7 @@ pub fn pick(lib: &mut Library, cache: &mut Cache, skin: &str, mut parts: Vec<Par
         Aim::Part(i) => i,
         Aim::At(x, y, reach) => {
             let (_, mid, _, grey): ([u8; 3], f32, f32, bool) = sample(&last.full, x, y);
-            parts.push(Part { to: None, grey, mid, span: reach, light: (0.0, 1.0) });
+            parts.push(Part { to: None, grey, mid, span: reach, light: (0.0, 1.0), area: None });
             parts.len() - 1
         }
     };
@@ -425,7 +425,7 @@ mod tests {
     }
 
     fn bare(grey: bool, mid: f32, span: f32) -> Part {
-        Part { to: None, grey, mid, span, light: (0.0, 1.0) }
+        Part { to: None, grey, mid, span, light: (0.0, 1.0), area: None }
     }
 
     fn dim(img: &Img) -> Img {
@@ -502,6 +502,20 @@ mod tests {
         let twins: Vec<Part> = vec![bare(false, 0.0, 30.0), bare(false, 0.0, 30.0)];
         assert!(picked(&img, &twins, 0).1 > 0);
         assert_eq!(picked(&img, &twins, 1).1, 0);
+    }
+
+    #[test]
+    fn feat_a_pick_of_a_part_with_an_area_lights_only_inside_it_and_a_new_part_has_none() {
+        let img: Img = wheel();
+        let j: Json = jp(r##"[{"pick": "hue", "mid": 10, "span": 30, "area": [0, 0, 0.5, 1]}]"##).unwrap();
+        let mut parts: Vec<Part> = pt::list(Some(&j)).unwrap();
+        let (shown, taken): (Img, usize) = picked(&img, &parts, 0);
+        let on: Vec<usize> = lit(&img, &shown);
+        assert!(taken > 0 && !on.is_empty(), "{taken}");
+        assert!(on.iter().all(|i| i % img.w < img.w / 2), "{on:?}");
+        parts.push(bare(false, 10.0, 30.0));
+        let fresh: Vec<usize> = lit(&img, &picked(&img, &parts, 1).0);
+        assert!(fresh.iter().any(|i| i % img.w >= img.w / 2), "{fresh:?}");
     }
 
     #[test]

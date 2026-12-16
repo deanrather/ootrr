@@ -1,4 +1,4 @@
-use crate::error::Res;
+use crate::error::{Error, Res};
 use crate::json::Json;
 use crate::tex::image::Img;
 use crate::tex::repaint::{self as rp, Count};
@@ -14,6 +14,13 @@ pub struct Part {
     pub mid: f32,
     pub span: f32,
     pub light: (f32, f32),
+    pub area: Option<[f32; 4]>,
+}
+
+struct Fit {
+    at: usize,
+    tint: Tint,
+    area: Option<[f32; 4]>,
 }
 
 fn number(j: &Json, k: &str, lo: f64, hi: f64, at: usize) -> Result<Option<f32>, String> {
@@ -63,7 +70,42 @@ fn part(j: &Json, at: usize) -> Result<Part, String> {
             (lo as f32, hi as f32)
         }
     };
-    Ok(Part { to, grey, mid, span, light })
+    let area: Option<[f32; 4]> = match j.get("area") {
+        None | Some(Json::Null) => None,
+        Some(v) => {
+            let bad: String = format!("part {at}: area must be [left, top, right, bottom] inside 0 to 1, left below right and top below bottom");
+            let a: Vec<f32> = v.as_arr().unwrap_or(&[]).iter().filter_map(Json::as_f64).filter(|n| (0.0..=1.0).contains(n)).map(|n| n as f32).collect();
+            if v.as_arr().is_none_or(|r| r.len() != 4) || a.len() != 4 || a[0] >= a[2] || a[1] >= a[3] {
+                return Err(bad);
+            }
+            Some([a[0], a[1], a[2], a[3]])
+        }
+    };
+    Ok(Part { to, grey, mid, span, light, area })
+}
+
+fn holds(a: Option<[f32; 4]>, x: f32, y: f32) -> bool {
+    a.is_none_or(|a| x >= a[0] && x < a[2] && y >= a[1] && y < a[3])
+}
+
+fn centre(i: usize, side: usize) -> f32 {
+    (i as f32 + 0.5) / side as f32
+}
+
+fn inside(img: &Img, a: [f32; 4]) -> Img {
+    let mut px: Vec<u8> = Vec::new();
+    for y in 0..img.h {
+        for x in 0..img.w {
+            if holds(Some(a), centre(x, img.w), centre(y, img.h)) {
+                px.extend_from_slice(&img.at(x, y));
+            }
+        }
+    }
+    Img { w: px.len() / 4, h: 1, px }
+}
+
+fn mask(ts: &[Fit], x: f32, y: f32) -> u32 {
+    ts.iter().enumerate().filter(|(_, f)| holds(f.area, x, y)).fold(0, |m, (k, _)| m | 1u32.checked_shl(k as u32).unwrap_or(0))
 }
 
 pub fn list(j: Option<&Json>) -> Result<Vec<Part>, String> {
@@ -90,22 +132,29 @@ fn tint_of(p: &Part) -> Tint {
     if p.grey { t.grey(GREY_CHROMA.0, GREY_CHROMA.1) } else { t.band(p.mid, p.span).chroma(HUE_CHROMA.0, HUE_CHROMA.1) }.light(p.light.0, p.light.1)
 }
 
-fn fits(parts: &[Part], img: &Img, pick: bool) -> (Vec<(usize, Tint)>, Vec<usize>) {
-    let mut ts: Vec<(usize, Tint)> = Vec::new();
+fn fits(parts: &[Part], img: &Img, pick: bool) -> (Vec<Fit>, Vec<usize>) {
+    let mut ts: Vec<Fit> = Vec::new();
     let mut empty: Vec<usize> = Vec::new();
     for (i, p) in parts.iter().enumerate().filter(|(_, p)| pick || p.to.is_some()) {
-        match tint_of(p).fit(img) {
-            Some(t) => ts.push((i, t)),
+        let got: Option<Tint> = match p.area {
+            Some(a) => tint_of(p).fit(&inside(img, a)),
+            None => tint_of(p).fit(img),
+        };
+        match got {
+            Some(tint) => ts.push(Fit { at: i, tint, area: p.area }),
             None => empty.push(i),
         }
     }
     (ts, empty)
 }
 
-fn winner(ts: &[(usize, Tint)], c: [u8; 3]) -> Option<(usize, f32)> {
+fn winner(ts: &[Fit], c: [u8; 3], m: u32) -> Option<(usize, f32)> {
     let mut best: Option<(usize, f32)> = None;
-    for (k, (_, t)) in ts.iter().enumerate() {
-        let w: f32 = t.weight(c);
+    for (k, f) in ts.iter().enumerate() {
+        if f.area.is_some() && m & 1u32.checked_shl(k as u32).unwrap_or(0) == 0 {
+            continue;
+        }
+        let w: f32 = f.tint.weight(c);
         if w > 0.0 && best.is_none_or(|b| w > b.1) {
             best = Some((k, w));
         }
@@ -113,48 +162,57 @@ fn winner(ts: &[(usize, Tint)], c: [u8; 3]) -> Option<(usize, f32)> {
     best
 }
 
-fn map(ts: &[(usize, Tint)], c: [u8; 3]) -> [u8; 3] {
-    match winner(ts, c) {
-        Some((k, _)) => ts[k].1.rgb(c),
+fn map(ts: &[Fit], c: [u8; 3], m: u32) -> [u8; 3] {
+    match winner(ts, c, m) {
+        Some((k, _)) => ts[k].tint.rgb(c),
         None => c,
     }
 }
 
-fn painted(img: &Img, ts: &[(usize, Tint)]) -> Img {
-    let mut out: Img = img.clone();
-    for p in out.px.chunks_exact_mut(4) {
-        let c: [u8; 3] = map(ts, [p[0], p[1], p[2]]);
-        p[..3].copy_from_slice(&c);
+fn each(img: &Img, ts: &[Fit], mut f: impl FnMut(&[u8], u32)) {
+    for (i, p) in img.px.chunks_exact(4).enumerate() {
+        f(p, mask(ts, centre(i % img.w, img.w), centre(i / img.w, img.h)));
     }
-    out
 }
 
 pub fn paint_picture(base: &Img, parts: &[Part]) -> (Img, Vec<usize>) {
-    let (ts, empty): (Vec<(usize, Tint)>, Vec<usize>) = fits(parts, base, false);
+    let (ts, empty): (Vec<Fit>, Vec<usize>) = fits(parts, base, false);
     if ts.is_empty() {
         return (base.clone(), empty);
     }
-    (painted(base, &ts), empty)
+    let mut px: Vec<u8> = Vec::with_capacity(base.px.len());
+    each(base, &ts, |p, m| {
+        px.extend_from_slice(&map(&ts, [p[0], p[1], p[2]], m));
+        px.push(p[3]);
+    });
+    (Img { w: base.w, h: base.h, px }, empty)
 }
 
 pub fn paint_file(bytes: &mut [u8], base: &Img, parts: &[Part]) -> Res<(Count, Vec<usize>)> {
-    let (ts, empty): (Vec<(usize, Tint)>, Vec<usize>) = fits(parts, base, false);
+    let (ts, empty): (Vec<Fit>, Vec<usize>) = fits(parts, base, false);
     if ts.is_empty() {
         return Ok((Count::default(), empty));
     }
-    Ok((rp::repaint(bytes, &|c| map(&ts, c))?, empty))
+    if ts.iter().all(|f| f.area.is_none()) {
+        return Ok((rp::repaint(bytes, &|c| map(&ts, c, 0))?, empty));
+    }
+    if ts.len() > MAX_PARTS {
+        return Err(Error::Msg(format!("at most {MAX_PARTS} parts paint a texture")));
+    }
+    Ok((rp::repaint_in(bytes, &|x, y| mask(&ts, x, y) as u8, &|c, m| map(&ts, c, m as u32))?, empty))
 }
 
 pub fn share(img: &Img, parts: &[Part], i: usize) -> Vec<f32> {
-    let (ts, _): (Vec<(usize, Tint)>, Vec<usize>) = fits(parts, img, true);
-    let me: Option<usize> = ts.iter().position(|t| t.0 == i);
-    img.px
-        .chunks_exact(4)
-        .map(|p| match (me, winner(&ts, [p[0], p[1], p[2]])) {
-            (Some(m), Some((k, w))) if k == m => w,
+    let (ts, _): (Vec<Fit>, Vec<usize>) = fits(parts, img, true);
+    let me: Option<usize> = ts.iter().position(|t| t.at == i);
+    let mut out: Vec<f32> = Vec::with_capacity(img.w * img.h);
+    each(img, &ts, |p, m| {
+        out.push(match (me, winner(&ts, [p[0], p[1], p[2]], m)) {
+            (Some(me), Some((k, w))) if k == me => w,
             _ => 0.0,
         })
-        .collect()
+    });
+    out
 }
 
 #[cfg(test)]
@@ -313,5 +371,121 @@ mod tests {
             assert!(got.as_ref().is_err_and(|w| !w.contains('\n')), "{b}");
         }
         assert!(list(None).is_err());
+    }
+
+    fn with_area(area: &str) -> Result<Vec<Part>, String> {
+        list(Some(&jp(&format!(r##"[{{"to": "#2040e0", "pick": "hue", "mid": 0, "span": 30, "area": {area}}}]"##)).unwrap()))
+    }
+
+    #[test]
+    fn feat_an_area_is_left_top_right_bottom_from_0_to_1_and_a_bad_one_names_its_part() {
+        assert_eq!(with_area("[0.1, 0.2, 0.5, 0.6]").unwrap()[0].area, Some([0.1, 0.2, 0.5, 0.6]));
+        assert_eq!(with_area("[0, 0, 1, 1]").unwrap()[0].area, Some([0.0, 0.0, 1.0, 1.0]));
+        assert_eq!(with_area("null").unwrap()[0].area, None);
+        for bad in ["[0.5, 0, 0.5, 1]", "[0.6, 0, 0.4, 1]", "[0, 0.6, 1, 0.4]", "[0, 0, 1]", "[0, 0, 1, 1, 0]", "[0, 0, 1, 1.5]", "[-0.1, 0, 1, 1]", "[0, 0, 1, \"1\"]", "\"all\"", "{}"] {
+            let why: String = with_area(bad).err().unwrap_or_default();
+            assert!(why.starts_with("part 0: area must be"), "{bad}: {why}");
+        }
+    }
+
+    fn reds() -> Img {
+        let mut a: Img = Img::new(16, 8);
+        for y in 0..8 {
+            for x in 0..16 {
+                a.put(x, y, [150 + (x * 4) as u8, 30, 30 + y as u8, 255]);
+            }
+        }
+        a
+    }
+
+    #[test]
+    fn feat_a_part_with_an_area_paints_and_lights_only_the_pixels_inside_it() {
+        let img: Img = reds();
+        let parts: Vec<Part> = with_area("[0, 0, 0.5, 0.5]").unwrap();
+        let (out, empty): (Img, Vec<usize>) = paint_picture(&img, &parts);
+        assert!(empty.is_empty());
+        let lit: Vec<f32> = share(&img, &parts, 0);
+        for y in 0..8 {
+            for x in 0..16 {
+                let (inner, i): (bool, usize) = (x < 8 && y < 4, y * 16 + x);
+                assert_eq!(out.at(x, y) != img.at(x, y), inner, "{x} {y}");
+                assert_eq!(lit[i] > 0.0, inner, "{x} {y}");
+            }
+        }
+        let whole: (Img, Vec<usize>) = paint_picture(&img, &with_area("[0, 0, 1, 1]").unwrap());
+        assert_eq!(whole, paint_picture(&img, &with_area("null").unwrap()));
+        assert_ne!(whole.0, img);
+    }
+
+    fn red_block(bx: usize, by: usize) -> [u8; 4] {
+        [150 + (bx * 4) as u8, 30, 30 + by as u8, 255]
+    }
+
+    #[test]
+    fn feat_a_full_paint_with_an_area_changes_only_the_blocks_inside_it() {
+        use crate::tex::bntx::{self, Level, Tex, fixture};
+        let old: Vec<u8> = fixture::chain(&[fixture::Fake { name: "A", fmt: bntx::ASTC_4X4_SRGB, w: 64, h: 48, layout: 0, comp: [2, 3, 4, 5], rgba: red_block }], 2);
+        let (t, ls): (Tex, Vec<Level>) = bntx::levels(&old, 0).unwrap();
+        let base: Img = crate::tex::surface::decode(&old, &t).unwrap();
+        let mut b: Vec<u8> = old.clone();
+        let (n, empty): (Count, Vec<usize>) = paint_file(&mut b, &base, &with_area("[0, 0, 0.5, 0.5]").unwrap()).unwrap();
+        assert!(empty.is_empty() && n.changed > 0, "{n:?}");
+        for (k, l) in ls.iter().enumerate() {
+            let at: Tex = Tex { off: l.off, w: l.w, h: l.h, gobs: l.gobs, ..t.clone() };
+            let (was, now): (Img, Img) = (crate::tex::surface::decode(&old, &at).unwrap(), crate::tex::surface::decode(&b, &at).unwrap());
+            let mut moved: usize = 0;
+            for y in 0..l.h {
+                for x in 0..l.w {
+                    let inner: bool = x < l.w / 2 && y < l.h / 2;
+                    assert!(inner || was.at(x, y) == now.at(x, y), "level {k} ({x}, {y})");
+                    moved += (was.at(x, y) != now.at(x, y)) as usize;
+                }
+            }
+            assert!(moved > 0, "level {k}");
+        }
+    }
+
+    fn fitted(img: &Img, parts: &[Part]) -> Tint {
+        fits(parts, img, false).0.remove(0).tint
+    }
+
+    #[test]
+    fn feat_the_same_red_outside_the_box_does_not_move_the_fitted_range() {
+        let mut a: Img = reds();
+        let mut b: Img = reds();
+        for y in 0..8 {
+            for x in 8..16 {
+                a.put(x, y, [250, 90, 80, 255]);
+                b.put(x, y, [110, 5, 10, 255]);
+            }
+        }
+        let boxed: Vec<Part> = with_area("[0, 0, 0.5, 1]").unwrap();
+        let whole: Vec<Part> = with_area("null").unwrap();
+        assert_eq!(fitted(&a, &boxed), fitted(&b, &boxed));
+        assert_eq!(fitted(&a, &boxed), fitted(&reds(), &boxed));
+        assert_ne!(fitted(&a, &whole), fitted(&b, &whole));
+    }
+
+    #[test]
+    fn feat_the_same_red_outside_the_box_does_not_move_the_fitted_range_on_the_like_like() {
+        let Some(raw) = crate::tex::bntx::game::file("Tex/Mt_Body_Enemy_LikeLike_Alb.bntx.zs") else {
+            return;
+        };
+        let t: crate::tex::bntx::Tex = crate::tex::bntx::parse(&raw).unwrap().remove(0);
+        let img: Img = crate::tex::surface::decode(&raw, &t).unwrap();
+        let mut red: Img = img.clone();
+        for y in 0..img.h {
+            for x in 0..img.w {
+                if !holds(Some([0.2, 0.2, 0.5, 0.5]), centre(x, img.w), centre(y, img.h)) {
+                    red.put(x, y, [220, 20, 20, 255]);
+                }
+            }
+        }
+        let all = |a: &str| list(Some(&jp(&format!(r##"[{{"to": "#2040e0", "pick": "hue", "span": 360, "area": {a}}}]"##)).unwrap())).unwrap();
+        let (boxed, whole): (Vec<Part>, Vec<Part>) = (all("[0.2, 0.2, 0.5, 0.5]"), all("null"));
+        let (was, now): (Tint, Tint) = (fitted(&img, &boxed), fitted(&red, &boxed));
+        eprintln!("like like, boxed: from {} chroma {} before, from {} chroma {} with red outside", was.from, was.chroma, now.from, now.chroma);
+        assert_eq!(was, now);
+        assert_ne!(fitted(&img, &whole), fitted(&red, &whole));
     }
 }
