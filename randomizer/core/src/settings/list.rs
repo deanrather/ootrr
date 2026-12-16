@@ -593,7 +593,7 @@ pub fn build() -> Schema {
     );
     s.push(
         Setting::number(33, "triforce_count_per_world", "goal", "Triforce pieces in the pool", 30, 1, crate::triforce::MAX_SETTING)
-            .tip("How many Triforce pieces are placed in the world.")
+            .tip("How many Triforce pieces are placed in the world, spread evenly from early to late.")
             .when_on("triforce_hunt")
             .needs_text("Win Condition as Triforce Hunt"),
     );

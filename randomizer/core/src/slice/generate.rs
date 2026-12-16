@@ -763,6 +763,19 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     for l in pk.free.iter().filter(|l| p.excluded.contains(&w.locs[**l].name)) {
         crate::slice::place_rules::swap_low_junk(&w, &mut got, *l, &open, &ok, &mut jr);
     }
+    if p.triforce.is_some() && !p.no_logic && !pk.free.is_empty() && !hearts_only {
+        let held: Vec<LocId> = plan.iter().map(|x| x.0).chain(stays_used.iter().map(|x| x.0)).collect();
+        let skulls: bool = p.skulls != crate::slice::skulls::Mode::Off;
+        let even_ok = |it: ItemId, l: LocId| ok(it, l) && !crate::progression_places::refuses(d, &p, &w.locs[l].name, &w.items.names[it]);
+        let good = |g: &Placement| {
+            crate::search::explore(&w, g, &[]).won()
+                && (gt.is_some() || crate::slice::tier_order::fits(d, &w, g, &pk.free).unwrap_or(false))
+                && (!skulls || crate::slice::skulls::check_tokens(&w, &vanilla, g).is_ok())
+                && (!door || crate::start_age::arrives(&w, g).unwrap_or(false))
+        };
+        let mut er: Rng = Rng::from_text(&format!("{seed} even triforce pieces"));
+        got = crate::triforce::spread(&w, &got, &pk.free, &held, &even_ok, &good, &mut er);
+    }
     let mut stay_notes: Vec<String> = Vec::new();
     let mut need: Option<BS<LocId>> = None;
     if !p.places.all() {
@@ -2845,5 +2858,79 @@ pub(crate) mod tests {
         assert!(!s.flag(crate::ganon_trials::RANDOM).unwrap());
         assert_eq!(s.int(crate::ganon_trials::COUNT).unwrap(), 6);
         assert!(g.report.lines().any(|l| l == crate::ganon_trials::random_note(6)), "{}", g.report);
+    }
+
+    fn hunt_with(extra: &[(&str, Value)]) -> Settings {
+        let mut s: Settings = Settings::default();
+        s.set(crate::triforce::SETTING, Value::Bool(true)).unwrap();
+        s.set(crate::triforce::COUNT, Value::Int(30)).unwrap();
+        s.set(crate::triforce::GOAL, Value::Int(20)).unwrap();
+        for (k, v) in extra {
+            s.set(k, v.clone()).unwrap();
+        }
+        s
+    }
+
+    fn hunt_settings() -> Vec<(&'static str, Settings)> {
+        let ticked: Vec<String> = ["chests", "hearts", "boss_hearts", "givers", "fairies"].iter().map(|b| b.to_string()).collect();
+        vec![
+            ("default", hunt_with(&[])),
+            ("pots, crates, freestanding", hunt_with(&[("shuffle_pots", Value::s("all")), ("shuffle_crates", Value::s("all")), ("shuffle_freestanding_items", Value::s("all"))])),
+            ("limited key item locations", hunt_with(&[(crate::progression_places::SETTING, Value::Set(ticked))])),
+            ("bridge on 20 pieces", hunt_with(&[(crate::rainbow_bridge::SETTING, Value::s(crate::triforce::BRIDGE_VALUE)), (crate::triforce::BRIDGE_COUNT, Value::Int(20))])),
+        ]
+    }
+
+    fn judged(d: &Data, s: &Settings, seed: &str) -> ([usize; 3], bool, bool) {
+        let g: Generated = generate_data(d, s, seed, &GenOpts::default()).unwrap();
+        let pr: Prep = prepare(d, s, seed, &[]).unwrap();
+        let mut place: Placement = pr.vanilla.clone();
+        for (loc, item) in &g.seed_file.placements {
+            place.put(pr.w.loc(loc).unwrap(), pr.w.item(item).unwrap());
+        }
+        let won: bool = crate::search::explore(&pr.w, &place, &[]).won();
+        let mut before: Vec<String> = pr.pk.free.iter().filter_map(|l| pr.base.get(*l)).map(|i| pr.w.items.names[i].clone()).collect();
+        let mut after: Vec<String> = g.seed_file.placements.values().cloned().collect();
+        before.sort();
+        after.sort();
+        let at: Vec<Option<usize>> = crate::triforce::thirds(&pr.w, &place, &pr.pk.free);
+        let piece: ItemId = pr.w.item(crate::triforce::ITEM).unwrap();
+        let mut out: [usize; 3] = [0; 3];
+        for l in pr.pk.free.iter().filter(|l| place.get(**l) == Some(piece)) {
+            assert!(!crate::progression_places::refuses(d, &pr.p, &pr.w.locs[*l].name, crate::triforce::ITEM), "{seed}: a piece at {}", pr.w.locs[*l].name);
+            if let Some(a) = at[*l] {
+                out[a] += 1;
+            }
+        }
+        (out, won, before == after)
+    }
+
+    #[test]
+    fn triforce_hunt_seeds_are_beatable_repeatable_and_spread_over_the_thirds() {
+        let d: Data = Data::load().unwrap();
+        for (name, s) in hunt_settings() {
+            let mut sum: [usize; 3] = [0; 3];
+            for n in 0..20 {
+                let seed: String = format!("even {n}");
+                let (t, won, same): ([usize; 3], bool, bool) = judged(&d, &s, &seed);
+                assert!(won, "{name} {seed} is not beatable");
+                assert!(same, "{name} {seed} changed the item counts");
+                assert_eq!(t.iter().sum::<usize>(), 30, "{name} {seed}");
+                for i in 0..3 {
+                    sum[i] += t[i];
+                }
+            }
+            let avg: Vec<f64> = sum.iter().map(|x| *x as f64 / 20.0).collect();
+            eprintln!("@@EVEN {name}: {avg:?}");
+            if name == "default" || name == "pots, crates, freestanding" {
+                assert!(avg.iter().all(|a| (9.0..=11.0).contains(a)), "{name}: {avg:?}");
+            }
+            if name == "limited key item locations" {
+                assert!(avg.iter().all(|a| (7.0..=14.0).contains(a)), "{name}: {avg:?}");
+            }
+            let a: Generated = generate_data(&d, &s, "even 0", &GenOpts::default()).unwrap();
+            let b: Generated = generate_data(&d, &s, "even 0", &GenOpts::default()).unwrap();
+            assert_eq!(a.seed_file.to_text(), b.seed_file.to_text(), "{name}");
+        }
     }
 }
