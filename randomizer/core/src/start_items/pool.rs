@@ -371,7 +371,7 @@ mod tests {
                     ("ZR Frogs Bug Game", bug),
                     ("ZR Frogs Ocarina Game", rewards),
                     ("DMC Deku Scrub", crater),
-                    ("HF Deku Scrub Grotto", rewards),
+                    ("HF Paradox Deku Scrub Grotto", rewards),
                     ("LLR Freestanding PoH", true),
                     ("Kak Windmill Freestanding PoH", true),
                     ("Kak Impas House Freestanding PoH", true),
@@ -438,7 +438,7 @@ mod tests {
                 for loc in ["Market Treasure Chest Game Reward", "ZR Frogs Bug Game", "DMC Deku Scrub"] {
                     assert_eq!(g.seed_file.placements.contains_key(loc), enabled, "{loc}");
                 }
-                for loc in ["ZR Frogs Ocarina Game", "HF Deku Scrub Grotto", "LLR Freestanding PoH"] {
+                for loc in ["ZR Frogs Ocarina Game", "HF Paradox Deku Scrub Grotto", "LLR Freestanding PoH"] {
                     assert!(g.seed_file.placements.contains_key(loc), "{loc}");
                 }
                 let (w, placed) = crate::slice::starts::rebuild(&d, &g.seed_file).unwrap();

@@ -58,22 +58,32 @@ fn num(j: Option<&Json>) -> Json {
     }
 }
 
-fn hp(notes: Option<&Json>) -> Json {
-    let local: Option<&Json> = notes.and_then(|n| n.get("local")).and_then(|l| l.get("hp"));
+fn hp(notes: Option<&Json>, local: Option<&Json>) -> Json {
+    let from_notes: Option<&Json> = notes.and_then(|n| n.get("local")).and_then(|l| l.get("hp"));
+    let from_local: Option<&Json> = local.and_then(|l| l.get("hp"));
     let old: Option<&Json> = notes.and_then(|n| n.get("old_table_3dec")).and_then(|o| o.get("hp")).and_then(|h| h.get("value"));
-    num(local.filter(|v| v.as_f64().is_some()).or(old))
+    num(from_notes.or(from_local).filter(|v| v.as_f64().is_some()).or(old))
 }
 
+#[cfg(test)]
 pub fn kinds(modkit: Option<&P>) -> Res<Json> {
-    let mk: &P = modkit.ok_or(Error::Format("the viewer was not started with --longshot-mod, so it has no enemy kinds"))?;
-    let text: String = fs::read_to_string(mk.join("data").join("enemy_kinds.json"))?;
+    kinds_with_local(modkit, modkit)
+}
+
+pub fn kinds_with_local(repo: Option<&P>, modkit: Option<&P>) -> Res<Json> {
+    let rk: &P = repo.ok_or(Error::Format("the viewer was not started with --longshot-mod, so it has no enemy kinds"))?;
+    let text: String = fs::read_to_string(rk.join("data").join("enemy_kinds.json"))?;
     let all: Json = ootrr_core::json::parse(&text)?;
     let Json::Obj(rows) = &all else {
         return Err(Error::Format("enemy_kinds.json is not an object"));
     };
+    let locals: Option<Json> = modkit
+        .and_then(|mk| fs::read_to_string(mk.join("data").join("kinds_local.json")).ok())
+        .and_then(|t| ootrr_core::json::parse(&t).ok());
+    let local_kinds: Option<&Json> = locals.as_ref().and_then(|j| j.get("kinds"));
     let mut out: Vec<Json> = Vec::new();
     for (k, r) in rows {
-        if r.get("can_be_placed").and_then(Json::as_bool) != Some(true) {
+        if r.get("can_be_hand_placed").and_then(Json::as_bool) != Some(true) {
             continue;
         }
         let body: Option<&Json> = r.get("body");
@@ -84,7 +94,7 @@ pub fn kinds(modkit: Option<&P>) -> Res<Json> {
             .with("type", r.get("type").cloned().unwrap_or(Json::Null))
             .with("radius", num(body.and_then(|b| b.get("radius"))))
             .with("height", num(body.and_then(|b| b.get("height"))))
-            .with("hp", hp(r.get("notes")))
+            .with("hp", hp(r.get("notes"), local_kinds.and_then(|lk| lk.get(k))))
             .with("rank", num(r.get("rank")));
         out.push(o);
     }
@@ -110,9 +120,15 @@ pub fn gates(modkit: Option<&P>, map: &str) -> Res<Json> {
         };
         if k.starts_with("extra/") && b.get("map").and_then(Json::as_str) == Some(map) {
             let mut o: Json = Json::obj().with("id", k.as_str().into());
-            for f in ["name", "walls", "zone", "held"] {
+            for f in ["name", "walls", "zone", "held", "spot"] {
                 o.put(f, b.get(f).cloned().unwrap_or(Json::Null));
             }
+            let watches: Vec<Json> = r
+                .get("watches")
+                .and_then(Json::as_arr)
+                .map(|a| a.iter().filter_map(|w| w.get("placement").and_then(Json::as_str).map(Json::from)).collect())
+                .unwrap_or_default();
+            o.put("watches", Json::Arr(watches));
             o.put("opens", r.get("opens").cloned().unwrap_or(Json::Null));
             out.push(o);
         }
@@ -130,7 +146,7 @@ mod tests {
         fs::create_dir_all(d.join("data")).unwrap();
         fs::write(
             d.join("data").join("gates.json"),
-            r#"{"extra/gate_01":{"opens":{"exits":["a"]},"barrier":{"name":"N","map":"M1_Child","walls":[[[0,0,0],[1,0,0]]],"held":true,"zone":{"center":[0,0,0],"half":[1,1],"height":8,"yaw":0}}},"extra/gate_02":{"opens":null,"barrier":{"map":"M2_Child"}},"Real/x":{"barrier":{"map":"M1_Child"}},"Real/y":{"opens":null}}"#,
+            r#"{"extra/gate_01":{"opens":{"exits":["a"]},"watches":[{"placement":"p1","reads":["Dead"],"counted":true}],"barrier":{"name":"N","map":"M1_Child","walls":[[[0,0,0],[1,0,0]]],"held":true,"spot":[2,3,4],"zone":{"center":[0,0,0],"half":[1,1],"height":8,"yaw":0}}},"extra/gate_02":{"opens":null,"barrier":{"map":"M2_Child"}},"Real/x":{"barrier":{"map":"M1_Child"}},"Real/y":{"opens":null}}"#,
         )
         .unwrap();
         let j: Json = gates(Some(&d), "M1_Child").unwrap();
@@ -138,6 +154,8 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].get("id").and_then(Json::as_str), Some("extra/gate_01"));
         assert_eq!(rows[0].get("held").and_then(Json::as_bool), Some(true));
+        assert_eq!(rows[0].get("watches"), Some(&Json::strs(["p1"])));
+        assert_eq!(rows[0].get("spot"), Some(&Json::Arr(vec![Json::Int(2), Json::Int(3), Json::Int(4)])));
         assert!(rows[0].get("zone").is_some_and(|z| *z != Json::Null));
         assert!(gates(None, "M1_Child").is_err());
         fs::remove_dir_all(&d).unwrap();
@@ -149,7 +167,7 @@ mod tests {
         fs::create_dir_all(d.join("data")).unwrap();
         fs::write(
             d.join("data").join("enemy_kinds.json"),
-            r#"{"Enemy_Keese":{"name":"Keese","type":"ordinary","rank":2,"can_be_placed":true,"body":{"radius":0.5,"height":0.4},"notes":{"local":{"hp":1}}},"Enemy_X":{"can_be_placed":false},"Enemy_Y":{"name":"Y","type":"mimic","can_be_placed":true,"notes":{"old_table_3dec":{"hp":{"value":3}}}}}"#,
+            r#"{"Enemy_Keese":{"name":"Keese","type":"ordinary","rank":2,"can_be_randomly_placed":true,"can_be_hand_placed":true,"body":{"radius":0.5,"height":0.4},"notes":{"local":{"hp":1}}},"Enemy_X":{"can_be_randomly_placed":false,"can_be_hand_placed":false},"Enemy_Y":{"name":"Y","type":"mimic","can_be_randomly_placed":false,"can_be_hand_placed":true,"notes":{"old_table_3dec":{"hp":{"value":3}}}}}"#,
         )
         .unwrap();
         let j: Json = kinds(Some(&d)).unwrap();

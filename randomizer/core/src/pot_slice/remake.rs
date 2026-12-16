@@ -17,8 +17,16 @@ pub const KEY: &str = "remake_pot_spots";
 pub const ON: &str = "on";
 pub const MARK: &str = "remake";
 
+/// Rows kept as identifiers but never shuffled: refill pots the game respawns before a boss
+/// and the child copies of underwater crates (a child cannot break a crate under water).
+pub fn retired() -> Res<Vec<String>> {
+    crate::pot_slice::rocks::retired_of(CATALOG_JSON)
+}
+
 pub fn locs() -> Res<Vec<Loc>> {
-    let c: Catalog = Catalog::parse(CATALOG_JSON)?;
+    let mut c: Catalog = Catalog::parse(CATALOG_JSON)?;
+    let gone: Vec<String> = retired()?;
+    c.locs.retain(|l| !gone.contains(&l.name));
     for l in &c.locs {
         if !matches!(Kind::of(&l.kind), Some(Kind::Pot | Kind::Crate | Kind::Flying)) {
             return Err(E::Msg(format!("remake pot catalog: {} has the kind {}, which is not pot, crate or flying pot", l.name, l.kind)));
@@ -44,9 +52,13 @@ fn text<'a>(j: &'a Json, k: &str, at: &str) -> Res<&'a str> {
 pub fn spots_of(t: &str) -> Res<Vec<Spot>> {
     let j: Json = json::parse(t)?;
     let rows: &[Json] = j.get("locations").and_then(|v| v.as_arr()).ok_or(E::Format("remake pot catalog: no locations"))?;
+    let gone: Vec<String> = crate::pot_slice::rocks::retired_of(t)?;
     let mut out: Vec<Spot> = Vec::with_capacity(rows.len());
     for r in rows {
         let name: &str = text(r, "name", "a row")?;
+        if gone.iter().any(|g| g == name) {
+            continue;
+        }
         out.push(Spot { name: name.to_string(), region: text(r, "region", name)?.to_string(), rule: text(r, "rule", name)?.to_string() });
     }
     Ok(out)
@@ -103,7 +115,7 @@ mod tests {
     fn the_catalog_counts_are_pinned_and_no_hash_is_held_twice() {
         let d: Data = Data::load().unwrap();
         let ls: Vec<Loc> = locs().unwrap();
-        assert_eq!(ls.len(), 178);
+        assert_eq!(ls.len(), 193);
         assert!(ls.iter().all(|l| l.conf == crate::catalog::Conf::Forced));
         let mut by: BM<&str, usize> = BM::new();
         let mut kinds: BM<&str, usize> = BM::new();
@@ -111,10 +123,10 @@ mod tests {
             *by.entry(l.area.as_str()).or_insert(0) += 1;
             *kinds.entry(l.kind.as_str()).or_insert(0) += 1;
         }
-        assert_eq!((kinds["pot"], kinds["crate"], kinds["flying_pot"]), (143, 25, 10));
+        assert_eq!((kinds["pot"], kinds["crate"], kinds["flying_pot"]), (160, 23, 10));
         assert_eq!(by.get("Gerudo Valley"), Some(&4));
-        assert_eq!(by.get("Fire Temple"), Some(&10));
-        assert_eq!(by.get("Shadow Temple"), Some(&18));
+        assert_eq!(by.get("Fire Temple"), Some(&13));
+        assert_eq!(by.get("Shadow Temple"), Some(&25));
         assert_eq!(by.get("Kakariko Village"), None);
         assert_eq!(ls[..19].iter().filter(|l| l.kind == "pot").count(), 19);
         let mine: HS<u64> = ls.iter().map(|l| l.refs[0].hash).collect();
@@ -171,8 +183,11 @@ mod tests {
             assert!(s.loc_access(w.loc(&sp.name).unwrap()), "{}", sp.name);
         }
         let sp: Vec<Spot> = spots().unwrap();
-        assert!(sp.iter().filter(|s| s.name.contains(" Child ")).all(|s| s.rule.starts_with("is_child")));
-        assert!(sp.iter().filter(|s| s.name.contains(" Adult ")).all(|s| s.rule.starts_with("is_adult")));
+        // The age is the row's own: "Child Side" in a Spirit Temple name is the side of the temple.
+        let ages: BM<String, String> = locs().unwrap().into_iter().map(|l| (l.name, l.age)).collect();
+        let aged = |a: &str| sp.iter().filter(|s| ages.get(&s.name).map(|x| x.as_str()) == Some(a)).collect::<Vec<&Spot>>();
+        assert!(!aged("child").is_empty() && aged("child").iter().all(|s| s.rule.starts_with("is_child")));
+        assert!(!aged("adult").is_empty() && aged("adult").iter().all(|s| s.rule.starts_with("is_adult")));
         // Crates on a pool floor break only to the Hookshot under the Iron Boots, like LH GS Lab Crate.
         assert!(sp.iter().filter(|s| s.name.contains(" Remake Crate ")).all(|s| s.rule.contains("can_break_crate") || s.rule.contains("can_use(Hookshot)")));
     }
@@ -181,12 +196,13 @@ mod tests {
     fn the_pool_floor_crates_sit_in_their_grotto_and_lab_and_the_child_copies_are_gone() {
         let d: Data = Data::load().unwrap();
         let w: World = on_world(&d);
-        let deep: &str = "is_adult and can_use(Iron_Boots) and can_use(Zora_Tunic) and can_use(Hookshot)";
+        let deep: &str = "is_adult and can_use(Iron_Boots)";
         let sp: Vec<Spot> = spots().unwrap();
         for (name, region) in [
-            ("HF Storms Grotto Near Moat Adult Remake Crate 1", "HF Storms Grotto Near Moat"),
-            ("HF Storms Grotto Near Moat Adult Remake Crate 2", "HF Storms Grotto Near Moat"),
-            ("LH Lab Adult Remake Crate 1", "LH Lab"),
+            ("HF Tektike Grotto Underwater Crate 1", "HF Tektike Grotto"),
+            ("HF Tektike Grotto Underwater Crate 2", "HF Tektike Grotto"),
+            ("HF Tektike Grotto Underwater Crate 3", "HF Tektike Grotto"),
+            ("LH Lab Adult Underwater Crate", "LH Lab"),
         ] {
             let s: &Spot = sp.iter().find(|s| s.name == name).unwrap_or_else(|| panic!("{name}"));
             assert_eq!((s.region.as_str(), s.rule.as_str()), (region, deep), "{name}");
@@ -194,16 +210,13 @@ mod tests {
         }
         // A child cannot break a crate under water, so these copies keep their vanilla rupees.
         for gone in [
-            "Lon Lon Ranch Child Remake Crate 1",
-            "Lon Lon Ranch Child Remake Crate 2",
-            "Lon Lon Ranch Child Remake Crate 3",
-            "Lake Hylia Child Remake Crate 1",
-            "Lon Lon Ranch Adult Remake Crate 1",
-            "Lon Lon Ranch Adult Remake Crate 2",
+            "HF Tektike Grotto Underwater Crate (Child, Unobtainable) 3",
+            "HF Tektike Grotto Underwater Crate (Child, Unobtainable) 4",
+            "HF Tektike Grotto Underwater Crate (Child, Unobtainable) 5",
         ] {
             assert!(w.loc(gone).is_none() && !d.pots.is_remake(gone), "{gone}");
         }
-        let g: usize = w.region("HF Storms Grotto Near Moat").unwrap();
+        let g: usize = w.region("HF Tektike Grotto").unwrap();
         let f: usize = w.region("Hyrule Field").unwrap();
         assert!(w.exits.iter().any(|x| x.from == g && x.to == f && x.rule.always));
         assert!(w.exits.iter().any(|x| x.from == f && x.to == g && !x.rule.always));
@@ -219,19 +232,19 @@ mod tests {
         // Dungeon items can stand in any pot of their own dungeon now, so the Fire Temple remake pot
         // is matched with a Fire Temple pot.
         for (mine, theirs) in [
-            ("Fire Temple Near Boss Remake Pot 1", "Fire Temple Near Boss Pot 1"),
-            ("GV Storms Grotto Adult Remake Pot 1", "Dodongos Cavern Right Side Pot 1"),
-            ("Zora River Child Remake Pot 1", "Dodongos Cavern Right Side Pot 1"),
-            ("Gerudo Fortress Adult Remake Crate 1", "GC Boulder Maze Crate"),
+            ("Fire Temple Big Lava Room Upper Alcove Pot 1", "Fire Temple Near Boss Pot 1"),
+            ("GV Storms Grotto Pot 1", "Dodongos Cavern Blade Room Pot 3"),
+            ("ZR Storms Grotto Pot 1", "Dodongos Cavern Blade Room Pot 3"),
+            ("GF Hideout Near Ganondorfs Chair Crate 1", "GC Boulder Maze Crate"),
         ] {
             for i in items {
                 assert_eq!(ok(i, mine), ok(i, theirs), "{i} at {mine}");
             }
         }
-        assert!(ok("Megaton Hammer", "Fire Temple Near Boss Remake Pot 1"));
-        assert!(ok("Small Key (Fire Temple)", "Fire Temple Near Boss Remake Pot 1"));
-        assert!(!ok("Small Key (Fire Temple)", "Dodongos Cavern Right Side Pot 1"));
-        assert!(ok("Rupees (20)", "GF Hideout Hole Adult Remake Flying Pot 1"));
+        assert!(ok("Megaton Hammer", "Fire Temple Big Lava Room Upper Alcove Pot 1"));
+        assert!(ok("Small Key (Fire Temple)", "Fire Temple Big Lava Room Upper Alcove Pot 1"));
+        assert!(!ok("Small Key (Fire Temple)", "Dodongos Cavern Blade Room Pot 3"));
+        assert!(ok("Rupees (20)", "GF Hideout Hole Flying Pot 1"));
     }
 
     #[test]
@@ -285,9 +298,9 @@ mod tests {
                     }
                 }
                 let want: usize = match remake {
-                    "all" => 178,
-                    "dungeons" => 114,
-                    _ => 64,
+                    "all" => 193,
+                    "dungeons" => 136,
+                    _ => 57,
                 };
                 assert_eq!(here, want, "{remake} {pots} {n}");
             }
@@ -312,7 +325,7 @@ mod tests {
         use crate::settings::seed::SeedFile;
         let d: Data = Data::load().unwrap();
         let one = |item: &str| {
-            let m: BM<String, String> = [("Fire Temple Near Boss Remake Pot 1".to_string(), item.to_string())].into_iter().collect();
+            let m: BM<String, String> = [("Fire Temple Big Lava Room Upper Alcove Pot 1".to_string(), item.to_string())].into_iter().collect();
             crate::pot_slice::targets::targets(&d, &SeedFile::new("s", &Settings::default(), "g", m).unwrap())
         };
         let t = one("Rupees (50)").unwrap();

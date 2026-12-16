@@ -1,20 +1,24 @@
-use std::fs;
-use std::path::PathBuf as PB;
-
-use crate::ainb::{audit, Ainb};
+use super::floormaster_mini::stem;
+use crate::custom_enemies::readback as rb;
+use crate::ainb::{retitle, Ainb};
 use crate::byml::{Byml, Node};
-use crate::custom_enemies::leevers::{sized, Made};
-use crate::custom_enemies::tektites;
+pub use crate::custom_enemies::pack::perception_file;
+use crate::custom_enemies::pack::Made;
+use crate::custom_enemies::{pack as pk, tektites};
 use crate::error::{Error as E, Res};
 use crate::modpack::Pack;
 use crate::romfs::Romfs;
-use crate::rsizetable::{self, Rst};
+use crate::rsizetable::Rst;
 use crate::sarc::Entry;
 use crate::staging::Out;
 
 pub const BASE: &str = "Enemy_MiddleBoss_DarkLink";
 pub const CLASS: &str = "Enemy_C_DarkLink";
 pub const BRAIN: &str = "AI/Enemy_MiddleBoss_DarkLink.brain.root.ainb";
+pub const BRAIN_NEW: &str = "AI/Enemy_C_DarkLink.brain.root.ainb";
+pub const BSA: &str = "Component/BSAParam/Enemy_MiddleBoss_DarkLink.game__component__BSAParam.bgyml";
+pub const BSA_NEW: &str = "Component/BSAParam/Enemy_C_DarkLink.game__component__BSAParam.bgyml";
+pub const BSA_REF: &str = "BSARef";
 pub const MODULE: &str = "Common.MinimumPerceptionSetTarget.module";
 pub const SYSTEM: &str = "IsCheckTargetBySystem";
 pub const REF: &str = "PerceptionReceiverRef";
@@ -37,10 +41,6 @@ pub fn base_of(g: &str) -> Option<&'static str> {
 
 pub fn beside_original(map: &str) -> Res<bool> {
     Ok(crate::enemy_rando::data::data()?.placements.iter().any(|p| p.kind == BASE && map.starts_with(p.map.as_str())))
-}
-
-pub fn perception_file(name: &str) -> String {
-    format!("Component/PerceptionReceiverParam/{name}.game__component__PerceptionReceiverParam.bgyml")
 }
 
 pub fn sources() -> Vec<String> {
@@ -67,11 +67,7 @@ pub fn perception(raw: &[u8]) -> Res<Vec<u8>> {
     let s: &mut Node = y.root.get_mut(SIGHT).ok_or(E::Format("dark link copy: the perception file has no sight parameters, the game files differ"))?;
     change(s, SIGHT_RANGE, Node::F32(WAS_SIGHT_RANGE), Node::F32(RANGE))?;
     change(s, SIGHT_ANGLE, Node::F32(WAS_SIGHT_ANGLE), Node::F32(ANGLE))?;
-    let out: Vec<u8> = y.write()?;
-    if Byml::parse(&out)?.root != y.root {
-        return Err(E::Format("dark link copy: the perception file does not read back"));
-    }
-    Ok(out)
+    rb::byml(&y, E::Format("dark link copy: the perception file does not read back"))
 }
 
 pub fn brain(raw: &[u8]) -> Res<Vec<u8>> {
@@ -91,22 +87,26 @@ pub fn brain(raw: &[u8]) -> Res<Vec<u8>> {
         return Err(E::Format("dark link copy: the brain already checks for Link by the system, the game files differ"));
     }
     v.copy_from_slice(&1u32.to_le_bytes());
-    let bad: Vec<String> = audit(&a);
-    if !bad.is_empty() {
-        return Err(E::Msg(format!("dark link copy: the brain: {}", bad.join("; "))));
+    retitle(&mut a, stem(BRAIN_NEW));
+    rb::sound(&a, format_args!("dark link copy: the brain: "), "; ")?;
+    rb::graph(&a, rb::Keep::Props, E::Format("dark link copy: the written brain does not read back"))
+}
+
+pub fn bsa(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    let want: String = format!("Work/AI/Root/Enemy/{}.ain", stem(BRAIN));
+    if y.root.get("BrainAinPath").and_then(Node::as_str) != Some(want.as_str()) {
+        return Err(E::Msg(format!("dark link copy: BSAParam BrainAinPath does not match {want}")));
     }
-    let out: Vec<u8> = a.write()?;
-    let back: Ainb = Ainb::parse(&out)?;
-    if back.write()? != out || back.params != a.params || back.props != a.props {
-        return Err(E::Format("dark link copy: the written brain does not read back"));
-    }
-    Ok(out)
+    y.root.set("BrainAinPath", Node::Str(format!("Work/AI/Root/Enemy/{}.ain", stem(BRAIN_NEW))));
+    y.write()
 }
 
 pub fn actor_param(from: &str, class: &str) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(&tektites::actor_param(from)?)?;
     let c: &mut Node = y.root.get_mut("Components").ok_or(E::Format("dark link copy: the actor file has no Components"))?;
     c.set(REF, Node::Str(format!("?{}", perception_file(class))));
+    c.set(BSA_REF, Node::Str(format!("?{BSA_NEW}")));
     y.write()
 }
 
@@ -115,8 +115,8 @@ pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
         return Err(E::Msg(format!("dark link copy: the {from} pack already holds files named {class}")));
     }
     let mut out: Vec<Entry> = base.to_vec();
-    let e: &mut Entry = out.iter_mut().find(|e| e.name == BRAIN).ok_or_else(|| E::Msg(format!("dark link copy: the {from} pack has no {BRAIN}, the game files differ")))?;
-    e.data = brain(&e.data)?;
+    out.push(Entry { name: BRAIN_NEW.to_string(), data: brain(&get(base, BRAIN)?.data)? });
+    out.push(Entry { name: BSA_NEW.to_string(), data: bsa(&get(base, BSA)?.data)? });
     out.push(Entry { name: perception_file(class), data: perception(&get(base, &perception_file(from))?.data)? });
     out.push(Entry { name: tektites::actor_file(class), data: actor_param(from, class)? });
     Ok(out)
@@ -124,8 +124,8 @@ pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
 
 pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
     let mut m: Made = tektites::stage_with(rf, have, rst, &[CLASS], base_of, build)?;
-    let parent: u32 = rst.get(&perception_file(BASE)).ok_or(E::Format("dark link copy: the perception file has no size table entry"))?;
-    m.sizes.push((perception_file(CLASS), parent));
+    let perc: String = perception_file(CLASS);
+    pk::size_new(rf, have, rst, &mut m, BASE, CLASS, &[&perc, BRAIN_NEW, BSA_NEW])?;
     Ok(m)
 }
 
@@ -133,27 +133,19 @@ pub fn placed(rf: &mut Romfs, outs: &[Out]) -> Res<Vec<&'static str>> {
     tektites::placed_of(rf, outs, &[CLASS])
 }
 
-pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, classes: &[&str]) -> Res<usize> {
+pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str]) -> Res<usize> {
     if !classes.contains(&CLASS) {
         return Ok(0);
     }
-    let root: PB = pk.work.join("romfs");
-    if rst.is_none() {
-        *rst = Some(rsizetable::load(rf)?);
-    }
-    let t: &mut Rst = rst.as_mut().ok_or(E::Format("dark link copy: no size table"))?;
-    let have = |p: &str| -> Option<Vec<u8>> { fs::read(p.split('/').fold(root.clone(), |a, s| a.join(s))).ok() };
-    let m: Made = stage(rf, &have, t)?;
-    for o in &m.outs {
-        pk.write_romfs(&o.path, &o.z)?;
-    }
-    sized(rf, t, &m)?;
-    Ok(m.outs.len())
+    pk::write_staged(rf, pack, rst, "dark link copy: no size table", stage)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf as PB;
+    use crate::ainb::audit;
+    use crate::rsizetable;
     use crate::enemy_rando::data::{data, Data, Kind};
     use crate::sarc;
 
@@ -174,15 +166,11 @@ mod tests {
         }
     }
 
-    fn differing(a: &[u8], b: &[u8]) -> Vec<(usize, u8, u8)> {
-        a.iter().zip(b).enumerate().filter(|(_, (x, y))| x != y).map(|(i, (x, y))| (i, *x, *y)).collect()
-    }
-
     #[test]
     fn the_copy_takes_every_data_fact_of_the_original_and_replaces_it_in_the_draw_and_the_caps() {
         let d: &Data = data().unwrap();
         let (k, v): (&Kind, &Kind) = (d.kind(CLASS).unwrap(), d.kind(BASE).unwrap());
-        assert!(k.can_be_placed && !v.can_be_placed && !CLASS.contains("MiddleBoss"));
+        assert!(k.can_be_randomly_placed && !v.can_be_randomly_placed && !CLASS.contains("MiddleBoss"));
         assert_eq!(k.base.as_deref(), Some(BASE));
         assert_eq!((k.dies_by.clone(), k.rank, k.can_kill.clone(), k.soul.clone(), k.body.clone(), k.needs.clone()), (v.dies_by.clone(), v.rank, v.can_kill.clone(), v.soul.clone(), v.body.clone(), v.needs.clone()));
         assert_eq!((k.enters_voids, k.outputs.clone(), k.family.clone(), k.anchors.clone()), (v.enters_voids, v.outputs.clone(), v.family.clone(), v.anchors.clone()));
@@ -204,32 +192,32 @@ mod tests {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let t: Rst = rsizetable::load(&mut rf).unwrap();
+        let mut t: Rst = rsizetable::load(&mut rf).unwrap();
         let m: Made = stage(&mut rf, &none, &t).unwrap();
         assert!(!m.outs.iter().any(|o| o.path == tektites::pack_of(BASE)) && m.grown.is_empty());
         let was: Vec<Entry> = sarc::parse(&rf.read_zs(&tektites::pack_of(BASE)).unwrap()).unwrap();
         let o: &Out = m.outs.iter().find(|o| o.path == tektites::pack_of(CLASS)).unwrap();
         let now: Vec<Entry> = sarc::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
-        let mut changed: Vec<&str> = now.iter().filter(|e| sarc::get(&was, &e.name).is_some_and(|w| w.data != e.data)).map(|e| e.name.as_str()).collect();
+        for b in &was {
+            let got: &Entry = sarc::get(&now, &b.name).unwrap();
+            assert_eq!(got.data, b.data, "{CLASS} mutated vanilla path {}", b.name);
+        }
         let mut added: Vec<&str> = now.iter().filter(|e| sarc::get(&was, &e.name).is_none()).map(|e| e.name.as_str()).collect();
-        changed.sort();
         added.sort();
         let (own, seen): (String, String) = (tektites::actor_file(CLASS), perception_file(CLASS));
-        assert_eq!((changed, added), (vec![BRAIN], vec![own.as_str(), seen.as_str()]));
-        assert_eq!(now.len(), was.len() + 2);
+        let mut want_added: Vec<&str> = vec![own.as_str(), seen.as_str(), BRAIN_NEW, BSA_NEW];
+        want_added.sort();
+        assert_eq!(added, want_added);
+        assert_eq!(now.len(), was.len() + 4);
 
-        let (b0, b1): (&[u8], &[u8]) = (&sarc::get(&was, BRAIN).unwrap().data, &sarc::get(&now, BRAIN).unwrap().data);
-        assert_eq!(differing(b0, b1).len(), 1, "{:?}", differing(b0, b1));
-        assert_eq!(b0.len(), b1.len());
-        let at: usize = differing(b0, b1)[0].0;
-        assert_eq!((differing(b0, b1)[0].1, differing(b0, b1)[0].2), (0, 1));
+        let (b0, b1): (&[u8], &[u8]) = (&sarc::get(&was, BRAIN).unwrap().data, &sarc::get(&now, BRAIN_NEW).unwrap().data);
         let (a0, a1): (Ainb, Ainb) = (Ainb::parse(b0).unwrap(), Ainb::parse(b1).unwrap());
         let i: usize = a0.find_els(MODULE)[0];
         let g: usize = (a0.params[i].pe[BOOL][0] as usize..(a0.params[i].pe[BOOL][0] + a0.params[i].pe[BOOL][1]) as usize).find(|g| a0.prop_name(BOOL, *g) == Some(SYSTEM)).unwrap();
         assert_eq!(a0.props[BOOL][g * BOOL_PROP + 8..g * BOOL_PROP + 12], 0u32.to_le_bytes());
         assert_eq!(a1.props[BOOL][g * BOOL_PROP + 8..g * BOOL_PROP + 12], 1u32.to_le_bytes());
         assert_eq!(a1.params, a0.params);
-        println!("brain: byte {at} of {} goes from 0 to 1, element {i} {MODULE} {SYSTEM}", b0.len());
+        assert!(audit(&a1).is_empty());
 
         let (p0, p1): (Byml, Byml) = (Byml::parse(&sarc::get(&was, &perception_file(BASE)).unwrap().data).unwrap(), Byml::parse(&sarc::get(&now, &seen).unwrap().data).unwrap());
         let (mut l0, mut l1): (Vec<(String, String)>, Vec<(String, String)>) = (Vec::new(), Vec::new());
@@ -242,11 +230,18 @@ mod tests {
         assert_eq!(diff.iter().map(|d| (d.0.as_str(), d.1.as_str(), d.2.as_str())).collect::<Vec<_>>(), want);
         println!("perception: {diff:?}");
         assert_eq!(sarc::get(&was, &perception_file(BASE)).unwrap().data.len(), sarc::get(&now, &seen).unwrap().data.len());
-        assert!(m.sizes.iter().any(|s| s.0 == seen && Some(s.1) == t.get(&perception_file(BASE))));
+        for p in [seen.as_str(), BRAIN_NEW, BSA_NEW] {
+            assert!(m.sizes.iter().any(|s| s.0 == p), "missing size for {p}");
+        }
+        assert!(pk::sized(&mut rf, &mut t, &m).unwrap() >= m.sizes.len());
+        for (p, sz) in &m.sizes {
+            assert_eq!(t.get(p), Some(*sz), "missing rsize for {p}");
+        }
 
         let a: Byml = Byml::parse(&sarc::get(&now, &own).unwrap().data).unwrap();
         assert_eq!(a.root.get("$parent").and_then(Node::as_str), Some(format!("Work/Actor/{BASE}.engine__actor__ActorParam.gyml").as_str()));
         assert_eq!(a.root.get("Components").and_then(|c| c.get(REF)).and_then(Node::as_str), Some(format!("?{seen}").as_str()));
+        assert_eq!(a.root.get("Components").and_then(|c| c.get(BSA_REF)).and_then(Node::as_str), Some(format!("?{BSA_NEW}").as_str()));
     }
 
     #[test]
@@ -259,7 +254,7 @@ mod tests {
         let was: Vec<Entry> = sarc::parse(&rf.read_zs(&tektites::pack_of(BASE)).unwrap()).unwrap();
         let made: Vec<Entry> = build(&was, BASE, CLASS).unwrap();
         assert!(perception(&sarc::get(&made, &perception_file(CLASS)).unwrap().data).is_err());
-        assert!(brain(&sarc::get(&made, BRAIN).unwrap().data).is_err());
+        assert!(brain(&sarc::get(&made, BRAIN_NEW).unwrap().data).is_err());
         assert!(build(&made, BASE, CLASS).is_err());
     }
 }

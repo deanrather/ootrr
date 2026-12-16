@@ -83,7 +83,11 @@ pub const ARENAS: [Arena; 8] = [
         steps: ["DungeonStart", "BossBattle", "EscapeDungeon"],
         flow: "Get_StoneOfFire",
         entries: &["Get_StoneOfFire_AppearBoss", "Get_StoneOfFire_DefeatBoss"],
-        modules: &["Logic/DodongoCavern_Level_Room_22_Prefab_22c0.logic.module.ainb", "Logic/Gimmick_DodongoCavern_CrackFloor_64ab.logic.module.ainb"],
+        modules: &[
+            "Logic/DodongoCavern_Level_Room_22_Prefab_22c0.logic.module.ainb",
+            "Logic/Gimmick_DodongoCavern_CrackFloor_64ab.logic.module.ainb",
+            "Logic/Gimmick_DodongoCavern_BossBattle_75a7.logic.module.ainb",
+        ],
         maps: &[],
         fight: &["Enemy_DungeonBoss_Dodongo_BossAppear"],
     },
@@ -367,25 +371,7 @@ fn who(f: &Flow, i: usize) -> Option<(&str, &str)> {
 }
 
 fn reach(f: &Flow, from: u16) -> Vec<usize> {
-    let mut seen: Vec<bool> = vec![false; f.events.len()];
-    let mut todo: Vec<u16> = vec![from];
-    while let Some(i) = todo.pop() {
-        let i: usize = i as usize;
-        if i >= seen.len() || seen[i] {
-            continue;
-        }
-        seen[i] = true;
-        match &f.events[i].kind {
-            Kind::Action { next, .. } | Kind::Join { next } | Kind::Sub { next, .. } => todo.push(*next),
-            Kind::Switch { cases, .. } | Kind::SubSwitch { cases, .. } => todo.extend(cases.iter().map(|c| c.ev)),
-            Kind::Fork { join, forks } => {
-                todo.extend(forks.iter().copied());
-                todo.push(*join);
-            }
-            Kind::Label { .. } => {}
-        }
-    }
-    (0..seen.len()).filter(|&i| seen[i]).collect()
+    f.reach([from]).into_iter().map(usize::from).collect()
 }
 
 fn text(f: &Flow, i: usize, k: &str) -> Option<String> {
@@ -836,6 +822,27 @@ mod tests {
     }
 
     #[test]
+    fn the_module_that_holds_a_boss_lets_go_of_its_home_quest() {
+        let Some(mut rf) = real() else {
+            return;
+        };
+        let order: BM<String, Vec<String>> = orders(&mut rf).unwrap();
+        let mut read: usize = 0;
+        for (i, a) in ARENAS.iter().enumerate() {
+            let b: &crate::boss_souls::Boss = &crate::boss_souls::BOSSES[i];
+            assert_eq!(b.name, crate::boss_shuffle::BOSSES[i].name);
+            let m: Ainb = Ainb::parse(&rf.read(b.module).unwrap()).unwrap();
+            let refs: Vec<String> = quest_refs(&m, a, &order[a.quest]);
+            if refs.is_empty() {
+                continue;
+            }
+            read += 1;
+            assert!(a.modules.contains(&b.module), "{} is not a room module of {} but {refs:?}", b.module, a.tag);
+        }
+        assert!(read >= 7, "{read}");
+    }
+
+    #[test]
     fn the_rows_go_into_the_real_flag_list_once() {
         let Some(mut rf) = real() else {
             return;
@@ -846,5 +853,53 @@ mod tests {
         assert!(add_rows(&mut y, &[0]).is_err());
         let back: Byml = Byml::parse(&y.write().unwrap()).unwrap();
         assert_eq!(back.root, y.root);
+    }
+
+    #[test]
+    fn every_moved_boss_is_met_and_beaten_on_its_own_flags_whatever_else_the_scene_asks() {
+        use crate::boss_shuffle::Pairing;
+        use crate::staging::Out;
+        let Some(mut rf) = real() else {
+            return;
+        };
+        let work: PB = std::env::temp_dir().join(format!("ootrr-arena-stage-{}", std::process::id()));
+        std::fs::create_dir_all(&work).unwrap();
+        let mut late: Vec<Out> = Vec::new();
+        crate::boss_souls::door::stage(&mut rf, &mut late, &work).unwrap();
+        crate::story_skip::stage_late_file(&mut rf, &mut late, &work, crate::chest_slot::LIST, |raw| {
+            let mut y: Byml = Byml::parse(raw)?;
+            crate::start_defaults::apply(&mut y, &crate::boss_kills::edits())?;
+            y.write()
+        })
+        .unwrap();
+        let p: Pairing = Pairing { to: [1, 2, 0, 4, 5, 6, 7, 3] };
+        assert_eq!(moved(&p).len(), ARENAS.len());
+        crate::boss_shuffle::stage(&mut rf, &mut late, &work, &p, false).unwrap();
+        std::fs::remove_dir_all(&work).unwrap();
+        let mut bad: Vec<String> = Vec::new();
+        for a in &ARENAS {
+            let path: String = format!("Event/EventFlow/{}.bfevfl.zs", a.flow);
+            let old: Bf = Bf::parse(&rf.read_zs(&path).unwrap()).unwrap();
+            let z: Vec<u8> = late.iter().find(|o| o.path == path).unwrap().z.clone();
+            let new: Bf = Bf::parse(&rf.zs.decompress(&z).unwrap()).unwrap();
+            let f: &Flow = old.flows.iter().find(|f| f.name == a.flow).unwrap();
+            let g: &Flow = new.flows.iter().find(|f| f.name == a.flow).unwrap();
+            let mut seen: usize = 0;
+            for name in a.entries {
+                let main: u16 = f.entries.iter().find(|e| e.name == *name).unwrap().main;
+                for i in reach(f, main) {
+                    if who(f, i) != Some((STEPS, PROGRESS)) || text(f, i, "ChallengeName").as_deref() != Some(a.quest) {
+                        continue;
+                    }
+                    let want: String = flag(a.tag, state_of(a, &text(f, i, "StepName").unwrap()).unwrap());
+                    seen += 1;
+                    if who(g, i) != Some((DATA, SET_FLAG)) || text(g, i, "GameDataName").as_deref() != Some(want.as_str()) {
+                        bad.push(format!("{} {name} event {i} is {:?} {:?} and not a plain set of {want}", a.tag, who(g, i), text(g, i, "GameDataName")));
+                    }
+                }
+            }
+            assert!(seen >= 2, "{} {seen}", a.tag);
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
     }
 }

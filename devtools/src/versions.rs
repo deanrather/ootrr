@@ -476,11 +476,11 @@ mod tests {
         };
         let r: BM<String, (Vec<String>, Vec<String>, Vec<String>)> = rows(&j);
         let pots = |n: &str, k: usize| (1..=k).map(|i| format!("{n} {i}")).collect::<Vec<String>>();
-        for n in pots("Kak Adult Grass", 1) {
+        for n in ["Kak Outside Impa's House Adult Grass 1".to_string()] {
             let (has, not, other): &(Vec<String>, Vec<String>, Vec<String>) = r.get(&n).unwrap_or_else(|| panic!("{n}"));
             assert_eq!((has.len(), not.len(), other.len()), (1, 1, 0), "{n}");
         }
-        for n in pots("ZD Pot", 5) {
+        for n in ["ZD (Complete Water Temple) Near Diving Minigame Adult Pot 1", "ZD (Complete Water Temple) Near Diving Minigame Adult Pot 2", "ZD (Complete Water Temple) Near Diving Minigame Adult Pot 3", "ZD Near Diving Minigame Pot 1", "ZD Near Diving Minigame Pot 2"].map(String::from) {
             assert_eq!(r[&n], (strs(&["ZoraDomain_Adult_Alternative"]), strs(&["ZoraDomain_Adult"]), strs(&["ZoraDomain_Child"])), "{n}");
         }
         assert!(!r.contains_key("Kak Windmill Roof Chest"));
@@ -495,13 +495,14 @@ mod tests {
             let n: &str = r.get("n").and_then(Json::as_str).unwrap();
             assert_eq!(!list(r, "twin").is_empty(), people.contains(&n), "{n}");
         }
-        assert_eq!(same(&j, "Kak Adult Grass 1"), [("KakarikoVillage_Adult_Alternative".to_string(), String::new())]);
-        let top: BS<&str> = order.iter().take(6).copied().collect();
-        let mut want: BS<&str> = ["ZD Pot 1", "ZD Pot 2", "ZD Pot 3", "ZD Pot 4", "ZD Pot 5"].into_iter().collect();
-        want.insert("Kak Adult Grass 1");
-        assert_eq!(top, want);
-        let last: usize = (1..=5).map(|i| at(&format!("ZD Pot {i}"))).max().unwrap();
-        assert!(last == 5 && people.iter().all(|p| last < at(p)));
+        assert_eq!(same(&j, "Kak Outside Impa's House Adult Grass 1"), [("KakarikoVillage_Adult_Alternative".to_string(), String::new())]);
+        let zd: [&str; 5] = ["ZD (Complete Water Temple) Near Diving Minigame Adult Pot 1", "ZD (Complete Water Temple) Near Diving Minigame Adult Pot 2", "ZD (Complete Water Temple) Near Diving Minigame Adult Pot 3", "ZD Near Diving Minigame Pot 1", "ZD Near Diving Minigame Pot 2"];
+        for r in j.get("rows").and_then(Json::as_arr).unwrap() {
+            let n: &str = r.get("n").and_then(Json::as_str).unwrap();
+            if zd.contains(&n) {
+                assert!(!list(r, "told").is_empty(), "{n} names the Water Temple in its rule");
+            }
+        }
         assert_eq!((count(&j, "groups"), count(&j, "unread"), count(&j, "odd")), (2, 0, 0));
     }
 

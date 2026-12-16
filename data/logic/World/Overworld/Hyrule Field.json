@@ -11,6 +11,7 @@
         "locations": {
             "HF Storms Grotto Near Kakariko Redead Chest": "can_open_storm_grotto and can_kill_redead",
             "HF East Poe Chest": "is_adult",
+            "HF West of Castle Crate": "is_child and can_break_crate",
             # On a lone tree in the open field east of the ranch. Child bonk, like the ranch tree.
             "HF GS Lone Tree East of LLR": "is_child and can_bonk",
             "HF South Poe Chest": "is_adult",
@@ -43,7 +44,7 @@
             "HF South Gossip Stone Grotto": "can_open_bomb_grotto",
             "HF Grotto South of LLR Tower": "can_open_bomb_grotto",
             "HF Grotto Near Zora River": "can_open_bomb_grotto",
-            "HF Storms Grotto Near Moat": "can_open_storm_grotto"
+            "HF Tektike Grotto": "can_open_storm_grotto"
         }
     }
 ]

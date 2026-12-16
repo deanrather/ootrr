@@ -359,7 +359,7 @@ mod tests {
         let d: Data = data();
         // A scrub sale keeps the accept list. A reward scene such as Volvagia's hands out any
         // plausible pouch item through the generic pouch get (slice::flow_rules::any_item, #24).
-        let keep: &str = "HF Deku Scrub Grotto";
+        let keep: &str = "HF Paradox Deku Scrub Grotto";
         assert!(plan(&d, &[ch(keep, "Item_Hookshot")], &Opts::default()).is_err());
         let (c, _, u): (Vec<Change>, usize, Vec<String>) = plan(&d, &[ch(keep, "Item_Hookshot")], &Opts { untested: true, ..Opts::default() }).unwrap();
         assert!(!c.is_empty());

@@ -148,7 +148,7 @@ async function gsMapLoad() {
 
 function gsBadge() {
   const b = $("gs-badge"); if (!b) return;
-  b.textContent = GS.st ? `GS +${gsPool().length}${gsDirty() ? "*" : ""}` : "GS";
+  b.textContent = GS.st ? `+${gsPool().length}${gsDirty() ? "*" : ""}` : "";
 }
 
 function gsDisarm() { GS.armed = false; clearTimeout(GS.armTimer); GS.armTimer = 0; }
@@ -214,44 +214,47 @@ function gsReload() {
 function gsPill(text, cls, title) { return el("span", { className: "gs-pill " + (cls || ""), textContent: text, title: title || "" }); }
 
 function gsHelpBox() {
-  const box = el("div", { className: "gs-help", id: "gs-help" });
-  box.innerHTML = [
-    "<h4>How the pool works</h4>",
-    "<ul>",
-    "<li>Every area (KF, Lost Woods, Dodongos Cavern, ...) keeps its vanilla count: a seed picks that many Gold Skulltulas from the area's <b>pool</b>.</li>",
-    "<li>The pool holds every vanilla Skulltula (unless excluded) plus the <b>custom spots</b> you drop here. More spots in an area means more variety.</li>",
-    "<li>An area may never hold fewer spots than it picks, so a vanilla Skulltula can be excluded only once the area has a custom spot to spare.</li>",
-    "</ul>",
-    "<h4>This panel is the open map</h4>",
-    "<ul>",
-    "<li>It lists the custom spots and vanilla Skulltulas of the map you are looking at. Use the map's own <b>Map ▾</b> to go to another map, and its <b>Warp</b> / <b>Teleport</b> buttons to move Link.</li>",
-    "</ul>",
-    "<h4>Drop spots fast</h4>",
-    "<ol>",
-    "<li>Pick a mode at the top (<kbd>1</kbd> Wall, <kbd>2</kbd> Ground, <kbd>3</kbd> Crate, <kbd>4</kbd> Tree) and click the 3D map. Each click adds a new spot to the map's area at once.</li>",
-    "<li>Move it, turn it, add rocks on its card, then <b>Save</b> (<kbd>Ctrl+S</kbd>). This writes positions only, to <code>gs_positions.json</code>.</li>",
-    "</ol>",
-    "<h4>Logic lives in the Logic window</h4>",
-    "<ul>",
-    "<li>Click a spot's <b>rule badge</b> (or the <b>Logic</b> button in the ribbon) to open the floating <b>Logic</b> window. It follows whatever you select: a custom spot, a vanilla Skulltula, a pot, a chest...</li>",
-    "<li>There you pick the spot's OoTR region and build its rule from presets (Boomerang / Hookshot, Night, Explosives...) and <b>Save Rule</b> (<kbd>Ctrl+Enter</kbd>) straight into <code>data/logic/World</code>.</li>",
-    "</ul>",
-    "<h4>Remove and test</h4>",
-    "<ul>",
-    "<li>Click the red <b>×</b> on a card, or select a spot (click its marker) and press <kbd>Delete</kbd>. <kbd>Ctrl+Z</kbd> brings it back.</li>",
-    "<li><b>Spawn in game</b> puts a Gold Skulltula at the spot in a running Longshot 4 game (open in the same map).</li>",
-    "<li><b>Crate</b>/<b>Tree</b> modes attach to a free crate (<b style=\"color:#fb923c\">C</b>) or tree (<b style=\"color:#10b981\">T</b>) within 4 m, or add a new one in the open. Grey rings are already used.</li>",
-    "</ul>",
-    "<h4>Map markers</h4>",
-    "<ul>",
-    "<li><b style=\"color:#ffd23f\">Gold circle</b> = vanilla Skulltula (dimmed with × when excluded) · diamonds = custom spots (<span style=\"color:#22d3ee\">Wall</span>, <span style=\"color:#a3e635\">Ground</span>, <span style=\"color:#fb923c\">Crate</span>, <span style=\"color:#10b981\">Tree</span>) · <b style=\"color:#c2410c\">orange diamond</b> = obstacle · white halo = selected.</li>",
-    "</ul>",
-    "<h4>Shortcuts</h4>",
-    "<ul>",
-    "<li><kbd>1</kbd>–<kbd>4</kbd> modes · <kbd>0</kbd>/<kbd>Esc</kbd> off · <kbd>Delete</kbd> remove the selected spot · <kbd>[</kbd>/<kbd>]</kbd> previous/next spot on this map · <kbd>Ctrl+S</kbd> save · <kbd>Ctrl+Z</kbd>/<kbd>Ctrl+Y</kbd> undo/redo · <kbd>?</kbd> help.</li>",
-    "</ul>"
-  ].join("");
-  return box;
+  const sec = (title, listTag, ...items) => [
+    el("h4", { textContent: title }),
+    el(listTag, {}, ...items.map(parts => el("li", {}, ...parts)))
+  ];
+  const b = (text, style) => el("b", style ? { textContent: text, style } : { textContent: text });
+  const c = text => el("code", { textContent: text });
+  const k = text => el("kbd", { textContent: text });
+  const s = (text, color) => el("span", { textContent: text, style: `color:${color}` });
+  return el("div", { className: "gs-help", id: "gs-help" },
+    ...sec("Sources", "ul",
+      [b("Reads from: "), c("RomFS"), ", ", c("gs_classes.json"), ", ", c("gs_positions.json"), ", ", c("logic/World/*.json")],
+      [b("Writes to: "), c("gs_positions.json")]
+    ),
+    ...sec("How the pool works", "ul",
+      ["Every area (KF, Lost Woods, Dodongos Cavern, ...) keeps its vanilla count: a seed picks that many Gold Skulltulas from the area's ", b("pool"), "."],
+      ["The pool holds every vanilla Skulltula (unless excluded) plus the ", b("custom spots"), " you drop here. More spots in an area means more variety."],
+      ["An area may never hold fewer spots than it picks, so a vanilla Skulltula can be excluded only once the area has a custom spot to spare."]
+    ),
+    ...sec("This panel is the open map", "ul",
+      ["It lists the custom spots and vanilla Skulltulas of the map you are looking at. Use the map's own ", b("Map ▾"), " to go to another map, and its ", b("Warp"), " / ", b("Teleport"), " buttons to move Link."]
+    ),
+    ...sec("Drop spots fast", "ol",
+      ["Pick a mode at the top (", k("1"), " Wall, ", k("2"), " Ground, ", k("3"), " Crate, ", k("4"), " Tree) and click the 3D map. Each click adds a new spot to the map's area at once."],
+      ["Move it, turn it, add rocks on its card, then ", b("Save"), " (", k("Ctrl+S"), "). This writes positions only, to ", c("gs_positions.json"), "."]
+    ),
+    ...sec("Logic lives in the Rules window", "ul",
+      ["Click a spot's ", b("rule badge"), " (or the ", b("Rules"), " button in the ribbon) to open the floating ", b("Logic Rules"), " window. It follows whatever you select: a custom spot, a vanilla Skulltula, a pot, a chest..."],
+      ["There you pick the spot's OoTR region and build its rule from presets (Boomerang / Hookshot, Night, Explosives...) and ", b("Save Rule"), " (", k("Ctrl+Enter"), ") straight into ", c("data/logic/World"), "."]
+    ),
+    ...sec("Remove and test", "ul",
+      ["Click the red ", b("×"), " on a card, or select a spot (click its marker) and press ", k("Delete"), ". ", k("Ctrl+Z"), " brings it back."],
+      [b("Spawn in game"), " puts a Gold Skulltula at the spot in a running Longshot 4 game (open in the same map)."],
+      [b("Crate"), "/", b("Tree"), " modes attach to a free crate (", b("C", `color:${GS_COLOUR.crate}`), ") or tree (", b("T", `color:${GS_COLOUR.tree}`), ") within 4 m, or add a new one in the open. Grey rings are already used."]
+    ),
+    ...sec("Map markers", "ul",
+      [b("Gold circle", `color:${GS_GOLD}`), " = vanilla Skulltula (dimmed with × when excluded) · diamonds = custom spots (", s("Wall", GS_COLOUR.wall), ", ", s("Ground", GS_COLOUR.ground), ", ", s("Crate", GS_COLOUR.crate), ", ", s("Tree", GS_COLOUR.tree), ") · ", b("orange diamond", `color:${GS_ROCK}`), " = obstacle · white halo = selected."]
+    ),
+    ...sec("Shortcuts", "ul",
+      [k("1"), "–", k("4"), " modes · ", k("0"), "/", k("Esc"), " off · ", k("Delete"), " remove the selected spot · ", k("["), "/", k("]"), " previous/next spot on this map · ", k("Ctrl+S"), " save · ", k("Ctrl+Z"), "/", k("Ctrl+Y"), " undo/redo · ", k("?"), " help."]
+    )
+  );
 }
 
 function gsGlobalLine() {
@@ -317,7 +320,13 @@ function gsPlaceBar(box) {
 }
 
 function gsHeader(box) {
-  const hbtn = el("button", { id: "gs-help-btn", className: "gs-help-btn" + (GS.helpOpen ? " on" : ""), textContent: GS.helpOpen ? "? Hide Help" : "? Help", title: "How the Gold Skulltula pool editor works (?)" });
+  const hbtn = el("button", {
+    type: "button",
+    id: "gs-help-btn",
+    className: "gs-help-btn" + (GS.helpOpen ? " on" : ""),
+    textContent: GS.helpOpen ? "? Hide" : "?",
+    title: "Reads from: RomFS, gs_classes.json, gs_positions.json, logic/World/*.json; Writes to: gs_positions.json"
+  });
   hbtn.addEventListener("click", () => { GS.helpOpen = !GS.helpOpen; gsShow(); });
   box.append(el("div", { className: "gs-head" }, el("h3", { textContent: "Gold Skulltula Pool" }), hbtn));
   if (GS.helpOpen) box.append(gsHelpBox());

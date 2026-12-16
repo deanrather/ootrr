@@ -351,7 +351,7 @@ pub const ENTRIES: &[Entry] = &[
     },
     Entry {
         file: GATE_GUARD,
-        locs: &["Gerudo Training Ground Maze Path Final Chest"],
+        locs: &["Gerudo Training Ground Maze Ice Arrows Chest"],
         ammo: AmmoMode::Flow(&["Npc_Gerudo_004"]),
         lines: &[
             after("Talk_15", "By that look in your eyes, I take it you still have business here.|Since you have claimed %1, you're free to use the proving grounds as you please."),
@@ -361,7 +361,7 @@ pub const ENTRIES: &[Entry] = &[
     },
     Entry {
         file: TRAINING,
-        locs: &["Gerudo Training Ground Maze Path Final Chest"],
+        locs: &["Gerudo Training Ground Maze Ice Arrows Chest"],
         ammo: AmmoMode::Flow(&["Npc_Gerudo_009"]),
         lines: &[
             after("Talk_09", "What do you want now?{5.1} Come to flaunt %1 in my face?|N-nice try, but I already have my own ice arrows!|I'll have you know that I hold the second-best time in Gerudo history!{5.1} Ha...ha..."),
@@ -371,7 +371,7 @@ pub const ENTRIES: &[Entry] = &[
     },
     Entry {
         file: POT_GORON,
-        locs: &["GC Darunia Pot 3"],
+        locs: &["GC Near Bed Pot 2"],
         ammo: AmmoMode::Named,
         lines: &[
             before("Talk_04", "And I've got %1 hidden around here...{5.0} You never know when that'll come in handy."),
@@ -411,7 +411,7 @@ pub const ENTRIES: &[Entry] = &[
     },
     Entry {
         file: SCRUB,
-        locs: &["HF Deku Scrub Grotto"],
+        locs: &["HF Paradox Deku Scrub Grotto"],
         ammo: AmmoMode::Vague,
         lines: &[
             after("Enemy_Scrub_Business_Secret_07", "Or...{5.0}take a look at what I don't got.{5.1} I'm completely out of things to sell.|I had %1 that I just couldn't sell, but a little fairy bought me out recently.|That was the last of my stock. {5.0}Sorry to disappoint you."),

@@ -27,7 +27,7 @@ mod tests {
         Case { loc: "DMC Deku Scrub", entry: "Enemy_Scrub_Business_Heart_02", shown: "Obj_Heart_Piece", flag: "DeathMountain_Enemy_Scrub_Business_HeartPiece_01", old: &["Obj_Heart_Piece"], price: 100 },
         Case { loc: "LW Deku Scrub Near Bridge", entry: "Enemy_Scrub_Business_DekuStickPouch_01", shown: "Item_StickBag_Medium", flag: "LostWood_Enemy_Scrub_Business_DekuStickPouch_01", old: &["Item_StickBag_Medium", "Item_StickBag_Large"], price: 40 },
         Case { loc: "LW Deku Scrub Grotto Front", entry: "Enemy_Scrub_Business_DekuNutsPouch_01", shown: "Item_NutBag_Medium", flag: "Lostwood_Enemy_Scrub_Business_DekuNutsPouch_01", old: &["Item_NutBag_Medium", "Item_NutBag_Large"], price: 40 },
-        Case { loc: "HF Deku Scrub Grotto", entry: "Enemy_Scrub_Business_Heart", shown: "Obj_Heart_Piece", flag: "HyruleField_Enemy_Scrub_Business_HeartPiece_01", old: &["Obj_Heart_Piece"], price: 100 },
+        Case { loc: "HF Paradox Deku Scrub Grotto", entry: "Enemy_Scrub_Business_Heart", shown: "Obj_Heart_Piece", flag: "HyruleField_Enemy_Scrub_Business_HeartPiece_01", old: &["Obj_Heart_Piece"], price: 100 },
     ];
 
     fn root() -> Option<PB> {
@@ -78,7 +78,7 @@ mod tests {
         let Some(r) = root() else { return };
         let mut rf: Romfs = Romfs::open(&r).unwrap();
         assert!(beyond_always(&edited(&mut rf, "DMC Deku Scrub", "Obj_Heart_Piece").unwrap()).is_empty());
-        assert!(beyond_always(&edited(&mut rf, "HF Deku Scrub Grotto", "Obj_Heart_Piece").unwrap()).is_empty());
+        assert!(beyond_always(&edited(&mut rf, "HF Paradox Deku Scrub Grotto", "Obj_Heart_Piece").unwrap()).is_empty());
         let d: Data = Data::load().unwrap();
         for c in &CASES[1..3] {
             let l: &Loc = d.by_name(c.loc).unwrap();
@@ -171,7 +171,7 @@ mod tests {
     /// The scrub's flow with NEW for sale and a Forest Temple small key credit hooked the way a
     /// build hooks it: the HF grotto scrub through gift_keys (its grant is a gift spot; the window
     /// copy stands in as the routine itself, which reports a sale the same way), the others through
-    /// debug_names. `menu` adds a menu scrub's one time sale (crate::scrubs_b) first.
+    /// dungeon_credit::gets. `menu` adds a menu scrub's one time sale (crate::scrubs_b) first.
     fn with_key(r: &P, c: &Case, menu: Option<&crate::scrubs_b::Sale>) -> HM<String, Flow> {
         let mut rf: Romfs = Romfs::open(r).unwrap();
         let mut fl: HM<String, Flow> = edited(&mut rf, c.loc, NEW).unwrap();
@@ -185,10 +185,10 @@ mod tests {
             let e = l.edits.iter().find(|e| e.role == "grant").unwrap();
             crate::gift_keys::edit_flow(f, e.index, &e.event, crate::gift_keys::Item::Small, "ForestTemple", Some("SimpleShopSub_Scrub_Business_OneTime")).unwrap();
         } else {
-            let k: crate::debug_names::LocCredit = crate::debug_names::LocCredit { loc: c.loc.to_string(), item: crate::gift_keys::Item::Small, dungeon: "ForestTemple" };
-            for (stem, spot) in crate::debug_names::spots_of(&d, &k).unwrap() {
+            let k: crate::dungeon_credit::gets::LocCredit = crate::dungeon_credit::gets::LocCredit { loc: c.loc.to_string(), item: crate::gift_keys::Item::Small, dungeon: "ForestTemple" };
+            for (stem, spot) in crate::dungeon_credit::gets::spots_of(&d, &k).unwrap() {
                 assert_eq!(stem, FLOW, "{}", c.loc);
-                assert!(crate::debug_names::credit_flow(f, &spot, &k).unwrap(), "{} {spot:?}", c.loc);
+                assert!(crate::dungeon_credit::gets::credit_flow(f, &spot, &k).unwrap(), "{} {spot:?}", c.loc);
             }
         }
         fl

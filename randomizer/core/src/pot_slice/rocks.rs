@@ -15,6 +15,9 @@ pub const KEY: &str = "rock_spots";
 pub const ON: &str = "on";
 pub const ROCK: &str = "Obj_LiftRock_A_01";
 pub const GRASS: &str = "Obj_Plant_Grass_A_01";
+/// The grass that drops by the foliage table (beside the Lake Hylia tree). It saves a row as the
+/// plain grass does, but has no gold twin, so it holds its item itself.
+pub const TALL_GRASS: &str = "Obj_Plant_Grass_A_03";
 pub const TABLE: &str = "Drop__DropTable";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,7 +28,7 @@ pub struct Spot {
 }
 
 /// Rows kept as identifiers but never shuffled: spots the game never lets the player take
-/// (KF Child Rock 11 cannot be lifted, tester run 2026-11-21).
+/// (KF Outside Mido's House Ring Rock 5 cannot be lifted, tester run 2026-11-21).
 pub fn retired_of(t: &str) -> Res<Vec<String>> {
     let j: Json = json::parse(t)?;
     Ok(j.get("retire").and_then(|v| v.as_arr()).unwrap_or(&[]).iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
@@ -93,7 +96,7 @@ pub(crate) fn named(fields: &[(String, Lj)], region: &str) -> bool {
     fields.iter().any(|(k, v)| k == "region_name" && v.as_str() == Some(region))
 }
 
-fn put(files: &mut [Lj], s: &Spot) -> Res<usize> {
+pub(crate) fn put(files: &mut [Lj], s: &Spot) -> Res<usize> {
     let mut n: usize = 0;
     for f in files.iter_mut() {
         let Lj::Arr(regions) = f else {
@@ -159,7 +162,7 @@ mod tests {
     #[test]
     fn a_retired_row_is_never_a_spot_or_a_logic_location() {
         let gone: Vec<String> = retired_of(CATALOG_JSON).unwrap();
-        assert!(gone.iter().any(|n| n == "KF Child Rock 11"));
+        assert!(gone.iter().any(|n| n == "KF Outside Mido's House Ring Rock 5"));
         let all: Catalog = Catalog::parse(CATALOG_JSON).unwrap();
         let d: Data = Data::load().unwrap();
         for n in &gone {
@@ -168,9 +171,9 @@ mod tests {
             assert!(!spots().unwrap().iter().any(|s| &s.name == n), "{n}");
             assert!(!d.pots.has(n), "{n}");
         }
-        assert!(d.pots.has("KF Child Rock 12"));
-        let bare: String = CATALOG_JSON.replacen("\"retire\": [\"KF Child Rock 11\"]", "\"retire\": []", 1);
-        assert!(spots_of(&bare).unwrap().iter().any(|s| s.name == "KF Child Rock 11"));
+        assert!(d.pots.has("KF Outside Mido's House Ring Rock 6"));
+        let bare: String = CATALOG_JSON.replacen("\"retire\": [\"KF Outside Mido's House Ring Rock 5\"]", "\"retire\": []", 1);
+        assert!(spots_of(&bare).unwrap().iter().any(|s| s.name == "KF Outside Mido's House Ring Rock 5"));
     }
 
     fn with(pairs: &[(&str, &str)]) -> Settings {
@@ -216,9 +219,9 @@ mod tests {
         }
         let rock = |a: &str, g: &str| n.get(&("rock".to_string(), a.to_string(), g.to_string())).copied().unwrap_or(0);
         let grass = |a: &str, g: &str| n.get(&("grass".to_string(), a.to_string(), g.to_string())).copied().unwrap_or(0);
-        // 134 rows, KF Child Rock 11 retired (it cannot be lifted).
+        // 134 rows, KF Outside Mido's House Ring Rock 5 retired (it cannot be lifted).
         assert_eq!(ls.iter().filter(|l| l.kind == "rock").count(), 133);
-        assert_eq!(ls.iter().filter(|l| l.kind == "grass").count(), 92);
+        assert_eq!(ls.iter().filter(|l| l.kind == "grass").count(), 108);
         assert_eq!((rock("Kokiri Forest", "child"), rock("Kokiri Forest", "adult")), (14, 10));
         assert_eq!((rock("Death Mountain Crater", "child"), rock("Death Mountain Crater", "adult")), (14, 17));
         assert_eq!((rock("Death Mountain Trail", "child"), rock("Death Mountain Trail", "adult")), (6, 5));
@@ -226,10 +229,11 @@ mod tests {
         assert_eq!((rock("Gerudo Valley", "child"), rock("Gerudo Valley", "adult")), (3, 7));
         assert_eq!((rock("Hyrule Field", "child"), rock("Hyrule Field", "adult")), (9, 6));
         assert_eq!((rock("Zora River", "child"), rock("Zora River", "adult")), (8, 8));
-        assert_eq!((grass("Deku Tree", "both"), grass("Bottom of the Well", "both")), (18, 9));
-        assert_eq!((grass("Hyrule Field", "child"), grass("Hyrule Field", "adult")), (11, 18));
-        assert_eq!((grass("Kokiri Forest", "child"), grass("Sacred Forest Meadow", "adult")), (8, 7));
-        assert!(ls.iter().all(|l| l.ev == ["census"] && l.conf == crate::catalog::Conf::Forced));
+        assert_eq!((grass("Deku Tree", "both"), grass("Bottom of the Well", "both")), (28, 10));
+        assert_eq!((grass("Hyrule Field", "child"), grass("Hyrule Field", "adult")), (7, 12));
+        assert_eq!((grass("Lake Hylia", "child"), grass("Lake Hylia", "adult")), (5, 9));
+        assert_eq!((grass("Kokiri Forest", "child"), grass("Sacred Forest Meadow", "adult")), (0, 7));
+        assert!(ls.iter().all(|l| matches!(l.ev.first().map(String::as_str), Some("census" | "new")) && l.ev.iter().skip(1).all(|e| e == "verified") && l.conf == crate::catalog::Conf::Forced));
         let hashes: HS<u64> = ls.iter().map(|l| l.refs[0].hash).collect();
         assert_eq!(hashes.len(), ls.len());
     }
@@ -247,7 +251,7 @@ mod tests {
                 held.push(&l.name);
             }
         }
-        assert_eq!(held, vec!["Deku Tree Grass 8"]);
+        assert_eq!(held, vec!["Deku Tree Before Boss Grass 2"]);
         assert!(p.rock_game.starts_with("oot-remake:"));
         assert!(!p.rock_files.is_empty());
     }
@@ -284,12 +288,12 @@ mod tests {
             bare.item[*l] = None;
         }
         let b: Search = explore(&w, &bare, &[]);
-        assert!(b.loc_access(w.loc("KF Child Rock 1").unwrap()));
-        assert!(!b.loc_access(w.loc("KF Adult Rock 1").unwrap()));
-        assert!(!b.loc_access(w.loc("KF Child Grass 1").unwrap()));
+        assert!(b.loc_access(w.loc("KF Beside Mido's House Rock 2").unwrap()));
+        assert!(!b.loc_access(w.loc("KF Beside Mido's House Rock (Adult) 1").unwrap()));
+        assert!(!b.loc_access(w.loc("SFM Maze Grass 1").unwrap()));
         let sword: ItemId = w.item("Kokiri Sword").unwrap();
         let c: Search = explore(&w, &bare, &[sword]);
-        assert!(c.loc_access(w.loc("KF Child Grass 1").unwrap()));
+        assert!(c.loc_access(w.loc("SFM Maze Grass 1").unwrap()));
     }
 
     #[test]
@@ -298,7 +302,7 @@ mod tests {
         let w: World = on_world(&d);
         let p: Plan = plan(&with(&[("shuffle_rocks", "all"), ("shuffle_grass", "all")])).unwrap();
         let ok = |item: &str, loc: &str| allowed(&d, &w, &p, w.item(item).unwrap(), w.loc(loc).unwrap());
-        for loc in ["KF Child Rock 1", "Deku Tree Grass 1"] {
+        for loc in ["KF Beside Mido's House Rock 2", "Deku Tree Basement Back Room Grass 1"] {
             assert!(ok("Rupees (20)", loc), "{loc}");
             assert!(ok("Recovery Heart", loc), "{loc}");
             assert!(ok("Bombs (5)", loc), "{loc}");
@@ -386,10 +390,10 @@ mod tests {
         };
         let d: Data = Data::load().unwrap();
         let want: [(&str, &str, &str); 4] = [
-            ("KF Child Rock 18", "Rupees (50)", "Obj_Rupee_Purple"),
-            ("KF Child Grass 5", "Rupees (20)", "Obj_Rupee_Red"),
-            ("DMT Adult Rock 2", "Recovery Heart", "Obj_Heart"),
-            ("Colossus Child Rock 10", "Bombs (5)", "Obj_Bomb"),
+            ("KF Behind Saria's House Ledge Rock 1", "Rupees (50)", "Obj_Rupee_Purple"),
+            ("SFM Maze Grass 2", "Rupees (20)", "Obj_Rupee_Red"),
+            ("DMT Above DC Adult Rock", "Recovery Heart", "Obj_Heart"),
+            ("Colossus High Hill Ring Rock (Unobtainable for Child) 1", "Bombs (5)", "Obj_Bomb"),
         ];
         let m: BM<String, String> = want.iter().map(|(l, i, _)| (l.to_string(), i.to_string())).collect();
         let seed: SeedFile = SeedFile::new("s", &Settings::default(), "g", m).unwrap();

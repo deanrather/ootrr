@@ -138,7 +138,7 @@ impl Logic {
         for (file, t, when, ids) in LAYERS {
             let d: Lj = parse(t)?;
             let rock: bool = file == "rocks_catalog.json";
-            let gone: Vec<&str> = if rock { rows(&d, "retire").iter().filter_map(Lj::as_str).collect() } else { Vec::new() };
+            let gone: Vec<&str> = rows(&d, "retire").iter().filter_map(Lj::as_str).collect();
             for r in rows(&d, "locations") {
                 let (n, kind): (String, String) = (text(r, "name"), text(r, "kind"));
                 if gone.contains(&n.as_str()) {

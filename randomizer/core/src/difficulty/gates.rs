@@ -4,7 +4,10 @@ use std::sync::OnceLock as Once;
 use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::{audit, Ainb};
 use crate::byml::{Byml, Node};
+use crate::custom_enemies::pack::{rows, tags};
 use crate::enemy_rando::data as ed;
+use crate::enemy_rando::write::Put as Pt;
+use crate::enemy_souls::souls::FLAG_PREFIX as FP;
 use crate::difficulty::encounters::{dead_hand_nodes, knight_node, HAND, KNIGHT};
 use crate::difficulty::wake;
 use crate::difficulty::ambush::{actor, euler, floats, fresh, link, list, text, vec3};
@@ -12,9 +15,12 @@ use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
 use crate::gerudo_card::{bool_node, multi_node};
 use crate::murmur::murmur3_32;
+use crate::pickup_pack::rows::{ACTOR_INFO, GAME_ACTOR_INFO};
+use crate::pickup_pack::tag::{Table, TAG};
 use crate::placement::hash_of;
 use crate::qol::Have;
 use crate::romfs::Romfs;
+use crate::sarc::{self, Entry};
 use crate::staging::{Out, BANC_DICT};
 use crate::zs;
 
@@ -32,6 +38,37 @@ pub const BOOL: usize = 1;
 pub const STR: usize = 3;
 pub const SEED: &str = "ootrr enemy gates";
 pub const BARRIER: &str = "Obj_EnemyCounter_A_08";
+pub const SOUL_BARRIER: &str = "Obj_EnemyCounter_Soul";
+pub const BARRIER_PACK: &str = "Pack/Actor/Obj_EnemyCounter_A_08.pack.zs";
+pub const SOUL_PACK: &str = "Pack/Actor/Obj_EnemyCounter_Soul.pack.zs";
+pub const SOUL_AI: &str = "AI/Obj_EnemyCounter_Soul.root.ainb";
+const COUNTER_AI: &str = "AI/Obj_EnemyCounter_A_01.root.ainb";
+const COUNTER_AI_INFO: &str = "AI/AIInfo/Obj_EnemyCounter_A_01.engine__actor__AIInfo.bgyml";
+pub const SOUL_AI_INFO: &str = "AI/AIInfo/Obj_EnemyCounter_Soul.engine__actor__AIInfo.bgyml";
+#[cfg(test)]
+const SOUL_PARAM: &str = "Actor/Obj_EnemyCounter_Soul.engine__actor__ActorParam.bgyml";
+const AI_INFO_REF: &str = "AIInfoRef";
+const ROOT_AI_REF: &str = "RootAIRef";
+const SOUL_ROOT_REF: &str = "Work/AI/Root/Obj_EnemyCounter_Soul.root.ain";
+const SOUL_AI_TITLE: &str = "Obj_EnemyCounter_Soul.root";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SoulBarrier {
+    pub base: &'static str,
+    pub name: &'static str,
+    pub base_pack: &'static str,
+    pub soul_pack: &'static str,
+}
+
+pub const SOUL_BARRIERS: &[SoulBarrier] = &[
+    SoulBarrier { base: BARRIER, name: SOUL_BARRIER, base_pack: BARRIER_PACK, soul_pack: SOUL_PACK },
+    SoulBarrier { base: "Obj_EnemyCounter_A_06", name: "Obj_EnemyCounter_Soul_06", base_pack: "Pack/Actor/Obj_EnemyCounter_A_06.pack.zs", soul_pack: "Pack/Actor/Obj_EnemyCounter_Soul_06.pack.zs" },
+    SoulBarrier { base: "Obj_EnemyCounter_A_01", name: "Obj_EnemyCounter_Soul_01", base_pack: "Pack/Actor/Obj_EnemyCounter_A_01.pack.zs", soul_pack: "Pack/Actor/Obj_EnemyCounter_Soul_01.pack.zs" },
+];
+
+pub fn soul_barrier_of(base: &str) -> Option<&'static SoulBarrier> {
+    SOUL_BARRIERS.iter().find(|v| v.base == base)
+}
 pub const WIDTH: f32 = 4.0;
 pub const MARGIN: f32 = 1.5;
 pub const REACH: f32 = 8.0;
@@ -93,7 +130,7 @@ pub struct Gate {
     pub scale: f32,
     pub closed_forest_only: bool,
     pub held: bool,
-    pub zone: Option<([f32; 3], [f32; 3])>,
+    pub zone: Option<([f32; 3], [f32; 3], f32)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -123,6 +160,10 @@ fn f3(p: [f64; 3]) -> [f32; 3] {
     [p[0] as f32, p[1] as f32, p[2] as f32]
 }
 
+fn traced(g: &ed::Gate) -> bool {
+    g.is_gate && g.opens.as_ref().is_some_and(|o| !(o.locations.is_empty() && o.exits.is_empty() && o.entries.is_empty()))
+}
+
 fn build(d: &ed::Data) -> Res<Vec<Gate>> {
     let mut out: Vec<Gate> = Vec::new();
     for (id, dg) in d.gates.iter() {
@@ -135,7 +176,7 @@ fn build(d: &ed::Data) -> Res<Vec<Gate>> {
         while let Some(p) = d.placement(&format!("extra/gate/{n:02}/{}", spots.len())) {
             spots.push(f3(p.pos));
         }
-        let own: Option<[f32; 3]> = if b.held { b.spot } else { None };
+        let own: Option<[f32; 3]> = if b.held || b.guard_kind.is_none() { b.spot } else { None };
         let (spot, more): (&[f32; 3], &[[f32; 3]]) = match (spots.split_first(), own.as_ref()) {
             (Some((s, m)), _) => (s, m),
             (None, Some(s)) => (s, &[]),
@@ -160,8 +201,8 @@ fn build(d: &ed::Data) -> Res<Vec<Gate>> {
             loose: Box::leak(b.loose.iter().map(|p| f3(*p)).collect::<Vec<[f32; 3]>>().into_boxed_slice()),
             scale: b.scale as f32,
             closed_forest_only: b.closed_forest_only,
-            held: b.held,
-            zone: b.zone.as_ref().map(|z| (f3(z.center), [z.half[0] as f32, z.height as f32, z.half[1] as f32])),
+            held: b.held || !traced(dg),
+            zone: b.zone.as_ref().map(|z| (f3(z.center), [z.half[0] as f32, z.height as f32, z.half[1] as f32], z.yaw as f32)),
         });
     }
     Ok(out)
@@ -189,6 +230,10 @@ pub fn file(g: &Gate, kind: &str) -> String {
 
 pub fn makes(g: &Gate) -> bool {
     !g.new_kind.is_empty()
+}
+
+pub fn bare(id: &str) -> bool {
+    id.strip_prefix("extra/gate/").and_then(|r| r.split('/').next()).and_then(|n| n.parse::<u8>().ok()).is_some_and(|n| all().iter().any(|g| g.id == n && !makes(g)))
 }
 
 pub fn turn(g: &Gate) -> f32 {
@@ -327,7 +372,7 @@ pub fn area_half(g: &Gate) -> [f32; 2] {
 }
 
 pub fn area_at(g: &Gate) -> [f32; 3] {
-    if let Some((c, _)) = g.zone {
+    if let Some((c, _, _)) = g.zone {
         return c;
     }
     let c: [f32; 2] = area_box(g).0;
@@ -335,11 +380,18 @@ pub fn area_at(g: &Gate) -> [f32; 3] {
 }
 
 pub fn area_size(g: &Gate) -> [f32; 3] {
-    if let Some((_, s)) = g.zone {
+    if let Some((_, s, _)) = g.zone {
         return s;
     }
     let h: [f32; 2] = area_half(g);
     [h[0], HEIGHT, h[1]]
+}
+
+pub fn area_yaw(g: &Gate) -> f32 {
+    match g.zone {
+        Some((_, _, y)) => y,
+        None => 0.0,
+    }
 }
 
 pub fn approach(g: &Gate, back: f32) -> [f32; 3] {
@@ -370,9 +422,12 @@ fn dist(a: [f32; 3], b: [f32; 3]) -> f32 {
     ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
 }
 
+pub fn guarding(kind: &str) -> bool {
+    kind.starts_with("Enemy_") && !IGNORE.contains(&kind)
+}
+
 fn is_guard(a: &Node, spot: [f32; 3]) -> bool {
-    let k: &str = text(a, "Gyaml");
-    k.starts_with("Enemy_") && !IGNORE.contains(&k) && vec3(a, "Translate").is_some_and(|t| dist(t, spot) < REACH)
+    guarding(text(a, "Gyaml")) && vec3(a, "Translate").is_some_and(|t| dist(t, spot) < REACH)
 }
 
 fn actors(y: &Byml) -> &[Node] {
@@ -498,6 +553,7 @@ pub struct Plan {
     pub area: String,
     pub counters: Vec<(usize, String)>,
     pub sword: bool,
+    pub soul_flags: Vec<Option<String>>,
 }
 
 pub fn id_for(gyaml: &str, seed: &str, taken: &[String]) -> String {
@@ -536,7 +592,7 @@ pub fn names(g: &Gate, kinds: &[String], modes: &[Mode], hand_kinds: &[String]) 
     }
     let tag: u32 = murmur3_32(format!("{SEED} gate {} module", g.id).as_bytes(), 0) & 0xffff;
     let name: String = format!("{PREFIX}{:02}_{tag:04x}", g.id);
-    Plan { module: format!("Logic/Module/{PREFIX}{:02}/{name}.logic.module.ain", g.id), graph: format!("Logic/{name}.logic.module.ainb"), guards, modes: modes.to_vec(), hands, area, counters, sword: g.map.ends_with("_Child") }
+    Plan { module: format!("Logic/Module/{PREFIX}{:02}/{name}.logic.module.ain", g.id), graph: format!("Logic/{name}.logic.module.ainb"), guards, modes: modes.to_vec(), hands, area, counters, sword: g.map.ends_with("_Child"), soul_flags: Vec::new() }
 }
 
 fn pair(a: u64, b: u64) -> Node {
@@ -544,9 +600,14 @@ fn pair(a: u64, b: u64) -> Node {
 }
 
 pub fn place(y: &mut Byml, raws: &[&[u8]], g: &Gate, found: &Found) -> Res<Plan> {
+    place_with(y, raws, g, found, &[])
+}
+
+pub fn place_with(y: &mut Byml, raws: &[&[u8]], g: &Gate, found: &Found, soul_flags: &[Option<String>]) -> Res<Plan> {
     let kinds: Vec<String> = found.guards.iter().map(|n| text(n, "Gyaml").to_string()).collect();
     let hand_kinds: Vec<String> = found.ring.iter().map(|n| text(n, "Gyaml").to_string()).collect();
-    let plan: Plan = names(g, &kinds, &found.modes, &hand_kinds);
+    let mut plan: Plan = names(g, &kinds, &found.modes, &hand_kinds);
+    plan.soul_flags = soul_flags.to_vec();
     let ghs: Vec<u64> = found.guards.iter().map(|n| hash_of(n).ok_or(E::Format("enemy gates: a guard has no hash"))).collect::<Res<Vec<u64>>>()?;
     let hhs: Vec<u64> = found.ring.iter().map(|n| hash_of(n).ok_or(E::Format("enemy gates: a guard has no hash"))).collect::<Res<Vec<u64>>>()?;
     for n in &found.add {
@@ -580,7 +641,7 @@ pub fn place(y: &mut Byml, raws: &[&[u8]], g: &Gate, found: &Found) -> Res<Plan>
         area_hash = area_hash.wrapping_add(1);
     }
     used.push(area_hash);
-    let mut area: Node = actor(AREA, area_hash, area_at(g), euler(0.0, 0.0));
+    let mut area: Node = actor(AREA, area_hash, area_at(g), euler(0.0, area_yaw(g)));
     area.set("Scale", floats(area_size(g)));
     list(y, "Actors")?.push(area);
     refs.push(link(&plan.area, area_hash));
@@ -598,7 +659,8 @@ pub fn place(y: &mut Byml, raws: &[&[u8]], g: &Gate, found: &Found) -> Res<Plan>
         }
         used.push(h);
         let (at, turned): ([f32; 3], f32) = spots[n % spots.len()];
-        let mut c: Node = actor(BARRIER, h, at, euler(0.0, turned));
+        let kind: &str = if plan.soul_flags.get(*j).and_then(|f| f.as_deref()).is_some() { SOUL_BARRIER } else { BARRIER };
+        let mut c: Node = actor(kind, h, at, euler(0.0, turned));
         let mut l: Node = Node::Map(Vec::new());
         l.set("Dst", Node::U64(ghs[*j]));
         l.set("Gyaml", Node::Str("Reference".to_string()));
@@ -703,6 +765,18 @@ pub fn wire(a: &mut Ainb, p: &Plan) -> Res<usize> {
     for (j, id) in p.guards.iter().enumerate() {
         at.push(actor_node(a, id, p.modes[j], inside_at, armed, true)?);
     }
+    let mut done: Vec<(usize, i16)> = Vec::new();
+    for (j, &g_at) in at.iter().enumerate() {
+        let fin: (usize, i16) = match p.soul_flags.get(j).and_then(|x| x.as_deref()) {
+            Some(sf) => {
+                let s_at: usize = bool_node(a, sf, &format!("{SEED} {} soul", p.guards[j]))?;
+                let a_at: usize = multi_node(a, SWORD_AND, &format!("{SEED} {} done", p.guards[j]), &[(g_at, 0), (s_at, 0)])?;
+                (a_at, 1)
+            }
+            None => (g_at, 0),
+        };
+        done.push(fin);
+    }
     for id in &p.hands {
         actor_node(a, id, Mode::Trigger, inside_at, armed, false)?;
     }
@@ -712,7 +786,7 @@ pub fn wire(a: &mut Ainb, p: &Plan) -> Res<usize> {
         let mut s: Spec = Spec::node(COUNTER_NODE, &seed)
             .prop(STR, NAME, n)
             .constant(INT, "MaxNum", zero.clone())
-            .linked(BOOL, FINISH, at[*j], 0)
+            .linked(BOOL, FINISH, done[*j].0, done[*j].1)
             .linked(BOOL, CREATE, inside_at, 1)
             .idle(BOOL, DELETE, zero.clone())
             .idle(BOOL, RESPAWN, zero.clone())
@@ -764,8 +838,45 @@ pub fn stage(rf: &mut Romfs, have: Have, gates: &[Gate]) -> Res<Vec<Out>> {
 }
 
 pub fn stage_with_kinds(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &Map<String, String>) -> Res<Vec<Out>> {
+    Ok(stage_with_puts(rf, have, gates, overrides)?.0)
+}
+
+pub fn stage_with_puts(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &Map<String, String>) -> Res<(Vec<Out>, Vec<Pt>)> {
+    stage_with_souls(rf, have, gates, overrides, false)
+}
+
+fn guard_souls(d: &ed::Data, g: &Gate, found: &Found, mode: crate::enemy_souls::Mode, overrides: &Map<String, String>) -> Vec<Option<String>> {
+    let gid: String = format!("extra/gate_{:02}", g.id);
+    let traced: bool = d.gates.get(&gid).is_some_and(|x| x.is_gate && x.opens.as_ref().is_some_and(|o| !(o.locations.is_empty() && o.exits.is_empty() && o.entries.is_empty())));
+    if !traced {
+        return Vec::new();
+    }
+    found
+        .guards
+        .iter()
+        .map(|n| {
+            let over: Option<&str> = if makes(g) { None } else { hash_of(n).and_then(|h| overrides.get(&format!("{h:016x}"))).map(String::as_str) };
+            let k: &str = over.unwrap_or_else(|| text(n, "Gyaml"));
+            let s: &String = d.kind(k).filter(|x| !x.soul_exempt).and_then(|x| x.soul.as_ref())?;
+            if mode.regional() {
+                crate::enemy_souls::souls::region_for_map(g.map).map(|b| b.flag.to_string())
+            } else {
+                Some(format!("{FP}{s}"))
+            }
+        })
+        .collect()
+}
+
+pub fn stage_with_souls(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &Map<String, String>, souls: bool) -> Res<(Vec<Out>, Vec<Pt>)> {
+    let mode: crate::enemy_souls::Mode = if souls { crate::enemy_souls::Mode::Enemies } else { crate::enemy_souls::Mode::Off };
+    stage_with_mode(rf, have, gates, overrides, mode)
+}
+
+pub fn stage_with_mode(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &Map<String, String>, mode: crate::enemy_souls::Mode) -> Res<(Vec<Out>, Vec<Pt>)> {
+    let ed_data: Option<&ed::Data> = if mode.on() { Some(ed::data()?) } else { None };
     let mut maps: Vec<Loaded> = Vec::new();
     let mut plans: Vec<Plan> = Vec::new();
+    let mut puts: Vec<Pt> = Vec::new();
     for g in gates {
         let at: usize = match maps.iter().position(|m| m.map == g.map) {
             Some(i) => i,
@@ -784,7 +895,23 @@ pub fn stage_with_kinds(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &
             m.moved = true;
         }
         m.yd = yd;
-        plans.push(place(&mut m.ys, &raws, g, &found)?);
+        if makes(g) {
+            for (j, n) in found.guards.iter().enumerate() {
+                let h: u64 = hash_of(n).ok_or(E::Format("enemy gates: a guard has no hash"))?;
+                let mut hs: Vec<u64> = vec![h];
+                if j == 0 {
+                    for r in &found.ring {
+                        hs.push(hash_of(r).ok_or(E::Format("enemy gates: a guard ring actor has no hash"))?);
+                    }
+                }
+                puts.push(Pt { id: format!("extra/gate/{:02}/{j}", g.id), file: m.path_s.clone(), hashes: hs });
+            }
+        }
+        let soul_flags: Vec<Option<String>> = match ed_data {
+            Some(d) => guard_souls(d, g, &found, mode, overrides),
+            None => Vec::new(),
+        };
+        plans.push(place_with(&mut m.ys, &raws, g, &found, &soul_flags)?);
     }
     let mut outs: Vec<Out> = Vec::new();
     for m in &maps {
@@ -796,7 +923,7 @@ pub fn stage_with_kinds(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &
         }
     }
     if plans.is_empty() {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), Vec::new()));
     }
     let was: Vec<u8> = source(rf, have, GRAPH)?;
     for p in &plans {
@@ -808,7 +935,124 @@ pub fn stage_with_kinds(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &
     if (gates.iter().any(|x| x.new_kind == KNIGHT) || overrides.values().any(|k| k == KNIGHT)) && have(wake::PACK).is_none() {
         outs.extend(wake::stage(rf, have)?);
     }
+    if ed_data.is_some() && plans.iter().any(|p| p.soul_flags.iter().any(|f| f.is_some())) {
+        outs.extend(stage_barrier_soul_pack(rf, have)?);
+    }
+    Ok((outs, puts))
+}
+
+pub fn pack_peer(path: &str) -> Option<String> {
+    SOUL_BARRIERS.iter().find(|v| v.soul_pack == path).map(|v| v.base_pack.to_string())
+}
+
+pub(crate) fn read_zs(rf: &mut Romfs, have: Have, p: &str) -> Res<(Vec<u8>, Option<u32>)> {
+    let z: Vec<u8> = source(rf, have, p)?;
+    let dict: Option<u32> = zs::dict_of(&z);
+    Ok((rf.zs.decompress(&z)?, dict))
+}
+
+fn soul_actor_param_for(base: &str) -> Res<Vec<u8>> {
+    let parent: String = format!("Work/Actor/{base}.engine__actor__ActorParam.gyml");
+    let inner: Node = Node::Map(vec![(AI_INFO_REF.to_string(), Node::Str(format!("?{SOUL_AI_INFO}")))]);
+    Byml { root: Node::Map(vec![("$parent".to_string(), Node::Str(parent)), ("Components".to_string(), inner)]), version: 7, big: false }.write()
+}
+
+fn soul_ai_info() -> Res<Vec<u8>> {
+    Byml { root: Node::Map(vec![(ROOT_AI_REF.to_string(), Node::Str(SOUL_ROOT_REF.to_string()))]), version: 7, big: false }.write()
+}
+
+fn patch_barrier_ai(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    let dels: Vec<usize> = a.find_els("OneShotGenericDeleteThisActor");
+    let sels: Vec<usize> = dels
+        .into_iter()
+        .filter_map(|d| a.parent_of(d).ok().map(|(p, _)| p))
+        .filter(|&p| a.el_type(p) == 7)
+        .collect();
+    if sels.len() != 1 {
+        return Err(E::Msg(format!("enemy gates: {BARRIER} has {} enter delete selectors instead of 1", sels.len())));
+    }
+    let sel: usize = sels[0];
+    if !a.force_bool(sel, "Input", true)? {
+        return Err(E::Format("enemy gates: could not force barrier enter guard to true"));
+    }
+    let title: u32 = a.pool.add(SOUL_AI_TITLE);
+    a.hdr[8..12].copy_from_slice(&title.to_le_bytes());
+    let bad: Vec<String> = audit(&a);
+    if !bad.is_empty() {
+        return Err(E::Msg(format!("enemy gates: {SOUL_BARRIER} AI failed audit: {}", bad.join(", "))));
+    }
+    a.write()
+}
+
+pub fn stage_soul_barriers(rf: &mut Romfs, have: Have, bases: &[&str]) -> Res<Vec<Out>> {
+    let mut outs: Vec<Out> = Vec::new();
+    let mut cloned: Vec<(&'static str, &'static str, usize, usize)> = Vec::new();
+    for v in SOUL_BARRIERS.iter().filter(|v| bases.contains(&v.base)) {
+        if have(v.soul_pack).is_some() {
+            continue;
+        }
+        if rf.has(v.soul_pack)? {
+            return Err(E::Msg(format!("enemy gates: the game already ships {}", v.name)));
+        }
+        let (raw, dict): (Vec<u8>, Option<u32>) = read_zs(rf, have, v.base_pack)?;
+        let mut es: Vec<Entry> = sarc::parse(&raw)?;
+        let param: String = format!("Actor/{}.engine__actor__ActorParam.bgyml", v.name);
+        if es.iter().any(|e| e.name == SOUL_AI || e.name == SOUL_AI_INFO || e.name == param) {
+            return Err(E::Msg(format!("enemy gates: {} pack already holds {} files", v.base, v.name)));
+        }
+        let ai_raw: Vec<u8> = es.iter().find(|e| e.name == COUNTER_AI).ok_or_else(|| E::Msg(format!("enemy gates: {} lacks {COUNTER_AI}", v.base)))?.data.clone();
+        if !es.iter().any(|e| e.name == COUNTER_AI_INFO) {
+            return Err(E::Msg(format!("enemy gates: {} lacks {COUNTER_AI_INFO}", v.base)));
+        }
+        es.retain(|e| e.name != COUNTER_AI && e.name != COUNTER_AI_INFO);
+        es.push(Entry { name: SOUL_AI.to_string(), data: patch_barrier_ai(&ai_raw)? });
+        es.push(Entry { name: SOUL_AI_INFO.to_string(), data: soul_ai_info()? });
+        es.push(Entry { name: param, data: soul_actor_param_for(v.base)? });
+        let new_raw: Vec<u8> = sarc::write(&es)?;
+        outs.push(Out { path: v.soul_pack.to_string(), old: 0, new: new_raw.len(), z: zs::compress_raw(&new_raw, dict)? });
+        cloned.push((v.base, v.name, raw.len(), new_raw.len()));
+    }
+    if !cloned.is_empty() {
+        outs.extend(clone_many_actor_rsdb(rf, have, &cloned)?);
+    }
     Ok(outs)
+}
+
+fn stage_barrier_soul_pack(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
+    stage_soul_barriers(rf, have, &[BARRIER])
+}
+
+pub(crate) fn clone_many_actor_rsdb(rf: &mut Romfs, have: Have, items: &[(&str, &str, usize, usize)]) -> Res<Vec<Out>> {
+    let (iraw, idict): (Vec<u8>, Option<u32>) = read_zs(rf, have, ACTOR_INFO)?;
+    let (graw, gdict): (Vec<u8>, Option<u32>) = read_zs(rf, have, GAME_ACTOR_INFO)?;
+    let (traw, tdict): (Vec<u8>, Option<u32>) = read_zs(rf, have, TAG)?;
+    let mut info: Byml = Byml::parse(&iraw)?;
+    let mut game: Byml = Byml::parse(&graw)?;
+    let mut tag: Table = Table::parse(&traw)?;
+    let mut tagged: bool = false;
+    for &(base, name, old_pack, new_pack) in items {
+        rows(&mut info, &mut game, base, name, old_pack, new_pack)?;
+        if !tag.tags_of(base).is_empty() {
+            tags(&mut tag, base, name)?;
+            tagged = true;
+        }
+    }
+    let iout: Vec<u8> = info.write()?;
+    let gout: Vec<u8> = game.write()?;
+    let mut outs: Vec<Out> = vec![
+        Out { path: ACTOR_INFO.to_string(), old: iraw.len(), new: iout.len(), z: zs::compress_raw(&iout, idict)? },
+        Out { path: GAME_ACTOR_INFO.to_string(), old: graw.len(), new: gout.len(), z: zs::compress_raw(&gout, gdict)? },
+    ];
+    if tagged {
+        let tout: Vec<u8> = tag.write()?;
+        outs.push(Out { path: TAG.to_string(), old: traw.len(), new: tout.len(), z: zs::compress_raw(&tout, tdict)? });
+    }
+    Ok(outs)
+}
+
+pub(crate) fn clone_actor_rsdb(rf: &mut Romfs, have: Have, base: &str, name: &str, old_pack: usize, new_pack: usize) -> Res<Vec<Out>> {
+    clone_many_actor_rsdb(rf, have, &[(base, name, old_pack, new_pack)])
 }
 
 #[cfg(test)]
@@ -832,13 +1076,80 @@ mod tests {
         assert_eq!(b.spot, Some([-6.5, 114.5, -70.0]));
         assert!(b.held && b.guard_kind.is_none());
         let real: ed::Data = ed::Data::parse(ed::KINDS, ed::PLACEMENTS, ed::GATES).unwrap();
-        assert!(real.gates.values().all(|g| g.barrier.as_ref().is_none_or(|b| b.spot.is_none())));
+        assert!(real.gates.values().all(|g| g.barrier.as_ref().is_none_or(|b| b.spot.is_none() || b.guard_kind.is_none())));
         let built: Vec<Gate> = build(&d).unwrap();
         let old: Vec<Gate> = build(&real).unwrap();
         assert_eq!((old.len(), built.len()), (21, 22));
         let n: &Gate = built.iter().find(|g| g.id == 99).unwrap();
         assert!(n.held && !makes(n) && n.spot == [-6.5, 114.5, -70.0]);
+        assert_eq!(area_yaw(n), 0.0);
         assert!(built.iter().filter(|g| g.id != 99).zip(old.iter()).all(|(x, y)| x.id == y.id && x.spot == y.spot && x.held == y.held));
+    }
+
+    #[test]
+    fn a_gate_whose_logic_entry_is_not_traced_is_never_built() {
+        let d: &ed::Data = ed::data().unwrap();
+        let o: crate::difficulty::Opts = crate::difficulty::Opts { gates: true, ..Default::default() };
+        let gl: Vec<Gate> = o.gate_list();
+        assert!(o.gates() && !gl.is_empty());
+        let ids: Vec<u8> = gl.iter().map(|g| g.id).collect();
+        let picks: Vec<crate::enemy_rando::plan::Pick> = crate::difficulty::gate_picks(&o, "untraced", &[]).unwrap();
+        let ts: Vec<crate::slice::enemy_rules::Term> = crate::slice::enemy_rules::terms_with(&picks, &ids, d).unwrap();
+        for g in &gl {
+            let gid: String = format!("extra/gate_{:02}", g.id);
+            assert!(traced(&d.gates[&gid]), "{gid} is built but its opens is not traced");
+            assert!(ts.iter().any(|t| t.gate == gid && !t.term.is_empty() && !(t.locations.is_empty() && t.exits.is_empty())), "{gid} is built but adds nothing to the logic");
+        }
+        for g in gs() {
+            let dg: &ed::Gate = &d.gates[&format!("extra/gate_{:02}", g.id)];
+            assert_eq!(g.held, dg.barrier.as_ref().unwrap().held || !traced(dg), "gate {}", g.id);
+            assert!(!g.held || !ids.contains(&g.id), "gate {}", g.id);
+        }
+        let none: &str = "null";
+        let empty: &str = r#"{"locations": [], "exits": [], "entries": []}"#;
+        let named: &str = r#"{"locations": ["Somewhere"], "exits": [], "entries": []}"#;
+        let base: &str = ed::GATES.trim_end().strip_suffix('}').unwrap().trim_end();
+        for (opens, is_gate, held) in [(none, true, true), (empty, true, true), (named, false, true), (named, true, false)] {
+            let why: &str = if is_gate { "null" } else { r#""test""# };
+            let g97: String = format!(r#""extra/gate_97": {{"source": "extra", "setting": "enemy_gates", "map": "SacredForestMeadow", "room": null, "module": null, "timed": false, "opens": {opens}, "watches": [], "requires": null, "is_gate": {is_gate}, "not_a_gate_reason": {why}, "guards_can_be_swapped": false, "guards_cannot_be_swapped_reason": "test gate", "barrier": {{"name": "t97", "map": "SacredForestMeadow_Child", "walls": [[[-8.13, 114.46, -82.57], [-5.03, 114.47, -82.57]]], "sink": 0.0, "radius": 10.0, "guard_kind": null, "more_kind": null, "loose": [], "scale": 1.0, "closed_forest_only": false, "held": false, "zone": null, "spot": [-6.5, 114.5, -70.0]}}}}"#);
+            let t: ed::Data = ed::Data::parse(ed::KINDS, ed::PLACEMENTS, &format!("{base},\n{g97}\n}}")).unwrap();
+            let built: Vec<Gate> = build(&t).unwrap();
+            assert_eq!(built.iter().find(|g| g.id == 97).unwrap().held, held, "opens {opens}, is_gate {is_gate}");
+        }
+    }
+
+    #[test]
+    fn the_trigger_area_uses_the_zone_yaw_when_set_and_stays_level_at_zero() {
+        assert_eq!(area_yaw(&G), 0.0);
+        let f: Found = found_two();
+        let mut y_none: Byml = map(vec![actor("Other", 1, [0.0; 3], [0.0; 3])], true);
+        place(&mut y_none, &[], &G, &f).unwrap();
+        let mut y_zero: Byml = map(vec![actor("Other", 1, [0.0; 3], [0.0; 3])], true);
+        let z0: Gate = Gate { zone: Some((area_at(&G), area_size(&G), 0.0)), ..G };
+        place(&mut y_zero, &[], &z0, &f).unwrap();
+        let a_none: &Node = actors(&y_none).iter().find(|a| text(a, "Gyaml") == AREA).unwrap();
+        let a_zero: &Node = actors(&y_zero).iter().find(|a| text(a, "Gyaml") == AREA).unwrap();
+        assert_eq!(vec3(a_none, "Rotate"), Some([0.0, 0.0, 0.0]));
+        assert_eq!(a_none, a_zero);
+
+        let g98: &str = r#""extra/gate_98": {"source": "extra", "setting": "enemy_gates", "map": "SacredForestMeadow", "room": null, "module": null, "timed": false, "opens": null, "watches": [], "requires": null, "is_gate": true, "not_a_gate_reason": null, "guards_can_be_swapped": false, "guards_cannot_be_swapped_reason": "test gate", "barrier": {"name": "t98", "map": "SacredForestMeadow_Child", "walls": [[[-8.13, 114.46, -82.57], [-5.03, 114.47, -82.57]]], "sink": 0.0, "radius": 10.0, "guard_kind": null, "more_kind": null, "loose": [], "scale": 1.0, "closed_forest_only": false, "held": true, "zone": {"center": [-6.4, 103.81, -53.4], "half": [10.0, 10.0], "height": 8.0, "yaw": 0.75}, "spot": [-6.5, 114.5, -70.0]}}"#;
+        let base: &str = ed::GATES.trim_end().strip_suffix('}').unwrap().trim_end();
+        let src: String = format!("{base},\n{g98}\n}}");
+        let d: ed::Data = ed::Data::parse(ed::KINDS, ed::PLACEMENTS, &src).unwrap();
+        let built: Vec<Gate> = build(&d).unwrap();
+        let g: &Gate = built.iter().find(|x| x.id == 98).unwrap();
+        assert_eq!(area_yaw(g), 0.75);
+        let mut y_rot: Byml = map(vec![actor("Other", 1, [0.0; 3], [0.0; 3])], true);
+        place(&mut y_rot, &[], g, &f).unwrap();
+        let a_rot: &Node = actors(&y_rot).iter().find(|a| text(a, "Gyaml") == AREA).unwrap();
+        assert_eq!(vec3(a_rot, "Rotate"), Some([0.0, 0.75, 0.0]));
+
+        let wide: Gate = Gate { zone: Some((area_at(&G), area_size(&G), 2.0)), ..G };
+        assert_eq!(area_yaw(&wide), 2.0);
+        let mut y_wide: Byml = map(vec![actor("Other", 1, [0.0; 3], [0.0; 3])], true);
+        place(&mut y_wide, &[], &wide, &f).unwrap();
+        let a_wide: &Node = actors(&y_wide).iter().find(|a| text(a, "Gyaml") == AREA).unwrap();
+        assert_eq!(vec3(a_wide, "Rotate"), Some(euler(0.0, 2.0)));
     }
 
     fn foe(kind: &str, h: u64, at: [f32; 3], flag: bool) -> Node {
@@ -1167,6 +1478,7 @@ mod tests {
         assert_eq!(areas.len(), 1);
         assert_eq!(vec3(areas[0], "Translate"), Some(area_at(&G)));
         assert_eq!(vec3(areas[0], "Scale"), Some(area_size(&G)));
+        assert_eq!(vec3(areas[0], "Rotate"), Some([0.0, 0.0, 0.0]));
         for (b, (j, _)) in bars.iter().zip(plan.counters.iter()) {
             let l: &Node = &b.get("Links").unwrap().as_arr().unwrap()[0];
             assert_eq!(l.get("Src"), b.get("Hash"));
@@ -1397,7 +1709,8 @@ mod tests {
         for (id, m, kind, n) in want {
             let g: &Gate = gs().iter().find(|g| g.id == id).unwrap();
             assert_eq!(g.map, m, "gate {id}");
-            assert!(!g.closed_forest_only && !g.held, "gate {id}");
+            assert!(!g.closed_forest_only, "gate {id}");
+            assert_eq!(g.held, !traced(&ed::data().unwrap().gates[&format!("extra/gate_{id:02}")]), "gate {id}");
             let f: Found = resolve(&ys, &mut yd, &[], g).unwrap().unwrap();
             assert_eq!(f.guards.len(), n, "gate {id}");
             assert_eq!(text(&f.guards[0], "Gyaml"), kind, "gate {id}");
@@ -1448,7 +1761,7 @@ mod tests {
         let g: &Gate = gs().iter().find(|g| g.id == 23).unwrap();
         let p: &crate::enemy_rando::data::Placement = d.placement("extra/gate/23/0").unwrap();
         assert_eq!(p.kind, g.new_kind);
-        assert!(d.can_be_placed(g.new_kind));
+        assert!(d.can_be_hand_placed(g.new_kind));
         assert_eq!(g.new_kind, crate::custom_enemies::darklink::CLASS);
     }
 
@@ -1595,5 +1908,60 @@ mod tests {
                 assert!(d - reach >= 8.0, "gate {} wall {d}", g.id);
             }
         }
+    }
+
+    #[test]
+    fn enemy_gate_barriers_require_the_guard_soul_flag_when_enemy_souls_is_on() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let g20: Gate = *gs().iter().find(|g| g.id == 20).unwrap();
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let (off, _): (Vec<Out>, Vec<Pt>) = stage_with_souls(&mut rf, &none, &[g20], &Map::new(), false).unwrap();
+        let (on, _): (Vec<Out>, Vec<Pt>) = stage_with_souls(&mut rf, &none, &[g20], &Map::new(), true).unwrap();
+        let g_off: &Out = off.iter().find(|o| o.path.ends_with(".logic.module.ainb")).unwrap();
+        let g_on: &Out = on.iter().find(|o| o.path.ends_with(".logic.module.ainb")).unwrap();
+        let a_off: Ainb = Ainb::parse(&g_off.z).unwrap();
+        let a_on: Ainb = Ainb::parse(&g_on.z).unwrap();
+        assert!(audit(&a_on).is_empty(), "{:?}", audit(&a_on));
+        let raw_off: String = String::from_utf8_lossy(&g_off.z).into_owned();
+        let raw_on: String = String::from_utf8_lossy(&g_on.z).into_owned();
+        assert!(!raw_off.contains("Ootrr_EnemySoul_Stalfos"));
+        assert!(raw_on.contains("Ootrr_EnemySoul_Stalfos"));
+        assert_eq!(a_on.els.len(), a_off.els.len() + 6);
+        assert!(!off.iter().any(|o| o.path == BARRIER_PACK || o.path == SOUL_PACK));
+        assert!(!on.iter().any(|o| o.path == BARRIER_PACK));
+        let soul_pack: &Out = on.iter().find(|o| o.path == SOUL_PACK).unwrap();
+        let soul_es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&soul_pack.z).unwrap()).unwrap();
+        assert!(soul_es.iter().any(|e| e.name == SOUL_AI));
+        assert!(soul_es.iter().any(|e| e.name == SOUL_AI_INFO));
+        assert!(soul_es.iter().any(|e| e.name == SOUL_PARAM));
+        assert!(!soul_es.iter().any(|e| e.name == COUNTER_AI || e.name == COUNTER_AI_INFO));
+        let soul_ai: Ainb = Ainb::parse(&sarc::get(&soul_es, SOUL_AI).unwrap().data).unwrap();
+        assert!(audit(&soul_ai).is_empty(), "{:?}", audit(&soul_ai));
+        assert_eq!(soul_ai.pool.get(u32::from_le_bytes(soul_ai.hdr[8..12].try_into().unwrap())), Some(SOUL_AI_TITLE));
+        let map_on: &Out = on.iter().find(|o| o.path == file(&g20, "Static")).unwrap();
+        let map_byml: Byml = Byml::parse(&rf.zs.decompress(&map_on.z).unwrap()).unwrap();
+        assert!(actors(&map_byml).iter().any(|n| text(n, "Gyaml") == SOUL_BARRIER));
+        assert!(!actors(&map_byml).iter().any(|n| text(n, "Gyaml") == BARRIER));
+        let info_out: &Out = on.iter().find(|o| o.path == ACTOR_INFO).unwrap();
+        let game_out: &Out = on.iter().find(|o| o.path == GAME_ACTOR_INFO).unwrap();
+        let tag_out: &Out = on.iter().find(|o| o.path == TAG).unwrap();
+        let info_y: Byml = Byml::parse(&rf.zs.decompress(&info_out.z).unwrap()).unwrap();
+        let game_y: Byml = Byml::parse(&rf.zs.decompress(&game_out.z).unwrap()).unwrap();
+        let tag_t: Table = Table::parse(&rf.zs.decompress(&tag_out.z).unwrap()).unwrap();
+        assert!(crate::pickup_pack::rows::find(&info_y, SOUL_BARRIER).is_some());
+        assert!(crate::pickup_pack::rows::find(&game_y, SOUL_BARRIER).is_some());
+        assert!(!tag_t.tags_of(SOUL_BARRIER).is_empty());
+        let mut rst: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();
+        for o in &on {
+            crate::staging::grow_out(&mut rf, &mut rst, o).unwrap();
+        }
+        assert!(rst.get(SOUL_PACK).is_some());
+        assert!(rst.get(SOUL_AI).is_some());
+        assert!(rst.get(SOUL_AI_INFO).is_some());
+        assert!(rst.get(SOUL_PARAM).is_some());
     }
 }

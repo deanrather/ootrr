@@ -20,6 +20,7 @@ pub const WEAPONS: &[(&str, Pick, &str)] = &[
     ("hookshot", |d: &Dies| d.hookshot, "can_use(Hookshot)"),
     ("shield", |d: &Dies| d.shield, SHIELD),
     ("bow", |d: &Dies| d.bow, "can_use(Bow)"),
+    ("fire_arrows", |d: &Dies| d.fire_arrows, "can_use(Fire_Arrows)"),
 ];
 
 pub fn families(d: &ed::Data) -> Res<Tree<String, Vec<&Kind>>> {
@@ -34,8 +35,8 @@ pub fn families(d: &ed::Data) -> Res<Tree<String, Vec<&Kind>>> {
         out.entry(f.clone()).or_default().push(k);
     }
     for ks in out.values_mut() {
-        if ks.iter().any(|k| k.can_be_placed) {
-            ks.retain(|k| k.can_be_placed);
+        if ks.iter().any(|k| k.can_be_hand_placed) {
+            ks.retain(|k| k.can_be_hand_placed);
         }
     }
     Ok(out)
@@ -95,7 +96,7 @@ pub fn pair_terms(kinds: &[&Kind]) -> Vec<String> {
 pub const KEY: &str = "enemy_kill_rules";
 pub const ON: &str = "on";
 pub const SWORD: &str = "adult_sword or child_only(Kokiri_Sword)";
-pub const GROTTOS: [(&str, &str); 2] = [("KF Storms Grotto Chest", "has_shield"), ("GV Octorok Grotto Chest", "can_use(Iron_Boots)")];
+pub const GROTTOS: [(&str, &str); 2] = [("KF Storms Grotto Chest", "has_shield"), ("GV Octorok Grotto Chest", "can_use(Iron_Boots) and (Progressive_Strength_Upgrade, 2)")];
 
 pub fn wanted(over: &[(&str, &str)]) -> bool {
     over.iter().any(|(k, v)| *k == KEY && *v == ON)
@@ -139,7 +140,7 @@ mod tests {
         ("can_kill_deku_baba", Dir::Both, "the three magic-arrow ways are gone (bow unknown); the sword (either age) and the hammer are in on the kind's dies_by values"),
         ("can_kill_dinolfos", Dir::Both, "the Slingshot-with-Nuts way is gone (the slingshot does not kill it); Din's Fire is in, seen in the remake, 4 Dec 2026"),
         ("can_kill_dodongo", Dir::Narrower, "only under shuffle_master_sword: upstream lets an adult with the Bow and no sword kill it, and the kind's dies_by_bow is not true"),
-        ("can_kill_flare_dancer", Dir::Both, "Bombs or the hammer alone kill it, seen in the remake, with no second weapon beside them. The Hookshot way is gone, since no Hookshot kill is seen"),
+        ("can_kill_flare_dancer", Dir::Narrower, "only bomb-with-sword and hammer-with-sword kill it (dies_by_bomb and dies_by_hammer alone are false), so upstream's Hookshot, bomb-with-Sticks, and hammer-alone ways are gone"),
         ("can_kill_floormaster", Dir::Both, "the bombchus way and, under shuffle_master_sword, an adult's Bow alone are gone. Bombs alone count where upstream wants Bombs and Nuts"),
         ("can_kill_flying_peahat", Dir::Both, "upstream says child only, so an adult now counts with the weapons the kind's dies_by values name. The Bombs way of a child is gone (dies_by_bomb is false)"),
         ("can_kill_freezard", Dir::Both, "the sword counts for a child, and sticks are excluded"),
@@ -166,26 +167,26 @@ mod tests {
     ];
 
     const NEW: &[(&str, &str, &str)] = &[
-        ("can_kill_dark_link", "no upstream helper: Dark Link is placed only by the enemy randomizer", "has_sword or can_use(Megaton_Hammer)"),
-        ("can_kill_big_octo", "no upstream helper: Big Octo is placed only by the enemy randomizer", "(has_sword and can_use(Boomerang))"),
-        ("can_kill_meg", "no upstream helper: Meg is placed only by the enemy randomizer", "Bombs or (has_sword and can_use(Boomerang)) or (has_sword and can_use(Slingshot))"),
-        ("can_kill_gerudo_fighter", "no upstream helper: our Gerudo fighter, with the thief she copies, is placed only by the enemy randomizer", "has_sword or can_use(Megaton_Hammer)"),
-        ("can_kill_bari_enemy", "upstream's can_kill_bari is not used by any world file, so the kind gets its own name", "has_soul(Biri_and_Bari) and (has_sword or Bombs or can_use(Boomerang) or can_use(Megaton_Hammer) or can_use(Dins_Fire))"),
-        ("can_kill_bubble_red", "no upstream helper: the red Bubble is placed only by the enemy randomizer", "has_sword or Bombs or can_use(Slingshot) or can_use(Megaton_Hammer)"),
-        ("can_kill_leever_gate", "no upstream helper: the gate Leever is placed only by the enemy randomizer", "Bombs or can_use(Megaton_Hammer) or can_use(Dins_Fire)"),
-        ("can_kill_moblin", "no upstream helper: the Moblin and the club Moblin are placed only by the enemy randomizer", "has_sword or Bombs or can_use(Boomerang) or can_use(Slingshot) or can_use(Megaton_Hammer) or can_use(Dins_Fire)"),
-        ("can_kill_poe", "no upstream helper: the Poe is placed only by the enemy randomizer", "has_sword or Bombs or can_use(Boomerang) or can_use(Megaton_Hammer)"),
-        ("can_kill_shabom", "no upstream helper: the Shabom, with its always-respawning copy, is placed only by the enemy randomizer", "has_sword or can_use(Megaton_Hammer)"),
-        ("can_kill_shell_blade", "no upstream helper: the Shell Blade is placed only by the enemy randomizer", "has_sword or can_use(Megaton_Hammer)"),
-        ("can_kill_skullwalltula", "no upstream helper: the Skullwalltula is placed only by the enemy randomizer", "has_sword or Bombs or can_use(Megaton_Hammer) or can_use(Hookshot)"),
-        ("can_kill_spike", "no upstream helper: the Spike is placed only by the enemy randomizer", "has_sword or can_use(Megaton_Hammer)"),
-        ("can_kill_stalchild", "no upstream helper: anytime Stalchild copies are placed only by the enemy randomizer", "has_sword or Bombs or can_use(Slingshot) or can_use(Megaton_Hammer) or can_use(Dins_Fire) or can_use(Bow)"),
-        ("can_kill_anubis", "no upstream helper: custom Anubis copy is placed only by the enemy randomizer", "can_use(Dins_Fire)"),
-        ("can_kill_dead_hand", "no upstream helper: Dead Hand is placed only by the enemy randomizer", "has_sword or can_use(Megaton_Hammer)"),
-        ("can_kill_skull_kid", "no upstream helper: custom Skull Kid copy is placed only by the enemy randomizer", "has_sword or can_use(Megaton_Hammer)"),
-        ("can_kill_white_bubble", "no upstream helper: custom White Bubble copy is placed only by the enemy randomizer", "has_sword or can_use(Megaton_Hammer) or can_use(Dins_Fire)"),
-        ("can_kill_poe_sister", "no upstream helper: custom Poe Sister copies are placed only by the enemy randomizer", "has_sword or can_use(Megaton_Hammer)"),
-        ("can_kill_poe_fire", "no upstream helper: custom Hyrule Poe copy is placed only by the enemy randomizer", "can_use(Boomerang) or can_use(Slingshot)"),
+        ("can_kill_dark_link", "no upstream helper: Dark Link is placed only by the enemy randomizer", "has_soul(Dark_Link) and (has_sword or can_use(Megaton_Hammer))"),
+        ("can_kill_big_octo", "no upstream helper: Big Octo is placed only by the enemy randomizer", "has_soul(Octorok) and ((has_sword and can_use(Boomerang)))"),
+        ("can_kill_meg", "no upstream helper: Meg is placed only by the enemy randomizer", "has_soul(Poe) and (Bombs or (has_sword and can_use(Boomerang)) or (has_sword and can_use(Slingshot)))"),
+        ("can_kill_gerudo_fighter", "no upstream helper: our Gerudo fighter, with the thief she copies, is placed only by the enemy randomizer", "has_soul(Gerudo) and (has_sword or can_use(Megaton_Hammer))"),
+        ("can_kill_bari_enemy", "upstream's can_kill_bari is not used by any world file, so the kind gets its own name", "has_soul(Biri) and (has_sword or Bombs or can_use(Boomerang) or can_use(Megaton_Hammer) or can_use(Dins_Fire))"),
+        ("can_kill_bubble_red", "no upstream helper: the red Bubble is placed only by the enemy randomizer", "has_soul(Bubble) and (has_sword or Bombs or can_use(Slingshot) or can_use(Megaton_Hammer))"),
+        ("can_kill_leever_gate", "no upstream helper: the gate Leever is placed only by the enemy randomizer", "has_soul(Leever) and (Bombs or can_use(Megaton_Hammer) or can_use(Dins_Fire))"),
+        ("can_kill_moblin", "no upstream helper: the Moblin and the club Moblin are placed only by the enemy randomizer", "has_soul(Moblin) and (has_sword or Bombs or can_use(Boomerang) or can_use(Slingshot) or can_use(Megaton_Hammer) or can_use(Dins_Fire))"),
+        ("can_kill_poe", "no upstream helper: the Poe is placed only by the enemy randomizer", "has_soul(Poe) and (has_sword or Bombs or can_use(Boomerang) or can_use(Megaton_Hammer))"),
+        ("can_kill_shabom", "no upstream helper: the Shabom, with its always-respawning copy, is placed only by the enemy randomizer", "has_soul(Shabom) and (has_sword or can_use(Megaton_Hammer))"),
+        ("can_kill_shell_blade", "no upstream helper: the Shell Blade is placed only by the enemy randomizer", "has_soul(Shell_Blade) and (has_sword or can_use(Megaton_Hammer))"),
+        ("can_kill_skullwalltula", "no upstream helper: the Skullwalltula is placed only by the enemy randomizer", "has_soul(Skulltula) and (has_sword or Bombs or can_use(Megaton_Hammer) or can_use(Hookshot))"),
+        ("can_kill_spike", "no upstream helper: the Spike is placed only by the enemy randomizer", "has_soul(Spike) and (has_sword or can_use(Megaton_Hammer))"),
+        ("can_kill_stalchild", "no upstream helper: anytime Stalchild copies are placed only by the enemy randomizer", "has_soul(Stalchild) and (has_sword or Bombs or can_use(Slingshot) or can_use(Megaton_Hammer) or can_use(Dins_Fire) or can_use(Bow))"),
+        ("can_kill_anubis", "no upstream helper: custom Anubis copy is placed only by the enemy randomizer", "has_soul(Anubis) and (can_use(Dins_Fire) or can_use(Fire_Arrows))"),
+        ("can_kill_dead_hand", "no upstream helper: Dead Hand is placed only by the enemy randomizer", "has_soul(Dead_Hand) and (has_sword or can_use(Megaton_Hammer))"),
+        ("can_kill_skull_kid", "no upstream helper: custom Skull Kid copy is placed only by the enemy randomizer", "has_soul(Skull_Kid) and (has_sword or can_use(Megaton_Hammer))"),
+        ("can_kill_white_bubble", "no upstream helper: custom White Bubble copy is placed only by the enemy randomizer", "has_soul(Bubble) and (has_sword or can_use(Megaton_Hammer) or can_use(Dins_Fire))"),
+        ("can_kill_poe_sister", "no upstream helper: custom Poe Sister copies are placed only by the enemy randomizer", "has_soul(Poe) and (has_sword or can_use(Megaton_Hammer))"),
+        ("can_kill_poe_fire", "no upstream helper: custom Hyrule Poe copy is placed only by the enemy randomizer", "has_soul(Poe) and (can_use(Boomerang) or can_use(Slingshot) or can_use(Bow))"),
     ];
 
     fn new(f: &str) -> bool {
@@ -336,7 +337,7 @@ mod tests {
         assert_eq!(rule("can_kill_beamos", &fams["can_kill_beamos"]).unwrap(), "has_soul(Beamos) and (Bombs or can_use(Megaton_Hammer) or can_use(Dins_Fire))");
         assert_eq!(rule("can_kill_wolfos", &fams["can_kill_wolfos"]).unwrap(), "has_soul(Wolfos) and (has_sword or can_use(Slingshot) or can_use(Megaton_Hammer) or can_use(Dins_Fire))");
         assert_eq!(rule("can_kill_octorok", &fams["can_kill_octorok"]).unwrap(), format!("has_soul(Octorok) and (can_use(Boomerang) or can_use(Slingshot) or can_use(Hookshot) or {SHIELD} or can_use(Bow))"));
-        assert_eq!(rule("can_kill_flare_dancer", &fams["can_kill_flare_dancer"]).unwrap(), "has_soul(Flare_Dancer) and (Bombs or can_use(Megaton_Hammer))");
+        assert_eq!(rule("can_kill_flare_dancer", &fams["can_kill_flare_dancer"]).unwrap(), "has_soul(Flare_Dancer) and ((has_sword and Bombs) or (has_sword and can_use(Megaton_Hammer)))");
         assert!(!rule("can_kill_wolfos", &fams["can_kill_wolfos"]).unwrap().contains("can_take_damage"));
         assert_eq!(fams["can_kill_octorok"].iter().map(|k| k.dies_by.sword).collect::<Vec<Option<bool>>>(), vec![Some(false)]);
         for (f, ks) in &fams {
@@ -389,7 +390,7 @@ mod tests {
         let pair: Vec<String> = vec!["(has_sword and can_use(Boomerang))".to_string()];
         assert_eq!(pair_terms(&[octo, meg]), pair);
         assert_eq!(pair_terms(&[octo, wolfos]), pair, "a wolfos dies by the sword alone, so the pair kills it too");
-        let bare: Kind = Kind { dies_by_combo: Vec::new(), ..meg.clone() };
+        let bare: Kind = Kind { dies_by_combo: Vec::new(), soul: octo.soul.clone(), ..meg.clone() };
         assert!(pair_terms(&[octo, &bare]).is_empty());
         assert_eq!(rule("x", &[octo, &bare]).unwrap(), "False");
         let both: Kind = Kind { dies_by_combo: vec![["sword", "boomerang"]], ..wolfos.clone() };
@@ -442,7 +443,9 @@ mod tests {
         for (name, _) in GROTTOS {
             assert_eq!(location_rule(&off.regions, name), location_rule(&grottos, name), "{name}");
         }
-        assert!(location_rule(&grottos, GROTTOS[0].0).contains("can_kill_scrub") && location_rule(&grottos, GROTTOS[1].0).contains("can_kill_octorok"));
+        // The Octorok grotto chest needs no kill since the catalog edit of 2026-12-14 (Iron Boots and the
+        // Silver Gauntlets), so only the scrub grotto names a kill helper.
+        assert!(location_rule(&grottos, GROTTOS[0].0).contains("can_kill_scrub") && !location_rule(&grottos, GROTTOS[1].0).contains("can_kill_"));
         let on: Spec = crate::slice::logic::spec(&d, &[(KEY, ON)]).unwrap();
         let made: Tree<String, String> = match crate::logic_json::parse(&helpers().unwrap()).unwrap() {
             LJ::Obj(fields) => fields.into_iter().map(|(k, v)| (k, format!("{v:?}"))).collect(),

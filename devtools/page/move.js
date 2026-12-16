@@ -197,7 +197,7 @@ async function mvSave(label, changes, note) {
 async function mvDelete() {
   const rows = mvRows();
   if (!rows.length || EM.busy || UNDO.busy || mvRefuse(rows, "deleted")) return;
-  const name = S.map.name, base = undoBase(name), entries = [];
+  const name = S.map.name, base = undoBase(name), entries = [], deletedGuards = [];
   const label = rows.length === 1 ? `deleted ${rows[0].kind}` : `deleted ${rows.length} enemies`;
   EM.busy = true; emSay(`Saving: ${label}...`);
   let bad = "";
@@ -211,6 +211,8 @@ async function mvDelete() {
       const j = await post("/api/placements/edit", { op: "delete", id: r.id, version: ver, rev: revs[r.id] });
       ver = j.version;
       entries.push({ kind: "placement", map: base, id: r.id, before: o, after: null, rev: null, at: j.index, raw: j.text });
+      const gate = o.gate || (typeof emGuardOf === "function" ? emGuardOf(r)[0] : "");
+      if (gate) deletedGuards.push({ id: r.id, gate });
       EM.baseRows = EM.baseRows.filter(x => x.id !== r.id);
       emSyncRows();
       MV.picked.delete(r.id);
@@ -219,7 +221,18 @@ async function mvDelete() {
     bad = e.message;
     try { await mvReload(); } catch (e2) { bad += ` (and the enemies can't be re-read: ${e2.message})`; }
   }
-  if (entries.length) undoPush(label, entries);
+  let undoRecs = entries;
+  if (deletedGuards.length && typeof gedDropWatches === "function") {
+    try {
+      const dropped = await gedDropWatches(base, deletedGuards);
+      if (Array.isArray(dropped) && dropped.length) {
+        undoRecs = [...entries, ...dropped];
+      }
+    } catch (e) {
+      bad = bad ? `${bad}; gate watches were not updated: ${e.message}` : `gate watches were not updated: ${e.message}`;
+    }
+  }
+  if (undoRecs.length) undoPush(label, undoRecs);
   EM.busy = false;
   if (bad) emSay(`Not saved: ${bad}${entries.length ? ` (${entries.length} of ${rows.length} were deleted and can be undone)` : ""}`, true);
   else emSay(`Deleted ${entries.length}. Ctrl+Z brings them back.`);
@@ -248,7 +261,7 @@ function mvStart(e, kind, ref) {
 }
 
 $("gl").addEventListener("pointerdown", e => {
-  if (e.button !== 0 || !EM.open || EM.busy || UNDO.busy || MV.drag || emPlacing() || !S.map || S.map.name !== EM.name || EM.why) return;
+  if (e.button !== 0 || !EM.open || EM.busy || UNDO.busy || MV.drag || emPlacing() || (typeof GED !== "undefined" && (GED.add || GED.nw || GED.mg || GED.drag)) || !S.map || S.map.name !== EM.name || EM.why) return;
   const [x, y] = mvAt(e), a = mvHitArrow(x, y);
   const hit = a || emPick(x, y);
   if (!hit) return;

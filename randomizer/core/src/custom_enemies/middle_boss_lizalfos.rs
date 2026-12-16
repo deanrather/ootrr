@@ -1,6 +1,7 @@
 use std::collections::HashMap as Map;
 
 use crate::byml::{Byml, Node as Nd};
+use crate::custom_enemies::anchors;
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::difficulty::ambush::{self as am, vec3 as v3};
 use crate::difficulty::extras::{fresh, gyaml as gy, pos, tally};
@@ -30,8 +31,6 @@ const BSA_REF: &str = "BSARef";
 const BRAIN_KEY: &str = "BrainAinPath";
 const OLD_BRAIN: &str = "Work/AI/Root/Enemy_MiddleBoss_Lizalfos.brain.root.ain";
 const NEW_BRAIN: &str = "Work/AI/Root/Enemy_Lizalfos.brain.root.ain";
-const EXT: &str = ".bcett.byml.zs";
-const BANC: &str = "Banc/";
 const OFFSETS: [[f32; 2]; 5] = [
     [0.0, 0.0],
     [RING_RADIUS, 0.0],
@@ -69,7 +68,9 @@ pub fn placed(rf: &mut Romfs, outs: &[Out]) -> Res<Vec<&'static str>> {
 }
 
 pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
-    pk::stage_with(rf, have, rst, &[CLASS], base_of, build)
+    let mut m: Made = pk::stage_with(rf, have, rst, &[CLASS], base_of, build)?;
+    pk::size_new(rf, have, rst, &mut m, BASE, CLASS, &[BSA_DST])?;
+    Ok(m)
 }
 
 pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str]) -> Res<usize> {
@@ -119,26 +120,12 @@ fn patch_banc(rf: &mut Romfs, o: &mut Out) -> Res<bool> {
     Ok(true)
 }
 
-fn attach_banc(rf: &mut Romfs, active: bool, outs: &mut Vec<Out>) -> Res<()> {
-    if !active {
-        return Ok(());
-    }
-    for o in outs.iter_mut() {
-        if o.path.starts_with(BANC) && o.path.ends_with(EXT) {
-            patch_banc(rf, o)?;
-        }
-    }
-    Ok(())
-}
-
 pub fn attach_banc_forced(rf: &mut Romfs, picks: &[Pick], forced: &[En], outs: &mut Vec<Out>) -> Res<()> {
-    let active: bool = picks.iter().any(|p: &Pick| p.to == KIND) || forced.iter().any(|e: &En| e.kind == KIND);
-    attach_banc(rf, active, outs)
+    anchors::attach_forced(rf, KIND, picks, forced, outs, patch_banc)
 }
 
 pub fn attach_banc_extras(rf: &mut Romfs, adds: &[&Add], outs: &mut Vec<Out>) -> Res<()> {
-    let active: bool = adds.iter().any(|a: &&Add| a.kind == KIND);
-    attach_banc(rf, active, outs)
+    anchors::attach_extras(rf, KIND, adds, outs, patch_banc)
 }
 
 #[cfg(test)]
@@ -146,6 +133,7 @@ mod tests {
     use std::path::PathBuf as PB;
 
     use super::*;
+    use crate::difficulty::extras::EXT;
     use crate::ainb::{audit, Ainb};
     use crate::enemy_rando::data::{self as ed, Placement, Scope, Source as Src};
     use crate::enemy_rando::write as ew;
@@ -166,10 +154,19 @@ mod tests {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let rst: Rst = crate::rsizetable::load(&mut rf).unwrap();
+        let mut rst: Rst = crate::rsizetable::load(&mut rf).unwrap();
         let m: Made = stage(&mut rf, &none, &rst).unwrap();
+        assert!(m.grown.is_empty(), "unexpected grown vanilla files: {:?}", m.grown);
         let po: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(CLASS)).unwrap();
         let es: Vec<Entry> = crate::sarc::parse(&rf.zs.decompress(&po.z).unwrap()).unwrap();
+        let orig: Vec<Entry> = crate::sarc::parse(&rf.read_zs(&pk::pack_of(BASE)).unwrap()).unwrap();
+        for b in &orig {
+            let got: &Entry = es.iter().find(|e| e.name == b.name).unwrap();
+            assert_eq!(got.data, b.data, "{CLASS} mutated vanilla path {}", b.name);
+        }
+        assert!(m.sizes.iter().any(|(k, _)| k == BSA_DST));
+        assert!(pk::sized(&mut rf, &mut rst, &m).unwrap() >= m.sizes.len());
+        assert!(rst.get(BSA_DST).is_some());
         let mut ainbs: usize = 0;
         for e in es.iter().filter(|e: &&Entry| e.name.ends_with(".ainb")) {
             let a: Ainb = Ainb::parse(&e.data).unwrap();

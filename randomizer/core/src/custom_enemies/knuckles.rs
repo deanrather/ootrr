@@ -79,7 +79,7 @@ mod tests {
             assert_eq!(base_of(c), Some(b));
             assert_eq!(origin(c), b);
             assert_eq!(origin(b), b);
-            assert!(c.starts_with("Enemy_C_Knuckle") && crate::enemy_rando::data::data().unwrap().kind(c).is_some_and(|k| k.can_be_placed));
+            assert!(c.starts_with("Enemy_C_Knuckle") && crate::enemy_rando::data::data().unwrap().kind(c).is_some_and(|k| k.can_be_randomly_placed));
         }
         assert_eq!(base_of("Enemy_IronKnuckle_Silver"), None);
         assert_eq!(shape(), vec![(wake::KEY.to_string(), Node::Bool(true))]);
@@ -90,7 +90,7 @@ mod tests {
         let d: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data().unwrap();
         for (b, c) in PAIRS {
             let (k, v) = (d.kind(c).unwrap(), d.kind(b).unwrap());
-            assert!(k.can_be_placed && !v.can_be_placed, "{c}");
+            assert!(k.can_be_randomly_placed && !v.can_be_randomly_placed, "{c}");
             assert_eq!(k.base.as_deref(), Some(b));
             assert_eq!((k.dies_by.clone(), k.rank, k.can_kill.clone(), k.soul.clone(), k.body.clone(), k.needs.clone()), (v.dies_by.clone(), v.rank, v.can_kill.clone(), v.soul.clone(), v.body.clone(), v.needs.clone()), "{c}");
             assert!(k.max_per_room.is_some() && v.max_per_room.is_some(), "{c}");

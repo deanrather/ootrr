@@ -335,7 +335,8 @@ pub fn table() -> Res<Pool> {
 }
 
 pub fn area_of(name: &str) -> String {
-    name.split(" GS").next().unwrap_or(name).trim_end().to_string()
+    let cut: &str = if name.ends_with(" GS") { " " } else { " GS" };
+    name.split(cut).next().unwrap_or(name).to_string()
 }
 
 pub fn vanilla() -> Res<Vec<Vanilla>> {
@@ -612,22 +613,37 @@ fn put_loc(files: &mut [Lj], region: &str, name: &str, rule: &str) -> Res<()> {
     }
 }
 
-pub fn patch_regions(files: &mut [Lj], swaps: &[Swap]) -> Res<usize> {
+pub fn patch_regions(files: &mut [Lj], swaps: &[Swap], over: &[(&str, &str)]) -> Res<usize> {
     for s in swaps {
-        let rule: String = ruled(&s.custom, &pool_rule(files, &s.custom)?)?.rule;
+        let own: String = ruled(&s.custom, &pool_rule(files, &s.custom)?)?.rule;
+        let rule: String = if crate::slice::no_logic::wanted(over) {
+            "True".to_string()
+        } else if crate::gold_souls::wanted(over) {
+            crate::slice::gold_rules::lock(&own)
+        } else {
+            own
+        };
         take_loc(files, &s.vanilla.name)?;
         put_loc(files, &s.custom.region, &s.vanilla.name, &rule)?;
     }
     Ok(swaps.len())
 }
 
-pub fn patch_world(s: &mut crate::world::Spec, seed: &str) -> Res<Plan> {
+pub fn patch_world(s: &mut crate::world::Spec, seed: &str, over: &[(&str, &str)]) -> Res<Plan> {
     let t: Pool = table()?;
     check_orphans(&s.regions, &t)?;
     rules_in(&s.regions, &t)?;
     let p: Plan = plan_pool_with(&t, &vanilla()?, seed)?;
-    patch_regions(&mut s.regions, &p.swaps)?;
+    patch_regions(&mut s.regions, &p.swaps, over)?;
     Ok(p)
+}
+
+pub fn world_for(d: &crate::slice::data::Data, p: &crate::slice::support::Plan, over: &[(&str, &str)], lay: Option<&crate::shops::Layout>, priced: &[(String, i32)], seed: &str) -> Res<crate::world::World> {
+    let mut s: crate::world::Spec = crate::slice::logic::world_spec(d, over, lay, priced)?;
+    if p.difficulty.gs_move {
+        patch_world(&mut s, seed, over)?;
+    }
+    crate::slice::logic::world_from(s)
 }
 
 pub fn wall_rot(facing: f32) -> [f32; 3] {
@@ -1115,7 +1131,7 @@ pub fn place(y: &mut Byml, mut node: Node, c: &Custom, raw: &[u8]) -> Res<usize>
     let spot: &Spot = &c.spot;
     let (rooms, anchor): (Vec<([f32; 3], i32)>, [f32; 3]) = (rooms_of(actors_of(y)), anchor_of(c, actors_of(y)));
     let own: Option<i32> = c.room.or_else(|| room_at(&rooms, anchor));
-    rm_dyn(&mut node, &[GS_POP, GS_CHECK, GS_HIGHT, GS_SPEED, GS_WARP_ROT, NOCTURNAL, ROOM]);
+    rm_dyn(&mut node, &[GS_POP, GS_CHECK, GS_HIGHT, GS_SPEED, GS_WARP_ROT, NOCTURNAL, ROOM, crate::difficulty::enemy_presence::SOIL]);
     node.remove("Links");
     if c.nocturnal {
         set_dyn(&mut node, NOCTURNAL, Node::Bool(true));
@@ -1721,6 +1737,7 @@ mod tests {
     #[test]
     fn areas_and_their_quotas_come_from_the_class_table() {
         assert_eq!(area_of("OGC GS"), "OGC");
+        assert_eq!(area_of("LLR Tower Vines GS"), "LLR");
         assert_eq!(area_of("Bottom of the Well GS East Inner Room"), "Bottom of the Well");
         assert_eq!(area_of("KF GS Know It All House"), "KF");
         let rows: Vec<Vanilla> = vanilla().unwrap();
@@ -1893,7 +1910,7 @@ mod tests {
         c.region = "B".to_string();
         c.nocturnal = true;
         let w: Swap = Swap { vanilla: old(77, None), custom: c.clone() };
-        assert_eq!(patch_regions(&mut f, std::slice::from_ref(&w)).unwrap(), 1);
+        assert_eq!(patch_regions(&mut f, std::slice::from_ref(&w), &[]).unwrap(), 1);
         assert_eq!(loc_rule(&f, "A", "Test GS"), None, "it leaves its old region");
         assert_eq!(loc_rule(&f, "A", "Chest").as_deref(), Some("True"), "the rest of the region stays");
         assert_eq!(loc_rule(&f, "B", "Test GS").as_deref(), Some("is_child and can_get_night_gs"), "the rule is the one under gs_pool of the new region");
@@ -1903,22 +1920,22 @@ mod tests {
         let mut same: Custom = c.clone();
         same.id = "y".to_string();
         same.region = "A".to_string();
-        patch_regions(&mut f, &[Swap { vanilla: old(77, None), custom: same }]).unwrap();
+        patch_regions(&mut f, &[Swap { vanilla: old(77, None), custom: same }], &[]).unwrap();
         assert_eq!(loc_rule(&f, "A", "Test GS").as_deref(), Some("is_child and can_get_night_gs"), "the same region takes the new rule");
         let mut f: Vec<Lj> = logic_files();
         let mut far: Custom = c.clone();
         far.region = "Nowhere".to_string();
-        assert!(patch_regions(&mut f, &[Swap { vanilla: old(77, None), custom: far }]).unwrap_err().to_string().contains("is in region Nowhere"));
+        assert!(patch_regions(&mut f, &[Swap { vanilla: old(77, None), custom: far }], &[]).unwrap_err().to_string().contains("is in region Nowhere"));
         assert_eq!(f, logic_files(), "a refused swap changes nothing");
         let mut f: Vec<Lj> = logic_files();
         let gone: Swap = Swap { vanilla: Vanilla { name: "Missing GS".to_string(), ..old(77, None) }, custom: c.clone() };
-        assert!(patch_regions(&mut f, &[gone]).unwrap_err().to_string().contains("Missing GS matched 0"));
+        assert!(patch_regions(&mut f, &[gone], &[]).unwrap_err().to_string().contains("Missing GS matched 0"));
         let mut f: Vec<Lj> = logic_files();
         let mut unruled: Custom = c.clone();
         unruled.id = "w".to_string();
-        assert!(patch_regions(&mut f, &[Swap { vanilla: old(77, None), custom: unruled }]).unwrap_err().to_string().contains("w has no logic rule"));
+        assert!(patch_regions(&mut f, &[Swap { vanilla: old(77, None), custom: unruled }], &[]).unwrap_err().to_string().contains("w has no logic rule"));
         let mut f: Vec<Lj> = logic_files();
-        assert_eq!(patch_regions(&mut f, &[]).unwrap(), 0);
+        assert_eq!(patch_regions(&mut f, &[], &[]).unwrap(), 0);
         assert_eq!(f, logic_files());
     }
 
@@ -1943,7 +1960,7 @@ mod tests {
         let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
         let (seed, plan): (String, Plan) = seed_with_swaps();
         let mut s: crate::world::Spec = crate::slice::logic::world_spec(&d, &[], None, &[]).unwrap();
-        let got: Plan = patch_world(&mut s, &seed).unwrap();
+        let got: Plan = patch_world(&mut s, &seed, &[]).unwrap();
         assert_eq!(got, plan);
         for sw in &plan.swaps {
             let want: String = pool_rule(&s.regions, &sw.custom).unwrap();
@@ -1955,10 +1972,10 @@ mod tests {
         }
         let mut stripped: crate::world::Spec = crate::slice::logic::world_spec(&d, &[], None, &[]).unwrap();
         assert_eq!(drop_pools(&mut stripped.regions), 2, "the two shipped regions carry a gs_pool");
-        assert!(patch_world(&mut stripped, &seed).unwrap_err().to_string().contains("has no logic rule"), "a pool spot without a gs_pool rule is refused");
+        assert!(patch_world(&mut stripped, &seed, &[]).unwrap_err().to_string().contains("has no logic rule"), "a pool spot without a gs_pool rule is refused");
         let mut extra: crate::world::Spec = crate::slice::logic::world_spec(&d, &[], None, &[]).unwrap();
         add_pool_rule(&mut extra.regions, "Kokiri Forest", "kf-gone", "is_child");
-        assert!(patch_world(&mut extra, &seed).unwrap_err().to_string().contains("rule for kf-gone, which is not a spot"), "a gs_pool rule without a pool spot is refused");
+        assert!(patch_world(&mut extra, &seed, &[]).unwrap_err().to_string().contains("rule for kf-gone, which is not a spot"), "a gs_pool rule without a pool spot is refused");
     }
 
     fn spec_rule(files: &[Lj], region: &str, name: &str) -> Option<String> {
@@ -2000,8 +2017,8 @@ mod tests {
         assert_eq!(r.classes, vec!["boomerang", "hookshot", NIGHT]);
         assert_eq!(reach_needs(&c, &r.classes), Some(vec!["boomerang".to_string(), "hookshot".to_string(), NIGHT.to_string()]));
         assert_eq!(unmet(&r.classes), vec!["boomerang", "hookshot"]);
-        let v: Vanilla = vanilla().unwrap().into_iter().find(|v| v.name == "Dodongos Cavern GS Alcove Above Stairs").unwrap();
-        assert_eq!(patch_regions(&mut s.regions, &[Swap { vanilla: v.clone(), custom: c }]).unwrap(), 1);
+        let v: Vanilla = vanilla().unwrap().into_iter().find(|v| v.name == "Dodongos Cavern GS Before Bridge Bombable Wall").unwrap();
+        assert_eq!(patch_regions(&mut s.regions, &[Swap { vanilla: v.clone(), custom: c }], &[]).unwrap(), 1);
         assert_eq!(spec_rule(&s.regions, region, &v.name).as_deref(), Some(rule));
         let w: crate::world::World = crate::slice::logic::world_from(s).unwrap();
         assert_eq!(region_of_loc(&w, &v.name), region);
@@ -2032,6 +2049,38 @@ mod tests {
             if let Some(l) = base.loc(&v.name) {
                 assert_eq!(region_of_loc(&w1, &v.name), base.regions[base.locs[l].region].name, "{} stays", v.name);
             }
+        }
+    }
+
+    #[test]
+    fn feat_a_moved_gold_skulltula_waits_for_the_soul_in_the_logic_and_no_logic_opens_it() {
+        use crate::settings::{Settings as St, Value as V};
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let (seed, plan): (String, Plan) = seed_with_swaps();
+        let mut st: St = St::default();
+        st.set(SETTING, V::Bool(true)).unwrap();
+        st.set(crate::gold_souls::SETTING, V::s(crate::gold_souls::ONE)).unwrap();
+        for mix in ["off", "random"] {
+            st.set(crate::difficulty::RANDOMIZER, V::s(mix)).unwrap();
+            let p: crate::slice::support::Plan = crate::slice::support::plan(&st).unwrap();
+            let (mut w, _): (crate::world::World, Vec<crate::enemy_rando::plan::Pick>) = crate::slice::generate::world_for(&d, &p, None, &seed, &[]).unwrap();
+            crate::slice::starts::add(&d, &p, &mut w, &seed).unwrap();
+            let v: crate::world::Placement = crate::slice::fill::vanilla_place(&w, &d).unwrap();
+            let soul: usize = w.item(crate::gold_souls::ITEM).unwrap();
+            let rest: Vec<usize> = (0..w.items.names.len()).filter(|i| *i != soul).collect();
+            let every: Vec<usize> = (0..w.items.names.len()).collect();
+            let (none, all): (crate::search::Search, crate::search::Search) = (crate::search::explore(&w, &v, &rest), crate::search::explore(&w, &v, &every));
+            for s in &plan.swaps {
+                let l: usize = w.loc(&s.vanilla.name).unwrap();
+                assert!(!none.loc_access(l), "{mix}: {} is reached at {} without the soul", s.vanilla.name, s.custom.id);
+                assert!(all.loc_access(l), "{mix}: {} is not reached at {} with the soul", s.vanilla.name, s.custom.id);
+            }
+        }
+        let open: [(&str, &str); 2] = [(crate::slice::no_logic::LOGIC_KEY, "true"), (crate::gold_souls::LOGIC, "true")];
+        let mut s: crate::world::Spec = crate::slice::logic::world_spec(&d, &open, None, &[]).unwrap();
+        patch_world(&mut s, &seed, &open).unwrap();
+        for sw in &plan.swaps {
+            assert_eq!(spec_rule(&s.regions, &sw.custom.region, &sw.vanilla.name).as_deref(), Some("True"), "No Logic: {}", sw.vanilla.name);
         }
     }
 

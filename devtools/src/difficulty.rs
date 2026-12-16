@@ -273,9 +273,19 @@ fn excluded_counts(placements: &[Json], goal_rules: Option<&Json>) -> Json {
         .with("named_exception", Json::Int(named_exception))
 }
 
+#[cfg(test)]
 pub fn load(modkit: Option<&P>) -> Res<Json> {
-    let mk: &P = modkit.ok_or(Error::Format("the viewer was not started with --longshot-mod, so it has no enemy difficulty data"))?;
-    let data: PB = mk.join("data");
+    let data: Option<PB> = modkit.map(|mk| mk.join("data"));
+    load_dir(data.as_deref(), true, "modkit")
+}
+
+#[cfg(test)]
+pub fn load_dir(data_dir: Option<&P>, can_export: bool, data_source: &str) -> Res<Json> {
+    load_dir_with_goal(data_dir, data_dir, can_export, data_source)
+}
+
+pub fn load_dir_with_goal(data_dir: Option<&P>, goal_dir: Option<&P>, can_export: bool, data_source: &str) -> Res<Json> {
+    let data: &P = data_dir.ok_or(Error::Format("no data folder is open for enemy difficulty"))?;
     let (weights, weights_from_file, weights_error): ([[u64; 10]; 4], bool, Option<String>) =
         match read_opt_json(&data.join(WEIGHTS_FILE)) {
             Ok(Some(j)) => match parse_weights_json(&j) {
@@ -289,7 +299,13 @@ pub fn load(modkit: Option<&P>) -> Res<Json> {
     let kind_rows: &[(String, Json)] = kinds_j.as_obj().ok_or(Error::Format("enemy_kinds.json is not an object"))?;
     let places_j: Json = read_json(&data.join(PLACEMENTS_FILE))?;
     let placements: &[Json] = places_j.as_arr().ok_or(Error::Format("enemy_placements.json is not a list"))?;
-    let goal_rules: Option<Json> = read_opt_json(&data.join(GOAL_RULES_FILE))?;
+    let goal_rules: Option<Json> = match read_opt_json(&data.join(GOAL_RULES_FILE))? {
+        Some(j) => Some(j),
+        None => match goal_dir {
+            Some(gd) => read_opt_json(&gd.join(GOAL_RULES_FILE))?,
+            None => None,
+        },
+    };
 
     let mut all_ranks: HM<String, u8> = HM::new();
     let mut all_kind_ranks: Json = Json::obj();
@@ -299,7 +315,12 @@ pub fn load(modkit: Option<&P>) -> Res<Json> {
         let rank: u8 = kind_rank(r);
         all_ranks.insert(id.clone(), rank);
         all_kind_ranks.put(id, Json::Int(i64::from(rank)));
-        if r.get("can_be_placed").and_then(Json::as_bool) != Some(true) {
+        let placeable: bool = r
+            .get("can_be_randomly_placed")
+            .or_else(|| r.get("can_be_placed"))
+            .and_then(Json::as_bool)
+            == Some(true);
+        if !placeable {
             continue;
         }
         kinds_at_rank[(rank - 1) as usize] += 1;
@@ -329,6 +350,8 @@ pub fn load(modkit: Option<&P>) -> Res<Json> {
         .with("defaults", weights_to_json(&DEFAULT_WEIGHTS))
         .with("weights_from_file", Json::Bool(weights_from_file))
         .with("weights_error", weights_error.map_or(Json::Null, Json::from))
+        .with("can_export", Json::Bool(can_export))
+        .with("data_source", data_source.into())
         .with("kinds", Json::Arr(kinds_arr))
         .with("all_kind_ranks", all_kind_ranks)
         .with("vanilla", vanilla))
@@ -564,16 +587,27 @@ fn rename_temp(tmp: &P, p: &P) -> Hr<()> {
     Ok(())
 }
 
+#[cfg(test)]
 pub fn save(modkit: Option<&P>, body: &Json) -> Hr<Json> {
     save_with(modkit, body, rename_temp)
 }
 
-fn save_with<F: FnMut(&P, &P) -> Hr<()>>(modkit: Option<&P>, body: &Json, mut rename: F) -> Hr<Json> {
-    let mk: &P = modkit.ok_or_else(|| Fail::new(404, "requires --longshot-mod"))?;
+#[cfg(test)]
+fn save_with<F: FnMut(&P, &P) -> Hr<()>>(modkit: Option<&P>, body: &Json, rename: F) -> Hr<Json> {
+    let data: Option<PB> = modkit.map(|mk| mk.join("data"));
+    save_dir_with(data.as_deref(), body, rename)
+}
+
+pub fn save_dir(data_dir: Option<&P>, body: &Json) -> Hr<Json> {
+    save_dir_with(data_dir, body, rename_temp)
+}
+
+fn save_dir_with<F: FnMut(&P, &P) -> Hr<()>>(data_dir: Option<&P>, body: &Json, mut rename: F) -> Hr<Json> {
+    let data: &P = data_dir.ok_or_else(|| Fail::new(404, "no data folder is open for enemy difficulty"))?;
     let weights_j: &Json = body.get("weights").ok_or_else(|| Fail::bad("weights is missing"))?;
     let weights: [[u64; 10]; 4] = parse_weights_json(weights_j)?;
     let ranks: Vec<(String, i64)> = parse_ranks(body)?;
-    let data: PB = mk.join("data");
+    let _g: std::sync::MutexGuard<'static, ()> = crate::data_lock::hold();
     let kinds_path: PB = data.join(KINDS_FILE);
     let (new_kinds, updated): (Option<String>, Vec<(String, i64)>) = if ranks.is_empty() {
         (None, Vec::new())
@@ -582,7 +616,7 @@ fn save_with<F: FnMut(&P, &P) -> Hr<()>>(modkit: Option<&P>, body: &Json, mut re
         plan_rank_edits(&kinds_text, &ranks)?
     };
     if !data.is_dir() {
-        fs::create_dir_all(&data).map_err(|e| Fail::new(500, &format!("failed to create {}: {e}", data.display())))?;
+        fs::create_dir_all(data).map_err(|e| Fail::new(500, &format!("failed to create {}: {e}", data.display())))?;
     }
     let weights_path: PB = data.join(WEIGHTS_FILE);
     let prev_weights: Option<String> = match fs::read_to_string(&weights_path) {
@@ -617,7 +651,7 @@ fn save_with<F: FnMut(&P, &P) -> Hr<()>>(modkit: Option<&P>, body: &Json, mut re
             None => fs::remove_file(&weights_path).map_err(|re| re.to_string()),
         };
         if let Err(rb_err) = rolled_back {
-            return Err(Fail::new(500, &format!("{WEIGHTS_FILE} was saved before {} rollback failed ({rb_err}); {}", e.msg, e.msg)));
+            return Err(Fail::new(500, &format!("{WEIGHTS_FILE} was saved but {} failed and rollback failed ({rb_err})", e.msg)));
         }
         return Err(e);
     }
@@ -664,9 +698,100 @@ mod tests {
     #[test]
     fn load_and_save_require_longshot_mod() {
         let err_load: Error = load(None).unwrap_err();
-        assert!(matches!(err_load, Error::Format(_)), "{err_load}");
-        let err_save: Fail = save(None, &Json::obj().with("weights", weights_to_json(&DEFAULT_WEIGHTS))).unwrap_err();
+        assert!(matches!(err_load, Error::Format("no data folder is open for enemy difficulty")), "{err_load}");
+        let err_dir_load: Error = load_dir(None, false, "data_dir").unwrap_err();
+        assert!(matches!(err_dir_load, Error::Format("no data folder is open for enemy difficulty")), "{err_dir_load}");
+        let body: Json = Json::obj().with("weights", weights_to_json(&DEFAULT_WEIGHTS));
+        let err_save: Fail = save(None, &body).unwrap_err();
         assert_eq!(err_save.status, 404);
+        assert_eq!(err_save.msg, "no data folder is open for enemy difficulty");
+        let err_dir_save: Fail = save_dir(None, &body).unwrap_err();
+        assert_eq!(err_dir_save.status, 404);
+        assert_eq!(err_dir_save.msg, "no data folder is open for enemy difficulty");
+    }
+
+    #[test]
+    fn load_dir_and_save_dir_work_directly_on_data_dir_without_goal_rules() {
+        let seq: u64 = SEQ.fetch_add(1, Ordering::Relaxed);
+        let dd: PB = std::env::temp_dir().join(format!("ootrr-diff-datadir-{}-{seq}", std::process::id()));
+        let _ = fs::remove_dir_all(&dd);
+        fs::create_dir_all(&dd).unwrap();
+        let kinds_text: &str = concat!(
+            "{\n",
+            " \"Enemy_Keese\": {\n",
+            "  \"name\": \"Keese\",\n",
+            "  \"rank\": 1,\n",
+            "  \"source\": \"vanilla\",\n",
+            "  \"anchors\": [\"air\"],\n",
+            "  \"can_be_placed\": true,\n",
+            "  \"notes\": {\"keep\": true}\n",
+            " },\n",
+            " \"Enemy_Stalfos\": {\n",
+            "  \"name\": \"Stalfos\",\n",
+            "  \"rank\": 6,\n",
+            "  \"source\": \"vanilla\",\n",
+            "  \"anchors\": [\"floor\"],\n",
+            "  \"can_be_randomly_placed\": true,\n",
+            "  \"can_be_hand_placed\": true\n",
+            " },\n",
+            " \"Enemy_HandOnly\": {\n",
+            "  \"name\": \"Hand Only\",\n",
+            "  \"rank\": 9,\n",
+            "  \"source\": \"custom\",\n",
+            "  \"anchors\": [\"floor\"],\n",
+            "  \"can_be_randomly_placed\": false,\n",
+            "  \"can_be_hand_placed\": true\n",
+            " }\n",
+            "}\n",
+        );
+        let places_text: &str = concat!(
+            "[\n",
+            " {\"id\":\"v1\",\"source\":\"vanilla\",\"scope\":\"enemy\",\"kind\":\"Enemy_Keese\",\"can_be_swapped\":true},\n",
+            " {\"id\":\"v2\",\"source\":\"vanilla\",\"scope\":\"enemy\",\"kind\":\"Enemy_Stalfos\",\"can_be_swapped\":false,\"cannot_be_swapped_reason\":\"untested\"},\n",
+            " {\"id\":\"v3\",\"source\":\"vanilla\",\"scope\":\"enemy\",\"kind\":\"Enemy_Keese\",\"can_be_swapped\":false,\"cannot_be_swapped_reason\":\"needs fixing: room\"},\n",
+            " {\"id\":\"v4\",\"source\":\"vanilla\",\"scope\":\"enemy\",\"kind\":\"Enemy_Keese\",\"can_be_swapped\":false,\"cannot_be_swapped_reason\":\"story fight\"},\n",
+            " {\"id\":\"v5\",\"source\":\"vanilla\",\"scope\":\"boss\",\"kind\":\"Enemy_Stalfos\",\"can_be_swapped\":false}\n",
+            "]\n",
+        );
+        fs::write(dd.join(KINDS_FILE), kinds_text).unwrap();
+        fs::write(dd.join(PLACEMENTS_FILE), places_text).unwrap();
+
+        let loaded: Json = load_dir(Some(&dd), false, "data_dir").unwrap();
+        assert_eq!(loaded.get("can_export"), Some(&Json::Bool(false)));
+        assert_eq!(loaded.get("data_source").and_then(Json::as_str), Some("data_dir"));
+        assert_eq!(loaded.get("weights_from_file"), Some(&Json::Bool(false)));
+        let loaded_kinds: &[Json] = loaded.get("kinds").and_then(Json::as_arr).unwrap();
+        assert_eq!(loaded_kinds.len(), 2);
+        assert!(loaded_kinds.iter().all(|k| k.get("id").and_then(Json::as_str) != Some("Enemy_HandOnly")));
+        let in_goal: &Json = loaded.get("vanilla").and_then(|v| v.get("in_goal")).unwrap();
+        assert_eq!(in_goal.get("spots").and_then(Json::as_i64), Some(3));
+        assert_eq!(in_goal.get("total").and_then(Json::as_i64), Some(8));
+        let swappable: &Json = loaded.get("vanilla").and_then(|v| v.get("swappable")).unwrap();
+        assert_eq!(swappable.get("spots").and_then(Json::as_i64), Some(1));
+        let excluded: &Json = loaded.get("vanilla").and_then(|v| v.get("excluded")).unwrap();
+        assert_eq!(excluded.get("boss").and_then(Json::as_i64), Some(1));
+        assert_eq!(excluded.get("named_exception").and_then(Json::as_i64), Some(1));
+
+        let mut w: [[u64; 10]; 4] = DEFAULT_WEIGHTS;
+        w[0][0] = 55;
+        let body: Json = Json::obj()
+            .with("weights", weights_to_json(&w))
+            .with("ranks", Json::obj().with("Enemy_Keese", Json::Int(2)).with("Enemy_Stalfos", Json::Int(6)));
+        let saved: Json = save_dir(Some(&dd), &body).unwrap();
+        assert_eq!(saved.get("ok"), Some(&Json::Bool(true)));
+        assert_eq!(saved.get("updated_ranks"), Some(&Json::obj().with("Enemy_Keese", Json::Int(2))));
+        assert!(!dd.join("data").exists());
+        assert!(dd.join(WEIGHTS_FILE).is_file());
+
+        let reloaded: Json = load_dir(Some(&dd), false, "data_dir").unwrap();
+        assert_eq!(reloaded.get("can_export"), Some(&Json::Bool(false)));
+        assert_eq!(reloaded.get("data_source").and_then(Json::as_str), Some("data_dir"));
+        assert_eq!(reloaded.get("weights_from_file"), Some(&Json::Bool(true)));
+        assert_eq!(reloaded.get("weights").and_then(|x| x.get("very_easy")).and_then(|r| r.get("1")).and_then(Json::as_i64), Some(55));
+        assert_eq!(reloaded.get("vanilla").and_then(|v| v.get("in_goal")).and_then(|g| g.get("total")).and_then(Json::as_i64), Some(10));
+        let kinds_disk: String = fs::read_to_string(dd.join(KINDS_FILE)).unwrap();
+        assert!(kinds_disk.contains("\"notes\": {\"keep\": true}"));
+        fs::remove_dir_all(&dd).unwrap();
     }
 
     #[test]
@@ -701,7 +826,16 @@ mod tests {
             "  \"rank\": 6,\n",
             "  \"source\": \"vanilla\",\n",
             "  \"anchors\": [\"floor\"],\n",
-            "  \"can_be_placed\": true\n",
+            "  \"can_be_randomly_placed\": true,\n",
+            "  \"can_be_hand_placed\": true\n",
+            " },\n",
+            " \"Enemy_HandOnly\": {\n",
+            "  \"name\": \"Hand Only\",\n",
+            "  \"rank\": 9,\n",
+            "  \"source\": \"custom\",\n",
+            "  \"anchors\": [\"floor\"],\n",
+            "  \"can_be_randomly_placed\": false,\n",
+            "  \"can_be_hand_placed\": true\n",
             " }\n",
             "}\n",
         );
@@ -744,6 +878,8 @@ mod tests {
         .to_string();
         seed_fixture(&mk, kinds_text, placements_text, Some(&gr_text));
         let res: Json = load(Some(&mk)).unwrap();
+        assert_eq!(res.get("can_export"), Some(&Json::Bool(true)));
+        assert_eq!(res.get("data_source").and_then(Json::as_str), Some("modkit"));
         assert_eq!(res.get("weights_from_file"), Some(&Json::Bool(false)));
         assert_eq!(res.get("weights"), Some(&weights_to_json(&DEFAULT_WEIGHTS)));
 
@@ -990,6 +1126,17 @@ mod tests {
         assert_eq!(err.status, 500);
         assert_eq!(fs::read_to_string(&weights_p).unwrap(), weights_orig);
         assert_eq!(fs::read_to_string(&kinds_p).unwrap(), kinds_orig);
+        fs::remove_dir_all(&mk).unwrap();
+    }
+
+    #[test]
+    fn a_weights_save_waits_for_the_data_lock() {
+        let mk: PB = temp_modkit("lock");
+        let dd: PB = mk.join("data");
+        let body: Json = Json::obj().with("weights", weights_to_json(&DEFAULT_WEIGHTS));
+        let saved: Json = crate::data_lock::waits(move || save_dir(Some(&dd), &body)).unwrap();
+        assert_eq!(saved.get("ok"), Some(&Json::Bool(true)));
+        assert!(mk.join("data").join(WEIGHTS_FILE).is_file());
         fs::remove_dir_all(&mk).unwrap();
     }
 }

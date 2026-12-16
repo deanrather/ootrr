@@ -350,7 +350,7 @@ function lwShow() {
   const btn = $("lw-btn"), win = $("logic-win");
   if (btn) {
     btn.classList.toggle("on", LW.open);
-    btn.title = LW.want ? `Logic window: ${LW.want.label || LW.want.id}` : "Floating logic rule editor for whatever you select on the map";
+    btn.title = LW.want ? `Logic window: ${LW.want.label || LW.want.id}` : "Floating logic rules editor for whatever you select on the map";
   }
   if (!win) return;
   win.className = (LW.open ? "open" : "") + (LW.min ? " min" : "");
@@ -361,9 +361,9 @@ function lwShow() {
   win.replaceChildren();
   const minb = el("button", { className: "lw-hbtn", textContent: LW.min ? "▸" : "▾", title: LW.min ? "Expand" : "Collapse" });
   minb.addEventListener("click", () => { LW.min = !LW.min; lwShow(); });
-  const close = el("button", { className: "lw-hbtn", textContent: "×", title: "Close (the Logic button opens it again)" });
+  const close = el("button", { className: "lw-hbtn", textContent: "×", title: "Close (the Rules button opens it again)" });
   close.addEventListener("click", () => { LW.open = false; lwShow(); });
-  const title = LW.t ? `Logic · ${LW.t.label || LW.t.id}` : "Logic";
+  const title = LW.t ? `Logic Rules · ${LW.t.label || LW.t.id}` : "Logic Rules";
   const head = el("div", { className: "lw-head", title: "Drag to move" }, el("b", { textContent: title + (lwDirty() ? " *" : "") }), minb, close);
   head.addEventListener("pointerdown", lwDragStart);
   win.append(head);

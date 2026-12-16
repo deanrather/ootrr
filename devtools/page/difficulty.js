@@ -500,6 +500,12 @@
     runtime.ui.jsonBox.classList.toggle("eq-json-err", !ok);
   }
 
+  function saveTitle(data) {
+    return data && data.data_source === "data_dir"
+      ? "Save weights and changed enemy ranks to --data"
+      : "Save weights and changed enemy ranks to modkit/data/";
+  }
+
   function updateHeader() {
     if (!runtime.ui || !runtime.st || !runtime.data) return;
     const nKinds = runtime.st.kinds.length;
@@ -507,8 +513,10 @@
     const srcTag = runtime.data.weights_from_file ? "weights file" : "defaults";
     runtime.ui.subtitle.textContent = `${nKinds} placeable kinds · ${nChanges === 0 ? "0 changes" : `${nChanges} change${nChanges === 1 ? "" : "s"}`} · ${srcTag}`;
     runtime.ui.saveBtn.textContent = nChanges > 0 ? `Save (${nChanges})` : "Save";
+    runtime.ui.saveBtn.title = saveTitle(runtime.data);
     runtime.ui.saveBtn.classList.toggle("on", nChanges > 0);
     runtime.ui.saveBtn.disabled = runtime.saving;
+    runtime.ui.exportBtn.hidden = Boolean(runtime.data && runtime.data.can_export === false);
     runtime.ui.exportBtn.disabled = runtime.exporting;
     runtime.ui.resetBtn.disabled = runtime.saving || nChanges === 0;
     runtime.ui.reloadBtn.disabled = runtime.saving || runtime.loading;
@@ -1027,8 +1035,9 @@
     const swapSpots = runtime.data && runtime.data.vanilla && runtime.data.vanilla.swappable ? runtime.data.vanilla.swappable.spots : 0;
 
     const subtitle = mk("span", { className: "eq-subtitle", id: "eq-subtitle" });
-    const saveBtn = mk("button", { id: "eq-save-btn", textContent: "Save", title: "Save weights and changed enemy ranks to modkit/data/" });
+    const saveBtn = mk("button", { id: "eq-save-btn", textContent: "Save", title: saveTitle(runtime.data) });
     const exportBtn = mk("button", { id: "eq-export-btn", textContent: "Export", title: "Run enemy_data.py export and check_enemy_data.py against the target worktree" });
+    exportBtn.hidden = Boolean(runtime.data && runtime.data.can_export === false);
     const resetBtn = mk("button", { id: "eq-reset-btn", textContent: "Revert", title: "Discard unsaved edits and revert to loaded values" });
     const reloadBtn = mk("button", { id: "eq-reload-btn", textContent: "Reload", title: "Reload weights and ranks from disk" });
     const shotBtn = mk("button", { id: "eq-shot-btn", textContent: "Compact", title: "Hide JSON editor and presets for a compact view" });

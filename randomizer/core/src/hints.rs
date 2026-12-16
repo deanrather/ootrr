@@ -60,6 +60,9 @@ pub fn item_text(name: &str) -> String {
     if let Some(t) = crate::slice::data::away().shown.get(name) {
         return t.clone();
     }
+    if let Some(b) = crate::enemy_souls::of_item(name) {
+        return format!("the {}", b.shown());
+    }
     let ring: Option<String> = crate::key_rings::shown(name);
     let name: &str = ring.as_deref().unwrap_or(name);
     // Variants of a junk item that only matter to the logic read as the item itself.
@@ -76,7 +79,7 @@ pub fn candidates(d: &Data, seed: &SeedFile) -> Vec<Hint> {
     let mut out: Vec<Hint> = Vec::new();
     let told = |item: &str| d.item(item).is_some_and(|i| i.adv && !SKIP.contains(&i.kind.as_str()) && !MINOR.contains(&item));
     for (loc, item) in &seed.placements {
-        if !told(item) {
+        if !told(item) || crate::enemy_insanity::check::is_check(loc) {
             continue;
         }
         let Some(place) = area_of(d, loc) else {
@@ -199,10 +202,7 @@ pub fn unmask(raw: &[u8]) -> Res<Vec<u8>> {
     if done != GATES.len() || talk != 2 {
         return Err(Error::Format("hints: the mask checks of the gossip stone flow were not found, the game files differ"));
     }
-    let out: Vec<u8> = b.write()?;
-    if Bf::parse(&out)? != b {
-        return Err(Error::Format("hints: the written flow does not parse back to the edited model"));
-    }
+    let out: Vec<u8> = b.write_checked()?;
     Ok(out)
 }
 
@@ -214,7 +214,7 @@ pub fn languages(rf: &Romfs) -> Res<Vec<String>> {
 
 pub fn stage(rf: &mut Romfs, d: &Data, seed: &SeedFile, on: bool, keys: &[&'static str], npc: &crate::npc_hints::Opts) -> Res<Vec<Out>> {
     let plain: SeedFile = crate::frost::plain(seed);
-    let hints: Vec<Said> = if on { pick(d, &plain, STONES) } else { Vec::new() };
+    let hints: Vec<Said> = if on { pick(d, &plain, STONES)? } else { Vec::new() };
     let shown: std::collections::BTreeMap<String, String> = crate::frost::shown_names(rf, d, seed)?;
     let told: Vec<crate::npc_hints::Edit> = crate::npc_hints::edits_shown(d, &plain, npc, &shown);
     if hints.is_empty() && keys.is_empty() && told.is_empty() {

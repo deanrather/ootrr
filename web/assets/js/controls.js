@@ -3,6 +3,7 @@ import { max_of, dep_text, effective, same, clone } from "./rules.js";
 import { post } from "./api.js";
 import { state } from "./store.js";
 import { tip_button } from "./tooltip.js";
+import { with_scores } from "./scores.js";
 import { PLACES, choice_open, places } from "./places.js";
 
 const NS = "http://www.w3.org/2000/svg";
@@ -79,7 +80,10 @@ function number(s, ctx, terms) {
   const val = h("span", { class: "val" });
   const step = s.step || 1;
   const range = h("input", { type: "range", id: `c_${s.id}`, min: s.min, max: s.max, step: String(step) });
-  range.addEventListener("input", () => (val.textContent = shown(s, range.value)));
+  range.addEventListener("input", () => {
+    val.textContent = shown(s, range.value);
+    if (ctx.preview) ctx.preview(s.id, Number.parseInt(range.value, 10));
+  });
   range.addEventListener("change", () => ctx.set(s.id, Number.parseInt(range.value, 10)));
   const less = h("button", { type: "button", class: "btn", "aria-label": `Less ${s.label}` }, "−");
   const more = h("button", { type: "button", class: "btn", "aria-label": `More ${s.label}` }, "+");
@@ -124,10 +128,22 @@ function multi(s, ctx, terms) {
   const btn = (text, title, onclick) => h("button", { type: "button", class: "btn small", title, onclick }, text);
   const preset = s.default.length > 0;
   const none = btn(preset ? "None" : "Clear", preset ? "Untick every box" : null, () => store([]));
+  const shuffle = preset
+    ? btn("Shuffle", "Pick a random number of boxes", () => {
+        const pool = [...open];
+        if (!pool.length) return;
+        const n = 1 + Math.floor(Math.random() * pool.length);
+        for (let i = pool.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [pool[i], pool[j]] = [pool[j], pool[i]];
+        }
+        store(pool.slice(0, n));
+      })
+    : null;
   const all = preset ? btn("All", "Tick every box that can be ticked", () => store([...open])) : null;
   return {
     label: h("span", null, marked(s.label, terms)),
-    after: h("span", null, own ? own.warn : null, count, none, all),
+    after: h("span", null, own ? own.warn : null, count, none, shuffle, all),
     body: grid,
     sync(v, on, vals) {
       have = v;
@@ -143,6 +159,7 @@ function multi(s, ctx, terms) {
       });
       if (own) own.sync(open);
       none.disabled = !on || ticked === 0;
+      if (shuffle) shuffle.disabled = !on || open.size === 0;
       if (all) all.disabled = !on || ticked === open.size;
       count.textContent = `${ticked} of ${open.size} selected`;
     },
@@ -255,7 +272,7 @@ export function make_row(schema, s, ctx, opts = {}) {
   const rst = h("button", { type: "button", class: "dot", title: "Changed from default. Click to reset.", "aria-label": `Reset ${s.label} to default`, hidden: true }, reset_icon());
   rst.onclick = () => ctx.set(s.id, clone(s.default));
   const why = h("div", { class: "why" });
-  const head = h("div", { class: "wl" }, c.label, tip_button(s.label, tip_content(s, () => vals)), rst);
+  const head = h("div", { class: "wl" }, c.label, tip_button(s.label, with_scores(s, tip_content(s, () => vals))), rst);
   const top = c.after ? h("div", { class: "cbar" }, head, c.after) : head;
   const el = h("div", { class: "w", "data-id": s.id }, top, c.body, why, opts.note ? h("div", { class: "hitnote" }, opts.note) : null);
   return {

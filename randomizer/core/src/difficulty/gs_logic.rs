@@ -3,7 +3,7 @@ use crate::json::{self, Json};
 use crate::slice::world_files;
 
 pub const CLASSES_DATA: &str = include_str!("../../../../data/gs_classes.json");
-pub const WORDS: [(&str, &str); 24] = [
+pub const WORDS: [(&str, &str); 25] = [
     ("can_get_night_gs", "night"),
     ("can_blast_or_smash", "bombable"),
     ("has_explosives", "bombable"),
@@ -20,6 +20,7 @@ pub const WORDS: [(&str, &str); 24] = [
     ("can_plant_bugs", "soil-and-bugs"),
     ("Song_of_Time", "song"),
     ("Scarecrow", "scarecrow"),
+    ("Scarecrow_Song", "scarecrow"),
     ("has_fire_source", "fire"),
     ("has_fire_source_with_torch", "fire"),
     ("Dins_Fire", "fire"),
@@ -426,12 +427,10 @@ mod tests {
 
     #[test]
     fn a_rule_is_found_and_read_into_classes() {
-        let r: String = rule_of("Dodongos Cavern GS Alcove Above Stairs").unwrap();
-        assert_eq!(r, "can_blast_or_smash");
-        assert_eq!(classes_of(&r).unwrap(), vec!["bombable"]);
-        let back: String = rule_of("Dodongos Cavern GS Back Room").unwrap();
+        let back: String = rule_of("Dodongos Cavern GS Back Room Before Boss").unwrap();
         assert_eq!(back, "can_blast_or_smash");
-        assert_eq!(region_of("Dodongos Cavern GS Back Room").as_deref(), Some("Dodongos Cavern Mouth"));
+        assert_eq!(classes_of(&back).unwrap(), vec!["bombable"]);
+        assert_eq!(region_of("Dodongos Cavern GS Back Room Before Boss").as_deref(), Some("Dodongos Cavern Mouth"));
         let kf: String = rule_of("KF GS Know It All House").unwrap();
         assert_eq!(classes_of(&kf).unwrap(), vec!["night"]);
         assert_eq!(classes_of("True").unwrap(), vec!["none"]);
@@ -446,24 +445,23 @@ mod tests {
         assert_eq!(classes_of("Hookshot and (deadly_bonks != 'ohko' or Fairy)").unwrap(), vec!["hookshot"]);
         assert_eq!(classes_of("(Silver_Rupee_X, 5) and Boomerang").unwrap(), vec!["boomerang", "keys"]);
         assert_eq!(classes_of("Hookshot and can_use(Lens_of_Truth) and can_get_night_gs").unwrap(), vec!["hookshot", "lens", "night"]);
-        assert_eq!(region_of("Dodongos Cavern GS Alcove Above Stairs").as_deref(), Some("Dodongos Cavern Far Bridge"));
+        assert_eq!(region_of("Dodongos Cavern GS Before Bridge Bombable Wall").as_deref(), Some("Dodongos Cavern Far Bridge"));
         assert!(rule_of("No Such GS").is_none());
         assert!(rule_of("").is_none());
     }
 
     #[test]
     fn a_rule_whose_alternatives_need_different_things_is_refused() {
-        let r: String = rule_of("Dodongos Cavern GS Side Room Near Lower Lizalfos").unwrap();
-        let e: String = check("Dodongos Cavern GS Side Room Near Lower Lizalfos", &["none".to_string()]).unwrap_err().to_string();
+        let r: String = rule_of("Dodongos Cavern GS Bombable Wall Baby Dodongos Room").unwrap();
+        let e: String = check("Dodongos Cavern GS Bombable Wall Baby Dodongos Room", &["none".to_string()]).unwrap_err().to_string();
         assert!(e.contains("can't be moved"), "{e} <- {r}");
-        assert!(check("Dodongos Cavern GS Side Room Near Lower Lizalfos", &["bombable".to_string(), "boomerang".to_string(), "ranged".to_string()]).is_err());
+        assert!(check("Dodongos Cavern GS Bombable Wall Baby Dodongos Room", &["bombable".to_string(), "boomerang".to_string(), "ranged".to_string()]).is_err());
     }
 
     #[test]
     fn needs_must_match_the_rule() {
-        assert!(check("Dodongos Cavern GS Back Room", &["bombable".to_string()]).is_ok());
-        assert!(check("Dodongos Cavern GS Alcove Above Stairs", &["bombable".to_string()]).is_ok());
-        let e: String = check("Dodongos Cavern GS Alcove Above Stairs", &["hookshot".to_string(), "boomerang".to_string()]).unwrap_err().to_string();
+        assert!(check("Dodongos Cavern GS Back Room Before Boss", &["bombable".to_string()]).is_ok());
+        let e: String = check("Dodongos Cavern GS Back Room Before Boss", &["hookshot".to_string(), "boomerang".to_string()]).unwrap_err().to_string();
         assert!(e.contains("["), "{e}");
         assert!(check("No Such GS", &["none".to_string()]).is_err());
     }
@@ -482,7 +480,7 @@ mod tests {
         let row_names: BS<String> = rows.iter().map(|r| r.name.clone()).collect();
         assert_eq!(row_names.len(), 100);
         assert_eq!(row_names, expected_names);
-        let crate_actors: [&str; 2] = ["GC GS Boulder Maze", "LH GS Lab Crate"];
+        let crate_actors: [&str; 2] = ["GC GS Boulder Maze in Crate", "LH GS Lab Crate"];
         let strict_map: std::collections::BTreeMap<&str, &str> = crate::slice::skull_names::shared().map(|s| s.rules.iter().map(|r| (r.name.as_str(), r.rule.as_str())).collect()).unwrap_or_default();
         for r in &rows {
             assert!(crate::slice::skull_names::hashes(&d, &r.name).contains(&r.hash), "{}: hash {} mismatches skull_names", r.name, r.hash);
@@ -497,7 +495,7 @@ mod tests {
                 assert_eq!(r.status, Status::Gimmick, "{}", r.name);
                 assert_eq!(r.needs.as_ref(), Some(&want), "{}", r.name);
                 assert_eq!(r.strict.as_ref(), Some(&want), "{}", r.name);
-                assert!(check(&r.name, &["bombable".to_string()]).is_err() || r.name != "GC GS Boulder Maze");
+                assert!(check(&r.name, &["bombable".to_string()]).is_err() || r.name != "GC GS Boulder Maze in Crate");
             } else {
                 match parsed {
                     Ok(cs) => {

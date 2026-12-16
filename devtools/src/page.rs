@@ -1,4 +1,4 @@
-const FILES: [(&str, &str, &str); 31] = [
+const FILES: [(&str, &str, &str); 35] = [
     ("/", "text/html; charset=utf-8", include_str!("../page/index.html")),
     ("/kinds.js", "text/javascript; charset=utf-8", include_str!("../page/kinds.js")),
     ("/app.js", "text/javascript; charset=utf-8", include_str!("../page/app.js")),
@@ -10,8 +10,10 @@ const FILES: [(&str, &str, &str); 31] = [
     ("/side.js", "text/javascript; charset=utf-8", include_str!("../page/side.js")),
     ("/difficulty.js", "text/javascript; charset=utf-8", include_str!("../page/difficulty.js")),
     ("/data.js", "text/javascript; charset=utf-8", include_str!("../page/data.js")),
+    ("/groups.js", "text/javascript; charset=utf-8", include_str!("../page/groups.js")),
     ("/flags.js", "text/javascript; charset=utf-8", include_str!("../page/flags.js")),
     ("/editor.js", "text/javascript; charset=utf-8", include_str!("../page/editor.js")),
+    ("/editor_modes.js", "text/javascript; charset=utf-8", include_str!("../page/editor_modes.js")),
     ("/shell.js", "text/javascript; charset=utf-8", include_str!("../page/shell.js")),
     ("/enemies.js", "text/javascript; charset=utf-8", include_str!("../page/enemies.js")),
     ("/gate-edit.js", "text/javascript; charset=utf-8", include_str!("../page/gate-edit.js")),
@@ -22,6 +24,8 @@ const FILES: [(&str, &str, &str); 31] = [
     ("/logic-win.js", "text/javascript; charset=utf-8", include_str!("../page/logic-win.js")),
     ("/silver.js", "text/javascript; charset=utf-8", include_str!("../page/silver.js")),
     ("/recolor.js", "text/javascript; charset=utf-8", include_str!("../page/recolor.js")),
+    ("/scale.js", "text/javascript; charset=utf-8", include_str!("../page/scale.js")),
+    ("/score_weights.js", "text/javascript; charset=utf-8", include_str!("../page/score_weights.js")),
     ("/graph/logic-graphs.html", "text/html; charset=utf-8", include_str!("../page/graph/logic-graphs.html")),
     ("/graph/logic-graphs.js", "text/javascript; charset=utf-8", include_str!("../page/graph/logic-graphs.js")),
     ("/graph/node-graph.js", "text/javascript; charset=utf-8", include_str!("../page/graph/node-graph.js")),
@@ -67,7 +71,7 @@ mod tests {
             assert!(get(&format!("/{f}")).is_some(), "{f}");
             n += 1;
         }
-        assert_eq!(n, 22);
+        assert_eq!(n, 26);
         assert!(get("/graph/logic-graphs.html").is_some());
         assert!(get("/../Cargo.toml").is_none());
         assert!(get("/index.html").is_some());

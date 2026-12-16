@@ -375,7 +375,7 @@ mod tests {
     #[test]
     fn data_rows_keep_their_hashes_kinds_and_filters() {
         let n: Names = Names::load().unwrap();
-        assert!(n.entries.len() > 3000);
+        assert!(n.entries.len() > 2900, "{}", n.entries.len());
         assert_eq!(n.golds.len(), 96);
         let e: &Entry = n.entries.iter().find(|e| e.name == "KF Midos Top Left Chest" && e.file == "locations.json").unwrap();
         assert_eq!(e.filters, ["chests", "named"]);

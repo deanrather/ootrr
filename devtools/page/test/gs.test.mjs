@@ -309,14 +309,14 @@ test("GSStudio.reload resets state, reloads when open, and refreshes badge when 
   ctx.GS.base = "{}";
   ctx.GS.autoRegions.add("kf-1");
   ctx.gsBadge();
-  assert.equal(dom.byId.get("gs-badge").textContent, "GS +1*");
+  assert.equal(dom.byId.get("gs-badge").textContent, "+1*");
 
   await ctx.window.GSStudio.reload();
   assert.equal(stateCalls, 0);
   assert.equal(ctx.GS.st, null);
   assert.equal(ctx.GS.work, null);
   assert.equal(ctx.GS.autoRegions.size, 0);
-  assert.equal(dom.byId.get("gs-badge").textContent, "GS");
+  assert.equal(dom.byId.get("gs-badge").textContent, "");
 
   ctx.GS.open = true;
   stateVersion = "v2";
@@ -326,7 +326,7 @@ test("GSStudio.reload resets state, reloads when open, and refreshes badge when 
   assert.equal(ctx.GS.version, "v2");
   assert.equal(ctx.GS.work.pool.length, 1);
   assert.equal(ctx.GS.work.pool[0].id, "kf-9");
-  assert.equal(dom.byId.get("gs-badge").textContent, "GS +1");
+  assert.equal(dom.byId.get("gs-badge").textContent, "+1");
 });
 
 test("gsNearRegion prefers closest 3D region_points and falls back to skulltulas then area", () => {
@@ -701,4 +701,78 @@ test("logic-win.js lwRegionSelect prepends Room candidates optgroup from LW.t or
   ctx.lwOpenFor({ kind: "gs_pool", id: "deku-1", label: "Deku Spot", region: "Deku Tree Compass Room", room_regions: ["Deku Tree Lobby", "Deku Tree Compass Room"] });
   await new Promise(r => setTimeout(r, 0));
   assert.deepEqual(Array.from(ctx.LW.t.room_regions), ["Deku Tree Lobby", "Deku Tree Compass Room"]);
+});
+
+test("gsHeader toggles #gs-help via pure DOM with Sources block and Rules wording", () => {
+  const gsSrc = fs.readFileSync(gsPath, "utf8");
+  assert.doesNotMatch(gsSrc, /\b(innerHTML|outerHTML|insertAdjacentHTML|eval)\b/);
+  assert.doesNotMatch(gsSrc, /document\s*\.\s*write\b/);
+
+  const textOf = node => {
+    if (typeof node === "string") return node;
+    if (!node || typeof node !== "object") return "";
+    return (node.textContent || "") + (node.children || []).map(textOf).join("");
+  };
+
+  const { ctx, dom } = loadScripts([gsPath], {
+    S: { map: { name: "KokiriForest_Child" }, t: [0, 0, 0], d: 50, mode: "orbit", look: {} },
+    preSetup: d => {
+      for (const id of ["gs-btn", "gs-panel", "gs-badge"]) d.ensureId(id);
+    }
+  });
+  const panel = dom.byId.get("gs-panel");
+  ctx.GS.open = true;
+  ctx.GS.st = baseState();
+  ctx.GS.work = { format: 2, note: "n", pool: [], excluded_vanilla: [] };
+  ctx.GS.mapData = baseMapData();
+  ctx.gsShow();
+
+  let helpBtn = dom.byId.get("gs-help-btn");
+  assert.ok(helpBtn);
+  assert.equal(helpBtn.textContent, "?");
+  assert.equal(helpBtn.className, "gs-help-btn");
+  assert.equal(
+    helpBtn.title,
+    "Reads from: RomFS, gs_classes.json, gs_positions.json, logic/World/*.json; Writes to: gs_positions.json"
+  );
+  assert.equal(panel.querySelectorAll("div").some(n => n.id === "gs-help"), false);
+
+  helpBtn.click();
+  assert.equal(ctx.GS.helpOpen, true);
+  helpBtn = dom.byId.get("gs-help-btn");
+  assert.equal(helpBtn.textContent, "? Hide");
+  assert.equal(helpBtn.classList.contains("on"), true);
+
+  const helpBox = panel.querySelectorAll("div").find(n => n.id === "gs-help");
+  assert.ok(helpBox);
+  assert.equal(helpBox.className, "gs-help");
+  assert.equal("innerHTML" in helpBox, false);
+
+  const headings = helpBox.querySelectorAll("h4").map(h => h.textContent);
+  assert.deepEqual(headings, [
+    "Sources",
+    "How the pool works",
+    "This panel is the open map",
+    "Drop spots fast",
+    "Logic lives in the Rules window",
+    "Remove and test",
+    "Map markers",
+    "Shortcuts"
+  ]);
+  const firstList = helpBox.children[1];
+  assert.equal(firstList.tagName, "UL");
+  assert.deepEqual(firstList.children.map(textOf), [
+    "Reads from: RomFS, gs_classes.json, gs_positions.json, logic/World/*.json",
+    "Writes to: gs_positions.json"
+  ]);
+  const fullText = textOf(helpBox);
+  assert.match(fullText, /Rules button in the ribbon/);
+  assert.doesNotMatch(fullText, /Logic button in the ribbon/);
+
+  helpBtn.click();
+  assert.equal(ctx.GS.helpOpen, false);
+  helpBtn = dom.byId.get("gs-help-btn");
+  assert.equal(helpBtn.textContent, "?");
+  assert.equal(helpBtn.classList.contains("on"), false);
+  assert.equal(panel.querySelectorAll("div").some(n => n.id === "gs-help"), false);
 });

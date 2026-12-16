@@ -1,7 +1,9 @@
 use std::collections::HashMap as Map;
 
-use crate::ainb::{audit, Ainb};
-use crate::byml::Node as Nd;
+use super::floormaster_mini::{file, rename, repoint, stem};
+use crate::custom_enemies::readback as rb;
+use crate::ainb::{retitle, Ainb};
+use crate::byml::{Byml, Node as Nd};
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::difficulty::ambush::vec3 as v3;
 use crate::enemy_rando::data::{offered, Anchor, Kind, Spot};
@@ -19,6 +21,12 @@ pub const BASE_KIND: &str = "Enemy_Moblin";
 pub const CLASS: &str = "Enemy_C_MoblinSpear";
 pub const KIND: &str = CLASS;
 pub const RUSH: &str = "AI/Moblin.action.RushAttack.module.ainb";
+pub const RUSH_NEW: &str = "AI/MoblinSpearC.action.RushAttack.module.ainb";
+pub const ACTION_ROOT: &str = "AI/Enemy_Moblin.action.root.ainb";
+pub const ACTION_ROOT_NEW: &str = "AI/Enemy_C_MoblinSpear.action.root.ainb";
+pub const BSA: &str = "Component/BSAParam/Enemy_Moblin.game__component__BSAParam.bgyml";
+pub const BSA_NEW: &str = "Component/BSAParam/Enemy_C_MoblinSpear.game__component__BSAParam.bgyml";
+const BSA_REF: &str = "BSARef";
 
 pub fn base_of(g: &str) -> Option<&'static str> {
     (g == CLASS).then_some(BASE_KIND)
@@ -52,7 +60,7 @@ pub fn walks(k: &Kind) -> bool {
 }
 
 pub fn room_for(s: &Spot) -> bool {
-    s.has_voids == Some(false) && offered(s).iter().any(|o| o.anchor == Anchor::Floor && o.space.clear_radius.is_some_and(|c| c >= CLEAR))
+    s.has_voids == Some(false) && s.water_near != Some(true) && offered(s).iter().any(|o| o.anchor == Anchor::Floor && o.space.clear_radius.is_some_and(|c| c >= CLEAR))
 }
 
 pub fn yaw_of(a: &Nd) -> f32 {
@@ -185,16 +193,34 @@ pub fn patch_rush(raw: &[u8]) -> Res<Vec<u8>> {
         return Err(E::Format("moblin rail: RushAttack does not hold the charge distance check once"));
     };
     a.force_f32(*cmp, BASE, STOP_DIST)?;
-    let bad: Vec<String> = audit(&a);
-    if !bad.is_empty() {
-        return Err(E::Msg(format!("moblin rail: RushAttack: {}", bad.join(", "))));
+    retitle(&mut a, stem(RUSH_NEW));
+    rb::sound(&a, format_args!("moblin rail: RushAttack: "), ", ")?;
+    rb::graph(&a, rb::Keep::Bytes, E::Format("moblin rail: the patched RushAttack does not read back"))
+}
+
+fn patch_action_root(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    let at: Vec<usize> = a.find_els(stem(RUSH));
+    if at.is_empty() {
+        return Err(E::Format("moblin rail: action.root has no RushAttack module"));
     }
-    let out: Vec<u8> = a.write()?;
-    let back: Ainb = Ainb::parse(&out)?;
-    if back.write()? != out {
-        return Err(E::Format("moblin rail: the patched RushAttack does not read back"));
+    for i in at {
+        rename(&mut a, i, stem(RUSH_NEW));
     }
-    Ok(out)
+    repoint(&mut a, file(RUSH), file(RUSH_NEW))?;
+    retitle(&mut a, stem(ACTION_ROOT_NEW));
+    rb::sound(&a, format_args!("moblin rail: action.root: "), ", ")?;
+    rb::graph(&a, rb::Keep::Params, E::Format("moblin rail: the patched action.root does not read back"))
+}
+
+fn patch_bsa(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    let want: String = format!("Work/AI/Root/Enemy/{}.ain", stem(ACTION_ROOT));
+    if y.root.get("ActionSlotMainAin").and_then(Nd::as_str) != Some(want.as_str()) {
+        return Err(E::Msg(format!("moblin rail: BSAParam ActionSlotMainAin does not match {want}")));
+    }
+    y.root.set("ActionSlotMainAin", Nd::Str(format!("Work/AI/Root/Enemy/{}.ain", stem(ACTION_ROOT_NEW))));
+    y.write()
 }
 
 pub fn build_pack(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
@@ -202,9 +228,13 @@ pub fn build_pack(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
         return Err(E::Msg(format!("moblin rail: the {from} pack already holds files named {class}")));
     }
     let mut es: Vec<Entry> = base.to_vec();
-    let e: &mut Entry = es.iter_mut().find(|e| e.name == RUSH).ok_or(E::Format("moblin rail: Enemy_Moblin pack has no RushAttack module"))?;
-    e.data = patch_rush(&e.data)?;
-    es.push(Entry { name: pk::actor_file(class), data: pk::actor_param(from)? });
+    let rush: &Entry = base.iter().find(|e| e.name == RUSH).ok_or(E::Format("moblin rail: Enemy_Moblin pack has no RushAttack module"))?;
+    let act: &Entry = base.iter().find(|e| e.name == ACTION_ROOT).ok_or(E::Format("moblin rail: Enemy_Moblin pack has no action.root"))?;
+    let bsa: &Entry = base.iter().find(|e| e.name == BSA).ok_or(E::Format("moblin rail: Enemy_Moblin pack has no BSAParam"))?;
+    es.push(Entry { name: RUSH_NEW.to_string(), data: patch_rush(&rush.data)? });
+    es.push(Entry { name: ACTION_ROOT_NEW.to_string(), data: patch_action_root(&act.data)? });
+    es.push(Entry { name: BSA_NEW.to_string(), data: patch_bsa(&bsa.data)? });
+    es.push(Entry { name: pk::actor_file(class), data: pk::actor_param_with(from, &[(BSA_REF, format!("?{BSA_NEW}"))])? });
     Ok(es)
 }
 
@@ -213,7 +243,9 @@ pub fn placed(rf: &mut Romfs, outs: &[Out]) -> Res<Vec<&'static str>> {
 }
 
 pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
-    pk::stage_with(rf, have, rst, &[CLASS], base_of, build_pack)
+    let mut m: Made = pk::stage_with(rf, have, rst, &[CLASS], base_of, build_pack)?;
+    pk::size_new(rf, have, rst, &mut m, BASE_KIND, CLASS, &[RUSH_NEW, ACTION_ROOT_NEW, BSA_NEW])?;
+    Ok(m)
 }
 
 pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str]) -> Res<usize> {
@@ -223,6 +255,7 @@ pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ainb::audit;
     use crate::byml::Byml as By;
     use crate::enemy_rando::data::{self as ed, Anchor, Placement as Pl, Scope, Source};
     use crate::enemy_rando::plan::{self as plan, Pick as Pk};
@@ -495,7 +528,7 @@ mod tests {
         };
         let d: &ed::Data = ed::data().unwrap();
         let k: &ed::Kind = d.kind(KIND).unwrap();
-        let fits: Tree<u64, Vec<&Pl>> = d.placements.iter().filter(|p| p.scope == Scope::Enemy && p.source == Source::Vanilla && p.can_be_swapped && p.hash.is_some() && p.spot.as_ref().is_some_and(|s| s.has_voids == Some(false)) && ed::why_at(&k.anchors, k.needs.as_ref(), k.enters_voids, k.enters_water, k.movement, p.spot.as_ref(), 1.0).is_ok()).fold(Tree::new(), |mut m, p| {
+        let fits: Tree<u64, Vec<&Pl>> = d.placements.iter().filter(|p| p.scope == Scope::Enemy && p.source == Source::Vanilla && p.can_be_swapped && p.hash.is_some() && p.spot.as_ref().is_some_and(|s| s.has_voids == Some(false) && s.water_near != Some(true)) && ed::why_at(&k.anchors, k.needs.as_ref(), k.enters_voids, k.enters_water, k.movement, p.spot.as_ref(), 1.0).is_ok()).fold(Tree::new(), |mut m, p| {
             m.entry(p.hash.unwrap()).or_default().push(p);
             m
         });
@@ -538,13 +571,19 @@ mod tests {
         let Some(mut rf) = game() else {
             return;
         };
-        let rst: Rst = crate::rsizetable::load(&mut rf).unwrap();
+        let mut rst: Rst = crate::rsizetable::load(&mut rf).unwrap();
         let m: Made = stage(&mut rf, &|_| None, &rst).unwrap();
+        assert!(m.grown.is_empty(), "unexpected grown vanilla files: {:?}", m.grown);
         let staged: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(CLASS)).unwrap();
         let raw: Vec<u8> = rf.zs.decompress(&staged.z).unwrap();
         let es: Vec<Entry> = crate::sarc::parse(&raw).unwrap();
+        let orig: Vec<Entry> = crate::sarc::parse(&rf.read_zs(&pk::pack_of(BASE_KIND)).unwrap()).unwrap();
+        for b in &orig {
+            let got: &Entry = es.iter().find(|e| e.name == b.name).unwrap();
+            assert_eq!(got.data, b.data, "{CLASS} mutated vanilla path {}", b.name);
+        }
         assert!(es.iter().any(|e| e.name == pk::actor_file(CLASS)));
-        let rush: &Entry = es.iter().find(|e| e.name == RUSH).unwrap();
+        let rush: &Entry = es.iter().find(|e| e.name == RUSH_NEW).unwrap();
         let a: Ainb = Ainb::parse(&rush.data).unwrap();
         assert!(audit(&a).is_empty(), "{:?}", audit(&a));
         let stop: Vec<f32> = a
@@ -555,5 +594,12 @@ mod tests {
             .map(|x| f32::from_le_bytes([x.val[0], x.val[1], x.val[2], x.val[3]]))
             .collect();
         assert!(stop.contains(&STOP_DIST), "expected {STOP_DIST} in {stop:?}");
+        for p in [RUSH_NEW, ACTION_ROOT_NEW, BSA_NEW] {
+            assert!(m.sizes.iter().any(|(k, _)| k == p), "missing size for {p}");
+        }
+        assert!(pk::sized(&mut rf, &mut rst, &m).unwrap() >= m.sizes.len());
+        for (p, sz) in &m.sizes {
+            assert_eq!(rst.get(p), Some(*sz), "missing rsize for {p}");
+        }
     }
 }

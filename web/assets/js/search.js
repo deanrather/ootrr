@@ -11,14 +11,20 @@ const ALIASES = {
   shuffle_songs: "songsanity",
   shuffle_shops: "shopsanity",
   shuffle_cows: "cowsanity",
+  shuffle_enemy_items: "enemysanity enemies monsters kills defeat",
   shuffle_boss_souls: "soul souls soulsanity boss gohma dodongo barinade phantom volvagia morpha bongo twinrova",
   shuffle_ganon_soul: "soul souls soulsanity boss ganon ganondorf tower navi door",
+  shuffle_enemy_souls: "soul souls soulsanity enemy enemies kill kinds navi",
+  enemy_souls_mode: "soul souls soulsanity enemy enemies region regional area group",
+  starting_enemy_souls: "soul souls soulsanity enemy enemies start starting count random",
+  shuffle_gold_skulltula_souls: "soul souls soulsanity gs gold skulltula skulltulas tokens spiders one",
   skip_cutscenes: "cutscene",
   skip_intro: "cutscene",
   skip_story_scenes: "cutscene",
   faster_chests: "fast chest animation",
   faster_blocks: "push pull slide block puzzle",
-  enemy_randomizer: "enemy rando randomizer mix shuffle swap even easier harder nightmare kinds",
+  enemy_randomizer: "enemy rando randomizer mix shuffle swap even very easy easy hard very hard easier harder nightmare kinds",
+  enemy_groups: "enemy kinds souls filter categories pool list exclude include",
 };
 
 function hay(label, tip, choices, extra) {

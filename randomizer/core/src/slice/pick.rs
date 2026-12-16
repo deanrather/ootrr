@@ -264,6 +264,7 @@ pub fn pick(d: &Data, w: &World, p: &Plan) -> Pick {
     }
     pu::select(d, w, p, &mut free, &mut left, &mut flow);
     flow += crate::pot_slice::pick::add(d, w, p, &mut free, &mut left);
+    crate::enemy_insanity::credit::add(w, &mut free);
     let (sk, n): (Vec<LocId>, usize) = crate::slice::skulls::pick(d, w, p, &mut left);
     free.extend(sk);
     flow += n;
@@ -278,7 +279,7 @@ mod tests {
     use super::*;
     use crate::settings::{Settings, Value};
 
-    const HF: &str = "HF Deku Scrub Grotto";
+    const HF: &str = "HF Paradox Deku Scrub Grotto";
     const DMC: &str = "DMC Deku Scrub";
 
     fn rewards_off(disabled: &[&str]) -> Settings {

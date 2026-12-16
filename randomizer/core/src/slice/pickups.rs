@@ -18,7 +18,7 @@ pub const SETTING: &str = "shuffle_freestanding_items";
 
 pub const HELD: [(&str, bool); 2] = [
     ("HF Paradox Chest", false),
-    ("GV Ledge Chest Near Octorok Grotto", false),
+    ("GV Ledge Chest", false),
 ];
 
 pub const PIECES_NOTE: &str = "Freestanding heart pieces and Ruto's Letter are shuffled. Heart pieces on the ground swap their actor for another world pickup, and two heart piece chests join the chest pool. Rupees and recovery hearts on the ground keep their items. Rupees, heart pieces, the two shields, the other world pickups the game ships except the Gold Skulltula Token and Fire Arrows, and every item with a built pickup pack can lie on the ground.";
@@ -50,9 +50,9 @@ pub fn ground_actor(item: &str) -> Option<&'static str> {
 /// anywhere, overworld, regional). Own dungeon keeps them, as the new saved row
 /// (NEW_ROWS) is not yet checked in the game. The key credits the dungeon of its scene, so the spot takes its own key back
 /// jar event (ShadowTemple_Gimmick, entry LargeJar_Key) binds the key actor by name and plays
-pub const KEY_SPOTS: [&str; 2] = ["Bottom of the Well Freestanding Key", "Shadow Temple Freestanding Key"];
+pub const KEY_SPOTS: [&str; 2] = ["Bottom of the Well Freestanding Key", "Shadow Temple Bombable Skull Freestanding Key"];
 
-pub const JAR_SPOT: &str = "Shadow Temple Freestanding Key";
+pub const JAR_SPOT: &str = "Shadow Temple Bombable Skull Freestanding Key";
 pub const JAR_FLOW: &str = "ShadowTemple_Gimmick";
 
 pub fn jar_patch(b: &mut crate::bfevfl::Bf) -> Res<()> {
@@ -76,9 +76,9 @@ pub fn jar_patch(b: &mut crate::bfevfl::Bf) -> Res<()> {
 /// Ground spots whose actor keeps no saved row of its own (Ruto's Letter checks the letter,
 /// the key its room flag). When another pickup stands there the build adds a permanent row for
 /// the hash (pot_slice::rows::stage_new), or that pickup would come back on every load.
-pub const NEW_ROWS: [&str; 4] = ["LH Underwater Item", "Bottom of the Well Freestanding Key", "Graveyard Dampe Race Freestanding PoH", "Shadow Temple Freestanding Key"];
+pub const NEW_ROWS: [&str; 4] = ["LH Ruto's Letter", "Bottom of the Well Freestanding Key", "Graveyard Dampe Race Freestanding PoH", "Shadow Temple Bombable Skull Freestanding Key"];
 
-pub const ALWAYS: [&str; 1] = ["LH Underwater Item"];
+pub const ALWAYS: [&str; 1] = ["LH Ruto's Letter"];
 
 pub fn is_key_spot(l: &Loc) -> bool {
     l.via == Via::Actor && l.kind == "key" && KEY_SPOTS.contains(&l.name.as_str())
@@ -394,10 +394,10 @@ mod tests {
             n += 1;
             assert!(w.loc(&l.name).is_some(), "{}", l.name);
             let v: &str = d.vanilla_of(&l.name).unwrap();
-            assert!(world_actor(v).is_some() || needs_row(&l.name), "{} holds {v}", l.name);
+            assert!(ground_actor(v).is_some() || needs_row(&l.name), "{} holds {v}", l.name);
             assert!(!l.refs.is_empty() && l.refs.iter().all(|r| !r.files.is_empty()), "{}", l.name);
         }
-        assert_eq!(n, 14 + 7 + 8 + 1 + 98 + NEW_ROWS.len());
+        assert_eq!(n, 14 + 7 + 8 + 1 + 111 + NEW_ROWS.len());
         for (name, _) in HELD {
             let l: &Loc = d.cat.by_name(name).unwrap();
             assert_eq!((l.kind.as_str(), l.via), ("chest", Via::Drop), "{name}");
@@ -451,8 +451,8 @@ mod tests {
             (free.len(), flow)
         };
         let (all, seen): (usize, usize) = count_of("all");
-        assert_eq!(seen, 33 + 98 + 3);
-        assert_eq!(all, 33 + 98 + 1);
+        assert_eq!(seen, 33 + 111 + 3);
+        assert_eq!(all, 33 + 111 + 1);
         let (pieces, _): (usize, usize) = count_of("pieces");
         assert_eq!(pieces, 17 + ALWAYS.len());
         let p: Plan = plan(&on("pieces")).unwrap();
@@ -545,7 +545,7 @@ mod tests {
         let d: Data = Data::load().unwrap();
         for n in 0..4 {
             let g: Generated = generate_data(&d, &on("all"), &format!("unsure {n}"), &GenOpts::default()).unwrap();
-            for name in ["HF Paradox Chest", "GV Ledge Chest Near Octorok Grotto"] {
+            for name in ["HF Paradox Chest", "GV Ledge Chest"] {
                 assert!(g.seed_file.placements.contains_key(name), "{name}");
             }
             assert!(g.report.contains(NOTE));
@@ -588,10 +588,10 @@ mod tests {
         let well: Option<String> = crate::dungeon_packs::of(&d, "Small Key (Bottom of the Well)").map(|p| p.name());
         assert!(forest.is_some() && well.is_some() && forest != well, "{forest:?} {well:?}");
         assert_eq!(at(&d, key, "Rupees (20)"), Some(true));
-        assert_eq!(at(&d, "LH Underwater Item", "Rutos Letter"), Some(true));
-        assert_eq!(at(&d, "LH Underwater Item", "Rupees (50)"), Some(true));
+        assert_eq!(at(&d, "LH Ruto's Letter", "Rutos Letter"), Some(true));
+        assert_eq!(at(&d, "LH Ruto's Letter", "Rupees (50)"), Some(true));
         assert_eq!(pool_actor(&d, key).as_deref(), Some("Item_Dungeon_SmallKey"));
-        assert_eq!(pool_actor(&d, "LH Underwater Item").as_deref(), Some("Item_Bottle_Letter"));
+        assert_eq!(pool_actor(&d, "LH Ruto's Letter").as_deref(), Some("Item_Bottle_Letter"));
         let l: &Loc = d.cat.by_name(key).unwrap();
         let t: Vec<Target> = targets(&d, l, "Rupees (20)").unwrap();
         assert_eq!((t.len(), t[0].old_actor.as_str(), t[0].new_actor.as_str()), (1, "Obj_Dungeon_SmallKey", "Obj_Rupee_Red"));
@@ -614,7 +614,7 @@ mod tests {
         let mut moved: [bool; 2] = [false; 2];
         for n in 0..6 {
             let g: Generated = generate_data(&d, &s, &format!("well key {n}"), &GenOpts::default()).unwrap();
-            for (i, name) in [KEY_SPOTS[0], "LH Underwater Item"].iter().enumerate() {
+            for (i, name) in [KEY_SPOTS[0], "LH Ruto's Letter"].iter().enumerate() {
                 let it: &str = &g.seed_file.placements[*name];
                 assert!(crate::slice::generate::allowed(&d, &w, &p, w.item(it).unwrap(), w.loc(name).unwrap()), "{it} at {name}");
                 moved[i] |= d.vanilla_of(name) != Some(it);

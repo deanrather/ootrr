@@ -218,6 +218,10 @@ function makeDom() {
     addEventListener(type, fn) {
       (docListeners[type] = docListeners[type] || []).push(fn);
     },
+    dispatch(type, ev) {
+      const eventObj = Object.assign({ preventDefault() {}, stopPropagation() {} }, ev || {});
+      for (const fn of docListeners[type] || []) fn(eventObj);
+    },
     createElement(tag) {
       const e = mkEl(tag, null, "http://www.w3.org/1999/xhtml");
       return e;
@@ -249,10 +253,10 @@ function buildDataPageDom(dom) {
   const subtabs = dom.mkEl("div", { id: "dt-subtabs" });
   for (const [sub, label, hidden] of [
     ["kinds", "Enemy Kinds", false],
-    ["placements", "Placements", false],
-    ["groups", "Gates & AiGroups", false],
-    ["checks", "Checks", false],
-    ["enemy_rando_difficulty", "Enemy Rando Difficulty", true]
+    ["placements", "Enemy Placements", false],
+    ["gates", "Gates", false],
+    ["enemy_rando_difficulty", "Enemy Rando Difficulty", false],
+    ["score_manager", "Score Manager", false]
   ]) {
     const b = dom.mkEl("button", { textContent: label, hidden });
     b.dataset.sub = sub;
@@ -264,14 +268,20 @@ function buildDataPageDom(dom) {
   const clr = dom.mkEl("button", { id: "dt-clear", textContent: "Clear" });
   const status = dom.mkEl("span", { id: "dt-status" });
   const sources = dom.mkEl("span", { id: "dt-sources" });
+  const helpBtn = dom.mkEl("button", { id: "dt-help-btn", type: "button", className: "src-help-btn", textContent: "?" });
+  const helpPop = dom.mkEl("div", { id: "dt-help", className: "src-help-pop", hidden: true });
+  const srcWrap = dom.mkEl("div", { id: "dt-src-wrap", className: "src-help-wrap" });
+  srcWrap.append(sources, helpBtn, helpPop);
   const bar = dom.mkEl("div", { id: "dt-bar" });
-  bar.append(subtabs, q, mp, clr, status, sources);
+  bar.append(subtabs, q, mp, clr, status, srcWrap);
+  const goalProgress = dom.mkEl("div", { id: "dt-goal-progress", hidden: true });
   const goalbar = dom.mkEl("div", { id: "dt-goalbar" });
   const table = dom.mkEl("div", { id: "dt-table" });
+  const panelScores = dom.mkEl("div", { id: "panel-scores" });
   const panel = dom.mkEl("div", { id: "panel-data" });
-  panel.append(bar, goalbar, table);
+  panel.append(bar, goalProgress, goalbar, table, panelScores);
   dom.doc.registerRoot(panel);
-  return { subtabs, q, mp, clr, status, sources, goalbar, table };
+  return { subtabs, q, mp, clr, status, sources, helpBtn, helpPop, goalProgress, goalbar, table, panelScores };
 }
 
 function sampleDifficultyPayload() {
@@ -637,37 +647,78 @@ test("Save posts { weights, ranks } and Export posts {} with clear feedback", as
   assert.match(dom.byId("eq-action-msg").textContent, /Easy weights must sum to more than 0/);
 });
 
-test("data.js gates enemy_rando_difficulty on /api/info longshot_mod, hides filter bar, and redirects cleanly when disabled", async () => {
+test("data.js keeps enemy_rando_difficulty un-gated, hides export when can_export is false, hands groups to RomFS, opens score_manager (and legacy ui_manager), and toggles Sources popover", async () => {
+  const textOf = node => {
+    if (typeof node === "string") return node;
+    if (!node || typeof node !== "object") return "";
+    if (node.nodeType === 3) return node.textContent || "";
+    if (node.children && node.children.length) return node.children.map(textOf).join("");
+    return node.textContent || "";
+  };
   const payload = sampleDifficultyPayload();
-  const tablesPayload = { sources: { mod: "", modkit: false }, kinds: [], placements: [], groups: [] };
+  const tablesPayload = {
+    sources: { mod: "", modkit: false },
+    kinds: [],
+    placements: [],
+    gates: [
+      { id: "gate_1", name: "Deku Gate", map: "Deku", custom: true, held: false, guards: 2, walls: 1, has_zone: true, in_goal: true, status: "ready", reason: "", sources: ["gates.json"], graph_key: "" },
+      { id: "gate_van", name: "Dodongo Gate", map: "Dodongo", custom: false, held: true, guards: 1, walls: 0, has_zone: false, in_goal: false, status: "needs_work", reason: "test", sources: ["romfs"], graph_key: "map:Dodongo:1" }
+    ],
+    groups: [
+      { map: "Deku", stem: "Room1Logic", enemies: "Deku Baba", actors: 4, in_gates: true, has_enemies: true, graph_key: "map:Deku:1" },
+      { map: "Forest", stem: "EmptyGroup", enemies: "", actors: 2, in_gates: false, has_enemies: false, graph_key: "map:Forest:2" }
+    ]
+  };
 
   const offCtx = loadScripts({
     files: ["difficulty.js", "data.js"],
+    windowExtra: { LONGSHOT_MOD: false },
     fetchMock: async url => {
-      if (url === "/api/info") return { ok: true, status: 200, json: async () => ({ longshot_mod: false }) };
+      if (url === "/api/enemies/difficulty") {
+        return { ok: true, status: 200, json: async () => ({ ...JSON.parse(JSON.stringify(payload)), can_export: false }) };
+      }
       if (url === "/api/tables/summary") return { ok: true, status: 200, json: async () => tablesPayload };
-      if (url === "/api/search") return { ok: true, status: 200, json: async () => ({ checks: [] }) };
       throw new Error("unexpected " + url);
     }
   });
   await offCtx.win.DataStudio.applyHash(new URLSearchParams("sub=enemy_rando_difficulty"));
   const offBtn = offCtx.dom.doc.querySelector('#dt-subtabs button[data-sub="enemy_rando_difficulty"]');
-  assert.equal(offBtn.hidden, true);
-  assert.equal(offCtx.win.DataStudio.getHashParams(), "");
-  assert.equal(offCtx.dataDom.q.hidden, false);
-  assert.equal(offCtx.dom.byId("eq-root"), null);
+  assert.equal(offBtn.hidden, false);
+  assert.equal(offBtn.classList.contains("on"), true);
+  assert.equal(offCtx.win.DataStudio.getHashParams(), "sub=enemy_rando_difficulty");
+  assert.equal(offCtx.dataDom.q.hidden, true);
+  assert.equal(offCtx.dataDom.mp.hidden, true);
+  assert.equal(offCtx.dataDom.clr.hidden, true);
+  assert.equal(offCtx.dataDom.goalbar.style.display, "none");
+  assert.ok(offCtx.dom.byId("eq-root"));
+  assert.equal(offCtx.dom.byId("eq-export-btn").hidden, true);
 
   let diffLoads = 0;
+  let scoreOpens = 0;
+  let scoreReloads = 0;
+  const logicCalls = [];
+  const romfsCalls = [];
   const onCtx = loadScripts({
     files: ["difficulty.js", "data.js"],
+    windowExtra: {
+      LONGSHOT_MOD: true,
+      DevTools: {
+        currentTab: () => "data",
+        syncHash: push => onCtx.hashSyncs.push(!!push),
+        openLogic: (sub, filter) => logicCalls.push({ sub, filter }),
+        openRomfs: (sub, filter) => romfsCalls.push({ sub, filter })
+      },
+      ScoreWeights: {
+        open: async () => { scoreOpens++; },
+        reload: async () => { scoreReloads++; }
+      }
+    },
     fetchMock: async url => {
-      if (url === "/api/info") return { ok: true, status: 200, json: async () => ({ longshot_mod: true }) };
       if (url === "/api/enemies/difficulty") {
         diffLoads++;
-        return { ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(payload)) };
+        return { ok: true, status: 200, json: async () => ({ ...JSON.parse(JSON.stringify(payload)), can_export: true }) };
       }
       if (url === "/api/tables/summary") return { ok: true, status: 200, json: async () => tablesPayload };
-      if (url === "/api/search") return { ok: true, status: 200, json: async () => ({ checks: [] }) };
       throw new Error("unexpected " + url);
     }
   });
@@ -681,6 +732,7 @@ test("data.js gates enemy_rando_difficulty on /api/info longshot_mod, hides filt
   assert.equal(onCtx.dataDom.clr.hidden, true);
   assert.equal(onCtx.dataDom.goalbar.style.display, "none");
   assert.ok(onCtx.dom.byId("eq-root"));
+  assert.equal(onCtx.dom.byId("eq-export-btn").hidden, false);
   assert.equal(diffLoads, 1);
 
   await onCtx.win.DataStudio.reload();
@@ -691,6 +743,67 @@ test("data.js gates enemy_rando_difficulty on /api/info longshot_mod, hides filt
   assert.equal(onCtx.dataDom.mp.hidden, false);
   assert.equal(onCtx.dataDom.clr.hidden, false);
   assert.equal(onCtx.dataDom.goalbar.style.display, "flex");
+
+  await onCtx.win.DataStudio.open("gates");
+  assert.equal(onCtx.dom.doc.querySelector('#dt-subtabs button[data-sub="gates"]').classList.contains("on"), true);
+  assert.equal(onCtx.dataDom.status.textContent, "2 gates");
+  assert.match(textOf(onCtx.dataDom.goalbar), /Custom \(1\).*Vanilla \(1\).*Held \(1\)/);
+  assert.match(textOf(onCtx.dataDom.table), /Gate \(ID \/ Name\).*Walls \/ Zone.*Deku Gate/);
+  await onCtx.win.DataStudio.applyHash(new URLSearchParams("sub=gates&scope=custom"));
+  assert.equal(onCtx.dataDom.status.textContent, "1 gate");
+  assert.equal(onCtx.win.DataStudio.getHashParams(), "sub=gates&scope=custom");
+
+  assert.equal(onCtx.dom.doc.querySelector('#dt-subtabs button[data-sub="groups"]'), null);
+  await onCtx.win.DataStudio.open("groups", "Deku");
+  await onCtx.win.DataStudio.applyHash(new URLSearchParams("sub=groups&scope=enemies"));
+  assert.deepEqual(romfsCalls, [{ sub: "groups", filter: "Deku" }, { sub: "groups", filter: undefined }]);
+  assert.equal(onCtx.win.DataStudio.getHashParams(), "sub=gates&scope=custom");
+  assert.equal(onCtx.dataDom.status.textContent, "1 gate");
+  assert.doesNotMatch(textOf(onCtx.dataDom.table), /Room1Logic/);
+
+  await onCtx.win.DataStudio.applyHash(new URLSearchParams("sub=checks&q=Kokiri"));
+  assert.deepEqual(logicCalls, [{ sub: "data_checks", filter: "Kokiri" }]);
+
+  await onCtx.win.DataStudio.open("score_manager");
+  assert.equal(scoreOpens, 1);
+  assert.equal(onCtx.dom.doc.querySelector('#dt-subtabs button[data-sub="score_manager"]').classList.contains("on"), true);
+  assert.equal(onCtx.dataDom.panelScores.style.display, "flex");
+  assert.equal(onCtx.dataDom.table.style.display, "none");
+  assert.equal(onCtx.dataDom.q.hidden, true);
+  assert.equal(onCtx.win.DataStudio.getHashParams(), "sub=score_manager");
+  await onCtx.win.DataStudio.open("kinds");
+  await onCtx.win.DataStudio.open("ui_manager");
+  assert.equal(scoreOpens, 2);
+  assert.equal(onCtx.win.DataStudio.getHashParams(), "sub=score_manager");
+  await onCtx.win.DataStudio.open("kinds");
+  await onCtx.win.DataStudio.applyHash(new URLSearchParams("sub=ui_manager"));
+  assert.equal(scoreOpens, 3);
+  assert.equal(onCtx.win.DataStudio.getHashParams(), "sub=score_manager");
+  await onCtx.win.DataStudio.reload();
+  assert.equal(scoreReloads, 1);
+
+  assert.equal(onCtx.dataDom.helpPop.hidden, true);
+  assert.equal(onCtx.dataDom.helpBtn.classList.contains("on"), false);
+  onCtx.dataDom.helpBtn.click();
+  assert.equal(onCtx.dataDom.helpPop.hidden, false);
+  assert.equal(onCtx.dataDom.helpBtn.classList.contains("on"), true);
+  assert.equal(onCtx.dataDom.helpPop.querySelector("h4").textContent, "Sources");
+  assert.match(textOf(onCtx.dataDom.helpPop), /Reads from:.*setting_heat_entropy\.json/);
+  assert.match(textOf(onCtx.dataDom.helpPop), /Writes to:.*setting_heat_entropy\.json/);
+
+  onCtx.dom.doc.dispatch("click", { target: onCtx.dataDom.table });
+  assert.equal(onCtx.dataDom.helpPop.hidden, true);
+  assert.equal(onCtx.dataDom.helpBtn.classList.contains("on"), false);
+
+  onCtx.dataDom.helpBtn.click();
+  assert.equal(onCtx.dataDom.helpPop.hidden, false);
+  onCtx.dom.doc.dispatch("keydown", { key: "Escape" });
+  assert.equal(onCtx.dataDom.helpPop.hidden, true);
+  assert.equal(onCtx.dataDom.helpBtn.classList.contains("on"), false);
+
+  await onCtx.win.DataStudio.open("kinds");
+  assert.equal(onCtx.dataDom.panelScores.style.display, "none");
+  assert.equal(onCtx.dataDom.table.style.display, "");
 });
 
 test("saveChanges preserves in-flight weight and rank edits and surfaces weights_error warnings", async () => {
@@ -744,4 +857,109 @@ test("saveChanges preserves in-flight weight and rank edits and surfaces weights
   assert.equal(DT._runtime.st.savedRanks.Enemy_Keese, 1);
   assert.match(dom.byId("eq-subtitle").textContent, /2 changes/);
   assert.match(dom.byId("eq-action-msg").textContent, /2 in-flight edits kept unsaved/);
+});
+
+test("saveBtn title adapts to data_source (data_dir vs modkit)", async () => {
+  const payload = sampleDifficultyPayload();
+  payload.data_source = "data_dir";
+  payload.can_export = false;
+  const { dom, win, dataDom } = loadScripts({
+    files: ["difficulty.js"],
+    fetchMock: async url => {
+      if (url === "/api/enemies/difficulty") return { ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(payload)) };
+      throw new Error("unexpected " + url);
+    }
+  });
+  await win.DifficultyTab.render(dataDom.table);
+  assert.match(dom.byId("eq-save-btn").title, /--data/);
+  assert.equal(dom.byId("eq-export-btn").hidden, true);
+});
+
+test("Placements sub-tab renders canonical Swappable Placements Goal progress bar, defaults to In Goal, and filters all chips", async () => {
+  const summary = {
+    sources: { romfs: true, mod: null, modkit: true },
+    placements_goal: {
+      goal_total: 4,
+      can_be_swapped: 2,
+      remaining: 2,
+      pct: 50.0,
+      room_logic: { ok: 2, untested: 1, blocked: 1 },
+      spot_geometry: { verified: 1, auto_captured: 2, needs_fix: 1 },
+      both_ok_and_verified: 1,
+      out_of_goal: { total: 1, vanilla_enemy_exceptions: 1, extra: 0, non_enemy_scope: 0 }
+    },
+    kinds: [],
+    gates: [],
+    groups: [],
+    placements: [
+      { kind: "Enemy_Keese", map: "DekuTree", hash: "1", scope: "enemy", in_goal: true, can_be_swapped: true, room_logic_status: "ok", spot_geometry_status: "verified", status: "swapped", reason: "", pos: [0, 0, 0], groups: [] },
+      { kind: "Enemy_Stalfos", map: "ForestTemple", hash: "2", scope: "enemy", in_goal: true, can_be_swapped: true, room_logic_status: "ok", spot_geometry_status: "auto_captured", status: "swapped", reason: "", pos: [1, 0, 0], groups: [] },
+      { kind: "Enemy_Anubis", map: "SpiritTemple", hash: "3", scope: "enemy", in_goal: true, can_be_swapped: false, room_logic_status: "untested", spot_geometry_status: "needs_fix", status: "in scope, not yet", reason: "untested", pos: [2, 0, 0], groups: [] },
+      { kind: "Enemy_Moblin", map: "SacredForestMeadow", hash: "4", scope: "enemy", in_goal: true, can_be_swapped: false, room_logic_status: "blocked", spot_geometry_status: "auto_captured", status: "needs fixing", reason: "crash", pos: [3, 0, 0], groups: [] },
+      { kind: "Enemy_Skulltula_Gold", map: "KokiriForest", hash: "5", scope: "gold_skulltula", in_goal: false, can_be_swapped: false, room_logic_status: "out_of_scope", spot_geometry_status: "auto_captured", status: "out of scope", reason: "", pos: [4, 0, 0], groups: [] }
+    ]
+  };
+  const { win, dataDom } = loadScripts({
+    files: ["data.js"],
+    fetchMock: async url => {
+      if (url === "/api/tables/summary") return { ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(summary)) };
+      throw new Error("unexpected " + url);
+    }
+  });
+
+  const textOf = n => (n.textContent || "") + (n.children || []).map(textOf).join("");
+  await win.DataStudio.open("placements");
+  assert.equal(dataDom.goalProgress.hidden, false);
+  const gpText = textOf(dataDom.goalProgress);
+  assert.match(gpText, /Swappable Placements Goal: 2 \/ 4 \(50\.0%\)/);
+  assert.match(gpText, /Room Logic: 2\/4 \(untested 1, blocked 1\)/);
+  assert.match(gpText, /Spot Geometry: 1\/4 \(auto 2, needs_fix 1\)/);
+  assert.match(gpText, /Both: 1\/4/);
+  assert.match(gpText, /check_enemy_data\.py --goals/);
+
+  const rowCount = () => dataDom.table.querySelectorAll("tbody tr").length;
+  assert.equal(rowCount(), 4);
+  assert.equal(win.DataStudio.getHashParams(), "sub=placements");
+
+  const clickChip = prefix => {
+    const btn = dataDom.goalbar.querySelectorAll("button").find(b => b.textContent.startsWith(prefix));
+    assert.ok(btn, "missing chip: " + prefix);
+    btn.click();
+  };
+
+  clickChip("Remaining (2)");
+  assert.equal(rowCount(), 2);
+  assert.equal(win.DataStudio.getHashParams(), "sub=placements&goal=remaining");
+
+  clickChip("Untested (1)");
+  assert.equal(rowCount(), 1);
+  assert.equal(win.DataStudio.getHashParams(), "sub=placements&goal=rl_untested");
+
+  clickChip("Blocked (1)");
+  assert.equal(rowCount(), 1);
+  assert.equal(win.DataStudio.getHashParams(), "sub=placements&goal=rl_blocked");
+
+  clickChip("Auto (2)");
+  assert.equal(rowCount(), 2);
+  assert.equal(win.DataStudio.getHashParams(), "sub=placements&goal=sg_auto");
+
+  clickChip("Needs Fix (1)");
+  assert.equal(rowCount(), 1);
+  assert.equal(win.DataStudio.getHashParams(), "sub=placements&goal=sg_fix");
+
+  clickChip("Out of Scope (1)");
+  assert.equal(rowCount(), 1);
+  assert.equal(win.DataStudio.getHashParams(), "sub=placements&goal=out");
+
+  clickChip("All (5)");
+  assert.equal(rowCount(), 5);
+  assert.equal(win.DataStudio.getHashParams(), "sub=placements&goal=all");
+
+  clickChip("In Goal (4)");
+  assert.equal(rowCount(), 4);
+  assert.equal(win.DataStudio.getHashParams(), "sub=placements");
+
+  dataDom.helpBtn.click();
+  assert.match(textOf(dataDom.helpPop), /placements_goal/);
+  assert.match(textOf(dataDom.helpPop), /check_enemy_data\.py --goals/);
 });

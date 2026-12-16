@@ -44,8 +44,15 @@ const SV = {
   pickQ: "",
   targetFilter: "all",
   targetsOpen: false,
+  helpOpen: false,
   drafts: {}
 };
+
+let svTopEl = null;
+let svGatesEl = null;
+let svInspEl = null;
+let svFootEl = null;
+let svGatesMounted = false;
 
 const svR3 = v => { const r = Math.round(v * 1000) / 1000; return r === 0 ? 0 : r; };
 const svR6 = v => { const r = Math.round(v * 1000000) / 1000000; return r === 0 ? 0 : r; };
@@ -259,7 +266,8 @@ function svHexToDec(hexStr) {
 }
 
 function svGatePos(gateId, gate) {
-  const g = gate || (SV.targets && SV.targets.gates && SV.targets.gates[gateId]);
+  const gedRec = !gate && typeof GED !== "undefined" && GED.recs ? GED.recs[gateId] : null;
+  const g = gate || (gedRec && gedRec.barrier ? gedRec : null) || (SV.targets && SV.targets.gates && SV.targets.gates[gateId]) || gedRec;
   if (g && g.barrier) {
     const b = g.barrier;
     if (Array.isArray(b.spot) && b.spot.length === 3) return b.spot;
@@ -375,7 +383,7 @@ function svBadge() {
   if (!b) return;
   const count = Object.keys(SV.rooms || {}).length;
   const star = svAnyDirty() ? "*" : "";
-  b.textContent = SV.editing ? `EDIT${star}` : (SV.mapName ? `${count}${star}` : "SV");
+  b.textContent = SV.editing ? `EDIT${star}` : (SV.mapName ? `${count}${star}` : "");
   b.classList.toggle("live", SV.editing);
 }
 
@@ -697,8 +705,13 @@ function svOnMapChange(newMap) {
   SV.said = null;
   SV.conflict = false;
   svDisarm();
-  if (SV.open) svLoad(false);
-  else {
+  if (SV.open) {
+    const prevSeq = typeof GED !== "undefined" ? GED.loadSeq : -1;
+    svLoad(false);
+    if (typeof gedLoadMap === "function" && (typeof GED === "undefined" || GED.loadSeq === prevSeq || (typeof EM !== "undefined" && EM.name !== next))) {
+      gedLoadMap(next);
+    }
+  } else {
     SV.mapName = "";
     SV.rooms = {};
     SV.revs = {};
@@ -755,6 +768,20 @@ function svNewFromGate(gateId, gate) {
   svShow();
   if (typeof touch === "function") touch();
   return syncP;
+}
+
+function svUseGateAsTarget(gid) {
+  if (!gid) return Promise.resolve();
+  const tGate = SV.targets && SV.targets.gates ? SV.targets.gates[gid] : null;
+  const emGate = typeof EM !== "undefined" && Array.isArray(EM.gates) ? EM.gates.find(g => g && g.id === gid) : null;
+  const gedRec = typeof GED !== "undefined" && GED.recs ? GED.recs[gid] : null;
+  if (!emGate && !gedRec) return svNewFromGate(gid, tGate || { barrier: {}, opens: null });
+  const name = (emGate && emGate.name) ?? (gedRec && gedRec.barrier && gedRec.barrier.name) ?? (tGate && tGate.barrier && tGate.barrier.name) ?? null;
+  const barrier = gedRec && gedRec.barrier ? { ...gedRec.barrier } : (tGate && tGate.barrier ? { ...tGate.barrier } : {});
+  if (name !== null && name !== undefined) barrier.name = name;
+  const opens = (emGate && emGate.opens) || (gedRec && gedRec.opens) || (tGate && tGate.opens) || null;
+  const room = tGate && tGate.room !== undefined ? tGate.room : (gedRec && gedRec.room !== undefined ? gedRec.room : null);
+  return svNewFromGate(gid, { ...(tGate || {}), room, barrier, opens });
 }
 
 function svNewFromChest(chest) {
@@ -872,12 +899,20 @@ function svReload() {
   svLoad(false);
 }
 
+function svUnmountGates() {
+  svGatesMounted = false;
+  if ((typeof EM === "undefined" || !EM.open) && typeof gedMount === "function" && typeof GED !== "undefined" && GED.mode === "silver") {
+    gedMount(null);
+  }
+}
+
 function svClose() {
   if (!SV.open) return;
   svStopEdit(true, false);
   svDisarm();
   SV.open = false;
   SV.switchMode = false;
+  svUnmountGates();
   svShow();
   if (typeof touch === "function") touch();
 }
@@ -911,9 +946,45 @@ function svUsedTargets() {
   return { gates, chests };
 }
 
+function svHelpBox() {
+  return el("div", { id: "sv-help", className: "gs-help" },
+    el("h4", { textContent: "Sources" }),
+    el("ul", {},
+      el("li", {},
+        el("b", { textContent: "Reads from: " }),
+        el("code", { textContent: "RomFS" }),
+        el("span", { textContent: ", " }),
+        el("code", { textContent: "<longshot_mod>/data/{silver_rupee_rooms,gates}.json" }),
+        el("span", { textContent: " (+ live Longshot via " }),
+        el("code", { textContent: "ls4ctl.py" }),
+        el("span", { textContent: ")" })
+      ),
+      el("li", {},
+        el("b", { textContent: "Writes to: " }),
+        el("code", { textContent: "<longshot_mod>/data/{silver_rupee_rooms,gates}.json" })
+      )
+    ),
+    el("h4", { textContent: "Gates in SR" }),
+    el("ul", {},
+      el("li", {},
+        el("span", { textContent: "Edit custom gates (walls, trigger zone, place name, held state, or create a new gate) and inspect vanilla gates directly inside SR, then click Use as SR target without leaving this panel." })
+      )
+    )
+  );
+}
+
 function svHeader(box) {
   const n = Object.keys(SV.rooms || {}).length;
-  box.append(el("h3", { textContent: "Silver Rupee Rooms" }));
+  const hbtn = el("button", {
+    type: "button",
+    id: "sv-help-btn",
+    className: "gs-help-btn" + (SV.helpOpen ? " on" : ""),
+    textContent: "?",
+    title: "Reads from: RomFS, <longshot_mod>/data/{silver_rupee_rooms,gates}.json (+ live Longshot via ls4ctl.py); Writes to: <longshot_mod>/data/{silver_rupee_rooms,gates}.json"
+  });
+  hbtn.addEventListener("click", () => { SV.helpOpen = !SV.helpOpen; svShow(); });
+  box.append(el("div", { className: "sv-head" }, el("h3", { textContent: "Silver Rupee Rooms" }), hbtn));
+  if (SV.helpOpen) box.append(svHelpBox());
   box.append(el("div", { className: "row" },
     el("b", { textContent: SV.mapName || "No map open" }),
     el("span", { className: "soft", textContent: SV.mapName ? `${n} room${n === 1 ? "" : "s"} on this map` : "Pick a map to author silver rupee rooms." })
@@ -1216,9 +1287,10 @@ function svInspector(box) {
   }
 }
 
-function svFoot() {
+function svFoot(box) {
   const dirty = svDirty();
-  const foot = el("div", { className: "sv-foot" });
+  const foot = box || el("div", { className: "sv-foot" });
+  foot.replaceChildren();
   if (SV.said) foot.append(el("div", { className: (SV.said.bad ? "warn" : "soft") + " sv-said", textContent: SV.said.text }));
   const spotsOk = !!SV.rec && SV.rec.spots.length === SV_MAX_SPOTS;
   const save = el("button", {
@@ -1247,6 +1319,17 @@ function svFoot() {
   return foot;
 }
 
+function svEnsureSections(panel) {
+  const ch = panel.children || [];
+  if (!svTopEl || (ch.length === 0 && !$("sv-top"))) svTopEl = el("div", { id: "sv-top" });
+  if (!svGatesEl || (ch.length === 0 && !$("sv-gates"))) svGatesEl = el("div", { id: "sv-gates" });
+  if (!svInspEl || (ch.length === 0 && !$("sv-insp"))) svInspEl = el("div", { id: "sv-insp" });
+  if (!svFootEl) svFootEl = el("div", { className: "sv-foot" });
+  if (ch.length !== 4 || ch[0] !== svTopEl || ch[1] !== svGatesEl || ch[2] !== svInspEl || ch[3] !== svFootEl) {
+    panel.replaceChildren(svTopEl, svGatesEl, svInspEl, svFootEl);
+  }
+}
+
 function svShow() {
   const btn = $("sv-btn"), panel = $("sv-panel");
   if (!btn || !panel) return;
@@ -1254,17 +1337,52 @@ function svShow() {
   panel.className = SV.open ? "open" : "";
   svBadge();
   if (!SV.open) return;
-  const act = document.activeElement, keep = panel.scrollTop, qFocus = !!act && act.id === "sv-q";
-  const fk = act && panel.contains(act) && act.dataset ? act.dataset.svf || "" : "";
-  panel.replaceChildren();
-  svHeader(panel);
-  if (!SV.mapName) return;
-  svPicker(panel);
-  svInspector(panel);
-  panel.append(svFoot());
-  panel.scrollTop = keep;
-  if (qFocus) { const i = $("sv-q"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
-  else if (fk) { const f = Array.from(panel.querySelectorAll("[data-svf]")).find(x => x.dataset.svf === fk); if (f) f.focus(); }
+  const act = typeof document !== "undefined" ? document.activeElement : null;
+  const keep = panel.scrollTop;
+  const qFocus = !!act && act.id === "sv-q";
+  const inPanel = !!act && typeof panel.contains === "function" && panel.contains(act);
+  const fk = inPanel && act.dataset ? act.dataset.svf || "" : "";
+  if (!SV.mapName) {
+    svUnmountGates();
+    svTopEl = null;
+    svGatesEl = null;
+    svInspEl = null;
+    svFootEl = null;
+    panel.replaceChildren();
+    svHeader(panel);
+    if (panel.scrollTop !== keep) panel.scrollTop = keep;
+    return;
+  }
+  const gedKeepFocus = !!act && (
+    act.id === "ged-new-name" ||
+    act.id === "ged-name" ||
+    (!!svGatesEl && typeof svGatesEl.contains === "function" && svGatesEl.contains(act) && svTyping(act))
+  );
+  svEnsureSections(panel);
+  svTopEl.replaceChildren();
+  svHeader(svTopEl);
+  svPicker(svTopEl);
+  svInspEl.replaceChildren();
+  svInspector(svInspEl);
+  svFoot(svFootEl);
+  const alreadyMounted = typeof GED !== "undefined"
+    ? GED.host === svGatesEl && GED.mode === "silver"
+    : svGatesMounted;
+  if (typeof gedMount === "function" && !(alreadyMounted && gedKeepFocus)) {
+    gedMount(svGatesEl, { mode: "silver", onUseForSilver: gid => svUseGateAsTarget(gid) });
+    svGatesMounted = true;
+  }
+  if (panel.scrollTop !== keep) panel.scrollTop = keep;
+  if (qFocus) {
+    const i = $("sv-q");
+    if (i) {
+      i.focus();
+      if (typeof i.setSelectionRange === "function") i.setSelectionRange(i.value.length, i.value.length);
+    }
+  } else if (fk && typeof panel.querySelectorAll === "function") {
+    const f = Array.from(panel.querySelectorAll("[data-svf]")).find(x => x.dataset.svf === fk);
+    if (f) f.focus();
+  }
 }
 
 function svRing(F, g, at, r, colour, dash) {

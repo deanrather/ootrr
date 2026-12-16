@@ -382,12 +382,18 @@ mod tests {
         let mut ours: Vec<u32> = crate::key_log::added_hashes(crate::boss_souls::Mode::Off);
         ours.extend(crate::slice::pickups::NEW_ROWS.iter().filter_map(|n| d.cat.by_name(n)).flat_map(|l| l.refs.iter().map(|r| r.hash as u32)));
         ours.push(crate::qol::dampe_race::HEART as u32);
+        ours.extend(crate::boss_kills::ALL.iter().map(|(_, n)| key(n)));
         // The gold twins of breakables: a saved flag per location, a saved row per twin and per revealed pickup.
         ours.extend(d.pots.locs.iter().filter_map(|l| crate::pot_slice::twin::flag_of(l.refs.iter().map(|r| r.hash))).map(|f| crate::ap::saved::hash(&f)));
-        let twins: std::collections::HashSet<u64> = d.pots.locs.iter().flat_map(|l| l.refs.iter().flat_map(|r| [crate::pot_slice::twin::twin_hash(r.hash), crate::pot_slice::twin::pick_hash(r.hash)])).collect();
+        // A shuffled holder that grew back on every visit gets a permanent row of its own.
+        let twins: std::collections::HashSet<u64> = d.pots.locs.iter().flat_map(|l| l.refs.iter().flat_map(|r| [crate::pot_slice::twin::twin_hash(r.hash), crate::pot_slice::twin::pick_hash(r.hash), r.hash])).collect();
         for ((k, x), (_, z)) in tables(a).iter().zip(tables(b).iter()) {
             let xa: &[Node] = x.as_arr().unwrap();
-            let za: Vec<&Node> = z.as_arr().unwrap().iter().filter(|r| !hash_of(r).is_some_and(|h| ours.contains(&h)) && !matches!(r.get("Hash"), Some(Node::U64(h)) if twins.contains(h))).collect();
+            let had: std::collections::HashSet<u64> = xa.iter().filter_map(|r| match r.get("Hash") {
+                Some(Node::U64(h)) => Some(*h),
+                _ => None,
+            }).collect();
+            let za: Vec<&Node> = z.as_arr().unwrap().iter().filter(|r| !hash_of(r).is_some_and(|h| ours.contains(&h)) && !matches!(r.get("Hash"), Some(Node::U64(h)) if twins.contains(h) && !had.contains(h))).collect();
             assert_eq!(xa.len(), za.len(), "{k}");
             for (r, s) in xa.iter().zip(za.iter().copied()) {
                 assert_eq!(r.get("Hash"), s.get("Hash"));
@@ -397,6 +403,30 @@ mod tests {
             }
         }
         out
+    }
+
+    #[test]
+    fn the_row_compare_skips_only_the_holder_rows_the_build_added() {
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let hs: Vec<u64> = d.pots.locs.iter().flat_map(|l| l.refs.iter().map(|r| r.hash)).collect();
+        let saved: u64 = hs[0];
+        let grown: u64 = *hs.iter().find(|h| **h != saved).unwrap();
+        let row = |h: u64, t: i32| {
+            Node::Map(vec![
+                ("Hash".to_string(), Node::U64(h)),
+                ("ResetTypeValue".to_string(), Node::I32(t)),
+                ("SaveFileIndex".to_string(), Node::I32(0)),
+            ])
+        };
+        let list = |rows: Vec<Node>| Byml { root: Node::Map(vec![("Data".to_string(), Node::Map(vec![(crate::pots::TABLE.to_string(), Node::Arr(rows))]))]), version: 2, big: false };
+        let game: Byml = list(vec![row(saved, 88)]);
+        let mut rows: Vec<Node> = vec![row(saved, 24), row(grown, 24)];
+        rows.sort_by_key(|r| match r.get("Hash") {
+            Some(Node::U64(h)) => *h,
+            _ => 0,
+        });
+        let got: Vec<(String, u32)> = changed_rows(&game, &list(rows));
+        assert_eq!(got, vec![(crate::pots::TABLE.to_string(), hash_of(&row(saved, 24)).unwrap_or(0))]);
     }
 
     fn find_beans() -> Vec<String> {

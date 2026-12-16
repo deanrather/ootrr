@@ -2,6 +2,7 @@ use std::collections::BTreeSet as BS;
 use std::fs;
 use std::path::{Component as Pc, Path as P, PathBuf as PB};
 
+use ootrr_core::difficulty::gs_move::area_of;
 use ootrr_core::error::Res;
 use ootrr_core::json::{self as js, Json};
 use ootrr_web::error::{Fail, Hr};
@@ -179,13 +180,6 @@ fn strs(j: Option<&Json>) -> Vec<String> {
 
 fn list(d: &Json, k: &str) -> Vec<Json> {
     d.get(k).and_then(Json::as_arr).unwrap_or(&[]).to_vec()
-}
-
-pub fn area_of(name: &str) -> String {
-    match name.split_once(" GS ") {
-        Some((a, _)) => a.trim().to_string(),
-        None => name.strip_suffix(" GS").unwrap_or(name).trim().to_string(),
-    }
 }
 
 pub fn classes(text: &str) -> Res<Vec<Class>> {
@@ -692,6 +686,7 @@ pub fn doc_warnings_with(d: &Json, cls: &[Class], world_regions: Option<&BS<Stri
 
 pub fn write(p: &P, d: &Json) -> Res<String> {
     let text: String = format!("{}\n", d.pretty());
+    let _g: std::sync::MutexGuard<'static, ()> = crate::data_lock::hold();
     let name: String = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| POSITIONS.to_string());
     let tmp: PB = p.with_file_name(format!(".{name}.{}.tmp", std::process::id()));
     fs::write(&tmp, text.as_bytes())?;
@@ -1037,6 +1032,16 @@ mod tests {
         let p: Paths = find(std::slice::from_ref(&deep)).unwrap();
         assert_eq!(p.positions, d.join("data").join(POSITIONS));
         assert!(!shown(&p.classes).contains(".."));
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn a_positions_write_waits_for_the_data_lock() {
+        let d: PB = tmp("lock");
+        let p: PB = d.join(POSITIONS);
+        let q: PB = p.clone();
+        let v: String = crate::data_lock::waits(move || write(&q, &empty())).unwrap();
+        assert_eq!(v, version(&fs::read_to_string(&p).unwrap()));
         fs::remove_dir_all(&d).unwrap();
     }
 }

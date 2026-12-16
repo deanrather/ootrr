@@ -75,7 +75,23 @@ pub fn spec_with(d: &Data, over: &[(&str, &str)], own: &[&str]) -> Res<Spec> {
     // condition. Otherwise they are not progress, so the fill may put them where the logic never
     // goes (a Piece of Heart behind a bean spot nobody can plant).
     let hearts: bool = HEART_GOALS.iter().any(|k| s.settings.get(k) == Some(&Val::Str("hearts".to_string())));
+    let soul_mode: crate::enemy_souls::Mode = crate::enemy_souls::mode_of(over);
+    let souls: bool = soul_mode == crate::enemy_souls::Mode::Enemies;
     for it in &d.items {
+        if crate::enemy_souls::is_item(&it.name) {
+            let keep: bool = if crate::enemy_souls::souls::is_gold(&it.name) {
+                crate::gold_souls::wanted(over)
+            } else {
+                match soul_mode {
+                    crate::enemy_souls::Mode::Off => false,
+                    crate::enemy_souls::Mode::Enemies => !crate::enemy_souls::souls::is_region_item(&it.name),
+                    crate::enemy_souls::Mode::Regional => crate::enemy_souls::souls::is_region_item(&it.name),
+                }
+            };
+            if !keep {
+                continue;
+            }
+        }
         let heart: bool = crate::slice::generate::HEARTS.iter().any(|h| it.name.starts_with(h));
         s.add_item(&it.name, it.adv && (hearts || !heart), 0);
     }
@@ -99,6 +115,8 @@ pub fn spec_with(d: &Data, over: &[(&str, &str)], own: &[&str]) -> Res<Spec> {
     if crate::slice::skull_rules::wanted(over) {
         crate::slice::skull_rules::apply(&mut files)?;
     }
+    crate::slice::soul_rules::apply_mode(&mut files, soul_mode)?;
+    crate::slice::gold_rules::apply(&mut files, d, crate::gold_souls::wanted(over))?;
     crate::boss_souls::logic::apply(&mut files, crate::boss_souls::logic::wanted(over))?;
     crate::spots::inject(&mut files, over)?;
     if crate::flow_extra::potion::wanted(over) {
@@ -123,14 +141,14 @@ pub fn spec_with(d: &Data, over: &[(&str, &str)], own: &[&str]) -> Res<Spec> {
         crate::skull_repeat::gate_all(&mut files, m);
     }
     if kills {
-        let mut base: Json = parse(&helpers)?;
+        let mut base: Json = parse(&crate::slice::soul_rules::text(&helpers, souls)?)?;
         if let Json::Obj(fields) = &mut base {
             fields.retain(|(k, _)| !k.starts_with(crate::enemy_rando::kill_gen::PREFIX));
         }
         s.helpers.push(base);
-        s.add_helpers(&crate::enemy_rando::kill_gen::helpers()?)?;
+        s.add_helpers(&crate::slice::soul_rules::text(&crate::enemy_rando::kill_gen::helpers()?, souls)?)?;
     } else {
-        s.add_helpers(&helpers)?;
+        s.add_helpers(&crate::slice::soul_rules::text(&helpers, souls)?)?;
     }
     if crate::pot_slice::strict::wanted(over) {
         let mut base: Spec = s.clone();
@@ -467,7 +485,7 @@ mod tests {
         for gone in ["Water Temple Cracked Wall Chest", "Water Temple River Chest"] {
             assert!(w.loc(gone).is_none(), "{gone}");
         }
-        for k in ["Water Temple Torches Chest", "Water Temple Compass Room Chest", "Water Temple Dragon Chest", "Water Temple Central Bow Target Chest"] {
+        for k in ["Water Temple East Basement Torches Chest", "Water Temple East Second Floor Bombable Wall Room Chest", "Water Temple Dragon Chest", "Water Temple North Eye Switch Chest"] {
             assert_eq!(d.vanilla_of(k), Some("Small Key (Water Temple)"), "{k}");
         }
     }
@@ -669,8 +687,8 @@ mod tests {
     }
 
     const WORLD_PINS: [u64; 8] = [
-        15623104398599686468, 12497887490888973628, 11116188673886324676, 11116188673886324676,
-        13628138920869459519, 7135422431420903833, 11116188673886324676, 11116188673886324676,
+        7990037680855097581, 8555563916866948250, 10101789253493380376, 10101789253493380376,
+        11929210321423085734, 7069884690691213599, 10101789253493380376, 10101789253493380376,
     ];
 
     #[test]
@@ -954,7 +972,7 @@ mod tests {
     const KEPT_HELPERS: [(&str, &str); 3] = [("LogicHelpers.json", "can_oi_with_item"), ("LogicHelpers.json", "can_leave_forest"), ("Lost Woods.json", "Sacred Forest Meadow")];
     const KEPT_BARE: [&str; 4] = [
         "Showed Mido Sword & Shield",
-        "Spirit Temple GS Hall After Sun Block Room",
+        "Spirit Temple GS After Sun Block Room",
         "Spirit Temple Map Chest",
         "Spirit Temple Sun Block Room Chest",
     ];
@@ -1051,7 +1069,7 @@ mod tests {
             (false, "Bottom of the Well GS East Inner Room", false, &[], &["Boomerang"], false),
             (false, "Spirit Temple Child Early Torches Chest", false, &[], &[stick], false),
             (false, "Spirit Temple GS Metal Fence", false, &[], &["Boomerang", "Kokiri Sword", stick, "Slingshot"], false),
-            (false, "Spirit Temple GS Sun on Floor Room", false, &[], &[stick, "Kokiri Sword"], false),
+            (false, "Spirit Temple GS Lower Right Side Big Statue", false, &[], &[stick, "Kokiri Sword"], false),
         ];
         let mut bad: Vec<String> = Vec::new();
         for (exit, n, g, base, kid) in rows.iter().map(|r| (r.0, r.1, r.2, r.3, r.4)) {
@@ -1187,30 +1205,30 @@ mod tests {
     }
 
     #[test]
-    fn the_skulltula_above_impas_house_needs_a_shot_or_a_blast_when_the_master_sword_is_shuffled() {
+    fn the_skulltula_above_impas_house_needs_the_hookshot_when_the_master_sword_is_shuffled() {
         let d: Data = Data::load().unwrap();
         let w: World = world_with(&d, &SWORD_ON).unwrap();
         let n: &str = "Kak GS Above Impas House";
         let base: [&str; 2] = ["Ocarina", "Suns Song"];
         let mut bad: Vec<String> = Vec::new();
         note(&mut bad, "no weapon", rule_at(&w, n, Age::Adult, crate::rules::DAMPE, &base), false);
+        // The token sits on the roof: the Hookshot fetches it (rule of 2026-12-14).
         for arm in ["Bow", "Bomb Bag"] {
-            note(&mut bad, arm, rule_at(&w, n, Age::Adult, crate::rules::DAMPE, &plus(&base, &[arm])), true);
+            note(&mut bad, arm, rule_at(&w, n, Age::Adult, crate::rules::DAMPE, &plus(&base, &[arm])), false);
         }
+        note(&mut bad, "Hookshot", rule_at(&w, n, Age::Adult, crate::rules::DAMPE, &plus(&base, &["Progressive Hookshot"])), true);
         assert!(bad.is_empty(), "{bad:#?}");
     }
 
     const SONG_OF_TIME: [&str; 2] = ["Ocarina", "Song of Time"];
-    const FIGHT_ROWS: [(&str, &str, u8, &[&str], &str, &[&str]); 14] = [
+    const FIGHT_ROWS: [(&str, &str, u8, &[&str], &str, &[&str]); 12] = [
         ("", "Gerudo Training Ground Before Heavy Block Chest", 0, &[], "Bomb Bag", &[]),
         ("", "Gerudo Training Ground Heavy Block Second Chest", 0, &[], "Bomb Bag", &[]),
         ("", "Gerudo Training Ground Heavy Block Fourth Chest", 0, &[], "Bomb Bag", &[]),
-        ("", "Water Temple GS Falling Platform Room", 0, &[], "Bomb Bag", &[]),
-        ("", "Water Temple GS River", 0, &[], "Bomb Bag", &[]),
-        ("", "Water Temple GS Near Boss Key Chest", 0, &[], "Bomb Bag", &[]),
+        ("", "Water Temple GS Above Torches Room Bombable Wall", 0, &[], "Bomb Bag", &[]),
+        ("", "Water Temple GS On Wall Basements River", 0, &[], "Bomb Bag", &[]),
         ("", "Shadow Temple GS Invisible Blades Room", 0, &[], "Bomb Bag", &[]),
-        ("", "Shadow Temple GS Single Giant Pot", 0, &[], "Bomb Bag", &[]),
-        ("", "Shadow Temple GS Near Ship", 0, &[], "Bomb Bag", &[]),
+        ("", "Shadow Temple GS Scarecrow Ledge Near Ship", 0, &[], "Bomb Bag", &[]),
         ("", "Spirit Temple GS Boulder Room", 0, &SONG_OF_TIME, "Bomb Bag", &[]),
         ("logic_adult_kokiri_gs_hovers", "KF GS House of Twins", crate::rules::DAMPE, &["Hover Boots"], "Megaton Hammer", &["Bomb Bag"]),
         ("logic_adult_kokiri_gs_nothing", "KF GS House of Twins", crate::rules::DAMPE, &[], "Megaton Hammer", &["Bomb Bag"]),

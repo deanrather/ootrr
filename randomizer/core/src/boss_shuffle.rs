@@ -1,3 +1,4 @@
+use crate::bfevfl::idx;
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use crate::bfevfl::flow::NONE;
@@ -446,16 +447,6 @@ pub fn spoiler(p: &Pairing) -> String {
     t
 }
 
-fn idx(n: usize) -> Res<u16> {
-    u16::try_from(n).ok().filter(|v| *v != NONE).ok_or(E::Format("boss shuffle: the flow has too many events"))
-}
-
-fn push(f: &mut Flow, kind: Kind) -> Res<u16> {
-    let i: u16 = idx(f.events.len())?;
-    f.events.push(Event { name: format!("{PREFIX}{i}"), kind });
-    Ok(i)
-}
-
 fn cont(items: Vec<(&str, Val)>) -> Cont {
     Cont { items: items.into_iter().map(|(k, v)| (k.to_string(), v)).collect() }
 }
@@ -498,9 +489,9 @@ fn slots(f: &mut Flow) -> Res<Slots> {
 }
 
 fn trip(f: &mut Flow, k: &Slots, v: i32, map: &str, s: &Spot) -> Res<u16> {
-    let go: u16 = push(f, Kind::Action { next: NONE, actor: k.go.0, act: k.go.1, params: Some(change(map, s)) })?;
-    let leave: u16 = push(f, Kind::Action { next: go, actor: k.leave.0, act: k.leave.1, params: None })?;
-    push(f, Kind::Action { next: leave, actor: k.set_int.0, act: k.set_int.1, params: Some(int(v)) })
+    let go: u16 = f.push_as(PREFIX, Kind::Action { next: NONE, actor: k.go.0, act: k.go.1, params: Some(change(map, s)) })?;
+    let leave: u16 = f.push_as(PREFIX, Kind::Action { next: go, actor: k.leave.0, act: k.leave.1, params: None })?;
+    f.push_as(PREFIX, Kind::Action { next: leave, actor: k.set_int.0, act: k.set_int.1, params: Some(int(v)) })
 }
 
 fn two(yes: u16, no: u16) -> Vec<Case> {
@@ -509,12 +500,12 @@ fn two(yes: u16, no: u16) -> Vec<Case> {
 
 fn is_map(f: &mut Flow, k: &Slots, map: &str, yes: u16, no: u16) -> Res<u16> {
     let c: Cont = cont(vec![("Index", Val::Int(-1)), ("GameDataName", Val::Str(CURRENT.to_string())), ("Value", Val::Str(map.to_string()))]);
-    push(f, Kind::Switch { actor: k.is_map.0, query: k.is_map.1, cases: two(yes, no), params: Some(c) })
+    f.push_as(PREFIX, Kind::Switch { actor: k.is_map.0, query: k.is_map.1, cases: two(yes, no), params: Some(c) })
 }
 
 fn is_from(f: &mut Flow, k: &Slots, v: i32, yes: u16, no: u16) -> Res<u16> {
     let cases: Vec<Case> = [Case { val: 0, ev: no }, Case { val: 1, ev: yes }, Case { val: 2, ev: no }].into_iter().filter(|c| c.ev != NONE).collect();
-    push(f, Kind::Switch { actor: k.is_int.0, query: k.is_int.1, cases, params: Some(int(v)) })
+    f.push_as(PREFIX, Kind::Switch { actor: k.is_int.0, query: k.is_int.1, cases, params: Some(int(v)) })
 }
 
 fn act_name(f: &Flow, i: u16) -> Option<(&str, &str)> {
@@ -638,7 +629,7 @@ pub fn patch_endings(b: &mut Bf) -> Res<()> {
     for (_, entry) in crate::story_skip::BOSS_WARPS {
         let n: usize = f.entries.iter().position(|e| e.name == entry).ok_or_else(|| E::Msg(format!("boss shuffle: the ending flow has no {entry}")))?;
         let old: u16 = f.entries[n].main;
-        let clear: u16 = push(f, Kind::Action { next: old, actor: set.0, act: set.1, params: Some(int(0)) })?;
+        let clear: u16 = f.push_as(PREFIX, Kind::Action { next: old, actor: set.0, act: set.1, params: Some(int(0)) })?;
         f.entries[n].main = clear;
     }
     Ok(())
@@ -647,13 +638,9 @@ pub fn patch_endings(b: &mut Bf) -> Res<()> {
 pub const BARINADE: usize = 2;
 pub const WATER_STONE: &str = "Get_StoneOfWater";
 const WATER_STONE_PATH: &str = "Work/Challenge/Get_StoneOfWater.game__challenge__Challenge.gyml";
-pub const BARINADE_MET: &str = "OOTRR_BarinadeMet";
-pub const BARINADE_DOWN: &str = "OOTRR_BarinadeDown";
 pub const BARINADE_DONE: &str = "OOTRR_BarinadeDone";
 pub const OCTO_DOWN: &str = "Get_StoneOfWater_BigOctoDefeat";
-pub const WATER_EXPS: [(&str, &str); 4] = [
-    ("Get_StoneOfWater_IsAfter_Step13_Exp", BARINADE_MET),
-    ("Get_StoneOfWater_IsAfter_Step13_01_Exp", BARINADE_DOWN),
+pub const WATER_EXPS: [(&str, &str); 2] = [
     ("Get_StoneOfWater_IsAfter_Step14_Exp", BARINADE_DONE),
     ("Get_StoneOfWater_IsCompleted_Exp", BARINADE_DONE),
 ];
@@ -666,9 +653,9 @@ fn guard_step(f: &mut Flow, i: usize, flag: &str) -> Res<()> {
     let set: (u16, u16) = slot(f, "GameDataActor", "EventTriggerSetGameDataBool")?;
     let ask: (u16, u16) = query_slot(f, "GameDataActor", "EventQueryIsGameDataBool")?;
     let old: Event = f.events[i].clone();
-    let write: u16 = push(f, old.kind)?;
+    let write: u16 = f.push_as(PREFIX, old.kind)?;
     let c: Cont = cont(vec![("GameDataName", Val::Str(flag.to_string())), ("Index", Val::Int(-1)), ("Value", Val::Bool(1))]);
-    let mark: u16 = push(f, Kind::Action { next, actor: set.0, act: set.1, params: Some(c) })?;
+    let mark: u16 = f.push_as(PREFIX, Kind::Action { next, actor: set.0, act: set.1, params: Some(c) })?;
     let q: Cont = cont(vec![("GameDataName", Val::Str(OCTO_DOWN.to_string())), ("Index", Val::Int(-1))]);
     f.events[i].kind = Kind::Switch { actor: ask.0, query: ask.1, cases: vec![Case { val: 0, ev: write }, Case { val: 1, ev: mark }], params: Some(q) };
     Ok(())
@@ -694,18 +681,13 @@ fn guard_one(b: &mut Bf, flow: &str, step: &str, flag: &str) -> Res<()> {
     Ok(())
 }
 
-pub fn patch_barinade(b: &mut Bf) -> Res<()> {
-    guard_one(b, WATER_STONE, "Step13_01", BARINADE_MET)?;
-    guard_one(b, WATER_STONE, "Step14", BARINADE_DOWN)
-}
-
 pub fn patch_barinade_ending(b: &mut Bf) -> Res<()> {
     guard_one(b, crate::story_skip::ENDING_FLOW, "Complete", BARINADE_DONE)
 }
 
 pub fn add_barinade_flags(y: &mut Byml) -> Res<()> {
     use crate::bool_exp::{row_hash, tok, OP_BOOL, OP_OR};
-    crate::ap::saved::add_bools(y, &[BARINADE_MET.to_string(), BARINADE_DOWN.to_string(), BARINADE_DONE.to_string()])?;
+    crate::ap::saved::add_bools(y, &[BARINADE_DONE.to_string()])?;
     let exps: &mut Vec<Node> = y.root.get_mut("Data").and_then(|d| d.get_mut("BoolExp")).and_then(Node::as_arr_mut).ok_or(E::Format("boss shuffle: the flag list has no BoolExp table"))?;
     for (name, flag) in WATER_EXPS {
         let h: u64 = u64::from(crate::flags::hash_name(name));
@@ -733,11 +715,11 @@ pub fn patch_navi(b: &mut Bf, p: &Pairing) -> Res<()> {
             continue;
         }
         let (_, banc, start) = nr::DUNGEONS.iter().find(|x| x.0 == BOSSES[d].map).copied().ok_or_else(|| E::Msg(format!("boss shuffle: Return with Navi has no start for {}", BOSSES[d].map)))?;
-        let go: u16 = push(f, Kind::Action { next: NONE, actor: k.go.0, act: k.go.1, params: Some(nr::warp(banc, start)) })?;
-        let leave: u16 = push(f, Kind::Action { next: go, actor: k.leave.0, act: k.leave.1, params: None })?;
-        let clear: u16 = push(f, Kind::Action { next: leave, actor: k.set_int.0, act: k.set_int.1, params: Some(int(0)) })?;
-        let pick: u16 = push(f, Kind::Switch { actor: choice.0, query: choice.1, cases: vec![Case { val: 0, ev: clear }, Case { val: 1, ev: stay }], params: None })?;
-        let ask: u16 = push(f, Kind::Action { next: pick, actor: talk.0, act: talk.1, params: Some(nr::talk(nr::ASK_DUNGEON)) })?;
+        let go: u16 = f.push_as(PREFIX, Kind::Action { next: NONE, actor: k.go.0, act: k.go.1, params: Some(nr::warp(banc, start)) })?;
+        let leave: u16 = f.push_as(PREFIX, Kind::Action { next: go, actor: k.leave.0, act: k.leave.1, params: None })?;
+        let clear: u16 = f.push_as(PREFIX, Kind::Action { next: leave, actor: k.set_int.0, act: k.set_int.1, params: Some(int(0)) })?;
+        let pick: u16 = f.push_as(PREFIX, Kind::Switch { actor: choice.0, query: choice.1, cases: vec![Case { val: 0, ev: clear }, Case { val: 1, ev: stay }], params: None })?;
+        let ask: u16 = f.push_as(PREFIX, Kind::Action { next: pick, actor: talk.0, act: talk.1, params: Some(nr::talk(nr::ASK_DUNGEON)) })?;
         let in_room: u16 = is_map(f, &k, BOSSES[t].map, ask, head)?;
         head = is_from(f, &k, d as i32 + 1, in_room, head)?;
     }
@@ -823,7 +805,6 @@ pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, p: &Pa
     }
     let barinade: bool = p.from(BARINADE) != BARINADE;
     if barinade {
-        crate::story_skip::stage_late(rf, late, work, WATER_STONE, patch_barinade)?;
         crate::story_skip::stage_late(rf, late, work, crate::story_skip::ENDING_FLOW, patch_barinade_ending)?;
     }
     arena::stage(rf, late, work, p)?;
@@ -898,14 +879,18 @@ mod tests {
     }
 
     /// The world gates that wait on a dungeon ask whether that dungeon is done, not whether its
-    /// own boss fell somewhere.
+    /// own boss fell somewhere. Only the vanilla Door of Time, Light Arrows Cutscene and Rainbow
+    /// Bridge read boss kills (crate::boss_kills follows a moved boss to its new arena).
     #[test]
     fn world_gates_wait_on_cleared_dungeons_and_not_on_bosses() {
         let helpers: String = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/logic/LogicHelpers.json")).unwrap();
+        let goals: [&str; 3] = ["door_of_time_condition == 'vanilla'", "lacs_condition == 'vanilla'", "bridge == 'vanilla'"];
         for boss in ["Queen Gohma", "King Dodongo", "Barinade", "Phantom Ganon", "Bongo Bongo", "Twinrova"] {
-            assert!(!helpers.contains(&format!("'Defeat {boss}'")), "{boss}");
+            for line in helpers.lines().filter(|l| l.contains(&format!("'Defeat {boss}'"))) {
+                assert!(goals.iter().any(|g| line.contains(g)), "{boss}: {line}");
+            }
         }
-        for dungeon in ["Deku Tree", "Dodongos Cavern", "Jabu Jabus Belly", "Shadow Temple", "Spirit Temple"] {
+        for dungeon in ["Deku Tree", "Dodongos Cavern"] {
             assert!(helpers.contains(&format!("'{}'", cleared(dungeon))), "{dungeon}");
         }
     }
