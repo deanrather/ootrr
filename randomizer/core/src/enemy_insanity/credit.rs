@@ -55,7 +55,11 @@ pub fn items(d: &Data, seed: &SeedFile, fixed: &BM<String, String>) -> Res<Vec<I
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf as PB;
+
     use super::*;
+    use crate::pickup_persist::Extra as Ex;
+    use crate::romfs::Romfs;
     use crate::settings::Settings;
 
     #[test]
@@ -77,5 +81,30 @@ mod tests {
         let got: Vec<Item> = items(&d, &s, &BM::new()).unwrap();
         assert_eq!(got.len(), 1);
         assert_eq!((got[0].loc.as_str(), got[0].actor.as_str()), (name, crate::pickup_pack::fall::dropped("Obj_Rupee_Red").as_str()));
+    }
+
+    #[test]
+    fn feat_every_pickup_an_enemy_may_hold_is_one_the_enemy_build_accepts() {
+        let p: PB = ootrr_game::test_romfs::path();
+        if !p.join("Pack").join("ZsDic.pack.zs").is_file() {
+            eprintln!("skipped, no RomFS dump at {} (set OOTRR_ROMFS)", p.display());
+            return;
+        }
+        let d: Data = Data::load().unwrap();
+        let mut rf: Romfs = Romfs::open(&p).unwrap();
+        let name: &str = "Hyrule Field Enemy 4";
+        let held: Vec<&str> = pickup::PICKUPS.iter().map(|(i, _)| *i).filter(|i| at(&d, name, i) == Some(true)).collect();
+        let mut refused: Vec<String> = Vec::new();
+        for item in &held {
+            let m: BM<String, String> = [(name.to_string(), item.to_string())].into_iter().collect();
+            let s: SeedFile = SeedFile::new("s", &Settings::default(), "g", m).unwrap();
+            let got: Vec<Item> = items(&d, &s, &BM::new()).unwrap();
+            if let Err(e) = crate::pickup_persist::check_swaps_with(&mut rf, &[got[0].actor.as_str()], &Ex::default()) {
+                refused.push(format!("{item} ({}): {e}", got[0].actor));
+            }
+        }
+        println!("{} pickups an enemy may hold, {} refused", held.len(), refused.len());
+        assert_eq!(held.len(), pickup::PICKUPS.len() - 1);
+        assert_eq!(refused, Vec::<String>::new());
     }
 }

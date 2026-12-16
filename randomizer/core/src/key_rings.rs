@@ -20,6 +20,7 @@ pub const KIND: &str = "SmallKeyRing";
 pub const KEY_KIND: &str = "SmallKey";
 pub const LOGIC_KEY: &str = "ootrr_key_rings";
 pub const LOGIC_ON: &str = "on";
+pub const NO_AP: &str = "archipelago: Keyrings are not supported yet, set Keyrings to Off for an Archipelago world";
 
 pub const TIP: &str = "A keyring is one item that gives all of a dungeon's small keys at once. The spots its other keys would have used hold a rupee.\n\nOff - No keyrings.\n\nRandom - A random number of dungeons, picked at random.\n\nCount - The set number of dungeons, picked at random.\n\nSelection - The dungeons you tick.\n\nA ring goes where the Small Keys setting lets that dungeon's keys go. No effect with Small Keys set to Vanilla. The Treasure Chest Game can have a ring when its keys are shuffled: tick it in Selection, set Count to 8, or let Random decide. That ring can be anywhere its keys can. Gerudo Fortress and Ganon's Castle, which has a single key, have no ring. Untested in game.";
 

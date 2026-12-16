@@ -29,6 +29,7 @@ pub const MAX_SETTING: i64 = MAX as i64;
 pub const GANON_SETTING: &str = "triforce_hunt_ganon";
 pub const GANON_NUM: u16 = 180;
 pub const BRIDGE_VALUE: &str = "triforce";
+pub const NO_AP: &str = "archipelago: Triforce Hunt is not supported yet, turn it off for an Archipelago world";
 pub const BRIDGE_COUNT: &str = "bridge_triforce";
 pub const BRIDGE_NUM: u16 = 181;
 pub const LACS_VALUE: &str = "lacs_triforce";
