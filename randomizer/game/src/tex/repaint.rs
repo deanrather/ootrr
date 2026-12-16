@@ -174,7 +174,7 @@ pub fn repaint(b: &mut [u8], f: Map) -> Res<Count> {
     paint(b, None, &|c, _| f(c))
 }
 
-pub fn repaint_in(b: &mut [u8], zone: Zone, f: ZoneMap) -> Res<Count> {
+pub(crate) fn repaint_in(b: &mut [u8], zone: Zone, f: ZoneMap) -> Res<Count> {
     paint(b, Some(zone), f)
 }
 

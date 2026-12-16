@@ -104,7 +104,7 @@ fn entry(b: &[u8], i: usize) -> Res<usize> {
 
 /// The mip levels of the `i`th texture of the file. A level's GOB height halves while the level
 /// is no more than half as tall as it, the way the GPU lays out mip chains.
-pub fn levels(b: &[u8], i: usize) -> Res<(Tex, Vec<Level>)> {
+pub(crate) fn levels(b: &[u8], i: usize) -> Res<(Tex, Vec<Level>)> {
     let o: usize = entry(b, i)?;
     let t: Tex = info(b, o)?;
     if u16_at(b, o + 0x12)? != 0 {
@@ -139,7 +139,7 @@ pub fn levels(b: &[u8], i: usize) -> Res<(Tex, Vec<Level>)> {
     Ok((t, out))
 }
 
-pub fn layers(b: &[u8], i: usize) -> Res<usize> {
+pub(crate) fn layers(b: &[u8], i: usize) -> Res<usize> {
     let o: usize = entry(b, i)?;
     Ok(u32_at(b, o + 0x2c)?.max(1) as usize * u32_at(b, o + 0x30)?.max(1) as usize)
 }
