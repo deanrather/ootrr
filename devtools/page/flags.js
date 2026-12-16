@@ -132,7 +132,7 @@
     if (W.origin.has(hex)) return;
     W.origin.set(hex, null);
     return fetch("/api/flags/detail?q=" + encodeURIComponent(hex), { cache: "no-store" })
-      .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(r => { if (r.status === 404) return {}; if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(d => { W.origin.set(hex, originOf(d)); W.got++; }, () => { W.failed.add(hex); });
   }
 
@@ -477,7 +477,8 @@
     if (lbl) lbl.addEventListener("keydown", e => { if (e.key === "Enter") put(); });
     const feed = byId("fl-feed-rows");
     if (feed) feed.addEventListener("mousedown", () => { W.held = true; });
-    document.addEventListener("mouseup", () => { if (W.held) { W.held = false; setTimeout(() => renderFeed(false), 0); } });
+    const release = () => { if (W.held) { W.held = false; setTimeout(() => renderFeed(false), 0); } };
+    for (const t of ["mouseup", "dragend", "pointercancel", "blur"]) window.addEventListener(t, release);
   }
 
   window.FlagsStudio = {

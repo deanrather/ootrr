@@ -144,7 +144,7 @@ const walk = (e, out = []) => { out.push(e); (e.kids || []).forEach(c => walk(c,
 
 async function loadDom(detail) {
   const ids = { "fl-feed-bar": el("div"), "fl-feed-rows": el("div") }, docOn = {}, timers = [], polls = [];
-  const window = { DevTools: { currentTab: () => "romfs", currentSub: () => "flags", syncHash() {} } };
+  const window = { DevTools: { currentTab: () => "romfs", currentSub: () => "flags", syncHash() {} }, addEventListener: (t, f) => { docOn[t] = f; } };
   const document = { getElementById: id => ids[id] || null, createElement: el, createTextNode: t => ({ nodeType: 3, textContent: t, remove() {} }), addEventListener: (t, f) => { docOn[t] = f; } };
   const rows = [{ hex: "0x00000001", name: "IsOpen", ty: "Bool", save: true }, { hex: "0x00000002", name: "Timer", ty: "Int", save: false }];
   const answer = j => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(j) });
@@ -179,6 +179,27 @@ test("bug: a refused or failed origin request shows … and is asked again at th
   await poll();
   live.renderFeed(true);
   assert.deepEqual([live.W.origin.get("0x00000001").label, walk(cell()).find(e => e.tag === "button").textContent, asked.length], ["Grp", "Grp", 3]);
+});
+
+test("bug: the origin of a flag the server does not know is asked once", async () => {
+  const asked = [];
+  const { live, poll } = await loadDom(url => { asked.push(url); return Promise.resolve({ ok: false, status: 404 }); });
+  await live.askOrigin("0x0000000a");
+  await poll();
+  await poll();
+  assert.deepEqual([live.W.origin.get("0x0000000a"), asked.length], [false, 1]);
+});
+
+for (const end of ["dragend", "pointercancel", "blur"]) test("bug: a press on the list that ends in " + end + " does not stop its redraws", async () => {
+  const { live, box, docOn, timers } = await loadDom(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ writers: [], readers: [] }) }));
+  live.renderFeed(false);
+  const before = box.kids[0];
+  (box.on.mousedown || []).forEach(f => f());
+  live.takeLive(reply(1, [change(1, "0x00000001", 0, 1)]));
+  (docOn[end] || (() => {}))();
+  timers.forEach(f => f());
+  assert.equal(live.W.held, false);
+  assert.notEqual(box.kids[0], before);
 });
 
 test("bug: a redraw while the mouse is down on the list waits for the release, so the click is not lost", async () => {
