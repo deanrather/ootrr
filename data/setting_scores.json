@@ -98,7 +98,7 @@
   "shuffle_crates": {"overworld": {"randomness": 7}, "dungeons": {"randomness": 6}, "all": {"randomness": 10}},
   "shuffle_dungeon_rewards": {"anywhere": {"randomness": 2}, "dungeons": {"randomness": 1}},
   "shuffle_enemy_items": {"overworld": {"randomness": 10, "difficulty": 4}, "dungeons": {"randomness": 10, "difficulty": 4}, "all": {"randomness": 15, "difficulty": 5}},
-  "shuffle_enemy_souls": {"true": {"randomness": 10, "difficulty": 1}},
+  "shuffle_enemy_souls": {"true": {"randomness": 10, "difficulty": -10}},
   "shuffle_entrances": {"dungeons": {"randomness": 10, "difficulty": 3}},
   "shuffle_freestanding_items": {"pieces": {"randomness": 2}, "all": {"randomness": 15}, "dungeons": {"randomness": 2}, "overworld": {"randomness": 3}},
   "shuffle_frog_bug_heart": {"true": {"randomness": 1}},
