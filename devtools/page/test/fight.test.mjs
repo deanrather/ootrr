@@ -17,8 +17,12 @@ function makeDom() {
       setAttribute(k, v) { node.attributes[k] = String(v); },
       addEventListener(t, fn) { (node.listeners[t] = node.listeners[t] || []).push(fn); },
       fire(t, ev) { for (const fn of node.listeners[t] || []) fn(Object.assign({ target: node, key: "", stopPropagation() {}, preventDefault() {} }, ev || {})); },
-      append(...kids) { for (const k of kids) if (k !== null && k !== undefined) node.children.push(k); },
-      replaceChildren(...kids) { node.children = []; node.append(...kids); }
+      append(...kids) { for (const k of kids) if (k !== null && k !== undefined) { node.children.push(k); k.parentNode = node; } },
+      replaceChildren(...kids) { node.children = []; node.append(...kids); },
+      remove() { if (node.parentNode) node.parentNode.children = node.parentNode.children.filter(k => k !== node); },
+      contains(x) { for (let n = x; n; n = n.parentNode) if (n === node) return true; return false; },
+      closest(sel) { for (let n = node; n; n = n.parentNode) if ((" " + n.className + " ").includes(" " + sel.slice(1) + " ")) return n; return null; },
+      getBoundingClientRect() { return { left: 0, top: 0 }; }
     };
     let html = "";
     Object.defineProperty(node, "innerHTML", { get: () => html, set: v => { html = v; node.parsedHtml = true; } });
@@ -26,12 +30,14 @@ function makeDom() {
   };
   const root = mk("div");
   ids.set("ft-root", root);
+  const dom = { hit: null };
   const doc = {
     createElement: t => mk(t),
     createElementNS: (ns, t) => mk(t, ns),
-    getElementById: id => ids.get(id) || null
+    getElementById: id => ids.get(id) || null,
+    elementFromPoint: () => dom.hit
   };
-  return { doc, root };
+  return { doc, root, dom };
 }
 
 function walk(n, out = []) {
@@ -44,26 +50,37 @@ function textOf(n) {
   return String(n.textContent || "") + (n.children || []).map(textOf).join(" ");
 }
 
-function load(answer) {
-  const { doc, root } = makeDom();
-  const hashes = [];
+const reply = a => ({ ok: a.status === 200, status: a.status, json: async () => a.body });
+
+function load(answer, route) {
+  const { doc, root, dom } = makeDom();
+  const hashes = [], calls = [], globals = {};
   const win = {};
   const ctx = {
     console, Math, Number, String, Array, Object, Promise, Error, JSON, Set, Map, URLSearchParams,
     document: doc, window: win,
-    addEventListener() {}, removeEventListener() {},
-    fetch: async () => ({ ok: answer.status === 200, status: answer.status, json: async () => answer.body })
+    addEventListener(t, fn) { (globals[t] = globals[t] || []).push(fn); },
+    removeEventListener(t, fn) { globals[t] = (globals[t] || []).filter(f => f !== fn); },
+    fetch: async (url, opts) => {
+      if (!opts) return reply(answer);
+      const recipe = JSON.parse(opts.body).recipe;
+      calls.push({ url, recipe });
+      return reply(await (route ? route(url, recipe) : ok(view())));
+    }
   };
   win.DevTools = { currentTab: () => "actor_mod", currentSub: () => "fight", syncHash: p => hashes.push(win.FightStudio.getHashParams() + (p ? " push" : "")) };
   vm.createContext(ctx);
   vm.runInContext(src, ctx, { filename: "fight.js" });
   ctx.FT = vm.runInContext("FT", ctx);
-  return { ctx, root, win, hashes };
+  return { ctx, root, win, hashes, calls, globals, dom };
 }
 
+const G = id => ({ class: "C_" + id, guid: "g" + id });
 const field = (over) => ({ key: "k", name: "Frames", unit: "frames", value: 40, choices: [], read_only: null, fixed: null, not_tried: true, tried: "no", note: null, set: null, ...(over || {}) });
-const exit = (name, label, to, over) => ({ name, label, to, open: false, edge: null, locked: null, ...(over || {}) });
-const card = (id, kind, title, exits, over) => ({ id, kind, title, says: "Does " + title, no_name: false, game_name: "G_" + id, card: null, node: { class: "C_" + id, guid: "g" + id }, nodes: [1], exits, fields: [], linked: true, fixed: null, open: null, remove: { ok: true, reason: null }, ...(over || {}) });
+const exit = (name, label, to, over) => ({ name, label, to, open: false, locked: null, ...(over || {}) });
+const card = (id, kind, title, exits, over) => ({ id, kind, title, says: "Does " + title, no_name: false, game_name: "G_" + id, card: null, node: G(id), nodes: [1], exits: exits.map(e => (e.edge === undefined ? { ...e, edge: { node: G(id), exit: e.name } } : e)), fields: [], linked: true, fixed: null, open: null, remove: { ok: true, node: G(id), reason: null }, add_exit: null, ...(over || {}) });
+const DEG = Math.PI / 180;
+const angle = () => field({ key: "angle", name: "Angle", unit: "°", value: 10, not_tried: false, scale: DEG, set: { in: "fight:F", node: G("q"), value: "Range" } });
 
 function view(over) {
   return {
@@ -73,7 +90,7 @@ function view(over) {
         id: "fight", title: "Fight", graph: "fight:F",
         start: { name: "", label: "Start", to: "q", open: false, edge: { from: "start" }, locked: null },
         cards: [
-          card("q", "question", "Is it near?", [exit("a", "yes", "hit"), exit("b", "no", "idle")]),
+          card("q", "question", "Is it near?", [exit("a", "yes", "hit"), exit("b", "no", "idle")], { fields: [angle()] }),
           card("hit", "action", "Hit", [exit("done", "done", "end")], { open: "inner" }),
           card("idle", "action", "Idle", [exit("done", "done", "rest")]),
           card("rest", "wait", "Rest", [exit("done", "done", "end")], { fields: [field()] }),
@@ -86,17 +103,24 @@ function view(over) {
         id: "inner", title: "Inside the hit", graph: "action:Hit",
         start: { name: "", label: "The hit begins", to: "all", open: false, edge: null, locked: "Kept as is." },
         cards: [
-          card("all", "all", "Together", [exit("#0", "a", "x1"), exit("#1", "b", "x2"), exit("#2", "c", "x3"), exit("done", "done", "end", { locked: "Goes on by itself." })]),
+          card("all", "all", "Together", [exit("#0", "a", "x1"), exit("#1", "b", "x2"), exit("#2", "c", "x3"), exit("done", "done", "end", { locked: "Goes on by itself.", edge: null })]),
           card("x1", "action", "One", []),
           card("x2", "action", "Two", []),
-          card("x3", "modifier", "ExecuteSomethingRaw", [], { no_name: true, says: "from frame {From} on", fields: [field({ name: "From", value: 21 })] })
+          card("x3", "modifier", "ExecuteSomethingRaw", [], { no_name: true, says: "from frame 21 on", fields: [field({ name: "From", value: 21 })] })
         ],
         folded: []
       }
     ],
     swing_error: null,
     enemy_values: { values: [{ group: "What he notices", name: "Sees Link from", unit: "m", value: 30, base: 28, changed: true, not_tried: true, tried: "no", set: { file: "P", path: "S/R" } }], later: [{ group: "Body", name: "Life", read_only: "Not written yet." }] },
-    addable: { checked_animations: true, cards: [] },
+    addable: {
+      checked_animations: true,
+      cards: [
+        { card: "turn_to_link", name: "Turn to Link", kind: "action", says: "Turn on the spot", usable: true, reason: null, tested: false, fields: [] },
+        { card: "run_to_link", name: "Run to Link", kind: "action", says: "Run until he is close", usable: false, reason: "He has no animation for it (Run).", tested: false, fields: [] },
+        { card: "wait_frames", name: "Wait", kind: "wait", says: "Stand and do nothing", usable: true, reason: null, tested: true, fields: [] }
+      ]
+    },
     changes: ["In the fight: one thing changed."],
     notes: [],
     refusal: null,
@@ -104,7 +128,8 @@ function view(over) {
   };
 }
 
-const ok = v => ({ status: 200, body: { view: v, recipe: {} } });
+const recipe = changes => ({ format: 1, enemy: "Enemy_X", base: "Enemy_Y", changes: changes || [] });
+const ok = (v, r) => ({ status: 200, body: { view: v, recipe: r || recipe() } });
 
 function overlap(a, b) {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -148,7 +173,7 @@ test("feat: the address keeps the level and the selected card, and reading it ba
   const a = load(ok(view()));
   await a.ctx.ftOpen();
   const hit = walk(a.root).find(n => n.dataset && n.dataset.id === "hit");
-  const open = walk(hit).find(n => n.tagName === "BUTTON");
+  const open = walk(hit).find(n => n.className === "ft-openbtn");
   open.fire("click");
   assert.equal(a.ctx.FT.level, "inner");
   const x3 = walk(a.root).find(n => n.dataset && n.dataset.id === "x3");
@@ -186,8 +211,8 @@ test("feat: with no card selected the panel shows the enemy's own values and wha
   await ctx.ftOpen();
   const side = textOf(ctx.FT.ui.side);
   assert.match(side, /Test Foe/);
-  assert.match(side, /Sees Link from/);
-  assert.match(side, /30 m/);
+  assert.match(side, /Sees Link from \(m\)/);
+  assert.equal(walk(ctx.FT.ui.side).find(n => n.tagName === "INPUT").value, "30");
   assert.match(side, /The game's own: 28 m/);
   assert.match(side, /Read only: Not written yet\./);
   assert.match(side, /In the fight: one thing changed\./);
@@ -200,7 +225,7 @@ test("feat: a refusal, a note and a swing error from the server are shown", asyn
   assert.match(notes, /Refused \(change 3\): No node matches\./);
   assert.match(notes, /Note on change 1: Kept the old value\./);
   assert.match(notes, /could not be shown: The swing file is odd\./);
-  assert.match(notes, /Editing comes next/);
+  assert.doesNotMatch(notes, /Read only for now|Editing comes next/);
 });
 
 test("feat: a recipe the server refuses before any view is shown as its refusal", async () => {
@@ -233,11 +258,305 @@ test("feat: text from the server is never read as HTML", async () => {
   assert.doesNotMatch(src, /innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function/);
 });
 
-test("feat: read only: the page offers no control that edits", async () => {
-  const { ctx, root } = load(ok(view()));
+const flush = async () => { for (let i = 0; i < 6; i++) await new Promise(r => setImmediate(r)); };
+const byId = (root, id) => walk(root).find(n => n.dataset && n.dataset.id === id);
+const button = (root, text) => walk(root).find(n => n.tagName === "BUTTON" && textOf(n).trim().startsWith(text));
+const pins = (root, id) => walk(byId(root, id)).filter(n => /ft-out/.test(n.className));
+const fireAll = (g, t, ev) => { for (const fn of [...(g[t] || [])]) fn({ type: t, ...ev }); };
+const later = () => { let done; const p = new Promise(r => { done = r; }); return { p, done }; };
+const plain = v => JSON.parse(JSON.stringify(v));
+const linkQ = (exit, to) => ({ op: "link", in: "fight:F", from: G("q"), exit, to });
+const key = (ctx, k, target) => ctx.FT.ui.root.fire("keydown", { key: k, ctrlKey: true, target: target || ctx.FT.ui.root });
+
+test("feat: a value the server leaves to fill shows as the server sent it", async () => {
+  const v = view();
+  v.levels[1].cards[3].says = "from frame {From} on";
+  const { ctx, root } = load(ok(v));
+  await ctx.ftApplyHash(new URLSearchParams("level=inner"));
+  assert.match(textOf(byId(root, "x3")), /from frame \{From\} on/);
+});
+
+test("feat: linking an exit from the details panel sends one link and draws the server's answer", async () => {
+  const { ctx, calls } = load(ok(view()), () => ok(view({ changes: ["Answer drawn."] })));
+  await ctx.ftApplyHash(new URLSearchParams("level=fight&card=q"));
+  const sel = walk(ctx.FT.ui.side).find(n => n.tagName === "SELECT");
+  assert.equal(sel.value, "hit");
+  sel.value = "end";
+  sel.fire("change");
+  await flush();
+  assert.deepEqual(calls.map(c => c.url), ["/api/fight/check"]);
+  assert.deepEqual(plain(calls[0].recipe.changes), [linkQ("a", "end")]);
+  assert.deepEqual(plain(ctx.FT.recipe.changes), [linkQ("a", "end")]);
+  assert.match(textOf(ctx.FT.ui.side), /Answer drawn\./);
+});
+
+test("feat: a drag from an exit's pin to a card links them, and a drop on empty space adds a card linked to that exit in one step", async () => {
+  const { ctx, root, calls, globals, dom } = load(ok(view()));
+  await ctx.ftApplyHash(new URLSearchParams("level=fight&untested=1"));
+  pins(root, "q")[0].fire("pointerdown", { clientX: 10, clientY: 10 });
+  fireAll(globals, "pointermove", { clientX: 200, clientY: 90 });
+  dom.hit = walk(byId(root, "rest")).find(n => n.className === "ft-says");
+  fireAll(globals, "pointerup", { clientX: 200, clientY: 90 });
+  await flush();
+  assert.deepEqual(plain(calls[0].recipe.changes), [linkQ("a", G("rest"))]);
+  pins(ctx.FT.ui.root, "q")[1].fire("pointerdown", { clientX: 10, clientY: 10 });
+  fireAll(globals, "pointermove", { clientX: 300, clientY: 200 });
+  dom.hit = ctx.FT.ui.canvas;
+  fireAll(globals, "pointerup", { clientX: 300, clientY: 200 });
+  assert.equal(calls.length, 1);
+  assert.match(textOf(ctx.FT.ui.side), /Add a card/);
+  assert.match(textOf(ctx.FT.ui.side), /It comes after “no” of “Is it near\?”/);
+  button(ctx.FT.ui.side, "Turn to Link").fire("click");
+  await flush();
+  assert.equal(calls.length, 2);
+  assert.deepEqual(plain(calls[1].recipe.changes), [linkQ("a", G("rest")), { op: "add", in: "fight:F", id: "turn", card: "turn_to_link" }, linkQ("b", "turn")]);
+  assert.deepEqual(plain(calls[1].recipe.layout), { fight: { turn: [300, 200] } });
+});
+
+test("feat: clicking a wire unlinks it on the page only: red, Save off naming it, and in no request", async () => {
+  const { ctx, root, calls, globals } = load(ok(view()));
+  await ctx.ftApplyHash(new URLSearchParams("level=fight"));
+  assert.ok(button(ctx.FT.ui.bar, "Save").disabled);
+  assert.match(textOf(ctx.FT.ui.bar), /No changes since the last save\./);
+  const wire = walk(ctx.FT.ui.canvas).find(n => n.ftEdge && n.ftEdge.from === "q" && n.ftEdge.exit === "b");
+  ctx.FT.ui.stage.fire("pointerdown", { target: wire, clientX: 5, clientY: 5 });
+  fireAll(globals, "pointerup", { clientX: 5, clientY: 5 });
+  assert.equal(calls.length, 0);
+  assert.match(pins(ctx.FT.ui.root, "q")[1].className, /ft-open/);
+  assert.ok(!walk(ctx.FT.ui.canvas).some(n => n.ftEdge && n.ftEdge.from === "q" && n.ftEdge.exit === "b"));
+  assert.ok(button(ctx.FT.ui.bar, "Save").disabled);
+  assert.match(textOf(ctx.FT.ui.bar), /Link the exit “no” of “Is it near\?” before you save\./);
+  await ctx.ftApplyHash(new URLSearchParams("level=fight&card=q"));
+  const input = walk(ctx.FT.ui.side).find(n => n.tagName === "INPUT");
+  input.value = "20";
+  input.fire("change");
+  await flush();
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].recipe.changes.map(c => c.op), ["set"]);
+  assert.equal(ctx.FT.open.length, 1);
+  assert.ok(button(ctx.FT.ui.bar, "Save").disabled);
+  const picks = walk(ctx.FT.ui.side).filter(n => n.tagName === "SELECT");
+  assert.deepEqual(picks.map(p => p.value), ["hit", ""]);
+  assert.match(pins(root, "q")[1].className, /ft-open/);
+});
+
+test("feat: Add card lists only cards tried in the game unless the address says untested=1, and an unusable card is off with its reason", async () => {
+  const { ctx, win, calls } = load(ok(view()));
+  await ctx.ftApplyHash(new URLSearchParams("level=fight"));
+  button(ctx.FT.ui.bar, "Add card").fire("click");
+  let side = textOf(ctx.FT.ui.side);
+  assert.match(side, /Wait/);
+  assert.doesNotMatch(side, /Turn to Link|Run to Link|not tried in the game/);
+  await win.FightStudio.applyHash(new URLSearchParams("level=fight&untested=1"));
+  assert.equal(win.FightStudio.getHashParams(), "level=fight&untested=1");
+  side = textOf(ctx.FT.ui.side);
+  assert.match(side, /Turn to Link\s+not tried in the game/);
+  const run = button(ctx.FT.ui.side, "Run to Link");
+  assert.ok(run.disabled);
+  assert.match(textOf(run), /He has no animation for it \(Run\)\./);
+  run.fire("click");
+  assert.equal(calls.length, 0);
+  button(ctx.FT.ui.side, "Wait").fire("click");
+  await flush();
+  assert.deepEqual(plain(calls[0].recipe.changes), [{ op: "add", in: "fight:F", id: "wait", card: "wait_frames" }]);
+});
+
+test("feat: taking a card out sends its own remove, and a card the user added that nothing leads to leaves with every change naming it", async () => {
+  const { ctx, root, calls } = load(ok(view()));
+  await ctx.ftApplyHash(new URLSearchParams("level=fight"));
+  walk(byId(root, "idle")).find(n => n.className === "ft-del").fire("click");
+  await flush();
+  assert.deepEqual(plain(calls[0].recipe.changes), [{ op: "remove", in: "fight:F", node: G("idle") }]);
+  const v = view();
+  v.levels[0].cards.push(card("turn", "action", "Turn to Link", [], { card: "turn_to_link", node: "turn", linked: false, remove: { ok: false, node: "turn", reason: "Not in a row." } }));
+  v.levels[0].cards[2].remove = { ok: false, node: G("idle"), reason: "He runs it from elsewhere." };
+  const other = { op: "set", in: "fight:F", node: G("q"), value: "Range", to: 1 };
+  const rec = { ...recipe([{ op: "add", in: "fight:F", id: "turn", card: "turn_to_link" }, other, { op: "set", in: "fight:F", node: "turn", value: "speed", to: 2 }]), layout: { fight: { turn: [5, 5], q: [1, 1] } } };
+  const b = load(ok(v, rec));
+  await b.ctx.ftApplyHash(new URLSearchParams("level=fight&card=idle"));
+  assert.match(textOf(b.ctx.FT.ui.side), /No\. He runs it from elsewhere\./);
+  assert.ok(!walk(byId(b.root, "idle")).some(n => n.className === "ft-del"));
+  await b.ctx.ftApplyHash(new URLSearchParams("level=fight&card=turn"));
+  button(b.ctx.FT.ui.side, "Take it out").fire("click");
+  await flush();
+  assert.deepEqual(plain(b.calls[0].recipe.changes), [other]);
+  assert.deepEqual(plain(b.calls[0].recipe.layout), { fight: { q: [1, 1] } });
+});
+
+test("feat: a value is sent in the game's unit when left, and a second change of the same value replaces the first", async () => {
+  const { ctx, calls } = load(ok(view()));
+  await ctx.ftApplyHash(new URLSearchParams("level=fight&card=q"));
+  const input = () => walk(ctx.FT.ui.side).find(n => n.tagName === "INPUT");
+  assert.equal(input().value, "10");
+  input().value = "20";
+  input().fire("change");
+  await flush();
+  assert.deepEqual(plain(calls[0].recipe.changes), [{ op: "set", in: "fight:F", node: G("q"), value: "Range", to: 20 * DEG }]);
+  input().value = "30";
+  input().fire("keydown", { key: "Enter" });
+  input().fire("change");
+  await flush();
+  assert.deepEqual(plain(ctx.FT.recipe.changes), [{ op: "set", in: "fight:F", node: G("q"), value: "Range", to: 30 * DEG }]);
+  await ctx.ftApplyHash(new URLSearchParams("level=fight"));
+  input().value = "40";
+  input().fire("change");
+  await flush();
+  input().value = "45";
+  input().fire("change");
+  await flush();
+  assert.deepEqual(plain(ctx.FT.recipe.changes), [{ op: "set", in: "fight:F", node: G("q"), value: "Range", to: 30 * DEG }, { op: "data", file: "P", path: "S/R", to: 45 }]);
+  input().value = "abc";
+  input().fire("change");
+  await flush();
+  assert.equal(calls.length, 4);
   await ctx.ftApplyHash(new URLSearchParams("level=fight&card=rest"));
-  const kinds = walk(root).map(n => n.tagName);
-  assert.ok(!kinds.includes("INPUT") && !kinds.includes("SELECT") && !kinds.includes("TEXTAREA"));
-  const words = walk(root).filter(n => n.tagName === "BUTTON").map(n => n.textContent);
-  for (const w of words) assert.doesNotMatch(w, /Save|Try|Remove|Undo|Add/);
+  assert.ok(!walk(ctx.FT.ui.side).some(n => n.tagName === "INPUT"));
+});
+
+test("feat: a second link of the same exit replaces the first, unless a change between them names a card it links to", async () => {
+  const { ctx } = load(ok(view()));
+  await ctx.ftApplyHash(new URLSearchParams("level=fight"));
+  await ctx.ftLinkTo("fight", "q", "a", "idle");
+  await ctx.ftLinkTo("fight", "q", "a", "rest");
+  assert.deepEqual(plain(ctx.FT.recipe.changes), [linkQ("a", G("rest"))]);
+  await ctx.ftAddCard({ level: "fight" }, view().addable.cards[2]);
+  const v = view();
+  v.levels[0].cards.push(card("wait", "wait", "Wait", [], { card: "wait_frames", node: "wait", linked: false }));
+  ctx.FT.view = v;
+  await ctx.ftLinkTo("fight", "q", "a", "wait");
+  assert.deepEqual(plain(ctx.FT.recipe.changes), [linkQ("a", G("rest")), { op: "add", in: "fight:F", id: "wait", card: "wait_frames" }, linkQ("a", "wait")]);
+});
+
+test("feat: Undo returns the exact earlier recipe and Redo the later one, also by Ctrl+Z and Ctrl+Y, but not while typing", async () => {
+  const { ctx, calls } = load(ok(view()), () => ok(view({ changes: ["after " + calls.length] })));
+  await ctx.ftApplyHash(new URLSearchParams("level=fight"));
+  const r0 = plain(ctx.FT.recipe), v0 = ctx.FT.view;
+  await ctx.ftLinkTo("fight", "q", "a", "end");
+  const r1 = plain(ctx.FT.recipe), v1 = ctx.FT.view;
+  await ctx.ftSetField(angle(), 5);
+  const r2 = plain(ctx.FT.recipe);
+  ctx.ftMove("fight", "q", [7, 8]);
+  const r3 = plain(ctx.FT.recipe);
+  assert.deepEqual(r3.layout, { fight: { q: [7, 8] } });
+  button(ctx.FT.ui.bar, "Undo").fire("click");
+  assert.deepEqual(plain(ctx.FT.recipe), r2);
+  key(ctx, "z");
+  assert.deepEqual(plain(ctx.FT.recipe), r1);
+  assert.equal(ctx.FT.view, v1);
+  key(ctx, "z", { tagName: "INPUT" });
+  assert.deepEqual(plain(ctx.FT.recipe), r1);
+  key(ctx, "z");
+  assert.deepEqual(plain(ctx.FT.recipe), r0);
+  assert.equal(ctx.FT.view, v0);
+  assert.ok(button(ctx.FT.ui.bar, "Undo").disabled);
+  key(ctx, "y");
+  assert.deepEqual(plain(ctx.FT.recipe), r1);
+  button(ctx.FT.ui.bar, "Redo").fire("click");
+  assert.deepEqual(plain(ctx.FT.recipe), r2);
+  key(ctx, "y");
+  assert.deepEqual(plain(ctx.FT.recipe), r3);
+  assert.equal(calls.length, 2);
+});
+
+test("feat: a refused edit is taken back: the recipe and drawing stay and the server's words are shown", async () => {
+  const answers = [
+    ok(view({ levels: [], refusal: { kind: "loop", change: 0, text: "This link makes a loop." } })),
+    { status: 422, body: { refusal: { kind: "shape", change: null, text: "id x is taken" } } }
+  ];
+  const { ctx, root } = load(ok(view()), () => answers.shift());
+  await ctx.ftApplyHash(new URLSearchParams("level=fight"));
+  const r0 = plain(ctx.FT.recipe), v0 = ctx.FT.view, cards0 = walk(root).filter(n => n.dataset && n.dataset.id).map(n => n.dataset.id);
+  await ctx.ftLinkTo("fight", "q", "a", "q");
+  assert.deepEqual(plain(ctx.FT.recipe), r0);
+  assert.equal(ctx.FT.view, v0);
+  assert.deepEqual(walk(root).filter(n => n.dataset && n.dataset.id).map(n => n.dataset.id), cards0);
+  assert.match(textOf(ctx.FT.ui.notes), /taken back\. Refused \(change 1\): This link makes a loop\./);
+  await ctx.ftLinkTo("fight", "q", "b", "end");
+  assert.deepEqual(plain(ctx.FT.recipe), r0);
+  assert.match(textOf(ctx.FT.ui.notes), /Refused: id x is taken/);
+  assert.equal(ctx.FT.past.length, 0);
+});
+
+test("feat: one check runs at a time and a late answer never overwrites a newer edit", async () => {
+  const waits = [];
+  const { ctx, calls } = load(ok(view()), () => { const w = later(); waits.push(w); return w.p; });
+  await ctx.ftApplyHash(new URLSearchParams("level=fight"));
+  const v0 = ctx.FT.view;
+  const a = ctx.ftLinkTo("fight", "q", "a", "end");
+  ctx.ftSetField(angle(), 5);
+  await flush();
+  assert.equal(calls.length, 1);
+  assert.match(textOf(ctx.FT.ui.bar), /Checking your last change/);
+  assert.ok(button(ctx.FT.ui.bar, "Save").disabled);
+  waits[0].done(ok(view({ changes: ["late"] })));
+  await flush();
+  assert.equal(ctx.FT.view, v0);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(plain(calls[1].recipe.changes), [linkQ("a", "end"), { op: "set", in: "fight:F", node: G("q"), value: "Range", to: 5 * DEG }]);
+  waits[1].done(ok(view({ changes: ["newest"] })));
+  await a;
+  assert.deepEqual(plain(ctx.FT.recipe.changes), plain(calls[1].recipe.changes));
+  assert.deepEqual(plain(ctx.FT.view.changes), ["newest"]);
+  const r1 = plain(ctx.FT.recipe), v1 = ctx.FT.view;
+  const c = ctx.ftLinkTo("fight", "q", "b", "end");
+  key(ctx, "z");
+  waits[2].done(ok(view({ changes: ["undone"] })));
+  await c;
+  assert.deepEqual(plain(ctx.FT.recipe), r1);
+  assert.equal(ctx.FT.view, v1);
+});
+
+test("feat: Save is off until something changed, saves the recipe and says so, and Back to the saved fight returns to it", async () => {
+  const { ctx, calls, globals } = load(ok(view()));
+  await ctx.ftApplyHash(new URLSearchParams("level=fight"));
+  const r0 = plain(ctx.FT.recipe);
+  assert.ok(button(ctx.FT.ui.bar, "Back to the saved fight").disabled);
+  const leave = { returnValue: "x", stopped: false, preventDefault() { this.stopped = true; } };
+  const unload = () => { for (const fn of globals.beforeunload) fn(leave); };
+  unload();
+  assert.equal(leave.stopped, false);
+  await ctx.ftLinkTo("fight", "q", "a", "end");
+  unload();
+  assert.equal(leave.stopped, true);
+  const save = button(ctx.FT.ui.bar, "Save");
+  assert.ok(!save.disabled);
+  save.fire("click");
+  await flush();
+  assert.equal(calls[1].url, "/api/fight/save");
+  assert.deepEqual(plain(calls[1].recipe), plain(ctx.FT.recipe));
+  assert.match(textOf(ctx.FT.ui.notes), /Saved\./);
+  assert.ok(button(ctx.FT.ui.bar, "Save").disabled);
+  const r1 = plain(ctx.FT.recipe);
+  await ctx.ftLinkTo("fight", "q", "b", "end");
+  button(ctx.FT.ui.bar, "Back to the saved fight").fire("click");
+  await flush();
+  assert.deepEqual(plain(calls.at(-1).recipe), r1);
+  assert.deepEqual(plain(ctx.FT.recipe), r1);
+  assert.notDeepEqual(r1, r0);
+});
+
+test("feat: a refused save writes nothing on the page and says the server's words", async () => {
+  const { ctx } = load(ok(view()), url => (url.endsWith("save") ? { status: 422, body: { view: view(), refusal: { kind: "open", change: null, text: "An exit is open." } } } : ok(view())));
+  await ctx.ftApplyHash(new URLSearchParams("level=fight"));
+  await ctx.ftLinkTo("fight", "q", "a", "end");
+  await ctx.ftSave();
+  assert.match(textOf(ctx.FT.ui.notes), /Not saved\. Refused: An exit is open\./);
+  assert.ok(!button(ctx.FT.ui.bar, "Save").disabled);
+});
+
+test("feat: moving a card by its head keeps its place in the layout, sends no check, and Undo puts it back", async () => {
+  const { ctx, root, calls, globals } = load(ok(view()));
+  await ctx.ftApplyHash(new URLSearchParams("level=fight"));
+  const r0 = plain(ctx.FT.recipe);
+  const el = byId(root, "idle"), x0 = parseFloat(el.style.left), y0 = parseFloat(el.style.top);
+  walk(el).find(n => n.className === "ft-head").fire("pointerdown", { clientX: 0, clientY: 0 });
+  fireAll(globals, "pointermove", { clientX: 50, clientY: 20 });
+  fireAll(globals, "pointerup", { clientX: 50, clientY: 20 });
+  assert.deepEqual(plain(ctx.FT.recipe.layout), { fight: { idle: [x0 + 50, y0 + 20] } });
+  assert.equal(calls.length, 0);
+  const box = ctx.ftLayout(ctx.FT.view.levels[0]).box.get("idle");
+  assert.deepEqual([box.x, box.y], [x0 + 50, y0 + 20]);
+  assert.equal(parseFloat(byId(ctx.FT.ui.root, "idle").style.left), x0 + 50);
+  ctx.ftUndo();
+  assert.deepEqual(plain(ctx.FT.recipe), r0);
 });

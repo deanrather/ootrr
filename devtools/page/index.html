@@ -350,7 +350,9 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .ft-crumb { display: flex; align-items: center; gap: 4px; }
 .ft-sp { flex: 1; }
 .ft-notes { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 6px 12px; background: #181c24; border-bottom: 1px solid var(--line); }
-.ft-ro { color: var(--soft); }
+.ft-ok { color: #7ee787; border-left: 3px solid #7ee787; padding-left: 8px; }
+.ft-state { font-size: 12px; }
+.ft-save:not(:disabled) { background: #2f6bd0; border-color: #2f6bd0; color: #fff; }
 .ft-bad { color: #ff7b72; border-left: 3px solid #ff7b72; padding-left: 8px; }
 .ft-note { color: var(--warn); border-left: 3px solid var(--warn); padding-left: 8px; }
 .ft-mid { flex: 1; min-height: 0; display: flex; }
@@ -360,11 +362,15 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .ft-wires { position: absolute; left: 0; top: 0; overflow: visible; }
 .ft-wire { fill: none; stroke: #cfd6e0; stroke-width: 2.2; }
 .ft-wire.ft-on { stroke: var(--hot); stroke-width: 3; }
+.ft-wire.ft-pull { stroke: var(--hot); stroke-dasharray: 6 4; pointer-events: none; }
+.ft-hit { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: pointer; }
+.ft-hit:hover { stroke: rgba(255, 123, 114, .35); }
 .ft-card { position: absolute; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; user-select: none; }
 .ft-card:focus-visible { outline: 2px solid var(--hot); outline-offset: 1px; }
 .ft-card.ft-on { border-color: var(--hot); box-shadow: 0 0 0 2px var(--hot); }
 .ft-card.ft-loose { border-style: dashed; opacity: .75; }
-.ft-head { padding: 4px 10px; border-radius: 7px 7px 0 0; background: #39414d; overflow: hidden; }
+.ft-head { position: relative; padding: 4px 10px; border-radius: 7px 7px 0 0; background: #39414d; overflow: hidden; cursor: move; }
+.ft-del { position: absolute; right: 4px; top: 4px; padding: 0 6px; line-height: 18px; font-size: 14px; }
 .ft-title { font-weight: 600; font-size: 13.5px; line-height: 22px; }
 .ft-tags { display: flex; gap: 4px; flex-wrap: wrap; line-height: 20px; }
 .ft-tag { font-size: 11px; font-weight: 600; color: #06121f; background: #e0b060; border-radius: 4px; padding: 0 5px; margin-left: 6px; }
@@ -381,6 +387,12 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .ft-out { right: -7px; top: 6px; }
 .ft-out.ft-open { border-color: #ff7b72; background: #ff7b72; }
 .ft-out.ft-fixed { border-radius: 2px; }
+.ft-out.ft-more { border-style: dashed; }
+.ft-out:not(.ft-fixed) { cursor: crosshair; }
+.ft-exit.ft-cut, .ft-row.ft-cut .ft-k { color: #ff7b72; }
+.ft-input { max-width: 170px; }
+.ft-addcard { display: block; width: 100%; text-align: left; margin: 6px 0; padding: 6px 8px; }
+.ft-addcard:disabled { opacity: .55; cursor: default; }
 .ft-openbtn { display: block; margin: 3px 10px 0; width: calc(100% - 20px); text-align: left; }
 .ft-openbtn:disabled { opacity: .5; cursor: default; }
 .ft-band { position: absolute; color: var(--soft); font-style: italic; }
