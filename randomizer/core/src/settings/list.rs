@@ -698,6 +698,12 @@ pub fn build() -> Schema {
             .dep(crate::enemy_souls::SETTING, super::model::Cond::Is(Value::Bool(true))),
     );
     s.push(
+        Setting::choice(crate::gold_souls::NUM, crate::gold_souls::SETTING, "shuffle", "Gold Skulltula Souls", crate::gold_souls::OFF)
+            .tip(crate::gold_souls::TIP)
+            .opt(crate::gold_souls::OFF, "Off", "Gold Skulltulas always appear.")
+            .opt(crate::gold_souls::ONE, "One Soul", "No Gold Skulltula appears until the Gold Skulltula Soul is found."),
+    );
+    s.push(
         Setting::toggle(46, crate::flow_extra::potion::SETTING, "shuffle", "Market Potion Shop bottle and Red Potion", false)
             .tip("The Market Potion Shop's free bottle and Red Potion hold random items. Go as a child, by day, after meeting Zelda, carrying an empty bottle.")
             .when("shuffle_rewards", "supported"),

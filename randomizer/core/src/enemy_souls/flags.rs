@@ -5,8 +5,12 @@ use crate::romfs::Romfs as Rf;
 use crate::staging::Out as Ou;
 
 pub fn add_flags_mode(raw: &[u8], mode: crate::enemy_souls::Mode, start_flags: &[&str]) -> R<Vec<u8>> {
+    add_flags_gold(raw, mode, false, start_flags)
+}
+
+pub fn add_flags_gold(raw: &[u8], mode: crate::enemy_souls::Mode, gold: bool, start_flags: &[&str]) -> R<Vec<u8>> {
     let mut y: By = By::parse(raw)?;
-    let rows: Vec<(String, bool)> = crate::enemy_souls::souls::flags_for(mode).into_iter().map(|n| {
+    let rows: Vec<(String, bool)> = crate::enemy_souls::souls::flags_gold(mode, gold).into_iter().map(|n| {
         let on: bool = start_flags.contains(&n.as_str());
         (n, on)
     }).collect();
@@ -23,13 +27,17 @@ pub fn add_flags(raw: &[u8]) -> R<Vec<u8>> {
 }
 
 pub fn stage_mode(rf: &mut Rf, more: &mut Vec<Ou>, mode: crate::enemy_souls::Mode, start_flags: &[&str]) -> R<()> {
-    if !mode.on() {
+    stage_gold(rf, more, mode, false, start_flags)
+}
+
+pub fn stage_gold(rf: &mut Rf, more: &mut Vec<Ou>, mode: crate::enemy_souls::Mode, gold: bool, start_flags: &[&str]) -> R<()> {
+    if !mode.on() && !gold {
         return Ok(());
     }
     let owned: Vec<String> = start_flags.iter().map(|s| (*s).to_string()).collect();
     mg(rf, more, crate::chest_slot::LIST, move |raw: &[u8]| {
         let refs: Vec<&str> = owned.iter().map(String::as_str).collect();
-        add_flags_mode(raw, mode, &refs)
+        add_flags_gold(raw, mode, gold, &refs)
     })
 }
 

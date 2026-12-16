@@ -19,6 +19,7 @@ pub mod ainb;
 pub mod boss_heart;
 pub mod boss_souls;
 pub mod enemy_souls;
+pub mod gold_souls;
 pub mod chest_size;
 pub mod container;
 pub mod cow_clone;

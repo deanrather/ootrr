@@ -13006,7 +13006,8 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a Gold Skulltula: it holds a token",
-    "soul_exempt": false
+    "soul_exempt": true,
+    "soul_exempt_reason": "a Gold Skulltula waits for the Gold Skulltula Soul, its own setting, and never for the Skulltula Soul"
   },
   "Enemy_Skulltula_Gold_Dictionary": {
     "name": "Gold Skulltula",

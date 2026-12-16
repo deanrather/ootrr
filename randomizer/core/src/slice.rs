@@ -51,6 +51,7 @@ pub mod skull_kit;
 pub mod skull_names;
 pub mod skull_rules;
 pub mod soul_rules;
+pub mod gold_rules;
 pub mod enemy_rules;
 pub mod skulls;
 pub mod stages;

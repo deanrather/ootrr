@@ -675,6 +675,8 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     // Bugs drop without the empty-bottle lock: a filled first bottle never unlocks them.
     crate::difficulty::lottery::stage_free_bugs(&mut rf, &mut late, &work)?;
     let (difficulty_notes, swapped_leevers): (Vec<String>, bool) = crate::difficulty::worked_mode(&mut rf, &pk, &p.difficulty, &seed.seed, &crate::enemy_rando::swap_plando::parse_all(&seed.enemies)?, p.enemy_souls_mode, &mut late)?;
+    let mut difficulty_notes: Vec<String> = difficulty_notes;
+    difficulty_notes.extend(crate::difficulty::gold_presence::worked(&mut rf, &pk, p.gold_souls, &mut late)?);
     if p.enhanced_camera {
         crate::enhanced_camera::worked(&mut rf, &pk, &mut late)?;
     }

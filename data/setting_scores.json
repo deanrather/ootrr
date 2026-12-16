@@ -64,6 +64,7 @@
   "shuffle_enemy_souls": {"true": {"randomness": 2, "difficulty": -1}},
   "shuffle_entrances": {"dungeons": {"randomness": 7, "difficulty": 2}},
   "shuffle_freestanding_items": {"dungeons": {"randomness": 1}, "overworld": {"randomness": 2}, "all": {"randomness": 3}},
+  "shuffle_gold_skulltula_souls": {"one": {"randomness": 1}},
   "shuffle_frog_songs": {"true": {"randomness": 1}},
   "shuffle_ganon_bosskey": {"lacs_dungeons": {"randomness": 1}, "lacs_medallions": {"randomness": 1}, "remove": {"randomness": -2, "difficulty": -1}, "vanilla": {"randomness": -1}, "regional": {"randomness": 1}, "overworld": {"randomness": 1}, "any_dungeon": {"randomness": 1}, "keysanity": {"randomness": 2}, "lacs_triforce": {"randomness": 1}},
   "shuffle_ganon_soul": {"true": {"randomness": 1}},

@@ -353,20 +353,20 @@ mod tests {
         std::fs::create_dir_all(&base).unwrap();
         let mut rf: Rom = Rom::open(&r).unwrap();
         let mut bad: Vec<String> = Vec::new();
-        for b in &crate::enemy_souls::souls::SOULS {
+        for b in crate::enemy_souls::souls::SOULS.iter().chain(crate::enemy_souls::souls::GOLD.iter()) {
             let one: PB = base.join(b.tag);
             std::fs::create_dir_all(&one).unwrap();
             if let Err(e) = crate::boss_souls::tbox::stage(&mut rf, &one, &std::collections::BTreeSet::from([b.tag])) {
                 bad.push(format!("{} {}: {e}", b.tag, b.dict));
             }
         }
-        assert!(bad.is_empty(), "{} of 39 figures fail:\n{}", bad.len(), bad.join("\n"));
-        let tags: std::collections::BTreeSet<&'static str> = crate::enemy_souls::souls::SOULS.iter().map(|b| b.tag).collect();
+        assert!(bad.is_empty(), "{} of 40 figures fail:\n{}", bad.len(), bad.join("\n"));
+        let tags: std::collections::BTreeSet<&'static str> = crate::enemy_souls::souls::SOULS.iter().chain(crate::enemy_souls::souls::GOLD.iter()).map(|b| b.tag).collect();
         let made: Vec<String> = crate::boss_souls::tbox::stage(&mut rf, &base, &tags).unwrap();
-        assert_eq!(made.len(), 39);
+        assert_eq!(made.len(), 40);
         crate::boss_souls::tbox::check(&mut rf, &base, &made).unwrap();
         let req: Vec<String> = crate::required::list(&Dt::load().unwrap());
-        for b in &crate::enemy_souls::souls::SOULS {
+        for b in crate::enemy_souls::souls::SOULS.iter().chain(crate::enemy_souls::souls::GOLD.iter()) {
             let pack: String = crate::soul_model::dict_pack(b.dict);
             assert!(!rf.read(&pack).unwrap().is_empty(), "{pack}");
             assert!(req.contains(&pack), "{pack} is not in the required list");
