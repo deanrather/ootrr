@@ -542,8 +542,9 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .sk-glow[hidden] { display: none; }
 .sk-glow-rows { display: flex; flex-direction: column; gap: 2px; max-height: 320px; overflow-y: auto; }
 .sk-glow-row { gap: 6px; }
-.sk-glow-row .rc-ctrl { flex: 1 1 320px; gap: 6px; }
-.sk-glow-row .sk-lab { min-width: 180px; overflow-wrap: anywhere; }
+.sk-glow-row .rc-ctrl { flex: 1 1 240px; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.sk-glow-row .sk-lab { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
+.sk-glow-row input[type=range] { flex: 1 1 100px; min-width: 0; }
 .sk-glow-row button { padding: 1px 8px; }
 .sk-glow-row.sk-locked { opacity: 0.5; }
 .sk-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #ffd54a; }

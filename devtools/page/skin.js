@@ -404,7 +404,7 @@ function skGlowRow(m) {
     else SK.glow[m.name] = h.v;
     dot.hidden = !(m.name in SK.glow);
   }, () => {}, skGlowDone);
-  const reset = skEl("button", { textContent: "Reset", disabled: !!m.locked });
+  const reset = skEl("button", { textContent: "Reset", ariaLabel: "Reset the glow strength of " + m.name, disabled: !!m.locked });
   reset.addEventListener("click", () => {
     delete SK.glow[m.name];
     h.v = m.strength;
@@ -886,14 +886,15 @@ async function skGlowRounds() {
 
 async function skGlowRound() {
   const rc = skPicked();
+  const kind = SK.kind;
   const changed = Object.keys(SK.glow);
   if (!rc) {
     if (changed.length) skGlowSay(SK_NO_PICK, "bad");
     return false;
   }
   const file = String(rc.doc.file || "");
-  if (file !== SK.kind) {
-    if (changed.length) skGlowSay("The enemy picked under Scan Nearby is " + (file || "unknown") + ", not " + SK.kind + ", so no glow strength was sent.", "bad");
+  if (file !== kind) {
+    if (changed.length) skGlowSay("The enemy picked under Scan Nearby is " + (file || "unknown") + ", not " + kind + ", so no glow strength was sent.", "bad");
     return false;
   }
   const key = rc.key;
@@ -901,10 +902,10 @@ async function skGlowRound() {
   SK.glowSent[key] = sent;
   let wrote = 0;
   for (const m of SK.mats || []) {
-    const want =m.name in SK.glow ? SK.glow[m.name] : m.strength;
+    if (!SK.live || SK.kind !== kind) return false;
+    const want = m.name in SK.glow ? SK.glow[m.name] : m.strength;
     if (!(m.name in SK.glow) && !(m.name in sent)) continue;
     if (sent[m.name] && sent[m.name].v === want) continue;
-    if (!SK.live) return false;
     try {
       await skGlowSet(key, m.name, want);
     } catch (e) {
@@ -1009,7 +1010,7 @@ function skTyping(el) {
 }
 
 function skCardOn() {
-  if (!SK.skin) return false;
+  if (!SK.skin && !(SK.mats || []).length) return false;
   const card = skById("sk-card");
   if (!card || card.offsetParent === undefined) return true;
   return card.offsetParent !== null;

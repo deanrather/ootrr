@@ -2146,3 +2146,108 @@ test("feat: a refused glow strength shows the game's sentence and the next chang
   await all();
   assert.deepEqual(sets.slice(2).map(s => [s.body.material, s.body.value]), [["Mt_Eye", 7], ["Mt_Body", 4]]);
 });
+
+test("bug: an enemy switched while a glow strength is on its way sends none of the new enemy's strengths to the old enemy", async () => {
+  const rc = { key: "9.9", doc: { file: "Enemy_X" } };
+  const { ctx, sets, all } = gameCtx(rc);
+  ctx.SK.live = true;
+  ctx.SK.glow = { Mt_Eye: 6, Mt_Body: 4 };
+  ctx.skGlowSend();
+  await tickOf();
+  assert.equal(sets.length, 1);
+  ctx.SK.kind = "Enemy_Y";
+  ctx.SK.glow = { Mt_Body: 33 };
+  await all();
+  assert.deepEqual(sets.map(s => [s.body.key, s.body.material, s.body.value]), [["9.9", "Mt_Eye", 6]]);
+});
+
+test("feat: Show in game unticked while a glow strength is on its way sends no more strengths", async () => {
+  const rc = { key: "9.9", doc: { file: "Enemy_X" } };
+  const { ctx, sets, all } = gameCtx(rc);
+  ctx.SK.live = true;
+  ctx.SK.glow = { Mt_Eye: 6, Mt_Body: 4 };
+  ctx.skGlowSend();
+  await tickOf();
+  assert.equal(sets.length, 1);
+  ctx.skLiveTick(false);
+  await all();
+  assert.equal(sets.length, 1);
+});
+
+test("feat: dragging or setting a glow strength repaints no skin picture", () => {
+  let paints = 0;
+  const { ctx, els } = glowCtx();
+  ctx.skPaint = () => { paints += 1; };
+  slide(glowRow(els, "Mt_Eye").sl, 5);
+  slide(glowRow(els, "Mt_Eye").nb, 9);
+  slide(glowRow(els, "Mt_Eye").sl, 12, true);
+  assert.deepEqual({ ...ctx.SK.glow }, { Mt_Eye: 12 });
+  assert.equal(paints, 0);
+});
+
+test("feat: a recipe for an enemy with glow and no skins loads its glow and asks for no skin picture", async () => {
+  const { ctx } = glowCtx({ fetch: async url => (url.startsWith("/api/skins?") ? ok({ skins: [], materials: MATS }) : png()) });
+  const pics = [];
+  ctx.skLoadPic = async n => { pics.push(n); return "data:" + n; };
+  ctx.SK.kinds = [{ kind: "Enemy_X" }];
+  ctx.SK.skins = [];
+  ctx.SK.skin = "";
+  const said = [];
+  ctx.skStatus = (t, c) => said.push([t, c]);
+  assert.equal(await ctx.skLoadRecipe({ name: "G", enemy: "Enemy_X", skins: {}, glow: { Mt_Eye: 4 } }), true);
+  assert.deepEqual({ ...ctx.SK.glow }, { Mt_Eye: 4 });
+  assert.deepEqual(pics, []);
+  assert.deepEqual(said[said.length - 1], ["Loaded G.", "ok"]);
+});
+
+test("feat: a refused Put back keeps the glow strengths it could not put back, and a second Put back sends them again", async () => {
+  const rc = { key: "9.9", doc: { file: "Enemy_X" } };
+  const { ctx, els, sets, gates, all } = gameCtx(rc);
+  ctx.SK.live = true;
+  slide(glowRow(els, "Mt_Eye").sl, 6, true);
+  await all();
+  ctx.skJson = async () => ({ text: "" });
+  const pb = ctx.skPutBack();
+  await tickOf();
+  await tickOf();
+  gates[gates.length - 1].go({ ok: false, error: "no game" });
+  await all();
+  assert.equal(await pb, false);
+  assert.equal(els["sk-glow-msg"].textContent, "no game");
+  const n = sets.length;
+  const pb2 = ctx.skPutBack();
+  await all();
+  assert.equal(await pb2, true);
+  assert.deepEqual(sets.slice(n).map(s => [s.body.key, s.body.material, s.body.value]), [["9.9", "Mt_Eye", 2]]);
+});
+
+test("feat: Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z work on an enemy with glow rows and no skins", async () => {
+  const { ctx, els } = glowCtx();
+  ctx.SK.skins = [];
+  ctx.SK.skin = "";
+  ctx.skHistReset();
+  slide(glowRow(els, "Mt_Eye").sl, 12, true);
+  const ev = (key, more) => ({ ctrlKey: true, key, target: { tagName: "BODY" }, preventDefault() {}, ...(more || {}) });
+  assert.equal(ctx.skKeyDown(ev("z")), true);
+  await tickOf();
+  assert.deepEqual({ ...ctx.SK.glow }, {});
+  assert.equal(ctx.skKeyDown(ev("y")), true);
+  await tickOf();
+  assert.deepEqual({ ...ctx.SK.glow }, { Mt_Eye: 12 });
+  await ctx.skUndo();
+  assert.equal(ctx.skKeyDown(ev("Z", { shiftKey: true })), true);
+  await tickOf();
+  assert.deepEqual({ ...ctx.SK.glow }, { Mt_Eye: 12 });
+});
+
+test("feat: a glow row wraps in a 360 px wide page with nothing wider than the card, and each Reset names its material", () => {
+  const html = fs.readFileSync(path.resolve(here, "..", "index.html"), "utf8");
+  const rules = html.match(/\.sk-glow[^{]*\{[^}]*\}/g);
+  assert.match(rules.find(r => r.startsWith(".sk-glow-row .rc-ctrl {")), /flex-wrap: wrap;.*min-width: 0;/);
+  for (const r of rules) {
+    for (const [, v] of r.matchAll(/(?:min-width|flex-basis|width|flex: \d+ \d+):? (\d+)px/g)) assert.ok(Number(v) <= 300, r);
+  }
+  for (const sel of [".sk-glow-row .sk-lab {", ".sk-glow-row input[type=range] {"]) assert.match(rules.find(r => r.startsWith(sel)), /min-width: 0;/, sel);
+  const { els } = glowCtx();
+  assert.deepEqual(MATS.map(m => glowRow(els, m.name).reset.ariaLabel), MATS.map(m => "Reset the glow strength of " + m.name));
+});
