@@ -1,3 +1,4 @@
+mod add;
 mod data;
 mod graph;
 mod verify;
@@ -11,6 +12,7 @@ use crate::custom_enemies::pack::{self as pk, Made};
 use crate::custom_enemies::readback as rb;
 use crate::error::{Error as E, Res};
 use crate::fight::recipe::{check, Change, Graph, Kind, Recipe, Refusal};
+use add::Kit;
 use crate::modpack::Pack;
 use crate::romfs::Romfs;
 use crate::rsizetable::Rst;
@@ -218,13 +220,10 @@ fn perception(raw: &[u8], items: &[(usize, &Change)], notes: &mut Vec<Note>) -> 
     Ok(rb::byml(&y, E::Format("fight editor: the changed perception file does not read back"))?)
 }
 
-pub fn apply(base_pack: &[Entry], r: &Recipe) -> Result<Applied, Fail> {
+pub fn apply(base_pack: &[Entry], r: &Recipe, rf: &mut Romfs) -> Result<Applied, Fail> {
     check(r)?;
-    for (i, c) in r.changes.iter().enumerate() {
-        if let Change::Add { .. } | Change::Feed { .. } = c {
-            let what: &str = if matches!(c, Change::Add { .. }) { "add" } else { "feed" };
-            return Err(Refusal::new(Kind::NotBuilt, format!("{what} is not built yet")).at_change(i).into());
-        }
+    if let Some(i) = r.changes.iter().position(|c| matches!(c, Change::Feed { .. })) {
+        return Err(Refusal::new(Kind::NotBuilt, "feed is not built yet").at_change(i).into());
     }
     if !BASES.contains(&r.base.as_str()) {
         return Err(Refusal::new(Kind::Base, format!("base {}: this build knows {BASES:?}", r.base)).into());
@@ -238,7 +237,7 @@ pub fn apply(base_pack: &[Entry], r: &Recipe) -> Result<Applied, Fail> {
     let mut datas: Vec<(usize, &Change)> = Vec::new();
     for (i, c) in r.changes.iter().enumerate() {
         match c {
-            Change::Link { graph, .. } | Change::Remove { graph, .. } | Change::Set { graph, .. } => match graph {
+            Change::Link { graph, .. } | Change::Remove { graph, .. } | Change::Set { graph, .. } | Change::Add { graph, .. } => match graph {
                 Graph::Fight(f) if f == FIGHT => fights.push((i, c)),
                 Graph::Action(a) if a == ACTION => actions.push((i, c)),
                 g => return Err(Refusal::new(Kind::Graph, format!("in {}: not built yet", g.text())).at_change(i).into()),
@@ -252,11 +251,13 @@ pub fn apply(base_pack: &[Entry], r: &Recipe) -> Result<Applied, Fail> {
             _ => {}
         }
     }
+    let cards: Vec<&str> = r.changes.iter().filter_map(|c| if let Change::Add { card, .. } = c { Some(card.as_str()) } else { None }).collect();
+    let kit: Option<Kit> = if cards.is_empty() { None } else { Some(add::kit(rf, &r.base, base_pack, &cards)?) };
     let mut notes: Vec<Note> = Vec::new();
     let mut out: Vec<Entry> = base_pack.to_vec();
-    let (fight, mut nf): (Vec<u8>, Vec<Note>) = graph::patch(&find(base_pack, &n.fight)?.data, stem(&n.fight_new), "fight:LandBattle", &fights)?;
+    let (fight, mut nf): (Vec<u8>, Vec<Note>) = graph::patch(&find(base_pack, &n.fight)?.data, stem(&n.fight_new), "fight:LandBattle", &fights, kit.as_ref())?;
     notes.append(&mut nf);
-    let (module, mut nm): (Vec<u8>, Vec<Note>) = graph::patch(&find(base_pack, &n.module)?.data, stem(&n.module_new), "action:BasicAttack", &actions)?;
+    let (module, mut nm): (Vec<u8>, Vec<Note>) = graph::patch(&find(base_pack, &n.module)?.data, stem(&n.module_new), "action:BasicAttack", &actions, kit.as_ref())?;
     notes.append(&mut nm);
     out.push(Entry { name: n.fight_new.clone(), data: fight });
     out.push(Entry { name: n.module_new.clone(), data: module });
@@ -275,7 +276,7 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, 
     let bz: Vec<u8> = pk::read_z(rf, have, &pk::pack_of(base))?;
     let raw: Vec<u8> = rf.zs.decompress(&bz)?;
     let es: Vec<Entry> = sarc::parse(&raw)?;
-    let ap: Applied = apply(&es, r)?;
+    let ap: Applied = apply(&es, r, rf)?;
     let mut m: Made = pk::stage_with(rf, have, rst, &[r.enemy.as_str()], |c| (c == r.enemy).then_some(base), |_, _, _| Ok(ap.entries.clone()))?;
     let own: Vec<&str> = ap.own.iter().map(String::as_str).collect();
     pk::size_new(rf, have, rst, &mut m, base, &r.enemy, &own)?;
@@ -292,6 +293,7 @@ mod tests {
 
     use super::*;
     use crate::ainb::{root, Ainb};
+    use crate::fight::cards::{Card as CardTpl, Cards};
     use crate::fight::recipe::{class_of, label_of, parse, resolve, Card, Mode, NodeRef, Source, Target};
     use crate::json::Json as J;
     use crate::rsizetable;
@@ -311,6 +313,10 @@ mod tests {
             return None;
         }
         Some(Romfs::open(&p).unwrap())
+    }
+
+    fn apply(es: &[Entry], r: &Recipe) -> Result<Applied, Fail> {
+        super::apply(es, r, &mut game().unwrap())
     }
 
     fn pack_of(rf: &mut Romfs, name: &str) -> Vec<Entry> {
@@ -557,11 +563,6 @@ mod tests {
                 "a row with nothing left",
                 vec![Change::Remove { graph: fight(), node: card(&l.a, l.sel) }, Change::Remove { graph: fight(), node: card(&l.a, l.set) }],
                 Kind::OpenExit,
-            ),
-            (
-                "an add",
-                vec![Change::Add { graph: fight(), id: "x".to_string(), card: "turn_while".to_string(), values: Vec::new() }],
-                Kind::NotBuilt,
             ),
             (
                 "a feed",
@@ -912,5 +913,243 @@ mod tests {
         assert!(trips.is_empty(), "{} graphs tripped a check, first: {:?}", trips.len(), &trips[..trips.len().min(5)]);
         assert_eq!(clash, 0);
         assert_eq!(q_diff, 0);
+    }
+
+    fn add_of(graph: Graph, id: &str, card: &str, values: Vec<(&str, J)>) -> Change {
+        Change::Add { graph, id: id.to_string(), card: card.to_string(), values: values.into_iter().map(|(k, v)| (k.to_string(), v)).collect() }
+    }
+
+    fn by_id(id: &str) -> Card {
+        Card::Added(id.to_string())
+    }
+
+    fn swing_row(a: &Ainb) -> usize {
+        let row: usize = a.parent_of(a.find_els("ExecuteShooterPrepare")[0]).unwrap().0;
+        assert!([2, 3].contains(&a.el_type(row)));
+        row
+    }
+
+    fn added_and_linked(card: &str) {
+        let Some(l) = lb() else { return };
+        let cards: Cards = Cards::load().unwrap();
+        let c: &CardTpl = cards.card(card).unwrap();
+        let swing: bool = c.kind == crate::fight::cards::Kind::Modifier;
+        let (path, what, g): (&str, &str, Graph) = if swing { (MODULE_PATH, "action:BasicAttack", action()) } else { (FIGHT_PATH, "fight:LandBattle", fight()) };
+        let before: Ainb = graph_of(&l.es, path);
+        let mut changes: Vec<Change> = vec![add_of(g.clone(), "new", card, Vec::new())];
+        if swing {
+            changes.push(link(g.clone(), Source::Card(Card::Node(nref(&before, swing_row(&before)))), Some("+"), Target::Card(by_id("new"))));
+        } else {
+            changes.push(link(g.clone(), Source::Card(Card::Node(nref(&before, l.sel))), Some("InsideRange"), Target::Card(by_id("new"))));
+            for (x, to) in c.exits.iter().zip([l.inside, l.seq]) {
+                changes.push(link(g.clone(), Source::Card(by_id("new")), Some(x.name.as_str()), Target::Card(Card::Node(nref(&before, to)))));
+            }
+        }
+        let mut kit: Kit = add::kit(&mut game().unwrap(), BASE, &l.es, &[card]).unwrap();
+        kit.asb.extend_from_slice(b"\0Run\0Walk\0");
+        let items: Vec<(usize, &Change)> = changes.iter().enumerate().collect();
+        let (data, notes): (Vec<u8>, Vec<Note>) = graph::patch(&find(&l.es, path).unwrap().data, "t", what, &items, Some(&kit)).unwrap();
+        assert!(notes.is_empty(), "{notes:?}");
+        let after: Ainb = Ainb::parse(&data).unwrap();
+        assert!(crate::ainb::audit(&after).is_empty(), "{card}: {:?}", crate::ainb::audit(&after));
+        assert_eq!(after.write().unwrap(), data, "{card}: the graph does not read back the same");
+        check_graph(&after, card).unwrap();
+        let reuse: usize = c.nodes.iter().filter(|n| n.shared && n.action_root_row.is_none() && (0..before.els.len()).filter(|&e| class_of(&before, e) == n.class).count() == 1).count();
+        let own: usize = c.nodes.iter().filter(|n| n.action_root_row.is_none()).count() - reuse + usize::from(!c.exits.is_empty());
+        assert_eq!(after.els.len(), before.els.len() + own, "{card}");
+        let first: usize = if swing { *kid_list(&after, swing_row(&before)).last().unwrap() } else { child_of(&after, l.sel, "InsideRange") };
+        assert!(first >= before.els.len() && verify::reached(&after)[first], "{card}");
+        let new: Vec<String> = (before.els.len()..after.els.len()).map(|i| class_of(&after, i)).collect();
+        for n in c.nodes.iter().filter(|n| n.action_root_row.is_none() && !n.shared) {
+            assert!(new.contains(&n.class), "{card}: no new {}", n.class);
+        }
+        if !c.exits.is_empty() {
+            assert_eq!((child_of(&after, first, &c.exits[0].name), child_of(&after, first, &c.exits[1].name)), (l.inside, l.seq), "{card}");
+        }
+        eprintln!("{card}: {own} nodes added in {what}, {reuse} shared with the game's own");
+    }
+
+    #[test]
+    fn feat_turn_to_link_adds_into_the_fight() {
+        added_and_linked("turn_to_link");
+    }
+
+    #[test]
+    fn feat_run_to_link_adds_into_the_fight_for_an_enemy_with_a_run_clip() {
+        added_and_linked("run_to_link");
+    }
+
+    #[test]
+    fn feat_walk_to_link_adds_into_the_fight_for_an_enemy_with_a_walk_clip() {
+        added_and_linked("walk_to_link");
+    }
+
+    #[test]
+    fn feat_stand_still_adds_into_the_fight() {
+        added_and_linked("stand_still");
+    }
+
+    #[test]
+    fn feat_wait_adds_into_the_fight() {
+        added_and_linked("wait_frames");
+    }
+
+    #[test]
+    fn feat_turn_while_adds_into_the_swing() {
+        added_and_linked("turn_while");
+    }
+
+    #[test]
+    fn feat_in_front_adds_into_the_fight_with_both_exits_linked() {
+        added_and_linked("in_front");
+    }
+
+    #[test]
+    fn feat_close_adds_into_the_fight_with_both_exits_linked() {
+        added_and_linked("close");
+    }
+
+    #[test]
+    fn feat_at_random_adds_into_the_fight_with_both_exits_linked() {
+        added_and_linked("at_random");
+    }
+
+    #[test]
+    fn feat_every_card_template_has_a_test_that_adds_it() {
+        let names: Vec<String> = Cards::load().unwrap().cards.into_iter().map(|c| c.id).collect();
+        assert_eq!(names, ["turn_to_link", "run_to_link", "walk_to_link", "stand_still", "wait_frames", "turn_while", "in_front", "close", "at_random"]);
+    }
+
+    fn f32_in(a: &Ainb, el: usize, name: &str) -> f32 {
+        let x: crate::ainb::Input = a.input(2, a.find_in(el, 2, name).unwrap()).unwrap();
+        f32::from_le_bytes([x.val[0], x.val[1], x.val[2], x.val[3]])
+    }
+
+    #[test]
+    fn feat_an_added_card_is_linked_to_linked_from_set_and_removed_by_its_id() {
+        let Some(l) = lb() else { return };
+        let r: Recipe = recipe(vec![
+            add_of(fight(), "q", "in_front", vec![("angle", J::Num(0.5))]),
+            link(fight(), Source::Card(card(&l.a, l.sel)), Some("InsideRange"), Target::Card(by_id("q"))),
+            link(fight(), Source::Card(by_id("q")), Some("InsideRange"), Target::Card(card(&l.a, l.inside))),
+            link(fight(), Source::Card(by_id("q")), Some("OutsideRange"), Target::End),
+            Change::Set { graph: fight(), node: by_id("q"), value: "angle".to_string(), to: J::Num(0.3) },
+        ]);
+        let b: Ainb = fight_in(&apply(&l.es, &r).unwrap());
+        let q: usize = child_of(&b, l.sel, "InsideRange");
+        assert_eq!(class_of(&b, q), SEL);
+        assert_eq!(child_of(&b, q, "InsideRange"), l.inside);
+        assert_eq!(b.el_name(child_of(&b, q, "OutsideRange")), "ExecuteGenericDummyAction");
+        assert_eq!(f32_in(&b, q, "Range"), 0.3);
+        let (es, a): (Vec<Entry>, Ainb) = ba().unwrap();
+        let row: usize = swing_row(&a);
+        let t: Recipe = recipe(vec![
+            add_of(action(), "t", "turn_while", vec![("from", J::Int(10)), ("lerp", J::Num(0.2))]),
+            link(action(), Source::Card(card(&a, row)), Some("+"), Target::Card(by_id("t"))),
+        ]);
+        let m: Ainb = module_in(&apply(&es, &t).unwrap());
+        let sw: usize = *kid_list(&m, row).last().unwrap();
+        assert_eq!((m.el_type(sw), kid_list(&m, row).len()), (7, kid_list(&a, row).len() + 1));
+        let rot: usize = m.find_els("QueryPhysicsCctCalcDirRotateToTarget").into_iter().find(|&i| i >= a.els.len()).unwrap();
+        assert_eq!((f32_in(&m, rot, "RotateBaseLerpRate"), f32_in(&m, rot, "RotateAngularSpeed")), (0.2, 2.0));
+        let les: Vec<usize> = m.find_els("QueryMathLessOrEqualF32").into_iter().filter(|&i| i >= a.els.len()).collect();
+        let mut consts: Vec<(String, f32)> = Vec::new();
+        for &i in &les {
+            for n in ["F32", "F32Base"] {
+                if m.input(2, m.find_in(i, 2, n).unwrap()).unwrap().src == -1 {
+                    consts.push((n.to_string(), f32_in(&m, i, n)));
+                }
+            }
+        }
+        assert_eq!(consts, [("F32".to_string(), 10.0), ("F32Base".to_string(), 48.0)]);
+        let mut gone: Vec<Change> = t.changes.clone();
+        gone.push(Change::Remove { graph: action(), node: by_id("t") });
+        let n: Ainb = module_in(&apply(&es, &recipe(gone)).unwrap());
+        assert_eq!(kid_list(&n, row), kid_list(&a, row));
+        assert_eq!(n.els.len(), m.els.len());
+        assert!(!verify::reached(&n)[sw]);
+    }
+
+    #[test]
+    fn feat_two_cards_from_one_template_get_their_own_nodes_and_the_same_guids_on_every_build() {
+        let Some(l) = lb() else { return };
+        let r: Recipe = recipe(vec![add_of(fight(), "r1", "at_random", Vec::new()), add_of(fight(), "r2", "at_random", Vec::new())]);
+        let one: Applied = apply(&l.es, &r).unwrap();
+        let two: Applied = apply(&l.es, &r).unwrap();
+        let (b, c): (Ainb, Ainb) = (fight_in(&one), fight_in(&two));
+        assert_eq!(b.write().unwrap(), c.write().unwrap());
+        let sels: Vec<String> = b.find_els("SelectorMathLessOrEqualF32").into_iter().filter(|&i| i >= l.a.els.len()).map(|i| label_of(&b, i)).collect();
+        assert_eq!(sels.len(), 2);
+        assert_ne!(sels[0], sels[1]);
+        assert_eq!(b.els.len(), l.a.els.len() + 5);
+    }
+
+    #[test]
+    fn feat_each_add_refusal_names_its_change_and_its_card() {
+        let Some(l) = lb() else { return };
+        let into = |id: &str| link(fight(), Source::Card(card(&l.a, l.sel)), Some("InsideRange"), Target::Card(by_id(id)));
+        let cases: Vec<(&str, Vec<Change>, Kind, &str)> = vec![
+            ("an unknown value", vec![add_of(fight(), "q", "in_front", vec![("nope", J::Int(1))])], Kind::NoInput, "nope"),
+            ("a wrong type", vec![add_of(fight(), "q", "in_front", vec![("angle", J::Str("x".to_string()))])], Kind::BadValue, "angle"),
+            ("a value kept in the action root", vec![add_of(fight(), "q", "turn_to_link", vec![("lerp", J::Num(0.3))])], Kind::ActionRoot, "action root"),
+            ("a clip he lacks, Run", vec![add_of(fight(), "q", "run_to_link", Vec::new())], Kind::NoClip, "Run"),
+            ("a clip he lacks, Walk", vec![add_of(fight(), "q", "walk_to_link", Vec::new())], Kind::NoClip, "Walk"),
+            (
+                "a set by id of a value kept in the action root",
+                vec![add_of(fight(), "q", "turn_to_link", Vec::new()), Change::Set { graph: fight(), node: by_id("q"), value: "speed".to_string(), to: J::Num(1.0) }],
+                Kind::ActionRoot,
+                "action root",
+            ),
+            ("an unknown card", vec![add_of(fight(), "q", "nope", Vec::new())], Kind::NoCard, "nope"),
+            ("a link from an exit the card lacks", vec![add_of(fight(), "q", "close", Vec::new()), link(fight(), Source::Card(by_id("q")), Some("+"), Target::End)], Kind::NoExit, "InsideRange"),
+        ];
+        for (what, changes, kind, word) in cases {
+            let n: usize = changes.len();
+            let e: Refusal = refused(&l.es, &recipe(changes));
+            assert_eq!((e.kind, e.change, e.card.as_deref()), (kind, Some(n - 1), Some("q")), "{what}: {e}");
+            assert!(e.text.contains(word), "{what}: {e}");
+        }
+        let open: Refusal = refused(&l.es, &recipe(vec![add_of(fight(), "q", "in_front", Vec::new()), into("q")]));
+        assert_eq!((open.kind, open.card.as_deref(), open.exit.as_deref()), (Kind::OpenExit, Some("q"), Some("InsideRange")), "{open}");
+        let unlinked: Applied = apply(&l.es, &recipe(vec![add_of(fight(), "q", "in_front", Vec::new())])).unwrap();
+        assert!(!verify::reached(&fight_in(&unlinked))[l.a.els.len()]);
+    }
+
+    #[test]
+    fn feat_a_test_mod_with_three_added_cards_loads() {
+        let Some(mut rf) = game() else { return };
+        let es: Vec<Entry> = pack_of(&mut rf, BASE);
+        let a: Ainb = graph_of(&es, FIGHT_PATH);
+        let m: Ainb = graph_of(&es, MODULE_PATH);
+        let sel: usize = a.find_els(SEL)[0];
+        let inside: usize = child_of(&a, sel, "InsideRange");
+        let r: Recipe = recipe(vec![
+            add_of(fight(), "front", "in_front", vec![("angle", J::Num(0.5))]),
+            add_of(fight(), "turn", "turn_to_link", Vec::new()),
+            add_of(action(), "spin", "turn_while", Vec::new()),
+            link(fight(), Source::Card(card(&a, sel)), Some("InsideRange"), Target::Card(by_id("front"))),
+            link(fight(), Source::Card(by_id("front")), Some("InsideRange"), Target::Card(card(&a, inside))),
+            link(fight(), Source::Card(by_id("front")), Some("OutsideRange"), Target::Card(by_id("turn"))),
+            link(action(), Source::Card(card(&m, swing_row(&m))), Some("+"), Target::Card(by_id("spin"))),
+        ]);
+        let mut rst: Rst = rsizetable::load(&mut rf).unwrap();
+        let (made, notes): (Made, Vec<Note>) = stage(&mut rf, &|_| None, &rst, &r).unwrap();
+        assert!(notes.is_empty(), "{notes:?}");
+        assert!(pk::sized(&mut rf, &mut rst, &made).unwrap() >= made.sizes.len());
+        let load: PB = P::new(env!("CARGO_MANIFEST_DIR")).join("../../target/fight_t06_mod");
+        let pack: Pack = Pack::create_for(&load, "0100F2C0115B6000", "ace-t06", crate::modpack::Host::Longshot).unwrap();
+        let _ = std::fs::remove_dir_all(pack.root.join("romfs"));
+        let mut rst2: Option<Rst> = Some(rsizetable::load(&mut rf).unwrap());
+        assert_eq!(write(&mut rf, &pack, &mut rst2, &r).unwrap(), made.outs.len());
+        pack.write_romfs(rsizetable::TABLE_PATH, &rst2.unwrap().to_zs().unwrap()).unwrap();
+        let romfs: PB = pack.root.join("romfs");
+        let out: Vec<Entry> = sarc::parse(&rf.zs.decompress(&std::fs::read(romfs.join(pk::pack_of(ENEMY))).unwrap()).unwrap()).unwrap();
+        let (f, s): (Ainb, Ainb) = (graph_of(&out, FIGHT_NEW), graph_of(&out, MODULE_NEW));
+        assert!(f.els.len() > a.els.len() && s.els.len() > m.els.len());
+        for g in [&f, &s] {
+            assert!(crate::ainb::audit(g).is_empty());
+        }
+        assert!(crate::flow_extra::analyzed::worked(&mut rf, &romfs).unwrap().is_none());
+        eprintln!("test mod with three added cards written to {}", pack.root.display());
     }
 }

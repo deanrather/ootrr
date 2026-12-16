@@ -35,6 +35,9 @@ pub enum Kind {
     DataPath,
     DataType,
     Base,
+    NoCard,
+    NoClip,
+    ActionRoot,
 }
 
 impl Kind {
@@ -70,6 +73,9 @@ impl Kind {
             Kind::DataPath => "data_path",
             Kind::DataType => "data_type",
             Kind::Base => "base",
+            Kind::NoCard => "no_card",
+            Kind::NoClip => "no_clip",
+            Kind::ActionRoot => "action_root",
         }
     }
 }

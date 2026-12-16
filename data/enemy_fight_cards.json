@@ -181,10 +181,10 @@
       ],
       "exits": [],
       "fields": {
-        "from": { "node": "from", "slot": "input", "name": "F32", "type": "f32", "unit": "frames", "shown_unit": "frames", "default": 21.0, "tried": false, "note": "the clip is 75 frames at 60 per second; the club is up about 20 to 48. 21, not 20: Enemy Feints holds the clip at 16.5 to 20.2. Built in 5081b4b2, not played" },
-        "to": { "node": "to", "slot": "input", "name": "F32Base", "type": "f32", "unit": "frames", "shown_unit": "frames", "default": 48.0, "tried": false, "note": "built in 5081b4b2, not played" },
-        "speed": { "node": "rot", "slot": "input", "name": "RotateAngularSpeed", "type": "f32", "unit": "rad/s", "shown_unit": "deg/s", "default": 2.0, "seen": { "min": 12.57, "max": 12.57, "count": 1, "unit": "rad/s", "note": "the Iron Knuckle's value, 4 pi: the unit is inferred from that" }, "tried": false, "note": "our value from 5081b4b2, not played" },
-        "lerp": { "node": "rot", "slot": "input", "name": "RotateBaseLerpRate", "type": "f32", "unit": "ratio", "shown_unit": "ratio", "default": 0.03, "seen": { "min": 0.25, "max": 0.25, "count": 1, "unit": "ratio", "note": "the Iron Knuckle's value" }, "tried": false, "note": "our value from 5081b4b2, not played" }
+        "from": { "node": "from", "slot": "input", "name": "F32", "type": "f32", "unit": "frames", "shown_unit": "frames", "default": 21.0, "tried": false, "note": "the clip is 75 frames at 60 per second; the club is up about 20 to 48. 21, not 20: Enemy Feints holds the clip at 16.5 to 20.2. Built in 5081b4b2, played by the user 16 Dec in f216afe1" },
+        "to": { "node": "to", "slot": "input", "name": "F32Base", "type": "f32", "unit": "frames", "shown_unit": "frames", "default": 48.0, "tried": false, "note": "built in 5081b4b2, played by the user 16 Dec in f216afe1" },
+        "speed": { "node": "rot", "slot": "input", "name": "RotateAngularSpeed", "type": "f32", "unit": "rad/s", "shown_unit": "deg/s", "default": 2.0, "seen": { "min": 12.57, "max": 12.57, "count": 1, "unit": "rad/s", "note": "the Iron Knuckle's value, 4 pi: the unit is inferred from that" }, "tried": false, "note": "our value from 5081b4b2, played by the user 16 Dec in f216afe1" },
+        "lerp": { "node": "rot", "slot": "input", "name": "RotateBaseLerpRate", "type": "f32", "unit": "ratio", "shown_unit": "ratio", "default": 0.15, "seen": { "min": 0.25, "max": 0.25, "count": 1, "unit": "ratio", "note": "the Iron Knuckle's value" }, "tried": false, "note": "our value from f216afe1, played by the user 16 Dec in f216afe1" }
       },
       "sources": [
         { "role": "copy", "pack": "Actor/Enemy_IronKnuckle_Black", "graph": "AI/Enemy_IronKnuckle.action.BasicAttack.module.ainb", "class": "ExecutePhysicsSetForwardDir", "guid": "3218691eca16ec45acefb98956606312", "note": "the Iron Knuckle pattern: his Hold event gates it where ours gates by frame" },
@@ -196,7 +196,7 @@
         { "role": "frame_compare", "pack": "Actor/Enemy_DungeonBoss_Volvagia", "graph": "AI/DungeonBossVolvagia.action.airdive.module.ainb", "class": "QueryMathLessOrEqualF32", "guid": "1dee5b62c917e84f9a87822313ccf453", "expect": { "in.f32:F32Base": 100.0 } },
         { "role": "frame_gate", "pack": "Actor/Enemy_DungeonBoss_Volvagia", "graph": "AI/DungeonBossVolvagia.action.airdive.module.ainb", "class": "BoolSelector", "el_type": 7, "guid": "629d5fd75f89c74ca0fa8630aa44c221" }
       ],
-      "own_copy": { "file": "randomizer/core/src/custom_enemies/moblin_club.rs", "commit": "5081b4b2", "function": "add_turn", "note": "our own working copy of the Iron Knuckle pattern with a frame window; its constants are the defaults above" }
+      "own_copy": { "file": "randomizer/core/src/custom_enemies/moblin_club.rs", "commit": "f216afe1", "function": "add_turn", "note": "our own working copy of the Iron Knuckle pattern with a frame window; its constants are the defaults above" }
     },
     "in_front": {
       "name": "Is Link in front?",

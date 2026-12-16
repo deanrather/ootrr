@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
+use super::add::{self, Added, Kit, Open};
 use super::verify;
 use super::{Fail, Note};
 use crate::ainb::build::{Spec, QUERY};
@@ -12,7 +13,9 @@ use crate::json::Json as J;
 const END_NODE: &str = "ExecuteGenericDummyAction";
 const END_SEED: &str = "ootrr fight end";
 const ROWS: [u16; 2] = [2, 3];
-const KINDS: [&str; 4] = ["a whole number", "true or false", "a number", "a text"];
+pub const KINDS: [&str; 4] = ["a whole number", "true or false", "a number", "a text"];
+
+type Ids<'k> = BM<String, Added<'k>>;
 
 enum Exit {
     New,
@@ -31,7 +34,7 @@ enum Slot {
 
 enum Step {
     Link { at: usize, from: Option<(usize, Exit, String)>, to: Dest },
-    Remove { at: usize, parent: usize, pos: usize, child: usize },
+    Remove { at: usize, child: usize },
     Set { at: usize, el: usize, slot: Slot, name: String, to: J },
 }
 
@@ -45,10 +48,14 @@ fn fail(r: Refusal, at: usize) -> Fail {
     Fail::Refused(r.at_change(at))
 }
 
-fn node(a: &Ainb, c: &Card, at: usize) -> Result<usize, Fail> {
+fn added<'a, 'k>(ids: &'a Ids<'k>, id: &str, at: usize) -> Result<&'a Added<'k>, Fail> {
+    ids.get(id).ok_or_else(|| fail(Refusal::new(Kind::IdUnknown, format!("id {id} is not added in this graph")).at_card(id), at))
+}
+
+fn node(a: &Ainb, ids: &Ids, c: &Card, at: usize) -> Result<usize, Fail> {
     match c {
         Card::Node(n) => resolve(a, n).map_err(|e| fail(e, at)),
-        Card::Added(id) => Err(fail(Refusal::new(Kind::NotBuilt, format!("the card {id} is added in this recipe, and add is not built yet")).at_card(id.as_str()), at)),
+        Card::Added(id) => Ok(added(ids, id, at)?.first),
     }
 }
 
@@ -81,11 +88,11 @@ fn exit_ref(a: &Ainb, el: usize, text: &str, at: usize) -> Result<Exit, Fail> {
     }
 }
 
-fn dest(a: &Ainb, t: &Target, at: usize) -> Result<Dest, Fail> {
+fn dest(a: &Ainb, ids: &Ids, t: &Target, at: usize) -> Result<Dest, Fail> {
     match t {
         Target::End => Ok(Dest::End),
         Target::Card(c) => {
-            let i: usize = node(a, c, at)?;
+            let i: usize = node(a, ids, c, at)?;
             if a.role(i) & QUERY != 0 {
                 return Err(fail(Refusal::new(Kind::BadTarget, format!("{} reads a value and cannot run as a step", label_of(a, i))).at_card(label_of(a, i)), at));
             }
@@ -106,7 +113,7 @@ fn slot_of(a: &Ainb, el: usize, name: &str, at: usize) -> Result<Slot, Fail> {
     }
 }
 
-fn bytes(k: usize, to: &J) -> Option<[u8; 4]> {
+pub fn bytes(k: usize, to: &J) -> Option<[u8; 4]> {
     match (k, to) {
         (0, J::Int(i)) => Some(i32::try_from(*i).ok()?.to_le_bytes()),
         (0, J::Num(f)) if f.fract() == 0.0 && f.abs() < 2e9 => Some((*f as i32).to_le_bytes()),
@@ -117,36 +124,42 @@ fn bytes(k: usize, to: &J) -> Option<[u8; 4]> {
     }
 }
 
-fn plan(a: &Ainb, items: &[(usize, &Change)]) -> Result<Vec<Step>, Fail> {
+fn plan(a: &mut Ainb, kit: Option<&Kit>, what: &str, items: &[(usize, &Change)], open: &mut Open) -> Result<Vec<Step>, Fail> {
+    let mut ids: Ids = BM::new();
     let mut out: Vec<Step> = Vec::new();
     for &(at, c) in items {
         match c {
+            Change::Add { id, card, values, .. } => {
+                let kit: &Kit = kit.ok_or(E::Format("fight editor: an add with no card templates loaded"))?;
+                let x: Added = add::add(a, kit, what, id, card, values, open).map_err(|f| match f {
+                    Fail::Refused(r) => fail(r, at),
+                    b => b,
+                })?;
+                ids.insert(id.clone(), x);
+            }
             Change::Link { from, exit, to, .. } => {
-                let to: Dest = dest(a, to, at)?;
+                let to: Dest = dest(a, &ids, to, at)?;
                 let from: Option<(usize, Exit, String)> = match (from, exit) {
                     (Source::Start, _) => None,
+                    (Source::Card(Card::Added(id)), Some(x)) => {
+                        let el: usize = added(&ids, id, at)?.exit(x).map_err(|t| fail(Refusal::new(Kind::NoExit, t).at_card(id.as_str()).at_exit(x.as_str()), at))?;
+                        Some((el, exit_ref(a, el, x, at)?, x.clone()))
+                    }
                     (Source::Card(c), Some(x)) => {
-                        let el: usize = node(a, c, at)?;
+                        let el: usize = node(a, &ids, c, at)?;
                         Some((el, exit_ref(a, el, x, at)?, x.clone()))
                     }
                     (Source::Card(_), None) => return Err(fail(Refusal::new(Kind::Missing, "no key exit"), at)),
                 };
                 out.push(Step::Link { at, from, to });
             }
-            Change::Remove { node: n, .. } => {
-                let child: usize = node(a, n, at)?;
-                let parents: Vec<(usize, usize)> = (0..a.els.len()).flat_map(|p| a.params[p].group(2).iter().enumerate().filter(|(_, q)| q.a as usize == child).map(move |(j, _)| (p, j))).collect();
-                let r = |k: Kind, t: String| fail(Refusal::new(k, t).at_card(label_of(a, child)), at);
-                match parents.as_slice() {
-                    [] => return Err(r(Kind::NoParent, format!("{} has no card that runs it, so there is nothing to take it out of", label_of(a, child)))),
-                    [(p, j)] if ROWS.contains(&a.el_type(*p)) => out.push(Step::Remove { at, parent: *p, pos: *j, child }),
-                    [(p, _)] => return Err(r(Kind::BadRemove, format!("{} is run by {}, which is not a row or an At the same time: link past it instead", label_of(a, child), label_of(a, *p)))),
-                    many => return Err(r(Kind::ManyParents, format!("{} is run from {} places, and a remove names only the card", label_of(a, child), many.len()))),
-                }
-            }
+            Change::Remove { node: n, .. } => out.push(Step::Remove { at, child: node(a, &ids, n, at)? }),
             Change::Set { node: n, value, to, .. } => {
-                let el: usize = node(a, n, at)?;
-                let slot: Slot = slot_of(a, el, value, at)?;
+                let (el, value): (usize, String) = match n {
+                    Card::Added(id) => added(&ids, id, at)?.field(value).map_err(|e| fail(e.at_card(id.as_str()), at))?,
+                    Card::Node(_) => (node(a, &ids, n, at)?, value.clone()),
+                };
+                let slot: Slot = slot_of(a, el, &value, at)?;
                 let k: usize = match slot {
                     Slot::In(k) | Slot::Prop(k) => k,
                 };
@@ -160,7 +173,7 @@ fn plan(a: &Ainb, items: &[(usize, &Change)]) -> Result<Vec<Step>, Fail> {
                 }
                 out.push(Step::Set { at, el, slot, name: value.clone(), to: to.clone() });
             }
-            Change::Add { .. } | Change::Feed { .. } | Change::Code { .. } | Change::Data { .. } => {
+            Change::Feed { .. } | Change::Code { .. } | Change::Data { .. } => {
                 return Err(fail(Refusal::new(Kind::NotBuilt, "this change is not a graph change that is built yet"), at));
             }
         }
@@ -238,21 +251,29 @@ impl Work {
                     }
                 }
             }
-            Step::Remove { at, parent, pos, child } => {
+            Step::Remove { at, child } => {
                 let label: String = label_of(&self.a, *child);
-                let was: Option<usize> = {
-                    let row: &mut Row = self.rows(*parent).iter_mut().find(|r| r.orig == Some(*pos)).ok_or(E::Format("fight editor: the exit is gone"))?;
-                    let was: Option<usize> = row.gone;
-                    if was.is_none() {
-                        row.gone = Some(*at);
+                let mut live: Vec<(usize, usize)> = Vec::new();
+                let mut was: Option<usize> = None;
+                for p in 0..self.a.els.len() {
+                    for (j, r) in self.rows(p).iter().enumerate().filter(|(_, r)| r.plug.a as usize == *child) {
+                        match r.gone {
+                            None => live.push((p, j)),
+                            Some(g) => was = Some(g),
+                        }
                     }
-                    was
-                };
-                match was {
-                    Some(g) => self.note(*at, format!("{label} was already taken out by change {g}, nothing changed")),
-                    None => {
-                        self.touched.insert(*parent);
+                }
+                let r = |k: Kind, t: String| fail(Refusal::new(k, t).at_card(label.clone()), *at);
+                match (live.as_slice(), was) {
+                    ([], Some(g)) => self.note(*at, format!("{label} was already taken out by change {g}, nothing changed")),
+                    ([], None) => return Err(r(Kind::NoParent, format!("{label} has no card that runs it, so there is nothing to take it out of"))),
+                    ([(p, j)], _) if ROWS.contains(&self.a.el_type(*p)) => {
+                        let (p, j): (usize, usize) = (*p, *j);
+                        self.rows(p)[j].gone = Some(*at);
+                        self.touched.insert(p);
                     }
+                    ([(p, _)], _) => return Err(r(Kind::BadRemove, format!("{label} is run by {}, which is not a row or an At the same time: link past it instead", label_of(&self.a, *p)))),
+                    (many, _) => return Err(r(Kind::ManyParents, format!("{label} is run from {} places, and a remove names only the card", many.len()))),
                 }
             }
             Step::Set { at, el, slot, name, to } => {
@@ -329,14 +350,30 @@ impl Work {
     }
 }
 
-pub fn patch(raw: &[u8], title: &str, what: &str, items: &[(usize, &Change)]) -> Result<(Vec<u8>, Vec<Note>), Fail> {
-    let a: Ainb = Ainb::parse(raw)?;
-    let steps: Vec<Step> = plan(&a, items)?;
+fn open_exits(a: &Ainb, o: &Open, what: &str) -> Result<(), Fail> {
+    let Some(n) = o.node else {
+        return Ok(());
+    };
+    let seen: Vec<bool> = verify::reached(a);
+    for (el, id) in o.owners.iter().filter(|x| seen[x.0]) {
+        if let Some(q) = a.params[*el].group(2).iter().find(|q| q.a as usize == n) {
+            let x: &str = a.s(q.b);
+            return Err(Fail::Refused(Refusal::new(Kind::OpenExit, format!("{what}: the added card {id} runs, and its exit {x} leads nowhere: link it to a card or to end")).at_card(id.as_str()).at_exit(x)));
+        }
+    }
+    Ok(())
+}
+
+pub fn patch(raw: &[u8], title: &str, what: &str, items: &[(usize, &Change)], kit: Option<&Kit>) -> Result<(Vec<u8>, Vec<Note>), Fail> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    let mut open: Open = Open { node: None, owners: Vec::new() };
+    let steps: Vec<Step> = plan(&mut a, kit, what, items, &mut open)?;
     let mut w: Work = Work { a, rows: BM::new(), touched: BS::new(), end: None, notes: Vec::new() };
     for s in &steps {
         w.run(s)?;
     }
     w.flush()?;
+    open_exits(&w.a, &open, what)?;
     verify::graph(&w.a, what)?;
     retitle(&mut w.a, title);
     rb::sound(&w.a, format_args!("fight editor: {what}: "), "; ")?;
