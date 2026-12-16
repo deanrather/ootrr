@@ -3,7 +3,7 @@ use std::collections::{BTreeSet as Set, HashMap as Map};
 use crate::byml::{Byml, Node};
 use crate::catalog::{Catalog, Loc};
 use crate::enemy_rando::data::{Age, Data, Gate, Kind as Ek, Source, Zone};
-use crate::enemy_rando::kill_gen::WEAPONS;
+use crate::enemy_rando::kill_gen::{pairs, WEAPONS};
 use crate::error::{Error as E, Res};
 use crate::placement::hash_of;
 use crate::romfs::Romfs;
@@ -87,7 +87,7 @@ pub const WHYS: &[(Why, &str, u8, &str)] = &[
     (Why::NamedInARoomGraph, "named_in_a_room_graph", 2, "a room's logic graph names the chest"),
     (Why::MoreThanOneId, "more_than_one_id", 2, "the chest has more than one id"),
     (Why::NoHiddenVersion, "no_hidden_version", 2, "the chest's model has no hidden version"),
-    (Why::NotItsId, "not_its_id", 2, "opens.locations is not the one chest of that id"),
+    (Why::NotItsId, "not_its_id", 2, "opens.locations is not the one chest of that id on the target's map"),
     (Why::Taken, "taken", 3, "another gate already shuts this chest"),
     (Why::OneAgeOnly, "one_age_only", 4, "the chest stands in both ages' maps and only one has a record"),
     (Why::NoZone, "no_zone", 5, "it has no zone"),
@@ -109,17 +109,21 @@ pub fn refused(w: &str, y: Why) -> E {
     E::Msg(format!("enemy data: {w}: refused {c} (refusal {n}): {t}"))
 }
 
-fn age_of(map: &str, loc: Option<&Loc>) -> Age {
-    if map.ends_with("_Child") {
+pub(crate) fn map_age(map: &str) -> Age {
+    if map.contains("_Child") {
         Age::Child
     } else if map.contains("_Adult") {
         Age::Adult
     } else {
-        match loc.map(|l| l.age.as_str()) {
-            Some("child") => Age::Child,
-            Some("adult") => Age::Adult,
-            _ => Age::Both,
-        }
+        Age::Both
+    }
+}
+
+fn age_of(map: &str, loc: Option<&Loc>) -> Age {
+    match (map_age(map), loc.map(|l| l.age.as_str())) {
+        (Age::Both, Some("child")) => Age::Child,
+        (Age::Both, Some("adult")) => Age::Adult,
+        (a, _) => a,
     }
 }
 
@@ -134,12 +138,13 @@ fn opens_any(g: &Gate) -> bool {
 }
 
 fn beats(k: &Ek, age: Age) -> bool {
-    let ws: Vec<&str> = match age {
-        Age::Child => CHILD_WEAPONS.to_vec(),
-        Age::Adult => ADULT_WEAPONS.to_vec(),
-        Age::Both => CHILD_WEAPONS.iter().chain(ADULT_WEAPONS.iter()).copied().collect(),
+    let ws: &[&str] = match age {
+        Age::Child => &CHILD_WEAPONS,
+        Age::Adult => &ADULT_WEAPONS,
+        Age::Both => return beats(k, Age::Child) || beats(k, Age::Adult),
     };
-    WEAPONS.iter().any(|w| ws.contains(&w.0) && w.1(&k.dies_by) == Some(true))
+    let has = |i: usize| ws.contains(&WEAPONS[i].0);
+    (0..WEAPONS.len()).any(|i| has(i) && WEAPONS[i].1(&k.dies_by) == Some(true)) || pairs(&[k]).iter().any(|p| p.iter().all(|i| has(*i)))
 }
 
 fn dies_to_sword(k: &Ek) -> bool {
@@ -177,7 +182,7 @@ pub fn record(d: &Data, cat: Option<&Catalog>, g: &Gate) -> Option<Why> {
         [n] if o.exits.is_empty() && o.entries.is_empty() => cat.by_name(n).filter(|l| l.kind == "chest"),
         _ => None,
     };
-    let Some(loc) = loc.filter(|l| l.refs.iter().any(|r| r.hash == h)) else {
+    let Some(loc) = loc.filter(|l| l.refs.iter().any(|r| r.hash == h && r.files.iter().any(|f| map_of(f) == map))) else {
         return Some(Why::NotItsId);
     };
     if loc.refs.len() > 1 {
@@ -324,16 +329,18 @@ pub fn pick<'a>(d: &'a Data, g: &'a Gate) -> Option<&'a Lock> {
     g.locks.iter().find(|l| l.kind == k)
 }
 
-pub fn rule(d: &Data, g: &Gate, l: &Lock, by: &Map<&str, &str>) -> Res<Vec<String>> {
+pub fn rule(d: &Data, g: &Gate, l: &Lock, by: &Map<&str, &str>) -> Res<Set<String>> {
     match l.kind {
-        Kind::Enemies => crate::slice::enemy_rules::watched(d, g).iter().filter_map(|id| d.placement(id)).map(|p| crate::slice::enemy_rules::per_placement_term(d, p, by)).collect(),
+        Kind::Enemies => crate::slice::enemy_rules::kills(d, g, by),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::enemy_rando::plan::Pick as Pk;
     use crate::json::{self as js, Json as J};
+    use crate::slice::enemy_rules::Term;
 
     const FIXTURES: &str = include_str!("../../../../data/schemas/gates.refusals.json");
 
@@ -403,6 +410,7 @@ mod tests {
     #[test]
     fn feat_every_refusal_has_a_fixture_and_the_loader_gives_its_reason() {
         let mut met: Set<String> = Set::new();
+        let mut wrong: Vec<String> = Vec::new();
         let mut facts: Option<Facts> = None;
         let cat: Catalog = cat();
         for c in cases() {
@@ -428,9 +436,12 @@ mod tests {
                 }
             };
             println!("FIXTURE {name}: {got}");
-            assert_eq!(got, want, "{name}");
+            if got != want {
+                wrong.push(format!("{name}: got {got}, want {want}"));
+            }
             met.insert(want);
         }
+        assert!(wrong.is_empty(), "fixtures that give another reason: {wrong:#?}");
         let missing: Vec<&str> = WHYS.iter().map(|w| w.1).filter(|c| !met.contains(*c)).collect();
         assert!(dump().is_none() || missing.is_empty(), "no fixture for {missing:?}");
         assert!(met.contains("ok"));
@@ -463,18 +474,95 @@ mod tests {
         assert_eq!(why_of["LW Bridge Bean Chest Above Scrub"], "more_than_one_id");
     }
 
+    fn both_ages() -> Data {
+        case_data(&cases().into_iter().find(|c| named(c, "case") == "ok both ages").unwrap()).unwrap()
+    }
+
+    fn picked<'a>(g: &'a Gate, k: &'a str) -> Map<&'a str, &'a str> {
+        g.watches.iter().map(|w| (w.placement.as_str(), k)).collect()
+    }
+
     #[test]
-    fn feat_a_wall_gate_gets_its_one_enemies_lock_and_a_chest_in_both_ages_gets_the_same_kind_for_each() {
+    fn feat_a_lock_asks_for_what_kills_its_picked_guards_and_a_shut_in_gate_asks_nothing() {
         let d: &Data = crate::enemy_rando::data::data().unwrap();
-        let g: &Gate = d.gate("extra/gate_04").unwrap();
+        let g: &Gate = d.gate("extra/gate_15").unwrap();
         let l: &Lock = pick(d, g).unwrap();
-        assert_eq!((l.kind, l.guard_kind.as_deref()), (Kind::Enemies, Some("Enemy_Lizalfos")));
-        let terms: Vec<String> = rule(d, g, l, &Map::new()).unwrap();
-        println!("RULE gate 04: {terms:?}");
-        assert!(!terms.is_empty() && terms.iter().all(|t| t.contains("can_kill_")), "{terms:?}");
-        let c: J = cases().into_iter().find(|c| named(c, "case") == "ok both ages").unwrap();
-        let both: Data = case_data(&c).unwrap();
+        let armos: Set<String> = rule(d, g, l, &picked(g, "Enemy_Amos")).unwrap();
+        println!("RULE gate 15 with an Armos: {armos:?}");
+        assert_eq!(armos, Set::from(["can_kill_armos".to_string()]));
+        assert!(rule(d, g, l, &Map::new()).unwrap().is_empty(), "no pick asks nothing");
+        let mut fixed: Gate = g.clone();
+        fixed.guards_can_be_swapped = false;
+        assert!(rule(d, &fixed, l, &picked(g, "Enemy_Amos")).unwrap().is_empty(), "fixed guards ask nothing");
+        let shut: &Gate = d.gate("extra/gate_04").unwrap();
+        let l4: &Lock = pick(d, shut).unwrap();
+        assert_eq!((shut.shut_in, l4.kind, l4.guard_kind.as_deref()), (true, Kind::Enemies, Some("Enemy_Lizalfos")));
+        let none: Set<String> = rule(d, shut, l4, &picked(shut, "Enemy_Lizalfos")).unwrap();
+        println!("RULE gate 04 (shut in) with a Lizalfos: {none:?}");
+        assert!(none.is_empty());
+    }
+
+    #[test]
+    fn feat_both_ages_of_one_chest_get_the_same_kind_of_lock_or_none() {
+        let mut both: Data = both_ages();
         let ks: Vec<Kind> = both.gates.values().map(|g| pick(&both, g).unwrap().kind).collect();
         assert_eq!(ks, [Kind::Enemies, Kind::Enemies]);
+        both.gates.get_mut("extra/gate_42").unwrap().locks.clear();
+        assert_eq!(pick(&both, both.gate("extra/gate_41").unwrap()), None, "the adult's record offers no enemies lock, so the child's gets none either");
+    }
+
+    #[test]
+    fn feat_a_chest_gate_takes_its_age_from_its_map_and_the_two_ages_rules_join_with_or() {
+        let mut both: Data = both_ages();
+        for p in both.placements.iter_mut() {
+            p.age = Age::Both;
+        }
+        let ages: Vec<Age> = ["extra/gate_41", "extra/gate_42"].iter().map(|id| crate::slice::enemy_rules::gate_age(&both, both.gate(id).unwrap())).collect();
+        assert_eq!(ages, [Age::Child, Age::Adult]);
+        let picks: Vec<Pk> = [("extra/gate/41/0", "Enemy_Amos"), ("extra/gate/42/0", "Enemy_Stalfos")].iter().map(|(id, k)| Pk { id: id.to_string(), map: "KokiriForest".to_string(), hash: 0, from: String::new(), to: k.to_string() }).collect();
+        let ts: Vec<Term> = crate::slice::enemy_rules::terms_mode_for(&picks, None, &both, crate::enemy_souls::Mode::Off).unwrap();
+        let mut files: Vec<crate::logic_json::Json> = vec![crate::logic_json::parse(r#"[{"region_name": "A", "locations": {"KF Kokiri Sword Chest": "True"}}]"#).unwrap()];
+        crate::slice::enemy_rules::apply(&mut files, &ts).unwrap();
+        let got: String = files[0].as_arr().and_then(|r| r[0].get("locations")).and_then(|x| x.get("KF Kokiri Sword Chest")).and_then(|x| x.as_str()).unwrap().to_string();
+        println!("RULE KF Kokiri Sword Chest: {got}");
+        assert_eq!(got, "(True) and ((is_child and ((can_kill_armos))) or (is_adult and ((can_kill_stalfos))))");
+    }
+
+    #[test]
+    fn feat_one_map_age_for_every_map_with_a_gate_or_a_chest() {
+        let d: &Data = crate::enemy_rando::data::data().unwrap();
+        let gated: Set<String> = d.gates.values().filter_map(|g| g.target.as_ref()).map(|t| t.map().to_string()).collect();
+        for m in &gated {
+            let old: Age = if m.ends_with("_Child") { Age::Child } else if m.ends_with("_Adult") { Age::Adult } else { Age::Both };
+            assert_eq!(map_age(m), old, "{m}: a wall gate's age changes");
+        }
+        let mut maps: Set<String> = gated.clone();
+        for l in cat().of_kind("chest") {
+            for f in l.refs.iter().flat_map(|r| r.files.iter()) {
+                let m: &str = map_of(f);
+                let ok: &[&str] = match map_age(m) {
+                    Age::Child => &["child", "both"],
+                    Age::Adult => &["adult", "both"],
+                    Age::Both => &["child", "adult", "both"],
+                };
+                assert!(ok.contains(&l.age.as_str()), "{} is {} on {m}", l.name, l.age);
+                maps.insert(m.to_string());
+            }
+        }
+        let apart: Vec<&String> = maps.iter().filter(|m| map_age(m) != Age::Both && !m.ends_with("_Child") && !m.ends_with("_Adult")).collect();
+        println!("MAPS {} with gates {}, aged by a name inside: {apart:?}", maps.len(), gated.len());
+        assert_eq!(map_age("KakarikoVillage_Adult_Alternative"), Age::Adult);
+    }
+
+    #[test]
+    fn feat_a_guard_beaten_only_by_a_pair_counts_when_one_age_holds_both_weapons() {
+        let d: &Data = crate::enemy_rando::data::data().unwrap();
+        let dancer: &Ek = &d.kinds["Enemy_C_FlareDancer"];
+        let octo: &Ek = &d.kinds["Enemy_C_BigOcto"];
+        assert!(beats(dancer, Age::Adult) && beats(dancer, Age::Child) && beats(dancer, Age::Both));
+        assert!(beats(octo, Age::Child) && !beats(octo, Age::Adult));
+        let mut split: Ek = dancer.clone();
+        split.dies_by_combo = vec![["slingshot", "hammer"]];
+        assert!(!beats(&split, Age::Both), "a slingshot and a hammer are never in one age's hands");
     }
 }

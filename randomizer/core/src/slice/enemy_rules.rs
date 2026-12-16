@@ -2,6 +2,7 @@ use std::collections::{BTreeSet as Set, HashMap as Map};
 
 use crate::difficulty::enemy_bound::{self as eb, Verdict as Vd};
 use crate::difficulty::gates as gt;
+use crate::enemy_rando::gate_lock as gl;
 use crate::enemy_rando::data::{Age as Ag, Data as Ed, Gate as Eg, Opens as Op, Placement as Pl, Scope as Sc, Source as Sr};
 use crate::enemy_rando::plan::{Add as Ad, Pick as Pk};
 use crate::error::{Error as E, Res};
@@ -125,12 +126,9 @@ pub(crate) fn gate_age(d: &Ed, g: &Eg) -> Ag {
     if g.source != Sr::Extra {
         return Ag::Both;
     }
-    let map: Option<&str> = g.barrier.as_ref().map(|b| b.map.as_str());
-    if map.is_some_and(|m| m.ends_with("_Child")) {
-        return Ag::Child;
-    }
-    if map.is_some_and(|m| m.ends_with("_Adult")) {
-        return Ag::Adult;
+    let at: Ag = g.target.as_ref().map_or(Ag::Both, |t| gl::map_age(t.map()));
+    if at != Ag::Both {
+        return at;
     }
     g.watches.iter().filter_map(|w| d.placement(&w.placement)).map(|p| p.age).find(|a| *a != Ag::Both).unwrap_or(Ag::Both)
 }
@@ -161,9 +159,13 @@ pub(crate) fn watched(d: &Ed, g: &Eg) -> Vec<String> {
     ids
 }
 
-fn kills(d: &Ed, g: &Eg, ids: &[String], by: &Map<&str, &str>) -> Res<Set<String>> {
+pub(crate) fn kills(d: &Ed, g: &Eg, by: &Map<&str, &str>) -> Res<Set<String>> {
     let mut hs: Set<String> = Set::new();
-    for id in ids {
+    let ids: Vec<String> = watched(d, g);
+    if !g.guards_can_be_swapped || g.shut_in || !ids.iter().any(|i| by.contains_key(i.as_str())) {
+        return Ok(hs);
+    }
+    for id in &ids {
         let Some(p) = d.placement(id) else {
             continue;
         };
@@ -285,10 +287,10 @@ pub fn terms_mode_for(picks: &[Pk], active_gates: Option<&[u8]>, d: &Ed, mode: c
             continue;
         };
         let ids: Vec<String> = watched(d, g);
-        let mut hs: Set<String> = Set::new();
-        if g.guards_can_be_swapped && !g.shut_in && ids.iter().any(|i| by.contains_key(i.as_str())) {
-            hs.extend(kills(d, g, &ids, &by)?);
-        }
+        let mut hs: Set<String> = match gl::pick(d, g) {
+            Some(l) => gl::rule(d, g, l, &by)?,
+            None => kills(d, g, &by)?,
+        };
         let souled: &Map<String, String> = if g.shut_in { &only } else { &held };
         let has_soul_guard: bool = ids.iter().any(|i| souled.contains_key(i));
         hs.extend(ids.iter().filter_map(|i| souled.get(i).cloned()));
