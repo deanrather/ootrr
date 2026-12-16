@@ -39,6 +39,18 @@ While the tab is open, **Changed while you play** lists each flag the running ga
 - **`run`:** changes whenever the asked group, its map, its `mod`, the game or its run changes. Values and changes from before are then gone and `seq` starts again from 0: the page asks again with `since=0` when `run` differs from the last answer.
 - **`on_map`:** true when the game's map is the group's own scene or a variant of it. A `GoronCity_Child` group is on the map in `GoronCity_Child`, whether `map` was asked as `GoronCity` or `GoronCity_Child`, and not in `GoronCity_Adult`.
 
+### In the Graph tab
+
+An open map group (not an AI graph, an EventFlow, a pack or a gate drawing) gets a **Live** box at the top right: a switch (on by default), a status line and a legend. While the switch is on and the tab shows, the page asks `/api/graph/live` about twice a second, one request at a time, and draws over the graph without moving a box: pan, zoom, selection and folds stay.
+
+- **Status:** it goes by `state` first, since an `off` or `restarting` answer still holds the old `nodes`: `Live: game restarting`, `Live: <why>`, then `Link is not on this map (he is in <map>)`, else `Live: game <pid> in <map>`. Only the last one shows values.
+- **Read values:** beside each drawn pin, in bold, with a solid outline round the node. A flag node shows `flag <value>` above it; a flag with no value yet is unknown, not false. An unwired bool input shows its parameter only (the game reads 1 there). Pins the graph does not draw are listed in the tooltip of the line above the node.
+- **Inferred values:** slanted, with a dashed outline when the node has no read value. `live-graph.js` works them out from read values: `OperateAND`, `OperateOR` and `OperateInvertBool` from known inputs (an AND with one unknown input stays unknown unless another is false; `UpdateOnce` nodes and the `Pulse` and `FixInputTrue` kinds stay unknown), the output of a `HoldGameDataGet*Simple` node from its flag, an input from the output at the other end of its only wire, and that output from the input's read value when the wire is the input's only one. A loop of unknowns stays unknown.
+- **Unknown:** drawn as without Live.
+- **Wires:** a wire whose source is `true` is drawn lit (green).
+- **Changes:** a node flashes for 1.5 seconds when one of its values changes, read or inferred, and the line above it says which pin, from what to what, and how long ago. A `TriggerGameData*` node whose flag changed while its `IsDrive` was on says `ran ... ago (inferred)`; something else may have written the flag.
+- **Not in the game now:** a node that had values in this run and leaves `nodes` while Link stays on the map (the game removed the actor) is faded with a dotted outline, and keeps its last change. A new `run` forgets all changes and asks again with `since=0`.
+
 ## Backlog
 
 1. Highlight currently executing `EventFlow` and `AiGroup` nodes in real time in the **Graph** tab.
