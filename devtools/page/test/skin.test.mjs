@@ -803,9 +803,11 @@ function recipesCtx(handler) {
 }
 
 test("without --longshot-mod the page says saving is off and sends nothing", async () => {
-  const { ctx, posts } = recipesCtx(async () => ({ ok: false, status: 404, json: async () => ({ error: "requires --longshot-mod" }) }));
+  const { ctx, posts, ui } = recipesCtx(async () => ({ ok: false, status: 404, json: async () => ({ error: "requires --longshot-mod" }) }));
+  ui["sk-saved-msg"] = { textContent: "", className: "" };
   assert.equal(await ctx.skLoadRecipes(), false);
   assert.equal(ctx.SK.saving, false);
+  assert.equal(ui["sk-saved-msg"].textContent, "Saving is off: DevTools was started without --longshot-mod.");
   ctx.SK.parts.push(part());
   assert.equal(await ctx.skSave(true, false), false);
   assert.equal(posts.length, 0);
@@ -2360,12 +2362,12 @@ test("feat: an enemy that wears nothing is written at once with the version read
   await ctx.skAskDone(true);
   assert.deepEqual(posts(calls)[1], { op: "use", recipe: "Moss", enemy: "Enemy_C_Anubis", replace: true, version: "v1" });
   await ctx.skUseClick();
-  post = refused(409, "Enemy_C_Leever wears \"Sand\" in the mod. Replace it?");
+  post = refused(409, "Enemy_C_Leever wears \"Sand\" in the mod. Replace it with \"Moss\"?");
   pickRows(els)[2].children[0].fire("click");
   await tickOf();
   assert.equal(posts(calls).length, 3);
   assert.equal(typeof ctx.SK.ask, "function");
-  assert.equal(els["sk-mod-msg"].textContent, "Enemy_C_Leever wears \"Sand\" in the mod. Replace it?");
+  assert.equal(els["sk-mod-msg"].textContent, "Enemy_C_Leever wears \"Sand\" in the mod. Replace it with \"Moss\"?");
   post = ok(modList());
   await ctx.skAskDone(true);
   assert.deepEqual(posts(calls)[3], { op: "use", recipe: "Moss", enemy: "Enemy_C_Leever", replace: true, version: "v1" });
@@ -2523,4 +2525,86 @@ test("feat: In the mod is read again after a save or a removal of a saved recolo
   await ctx.skRemoveRecipe("Moss");
   await tickOf();
   assert.deepEqual(calls, [{ get: "/api/skin/mod" }, { get: "/api/skin/mod" }]);
+});
+
+test("bug: a question of the mod list sends the version of the list it was asked on, names both recolours, and a read of the list or another pick closes it", async () => {
+  let post = ok(modList({ version: "v3" }));
+  const { ctx, els, calls } = modCtx((url, body) => (body ? post : ok(url.includes("?") ? modFor() : modList())));
+  const ask = () => [typeof ctx.SK.ask, els["sk-ask-text"].textContent];
+  els["sk-ask"] = { hidden: true };
+  els["sk-ask-text"] = { textContent: "" };
+  await ctx.skUseClick();
+  pickRows(els)[0].children[0].fire("click");
+  assert.deepEqual(ask(), ["function", "Anubis (green) wears Old in the mod. Replace it with Moss?"]);
+  ctx.SK.mod = Object.assign({}, ctx.SK.mod, { version: "v2" });
+  await ctx.skAskDone(true);
+  assert.deepEqual(posts(calls), [{ op: "use", recipe: "Moss", enemy: "Enemy_C_Anubis", replace: true, version: "v1" }]);
+  await ctx.skReadMod("");
+  els["sk-in-mod"].children[0].children[2].fire("click");
+  assert.equal(typeof ctx.SK.ask, "function");
+  ctx.SK.mod = Object.assign({}, ctx.SK.mod, { version: "v2" });
+  await ctx.skAskDone(true);
+  assert.deepEqual(posts(calls)[1], { op: "take_out", enemy: "Enemy_C_Anubis", version: "v1" });
+  await ctx.skReadMod("");
+  els["sk-in-mod"].children[0].children[2].fire("click");
+  await ctx.skReadMod("");
+  assert.equal(ctx.SK.ask, null);
+  await ctx.skUseClick();
+  pickRows(els)[0].children[0].fire("click");
+  els["sk-saved"].value = "Rust";
+  els["sk-saved"].fire("change");
+  assert.equal(ctx.SK.ask, null);
+  els["sk-saved"].value = "Moss";
+  ctx.skRemoveClick();
+  await ctx.skReadMod("");
+  els["sk-saved"].fire("change");
+  assert.equal(typeof ctx.SK.ask, "function");
+  ctx.skAskDone(false);
+  await ctx.skUseClick();
+  post = refused(409, "Enemy_C_Leever wears \"Sand\" in the mod. Replace it with \"Moss\"?");
+  pickRows(els)[2].children[0].fire("click");
+  await tickOf();
+  assert.equal(typeof ctx.SK.ask, "function");
+  ctx.SK.mod = Object.assign({}, ctx.SK.mod, { version: "v5" });
+  post = ok(modList());
+  await ctx.skAskDone(true);
+  assert.deepEqual(posts(calls)[3], { op: "use", recipe: "Moss", enemy: "Enemy_C_Leever", replace: true, version: "v1" });
+});
+
+test("bug: picking another saved recolour while the plain list is read keeps its answer, and a save during a read for a recolour reads again for it", async () => {
+  const gates = [];
+  const { ctx, els, calls } = modCtx(() => {
+    const g = later();
+    gates.push(g);
+    return g.p;
+  });
+  ctx.skReadMod("");
+  els["sk-saved"].value = "Rust";
+  els["sk-saved"].fire("change");
+  gates[0].go(ok(modList()));
+  await tickOf();
+  assert.deepEqual(els["sk-in-mod"].children.map(kidsText), [["Anubis (green)", "Old", "Take out"]]);
+  els["sk-use"].fire("click");
+  await ctx.skRemoveRecipe("Old");
+  assert.deepEqual(calls.map(c => c.get), ["/api/skin/mod", "/api/skin/mod?recipe=Rust", "/api/skin/mod?recipe=Rust"]);
+  gates[1].go(ok(modList()));
+  gates[2].go(ok(modFor()));
+  await tickOf();
+  assert.equal(els["sk-use-list"].children[0].textContent, "Use Rust in the mod for:");
+  els["sk-use"].fire("click");
+  ctx.SK.parts.push(part());
+  ctx.skRelease();
+  ctx.SK.name = "Moss";
+  await ctx.skSave(false, false);
+  assert.deepEqual(calls.slice(3).map(c => c.get), ["/api/skin/mod?recipe=Rust", "/api/skin/mod?recipe=Rust"]);
+});
+
+test("bug: without --longshot-mod the read of the mod says saving is off, as the saved list does, and another 404 shows the server's sentence", async () => {
+  let answer = refused(404, "requires --longshot-mod");
+  const { ctx, els } = modCtx(() => answer);
+  await ctx.skReadMod("");
+  assert.deepEqual([els["sk-mod-msg"].textContent, els["sk-mod-msg"].className], ["Saving is off: DevTools was started without --longshot-mod.", "rc-msg bad"]);
+  answer = refused(404, "no enemy data folder found");
+  await ctx.skReadMod("");
+  assert.equal(els["sk-mod-msg"].textContent, "no enemy data folder found");
 });

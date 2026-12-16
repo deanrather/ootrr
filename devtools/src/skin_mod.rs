@@ -2,6 +2,7 @@ use std::collections::BTreeMap as BM;
 use std::fs;
 use std::io::ErrorKind as Ek;
 use std::path::{Path as P, PathBuf as PB};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use ootrr_core::custom_enemies::skin::file::{self as sf, Recolour, FORMAT};
 use ootrr_core::custom_enemies::skin::{self as sk, Verdict, LOOK, NOT, PLAIN};
@@ -231,38 +232,54 @@ pub fn fits(lib: &mut Library, c: &mut Cache, r: &Recolour) -> Result<(), String
     Ok(())
 }
 
-pub fn post(data: &P, recipes: &P, j: &Json, fit: &mut dyn FnMut(&Recolour) -> Hr<()>) -> Hr<Json> {
+fn stale() -> Fail {
+    Fail::new(409, &format!("{FILE} changed since you read it. Reload and try again."))
+}
+
+pub fn post(data: &P, recipes: &P, j: &Json, placing: &Mutex<()>, fit: &mut dyn FnMut(&Recolour) -> Hr<()>) -> Hr<Json> {
     let op: &str = body::text(j, "op")?;
     let class: &str = body::text(j, "enemy")?;
     let version: &str = body::text(j, "version")?;
+    let picked: Option<(&str, Json)> = match op {
+        "use" => {
+            let name: &str = body::text(j, "recipe")?;
+            let recipe: Json = sr::find(recipes, name)?;
+            fit(&one(class, &recipe).map_err(|w| Fail::new(422, &w))?)?;
+            Some((name, entry_of(&recipe)))
+        }
+        "take_out" => None,
+        _ => return Err(Fail::bad("op must be use or take_out")),
+    };
+    let _g: MutexGuard<()> = placing.lock().unwrap_or_else(PoisonError::into_inner);
     let f: PB = data.join(FILE);
     let on_disk: Option<String> = read(&f)?;
     if hash(on_disk.as_deref().unwrap_or("").as_bytes()) != version {
-        return Err(Fail::new(409, &format!("{FILE} changed since you read it. Reload and try again.")));
+        return Err(stale());
     }
     let d: Doc = load(on_disk.unwrap_or_else(|| fresh("\n"))).map_err(|w| Fail::new(422, &format!("{FILE} cannot be changed: {w}.")))?;
     let k: Option<usize> = d.items.iter().position(|x| x.id == class);
-    let new: String = match op {
-        "use" => {
-            let recipe: Json = sr::find(recipes, body::text(j, "recipe")?)?;
+    let new: String = match picked {
+        Some((name, e)) => {
+            if entry_of(&sr::find(recipes, name)?) != e {
+                return Err(stale());
+            }
             if let Some(k) = k
                 && !sr::replace_of(j)?
             {
                 let now: Json = json::parse(&d.text[d.items[k].val..d.items[k].end]).unwrap_or(Json::Null);
-                let name: &str = now.get("name").and_then(Json::as_str).unwrap_or("");
-                return Err(Fail::new(409, &format!("{class} wears {name:?} in the mod. Replace it?")));
+                let old: &str = now.get("name").and_then(Json::as_str).unwrap_or("");
+                return Err(Fail::new(409, &format!("{class} wears {old:?} in the mod. Replace it with {name:?}?")));
             }
-            set(&d, k, &entry_text(class, &entry_of(&recipe), d.nl))
+            let t: String = set(&d, k, &entry_text(class, &e, d.nl));
+            sf::parse(&t).map_err(|x| Fail::new(422, &x.to_string()))?;
+            t
         }
-        "take_out" => cut(&d, k.ok_or_else(|| Fail::new(404, &format!("{class} wears no recolour in the mod.")))?),
-        _ => return Err(Fail::bad("op must be use or take_out")),
+        None => {
+            let t: String = cut(&d, k.ok_or_else(|| Fail::new(404, &format!("{class} wears no recolour in the mod.")))?);
+            json::parse(&t).map_err(|e| Fail::new(422, &format!("{FILE} cannot be changed: {e}.")))?;
+            t
+        }
     };
-    let all: Vec<Recolour> = sf::parse(&new).map_err(|e| Fail::new(422, &e.to_string()))?;
-    if op == "use"
-        && let Some(r) = all.iter().find(|r| r.class == class)
-    {
-        fit(r)?;
-    }
     rs::save(&f, &KIND, &new)?;
     list(data, recipes)
 }
@@ -303,7 +320,11 @@ mod tests {
     fn ask(data: &P, recipes: &P, body: &str, fit: &mut dyn FnMut(&Recolour) -> Hr<()>) -> Result<Json, (u16, String)> {
         let v: String = version(data, recipes);
         let b: String = body.replace("$V", &v);
-        post(data, recipes, &jp(&b).unwrap(), fit).map_err(|f| (f.status, f.msg))
+        post(data, recipes, &jp(&b).unwrap(), &Mutex::new(()), fit).map_err(|f| (f.status, f.msg))
+    }
+
+    fn crlf_only(t: &str) -> bool {
+        !t.replace("\r\n", "").contains('\n')
     }
 
     fn any(_: &Recolour) -> Hr<()> {
@@ -371,7 +392,7 @@ mod tests {
         let before: String = on_disk(&data);
         let asked: Result<Json, (u16, String)> = ask(&data, &recipes, r#"{"op":"use","recipe":"Rust","enemy":"Enemy_C_Anubis","version":"$V"}"#, &mut any);
         println!("{asked:?}");
-        assert_eq!(asked, Err((409, "Enemy_C_Anubis wears \"Moss\" in the mod. Replace it?".to_string())));
+        assert_eq!(asked, Err((409, "Enemy_C_Anubis wears \"Moss\" in the mod. Replace it with \"Rust\"?".to_string())));
         assert_eq!(on_disk(&data), before);
         ask(&data, &recipes, r#"{"op":"use","recipe":"Rust","enemy":"Enemy_C_Anubis","replace":true,"version":"$V"}"#, &mut any).unwrap();
         assert!(others(&on_disk(&data)) && wears(&on_disk(&data)).as_deref() == Some("Rust"));
@@ -405,7 +426,7 @@ mod tests {
             assert!(matches!(&got, Err((s, m)) if *s == status && m.contains(says)), "{got:?}");
             assert_eq!(on_disk(&data), start(), "{says}");
         };
-        refused(post(&data, &recipes, &jp(r#"{"op":"use","recipe":"Moss","enemy":"Enemy_C_Anubis","version":"0"}"#).unwrap(), &mut any).map_err(|f| (f.status, f.msg)), 409, "changed since you read it");
+        refused(post(&data, &recipes, &jp(r#"{"op":"use","recipe":"Moss","enemy":"Enemy_C_Anubis","version":"0"}"#).unwrap(), &Mutex::new(()), &mut any).map_err(|f| (f.status, f.msg)), 409, "changed since you read it");
         refused(ask(&data, &recipes, r#"{"op":"use","recipe":"Nope","enemy":"Enemy_C_Anubis","version":"$V"}"#, &mut any), 404, "Nope");
         refused(ask(&data, &recipes, r#"{"op":"take_out","enemy":"Enemy_C_Anubis","version":"$V"}"#, &mut any), 404, "Enemy_C_Anubis wears no recolour");
         refused(ask(&data, &recipes, r#"{"op":"use","recipe":"Moss","enemy":"Enemy_C_DarkLink","version":"$V"}"#, &mut any), 422, "custom enemy skins: Enemy_C_DarkLink cannot take a recolour: it wears the skins of Link.");
@@ -416,6 +437,76 @@ mod tests {
         let got: Result<Json, (u16, String)> = ask(&data, &recipes, r#"{"op":"use","recipe":"Moss","enemy":"Enemy_C_Anubis","version":"$V"}"#, &mut any);
         println!("{got:?}");
         assert_eq!(got, Err((422, "custom enemy skins: Enemy_C_Leever: the entry changes no skin and no glow.".to_string())));
+    }
+
+    #[test]
+    fn bug_a_save_made_while_the_game_check_runs_stands_and_the_use_is_refused_as_stale() {
+        let (data, recipes): (PB, PB) = dirs("during");
+        fs::write(data.join(FILE), start()).unwrap();
+        keep(&recipes, "Moss", &format!("\"{ANUBIS}\": [{BLUE}]"), "");
+        let m: Mutex<()> = Mutex::new(());
+        let other: String = start().replace(&format!("{LEEVER},\r\n    "), "");
+        let body = |v: String| jp(&format!(r#"{{"op":"use","recipe":"Moss","enemy":"Enemy_C_Anubis","version":"{v}"}}"#)).unwrap();
+        let mut free: Vec<bool> = Vec::new();
+        let first: Json = body(version(&data, &recipes));
+        let mut saves = |_: &Recolour| -> Hr<()> {
+            free.push(m.try_lock().is_ok());
+            fs::write(data.join(FILE), &other).unwrap();
+            Ok(())
+        };
+        let got: Result<Json, (u16, String)> = post(&data, &recipes, &first, &m, &mut saves).map_err(|f| (f.status, f.msg));
+        println!("file saved meanwhile: {got:?}");
+        assert_eq!(got, Err((409, stale().msg)));
+        assert_eq!(on_disk(&data), other);
+        let second: Json = body(version(&data, &recipes));
+        let mut resaves = |_: &Recolour| -> Hr<()> {
+            free.push(m.try_lock().is_ok());
+            keep(&recipes, "Moss", &format!("\"{ANUBIS}\": [{DULL}]"), "");
+            Ok(())
+        };
+        let got: Result<Json, (u16, String)> = post(&data, &recipes, &second, &m, &mut resaves).map_err(|f| (f.status, f.msg));
+        println!("recolour saved meanwhile: {got:?}");
+        assert_eq!(got, Err((409, stale().msg)));
+        assert_eq!(on_disk(&data), other);
+        assert_eq!(free, vec![true, true]);
+    }
+
+    #[test]
+    fn bug_with_two_faulty_entries_each_take_out_works_and_use_stays_strict() {
+        let (data, recipes): (PB, PB) = dirs("faulty");
+        let sand: &str = "    \"Enemy_C_Leever\": {\"name\": \"Sand\"},\r\n";
+        let two: String = format!("{{\r\n  \"format\": 1,\r\n  \"enemies\": {{\r\n{sand}    \"Enemy_C_PoeBig\": {{\"name\": \"Ghost\"}}\r\n  }}\r\n}}\r\n");
+        fs::write(data.join(FILE), &two).unwrap();
+        keep(&recipes, "Moss", &format!("\"{ANUBIS}\": [{BLUE}]"), "");
+        let used: Result<Json, (u16, String)> = ask(&data, &recipes, r#"{"op":"use","recipe":"Moss","enemy":"Enemy_C_Anubis","version":"$V"}"#, &mut any);
+        println!("{used:?}");
+        assert!(matches!(&used, Err((422, m)) if m.contains("the entry changes no skin and no glow")), "{used:?}");
+        assert_eq!(on_disk(&data), two);
+        let one: Result<Json, (u16, String)> = ask(&data, &recipes, r#"{"op":"take_out","enemy":"Enemy_C_Leever","version":"$V"}"#, &mut any);
+        println!("{one:?}");
+        assert!(one.is_ok(), "{one:?}");
+        assert_eq!(on_disk(&data), two.replace(sand, ""));
+        let both: Result<Json, (u16, String)> = ask(&data, &recipes, r#"{"op":"take_out","enemy":"Enemy_C_PoeBig","version":"$V"}"#, &mut any);
+        println!("{both:?}\n{}", on_disk(&data));
+        assert!(both.is_ok_and(|j| states(&j).is_empty()));
+        assert_eq!(sf::parse(&on_disk(&data)).unwrap().len(), 0);
+    }
+
+    #[test]
+    fn feat_a_written_entry_takes_the_crlf_line_ends_of_the_file_and_a_bom_stays() {
+        let (data, recipes): (PB, PB) = dirs("ends");
+        keep(&recipes, "Moss", &format!("\"{ANUBIS}\": [{BLUE}]"), "");
+        for head in ["", "\u{feff}"] {
+            let was: String = format!("{head}{}", start());
+            fs::write(data.join(FILE), &was).unwrap();
+            let used: Result<Json, (u16, String)> = ask(&data, &recipes, r#"{"op":"use","recipe":"Moss","enemy":"Enemy_C_Anubis","version":"$V"}"#, &mut any);
+            let t: String = on_disk(&data);
+            println!("{used:?}\n{t:?}");
+            assert!(used.is_ok(), "{used:?}");
+            assert!(crlf_only(&t) && t.starts_with(&format!("{head}{{")) && t.matches('\n').count() > was.matches('\n').count(), "{t:?}");
+            ask(&data, &recipes, r#"{"op":"take_out","enemy":"Enemy_C_Anubis","version":"$V"}"#, &mut any).unwrap();
+            assert_eq!(on_disk(&data), was);
+        }
     }
 
     #[test]

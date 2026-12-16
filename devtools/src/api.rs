@@ -1593,9 +1593,8 @@ impl Api {
                 }
                 let f: PB = crate::skin_recipes::path(self.require_longshot_mod()?);
                 let data: PB = self.require_enemy_repo_root()?.join("data");
-                let _g: MutexGuard<()> = lock(&self.placing);
                 let mut fit = |rc: &ootrr_core::custom_enemies::skin::file::Recolour| self.with(|s| Ok(crate::skin_mod::fits(&mut s.lib, &mut s.worn, rc)))?.map_err(|why| Fail::new(422, &why));
-                Answer::json(&crate::skin_mod::post(&data, &f, &j, &mut fit)?)
+                Answer::json(&crate::skin_mod::post(&data, &f, &j, &self.placing, &mut fit)?)
             }
             "/api/skin/paint" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {

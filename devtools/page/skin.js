@@ -13,6 +13,7 @@ const SK = {
   recipes: [],
   saving: false,
   ask: null,
+  askMod: false,
   original: false,
   beforeUrl: "",
   afterUrl: "",
@@ -44,6 +45,7 @@ const SK = {
   glowRun: null,
   mod: null,
   modFor: "",
+  modReadFor: "",
   modBusy: false,
   modSend: false,
   modAgain: false,
@@ -51,6 +53,7 @@ const SK = {
 };
 
 const SK_MAX_PARTS = 8;
+const SK_SAVING_OFF = "Saving is off: DevTools was started without --longshot-mod.";
 const SK_REST_MS = 120;
 const SK_SLOW_MS = 1500;
 const SK_LOADING = "Loading";
@@ -1040,8 +1043,9 @@ function skDirty() {
   return skHasAny() && skSnap() !== SK.savedKey;
 }
 
-function skAsk(text, yes, fn) {
+function skAsk(text, yes, fn, mod) {
   SK.ask = fn;
+  SK.askMod = !!mod;
   const box = skById("sk-ask");
   if (!box) return;
   const t = skById("sk-ask-text");
@@ -1329,6 +1333,10 @@ function skRenderSaved() {
   skRenderMod();
 }
 
+function skFailText(e) {
+  return e.status === 404 && String(e.message).includes("--longshot-mod") ? SK_SAVING_OFF : String(e.message || e);
+}
+
 async function skLoadRecipes() {
   try {
     const res = await skJson("/api/skin/recipes");
@@ -1338,7 +1346,7 @@ async function skLoadRecipes() {
   } catch (e) {
     SK.saving = false;
     SK.recipes = [];
-    skSayRecipes(e.status === 404 ? "Saving is off: DevTools was started without --longshot-mod." : String(e.message || e), "bad");
+    skSayRecipes(skFailText(e), "bad");
   }
   skRenderSaved();
   return SK.saving;
@@ -1351,7 +1359,7 @@ function skSelected() {
 
 async function skSave(asNew, replace) {
   if (!SK.saving) {
-    skSayRecipes("Saving is off: DevTools was started without --longshot-mod.", "bad");
+    skSayRecipes(SK_SAVING_OFF, "bad");
     return false;
   }
   if (!skHasAny()) {
@@ -1382,7 +1390,7 @@ async function skSave(asNew, replace) {
     skShowName();
     skRenderSaved();
     skSayRecipes("Saved " + name + ".", "ok");
-    skReadMod("");
+    skReadMod(SK.modReadFor);
     return true;
   } catch (e) {
     const msg = String(e.message || e);
@@ -1485,7 +1493,7 @@ async function skRemoveRecipe(name) {
     }
     skRenderSaved();
     skSayRecipes("Removed " + name + ".", "ok");
-    skReadMod("");
+    skReadMod(SK.modReadFor);
     return true;
   } catch (e) {
     skSayRecipes(String(e.message || e), "bad");
@@ -1562,7 +1570,7 @@ function skRenderMod() {
     const kids = [skEl("span", { className: "sk-lab", textContent: skEnemyName(r.enemy), title: r.enemy }), skModText(r.name, "")];
     if (r.saved === "newer") {
       kids.push(skModText("The saved one is newer.", "bad"));
-      kids.push(skModButton("Update", "Write the saved " + r.name + " to the mod again", off, () => skModSend({ op: "use", recipe: r.name, enemy: r.enemy, replace: true })));
+      kids.push(skModButton("Update", "Write the saved " + r.name + " to the mod again", off, () => skModSend({ op: "use", recipe: r.name, enemy: r.enemy, replace: true, version: m.version })));
     }
     if (r.saved === "gone") kids.push(skModText("The saved one was removed. The mod keeps its copy.", ""));
     kids.push(skModButton("Take out", "Take " + r.name + " out of the mod", off, () => skTakeOut(r)));
@@ -1570,7 +1578,12 @@ function skRenderMod() {
   }
 }
 
+function skModAskClose() {
+  if (SK.ask && SK.askMod) skAskDone(false);
+}
+
 async function skReadMod(recipe) {
+  skModAskClose();
   if (SK.modSend) {
     SK.modAgain = true;
     return false;
@@ -1578,6 +1591,7 @@ async function skReadMod(recipe) {
   const gen = ++SK.modGen;
   SK.modBusy = true;
   SK.modFor = "";
+  SK.modReadFor = recipe;
   skRenderMod();
   skModSay(recipe ? "Reading which custom enemies can wear " + recipe + ". The first read takes about 3 seconds." : "Reading the mod's recolours.", "");
   let res = null;
@@ -1585,10 +1599,11 @@ async function skReadMod(recipe) {
   try {
     res = await skJson("/api/skin/mod" + (recipe ? "?recipe=" + encodeURIComponent(recipe) : ""));
   } catch (e) {
-    err = String(e.message || e);
+    err = skFailText(e);
   }
   if (gen !== SK.modGen) return false;
   SK.modBusy = false;
+  SK.modReadFor = "";
   if (res) {
     SK.mod = res;
     SK.modFor = recipe;
@@ -1609,24 +1624,27 @@ function skUseClick() {
 }
 
 function skSavedPicked() {
-  if (SK.modSend || !SK.modFor && !SK.modBusy) return false;
+  skModAskClose();
+  if (SK.modSend || !SK.modFor && !SK.modReadFor) return false;
   SK.modGen += 1;
   SK.modBusy = false;
   SK.modFor = "";
+  SK.modReadFor = "";
   skRenderMod();
   skModSay("", "");
   return true;
 }
 
 function skUseOn(e) {
-  const body = { op: "use", recipe: SK.modFor, enemy: e.enemy };
+  const body = { op: "use", recipe: SK.modFor, enemy: e.enemy, version: SK.mod.version };
   if (!e.has) return skModSend(body);
-  skAsk(skEnemyName(e.enemy) + " wears " + e.has + " in the mod. Replace it?", "Replace", () => skModSend(Object.assign(body, { replace: true })));
+  skAsk(skEnemyName(e.enemy) + " wears " + e.has + " in the mod. Replace it with " + SK.modFor + "?", "Replace", () => skModSend(Object.assign(body, { replace: true })), true);
   return false;
 }
 
 function skTakeOut(r) {
-  skAsk("Take " + r.name + " out of the mod for " + skEnemyName(r.enemy) + "? The saved recolour stays.", "Take out", () => skModSend({ op: "take_out", enemy: r.enemy }));
+  const body = { op: "take_out", enemy: r.enemy, version: SK.mod.version };
+  skAsk("Take " + r.name + " out of the mod for " + skEnemyName(r.enemy) + "? The saved recolour stays.", "Take out", () => skModSend(body), true);
   return false;
 }
 
@@ -1640,7 +1658,7 @@ async function skModSend(body) {
   let res = null;
   let err = null;
   try {
-    res = await skJson("/api/skin/mod", Object.assign({}, body, { version: SK.mod.version }));
+    res = await skJson("/api/skin/mod", body);
   } catch (e) {
     err = e;
   }
@@ -1660,7 +1678,10 @@ async function skModSend(body) {
   if (res) skModSay("Written to " + res.folder + ". The colour shows after the next build of the mod.", "ok");
   else if (stale) skModSay("The mod's file changed since the page read it, so the page read it again. Choose again.", "bad");
   else skModSay(msg, "bad");
-  if (err && err.status === 409 && !stale && !body.replace && msg.endsWith("Replace it?")) skAsk(msg, "Replace", () => skModSend(Object.assign({}, body, { replace: true })));
+  if (err && err.status === 409 && !stale && !body.replace && / in the mod\. Replace it with .*\?$/.test(msg)) {
+    const again = Object.assign({}, body, { replace: true, version: SK.mod.version });
+    skAsk(msg, "Replace", () => skModSend(again), true);
+  }
   return !!res;
 }
 
