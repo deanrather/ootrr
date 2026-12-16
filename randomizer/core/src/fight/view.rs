@@ -24,6 +24,7 @@ const FIGHT_END: &str = "_LandBattle.actionseq.root.ainb";
 const NO_REMOVE: &str = "He runs this card from a place that is not a row or an At the same time. Link past it instead.";
 const NO_ANIMATION: &str = "He has no animation for it";
 const NOT_READ: &str = "The changed fight could not be read back, so this shows his own fight";
+const FOLLOW: &str = "Each frame of this action, the shockwave is aimed the way he faces";
 
 pub struct Inputs<'a> {
     pub pack: &'a [Entry],
@@ -233,12 +234,41 @@ fn removed_in(r: &Recipe, a: &Ainb, adds: &Adds) -> Set<usize> {
         .collect()
 }
 
-fn fill_says(cd: &mut Cd) {
-    for f in &cd.fields {
-        if let (Some((_, n)), Some(v)) = (&f.set, f.value.as_f64()) {
-            cd.says = cd.says.replace(&format!("{{{n}}}"), &format!("{v}"));
+struct Slot {
+    game: String,
+    key: String,
+    name: String,
+    unit: String,
+    value: Option<f64>,
+}
+
+fn fill_in(says: &str, vals: &[Slot]) -> String {
+    let mut s: String = says.to_string();
+    for v in vals {
+        let slots: [String; 2] = [format!("{{{}}}", v.game), format!("{{{}}}", fields::human(&v.key))];
+        if !slots.iter().any(|x| s.contains(x.as_str())) {
+            continue;
+        }
+        let t: String = match v.value {
+            Some(x) if fields::any_way(&v.unit, x) => return fields::ANY_WAY.to_string(),
+            Some(x) => format!("{}", fields::round(x)),
+            None => {
+                for x in &slots {
+                    s = s.replace(&format!("{x}{}", v.unit), x);
+                }
+                format!("the set {}", v.name.to_lowercase())
+            }
+        };
+        for x in &slots {
+            s = s.replace(x.as_str(), &t);
         }
     }
+    s
+}
+
+fn fill_says(cd: &mut Cd) {
+    let vals: Vec<Slot> = cd.fields.iter().filter_map(|f| Some(Slot { game: f.set.as_ref()?.1.clone(), key: f.key.clone(), name: f.name.clone(), unit: f.unit.clone(), value: f.value.as_f64() })).collect();
+    cd.says = fill_in(&cd.says, &vals);
 }
 
 fn tts(base: &Levels, base_g: &Graphs, names: &Names) -> Vec<Tt> {
@@ -279,6 +309,7 @@ fn blurb(t: &Tc, names: &Names) -> String {
     match (t.kind, t.verb.and_then(|v| names.action_for_verb(v))) {
         (_, Some(a)) if a.says.is_some() => a.says.clone().unwrap_or_default(),
         (Ck::Wait, _) => "Stand for a while".to_string(),
+        (Ck::Modifier, _) if t.id == "face_home" => FOLLOW.to_string(),
         (Ck::Modifier, _) => names.step("ExecutePhysicsSetForwardDir").map(|s| s.says.clone()).unwrap_or_default(),
         (Ck::Question, _) => match t.id.as_str() {
             "close" => "Link is closer than the set distance".to_string(),
@@ -305,18 +336,19 @@ fn addable(i: &Inputs) -> J {
                 .map(|f| {
                     J::obj()
                         .with("key", J::from(f.key.as_str()))
-                        .with("name", J::from(fields::human(&f.key)))
+                        .with("name", J::from(fields::name_of(f)))
                         .with("unit", J::from(fields::unit_text(f.shown_unit)))
                         .with("value", f.default.as_f64().map_or(f.default.clone(), |v| J::Num(f.shown(v))))
                         .with("not_tried", J::Bool(f.tried == crate::fight::cards::Tried::No))
                         .with("read_only", if f.read_only() { J::from(fields::WHY_NO_EFFECT) } else { J::Null })
                 })
                 .collect();
+            let vals: Vec<Slot> = t.fields.iter().map(|f| Slot { game: f.name.clone(), key: f.key.clone(), name: fields::name_of(f), unit: fields::unit_text(f.shown_unit).to_string(), value: f.default.as_f64().map(|v| f.shown(v)) }).collect();
             J::obj()
                 .with("card", J::from(t.id.as_str()))
                 .with("name", J::from(t.name.as_str()))
                 .with("kind", J::from(kind))
-                .with("says", J::from(blurb(t, i.names)))
+                .with("says", J::from(fill_in(&blurb(t, i.names), &vals)))
                 .with("usable", J::Bool(reason.is_none()))
                 .with("reason", reason.as_deref().map_or(J::Null, J::from))
                 .with("tested", J::Bool(t.tested))
@@ -1155,5 +1187,96 @@ mod tests {
         let mut t3: Vec<swing::K> = t.clone();
         t3[0].entry = 9999;
         assert!(swing::fit(&a, &t3, &f, &n, &c).is_err());
+    }
+
+    fn texts(j: &J, at: &str, out: &mut Vec<(String, String)>) {
+        match j {
+            J::Obj(kv) => {
+                for (k, x) in kv {
+                    match x.as_str() {
+                        Some(s) if k == "says" || k == "note" || k == "source" => out.push((format!("{at}/{k}"), s.to_string())),
+                        _ => texts(x, &format!("{at}/{k}"), out),
+                    }
+                }
+            }
+            J::Arr(xs) => xs.iter().enumerate().for_each(|(i, x)| texts(x, &format!("{at}/{i}"), out)),
+            _ => {}
+        }
+    }
+
+    fn hex_word(s: &str) -> bool {
+        s.split(|c: char| !c.is_ascii_alphanumeric()).any(|w| w.len() >= 7 && w.chars().all(|c| c.is_ascii_hexdigit()) && w.chars().any(|c| c.is_ascii_digit()))
+    }
+
+    #[test]
+    fn feat_no_sentence_or_note_on_the_page_holds_a_value_slot_or_a_commit() {
+        let Some((es, v)) = base_view() else { return };
+        let club: J = run(&es, &parse(CLUB).unwrap(), None);
+        let mut all: Vec<(String, String)> = Vec::new();
+        texts(&v, "base", &mut all);
+        texts(&club, "club", &mut all);
+        let bad: Vec<&(String, String)> = all.iter().filter(|(k, s)| k.ends_with("/source") || s.contains('{') || hex_word(s)).collect();
+        eprintln!("{} sentences and notes checked, {} bad: {bad:#?}", all.len(), bad.len());
+        assert!(all.len() > 40 && all.iter().any(|(k, _)| k.ends_with("/note")), "{}", all.len());
+        assert!(bad.is_empty());
+        assert!(hex_word("Built in 5081b4b2") && !hex_word("frames 16.5 to 20.2"));
+    }
+
+    fn addable_card<'a>(v: &'a J, id: &str) -> &'a J {
+        list(get(v, "addable"), "cards").iter().find(|c| text(c, "card") == id).unwrap_or_else(|| panic!("no addable {id}"))
+    }
+
+    #[test]
+    fn feat_turn_while_doing_this_says_its_own_frames_placed_and_offered() {
+        let Some((es, v)) = base_view() else { return };
+        let club: J = run(&es, &parse(CLUB).unwrap(), None);
+        let placed: String = text(card(level(&club, "swing"), "Turn while doing this"), "says");
+        let offered: String = text(addable_card(&v, "turn_while"), "says");
+        eprintln!("placed: {placed} / offered: {offered}");
+        assert_eq!(placed, "Toward Link, from frame 21 to frame 48");
+        assert_eq!(offered, "Toward Link, from frame 21 to frame 48");
+    }
+
+    #[test]
+    fn feat_shockwave_follows_his_facing_says_what_it_does_without_frames() {
+        let Some((es, _)) = base_view() else { return };
+        let club: J = run(&es, &parse(CLUB).unwrap(), None);
+        let s: String = text(card(level(&club, "swing"), "Shockwave follows his facing"), "says");
+        eprintln!("{s}");
+        assert_eq!(s, "Each frame of this action, the shockwave is aimed the way he faces");
+    }
+
+    #[test]
+    fn feat_is_link_in_front_says_any_direction_with_no_number_and_its_angle_otherwise() {
+        let Some((es, v)) = base_view() else { return };
+        let club: J = run(&es, &parse(CLUB).unwrap(), None);
+        let any: String = text(card(level(&club, "fight"), "Is Link in front?"), "says");
+        let offered: String = text(addable_card(&v, "in_front"), "says");
+        let sel: String = get(card(level(&v, "fight"), "Is Link in front?"), "node").pretty();
+        let w: J = run(&es, &rec(&format!(r#"{{"op": "set", "in": "{FIGHT_G}", "node": {sel}, "value": "Range", "to": 0.5}}"#)), None);
+        let narrow: String = text(card(level(&w, "fight"), "Is Link in front?"), "says");
+        let own: String = text(card(level(&v, "fight"), "Is Link in front?"), "says");
+        eprintln!("any: {any} / offered: {offered} / 0.5 rad: {narrow} / his file: {own}");
+        assert_eq!(any, "Any direction: he does not need to face Link.");
+        assert_eq!(own, "Link is within the set angle of the way he faces");
+        assert_eq!(offered, "Link is within 10\u{b0} of the way he faces");
+        assert_eq!(narrow, "Link is within 28.6479\u{b0} of the way he faces");
+    }
+
+    #[test]
+    fn feat_the_blend_field_has_a_plain_name_and_turn_while_notes_say_what_was_played() {
+        let Some((es, v)) = base_view() else { return };
+        let club: J = run(&es, &parse(CLUB).unwrap(), None);
+        let fs: &[J] = list(card(level(&club, "swing"), "Turn while doing this"), "fields");
+        let names: Vec<String> = fs.iter().map(|f| text(f, "name")).collect();
+        let offered: Vec<String> = list(addable_card(&v, "turn_to_link"), "fields").iter().map(|f| text(f, "name")).collect();
+        eprintln!("{names:?} / {offered:?}");
+        assert_eq!(names, ["From", "To", "Speed", "Turn blend ratio"]);
+        assert!(offered.contains(&"Turn blend ratio".to_string()) && !offered.contains(&"Lerp".to_string()), "{offered:?}");
+        for f in fs {
+            let n: String = text(f, "note");
+            assert!(n.contains("Played on 16 Dec as From 21, To 48, Speed 115\u{b0}/s and Turn blend ratio 0.15"), "{n}");
+            assert_eq!(get(f, "not_tried"), &J::Bool(true), "{}", text(f, "key"));
+        }
     }
 }

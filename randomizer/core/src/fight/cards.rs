@@ -131,6 +131,7 @@ pub struct Field {
     pub node: String,
     pub slot: FieldSlot,
     pub name: String,
+    pub title: Option<String>,
     pub ty: Type,
     pub unit: Unit,
     pub shown_unit: Unit,
@@ -361,7 +362,8 @@ fn seen_of(v: &J, at: &str) -> Res<Seen> {
 
 fn field_of(key: &str, v: &J, nodes: &[Node], at: &str) -> Res<Field> {
     let at: String = format!("{at}, field {key}");
-    keys(v, &["node", "slot", "name", "type", "unit", "shown_unit", "default", "choices", "seen", "tried", "tried_source", "note"], &at)?;
+    keys(v, &["node", "slot", "name", "type", "unit", "shown_unit", "default", "choices", "seen", "tried", "tried_source", "note", "title", "source"], &at)?;
+    opt_text(v, "source", &at)?;
     let node: String = text(v, "node", &at)?;
     if !nodes.iter().any(|x| x.id == node) {
         return fail(&at, format!("names the node {node}, which the card does not have"));
@@ -408,7 +410,7 @@ fn field_of(key: &str, v: &J, nodes: &[Node], at: &str) -> Res<Field> {
         None => None,
         Some(s) => Some(seen_of(s, &format!("{at}, seen"))?),
     };
-    Ok(Field { key: key.to_string(), node, slot, name: text(v, "name", &at)?, ty, unit, shown_unit, default, choices, seen, tried, tried_source, note: opt_text(v, "note", &at)? })
+    Ok(Field { key: key.to_string(), node, slot, name: text(v, "name", &at)?, title: opt_text(v, "title", &at)?, ty, unit, shown_unit, default, choices, seen, tried, tried_source, note: opt_text(v, "note", &at)? })
 }
 
 fn card_of(id: &str, v: &J, verbs: &[Verb]) -> Res<Card> {

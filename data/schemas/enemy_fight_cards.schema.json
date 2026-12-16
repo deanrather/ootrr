@@ -109,7 +109,9 @@
         "seen": { "$ref": "#/$defs/seen" },
         "tried": { "enum": [true, false, "no effect"] },
         "tried_source": { "$ref": "#/$defs/text" },
-        "note": { "$ref": "#/$defs/text" }
+        "note": { "$ref": "#/$defs/text" },
+        "title": { "$ref": "#/$defs/text" },
+        "source": { "$ref": "#/$defs/text" }
       }
     },
     "source": {

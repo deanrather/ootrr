@@ -32,7 +32,7 @@ fn f32_of(x: &Input) -> Option<f64> {
     Some(f64::from(f32::from_le_bytes([*x.val.first()?, *x.val.get(1)?, *x.val.get(2)?, *x.val.get(3)?])))
 }
 
-fn round(v: f64) -> f64 {
+pub(super) fn round(v: f64) -> f64 {
     (v * 10000.0).round() / 10000.0
 }
 
@@ -99,6 +99,10 @@ pub fn human(key: &str) -> String {
     s
 }
 
+pub(super) fn name_of(f: &Field) -> String {
+    f.title.clone().unwrap_or_else(|| human(&f.key))
+}
+
 fn shown(f: &Field, v: &J) -> J {
     match v.as_f64() {
         Some(x) if f.ty == Type::F32 || f.ty == Type::S32 => num(f.shown(x)),
@@ -115,7 +119,7 @@ pub fn of_field(a: &Ainb, names: &Names, f: &Field, el: Option<usize>, tc: &Tc, 
     let root: bool = tc.node(&f.node).is_some_and(|n| n.action_root_row.is_some());
     let mut d: Fd = Fd {
         key: f.key.clone(),
-        name: human(&f.key),
+        name: name_of(f),
         unit: unit_text(f.shown_unit).to_string(),
         value: shown(f, &f.default),
         choices: f.choices.clone(),
