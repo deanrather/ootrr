@@ -4,7 +4,7 @@ import test from "node:test";
 
 const page = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 const src = page("../score_overlay.js");
-const { add_point, badge, lines, make_store, one_line, put_back, set_score, shown, spaced, spread, spreads, take_out, together } = await import(`data:text/javascript;base64,${Buffer.from(src).toString("base64")}`);
+const { add_point, badge, lines, make_store, one_line, put_back, set_score, shown, spaced, spread, spreads, take_out } = await import(`data:text/javascript;base64,${Buffer.from(src).toString("base64")}`);
 
 const pick = (value, name, also = []) => ({ value, name, tip: "", also });
 const ROWS = [
@@ -281,12 +281,4 @@ test("every real setting on the page can be opened and scored", { skip: !process
       assert.equal(after.v.randomness, 7, `${r.id}, ${l.name}`);
     }
   }
-});
-
-test("feat: the bar says what one seed reaches of both scores, and names the settings that hold it back", () => {
-  const rows = new Map(ROWS.map((r) => [r.id, r]));
-  const most = { randomness: 5, difficulty: 9, both: { randomness: 999, difficulty: 988 }, clash: ["keys", "gone"] };
-  assert.deepEqual(together(most, rows), { text: "999 Randomness / 988 Difficulty", why: "Held back by: Keys, gone" });
-  assert.equal(together({ ...most, clash: [] }, rows).why, "");
-  assert.equal(together({}, rows), null);
 });

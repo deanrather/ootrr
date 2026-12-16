@@ -7,7 +7,7 @@ use std::sync::MutexGuard as MG;
 
 use ootrr_core::json::{self, Json, Limits as JL};
 use ootrr_core::settings::score_rows::{self, Pick, Row};
-use ootrr_core::settings::scores::{TOP, scaled};
+use ootrr_core::settings::scores::TOP;
 use ootrr_core::settings::{Kind, Schema, Setting, Value, schema};
 use ootrr_web::body;
 use ootrr_web::error::{Fail, Hr};
@@ -165,13 +165,8 @@ fn file_text(rows: &[(String, Json)]) -> String {
 }
 
 fn most_json(scores: &Json) -> Json {
-    let t: score_rows::Together = score_rows::together(schema(), scores);
-    let both: Json = Json::obj().with("randomness", Json::Int(scaled(t.both.0, t.most.0))).with("difficulty", Json::Int(scaled(t.both.1, t.most.1)));
-    Json::obj()
-        .with("randomness", Json::Int(t.most.0))
-        .with("difficulty", Json::Int(t.most.1))
-        .with("both", both)
-        .with("clash", Json::strs(t.clash.iter().map(String::as_str)))
+    let (randomness, difficulty): (i64, i64) = score_rows::most(schema(), scores);
+    Json::obj().with("randomness", Json::Int(randomness)).with("difficulty", Json::Int(difficulty))
 }
 
 fn pick_json(p: &Pick) -> Json {

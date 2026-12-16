@@ -100,21 +100,16 @@ pub(super) fn score_of(s: &Setting, t: &Json, v: &Value, id: &str) -> i64 {
     }
 }
 
-pub(super) fn parts(settings: &[&Setting], scores: &Json, vals: &Vals, id: &str) -> Vec<(String, i64)> {
+pub(super) fn sum_of(settings: &[&Setting], scores: &Json, vals: &Vals, id: &str) -> i64 {
     let eff: Vals = effective(settings, vals);
     settings
         .iter()
         .filter(|s| on(s, &eff))
         .filter_map(|s| scores.get(&s.id).map(|t| (s, t)))
-        .map(|(s, t)| (s.id.clone(), eff.get(&s.id).map_or(0, |v| score_of(s, t, v, id))))
-        .collect()
+        .map(|(s, t)| eff.get(&s.id).map_or(0, |v| score_of(s, t, v, id)))
+        .sum()
 }
 
-pub(super) fn sum_of(settings: &[&Setting], scores: &Json, vals: &Vals, id: &str) -> i64 {
-    parts(settings, scores, vals, id).iter().map(|p| p.1).sum()
-}
-
-/// The most points one seed can reach with the shipped table, before scaling.
 pub fn most() -> (i64, i64) {
     static M: Once<(i64, i64)> = Once::new();
     *M.get_or_init(|| super::score_rows::most(super::schema(), table()))
@@ -155,11 +150,12 @@ mod tests {
 
     #[test]
     fn the_best_seed_shows_exactly_the_top() {
-        use super::super::score_rows::best;
+        use super::super::score_rows::{best, best_of_both};
         let (r, d): (i64, i64) = most();
         assert!(r > 0 && d > 0, "{r} {d}");
         assert_eq!(totals(&best(schema(), table(), [1, 0]), false).0, TOP as u16);
         assert_eq!(totals(&best(schema(), table(), [0, 1]), false).1, TOP as u16);
+        assert_eq!(totals(&best_of_both(schema(), table()), false), (TOP as u16, TOP as u16));
     }
 
     #[test]

@@ -62,7 +62,6 @@
     "bombchu_drops": false,
     "shuffle_boss_souls": "dungeons",
     "shuffle_ganon_soul": true,
-    "shuffle_enemy_souls": true,
     "shuffle_enemy_items": "all",
     "random_enemy_sizes": true,
     "minibosses_anywhere": true
