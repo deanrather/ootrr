@@ -27,8 +27,7 @@ pub const NUM_PANE: (&str, u64) = ("T_Num_00", 0xc458783355f6daf2);
 pub const TOTAL_PANE: (&str, u64) = ("T_Total_00", 0x65e5ab7ff2b66ba9);
 pub const NAME_PANE: (&str, u64) = ("T_Name_00", 0x8832325e367d40f0);
 pub const TIME_PANE: (&str, u64) = ("T_Time_00", 0x0022f8494175e976);
-pub const ICON_PANE: (&str, u64) = ("P_Icon_01", 0x196ea1ef5d79f285);
-const HUD_ICON_PANES: [(&str, u64); 3] = [ICON_PANE, ("P_Icon_02", 0x8d3de810f8012958), ("P_Icon_03", 0x19d88e38dc27e643)];
+const ICON_PANES: [(&str, u64); 3] = [("P_Icon_01", 0x196ea1ef5d79f285), ("P_Icon_02", 0x8d3de810f8012958), ("P_Icon_03", 0x19d88e38dc27e643)];
 pub const NUMBER_PANES: [(&str, u64); 3] = [NUM_PANE, TOTAL_PANE, NAME_PANE];
 pub const HUD_GROUP_PANE: (&str, u64) = ("N_InOut_00", 0x9794f522c0e1971b);
 const HUD_MAGIC_PANE: (&str, u64) = ("N_Pos_00", 0x0de1fda983bcd164);
@@ -57,20 +56,20 @@ struct Nums<'a> {
 }
 
 #[derive(Clone, Copy)]
-struct Icon<'a> {
+struct Icons<'a> {
     template: &'a str,
     parent: u32,
     ancestors: &'a [usize],
+    left: f32,
+    y: f32,
+    step: f32,
+    size: f32,
 }
 
 const NUM_FONT: &str = "Number";
 const NUM_TEXT: &str = "*";
 const TIME_WH: (f32, f32) = (156.0, 64.0);
 const TIME_FONT_SIZE: (f32, f32) = (52.0, 52.0);
-const ICON_POS: (f32, f32) = (1830.0, 822.0);
-const ICON_WH: (f32, f32) = (162.0, 323.0);
-const ICON_UV_SCALE: (f32, f32) = (1.0 / 3.0, 1.0);
-const ICON_UV_OFFSET: (f32, f32) = (2.0 / 3.0, 0.0);
 const ICON_COLOR_MODE: u32 = 0x001c4bb1;
 
 const PLAYER_STATUS_ALL: u32 = 2;
@@ -87,15 +86,23 @@ const HEARTS_MOVE: (&str, &str) = ("HeartPos", "N_HeartPos_00");
 const MAGIC_MOVE: (&str, &str) = ("IsMpGauge", "N_MpGauge_00");
 const MAGIC_POS: (f32, f32) = (0.0, 60.0);
 
-const HUD_ICON_TEMPLATE: &str = "P_SubItemBg_00";
 const HUD_LEFT: f32 = -1747.0;
 const HUD_Y: f32 = 796.0;
 const HUD_STEP: f32 = 190.0;
 const HUD_ICON: f32 = 48.0;
 const HUD_GAP: f32 = 14.0;
 const HUD_NUM_LEFT: f32 = HUD_LEFT + HUD_ICON + HUD_GAP;
-const HUD_CUT: usize = 52;
-const HUD_ICON_WH: f32 = HUD_ICON * HUD_CUT as f32 / ICON_SIZE as f32;
+const ICON_CUT: usize = 52;
+
+const PLAYER_STATUS_ICONS: Icons = Icons {
+    template: "P_SubItemBg_00",
+    parent: PLAYER_STATUS_ALL,
+    ancestors: &[0, 2],
+    left: HUD_LEFT,
+    y: HUD_Y,
+    step: HUD_STEP,
+    size: HUD_ICON,
+};
 
 const PLAYER_STATUS_NUMS: Nums = Nums {
     template: "T_ShortCut_00",
@@ -123,35 +130,22 @@ const MENU_OVERLAY_NUMS: Nums = Nums {
     alpha: None,
 };
 
-const GAME_OVER_ICON: Icon = Icon { template: "P_CaptureBG_00", parent: 9, ancestors: &[0, 9] };
-
-const GAME_OVER_NUMS: Nums = Nums {
-    template: "T_Text_00",
+const GAME_OVER_ICONS: Icons = Icons {
+    template: "P_CaptureBG_00",
     parent: 9,
     ancestors: &[0, 9],
-    wh: (96.0, 64.0),
-    font_size: (52.0, 52.0),
-    scale: Some((1.0, 1.0)),
-    pos: [(1822.0, 905.0), (1822.0, 825.0), (1822.0, 744.0)],
-    panes: NUMBER_PANES,
-    time_pos: Some((1763.0, 668.0)),
-    alpha: None,
+    left: 1242.0,
+    y: 905.0,
+    step: 210.0,
+    size: 60.0,
 };
 
-const STAFF_ROLL_END_ICON: Icon = Icon { template: "P_Fade_00", parent: 1, ancestors: &[0, 1] };
+const GAME_OVER_NUMS: Nums =
+    Nums { template: "T_Text_00", parent: 9, ancestors: &[0, 9], scale: Some((1.0, 1.0)), ..MENU_OVERLAY_NUMS };
 
-const STAFF_ROLL_END_NUMS: Nums = Nums {
-    template: "T_SubTitle_00",
-    parent: 1,
-    ancestors: &[0, 1],
-    wh: (96.0, 64.0),
-    font_size: (52.0, 52.0),
-    scale: Some((1.0, 1.0)),
-    pos: [(1822.0, 905.0), (1822.0, 825.0), (1822.0, 744.0)],
-    panes: NUMBER_PANES,
-    time_pos: Some((1763.0, 668.0)),
-    alpha: None,
-};
+const STAFF_ROLL_END_ICONS: Icons = Icons { template: "P_Fade_00", parent: 1, ancestors: &[0, 1], ..GAME_OVER_ICONS };
+
+const STAFF_ROLL_END_NUMS: Nums = Nums { template: "T_SubTitle_00", parent: 1, ancestors: &[0, 1], ..GAME_OVER_NUMS };
 
 const COMP_GRAY: [u8; 4] = [2, 2, 2, 5];
 const COMP_RGBA: [u8; 4] = [2, 3, 4, 5];
@@ -243,40 +237,29 @@ fn add_numbers(raw: &[u8], n: &Nums) -> Res<Vec<u8>> {
     Ok(out)
 }
 
-fn add_icon(raw: &[u8], i: &Icon) -> Res<Vec<u8>> {
-    let spec: Pic = Pic {
-        template: i.template,
-        name: ICON_PANE.0,
-        hash: ICON_PANE.1,
-        parent: i.parent,
-        ancestors: i.ancestors,
-        pos: ICON_POS,
-        wh: ICON_WH,
-        tex: TEX_NAME,
-        uv_scale: ICON_UV_SCALE,
-        uv_offset: ICON_UV_OFFSET,
-        color_mode: ICON_COLOR_MODE,
-    };
-    buil::append_picture(raw, &spec)
-}
-
-fn hud_icon<'a>(pane: (&'a str, u64), i: usize, cy: usize, parent: u32, ancestors: &'a [usize]) -> Pic<'a> {
-    let side: f32 = HUD_CUT as f32;
+fn add_icons(raw: &[u8], r: &Icons) -> Res<Vec<u8>> {
+    let side: f32 = ICON_CUT as f32;
     let (w, h): (f32, f32) = (virt_canvas_w(TEX_SIDE) as f32, TEX_SIDE as f32);
     let half: f32 = side / 2.0;
-    Pic {
-        template: HUD_ICON_TEMPLATE,
-        name: pane.0,
-        hash: pane.1,
-        parent,
-        ancestors,
-        pos: (HUD_LEFT + HUD_ICON / 2.0 + i as f32 * HUD_STEP, HUD_Y),
-        wh: (HUD_ICON_WH, HUD_ICON_WH),
-        tex: TEX_NAME,
-        uv_scale: (side / w, side / h),
-        uv_offset: (((BADGE_X + ICON_SIZE / 2) as f32 - half) / w, (cy as f32 - half) / h),
-        color_mode: ICON_COLOR_MODE,
+    let shown: f32 = r.size * side / ICON_SIZE as f32;
+    let mut out: Vec<u8> = raw.to_vec();
+    for (i, ((name, hash), cy)) in ICON_PANES.into_iter().zip([PLAY_ROW_1_Y, PLAY_ROW_2_Y, PLAY_ROW_3_Y]).enumerate() {
+        let spec: Pic = Pic {
+            template: r.template,
+            name,
+            hash,
+            parent: r.parent,
+            ancestors: r.ancestors,
+            pos: (r.left + r.size / 2.0 + i as f32 * r.step, r.y),
+            wh: (shown, shown),
+            tex: TEX_NAME,
+            uv_scale: (side / w, side / h),
+            uv_offset: (((BADGE_X + ICON_SIZE / 2) as f32 - half) / w, (cy as f32 - half) / h),
+            color_mode: ICON_COLOR_MODE,
+        };
+        out = buil::append_picture(&out, &spec)?;
     }
+    Ok(out)
 }
 
 pub fn patch_player_status_buil(raw: &[u8]) -> Res<Vec<u8>> {
@@ -291,11 +274,9 @@ pub fn patch_player_status_buil(raw: &[u8]) -> Res<Vec<u8>> {
         ancestors: &[0, PLAYER_STATUS_ALL as usize, group],
         pos: MAGIC_POS,
     };
-    let mut out: Vec<u8> = buil::append_null_pane(&grouped, &magic)?;
+    let with_magic: Vec<u8> = buil::append_null_pane(&grouped, &magic)?;
     let ancestors: [usize; 4] = [0, PLAYER_STATUS_ALL as usize, group, group + 1];
-    for (i, (pane, cy)) in HUD_ICON_PANES.iter().zip([PLAY_ROW_1_Y, PLAY_ROW_2_Y, PLAY_ROW_3_Y]).enumerate() {
-        out = buil::append_picture(&out, &hud_icon(*pane, i, cy, parent + 1, &ancestors))?;
-    }
+    let out: Vec<u8> = add_icons(&with_magic, &Icons { parent: parent + 1, ancestors: &ancestors, ..PLAYER_STATUS_ICONS })?;
     let nums: Nums = Nums { parent: parent + 1, ancestors: &ancestors, ..PLAYER_STATUS_NUMS };
     let with_nums: Vec<u8> = add_numbers(&out, &nums)?;
     let follows_hearts: Vec<u8> = buil::append_anim_target(&with_nums, HEARTS_MOVE.0, HEARTS_MOVE.1, buil::MOVE_Y_TARGET, group)?;
@@ -309,13 +290,13 @@ pub fn patch_menu_overlay_buil(raw: &[u8]) -> Res<Vec<u8>> {
 }
 
 pub fn patch_game_over_buil(raw: &[u8]) -> Res<Vec<u8>> {
-    let with_icon: Vec<u8> = add_icon(raw, &GAME_OVER_ICON)?;
-    add_numbers(&with_icon, &GAME_OVER_NUMS)
+    let with_icons: Vec<u8> = add_icons(raw, &GAME_OVER_ICONS)?;
+    add_numbers(&with_icons, &GAME_OVER_NUMS)
 }
 
 pub fn patch_staff_roll_end_buil(raw: &[u8]) -> Res<Vec<u8>> {
-    let with_icon: Vec<u8> = add_icon(raw, &STAFF_ROLL_END_ICON)?;
-    add_numbers(&with_icon, &STAFF_ROLL_END_NUMS)
+    let with_icons: Vec<u8> = add_icons(raw, &STAFF_ROLL_END_ICONS)?;
+    add_numbers(&with_icons, &STAFF_ROLL_END_NUMS)
 }
 
 const PATCHED_BUILS: [&str; 5] = [BUIL_NAME, PLAYER_STATUS_BUIL, MENU_OVERLAY_BUIL, GAME_OVER_BUIL, STAFF_ROLL_END_BUIL];
@@ -758,7 +739,7 @@ mod tests {
         assert!(count_alpha_rect(&canvas, bx0, canvas.w, 108, 144) > 100);
         assert!(count_alpha_rect(&canvas, bx0, canvas.w, 172, 208) > 100);
 
-        let half: usize = HUD_CUT / 2;
+        let half: usize = ICON_CUT / 2;
         let cx: usize = BADGE_X + ICON_SIZE / 2;
         for cy in [PLAY_ROW_1_Y, PLAY_ROW_2_Y, PLAY_ROW_3_Y] {
             let (all, icon): (usize, usize) =
@@ -819,19 +800,30 @@ mod tests {
         }
     }
 
-    fn check_icon(before: &[u8], after: &[u8], i: &Icon) {
-        let tpl: PictureView = buil::picture_view(before, i.template).unwrap();
-        assert_eq!(buil::picture_view(after, i.template).unwrap(), tpl);
-        let pv: PictureView = buil::picture_view(after, ICON_PANE.0).unwrap();
-        assert_eq!(pv.tex, TEX_NAME);
-        assert_eq!(pv.pane.pos, ICON_POS);
-        assert_eq!(pv.pane.wh, ICON_WH);
-        assert_eq!(pv.pane.parent, i.parent);
-        assert!((pv.uv_scale.0 - ICON_UV_SCALE.0).abs() < 1e-6);
-        assert_eq!(pv.uv_scale.1, ICON_UV_SCALE.1);
-        assert_eq!(pv.uv_offset, ICON_UV_OFFSET);
-        assert_eq!(pv.color_mode, ICON_COLOR_MODE);
-        assert_ne!(pv.uv_table, [0u8; 16]);
+    fn check_icons(before: &[u8], after: &[u8], r: &Icons, n: &Nums) {
+        assert_eq!(buil::picture_view(after, r.template).unwrap(), buil::picture_view(before, r.template).unwrap());
+        for (i, (name, _)) in ICON_PANES.iter().enumerate() {
+            let pv: PictureView = buil::picture_view(after, name).unwrap();
+            assert_eq!((pv.tex.as_str(), pv.pane.parent, pv.color_mode), (TEX_NAME, r.parent, ICON_COLOR_MODE), "{name}");
+            let left: f32 = pv.pane.pos.0 - r.size / 2.0;
+            assert_eq!((left, pv.pane.pos.1), (r.left + i as f32 * r.step, r.y), "{name}");
+            assert!(left + r.size < n.pos[i].0, "{name} touches its number");
+            assert!(i == 0 || n.pos[i - 1].0 + n.wh.0 <= left, "{name} touches the number before it");
+            assert_ne!(pv.uv_table, [0u8; 16], "{name}");
+        }
+    }
+
+    #[test]
+    fn game_over_and_the_end_show_the_row_where_pause_has_it() {
+        for (r, n) in [(&GAME_OVER_ICONS, &GAME_OVER_NUMS), (&STAFF_ROLL_END_ICONS, &STAFF_ROLL_END_NUMS)] {
+            assert_eq!((n.pos, n.time_pos, n.font_size), (MENU_OVERLAY_NUMS.pos, MENU_OVERLAY_NUMS.time_pos, MENU_OVERLAY_NUMS.font_size));
+            assert_eq!(r.size, PAUSE_ICON_SIZE as f32 * 1.5);
+            for (i, x) in PAUSE_ICON_X.into_iter().enumerate() {
+                let (left, y): (f32, f32) = virt_of((PAUSE_BOX_X + x, PAUSE_BOX_Y + PAUSE_BOX_H / 2));
+                assert_eq!(r.left + i as f32 * r.step, left);
+                assert!((r.y - y).abs() <= 2.0);
+            }
+        }
     }
 
     #[test]
@@ -875,18 +867,13 @@ mod tests {
             assert_eq!((gv.idx, gv.parent, gv.pos, gv.scale), (group, PLAYER_STATUS_ALL, buil::pane_view(b, HEARTS_MOVE.1).unwrap().pos, (1.0, 1.0)));
             let mv: buil::PaneView = buil::pane_view(a, HUD_MAGIC_PANE.0).unwrap();
             assert_eq!((mv.idx, mv.parent, mv.pos), (group + 1, group as u32, buil::pane_view(b, MAGIC_MOVE.1).unwrap().pos));
-            let end: usize = group + 2 + HUD_ICON_PANES.len() + NUMBER_PANES.len();
+            let end: usize = group + 2 + ICON_PANES.len() + NUMBER_PANES.len();
             assert_eq!((gv.end as usize, mv.end as usize), (end, end));
             let ancestors: [usize; 4] = [0, 2, group, group + 1];
             let parent: u32 = group as u32 + 1;
-            check_numbers(b, a, &Nums { parent, ancestors: &ancestors, ..PLAYER_STATUS_NUMS }, &[]);
-            for (i, (name, _)) in HUD_ICON_PANES.iter().enumerate() {
-                let pv: PictureView = buil::picture_view(a, name).unwrap();
-                assert_eq!((pv.tex.as_str(), pv.pane.parent, pv.color_mode), (TEX_NAME, parent, ICON_COLOR_MODE), "{name}");
-                let left: f32 = pv.pane.pos.0 - HUD_ICON / 2.0;
-                assert_eq!((left, pv.pane.pos.1), (HUD_LEFT + i as f32 * HUD_STEP, HUD_Y), "{name}");
-                assert!(left + HUD_ICON < PLAYER_STATUS_NUMS.pos[i].0, "{name} touches its number");
-            }
+            let nums: Nums = Nums { parent, ancestors: &ancestors, ..PLAYER_STATUS_NUMS };
+            check_numbers(b, a, &nums, &[]);
+            check_icons(b, a, &Icons { parent, ancestors: &ancestors, ..PLAYER_STATUS_ICONS }, &nums);
             let mut moved: Vec<(&str, usize)> = vec![(HEARTS_MOVE.0, group), (MAGIC_MOVE.0, group + 1)];
             assert_eq!(buil::anim_names(a).unwrap().last().map(String::as_str), Some(HUD_TOGGLE_ANIM.0));
             assert_eq!(buil::anim_targets(a, HUD_TOGGLE_ANIM.0).unwrap(), vec![buil::pane_anim_target(group, buil::VIS_TARGET).unwrap().to_vec()]);
@@ -909,12 +896,12 @@ mod tests {
         }
         for (b, a) in copies(&before, GAME_OVER_BUIL).into_iter().zip(copies(&after, GAME_OVER_BUIL)) {
             check_numbers(b, a, &GAME_OVER_NUMS, &[]);
-            check_icon(b, a, &GAME_OVER_ICON);
+            check_icons(b, a, &GAME_OVER_ICONS, &GAME_OVER_NUMS);
             assert!(patch_game_over_buil(a).is_err());
         }
         for (b, a) in copies(&before, STAFF_ROLL_END_BUIL).into_iter().zip(copies(&after, STAFF_ROLL_END_BUIL)) {
             check_numbers(b, a, &STAFF_ROLL_END_NUMS, &[]);
-            check_icon(b, a, &STAFF_ROLL_END_ICON);
+            check_icons(b, a, &STAFF_ROLL_END_ICONS, &STAFF_ROLL_END_NUMS);
             assert!(patch_staff_roll_end_buil(a).is_err());
         }
         assert!(patch_blarc(&blarc_out).is_err());
