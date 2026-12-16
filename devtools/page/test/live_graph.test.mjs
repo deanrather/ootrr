@@ -73,6 +73,11 @@ test("bug: a true/false flag's change reads false → true, not 0 → 1, and a n
   assert.deepEqual([v.nodes["5"].line, v.nodes.n.line], ["flag true · value false → true, just now", "flag 1 · value 0 → 1, just now"]);
 });
 
+test("feat: a node with read values and no change yet says how many, so its tooltip can be reached", () => {
+  const n = view(goron, step(null, goron, on(0, { 1: { pins: { IsForceArrived: true, IsArrived: false } } }), 0), 0).nodes["1"];
+  assert.deepEqual([n.line, n.tip], ["2 values", "IsForceArrived true\nIsArrived false"]);
+});
+
 test("feat: a flag node with no value yet is unknown, not false", () => {
   assert.equal(out(infer(goron, { 5: { flag: "BombHits", value: null } }), "5", "Bool"), null);
   assert.equal(view(goron, step(null, goron, on(0, { 5: { flag: "BombHits", value: null } }), 0), 0).nodes["5"], undefined);
@@ -119,7 +124,7 @@ test("feat: an off or restarting game with old nodes shows nothing live", () => 
 test("feat: a new run forgets the old changes", () => {
   let m = step(null, goron, on(1, { 1: { pins: { IsArrived: true } } }, [{ seq: 1, t: 100, node: "1", pin: "IsArrived", old: false, new: true }]), 100);
   m = step(m, goron, on(0, { 1: { pins: { IsArrived: true } } }, [], { run: 2 }), 200);
-  assert.equal(view(goron, m, 200).nodes["1"].line, "");
+  assert.equal(view(goron, m, 200).nodes["1"].line, "1 value");
 });
 
 test("feat: the status line goes by state first, then by map", () => {

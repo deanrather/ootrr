@@ -146,6 +146,7 @@ var LiveGraph = (function () {
       if (gone) { how = 'gone'; parts.push('not in the game now'); }
       if (mem.ran[id] !== undefined) parts.push('ran ' + agoText(now - mem.ran[id]) + ' (inferred)');
       if (last) parts.push(last.pin + ' ' + text(last.old) + ' → ' + text(last.now) + ', ' + agoText(now - last.t));
+      if (how === 'read' && !parts.length) parts.push(all.length + (all.length === 1 ? ' value' : ' values'));
       if (how === 'unknown' && !parts.length) return;
       out.nodes[id] = { how: how, line: parts.join(' · '), tip: all.join('\n'), flash: last && now - last.t < FLASH_MS ? Math.max(0, now - last.t) : null };
     });
