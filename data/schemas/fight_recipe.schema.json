@@ -15,12 +15,13 @@
   "$defs": {
     "word": { "type": "string", "pattern": "^[A-Za-z0-9_]+$" },
     "graph": { "type": "string", "pattern": "^(fight:|action:|reaction:)[A-Za-z0-9_]+$|^(brain|idle)$" },
+    "classname": { "type": "string", "pattern": "^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)*$" },
     "node": {
       "type": "object",
       "additionalProperties": false,
       "required": ["class", "guid"],
       "properties": {
-        "class": { "$ref": "#/$defs/word" },
+        "class": { "$ref": "#/$defs/classname" },
         "guid": { "type": "string", "pattern": "^[0-9a-f]{32}$" }
       }
     },

@@ -81,6 +81,14 @@ fn word(v: &J, k: &str, ix: Option<usize>) -> R<String> {
     Ok(s)
 }
 
+fn class_of(v: &J, ix: Option<usize>) -> R<String> {
+    let s: String = text_of(v, "class", ix)?;
+    if !word_ok(&s, ".") || s.starts_with('.') || s.ends_with('.') || s.contains("..") {
+        return Err(tag(Refusal::new(Kind::Shape, format!("class {s}: letters, digits, _ and single dots between names only")), ix));
+    }
+    Ok(s)
+}
+
 fn scalar(v: &J) -> bool {
     matches!(v, J::Bool(_) | J::Int(_) | J::Num(_) | J::Str(_))
 }
@@ -142,7 +150,7 @@ fn card(v: &J, k: &str, ix: Option<usize>) -> R<Card> {
         }
         J::Obj(_) => {
             fields(v, &["class", "guid"], ix)?;
-            let class: String = word(need(v, "class", ix)?, "class", ix)?;
+            let class: String = class_of(need(v, "class", ix)?, ix)?;
             let guid: String = text_of(need(v, "guid", ix)?, "guid", ix)?;
             if guid.len() != 32 || !guid.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
                 return Err(tag(Refusal::new(Kind::Shape, format!("guid {guid}: 32 lower case hex digits")).at_card(format!("{class}:{guid}")), ix));

@@ -483,6 +483,25 @@ mod tests {
     }
 
     #[test]
+    fn a_module_class_with_dots_is_read_and_a_bad_class_is_refused() {
+        for c in ["Common.ExecuteStopAndPlayAS.module", "Bokoblin.action.turn.module", "Simultaneous"] {
+            let t: String = wrap(&link(&node_json(c, G1), "\"end\"", "action:BasicAttack"));
+            let r: Recipe = parse(&t).unwrap();
+            check(&r).unwrap();
+            assert!(matches!(&r.changes[0], Change::Link { from: Source::Card(Card::Node(n)), .. } if n.class == c), "{c}");
+            assert_eq!(parse(&write(&r)).unwrap(), r);
+        }
+        for c in [".A", "A.", "A..B", "A B", "A-B", "A/B", "", "."] {
+            let t: String = wrap(&link(&node_json(c, G1), "\"end\"", "action:BasicAttack"));
+            assert_eq!(parse(&t).unwrap_err().kind, Kind::Shape, "{c:?}");
+        }
+        let add: String = wrap(&add("a.b", "action:BasicAttack"));
+        assert_eq!(parse(&add).unwrap_err().kind, Kind::Shape);
+        let schema: &str = include_str!("../../../../data/schemas/fight_recipe.schema.json");
+        assert!(schema.contains(r"^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)*$"));
+    }
+
+    #[test]
     fn an_empty_recipe_is_accepted() {
         let r: Recipe = parse(&wrap("")).unwrap();
         check(&r).unwrap();
