@@ -259,8 +259,10 @@ function slider(store, row, uid, kind, syncs) {
   const name = `${row.label}, ${line().name}, ${kind.label}`;
   const range = el("input", { type: "range", min: -REACH, max: REACH, step: 1, "aria-label": name, class: "sc-range" });
   const box = el("input", { type: "text", inputmode: "numeric", "aria-label": `${name}, exact number`, class: "sc-box" });
-  const wrap = el("div", { class: `sc-val sc-${kind.id}` }, range, box);
   const now = () => (line() && line().v[kind.id]) || 0;
+  const quick = (text, what, next) => el("button", { type: "button", tabindex: -1, title: what, "aria-label": `${name}, ${what}`, class: "sc-quick", onclick: () => commit(next()) }, text);
+  const steps = el("div", { class: "sc-steps" }, quick("▲", "up 1", () => Math.min(store.far, now() + 1)), quick("0", "set to 0", () => 0), quick("▼", "down 1", () => Math.max(-store.far, now() - 1)));
+  const wrap = el("div", { class: `sc-val sc-${kind.id}` }, range, box, steps);
   const show = (n) => {
     const c = Math.max(-REACH, Math.min(REACH, n));
     range.value = String(c);
