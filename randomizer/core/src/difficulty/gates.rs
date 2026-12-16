@@ -6,6 +6,7 @@ use crate::ainb::{audit, Ainb};
 use crate::byml::{Byml, Node};
 use crate::custom_enemies::pack::{rows, tags};
 use crate::enemy_rando::data as ed;
+use crate::enemy_rando::gate_lock::{self as gl, Lock, Target};
 use crate::enemy_rando::write::Put as Pt;
 use crate::enemy_souls::souls::FLAG_PREFIX as FP;
 use crate::difficulty::encounters::{dead_hand_nodes, knight_node, HAND, KNIGHT};
@@ -138,6 +139,8 @@ pub struct Gate {
     pub held: bool,
     pub shut_in: bool,
     pub zone: Option<([f32; 3], [f32; 3], f32)>,
+    pub target: &'static Target,
+    pub lock: &'static Lock,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -174,43 +177,61 @@ fn traced(g: &ed::Gate) -> bool {
 fn build(d: &ed::Data) -> Res<Vec<Gate>> {
     let mut out: Vec<Gate> = Vec::new();
     for (id, dg) in d.gates.iter() {
-        let Some(b) = &dg.barrier else {
+        let Some(t) = &dg.target else {
             continue;
         };
         let w: String = format!("{} {id}", ed::GATES_FILE);
-        let n: u8 = id.strip_prefix("extra/gate_").and_then(|s| s.parse().ok()).ok_or_else(|| E::Msg(format!("{w}: a gate with a barrier is named extra/gate_NN")))?;
+        let n: u8 = id.strip_prefix("extra/gate_").and_then(|s| s.parse().ok()).ok_or_else(|| E::Msg(format!("{w}: a custom gate is named extra/gate_NN")))?;
+        let l: &Lock = gl::pick(d, dg).ok_or_else(|| E::Msg(format!("{w}: no lock this build knows")))?;
         let mut spots: Vec<[f32; 3]> = Vec::new();
         while let Some(p) = d.placement(&format!("extra/gate/{n:02}/{}", spots.len())) {
             spots.push(f3(p.pos));
         }
-        let own: Option<[f32; 3]> = if b.held || b.guard_kind.is_none() { b.spot } else { None };
+        let own: Option<[f32; 3]> = match &dg.barrier {
+            Some(b) if dg.held || l.guard_kind.is_none() => b.spot,
+            Some(_) => None,
+            None => l.zone.as_ref().map(|z| f3(z.center)),
+        };
         let (spot, more): (&[f32; 3], &[[f32; 3]]) = match (spots.split_first(), own.as_ref()) {
             (Some((s, m)), _) => (s, m),
             (None, Some(s)) => (s, &[]),
             (None, None) => return Err(E::Msg(format!("{w}: no placement extra/gate/{n:02}/0 for the first guard"))),
         };
-        let Some(((a, b0), rest)) = b.walls.split_first() else {
-            return Err(E::Msg(format!("{w}: barrier walls is empty")));
+        let ((a, b0), rest, sink, radius, loose, scale, closed): (([f64; 3], [f64; 3]), &[([f64; 3], [f64; 3])], f64, f64, &[[f64; 3]], f64, bool) = match &dg.barrier {
+            Some(b) => {
+                let Some((first, rest)) = b.walls.split_first() else {
+                    return Err(E::Msg(format!("{w}: barrier walls is empty")));
+                };
+                (*first, rest, b.sink, b.radius, b.loose.as_slice(), b.scale, b.closed_forest_only)
+            }
+            None => {
+                let c: [f64; 3] = spot.map(f64::from);
+                ((c, c), &[][..], 0.0, f64::from(RADIUS), &[][..], 1.0, false)
+            }
         };
         out.push(Gate {
             id: n,
-            name: leak(&b.name),
-            map: leak(&b.map),
-            a: f3(*a),
-            b: f3(*b0),
+            name: leak(match t {
+                Target::Wall { name, .. } | Target::Chest { name, .. } => name,
+            }),
+            map: leak(t.map()),
+            a: f3(a),
+            b: f3(b0),
             spot: *spot,
             more: Box::leak(more.to_vec().into_boxed_slice()),
             also: Box::leak(rest.iter().map(|(x, y)| (f3(*x), f3(*y))).collect::<Vec<([f32; 3], [f32; 3])>>().into_boxed_slice()),
-            sink: b.sink as f32,
-            radius: b.radius as f32,
-            new_kind: leak(b.guard_kind.as_deref().unwrap_or("")),
-            more_kind: leak(b.more_kind.as_deref().unwrap_or("")),
-            loose: Box::leak(b.loose.iter().map(|p| f3(*p)).collect::<Vec<[f32; 3]>>().into_boxed_slice()),
-            scale: b.scale as f32,
-            closed_forest_only: b.closed_forest_only,
-            held: b.held || !traced(dg),
+            sink: sink as f32,
+            radius: radius as f32,
+            new_kind: leak(l.guard_kind.as_deref().unwrap_or("")),
+            more_kind: leak(l.more_kind.as_deref().unwrap_or("")),
+            loose: Box::leak(loose.iter().map(|p| f3(*p)).collect::<Vec<[f32; 3]>>().into_boxed_slice()),
+            scale: scale as f32,
+            closed_forest_only: closed,
+            held: dg.held || !traced(dg),
             shut_in: dg.shut_in,
-            zone: b.zone.as_ref().map(|z| (f3(z.center), [z.half[0] as f32, z.height as f32, z.half[1] as f32], z.yaw as f32)),
+            zone: l.zone.as_ref().map(|z| (f3(z.center), [z.half[0] as f32, z.height as f32, z.half[1] as f32], z.yaw as f32)),
+            target: Box::leak(Box::new(t.clone())),
+            lock: Box::leak(Box::new(l.clone())),
         });
     }
     Ok(out)
@@ -414,7 +435,7 @@ pub fn active(g: &Gate, forest_open: bool, mido_gone: bool, entrances: Shuffle) 
         Shuffle::Dungeons => !BEYOND_DUNGEON_DOOR.contains(&g.id),
         Shuffle::Wide => false,
     };
-    shuffle_ok && !(g.closed_forest_only && (forest_open || mido_gone))
+    shuffle_ok && g.target.chest().is_none() && !(g.closed_forest_only && (forest_open || mido_gone))
 }
 
 pub fn shuffle_note(entrances: Shuffle) -> Option<String> {
@@ -1154,7 +1175,9 @@ mod tests {
         table().unwrap()
     }
 
-    const G: Gate = Gate { id: 9, name: "t", map: "T_Child", a: [0.0, 5.0, 0.0], b: [6.0, 6.0, 0.0], spot: [3.0, 5.0, 10.0], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: "Enemy_New", more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false, shut_in: false, zone: None };
+    const G: Gate = Gate { id: 9, name: "t", map: "T_Child", a: [0.0, 5.0, 0.0], b: [6.0, 6.0, 0.0], spot: [3.0, 5.0, 10.0], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: "Enemy_New", more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false, shut_in: false, zone: None, target: WALL, lock: LOCK };
+    const WALL: &Target = &Target::Wall { name: String::new(), map: String::new() };
+    const LOCK: &Lock = &Lock { kind: gl::Kind::Enemies, guard_kind: None, more_kind: None, zone: None };
 
     #[test]
     fn a_gate_from_the_editor_parses_and_is_held_out() {
@@ -1174,6 +1197,41 @@ mod tests {
         assert!(n.held && !makes(n) && n.spot == [-6.5, 114.5, -70.0]);
         assert_eq!(area_yaw(n), 0.0);
         assert!(built.iter().filter(|g| g.id != 99).zip(old.iter()).all(|(x, y)| x.id == y.id && x.spot == y.spot && x.held == y.held));
+    }
+
+    #[test]
+    fn feat_the_wall_gates_load_through_target_and_lock_to_what_their_barrier_says() {
+        let d: &ed::Data = ed::data().unwrap();
+        let walls: Vec<&Gate> = all().iter().filter(|g| g.target.chest().is_none()).collect();
+        assert_eq!((all().len(), walls.len()), (21, 21));
+        for g in walls {
+            let b: &ed::Barrier = d.gates[&format!("extra/gate_{:02}", g.id)].barrier.as_ref().unwrap();
+            let zone: Option<([f32; 3], [f32; 3], f32)> = b.zone.as_ref().map(|z| (f3(z.center), [z.half[0] as f32, z.height as f32, z.half[1] as f32], z.yaw as f32));
+            assert_eq!((g.name, g.map, g.a, g.b, g.sink, g.radius, g.scale, g.closed_forest_only), (b.name.as_str(), b.map.as_str(), f3(b.walls[0].0), f3(b.walls[0].1), b.sink as f32, b.radius as f32, b.scale as f32, b.closed_forest_only), "gate {}", g.id);
+            assert_eq!((g.new_kind, g.more_kind, g.zone, g.also.len(), g.loose.len()), (b.guard_kind.as_deref().unwrap_or(""), b.more_kind.as_deref().unwrap_or(""), zone, b.walls.len() - 1, b.loose.len()), "gate {}", g.id);
+            assert_eq!((g.lock.kind, g.target.map()), (gl::Kind::Enemies, b.map.as_str()));
+        }
+    }
+
+    #[test]
+    fn feat_a_chest_gate_is_in_the_gate_table_and_its_id_is_a_known_changed_gate_but_it_is_not_built_yet() {
+        let c: crate::json::Json = crate::json::parse(include_str!("../../../../data/schemas/gates.refusals.json")).unwrap();
+        let case: &crate::json::Json = c.get("cases").and_then(|x| x.as_arr()).unwrap().iter().find(|x| x.get("case").and_then(|v| v.as_str()) == Some("ok one age")).unwrap();
+        let base: &str = ed::GATES.trim_end().strip_suffix('}').unwrap().trim_end();
+        let rec: String = case.get("gates").unwrap().to_string();
+        let rec: &str = rec.trim().strip_prefix('{').unwrap().strip_suffix('}').unwrap();
+        let places: String = case.get("placements").unwrap().to_string();
+        let mine: &str = places.trim().strip_prefix('[').unwrap().strip_suffix(']').unwrap();
+        let pl: String = format!("{},{mine}]", ed::PLACEMENTS.trim_end().strip_suffix(']').unwrap());
+        let d: ed::Data = ed::Data::parse(ed::KINDS, &pl, &format!("{base},\n{rec}\n}}")).unwrap();
+        let built: Vec<Gate> = build(&d).unwrap();
+        let chests: Vec<&Gate> = built.iter().filter(|g| g.target.chest().is_some()).collect();
+        assert_eq!((built.len(), chests.len()), (22, 1));
+        let g: &Gate = chests[0];
+        let id: String = crate::enemy_rando::plan::gate_id(g.id);
+        assert!(built.iter().any(|x| crate::enemy_rando::plan::gate_id(x.id) == id) && d.gates.contains_key(&id), "{id}");
+        assert_eq!((g.lock.kind, g.new_kind), (gl::Kind::Enemies, "Enemy_Stalfos"));
+        assert!(!active(g, false, false, Shuffle::Off));
     }
 
     #[test]
@@ -1202,8 +1260,13 @@ mod tests {
         for (opens, is_gate, held) in [(none, true, true), (empty, true, true), (named, false, true), (named, true, false)] {
             let why: &str = if is_gate { "null" } else { r#""test""# };
             let g97: String = format!(r#""extra/gate_97": {{"source": "extra", "setting": "enemy_gates", "map": "SacredForestMeadow", "room": null, "module": null, "timed": false, "opens": {opens}, "watches": [], "requires": null, "is_gate": {is_gate}, "not_a_gate_reason": {why}, "guards_can_be_swapped": false, "guards_cannot_be_swapped_reason": "test gate", "barrier": {{"name": "t97", "map": "SacredForestMeadow_Child", "walls": [[[-8.13, 114.46, -82.57], [-5.03, 114.47, -82.57]]], "sink": 0.0, "radius": 10.0, "guard_kind": null, "more_kind": null, "loose": [], "scale": 1.0, "closed_forest_only": false, "held": false, "zone": null, "spot": [-6.5, 114.5, -70.0]}}}}"#);
-            let t: ed::Data = ed::Data::parse(ed::KINDS, ed::PLACEMENTS, &format!("{base},\n{g97}\n}}")).unwrap();
-            let built: Vec<Gate> = build(&t).unwrap();
+            let t: Res<ed::Data> = ed::Data::parse(ed::KINDS, ed::PLACEMENTS, &format!("{base},\n{g97}\n}}"));
+            if opens != named {
+                let e: String = t.unwrap_err().to_string();
+                assert!(e.contains("extra/gate_97") && e.contains("refused opens_nothing"), "{e}");
+                continue;
+            }
+            let built: Vec<Gate> = build(&t.unwrap()).unwrap();
             assert_eq!(built.iter().find(|g| g.id == 97).unwrap().held, held, "opens {opens}, is_gate {is_gate}");
         }
     }

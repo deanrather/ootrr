@@ -1,6 +1,8 @@
 use std::collections::{BTreeMap as Tree, HashMap as Map};
 use std::sync::OnceLock as Once;
 
+use crate::catalog::Catalog as Cat;
+use crate::enemy_rando::gate_lock::{self as gl, Kind as Lk, Lock, Target, Why as Gw};
 use crate::enemy_rando::swap_why::Why as W;
 use crate::error::{Error as E, Res};
 use crate::json::{self as js, Json as J};
@@ -395,6 +397,9 @@ pub struct Gate {
     pub guards_can_be_swapped: bool,
     pub guards_cannot_be_swapped_reason: Option<String>,
     pub shut_in: bool,
+    pub target: Option<Target>,
+    pub locks: Vec<Lock>,
+    pub held: bool,
 }
 
 impl Gate {
@@ -695,6 +700,45 @@ fn barrier(j: &J, w: &str) -> Res<Barrier> {
     })
 }
 
+fn target(j: &J, w: &str) -> Res<Target> {
+    if must(j, w, "kind", text, "text")? != "chest" {
+        return Err(bad(w, "kind", "is not chest"));
+    }
+    let chest: u64 = must(j, w, "chest_hash", |v: &J| text(v).filter(|s| s.len() == 16).and_then(|s| u64::from_str_radix(&s, 16).ok()), "16 hex digits")?;
+    Ok(Target::Chest { name: must(j, w, "name", text, "text")?, map: must(j, w, "map", text, "text")?, chest })
+}
+
+fn locks(j: &J, w: &str) -> Res<Vec<Lock>> {
+    let all: &[(String, J)] = j.as_obj().ok_or_else(|| bad(w, "locks", "is not an object"))?;
+    if all.is_empty() {
+        return Err(gl::refused(w, Gw::NoLock));
+    }
+    let mut out: Vec<Lock> = Vec::new();
+    for (k, v) in all {
+        let Some(kind) = gl::KINDS.iter().find(|(n, _)| n == k).map(|(_, x)| *x) else {
+            return Err(gl::refused(w, Gw::UnknownLock));
+        };
+        let at: String = format!("{w} locks {k}");
+        out.push(Lock {
+            kind,
+            guard_kind: maybe(v, &at, "guard_kind", text, "text")?,
+            more_kind: maybe(v, &at, "more_kind", text, "text")?,
+            zone: maybe(v, &at, "zone", zone, "an object with center, half, height and yaw")?,
+        });
+    }
+    Ok(out)
+}
+
+fn refusals(d: &Data) -> Res<()> {
+    let cat: Option<Cat> = if d.gates.values().any(|g| g.target.as_ref().is_some_and(|t| t.chest().is_some())) { Some(Cat::parse(crate::slice::data::CATALOG_JSON)?) } else { None };
+    for (id, g) in &d.gates {
+        if let Some(y) = gl::record(d, cat.as_ref(), g) {
+            return Err(gl::refused(&format!("{GATES_FILE} {id}"), y));
+        }
+    }
+    Ok(())
+}
+
 fn gate(id: &str, j: &J) -> Res<Gate> {
     let w: String = format!("{GATES_FILE} {id}");
     let w: &str = &w;
@@ -707,10 +751,22 @@ fn gate(id: &str, j: &J) -> Res<Gate> {
         None => None,
     };
     let source: Source = if j.get("source").is_some() { must(j, w, "source", word(PLACE_SOURCES), "vanilla or extra")? } else { Source::Vanilla };
-    if source == Source::Extra && barrier.is_none() {
-        return Err(bad(w, "barrier", &format!("is missing: the added gate {id} needs its barrier (name, map, walls, sink, radius, loose, scale, closed_forest_only, held)")));
+    let chest: Option<Target> = match j.get("target") {
+        Some(t) => Some(target(t, &format!("{w} target"))?),
+        None => None,
+    };
+    if (source == Source::Extra && barrier.is_some() == chest.is_some()) || (source != Source::Extra && chest.is_some()) || (barrier.is_some() && j.get("locks").is_some()) {
+        return Err(gl::refused(w, Gw::Shape));
     }
+    let (target, locks, held): (Option<Target>, Vec<Lock>, bool) = match (&barrier, chest) {
+        (Some(b), _) => (Some(Target::Wall { name: b.name.clone(), map: b.map.clone() }), vec![Lock { kind: Lk::Enemies, guard_kind: b.guard_kind.clone(), more_kind: b.more_kind.clone(), zone: b.zone.clone() }], b.held),
+        (None, Some(t)) => (Some(t), locks(field(j, w, "locks")?, w)?, must(j, w, "held", J::as_bool, "true or false")?),
+        (None, None) => (None, Vec::new(), false),
+    };
     Ok(Gate {
+        target,
+        locks,
+        held,
         id: id.to_string(),
         barrier,
         source,
@@ -928,6 +984,7 @@ impl Data {
             }
             d.gates.insert(id.clone(), g);
         }
+        refusals(&d)?;
         Ok(d)
     }
 

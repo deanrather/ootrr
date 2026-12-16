@@ -8,6 +8,17 @@
   "$defs": {
     "point": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
     "names": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+    "zone": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["center", "half", "height", "yaw"],
+      "properties": {
+        "center": { "$ref": "#/$defs/point" },
+        "half": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" } },
+        "height": { "type": "number" },
+        "yaw": { "type": "number" }
+      }
+    },
     "gate": {
       "type": "object",
       "additionalProperties": false,
@@ -16,7 +27,10 @@
         { "if": { "properties": { "is_gate": { "const": true } } }, "then": { "properties": { "not_a_gate_reason": { "type": "null" } } } },
         { "if": { "properties": { "is_gate": { "const": false } } }, "then": { "properties": { "not_a_gate_reason": { "type": "string" } } } },
         { "if": { "properties": { "guards_can_be_swapped": { "const": true } } }, "then": { "properties": { "guards_cannot_be_swapped_reason": { "type": "null" } } } },
-        { "if": { "properties": { "guards_can_be_swapped": { "const": false } } }, "then": { "properties": { "guards_cannot_be_swapped_reason": { "type": "string" } } } }
+        { "if": { "properties": { "guards_can_be_swapped": { "const": false } } }, "then": { "properties": { "guards_cannot_be_swapped_reason": { "type": "string" } } } },
+        { "not": { "required": ["barrier", "target"] } },
+        { "if": { "required": ["source"], "properties": { "source": { "const": "extra" } } }, "then": { "anyOf": [{ "required": ["barrier"] }, { "required": ["target"] }] }, "else": { "not": { "required": ["target"] } } },
+        { "if": { "required": ["target"] }, "then": { "required": ["locks", "held"] }, "else": { "not": { "anyOf": [{ "required": ["locks"] }, { "required": ["held"] }] } } }
       ],
       "properties": {
         "source": { "enum": ["vanilla", "extra"] },
@@ -72,6 +86,37 @@
           "description": "True where a child shut in by the barrier has no other way on, so the gate waits for the Kokiri Sword and draws only guards the sword kills. Missing means false.",
           "type": "boolean"
         },
+        "target": {
+          "description": "What a chest gate shuts: one vanilla chest. A wall gate has a barrier instead.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "name", "map", "chest_hash"],
+          "properties": {
+            "kind": { "const": "chest" },
+            "name": { "type": "string", "minLength": 1 },
+            "map": { "type": "string", "minLength": 1 },
+            "chest_hash": { "description": "The chest id as 16 hex digits.", "type": "string", "pattern": "^[0-9a-f]{16}$" }
+          }
+        },
+        "locks": {
+          "description": "What can open the target, one entry per kind of lock. The seed picks one. Only enemies is known now.",
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "properties": {
+            "enemies": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["guard_kind", "more_kind", "zone"],
+              "properties": {
+                "guard_kind": { "type": ["string", "null"] },
+                "more_kind": { "type": ["string", "null"] },
+                "zone": { "$ref": "#/$defs/zone" }
+              }
+            }
+          }
+        },
+        "held": { "description": "On a chest gate: true where the gate is kept out of the build.", "type": "boolean" },
         "barrier": {
           "description": "The wall a custom gate raises. The guard positions are the gate's extra/gate/NN/J placements (J 0 is the first guard).",
           "type": "object",
@@ -95,17 +140,7 @@
             "closed_forest_only": { "type": "boolean" },
             "held": { "description": "True where the gate is kept out of the build.", "type": "boolean" },
             "spot": { "description": "Where the editor's guard side was clicked; used only while the gate has no guard placement.", "$ref": "#/$defs/point" },
-            "zone": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["center", "half", "height", "yaw"],
-              "properties": {
-                "center": { "$ref": "#/$defs/point" },
-                "half": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" } },
-                "height": { "type": "number" },
-                "yaw": { "type": "number" }
-              }
-            }
+            "zone": { "$ref": "#/$defs/zone" }
           }
         }
       }
