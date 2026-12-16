@@ -45,7 +45,7 @@ pub mod tests {
         let pr: Prep = placed(d, s, g, plando);
         let (p, w, pl): (&Plan, &World, &Placement) = (&pr.p, &pr.w, &pr.base);
         let gd: &Data = pr.owned.as_ref().unwrap_or(d);
-        let souls: Vec<(&str, &str)> = g.seed_file.placements.iter().filter(|(_, i)| is_item(i)).map(|(l, i)| (l.as_str(), i.as_str())).collect();
+        let souls: Vec<(&str, &str)> = g.seed_file.placements.iter().filter(|(_, i)| is_item(i) && !crate::enemy_souls::is_item(i)).map(|(l, i)| (l.as_str(), i.as_str())).collect();
         assert_eq!(souls.len(), p.souls.bosses().len(), "{souls:?}");
         for b in p.souls.bosses() {
             assert_eq!(souls.iter().filter(|x| x.1 == b.item).count(), 1, "{}", b.item);
