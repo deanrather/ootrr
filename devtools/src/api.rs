@@ -86,6 +86,7 @@ pub struct Api {
     skinning: Mutex<()>,
     editing: Mutex<()>,
     export_to: Option<PB>,
+    page_dir: Option<PB>,
     exporting: AtomicBool,
     fills: Fills,
     gs_index: Mutex<Option<Arc<GsIndex>>>,
@@ -185,7 +186,7 @@ fn is_longshot_post(path: &str) -> bool {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), flag_watch: Watcher::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), skinning: Mutex::new(()), editing: Mutex::new(()), export_to: None, exporting: AtomicBool::new(false), fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None) }
+        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), flag_watch: Watcher::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), skinning: Mutex::new(()), editing: Mutex::new(()), export_to: None, page_dir: None, exporting: AtomicBool::new(false), fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None) }
     }
 
     pub fn with_longshot_mod(mut self, dir: Option<PB>) -> Api {
@@ -601,6 +602,11 @@ impl Api {
         let _guard: MutexGuard<()> = lock(&self.editing);
         let target: String = warp::target(&row);
         crate::editor_live::run(tools, &target, &op)
+    }
+
+    pub fn with_page_dir(mut self, dir: Option<PB>) -> Api {
+        self.page_dir = dir;
+        self
     }
 
     pub fn with_export_to(mut self, to: Option<PB>) -> Api {
@@ -1391,7 +1397,7 @@ impl Api {
             "/api/status" => Answer::json(&Json::obj().with("mode", "devtools".into()).with("services", Json::Arr(Vec::new()))),
             path if path.starts_with("/api/") => return Err(Fail::new(404, "no such endpoint")),
             path => {
-                let (kind, b): (&'static str, Vec<u8>) = page::get(path).ok_or_else(|| Fail::new(404, "no such page"))?;
+                let (kind, b): (&'static str, Vec<u8>) = page::get(self.page_dir.as_deref(), path).ok_or_else(|| Fail::new(404, "no such page"))?;
                 Answer::bytes(kind, b)
             }
         })

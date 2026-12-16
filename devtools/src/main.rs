@@ -105,13 +105,17 @@ use std::net::TcpListener;
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use ootrr_core::error::Res;
+use ootrr_core::error::{Error, Res};
 
 use crate::api::Api;
 use crate::args::Args;
 
 fn run(a: &Args) -> Res<()> {
-    let api: Api = Api::new(!a.stdio, !a.stdio && !a.no_live).with_longshot_mod(a.longshot_mod.clone()).with_data_dir(a.data.clone()).with_export_to(a.export_to.clone());
+    if let Some(p) = &a.page {
+        page::check(p).map_err(Error::Msg)?;
+        println!("page folder {}", p.display());
+    }
+    let api: Api = Api::new(!a.stdio, !a.stdio && !a.no_live).with_longshot_mod(a.longshot_mod.clone()).with_data_dir(a.data.clone()).with_export_to(a.export_to.clone()).with_page_dir(a.page.clone());
     if let Some(g) = &a.game
         && let Err(e) = api.open(g, a.update.as_deref(), &a.mods)
     {
