@@ -144,6 +144,7 @@ struct Tally {
 /// routes to one door) it walks through one of them, and neither is on the way of the hero: only an
 /// item the seed cannot be beaten without is (`spoiler::pivotal`).
 pub fn areas(d: &Data, seed: &SeedFile) -> Areas {
+    let seed: &SeedFile = &crate::key_rings::whole(seed);
     let Ok((w, place)) = crate::slice::starts::rebuild(d, seed) else {
         return Areas::default();
     };
@@ -329,6 +330,7 @@ pub fn mix_with(slots: usize, rng: &mut Rng, areas: Areas, items: Vec<Hint>, sou
 }
 
 fn soul_candidates(d: &Data, seed: &SeedFile) -> Res<(Vec<Hint>, Vec<Hint>)> {
+    let seed: &SeedFile = &crate::key_rings::whole(seed);
     let req: BS<String> = if crate::slice::data::away().items.is_empty() {
         let (w, place): (World, Placement) = crate::slice::starts::rebuild(d, seed)?;
         let sp: crate::spoiler::Spoiler = crate::spoiler::playthrough(&w, &place)?;
@@ -683,6 +685,32 @@ mod tests {
             assert_eq!(none.fool, a.fool);
         }
         assert!(loose > 0, "the playthrough of these seeds walks through nothing another item could replace");
+    }
+
+    #[test]
+    fn a_build_with_keyrings_plays_the_seed_through_for_its_hints() {
+        use crate::key_rings::{self, Scope};
+        use crate::settings::{Settings, Value};
+        use crate::slice::generate::{generate_data, GenOpts, Generated};
+        let d: Data = Data::load().unwrap();
+        let mut s: Settings = Settings::default();
+        for (k, v) in [("shuffle_chests", Value::s("all")), (key_rings::SMALL, Value::s("keysanity")), (key_rings::MODE, Value::s("count")), (key_rings::COUNT, Value::Int(7)), (crate::enemy_souls::SETTING, Value::Bool(true))] {
+            s.set(k, v).unwrap();
+        }
+        let s: Settings = s.finish().unwrap();
+        let g: Generated = generate_data(&d, &s, "keyring hints", &GenOpts::default()).unwrap();
+        let full: SeedFile = SeedFile::parse(&g.seed_file.to_text()).unwrap();
+        let built: SeedFile = key_rings::prepare(&full);
+        let (w, place) = crate::slice::starts::rebuild(&d, &built).unwrap();
+        assert!(crate::spoiler::playthrough(&w, &place).is_err(), "the single keys beat this seed, so it shows nothing");
+        let want: (Areas, Vec<Said>) = (areas(&d, &full), pick(&d, &full, crate::hints::STONES).unwrap());
+        assert!(!want.0.hero.is_empty());
+        let _on: Scope = key_rings::enter(&full);
+        assert_eq!(key_rings::whole(&built).placements, full.placements);
+        assert_eq!(areas(&d, &built), want.0);
+        let (need, _) = soul_candidates(&d, &built).unwrap();
+        assert_eq!(need, soul_candidates(&d, &full).unwrap().0);
+        assert_eq!(pick(&d, &built, crate::hints::STONES).unwrap().len(), want.1.len());
     }
 
     const WANTED: [&str; 5] = ["Bow", "Bomb Bag", "Mirror Shield", "Zeldas Lullaby", "Progressive Hookshot"];
