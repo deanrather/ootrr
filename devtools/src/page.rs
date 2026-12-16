@@ -28,6 +28,7 @@ const FILES: [(&str, &str, &str); 36] = [
     ("/recolor.js", "text/javascript; charset=utf-8", include_str!("../page/recolor.js")),
     ("/skin.js", "text/javascript; charset=utf-8", include_str!("../page/skin.js")),
     ("/scale.js", "text/javascript; charset=utf-8", include_str!("../page/scale.js")),
+    ("/fight.js", "text/javascript; charset=utf-8", include_str!("../page/fight.js")),
     ("/score_weights.js", "text/javascript; charset=utf-8", include_str!("../page/score_weights.js")),
     ("/graph/logic-graphs.html", "text/html; charset=utf-8", include_str!("../page/graph/logic-graphs.html")),
     ("/graph/logic-graphs.js", "text/javascript; charset=utf-8", include_str!("../page/graph/logic-graphs.js")),

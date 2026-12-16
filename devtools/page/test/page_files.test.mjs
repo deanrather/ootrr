@@ -44,7 +44,7 @@ test("feat: no two of the page's scripts name a function alike", () => {
 
 test("feat: the page holds every file it names", () => {
   const r = problems(pageDir);
-  assert.equal(r.names.length, 27);
+  assert.equal(r.names.length, 28);
   assert.deepEqual(r.out.filter((x) => x.startsWith("missing")), []);
 });
 
