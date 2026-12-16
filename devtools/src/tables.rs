@@ -570,14 +570,16 @@ pub fn summary_with_goal(lib: &mut Library, data_dir: Option<&P>, goal_dir: Opti
     for (id, rec) in &modkit_gates {
         let custom: bool = id.starts_with("extra/");
         let barrier: Option<&Json> = rec.get("barrier");
-        let name: &str = barrier.and_then(|b| b.get("name")).and_then(Json::as_str).unwrap_or("");
+        let target: Option<&Json> = rec.get("target");
+        let face: Option<&Json> = barrier.or(target);
+        let name: &str = face.and_then(|b| b.get("name")).and_then(Json::as_str).unwrap_or("");
         let rec_map: &str = rec.get("map").and_then(Json::as_str).unwrap_or("");
-        let barrier_map: Option<&str> = barrier.and_then(|b| b.get("map")).and_then(Json::as_str).filter(|s| !s.is_empty());
+        let barrier_map: Option<&str> = face.and_then(|b| b.get("map")).and_then(Json::as_str).filter(|s| !s.is_empty());
         let prefix: Option<&str> = if !custom { id.split_once('/').map(|(p, _)| p).filter(|s| !s.is_empty()) } else { None };
         let map: &str = barrier_map.or(prefix).unwrap_or(rec_map);
-        let held: bool = barrier.and_then(|b| b.get("held")).and_then(Json::as_bool).unwrap_or(false);
+        let held: bool = barrier.or(target.map(|_| rec)).and_then(|b| b.get("held")).and_then(Json::as_bool).unwrap_or(false);
         let walls: usize = barrier.and_then(|b| b.get("walls")).and_then(Json::as_arr).map_or(0, |w| w.len());
-        let has_zone: bool = barrier.and_then(|b| b.get("zone")).is_some_and(|z| !matches!(z, Json::Null));
+        let has_zone: bool = barrier.or(target.and_then(|_| rec.get("locks")?.get("enemies"))).and_then(|b| b.get("zone")).is_some_and(|z| !matches!(z, Json::Null));
         let mut guard_ids: BS<&str> = BS::new();
         if let Some(pls) = gate_placements.get(id.as_str()) {
             for p in pls {
@@ -890,6 +892,49 @@ mod tests {
         assert_eq!(g_ex7.get("graph_key"), Some(&Json::Null));
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn feat_a_chest_gate_row_shows_its_chest_name_map_hold_and_zone() {
+        use std::path::PathBuf as PB;
+        use crate::actors::Actors;
+
+        let root: PB = std::env::temp_dir().join(format!("ootrr-devtools-chest-row-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let data_d: PB = root.join("data");
+        fs::create_dir_all(&data_d).unwrap();
+        let gates_json: &str = r#"{
+            "extra/gate_41": {
+                "map": "ZoraRiver",
+                "is_gate": true,
+                "guards_can_be_swapped": true,
+                "watches": [{"placement": "extra/gate/41/0"}],
+                "target": {"kind": "chest", "name": "River chest", "map": "ZoraRiver_Adult", "chest_hash": "00000000000000aa"},
+                "locks": {"enemies": {"guard_kind": "Enemy_Stalfos", "more_kind": null, "zone": {"center": [0.0, 0.0, 0.0], "half": [5.0, 5.0], "height": 8.0, "yaw": 0.0}}},
+                "held": true
+            },
+            "extra/gate_42": {
+                "map": "ZoraRiver",
+                "is_gate": true,
+                "guards_can_be_swapped": true,
+                "watches": [],
+                "target": {"kind": "chest", "name": "Bare chest", "map": "ZoraRiver_Child", "chest_hash": "00000000000000bb"},
+                "locks": {"enemies": {"guard_kind": "Enemy_Stalfos", "more_kind": null, "zone": null}},
+                "held": false
+            }
+        }"#;
+        fs::write(data_d.join("gates.json"), gates_json).unwrap();
+        fs::write(data_d.join("enemy_placements.json"), "[]").unwrap();
+        let mut lib: Library = Library { fs: crate::files::tests::folder(&root), defs: Vec::new(), mods: Vec::new(), actors: Actors::default() };
+        let res: Json = summary(&mut lib, Some(&data_d)).unwrap();
+        let _ = fs::remove_dir_all(&root);
+        let gates: &[Json] = res.get("gates").and_then(Json::as_arr).unwrap();
+        let row = |id: &str| -> (Option<&str>, Option<&str>, Option<bool>, Option<bool>) {
+            let r: &Json = gates.iter().find(|r| r.get("id").and_then(Json::as_str) == Some(id)).unwrap();
+            (r.get("name").and_then(Json::as_str), r.get("map").and_then(Json::as_str), r.get("held").and_then(Json::as_bool), r.get("has_zone").and_then(Json::as_bool))
+        };
+        assert_eq!(row("extra/gate_41"), (Some("River chest"), Some("ZoraRiver_Adult"), Some(true), Some(true)));
+        assert_eq!(row("extra/gate_42"), (Some("Bare chest"), Some("ZoraRiver_Child"), Some(false), Some(false)));
     }
 
     #[test]
