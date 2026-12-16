@@ -50,6 +50,7 @@ struct Shown {
     game: Option<PB>,
     lib: Library,
     flags: Option<crate::flags::FlagIndex>,
+    skins: crate::skins::Cache,
 }
 
 #[derive(Default, Clone)]
@@ -77,6 +78,7 @@ pub struct Api {
     control_pid: Mutex<Option<u32>>,
     placing: Mutex<()>,
     recoloring: Mutex<()>,
+    skinning: Mutex<()>,
     editing: Mutex<()>,
     export_to: Option<PB>,
     exporting: AtomicBool,
@@ -145,6 +147,7 @@ fn is_longshot_get(path: &str) -> bool {
             | "/api/silver/targets"
             | "/api/gs/state"
             | "/api/gs/map"
+            | "/api/skin/recipes"
     )
 }
 
@@ -158,6 +161,8 @@ fn is_longshot_post(path: &str) -> bool {
             | "/api/live/control"
             | "/api/silver/game"
             | "/api/recolor/game"
+            | "/api/skin/live"
+            | "/api/skin/recipes"
             | "/api/editor/game"
             | "/api/placements/edit"
             | "/api/gates/edit"
@@ -174,7 +179,7 @@ fn is_longshot_post(path: &str) -> bool {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), editing: Mutex::new(()), export_to: None, exporting: AtomicBool::new(false), fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None) }
+        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), skinning: Mutex::new(()), editing: Mutex::new(()), export_to: None, exporting: AtomicBool::new(false), fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None) }
     }
 
     pub fn with_longshot_mod(mut self, dir: Option<PB>) -> Api {
@@ -524,6 +529,40 @@ impl Api {
         };
         let target: String = warp::target(&row);
         crate::recolor::execute(tools, &target, &op)
+    }
+
+    fn skin_live(&self, j: &Json) -> Hr<Json> {
+        let no = |m: &str| Fail::new(409, m);
+        if !(self.desktop && self.look) {
+            return Err(no("this program isn't looking for a running game"));
+        }
+        let op: crate::skin_live::Op = crate::skin_live::op(j).map_err(|why| Fail::bad(&why))?;
+        let reply = |ready: bool, text: &str| Json::obj().with("ready", ready.into()).with("text", text.into());
+        let pack: Result<PB, String> = match self.game_ctl(false) {
+            Ok((row, _)) => crate::skin_live::pack_of(&row.run, &warp::manifest_of),
+            Err(f) => Err(f.msg),
+        };
+        let pack: PB = match (pack, &op) {
+            (Ok(p), _) => p,
+            (Err(why), crate::skin_live::Op::Status) => return Ok(reply(false, &why)),
+            (Err(why), _) => return Err(no(&why)),
+        };
+        let _g: MutexGuard<()> = lock(&self.skinning);
+        match op {
+            crate::skin_live::Op::Status => Ok(reply(true, "The running game can show skins.")),
+            crate::skin_live::Op::Clear => {
+                let text: String = crate::skin_live::clear(&pack).map_err(|why| no(&why))?;
+                Ok(reply(true, &text))
+            }
+            crate::skin_live::Op::Show => {
+                let (skin, parts, _): (String, Vec<crate::skins::Part>, bool) = crate::skins::parse(j).map_err(|why| Fail::bad(&why))?;
+                crate::skin_live::skin_name(&skin).map_err(|why| Fail::bad(&why))?;
+                let got: Result<Vec<u8>, String> = self.with(|s| crate::skins::paint_png(&mut s.lib, &mut s.skins, &skin, &parts))?;
+                let png: Vec<u8> = got.map_err(|why| Fail::new(404, &why))?;
+                let text: String = crate::skin_live::write(&pack, &skin, &png).map_err(|why| no(&why))?;
+                Ok(reply(true, &text))
+            }
+        }
     }
 
     fn editor_live(&self, j: &Json) -> Hr<Json> {
@@ -895,7 +934,7 @@ impl Api {
         let lib: Library = Library::open(Files::open(game, update)?, found)?;
         let name: String = game.file_name().and_then(|n| n.to_str()).unwrap_or("game").to_string();
         let n: usize = lib.defs.len();
-        *slot = Some(Shown { name, game: update.is_none().then(|| game.to_path_buf()), lib, flags: None });
+        *slot = Some(Shown { name, game: update.is_none().then(|| game.to_path_buf()), lib, flags: None, skins: Default::default() });
         *lock(&self.gs_index) = None;
         *lock(&self.paths) = OpenPaths {
             game: game.to_string_lossy().into_owned(),
@@ -1233,6 +1272,38 @@ impl Api {
             }
             "/api/logic-win/pool" => Answer::json(&logic_win::pool(self.world_dir().as_deref())?),
             "/api/score-weights" => Answer::json(&crate::scores::load(self.remake_dir().as_deref())?),
+            "/api/skins" => {
+                let kind: &str = p("kind")?;
+                if !crate::skins::valid(kind) {
+                    return Err(Fail::bad("kind holds only letters, digits and underscores"));
+                }
+                let got: Result<Json, String> = self.with(|s| crate::skins::list(&mut s.lib, kind))?;
+                Answer::json(&got.map_err(|why| Fail::new(404, &why))?)
+            }
+            "/api/skin/recipes" => {
+                let f: PB = crate::skin_recipes::path(self.require_longshot_mod()?);
+                let _g: MutexGuard<()> = lock(&self.placing);
+                Answer::json(&crate::skin_recipes::list(&f)?)
+            }
+            "/api/skins/enemies" => Answer::json(&self.with(|s| crate::skins::enemies(&mut s.lib, &mut s.skins))?),
+            "/api/skin/pixel" => {
+                let skin: &str = p("skin")?;
+                if !crate::skins::valid(skin) {
+                    return Err(Fail::bad("skin holds only letters, digits and underscores"));
+                }
+                let x: f32 = crate::skins::unit(r.param("x"), "x").map_err(|why| Fail::bad(&why))?;
+                let y: f32 = crate::skins::unit(r.param("y"), "y").map_err(|why| Fail::bad(&why))?;
+                let got: Result<Json, String> = self.with(|s| crate::skins::pixel(&mut s.lib, &mut s.skins, skin, x, y))?;
+                Answer::json(&got.map_err(|why| Fail::new(404, &why))?)
+            }
+            "/api/skin.png" => {
+                let name: &str = p("name")?;
+                if !crate::skins::valid(name) {
+                    return Err(Fail::bad("name holds only letters, digits and underscores"));
+                }
+                let got: Result<Vec<u8>, String> = self.with(|s| crate::skins::png_of(&mut s.lib, name))?;
+                Answer::bytes("image/png", got.map_err(|why| Fail::new(404, &why))?)
+            }
             "/api/status" => Answer::json(&Json::obj().with("mode", "devtools".into()).with("services", Json::Arr(Vec::new()))),
             path if path.starts_with("/api/") => return Err(Fail::new(404, "no such endpoint")),
             path => {
@@ -1254,6 +1325,7 @@ impl Api {
             || r.path == "/api/live/select"
             || r.path == "/api/silver/game"
             || r.path == "/api/recolor/game"
+            || r.path == "/api/skin/live"
             || r.path == "/api/editor/game")
             && r.head("origin") != Some(own_origin(r).as_str())
         {
@@ -1489,6 +1561,23 @@ impl Api {
                 }
                 let res: Json = crate::scores::save(self.remake_dir().as_deref(), &j)?;
                 Answer::json(&res)
+            }
+            "/api/skin/live" => Answer::json(&self.skin_live(&j)?),
+            "/api/skin/recipes" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("saved recolours are changed from this program's own page only"));
+                }
+                let f: PB = crate::skin_recipes::path(self.require_longshot_mod()?);
+                let _g: MutexGuard<()> = lock(&self.placing);
+                Answer::json(&crate::skin_recipes::post(&f, &j)?)
+            }
+            "/api/skin/paint" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("a skin is painted from this program's own page only"));
+                }
+                let (skin, parts, full): (String, Vec<crate::skins::Part>, bool) = crate::skins::parse(&j).map_err(|why| Fail::bad(&why))?;
+                let got: Result<Json, String> = self.with(|s| crate::skins::paint(&mut s.lib, &mut s.skins, &skin, &parts, full))?;
+                Answer::json(&got.map_err(|why| Fail::new(404, &why))?)
             }
             _ => return Err(Fail::new(404, "no such endpoint")),
         })
@@ -2178,6 +2267,62 @@ mod tests {
     }
 
     #[test]
+    fn skin_live_enforces_mod_origin_and_json_and_says_why_without_a_game() {
+        let post = |a: &Api, heads: &[(&str, &str)], b: &str| {
+            let mut h: Vec<(&str, &str)> = vec![("content-type", "application/json")];
+            h.extend_from_slice(heads);
+            let o: Answer = a.answer(&rq("POST", "/api/skin/live", &h, b));
+            (o.status, String::from_utf8(o.body).unwrap())
+        };
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        assert_eq!(post(&Api::new(false, false), &[own], r#"{"op":"status"}"#).0, 404);
+        let d: PB = std::env::temp_dir().join(format!("ootrr-devtools-api-skin-live-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let a: Api = Api::new(false, false).with_longshot_mod(Some(d.clone()));
+        assert_eq!(post(&a, &[], r#"{"op":"status"}"#).0, 403);
+        assert_eq!(post(&a, &[("origin", "https://evil.example")], r#"{"op":"status"}"#).0, 403);
+        let no_ct: Answer = a.answer(&rq("POST", "/api/skin/live", &[own, ("content-type", "text/plain")], "{}"));
+        assert_eq!(no_ct.status, 415);
+        let (st, t): (u16, String) = post(&a, &[own], r#"{"op":"status"}"#);
+        assert!(st == 409 && t.contains("isn't looking"), "{st} {t}");
+    }
+
+    #[test]
+    fn skin_paint_is_taken_from_the_own_page_only() {
+        let a: Api = Api::new(false, false);
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        let json: (&str, &str) = ("content-type", "application/json");
+        let body: &str = r#"{"skin":"A_Alb","parts":[]}"#;
+        assert_eq!(a.answer(&rq("POST", "/api/skin/paint", &[json], body)).status, 403);
+        assert_eq!(a.answer(&rq("POST", "/api/skin/paint", &[json, ("origin", "https://evil.example")], body)).status, 403);
+        assert_ne!(a.answer(&rq("POST", "/api/skin/paint", &[json, own], body)).status, 403);
+    }
+
+    #[test]
+    fn skin_recipes_are_saved_listed_and_removed_from_the_own_page_only() {
+        let d: PB = std::env::temp_dir().join(format!("ootrr-devtools-api-skin-recipes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let a: Api = Api::new(false, false).with_longshot_mod(Some(d.clone()));
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        let json: (&str, &str) = ("content-type", "application/json");
+        let save: &str = r##"{"op":"save","recipe":{"name":"Red","enemy":"Enemy_X","skins":{"X_Alb":[{"to":"#112233","pick":"grey"}]}}}"##;
+        assert_eq!(a.answer(&rq("POST", "/api/skin/recipes", &[json], save)).status, 403);
+        assert_eq!(a.answer(&rq("POST", "/api/skin/recipes", &[json, ("origin", "https://evil.example")], save)).status, 403);
+        assert_eq!(a.answer(&rq("POST", "/api/skin/recipes", &[own, ("content-type", "text/plain")], save)).status, 415);
+        assert!(!d.join("data").join("skin_recipes.json").exists());
+        assert_eq!(a.answer(&rq("POST", "/api/skin/recipes", &[json, own], save)).status, 200);
+        assert_eq!(a.answer(&rq("POST", "/api/skin/recipes", &[json, own], save)).status, 409);
+        let got: Answer = a.answer(&rq("GET", "/api/skin/recipes", &[], ""));
+        assert_eq!(got.status, 200);
+        assert!(String::from_utf8(got.body).unwrap().contains("\"Red\""));
+        let gone: Answer = a.answer(&rq("POST", "/api/skin/recipes", &[json, own], r#"{"op":"remove","name":"Red"}"#));
+        assert_eq!(gone.status, 200);
+        assert_eq!(a.answer(&rq("POST", "/api/skin/recipes", &[json, own], r#"{"op":"remove","name":"Red"}"#)).status, 404);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn recolor_game_enforces_origin_tools_and_input_validation() {
         let post = |a: &Api, heads: &[(&str, &str)], b: &str| {
             let mut h: Vec<(&str, &str)> = vec![("content-type", "application/json")];
@@ -2320,6 +2465,7 @@ mod tests {
             "/api/silver/targets",
             "/api/gs/state",
             "/api/gs/map",
+            "/api/skin/recipes",
         ] {
             assert_eq!(a.answer(&rq("GET", path, &[], "")).status, 404, "{path}");
         }
@@ -2341,6 +2487,7 @@ mod tests {
             "/api/silver-rooms",
             "/api/gs/save",
             "/api/gs/check-spot",
+            "/api/skin/recipes",
         ] {
             assert_eq!(a.answer(&rq("POST", path, &[("content-type", "application/json"), own], "{}")).status, 404, "{path}");
         }
@@ -3028,6 +3175,7 @@ mod tests {
                 actors: crate::actors::Actors::default(),
             },
             flags: None,
+            skins: Default::default(),
         });
         let u1: Answer = api.answer(&no_game);
         assert_eq!(u1.status, 200);
