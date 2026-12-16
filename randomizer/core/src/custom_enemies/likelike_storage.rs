@@ -2,6 +2,7 @@ use std::path::PathBuf as PB;
 
 use ootrr_game::tex::{repaint, shift};
 
+use crate::custom_enemies::likelike_sign;
 use crate::custom_enemies::readback as rb;
 use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::{Ainb, Plug};
@@ -67,7 +68,7 @@ pub const IDLE: &str = "ExecuteGenericDummyAction";
 pub const SEQUENCE: u16 = 2;
 pub const BY_NUMBER: u16 = 1;
 pub const STATE: u16 = 500;
-pub const NOTE: &str = "Storage Like Likes: three small green Like Likes that never leave their spot (a copy of the Like Like under its own actor name that does not use the game's own shield steal, has 1 life, a longer grip, four fifths of the usual size, a green skin and no battle music) wait in the Deku Tree meadow of Kokiri Forest, as a child and as an adult. When one swallows you it takes one of your shields, any of them, the Mirror Shield first, then the Hylian Shield, then the Deku Shield: the shield leaves the pouch and your hand. Nothing is written down: the missing shield is the record, read from the game's own flags (a shield you have owned and now have none of). When any Storage Like Like dies it hands back one such shield, the Mirror Shield first. The Mirror Shield goes straight back into the pouch, with the Farore's Wind sparkle rings and orb around the Like Like as the sign. A swallow deals no damage.";
+pub const NOTE: &str = "Storage Like Likes: three small green Like Likes that never leave their spot (a copy of the Like Like under its own actor name that does not use the game's own shield steal, has 1 life, a longer grip, four fifths of the usual size, a green skin and no battle music) wait in the Deku Tree meadow of Kokiri Forest, as a child and as an adult. When one swallows you it takes one of your shields, any of them, the Mirror Shield first, then the Hylian Shield, then the Deku Shield: the shield leaves the pouch and your hand. Nothing is written down: the missing shield is the record, read from the game's own flags (a shield you have owned and now have none of). When any Storage Like Like dies it hands back one such shield, the Mirror Shield first. The Mirror Shield goes straight back into the pouch, with the Farore's Wind sparkle rings and orb around the Like Like as the sign. A swallow deals no damage. A wooden sign next to the middle one reads Harmless shield storage (a new line in the sign message file of every language).";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Spot {
@@ -535,7 +536,9 @@ pub struct Made {
 }
 
 pub fn sources() -> Vec<String> {
-    vec![pack_of(BASE), MODEL_SRC.to_string(), SKIN_SRC.to_string()]
+    let mut out: Vec<String> = vec![pack_of(BASE), MODEL_SRC.to_string(), SKIN_SRC.to_string()];
+    out.extend(likelike_sign::sources());
+    out
 }
 
 pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
@@ -595,10 +598,16 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) 
             place(&mut y, s, &[&mraw, &land])?;
             n += 1;
         }
+        let mut signs: usize = 0;
+        for p in likelike_sign::POSTS.iter().filter(|p| p.map == map) {
+            likelike_sign::place(&mut y, p, &[&mraw, &land])?;
+            signs += 1;
+        }
         let mout: Vec<u8> = y.write()?;
         m.outs.push(Out { path: file.clone(), z: zs::compress_raw(&mout, Some(mid))?, old: mraw.len(), new: mout.len() });
-        m.lines.push(format!("{file}: {n} {CLASS} placed"));
+        m.lines.push(format!("{file}: {n} {CLASS} placed, {signs} {} placed", likelike_sign::SIGN));
     }
+    m.outs.extend(likelike_sign::stage(rf, have)?);
     m.lines.push(format!("{CLASS}: new actor class, pack {} bytes with {} files ({} of its own, three graphs changed)", raw.len(), es.len(), own().len()));
     Ok(m)
 }
@@ -827,7 +836,7 @@ mod tests {
 
     #[test]
     fn staging_covers_the_parent_actor_size_and_the_note_drops_experimental() {
-        assert!(NOTE.contains("four fifths of the usual size") && NOTE.contains("1 life") && NOTE.contains("green") && NOTE.contains("no battle music"));
+        assert!(NOTE.contains("four fifths of the usual size") && NOTE.contains("1 life") && NOTE.contains("green") && NOTE.contains("no battle music") && NOTE.contains("Harmless shield storage"));
         assert!(!NOTE.contains("Experimental") && !NOTE.contains("tougher") && !NOTE.contains("violet") && !NOTE.contains("three times"));
         let Some(r) = root() else { return };
         let mut rf: Romfs = Romfs::open(&r).unwrap();

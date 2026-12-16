@@ -1347,6 +1347,14 @@ mod tests {
             let megas: Vec<&Node> = y.root.get("Actors").and_then(|a| a.as_arr()).unwrap().iter().filter(|a| a.get("Gyaml").and_then(|v| v.as_str()) == Some(crate::custom_enemies::likelike_storage::CLASS)).collect();
             assert_eq!(megas.len(), 3, "{m}");
             assert!(megas.iter().all(|a| a.get("Scale").is_none()), "{m}");
+            let signs: usize = y.root.get("Actors").and_then(|a| a.as_arr()).unwrap().iter().filter(|a| a.get("Name").and_then(|v| v.as_str()) == Some(crate::custom_enemies::likelike_sign::LABEL) && a.get("Gyaml").and_then(|v| v.as_str()) == Some(crate::custom_enemies::likelike_sign::SIGN)).count();
+            assert_eq!(signs, 1, "{m}");
+        }
+        for (code, _) in crate::custom_enemies::likelike_sign::TEXTS {
+            let z: Vec<u8> = std::fs::read(b.root.join("romfs").join(crate::custom_enemies::likelike_sign::language_file(code))).unwrap();
+            let es: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.zs.decompress(&z).unwrap()).unwrap();
+            let msg: crate::msbt::Msbt = crate::msbt::parse(&crate::sarc::get(&es, crate::custom_enemies::likelike_sign::FILE).unwrap().data).unwrap();
+            assert!(msg.find(crate::custom_enemies::likelike_sign::LABEL).is_some(), "{code}");
         }
         let mut timers = |class: &str| -> Vec<f32> {
             let z: Vec<u8> = std::fs::read(b.root.join("romfs").join(crate::custom_enemies::likelike_storage::pack_of(class))).unwrap();

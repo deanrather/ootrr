@@ -10,6 +10,7 @@ pub mod gerudo;
 pub mod guay;
 pub mod knuckles;
 pub mod leevers;
+pub mod likelike_sign;
 pub mod likelike_storage;
 pub mod mad_scrub;
 pub mod middle_boss_lizalfos;
