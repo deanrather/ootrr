@@ -2,7 +2,8 @@ use crate::ainb::Ainb;
 use crate::fight::recipe::{label_of, Kind, Refusal};
 
 pub const PLAY: &str = "Common.ExecuteStopAndPlayAS.module";
-pub const LOOPING: [&str; 5] = ["Wait", "Walk", "Run", "WalkBackwards", "Strafe"];
+pub const LOOPING: [&str; 4] = ["Walk", "Run", "WalkBackwards", "Strafe"];
+pub const NO_CARD: usize = 0x7fff;
 const CMD: usize = 0x18;
 const ROOT_AT: usize = 0x14;
 const ROWS: [u16; 2] = [2, 3];
@@ -37,7 +38,7 @@ pub fn reached(a: &Ainb) -> Vec<bool> {
 fn find_loop(a: &Ainb) -> Option<usize> {
     let n: usize = a.els.len();
     let mut state: Vec<u8> = vec![0; n];
-    for s in 0..n {
+    for s in roots(a) {
         if state[s] != 0 {
             continue;
         }
@@ -80,7 +81,7 @@ pub fn graph(a: &Ainb, what: &str) -> Result<(), Refusal> {
     for i in (0..a.els.len()).filter(|&i| seen[i]) {
         let t: u16 = a.el_type(i);
         let ks: Vec<usize> = kids(a, i);
-        if let Some(&c) = ks.iter().find(|&&c| c >= a.els.len()) {
+        if let Some(&c) = ks.iter().find(|&&c| c >= a.els.len() && c != NO_CARD) {
             return Err(Refusal::new(Kind::OpenExit, format!("{what}: {} has an exit that leads to no card (number {c})", label_of(a, i))).at_card(label_of(a, i)));
         }
         let choice: bool = CHOICES.contains(&t) || ROWS.contains(&t);

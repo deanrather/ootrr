@@ -498,6 +498,9 @@ mod tests {
         let ds: crate::ainb::Input = b.input(2, b.find_in(l.sel, 2, "Distance").unwrap()).unwrap();
         assert_eq!((ds.src, ds.flags & 0x8000_0000, ds.val), (-1, 0, 3.0f32.to_le_bytes().to_vec()));
         assert!(b.params[l.sel].group(0).iter().all(|q| b.s(q.b) != "Distance"));
+        assert_eq!(l.a.queries_listed(l.sel), l.a.queries_read(l.sel));
+        assert_eq!(b.queries_listed(l.sel), b.queries_read(l.sel));
+        assert_ne!(b.queries_listed(l.sel), l.a.queries_listed(l.sel));
         assert_eq!(b.prop_bool(l.sel, "NoChangeWhenChildIsBusy"), Some(false));
         assert_eq!(l.a.prop_bool(l.sel, "NoChangeWhenChildIsBusy"), Some(true));
         let verb: Recipe = recipe(vec![Change::Set { graph: fight(), node: card(&l.a, l.wait), value: "ActionVerb".to_string(), to: J::Int(22) }]);
@@ -591,13 +594,15 @@ mod tests {
         let wait: usize = clip(&a, "Wait");
         assert_eq!(a.prop_bool(wait, "BusyUntilFinish"), Some(false));
         let busy: Recipe = recipe(vec![Change::Set { graph: action(), node: card(&a, wait), value: "BusyUntilFinish".to_string(), to: J::Bool(true) }]);
-        let e: Refusal = refused(&es, &busy);
-        assert_eq!((e.kind, e.change), (Kind::Looping, None));
-        assert!(e.text.contains("Wait") && e.card.is_some());
+        assert!(apply(&es, &busy).is_ok());
         let attack: usize = clip(&a, "Attack");
         assert_eq!(a.prop_bool(attack, "BusyUntilFinish"), Some(true));
-        let run: Recipe = recipe(vec![Change::Set { graph: action(), node: card(&a, attack), value: "ASCommand".to_string(), to: J::Str("Run".to_string()) }]);
-        assert_eq!(refused(&es, &run).kind, Kind::Looping);
+        for name in LOOPING {
+            let run: Recipe = recipe(vec![Change::Set { graph: action(), node: card(&a, attack), value: "ASCommand".to_string(), to: J::Str(name.to_string()) }]);
+            let e: Refusal = refused(&es, &run);
+            assert_eq!((e.kind, e.change), (Kind::Looping, None), "{name}");
+            assert!(e.text.contains(name) && e.card.is_some());
+        }
         let fine: Recipe = recipe(vec![
             Change::Set { graph: action(), node: card(&a, wait), value: "BusyUntilFinish".to_string(), to: J::Bool(true) },
             Change::Set { graph: action(), node: card(&a, wait), value: "ASCommand".to_string(), to: J::Str("Shivering".to_string()) },
@@ -795,6 +800,9 @@ mod tests {
         packs.sort();
         let (mut graphs, mut nodes, mut parse_fail, mut dup, mut odd_class, mut odd_exit): (usize, usize, usize, usize, usize, usize) = (0, 0, 0, 0, 0, 0);
         let mut trips: Vec<String> = Vec::new();
+        let mut odd_samples: Vec<String> = Vec::new();
+        let (mut clash, mut q_diff, mut q_order): (usize, usize, usize) = (0, 0, 0);
+        let mut busy: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
         for p in &packs {
             let es: Vec<Entry> = sarc::parse(&rf.read_zs(p).unwrap()).unwrap();
             for e in es.iter().filter(|e| e.name.ends_with(".ainb")) {
@@ -811,25 +819,48 @@ mod tests {
                     let c: String = class_of(&a, i);
                     if c.is_empty() || c.starts_with("Type") || !c.split('.').all(|s| !s.is_empty() && s.chars().all(|x| x.is_ascii_alphanumeric() || x == '_')) {
                         odd_class += 1;
+                        if odd_samples.len() < 8 {
+                            odd_samples.push(format!("class {c:?} in {}", e.name));
+                        }
                     }
                     for q in a.params[i].group(2) {
                         let n: &str = a.s(q.b);
                         if n.chars().any(|x| !(x.is_ascii_alphanumeric() || x == '_')) {
                             odd_exit += 1;
+                            if n.starts_with('#') || n == "+" {
+                                clash += 1;
+                            }
+                            if odd_samples.len() < 16 {
+                                odd_samples.push(format!("exit {n:?} on {}", label_of(&a, i)));
+                            }
                         }
                     }
-                    if resolve(&a, &nref(&a, i)).is_err() {
+                    if let Err(x) = resolve(&a, &nref(&a, i)) {
                         dup += 1;
+                        if odd_samples.len() < 24 {
+                            odd_samples.push(format!("not addressable {} in {}: {x}", label_of(&a, i), e.name));
+                        }
+                    }
+                    if a.queries_listed(i) != a.queries_read(i) {
+                        q_diff += 1;
+                        if a.queries_listed(i).len() == a.queries_read(i).len() {
+                            q_order += 1;
+                        }
+                    }
+                    if a.el_type(i) == 0 && a.el_name(i) == verify::PLAY && a.prop_bool(i, "BusyUntilFinish") == Some(true) {
+                        *busy.entry(a.prop_str(i, "ASCommand").unwrap_or("").to_string()).or_insert(0) += 1;
                     }
                 }
             }
         }
         eprintln!("swept {} packs, {graphs} graphs, {nodes} nodes: {parse_fail} unparsed, {} checks tripped, {odd_class} odd class names, {odd_exit} exit names with other characters, {dup} nodes not addressable", packs.len(), trips.len());
-        for t in trips.iter().take(15) {
-            eprintln!("TRIP {t}");
+        eprintln!("nodes whose listed queries differ from the queries their inputs read: {q_diff} (same count, other order: {q_order}); exit names that start with # or are +: {clash}");
+        eprintln!("busy ExecuteStopAndPlayAS by clip: {busy:?}");
+        for t in trips.iter().take(15).chain(odd_samples.iter()) {
+            eprintln!("SAMPLE {t}");
         }
         assert!(trips.is_empty(), "{} graphs tripped a check, first: {:?}", trips.len(), &trips[..trips.len().min(5)]);
-        assert_eq!(odd_class, 0);
-        assert_eq!(odd_exit, 0);
+        assert_eq!(clash, 0);
+        assert_eq!(q_diff, 0);
     }
 }

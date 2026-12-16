@@ -275,6 +275,7 @@ impl Work {
                 if fixed && ((*k == 3 && matches!(to, J::Str(s) if a.in_str(el, name) == Some(s.as_str()))) || (*k != 3 && same.is_some_and(|b| x.val == b))) {
                     return Ok(Some(format!("{} {name} already holds that value, nothing changed", label_of(a, el))));
                 }
+                let from_query: bool = x.src >= 0 && a.query_pos(x.src as usize).is_some();
                 match (*k, to) {
                     (0, _) => a.force_s32(el, name, i32::from_le_bytes(same.unwrap_or([0; 4])))?,
                     (1, _) => a.force_bool(el, name, same.is_some_and(|b| b != [0; 4]))?,
@@ -282,6 +283,9 @@ impl Work {
                     (_, J::Str(s)) => a.force_str(el, name, s)?,
                     _ => return Err(fail(Refusal::new(Kind::BadValue, "the value does not fit"), at)),
                 };
+                if from_query {
+                    a.sync_queries(el)?;
+                }
             }
             Slot::Prop(k) => {
                 let same: Option<[u8; 4]> = if *k == 3 { None } else { bytes(*k, to) };
