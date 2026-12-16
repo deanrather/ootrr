@@ -26,10 +26,10 @@ html.scoring .sc-badge { display: inline-flex; }
 .sc-badge .none { color: #7d8696; font-weight: 400; }
 .sc-badge .ok { color: var(--sc-ok); }
 
-#sc-pop { position: fixed; z-index: 70; width: 640px; max-width: calc(100vw - 16px); max-height: min(70vh, 640px); overflow-y: auto; border: 1px solid var(--sc-hot); border-radius: 8px; background: var(--sc-panel); color: var(--sc-text); box-shadow: 0 12px 44px rgba(0, 0, 0, 0.6); padding: 8px 4px; color-scheme: dark; font: 13px/1.35 system-ui, "Segoe UI", sans-serif; }
+#sc-pop { position: fixed; z-index: 70; width: 640px; max-width: calc(100vw - 16px); max-height: min(calc(100vh - 78px), 860px); overflow-y: auto; border: 1px solid var(--sc-hot); border-radius: 8px; background: var(--sc-panel); color: var(--sc-text); box-shadow: 0 12px 44px rgba(0, 0, 0, 0.6); padding: 8px 4px; color-scheme: dark; font: 13px/1.35 system-ui, "Segoe UI", sans-serif; }
 #sc-pop[hidden] { display: none; }
 #sc-pop .sc-keys, #sc-pop .sc-row { display: grid; grid-template-columns: minmax(110px, 1fr) 218px 218px 22px; gap: 0 10px; align-items: center; padding: 0 8px; }
-#sc-pop .sc-keys { font-size: 12px; padding-bottom: 4px; }
+#sc-pop .sc-keys { position: sticky; top: -8px; z-index: 1; background: var(--sc-panel); font-size: 12px; padding-top: 4px; padding-bottom: 4px; }
 #sc-pop .sc-row { min-height: 27px; }
 #sc-pop .sc-row:not(.head):hover { background: #212733; }
 #sc-pop .sc-name { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
@@ -49,6 +49,10 @@ html.scoring .sc-badge { display: inline-flex; }
 #sc-pop .sc-x:hover, #sc-pop .sc-x:focus-visible { background: #4a2326; color: #ff8f86; }
 #sc-pop .sc-link { min-height: 0; border: 0; padding: 2px 4px; background: none; color: #8db6ff; font: 12px system-ui; cursor: pointer; }
 #sc-pop .sc-link:hover { text-decoration: underline; }
+
+#sc-pop .sc-spread { justify-self: start; }
+#sc-pop .sc-spread.sc-randomness { color: var(--sc-r); }
+#sc-pop .sc-spread.sc-difficulty { color: var(--sc-d); }
 
 #sc-pop .sc-val { display: grid; grid-template-columns: 1fr 46px auto; gap: 8px; align-items: center; --c: var(--sc-r); }
 #sc-pop .sc-steps { display: flex; gap: 2px; }

@@ -4,13 +4,15 @@ import test from "node:test";
 
 const page = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 const src = page("../score_overlay.js");
-const { add_point, badge, lines, make_store, one_line, put_back, set_score, take_out } = await import(`data:text/javascript;base64,${Buffer.from(src).toString("base64")}`);
+const { add_point, badge, lines, make_store, one_line, put_back, set_score, shown, spaced, spread, take_out } = await import(`data:text/javascript;base64,${Buffer.from(src).toString("base64")}`);
 
 const pick = (value, name, also = []) => ({ value, name, tip: "", also });
 const ROWS = [
   { id: "flip", label: "Flip", tip: "", kind: "toggle", default: "false", picks: [pick("false", "Off"), pick("true", "On")] },
   { id: "keys", label: "Keys", tip: "", kind: "choice", default: "own", picks: [pick("own", "Own"), pick("far", "Far"), pick("any", "Any")] },
   { id: "health", label: "Health", tip: "", kind: "number", default: 100, picks: [], min: 25, max: 500, times: 100, min_label: "One hit" },
+  { id: "gifts", label: "Gifts", tip: "", kind: "number", default: 9, picks: [], min: 1, max: 9, times: 0, min_label: null },
+  { id: "hearts", label: "Hearts", tip: "", kind: "number", default: 3, picks: [], min: 1, max: 20, times: 0, min_label: null },
   { id: "foes", label: "Foes", tip: "", kind: "multi", default: 3, picks: [] },
   { id: "items", label: "Items", tip: "", kind: "list", default: 0, picks: [] },
   { id: "shops", label: "Shops", tip: "", kind: "toggle", default: "false", picks: [pick("false", "Off"), pick("true", "Some"), pick("true", "All", [{ id: "shops_b", value: "true" }])] },
@@ -44,8 +46,9 @@ test("each kind of setting lists what can be scored", () => {
   assert.deepEqual(names("flip"), ["On"]);
   assert.deepEqual(names("keys"), ["Own", "Far", "Any"]);
   assert.deepEqual(lines(row("keys"), {}).map((l) => l.fixed), [true, false, false]);
-  assert.deepEqual(names("health"), ["One hit", "1x", "5x"]);
-  assert.deepEqual(names("health", { health: [{ at: 50 }, { at: 100 }] }), ["0.5x", "1x"]);
+  assert.deepEqual(names("gifts"), ["1", "2", "3", "4", "5", "6", "7", "8", "9"]);
+  assert.deepEqual(names("health").slice(0, 4), ["One hit", "0.5x", "1x", "1.5x"]);
+  assert.ok(names("health", { health: [{ at: 60 }, { at: 100 }] }).includes("0.6x"));
   assert.deepEqual(names("foes"), ["each one un-ticked"]);
   assert.deepEqual(names("items"), ["each one ticked"]);
   assert.deepEqual(names("shops"), ["Off", "Some", "All"]);
@@ -68,15 +71,83 @@ test("zero removes the number, taking off marks the option and points are delete
   assert.deepEqual(off.now, { far: { skip: true } });
   const back = put_back(row("keys"), { keys: off.now }, at("keys", { keys: off.now }, "Far"), { randomness: 2, difficulty: 1 });
   assert.deepEqual(back.now, scores.keys);
-  assert.deepEqual(take_out(row("health"), scores, at("health", scores, "0.6x")).now, [{ at: 25, difficulty: -9 }, { at: 100 }]);
+  const fewer = take_out(row("health"), scores, at("health", scores, "0.6x")).now;
+  assert.deepEqual(fewer.map((p) => p.at), shown(row("health")));
+  assert.deepEqual(fewer[0], { at: 25, difficulty: -9 });
   assert.equal(badge(row("health"), scores, "difficulty"), "-9");
 });
 
 test("a new point lies on the line between its neighbours", () => {
   const scores = { health: [{ at: 100 }, { at: 500, difficulty: 20, randomness: 4 }] };
-  assert.deepEqual(add_point(row("health"), scores, 300).now, [{ at: 100 }, { at: 300, randomness: 2, difficulty: 10 }, { at: 500, difficulty: 20, randomness: 4 }]);
-  assert.deepEqual(add_point(row("health"), {}, 50).now, [{ at: 25 }, { at: 50 }, { at: 100 }, { at: 500 }]);
+  assert.deepEqual(add_point(row("health"), scores, 320).now.find((p) => p.at === 320), { at: 320, randomness: 2, difficulty: 11 });
+  assert.deepEqual(add_point(row("health"), {}, 60).now.find((p) => p.at === 60), { at: 60 });
   for (const n of [100, 24, 501, 1.5, NaN]) assert.equal(add_point(row("health"), scores, n), null);
+});
+
+test("a number setting lists every value, or evenly spaced ones when there are many", () => {
+  const range = (min, max, usual) => ({ ...row("gifts"), min, max, default: usual });
+  assert.deepEqual(shown(range(0, 6, 6)), [0, 1, 2, 3, 4, 5, 6]);
+  assert.equal(shown(row("hearts")).length, 20);
+  assert.deepEqual([spaced(row("gifts")), spaced(row("hearts")), spaced(row("health"))], [false, false, true]);
+  assert.deepEqual(shown(range(1, 100, 20)).slice(0, 5), [1, 5, 10, 15, 20]);
+  assert.deepEqual(shown(range(0, 39, 0)).slice(-3), [36, 38, 39]);
+  for (const r of [range(1, 100, 33), range(0, 5000, 7), range(25, 500, 100), range(100, 1000, 100), range(4, 4, 4)]) {
+    const all = shown(r);
+    assert.ok(all.length <= 24 && [r.min, r.default, r.max].every((n) => all.includes(n)), String(all));
+    assert.deepEqual(all, [...new Set(all)].sort((a, b) => a - b));
+  }
+});
+
+test("a value without a score of its own shows the number on the line, rounded as the randomizer does", () => {
+  const v = (id, scores, key) => lines(row(id), scores).find((l) => l.key === key).v;
+  const scores = { gifts: [{ at: 1, randomness: 4, difficulty: -4 }, { at: 9 }] };
+  assert.deepEqual([2, 3, 4, 8].map((n) => v("gifts", scores, n).randomness), [3, 3, 2, undefined]);
+  assert.deepEqual([2, 3, 4, 8].map((n) => v("gifts", scores, n).difficulty), [-3, -3, -2, undefined]);
+  assert.deepEqual(v("hearts", { hearts: [{ at: 3 }, { at: 10, difficulty: 2 }] }, 20), { at: 20, difficulty: 2 });
+  assert.equal(lines(row("gifts"), {}).filter((l) => l.fixed).map((l) => l.key).join(), "9");
+});
+
+test("changing one value leaves every other value as it was", () => {
+  const scores = { gifts: [{ at: 1, randomness: 4, difficulty: -4 }, { at: 9 }] };
+  const before = lines(row("gifts"), scores);
+  const { now } = set_score(row("gifts"), scores, at("gifts", scores, "5"), "randomness", 9);
+  const after = lines(row("gifts"), { gifts: now });
+  for (const [i, l] of after.entries()) {
+    assert.equal(l.v.randomness, l.key === 5 ? 9 : before[i].v.randomness);
+    assert.equal(l.v.difficulty, before[i].v.difficulty);
+  }
+  const one = set_score(row("gifts"), {}, at("gifts", {}, "5"), "randomness", 9).now;
+  assert.equal(set_score(row("gifts"), { gifts: one }, at("gifts", { gifts: one }, "5"), "randomness", 0).now, null);
+});
+
+test("spreading fills one side from 0 at the default to the number at its end", () => {
+  const r = row("gifts");
+  const start = { gifts: [{ at: 1, randomness: 4, difficulty: -4 }, { at: 9 }] };
+  const half = { gifts: spread(r, start, 1, "randomness").now };
+  assert.deepEqual(half.gifts.map((p) => p.difficulty), lines(r, start).map((l) => l.v.difficulty));
+  const { now } = spread(r, half, 1, "difficulty");
+  assert.deepEqual(now.map((p) => p.randomness || 0), [4, 4, 3, 3, 2, 2, 1, 1, 0]);
+  assert.deepEqual(now.map((p) => p.difficulty || 0), [-4, -4, -3, -3, -2, -2, -1, -1, 0]);
+  const hearts = { hearts: [{ at: 1, difficulty: 6 }, { at: 3 }, { at: 20, difficulty: -14 }] };
+  const up = spread(row("hearts"), hearts, 20, "difficulty").now;
+  assert.deepEqual(up.slice(0, 4).map((p) => p.difficulty || 0), [6, 3, 0, -1]);
+  assert.equal(up.at(-1).difficulty, -14);
+  assert.equal(spread(r, { gifts: [{ at: 1 }, { at: 5, randomness: 3 }, { at: 9 }] }, 1, "randomness").now, null);
+});
+
+test("one spread is one save and one undo", async () => {
+  const s = server({ gifts: [{ at: 1, randomness: 4 }, { at: 9 }] });
+  const st = make_store(s.send);
+  await st.load();
+  const start = structuredClone(s.scores);
+  st.spread(row("gifts"), 1, "randomness");
+  await st.settled();
+  assert.equal(s.calls.filter((c) => c[1] === "/api/score" && c[0] === "POST").length, 1);
+  assert.equal(s.scores.gifts.length, 9);
+  st.undo();
+  await st.settled();
+  assert.deepEqual(s.scores, start);
+  assert.deepEqual(s.done, []);
 });
 
 test("edits save in order, tick the setting, and undo step by step", async () => {
