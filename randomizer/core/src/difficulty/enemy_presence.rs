@@ -360,12 +360,11 @@ mod tests {
         let Some(mut rf) = game() else {
             return;
         };
-        let d: &Data = data().unwrap();
-        let rows: Vec<Row> = bound(d, true, &[], &[]);
-        let flagged: Vec<u8> = crate::zs::compress_raw(&with_flags(&mut rf), None).unwrap();
+        let cd: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let flagged: Vec<u8> = crate::zs::compress_raw(&gold_list(&mut rf), None).unwrap();
         let have = |p: &str| -> Option<Vec<u8>> { if p == LIST { Some(flagged.clone()) } else { None } };
-        let (outs, _): (Vec<Ot>, Tally) = stage(&mut rf, &have, d, &rows, &[]).unwrap();
-        let start: String = exp_name(&flag("Skulltula"), "Gimmick_MagicBeanSoil_");
+        let (outs, _): (Vec<Ot>, Tally) = crate::difficulty::gold_presence::stage(&mut rf, &have, &cd).unwrap();
+        let start: String = exp_name(crate::enemy_souls::souls::GOLD[0].flag, "Gimmick_MagicBeanSoil_");
         let mut linked: usize = 0;
         let mut locked: usize = 0;
         let mut bad: Vec<String> = Vec::new();
@@ -388,8 +387,7 @@ mod tests {
             }
         }
         println!("SOIL {linked} soft soil Gold Skulltulas, {locked} wait for the soul, {} with a lazy check", bad.len());
-        assert_eq!(linked, 10);
-        assert!(locked >= 9, "{locked} wait for the soul");
+        assert_eq!((linked, locked), (10, 10));
         assert!(bad.is_empty(), "{} of {linked} soft soil Gold Skulltulas have a lazy check: {bad:?}", bad.len());
     }
 
