@@ -102,6 +102,47 @@ mod tests {
     }
 
     #[test]
+    fn a_mod_with_only_the_gold_soul_setting_builds_loads_cleanly_and_locks_every_gold_skulltula() {
+        let r: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !r.join("Pack").join("ZsDic.pack.zs").is_file() {
+            eprintln!("skipped: no romfs at {}, set OOTRR_ROMFS", r.display());
+            return;
+        }
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let g: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &one(), "gold soul only build", &crate::slice::generate::GenOpts::default()).unwrap();
+        assert!(g.seed_file.placements.values().any(|i| i.as_str() == ITEM));
+        let load: std::path::PathBuf = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/gold_souls_only");
+        let _ = std::fs::remove_dir_all(&load);
+        let b: crate::slice::edit::Built = crate::slice::edit::build_for(&g.seed_file, &r, &load, "ootrr-gold-souls", crate::modpack::Host::Longshot).unwrap();
+        let romfs: std::path::PathBuf = b.root.join("romfs");
+        let mut rf: crate::romfs::Romfs = crate::romfs::Romfs::open(&r).unwrap();
+        assert!(crate::flow_extra::analyzed::worked(&mut rf, &romfs).unwrap().is_none(), "flow-loads: an edited event calls a flow its row does not load");
+        let raw: Vec<u8> = rf.zs.decompress(&std::fs::read(romfs.join(crate::chest_slot::LIST)).unwrap()).unwrap();
+        let list: crate::byml::Byml = crate::byml::Byml::parse(&raw).unwrap();
+        let vanilla: crate::byml::Byml = rf.read_byml(crate::chest_slot::LIST).unwrap();
+        let bools = |y: &crate::byml::Byml| -> Vec<crate::byml::Node> { y.root.get("Data").and_then(|x| x.get("Bool")).and_then(crate::byml::Node::as_arr).unwrap().to_vec() };
+        let (new, old): (Vec<crate::byml::Node>, Vec<crate::byml::Node>) = (bools(&list), bools(&vanilla));
+        assert_eq!(new.len(), old.len() + 1);
+        let row: crate::byml::Node = crate::ap::saved::row(crate::enemy_souls::souls::GOLD[0].flag);
+        assert_eq!(new.iter().filter(|n| **n == row).count(), 1);
+        assert!(!new.iter().any(|n| crate::enemy_souls::souls::flags(true).iter().any(|f| *n == crate::ap::saved::row(f))), "enemy soul flags stay out with Enemy Souls off");
+        assert!(b.report.contains(ITEM), "{}", b.report);
+        let spots: std::collections::BTreeMap<u64, Vec<String>> = crate::difficulty::gold_presence::spots(&d).unwrap();
+        let mut seen: usize = 0;
+        for (h, files) in &spots {
+            for f in files {
+                let m: crate::byml::Byml = crate::byml::Byml::parse(&rf.zs.decompress(&std::fs::read(romfs.join(f)).unwrap()).unwrap()).unwrap();
+                let was: crate::byml::Byml = rf.read_byml(f).unwrap();
+                let find = |y: &crate::byml::Byml| -> crate::byml::Node { y.root.get("Actors").and_then(crate::byml::Node::as_arr).and_then(|v| v.iter().find(|x| crate::placement::hash_of(x) == Some(*h))).unwrap().clone() };
+                assert_ne!(find(&m), find(&was), "{f} {h:016x} is not locked by the soul");
+                seen += 1;
+            }
+        }
+        println!("GOLD BUILD: {} Gold Skulltulas, {} actors locked, flow-loads clean", spots.len(), seen);
+        let _ = std::fs::remove_dir_all(&load);
+    }
+
+    #[test]
     fn gold_souls_item_is_active_only_with_its_own_setting() {
         assert!(active(false, true, ITEM) && !active(true, false, ITEM));
         assert!(active(true, false, "Keese Soul") && !active(false, true, "Keese Soul"));
