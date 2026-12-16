@@ -107,11 +107,24 @@ fn get(rf: &mut Romfs, have: Have, p: &str) -> Res<Option<Vec<u8>>> {
     }
 }
 
-fn taken(rf: &mut Romfs, have: Have, p: &str) -> Res<()> {
-    if rf.has(p)? || have(p).is_some() {
-        return Err(E::Msg(format!("custom enemy skins: {p} is taken")));
+pub(super) fn taken(rf: &mut Romfs, have: Have, m: &Made, class: &str, p: &str) -> Res<()> {
+    if rf.has(p)? || have(p).is_some() || m.outs.iter().any(|o| o.path == p) {
+        return Err(bad(class, &format!("{p} is taken")));
     }
     Ok(())
+}
+
+pub(super) fn note(class: &str, name: &str, skins: usize, all: &Count, glow: usize) -> String {
+    let n = |k: usize, what: &str| format!("{k} {what}{}", if k == 1 { "" } else { "s" });
+    let mut parts: Vec<String> = Vec::new();
+    if skins > 0 {
+        let share: f64 = if all.blocks == 0 { 0.0 } else { all.skipped as f64 * 100.0 / all.blocks as f64 };
+        parts.push(format!("{} painted, {share:.1}% of its blocks could not be painted", n(skins, "skin")));
+    }
+    if glow > 0 {
+        parts.push(format!("{} changed", n(glow, "glow strength")));
+    }
+    format!("{class} wears {name}: {}", parts.join("; "))
 }
 
 fn entry<'a>(es: &'a [Entry], p: &str) -> Res<&'a Entry> {
@@ -140,7 +153,7 @@ fn one(rf: &mut Romfs, have: Have, rst: &Rst, r: &Recolour, t: &mut Tables, m: &
     let project_new: String = if split { renamed(&l.project, &c)? } else { l.project.clone() };
     let src: String = model_path(&l.project, &l.fmdb);
     let dst: String = model_path(&project_new, &fmdb_new);
-    taken(rf, have, &dst)?;
+    taken(rf, have, m, class, &dst)?;
     let mut mnew: Vec<u8> = l.model.clone();
     let mut anew: Vec<u8> = l.own.clone().unwrap_or_default();
     let mut all: Count = Count::default();
@@ -148,7 +161,7 @@ fn one(rf: &mut Romfs, have: Have, rst: &Rst, r: &Recolour, t: &mut Tables, m: &
         let tsrc: String = tex_path(old);
         let new: String = renamed(old, &c)?;
         let tdst: String = tex_path(&new);
-        taken(rf, have, &tdst)?;
+        taken(rf, have, m, class, &tdst)?;
         if l.in_model.contains(old) {
             rename_bfres_str(&mut mnew, old, &new)?;
         }
@@ -174,7 +187,7 @@ fn one(rf: &mut Romfs, have: Have, rst: &Rst, r: &Recolour, t: &mut Tables, m: &
     if split {
         let asrc: String = anim_path(&l.project);
         let adst: String = anim_path(&project_new);
-        taken(rf, have, &adst)?;
+        taken(rf, have, m, class, &adst)?;
         rename_bfres_str(&mut anew, &format!("{}.anim", l.project), &format!("{project_new}.anim"))?;
         let asz: u32 = rst.get(&asrc).ok_or_else(|| E::Msg(format!("custom enemy skins: {asrc} has no size table entry")))?;
         m.sizes.push((adst.clone(), asz.max(anew.len() as u32)));
@@ -224,8 +237,7 @@ fn one(rf: &mut Romfs, have: Have, rst: &Rst, r: &Recolour, t: &mut Tables, m: &
     if split {
         rw.set(PROJECT, Node::Str(project_new));
     }
-    let share: f64 = if all.blocks == 0 { 0.0 } else { all.skipped as f64 * 100.0 / all.blocks as f64 };
-    Ok(format!("{class} wears {}, {share:.1}% of the blocks of its painted skins could not be painted (textures {}, glow strengths {})", r.name, r.skins.len(), r.glow.len()))
+    Ok(note(class, &r.name, r.skins.len(), &all, r.glow.len()))
 }
 
 pub fn stage(rf: &mut Romfs, have: Have, rst: &Rst, on: &[&Recolour]) -> Res<(Made, Vec<String>)> {

@@ -7,6 +7,7 @@ use super::{allowed, is_skin};
 pub const JSON: &str = include_str!("../../../../../data/custom_enemy_skins.json");
 pub const FORMAT: i64 = 1;
 pub const MAX_GLOW: f64 = 40.0;
+pub const NAME_LEN: usize = 40;
 const WHO: &str = "custom enemy skins";
 const FIELDS: [&str; 3] = ["name", "skins", "glow"];
 const TOP: [&str; 2] = ["format", "enemies"];
@@ -57,6 +58,9 @@ fn one(class: &str, j: &Json) -> Res<Recolour> {
         return Err(bad(class, &format!("{k} is not a field of an entry")));
     }
     let name: String = j.get("name").and_then(Json::as_str).filter(|s| !s.trim().is_empty()).ok_or_else(|| bad(class, "the entry needs a name"))?.to_string();
+    if name.chars().count() > NAME_LEN || name.chars().any(char::is_control) {
+        return Err(bad(class, &format!("the name must be at most {NAME_LEN} characters with no control character")));
+    }
     let r: Recolour = Recolour { class: class.to_string(), name, skins: skins(class, j.get("skins"))?, glow: glow(class, j.get("glow"))? };
     if r.skins.is_empty() && r.glow.is_empty() {
         return Err(bad(class, "the entry changes no skin and no glow"));

@@ -347,9 +347,36 @@ pub fn verdict(read: Read, class: &str) -> Res<Verdict> {
         v.why = Some(format!("{class} cannot take a recolour: its model has no {WORD} in its name, so no copy can be named after it."));
         return Ok(v);
     }
+    let mut unnamed: Vec<Skin> = Vec::new();
+    for s in l.skins.iter().filter(|s| s.name.contains('.')) {
+        for n in variants(&s.name) {
+            if l.skins.iter().chain(&unnamed).any(|k| k.name == n) || read(&tex_path(&n))?.is_none() {
+                continue;
+            }
+            let why: String = format!("{n} is named in no model or animation file of the enemy, so no copy can be pointed at it");
+            unnamed.push(Skin { glow: is_glow(&n), name: n, why: Some(why) });
+        }
+    }
     v.skins = l.skins;
+    v.skins.extend(unnamed);
     v.glow = l.glow;
     Ok(v)
+}
+
+pub fn variants(skin: &str) -> Vec<String> {
+    let Some((stem, _)) = skin.split_once('.') else {
+        return vec![skin.to_string()];
+    };
+    let mut out: Vec<String> = Vec::new();
+    for n in 0..100 {
+        for s in [n.to_string(), format!("{n:02}")] {
+            let v: String = format!("{stem}.{s}");
+            if !out.contains(&v) {
+                out.push(v);
+            }
+        }
+    }
+    out
 }
 
 fn sources_of(class: &str) -> &'static [&'static str] {

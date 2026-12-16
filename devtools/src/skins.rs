@@ -3,7 +3,7 @@ use std::collections::BTreeMap as BM;
 use ootrr_core::ap::pack::base64;
 use ootrr_core::colors::NAMES;
 pub(crate) use ootrr_core::custom_enemies::skin::is_skin;
-use ootrr_core::custom_enemies::skin::{glows, is_glow, stem, Light, ENDS};
+use ootrr_core::custom_enemies::skin::{glows, is_glow, stem, variants, Light, ENDS};
 use ootrr_core::error::Res;
 use ootrr_core::json::Json;
 use ootrr_core::tex::bntx::{self, Tex};
@@ -83,22 +83,6 @@ fn names(model: &[u8]) -> Vec<String> {
 fn candidates(run: &str) -> Vec<&str> {
     let mut out: Vec<&str> = vec![run, &run[1..]];
     out.retain(|c| is_skin(c) && stem(c).len() > ENDS[0].len());
-    out
-}
-
-fn variants(skin: &str) -> Vec<String> {
-    let Some((stem, _)) = skin.split_once('.') else {
-        return vec![skin.to_string()];
-    };
-    let mut out: Vec<String> = Vec::new();
-    for n in 0..100 {
-        for s in [n.to_string(), format!("{n:02}")] {
-            let v: String = format!("{stem}.{s}");
-            if !out.contains(&v) {
-                out.push(v);
-            }
-        }
-    }
     out
 }
 
@@ -419,6 +403,9 @@ mod tests {
     use super::*;
     use std::collections::BTreeSet as BS;
     use ootrr_core::bfres;
+    use ootrr_core::custom_enemies::skin::{verdict, Verdict};
+    use ootrr_core::custom_enemies::{base_of, likelike_storage};
+    use ootrr_core::enemy_rando::data::{data, Data, Source};
     use ootrr_core::key_colors::look::SHINE;
     use crate::files::Files;
     use ootrr_core::json::parse as jp;
@@ -882,6 +869,38 @@ mod tests {
         }
         eprintln!("longest skin name {longest}; runs with no texture ({}): {lost:?}", lost.len());
         assert!(longest >= 48, "{longest}");
+    }
+
+    #[test]
+    fn feat_every_skin_the_card_lists_for_an_enemy_that_may_take_a_recolour_has_the_builds_verdict() {
+        let Some(mut lib) = lib() else {
+            return;
+        };
+        let d: &Data = data().unwrap();
+        let mut open: usize = 0;
+        let mut miss: Vec<String> = Vec::new();
+        for c in d.kinds.values().filter(|k| k.source == Source::Custom).map(|k| k.id.as_str()) {
+            let v: Verdict = match verdict(&mut |p: &str| read_dec(&mut lib, p, None), c) {
+                Ok(v) => v,
+                Err(e) => {
+                    miss.push(format!("{c}: {e}"));
+                    continue;
+                }
+            };
+            if v.why.is_some() {
+                continue;
+            }
+            open += 1;
+            let b: &str = base_of(c).or_else(|| (c == likelike_storage::CLASS).then_some(likelike_storage::BASE)).unwrap();
+            let j: Json = listed(&mut lib, b).unwrap().unwrap();
+            for n in rows(&j, "skins").iter().filter_map(|s| s.get("name").and_then(Json::as_str)) {
+                if !v.skins.iter().any(|s| s.name == n) {
+                    miss.push(format!("{c} ({b}): {n}"));
+                }
+            }
+        }
+        assert!(miss.is_empty(), "{} skins the card lists have no verdict:\n{}", miss.len(), miss.join("\n"));
+        assert_eq!(open, 32);
     }
 
     #[test]
