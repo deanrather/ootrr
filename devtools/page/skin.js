@@ -417,17 +417,22 @@ function skPartCard(p, i) {
     skShowLook({ part: i });
   });
   card.addEventListener("change", ev => {
-    if (ev.target === col) return;
-    SK.drag = false;
-    if (SK.over !== i) skPlain();
+    if (ev.target !== col) skDragEnd();
   });
+  card.addEventListener("focusout", skDragEnd);
   return card;
+}
+
+function skDragEnd() {
+  if (!SK.drag) return;
+  SK.drag = false;
+  if (!SK.look || SK.look.part !== SK.over) skPlain();
 }
 
 function skRenderParts() {
   SK.over = -1;
   SK.drag = false;
-  if (SK.look && SK.look.part !== undefined) skPlain();
+  if (SK.look) skPlain();
   const box = skById("sk-parts");
   if (!box) return;
   skClear(box);
@@ -859,9 +864,8 @@ async function skPickKind(kind) {
   skClearPics();
   skRenderSkins();
   skRenderParts();
-  skLoading(false);
+  skLoading(!!kind);
   if (!kind) return false;
-  skLoading(true);
   let res = null;
   try {
     res = await skJson("/api/skins?kind=" + encodeURIComponent(kind));
@@ -928,16 +932,21 @@ function skRenderKinds() {
 
 async function skLoadKinds() {
   SK.loaded = true;
+  skLoading(true);
   try {
     const res = await skJson("/api/skins/enemies");
     SK.kinds = Array.isArray(res.enemies) ? res.enemies.filter(k => k && k.kind) : [];
   } catch (e) {
+    skLoading(false);
     SK.note = "The enemy list could not be loaded: " + String(e.message || e);
     skStatus(SK.note, "bad");
     return false;
   }
   const rows = skRenderKinds();
-  if (!rows.length) return false;
+  if (!rows.length) {
+    skLoading(false);
+    return false;
+  }
   const first = rows.some(k => k.kind === SK_DEFAULT_KIND) ? SK_DEFAULT_KIND : rows[0].kind;
   const sel = skById("sk-enemy");
   if (sel) sel.value = first;
@@ -1228,7 +1237,10 @@ function skInit() {
     if (f) f.value = "";
     skRenderKinds();
   });
-  if (typeof document !== "undefined") document.addEventListener("keydown", skKeyDown);
+  if (typeof document !== "undefined") {
+    document.addEventListener("keydown", skKeyDown);
+    for (const t of ["pointerup", "pointercancel"]) document.addEventListener(t, skDragEnd);
+  }
   skRenderSaved();
   skFirstShown(() => {
     skLoadKinds();

@@ -534,8 +534,9 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .rc-pval { font-family: ui-monospace, Consolas, monospace; font-size: 12px; min-width: 50px; text-align: right; color: #cfe6ff; }
 .sk-pics { display: flex; flex-wrap: wrap; gap: 12px; }
 .sk-pic { margin: 0; flex: 1 1 300px; max-width: 480px; display: flex; flex-direction: column; gap: 4px; }
-.sk-pic img { display: block; box-sizing: border-box; width: 100%; height: auto; background: #0f1215; border: 1px solid var(--line); border-radius: 6px; image-rendering: auto; min-height: 80px; }
-.sk-box { position: relative; }
+.sk-pic img { display: block; width: 100%; height: auto; image-rendering: auto; min-height: 80px; }
+.sk-pic img:not([src]) { visibility: hidden; }
+.sk-box { position: relative; overflow: hidden; background: #0f1215; border: 1px solid var(--line); border-radius: 6px; }
 .sk-wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 8px; text-align: center; font-size: 12px; color: var(--soft); pointer-events: none; }
 .sk-wait[hidden] { display: none; }
 #sk-before { cursor: crosshair; }
