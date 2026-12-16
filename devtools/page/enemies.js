@@ -39,6 +39,7 @@ async function emLoadKinds() {
 }
 
 function emPick1(k, ev) {
+  if (!EM.sel.size) gedToolsOff();
   if (ev.ctrlKey || ev.metaKey) { if (EM.sel.has(k)) EM.sel.delete(k); else EM.sel.add(k); }
   else EM.sel = new Set([k]);
   emShow();
@@ -414,7 +415,7 @@ function drawGates(F, g) {
       g.fillStyle = colour; g.strokeStyle = "#000"; g.lineWidth = 1 * k;
       g.beginPath(); g.moveTo(ap[0], ap[1] - 8 * k); g.lineTo(ap[0] + 7 * k, ap[1]); g.lineTo(ap[0], ap[1] + 8 * k); g.lineTo(ap[0] - 7 * k, ap[1]); g.closePath(); g.fill(); g.stroke();
       g.font = `${11 * k}px system-ui, sans-serif`; g.textAlign = "left"; g.textBaseline = "middle"; g.fillStyle = "#fff"; g.strokeStyle = "#000"; g.lineWidth = 3 * k;
-      const t = (held ? "held " : "") + gt.id.replace("extra/", "");
+      const t = (held ? "held " : "") + (gt.target ? "chest " : "") + gt.id.replace("extra/", "");
       g.strokeText(t, ap[0] + 11 * k, ap[1]); g.fillText(t, ap[0] + 11 * k, ap[1]);
     }
   }
@@ -672,10 +673,8 @@ $("em-btn").addEventListener("click", () => {
   EM.open = !EM.open;
   EM.hover = null;
   if (!EM.open) {
-    if (typeof gedCancelTools === "function") gedCancelTools();
-    EM.sel = new Set();
+    gedToolsOff();
     EM.said = null;
-    mvClear();
     emAim = null;
   }
   emInfo(); emShow(); emLoad();

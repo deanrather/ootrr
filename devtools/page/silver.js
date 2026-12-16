@@ -1246,7 +1246,7 @@ function svInspector(box) {
   } else {
     const swRow = el("div", { className: "row" });
     const swPickBtn = el("button", { className: "dt-chip" + (SV.switchMode ? " on" : ""), textContent: SV.switchMode ? "Click floor on map... (Esc cancels)" : "Place switch on map" });
-    swPickBtn.addEventListener("click", () => { SV.switchMode = !SV.switchMode; svShow(); touch(); });
+    swPickBtn.addEventListener("click", svSwitchGo);
     swRow.append(swPickBtn);
     if (rec.switch) {
       const clr = el("button", { textContent: "Clear switch" });
@@ -1499,6 +1499,12 @@ function drawSilver(F, g) {
       svText(g, sp, "SW", SV_SWITCH_COLOR, boxes);
     }
   }
+}
+
+function svSwitchGo() {
+  const on = !SV.switchMode;
+  if (on) gedToolsOff();
+  SV.switchMode = on; svShow(); touch();
 }
 
 function svPickMarker(x, y) {

@@ -1,5 +1,5 @@
 "use strict";
-const GED = { ver: "", revs: {}, recs: {}, off: "", drag: null, add: null, down: null, mouse: null, raf: 0, msg: "", busy: false, chk: {}, asking: false, mg: "", mgDown: null, nw: null, nwDown: null, nwMsg: "", host: null, mode: "enemies", onUseForSilver: null, loadSeq: 0, loadingFor: "" };
+const GED = { ver: "", revs: {}, recs: {}, off: "", drag: null, add: null, down: null, mouse: null, raf: 0, msg: "", busy: false, chk: {}, asking: false, mg: "", mgDown: null, nw: null, nwDown: null, nwMsg: "", chests: [], cwhy: "", cn: null, cnDown: null, cnMsg: "", host: null, mode: "enemies", onUseForSilver: null, loadSeq: 0, loadingFor: "" };
 const GED_BAD = "#ff4d4d";
 let gedWrapEl = null;
 let gedNewEl = null;
@@ -8,6 +8,8 @@ const gedCopy = w => JSON.parse(JSON.stringify(w));
 const gedAt = e => { const C = $("gl"), b = C.getBoundingClientRect(); return [(e.clientX - b.left) * C.width / b.width, (e.clientY - b.top) * C.height / b.height]; };
 const gedTyping = e => /^(INPUT|TEXTAREA|SELECT)$/.test((e.target || {}).tagName || "") || !!(e.target || {}).isContentEditable;
 const gedMapName = () => (typeof S !== "undefined" && S.map ? S.map.name : "");
+const gedOwner = rec => ((rec && (rec.barrier || rec.target)) || {}).map || "";
+const gedLock = rec => (rec && rec.target ? (rec.locks && rec.locks.enemies) || {} : (rec && rec.barrier) || {});
 function gedActive() {
   const m = gedMapName();
   if (!m) return false;
@@ -96,13 +98,28 @@ async function gedLoad(base, seq) {
   }
   if (seq !== undefined && seq !== GED.loadSeq) return;
   GED.ver = nextVer; GED.revs = nextRevs; GED.recs = nextRecs; GED.off = nextOff;
-  GED.drag = null; GED.add = null; GED.mg = ""; GED.mgDown = null; GED.msg = ""; GED.chk = {}; GED.nw = null; GED.nwDown = null; GED.nwMsg = "";
-}
-async function gedReload() {
+  GED.drag = null; GED.add = null; GED.mg = ""; GED.mgDown = null; GED.msg = ""; GED.chk = {}; GED.nw = null; GED.nwDown = null; GED.nwMsg = ""; GED.cn = null; GED.cnDown = null; GED.cnMsg = "";
   const m = EM.name || gedMapName();
+  for (const [id, rec] of Object.entries(GED.recs || {})) if (rec && rec.target && gedOwner(rec) === m && !EM.gates.some(g => g.id === id)) EM.gates.push(gedRow(id, rec));
+  const [chests, cwhy] = await gedReadChests(m);
+  if (seq !== undefined && seq !== GED.loadSeq) return;
+  GED.chests = chests; GED.cwhy = cwhy;
+}
+async function gedReadChests(m) {
+  try {
+    const t = await get("/api/silver/targets?map=" + encodeURIComponent(m));
+    return [t.chests || [], t.game_open === false ? t.why || "no game files are open" : ""];
+  } catch (e) {
+    return [[], `The chests can't be read: ${e.message}`];
+  }
+}
+const gedHere = (seq, m) => seq === GED.loadSeq && (EM.name || gedMapName()) === m;
+async function gedReload() {
+  const m = EM.name || gedMapName(), seq = GED.loadSeq;
   const gj = await get("/api/enemies/gates?map=" + encodeURIComponent(m));
+  if (!gedHere(seq, m)) return;
   EM.gates = gj.rows;
-  await gedLoad(undoBase(m));
+  await gedLoad(undoBase(m), seq);
 }
 async function gedLoadMap(mapName) {
   if (!mapName) return;
@@ -146,11 +163,19 @@ async function gedCommit(id, patch, what) {
   const rec = GED.recs[id];
   if (!rec || !GED.ver) throw new Error(GED.off || "this gate's file entry was not read: reload the map");
   if (patch.walls && !patch.walls.length) throw new Error("a gate keeps at least one wall");
-  const before = gedCopy(rec.barrier);
-  const j = await post("/api/gates/edit", { op: "update", id, version: GED.ver, rev: GED.revs[id], record: { barrier: { ...rec.barrier, ...patch } } });
+  const record = gedPatch(rec, patch), keys = Object.keys(record), pick = r => Object.fromEntries(keys.map(k => [k, r[k] === undefined ? null : gedCopy(r[k])]));
+  const before = pick(rec);
+  const j = await post("/api/gates/edit", { op: "update", id, version: GED.ver, rev: GED.revs[id], record });
   GED.ver = j.version; GED.revs[id] = j.rev; GED.recs[id] = j.record;
-  if (what && j.changed) undoPush(what, [{ kind: "gate", map: undoBase(EM.name || gedMapName()), id, before: { barrier: before }, after: { barrier: j.record.barrier }, rev: j.rev }]);
-  return j.record.barrier;
+  if (what && j.changed) undoPush(what, [{ kind: "gate", map: undoBase(EM.name || gedMapName()), id, before, after: pick(j.record), rev: j.rev }]);
+}
+function gedPatch(rec, patch) {
+  if (!rec.target) return { barrier: { ...rec.barrier, ...patch } };
+  const out = {};
+  if ("name" in patch) out.target = { ...rec.target, name: patch.name };
+  if ("zone" in patch) out.locks = { ...rec.locks, enemies: { ...gedLock(rec), zone: patch.zone } };
+  if ("held" in patch) out.held = patch.held;
+  return out;
 }
 async function gedRun(id, patch, what) {
   GED.busy = true;
@@ -253,8 +278,16 @@ function gedCancelTools() {
   gedAddOff();
   GED.mg = ""; GED.mgDown = null;
   GED.nw = null; GED.nwDown = null; GED.nwMsg = "";
+  GED.cn = null; GED.cnDown = null; GED.cnMsg = "";
   GED.msg = "";
   if ($("ged-new") || gedNewEl) gedNewShow();
+}
+function gedToolsOff() {
+  gedCancelTools();
+  if (EM.sel.size) { EM.sel = new Set(); if (EM.open && typeof emShow === "function") emShow(); }
+  if (typeof mvClear === "function") mvClear();
+  if (typeof SV !== "undefined" && SV.switchMode) { SV.switchMode = false; if (typeof svShow === "function") svShow(); }
+  emInfo();
 }
 function gedMove() {
   GED.raf = 0;
@@ -276,7 +309,7 @@ const GED_WHAT = { move: "moved the trigger zone", corner: "resized the trigger 
 
 $("gl").addEventListener("pointerdown", e => {
   GED.down = [e.clientX, e.clientY, e.button];
-  if (e.button !== 0 || GED.busy || GED.add || GED.nw || GED.mg || !gedGatesVisible()) return;
+  if (e.button !== 0 || GED.busy || GED.add || GED.nw || GED.cn || GED.mg || !gedGatesVisible()) return;
   const h = gedHandle(...gedAt(e));
   if (!h) return;
   GED.drag = h; emDown = null; GED.mouse = gedAt(e);
@@ -549,7 +582,7 @@ function gedZoneControls(gt, box) {
     const deg = Math.round(yaw * 180 / Math.PI);
     const rst = el("button", { id: "ged-zone-reset-yaw", textContent: "Reset rotation", disabled: GED.busy, title: "Set zone yaw to 0 so it matches the randomizer" });
     rst.addEventListener("click", () => {
-      const c = gedCopy(GED.recs[gt.id].barrier.zone);
+      const c = gedCopy(gedLock(GED.recs[gt.id]).zone);
       c.yaw = 0;
       gedRun(gt.id, { zone: c }, "reset the zone rotation");
     });
@@ -560,10 +593,10 @@ function gedZoneControls(gt, box) {
   box.append(el("div", {},
     gedNum("Height", "ged-zone-h", z.height, 0.5, "How tall the zone is, from its floor up", v => {
       if (v < 0.5) { GED.msg = "The zone is at least 0.5 tall."; emInfo(); return; }
-      gedRun(gt.id, { zone: { ...gedCopy(GED.recs[gt.id].barrier.zone), height: gedR(v) } }, `set the zone height to ${gedR(v)}`);
+      gedRun(gt.id, { zone: { ...gedCopy(gedLock(GED.recs[gt.id]).zone), height: gedR(v) } }, `set the zone height to ${gedR(v)}`);
     }),
     gedNum("Floor y", "ged-zone-y", z.center[1], 0.1, "The height of the zone's floor", v => {
-      const c = gedCopy(GED.recs[gt.id].barrier.zone);
+      const c = gedCopy(gedLock(GED.recs[gt.id]).zone);
       c.center = [c.center[0], gedR(v), c.center[2]];
       gedRun(gt.id, { zone: c }, `set the zone floor to ${gedR(v)}`);
     })));
@@ -577,7 +610,7 @@ function gedZoneControls(gt, box) {
 function gedGuardControls(gt, box) {
   const rec = GED.recs[gt.id], on = GED.mg === gt.id, custom = gt.id.startsWith("extra/gate_");
   box.append(el("div", { textContent: "Guards", style: "font-weight:600;margin-top:6px" }));
-  const bk = rec.barrier && rec.barrier.guard_kind;
+  const bk = gedLock(rec).guard_kind;
   box.append(el("div", { className: "soft", id: "ged-guard-kind", textContent: `Guard kind in the gate file: ${bk || "none"}` }));
   const gs = typeof emGuards === "function" ? emGuards(gt) : [];
   box.append(el("div", { className: "soft", id: "ged-guard-list", textContent: gs.length ? `Guard placements: ${gs.map(r => `${r.kind} (${r.id})`).join(", ")}` : "Guard placements: none" }));
@@ -586,7 +619,7 @@ function gedGuardControls(gt, box) {
   const b = el("button", { id: "ged-mg", textContent: on ? "Done managing guards" : "Manage guards", disabled: GED.busy || !custom, title: custom ? "Click an enemy you added to make it a guard of this gate, or to release it. Esc ends." : "Only a custom gate can have its guards changed here" });
   b.addEventListener("click", () => {
     if (on) { gedMgOff("Stopped managing guards."); return; }
-    gedAddOff(); EM.sel = new Set(); mvClear();
+    gedToolsOff();
     GED.mg = gt.id; GED.msg = "Click an enemy you added to make it a guard of this gate; click a guard (blue ring) to release it. Vanilla enemies can't be guards. Esc ends.";
     emShow(); emInfo(); touch();
   });
@@ -596,9 +629,9 @@ function gedGuardControls(gt, box) {
 const gedF = v => (Number.isInteger(v) ? v.toFixed(1) : String(v));
 const gedPt = p => "[" + p.map(gedF).join(", ") + "]";
 const gedRow = (id, rec) => {
-  const b = (rec && rec.barrier) || {};
+  const b = (rec && (rec.barrier || rec.target)) || {}, z = gedLock(rec).zone, t = rec && rec.target;
   const watches = rec && Array.isArray(rec.watches) ? rec.watches.map(w => (typeof w === "string" ? w : w && w.placement)).filter(Boolean) : [];
-  return { id, name: b.name ?? null, walls: gedCopy(b.walls || []), zone: b.zone ? gedCopy(b.zone) : null, held: b.held ?? null, spot: b.spot ? gedCopy(b.spot) : null, watches, opens: rec ? (rec.opens ?? null) : null };
+  return { id, name: b.name ?? null, walls: gedCopy(b.walls || []), zone: z ? gedCopy(z) : null, held: (t ? rec.held : b.held) ?? null, spot: b.spot ? gedCopy(b.spot) : null, watches, opens: rec ? (rec.opens ?? null) : null, ...(t ? { target: gedCopy(t) } : {}) };
 };
 function gedAssignRow(gt, id, rec) { Object.assign(gt, gedRow(id, rec)); }
 
@@ -615,9 +648,9 @@ function gedSync(r, j) {
   if (!here) return;
   const gt = EM.gates.find(g => g.id === r.id);
   if (gt) {
-    if (j.record.barrier) gedAssignRow(gt, r.id, j.record);
+    if (j.record.barrier || j.record.target) gedAssignRow(gt, r.id, j.record);
     else { EM.gates = EM.gates.filter(g => g.id !== r.id); if (EM.gsel === r.id) EM.gsel = ""; if (GED.mg === r.id) GED.mg = ""; }
-  } else if (j.record.barrier && j.record.barrier.map === mapName) EM.gates.push(gedRow(r.id, j.record));
+  } else if (gedOwner(j.record) === mapName) EM.gates.push(gedRow(r.id, j.record));
 }
 
 function gedNewText(name, base, map, a, b, spot, z) {
@@ -661,13 +694,18 @@ function gedNewShow() {
       if (GED.nw) { gedNewOff("New gate cancelled."); return; }
       const name = inp.value.trim();
       if (!name || !gedNewReady() || GED.busy || EM.busy) return;
-      gedAddOff(); if (GED.mg) gedMgOff(""); EM.sel = new Set(); if (typeof mvClear === "function") mvClear();
-      if (EM.open && typeof emShow === "function") emShow();
+      gedToolsOff();
       GED.nw = { name, map: gedMapName() || EM.name, pts: [] }; GED.nwMsg = "Click the first end of the wall on the floor.";
       gedNewShow(); touch();
     });
     inp.addEventListener("input", gedNewShow);
-    box = el("div", { id: "ged-new", style: "margin-top:10px" }, el("div", { textContent: "New gate", style: "font-weight:600" }), inp, el("div", {}, go), el("div", { id: "ged-new-msg", className: "soft" }));
+    const cs = el("select", { id: "ged-cnew-chest", style: "width:100%;margin:3px 0" }), ck = el("select", { id: "ged-cnew-kind", style: "width:100%;margin:3px 0" });
+    const cname = el("input", { type: "text", id: "ged-cnew-name", placeholder: "Place name, e.g. the open grotto in Zora's River", style: "width:100%;margin:3px 0" });
+    const cgo = el("button", { id: "ged-cnew-go", textContent: "New chest gate" });
+    cgo.addEventListener("click", gedChestGo);
+    cs.addEventListener("change", gedNewShow); ck.addEventListener("change", gedNewShow); cname.addEventListener("input", gedNewShow);
+    box = el("div", { id: "ged-new", style: "margin-top:10px" }, el("div", { textContent: "New gate", style: "font-weight:600" }), inp, el("div", {}, go), el("div", { id: "ged-new-msg", className: "soft" }),
+      el("div", { textContent: "New chest gate", style: "font-weight:600;margin-top:8px" }), cs, cname, ck, el("div", { id: "ged-cnew-other", className: "soft" }), el("div", {}, cgo), el("div", { id: "ged-cnew-msg", className: "soft" }));
     gedNewEl = box;
   }
   if (wrap) {
@@ -684,7 +722,86 @@ function gedNewShow() {
   go.disabled = GED.nw ? false : !(ready && inp.value.trim() && !GED.busy && !EM.busy);
   go.title = ready ? "Type the place name, press this, then click the two ends of the wall and once on the side the guards stand" : (GED.off || EM.gwhy || "Open a map first");
   msg.textContent = GED.nwMsg;
+  gedChestShow(box);
 }
+
+const gedChestText = c => `${c.location || "chest " + c.hash}, room ${c.room ?? "none"}${c.why ? ` (can't be gated: ${c.why.text})` : ""}`;
+function gedOptions(sel, key, head, list) {
+  if (sel.dataset.key === key) return;
+  const keep = sel.value;
+  sel.replaceChildren(el("option", { value: "", textContent: head }), ...list);
+  sel.dataset.key = key;
+  sel.value = list.some(o => o.value === keep && !o.disabled) ? keep : "";
+}
+function gedChestWhy() {
+  if (!gedNewReady()) return GED.off || EM.gwhy || "Open a map first.";
+  if (GED.cwhy) return `Chest gates are off: ${GED.cwhy}`;
+  if (!EM.kinds.length) return EM.kwhy || "The enemy kinds are not read yet: open Enemies.";
+  return "";
+}
+function gedChestShow(box) {
+  const cs = gedById(box, "ged-cnew-chest"), ck = gedById(box, "ged-cnew-kind"), cname = gedById(box, "ged-cnew-name"), cgo = gedById(box, "ged-cnew-go");
+  gedOptions(cs, JSON.stringify(GED.chests.map(c => [c.hash, gedChestText(c)])), GED.chests.length ? "Pick a chest" : "No chests on this map", GED.chests.map(c => el("option", { value: c.hash, disabled: !!c.why, textContent: gedChestText(c) })));
+  gedOptions(ck, EM.kinds.map(k => k.kind).join(","), "Pick the guard's kind", EM.kinds.map(k => el("option", { value: k.kind, textContent: k.name || k.kind })));
+  const why = gedChestWhy(), c = GED.chests.find(x => x.hash === cs.value), on = !!GED.cn;
+  cs.disabled = ck.disabled = cname.disabled = on;
+  cgo.textContent = on ? "Cancel new chest gate" : "New chest gate";
+  cgo.disabled = on ? GED.busy : !!(why || !c || c.why || !cname.value.trim() || !ck.value || GED.busy || EM.busy);
+  cgo.title = why || "Pick a chest, type the place name and pick the guard's kind, press this, then click on the floor where the guard stands";
+  gedById(box, "ged-cnew-other").textContent = c && c.other_map ? `This chest stands in ${c.other_map} too: that age gets its own gate, with a guard at the same spot.` : "";
+  gedById(box, "ged-cnew-msg").textContent = GED.cnMsg || why;
+}
+function gedChestSay(text) { GED.cnMsg = text; gedNewShow(); touch(); }
+function gedChestOff(text) { GED.cn = null; GED.cnDown = null; gedChestSay(text || ""); }
+function gedChestGo() {
+  if (GED.busy) return;
+  if (GED.cn) { gedChestOff("New chest gate cancelled."); return; }
+  const box = $("ged-new") || gedNewEl, c = GED.chests.find(x => x.hash === gedById(box, "ged-cnew-chest").value);
+  const name = gedById(box, "ged-cnew-name").value.trim(), kind = gedById(box, "ged-cnew-kind").value;
+  if (gedChestWhy() || !c || c.why || !name || !kind || EM.busy) return;
+  gedToolsOff();
+  GED.cn = { map: gedMapName() || EM.name, chest: c.hash, other: c.other_map || null, name, kind };
+  gedChestSay("Click on the floor where the guard stands. Esc cancels.");
+}
+async function gedChestMake(pos) {
+  const cn = GED.cn, base = undoBase(cn.map), q = "?map=" + encodeURIComponent(base);
+  GED.busy = true; gedChestSay("Saving the chest gate...");
+  try {
+    const gj = await get("/api/gates" + q), pj = await get("/api/placements" + q);
+    const body = { map: cn.map, chest: cn.chest, name: cn.name, guard: { kind: cn.kind, pos }, gates_version: gj.version, placements_version: pj.version };
+    if (cn.other) body.other = { kind: cn.kind, pos };
+    const j = await post("/api/gates/chest-new", body), ids = j.gates.map(g => g.id), names = ids.map(i => i.replace("extra/", "")).join(" and ");
+    const revs = Object.fromEntries(j.gates.concat(j.placements).map(x => [x.id, x.rev]));
+    GED.cn = null;
+    await gedChestDone(base, j);
+    if (ids[0] && gedAllGates().some(g => g.id === ids[0])) EM.gsel = ids[0];
+    undoChest(`added chest gate ${names}`, base, { op: "delete", ids, revs });
+    GED.cnMsg = `Added ${names}${ids.length > 1 ? " (one for each age)" : ""}. It starts held.`;
+  } catch (e) { GED.cnMsg = `Not saved: ${e.message}`; }
+  GED.busy = false;
+  gedRefresh(); emInfo(); touch();
+}
+async function gedChestDone(base, j) {
+  for (const g of j.gates || []) gedSync({ id: g.id, map: base }, { version: j.gates_version, rev: g.rev, record: g.record === undefined ? null : g.record });
+  const m = EM.name || gedMapName(), seq = GED.loadSeq;
+  try { await mvReload(); } catch {}
+  const r = await gedReadChests(m);
+  if (gedHere(seq, m)) [GED.chests, GED.cwhy] = r;
+}
+$("gl").addEventListener("pointerdown", e => { GED.cnDown = gedActive() && GED.cn ? [e.clientX, e.clientY, e.button] : null; }, true);
+$("gl").addEventListener("pointerup", e => {
+  const d = GED.cnDown, cn = GED.cn; GED.cnDown = null;
+  if (!gedActive() || !cn || !d) return;
+  if (cn.map !== gedMapName()) { gedChestOff("New chest gate cancelled: the map changed."); return; }
+  if (d[2] !== 0 || e.button !== 0 || Math.abs(e.clientX - d[0]) + Math.abs(e.clientY - d[1]) >= 4 || GED.busy) return;
+  e.stopImmediatePropagation(); emDown = null; drag = null;
+  const g = pickGround(...gedAt(e));
+  if (!g) { gedChestSay("No floor there: click on the floor (the Collision layer must be on)."); return; }
+  gedChestMake(gedPoint(g));
+}, true);
+window.addEventListener("keydown", e => {
+  if (e.key === "Escape" && GED.cn && !GED.busy && !gedTyping(e)) gedChestOff("New chest gate cancelled.");
+});
 
 async function gedNewMake() {
   const nw = GED.nw, [a, b, spot] = nw.pts, base = undoBase(nw.map), q = p => encodeURIComponent(p.join(","));
@@ -740,6 +857,7 @@ function gedNewDraw(F, g) {
 async function gedDelete(gt) {
   const gid = gt.id, name = gid.replace("extra/", ""), base = undoBase(EM.name || gedMapName());
   if (!gid.startsWith("extra/gate_")) { GED.msg = "Only a custom gate (extra/gate_NN) can be deleted here."; emInfo(); return; }
+  if (gt.target) { gedChestDelete(gt); return; }
   GED.busy = true; EM.busy = true; GED.msg = `Deleting ${name}...`; emInfo(); touch();
   const wrote = [];
   let ok = false, bad = "", pv = "", nGuards = 0;
@@ -779,20 +897,43 @@ async function gedDelete(gt) {
   if (EM.open && typeof emShow === "function") emShow();
   emInfo(); touch();
 }
+const gedPair = gt => [gt.id].concat(Object.entries(GED.recs).filter(([k, r]) => k !== gt.id && r && r.target && r.target.chest_hash === gt.target.chest_hash).map(([k]) => k));
+const gedNames = ids => ids.map(i => i.replace("extra/", "")).join(" and ");
+async function gedChestDelete(gt) {
+  const base = undoBase(EM.name || gedMapName()), ids = gedPair(gt), names = gedNames(ids), both = ids.length > 1 ? " (both ages)" : "", q = "?map=" + encodeURIComponent(base);
+  GED.busy = true; EM.busy = true; GED.msg = `Deleting chest gate ${names}${both} and their guards...`; emInfo(); touch();
+  let ok = false, bad = "", n = 0;
+  try {
+    const gj = await get("/api/gates" + q), pj = await get("/api/placements" + q);
+    const guards = pj.placements.filter(p => ids.includes(p.gate)).map(p => p.id);
+    const revs = Object.fromEntries(ids.map(i => [i, gj.revs[i]]).concat(guards.map(p => [p, pj.revs[p]])));
+    const j = await post("/api/gates/chest-new", { op: "delete", ids, revs, gates_version: gj.version, placements_version: pj.version });
+    n = j.placements.length;
+    await gedChestDone(base, j);
+    undoChest(`deleted chest gate ${names}${both}`, base, { op: "restore", gates: j.gates, placements: j.placements });
+    ok = true;
+  } catch (e) { bad = e.message; }
+  GED.busy = false; EM.busy = false;
+  GED.msg = ok ? `Saved: deleted chest gate ${names}${both} and their ${n} guard${n === 1 ? "" : "s"}.` : `Not saved: ${bad}`;
+  if (EM.open && typeof emShow === "function") emShow();
+  emInfo(); touch();
+}
 function gedDeleteControls(gt, box) {
   const custom = gt.id.startsWith("extra/gate_"), n = typeof emGuards === "function" ? emGuards(gt).length : (gt.watches || []).length;
-  const b = el("button", { id: "ged-del", textContent: "Delete gate", disabled: GED.busy || EM.busy || !custom, title: custom ? `Remove this gate and clear the gate of its ${n} guard${n === 1 ? "" : "s"} (the enemies stay). Ctrl+Z undoes it.` : "Only a custom gate can be deleted here" });
+  const pair = gt.target ? gedPair(gt) : [], both = pair.length > 1;
+  const title = gt.target ? `Remove ${both ? `this chest gate for both ages (${gedNames(pair)})` : "this chest gate"} and its guard enemies. Ctrl+Z undoes it.` : `Remove this gate and clear the gate of its ${n} guard${n === 1 ? "" : "s"} (the enemies stay). Ctrl+Z undoes it.`;
+  const b = el("button", { id: "ged-del", textContent: both ? "Delete chest gate (both ages)" : "Delete gate", disabled: GED.busy || EM.busy || !custom, title: custom ? title : "Only a custom gate can be deleted here" });
   b.addEventListener("click", () => { gedAddOff(); gedDelete(gt); });
   box.append(el("div", { style: "margin-top:8px" }, b));
 }
 
 function gedMetaControls(gt, box) {
-  const rec = GED.recs[gt.id], b = (rec && rec.barrier) || {};
+  const b = gedRow(gt.id, GED.recs[gt.id]);
   const inp = el("input", { type: "text", id: "ged-name", value: b.name || "", placeholder: "Place name", disabled: GED.busy, style: "width:100%;margin:3px 0" });
   const saveBtn = el("button", { id: "ged-name-save", textContent: "Save", disabled: GED.busy, title: "Save this gate's place name" });
   const saveName = () => {
     if (GED.busy || !inp.isConnected) return;
-    const curRec = GED.recs[gt.id], curName = (curRec && curRec.barrier && curRec.barrier.name) || "";
+    const curName = gedRow(gt.id, GED.recs[gt.id]).name || "";
     const next = inp.value.trim();
     if (next === curName) return;
     if (!next) { GED.msg = "Place name cannot be empty."; emInfo(); return; }
@@ -829,12 +970,20 @@ function gedControls(gt, box) {
     box.append(el("div", { className: "warn", textContent: GED.off || "This gate is not in the gate file: its walls can't be edited." }));
     return;
   }
-  if (!rec.barrier) {
+  if (!rec.barrier && !rec.target) {
     box.append(el("div", { className: "soft", style: "margin-top:4px", textContent: "Vanilla gate: barrier walls and zone are only edited on custom gates (extra/gate_*)." }));
     if (GED.mode !== "silver") gedGuardControls(gt, box);
     return;
   }
   gedMetaControls(gt, box);
+  if (rec.barrier) gedWallControls(gt, box);
+  else box.append(el("div", { className: "soft", style: "margin-top:4px", textContent: `Chest gate: it shuts ${emOpens(rec.opens)}. It has no walls.` }));
+  gedZoneControls(gt, box);
+  if (GED.mode !== "silver") gedGuardControls(gt, box);
+  gedDeleteControls(gt, box);
+  box.append(el("div", { id: "ged-msg", className: "soft", textContent: GED.msg || `${rec.barrier ? "Drag a white end to move a wall end. " : ""}Drag inside the zone to move it, or a square corner to resize it. Each change is saved when you let go.` }));
+}
+function gedWallControls(gt, box) {
   box.append(el("div", { textContent: "Walls", style: "font-weight:600;margin-top:6px" }));
   const walls = gt.walls || [];
   walls.forEach((w, i) => {
@@ -849,14 +998,10 @@ function gedControls(gt, box) {
   });
   const a = el("button", { id: "ged-add", textContent: GED.add ? "Cancel add wall" : "Add wall", disabled: GED.busy, title: "Click the floor twice: the two ends of the new wall" });
   a.addEventListener("click", () => {
-    if (GED.add) { gedAddOff(); GED.msg = "Add wall cancelled."; } else { GED.add = { id: gt.id, p1: null }; GED.msg = "Click the first end of the new wall on the floor."; }
+    if (GED.add) { gedAddOff(); GED.msg = "Add wall cancelled."; } else { gedToolsOff(); GED.add = { id: gt.id, p1: null }; GED.msg = "Click the first end of the new wall on the floor."; }
     emInfo(); touch();
   });
   box.append(el("div", { style: "margin-top:4px" }, a));
-  gedZoneControls(gt, box);
-  if (GED.mode !== "silver") gedGuardControls(gt, box);
-  gedDeleteControls(gt, box);
-  box.append(el("div", { id: "ged-msg", className: "soft", textContent: GED.msg || "Drag a white end to move a wall end. Drag inside the zone to move it, or a square corner to resize it. Each change is saved when you let go." }));
 }
 function gedEnsureSlot() {
   if (GED.host) {
@@ -907,7 +1052,9 @@ function gedRenderList(list) {
       el("div", { textContent: gt.id.replace("extra/", ""), style: "font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" }),
       el("div", { className: "soft", textContent: gt.name || "(no name)", style: "font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" })
     );
-    const tags = el("div", { style: "display:flex;gap:4px;flex:none;align-items:center" });
+    const tags = el("div", { style: "display:flex;gap:4px;flex:none;align-items:center" }), rec = GED.recs[gt.id];
+    if (gt.target) tags.append(el("span", { className: "dt-pill", textContent: "Chest" }));
+    if (rec && rec.shut_in) tags.append(el("span", { className: "dt-pill", textContent: "Shut in" }));
     if (gt.held) tags.append(el("span", { className: "dt-pill warn", textContent: "Held" }));
     if (GED.mode !== "silver") {
       const n = typeof emGuards === "function" ? emGuards(gt).length : (gt.watches || []).length;
@@ -917,6 +1064,8 @@ function gedRenderList(list) {
     item.addEventListener("click", () => {
       if (typeof MV !== "undefined" && MV.picked && MV.picked.size) MV.picked = new Set();
       EM.gsel = gt.id;
+      const c = gt.target && GED.chests.find(x => emHex(x.hash) === gt.target.chest_hash), at = c ? c.pos : gt.target && gt.zone && gt.zone.center;
+      if (at && typeof svFocus === "function") svFocus(at);
       gedRefresh();
       if (typeof emInfo === "function") emInfo();
       if (typeof touch === "function") touch();
