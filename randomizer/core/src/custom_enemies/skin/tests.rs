@@ -156,7 +156,7 @@ fn feat_the_shipped_file_reads_and_each_entry_passes_its_game_checks() {
     let Some(mut rf) = game() else { return };
     for r in &all {
         let l: Look = base_look(&mut rf, &r.class);
-        build::check(r, &l).unwrap();
+        build::check(r, &l.skins, &l.glow).unwrap();
     }
     println!("{} entries", all.len());
 }
@@ -255,7 +255,7 @@ fn feat_the_build_refuses_what_the_base_lacks_or_cannot_wear_and_names_the_enemy
     for (class, e, want) in &cases {
         let r: Vec<Recolour> = file::parse(&file_of(&[e.clone()])).unwrap();
         let l: &Look = &ls.iter().find(|x| x.0 == *class).unwrap().1;
-        let got: String = build::check(&r[0], l).err().map(|e| e.to_string()).unwrap_or_default();
+        let got: String = build::check(&r[0], &l.skins, &l.glow).err().map(|e| e.to_string()).unwrap_or_default();
         println!("{got}");
         if !got.contains(want) || !got.contains(class.as_str()) {
             misses.push(format!("{class}: want {want}, got {got:?}"));

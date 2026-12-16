@@ -1,7 +1,8 @@
 mod build;
-mod file;
+pub mod file;
 
 pub(crate) use build::write;
+pub use build::{check, code, paint, renamed};
 use file::Recolour;
 
 use std::collections::BTreeMap as BM;
@@ -20,7 +21,7 @@ use crate::song_models::NAMES;
 
 pub type Read<'a> = &'a mut dyn FnMut(&str) -> Res<Option<Vec<u8>>>;
 
-const PLAIN: [&str; 18] = [
+pub const PLAIN: [&str; 18] = [
     "Enemy_C_Anubis",
     "Enemy_C_BigOcto",
     "Enemy_C_BubbleGreenBig",
@@ -40,7 +41,7 @@ const PLAIN: [&str; 18] = [
     "Enemy_C_Stalchild",
     "Enemy_C_StalchildBig",
 ];
-const LOOK: [&str; 14] = [
+pub const LOOK: [&str; 14] = [
     "Enemy_C_BubbleBlue",
     "Enemy_C_BubbleWhite",
     "Enemy_C_FloormasterMini",
@@ -56,7 +57,7 @@ const LOOK: [&str; 14] = [
     "Enemy_C_TektiteRed",
     "Enemy_C_Wallmaster",
 ];
-const NOT: [(&str, &str); 4] = [
+pub const NOT: [(&str, &str); 4] = [
     ("Enemy_C_BeamosLongRange", "part of its grey is set in its materials, so the picture on the page would be wrong"),
     ("Enemy_C_DarkLink", "it wears the skins of Link"),
     ("Enemy_C_Gerudo", "it wears the skins of the Gerudo"),
@@ -133,7 +134,7 @@ fn allowed(class: &str) -> Result<(), String> {
     }
 }
 
-fn base(class: &str) -> Option<&'static str> {
+pub fn base(class: &str) -> Option<&'static str> {
     super::base_of(class).or_else(|| (class == likelike_storage::CLASS).then_some(likelike_storage::BASE))
 }
 
@@ -154,7 +155,7 @@ pub fn is_glow(s: &str) -> bool {
     is_skin(s) && stem(s).ends_with(GLOW_END)
 }
 
-fn tex_path(name: &str) -> String {
+pub fn tex_path(name: &str) -> String {
     format!("Tex/{name}.bntx.zs")
 }
 

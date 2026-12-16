@@ -24,7 +24,7 @@ use crate::staging::Out;
 use crate::zs;
 
 use super::file::{bad, load, Recolour};
-use super::{anim_path, look, model_path, tex_path, Look, Skin};
+use super::{anim_path, look, model_path, tex_path, Light, Look, Skin};
 
 const PREFIX: &str = "Enemy_C_";
 const WORD: &str = "Enemy";
@@ -58,16 +58,16 @@ pub fn renamed(name: &str, code: &str) -> Res<String> {
     Ok(name.replacen(WORD, &format!("C{code}"), 1))
 }
 
-pub fn check(r: &Recolour, l: &Look) -> Res<()> {
+pub fn check(r: &Recolour, skins: &[Skin], glow: &[Light]) -> Res<()> {
     for (t, _) in &r.skins {
-        match l.skins.iter().find(|s| s.name == *t) {
+        match skins.iter().find(|s| s.name == *t) {
             None => return Err(bad(&r.class, &format!("its model has no texture {t}"))),
             Some(Skin { why: Some(w), .. }) => return Err(bad(&r.class, &format!("{t} cannot be painted, as {w}"))),
             Some(_) => {}
         }
     }
     for (m, _) in &r.glow {
-        match l.glow.iter().find(|g| g.name == *m) {
+        match glow.iter().find(|g| g.name == *m) {
             None => return Err(bad(&r.class, &format!("its model has no material {m} with a glow strength"))),
             Some(g) => {
                 if let Some(w) = g.why() {
@@ -134,7 +134,7 @@ fn one(rf: &mut Romfs, have: Have, rst: &Rst, r: &Recolour, t: &mut Tables, m: &
     pool.add_pack(&es)?;
     let want: Vec<String> = r.skins.iter().map(|s| s.0.clone()).collect();
     let l: Look = look(&mut |p: &str| get(rf, have, p), &pool, class, Some(&want))?;
-    check(r, &l)?;
+    check(r, &l.skins, &l.glow)?;
     let split: bool = r.skins.iter().any(|(n, _)| l.in_own.contains(n));
     let fmdb_new: String = renamed(&l.fmdb, &c)?;
     let project_new: String = if split { renamed(&l.project, &c)? } else { l.project.clone() };
