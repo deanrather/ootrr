@@ -2145,7 +2145,9 @@ mod tests {
         for o in outs.iter().filter(|o| o.path.starts_with("Logic/Gimmick_EnemyGate_")) {
             let a: Ainb = Ainb::parse(&o.z).unwrap();
             let id: u8 = o.path["Logic/Gimmick_EnemyGate_".len()..][..2].parse().unwrap();
-            let get: usize = a.find_els(saved_flags::LOGIC_GET)[0];
+            let gate: &Gate = gs().iter().find(|g| g.id == id).unwrap();
+            let flag: String = saved_flags::name(SAVED_KIND, gate.map, u64::from(gate.id));
+            let get: usize = a.find_els(saved_flags::LOGIC_GET).into_iter().find(|&i| a.in_str(i, saved_flags::LOGIC_NAME) == Some(flag.as_str())).unwrap();
             let gone: usize = (0..a.els.len()).find(|&i| a.el_name(i) == OR_PLAIN && multi_of(&a, i).len() == 2 && a.el_name(multi_of(&a, i)[1].0) == DELAY_NODE).unwrap();
             let parts: Vec<(usize, u16)> = multi_of(&a, gone);
             let late: crate::ainb::Input = a.input(BOOL, a.find_in(parts[1].0, BOOL, "Bool").unwrap()).unwrap();
