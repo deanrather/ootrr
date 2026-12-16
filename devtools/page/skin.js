@@ -253,7 +253,7 @@ function skPlain() {
 }
 
 function skLookKey() {
-  return JSON.stringify([SK.gen, SK.look, SK.parts.length]);
+  return JSON.stringify([SK.gen, SK.look, SK.parts.length, SK.parts.map(p => p.area || null)]);
 }
 
 async function skLook() {
@@ -405,6 +405,7 @@ function skPartCard(p, i) {
   whole.addEventListener("click", () => {
     p.area = null;
     skBoxUi();
+    if (SK.look) skLook();
     skRelease();
   });
   skDrawButtons(draw, whole, p, i);
@@ -553,7 +554,7 @@ function skDown(ev) {
   const anchor = c ? [o[c[0]], o[c[1]]] : at;
   const from = c ? [o[c[2]], o[c[3]]] : at;
   clearTimeout(SK.hoverTimer);
-  SK.grab = { mode, p, at, x: ev.clientX, y: ev.clientY, orig: o, anchor, from, moved: false, painted: false, box: null };
+  SK.grab = { id: ev.pointerId, mode, p, at, x: ev.clientX, y: ev.clientY, orig: o, anchor, from, moved: false, painted: false, box: null };
   const t = ev.currentTarget;
   if (t && t.setPointerCapture && ev.pointerId !== undefined) t.setPointerCapture(ev.pointerId);
   if (ev.preventDefault) ev.preventDefault();
@@ -562,7 +563,7 @@ function skDown(ev) {
 
 function skMove(ev) {
   const g = SK.grab;
-  if (!g) return false;
+  if (!g || ev.pointerId !== g.id) return false;
   if (!g.moved && Math.hypot(ev.clientX - g.x, ev.clientY - g.y) < SK_CLICK_PX) return false;
   if (!g.moved) {
     g.moved = true;
@@ -584,10 +585,11 @@ function skMove(ev) {
 
 function skUp(ev) {
   const g = SK.grab;
-  if (!g) return false;
-  if (ev.type !== "pointercancel") skMove(ev);
+  if (!g || ev.pointerId !== g.id) return false;
+  const up = ev.type === "pointerup";
+  if (up) skMove(ev);
   SK.grab = null;
-  if (!g.moved) return ev.type === "pointercancel" ? false : skClick(ev);
+  if (!g.moved) return up ? skClick(ev) : false;
   if (g.mode === "click") return false;
   if (g.box) {
     SK.show = SK.parts.indexOf(g.p);
@@ -1360,6 +1362,7 @@ function skInit() {
   pic?.addEventListener("pointermove", skMove);
   pic?.addEventListener("pointerup", skUp);
   pic?.addEventListener("pointercancel", skUp);
+  pic?.addEventListener("lostpointercapture", skUp);
   pic?.addEventListener("mousemove", skHover);
   pic?.addEventListener("mouseleave", skPlain);
   skById("sk-before")?.addEventListener("dragstart", e => e.preventDefault());

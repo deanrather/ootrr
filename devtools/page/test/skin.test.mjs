@@ -1603,7 +1603,10 @@ test("feat: the four corner handles resize the box, a corner past the other side
   const html = fs.readFileSync(path.resolve(here, "..", "index.html"), "utf8");
   const h = html.match(/\.sk-handle \{[^}]*\}/)[0];
   assert.ok(h.includes("width: 12px") && h.includes("height: 12px"));
-  for (const c of ["nw", "ne", "sw", "se"]) assert.ok(html.includes(`<span class="sk-handle" data-h="${c}"></span>`), c);
+  for (const c of ["nw", "ne", "sw", "se"]) {
+    assert.ok(html.includes(`<span class="sk-handle" data-h="${c}"></span>`), c);
+    assert.match(html, new RegExp(`\\.sk-handle\\[data-h="${c}"\\] \\{ [a-z]+: 0; [a-z]+: 0;`), c);
+  }
 });
 
 test("feat: a press and release under 4 px picks a colour, inside a box too, and a drag never picks or previews", async () => {
@@ -1642,7 +1645,98 @@ test("feat: a press takes the pointer and stops the browser's image drag", () =>
   const html = fs.readFileSync(path.resolve(here, "..", "index.html"), "utf8");
   assert.ok(html.includes('<img id="sk-before" alt="The skin as the game has it" draggable="false">'));
   const src = fs.readFileSync(skinPath, "utf8");
-  for (const t of ["pointerdown", "pointermove", "pointerup", "pointercancel", "dragstart"]) assert.ok(src.includes(`"${t}"`), t);
+  for (const t of ["pointerdown", "pointermove", "pointerup", "pointercancel", "lostpointercapture", "dragstart"]) assert.ok(src.includes(`"${t}"`), t);
+});
+
+test("feat: a cancelled or lost pointer picks nothing and leaves the box where the last move put it, and a lost capture after a release does nothing", async () => {
+  const { ctx, sent, ptr, box, area } = areaCtx();
+  for (const t of ["pointercancel", "lostpointercapture"]) {
+    ctx.skDown(ptr("pointerdown", 50, 50));
+    ctx.skUp(ptr(t, 50, 50));
+    assert.equal(ctx.SK.grab, null, t);
+  }
+  await tickOf();
+  assert.deepEqual(sent, []);
+  assert.equal(ctx.SK.parts.length, 1);
+  ctx.skArm(0);
+  ctx.skDown(ptr("pointerdown", 10, 10));
+  ctx.skUp(ptr("pointercancel", 60, 60));
+  assert.equal(area(), "null");
+  assert.equal(ctx.SK.arm, 0);
+  ctx.skArm(-1);
+  ctx.SK.show = 0;
+  for (const t of ["pointercancel", "lostpointercapture"]) {
+    ctx.SK.parts[0].area = [0.1, 0.1, 0.3, 0.3];
+    ctx.skDown(ptr("pointerdown", 20, 20, box));
+    ctx.skMove(ptr("pointermove", 30, 30));
+    ctx.skUp(ptr(t, 80, 80));
+    assert.equal(area(), "[0.2,0.2,0.4,0.4]", t);
+  }
+  ctx.SK.parts[0].area = [0.1, 0.1, 0.3, 0.3];
+  ctx.skDown(ptr("pointerdown", 20, 20, box));
+  ctx.skUp(ptr("pointerup", 40, 40));
+  assert.equal(area(), "[0.3,0.3,0.5,0.5]");
+  const steps = ctx.SK.hist.length;
+  assert.equal(ctx.skUp(ptr("lostpointercapture", 90, 90)), false);
+  assert.equal(area(), "[0.3,0.3,0.5,0.5]");
+  assert.equal(ctx.SK.hist.length, steps);
+});
+
+test("feat: a second finger or pen does not take over a drag", async () => {
+  const { ctx, ptr, box, area, sent } = areaCtx();
+  ctx.SK.parts[0].area = [0.1, 0.1, 0.3, 0.3];
+  ctx.SK.show = 0;
+  const other = (type, x, y) => ({ ...ptr(type, x, y), pointerId: 2 });
+  ctx.skDown(ptr("pointerdown", 20, 20, box));
+  assert.equal(ctx.skDown(other("pointerdown", 60, 60)), false);
+  ctx.skMove(other("pointermove", 90, 90));
+  assert.equal(area(), "[0.1,0.1,0.3,0.3]");
+  ctx.skUp(other("pointerup", 90, 90));
+  ctx.skUp(other("pointercancel", 90, 90));
+  assert.notEqual(ctx.SK.grab, null);
+  ctx.skMove(ptr("pointermove", 30, 30));
+  ctx.skUp(ptr("pointerup", 30, 30));
+  assert.equal(area(), "[0.2,0.2,0.4,0.4]");
+  await tickOf();
+  assert.equal(sent.some(s => s[0].startsWith("/api/skin/pixel")), false);
+});
+
+test("feat: Whole skin asks the card's preview again and drops a late answer made with the old area, and undo takes the preview down", async () => {
+  const gates = [];
+  const picks = [];
+  const { ctx } = areaCtx({
+    fetch: (url, opt) => {
+      if (url !== "/api/skin/pick") return Promise.resolve(png());
+      picks.push(JSON.parse(opt.body));
+      const g = later();
+      gates.push(g);
+      return g.p;
+    }
+  });
+  const pics = [];
+  ctx.skSetPic = (id, u) => pics.push([id, u]);
+  ctx.SK.parts[0].area = [0.1, 0.1, 0.3, 0.3];
+  ctx.skHistReset();
+  const card = ctx.skPartCard(ctx.SK.parts[0], 0);
+  card.fire("mouseenter");
+  assert.equal(picks.length, 1);
+  buttonOf(card, "Whole skin").fire("click");
+  gates[0].go(png({ png: "OLD" }));
+  await tickOf();
+  await tickOf();
+  assert.equal(befores(pics).includes("data:image/png;base64,OLD"), false);
+  assert.equal(picks.length, 2);
+  assert.equal("area" in picks[1].parts[0], false);
+  gates[1].go(png({ png: "NEW" }));
+  await tickOf();
+  assert.equal(befores(pics).at(-1), "data:image/png;base64,NEW");
+  card.fire("mouseenter");
+  await ctx.skUndo();
+  assert.equal(JSON.stringify(ctx.SK.parts[0].area), "[0.1,0.1,0.3,0.3]");
+  gates[2].go(png({ png: "LATE" }));
+  await tickOf();
+  assert.equal(befores(pics).includes("data:image/png;base64,LATE"), false);
+  assert.equal(befores(pics).at(-1), "data:before");
 });
 
 test("feat: a drag that ends where it began is no step, and Whole skin is one step that undo takes back", async () => {
