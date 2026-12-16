@@ -5,6 +5,7 @@ mod graph;
 mod parity;
 mod verify;
 
+use std::collections::BTreeMap as BM;
 use std::fmt;
 
 use crate::ainb::{retitle, Ainb};
@@ -68,10 +69,27 @@ pub struct Note {
 }
 
 #[derive(Clone, Debug)]
+pub struct Put {
+    pub id: String,
+    pub card: String,
+    pub els: BM<String, usize>,
+    pub made: Vec<usize>,
+    pub first: usize,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Adds {
+    pub cards: Vec<Put>,
+    pub open: Option<usize>,
+}
+
+#[derive(Clone, Debug)]
 pub struct Applied {
     pub entries: Vec<Entry>,
     pub notes: Vec<Note>,
     pub own: Vec<String>,
+    pub fight_adds: Adds,
+    pub module_adds: Adds,
 }
 
 struct Names {
@@ -254,9 +272,9 @@ pub fn apply(base_pack: &[Entry], r: &Recipe, rf: &mut Romfs) -> Result<Applied,
     let kit: Option<Kit> = if cards.is_empty() { None } else { Some(add::kit(rf, &r.base, base_pack, &cards)?) };
     let mut notes: Vec<Note> = Vec::new();
     let mut out: Vec<Entry> = base_pack.to_vec();
-    let (fight, mut nf): (Vec<u8>, Vec<Note>) = graph::patch(&find(base_pack, &n.fight)?.data, stem(&n.fight_new), "fight:LandBattle", &fights, kit.as_ref())?;
+    let (fight, mut nf, fight_adds): (Vec<u8>, Vec<Note>, Adds) = graph::patch(&find(base_pack, &n.fight)?.data, stem(&n.fight_new), "fight:LandBattle", &fights, kit.as_ref())?;
     notes.append(&mut nf);
-    let (module, mut nm): (Vec<u8>, Vec<Note>) = graph::patch(&find(base_pack, &n.module)?.data, stem(&n.module_new), "action:BasicAttack", &actions, kit.as_ref())?;
+    let (module, mut nm, module_adds): (Vec<u8>, Vec<Note>, Adds) = graph::patch(&find(base_pack, &n.module)?.data, stem(&n.module_new), "action:BasicAttack", &actions, kit.as_ref())?;
     notes.append(&mut nm);
     out.push(Entry { name: n.fight_new.clone(), data: fight });
     out.push(Entry { name: n.module_new.clone(), data: module });
@@ -267,7 +285,7 @@ pub fn apply(base_pack: &[Entry], r: &Recipe, rf: &mut Romfs) -> Result<Applied,
     out.push(Entry { name: n.perc_new.clone(), data: perception(&find(base_pack, &n.perc)?.data, &datas, &mut notes)? });
     out.push(Entry { name: pk::actor_file(&n.enemy), data: pk::actor_param_with(&n.base, &[(PERCEPTION_REF, format!("?{}", n.perc_new)), (BSA_REF, format!("?{}", n.bsa_new()))])? });
     notes.sort_by_key(|x| x.change);
-    Ok(Applied { entries: out, notes, own: n.own() })
+    Ok(Applied { entries: out, notes, own: n.own(), fight_adds, module_adds })
 }
 
 pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, r: &Recipe) -> Result<(Made, Vec<Note>), Fail> {
@@ -953,7 +971,7 @@ mod tests {
         let mut kit: Kit = add::kit(&mut game().unwrap(), BASE, &l.es, &[card]).unwrap();
         kit.asb.extend_from_slice(b"\0Run\0Walk\0");
         let items: Vec<(usize, &Change)> = changes.iter().enumerate().collect();
-        let (data, notes): (Vec<u8>, Vec<Note>) = graph::patch(&find(&l.es, path).unwrap().data, "t", what, &items, Some(&kit)).unwrap();
+        let (data, notes, _): (Vec<u8>, Vec<Note>, Adds) = graph::patch(&find(&l.es, path).unwrap().data, "t", what, &items, Some(&kit)).unwrap();
         assert!(notes.is_empty(), "{notes:?}");
         let after: Ainb = Ainb::parse(&data).unwrap();
         assert!(crate::ainb::audit(&after).is_empty(), "{card}: {:?}", crate::ainb::audit(&after));

@@ -27,13 +27,13 @@ fn where_in(g: &Graph) -> &'static str {
     }
 }
 
-fn title(tt: &[Tt], r: &Recipe, l: &'static str, c: &Card) -> String {
+fn title(tt: &[Tt], cards: &Cards, r: &Recipe, l: &'static str, c: &Card) -> String {
     match c {
         Card::Added(id) => r
             .changes
             .iter()
             .find_map(|x| match x {
-                Change::Add { id: i, card, .. } if i == id => Some(format!("the new card {card}")),
+                Change::Add { id: i, card, .. } if i == id => Some(format!("the new card \u{201c}{}\u{201d}", cards.card(card).map_or(card.as_str(), |t| t.name.as_str()))),
                 _ => None,
             })
             .unwrap_or_else(|| format!("the new card {id}")),
@@ -59,7 +59,7 @@ pub fn words(r: &Recipe, tt: &[Tt], cards: &Cards, perception: Option<&[u8]>) ->
                 let l: &'static str = level(graph);
                 let t: String = match to {
                     Target::End => "the end".to_string(),
-                    Target::Card(x) => title(tt, r, l, x),
+                    Target::Card(x) => title(tt, cards, r,l, x),
                 };
                 match (from, exit) {
                     (Source::Start, _) => format!("{}: the start now leads to {t}.", where_in(graph)),
@@ -70,18 +70,18 @@ pub fn words(r: &Recipe, tt: &[Tt], cards: &Cards, perception: Option<&[u8]>) ->
                             Card::Added(_) => at.clone(),
                         };
                         if at == "+" {
-                            format!("{}: {} gets one more exit, to {t}.", where_in(graph), title(tt, r, l, x))
+                            format!("{}: {} gets one more exit, to {t}.", where_in(graph), title(tt, cards, r,l, x))
                         } else {
-                            format!("{}: {}, \u{201c}{label}\u{201d} now leads to {t}.", where_in(graph), title(tt, r, l, x))
+                            format!("{}: {}, \u{201c}{label}\u{201d} now leads to {t}.", where_in(graph), title(tt, cards, r,l, x))
                         }
                     }
                 }
             }
             Change::Add { graph, card, .. } => {
                 let n: String = cards.card(card).map_or(card.clone(), |x| x.name.clone());
-                format!("{}: add the card \u{201c}{n}\u{201d} (adding is not built yet).", where_in(graph))
+                format!("{}: added the card \u{201c}{n}\u{201d}.", where_in(graph))
             }
-            Change::Remove { graph, node } => format!("{}: took {} out of its row.", where_in(graph), title(tt, r, level(graph), node)),
+            Change::Remove { graph, node } => format!("{}: took {} out of its row.", where_in(graph), title(tt, cards, r,level(graph), node)),
             Change::Set { graph, node, value, to } => {
                 let l: &'static str = level(graph);
                 let f: Option<&(String, String, String, f64)> = match node {
@@ -89,11 +89,11 @@ pub fn words(r: &Recipe, tt: &[Tt], cards: &Cards, perception: Option<&[u8]>) ->
                     Card::Added(_) => None,
                 };
                 let (name, unit, scale): (String, String, f64) = f.map_or((value.clone(), String::new(), 1.0), |f| (f.1.clone(), f.2.clone(), f.3));
-                format!("{}: {}, {} set to {}{}.", where_in(graph), title(tt, r, l, node), name.to_lowercase(), shown(to, scale), unit_text(&unit))
+                format!("{}: {}, {} set to {}{}.", where_in(graph), title(tt, cards, r,l, node), name.to_lowercase(), shown(to, scale), unit_text(&unit))
             }
             Change::Feed { graph, node, value, source, source_value } => {
                 let l: &'static str = level(graph);
-                format!("{}: {} reads {value} from {} ({source_value}) (feeding is not built yet).", where_in(graph), title(tt, r, l, node), title(tt, r, l, source))
+                format!("{}: {} reads {value} from {} ({source_value}).", where_in(graph), title(tt, cards, r,l, node), title(tt, cards, r,l, source))
             }
             Change::Data { file, path, mode, to } => {
                 let row = ROWS.iter().find(|w| w.path == path && file == super::enemy::FILE);

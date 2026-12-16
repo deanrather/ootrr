@@ -19,6 +19,7 @@ pub enum To {
 pub enum Edge {
     Start,
     Exit(usize, String),
+    Added(String, String),
 }
 
 #[derive(Clone, Debug)]
@@ -65,6 +66,7 @@ pub struct Cd {
     pub open: Option<&'static str>,
     pub ends_with_parent: bool,
     pub linked: bool,
+    pub card: Option<String>,
 }
 
 #[derive(Clone, Debug)]

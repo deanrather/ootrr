@@ -1,3 +1,4 @@
+mod added;
 mod enemy;
 mod fields;
 mod model;
@@ -9,10 +10,11 @@ use std::collections::{BTreeMap as Map, BTreeSet as Set};
 
 use crate::ainb::Ainb;
 use crate::custom_enemies::pack as pk;
-use crate::fight::apply::{apply, Fail, Note, ACTION, FIGHT};
+use crate::fight::apply::{apply, Adds, Fail, Note, ACTION, FIGHT};
 use crate::fight::cards::{node_class, Card as Tc, Cards, Kind as Ck, Names};
-use crate::fight::recipe::{Change, Graph, Kind, Recipe, Refusal};
+use crate::fight::recipe::{resolve, Card, Change, Graph, Kind, Recipe, Refusal};
 use crate::json::Json as J;
+use crate::romfs::Romfs;
 use crate::sarc::Entry;
 use model::{all_reached, feeds, node_ref, ref_json, Cd, Edge, Ex, Fd, Fold, Level, To};
 use words::Tt;
@@ -20,8 +22,8 @@ use words::Tt;
 const MODULE_END: &str = ".action.basicattack.module.ainb";
 const FIGHT_END: &str = "_LandBattle.actionseq.root.ainb";
 const NO_REMOVE: &str = "He runs this card from a place that is not a row or an At the same time. Link past it instead.";
-const NO_ADD: &str = "Adding cards is not built yet.";
 const NO_ANIMATION: &str = "He has no animation for it";
+const NOT_READ: &str = "The changed fight could not be read back, so this shows his own fight";
 
 pub struct Inputs<'a> {
     pub pack: &'a [Entry],
@@ -85,6 +87,14 @@ fn edge_json(a: &Ainb, e: &Option<Edge>) -> J {
         None => J::Null,
         Some(Edge::Start) => J::obj().with("from", J::from("start")),
         Some(Edge::Exit(n, x)) => J::obj().with("node", ref_json(a, *n)).with("exit", J::from(x.as_str())),
+        Some(Edge::Added(id, x)) => J::obj().with("node", J::from(id.as_str())).with("exit", J::from(x.as_str())),
+    }
+}
+
+fn node_json(a: &Ainb, c: &Cd, el: usize) -> J {
+    match &c.card {
+        Some(_) => J::from(c.id.as_str()),
+        None => ref_json(a, el),
     }
 }
 
@@ -98,10 +108,11 @@ fn exit_json(a: &Ainb, x: &Ex) -> J {
         .with("locked", x.locked.as_deref().map_or(J::Null, J::from))
 }
 
-fn field_json(a: &Ainb, graph: &str, f: &Fd) -> J {
-    let set: J = match &f.set {
-        Some((n, v)) => J::obj().with("in", J::from(graph)).with("node", ref_json(a, *n)).with("value", J::from(v.as_str())),
-        None => J::Null,
+fn field_json(a: &Ainb, graph: &str, c: &Cd, f: &Fd) -> J {
+    let set: J = match (&f.set, &c.card) {
+        (Some(_), Some(_)) => J::obj().with("in", J::from(graph)).with("node", J::from(c.id.as_str())).with("value", J::from(f.key.as_str())),
+        (Some((n, v)), None) => J::obj().with("in", J::from(graph)).with("node", ref_json(a, *n)).with("value", J::from(v.as_str())),
+        (None, _) => J::Null,
     };
     J::obj()
         .with("key", J::from(f.key.as_str()))
@@ -136,15 +147,16 @@ fn card_json(a: &Ainb, graph: &str, c: &Cd) -> J {
         .with("says", J::from(c.says.as_str()))
         .with("no_name", J::Bool(c.no_name))
         .with("game_name", J::from(c.game_name.as_str()))
-        .with("node", ref_json(a, c.entry))
+        .with("card", c.card.as_deref().map_or(J::Null, J::from))
+        .with("node", node_json(a, c, c.entry))
         .with("nodes", ints(&c.nodes))
         .with("exits", J::Arr(c.exits.iter().map(|x| exit_json(a, x)).collect()))
         .with("add_exit", c.add_exit.as_ref().map_or(J::Null, |(n, x)| J::obj().with("node", ref_json(a, *n)).with("exit", J::from(x.as_str()))))
         .with("ends_with_parent", J::Bool(c.ends_with_parent))
         .with("linked", J::Bool(c.linked))
-        .with("fields", J::Arr(c.fields.iter().map(|f| field_json(a, graph, f)).collect()))
+        .with("fields", J::Arr(c.fields.iter().map(|f| field_json(a, graph, c, f)).collect()))
         .with("fixed", c.fixed.as_deref().map_or(J::Null, J::from))
-        .with("remove", J::obj().with("ok", J::Bool(ok)).with("node", ref_json(a, c.main)).with("reason", why))
+        .with("remove", J::obj().with("ok", J::Bool(ok)).with("node", node_json(a, c, c.main)).with("reason", why))
         .with("open", c.open.map_or(J::Null, J::from))
 }
 
@@ -190,14 +202,43 @@ pub struct Levels {
     pub swing: Result<Level, String>,
 }
 
-pub fn levels(g: &Graphs, base: &Graphs, cards: &Cards, names: &Names, enemy: &str) -> Levels {
-    let fight: Level = rule::fight(&g.fight, &base.fight, names, cards, enemy, base.fight.els.len(), "Fight", &Graph::Fight(FIGHT.to_string()).text());
+#[derive(Default)]
+pub struct Made {
+    pub fight: Adds,
+    pub module: Adds,
+    pub removed: Set<usize>,
+}
+
+pub fn levels(g: &Graphs, base: &Graphs, m: &Made, cards: &Cards, names: &Names, enemy: &str) -> Levels {
+    let fight: Level = rule::fight(&g.fight, &base.fight, names, cards, enemy, &m.fight, base.fight.els.len(), "Fight", &Graph::Fight(FIGHT.to_string()).text());
     let t: Vec<swing::K> = swing::table();
     let f: Vec<swing::F> = swing::folds();
     let swing: Result<Level, String> = swing::fit(&base.module, &t, &f, names, cards)
         .and_then(|()| swing::fit_classes(&g.module, &t, &f))
-        .and_then(|()| swing::level(&g.module, &t, &f, names, cards, base.module.els.len(), "Swing the club", &Graph::Action(ACTION.to_string()).text()));
+        .and_then(|()| swing::level(&g.module, &t, &f, names, cards, &m.module, &m.removed, base.module.els.len(), "Swing the club", &Graph::Action(ACTION.to_string()).text()));
     Levels { fight, swing }
+}
+
+fn removed_in(r: &Recipe, a: &Ainb, adds: &Adds) -> Set<usize> {
+    r.changes
+        .iter()
+        .filter_map(|c| match c {
+            Change::Remove { graph: Graph::Action(g), node } if g == ACTION => Some(node),
+            _ => None,
+        })
+        .filter_map(|n| match n {
+            Card::Node(x) => resolve(a, x).ok(),
+            Card::Added(id) => adds.cards.iter().find(|p| &p.id == id).map(|p| p.first),
+        })
+        .collect()
+}
+
+fn fill_says(cd: &mut Cd) {
+    for f in &cd.fields {
+        if let (Some((_, n)), Some(v)) = (&f.set, f.value.as_f64()) {
+            cd.says = cd.says.replace(&format!("{{{n}}}"), &format!("{v}"));
+        }
+    }
 }
 
 fn tts(base: &Levels, base_g: &Graphs) -> Vec<Tt> {
@@ -235,20 +276,16 @@ fn blurb(t: &Tc, names: &Names) -> String {
     }
 }
 
-fn addable(i: &Inputs, built: bool) -> J {
+fn addable(i: &Inputs) -> J {
     let list: Vec<J> = i
         .cards
         .cards
         .iter()
+        .filter(|t| t.offered)
         .map(|t| {
             let missing: Vec<String> = i.asb.map(|b| t.clips_in(b).into_iter().filter(|c| !c.has).map(|c| c.name).collect()).unwrap_or_default();
             let reason: Option<String> = if missing.is_empty() { None } else { Some(format!("{NO_ANIMATION} ({}).", missing.join(", "))) };
-            let kind: &str = match t.kind {
-                Ck::Action => "action",
-                Ck::Wait => "wait",
-                Ck::Modifier => "modifier",
-                Ck::Question => "question",
-            };
+            let kind: &str = added::kind_name(t.kind);
             let fs: Vec<J> = t
                 .fields
                 .iter()
@@ -273,24 +310,24 @@ fn addable(i: &Inputs, built: bool) -> J {
                 .with("fields", J::Arr(fs))
         })
         .collect();
-    J::obj().with("built", J::Bool(built)).with("reason", if built { J::Null } else { J::from(NO_ADD) }).with("checked_animations", J::Bool(i.asb.is_some())).with("cards", J::Arr(list))
-}
-
-fn adding_built(i: &Inputs) -> bool {
-    let probe: Recipe = Recipe {
-        enemy: i.recipe.enemy.clone(),
-        base: i.recipe.base.clone(),
-        changes: vec![Change::Add { graph: Graph::Fight(FIGHT.to_string()), id: "probe".to_string(), card: "stand_still".to_string(), values: Vec::new() }],
-        layout: None,
-    };
-    !matches!(apply(i.pack, &probe), Err(Fail::Refused(x)) if x.kind == Kind::NotBuilt)
+    J::obj().with("checked_animations", J::Bool(i.asb.is_some())).with("cards", J::Arr(list))
 }
 
 fn refusal_json(r: &Refusal) -> J {
     r.json()
 }
 
-pub fn view(i: &Inputs) -> J {
+fn read_back(ap: &crate::fight::apply::Applied, r: &Recipe, cards: &Cards) -> Result<(Graphs, Made), String> {
+    let f: &String = ap.own.iter().find(|n| n.ends_with(FIGHT_END)).ok_or("the changed fight is not among the files made")?;
+    let m: &String = ap.own.iter().find(|n| n.ends_with(MODULE_END)).ok_or("the changed swing is not among the files made")?;
+    let g: Graphs = graphs_of(&ap.entries, f, m)?;
+    added::fits(&g.fight, cards, &ap.fight_adds)?;
+    added::fits(&g.module, cards, &ap.module_adds)?;
+    let removed: Set<usize> = removed_in(r, &g.module, &ap.module_adds);
+    Ok((g, Made { fight: ap.fight_adds.clone(), module: ap.module_adds.clone(), removed }))
+}
+
+pub fn view(i: &Inputs, rf: &mut Romfs) -> J {
     let base_name: String = i.recipe.base.clone();
     let fight_p: String = format!("AI/{base_name}_{FIGHT}.actionseq.root.ainb");
     let top: J = J::obj().with("format", J::Int(1)).with("enemy", J::from(i.recipe.enemy.as_str())).with("base", J::from(base_name.as_str())).with("enemy_name", J::from(i.names.enemies.iter().find(|e| e.key == base_name).map_or(base_name.as_str(), |e| e.name.as_str())));
@@ -298,19 +335,19 @@ pub fn view(i: &Inputs) -> J {
         Ok(g) => g,
         Err(e) => return top.with("refusal", refusal_json(&Refusal::new(Kind::Base, e))).with("levels", J::Arr(Vec::new())),
     };
-    let base: Levels = levels(&base_g, &base_g, i.cards, i.names, &base_name);
-    let applied: Result<crate::fight::apply::Applied, Fail> = apply(i.pack, i.recipe);
-    let (cur_g, notes, refusal): (Option<Graphs>, Vec<Note>, J) = match &applied {
-        Ok(ap) => (
-            ap.own.iter().find(|n| n.ends_with(FIGHT_END)).zip(ap.own.iter().find(|n| n.ends_with(MODULE_END))).and_then(|(f, m)| graphs_of(&ap.entries, f, m).ok()),
-            ap.notes.clone(),
-            J::Null,
-        ),
+    let none: Made = Made::default();
+    let base: Levels = levels(&base_g, &base_g, &none, i.cards, i.names, &base_name);
+    let applied: Result<crate::fight::apply::Applied, Fail> = apply(i.pack, i.recipe, rf);
+    let (cur_g, notes, refusal): (Option<(Graphs, Made)>, Vec<Note>, J) = match &applied {
+        Ok(ap) => match read_back(ap, i.recipe, i.cards) {
+            Ok(x) => (Some(x), ap.notes.clone(), J::Null),
+            Err(e) => (None, ap.notes.clone(), refusal_json(&Refusal::new(Kind::Base, format!("{NOT_READ}: {e}.")))),
+        },
         Err(Fail::Refused(r)) => (None, Vec::new(), refusal_json(r)),
         Err(Fail::Build(e)) => (None, Vec::new(), refusal_json(&Refusal::new(Kind::Base, e.to_string()))),
     };
-    let shown_g: &Graphs = cur_g.as_ref().unwrap_or(&base_g);
-    let cur: Levels = if cur_g.is_some() { levels(shown_g, &base_g, i.cards, i.names, &base_name) } else { levels(&base_g, &base_g, i.cards, i.names, &base_name) };
+    let (shown_g, made): (&Graphs, &Made) = cur_g.as_ref().map_or((&base_g, &none), |(g, m)| (g, m));
+    let cur: Levels = levels(shown_g, &base_g, made, i.cards, i.names, &base_name);
     let perc: Option<&[u8]> = i.pack.iter().find(|e| e.name == pk::perception_file(&base_name)).map(|e| e.data.as_slice());
     let mut lv: Vec<J> = vec![level_json(&shown_g.fight, &cur.fight)];
     let mut swing_error: J = J::Null;
@@ -319,11 +356,10 @@ pub fn view(i: &Inputs) -> J {
         Err(e) => swing_error = J::from(e.as_str()),
     }
     let rows: Vec<J> = notes.iter().map(|n| J::obj().with("change", J::Int(n.change as i64)).with("text", J::from(n.text.as_str()))).collect();
-    let built: bool = adding_built(i);
     top.with("levels", J::Arr(lv))
         .with("swing_error", swing_error)
         .with("enemy_values", enemy::json(perc, i.recipe))
-        .with("addable", addable(i, built))
+        .with("addable", addable(i))
         .with("changes", J::Arr(words::words(i.recipe, &tts(&base, &base_g), i.cards, perc).into_iter().map(J::from).collect()))
         .with("notes", J::Arr(rows))
         .with("refusal", refusal)
@@ -364,7 +400,7 @@ mod tests {
     fn run(es: &[Entry], r: &Recipe, asb: Option<&[u8]>) -> J {
         let c: Cards = Cards::load().unwrap();
         let n: Names = Names::load().unwrap();
-        view(&Inputs { pack: es, recipe: r, cards: &c, names: &n, asb })
+        view(&Inputs { pack: es, recipe: r, cards: &c, names: &n, asb }, &mut game().unwrap())
     }
 
     fn get<'a>(j: &'a J, k: &str) -> &'a J {
@@ -434,23 +470,30 @@ mod tests {
         (0..a.els.len()).find(|&i| crate::fight::recipe::label_of(a, i) == want)
     }
 
-    fn land(a: &Ainb, l: &J, c: usize, depth: usize) -> Option<String> {
+    fn land(a: &Ainb, l: &J, adds: &Adds, c: usize, depth: usize) -> Option<String> {
         if c >= a.els.len() || depth > 8 {
             return None;
         }
-        if a.el_type(c) == 0 && a.el_name(c) == model::END_CLASS {
-            return Some("end".to_string());
+        if Some(c) == adds.open {
+            return Some("-".to_string());
         }
         if let Some(k) = list(l, "cards").iter().find(|k| list(k, "nodes").iter().any(|v| v.as_i64() == Some(c as i64))) {
             return Some(text(k, "id"));
         }
+        if a.el_type(c) == 0 && a.el_name(c) == model::END_CLASS {
+            return Some("end".to_string());
+        }
         if matches!(a.el_type(c), 2 | 3) {
-            return model::plugs(a, c).iter().find_map(|q| land(a, l, q.a as usize, depth + 1));
+            return model::plugs(a, c).iter().find_map(|q| land(a, l, adds, q.a as usize, depth + 1));
         }
         None
     }
 
     fn check_exits(a: &Ainb, l: &J) -> Result<usize, String> {
+        check_added(a, l, &Adds::default())
+    }
+
+    fn check_added(a: &Ainb, l: &J, adds: &Adds) -> Result<usize, String> {
         let mut seen: usize = 0;
         let mut all: Vec<(String, &J)> = vec![("start".to_string(), get(l, "start"))];
         for c in list(l, "cards") {
@@ -463,19 +506,21 @@ mod tests {
             if edge == &J::Null {
                 continue;
             }
+            let ex: String = edge.get("exit").and_then(J::as_str).unwrap_or_default().to_string();
             let child: Option<usize> = if edge.get("from").is_some() {
                 crate::ainb::root(a)
+            } else if ex == "+" {
+                continue;
+            } else if let Some(id) = get(edge, "node").as_str() {
+                let p: &crate::fight::apply::Put = adds.cards.iter().find(|p| p.id == id).ok_or_else(|| format!("{who}: no added card {id} in the record"))?;
+                p.made.iter().find_map(|&el| model::child_at(a, el, &ex))
             } else {
                 let from: usize = index_of(a, get(edge, "node")).ok_or_else(|| format!("{who}: the node of its edge is not in the graph"))?;
-                let ex: String = text(edge, "exit");
-                if ex == "+" {
-                    continue;
-                }
                 model::child_at(a, from, &ex)
             };
             let got: String = match child {
                 None => "-".to_string(),
-                Some(c) => land(a, l, c, 0).unwrap_or_else(|| format!("node {c} on no card")),
+                Some(c) => land(a, l, adds, c, 0).unwrap_or_else(|| format!("node {c} on no card")),
             };
             if got != text(x, "to") {
                 return Err(format!("{who}: the view says it leads to {}, the graph says {got}", text(x, "to")));
@@ -485,14 +530,16 @@ mod tests {
         Ok(seen)
     }
 
-    fn graphs_after(es: &[Entry], r: &Recipe) -> Graphs {
-        let ap: crate::fight::apply::Applied = match apply(es, r) {
+    fn applied(es: &[Entry], r: &Recipe) -> (Graphs, Made) {
+        let ap: crate::fight::apply::Applied = match apply(es, r, &mut game().unwrap()) {
             Ok(a) => a,
-            Err(_) => panic!("the recipe was refused"),
+            Err(e) => panic!("the recipe was refused: {e}"),
         };
-        let f: &String = ap.own.iter().find(|n| n.ends_with(FIGHT_END)).unwrap();
-        let m: &String = ap.own.iter().find(|n| n.ends_with(MODULE_END)).unwrap();
-        graphs_of(&ap.entries, f, m).unwrap()
+        read_back(&ap, r, &Cards::load().unwrap()).unwrap()
+    }
+
+    fn graphs_after(es: &[Entry], r: &Recipe) -> Graphs {
+        applied(es, r).0
     }
 
     fn nodes_of(l: &J) -> Vec<i64> {
@@ -716,13 +763,126 @@ mod tests {
         eprintln!("exits checked against the edited graph: fight {}, swing {}", check_exits(&g.fight, level(&w, "fight")).unwrap(), check_exits(&g.module, level(&w, "swing")).unwrap());
     }
 
+    const CLUB: &str = include_str!("../../../../data/fights/Enemy_C_MoblinClub.json");
+
+    fn exit_to<'a>(c: &'a J, to: &str) -> Option<&'a J> {
+        list(c, "exits").iter().find(|x| text(x, "to") == to)
+    }
+
     #[test]
-    fn a_recipe_with_an_add_or_a_bad_node_shows_the_refusal_and_still_shows_the_cards() {
+    fn feat_the_club_moblin_recipe_shows_both_added_cards_of_his_swing_with_the_exits_that_lead_to_them() {
+        let Some((es, _)) = base_view() else { return };
+        let r: Recipe = parse(CLUB).unwrap();
+        let w: J = run(&es, &r, None);
+        assert_eq!(get(&w, "refusal"), &J::Null, "{}", get(&w, "refusal").pretty());
+        assert_eq!(get(&w, "swing_error"), &J::Null);
+        let (fight, swing): (String, String) = (plain(level(&w, "fight")), plain(level(&w, "swing")));
+        let words: Vec<String> = list(&w, "changes").iter().map(|x| x.as_str().unwrap().to_string()).collect();
+        eprintln!("{fight}{swing}{}", words.join("\n"));
+        pinned(&format!("{fight}{swing}{}\n", words.join("\n")), include_str!("view/club.snap"));
+        let s: &J = level(&w, "swing");
+        for (id, card) in [("follow", "face_home"), ("turn", "turn_while")] {
+            let c: &J = card_by_id(s, id);
+            assert_eq!((text(c, "card"), get(c, "linked")), (card.to_string(), &J::Bool(true)), "{id}");
+            assert_eq!(get(c, "node"), &J::from(id));
+            let from: Vec<String> = list(s, "cards").iter().filter(|k| exit_to(k, id).is_some()).map(|k| text(k, "id")).collect();
+            assert_eq!(from.len(), 1, "{id} is led to from {from:?}");
+        }
+        let (g, m): (Graphs, Made) = applied(&es, &r);
+        let (f, n): (usize, usize) = (check_added(&g.fight, level(&w, "fight"), &m.fight).unwrap(), check_added(&g.module, s, &m.module).unwrap());
+        eprintln!("exits checked against the graph: fight {f}, swing {n}");
+        assert!(n >= 8, "{n}");
+        let fed: Vec<String> = ["fight", "swing"].iter().flat_map(|l| list(level(&w, l), "cards").iter().flat_map(|c| list(c, "fields").iter().filter(|f| text(f, "read_only").starts_with("Another card feeds")).map(|f| format!("{} {} {}", text(c, "id"), text(f, "key"), text(f, "read_only"))).collect::<Vec<String>>())).collect();
+        eprintln!("fed values on cards: {fed:?}");
+        let set_on_fed: usize = list(s, "cards").iter().flat_map(|c| list(c, "fields").iter()).filter(|f| get(f, "set").get("node").and_then(|n| n.get("guid")).and_then(J::as_str) == Some("a5c3ad6bc7bb2e4b9195a2ddcd58b2e4")).count();
+        assert_eq!(set_on_fed, 0, "the fed Vector of the HomeForwardDir setter is offered for editing");
+        assert!(words.iter().any(|w| w.contains("reads Vector from the new card \u{201c}Shockwave follows his facing\u{201d}")), "{words:?}");
+    }
+
+    #[test]
+    fn feat_an_added_card_nothing_leads_to_is_listed_unlinked_in_the_fight_and_in_the_swing() {
+        let Some((es, _)) = base_view() else { return };
+        let r: Recipe = rec(&format!(r#"{{"op": "add", "in": "{FIGHT_G}", "id": "still", "card": "stand_still"}}, {{"op": "add", "in": "{SWING_G}", "id": "turn", "card": "turn_while"}}"#));
+        let w: J = run(&es, &r, None);
+        assert_eq!(get(&w, "refusal"), &J::Null, "{}", get(&w, "refusal").pretty());
+        for (l, id) in [("fight", "still"), ("swing", "turn")] {
+            let c: &J = card_by_id(level(&w, l), id);
+            assert_eq!(get(c, "linked"), &J::Bool(false), "{l} {id}");
+            assert!(list(level(&w, l), "cards").iter().all(|k| exit_to(k, id).is_none()), "{l}: an exit leads to {id}");
+        }
+        let (g, m): (Graphs, Made) = applied(&es, &r);
+        check_added(&g.fight, level(&w, "fight"), &m.fight).unwrap();
+        check_added(&g.module, level(&w, "swing"), &m.module).unwrap();
+    }
+
+    #[test]
+    fn feat_one_child_taken_out_and_one_added_in_the_same_at_the_same_time_every_exit_leads_where_the_graph_says() {
         let Some((es, v)) = base_view() else { return };
-        let add: J = run(&es, &rec(&format!(r#"{{"op": "add", "in": "{FIGHT_G}", "id": "x", "card": "stand_still"}}"#)), None);
-        assert_eq!(text(get(&add, "refusal"), "kind"), "not_built");
-        assert_eq!(plain(level(&add, "fight")), plain(level(&v, "fight")));
-        assert!(list(&add, "changes")[0].as_str().unwrap().contains("not built yet"));
+        let all: &J = card_by_id(level(&v, "swing"), "all");
+        let wave: String = get(get(card_by_id(level(&v, "swing"), "wave"), "remove"), "node").pretty();
+        let r: Recipe = rec(&format!(
+            r#"{{"op": "remove", "in": "{SWING_G}", "node": {wave}}},
+            {{"op": "add", "in": "{SWING_G}", "id": "turn", "card": "turn_while"}},
+            {{"op": "link", "in": "{SWING_G}", "from": {}, "exit": "+", "to": "turn"}}"#,
+            get(all, "node").pretty()
+        ));
+        let w: J = run(&es, &r, None);
+        assert_eq!(get(&w, "refusal"), &J::Null, "{}", get(&w, "refusal").pretty());
+        let s: &J = level(&w, "swing");
+        eprintln!("{}", plain(s));
+        let ex: Vec<String> = list(card_by_id(s, "all"), "exits").iter().map(to_text).collect();
+        assert_eq!(ex, ["a->clip", "b->OPEN", "c->turn", "done->afterL"]);
+        assert_eq!(get(card_by_id(s, "wave"), "linked"), &J::Bool(false));
+        assert_eq!(get(card_by_id(s, "turn"), "linked"), &J::Bool(true));
+        let (g, m): (Graphs, Made) = applied(&es, &r);
+        eprintln!("exits checked: {}", check_added(&g.module, s, &m.module).unwrap());
+    }
+
+    #[test]
+    fn feat_an_exit_of_an_added_card_nobody_linked_is_open_not_end_and_can_be_linked() {
+        let Some((es, v)) = base_view() else { return };
+        let still: J = get(card(level(&v, "fight"), "Stand still"), "node").clone();
+        let r: Recipe = rec(&format!(r#"{{"op": "add", "in": "{FIGHT_G}", "id": "q", "card": "in_front"}}"#));
+        let w: J = run(&es, &r, None);
+        assert_eq!(get(&w, "refusal"), &J::Null, "{}", get(&w, "refusal").pretty());
+        let q: &J = card_by_id(level(&w, "fight"), "q");
+        eprintln!("{}", plain(level(&w, "fight")));
+        let ex: &[J] = list(q, "exits");
+        assert_eq!(ex.len(), 2);
+        for x in ex {
+            assert_eq!((get(x, "to"), get(x, "open")), (&J::Null, &J::Bool(true)), "{}", x.pretty());
+            assert_eq!(get(get(x, "edge"), "node"), &J::from("q"));
+        }
+        let (g, m): (Graphs, Made) = applied(&es, &r);
+        check_added(&g.fight, level(&w, "fight"), &m.fight).unwrap();
+        let linked: Recipe = rec(&format!(r#"{{"op": "add", "in": "{FIGHT_G}", "id": "q", "card": "in_front"}}, {}"#, link_text(FIGHT_G, get(&ex[0], "edge"), &still)));
+        let l: J = run(&es, &linked, None);
+        assert_eq!(get(&l, "refusal"), &J::Null, "{}", get(&l, "refusal").pretty());
+        let x: &J = &list(card_by_id(level(&l, "fight"), "q"), "exits")[0];
+        assert_eq!(text(x, "to"), text(card(level(&l, "fight"), "Stand still"), "id"));
+        let (g, m): (Graphs, Made) = applied(&es, &linked);
+        check_added(&g.fight, level(&l, "fight"), &m.fight).unwrap();
+    }
+
+    #[test]
+    fn feat_a_changed_graph_that_cannot_be_read_back_says_so_instead_of_showing_his_own_fight() {
+        let Some(mut rf) = game() else { return };
+        let es: Vec<Entry> = pack(&mut rf);
+        let r: Recipe = parse(CLUB).unwrap();
+        let mut ap: crate::fight::apply::Applied = apply(&es, &r, &mut rf).unwrap();
+        let c: Cards = Cards::load().unwrap();
+        assert!(read_back(&ap, &r, &c).is_ok());
+        ap.module_adds.cards[0].els.insert("forward".to_string(), 0);
+        let e: String = read_back(&ap, &r, &c).err().unwrap();
+        assert!(e.contains("is not a"), "{e}");
+        ap.own.retain(|n| !n.ends_with(FIGHT_END));
+        let e: String = read_back(&ap, &r, &c).err().unwrap();
+        assert!(e.contains("not among the files made"), "{e}");
+    }
+
+    #[test]
+    fn a_recipe_with_a_bad_node_or_graph_shows_the_refusal_and_still_shows_the_cards() {
+        let Some((es, v)) = base_view() else { return };
         let bad: J = run(&es, &rec(&format!(r#"{{"op": "remove", "in": "{FIGHT_G}", "node": {{"class": "Sequential", "guid": "00000000000000000000000000000000"}}}}"#)), None);
         assert_eq!(text(get(&bad, "refusal"), "kind"), "no_match");
         assert_eq!(get(get(&bad, "refusal"), "change"), &J::Int(0));
@@ -730,7 +890,9 @@ mod tests {
         let both: J = run(&es, &rec(&format!(r#"{{"op": "link", "in": "reaction:Burn", "from": "start", "to": "end"}}"#)), None);
         assert_eq!(text(get(&both, "refusal"), "kind"), "graph");
         assert_eq!(list(&both, "levels").len(), 2);
-        assert_eq!(get(get(&v, "addable"), "built"), &J::Bool(false));
+        assert_eq!(plain(level(&both, "fight")), plain(level(&v, "fight")));
+        let offered: Vec<String> = list(get(&v, "addable"), "cards").iter().map(|c| text(c, "card")).collect();
+        assert!(!offered.contains(&"face_home".to_string()) && offered.contains(&"turn_while".to_string()), "{offered:?}");
     }
 
     #[test]

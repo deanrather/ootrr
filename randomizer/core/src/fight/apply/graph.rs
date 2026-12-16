@@ -2,7 +2,7 @@ use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use super::add::{self, Added, Kit, Open};
 use super::verify;
-use super::{Fail, Note};
+use super::{Adds, Fail, Note, Put};
 use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::{retitle, root, set_root, Ainb, Plug};
 use crate::custom_enemies::readback as rb;
@@ -176,14 +176,14 @@ pub fn bytes(k: usize, to: &J) -> Option<[u8; 4]> {
     }
 }
 
-fn plan(a: &mut Ainb, kit: Option<&Kit>, what: &str, items: &[(usize, &Change)], open: &mut Open) -> Result<Vec<Step>, Fail> {
+fn plan<'k>(a: &mut Ainb, kit: Option<&'k Kit>, what: &str, items: &[(usize, &Change)], open: &mut Open) -> Result<(Vec<Step>, Ids<'k>), Fail> {
     let mut ids: Ids = BM::new();
     let mut out: Vec<Step> = Vec::new();
     for &(at, c) in items {
         match c {
             Change::Add { id, card, values, .. } => {
-                let kit: &Kit = kit.ok_or(E::Format("fight editor: an add with no card templates loaded"))?;
-                let x: Added = add::add(a, kit, what, id, card, values, open).map_err(|f| match f {
+                let kit: &'k Kit = kit.ok_or(E::Format("fight editor: an add with no card templates loaded"))?;
+                let x: Added<'k> = add::add(a, kit, what, id, card, values, open).map_err(|f| match f {
                     Fail::Refused(r) => fail(r, at),
                     b => b,
                 })?;
@@ -231,7 +231,7 @@ fn plan(a: &mut Ainb, kit: Option<&Kit>, what: &str, items: &[(usize, &Change)],
             }
         }
     }
-    Ok(out)
+    Ok((out, ids))
 }
 
 struct Work {
@@ -431,10 +431,13 @@ fn open_exits(a: &Ainb, o: &Open, what: &str) -> Result<(), Fail> {
     Ok(())
 }
 
-pub fn patch(raw: &[u8], title: &str, what: &str, items: &[(usize, &Change)], kit: Option<&Kit>) -> Result<(Vec<u8>, Vec<Note>), Fail> {
+pub fn patch(raw: &[u8], title: &str, what: &str, items: &[(usize, &Change)], kit: Option<&Kit>) -> Result<(Vec<u8>, Vec<Note>, Adds), Fail> {
     let mut a: Ainb = Ainb::parse(raw)?;
     let mut open: Open = Open { node: None, owners: Vec::new() };
-    let steps: Vec<Step> = plan(&mut a, kit, what, items, &mut open)?;
+    let (steps, ids): (Vec<Step>, Ids) = plan(&mut a, kit, what, items, &mut open)?;
+    let mut cards: Vec<Put> = ids.into_iter().map(|(id, x)| Put { id, card: x.card.id.clone(), els: x.els, made: x.made, first: x.first }).collect();
+    cards.sort_by_key(|p| p.first);
+    let adds: Adds = Adds { cards, open: open.node };
     let mut w: Work = Work { a, rows: BM::new(), touched: BS::new(), end: None, notes: Vec::new() };
     for s in &steps {
         w.run(s)?;
@@ -445,7 +448,7 @@ pub fn patch(raw: &[u8], title: &str, what: &str, items: &[(usize, &Change)], ki
     retitle(&mut w.a, title);
     rb::sound(&w.a, format_args!("fight editor: {what}: "), "; ")?;
     let out: Vec<u8> = rb::graph(&w.a, rb::Keep::Links, E::Msg(format!("fight editor: the written {what} does not read back")))?;
-    Ok((out, w.notes))
+    Ok((out, w.notes, adds))
 }
 
 #[cfg(test)]

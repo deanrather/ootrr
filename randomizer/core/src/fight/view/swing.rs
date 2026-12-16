@@ -1,8 +1,10 @@
 use std::collections::{BTreeMap as Map, BTreeSet as Set};
 
+use super::added;
 use super::fields::{for_template, plain};
 use super::model::{child_at, closure, feeds, parents, plugs, Cd, Edge, Ex, Fold, Level, To};
 use crate::ainb::Ainb;
+use crate::fight::apply::Adds;
 use crate::fight::cards::{node_class, Cards, FieldSlot, Names, Type};
 
 const LOOP_AGAIN: &str = "The game starts the swing again until the fight takes over.";
@@ -134,7 +136,7 @@ pub fn fit_classes(a: &Ainb, t: &[K], f: &[F]) -> Result<(), String> {
 
 pub fn fit(a: &Ainb, t: &[K], f: &[F], names: &Names, cards: &Cards) -> Result<(), String> {
     fit_classes(a, t, f)?;
-    let lv: Level = level(a, t, f, names, cards, usize::MAX, "", "")?;
+    let lv: Level = level(a, t, f, names, cards, &Adds::default(), &Set::new(), usize::MAX, "", "")?;
     for x in t {
         for (j, k) in x.kids.iter().enumerate() {
             let y: Option<&K> = t.iter().find(|y| y.id == k.0);
@@ -155,10 +157,11 @@ pub fn fit(a: &Ainb, t: &[K], f: &[F], names: &Names, cards: &Cards) -> Result<(
     Ok(())
 }
 
-pub fn level(a: &Ainb, t: &[K], f: &[F], names: &Names, cards: &Cards, base_len: usize, title: &str, graph: &str) -> Result<Level, String> {
+pub fn level(a: &Ainb, t: &[K], f: &[F], names: &Names, cards: &Cards, adds: &Adds, removed: &Set<usize>, base_len: usize, title: &str, graph: &str) -> Result<Level, String> {
     let mut stops: Set<usize> = t.iter().map(|x| x.entry).collect();
     stops.extend(f.iter().map(|z| z.root));
-    let mut own: Map<usize, String> = Map::new();
+    stops.extend(added::owned(adds));
+    let mut own: Map<usize, String> = adds.cards.iter().flat_map(|p| p.made.iter().map(|&n| (n, p.id.clone()))).collect();
     let mut nodes: Map<&str, Vec<usize>> = Map::new();
     for x in t {
         let mut stop: Set<usize> = stops.clone();
@@ -172,11 +175,12 @@ pub fn level(a: &Ainb, t: &[K], f: &[F], names: &Names, cards: &Cards, base_len:
         }
         nodes.insert(x.id, ns);
     }
+    let made: Set<usize> = added::owned(adds);
     let to_of = |c: usize| -> To {
-        if c >= a.els.len() {
+        if c >= a.els.len() || Some(c) == adds.open {
             return To::Open;
         }
-        if c >= base_len && node_class(a, c) == super::model::END_CLASS {
+        if c >= base_len && !made.contains(&c) && node_class(a, c) == super::model::END_CLASS {
             return To::End;
         }
         own.get(&c).map_or(To::Open, |i| To::Card(i.clone()))
@@ -213,22 +217,29 @@ pub fn level(a: &Ainb, t: &[K], f: &[F], names: &Names, cards: &Cards, base_len:
             open: None,
             ends_with_parent: x.in_all,
             linked: true,
+            card: None,
         };
         if x.add {
             c.add_exit = Some((x.entry, "+".to_string()));
         }
+        let ps: &[crate::ainb::Plug] = plugs(a, x.entry);
+        let mut p: usize = 0;
         for (j, k) in x.kids.iter().enumerate() {
             let y: &K = t.iter().find(|y| y.id == k.0).ok_or_else(|| format!("the card {} lists the unknown card {}", x.id, k.0))?;
-            let whole: bool = plugs(a, x.entry).len() == x.kids.len();
-            let at: Option<usize> = if whole { Some(j) } else { plugs(a, x.entry).iter().position(|q| q.a as usize == y.entry) };
             let name: String = format!("#{j}");
-            match at {
-                Some(p) => c.exits.push(Ex { name, label: k.1.to_string(), to: to_of(plugs(a, x.entry)[p].a as usize), edge: Some(Edge::Exit(x.entry, format!("#{}", super::model::unnamed_index(a, x.entry, p)))), locked: None }),
-                None => c.exits.push(Ex { name, label: k.1.to_string(), to: To::Open, edge: Some(Edge::Exit(x.entry, "+".to_string())), locked: None }),
+            if removed.contains(&y.entry) || p >= ps.len() {
+                c.exits.push(Ex { name, label: k.1.to_string(), to: To::Open, edge: Some(Edge::Exit(x.entry, "+".to_string())), locked: None });
+                continue;
             }
+            c.exits.push(Ex { name, label: k.1.to_string(), to: to_of(ps[p].a as usize), edge: Some(Edge::Exit(x.entry, format!("#{}", super::model::unnamed_index(a, x.entry, p)))), locked: None });
+            p += 1;
+        }
+        for (m, q) in ps.iter().enumerate().skip(p).filter(|_| !x.kids.is_empty()) {
+            let label: String = char::from(b'a' + (x.kids.len() + m - p).min(25) as u8).to_string();
+            c.exits.push(Ex { name: format!("#{}", x.kids.len() + m - p), label, to: to_of(q.a as usize), edge: Some(Edge::Exit(x.entry, format!("#{}", super::model::unnamed_index(a, x.entry, m)))), locked: None });
         }
         if let Some((row, tail)) = x.row {
-            let me: Option<usize> = plugs(a, row).iter().position(|q| q.a as usize == x.main || q.a as usize == x.entry);
+            let me: Option<usize> = plugs(a, row).iter().position(|q| q.a as usize == x.main || q.a as usize == x.entry || own.get(&(q.a as usize)).is_some_and(|i| i == x.id));
             match me {
                 None => c.exits.push(Ex { name: "done".to_string(), label: "done".to_string(), to: To::Open, edge: None, locked: Some(NOT_RUN.to_string()) }),
                 Some(j) => {
@@ -249,6 +260,29 @@ pub fn level(a: &Ainb, t: &[K], f: &[F], names: &Names, cards: &Cards, base_len:
             "wait" => cards.card("wait_frames").map(|t| for_template(a, names, t, x.main, &c.nodes)).unwrap_or_default(),
             _ => Vec::new(),
         };
+        out.push(c);
+    }
+    for p in &adds.cards {
+        let Some((mut c, outs)) = added::card(a, names, cards, p) else {
+            continue;
+        };
+        for o in outs {
+            let to: To = added::to_open(adds, o.child).unwrap_or_else(|| to_of(o.child.unwrap_or(usize::MAX)));
+            c.exits.push(Ex { name: o.name.clone(), label: o.label, to, edge: Some(Edge::Added(p.id.clone(), o.name)), locked: None });
+        }
+        let up: Vec<(usize, usize)> = parents(a, p.first);
+        match up.as_slice() {
+            [(q, _)] if a.el_type(*q) == 3 => c.ends_with_parent = true,
+            _ if !c.exits.is_empty() => {}
+            [(q, j)] if a.el_type(*q) == 2 => {
+                let text: String = format!("#{}", super::model::unnamed_index(a, *q, *j) + 1);
+                match child_at(a, *q, &text) {
+                    Some(n) => c.exits.push(Ex { name: "done".to_string(), label: "done".to_string(), to: to_of(n), edge: Some(Edge::Exit(*q, text)), locked: None }),
+                    None => c.exits.push(Ex { name: "done".to_string(), label: "done".to_string(), to: To::Open, edge: None, locked: Some(GOES_ON.to_string()) }),
+                }
+            }
+            _ => c.exits.push(Ex { name: "done".to_string(), label: "done".to_string(), to: To::Open, edge: None, locked: Some(NOT_RUN.to_string()) }),
+        }
         out.push(c);
     }
     let mut named: Vec<Fold> = Vec::new();

@@ -1,9 +1,10 @@
-use std::collections::BTreeMap as Map;
+use std::collections::{BTreeMap as Map, BTreeSet as Set};
 
+use super::added::{self, Out};
 use super::fields::for_template;
 use super::model::{exit_name, feeds, parents, plugs, unnamed_index, Cd, Edge, Ex, Fd, Level, To, END_CLASS, NO_CARD};
 use crate::ainb::{root, Ainb};
-use crate::fight::apply::{reached, ACTION};
+use crate::fight::apply::{reached, Adds, Put, ACTION};
 use crate::fight::cards::{node_class, Card as Tc, Cards, Kind, Names, Question};
 
 pub const NOTHING_AFTER: &str = "Nothing can follow this card here. Link the card before it instead.";
@@ -23,6 +24,8 @@ pub struct Rule<'a> {
     pub enemy: &'a str,
     pub base_len: usize,
     pub cds: Vec<Cd>,
+    adds: &'a Adds,
+    owned: Set<usize>,
     seen: Map<usize, To>,
 }
 
@@ -31,8 +34,8 @@ fn id_of(el: usize) -> String {
 }
 
 impl<'a> Rule<'a> {
-    pub fn new(a: &'a Ainb, names: &'a Names, cards: &'a Cards, enemy: &'a str, base_len: usize) -> Rule<'a> {
-        Rule { a, names, cards, enemy, base_len, cds: Vec::new(), seen: Map::new() }
+    pub fn new(a: &'a Ainb, names: &'a Names, cards: &'a Cards, enemy: &'a str, base_len: usize, adds: &'a Adds) -> Rule<'a> {
+        Rule { a, names, cards, enemy, base_len, cds: Vec::new(), adds, owned: added::owned(adds), seen: Map::new() }
     }
 
     fn class(&self, el: usize) -> String {
@@ -40,7 +43,31 @@ impl<'a> Rule<'a> {
     }
 
     fn is_end(&self, el: usize) -> bool {
-        el >= self.base_len && self.a.el_type(el) == 0 && self.a.el_name(el) == END_CLASS
+        el >= self.base_len && !self.owned.contains(&el) && self.a.el_type(el) == 0 && self.a.el_name(el) == END_CLASS
+    }
+
+    fn added(&mut self, el: usize, cont: &Cont) -> Option<To> {
+        let adds: &'a Adds = self.adds;
+        let p: &'a Put = adds.cards.iter().find(|p| p.first == el || p.made.contains(&el))?;
+        if let Some(t) = self.seen.get(&p.first) {
+            return Some(t.clone());
+        }
+        let (mut cd, outs): (Cd, Vec<Out>) = added::card(self.a, self.names, self.cards, p)?;
+        let to: To = To::Card(cd.id.clone());
+        self.seen.insert(p.first, to.clone());
+        let none: Cont = Cont { to: To::End, edge: None, locked: Some(NOTHING_AFTER.to_string()) };
+        for o in outs {
+            let t: To = match added::to_open(adds, o.child) {
+                Some(t) => t,
+                None => self.lower(o.child.unwrap_or(NO_CARD), &none),
+            };
+            cd.exits.push(Ex { name: o.name.clone(), label: o.label, to: t, edge: Some(Edge::Added(p.id.clone(), o.name)), locked: None });
+        }
+        if cd.exits.is_empty() {
+            cd.exits.push(Self::done(cont));
+        }
+        self.cds.push(cd);
+        Some(to)
     }
 
     fn is_call(&self, el: usize) -> bool {
@@ -91,6 +118,7 @@ impl<'a> Rule<'a> {
             open: None,
             ends_with_parent: false,
             linked: true,
+            card: None,
         }
     }
 
@@ -99,11 +127,14 @@ impl<'a> Rule<'a> {
     }
 
     pub fn lower(&mut self, el: usize, cont: &Cont) -> To {
-        if el == NO_CARD || el >= self.a.els.len() {
+        if el == NO_CARD || el >= self.a.els.len() || Some(el) == self.adds.open {
             return To::Open;
         }
         if self.is_end(el) {
             return To::End;
+        }
+        if let Some(t) = self.added(el, cont) {
+            return t;
         }
         if let Some(t) = self.seen.get(&el) {
             return t.clone();
@@ -188,11 +219,7 @@ impl<'a> Rule<'a> {
                 None => (c.clone(), "no name yet".to_string(), true),
             };
             cd = self.pack_card(el, "question", title, says, no, tc);
-            for f in &cd.fields {
-                if let (Some((_, n)), Some(v)) = (&f.set, f.value.as_f64()) {
-                    cd.says = cd.says.replace(&format!("{{{n}}}"), &format!("{v}"));
-                }
-            }
+            super::fill_says(&mut cd);
             for (k, n) in named {
                 let to: To = self.lower(k, &none);
                 let label: String = q.and_then(|q| q.exits.iter().find(|e| e.0 == n)).map_or(n.clone(), |e| e.1.clone());
@@ -212,8 +239,8 @@ impl<'a> Rule<'a> {
     }
 }
 
-pub fn fight(a: &Ainb, was: &Ainb, names: &Names, cards: &Cards, enemy: &str, base_len: usize, title: &str, graph: &str) -> Level {
-    let mut r: Rule = Rule::new(a, names, cards, enemy, base_len);
+pub fn fight(a: &Ainb, was: &Ainb, names: &Names, cards: &Cards, enemy: &str, adds: &Adds, base_len: usize, title: &str, graph: &str) -> Level {
+    let mut r: Rule = Rule::new(a, names, cards, enemy, base_len, adds);
     let none: Cont = Cont { to: To::End, edge: None, locked: Some(NOTHING_AFTER.to_string()) };
     let start: To = match root(a) {
         Some(i) => r.lower(i, &none),
@@ -226,6 +253,9 @@ pub fn fight(a: &Ainb, was: &Ainb, names: &Names, cards: &Cards, enemy: &str, ba
         if before.get(el) == Some(&true) && !now[el] && parents(a, el).is_empty() && !fed.contains(&el) {
             r.lower(el, &none);
         }
+    }
+    for p in &adds.cards {
+        r.lower(p.first, &none);
     }
     let start: Ex = Ex { name: String::new(), label: "Start".to_string(), to: start, edge: Some(Edge::Start), locked: None };
     let cds: Vec<Cd> = r.cds;

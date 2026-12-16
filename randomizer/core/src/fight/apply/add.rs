@@ -26,6 +26,7 @@ pub struct Kit {
 pub struct Added<'k> {
     pub card: &'k Tpl,
     pub els: BM<String, usize>,
+    pub made: Vec<usize>,
     pub first: usize,
 }
 
@@ -255,5 +256,6 @@ pub fn add<'k>(a: &mut Ainb, kit: &'k Kit, what: &str, id: &str, card: &str, val
         return Err(E::Msg(format!("fight cards: card {card} has {} nodes that could run first", tops.len())).into());
     };
     open.owners.extend(made.iter().map(|&e| (e, id.to_string())));
-    Ok(Added { card: c, els, first: *first })
+    let first: usize = *first;
+    Ok(Added { card: c, els, made, first })
 }
