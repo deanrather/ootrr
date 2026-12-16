@@ -134,7 +134,7 @@
     return fetch("/api/flags/detail?q=" + encodeURIComponent(hex), { cache: "no-store" })
       .then(r => r.ok ? r.json() : {})
       .catch(() => ({}))
-      .then(d => { W.origin.set(hex, originOf(d)); W.got++; renderFeed(false); });
+      .then(d => { W.origin.set(hex, originOf(d)); W.got++; });
   }
 
   function originCell(hex) {
@@ -188,7 +188,7 @@
       box.replaceChildren(mk("div", { className: "soft", textContent: W.state === "on" ? "Connected. Flags appear here as the game changes them." : W.why || "Connecting to the game..." }));
       return;
     }
-    const items = [...rows.slice(0, FEED_MAX), ...lines].sort((a, b) => b.i - a.i);
+    const items = [...rows.slice(0, W.timeline ? LOG_MAX : FEED_MAX), ...lines].sort((a, b) => b.i - a.i);
     box.replaceChildren(mk("table", { className: "dt-grid" }, mk("tbody", {}, ...items.map(it => {
       if (it.text) return mk("tr", { className: "fl-line" }, mk("td", { colspan: "8", textContent: clock(it.t) + "  " + it.text }));
       const f = W.flags.get(it.hex);
