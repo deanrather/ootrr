@@ -1,10 +1,10 @@
 use std::path::{Path as P, PathBuf as PB};
 
-use ootrr_core::enemy_rando::gate_lock::Facts;
 use ootrr_core::json::Json;
 use ootrr_web::body;
 use ootrr_web::error::{Fail, Hr};
 
+use crate::gate_check::Scan;
 use crate::one_spot::r3;
 use crate::placements::KIND as PK;
 use crate::records::{self as rs, Kind};
@@ -21,7 +21,7 @@ pub fn list(p: &P, map: Option<&str>) -> Hr<Json> {
     rs::list(p, KIND, map)
 }
 
-pub fn edit(p: &P, j: &Json, f: Option<&Facts>) -> Hr<Json> {
+pub fn edit(p: &P, j: &Json, f: &Scan) -> Hr<Json> {
     rs::edit(p, KIND, j, &|old: &str, new: &str| crate::gate_check::on_gates(p, f, old, new))
 }
 
@@ -96,7 +96,7 @@ fn made(recs: &[(String, Json)]) -> Json {
     Json::Arr(recs.iter().map(|(id, r)| Json::obj().with("id", id.as_str().into()).with("record", r.clone()).with("rev", rs::rev(r).into())).collect())
 }
 
-fn written(op: &str, (gp, pp): (&P, &P), j: &Json, old: (&str, &str), new: (&str, &str), recs: (&[(String, Json)], &[(String, Json)]), f: Option<&Facts>) -> Hr<Json> {
+fn written(op: &str, (gp, pp): (&P, &P), j: &Json, old: (&str, &str), new: (&str, &str), recs: (&[(String, Json)], &[(String, Json)]), f: &Scan) -> Hr<Json> {
     let (gv, pv): (&str, &str) = versions(j)?;
     let said: Json = crate::gate_check::on_both(gp, f, old, new)?;
     rs::save_both((pp, PK, old.1, new.1), (gp, KIND, old.0, new.0))?;
@@ -110,7 +110,7 @@ fn written(op: &str, (gp, pp): (&P, &P), j: &Json, old: (&str, &str), new: (&str
         .with("checked", said))
 }
 
-pub fn make(gp: &P, pp: &P, j: &Json, loc: &str, h: u64, sides: &[Side], f: Option<&Facts>) -> Hr<Json> {
+pub fn make(gp: &P, pp: &P, j: &Json, loc: &str, h: u64, sides: &[Side], f: &Scan) -> Hr<Json> {
     let name: &str = body::text(j, "name")?;
     versions(j)?;
     let (gt, gi): (String, Vec<(String, Json)>) = rs::text_of(gp, KIND)?;
@@ -134,7 +134,7 @@ fn deleted(j: &Json, k: &str) -> Hr<Vec<(String, usize, String)>> {
     j.get(k).and_then(Json::as_arr).ok_or_else(bad)?.iter().map(|x| Ok((body::text(x, "id")?.to_string(), at(x)?, body::text(x, "text")?.to_string()))).collect()
 }
 
-pub fn restore(gp: &P, pp: &P, j: &Json, f: Option<&Facts>) -> Hr<Json> {
+pub fn restore(gp: &P, pp: &P, j: &Json, f: &Scan) -> Hr<Json> {
     let (gb, pb): (Vec<(String, usize, String)>, Vec<(String, usize, String)>) = (deleted(j, "gates")?, deleted(j, "placements")?);
     if gb.is_empty() {
         return Err(Fail::bad("gates must name at least one gate"));
@@ -149,7 +149,7 @@ pub fn restore(gp: &P, pp: &P, j: &Json, f: Option<&Facts>) -> Hr<Json> {
     written("restore", (gp, pp), j, (&gt, &pt), (&g1, &p1), (&gates, &guards), f)
 }
 
-pub fn unmake(gp: &P, pp: &P, j: &Json, f: Option<&Facts>) -> Hr<Json> {
+pub fn unmake(gp: &P, pp: &P, j: &Json, f: &Scan) -> Hr<Json> {
     let bad = || Fail::bad("ids must be a list of gate ids");
     let ids: Vec<String> = j.get("ids").and_then(Json::as_arr).filter(|a| !a.is_empty()).ok_or_else(bad)?.iter().map(|x| x.as_str().map(str::to_string).ok_or_else(bad)).collect::<Hr<Vec<String>>>()?;
     let (gv, pv): (&str, &str) = versions(j)?;
@@ -267,7 +267,7 @@ mod tests {
     }
 
     fn ask(p: &P, req: &str) -> Hr<Json> {
-        edit(p, &json::parse(req).unwrap(), None)
+        edit(p, &json::parse(req).unwrap(), &crate::gate_check::no_game())
     }
 
     fn on_disk(p: &P) -> String {
@@ -604,7 +604,7 @@ mod tests {
         let centre: Vec<f64> = zone.get("center").and_then(Json::as_arr).unwrap().iter().map(|x| x.as_f64().unwrap()).collect();
         assert!(centre.iter().zip(c).all(|(z, w)| (z - w).abs() < 0.01), "{zone}");
         let data: Data = Data::parse(ed::KINDS, &p1, &g1).unwrap();
-        let facts: Facts = Facts::read(&mut Romfs::open(&game_dir().unwrap()).unwrap(), cat().unwrap()).unwrap();
+        let facts: gl::Facts = gl::Facts::read(&mut Romfs::open(&game_dir().unwrap()).unwrap(), cat().unwrap()).unwrap();
         for id in ["extra/gate_43", "extra/gate_44"] {
             let g: &ed::Gate = data.gates.get(id).unwrap();
             assert_eq!(gl::record(&data, Some(cat().unwrap()), g), None, "{id}");
@@ -655,9 +655,10 @@ mod tests {
         let (d, gt, pt): (PB, String, String) = both_ages_files("bad", false);
         let a: Api = Api::new(false, false).with_longshot_mod(Some(d.clone()));
         let mut seen: Vec<String> = Vec::new();
-        let asks: [(&str, &str); 7] = [
+        let asks: [(&str, &str); 8] = [
             (r#"{"op":"move"}"#, "op must be make, delete or restore"),
             (r#"{"map":"--age","chest":"1"}"#, "not a map name"),
+            (r#"{"map":"KakarikoVillage_Adult_Alternative","chest":"1"}"#, "KakarikoVillage_Adult_Alternative is built from KakarikoVillage_Adult, so make the chest gate on KakarikoVillage_Adult"),
             (r#"{"op":"delete","ids":[3]}"#, "ids must be a list of gate ids"),
             (r#"{"op":"delete","ids":[]}"#, "ids must be a list of gate ids"),
             (r#"{"op":"restore","gates":[{"id":"extra/gate_41","index":-1,"text":"{}"}],"placements":[]}"#, "gates must be the list of id, index and text the delete answered"),
@@ -675,6 +676,77 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
         assert!(seen.is_empty(), "{seen:#?}");
         assert!(after.0 == gt && after.1 == pt);
+    }
+
+    const DUNGEONS: [&str; 12] = ["InsideTheDekuTree", "DodongoCavern", "InsideJabuJabuBelly", "ForestTemple", "FireTemple", "WaterTemple", "ShadowTemple", "SpiritTemple", "BottomOfTheWell", "IceCavern", "GerudoTrainingGround", "InsideGanonCastle"];
+
+    #[test]
+    fn bug_a_dungeon_chest_gate_s_guard_is_saved_with_the_room_it_stands_in_and_refused_in_the_next_room() {
+        let Some((a, d, gt, pt)) = opened("rooms") else {
+            println!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let room = |c: &Json| c.get("room").and_then(Json::as_i64);
+        let mut pick: Option<(&str, Json, Json)> = None;
+        for m in DUNGEONS {
+            let cs: Vec<Json> = get(&a, "/api/silver/targets", &[("map", m)]).get("chests").and_then(Json::as_arr).map(<[Json]>::to_vec).unwrap_or_default();
+            let Some(c) = cs.iter().find(|c| c.get("why") == Some(&Json::Null) && room(c).is_some()) else {
+                continue;
+            };
+            if let Some(n) = cs.iter().find(|n| room(n).is_some() && room(n) != room(c)) {
+                pick = Some((m, c.clone(), n.clone()));
+                break;
+            }
+        }
+        let (m, c, n): (&str, Json, Json) = pick.expect("no dungeon has a chest that can take a gate beside a chest in another room");
+        let h: &str = c.get("hash").and_then(Json::as_str).unwrap();
+        println!("{m}: chest {h} in room {:?}, the next room's spot {} in room {:?}", room(&c), n.get("pos").unwrap(), room(&n));
+        let body = |at: &Json| format!(r#"{{"map":"{m}","chest":"{h}","name":"the test chest","guard":{{"kind":"Enemy_Stalfos","pos":{}}},"gates_version":"{}","placements_version":"{}"}}"#, at.get("pos").unwrap(), vt(&gt), vt(&pt));
+        let (st, j): (u16, Json) = post(&a, ROUTE, &body(&n));
+        println!("ASK next room\nANSWER {st} {j}");
+        let same: bool = both_files(&d) == (gt.clone(), pt.clone());
+        let (st2, j2): (u16, Json) = post(&a, ROUTE, &body(&c));
+        println!("ASK chest's room\nANSWER {st2} {j2}");
+        let (_, p1): (String, String) = both_files(&d);
+        let _ = fs::remove_dir_all(&d);
+        assert_eq!(st, 422, "{j}");
+        assert!(j.get("error").and_then(Json::as_str).unwrap_or("").contains("other_room"), "{j}");
+        assert!(same, "a refused make wrote a file");
+        assert_eq!(st2, 200, "{j2}");
+        let pid: String = ids(&j2, "placements")[0].clone();
+        let guard: Json = json::parse(&p1).unwrap().as_arr().unwrap().iter().find(|p| p.get("id").and_then(Json::as_str) == Some(pid.as_str())).cloned().unwrap();
+        assert_eq!(guard.get("room").and_then(Json::as_i64), room(&c), "{guard}");
+    }
+
+    #[test]
+    fn feat_a_chest_gate_guard_is_refused_as_a_hand_placed_enemy_is_when_its_kind_is_not_placeable_or_the_map_holds_too_many_kinds() {
+        let Some((a, d, gt, pt)) = opened("placeable") else {
+            println!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let (c, ca): ([f64; 3], [f64; 3]) = (chest_at(&a, "ZoraRiver_Child", ZR).0, chest_at(&a, "ZoraRiver_Adult", ZR).0);
+        let mut wrong: Vec<String> = Vec::new();
+        let mut ask = |body: String, want_st: u16, want: &str, files: (String, String)| {
+            let (st, j): (u16, Json) = post(&a, ROUTE, &body);
+            println!("ASK {ROUTE} {body}\nANSWER {st} {j}");
+            let msg: &str = j.get("error").and_then(Json::as_str).unwrap_or("");
+            let same: bool = both_files(&d) == files;
+            if st != want_st || !msg.contains(want) || !same {
+                wrong.push(format!("{want}: {st} {msg}, files unchanged {same}"));
+            }
+        };
+        ask(make_body("ZoraRiver_Child", ZR, (&gt, &pt), c, Some(ca)).replace("Enemy_Stalfos", "Enemy_Anubis"), 400, "Enemy_Anubis is not marked placeable", (gt.clone(), pt.clone()));
+        let mut rows: Json = json::parse(&pt).unwrap();
+        if let Json::Arr(v) = &mut rows {
+            for i in 0..crate::crowd::MAX_KINDS {
+                v.push(json::parse(&format!(r#"{{"id":"t/{i}","map":"ZoraRiver","age":"child","kind":"K{i}"}}"#)).unwrap());
+            }
+        }
+        let full: String = crate::gate_check::tests::laid(&rows);
+        fs::write(crate::placements::path(&d), &full).unwrap();
+        ask(make_body("ZoraRiver_Child", ZR, (&gt, &full), c, Some(ca)), 409, "ZoraRiver (child) already holds 999 kinds", (gt.clone(), full.clone()));
+        let _ = fs::remove_dir_all(&d);
+        assert!(wrong.is_empty(), "makes not refused as a hand-placed enemy is: {wrong:#?}");
     }
 
     #[test]

@@ -1,9 +1,9 @@
 use std::path::{Path as P, PathBuf as PB};
 
-use ootrr_core::enemy_rando::gate_lock::Facts;
 use ootrr_core::json::Json;
 use ootrr_web::error::Hr;
 
+use crate::gate_check::Scan;
 use crate::records::{self as rs, Kind};
 
 pub const FILE: &str = "data/enemy_placements.json";
@@ -17,7 +17,7 @@ pub fn list(p: &P, map: Option<&str>) -> Hr<Json> {
     rs::list(p, KIND, map)
 }
 
-pub fn edit(p: &P, j: &Json, f: Option<&Facts>) -> Hr<Json> {
+pub fn edit(p: &P, j: &Json, f: &Scan) -> Hr<Json> {
     rs::edit(p, KIND, j, &|old: &str, new: &str| crate::gate_check::on_placements(p, f, old, new))
 }
 
@@ -55,7 +55,7 @@ mod tests {
     }
 
     fn ask(p: &P, req: &str) -> Hr<Json> {
-        edit(p, &json::parse(req).unwrap(), None)
+        edit(p, &json::parse(req).unwrap(), &crate::gate_check::no_game())
     }
 
     fn on_disk(p: &P) -> String {

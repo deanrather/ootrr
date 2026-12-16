@@ -78,7 +78,12 @@ pub fn age_of(variant: &str) -> &'static str {
     }
 }
 
-pub fn placeable(modkit: &P, kind: &str) -> Hr<()> {
+pub fn allowed(modkit: &P, rows: &[Json], base: &str, age: &str, kind: &str) -> Hr<()> {
+    placeable(modkit, kind)?;
+    crowd(rows, base, age, kind)
+}
+
+fn placeable(modkit: &P, kind: &str) -> Hr<()> {
     let text: String = fs::read_to_string(modkit.join("data").join("enemy_kinds.json")).map_err(|e| Fail::new(422, &format!("the kinds file can't be read: {e}")))?;
     let all: Json = ootrr_core::json::parse(&text)?;
     match all.get(kind) {
@@ -96,7 +101,7 @@ fn sides(age: &str) -> &'static [&'static str] {
     }
 }
 
-pub fn crowd(rows: &[Json], base: &str, age: &str, kind: &str) -> Hr<()> {
+fn crowd(rows: &[Json], base: &str, age: &str, kind: &str) -> Hr<()> {
     for side in sides(age) {
         let mut seen: Set<&str> = Set::new();
         for r in rows {

@@ -2,7 +2,7 @@ use std::collections::BTreeSet as Set;
 use std::fs;
 use std::io::ErrorKind as Ek;
 use std::path::Path as P;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use ootrr_core::catalog::{Catalog, Loc};
 use ootrr_core::difficulty::horde;
@@ -10,6 +10,8 @@ use ootrr_core::enemy_rando::data::{self as ed, Age, Data};
 use ootrr_core::enemy_rando::gate_lock::{self as gl, Facts, Why};
 use ootrr_core::error::{Error as E, Res};
 use ootrr_core::json::{self as js, Json};
+use ootrr_core::romfs::Romfs;
+use ootrr_core::sot_swap::AREAS;
 use ootrr_web::error::{Fail, Hr};
 
 const RECORD: &str = "record";
@@ -17,6 +19,17 @@ const BOTH: &str = "record and game";
 const NOTHING: &str = "nothing";
 const NO_GAME: &str = "no game folder is open on its own, so the checks that read the game files did not run";
 const NO_GATES: &str = "there is no gates file beside the placements";
+
+pub type Scan = Result<Arc<Facts>, String>;
+
+pub fn no_game() -> Scan {
+    Err(NO_GAME.to_string())
+}
+
+pub fn scan(game: &P) -> Scan {
+    let read = || -> Res<Facts> { Facts::read(&mut Romfs::open(game)?, cat()?) };
+    read().map(Arc::new).map_err(|e| format!("the game files could not be read, so the checks that read them did not run: {e}"))
+}
 
 pub fn cat() -> Res<&'static Catalog> {
     static C: OnceLock<Result<Catalog, String>> = OnceLock::new();
@@ -42,39 +55,46 @@ fn said(ran: &str, why: Option<&str>) -> Json {
     Json::obj().with("ran", ran.into()).with("why", why.map_or(Json::Null, Json::from))
 }
 
-pub fn ran(f: Option<&Facts>) -> Json {
+pub fn ran(f: &Scan) -> Json {
     match f {
-        Some(_) => said(BOTH, None),
-        None => said(RECORD, Some(NO_GAME)),
+        Ok(_) => said(BOTH, None),
+        Err(w) => said(RECORD, Some(w)),
     }
 }
 
-fn faults(kinds: &str, gates: &str, places: &str, f: Option<&Facts>) -> Res<Set<(String, Why)>> {
+fn fault(id: &str, y: Why) -> String {
+    format!("{id} {}: {}", gl::code(y), text(y))
+}
+
+fn faults(kinds: &str, gates: &str, places: &str, f: &Scan) -> Res<Set<String>> {
     let mut d: Data = Data::parse(kinds, places, "{}")?;
     let gj: Json = js::parse(gates).map_err(|e| E::Msg(format!("enemy data: {}: {e}", ed::GATES_FILE)))?;
-    let mut out: Set<(String, Why)> = Set::new();
+    let mut out: Set<String> = Set::new();
     for (id, j) in gj.as_obj().unwrap_or(&[]) {
         match ed::gate(id, j) {
             Ok(g) => {
                 d.gates.insert(id.clone(), g);
             }
-            Err(e) => out.extend(why_in(&e.to_string()).map(|y| (id.clone(), y))),
+            Err(e) => {
+                let e: String = e.to_string();
+                out.insert(why_in(&e).map_or(e, |y| fault(id, y)));
+            }
         }
     }
     let c: &Catalog = cat()?;
     for (id, g) in &d.gates {
-        let game: Option<Why> = f.and_then(|f| gl::game(&d, c, f, g));
-        out.extend([gl::record(&d, Some(c), g), game].into_iter().flatten().map(|y| (id.clone(), y)));
+        let game: Option<Why> = f.as_deref().ok().and_then(|f| gl::game(&d, c, f, g));
+        out.extend([gl::record(&d, Some(c), g), game].into_iter().flatten().map(|y| fault(id, y)));
     }
     Ok(out)
 }
 
-fn check(kinds: &str, before: (&str, &str), after: (&str, &str), f: Option<&Facts>) -> Hr<Json> {
-    let (old, new): (Set<(String, Why)>, Set<(String, Why)>) = match (faults(kinds, before.0, before.1, f), faults(kinds, after.0, after.1, f)) {
+fn check(kinds: &str, before: (&str, &str), after: (&str, &str), f: &Scan) -> Hr<Json> {
+    let (old, new): (Set<String>, Set<String>) = match (faults(kinds, before.0, before.1, f), faults(kinds, after.0, after.1, f)) {
         (Ok(o), Ok(n)) => (o, n),
         (Err(e), _) | (_, Err(e)) => return Ok(said(NOTHING, Some(&format!("the enemy data does not load, so the gates were not checked: {e}")))),
     };
-    let added: Vec<String> = new.difference(&old).map(|(id, y)| format!("{id} {}: {}", gl::code(*y), text(*y))).collect();
+    let added: Vec<&str> = new.difference(&old).map(String::as_str).collect();
     if !added.is_empty() {
         return Err(Fail::new(422, &format!("refused, nothing was changed: {}", added.join("; "))));
     }
@@ -82,7 +102,7 @@ fn check(kinds: &str, before: (&str, &str), after: (&str, &str), f: Option<&Fact
 }
 
 pub fn refusal(what: &str, y: Why, more: &str) -> Fail {
-    Fail::new(422, &format!("refused, nothing was changed: {what} {}: {}{more}", gl::code(y), text(y)))
+    Fail::new(422, &format!("refused, nothing was changed: {}{more}", fault(what, y)))
 }
 
 fn beside(p: &P, file: &str) -> Hr<Option<String>> {
@@ -98,16 +118,16 @@ fn kinds(p: &P) -> Hr<String> {
     Ok(beside(p, ed::KINDS_FILE)?.unwrap_or_else(|| ed::KINDS.to_string()))
 }
 
-pub fn on_gates(p: &P, f: Option<&Facts>, old: &str, new: &str) -> Hr<Json> {
+pub fn on_gates(p: &P, f: &Scan, old: &str, new: &str) -> Hr<Json> {
     let places: String = beside(p, ed::PLACEMENTS_FILE)?.unwrap_or_else(|| "[]".to_string());
     check(&kinds(p)?, (old, &places), (new, &places), f)
 }
 
-pub fn on_both(p: &P, f: Option<&Facts>, before: (&str, &str), after: (&str, &str)) -> Hr<Json> {
+pub fn on_both(p: &P, f: &Scan, before: (&str, &str), after: (&str, &str)) -> Hr<Json> {
     check(&kinds(p)?, before, after, f)
 }
 
-pub fn on_placements(p: &P, f: Option<&Facts>, old: &str, new: &str) -> Hr<Json> {
+pub fn on_placements(p: &P, f: &Scan, old: &str, new: &str) -> Hr<Json> {
     let Some(gates) = beside(p, ed::GATES_FILE)? else {
         return Ok(said(NOTHING, Some(NO_GATES)));
     };
@@ -118,12 +138,16 @@ fn names(g: &Json, n: &str) -> bool {
     g.get("opens").and_then(|o| o.get("locations")).and_then(Json::as_arr).is_some_and(|a| a.iter().any(|x| x.as_str() == Some(n)))
 }
 
+pub fn plain_of(map: &str) -> Option<&'static str> {
+    AREAS.iter().find(|a| a.alt.is_some_and(|x| x.1 == map)).map(|a| a.adult)
+}
+
 pub fn chest(o: Json, f: Option<&Facts>, gates: &Json, map: &str, h: u64) -> Res<Json> {
     let Some(loc) = cat()?.by_hash(h).into_iter().find(|l: &&Loc| l.kind == "chest") else {
         return Ok(o.with("location", Json::Null).with("other_map", Json::Null).with("why", why_json(Why::NotItsId)).with("taken", Json::Null));
     };
     let me: Age = gl::map_age(map);
-    let other: Option<String> = loc.refs.iter().filter(|r| r.hash == h).flat_map(|r| r.files.iter()).filter_map(|x| horde::map_of(x)).find(|m| m.as_str() != map && gl::map_age(m) != me);
+    let other: Option<String> = loc.refs.iter().filter(|r| r.hash == h).flat_map(|r| r.files.iter()).filter_map(|x| horde::map_of(x)).find(|m| m.as_str() != map && gl::map_age(m) != me && plain_of(m).is_none());
     let taken: Option<&str> = gates.as_obj().unwrap_or(&[]).iter().find(|(_, g)| names(g, &loc.name)).map(|(k, _)| k.as_str());
     let why: Option<Why> = f.and_then(|f| gl::chest_why(f, loc)).or(taken.map(|_| Why::Taken));
     Ok(o.with("location", loc.name.as_str().into())
@@ -137,7 +161,6 @@ pub(crate) mod tests {
     use std::fs;
     use std::path::PathBuf as PB;
 
-    use ootrr_core::romfs::Romfs;
     use ootrr_web::req::Req;
 
     use super::*;
@@ -203,17 +226,17 @@ pub(crate) mod tests {
 
     #[test]
     fn feat_an_edit_that_makes_a_fixture_s_refusal_is_refused_with_the_build_s_code_and_text() {
-        let facts: Option<Facts> = game_dir().map(|r| Facts::read(&mut Romfs::open(&r).unwrap(), cat().unwrap()).unwrap());
+        let facts: Scan = game_dir().map_or_else(no_game, |r| Ok(Arc::new(Facts::read(&mut Romfs::open(&r).unwrap(), cat().unwrap()).unwrap())));
         let mut wrong: Vec<String> = Vec::new();
         let mut met: Set<String> = Set::new();
         for c in cases() {
             let (name, id, want): (String, String, String) = (named(&c, "case"), named(&c, "id"), named(&c, "expect"));
-            if c.get("game").and_then(Json::as_bool) == Some(true) && want != "ok" && facts.is_none() {
+            if c.get("game").and_then(Json::as_bool) == Some(true) && want != "ok" && facts.is_err() {
                 println!("skipped {name}: set OOTRR_ROMFS");
                 continue;
             }
             let ((g0, p0), (g1, p1)): ((Json, Json), (Json, Json)) = (before_of(&c), expand(&c));
-            let got: Hr<Json> = check(ed::KINDS, (&g0.to_string(), &p0.to_string()), (&g1.to_string(), &p1.to_string()), facts.as_ref());
+            let got: Hr<Json> = check(ed::KINDS, (&g0.to_string(), &p0.to_string()), (&g1.to_string(), &p1.to_string()), &facts);
             let seen: String = match &got {
                 Ok(j) => format!("ok ({})", j.get("ran").and_then(Json::as_str).unwrap_or("")),
                 Err(e) => format!("{} {}", e.status, e.msg),
@@ -231,10 +254,10 @@ pub(crate) mod tests {
         }
         assert!(wrong.is_empty(), "fixtures the check answers wrongly: {wrong:#?}");
         let missing: Vec<&str> = gl::WHYS.iter().map(|w| w.1).filter(|c| !met.contains(*c)).collect();
-        assert!(facts.is_none() || missing.is_empty(), "no fixture for {missing:?}");
+        assert!(facts.is_err() || missing.is_empty(), "no fixture for {missing:?}");
     }
 
-    fn laid(j: &Json) -> String {
+    pub(crate) fn laid(j: &Json) -> String {
         let (open, close, items): (&str, &str, Vec<String>) = match j {
             Json::Obj(m) => ("{", "}", m.iter().map(|(k, v)| format!("{}: {}", Json::from(k.as_str()), crate::records::record_text(v, "\n"))).collect()),
             _ => ("[", "]", j.as_arr().unwrap_or(&[]).iter().map(|v| crate::records::record_text(v, "\n")).collect()),
@@ -266,6 +289,7 @@ pub(crate) mod tests {
         let (gt, pt): (String, String) = (laid(&gates), laid(&places));
         fs::write(crate::gates::path(&d), &gt).unwrap();
         fs::write(crate::placements::path(&d), &pt).unwrap();
+        fs::write(d.join(ed::KINDS_FILE), ed::KINDS).unwrap();
         (d, gt, pt)
     }
 
@@ -318,6 +342,100 @@ pub(crate) mod tests {
         assert_eq!(j.get("checked").and_then(|c| c.get("ran")).and_then(Json::as_str), Some(RECORD));
         assert_eq!(j.get("checked").and_then(|c| c.get("why")).and_then(Json::as_str), Some(NO_GAME));
         assert_eq!(js::parse(&now).unwrap().get("extra/gate_50").and_then(|g| g.get("room")), Some(&Json::Int(2)));
+    }
+
+    fn why_of(r: &(u16, Json)) -> Option<String> {
+        r.1.get("checked").and_then(|c| c.get("why")).and_then(Json::as_str).map(str::to_string)
+    }
+
+    #[test]
+    fn bug_a_game_folder_with_one_broken_map_lets_a_wall_gate_edit_save_and_is_read_once_per_open() {
+        let Some(root) = game_dir() else {
+            println!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let (d, _, _): (PB, String, String) = both_ages_files("broken", true);
+        let game: PB = d.join("game");
+        let (dic, body, map): (PB, PB, PB) = (game.join("Pack/ZsDic.pack.zs"), game.join("Phive/StaticCompoundBody/TestArea/TestArea_Child.Nin_Ounce_NVN2.bphsc.zs"), game.join("Banc/TestArea/TestArea_Child_Static.bcett.byml.zs"));
+        for f in [&dic, &body, &map] {
+            fs::create_dir_all(f.parent().unwrap()).unwrap();
+        }
+        fs::copy(root.join("Pack/ZsDic.pack.zs"), &dic).unwrap();
+        fs::write(&body, b"").unwrap();
+        fs::write(&map, b"not a map").unwrap();
+        let a: Api = Api::new(false, false).with_longshot_mod(Some(d.clone()));
+        a.open(&game, None, &[]).unwrap();
+        let edit = |room: i64| -> (u16, Json) {
+            let now: String = fs::read_to_string(crate::gates::path(&d)).unwrap();
+            let body: String = format!(r#"{{"op":"update","id":"extra/gate_50","version":"{}","record":{{"room":{room}}}}}"#, version(&now));
+            let got: (u16, Json) = post(&a, "/api/gates/edit", &body);
+            println!("ASK /api/gates/edit {body}\nANSWER {} {}", got.0, got.1);
+            got
+        };
+        let first: (u16, Json) = edit(2);
+        fs::remove_file(&map).unwrap();
+        let second: (u16, Json) = edit(3);
+        a.open(&game, None, &[]).unwrap();
+        let third: (u16, Json) = edit(4);
+        let saved: Option<Json> = js::parse(&fs::read_to_string(crate::gates::path(&d)).unwrap()).unwrap().get("extra/gate_50").and_then(|g| g.get("room")).cloned();
+        let _ = fs::remove_dir_all(&d);
+        assert_eq!((first.0, second.0, third.0), (200, 200, 200), "{} {} {}", first.1, second.1, third.1);
+        assert_eq!(first.1.get("checked").and_then(|c| c.get("ran")).and_then(Json::as_str), Some(RECORD));
+        assert!(why_of(&first).is_some_and(|w| w.contains("could not be read")), "{}", first.1);
+        assert_eq!(why_of(&second), why_of(&first), "the game was read again without being opened again");
+        assert_ne!(why_of(&third), why_of(&first), "opening the game again did not read it again");
+        assert_eq!(saved, Some(Json::Int(4)));
+    }
+
+    #[test]
+    fn bug_a_gate_field_the_build_cannot_read_is_refused_and_one_there_before_blocks_no_other_edit() {
+        let (d, gt, _): (PB, String, String) = both_ages_files("plain", true);
+        let a: Api = Api::new(false, false).with_longshot_mod(Some(d.clone()));
+        let mut wrong: Vec<String> = Vec::new();
+        for (rec, field) in [(r#"{"timed":null}"#, "timed"), (r#"{"watches":3}"#, "watches")] {
+            let body: String = format!(r#"{{"op":"update","id":"extra/gate_50","version":"{}","record":{rec}}}"#, version(&gt));
+            let (st, j): (u16, Json) = post(&a, "/api/gates/edit", &body);
+            println!("ASK /api/gates/edit {body}\nANSWER {st} {j}");
+            let msg: &str = j.get("error").and_then(Json::as_str).unwrap_or("");
+            let same: bool = fs::read_to_string(crate::gates::path(&d)).unwrap() == gt;
+            if st != 422 || !msg.contains("extra/gate_50") || !msg.contains(field) || !same {
+                wrong.push(format!("{rec}: {st} {msg}, file unchanged {same}"));
+            }
+        }
+        let mut gates: Json = js::parse(&gt).unwrap();
+        let mut old: Json = gates.get("extra/gate_42").unwrap().clone();
+        old.put("timed", Json::Null);
+        gates.put("extra/gate_42", old);
+        let before: String = laid(&gates);
+        fs::write(crate::gates::path(&d), &before).unwrap();
+        let body: String = format!(r#"{{"op":"update","id":"extra/gate_50","version":"{}","record":{{"room":2}}}}"#, version(&before));
+        let (st, j): (u16, Json) = post(&a, "/api/gates/edit", &body);
+        println!("ASK /api/gates/edit {body}\nANSWER {st} {j}");
+        let _ = fs::remove_dir_all(&d);
+        assert!(wrong.is_empty(), "edits not refused as they should be: {wrong:#?}");
+        assert_eq!(st, 200, "{j}");
+    }
+
+    #[test]
+    fn bug_no_chest_names_an_alternative_map_as_its_other_age_s_map() {
+        let mut alts: Vec<String> = Vec::new();
+        let mut kak: Option<String> = None;
+        for l in cat().unwrap().of_kind("chest") {
+            for r in &l.refs {
+                for m in r.files.iter().filter_map(|x| horde::map_of(x)) {
+                    let c: Json = chest(Json::obj(), None, &Json::obj(), &m, r.hash).unwrap();
+                    let o: Option<String> = c.get("other_map").and_then(Json::as_str).map(str::to_string);
+                    if let Some(o) = o.as_deref().filter(|o| plain_of(o).is_some()) {
+                        alts.push(format!("{} on {m}: {o}", l.name));
+                    }
+                    if l.name == "Kak Open Grotto Chest" && m == "KakarikoVillage_Child" {
+                        kak = o;
+                    }
+                }
+            }
+        }
+        assert!(alts.is_empty(), "chests whose other map is an alternative: {alts:#?}");
+        assert_eq!(kak.as_deref(), Some("KakarikoVillage_Adult"));
     }
 
     #[test]

@@ -459,7 +459,7 @@ pub fn cli(s: &mut Shelf, o: &Opts) -> Ask<Said> {
         plan(&mut s.lib, &s.names, &mut rf, data, &listed, &job)?
     };
     let checked: Json = crate::origin::batch(f, &out.batch).map_err(|e| No::from(e.msg))?;
-    let done: Json = crate::placements::edit(f, &checked, None).map_err(|e| No::from(e.msg))?;
+    let done: Json = crate::placements::edit(f, &checked, &crate::gate_check::no_game()).map_err(|e| No::from(e.msg))?;
     said(out.summary.with("version", done.get("version").cloned().unwrap_or(Json::Null)).with("file", f.display().to_string().as_str().into()), true)
 }
 
@@ -473,6 +473,7 @@ mod tests {
     use ootrr_core::json;
 
     use super::*;
+    use crate::gate_check::no_game;
     use crate::placements;
 
     fn counts(rows: &[Json]) -> BM<String, usize> {
@@ -614,7 +615,7 @@ mod tests {
         let new: Vec<Json> = super::ids(&kept, "LostWood_Adult", 3).iter().enumerate().map(|(i, id)| row(id, "LostWood", "adult", &spot([i as f32, 1.0, 2.0]), rec(r#"{"offers_from":"point"}"#), "generated-2026-12-10")).collect();
         let body: Json = batch(listed.get("version").and_then(Json::as_str).unwrap(), &gone, new);
         let before: BM<String, usize> = counts(&rs);
-        let done: Json = placements::edit(&p, &body, None).unwrap();
+        let done: Json = placements::edit(&p, &body, &no_game()).unwrap();
         let after: Json = placements::list(&p, None).unwrap();
         let now: &[Json] = after.get("placements").and_then(Json::as_arr).unwrap();
         let moved: BM<String, usize> = counts(now);
@@ -629,7 +630,7 @@ mod tests {
         }
         assert_eq!(done.get("deleted").and_then(Json::as_arr).map(<[Json]>::len), Some(2));
         let v: &str = after.get("version").and_then(Json::as_str).unwrap();
-        let back: Json = placements::edit(&p, &undo(&done, v), None).unwrap();
+        let back: Json = placements::edit(&p, &undo(&done, v), &no_game()).unwrap();
         assert_eq!(back.get("changed"), Some(&Json::Bool(true)));
         assert_eq!(fs::read_to_string(&p).unwrap(), t);
         fs::remove_dir_all(&d).unwrap();
@@ -643,15 +644,15 @@ mod tests {
         let p: PB = placements::path(&d);
         let v: String = placements::list(&p, None).unwrap().get("version").and_then(Json::as_str).unwrap().to_string();
         let bad: Json = batch(&v, &[("extra/horde/LostWood_Adult/0001".to_string(), Json::Null), ("nope".to_string(), Json::Null)], Vec::new());
-        let f: ootrr_web::error::Fail = placements::edit(&p, &bad, None).unwrap_err();
+        let f: ootrr_web::error::Fail = placements::edit(&p, &bad, &no_game()).unwrap_err();
         assert!(f.status == 404 && f.msg.contains("edit 2 of the batch"), "{f:?}");
         let dup: Json = batch(&v, &[], vec![rec(r#"{"id":"s1"}"#)]);
-        assert_eq!(placements::edit(&p, &dup, None).unwrap_err().status, 409);
+        assert_eq!(placements::edit(&p, &dup, &no_game()).unwrap_err().status, 409);
         let upd: Json = rec(&format!(r#"{{"op":"batch","version":"{v}","ops":[{{"op":"update","id":"s1"}}]}}"#));
-        assert_eq!(placements::edit(&p, &upd, None).unwrap_err().status, 400);
+        assert_eq!(placements::edit(&p, &upd, &no_game()).unwrap_err().status, 400);
         assert_eq!(fs::read_to_string(&p).unwrap(), t);
         fs::write(&p, t.replace(",\r\n {", ",\r\n\r\n {")).unwrap();
-        assert_eq!(placements::edit(&p, &batch(&v, &[], Vec::new()), None).unwrap_err().status, 422);
+        assert_eq!(placements::edit(&p, &batch(&v, &[], Vec::new()), &no_game()).unwrap_err().status, 422);
         fs::remove_dir_all(&d).unwrap();
     }
 
