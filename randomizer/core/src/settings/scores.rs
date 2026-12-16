@@ -30,9 +30,9 @@ fn on(s: &Setting, v: &Vals) -> bool {
     s.deps.iter().all(|d| holds(d, v))
 }
 
-fn effective(sch: &Schema, vals: &Vals) -> Vals {
+fn effective(settings: &[&Setting], vals: &Vals) -> Vals {
     let mut out: Vals = Vals::new();
-    for s in &sch.settings {
+    for s in settings {
         let v: Value = vals.get(&s.id).cloned().unwrap_or_else(|| s.default.clone());
         out.insert(s.id.clone(), v.clone());
         let x: Value = if !on(s, &out) {
@@ -100,10 +100,9 @@ pub(super) fn score_of(s: &Setting, t: &Json, v: &Value, id: &str) -> i64 {
     }
 }
 
-fn sum(scores: &Json, vals: &Vals, id: &str) -> i64 {
-    let sch: &Schema = super::schema();
-    let eff: Vals = effective(sch, vals);
-    sch.settings
+pub(super) fn sum_of(settings: &[&Setting], scores: &Json, vals: &Vals, id: &str) -> i64 {
+    let eff: Vals = effective(settings, vals);
+    settings
         .iter()
         .filter(|s| on(s, &eff))
         .filter_map(|s| scores.get(&s.id).map(|t| (s, t)))
@@ -111,7 +110,7 @@ fn sum(scores: &Json, vals: &Vals, id: &str) -> i64 {
         .sum()
 }
 
-/// The most points a player can reach with the shipped table, before scaling.
+/// The most points one seed can reach with the shipped table, before scaling.
 pub fn most() -> (i64, i64) {
     static M: Once<(i64, i64)> = Once::new();
     *M.get_or_init(|| super::score_rows::most(super::schema(), table()))
@@ -123,7 +122,9 @@ fn scaled(n: i64, most: i64) -> i64 {
 }
 
 fn totals_in(scores: &Json, most: (i64, i64), vals: &Vals, plando: bool) -> (u16, u16) {
-    let total = |id: &str, extra: i64, most: i64| scaled(sum(scores, vals, id) + extra, most) as u16;
+    let sch: &Schema = super::schema();
+    let all: Vec<&Setting> = sch.settings.iter().collect();
+    let total = |id: &str, extra: i64, most: i64| scaled(sum_of(&all, scores, vals, id) + extra, most) as u16;
     (total("randomness", if plando { PLANDO_RANDOMNESS } else { 0 }, most.0), total("difficulty", 0, most.1))
 }
 
@@ -149,12 +150,12 @@ mod tests {
     }
 
     #[test]
-    fn the_most_a_player_can_reach_shows_as_the_top() {
+    fn the_best_seed_shows_exactly_the_top() {
+        use super::super::score_rows::{KINDS, best};
         let (r, d): (i64, i64) = most();
         assert!(r > 0 && d > 0, "{r} {d}");
-        for m in [r, d] {
-            assert_eq!((scaled(m, m), scaled(0, m)), (TOP, 0));
-        }
+        assert_eq!(totals(&best(schema(), table(), KINDS[0]), false).0, TOP as u16);
+        assert_eq!(totals(&best(schema(), table(), KINDS[1]), false).1, TOP as u16);
     }
 
     #[test]

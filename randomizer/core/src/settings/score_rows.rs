@@ -2,7 +2,8 @@ use std::collections::BTreeSet as Set;
 
 use super::menu::menu_json;
 use super::model::{Kind, Schema, Setting, Value};
-use super::scores::{key, num, points, score_of};
+use super::scores::{key, num, points, score_of, sum_of};
+use super::state::Vals;
 use crate::error::{Error, Res};
 use crate::json::Json;
 
@@ -86,32 +87,94 @@ pub fn rows(sch: &Schema) -> Vec<Row> {
     out
 }
 
-fn of_pick(table: &Json, id: &str, value: &str, kind: &str) -> i64 {
-    table.get(id).and_then(|t| t.get(value)).map_or(0, |d| num(d, kind))
+type Pairs = Vec<(String, Value)>;
+
+fn value_of(s: &Setting, text: &str) -> Value {
+    if s.kind == Kind::Toggle { Value::Bool(text == "true") } else { Value::s(text) }
 }
 
-fn highest(sch: &Schema, table: &Json, r: &Row, kind: &str) -> i64 {
-    let (Some(s), none): (Option<&Setting>, Json) = (sch.get(&r.id), Json::obj()) else { return 0 };
-    let t: &Json = table.get(&r.id).unwrap_or(&none);
-    let best: i64 = match s.kind {
-        Kind::Number => t.as_arr().unwrap_or(&[]).iter().map(|p| num(p, kind)).max().unwrap_or(0),
+/// Everything a row can be set to that may score, as the settings each option changes.
+fn options(sch: &Schema, table: &Json, r: &Row) -> Vec<Pairs> {
+    let Some(s): Option<&Setting> = sch.get(&r.id) else { return Vec::new() };
+    let own = |v: Value| vec![(s.id.clone(), v)];
+    match s.kind {
+        Kind::Number => {
+            let ps: &[Json] = table.get(&s.id).and_then(Json::as_arr).unwrap_or(&[]);
+            std::iter::once(own(s.default.clone())).chain(ps.iter().map(|p| own(Value::Int(num(p, "at"))))).collect()
+        }
         Kind::Multi | Kind::List => {
-            let all: usize = if s.kind == Kind::List { s.max_items } else { s.choices.len() };
-            let ticked: i64 = t.get("each").map_or(0, |d| num(d, kind)) * all as i64;
-            ticked.max(score_of(s, t, &Value::Set(Vec::new()), kind))
+            let all: Vec<String> = if s.kind == Kind::List { (0..s.max_items).map(|i| i.to_string()).collect() } else { s.choices.iter().map(|c| c.id.clone()).collect() };
+            vec![own(s.default.clone()), own(Value::Set(Vec::new())), own(Value::Set(all))]
         }
         Kind::Toggle | Kind::Choice => {
-            let sum = |p: &Pick| of_pick(table, &r.id, &p.value, kind) + p.also.iter().map(|(id, v)| of_pick(table, id, v, kind)).sum::<i64>();
-            r.picks.iter().map(sum).max().unwrap_or(0)
+            let linked: Set<&str> = r.picks.iter().flat_map(|p| &p.also).map(|(id, _)| id.as_str()).collect();
+            let pairs = |p: &Pick| {
+                let also = linked.iter().filter_map(|id| {
+                    let l: &Setting = sch.get(id)?;
+                    let v: Value = p.also.iter().find(|(x, _)| x == id).map_or_else(|| l.default.clone(), |(_, v)| value_of(l, v));
+                    Some((l.id.clone(), v))
+                });
+                std::iter::once((s.id.clone(), value_of(s, &p.value))).chain(also).collect()
+            };
+            r.picks.iter().map(pairs).collect()
         }
-    };
-    best.max(0)
+    }
 }
 
+fn with(vals: &Vals, ps: &Pairs) -> Vals {
+    let mut out: Vals = vals.clone();
+    out.extend(ps.iter().cloned());
+    out
+}
+
+/// The settings of the highest seed a player can pick. Every row starts at its own highest; where
+/// settings shut each other out, the side that gives more points stays.
+pub fn best(sch: &Schema, table: &Json, kind: &str) -> Vals {
+    let rows: Vec<Vec<Pairs>> = rows(sch).iter().map(|r| options(sch, table, r)).collect();
+    let own = |ps: &Pairs| ps.iter().filter_map(|(id, v)| Some(score_of(sch.get(id)?, table.get(id)?, v, kind))).sum::<i64>();
+    let mut vals: Vals = sch.settings.iter().map(|s| (s.id.clone(), s.default.clone())).collect();
+    for os in &rows {
+        let mut top: i64 = 0;
+        for o in os {
+            if own(o) > top {
+                top = own(o);
+                vals = with(&vals, o);
+            }
+        }
+    }
+    let tied: Set<&str> = sch
+        .settings
+        .iter()
+        .filter(|s| !s.deps.is_empty() || s.max_by.is_some())
+        .flat_map(|s| std::iter::once(s.id.as_str()).chain(s.deps.iter().map(|d| d.on.as_str())).chain(s.max_by.as_deref()))
+        .collect();
+    let part: Vec<&Setting> = sch.settings.iter().filter(|s| tied.contains(s.id.as_str())).collect();
+    let near: Vals = vals.iter().filter(|(id, _)| tied.contains(id.as_str())).map(|(id, v)| (id.clone(), v.clone())).collect();
+    let moves: Vec<&Pairs> = rows.iter().flatten().filter(|o| o.iter().any(|(id, _)| tied.contains(id.as_str()))).collect();
+    let mut held: Vals = near;
+    let mut top: i64 = sum_of(&part, table, &held, kind);
+    loop {
+        let before: i64 = top;
+        for o in &moves {
+            let next: Vals = with(&held, o);
+            let n: i64 = sum_of(&part, table, &next, kind);
+            if n > top {
+                (top, held) = (n, next);
+            }
+        }
+        if top == before {
+            break;
+        }
+    }
+    vals.extend(held);
+    vals
+}
+
+/// The most points one seed can reach, of each score.
 pub fn most(sch: &Schema, table: &Json) -> (i64, i64) {
-    let rs: Vec<Row> = rows(sch);
-    let sum = |kind: &str| rs.iter().map(|r| highest(sch, table, r, kind)).sum();
-    (sum(KINDS[0]), sum(KINDS[1]))
+    let all: Vec<&Setting> = sch.settings.iter().collect();
+    let top = |kind: &str| sum_of(&all, table, &best(sch, table, kind), kind);
+    (top(KINDS[0]), top(KINDS[1]))
 }
 
 fn bad<T>(why: String) -> Res<T> {
@@ -283,6 +346,29 @@ mod tests {
         assert_eq!(at(r#"{"shuffle_smallkeys":{"keysanity":{"skip":true}}}"#), (0, 0));
         assert_eq!(at(r#"{"enemy_health":[{"at":25,"difficulty":-100},{"at":100},{"at":500,"difficulty":15}]}"#), (0, 15));
         assert_eq!(at(r#"{"enemy_groups":{"unticked":{"randomness":-1}}}"#), (0, 0));
+    }
+
+    #[test]
+    fn of_settings_that_shut_each_other_out_only_the_higher_counts() {
+        let at = |own: i64| most(schema(), &j(&format!(r#"{{"shuffle_ganon_bosskey":{{"keysanity":{{"randomness":{own}}}}},"lacs_rewards":[{{"at":1,"randomness":4}}],"lacs_medallions":[{{"at":1,"randomness":6}}]}}"#)));
+        assert_eq!(at(3), (6, 0));
+        assert_eq!(at(9), (9, 0));
+        let hunt = |off: i64| most(schema(), &j(&format!(r#"{{"triforce_hunt":{{"true":{{"difficulty":{off}}}}},"triforce_hunt_ganon":{{"true":{{"difficulty":4}}}}}}"#)));
+        assert_eq!((hunt(-3), hunt(-5)), ((0, 1), (0, 0)));
+    }
+
+    #[test]
+    fn no_single_option_lifts_the_best_seed() {
+        let (sch, table): (&Schema, &Json) = (schema(), scores::table());
+        let all: Vec<&Setting> = sch.settings.iter().collect();
+        let opts: Vec<Pairs> = rows(sch).iter().flat_map(|r| options(sch, table, r)).collect();
+        for kind in KINDS {
+            let vals: Vals = best(sch, table, kind);
+            let top: i64 = sum_of(&all, table, &vals, kind);
+            for o in &opts {
+                assert!(sum_of(&all, table, &with(&vals, o), kind) <= top, "{kind}: {o:?}");
+            }
+        }
     }
 
     #[test]
