@@ -3,11 +3,10 @@ use std::path::{Path as P, PathBuf as PB};
 
 use ootrr_core::json::Json;
 
-use crate::skins::valid;
+use crate::skins::{SKIN_RULE, is_skin};
 
 const PACK_ID: &str = "local/skin-preview";
 const NO_PACK: &str = "This game was started without the skin preview. Start it again from a playtest.";
-const SUFFIX: &str = "_Alb";
 
 pub enum Op {
     Status,
@@ -55,11 +54,11 @@ pub fn pack_of(run: &str, manifest: &dyn Fn(&str) -> Option<Json>) -> Result<PB,
     Err(NO_PACK.to_string())
 }
 
-pub fn skin_name(skin: &str) -> Result<&str, String> {
-    if valid(skin) && skin.ends_with(SUFFIX) {
+fn skin_name(skin: &str) -> Result<&str, String> {
+    if is_skin(skin) {
         Ok(skin)
     } else {
-        Err(format!("{skin:?} is not a skin name: it holds letters, digits and underscores and ends in {SUFFIX}"))
+        Err(format!("{skin:?} is not a skin name: skin names are {SKIN_RULE}"))
     }
 }
 
@@ -195,6 +194,26 @@ mod tests {
         left.sort();
         assert_eq!(left, ["Bad Name_Alb.png", "C_Alb.txt", "D_Alb.png.bak", "Other.png", "Sub_Alb.png", "notes.md"]);
         assert!(ours.join("mod.toml").is_file());
+    }
+
+    #[test]
+    fn feat_show_in_game_writes_a_numbered_skin_and_put_back_removes_only_what_it_can_write() {
+        let r: PB = root("numbered");
+        let ours: PB = pack(&r, PACK_ID);
+        let t: PB = ours.join("textures");
+        write(&ours, "Mt_Armor_X_Alb.1", b"a").unwrap();
+        write(&ours, "Y_Alb.12", b"b").unwrap();
+        assert_eq!(fs::read(t.join("Mt_Armor_X_Alb.1.png")).unwrap(), b"a");
+        for bad in ["A_Alb.123", "A_Alb.", "A_Alb.1.png", "A_Nrm.0", "../A_Alb.0"] {
+            assert!(write(&ours, bad, b"x").is_err(), "{bad}");
+        }
+        for keep in ["A_Alb.123.png", "A_Alb.x.png", "A_Nrm.0.png", "A_Alb.0.png.bak"] {
+            fs::write(t.join(keep), b"k").unwrap();
+        }
+        assert!(clear(&ours).unwrap().starts_with("Put back 2 "));
+        let mut left: Vec<String> = fs::read_dir(&t).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+        left.sort();
+        assert_eq!(left, ["A_Alb.0.png.bak", "A_Alb.123.png", "A_Alb.x.png", "A_Nrm.0.png"]);
     }
 
     #[cfg(windows)]

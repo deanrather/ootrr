@@ -556,7 +556,6 @@ impl Api {
             }
             crate::skin_live::Op::Show => {
                 let (skin, parts): (String, Vec<crate::skins::Part>) = crate::skins::parse_ready(j).map_err(|why| Fail::bad(&why))?;
-                crate::skin_live::skin_name(&skin).map_err(|why| Fail::bad(&why))?;
                 let got: Result<Vec<u8>, String> = self.with(|s| crate::skins::paint_png(&mut s.lib, &mut s.skins, &skin, &parts))?;
                 let png: Vec<u8> = got.map_err(|why| Fail::new(404, &why))?;
                 let text: String = crate::skin_live::write(&pack, &skin, &png).map_err(|why| no(&why))?;
@@ -1288,8 +1287,8 @@ impl Api {
             "/api/skins/enemies" => Answer::json(&self.with(|s| crate::skins::enemies(&mut s.lib, &mut s.skins))?),
             "/api/skin/pixel" => {
                 let skin: &str = p("skin")?;
-                if !crate::skins::valid(skin) {
-                    return Err(Fail::bad("skin holds only letters, digits and underscores"));
+                if !crate::skins::is_skin(skin) {
+                    return Err(Fail::bad(&format!("skin must be a name of {}", crate::skins::SKIN_RULE)));
                 }
                 let x: f32 = crate::skins::unit(r.param("x"), "x").map_err(|why| Fail::bad(&why))?;
                 let y: f32 = crate::skins::unit(r.param("y"), "y").map_err(|why| Fail::bad(&why))?;
@@ -1298,8 +1297,8 @@ impl Api {
             }
             "/api/skin.png" => {
                 let name: &str = p("name")?;
-                if !crate::skins::valid(name) {
-                    return Err(Fail::bad("name holds only letters, digits and underscores"));
+                if !crate::skins::is_skin(name) {
+                    return Err(Fail::bad(&format!("name must be a skin name of {}", crate::skins::SKIN_RULE)));
                 }
                 let got: Result<Vec<u8>, String> = self.with(|s| crate::skins::png_of(&mut s.lib, name))?;
                 Answer::bytes("image/png", got.map_err(|why| Fail::new(404, &why))?)
@@ -2319,6 +2318,24 @@ mod tests {
         for bad in [r#"{"skin":"A_Alb","parts":[]}"#, r#"{"skin":"A_Alb","parts":[],"part":0}"#, r#"{"skin":"A_Alb","parts":[{"pick":"hue"}],"part":0,"at":[0,0],"reach":15}"#] {
             let got: Answer = a.answer(&rq("POST", "/api/skin/pick", &[json, own], bad));
             assert_eq!(got.status, 400, "{bad}");
+        }
+    }
+
+    #[test]
+    fn feat_a_numbered_skin_name_reaches_the_picture_and_pixel_calls_and_a_path_does_not() {
+        let a: Api = Api::new(false, false);
+        let get = |path: &str, k: &str, name: &str| {
+            let mut q: Req = rq("GET", path, &[], "");
+            q.query = [(k, name), ("x", "0.5"), ("y", "0.5")].iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+            a.answer(&q).status
+        };
+        for (path, k) in [("/api/skin.png", "name"), ("/api/skin/pixel", "skin")] {
+            for ok in ["Mt_Armor_Enemy_IronKnuckle_Silver_Alb.0", "X_Alb.12", "X_Alb"] {
+                assert_eq!(get(path, k, ok), 409, "{path} {ok}");
+            }
+            for bad in ["X_Alb.123", "X_Alb.0.png", "../X_Alb.0", "X_Alb.", "X_Nrm.0"] {
+                assert_eq!(get(path, k, bad), 400, "{path} {bad}");
+            }
         }
     }
 
