@@ -153,7 +153,9 @@ impl Live {
     }
 
     pub fn game_pid(&mut self) -> Option<u32> {
-        let _ = self.reader.place(Instant::now());
+        if self.target_pid().or(self.attached_pid()).is_some() {
+            let _ = self.reader.place(Instant::now());
+        }
         self.target_pid().or(self.attached_pid())
     }
 
@@ -401,6 +403,15 @@ mod tests {
         assert_eq!(link(&mut l, "B", 11, "A"), "loading");
         let _ = l.game_pid();
         assert_eq!(link(&mut l, "B", 11, "A"), "loading");
+    }
+
+    #[test]
+    fn bug_a_live_poll_with_no_game_picked_or_attached_does_not_search_every_process() {
+        let mut l: Live = Live::new().unwrap();
+        let t: Instant = Instant::now();
+        assert_eq!(l.game_pid(), None);
+        let took: Duration = t.elapsed();
+        assert!(took < Duration::from_millis(20), "{took:?}");
     }
 
     #[test]

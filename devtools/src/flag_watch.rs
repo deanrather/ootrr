@@ -626,14 +626,14 @@ mod tests {
     }
 
     #[test]
-    fn only_full_hashes_are_asked_for_and_at_most_the_bridge_s_limit() {
+    fn feat_only_full_hashes_are_asked_for_and_at_most_the_bridge_s_limit() {
         assert_eq!(want_of("0x000D93CE, 0x000d93ce,IsGet,0x12,,0xzzzzzzzz"), vec!["0x000d93ce".to_string()]);
         let many: String = (0..100).map(|n| format!("0x{n:08x}")).collect::<Vec<String>>().join(",");
         assert_eq!(want_of(&many).len(), MAX_WANT);
     }
 
     #[test]
-    fn a_change_is_logged_with_the_value_before_it() {
+    fn feat_a_change_is_logged_with_the_value_before_it() {
         let w: Watcher = Watcher::default();
         let mut b: MutexGuard<Book> = lock(&w.book);
         b.want = want_of("0x00000001");
@@ -708,7 +708,7 @@ mod tests {
     }
 
     #[test]
-    fn a_game_that_fails_to_start_or_goes_idle_is_not_restarting() {
+    fn feat_a_game_that_fails_to_start_or_goes_idle_is_not_restarting() {
         let w: Watcher = Watcher::default();
         let mut b: MutexGuard<Book> = lock(&w.book);
         let run: u64 = b.start(1).unwrap();
@@ -721,7 +721,7 @@ mod tests {
     }
 
     #[test]
-    fn the_server_s_address_must_be_on_this_computer() {
+    fn feat_the_server_s_address_must_be_on_this_computer() {
         assert_eq!(address("http://127.0.0.1:5123/mcp").unwrap().port(), 5123);
         assert!(address("http://10.0.0.5:80/mcp").is_err());
         assert!(address("nothing").is_err());
@@ -964,7 +964,7 @@ mod tests {
     }
 
     #[test]
-    fn an_answer_gives_its_status_session_and_body() {
+    fn feat_an_answer_gives_its_status_session_and_body() {
         let (status, sid, body): (u16, String, &str) = split("HTTP/1.1 200 OK\r\nMCP-Session-Id: ab12\r\n\r\n{}").unwrap();
         assert_eq!((status, sid.as_str(), body), (200, "ab12", "{}"));
         assert!(split("HTTP/1.1 200 OK").is_err());

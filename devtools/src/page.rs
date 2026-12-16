@@ -98,6 +98,29 @@ mod tests {
     }
 
     #[test]
+    fn feat_every_file_of_the_page_folder_is_built_in() {
+        let root: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("page");
+        let mut todo: Vec<PB> = vec![root.clone()];
+        let mut seen: usize = 0;
+        while let Some(d) = todo.pop() {
+            for e in std::fs::read_dir(&d).unwrap() {
+                let p: PB = e.unwrap().path();
+                if p.is_dir() {
+                    if p != root.join("test") {
+                        todo.push(p);
+                    }
+                    continue;
+                }
+                let rel: String = p.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/");
+                let at: String = if rel == "index.html" { "/".to_string() } else { format!("/{rel}") };
+                assert!(FILES.iter().any(|f| f.0 == at), "{rel} is not in FILES");
+                seen += 1;
+            }
+        }
+        assert_eq!(seen, FILES.len());
+    }
+
+    #[test]
     fn feat_a_page_folder_is_read_at_each_request() {
         let d: PB = folder("live");
         std::fs::write(d.join("index.html"), "one").unwrap();
