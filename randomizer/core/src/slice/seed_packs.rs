@@ -138,8 +138,7 @@ fn job(w: &Want, dry: bool) -> Res<Job> {
     if dry && crate::ap::pickup::is_pickup(&w.name) {
         layers = crate::ap::pickup::dry(&layers);
     }
-    // The piece's own item actor is written with the mod: a check without it wears the token.
-    if dry && crate::triforce_look::is_pickup(&w.name) {
+    if dry {
         layers.model = layers.model.as_deref().map(|m| crate::triforce_look::shape(m).to_string());
     }
     Ok(Job { spec, layers, kit: w.kind.kit() })
@@ -672,6 +671,19 @@ mod tests {
         }
         out.sort();
         out
+    }
+
+    #[test]
+    fn a_triforce_piece_as_dampes_prize_is_checked_without_the_pieces_own_actor() {
+        use crate::prize_text::dig;
+        let d: Data = Data::load().unwrap();
+        let mut s: Settings = Settings::default();
+        s.set(crate::prize_text::SETTING, crate::settings::Value::Bool(true)).unwrap();
+        let m: BM<String, String> = [(dig::TOUR.to_string(), crate::triforce::ITEM.to_string())].into_iter().collect();
+        let wants: BM<String, Want> = need(&d, &SeedFile::new("s", &s, "g", m).unwrap(), &BM::new()).unwrap();
+        let prize: &Want = &wants[dig::SHOWN];
+        assert_eq!(job(prize, true).unwrap().layers.model.as_deref(), Some(crate::triforce_look::HOST));
+        assert_eq!(job(prize, false).unwrap().layers.model.as_deref(), Some(crate::triforce_look::ACTOR));
     }
 
     #[test]

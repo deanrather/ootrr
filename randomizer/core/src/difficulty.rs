@@ -5,6 +5,7 @@ pub mod hook;
 pub mod hurt;
 pub mod backup;
 pub mod battle_bgm;
+pub mod bottle_notice;
 pub mod bowling;
 pub mod talon;
 pub mod cucco;
@@ -614,6 +615,7 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
         for (file, name) in flows::BOTTLE_FLOWS {
             step(rf, &mut outs, have, |rf, have| Ok(vec![edit_zs(rf, have, file, |raw| flows::no_bottles(raw, name))?]))?;
         }
+        step(rf, &mut outs, have, bottle_notice::stage)?;
     }
     if o.no_dupes {
         step(rf, &mut outs, have, |rf, have| Ok(vec![edit_zs(rf, have, dupes::CATCH_FILE, |raw| dupes::entries(raw, dupes::CATCH_FLOW, &dupes::CATCH_ENTRIES, dupes::Ending::Catch))?]))?;
@@ -1764,6 +1766,33 @@ mod tests {
         hit.sort();
         assert_eq!(hit, vec![flows::OVER_FILE, flows::OUT_FAIRY_FILE]);
         assert!(stage(&mut rf, &Opts::default(), &none, "seed").unwrap().is_empty());
+    }
+
+    #[test]
+    fn the_game_files_stage_the_six_bottle_flows_and_the_notice_only_when_the_setting_is_on() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let on: Opts = Opts { no_bottles: true, ..Opts::default() };
+        let outs: Vec<Out> = stage(&mut rf, &on, &none, "seed").unwrap();
+        let has = |p: &str| -> bool { outs.iter().any(|x| x.path == p) };
+        for (f, _) in flows::BOTTLE_FLOWS {
+            assert!(has(f), "{f}");
+        }
+        for f in ["Event/EventFlow/Dm_SY_InsertBottle.bfevfl.zs", flows::OVER_FILE] {
+            assert!(!has(f), "{f} stays as the game has it");
+        }
+        let langs: Vec<String> = crate::hints::languages(&rf).unwrap();
+        assert_eq!(langs.len(), 16);
+        for l in &langs {
+            assert!(has(l), "{l}");
+        }
+        let flows_n: usize = outs.iter().filter(|x| x.path.starts_with("Event/EventFlow/")).count();
+        assert_eq!(flows_n, flows::BOTTLE_FLOWS.len());
+        let off: Vec<Out> = stage(&mut rf, &Opts::default(), &none, "seed").unwrap();
+        assert!(off.is_empty(), "setting off stages nothing");
     }
 
     #[test]

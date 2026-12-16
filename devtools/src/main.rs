@@ -22,6 +22,7 @@ mod deps;
 mod diff;
 mod difficulty;
 mod drops;
+mod ear;
 mod editor;
 mod editor_live;
 mod enemies;
@@ -29,8 +30,10 @@ mod export;
 mod eventflow;
 mod files;
 mod fills;
+mod flag_watch;
 mod flags;
 mod graph;
+mod graph_live;
 mod gs;
 mod gs_map;
 mod help;
@@ -45,7 +48,6 @@ mod mat;
 mod mesh;
 mod mods;
 mod movers;
-mod moving;
 mod names;
 mod need;
 mod one_spot;
@@ -54,13 +56,18 @@ mod origin;
 #[cfg(test)]
 mod oracle;
 mod page;
+mod patch;
 mod pit;
 mod copy_age;
 mod place;
 mod gates;
+mod goals;
 mod placements;
 mod ray;
 mod recolor;
+mod skin_live;
+mod skin_recipes;
+mod skins;
 mod records;
 mod reshuffle;
 mod respot;
@@ -70,6 +77,7 @@ mod scores;
 mod search;
 mod seeds;
 mod seek;
+mod seen;
 mod serve;
 mod shape;
 mod show;
@@ -98,13 +106,17 @@ use std::net::TcpListener;
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use ootrr_core::error::Res;
+use ootrr_core::error::{Error, Res};
 
 use crate::api::Api;
 use crate::args::Args;
 
 fn run(a: &Args) -> Res<()> {
-    let api: Api = Api::new(!a.stdio, !a.stdio && !a.no_live).with_longshot_mod(a.longshot_mod.clone()).with_data_dir(a.data.clone()).with_export_to(a.export_to.clone());
+    if let Some(p) = &a.page {
+        page::check(p).map_err(Error::Msg)?;
+        println!("page folder {}", p.display());
+    }
+    let api: Api = Api::new(!a.stdio, !a.stdio && !a.no_live).with_longshot_mod(a.longshot_mod.clone()).with_data_dir(a.data.clone()).with_export_to(a.export_to.clone()).with_page_dir(a.page.clone());
     if let Some(g) = &a.game
         && let Err(e) = api.open(g, a.update.as_deref(), &a.mods)
     {
