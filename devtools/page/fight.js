@@ -169,6 +169,10 @@ function ftBuild() {
     ftZoom(FT.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1));
   }, { passive: false });
   ui.stage.addEventListener("pointerdown", e => ftPan(e));
+  if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => {
+    const lv = FT.fit && ftLevel();
+    if (lv && ui.stage.clientWidth && ftFitZoom(ftLayout(lv)) !== FT.zoom) { ftDrawCanvas(); ftDrawBar(); }
+  }).observe(ui.stage);
   FT.ui = ui;
   return ui;
 }
