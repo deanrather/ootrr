@@ -2251,3 +2251,276 @@ test("feat: a glow row wraps in a 360 px wide page with nothing wider than the c
   const { els } = glowCtx();
   assert.deepEqual(MATS.map(m => glowRow(els, m.name).reset.ariaLabel), MATS.map(m => "Reset the glow strength of " + m.name));
 });
+
+const STALE = "custom_enemy_skins.json changed since you read it. Reload and try again.";
+const BEAMOS_WHY = "Enemy_C_BeamosLongRange cannot take a recolour: part of its grey is set in its materials, so the picture on the page would be wrong.";
+
+function modList(over) {
+  return {
+    folder: "W/data",
+    file: "custom_enemy_skins.json",
+    version: "v1",
+    problem: null,
+    in_mod: [{ enemy: "Enemy_C_Anubis", name: "Old", saved: "same" }],
+    ...(over || {})
+  };
+}
+
+function modFor() {
+  return modList({ enemies: [
+    { enemy: "Enemy_C_Anubis", has: "Old", why: null },
+    { enemy: "Enemy_C_BeamosLongRange", has: null, why: BEAMOS_WHY },
+    { enemy: "Enemy_C_Leever", has: null, why: null }
+  ] });
+}
+
+function refused(status, error) {
+  return { ok: false, status, json: async () => ({ error }) };
+}
+
+function modBox() {
+  const el = fakeEl("div");
+  Object.defineProperty(el, "firstChild", { get() { return this.children[0]; } });
+  el.removeChild = c => el.children.splice(el.children.indexOf(c), 1);
+  return el;
+}
+
+function modCtx(answer) {
+  const calls = [];
+  const els = {
+    "sk-use": fakeEl("button"),
+    "sk-saved": Object.assign(fakeEl("select"), { value: "Moss" }),
+    "sk-use-list": modBox(),
+    "sk-in-mod": modBox(),
+    "sk-mod-msg": { textContent: "", className: "" },
+    "sk-mod-dirty": { hidden: true, textContent: "" }
+  };
+  let seen = null;
+  const ctx = fresh({
+    RC: { kindNames: { Enemy_C_Anubis: "Anubis (green)", Enemy_C_BeamosLongRange: "Beamos (long range)" } },
+    document: { createElement: fakeEl, getElementById: id => els[id] || null, addEventListener() {} },
+    IntersectionObserver: function (cb) {
+      seen = cb;
+      this.observe = () => {};
+      this.disconnect = () => {};
+    },
+    fetch: async (url, opt) => {
+      if (!url.startsWith("/api/skin/mod")) return png();
+      const body = opt.method === "POST" ? JSON.parse(opt.body) : null;
+      calls.push(body ? { post: body } : { get: url });
+      return answer(url, body, calls.length);
+    }
+  });
+  ctx.SK.saving = true;
+  ctx.SK.mod = null;
+  const card = { id: "sk-card" };
+  els["sk-card"] = card;
+  ctx.skInit();
+  return { ctx, els, calls, show: () => seen([{ isIntersecting: true }]) };
+}
+
+const kidsText = el => (el.children || []).map(c => c.textContent);
+const pickRows = els => els["sk-use-list"].children.slice(1);
+const posts = calls => calls.filter(c => c.post).map(c => JSON.parse(JSON.stringify(c.post)));
+
+test("feat: Use in the mod reads the chosen recolour, lists its custom enemies by the page's names with the id in the title, greys one that cannot with its reason beside it, and says what one wears now", async () => {
+  const { els, calls } = modCtx(url => ok(url.includes("?recipe=") ? modFor() : modList()));
+  els["sk-use"].fire("click");
+  await tickOf();
+  assert.deepEqual(calls, [{ get: "/api/skin/mod?recipe=Moss" }]);
+  const list = els["sk-use-list"];
+  assert.equal(list.hidden, false);
+  assert.equal(list.children[0].textContent, "Use Moss in the mod for:");
+  const rows = pickRows(els).map(r => ({ name: r.children[0].textContent, title: r.children[0].title, off: r.children[0].disabled, note: r.children[1].textContent }));
+  assert.deepEqual(rows, [
+    { name: "Anubis (green)", title: "Enemy_C_Anubis", off: false, note: "Wears Old now." },
+    { name: "Beamos (long range)", title: "Enemy_C_BeamosLongRange", off: true, note: BEAMOS_WHY },
+    { name: "Enemy_C_Leever", title: "Enemy_C_Leever", off: false, note: "" }
+  ]);
+  const html = fs.readFileSync(path.resolve(here, "..", "index.html"), "utf8");
+  assert.match(html, /<button id="sk-use" disabled>Use in the mod<\/button>/);
+  const rules = html.match(/[^\n]*\.sk-mod-row[^{]*\{[^}]*\}/g);
+  assert.match(rules.find(r => r.startsWith(".sk-mod-row .rc-msg")), /flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere;/);
+  assert.match(rules.find(r => r.startsWith(".sk-mod-row button:disabled")), /opacity: 0.5;/);
+});
+
+test("feat: an enemy that wears nothing is written at once with the version read, one that wears a recolour asks Replace it? first, and so does the server's own Replace question", async () => {
+  let post = ok(modList({ version: "v2" }));
+  const { ctx, els, calls } = modCtx((url, body) => (body ? post : ok(modFor())));
+  await ctx.skUseClick();
+  pickRows(els)[2].children[0].fire("click");
+  await tickOf();
+  assert.deepEqual(posts(calls), [{ op: "use", recipe: "Moss", enemy: "Enemy_C_Leever", version: "v1" }]);
+  assert.equal(els["sk-use-list"].hidden, true);
+  await ctx.skUseClick();
+  pickRows(els)[0].children[0].fire("click");
+  await tickOf();
+  assert.equal(posts(calls).length, 1);
+  assert.equal(typeof ctx.SK.ask, "function");
+  await ctx.skAskDone(true);
+  assert.deepEqual(posts(calls)[1], { op: "use", recipe: "Moss", enemy: "Enemy_C_Anubis", replace: true, version: "v1" });
+  await ctx.skUseClick();
+  post = refused(409, "Enemy_C_Leever wears \"Sand\" in the mod. Replace it?");
+  pickRows(els)[2].children[0].fire("click");
+  await tickOf();
+  assert.equal(posts(calls).length, 3);
+  assert.equal(typeof ctx.SK.ask, "function");
+  assert.equal(els["sk-mod-msg"].textContent, "Enemy_C_Leever wears \"Sand\" in the mod. Replace it?");
+  post = ok(modList());
+  await ctx.skAskDone(true);
+  assert.deepEqual(posts(calls)[3], { op: "use", recipe: "Moss", enemy: "Enemy_C_Leever", replace: true, version: "v1" });
+});
+
+test("feat: In the mod shows each enemy, its recolour and Take out, a newer saved one adds Update, a removed one says so with no Update, and Take out asks first", async () => {
+  const listed = modList({ in_mod: [
+    { enemy: "Enemy_C_Anubis", name: "Moss", saved: "same" },
+    { enemy: "Enemy_C_Leever", name: "Sand", saved: "newer" },
+    { enemy: "Enemy_C_PoeBig", name: "Ghost", saved: "gone" }
+  ] });
+  const { ctx, els, calls, show } = modCtx(() => ok(listed));
+  show();
+  await tickOf();
+  assert.deepEqual(calls, [{ get: "/api/skin/mod" }]);
+  const rows = els["sk-in-mod"].children;
+  assert.deepEqual(rows.map(kidsText), [
+    ["Anubis (green)", "Moss", "Take out"],
+    ["Enemy_C_Leever", "Sand", "The saved one is newer.", "Update", "Take out"],
+    ["Enemy_C_PoeBig", "Ghost", "The saved one was removed. The mod keeps its copy.", "Take out"]
+  ]);
+  assert.equal(rows[0].children[0].title, "Enemy_C_Anubis");
+  rows[1].children[3].fire("click");
+  await tickOf();
+  assert.deepEqual(posts(calls), [{ op: "use", recipe: "Sand", enemy: "Enemy_C_Leever", replace: true, version: "v1" }]);
+  els["sk-in-mod"].children[0].children[2].fire("click");
+  assert.equal(posts(calls).length, 1);
+  assert.equal(typeof ctx.SK.ask, "function");
+  await ctx.skAskDone(true);
+  assert.deepEqual(posts(calls)[1], { op: "take_out", enemy: "Enemy_C_Anubis", version: "v1" });
+});
+
+test("feat: a stale version reads the list again, says so, and sends nothing by itself", async () => {
+  const { ctx, els, calls } = modCtx((url, body) => (body ? refused(409, STALE) : ok(modFor())));
+  await ctx.skUseClick();
+  pickRows(els)[2].children[0].fire("click");
+  for (let i = 0; i < 5; i++) await tickOf();
+  assert.deepEqual(calls.map(c => c.get || c.post.op), ["/api/skin/mod?recipe=Moss", "use", "/api/skin/mod?recipe=Moss"]);
+  assert.equal(els["sk-mod-msg"].textContent, "The mod's file changed since the page read it, so the page read it again. Choose again.");
+  assert.equal(els["sk-use-list"].hidden, false);
+  assert.equal(ctx.SK.ask, null);
+});
+
+test("feat: a write says where it went and when it shows, every refusal shows the server's sentence, and the file's problem shows as it is", async () => {
+  const dark = "custom enemy skins: Enemy_C_DarkLink cannot take a recolour: it wears the skins of Link.";
+  let post = ok(modList({ folder: "C:/mods/ootrr/data" }));
+  const none = "The folder has no custom_enemy_skins.json yet: Use in the mod makes it.";
+  const nope = "No recolour named \"Nope\" is saved.";
+  const { ctx, els } = modCtx((url, body) => (body ? post : url.includes("Nope") ? refused(404, nope) : ok(url.includes("?") ? modFor() : modList({ problem: none, in_mod: [] }))));
+  await ctx.skReadMod("");
+  assert.deepEqual(els["sk-in-mod"].children.map(c => [c.textContent, c.className]), [[none, "rc-msg bad"]]);
+  await ctx.skUseClick();
+  pickRows(els)[2].children[0].fire("click");
+  await tickOf();
+  assert.equal(els["sk-mod-msg"].textContent, "Written to C:/mods/ootrr/data. The colour shows after the next build of the mod.");
+  assert.equal(els["sk-mod-msg"].className, "rc-msg ok");
+  for (const [status, text] of [[422, dark], [404, "No recolour named \"Moss\" is saved."], [403, "the mod's recolours are changed from this program's own page only"]]) {
+    await ctx.skUseClick();
+    post = refused(status, text);
+    pickRows(els)[2].children[0].fire("click");
+    await tickOf();
+    assert.deepEqual([els["sk-mod-msg"].textContent, els["sk-mod-msg"].className], [text, "rc-msg bad"]);
+    assert.equal(ctx.SK.ask, null);
+  }
+  els["sk-saved"].value = "Nope";
+  await ctx.skUseClick();
+  assert.deepEqual([els["sk-mod-msg"].textContent, els["sk-mod-msg"].className, els["sk-use-list"].hidden], [nope, "rc-msg bad", true]);
+});
+
+test("feat: with unsaved changes to the recolour being used the card says the mod gets it as last saved", async () => {
+  const { ctx, els } = modCtx(url => ok(url.includes("?") ? modFor() : modList()));
+  ctx.SK.name = "Moss";
+  ctx.SK.parts.push(part());
+  ctx.skRelease();
+  assert.equal(els["sk-mod-dirty"].hidden, true);
+  await ctx.skUseClick();
+  assert.deepEqual([els["sk-mod-dirty"].hidden, els["sk-mod-dirty"].textContent], [false, "The mod gets Moss as last saved."]);
+  ctx.SK.savedKey = ctx.skSnap();
+  ctx.skRelease();
+  ctx.skHistUi();
+  assert.equal(els["sk-mod-dirty"].hidden, true);
+  ctx.SK.parts[0].to = "#123123";
+  ctx.skRelease();
+  assert.equal(els["sk-mod-dirty"].hidden, false);
+  els["sk-saved"].value = "Rust";
+  els["sk-saved"].fire("change");
+  assert.equal(els["sk-mod-dirty"].hidden, true);
+});
+
+test("feat: while the list is read the buttons are off and the card says so, a late answer for another recolour is dropped, and a second press sends nothing", async () => {
+  const gates = [];
+  const { ctx, els, calls } = modCtx(() => {
+    const g = later();
+    gates.push(g);
+    return g.p;
+  });
+  els["sk-use"].fire("click");
+  els["sk-use"].fire("click");
+  assert.equal(calls.length, 1);
+  assert.equal(els["sk-use"].disabled, true);
+  assert.equal(els["sk-mod-msg"].textContent, "Reading which custom enemies can wear Moss. The first read takes about 3 seconds.");
+  els["sk-saved"].value = "Rust";
+  els["sk-saved"].fire("change");
+  assert.equal(els["sk-use"].disabled, false);
+  els["sk-use"].fire("click");
+  assert.deepEqual(calls.map(c => c.get), ["/api/skin/mod?recipe=Moss", "/api/skin/mod?recipe=Rust"]);
+  gates[0].go(ok(modFor()));
+  await tickOf();
+  assert.equal(els["sk-use-list"].hidden, true);
+  assert.equal(els["sk-use"].disabled, true);
+  gates[1].go(ok(modFor()));
+  await tickOf();
+  assert.equal(els["sk-use-list"].children[0].textContent, "Use Rust in the mod for:");
+  const b = pickRows(els)[2].children[0];
+  b.fire("click");
+  b.fire("click");
+  assert.equal(posts(calls).length, 1);
+  assert.equal(pickRows(els)[2].children[0].disabled, true);
+  assert.equal(els["sk-use"].disabled, true);
+  ctx.skReadMod("");
+  assert.equal(calls.length, 3);
+  gates[2].go(ok(modList()));
+  await tickOf();
+  assert.deepEqual(calls.map(c => c.get || c.post.op), ["/api/skin/mod?recipe=Moss", "/api/skin/mod?recipe=Rust", "use", "/api/skin/mod"]);
+  gates[3].go(ok(modList()));
+  await tickOf();
+  assert.equal(els["sk-use"].disabled, false);
+  assert.equal(els["sk-mod-msg"].textContent, "Written to W/data. The colour shows after the next build of the mod.");
+});
+
+test("feat: an empty mod list, a recolour no custom enemy can wear and no recolour picked each say so in one line", async () => {
+  const { ctx, els, calls } = modCtx(() => ok(modList({ in_mod: [], enemies: [] })));
+  await ctx.skReadMod("");
+  assert.deepEqual(els["sk-in-mod"].children.map(c => c.textContent), ["No custom enemy wears a recolour in the mod."]);
+  await ctx.skUseClick();
+  assert.deepEqual(els["sk-use-list"].children.map(c => c.textContent), ["No custom enemy can wear Moss."]);
+  els["sk-saved"].value = "";
+  assert.equal(ctx.skUseClick(), false);
+  assert.equal(els["sk-mod-msg"].textContent, "Pick a saved recolour first.");
+  assert.equal(calls.length, 2);
+});
+
+test("feat: In the mod is read again after a save or a removal of a saved recolour, and Use in the mod is off while saving is off", async () => {
+  const { ctx, els, calls } = modCtx(() => ok(modList()));
+  ctx.SK.saving = false;
+  ctx.skRenderSaved();
+  assert.equal(els["sk-use"].disabled, true);
+  await ctx.skLoadRecipes();
+  assert.equal(els["sk-use"].disabled, false);
+  ctx.SK.parts.push(part());
+  ctx.skRelease();
+  ctx.SK.name = "Moss";
+  await ctx.skSave(false, false);
+  await tickOf();
+  await ctx.skRemoveRecipe("Moss");
+  await tickOf();
+  assert.deepEqual(calls, [{ get: "/api/skin/mod" }, { get: "/api/skin/mod" }]);
+});

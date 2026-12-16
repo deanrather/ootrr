@@ -41,7 +41,13 @@ const SK = {
   glowSent: {},
   glowFlight: false,
   glowAgain: false,
-  glowRun: null
+  glowRun: null,
+  mod: null,
+  modFor: "",
+  modBusy: false,
+  modSend: false,
+  modAgain: false,
+  modGen: 0
 };
 
 const SK_MAX_PARTS = 8;
@@ -946,6 +952,7 @@ function skHistUi() {
   const r = skById("sk-redo");
   if (u) u.disabled = SK.at <= 0;
   if (r) r.disabled = SK.at >= SK.hist.length - 1;
+  skModDirty();
 }
 
 function skHistReset() {
@@ -1319,6 +1326,7 @@ function skRenderSaved() {
     const el = skById(id);
     if (el) el.disabled = !SK.saving;
   }
+  skRenderMod();
 }
 
 async function skLoadRecipes() {
@@ -1374,6 +1382,7 @@ async function skSave(asNew, replace) {
     skShowName();
     skRenderSaved();
     skSayRecipes("Saved " + name + ".", "ok");
+    skReadMod("");
     return true;
   } catch (e) {
     const msg = String(e.message || e);
@@ -1476,6 +1485,7 @@ async function skRemoveRecipe(name) {
     }
     skRenderSaved();
     skSayRecipes("Removed " + name + ".", "ok");
+    skReadMod("");
     return true;
   } catch (e) {
     skSayRecipes(String(e.message || e), "bad");
@@ -1491,6 +1501,167 @@ function skRemoveClick() {
   }
   skAsk("Remove the saved recolour " + name + "? This cannot be undone.", "Remove", () => skRemoveRecipe(name));
   return true;
+}
+
+function skEnemyName(kind) {
+  const n = typeof RC === "undefined" ? "" : (RC.kindNames || {})[kind];
+  return String(n || kind);
+}
+
+function skModSay(text, cls) {
+  const el = skById("sk-mod-msg");
+  if (!el) return;
+  el.textContent = text;
+  el.className = "rc-msg" + (cls ? " " + cls : "");
+}
+
+function skModDirty() {
+  const el = skById("sk-mod-dirty");
+  if (!el) return;
+  const n = SK.name;
+  const inMod = ((SK.mod || {}).in_mod || []).some(r => r.name === n);
+  el.hidden = !(n && (SK.modFor === n || inMod) && skDirty());
+  el.textContent = el.hidden ? "" : "The mod gets " + n + " as last saved.";
+}
+
+function skModButton(text, title, off, fn) {
+  const b = skEl("button", { textContent: text, title, disabled: off });
+  b.addEventListener("click", fn);
+  return b;
+}
+
+function skModText(text, cls) {
+  return skEl("span", { className: "rc-msg" + (cls ? " " + cls : ""), textContent: text });
+}
+
+function skRenderMod() {
+  const m = SK.mod || {};
+  const off = SK.modBusy;
+  const use = skById("sk-use");
+  if (use) use.disabled = !SK.saving || off;
+  const pick = skById("sk-use-list");
+  if (pick) {
+    skClear(pick);
+    pick.hidden = !SK.modFor;
+    const all = SK.modFor && Array.isArray(m.enemies) ? m.enemies : [];
+    if (SK.modFor) pick.appendChild(skModText(all.length ? "Use " + SK.modFor + " in the mod for:" : "No custom enemy can wear " + SK.modFor + "."));
+    for (const e of all) {
+      const note = e.why ? String(e.why) : e.has ? "Wears " + e.has + " now." : "";
+      const b = skModButton(skEnemyName(e.enemy), e.enemy, off || !!e.why, () => skUseOn(e));
+      pick.appendChild(skEl("div", { className: "rc-row sk-mod-row" }, [b, skModText(note, "")]));
+    }
+  }
+  skModDirty();
+  const list = skById("sk-in-mod");
+  if (!list) return;
+  skClear(list);
+  const rows = Array.isArray(m.in_mod) ? m.in_mod : [];
+  if (m.problem) list.appendChild(skModText(String(m.problem), "bad"));
+  else if (SK.mod && !rows.length) list.appendChild(skModText("No custom enemy wears a recolour in the mod.", ""));
+  for (const r of rows) {
+    const kids = [skEl("span", { className: "sk-lab", textContent: skEnemyName(r.enemy), title: r.enemy }), skModText(r.name, "")];
+    if (r.saved === "newer") {
+      kids.push(skModText("The saved one is newer.", "bad"));
+      kids.push(skModButton("Update", "Write the saved " + r.name + " to the mod again", off, () => skModSend({ op: "use", recipe: r.name, enemy: r.enemy, replace: true })));
+    }
+    if (r.saved === "gone") kids.push(skModText("The saved one was removed. The mod keeps its copy.", ""));
+    kids.push(skModButton("Take out", "Take " + r.name + " out of the mod", off, () => skTakeOut(r)));
+    list.appendChild(skEl("div", { className: "rc-row sk-mod-row" }, kids));
+  }
+}
+
+async function skReadMod(recipe) {
+  if (SK.modSend) {
+    SK.modAgain = true;
+    return false;
+  }
+  const gen = ++SK.modGen;
+  SK.modBusy = true;
+  SK.modFor = "";
+  skRenderMod();
+  skModSay(recipe ? "Reading which custom enemies can wear " + recipe + ". The first read takes about 3 seconds." : "Reading the mod's recolours.", "");
+  let res = null;
+  let err = "";
+  try {
+    res = await skJson("/api/skin/mod" + (recipe ? "?recipe=" + encodeURIComponent(recipe) : ""));
+  } catch (e) {
+    err = String(e.message || e);
+  }
+  if (gen !== SK.modGen) return false;
+  SK.modBusy = false;
+  if (res) {
+    SK.mod = res;
+    SK.modFor = recipe;
+  }
+  skRenderMod();
+  skModSay(err, err ? "bad" : "");
+  return !!res;
+}
+
+function skUseClick() {
+  const name = skSelected();
+  if (SK.modBusy) return false;
+  if (!name) {
+    skModSay("Pick a saved recolour first.", "bad");
+    return false;
+  }
+  return skReadMod(name);
+}
+
+function skSavedPicked() {
+  if (SK.modSend || !SK.modFor && !SK.modBusy) return false;
+  SK.modGen += 1;
+  SK.modBusy = false;
+  SK.modFor = "";
+  skRenderMod();
+  skModSay("", "");
+  return true;
+}
+
+function skUseOn(e) {
+  const body = { op: "use", recipe: SK.modFor, enemy: e.enemy };
+  if (!e.has) return skModSend(body);
+  skAsk(skEnemyName(e.enemy) + " wears " + e.has + " in the mod. Replace it?", "Replace", () => skModSend(Object.assign(body, { replace: true })));
+  return false;
+}
+
+function skTakeOut(r) {
+  skAsk("Take " + r.name + " out of the mod for " + skEnemyName(r.enemy) + "? The saved recolour stays.", "Take out", () => skModSend({ op: "take_out", enemy: r.enemy }));
+  return false;
+}
+
+async function skModSend(body) {
+  if (SK.modBusy || !SK.mod) return false;
+  const was = SK.modFor;
+  SK.modSend = true;
+  SK.modBusy = true;
+  skRenderMod();
+  skModSay("Writing to the mod.", "");
+  let res = null;
+  let err = null;
+  try {
+    res = await skJson("/api/skin/mod", Object.assign({}, body, { version: SK.mod.version }));
+  } catch (e) {
+    err = e;
+  }
+  SK.modSend = false;
+  SK.modBusy = false;
+  if (res) {
+    SK.mod = res;
+    SK.modFor = "";
+  }
+  skRenderMod();
+  const msg = err ? String(err.message || err) : "";
+  const stale = !!err && err.status === 409 && msg.includes("changed since you read it");
+  if (SK.modAgain || stale) {
+    SK.modAgain = false;
+    await skReadMod(res ? "" : was);
+  }
+  if (res) skModSay("Written to " + res.folder + ". The colour shows after the next build of the mod.", "ok");
+  else if (stale) skModSay("The mod's file changed since the page read it, so the page read it again. Choose again.", "bad");
+  else skModSay(msg, "bad");
+  if (err && err.status === 409 && !stale && !body.replace && msg.endsWith("Replace it?")) skAsk(msg, "Replace", () => skModSend(Object.assign({}, body, { replace: true })));
+  return !!res;
 }
 
 async function skCopy(text, what) {
@@ -1597,6 +1768,8 @@ function skInit() {
   skById("sk-save")?.addEventListener("click", () => skSave(false, false));
   skById("sk-save-as")?.addEventListener("click", () => skSave(true, false));
   skById("sk-remove")?.addEventListener("click", skRemoveClick);
+  skById("sk-use")?.addEventListener("click", skUseClick);
+  skById("sk-saved")?.addEventListener("change", skSavedPicked);
   skById("sk-ask-yes")?.addEventListener("click", () => skAskDone(true));
   skById("sk-ask-no")?.addEventListener("click", () => {
     skAskDone(false);
@@ -1612,6 +1785,7 @@ function skInit() {
   skFirstShown(() => {
     skLoadKinds();
     skLoadRecipes();
+    skReadMod("");
   });
 }
 
