@@ -57,6 +57,7 @@ pub fn list(d: &Data) -> Vec<String> {
     out.extend(enemy_shutters::DOORS.iter().map(|d| format!("Logic/{}.logic.module.ainb", d.module)));
     out.extend(crate::enemy_rando::write::drown_packs());
     out.insert(crate::difficulty::fast_redead::FILE.to_string());
+    out.extend(crate::difficulty::flows::BOTTLE_FLOWS.iter().map(|(f, _)| f.to_string()));
     out.extend(bomb_lift::PACKS.iter().map(|s| bomb_lift::pack_of(s)));
     out.insert(crate::dungeon_credit::POUCH_TABLE.to_string());
     out.insert(crate::enhanced_camera::PACK.to_string());
@@ -100,6 +101,15 @@ mod tests {
         assert!(l.iter().any(|x| x == "Pack/Actor/Enemy_Stalfos.pack.zs"));
         for p in crate::difficulty::size_data::sources() {
             assert!(l.contains(&p), "missing {p}");
+        }
+    }
+
+    #[test]
+    fn the_list_names_every_bottle_flow() {
+        let d: Data = Data::load().unwrap();
+        let l: Vec<String> = list(&d);
+        for (f, _) in crate::difficulty::flows::BOTTLE_FLOWS {
+            assert!(l.iter().any(|x| x == f), "missing {f}");
         }
     }
 
