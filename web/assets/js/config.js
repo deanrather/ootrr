@@ -72,7 +72,7 @@ export const FIELDS = [
   { id: "dev", page: CONFIG, section: "Folders", label: "Install folder",
     tip: "The folder your mods go in. For Longshot, the profile's mods folder: the seed is added to that profile and switched on. For Lichii or Eden, right click the game and choose Open Mod Data Location." },
   { id: "delete_others", page: CONFIG, section: "Folders", label: "Delete other OOTRR seeds",
-    tip: "Delete the other OOTRR seeds in the install folder after each build. Other mods are left alone. When off, they stay, and Longshot switches them off so only the new seed is on." },
+    tip: "Delete the other OOTRR seeds in the install folder after each build. Other mods are left alone. When off, they stay, and Longshot switches them off so only the new seed is on. Other emulators keep them on, and an old seed's files can then win over the new seed's." },
   { id: "merge", page: MODS, section: "Mods", label: "Mods folder to merge with",
     tip: "Optional. The folder your other mods are in. The seed is merged with the mods that are on, so model, voice and text mods keep working. Keep them on, and build again if you change them. Experimental." },
   { id: "seed", page: CONFIG, section: "Seed", label: "Seed",
