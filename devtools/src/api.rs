@@ -569,12 +569,13 @@ impl Api {
         let f: PB = self.placements_file()?;
         let rk: PB = self.require_enemy_repo_root()?;
         let c: place::Click = place::parse(j)?;
+        place::placeable(&rk, &c.kind)?;
         let kind: &ootrr_core::enemy_rando::data::Kind = place::kind_of(&c.kind)?;
         let (base, age): (&str, &str) = (place::base_of(&c.variant), place::age_of(&c.variant));
         let _g: MutexGuard<()> = lock(&self.placing);
         let doc: Json = crate::placements::list(&f, Some(base))?;
         let rows: &[Json] = doc.get("placements").and_then(Json::as_arr).unwrap_or(&[]);
-        place::allowed(&rk, rows, base, age, &c.kind)?;
+        place::crowd(rows, base, age, &c.kind)?;
         let rule: attach::Rule = attach::rule(kind, c.normal)?;
         let (put, spot, room): (Result<attach::Put, String>, Option<Json>, Option<i32>) = self.with(|s| {
             s.lib.def(&c.variant)?;
@@ -631,8 +632,9 @@ impl Api {
         let doc: Json = crate::placements::list(&f, Some(base))?;
         let rows: &[Json] = doc.get("placements").and_then(Json::as_arr).unwrap_or(&[]);
         let p: crate::copy_age::Plan = crate::copy_age::plan(rows, j)?;
-        place::allowed(&rk, rows, &p.base, p.age, &p.kind)?;
+        place::placeable(&rk, &p.kind)?;
         let kind: &ootrr_core::enemy_rando::data::Kind = place::kind_of(&p.kind)?;
+        place::crowd(rows, &p.base, p.age, &p.kind)?;
         if !self.with(|s| Ok(s.lib.def(&p.to).is_ok()))? {
             return Err(crate::copy_age::no_variant(&p));
         }
@@ -711,9 +713,10 @@ impl Api {
         let rk: PB = self.require_enemy_repo_root()?;
         let _g: MutexGuard<()> = lock(&self.placing);
         for s in &sides {
+            place::placeable(&rk, &s.kind)?;
             let base: &str = place::base_of(&s.map);
             let doc: Json = crate::placements::list(&pf, Some(base))?;
-            place::allowed(&rk, doc.get("placements").and_then(Json::as_arr).unwrap_or(&[]), base, place::age_of(&s.map), &s.kind)?;
+            place::crowd(doc.get("placements").and_then(Json::as_arr).unwrap_or(&[]), base, place::age_of(&s.map), &s.kind)?;
         }
         crate::gates::make(&gf, &pf, j, loc, h, &sides, &facts)
     }
