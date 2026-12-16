@@ -360,11 +360,14 @@ impl Watcher {
             Step::List => {
                 let got: Json = match s.tool("actor", Json::obj().with("op", "list".into()).with("limit", Json::Int(1024))) {
                     Ok(d) => d.get("result").cloned().unwrap_or(Json::Null),
-                    Err(e) if e.starts_with(REFUSED) => Json::Null,
+                    Err(e) if e.starts_with(REFUSED) => {
+                        rd.refused(Inst::now());
+                        return Ok(());
+                    }
                     Err(e) => return Err(e),
                 };
                 self.on_graph(run, &id, |a| {
-                    let present: BS<String> = rd.listed(&a.group, &got);
+                    let present: BS<String> = rd.listed(&a.group, &got, Inst::now());
                     a.live.keep(&a.group, &present);
                 });
             }
@@ -804,7 +807,7 @@ mod tests {
         assert_eq!((got(&j, &["nodes", "1"]), j.get("map")), (None, Some(&Json::Null)));
     }
 
-    fn fake(calls: Arc<Mutex<Vec<String>>>) -> SocketAddr {
+    fn fake(calls: Arc<Mutex<Vec<String>>>, lists: usize) -> SocketAddr {
         let l: std::net::TcpListener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let at: SocketAddr = l.local_addr().unwrap();
         thread::spawn(move || {
@@ -840,8 +843,10 @@ mod tests {
                     "bb" => game(r#"{"list":[{"key":"0xfdd8afd1","plug_type":7,"s32":1,"value":1}],"plugs":1}"#),
                     _ => Json::obj(),
                 };
+                let no: bool = name == "actor" && calls.iter().filter(|c| *c == "actor").count() > lists;
                 drop(calls);
-                let text: String = Json::obj().with("jsonrpc", "2.0".into()).with("id", q.get("id").cloned().unwrap_or(Json::Null)).with("result", Json::obj().with("structuredContent", Json::obj().with("result", doc))).to_string();
+                let res: Json = if no { game(r#"{"isError":true,"structuredContent":{"error":"not now"}}"#) } else { Json::obj().with("structuredContent", Json::obj().with("result", doc)) };
+                let text: String = Json::obj().with("jsonrpc", "2.0".into()).with("id", q.get("id").cloned().unwrap_or(Json::Null)).with("result", res).to_string();
                 c.write_all(format!("HTTP/1.1 200 OK\r\nMcp-Session-Id: s1\r\nContent-Length: {}\r\n\r\n{text}", text.len()).as_bytes()).unwrap();
             }
         });
@@ -863,7 +868,7 @@ mod tests {
     #[test]
     fn feat_the_session_reads_the_asked_group_and_stops_reading_10_s_after_the_last_ask() {
         let calls: Arc<Mutex<Vec<String>>> = Arc::default();
-        let at: SocketAddr = fake(calls.clone());
+        let at: SocketAddr = fake(calls.clone(), usize::MAX);
         let w: Watcher = Watcher::default();
         let run: u64 = lock(&w.book).start(1).unwrap_or(0);
         lock(&w.book).asked = Some(Inst::now());
@@ -888,7 +893,7 @@ mod tests {
     #[test]
     fn feat_the_last_group_asked_wins_and_the_old_one_s_flag_watch_ends() {
         let calls: Arc<Mutex<Vec<String>>> = Arc::default();
-        let at: SocketAddr = fake(calls.clone());
+        let at: SocketAddr = fake(calls.clone(), usize::MAX);
         let w: Watcher = Watcher::default();
         let run: u64 = lock(&w.book).start(1).unwrap_or(0);
         w.set_graph("GoronCity|None|a", goron(), Vec::new());
@@ -905,9 +910,32 @@ mod tests {
     }
 
     #[test]
+    fn feat_a_refused_actor_list_keeps_the_nodes_and_is_not_asked_again_at_once() {
+        let calls: Arc<Mutex<Vec<String>>> = Arc::default();
+        let at: SocketAddr = fake(calls.clone(), 1);
+        let w: Watcher = Watcher::default();
+        let run: u64 = lock(&w.book).start(1).unwrap_or(0);
+        w.set_graph("GoronCity|None|g", goron(), Vec::new());
+        let me: Watcher = w.clone();
+        let t: thread::JoinHandle<Result<(), String>> = thread::spawn(move || me.session(run, at));
+        assert!(until(|| got(&told(&w), &["nodes", "1"]).is_some()));
+        lock(&w.book).map = Some("GoronCity_Child".to_string());
+        assert!(until(|| count(&calls, "actor") == 2));
+        let reads: usize = count(&calls, "bb");
+        thread::sleep(Dur::from_millis(1000));
+        assert_eq!(got(&told(&w), &["nodes", "1", "pins"]), Some(&game(r#"{"IsArrived":true}"#)));
+        assert!(count(&calls, "bb") > reads);
+        assert_eq!(count(&calls, "actor"), 2);
+        if let Some(a) = lock(&w.book).graph.as_mut() {
+            a.at = Inst::now().checked_sub(GRAPH_IDLE).unwrap_or(a.at);
+        }
+        drop(t);
+    }
+
+    #[test]
     fn feat_with_the_graph_tab_closed_no_actor_is_read() {
         let calls: Arc<Mutex<Vec<String>>> = Arc::default();
-        let at: SocketAddr = fake(calls.clone());
+        let at: SocketAddr = fake(calls.clone(), usize::MAX);
         let w: Watcher = Watcher::default();
         let run: u64 = lock(&w.book).start(1).unwrap_or(0);
         lock(&w.book).asked = Some(Inst::now());

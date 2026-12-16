@@ -8,6 +8,7 @@ use crate::flag_watch::MAX_WANT;
 
 const KEPT: usize = 4000;
 const ROUND: Dur = Dur::from_millis(250);
+const RELIST: Dur = Dur::from_secs(5);
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub(crate) enum Side {
@@ -226,9 +227,10 @@ pub(crate) enum Step {
 pub(crate) struct Reader {
     pub(crate) id: String,
     rows: Vec<(String, String)>,
-    at: usize,
+    done: BS<String>,
     round: Option<Inst>,
     list: bool,
+    listed_at: Option<Inst>,
     map: Option<String>,
     tried: BS<String>,
     gone: BM<String, String>,
@@ -236,7 +238,7 @@ pub(crate) struct Reader {
 
 impl Reader {
     pub(crate) fn new(id: &str) -> Reader {
-        Reader { id: id.to_string(), rows: Vec::new(), at: 0, round: None, list: true, map: None, tried: BS::new(), gone: BM::new() }
+        Reader { id: id.to_string(), rows: Vec::new(), done: BS::new(), round: None, list: true, listed_at: None, map: None, tried: BS::new(), gone: BM::new() }
     }
 
     pub(crate) fn next(&mut self, map: Option<&str>, now: Inst) -> Step {
@@ -245,26 +247,32 @@ impl Reader {
             self.gone.clear();
             self.list = true;
         }
-        if self.list {
+        if self.list || self.listed_at.is_some_and(|t| now.duration_since(t) >= RELIST) {
             return Step::List;
         }
-        if self.at >= self.rows.len() {
+        let mut row: Option<&(String, String)> = self.rows.iter().find(|(k, _)| !self.done.contains(k));
+        if row.is_none() {
             if self.round.is_some_and(|r| now.duration_since(r) < ROUND) {
                 return Step::Wait;
             }
-            self.at = 0;
+            self.done.clear();
+            row = self.rows.first();
         }
-        let Some((k, p)) = self.rows.get(self.at).cloned() else {
+        let Some((k, p)) = row.cloned() else {
             return Step::Wait;
         };
-        if self.at == 0 {
+        if self.done.is_empty() {
             self.round = Some(now);
         }
-        self.at += 1;
+        self.done.insert(k.clone());
         Step::Read(k, p)
     }
 
-    pub(crate) fn listed(&mut self, g: &Group, result: &Json) -> BS<String> {
+    pub(crate) fn refused(&mut self, now: Inst) {
+        (self.list, self.listed_at) = (false, Some(now));
+    }
+
+    pub(crate) fn listed(&mut self, g: &Group, result: &Json, now: Inst) -> BS<String> {
         self.rows.clear();
         for a in arr(result.get("actors")) {
             let (Some(k), Some(p)) = (a.get("key").and_then(Json::as_str), a.get("placement").and_then(Json::as_str)) else {
@@ -276,7 +284,7 @@ impl Reader {
         }
         let present: BS<String> = self.rows.iter().map(|(_, p)| p.clone()).collect();
         self.tried.retain(|p| present.contains(p));
-        (self.list, self.at, self.round) = (false, 0, None);
+        (self.list, self.listed_at) = (false, Some(now));
         present
     }
 
@@ -291,9 +299,7 @@ impl Reader {
         }
         self.tried.remove(placement);
         self.gone.insert(placement.to_string(), key.to_string());
-        let before: usize = self.rows[..self.at.min(self.rows.len())].iter().filter(|(_, p)| p == placement).count();
         self.rows.retain(|(_, p)| p != placement);
-        self.at -= before;
         true
     }
 }
@@ -470,7 +476,7 @@ mod tests {
         let mut rd: Reader = Reader::new("x");
         assert_eq!(rd.next(None, Inst::now()), Step::List);
         let r: Json = parse(r#"{"actors":[{"key":"4.1","placement":16200660570320895454},{"key":"6.1","placement":"123"},{"key":"5.1","placement":"16200660570320895454"}]}"#).unwrap();
-        assert_eq!(rd.listed(&g, &r), BS::from(["16200660570320895454".to_string()]));
+        assert_eq!(rd.listed(&g, &r, Inst::now()), BS::from(["16200660570320895454".to_string()]));
         assert_eq!(rd.next(None, Inst::now()), Step::Read("5.1".to_string(), "16200660570320895454".to_string()));
     }
 
@@ -480,7 +486,7 @@ mod tests {
         let mut rd: Reader = Reader::new("x");
         let t0: Inst = Inst::now();
         assert_eq!(rd.next(Some("GoronCity_Child"), t0), Step::List);
-        rd.listed(&g, &list(&[("310.1", GORON)]));
+        rd.listed(&g, &list(&[("310.1", GORON)]), t0);
         assert_eq!(rd.next(Some("GoronCity_Child"), t0), Step::Read("310.1".to_string(), GORON.to_string()));
         assert_eq!(rd.next(Some("GoronCity_Child"), t0 + Dur::from_millis(100)), Step::Wait);
         assert_eq!(rd.next(Some("GoronCity_Child"), t0 + ROUND), Step::Read("310.1".to_string(), GORON.to_string()));
@@ -492,18 +498,18 @@ mod tests {
         let mut rd: Reader = Reader::new("x");
         let t0: Inst = Inst::now();
         rd.next(Some("GoronCity_Child"), t0);
-        rd.listed(&g, &list(&[("310.1", GORON)]));
+        rd.listed(&g, &list(&[("310.1", GORON)]), t0);
         assert_eq!(rd.next(Some("Kakariko_Child"), t0 + ROUND), Step::List);
     }
 
     fn missed_twice(g: &Group, rd: &mut Reader) -> (bool, Step, bool) {
         let t0: Inst = Inst::now();
         rd.next(None, t0);
-        rd.listed(g, &list(&[("310.1", GORON)]));
+        rd.listed(g, &list(&[("310.1", GORON)]), t0);
         rd.next(None, t0);
         let first: bool = rd.missing("310.1", GORON);
         let then: Step = rd.next(None, t0);
-        rd.listed(g, &list(&[("310.1", GORON)]));
+        rd.listed(g, &list(&[("310.1", GORON)]), t0);
         rd.next(None, t0);
         (first, then, rd.missing("310.1", GORON))
     }
@@ -515,7 +521,7 @@ mod tests {
         assert_eq!(missed_twice(&g, &mut rd), (false, Step::List, true));
         assert_eq!(rd.next(None, Inst::now() + ROUND), Step::Wait);
         rd.found(GORON);
-        assert_eq!(rd.listed(&g, &list(&[("311.1", GORON)])).len(), 1);
+        assert_eq!(rd.listed(&g, &list(&[("311.1", GORON)]), Inst::now()).len(), 1);
         assert!(!rd.missing("311.1", GORON));
     }
 
@@ -524,8 +530,80 @@ mod tests {
         let g: Group = group();
         let mut rd: Reader = Reader::new("x");
         missed_twice(&g, &mut rd);
-        assert_eq!(rd.listed(&g, &list(&[("310.1", GORON)])), BS::new());
-        assert_eq!(rd.listed(&g, &list(&[("311.1", GORON)])), BS::from([GORON.to_string()]));
+        assert_eq!(rd.listed(&g, &list(&[("310.1", GORON)]), Inst::now()), BS::new());
+        assert_eq!(rd.listed(&g, &list(&[("311.1", GORON)]), Inst::now()), BS::from([GORON.to_string()]));
+    }
+
+    fn two() -> Group {
+        Group::of(
+            &parse(
+                r#"{"nodes":[{"id":"1","params":{},"ins":[],"outs":[],"actor":{"dec_hash":"11"}},
+ {"id":"2","params":{},"ins":[],"outs":[],"actor":{"dec_hash":"22"}}],"wires":[]}"#,
+            )
+            .unwrap(),
+        )
+    }
+
+    fn read(k: &str, p: &str) -> Step {
+        Step::Read(k.to_string(), p.to_string())
+    }
+
+    #[test]
+    fn feat_the_actors_are_listed_again_5_s_after_the_last_list() {
+        let mut rd: Reader = Reader::new("x");
+        let t0: Inst = Inst::now();
+        rd.next(None, t0);
+        rd.listed(&two(), &list(&[("1.1", "11")]), t0);
+        assert_eq!(rd.next(None, t0 + RELIST - ROUND), read("1.1", "11"));
+        assert_eq!(rd.next(None, t0 + RELIST), Step::List);
+        rd.listed(&two(), &list(&[("1.1", "11"), ("2.1", "22")]), t0 + RELIST);
+        assert_eq!(rd.next(None, t0 + RELIST), read("2.1", "22"));
+    }
+
+    #[test]
+    fn feat_a_refused_list_keeps_the_rows_and_is_asked_again_only_5_s_later() {
+        let mut rd: Reader = Reader::new("x");
+        let t0: Inst = Inst::now();
+        rd.next(None, t0);
+        rd.listed(&two(), &list(&[("1.1", "11")]), t0);
+        let t1: Inst = t0 + ROUND;
+        rd.missing("1.1", "11");
+        assert_eq!(rd.next(None, t1), Step::List);
+        rd.refused(t1);
+        assert_eq!(rd.next(None, t1 + ROUND), read("1.1", "11"));
+        assert_eq!(rd.next(None, t1 + RELIST - ROUND), read("1.1", "11"));
+        assert_eq!(rd.next(None, t1 + RELIST), Step::List);
+        let mut first: Reader = Reader::new("y");
+        assert_eq!(first.next(None, t0), Step::List);
+        first.refused(t0);
+        assert_eq!(first.next(None, t0 + RELIST - ROUND), Step::Wait);
+        assert_eq!(first.next(None, t0 + RELIST), Step::List);
+    }
+
+    #[test]
+    fn feat_a_new_list_keeps_the_round_and_the_place_in_it() {
+        let mut rd: Reader = Reader::new("x");
+        let t0: Inst = Inst::now();
+        rd.next(None, t0);
+        rd.listed(&two(), &list(&[("1.1", "11"), ("2.1", "22")]), t0);
+        assert_eq!(rd.next(None, t0), read("1.1", "11"));
+        rd.missing("2.1", "22");
+        assert_eq!(rd.next(None, t0), Step::List);
+        rd.listed(&two(), &list(&[("1.1", "11"), ("2.1", "22")]), t0);
+        assert_eq!(rd.next(None, t0), read("2.1", "22"));
+        assert_eq!(rd.next(None, t0 + ROUND / 2), Step::Wait);
+        assert_eq!(rd.next(None, t0 + ROUND), read("1.1", "11"));
+    }
+
+    #[test]
+    fn feat_a_new_list_with_the_same_keys_keeps_the_values_and_logs_nothing() {
+        let g: Group = group();
+        let mut live: Live = Live::default();
+        live.read(&g, GORON, "310.1", &reply(1, 9), 0);
+        live.keep(&g, &BS::from([GORON.to_string()]));
+        live.read(&g, GORON, "310.1", &reply(1, 9), 10);
+        assert_eq!(live.json(&g, 0).get("seq"), Some(&Json::Int(0)));
+        assert_eq!(pins(&live, &g, "1").get("ActionType"), Some(&Json::Int(9)));
     }
 
     #[test]
