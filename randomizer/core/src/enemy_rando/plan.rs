@@ -1293,7 +1293,7 @@ mod tests {
             g.shut_in = false;
         }
         let souls: Vec<String> = not_sword(d);
-        let mut n: usize = 0;
+        let (mut n, mut blunt): (usize, usize) = (0, 0);
         for mix in mx::MODES {
             for groups in [None, Some(souls.as_slice())] {
                 for s in 0..50 {
@@ -1303,13 +1303,14 @@ mod tests {
                     assert_eq!(now.len(), before.len());
                     for (a, b) in now.iter().zip(&before).filter(|(a, _)| !shut_guard(d, &a.id)) {
                         n += 1;
+                        blunt += usize::from(a.from != a.to && d.kind(&a.to).unwrap().dies_by.sword != Some(true));
                         assert_eq!(a, b, "{mix:?} {groups:?} {seed}");
                     }
                 }
             }
         }
-        println!("OTHER gate guards compared {n}");
-        assert!(n > 0);
+        println!("OTHER gate guards compared {n}, swapped to a kind the sword does not kill {blunt}");
+        assert!(n > 0 && blunt > 0);
     }
 
     #[test]
