@@ -1,11 +1,10 @@
 use std::collections::BTreeMap as BM;
-use std::collections::BTreeSet as BS;
 
 use ootrr_core::ap::pack::base64;
-use ootrr_core::bfres::{self, Mat};
 use ootrr_core::colors::NAMES;
+pub(crate) use ootrr_core::custom_enemies::skin::is_skin;
+use ootrr_core::custom_enemies::skin::{glows, is_glow, stem, Light, ENDS};
 use ootrr_core::error::Res;
-use ootrr_core::key_colors::look::SHINE;
 use ootrr_core::json::Json;
 use ootrr_core::tex::bntx::{self, Tex};
 use ootrr_core::tex::image::Img;
@@ -19,9 +18,6 @@ use crate::check_actor::{anim_files, model_file, read_dec};
 use crate::library::Library;
 
 pub const MAX_NAME: usize = 96;
-const ENDS: [&str; 2] = ["_Alb", "_Emc"];
-const GLOW: &str = "_Emc";
-const SWITCH: &str = "ns_enable_emission";
 const COMMON: &str = "CmnTex_";
 const SMALL: usize = 384;
 const GREY_BELOW: f32 = 12.0;
@@ -34,22 +30,6 @@ pub fn valid(s: &str) -> bool {
 }
 
 pub(crate) const SKIN_RULE: &str = "letters, digits and underscores ending in _Alb or _Emc, which may be followed by a dot and a number of 1 or 2 digits";
-
-fn stem(s: &str) -> &str {
-    s.split('.').next().unwrap_or(s)
-}
-
-pub(crate) fn is_skin(s: &str) -> bool {
-    let (stem, n): (&str, Option<&str>) = match s.split_once('.') {
-        Some((a, b)) => (a, Some(b)),
-        None => (s, None),
-    };
-    s.len() <= MAX_NAME && valid(stem) && ENDS.iter().any(|e| stem.ends_with(e)) && n.is_none_or(|n| (1..=2).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit()))
-}
-
-fn is_glow(s: &str) -> bool {
-    is_skin(s) && stem(s).ends_with(GLOW)
-}
 
 struct Last {
     name: String,
@@ -197,52 +177,20 @@ fn listed(lib: &mut Library, kind: &str) -> Res<Result<Json, String>> {
     Ok(Ok(Json::obj().with("kind", kind.into()).with("model", path.as_str().into()).with("skins", Json::Arr(rows)).with("materials", Json::Arr(mats))))
 }
 
-fn has(b: &[u8], key: u64) -> bool {
-    b.windows(8).any(|w| w == key.to_le_bytes())
-}
-
-fn locked(lib: &mut Library, kind: &str, key: u64) -> Res<Option<BS<String>>> {
-    let mut out: BS<String> = BS::new();
-    for f in anim_files(lib, kind)? {
-        let Some(b) = read_dec(lib, &f, None)? else {
-            continue;
-        };
-        if !has(&b, key) {
-            continue;
-        }
-        match bfres::animated(&b, key)? {
-            Some(s) => out.extend(s),
-            None => return Ok(None),
-        }
-    }
-    Ok(Some(out))
-}
-
 fn materials(lib: &mut Library, kind: &str, model: &[u8]) -> Res<Result<Vec<Json>, String>> {
     let Some(names) = read_dec(lib, NAMES, None)? else {
         return Ok(Err(format!("the game has no shader name file {NAMES}")));
     };
-    let ks: BM<String, u64> = bfres::keys(&names)?;
-    let (Some(key), Some(on)) = (ks.get(SHINE).copied(), ks.get(SWITCH).copied()) else {
-        return Ok(Err(format!("{NAMES} names no {SHINE} or no {SWITCH}")));
-    };
-    let ms: Vec<Mat> = bfres::mats(model)?;
-    let mut seen: BS<&str> = BS::new();
-    let mut lit: Vec<(&str, f32)> = Vec::new();
-    for m in &ms {
-        if bfres::options(model, m)?.get(&on).and_then(Option::as_deref) != Some("1") {
-            continue;
-        }
-        if let Some(p) = bfres::scalar(std::slice::from_ref(m), &m.name, key).filter(|_| seen.insert(m.name.as_str())) {
-            lit.push((m.name.as_str(), bfres::read1(model, p.at)?));
-        }
+    let mut anims: Vec<Vec<u8>> = Vec::new();
+    for f in anim_files(lib, kind)? {
+        anims.extend(read_dec(lib, &f, None)?);
     }
-    let fixed: Option<BS<String>> = if lit.is_empty() { Some(BS::new()) } else { locked(lib, kind, key)? };
+    let refs: Vec<&[u8]> = anims.iter().map(|a| a.as_slice()).collect();
+    let (_, lit): (u64, Vec<Light>) = glows(model, &names, &refs)?;
     let mut out: Vec<Json> = Vec::new();
-    for (n, v) in lit {
-        let strength: f64 = format!("{v}").parse::<f64>().unwrap_or(v as f64);
-        let lock: bool = fixed.as_ref().is_none_or(|f| f.contains(n));
-        out.push(Json::obj().with("name", n.into()).with("strength", Json::Num(strength)).with("locked", lock.into()));
+    for l in lit.iter().filter(|l| l.on) {
+        let strength: f64 = format!("{}", l.value).parse::<f64>().unwrap_or(l.value as f64);
+        out.push(Json::obj().with("name", l.name.as_str().into()).with("strength", Json::Num(strength)).with("locked", l.animated.into()));
     }
     Ok(Ok(out))
 }
@@ -469,6 +417,9 @@ pub fn pick(lib: &mut Library, cache: &mut Cache, skin: &str, mut parts: Vec<Par
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeSet as BS;
+    use ootrr_core::bfres;
+    use ootrr_core::key_colors::look::SHINE;
     use crate::files::Files;
     use ootrr_core::json::parse as jp;
     use ootrr_core::tex::parts::paint_picture;
@@ -477,6 +428,10 @@ mod tests {
     fn lib() -> Option<Library> {
         let root: String = std::env::var("OOTRR_ROMFS").ok().filter(|r| !r.is_empty())?;
         Library::open(Files::folder(std::path::Path::new(&root)).unwrap(), Vec::new()).ok()
+    }
+
+    fn has(b: &[u8], key: u64) -> bool {
+        b.windows(8).any(|w| w == key.to_le_bytes())
     }
 
     fn two() -> Img {

@@ -1,6 +1,8 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use ootrr_core::byml::{Byml, Node};
+use ootrr_core::custom_enemies::skin;
+use ootrr_core::pickup_pack::closure::Pool;
 use ootrr_core::error::{Error as E, Res};
 use ootrr_core::json::Json;
 use ootrr_core::pickup_pack::rows::{self, ACTOR_INFO, GAME_ACTOR_INFO};
@@ -292,21 +294,12 @@ fn actor(lib: &mut Library, kind: &str, mi: Option<usize>) -> Res<Result<Actor, 
 }
 
 pub(crate) fn anim_files(lib: &mut Library, kind: &str) -> Res<Vec<String>> {
-    let Ok((pack, comps, _)) = actor(lib, kind, None)? else {
+    let Some(raw) = read_dec(lib, &format!("Pack/Actor/{kind}.pack.zs"), None)? else {
         return Ok(Vec::new());
     };
-    let mut out: Vec<String> = anim_projects(&pack, &comps);
-    if let Some(mr) = comps.get("ModelInfoRef").and_then(|v| norm_ref(v)) {
-        let merged: BM<String, Node> = merge_byml_chain(&pack, &mr);
-        for k in ["ModelProjectName", "FmdbName"] {
-            if let Some(p) = merged.get(k).and_then(Node::as_str).filter(|p| !p.is_empty())
-                && !out.iter().any(|o| o == p)
-            {
-                out.push(p.to_string());
-            }
-        }
-    }
-    Ok(out.iter().map(|p| anim_path(p)).collect())
+    let mut p: Pool = Pool::default();
+    p.add_pack(&sarc::parse(&raw)?)?;
+    skin::anim_files(&p, kind)
 }
 
 pub fn model_file(lib: &mut Library, kind: &str, mi: Option<usize>) -> Res<Result<String, String>> {
