@@ -58,7 +58,7 @@ fn edit_member(es: &mut Vec<Entry>, name: &str, f: impl FnOnce(&[u8]) -> Res<Vec
     Ok(())
 }
 
-pub fn edit_language_sarc(raw: &[u8], randomness: u8, difficulty: u8) -> Res<Vec<u8>> {
+pub fn edit_language_sarc(raw: &[u8], randomness: u16, difficulty: u16) -> Res<Vec<u8>> {
     let count_tag: String = number_tag(GAME_OVER_COUNT)?;
     let time_tag: String = time_markup()?;
     let rand_s: String = randomness.to_string();
@@ -82,7 +82,7 @@ pub fn edit_language_sarc(raw: &[u8], randomness: u8, difficulty: u8) -> Res<Vec
     sarc::write(&es)
 }
 
-pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, randomness: u8, difficulty: u8) -> Res<()> {
+pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, randomness: u16, difficulty: u16) -> Res<()> {
     for l in crate::hints::languages(rf)? {
         crate::flair::edit_zs(rf, work, outs, &l, |raw: &[u8]| edit_language_sarc(raw, randomness, difficulty))?;
     }

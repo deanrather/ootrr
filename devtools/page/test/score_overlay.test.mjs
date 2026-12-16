@@ -27,7 +27,7 @@ function server(scores = {}) {
   s.send = async (method, path, body) => {
     await wait(1);
     s.calls.push([method, path, body]);
-    if (method === "GET") return { rows: ROWS, scores: structuredClone(s.scores), done: [...s.done], most: { randomness: 0, difficulty: 0 }, goal: 200, far: 200 };
+    if (method === "GET") return { rows: ROWS, scores: structuredClone(s.scores), done: [...s.done], most: { randomness: 0, difficulty: 0 }, far: 200 };
     if (s.fail) throw s.fail;
     if (path.endsWith("done")) {
       s.done = s.done.filter((x) => x !== body.id);

@@ -276,7 +276,7 @@ pub fn build(a: &[String]) -> Res<()> {
             cos.icon = false;
         }
     }
-    let flair_scores: Option<(u8, u8)> = if cos.flair {
+    let flair_scores: Option<(u16, u16)> = if cos.flair {
         Some(ootrr_core::settings::scores::of_seed(&seed)?)
     } else {
         None

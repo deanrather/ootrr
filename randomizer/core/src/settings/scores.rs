@@ -7,7 +7,7 @@ use crate::error::Res;
 use crate::json::{self as js, Json};
 
 const SCORES: &str = include_str!("../../../../data/setting_scores.json");
-pub const TOP: i64 = 200;
+pub const TOP: i64 = 999;
 pub const PLANDO_RANDOMNESS: i64 = -100;
 
 pub fn table() -> &'static Json {
@@ -111,16 +111,16 @@ fn sum(scores: &Json, vals: &Vals, id: &str) -> i64 {
         .sum()
 }
 
-fn totals_in(scores: &Json, vals: &Vals, plando: bool) -> (u8, u8) {
-    let total = |id: &str, extra: i64| (sum(scores, vals, id) + extra).clamp(0, TOP) as u8;
+fn totals_in(scores: &Json, vals: &Vals, plando: bool) -> (u16, u16) {
+    let total = |id: &str, extra: i64| (sum(scores, vals, id) + extra).clamp(0, TOP) as u16;
     (total("randomness", if plando { PLANDO_RANDOMNESS } else { 0 }), total("difficulty", 0))
 }
 
-pub fn totals(vals: &Vals, plando: bool) -> (u8, u8) {
+pub fn totals(vals: &Vals, plando: bool) -> (u16, u16) {
     totals_in(table(), vals, plando)
 }
 
-pub fn of_seed(seed: &SeedFile) -> Res<(u8, u8)> {
+pub fn of_seed(seed: &SeedFile) -> Res<(u16, u16)> {
     Ok(totals(seed.settings()?.settings.values(), seed.hand_placed()))
 }
 
@@ -137,8 +137,18 @@ mod tests {
     }
 
     #[test]
-    fn the_most_a_player_can_reach_is_exactly_the_top() {
-        assert_eq!(super::super::score_rows::most(schema(), table()), (TOP, TOP));
+    fn the_most_a_player_can_reach_is_never_cut_off() {
+        let (r, d): (i64, i64) = super::super::score_rows::most(schema(), table());
+        assert!(r > 0 && d > 0 && r <= TOP && d <= TOP, "{r} {d}");
+    }
+
+    #[test]
+    fn totals_stop_at_three_digits() {
+        let mut v: Vals = crate::settings::Settings::default().values().clone();
+        v.insert("shuffle_pots".to_string(), Value::s("all"));
+        let pots = |n: i64| js::parse(&format!(r#"{{"shuffle_pots":{{"all":{{"randomness":{n},"difficulty":{n}}}}}}}"#)).unwrap();
+        assert_eq!(totals_in(&pots(553), &v, false), (553, 553));
+        assert_eq!(totals_in(&pots(1200), &v, false), (999, 999));
     }
 
     #[test]
@@ -159,7 +169,7 @@ mod tests {
     #[test]
     fn a_shuffled_preset_scores_above_zero() {
         let s: crate::settings::Settings = crate::settings::Settings::decode("OOTRR1-AIAQCIYBBITACAJHAEASQAICGMAQCTQBAJ2ACAMHAEAQBFABAEB7UAIBACBAMAIBLRCQ").unwrap().settings;
-        let (r, d): (u8, u8) = totals(s.values(), false);
+        let (r, d): (u16, u16) = totals(s.values(), false);
         assert!(r > 0 && d > 0, "{r} {d}");
     }
 

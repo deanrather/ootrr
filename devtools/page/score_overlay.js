@@ -141,7 +141,7 @@ export function badge(row, scores, kind) {
 }
 
 export function make_store(send) {
-  const st = { rows: new Map(), scores: {}, done: new Set(), most: {}, goal: 0, far: 0, message: "" };
+  const st = { rows: new Map(), scores: {}, done: new Set(), most: {}, far: 0, message: "" };
   const listeners = [];
   const taken = new Map();
   let held = {};
@@ -159,7 +159,7 @@ export function make_store(send) {
     st.scores = copy(j.scores);
     ticked = new Set(j.done);
     st.done = new Set(j.done);
-    Object.assign(st, { most: j.most, goal: j.goal, far: j.far });
+    Object.assign(st, { most: j.most, far: j.far });
   }
 
   async function load() {
@@ -518,7 +518,7 @@ function overlay(store) {
   function bar() {
     const done = [...store.rows.keys()].filter((id) => store.done.has(id)).length;
     totals.replaceChildren(
-      ...KINDS.map((k) => el("span", { class: `sc-${k.id}` }, `${k.label} `, el("b", null, String(store.most[k.id])), ` / ${store.goal}`)),
+      ...KINDS.map((k) => el("span", { class: `sc-${k.id}` }, `${k.label} `, el("b", null, String(store.most[k.id])))),
       el("span", null, el("b", null, String(done)), ` of ${store.rows.size} done`),
     );
     message.textContent = store.message;
