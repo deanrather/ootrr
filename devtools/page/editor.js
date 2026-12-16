@@ -2,7 +2,7 @@
   "use strict";
   const E = {
     loaded: false, loading: false, sub: "edit",
-    rows: [], files: [], regions: [], q: "", kind: "", file: "", ver: "", area: "",
+    rows: [], files: [], regions: [], itemChoices: [], q: "", kind: "", file: "", ver: "", area: "",
     selected: new Set(), editing: null
   };
   const C = {
@@ -50,6 +50,44 @@
   const usesWorldLogic = f => f === "locations.json" || f === "pots_catalog.json";
   let W_REGIONS = null;
 
+  function getItemChoices() {
+    return (V.itemChoices && V.itemChoices.length) ? V.itemChoices : (E.itemChoices || []);
+  }
+
+  function findMismatchForRow(row) {
+    if (!row || !V.mismatches || !V.mismatches.length) return null;
+    return V.mismatches.find(m => (m.file === row.file && m.idx === row.idx) || (row.name && m.name === row.name)) || null;
+  }
+
+  function hasCatalogVanillaDrift(row) {
+    if (!row || !usesWorldLogic(row.file)) return false;
+    const catV = String(row.vanilla || "").trim();
+    const jsonV = String(row.vanilla_json || "").trim();
+    return !!catV && !!jsonV && catV.toLowerCase() !== jsonV.toLowerCase();
+  }
+
+  function isDropMismatchRow(row) {
+    return !!findMismatchForRow(row) || hasCatalogVanillaDrift(row);
+  }
+
+  function dropMatchesExpected(dropInfo, vanillaName) {
+    const target = String(vanillaName || "").trim().toLowerCase();
+    if (!target || !dropInfo || !dropInfo.single_drop) return false;
+    const baseActor = String(dropInfo.base_drop_actor || "").trim().toLowerCase();
+    if (baseActor && baseActor === target) return true;
+    const names = (dropInfo.base_drop_names || []).map(n => String(n || "").trim().toLowerCase());
+    if (names.includes(target)) return true;
+    const choices = getItemChoices();
+    const hit = choices.find(c => String(c.name || "").trim().toLowerCase() === target);
+    if (hit && (hit.actors || []).some(a => String(a || "").trim().toLowerCase() === baseActor)) return true;
+    const basePart = target.split(" (")[0];
+    if (["small key", "boss key", "map", "compass"].includes(basePart)) {
+      const baseHit = choices.find(c => String(c.name || "").trim().toLowerCase() === basePart);
+      if (baseHit && (baseHit.actors || []).some(a => String(a || "").trim().toLowerCase() === baseActor)) return true;
+    }
+    return false;
+  }
+
   function ensureDatalists() {
     if (!document || !document.body || typeof document.body.append !== "function") return;
     let dlReg = byId("le-region-list");
@@ -58,6 +96,12 @@
       document.body.append(dlReg);
     }
     dlReg.replaceChildren(...(E.regions || []).map(r => mk("option", { value: r.name, textContent: r.file })));
+    let dlVan = byId("le-vanilla-list");
+    if (!dlVan) {
+      dlVan = mk("datalist", { id: "le-vanilla-list" });
+      document.body.append(dlVan);
+    }
+    dlVan.replaceChildren(...getItemChoices().map(c => mk("option", { value: c.name, textContent: (c.actors || []).join(", ") })));
   }
 
   function normKey(s) {
@@ -226,6 +270,7 @@
       E.rows = j.rows || [];
       E.files = j.files || [];
       E.regions = j.regions || [];
+      E.itemChoices = j.item_choices || [];
       if (E.regions.length) {
         W_REGIONS = E.regions.map(rg => ({ file: rg.file || "", region: rg.name || "", scene: rg.scene || "", dungeon: rg.dungeon || "" }));
       }
@@ -253,7 +298,7 @@
     if (dl) { dl.replaceChildren(...sortedAreas.map(a => mk("option", { value: a }))); }
   }
 
-  function showDanglingBanner(danglingRefs, apNotice) {
+  function showDanglingBanner(danglingRefs, apNotice, heading) {
     const box = byId("le-dangling-banner");
     if (!box) return;
     const list = Array.isArray(danglingRefs) ? danglingRefs.filter(d => d && d.file && d.count > 0) : [];
@@ -271,7 +316,7 @@
     const parts = [];
     if (list.length) {
       const summary = list.map(d => d.file + " (" + d.count + ")").join(", ");
-      parts.push(mk("b", { textContent: "Dangling references after rename:" }));
+      parts.push(mk("b", { textContent: heading || "Dangling references after rename:" }));
       parts.push(mk("span", { className: "le-dang-list", textContent: summary }));
     }
     if (note) {
@@ -426,7 +471,8 @@
       if (E.ver === "likely" && r.status !== "likely" && r.status !== "guess") return false;
       if (E.ver === "conf" && r.conf !== "item" && r.conf !== "forced") return false;
       if (E.ver === "retired" && !r.retired) return false;
-      if (q && !(r.name + " " + r.area + " " + r.kind + " " + r.region + " " + r.rule + " " + (r.hashes || []).join(" ")).toLowerCase().includes(q)) return false;
+      if (E.ver === "drop_mismatch" && !isDropMismatchRow(r)) return false;
+      if (q && !(r.name + " " + r.area + " " + r.kind + " " + r.region + " " + r.rule + " " + (r.vanilla || "") + " " + (r.vanilla_json || "") + " " + (r.item || "") + " " + (r.hashes || []).join(" ")).toLowerCase().includes(q)) return false;
       return true;
     });
   }
@@ -491,7 +537,91 @@
     }
   }
 
-  function buildEditForm(row) {
+  async function postDeleteLocation(row, opts) {
+    const o = opts || {};
+    const isWorld = usesWorldLogic(row.file);
+    const payload = {
+      file: row.file,
+      idx: row.idx,
+      was: row.name,
+      sync_logic: isWorld ? (o.sync_logic !== undefined ? !!o.sync_logic : true) : false,
+      sync_vanilla: isWorld ? (o.sync_vanilla !== undefined ? !!o.sync_vanilla : true) : false
+    };
+    const r = await fetch("/api/editor/delete", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    const j = await r.json();
+    if (!r.ok) throw saveError(r, j);
+    E.selected.delete(rowKey(row));
+    E.loaded = false;
+    C.loaded = false;
+    V.loaded = false;
+    if ((j.dangling_refs && j.dangling_refs.length) || j.kept_shared_in) {
+      const note = j.kept_shared_in ? ("Still present in " + j.kept_shared_in + ", kept World logic and vanilla.json entries.") : "";
+      showDanglingBanner(j.dangling_refs, note, "Dangling references after delete:");
+    }
+    return j;
+  }
+
+  function buildDeleteControl(row, opts) {
+    const o = opts || {};
+    const isWorld = usesWorldLogic(row.file);
+    const wrap = mk("div");
+    const delBtn = mk("button", { type: "button", className: "dt-btn danger", textContent: "Delete Location" });
+    const confirmBox = mk("div", { className: "le-del-confirm" });
+    confirmBox.style.display = "none";
+    const cbLogic = isWorld ? mk("input", { type: "checkbox", checked: true }) : null;
+    const cbVanilla = isWorld ? mk("input", { type: "checkbox", checked: true }) : null;
+    const msg = mk("div", { className: "soft" });
+    const confirmBtn = mk("button", { type: "button", className: "dt-btn danger", textContent: "Confirm Delete" });
+    const cancelBtn = mk("button", { type: "button", textContent: "Cancel" });
+
+    cancelBtn.addEventListener("click", () => {
+      confirmBox.style.display = "none";
+      delBtn.style.display = "";
+      msg.textContent = "";
+    });
+    delBtn.addEventListener("click", () => {
+      delBtn.style.display = "none";
+      confirmBox.style.display = "flex";
+    });
+    confirmBtn.addEventListener("click", async () => {
+      confirmBtn.disabled = true;
+      cancelBtn.disabled = true;
+      msg.className = "soft";
+      msg.textContent = "Deleting " + row.name + "...";
+      try {
+        const res = await postDeleteLocation(row, {
+          sync_logic: cbLogic ? cbLogic.checked : false,
+          sync_vanilla: cbVanilla ? cbVanilla.checked : false
+        });
+        if (o.onDeleted) await o.onDeleted(res);
+      } catch (e) {
+        msg.className = "warn";
+        msg.textContent = "Delete failed: " + (e.message || e);
+        confirmBtn.disabled = false;
+        cancelBtn.disabled = false;
+      }
+    });
+
+    const summary = isWorld
+      ? ("Remove \"" + row.name + "\" from " + row.file + ", data/logic/World, and data/logic/vanilla.json?")
+      : ("Remove \"" + row.name + "\" from " + row.file + "?");
+    confirmBox.append(
+      mk("b", { className: "warn", textContent: summary }),
+      isWorld ? mk("label", {}, cbLogic, mk("span", { textContent: "Remove from data/logic/World/*.json" })) : null,
+      isWorld ? mk("label", {}, cbVanilla, mk("span", { textContent: "Remove from data/logic/vanilla.json" })) : null,
+      mk("div", { className: "row" }, confirmBtn, cancelBtn),
+      msg
+    );
+    wrap.append(delBtn, confirmBox);
+    return wrap;
+  }
+
+  function buildEditForm(row, opts) {
+    const o = opts || {};
     const isWorld = usesWorldLogic(row.file);
     const fName = mk("input", { type: "text", value: row.name || "" });
     const fArea = mk("input", { type: "text", value: row.area || "", list: "le-area-list" });
@@ -501,8 +631,120 @@
     const fGrade = mk("select", {}, ...["", "confirmed", "likely", "guess"].map(v => mk("option", { value: v, textContent: v || "(none)" })));
     fGrade.value = row.grade || "";
     const fVer = mk("input", { type: "checkbox", checked: row.verified });
-    const fVanilla = mk("input", { type: "text", value: row.vanilla || "" });
-    const fItem = mk("input", { type: "text", value: row.item || "" });
+    const fVanilla = mk("input", { type: "text", value: row.vanilla || row.vanilla_json || "", placeholder: "Search items.json or enter vanilla drop..." });
+    const fItem = mk("input", { type: "text", value: row.item || "", placeholder: "Optional catalog item actor" });
+
+    let curDropInfo = o.dropInfo || null;
+    const vdStatusPill = mk("span", { className: "dt-pill dim", style: "display:none" });
+    const vdSummary = mk("div", { className: "soft" });
+    const bUseBase = mk("button", { type: "button", className: "dt-btn hot", style: "display:none" });
+    const bUseVJson = mk("button", { type: "button", className: "dt-btn", style: "display:none" });
+    const bToggleCombo = mk("button", { type: "button", className: "dt-btn", textContent: "Pick item" });
+    const comboList = mk("div", { className: "vd-combo-list", style: "display:none" });
+    let comboOpen = false;
+
+    const syncVdStatus = () => {
+      const refVal = isWorld ? (row.vanilla_json || row.vanilla || "") : (row.vanilla || "");
+      const drift = hasCatalogVanillaDrift(row);
+      if (curDropInfo && curDropInfo.single_drop) {
+        const names = (curDropInfo.base_drop_names || []).join(" / ");
+        const srcTxt = curDropInfo.drop_source ? (" (" + curDropInfo.drop_source + (curDropInfo.drop_table ? ": " + curDropInfo.drop_table : "") + ")") : "";
+        vdSummary.textContent = "Base drop: " + curDropInfo.base_drop_actor + (names ? " -> " + names : "") + srcTxt;
+        if (refVal) {
+          const ok = dropMatchesExpected(curDropInfo, refVal);
+          vdStatusPill.style.display = "";
+          vdStatusPill.className = ok ? "dt-pill ok" : "dt-pill warn";
+          vdStatusPill.textContent = ok ? "match" : "mismatch";
+        } else {
+          vdStatusPill.style.display = "none";
+        }
+        const bestName = (curDropInfo.base_drop_names && curDropInfo.base_drop_names[0]) || curDropInfo.base_drop_actor || "";
+        bUseBase.style.display = "";
+        bUseBase.textContent = bestName ? ("Use Base Drop (" + bestName + ")") : "Use Base Actor";
+      } else if (curDropInfo && curDropInfo.drop_table) {
+        const poss = (curDropInfo.possible_drops || []).join(", ");
+        vdSummary.textContent = "Base table: " + curDropInfo.drop_table + (poss ? " (" + poss + ")" : "");
+        vdStatusPill.style.display = "none";
+        bUseBase.style.display = "none";
+      } else if (curDropInfo && curDropInfo.found) {
+        vdSummary.textContent = "No direct base-game drop or drop table on this actor.";
+        vdStatusPill.style.display = "none";
+        bUseBase.style.display = "none";
+      } else {
+        vdSummary.textContent = "Catalog: " + (row.vanilla || "(empty)") + (isWorld ? (" | vanilla.json: " + (row.vanilla_json || "(none)")) : "");
+        bUseBase.style.display = "none";
+        if (drift) {
+          vdStatusPill.style.display = "";
+          vdStatusPill.className = "dt-pill mod";
+          vdStatusPill.textContent = "cat != json";
+        } else {
+          vdStatusPill.style.display = "none";
+        }
+      }
+      if (row.vanilla_json) {
+        bUseVJson.style.display = "";
+        bUseVJson.textContent = "Use vanilla.json (" + row.vanilla_json + ")";
+      } else {
+        bUseVJson.style.display = "none";
+      }
+    };
+
+    const renderCombo = () => {
+      if (!comboOpen) {
+        comboList.style.display = "none";
+        comboList.replaceChildren();
+        return;
+      }
+      comboList.style.display = "block";
+      const q = fVanilla.value.trim().toLowerCase();
+      const choices = getItemChoices();
+      const hits = choices.filter(c => !q || c.name.toLowerCase().includes(q) || (c.actors || []).some(a => a.toLowerCase().includes(q))).slice(0, 60);
+      if (!hits.length) {
+        comboList.replaceChildren(mk("div", { className: "soft", style: "padding:6px 8px", textContent: choices.length ? "No matching item in items.json (custom name allowed)." : "Item choices unavailable until catalog loads." }));
+        return;
+      }
+      comboList.replaceChildren(...hits.map(c => {
+        const opt = mk("div", { className: "vd-combo-opt" + (c.name === fVanilla.value.trim() ? " sel" : "") },
+          mk("span", { textContent: c.name }),
+          (c.actors || []).length ? mk("small", { textContent: c.actors.join(", ") }) : null
+        );
+        opt.addEventListener("click", () => {
+          fVanilla.value = c.name;
+          if (curDropInfo && curDropInfo.base_drop_actor && (c.actors || []).includes(curDropInfo.base_drop_actor)) {
+            fItem.value = curDropInfo.base_drop_actor;
+          } else if ((c.actors || []).length) {
+            fItem.value = c.actors[0];
+          }
+          comboOpen = false;
+          renderCombo();
+        });
+        return opt;
+      }));
+    };
+
+    bToggleCombo.addEventListener("click", () => {
+      comboOpen = !comboOpen;
+      renderCombo();
+    });
+    fVanilla.addEventListener("input", () => {
+      if (!comboOpen) comboOpen = true;
+      renderCombo();
+    });
+    bUseBase.addEventListener("click", () => {
+      if (!curDropInfo) return;
+      const bestName = (curDropInfo.base_drop_names && curDropInfo.base_drop_names[0]) || "";
+      if (bestName) fVanilla.value = bestName;
+      if (curDropInfo.base_drop_actor) fItem.value = curDropInfo.base_drop_actor;
+      if (comboOpen) renderCombo();
+    });
+    bUseVJson.addEventListener("click", () => {
+      fVanilla.value = row.vanilla_json || "";
+      if (comboOpen) renderCombo();
+    });
+
+    const cbSyncCatVanilla = mk("input", { type: "checkbox", checked: true });
+    const cbSyncVanilla = isWorld ? mk("input", { type: "checkbox", checked: true }) : null;
+    syncVdStatus();
 
     const initLogicFile = row.logic_file || "";
     const initLogicRegion = row.logic_region || row.region || "";
@@ -528,13 +770,27 @@
       });
     }
 
-    const cbSyncVanilla = isWorld ? mk("input", { type: "checkbox", checked: true }) : null;
     const logicTargetLine = mk("div", { className: "soft" });
     logicTargetLine.textContent = isWorld
       ? ("Logic file: " + (initLogicFile || "(none)") + " | vanilla.json: " + (row.vanilla_json || "(none)"))
       : ("Region, rule, and vanilla are stored inline in " + row.file + " (not World JSON or vanilla.json).");
 
     const field = (label, inp) => mk("div", { className: "le-field" }, mk("label", { className: "soft", textContent: label }), inp);
+    const vanillaBox = mk("div", { className: "le-vd-box" },
+      mk("div", { className: "le-vd-head" },
+        mk("b", { textContent: "Vanilla Drop" }),
+        vdStatusPill,
+        bToggleCombo
+      ),
+      vdSummary,
+      mk("div", { className: "row" }, bUseBase, bUseVJson),
+      field("Vanilla Drop Name", fVanilla),
+      comboList,
+      field("Item Actor", fItem),
+      mk("label", {}, cbSyncCatVanilla, mk("span", { textContent: "Update " + row.file + " (vanilla & item)" })),
+      isWorld ? mk("label", { className: "le-chk" }, cbSyncVanilla, "Update data/logic/vanilla.json") : null
+    );
+
     const nodes = [
       field("Name", fName),
       field("Area", fArea),
@@ -542,8 +798,7 @@
       mk("label", { className: "le-chk" }, fVer, "Verified / Confirmed"),
       field("Confidence (conf)", fConf),
       field("Grade", fGrade),
-      field("Vanilla", fVanilla),
-      field("Item Actor", fItem),
+      vanillaBox,
       ...(isWorld
         ? [
             field("Logic Region (World JSON)", logicPicker.node),
@@ -552,8 +807,7 @@
           ].filter(Boolean)
         : [field("Region", fReg), field("Rule", fRule)]),
       bLogicWin ? mk("div", { className: "row" }, bLogicWin) : null,
-      logicTargetLine,
-      isWorld ? mk("label", { className: "le-chk" }, cbSyncVanilla, "Update data/logic/vanilla.json") : null
+      logicTargetLine
     ].filter(Boolean);
 
     const collect = () => {
@@ -566,13 +820,18 @@
         kind: fKind.value.trim(),
         conf: fConf.value,
         grade: fGrade.value,
-        verified: fVer.checked,
-        vanilla: fVanilla.value.trim(),
-        item: fItem.value.trim()
+        verified: fVer.checked
       };
+      if (cbSyncCatVanilla.checked) {
+        edit.vanilla = fVanilla.value.trim();
+        edit.item = fItem.value.trim();
+      }
       if (isWorld) {
         edit.sync_logic = true;
         edit.sync_vanilla = !!(cbSyncVanilla && cbSyncVanilla.checked);
+        if (cbSyncVanilla && cbSyncVanilla.checked) {
+          edit.vanilla_json = fVanilla.value.trim();
+        }
         const rm = !!(fRemoveLogic && fRemoveLogic.checked);
         const lr = logicPicker.getValue();
         const rl = fLogicRule.value.trim();
@@ -589,7 +848,12 @@
       return edit;
     };
 
-    return { nodes, collect, fName };
+    const setDropInfo = info => {
+      curDropInfo = info || null;
+      syncVdStatus();
+    };
+
+    return { nodes, collect, fName, setDropInfo, fVanilla, fItem, cbSyncCatVanilla, cbSyncVanilla };
   }
 
   function openEditDrawer(row) {
@@ -598,7 +862,17 @@
     if (!box) return;
     if (!row) { box.style.display = "none"; return; }
     box.style.display = "flex";
-    const form = buildEditForm(row);
+    const mmHit = findMismatchForRow(row);
+    const mmActor = mmHit && mmHit.actors && mmHit.actors[0];
+    const initDrop = mmActor ? {
+      found: true,
+      single_drop: true,
+      base_drop_actor: mmActor.base_drop_actor || "",
+      base_drop_names: mmActor.base_drop_names || [],
+      drop_source: mmActor.drop_source || "",
+      drop_table: mmActor.drop_table || ""
+    } : null;
+    const form = buildEditForm(row, { dropInfo: initDrop });
 
     const saveBtn = mk("button", { className: "on", textContent: "Save to " + row.file });
     saveBtn.addEventListener("click", async () => {
@@ -633,15 +907,37 @@
         retireBtn.disabled = false;
       }
     });
+    const delCtrl = buildDeleteControl(row, {
+      onDeleted: async j => {
+        const st = byId("le-status");
+        if (st) st.textContent = "Deleted \"" + j.deleted + "\" (" + (j.files || []).join(", ") + ")";
+        openEditDrawer(null);
+        await ensureLoaded(true);
+        if (window.mapview && window.mapview.S && window.mapview.S.map && window.mapview.refreshMapActors) {
+          await window.mapview.refreshMapActors();
+        }
+      }
+    });
     box.replaceChildren(
       mk("div", { className: "le-dhead" }, mk("b", { textContent: "Edit location" }), mk("span", { className: "dt-pill dim", textContent: row.file + " #" + row.idx }), row.retired ? mk("span", { className: "dt-pill warn", textContent: "retired" }) : null, closeBtn),
       mk("div", { className: "le-dbody" },
         ...form.nodes,
         mk("div", { className: "soft", textContent: "Hashes: " + ((row.hashes || []).join(", ") || "(none)") }),
         mk("div", { className: "soft", textContent: "Evidence: " + ((row.ev || []).join(", ") || "(none)") }),
-        mk("div", { className: "row" }, saveBtn, mapBtn, retireBtn)
+        mk("div", { className: "row" }, saveBtn, mapBtn, retireBtn),
+        delCtrl
       )
     );
+    if (!initDrop && row.hashes && row.hashes[0] && row.map) {
+      fetch("/api/drops/actor?map=" + encodeURIComponent(row.map) + "&hash=" + encodeURIComponent(row.hashes[0]), { cache: "no-store" })
+        .then(r => (r && r.ok ? r.json() : null))
+        .then(dj => {
+          if (dj && E.editing && E.editing.file === row.file && E.editing.idx === row.idx) {
+            form.setDropInfo(dj);
+          }
+        })
+        .catch(() => {});
+    }
   }
 
   function crossPillClass(st) {
@@ -735,7 +1031,7 @@
     const fName = mk("input", { type: "text", placeholder: "e.g. KF Know it All House Pot 3" });
     const fArea = mk("input", { type: "text", value: existingArea, list: "le-area-list" });
     const fKind = mk("input", { type: "text", value: resolvedKind });
-    const fVanilla = mk("input", { type: "text", value: opts.vanilla || "", placeholder: "e.g. Rupee (1), Recovery Heart..." });
+    const fVanilla = mk("input", { type: "text", list: "le-vanilla-list", value: opts.vanilla || "", placeholder: "e.g. Rupee (1), Recovery Heart..." });
     const fItem = mk("input", { type: "text", value: dropItem });
     const fVia = mk("select", {}, mk("option", { value: "drop", textContent: "drop" }), mk("option", { value: "actor", textContent: "actor" }));
     fVia.value = resolvedVia;
@@ -1750,7 +2046,8 @@
       mk("h4", { textContent: "Cross-map matches (same area & spot)" }),
       mk("div", { className: "soft", textContent: "Checking sibling maps..." })
     );
-    cardEl.append(verBox, uncSlot, dropBox, box);
+    const locBox = mk("div", { className: "cross-box" });
+    cardEl.append(verBox, uncSlot, dropBox, box, locBox);
 
     if (!E.loaded && !E.loading) {
       await ensureLoaded(false);
@@ -1814,10 +2111,31 @@
     }
     if (seq !== C.cardSeq || !box.isConnected) return;
 
+    const src = j.source;
+    const matches = j.matches || [];
+    const sameMaps = j.same_hash_maps || [];
+    const areaCatalog = j.area_catalog || [];
+
+    const rerenderAll = async () => {
+      E.loaded = false;
+      C.loaded = false;
+      V.loaded = false;
+      if (window.mapview && window.mapview.refreshMapActors) await window.mapview.refreshMapActors(row.h);
+      if (U.on) await fetchUncovered(mapName);
+    };
+    const locActions = renderActorLocations(locBox, src, row, mapName, areaCatalog, dj);
+
     if (dj && dj.found) {
-      const dKids = [mk("h4", { textContent: "Base-game vanilla drop" })];
+      const hasMatchedLoc = src && src.catalog && src.catalog.length > 0;
+      const isUnmatchedDrop = !hasMatchedLoc && (dj.single_drop || dj.drop_table);
+      const dKids = [
+        mk("div", { className: "le-vd-head" },
+          mk("h4", { style: "margin:0", textContent: "Base-game vanilla drop" }),
+          isUnmatchedDrop ? mk("span", { className: "dt-pill mod", textContent: "unmatched" }) : null
+        )
+      ];
       if (dj.single_drop) {
-        const namesStr = (dj.base_drop_names || []).length ? " → " + dj.base_drop_names.join(" / ") : "";
+        const namesStr = (dj.base_drop_names || []).length ? " -> " + dj.base_drop_names.join(" / ") : "";
         dKids.push(mk("div", {},
           mk("span", { className: "cross-code", textContent: dj.base_drop_actor }),
           mk("span", { textContent: namesStr }),
@@ -1830,28 +2148,67 @@
         dKids.push(mk("div", { className: "soft", textContent: "No direct base-game drop or drop table on this actor." }));
       }
       (dj.locations || []).forEach(loc => {
-        if (!loc.vanilla_json) return;
+        const expected = loc.vanilla_json || loc.catalog_vanilla || "";
+        if (!expected) return;
         const mismatch = dj.single_drop && !loc.matches;
+        const lbl = loc.vanilla_json ? ("vanilla.json: " + loc.vanilla_json) : ("catalog: " + loc.catalog_vanilla);
         const rowEl = mk("div", { className: "cross-head" },
-          mk("span", { className: mismatch ? "warn" : "soft", textContent: loc.name + " - vanilla.json: " + loc.vanilla_json }),
+          mk("span", { className: mismatch ? "warn" : "soft", textContent: loc.name + " - " + lbl }),
           mk("span", { className: mismatch ? "dt-pill warn" : "dt-pill ok", textContent: mismatch ? "mismatch" : "match" })
         );
-        if (mismatch && window.DevTools) {
-          const bFix = mk("button", { className: "dt-btn hot", textContent: "Fix in Vanilla Drops →" });
-          bFix.addEventListener("click", () => window.DevTools.openLogic({ sub: "drops", vmode: "mm", vq: loc.name }));
-          rowEl.append(bFix);
+        if (mismatch) {
+          const matchedCat = E.rows.find(r => r && r.name === loc.name && (r.hashes || []).some(h => String(h) === hStr));
+          if (matchedCat && locActions && typeof locActions.openEdit === "function") {
+            const bInline = mk("button", { className: "dt-btn hot", textContent: "Edit inline" });
+            bInline.addEventListener("click", () => locActions.openEdit(matchedCat.file, matchedCat.idx));
+            rowEl.append(bInline);
+          }
+          if (window.DevTools) {
+            const bFix = mk("button", { className: "dt-btn", textContent: "Fix in Vanilla Drops ->" });
+            bFix.addEventListener("click", () => window.DevTools.openLogic({ sub: "drops", vmode: "mm", vq: loc.name }));
+            rowEl.append(bFix);
+          }
         }
         dKids.push(rowEl);
       });
+      if (isUnmatchedDrop && src) {
+        const unmSlot = mk("div");
+        const bLink = mk("button", { className: "dt-btn on", textContent: "Link to existing location..." });
+        bLink.addEventListener("click", () => {
+          if (unmSlot.dataset.mode === "link") { unmSlot.dataset.mode = ""; unmSlot.replaceChildren(); return; }
+          unmSlot.dataset.mode = "link";
+          unmSlot.replaceChildren(buildAssocPanel({
+            actors: [src],
+            areaCatalog,
+            onClose: () => { unmSlot.dataset.mode = ""; unmSlot.replaceChildren(); },
+            onSaved: rerenderAll
+          }));
+        });
+        const bCreateDrop = mk("button", { className: "dt-btn hot", textContent: "+ Create location..." });
+        bCreateDrop.addEventListener("click", () => {
+          if (unmSlot.dataset.mode === "create") { unmSlot.dataset.mode = ""; unmSlot.replaceChildren(); return; }
+          unmSlot.dataset.mode = "create";
+          unmSlot.replaceChildren(buildCreatePanel({
+            actors: [src],
+            areaCatalog,
+            area: src.area,
+            gyaml: src.gyaml,
+            vanilla: (dj.base_drop_names && dj.base_drop_names[0]) || "",
+            item: dj.base_drop_actor || "",
+            onClose: () => { unmSlot.dataset.mode = ""; unmSlot.replaceChildren(); },
+            onSaved: rerenderAll
+          }));
+        });
+        dKids.push(
+          mk("div", { className: "soft", textContent: "Base-game drop is not linked to any catalog location." }),
+          mk("div", { className: "row" }, bLink, bCreateDrop),
+          unmSlot
+        );
+      }
       dropBox.replaceChildren(...dKids);
     } else {
       dropBox.remove();
     }
-
-    const src = j.source;
-    const matches = j.matches || [];
-    const sameMaps = j.same_hash_maps || [];
-    const areaCatalog = j.area_catalog || [];
 
     const kids = [mk("h4", { textContent: "Cross-map matches" + (matches.length ? " (" + matches.length + ")" : "") })];
 
@@ -1945,35 +2302,34 @@
     }
 
     box.replaceChildren(...kids);
-    const locBox = mk("div", { className: "cross-box" });
-    box.after(locBox);
-    renderActorLocations(locBox, src, row, mapName, areaCatalog);
   }
 
-  function renderActorLocations(locBox, src, row, mapName, areaCatalog) {
+  function renderActorLocations(locBox, src, row, mapName, areaCatalog, dropInfo) {
     if (!src) {
       locBox.replaceChildren(mk("h4", { textContent: "OOTRR locations for this actor" }), mk("div", { className: "soft", textContent: "Actor not found in the Banc files for this area." }));
-      return;
+      return { openEdit: () => {} };
     }
     const rerender = async () => {
       E.loaded = false;
       C.loaded = false;
       V.loaded = false;
       if (window.mapview && window.mapview.refreshMapActors) await window.mapview.refreshMapActors(row.h);
+      if (U.on) await fetchUncovered(mapName);
     };
     const editSlot = mk("div");
     const createSlot = mk("div");
+    const openers = new Map();
     const listKids = [];
     const hits = (src.catalog || []);
     if (!hits.length) listKids.push(mk("div", { className: "soft", textContent: "(not in any catalog)" }));
     hits.forEach(c => {
       const full = E.rows.find(r => r.file === c.file && r.idx === c.idx);
       if (!full) return;
-      const bEdit = mk("button", { className: "dt-btn", textContent: "Edit" });
-      bEdit.addEventListener("click", () => {
-        if (editSlot.dataset.key === rowKey(full)) { editSlot.dataset.key = ""; editSlot.replaceChildren(); return; }
-        editSlot.dataset.key = rowKey(full);
-        const form = buildEditForm(full);
+      const openInline = forceOpen => {
+        const key = rowKey(full);
+        if (!forceOpen && editSlot.dataset.key === key) { editSlot.dataset.key = ""; editSlot.replaceChildren(); return; }
+        editSlot.dataset.key = key;
+        const form = buildEditForm(full, { dropInfo });
         const status = mk("div", { className: "soft" });
         const save = mk("button", { className: "on", textContent: "Save to " + full.file });
         save.addEventListener("click", async () => {
@@ -2003,8 +2359,18 @@
         });
         const cancel = mk("button", { textContent: "Close" });
         cancel.addEventListener("click", () => { editSlot.dataset.key = ""; editSlot.replaceChildren(); });
-        editSlot.replaceChildren(mk("div", { className: "cross-assoc" }, mk("b", { textContent: "Edit location" }), ...form.nodes, mk("div", { className: "row" }, save, cancel), status));
-      });
+        const delCtrl = buildDeleteControl(full, {
+          onDeleted: async () => {
+            editSlot.dataset.key = "";
+            editSlot.replaceChildren();
+            await rerender();
+          }
+        });
+        editSlot.replaceChildren(mk("div", { className: "cross-assoc" }, mk("b", { textContent: "Edit location" }), ...form.nodes, mk("div", { className: "row" }, save, cancel), delCtrl, status));
+      };
+      openers.set(rowKey(full), openInline);
+      const bEdit = mk("button", { className: "dt-btn", textContent: "Edit" });
+      bEdit.addEventListener("click", () => openInline(false));
       listKids.push(mk("div", { className: "row" },
         mk("span", { textContent: full.name }),
         mk("span", { className: "soft", textContent: " " + full.file + " #" + full.idx }),
@@ -2025,6 +2391,12 @@
       }));
     });
     locBox.replaceChildren(mk("h4", { textContent: "OOTRR locations for this actor" }), ...listKids, editSlot, mk("div", { className: "row" }, bNew), createSlot);
+    return {
+      openEdit: (file, idx) => {
+        const fn = openers.get(file + "#" + idx);
+        if (fn) fn(true);
+      }
+    };
   }
 
   async function ensureCrossLoaded(force) {
@@ -2288,6 +2660,7 @@
     } finally {
       V.loading = false;
       renderDrops();
+      if (E.sub === "edit") render();
     }
   }
 
@@ -2411,6 +2784,21 @@
       );
     });
 
+    const delCtrl = buildDeleteControl(
+      { file: row.file, idx: row.idx, name: row.name, area: row.area },
+      {
+        onDeleted: async j => {
+          const st = byId("le-status");
+          if (st) st.textContent = "Deleted \"" + j.deleted + "\" (" + (j.files || []).join(", ") + ")";
+          openMismatchDrawer(null);
+          if (window.mapview && window.mapview.S && window.mapview.S.map && window.mapview.refreshMapActors) {
+            await window.mapview.refreshMapActors();
+          }
+          await Promise.all([ensureDropsLoaded(true), ensureLoaded(false)]);
+        }
+      }
+    );
+
     box.replaceChildren(
       mk("div", { className: "le-dhead" }, mk("b", { textContent: row.name }), mk("span", { className: "dt-pill dim", textContent: row.file + " #" + row.idx }), closeBtn),
       mk("div", { className: "le-dbody" },
@@ -2424,6 +2812,7 @@
         mk("label", {}, cbCatalog, mk("span", { textContent: "Update " + row.file + " #" + row.idx + " (vanilla & item)" })),
         mk("label", {}, cbVJson, mk("span", { textContent: "Update data/logic/vanilla.json" })),
         mk("div", { className: "row" }, saveBtn),
+        delCtrl,
         stLine
       )
     );
@@ -2501,7 +2890,15 @@
     renameBtn.addEventListener("click", async () => {
       if (!picked) { stLine.className = "warn"; stLine.textContent = "Select a catalog location to rename first."; return; }
       const edit = { file: picked.file, idx: picked.idx, was: picked.name, name: row.name };
-      if (cbSyncVanilla.checked && row.vanilla) edit.vanilla = row.vanilla;
+      if (usesWorldLogic(picked.file)) {
+        edit.sync_logic = true;
+        edit.sync_vanilla = true;
+        edit.merge_vanilla = true;
+      }
+      if (cbSyncVanilla.checked && row.vanilla) {
+        edit.vanilla = row.vanilla;
+        if (usesWorldLogic(picked.file)) edit.vanilla_json = row.vanilla;
+      }
       renameBtn.disabled = true;
       stLine.className = "soft";
       stLine.textContent = "Renaming " + picked.name + " → " + row.name + "...";
@@ -2798,7 +3195,14 @@
     const list = filtered();
     const shown = list.slice(0, 350);
     const verN = list.filter(r => r.verified).length;
-    if (st) st.textContent = shown.length + (list.length > shown.length ? " of " + list.length : "") + " rows (" + verN + " verified, " + (list.length - verN) + " unverified)";
+    if (st) {
+      let summary = shown.length + (list.length > shown.length ? " of " + list.length : "") + " rows (" + verN + " verified, " + (list.length - verN) + " unverified)";
+      if (E.ver === "drop_mismatch") {
+        if (V.loading) summary = "Scanning base-game drops for mismatches...";
+        else if (V.error) summary += " (game not open, showing catalog vs vanilla.json only)";
+      }
+      st.textContent = summary;
+    }
 
     const allChk = mk("input", { type: "checkbox", title: "Select all shown rows" });
     allChk.checked = shown.length > 0 && shown.every(r => E.selected.has(rowKey(r)));
@@ -2813,6 +3217,7 @@
       mk("th", { textContent: "Area" }),
       mk("th", { textContent: "Kind" }),
       mk("th", { textContent: "Status" }),
+      mk("th", { textContent: "Vanilla Drop" }),
       mk("th", { textContent: "Region / Rule" }),
       mk("th", { textContent: "File" }),
       mk("th", { textContent: "Actions" })
@@ -2834,12 +3239,24 @@
       });
       const bDeps = mk("button", { className: "dt-btn", textContent: "Deps" });
       bDeps.addEventListener("click", () => { E.sub = "deps"; render(); if (typeof depShow === "function") depShow("check:" + r.name); });
+      const mmHit = findMismatchForRow(r);
+      const drift = hasCatalogVanillaDrift(r);
+      const vdPrimary = r.vanilla_json || r.vanilla || "-";
+      const vdKids = [mk("span", { textContent: vdPrimary })];
+      if (mmHit) {
+        const a0 = (mmHit.actors || [])[0];
+        const baseLbl = a0 ? ((a0.base_drop_names && a0.base_drop_names[0]) || a0.base_drop_actor || "") : "";
+        vdKids.push(mk("span", { className: "dt-pill warn", textContent: baseLbl ? ("mismatch: " + baseLbl) : "mismatch" }));
+      } else if (drift) {
+        vdKids.push(mk("span", { className: "dt-pill mod", textContent: "cat: " + r.vanilla }));
+      }
       return mk("tr", { className: E.selected.has(k) ? "le-sel" : "" },
         mk("td", {}, cb),
         mk("td", { textContent: r.name }),
         mk("td", { textContent: r.area }),
         mk("td", {}, mk("span", { className: "dt-pill dim", textContent: r.kind })),
         mk("td", {}, mk("span", { className: pillClass(r.status), textContent: r.status })),
+        mk("td", {}, mk("div", { className: "le-vd-cell" }, ...vdKids)),
         mk("td", { className: "soft", textContent: [r.region, r.rule].filter(Boolean).join(" · ") }),
         mk("td", { className: "soft", textContent: r.file.replace(".json", "") }),
         mk("td", {}, mk("div", { className: "dt-acts" }, bEdit, bMap, bDeps))
@@ -2945,6 +3362,9 @@
       return;
     }
     await ensureLoaded(false);
+    if (E.ver === "drop_mismatch" && !V.loaded && !V.loading) {
+      ensureDropsLoaded(false);
+    }
     if (byId("le-kind")) byId("le-kind").value = E.kind;
     if (byId("le-area")) byId("le-area").value = E.area;
     if (byId("le-file")) byId("le-file").value = E.file;
@@ -2970,7 +3390,12 @@
     });
     const bind = (id, key, ev) => {
       const e = byId(id);
-      if (e) e.addEventListener(ev || "change", () => { E[key] = e.value; render(); syncHash(false); });
+      if (e) e.addEventListener(ev || "change", () => {
+        E[key] = e.value;
+        if (key === "ver" && E.ver === "drop_mismatch" && !V.loaded && !V.loading) ensureDropsLoaded(false);
+        render();
+        syncHash(false);
+      });
     };
     bind("le-q", "q", "input"); bind("le-kind", "kind"); bind("le-area", "area"); bind("le-file", "file"); bind("le-ver", "ver");
     const pat = byId("le-pat"), st = byId("le-start");
@@ -2999,7 +3424,13 @@
       const list = selectedRows(), p = (byId("le-pat").value || "").trim();
       const start = Math.max(0, parseInt(byId("le-start").value || "1", 10) || 1);
       if (!list.length || !p) return;
-      const edits = list.map((r, i) => ({ file: r.file, idx: r.idx, was: r.name, name: p + " " + (start + i) }));
+      const edits = list.map((r, i) => ({
+        file: r.file,
+        idx: r.idx,
+        was: r.name,
+        name: p + " " + (start + i),
+        ...(usesWorldLogic(r.file) ? { sync_logic: true, sync_vanilla: true } : {})
+      }));
       postEdits(edits, "Batch renamed " + edits.length + " locations");
     });
 
@@ -3246,10 +3677,13 @@
       buildRegionPicker,
       buildEditForm,
       buildCreatePanel,
+      buildDeleteControl,
+      postDeleteLocation,
+      isDropMismatchRow,
       DEFAULT_UNCOVERED_CATS,
       OPTIONAL_UNCOVERED_CATS
     },
-    _state: { E, U, MV, RA }
+    _state: { E, U, MV, RA, V }
   };
   document.addEventListener("DOMContentLoaded", initEditor);
 })();

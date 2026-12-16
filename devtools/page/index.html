@@ -406,6 +406,8 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .dt-acts { display: flex; gap: 4px; flex-wrap: wrap; }
 .dt-btn { font-size: 11.5px; padding: 2px 7px; border-radius: 4px; }
 .dt-btn.hot { background: #1f3550; border-color: #4f8fd6; color: #e4e8ef; }
+.dt-btn.danger { background: #4d191d; border-color: #ff5c66; color: #ffd4d8; font-weight: 600; }
+.dt-btn.danger:hover:not(:disabled) { background: #7a2128; border-color: #ff7b82; color: #fff; }
 .dt-pill { display: inline-block; padding: 1px 7px; border-radius: 9px; font-size: 11px; border: 1px solid var(--line); white-space: nowrap; }
 .dt-pill.ok { border-color: var(--ok); color: var(--ok); }
 .dt-pill.mod { border-color: var(--warn); color: var(--warn); }
@@ -455,6 +457,10 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .vd-combo-opt { padding: 4px 8px; cursor: pointer; border-bottom: 1px solid #242a34; display: flex; flex-direction: column; gap: 1px; }
 .vd-combo-opt:hover, .vd-combo-opt.sel { background: #1f3550; }
 .vd-combo-opt small { color: var(--soft); font-size: 11px; }
+.le-vd-box { padding: 7px 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 5px; display: flex; flex-direction: column; gap: 5px; }
+.le-vd-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.le-del-confirm { margin-top: 6px; padding: 7px 8px; background: #2d1418; border: 1px solid #ff5c66; border-radius: 5px; display: flex; flex-direction: column; gap: 5px; }
+.le-vd-cell { display: flex; flex-direction: column; gap: 2px; }
 
 #dc-wrap { display: none; flex: 1; min-height: 0; flex-direction: column; }
 #dc-filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 12px; background: #181c24; border-bottom: 1px solid var(--line); flex: none; }
@@ -1336,6 +1342,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
           <option value="likely">Likely / Guess</option>
           <option value="conf">Item / Forced</option>
           <option value="retired">Retired</option>
+          <option value="drop_mismatch">Drop mismatch</option>
         </select>
         <button id="le-preset-gs" class="dt-linkbtn" title="Quick filter: Gold Skulltulas that are not yet verified">Unverified GSs</button>
         <button id="le-rename-area-btn" class="dt-linkbtn" title="Rename an area string across all five active catalogs">Rename Area Everywhere...</button>

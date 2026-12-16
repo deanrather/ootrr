@@ -1364,6 +1364,15 @@ impl Api {
                 self.invalidate_names();
                 Answer::json(&res)
             }
+            "/api/editor/delete" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("logic edits are accepted from this program's own page only"));
+                }
+                let ov: Option<PB> = self.current_data_dir();
+                let res: Json = crate::editor::delete_location(ov.as_deref(), &j)?;
+                self.invalidate_names();
+                Answer::json(&res)
+            }
             "/api/editor/retire" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
                     return Err(Fail::deny("logic edits are accepted from this program's own page only"));
@@ -3293,6 +3302,54 @@ mod tests {
         let new_j: Json = ootrr_core::json::parse(&String::from_utf8(api.answer(&get_new).body).unwrap()).unwrap();
         assert_eq!(new_j.get("found").and_then(Json::as_bool), Some(true));
         assert_eq!(new_j.get("rule").and_then(Json::as_str), Some("can_use(Hookshot)"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn editor_delete_route_enforces_origin_was_and_updates_three_files() {
+        let dir: PB = std::env::temp_dir().join(format!("ootrr-api-editor-del-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("logic/World/Overworld")).unwrap();
+        std::fs::write(
+            dir.join("locations.json"),
+            catalog_text(&[POT_A, POT_B]),
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("pots_catalog.json"),
+            NO_RETIRED,
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("logic/World/Overworld/Kokiri Forest.json"),
+            "[\n    {\n        \"region_name\": \"Kokiri Forest\",\n        \"locations\": {\n            \"Pot A\": \"True\",\n            \"Pot B\": \"is_adult\"\n        }\n    }\n]\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("logic/vanilla.json"),
+            "{\n\"locations\": {\n\"Pot A\":\"Rupee (1)\",\n\"Pot B\":\"Rupee (1)\"\n}\n}\n",
+        )
+        .unwrap();
+
+        let api: Api = Api::new(false, false).with_data_dir(Some(dir.clone()));
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        let ct: (&str, &str) = ("content-type", "application/json");
+
+        assert_eq!(api.answer(&rq("POST", "/api/editor/delete", &[ct], r#"{"file":"locations.json","idx":1,"was":"Pot B"}"#)).status, 403);
+        assert_eq!(api.answer(&rq("POST", "/api/editor/delete", &[ct, ("origin", "https://evil.example")], r#"{"file":"locations.json","idx":1,"was":"Pot B"}"#)).status, 403);
+        assert_eq!(api.answer(&rq("POST", "/api/editor/delete", &[own, ("content-type", "text/plain")], r#"{"file":"locations.json","idx":1,"was":"Pot B"}"#)).status, 415);
+        assert_eq!(api.answer(&rq("POST", "/api/editor/delete", &[own, ct], r#"{"file":"locations.json","idx":1}"#)).status, 400);
+
+        let ok_ans: Answer = api.answer(&rq("POST", "/api/editor/delete", &[own, ct], r#"{"file":"locations.json","idx":1,"was":"Pot B"}"#));
+        assert_eq!(ok_ans.status, 200);
+        let ok_j: Json = ootrr_core::json::parse(&String::from_utf8(ok_ans.body).unwrap()).unwrap();
+        assert_eq!(ok_j.get("deleted").and_then(Json::as_str), Some("Pot B"));
+        let kf: String = std::fs::read_to_string(dir.join("logic/World/Overworld/Kokiri Forest.json")).unwrap();
+        assert!(!kf.contains("Pot B"));
+        assert!(kf.contains("Pot A"));
+        let vj: String = std::fs::read_to_string(dir.join("logic/vanilla.json")).unwrap();
+        assert!(!vj.contains("Pot B"));
 
         let _ = std::fs::remove_dir_all(&dir);
     }
