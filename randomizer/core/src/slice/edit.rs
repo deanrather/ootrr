@@ -756,6 +756,9 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     if seed.placements.contains_key(crate::flow_extra::goron_pot::LOC) {
         crate::story_skip::stage_goron_pot_give(&mut rf, &mut late, &work, &give_for(crate::flow_extra::goron_pot::LOC))?;
     }
+    if p.child_wallet {
+        crate::story_skip::stage_late_file(&mut rf, &mut late, &work, crate::child_wallet::pot::PACK, crate::child_wallet::pot::patch)?;
+    }
     if p.master_sword {
         crate::master_sword::stage(&mut rf, &mut late, &work, &give_for(crate::master_sword::LOC))?;
     }
