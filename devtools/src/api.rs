@@ -555,7 +555,7 @@ impl Api {
                 Ok(reply(true, &text))
             }
             crate::skin_live::Op::Show => {
-                let (skin, parts): (String, Vec<crate::skins::Part>) = crate::skins::parse_ready(j).map_err(|why| Fail::bad(&why))?;
+                let (skin, parts): (String, Vec<ootrr_core::tex::parts::Part>) = crate::skins::parse_ready(j).map_err(|why| Fail::bad(&why))?;
                 let got: Result<Vec<u8>, String> = self.with(|s| crate::skins::paint_png(&mut s.lib, &mut s.skins, &skin, &parts))?;
                 let png: Vec<u8> = got.map_err(|why| Fail::new(404, &why))?;
                 let text: String = crate::skin_live::write(&pack, &skin, &png).map_err(|why| no(&why))?;
@@ -1574,7 +1574,7 @@ impl Api {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
                     return Err(Fail::deny("a skin is painted from this program's own page only"));
                 }
-                let (skin, parts, full): (String, Vec<crate::skins::Part>, bool) = crate::skins::parse(&j).map_err(|why| Fail::bad(&why))?;
+                let (skin, parts, full): (String, Vec<ootrr_core::tex::parts::Part>, bool) = crate::skins::parse(&j).map_err(|why| Fail::bad(&why))?;
                 let got: Result<Json, String> = self.with(|s| crate::skins::paint(&mut s.lib, &mut s.skins, &skin, &parts, full))?;
                 Answer::json(&got.map_err(|why| Fail::new(404, &why))?)
             }
@@ -1582,7 +1582,7 @@ impl Api {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
                     return Err(Fail::deny("a pick is shown from this program's own page only"));
                 }
-                let (skin, parts, _): (String, Vec<crate::skins::Part>, bool) = crate::skins::parse(&j).map_err(|why| Fail::bad(&why))?;
+                let (skin, parts, _): (String, Vec<ootrr_core::tex::parts::Part>, bool) = crate::skins::parse(&j).map_err(|why| Fail::bad(&why))?;
                 let aim: crate::skins::Aim = crate::skins::aim(&j, parts.len()).map_err(|why| Fail::bad(&why))?;
                 let got: Result<Json, String> = self.with(|s| crate::skins::pick(&mut s.lib, &mut s.skins, &skin, parts, aim))?;
                 Answer::json(&got.map_err(|why| Fail::new(404, &why))?)

@@ -84,7 +84,7 @@ fn clean(j: &Json) -> Result<Json, String> {
             return Err(format!("{tex} is listed twice"));
         }
         let probe: Json = Json::obj().with("skin", tex.as_str().into()).with("parts", list.clone());
-        let (_, got): (String, Vec<skins::Part>) = skins::parse_ready(&probe).map_err(|e| format!("{tex}: {e}"))?;
+        let (_, got): (String, Vec<ootrr_core::tex::parts::Part>) = skins::parse_ready(&probe).map_err(|e| format!("{tex}: {e}"))?;
         parts += got.len();
     }
     if parts == 0 {
