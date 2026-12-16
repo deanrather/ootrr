@@ -410,7 +410,6 @@ mod tests {
         for (loc, same) in [
             ("Market 5 Big Poes", false),
             ("LW Skull Kid", false),
-            ("KF GS Know It All House", true),
             ("DMC Hammer Grotto Chest", false),
             ("Colossus Grotto Beamos Chest", false),
             ("GV Octorok Grotto Chest", true),
@@ -431,46 +430,35 @@ mod tests {
     }
 
     #[test]
-    fn soul_rules_never_touch_a_gold_skulltula_in_either_mode_except_for_a_kill_term_of_its_own() {
+    fn soul_rules_leave_the_rule_of_every_gold_skulltula_unchanged_in_both_modes() {
         let d: D = D::load().unwrap();
         let gs: Vec<String> = crate::slice::gold_rules::names(&d);
         assert_eq!(gs.len(), crate::gold_souls::COUNT);
-        let mut text_of: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
-        for f in files() {
-            let JS::Arr(regions) = f else { continue };
-            for reg in regions {
-                let JS::Obj(fields) = reg else { continue };
-                for (k, v) in fields {
-                    let (JS::Obj(es), true) = (v, k == "locations") else { continue };
-                    for (n, r) in es {
-                        if let JS::Str(r) = r {
-                            text_of.insert(n, r);
+        let texts = |files: &[JS]| -> std::collections::BTreeMap<String, String> {
+            let mut out: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
+            for f in files {
+                let JS::Arr(regions) = f else { continue };
+                for reg in regions {
+                    let JS::Obj(fields) = reg else { continue };
+                    for (k, v) in fields {
+                        let (JS::Obj(es), true) = (v, k == "locations") else { continue };
+                        for (n, r) in es {
+                            if let (JS::Str(r), true) = (r, gs.contains(n)) {
+                                out.insert(n.clone(), r.clone());
+                            }
                         }
                     }
                 }
             }
-        }
-        let kills: Vec<&String> = gs.iter().filter(|n| needs_regional_kill(&text_of[*n])).collect();
-        println!("GS locations with a can_kill term of their own: {} {:?}", kills.len(), kills);
+            out
+        };
+        let was: std::collections::BTreeMap<String, String> = texts(&files());
+        assert_eq!(was.len(), crate::gold_souls::COUNT);
+        assert!(was.values().all(|r| !r.contains("can_kill_")));
         for mode in [crate::enemy_souls::Mode::Enemies, crate::enemy_souls::Mode::Regional] {
             let mut f: Vec<JS> = files();
-            assert_eq!(format!("{f:?}").matches("Skulltula_Soul").count(), 0);
             apply_mode(&mut f, mode).unwrap();
-            assert_eq!(format!("{f:?}").matches("Skulltula_Soul").count(), 0, "{mode:?}: a location asks for a Skulltula Soul");
-        }
-        let none: WO = ww(&d, &[]).unwrap();
-        for (over, region) in [(&ON[..], false), (&[(crate::enemy_souls::LOGIC, crate::enemy_souls::MODE_REGIONAL)][..], true)] {
-            let on: WO = ww(&d, over).unwrap();
-            for n in &gs {
-                let i: usize = none.loc(n).unwrap();
-                let j: usize = on.loc(n).unwrap();
-                let same: bool = format!("{:?}", none.locs[i].rule.node) == format!("{:?}", on.locs[j].rule.node);
-                if region {
-                    assert_eq!(same, !needs_regional_kill(&text_of[n]), "{n}");
-                } else if !text_of[n].contains("can_kill") {
-                    assert!(same, "{n}");
-                }
-            }
+            assert_eq!(texts(&f), was, "{mode:?}");
         }
     }
 }

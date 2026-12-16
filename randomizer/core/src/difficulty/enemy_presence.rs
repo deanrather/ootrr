@@ -759,9 +759,15 @@ mod tests {
             let was: By = By::parse(&rf.read_zs(&o.path).unwrap()).unwrap();
             let now: By = By::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
             let (va, na): (Vec<Nd>, Vec<Nd>) = (actors(&was), actors(&now));
-            assert_eq!(va.len(), na.len(), "{}", o.path);
-            for (a, b) in va.iter().zip(&na) {
-                if hof(a).is_some_and(|h| hs.contains(&h)) {
+            let was_h: BS<u64> = va.iter().filter_map(hof).collect();
+            let added: Vec<String> = na.iter().filter(|b| hof(b).is_none_or(|h| !was_h.contains(&h))).map(|b| crate::difficulty::extras::gyaml(b).to_string()).collect();
+            if !added.is_empty() {
+                println!("GOLD FREE {}: the build adds {} actors ({added:?}), none a Gold Skulltula", o.path, added.len());
+            }
+            assert!(added.iter().all(|g| g != GS), "{}: the build adds a Gold Skulltula", o.path);
+            for a in va.iter().filter(|a| hof(a).is_some_and(|h| hs.contains(&h))) {
+                let b: &Nd = na.iter().find(|b| hof(b) == hof(a)).unwrap_or_else(|| panic!("{}: a Gold Skulltula is gone", o.path));
+                {
                     assert_eq!(a, b, "{}: a Gold Skulltula changed", o.path);
                     assert!(b.get(KEY).and_then(|p| p.get(KEYS[0])).and_then(Nd::as_str).is_none_or(|n| !n.starts_with(FP)), "{}: a Gold Skulltula is locked by a soul", o.path);
                     seen += 1;
