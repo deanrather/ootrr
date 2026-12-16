@@ -274,7 +274,7 @@ fn difficulty() -> Vec<Setting> {
         Setting::toggle(d::VOLVAGIA_NUM, d::VOLVAGIA, "difficulty", "Volvagia Roams Hyrule Field", false)
             .tip("As an adult, Volvagia roams Hyrule Field and drops a Purple Rupee when beaten. She returns each visit until defeated in the Fire Temple. Untested in game."),
         Setting::toggle(d::MEGA_LIKE_NUM, d::MEGA_LIKE, "difficulty", "Shield-Storage Like Likes", false)
-            .tip("Friendly Like Likes near the Deku Tree store your shield for a shieldless run. Beat one to get your shield back. Untested in game."),
+            .tip("Small green Like Likes near the Deku Tree store your shield for a shieldless run. They stay where they are and fall to one hit. Beat one to get your shield back. Untested in game."),
         Setting::toggle(d::FUSES_NUM, d::FUSES, "difficulty", "Random Fuses", false)
             .tip("Bombs, Bombchus and lit Deku Sticks get random fuse times."),
         Setting::choice(d::timers::NUM, d::timers::SETTING, "difficulty", "Shorter Timers", "off")

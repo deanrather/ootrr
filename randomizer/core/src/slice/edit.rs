@@ -1200,7 +1200,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
         notes.extend(volvagia_lines.iter().map(|l| format!("  {l}")));
     }
     if !mega_lines.is_empty() {
-        notes.push("Mega Like Likes, files made:".to_string());
+        notes.push("Storage Like Likes, files made:".to_string());
         notes.extend(mega_lines.iter().map(|l| format!("  {l}")));
     }
     if let Some((_, a)) = &loads {
@@ -1332,7 +1332,7 @@ mod tests {
             return;
         };
         let d: Data = Data::load().unwrap();
-        let j: crate::json::Json = crate::json::parse(r#"{"mega_like_likes": true, "enemy_regen": true, "fairy_helps_enemies": true, "enemy_backup": true, "enemies_respawn_sooner": true, "more_enemies": 200, "enemy_gates": true, "enemy_spawn_combo": true, "enemy_randomizer": true, "boss_minibosses": true, "boss_minions": true, "volvagia_roams": true, "random_fuses": true, "fireball_storms": true}"#).unwrap();
+        let j: crate::json::Json = crate::json::parse(r#"{"mega_like_likes": true, "no_bottles_in_combat": true, "enemy_health": 300, "enemy_regen": true, "fairy_helps_enemies": true, "enemy_backup": true, "enemies_respawn_sooner": true, "more_enemies": 200, "enemy_gates": true, "enemy_spawn_combo": true, "enemy_randomizer": true, "boss_minibosses": true, "boss_minions": true, "volvagia_roams": true, "random_fuses": true, "fireball_storms": true}"#).unwrap();
         let loaded: crate::settings::Loaded = crate::settings::Settings::from_json(&j).unwrap();
         assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
         let s: crate::settings::Settings = loaded.settings;
@@ -1347,6 +1347,14 @@ mod tests {
             let megas: Vec<&Node> = y.root.get("Actors").and_then(|a| a.as_arr()).unwrap().iter().filter(|a| a.get("Gyaml").and_then(|v| v.as_str()) == Some(crate::custom_enemies::likelike_storage::CLASS)).collect();
             assert_eq!(megas.len(), 3, "{m}");
             assert!(megas.iter().all(|a| a.get("Scale").is_none()), "{m}");
+            let signs: usize = y.root.get("Actors").and_then(|a| a.as_arr()).unwrap().iter().filter(|a| a.get("Name").and_then(|v| v.as_str()) == Some(crate::custom_enemies::likelike_sign::LABEL) && a.get("Gyaml").and_then(|v| v.as_str()) == Some(crate::custom_enemies::likelike_sign::SIGN)).count();
+            assert_eq!(signs, 1, "{m}");
+        }
+        for (code, _) in crate::custom_enemies::likelike_sign::TEXTS {
+            let z: Vec<u8> = std::fs::read(b.root.join("romfs").join(format!("Mals/{code}.Product.110.sarc.zs"))).unwrap();
+            let es: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.zs.decompress(&z).unwrap()).unwrap();
+            let msg: crate::msbt::Msbt = crate::msbt::parse(&crate::sarc::get(&es, crate::custom_enemies::likelike_sign::FILE).unwrap().data).unwrap();
+            assert!(msg.find(crate::custom_enemies::likelike_sign::LABEL).is_some(), "{code}");
         }
         let mut timers = |class: &str| -> Vec<f32> {
             let z: Vec<u8> = std::fs::read(b.root.join("romfs").join(crate::custom_enemies::likelike_storage::pack_of(class))).unwrap();
@@ -1356,6 +1364,20 @@ mod tests {
         };
         assert_eq!(timers(crate::custom_enemies::likelike_storage::BASE), vec![crate::difficulty::backup::FRAMES]);
         assert_eq!(timers(crate::custom_enemies::likelike_storage::CLASS), vec![crate::custom_enemies::likelike_storage::NEVER]);
+        let mut pack = |class: &str| -> Vec<crate::sarc::Entry> {
+            let z: Vec<u8> = std::fs::read(b.root.join("romfs").join(crate::custom_enemies::likelike_storage::pack_of(class))).unwrap();
+            crate::sarc::parse(&rf.zs.decompress(&z).unwrap()).unwrap()
+        };
+        let life = |es: &[crate::sarc::Entry], class: &str| -> Option<Node> {
+            Byml::parse(&crate::sarc::get(es, &crate::custom_enemies::likelike_storage::life_file(class)).unwrap().data).unwrap().root.get("MaxLife").cloned()
+        };
+        let own: Vec<crate::sarc::Entry> = pack(crate::custom_enemies::likelike_storage::CLASS);
+        let plain: Vec<crate::sarc::Entry> = pack(crate::custom_enemies::likelike_storage::BASE);
+        assert_eq!(life(&own, crate::custom_enemies::likelike_storage::CLASS), Some(Node::I32(1)));
+        assert!(matches!(life(&plain, crate::custom_enemies::likelike_storage::BASE), Some(Node::I32(n)) if n > 1));
+        let quiet: String = crate::custom_enemies::likelike_storage::present_file(crate::custom_enemies::likelike_storage::CLASS);
+        assert!(crate::difficulty::battle_bgm::silent(&own, &quiet, 0).unwrap());
+        assert!(!crate::difficulty::battle_bgm::silent(&plain, &crate::custom_enemies::likelike_storage::present_file(crate::custom_enemies::likelike_storage::LOUD), 0).unwrap());
         let _ = std::fs::remove_dir_all(&load);
     }
 

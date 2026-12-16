@@ -10,6 +10,7 @@ pub mod gerudo;
 pub mod guay;
 pub mod knuckles;
 pub mod leevers;
+pub mod likelike_sign;
 pub mod likelike_storage;
 pub mod mad_scrub;
 pub mod middle_boss_lizalfos;
@@ -111,6 +112,7 @@ pub fn origin(g: &str) -> &str {
 
 pub fn sources() -> Vec<String> {
     let mut out: Vec<String> = volvagia::sources(&volvagia::SHAPE);
+    out.extend(likelike_storage::sources());
     for f in &FAMILIES {
         out.extend((f.sources)());
     }
@@ -240,7 +242,7 @@ mod tests {
     }
 
     #[test]
-    fn the_sources_are_those_of_every_family_and_of_volvagia() {
+    fn the_sources_are_those_of_every_family_of_volvagia_and_of_the_storage_like_like() {
         let all: Vec<String> = sources();
         let mut n: usize = 0;
         for f in &FAMILIES {
@@ -251,7 +253,9 @@ mod tests {
         }
         let v: Vec<String> = volvagia::sources(&volvagia::SHAPE);
         assert!(v.iter().all(|s| all.contains(s)));
-        assert_eq!(all.len(), n + v.len());
+        let l: Vec<String> = likelike_storage::sources();
+        assert!(l.iter().all(|s| all.contains(s)));
+        assert_eq!(all.len(), n + v.len() + l.len());
         assert!(all.contains(&leevers::GLOBAL.to_string()) && all.contains(&beamos::MODEL_SRC.to_string()) && all.contains(&skull_kid::DEATH_PROC.to_string()));
     }
 

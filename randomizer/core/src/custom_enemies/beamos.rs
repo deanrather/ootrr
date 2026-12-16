@@ -205,7 +205,7 @@ pub fn model_info(base: &[u8]) -> Res<Vec<u8>> {
     y.write()
 }
 
-fn rename_bfres_str(d: &mut [u8], old: &str, new: &str) -> Res<()> {
+pub fn rename_bfres_str(d: &mut [u8], old: &str, new: &str) -> Res<()> {
     if old.len() != new.len() {
         return Err(E::Msg(format!("temple beamos: {new} must match {old} length")));
     }
