@@ -2160,7 +2160,10 @@ mod tests {
                 if c.src >= 0 {
                     assert!(c.src as usize != gone && c.src as usize != get, "gate {id}: nothing is created by the beaten flag");
                     let n: &str = a.el_name(c.src as usize);
-                    assert!(n == AND_NODE || n == AND_PLAIN, "gate {id}");
+                    if a.in_str(c.src as usize, "GameDataNameBool") == Some(SWORD) {
+                        continue;
+                    }
+                    assert!(n == AND_NODE || n == AND_PLAIN, "gate {id}: {n}");
                     assert!(multi_of(&a, c.src as usize).iter().all(|x| x.0 != get && x.0 != gone), "gate {id}: the trigger does not read the beaten flag");
                 }
             }

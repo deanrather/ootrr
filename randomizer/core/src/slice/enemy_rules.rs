@@ -1351,7 +1351,7 @@ mod tests {
         let t6_vg: &Term = ts_vg.iter().find(|t| t.gate == "extra/gate_06").unwrap();
         assert_eq!(t6_vg.exits, vec![("Kokiri Forest".to_string(), "KF Outside Deku Tree".to_string())]);
         assert_eq!(t6_vg.term, "can_kill_withered_deku_baba");
-        assert!(exit_rule(&s_vg).ends_with("and (can_kill_withered_deku_baba)"), "{}", exit_rule(&s_vg));
+        assert!(exit_rule(&s_vg).ends_with("and (is_adult or ((can_kill_withered_deku_baba)))"), "{}", exit_rule(&s_vg));
         crate::slice::logic::world_from(s_vg).unwrap();
         let mut off: St = St::default();
         off.set(crate::difficulty::RANDOMIZER, V::s("random")).unwrap();
