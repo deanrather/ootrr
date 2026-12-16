@@ -11,6 +11,7 @@ use crate::custom_enemies::beamos::rename_bfres_str;
 use crate::custom_enemies::pack::{self, current, work};
 use crate::cow_clone::rows::heap;
 use crate::difficulty::ambush::{actor, euler, fresh};
+use crate::difficulty::battle_bgm as bgm;
 use crate::difficulty::hook::{flag, switch};
 use crate::difficulty::stats;
 use crate::error::{Error as E, Res};
@@ -31,9 +32,11 @@ pub const CLASS: &str = "Enemy_C_LikeLikeStorage";
 pub const SEED: &str = "ootrr mega like likes";
 pub const SHIELDS: [&str; 3] = ["Weapon_Shield_Mirror", "Weapon_Shield_Hylian", "Weapon_Shield_Deku"];
 pub const NEVER: f32 = 1.0e9;
-pub const LIFE_TIMES: i32 = 3;
+pub const LIFE: i32 = 1;
 pub const GRIP_TIMES: f32 = 1.5;
-pub const SIZE: f32 = 1.44;
+pub const SIZE: f32 = 0.8;
+pub const QUIET: &str = "EnemyNoBattleBgm";
+pub const LOUD: &str = "EnemyCommon";
 pub const FMDB: &str = "Enemy_CLikLike";
 pub const MODEL_SRC: &str = "Model/Enemy_LikeLike.Enemy_LikeLike.bfres.zs";
 pub const MODEL_DST: &str = "Model/Enemy_LikeLike.Enemy_CLikLike.bfres.zs";
@@ -41,9 +44,8 @@ pub const SKIN_SRC: &str = "Tex/Mt_Body_Enemy_LikeLike_Alb.bntx.zs";
 pub const SKIN_DST: &str = "Tex/Mt_Body_Enemy_CLikLike_Alb.bntx.zs";
 pub const SKIN_OLD: &str = "Mt_Body_Enemy_LikeLike_Alb";
 pub const SKIN_NEW: &str = "Mt_Body_Enemy_CLikLike_Alb";
-pub const TINT_HUE: f32 = 305.0;
-pub const TINT_GAIN: f32 = 1.2;
-pub const TINT_LIFT: f32 = 0.04;
+pub const TINT_HUE: f32 = 125.0;
+pub const TINT_GAIN: f32 = 0.7;
 pub const ATTACK: i32 = 0;
 pub const GRAB_DAMAGE: i32 = 0;
 pub const ATTACK_BASE: &str = "GameBalance/AttackParam/Enemy_LikeLike.game__gamebalance__AttackParam.bgyml";
@@ -65,7 +67,7 @@ pub const IDLE: &str = "ExecuteGenericDummyAction";
 pub const SEQUENCE: u16 = 2;
 pub const BY_NUMBER: u16 = 1;
 pub const STATE: u16 = 500;
-pub const NOTE: &str = "Storage Like Likes: three bigger and tougher violet Like Likes that never leave their spot (a copy of the Like Like under its own actor name that does not use the game's own shield steal, three times the life, a longer grip, and nearly half again the size) wait in the Deku Tree meadow of Kokiri Forest, as a child and as an adult. When one swallows you it takes one of your shields, any of them, the Mirror Shield first, then the Hylian Shield, then the Deku Shield: the shield leaves the pouch and your hand. Nothing is written down: the missing shield is the record, read from the game's own flags (a shield you have owned and now have none of). When any Storage Like Like dies it hands back one such shield, the Mirror Shield first. The Mirror Shield goes straight back into the pouch, with the Farore's Wind sparkle rings and orb around the Like Like as the sign. A swallow deals no damage.";
+pub const NOTE: &str = "Storage Like Likes: three small green Like Likes that never leave their spot (a copy of the Like Like under its own actor name that does not use the game's own shield steal, has 1 life, a longer grip, four fifths of the usual size, a green skin and no battle music) wait in the Deku Tree meadow of Kokiri Forest, as a child and as an adult. When one swallows you it takes one of your shields, any of them, the Mirror Shield first, then the Hylian Shield, then the Deku Shield: the shield leaves the pouch and your hand. Nothing is written down: the missing shield is the record, read from the game's own flags (a shield you have owned and now have none of). When any Storage Like Like dies it hands back one such shield, the Mirror Shield first. The Mirror Shield goes straight back into the pouch, with the Farore's Wind sparkle rings and orb around the Like Like as the sign. A swallow deals no damage.";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Spot {
@@ -122,8 +124,12 @@ pub fn move_file(name: &str) -> String {
     format!("{}{name}{}", stats::MOVE_DIR, stats::MOVE_EXT)
 }
 
-pub fn own() -> [String; 8] {
-    [actor_file(CLASS), table_file(CLASS), life_ref(CLASS), life_file(CLASS), grip_file(CLASS), attack_file(CLASS), model_file(CLASS), move_file(CLASS)]
+pub fn present_file(name: &str) -> String {
+    format!("{}{name}.game__component__BattlePresentationParam.bgyml", bgm::DIR)
+}
+
+pub fn own() -> [String; 9] {
+    [actor_file(CLASS), table_file(CLASS), life_ref(CLASS), life_file(CLASS), grip_file(CLASS), attack_file(CLASS), model_file(CLASS), move_file(CLASS), present_file(CLASS)]
 }
 
 fn get<'a>(es: &'a [Entry], p: &str) -> Res<&'a Entry> {
@@ -148,10 +154,12 @@ pub fn actor_param(base: &[u8]) -> Res<Vec<u8>> {
     expect(c, "GameParameterTableRef", &format!("?{}", table_file(BASE)))?;
     expect(c, "LifeRef", &format!("?{}", life_ref(BASE)))?;
     expect(c, "ModelInfoRef", &format!("?{}", model_file(BASE)))?;
+    expect(c, bgm::REF, &format!("?{}", present_file(LOUD)))?;
     let mut inner: Node = Node::Map(Vec::new());
     inner.set("GameParameterTableRef", Node::Str(format!("?{}", table_file(CLASS))));
     inner.set("LifeRef", Node::Str(format!("?{}", life_ref(CLASS))));
     inner.set("ModelInfoRef", Node::Str(format!("?{}", model_file(CLASS))));
+    inner.set(bgm::REF, Node::Str(format!("?{}", present_file(CLASS))));
     y.root = Node::Map(vec![("$parent".to_string(), Node::Str(work(&actor_file(BASE)))), ("Components".to_string(), inner)]);
     y.write()
 }
@@ -183,9 +191,17 @@ pub fn rooted(base: &[u8]) -> Res<Vec<u8>> {
     stats::movement(base, 0)?.ok_or(E::Format("mega like likes: the Like Like movement file has no speed, the game files differ"))
 }
 
-pub fn violet(px: [u8; 3]) -> [u8; 3] {
+pub fn hushed(base: &[u8]) -> Res<Vec<u8>> {
+    let y: Byml = Byml::parse(base)?;
+    if y.root.get(bgm::BGM).is_some() || y.root.get(bgm::PARENT).is_some() {
+        return Err(E::Format("mega like likes: the quiet battle presentation names a parent or a song, the game files differ"));
+    }
+    y.write()
+}
+
+pub fn green(px: [u8; 3]) -> [u8; 3] {
     let [l, a, b]: [f32; 3] = shift::oklab(shift::lin(px));
-    let c: f32 = a.hypot(b) * TINT_GAIN + TINT_LIFT * l;
+    let c: f32 = a.hypot(b) * TINT_GAIN;
     let (sin, cos): (f32, f32) = TINT_HUE.to_radians().sin_cos();
     shift::srgb(shift::from_oklab([l, c * cos, c * sin]))
 }
@@ -201,7 +217,7 @@ pub fn model(raw: &[u8]) -> Res<Vec<u8>> {
 pub fn skin(raw: &[u8]) -> Res<Vec<u8>> {
     let mut out: Vec<u8> = raw.to_vec();
     rename_bfres_str(&mut out, SKIN_OLD, SKIN_NEW)?;
-    let n: repaint::Count = repaint::repaint(&mut out, &violet)?;
+    let n: repaint::Count = repaint::repaint(&mut out, &green)?;
     if n.changed == 0 || n.skipped * 20 > n.blocks {
         return Err(E::Msg(format!("mega like likes: the skin took {} of {} blocks, {} skipped", n.changed, n.blocks, n.skipped)));
     }
@@ -217,12 +233,10 @@ pub fn life_component(base: &[u8]) -> Res<Vec<u8>> {
 
 pub fn life(base: &[u8]) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(base)?;
-    let v: i32 = match y.root.get("MaxLife") {
-        Some(Node::I32(v)) => *v,
-        _ => return Err(E::Format("mega like likes: the Like Like life file has no MaxLife, the game files differ")),
-    };
-    let n: i32 = if v <= 1 { v } else { v.saturating_mul(LIFE_TIMES).min(99) };
-    y.root.set("MaxLife", Node::I32(n));
+    if !matches!(y.root.get("MaxLife"), Some(Node::I32(_))) {
+        return Err(E::Format("mega like likes: the Like Like life file has no MaxLife, the game files differ"));
+    }
+    y.root.set("MaxLife", Node::I32(LIFE));
     y.write()
 }
 
@@ -491,6 +505,7 @@ pub fn build(base: &[Entry]) -> Res<(Vec<Entry>, Vec<(String, usize, usize)>)> {
     out.push(Entry { name: attack_file(CLASS), data: attack(&get(base, ATTACK_BASE)?.data)? });
     out.push(Entry { name: model_file(CLASS), data: model_info(&get(base, &model_file(BASE))?.data)? });
     out.push(Entry { name: move_file(CLASS), data: rooted(&get(base, &move_file(BASE))?.data)? });
+    out.push(Entry { name: present_file(CLASS), data: hushed(&get(base, &present_file(QUIET))?.data)? });
     Ok((out, grown))
 }
 
@@ -635,11 +650,11 @@ mod tests {
     }
 
     #[test]
-    fn the_clone_adds_eight_files_and_changes_three_graphs() {
+    fn the_clone_adds_nine_files_and_changes_three_graphs() {
         let Some(b) = base() else { return };
         let (es, grown): (Vec<Entry>, Vec<(String, usize, usize)>) = build(&b).unwrap();
-        assert_eq!(own().len(), 8);
-        assert_eq!(es.len(), b.len() + 8);
+        assert_eq!(own().len(), 9);
+        assert_eq!(es.len(), b.len() + 9);
         assert_eq!(grown.len(), 3);
         for p in own() {
             assert!(sarc::get(&es, &p).is_some(), "{p}");
@@ -654,7 +669,8 @@ mod tests {
         let y: Byml = Byml::parse(&sarc::get(&es, &life_file(CLASS)).unwrap().data).unwrap();
         let v: Byml = Byml::parse(&sarc::get(&b, &life_file(BASE)).unwrap().data).unwrap();
         let (Some(Node::I32(a)), Some(Node::I32(c))) = (y.root.get("MaxLife"), v.root.get("MaxLife")) else { panic!() };
-        assert_eq!(*a, *c * LIFE_TIMES);
+        assert_eq!(*a, 1);
+        assert!(*c > 1, "the ordinary Like Like has {c}");
         let at: Byml = Byml::parse(&sarc::get(&es, &attack_file(CLASS)).unwrap().data).unwrap();
         assert_eq!(at.root.get("BaseAttackPower"), Some(&Node::I32(ATTACK)));
         for a in at.root.get("AttackParams").unwrap().as_arr().unwrap() {
@@ -693,13 +709,32 @@ mod tests {
     }
 
     #[test]
-    fn violet_keeps_the_lightness_and_turns_every_colour_to_one_hue() {
-        for px in [[180, 150, 90], [90, 60, 40], [200, 200, 200]] {
-            let (was, now): ([f32; 3], [f32; 3]) = (shift::oklab(shift::lin(px)), shift::oklab(shift::lin(violet(px))));
+    fn the_skin_before_and_after_are_written_as_pictures_when_a_folder_is_named() {
+        let Some(dir) = std::env::var_os("OOTRR_SKIN_PICTURES") else { return };
+        let Some(r) = root() else { return };
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let old: Vec<u8> = rf.read_zs(SKIN_SRC).unwrap();
+        let new: Vec<u8> = skin(&old).unwrap();
+        let out: PB = PB::from(dir);
+        std::fs::create_dir_all(&out).unwrap();
+        for (b, name) in [(&old, "before.png"), (&new, "after.png")] {
+            let ts: Vec<ootrr_game::tex::bntx::Tex> = ootrr_game::tex::bntx::parse(b).unwrap();
+            let im: ootrr_game::tex::image::Img = ootrr_game::tex::surface::decode(b, &ts[0]).unwrap();
+            std::fs::write(out.join(name), ootrr_game::tex::png::encode(&im)).unwrap();
+        }
+    }
+
+    #[test]
+    fn green_keeps_the_lightness_and_turns_every_colour_to_one_hue() {
+        for px in [[180, 150, 90], [90, 60, 40], [170, 40, 40], [220, 160, 40]] {
+            let (was, now): ([f32; 3], [f32; 3]) = (shift::oklab(shift::lin(px)), shift::oklab(shift::lin(green(px))));
             assert!((was[0] - now[0]).abs() < 0.03, "{px:?}");
             let hue: f32 = now[2].atan2(now[1]).to_degrees().rem_euclid(360.0);
             assert!((hue - TINT_HUE).abs() < 12.0, "{px:?} {hue}");
+            assert!(now[1].hypot(now[2]) < 0.16, "{px:?} is too bright a green");
         }
+        let grey: [f32; 3] = shift::oklab(shift::lin(green([200, 200, 200])));
+        assert!(grey[1].hypot(grey[2]) < 0.02, "{grey:?}");
     }
 
     #[test]
@@ -715,16 +750,65 @@ mod tests {
         let new: Vec<u8> = skin(&old).unwrap();
         assert_eq!(new.len(), old.len());
         assert!(has(&new, SKIN_NEW) && !has(&new, SKIN_OLD));
+        let ts: Vec<ootrr_game::tex::bntx::Tex> = ootrr_game::tex::bntx::parse(&new).unwrap();
+        let im: ootrr_game::tex::image::Img = ootrr_game::tex::surface::decode(&new, &ts[0]).unwrap();
+        let (mut coloured, mut green_ones): (usize, usize) = (0, 0);
+        for p in im.px.chunks_exact(4).step_by(11) {
+            let [_, a, b]: [f32; 3] = shift::oklab(shift::lin([p[0], p[1], p[2]]));
+            if a.hypot(b) > 0.03 {
+                coloured += 1;
+                let hue: f32 = b.atan2(a).to_degrees().rem_euclid(360.0);
+                if (hue - TINT_HUE).abs() < 20.0 && a.hypot(b) < 0.16 {
+                    green_ones += 1;
+                }
+            }
+        }
+        assert!(coloured > 1000 && green_ones * 10 >= coloured * 9, "{green_ones} of {coloured} coloured texels are a quiet green");
         assert!(!rf.has(MODEL_DST).unwrap() && !rf.has(SKIN_DST).unwrap());
     }
 
     #[test]
-    fn life_scales_by_three_clamps_to_ninety_nine_and_keeps_one() {
+    fn life_is_one_whatever_enemy_health_made_of_it() {
         let make = |n: i32| -> Vec<u8> { Byml { root: Node::Map(vec![("MaxLife".to_string(), Node::I32(n))]), version: 7, big: false }.write().unwrap() };
         let read = |b: &[u8]| -> Option<Node> { Byml::parse(b).unwrap().root.get("MaxLife").cloned() };
-        for (was, want) in [(12, 36), (60, 99), (1, 1)] {
-            assert_eq!(read(&life(&make(was)).unwrap()), Some(Node::I32(want)), "{was}");
+        for was in [1, 12, 36, 60, 99, 500] {
+            assert_eq!(read(&life(&make(was)).unwrap()), Some(Node::I32(1)), "{was}");
         }
+        let none: Vec<u8> = Byml { root: Node::Map(vec![("Other".to_string(), Node::I32(5))]), version: 7, big: false }.write().unwrap();
+        assert!(life(&none).is_err());
+    }
+
+    #[test]
+    fn the_copy_is_four_fifths_of_the_size_of_a_plain_like_like() {
+        assert_eq!(SIZE, 0.8);
+        let Some(b) = base() else { return };
+        let plain: Byml = Byml::parse(&sarc::get(&b, &model_file(BASE)).unwrap().data).unwrap();
+        let own: Byml = Byml::parse(&model_info(&sarc::get(&b, &model_file(BASE)).unwrap().data).unwrap()).unwrap();
+        for k in ["X", "Y", "Z"] {
+            assert_eq!(plain.root.get("DebugModelScale").and_then(|s| s.get(k)), Some(&Node::F32(1.0)), "{k}");
+            assert_eq!(own.root.get("DebugModelScale").and_then(|s| s.get(k)), Some(&Node::F32(0.8)), "{k}");
+        }
+    }
+
+    #[test]
+    fn the_copy_has_a_quiet_presentation_of_its_own_and_plain_like_likes_keep_their_music() {
+        let Some(b) = base() else { return };
+        let (es, _): (Vec<Entry>, Vec<(String, usize, usize)>) = build(&b).unwrap();
+        let link = |name: &str| -> String {
+            let y: Byml = Byml::parse(&sarc::get(&es, &actor_file(name)).unwrap().data).unwrap();
+            y.root.get("Components").and_then(|c| c.get(bgm::REF)).and_then(|v| v.as_str()).unwrap().trim_start_matches('?').to_string()
+        };
+        assert_eq!(link(BASE), present_file(LOUD));
+        assert_eq!(link(CLASS), present_file(CLASS));
+        assert!(!bgm::silent(&es, &present_file(LOUD), 0).unwrap());
+        assert!(bgm::silent(&es, &present_file(CLASS), 0).unwrap());
+        let loud: Byml = Byml::parse(&sarc::get(&es, &present_file(LOUD)).unwrap().data).unwrap();
+        assert_eq!(loud.root.get(bgm::BGM).and_then(|v| v.as_str()), Some(bgm::THEME));
+        let own: Byml = Byml::parse(&sarc::get(&es, &present_file(CLASS)).unwrap().data).unwrap();
+        assert!(own.root.get(bgm::BGM).is_none() && own.root.get(bgm::PARENT).is_none());
+        assert_eq!(bgm::linked(&es).unwrap(), vec![present_file(LOUD), present_file(CLASS)]);
+        let loud_own: Vec<u8> = Byml { root: Node::Map(vec![(bgm::BGM.to_string(), Node::Str(bgm::THEME.to_string()))]), version: 7, big: false }.write().unwrap();
+        assert!(hushed(&loud_own).is_err());
     }
 
     #[test]
@@ -743,7 +827,8 @@ mod tests {
 
     #[test]
     fn staging_covers_the_parent_actor_size_and_the_note_drops_experimental() {
-        assert!(NOTE.contains("nearly half again the size") && !NOTE.contains("Experimental"));
+        assert!(NOTE.contains("four fifths of the usual size") && NOTE.contains("1 life") && NOTE.contains("green") && NOTE.contains("no battle music"));
+        assert!(!NOTE.contains("Experimental") && !NOTE.contains("tougher") && !NOTE.contains("violet") && !NOTE.contains("three times"));
         let Some(r) = root() else { return };
         let mut rf: Romfs = Romfs::open(&r).unwrap();
         let rst: Rst = rsizetable::load(&mut rf).unwrap();
@@ -754,6 +839,14 @@ mod tests {
         let floor: u32 = rst.get(&actor_file(BASE)).unwrap().saturating_add(rsizetable::align(len as u64) as u32);
         let got: u32 = m.sizes.iter().find(|(p, _)| *p == actor_file(CLASS)).unwrap().1;
         assert!(got >= floor, "{got} < {floor}");
+    }
+
+    #[test]
+    fn the_tooltip_says_small_green_and_one_hit_and_the_setting_stays_on_the_cosmetics_page() {
+        let t: &str = crate::settings::schema().get(crate::difficulty::MEGA_LIKE).unwrap().tip.as_str();
+        assert!(t.contains("Small green") && t.contains("one hit"), "{t}");
+        assert!(!t.contains("tougher") && !t.contains("Friendly") && !t.contains(';'), "{t}");
+        assert!(crate::settings::menu::MENU.iter().any(|p| p.id == "cosmetics" && p.sections.iter().any(|s| s.ids.contains(&crate::difficulty::MEGA_LIKE))));
     }
 
     #[test]
