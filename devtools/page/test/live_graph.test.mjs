@@ -130,7 +130,7 @@ test("feat: a new run forgets the old changes", () => {
 
 test("feat: the status line goes by state first, then by map", () => {
   assert.equal(statusText(on(0, {}), true), "Live: game 7 in GoronCity_Child");
-  assert.equal(statusText(on(0, {}, [], { on_map: false, map: "Kakariko_Child" }), true), "Link is not on this map (he is in Kakariko_Child)");
+  assert.equal(statusText(on(0, {}, [], { on_map: false, map: "Kakariko_Child" }), true), "Not in use: Link is in Kakariko_Child");
   assert.equal(statusText(on(0, {}, [], { state: "restarting" }), true), "Live: game restarting");
   assert.equal(statusText(on(0, {}, [], { state: "off", why: "no running game is connected" }), true), "Live: no running game is connected");
   assert.equal(statusText(on(0, {}), false), "Live: off");

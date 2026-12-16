@@ -1769,6 +1769,46 @@
     }).then(function (again) { liveDraw(); setTimeout(livePoll, again ? 0 : 500); });
   }
   $('liveon').addEventListener('change', function () { LIVE.on = $('liveon').checked; liveDraw(); });
+
+  var ACT = { ans: null, all: false, gone: false, view: null };
+  function activeDraw(force) {
+    var row = $('active');
+    row.hidden = ACT.gone || !ACT.ans;
+    if (row.hidden) return;
+    var held = !force && (row.matches(':hover') || row.contains(document.activeElement));
+    var r = LiveGraph.activeView(ACT.ans, Date.now(), { all: ACT.all, held: held, last: ACT.view }), list = $('actlist'), more = $('actmore');
+    if (r === ACT.view) return;
+    ACT.view = r;
+    var had = list.contains(document.activeElement) ? document.activeElement.getAttribute('data-key') : null;
+    $('acthead').textContent = r.head;
+    list.replaceChildren();
+    r.items.forEach(function (it) {
+      var g = BYKEY[it.key], open = it.key === S.g;
+      var b = h('button', { class: 'actg' + (open ? ' open' : '') + (it.flash ? ' flash' : ''), title: it.tip + (open ? '\nopen now' : ''), 'data-key': it.key },
+        g ? logicLabel(g) : it.key, h('span', { class: 'act-a', text: ' · ' + (it.actor || '?') }), it.note ? h('span', { class: 'act-ch', text: it.note }) : null);
+      if (open) b.setAttribute('aria-current', 'true');
+      b.onclick = function (e) { if (e.detail) b.blur(); pickGroup(it.key); activeDraw(true); };
+      list.appendChild(b);
+      if (it.key === had) b.focus();
+    });
+    more.hidden = !ACT.all && !r.more;
+    more.textContent = ACT.all ? 'show fewer' : '+' + r.more + ' more';
+    more.setAttribute('aria-expanded', ACT.all ? 'true' : 'false');
+    row.classList.toggle('all', ACT.all);
+  }
+  function activePoll() {
+    if (ACT.gone) return;
+    if (!liveShown()) { setTimeout(activePoll, 1000); return; }
+    fetch('/api/graph/active', { cache: 'no-cache' }).then(function (r) {
+      if (r.status === 404) { ACT.gone = true; return; }
+      return r.json().then(function (j) { ACT.ans = r.ok ? j : { state: 'failed', why: j && j.error }; });
+    }).catch(function (e) {
+      ACT.ans = { state: 'failed', why: String(e && e.message || e) };
+    }).then(function () { activeDraw(); setTimeout(activePoll, 1000); });
+  }
+  $('actmore').onclick = function (e) { ACT.all = !ACT.all; if (e.detail) $('actmore').blur(); activeDraw(true); };
+  $('active').addEventListener('pointerleave', function () { activeDraw(); });
+  $('active').addEventListener('focusout', function () { setTimeout(activeDraw, 0); });
   if (typeof ResizeObserver !== 'undefined') {
     var roT = null;
     new ResizeObserver(function () {
@@ -1942,6 +1982,7 @@
       openEventFlow: function (name) { openEventFlow(name); }
     };
     livePoll();
+    activePoll();
     if (window._pendingBridge) {
       var fn = window._pendingBridge;
       window._pendingBridge = null;

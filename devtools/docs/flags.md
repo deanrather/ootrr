@@ -51,9 +51,15 @@ While the tab is open, **Changed while you play** lists each flag the running ga
 
 ### In the Graph tab
 
+A row of its own above the graph names the groups in use: `Active graphs in GoronCity_Child:` and a button per group, `<logic name> · <main actor>`. It shows whenever the tab shows, with or without an open graph, in every view. While the tab shows and the page is not hidden, the page asks `/api/graph/active` once a second, one request at a time, whatever the `Live` switch says. A server without the route (404) hides the row.
+
+- **Order:** groups whose flag changed in the last 30 seconds first, newest first, with `changed 3 s ago` and a short flash; then nearest first. The first 8 show; `+N more` shows them all until `show fewer`. The order stands still while the pointer or the keyboard focus is in the row, so a click lands on what was aimed at, and catches up after.
+- **A button:** its tooltip gives the group key, the loaded actors of all, the distance in metres and the last flag change. The open graph's button is marked. A click opens the graph the page's own way, so Back works.
+- **Other states,** in the same one-line row: `Active graphs: game restarting`, `Active graphs: <why>` (`no game connected` when there is no reason), `Active graphs in <map>: loading` until the first actor list, and `none in use`.
+
 An open map group (not an AI graph, an EventFlow, a pack or a gate drawing) gets a **Live** box at the top right: a switch (on by default), a status line and a legend. While the switch is on and the tab shows, the page asks `/api/graph/live` about twice a second, one request at a time, and draws over the graph without moving a box: pan, zoom, selection and folds stay.
 
-- **Status:** it goes by `state` first, since an `off` or `restarting` answer still holds the old `nodes`: `Live: game restarting`, `Live: <why>`, then `Link is not on this map (he is in <map>)`, else `Live: game <pid> in <map>`. Only the last one shows values.
+- **Status:** it goes by `state` first, since an `off` or `restarting` answer still holds the old `nodes`: `Live: game restarting`, `Live: <why>`, then `Not in use: Link is in <map>`, else `Live: game <pid> in <map>`. Only the last one shows values.
 - **Read values:** beside each drawn pin, in bold, with a solid outline round the node. A flag node shows `flag <value>` above it; a flag with no value yet is unknown, not false. An unwired bool input shows its parameter only (the game reads 1 there). Pins the graph does not draw are listed in the tooltip of the line above the node, which says how many values there are until one changes.
 - **Inferred values:** slanted, with a dashed outline when the node has no read value. `live-graph.js` works them out from read values: `OperateAND`, `OperateOR` and `OperateInvertBool` from known inputs (an AND with one unknown input stays unknown unless another is false; `UpdateOnce` nodes and the `Pulse` and `FixInputTrue` kinds stay unknown), the output of a `HoldGameDataGet*Simple` node from its flag, an input from the output at the other end of its only wire, and that output from the input's read value when the wire is the input's only one. A loop of unknowns stays unknown.
 - **Unknown:** drawn as without Live.

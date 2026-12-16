@@ -118,7 +118,7 @@ var LiveGraph = (function () {
     if (!ans) return 'Live: connecting';
     if (ans.state === 'restarting') return 'Live: game restarting';
     if (ans.state !== 'on') return 'Live: ' + (ans.why || ans.state || 'connecting');
-    if (!ans.on_map) return 'Link is not on this map' + (ans.map ? ' (he is in ' + ans.map + ')' : '');
+    if (!ans.on_map) return 'Not in use' + (ans.map ? ': Link is in ' + ans.map : '');
     return 'Live: game ' + ans.pid + ' in ' + ans.map;
   }
 
@@ -153,5 +153,47 @@ var LiveGraph = (function () {
     return out;
   }
 
-  return { infer: infer, step: step, view: view, statusText: statusText, agoText: agoText, pinKey: pinKey };
+  var RECENT_MS = 30000, SHOWN = 8;
+
+  function recent(g, now) { return g.changed !== null && g.changed !== undefined && now - g.changed < RECENT_MS; }
+
+  function activeOrder(groups, now) {
+    var fresh = [], rest = [];
+    (groups || []).forEach(function (g) { (recent(g, now) ? fresh : rest).push(g); });
+    fresh.sort(function (a, b) { return b.changed - a.changed; });
+    return fresh.concat(rest);
+  }
+
+  function activeHead(ans) {
+    if (!ans) return 'Active graphs: connecting';
+    if (ans.state === 'restarting') return 'Active graphs: game restarting';
+    if (ans.state !== 'on' && ans.state !== 'starting') return 'Active graphs: ' + (ans.why || 'no game connected');
+    var where = ans.map ? 'Active graphs in ' + ans.map : 'Active graphs';
+    if (!ans.listed || !ans.map) return where + ': loading';
+    if (!(ans.groups || []).length) return where + ': none in use';
+    return where + ':';
+  }
+
+  function activeView(ans, now, opt) {
+    if (opt.held && opt.last) return opt.last;
+    var r = activeItems(ans, now, opt.all);
+    r.head = activeHead(ans);
+    return r;
+  }
+
+  function activeItems(ans, now, all) {
+    var list = ans && ans.state === 'on' && ans.listed ? activeOrder(ans.groups, now) : [];
+    var shown = all ? list : list.slice(0, SHOWN);
+    return {
+      more: list.length - shown.length,
+      items: shown.map(function (g) {
+        var tip = [g.key, g.loaded + ' of ' + g.of + ' actors loaded'];
+        if (g.distance !== null && g.distance !== undefined) tip.push(Math.round(g.distance * 10) / 10 + ' m from Link');
+        tip.push(g.changed === null || g.changed === undefined ? 'no flag change seen' : 'a flag changed ' + agoText(now - g.changed));
+        return { key: g.key, actor: g.actor, tip: tip.join('\n'), note: recent(g, now) ? 'changed ' + agoText(now - g.changed) : '', flash: recent(g, now) && now - g.changed < FLASH_MS };
+      })
+    };
+  }
+
+  return { infer: infer, step: step, view: view, statusText: statusText, agoText: agoText, pinKey: pinKey, activeOrder: activeOrder, activeHead: activeHead, activeItems: activeItems, activeView: activeView };
 })();
