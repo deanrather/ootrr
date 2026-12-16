@@ -169,6 +169,18 @@ fn put(ys: &mut Byml, n: &mut Names, what: &str, event: &str, at: [f32; 3], room
     Ok(Scene { request: request_id, anchors, chest: chest.map(|c| c.0), refs, hashes })
 }
 
+pub fn show(ys: &mut Byml, s: &Scene, hashes: &[u64]) -> Res<()> {
+    let req_h: u64 = *s.hashes.first().ok_or(E::Format("gate scene: the scene has no request"))?;
+    let acts: &mut Vec<Node> = list(ys, "Actors")?;
+    if let Some(h) = hashes.iter().find(|h| !acts.iter().any(|a| hash_of(a) == Some(**h))) {
+        return Err(E::Msg(format!("gate scene: actor {h} is not in the scene's map file")));
+    }
+    let req: &mut Node = acts.iter_mut().find(|a| hash_of(a) == Some(req_h)).ok_or(E::Format("gate scene: the request vanished"))?;
+    let links: &mut Vec<Node> = req.get_mut("Links").and_then(|l| l.as_arr_mut()).ok_or(E::Format("gate scene: the request has no links"))?;
+    links.extend(hashes.iter().map(|h| reference(req_h, *h)));
+    Ok(())
+}
+
 pub fn judge_at(mid: [f32; 3], yaw: f32) -> [f32; 3] {
     let (s, c): (f32, f32) = yaw.sin_cos();
     [mid[0] + JUDGE_REACH * s, mid[1], mid[2] + JUDGE_REACH * c]
@@ -401,6 +413,21 @@ mod tests {
         lock_case(0.5);
         lock_case(2.8);
         lock_case(-2.1);
+    }
+
+    #[test]
+    fn shown_actors_are_linked_from_the_request_and_a_missing_one_is_refused() {
+        let mut y: Byml = empty();
+        let mut n: Names = names(&[]);
+        let mid: [f32; 3] = [-64.05, 98.71, -14.09];
+        let s: Scene = place_lock(&mut y, &mut n, mid, 0.5, None).unwrap();
+        for h in [11, 12] {
+            list(&mut y, "Actors").unwrap().push(actor("Enemy_Lizalfos", h, mid, euler(0.0, 0.0)));
+        }
+        assert!(show(&mut y, &s, &[11, 13]).is_err());
+        show(&mut y, &s, &[11, 12]).unwrap();
+        let req: &Node = acts(&y).iter().find(|a| text(a, "Gyaml") == REQUEST).unwrap();
+        assert_eq!(dsts(req), [&s.hashes[1..], &[11, 12]].concat());
     }
 
     #[test]
