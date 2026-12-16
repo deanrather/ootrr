@@ -1,8 +1,10 @@
+use std::cmp::Reverse;
 use std::collections::BTreeSet as Set;
 
 use super::menu::menu_json;
 use super::model::{Kind, Schema, Setting, Value};
 use super::scores::{key, num, points, score_of, sum_of};
+use super::Settings;
 use super::state::Vals;
 use crate::error::{Error, Res};
 use crate::json::Json;
@@ -127,11 +129,36 @@ fn with(vals: &Vals, ps: &Pairs) -> Vals {
     out
 }
 
-/// The settings of the highest seed a player can pick. Every row starts at its own highest; where
-/// settings shut each other out, the side that gives more points stays.
-pub fn best(sch: &Schema, table: &Json, kind: &str) -> Vals {
+/// The values as the settings page keeps them: a number never over the one that caps it, and what is
+/// greyed out back at its off value.
+pub fn settled(sch: &Schema, vals: &Vals) -> Res<Settings> {
+    let mut s: Settings = Settings::default();
+    for d in &sch.settings {
+        let Some(v): Option<&Value> = vals.get(&d.id) else { continue };
+        let v: Value = match (v, d.max_by.as_ref().and_then(|b| vals.get(b))) {
+            (Value::Int(n), Some(Value::Int(m))) => Value::Int(*n.min(m)),
+            _ => v.clone(),
+        };
+        s.set(&d.id, v)?;
+    }
+    s.finish()
+}
+
+/// How many things the randomizer refuses about these settings together.
+fn faults(sch: &Schema, vals: &Vals) -> usize {
+    match settled(sch, vals).and_then(|s| crate::slice::support::plan(&s)) {
+        Ok(_) => 0,
+        Err(e) => e.to_string().lines().count(),
+    }
+}
+
+/// The settings of the highest seed a player can pick, with each of KINDS counted `weight` times.
+/// Every row starts at its own highest; where settings shut each other out, the side that gives
+/// more points stays, and a combination that the randomizer refuses is never taken.
+pub fn best(sch: &Schema, table: &Json, weight: [i64; 2]) -> Vals {
     let rows: Vec<Vec<Pairs>> = rows(sch).iter().map(|r| options(sch, table, r)).collect();
-    let own = |ps: &Pairs| ps.iter().filter_map(|(id, v)| Some(score_of(sch.get(id)?, table.get(id)?, v, kind))).sum::<i64>();
+    let both = |f: &dyn Fn(&str) -> i64| KINDS.iter().zip(weight).filter(|(_, w)| *w != 0).map(|(k, w)| w * f(k)).sum::<i64>();
+    let own = |ps: &Pairs| both(&|kind| ps.iter().filter_map(|(id, v)| Some(score_of(sch.get(id)?, table.get(id)?, v, kind))).sum());
     let mut vals: Vals = sch.settings.iter().map(|s| (s.id.clone(), s.default.clone())).collect();
     for os in &rows {
         let mut top: i64 = 0;
@@ -149,32 +176,40 @@ pub fn best(sch: &Schema, table: &Json, kind: &str) -> Vals {
         .flat_map(|s| std::iter::once(s.id.as_str()).chain(s.deps.iter().map(|d| d.on.as_str())).chain(s.max_by.as_deref()))
         .collect();
     let part: Vec<&Setting> = sch.settings.iter().filter(|s| tied.contains(s.id.as_str())).collect();
-    let near: Vals = vals.iter().filter(|(id, _)| tied.contains(id.as_str())).map(|(id, v)| (id.clone(), v.clone())).collect();
     let moves: Vec<&Pairs> = rows.iter().flatten().filter(|o| o.iter().any(|(id, _)| tied.contains(id.as_str()))).collect();
-    let mut held: Vals = near;
-    let mut top: i64 = sum_of(&part, table, &held, kind);
+    let worth = |held: &Vals| both(&|kind| sum_of(&part, table, held, kind));
+    let free: Vals = climb(vals, &moves, &worth, &|_| 0);
+    climb(free, &moves, &worth, &|v| faults(sch, v))
+}
+
+/// Takes the best single move until none is better: first fewer faults, then more points.
+fn climb(mut vals: Vals, moves: &[&Pairs], worth: &dyn Fn(&Vals) -> i64, faults: &dyn Fn(&Vals) -> usize) -> Vals {
+    let mut top: (Reverse<usize>, i64) = (Reverse(faults(&vals)), worth(&vals));
     loop {
-        let before: i64 = top;
-        for o in &moves {
-            let next: Vals = with(&held, o);
-            let n: i64 = sum_of(&part, table, &next, kind);
-            if n > top {
-                (top, held) = (n, next);
+        let mut step: Option<Vals> = None;
+        for o in moves {
+            let next: Vals = with(&vals, o);
+            let n: i64 = worth(&next);
+            if (Reverse(0), n) <= top {
+                continue;
+            }
+            let at: (Reverse<usize>, i64) = (Reverse(faults(&next)), n);
+            if at > top {
+                (top, step) = (at, Some(next));
             }
         }
-        if top == before {
-            break;
+        match step {
+            Some(v) => vals = v,
+            None => return vals,
         }
     }
-    vals.extend(held);
-    vals
 }
 
 /// The most points one seed can reach, of each score.
 pub fn most(sch: &Schema, table: &Json) -> (i64, i64) {
     let all: Vec<&Setting> = sch.settings.iter().collect();
-    let top = |kind: &str| sum_of(&all, table, &best(sch, table, kind), kind);
-    (top(KINDS[0]), top(KINDS[1]))
+    let top = |kind: &str, weight: [i64; 2]| sum_of(&all, table, &best(sch, table, weight), kind);
+    (top(KINDS[0], [1, 0]), top(KINDS[1], [0, 1]))
 }
 
 fn bad<T>(why: String) -> Res<T> {
@@ -362,11 +397,13 @@ mod tests {
         let (sch, table): (&Schema, &Json) = (schema(), scores::table());
         let all: Vec<&Setting> = sch.settings.iter().collect();
         let opts: Vec<Pairs> = rows(sch).iter().flat_map(|r| options(sch, table, r)).collect();
-        for kind in KINDS {
-            let vals: Vals = best(sch, table, kind);
+        for (kind, weight) in [(KINDS[0], [1, 0]), (KINDS[1], [0, 1])] {
+            let vals: Vals = best(sch, table, weight);
             let top: i64 = sum_of(&all, table, &vals, kind);
+            assert_eq!(faults(sch, &vals), 0, "{kind}");
             for o in &opts {
-                assert!(sum_of(&all, table, &with(&vals, o), kind) <= top, "{kind}: {o:?}");
+                let next: Vals = with(&vals, o);
+                assert!(sum_of(&all, table, &next, kind) <= top || faults(sch, &next) > 0, "{kind}: {o:?}");
             }
         }
     }

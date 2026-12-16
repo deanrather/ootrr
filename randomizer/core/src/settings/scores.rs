@@ -151,11 +151,11 @@ mod tests {
 
     #[test]
     fn the_best_seed_shows_exactly_the_top() {
-        use super::super::score_rows::{KINDS, best};
+        use super::super::score_rows::best;
         let (r, d): (i64, i64) = most();
         assert!(r > 0 && d > 0, "{r} {d}");
-        assert_eq!(totals(&best(schema(), table(), KINDS[0]), false).0, TOP as u16);
-        assert_eq!(totals(&best(schema(), table(), KINDS[1]), false).1, TOP as u16);
+        assert_eq!(totals(&best(schema(), table(), [1, 0]), false).0, TOP as u16);
+        assert_eq!(totals(&best(schema(), table(), [0, 1]), false).1, TOP as u16);
     }
 
     #[test]
