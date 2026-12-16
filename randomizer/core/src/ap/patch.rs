@@ -307,6 +307,7 @@ pub fn check(d: &Data, p: &Patch) -> Res<Checked> {
         notes.push(format!("OOTRR's own search cannot beat this world even with every item from the other worlds, so this app's logic is not the room's. {}", p.version_hint()));
     }
     let mut seed: SeedFile = SeedFile::new(&p.seed, &s, &d.scan.game, own)?;
+    seed.regates = plan.difficulty.regates.clone();
     if let Some(mut l) = lay {
         crate::shops::layout::fill_deals(&mut l, &seed.placements)?;
         seed.shops = crate::shops::seed::entries(&l);
@@ -375,6 +376,21 @@ mod tests {
             start: Vec::new(),
             location_ids: BM::new(),
         }
+    }
+
+    #[test]
+    fn feat_an_archipelago_slot_keeps_the_gates_its_generation_changed() {
+        use crate::difficulty::Regate as RG;
+        use crate::slice::generate::tests::{bad_until, gate_settings, gates_by, Seam};
+        use crate::slice::generate::{generate_data, GenOpts, Generated};
+        let d: Data = Data::load().unwrap();
+        let s: Settings = gate_settings(false);
+        let gid: String = gates_by(&s, true).remove(0);
+        let _seam: Seam = bad_until(BM::from([(gid.clone(), Some(1))]));
+        let g: Generated = generate_data(&d, &s, super::super::export::SEED, &GenOpts::default()).unwrap();
+        assert_eq!(g.seed_file.regates, BM::from([(gid, RG::Draw(1))]));
+        let c: Checked = check(&d, &solo(&s, &g)).unwrap();
+        assert_eq!(c.seed.regates, g.seed_file.regates);
     }
 
     fn shop_settings(level: &str) -> Settings {
