@@ -4,7 +4,7 @@ use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::Ainb;
 use crate::byml::{Byml, Node};
 use crate::difficulty::ambush::{actor, euler, fresh, link, list, text, vec3, wrap, SLACK};
-use crate::difficulty::gates::{id_for, wall_yaw, BOOL, CREATE, DELETE, INT, NAME, NODE, RESPAWN, STR};
+use crate::difficulty::gates::{id_for, turn_from, wall_yaw, Found, Gate, Plan, BOOL, CREATE, DELETE, INT, NAME, NODE, RESPAWN, STR};
 use crate::error::{Error as E, Res};
 use crate::gerudo_card::multi_node;
 use crate::placement::hash_of;
@@ -34,6 +34,10 @@ pub const CHEST_VIEW: &str = "Point1";
 pub const VIEW_AHEAD: f32 = 2.75;
 pub const VIEW_UP: f32 = 0.5;
 pub const VIEW_PITCH: f32 = -0.1745;
+pub const STATE_NODE: &str = "HoldPlayerrCheckEventQueryPlayerState";
+pub const STATE_KEY: &str = "EventQueryPlayerState";
+pub const RIDING: i32 = 1;
+pub const CARRYING: i32 = 12;
 pub const LOCK_FRAMES: f32 = 60.0;
 pub const OPEN_FRAMES: f32 = 300.0;
 
@@ -216,8 +220,68 @@ pub fn place_chest(ys: &mut Byml, yd: &mut Byml, n: &mut Names, h: u64, room: Op
     Ok((s, moved))
 }
 
+pub fn mid_of(ns: &[Node]) -> Res<[f32; 3]> {
+    let ps: Vec<[f32; 3]> = ns.iter().map(|n| vec3(n, "Translate").ok_or(E::Format("gate scene: a guard has no position"))).collect::<Res<Vec<[f32; 3]>>>()?;
+    let k: f32 = ps.len().max(1) as f32;
+    Ok([ps.iter().map(|p| p[0]).sum::<f32>() / k, ps.iter().map(|p| p[1]).sum::<f32>() / k, ps.iter().map(|p| p[2]).sum::<f32>() / k])
+}
+
+fn hashes(y: &Byml) -> Vec<u64> {
+    let mut out: Vec<u64> = Vec::new();
+    for k in ["Actors", "AiGroups"] {
+        out.extend(y.root.get(k).and_then(|a| a.as_arr()).unwrap_or(&[]).iter().filter_map(hash_of));
+    }
+    out
+}
+
+fn hashes_of(refs: &[Node], ids: &[&str]) -> Res<Vec<u64>> {
+    ids.iter()
+        .map(|id| match refs.iter().find(|r| matches!(r.get("Id"), Some(Node::Str(s)) if s == id)).and_then(|r| r.get("Reference")) {
+            Some(Node::U64(h)) => Ok(*h),
+            _ => Err(E::Msg(format!("gate scene: no reference to {id}"))),
+        })
+        .collect()
+}
+
+pub fn place_gate(ys: &mut Byml, yd: &Byml, raws: &[&[u8]], g: &Gate, found: &Found, plan: &Plan) -> Res<(Scene, Scene)> {
+    let mut used: Vec<u64> = hashes(ys);
+    used.extend(hashes(yd));
+    let mut taken: Vec<String> = plan.guards.clone();
+    taken.extend(plan.hands.iter().cloned());
+    taken.push(plan.area.clone());
+    taken.extend(plan.counters.iter().map(|c| c.1.clone()));
+    let mut n: Names = Names { raws, seed: format!("{SEED} gate {:02}", g.id), taken, used };
+    let mid: [f32; 3] = mid_of(&found.guards)?;
+    let lock: Scene = place_lock(ys, &mut n, mid, turn_from(g, mid) + PI, None)?;
+    let wall: Scene = place_wall(ys, &mut n, g.a, g.b, g.spot, None)?;
+    let groups: &mut Vec<Node> = list(ys, "AiGroups")?;
+    let grp: &mut Node = groups.iter_mut().find(|x| matches!(x.get("Logic"), Some(Node::Str(m)) if *m == plan.module)).ok_or_else(|| E::Msg(format!("gate scene: no group for {}", plan.module)))?;
+    let refs: &mut Vec<Node> = grp.get_mut("References").and_then(|r| r.as_arr_mut()).ok_or(E::Format("gate scene: the group has no references"))?;
+    refs.extend(lock.refs.iter().cloned());
+    refs.extend(wall.refs.iter().cloned());
+    let foes: Vec<&str> = plan.guards.iter().chain(plan.hands.iter()).map(String::as_str).collect();
+    let bars: Vec<&str> = plan.counters.iter().map(|c| c.1.as_str()).collect();
+    let barrier: Vec<u64> = hashes_of(refs, &bars)?;
+    let seen: Vec<u64> = [hashes_of(refs, &foes)?, barrier.clone()].concat();
+    show(ys, &lock, &seen)?;
+    show(ys, &wall, &barrier)?;
+    Ok((lock, wall))
+}
+
 fn bytes(v: u32) -> Vec<u8> {
     v.to_le_bytes().to_vec()
+}
+
+fn state(a: &mut Ainb, seed: &str, v: i32) -> Res<usize> {
+    let mut s: Spec = Spec::node(STATE_NODE, seed).constant(INT, STATE_KEY, v.to_le_bytes().to_vec()).spare(BOOL, "IsNotState").out(BOOL, "IsState");
+    s.role = QUERY;
+    a.add_node(&s)
+}
+
+pub fn quiet(a: &mut Ainb, seed: &str) -> Res<usize> {
+    let ride: usize = state(a, &format!("{seed} riding"), RIDING)?;
+    let carry: usize = state(a, &format!("{seed} carrying"), CARRYING)?;
+    multi_node(a, OR, &format!("{seed} quiet"), &[(ride, 1), (carry, 1)])
 }
 
 fn src<'a>(s: Spec<'a>, name: &'a str, from: Option<(usize, i16)>, idle: u32) -> Spec<'a> {
