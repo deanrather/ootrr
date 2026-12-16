@@ -1602,10 +1602,11 @@ test("feat: the four corner handles resize the box, a corner past the other side
   assert.equal(area(), "[0.2,0,0.3,0.1]");
   const html = fs.readFileSync(path.resolve(here, "..", "index.html"), "utf8");
   const h = html.match(/\.sk-handle \{[^}]*\}/)[0];
+  const edge = html.match(/\.sk-area \{[^}]*border: (\d+)px/)[1];
   assert.ok(h.includes("width: 12px") && h.includes("height: 12px"));
   for (const c of ["nw", "ne", "sw", "se"]) {
     assert.ok(html.includes(`<span class="sk-handle" data-h="${c}"></span>`), c);
-    assert.match(html, new RegExp(`\\.sk-handle\\[data-h="${c}"\\] \\{ [a-z]+: 0; [a-z]+: 0;`), c);
+    assert.match(html, new RegExp(`\\.sk-handle\\[data-h="${c}"\\] \\{ [a-z]+: -${edge}px; [a-z]+: -${edge}px;`), c);
   }
 });
 

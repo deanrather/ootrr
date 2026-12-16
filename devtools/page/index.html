@@ -526,10 +526,10 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 #sk-before-box { touch-action: none; user-select: none; }
 .sk-area { position: absolute; box-sizing: border-box; border: 2px solid #ffd54a; background: rgba(255, 213, 74, 0.08); cursor: move; }
 .sk-handle { position: absolute; width: 12px; height: 12px; background: #ffd54a; }
-.sk-handle[data-h="nw"] { left: 0; top: 0; cursor: nwse-resize; }
-.sk-handle[data-h="ne"] { right: 0; top: 0; cursor: nesw-resize; }
-.sk-handle[data-h="sw"] { left: 0; bottom: 0; cursor: nesw-resize; }
-.sk-handle[data-h="se"] { right: 0; bottom: 0; cursor: nwse-resize; }
+.sk-handle[data-h="nw"] { left: -2px; top: -2px; cursor: nwse-resize; }
+.sk-handle[data-h="ne"] { right: -2px; top: -2px; cursor: nesw-resize; }
+.sk-handle[data-h="sw"] { left: -2px; bottom: -2px; cursor: nesw-resize; }
+.sk-handle[data-h="se"] { right: -2px; bottom: -2px; cursor: nwse-resize; }
 .sk-part button.sk-on { outline: 2px solid #ffd54a; }
 #sk-skin-row[hidden], #sk-ask[hidden], #sk-hint[hidden], .sk-part [hidden] { display: none; }
 .sk-parts { display: flex; flex-direction: column; gap: 8px; }
