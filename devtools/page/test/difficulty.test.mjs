@@ -879,7 +879,7 @@ test("Placements sub-tab renders canonical Swappable Placements Goal progress ba
   const summary = {
     sources: { romfs: true, mod: null, modkit: true, tables: "origin/nightly 361d4126, 2026-12-15" },
     editors: "C:/x/repos/ootrr/data",
-    kinds_goal: { goal_total: 88, done: 77, remaining: 11, pct: 87.5, needs_fixing: 7, untested: 4, out_of_goal: 271 },
+    kinds_goal: { goal_total: 4, done: 3, remaining: 1, pct: 75.0, needs_fixing: 1, untested: 0, out_of_goal: 1, can_be_randomly_placed: 2, can_be_hand_placed: 2 },
     gates_goal: { no_data: "no goal data in origin/nightly 361d4126, 2026-12-15" },
     placements_goal: {
       goal_total: 4,
@@ -892,7 +892,13 @@ test("Placements sub-tab renders canonical Swappable Placements Goal progress ba
       both_ok_and_verified: 1,
       out_of_goal: { total: 1, vanilla_enemy_exceptions: 1, extra: 0, non_enemy_scope: 0 }
     },
-    kinds: [],
+    kinds: [
+      { kind: "Enemy_Keese", name: "Keese", can_be_randomly_placed: true, can_be_hand_placed: true, in_goal: true, status: "ready", reason: "" },
+      { kind: "Enemy_Wolfos", name: "Wolfos", can_be_randomly_placed: true, can_be_hand_placed: false, in_goal: true, status: "ready", reason: "" },
+      { kind: "Enemy_FlyingPot", name: "Flying Pot", can_be_randomly_placed: false, can_be_hand_placed: true, in_goal: true, status: "ready", reason: "a mimic" },
+      { kind: "Enemy_Guay_Flock", name: "Flock", can_be_randomly_placed: false, can_be_hand_placed: false, in_goal: true, status: "needs_work", reason: "needs fixing: flies off" },
+      { kind: "Enemy_DungeonBoss_Gohma", name: "Gohma", can_be_randomly_placed: false, can_be_hand_placed: false, in_goal: false, status: "out_of_scope", reason: "a boss" }
+    ],
     gates: [],
     groups: [],
     placements: [
@@ -972,9 +978,18 @@ test("Placements sub-tab renders canonical Swappable Placements Goal progress ba
 
   await win.DataStudio.open("kinds");
   assert.equal(dataDom.goalProgress.hidden, false);
-  assert.match(textOf(dataDom.goalProgress), /Placeable Kinds Goal: 77 \/ 88 \(87\.5%\)/);
-  assert.match(textOf(dataDom.goalProgress), /To do: 11 \(needs fixing 7, untested 4\)/);
+  assert.match(textOf(dataDom.goalProgress), /Placeable Kinds Goal: 3 \/ 4 \(75\.0%\)/);
+  assert.match(textOf(dataDom.goalProgress), /To do: 1 \(needs fixing 1, untested 0\)Randomly: 2By hand: 2/);
   assert.match(textOf(dataDom.goalProgress), /From origin\/nightly 361d4126/);
+  for (const [chip, rows, pool] of [["In Goal (4)", 4, "goal"], ["Remaining (1)", 1, "remaining"], ["Randomly Placed (2)", 2, "random"], ["Hand Placed (2)", 2, "hand"]]) {
+    clickChip(chip);
+    assert.equal(rowCount(), rows, chip);
+    assert.equal(win.DataStudio.getHashParams(), "pool=" + pool);
+  }
+  assert.match(textOf(dataDom.table), /random \+ hand/);
+  await win.DataStudio.applyHash(new URLSearchParams("pool=rando"));
+  assert.equal(rowCount(), 4);
+  assert.equal(win.DataStudio.getHashParams(), "pool=goal");
 
   await win.DataStudio.open("gates");
   assert.match(textOf(dataDom.goalProgress), /Swappable Gates Goal: no goal data in origin\/nightly 361d4126, 2026-12-15/);

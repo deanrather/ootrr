@@ -37,7 +37,7 @@ impl Tables {
     }
 
     pub fn has_kinds_goal(&self) -> bool {
-        every_row_has(self.kinds.as_ref(), "can_be_randomly_placed") && every_row_has(self.placements.as_ref(), "scope")
+        ["can_be_randomly_placed", "can_be_hand_placed"].iter().all(|f| every_row_has(self.kinds.as_ref(), f)) && every_row_has(self.placements.as_ref(), "scope")
     }
 
     pub fn has_gates_goal(&self) -> bool {
@@ -120,7 +120,7 @@ mod tests {
 
     fn write(repo: &P, reason: &str) {
         fs::write(repo.join("data").join(PLACEMENTS), format!("[{{\"scope\":\"enemy\",\"spot_geometry_status\":\"{reason}\"}}]")).unwrap();
-        fs::write(repo.join("data").join(KINDS), "{\"Enemy_Keese\":{\"can_be_randomly_placed\":true}}").unwrap();
+        fs::write(repo.join("data").join(KINDS), "{\"Enemy_Keese\":{\"can_be_randomly_placed\":true,\"can_be_hand_placed\":true}}").unwrap();
         fs::write(repo.join("data").join(GATES), "{\"a/b\":{\"guards_can_be_swapped\":true}}").unwrap();
     }
 
