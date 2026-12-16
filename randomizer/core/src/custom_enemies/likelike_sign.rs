@@ -13,7 +13,7 @@ pub const LABEL: &str = "OOTRR_ShieldStorage";
 pub const FILE: &str = "EventFlowMsg/SignboardWood.msbt";
 pub const SEED: &str = "ootrr storage sign";
 pub const READ_FROM: f32 = 1.5;
-pub const TURN: f32 = 2.094;
+pub const TURN: f32 = 3.846;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Post {
@@ -24,8 +24,8 @@ pub struct Post {
 }
 
 pub const POSTS: [Post; 2] = [
-    Post { map: "KokiriForest_Child", name: "child_meadow_sign", at: [80.98, 112.79, -7.16], turn: TURN },
-    Post { map: "KokiriForest_Adult", name: "adult_meadow_sign", at: [80.98, 112.79, -7.16], turn: TURN },
+    Post { map: "KokiriForest_Child", name: "child_meadow_sign", at: [66.01, 112.0, -20.21], turn: TURN },
+    Post { map: "KokiriForest_Adult", name: "adult_meadow_sign", at: [66.01, 112.0, -20.21], turn: TURN },
 ];
 
 pub const TEXTS: [(&str, &str); 16] = [
@@ -144,12 +144,13 @@ mod tests {
     }
 
     #[test]
-    fn each_sign_is_about_three_units_from_the_middle_one_and_a_reader_stands_outside_every_bite() {
+    fn each_sign_stands_before_the_nearest_one_with_its_text_away_from_it_and_a_reader_is_outside_every_bite() {
         for p in POSTS.iter() {
-            let middle: &crate::custom_enemies::likelike_storage::Spot = SPOTS.iter().find(|s| s.map == p.map && s.at[0] == 78.38).unwrap();
-            let d: f32 = dist(p.at, middle.at);
-            assert!((2.5..=3.5).contains(&d), "{} is {d} from the middle one", p.name);
+            let near: &crate::custom_enemies::likelike_storage::Spot = SPOTS.iter().filter(|s| s.map == p.map).min_by(|a, b| dist(p.at, a.at).total_cmp(&dist(p.at, b.at))).unwrap();
+            let d: f32 = dist(p.at, near.at);
+            assert!((4.0..=9.0).contains(&d), "{} is {d} from {}", p.name, near.name);
             let r: [f32; 3] = reader(p);
+            assert!(dist(r, near.at) > d + 1.0, "the text of {} faces {}", p.name, near.name);
             for s in SPOTS.iter().filter(|s| s.map == p.map) {
                 assert!(dist(r, s.at) > 4.0, "a reader at {} stands {} from {}", p.name, dist(r, s.at), s.name);
                 assert!(dist(p.at, s.at) > 2.5, "{} is on {}", p.name, s.name);
