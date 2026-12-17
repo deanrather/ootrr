@@ -16,6 +16,7 @@ pub mod enemy_bound;
 pub mod enemy_presence;
 pub mod gold_presence;
 pub mod spawner_presence;
+pub mod leever_forbid;
 pub mod enemy_seals;
 pub mod enemy_shutters;
 pub mod extras;
@@ -743,6 +744,7 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
             st = n;
             Ok(x)
         })?;
+        step(rf, &mut outs, have, |rf, have| leever_forbid::stage(rf, have, soul_mode))?;
         step(rf, &mut outs, have, |rf, have| {
             let (x, _): (Vec<Out>, usize) = enemy_shutters::stage(rf, have, ed, &rows)?;
             Ok(x)
@@ -755,6 +757,7 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
         c.multi = enemy_bound::multi(ed, &rows);
         notes.push(enemy_presence::note(&c, &t));
         notes.push(spawner_presence::note(&st));
+        notes.push(leever_forbid::NOTE.to_string());
     }
     if let Some(st) = o.sizes()? {
         let ed: &enemy_data::Data = enemy_data::data()?;

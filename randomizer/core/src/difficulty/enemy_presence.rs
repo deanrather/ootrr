@@ -434,6 +434,7 @@ mod tests {
             *aigs = keep;
         }
         if let Some(acts) = r.get_mut("Actors").and_then(Nd::as_arr_mut) {
+            acts.retain(|a| !crate::difficulty::leever_forbid::is_zone(a));
             if !hashes.is_empty() {
                 acts.retain(|a| hof(a).is_none_or(|h| !hashes.contains(&h)));
             }
