@@ -2,6 +2,7 @@ mod added;
 mod enemy;
 mod fields;
 mod model;
+mod overview;
 mod rule;
 mod swing;
 mod words;
@@ -377,7 +378,7 @@ pub fn view(i: &Inputs, rf: &mut Romfs) -> J {
     let top: J = J::obj().with("format", J::Int(1)).with("enemy", J::from(i.recipe.enemy.as_str())).with("base", J::from(base_name.as_str())).with("enemy_name", J::from(i.names.enemies.iter().find(|e| e.key == base_name).map_or(base_name.as_str(), |e| e.name.as_str())));
     let base_g: Graphs = match module_name(i.pack).and_then(|m| graphs_of(i.pack, &fight_p, &m)) {
         Ok(g) => g,
-        Err(e) => return top.with("refusal", refusal_json(&Refusal::new(Kind::Base, e))).with("levels", J::Arr(Vec::new())),
+        Err(e) => return top.with("refusal", refusal_json(&Refusal::new(Kind::Base, e))).with("levels", J::Arr(Vec::new())).with("overview", overview::json(i.pack, i.recipe, &base_name)),
     };
     let none: Made = Made::default();
     let base: Levels = levels(&base_g, &base_g, &none, i.cards, i.names, &base_name);
@@ -400,6 +401,7 @@ pub fn view(i: &Inputs, rf: &mut Romfs) -> J {
         Err(e) => swing_error = J::from(e.as_str()),
     }
     top.with("levels", J::Arr(lv))
+        .with("overview", overview::json(i.pack, i.recipe, &base_name))
         .with("swing_error", swing_error)
         .with("enemy_values", enemy::json(perc, i.recipe))
         .with("addable", addable(i))
@@ -1371,5 +1373,129 @@ mod tests {
         }
         eprintln!("taken out one at a time: {done:?}");
         assert_eq!(done.len(), 18, "{done:?}");
+    }
+
+    const PERC_F: &str = "Component/PerceptionReceiverParam/Enemy_Moblin_Club.game__component__PerceptionReceiverParam.bgyml";
+    const COUNT_F: &str = "Component/GeneralCounterRef/EnemyBase.game__component__GeneralCounterRef.bgyml";
+    const SEQ_F: &str = "BSA/InterruptSeqParam/Enemy_Moblin_Club.game__bsa__InterruptSeqParam.bgyml";
+    const LIFE_F: &str = "Life/LifeParameters/Enemy_Moblin_Club.game__life__LifeParameters.bgyml";
+    const PAGE: &str = include_str!("view/club_page.json");
+
+    const OV_VALUES: [(&str, &str, &str, &[&str], f64); 15] = [
+        ("stunned", "Hookshot stuns him", SEQ_F, &["InterruptSeqParam/IsInterruptHookshot"], 1.0),
+        ("stunned", "Light stuns him", SEQ_F, &["InterruptSeqParam/IsInterruptLightChemical"], 1.0),
+        ("stunned", "Fire stops him", SEQ_F, &["InterruptSeqParam/IsInterruptCombust"], 1.0),
+        ("stunned", "Ice stops him", SEQ_F, &["InterruptSeqParam/IsInterruptFrozen"], 1.0),
+        ("dying", "Life", LIFE_F, &["MaxLife"], 1.0),
+        ("notices", "Sees Link from", PERC_F, &["SightParam/DiscoverHorizontalRange"], 1.0),
+        ("notices", "Sees to each side", PERC_F, &["SightParam/DiscoverAngle"], 1.0),
+        ("notices", "Sees up to", PERC_F, &["SightParam/DiscoverVerticalRangeMax", "SightParam/DiscoverVerticalCloseRangeMax"], 1.0),
+        ("notices", "Sees down to", PERC_F, &["SightParam/DiscoverVerticalRangeMin", "SightParam/DiscoverVerticalCloseRangeMin"], -1.0),
+        ("notices", "Walls block his view", PERC_F, &["SightParam/IsCastRayForSightOcclusion"], 1.0),
+        ("notices", "Senses Link without seeing him", PERC_F, &["IntuitionParam/Range"], 1.0),
+        ("loses", "Loses sight of Link at", PERC_F, &["SightParam/TrackHorizontalRange"], 1.0),
+        ("loses", "Or above him by", PERC_F, &["SightParam/TrackVerticalRangeMax", "SightParam/TrackVerticalCloseRangeMax"], 1.0),
+        ("loses", "Or below him by", PERC_F, &["SightParam/TrackVerticalRangeMin", "SightParam/TrackVerticalCloseRangeMin"], -1.0),
+        ("loses", "Gives up after", COUNT_F, &["CounterDefine/Brain_LoseSightOfTarget/Setting/Default/Counter"], 1.0),
+    ];
+
+    fn in_file(es: &[Entry], file: &str, path: &str) -> J {
+        let y: crate::byml::Byml = crate::byml::Byml::parse(&es.iter().find(|e| e.name == file).unwrap_or_else(|| panic!("no {file}")).data).unwrap();
+        match path.split('/').try_fold(&y.root, |n, s| n.get(s)).unwrap_or_else(|| panic!("no {path} in {file}")) {
+            crate::byml::Node::F32(f) => J::Num(f64::from(*f)),
+            crate::byml::Node::I32(i) => J::Int(i64::from(*i)),
+            crate::byml::Node::U32(i) => J::Int(i64::from(*i)),
+            crate::byml::Node::Bool(b) => J::Bool(*b),
+            x => panic!("{path} in {file} is {x:?}"),
+        }
+    }
+
+    fn same(a: &J, b: &J) -> bool {
+        match (a.as_f64(), b.as_f64()) {
+            (Some(x), Some(y)) => (x - y).abs() < 1e-3,
+            _ => a == b,
+        }
+    }
+
+    fn ov_values(v: &J) -> Vec<(String, &J)> {
+        let o: &J = get(v, "overview");
+        list(o, "states").iter().chain(list(o, "arrows")).flat_map(|s| list(s, "values").iter().map(move |x| (text(s, "id"), x))).collect()
+    }
+
+    fn ov_value<'a>(v: &'a J, name: &str) -> &'a J {
+        ov_values(v).into_iter().find(|(_, x)| text(x, "name") == name).unwrap_or_else(|| panic!("no overview value {name}")).1
+    }
+
+    fn checked_against_files(es: &[Entry], v: &J, moved: &[(&str, J)]) -> usize {
+        let got: Vec<(String, &J)> = ov_values(v);
+        assert_eq!(got.len(), OV_VALUES.len(), "{:?}", got.iter().map(|(o, x)| format!("{o}.{}", text(x, "name"))).collect::<Vec<String>>());
+        for ((owner, x), (want_owner, name, file, paths, sign)) in got.iter().zip(OV_VALUES.iter()) {
+            assert_eq!((owner.as_str(), text(x, "name").as_str()), (*want_owner, *name));
+            let stored: Vec<J> = paths.iter().map(|p| in_file(es, file, p)).collect();
+            assert!(stored.iter().all(|s| same(s, &stored[0])), "{name}: plain and close differ in the file: {stored:?}");
+            let shown: J = match &stored[0] {
+                J::Num(f) => J::Num(f * sign),
+                other => other.clone(),
+            };
+            assert!(same(get(x, "base"), &shown), "{name}: base {} but the file holds {}", get(x, "base").pretty(), shown.pretty());
+            assert_eq!(get(x, "scale").as_f64(), Some(*sign), "{name}");
+            let now: Option<&J> = moved.iter().find(|(n, _)| n == name).map(|(_, j)| j);
+            assert!(same(get(x, "value"), now.unwrap_or(&shown)), "{name}: value {}", get(x, "value").pretty());
+            assert_eq!(get(x, "changed"), &J::Bool(now.is_some()), "{name}");
+            if *file == PERC_F {
+                assert_eq!(get(get(x, "set"), "paths"), &J::strs(paths.iter().copied()), "{name}");
+                assert_eq!(get(x, "read_only"), &J::Null, "{name}");
+            } else {
+                assert_eq!((get(x, "set"), get(x, "read_only") != &J::Null), (&J::Null, true), "{name}");
+            }
+        }
+        got.len()
+    }
+
+    #[test]
+    fn feat_the_overview_shows_his_states_and_arrows_with_each_value_as_his_own_files_hold_it() {
+        let Some((es, v)) = base_view() else { return };
+        let o: &J = get(&v, "overview");
+        assert_eq!(get(o, "error"), &J::Null, "{}", get(o, "error").pretty());
+        let states: Vec<String> = list(o, "states").iter().map(|s| format!("{}:{}:{}", text(s, "id"), text(s, "title"), text(s, "open"))).collect();
+        let arrows: Vec<String> = list(o, "arrows").iter().map(|a| format!("{}:{}>{}:{}", text(a, "id"), text(a, "from"), text(a, "to"), text(a, "title"))).collect();
+        eprintln!("{states:?}\n{arrows:?}");
+        assert_eq!(states, ["appears:He appears:-", "waiting:Waiting:-", "fight:Fight:fight", "hit:Hit:-", "stunned:Stunned:-", "dying:Dying:-"]);
+        assert_eq!(arrows, ["begins:appears>waiting:-", "notices:waiting>fight:Notices Link", "loses:fight>waiting:Loses Link"]);
+        let loses: &J = list(o, "arrows").iter().find(|a| text(a, "id") == "loses").unwrap();
+        assert_eq!(list(loses, "read_only").iter().map(|r| text(r, "name")).collect::<Vec<String>>(), ["Link leaves his territory", "Link leaves the room"]);
+        let n: usize = checked_against_files(&es, &v, &[]);
+        let w: J = run(&es, &parse(PAGE).unwrap(), None);
+        let m: usize = checked_against_files(&es, &w, &[("Sees to each side", J::Num(360.0))]);
+        eprintln!("overview values checked against his files: {n} with no recipe, {m} with the page's Club Moblin recipe");
+    }
+
+    #[test]
+    fn feat_a_recipe_that_sets_both_heights_of_one_value_shows_one_changed_value_as_a_distance() {
+        let Some((es, _)) = base_view() else { return };
+        let data = |p: &str, to: i32| format!(r#"{{"op": "data", "file": "PerceptionReceiverParam", "path": "SightParam/{p}", "to": {to}}}"#);
+        for (name, a, b, to) in [("Sees up to", "DiscoverVerticalRangeMax", "DiscoverVerticalCloseRangeMax", 6), ("Or below him by", "TrackVerticalRangeMin", "TrackVerticalCloseRangeMin", -7)] {
+            let v: J = run(&es, &rec(&format!("{}, {}", data(a, to), data(b, to))), None);
+            let changed: Vec<String> = ov_values(&v).iter().filter(|(_, x)| get(x, "changed") == &J::Bool(true)).map(|(_, x)| text(x, "name")).collect();
+            eprintln!("{name}: changed {changed:?}, value {}", get(ov_value(&v, name), "value").pretty());
+            assert_eq!(changed, [name]);
+            assert!(same(get(ov_value(&v, name), "value"), &J::Int(i64::from(to.abs()))), "{name}");
+        }
+    }
+
+    #[test]
+    fn feat_a_graph_the_overview_stands_for_that_is_gone_is_named_and_the_rest_of_the_view_still_works() {
+        let Some((es, _)) = base_view() else { return };
+        for name in ["MoblinClub.brain.wait.module", "MoblinClub.brain.landbattle.module", "Enemy_Moblin_Club.brain.root"] {
+            let less: Vec<Entry> = es.iter().filter(|e| e.name != format!("AI/{name}.ainb")).cloned().collect();
+            assert_eq!(less.len() + 1, es.len(), "{name}");
+            let v: J = run(&less, &rec(""), None);
+            let o: &J = get(&v, "overview");
+            eprintln!("{name}: {}", text(o, "error"));
+            assert!(text(o, "error").contains(name), "{name}: {}", text(o, "error"));
+            assert!(list(o, "states").is_empty() && list(o, "arrows").is_empty(), "{name}");
+            assert!(!list(level(&v, "fight"), "cards").is_empty(), "{name}");
+            assert!(!list(get(&v, "enemy_values"), "values").is_empty(), "{name}");
+        }
     }
 }
