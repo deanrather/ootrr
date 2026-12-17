@@ -301,6 +301,7 @@ mod tests {
     use crate::search::Search;
 
     const KILLS: [(&str, &str); 1] = [(crate::enemy_rando::kill_gen::KEY, crate::enemy_rando::kill_gen::ON)];
+    const SPIRIT: &str = "SpiritTemple/SpiritTemple_Level_Room_04_03_Prefab_cba7";
     const JABU: &str = "InsideJabuJabuBelly/InsideJabuJabuBelly_Level_Room_09_Prefab_32ab";
     const ICE: &str = "IceCavern/IceCavern_Level_Room_01_Prefab_38f7";
     const FIRE: &str = "FireTemple/FireTemple_Level_Room_15_Prefab_e334";
@@ -416,6 +417,23 @@ mod tests {
         assert!(reach(&beamos, &["Kokiri Sword"]), "bombs are enough");
         let freezard: crate::world::World = forced(&d, open, JABU, "Enemy_Freezard_Fixed").unwrap();
         assert!(reach(&freezard, &["Dins Fire", "Song of Time"]));
+    }
+
+    #[test]
+    fn bug_a_stalfos_before_the_early_torches_is_not_expected_of_a_child_with_nothing_that_kills_it() {
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let open: &[(&str, &str)] = &[("open_forest", "open"), ("open_door_of_time", "open")];
+        let chest: &str = "Spirit Temple Child Early Torches Chest";
+        let reach = |w: &crate::world::World, gone: &[&str]| -> bool {
+            let have: Vec<crate::logic_items::ItemId> = ["Ocarina", "Requiem of Spirit", "Boomerang", "Deku Stick Drop"].iter().map(|n| w.item(n).unwrap()).collect();
+            crate::search::explore(w, &vanilla_without(w, &d, gone), &have).loc_access(w.loc(chest).unwrap())
+        };
+        let plain: crate::world::World = crate::slice::logic::world_with(&d, open).unwrap();
+        let stalfos: crate::world::World = forced(&d, open, SPIRIT, "Enemy_Stalfos").unwrap();
+        let unarmed: &[&str] = &["Kokiri Sword", "Dins Fire"];
+        assert!(reach(&plain, unarmed), "the unchanged room needs neither");
+        assert!(!reach(&stalfos, unarmed), "a Stalfos in the room needs the sword or Din's Fire");
+        assert!(reach(&stalfos, &["Dins Fire"]), "the sword is enough");
     }
 
     #[test]
@@ -895,6 +913,11 @@ mod tests {
         ("Gerudo Training Ground Eye Statue Lower", "-> Gerudo Training Ground Hammer Room", "GerudoTrainingGround/GerudoTrainingGround_Level_Room_05_Prefab_0136"),
         ("Shadow Temple After Wind", "-> Shadow Temple Wind Tunnel", "ShadowTemple/ShadowTemple_Level_Room_B3FB4F_F_Prefab_6cf3"),
         ("Shadow Temple Wind Tunnel", "-> Shadow Temple After Wind", "ShadowTemple/ShadowTemple_Level_Room_B3FB4F_H_Prefab_2671"),
+        ("Child Spirit Temple Beyond Metal Bridges", "Spirit Temple Child Early Torches Silver Rupee Top Right", "SpiritTemple/SpiritTemple_Level_Room_02_Prefab_7258"),
+        ("Child Spirit Temple Beyond Metal Bridges", "Spirit Temple Child Early Torches Silver Rupee Bottom Right", "SpiritTemple/SpiritTemple_Level_Room_02_Prefab_7258"),
+        ("Child Spirit Temple Beyond Metal Bridges", "Spirit Temple Child Early Torches Silver Rupee Bottom Left", "SpiritTemple/SpiritTemple_Level_Room_02_Prefab_7258"),
+        ("Child Spirit Temple Beyond Metal Bridges", "Spirit Temple Child Early Torches Silver Rupee Top Left", "SpiritTemple/SpiritTemple_Level_Room_02_Prefab_7258"),
+        ("Child Spirit Temple Beyond Metal Bridges", "Spirit Temple Child Early Torches Silver Rupee Near Torch", "SpiritTemple/SpiritTemple_Level_Room_02_Prefab_7258"),
     ];
 
     const MARKS: [&str; 6] = ["child_only(Kokiri_Sword)", "adult_attack", "adult_melee", "armed_melee", "armed_any", "can_child_attack"];

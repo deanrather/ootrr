@@ -3427,7 +3427,14 @@
     "module": "SpiritTemple_Level_Room_04_03_Prefab_cba7",
     "timed": false,
     "opens": {
-      "locations": [],
+      "locations": [
+        "Spirit Temple Child Early Torches Chest",
+        "Spirit Temple Child Early Torches Silver Rupee Top Right",
+        "Spirit Temple Child Early Torches Silver Rupee Bottom Right",
+        "Spirit Temple Child Early Torches Silver Rupee Bottom Left",
+        "Spirit Temple Child Early Torches Silver Rupee Top Left",
+        "Spirit Temple Child Early Torches Silver Rupee Near Torch"
+      ],
       "exits": [],
       "entries": []
     },
