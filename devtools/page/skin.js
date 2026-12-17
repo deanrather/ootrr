@@ -1,6 +1,7 @@
 const SK = {
   kinds: [],
   kind: "",
+  asked: "",
   skins: [],
   skin: "",
   note: "",
@@ -1243,13 +1244,18 @@ function skPickEnemyBox(kind) {
   if (sel) sel.value = kind;
 }
 
+function skTellSpawnList(kind) {
+  if (typeof window !== "undefined") window.RecolorStudio?.pickKind?.(kind);
+}
+
 function skChangeKind(kind) {
   skPickEnemyBox(kind);
-  if (typeof window !== "undefined") window.RecolorStudio?.pickKind?.(kind);
+  skTellSpawnList(kind);
   return skPickKind(kind);
 }
 
 function skFollow(kind) {
+  if (!SK.kinds.length) SK.asked = kind;
   if (kind === SK.kind || !SK.kinds.some(k => k.kind === kind)) return Promise.resolve(false);
   const f = skById("sk-filter");
   if (f) f.value = "";
@@ -1308,10 +1314,8 @@ async function skLoadKinds() {
     skLoading(false);
     return false;
   }
-  const first = rows.some(k => k.kind === SK_DEFAULT_KIND) ? SK_DEFAULT_KIND : rows[0].kind;
-  const sel = skById("sk-enemy");
-  if (sel) sel.value = first;
-  return skPickKind(first);
+  const first = [SK.asked, SK_DEFAULT_KIND].find(w => rows.some(k => k.kind === w)) || rows[0].kind;
+  return skChangeKind(first);
 }
 
 function skSayRecipes(text, cls) {
@@ -1414,8 +1418,7 @@ async function skLoadRecipe(r) {
     const f = skById("sk-filter");
     if (f) f.value = "";
     skRenderKinds();
-    skPickEnemyBox(enemy);
-    await skPickKind(enemy);
+    await skChangeKind(enemy);
     if (SK.kind !== enemy) return false;
   }
   const have = new Set(SK.skins.map(s => s.name));
@@ -1621,6 +1624,7 @@ function skInit() {
     const f = skById("sk-filter");
     if (f) f.value = "";
     skRenderKinds();
+    skTellSpawnList(SK.kind);
   });
   if (typeof document !== "undefined") {
     document.addEventListener("keydown", skKeyDown);

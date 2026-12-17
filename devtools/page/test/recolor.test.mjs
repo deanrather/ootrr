@@ -163,6 +163,17 @@ test("bug: a newly loaded actor is shown in the Skin card, a refresh of the same
   assert.deepEqual(followed, ["Enemy_Amos", "Enemy_Gibdo"]);
 });
 
+test("feat: a link that names an enemy shows it in the Skin card too", () => {
+  const followed = [];
+  const ctx = loadRecolor({
+    document: { getElementById: () => null },
+    window: { LONGSHOT_MOD: false, SkinCard: { follow: k => followed.push(k) } }
+  });
+  ctx.rcOpen({ kind: "Enemy_Gibdo" });
+  ctx.rcOpen({});
+  assert.deepEqual(followed, ["Enemy_Gibdo"]);
+});
+
 test("feat: the spawn list takes the Skin card's enemy when it has it", () => {
   const list = { value: "Enemy_Amos", options: [{ value: "Enemy_Amos" }, { value: "Enemy_Gibdo" }], addEventListener() {} };
   const ctx = loadRecolor({ document: { getElementById: id => (id === "rc-enemy-sel" ? list : null) }, window: {} });

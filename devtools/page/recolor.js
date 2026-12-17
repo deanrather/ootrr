@@ -837,7 +837,10 @@ function rcSendScale(xyz) {
 
 function rcOpen(opts) {
   const o = opts || {};
-  if (o.kind) RC.selectedKind = String(o.kind);
+  if (o.kind) {
+    RC.selectedKind = String(o.kind);
+    if (typeof window !== "undefined") window.SkinCard?.follow?.(RC.selectedKind);
+  }
   RC.loaded = true;
   if (rcApplyGate()) {
     rcRenderPresets();

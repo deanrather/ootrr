@@ -828,10 +828,39 @@ test("bug: the Skin card takes the enemy that was spawned or picked in the game,
   assert.deepEqual(picked, ["Enemy_B", "Enemy_X"]);
 });
 
-test("feat: choosing an enemy in the Skin card chooses it in the spawn list too", async () => {
+test("feat: choosing an enemy in the Skin card, or loading its saved recolour, chooses it in the spawn list too", async () => {
   const { ctx, spawnList } = linkCtx();
   await ctx.skRequestKind("Enemy_B");
   assert.deepEqual(spawnList, ["Enemy_B"]);
+  await ctx.skLoadRecipe({ name: "n", enemy: "Enemy_X", skins: {} });
+  assert.deepEqual(spawnList, ["Enemy_B", "Enemy_X"]);
+});
+
+test("bug: the Skin card opens on the enemy spawned before its list had loaded, else on the Like Like, and tells the spawn list", async () => {
+  for (const [spawned, want] of [["Enemy_B", "Enemy_B"], ["", "Enemy_LikeLike"], ["Npc_Navi", "Enemy_LikeLike"]]) {
+    const { ctx, picked, spawnList } = linkCtx();
+    ctx.SK.kind = "";
+    ctx.SK.kinds = [];
+    if (spawned) await ctx.skFollow(spawned);
+    assert.deepEqual(picked, []);
+    ctx.skRenderKinds = () => ctx.SK.kinds;
+    ctx.skJson = async () => ({ enemies: [{ kind: "Enemy_X" }, { kind: "Enemy_LikeLike" }, { kind: "Enemy_B" }] });
+    await ctx.skLoadKinds();
+    assert.deepEqual(picked, [want]);
+    assert.deepEqual(spawnList, [want]);
+  }
+});
+
+test("bug: Cancel on the question puts the spawn list back on the Skin card's enemy", () => {
+  const click = {};
+  const spawnList = [];
+  loadSkin({
+    document: { getElementById: id => (id === "sk-ask-no" ? { addEventListener: (_e, fn) => { click.no = fn; } } : null), addEventListener() {} },
+    window: { RecolorStudio: { pickKind: k => spawnList.push(k) } }
+  }).SK.kind = "Enemy_X";
+  spawnList.length = 0;
+  click.no();
+  assert.deepEqual(spawnList, ["Enemy_X"]);
 });
 
 function recipesCtx(handler) {
