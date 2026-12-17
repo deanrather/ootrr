@@ -55,8 +55,7 @@
       ],
       writes: [
         { code: "<data>/enemy_mode_weights.json" }, ", ",
-        { code: "<data>/enemy_kinds.json" }, " (ranks) (+ Export to ",
-        { code: "ootrr/data/" }, " with ", { code: "--longshot-mod" }, ")"
+        { code: "<data>/enemy_kinds.json" }, " (ranks)"
       ]
     },
     score_manager: {

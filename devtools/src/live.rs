@@ -8,6 +8,7 @@ use ootrr_core::items::model::Table;
 use ootrr_core::json::Json;
 use ootrr_mem::place::Place;
 use ootrr_mem::reader::Reader;
+use ootrr_mem::win::processes;
 use ootrr_web::live::peek_of;
 use ootrr_web::tracker::grid;
 use ootrr_web::tracker::peek::Peek;
@@ -227,7 +228,18 @@ impl Live {
         Ok(self.told(place?, pid, look))
     }
 
+    fn drop_ended_target(&mut self, running: &dyn Fn() -> Vec<u32>) {
+        let Some(pid) = self.reader.target_pid().filter(|_| self.reader.attached().is_none()) else {
+            return;
+        };
+        let pids: Vec<u32> = running();
+        if !pids.is_empty() && !pids.contains(&pid) {
+            self.set_target_pid(None);
+        }
+    }
+
     pub fn state(&mut self, facts: Option<&Facts>) -> Json {
+        self.drop_ended_target(&|| processes().into_iter().map(|p| p.0).collect());
         let now: Instant = Instant::now();
         let place: Res<Place> = self.reader.place(now);
         if place.is_ok() {
@@ -398,6 +410,18 @@ mod tests {
         l.set_target_pid(Some(4242));
         assert_eq!(l.target_pid(), Some(4242));
         assert_eq!(l.told(p, Some(4242), Look::default()).get("target_pid").and_then(Json::as_i64), Some(4242));
+    }
+
+    #[test]
+    fn bug_a_picked_game_that_ended_goes_back_to_auto() {
+        let mut l: Live = Live::new().unwrap();
+        l.set_target_pid(Some(7788));
+        l.drop_ended_target(&|| vec![4, 7788]);
+        assert_eq!(l.target_pid(), Some(7788));
+        l.drop_ended_target(&Vec::new);
+        assert_eq!(l.target_pid(), Some(7788));
+        l.drop_ended_target(&|| vec![4, 2508]);
+        assert_eq!(l.target_pid(), None);
     }
 
     #[test]
