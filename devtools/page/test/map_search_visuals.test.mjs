@@ -316,7 +316,7 @@ test("MapQuery provides 3 preset groups, customization, saved queries, map layer
   assert.equal(MQ.getIsolate(), false);
 });
 
-test("ActorsStudio renders dual names, unread warnings, variant notes, Owl queries, and summary mode", async () => {
+test("ActorsStudio and MapActorsPanel render dual names, Owl queries, summary mode, and jump actions", async () => {
   const dom = makeDom();
   for (const [id, tag] of [
     ["act-btn", "button"], ["act-panel", "div"], ["q", "input"],
@@ -403,4 +403,29 @@ test("ActorsStudio renders dual names, unread warnings, variant notes, Owl queri
 
   await win.ActorsStudio.applyHash(new URLSearchParams("scope=summary"));
   assert.match(textOf(dom.byId("ra-table")), /Enemy_Keese.*Obj_Plant_Grass_A_01/);
+
+  win.MapActorsPanel.toggle(true);
+  assert.equal(win.MapActorsPanel.isOpen(), true);
+  assert.match(textOf(dom.byId("act-panel")), /KF Grass 1.*Obj_Plant_Grass_A_01.*Keese/);
+  const listItems = dom.byId("act-list").children;
+  assert.equal(listItems.length, 2);
+  listItems[0].click();
+  assert.equal(selected.length, 1);
+});
+
+test("app.js and index.html expose 2D ortho mode, minimap, elevation actor toggle, opacity, shapes, and overlap selection", () => {
+  const app = read("app.js");
+  const html = read("index.html");
+  for (const tok of [
+    "nodeSize", "useShapes", "cutActors", "meshAlpha", "waterAlpha", "actorAlpha", "xrayAlpha", "boxAlpha", "linkAlpha",
+    "pickActors", "showStackPop", "cycleStack", "card-stack", "drawMinimap", "S.mode === \"2d\"", "ortho: true", "needLoc", "/api/romfs/loc"
+  ]) {
+    assert.ok(app.includes(tok), "app.js includes " + tok);
+  }
+  for (const id of [
+    "q-presets", "q-add-layer", "q-save", "q-op-btn", "layer-bar", "act-btn", "act-panel",
+    "mode2d", "minimap-btn", "minimap", "stack-pop", "cutactors", "view-vis", "panel-romfs-actors", "map-queries"
+  ]) {
+    assert.ok(html.includes('id="' + id + '"'), "index.html defines #" + id);
+  }
 });

@@ -40,6 +40,269 @@
     return p.map(v => Number(v).toFixed(1)).join(", ");
   }
 
+  const M = {
+    open: false,
+    q: "",
+    scope: "all",
+    sort: "name",
+    asc: true,
+    limit: 200
+  };
+
+  function mapLocOf(gyaml) {
+    const mv = window.mapview;
+    if (mv && mv.locNameOf) return mv.locNameOf(gyaml) || "";
+    return (mv && mv.S && mv.S.loc && mv.S.loc[gyaml]) || (mv && mv.S && mv.S.map && mv.S.map.loc && mv.S.map.loc[gyaml]) || "";
+  }
+
+  function mapRowInfo(r, idx) {
+    const mv = window.mapview;
+    const gyaml = r.n || "";
+    const loc = mapLocOf(gyaml);
+    const ootrr = mv && mv.ootrrNamesOf ? mv.ootrrNamesOf(r) : [];
+    const primary = (ootrr && ootrr[0]) || loc || gyaml;
+    const shownSet = mv && mv.S && mv.S.shownSet ? mv.S.shownSet : new Set(mv && mv.S ? mv.S.shown : []);
+    const cam = mv && mv.S && mv.S.t ? mv.S.t : [0, 0, 0];
+    const dist = Math.hypot((r.p[0] || 0) - cam[0], (r.p[1] || 0) - cam[1], (r.p[2] || 0) - cam[2]);
+    const layerHits = mv && mv.layerMatchesOf ? mv.layerMatchesOf(idx) : [];
+    return {
+      idx,
+      r,
+      gyaml,
+      loc,
+      ootrr,
+      primary,
+      banc: r.bn || "",
+      inst: r.in || "",
+      shown: shownSet.has(idx),
+      dist,
+      y: Number(r.p && r.p[1]) || 0,
+      layerHits
+    };
+  }
+
+  function passMapScope(info) {
+    if (M.scope === "shown") return info.shown;
+    if (M.scope === "named") return info.ootrr.length > 0 || !!(info.r.dn && info.r.dn.length);
+    if (M.scope === "enemies") return info.gyaml.startsWith("Enemy_");
+    if (M.scope === "layers") return info.layerHits.length > 0;
+    if (M.scope === "modded") return info.r.m !== undefined || (info.r.by && info.r.by.length > 0);
+    return true;
+  }
+
+  function mapActorRows() {
+    const mv = window.mapview;
+    if (!mv || !mv.S || !mv.S.map || !Array.isArray(mv.S.rows)) return [];
+    const ast = window.MapQuery && M.q.trim() ? window.MapQuery.parseQuery(M.q) : null;
+    const out = [];
+    for (let i = 0; i < mv.S.rows.length; i++) {
+      const info = mapRowInfo(mv.S.rows[i], i);
+      if (!passMapScope(info)) continue;
+      if (ast && mv.actorQueryCtx) {
+        if (!window.MapQuery.evalQuery(ast, mv.actorQueryCtx(mv.S.rows[i]))) continue;
+      } else if (M.q.trim()) {
+        const hay = [info.primary, info.gyaml, info.loc, info.banc, info.inst, info.r.h].join(" ").toLowerCase();
+        if (!hay.includes(M.q.trim().toLowerCase())) continue;
+      }
+      out.push(info);
+    }
+    const dir = M.asc ? 1 : -1;
+    out.sort((a, b) => {
+      if (M.sort === "gyaml") return dir * cmp(a.gyaml, b.gyaml);
+      if (M.sort === "dist") return dir * cmp(a.dist, b.dist);
+      if (M.sort === "y") return dir * cmp(a.y, b.y);
+      if (M.sort === "kind") return dir * cmp(a.r.kind || "", b.r.kind || "");
+      if (M.sort === "file") return dir * cmp(a.r.f || "", b.r.f || "");
+      return dir * cmp(a.primary, b.primary);
+    });
+    return out;
+  }
+
+  function jumpToMapActor(idx) {
+    const mv = window.mapview;
+    if (!mv || !mv.S || !mv.S.rows || !mv.S.rows[idx]) return;
+    if (mv.revealActor) mv.revealActor(idx);
+    const r = mv.S.rows[idx];
+    mv.S.t = r.p.slice();
+    mv.S.d = Math.min(mv.S.d || 30, 26);
+    mv.select(idx);
+    renderMapPanel();
+  }
+
+  function renderMapPanel() {
+    const toggleBtn = byId("act-btn");
+    const panel = byId("act-panel");
+    if (toggleBtn && toggleBtn.classList) toggleBtn.classList.toggle("on", M.open);
+    if (!panel) return;
+    if (!M.open) {
+      if (panel.classList) panel.classList.remove("open");
+      panel.replaceChildren();
+      return;
+    }
+    if (panel.classList) panel.classList.add("open");
+    const mv = window.mapview;
+    const total = mv && mv.S && mv.S.rows ? mv.S.rows.length : 0;
+    const mapName = mv && mv.S && mv.S.map ? mv.S.map.name : "";
+    const filtered = mapActorRows();
+
+    const closeBtn = btn("Close", "", () => { M.open = false; renderMapPanel(); });
+    const head = mk("div", { className: "act-head" },
+      mk("h3", { textContent: "Actors" + (mapName ? " (" + filtered.length + " / " + total + ")" : "") }),
+      closeBtn
+    );
+
+    const qIn = mk("input", { type: "search", id: "act-q", value: M.q, placeholder: "Filter map actors (supports OR, NOT, *, hash:, kind:...)" });
+    qIn.addEventListener("input", () => { M.q = qIn.value; M.limit = 200; renderMapListOnly(); });
+
+    const presetSel = mk("select", { id: "act-presets", title: "Choose a preset or saved query" });
+    if (window.MapQuery) window.MapQuery.fillPresetSelect(presetSel, "Presets & Saved Queries...");
+    presetSel.addEventListener("change", () => {
+      if (!window.MapQuery || !presetSel.value) return;
+      const item = window.MapQuery.resolveSelectValue(presetSel.value);
+      if (!item) return;
+      M.q = item.query;
+      qIn.value = item.query;
+      M.limit = 200;
+      renderMapListOnly();
+    });
+
+    const addLayerBtn = btn("+ Layer", "dt-btn hot", () => {
+      const q = M.q.trim();
+      if (!q || !window.MapQuery) return;
+      const picked = window.MapQuery.resolveSelectValue(presetSel.value);
+      window.MapQuery.addLayer({ label: (picked && picked.query === q ? picked.label : window.MapQuery.labelForQuery(q)) || q, query: q, color: picked ? picked.color : undefined });
+      renderMapListOnly();
+    }, "Add this query as a color-coded Map Layer");
+
+    const applyMapBtn = btn("To Map", "dt-btn", () => {
+      const mq = byId("q");
+      if (mq) {
+        mq.value = M.q;
+        mq.dispatchEvent(new Event("input"));
+      }
+    }, "Copy this query into the main Map search bar");
+
+    const clearBtn = btn("Clear", "dt-btn", () => {
+      M.q = "";
+      qIn.value = "";
+      presetSel.value = "";
+      M.limit = 200;
+      renderMapListOnly();
+    });
+
+    const jumpSel = mk("select", { id: "act-jump", title: "Quick-jump to an actor on this map" });
+    const sortSel = mk("select", { id: "act-sort", title: "Sort actors" },
+      mk("option", { value: "name", textContent: "Sort: Display Name" }),
+      mk("option", { value: "gyaml", textContent: "Sort: Gyaml" }),
+      mk("option", { value: "dist", textContent: "Sort: Distance" }),
+      mk("option", { value: "y", textContent: "Sort: Elevation (Y)" }),
+      mk("option", { value: "kind", textContent: "Sort: Category" }),
+      mk("option", { value: "file", textContent: "Sort: File" })
+    );
+    sortSel.value = M.sort;
+    sortSel.addEventListener("change", () => { M.sort = sortSel.value; renderMapListOnly(); });
+    const dirBtn = btn(M.asc ? "Asc" : "Desc", "dt-btn", () => { M.asc = !M.asc; dirBtn.textContent = M.asc ? "Asc" : "Desc"; renderMapListOnly(); });
+
+    const scopes = [
+      ["all", "All"],
+      ["shown", "Shown"],
+      ["named", "Checks"],
+      ["enemies", "Enemies"],
+      ["layers", "Layers"],
+      ["modded", "Modded"]
+    ];
+    const chipBar = mk("div", { className: "row act-chips" }, ...scopes.map(([id, label]) => {
+      const b = mk("button", { className: "dt-chip" + (M.scope === id ? " on" : ""), textContent: label });
+      b.addEventListener("click", () => { M.scope = id; M.limit = 200; renderMapPanel(); });
+      return b;
+    }));
+
+    const listBox = mk("div", { id: "act-list", className: "act-list" });
+    const countBar = mk("div", { id: "act-count", className: "soft" });
+
+    function populateJumpAndList(rows) {
+      countBar.textContent = "Showing " + Math.min(rows.length, M.limit) + " of " + rows.length + " matching actors";
+      const jumpOpts = [mk("option", { value: "", textContent: "Quick-Jump to actor (" + rows.length + ")..." })];
+      for (const info of rows.slice(0, 300)) {
+        const tag = info.primary !== info.gyaml ? " [" + info.gyaml + "]" : "";
+        jumpOpts.push(mk("option", { value: String(info.idx), textContent: info.primary + tag + " (" + fmtPos(info.r.p) + ")" }));
+      }
+      jumpSel.replaceChildren(...jumpOpts);
+
+      const selIdx = mv && mv.S ? mv.S.sel : -1;
+      const slice = rows.slice(0, M.limit);
+      const items = slice.map(info => {
+        const dotColor = (info.layerHits[0] && info.layerHits[0].color) || (mv && mv.tagColorOf ? mv.tagColorOf(info.r) : "#8d99a8");
+        const dot = mk("span", { className: "dot" });
+        dot.style.background = dotColor;
+        const badges = [];
+        if (info.loc && info.loc !== info.primary) badges.push(mk("span", { className: "dt-pill mk", textContent: info.loc }));
+        if (info.banc) badges.push(mk("span", { className: "dt-pill dim", textContent: "Name: " + info.banc }));
+        if (info.inst) badges.push(mk("span", { className: "dt-pill dim", textContent: "Inst: " + info.inst }));
+        if (info.r.drop) badges.push(mk("span", { className: "dt-pill ok", textContent: "Drop: " + info.r.drop }));
+        for (const ly of info.layerHits) {
+          const lp = mk("span", { className: "dt-pill", textContent: ly.label });
+          lp.style.borderColor = ly.color;
+          lp.style.color = ly.color;
+          badges.push(lp);
+        }
+        const meta = [info.gyaml !== info.primary ? info.gyaml : "", info.r.f, "(" + fmtPos(info.r.p) + ")", info.r.h ? info.r.h + " " + shortHex(info.r.h) : ""].filter(Boolean).join(" | ");
+        const item = mk("div", { className: "act-item" + (info.idx === selIdx ? " on" : "") },
+          mk("div", { className: "act-item-head" }, dot, mk("strong", { textContent: info.primary }), ...badges),
+          mk("div", { className: "soft act-meta", textContent: meta })
+        );
+        item.addEventListener("click", () => jumpToMapActor(info.idx));
+        return item;
+      });
+      if (rows.length > M.limit) {
+        const more = btn("Show 200 more (" + (rows.length - M.limit) + " remaining)", "dt-btn", () => { M.limit += 200; renderMapListOnly(); });
+        items.push(mk("div", { className: "row" }, more));
+      }
+      if (!items.length) {
+        items.push(mk("div", { className: "soft", textContent: mapName ? "No actors match this filter." : "Open a map to browse its actors." }));
+      }
+      listBox.replaceChildren(...items);
+    }
+
+    function renderMapListOnly() {
+      const rows = mapActorRows();
+      const h3 = panel.querySelector("h3");
+      if (h3) h3.textContent = "Actors" + (mapName ? " (" + rows.length + " / " + total + ")" : "");
+      populateJumpAndList(rows);
+    }
+
+    jumpSel.addEventListener("change", () => {
+      if (jumpSel.value !== "") {
+        jumpToMapActor(Number(jumpSel.value));
+        jumpSel.value = "";
+      }
+    });
+
+    populateJumpAndList(filtered);
+    panel.replaceChildren(
+      head,
+      mk("div", { className: "row" }, qIn),
+      mk("div", { className: "row" }, presetSel, addLayerBtn, applyMapBtn, clearBtn),
+      mk("div", { className: "row" }, jumpSel),
+      mk("div", { className: "row" }, sortSel, dirBtn),
+      chipBar,
+      countBar,
+      listBox
+    );
+  }
+
+  function toggleMapPanel(force) {
+    M.open = force === undefined ? !M.open : !!force;
+    if (M.open) {
+      if (typeof gsClose === "function") gsClose();
+      if (typeof svClose === "function") svClose();
+    }
+    renderMapPanel();
+    if (typeof window !== "undefined" && typeof Event === "function" && window.dispatchEvent) {
+      window.dispatchEvent(new Event("resize"));
+    }
+  }
+
   const R = {
     loaded: false,
     pending: null,
@@ -469,6 +732,16 @@
   }
 
   function wire() {
+    const actBtn = byId("act-btn");
+    if (actBtn) {
+      actBtn.addEventListener("click", () => {
+        toggleMapPanel();
+      });
+    }
+    for (const otherId of ["em-btn", "gs-btn", "sv-btn", "unc-btn"]) {
+      const ob = byId(otherId);
+      if (ob) ob.addEventListener("click", () => { if (M.open) toggleMapPanel(false); });
+    }
     const qEl = byId("ra-q");
     if (qEl) {
       qEl.addEventListener("input", () => {
@@ -565,10 +838,12 @@
     if (window.MapQuery && window.MapQuery.onChange) {
       window.MapQuery.onChange(() => {
         if (preEl) window.MapQuery.fillPresetSelect(preEl, "Presets & Saved Queries...");
+        if (M.open) renderMapPanel();
       });
     }
   }
 
   document.addEventListener("DOMContentLoaded", wire);
   window.ActorsStudio = { open, applyHash, getHashParams, reload };
+  window.MapActorsPanel = { toggle: toggleMapPanel, refresh: () => { if (M.open) renderMapPanel(); }, isOpen: () => M.open };
 })();

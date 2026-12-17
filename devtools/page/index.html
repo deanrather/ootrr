@@ -283,6 +283,45 @@ button.dt-linkbtn:hover { background: #2d4c73; }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #gl { touch-action: none; outline: none; }
 #labels { pointer-events: none; }
+#minimap { display: none; position: absolute; inset: auto auto 36px 8px; width: 200px; height: 200px; z-index: 4; border: 1px solid var(--line); border-radius: 6px; background: #0e1116e6; box-shadow: 0 6px 20px rgba(0,0,0,.5); cursor: crosshair; touch-action: none; }
+#stack-pop { display: none; position: fixed; z-index: 26; width: 320px; max-width: calc(100vw - 16px); max-height: 290px; overflow-y: auto; background: #1d222bfa; border: 1px solid var(--hot); border-radius: 6px; box-shadow: 0 10px 28px rgba(0,0,0,.6); padding: 6px; }
+#stack-pop .sp-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 2px 4px 5px; border-bottom: 1px solid var(--line); font-size: 11.5px; color: var(--hot); font-weight: 600; }
+#stack-pop .sp-item { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 4px; cursor: pointer; font-size: 12px; }
+#stack-pop .sp-item:hover { background: #262d38; }
+#stack-pop .sp-item.on { background: #1f3550; outline: 1px solid var(--hot); }
+#stack-pop .sp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#stack-pop .sp-sub { font-size: 10.5px; color: var(--soft); white-space: nowrap; }
+.card-stack { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; padding: 4px 6px; margin-bottom: 6px; background: #182030; border: 1px solid var(--hot); border-radius: 5px; font-size: 11.5px; }
+.card-stack button { font-size: 11px; padding: 1px 6px; }
+#q-wrap { position: relative; display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+#q-presets { max-width: 170px; font-size: 12px; }
+#q-lbl { display: none; }
+#layer-bar { display: none; flex-wrap: wrap; gap: 6px; align-items: center; padding: 4px 10px; background: #181c24; border-bottom: 1px solid var(--line); flex: none; font-size: 12px; }
+.ly-pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
+.ly-pill input[type=color] { width: 18px; height: 18px; border: 0; background: transparent; padding: 0; cursor: pointer; }
+.ly-pill button { border: 0; background: transparent; color: var(--soft); padding: 0 3px; font-size: 13px; line-height: 1; }
+.ly-pill button:hover { color: #ff8787; }
+#view-vis { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 5px; }
+#view-vis h4 { margin: 4px 0 2px; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--soft); }
+.vis-sl { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.vis-sl span:first-child { width: 116px; flex: none; }
+.vis-sl input[type=range] { flex: 1; min-width: 70px; }
+.vis-sl .vis-val { width: 38px; text-align: right; color: var(--soft); font-variant-numeric: tabular-nums; font-size: 11.5px; }
+.vis-shapes-key { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; font-size: 11px; color: var(--soft); padding: 4px 6px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; }
+#act-btn.on { background: #38bdf8; border-color: #38bdf8; color: #051621; font-weight: 600; }
+#act-panel { display: none; width: 410px; flex: none; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--line); padding: 10px; flex-direction: column; gap: 6px; }
+#act-panel.open { display: flex; }
+.act-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.act-head h3 { margin: 0; }
+#act-panel input[type=search], #act-panel select { width: 100%; }
+#act-panel .act-chips { gap: 4px; }
+.act-list { flex: 1; min-height: 140px; overflow-y: auto; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); }
+.act-item { padding: 5px 8px; cursor: pointer; border-bottom: 1px solid #242a34; display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.act-item:last-child { border-bottom: 0; }
+.act-item:hover { background: #262d38; }
+.act-item.on { background: #1c2c42; outline: 1px solid var(--hot); }
+.act-item-head { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.act-meta { font-size: 11px; overflow-wrap: anywhere; }
 #panel-romfs-actors { display: none; flex: 1; min-height: 0; flex-direction: column; }
 #ra-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 7px 12px; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; }
 #ra-q { width: 280px; max-width: 100%; }
@@ -295,6 +334,15 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .ra-unread ul { margin: 6px 0 2px; padding-left: 18px; }
 .ra-variant-note { padding: 4px 12px; font-size: 11.5px; border-bottom: 1px solid var(--line); background: #161a21; }
 .ra-pager { padding: 8px 12px; justify-content: center; }
+.mq-list { display: flex; flex-direction: column; gap: 5px; margin: 6px 0; max-height: 220px; overflow-y: auto; }
+.mq-row { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
+.mq-row input[type=text] { flex: 1; min-width: 110px; }
+.mq-row input[type=color] { width: 26px; height: 24px; border: 0; background: transparent; padding: 0; cursor: pointer; flex: none; }
+.mq-io { width: 100%; background: #0f1215; color: var(--text); border: 1px solid var(--line); border-radius: 5px; font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; padding: 5px 7px; margin-top: 6px; }
+.mq-presets-det { margin-top: 8px; }
+.mq-presets-det summary { cursor: pointer; font-weight: 600; color: var(--soft); }
+.mq-presets-det h4 { margin: 8px 0 3px; font-size: 11.5px; color: var(--hot); }
+.cut-act-lbl { display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 8.5px; color: var(--soft); cursor: pointer; }
 #bar { position: absolute; left: 8px; top: 8px; right: 42px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; pointer-events: none; }
 #bar > * { pointer-events: auto; }
 #help { display: none; position: absolute; left: 8px; top: 44px; width: 350px; max-width: calc(100% - 16px); z-index: 6; background: #1d222bf5; border: 1px solid var(--hot); border-radius: 6px; box-shadow: 0 6px 20px rgba(0,0,0,.45); padding: 8px 10px; }
@@ -779,11 +827,19 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
   <div id="panel-map">
     <div id="map-ribbon">
       <button data-pop="pop-maps">Map ▾</button>
-      <input type="text" id="q" placeholder="Search actors: name, kind, check, item or hash" autocomplete="off" title="Filters actors on the map and counts in Show. Try: gohma, Land_, a check's name or part of a hash.">
+      <span id="q-wrap">
+        <input type="text" id="q" placeholder="Search actors: name, =exact, kind:, OR, NOT, *" autocomplete="off" title="Supports =exact / field=val, quoted phrases, OR, NOT / -, * wildcards, hash:, map:, kind:, name:, drop:, tag:">
+        <span class="src-help-wrap"><button id="q-op-btn" class="src-help-btn" type="button" title="Search query operators">?</button><div id="q-op-pop" class="src-help-pop" hidden></div></span>
+        <select id="q-presets" aria-label="Preset and saved queries" title="Apply a preset or saved search query"><option value="">Presets &amp; Saved...</option></select>
+        <button id="q-add-layer" class="dt-linkbtn" title="Add current query as a color-coded Map Layer (force-shows matching actors)">+ Layer</button>
+        <button id="q-save" title="Save current query with a friendly label">Save</button>
+        <span id="q-lbl" class="dt-pill mk"></span>
+      </span>
       <span id="qn" class="soft"></span>
       <button data-pop="pop-checks">Checks ▾</button>
       <button data-pop="pop-show">Show ▾</button>
       <button data-pop="pop-view">View ▾</button>
+      <button id="act-btn" title="Browse, filter, sort, and quick-jump to actors on this map">Actors</button>
       <span id="modbox" style="display:none"><button data-pop="pop-mods">Mods ▾</button></span>
       <button data-pop="pop-audit">Audit ▾</button>
       <button id="em-btn" style="display:none" title="Show every enemy placement of this map as a dot, coloured by where it came from">Enemies</button>
@@ -800,6 +856,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
         <button id="msel-clear">Clear</button>
       </span>
     </div>
+    <div id="layer-bar"></div>
 
     <div id="pop-maps" class="m-pop">
       <h3>Maps</h3>
@@ -822,6 +879,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
       <div id="look"></div>
       <div id="collision"></div>
       <div id="legend"></div>
+      <div id="view-vis"></div>
     </div>
     <div id="pop-mods" class="m-pop">
       <h3>Mods</h3>
@@ -843,10 +901,10 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 
     <div id="map-main">
     <div id="view">
-      <canvas id="gl" tabindex="0"></canvas><canvas id="labels"></canvas>
-      <div id="bar"><button id="orbit">Orbit</button><button id="fly">Fly</button><button id="top">Top down</button><button id="reset">Start view</button><button id="link">Copy link</button><button id="campos" title="Copies where the camera is, not the point it turns round">Copy camera position</button><button id="teleport" class="teleportbtn" style="display:none" disabled title="no running game is connected">Teleport to map</button><select id="label" title="What the names in the map say. Dim: that actor has no such name, so the game's is shown."></select><button id="helpbtn" title="Mouse and keyboard help">?</button></div>
-      <div id="help">Orbit: drag turns, right drag or Shift+drag slides, wheel zooms.<br>Fly: drag looks, wheel moves on.<br>W A S D and Q E move in both, Shift is faster. F changes mode, T is top down, R resets.<br>Click an actor to inspect; <b>Shift+Click</b> multiple actors (e.g. pots) to batch-name them in the Logic tab.</div>
-      <div id="none"></div><div id="sheet"></div><div id="card"></div><div id="status">connecting...</div><div id="toast"></div>
+      <canvas id="gl" tabindex="0"></canvas><canvas id="labels"></canvas><canvas id="minimap" width="200" height="200" title="2D Minimap: click or drag to move camera, wheel to zoom"></canvas>
+      <div id="bar"><button id="orbit">Orbit</button><button id="fly">Fly</button><button id="mode2d" title="True 2D orthographic top-down view (2)">2D</button><button id="top">Top down</button><button id="minimap-btn" title="Toggle 2D corner minimap in 3D view">Minimap</button><button id="reset">Start view</button><button id="link">Copy link</button><button id="campos" title="Copies where the camera is, not the point it turns round">Copy camera position</button><button id="teleport" class="teleportbtn" style="display:none" disabled title="no running game is connected">Teleport to map</button><select id="label" title="What the names in the map say. Dim: that actor has no such name, so the game's is shown."></select><button id="helpbtn" title="Mouse and keyboard help">?</button></div>
+      <div id="help">Orbit: drag turns, right drag or Shift+drag slides, wheel zooms.<br>Fly: drag looks, wheel moves on. 2D: drag pans, right/Shift+drag rotates, wheel zooms.<br>W A S D and Q E move, Shift is faster. F toggles Fly, 2 toggles 2D, T is top down, R resets.<br>Click an actor to inspect (Tab or repeated click cycles stacked actors). <b>Shift+Click</b> multiple actors to batch-name them in Logic.</div>
+      <div id="none"></div><div id="sheet"></div><div id="card"></div><div id="stack-pop"></div><div id="status">connecting...</div><div id="toast"></div>
       <div id="logic-win"></div>
       <div id="cutbox" title="Height slice: shows only what lies between the top handle (pale) and the floor handle (blue). Drag a handle, or the band between them to move both. Tick the box or drag to switch it on.">
         <span id="cutv">off</span>
@@ -855,6 +913,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
         <span id="cutlo" class="soft"></span>
         <span id="cutfv">off</span>
         <label title="Toggle height cutoff"><input type="checkbox" id="cuton"></label>
+        <label class="cut-act-lbl" title="Clip actors by elevation (uncheck to slice collision mesh only)"><input type="checkbox" id="cutactors" checked><span>Act</span></label>
       </div>
     </div>
     <div id="em-panel">
@@ -873,6 +932,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
     <div id="gs-panel"></div>
     <div id="sv-panel"></div>
     <div id="unc-panel"></div>
+    <div id="act-panel"></div>
     </div>
   </div>
 
@@ -1170,6 +1230,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
       <div class="set-card"><h3>Game</h3><div id="game"></div></div>
       <div class="set-card"><h3>Running game</h3><div id="live"></div></div>
       <div class="set-card"><h3>Settings and seed</h3><div id="seed"></div></div>
+      <div class="set-card"><h3>Map Search Queries</h3><div id="map-queries"></div></div>
       <div class="set-card"><h3>Source</h3><div id="source" class="soft">connecting...</div></div>
     </div>
   </div>
