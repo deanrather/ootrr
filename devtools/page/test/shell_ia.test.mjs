@@ -118,8 +118,8 @@ function loadShell(startHash, winExtra) {
     dom.mkEl("button", "tab-" + t);
     dom.mkEl("div", "panel-" + t);
   }
-  for (const id of ["panel-graph", "panel-groups", "panel-flags", "panel-recolor", "sc-panel", "panel-scores", "dt-table", "dt-goalbar"]) dom.mkEl("div", id);
-  const romfsBar = subBar(dom, "romfs-subtabs", ["graph", "groups", "flags"]);
+  for (const id of ["panel-files", "panel-graph", "panel-groups", "panel-flags", "panel-recolor", "sc-panel", "panel-scores", "dt-table", "dt-goalbar"]) dom.mkEl("div", id);
+  const romfsBar = subBar(dom, "romfs-subtabs", ["files", "graph", "groups", "flags"]);
   const actorBar = subBar(dom, "actor-mod-subtabs", ["color", "scale"]);
   const bridge = { groups: [], kinds: [], openGroup(k) { bridge.groups.push(k); }, openKind(k) { bridge.kinds.push(k); } };
   const frame = dom.mkEl("iframe", "graph-frame");
@@ -130,7 +130,7 @@ function loadShell(startHash, winExtra) {
     applyHash(p) { calls.push([name, "applyHash", p.toString()]); },
     getHashParams: () => params.value
   });
-  const params = { groups: { value: "" }, flags: { value: "" }, color: { value: "" }, data: { value: "" } };
+  const params = { files: { value: "" }, groups: { value: "" }, flags: { value: "" }, color: { value: "" }, data: { value: "" } };
   const winListeners = {};
   const loc = { hash: startHash || "", pathname: "/", search: "" };
   const pushes = [];
@@ -143,6 +143,7 @@ function loadShell(startHash, winExtra) {
     location: loc,
     history,
     LONGSHOT_MOD: true,
+    FilesStudio: studio("files", params.files),
     GroupsStudio: studio("groups", params.groups),
     FlagsStudio: studio("flags", params.flags),
     RecolorStudio: studio("color", params.color),
@@ -172,9 +173,10 @@ test("index.html lays out Map, Data, Logic, Actor Modifier, RomFS, Settings with
     return [...m[1].matchAll(/data-sub="([a-z_]+)">([^<]+)</g)].map(x => [x[1], x[2]]);
   };
   assert.deepEqual(subs("dt-subtabs"), [["kinds", "Enemy Kinds"], ["placements", "Enemy Placements"], ["gates", "Gates"], ["enemy_rando_difficulty", "Enemy Rando Difficulty"], ["score_manager", "Score Manager"]]);
-  assert.deepEqual(subs("romfs-subtabs"), [["graph", "Graph"], ["groups", "AiGroups"], ["flags", "Flags"]]);
+  assert.deepEqual(subs("romfs-subtabs"), [["files", "Files"], ["graph", "Graph"], ["groups", "AiGroups"], ["flags", "Flags"]]);
+  assert.match(html, /<button class="on" data-sub="files">Files</);
   assert.deepEqual(subs("actor-mod-subtabs"), [["color", "Color"], ["scale", "Scale"]]);
-  const order = ['id="panel-romfs"', 'id="panel-graph"', 'id="graph-frame"', 'id="panel-groups"', 'id="rg-table"', 'id="panel-flags"', 'id="fl-table"', 'id="panel-actor-mod"', 'id="sc-panel"', 'id="panel-recolor"', 'id="rc-params-grid"', 'id="panel-settings"'];
+  const order = ['id="panel-romfs"', 'id="panel-files"', 'id="files-notice"', 'id="files-tree"', 'id="files-details"', 'id="panel-graph"', 'id="graph-frame"', 'id="panel-groups"', 'id="rg-table"', 'id="panel-flags"', 'id="fl-table"', 'id="panel-actor-mod"', 'id="sc-panel"', 'id="panel-recolor"', 'id="rc-params-grid"', 'id="panel-settings"'];
   const at = order.map(s => html.indexOf(s));
   assert.equal(at.includes(-1), false, "every RomFS and Actor Modifier container exists");
   assert.deepEqual(at, [...at].sort((a, b) => a - b), "containers nest in the expected order");
@@ -182,17 +184,18 @@ test("index.html lays out Map, Data, Logic, Actor Modifier, RomFS, Settings with
     assert.equal(html.includes(gone), false, gone + " is gone");
   }
   assert.ok(html.includes('<script src="groups.js"></script>'));
+  assert.ok(html.includes('<script src="files.js"></script>'));
 });
 
-test("shell.js, groups.js and index.html stay pure DOM with zero comments", () => {
-  for (const name of ["shell.js", "groups.js", "index.html"]) {
+test("shell.js, files.js, groups.js and index.html stay pure DOM with zero comments", () => {
+  for (const name of ["shell.js", "files.js", "groups.js", "index.html"]) {
     const src = read(name);
     for (const bad of ["innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "<!--"]) {
       assert.equal(src.includes(bad), false, name + " must not contain " + bad);
     }
     assert.equal(/\beval\s*\(/.test(src), false, name + " must not call eval");
   }
-  for (const name of ["shell.js", "groups.js"]) {
+  for (const name of ["shell.js", "files.js", "groups.js"]) {
     assert.equal(read(name).includes("//"), false, name + " must not contain line comments");
     assert.equal(read(name).includes("/*"), false, name + " must not contain block comments");
   }
@@ -213,21 +216,45 @@ test("parseHashTab maps new and legacy hashes onto the six top-level tabs", () =
   for (const [hash, tab] of Object.entries(cases)) assert.equal(dt.parseHashTab(hash), tab, hash);
 });
 
-test("RomFS routes graph, groups and flags sub-tabs and defaults to graph", () => {
+test("feat: the RomFS tab opens on Files, and a files hash opens the tree at its path", () => {
   const s = loadShell("#tab=romfs");
+  assert.equal(s.dt.currentTab() + "/" + s.dt.currentSub(), "romfs/files");
+  assert.equal(s.shown("panel-romfs") && s.shown("panel-files"), true);
+  assert.equal(s.shown("panel-graph") || s.shown("panel-groups") || s.shown("panel-flags"), false);
+  assert.equal(s.subOn(s.romfsBar, "files") && !s.subOn(s.romfsBar, "graph"), true);
+  assert.equal(s.frame.src, undefined, "the graph frame waits until Graph is opened");
+
+  s.go("#tab=romfs&sub=files&path=Banc/Graveyard");
+  assert.equal(s.dt.currentTab() + "/" + s.dt.currentSub(), "romfs/files");
+  assert.deepEqual(s.calls.at(-1), ["files", "applyHash", "tab=romfs&sub=files&path=Banc%2FGraveyard"]);
+  assert.equal(s.loc.hash, "#tab=romfs&sub=files&path=Banc/Graveyard");
+
+  s.go("#tab=romfs&g=abc");
+  assert.equal(s.dt.currentSub(), "graph", "an old graph link with no sub still opens Graph");
+
+  s.go("#tab=romfs&sub=bogus");
+  assert.equal(s.dt.currentSub(), "files");
+
+  s.dt.openRomfs("files", "Banc");
+  assert.equal(s.dt.currentSub(), "files");
+  assert.deepEqual(s.calls.at(-1), ["files", "open", "Banc"]);
+});
+
+test("RomFS routes graph, groups and flags sub-tabs", () => {
+  const s = loadShell("#tab=romfs&sub=graph");
   assert.equal(s.dt.currentTab(), "romfs");
   assert.equal(s.dt.currentSub(), "graph");
   assert.equal(s.dom.doc.body.dataset.tab, "romfs");
   assert.equal(s.dom.byId("tab-romfs").classList.contains("on"), true);
   assert.equal(s.shown("panel-romfs") && s.shown("panel-graph"), true);
-  assert.equal(s.shown("panel-groups") || s.shown("panel-flags") || s.shown("panel-map"), false);
+  assert.equal(s.shown("panel-files") || s.shown("panel-groups") || s.shown("panel-flags") || s.shown("panel-map"), false);
   assert.equal(s.subOn(s.romfsBar, "graph"), true);
   assert.equal(s.frame.src, "/graph/logic-graphs.html");
 
   s.go("#tab=romfs&sub=groups&scope=enemies&q=Deku");
   assert.equal(s.dt.currentSub(), "groups");
   assert.equal(s.shown("panel-groups"), true);
-  assert.equal(s.shown("panel-graph") || s.shown("panel-flags"), false);
+  assert.equal(s.shown("panel-graph") || s.shown("panel-flags") || s.shown("panel-files"), false);
   assert.equal(s.subOn(s.romfsBar, "groups") && !s.subOn(s.romfsBar, "graph"), true);
   assert.deepEqual(s.calls.at(-1), ["groups", "applyHash", "tab=romfs&sub=groups&scope=enemies&q=Deku"]);
   assert.equal(s.loc.hash, "#tab=romfs&sub=groups&scope=enemies&q=Deku");
@@ -242,23 +269,24 @@ test("RomFS routes graph, groups and flags sub-tabs and defaults to graph", () =
   assert.equal(s.dt.currentSub(), "graph");
   assert.equal(s.shown("panel-graph"), true);
 
-  s.go("#tab=romfs&sub=bogus");
-  assert.equal(s.dt.currentSub(), "graph");
-
   s.win.dispatch("message", { source: s.frame.contentWindow, data: { t: "ootrr-table", v: 1, op: "state", s: "g=abc&n=2", push: false } });
   assert.equal(s.loc.hash, "#tab=romfs&sub=graph&g=abc&n=2");
 });
 
 test("RomFS and Actor Modifier tab and sub-tab clicks push explicit sub hashes", () => {
   const s = loadShell("");
+  s.params.files.value = "path=Banc";
   s.dom.byId("tab-romfs").click();
+  assert.deepEqual(s.calls.at(-1), ["files", "open", null]);
+  assert.equal(s.loc.hash, "#tab=romfs&sub=files&path=Banc");
+  s.romfsBar.children[1].click();
   assert.equal(s.loc.hash, "#tab=romfs&sub=graph");
   s.params.groups.value = "scope=gates";
-  s.romfsBar.children[1].click();
+  s.romfsBar.children[2].click();
   assert.deepEqual(s.calls.at(-1), ["groups", "open", null]);
   assert.equal(s.loc.hash, "#tab=romfs&sub=groups&scope=gates");
   s.params.flags.value = "q=Boss";
-  s.romfsBar.children[2].click();
+  s.romfsBar.children[3].click();
   assert.deepEqual(s.calls.at(-1), ["flags", "open", null]);
   assert.equal(s.loc.hash, "#tab=romfs&sub=flags&q=Boss");
   s.dom.byId("tab-data").click();
@@ -510,4 +538,123 @@ test("groups.js renders the AiGroups table in the RomFS pane with scope, search,
   await g.studio.open();
   assert.equal(g.state.fetches, 3, "an inactive reload defers the fetch to the next open");
   assert.equal(g.state.syncs.length, syncsBefore, "hash sync stays off while another sub-tab is active");
+});
+
+function loadFiles(api) {
+  const dom = makeDom();
+  const ui = {};
+  for (const [key, tag] of [["q", "input"], ["status", "span"], ["notice", "div"], ["hits", "div"], ["tree", "div"], ["details", "div"]]) {
+    ui[key] = dom.mkEl(tag, "files-" + key);
+  }
+  ui.notice.hidden = true;
+  ui.hits.hidden = true;
+  const state = { syncs: [], urls: [], typed: null, scrolled: [] };
+  const mkEl = dom.doc.createElement;
+  dom.doc.createElement = tag => {
+    const e = mkEl(tag);
+    e.scrollIntoView = () => state.scrolled.push(e.attributes["data-path"]);
+    return e;
+  };
+  const win = { DevTools: { currentTab: () => "romfs", currentSub: () => "files", syncHash: push => state.syncs.push(!!push) } };
+  const sandbox = {
+    document: dom.doc,
+    window: win,
+    URLSearchParams,
+    encodeURIComponent,
+    setTimeout: fn => { state.typed = fn(); return 1; },
+    clearTimeout() {},
+    fetch: async url => {
+      state.urls.push(url);
+      const u = new URL(url, "http://x");
+      const [status, body] = api(u.pathname, u.searchParams);
+      return { ok: status === 200, status, json: async () => body };
+    }
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(read("files.js"), sandbox, { filename: "files.js" });
+  dom.doc.dispatch("DOMContentLoaded");
+  const rows = () => dom.byId("files-tree").children;
+  const row = p => rows().find(r => r.attributes["data-path"] === p);
+  const click = node => Promise.all(node.click());
+  return { dom, ui, state, studio: win.FilesStudio, rows, row, click };
+}
+
+function fakeRomfs(path, q) {
+  const folder = (p, count, description, unchecked) => ({ path: p, real_name: p.split("/").pop(), readable: p.split("/").pop(), kind: "folder", size: null, count, description, unchecked });
+  const file = p => ({ path: p, real_name: p.split("/").pop(), readable: "Readable " + p.split("/").pop(), kind: "file", size: 5, count: null, description: null, unchecked: false });
+  if (path === "/api/romfs/layout") return [200, { error: "romfs-layout.json: json: expected a value" }];
+  if (path === "/api/romfs/search") {
+    return [200, { hits: q.get("q") === "grave" ? [{ path: "Banc/Graveyard/G_Child_Static.bcett.byml.zs", readable: "Graveyard (child, static)" }] : [], more: false }];
+  }
+  const p = q.get("path"), from = Number(q.get("from") || 0);
+  if (p === "") return [200, { nodes: [folder("Banc", 502, "Maps and their actors.", false), folder("Pack", 9, "Not checked: actor packs.", true)], total: 2, from: 0 }];
+  if (p === "Banc" && from === 0) return [200, { nodes: Array.from({ length: 500 }, (_, i) => file("Banc/a" + String(i).padStart(3, "0") + ".bin")), total: 501, from: 0 }];
+  if (p === "Banc" && from === 500) return [200, { nodes: [folder("Banc/Graveyard", 1, null, false)], total: 501, from: 500 }];
+  if (p === "Banc/Graveyard") return [200, { nodes: [file("Banc/Graveyard/G_Child_Static.bcett.byml.zs")], total: 1, from: 0 }];
+  return [404, { error: "the game has no folder or archive " + p }];
+}
+
+test("feat: Files shows each folder with its count and description, greys unchecked ones, and names a bad layout file", async () => {
+  const f = loadFiles(fakeRomfs);
+  await f.studio.open();
+  assert.deepEqual(f.rows().map(r => r.attributes["data-path"]), ["Banc", "Pack"]);
+  assert.match(textOf(f.row("Banc")), /Banc.*502.*Maps and their actors\./);
+  assert.equal(f.row("Banc").attributes.title, "Banc");
+  assert.equal(f.row("Pack").classList.contains("fx-unchecked"), true);
+  assert.equal(f.row("Banc").classList.contains("fx-unchecked"), false);
+  assert.equal(f.ui.notice.hidden, false);
+  assert.match(f.ui.notice.textContent, /romfs-layout\.json: json: expected a value/);
+});
+
+test("feat: a folder opens on click, 500 at a time, with its real path on hover", async () => {
+  const f = loadFiles(fakeRomfs);
+  await f.studio.open();
+  await f.click(f.row("Banc"));
+  assert.equal(f.rows().length, 2 + 500 + 1);
+  assert.equal(f.row("Banc/a000.bin").attributes.title, "Banc/a000.bin");
+  assert.equal(textOf(f.row("Banc/a000.bin")).includes("Readable a000.bin"), true);
+  const more = f.rows().find(r => r.classList.contains("fx-more"));
+  assert.match(more.textContent, /^Show 1 more/);
+  assert.equal(f.studio.getHashParams(), "path=Banc");
+  assert.equal(f.state.syncs.at(-1), true);
+  await f.click(more);
+  assert.ok(f.row("Banc/Graveyard"));
+  assert.equal(f.rows().some(r => r.classList.contains("fx-more")), false);
+  assert.ok(f.state.urls.includes("/api/romfs/list?path=Banc&from=500"));
+  await f.click(f.row("Banc"));
+  assert.deepEqual(f.rows().map(r => r.attributes["data-path"]), ["Banc", "Pack"], "a second click closes it");
+});
+
+test("feat: a search hit opens the tree down to the file and the hash keeps path and q", async () => {
+  const f = loadFiles(fakeRomfs);
+  await f.studio.open();
+  f.ui.q.value = "grave";
+  f.ui.q.dispatch("input");
+  await f.state.typed;
+  assert.equal(f.ui.hits.hidden, false);
+  assert.match(textOf(f.ui.hits), /1 file.*Graveyard \(child, static\).*Banc\/Graveyard\/G_Child_Static\.bcett\.byml\.zs/);
+  const hit = f.ui.hits.children.find(c => c.classList.contains("fx-hit"));
+  await f.click(hit);
+  const target = "Banc/Graveyard/G_Child_Static.bcett.byml.zs";
+  assert.ok(f.row(target), "every parent folder was opened");
+  assert.equal(f.row(target).classList.contains("on"), true);
+  assert.deepEqual(f.state.scrolled, [target], "the opened file is scrolled into view");
+  assert.equal(f.studio.getHashParams(), "path=" + target + "&q=grave");
+  f.ui.q.value = "g";
+  f.ui.q.dispatch("input");
+  await f.state.typed;
+  assert.equal(f.ui.hits.hidden, true);
+});
+
+test("feat: a files hash opens the tree at its path, and a refused list shows its reason", async () => {
+  const f = loadFiles(fakeRomfs);
+  await f.studio.applyHash(new URLSearchParams("tab=romfs&sub=files&path=Banc/Graveyard&q=grave"));
+  assert.ok(f.row("Banc/Graveyard/G_Child_Static.bcett.byml.zs"), "the folder in the hash is open");
+  assert.equal(f.row("Banc/Graveyard").classList.contains("on"), true);
+  assert.equal(f.ui.q.value, "grave");
+  assert.equal(f.ui.hits.hidden, false);
+
+  const gone = loadFiles((p, q) => (p === "/api/romfs/list" ? [409, { error: "no game folder is open" }] : fakeRomfs(p, q)));
+  await gone.studio.open();
+  assert.match(textOf(gone.dom.byId("files-tree")), /no game folder is open/);
 });

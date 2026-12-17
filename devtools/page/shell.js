@@ -1,16 +1,16 @@
 (function () {
   "use strict";
   const TABS = ["map", "data", "logic", "actor_mod", "romfs", "settings"];
-  const SUBS = { romfs: ["graph", "groups", "flags"], actor_mod: ["color", "scale"] };
+  const SUBS = { romfs: ["files", "graph", "groups", "flags"], actor_mod: ["color", "scale"] };
   const SUB_PANES = {
-    romfs: { graph: "panel-graph", groups: "panel-groups", flags: "panel-flags" },
+    romfs: { files: "panel-files", graph: "panel-graph", groups: "panel-groups", flags: "panel-flags" },
     actor_mod: { color: "panel-recolor", scale: "sc-panel" }
   };
   const SUB_BARS = { romfs: "romfs-subtabs", actor_mod: "actor-mod-subtabs" };
   const LEGACY_TABS = { graph: ["romfs", "graph"], flags: ["romfs", "flags"], recolor: ["actor_mod", "color"] };
   const SCORE_SUB = "score_manager";
   const SCORE_HASH = "#tab=data&sub=" + SCORE_SUB;
-  const subState = { romfs: "graph", actor_mod: "color" };
+  const subState = { romfs: "files", actor_mod: "color" };
   let currentTab = "map";
   let graphLoaded = false;
   let graphReady = false;
@@ -97,7 +97,7 @@
       return { tab: "romfs", sub: "graph", graph: g, params: p, rewriteHash: subHash("romfs", "graph", g) };
     }
     if (t === "romfs") {
-      const sub = validSub("romfs", p.get("sub")) || "graph";
+      const sub = validSub("romfs", p.get("sub")) || ([...p.keys()].some(k => GRAPH_KEYS.has(k)) ? "graph" : "files");
       return { tab: "romfs", sub, graph: sub === "graph" ? restParams(p) : "", params: p };
     }
     if (t === "flags") {
@@ -145,6 +145,7 @@
 
   function subParams(tab, sub) {
     if (tab === "romfs" && sub === "graph") return graphState;
+    if (tab === "romfs" && sub === "files") return window.FilesStudio && window.FilesStudio.getHashParams ? window.FilesStudio.getHashParams() : "";
     if (tab === "romfs" && sub === "groups") return window.GroupsStudio && window.GroupsStudio.getHashParams ? window.GroupsStudio.getHashParams() : "";
     if (tab === "romfs" && sub === "flags") return window.FlagsStudio && window.FlagsStudio.getHashParams ? window.FlagsStudio.getHashParams() : "";
     if (tab === "actor_mod" && sub === "color") return window.RecolorStudio && window.RecolorStudio.getHashParams ? window.RecolorStudio.getHashParams() : "";
@@ -229,6 +230,7 @@
 
   function openSub(tab) {
     const sub = subState[tab];
+    if (tab === "romfs" && sub === "files" && window.FilesStudio) window.FilesStudio.open();
     if (tab === "romfs" && sub === "groups" && window.GroupsStudio) window.GroupsStudio.open();
     if (tab === "romfs" && sub === "flags" && window.FlagsStudio) window.FlagsStudio.open();
     if (tab === "actor_mod" && sub === "color" && window.RecolorStudio) window.RecolorStudio.open();
@@ -309,7 +311,7 @@
     }
     switchTab(r.tab, { sub: r.sub, skipHash: true, skipOpen: true });
     if (currentTab !== r.tab) return;
-    const studio = r.sub === "groups" ? window.GroupsStudio : r.sub === "flags" ? window.FlagsStudio : r.sub === "color" ? window.RecolorStudio : r.sub === "scale" ? window.ScaleStudio : null;
+    const studio = r.sub === "files" ? window.FilesStudio : r.sub === "groups" ? window.GroupsStudio : r.sub === "flags" ? window.FlagsStudio : r.sub === "color" ? window.RecolorStudio : r.sub === "scale" ? window.ScaleStudio : null;
     if (studio && studio.applyHash) studio.applyHash(r.params);
     else if (studio) studio.open();
   }
@@ -405,6 +407,11 @@
     if (next === "groups") {
       switchTab("romfs", { sub: "groups", push: true, skipOpen: true });
       if (window.GroupsStudio) window.GroupsStudio.open(filter);
+      return;
+    }
+    if (next === "files") {
+      switchTab("romfs", { sub: "files", push: true, skipOpen: true });
+      if (window.FilesStudio) window.FilesStudio.open(filter);
       return;
     }
     switchTab("romfs", { sub: "graph", push: true });

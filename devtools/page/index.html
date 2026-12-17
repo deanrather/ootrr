@@ -335,6 +335,28 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .sub-tabs { display: flex; gap: 4px; }
 #panel-graph { display: flex; flex: 1; min-height: 0; flex-direction: column; }
 #panel-groups { display: none; flex: 1; min-height: 0; flex-direction: column; }
+#panel-files { display: none; flex: 1; min-height: 0; flex-direction: column; }
+#files-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 7px 12px; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; }
+#files-q { width: 320px; max-width: 100%; }
+#files-status { color: var(--soft); font-size: 12px; }
+#files-notice { padding: 5px 12px; background: #2a2113; border-bottom: 1px solid var(--warn); font-size: 12px; flex: none; }
+#files-notice[hidden], #files-hits[hidden] { display: none; }
+#files-main { display: flex; flex: 1; min-height: 0; }
+#files-left { flex: 1 1 55%; min-width: 0; display: flex; flex-direction: column; border-right: 1px solid var(--line); font-size: 13px; }
+#files-hits { flex: none; border-bottom: 1px solid var(--line); max-height: 40%; overflow: auto; }
+#files-tree { flex: 1; min-height: 0; overflow: auto; }
+#files-details { flex: 1 1 45%; min-width: 0; overflow: auto; padding: 10px; }
+.fx-row { display: flex; gap: 8px; align-items: baseline; padding: 2px 8px; cursor: pointer; white-space: nowrap; }
+.fx-row:hover { background: #1f2430; }
+.fx-row.on { background: #263248; }
+.fx-arrow { width: 10px; flex: none; color: var(--soft); }
+.fx-count, .fx-hit-path, .fx-hits-head { color: var(--soft); font-size: 11px; }
+.fx-hits-head { padding: 4px 8px; }
+.fx-desc { color: var(--soft); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+.fx-unchecked .fx-desc { color: #6b7280; font-style: italic; }
+.fx-more { color: var(--hot); }
+.fx-err { color: var(--warn); cursor: default; }
+.fx-wait { color: var(--soft); cursor: default; }
 #rg-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 7px 12px; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; }
 #rg-q { width: 260px; max-width: 100%; }
 #rg-src-wrap { margin-left: auto; }
@@ -1022,7 +1044,18 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 
   <div id="panel-romfs">
     <div id="romfs-bar" class="sub-bar">
-      <div id="romfs-subtabs" class="sub-tabs"><button class="on" data-sub="graph">Graph</button><button data-sub="groups">AiGroups</button><button data-sub="flags">Flags</button></div>
+      <div id="romfs-subtabs" class="sub-tabs"><button class="on" data-sub="files">Files</button><button data-sub="graph">Graph</button><button data-sub="groups">AiGroups</button><button data-sub="flags">Flags</button></div>
+    </div>
+    <div id="panel-files">
+      <div id="files-bar">
+        <input id="files-q" type="search" placeholder="Find a file by real or readable name" autocomplete="off">
+        <span id="files-status"></span>
+      </div>
+      <div id="files-notice" hidden></div>
+      <div id="files-main">
+        <div id="files-left"><div id="files-hits" hidden></div><div id="files-tree"></div></div>
+        <div id="files-details"></div>
+      </div>
     </div>
     <div id="panel-graph"><iframe id="graph-frame" title="Logic Graphs"></iframe></div>
     <div id="panel-groups">
@@ -1256,6 +1289,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 <script src="deps.js"></script>
 <script src="difficulty.js"></script>
 <script src="data.js"></script>
+<script src="files.js"></script>
 <script src="groups.js"></script>
 <script src="flags.js"></script>
 <script src="editor.js"></script>
