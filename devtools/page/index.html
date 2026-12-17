@@ -349,13 +349,14 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .ft-who { font-size: 14px; margin-right: 6px; }
 .ft-crumb { display: flex; align-items: center; gap: 4px; }
 .ft-sp { flex: 1; }
-.ft-notes { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 6px 12px; background: #181c24; border-bottom: 1px solid var(--line); }
+.ft-notes { position: absolute; left: 0; right: 330px; top: 0; z-index: 3; pointer-events: none; display: flex; flex-direction: column; gap: 4px; padding: 6px 12px; background: rgba(24, 28, 36, .93); border-bottom: 1px solid var(--line); }
+.ft-notes:empty { display: none; }
 .ft-ok { color: #7ee787; border-left: 3px solid #7ee787; padding-left: 8px; }
-.ft-state { font-size: 12px; }
+.ft-state { font-size: 12px; flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
 .ft-save:not(:disabled) { background: #2f6bd0; border-color: #2f6bd0; color: #fff; }
 .ft-bad { color: #ff7b72; border-left: 3px solid #ff7b72; padding-left: 8px; }
 .ft-note { color: var(--warn); border-left: 3px solid var(--warn); padding-left: 8px; }
-.ft-mid { flex: 1; min-height: 0; display: flex; }
+.ft-mid { flex: 1; min-height: 0; display: flex; position: relative; }
 .ft-stage { flex: 1; min-width: 0; overflow: auto; position: relative; cursor: grab; }
 .ft-sizer { position: relative; }
 .ft-canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
@@ -395,7 +396,6 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .ft-addcard:disabled { opacity: .55; cursor: default; }
 .ft-addname { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
 .ft-small { font-size: 11.5px; color: var(--soft); margin-top: 2px; }
-.ft-tell { color: var(--warn); font-size: 12px; }
 .ft-openbtn { display: block; margin: 3px 10px 0; width: calc(100% - 20px); text-align: left; }
 .ft-openbtn:disabled { opacity: .5; cursor: default; }
 .ft-band { position: absolute; color: var(--soft); font-style: italic; }

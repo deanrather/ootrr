@@ -240,8 +240,8 @@ function ftBuild() {
   const mid = ftEl("div", "ft-mid");
   ui.sizer.append(ui.canvas);
   ui.stage.append(ui.sizer);
-  mid.append(ui.stage, ui.side);
-  root.replaceChildren(ui.bar, ui.notes, mid);
+  mid.append(ui.stage, ui.side, ui.notes);
+  root.replaceChildren(ui.bar, mid);
   root.tabIndex = -1;
   addEventListener("keydown", ftKeys);
   ui.stage.addEventListener("wheel", e => {
@@ -332,12 +332,13 @@ function ftDrawBar() {
     crumb.append(b);
   }
   if (lv && lv !== first) crumb.append(ftEl("span", "soft", " › "), ftEl("button", "on", lv.title));
-  ui.bar.append(crumb, ftEl("span", "ft-sp"));
+  ui.bar.append(crumb);
   if (!lv) return;
-  if (FT.recipe) {
-    const why = ftBlock();
-    if (FT.tell) ui.bar.append(ftEl("span", "ft-tell", FT.tell));
-    ui.bar.append(ftEl("span", "ft-state soft", why || "Your changes are not saved yet."));
+  if (!FT.recipe) ui.bar.append(ftEl("span", "ft-sp"));
+  else {
+    const why = ftBlock(), st = ftEl("span", "ft-state soft", why || "Your changes are not saved yet.");
+    st.title = st.textContent;
+    ui.bar.append(st);
     ui.bar.append(
       ftButton("Add card", "Add a card to this level", false, () => { FT.adding = { level: lv.id }; ftRender(); }),
       ftButton("Undo", "Undo (Ctrl+Z)", !FT.past.length && !FT.want, ftUndo),
@@ -391,7 +392,10 @@ function ftSaid(lead, r, error) {
 function ftDrawNotes() {
   const ui = FT.ui, v = FT.view || {};
   ui.notes.replaceChildren();
-  if (FT.msg) ui.notes.append(FT.msg.bad ? ftSaid(FT.msg.lead, FT.msg.refusal, FT.msg.error) : ftEl("div", "ft-ok", FT.msg.text));
+  const m = FT.msg, g = m && m.game;
+  if (m) ui.notes.append(m.bad ? ftSaid(m.lead, m.refusal, m.error) : ftEl("div", "ft-ok", m.text + (g && g.written ? " " + g.text : "")));
+  if (g && !g.written) ui.notes.append(ftEl("div", "ft-note", g.text));
+  if (FT.tell) ui.notes.append(ftEl("div", "ft-note", FT.tell));
   if (FT.error) ui.notes.append(ftEl("div", "ft-bad", "The fight could not be read: " + FT.error));
   if (v.refusal) ui.notes.append(ftSaid("", v.refusal));
   if (v.swing_error) ui.notes.append(ftEl("div", "ft-bad", "The inside of his swing could not be shown: " + v.swing_error));
@@ -926,7 +930,7 @@ async function ftPost(url, recipe) {
     const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ recipe }) });
     let j = null;
     try { j = await r.json(); } catch { j = null; }
-    if (j && (j.view || j.refusal)) return { status: r.status, view: j.view || null, refusal: j.refusal || (j.view && j.view.refusal) || null };
+    if (j && (j.view || j.refusal)) return { status: r.status, view: j.view || null, refusal: j.refusal || (j.view && j.view.refusal) || null, game: j.game || null };
     return { status: r.status, error: (j && j.error) || "the viewer answered " + r.status };
   } catch (e) {
     return { status: 0, error: String((e && e.message) || e) };
@@ -1019,7 +1023,7 @@ async function ftSave() {
   FT.busy = false;
   if (a.status === 200 && a.view && !a.refusal) {
     FT.saved = ftCopy(rec);
-    FT.msg = { bad: false, text: "Saved." };
+    FT.msg = { bad: false, text: "Saved.", game: a.game };
   } else FT.msg = { bad: true, lead: "Not saved", refusal: a.refusal, error: a.error };
   ftRender();
   return ftPump();

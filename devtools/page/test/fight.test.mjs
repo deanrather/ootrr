@@ -546,6 +546,38 @@ test("feat: a refused save writes nothing on the page and says the server's word
   assert.ok(!button(ctx.FT.ui.bar, "Save").disabled);
 });
 
+test("feat: after Saved. the page says what the save did to the test mod, as a warning when the mod was not changed, and the fight still counts as saved", async () => {
+  const say = async game => {
+    const { ctx } = load(ok(view()), url => (url.endsWith("save") ? { status: 200, body: { view: view(), recipe: recipe(), game } } : ok(view())));
+    await ctx.ftApplyHash(new URLSearchParams("level=fight"));
+    await ctx.ftLinkTo("fight", "q", "a", "end");
+    await ctx.ftSave();
+    assert.ok(button(ctx.FT.ui.bar, "Save").disabled);
+    return walk(ctx.FT.ui.notes).filter(n => n.parentNode === ctx.FT.ui.notes).map(n => [n.className, n.textContent]);
+  };
+  assert.deepEqual(await say({ written: true, text: "The test mod now holds this fight." }), [["ft-ok", "Saved. The test mod now holds this fight."]]);
+  assert.deepEqual(await say({ written: false, text: "The test mod was not changed. No game folder." }), [["ft-ok", "Saved."], ["ft-note", "The test mod was not changed. No game folder."]]);
+  assert.deepEqual(await say(null), [["ft-ok", "Saved."]]);
+});
+
+test("bug: a long message never moves the canvas: notes lie over it without catching the pointer, and the bar's own line cuts short with the whole text on hover", async () => {
+  const answers = [openExit("turn", "InsideRange"), openExit("turn", "OutsideRange"), ok(view())];
+  const { ctx, root } = load(ok(view()), () => answers.shift());
+  await ctx.ftApplyHash(new URLSearchParams("level=fight"));
+  await ctx.ftAddCard({ level: "fight", card: "q", exit: "b", at: [400, 400] }, view().addable.cards[0]);
+  const ui = ctx.FT.ui, mid = root.children[1];
+  assert.deepEqual(root.children.map(n => n.className), ["ft-bar", "ft-mid"]);
+  assert.equal(ui.notes.parentNode, mid);
+  assert.doesNotMatch(textOf(ui.bar), /Every answer/);
+  const st = walk(ui.bar).find(n => n.className === "ft-state soft");
+  assert.equal(st.title, st.textContent);
+  const html = fs.readFileSync(path.resolve(here, "..", "index.html"), "utf8");
+  const rule = sel => (html.match(new RegExp("\\n\\" + sel + " \\{([^}]*)\\}")) || [])[1] || "";
+  assert.match(rule(".ft-mid"), /position: relative/);
+  for (const p of [/position: absolute/, /pointer-events: none/]) assert.match(rule(".ft-notes"), p);
+  for (const p of [/flex: 1 1 0/, /min-width: 0/, /white-space: nowrap/, /text-overflow: ellipsis/]) assert.match(rule(".ft-state"), p);
+});
+
 test("feat: moving a card by its head keeps its place in the layout, sends no check, and Undo puts it back", async () => {
   const { ctx, root, calls, globals } = load(ok(view()));
   await ctx.ftApplyHash(new URLSearchParams("level=fight"));
@@ -565,7 +597,7 @@ test("feat: moving a card by its head keeps its place in the layout, sends no ch
 
 const openExit = (card, exit) => ok(view({ refusal: { kind: "open_exit", change: 0, card, exit, count: 0, text: "fight:F: the added card " + card + " runs, and its exit " + exit + " leads nowhere" } }));
 
-test("feat: a card added into a wire whose exits lead nowhere gets them linked to where the wire led, in one step, and the bar says so", async () => {
+test("feat: a card added into a wire whose exits lead nowhere gets them linked to where the wire led, in one step, and the page says so", async () => {
   const answers = [openExit("turn", "InsideRange"), openExit("turn", "OutsideRange"), ok(view())];
   const { ctx, calls } = load(ok(view()), () => answers.shift());
   await ctx.ftApplyHash(new URLSearchParams("level=fight"));
@@ -576,7 +608,7 @@ test("feat: a card added into a wire whose exits lead nowhere gets them linked t
   assert.deepEqual(plain(calls[2].recipe.changes), [add, linkQ("b", "turn"), fill("InsideRange"), fill("OutsideRange")]);
   assert.deepEqual(plain(ctx.FT.recipe.changes), plain(calls[2].recipe.changes));
   assert.equal(ctx.FT.past.length, 1);
-  assert.match(textOf(ctx.FT.ui.bar), /Every answer of “Turn to Link” leads to “Idle” for now\./);
+  assert.match(textOf(ctx.FT.ui.notes), /Every answer of “Turn to Link” leads to “Idle” for now\./);
   ctx.ftUndo();
   assert.deepEqual(plain(ctx.FT.recipe.changes), []);
   let n = 0;
