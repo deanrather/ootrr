@@ -21,7 +21,7 @@ use crate::skin_live::{has_id, plain_dir};
 pub const ID: &str = "local/fight-try";
 const PACK_ROOM: usize = 0x10000;
 const FILE_ROOM: usize = 0x8000;
-const NO_ROOM: &str = "This fight no longer fits the room the test mod kept for it when the game started: start the game again to see it.";
+pub(crate) const NO_ROOM: &str = "This fight no longer fits the room the test mod kept for it when the game started: start the game again to see it.";
 
 pub type Room = Vec<(String, u32, u32)>;
 
@@ -100,7 +100,7 @@ fn swap(m: &P, to: &P, bytes: &[u8]) -> Res<()> {
     Ok(())
 }
 
-fn put_in(m: &P, rf: &mut Rf, b: &Built) -> Res<Room> {
+fn put_in(m: &P, rf: &mut Rf, b: &Built) -> Res<(Room, bool)> {
     let (traw, _): (Vec<u8>, Option<u32>) = unzip(rf, &romfs(m, TABLE_PATH))?;
     let t: Rst = Rst::parse(&traw)?;
     let mut out: Room = Vec::new();
@@ -117,10 +117,10 @@ fn put_in(m: &P, rf: &mut Rf, b: &Built) -> Res<Room> {
     if z != old {
         swap(m, &pp, &z)?;
     }
-    Ok(out)
+    Ok((out, z != old))
 }
 
-pub fn put(m: &P, game: &P, r: &Rp) -> Res<Room> {
+pub fn put(m: &P, game: &P, r: &Rp) -> Res<(Room, bool)> {
     let mut rf: Rf = Rf::open(game)?;
     let b: Built = build(&mut rf, r)?;
     put_in(m, &mut rf, &b)
@@ -152,7 +152,7 @@ pub fn reserve(m: &P, game: &P, r: &Rp) -> Res<(Room, i32)> {
         pk::set_int(row, HEAP, want);
         swap(m, &ip, &zs::compress_raw(&info.write()?, idict)?)?;
     }
-    Ok((put_in(m, &mut rf, &b)?, now.max(want)))
+    Ok((put_in(m, &mut rf, &b)?.0, now.max(want)))
 }
 
 pub fn start(dir: &P, game: Option<&P>, data: Option<&P>) -> Res<PB> {
@@ -169,8 +169,8 @@ pub fn start(dir: &P, game: Option<&P>, data: Option<&P>) -> Res<PB> {
     Ok(m)
 }
 
-pub fn answer(m: &P, game: &P, saved: &Json) -> Json {
-    let got: Res<Room> = match saved.get("recipe").map(|j| rc::parse(&j.to_string())) {
+pub fn answer(m: &P, game: &P, saved: &Json) -> (Json, bool) {
+    let got: Res<(Room, bool)> = match saved.get("recipe").map(|j| rc::parse(&j.to_string())) {
         Some(Ok(r)) => {
             let _g: std::sync::MutexGuard<'static, ()> = crate::data_lock::hold();
             put(m, game, &r)
@@ -178,8 +178,8 @@ pub fn answer(m: &P, game: &P, saved: &Json) -> Json {
         _ => Err(E::Msg("the saved answer holds no recipe".to_string())),
     };
     match got {
-        Ok(_) => Json::obj().with("written", Json::Bool(true)).with("text", Json::Str("The test mod now holds this fight: a Club Moblin made after this uses it.".to_string())),
-        Err(e) => Json::obj().with("written", Json::Bool(false)).with("text", Json::Str(format!("The test mod was not changed. {e}"))),
+        Ok((_, swapped)) => (Json::obj().with("written", Json::Bool(true)).with("text", Json::Str("The test mod now holds this fight: a Club Moblin made after this uses it.".to_string())), swapped),
+        Err(e) => (Json::obj().with("written", Json::Bool(false)).with("text", Json::Str(format!("The test mod was not changed. {e}"))), false),
     }
 }
 
@@ -302,13 +302,17 @@ pub(crate) mod tests {
         reserve(&m, &g, &shipped()).unwrap();
         let before: BM<PB, Vec<u8>> = snap(&m);
         let t: Instant = Instant::now();
-        let room: Room = put(&m, &g, &changed()).unwrap();
+        let (room, swapped): (Room, bool) = put(&m, &g, &changed()).unwrap();
         println!("one put took {} ms", t.elapsed().as_millis());
         for (p, need, has) in &room {
             println!("{p}: uses {need} of {has}");
         }
+        assert!(swapped);
         assert_eq!(differ(&before, &snap(&m)), [PB::from("romfs").join(pk::pack_of(ENEMY))]);
         assert_eq!(members(&g, &m), applied(&g, &changed()));
+        let once: BM<PB, Vec<u8>> = snap(&m);
+        assert!(!put(&m, &g, &changed()).unwrap().1);
+        assert_eq!(snap(&m), once);
         let _ = fs::remove_dir_all(&m);
     }
 
@@ -332,8 +336,8 @@ pub(crate) mod tests {
             let e: String = put(&m, &g, &changed()).unwrap_err().to_string();
             assert_eq!(e, NO_ROOM, "{p}");
             assert_eq!(snap(&m), before, "{p}");
-            let a: Json = answer(&m, &g, &Json::obj().with("recipe", ootrr_core::json::parse(&rc::write(&changed())).unwrap()));
-            assert_eq!(a.get("written"), Some(&Json::Bool(false)));
+            let (a, swapped): (Json, bool) = answer(&m, &g, &Json::obj().with("recipe", ootrr_core::json::parse(&rc::write(&changed())).unwrap()));
+            assert_eq!((a.get("written"), swapped), (Some(&Json::Bool(false)), false));
             assert!(a.get("text").and_then(Json::as_str).is_some_and(|x| x.contains("start the game again")), "{a}");
             assert_eq!(snap(&m), before, "{p}");
         }

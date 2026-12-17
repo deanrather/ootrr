@@ -93,6 +93,7 @@ pub struct Api {
     gs_index: Mutex<Option<Arc<GsIndex>>>,
     gs_regions: Mutex<Option<Arc<RegionCatalog>>>,
     fight_mod: Option<PB>,
+    fight_try: Option<crate::fight_try::Try>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -193,7 +194,7 @@ fn is_longshot_post(path: &str) -> bool {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), flag_watch: Watcher::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), skinning: Mutex::new(()), editing: Mutex::new(()), export_to: None, page_dir: None, exporting: AtomicBool::new(false), fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None), fight_mod: None }
+        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), flag_watch: Watcher::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), skinning: Mutex::new(()), editing: Mutex::new(()), export_to: None, page_dir: None, exporting: AtomicBool::new(false), fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None), fight_mod: None, fight_try: None }
     }
 
     pub fn with_fight_mod(mut self, dir: Option<&P>) -> Res<Api> {
@@ -208,10 +209,26 @@ impl Api {
             return o;
         }
         let g: Json = match (&self.fight_mod, self.fight_game()) {
-            (Some(m), Some(game)) => crate::fight_mod::answer(m, &game, &o.1),
+            (Some(m), Some(game)) => {
+                let at: Option<(PB, u64)> = self.fight_try.as_ref().and_then(crate::fight_try::Try::mark);
+                let (g, swapped): (Json, bool) = crate::fight_mod::answer(m, &game, &o.1);
+                if swapped && let Some(t) = &self.fight_try {
+                    t.wrote(at);
+                }
+                g
+            }
             _ => Json::Null,
         };
         (o.0, o.1.with("game", g))
+    }
+
+    pub fn with_fight_play(mut self, hid: Option<&str>) -> Res<Api> {
+        if let Some(h) = hid {
+            let m: PB = self.fight_mod.clone().ok_or_else(|| ootrr_core::error::Error::Msg("--fight-play needs --fight-mod".to_string()))?;
+            let tools: PB = self.tools.clone().ok_or_else(|| ootrr_core::error::Error::Msg("--fight-play needs --longshot-mod with the playtest tools".to_string()))?;
+            self.fight_try = Some(crate::fight_try::Try::new(h, Box::new(crate::fight_try::Real::new(tools, m))));
+        }
+        Ok(self)
     }
 
     pub fn with_longshot_mod(mut self, dir: Option<PB>) -> Api {
@@ -1435,6 +1452,7 @@ impl Api {
                 Answer::json(&crate::skin_recipes::list(&f)?)
             }
             "/api/fight/view" => fought(crate::fight::view(self.fight_game().as_deref(), self.remake_dir().as_deref(), p("enemy")?)?),
+            "/api/fight/try" => Answer::json(&self.fight_try.as_ref().map_or_else(|| crate::fight_try::shown("off", crate::fight_try::OFF, false), crate::fight_try::Try::get)),
             "/api/skins/enemies" => Answer::json(&self.with(|s| crate::skins::enemies(&mut s.lib, &mut s.skins))?),
             "/api/skin/pixel" => {
                 let skin: &str = p("skin")?;
@@ -1728,6 +1746,27 @@ impl Api {
                 }
                 let rec: &Json = j.get("recipe").ok_or_else(|| Fail::bad("give the recipe"))?;
                 fought(self.fight_tried(crate::fight::save(self.fight_game().as_deref(), self.remake_dir().as_deref(), rec)?))
+            }
+            "/api/fight/try" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("a fight is tried in the game from this program's own page only"));
+                }
+                let t: &crate::fight_try::Try = self.fight_try.as_ref().ok_or_else(|| Fail::new(409, crate::fight_try::OFF))?;
+                let rec: &Json = j.get("recipe").ok_or_else(|| Fail::bad("give the recipe"))?;
+                if !t.claim() {
+                    return Err(Fail::new(409, crate::fight_try::BUSY));
+                }
+                let o: Hr<crate::fight::Out> = crate::fight::save(self.fight_game().as_deref(), self.remake_dir().as_deref(), rec);
+                let go: Option<(PB, ootrr_core::fight::recipe::Recipe)> = match (&o, self.fight_game(), ootrr_core::fight::recipe::parse(&rec.to_string())) {
+                    (Ok((200, _)), Some(g), Ok(rp)) => Some((g, rp)),
+                    _ => None,
+                };
+                let Some((g, rp)) = go else {
+                    t.release();
+                    return Ok(fought(o?));
+                };
+                let (st, body): crate::fight::Out = o?;
+                fought((st, body.with("try", t.go(g, rp, j.get("restart") == Some(&Json::Bool(true))))))
             }
             "/api/skin/paint" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
@@ -2521,6 +2560,34 @@ mod tests {
     }
 
     #[test]
+    fn feat_try_in_game_is_off_without_a_playbook_and_a_press_from_elsewhere_or_while_busy_writes_nothing() {
+        let d: PB = crate::fight::tests::data("api-try-origin");
+        let mut a: Api = Api::new(false, false).with_data_dir(Some(d.clone()));
+        let json: (&str, &str) = ("content-type", "application/json");
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        let body: String = format!("{{\"recipe\": {}}}", crate::fight::tests::changed());
+        let got: Answer = a.answer(&rq("GET", "/api/fight/try", &[], ""));
+        assert_eq!((got.status, ootrr_core::json::parse(&String::from_utf8(got.body).unwrap()).unwrap()), (200, crate::fight_try::shown("off", crate::fight_try::OFF, false)));
+        assert_eq!(a.answer(&rq("POST", "/api/fight/try", &[json, own], &body)).status, 409);
+        assert!(Api::new(false, false).with_fight_play(Some("h9")).is_err());
+        let f: Arc<crate::fight_try::tests::Fake> = Arc::new(crate::fight_try::tests::Fake::new("api", crate::fight_try::tests::nobody()));
+        let t: crate::fight_try::Try = crate::fight_try::tests::tried(&f);
+        a.fight_try = Some(t.clone());
+        assert_eq!(a.answer(&rq("POST", "/api/fight/try", &[json], &body)).status, 403);
+        assert_eq!(a.answer(&rq("POST", "/api/fight/try", &[json, ("origin", "https://evil.example")], &body)).status, 403);
+        assert!(t.claim());
+        let busy: Answer = a.answer(&rq("POST", "/api/fight/try", &[json, own], &body));
+        assert_eq!((busy.status, String::from_utf8(busy.body).unwrap().contains(crate::fight_try::BUSY)), (409, true));
+        t.release();
+        assert_eq!(a.answer(&rq("POST", "/api/fight/try", &[json, own], &body)).status, 409);
+        assert!(t.claim());
+        assert_eq!(std::fs::read_to_string(crate::fight::file(&d)).unwrap(), crate::fight::tests::SHIPPED);
+        assert!(f.calls.lock().unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(&f.sitting);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn feat_the_fight_routes_answer_from_the_shown_game_and_check_writes_nothing() {
         let Some(g) = crate::fight::tests::game() else {
             return;
@@ -2570,6 +2637,31 @@ mod tests {
         assert_ne!(std::fs::read(&pack).unwrap(), before);
         let _ = std::fs::remove_dir_all(&d);
         let _ = std::fs::remove_dir_all(&m);
+    }
+
+    #[test]
+    fn feat_a_try_saves_the_fight_answers_at_once_and_its_worker_swaps_it_in() {
+        let Some(g) = crate::fight::tests::game() else {
+            return;
+        };
+        let d: PB = crate::fight::tests::data("api-try-go");
+        let mut a: Api = Api::new(false, false).with_data_dir(Some(d.clone()));
+        a.open(&g, None, &[]).unwrap();
+        let f: Arc<crate::fight_try::tests::Fake> = Arc::new(crate::fight_try::tests::Fake::new("api-go", crate::fight_try::tests::nobody()));
+        let t: crate::fight_try::Try = crate::fight_try::tests::tried(&f);
+        a.fight_try = Some(t.clone());
+        let heads: [(&str, &str); 2] = [("content-type", "application/json"), ("origin", "http://127.0.0.1:47822")];
+        let c: Json = crate::fight::tests::changed();
+        let o: Answer = a.answer(&rq("POST", "/api/fight/try", &heads, &format!("{{\"recipe\": {c}}}")));
+        let v: Json = ootrr_core::json::parse(&String::from_utf8(o.body).unwrap()).unwrap();
+        println!("{v}");
+        assert_eq!((o.status, v.get("recipe"), v.get("try").and_then(|x| x.get("state")).and_then(Json::as_str)), (200, Some(&c), Some("changing")), "{v}");
+        crate::fight_try::tests::settle(&f, &t, 4);
+        assert_eq!(f.done(), ["reserve", "launch"]);
+        let saved: String = std::fs::read_to_string(crate::fight::file(&d)).unwrap();
+        assert_eq!(ootrr_core::fight::recipe::parse(&saved).unwrap(), ootrr_core::fight::recipe::parse(&c.to_string()).unwrap());
+        let _ = std::fs::remove_dir_all(&f.sitting);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
