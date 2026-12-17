@@ -1,5 +1,4 @@
 use std::path::{Path as P, PathBuf as PB};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Instant;
 
@@ -83,8 +82,6 @@ pub struct Api {
     recoloring: Mutex<()>,
     skinning: Mutex<()>,
     editing: Mutex<()>,
-    export_to: Option<PB>,
-    exporting: AtomicBool,
     fills: Fills,
     gs_index: Mutex<Option<Arc<GsIndex>>>,
     gs_regions: Mutex<Option<Arc<RegionCatalog>>>,
@@ -173,7 +170,6 @@ fn is_longshot_post(path: &str) -> bool {
             | "/api/enemies/place"
             | "/api/enemies/copy-age"
             | "/api/enemies/room"
-            | "/api/enemies/export"
             | "/api/silver-rooms"
             | "/api/gs/save"
             | "/api/gs/check-spot"
@@ -182,7 +178,7 @@ fn is_longshot_post(path: &str) -> bool {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), skinning: Mutex::new(()), editing: Mutex::new(()), export_to: None, exporting: AtomicBool::new(false), fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None) }
+        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), skinning: Mutex::new(()), editing: Mutex::new(()), fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None) }
     }
 
     pub fn with_longshot_mod(mut self, dir: Option<PB>) -> Api {
@@ -357,24 +353,24 @@ impl Api {
         self.remake_dir().filter(own)
     }
 
-    fn difficulty_dir(&self) -> Option<(PB, bool, &'static str)> {
+    fn difficulty_dir(&self) -> Option<(PB, &'static str)> {
         if let Some(mk) = self.longshot_mod.as_deref()
             && mk.join("data").join("enemy_placements.json").is_file()
         {
-            return Some((mk.join("data"), true, "modkit"));
+            return Some((mk.join("data"), "modkit"));
         }
         if let Some(dd) = self.current_data_dir()
             && dd.join("enemy_placements.json").is_file()
         {
-            return Some((dd, false, "data_dir"));
+            return Some((dd, "data_dir"));
         }
         if let Some(mk) = self.longshot_mod.as_deref()
             && let Ok(t) = crate::export::default_target(mk)
             && t.join("data").join("enemy_placements.json").is_file()
         {
-            return Some((t.join("data"), false, "repo"));
+            return Some((t.join("data"), "repo"));
         }
-        self.remake_dir().map(|d| (d, false, "data_dir"))
+        self.remake_dir().map(|d| (d, "data_dir"))
     }
 
     fn gs_commit(&self, p: &gs::Paths, cur: &gs::Loaded, doc: &Json) -> Hr<Json> {
@@ -597,23 +593,6 @@ impl Api {
         let _guard: MutexGuard<()> = lock(&self.editing);
         let target: String = warp::target(&row);
         crate::editor_live::run(tools, &target, &op)
-    }
-
-    pub fn with_export_to(mut self, to: Option<PB>) -> Api {
-        self.export_to = to;
-        self
-    }
-
-    fn export(&self, j: &Json) -> Hr<Json> {
-        let check_only: bool = j.get("check").and_then(Json::as_bool).unwrap_or(false);
-        let mk: Option<&P> = self.longshot_mod.as_deref();
-        let p: crate::export::Plan = crate::export::plan(mk, self.export_to.as_deref(), check_only)?;
-        if self.exporting.swap(true, Ordering::SeqCst) {
-            return Err(Fail::new(409, "an export is already running, wait for it to end"));
-        }
-        let out: Json = crate::export::run(&p);
-        self.exporting.store(false, Ordering::SeqCst);
-        Ok(out)
     }
 
     fn placements_file(&self) -> Hr<PB> {
@@ -1180,13 +1159,13 @@ impl Api {
                 Answer::json(&crate::enemies::kinds_with_local(Some(&rk), self.longshot_mod.as_deref())?)
             }
             "/api/enemies/difficulty" => {
-                let diff: Option<(PB, bool, &'static str)> = self.difficulty_dir();
+                let diff: Option<(PB, &'static str)> = self.difficulty_dir();
                 let goal_d: Option<PB> = self.goal_rules_dir();
-                let (dir, can_export, src): (Option<&P>, bool, &str) = match diff.as_ref() {
-                    Some((p, exp, src)) => (Some(p.as_path()), *exp, *src),
-                    None => (None, false, "data_dir"),
+                let (dir, src): (Option<&P>, &str) = match diff.as_ref() {
+                    Some((p, src)) => (Some(p.as_path()), *src),
+                    None => (None, "data_dir"),
                 };
-                Answer::json(&crate::difficulty::load_dir_with_goal(dir, goal_d.as_deref(), can_export, src)?)
+                Answer::json(&crate::difficulty::load_dir_with_goal(dir, goal_d.as_deref(), src)?)
             }
             "/api/enemies/sizes" => {
                 let dir: Option<PB> = self.sizes_dir();
@@ -1550,19 +1529,13 @@ impl Api {
                 })?;
                 Answer::json(&Json::obj().with("rooms", Json::Arr(rooms.into_iter().map(|r| r.map_or(Json::Null, |v| Json::Int(v as i64))).collect())))
             }
-            "/api/enemies/export" => {
-                if r.head("origin") != Some(own_origin(r).as_str()) {
-                    return Err(Fail::deny("an export is accepted from this program's own page only"));
-                }
-                Answer::json(&self.export(&j)?)
-            }
             "/api/enemies/difficulty" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
                     return Err(Fail::deny("difficulty edits are accepted from this program's own page only"));
                 }
-                let diff: Option<(PB, bool, &'static str)> = self.difficulty_dir();
+                let diff: Option<(PB, &'static str)> = self.difficulty_dir();
                 let _g: MutexGuard<()> = lock(&self.placing);
-                Answer::json(&crate::difficulty::save_dir(diff.as_ref().map(|(p, _, _)| p.as_path()), &j)?)
+                Answer::json(&crate::difficulty::save_dir(diff.as_ref().map(|(p, _)| p.as_path()), &j)?)
             }
             "/api/enemies/sizes" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
@@ -2165,40 +2138,6 @@ mod tests {
     }
 
     #[test]
-    fn an_export_is_taken_from_this_program_s_own_page_and_not_while_another_runs() {
-        let d: PB = std::env::temp_dir().join(format!("ootrr-devtools-api-export-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        let (mk, t): (PB, PB) = (d.join("modkit"), d.join("target"));
-        std::fs::create_dir_all(mk.join("tools/data")).unwrap();
-        std::fs::create_dir_all(t.join("data")).unwrap();
-        std::fs::create_dir_all(t.join("tools")).unwrap();
-        std::fs::write(mk.join("tools/data/enemy_data.py"), "").unwrap();
-        std::fs::write(t.join("tools/check_enemy_data.py"), "").unwrap();
-        let post = |a: &Api, heads: &[(&str, &str)]| {
-            let mut h: Vec<(&str, &str)> = vec![("content-type", "application/json")];
-            h.extend_from_slice(heads);
-            let o: Answer = a.answer(&rq("POST", "/api/enemies/export", &h, "{}"));
-            (o.status, String::from_utf8(o.body).unwrap())
-        };
-        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
-        let (st, t2): (u16, String) = post(&Api::new(false, false), &[own]);
-        assert!(st == 404 && t2.contains("--longshot-mod"), "{st} {t2}");
-        let a: Api = Api::new(false, false).with_longshot_mod(Some(mk)).with_export_to(Some(t));
-        for h in [vec![], vec![("origin", "https://evil.example")], vec![("origin", "http://127.0.0.1:1")]] {
-            assert_eq!(post(&a, &h).0, 403, "{h:?}");
-        }
-        a.exporting.store(true, Ordering::SeqCst);
-        let (st, t2): (u16, String) = post(&a, &[own]);
-        assert!(st == 409 && t2.contains("already running"), "{st} {t2}");
-        assert!(a.exporting.load(Ordering::SeqCst));
-        a.exporting.store(false, Ordering::SeqCst);
-        let (st, t2): (u16, String) = post(&a, &[own]);
-        assert!(st == 200 && t2.contains("\"export\"") && t2.contains("\"check\""), "{st} {t2}");
-        assert!(!a.exporting.load(Ordering::SeqCst));
-        std::fs::remove_dir_all(&d).unwrap();
-    }
-
-    #[test]
     fn a_folder_that_is_no_game_is_refused() {
         let a: Api = Api::new(false, false);
         let r: Answer = a.answer(&rq("POST", "/api/open", &[("content-type", "application/json")], "{\"game\":\"no/such/folder\"}"));
@@ -2603,7 +2542,6 @@ mod tests {
             "/api/enemies/place",
             "/api/enemies/copy-age",
             "/api/enemies/room",
-            "/api/enemies/export",
             "/api/silver-rooms",
             "/api/gs/save",
             "/api/gs/check-spot",
@@ -2958,7 +2896,6 @@ mod tests {
         let dd_get: Answer = data_api.answer(&rq("GET", "/api/enemies/difficulty", &[], ""));
         assert_eq!(dd_get.status, 200);
         let dd_loaded: Json = ootrr_core::json::parse(&String::from_utf8(dd_get.body).unwrap()).unwrap();
-        assert_eq!(dd_loaded.get("can_export"), Some(&Json::Bool(false)));
         assert_eq!(dd_loaded.get("data_source").and_then(Json::as_str), Some("data_dir"));
         let dd_in_goal: &Json = dd_loaded.get("vanilla").and_then(|v| v.get("in_goal")).unwrap();
         assert_eq!(dd_in_goal.get("spots").and_then(Json::as_i64), Some(2));
@@ -2979,7 +2916,6 @@ mod tests {
         let dd_reloaded_res: Answer = data_api.answer(&rq("GET", "/api/enemies/difficulty", &[], ""));
         assert_eq!(dd_reloaded_res.status, 200);
         let dd_reloaded: Json = ootrr_core::json::parse(&String::from_utf8(dd_reloaded_res.body).unwrap()).unwrap();
-        assert_eq!(dd_reloaded.get("can_export"), Some(&Json::Bool(false)));
         assert_eq!(dd_reloaded.get("data_source").and_then(Json::as_str), Some("data_dir"));
         assert_eq!(dd_reloaded.get("weights").and_then(|w| w.get("very_easy")).and_then(|r| r.get("1")).and_then(Json::as_i64), Some(39));
         assert_eq!(dd_reloaded.get("vanilla").and_then(|v| v.get("in_goal")).and_then(|g| g.get("total")).and_then(Json::as_i64), Some(7));
@@ -3002,7 +2938,6 @@ mod tests {
         let get_res: Answer = api.answer(&rq("GET", "/api/enemies/difficulty", &[], ""));
         assert_eq!(get_res.status, 200);
         let loaded: Json = ootrr_core::json::parse(&String::from_utf8(get_res.body).unwrap()).unwrap();
-        assert_eq!(loaded.get("can_export"), Some(&Json::Bool(true)));
         assert_eq!(loaded.get("data_source").and_then(Json::as_str), Some("modkit"));
         let in_goal: &Json = loaded.get("vanilla").and_then(|v| v.get("in_goal")).unwrap();
         assert_eq!(in_goal.get("spots").and_then(Json::as_i64), Some(2));
@@ -3036,7 +2971,6 @@ mod tests {
         let reloaded_res: Answer = api.answer(&rq("GET", "/api/enemies/difficulty", &[], ""));
         assert_eq!(reloaded_res.status, 200);
         let reloaded: Json = ootrr_core::json::parse(&String::from_utf8(reloaded_res.body).unwrap()).unwrap();
-        assert_eq!(reloaded.get("can_export"), Some(&Json::Bool(true)));
         assert_eq!(reloaded.get("data_source").and_then(Json::as_str), Some("modkit"));
         assert_eq!(reloaded.get("weights").and_then(|w| w.get("very_easy")).and_then(|r| r.get("1")).and_then(Json::as_i64), Some(42));
         assert_eq!(reloaded.get("vanilla").and_then(|v| v.get("in_goal")).and_then(|g| g.get("total")).and_then(Json::as_i64), Some(8));
@@ -3409,7 +3343,7 @@ mod tests {
 
         let api_default: Api = Api::new(false, false).with_longshot_mod(Some(mk.clone()));
         assert_eq!(api_default.tables_data_dir(), Some(default_repo.join("data")));
-        assert_eq!(api_default.difficulty_dir(), Some((default_repo.join("data"), false, "repo")));
+        assert_eq!(api_default.difficulty_dir(), Some((default_repo.join("data"), "repo")));
         assert_eq!(api_default.goal_tables().source, gs::shown(&default_repo.join("data")));
         std::fs::write(mk.join("data").join("enemy-tables-source.json"), r#"{"worktree": "repos/ootrr", "goals": "no/such"}"#).unwrap();
         assert_eq!(api_default.goal_tables().source, "no/such");
@@ -3422,7 +3356,7 @@ mod tests {
         assert_eq!(api_override.tables_data_dir(), Some(wt_repo.join("data")));
         assert_eq!(api_override.enemy_repo_root(), Some(wt_repo.clone()));
         assert_eq!(api_override.goal_tables().source, gs::shown(&wt_repo.join("data")));
-        assert_eq!(api_override.difficulty_dir(), Some((wt_repo.join("data"), false, "data_dir")));
+        assert_eq!(api_override.difficulty_dir(), Some((wt_repo.join("data"), "data_dir")));
 
         let _ = std::fs::remove_dir_all(&base);
     }

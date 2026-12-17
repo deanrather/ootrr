@@ -110,7 +110,7 @@ use crate::api::Api;
 use crate::args::Args;
 
 fn run(a: &Args) -> Res<()> {
-    let api: Api = Api::new(!a.stdio, !a.stdio && !a.no_live).with_longshot_mod(a.longshot_mod.clone()).with_data_dir(a.data.clone()).with_export_to(a.export_to.clone());
+    let api: Api = Api::new(!a.stdio, !a.stdio && !a.no_live).with_longshot_mod(a.longshot_mod.clone()).with_data_dir(a.data.clone());
     if let Some(g) = &a.game
         && let Err(e) = api.open(g, a.update.as_deref(), &a.mods)
     {
