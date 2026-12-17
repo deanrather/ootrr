@@ -17,13 +17,13 @@ use crate::difficulty::size_shapes::unwork;
 use crate::error::{Error as E, Res};
 use crate::fight::recipe::{check, Change, Graph, Kind, Recipe, Refusal};
 use add::Kit;
-use data::{COUNTER, FILES, LIFE, SEQ, SIGHT};
+use data::FILES;
 use crate::modpack::Pack;
 use crate::romfs::Romfs;
 use crate::rsizetable::Rst;
 use crate::sarc::{self, Entry};
 
-pub(crate) use data::fit;
+pub(crate) use data::{fit, COUNTER, LIFE, SEQ, SIGHT};
 pub use verify::{does_something, graph as check_graph, reached, runs, ALONE, LOOPING};
 
 pub const BASES: [&str; 1] = ["Enemy_Moblin_Club"];

@@ -1,5 +1,5 @@
-use super::enemy::{base_value, changed, ROWS};
 use super::fields::any_way;
+use super::overview::{told, Files, Told};
 use crate::fight::cards::Cards;
 use crate::fight::recipe::{Card, Change, Graph, Mode, NodeRef, Recipe, Source, Target};
 use crate::json::Json as J;
@@ -69,7 +69,7 @@ fn shown(v: &J, scale: f64) -> String {
     }
 }
 
-pub fn words(r: &Recipe, tt: &[Tt], cards: &Cards, perception: Option<&[u8]>) -> Vec<String> {
+pub fn words(r: &Recipe, tt: &[Tt], cards: &Cards, fs: &Files) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for c in &r.changes {
         let line: String = match c {
@@ -130,13 +130,13 @@ pub fn words(r: &Recipe, tt: &[Tt], cards: &Cards, perception: Option<&[u8]>) ->
                 }
             }
             Change::Data { file, path, mode, to } => {
-                let row = ROWS.iter().find(|w| w.path == path && file == super::enemy::FILE);
-                match (row, mode, to) {
+                let t: Option<Told> = told(fs, r, file, path);
+                match (t, mode, to) {
+                    (Some(w), Mode::Set, Some(_)) if w.twin => continue,
                     (Some(w), Mode::Set, Some(t)) => {
-                        let was: J = base_value(perception, path);
-                        let was_text: String = if was == J::Null { String::new() } else { format!(" (was {}{})", shown(&was, 1.0), unit_text(w.unit)) };
-                        let now: &J = changed(r, path).unwrap_or(t);
-                        format!("{}: {} set to {}{}{was_text}.", w.group, w.name.to_lowercase(), shown(now, 1.0), unit_text(w.unit))
+                        let was: String = if w.was == J::Null { String::new() } else { format!(" (was {}{})", shown(&w.was, w.scale), unit_text(w.unit)) };
+                        let name: String = w.name.chars().take(1).flat_map(char::to_lowercase).chain(w.name.chars().skip(1)).collect();
+                        format!("{}: {name} set to {}{}{was}.", w.place, shown(t, w.scale), unit_text(w.unit))
                     }
                     _ => format!("File {file}: {path} {} {}.", mode_text(*mode), to.as_ref().map_or(String::new(), |t| shown(t, 1.0))),
                 }
