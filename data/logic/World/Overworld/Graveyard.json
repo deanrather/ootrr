@@ -8,7 +8,7 @@
                 (is_adult and can_break_crate and (here(can_plant_bean) or Longshot)) or
                 (logic_graveyard_poh and can_use(Boomerang))",
             "Graveyard Freestanding PoH Crate": "(is_adult and can_break_crate and (here(can_plant_bean) or Longshot))",
-            "Graveyard Dampe Gravedigging Tour": "is_child and at_dampe_time",
+            "Graveyard Dampe Gravedigging Tour": "is_child and (dampe_tour_any_time or at_dampe_time)",
             "Graveyard GS Behind Dampe's House": "can_use(Boomerang) and can_get_night_gs",
             "Graveyard GS Bean Patch": "can_plant_bugs and can_child_attack",
             "Butterfly Fairy": "can_use(Sticks) and at_day and has_bottle",

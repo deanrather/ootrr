@@ -1185,6 +1185,246 @@
       "status": "built",
       "identity": "Item_Arrow_Fire",
       "notes": "The shipped Obj_Arrow_Fire does not stay taken on the ground; this pack takes the pickup base. Built and read back in the placement sweep. Not yet tried in game."
+    },
+    {
+      "group": "F",
+      "item": "Item_Mask_Keaton",
+      "pack": "Obj_Mask_Keaton",
+      "args": [
+        "--heap",
+        "199928"
+      ],
+      "status": "built",
+      "identity": "Armor_Child_Mask_Keaton",
+      "notes": "Mask, credited to its child head armor. Boss heart pickup sweep (2026-12-16): built and read back with the default touch template, so a boss heart holding it shows the item instead of falling back to a chest. Not yet tried in game."
+    },
+    {
+      "group": "F",
+      "item": "Item_Mask_Skull",
+      "pack": "Obj_Mask_Skull",
+      "args": [
+        "--heap",
+        "199928"
+      ],
+      "status": "built",
+      "identity": "Armor_Child_Mask_Skull",
+      "notes": "Mask, credited to its child head armor. Boss heart pickup sweep (2026-12-16): built and read back with the default touch template, so a boss heart holding it shows the item instead of falling back to a chest. Not yet tried in game."
+    },
+    {
+      "group": "F",
+      "item": "Item_Mask_Spooky",
+      "pack": "Obj_Mask_Spooky",
+      "args": [
+        "--heap",
+        "199928"
+      ],
+      "status": "built",
+      "identity": "Armor_Child_Mask_Spooky",
+      "notes": "Mask, credited to its child head armor. Boss heart pickup sweep (2026-12-16): built and read back with the default touch template, so a boss heart holding it shows the item instead of falling back to a chest. Not yet tried in game."
+    },
+    {
+      "group": "F",
+      "item": "Item_Mask_Bunny",
+      "pack": "Obj_Mask_Bunny",
+      "args": [
+        "--heap",
+        "199928"
+      ],
+      "status": "built",
+      "identity": "Armor_Child_Mask_Bunny",
+      "notes": "Mask, credited to its child head armor. Boss heart pickup sweep (2026-12-16): built and read back with the default touch template, so a boss heart holding it shows the item instead of falling back to a chest. Not yet tried in game."
+    },
+    {
+      "group": "F",
+      "item": "Item_Mask_Truth",
+      "pack": "Obj_Mask_Truth",
+      "args": [
+        "--heap",
+        "199928"
+      ],
+      "status": "built",
+      "identity": "Armor_Child_Mask_Truth",
+      "notes": "Mask, credited to its child head armor. Boss heart pickup sweep (2026-12-16): built and read back with the default touch template, so a boss heart holding it shows the item instead of falling back to a chest. Not yet tried in game."
+    },
+    {
+      "group": "F",
+      "item": "Item_Mask_Goron",
+      "pack": "Obj_Mask_Goron",
+      "args": [
+        "--heap",
+        "199928"
+      ],
+      "status": "built",
+      "identity": "Armor_Child_Mask_Goron",
+      "notes": "Mask, credited to its child head armor. Boss heart pickup sweep (2026-12-16): built and read back with the default touch template, so a boss heart holding it shows the item instead of falling back to a chest. Not yet tried in game."
+    },
+    {
+      "group": "F",
+      "item": "Item_Mask_Zora",
+      "pack": "Obj_Mask_Zora",
+      "args": [
+        "--heap",
+        "199928"
+      ],
+      "status": "built",
+      "identity": "Armor_Child_Mask_Zora",
+      "notes": "Mask, credited to its child head armor. Boss heart pickup sweep (2026-12-16): built and read back with the default touch template, so a boss heart holding it shows the item instead of falling back to a chest. Not yet tried in game."
+    },
+    {
+      "group": "F",
+      "item": "Item_Mask_Gerudo",
+      "pack": "Obj_Mask_Gerudo",
+      "args": [
+        "--heap",
+        "199928"
+      ],
+      "status": "built",
+      "identity": "Armor_Child_Mask_Gerudo",
+      "notes": "Mask, credited to its child head armor. Boss heart pickup sweep (2026-12-16): built and read back with the default touch template, so a boss heart holding it shows the item instead of falling back to a chest. Not yet tried in game."
+    },
+    {
+      "group": "F",
+      "item": "Item_PocketEgg",
+      "pack": "Obj_PocketEgg",
+      "args": [
+        "--heap",
+        "199928"
+      ],
+      "status": "built",
+      "identity": "Item_PocketEgg",
+      "notes": "Trade item; the trade menu keeper parks a second one out. Boss heart pickup sweep (2026-12-16): built and read back with the default touch template, so a boss heart holding it shows the item instead of falling back to a chest. Not yet tried in game."
+    },
+    {
+      "group": "F",
+      "item": "Item_PocketCucco",
+      "pack": "Obj_PocketCucco",
+      "args": [
+        "--heap",
+        "199928"
+      ],
+      "status": "built",
+      "identity": "Item_PocketCucco",
+      "notes": "Trade item; the trade menu keeper parks a second one out. Boss heart pickup sweep (2026-12-16): built and read back with the default touch template, so a boss heart holding it shows the item instead of falling back to a chest. Not yet tried in game."
+    },
+    {
+      "group": "F",
+      "item": "Item_CojiroCucco",
+      "pack": "Obj_CojiroCucco",
+      "args": [
+        "--heap",
+        "199928"
+      ],
+      "status": "built",
+      "identity": "Item_CojiroCucco",
+      "notes": "Trade item; the trade menu keeper parks a second one out. Boss heart pickup sweep (2026-12-16): built and read back with the default touch template, so a boss heart holding it shows the item instead of falling back to a chest. Not yet tried in game."
+    },
+    {
+      "group": "F",
+      "item": "Item_OddMushroom",
+      "pack": "Obj_OddMushroom",
+      "args": [
+        "--heap",
+        "199928"
+      ],
+      "status": "built",
+      "identity": "Item_OddMushroom",
+      "notes": "Trade item; the trade menu keeper parks a second one out. Boss heart pickup sweep (2026-12-16): built and read back with the default touch template, so a boss heart holding it shows the item instead of falling back to a chest. Not yet tried in game."
+    },
+    {
+      "group": "F",
+      "item": "Item_OddPowder",
+      "pack": "Obj_OddPowder",
+      "args": [
+        "--heap",
+        "199928"
+      ],
+      "status": "built",
+      "identity": "Item_OddPowder",
+      "notes": "Trade item; the trade menu keeper parks a second one out. Boss heart pickup sweep (2026-12-16): built and read back with the default touch template, so a boss heart holding it shows the item instead of falling back to a chest. Not yet tried in game."
+    },
+    {
+      "group": "F",
+      "item": "Item_PoacherSaw",
+      "pack": "Obj_PoacherSaw",
+      "args": [
+        "--heap",
+        "199928"
+      ],
+      "status": "built",
+      "identity": "Item_PoacherSaw",
+      "notes": "Trade item; the trade menu keeper parks a second one out. Boss heart pickup sweep (2026-12-16): built and read back with the default touch template, so a boss heart holding it shows the item instead of falling back to a chest. Not yet tried in game."
+    },
+    {
+      "group": "F",
+      "item": "Item_BrokenSword",
+      "pack": "Obj_BrokenSword",
+      "args": [
+        "--heap",
+        "199928"
+      ],
+      "status": "built",
+      "identity": "Item_BrokenSword",
+      "notes": "Trade item; the trade menu keeper parks a second one out. Boss heart pickup sweep (2026-12-16): built and read back with the default touch template, so a boss heart holding it shows the item instead of falling back to a chest. Not yet tried in game."
+    },
+    {
+      "group": "F",
+      "item": "Item_Prescription",
+      "pack": "Obj_Prescription",
+      "args": [
+        "--heap",
+        "199928"
+      ],
+      "status": "built",
+      "identity": "Item_Prescription",
+      "notes": "Trade item; the trade menu keeper parks a second one out. Boss heart pickup sweep (2026-12-16): built and read back with the default touch template, so a boss heart holding it shows the item instead of falling back to a chest. Not yet tried in game."
+    },
+    {
+      "group": "F",
+      "item": "Item_EyeballFrog",
+      "pack": "Obj_EyeballFrog",
+      "args": [
+        "--heap",
+        "199928"
+      ],
+      "status": "built",
+      "identity": "Item_EyeballFrog",
+      "notes": "Trade item; the trade menu keeper parks a second one out. Boss heart pickup sweep (2026-12-16): built and read back with the default touch template, so a boss heart holding it shows the item instead of falling back to a chest. Not yet tried in game."
+    },
+    {
+      "group": "F",
+      "item": "Item_EyeDrop",
+      "pack": "Obj_EyeDrop",
+      "args": [
+        "--heap",
+        "199928"
+      ],
+      "status": "built",
+      "identity": "Item_EyeDrop",
+      "notes": "Trade item; the trade menu keeper parks a second one out. Boss heart pickup sweep (2026-12-16): built and read back with the default touch template, so a boss heart holding it shows the item instead of falling back to a chest. Not yet tried in game."
+    },
+    {
+      "group": "F",
+      "item": "Item_ClaimCheck",
+      "pack": "Obj_ClaimCheck",
+      "args": [
+        "--heap",
+        "199928"
+      ],
+      "status": "built",
+      "identity": "Item_ClaimCheck",
+      "notes": "Trade item; the trade menu keeper parks a second one out. Boss heart pickup sweep (2026-12-16): built and read back with the default touch template, so a boss heart holding it shows the item instead of falling back to a chest. Not yet tried in game."
+    },
+    {
+      "group": "F",
+      "item": "Item_AlarmCucco",
+      "pack": "Obj_AlarmCucco",
+      "args": [
+        "--heap",
+        "199928"
+      ],
+      "status": "built",
+      "identity": "Item_AlarmCucco",
+      "notes": "Trade item; the trade menu keeper parks a second one out. Boss heart pickup sweep (2026-12-16): built and read back with the default touch template, so a boss heart holding it shows the item instead of falling back to a chest. Not yet tried in game."
     }
   ]
 }

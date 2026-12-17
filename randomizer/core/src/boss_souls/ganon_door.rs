@@ -116,7 +116,7 @@ pub fn stage(rf: &mut Romfs, more: &mut Vec<Out>, m: Mode) -> Res<()> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     fn real() -> Option<Romfs> {
@@ -128,7 +128,7 @@ mod tests {
         Romfs::open(&p).ok()
     }
 
-    fn reached(f: &Flow, from: u16, soul: bool) -> BS<String> {
+    pub(crate) fn reached(f: &Flow, from: u16, soul: bool) -> BS<String> {
         let mut seen: BS<u16> = BS::new();
         let mut out: BS<String> = BS::new();
         let mut todo: Vec<u16> = vec![from];

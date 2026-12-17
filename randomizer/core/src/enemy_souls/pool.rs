@@ -9,7 +9,10 @@ pub const SHORT: &str = "enemy souls: each soul takes the place of a junk item o
 pub fn add(d: &D, w: &WO, p: &PL, free: &[LI], base: &mut PM, seed: &str) -> R<Vec<String>> {
     let all: &'static [crate::boss_souls::Boss] = p.enemy_souls_mode.souls();
     let start: Vec<&'static crate::boss_souls::Boss> = crate::enemy_souls::starting_souls_for(seed, p.enemy_souls_mode, p.starting_enemy_souls);
-    let want: Vec<&'static crate::boss_souls::Boss> = all.iter().filter(|b| !start.iter().any(|x| x.item == b.item)).collect();
+    let mut want: Vec<&'static crate::boss_souls::Boss> = all.iter().filter(|b| !start.iter().any(|x| x.item == b.item)).collect();
+    if p.gold_souls {
+        want.push(&crate::enemy_souls::souls::GOLD[0]);
+    }
     let n: usize = want.len();
     let spots: Vec<LI> = crate::boss_souls::pool::spots(d, w, free, base);
     if spots.len() < n {
@@ -30,8 +33,12 @@ pub fn add(d: &D, w: &WO, p: &PL, free: &[LI], base: &mut PM, seed: &str) -> R<V
         base.put(l, it);
     }
     let mut notes: Vec<String> = Vec::new();
-    if n > 0 {
-        notes.push(format!("Enemy souls: {n} low rupees of the pool became the {n} enemy souls."));
+    let gold: usize = usize::from(p.gold_souls);
+    if n > gold {
+        notes.push(format!("Enemy souls: {} low rupees of the pool became the {} enemy souls.", n - gold, n - gold));
+    }
+    if gold > 0 {
+        notes.push("Gold Skulltula Soul: 1 low rupee of the pool became the Gold Skulltula Soul.".to_string());
     }
     if !start.is_empty() {
         let names: Vec<&str> = start.iter().map(|b| b.item).collect();
@@ -89,7 +96,7 @@ mod tests {
                     };
                     let mut at: BM<&str, usize> = BM::new();
                     for it in g.seed_file.placements.values() {
-                        if crate::enemy_souls::is_item(it) {
+                        if crate::enemy_souls::is_item(it) && it != crate::gold_souls::ITEM {
                             *at.entry(it.as_str()).or_default() += 1;
                         }
                     }
@@ -135,6 +142,84 @@ mod tests {
             assert_eq!(a.seed_file.placements, b.seed_file.placements);
             assert_eq!(a.report, b.report);
             assert!(a.seed_file.placements.values().all(|i| !crate::enemy_souls::is_item(i)));
+        }
+    }
+
+    fn gold(base: &S) -> S {
+        let mut s: S = base.clone();
+        s.set(crate::gold_souls::SETTING, V::s(crate::gold_souls::ONE)).unwrap();
+        s
+    }
+
+    fn placed(g: &Gn) -> BM<&str, usize> {
+        let mut at: BM<&str, usize> = BM::new();
+        for it in g.seed_file.placements.values() {
+            if crate::enemy_souls::is_item(it) || crate::boss_souls::is_item(it) {
+                *at.entry(it.as_str()).or_default() += 1;
+            }
+        }
+        at
+    }
+
+    #[test]
+    fn the_gold_skulltula_soul_is_placed_once_alone_and_nothing_else_is_placed() {
+        let d: D = D::load().unwrap();
+        for n in 0..3 {
+            let g: Gn = gd(&d, &gold(&S::default()), &format!("gold soul alone {n}"), &GO::default()).unwrap();
+            let at: BM<&str, usize> = placed(&g);
+            assert_eq!(at.len(), 1, "{at:?}");
+            assert_eq!(at.get(crate::gold_souls::ITEM), Some(&1));
+            assert!(g.report.contains("Gold Skulltula Soul"), "{}", g.report);
+            let home: &str = g.seed_file.placements.iter().find(|(_, i)| i.as_str() == crate::gold_souls::ITEM).map(|(l, _)| l.as_str()).unwrap();
+            assert!(!crate::slice::skulls::is_skull(&d, home), "{home} is a Gold Skulltula the soul is needed for");
+        }
+    }
+
+    #[test]
+    fn all_three_soul_settings_together_place_every_soul_once_in_both_groupings() {
+        let d: D = D::load().unwrap();
+        for regional in [false, true] {
+            let mut s: S = gold(&on(&S::default(), true));
+            if regional {
+                s.set(crate::enemy_souls::MODE_SETTING, V::s(crate::enemy_souls::MODE_REGIONAL)).unwrap();
+            }
+            let g: Gn = gd(&d, &s, &format!("all three souls {regional}"), &GO::default()).unwrap();
+            let at: BM<&str, usize> = placed(&g);
+            let enemy: usize = if regional { crate::enemy_souls::souls::REGIONS.len() } else { SL.len() };
+            assert_eq!(at.len(), 9 + enemy + 1, "{at:?}");
+            assert!(at.values().all(|n| *n == 1), "{at:?}");
+            assert_eq!(at.get(crate::gold_souls::ITEM), Some(&1));
+            println!("ALL THREE regional={regional}: {} souls placed once each", at.len());
+        }
+    }
+
+    #[test]
+    fn a_planted_empty_pool_refuses_the_gold_soul_with_a_plain_message_and_changes_nothing() {
+        let d: D = D::load().unwrap();
+        let s: S = gold(&S::default());
+        let p: crate::slice::support::Plan = pl(&s).unwrap();
+        let w: WO = ww(&d, &p.logic()).unwrap();
+        let v: PM = vp(&w, &d).unwrap();
+        let mut b: PM = v.clone();
+        let e: String = add(&d, &w, &p, &[], &mut b, "gold short").unwrap_err().to_string();
+        assert!(e.contains(SHORT) && e.contains("the pool has 0 left and the 1 souls need one each"), "{e}");
+        assert!((0..w.locs.len()).all(|l| b.get(l) == v.get(l)));
+    }
+
+    #[test]
+    fn with_the_gold_setting_off_explicitly_seeds_and_reports_equal_the_default() {
+        let d: D = D::load().unwrap();
+        for n in 0..3 {
+            let a: Gn = gd(&d, &S::default(), &format!("gold off {n}"), &GO::default()).unwrap();
+            let mut s: S = S::default();
+            s.set(crate::gold_souls::SETTING, V::s(crate::gold_souls::OFF)).unwrap();
+            let b: Gn = gd(&d, &s, &format!("gold off {n}"), &GO::default()).unwrap();
+            assert_eq!(a.seed_file.placements, b.seed_file.placements);
+            assert_eq!(a.report, b.report);
+            assert!(a.seed_file.placements.values().all(|i| i.as_str() != crate::gold_souls::ITEM));
+            let e: Gn = gd(&d, &on(&S::default(), false), &format!("gold off {n}"), &GO::default()).unwrap();
+            assert!(e.seed_file.placements.values().all(|i| i.as_str() != crate::gold_souls::ITEM));
+            assert_eq!(placed(&e).len(), SL.len());
         }
     }
 

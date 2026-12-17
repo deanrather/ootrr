@@ -25,7 +25,7 @@
 <div class="frow"><button id="clr" title="clear the search and the filters">clear</button></div>
 </div>
 <div id="main">
-<div id="mid"><div id="stage"><svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg>
+<div id="mid"><div id="active" hidden aria-label="logic graphs in use in the running game"><span id="acthead">Active graphs: connecting</span><span id="actlist"></span><button id="actmore" aria-expanded="false" hidden></button></div><div id="stage"><svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg>
 <div id="start">Press / to search, or Browse.</div>
 <div id="tools" role="toolbar" aria-label="graph tools">
 <button id="zin" title="zoom in">+</button><button id="zout" title="zoom out">-</button><button id="fit" title="fit the whole graph">fit</button><button id="relay" title="put every box back where the layout put it">re-layout</button>
@@ -47,6 +47,17 @@
 <button id="gfnext" title="next match (Enter)">&#8595;</button>
 <button id="gfclose" title="close (Esc)">&times;</button>
 </div>
+<div id="live" hidden aria-label="live values from the running game">
+<label title="read this group's values from the running game twice a second"><input id="liveon" type="checkbox" checked> Live</label>
+<span id="livestat">Live: connecting</span>
+<span class="lg" title="a value read from the game: solid outline, bold value"><i class="lg-read"></i>read</span>
+<span class="lg" title="worked out from read values through the wires: dashed outline, slanted value"><i class="lg-inf"></i>inferred</span>
+<span class="lg" title="neither read nor inferred: drawn as without Live"><i class="lg-unk"></i>unknown</span>
+<span class="lg" title="the wire's source is true, read from the game"><i class="lg-wire"></i>carries true</span>
+<span class="lg" title="the wire's source is true, worked out from read values"><i class="lg-wire lg-wire-inf"></i>carries true (inferred)</span>
+<span class="lg" title="the game removed this node's actor while Link stays on the map; its last change stays"><i class="lg-gone"></i>not in the game now</span>
+<span class="lg" title="one of the node's values changed in the last 1.5 seconds"><i class="lg-flash"></i>just changed</span>
+</div>
 <div id="minimap" aria-label="graph minimap"><svg id="mmsvg" xmlns="http://www.w3.org/2000/svg"></svg></div>
 <div id="cpop" hidden><span class="lab">node classes (click: list them in the details panel)</span><span id="chips"></span></div>
 <div id="hint">drag the background to pan, the wheel to zoom, a box to move it, a frame title to fold it, click a box or a wire for its fields</div>
@@ -67,5 +78,6 @@
 <script src="node-graph.js"></script>
 <script src="palette.js"></script>
 <script src="packview.js"></script>
+<script src="live-graph.js"></script>
 <script src="logic-graphs.js"></script>
 </body></html>

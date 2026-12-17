@@ -85,8 +85,14 @@ pub const REGIONS: [Bo; 32] = [
     soul("RColoss", "Desert Colossus", "Desert Colossus Soul", "Ootrr_EnemySoul_Region_Coloss", "You found the soul of Desert Colossus. Its enemies now appear.", "Enemy_Leever_Dictionary"),
 ];
 
+pub const GOLD: [Bo; 1] = [soul("EGoldSkul", "Gold Skulltula", "Gold Skulltula Soul", "Ootrr_EnemySoul_Gold_Skulltula", "You found the soul of the Gold Skulltula. Gold Skulltulas now appear.", "Enemy_Skulltula_Gold_Dictionary")];
+
 pub fn all() -> impl Iterator<Item = &'static Bo> {
-    SOULS.iter().chain(REGIONS.iter())
+    SOULS.iter().chain(REGIONS.iter()).chain(GOLD.iter())
+}
+
+pub fn is_gold(item: &str) -> bool {
+    GOLD[0].item == item
 }
 
 pub fn of_item(item: &str) -> Option<&'static Bo> {
@@ -229,6 +235,14 @@ pub fn flags_for(mode: crate::enemy_souls::Mode) -> Vec<String> {
     mode.souls().iter().map(|b| b.flag.to_string()).collect()
 }
 
+pub fn flags_gold(mode: crate::enemy_souls::Mode, gold: bool) -> Vec<String> {
+    let mut v: Vec<String> = flags_for(mode);
+    if gold {
+        v.push(GOLD[0].flag.to_string());
+    }
+    v
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet as BS;
@@ -280,7 +294,22 @@ mod tests {
             assert_eq!(crate::boss_souls::tbox::content(b.tag), format!("TBox_Soul_{}", b.tag));
             assert!(crate::boss_souls::chest::event_name(b.tag, crate::progressive::Size::Small).len() <= 29, "{}", b.tag);
         }
-        assert_eq!(d.items.iter().filter(|i| i.kind == KIND).count(), SOULS.len() + REGIONS.len());
+        let g: &Bo = &GOLD[0];
+        assert!(d.item(g.item).is_some_and(|i| i.kind == KIND && i.adv && i.actor.is_none() && i.dungeon.is_none()));
+        assert!(g.flag.len() <= crate::ap::saved::MAX_NAME && g.tag.len() <= 9 && g.tag.starts_with('E'));
+        assert!(crate::boss_souls::BOSSES.iter().all(|x| x.tag != g.tag && x.item != g.item && x.flag != g.flag));
+        assert!(SOULS.iter().chain(REGIONS.iter()).all(|x| x.tag != g.tag && x.item != g.item && x.flag != g.flag && x.dict != g.dict));
+        assert!(g.text.starts_with("You found the soul of ") && g.text.contains(g.name) && g.text.split_whitespace().count() <= 20);
+        assert_eq!(crate::boss_souls::of_item(g.item), Some(g));
+        assert_eq!(crate::boss_souls::of_tag(g.tag), Some(g));
+        assert_eq!(crate::boss_souls::tbox::content(g.tag), format!("TBox_Soul_{}", g.tag));
+        assert!(crate::boss_souls::chest::event_name(g.tag, crate::progressive::Size::Small).len() <= 29);
+        assert!(is_gold(g.item) && !is_gold("Keese Soul") && is_item(g.item) && !is_region_item(g.item));
+        assert!(!want.contains("Gold_Skulltula") && !got.contains("Gold_Skulltula"));
+        assert_eq!(d.items.iter().filter(|i| i.kind == KIND).count(), SOULS.len() + REGIONS.len() + GOLD.len());
+        assert_eq!(flags_gold(crate::enemy_souls::Mode::Off, true), vec![g.flag.to_string()]);
+        assert_eq!(flags_gold(crate::enemy_souls::Mode::Enemies, true).len(), 40);
+        assert_eq!(flags_gold(crate::enemy_souls::Mode::Enemies, false), flags_for(crate::enemy_souls::Mode::Enemies));
         assert_eq!(of_item("Lizalfos Soul").unwrap().shown(), "Lizalfos Soul");
         assert_eq!(of_item("Forest Temple Soul").unwrap().shown(), "Forest Temple Soul");
         assert!(!is_item("Queen Gohma Soul") && is_item("Keese Soul") && is_item("Forest Temple Soul"));

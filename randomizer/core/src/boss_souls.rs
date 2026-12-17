@@ -5,6 +5,8 @@ pub mod chest;
 pub mod door;
 pub mod ganon_door;
 pub mod logic;
+#[cfg(test)]
+mod moved;
 pub mod pool;
 pub mod room;
 pub mod seeds;
@@ -283,6 +285,16 @@ pub fn mode(s: &Settings, navi: crate::qol::navi_return::Mode, bad: &mut Vec<Str
         bad.push(NEEDS_NAVI.to_string());
     }
     m
+}
+
+pub const HOMES: [&str; DUNGEON_BOSSES] = ["the Deku Tree", "Dodongo's Cavern", "Jabu-Jabu's Belly", "the Forest Temple", "the Fire Temple", "the Water Temple", "the Shadow Temple", "the Spirit Temple"];
+
+pub fn said(b: &Boss, door: Option<&crate::boss_shuffle::Pairing>) -> String {
+    let home: Option<usize> = BOSSES[..DUNGEON_BOSSES].iter().position(|x| x.tag == b.tag);
+    match (home, door) {
+        (Some(i), Some(p)) if p.from(i) != i => b.text.replace(HOMES[i], HOMES[p.from(i)]),
+        _ => b.text.to_string(),
+    }
 }
 
 pub fn all() -> impl Iterator<Item = &'static Boss> {

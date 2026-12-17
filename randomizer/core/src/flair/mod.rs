@@ -31,7 +31,7 @@ pub(crate) fn edit_zs(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, path: &str,
     Ok(())
 }
 
-pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, randomness: u8, difficulty: u8) -> Res<()> {
+pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, randomness: u16, difficulty: u16) -> Res<()> {
     state::stage(rf, work, outs)?;
     ui::stage(rf, work, outs, randomness, difficulty)?;
     hud::stage_blarc(rf, work, outs)?;

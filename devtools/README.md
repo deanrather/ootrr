@@ -21,6 +21,7 @@ target/release/ootrr-devtools <romfs_dir> --longshot-mod <longshot_mod_dir> --po
 - Set `OOTRR_ROMFS` to omit `<romfs_dir>` from the command line.
 - Set `--data <dir>` (or `OOTRR_DATA_DIR`) to point the Logic Editor at any worktree's `data/` folder without rebuilding `ootrr-devtools`.
 - Runs locally on `127.0.0.1` (default port `47822`, configurable with `--port`).
+- Set `--page <folder>` (a folder holding `index.html`, e.g. this crate's `page/`) to serve the page from disk instead of the copies built into the program: every request reads the file again, so an edit to a `.html`, `.js`, `.css` or `.svg` file shows on reload with no rebuild, and a new file is served at once. A file missing from the folder answers 404 (never the built-in copy), a path that resolves outside the folder answers 404, and a folder without `index.html` stops the program at start. Without the option the built-in copies are served as before. The page's own checks (no two scripts name a function alike, the page holds every file it names) run with `node --test devtools/page/test/*.test.mjs`.
 - Passing `--no-live` disables polling for a running game process.
 - All game files and `--mod` folders are **read-only**. Core Logic writes go through `POST /api/editor/apply` and `POST /api/logic-win/save` (origin-checked, targeting `--data`). When `--longshot-mod <dir>` is passed, additional modkit editors (`POST /api/placements/edit`, `POST /api/gates/edit`, `POST /api/silver-rooms`, `POST /api/gs/save`) become active against `<dir>/data/`.
 
@@ -62,7 +63,7 @@ All seven tabs share a stationary top navigation bar, keep the browser address-b
 ## Architecture
 
 - **Backend (`devtools/src/`):** Pure Rust HTTP server (`serve.rs`, `api.rs`) serving embedded frontend assets (`page.rs`) plus JSON APIs for collision/actors (`maps.rs`, `actors.rs`, `links.rs`), on-demand AINB & sub-module parsing (`graph.rs`), actor pack validation (`check_actor.rs`), EventFlow graphs (`eventflow.rs`), global GameData flag cross-references (`flags.rs`), live enemy tables (`tables.rs`), repo catalog editing (`editor.rs`), placement and gate editing (`placements.rs`, `gates.rs` over the shared `records.rs`), check logic/dependencies (`deps.rs`, `seeds.rs`), and live game memory/warp (`live.rs`, `warp.rs`).
-- **Frontend (`devtools/page/`):** Vanilla ES modules/IIFEs with zero external libraries or build step, verified by `page::tests` (`cargo test -p ootrr-devtools`) and `devtools/page/test/*.mjs` (`node --test`).
+- **Frontend (`devtools/page/`):** Vanilla ES modules/IIFEs with zero external libraries or build step, verified by `page::tests` (`cargo test -p ootrr-devtools`; every file the page names is built in) and `devtools/page/test/*.mjs` (`node --test`).
 
 ## Backlog
 

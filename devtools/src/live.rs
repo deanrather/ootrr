@@ -151,6 +151,13 @@ impl Live {
         self.reader.attached()
     }
 
+    pub fn game_pid(&mut self) -> Option<u32> {
+        if self.target_pid().or(self.attached_pid()).is_some() {
+            let _ = self.reader.place(Instant::now());
+        }
+        self.target_pid().or(self.attached_pid())
+    }
+
     fn target_json(&self) -> Json {
         self.reader.target_pid().map(|p| Json::Int(i64::from(p))).unwrap_or(Json::Null)
     }
@@ -375,6 +382,15 @@ mod tests {
         assert!(l.answer(t + Duration::from_secs(3), Some(7), Err(E::Msg("no map loaded yet".into()))).is_err());
         assert!(!moving(&mut l, 4, 3.0));
         assert_eq!([moving(&mut l, 5, 4.0), moving(&mut l, 6, 5.0)], [false, true]);
+    }
+
+    #[test]
+    fn bug_a_live_poll_with_no_game_picked_or_attached_does_not_search_every_process() {
+        let mut l: Live = Live::new().unwrap();
+        let t: Instant = Instant::now();
+        assert_eq!(l.game_pid(), None);
+        let took: Duration = t.elapsed();
+        assert!(took < Duration::from_millis(20), "{took:?}");
     }
 
     #[test]

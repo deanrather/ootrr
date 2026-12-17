@@ -55,6 +55,17 @@ pub fn run(a: &[String]) -> Res<()> {
     Ok(())
 }
 
+pub fn max_presets(a: &[String]) -> Res<()> {
+    let [dir] = a else { return Err(Error::Format("max-presets needs one folder, such as data/presets")) };
+    for p in ootrr_core::settings::max_presets::make()? {
+        let to: std::path::PathBuf = P::new(dir).join(format!("{}.json", p.id));
+        std::fs::write(&to, format!("{}\n", p.to_json().pretty()))?;
+        let (r, d): (u16, u16) = ootrr_core::settings::scores::totals(p.apply(&Settings::default())?.values(), false);
+        println!("{}: Randomness {r}, Difficulty {d}, {} settings: {}", p.name, p.values.len(), to.display());
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

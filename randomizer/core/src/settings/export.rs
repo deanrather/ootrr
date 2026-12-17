@@ -95,7 +95,9 @@ fn setting_json(s: &Setting) -> Json {
 }
 
 pub fn schema_json(sch: &Schema, presets: &[Preset]) -> Json {
+    let (randomness, difficulty): (i64, i64) = super::scores::most();
     Json::obj()
+        .with("score_most", Json::obj().with("randomness", Json::Int(randomness)).with("difficulty", Json::Int(difficulty)))
         .with("schema_version", Json::Int(sch.version as i64))
         .with("string_prefix", format!("{PREFIX}{STRING_VERSION}-").into())
         .with("groups", Json::Arr(sch.groups.iter().map(group_json).collect()))
@@ -119,7 +121,7 @@ mod tests {
         let n: usize = back.get("settings").and_then(|x| x.as_arr()).map(|a| a.len()).unwrap();
         assert_eq!(n, schema().settings.len());
         let p: usize = back.get("presets").and_then(|x| x.as_arr()).map(|a| a.len()).unwrap();
-        assert_eq!(p, 7);
+        assert_eq!(p, 10);
         assert_eq!(back.get("string_prefix").and_then(|x| x.as_str()), Some("OOTRR1-"));
     }
 

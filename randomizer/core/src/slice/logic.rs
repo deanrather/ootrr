@@ -79,10 +79,14 @@ pub fn spec_with(d: &Data, over: &[(&str, &str)], own: &[&str]) -> Res<Spec> {
     let souls: bool = soul_mode == crate::enemy_souls::Mode::Enemies;
     for it in &d.items {
         if crate::enemy_souls::is_item(&it.name) {
-            let keep: bool = match soul_mode {
-                crate::enemy_souls::Mode::Off => false,
-                crate::enemy_souls::Mode::Enemies => !crate::enemy_souls::souls::is_region_item(&it.name),
-                crate::enemy_souls::Mode::Regional => crate::enemy_souls::souls::is_region_item(&it.name),
+            let keep: bool = if crate::enemy_souls::souls::is_gold(&it.name) {
+                crate::gold_souls::wanted(over)
+            } else {
+                match soul_mode {
+                    crate::enemy_souls::Mode::Off => false,
+                    crate::enemy_souls::Mode::Enemies => !crate::enemy_souls::souls::is_region_item(&it.name),
+                    crate::enemy_souls::Mode::Regional => crate::enemy_souls::souls::is_region_item(&it.name),
+                }
             };
             if !keep {
                 continue;
@@ -111,7 +115,8 @@ pub fn spec_with(d: &Data, over: &[(&str, &str)], own: &[&str]) -> Res<Spec> {
     if crate::slice::skull_rules::wanted(over) {
         crate::slice::skull_rules::apply(&mut files)?;
     }
-    crate::slice::soul_rules::apply_mode(&mut files, d, soul_mode)?;
+    crate::slice::soul_rules::apply_mode(&mut files, soul_mode)?;
+    crate::slice::gold_rules::apply(&mut files, d, crate::gold_souls::wanted(over))?;
     crate::boss_souls::logic::apply(&mut files, crate::boss_souls::logic::wanted(over))?;
     crate::spots::inject(&mut files, over)?;
     if crate::flow_extra::potion::wanted(over) {
@@ -682,8 +687,8 @@ mod tests {
     }
 
     const WORLD_PINS: [u64; 8] = [
-        7990037680855097581, 8555563916866948250, 10101789253493380376, 10101789253493380376,
-        11929210321423085734, 7069884690691213599, 10101789253493380376, 10101789253493380376,
+        14951502439122924339, 15540603328681624735, 12086089525202856163, 12086089525202856163,
+        5918497706596652828, 11464533717948696316, 12086089525202856163, 12086089525202856163,
     ];
 
     #[test]
@@ -774,9 +779,9 @@ mod tests {
     const ARMED: [&str; 3] = ["armed_sword", "armed_melee", "armed_any"];
     const CHILD_GEAR: [&str; 6] = ["Kokiri Sword", "Buy Deku Stick (1)", "Deku Stick Drop", "Slingshot", "Boomerang", "Deku Shield"];
     const ITEM_COUNTS: [(&[(&str, &str)], usize); 3] = [
-        (&[], 448),
-        (&[(crate::pot_slice::strict::LOGIC_KEY, crate::pot_slice::strict::ON)], 584),
-        (&[(crate::slice::skull_rules::KEY, crate::slice::skull_rules::ON)], 448),
+        (&[], 447),
+        (&[(crate::pot_slice::strict::LOGIC_KEY, crate::pot_slice::strict::ON)], 583),
+        (&[(crate::slice::skull_rules::KEY, crate::slice::skull_rules::ON)], 447),
     ];
 
     fn probe_world(d: &Data, over: &[(&str, &str)], names: &[&str]) -> World {

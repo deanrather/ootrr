@@ -58,9 +58,9 @@
     score_manager: {
       reads: [
         "Compiled ", { code: "ootrr_core" }, " settings schema & menu, ",
-        { code: "<data>/setting_heat_entropy.json" }
+        { code: "<data>/setting_scores.json" }
       ],
-      writes: [{ code: "<data>/setting_heat_entropy.json" }]
+      writes: [{ code: "<data>/setting_scores.json" }]
     }
   };
 
@@ -573,8 +573,8 @@
       if (status) status.textContent = "";
       if (wrap.style) wrap.style.display = "none";
       if (scoresPanel && scoresPanel.style) scoresPanel.style.display = "flex";
-      if (typeof window !== "undefined" && window.ScoreWeights && typeof window.ScoreWeights.open === "function") {
-        return window.ScoreWeights.open();
+      if (typeof window !== "undefined" && window.ScoreFrame && typeof window.ScoreFrame.open === "function") {
+        return window.ScoreFrame.open();
       }
       return null;
     }
@@ -801,8 +801,8 @@
         ? Promise.resolve(window.DifficultyTab.reload())
         : Promise.resolve(null);
       if (D.sub === UI_SUB) {
-        const scoresPromise = (typeof window !== "undefined" && window.ScoreWeights && window.ScoreWeights.reload)
-          ? Promise.resolve(window.ScoreWeights.reload())
+        const scoresPromise = (typeof window !== "undefined" && window.ScoreFrame && window.ScoreFrame.reload)
+          ? Promise.resolve(window.ScoreFrame.reload())
           : Promise.resolve(null);
         return Promise.all([diffPromise, scoresPromise]);
       }

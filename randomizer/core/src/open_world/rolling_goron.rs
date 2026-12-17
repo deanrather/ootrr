@@ -11,6 +11,27 @@ pub const CRY: &str = "SageOfFire_TalkDaruniaJr_Npc_Goron_DaruniaJr_Adult";
 pub const STOPPED: &str = "SageOfFire_Step02_DaruniaJr_FirstTalked";
 pub const GIVEN: &str = "SageOfFire_Step02_DoorOpen";
 
+/// The adult Goron City intro (Link the Goron's speech, entered from the trail, the arrival
+/// check or the Lost Woods crack wall). It plays while its own played flag is unset.
+pub const INTRO: &str = "HavePlayedEvent.SageOfFire_CityIn";
+/// Set by the intro: Link the Goron only exists in the adult city once it is true.
+pub const GENERATE: &str = "SageOfFire_GenerateDaruniaJr";
+/// The Fire quest step the intro ends on: his rolling, bomb-stoppable schedule.
+pub const INTRO_STEPS: [(&str, &str); 2] = [("SageOfFire", "Ready"), ("SageOfFire", "StopDaruniaJr")];
+pub const INTRO_ENUMS: [(&str, &str); 1] = [("Step_SageOfFire", "StopDaruniaJr")];
+
+/// The intro's writes at new game, so the adult city starts with Link the Goron already rolling
+/// and the speech never plays. Always on.
+pub fn new_game() -> crate::start_state::Ops {
+    let pair = |(a, b): &(&str, &str)| ((*a).to_string(), (*b).to_string());
+    crate::start_state::Ops {
+        steps: INTRO_STEPS.iter().map(pair).collect(),
+        enums: INTRO_ENUMS.iter().map(pair).collect(),
+        flags: vec![(INTRO.to_string(), true), (GENERATE.to_string(), true)],
+        ..Default::default()
+    }
+}
+
 const CONDS: &str = "ConditionalSchedule";
 const DEFAULT: &str = "DefaultSchedule";
 
@@ -150,5 +171,26 @@ mod tests {
         let sum: u32 = [OWN, ROLL, CRY].iter().map(|n| base.get(&schedule_path(n)).unwrap()).sum();
         assert_eq!(t.get(&schedule_path(OWN)).unwrap(), sum);
         assert_eq!(budget(&mut rf, &mut t).unwrap(), 0);
+    }
+
+    #[test]
+    fn the_new_game_writes_are_the_intros_own() {
+        let Some(root) = real() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let b: crate::bfevfl::Bf = crate::bfevfl::Bf::parse(&rf.read_zs("Event/EventFlow/SageOfFire.bfevfl.zs").unwrap()).unwrap();
+        let f: &crate::bfevfl::Flow = b.flows.iter().find(|f| f.name == "SageOfFire").unwrap();
+        let p = |k: &str, v: &str| f.events.iter().any(|e| e.kind.params().and_then(|p| p.get(k)) == Some(&crate::bfevfl::Val::Str(v.to_string())));
+        assert!(p("GameDataName", INTRO) && p("GameDataName", GENERATE));
+        assert!(f.events.iter().any(|e| e.kind.params().is_some_and(|q| q.get("ChallengeName") == Some(&crate::bfevfl::Val::Str("SageOfFire".into())) && q.get("StepName") == Some(&crate::bfevfl::Val::Str("StopDaruniaJr".into())))));
+        let names: String = std::fs::read_to_string(PB::from(env!("CARGO_MANIFEST_DIR")).join("../../data/flags.json")).unwrap();
+        for f in [INTRO, GENERATE] {
+            let line: &str = names.lines().find(|l| l.contains(&format!("\"name\":\"{f}\""))).unwrap();
+            assert!(line.contains("\"save\":0"), "{f} is not saved");
+        }
+        let o = new_game();
+        assert_eq!(o.enums, vec![("Step_SageOfFire".to_string(), "StopDaruniaJr".to_string())]);
+        assert!(o.flags.iter().all(|(_, v)| *v) && o.flags.len() == 2);
     }
 }

@@ -1,6 +1,6 @@
 pub const SEED: &str = "Business Scrub Seed";
 
-pub const NEW: [&str; 18] = [
+pub const NEW: [&str; 20] = [
     "DMC Hammer Grotto Chest",
     "Colossus Grotto Beamos Chest",
     "GF Hideout Hole Chest",
@@ -8,6 +8,8 @@ pub const NEW: [&str; 18] = [
     "GV Storms Grotto Lens Chest",
     "GV Octorok Grotto Chest",
     "GC Maze Silver Chest",
+    "GC Sign Correct Cut Chest",
+    "GC Sign Incorrect Cut Chest",
     "Graveyard Dampe Race Low Rupee Chest (Unshuffled)",
     "Graveyard Dampe Race High Rupee Chest (Unshuffled)",
     "LH Poe Chest",
@@ -118,8 +120,14 @@ mod tests {
             assert!(l.refs.iter().any(|r| r.hash == h), "{n}");
             assert!(!d.cat.gap_rem.iter().any(|g| g.refs.iter().any(|r| r.hash == h)), "{n}");
         }
-        for h in [6781536951709667179u64, 10944569637726152230, 9159710900681116662] {
+        for h in [6781536951709667179u64] {
             assert!(!d.cat.locs.iter().any(|l| l.refs.iter().any(|r| r.hash == h)), "{h}");
+        }
+        // The Goron City grotto's sign puzzle chests are their own checks, not another chest's twin.
+        for (n, h) in [("GC Sign Correct Cut Chest", 10944569637726152230u64), ("GC Sign Incorrect Cut Chest", 9159710900681116662)] {
+            let owners: Vec<&str> = d.cat.locs.iter().filter(|l| l.refs.iter().any(|r| r.hash == h)).map(|l| l.name.as_str()).collect();
+            assert_eq!(owners, vec![n], "{h}");
+            assert!(!d.cat.gap_rem.iter().any(|g| g.refs.iter().any(|r| r.hash == h)), "{n}");
         }
     }
 

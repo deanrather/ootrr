@@ -20,6 +20,7 @@ pub const KEY: &str = "Presence";
 pub const KEYS: [&str; 3] = ["FlagName", "IsCheckLazy", "IsNegation"];
 pub const JOIN: &str = "_And_";
 pub const NOT: &str = "_Not";
+pub const SOIL: &str = "Enemy_Skulltula_Gold_IsMagicBeanSoil";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Tally {
@@ -31,14 +32,22 @@ pub struct Tally {
     pub unwritten: usize,
 }
 
-type Want = Tree<String, Map<u64, (String, String)>>;
+pub type Want = Tree<String, Map<u64, (String, String)>>;
 
 pub fn flag(soul: &str) -> String {
     format!("{FP}{soul}")
 }
 
 pub fn presence(name: &str) -> Nd {
-    Nd::Map(vec![(KEYS[0].to_string(), Nd::Str(name.to_string())), (KEYS[1].to_string(), Nd::Bool(true)), (KEYS[2].to_string(), Nd::Bool(false))])
+    presence_as(name, true)
+}
+
+fn presence_as(name: &str, lazy: bool) -> Nd {
+    Nd::Map(vec![(KEYS[0].to_string(), Nd::Str(name.to_string())), (KEYS[1].to_string(), Nd::Bool(lazy)), (KEYS[2].to_string(), Nd::Bool(false))])
+}
+
+pub fn in_soil(a: &Nd) -> bool {
+    a.get("Dynamic").and_then(|d| d.get(SOIL)) == Some(&Nd::Bool(true))
 }
 
 fn table<'a>(y: &'a By, name: &str) -> Res<&'a [Nd]> {
@@ -91,6 +100,7 @@ pub fn apply(a: &mut Nd, soul: &str, list: &By, exps: &mut Tree<String, Vec<Nd>>
         a.set(KEY, presence(soul));
         return Ok(false);
     };
+    let lazy: bool = !in_soil(a) || p.get(KEYS[1]) != Some(&Nd::Bool(false));
     let (old, terms): (String, Vec<Nd>) = old_terms(list, p)?;
     let name: String = exp_name(soul, &old);
     let f: Vec<Nd> = formula(soul, terms);
@@ -101,11 +111,11 @@ pub fn apply(a: &mut Nd, soul: &str, list: &By, exps: &mut Tree<String, Vec<Nd>>
             exps.insert(name.clone(), f);
         }
     }
-    a.set(KEY, presence(&name));
+    a.set(KEY, presence_as(&name, lazy));
     Ok(true)
 }
 
-fn put(w: &mut Want, file: &str, h: u64, id: &str, f: &str) -> Res<()> {
+pub fn put(w: &mut Want, file: &str, h: u64, id: &str, f: &str) -> Res<()> {
     let m: &mut Map<u64, (String, String)> = w.entry(file.to_string()).or_default();
     match m.get(&h) {
         Some(x) if x.0 != id || x.1 != f => Err(E::Msg(format!("enemy souls: {file} {h:016x} is both {} and {id}", x.0))),
@@ -122,10 +132,6 @@ fn dir_of(file: &str) -> &str {
 }
 
 pub fn stage(rf: &mut Rf, have: Hv, d: &Data, rows: &[Row], puts: &[Put]) -> Res<(Vec<Ot>, Tally)> {
-    stage_mode(rf, have, d, rows, puts, crate::enemy_souls::Mode::Enemies)
-}
-
-pub fn stage_mode(rf: &mut Rf, have: Hv, d: &Data, rows: &[Row], puts: &[Put], mode: crate::enemy_souls::Mode) -> Res<(Vec<Ot>, Tally)> {
     let mut t: Tally = Tally::default();
     let bound: Vec<(&Row, &str)> = rows
         .iter()
@@ -166,34 +172,10 @@ pub fn stage_mode(rf: &mut Rf, have: Hv, d: &Data, rows: &[Row], puts: &[Put], m
             }
         }
     }
-    if let Some(soul) = d.kind("Enemy_Skulltula_Gold").filter(|k| !k.soul_exempt).and_then(|k| k.soul.as_deref()) {
-        let active: bool = mode.regional() || rows.iter().any(|r| matches!(&r.verdict, Vd::Bound(s) if s == soul));
-        if active {
-            let f_default: String = flag(soul);
-            let cd: crate::slice::data::Data = crate::slice::data::Data::load()?;
-            for loc in cd.cat.locs.iter().filter(|l| l.kind == crate::slice::skulls::KIND) {
-                let f: String = if mode.regional() {
-                    let Some(rf_b) = crate::hints::area::area_of(&cd, &loc.name).as_deref().and_then(crate::enemy_souls::souls::region_for_area) else {
-                        continue;
-                    };
-                    rf_b.flag.to_string()
-                } else {
-                    f_default.clone()
-                };
-                let pid: String = format!("gs/{}", loc.name);
-                let mut n: usize = 0;
-                for r in &loc.refs {
-                    for file in &r.files {
-                        put(&mut want, file, r.hash, &pid, &f)?;
-                        n += 1;
-                    }
-                }
-                if n > 0 {
-                    need.insert(pid, Some(n));
-                }
-            }
-        }
-    }
+    commit(rf, have, want, need, t)
+}
+
+pub fn commit(rf: &mut Rf, have: Hv, want: Want, need: Map<String, Option<usize>>, mut t: Tally) -> Res<(Vec<Ot>, Tally)> {
     let list: By = By::parse(&raw(rf, have, LIST)?.0)?;
     let mut exps: Tree<String, Vec<Nd>> = Tree::new();
     let mut hits: Map<String, usize> = Map::new();
@@ -360,6 +342,55 @@ mod tests {
         assert!(apply(&mut actor(Some(odd)), s, &l, &mut exps).is_err());
     }
 
+    #[test]
+    fn a_soft_soil_gold_skulltula_keeps_its_own_check_and_every_other_actor_gets_the_lazy_one_on_planted_data() {
+        let l: By = planted_list();
+        let s: &str = "Ootrr_EnemySoul_A";
+        for (soil, was, want) in [(true, false, false), (true, true, true), (false, false, true), (false, true, true)] {
+            let mut a: Nd = actor(Some(old("Old_Flag", false, was)));
+            a.set("Dynamic", Nd::Map(vec![(SOIL.to_string(), Nd::Bool(soil))]));
+            let mut exps: Tree<String, Vec<Nd>> = Tree::new();
+            assert!(apply(&mut a, s, &l, &mut exps).unwrap());
+            assert_eq!(a.get(KEY), Some(&old(&exp_name(s, "Old_Flag"), false, want)), "soil {soil}, lazy before {was}");
+        }
+    }
+
+    #[test]
+    fn every_soft_soil_gold_skulltula_waits_for_its_soul_and_keeps_the_check_its_soil_needs() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let cd: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let flagged: Vec<u8> = crate::zs::compress_raw(&gold_list(&mut rf), None).unwrap();
+        let have = |p: &str| -> Option<Vec<u8>> { if p == LIST { Some(flagged.clone()) } else { None } };
+        let (outs, _): (Vec<Ot>, Tally) = crate::difficulty::gold_presence::stage(&mut rf, &have, &cd).unwrap();
+        let start: String = exp_name(crate::enemy_souls::souls::GOLD[0].flag, "Gimmick_MagicBeanSoil_");
+        let mut linked: usize = 0;
+        let mut locked: usize = 0;
+        let mut bad: Vec<String> = Vec::new();
+        for o in outs.iter().filter(|o| o.path.ends_with(EXT)) {
+            let acts: Vec<Nd> = actors(&By::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap());
+            for a in acts.iter().filter(|a| in_soil(a)) {
+                let h: u64 = hof(a).unwrap();
+                let soils: usize = acts
+                    .iter()
+                    .filter(|x| x.get("Dynamic").is_some_and(|d| d.get("DiveInsectGameData").is_some()))
+                    .filter(|x| x.get("Links").and_then(Nd::as_arr).is_some_and(|l| l.iter().any(|k| k.get("Dst") == Some(&Nd::U64(h)))))
+                    .count();
+                assert_eq!(soils, 1, "{} {h}: one soil names it", o.path);
+                linked += 1;
+                let p: &Nd = a.get(KEY).unwrap();
+                locked += usize::from(p.get(KEYS[0]).and_then(Nd::as_str).unwrap().starts_with(&start));
+                if p.get(KEYS[1]) != Some(&Nd::Bool(false)) {
+                    bad.push(format!("{} {h}", o.path));
+                }
+            }
+        }
+        println!("SOIL {linked} soft soil Gold Skulltulas, {locked} wait for the soul, {} with a lazy check", bad.len());
+        assert_eq!((linked, locked), (10, 10));
+        assert!(bad.is_empty(), "{} of {linked} soft soil Gold Skulltulas have a lazy check: {bad:?}", bad.len());
+    }
+
     fn actors(y: &By) -> Vec<Nd> {
         y.root.get("Actors").and_then(Nd::as_arr).unwrap_or(&[]).to_vec()
     }
@@ -486,7 +517,7 @@ mod tests {
                         }
                         let (on, terms): (String, Vec<Nd>) = old_terms(list, p).unwrap();
                         let name: String = exp_name(f, &on);
-                        if b.get(KEY) != Some(&presence(&name)) {
+                        if b.get(KEY) != Some(&presence_as(&name, !in_soil(a))) {
                             bad.push(format!("{} {:?}: not the formula presence {name}", o.path, hof(a)));
                             continue;
                         }
@@ -530,17 +561,6 @@ mod tests {
                 m.entry(f.clone()).or_default().insert(p.hash.unwrap(), flag(s));
             }
         }
-        if let Some(soul) = d.kind("Enemy_Skulltula_Gold").filter(|k| !k.soul_exempt).and_then(|k| k.soul.as_deref()) {
-            let gf: String = flag(soul);
-            let cd: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
-            for loc in cd.cat.locs.iter().filter(|l| l.kind == crate::slice::skulls::KIND) {
-                for r in &loc.refs {
-                    for file in &r.files {
-                        m.entry(file.clone()).or_default().insert(r.hash, gf.clone());
-                    }
-                }
-            }
-        }
         m
     }
 
@@ -571,12 +591,7 @@ mod tests {
         let base = |rf: &mut Rf, p: &str| -> Vec<u8> { rf.read_zs(p).unwrap() };
         let s: Seen = compare(&mut rf, &outs, &base, &souls, &list, &built);
         assert_eq!((s.plain, s.exp, s.files, s.maps.len()), (t.plain, t.exp, t.files, t.maps));
-        let gs: usize = if d.kind("Enemy_Skulltula_Gold").is_some_and(|k| !k.soul_exempt && k.soul.is_some()) {
-            crate::slice::data::Data::load().unwrap().cat.locs.iter().filter(|l| l.kind == crate::slice::skulls::KIND).map(|l| l.refs.iter().map(|r| r.files.len()).sum::<usize>()).sum()
-        } else {
-            0
-        };
-        assert_eq!(t.plain + t.exp, c.bound + gs, "each bound vanilla placement and Gold Skulltula is one actor");
+        assert_eq!(t.plain + t.exp, c.bound, "each bound vanilla placement is one actor and no Gold Skulltula is among them");
         assert_eq!(t.unwritten, 0);
         assert_eq!(outs.len(), t.files + usize::from(t.formulas > 0));
         let old: By = By::parse(&with_flags(&mut rf)).unwrap();
@@ -775,5 +790,144 @@ mod tests {
     #[test]
     fn swapped_and_extra_enemies_take_the_soul_of_their_final_kind_and_only_their_presence_changes() {
         on_off(Mix::PureRandom, 100, "souls-09");
+    }
+
+    const GS: &str = "Enemy_Skulltula_Gold";
+
+    fn gold_list(rf: &mut Rf) -> Vec<u8> {
+        let raw: Vec<u8> = rf.read_zs(LIST).unwrap();
+        crate::enemy_souls::flags::add_flags_gold(&raw, crate::enemy_souls::Mode::Off, true, &[]).unwrap()
+    }
+
+    fn gold_pairs(rf: &mut Rf) -> BS<(String, u64)> {
+        let mut out: BS<(String, u64)> = BS::new();
+        for f in files(rf).unwrap().into_iter().filter(|f| f.ends_with(EXT)) {
+            let y: By = By::parse(&rf.read_zs(&f).unwrap()).unwrap();
+            for a in actors(&y).iter().filter(|a| crate::difficulty::extras::gyaml(a) == GS) {
+                out.insert((f.clone(), hof(a).unwrap()));
+            }
+        }
+        out
+    }
+
+    fn gold_free(rf: &mut Rf, outs: &[Ot]) -> usize {
+        let cd: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let hs: BS<u64> = crate::difficulty::gold_presence::spots(&cd).unwrap().keys().copied().collect();
+        let mut seen: usize = 0;
+        for o in outs.iter().filter(|o| o.path.ends_with(EXT)) {
+            let was: By = By::parse(&rf.read_zs(&o.path).unwrap()).unwrap();
+            let now: By = By::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+            let (va, na): (Vec<Nd>, Vec<Nd>) = (actors(&was), actors(&now));
+            let was_h: BS<u64> = va.iter().filter_map(hof).collect();
+            let added: Vec<String> = na.iter().filter(|b| hof(b).is_none_or(|h| !was_h.contains(&h))).map(|b| crate::difficulty::extras::gyaml(b).to_string()).collect();
+            if !added.is_empty() {
+                println!("GOLD FREE {}: the build adds {} actors ({added:?}), none a Gold Skulltula", o.path, added.len());
+            }
+            assert!(added.iter().all(|g| g != GS), "{}: the build adds a Gold Skulltula", o.path);
+            for a in va.iter().filter(|a| hof(a).is_some_and(|h| hs.contains(&h))) {
+                let b: &Nd = na.iter().find(|b| hof(b) == hof(a)).unwrap_or_else(|| panic!("{}: a Gold Skulltula is gone", o.path));
+                {
+                    assert_eq!(a, b, "{}: a Gold Skulltula changed", o.path);
+                    assert!(b.get(KEY).and_then(|p| p.get(KEYS[0])).and_then(Nd::as_str).is_none_or(|n| !n.starts_with(FP)), "{}: a Gold Skulltula is locked by a soul", o.path);
+                    seen += 1;
+                }
+            }
+        }
+        seen
+    }
+
+    #[test]
+    fn enemy_souls_in_both_groupings_lock_no_gold_skulltula_in_the_built_maps() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let o: Opts = Opts::default();
+        for mode in [crate::enemy_souls::Mode::Enemies, crate::enemy_souls::Mode::Regional] {
+            let outs: Vec<Ot> = dm::stage_planned_mode(&mut rf, &o, &none, "gs-free", &[], &mut Vec::new(), &mut false, mode).unwrap();
+            assert!(outs.iter().any(|x| x.path.ends_with(EXT)));
+            let seen: usize = gold_free(&mut rf, &outs);
+            println!("GOLD FREE {mode:?}: {seen} Gold Skulltula actors sit in the {} map files this mode writes, none changed", outs.iter().filter(|x| x.path.ends_with(EXT)).count());
+            assert!(seen > 0, "{mode:?}: the comparison saw no Gold Skulltula, so it proves nothing");
+        }
+    }
+
+    #[test]
+    fn the_gold_lock_holds_every_gold_skulltula_actor_by_the_soul_and_changes_nothing_else() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let cd: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let flagged: Vec<u8> = crate::zs::compress_raw(&gold_list(&mut rf), None).unwrap();
+        let have = |p: &str| -> Option<Vec<u8>> { if p == LIST { Some(flagged.clone()) } else { None } };
+        let (outs, t): (Vec<Ot>, Tally) = crate::difficulty::gold_presence::stage(&mut rf, &have, &cd).unwrap();
+        let spots: Tree<u64, Vec<String>> = crate::difficulty::gold_presence::spots(&cd).unwrap();
+        let gf: String = crate::enemy_souls::souls::GOLD[0].flag.to_string();
+        let mut souls: Map<String, Map<u64, String>> = Map::new();
+        let mut pairs: BS<(String, u64)> = BS::new();
+        for (h, fs) in &spots {
+            for f in fs {
+                souls.entry(f.clone()).or_default().insert(*h, gf.clone());
+                pairs.insert((f.clone(), *h));
+            }
+        }
+        let list: By = By::parse(&gold_list(&mut rf)).unwrap();
+        let built: By = list_of(&mut rf, &outs);
+        let base = |rf: &mut Rf, p: &str| -> Vec<u8> { rf.read_zs(p).unwrap() };
+        let s: Seen = compare(&mut rf, &outs, &base, &souls, &list, &built);
+        assert_eq!(spots.len(), 100);
+        assert_eq!((s.plain + s.exp, t.plain + t.exp), (pairs.len(), pairs.len()));
+        assert_eq!(gold_pairs(&mut rf), pairs, "the lock holds every Gold Skulltula actor of the game's maps");
+        println!("GOLD LOCK: {} Gold Skulltulas = {} actors in {} map files, {} plain presence, {} under {} formulas", spots.len(), pairs.len(), t.files, t.plain, t.exp, t.formulas);
+        let old: By = By::parse(&gold_list(&mut rf)).unwrap();
+        let (ob, nb): (&[Nd], &[Nd]) = (table(&old, "BoolExp").unwrap(), table(&built, "BoolExp").unwrap());
+        assert_eq!(&nb[..ob.len()], ob, "the game's formulas are kept");
+        assert_eq!(nb.len() - ob.len(), t.formulas);
+        assert_eq!(table(&old, "Bool").unwrap(), table(&built, "Bool").unwrap());
+        let have2 = |p: &str| -> Option<Vec<u8>> { outs.iter().find(|o| o.path == p).map(|o| o.z.clone()) };
+        assert!(crate::difficulty::gold_presence::stage(&mut rf, &have2, &cd).is_err(), "a second patch is refused");
+    }
+
+    #[test]
+    fn the_gold_lock_and_the_enemy_lock_write_different_flags_into_one_list_and_each_actor_one_of_them() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let d: &Data = data().unwrap();
+        let cd: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let raw: Vec<u8> = rf.read_zs(LIST).unwrap();
+        let both: Vec<u8> = crate::enemy_souls::flags::add_flags_gold(&raw, crate::enemy_souls::Mode::Enemies, true, &[]).unwrap();
+        let flagged: Vec<u8> = crate::zs::compress_raw(&both, None).unwrap();
+        let rows: Vec<Row> = bound(d, true, &[], &[]);
+        let have = |p: &str| -> Option<Vec<u8>> { if p == LIST { Some(flagged.clone()) } else { None } };
+        let (first, _): (Vec<Ot>, Tally) = stage(&mut rf, &have, d, &rows, &[]).unwrap();
+        let have2 = |p: &str| -> Option<Vec<u8>> { first.iter().find(|o| o.path == p).map(|o| o.z.clone()).or_else(|| have(p)) };
+        let (second, t): (Vec<Ot>, Tally) = crate::difficulty::gold_presence::stage(&mut rf, &have2, &cd).unwrap();
+        let all: usize = gold_pairs(&mut rf).len();
+        assert_eq!(t.plain + t.exp, all);
+        let mut merged: Vec<Ot> = first.clone();
+        crate::difficulty::merge(&mut merged, second);
+        let list: By = list_of(&mut rf, &merged);
+        let rows_t: &[Nd] = table(&list, "BoolExp").unwrap();
+        let gold_rows: usize = rows_t.iter().filter(|r| r.get("Hash").is_some() && r.get("Values").is_some()).count();
+        println!("GOLD plus ENEMY: one list with {gold_rows} formula rows");
+        let hs: BS<u64> = crate::difficulty::gold_presence::spots(&cd).unwrap().keys().copied().collect();
+        let mut gold: usize = 0;
+        let mut enemy: usize = 0;
+        for o in merged.iter().filter(|o| o.path.ends_with(EXT)) {
+            let y: By = By::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+            for a in actors(&y) {
+                let n: String = a.get(KEY).and_then(|p| p.get(KEYS[0])).and_then(Nd::as_str).unwrap_or("").to_string();
+                let g: bool = n.contains(&crate::enemy_souls::souls::GOLD[0].flag);
+                if hof(&a).is_some_and(|h| hs.contains(&h)) && crate::difficulty::extras::gyaml(&a) == GS {
+                    assert!(g && !n.contains("Ootrr_EnemySoul_Skulltula"), "{}: {n}", o.path);
+                    gold += 1;
+                } else if n.starts_with(FP) {
+                    assert!(!g, "{}: an enemy is locked by the Gold Skulltula Soul", o.path);
+                    enemy += 1;
+                }
+            }
+        }
+        assert_eq!(gold, all);
+        assert!(enemy > 0);
     }
 }

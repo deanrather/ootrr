@@ -19,6 +19,7 @@ const PYTHON: &str = "python";
 const LIMIT: Dur = Dur::from_secs(240);
 const LOOK_LIMIT: Dur = Dur::from_secs(30);
 const STALE: Dur = Dur::from_secs(15);
+const AGAIN: Dur = Dur::from_secs(1);
 const KEPT: usize = 8;
 const LINE: usize = 300;
 
@@ -259,14 +260,12 @@ pub fn users(why: &str) -> bool {
     !why.contains(UNSURE) && (why.starts_with(HANDS_ON) || OWN.iter().any(|s| why.contains(s)))
 }
 
+pub fn pipe_path(row: &Row) -> String {
+    if row.pipe.starts_with(r"\\.\pipe\") { row.pipe.clone() } else { format!(r"\\.\pipe\{}", tail(&row.pipe)) }
+}
+
 pub fn target(row: &Row) -> String {
-    if !row.run.is_empty() {
-        row.run.clone()
-    } else if row.pipe.starts_with(r"\\.\pipe\") {
-        row.pipe.clone()
-    } else {
-        format!(r"\\.\pipe\{}", tail(&row.pipe))
-    }
+    if row.run.is_empty() { pipe_path(row) } else { row.run.clone() }
 }
 
 #[cfg(test)]
@@ -444,6 +443,15 @@ struct Cache {
     looking: bool,
 }
 
+impl Cache {
+    fn begin(&mut self) -> bool {
+        let gone: bool = matches!((&self.out, self.pid), (Some(Ok(rows)), Some(pid)) if !rows.iter().any(|r| r.pid == pid));
+        let due: bool = !self.looking && self.at.is_none_or(|t| t.elapsed() >= if gone { AGAIN } else { STALE });
+        self.looking |= due;
+        due
+    }
+}
+
 #[derive(Clone)]
 pub struct Finder {
     cache: Arc<Mutex<Cache>>,
@@ -463,8 +471,7 @@ impl Finder {
     }
 
     fn refresh(&self, tools: &P, c: &mut Cache) {
-        if !c.looking && c.at.is_none_or(|t| t.elapsed() >= STALE) {
-            c.looking = true;
+        if c.begin() {
             let (cache, py): (Arc<Mutex<Cache>>, Vec<String>) = (Arc::clone(&self.cache), vec![PYTHON.to_string(), "-I".to_string(), attach_of(tools).to_string_lossy().into_owned(), "list".to_string(), "--json".to_string()]);
             thread::spawn(move || {
                 let text: Arc<Mutex<String>> = Arc::new(Mutex::new(String::new()));
@@ -624,6 +631,26 @@ mod tests {
         let r: Vec<Row> = rows(LIST).unwrap();
         assert_eq!(r.iter().map(|r| r.pid).collect::<Vec<u32>>(), [10, 11, 12, 13]);
         assert!(rows("{").is_err() && rows("{}").is_err());
+    }
+
+    #[test]
+    fn feat_a_game_missing_from_a_fresh_list_is_looked_for_again_once_a_second_and_never_twice_at_once() {
+        let ago = |s: f64| Inst::now().checked_sub(Dur::from_secs_f64(s));
+        let mut c: Cache = Cache { pid: Some(99), at: ago(0.5), out: Some(rows(LIST)), looking: false };
+        let polls = |c: &mut Cache| (0..10).filter(|_| c.begin()).count();
+        assert_eq!(polls(&mut c), 0);
+        c.at = ago(1.0);
+        assert_eq!(polls(&mut c), 1);
+        c.looking = false;
+        c.at = ago(0.0);
+        assert_eq!(polls(&mut c), 0);
+        c.pid = Some(10);
+        c.at = ago(5.0);
+        assert_eq!(polls(&mut c), 0);
+        c.at = ago(15.0);
+        assert_eq!(polls(&mut c), 1);
+        let mut failed: Cache = Cache { pid: Some(99), at: ago(5.0), out: Some(Err("x".into())), looking: false };
+        assert_eq!(polls(&mut failed), 0);
     }
 
     #[test]

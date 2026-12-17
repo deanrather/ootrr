@@ -26,6 +26,7 @@ mod guard;
 mod icon_store;
 mod jobs;
 pub mod live;
+pub mod look;
 pub mod native_pick;
 mod pathsafe;
 pub mod opener;

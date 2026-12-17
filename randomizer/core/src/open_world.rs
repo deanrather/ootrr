@@ -2,6 +2,7 @@ pub mod ainb_edit;
 pub mod cucco_reset;
 pub mod darunia;
 pub mod fortress;
+pub mod gc_signs;
 pub mod gerudo;
 pub mod guard;
 pub mod kak_gate;

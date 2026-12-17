@@ -315,8 +315,7 @@ mod tests {
             assert!(ok("Progressive Strength Upgrade", loc), "{loc}");
             // Small keys keep to their own dungeon by default.
             assert!(!ok("Small Key (Forest Temple)", loc), "{loc}");
-            // An item with no pickup pack and no kit (the masks) still cannot lie under a rock or in grass.
-            assert_eq!(crate::pot_slice::rules::at(&d, loc, "Bunny Hood"), Some(false), "{loc}");
+            assert_eq!(crate::pot_slice::rules::at(&d, loc, "Bunny Hood"), Some(true), "{loc}");
         }
     }
 

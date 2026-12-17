@@ -274,7 +274,7 @@ fn difficulty() -> Vec<Setting> {
         Setting::toggle(d::VOLVAGIA_NUM, d::VOLVAGIA, "difficulty", "Volvagia Roams Hyrule Field", false)
             .tip("As an adult, Volvagia roams Hyrule Field and drops a Purple Rupee when beaten. She returns each visit until defeated in the Fire Temple. Untested in game."),
         Setting::toggle(d::MEGA_LIKE_NUM, d::MEGA_LIKE, "difficulty", "Shield-Storage Like Likes", false)
-            .tip("Friendly Like Likes near the Deku Tree store your shield for a shieldless run. Beat one to get your shield back. Untested in game."),
+            .tip("Small green Like Likes near the Deku Tree store your shield for a shieldless run. They stay where they are and fall to one hit. Beat one to get your shield back. Untested in game."),
         Setting::toggle(d::FUSES_NUM, d::FUSES, "difficulty", "Random Fuses", false)
             .tip("Bombs, Bombchus and lit Deku Sticks get random fuse times."),
         Setting::choice(d::timers::NUM, d::timers::SETTING, "difficulty", "Shorter Timers", "off")
@@ -698,6 +698,12 @@ pub fn build() -> Schema {
             .dep(crate::enemy_souls::SETTING, super::model::Cond::Is(Value::Bool(true))),
     );
     s.push(
+        Setting::choice(crate::gold_souls::NUM, crate::gold_souls::SETTING, "shuffle", "Gold Skulltula Souls", crate::gold_souls::OFF)
+            .tip(crate::gold_souls::TIP)
+            .opt(crate::gold_souls::OFF, "Off", "Gold Skulltulas always appear.")
+            .opt(crate::gold_souls::ONE, "One Soul", "No Gold Skulltula appears until the Gold Skulltula Soul is found."),
+    );
+    s.push(
         Setting::toggle(46, crate::flow_extra::potion::SETTING, "shuffle", "Market Potion Shop bottle and Red Potion", false)
             .tip("The Market Potion Shop's free bottle and Red Potion hold random items. Go as a child, by day, after meeting Zelda, carrying an empty bottle.")
             .when("shuffle_rewards", "supported"),
@@ -844,9 +850,9 @@ pub fn build() -> Schema {
     );
     s.push(
         Setting::choice(crate::bombchu_open::NUM, crate::bombchu_open::SETTING, "world", "Bombchu Bowling", "vanilla")
-            .tip("When the Bombchu Bowling Alley in Castle Town opens. The Bombchu Shop is open from the start either way.")
+            .tip("What opens the Bombchu Bowling Alley in Castle Town. The Bombchu Shop is open from the start either way.")
             .opt("vanilla", "Vanilla", "Opens once Dodongo's Cavern is cleared, as in the original game.")
-            .opt("bomb_bag", "Bomb Bag", "Opens once you have your first Bomb Bag, or the Bombchu Bag when the seed has one."),
+            .opt("bomb_bag", "Bag for Bombchus", "Opens with your first Bomb Bag, or with the Bombchu Bag instead when Bombchus need their own bag."),
     );
     s.push(
         Setting::toggle(57, "bombchus_in_logic", "world", "Bombchus in logic (experimental)", false)

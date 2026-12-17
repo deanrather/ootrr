@@ -1297,8 +1297,12 @@ fn give_at_warp(f: &mut Flow, entry: &str, scene: &str, g: &SceneGive) -> Res<()
             let p: usize = from.ok_or_else(|| Error::Msg(format!("story skip: {entry} starts on its warp scene")))?;
             let k1: Kind = player(f, "EventTriggerParticipateEvent", None)?;
             let k2: Kind = player(f, "EventPlayerUnequip", Some(Cont { items: vec![item("IsWaitEnd", Val::Bool(1))] }))?;
+            let was: usize = f.events.len();
             let give: u16 = item_get(f, &format!("{REWARD_PREFIX}{scene}"), g, at, &[entry])?;
             let head: u16 = chain(f, &format!("{REWARD_PREFIX}{scene}_Join_"), vec![k1, k2], give)?;
+            for e in f.events[was..].iter_mut().filter(|e| !e.name.starts_with(REWARD_PREFIX)) {
+                e.name = format!("{REWARD_PREFIX}{scene}_{}", e.name);
+            }
             return redirect(f, p, at, head);
         }
         let next: u16 = match &f.events[i].kind {
@@ -2937,6 +2941,26 @@ mod tests {
             assert_eq!(left, 0, "a blue warp still changes to {boot}");
         }
         Bf::parse(&b.write().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn every_event_a_real_dungeon_reward_adds_is_named_as_the_reward() {
+        let Some(root) = dump() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        for actor in ["Item_Bomb", "Weapon_Range_Bow"] {
+            let mut b: Bf = Bf::parse(&rf.read_zs(ENDING_FILE).unwrap()).unwrap();
+            patch_endings(&mut b).unwrap();
+            patch_fire_ending(&mut b).unwrap();
+            let was: usize = b.flows.iter().find(|f| f.name == ENDING_FLOW).unwrap().events.len();
+            let gives: Vec<(&str, &[&str], SceneGive)> =
+                REWARD_SCENES.iter().map(|(_, scene, extra)| (*scene, *extra, SceneGive { actor: actor.to_string(), family: None, key: None, line: None, mark: None, bag: crate::bombchu_bag::Bag::One })).collect();
+            patch_reward_gives(&mut b, &gives).unwrap();
+            let f: &Flow = b.flows.iter().find(|f| f.name == ENDING_FLOW).unwrap();
+            let other: Vec<&str> = f.events[was..].iter().map(|e| e.name.as_str()).filter(|n| !n.starts_with(REWARD_PREFIX) && !n.starts_with(ENDING_PREFIX)).collect();
+            assert!(other.is_empty(), "{actor}: {other:?}");
+        }
     }
 
     #[test]

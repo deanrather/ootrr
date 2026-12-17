@@ -4,6 +4,7 @@ use std::collections::{BTreeMap as BM, BTreeSet as BS};
 use std::path::Path;
 
 use crate::bfevfl::{Bf, Case, Cont, Event, Flow, Kind as Ev, Val};
+use crate::boss_shuffle::Pairing as Pg;
 use crate::dungeon_credit::{action_slot, flag, set_bool, DUNGEONS, HOLDER, SET};
 use crate::dungeon_grant::struct_of;
 use crate::dungeon_text::{compose, is_english, name as text_of, place_label, NAMES, PLACES};
@@ -350,12 +351,12 @@ fn msbt_of(es: &[sarc::Entry], name: &str) -> Res<Msbt> {
     msbt::parse(&e.data)
 }
 
-pub fn text_file(raw: &[u8], packs: &BS<Pack>, english: bool) -> Res<Vec<u8>> {
+pub fn text_file(raw: &[u8], packs: &BS<Pack>, english: bool, door: Option<&Pg>) -> Res<Vec<u8>> {
     let mut es: Vec<sarc::Entry> = sarc::parse(raw)?;
     let places: Msbt = msbt_of(&es, PLACES)?;
     let mut m: Msbt = msbt_of(&es, NAMES)?;
     for p in packs {
-        put_texts(&mut m, &places, &p.name(), *p, english)?;
+        put_texts(&mut m, &places, &p.name(), *p, english, door)?;
     }
     sarc::set(&mut es, NAMES, m.write()?);
     sarc::write(&es)
@@ -368,11 +369,12 @@ fn shelf_name(b: &crate::boss_souls::Boss, english: bool) -> String {
     b.shown().split(' ').map(|w| if w == "Soul" { w.to_string() } else { format!("{{201.13}}{w}") }).collect::<Vec<String>>().join(" ")
 }
 
-fn soul_text(m: &mut Msbt, p: &Pack, own: &str, english: bool) -> Res<()> {
+fn soul_text(m: &mut Msbt, p: &Pack, own: &str, english: bool, door: Option<&Pg>) -> Res<()> {
     let b: &crate::boss_souls::Boss = crate::boss_souls::of_tag(p.dungeon).ok_or_else(|| E::Msg(format!("dungeon packs: {} is not a boss soul", p.dungeon)))?;
+    let said: String = crate::boss_souls::said(b, door);
     m.put_markup(&format!("{own}_Name"), &shelf_name(b, english))?;
-    m.put_markup(&format!("{own}_GetMessage"), b.text)?;
-    m.put_markup(&crate::shelf::text::caption(own), &shop_text(b))?;
+    m.put_markup(&format!("{own}_GetMessage"), &said)?;
+    m.put_markup(&crate::shelf::text::caption(own), &shop_text(&said))?;
     Ok(())
 }
 
@@ -383,14 +385,14 @@ fn tcg_text(m: &mut Msbt, own: &str, english: bool) -> Res<()> {
     Ok(())
 }
 
-pub fn shop_text(b: &crate::boss_souls::Boss) -> String {
-    b.text.replacen("You found the soul of", "The soul of", 1).replacen(" can now be ", " can be ", 1)
+pub fn shop_text(text: &str) -> String {
+    text.replacen("You found the soul of", "The soul of", 1).replacen(" can now be ", " can be ", 1)
 }
 
-pub fn put_texts(m: &mut Msbt, places: &Msbt, own: &str, p: Pack, english: bool) -> Res<()> {
+pub fn put_texts(m: &mut Msbt, places: &Msbt, own: &str, p: Pack, english: bool, door: Option<&Pg>) -> Res<()> {
     let v: &str = p.kind.vanilla();
     if p.kind == Kind::Soul {
-        soul_text(m, &p, own, english)?;
+        soul_text(m, &p, own, english, door)?;
     } else if p.kind == Kind::Tcg {
         tcg_text(m, own, english)?;
     } else {
@@ -412,13 +414,13 @@ pub fn places_of(es: &[sarc::Entry]) -> Res<Msbt> {
     msbt_of(es, PLACES)
 }
 
-pub fn stage_text(rf: &mut Romfs, more: &mut Vec<Out>, packs: &BS<Pack>) -> Res<()> {
+pub fn stage_text(rf: &mut Romfs, more: &mut Vec<Out>, packs: &BS<Pack>, door: Option<&Pg>) -> Res<()> {
     if packs.is_empty() {
         return Ok(());
     }
     for l in languages(rf)? {
         let english: bool = is_english(&l);
-        crate::dungeon_grant::merge(rf, more, &l, |raw: &[u8]| text_file(raw, packs, english))?;
+        crate::dungeon_grant::merge(rf, more, &l, |raw: &[u8]| text_file(raw, packs, english, door))?;
     }
     Ok(())
 }
@@ -611,7 +613,7 @@ mod tests {
     #[test]
     fn a_soul_on_a_shelf_describes_the_soul_not_the_compass() {
         for b in crate::boss_souls::Mode::All.bosses() {
-            let t: String = shop_text(b);
+            let t: String = shop_text(b.text);
             assert!(t.starts_with("The soul of "), "{t}");
             assert!(!t.contains("You found") && !t.contains(" now "), "{t}");
         }
@@ -619,14 +621,14 @@ mod tests {
         let packs: BS<Pack> = ["Phantom", "Barinade"].iter().map(|t| Pack { kind: Kind::Soul, dungeon: t }).collect();
         for l in languages(&mut rf).unwrap() {
             let raw: Vec<u8> = rf.read_zs(&l).unwrap();
-            let out: Vec<u8> = text_file(&raw, &packs, is_english(&l)).unwrap();
+            let out: Vec<u8> = text_file(&raw, &packs, is_english(&l), None).unwrap();
             let es: Vec<sarc::Entry> = sarc::parse(&out).unwrap();
             let mut m: Msbt = msbt_of(&es, NAMES).unwrap();
             for p in &packs {
                 let b: &crate::boss_souls::Boss = crate::boss_souls::of_tag(p.dungeon).unwrap();
                 assert!(!crate::shelf::text::add(&mut m, &p.name()).unwrap(), "{l} {}: the shelf keeps the soul's own caption", p.name());
                 let shown: String = msbt::to_markup(&m.text(&crate::shelf::text::caption(&p.name())).unwrap());
-                assert_eq!(shown, shop_text(b), "{l} {}", p.name());
+                assert_eq!(shown, shop_text(b.text), "{l} {}", p.name());
                 let compass: String = msbt::to_markup(&m.text(&format!("{}_GetCaption", Kind::Soul.vanilla())).unwrap());
                 assert_ne!(shown, compass, "{l} {}", p.name());
             }
@@ -642,7 +644,7 @@ mod tests {
         let mut english: usize = 0;
         for l in languages(&mut rf).unwrap() {
             let raw: Vec<u8> = rf.read_zs(&l).unwrap();
-            let out: Vec<u8> = text_file(&raw, &packs, is_english(&l)).unwrap();
+            let out: Vec<u8> = text_file(&raw, &packs, is_english(&l), None).unwrap();
             let es: Vec<sarc::Entry> = sarc::parse(&out).unwrap();
             let m: Msbt = msbt_of(&es, NAMES).unwrap();
             if is_english(&l) {
@@ -666,7 +668,7 @@ mod tests {
         let packs: BS<Pack> = Kind::ALL.iter().map(|k| Pack { kind: *k, dungeon: "FireTemple" }).chain([Pack { kind: Kind::Boss, dungeon: "InsideGanonCastle" }, Pack { kind: Kind::Small, dungeon: "GerudoTrainingGround" }, Pack { kind: Kind::Map, dungeon: "InsideJabuJabuBelly" }]).collect();
         for l in languages(&mut rf).unwrap() {
             let raw: Vec<u8> = rf.read_zs(&l).unwrap();
-            let out: Vec<u8> = text_file(&raw, &packs, is_english(&l)).unwrap();
+            let out: Vec<u8> = text_file(&raw, &packs, is_english(&l), None).unwrap();
             let es: Vec<sarc::Entry> = sarc::parse(&out).unwrap();
             let m: Msbt = msbt_of(&es, NAMES).unwrap();
             for p in &packs {
@@ -833,7 +835,7 @@ mod tests {
         let mut n: usize = 0;
         for l in languages(&mut rf).unwrap() {
             let raw: Vec<u8> = rf.read_zs(&l).unwrap();
-            let out: Vec<u8> = text_file(&raw, &packs, is_english(&l)).unwrap();
+            let out: Vec<u8> = text_file(&raw, &packs, is_english(&l), None).unwrap();
             let es: Vec<sarc::Entry> = sarc::parse(&out).unwrap();
             let m: Msbt = msbt_of(&es, NAMES).unwrap();
             for sfx in ["_Name", "_GetMessage", "_GetCaption"] {
@@ -941,9 +943,9 @@ mod tests {
             let raw: Vec<u8> = rf.read_zs(&l).unwrap();
             let english: bool = is_english(&l);
             let vm: Msbt = msbt_of(&sarc::parse(&raw).unwrap(), NAMES).unwrap();
-            let off: Msbt = msbt_of(&sarc::parse(&text_file(&raw, &packs, english).unwrap()).unwrap(), NAMES).unwrap();
+            let off: Msbt = msbt_of(&sarc::parse(&text_file(&raw, &packs, english, None).unwrap()).unwrap(), NAMES).unwrap();
             let on: crate::key_rings::Scope = crate::key_rings::enter(&scope_seed(TCG_RING));
-            let m: Msbt = msbt_of(&sarc::parse(&text_file(&raw, &packs, english).unwrap()).unwrap(), NAMES).unwrap();
+            let m: Msbt = msbt_of(&sarc::parse(&text_file(&raw, &packs, english, None).unwrap()).unwrap(), NAMES).unwrap();
             let (name, get): (Vec<Tok>, Vec<Tok>) = crate::slice::tcg_keys::key_texts(&vm, english, false).unwrap();
             drop(on);
             let shown: String = msbt::to_markup(&m.text(&format!("{TCG_NAME}_Name")).unwrap());

@@ -925,6 +925,7 @@ pub fn stage_with_mode(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &M
     if plans.is_empty() {
         return Ok((Vec::new(), Vec::new()));
     }
+    crate::custom_enemies::anchors::attach(rf, overrides.values().map(String::as_str), &mut outs)?;
     let was: Vec<u8> = source(rf, have, GRAPH)?;
     for p in &plans {
         let mut a: Ainb = Ainb::parse(&was)?;
