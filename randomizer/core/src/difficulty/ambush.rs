@@ -617,9 +617,12 @@ mod tests {
         }
     }
 
-    fn reach(a: &Ainb, e: usize, out: &mut Vec<String>) {
+    fn reach(a: &Ainb, e: usize, plug: i64, out: &mut Vec<String>) {
         use crate::ainb::Input;
-        if a.el_name(e) == crate::gerudo_card::GET_BOOL {
+        let name: &str = a.el_name(e);
+        let first: bool = name == crate::gerudo_card::GET_BOOL || name == crate::difficulty::gates::HIT_NODE;
+        assert_eq!(plug, i64::from(!first), "{name} is read on the wrong output");
+        if name == crate::gerudo_card::GET_BOOL {
             out.push(a.in_str(e, "GameDataNameBool").unwrap().to_string());
             return;
         }
@@ -628,11 +631,12 @@ mod tests {
         };
         let x: Input = a.input(crate::difficulty::gates::BOOL, g).unwrap();
         if x.src >= 0 {
-            return reach(a, x.src as usize, out);
+            return reach(a, x.src as usize, i64::from(x.plug), out);
         }
         let start: usize = (-100 - x.src as i64) as usize;
         for j in start..start + x.plug as usize {
-            reach(a, crate::door_open::multi_entry(a, j).unwrap().0 as usize, out);
+            let (el, p): (u16, u16) = crate::door_open::multi_entry(a, j).unwrap();
+            reach(a, el as usize, i64::from(p), out);
         }
     }
 
@@ -642,7 +646,7 @@ mod tests {
         let x: crate::ainb::Input = a.input(BOOL, a.find_in(i, BOOL, CREATE).unwrap()).unwrap();
         let mut out: Vec<String> = Vec::new();
         if x.src >= 0 {
-            reach(a, x.src as usize, &mut out);
+            reach(a, x.src as usize, i64::from(x.plug), &mut out);
         }
         out.sort();
         out
