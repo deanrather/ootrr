@@ -513,7 +513,7 @@ fn rule_active(picks: &[Pk], r: &Rule) -> bool {
 pub fn fix(rf: &mut Rf, have: Hv, picks: &[Pk]) -> Res<Vec<Ot>> {
     let mut outs: Vec<Ot> = Vec::new();
     for r in RULES {
-        if rule_active(picks, r) && have(r.ainb).is_none() {
+        if false && rule_active(picks, r) && have(r.ainb).is_none() {
             let raw: Vec<u8> = rf.read(r.ainb)?;
             let edited: Vec<u8> = rewrite_rule(&raw, r)?;
             outs.push(Ot { path: r.ainb.to_string(), old: raw.len(), new: edited.len(), z: edited });
