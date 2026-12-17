@@ -14,6 +14,8 @@ const UNCHECKED: &str = "Not checked:";
 
 pub struct Index {
     paths: Vec<String>,
+    names: Vec<String>,
+    members: BM<String, Vec<(String, String)>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -49,8 +51,14 @@ pub struct Look<'a> {
 }
 
 impl Index {
-    pub fn build(fs: &Files) -> Res<Index> {
-        Ok(Index { paths: fs.all()? })
+    pub fn build(fs: &Files, look: &Look) -> Res<Index> {
+        let paths: Vec<String> = fs.all()?;
+        let names: Vec<String> = paths.iter().map(|p| look.name(p, parent(p))).collect();
+        Ok(Index { paths, names, members: BM::new() })
+    }
+
+    pub fn entries(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.paths.iter().zip(&self.names).flat_map(move |(p, n)| std::iter::once((p.as_str(), n.as_str())).chain(self.members.get(p).into_iter().flatten().map(|(m, r)| (m.as_str(), r.as_str()))))
     }
 
     fn under(&self, pre: &str) -> &[String] {
@@ -116,14 +124,21 @@ impl Look<'_> {
         }
     }
 
+    fn name(&self, path: &str, inner_parent: &str) -> String {
+        readable(path, self.row(inner_parent).map_or("default", |r| r.name.as_str()), self.kinds)
+    }
+
     fn file(&self, path: &str, inner_parent: &str, kind: Kind, size: Option<u64>) -> Node {
-        let rule: &str = self.row(inner_parent).map_or("default", |r| r.name.as_str());
-        Node { path: path.to_string(), real_name: last(path).to_string(), readable: readable(path, rule, self.kinds), kind, size, count: None, description: None, unchecked: false }
+        Node { path: path.to_string(), real_name: last(path).to_string(), readable: self.name(path, inner_parent), kind, size, count: None, description: None, unchecked: false }
     }
 }
 
 fn last(p: &str) -> &str {
     p.rsplit('/').next().unwrap_or(p)
+}
+
+fn parent(p: &str) -> &str {
+    p.rsplit_once('/').map_or("", |x| x.0)
 }
 
 fn join(a: &str, b: &str) -> String {
@@ -157,12 +172,12 @@ fn archive_of<'p>(ix: &Index, path: &'p str) -> Option<(&'p str, &'p str)> {
     ends.map(|i| (&path[..i], path.get(i + 1..).unwrap_or(""))).find(|(a, _)| is_archive(a) && ix.has(a))
 }
 
-pub fn children(fs: &mut Files, ix: &Index, look: &Look, path: &str, from: usize) -> Res<Option<Page>> {
+pub fn children(fs: &mut Files, ix: &mut Index, look: &Look, path: &str, from: usize) -> Res<Option<Page>> {
     if !path.is_empty() && path.split('/').any(|s| s.is_empty() || s == "." || s == "..") {
         return Err(Error::BadPath(path.to_string()));
     }
     if let Some((arc, inner)) = archive_of(ix, path) {
-        return members(fs, look, arc, inner, from);
+        return members(fs, ix, look, arc, inner, from);
     }
     let pre: String = if path.is_empty() { String::new() } else { format!("{path}/") };
     let under: &[String] = ix.under(&pre);
@@ -181,9 +196,20 @@ pub fn children(fs: &mut Files, ix: &Index, look: &Look, path: &str, from: usize
     Ok(Some(Page { nodes, total, from }))
 }
 
-fn members(fs: &mut Files, look: &Look, arc: &str, inner: &str, from: usize) -> Res<Option<Page>> {
+fn members(fs: &mut Files, ix: &mut Index, look: &Look, arc: &str, inner: &str, from: usize) -> Res<Option<Page>> {
     let b: Vec<u8> = fs.read_zs(arc)?;
     let sizes: BM<String, u64> = sarc::parse(&b)?.into_iter().map(|e| (e.name, e.data.len() as u64)).collect();
+    if !ix.members.contains_key(arc) {
+        let all: Vec<(String, String)> = sizes
+            .keys()
+            .map(|k| {
+                let p: String = format!("{arc}/{k}");
+                let n: String = look.name(&p, parent(k));
+                (p, n)
+            })
+            .collect();
+        ix.members.insert(arc.to_string(), all);
+    }
     let pre: String = if inner.is_empty() { String::new() } else { format!("{inner}/") };
     let under: Vec<&str> = sizes.keys().filter_map(|k| k.strip_prefix(pre.as_str())).collect();
     if under.is_empty() && !inner.is_empty() {
@@ -203,7 +229,7 @@ fn members(fs: &mut Files, look: &Look, arc: &str, inner: &str, from: usize) -> 
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use std::path::{Path as P, PathBuf as PB};
     use std::time::Instant;
@@ -229,31 +255,31 @@ mod tests {
             std::fs::write(d.join(format!("Tex/t{i:04}.bntx.zs")), "").unwrap();
         }
         let mut fs: Files = crate::files::tests::folder(&d);
-        let ix: Index = Index::build(&fs).unwrap();
         let k: BM<String, String> = none();
         let look: Look = Look { layout: None, kinds: &k };
-        let root: Page = children(&mut fs, &ix, &look, "", 0).unwrap().unwrap();
+        let mut ix: Index = Index::build(&fs, &look).unwrap();
+        let root: Page = children(&mut fs, &mut ix, &look, "", 0).unwrap().unwrap();
         assert_eq!(names(&root), [("Banc", Kind::Folder, Some(3)), ("Pack", Kind::Folder, Some(1)), ("Tex", Kind::Folder, Some(1200))]);
-        let banc: Page = children(&mut fs, &ix, &look, "Banc", 0).unwrap().unwrap();
+        let banc: Page = children(&mut fs, &mut ix, &look, "Banc", 0).unwrap().unwrap();
         assert_eq!(names(&banc), [("Graveyard", Kind::Folder, Some(2)), ("x.bin", Kind::File, None)]);
         assert_eq!(banc.nodes[1].size, Some(5));
         assert_eq!(banc.nodes[1].path, "Banc/x.bin");
-        let pack: Page = children(&mut fs, &ix, &look, "Pack/Actor", 0).unwrap().unwrap();
+        let pack: Page = children(&mut fs, &mut ix, &look, "Pack/Actor", 0).unwrap().unwrap();
         assert_eq!(pack.nodes[0].kind, Kind::Archive);
         let pages: Vec<(usize, usize, String)> = [0, 500, 1000]
             .iter()
             .map(|&f| {
-                let p: Page = children(&mut fs, &ix, &look, "Tex", f).unwrap().unwrap();
+                let p: Page = children(&mut fs, &mut ix, &look, "Tex", f).unwrap().unwrap();
                 (p.total, p.nodes.len(), p.nodes[0].real_name.clone())
             })
             .collect();
         assert_eq!(pages, [(1200, 500, "t0000.bntx.zs".to_string()), (1200, 500, "t0500.bntx.zs".to_string()), (1200, 200, "t1000.bntx.zs".to_string())]);
-        assert_eq!(children(&mut fs, &ix, &look, "Tex", 1200).unwrap().unwrap().nodes.len(), 0);
+        assert_eq!(children(&mut fs, &mut ix, &look, "Tex", 1200).unwrap().unwrap().nodes.len(), 0);
         for bad in ["../x", "Banc/../Pack", "Banc//Graveyard", "/Banc", "Banc/"] {
-            assert!(matches!(children(&mut fs, &ix, &look, bad, 0), Err(Error::BadPath(_))), "{bad}");
+            assert!(matches!(children(&mut fs, &mut ix, &look, bad, 0), Err(Error::BadPath(_))), "{bad}");
         }
         for gone in ["Nope", "Banc/x.bin", "Ban"] {
-            assert!(children(&mut fs, &ix, &look, gone, 0).unwrap().is_none(), "{gone}");
+            assert!(children(&mut fs, &mut ix, &look, gone, 0).unwrap().is_none(), "{gone}");
         }
         std::fs::remove_dir_all(&d).unwrap();
     }
@@ -284,9 +310,13 @@ mod tests {
         assert_eq!(j.get("size"), Some(&Json::Null));
     }
 
-    fn game() -> Option<PB> {
+    pub(in crate::romfs_tree) fn game() -> Option<PB> {
         let r: PB = PB::from(std::env::var("OOTRR_ROMFS").ok().filter(|r| !r.is_empty())?);
         Some(r)
+    }
+
+    pub(in crate::romfs_tree) fn modkit_layout() -> Option<Layout> {
+        P::new(env!("CARGO_MANIFEST_DIR")).ancestors().map(|a| a.join("modkit/data/romfs-layout.json")).find(|f| f.exists()).map(|f| Layout::load(&f).unwrap())
     }
 
     #[test]
@@ -295,15 +325,15 @@ mod tests {
             println!("SKIPPED: OOTRR_ROMFS is not set");
             return;
         };
-        let t: Instant = Instant::now();
-        let mut fs: Files = Files::folder(&root).unwrap();
-        let ix: Index = Index::build(&fs).unwrap();
-        println!("index of {} paths in {:?}", ix.paths.len(), t.elapsed());
-        let layout: Option<Layout> = P::new(env!("CARGO_MANIFEST_DIR")).ancestors().map(|a| a.join("modkit/data/romfs-layout.json")).find(|f| f.exists()).map(|f| Layout::load(&f).unwrap());
+        let layout: Option<Layout> = modkit_layout();
         let k: BM<String, String> = none();
         let look: Look = Look { layout: layout.as_ref(), kinds: &k };
         let t: Instant = Instant::now();
-        let root: Page = children(&mut fs, &ix, &look, "", 0).unwrap().unwrap();
+        let mut fs: Files = Files::folder(&root).unwrap();
+        let mut ix: Index = Index::build(&fs, &look).unwrap();
+        println!("index of {} paths in {:?}", ix.paths.len(), t.elapsed());
+        let t: Instant = Instant::now();
+        let root: Page = children(&mut fs, &mut ix, &look, "", 0).unwrap().unwrap();
         println!("root in {:?}", t.elapsed());
         assert_eq!(root.total, 50);
         assert!(root.nodes.iter().all(|n| n.kind == Kind::Folder));
@@ -313,18 +343,18 @@ mod tests {
             assert_eq!(root.nodes.iter().map(|n| n.path.as_str()).collect::<Vec<&str>>(), tops);
         }
         let t: Instant = Instant::now();
-        let tex: Page = children(&mut fs, &ix, &look, "Tex", 0).unwrap().unwrap();
+        let tex: Page = children(&mut fs, &mut ix, &look, "Tex", 0).unwrap().unwrap();
         println!("Tex ({} children) in {:?}", tex.total, t.elapsed());
-        assert_eq!(children(&mut fs, &ix, &look, "Pack/Actor", 0).unwrap().unwrap().total, 8373);
-        let tek: Page = children(&mut fs, &ix, &look, "Pack/Actor/Enemy_Tektite_Red.pack.zs", 0).unwrap().unwrap();
+        assert_eq!(children(&mut fs, &mut ix, &look, "Pack/Actor", 0).unwrap().unwrap().total, 8373);
+        let tek: Page = children(&mut fs, &mut ix, &look, "Pack/Actor/Enemy_Tektite_Red.pack.zs", 0).unwrap().unwrap();
         let below: usize = tek.nodes.iter().map(|n| n.count.unwrap_or(1)).sum();
         println!("Tektite: {:?}", names(&tek));
         assert_eq!(below, 171);
         let count = |n: &str| tek.nodes.iter().find(|x| x.real_name == n && x.kind == Kind::Folder).and_then(|x| x.count);
         assert_eq!((count("AI"), count("Component")), (Some(28), Some(54)));
-        let ai: Page = children(&mut fs, &ix, &look, "Pack/Actor/Enemy_Tektite_Red.pack.zs/AI", 0).unwrap().unwrap();
+        let ai: Page = children(&mut fs, &mut ix, &look, "Pack/Actor/Enemy_Tektite_Red.pack.zs/AI", 0).unwrap().unwrap();
         assert!(ai.nodes.iter().all(|n| n.path.starts_with("Pack/Actor/Enemy_Tektite_Red.pack.zs/AI/")));
-        let banc: Page = children(&mut fs, &ix, &look, "Banc/Graveyard", 0).unwrap().unwrap();
+        let banc: Page = children(&mut fs, &mut ix, &look, "Banc/Graveyard", 0).unwrap().unwrap();
         let first: &Node = banc.nodes.iter().find(|n| n.kind == Kind::File).unwrap();
         assert_eq!(first.readable, "Graveyard (adult, dynamic)");
     }

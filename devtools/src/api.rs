@@ -27,6 +27,7 @@ use crate::page;
 use crate::place;
 use crate::mat::V3;
 use crate::romfs_tree::layout::Layout;
+use crate::romfs_tree::search::search;
 use crate::romfs_tree::tree::{Index as TreeIndex, Look, Page, children};
 use std::collections::BTreeMap as BM;
 use crate::seeds;
@@ -1109,15 +1110,19 @@ impl Api {
         self.kinds.get_or_init(|| self.enemy_repo_root().and_then(|r| crate::enemies::names(&r).ok()).unwrap_or_default())
     }
 
-    fn romfs_list(&self, path: &str, from: usize) -> Hr<Page> {
+    fn romfs_tree<T>(&self, f: impl FnOnce(&mut Files, &mut TreeIndex, &Look) -> Res<T>) -> Hr<T> {
         let look: Look = Look { layout: self.layout().ok(), kinds: self.kinds() };
-        let page: Option<Page> = self.with(|s| {
-            let ix: &TreeIndex = match s.tree.as_ref() {
+        self.with(|s| {
+            let ix: &mut TreeIndex = match s.tree.as_mut() {
                 Some(i) => i,
-                None => s.tree.insert(TreeIndex::build(&s.lib.fs)?),
+                None => s.tree.insert(TreeIndex::build(&s.lib.fs, &look)?),
             };
-            children(&mut s.lib.fs, ix, &look, path, from)
-        })?;
+            f(&mut s.lib.fs, ix, &look)
+        })
+    }
+
+    fn romfs_list(&self, path: &str, from: usize) -> Hr<Page> {
+        let page: Option<Page> = self.romfs_tree(|fs, ix, look| children(fs, ix, look, path, from))?;
         page.ok_or_else(|| Fail::new(404, &format!("the game has no folder or archive {path}")))
     }
 
@@ -1266,6 +1271,7 @@ impl Api {
                 let from: usize = r.param("from").map_or(Ok(0), str::parse).map_err(|_| Fail::bad("from is not a number"))?;
                 Answer::json(&self.romfs_list(r.param("path").unwrap_or(""), from)?.json())
             }
+            "/api/romfs/search" => Answer::json(&self.romfs_tree(|_, ix, _| Ok(search(ix, r.param("q").unwrap_or(""))))?.json()),
             "/api/graph/check-actor" => {
                 let kind: &str = p("kind")?;
                 let mi: Option<usize> = match r.param("mod") {
@@ -3610,6 +3616,17 @@ mod tests {
         assert_eq!(ask(&[("path", "Nope")]).status, 404);
         assert_eq!(ask(&[("path", "../x")]).status, 422);
         assert_eq!(ask(&[("path", "Banc"), ("from", "x")]).status, 400);
+        let find = |q: &str| -> Json {
+            let mut r: Req = rq("GET", "/api/romfs/search", &[], "");
+            r.query = vec![("q".to_string(), q.to_string())];
+            let a: Answer = api.answer(&r);
+            assert_eq!(a.status, 200);
+            ootrr_core::json::parse(&String::from_utf8(a.body).unwrap()).unwrap()
+        };
+        let hits = |j: &Json| -> Vec<String> { j.get("hits").and_then(Json::as_arr).unwrap().iter().filter_map(|h| h.get("path").and_then(Json::as_str).map(str::to_string)).collect() };
+        assert_eq!(hits(&find("A.BIN")), ["Banc/Graveyard/a.bin"]);
+        assert_eq!(find("a.bin").get("more"), Some(&Json::Bool(false)));
+        assert_eq!(hits(&find("a")), Vec::<String>::new());
         std::fs::remove_dir_all(&game).unwrap();
     }
 }
