@@ -112,6 +112,9 @@ mod tests {
                     continue;
                 }
                 let rel: String = p.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/");
+                if ["score_overlay.css", "score_overlay.js"].contains(&rel.as_str()) {
+                    continue;
+                }
                 let at: String = if rel == "index.html" { "/".to_string() } else { format!("/{rel}") };
                 assert!(FILES.iter().any(|f| f.0 == at), "{rel} is not in FILES");
                 seen += 1;

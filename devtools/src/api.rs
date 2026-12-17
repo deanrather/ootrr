@@ -1897,6 +1897,14 @@ pub fn validate_path_field(field: &str, value: &str, game_ctx: &str, update_ctx:
     }
 }
 
+fn ground_map(defs: &[crate::maps::Def], here: &str) -> Option<String> {
+    if defs.iter().any(|d| d.base == here) {
+        return Some(here.to_string());
+    }
+    let fam: &str = warp::family(here);
+    defs.iter().filter(|d| warp::family(&d.base) == fam).min_by_key(|d| (d.variant, d.base.len())).map(|d| d.base.clone())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3471,5 +3479,17 @@ mod tests {
             "locations.json",
             &catalog_text(&[POT_A, &POT_B.replace("Rupee (1)", "Rupee (5)").replace("Obj_Rupee_Green", "Obj_Rupee_Blue")]),
         );
+    }
+
+    #[test]
+    fn live_graph_finds_the_games_map_by_name_then_by_family() {
+        let def = |base: &str, variant: bool| crate::maps::Def { base: base.to_string(), area: base.to_string(), body: base.to_string(), tiles: std::collections::BTreeSet::new(), variant };
+        let defs: Vec<crate::maps::Def> = vec![def("KokiriForest_Child", false), def("KokiriForest_Adult", false), def("HyruleField", false), def("HyruleField_Night", true)];
+        assert_eq!(ground_map(&defs, "KokiriForest_Adult").as_deref(), Some("KokiriForest_Adult"));
+        assert_eq!(ground_map(&defs, "HyruleField").as_deref(), Some("HyruleField"));
+        assert_eq!(ground_map(&defs, "HyruleField_Child").as_deref(), Some("HyruleField"));
+        assert_eq!(ground_map(&defs, "KokiriForest").as_deref(), Some("KokiriForest_Child"));
+        assert_eq!(ground_map(&defs, "FireTemple"), None);
+        assert_eq!(ground_map(&[], "HyruleField"), None);
     }
 }
