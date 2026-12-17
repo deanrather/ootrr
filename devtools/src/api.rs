@@ -26,6 +26,7 @@ use crate::names::Names;
 use crate::page;
 use crate::place;
 use crate::mat::V3;
+use crate::romfs_tree::layout::Layout;
 use crate::seeds;
 use crate::spots;
 use crate::warp::{self, Finder, Row, Warps};
@@ -69,6 +70,7 @@ pub struct Api {
     names: Mutex<Option<Arc<Names>>>,
     data: OnceLock<Data>,
     words: OnceLock<Words>,
+    layout: OnceLock<Result<Layout, String>>,
     shown: Mutex<Option<Shown>>,
     live: OnceLock<Mutex<Live>>,
     why: Mutex<String>,
@@ -209,7 +211,7 @@ fn is_longshot_post(path: &str) -> bool {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), flag_watch: Watcher::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), skinning: Mutex::new(()), editing: Mutex::new(()), page_dir: None, fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None), score_port: None }
+        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), layout: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), flag_watch: Watcher::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), skinning: Mutex::new(()), editing: Mutex::new(()), page_dir: None, fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None), score_port: None }
     }
 
     pub fn with_score_port(mut self, port: Option<u16>) -> Api {
@@ -1089,6 +1091,16 @@ impl Api {
         once(&self.words, crate::need::words)
     }
 
+    fn layout(&self) -> Result<&Layout, &str> {
+        self.layout
+            .get_or_init(|| match self.longshot_mod.as_deref() {
+                Some(m) => Layout::load(&m.join("data").join("romfs-layout.json")).map_err(|e| e.to_string()),
+                None => Err("romfs-layout.json: DevTools runs without --longshot-mod".into()),
+            })
+            .as_ref()
+            .map_err(String::as_str)
+    }
+
     fn live(&self) -> Res<MutexGuard<'_, Live>> {
         Ok(lock(once(&self.live, || Ok(Mutex::new(Live::new()?)))?))
     }
@@ -1226,6 +1238,10 @@ impl Api {
                 let kind: &str = p("kind")?;
                 Answer::json(&self.with(|s| crate::graph::pack_one(&mut s.lib, kind))?)
             }
+            "/api/romfs/layout" => Answer::json(&match self.layout() {
+                Ok(l) => l.json.clone(),
+                Err(e) => Json::obj().with("error", e.into()),
+            }),
             "/api/graph/check-actor" => {
                 let kind: &str = p("kind")?;
                 let mi: Option<usize> = match r.param("mod") {
@@ -3511,5 +3527,27 @@ mod tests {
         assert_eq!(ground_map(&defs, "KokiriForest").as_deref(), Some("KokiriForest_Child"));
         assert_eq!(ground_map(&defs, "FireTemple"), None);
         assert_eq!(ground_map(&[], "HyruleField"), None);
+    }
+
+    #[test]
+    fn feat_romfs_layout_route_answers_the_file_or_its_error_never_a_failure() {
+        let body = |a: &Api| -> Json {
+            let r: Answer = a.answer(&rq("GET", "/api/romfs/layout", &[], ""));
+            assert_eq!(r.status, 200);
+            ootrr_core::json::parse(&String::from_utf8_lossy(&r.body)).unwrap()
+        };
+        let e: Json = body(&Api::new(false, false));
+        assert!(e.get("error").and_then(Json::as_str).unwrap().contains("--longshot-mod"));
+        let mk: PB = std::env::temp_dir().join(format!("ootrr-devtools-api-layout-{}", std::process::id()));
+        std::fs::create_dir_all(mk.join("data")).unwrap();
+        let f: PB = mk.join("data").join("romfs-layout.json");
+        std::fs::write(&f, "{bad").unwrap();
+        let e: Json = body(&Api::new(false, false).with_longshot_mod(Some(mk.clone())));
+        assert!(e.get("error").and_then(Json::as_str).unwrap().contains("romfs-layout.json: json:"), "{e:?}");
+        std::fs::write(&f, r#"{"name_rules":{"default":"d"},"viewer_keys":{},"rows":[{"path":"","description":"root","name":"default","count":0}]}"#).unwrap();
+        let ok: Json = body(&Api::new(false, false).with_longshot_mod(Some(mk.clone())));
+        assert_eq!(ok.get("rows").and_then(Json::as_arr).map(|r| r.len()), Some(1));
+        assert!(ok.get("error").is_none());
+        let _ = std::fs::remove_dir_all(&mk);
     }
 }
