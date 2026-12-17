@@ -26,6 +26,7 @@ use crate::names::Names;
 use crate::page;
 use crate::place;
 use crate::mat::V3;
+use crate::romfs_tree::details::{self, Facts as Known};
 use crate::romfs_tree::layout::Layout;
 use crate::romfs_tree::search::search;
 use crate::romfs_tree::tree::{Index as TreeIndex, Look, Page, children};
@@ -61,6 +62,7 @@ struct Shown {
     skins: crate::skins::Cache,
     groups: Option<(String, Option<usize>, Arc<Groups>)>,
     tree: Option<TreeIndex>,
+    facts: Known,
 }
 
 #[derive(Default, Clone)]
@@ -1113,12 +1115,25 @@ impl Api {
     fn romfs_tree<T>(&self, f: impl FnOnce(&mut Files, &mut TreeIndex, &Look) -> Res<T>) -> Hr<T> {
         let look: Look = Look { layout: self.layout().ok(), kinds: self.kinds() };
         self.with(|s| {
-            let ix: &mut TreeIndex = match s.tree.as_mut() {
-                Some(i) => i,
-                None => s.tree.insert(TreeIndex::build(&s.lib.fs, &look)?),
-            };
+            let ix: &mut TreeIndex = TreeIndex::kept(&mut s.tree, &s.lib.fs, &look)?;
             f(&mut s.lib.fs, ix, &look)
         })
+    }
+
+    fn romfs_file(&self, path: &str) -> Hr<Json> {
+        let look: Look = Look { layout: self.layout().ok(), kinds: self.kinds() };
+        let tables: Option<(crate::goals::Tables, std::collections::BTreeSet<String>)> = details::wants_groups(path).then(|| (self.goal_tables(), self.not_goal()));
+        let d: Option<Json> = self.with(|s| {
+            if let Some((t, n)) = &tables
+                && s.facts.groups.is_none()
+            {
+                s.facts.groups = Some(details::logic_maps(&crate::tables::summary(&mut s.lib, t, n)?));
+            }
+            s.facts.load(&mut s.lib.fs)?;
+            let ix: &mut TreeIndex = TreeIndex::kept(&mut s.tree, &s.lib.fs, &look)?;
+            details::of(&mut s.lib.fs, ix, &look, &s.facts, path)
+        })?;
+        d.ok_or_else(|| Fail::new(404, &format!("the game has no file or folder {path}")))
     }
 
     fn romfs_list(&self, path: &str, from: usize) -> Hr<Page> {
@@ -1136,7 +1151,7 @@ impl Api {
         let lib: Library = Library::open(Files::open(game, update)?, found)?;
         let name: String = game.file_name().and_then(|n| n.to_str()).unwrap_or("game").to_string();
         let n: usize = lib.defs.len();
-        *slot = Some(Shown { name, game: update.is_none().then(|| game.to_path_buf()), lib, flags: None, skins: Default::default(), groups: None, tree: None });
+        *slot = Some(Shown { name, game: update.is_none().then(|| game.to_path_buf()), lib, flags: None, skins: Default::default(), groups: None, tree: None, facts: Known::default() });
         *lock(&self.gs_index) = None;
         *lock(&self.paths) = OpenPaths {
             game: game.to_string_lossy().into_owned(),
@@ -1271,6 +1286,7 @@ impl Api {
                 let from: usize = r.param("from").map_or(Ok(0), str::parse).map_err(|_| Fail::bad("from is not a number"))?;
                 Answer::json(&self.romfs_list(r.param("path").unwrap_or(""), from)?.json())
             }
+            "/api/romfs/file" => Answer::json(&self.romfs_file(r.param("path").unwrap_or(""))?),
             "/api/romfs/search" => Answer::json(&self.romfs_tree(|_, ix, _| Ok(search(ix, r.param("q").unwrap_or(""))))?.json()),
             "/api/graph/check-actor" => {
                 let kind: &str = p("kind")?;
@@ -3332,6 +3348,7 @@ mod tests {
             skins: Default::default(),
             groups: None,
             tree: None,
+            facts: Known::default(),
         });
         let u1: Answer = api.answer(&no_game);
         assert_eq!(u1.status, 200);
@@ -3603,6 +3620,7 @@ mod tests {
             skins: Default::default(),
             groups: None,
             tree: None,
+            facts: Known::default(),
         });
         let root: Answer = ask(&[]);
         assert_eq!(root.status, 200);
@@ -3627,6 +3645,18 @@ mod tests {
         assert_eq!(hits(&find("A.BIN")), ["Banc/Graveyard/a.bin"]);
         assert_eq!(find("a.bin").get("more"), Some(&Json::Bool(false)));
         assert_eq!(hits(&find("a")), Vec::<String>::new());
+        let file = |path: &str| -> Answer {
+            let mut r: Req = rq("GET", "/api/romfs/file", &[], "");
+            r.query = vec![("path".to_string(), path.to_string())];
+            api.answer(&r)
+        };
+        let a: Answer = file("Banc/Graveyard/a.bin");
+        assert_eq!(a.status, 200);
+        let j: Json = ootrr_core::json::parse(&String::from_utf8(a.body).unwrap()).unwrap();
+        assert_eq!((j.get("kind").and_then(Json::as_str), j.get("size").and_then(Json::as_i64), j.get("dict")), (Some("file"), Some(2), Some(&Json::Null)));
+        assert_eq!(file("Banc").status, 200);
+        assert_eq!(file("Banc/none.bin").status, 404);
+        assert_eq!(file("../x").status, 422);
         std::fs::remove_dir_all(&game).unwrap();
     }
 }

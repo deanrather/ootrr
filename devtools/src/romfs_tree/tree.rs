@@ -57,17 +57,24 @@ impl Index {
         Ok(Index { paths, names, members: BM::new() })
     }
 
+    pub fn kept<'a>(slot: &'a mut Option<Index>, fs: &Files, look: &Look) -> Res<&'a mut Index> {
+        match slot {
+            Some(i) => Ok(i),
+            None => Ok(slot.insert(Index::build(fs, look)?)),
+        }
+    }
+
     pub fn entries(&self) -> impl Iterator<Item = (&str, &str)> {
         self.paths.iter().zip(&self.names).flat_map(move |(p, n)| std::iter::once((p.as_str(), n.as_str())).chain(self.members.get(p).into_iter().flatten().map(|(m, r)| (m.as_str(), r.as_str()))))
     }
 
-    fn under(&self, pre: &str) -> &[String] {
+    pub(super) fn under(&self, pre: &str) -> &[String] {
         let start: usize = self.paths.partition_point(|p| p.as_str() < pre);
         let n: usize = self.paths[start..].partition_point(|p| p.starts_with(pre));
         &self.paths[start..start + n]
     }
 
-    fn has(&self, p: &str) -> bool {
+    pub(super) fn has(&self, p: &str) -> bool {
         self.paths.binary_search_by(|x| x.as_str().cmp(p)).is_ok()
     }
 }
@@ -106,7 +113,7 @@ impl Page {
 }
 
 impl Look<'_> {
-    fn row(&self, folder: &str) -> Option<&Row> {
+    pub(super) fn row(&self, folder: &str) -> Option<&Row> {
         self.layout.and_then(|l| l.row_for(folder))
     }
 
@@ -124,7 +131,7 @@ impl Look<'_> {
         }
     }
 
-    fn name(&self, path: &str, inner_parent: &str) -> String {
+    pub(super) fn name(&self, path: &str, inner_parent: &str) -> String {
         readable(path, self.row(inner_parent).map_or("default", |r| r.name.as_str()), self.kinds)
     }
 
@@ -133,19 +140,26 @@ impl Look<'_> {
     }
 }
 
-fn last(p: &str) -> &str {
+pub(super) fn last(p: &str) -> &str {
     p.rsplit('/').next().unwrap_or(p)
 }
 
-fn parent(p: &str) -> &str {
+pub(super) fn parent(p: &str) -> &str {
     p.rsplit_once('/').map_or("", |x| x.0)
+}
+
+pub(super) fn checked(path: &str) -> Res<()> {
+    if !path.is_empty() && path.split('/').any(|s| s.is_empty() || s == "." || s == "..") {
+        return Err(Error::BadPath(path.to_string()));
+    }
+    Ok(())
 }
 
 fn join(a: &str, b: &str) -> String {
     if a.is_empty() { b.to_string() } else { format!("{a}/{b}") }
 }
 
-fn is_archive(p: &str) -> bool {
+pub(super) fn is_archive(p: &str) -> bool {
     ARCHIVES.iter().any(|s| p.ends_with(s))
 }
 
@@ -167,15 +181,13 @@ fn window(all: Vec<(String, Option<usize>)>, from: usize) -> (usize, Vec<(String
     (total, all.into_iter().skip(from).take(PAGE).collect())
 }
 
-fn archive_of<'p>(ix: &Index, path: &'p str) -> Option<(&'p str, &'p str)> {
+pub(super) fn archive_of<'p>(ix: &Index, path: &'p str) -> Option<(&'p str, &'p str)> {
     let ends = path.match_indices('/').map(|m| m.0).chain(std::iter::once(path.len()));
     ends.map(|i| (&path[..i], path.get(i + 1..).unwrap_or(""))).find(|(a, _)| is_archive(a) && ix.has(a))
 }
 
 pub fn children(fs: &mut Files, ix: &mut Index, look: &Look, path: &str, from: usize) -> Res<Option<Page>> {
-    if !path.is_empty() && path.split('/').any(|s| s.is_empty() || s == "." || s == "..") {
-        return Err(Error::BadPath(path.to_string()));
-    }
+    checked(path)?;
     if let Some((arc, inner)) = archive_of(ix, path) {
         return members(fs, ix, look, arc, inner, from);
     }
