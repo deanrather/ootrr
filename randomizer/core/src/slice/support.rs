@@ -631,6 +631,8 @@ pub fn plan(s: &Settings) -> Res<Plan> {
             crate::difficulty::minibosses::note(true)
         } else if n == crate::difficulty::minions::NOTE {
             crate::difficulty::minions::SOULS_NOTE.to_string()
+        } else if n == crate::difficulty::backup::NOTE && enemy_souls_mode == crate::enemy_souls::Mode::Enemies {
+            crate::difficulty::backup::SOULS_NOTE.to_string()
         } else {
             n
         }
@@ -1507,6 +1509,21 @@ mod tests {
             s.set(crate::enemy_souls::SETTING, Value::Bool(souls)).unwrap();
             let p: Plan = plan(&s).unwrap();
             assert!(p.notes.iter().any(|n| n == want) && !p.notes.iter().any(|n| n == gone), "souls {souls}: {:?}", p.notes);
+        }
+    }
+
+    #[test]
+    fn feat_with_enemy_souls_by_enemy_the_notes_say_no_enemy_calls_for_backup() {
+        use crate::difficulty::backup::{NOTE, SOULS_NOTE};
+        use crate::enemy_souls::{MODE_ENEMIES, MODE_REGIONAL, MODE_SETTING};
+        assert!(!SOULS_NOTE.contains(';') && SOULS_NOTE.ends_with(NOTE.split_once(". ").unwrap().1));
+        for (souls, mode, want, gone) in [(false, MODE_ENEMIES, NOTE, SOULS_NOTE), (true, MODE_ENEMIES, SOULS_NOTE, NOTE), (true, MODE_REGIONAL, NOTE, SOULS_NOTE)] {
+            let mut s: Settings = Settings::default();
+            s.set(crate::difficulty::BACKUP, Value::Bool(true)).unwrap();
+            s.set(crate::enemy_souls::SETTING, Value::Bool(souls)).unwrap();
+            s.set(MODE_SETTING, Value::s(mode)).unwrap();
+            let p: Plan = plan(&s).unwrap();
+            assert!(p.notes.iter().any(|n| n == want) && !p.notes.iter().any(|n| n == gone), "souls {souls} {mode}: {:?}", p.notes);
         }
     }
 

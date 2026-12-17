@@ -17,6 +17,8 @@ use crate::zs;
 pub use hook::{actor_of, flag, switch, ACTOR_INFO, GLOBAL, GRAPH, GRAPHS, MODULES, STALFOS_GRAPH};
 
 pub const LABEL: &str = "enemy backup";
+pub const NOTE: &str = "An ordinary enemy that fights you for 10 to 25 seconds calls in one weaker enemy at its side, once. Helpers never call anyone. Bosses, minibosses and Iron Knuckles never call.";
+pub const SOULS_NOTE: &str = "With Enemy Souls grouped by enemy, no enemy calls for backup, because a caller cannot check its helper's soul. Grouped by region, an ordinary enemy that fights you for 10 to 25 seconds calls in one weaker enemy at its side, once. Helpers never call anyone. Bosses, minibosses and Iron Knuckles never call.";
 pub const ADDED: usize = 26 + fx::CUE_ADDED;
 pub const HOOK: Hook = Hook { label: LABEL, taken, build };
 pub const REQUEST: &str = "OneShotActorHolderTryRequestCreateActor";

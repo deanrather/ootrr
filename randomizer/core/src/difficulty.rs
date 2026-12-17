@@ -255,7 +255,7 @@ impl Opts {
             out.push("Enemies and bosses you leave alone heal. About 15 seconds after the last hit they get back one point of health every 5 seconds, up to their usual health.".to_string());
         }
         if self.backup {
-            out.push("An ordinary enemy that fights you for 10 to 25 seconds calls in one weaker enemy at its side, once. Helpers never call anyone. Bosses, minibosses and Iron Knuckles never call.".to_string());
+            out.push(backup::NOTE.to_string());
         }
         if self.no_hearts {
             out.push("Enemies, pots, grass and other random drops never give recovery hearts. Fixed heart drops (including Spirit Temple pillars and Ganon's Tower pots) and low-health hearts become green rupees. Shuffled Recovery Hearts still appear.".to_string());
@@ -601,7 +601,7 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     } else if o.mega_like {
         step(rf, &mut outs, have, |rf, have| fx::link_stage_for(rf, have, vec![crate::custom_enemies::likelike_storage::BASE.to_string()]))?;
     }
-    if o.backup {
+    if o.backup && soul_mode != crate::enemy_souls::Mode::Enemies {
         step(rf, &mut outs, have, |rf, have| Ok(backup::stage(rf, have, ACTOR_PACKS)?.1))?;
     }
     if o.no_fairies {
@@ -2047,6 +2047,36 @@ mod tests {
                 println!("SOUL {mode:?} {}: {} is created on {intro} AND {want}", s.boss, g.prop_str(k, minibosses::NAME).unwrap());
             }
         }
+    }
+
+    #[test]
+    fn feat_with_enemy_souls_by_enemy_no_enemy_calls_for_backup_and_by_region_calls_as_before() {
+        use crate::ainb::Ainb;
+        use crate::enemy_souls::Mode as SM;
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let o: Opts = Opts { backup: true, ..Opts::default() };
+        let plain: Vec<Out> = stage(&mut rf, &o, &none, "seed").unwrap();
+        let off: Vec<Out> = stage_planned_mode(&mut rf, &o, &none, "seed", &[], &mut Vec::new(), &mut false, SM::Off).unwrap();
+        assert!(plain.len() == off.len() && plain.iter().zip(off.iter()).all(|(x, y)| x.path == y.path && x.z == y.z), "souls off writes what it always wrote");
+        let calls = |rf: &mut Romfs, outs: &[Out]| -> usize {
+            let packs = outs.iter().filter(|x| x.path.ends_with(".pack.zs"));
+            packs.filter(|x| sarc::parse(&rf.zs.decompress(&x.z).unwrap()).unwrap().iter().any(|e| backup::HELPERS.iter().any(|h| h.1 == e.name) || (hook::is_caller(e) && !Ainb::parse(&e.data).unwrap().find_els(backup::REQUEST).is_empty()))).count()
+        };
+        let base: usize = calls(&mut rf, &plain);
+        assert!(base >= 50, "{base} packs call for backup with souls off");
+        let region: Vec<Out> = stage_planned_mode(&mut rf, &o, &none, "seed", &[], &mut Vec::new(), &mut false, SM::Regional).unwrap();
+        for x in plain.iter().filter(|x| x.path.ends_with(".pack.zs")) {
+            assert!(region.iter().any(|y| y.path == x.path && y.z == x.z), "by region, {} calls as before", x.path);
+        }
+        let enemies: Vec<Out> = stage_planned_mode(&mut rf, &o, &none, "seed", &[], &mut Vec::new(), &mut false, SM::Enemies).unwrap();
+        let (r, e): (usize, usize) = (calls(&mut rf, &region), calls(&mut rf, &enemies));
+        println!("BACKUP packs that call: souls off {base}, by region {r}, by enemy {e}");
+        assert_eq!((r, e), (base, 0), "by enemy, no caller can check its helper's soul, so none calls");
+        assert!(!enemies.iter().any(|x| x.path == backup::GLOBAL), "by enemy, the shared AI pack is not touched");
     }
 
     #[test]
