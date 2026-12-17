@@ -2301,6 +2301,30 @@ test("feat: a refused Put back keeps the glow strengths it could not put back, a
   assert.deepEqual(sets.slice(n).map(s => [s.body.key, s.body.material, s.body.value]), [["9.9", "Mt_Eye", 2]]);
 });
 
+test("feat: a question is scrolled into view", () => {
+  const { ctx, els } = glowCtx();
+  const seen = [];
+  els["sk-ask"] = { hidden: true, scrollIntoView(o) { seen.push([this.hidden, o.block]); } };
+  ctx.skAsk("Drop them?", "Change enemy", () => true);
+  assert.deepEqual(seen, [[false, "nearest"]]);
+});
+
+test("fix: Put back forgets an enemy that is gone and still puts back the next one", async () => {
+  const rc = { key: "9.9", doc: { file: "Enemy_X" } };
+  const { ctx, sets } = gameCtx(rc);
+  ctx.SK.glowSent = { "1.1": { Mt_Eye: { v: 6, base: 2 }, Mt_Arm: { v: 6, base: 2 } }, "9.9": { Mt_Eye: { v: 6, base: 2 } } };
+  ctx.skJson = async () => ({ text: "" });
+  const tried = [];
+  ctx.skGlowSet = async (key, m, v) => {
+    tried.push([key, m, v]);
+    if (key === "1.1") throw new Error("recolor command failed (code 1): longshot_ctl: not_found: no actor 1.1 listed: gone, or never was");
+  };
+  assert.equal(await ctx.skPutBack(), true);
+  assert.deepEqual(tried, [["1.1", "Mt_Eye", 2], ["9.9", "Mt_Eye", 2]]);
+  assert.deepEqual(Object.keys(ctx.SK.glowSent), []);
+  assert.equal(sets.length, 0);
+});
+
 test("feat: Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z work on an enemy with glow rows and no skins", async () => {
   const { ctx, els } = glowCtx();
   ctx.SK.skins = [];

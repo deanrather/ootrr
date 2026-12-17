@@ -937,6 +937,7 @@ async function skGlowBack() {
       try {
         await skGlowSet(key, m, sent[m].base);
       } catch (e) {
+        if (String(e.message || e).includes("not_found: no actor")) break;
         skGlowSay(String(e.message || e), "bad");
         return false;
       }
@@ -1050,6 +1051,7 @@ function skAsk(text, yes, fn) {
   const y = skById("sk-ask-yes");
   if (y) y.textContent = yes;
   box.hidden = false;
+  box.scrollIntoView?.({ block: "nearest" });
 }
 
 function skAskDone(go) {
