@@ -67,6 +67,7 @@ pub fn list(d: &Data) -> Vec<String> {
     out.extend(crate::enemy_insanity::give::sources());
     out.insert(crate::child_wallet::pot::PACK.to_string());
     out.insert(crate::open_world::WATER_FILE.to_string());
+    out.insert("Logic/Enemy_MiddleBoss_BigOcto_Prefab_076e.logic.module.ainb".to_string());
     out.insert("Pack/ZsDic.pack.zs".to_string());
     out.into_iter().collect()
 }
@@ -94,6 +95,15 @@ mod tests {
         }
         assert!(l.iter().any(|x| x == crate::difficulty::fast_redead::FILE), "missing fast redead death table");
         assert!(l.windows(2).all(|w| w[0] < w[1]));
+    }
+
+    #[test]
+    fn bug_a_build_from_a_game_package_lacks_the_logic_files_a_miniboss_swap_edits() {
+        let d: Data = Data::load().unwrap();
+        let l: Vec<String> = list(&d);
+        for f in ["Logic/WaterTemple_Level_Room_22_Prefab_84cd.logic.module.ainb", "Logic/Enemy_MiddleBoss_BigOcto_Prefab_076e.logic.module.ainb"] {
+            assert!(l.iter().any(|x| x == f), "missing {f}");
+        }
     }
 
     #[test]
