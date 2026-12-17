@@ -628,9 +628,34 @@ mod tests {
             assert_eq!(swapped_flying(&mut same, &keep, ed, mode).unwrap(), 0);
             assert_eq!(same, before);
         }
-        let mut f: Vec<JS> = sw(&d, &[remake], &[]).unwrap().regions;
-        assert!(swapped_flying(&mut f, &picks, ed, crate::enemy_souls::Mode::Enemies).is_err(), "a flying pot without the soul term is refused");
-        assert_eq!(swapped_flying(&mut f, &picks, ed, crate::enemy_souls::Mode::Off).unwrap(), 0);
+        let rule = |f: &mut [JS]| -> String {
+            let mut out: String = String::new();
+            each_loc(f, |n, r| {
+                if n == pot {
+                    out = r.clone();
+                }
+                Ok(())
+            })
+            .unwrap();
+            out
+        };
+        let dodongo: String = crate::slice::enemy_rules::souled_mode(ed, &picks, crate::enemy_souls::Mode::Enemies)[&pl.id].clone();
+        assert!(dodongo.to_lowercase().contains("dodongo"), "{dodongo}");
+        let mut open: Vec<JS> = sw(&d, &[(crate::enemy_souls::LOGIC, "true"), remake, (crate::slice::no_logic::LOGIC_KEY, "true")], &[]).unwrap().regions;
+        assert_eq!(rule(&mut open), "True");
+        assert_eq!(swapped_flying(&mut open, &picks, ed, crate::enemy_souls::Mode::Enemies).unwrap(), 1);
+        assert_eq!(rule(&mut open), format!("(True) and ({dodongo})"), "no logic: the swapped pot still asks for its new kind's soul");
+        let mut twice: Vec<JS> = sw(&d, &[(crate::enemy_souls::LOGIC, "true"), remake], &[]).unwrap().regions;
+        let two: String = format!("{} and {}", rule(&mut twice), token(FLYING_POT));
+        each_loc(&mut twice, |n, r| {
+            if n == pot {
+                *r = two.clone();
+            }
+            Ok(())
+        })
+        .unwrap();
+        assert!(swapped_flying(&mut twice, &picks, ed, crate::enemy_souls::Mode::Enemies).is_err(), "a flying pot rule holding its soul twice is refused");
+        assert_eq!(swapped_flying(&mut twice, &picks, ed, crate::enemy_souls::Mode::Off).unwrap(), 0);
     }
 
     #[test]
