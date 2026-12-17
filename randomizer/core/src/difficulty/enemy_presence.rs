@@ -742,6 +742,15 @@ mod tests {
                 }
             }
         }
+        let (_, ambush): (Vec<Ot>, Vec<Put>) = crate::difficulty::ambush::stage(&mut rf, &none).unwrap();
+        for x in ambush.iter().filter(|x| adds.iter().any(|a| a.id == x.id)) {
+            let s: &str = by.get(x.id.as_str()).copied().unwrap();
+            for h in &x.hashes {
+                souls.entry(x.file.clone()).or_default().insert(*h, flag(s));
+                extra_hashes += 1;
+            }
+            written_ids.insert(x.id.clone());
+        }
         let list: By = rf.read_byml(LIST).unwrap();
         let mut flagged: By = if on.iter().any(|x| x.path == LIST) { list_of(&mut rf, &on) } else { list.clone() };
         crate::ap::saved::add_bools(&mut flagged, &crate::enemy_souls::souls::flags(true)).unwrap();

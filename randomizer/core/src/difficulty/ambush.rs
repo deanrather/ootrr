@@ -3,6 +3,7 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use crate::ainb::Ainb;
 use crate::byml::{Byml, Node};
 use crate::difficulty::gates::{id_for, wire, Mode, Plan, GRAPH as SOURCE};
+use crate::enemy_rando::write::Put;
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
 use crate::murmur::murmur3_32;
@@ -22,6 +23,7 @@ pub const GROUPS: [&str; 2] = ["FarDeleteGroups", "SimultaneousGroups"];
 pub const SEED: &str = "ootrr zora ambush";
 pub const SLACK: f32 = 0.01;
 pub const PREFIX: &str = "Ambush_Nook_";
+pub const ROW: &str = "extra/ambush/zora_";
 pub const FLOOR: f32 = -16.0;
 pub const BACK: f32 = 1.5;
 pub const DEEP: f32 = 2.0;
@@ -188,8 +190,8 @@ pub fn list<'a>(y: &'a mut Byml, k: &'static str) -> Res<&'a mut Vec<Node>> {
     y.root.get_mut(k).and_then(|a| a.as_arr_mut()).ok_or_else(|| E::Msg(format!("zora ambush: the map has no {k} list, the game files differ")))
 }
 
-pub fn place(y: &mut Byml, f: &Frame, raws: &[&[u8]], map: &str) -> Res<usize> {
-    let mut n: usize = 0;
+pub fn place(y: &mut Byml, f: &Frame, raws: &[&[u8]], map: &str) -> Res<Vec<(String, Vec<u64>)>> {
+    let mut foes: Vec<(String, Vec<u64>)> = Vec::new();
     for k in NOOKS.iter() {
         let seed: String = format!("{SEED} {map} {}", k.name);
         let wall: u64 = fresh(raws, &format!("{seed} wall"));
@@ -206,7 +208,7 @@ pub fn place(y: &mut Byml, f: &Frame, raws: &[&[u8]], map: &str) -> Res<usize> {
         acts.push(actor(WALL, wall, f.point(k.wall), euler(FRAC_PI_2, f.turn(k.face))));
         acts.push(h);
         acts.push(s);
-        n += 3;
+        foes.push((format!("{ROW}{}", k.name), if sword { vec![hang, wall] } else { vec![hang] }));
         let mut g: Node = Node::Map(Vec::new());
         g.set("Hash", Node::U64(group));
         g.set("Logic", Node::Str(plan.module.clone()));
@@ -226,7 +228,7 @@ pub fn place(y: &mut Byml, f: &Frame, raws: &[&[u8]], map: &str) -> Res<usize> {
             }
         }
     }
-    Ok(n)
+    Ok(foes)
 }
 
 pub fn graph(raw: &[u8], k: &Nook, sword: bool) -> Res<Out> {
@@ -248,7 +250,7 @@ pub fn file(map: &str, kind: &str) -> String {
     format!("Banc/ZoraDomain/{map}_{kind}.bcett.byml.zs")
 }
 
-fn one(rf: &mut Romfs, have: Have, map: &str) -> Res<Out> {
+fn one(rf: &mut Romfs, have: Have, map: &str) -> Res<(Out, Vec<Put>)> {
     let p: String = file(map, "Static");
     let z: Vec<u8> = source(rf, have, &p)?;
     let dict: u32 = dict_id(&z).unwrap_or(BANC_DICT);
@@ -256,23 +258,27 @@ fn one(rf: &mut Romfs, have: Have, map: &str) -> Res<Out> {
     let land: Vec<u8> = rf.zs.decompress(&source(rf, have, &file(map, "Dynamic"))?)?;
     let f: Frame = frame(&Byml::parse(&land)?)?;
     let mut y: Byml = Byml::parse(&raw)?;
-    place(&mut y, &f, &[&raw, &land], map)?;
+    let foes: Vec<(String, Vec<u64>)> = place(&mut y, &f, &[&raw, &land], map)?;
     let bytes: Vec<u8> = y.write()?;
-    Ok(Out { path: p, old: raw.len(), new: bytes.len(), z: zs::compress_raw(&bytes, Some(dict))? })
+    let puts: Vec<Put> = foes.into_iter().map(|(id, hashes)| Put { id, file: p.clone(), hashes }).collect();
+    Ok((Out { path: p, old: raw.len(), new: bytes.len(), z: zs::compress_raw(&bytes, Some(dict))? }, puts))
 }
 
-pub fn stage(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
+pub fn stage(rf: &mut Romfs, have: Have) -> Res<(Vec<Out>, Vec<Put>)> {
     let was: Vec<u8> = source(rf, have, SOURCE)?;
     let mut outs: Vec<Out> = Vec::new();
+    let mut puts: Vec<Put> = Vec::new();
     for sword in [false, true] {
         for k in &NOOKS {
             outs.push(graph(&was, k, sword)?);
         }
     }
     for map in MAPS {
-        outs.push(one(rf, have, map)?);
+        let (o, ps): (Out, Vec<Put>) = one(rf, have, map)?;
+        outs.push(o);
+        puts.extend(ps);
     }
-    Ok(outs)
+    Ok((outs, puts))
 }
 
 #[cfg(test)]
@@ -326,8 +332,11 @@ mod tests {
         let mut y: Byml = map();
         let f: Frame = frame(&y).unwrap();
         assert_eq!(f, Frame { at: [10.0, 50.0, 20.0], yaw: 0.0 });
-        assert_eq!(place(&mut y, &f, &[], "Test").unwrap(), 9);
+        let foes: Vec<(String, Vec<u64>)> = place(&mut y, &f, &[], "Test").unwrap();
         let acts: &[Node] = y.root.get("Actors").unwrap().as_arr().unwrap();
+        assert_eq!(acts.len(), 10);
+        assert_eq!(foes.iter().map(|x| x.0.as_str()).collect::<Vec<&str>>(), ["extra/ambush/zora_a", "extra/ambush/zora_b", "extra/ambush/zora_c"]);
+        assert!(foes.iter().all(|x| x.1.len() == 1 && acts.iter().any(|a| text(a, "Gyaml") == HANG && hash_of(a) == Some(x.1[0]))));
         for (name, n) in [(WALL, 3), (HANG, 3), (AREA, 3), (BASE, 1)] {
             assert_eq!(acts.iter().filter(|a| text(a, "Gyaml") == name).count(), n, "{name}");
         }
@@ -468,7 +477,7 @@ mod tests {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let all: Vec<Out> = stage(&mut rf, &none).unwrap();
+        let (all, _): (Vec<Out>, Vec<Put>) = stage(&mut rf, &none).unwrap();
         let (graphs, outs): (Vec<Out>, Vec<Out>) = all.into_iter().partition(|o| o.path.ends_with(".ainb"));
         assert_eq!(outs.iter().map(|o| o.path.clone()).collect::<Vec<String>>(), MAPS.iter().map(|m| file(m, "Static")).collect::<Vec<String>>());
         assert_eq!(graphs.iter().map(|o| o.path.clone()).collect::<Vec<String>>(), [false, true].iter().flat_map(|w| NOOKS.iter().map(|k| k.plan(*w).graph)).collect::<Vec<String>>());
@@ -516,8 +525,11 @@ mod tests {
     fn in_the_child_map_the_wall_spiders_join_the_group_that_waits_for_the_sword() {
         let mut y: Byml = map();
         let f: Frame = frame(&y).unwrap();
-        assert_eq!(place(&mut y, &f, &[], "Test_Child").unwrap(), 9);
+        let foes: Vec<(String, Vec<u64>)> = place(&mut y, &f, &[], "Test_Child").unwrap();
         let acts: &[Node] = y.root.get("Actors").unwrap().as_arr().unwrap();
+        assert_eq!(acts.len(), 10);
+        let kinds = |h: &u64| acts.iter().find(|a| hash_of(a) == Some(*h)).map(|a| text(a, "Gyaml")).unwrap_or("");
+        assert!(foes.iter().all(|x| x.1.iter().map(kinds).collect::<Vec<&str>>() == [HANG, WALL]));
         let gs: &[Node] = y.root.get("AiGroups").unwrap().as_arr().unwrap();
         for g in &gs[..3] {
             let plan: Plan = NOOKS.iter().map(|k| k.plan(true)).find(|p| p.module == text(g, "Logic")).unwrap();
@@ -541,7 +553,7 @@ mod tests {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let all: Vec<Out> = stage(&mut rf, &none).unwrap();
+        let (all, _): (Vec<Out>, Vec<Put>) = stage(&mut rf, &none).unwrap();
         for sword in [false, true] {
             for k in &NOOKS {
                 let p: Plan = k.plan(sword);
@@ -585,5 +597,39 @@ mod tests {
             let n: usize = y.root.get("AiGroups").unwrap().as_arr().unwrap().iter().filter(|g| NOOKS.iter().any(|k| k.plan(false).module == text(g, "Logic"))).count();
             assert_eq!(n, 3, "{m} keeps the ambush without the sword");
         }
+    }
+
+    #[test]
+    fn feat_with_enemy_souls_on_the_zora_ambush_spiders_wait_for_the_skulltula_or_zora_domain_soul() {
+        use crate::difficulty::{enemy_bound as eb, enemy_presence as ep};
+        use crate::enemy_rando::plan::Add;
+        use crate::enemy_souls::Mode as Sm;
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let d: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data().unwrap();
+        let adds: Vec<Add> = d.placements.iter().filter(|p| p.behavior.as_deref() == Some(crate::difficulty::ZORA_AMBUSH)).map(|p| Add { id: p.id.clone(), map: p.map.clone(), age: p.age, room: p.room, kind: p.kind.clone(), pos: p.pos, rot_y: p.rot_y, scale: p.scale, behavior: p.behavior.clone() }).collect();
+        let (outs, puts): (Vec<Out>, Vec<Put>) = stage(&mut rf, &none).unwrap();
+        assert_eq!(puts.len(), 9);
+        assert!(adds.len() == 3 && adds.iter().all(|a| puts.iter().filter(|p| p.id == a.id).count() == 3), "every ambush row is written in each of the three maps");
+        let have = |p: &str| -> Option<Vec<u8>> { outs.iter().find(|o| o.path == p).map(|o| o.z.clone()) };
+        for (mode, want) in [(Sm::Enemies, "Ootrr_EnemySoul_Skulltula"), (Sm::Regional, crate::enemy_souls::souls::region_for_map(MAPS[0]).unwrap().flag)] {
+            let rows: Vec<eb::Row> = eb::bound_mode(d, mode, &[], &adds);
+            let (souled, _): (Vec<Out>, ep::Tally) = ep::stage(&mut rf, &have, d, &rows, &puts).unwrap();
+            for m in MAPS {
+                let o: &Out = souled.iter().find(|o| o.path == file(m, "Static")).unwrap();
+                let y: Byml = Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+                let acts: &[Node] = y.root.get("Actors").unwrap().as_arr().unwrap();
+                let spiders: Vec<&Node> = acts.iter().filter(|a| puts.iter().any(|p| p.file == o.path && hash_of(a).is_some_and(|h| p.hashes.contains(&h)))).collect();
+                assert_eq!(spiders.len(), if needs_sword(m) { 6 } else { 3 }, "{m}");
+                for a in spiders {
+                    assert_eq!(a.get(ep::KEY).and_then(|p| p.get(ep::KEYS[0])).and_then(|n| n.as_str()), Some(want), "{m} {mode:?}: a {} comes without its soul", text(a, "Gyaml"));
+                }
+            }
+        }
+        let off: Vec<eb::Row> = eb::bound_mode(d, Sm::Off, &[], &adds);
+        assert!(ep::stage(&mut rf, &have, d, &off, &puts).unwrap().0.is_empty(), "souls off writes nothing");
     }
 }
