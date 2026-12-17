@@ -21,6 +21,8 @@ const LANGS: [(&str, &str); 16] = [
 
 const MAP_TAGS: [&str; 5] = ["Child", "Adult", "Alternative", "Static", "Dynamic"];
 
+const SMALL: [&str; 5] = ["Of", "The", "And", "In", "To"];
+
 pub fn readable(path: &str, rule: &str, kinds: &BM<String, String>) -> String {
     let file: &str = path.rsplit('/').next().unwrap_or(path);
     let parts: Vec<&str> = untagged(file);
@@ -78,7 +80,8 @@ fn words(s: &str) -> String {
         }
         out.push(c);
     }
-    out.split_whitespace().collect::<Vec<&str>>().join(" ")
+    let ws: Vec<String> = out.split_whitespace().enumerate().map(|(i, w)| if i > 0 && SMALL.contains(&w) { w.to_lowercase() } else { w.to_string() }).collect();
+    ws.join(" ")
 }
 
 fn banc_map(stem: &str) -> String {
@@ -110,13 +113,14 @@ mod tests {
     #[test]
     fn feat_files_show_readable_names_per_rule() {
         let k: BM<String, String> = BM::from([("Enemy_Tektite_Red".to_string(), "Tektite Red".to_string())]);
-        let cases: [(&str, &str, &str); 16] = [
+        let cases: [(&str, &str, &str); 17] = [
             ("Banc/Graveyard/Graveyard_Child_Static.bcett.byml.zs", "banc_map", "Graveyard (child, static)"),
             ("Banc/KakarikoVillage/KakarikoVillage_Adult_Alternative_Dynamic.bcett.byml.zs", "banc_map", "Kakariko Village (adult, alternative, dynamic)"),
-            ("Banc/BottomOfTheWell/BottomOfTheWell_Static.bcett.byml.zs", "banc_map", "Bottom Of The Well (static)"),
+            ("Banc/BottomOfTheWell/BottomOfTheWell_Static.bcett.byml.zs", "banc_map", "Bottom of the Well (static)"),
+            ("Banc/TheMarket/TheMarket_Child_Static.bcett.byml.zs", "banc_map", "The Market (child, static)"),
             ("Pack/Actor/Enemy_Tektite_Red.pack.zs", "actor", "Tektite Red"),
             ("Pack/Actor/Obj_Heart_Piece.pack.zs", "actor", "Obj Heart Piece"),
-            ("Logic/BottomOfTheWell_Level_Room_06_Prefab_9f8c.logic.module.ainb", "logic_prefab", "Bottom Of The Well, room 06 (9f8c)"),
+            ("Logic/BottomOfTheWell_Level_Room_06_Prefab_9f8c.logic.module.ainb", "logic_prefab", "Bottom of the Well, room 06 (9f8c)"),
             ("Logic/AFKProtectionArea_Prefab_9e14.logic.module.ainb", "logic_prefab", "AFK Protection Area (9e14)"),
             ("Mals/USen.Product.110.sarc.zs", "language", "Text: US English"),
             ("Mals/JPja.Product.110.sarc.zs", "language", "Text: Japanese"),
