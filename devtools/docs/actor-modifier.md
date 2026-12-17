@@ -9,7 +9,8 @@ Live look and size tuning for actors in a running game. The tab has two sub-tabs
 
 Recolors one actor in the running game and hands back a recipe for the randomizer.
 
-- **Pick an actor:** **Spawn & Freeze** an enemy from the list (or a typed actor name) at a set distance in front of Link, **Scan Nearby** and pick one, or **Use Z-Target**.
+- **Pick an actor:** **Spawn & Freeze** an enemy from the list (or a typed actor name) at a set distance in front of Link, **Scan Nearby** and pick one, or **Use Z-Target**. The Skin card then shows that enemy (it asks first when its parts are not saved), and an enemy chosen in the Skin card is chosen in the spawn list.
+- **Log:** every press that goes to the game is one line on stdout: `press <unix ms> <path> <what was sent> -> <status> <answer>`, each side cut at 300 characters.
 - **Tune it:** the Actor Controls card sets `extra_color` (color, alpha, boost) and model scale live, also while the actor is frozen. **Freeze**, **Refresh**, **Reset to Vanilla** and **Daytime (12:00)** help with a steady look.
 - **Take it away:** **Copy JSON Recipe** and **Copy Rust Snippet** copy the current values. Nothing is written to disk.
 - **Calls:** every action is one `POST /api/recolor/game` with an `op` (`nearby`, `spawn`, `get`, `set`, `diff`, `freeze`, `reset`, `noon`).

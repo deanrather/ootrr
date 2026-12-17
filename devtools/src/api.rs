@@ -1,3 +1,4 @@
+use std::io::Write;
 use std::path::{Path as P, PathBuf as PB};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Instant;
@@ -158,6 +159,27 @@ fn is_longshot_get(path: &str) -> bool {
             | "/api/graph/live"
             | "/api/graph/active"
     )
+}
+
+fn is_game_press(path: &str) -> bool {
+    matches!(
+        path,
+        "/api/warp"
+            | "/api/teleport"
+            | "/api/game/spawn"
+            | "/api/spawn"
+            | "/api/live/control"
+            | "/api/live/select"
+            | "/api/silver/game"
+            | "/api/recolor/game"
+            | "/api/skin/live"
+            | "/api/editor/game"
+    )
+}
+
+fn press_line(ms: i64, r: &Req, a: &Answer) -> String {
+    let cut = |b: &[u8]| String::from_utf8_lossy(b).chars().take(PRESS_CHARS).collect::<String>().replace(['\r', '\n'], " ");
+    format!("press {ms} {} {} -> {} {}", r.path, cut(&r.body), a.status, cut(&a.body))
 }
 
 fn is_longshot_post(path: &str) -> bool {
@@ -1455,18 +1477,7 @@ impl Api {
         if is_longshot_post(&r.path) {
             self.require_longshot_mod()?;
         }
-        if (r.path == "/api/warp"
-            || r.path == "/api/teleport"
-            || r.path == "/api/game/spawn"
-            || r.path == "/api/spawn"
-            || r.path == "/api/live/control"
-            || r.path == "/api/live/select"
-            || r.path == "/api/silver/game"
-            || r.path == "/api/recolor/game"
-            || r.path == "/api/skin/live"
-            || r.path == "/api/editor/game")
-            && r.head("origin") != Some(own_origin(r).as_str())
-        {
+        if is_game_press(&r.path) && r.head("origin") != Some(own_origin(r).as_str()) {
             return Err(Fail::deny("a game action is sent from this program's own page only"));
         }
         if !r.head("content-type").is_some_and(|t| t.starts_with("application/json")) {
@@ -1733,10 +1744,15 @@ impl Api {
                 _ => Err(Fail::new(405, "this endpoint does not take that method")),
             }
         };
-        out.unwrap_or_else(|f| Answer { open: live && f.status != 403, ..Answer::fail(&f) })
+        let a: Answer = out.unwrap_or_else(|f| Answer { open: live && f.status != 403, ..Answer::fail(&f) });
+        if r.method == "POST" && is_game_press(&r.path) {
+            let _ = writeln!(std::io::stdout(), "{}", press_line(flag_watch::now_ms(), r, &a));
+        }
+        a
     }
 }
 
+const PRESS_CHARS: usize = 300;
 const SPAWN_UP: f64 = 6.0;
 const SPAWN_DOWN: f64 = 30.0;
 const SPAWN_LIFT: f64 = 0.5;
@@ -2422,6 +2438,18 @@ mod tests {
         assert_eq!(a.answer(&rq("POST", "/api/skin/paint", &[json], body)).status, 403);
         assert_eq!(a.answer(&rq("POST", "/api/skin/paint", &[json, ("origin", "https://evil.example")], body)).status, 403);
         assert_ne!(a.answer(&rq("POST", "/api/skin/paint", &[json, own], body)).status, 403);
+    }
+
+    #[test]
+    fn feat_a_press_on_the_game_is_logged_with_what_it_asked_and_what_came_back() {
+        let r: Req = rq("POST", "/api/skin/live", &[], "{\"op\":\n\"show\"}");
+        let a: Answer = Answer::fail(&Fail::new(409, "game not running"));
+        let got: String = press_line(17, &r, &a);
+        assert!(got.starts_with("press 17 /api/skin/live {\"op\": \"show\"} -> 409 "), "{got}");
+        assert!(got.contains("game not running"), "{got}");
+        let long: Req = rq("POST", "/api/skin/live", &[], &"x".repeat(5000));
+        assert!(press_line(17, &long, &a).len() < 1000);
+        assert!(is_game_press("/api/recolor/game") && !is_game_press("/api/skin/paint"));
     }
 
     #[test]

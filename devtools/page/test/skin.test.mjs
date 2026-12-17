@@ -800,6 +800,40 @@ test("changing the enemy with unsaved parts asks on the page first, and with non
   for (const bad of ["confirm(", "alert(", "prompt("]) assert.equal(src.includes(bad), false, bad);
 });
 
+function linkCtx() {
+  const spawnList = [];
+  const ctx = fresh({ window: { RecolorStudio: { pickKind: k => spawnList.push(k) } } });
+  const picked = [];
+  ctx.skPickKind = async k => {
+    picked.push(k);
+    ctx.SK.kind = k;
+    return true;
+  };
+  ctx.SK.kinds = [{ kind: "Enemy_X" }, { kind: "Enemy_B" }];
+  return { ctx, picked, spawnList };
+}
+
+test("bug: the Skin card takes the enemy that was spawned or picked in the game, and asks before it drops unsaved parts", async () => {
+  const { ctx, picked } = linkCtx();
+  await ctx.skFollow("Enemy_B");
+  assert.deepEqual(picked, ["Enemy_B"]);
+  await ctx.skFollow("Enemy_B");
+  await ctx.skFollow("Npc_Navi");
+  assert.deepEqual(picked, ["Enemy_B"]);
+  ctx.SK.parts.push(part());
+  ctx.skRelease();
+  await ctx.skFollow("Enemy_X");
+  assert.deepEqual(picked, ["Enemy_B"]);
+  await ctx.skAskDone(true);
+  assert.deepEqual(picked, ["Enemy_B", "Enemy_X"]);
+});
+
+test("feat: choosing an enemy in the Skin card chooses it in the spawn list too", async () => {
+  const { ctx, spawnList } = linkCtx();
+  await ctx.skRequestKind("Enemy_B");
+  assert.deepEqual(spawnList, ["Enemy_B"]);
+});
+
 function recipesCtx(handler) {
   const posts = [];
   const ctx = fresh({

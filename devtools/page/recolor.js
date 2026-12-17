@@ -513,7 +513,14 @@ async function rcLoadActor(key) {
   }
 }
 
+function rcPickKind(kind) {
+  RC.selectedKind = kind;
+  const sel = rcById("rc-enemy-sel");
+  if (sel && Array.from(sel.options).some(o => o.value === kind)) sel.value = kind;
+}
+
 function rcApplyActorDoc(doc) {
+  const other = !!doc.key && doc.key !== RC.key;
   RC.key = doc.key || RC.key;
   RC.doc = doc;
   rcUpdateConnBadge();
@@ -524,6 +531,7 @@ function rcApplyActorDoc(doc) {
   if (matCard) matCard.style.display = "";
   if (diffCard) diffCard.style.display = "";
   rcRenderActor();
+  if (other && typeof window !== "undefined") window.SkinCard?.follow?.(doc.file);
 }
 
 function rcRenderActor() {
@@ -1037,6 +1045,6 @@ function rcInit() {
 }
 
 if (typeof document !== "undefined" && typeof window !== "undefined") {
-  window.RecolorStudio = { open: rcOpen, applyHash: rcApplyHash, getHashParams: rcGetHashParams, pollLive: rcSharedLive, setLive: rcSetLive, refreshGames: rcRefreshGames, gateChanged: rcGateChanged };
+  window.RecolorStudio = { open: rcOpen, applyHash: rcApplyHash, getHashParams: rcGetHashParams, pollLive: rcSharedLive, setLive: rcSetLive, refreshGames: rcRefreshGames, gateChanged: rcGateChanged, pickKind: rcPickKind };
   rcInit();
 }

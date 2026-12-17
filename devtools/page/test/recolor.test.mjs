@@ -149,6 +149,29 @@ test("rcApiJson serializes /api/recolor/game calls and retries 409 already runni
   assert.deepEqual(seen, ["set", "set", "diff"]);
 });
 
+test("bug: a newly loaded actor is shown in the Skin card, a refresh of the same one is not", () => {
+  const followed = [];
+  const ctx = loadRecolor({
+    document: { getElementById: () => null },
+    window: { SkinCard: { follow: k => followed.push(k) } }
+  });
+  followed.length = 0;
+  ctx.rcApplyActorDoc({ key: "41.23", file: "Enemy_Amos" });
+  ctx.rcApplyActorDoc({ key: "41.23", file: "Enemy_Amos" });
+  assert.deepEqual(followed, ["Enemy_Amos"]);
+  ctx.rcApplyActorDoc({ key: "42.1", file: "Enemy_Gibdo" });
+  assert.deepEqual(followed, ["Enemy_Amos", "Enemy_Gibdo"]);
+});
+
+test("feat: the spawn list takes the Skin card's enemy when it has it", () => {
+  const list = { value: "Enemy_Amos", options: [{ value: "Enemy_Amos" }, { value: "Enemy_Gibdo" }], addEventListener() {} };
+  const ctx = loadRecolor({ document: { getElementById: id => (id === "rc-enemy-sel" ? list : null) }, window: {} });
+  ctx.window.RecolorStudio.pickKind("Enemy_Gibdo");
+  assert.equal(list.value, "Enemy_Gibdo");
+  ctx.window.RecolorStudio.pickKind("Enemy_Haribote_Template");
+  assert.equal(list.value, "Enemy_Gibdo");
+});
+
 test("rcUpdateConnBadge toggles #rc-control-btn and Control button posts /api/live/control", async () => {
   const els = new Map();
   const mk = id => {

@@ -1243,17 +1243,28 @@ function skPickEnemyBox(kind) {
   if (sel) sel.value = kind;
 }
 
+function skChangeKind(kind) {
+  skPickEnemyBox(kind);
+  if (typeof window !== "undefined") window.RecolorStudio?.pickKind?.(kind);
+  return skPickKind(kind);
+}
+
+function skFollow(kind) {
+  if (kind === SK.kind || !SK.kinds.some(k => k.kind === kind)) return Promise.resolve(false);
+  const f = skById("sk-filter");
+  if (f) f.value = "";
+  skRenderKinds();
+  return skRequestKind(kind);
+}
+
 function skRequestKind(kind) {
   if (kind === SK.kind) return Promise.resolve(false);
   if (skDirty()) {
-    skAsk("These parts are not saved. Changing the enemy drops them.", "Change enemy", () => {
-      skPickEnemyBox(kind);
-      return skPickKind(kind);
-    });
+    skAsk("These parts are not saved. Changing the enemy drops them.", "Change enemy", () => skChangeKind(kind));
     skPickEnemyBox(SK.kind);
     return Promise.resolve(false);
   }
-  return skPickKind(kind);
+  return skChangeKind(kind);
 }
 
 function skMatches() {
@@ -1623,6 +1634,6 @@ function skInit() {
 }
 
 if (typeof document !== "undefined" && typeof window !== "undefined") {
-  window.SkinCard = { init: skInit };
+  window.SkinCard = { init: skInit, follow: skFollow };
   skInit();
 }
