@@ -1,5 +1,5 @@
 "use strict";
-const FT = { enemy: "Enemy_C_MoblinClub", view: null, recipe: null, saved: null, open: [], past: [], next: [], want: null, busy: false, msg: null, tell: "", adding: null, untested: false, error: "", level: "", card: "", zoom: 1, fit: true, refit: true, pos: {}, loaded: false, loading: null, ui: null, try: null, tryGone: false, tryAsk: false, tryTimer: null };
+const FT = { enemy: "Enemy_C_MoblinClub", view: null, recipe: null, saved: null, open: [], past: [], next: [], want: null, busy: false, msg: null, tell: "", adding: null, untested: false, error: "", level: "", card: "", zoom: 1, fit: true, refit: true, pos: {}, loaded: false, loading: null, ui: null, try: null, tryGone: false, tryAsk: false, tryTimer: null, tryN: 0 };
 const FT_TRY_LINE = { done: "ft-ok", starting: "", changing: "", open: "", restart: "ft-note", failed: "ft-bad", other: "ft-note" };
 const FT_TRY_OFF = ["starting", "changing", "off", "other"];
 const FT_SVG = "http://www.w3.org/2000/svg";
@@ -419,10 +419,6 @@ function ftDrawNotes() {
   if (FT.error) ui.notes.append(ftEl("div", "ft-bad", "The fight could not be read: " + FT.error));
   if (v.refusal) ui.notes.append(ftSaid("", v.refusal));
   if (v.swing_error) ui.notes.append(ftEl("div", "ft-bad", "The inside of his swing could not be shown: " + v.swing_error));
-  for (const n of v.notes || []) {
-    const at = typeof n.change === "number" ? "Note on change " + (n.change + 1) + ": " : "Note: ";
-    ui.notes.append(ftEl("div", "ft-note", at + (n.text || "")));
-  }
 }
 
 function ftKind(k) {
@@ -1055,6 +1051,7 @@ async function ftSend(url, lead, more) {
   } else FT.msg = { bad: true, lead, refusal: a.refusal, error: a.error };
   if (a.try && typeof a.try.state === "string") {
     FT.try = a.try;
+    FT.tryN++;
     ftTryNext(true);
   }
   ftRender();
@@ -1065,6 +1062,7 @@ async function ftTryPoll() {
   FT.tryTimer = null;
   if (FT.tryGone || FT.tryAsk || !ftShown()) return;
   FT.tryAsk = true;
+  const n = FT.tryN;
   try {
     const r = await fetch("/api/fight/try");
     if (r.status === 404) {
@@ -1073,7 +1071,7 @@ async function ftTryPoll() {
       return ftDrawBar();
     }
     const j = await r.json(), t = FT.try;
-    if (j && typeof j.state === "string" && (!t || t.state !== j.state || t.text !== j.text || t.restart !== j.restart)) {
+    if (n === FT.tryN && j && typeof j.state === "string" && (!t || t.state !== j.state || t.text !== j.text || t.restart !== j.restart)) {
       FT.try = j;
       ftDrawBar();
       ftDrawNotes();
@@ -1100,7 +1098,7 @@ async function ftLoad() {
     let j = null;
     try { j = await r.json(); } catch { j = null; }
     if (j && j.view) FT.view = j.view;
-    else if (j && j.refusal) FT.view = { levels: [], refusal: j.refusal, notes: [], changes: [] };
+    else if (j && j.refusal) FT.view = { levels: [], refusal: j.refusal, changes: [] };
     else FT.error = (j && j.error) || "the viewer answered " + r.status;
     FT.recipe = j && j.view && j.recipe ? j.recipe : null;
     FT.saved = ftCopy(FT.recipe);

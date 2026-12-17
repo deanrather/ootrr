@@ -130,7 +130,6 @@ function view(over) {
       ]
     },
     changes: ["In the fight: one thing changed."],
-    notes: [],
     refusal: null,
     ...(over || {})
   };
@@ -226,12 +225,12 @@ test("feat: with no card selected the panel shows the enemy's own values and wha
   assert.match(side, /In the fight: one thing changed\./);
 });
 
-test("feat: a refusal, a note and a swing error from the server are shown", async () => {
+test("feat: a refusal and a swing error from the server are shown, and a change that changed nothing shows no note", async () => {
   const { ctx } = load(ok(view({ refusal: { kind: "no_match", change: 2, card: null, exit: null, count: 0, text: "No node matches." }, notes: [{ change: 0, text: "Kept the old value." }], swing_error: "The swing file is odd." })));
   await ctx.ftOpen();
   const notes = textOf(ctx.FT.ui.notes);
   assert.match(notes, /Refused \(change 3\): No node matches\./);
-  assert.match(notes, /Note on change 1: Kept the old value\./);
+  assert.doesNotMatch(notes, /Kept the old value|Note on change/);
   assert.match(notes, /could not be shown: The swing file is odd\./);
   assert.doesNotMatch(notes, /Read only for now|Editing comes next/);
 });
@@ -728,6 +727,23 @@ test("feat: a server without the try route shows no Try in game button and is no
   await flush();
   assert.equal(gets.length, 1);
   assert.equal(timers.filter(t => t.on).length, 0);
+});
+
+test("bug: a poll answer asked before a press was answered does not turn the button back on", async () => {
+  let hold = null;
+  const { ctx, timers } = load(ok(view()), url => (url.endsWith("try") ? tried(tryIs("changing")) : ok(view())), () => (hold ? hold.p : { status: 200, body: tryIs("open") }));
+  await ctx.ftApplyHash(new URLSearchParams("level=fight"));
+  await flush();
+  hold = later();
+  const poll = runTimer(timers);
+  await flush();
+  await ctx.ftTry(false);
+  assert.equal(ctx.FT.try.state, "changing");
+  hold.done({ status: 200, body: tryIs("open") });
+  await poll;
+  await flush();
+  assert.equal(ctx.FT.try.state, "changing");
+  assert.ok(button(ctx.FT.ui.bar, "Try in game").disabled);
 });
 
 test("feat: a poll with the same state and text draws nothing, and a changed one redraws only the bar and the notes", async () => {

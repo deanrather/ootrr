@@ -10,7 +10,7 @@ use std::collections::{BTreeMap as Map, BTreeSet as Set};
 
 use crate::ainb::Ainb;
 use crate::custom_enemies::pack as pk;
-use crate::fight::apply::{apply, Adds, Fail, Note, ACTION, FIGHT};
+use crate::fight::apply::{apply, Adds, Fail, ACTION, FIGHT};
 use crate::fight::cards::{node_class, Card as Tc, Cards, Kind as Ck, Names};
 use crate::fight::recipe::{resolve, Card, Change, Graph, Kind, Recipe, Refusal};
 use crate::json::Json as J;
@@ -382,13 +382,13 @@ pub fn view(i: &Inputs, rf: &mut Romfs) -> J {
     let none: Made = Made::default();
     let base: Levels = levels(&base_g, &base_g, &none, i.cards, i.names, &base_name);
     let applied: Result<crate::fight::apply::Applied, Fail> = apply(i.pack, i.recipe, rf);
-    let (cur_g, notes, refusal): (Option<(Graphs, Made)>, Vec<Note>, J) = match &applied {
+    let (cur_g, refusal): (Option<(Graphs, Made)>, J) = match &applied {
         Ok(ap) => match read_back(ap, i.recipe, i.cards) {
-            Ok(x) => (Some(x), ap.notes.clone(), J::Null),
-            Err(e) => (None, ap.notes.clone(), refusal_json(&Refusal::new(Kind::Base, format!("{NOT_READ}: {e}.")))),
+            Ok(x) => (Some(x), J::Null),
+            Err(e) => (None, refusal_json(&Refusal::new(Kind::Base, format!("{NOT_READ}: {e}.")))),
         },
-        Err(Fail::Refused(r)) => (None, Vec::new(), refusal_json(r)),
-        Err(Fail::Build(e)) => (None, Vec::new(), refusal_json(&Refusal::new(Kind::Base, e.to_string()))),
+        Err(Fail::Refused(r)) => (None, refusal_json(r)),
+        Err(Fail::Build(e)) => (None, refusal_json(&Refusal::new(Kind::Base, e.to_string()))),
     };
     let (shown_g, made): (&Graphs, &Made) = cur_g.as_ref().map_or((&base_g, &none), |(g, m)| (g, m));
     let cur: Levels = levels(shown_g, &base_g, made, i.cards, i.names, &base_name);
@@ -399,13 +399,11 @@ pub fn view(i: &Inputs, rf: &mut Romfs) -> J {
         Ok(s) => lv.push(level_json(&shown_g.module, s)),
         Err(e) => swing_error = J::from(e.as_str()),
     }
-    let rows: Vec<J> = notes.iter().map(|n| J::obj().with("change", J::Int(n.change as i64)).with("text", J::from(n.text.as_str()))).collect();
     top.with("levels", J::Arr(lv))
         .with("swing_error", swing_error)
         .with("enemy_values", enemy::json(perc, i.recipe))
         .with("addable", addable(i))
         .with("changes", J::Arr(words::words(i.recipe, &tts(&base, &base_g, i.names), i.cards, perc).into_iter().map(J::from).collect()))
-        .with("notes", J::Arr(rows))
         .with("refusal", refusal)
 }
 
@@ -644,6 +642,19 @@ mod tests {
         let e: String = check_exits(&other.fight, level(&v, "fight")).unwrap_err();
         eprintln!("{e}");
         assert!(e.contains("the graph says"));
+    }
+
+    #[test]
+    fn feat_a_change_that_changes_nothing_gives_the_page_no_note() {
+        let Some((es, v)) = base_view() else { return };
+        let sel: J = get(card(level(&v, "fight"), "Is Link in front?"), "node").clone();
+        let still: J = get(card(level(&v, "fight"), "Stand still"), "node").clone();
+        let one: String = link_text(FIGHT_G, &J::obj().with("node", sel).with("exit", J::from("InsideRange")), &still);
+        let r: Recipe = rec(&format!("{one}, {one}"));
+        assert_eq!(apply(&es, &r, &mut game().unwrap()).unwrap().notes.len(), 1);
+        let w: J = run(&es, &r, None);
+        assert_eq!(w.get("notes"), None);
+        assert!(!w.to_string().contains("nothing changed"), "{w}");
     }
 
     #[test]

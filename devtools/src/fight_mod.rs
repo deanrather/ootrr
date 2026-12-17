@@ -157,13 +157,16 @@ pub fn reserve(m: &P, game: &P, r: &Rp) -> Res<(Room, i32)> {
     Ok((put_in(m, &mut rf, &b)?.0, now.max(want)))
 }
 
+pub fn saved(f: &P) -> Res<Rp> {
+    let text: String = fs::read_to_string(f).map_err(|e| E::Msg(format!("the saved fight {} was not read: {e}", f.display())))?;
+    rc::parse(&text).map_err(|e| E::Msg(format!("{}: {e}", f.display())))
+}
+
 pub fn start(dir: &P, game: Option<&P>, data: Option<&P>) -> Res<PB> {
     let m: PB = open(dir)?;
     let g: &P = game.ok_or_else(|| E::Msg("--fight-mod needs the game folder or package".to_string()))?;
     let f: PB = crate::fight::file(data.ok_or_else(|| E::Msg("--fight-mod needs the ootrr data folder with the saved fight".to_string()))?);
-    let text: String = fs::read_to_string(&f).map_err(|e| E::Msg(format!("--fight-mod needs the saved fight {}: {e}", f.display())))?;
-    let r: Rp = rc::parse(&text).map_err(|e| E::Msg(format!("{}: {e}", f.display())))?;
-    let (room, h): (Room, i32) = reserve(&m, g, &r)?;
+    let (room, h): (Room, i32) = reserve(&m, g, &saved(&f)?)?;
     for (p, need, has) in &room {
         println!("fight mod: {p} uses {need} of {has}");
     }

@@ -1758,16 +1758,16 @@ impl Api {
                     return Err(Fail::new(409, crate::fight_try::BUSY));
                 }
                 let o: Hr<crate::fight::Out> = crate::fight::save(self.fight_game().as_deref(), self.remake_dir().as_deref(), rec);
-                let go: Option<(PB, ootrr_core::fight::recipe::Recipe)> = match (&o, self.fight_game(), ootrr_core::fight::recipe::parse(&rec.to_string())) {
-                    (Ok((200, _)), Some(g), Ok(rp)) => Some((g, rp)),
+                let go: Option<(PB, PB)> = match (&o, self.fight_game(), self.remake_dir()) {
+                    (Ok((200, _)), Some(g), Some(d)) => Some((g, crate::fight::file(&d))),
                     _ => None,
                 };
-                let Some((g, rp)) = go else {
+                let Some((g, saved)) = go else {
                     t.release();
                     return Ok(fought(o?));
                 };
                 let (st, body): crate::fight::Out = o?;
-                fought((st, body.with("try", t.go(g, rp, j.get("restart") == Some(&Json::Bool(true))))))
+                fought((st, body.with("try", t.go(g, saved, j.get("restart") == Some(&Json::Bool(true))))))
             }
             "/api/skin/paint" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
@@ -2657,8 +2657,8 @@ mod tests {
         let v: Json = ootrr_core::json::parse(&String::from_utf8(o.body).unwrap()).unwrap();
         println!("{v}");
         assert_eq!((o.status, v.get("recipe"), v.get("try").and_then(|x| x.get("state")).and_then(Json::as_str)), (200, Some(&c), Some("changing")), "{v}");
-        crate::fight_try::tests::settle(&f, &t, 4);
-        assert_eq!(f.done(), ["reserve", "launch"]);
+        crate::fight_try::tests::settle(&f, &t, 5);
+        assert_eq!(f.done(), ["games", "reserve", "launch"]);
         let saved: String = std::fs::read_to_string(crate::fight::file(&d)).unwrap();
         assert_eq!(ootrr_core::fight::recipe::parse(&saved).unwrap(), ootrr_core::fight::recipe::parse(&c.to_string()).unwrap());
         let _ = std::fs::remove_dir_all(&f.sitting);
