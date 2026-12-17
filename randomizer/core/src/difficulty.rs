@@ -2030,7 +2030,9 @@ mod tests {
                 let path: &str = &plain[2 * j + 1].path;
                 let g: Ainb = Ainb::parse(&outs.iter().find(|x| x.path == path).unwrap().z).unwrap();
                 assert!(crate::ainb::audit(&g).is_empty());
-                let n: usize = Ainb::parse(&rf.read(path).unwrap()).unwrap().els.len();
+                let old: Ainb = Ainb::parse(&rf.read(path).unwrap()).unwrap();
+                let n: usize = old.els.len();
+                assert_eq!(&g.params[..n], &old.params[..], "{mode:?} {}: the inputs of the game, the heart container's too, are untouched", s.boss);
                 let k: usize = (n..g.els.len()).find(|&i| g.el_name(i) == minibosses::NODE && g.prop_str(i, minibosses::NAME).is_some_and(|x| x.starts_with(s.mini))).unwrap();
                 let born: crate::ainb::Input = g.input(1, g.find_in(k, 1, minibosses::CREATE).unwrap()).unwrap();
                 assert!(born.src >= 0 && born.flags & minibosses::UNSET == 0, "{mode:?} {}: the create input is linked", s.boss);
