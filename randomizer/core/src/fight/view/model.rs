@@ -1,12 +1,14 @@
 use std::collections::BTreeSet as Set;
 
 use crate::ainb::{Ainb, Plug};
-use crate::fight::apply::reached;
+use crate::fight::apply::{reached, runs, ALONE};
+use crate::fight::cards::Names;
 use crate::fight::recipe::{label_of, NodeRef};
 use crate::json::Json as J;
 
 pub const NO_CARD: usize = 0x7fff;
 pub const END_CLASS: &str = "ExecuteGenericDummyAction";
+pub const NO_REMOVE: &str = "He runs this card from a place that is not a row or an At the same time. Link past it instead.";
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum To {
@@ -62,7 +64,7 @@ pub struct Cd {
     pub add_exit: Option<(usize, String)>,
     pub fields: Vec<Fd>,
     pub fixed: Option<String>,
-    pub remove: bool,
+    pub no_remove: Option<&'static str>,
     pub open: Option<&'static str>,
     pub ends_with_parent: bool,
     pub linked: bool,
@@ -129,6 +131,17 @@ pub fn unnamed_index(a: &Ainb, el: usize, j: usize) -> usize {
 
 pub fn parents(a: &Ainb, c: usize) -> Vec<(usize, usize)> {
     (0..a.els.len()).flat_map(|p| plugs(a, p).iter().enumerate().filter(move |(_, q)| q.a as usize == c).map(move |(j, _)| (p, j))).collect()
+}
+
+pub fn no_remove(a: &Ainb, names: &Names, el: usize) -> Option<&'static str> {
+    match parents(a, el).as_slice() {
+        &[(p, j)] if matches!(a.el_type(p), 2 | 3) => {
+            let left = |n: usize| -> Vec<usize> { plugs(a, n).iter().enumerate().filter(|(i, _)| (n, *i) != (p, j)).map(|(_, q)| q.a as usize).collect() };
+            let all = |n: usize| -> Vec<usize> { plugs(a, n).iter().map(|q| q.a as usize).collect() };
+            (runs(a, names, &all) && !runs(a, names, &left)).then_some(ALONE)
+        }
+        _ => Some(NO_REMOVE),
+    }
 }
 
 pub fn closure(a: &Ainb, root: usize, stops: &Set<usize>) -> Vec<usize> {

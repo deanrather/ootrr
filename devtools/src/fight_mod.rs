@@ -21,7 +21,9 @@ use crate::skin_live::{has_id, plain_dir};
 pub const ID: &str = "local/fight-try";
 const PACK_ROOM: usize = 0x10000;
 const FILE_ROOM: usize = 0x8000;
-pub(crate) const NO_ROOM: &str = "This fight no longer fits the room the test mod kept for it when the game started: start the game again to see it.";
+pub(crate) const NO_ROOM: &str = "This fight no longer fits the room the test mod kept for it when the game started";
+pub(crate) const PRESS_RESTART: &str = "press Restart game on the Fight page to see it.";
+const START_AGAIN: &str = "close the game and start DevTools again to see it.";
 
 pub type Room = Vec<(String, u32, u32)>;
 
@@ -169,11 +171,18 @@ pub fn start(dir: &P, game: Option<&P>, data: Option<&P>) -> Res<PB> {
     Ok(m)
 }
 
-pub fn answer(m: &P, game: &P, saved: &Json) -> (Json, bool) {
+pub fn answer(m: &P, game: &P, saved: &Json, open: &dyn Fn() -> Option<bool>) -> (Json, bool) {
     let got: Res<(Room, bool)> = match saved.get("recipe").map(|j| rc::parse(&j.to_string())) {
         Some(Ok(r)) => {
             let _g: std::sync::MutexGuard<'static, ()> = crate::data_lock::hold();
-            put(m, game, &r)
+            match put(m, game, &r) {
+                Err(E::Msg(e)) if e == NO_ROOM => match open() {
+                    Some(false) => reserve(m, game, &r).map(|x| (x.0, true)),
+                    Some(true) => Err(E::Msg(format!("{NO_ROOM}: {PRESS_RESTART}"))),
+                    None => Err(E::Msg(format!("{NO_ROOM}: {START_AGAIN}"))),
+                },
+                x => x,
+            }
         }
         _ => Err(E::Msg("the saved answer holds no recipe".to_string())),
     };
@@ -317,7 +326,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn feat_a_pack_or_graph_past_its_room_is_refused_and_nothing_changes() {
+    fn feat_a_save_past_the_kept_room_makes_room_with_no_game_open_and_else_says_what_helps() {
         let Some(g) = crate::fight::tests::game() else {
             return;
         };
@@ -336,10 +345,19 @@ pub(crate) mod tests {
             let e: String = put(&m, &g, &changed()).unwrap_err().to_string();
             assert_eq!(e, NO_ROOM, "{p}");
             assert_eq!(snap(&m), before, "{p}");
-            let (a, swapped): (Json, bool) = answer(&m, &g, &Json::obj().with("recipe", ootrr_core::json::parse(&rc::write(&changed())).unwrap()));
-            assert_eq!((a.get("written"), swapped), (Some(&Json::Bool(false)), false));
-            assert!(a.get("text").and_then(Json::as_str).is_some_and(|x| x.contains("start the game again")), "{a}");
-            assert_eq!(snap(&m), before, "{p}");
+            let saved: Json = Json::obj().with("recipe", ootrr_core::json::parse(&rc::write(&changed())).unwrap());
+            for (open, says, never) in [(Some(true), PRESS_RESTART, "DevTools"), (None, START_AGAIN, "Restart game")] {
+                let (a, swapped): (Json, bool) = answer(&m, &g, &saved, &|| open);
+                let text: &str = a.get("text").and_then(Json::as_str).unwrap_or("");
+                println!("{p} {open:?}: {text}");
+                assert_eq!((a.get("written"), swapped), (Some(&Json::Bool(false)), false));
+                assert!(text.contains(says) && !text.contains(never), "{a}");
+                assert_eq!(snap(&m), before, "{p}");
+            }
+            let (a, swapped): (Json, bool) = answer(&m, &g, &saved, &|| Some(false));
+            println!("{p} no game: {a}");
+            assert_eq!((a.get("written"), swapped), (Some(&Json::Bool(true)), true));
+            assert_eq!(members(&g, &m), applied(&g, &changed()));
         }
         let _ = fs::remove_dir_all(&m);
     }

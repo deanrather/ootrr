@@ -1,7 +1,7 @@
 fight "Fight" start Start->n5
   n6 [action] "Stand still" (ExecuteBSASetActionVerb) exits: done->endL fields:
   n8 [action] "Look around" (ExecuteBSASetActionVerb) rm exits: done->n6 fields:
-  n5 [question] "Is Link in front?" (SelectorRangeAntiChattering) rm exits: yes->n6, no->n8 fields: angle=20.0°
+  n5 [question] "Is Link in front?" (SelectorRangeAntiChattering) exits: yes->n6, no->n8 fields: angle=20.0°
   n0 [action] "Swing the club" (ExecuteBSAInvokeActionVerbWithArgs) open exits: done->endL fields:
   folded "ExecuteBlackboardSetF32" x1 NO NAME
   folded "QueryCalcTargetAngleSubs" x1 NO NAME

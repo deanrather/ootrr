@@ -2,9 +2,9 @@ use std::collections::{BTreeMap as Map, BTreeSet as Set};
 
 use super::added::{self, Out};
 use super::fields::for_template;
-use super::model::{exit_name, feeds, parents, plugs, unnamed_index, Cd, Edge, Ex, Fd, Level, To, END_CLASS, NO_CARD};
+use super::model::{exit_name, feeds, no_remove, parents, plugs, unnamed_index, Cd, Edge, Ex, Fd, Level, To, END_CLASS, NO_CARD};
 use crate::ainb::{root, Ainb};
-use crate::fight::apply::{reached, Adds, Put, ACTION};
+use crate::fight::apply::{does_something, reached, Adds, Put, ACTION};
 use crate::fight::cards::{node_class, Card as Tc, Cards, Kind, Names, Question};
 
 pub const NOTHING_AFTER: &str = "Nothing can follow this card here. Link the card before it instead.";
@@ -74,11 +74,6 @@ impl<'a> Rule<'a> {
         self.a.el_type(el) == 0 && self.names.is_action_call(&self.class(el))
     }
 
-    fn housekeeping(&self, el: usize) -> bool {
-        let c: String = self.class(el);
-        self.a.el_type(el) == 0 && plugs(self.a, el).is_empty() && !self.is_call(el) && self.names.questions_for(&c).is_empty() && self.names.step(&c).is_none()
-    }
-
     fn question(&self, el: usize) -> Option<&'a Question> {
         let c: String = self.class(el);
         let qs: Vec<&Question> = self.names.questions_for(&c);
@@ -98,8 +93,6 @@ impl<'a> Rule<'a> {
         let mut nodes: Vec<usize> = vec![el];
         nodes.extend(feeds(self.a, &[el]));
         let fields: Vec<Fd> = tc.map(|t| for_template(self.a, self.names, t, el, &nodes)).unwrap_or_default();
-        let parent: Vec<(usize, usize)> = parents(self.a, el);
-        let remove: bool = matches!(parent.as_slice(), [(p, _)] if matches!(self.a.el_type(*p), 2 | 3));
         Cd {
             id: id_of(el),
             kind,
@@ -114,7 +107,7 @@ impl<'a> Rule<'a> {
             add_exit: None,
             fields,
             fixed: None,
-            remove,
+            no_remove: no_remove(self.a, self.names, el),
             open: None,
             ends_with_parent: false,
             linked: true,
@@ -167,7 +160,7 @@ impl<'a> Rule<'a> {
     }
 
     fn folds_to(&self, kids: &[usize]) -> Option<usize> {
-        let real: Vec<usize> = (0..kids.len()).filter(|&j| kids[j] < self.a.els.len() && (self.is_end(kids[j]) || !self.housekeeping(kids[j]))).collect();
+        let real: Vec<usize> = (0..kids.len()).filter(|&j| kids[j] < self.a.els.len() && (self.is_end(kids[j]) || does_something(self.a, self.names, kids[j]))).collect();
         match real.as_slice() {
             [j] if kids.len() > 1 => Some(*j),
             _ => None,

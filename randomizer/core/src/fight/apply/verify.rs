@@ -1,6 +1,8 @@
 use crate::ainb::Ainb;
+use crate::fight::cards::{node_class, Names};
 use crate::fight::recipe::{label_of, Kind, Refusal};
 
+pub const ALONE: &str = "Taking this card out leaves him nothing to run, so link past it instead.";
 pub const PLAY: &str = "Common.ExecuteStopAndPlayAS.module";
 pub const LOOPING: [&str; 4] = ["Walk", "Run", "WalkBackwards", "Strafe"];
 pub const NO_CARD: usize = 0x7fff;
@@ -23,16 +25,28 @@ fn kids(a: &Ainb, i: usize) -> Vec<usize> {
     a.params[i].group(2).iter().map(|q| q.a as usize).collect()
 }
 
-pub fn reached(a: &Ainb) -> Vec<bool> {
+fn walk(a: &Ainb, next: &dyn Fn(usize) -> Vec<usize>) -> Vec<bool> {
     let mut seen: Vec<bool> = vec![false; a.els.len()];
     let mut todo: Vec<usize> = roots(a);
     while let Some(n) = todo.pop() {
         if n < seen.len() && !seen[n] {
             seen[n] = true;
-            todo.extend(kids(a, n));
+            todo.extend(next(n));
         }
     }
     seen
+}
+
+pub fn reached(a: &Ainb) -> Vec<bool> {
+    walk(a, &|n| kids(a, n))
+}
+
+pub fn does_something(a: &Ainb, names: &Names, el: usize) -> bool {
+    a.el_type(el) != 0 || !a.params[el].group(2).is_empty() || names.is_named(&node_class(a, el))
+}
+
+pub fn runs(a: &Ainb, names: &Names, next: &dyn Fn(usize) -> Vec<usize>) -> bool {
+    walk(a, next).iter().enumerate().any(|(n, &s)| s && !ROWS.contains(&a.el_type(n)) && does_something(a, names, n))
 }
 
 fn find_loop(a: &Ainb) -> Option<usize> {

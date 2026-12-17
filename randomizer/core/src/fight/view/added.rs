@@ -1,7 +1,7 @@
 use std::collections::BTreeSet as Set;
 
 use super::fields::of_field;
-use super::model::{child_at, parents, Cd, Fd, To};
+use super::model::{child_at, no_remove, Cd, Fd, To};
 use crate::ainb::Ainb;
 use crate::fight::apply::{Adds, Put};
 use crate::fight::cards::{node_class, Card as Tc, Cards, Kind as Ck, Names, Question};
@@ -78,7 +78,7 @@ pub fn card(a: &Ainb, names: &Names, cards: &Cards, p: &Put) -> Option<(Cd, Vec<
         add_exit: None,
         fields,
         fixed: None,
-        remove: matches!(parents(a, p.first).as_slice(), [(q, _)] if matches!(a.el_type(*q), 2 | 3)),
+        no_remove: no_remove(a, names, p.first),
         open: None,
         ends_with_parent: false,
         linked: true,

@@ -7,6 +7,7 @@ use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::{retitle, root, set_root, Ainb, Plug};
 use crate::custom_enemies::readback as rb;
 use crate::error::Error as E;
+use crate::fight::cards::Names;
 use crate::fight::recipe::{label_of, resolve, Card, Change, Kind, Refusal, Source, Target};
 use crate::json::Json as J;
 
@@ -257,6 +258,16 @@ impl Work {
         Ok(e)
     }
 
+    fn runs(&self, names: &Names, skip: Option<(usize, usize)>) -> bool {
+        let live = |n: usize| -> Vec<usize> {
+            match self.rows.get(&n) {
+                Some(rs) => rs.iter().enumerate().filter(|(j, r)| r.gone.is_none() && skip != Some((n, *j))).map(|(_, r)| r.plug.a as usize).collect(),
+                None => self.a.params[n].group(2).iter().map(|q| q.a as usize).collect(),
+            }
+        };
+        verify::runs(&self.a, names, &live)
+    }
+
     fn note(&mut self, at: usize, text: String) {
         self.notes.push(Note { change: at, text });
     }
@@ -322,6 +333,10 @@ impl Work {
                     ([], None) => return Err(r(Kind::NoParent, format!("{label} has no card that runs it, so there is nothing to take it out of"))),
                     ([(p, j)], _) if ROWS.contains(&self.a.el_type(*p)) => {
                         let (p, j): (usize, usize) = (*p, *j);
+                        let names: Names = Names::load()?;
+                        if self.runs(&names, None) && !self.runs(&names, Some((p, j))) {
+                            return Err(r(Kind::BadRemove, verify::ALONE.to_string()));
+                        }
                         self.rows(p)[j].gone = Some(*at);
                         self.touched.insert(p);
                     }

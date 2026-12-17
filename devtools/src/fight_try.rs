@@ -11,7 +11,7 @@ use ootrr_core::fight::recipe::Recipe as Rp;
 use ootrr_core::json::{self as jn, Json};
 
 use crate::fight::ENEMY;
-use crate::fight_mod::{ID, NO_ROOM};
+use crate::fight_mod::{ID, NO_ROOM, PRESS_RESTART};
 
 const LAUNCHER: [&str; 3] = ["tools", "machine", "playtest_launcher.py"];
 const TICK: Dur = Dur::from_millis(500);
@@ -38,6 +38,7 @@ const LATE_SERVED: &str = "The game did not take the new fight within 15 seconds
 const LATE_LOAD: &str = "The new Club Moblin was not loaded within 15 seconds: press Restart game to see it.";
 const LATE_START: &str = "The game did not load the Club Moblin within 3 minutes: press Restart game to try again.";
 const LATE_STOP: &str = "The game did not close within a minute, so it was not started again.";
+const FAULT: &str = "Try in game stopped on a fault in DevTools: press it again.";
 
 pub trait Ends: Send {
     fn ended(&mut self) -> Option<String>;
@@ -47,7 +48,7 @@ pub trait Host: Send + Sync {
     fn status(&self) -> Result<Json, String>;
     fn launch(&self, hid: &str) -> Result<Box<dyn Ends>, String>;
     fn stop(&self) -> Result<(), String>;
-    fn ls4(&self, run: &P, args: &[&str]) -> Result<(), String>;
+    fn ls4(&self, run: &P, args: &[&str]) -> Result<Vec<String>, String>;
     fn reserve(&self, game: &P, r: &Rp) -> Result<(), String>;
     fn put(&self, game: &P, r: &Rp) -> Result<bool, String>;
     fn now(&self) -> Dur;
@@ -233,6 +234,10 @@ impl Try {
         j
     }
 
+    pub fn open(&self) -> bool {
+        !matches!(self.0.who(), Ok(Who::Nobody))
+    }
+
     pub fn mark(&self) -> Option<(PB, u64)> {
         self.0.kept().log.as_ref().map(|l| (l.clone(), size(l)))
     }
@@ -296,7 +301,7 @@ impl In {
     }
 
     fn work(&self, game: &P, r: &Rp, restart: bool) {
-        let s: Said = self.steps(game, r, restart);
+        let s: Said = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.steps(game, r, restart))).unwrap_or_else(|_| (St::Failed, FAULT.to_string()));
         let mut k: MG<Kept> = self.kept();
         (k.st, k.text) = s;
         k.busy = false;
@@ -389,14 +394,14 @@ impl In {
         if let Some(s) = self.recheck() {
             return s;
         }
-        if let Err(e) = self.host.ls4(run, &["raw", KILL]) {
+        if let Err(e) = self.host.ls4(run, &["raw", KILL]).and_then(|l| killed(&l)) {
             return (St::Failed, format!("The Club Moblins in the game were not removed, so no new one was made: {e}"));
         }
         let mark: (PB, u64) = (log.clone(), size(&log));
         match self.host.put(game, r) {
             Ok(true) => self.kept().pending = Some(mark),
             Ok(false) => {}
-            Err(e) if e.contains(NO_ROOM) => return (St::Restart, NO_ROOM.to_string()),
+            Err(e) if e.contains(NO_ROOM) => return (St::Restart, format!("{NO_ROOM}: {PRESS_RESTART}")),
             Err(e) => return (St::Failed, format!("The test mod was not changed: {e}")),
         }
         let from: Option<u64> = {
@@ -490,6 +495,24 @@ impl Ends for Launched {
     }
 }
 
+fn ls4_end(cmd: &str, code: Option<i32>, lines: Vec<String>) -> Result<Vec<String>, String> {
+    let last: String = lines.iter().rev().find(|l| !l.trim().is_empty()).map_or_else(|| "it said nothing".to_string(), |l| l.trim().to_string());
+    match code {
+        Some(0) => Ok(lines),
+        Some(n) => Err(format!("ls4ctl {cmd} ended with code {n}: {last}")),
+        None => Err(format!("ls4ctl {cmd} did not finish: {last}")),
+    }
+}
+
+fn killed(lines: &[String]) -> Result<(), String> {
+    let said: Option<Json> = lines.iter().rev().filter_map(|l| jn::parse(l.trim()).ok()).find(|j| j.get("applied").is_some());
+    match said {
+        Some(j) if j.get("applied") == Some(&Json::Bool(true)) => Ok(()),
+        Some(j) => Err(j.get("why").and_then(Json::as_str).unwrap_or("the tool did not say why").to_string()),
+        None => Err(format!("the tool's answer does not say whether they were: {}", lines.iter().rev().find(|l| !l.trim().is_empty()).map_or("it said nothing", |l| l.trim()))),
+    }
+}
+
 pub struct Real {
     tools: PB,
     m: PB,
@@ -537,14 +560,14 @@ impl Host for Real {
         if j.get("ok") == Some(&Json::Bool(true)) { Ok(()) } else { Err(j.get("error").and_then(Json::as_str).unwrap_or("the launcher refused").to_string()) }
     }
 
-    fn ls4(&self, run: &P, args: &[&str]) -> Result<(), String> {
+    fn ls4(&self, run: &P, args: &[&str]) -> Result<Vec<String>, String> {
         let mut v: Vec<String> = vec![crate::editor_live::python_bin().to_string(), "-I".to_string(), crate::warp::ls4ctl_of(&self.tools).to_string_lossy().into_owned(), "--run".to_string(), run.to_string_lossy().into_owned()];
         v.extend(args.iter().map(|a| a.to_string()));
-        match crate::warp::run(&v, LS4_WAIT, Arc::new(|_: &str| {}))? {
-            Some(0) => Ok(()),
-            Some(n) => Err(format!("ls4ctl {} ended with code {n}", args[0])),
-            None => Err(format!("ls4ctl {} did not finish", args[0])),
-        }
+        let out: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+        let keep: Arc<Mutex<Vec<String>>> = Arc::clone(&out);
+        let code: Option<i32> = crate::warp::run(&v, LS4_WAIT, Arc::new(move |l: &str| keep.lock().unwrap_or_else(PoisonError::into_inner).push(l.to_string())))?;
+        let lines: Vec<String> = std::mem::take(&mut *out.lock().unwrap_or_else(PoisonError::into_inner));
+        ls4_end(args[0], code, lines)
     }
 
     fn reserve(&self, game: &P, r: &Rp) -> Result<(), String> {
@@ -577,6 +600,9 @@ pub(crate) mod tests {
     const HELD_LINE: &str = "[hos host] mods: hot reload: local/fight-try: rebuilt while the game runs, 0 paths served anew from their next load, 1 held to the next start, 200 ms";
     const RESTART_NOTE: &str = "[hos sead::MainThread] mods: 1 changed path was loaded by the game (x): parts of this change may need a restart to show";
     const LOADED: &str = r"[hos ARes Loading 0] mods: Pack/Actor/Enemy_C_MoblinClub.pack.zs <- C:\m\Enemy_C_MoblinClub.pack.zs";
+    const KILLED: &str = r#"{"applied": true, "found": 1, "killed": 1, "actors": [], "failed": [], "ok": true}"#;
+    const NONE_FOUND: &str = r#"{"applied": true, "found": 0, "killed": 0, "actors": [], "failed": [], "ok": true}"#;
+    const NOT_KILLED: &str = r#"{"applied": false, "found": 1, "killed": 0, "actors": [], "failed": [{"key": "k1", "code": "refused", "why": "busy"}], "why": "1 of 1 not killed: busy", "ok": true}"#;
 
     #[derive(Clone)]
     pub enum Ev {
@@ -592,7 +618,8 @@ pub(crate) mod tests {
         on: Mutex<Vec<(&'static str, u32, Ev)>>,
         due: Mutex<Vec<(u32, Ev)>>,
         put: Result<bool, String>,
-        kill: bool,
+        kill: Result<Vec<String>, String>,
+        panics: bool,
         end: Arc<Mutex<Option<String>>>,
         pub log: PB,
         pub sitting: PB,
@@ -627,7 +654,7 @@ pub(crate) mod tests {
     impl Fake {
         pub fn new(name: &str, status: Json) -> Fake {
             let s: PB = sitting(name);
-            Fake { calls: Mutex::new(Vec::new()), status: Mutex::new(status), clock: Mutex::new(Dur::ZERO), on: Mutex::new(Vec::new()), due: Mutex::new(Vec::new()), put: Ok(true), kill: true, end: Arc::new(Mutex::new(None)), log: s.join("runs").join("run-1").join("log.txt"), sitting: s }
+            Fake { calls: Mutex::new(Vec::new()), status: Mutex::new(status), clock: Mutex::new(Dur::ZERO), on: Mutex::new(Vec::new()), due: Mutex::new(Vec::new()), put: Ok(true), kill: Ok(vec![KILLED.to_string()]), panics: false, end: Arc::new(Mutex::new(None)), log: s.join("runs").join("run-1").join("log.txt"), sitting: s }
         }
 
         pub fn ours(&self, alive: bool) -> Json {
@@ -695,11 +722,11 @@ pub(crate) mod tests {
             self.call("stop");
             Ok(())
         }
-        fn ls4(&self, run: &P, args: &[&str]) -> Result<(), String> {
+        fn ls4(&self, run: &P, args: &[&str]) -> Result<Vec<String>, String> {
             assert_eq!(run, self.log.parent().unwrap());
             let name: &str = if args[0] == "raw" { "kill" } else { "spawn" };
             self.call(name);
-            if name == "kill" && !self.kill { Err("ls4ctl raw ended with code 2".to_string()) } else { Ok(()) }
+            if name == "kill" { self.kill.clone() } else { Ok(Vec::new()) }
         }
         fn reserve(&self, _: &P, _: &Rp) -> Result<(), String> {
             self.call("reserve");
@@ -707,6 +734,9 @@ pub(crate) mod tests {
         }
         fn put(&self, _: &P, _: &Rp) -> Result<bool, String> {
             self.call("put");
+            if self.panics {
+                panic!("a fault in put");
+            }
             self.put.clone()
         }
         fn now(&self) -> Dur {
@@ -740,7 +770,7 @@ pub(crate) mod tests {
         fn stop(&self) -> Result<(), String> {
             T::stop(self)
         }
-        fn ls4(&self, run: &P, args: &[&str]) -> Result<(), String> {
+        fn ls4(&self, run: &P, args: &[&str]) -> Result<Vec<String>, String> {
             T::ls4(self, run, args)
         }
         fn reserve(&self, g: &P, r: &Rp) -> Result<(), String> {
@@ -874,7 +904,7 @@ pub(crate) mod tests {
         let mut f: Fake = alive("no-room");
         f.put = Err(NO_ROOM.to_string());
         let f: Arc<Fake> = Arc::new(f);
-        is(&press(&f, false), "restart", NO_ROOM);
+        is(&press(&f, false), "restart", &format!("{NO_ROOM}: {PRESS_RESTART}"));
         assert_eq!(f.done(), ["kill", "put"]);
         gone(&f);
     }
@@ -882,10 +912,48 @@ pub(crate) mod tests {
     #[test]
     fn feat_a_failed_kill_writes_and_spawns_nothing() {
         let mut f: Fake = alive("kill");
-        f.kill = false;
+        f.kill = ls4_end("raw", Some(2), vec!["ls4ctl: no answer from the game".to_string(), String::new()]);
         let f: Arc<Fake> = Arc::new(f);
-        is(&press(&f, false), "failed", "The Club Moblins in the game were not removed, so no new one was made: ls4ctl raw ended with code 2");
+        is(&press(&f, false), "failed", "The Club Moblins in the game were not removed, so no new one was made: ls4ctl raw ended with code 2: ls4ctl: no answer from the game");
         assert_eq!(f.done(), ["kill"]);
+        gone(&f);
+    }
+
+    #[test]
+    fn bug_a_kill_the_tool_says_was_not_applied_writes_and_spawns_nothing() {
+        let mut f: Fake = alive("not-killed");
+        f.kill = ls4_end("raw", Some(0), vec!["[kit] kill_all".to_string(), NOT_KILLED.to_string()]);
+        let f: Arc<Fake> = Arc::new(f);
+        is(&press(&f, false), "failed", "The Club Moblins in the game were not removed, so no new one was made: 1 of 1 not killed: busy");
+        assert_eq!(f.done(), ["kill"]);
+        gone(&f);
+    }
+
+    #[test]
+    fn feat_a_kill_that_found_no_club_moblin_goes_on_to_spawn_one() {
+        let mut f: Fake = alive("none-found");
+        f.put = Ok(false);
+        f.kill = Ok(vec![NONE_FOUND.to_string()]);
+        let f: Arc<Fake> = Arc::new(f.on("spawn", 1, Ev::Line(LOADED)));
+        is(&press(&f, false), "done", DONE);
+        assert_eq!(f.done(), ["kill", "put", "spawn", "loaded"]);
+        let mut silent: Fake = alive("kill-silent");
+        silent.kill = Ok(vec!["done".to_string()]);
+        let silent: Arc<Fake> = Arc::new(silent);
+        assert_eq!(press(&silent, false).get("state"), Some(&Json::Str("failed".to_string())));
+        assert_eq!(silent.done(), ["kill"]);
+        gone(&f);
+        gone(&silent);
+    }
+
+    #[test]
+    fn bug_a_worker_that_panics_frees_the_button_and_says_so() {
+        let mut f: Fake = alive("panics");
+        f.panics = true;
+        let f: Arc<Fake> = Arc::new(f);
+        let t: Try = tried(&f);
+        is(&run(&t, false), "failed", FAULT);
+        assert!(t.claim());
         gone(&f);
     }
 
@@ -948,6 +1016,7 @@ pub(crate) mod tests {
         t.0.refresh();
         is(&In::json(&t.0.kept()), "open", OPEN);
         assert_eq!(t.mark().map(|m| m.0), Some(f.log.clone()));
+        assert!(t.open());
         t.0.set((St::Done, DONE.to_string()));
         t.0.refresh();
         is(&In::json(&t.0.kept()), "done", DONE);
@@ -955,6 +1024,7 @@ pub(crate) mod tests {
         t.0.refresh();
         is(&In::json(&t.0.kept()), "idle", CLOSED);
         assert_eq!(t.mark(), None);
+        assert!(!t.open());
         t.0.refresh();
         is(&In::json(&t.0.kept()), "idle", IDLE);
         gone(&f);

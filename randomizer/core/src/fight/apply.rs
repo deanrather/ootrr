@@ -21,7 +21,7 @@ use crate::romfs::Romfs;
 use crate::rsizetable::Rst;
 use crate::sarc::{self, Entry};
 
-pub use verify::{graph as check_graph, reached, LOOPING};
+pub use verify::{does_something, graph as check_graph, reached, runs, ALONE, LOOPING};
 
 pub const BASES: [&str; 1] = ["Enemy_Moblin_Club"];
 pub const FIGHT: &str = "LandBattle";
@@ -518,6 +518,18 @@ mod tests {
     }
 
     #[test]
+    fn bug_a_remove_of_the_one_card_his_fight_runs_beside_a_setter_is_refused_and_a_remove_in_a_row_is_not() {
+        let Some(l) = lb() else { return };
+        let e: Refusal = refused(&l.es, &recipe(vec![Change::Remove { graph: fight(), node: card(&l.a, l.sel) }]));
+        println!("{e}");
+        assert_eq!((e.kind, e.text.as_str(), e.change), (Kind::BadRemove, ALONE, Some(0)));
+        let alone: Recipe = recipe(vec![Change::Remove { graph: fight(), node: card(&l.a, l.set) }, Change::Remove { graph: fight(), node: card(&l.a, l.sel) }]);
+        assert_eq!(refused(&l.es, &alone).change, Some(1));
+        let b: Ainb = fight_in(&apply(&l.es, &recipe(vec![Change::Remove { graph: fight(), node: card(&l.a, l.wait) }])).unwrap());
+        assert_eq!(kid_list(&b, l.seq).len(), 1);
+    }
+
+    #[test]
     fn a_set_fixes_a_value_and_clears_the_parameter_flag_or_the_link_it_read() {
         let Some(l) = lb() else { return };
         let was: crate::ainb::Input = l.a.input(2, l.a.find_in(l.sel, 2, "Range").unwrap()).unwrap();
@@ -587,9 +599,10 @@ mod tests {
             ("a loop", vec![link(fight(), Source::Card(card(&l.a, l.seq)), Some("#0"), tgt(l.top))], Kind::Loop),
             (
                 "a row with nothing left",
-                vec![Change::Remove { graph: fight(), node: card(&l.a, l.sel) }, Change::Remove { graph: fight(), node: card(&l.a, l.set) }],
+                vec![Change::Remove { graph: fight(), node: card(&l.a, kid_list(&l.a, l.seq)[0]) }, Change::Remove { graph: fight(), node: card(&l.a, l.wait) }],
                 Kind::OpenExit,
             ),
+            ("a remove that leaves him nothing to run", vec![Change::Remove { graph: fight(), node: card(&l.a, l.sel) }], Kind::BadRemove),
             ("a feed into a property", vec![feed_of(fight(), card(&l.a, l.sel), "NoChangeWhenChildIsBusy", card(&l.a, q), "SubsAngle")], Kind::NoInput),
             ("a feed from an output the card lacks", vec![feed_of(fight(), card(&l.a, l.sel), "Range", card(&l.a, q), "Nope")], Kind::NoMatch),
             ("a code", vec![Change::Code { routine: "R".to_string(), values: Vec::new() }], Kind::NotBuilt),

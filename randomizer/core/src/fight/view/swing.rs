@@ -2,7 +2,7 @@ use std::collections::{BTreeMap as Map, BTreeSet as Set};
 
 use super::added;
 use super::fields::{for_template, plain};
-use super::model::{child_at, closure, feeds, parents, plugs, Cd, Edge, Ex, Fold, Level, To};
+use super::model::{child_at, closure, feeds, no_remove, parents, plugs, Cd, Edge, Ex, Fold, Level, To};
 use crate::ainb::Ainb;
 use crate::fight::apply::Adds;
 use crate::fight::cards::{node_class, Cards, FieldSlot, Names, Type};
@@ -268,7 +268,7 @@ pub fn level(a: &Ainb, t: &[K], f: &[F], names: &Names, cards: &Cards, adds: &Ad
             add_exit: None,
             fields: Vec::new(),
             fixed: x.fixed.map(str::to_string),
-            remove: matches!(parents(a, x.main).as_slice(), [(p, _)] if matches!(a.el_type(*p), 2 | 3)),
+            no_remove: no_remove(a, names, x.main),
             open: None,
             ends_with_parent: x.in_all,
             linked: true,

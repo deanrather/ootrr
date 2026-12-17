@@ -21,7 +21,6 @@ use words::Tt;
 
 const MODULE_END: &str = ".action.basicattack.module.ainb";
 const FIGHT_END: &str = "_LandBattle.actionseq.root.ainb";
-const NO_REMOVE: &str = "He runs this card from a place that is not a row or an At the same time. Link past it instead.";
 const NO_ANIMATION: &str = "He has no animation for it";
 const NOT_READ: &str = "The changed fight could not be read back, so this shows his own fight";
 const FOLLOW: &str = "Each frame of this action, the shockwave is aimed the way he faces";
@@ -135,12 +134,9 @@ fn ints(v: &[usize]) -> J {
 }
 
 fn card_json(a: &Ainb, graph: &str, c: &Cd) -> J {
-    let ok: bool = c.remove && c.fixed.is_none();
-    let why: J = match (&c.fixed, c.remove) {
-        (Some(f), _) => J::from(f.as_str()),
-        (None, false) => J::from(NO_REMOVE),
-        _ => J::Null,
-    };
+    let why: Option<&str> = c.fixed.as_deref().or(c.no_remove);
+    let ok: bool = why.is_none();
+    let why: J = why.map_or(J::Null, J::from);
     J::obj()
         .with("id", J::from(c.id.as_str()))
         .with("kind", J::from(c.kind))
@@ -1316,5 +1312,53 @@ mod tests {
         assert_eq!(get(get(level(&v, "swing"), "start"), "edge"), &J::Null);
         let g: Graphs = graphs_after(&es, &r);
         eprintln!("exits checked: {}", check_exits(&g.fight, level(&w, "fight")).unwrap());
+    }
+
+    fn added_first(v: &J) -> String {
+        let edge: &J = get(get(level(v, "fight"), "start"), "edge");
+        let front: String = get(card(level(v, "fight"), "Is Link in front?"), "node").pretty();
+        format!(
+            r#"{{"op": "add", "in": "{FIGHT_G}", "id": "near", "card": "close"}}, {},
+            {{"op": "link", "in": "{FIGHT_G}", "from": "near", "exit": "InsideRange", "to": {front}}},
+            {{"op": "link", "in": "{FIGHT_G}", "from": "near", "exit": "OutsideRange", "to": "end"}}"#,
+            link_text(FIGHT_G, edge, &J::from("near"))
+        )
+    }
+
+    #[test]
+    fn bug_the_only_card_a_folded_group_runs_is_not_offered_for_taking_out_and_says_to_link_past_it() {
+        let Some((es, v)) = base_view() else { return };
+        let first: String = added_first(&v);
+        let w: J = run(&es, &rec(&first), None);
+        assert_eq!(get(&w, "refusal"), &J::Null, "{}", get(&w, "refusal").pretty());
+        let front: String = text(card(level(&v, "fight"), "Is Link in front?"), "id");
+        for (j, id) in [(&v, front.as_str()), (&w, "near")] {
+            let rm: &J = get(card_by_id(level(j, "fight"), id), "remove");
+            eprintln!("{id}: {}", rm.pretty());
+            assert_eq!((get(rm, "ok"), text(rm, "reason")), (&J::Bool(false), crate::fight::apply::ALONE.to_string()), "{id}");
+        }
+        let r: J = run(&es, &rec(&format!(r#"{first}, {{"op": "remove", "in": "{FIGHT_G}", "node": "near"}}"#)), None);
+        assert_eq!(text(get(&r, "refusal"), "text"), crate::fight::apply::ALONE);
+    }
+
+    #[test]
+    fn feat_every_card_offered_for_taking_out_leaves_a_fight_that_still_runs_an_action() {
+        let Some((es, v)) = base_view() else { return };
+        let mut done: Vec<String> = Vec::new();
+        for (name, pre) in [("own", String::new()), ("added first", format!("{}, ", added_first(&v)))] {
+            let shown: J = run(&es, &rec(pre.trim_end_matches(", ")), None);
+            assert_eq!(get(&shown, "refusal"), &J::Null, "{name}");
+            for (id, g) in [("fight", FIGHT_G), ("swing", SWING_G)] {
+                for c in list(level(&shown, id), "cards").iter().filter(|c| get(get(c, "remove"), "ok") == &J::Bool(true)) {
+                    let w: J = run(&es, &rec(&format!(r#"{pre}{{"op": "remove", "in": "{g}", "node": {}}}"#, get(get(c, "remove"), "node").pretty())), None);
+                    assert_eq!(get(&w, "refusal"), &J::Null, "{name} {id} {}: {}", text(c, "id"), get(&w, "refusal").pretty());
+                    let n: usize = list(level(&w, id), "cards").iter().filter(|k| text(k, "kind") == "action" && get(k, "linked") == &J::Bool(true)).count();
+                    assert!(n > 0, "{name} {id}: taking out {} leaves no action that runs\n{}", text(c, "id"), plain(level(&w, id)));
+                    done.push(format!("{name} {id} {} ({n} actions run)", text(c, "id")));
+                }
+            }
+        }
+        eprintln!("taken out one at a time: {done:?}");
+        assert_eq!(done.len(), 18, "{done:?}");
     }
 }

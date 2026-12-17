@@ -211,7 +211,8 @@ impl Api {
         let g: Json = match (&self.fight_mod, self.fight_game()) {
             (Some(m), Some(game)) => {
                 let at: Option<(PB, u64)> = self.fight_try.as_ref().and_then(crate::fight_try::Try::mark);
-                let (g, swapped): (Json, bool) = crate::fight_mod::answer(m, &game, &o.1);
+                let open = || self.fight_try.as_ref().map(crate::fight_try::Try::open);
+                let (g, swapped): (Json, bool) = crate::fight_mod::answer(m, &game, &o.1, &open);
                 if swapped && let Some(t) = &self.fight_try {
                     t.wrote(at);
                 }
