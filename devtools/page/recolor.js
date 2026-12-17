@@ -255,10 +255,12 @@ async function rcApiJson(url, body) {
 function rcSetStatus(text, cls) {
   RC.statusText = String(text || "");
   RC.statusKind = cls || "";
-  const el = rcById("rc-status");
-  if (!el) return;
-  el.textContent = RC.statusText;
-  el.className = "rc-msg" + (cls ? " " + cls : "");
+  for (const id of ["rc-status", "rc-status-near"]) {
+    const el = rcById(id);
+    if (!el) continue;
+    el.textContent = RC.statusText;
+    el.className = "rc-msg" + (cls ? " " + cls : "");
+  }
 }
 
 function rcUpdateConnBadge() {
@@ -385,6 +387,7 @@ async function rcLoadKinds() {
     }
     RC.kindNames = names;
     rcRenderKindSelect();
+    if (!rows.length) rcSetStatus("the enemy file lists no enemies, so type an actor name to spawn one", "bad");
   } catch (e) {
     rcSetStatus("could not load enemy kinds: " + (e.message || e), "bad");
   } finally {
