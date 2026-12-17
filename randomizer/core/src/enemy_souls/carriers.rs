@@ -363,7 +363,7 @@ mod tests {
         assert!(bad.is_empty(), "{} of 44 figures fail:\n{}", bad.len(), bad.join("\n"));
         let tags: std::collections::BTreeSet<&'static str> = crate::enemy_souls::souls::SOULS.iter().chain(crate::enemy_souls::souls::GOLD.iter()).map(|b| b.tag).collect();
         let made: Vec<String> = crate::boss_souls::tbox::stage(&mut rf, &base, &tags).unwrap();
-        assert_eq!(made.len(), 40);
+        assert_eq!(made.len(), 44);
         crate::boss_souls::tbox::check(&mut rf, &base, &made).unwrap();
         let req: Vec<String> = crate::required::list(&Dt::load().unwrap());
         for b in crate::enemy_souls::souls::SOULS.iter().chain(crate::enemy_souls::souls::GOLD.iter()) {

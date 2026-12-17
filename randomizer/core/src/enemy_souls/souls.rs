@@ -8,6 +8,10 @@ const fn soul(tag: &'static str, name: &'static str, item: &'static str, flag: &
     Bo { tag, name, item, event: "", table: TABLE, flag, text, module: "", call: "", gates: &[], dict, poses: Ps, below: 0.0 }
 }
 
+const fn posed(b: Bo, poses: &'static str) -> Bo {
+    Bo { poses, ..b }
+}
+
 pub const SOULS: [Bo; 43] = [
     soul("EAnubis", "Anubis", "Anubis Soul", "Ootrr_EnemySoul_Anubis", "You found the soul of the Anubis. Anubis now appear.", "Enemy_Anubis_Dictionary"),
     soul("EArmos", "Armos", "Armos Soul", "Ootrr_EnemySoul_Armos", "You found the soul of the Armos. Armos now appear.", "Enemy_Amos_Dictionary"),
@@ -22,8 +26,8 @@ pub const SOULS: [Bo; 43] = [
     soul("EFalseDr", "False Door", "False Door Soul", "Ootrr_EnemySoul_False_Door", "You found the soul of the False Door. False Doors now appear.", "Enemy_TrickyDoor_Dictionary"),
     soul("EFlareDnc", "Flare Dancer", "Flare Dancer Soul", "Ootrr_EnemySoul_Flare_Dancer", "You found the soul of the Flare Dancer. Flare Dancers now appear.", "Enemy_MiddleBoss_FlareDancer_Dictionary"),
     soul("EFloorMst", "Floormaster", "Floormaster Soul", "Ootrr_EnemySoul_Floormaster", "You found the soul of the Floormaster. Floormasters now appear.", "Enemy_Floormaster_Dictionary"),
-    soul("EFlyPot", "Flying Pot", "Flying Pot Soul", "Ootrr_EnemySoul_Flying_Pot", "You found the soul of the Flying Pot. Flying Pots now appear.", "Enemy_FlyingPot_Dictionary"),
-    soul("EFlyTile", "Flying Tile", "Flying Tile Soul", "Ootrr_EnemySoul_Flying_Tile", "You found the soul of the Flying Tile. Flying Tiles now appear.", "Enemy_CrazyFloorTile_Dictionary"),
+    posed(soul("EFlyPot", "Flying Pot", "Flying Pot Soul", "Ootrr_EnemySoul_Flying_Pot", "You found the soul of the Flying Pot. Flying Pots now appear.", "Enemy_FlyingPot_Dictionary"), "Enemy_FlyingPot_Animation"),
+    posed(soul("EFlyTile", "Flying Tile", "Flying Tile Soul", "Ootrr_EnemySoul_Flying_Tile", "You found the soul of the Flying Tile. Flying Tiles now appear.", "Enemy_CrazyFloorTile_Dictionary"), "Enemy_CrazyFloorTile_Animation"),
     soul("EFreezard", "Freezard", "Freezard Soul", "Ootrr_EnemySoul_Freezard", "You found the soul of the Freezard. Freezards now appear.", "Enemy_Freezard_Dictionary"),
     soul("EGerudo", "Gerudo", "Gerudo Soul", "Ootrr_EnemySoul_Gerudo", "You found the soul of the Gerudo. Gerudo fighters now appear.", "Enemy_MiddleBoss_GerudoThief_Dictionary"),
     soul("EGohmaLrv", "Gohma Larvae", "Gohma Larvae Soul", "Ootrr_EnemySoul_Gohma_Larvae", "You found the soul of the Gohma Larvae. Gohma Larvae now appear.", "Enemy_Gohma_Larva_Dictionary"),
