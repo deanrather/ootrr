@@ -3347,6 +3347,7 @@ mod tests {
         assert!(!vj.contains("Pot B"));
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
     fn live_graph_finds_the_games_map_by_name_then_by_family() {
         let def = |base: &str, variant: bool| crate::maps::Def { base: base.to_string(), area: base.to_string(), body: base.to_string(), tiles: std::collections::BTreeSet::new(), variant };
         let defs: Vec<crate::maps::Def> = vec![def("KokiriForest_Child", false), def("KokiriForest_Adult", false), def("HyruleField", false), def("HyruleField_Night", true)];
