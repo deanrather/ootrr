@@ -4,6 +4,7 @@ const FT_TRY_LINE = { done: "ft-ok", starting: "", changing: "", open: "", resta
 const FT_TRY_OFF = ["starting", "changing", "off", "other"];
 const FT_SVG = "http://www.w3.org/2000/svg";
 const FT_BOX = { w: 210, gap: 80, row: 26, left: 30, top: 30, line: 18, chars: 26, head: 22, exit: 24, open: 32, pad: 10, band: 70 };
+const FT_AGAIN = "↻ Again and again, until he loses Link";
 const FT_OV = { appears: [30, 0], waiting: [320, 0], fight: [790, 0], hit: [30, 1], stunned: [320, 1], dying: [610, 1] };
 
 function ftEl(tag, cls, text) {
@@ -188,7 +189,7 @@ function ftLayout(lv) {
 }
 
 function ftStH(s) {
-  return ftHeadH(s) + ftSaysH(s) + (s.open ? FT_BOX.line + 6 + FT_BOX.open : 0) + FT_BOX.pad;
+  return ftHeadH(s) + ftSaysH(s) + (s.open ? FT_BOX.line * ftLines(FT_AGAIN, FT_BOX.chars) + 6 + FT_BOX.open : 0) + FT_BOX.pad;
 }
 
 function ftOvLayout(o) {
@@ -586,7 +587,7 @@ function ftStateEl(s, r) {
     const b = ftEl("button", "ft-openbtn", "Open the " + (to ? to.title : s.open).toLowerCase() + " ›");
     b.disabled = !to;
     b.addEventListener("click", e => { e.stopPropagation(); ftGo(s.open, "", true); });
-    d.append(ftEl("div", "ft-again", "↻ Again and again, until he loses Link"), b);
+    d.append(ftEl("div", "ft-again", FT_AGAIN), b);
   }
   d.tabIndex = 0;
   d.addEventListener("click", () => ftGo(FT.level, s.id, true));
