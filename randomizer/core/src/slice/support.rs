@@ -622,7 +622,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         notes.push(crate::slice::tcg_keys::NOTE.to_string());
     }
     notes.extend(open.notes()?);
-    notes.extend(difficulty.notes());
+    notes.extend(difficulty.notes().into_iter().map(|n| if enemy_souls_mode.on() && n == crate::difficulty::surprises::NOTE { crate::difficulty::surprises::SOULS_NOTE.to_string() } else { n }));
     if bridge {
         notes.push(crate::deku_bridge::NOTE.to_string());
     }
@@ -1458,6 +1458,18 @@ mod tests {
             assert_eq!(p.notes.len(), n, "{tag}: {:?}", p.notes);
             assert!(!p.notes.iter().any(|x| x == crate::start_age::SONG_NOTE || x == crate::start_age::OCARINA_NOTE), "{tag}");
             assert_eq!(crate::start_items::pool::active(&p), active, "{tag}");
+        }
+    }
+
+    #[test]
+    fn feat_with_enemy_souls_the_notes_say_pots_and_grass_let_out_no_enemy() {
+        use crate::difficulty::surprises::{NOTE, SOULS_NOTE};
+        for (souls, want, gone) in [(false, NOTE, SOULS_NOTE), (true, SOULS_NOTE, NOTE)] {
+            let mut s: Settings = Settings::default();
+            s.set(crate::difficulty::MORE, Value::Int(200)).unwrap();
+            s.set(crate::enemy_souls::SETTING, Value::Bool(souls)).unwrap();
+            let p: Plan = plan(&s).unwrap();
+            assert!(p.notes.iter().any(|n| n == want) && !p.notes.iter().any(|n| n == gone), "souls {souls}: {:?}", p.notes);
         }
     }
 

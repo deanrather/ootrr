@@ -41,12 +41,12 @@ pub fn spots(rf: &mut Rf, have: Hv) -> Res<Tree<(&'static str, u64), Vec<String>
 }
 
 pub fn soul(mode: Mode, actor: &str, file: &str) -> Res<String> {
-    let b: Option<&crate::boss_souls::Boss> = if mode.regional() {
-        souls::region_for_map(file.strip_prefix(BANC).unwrap_or(file))
-    } else {
-        KINDS.iter().find(|k| k.0 == actor).and_then(|k| souls::of_suffix(k.1))
-    };
-    b.map(|b| b.flag.to_string()).ok_or_else(|| E::Msg(format!("enemy souls: no soul for the {actor} in {file}")))
+    soul_of(mode, KINDS.iter().find(|k| k.0 == actor).map(|k| k.1), file).ok_or_else(|| E::Msg(format!("enemy souls: no soul for the {actor} in {file}")))
+}
+
+pub fn soul_of(mode: Mode, suffix: Option<&str>, file: &str) -> Option<String> {
+    let b: Option<&crate::boss_souls::Boss> = if mode.regional() { souls::region_for_map(file.strip_prefix(BANC).unwrap_or(file)) } else { suffix.and_then(souls::of_suffix) };
+    b.map(|b| b.flag.to_string())
 }
 
 pub fn stage(rf: &mut Rf, have: Hv, mode: Mode) -> Res<(Vec<Ot>, Tally)> {

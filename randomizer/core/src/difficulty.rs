@@ -642,7 +642,7 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
         step(rf, &mut outs, have, minions::stage)?;
     }
     if o.encounters {
-        step(rf, &mut outs, have, |rf, have| surprises::stage(rf, have, seed))?;
+        step(rf, &mut outs, have, |rf, have| surprises::stage(rf, have, seed, soul_mode))?;
     }
     if o.cucco {
         step(rf, &mut outs, have, cucco::stage)?;
