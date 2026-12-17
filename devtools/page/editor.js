@@ -748,12 +748,13 @@
 
     const initLogicFile = row.logic_file || "";
     const initLogicRegion = row.logic_region || row.region || "";
-    const initLogicRule = row.logic_rule || row.rule || "";
+    const initLogicRule = String(row.logic_rule || row.rule || "").replace(/\r\n/g, "\n").trim();
 
     const fReg = isWorld ? null : mk("input", { type: "text", value: row.region || "", list: "le-region-list" });
     const fRule = isWorld ? null : mk("input", { type: "text", value: row.rule || "" });
     const logicPicker = isWorld ? buildRegionPicker(initLogicFile, initLogicRegion) : null;
-    const fLogicRule = isWorld ? mk("textarea", { rows: "2", placeholder: "e.g. can_use(Bow) or can_use(Hookshot)" }) : null;
+    const ruleRows = String(Math.min(8, Math.max(2, (initLogicRule.match(/\n/g) || []).length + 1)));
+    const fLogicRule = isWorld ? mk("textarea", { rows: ruleRows, placeholder: "e.g. can_use(Bow) or can_use(Hookshot)" }) : null;
     if (fLogicRule) fLogicRule.value = initLogicRule;
     const fRemoveLogic = (isWorld && initLogicRule) ? mk("input", { type: "checkbox", checked: false }) : null;
     if (fRemoveLogic && fLogicRule) {
@@ -834,12 +835,14 @@
         }
         const rm = !!(fRemoveLogic && fRemoveLogic.checked);
         const lr = logicPicker.getValue();
-        const rl = fLogicRule.value.trim();
-        if (rm || (!rl && initLogicRule)) {
+        const rl = fLogicRule.value.replace(/\r\n/g, "\n").trim();
+        const regChanged = lr.region !== initLogicRegion;
+        const ruleChanged = rl !== initLogicRule;
+        if (rm) {
           edit.remove_logic = true;
-        } else if (rl || lr.region) {
-          edit.region = lr.region;
-          edit.rule = rl || "True";
+        } else if (regChanged || ruleChanged) {
+          if (regChanged || !initLogicRule) edit.region = lr.region;
+          if (ruleChanged || !initLogicRule) edit.rule = rl;
         }
       } else {
         edit.region = fReg.value.trim();
@@ -1043,23 +1046,27 @@
       mk("option", { value: "child", textContent: "child" }),
       mk("option", { value: "adult", textContent: "adult" })
     );
-    const defRegion = opts.region || defaultRegionForArea(existingArea, folder);
-    const fRegion = mk("input", { type: "text", list: "le-region-list", value: defRegion, placeholder: "Optional logic region" });
-    const fRule = mk("input", { type: "text", value: "True", placeholder: "Optional rule (e.g. True)" });
+    const fRegion = mk("input", { type: "text", list: "le-region-list", value: opts.region || "", placeholder: "Optional logic region" });
+    const fRule = mk("input", { type: "text", value: "", placeholder: "Optional rule (e.g. True)" });
     let gateCreate = null;
-    const sugLogic = suggestLogicRegion(existingArea, folder);
-    const initPickRegion = opts.region || sugLogic.region;
-    const initPickFile = (opts.region ? regionFileFor(opts.region) : "") || sugLogic.file;
-    const fLogicRegion = buildRegionPicker(initPickFile, initPickRegion, () => { if (gateCreate) gateCreate(); });
-    const fLogicRule = mk("textarea", { rows: "2", placeholder: "Optional World logic rule (e.g. True or can_use(Bow))" });
-    fArea.addEventListener("change", () => {
-      const s = suggestLogicRegion(fArea.value.trim(), folder);
-      if (s.region && !fLogicRegion.getValue().region) fLogicRegion.setValue(s.file, s.region);
-      if (!fRegion.value.trim()) fRegion.value = defaultRegionForArea(fArea.value.trim() || existingArea, folder);
+    const cbSyncLogic = mk("input", { type: "checkbox", checked: false });
+    const cbSyncVanilla = mk("input", { type: "checkbox", checked: true });
+    const fLogicRegion = buildRegionPicker("", "", lr => {
+      if (lr.region && !cbSyncLogic.checked) cbSyncLogic.checked = true;
+      syncLogicHint();
       if (gateCreate) gateCreate();
     });
-    const cbSyncLogic = mk("input", { type: "checkbox", checked: true });
-    const cbSyncVanilla = mk("input", { type: "checkbox", checked: true });
+    const fLogicRule = mk("textarea", { rows: "2", placeholder: "Required if adding to World logic (e.g. is_child and can_use(Bow))" });
+    fLogicRule.addEventListener("input", () => {
+      if (fLogicRule.value.trim() && !cbSyncLogic.checked) {
+        cbSyncLogic.checked = true;
+        syncLogicHint();
+      }
+    });
+    cbSyncLogic.addEventListener("change", () => {
+      syncLogicHint();
+      if (gateCreate) gateCreate();
+    });
 
     const fld = (lbl, inp) => mk("div", { className: "le-field" }, mk("label", { className: "soft", textContent: lbl }), inp);
     const rowRegionField = fld("Region (optional)", fRegion);
@@ -1090,13 +1097,35 @@
     function missingRequired() {
       const miss = [];
       if (usesWorldLogic(fFile.value)) {
-        if (fLogicRule.value.trim() && !fLogicRegion.getValue().region) miss.push("Logic Region");
+        if (cbSyncLogic.checked) {
+          if (!fLogicRegion.getValue().region) miss.push("Logic Region");
+          if (!fLogicRule.value.trim()) miss.push("Logic Rule");
+        }
         return miss;
       }
       const req = REQUIRED_FIELDS[fFile.value] || [];
       if (req.includes("region") && !fRegion.value.trim()) miss.push("Region");
       if (req.includes("rule") && !fRule.value.trim()) miss.push("Rule");
       return miss;
+    }
+
+    function syncLogicHint() {
+      const isWorld = usesWorldLogic(fFile.value);
+      if (isWorld) {
+        const pickedReg = fLogicRegion.getValue().region;
+        const rf = regionFileFor(pickedReg);
+        syncHint.textContent = cbSyncLogic.checked
+          ? (rf ? ("Target logic file: " + rf) : "Pick an explicit Logic Region and enter a Logic Rule to add to World logic.")
+          : "World logic is not edited unless \"Add to logic file\" is checked.";
+        syncWrap.replaceChildren(
+          syncHint,
+          mk("label", { className: "le-chk" }, cbSyncLogic, "Add to logic file (data/logic/World/...)"),
+          mk("label", { className: "le-chk" }, cbSyncVanilla, "Add to data/logic/vanilla.json")
+        );
+      } else {
+        syncHint.textContent = "Region, rule, and vanilla are stored inline in " + fFile.value + ".";
+        syncWrap.replaceChildren(syncHint);
+      }
     }
 
     function syncCreateHints() {
@@ -1127,21 +1156,7 @@
       } else {
         removeWrap.replaceChildren();
       }
-
-      const isWorld = usesWorldLogic(fFile.value);
-      if (isWorld) {
-        const pickedReg = fLogicRegion.getValue().region;
-        const rf = regionFileFor(pickedReg);
-        syncHint.textContent = rf ? ("Target logic file: " + rf) : "Leave Logic Region blank to use the area's default logic region.";
-        syncWrap.replaceChildren(
-          syncHint,
-          mk("label", { className: "le-chk" }, cbSyncLogic, "Add to logic file (data/logic/World/...)"),
-          mk("label", { className: "le-chk" }, cbSyncVanilla, "Add to data/logic/vanilla.json")
-        );
-      } else {
-        syncHint.textContent = "Region, rule, and vanilla are stored inline in " + fFile.value + ".";
-        syncWrap.replaceChildren(syncHint);
-      }
+      syncLogicHint();
     }
 
     const statusLine = mk("div", { className: "soft" });
@@ -1159,7 +1174,6 @@
     };
 
     fFile.addEventListener("change", () => { syncFileRules(); syncCreateHints(); gateCreate(); });
-    fLogicRegion.sel.addEventListener("change", syncCreateHints);
     [fRegion, fRule, fLogicRule].forEach(x => {
       x.addEventListener("input", gateCreate);
       x.addEventListener("change", gateCreate);
@@ -1178,6 +1192,8 @@
       if (!chosen.length) { statusLine.className = "warn"; statusLine.textContent = "Select at least one actor hash."; return; }
       const isWorld = usesWorldLogic(fFile.value);
       const lr = fLogicRegion.getValue();
+      const worldRule = fLogicRule.value.replace(/\r\n/g, "\n").trim();
+      const doSyncLogic = isWorld && cbSyncLogic.checked;
       const payload = {
         file: fFile.value,
         name,
@@ -1189,15 +1205,15 @@
         via: fVia.value,
         conf: fConf.value,
         age: fAge.value,
-        region: isWorld ? (lr.region || "") : fRegion.value.trim(),
-        rule: isWorld ? (fLogicRule.value.trim() || "True") : fRule.value.trim(),
-        sync_logic: isWorld ? cbSyncLogic.checked : false,
+        region: isWorld ? (doSyncLogic ? lr.region : "") : fRegion.value.trim(),
+        rule: isWorld ? (doSyncLogic ? worldRule : "") : fRule.value.trim(),
+        sync_logic: doSyncLogic,
         sync_vanilla: isWorld ? cbSyncVanilla.checked : false,
         refs: chosen.map(a => ({ hash: String(a.hash), files: [a.file] })),
         remove_from: removeChecks.filter(x => x.cb.checked).map(x => ({ idx: x.cf.idx, was: x.cf.name, hash: String(x.cf.hash) }))
       };
-      if (isWorld && (fLogicRule.value.trim() || lr.region)) {
-        payload.logic = { file: lr.file, region: lr.region, rule: fLogicRule.value.trim() || "True" };
+      if (doSyncLogic && lr.region && worldRule) {
+        payload.logic = { file: lr.file, region: lr.region, rule: worldRule };
       }
       createBtn.disabled = true;
       statusLine.className = "soft";
