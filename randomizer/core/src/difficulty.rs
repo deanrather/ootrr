@@ -656,7 +656,7 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
         step(rf, &mut outs, have, talon::stage)?;
     }
     if o.fireballs {
-        step(rf, &mut outs, have, fireballs::stage)?;
+        step(rf, &mut outs, have, |rf, have| fireballs::stage(rf, have, soul_mode))?;
     }
     if o.fuses {
         step(rf, &mut outs, have, fuses::stage)?;

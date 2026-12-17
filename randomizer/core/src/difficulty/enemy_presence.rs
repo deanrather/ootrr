@@ -6,8 +6,9 @@ use crate::chest_slot::LIST;
 use crate::difficulty::ambush::ROW;
 use crate::difficulty::enemy_bound::{full, Counts as Ct, Row, Verdict as Vd};
 use crate::enemy_rando::data::{Data, Source as Src};
-use crate::enemy_rando::write::{Put, BANC};
-use crate::difficulty::extras::{files, raw, EXT};
+use crate::enemy_rando::write::{dead_hand_refs, origin, Put, BANC};
+use crate::difficulty::encounters::{FINGERS, HAND};
+use crate::difficulty::extras::{files, gyaml, raw, EXT};
 use crate::enemy_souls::souls::FLAG_PREFIX as FP;
 use crate::error::{Error as E, Res};
 use crate::flags::hash_name as hn;
@@ -189,16 +190,35 @@ pub fn commit(rf: &mut Rf, have: Hv, want: Want, need: Map<String, Option<usize>
             continue;
         };
         let mut n: usize = 0;
+        let mut hands: Map<u64, (Option<Nd>, &String)> = Map::new();
         for a in acts.iter_mut() {
-            let Some((pid, f)) = hof(a).and_then(|h| hs.get(&h)) else {
+            let Some((h, (pid, f))) = hof(a).and_then(|h| hs.get(&h).map(|x| (h, x))) else {
                 continue;
             };
+            let was: Option<Nd> = a.get(KEY).cloned();
             if apply(a, f, &list, &mut exps)? {
                 t.exp += 1;
             } else {
                 t.plain += 1;
             }
+            if origin(gyaml(a)) == HAND {
+                hands.extend(dead_hand_refs(a, h).into_iter().map(|d| (d, (was.clone(), f))));
+            }
             *hits.entry(pid.clone()).or_insert(0) += 1;
+            n += 1;
+        }
+        for a in acts.iter_mut().filter(|a| gyaml(a) == FINGERS) {
+            let Some((was, f)) = hof(a).and_then(|h| hands.get(&h)) else {
+                continue;
+            };
+            if a.get(KEY) != was.as_ref() {
+                continue;
+            }
+            if apply(a, f, &list, &mut exps)? {
+                t.exp += 1;
+            } else {
+                t.plain += 1;
+            }
             n += 1;
         }
         if n == 0 {
@@ -747,6 +767,23 @@ mod tests {
                 }
             }
         }
+        let mut swapped_hands: usize = 0;
+        for x in off.iter().filter(|x| x.path.ends_with(EXT)) {
+            let y: By = By::parse(&rf.zs.decompress(&x.z).unwrap()).unwrap();
+            let m: &mut Map<u64, String> = souls.entry(x.path.clone()).or_default();
+            for a in actors(&y).iter().filter(|a| crate::difficulty::extras::gyaml(a) == HAND) {
+                let Some(f) = hof(a).and_then(|h| m.get(&h)).cloned() else {
+                    continue;
+                };
+                for h in dead_hand_refs(a, hof(a).unwrap()) {
+                    if !m.contains_key(&h) {
+                        m.insert(h, f.clone());
+                        swapped_hands += 1;
+                    }
+                }
+            }
+        }
+        println!("PRESENCE hands of swapped-in Dead Hands that take their body's soul: {swapped_hands}");
         let (_, ambush): (Vec<Ot>, Vec<Put>) = crate::difficulty::ambush::stage(&mut rf, &none).unwrap();
         let mut graphs: usize = 0;
         let ids: BS<&str> = ambush.iter().map(|x| x.id.as_str()).filter(|i| adds.iter().any(|a| a.id == *i)).collect();
@@ -817,6 +854,38 @@ mod tests {
         let (a, _): (usize, usize) = gate_set(Mix::PureRandom, "souls-guards-1");
         let (b, _): (usize, usize) = gate_set(Opts::default().mix, "souls-guards-2");
         println!("GATE SOULS counts {a} {b}");
+    }
+
+    #[test]
+    fn feat_with_enemy_souls_the_hands_of_a_swapped_in_dead_hand_wait_for_its_soul() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let d: &Data = data().unwrap();
+        let p: &crate::enemy_rando::data::Placement = d.placements.iter().find(|p| p.scope == crate::enemy_rando::data::Scope::Enemy && p.source == Src::Vanilla && p.can_be_swapped && p.room.is_some() && p.kind != HAND && !p.id.contains('/')).unwrap();
+        let bh: u64 = p.hash.unwrap();
+        let e: crate::enemy_rando::swap_plando::Entry = crate::enemy_rando::swap_plando::parse(&format!("{}:{bh:016x}={HAND}", p.map)).unwrap();
+        let soul: Nd = presence(&flag(d.kind(HAND).unwrap().soul.as_deref().unwrap()));
+        for on in [false, true] {
+            let outs: Vec<Ot> = dm::stage_planned(&mut rf, &Opts::default(), &none, "seed", std::slice::from_ref(&e), &mut Vec::new(), &mut false, on).unwrap();
+            let mut hands: usize = 0;
+            for o in outs.iter().filter(|o| o.path.ends_with(EXT)) {
+                let y: By = By::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+                let acts: Vec<Nd> = actors(&y);
+                let Some(body) = acts.iter().find(|a| hof(a) == Some(bh) && crate::difficulty::extras::gyaml(a) == HAND) else {
+                    continue;
+                };
+                assert_eq!(body.get(KEY) == Some(&soul), on, "{}: the body", o.path);
+                for h in dead_hand_refs(body, bh) {
+                    let a: &Nd = acts.iter().find(|a| hof(a) == Some(h)).unwrap();
+                    assert_eq!(crate::difficulty::extras::gyaml(a), FINGERS);
+                    assert_eq!(a.get(KEY), body.get(KEY), "{} {h:016x}: the hand and its body differ", o.path);
+                    hands += 1;
+                }
+            }
+            println!("DEAD HAND {} souls {on}: {hands} hands", p.id);
+            assert_eq!(hands, 4);
+        }
     }
 
     #[test]
