@@ -344,10 +344,11 @@ fn add_cmp_int(a: &mut Ainb, flag: &str, limit: i32, smaller: usize, eq_big: usi
             .prop(BOOL, "SelectChildOnEnterOnly", vec![0; 4])
             .linked(S32, "ValueA", get, 0)
             .constant(S32, "ValueB", limit.to_le_bytes().to_vec())
-            .kid(smaller, "Smaller")
+            .kid(eq_big, "Bigger")
             .kid(eq_big, "Equal")
-            .kid(eq_big, "Bigger"),
+            .kid(smaller, "Smaller"),
     )?;
+    a.params[cmp].plugs.rotate_left(1);
     a.params[cmp].pl = [[0, 0], [0, 0], [3, 0], [0, 3], [0, 3], [1, 3], [0, 4], [0, 4], [0, 4], [0, 4]];
     Ok(cmp)
 }
@@ -946,6 +947,11 @@ mod tests {
         }
         for k in 0..6 {
             s.push(format!("outs {k} {}", p.ioe[k][3]));
+        }
+        if !p.group(2).is_empty() {
+            for k in 0..p.pl.len() {
+                s.extend(p.group(k).iter().map(|g| format!("plug {k} {}", a.s(g.b))));
+            }
         }
         s
     }
