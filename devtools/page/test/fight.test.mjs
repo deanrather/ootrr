@@ -120,7 +120,6 @@ function view(over) {
       }
     ],
     swing_error: null,
-    enemy_values: { values: [{ group: "What he notices", name: "Sees Link from", unit: "m", value: 30, base: 28, changed: true, not_tried: true, tried: "no", set: { file: "P", path: "S/R" } }], later: [{ group: "Body", name: "Life", read_only: "Not written yet." }] },
     addable: {
       checked_animations: true,
       cards: [
@@ -135,6 +134,22 @@ function view(over) {
   };
 }
 
+const val = (name, unit, file, paths, over) => ({ name, unit, value: 4, base: 4, changed: false, not_tried: true, tried: "no", scale: 1, set: { file, paths }, read_only: null, ...(over || {}) });
+const OVR = () => ({
+  id: "overview", title: "Overview", error: null,
+  states: [
+    { id: "appears", title: "He appears", kind: "lock", says: "The map loads.", open: null, values: [], read_only: [] },
+    { id: "waiting", title: "Waiting", kind: "wait", says: "Stands still.", open: null, values: [], read_only: [{ name: "Game's name", text: "Wait" }] },
+    { id: "fight", title: "Fight", kind: "act", says: "What he does.", open: "fight", values: [], read_only: [] },
+    { id: "dying", title: "Dying", kind: "lock", says: "His life is gone.", open: null, values: [val("Life", "", "LifeParameters", ["MaxLife"], { value: 1, base: 1 })], read_only: [{ name: "Opening this card", text: "later version" }] }
+  ],
+  arrows: [
+    { id: "begins", from: "appears", to: "waiting", title: null, says: null, values: [], read_only: [] },
+    { id: "notices", from: "waiting", to: "fight", title: "Notices Link", says: "Waiting goes to Fight.", values: [val("Sees up to", "m above", "PerceptionReceiverParam", ["S/Max", "S/CloseMax"]), val("Gives up after", "", "GeneralCounterRef", ["C/Counter"], { value: 30, base: 30, read_only: "Not written yet." })], read_only: [] },
+    { id: "loses", from: "fight", to: "waiting", title: "Loses Link", says: "Fight goes back.", values: [val("Or below him by", "m below", "PerceptionReceiverParam", ["S/Min", "S/CloseMin"], { scale: -1 })], read_only: [{ name: "Link leaves the room", text: "in dungeons" }] }
+  ]
+});
+const withOv = over => view({ overview: OVR(), ...(over || {}) });
 const recipe = changes => ({ format: 1, enemy: "Enemy_X", base: "Enemy_Y", changes: changes || [] });
 const ok = (v, r) => ({ status: 200, body: { view: v, recipe: r || recipe() } });
 
@@ -213,15 +228,14 @@ test("feat: a selected card shows its values with units, not tried, its notes an
   assert.match(textOf(ctx.FT.ui.side), /Goes on by itself\./);
 });
 
-test("feat: with no card selected the panel shows the enemy's own values and what is read only", async () => {
-  const { ctx } = load(ok(view()));
-  await ctx.ftOpen();
+test("feat: with no card selected the fight level's panel says the enemy's values are on the Overview and holds none of them", async () => {
+  const { ctx } = load(ok(withOv()));
+  await ctx.ftApplyHash(new URLSearchParams("level=fight"));
   const side = textOf(ctx.FT.ui.side);
   assert.match(side, /Test Foe/);
-  assert.match(side, /Sees Link from \(m\)/);
-  assert.equal(walk(ctx.FT.ui.side).find(n => n.tagName === "INPUT").value, "30");
-  assert.match(side, /The game's own: 28 m/);
-  assert.match(side, /Read only: Not written yet\./);
+  assert.match(side, /What he notices, his life and what stuns him are on the Overview\./);
+  assert.doesNotMatch(side, /Sees up to|Life/);
+  assert.ok(!walk(ctx.FT.ui.side).some(n => n.tagName === "INPUT"));
   assert.match(side, /In the fight: one thing changed\./);
 });
 
@@ -404,18 +418,10 @@ test("feat: a value is sent in the game's unit when left, and a second change of
   input().fire("change");
   await flush();
   assert.deepEqual(plain(ctx.FT.recipe.changes), [{ op: "set", in: "fight:F", node: G("q"), value: "Range", to: 30 * DEG }]);
-  await ctx.ftApplyHash(new URLSearchParams("level=fight"));
-  input().value = "40";
-  input().fire("change");
-  await flush();
-  input().value = "45";
-  input().fire("change");
-  await flush();
-  assert.deepEqual(plain(ctx.FT.recipe.changes), [{ op: "set", in: "fight:F", node: G("q"), value: "Range", to: 30 * DEG }, { op: "data", file: "P", path: "S/R", to: 45 }]);
   input().value = "abc";
   input().fire("change");
   await flush();
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 2);
   await ctx.ftApplyHash(new URLSearchParams("level=fight&card=rest"));
   assert.ok(!walk(ctx.FT.ui.side).some(n => n.tagName === "INPUT"));
 });
@@ -1022,4 +1028,119 @@ test("feat: a refusal that names a card and exit on screen starts with their nam
   assert.match(bad.children[1].textContent, /Refused \(change 1\): fight:F: the card runs/);
   await ctx.ftLinkTo("fight", "q", "a", "end");
   assert.equal(walk(ctx.FT.ui.notes).find(n => n.className === "ft-bad").children[0].textContent, "That change was taken back: “Hit”.");
+});
+
+const pill = (root, t) => walk(root).find(n => /\bft-pill\b/.test(n.className) && n.textContent === t);
+
+test("feat: the page opens on the Overview with steps Overview, Fight and the swing, his states as cards and the arrows' names as buttons", async () => {
+  const { ctx, root, win } = load(ok(withOv()));
+  await win.FightStudio.applyHash(new URLSearchParams(""));
+  const steps = walk(ctx.FT.ui.bar).find(n => n.className === "ft-crumb");
+  assert.deepEqual(walk(steps).filter(n => n.tagName === "BUTTON").map(n => n.textContent + (n.className === "on" ? "*" : "")), ["Overview*", "Fight", "Inside the hit"]);
+  assert.equal(win.FightStudio.getHashParams(), "level=overview");
+  for (const id of ["appears", "waiting", "fight", "dying"]) assert.ok(byId(root, id), id);
+  assert.ok(!byId(root, "q"));
+  assert.deepEqual(walk(root).filter(n => /\bft-pill\b/.test(n.className)).map(n => n.tagName + " " + n.textContent), ["BUTTON Notices Link", "BUTTON Loses Link"]);
+  assert.equal(walk(ctx.FT.ui.svg).filter(n => /ft-wire/.test(n.attributes.class)).length, 6);
+  assert.match(textOf(ctx.FT.ui.side), /Click an arrow's name/);
+  button(ctx.FT.ui.bar, "+").fire("click");
+  assert.equal(ctx.FT.ui.canvas.style.transform, "scale(1.2)");
+  assert.ok(byId(root, "fight"));
+});
+
+test("feat: an arrow's name or a state shows its sentence, values and read-only rows, the address keeps it across a reload, and Open the fight goes one level in", async () => {
+  const a = load(ok(withOv()));
+  await a.ctx.ftOpen();
+  pill(a.root, "Loses Link").fire("click");
+  const side = textOf(a.ctx.FT.ui.side);
+  assert.match(side, /Fight goes back\./);
+  assert.match(side, /Or below him by \(m below\)/);
+  assert.match(side, /Link leaves the room in dungeons/);
+  assert.match(side, /S\/Min, S\/CloseMin/);
+  assert.equal(a.hashes.at(-1), "level=overview&card=loses push");
+  const b = load(ok(withOv()));
+  await b.win.FightStudio.applyHash(new URLSearchParams("level=overview&card=loses"));
+  assert.match(textOf(b.ctx.FT.ui.side), /Fight goes back\./);
+  assert.match(pill(b.root, "Loses Link").className, /ft-on/);
+  byId(b.root, "dying").fire("keydown", { key: "Enter" });
+  assert.equal(b.ctx.FT.card, "dying");
+  assert.match(textOf(b.ctx.FT.ui.side), /His life is gone\.[\s\S]*Life[\s\S]*Opening this card later version/);
+  pill(a.root, "Notices Link").fire("click");
+  assert.match(textOf(a.ctx.FT.ui.side), /Gives up after[\s\S]*Read only: Not written yet\./);
+  assert.ok(!walk(a.ctx.FT.ui.side).some(n => n.tagName === "INPUT" && n.value === "30"));
+  walk(byId(b.root, "fight")).find(n => n.tagName === "BUTTON" && n.textContent.startsWith("Open the fight")).fire("click");
+  assert.equal(b.win.FightStudio.getHashParams(), "level=fight");
+  assert.ok(byId(b.root, "q"));
+});
+
+test("feat: a value kept in two places sends one change per place, is one step for Undo, and back at the game's own leaves no change", async () => {
+  const { ctx, calls } = load(ok(withOv()), () => ok(withOv()));
+  await ctx.ftApplyHash(new URLSearchParams("level=overview&card=notices"));
+  const input = () => walk(ctx.FT.ui.side).find(n => n.tagName === "INPUT");
+  input().value = "5";
+  input().fire("change");
+  await flush();
+  input().value = "6";
+  input().fire("change");
+  await flush();
+  const six = [{ op: "data", file: "PerceptionReceiverParam", path: "S/Max", to: 6 }, { op: "data", file: "PerceptionReceiverParam", path: "S/CloseMax", to: 6 }];
+  assert.deepEqual(plain(calls.at(-1).recipe.changes), six);
+  assert.deepEqual(plain(ctx.FT.recipe.changes), six);
+  button(ctx.FT.ui.bar, "Undo").fire("click");
+  assert.deepEqual(plain(ctx.FT.recipe.changes), six.map(c => ({ ...c, to: 5 })));
+  button(ctx.FT.ui.bar, "Redo").fire("click");
+  input().value = "4";
+  input().fire("change");
+  await flush();
+  assert.deepEqual(plain(ctx.FT.recipe.changes), []);
+  await ctx.ftApplyHash(new URLSearchParams("level=overview&card=loses"));
+  input().value = "3";
+  input().fire("change");
+  await flush();
+  assert.deepEqual(plain(ctx.FT.recipe.changes).map(c => c.path + "=" + c.to), ["S/Min=-3", "S/CloseMin=-3"]);
+});
+
+test("feat: on the Overview nothing is dragged, linked or added, Undo and Save work, and a refused value change names the value", async () => {
+  const answers = [ok(withOv({ refusal: { kind: "range", change: 0, card: null, exit: null, count: 0, text: "Too high." } }))];
+  const { ctx, root, calls } = load(ok(withOv()), url => answers.shift() || ok(withOv()));
+  await ctx.ftApplyHash(new URLSearchParams("level=overview&card=notices"));
+  assert.ok(!walk(root).some(n => /ft-pin|ft-del|ft-hit/.test(n.className)));
+  assert.ok(walk(root).filter(n => n.dataset && n.dataset.id).every(n => walk(n).concat([n]).every(x => !x.listeners.pointerdown)));
+  assert.ok(button(ctx.FT.ui.bar, "Add card").disabled);
+  assert.ok(button(ctx.FT.ui.bar, "Tidy up").disabled);
+  const input = () => walk(ctx.FT.ui.side).find(n => n.tagName === "INPUT");
+  input().value = "9";
+  input().fire("change");
+  await flush();
+  const bad = walk(ctx.FT.ui.notes).find(n => n.className === "ft-bad");
+  assert.equal(bad.children[0].textContent, "That change was taken back: “Notices Link”, “Sees up to”.");
+  assert.match(bad.children[1].textContent, /Refused \(change 1\): Too high\./);
+  assert.deepEqual(plain(ctx.FT.recipe.changes), []);
+  input().value = "7";
+  input().fire("change");
+  await flush();
+  const save = button(ctx.FT.ui.bar, "Save");
+  assert.ok(!save.disabled);
+  save.fire("click");
+  await flush();
+  assert.equal(calls.at(-1).url, "/api/fight/save");
+  assert.deepEqual(plain(calls.at(-1).recipe.changes).map(c => c.path + "=" + c.to), ["S/Max=7", "S/CloseMax=7"]);
+  assert.match(textOf(ctx.FT.ui.notes), /Saved\./);
+  assert.ok(!button(ctx.FT.ui.bar, "Undo").disabled);
+});
+
+test("feat: the Overview's error is shown, and its text from the server is never read as HTML", async () => {
+  const o = OVR();
+  o.states[1].title = "<b>Wait</b>";
+  o.arrows[1].title = "<img src=x onerror=alert(1)>";
+  o.arrows[1].says = "<i>says</i>";
+  o.arrows[1].read_only = [{ name: "<u>n</u>", text: "<s>t</s>" }];
+  const { ctx, root } = load(ok(view({ overview: o })));
+  await ctx.ftApplyHash(new URLSearchParams("level=overview&card=notices"));
+  const all = walk(root);
+  assert.ok(all.every(n => !n.parsedHtml));
+  for (const t of ["<b>Wait</b>", "<img src=x onerror=alert(1)>", "<i>says</i>", "<u>n</u>", "<s>t</s>"]) assert.ok(all.some(n => n.textContent === t), t);
+  const e = load(ok(view({ overview: { ...OVR(), error: "<b>no graph</b>", states: [], arrows: [] } })));
+  await e.ctx.ftOpen();
+  assert.match(textOf(e.ctx.FT.ui.notes), /The overview could not be shown: <b>no graph<\/b>/);
 });

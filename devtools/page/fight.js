@@ -4,6 +4,7 @@ const FT_TRY_LINE = { done: "ft-ok", starting: "", changing: "", open: "", resta
 const FT_TRY_OFF = ["starting", "changing", "off", "other"];
 const FT_SVG = "http://www.w3.org/2000/svg";
 const FT_BOX = { w: 210, gap: 80, row: 26, left: 30, top: 30, line: 18, chars: 26, head: 22, exit: 24, open: 32, pad: 10, band: 70 };
+const FT_OV = { appears: [30, 0], waiting: [320, 0], fight: [790, 0], hit: [30, 1], stunned: [320, 1], dying: [610, 1] };
 
 function ftEl(tag, cls, text) {
   const e = document.createElement(tag);
@@ -61,9 +62,20 @@ function ftLevels() {
   return (FT.view && FT.view.levels) || [];
 }
 
+function ftOverview() {
+  const o = FT.view && FT.view.overview;
+  return o && (FT.level === "overview" || !FT.level) ? o : null;
+}
+
 function ftLevel() {
+  if (ftOverview()) return null;
   const ls = ftLevels();
   return ls.find(l => l.id === FT.level) || ls[0] || null;
+}
+
+function ftLay() {
+  const o = ftOverview(), lv = ftLevel();
+  return o ? ftOvLayout(o) : lv ? ftLayout(lv) : null;
 }
 
 function ftIsOpen(open, level, card, exit) {
@@ -175,6 +187,36 @@ function ftLayout(lv) {
   return { box, edges, loose: loose.map(n => n.id), band, w: w + B.left, h: h + B.top };
 }
 
+function ftStH(s) {
+  return ftHeadH(s) + ftSaysH(s) + (s.open ? FT_BOX.line + 6 + FT_BOX.open : 0) + FT_BOX.pad;
+}
+
+function ftOvLayout(o) {
+  const B = FT_BOX, sts = o.states || [], ars = o.arrows || [];
+  const h0 = Math.max(0, ...sts.filter(s => FT_OV[s.id] && !FT_OV[s.id][1]).map(ftStH));
+  const rows = [B.top, B.top + h0 + 110], box = new Map();
+  let more = 3;
+  for (const s of sts) {
+    const at = FT_OV[s.id] || [B.left + 290 * more++, 1];
+    box.set(s.id, { x: at[0], y: rows[at[1]], w: B.w, h: ftStH(s), node: s });
+  }
+  const lines = [];
+  ars.forEach((a, i) => {
+    const p = box.get(a.from), q = box.get(a.to);
+    if (!p || !q) return;
+    const back = ars.slice(0, i).some(x => x.from === a.to && x.to === a.from);
+    const y = p.y + (back ? Math.min(100, Math.min(p.h, q.h) - 16) : 28);
+    let s, e;
+    if (p.y === q.y) { const r = q.x > p.x; s = [r ? p.x + p.w : p.x, y]; e = [r ? q.x : q.x + q.w, y]; }
+    else { s = [p.x + p.w / 2, p.y + p.h]; e = [q.x + q.w / 2, q.y]; }
+    lines.push({ arrow: a, a: s, b: e, mid: [(s[0] + e[0]) / 2, (s[1] + e[1]) / 2] });
+  });
+  let w = 0, h = 0;
+  for (const r of box.values()) { w = Math.max(w, r.x + r.w); h = Math.max(h, r.y + r.h); }
+  const low = [...box.values()].some(r => r.y === rows[1]);
+  return { box, lines, strip: low ? rows[1] - 30 : null, w: w + B.left, h: h + B.top };
+}
+
 function ftCurve(a, b) {
   const d = Math.max(40, Math.abs(b[0] - a[0]) / 2);
   return "M" + a[0] + "," + a[1] + " C" + (a[0] + d) + "," + a[1] + " " + (b[0] - d) + "," + b[1] + " " + b[0] + "," + b[1];
@@ -183,7 +225,8 @@ function ftCurve(a, b) {
 function ftHashParams() {
   const p = new URLSearchParams();
   const lv = ftLevel();
-  if (FT.level || lv) p.set("level", FT.level || lv.id);
+  if (ftOverview()) p.set("level", "overview");
+  else if (FT.level || lv) p.set("level", FT.level || lv.id);
   if (FT.card) p.set("card", FT.card);
   if (FT.untested) p.set("untested", "1");
   return p.toString();
@@ -254,8 +297,8 @@ function ftBuild() {
   ui.stage.addEventListener("pointerdown", e => ftPan(e));
   addEventListener("beforeunload", e => { if (ftDirty()) { e.preventDefault(); e.returnValue = ""; } });
   if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => {
-    const lv = FT.fit && ftLevel();
-    if (lv && ui.stage.clientWidth && ftFitZoom(ftLayout(lv)) !== FT.zoom) { FT.refit = true; ftDrawCanvas(); ftDrawBar(); }
+    const lay = FT.fit && ftLay();
+    if (lay && ui.stage.clientWidth && ftFitZoom(lay) !== FT.zoom) { FT.refit = true; ftDrawCanvas(); ftDrawBar(); }
   }).observe(ui.stage);
   FT.ui = ui;
   return ui;
@@ -331,30 +374,29 @@ function ftButton(text, title, off, fn) {
 }
 
 function ftDrawBar() {
-  const ui = FT.ui, lv = ftLevel(), ls = ftLevels();
+  const ui = FT.ui, lv = ftLevel(), ov = ftOverview(), all = FT.view && FT.view.overview;
   ui.bar.replaceChildren();
   ui.bar.append(ftEl("b", "ft-who", (FT.view && FT.view.enemy_name) || ""));
-  const crumb = ftEl("nav", "ft-crumb");
-  const first = ls[0];
-  if (first) {
-    const b = ftEl("button", lv === first ? "on" : "", first.title);
-    b.addEventListener("click", () => ftGo(first.id, "", true));
-    crumb.append(b);
-  }
-  if (lv && lv !== first) crumb.append(ftEl("span", "soft", " › "), ftEl("button", "on", lv.title));
+  const crumb = ftEl("nav", "ft-crumb"), here = ov ? "overview" : lv && lv.id;
+  (all ? [{ id: "overview", title: all.title || "Overview" }] : []).concat(ftLevels()).forEach((s, i) => {
+    const b = ftEl("button", s.id === here ? "on" : "", s.title);
+    b.addEventListener("click", () => ftGo(s.id, "", true));
+    crumb.append(...(i ? [ftEl("span", "soft", " › ")] : []), b);
+  });
   ui.bar.append(crumb);
-  if (!lv) return;
+  if (!lv && !ov) return;
+  const fixed = ov ? "The overview's states and arrows are fixed" : "";
   if (!FT.recipe) ui.bar.append(ftEl("span", "ft-sp"));
   else {
     const why = ftBlock(), st = ftEl("span", "ft-state soft", why || "Your changes are not saved yet.");
     st.title = st.textContent;
     ui.bar.append(st);
     ui.bar.append(
-      ftButton("Add card", "Add a card to this level", false, () => { FT.adding = { level: lv.id }; ftRender(); }),
+      ftButton("Add card", fixed || "Add a card to this level", !!ov, () => { if (lv) { FT.adding = { level: lv.id }; ftRender(); } }),
       ftButton("Undo", "Undo (Ctrl+Z)", !FT.past.length && !FT.want, ftUndo),
       ftButton("Redo", "Redo (Ctrl+Y)", !FT.next.length || !!FT.want, ftRedo),
       ftButton("Back to the saved fight", "Drop every change since the last save", !ftDirty(), ftBack),
-      ftButton("Tidy up", "Lay out this level again, also the cards you moved", false, () => ftTidy(lv.id))
+      ftButton("Tidy up", fixed || "Lay out this level again, also the cards you moved", !!ov, () => { if (lv) ftTidy(lv.id); })
     );
     const save = ftButton("Save", why || "Save this fight for the next build", !!why, ftSave);
     save.className = "ft-save";
@@ -379,26 +421,32 @@ function ftRefusal(r) {
   return "Refused" + at + ": " + (r.text || r.kind || "");
 }
 
-function ftRefusedAt(r) {
+function ftRefusedAt(r, rec) {
+  const ch = r && rec && typeof r.change === "number" ? (rec.changes || [])[r.change] : null, ov = FT.view && FT.view.overview;
+  if (ch && ch.op === "data" && ov) {
+    for (const o of (ov.states || []).concat(ov.arrows || [])) {
+      const x = (o.values || []).find(v => v.set && v.set.file === ch.file && (v.set.paths || []).includes(ch.path));
+      if (x) return "“" + o.title + "”, “" + x.name + "”";
+    }
+  }
   if (!r || !r.card) return null;
   for (const lv of ftLevels()) {
     for (const c of ftNodes(lv)) {
       const n = c.node, k = typeof n === "string" ? n : n ? n.class + ":" + n.guid : "";
       if (c.id !== r.card && k !== r.card) continue;
       const e = r.exit === undefined || r.exit === null ? null : c.exits.find(x => x.name === r.exit);
-      return { c, e };
+      return "“" + c.title + "”" + (e ? ", exit “" + (e.label || e.name) + "”" : "");
     }
   }
   return null;
 }
 
-function ftSaid(lead, r, error) {
-  const d = ftEl("div", "ft-bad"), at = ftRefusedAt(r);
-  if (!at) {
+function ftSaid(lead, r, error, rec) {
+  const d = ftEl("div", "ft-bad"), where = ftRefusedAt(r, rec);
+  if (!where) {
     d.textContent = (lead ? lead + ". " : "") + (r ? ftRefusal(r) : error || "");
     return d;
   }
-  const where = "“" + at.c.title + "”" + (at.e ? ", exit “" + (at.e.label || at.e.name) + "”" : "");
   d.append(ftEl("div", "", (lead ? lead + ": " : "") + where + "."), ftEl("div", "ft-small", ftRefusal(r)));
   return d;
 }
@@ -407,7 +455,7 @@ function ftDrawNotes() {
   const ui = FT.ui, v = FT.view || {};
   ui.notes.replaceChildren();
   const m = FT.msg, g = m && m.game;
-  if (m) ui.notes.append(m.bad ? ftSaid(m.lead, m.refusal, m.error) : ftEl("div", "ft-ok", m.text + (g && g.written ? " " + g.text : "")));
+  if (m) ui.notes.append(m.bad ? ftSaid(m.lead, m.refusal, m.error, m.recipe) : ftEl("div", "ft-ok", m.text + (g && g.written ? " " + g.text : "")));
   if (g && !g.written) ui.notes.append(ftEl("div", "ft-note", g.text));
   const t = FT.try, tc = t && FT_TRY_LINE[t.state];
   if (typeof tc === "string" && t.text) {
@@ -417,8 +465,9 @@ function ftDrawNotes() {
   }
   if (FT.tell) ui.notes.append(ftEl("div", "ft-note", FT.tell));
   if (FT.error) ui.notes.append(ftEl("div", "ft-bad", "The fight could not be read: " + FT.error));
-  if (v.refusal) ui.notes.append(ftSaid("", v.refusal));
+  if (v.refusal) ui.notes.append(ftSaid("", v.refusal, null, FT.recipe));
   if (v.swing_error) ui.notes.append(ftEl("div", "ft-bad", "The inside of his swing could not be shown: " + v.swing_error));
+  if (v.overview && v.overview.error) ui.notes.append(ftEl("div", "ft-bad", "The overview could not be shown: " + v.overview.error));
 }
 
 function ftKind(k) {
@@ -519,17 +568,67 @@ function ftCardEl(lv, c, r) {
   return d;
 }
 
+function ftStateEl(s, r) {
+  const d = ftEl("div", "ft-card ft-still " + ftKind(s.kind) + (FT.card === s.id ? " ft-on" : ""));
+  d.dataset.id = s.id;
+  Object.assign(d.style, { left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px" });
+  const head = ftEl("div", "ft-head");
+  head.style.height = ftHeadH(s) + "px";
+  head.append(ftEl("div", "ft-title", s.title));
+  d.append(head);
+  if (s.says) {
+    const p = ftEl("div", "ft-says", s.says);
+    p.style.height = ftSaysH(s) + "px";
+    d.append(p);
+  }
+  if (s.open) {
+    const to = ftLevels().find(l => l.id === s.open);
+    const b = ftEl("button", "ft-openbtn", "Open the " + (to ? to.title : s.open).toLowerCase() + " ›");
+    b.disabled = !to;
+    b.addEventListener("click", e => { e.stopPropagation(); ftGo(s.open, "", true); });
+    d.append(ftEl("div", "ft-again", "↻ Again and again, until he loses Link"), b);
+  }
+  d.tabIndex = 0;
+  d.addEventListener("click", () => ftGo(FT.level, s.id, true));
+  d.addEventListener("keydown", e => { if (e.key === "Enter" && e.target === d) ftGo(FT.level, s.id, true); });
+  return d;
+}
+
+function ftDrawOverview(svg, lay) {
+  const ui = FT.ui, line = (d, on) => { const p = document.createElementNS(FT_SVG, "path"); p.setAttribute("d", d); p.setAttribute("class", "ft-wire" + (on ? " ft-on" : "")); svg.append(p); };
+  for (const l of lay.lines) {
+    const on = FT.card === l.arrow.id, [a, b] = [l.a, l.b], n = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const u = [(b[0] - a[0]) / n, (b[1] - a[1]) / n], k = [b[0] - 9 * u[0], b[1] - 9 * u[1]];
+    line("M" + a + " L" + b, on);
+    line("M" + [k[0] - 6 * u[1], k[1] + 6 * u[0]] + " L" + b + " L" + [k[0] + 6 * u[1], k[1] - 6 * u[0]], on);
+  }
+  ui.canvas.append(svg);
+  if (lay.strip !== null) {
+    const t = ftEl("div", "ft-band", "From any state, when something hits him:");
+    Object.assign(t.style, { left: FT_BOX.left + "px", top: lay.strip + "px" });
+    ui.canvas.append(t);
+  }
+  for (const r of lay.box.values()) ui.canvas.append(ftStateEl(r.node, r));
+  for (const l of lay.lines) {
+    if (!l.arrow.title) continue;
+    const b = ftButton(l.arrow.title, l.arrow.says || "", false, () => ftGo(FT.level, l.arrow.id, true));
+    b.className = "ft-pill" + (FT.card === l.arrow.id ? " ft-on" : "");
+    Object.assign(b.style, { left: l.mid[0] + "px", top: l.mid[1] + "px" });
+    ui.canvas.append(b);
+  }
+}
+
 function ftDrawCanvas() {
-  const ui = FT.ui, lv = ftLevel();
+  const ui = FT.ui, lv = ftLevel(), ov = ftOverview();
   ui.canvas.replaceChildren();
   ui.svg = null;
   ui.wires = [];
-  if (!lv) {
+  const lay = ftLay();
+  if (!lay) {
     ui.sizer.style.width = ui.sizer.style.height = "0px";
     return;
   }
-  const lay = ftLayout(lv);
-  FT.pos[lv.id] = Object.fromEntries([...lay.box.values()].map(r => [ftSpot(r.node), [r.x, r.y]]));
+  if (lv) FT.pos[lv.id] = Object.fromEntries([...lay.box.values()].map(r => [ftSpot(r.node), [r.x, r.y]]));
   if (FT.fit && FT.refit) {
     FT.zoom = ftFitZoom(lay);
     if (ui.stage.clientWidth) FT.refit = false;
@@ -540,6 +639,8 @@ function ftDrawCanvas() {
   svg.setAttribute("class", "ft-wires");
   svg.setAttribute("width", String(lay.w));
   svg.setAttribute("height", String(lay.h));
+  ui.svg = svg;
+  if (ov) return ftDrawOverview(svg, lay);
   for (const e of lay.edges) {
     const p = document.createElementNS(FT_SVG, "path");
     p.setAttribute("d", ftCurve(e.a, e.b));
@@ -556,7 +657,6 @@ function ftDrawCanvas() {
       paths.push(hit);
     }
   }
-  ui.svg = svg;
   ui.canvas.append(svg);
   if (lay.band !== null) {
     const t = ftEl("div", "ft-band", "Nothing leads to these cards, so they do not run:");
@@ -702,30 +802,44 @@ function ftSideCard(s, c, lv) {
   if (rows.length) s.append(ftFold("What the game runs here", rows));
 }
 
-function ftSideEnemy(s, lv) {
-  const v = FT.view || {}, ev = v.enemy_values || {};
-  s.append(ftEl("h2", "", v.enemy_name || ""));
-  s.append(ftEl("div", "soft", "His own values. Click a card to see its values."));
-  const groups = new Map();
-  for (const x of ev.values || []) (groups.get(x.group) || groups.set(x.group, []).get(x.group)).push(["v", x]);
-  for (const x of ev.later || []) (groups.get(x.group) || groups.set(x.group, []).get(x.group)).push(["l", x]);
-  for (const [g, xs] of groups) {
-    s.append(ftEl("h4", "", g));
-    for (const [k, x] of xs) {
-      if (k === "l") {
-        s.append(ftRow(x.name, "", []), ftEl("div", "ft-why", "Read only: " + x.read_only));
-        continue;
-      }
-      const unit = !x.unit ? "" : x.unit.startsWith("°") ? x.unit : " " + x.unit;
-      const edit = x.set && !x.read_only && FT.recipe;
-      const value = edit ? ftInput(x.value, x.choices, y => ftSetData(x, y)) : ftNum(x.value) + unit;
-      s.append(ftRow(x.name + (edit && x.unit ? " (" + x.unit + ")" : ""), value, x.not_tried ? [ftUntried()] : []));
-      if (x.changed) s.append(ftEl("div", "ft-why", "The game's own: " + ftNum(x.base) + unit));
-    }
+function ftOvValue(s, x) {
+  const unit = !x.unit ? "" : x.unit.startsWith("°") ? x.unit : " " + x.unit;
+  const edit = x.set && !x.read_only && FT.recipe;
+  const value = edit ? ftInput(x.value, x.choices, y => ftSetData(x, y)) : ftNum(x.value) + unit;
+  s.append(ftRow(x.name + (edit && x.unit ? " (" + x.unit + ")" : ""), value, x.not_tried ? [ftUntried()] : []));
+  if (x.changed) s.append(ftEl("div", "ft-why", "The game's own: " + ftNum(x.base) + unit));
+  if (x.read_only) s.append(ftEl("div", "ft-why", "Read only: " + x.read_only));
+}
+
+function ftOvPick(o) {
+  return (o.states || []).find(x => x.id === FT.card) || (o.arrows || []).find(x => x.id === FT.card && x.title) || null;
+}
+
+function ftSideOverview(s, o) {
+  const x = ftOvPick(o);
+  if (!x) {
+    s.append(ftEl("h2", "", (FT.view && FT.view.enemy_name) || ""));
+    s.append(ftEl("div", "soft", "His whole life on one page. Click an arrow's name to change what causes it. Click a state for its values. Open the Fight state to change what he does."));
+    return;
   }
-  const rows = (ev.values || []).filter(x => x.set).map(x => [x.name, x.set.file + " " + x.set.path]);
-  if (lv && lv.graph) rows.unshift(["This level's graph", lv.graph]);
+  s.append(ftEl("h2", "", x.title));
+  if (x.says) s.append(ftEl("div", "soft", x.says));
+  const to = x.open && ftLevels().find(l => l.id === x.open);
+  if (to) s.append(ftButton("Open the " + to.title.toLowerCase(), "", false, () => ftGo(x.open, "", true)));
+  if ((x.values || []).length) s.append(ftEl("h4", "", "Values"));
+  for (const v of x.values || []) ftOvValue(s, v);
+  if ((x.read_only || []).length) s.append(ftEl("h4", "", "Read only"));
+  for (const r of x.read_only || []) s.append(ftRow(r.name, r.text));
+  const rows = (x.values || []).filter(v => v.set).map(v => [v.name, v.set.file + " " + (v.set.paths || []).join(", ")]);
   if (rows.length) s.append(ftFold("Where these live in the game's files", rows));
+}
+
+function ftSideEnemy(s, lv) {
+  const v = FT.view || {};
+  s.append(ftEl("h2", "", v.enemy_name || ""));
+  s.append(ftEl("div", "soft", "Click a card to see its values."));
+  if (v.overview) s.append(ftEl("div", "ft-why", "What he notices, his life and what stuns him are on the Overview."));
+  if (lv && lv.graph) s.append(ftFold("Where this level lives in the game's files", [["This level's graph", lv.graph]]));
   const fold = (lv && lv.folded) || [];
   if (fold.length) {
     const d = ftEl("details", "ft-fold");
@@ -768,10 +882,11 @@ function ftSideAdd(s) {
 }
 
 function ftDrawSide() {
-  const ui = FT.ui, lv = ftLevel(), s = ui.side, v = FT.view || {};
+  const ui = FT.ui, lv = ftLevel(), ov = ftOverview(), s = ui.side, v = FT.view || {};
   s.replaceChildren();
   const c = lv && FT.card ? ftNodes(lv).find(n => n.id === FT.card && n.id !== "end") : null;
-  if (FT.adding && FT.recipe) ftSideAdd(s);
+  if (FT.adding && FT.recipe && lv) ftSideAdd(s);
+  else if (ov) ftSideOverview(s, ov);
   else if (c) ftSideCard(s, c, lv);
   else if (FT.view) ftSideEnemy(s, lv);
   const ch = v.changes || [];
@@ -784,8 +899,8 @@ function ftDrawSide() {
 function ftRender() {
   const ui = ftBuild();
   if (!ui) return;
-  const lv = ftLevel();
-  if (lv && FT.card && !ftNodes(lv).some(n => n.id === FT.card && n.id !== "end")) FT.card = "";
+  const lv = ftLevel(), ov = ftOverview();
+  if (FT.card && (ov ? !ftOvPick(ov) : lv && !ftNodes(lv).some(n => n.id === FT.card && n.id !== "end"))) FT.card = "";
   ftDrawNotes();
   ftDrawCanvas();
   ftDrawBar();
@@ -907,9 +1022,11 @@ function ftSetField(f, shown) {
 }
 
 function ftSetData(x, shown) {
-  const to = ftStore(shown, x.scale), k = x.set;
+  const to = ftStore(shown, x.scale), k = x.set, back = ftKey(shown) === ftKey(x.base);
+  const mine = y => y.op === "data" && y.file === k.file && k.paths.includes(y.path) && (y.mode || "set") === "set";
   return ftEdit(s => {
-    ftPut(s.recipe.changes, { op: "data", file: k.file, path: k.path, to }, y => y.op === "data" && y.file === k.file && y.path === k.path && (y.mode || "set") === "set");
+    if (back) s.recipe.changes = s.recipe.changes.filter(y => !mine(y));
+    else for (const path of k.paths) ftPut(s.recipe.changes, { op: "data", file: k.file, path, to }, y => mine(y) && y.path === path);
     return s;
   });
 }
@@ -991,7 +1108,7 @@ async function ftPump() {
       FT.view = a.view;
       FT.open = ftKeep(w.open, a.view);
       FT.tell = fills.filter(x => x.tries).map(x => "Every answer of “" + x.name + "” leads to “" + x.title + "” for now.").join(" ");
-    } else FT.msg = { bad: true, lead: "That change was taken back", refusal: r, error: a.error };
+    } else FT.msg = { bad: true, lead: "That change was taken back", refusal: r, error: a.error, recipe: w.recipe };
     ftRender();
   } else ftDrawBar();
   return ftPump();
@@ -1064,7 +1181,7 @@ async function ftSend(url, lead, more) {
   if (a.status === 200 && a.view && !a.refusal) {
     FT.saved = ftCopy(rec);
     FT.msg = { bad: false, text: "Saved.", game: a.game };
-  } else FT.msg = { bad: true, lead, refusal: a.refusal, error: a.error };
+  } else FT.msg = { bad: true, lead, refusal: a.refusal, error: a.error, recipe: rec };
   if (a.try && typeof a.try.state === "string") {
     FT.try = a.try;
     FT.tryN++;
