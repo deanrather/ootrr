@@ -733,6 +733,7 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
         let rows: Vec<enemy_bound::Row> = enemy_bound::bound_mode(ed, soul_mode, &picked, &every);
         let mut t: enemy_presence::Tally = enemy_presence::Tally::default();
         puts.extend(gput);
+        step(rf, &mut outs, have, |rf, have| ambush::souled(rf, have, &rows))?;
         step(rf, &mut outs, have, |rf, have| {
             let (x, n): (Vec<Out>, enemy_presence::Tally) = enemy_presence::stage(rf, have, ed, &rows, &puts)?;
             t = n;

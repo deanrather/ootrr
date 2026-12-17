@@ -3,6 +3,7 @@ use std::collections::{BTreeMap as Tree, BTreeSet as BS, HashMap as Map};
 use crate::bool_exp::{self as bx, row_hash, tok, OP_AND, OP_BOOL, OP_NOT};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::chest_slot::LIST;
+use crate::difficulty::ambush::ROW;
 use crate::difficulty::enemy_bound::{full, Counts as Ct, Row, Verdict as Vd};
 use crate::enemy_rando::data::{Data, Source as Src};
 use crate::enemy_rando::write::{Put, BANC};
@@ -136,8 +137,8 @@ pub fn stage(rf: &mut Rf, have: Hv, d: &Data, rows: &[Row], puts: &[Put]) -> Res
     let bound: Vec<(&Row, &str)> = rows
         .iter()
         .filter_map(|r| match &r.verdict {
-            Vd::Bound(s) => Some((r, s.as_str())),
-            Vd::Unbound(_) => None,
+            Vd::Bound(s) if !r.id.starts_with(ROW) => Some((r, s.as_str())),
+            _ => None,
         })
         .collect();
     if bound.is_empty() {
@@ -747,14 +748,24 @@ mod tests {
             }
         }
         let (_, ambush): (Vec<Ot>, Vec<Put>) = crate::difficulty::ambush::stage(&mut rf, &none).unwrap();
-        for x in ambush.iter().filter(|x| adds.iter().any(|a| a.id == x.id)) {
-            let s: &str = by.get(x.id.as_str()).copied().unwrap();
-            for h in &x.hashes {
-                souls.entry(x.file.clone()).or_default().insert(*h, flag(s));
-                extra_hashes += 1;
+        let mut graphs: usize = 0;
+        let ids: BS<&str> = ambush.iter().map(|x| x.id.as_str()).filter(|i| adds.iter().any(|a| a.id == *i)).collect();
+        for id in ids {
+            let s: &str = by.get(id).copied().unwrap();
+            let k: &crate::difficulty::ambush::Nook = crate::difficulty::ambush::NOOKS.iter().find(|k| id.ends_with(&format!("_{}", k.name))).unwrap();
+            for sword in [false, true] {
+                let g: String = k.plan(sword).graph;
+                let (a_on, a_off): (&Ot, &Ot) = (on.iter().find(|o| o.path == g).unwrap(), off.iter().find(|o| o.path == g).unwrap());
+                let read = |o: &Ot, f: &str| -> bool {
+                    let a: crate::ainb::Ainb = crate::ainb::Ainb::parse(&o.z).unwrap();
+                    (0..a.els.len()).any(|e| a.el_name(e) == crate::gerudo_card::GET_BOOL && a.in_str(e, "GameDataNameBool") == Some(f))
+                };
+                assert!(read(a_on, &flag(s)) && !read(a_off, &flag(s)), "{g}: the ambush graph asks for {} only with souls on", flag(s));
+                graphs += 1;
             }
-            written_ids.insert(x.id.clone());
+            written_ids.insert(id.to_string());
         }
+        println!("PRESENCE ambush graphs that ask for a soul: {graphs}");
         let list: By = rf.read_byml(LIST).unwrap();
         let mut flagged: By = if on.iter().any(|x| x.path == LIST) { list_of(&mut rf, &on) } else { list.clone() };
         crate::ap::saved::add_bools(&mut flagged, &crate::enemy_souls::souls::flags(true)).unwrap();

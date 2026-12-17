@@ -2,6 +2,8 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use crate::ainb::Ainb;
 use crate::byml::{Byml, Node};
+use crate::difficulty::enemy_bound::{Row, Verdict as Vd};
+use crate::difficulty::enemy_presence::flag as soul_flag;
 use crate::difficulty::gates::{id_for, wire, Mode, Plan, GRAPH as SOURCE};
 use crate::enemy_rando::write::Put;
 use crate::error::{Error as E, Res};
@@ -74,7 +76,7 @@ impl Nook {
         let tag: u32 = murmur3_32(format!("{SEED} {key} module").as_bytes(), 0) & 0xffff;
         let stem: String = if sword { format!("{}_{SWORD_KEY}", self.name) } else { self.name.to_string() };
         let name: String = format!("{PREFIX}{stem}_{tag:04x}");
-        Plan { module: format!("Logic/Module/{PREFIX}{stem}/{name}.logic.module.ain"), graph: format!("Logic/{name}.logic.module.ainb"), guards, modes, hands: Vec::new(), area, counters: Vec::new(), sword, soul_flags: Vec::new() }
+        Plan { module: format!("Logic/Module/{PREFIX}{stem}/{name}.logic.module.ain"), graph: format!("Logic/{name}.logic.module.ainb"), guards, modes, hands: Vec::new(), area, counters: Vec::new(), sword, soul_flags: Vec::new(), soul: None }
     }
 }
 
@@ -231,8 +233,9 @@ pub fn place(y: &mut Byml, f: &Frame, raws: &[&[u8]], map: &str) -> Res<Vec<(Str
     Ok(foes)
 }
 
-pub fn graph(raw: &[u8], k: &Nook, sword: bool) -> Res<Out> {
-    let p: Plan = k.plan(sword);
+pub fn graph(raw: &[u8], k: &Nook, sword: bool, soul: Option<&str>) -> Res<Out> {
+    let mut p: Plan = k.plan(sword);
+    p.soul = soul.map(str::to_string);
     let mut a: Ainb = Ainb::parse(raw)?;
     wire(&mut a, &p)?;
     let g: Vec<u8> = a.write()?;
@@ -270,7 +273,7 @@ pub fn stage(rf: &mut Romfs, have: Have) -> Res<(Vec<Out>, Vec<Put>)> {
     let mut puts: Vec<Put> = Vec::new();
     for sword in [false, true] {
         for k in &NOOKS {
-            outs.push(graph(&was, k, sword)?);
+            outs.push(graph(&was, k, sword, None)?);
         }
     }
     for map in MAPS {
@@ -279,6 +282,21 @@ pub fn stage(rf: &mut Romfs, have: Have) -> Res<(Vec<Out>, Vec<Put>)> {
         puts.extend(ps);
     }
     Ok((outs, puts))
+}
+
+pub fn souled(rf: &mut Romfs, have: Have, rows: &[Row]) -> Res<Vec<Out>> {
+    let was: Vec<u8> = source(rf, have, SOURCE)?;
+    let mut outs: Vec<Out> = Vec::new();
+    for sword in [false, true] {
+        for k in &NOOKS {
+            let id: String = format!("{ROW}{}", k.name);
+            let Some(Vd::Bound(s)) = rows.iter().find(|r| r.id == id).map(|r| &r.verdict) else {
+                continue;
+            };
+            outs.push(graph(&was, k, sword, Some(&soul_flag(s)))?);
+        }
+    }
+    Ok(outs)
 }
 
 #[cfg(test)]
@@ -599,8 +617,40 @@ mod tests {
         }
     }
 
+    fn reach(a: &Ainb, e: usize, out: &mut Vec<String>) {
+        use crate::ainb::Input;
+        if a.el_name(e) == crate::gerudo_card::GET_BOOL {
+            out.push(a.in_str(e, "GameDataNameBool").unwrap().to_string());
+            return;
+        }
+        let Some(g) = a.find_in(e, crate::difficulty::gates::BOOL, "BoolMulti") else {
+            return;
+        };
+        let x: Input = a.input(crate::difficulty::gates::BOOL, g).unwrap();
+        if x.src >= 0 {
+            return reach(a, x.src as usize, out);
+        }
+        let start: usize = (-100 - x.src as i64) as usize;
+        for j in start..start + x.plug as usize {
+            reach(a, crate::door_open::multi_entry(a, j).unwrap().0 as usize, out);
+        }
+    }
+
+    fn create_flags(a: &Ainb, id: &str) -> Vec<String> {
+        use crate::difficulty::gates::{BOOL, CREATE, NAME};
+        let i: usize = (0..a.els.len()).find(|&i| a.prop_str(i, NAME) == Some(id)).unwrap();
+        let x: crate::ainb::Input = a.input(BOOL, a.find_in(i, BOOL, CREATE).unwrap()).unwrap();
+        let mut out: Vec<String> = Vec::new();
+        if x.src >= 0 {
+            reach(a, x.src as usize, &mut out);
+        }
+        out.sort();
+        out
+    }
+
     #[test]
     fn feat_with_enemy_souls_on_the_zora_ambush_spiders_wait_for_the_skulltula_or_zora_domain_soul() {
+        use crate::difficulty::gates::SWORD;
         use crate::difficulty::{enemy_bound as eb, enemy_presence as ep};
         use crate::enemy_rando::plan::Add;
         use crate::enemy_souls::Mode as Sm;
@@ -617,19 +667,47 @@ mod tests {
         let have = |p: &str| -> Option<Vec<u8>> { outs.iter().find(|o| o.path == p).map(|o| o.z.clone()) };
         for (mode, want) in [(Sm::Enemies, "Ootrr_EnemySoul_Skulltula"), (Sm::Regional, crate::enemy_souls::souls::region_for_map(MAPS[0]).unwrap().flag)] {
             let rows: Vec<eb::Row> = eb::bound_mode(d, mode, &[], &adds);
-            let (souled, _): (Vec<Out>, ep::Tally) = ep::stage(&mut rf, &have, d, &rows, &puts).unwrap();
+            let (maps, _): (Vec<Out>, ep::Tally) = ep::stage(&mut rf, &have, d, &rows, &puts).unwrap();
             for m in MAPS {
-                let o: &Out = souled.iter().find(|o| o.path == file(m, "Static")).unwrap();
+                let Some(o) = maps.iter().find(|o| o.path == file(m, "Static")) else {
+                    continue;
+                };
                 let y: Byml = Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
                 let acts: &[Node] = y.root.get("Actors").unwrap().as_arr().unwrap();
                 let spiders: Vec<&Node> = acts.iter().filter(|a| puts.iter().any(|p| p.file == o.path && hash_of(a).is_some_and(|h| p.hashes.contains(&h)))).collect();
                 assert_eq!(spiders.len(), if needs_sword(m) { 6 } else { 3 }, "{m}");
                 for a in spiders {
-                    assert_eq!(a.get(ep::KEY).and_then(|p| p.get(ep::KEYS[0])).and_then(|n| n.as_str()), Some(want), "{m} {mode:?}: a {} comes without its soul", text(a, "Gyaml"));
+                    assert_eq!(a.get(ep::KEY), None, "{m} {mode:?}: a {} has a presence, which hangs the map load when its group creates it", text(a, "Gyaml"));
                 }
+            }
+            let graphs: Vec<Out> = souled(&mut rf, &have, &rows).unwrap();
+            assert_eq!(graphs.len(), 6);
+            for sword in [false, true] {
+                for k in &NOOKS {
+                    let p: Plan = k.plan(sword);
+                    let a: Ainb = Ainb::parse(&graphs.iter().find(|o| o.path == p.graph).unwrap().z).unwrap();
+                    assert!(crate::ainb::audit(&a).is_empty());
+                    let mut need: Vec<String> = vec![want.to_string()];
+                    if sword {
+                        need.push(SWORD.to_string());
+                    }
+                    need.sort();
+                    for g in &p.guards {
+                        assert_eq!(create_flags(&a, g), need, "{} {mode:?}: {g} is created without its soul", p.graph);
+                    }
+                }
+            }
+        }
+        for sword in [false, true] {
+            for k in &NOOKS {
+                let p: Plan = k.plan(sword);
+                let a: Ainb = Ainb::parse(&outs.iter().find(|o| o.path == p.graph).unwrap().z).unwrap();
+                let need: Vec<String> = if sword { vec![SWORD.to_string()] } else { Vec::new() };
+                assert!(p.guards.iter().all(|g| create_flags(&a, g) == need), "{}: souls off asks for no soul", p.graph);
             }
         }
         let off: Vec<eb::Row> = eb::bound_mode(d, Sm::Off, &[], &adds);
         assert!(ep::stage(&mut rf, &have, d, &off, &puts).unwrap().0.is_empty(), "souls off writes nothing");
+        assert!(souled(&mut rf, &have, &off).unwrap().is_empty(), "souls off keeps the plain graphs");
     }
 }
