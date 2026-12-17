@@ -159,6 +159,10 @@ fn rule_active(picks: &[Pk], r: &Rule) -> bool {
     })
 }
 
+pub(crate) fn files() -> Vec<String> {
+    RULES.iter().map(|r| r.ainb.to_string()).collect()
+}
+
 pub fn fix(rf: &mut Rf, have: Hv, picks: &[Pk]) -> Res<Vec<Ot>> {
     let mut outs: Vec<Ot> = Vec::new();
     for r in RULES {

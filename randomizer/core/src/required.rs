@@ -67,7 +67,7 @@ pub fn list(d: &Data) -> Vec<String> {
     out.extend(crate::enemy_insanity::give::sources());
     out.insert(crate::child_wallet::pot::PACK.to_string());
     out.insert(crate::open_world::WATER_FILE.to_string());
-    out.insert("Logic/Enemy_MiddleBoss_BigOcto_Prefab_076e.logic.module.ainb".to_string());
+    out.extend(crate::enemy_rando::swap_miniboss::files());
     out.insert("Pack/ZsDic.pack.zs".to_string());
     out.into_iter().collect()
 }
