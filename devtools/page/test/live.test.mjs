@@ -180,3 +180,25 @@ test("a game that stopped responding is the only warning, and Link stays drawn",
   assert.deepEqual(hidden.filter(([c]) => c === "warn").map(([, t]) => t), ["The game has stopped responding."]);
   assert.ok(marked({ moving: true, link: "placed", stopped: true }));
 });
+
+test("the Actor Modifier tab is told about a game that starts after the page opened", async () => {
+  const { ctx, L } = loadLive();
+  const game = { live: true, pid: 101, map: "HyruleField_Child", pos: [0, 0, 0], moving: false, warp: { ok: false, why: "not user's own" } };
+  const asked = [];
+  const told = [];
+  ctx.fetch = async url => { asked.push(url); return { ok: true, json: async () => game }; };
+  ctx.warpShow = () => {};
+  ctx.showLive = () => {};
+  ctx.window.RecolorStudio = { setLive: j => told.push(j) };
+  L.on = true;
+
+  ctx.document.body.dataset.tab = "data";
+  await ctx.poll();
+  assert.deepEqual(asked, ["/api/live"]);
+  assert.equal(told.length, 0);
+
+  ctx.document.body.dataset.tab = "actor_mod";
+  await ctx.poll();
+  assert.equal(asked[1], "/api/live?probe=1");
+  assert.equal(told[0], game);
+});

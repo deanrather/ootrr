@@ -192,6 +192,12 @@ test("rcUpdateConnBadge toggles #rc-control-btn and Control button posts /api/li
     }
   });
 
+  ctx.rcSetLive({ live: false, why: "game not running" });
+  assert.equal(els.get("rc-conn").textContent, "game not running");
+  assert.equal(els.get("rc-control-btn").style.display, "none");
+  ctx.rcSetLive({ live: true, pid: 4242, map: "KokiriForest", warp: { ok: false, why: "not user's own" } });
+  assert.equal(els.get("rc-control-btn").style.display, "");
+
   await ctx.rcPollLive();
   assert.equal(els.get("rc-dot").className, "rc-dot warn");
   assert.equal(els.get("rc-control-btn").style.display, "");

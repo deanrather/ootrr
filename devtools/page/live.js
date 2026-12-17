@@ -143,10 +143,12 @@ async function poll(first = false) {
   if (!L.on || L.busy) return;
   L.busy = true;
   try {
-    const wantProbe = window.LONGSHOT_MOD && !HOSTED && ((typeof document !== "undefined" && document.body && document.body.dataset && document.body.dataset.tab === "settings") || (S.map && L.now) || ($("warpbox") && $("card").style.display !== "none"));
+    const actorTab = window.LONGSHOT_MOD && !HOSTED && typeof document !== "undefined" && document.body && document.body.dataset && document.body.dataset.tab === "actor_mod";
+    const wantProbe = actorTab || window.LONGSHOT_MOD && !HOSTED && ((typeof document !== "undefined" && document.body && document.body.dataset && document.body.dataset.tab === "settings") || (S.map && L.now) || ($("warpbox") && $("card").style.display !== "none"));
     const j = await liveGet(wantProbe ? "/api/live?probe=1" : "/api/live");
     L.now = j.live ? j : null; L.why = j.why || "";
     if ("target_pid" in j) L.targetPid = j.target_pid;
+    if (actorTab && window.RecolorStudio) window.RecolorStudio.setLive(j);
     if (!HOSTED && !L.off && (first || (!L.gamesLoaded && typeof document !== "undefined" && document.body && document.body.dataset && document.body.dataset.tab === "settings"))) {
       refreshGames();
     }

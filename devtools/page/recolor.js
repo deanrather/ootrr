@@ -338,12 +338,27 @@ async function rcRefreshGames() {
 }
 
 async function rcPollLive() {
+  let info;
   try {
-    RC.liveInfo = await rcApiJson("/api/live?probe=1");
-    if (RC.liveInfo && "target_pid" in RC.liveInfo) RC.targetPid = RC.liveInfo.target_pid;
+    info = await rcApiJson("/api/live?probe=1");
   } catch (e) {
-    RC.liveInfo = { live: false, why: e.message || "live probe failed" };
+    info = { live: false, why: e.message || "live probe failed" };
   }
+  rcShowLive(info);
+}
+
+const rcLiveKey = i => JSON.stringify(i && [i.live, i.pid, i.map, i.why, i.warp, i.target_pid]);
+
+function rcSetLive(info) {
+  if (rcLiveKey(info) === rcLiveKey(RC.liveInfo)) return;
+  const newGame = (info && info.pid) !== (RC.liveInfo && RC.liveInfo.pid);
+  rcShowLive(info);
+  if (newGame) rcRefreshGames();
+}
+
+function rcShowLive(info) {
+  RC.liveInfo = info;
+  if (info && "target_pid" in info) RC.targetPid = info.target_pid;
   rcUpdateConnBadge();
   rcRenderPidSelect();
   if (typeof window !== "undefined" && window.ScaleStudio && window.ScaleStudio.setLive) window.ScaleStudio.setLive(RC.liveInfo);
@@ -1022,6 +1037,6 @@ function rcInit() {
 }
 
 if (typeof document !== "undefined" && typeof window !== "undefined") {
-  window.RecolorStudio = { open: rcOpen, applyHash: rcApplyHash, getHashParams: rcGetHashParams, pollLive: rcSharedLive, refreshGames: rcRefreshGames, gateChanged: rcGateChanged };
+  window.RecolorStudio = { open: rcOpen, applyHash: rcApplyHash, getHashParams: rcGetHashParams, pollLive: rcSharedLive, setLive: rcSetLive, refreshGames: rcRefreshGames, gateChanged: rcGateChanged };
   rcInit();
 }
