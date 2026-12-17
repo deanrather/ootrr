@@ -12197,7 +12197,7 @@
     "base": null,
     "family": "Scrub",
     "soul": "Mad_Scrub",
-    "can_kill": "can_kill_scrub",
+    "can_kill": "can_kill_mad_scrub",
     "dies_by_sword": true,
     "dies_by_bomb": null,
     "dies_by_boomerang": true,

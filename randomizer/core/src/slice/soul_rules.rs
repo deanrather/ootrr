@@ -8,6 +8,7 @@ pub const SKULL_KID: &str = "Skull_Kid_Soul";
 pub const EVENTS: [&str; 2] = ["Deku Baba Sticks", "Deku Baba Nuts"];
 pub const REGIONS: [&str; 4] = ["Deku Tree Lobby", "Forest Temple NW Outdoors", "Forest Temple NE Outdoors", "KF Outside Deku Tree"];
 pub const EXTRA_LOCS: [(&str, &str, &str); 2] = [("Market Guard House", "Market 5 Big Poes", POE), ("Lost Woods", "LW Skull Kid", SKULL_KID)];
+pub const FLYING_POT: &str = "Flying_Pot";
 
 pub fn token(kind: &str) -> String {
     format!("{kind}_Soul")
@@ -151,6 +152,56 @@ pub fn apply_mode(files: &mut [JS], mode: crate::enemy_souls::Mode) -> R<usize> 
         crate::enemy_souls::Mode::Enemies => apply(files, true),
         crate::enemy_souls::Mode::Regional => apply_regional(files),
     }
+}
+
+fn flying_pots() -> R<Vec<(String, String)>> {
+    let mut ls: Vec<crate::catalog::Loc> = crate::catalog::Catalog::parse(crate::pot_slice::data::CATALOG_JSON)?.locs;
+    ls.extend(crate::pot_slice::remake::locs()?);
+    Ok(ls.into_iter().filter(|l| crate::pot_slice::data::Kind::of(&l.kind) == Some(crate::pot_slice::data::Kind::Flying) && !l.refs.is_empty()).map(|l| (l.name, l.folder)).collect())
+}
+
+pub fn apply_flying(files: &mut [JS], mode: crate::enemy_souls::Mode) -> R<usize> {
+    if !mode.on() {
+        return Ok(0);
+    }
+    let pots: Vec<(String, String)> = flying_pots()?;
+    let mut seen: Vec<String> = Vec::new();
+    for f in files.iter_mut() {
+        let JS::Arr(regions) = f else {
+            continue;
+        };
+        for reg in regions.iter_mut() {
+            let JS::Obj(fields) = reg else {
+                continue;
+            };
+            for (k, v) in fields.iter_mut() {
+                let (JS::Obj(locs), true) = (v, k == "locations") else {
+                    continue;
+                };
+                for (name, rule) in locs.iter_mut() {
+                    let JS::Str(r) = rule else {
+                        continue;
+                    };
+                    let Some((_, map)) = pots.iter().find(|p| &p.0 == name) else {
+                        continue;
+                    };
+                    if seen.contains(name) {
+                        return Err(E::Msg(format!("enemy souls: the flying pot {name} was found twice")));
+                    }
+                    let tok: String = if mode.regional() {
+                        crate::enemy_souls::souls::region_for_map(map)
+                            .map(crate::enemy_souls::souls::region_token)
+                            .ok_or_else(|| E::Msg(format!("enemy souls: the flying pot {name} in {map} has no region soul")))?
+                    } else {
+                        token(FLYING_POT)
+                    };
+                    *r = format!("({}) and {tok}", r.trim());
+                    seen.push(name.clone());
+                }
+            }
+        }
+    }
+    Ok(seen.len())
 }
 
 fn needs_regional_kill(r: &str) -> bool {
@@ -427,6 +478,97 @@ mod tests {
             ("locations".to_string(), JS::Obj(vec![("Mystery Check".to_string(), JS::Str("can_kill_keese".to_string()))])),
         ])])];
         assert!(apply_mode(&mut unmapped, crate::enemy_souls::Mode::Regional).is_err());
+    }
+
+    fn region_of(area: &str) -> String {
+        crate::enemy_souls::souls::region_token(crate::enemy_souls::souls::region_for_area(area).unwrap())
+    }
+
+    fn gear(w: &WO, d: &D) -> Vec<u32> {
+        let mut cnt: Vec<u32> = vec![0; w.items.names.len()];
+        for i in d.items.iter().filter(|i| !crate::enemy_souls::is_item(&i.name) && !crate::boss_souls::is_item(&i.name)).filter_map(|i| w.item(&i.name)) {
+            cnt[i] = 3;
+        }
+        cnt
+    }
+
+    fn opens(w: &WO, name: &str, cnt: &[u32], souls: &[&str]) -> bool {
+        let mut with: Vec<u32> = cnt.to_vec();
+        for s in souls {
+            with[w.item(s).unwrap_or_else(|| panic!("no item {s}"))] = 1;
+        }
+        [Ag::Child, Ag::Adult].iter().any(|a| passes(w, name, *a, &with))
+    }
+
+    #[test]
+    fn feat_mad_scrubs_need_the_mad_scrub_soul_in_both_modes_and_business_scrubs_need_none() {
+        let d: D = D::load().unwrap();
+        let ed: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data().unwrap();
+        assert_eq!(ed.kind("Enemy_Scrub_Mad").and_then(|k| k.can_kill.as_deref()), Some("can_kill_mad_scrub"));
+        assert_eq!(ed.kind("Enemy_Scrub_Business").and_then(|k| k.can_kill.as_deref()), Some("can_kill_scrub"));
+        for over in [&ON[..], &KILLS[..]] {
+            let hs: Vec<(String, String)> = ["can_kill_mad_scrub", "can_kill_scrub"].iter().map(|h| (h.to_string(), String::new())).collect();
+            let w: WO = kill_world(&d, over, &hs);
+            let cnt: Vec<u32> = gear(&w, &d);
+            assert!(!opens(&w, "ZZ test can_kill_mad_scrub", &cnt, &[]), "{over:?}");
+            assert!(opens(&w, "ZZ test can_kill_mad_scrub", &cnt, &["Mad Scrub Soul"]), "{over:?}");
+            assert!(opens(&w, "ZZ test can_kill_scrub", &cnt, &[]), "{over:?}");
+        }
+        assert!(needs_regional_kill("can_kill_mad_scrub") && !needs_regional_kill("can_kill_scrub"));
+        let sfm: String = region_of("Sacred Forest Meadow");
+        let guard: Vec<crate::enemy_rando::plan::Pick> = vec![crate::enemy_rando::plan::Pick { id: "extra/gate/01/0".to_string(), map: "SacredForestMeadow".to_string(), hash: 0, from: "Enemy_Scrub_Mad".to_string(), to: "Enemy_Scrub_Mad".to_string() }];
+        for (mode, want) in [(crate::enemy_souls::Mode::Enemies, "can_kill_mad_scrub".to_string()), (crate::enemy_souls::Mode::Regional, format!("(can_kill_mad_scrub) and {sfm}"))] {
+            let gate: Vec<crate::slice::enemy_rules::Term> = crate::slice::enemy_rules::terms_mode(&guard, ed, mode).unwrap().into_iter().filter(|t| t.gate == "extra/gate_01").collect();
+            assert_eq!(gate.len(), 1);
+            assert!(gate[0].term.contains(&want), "{mode:?} {}", gate[0].term);
+        }
+    }
+
+    #[test]
+    fn feat_flying_pots_hold_their_item_only_with_the_flying_pot_soul_in_both_modes() {
+        let d: D = D::load().unwrap();
+        let mut f: Vec<JS> = files();
+        let before: Vec<JS> = f.clone();
+        assert_eq!(apply_flying(&mut f, crate::enemy_souls::Mode::Off).unwrap(), 0);
+        assert_eq!(f, before);
+        assert_eq!(apply_flying(&mut f, crate::enemy_souls::Mode::Enemies).unwrap(), 13);
+        let mut twin: Vec<JS> = files();
+        twin.extend(files());
+        assert!(apply_flying(&mut twin, crate::enemy_souls::Mode::Enemies).is_err());
+        let remake: (&str, &str) = (crate::pot_slice::remake::KEY, crate::pot_slice::remake::ON);
+        let pots: [(&str, &str); 5] = [
+            ("Spirit Temple Lobby Flying Pot 1", "Spirit Temple"),
+            ("Spirit Temple Big Statue Room Flying Pot 1", "Spirit Temple"),
+            ("Shadow Temple After Wind Flying Pot 2", "Shadow Temple"),
+            ("Ice Cavern Spinning Scythe Room Flying Pot 1", "Ice Cavern"),
+            ("GF Hideout Hole Flying Pot 1", "Gerudo Fortress"),
+        ];
+        let none: WO = ww(&d, &[remake]).unwrap();
+        for mode in ["true", crate::enemy_souls::MODE_REGIONAL] {
+            let w: WO = ww(&d, &[(crate::enemy_souls::LOGIC, mode), remake]).unwrap();
+            let cnt: Vec<u32> = gear(&w, &d);
+            for (pot, area) in pots {
+                let soul: &str = if mode == crate::enemy_souls::MODE_REGIONAL { crate::enemy_souls::souls::region_for_area(area).unwrap().item } else { "Flying Pot Soul" };
+                assert!(!opens(&w, pot, &cnt, &[]), "{mode} {pot}");
+                assert!(opens(&w, pot, &cnt, &[soul]), "{mode} {pot} {soul}");
+            }
+            for plain in ["Bottom of the Well West Inner Room Flying Pot 1", "Spirit Temple Big Mirror Flying Pot 1", "Ice Cavern Spinning Scythe Flying Pot"] {
+                assert_eq!(format!("{:?}", none.locs[none.loc(plain).unwrap()].rule.node), format!("{:?}", w.locs[w.loc(plain).unwrap()].rule.node), "{mode} {plain}");
+            }
+        }
+    }
+
+    #[test]
+    fn feat_the_spirit_boss_key_chest_behind_the_false_door_needs_its_soul_in_both_modes() {
+        let ed: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data().unwrap();
+        let gate: &str = "SpiritTemple/SpiritTemple_Level_Room_30_Prefab_21e0";
+        let term = |m: crate::enemy_souls::Mode| -> Option<(String, Vec<String>)> {
+            crate::slice::enemy_rules::terms_mode(&[], ed, m).unwrap().into_iter().find(|t| t.gate == gate).map(|t| (t.term, t.locations))
+        };
+        assert_eq!(term(crate::enemy_souls::Mode::Off), None);
+        let chest: Vec<String> = vec!["Spirit Temple Boss Key Chest".to_string()];
+        assert_eq!(term(crate::enemy_souls::Mode::Enemies), Some(("False_Door_Soul".to_string(), chest.clone())));
+        assert_eq!(term(crate::enemy_souls::Mode::Regional), Some((region_of("Spirit Temple"), chest)));
     }
 
     #[test]
