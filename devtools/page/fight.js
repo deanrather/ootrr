@@ -1,5 +1,7 @@
 "use strict";
-const FT = { enemy: "Enemy_C_MoblinClub", view: null, recipe: null, saved: null, open: [], past: [], next: [], want: null, busy: false, msg: null, tell: "", adding: null, untested: false, error: "", level: "", card: "", zoom: 1, fit: true, refit: true, pos: {}, loaded: false, loading: null, ui: null };
+const FT = { enemy: "Enemy_C_MoblinClub", view: null, recipe: null, saved: null, open: [], past: [], next: [], want: null, busy: false, msg: null, tell: "", adding: null, untested: false, error: "", level: "", card: "", zoom: 1, fit: true, refit: true, pos: {}, loaded: false, loading: null, ui: null, try: null, tryGone: false, tryAsk: false, tryTimer: null };
+const FT_TRY_LINE = { done: "ft-ok", starting: "", changing: "", open: "", restart: "ft-note", failed: "ft-bad", other: "ft-note" };
+const FT_TRY_OFF = ["starting", "changing", "off", "other"];
 const FT_SVG = "http://www.w3.org/2000/svg";
 const FT_BOX = { w: 210, gap: 80, row: 26, left: 30, top: 30, line: 18, chars: 26, head: 22, exit: 24, open: 32, pad: 10, band: 70 };
 
@@ -303,12 +305,20 @@ function ftFitZoom(lay) {
 }
 
 function ftBlock() {
+  return ftFault() || (ftDirty() ? "" : "No changes since the last save.");
+}
+
+function ftTryBlock() {
+  const t = FT.try;
+  return ftFault() || (FT_TRY_OFF.includes(t.state) ? t.text || t.state : "");
+}
+
+function ftFault() {
   if (!FT.recipe) return "There is no fight to save.";
   if (FT.busy || FT.want) return "Checking your last change…";
   const o = FT.open[0];
   if (o) return o.label ? "Link the exit “" + o.label + "” of “" + o.title + "” before you save." : "Link “" + o.title + "” before you save.";
   if (FT.view && FT.view.refusal) return "This fight is refused, so it cannot be saved: " + (FT.view.refusal.text || FT.view.refusal.kind || "");
-  if (!ftDirty()) return "No changes since the last save.";
   return "";
 }
 
@@ -349,6 +359,10 @@ function ftDrawBar() {
     const save = ftButton("Save", why || "Save this fight for the next build", !!why, ftSave);
     save.className = "ft-save";
     ui.bar.append(save);
+    if (FT.try) {
+      const off = ftTryBlock();
+      ui.bar.append(ftButton("Try in game", off || "Save this fight and try it in the game", !!off, () => ftTry(false)));
+    }
   }
   const out = ftEl("button", "", "−"), inn = ftEl("button", "", "+"), fit = ftEl("button", FT.fit ? "on" : "", "Fit");
   out.title = "Zoom out (or Ctrl + mouse wheel)";
@@ -395,6 +409,12 @@ function ftDrawNotes() {
   const m = FT.msg, g = m && m.game;
   if (m) ui.notes.append(m.bad ? ftSaid(m.lead, m.refusal, m.error) : ftEl("div", "ft-ok", m.text + (g && g.written ? " " + g.text : "")));
   if (g && !g.written) ui.notes.append(ftEl("div", "ft-note", g.text));
+  const t = FT.try, tc = t && FT_TRY_LINE[t.state];
+  if (typeof tc === "string" && t.text) {
+    const d = ftEl("div", tc, t.text), off = ftFault();
+    if (t.restart) d.append(ftButton("Restart game", off || "Save this fight and start the game again with it", !!off, () => ftTry(true)));
+    ui.notes.append(d);
+  }
   if (FT.tell) ui.notes.append(ftEl("div", "ft-note", FT.tell));
   if (FT.error) ui.notes.append(ftEl("div", "ft-bad", "The fight could not be read: " + FT.error));
   if (v.refusal) ui.notes.append(ftSaid("", v.refusal));
@@ -925,12 +945,12 @@ function ftKeep(open, view) {
   });
 }
 
-async function ftPost(url, recipe) {
+async function ftPost(url, recipe, more) {
   try {
-    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ recipe }) });
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ recipe, ...more }) });
     let j = null;
     try { j = await r.json(); } catch { j = null; }
-    if (j && (j.view || j.refusal)) return { status: r.status, view: j.view || null, refusal: j.refusal || (j.view && j.view.refusal) || null, game: j.game || null };
+    if (j && (j.view || j.refusal)) return { status: r.status, view: j.view || null, refusal: j.refusal || (j.view && j.view.refusal) || null, game: j.game || null, try: j.try || null };
     return { status: r.status, error: (j && j.error) || "the viewer answered " + r.status };
   } catch (e) {
     return { status: 0, error: String((e && e.message) || e) };
@@ -1014,19 +1034,62 @@ function ftBack() {
   return ftEdit(() => ({ recipe: ftCopy(FT.saved), open: [] }));
 }
 
-async function ftSave() {
-  if (ftBlock()) return;
+function ftSave() {
+  return ftBlock() ? undefined : ftSend("/api/fight/save", "Not saved");
+}
+
+function ftTry(restart) {
+  return !FT.try || (restart ? ftFault() : ftTryBlock()) ? undefined : ftSend("/api/fight/try", "Not tried", { restart });
+}
+
+async function ftSend(url, lead, more) {
   const rec = FT.recipe;
   FT.busy = true;
   ftDrawBar();
-  const a = await ftPost("/api/fight/save", rec);
+  const a = await ftPost(url, rec, more);
   FT.busy = false;
   if (a.status === 200 && a.view && !a.refusal) {
     FT.saved = ftCopy(rec);
     FT.msg = { bad: false, text: "Saved.", game: a.game };
-  } else FT.msg = { bad: true, lead: "Not saved", refusal: a.refusal, error: a.error };
+  } else FT.msg = { bad: true, lead, refusal: a.refusal, error: a.error };
+  if (a.try && typeof a.try.state === "string") {
+    FT.try = a.try;
+    ftTryNext(true);
+  }
   ftRender();
   return ftPump();
+}
+
+async function ftTryPoll() {
+  FT.tryTimer = null;
+  if (FT.tryGone || FT.tryAsk || !ftShown()) return;
+  FT.tryAsk = true;
+  try {
+    const r = await fetch("/api/fight/try");
+    if (r.status === 404) {
+      FT.tryGone = true;
+      FT.try = null;
+      return ftDrawBar();
+    }
+    const j = await r.json(), t = FT.try;
+    if (j && typeof j.state === "string" && (!t || t.state !== j.state || t.text !== j.text || t.restart !== j.restart)) {
+      FT.try = j;
+      ftDrawBar();
+      ftDrawNotes();
+    }
+  } catch {
+  } finally {
+    FT.tryAsk = false;
+  }
+  ftTryNext(false);
+}
+
+function ftTryNext(now) {
+  if (now && FT.tryTimer) clearTimeout(FT.tryTimer);
+  if (now) FT.tryTimer = null;
+  if (FT.tryGone || FT.tryTimer || typeof setTimeout !== "function") return;
+  const fast = FT.try && (FT.try.state === "starting" || FT.try.state === "changing");
+  FT.tryTimer = setTimeout(ftTryPoll, fast ? 1000 : 5000);
 }
 
 async function ftLoad() {
@@ -1054,6 +1117,7 @@ async function ftLoad() {
 
 function ftOpen() {
   ftBuild();
+  if (!FT.tryTimer) ftTryPoll();
   if (!FT.loaded) {
     if (!FT.loading) FT.loading = ftLoad().finally(() => { FT.loading = null; });
     ftRender();

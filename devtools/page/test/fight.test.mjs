@@ -52,20 +52,26 @@ function textOf(n) {
 
 const reply = a => ({ ok: a.status === 200, status: a.status, json: async () => a.body });
 
-function load(answer, route) {
+function load(answer, route, tries) {
   const { doc, root, dom } = makeDom();
   doc.activeElement = { tagName: "BODY" };
-  const hashes = [], calls = [], globals = {};
+  const hashes = [], calls = [], globals = {}, gets = [], timers = [];
   const win = {};
   const ctx = {
     console, Math, Number, String, Array, Object, Promise, Error, JSON, Set, Map, URLSearchParams,
     document: doc, window: win,
     addEventListener(t, fn) { (globals[t] = globals[t] || []).push(fn); },
     removeEventListener(t, fn) { globals[t] = (globals[t] || []).filter(f => f !== fn); },
+    setTimeout(fn, ms) { const t = { fn, ms, on: true }; timers.push(t); return t; },
+    clearTimeout(t) { if (t) t.on = false; },
     fetch: async (url, opts) => {
+      if (!opts && url === "/api/fight/try") {
+        gets.push(url);
+        return reply(tries ? await tries() : { status: 404, body: { error: "not found" } });
+      }
       if (!opts) return reply(answer);
-      const recipe = JSON.parse(opts.body).recipe;
-      calls.push({ url, recipe });
+      const body = JSON.parse(opts.body), recipe = body.recipe;
+      calls.push({ url, recipe, body });
       return reply(await (route ? route(url, recipe) : ok(view())));
     }
   };
@@ -74,7 +80,7 @@ function load(answer, route) {
   vm.runInContext(src, ctx, { filename: "fight.js" });
   ctx.FT = vm.runInContext("FT", ctx);
   Object.defineProperty(ctx, "globals", { value: globals, enumerable: false });
-  return { ctx, root, win, hashes, calls, globals, dom, doc };
+  return { ctx, root, win, hashes, calls, globals, dom, doc, gets, timers };
 }
 
 const G = id => ({ class: "C_" + id, guid: "g" + id });
@@ -576,6 +582,168 @@ test("bug: a long message never moves the canvas: notes lie over it without catc
   assert.match(rule(".ft-mid"), /position: relative/);
   for (const p of [/position: absolute/, /pointer-events: none/]) assert.match(rule(".ft-notes"), p);
   for (const p of [/flex: 1 1 0/, /min-width: 0/, /white-space: nowrap/, /text-overflow: ellipsis/]) assert.match(rule(".ft-state"), p);
+});
+
+const tryIs = (state, text, restart) => ({ state, text: text === undefined ? "The game says " + state + "." : text, restart: !!restart });
+const tried = (t, over) => ({ status: 200, body: { view: view(), recipe: recipe(), try: t, ...(over || {}) } });
+const tryLine = notes => walk(notes).filter(n => n.parentNode === notes && /The game says/.test(n.textContent)).map(n => [n.className, n.textContent]);
+const runTimer = timers => { const t = timers.filter(x => x.on).at(-1); t.on = false; return t.fn(); };
+
+async function tryPage(state, route, restart) {
+  const now = { t: tryIs(state, undefined, restart) };
+  const page = load(ok(view()), route || (url => (url.endsWith("try") ? tried(tryIs("starting")) : ok(view()))), () => ({ status: 200, body: now.t }));
+  await page.ctx.ftApplyHash(new URLSearchParams("level=fight"));
+  await flush();
+  return { ...page, now };
+}
+
+test("feat: one press of Try in game saves and posts the recipe, also with nothing changed, and counts as a save", async () => {
+  const { ctx, calls } = await tryPage("idle");
+  assert.ok(button(ctx.FT.ui.bar, "Save").disabled);
+  const tb = button(ctx.FT.ui.bar, "Try in game");
+  assert.ok(!tb.disabled);
+  tb.fire("click");
+  await flush();
+  assert.equal(calls[0].url, "/api/fight/try");
+  assert.deepEqual(plain(calls[0].body), { recipe: plain(ctx.FT.recipe), restart: false });
+  await ctx.ftLinkTo("fight", "q", "a", "end");
+  assert.ok(!button(ctx.FT.ui.bar, "Save").disabled);
+  ctx.FT.try = tryIs("idle");
+  await ctx.ftTry(false);
+  assert.deepEqual(plain(calls.at(-1).recipe), plain(ctx.FT.recipe));
+  assert.ok(button(ctx.FT.ui.bar, "Save").disabled);
+  assert.match(textOf(ctx.FT.ui.notes), /Saved\./);
+});
+
+test("feat: Try in game is off with the server's reason while the game starts, changes, is off or is someone else's, and off with the fight's fault", async () => {
+  for (const s of ["starting", "changing", "off", "other"]) {
+    const { ctx } = await tryPage(s);
+    const tb = button(ctx.FT.ui.bar, "Try in game");
+    assert.ok(tb.disabled, s);
+    assert.equal(tb.title, "The game says " + s + ".");
+  }
+  for (const s of ["idle", "open", "done", "restart", "failed"]) {
+    const { ctx } = await tryPage(s);
+    assert.ok(!button(ctx.FT.ui.bar, "Try in game").disabled, s);
+  }
+  const { ctx } = await tryPage("idle");
+  ctx.FT.open = [{ title: "Hit", label: "" }];
+  ctx.ftDrawBar();
+  const tb = button(ctx.FT.ui.bar, "Try in game");
+  assert.ok(tb.disabled);
+  assert.equal(tb.title, "Link “Hit” before you save.");
+});
+
+test("feat: the notes say the server's words about the try, in the colour of its state, and nothing when idle or off", async () => {
+  const want = { done: "ft-ok", starting: "", changing: "", open: "", restart: "ft-note", failed: "ft-bad", other: "ft-note", idle: null, off: null };
+  for (const [s, cls] of Object.entries(want)) {
+    const { ctx } = await tryPage(s);
+    assert.deepEqual(tryLine(ctx.FT.ui.notes), cls === null ? [] : [[cls, "The game says " + s + "."]], s);
+  }
+});
+
+test("feat: Restart game in the notes posts the recipe with restart, and is the one thing in the notes that catches the pointer", async () => {
+  const { ctx, calls } = await tryPage("restart", undefined, true);
+  const rb = button(ctx.FT.ui.notes, "Restart game");
+  assert.ok(rb && !rb.disabled);
+  rb.fire("click");
+  await flush();
+  assert.equal(calls[0].url, "/api/fight/try");
+  assert.equal(calls[0].body.restart, true);
+  const html = fs.readFileSync(path.resolve(here, "..", "index.html"), "utf8");
+  assert.match(html, /\n\.ft-notes button \{[^}]*pointer-events: auto/);
+  assert.match(html, /\n\.ft-notes \{[^}]*pointer-events: none/);
+});
+
+test("feat: the page asks the game's state once on opening, every second while it starts or changes, every five seconds otherwise, and never off screen", async () => {
+  const { ctx, win, gets, timers, now } = await tryPage("idle");
+  assert.equal(gets.length, 1);
+  assert.deepEqual(timers.filter(t => t.on).map(t => t.ms), [5000]);
+  now.t = tryIs("starting");
+  await runTimer(timers);
+  await flush();
+  assert.equal(gets.length, 2);
+  assert.deepEqual(timers.filter(t => t.on).map(t => t.ms), [1000]);
+  win.DevTools.currentSub = () => "color";
+  await runTimer(timers);
+  await flush();
+  assert.equal(gets.length, 2);
+  assert.equal(timers.filter(t => t.on).length, 0);
+  win.DevTools.currentSub = () => "fight";
+  await ctx.ftApplyHash(new URLSearchParams("level=fight"));
+  await flush();
+  assert.equal(gets.length, 3);
+  assert.equal(timers.filter(t => t.on).length, 1);
+});
+
+test("feat: an edit made while the try is on its way stays unsaved, and the saved fight is the one that was sent", async () => {
+  const waits = [];
+  const { ctx, calls } = await tryPage("idle", url => {
+    if (!url.endsWith("try")) return ok(view());
+    const w = later();
+    waits.push(w);
+    return w.p;
+  });
+  const sent = plain(ctx.FT.recipe);
+  const press = ctx.ftTry(false);
+  await flush();
+  const edit = ctx.ftLinkTo("fight", "q", "a", "end");
+  await flush();
+  waits[0].done(tried(tryIs("starting")));
+  await press;
+  await edit;
+  await flush();
+  assert.deepEqual(plain(calls[0].recipe), sent);
+  assert.deepEqual(plain(ctx.FT.saved), sent);
+  assert.equal(ctx.FT.recipe.changes.length, 1);
+  assert.ok(!button(ctx.FT.ui.bar, "Save").disabled);
+});
+
+test("feat: a refused try says Not tried with the server's words and leaves the fight unsaved", async () => {
+  const { ctx } = await tryPage("idle", url => (url.endsWith("try") ? { status: 422, body: { view: view(), refusal: { kind: "open", change: null, text: "An exit is open." } } } : ok(view())));
+  await ctx.ftLinkTo("fight", "q", "a", "end");
+  await ctx.ftTry(false);
+  assert.match(textOf(ctx.FT.ui.notes), /Not tried\. Refused: An exit is open\./);
+  assert.ok(!button(ctx.FT.ui.bar, "Save").disabled);
+});
+
+test("feat: a failed ask for the game's state shows no red line and asks again at the next tick", async () => {
+  const { ctx, gets, timers } = load(ok(view()), undefined, async () => { throw new Error("socket closed"); });
+  await ctx.ftApplyHash(new URLSearchParams("level=fight"));
+  await flush();
+  assert.equal(walk(ctx.FT.ui.notes).filter(n => n.className === "ft-bad").length, 0);
+  assert.deepEqual(timers.filter(t => t.on).map(t => t.ms), [5000]);
+  await runTimer(timers);
+  await flush();
+  assert.equal(gets.length, 2);
+});
+
+test("feat: a server without the try route shows no Try in game button and is not asked again", async () => {
+  const { ctx, gets, timers } = load(ok(view()));
+  await ctx.ftApplyHash(new URLSearchParams("level=fight"));
+  await flush();
+  assert.ok(button(ctx.FT.ui.bar, "Save"));
+  assert.equal(button(ctx.FT.ui.bar, "Try in game"), undefined);
+  await ctx.ftApplyHash(new URLSearchParams("level=fight"));
+  await flush();
+  assert.equal(gets.length, 1);
+  assert.equal(timers.filter(t => t.on).length, 0);
+});
+
+test("feat: a poll with the same state and text draws nothing, and a changed one redraws only the bar and the notes", async () => {
+  const { ctx, timers, now } = await tryPage("open");
+  const ui = ctx.FT.ui, bar = ui.bar.children, notes = ui.notes.children, side = ui.side.children, canvas = ui.canvas.children;
+  await runTimer(timers);
+  await flush();
+  assert.equal(ui.bar.children, bar);
+  assert.equal(ui.notes.children, notes);
+  now.t = tryIs("done");
+  await runTimer(timers);
+  await flush();
+  assert.notEqual(ui.bar.children, bar);
+  assert.deepEqual(tryLine(ui.notes), [["ft-ok", "The game says done."]]);
+  assert.equal(ui.side.children, side);
+  assert.equal(ui.canvas.children, canvas);
 });
 
 test("feat: moving a card by its head keeps its place in the layout, sends no check, and Undo puts it back", async () => {
