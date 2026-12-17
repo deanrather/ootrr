@@ -558,6 +558,16 @@ test("Show in game sends nothing while dragging or unticked, and the tick sends 
   assert.equal(sent.length, 1);
 });
 
+test("fix: a colour changed while Show in game is unticked says it is only on the page", async () => {
+  const { ctx, sent } = liveCtx();
+  const said = [];
+  ctx.skLiveSay = (text, cls) => said.push([text, cls]);
+  await ctx.skRelease();
+  assert.equal(sent.length, 0);
+  assert.match(said[0][0], /only on this page/);
+  assert.equal(said[0][1], "bad");
+});
+
 test("Show in game keeps one request in flight and the newest values win", async () => {
   const { ctx, sent, gates } = liveCtx();
   ctx.SK.live = true;

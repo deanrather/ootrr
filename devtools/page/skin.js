@@ -781,7 +781,10 @@ function skLiveStale(sent) {
 }
 
 async function skLiveSend() {
-  if (!SK.live || !SK.skin) return false;
+  if (!SK.live || !SK.skin) {
+    if (SK.skin && skUsed().length) skLiveSay("This colour is only on this page. Tick Show in game to send it to the game.", "bad");
+    return false;
+  }
   if (SK.liveFlight) {
     SK.liveAgain = true;
     return false;

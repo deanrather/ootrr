@@ -1897,14 +1897,6 @@ pub fn validate_path_field(field: &str, value: &str, game_ctx: &str, update_ctx:
     }
 }
 
-fn ground_map(defs: &[crate::maps::Def], here: &str) -> Option<String> {
-    if defs.iter().any(|d| d.base == here) {
-        return Some(here.to_string());
-    }
-    let fam: &str = warp::family(here);
-    defs.iter().filter(|d| warp::family(&d.base) == fam).min_by_key(|d| (d.variant, d.base.len())).map(|d| d.base.clone())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
