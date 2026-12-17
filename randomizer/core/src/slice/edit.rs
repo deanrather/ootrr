@@ -147,6 +147,10 @@ pub fn start_state(d: &Data, seed: &SeedFile, p: &crate::slice::support::Plan) -
     }
     // Always: the Kokiri intro, the first field owl and the clock gates.
     ops.extend(crate::open_world::zelda::new_game(!p.gates.zelda));
+    // Always: the adult Goron City intro is skipped with Link the Goron already rolling, and the
+    // grotto sign puzzle's wrong chest stands from the start.
+    ops.extend(crate::open_world::rolling_goron::new_game());
+    ops.extend(crate::open_world::gc_signs::new_game());
     if p.gates.forest == crate::slice::support::Forest::Open {
         ops.extend(crate::story_skip::deku());
     }
@@ -732,6 +736,10 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
         crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::story_skip::MIDO_FLOW, crate::story_skip::cut_mido_scene)?;
     }
     crate::crater_sheik::stage_flow(&mut rf, &mut late, &work)?;
+    if p.area_intros {
+        // The Market, Zora's Domain and Lon Lon Ranch intros: cut from their first-visit events.
+        crate::area_intros::stage_flows(&mut rf, &mut late, &work)?;
+    }
     crate::fairy_prices::stage(&mut rf, &mut late, &work, p.rewards.fairy_prices, seed)?;
     if p.bridge {
         late.extend(crate::deku_bridge::worked(&mut rf, &pk)?);

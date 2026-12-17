@@ -12,17 +12,12 @@
             "DMT GS Above Dodongos Cavern": "(is_adult and (Megaton_Hammer or logic_trail_gs_lower) and can_get_night_gs) and armed_any",
             "Bean Plant Fairy": "
                 is_child and can_plant_bean and can_play(Song_of_Storms) and has_bottle and
-                (Bombs or Progressive_Strength_Upgrade)"
+                (Progressive_Strength_Upgrade)"
         },
         "exits": {
             "Kak Behind Gate": "True",
             "Goron City": "True",
-            "Death Mountain Summit": "
-                here(can_blast_or_smash) or
-                (is_adult and (here(can_plant_bean and Progressive_Strength_Upgrade) or plant_beans)) or
-                (logic_dmt_climb_hovers and can_use(Hover_Boots))",
-            # The remake entrance needs a strength upgrade from a child (explosives alone do not open
-            # it); an adult gets in without one.
+            "Death Mountain Summit": "here(can_blast_or_smash)",
             "Dodongos Cavern Beginning": "Progressive_Strength_Upgrade or is_adult",
             "DMT Storms Grotto": "can_open_storm_grotto"
         }

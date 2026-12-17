@@ -804,9 +804,12 @@ mod tests {
     }
 
     fn place(g: &mut Generated, spot: &str, item: &str) {
-        let from: String = g.seed_file.placements.iter().find(|(l, i)| i.as_str() == item && l.as_str() != spot).map(|(l, _)| l.clone()).unwrap_or_else(|| panic!("the seed holds no {item}"));
+        // Swapped with a copy elsewhere when the seed has one, so the item counts stay the same.
+        let from: Option<String> = g.seed_file.placements.iter().find(|(l, i)| i.as_str() == item && l.as_str() != spot).map(|(l, _)| l.clone());
         let there: String = g.seed_file.placements[spot].clone();
-        g.seed_file.placements.insert(from, there);
+        if let Some(from) = from {
+            g.seed_file.placements.insert(from, there);
+        }
         g.seed_file.placements.insert(spot.to_string(), item.to_string());
     }
 

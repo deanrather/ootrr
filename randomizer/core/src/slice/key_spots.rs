@@ -408,6 +408,26 @@ mod tests {
     }
 
     #[test]
+    fn every_plain_item_with_an_item_actor_has_a_pickup_pack() {
+        // A boss heart whose item has no pack falls back to a chest (crate::boss_heart), and a
+        // ground, pot or skull spot refuses the item: every placeable item gets a pack instead.
+        let d: Data = d();
+        let mut miss: Vec<&str> = Vec::new();
+        for i in d.items.iter().filter(|i| i.kind == "Item" && i.tiers.is_empty() && !NEVER.contains(&i.name.as_str())) {
+            let Some(a) = i.actor.as_deref().filter(|a| a.starts_with("Item_")) else {
+                continue;
+            };
+            if crate::slice::pickups::ground_actor(&i.name).is_none() && shield(&i.name).is_none() && resolve(&d, &i.name, None).is_err() {
+                miss.push(a);
+            }
+        }
+        assert!(miss.is_empty(), "no pickup pack for {miss:?}");
+        for item in ["Keaton Mask", "Mask of Truth", "Pocket Egg", "Claim Check", "Chicken"] {
+            assert!(placeable(&d, item, Spot::Free), "{item}");
+        }
+    }
+
+    #[test]
     fn logic_items_resolve_to_their_tier_packs_with_the_nut_and_stick_top_tier_rule() {
         let d: Data = d();
         for item in ["Boomerang", "Megaton Hammer", "Lens of Truth", "Mirror Shield", "Light Arrows", "Bottle", "Iron Boots", "Hover Boots", "Progressive Hookshot", "Bomb Bag", "Bow"] {
@@ -442,7 +462,7 @@ mod tests {
         assert_eq!(kit.pack, format!("{DUNGEON_PREFIX}SmallKey_ForestTemple"));
         assert!(!kit.args.iter().any(|a| a == "--press"));
         assert!(!placeable(&d, "Rupees (5)", Spot::Free));
-        assert!(!placeable(&d, "Bunny Hood", Spot::Free));
+        assert!(placeable(&d, "Bunny Hood", Spot::Free));
         assert!(placeable(&d, "Deku Nut Capacity", Spot::Pot));
         assert_eq!(contents(&d, "Deku Nut Capacity"), vec!["Item_NutBag_Large".to_string()]);
         assert_eq!(resolve(&d, "Deku Stick Capacity", None).unwrap().pack, "Obj_StickBag_Large");

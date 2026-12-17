@@ -816,6 +816,24 @@ mod tests {
         assert_eq!(rule(&w), plain, "Morpha home, the Water Temple rule is back");
     }
 
+    /// A boss room only holds its boss's kill. Anything that stands for the dungeon being done
+    /// (the lake refilled, Gorons freed, ...) must be the "<Dungeon> Cleared" event, which wire
+    /// moves to the door's dungeon; an event in the room would travel with the boss instead.
+    #[test]
+    fn boss_rooms_hold_no_dungeon_state_events() {
+        let d: Data = Data::load().unwrap();
+        let w: World = crate::slice::logic::world(&d).unwrap();
+        for b in BOSSES {
+            let r: RegionId = w.region(b.room).unwrap();
+            for l in &w.regions[r].locations {
+                let n: &str = &w.locs[*l].name;
+                if w.locs[*l].event.is_some() {
+                    assert!(n.starts_with(&format!("Defeat {} from ", b.name)), "{}: event {n} moves with the boss", b.room);
+                }
+            }
+        }
+    }
+
     #[test]
     fn bug_the_item_index_follows_the_exit_rules_after_wire() {
         let d: Data = Data::load().unwrap();

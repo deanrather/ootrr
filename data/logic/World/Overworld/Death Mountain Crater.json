@@ -72,10 +72,11 @@
             "DMC Near GC Pot 4": "is_adult or shuffle_empty_pots"
         },
         "exits": {
-            "DMC Lower Local": "can_use(Goron_Tunic)",
+            "DMC Lower Local": "can_use(Goron_Tunic) and (can_use(Longshot) or can_use(Megaton_Hammer))",
             "GC Darunias Chamber": "True",
             "DMC Great Fairy Fountain": "can_use(Megaton_Hammer)",
-            "DMC Hammer Grotto": "can_use(Megaton_Hammer)"
+            "DMC Hammer Grotto": "can_use(Megaton_Hammer)",
+            "DMC Upper Local":"can_use(Goron_Tunic) and (can_use(Megaton_Hammer) or (can_use(Longshot) or can_use(Hover_Boots)))"
         }
     },
     {

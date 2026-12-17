@@ -1772,8 +1772,9 @@ pub(crate) mod tests {
             }
             let state = crate::slice::edit::start_state(&d, &g.seed_file, &p).unwrap();
             assert!(state.items.len() >= 1 + 2, "{:?}", state.items);
-            // The castle visit skip, plus the Deku Tree quest an open forest moves on.
-            assert_eq!(state.steps.len(), 9);
+            // The castle visit skip, the Deku Tree quest an open forest moves on, and the Fire
+            // quest the skipped Goron City intro moves on (open_world::rolling_goron).
+            assert_eq!(state.steps.len(), 11);
             if let Some(item) = g.seed_file.placements.get("HC Malon Egg") {
                 assert!(!d.item(item).is_some_and(|i| i.adv), "seed kak {n}: the egg check holds {item}");
             }
@@ -1788,15 +1789,18 @@ pub(crate) mod tests {
         // always-on child Temple of Time skip (crate::story_skip::temple) and the always-on Kokiri
         // intro, field owl and clock (crate::open_world::zelda::new_game).
         let off_state: crate::start_state::Ops = crate::slice::edit::start_state(&d, &g.seed_file, &p).unwrap();
-        // The skipped first field owl's castle quest step is the only quest write.
-        let owl: Vec<(String, String)> = crate::open_world::zelda::OWL_STEPS.iter().map(|(c, s)| (c.to_string(), s.to_string())).collect();
-        assert!(off_state.steps == owl && off_state.enums.is_empty() && off_state.bgm);
+        // The skipped first field owl's castle quest step and the skipped Goron City intro's Fire
+        // quest steps (crate::open_world::rolling_goron) are the only quest writes.
+        let mut owl: Vec<(String, String)> = crate::open_world::zelda::OWL_STEPS.iter().map(|(c, s)| (c.to_string(), s.to_string())).collect();
+        owl.extend(crate::open_world::rolling_goron::new_game().steps);
+        let fire: Vec<(String, String)> = crate::open_world::rolling_goron::new_game().enums;
+        assert!(off_state.steps == owl && off_state.enums == fire && off_state.bgm);
         assert_eq!(off_state.items, vec![crate::open_world::zelda::OWL_ITEM.to_string()]);
         let seen: usize = off_state.flags.iter().filter(|(n, _)| n.starts_with(crate::start_state::VISIT)).count();
         // Hyrule Field's visit is one of the always-on field intro flags; the other 14 come from
         // the played first-visit scenes.
         assert_eq!(seen, 15);
-        assert_eq!(off_state.flags.len(), crate::start_state::FIRST_VISIT.len() + crate::story_skip::TEMPLE_FLAGS.len() + crate::story_skip::OWL_FLAGS.len() + crate::key_log::start_ops().flags.len() + crate::open_world::zelda::new_game(true).flags.len() + seen - 1);
+        assert_eq!(off_state.flags.len(), crate::start_state::FIRST_VISIT.len() + crate::story_skip::TEMPLE_FLAGS.len() + crate::story_skip::OWL_FLAGS.len() + crate::key_log::start_ops().flags.len() + crate::open_world::zelda::new_game(true).flags.len() + crate::open_world::rolling_goron::new_game().flags.len() + crate::open_world::gc_signs::new_game().flags.len() + seen - 1);
         // Zelda's Letter is in the pool and may go anywhere: a skipped check hands out what the
         // seed put there, an unshuffled one its vanilla item.
         let mut bare: SeedFile = g.seed_file.clone();
@@ -2401,7 +2405,7 @@ pub(crate) mod tests {
     fn a_child_with_ocarinas_shuffled_makes_the_same_seed_files_as_before() {
         let d: Data = Data::load().unwrap();
         let s: Settings = closed("child", crate::door_gate::VANILLA, &[], true);
-        let want: [(&str, u64); 3] = [("a", 0xe1c0_d939_1bd4_3fb8), ("b", 0xe1d8_ba4c_db26_8bb7), ("c", 0x426d_111d_aaf1_23ea)];
+        let want: [(&str, u64); 3] = [("a", 0x46b1_c15f_735d_9e94), ("b", 0xb791_7fdd_0b29_1bab), ("c", 0x6c97_920d_79ed_6dbb)];
         let mut got: Vec<(&str, u64)> = Vec::new();
         for (seed, _) in want {
             let g: Generated = generate_data(&d, &s, seed, &GenOpts::default()).unwrap_or_else(|e| panic!("{seed}: {e}"));
@@ -2702,30 +2706,30 @@ pub(crate) mod tests {
     fn child_open_door_and_closed_door_adult_seeds_make_the_same_seed_files_as_before() {
         let d: Data = Data::load().unwrap();
         let want: Vec<(&str, &str, u64)> = vec![
-            ("child vanilla", "a", 0x7359_a55b_84fa_2291),
-            ("child vanilla", "b", 0x2fa8_5fb0_e6ad_6c9d),
-            ("child vanilla", "c", 0x69aa_3e46_148b_895c),
+            ("child vanilla", "a", 0x1a8b_4f46_4205_121c),
+            ("child vanilla", "b", 0xa907_799b_78f0_869f),
+            ("child vanilla", "c", 0x0ec5_bf19_fe50_7084),
             ("child vanilla, songs own, chests off, keys vanilla", "a", 0x3bf9_18a8_2cb8_8c0d),
             ("child vanilla, songs own, chests off, keys vanilla", "b", 0x8e6b_14d2_475f_3001),
             ("child vanilla, songs own, chests off, keys vanilla", "c", 0x8f4d_971a_a83b_408c),
-            ("adult open", "a", 0xa3e1_4fc5_a117_803e),
-            ("adult open", "b", 0x5c59_5aa5_924f_a9c2),
-            ("adult open", "c", 0x349e_202d_117a_332a),
+            ("adult open", "a", 0x993f_dfb5_b69d_9f61),
+            ("adult open", "b", 0x760c_af78_09b3_7890),
+            ("adult open", "c", 0xad14_aa4b_3a55_a3a6),
             ("adult open, songs anywhere, chests off, keys vanilla", "a", 0x4046_15cb_921b_ed6e),
             ("adult open, songs anywhere, chests off, keys vanilla", "b", 0x70c6_ba9e_32c5_3c6b),
             ("adult open, songs anywhere, chests off, keys vanilla", "c", 0x5c0a_be39_5fdb_dcb4),
-            ("adult song only", "a", 0xd02d_fbaf_2cc3_fcb5),
-            ("adult song only", "b", 0xd04f_8bc2_c022_f633),
-            ("adult song only", "c", 0x5f31_a16e_d71d_0e0d),
-            ("adult classic, rewards vanilla", "a", 0x9905_4fd6_1ce0_cd99),
-            ("adult classic, rewards vanilla", "b", 0xcc1f_5b9e_ed88_ff54),
-            ("adult classic, rewards vanilla", "c", 0x5d5a_66e2_14ae_4b79),
-            ("adult closed vanilla", "a", 0x892f_1c80_7cd7_dd4c),
-            ("adult closed vanilla", "b", 0xf0a3_4197_720a_32c7),
-            ("adult closed vanilla", "c", 0x4e19_c02d_6d17_3e2f),
-            ("adult classic, rewards off, dungeon rewards anywhere", "a", 0x7bef_2629_8d8c_a5de),
-            ("adult classic, rewards off, dungeon rewards anywhere", "b", 0xf655_8e79_575a_6e15),
-            ("adult classic, rewards off, dungeon rewards anywhere", "c", 0x919e_3965_c12f_49ae),
+            ("adult song only", "a", 0xc0bf_b438_443a_7fee),
+            ("adult song only", "b", 0x9e78_af68_be07_2db8),
+            ("adult song only", "c", 0x7457_a9e8_ccb6_5a7b),
+            ("adult classic, rewards vanilla", "a", 0xe9d7_2267_d71b_3120),
+            ("adult classic, rewards vanilla", "b", 0xa95a_e9a0_e2d0_a7cf),
+            ("adult classic, rewards vanilla", "c", 0x3580_b7c8_c98b_477c),
+            ("adult closed vanilla", "a", 0xb47e_5493_9dc5_693a),
+            ("adult closed vanilla", "b", 0x3b2b_f091_427e_56f0),
+            ("adult closed vanilla", "c", 0x2cff_ee3f_76da_9352),
+            ("adult classic, rewards off, dungeon rewards anywhere", "a", 0x4209_3612_8b41_8189),
+            ("adult classic, rewards off, dungeon rewards anywhere", "b", 0x7e39_fe07_3681_1f74),
+            ("adult classic, rewards off, dungeon rewards anywhere", "c", 0xe71a_fc73_b787_0502),
         ];
         let mut got: Vec<(&str, &str, u64)> = Vec::new();
         for (tag, s) in pin_cases() {

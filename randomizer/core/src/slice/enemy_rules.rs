@@ -898,7 +898,10 @@ mod tests {
     ];
 
     const MARKS: [&str; 6] = ["child_only(Kokiri_Sword)", "adult_attack", "adult_melee", "armed_melee", "armed_any", "can_child_attack"];
-    const NOT_KILLS: [(&str, &str); 1] = [("Hideout Break Room Pot 1", "a pot the guard only watches over")];
+    const NOT_KILLS: [(&str, &str); 2] = [
+        ("Hideout Break Room Pot 1", "a pot the guard only watches over"),
+        ("GC Sign Correct Cut Chest", "the sword cuts the grotto's puzzle signs, nothing is fought"),
+    ];
 
     fn spots() -> Vec<(String, String, String)> {
         let mut out: Vec<(String, String, String)> = Vec::new();
