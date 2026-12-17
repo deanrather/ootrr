@@ -151,6 +151,14 @@ const SHARP_LAND_NEW: &str = "AI/PoeSharp.brain.landbattle.module.ainb";
 const SHARP_UTIL_NEW: &str = "AI/Enemy_C_PoeSharp.utility.root.ainb";
 const SHARP_BSA_NEW: &str = "Component/BSAParam/Enemy_C_PoeSharp.game__component__BSAParam.bgyml";
 const DROP_ALL_EQUIP: &str = "OneShotEquipmentUserRequestDropAll";
+const SHARP_LANTERN: &str = "Weapon_PoeSharpCantera";
+const SHARP_LANTERN_NEW: &str = "Weapon_C_PoeSharpCantera";
+const FLAT_LANTERN: &str = "Weapon_PoeFlatCantera";
+const FLAT_LANTERN_NEW: &str = "Weapon_C_PoeFlatCantera";
+const EQUIP_REF: &str = "EquipmentUserRef";
+const EQUIP_WEAPON: &str = "EquipmentUser_Weapon";
+const EQUIP_INIT: &str = "InitValConverted";
+const EQUIP_TABLE: &str = "BlackboardTableRef";
 const EVENT_REF: &str = "EventPerformerRef";
 const EVENT_COMMON: &str = "Component/EventPerformerParam/EnemyCommon.engine__component__EventPerformerParam.bgyml";
 const COMPOSER_ANGLE: f32 = 180.0;
@@ -227,6 +235,26 @@ fn composer_paths(class: &str) -> Option<(&'static str, &'static str, &'static s
         SHARP => Some((SHARP_BRAIN_NEW, SHARP_LAND_NEW, SHARP_UTIL_NEW, SHARP_ACTION_NEW, SHARP_INT_DIE_NEW, SHARP_BSA_NEW)),
         _ => None,
     }
+}
+
+fn lantern_of(class: &str) -> Option<(&'static str, &'static str)> {
+    match class {
+        FLAT => Some((FLAT_LANTERN, FLAT_LANTERN_NEW)),
+        SHARP => Some((SHARP_LANTERN, SHARP_LANTERN_NEW)),
+        _ => None,
+    }
+}
+
+fn equip_file(name: &str) -> String {
+    format!("Component/EquipmentUserParam/{name}.game__component__EquipmentUserParam.bgyml")
+}
+
+fn equip_bb_file(name: &str) -> String {
+    format!("Component/Blackboard/BlackboardParamTable/{name}_EquipmentUser.engine__component__BlackboardParamTable.bgyml")
+}
+
+pub fn sources() -> Vec<String> {
+    PAIRS.iter().map(|p| p.0).chain([SHARP_LANTERN, FLAT_LANTERN]).map(pk::pack_of).collect()
 }
 
 pub fn pack_of(kind: &str) -> String {
@@ -1008,6 +1036,56 @@ fn patch_composer_int_die(raw: &[u8], die_new: &str) -> Res<Vec<u8>> {
     Ok(finish_ainb(a, die_new)?.0)
 }
 
+fn patch_composer_bb(raw: &[u8], lantern: &str, lantern_new: &str) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    let arr: &mut Vec<Node> = y
+        .root
+        .get_mut("BlackboardParamStringArray")
+        .and_then(|v: &mut Node| v.as_arr_mut())
+        .ok_or(E::Format("enemy fix poe: composer equipment table has no BlackboardParamStringArray"))?;
+    let row: &mut Node = arr
+        .iter_mut()
+        .find(|r| r.get("BBKey").and_then(Node::as_str) == Some(EQUIP_WEAPON))
+        .ok_or(E::Format("enemy fix poe: composer equipment table has no EquipmentUser_Weapon"))?;
+    if row.get(EQUIP_INIT).and_then(Node::as_str) != Some(lantern) {
+        return Err(E::Msg(format!("enemy fix poe: composer weapon is not {lantern}")));
+    }
+    row.set(EQUIP_INIT, Node::Str(lantern_new.to_string()));
+    y.write()
+}
+
+fn patch_composer_equip(raw: &[u8], from: &str, class: &str) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    let want: String = pk::work(&equip_bb_file(from));
+    if y.root.get(EQUIP_TABLE).and_then(Node::as_str) != Some(want.as_str()) {
+        return Err(E::Msg(format!("enemy fix poe: composer EquipmentUserParam does not name {want}")));
+    }
+    y.root.set(EQUIP_TABLE, Node::Str(pk::work(&equip_bb_file(class))));
+    y.write()
+}
+
+fn stage_lantern(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, m: &mut Made, t: &mut pk::Tables, from: &str, class: &str) -> Res<()> {
+    if rf.has(&pk::pack_of(class))? {
+        return Err(E::Msg(format!("enemy fix poe: the game already ships {class}")));
+    }
+    let bz: Vec<u8> = pk::read_z(rf, have, &pk::pack_of(from))?;
+    let braw: Vec<u8> = rf.zs.decompress(&bz)?;
+    let base: Vec<Entry> = sarc::parse(&braw)?;
+    entry(&base, DROP_DEFAULT)?;
+    let own: String = pk::actor_file(class);
+    let mut es: Vec<Entry> = base.clone();
+    es.push(Entry { name: own.clone(), data: pk::actor_param_with(from, &[(DROP_REF, format!("?{DROP_DEFAULT}"))])? });
+    let raw: Vec<u8> = sarc::write(&es)?;
+    let near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
+    m.sizes.push((own.clone(), file_size(rst, &near, &own, entry(&es, &own)?.data.len())?));
+    pk::packed(m, class, &raw, dict_id(&bz).unwrap_or(PACK_DICT))?;
+    pk::rows(&mut t.info, &mut t.game, from, class, braw.len(), raw.len())?;
+    if t.tag.tags_of(from).is_empty() {
+        return Ok(());
+    }
+    pk::tags(&mut t.tag, from, class)
+}
+
 fn patch_composer_action(raw: &[u8], action_new: &str, die_new: &str) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(raw)?;
     let dies: Vec<usize> = a.find_els(stem(POE_INT_DIE));
@@ -1393,7 +1471,9 @@ fn build_with_sources(base: &[Entry], modules: &[Entry], hyrule: &[Entry], from:
                 ],
             )?,
         });
-    } else if let Some((brain_new, land_new, util_new, action_new, die_new, bsa_new)) = composer_paths(class) {
+    } else if let (Some((brain_new, land_new, util_new, action_new, die_new, bsa_new)), Some((lantern, lantern_new))) = (composer_paths(class), lantern_of(class)) {
+        es.push(Entry { name: equip_bb_file(class), data: patch_composer_bb(&entry(base, &equip_bb_file(from))?.data, lantern, lantern_new)? });
+        es.push(Entry { name: equip_file(class), data: patch_composer_equip(&entry(base, &equip_file(from))?.data, from, class)? });
         es.push(Entry { name: brain_new.to_string(), data: patch_composer_brain(&entry(base, POE_BRAIN)?.data, brain_new, land_new)? });
         es.push(Entry { name: land_new.to_string(), data: patch_composer_land(&entry(modules, POE_LAND)?.data, land_new)? });
         es.push(Entry { name: util_new.to_string(), data: patch_composer_util(&entry(modules, POE_UTIL)?.data, util_new)? });
@@ -1403,7 +1483,10 @@ fn build_with_sources(base: &[Entry], modules: &[Entry], hyrule: &[Entry], from:
         es.push(Entry { name: dst_perc.clone(), data: patch_composer_perc(&p_entry.data)? });
         es.push(Entry {
             name: pk::actor_file(class),
-            data: pk::actor_param_with(from, &[(PERC_REF, format!("?{dst_perc}")), (BSA_REF, format!("?{bsa_new}")), (EVENT_REF, format!("?{EVENT_COMMON}"))])?,
+            data: pk::actor_param_with(
+                from,
+                &[(PERC_REF, format!("?{dst_perc}")), (BSA_REF, format!("?{bsa_new}")), (EVENT_REF, format!("?{EVENT_COMMON}")), (EQUIP_REF, format!("?{}", equip_file(class)))],
+            )?,
         });
     } else {
         replace_entry(&mut es, SISTERS_BRAIN, patch_sisters_brain)?;
@@ -1462,6 +1545,7 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, 
             );
         } else if let Some((brain_new, land_new, util_new, action_new, die_new, bsa_new)) = composer_paths(class) {
             own.extend([brain_new, land_new, util_new, action_new, die_new, bsa_new].into_iter().map(str::to_string));
+            own.extend([equip_file(class), equip_bb_file(class)]);
         }
         for p in own {
             let len: usize = entry(&es, &p)?.data.len();
@@ -1476,6 +1560,9 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, 
             row.set(RESPAWN, Node::Bool(true));
         }
         pk::tags(&mut t.tag, from, class)?;
+        if let Some((lantern, lantern_new)) = lantern_of(class) {
+            stage_lantern(rf, have, rst, &mut m, &mut t, lantern, lantern_new)?;
+        }
     }
     t.outs(&mut m.outs)?;
     Ok(m)
@@ -1957,6 +2044,59 @@ mod tests {
         for e in bes.iter().filter(|e: &&Entry| e.name.ends_with(".ainb")) {
             let a: Ainb = Ainb::parse(&e.data).unwrap();
             assert!(audit(&a).is_empty(), "{BIG} {}: {:?}", e.name, audit(&a));
+        }
+    }
+
+    fn comp(es: &[Entry], actor: &str, key: &str) -> Option<String> {
+        let y: Byml = Byml::parse(&crate::sarc::get(es, &pk::actor_file(actor))?.data).ok()?;
+        y.root.get("Components").and_then(|c| c.get(key)).and_then(Node::as_str).map(str::to_string)
+    }
+
+    #[test]
+    fn bug_killed_composer_poe_leaves_no_talkable_spirit() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let rst: Rst = crate::rsizetable::load(&mut rf).unwrap();
+        let m: Made = stage(&mut rf, &none, &rst, &[SHARP, FLAT]).unwrap();
+        let info: Byml = Byml::parse(&rf.zs.decompress(&m.outs.iter().find(|o| o.path == crate::pickup_pack::rows::ACTOR_INFO).unwrap().z).unwrap()).unwrap();
+        let game: Byml = Byml::parse(&rf.zs.decompress(&m.outs.iter().find(|o| o.path == GAME_ACTOR_INFO).unwrap().z).unwrap()).unwrap();
+        for (k, base_k, lantern, lantern_new) in [(SHARP, SHARP_BASE, SHARP_LANTERN, SHARP_LANTERN_NEW), (FLAT, FLAT_BASE, FLAT_LANTERN, FLAT_LANTERN_NEW)] {
+            let co: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(k)).unwrap();
+            let ces: Vec<Entry> = crate::sarc::parse(&rf.zs.decompress(&co.z).unwrap()).unwrap();
+            let eq_ref: String = comp(&ces, k, EQUIP_REF).unwrap_or_default();
+            let eq: Option<Byml> = eq_ref.strip_prefix('?').and_then(|p| crate::sarc::get(&ces, p)).and_then(|e| Byml::parse(&e.data).ok());
+            let tbl_ref: String = eq.as_ref().and_then(|y| y.root.get(EQUIP_TABLE)).and_then(Node::as_str).unwrap_or_default().to_string();
+            let tbl_path: String = tbl_ref.strip_prefix("Work/").and_then(|s| s.strip_suffix(".gyml")).map(|s| format!("{s}.bgyml")).unwrap_or_default();
+            let tbl: Byml = Byml::parse(&crate::sarc::get(&ces, &tbl_path).map(|e| e.data.clone()).unwrap_or_else(|| entry(&ces, &equip_bb_file(base_k)).unwrap().data.clone())).unwrap();
+            let held: Option<String> = tbl
+                .root
+                .get("BlackboardParamStringArray")
+                .and_then(Node::as_arr)
+                .and_then(|a| a.iter().find(|r| r.get("BBKey").and_then(Node::as_str) == Some(EQUIP_WEAPON)))
+                .and_then(|r| r.get(EQUIP_INIT))
+                .and_then(Node::as_str)
+                .map(str::to_string);
+            println!("{k}: holds {held:?}");
+            assert_eq!(held.as_deref(), Some(lantern_new), "{k} still holds the vanilla lantern {lantern}, whose death drops the talkable spirit");
+            let lo: Option<&Out> = m.outs.iter().find(|o| o.path == pk::pack_of(lantern_new));
+            assert!(lo.is_some(), "{k}: no {lantern_new} pack staged");
+            let les: Vec<Entry> = crate::sarc::parse(&rf.zs.decompress(&lo.unwrap().z).unwrap()).unwrap();
+            assert_eq!(comp(&les, lantern_new, DROP_REF), Some(format!("?{DROP_DEFAULT}")), "{lantern_new} still drops");
+            let l_act: Byml = Byml::parse(&crate::sarc::get(&les, &pk::actor_file(lantern_new)).unwrap().data).unwrap();
+            assert_eq!(l_act.root.get("$parent").and_then(Node::as_str), Some(pk::work(&pk::actor_file(lantern)).as_str()));
+            assert!(crate::sarc::get(&les, DROP_DEFAULT).is_some());
+            assert!(crate::pickup_pack::rows::find(&info, lantern_new).is_some() && crate::pickup_pack::rows::find(&game, lantern_new).is_some(), "{lantern_new} has no actor rows");
+            for p in [pk::pack_of(lantern_new), pk::actor_file(lantern_new), equip_file(k), equip_bb_file(k)] {
+                assert!(m.sizes.iter().any(|(s, _)| s == &p), "{k}: missing size {p}");
+            }
+            for vanilla in [pk::pack_of(lantern), pk::pack_of(base_k), pk::pack_of("Weapon_PoeWeaponBase")] {
+                assert!(!m.outs.iter().any(|o| o.path == vanilla), "{vanilla} must stay vanilla");
+            }
+            assert!(m.grown.is_empty(), "grown vanilla files: {:?}", m.grown);
+            assert!(sources().contains(&pk::pack_of(lantern)));
         }
     }
 }
