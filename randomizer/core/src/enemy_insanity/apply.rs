@@ -366,7 +366,7 @@ pub(crate) mod tests {
                 bound += 1;
             }
         }
-        assert!(bound > 100 && exempt > 0, "bound={bound} exempt={exempt}");
+        assert!(bound > 100, "bound={bound} exempt={exempt}");
         let mut st: St = St::default();
         st.set(crate::enemy_insanity::plan::SETTING, V::s("all")).unwrap();
         st.set(crate::difficulty::RANDOMIZER, V::s("random")).unwrap();

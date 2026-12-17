@@ -347,24 +347,38 @@ mod tests {
         assert_eq!(n, 12);
     }
 
-    #[test]
-    fn feat_the_twelve_arrival_scene_enemies_wait_for_their_soul_and_the_event_room_ones_stay_on_the_real_data() {
+    fn bound_both(d: &Dt, ids: &[&str]) {
         use crate::enemy_souls::Mode as Sm;
-        let d: &Dt = dd().unwrap();
-        let ids: [&str; 12] = ["1e74fc0b922be651", "4f7486fee17ce015", "7d28317545bfd15a", "ae8bcf5c7f56160c", "0191d6d844d40189", "0d54a1b89a76dad3", "307388f8da67a318", "35027341c3fd02c1", "6871cecc1b9c5ebb", "9dc0b9d55db2e147", "fb3ec862d5c6ab7d", "fcd602cf82539d10"];
         let by: Vec<Row> = bound_mode(d, Sm::Enemies, &[], &[]);
         let reg: Vec<Row> = bound_mode(d, Sm::Regional, &[], &[]);
-        for id in ids {
+        for &id in ids {
             let p: &crate::enemy_rando::data::Placement = d.placement(id).unwrap();
             assert_eq!(of(&by, id), &Verdict::Bound(d.kind(&p.kind).unwrap().soul.clone().unwrap()), "{id}");
             let r: &str = crate::enemy_souls::souls::region_for_map(&p.map).unwrap().flag.strip_prefix(FP).unwrap();
             assert_eq!(of(&reg, id), &Verdict::Bound(r.to_string()), "{id}");
         }
-        for id in ["20dcf9e678e7346c", "803865455dc2c6a2", "46abfed0bada4605", "1c0d2d5d50917133", "53e14d81003bf524", "68fc4b31150a5f3d", "5c87c1f945a0640d", "c49f1804fd042fa4", "31aae5d1692e5529"] {
-            assert_eq!(of(&by, id), &Verdict::Unbound(Why::PlacementExempt), "{id}");
+    }
+
+    #[test]
+    fn bug_the_two_child_hyrule_field_tektites_were_there_before_their_soul_on_the_real_data() {
+        bound_both(dd().unwrap(), &["20dcf9e678e7346c", "803865455dc2c6a2"]);
+    }
+
+    #[test]
+    fn feat_arrival_scene_and_event_room_enemies_wait_for_their_soul_and_the_shell_blade_stays_on_the_real_data() {
+        let d: &Dt = dd().unwrap();
+        let arrival: [&str; 12] = ["1e74fc0b922be651", "4f7486fee17ce015", "7d28317545bfd15a", "ae8bcf5c7f56160c", "0191d6d844d40189", "0d54a1b89a76dad3", "307388f8da67a318", "35027341c3fd02c1", "6871cecc1b9c5ebb", "9dc0b9d55db2e147", "fb3ec862d5c6ab7d", "fcd602cf82539d10"];
+        let event: [&str; 17] = ["20dcf9e678e7346c", "803865455dc2c6a2", "5c87c1f945a0640d", "c8f442b6e2c760ba", "31aae5d1692e5529", "8439586825894188", "87376287b68eff0b", "c06bdc295c9c04ac", "e01e13b2d518bb12", "f7e48e7ca54be316", "46abfed0bada4605", "1c0d2d5d50917133", "53e14d81003bf524", "68fc4b31150a5f3d", "263bdbdc0e801b68", "5eee4fec87940cc0", "ae096987198c2824"];
+        bound_both(d, &arrival);
+        bound_both(d, &event);
+        let by: Vec<Row> = bound_mode(d, crate::enemy_souls::Mode::Enemies, &[], &[]);
+        assert_eq!(of(&by, "c49f1804fd042fa4"), &Verdict::Unbound(Why::PlacementExempt));
+        for id in ["34945c06ddf34f46", "4b139a2d7a540629", "4c269f430bf0ff99", "88469fe528b25caa", "4ba55f82dad67729", "c0da347b6bad5545"] {
+            assert!(matches!(of(&by, id), Verdict::Unbound(_)), "{id}");
         }
-        let left: usize = d.placements.iter().filter(|p| p.soul_exempt && p.soul_exempt_reason.as_deref().is_some_and(|r| r.starts_with("wired to FieldAndDungeonEntranceEventRequestActor,"))).count();
-        assert_eq!(left, 0);
+        let wired: usize = d.placements.iter().filter(|p| p.soul_exempt && p.soul_exempt_reason.as_deref().is_some_and(|r| r.contains("EventRequestActor") || r.contains("EventProxyRequestActor"))).count();
+        assert_eq!(wired, 5);
+        assert_eq!(d.placements.iter().filter(|p| p.soul_exempt).count(), 20);
     }
 
     #[test]
