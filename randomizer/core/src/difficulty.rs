@@ -721,7 +721,7 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     }
     let mut size_puts: Vec<enemy_write::Put> = Vec::new();
     if o.random_sizes {
-        size_puts.extend(puts.iter().cloned());
+        size_puts.extend(puts.iter().filter(|p| !p.id.starts_with(ambush::ROW)).cloned());
         size_puts.extend(gput.iter().cloned());
     }
     if soul_mode.on() {
@@ -2249,6 +2249,45 @@ mod tests {
         for k in &ambush::NOOKS {
             assert!(outs.iter().any(|x| x.path == k.plan(true).graph), "the child graph of nook {}", k.name);
         }
+    }
+
+    #[test]
+    fn bug_random_sizes_with_souls_off_resized_the_zora_ambush_spiders() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let (aouts, aputs): (Vec<Out>, Vec<enemy_write::Put>) = ambush::stage(&mut rf, &none).unwrap();
+        let kind = |outs: &[Out], rf: &mut Romfs, file: &str, h: u64| -> Option<String> {
+            let o: &Out = outs.iter().find(|x| x.path == file)?;
+            let y: Byml = Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+            y.root.get("Actors").and_then(Node::as_arr).unwrap().iter().find(|a| crate::placement::hash_of(a) == Some(h)).and_then(|a| a.get("Gyaml").and_then(Node::as_str)).map(str::to_string)
+        };
+        let mut s: Settings = Settings::default();
+        s.set(MORE, Value::Int(150)).unwrap();
+        s.set(RANDOM_SIZES, Value::Bool(true)).unwrap();
+        let mut bad: Vec<String> = Vec::new();
+        let o: Opts = read(&s, &mut bad);
+        assert!(bad.is_empty() && o.random_sizes && o.extra > 1);
+        let mut n: usize = 0;
+        let mut sized: Vec<String> = Vec::new();
+        for seed in ["seed", "a", "b", "c", "d", "e", "f", "g", "h", "i"] {
+            let outs: Vec<Out> = stage(&mut rf, &o, &none, seed).unwrap();
+            for p in aputs.iter().filter(|p| p.id.starts_with(ambush::ROW)) {
+                for h in &p.hashes {
+                    let was: Option<String> = kind(&aouts, &mut rf, &p.file, *h);
+                    let now: Option<String> = kind(&outs, &mut rf, &p.file, *h);
+                    n += 1;
+                    if was != now {
+                        sized.push(format!("{seed} {} {h:016x}: {was:?} -> {now:?}", p.id));
+                    }
+                }
+            }
+        }
+        println!("AMBUSH {n} spider builds over 10 seeds, {} renamed: {sized:?}", sized.len());
+        assert!(n > 0);
+        assert!(sized.is_empty(), "{sized:?}");
     }
 
     #[test]

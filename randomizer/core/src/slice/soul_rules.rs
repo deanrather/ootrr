@@ -154,20 +154,19 @@ pub fn apply_mode(files: &mut [JS], mode: crate::enemy_souls::Mode) -> R<usize> 
     }
 }
 
-fn flying_pots() -> R<Vec<(String, String)>> {
+fn flying_pots() -> R<Vec<(String, String, Vec<u64>)>> {
     let mut ls: Vec<crate::catalog::Loc> = crate::catalog::Catalog::parse(crate::pot_slice::data::CATALOG_JSON)?.locs;
     ls.extend(crate::pot_slice::remake::locs()?);
-    Ok(ls.into_iter().filter(|l| crate::pot_slice::data::Kind::of(&l.kind) == Some(crate::pot_slice::data::Kind::Flying) && !l.refs.is_empty()).map(|l| (l.name, l.folder)).collect())
+    Ok(ls
+        .into_iter()
+        .filter(|l| crate::pot_slice::data::Kind::of(&l.kind) == Some(crate::pot_slice::data::Kind::Flying) && !l.refs.is_empty())
+        .map(|l| (l.name, l.folder, l.refs.iter().map(|r| r.hash).collect()))
+        .collect())
 }
 
-pub fn apply_flying(files: &mut [JS], mode: crate::enemy_souls::Mode) -> R<usize> {
-    if !mode.on() {
-        return Ok(0);
-    }
-    let pots: Vec<(String, String)> = flying_pots()?;
-    let mut seen: Vec<String> = Vec::new();
-    for f in files.iter_mut() {
-        let JS::Arr(regions) = f else {
+fn each_loc(files: &mut [JS], mut f: impl FnMut(&str, &mut String) -> R<()>) -> R<()> {
+    for file in files.iter_mut() {
+        let JS::Arr(regions) = file else {
             continue;
         };
         for reg in regions.iter_mut() {
@@ -179,29 +178,69 @@ pub fn apply_flying(files: &mut [JS], mode: crate::enemy_souls::Mode) -> R<usize
                     continue;
                 };
                 for (name, rule) in locs.iter_mut() {
-                    let JS::Str(r) = rule else {
-                        continue;
-                    };
-                    let Some((_, map)) = pots.iter().find(|p| &p.0 == name) else {
-                        continue;
-                    };
-                    if seen.contains(name) {
-                        return Err(E::Msg(format!("enemy souls: the flying pot {name} was found twice")));
+                    if let JS::Str(r) = rule {
+                        f(name, r)?;
                     }
-                    let tok: String = if mode.regional() {
-                        crate::enemy_souls::souls::region_for_map(map)
-                            .map(crate::enemy_souls::souls::region_token)
-                            .ok_or_else(|| E::Msg(format!("enemy souls: the flying pot {name} in {map} has no region soul")))?
-                    } else {
-                        token(FLYING_POT)
-                    };
-                    *r = format!("({}) and {tok}", r.trim());
-                    seen.push(name.clone());
                 }
             }
         }
     }
+    Ok(())
+}
+
+pub fn apply_flying(files: &mut [JS], mode: crate::enemy_souls::Mode) -> R<usize> {
+    if !mode.on() {
+        return Ok(0);
+    }
+    let pots: Vec<(String, String, Vec<u64>)> = flying_pots()?;
+    let mut seen: Vec<String> = Vec::new();
+    each_loc(files, |name, r| {
+        let Some((_, map, _)) = pots.iter().find(|p| p.0 == name) else {
+            return Ok(());
+        };
+        if seen.iter().any(|s| s == name) {
+            return Err(E::Msg(format!("enemy souls: the flying pot {name} was found twice")));
+        }
+        let tok: String = if mode.regional() {
+            crate::enemy_souls::souls::region_for_map(map)
+                .map(crate::enemy_souls::souls::region_token)
+                .ok_or_else(|| E::Msg(format!("enemy souls: the flying pot {name} in {map} has no region soul")))?
+        } else {
+            token(FLYING_POT)
+        };
+        *r = format!("({}) and {tok}", r.trim());
+        seen.push(name.to_string());
+        Ok(())
+    })?;
     Ok(seen.len())
+}
+
+pub fn swapped_flying(files: &mut [JS], picks: &[crate::enemy_rando::plan::Pick], d: &crate::enemy_rando::data::Data, mode: crate::enemy_souls::Mode) -> R<usize> {
+    if mode != crate::enemy_souls::Mode::Enemies {
+        return Ok(0);
+    }
+    let held: std::collections::HashMap<String, String> = crate::slice::enemy_rules::souled_mode(d, picks, mode);
+    let old: String = format!(" and {}", token(FLYING_POT));
+    let pots: Vec<(String, String, Vec<u64>)> = flying_pots()?;
+    let mut n: usize = 0;
+    each_loc(files, |name, r| {
+        let Some((_, _, hs)) = pots.iter().find(|p| p.0 == name) else {
+            return Ok(());
+        };
+        let Some(p) = picks.iter().find(|p| p.from != p.to && hs.contains(&p.hash)) else {
+            return Ok(());
+        };
+        let Some(base) = r.strip_suffix(&old) else {
+            return Err(E::Msg(format!("enemy souls: the flying pot {name} has no {FLYING_POT} soul to swap")));
+        };
+        *r = match held.get(&p.id) {
+            Some(t) => format!("{base} and ({t})"),
+            None => base.to_string(),
+        };
+        n += 1;
+        Ok(())
+    })?;
+    Ok(n)
 }
 
 fn needs_regional_kill(r: &str) -> bool {
@@ -556,6 +595,40 @@ mod tests {
                 assert_eq!(format!("{:?}", none.locs[none.loc(plain).unwrap()].rule.node), format!("{:?}", w.locs[w.loc(plain).unwrap()].rule.node), "{mode} {plain}");
             }
         }
+    }
+
+    #[test]
+    fn bug_a_flying_pot_swapped_to_another_enemy_asked_for_the_flying_pot_soul_instead_of_its_new_kinds_soul() {
+        let d: D = D::load().unwrap();
+        let ed: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data().unwrap();
+        let remake: (&str, &str) = (crate::pot_slice::remake::KEY, crate::pot_slice::remake::ON);
+        let pot: &str = "GF Hideout Hole Flying Pot 3";
+        let other: &str = "GF Hideout Hole Flying Pot 1";
+        let h: u64 = 13384456307225149229;
+        let pl: &crate::enemy_rando::data::Placement = ed.placements.iter().find(|p| p.hash == Some(h)).unwrap();
+        let picks: Vec<crate::enemy_rando::plan::Pick> = vec![crate::enemy_rando::plan::Pick { id: pl.id.clone(), map: pl.map.clone(), hash: h, from: pl.kind.clone(), to: "Enemy_Dodongo".to_string() }];
+        for (mode, on) in [(crate::enemy_souls::Mode::Enemies, "true"), (crate::enemy_souls::Mode::Regional, crate::enemy_souls::MODE_REGIONAL)] {
+            let mut s: Sp = sw(&d, &[(crate::enemy_souls::LOGIC, on), remake], &[]).unwrap();
+            let before: Vec<JS> = s.regions.clone();
+            let n: usize = swapped_flying(&mut s.regions, &picks, ed, mode).unwrap();
+            let w: WO = wf(s).unwrap();
+            let cnt: Vec<u32> = gear(&w, &d);
+            if mode.regional() {
+                assert_eq!(n, 0);
+                continue;
+            }
+            assert_eq!(n, 1);
+            assert!(!opens(&w, pot, &cnt, &["Flying Pot Soul"]), "{mode:?}: the Dodongo holding the item is not there with only the Flying Pot soul");
+            assert!(opens(&w, pot, &cnt, &["Dodongo Soul"]), "{mode:?}");
+            assert!(!opens(&w, other, &cnt, &["Dodongo Soul"]) && opens(&w, other, &cnt, &["Flying Pot Soul"]), "{mode:?}: an unswapped flying pot keeps its soul");
+            let mut same: Vec<JS> = before.clone();
+            let keep: Vec<crate::enemy_rando::plan::Pick> = vec![crate::enemy_rando::plan::Pick { to: pl.kind.clone(), ..picks[0].clone() }];
+            assert_eq!(swapped_flying(&mut same, &keep, ed, mode).unwrap(), 0);
+            assert_eq!(same, before);
+        }
+        let mut f: Vec<JS> = sw(&d, &[remake], &[]).unwrap().regions;
+        assert!(swapped_flying(&mut f, &picks, ed, crate::enemy_souls::Mode::Enemies).is_err(), "a flying pot without the soul term is refused");
+        assert_eq!(swapped_flying(&mut f, &picks, ed, crate::enemy_souls::Mode::Off).unwrap(), 0);
     }
 
     #[test]

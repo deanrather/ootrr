@@ -216,6 +216,8 @@ pub fn commit(rf: &mut Rf, have: Hv, want: Want, need: Map<String, Option<usize>
     t.formulas = exps.len();
     t.maps = maps.len();
     t.files = outs.len();
+    let have_exps: &[Nd] = table(&list, "BoolExp")?;
+    exps.retain(|name, f| !have_exps.iter().any(|r| row_hash(r) == Some(u64::from(hn(name))) && r.get("Values").and_then(Nd::as_arr) == Some(f.as_slice())));
     if !exps.is_empty() {
         let rows: Vec<(String, Vec<Nd>)> = exps.into_iter().collect();
         outs.push(edit_zs(rf, have, LIST, |r: &[u8]| {
@@ -707,9 +709,10 @@ mod tests {
         let c: Ct = counts(&rows);
         let mut souls: Map<String, Map<u64, String>> = vanilla_souls(&rf, d, &rows);
         let mut areas: usize = 0;
-        for (h, fs) in crate::difficulty::spawner_presence::spots(&mut rf, &none).unwrap() {
+        let staged = |p: &str| -> Option<Vec<u8>> { off.iter().find(|x| x.path == p).map(|x| x.z.clone()) };
+        for ((k, h), fs) in crate::difficulty::spawner_presence::spots(&mut rf, &staged).unwrap() {
             for f in fs {
-                let fl: String = crate::difficulty::spawner_presence::soul(crate::enemy_souls::Mode::Enemies, &f).unwrap();
+                let fl: String = crate::difficulty::spawner_presence::soul(crate::enemy_souls::Mode::Enemies, k, &f).unwrap();
                 souls.entry(f).or_default().insert(h, fl);
                 areas += 1;
             }

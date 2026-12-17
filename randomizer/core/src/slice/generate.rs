@@ -378,6 +378,7 @@ pub fn world_for(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &
     let mut s: crate::world::Spec = crate::slice::logic::world_spec(d, &over, lay, &priced)?;
     let ed: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data()?;
     crate::slice::enemy_rules::patch_mode_for(&mut s, &picks, Some(&active_gates), ed, p.enemy_souls_mode)?;
+    crate::slice::soul_rules::swapped_flying(&mut s.regions, &picks, ed, p.enemy_souls_mode)?;
     if p.difficulty.insanity != crate::slice::support::Mode::Off {
         let probe: World = crate::slice::logic::world_from(s.clone())?;
         let mut left: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
