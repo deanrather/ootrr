@@ -289,7 +289,7 @@ impl Opts {
             out.push("Most ordinary enemies come back when you leave their room or area and return. Bosses, minibosses, Gold Skulltulas, Poes and Deku Scrubs stay beaten. Experimental, untested in the game.".to_string());
         }
         if self.minibosses {
-            out.push(format!("A strong enemy joins these boss fights when the boss appears and leaves when the boss is beaten: {}. Played with Gohma and Phantom Ganon; the other bosses are untested.", minibosses::covered()));
+            out.push(minibosses::note(false));
         }
         if self.minions {
             out.push(minions::NOTE.to_string());
@@ -635,7 +635,8 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     }
     if o.minibosses {
         for s in &minibosses::SPOTS {
-            step(rf, &mut outs, have, |rf, have| Ok(minibosses::one(rf, have, s)?.to_vec()))?;
+            let soul: Option<String> = minibosses::soul(s, soul_mode)?;
+            step(rf, &mut outs, have, |rf, have| Ok(minibosses::one(rf, have, s, soul.as_deref())?.to_vec()))?;
         }
     }
     if o.minions {
@@ -2006,6 +2007,43 @@ mod tests {
         }
         let again: Vec<Out> = stage(&mut rf, &o, &none, "seed").unwrap();
         assert!(outs.iter().zip(again.iter()).all(|(x, y)| x.path == y.path && x.z == y.z), "the edit is the same on every build");
+    }
+
+    #[test]
+    fn feat_with_enemy_souls_each_boss_fight_miniboss_waits_for_its_soul() {
+        use crate::ainb::Ainb;
+        use crate::enemy_souls::Mode as SM;
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let o: Opts = Opts { minibosses: true, ..Opts::default() };
+        let plain: Vec<Out> = stage(&mut rf, &o, &none, "seed").unwrap();
+        let off: Vec<Out> = stage_planned_mode(&mut rf, &o, &none, "seed", &[], &mut Vec::new(), &mut false, SM::Off).unwrap();
+        assert!(plain.len() == off.len() && plain.iter().zip(off.iter()).all(|(x, y)| x.path == y.path && x.z == y.z), "souls off writes what it always wrote");
+        let kinds: [&str; 4] = ["Stalfos", "Stalfos", "Stalfos", "Dinolfos"];
+        let regions: [&str; 4] = ["DekuTree", "Jabu", "Forest", "Spirit"];
+        for mode in [SM::Enemies, SM::Regional] {
+            let outs: Vec<Out> = stage_planned_mode(&mut rf, &o, &none, "seed", &[], &mut Vec::new(), &mut false, mode).unwrap();
+            for (j, s) in minibosses::SPOTS.iter().enumerate() {
+                let path: &str = &plain[2 * j + 1].path;
+                let g: Ainb = Ainb::parse(&outs.iter().find(|x| x.path == path).unwrap().z).unwrap();
+                assert!(crate::ainb::audit(&g).is_empty());
+                let n: usize = Ainb::parse(&rf.read(path).unwrap()).unwrap().els.len();
+                let k: usize = (n..g.els.len()).find(|&i| g.el_name(i) == minibosses::NODE && g.prop_str(i, minibosses::NAME).is_some_and(|x| x.starts_with(s.mini))).unwrap();
+                let born: crate::ainb::Input = g.input(1, g.find_in(k, 1, minibosses::CREATE).unwrap()).unwrap();
+                assert!(born.src >= 0 && born.flags & minibosses::UNSET == 0, "{mode:?} {}: the create input is linked", s.boss);
+                assert_eq!((g.el_name(born.src as usize), born.plug), (crate::gerudo_card::AND, 1), "{mode:?} {}: the miniboss waits for an AND", s.boss);
+                let srcs: Vec<(u16, u16)> = crate::gerudo_card::multi_of(&g, born.src as usize);
+                let flags: Vec<Option<&str>> = srcs.iter().map(|(e, _)| g.in_str(*e as usize, minibosses::FLAG_NAME)).collect();
+                let want: String = if mode == SM::Enemies { format!("Ootrr_EnemySoul_{}", kinds[j]) } else { format!("Ootrr_EnemySoul_Region_{}", regions[j]) };
+                let intro: String = s.start.unwrap().flag();
+                assert_eq!(flags, vec![Some(intro.as_str()), Some(want.as_str())], "{mode:?} {}", s.boss);
+                assert!(srcs.iter().all(|(_, p)| *p == 0));
+                println!("SOUL {mode:?} {}: {} is created on {intro} AND {want}", s.boss, g.prop_str(k, minibosses::NAME).unwrap());
+            }
+        }
     }
 
     fn list(y: &Byml) -> &[Node] {

@@ -622,7 +622,17 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         notes.push(crate::slice::tcg_keys::NOTE.to_string());
     }
     notes.extend(open.notes()?);
-    notes.extend(difficulty.notes().into_iter().map(|n| if enemy_souls_mode.on() && n == crate::difficulty::surprises::NOTE { crate::difficulty::surprises::SOULS_NOTE.to_string() } else { n }));
+    notes.extend(difficulty.notes().into_iter().map(|n| {
+        if !enemy_souls_mode.on() {
+            n
+        } else if n == crate::difficulty::surprises::NOTE {
+            crate::difficulty::surprises::SOULS_NOTE.to_string()
+        } else if n == crate::difficulty::minibosses::note(false) {
+            crate::difficulty::minibosses::note(true)
+        } else {
+            n
+        }
+    }));
     if bridge {
         notes.push(crate::deku_bridge::NOTE.to_string());
     }
@@ -1470,6 +1480,18 @@ mod tests {
             s.set(crate::enemy_souls::SETTING, Value::Bool(souls)).unwrap();
             let p: Plan = plan(&s).unwrap();
             assert!(p.notes.iter().any(|n| n == want) && !p.notes.iter().any(|n| n == gone), "souls {souls}: {:?}", p.notes);
+        }
+    }
+
+    #[test]
+    fn feat_with_enemy_souls_the_notes_say_a_boss_fight_miniboss_waits_for_its_soul() {
+        use crate::difficulty::minibosses::note;
+        for souls in [false, true] {
+            let mut s: Settings = Settings::default();
+            s.set(crate::difficulty::MINIBOSSES, Value::Bool(true)).unwrap();
+            s.set(crate::enemy_souls::SETTING, Value::Bool(souls)).unwrap();
+            let p: Plan = plan(&s).unwrap();
+            assert!(p.notes.iter().any(|n| *n == note(souls)) && !p.notes.iter().any(|n| *n == note(!souls)), "souls {souls}: {:?}", p.notes);
         }
     }
 
