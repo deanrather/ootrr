@@ -216,8 +216,8 @@ test("MapQuery parses quotes, OR, NOT, parens, wildcards, and field prefixes acc
   assert.equal(evalS("hash=12345", enemy), false);
   assert.equal(evalS("hash=" + MQ.hashToHex("123456789"), enemy), true);
 
-  const leadZero = MQ.makeContext({ gyaml: "Obj_TBox_A_01", hash: "953659337723474892", kinds: ["item"], tags: ["base"] });
-  assert.equal(MQ.hashToHex("953659337723474892"), "0x0d3c11aa22bb33cc");
+  const leadZero = MQ.makeContext({ gyaml: "Obj_TBox_A_01", hash: "953656643520508876", kinds: ["item"], tags: ["base"] });
+  assert.equal(MQ.hashToHex("953656643520508876"), "0x0d3c11aa22bb33cc");
   assert.equal(evalS("hash=0x0d3c11aa22bb33cc", leadZero), true);
   assert.equal(evalS("hash=0xd3c11aa22bb33cc", leadZero), true);
   assert.equal(evalS("hash=d3c11aa22bb33cc", leadZero), true);
