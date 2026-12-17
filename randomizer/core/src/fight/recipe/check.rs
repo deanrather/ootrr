@@ -65,7 +65,7 @@ fn label(r: &NodeRef) -> String {
 fn step<'a>(r: &'a Recipe, i: usize, c: &'a Change, seen: &mut Vec<(&'a str, &'a Graph)>) -> Result<(), Refusal> {
     match c {
         Change::Code { routine, .. } => Err(Refusal::new(Kind::NotBuilt, format!("code {routine} is not built yet"))),
-        Change::Data { .. } => Ok(()),
+        Change::Data { file, path, to, .. } => crate::fight::apply::fit(file, path, to.as_ref()),
         Change::Link { graph, from, exit, to } => {
             allowed(graph)?;
             let on_exit = |e: Refusal| -> Refusal {

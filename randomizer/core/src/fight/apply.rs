@@ -13,22 +13,26 @@ use crate::byml::{Byml as By, Node as Nd};
 use crate::custom_enemies::floormaster_mini::{file, rename, repoint, stem};
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::custom_enemies::readback as rb;
+use crate::difficulty::size_shapes::unwork;
 use crate::error::{Error as E, Res};
 use crate::fight::recipe::{check, Change, Graph, Kind, Recipe, Refusal};
 use add::Kit;
+use data::{COUNTER, FILES, LIFE, SEQ, SIGHT};
 use crate::modpack::Pack;
 use crate::romfs::Romfs;
 use crate::rsizetable::Rst;
 use crate::sarc::{self, Entry};
 
+pub(crate) use data::fit;
 pub use verify::{does_something, graph as check_graph, reached, runs, ALONE, LOOPING};
 
 pub const BASES: [&str; 1] = ["Enemy_Moblin_Club"];
 pub const FIGHT: &str = "LandBattle";
 pub const ACTION: &str = "BasicAttack";
-const PERCEPTION: &str = "PerceptionReceiverParam";
 const PERCEPTION_REF: &str = "PerceptionReceiverRef";
 const BSA_REF: &str = "BSARef";
+const COUNTER_REF: &str = "GeneralCounterRef";
+const LIFE_REF: &str = "LifeRef";
 const AI_DIR: &str = "AI/";
 const MODULE_END: &str = ".action.basicattack.module.ainb";
 const WORK_AI: &str = "Work/AI/Root/Enemy/";
@@ -107,10 +111,28 @@ struct Names {
     module_new: String,
     perc: String,
     perc_new: String,
+    counter: String,
+    seq: String,
+    life: String,
+    lp: String,
 }
 
 fn find<'a>(es: &'a [Entry], p: &str) -> Result<&'a Entry, Fail> {
     es.iter().find(|e| e.name == p).ok_or_else(|| Refusal::new(Kind::Base, format!("the {p} file is not in the base enemy's pack")).into())
+}
+
+fn refd(es: &[Entry], from: &str, key: &str) -> Result<String, Fail> {
+    let y: By = By::parse(&find(es, from)?.data)?;
+    let r: Option<&str> = key.split('/').try_fold(&y.root, |n, s| n.get(s)).and_then(Nd::as_str);
+    let p: String = r.and_then(|r| r.strip_prefix('?').map(str::to_string).or_else(|| unwork(r))).ok_or_else(|| Refusal::new(Kind::Base, format!("{from} names no file at {key}")))?;
+    find(es, &p)?;
+    Ok(p)
+}
+
+fn named(p: &str, enemy: &str) -> String {
+    let (dir, f): (&str, &str) = p.rsplit_once('/').unwrap_or(("", p));
+    let ext: &str = f.split_once('.').map_or("", |x| x.1);
+    format!("{dir}/{enemy}.{ext}")
 }
 
 impl Names {
@@ -121,6 +143,8 @@ impl Names {
             return Err(Refusal::new(Kind::Base, format!("{}: the pack must hold one basic attack module, it holds {}", r.base, mods.len())).into());
         };
         let short: &str = m.strip_prefix(AI_DIR).and_then(|s| s.strip_suffix(MODULE_END)).unwrap_or(m);
+        let actor: String = pk::actor_file(&r.base);
+        let life: String = refd(base_pack, &actor, &format!("Components/{LIFE_REF}"))?;
         let n: Names = Names {
             base: r.base.clone(),
             enemy: r.enemy.clone(),
@@ -136,6 +160,10 @@ impl Names {
             module_new: format!("{AI_DIR}{short}C_{tail}{MODULE_END}"),
             perc: pk::perception_file(&r.base),
             perc_new: pk::perception_file(&r.enemy),
+            counter: refd(base_pack, &actor, &format!("Components/{COUNTER_REF}"))?,
+            seq: refd(base_pack, &pk::sched_file(&r.base), SEQ)?,
+            lp: refd(base_pack, &life, LIFE)?,
+            life,
         };
         for p in [&n.fight, &n.asc, &n.sched, &n.bsa, &n.root, &n.perc] {
             find(base_pack, p)?;
@@ -151,8 +179,18 @@ impl Names {
         pk::bsa_file(&self.enemy)
     }
 
+    fn new(&self, p: &str) -> String {
+        named(p, &self.enemy)
+    }
+
+    fn copies(&self) -> [(&'static str, &str, String); 4] {
+        [(SIGHT, &self.perc, self.perc_new.clone()), (COUNTER, &self.counter, self.new(&self.counter)), (SEQ, &self.seq, self.new(&self.seq)), (LIFE, &self.lp, self.new(&self.lp))]
+    }
+
     fn own(&self) -> Vec<String> {
-        vec![self.perc_new.clone(), self.fight_new.clone(), self.module_new.clone(), self.root_new.clone(), self.asc_new.clone(), self.sched_new(), self.bsa_new()]
+        let mut v: Vec<String> = vec![self.fight_new.clone(), self.module_new.clone(), self.root_new.clone(), self.asc_new.clone(), self.sched_new(), self.bsa_new(), self.new(&self.life)];
+        v.extend(self.copies().into_iter().map(|c| c.2));
+        v
     }
 }
 
@@ -208,28 +246,38 @@ fn sched_file(raw: &[u8], n: &Names) -> Res<Vec<u8>> {
     if hit != 1 {
         return Err(E::Msg(format!("fight editor: SchedulerParam does not name {} once", pk::work(&n.asc))));
     }
+    point(&mut y, "SchedulerParam", SEQ, &pk::work(&n.seq), &pk::work(&n.new(&n.seq)))?;
     y.write()
+}
+
+fn point(y: &mut By, what: &str, key: &str, was: &str, now: &str) -> Res<()> {
+    if y.root.get(key).and_then(Nd::as_str) != Some(was) {
+        return Err(E::Msg(format!("fight editor: {what} {key} does not name {was}")));
+    }
+    y.root.set(key, Nd::Str(now.to_string()));
+    Ok(())
 }
 
 fn bsa_file(raw: &[u8], n: &Names) -> Res<Vec<u8>> {
     let mut y: By = By::parse(raw)?;
-    if y.root.get("ActionSlotMainAin").and_then(Nd::as_str) != Some(ain(&n.root).as_str()) {
-        return Err(E::Msg(format!("fight editor: BSAParam ActionSlotMainAin does not name {}", ain(&n.root))));
-    }
-    y.root.set("ActionSlotMainAin", Nd::Str(ain(&n.root_new)));
-    if y.root.get("SchedulerParamPath").and_then(Nd::as_str) != Some(pk::work(&n.sched).as_str()) {
-        return Err(E::Msg(format!("fight editor: BSAParam SchedulerParamPath does not name {}", pk::work(&n.sched))));
-    }
-    y.root.set("SchedulerParamPath", Nd::Str(pk::work(&n.sched_new())));
+    point(&mut y, "BSAParam", "ActionSlotMainAin", &ain(&n.root), &ain(&n.root_new))?;
+    point(&mut y, "BSAParam", "SchedulerParamPath", &pk::work(&n.sched), &pk::work(&n.sched_new()))?;
     y.write()
 }
 
-fn perception(raw: &[u8], items: &[(usize, &Change)], notes: &mut Vec<Note>) -> Result<Vec<u8>, Fail> {
-    if items.is_empty() {
+fn life_file(raw: &[u8], n: &Names) -> Res<Vec<u8>> {
+    let mut y: By = By::parse(raw)?;
+    point(&mut y, "LifeParam", LIFE, &pk::work(&n.lp), &pk::work(&n.new(&n.lp)))?;
+    y.write()
+}
+
+fn data_file(raw: &[u8], file: &str, items: &[(usize, &Change)], notes: &mut Vec<Note>) -> Result<Vec<u8>, Fail> {
+    let mine: Vec<&(usize, &Change)> = items.iter().filter(|x| matches!(x.1, Change::Data { file: f, .. } if f == file)).collect();
+    if mine.is_empty() {
         return Ok(raw.to_vec());
     }
     let mut y: By = By::parse(raw)?;
-    for &(at, c) in items {
+    for &&(at, c) in &mine {
         let Change::Data { path, mode, to, .. } = c else {
             continue;
         };
@@ -237,7 +285,7 @@ fn perception(raw: &[u8], items: &[(usize, &Change)], notes: &mut Vec<Note>) -> 
             notes.push(Note { change: at, text: t });
         }
     }
-    Ok(rb::byml(&y, E::Format("fight editor: the changed perception file does not read back"))?)
+    Ok(rb::byml(&y, E::Msg(format!("fight editor: the changed {file} file does not read back")))?)
 }
 
 pub fn apply(base_pack: &[Entry], r: &Recipe, rf: &mut Romfs) -> Result<Applied, Fail> {
@@ -260,8 +308,8 @@ pub fn apply(base_pack: &[Entry], r: &Recipe, rf: &mut Romfs) -> Result<Applied,
                 g => return Err(Refusal::new(Kind::Graph, format!("in {}: not built yet", g.text())).at_change(i).into()),
             },
             Change::Data { file, .. } => {
-                if file != PERCEPTION {
-                    return Err(Refusal::new(Kind::DataFile, format!("file {file}: only {PERCEPTION} is built so far")).at_change(i).into());
+                if !FILES.contains(&file.as_str()) {
+                    return Err(Refusal::new(Kind::DataFile, format!("file {file}: this build writes {}", FILES.join(", "))).at_change(i).into());
                 }
                 datas.push((i, c));
             }
@@ -282,8 +330,12 @@ pub fn apply(base_pack: &[Entry], r: &Recipe, rf: &mut Romfs) -> Result<Applied,
     out.push(Entry { name: n.asc_new.clone(), data: asc_file(&find(base_pack, &n.asc)?.data, &n)? });
     out.push(Entry { name: n.sched_new(), data: sched_file(&find(base_pack, &n.sched)?.data, &n)? });
     out.push(Entry { name: n.bsa_new(), data: bsa_file(&find(base_pack, &n.bsa)?.data, &n)? });
-    out.push(Entry { name: n.perc_new.clone(), data: perception(&find(base_pack, &n.perc)?.data, &datas, &mut notes)? });
-    out.push(Entry { name: pk::actor_file(&n.enemy), data: pk::actor_param_with(&n.base, &[(PERCEPTION_REF, format!("?{}", n.perc_new)), (BSA_REF, format!("?{}", n.bsa_new()))])? });
+    out.push(Entry { name: n.new(&n.life), data: life_file(&find(base_pack, &n.life)?.data, &n)? });
+    for (file, from, to) in n.copies() {
+        out.push(Entry { name: to, data: data_file(&find(base_pack, from)?.data, file, &datas, &mut notes)? });
+    }
+    let refs: [(&str, String); 4] = [(PERCEPTION_REF, n.perc_new.clone()), (BSA_REF, n.bsa_new()), (COUNTER_REF, n.new(&n.counter)), (LIFE_REF, n.new(&n.life))];
+    out.push(Entry { name: pk::actor_file(&n.enemy), data: pk::actor_param_with(&n.base, &refs.map(|(k, p)| (k, format!("?{p}"))))? });
     notes.sort_by_key(|x| x.change);
     Ok(Applied { entries: out, notes, own: n.own(), fight_adds, module_adds })
 }
@@ -696,9 +748,161 @@ mod tests {
         for g in [&l.a, &ba0, &root0, &fight_in(&ap), &module_in(&ap), &root1] {
             check_graph(g, "a game graph").unwrap();
         }
-        let perc0: &Entry = l.es.iter().find(|e| e.name == pk::perception_file(BASE)).unwrap();
-        let perc1: &Entry = ap.entries.iter().find(|e| e.name == pk::perception_file(ENEMY)).unwrap();
-        assert_eq!(perc0.data, perc1.data);
+        let game: [String; 4] = data_files(&l.es, BASE);
+        let mine: [String; 4] = data_files(&ap.entries, ENEMY);
+        for (g, m) in game.iter().zip(&mine) {
+            assert!(m.contains(ENEMY) && !game.contains(m), "{m}");
+            assert_eq!(bytes(&ap.entries, m), bytes(&l.es, g), "{m}");
+        }
+        let life: String = refd(&ap.entries, &pk::actor_file(ENEMY), "Components/LifeRef").unwrap();
+        let mut y: By = By::parse(&bytes(&ap.entries, &life)).unwrap();
+        y.root.set(LIFE, Nd::Str(pk::work(&game[3])));
+        assert_eq!(y.root, By::parse(&bytes(&l.es, &refd(&l.es, &pk::actor_file(BASE), "Components/LifeRef").unwrap())).unwrap().root);
+        assert!(life.contains(ENEMY), "{life}");
+    }
+
+    fn bytes(es: &[Entry], p: &str) -> Vec<u8> {
+        es.iter().find(|e| e.name == p).unwrap_or_else(|| panic!("no {p}")).data.clone()
+    }
+
+    fn data_files(es: &[Entry], who: &str) -> [String; 4] {
+        let actor: String = pk::actor_file(who);
+        let at = |from: &str, key: &str| -> String { refd(es, from, key).unwrap_or_else(|e| panic!("{who}: {from} {key}: {e}")) };
+        let sched: String = at(&at(&actor, "Components/BSARef"), "SchedulerParamPath");
+        [at(&actor, "Components/PerceptionReceiverRef"), at(&actor, "Components/GeneralCounterRef"), at(&sched, SEQ), at(&at(&actor, "Components/LifeRef"), LIFE)]
+    }
+
+    fn value_at(es: &[Entry], file: &str, path: &str) -> Nd {
+        let y: By = By::parse(&bytes(es, file)).unwrap();
+        path.split('/').try_fold(&y.root, |n, s| n.get(s)).unwrap_or_else(|| panic!("{file} has no {path}")).clone()
+    }
+
+    const OVERVIEW: [(&str, &str); 6] = [
+        (COUNTER, "CounterDefine/Brain_LoseSightOfTarget/Setting/Default/Counter"),
+        (SEQ, "InterruptSeqParam/IsInterruptHookshot"),
+        (SEQ, "InterruptSeqParam/IsInterruptLightChemical"),
+        (SEQ, "InterruptSeqParam/IsInterruptCombust"),
+        (SEQ, "InterruptSeqParam/IsInterruptFrozen"),
+        (LIFE, "MaxLife"),
+    ];
+
+    fn other(v: &Nd) -> J {
+        match v {
+            Nd::Bool(b) => J::Bool(!b),
+            Nd::I32(i) => J::Int(i64::from(*i) + 7),
+            Nd::U32(i) => J::Int(i64::from(*i) + 7),
+            x => panic!("the game holds {x:?}"),
+        }
+    }
+
+    #[test]
+    fn feat_every_counter_interrupt_and_life_value_of_the_overview_is_written_to_his_own_copy_and_read_through_his_references() {
+        let Some(l) = lb() else { return };
+        let game: [String; 4] = data_files(&l.es, BASE);
+        let at = |f: &str| -> usize { FILES.iter().position(|x| *x == f).unwrap() };
+        let changes: Vec<Change> = OVERVIEW.iter().map(|(f, p)| Change::Data { file: f.to_string(), path: p.to_string(), mode: Mode::Set, to: Some(other(&value_at(&l.es, &game[at(f)], p))) }).collect();
+        let ap: Applied = apply(&l.es, &recipe(changes)).unwrap();
+        assert!(ap.notes.is_empty(), "{:?}", ap.notes);
+        let mine: [String; 4] = data_files(&ap.entries, ENEMY);
+        let mut want: Vec<By> = game.iter().map(|g| By::parse(&bytes(&l.es, g)).unwrap()).collect();
+        for (f, p) in OVERVIEW {
+            let was: Nd = value_at(&l.es, &game[at(f)], p);
+            let now: Nd = value_at(&ap.entries, &mine[at(f)], p);
+            eprintln!("{f} {p}: the game {was:?}, his copy {now:?}");
+            assert_ne!(now, was, "{p}");
+            assert_eq!(std::mem::discriminant(&now), std::mem::discriminant(&was), "{p}");
+            let (walk, last): (&str, &str) = p.rsplit_once('/').unwrap_or(("", p));
+            let w: &mut Nd = walk.split('/').filter(|s| !s.is_empty()).fold(&mut want[at(f)].root, |n, s| n.get_mut(s).unwrap());
+            w.set(last, now);
+        }
+        for (i, m) in mine.iter().enumerate() {
+            assert_eq!(By::parse(&bytes(&ap.entries, m)).unwrap().root, want[i].root, "{m}");
+            assert_eq!(bytes(&ap.entries, &game[i]), bytes(&l.es, &game[i]), "{}", game[i]);
+        }
+    }
+
+    fn numbers(n: &Nd, at: &str, out: &mut Vec<(String, J)>) {
+        match n {
+            Nd::Map(kv) => kv.iter().for_each(|(k, v)| numbers(v, &if at.is_empty() { k.clone() } else { format!("{at}/{k}") }, out)),
+            Nd::I32(i) => out.push((at.to_string(), J::Int(i64::from(*i)))),
+            Nd::U32(i) => out.push((at.to_string(), J::Int(i64::from(*i)))),
+            Nd::F32(f) => out.push((at.to_string(), J::Num(f64::from(*f)))),
+            _ => {}
+        }
+    }
+
+    #[test]
+    fn feat_every_value_his_base_holds_fits_the_ranges_and_elsewhere_only_a_discover_angle_of_minus_one_does_not() {
+        let Some(mut rf) = game() else { return };
+        let packs: Vec<String> = rf.list("Pack/Actor").unwrap().into_iter().filter(|p| p.ends_with(".pack.zs") && p.contains("Enemy_")).collect();
+        let dirs: [(&str, &str); 3] = [("Component/PerceptionReceiverParam/", SIGHT), ("Component/GeneralCounterRef/", COUNTER), ("Life/LifeParameters/", LIFE)];
+        let (mut files, mut vals, mut bad): (usize, usize, Vec<String>) = (0, 0, Vec::new());
+        let mut seen: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        for p in &packs {
+            for e in sarc::parse(&rf.read_zs(p).unwrap()).unwrap() {
+                let Some((_, f)) = dirs.iter().find(|d| e.name.starts_with(d.0)) else { continue };
+                if !seen.insert(e.name.clone()) {
+                    continue;
+                }
+                files += 1;
+                let mut out: Vec<(String, J)> = Vec::new();
+                numbers(&By::parse(&e.data).unwrap().root, "", &mut out);
+                for (path, v) in out {
+                    vals += 1;
+                    if fit(f, &path, Some(&v)).is_err() {
+                        bad.push(format!("{} {path} {v}", e.name));
+                    }
+                }
+            }
+        }
+        eprintln!("{} enemy packs, {files} files, {vals} numbers, {} outside the ranges", packs.len(), bad.len());
+        for b in &bad {
+            eprintln!("OUTSIDE {b}");
+        }
+        assert!(files > 100, "{files}");
+        assert!(!bad.iter().any(|b| b.contains(BASE)), "{bad:?}");
+        assert!(bad.iter().all(|b| b.ends_with(" SightParam/DiscoverAngle -1.0")), "{bad:?}");
+    }
+
+    #[test]
+    fn feat_a_value_out_of_range_or_of_the_wrong_kind_is_refused_in_the_same_words_by_the_page_and_the_build() {
+        let Some(mut rf) = game() else { return };
+        let es: Vec<Entry> = pack_of(&mut rf, BASE);
+        let rst: Rst = rsizetable::load(&mut rf).unwrap();
+        let d = |f: &str, p: &str, to: J| Change::Data { file: f.to_string(), path: p.to_string(), mode: Mode::Set, to: Some(to) };
+        let cases: Vec<(Change, Kind, &str)> = vec![
+            (d(LIFE, "MaxLife", J::Int(0)), Kind::BadValue, "MaxLife: MaxLife is a whole number, 1 or more"),
+            (d(LIFE, "MaxLife", J::Num(2.5)), Kind::BadValue, "MaxLife: MaxLife is a whole number, 1 or more"),
+            (d(COUNTER, OVERVIEW[0].1, J::Int(-1)), Kind::BadValue, "Counter is a whole number, 0 or more"),
+            (d(SIGHT, "SightParam/DiscoverAngle", J::Num(360.5)), Kind::BadValue, "DiscoverAngle is a number from 0 to 360"),
+            (d(SIGHT, "SightParam/DiscoverAngle", J::Int(-1)), Kind::BadValue, "DiscoverAngle is a number from 0 to 360"),
+            (d(SIGHT, "SightParam/DiscoverHorizontalRange", J::Num(-0.5)), Kind::BadValue, "is a number, 0 or more"),
+            (d(SIGHT, "SightParam/TrackVerticalRangeMin", J::Num(0.5)), Kind::BadValue, "is a number, 0 or less"),
+            (d(SIGHT, "IntuitionParam/Range", J::Int(-3)), Kind::BadValue, "Range is a number, 0 or more"),
+            (d(SEQ, OVERVIEW[1].1, J::Int(1)), Kind::DataType, "IsInterruptHookshot is a true or false, the value does not fit it"),
+            (d(LIFE, "MaxLife", J::Str("x".to_string())), Kind::DataType, "MaxLife is a whole number, the value does not fit it"),
+            (d(COUNTER, OVERVIEW[0].1, J::Bool(true)), Kind::DataType, "Counter is a whole number, the value does not fit it"),
+            (d("LifeParam", "MaxLife", J::Int(3)), Kind::DataFile, "PerceptionReceiverParam, GeneralCounterRef, InterruptSeqParam, LifeParameters"),
+        ];
+        for (c, k, says) in cases {
+            let r: Recipe = recipe(vec![c]);
+            let page: Refusal = refused(&es, &r);
+            let built: String = match stage(&mut rf, &|_| None, &rst, &r) {
+                Err(Fail::Refused(x)) => x.to_string(),
+                Err(e) => panic!("a build error: {e}"),
+                Ok(_) => panic!("built"),
+            };
+            eprintln!("{k:?}: {page}");
+            assert_eq!((page.kind, page.change), (k, Some(0)), "{page}");
+            assert!(page.to_string().contains(says), "{page}");
+            assert_eq!(page.to_string(), built);
+            if k == Kind::BadValue {
+                assert_eq!(check(&r).unwrap_err().to_string(), built);
+            }
+        }
+        let fine: Recipe = recipe(vec![d(SIGHT, "SightParam/DiscoverAngle", J::Int(360)), d(LIFE, "MaxLife", J::Int(1)), d(COUNTER, OVERVIEW[0].1, J::Int(0)), d(SIGHT, "SightParam/DiscoverVerticalRangeMin", J::Num(0.0))]);
+        check(&fine).unwrap();
+        apply(&es, &fine).unwrap();
     }
 
     fn sight(ap: &Applied) -> Nd {
@@ -709,7 +913,7 @@ mod tests {
     #[test]
     fn data_sets_adds_and_removes_a_value_by_path_in_his_own_copy_of_the_file() {
         let Some(l) = lb() else { return };
-        let d = |path: &str, mode: Mode, to: Option<J>| Change::Data { file: PERCEPTION.to_string(), path: path.to_string(), mode, to };
+        let d = |path: &str, mode: Mode, to: Option<J>| Change::Data { file: SIGHT.to_string(), path: path.to_string(), mode, to };
         let r: Recipe = recipe(vec![
             d("SightParam/DiscoverAngle", Mode::Set, Some(J::Int(360))),
             d("SightParam/NewValue", Mode::Add, Some(J::Num(2.5))),
@@ -738,7 +942,7 @@ mod tests {
     #[test]
     fn a_data_change_that_cannot_be_made_is_refused_with_its_index() {
         let Some(l) = lb() else { return };
-        let d = |path: &str, mode: Mode, to: Option<J>| Change::Data { file: PERCEPTION.to_string(), path: path.to_string(), mode, to };
+        let d = |path: &str, mode: Mode, to: Option<J>| Change::Data { file: SIGHT.to_string(), path: path.to_string(), mode, to };
         let cases: Vec<(Change, Kind)> = vec![
             (d("SightParam/Nope", Mode::Set, Some(J::Int(1))), Kind::DataPath),
             (d("Nope/DiscoverAngle", Mode::Set, Some(J::Int(1))), Kind::DataPath),
@@ -764,7 +968,10 @@ mod tests {
         let wait: usize = kid_list(&a, child_of(&a, sel, "OutsideRange"))[1];
         let r: Recipe = recipe(vec![
             link(fight(), Source::Card(card(&a, sel)), Some("InsideRange"), Target::Card(card(&a, wait))),
-            Change::Data { file: PERCEPTION.to_string(), path: "SightParam/DiscoverAngle".to_string(), mode: Mode::Set, to: Some(J::Int(360)) },
+            Change::Data { file: SIGHT.to_string(), path: "SightParam/DiscoverAngle".to_string(), mode: Mode::Set, to: Some(J::Int(360)) },
+            Change::Data { file: COUNTER.to_string(), path: OVERVIEW[0].1.to_string(), mode: Mode::Set, to: Some(J::Int(90)) },
+            Change::Data { file: SEQ.to_string(), path: OVERVIEW[4].1.to_string(), mode: Mode::Set, to: Some(J::Bool(true)) },
+            Change::Data { file: LIFE.to_string(), path: "MaxLife".to_string(), mode: Mode::Set, to: Some(J::Int(4)) },
         ]);
         let mut rst: Rst = rsizetable::load(&mut rf).unwrap();
         let (m, notes): (Made, Vec<Note>) = stage(&mut rf, &|_| None, &rst, &r).unwrap();
@@ -773,7 +980,7 @@ mod tests {
         assert!(!m.outs.iter().any(|o| o.path == pk::pack_of(BASE)));
         let out: &crate::staging::Out = m.outs.iter().find(|o| o.path == pk::pack_of(ENEMY)).unwrap();
         let after: Vec<Entry> = sarc::parse(&rf.zs.decompress(&out.z).unwrap()).unwrap();
-        assert_eq!(after.len(), es.len() + 8);
+        assert_eq!(after.len(), es.len() + 12);
         for b in &es {
             assert_eq!(after.iter().find(|e| e.name == b.name).unwrap().data, b.data, "{} changed", b.name);
         }

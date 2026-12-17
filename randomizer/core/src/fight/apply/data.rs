@@ -48,6 +48,52 @@ fn bad(kind: Kind, text: String, path: &str) -> Refusal {
     Refusal::new(kind, text).at_card(path)
 }
 
+pub const SIGHT: &str = "PerceptionReceiverParam";
+pub const COUNTER: &str = "GeneralCounterRef";
+pub const SEQ: &str = "InterruptSeqParam";
+pub const LIFE: &str = "LifeParameters";
+pub const FILES: [&str; 4] = [SIGHT, COUNTER, SEQ, LIFE];
+
+const UP: f64 = f64::INFINITY;
+const DOWN: f64 = f64::NEG_INFINITY;
+
+const RANGES: [(&str, &str, f64, f64, bool); 14] = [
+    (SIGHT, "SightParam/DiscoverHorizontalRange", 0.0, UP, false),
+    (SIGHT, "SightParam/DiscoverAngle", 0.0, 360.0, false),
+    (SIGHT, "SightParam/DiscoverVerticalRangeMax", 0.0, UP, false),
+    (SIGHT, "SightParam/DiscoverVerticalCloseRangeMax", 0.0, UP, false),
+    (SIGHT, "SightParam/DiscoverVerticalRangeMin", DOWN, 0.0, false),
+    (SIGHT, "SightParam/DiscoverVerticalCloseRangeMin", DOWN, 0.0, false),
+    (SIGHT, "SightParam/TrackHorizontalRange", 0.0, UP, false),
+    (SIGHT, "SightParam/TrackVerticalRangeMax", 0.0, UP, false),
+    (SIGHT, "SightParam/TrackVerticalCloseRangeMax", 0.0, UP, false),
+    (SIGHT, "SightParam/TrackVerticalRangeMin", DOWN, 0.0, false),
+    (SIGHT, "SightParam/TrackVerticalCloseRangeMin", DOWN, 0.0, false),
+    (SIGHT, "IntuitionParam/Range", 0.0, UP, false),
+    (COUNTER, "Counter", 0.0, UP, true),
+    (LIFE, "MaxLife", 1.0, UP, true),
+];
+
+pub fn fit(file: &str, path: &str, to: Option<&J>) -> Result<(), Refusal> {
+    let Some(&(_, _, lo, hi, whole)) = RANGES.iter().find(|r| r.0 == file && (path == r.1 || path.ends_with(&format!("/{}", r.1)))) else {
+        return Ok(());
+    };
+    let Some(x) = to.and_then(J::as_f64) else {
+        return Ok(());
+    };
+    if (lo..=hi).contains(&x) && (!whole || matches!(to, Some(J::Int(_)))) {
+        return Ok(());
+    }
+    let n: &str = if whole { "a whole number" } else { "a number" };
+    let says: String = match (lo.is_finite(), hi.is_finite()) {
+        (true, true) => format!("{n} from {lo} to {hi}"),
+        (true, false) => format!("{n}, {lo} or more"),
+        _ => format!("{n}, {hi} or less"),
+    };
+    let last: &str = path.rsplit('/').next().unwrap_or(path);
+    Err(bad(Kind::BadValue, format!("{path}: {last} is {says}"), path))
+}
+
 pub fn change(root: &mut Nd, path: &str, mode: Mode, to: Option<&J>) -> Result<Option<String>, Refusal> {
     let names: Vec<&str> = path.split('/').collect();
     let Some((last, walk)) = names.split_last() else {

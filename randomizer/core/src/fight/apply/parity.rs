@@ -223,20 +223,47 @@ mod tests {
         if files(&root) != files(&hr) || title(&root) != title(&hr) {
             f.diffs.push(format!("action root: files {:?} title {:?} from the recipe, files {:?} title {:?} by hand", files(&root), title(&root), files(&hr), title(&hr)));
         }
+        let copies: Vec<&String> = ap.own.iter().filter(|p| p.as_str() != module && !hand.iter().any(|e| &e.name == *p)).collect();
+        if copies.len() != 4 {
+            f.diffs.push(format!("the recipe makes {copies:?} beside the hand-written files, wanted his counter, interrupt and two life files"));
+        }
         let names = |es: &[Entry]| -> Vec<String> {
-            let mut v: Vec<String> = es.iter().map(|e| if e.name == module { mc::BASIC_ATTACK_NEW.to_string() } else { e.name.clone() }).collect();
+            let mut v: Vec<String> = es.iter().filter(|e| !copies.contains(&&e.name)).map(|e| if e.name == module { mc::BASIC_ATTACK_NEW.to_string() } else { e.name.clone() }).collect();
             v.sort();
             v
         };
         if names(&ap.entries) != names(&hand) {
             f.diffs.push("the two packs hold different file names".to_string());
         }
-        for p in [mc::LAND_ASC_NEW.to_string(), mc::SCHED_NEW.to_string(), mc::BSA_NEW.to_string(), pk::actor_file(mc::CLASS)] {
+        for p in [mc::LAND_ASC_NEW.to_string(), mc::BSA_NEW.to_string()] {
             if graph_bytes(&ap.entries, &p) != graph_bytes(&hand, &p) {
                 f.diffs.push(format!("{p} differs"));
             }
         }
+        for (p, keys) in [(mc::SCHED_NEW.to_string(), &["InterruptSeqParam"][..]), (pk::actor_file(mc::CLASS), &["Components/GeneralCounterRef", "Components/LifeRef"][..])] {
+            if !same_but(&graph_bytes(&ap.entries, &p), &graph_bytes(&hand, &p), keys) {
+                f.diffs.push(format!("{p} differs beyond {keys:?}"));
+            }
+        }
         f
+    }
+
+    fn same_but(a: &[u8], b: &[u8], keys: &[&str]) -> bool {
+        let (mut x, y): (By, By) = (By::parse(a).unwrap(), By::parse(b).unwrap());
+        for k in keys {
+            let (walk, last): (&str, &str) = k.rsplit_once('/').unwrap_or(("", k));
+            let at: &mut crate::byml::Node = walk.split('/').filter(|s| !s.is_empty()).fold(&mut x.root, |n, s| n.get_mut(s).unwrap());
+            let src: &crate::byml::Node = if walk.is_empty() { &y.root } else { y.root.get(walk).unwrap() };
+            match src.get(last) {
+                Some(v) => {
+                    at.set(last, v.clone());
+                }
+                None => {
+                    at.remove(last);
+                }
+            }
+        }
+        x.root == y.root
     }
 
     fn graph_bytes(es: &[Entry], p: &str) -> Vec<u8> {
