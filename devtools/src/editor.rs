@@ -378,16 +378,14 @@ pub fn catalog(override_dir: Option<&P>) -> Res<Json> {
                 .map(|s| s.into())
                 .collect();
             let wl: Option<&crate::logic_win::Hit> = if is_world { world_locs.get(name) } else { None };
-            let eff_region: &str = if !s("region").is_empty() {
-                s("region")
-            } else {
-                wl.map_or("", |h| h.region.as_str())
-            };
-            let eff_rule: &str = if !s("rule").is_empty() {
-                s("rule")
-            } else {
-                wl.map_or("", |h| h.rule.as_str())
-            };
+            let eff_region: &str = wl
+                .map(|h| h.region.as_str())
+                .filter(|r| !r.is_empty())
+                .unwrap_or_else(|| s("region"));
+            let eff_rule: &str = wl
+                .map(|h| h.rule.as_str())
+                .filter(|r| !r.is_empty())
+                .unwrap_or_else(|| s("rule"));
             let logic_file: &str = wl.map_or("", |h| h.file.as_str());
             let v_json: &str = vanilla_map.get(name).map(String::as_str).unwrap_or("");
             rows.push(
@@ -446,7 +444,7 @@ fn data_text(p: &P, doc: &Json) -> Res<String> {
     patch::patched(&fs::read_to_string(p)?, doc)
 }
 
-fn commit_files_with<F>(writes: &[(PB, String)], mut rename_fn: F) -> Res<()>
+pub(crate) fn commit_files_with<F>(writes: &[(PB, String)], mut rename_fn: F) -> Res<()>
 where
     F: FnMut(&P, &P) -> std::io::Result<()>,
 {
@@ -511,7 +509,7 @@ where
     Ok(())
 }
 
-fn commit_files(writes: &[(PB, String)]) -> Res<()> {
+pub(crate) fn commit_files(writes: &[(PB, String)]) -> Res<()> {
     commit_files_with(writes, |src, dst| fs::rename(src, dst))
 }
 
@@ -1358,7 +1356,18 @@ fn prepare_cascade_writes(
     Ok(())
 }
 
+fn read_text_with(rel: &str, p: &P, overrides: Option<&BM<String, String>>) -> std::io::Result<String> {
+    if let Some(txt) = overrides.and_then(|m| m.get(rel)) {
+        return Ok(txt.clone());
+    }
+    fs::read_to_string(p)
+}
+
 fn scan_dangling_refs(dir: &P, renames: &[(String, String)]) -> Vec<Json> {
+    scan_dangling_refs_with(dir, renames, None)
+}
+
+fn scan_dangling_refs_with(dir: &P, renames: &[(String, String)], overrides: Option<&BM<String, String>>) -> Vec<Json> {
     let old_names: BS<&str> = renames
         .iter()
         .filter(|(o, n)| !o.is_empty() && o != n)
@@ -1371,7 +1380,7 @@ fn scan_dangling_refs(dir: &P, renames: &[(String, String)]) -> Vec<Json> {
 
     for rel in ["logic/vanilla.json", "remake_vanilla.json"] {
         let p: PB = dir.join(rel);
-        if let Ok(text) = fs::read_to_string(&p)
+        if let Ok(text) = read_text_with(rel, &p, overrides)
             && let Ok(doc) = json::parse(&text)
             && let Some(Json::Obj(locs)) = doc.get("locations")
         {
@@ -1383,7 +1392,7 @@ fn scan_dangling_refs(dir: &P, renames: &[(String, String)]) -> Vec<Json> {
     }
 
     let tt_p: PB = dir.join("tracker_targets.json");
-    if let Ok(text) = fs::read_to_string(&tt_p)
+    if let Ok(text) = read_text_with("tracker_targets.json", &tt_p, overrides)
         && let Ok(doc) = json::parse(&text)
         && let Some(targets) = doc.get("targets").and_then(Json::as_arr)
     {
@@ -1398,7 +1407,7 @@ fn scan_dangling_refs(dir: &P, renames: &[(String, String)]) -> Vec<Json> {
 
     for scan_name in SCAN_FILES {
         let scan_p: PB = dir.join(scan_name);
-        if let Ok(text) = fs::read_to_string(&scan_p)
+        if let Ok(text) = read_text_with(scan_name, &scan_p, overrides)
             && let Ok(doc) = json::parse(&text)
             && let Some(locs) = doc.get("locations").and_then(Json::as_arr)
         {
@@ -1417,7 +1426,8 @@ fn scan_dangling_refs(dir: &P, renames: &[(String, String)]) -> Vec<Json> {
     collect_world_json_files(&world_dir, &mut world_files);
     let quoted: Vec<String> = old_names.iter().map(|&n| Json::from(n).to_string()).collect();
     for wf in world_files {
-        let Ok(text) = fs::read_to_string(&wf) else {
+        let rel: String = rel_slash(dir, &wf);
+        let Ok(text) = read_text_with(&rel, &wf, overrides) else {
             continue;
         };
         let mut count: i64 = 0;
@@ -1425,7 +1435,7 @@ fn scan_dangling_refs(dir: &P, renames: &[(String, String)]) -> Vec<Json> {
             count += text.matches(q.as_str()).count() as i64;
         }
         if count > 0 {
-            hits.insert(rel_slash(dir, &wf), count);
+            hits.insert(rel, count);
         }
     }
 
@@ -1862,10 +1872,15 @@ fn strip_retire_name(doc: &mut Json, name: &str) -> bool {
 
 pub fn delete_location(override_dir: Option<&P>, body: &Json) -> Hr<Json> {
     let _guard: MG<'static, ()> = data_lock::hold();
-    delete_location_in(override_dir, body)?
+    delete_location_in(override_dir, body, false)?
 }
 
-fn delete_location_in(override_dir: Option<&P>, body: &Json) -> Res<Hr<Json>> {
+pub fn preview_delete_location(override_dir: Option<&P>, body: &Json) -> Hr<Json> {
+    let _guard: MG<'static, ()> = data_lock::hold();
+    delete_location_in(override_dir, body, true)?
+}
+
+fn delete_location_in(override_dir: Option<&P>, body: &Json, dry_run: bool) -> Res<Hr<Json>> {
     let dir: PB = data_dir(override_dir).ok_or_else(|| Error::Msg("ootrr data/ folder not found".into()))?;
     let fname: &str = body.get("file").and_then(Json::as_str).ok_or_else(|| Error::Msg("missing catalog file".into()))?;
     if !CATALOG_FILES.contains(&fname) {
@@ -1946,11 +1961,20 @@ fn delete_location_in(override_dir: Option<&P>, body: &Json) -> Res<Hr<Json>> {
         }
     }
 
-    commit_files(&writes)?;
-    let dangling: Vec<Json> = if kept_shared_in.is_some() || name.is_empty() {
-        Vec::new()
+    let dangling: Vec<Json> = if dry_run {
+        if kept_shared_in.is_some() || name.is_empty() {
+            Vec::new()
+        } else {
+            let staged_map: BM<String, String> = writes.iter().map(|(wp, txt)| (rel_slash(&dir, wp), txt.clone())).collect();
+            scan_dangling_refs_with(&dir, &[(name.clone(), String::new())], Some(&staged_map))
+        }
     } else {
-        scan_dangling_refs(&dir, &[(name.clone(), String::new())])
+        commit_files(&writes)?;
+        if kept_shared_in.is_some() || name.is_empty() {
+            Vec::new()
+        } else {
+            scan_dangling_refs(&dir, &[(name.clone(), String::new())])
+        }
     };
 
     let mut res: Json = Json::obj()
@@ -1959,6 +1983,9 @@ fn delete_location_in(override_dir: Option<&P>, body: &Json) -> Res<Hr<Json>> {
         .with("idx", Json::Int(idx as i64))
         .with("files", Json::strs(touched.iter().map(String::as_str)))
         .with("dangling_refs", Json::Arr(dangling));
+    if dry_run {
+        res.put("dry_run", true.into());
+    }
     if let Some(other) = kept_shared_in {
         res.put("kept_shared_in", other.into());
     }
@@ -2907,6 +2934,98 @@ mod tests {
         apply_edits(Some(&dir), &rm_explicit).unwrap();
         assert!(!fs::read_to_string(dir.join("logic/World/Overworld/Kokiri Forest.json")).unwrap().contains("KF Multi Spot"));
 
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn catalog_prefers_world_region_and_rule_over_catalog_fields() {
+        let dir: PB = std::env::temp_dir().join(format!("ootrr-editor-world-pref-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("logic/World/Overworld")).unwrap();
+        fs::write(
+            dir.join("locations.json"),
+            "{\n \"format\": 1,\n \"locations\": [\n  {\"name\":\"KF Pot Drift\",\"area\":\"Kokiri Forest\",\"kind\":\"pot\",\"region\":\"Old Region\",\"rule\":\"is_child\",\"refs\":[]},\n  {\"name\":\"KF Catalog Only\",\"area\":\"Kokiri Forest\",\"kind\":\"pot\",\"region\":\"Fallback Region\",\"rule\":\"True\",\"refs\":[]}\n ]\n}\n",
+        )
+        .unwrap();
+        fs::write(
+            dir.join("pots_remake.json"),
+            "{\n \"format\": 1,\n \"locations\": [\n  {\"name\":\"KF Pot Drift\",\"area\":\"Kokiri Forest\",\"kind\":\"pot\",\"region\":\"Remake Region\",\"rule\":\"is_adult\",\"refs\":[]}\n ]\n}\n",
+        )
+        .unwrap();
+        fs::write(
+            dir.join("logic/World/Overworld/Kokiri Forest.json"),
+            "[\n    {\n        \"region_name\": \"Kokiri Forest\",\n        \"locations\": {\n            \"KF Pot Drift\": \"can_use(Boomerang)\"\n        }\n    }\n]\n",
+        )
+        .unwrap();
+
+        let cat: Json = catalog(Some(&dir)).unwrap();
+        let rows: &[Json] = cat.get("rows").and_then(Json::as_arr).unwrap();
+        let world_row: &Json = rows.iter().find(|r| r.get("file").and_then(Json::as_str) == Some("locations.json") && r.get("name").and_then(Json::as_str) == Some("KF Pot Drift")).unwrap();
+        assert_eq!(world_row.get("region").and_then(Json::as_str), Some("Kokiri Forest"));
+        assert_eq!(world_row.get("rule").and_then(Json::as_str), Some("can_use(Boomerang)"));
+        assert_eq!(world_row.get("logic_region").and_then(Json::as_str), Some("Kokiri Forest"));
+        assert_eq!(world_row.get("logic_rule").and_then(Json::as_str), Some("can_use(Boomerang)"));
+
+        let fallback_row: &Json = rows.iter().find(|r| r.get("name").and_then(Json::as_str) == Some("KF Catalog Only")).unwrap();
+        assert_eq!(fallback_row.get("region").and_then(Json::as_str), Some("Fallback Region"));
+        assert_eq!(fallback_row.get("rule").and_then(Json::as_str), Some("True"));
+
+        let remake_row: &Json = rows.iter().find(|r| r.get("file").and_then(Json::as_str) == Some("pots_remake.json")).unwrap();
+        assert_eq!(remake_row.get("region").and_then(Json::as_str), Some("Remake Region"));
+        assert_eq!(remake_row.get("rule").and_then(Json::as_str), Some("is_adult"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn preview_delete_location_reports_dangling_refs_without_writing_files() {
+        let dir: PB = std::env::temp_dir().join(format!("ootrr-editor-del-preview-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("logic/World/Overworld")).unwrap();
+        let locs_orig: &str = "{\n \"format\": 1,\n \"locations\": [\n  {\"name\":\"KF Pot X\",\"area\":\"Kokiri Forest\",\"kind\":\"pot\",\"refs\":[]}\n ]\n}\n";
+        let world_orig: &str = "[\n    {\n        \"region_name\": \"Kokiri Forest\",\n        \"locations\": {\n            \"KF Pot X\": \"True\"\n        }\n    }\n]\n";
+        let vanilla_orig: &str = "{\n\"locations\": {\n\"KF Pot X\":\"Rupee (1)\"\n}\n}\n";
+        let remake_orig: &str = "{\n\"locations\": {\n\"KF Pot X\":\"Rupee (1)\"\n}\n}\n";
+        fs::write(dir.join("locations.json"), locs_orig).unwrap();
+        fs::write(dir.join("logic/World/Overworld/Kokiri Forest.json"), world_orig).unwrap();
+        fs::write(dir.join("logic/vanilla.json"), vanilla_orig).unwrap();
+        fs::write(dir.join("remake_vanilla.json"), remake_orig).unwrap();
+        fs::write(dir.join("tracker_targets.json"), "{\"targets\":[{\"ootr\":\"KF Pot X\"}]}\n").unwrap();
+
+        let req_all: Json = json::parse(r#"{"file":"locations.json","idx":0,"was":"KF Pot X","sync_logic":true,"sync_vanilla":true}"#).unwrap();
+        let prev_all: Json = preview_delete_location(Some(&dir), &req_all).unwrap();
+        assert_eq!(prev_all.get("dry_run").and_then(Json::as_bool), Some(true));
+        let files_all: Vec<&str> = prev_all.get("files").and_then(Json::as_arr).unwrap().iter().filter_map(Json::as_str).collect();
+        assert!(files_all.contains(&"locations.json"));
+        assert!(files_all.contains(&"logic/World/Overworld/Kokiri Forest.json"));
+        assert!(files_all.contains(&"logic/vanilla.json"));
+        assert!(files_all.contains(&"remake_vanilla.json"));
+        let dang_all: Vec<(&str, i64)> = prev_all
+            .get("dangling_refs")
+            .and_then(Json::as_arr)
+            .unwrap()
+            .iter()
+            .filter_map(|d| Some((d.get("file")?.as_str()?, d.get("count")?.as_i64()?)))
+            .collect();
+        assert_eq!(dang_all, vec![("tracker_targets.json", 1)]);
+
+        let req_no_van: Json = json::parse(r#"{"file":"locations.json","idx":0,"was":"KF Pot X","sync_logic":true,"sync_vanilla":false}"#).unwrap();
+        let prev_no_van: Json = preview_delete_location(Some(&dir), &req_no_van).unwrap();
+        let dang_no_van: Vec<(&str, i64)> = prev_no_van
+            .get("dangling_refs")
+            .and_then(Json::as_arr)
+            .unwrap()
+            .iter()
+            .filter_map(|d| Some((d.get("file")?.as_str()?, d.get("count")?.as_i64()?)))
+            .collect();
+        assert!(dang_no_van.contains(&("logic/vanilla.json", 1)), "{dang_no_van:?}");
+        assert!(dang_no_van.contains(&("remake_vanilla.json", 1)), "{dang_no_van:?}");
+        assert!(dang_no_van.contains(&("tracker_targets.json", 1)), "{dang_no_van:?}");
+
+        assert_eq!(fs::read_to_string(dir.join("locations.json")).unwrap(), locs_orig);
+        assert_eq!(fs::read_to_string(dir.join("logic/World/Overworld/Kokiri Forest.json")).unwrap(), world_orig);
+        assert_eq!(fs::read_to_string(dir.join("logic/vanilla.json")).unwrap(), vanilla_orig);
+        assert_eq!(fs::read_to_string(dir.join("remake_vanilla.json")).unwrap(), remake_orig);
         let _ = fs::remove_dir_all(&dir);
     }
 }

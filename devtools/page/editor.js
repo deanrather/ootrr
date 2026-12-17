@@ -537,6 +537,22 @@
     }
   }
 
+  async function previewDeleteLocation(row, opts) {
+    const o = opts || {};
+    const isWorld = usesWorldLogic(row.file);
+    const qs = [
+      "file=" + encodeURIComponent(row.file),
+      "idx=" + encodeURIComponent(String(row.idx)),
+      "was=" + encodeURIComponent(row.name || ""),
+      "sync_logic=" + (isWorld && (o.sync_logic !== undefined ? o.sync_logic : true) ? "1" : "0"),
+      "sync_vanilla=" + (isWorld && (o.sync_vanilla !== undefined ? o.sync_vanilla : true) ? "1" : "0")
+    ].join("&");
+    const r = await fetch("/api/editor/delete?" + qs);
+    const j = await r.json();
+    if (!r.ok) throw saveError(r, j);
+    return j;
+  }
+
   async function postDeleteLocation(row, opts) {
     const o = opts || {};
     const isWorld = usesWorldLogic(row.file);
@@ -559,7 +575,7 @@
     C.loaded = false;
     V.loaded = false;
     if ((j.dangling_refs && j.dangling_refs.length) || j.kept_shared_in) {
-      const note = j.kept_shared_in ? ("Still present in " + j.kept_shared_in + ", kept World logic and vanilla.json entries.") : "";
+      const note = j.kept_shared_in ? ("Still present in " + j.kept_shared_in + ", kept World logic, data/logic/vanilla.json, and data/remake_vanilla.json entries.") : "";
       showDanglingBanner(j.dangling_refs, note, "Dangling references after delete:");
     }
     return j;
@@ -574,19 +590,60 @@
     confirmBox.style.display = "none";
     const cbLogic = isWorld ? mk("input", { type: "checkbox", checked: true }) : null;
     const cbVanilla = isWorld ? mk("input", { type: "checkbox", checked: true }) : null;
+    const previewEl = mk("div", { className: "soft" });
     const msg = mk("div", { className: "soft" });
     const confirmBtn = mk("button", { type: "button", className: "dt-btn danger", textContent: "Confirm Delete" });
     const cancelBtn = mk("button", { type: "button", textContent: "Cancel" });
+    let previewSeq = 0;
+
+    async function refreshPreview() {
+      const seq = ++previewSeq;
+      previewEl.className = "soft";
+      previewEl.textContent = "Checking references...";
+      try {
+        const j = await previewDeleteLocation(row, {
+          sync_logic: cbLogic ? cbLogic.checked : false,
+          sync_vanilla: cbVanilla ? cbVanilla.checked : false
+        });
+        if (seq !== previewSeq) return;
+        const parts = [];
+        if (j.kept_shared_in) {
+          parts.push("Still present in " + j.kept_shared_in + ": World logic, data/logic/vanilla.json, and data/remake_vanilla.json will be kept.");
+        }
+        const dang = Array.isArray(j.dangling_refs) ? j.dangling_refs.filter(d => d && d.file && d.count > 0) : [];
+        if (dang.length) {
+          previewEl.className = "warn";
+          parts.push("Dangling references that will remain: " + dang.map(d => d.file + " (" + d.count + ")").join(", "));
+        } else {
+          previewEl.className = "soft";
+          if (Array.isArray(j.files) && j.files.length) {
+            parts.push("Will update: " + j.files.join(", ") + " (no dangling references).");
+          } else if (!j.kept_shared_in) {
+            parts.push("No dangling references found.");
+          }
+        }
+        previewEl.textContent = parts.join(" ");
+      } catch (e) {
+        if (seq !== previewSeq) return;
+        previewEl.className = "warn";
+        previewEl.textContent = e && e.stale ? ("Stale row: " + e.message) : ("Reference check failed: " + (e.message || e));
+      }
+    }
 
     cancelBtn.addEventListener("click", () => {
+      previewSeq += 1;
       confirmBox.style.display = "none";
       delBtn.style.display = "";
+      previewEl.textContent = "";
       msg.textContent = "";
     });
     delBtn.addEventListener("click", () => {
       delBtn.style.display = "none";
       confirmBox.style.display = "flex";
+      refreshPreview();
     });
+    if (cbLogic) cbLogic.addEventListener("change", () => { if (confirmBox.style.display !== "none") refreshPreview(); });
+    if (cbVanilla) cbVanilla.addEventListener("change", () => { if (confirmBox.style.display !== "none") refreshPreview(); });
     confirmBtn.addEventListener("click", async () => {
       confirmBtn.disabled = true;
       cancelBtn.disabled = true;
@@ -607,12 +664,13 @@
     });
 
     const summary = isWorld
-      ? ("Remove \"" + row.name + "\" from " + row.file + ", data/logic/World, and data/logic/vanilla.json?")
+      ? ("Remove \"" + row.name + "\" from " + row.file + ", data/logic/World, data/logic/vanilla.json, and data/remake_vanilla.json?")
       : ("Remove \"" + row.name + "\" from " + row.file + "?");
     confirmBox.append(
       mk("b", { className: "warn", textContent: summary }),
       isWorld ? mk("label", {}, cbLogic, mk("span", { textContent: "Remove from data/logic/World/*.json" })) : null,
-      isWorld ? mk("label", {}, cbVanilla, mk("span", { textContent: "Remove from data/logic/vanilla.json" })) : null,
+      isWorld ? mk("label", {}, cbVanilla, mk("span", { textContent: "Remove from data/logic/vanilla.json and data/remake_vanilla.json" })) : null,
+      previewEl,
       mk("div", { className: "row" }, confirmBtn, cancelBtn),
       msg
     );

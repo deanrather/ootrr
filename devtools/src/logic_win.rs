@@ -1073,7 +1073,10 @@ pub(crate) fn prepare_world_writes(
     Ok(out)
 }
 
-pub fn set_location(override_dir: Option<&P>, body: &Json) -> Hr<Json> {
+fn set_location_with<F>(override_dir: Option<&P>, body: &Json, rename_fn: F) -> Hr<Json>
+where
+    F: FnMut(&P, &P) -> std::io::Result<()>,
+{
     let _held: MG<'static, ()> = data_lock::hold();
     let dir: PB = editor::data_dir(override_dir).ok_or_else(|| Fail::new(404, "ootrr data/ folder not found"))?;
     let world_dir: PB = dir.join("logic").join("World");
@@ -1084,13 +1087,11 @@ pub fn set_location(override_dir: Option<&P>, body: &Json) -> Hr<Json> {
     let remove: bool = body.get("remove").and_then(Json::as_bool).unwrap_or(false);
     if remove {
         let staged: Vec<(PB, String, String)> = prepare_world_writes(&world_dir, &[WorldOp::Remove { name: name.to_string() }], None)?;
-        let mut files: Vec<String> = Vec::with_capacity(staged.len());
-        for (p, rel, text) in &staged {
-            write_atomic(p, text)?;
-            files.push(rel.clone());
-        }
+        let writes: Vec<(PB, String)> = staged.iter().map(|(p, _, t)| (p.clone(), t.clone())).collect();
+        editor::commit_files_with(&writes, rename_fn)?;
+        let files: Vec<String> = staged.into_iter().map(|(_, rel, _)| rel).collect();
         return Ok(Json::obj()
-            .with("removed", (!staged.is_empty()).into())
+            .with("removed", (!files.is_empty()).into())
             .with("name", name.into())
             .with("files", Json::strs(files.iter().map(String::as_str))));
     }
@@ -1109,17 +1110,19 @@ pub fn set_location(override_dir: Option<&P>, body: &Json) -> Hr<Json> {
         &[WorldOp::Upsert { name: name.to_string(), region: region.to_string(), rule: dedent_rule(rule_raw) }],
         None,
     )?;
-    let mut files: Vec<String> = Vec::with_capacity(staged.len());
-    for (p, rel, text) in &staged {
-        write_atomic(p, text)?;
-        files.push(rel.clone());
-    }
+    let writes: Vec<(PB, String)> = staged.iter().map(|(p, _, t)| (p.clone(), t.clone())).collect();
+    editor::commit_files_with(&writes, rename_fn)?;
+    let files: Vec<String> = staged.into_iter().map(|(_, rel, _)| rel).collect();
     Ok(Json::obj()
         .with("file", shown_rel.as_str().into())
         .with("region", region.into())
         .with("name", name.into())
         .with("rule", rule.as_str().into())
         .with("files", Json::strs(files.iter().map(String::as_str))))
+}
+
+pub fn set_location(override_dir: Option<&P>, body: &Json) -> Hr<Json> {
+    set_location_with(override_dir, body, |src, dst| fs::rename(src, dst))
 }
 
 #[cfg(test)]
@@ -1523,6 +1526,35 @@ mod tests {
         )
         .unwrap();
         assert!(missing_old.is_empty());
+
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn set_location_rolls_back_both_files_when_second_rename_fails() {
+        let d: PB = tmp("rollback");
+        let kf_path: PB = wd(&d).join("Overworld/Kokiri Forest.json");
+        let lw_path: PB = wd(&d).join("Overworld/Lost Woods.json");
+        let kf_before: String = fs::read_to_string(&kf_path).unwrap();
+        let lw_before: String = fs::read_to_string(&lw_path).unwrap();
+
+        let body: Json = Json::obj()
+            .with("name", "KF Kokiri Sword Chest".into())
+            .with("region", "Lost Woods".into())
+            .with("rule", "is_child".into());
+        let mut calls: usize = 0;
+        let err: Fail = set_location_with(Some(&d), &body, |src, dst| {
+            calls += 1;
+            if calls == 2 {
+                return Err(std::io::Error::other("simulated rename failure"));
+            }
+            fs::rename(src, dst)
+        })
+        .unwrap_err();
+        assert_eq!(calls, 2);
+        assert!(err.msg.contains("rolled back"), "{err:?}");
+        assert_eq!(fs::read_to_string(&kf_path).unwrap(), kf_before);
+        assert_eq!(fs::read_to_string(&lw_path).unwrap(), lw_before);
 
         let _ = fs::remove_dir_all(&d);
     }

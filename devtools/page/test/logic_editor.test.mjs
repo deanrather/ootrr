@@ -1086,12 +1086,33 @@ test("Map sidebar Vanilla Drop shows inline edit on mismatch and Link/Create on 
   assert.ok(createInputs.includes("Obj_Heart"), "Create panel pre-fills base drop actor");
 });
 
-test("buildDeleteControl requires confirmation, sends 3-file delete payload, and handles 409 stale reload", async () => {
+test("buildDeleteControl requires confirmation, previews dangling refs, mentions remake_vanilla.json, and handles 409 stale reload", async () => {
   const posts = [];
+  const previews = [];
   let deletedCount = 0;
   let force409 = false;
   const { dom, LE } = loadEditor({
     fetch: async (url, opts) => {
+      if (url.startsWith("/api/editor/delete?")) {
+        previews.push(url);
+        const noVan = url.includes("sync_vanilla=0");
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            dry_run: true,
+            deleted: "KF Pot 2",
+            file: "locations.json",
+            idx: 1,
+            files: noVan
+              ? ["locations.json", "logic/World/Overworld/Kokiri Forest.json"]
+              : ["locations.json", "logic/World/Overworld/Kokiri Forest.json", "logic/vanilla.json", "remake_vanilla.json"],
+            dangling_refs: noVan
+              ? [{ file: "logic/vanilla.json", count: 1 }, { file: "remake_vanilla.json", count: 1 }, { file: "tracker_targets.json", count: 1 }]
+              : [{ file: "tracker_targets.json", count: 1 }]
+          })
+        };
+      }
       if (url === "/api/editor/delete") {
         const body = JSON.parse(opts.body);
         posts.push(body);
@@ -1105,7 +1126,7 @@ test("buildDeleteControl requires confirmation, sends 3-file delete payload, and
             deleted: "KF Pot 2",
             file: "locations.json",
             idx: 1,
-            files: ["locations.json", "logic/World/Overworld/Kokiri Forest.json", "logic/vanilla.json"],
+            files: ["locations.json", "logic/World/Overworld/Kokiri Forest.json", "logic/vanilla.json", "remake_vanilla.json"],
             dangling_refs: [{ file: "tracker_targets.json", count: 1 }]
           })
         };
@@ -1126,9 +1147,33 @@ test("buildDeleteControl requires confirmation, sends 3-file delete payload, and
   const confirmBox = nodes.find(n => n.className === "le-del-confirm");
   assert.equal(confirmBox.style.display, "none");
   assert.equal(posts.length, 0);
+  assert.equal(previews.length, 0);
+
+  const confirmText0 = walkMock(confirmBox).map(n => n.textContent).join(" ");
+  assert.ok(confirmText0.includes("data/remake_vanilla.json"), "confirm summary and checkbox mention data/remake_vanilla.json");
 
   delBtn.dispatch("click");
   assert.equal(confirmBox.style.display, "flex");
+  await new Promise(r => setTimeout(r, 10));
+  assert.equal(posts.length, 0, "preview does not write before Confirm Delete");
+  assert.equal(previews.length, 1);
+  assert.ok(previews[0].includes("sync_logic=1") && previews[0].includes("sync_vanilla=1"));
+  const previewText1 = walkMock(confirmBox).map(n => n.textContent).join(" ");
+  assert.ok(previewText1.includes("tracker_targets.json (1)"), "dangling refs show in confirm box before write");
+
+  const checkboxes = walkMock(confirmBox).filter(n => n.tagName === "INPUT" && (n.type === "checkbox" || n.getAttribute("type") === "checkbox"));
+  assert.equal(checkboxes.length, 2);
+  checkboxes[1].checked = false;
+  checkboxes[1].dispatch("change");
+  await new Promise(r => setTimeout(r, 10));
+  assert.equal(previews.length, 2);
+  assert.ok(previews[1].includes("sync_vanilla=0"));
+  const previewText2 = walkMock(confirmBox).map(n => n.textContent).join(" ");
+  assert.ok(previewText2.includes("remake_vanilla.json (1)"), "toggling sync_vanilla updates pre-write dangling preview");
+
+  checkboxes[1].checked = true;
+  checkboxes[1].dispatch("change");
+  await new Promise(r => setTimeout(r, 10));
 
   force409 = true;
   confirmBtn.dispatch("click");

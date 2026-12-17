@@ -1221,6 +1221,20 @@ impl Api {
                 let ov: Option<PB> = self.current_data_dir();
                 Answer::json(&crate::editor::catalog(ov.as_deref())?)
             }
+            "/api/editor/delete" => {
+                let file: &str = p("file")?;
+                let idx: i64 = p("idx")?.parse::<i64>().map_err(|_| Fail::bad("idx must be an integer"))?;
+                let was: &str = p("was")?;
+                let mut q: Json = Json::obj().with("file", file.into()).with("idx", Json::Int(idx)).with("was", was.into());
+                if let Some(v) = r.param("sync_logic") {
+                    q.put("sync_logic", (v == "1" || v == "true").into());
+                }
+                if let Some(v) = r.param("sync_vanilla") {
+                    q.put("sync_vanilla", (v == "1" || v == "true").into());
+                }
+                let ov: Option<PB> = self.current_data_dir();
+                Answer::json(&crate::editor::preview_delete_location(ov.as_deref(), &q)?)
+            }
             "/api/logic/regions" => {
                 let ov: Option<PB> = self.current_data_dir();
                 Answer::json(&crate::logic_win::regions_list(ov.as_deref())?)
@@ -3326,10 +3340,37 @@ mod tests {
             "{\n\"locations\": {\n\"Pot A\":\"Rupee (1)\",\n\"Pot B\":\"Rupee (1)\"\n}\n}\n",
         )
         .unwrap();
+        std::fs::write(
+            dir.join("tracker_targets.json"),
+            "{\"targets\":[{\"ootr\":\"Pot B\"}]}\n",
+        )
+        .unwrap();
 
         let api: Api = Api::new(false, false).with_data_dir(Some(dir.clone()));
         let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
         let ct: (&str, &str) = ("content-type", "application/json");
+
+        let mut prev_req: Req = rq("GET", "/api/editor/delete", &[], "");
+        prev_req.query = vec![
+            ("file".into(), "locations.json".into()),
+            ("idx".into(), "1".into()),
+            ("was".into(), "Pot B".into()),
+            ("sync_logic".into(), "1".into()),
+            ("sync_vanilla".into(), "1".into()),
+        ];
+        let prev_ans: Answer = api.answer(&prev_req);
+        assert_eq!(prev_ans.status, 200);
+        let prev_j: Json = ootrr_core::json::parse(&String::from_utf8(prev_ans.body).unwrap()).unwrap();
+        assert_eq!(prev_j.get("dry_run").and_then(Json::as_bool), Some(true));
+        let prev_dang: Vec<(&str, i64)> = prev_j
+            .get("dangling_refs")
+            .and_then(Json::as_arr)
+            .unwrap()
+            .iter()
+            .filter_map(|d| Some((d.get("file")?.as_str()?, d.get("count")?.as_i64()?)))
+            .collect();
+        assert_eq!(prev_dang, vec![("tracker_targets.json", 1)]);
+        assert!(std::fs::read_to_string(dir.join("logic/World/Overworld/Kokiri Forest.json")).unwrap().contains("Pot B"));
 
         assert_eq!(api.answer(&rq("POST", "/api/editor/delete", &[ct], r#"{"file":"locations.json","idx":1,"was":"Pot B"}"#)).status, 403);
         assert_eq!(api.answer(&rq("POST", "/api/editor/delete", &[ct, ("origin", "https://evil.example")], r#"{"file":"locations.json","idx":1,"was":"Pot B"}"#)).status, 403);
@@ -3348,6 +3389,8 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[test]
     fn live_graph_finds_the_games_map_by_name_then_by_family() {
         let def = |base: &str, variant: bool| crate::maps::Def { base: base.to_string(), area: base.to_string(), body: base.to_string(), tiles: std::collections::BTreeSet::new(), variant };
         let defs: Vec<crate::maps::Def> = vec![def("KokiriForest_Child", false), def("KokiriForest_Adult", false), def("HyruleField", false), def("HyruleField_Night", true)];
