@@ -17,7 +17,7 @@ pub const GAME_OVER_TITLE: &str = "T_GameOver_00";
 pub const GAME_OVER_CAPTIONS: [&str; 2] = ["0000", "0001"];
 pub const STAFF_ROLL_END_FILE: &str = "LayoutMsg/StaffRollEnd_00.msbt";
 pub const STAFF_ROLL_THE_END: &str = "T_TheEnd_00";
-pub const FULL_LAYOUT_FILES: [&str; 3] = [MENU_OVERLAY_FILE, GAME_OVER_FILE, STAFF_ROLL_END_FILE];
+const LAYOUT_FILES: [&str; 4] = [PLAYER_STATUS_FILE, MENU_OVERLAY_FILE, GAME_OVER_FILE, STAFF_ROLL_END_FILE];
 
 pub fn number_tag(flag_name: &str) -> Res<String> {
     let n: u16 = u16::try_from(flag_name.len()).map_err(|_| E::Format("flair ui: flag name is too long for number tag"))?;
@@ -63,22 +63,16 @@ pub fn edit_language_sarc(raw: &[u8], randomness: u16, difficulty: u16) -> Res<V
     let time_tag: String = time_markup()?;
     let rand_s: String = randomness.to_string();
     let diff_s: String = difficulty.to_string();
-    let full_pairs: [(&str, &str); 4] = [
+    let pairs: [(&str, &str); 4] = [
         (NUM_PANE.0, rand_s.as_str()),
         (TOTAL_PANE.0, diff_s.as_str()),
         (NAME_PANE.0, count_tag.as_str()),
         (TIME_PANE.0, time_tag.as_str()),
     ];
-    let hud_pairs: [(&str, &str); 3] = [
-        (NUM_PANE.0, rand_s.as_str()),
-        (TOTAL_PANE.0, diff_s.as_str()),
-        (NAME_PANE.0, count_tag.as_str()),
-    ];
     let mut es: Vec<Entry> = sarc::parse(raw)?;
-    for path in FULL_LAYOUT_FILES {
-        edit_member(&mut es, path, |b| add_labels(b, &full_pairs))?;
+    for path in LAYOUT_FILES {
+        edit_member(&mut es, path, |b| add_labels(b, &pairs))?;
     }
-    edit_member(&mut es, PLAYER_STATUS_FILE, |b| add_labels(b, &hud_pairs))?;
     sarc::write(&es)
 }
 
@@ -153,7 +147,7 @@ mod tests {
     }
 
     #[test]
-    fn edit_language_sarc_adds_counters_and_time_to_all_four_layouts() {
+    fn feat_edit_language_sarc_adds_counters_and_time_to_all_four_layouts() {
         let ps: Vec<u8> = sample_msbt(&[("0000", "Line")], false);
         let mo: Vec<u8> = sample_msbt(&[(GUIDE_BACK, "Back"), (MENU_OVERLAY_BTN_R, "R")], false);
         let go: Vec<u8> = sample_msbt(
@@ -180,7 +174,7 @@ mod tests {
         assert_eq!(sarc::get(&es, "LayoutMsg/Other_00.msbt").unwrap().data, other);
         let tag: String = number_tag(GAME_OVER_COUNT).unwrap();
         let time: String = time_markup().unwrap();
-        for path in FULL_LAYOUT_FILES {
+        for path in LAYOUT_FILES {
             let was: &[u8] = &sarc::get(&input, path).unwrap().data;
             let now: &[u8] = &sarc::get(&es, path).unwrap().data;
             for name in names_of(was) {
@@ -192,10 +186,6 @@ mod tests {
             assert_eq!(markup_of(now, TIME_PANE.0), time, "{path}");
             assert_eq!(names_of(now).len(), names_of(was).len() + 4, "{path}");
         }
-        let ps_now: &[u8] = &sarc::get(&es, PLAYER_STATUS_FILE).unwrap().data;
-        assert_eq!(markup_of(ps_now, NUM_PANE.0), "49");
-        assert_eq!(markup_of(ps_now, TOTAL_PANE.0), "16");
-        assert_eq!(markup_of(ps_now, NAME_PANE.0), tag);
         assert!(edit_language_sarc(&edited, 49, 16).is_err());
     }
 
@@ -219,7 +209,7 @@ mod tests {
             let edited: Vec<u8> = edit_language_sarc(&raw, 49, 16).unwrap();
             let after: Vec<Entry> = sarc::parse(&edited).unwrap();
             assert_eq!(before.len(), after.len(), "{lang}");
-            for path in FULL_LAYOUT_FILES {
+            for path in LAYOUT_FILES {
                 let was: &[u8] = &sarc::get(&before, path).unwrap().data;
                 let now: &[u8] = &sarc::get(&after, path).unwrap().data;
                 for name in names_of(was) {
@@ -230,10 +220,6 @@ mod tests {
                 assert_eq!(markup_of(now, NAME_PANE.0), tag, "{lang} {path}");
                 assert_eq!(markup_of(now, TIME_PANE.0), time, "{lang} {path}");
             }
-            let ps_now: &[u8] = &sarc::get(&after, PLAYER_STATUS_FILE).unwrap().data;
-            assert_eq!(markup_of(ps_now, NUM_PANE.0), "49", "{lang}");
-            assert_eq!(markup_of(ps_now, TOTAL_PANE.0), "16", "{lang}");
-            assert_eq!(markup_of(ps_now, NAME_PANE.0), tag, "{lang}");
         }
     }
 }

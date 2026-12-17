@@ -66,6 +66,7 @@ const PLAYER_STATUS_GROUP: Nps = Nps {
 const HEARTS_MOVE: (&str, &str) = ("HeartPos", "N_HeartPos_00");
 const MAGIC_MOVE: (&str, &str) = ("IsMpGauge", "N_MpGauge_00");
 const MAGIC_POS: (f32, f32) = (0.0, 60.0);
+const STILL_POS: (f32, f32) = (0.0, -2.0);
 
 const ICON_CUT: usize = 52;
 
@@ -159,9 +160,10 @@ fn add_screen(raw: &[u8], h: &Host, s: &Screen) -> Res<Vec<u8>> {
     Ok(out)
 }
 
-fn patch_player_status_buil(raw: &[u8], s: &Screen) -> Res<Vec<u8>> {
+fn patch_player_status_buil(raw: &[u8], l: &Layout) -> Res<Vec<u8>> {
     let group: usize = buil::pane_names(raw)?.len();
-    let grouped: Vec<u8> = buil::append_null_pane(raw, &PLAYER_STATUS_GROUP)?;
+    let (group_pos, magic_pos): ((f32, f32), (f32, f32)) = if l.follow { (PLAYER_STATUS_GROUP.pos, MAGIC_POS) } else { (STILL_POS, (0.0, 0.0)) };
+    let grouped: Vec<u8> = buil::append_null_pane(raw, &Nps { pos: group_pos, ..PLAYER_STATUS_GROUP })?;
     let parent: u32 = u32::try_from(group).map_err(|_| E::Format("flair hud: group pane index overflow"))?;
     let magic: Nps = Nps {
         template: PLAYER_STATUS_GROUP.template,
@@ -169,16 +171,19 @@ fn patch_player_status_buil(raw: &[u8], s: &Screen) -> Res<Vec<u8>> {
         hash: HUD_MAGIC_PANE.1,
         parent,
         ancestors: &[0, PLAYER_STATUS_ALL as usize, group],
-        pos: MAGIC_POS,
+        pos: magic_pos,
     };
     let with_magic: Vec<u8> = buil::append_null_pane(&grouped, &magic)?;
     let ancestors: [usize; 4] = [0, PLAYER_STATUS_ALL as usize, group, group + 1];
     let host: Host = Host { icon: "P_SubItemBg_00", text: "T_ShortCut_00", parent: parent + 1, ancestors: &ancestors };
-    let with_row: Vec<u8> = add_screen(&with_magic, &host, s)?;
-    let follows_hearts: Vec<u8> = buil::append_anim_target(&with_row, HEARTS_MOVE.0, HEARTS_MOVE.1, buil::MOVE_Y_TARGET, group)?;
-    let follows_magic: Vec<u8> = buil::append_anim_target(&follows_hearts, MAGIC_MOVE.0, MAGIC_MOVE.1, buil::MOVE_Y_TARGET, group + 1)?;
+    let mut out: Vec<u8> = add_screen(&with_magic, &host, &l.play)?;
+    if l.follow {
+        for ((anim, like), pane) in [(HEARTS_MOVE, group), (MAGIC_MOVE, group + 1)] {
+            out = buil::append_anim_target(&out, anim, like, buil::MOVE_Y_TARGET, pane)?;
+        }
+    }
     let anim: Vas = Vas { template: HUD_TOGGLE_TEMPLATE, name: HUD_TOGGLE_ANIM.0, hash: HUD_TOGGLE_ANIM.1, pane_idx: group };
-    buil::append_visibility_anim(&follows_magic, &anim)
+    buil::append_visibility_anim(&out, &anim)
 }
 
 const PATCHED_BUILS: [&str; 5] = [BUIL_NAME, PLAYER_STATUS_BUIL, MENU_OVERLAY_BUIL, GAME_OVER_BUIL, STAFF_ROLL_END_BUIL];
@@ -193,7 +198,7 @@ fn patch_blarc(raw: &[u8], l: &Layout) -> Res<Vec<u8>> {
     for e in es.iter_mut() {
         let (slot, updated): (usize, Vec<u8>) = match e.name.as_str() {
             BUIL_NAME => (0, patch_buil(&e.data)?),
-            PLAYER_STATUS_BUIL => (1, patch_player_status_buil(&e.data, &l.play)?),
+            PLAYER_STATUS_BUIL => (1, patch_player_status_buil(&e.data, l)?),
             MENU_OVERLAY_BUIL => (2, add_screen(&e.data, &MENU_OVERLAY_HOST, &l.pause)?),
             GAME_OVER_BUIL => (3, add_screen(&e.data, &GAME_OVER_HOST, &l.game_over)?),
             STAFF_ROLL_END_BUIL => (4, add_screen(&e.data, &STAFF_ROLL_END_HOST, &l.the_end)?),
@@ -469,7 +474,7 @@ pub fn apply_bntx(mod_root: &P, romfs: &P) -> Res<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::flair::buil::{PictureView, TextBoxView};
+    use crate::flair::buil::{PaneView, PictureView, TextBoxView};
     use crate::flair::layout;
     use std::time::Instant;
 
@@ -562,12 +567,23 @@ mod tests {
         };
         let mut screen = || Screen { icons: [next(), next(), next()], numbers: [next(), next(), next()], play_time: next() };
         let (mut play, mut pause, mut game_over, mut the_end): (Screen, Screen, Screen, Screen) = (screen(), screen(), screen(), screen());
-        play.play_time = None;
         play.icons[0] = None;
         pause.numbers[1] = None;
         game_over.play_time = None;
         the_end.icons[2] = None;
-        Layout { play, pause, game_over, the_end }
+        Layout { follow: true, play, pause, game_over, the_end }
+    }
+
+    fn parents_at(d: &[u8], pane: &str) -> (f32, f32) {
+        let names: Vec<String> = buil::pane_names(d).unwrap();
+        let mut at: PaneView = buil::pane_view(d, pane).unwrap();
+        let mut sum: (f32, f32) = (0.0, 0.0);
+        while at.idx != 0 {
+            at = buil::pane_view(d, &names[at.parent as usize]).unwrap();
+            assert_eq!(at.scale, (1.0, 1.0), "{}", names[at.idx]);
+            sum = (sum.0 + at.pos.0, sum.1 + at.pos.1);
+        }
+        sum
     }
 
     fn check_screen(before: &[u8], after: &[u8], h: &Host, s: &Screen) {
@@ -625,6 +641,46 @@ mod tests {
     }
 
     #[test]
+    fn feat_real_romfs_the_play_row_follows_hearts_and_magic_or_stays_where_the_layout_puts_it() {
+        let Some(p) = romfs_path() else { return };
+        let es: Vec<Entry> = sarc::parse(&Romfs::open(&p).unwrap().read_zs(BLARC_PATH).unwrap()).unwrap();
+        for (b, follow) in copies(&es, PLAYER_STATUS_BUIL).into_iter().flat_map(|b| [(b, true), (b, false)]) {
+            let l: Layout = Layout { follow, ..layout::shipped().unwrap() };
+            let patched: Vec<u8> = patch_player_status_buil(b, &l).unwrap();
+            let a: &[u8] = &patched;
+            let group: usize = buil::pane_names(b).unwrap().len();
+            let gv: PaneView = buil::pane_view(a, HUD_GROUP_PANE.0).unwrap();
+            assert_eq!((gv.idx, gv.parent), (group, PLAYER_STATUS_ALL));
+            let mv: PaneView = buil::pane_view(a, HUD_MAGIC_PANE.0).unwrap();
+            assert_eq!((mv.idx, mv.parent), (group + 1, group as u32));
+            if follow {
+                assert_eq!([gv.pos, mv.pos], [HEARTS_MOVE.1, MAGIC_MOVE.1].map(|like| buil::pane_view(b, like).unwrap().pos));
+            }
+            let pieces: Vec<(&str, u64)> = ICON_PANES.into_iter().chain(NUMBER_PANES).chain([TIME_PANE]).collect();
+            for (piece, _) in &pieces {
+                assert_eq!(parents_at(a, piece), (0.0, if follow { 32.0 } else { 0.0 }), "{piece} follow {follow}");
+            }
+            let end: usize = group + 2 + pieces.len();
+            assert_eq!((gv.end as usize, mv.end as usize), (end, end));
+            let mut moved: Vec<(&str, usize)> = if follow { vec![(HEARTS_MOVE.0, group), (MAGIC_MOVE.0, group + 1)] } else { Vec::new() };
+            assert_eq!(buil::anim_names(a).unwrap().last().map(String::as_str), Some(HUD_TOGGLE_ANIM.0));
+            assert_eq!(buil::anim_targets(a, HUD_TOGGLE_ANIM.0).unwrap(), vec![buil::pane_anim_target(group, buil::VIS_TARGET).unwrap().to_vec()]);
+            let keys: Vec<(f32, f32)> = buil::visibility_keys(a, HUD_TOGGLE_ANIM.0).unwrap();
+            assert_eq!(keys.first(), Some(&(HUD_HIDDEN_FRAME, 0.0)));
+            assert_eq!(keys.last(), Some(&(HUD_SHOWN_FRAME, 1.0)));
+            for name in buil::anim_names(b).unwrap() {
+                let mut want: Vec<Vec<u8>> = buil::anim_targets(b, &name).unwrap();
+                if let Some(i) = moved.iter().position(|m| m.0 == name) {
+                    want.push(buil::pane_anim_target(moved.remove(i).1, buil::MOVE_Y_TARGET).unwrap().to_vec());
+                }
+                assert_eq!(buil::anim_targets(a, &name).unwrap(), want, "{name} follow {follow}");
+            }
+            assert!(moved.is_empty(), "{moved:?}");
+            assert!(patch_player_status_buil(a, &l).is_err());
+        }
+    }
+
+    #[test]
     fn real_romfs_blarc_appends_number_panes_and_keeps_vanilla_panes() {
         let Some(p) = romfs_path() else { return };
         let mut rf: Romfs = Romfs::open(&p).unwrap();
@@ -659,30 +715,6 @@ mod tests {
             }
             assert_eq!(a[COLOR_TABLE..], b[COLOR_TABLE..]);
             assert!(patch_buil(a).is_err());
-        }
-        for (b, a) in copies(&before, PLAYER_STATUS_BUIL).into_iter().zip(copies(&after, PLAYER_STATUS_BUIL)) {
-            let group: usize = buil::pane_names(b).unwrap().len();
-            let gv: buil::PaneView = buil::pane_view(a, HUD_GROUP_PANE.0).unwrap();
-            assert_eq!((gv.idx, gv.parent, gv.pos, gv.scale), (group, PLAYER_STATUS_ALL, buil::pane_view(b, HEARTS_MOVE.1).unwrap().pos, (1.0, 1.0)));
-            let mv: buil::PaneView = buil::pane_view(a, HUD_MAGIC_PANE.0).unwrap();
-            assert_eq!((mv.idx, mv.parent, mv.pos), (group + 1, group as u32, buil::pane_view(b, MAGIC_MOVE.1).unwrap().pos));
-            let end: usize = group + 2 + ICON_PANES.len() + NUMBER_PANES.len();
-            assert_eq!((gv.end as usize, mv.end as usize), (end, end));
-            let mut moved: Vec<(&str, usize)> = vec![(HEARTS_MOVE.0, group), (MAGIC_MOVE.0, group + 1)];
-            assert_eq!(buil::anim_names(a).unwrap().last().map(String::as_str), Some(HUD_TOGGLE_ANIM.0));
-            assert_eq!(buil::anim_targets(a, HUD_TOGGLE_ANIM.0).unwrap(), vec![buil::pane_anim_target(group, buil::VIS_TARGET).unwrap().to_vec()]);
-            let keys: Vec<(f32, f32)> = buil::visibility_keys(a, HUD_TOGGLE_ANIM.0).unwrap();
-            assert_eq!(keys.first(), Some(&(HUD_HIDDEN_FRAME, 0.0)));
-            assert_eq!(keys.last(), Some(&(HUD_SHOWN_FRAME, 1.0)));
-            for name in buil::anim_names(b).unwrap() {
-                let mut want: Vec<Vec<u8>> = buil::anim_targets(b, &name).unwrap();
-                if let Some(i) = moved.iter().position(|m| m.0 == name) {
-                    want.push(buil::pane_anim_target(moved.remove(i).1, buil::MOVE_Y_TARGET).unwrap().to_vec());
-                }
-                assert_eq!(buil::anim_targets(a, &name).unwrap(), want, "{name}");
-            }
-            assert!(moved.is_empty(), "{moved:?}");
-            assert!(patch_player_status_buil(a, &shipped.play).is_err());
         }
         for (b, a) in copies(&before, MENU_OVERLAY_BUIL).into_iter().zip(copies(&after, MENU_OVERLAY_BUIL)) {
             assert_eq!(buil::textbox_view(a, "T_BtnR_00").unwrap(), buil::textbox_view(b, "T_BtnR_00").unwrap());

@@ -1,19 +1,73 @@
 {
-  "play": {
-    "randomness_icon": {"x": -1747, "y": 796, "size": 48},
-    "randomness": {"x": -1685, "y": 796, "size": 52},
-    "difficulty_icon": {"x": -1557, "y": 796, "size": 48},
-    "difficulty": {"x": -1495, "y": 796, "size": 52},
-    "game_overs_icon": {"x": -1367, "y": 796, "size": 48},
-    "game_overs": {"x": -1305, "y": 796, "size": 52}
-  },
-  "pause": {
-    "randomness_icon": {"x": 1242, "y": 905, "size": 60},
-    "randomness": {"x": 1316, "y": 905, "size": 56},
-    "difficulty_icon": {"x": 1452, "y": 905, "size": 60},
-    "difficulty": {"x": 1526, "y": 905, "size": 56},
-    "game_overs_icon": {"x": 1662, "y": 905, "size": 60},
-    "game_overs": {"x": 1736, "y": 905, "size": 56},
-    "play_time": {"x": 960, "y": 920, "size": 52}
+  "flair": {
+    "normal": {
+      "follow": false,
+      "pieces": {
+        "randomness_icon": {"x": -1917, "y": -1053, "size": 48},
+        "randomness": {"x": -1855, "y": -1053, "size": 52},
+        "difficulty_icon": {"x": -1746, "y": -1053, "size": 48},
+        "difficulty": {"x": -1684, "y": -1053, "size": 52},
+        "game_overs_icon": {"x": -1576, "y": -1053, "size": 48},
+        "game_overs": {"x": -1514, "y": -1053, "size": 52},
+        "play_time": {"x": -1385, "y": -1053, "size": 52}
+      }
+    },
+    "pro": {
+      "follow": false,
+      "pieces": {
+        "randomness_icon": {"x": -1917, "y": -1053, "size": 48},
+        "randomness": {"x": -1855, "y": -1053, "size": 52},
+        "difficulty_icon": {"x": -1746, "y": -1053, "size": 48},
+        "difficulty": {"x": -1684, "y": -1053, "size": 52},
+        "game_overs_icon": {"x": -1576, "y": -1053, "size": 48},
+        "game_overs": {"x": -1514, "y": -1053, "size": 52},
+        "play_time": {"x": -1385, "y": -1053, "size": 52}
+      }
+    },
+    "master": {
+      "follow": false,
+      "pieces": {
+        "randomness_icon": {"x": -1917, "y": -1053, "size": 48},
+        "randomness": {"x": -1855, "y": -1053, "size": 52},
+        "difficulty_icon": {"x": -1746, "y": -1053, "size": 48},
+        "difficulty": {"x": -1684, "y": -1053, "size": 52},
+        "game_overs_icon": {"x": -1576, "y": -1053, "size": 48},
+        "game_overs": {"x": -1514, "y": -1053, "size": 52},
+        "play_time": {"x": -1385, "y": -1053, "size": 52}
+      }
+    },
+    "pause": {
+      "pieces": {
+        "randomness_icon": {"x": -1917, "y": -1053, "size": 48},
+        "randomness": {"x": -1855, "y": -1053, "size": 52},
+        "difficulty_icon": {"x": -1746, "y": -1053, "size": 48},
+        "difficulty": {"x": -1684, "y": -1053, "size": 52},
+        "game_overs_icon": {"x": -1576, "y": -1053, "size": 48},
+        "game_overs": {"x": -1514, "y": -1053, "size": 52},
+        "play_time": {"x": -1385, "y": -1053, "size": 52}
+      }
+    },
+    "game_over": {
+      "pieces": {
+        "randomness_icon": {"x": -1917, "y": -1053, "size": 48},
+        "randomness": {"x": -1855, "y": -1053, "size": 52},
+        "difficulty_icon": {"x": -1746, "y": -1053, "size": 48},
+        "difficulty": {"x": -1684, "y": -1053, "size": 52},
+        "game_overs_icon": {"x": -1576, "y": -1053, "size": 48},
+        "game_overs": {"x": -1514, "y": -1053, "size": 52},
+        "play_time": {"x": -1385, "y": -1053, "size": 52}
+      }
+    },
+    "the_end": {
+      "pieces": {
+        "randomness_icon": {"x": -1917, "y": -1053, "size": 48},
+        "randomness": {"x": -1855, "y": -1053, "size": 52},
+        "difficulty_icon": {"x": -1746, "y": -1053, "size": 48},
+        "difficulty": {"x": -1684, "y": -1053, "size": 52},
+        "game_overs_icon": {"x": -1576, "y": -1053, "size": 48},
+        "game_overs": {"x": -1514, "y": -1053, "size": 52},
+        "play_time": {"x": -1385, "y": -1053, "size": 52}
+      }
+    }
   }
 }

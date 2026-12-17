@@ -412,13 +412,21 @@ mod tests {
 
     const SHIPPED_LAYOUT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/flair_layout.json");
 
+    fn shipped_with_pause_difficulty_at(place: &str) -> String {
+        let shipped: String = fs::read_to_string(SHIPPED_LAYOUT).unwrap();
+        let at: usize = shipped.find(r#""pause""#).unwrap();
+        let from: usize = at + shipped[at..].find(r#""difficulty": {"#).unwrap();
+        let to: usize = from + shipped[from..].find('}').unwrap() + 1;
+        format!(r#"{}"difficulty": {place}{}"#, &shipped[..from], &shipped[to..])
+    }
+
     #[test]
     fn feat_a_wrong_flair_layout_stops_the_build_before_it_starts() {
         let d: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr_cli_layout_{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         let bad: String = d.join("bad.json").display().to_string();
-        fs::write(&bad, r#"{"play": {}, "pause": {"difficulty": {"x": 1900, "y": 0, "size": 52}}}"#).unwrap();
+        fs::write(&bad, shipped_with_pause_difficulty_at(r#"{"x": 1900, "y": 0, "size": 52}"#)).unwrap();
         let gone: String = d.join("gone.json").display().to_string();
         let refusal = |extra: &[&str]| build(&args(&[&["no seed", "no game", "no mods", "x"], extra].concat())).unwrap_err().to_string();
         let no_flair: String = refusal(&["--flair-layout", SHIPPED_LAYOUT]);
@@ -442,11 +450,8 @@ mod tests {
         fs::create_dir_all(&d).unwrap();
         let seed: String = d.join("seed.ootrr").display().to_string();
         slice::generate_with(&Settings::default(), "flair layout", &GenOpts::default()).unwrap().seed_file.write(P::new(&seed)).unwrap();
-        let shipped: String = fs::read_to_string(SHIPPED_LAYOUT).unwrap();
-        let edited: String = shipped.replace(r#""difficulty": {"x": 1526, "y": 905, "size": 56}"#, r#""difficulty": {"x": 1400, "y": -200, "size": 56}"#);
-        assert_ne!(edited, shipped);
         let moved: String = d.join("moved.json").display().to_string();
-        fs::write(&moved, edited).unwrap();
+        fs::write(&moved, shipped_with_pause_difficulty_at(r#"{"x": 1400, "y": -200, "size": 52}"#)).unwrap();
         let game: String = root.display().to_string();
         let mut rf: ootrr_core::romfs::Romfs = ootrr_core::romfs::Romfs::open(&root).unwrap();
         let mut made = |load: &str, extra: &[&str]| -> (Vec<u8>, Vec<(String, (f32, f32))>) {
@@ -473,7 +478,7 @@ mod tests {
         let mut got: Vec<&(String, (f32, f32))> = other.1.iter().zip(&plain.1).filter(|(a, b)| a != b).map(|(a, _)| a).collect();
         got.sort_by(|a, b| a.0.cmp(&b.0));
         got.dedup();
-        let want: [(String, (f32, f32)); 3] = [hud::GAME_OVER_BUIL, hud::MENU_OVERLAY_BUIL, hud::STAFF_ROLL_END_BUIL].map(|b| (format!("{b} {}", hud::TOTAL_PANE.0), (1400.0, -200.0)));
-        assert_eq!(got, want.iter().collect::<Vec<_>>());
+        let want: (String, (f32, f32)) = (format!("{} {}", hud::MENU_OVERLAY_BUIL, hud::TOTAL_PANE.0), (1400.0, -200.0));
+        assert_eq!(got, [&want]);
     }
 }
