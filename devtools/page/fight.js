@@ -856,7 +856,7 @@ function ftAddCard(a, c) {
     if (f && f.e.edge) {
       ftPutLink(s.recipe.changes, ftLinkOf(lv, f.e.edge, id));
       ftShut(s, a.level, a.card, a.exit);
-      s.fill = { id, in: lv.graph, to: !old || old.id === "end" ? "end" : old.node, name: c.name, title: old ? old.title : "End", tries: 0 };
+      s.fills.push({ id, in: lv.graph, to: !old || old.id === "end" ? "end" : old.node, name: c.name, title: old ? old.title : "End", tries: 0 });
     }
     if (a.at) { const L = s.recipe.layout = s.recipe.layout || {}; (L[lv.id] = L[lv.id] || {})[id] = a.at; }
     return s;
@@ -927,7 +927,7 @@ function ftLocal(f) {
 function ftEdit(f) {
   if (!FT.recipe) return Promise.resolve();
   const base = FT.want || { recipe: FT.recipe, open: FT.open };
-  const s = f({ recipe: ftCopy(base.recipe), open: ftCopy(base.open) });
+  const s = f({ recipe: ftCopy(base.recipe), open: ftCopy(base.open), fills: ftCopy(base.fills) || [] });
   FT.msg = null;
   FT.tell = "";
   FT.adding = null;
@@ -964,8 +964,9 @@ async function ftPump() {
   ftDrawBar();
   const a = await ftPost("/api/fight/check", w.recipe);
   FT.busy = false;
-  const r = a.refusal, f = w.fill;
-  if (FT.want === w && r && f && r.kind === "open_exit" && r.card === f.id && r.exit && f.tries < 6) {
+  const r = a.refusal, fills = (w.fills || []).filter(x => w.recipe.changes.some(c => c.op === "add" && c.id === x.id));
+  const f = r && r.kind === "open_exit" && r.exit ? fills.find(x => x.id === r.card) : null;
+  if (FT.want === w && f && f.tries < 6) {
     f.tries++;
     w.recipe.changes.push({ op: "link", in: f.in, from: f.id, exit: r.exit, to: f.to });
     return ftPump();
@@ -977,7 +978,7 @@ async function ftPump() {
       FT.recipe = w.recipe;
       FT.view = a.view;
       FT.open = ftKeep(w.open, a.view);
-      if (f && f.tries) FT.tell = "Every answer of “" + f.name + "” leads to “" + f.title + "” for now.";
+      FT.tell = fills.filter(x => x.tries).map(x => "Every answer of “" + x.name + "” leads to “" + x.title + "” for now.").join(" ");
     } else FT.msg = { bad: true, lead: "That change was taken back", refusal: r, error: a.error };
     ftRender();
   } else ftDrawBar();

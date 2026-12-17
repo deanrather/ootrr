@@ -796,6 +796,73 @@ test("feat: a card added into a wire whose exits lead nowhere gets them linked t
   assert.equal(d.calls.length, 1);
 });
 
+const fillSim = recipe => {
+  for (const a of recipe.changes.filter(c => c.op === "add")) {
+    for (const e of ["In", "Out"]) if (!recipe.changes.some(c => c.op === "link" && c.from === a.id && c.exit === e)) return openExit(a.id, e);
+  }
+  return ok(view());
+};
+
+function holdCheck(at) {
+  const held = later();
+  let n = 0;
+  return { held, route: (url, rec) => (n++ === at ? held.p.then(() => fillSim(rec)) : fillSim(rec)) };
+}
+
+const fillsOf = (changes, id) => changes.filter(c => c.op === "link" && c.from === id).map(c => [c.exit, c.to]);
+
+test("bug: a value edit made while an added card is checked keeps both, with the card's exits filled", async () => {
+  const { held, route } = holdCheck(0);
+  const { ctx } = load(ok(view()), route);
+  await ctx.ftApplyHash(new URLSearchParams("level=fight"));
+  const add = ctx.ftAddCard({ level: "fight", card: "q", exit: "b" }, view().addable.cards[0]);
+  await flush();
+  const edit = ctx.ftSetField(angle(), 5);
+  held.done();
+  await Promise.all([add, edit]);
+  await flush();
+  const ch = plain(ctx.FT.recipe.changes);
+  assert.doesNotMatch(textOf(ctx.FT.ui.notes), /taken back/);
+  assert.ok(ch.some(c => c.op === "set"));
+  assert.deepEqual(fillsOf(ch, "turn"), [["In", G("idle")], ["Out", G("idle")]]);
+  assert.match(textOf(ctx.FT.ui.notes), /Every answer of “Turn to Link” leads to “Idle” for now\./);
+  ctx.ftUndo();
+  assert.deepEqual(plain(ctx.FT.recipe.changes), []);
+});
+
+test("bug: two cards added into two wires in quick succession each get their own exits filled to their own wire's end, and the page names both", async () => {
+  const { held, route } = holdCheck(0);
+  const { ctx } = load(ok(view()), route);
+  await ctx.ftApplyHash(new URLSearchParams("level=fight"));
+  const one = ctx.ftAddCard({ level: "fight", card: "q", exit: "b" }, view().addable.cards[0]);
+  await flush();
+  const two = ctx.ftAddCard({ level: "fight", card: "q", exit: "a" }, view().addable.cards[0]);
+  held.done();
+  await Promise.all([one, two]);
+  await flush();
+  const ch = plain(ctx.FT.recipe.changes), ids = ch.filter(c => c.op === "add").map(c => c.id);
+  assert.equal(ids.length, 2);
+  assert.deepEqual(fillsOf(ch, ids[0]), [["In", G("idle")], ["Out", G("idle")]]);
+  assert.deepEqual(fillsOf(ch, ids[1]), [["In", G("hit")], ["Out", G("hit")]]);
+  const notes = textOf(ctx.FT.ui.notes);
+  assert.match(notes, /leads to “Idle” for now\./);
+  assert.match(notes, /leads to “Hit” for now\./);
+});
+
+test("feat: an added card taken out while it is checked wins over its fill: no fill is kept and the page does not name it", async () => {
+  const { held, route } = holdCheck(1);
+  const { ctx } = load(ok(view()), route);
+  await ctx.ftApplyHash(new URLSearchParams("level=fight"));
+  const add = ctx.ftAddCard({ level: "fight", card: "q", exit: "b" }, view().addable.cards[0]);
+  await flush();
+  const out = ctx.ftEdit(s => { s.recipe.changes = s.recipe.changes.filter(c => c.id !== "turn" && c.from !== "turn" && c.to !== "turn"); return s; });
+  held.done();
+  await Promise.all([add, out]);
+  await flush();
+  assert.deepEqual(plain(ctx.FT.recipe.changes), []);
+  assert.doesNotMatch(textOf(ctx.FT.ui.notes), /Every answer|taken back/);
+});
+
 test("feat: Ctrl+Z and Ctrl+Y work with the focus on the page body, but not in a text box or on another sub-tab", async () => {
   const { ctx, win, doc } = load(ok(view()));
   await ctx.ftApplyHash(new URLSearchParams("level=fight"));
