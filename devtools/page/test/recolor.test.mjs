@@ -174,13 +174,42 @@ test("feat: a link that names an enemy shows it in the Skin card too", () => {
   assert.deepEqual(followed, ["Enemy_Gibdo"]);
 });
 
-test("feat: the spawn list takes the Skin card's enemy when it has it", () => {
-  const list = { value: "Enemy_Amos", options: [{ value: "Enemy_Amos" }, { value: "Enemy_Gibdo" }], addEventListener() {} };
-  const ctx = loadRecolor({ document: { getElementById: id => (id === "rc-enemy-sel" ? list : null) }, window: {} });
-  ctx.window.RecolorStudio.pickKind("Enemy_Gibdo");
-  assert.equal(list.value, "Enemy_Gibdo");
-  ctx.window.RecolorStudio.pickKind("Enemy_Haribote_Template");
-  assert.equal(list.value, "Enemy_Gibdo");
+test("feat: Spawn & Freeze spawns the Skin card's enemy, also one the spawn list lacks or over a typed name", async () => {
+  const node = () => ({
+    kids: [],
+    value: "",
+    style: {},
+    on: {},
+    get firstChild() { return this.kids[0]; },
+    get options() { return this.kids.flatMap(g => g.kids); },
+    appendChild(c) { this.kids.push(c); },
+    removeChild(c) { this.kids = this.kids.filter(k => k !== c); },
+    setAttribute(k, v) { this[k] = v; },
+    addEventListener(ev, fn) { this.on[ev] = fn; }
+  });
+  const list = node();
+  const typed = node();
+  const button = node();
+  const els = { "rc-enemy-sel": list, "rc-custom-kind": typed, "rc-spawn-btn": button };
+  const spawned = [];
+  const ctx = loadRecolor({
+    document: { getElementById: id => els[id] || null, createElement: node },
+    window: {},
+    fetch: async (url, opts) => {
+      if (url === "/api/recolor/game") spawned.push(JSON.parse(opts.body).kind);
+      const body = url === "/api/enemies/kinds" ? { kinds: [{ kind: "Enemy_Amos", name: "Armos" }, { kind: "Enemy_Gibdo", name: "Gibdo" }] } : { ok: false };
+      return { ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) };
+    }
+  });
+  await ctx.rcLoadKinds();
+  typed.value = "Enemy_Amos";
+  for (const kind of ["Enemy_Gibdo", "Enemy_IronKnuckle_Silver", "Enemy_Gibdo"]) {
+    ctx.window.RecolorStudio.pickKind(kind);
+    await button.on.click();
+    assert.equal(list.value, kind);
+  }
+  assert.deepEqual(spawned, ["Enemy_Gibdo", "Enemy_IronKnuckle_Silver", "Enemy_Gibdo"]);
+  assert.deepEqual(list.options.map(o => o.value), ["Enemy_Amos", "Enemy_Gibdo"]);
 });
 
 test("rcUpdateConnBadge toggles #rc-control-btn and Control button posts /api/live/control", async () => {

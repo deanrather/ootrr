@@ -11,6 +11,7 @@ const RC = {
   kinds: [],
   kindNames: {},
   selectedKind: "",
+  skinKind: "",
   key: "",
   doc: null,
   diffDoc: null,
@@ -428,6 +429,7 @@ function rcRenderKindSelect() {
   };
   addGroup(`Vanilla Enemies (${vanilla.length})`, vanilla);
   addGroup(`Custom Enemies (${custom.length})`, custom);
+  if (prev && prev === RC.skinKind && !RC.kinds.some(k => k.kind === prev)) addGroup("From the Skin card", [{ kind: prev }]);
   if (prev && Array.from(sel.options).some(o => o.value === prev)) {
     sel.value = prev;
   } else if (sel.options.length) {
@@ -515,8 +517,10 @@ async function rcLoadActor(key) {
 
 function rcPickKind(kind) {
   RC.selectedKind = kind;
-  const sel = rcById("rc-enemy-sel");
-  if (sel && Array.from(sel.options).some(o => o.value === kind)) sel.value = kind;
+  RC.skinKind = kind;
+  const typed = rcById("rc-custom-kind");
+  if (typed) typed.value = "";
+  rcRenderKindSelect();
 }
 
 function rcApplyActorDoc(doc) {
