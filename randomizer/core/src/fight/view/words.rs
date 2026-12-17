@@ -14,6 +14,7 @@ pub struct Tt {
 }
 
 const ANY: &str = "any direction";
+pub const START: &str = "the start";
 
 fn field<'a>(tt: &'a [Tt], l: &'static str, c: &Card, value: &str) -> Option<(String, &'a (String, String, String, f64))> {
     let Card::Node(n) = c else { return None };
@@ -82,10 +83,14 @@ pub fn words(r: &Recipe, tt: &[Tt], cards: &Cards, perception: Option<&[u8]>) ->
                     (Source::Card(Card::Node(n)), Some(e), Target::Card(Card::Node(m))) => tt.iter().filter(|y| y.level == l && y.r == *n).find_map(|y| y.led.iter().find(|z| z.0 == *e && z.1 == *m)).map(|z| &z.2),
                     _ => None,
                 };
+                let start: bool = match (from, exit) {
+                    (Source::Start, _) => true,
+                    (Source::Card(Card::Node(n)), Some(e)) => tt.iter().any(|y| y.level == l && y.r == *n && y.exits.iter().any(|z| z.0 == *e && z.1 == START)),
+                    _ => false,
+                };
                 match (from, exit, said) {
                     (_, _, Some(s)) => format!("{}: {s}.", where_in(graph)),
-                    (Source::Start, _, _) => format!("{}: the start now leads to {t}.", where_in(graph)),
-                    (Source::Card(x), e, None) => {
+                    (Source::Card(x), e, None) if !start => {
                         let at: String = e.clone().unwrap_or_default();
                         let label: String = match x {
                             Card::Node(n) => tt.iter().find(|y| y.level == l && y.r == *n).and_then(|y| y.exits.iter().find(|z| z.0 == at).map(|z| z.1.clone())).unwrap_or(at.clone()),
@@ -97,6 +102,7 @@ pub fn words(r: &Recipe, tt: &[Tt], cards: &Cards, perception: Option<&[u8]>) ->
                             format!("{}: {}, \u{201c}{label}\u{201d} now leads to {t}.", where_in(graph), title(tt, cards, r,l, x))
                         }
                     }
+                    _ => format!("{}: the start now leads to {t}.", where_in(graph)),
                 }
             }
             Change::Add { graph, card, .. } => {

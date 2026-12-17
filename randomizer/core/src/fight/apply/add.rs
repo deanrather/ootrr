@@ -118,7 +118,11 @@ fn donor_value(a: &mut Ainb, d: &Ainb, x: &Slot) -> Vec<u8> {
     a.pool.add(d.s(at)).to_le_bytes().to_vec()
 }
 
-fn donor<'k>(kit: &'k Kit, c: &Tpl, n: &Node) -> Option<(&'k Ainb, usize)> {
+pub(super) fn reads(x: &Slot) -> bool {
+    x.src != -1 || x.flags & LINKED != 0
+}
+
+pub(super) fn donor<'k>(kit: &'k Kit, c: &Tpl, n: &Node) -> Option<(&'k Ainb, usize)> {
     let hit = |d: &'k Ainb| (0..d.els.len()).find(|&e| class_of(d, e) == n.class && (n.el_type == 0 || d.el_type(e) == n.el_type)).map(|e| (d, e));
     c.sources.iter().filter_map(|s| kit.graphs.get(&key(&s.pack, &s.graph))).chain(kit.own.iter()).find_map(hit)
 }
@@ -167,8 +171,9 @@ fn build(a: &mut Ainb, kit: &Kit, c: &Tpl, n: &Node, seed: &str, els: &BM<String
                 Src::Link(from, a.read_out(from, k, out)?)
             }
             (None, Some(j)) => Src::Const(value(a, x.k, j, &what)?),
+            (None, None) if reads(x) => return Err(E::Msg(format!("fight cards: {what}: the game's {} reads its input {} from elsewhere, and the card neither links it nor gives it a value", n.class, x.name))),
             (None, None) if x.k == PTR => Src::Idle(Vec::new()),
-            (None, None) if x.src == -1 && x.flags & LINKED == 0 => {
+            (None, None) => {
                 let v: Vec<u8> = donor_value(a, d, x);
                 if x.flags & IDLE == IDLE {
                     Src::Idle(v)
@@ -176,8 +181,6 @@ fn build(a: &mut Ainb, kit: &Kit, c: &Tpl, n: &Node, seed: &str, els: &BM<String
                     Src::Const(v)
                 }
             }
-            (None, None) if x.k == STR => Src::Const(a.pool.add("").to_le_bytes().to_vec()),
-            (None, None) => Src::Const(vec![0; x.val.len()]),
         };
         s.ins.push(NIn { k: x.k, name: x.name, class: x.class, src });
     }

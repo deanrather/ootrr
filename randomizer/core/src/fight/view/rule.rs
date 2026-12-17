@@ -166,10 +166,35 @@ impl<'a> Rule<'a> {
         first
     }
 
+    fn folds_to(&self, kids: &[usize]) -> Option<usize> {
+        let real: Vec<usize> = (0..kids.len()).filter(|&j| kids[j] < self.a.els.len() && (self.is_end(kids[j]) || !self.housekeeping(kids[j]))).collect();
+        match real.as_slice() {
+            [j] if kids.len() > 1 => Some(*j),
+            _ => None,
+        }
+    }
+
+    fn start_edge(&self, root: Option<usize>) -> Edge {
+        let mut edge: Edge = Edge::Start;
+        let mut at: Option<usize> = root;
+        while let Some(el) = at.filter(|&el| el < self.a.els.len() && !self.owned.contains(&el)) {
+            let kids: Vec<usize> = plugs(self.a, el).iter().map(|q| q.a as usize).collect();
+            let j: Option<usize> = match self.a.el_type(el) {
+                2 if !kids.is_empty() => Some(0),
+                3 => self.folds_to(&kids),
+                _ => None,
+            };
+            at = j.map(|j| kids[j]);
+            if let Some(j) = j {
+                edge = Edge::Exit(el, format!("#{}", unnamed_index(self.a, el, j)));
+            }
+        }
+        edge
+    }
+
     fn together(&mut self, el: usize, kids: &[usize], cont: &Cont) -> To {
-        let real: Vec<usize> = kids.iter().copied().filter(|&k| k < self.a.els.len() && !self.housekeeping(k)).collect();
-        if real.len() == 1 && kids.len() > 1 {
-            return self.lower(real[0], cont);
+        if let Some(j) = self.folds_to(kids) {
+            return self.lower(kids[j], cont);
         }
         let mut cd: Cd = self.pack_card(el, "all", "At the same time".to_string(), "Ends when all its cards end".to_string(), false, None);
         if let Some(s) = self.names.step("Simultaneous") {
@@ -257,7 +282,7 @@ pub fn fight(a: &Ainb, was: &Ainb, names: &Names, cards: &Cards, enemy: &str, ad
     for p in &adds.cards {
         r.lower(p.first, &none);
     }
-    let start: Ex = Ex { name: String::new(), label: "Start".to_string(), to: start, edge: Some(Edge::Start), locked: None };
+    let start: Ex = Ex { name: String::new(), label: "Start".to_string(), to: start, edge: Some(r.start_edge(root(a))), locked: None };
     let cds: Vec<Cd> = r.cds;
     super::finish("fight", title, graph, a, names, start, cds, Vec::new(), base_len)
 }

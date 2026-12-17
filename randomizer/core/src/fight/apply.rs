@@ -971,9 +971,11 @@ mod tests {
         let mut kit: Kit = add::kit(&mut game().unwrap(), BASE, &l.es, &[card]).unwrap();
         kit.asb.extend_from_slice(b"\0Run\0Walk\0");
         let items: Vec<(usize, &Change)> = changes.iter().enumerate().collect();
-        let (data, notes, _): (Vec<u8>, Vec<Note>, Adds) = graph::patch(&find(&l.es, path).unwrap().data, "t", what, &items, Some(&kit)).unwrap();
+        let (data, notes, adds): (Vec<u8>, Vec<Note>, Adds) = graph::patch(&find(&l.es, path).unwrap().data, "t", what, &items, Some(&kit)).unwrap();
         assert!(notes.is_empty(), "{notes:?}");
         let after: Ainb = Ainb::parse(&data).unwrap();
+        let (kept, lost): (usize, Vec<String>) = reads_kept(&after, &kit, c, &adds.cards[0]);
+        assert!(lost.is_empty(), "{card}: inputs the game's copy reads from elsewhere are constants: {lost:?}");
         assert!(crate::ainb::audit(&after).is_empty(), "{card}: {:?}", crate::ainb::audit(&after));
         assert_eq!(after.write().unwrap(), data, "{card}: the graph does not read back the same");
         check_graph(&after, card).unwrap();
@@ -989,7 +991,44 @@ mod tests {
         if !c.exits.is_empty() {
             assert_eq!((child_of(&after, first, &c.exits[0].name), child_of(&after, first, &c.exits[1].name)), (l.inside, l.seq), "{card}");
         }
-        eprintln!("{card}: {own} nodes added in {what}, {reuse} shared with the game's own");
+        eprintln!("{card}: {own} nodes added in {what}, {reuse} shared with the game's own, {kept} inputs read from elsewhere in the game's copy stay read");
+    }
+
+    #[test]
+    fn feat_an_input_the_games_copy_reads_from_elsewhere_left_unlinked_by_a_card_is_an_error_naming_card_node_and_input() {
+        let Some(l) = lb() else { return };
+        let mut kit: Kit = add::kit(&mut game().unwrap(), BASE, &l.es, &["close"]).unwrap();
+        for c in kit.cards.cards.iter_mut().filter(|c| c.id == "close") {
+            c.links.retain(|x| x.from != "self");
+        }
+        let ch: Change = add_of(fight(), "new", "close", Vec::new());
+        let e: String = match graph::patch(&find(&l.es, FIGHT_PATH).unwrap().data, "t", "fight:LandBattle", &[(0, &ch)], Some(&kit)) {
+            Err(Fail::Build(e)) => e.to_string(),
+            Err(f) => panic!("refused, not an error: {f}"),
+            Ok(_) => panic!("built with StartPosition unlinked"),
+        };
+        eprintln!("{e}");
+        assert!(e.contains("card close node dist") && e.contains("StartPosition"), "{e}");
+    }
+
+    fn reads_kept(after: &Ainb, kit: &Kit, c: &CardTpl, p: &Put) -> (usize, Vec<String>) {
+        let mut kept: usize = 0;
+        let mut lost: Vec<String> = Vec::new();
+        for (id, &el) in p.els.iter().filter(|(_, el)| p.made.contains(el)) {
+            let n: &crate::fight::cards::Node = c.node(id).unwrap();
+            let (d, e): (&Ainb, usize) = add::donor(kit, c, n).unwrap();
+            let built: [Vec<crate::ainb::build::Slot>; 3] = after.slots(el);
+            for x in d.slots(e)[1].iter().filter(|x| add::reads(x)) {
+                let given: bool = n.inputs.iter().any(|v| v.0 == x.name) || c.fields.iter().any(|f| &f.node == id && f.name == x.name);
+                let linked: bool = built[1].iter().any(|y| y.name == x.name && y.src != -1);
+                if linked || given {
+                    kept += 1;
+                } else {
+                    lost.push(format!("{id} {}", x.name));
+                }
+            }
+        }
+        (kept, lost)
     }
 
     #[test]

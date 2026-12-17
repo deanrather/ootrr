@@ -302,6 +302,9 @@ fn tts(base: &Levels, base_g: &Graphs, names: &Names) -> Vec<Tt> {
             out.push(Tt { level: s.id, r: node_ref(a, from), title: String::new(), exits: Vec::new(), fields: Vec::new(), led: vec![(exit, node_ref(a, to), text)] });
         }
     }
+    if let Some(Edge::Exit(el, x)) = &base.fight.start.edge {
+        out.push(Tt { level: base.fight.id, r: node_ref(&base_g.fight, *el), title: String::new(), exits: vec![(x.clone(), words::START.to_string())], fields: Vec::new(), led: Vec::new() });
+    }
     out
 }
 
@@ -1278,5 +1281,40 @@ mod tests {
             assert!(n.contains("Played on 16 Dec as From 21, To 48, Speed 115\u{b0}/s and Turn blend ratio 0.15"), "{n}");
             assert_eq!(get(f, "not_tried"), &J::Bool(true), "{}", text(f, "key"));
         }
+    }
+
+    #[test]
+    fn bug_leading_the_start_to_an_added_card_drops_what_his_fight_runs_beside_it() {
+        let Some((es, v)) = base_view() else { return };
+        let edge: &J = get(get(level(&v, "fight"), "start"), "edge");
+        let ch: String = format!(
+            r#"{{"op": "add", "in": "{FIGHT_G}", "id": "near", "card": "close"}}, {},
+            {{"op": "link", "in": "{FIGHT_G}", "from": "near", "exit": "InsideRange", "to": "end"}},
+            {{"op": "link", "in": "{FIGHT_G}", "from": "near", "exit": "OutsideRange", "to": "end"}}"#,
+            link_text(FIGHT_G, edge, &J::from("near"))
+        );
+        let w: J = run(&es, &rec(&ch), None);
+        assert_eq!(get(&w, "refusal"), &J::Null, "{}", get(&w, "refusal").pretty());
+        let g: Graphs = graphs_after(&es, &rec(&ch));
+        let set: usize = g.fight.find_els("ExecuteBlackboardSetF32")[0];
+        let runs: bool = crate::fight::apply::reached(&g.fight)[set];
+        eprintln!("start edge {}, TargetAngle setter element {set} still runs: {runs}", edge.pretty().replace('\n', " "));
+        assert!(runs, "leading the start to the added card dropped element {set}");
+        assert_eq!(text(get(level(&w, "fight"), "start"), "to"), "near");
+        let words: Vec<String> = list(&w, "changes").iter().map(|x| x.as_str().unwrap().to_string()).collect();
+        assert!(words.iter().any(|x| x.contains("the start now leads to the new card \u{201c}Is Link close?\u{201d}")), "{words:?}");
+    }
+
+    #[test]
+    fn feat_the_start_edge_is_the_start_itself_when_nothing_is_folded_before_the_first_card() {
+        let Some((es, v)) = base_view() else { return };
+        let first: J = get(card_by_id(level(&v, "fight"), &text(get(level(&v, "fight"), "start"), "to")), "node").clone();
+        let r: Recipe = rec(&format!(r#"{{"op": "link", "in": "{FIGHT_G}", "from": "start", "to": {}}}"#, first.pretty()));
+        let w: J = run(&es, &r, None);
+        assert_eq!(get(&w, "refusal"), &J::Null, "{}", get(&w, "refusal").pretty());
+        assert_eq!(get(get(get(level(&w, "fight"), "start"), "edge"), "from"), &J::from("start"));
+        assert_eq!(get(get(level(&v, "swing"), "start"), "edge"), &J::Null);
+        let g: Graphs = graphs_after(&es, &r);
+        eprintln!("exits checked: {}", check_exits(&g.fight, level(&w, "fight")).unwrap());
     }
 }
