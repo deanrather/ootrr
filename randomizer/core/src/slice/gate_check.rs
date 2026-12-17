@@ -63,13 +63,21 @@ pub(crate) fn bad(w: &World, pw: &World, gates: &[String], vanilla: &Placement, 
 }
 
 pub(crate) fn next(old: &BM<String, Regate>, bad: &[String], can: &dyn Fn(&str) -> bool) -> BM<String, Regate> {
+    let redo: Vec<(String, Regate)> = bad
+        .iter()
+        .filter_map(|g| match old.get(g) {
+            Some(Regate::Draw(n)) => Some((g, *n)),
+            Some(Regate::Out) => None,
+            None => Some((g, 0)),
+        })
+        .filter(|(g, n)| *n < DRAWS && can(g))
+        .map(|(g, n)| (g.clone(), Regate::Draw(n + 1)))
+        .collect();
     let mut out: BM<String, Regate> = old.clone();
-    for g in bad {
-        let n: u32 = match old.get(g) {
-            Some(Regate::Draw(n)) => *n,
-            _ => 0,
-        };
-        out.insert(g.clone(), if can(g) && n < DRAWS { Regate::Draw(n + 1) } else { Regate::Out });
+    if redo.is_empty() {
+        out.extend(bad.iter().map(|g| (g.clone(), Regate::Out)));
+    } else {
+        out.extend(redo);
     }
     out
 }
@@ -165,6 +173,20 @@ mod tests {
         let kept: BM<String, Regate> = next(&other, std::slice::from_ref(&g), &|_| true);
         assert_eq!(kept.get("extra/gate_02"), Some(&Regate::Draw(3)));
         assert!(!kept.values().any(|v| *v == Regate::Draw(0)));
+    }
+
+    #[test]
+    fn bug_a_gate_that_cannot_be_drawn_again_is_left_out_while_another_bad_gate_still_can() {
+        let (sword, six): (String, String) = ("extra/gate_101".to_string(), "extra/gate_06".to_string());
+        let bad: Vec<String> = vec![sword.clone(), six.clone()];
+        let r: BM<String, Regate> = next(&BM::new(), &bad, &|g| g == sword);
+        println!("gate 101 redrawable, gate 06 not: {r:?}");
+        assert_eq!(r.get(&sword), Some(&Regate::Draw(1)));
+        assert_eq!(r.get(&six), None);
+        let done: BM<String, Regate> = BM::from([(sword.clone(), Regate::Draw(DRAWS))]);
+        let last: BM<String, Regate> = next(&done, &bad, &|g| g == sword);
+        assert_eq!(last.get(&sword), Some(&Regate::Out));
+        assert_eq!(last.get(&six), Some(&Regate::Out));
     }
 
     use crate::rules::Age as RA;
