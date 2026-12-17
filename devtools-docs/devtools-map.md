@@ -32,6 +32,10 @@ With `--playtest <dir>` (or `OOTRR_PLAYTEST_DIR`) pointing to playtest bridge sc
 - **Warp here** (on a clicked Ground card): validates walkable ground via `spot` rules and sends `POST /api/warp` (origin-checked, user-owned game only).
 - **Teleport to map** (top viewport bar): sends `POST /api/teleport` to jump to the open map's default entrance.
 
+## RomFS Actors Subtab
+
+Under **RomFS -> Actors**, `/api/romfs/actors` indexes every placed Static and Dynamic actor across all base maps (flag-switched variant maps share their base map's Banc files and are omitted with a note to avoid duplicates). The table shows display/check names, RomFS localized names, Gyaml, Banc/Instance names, drops, coordinates, and hashes, supports the query language and presets, includes a **Unique Gyaml Summary** scope, surfaces any unreadable-file warnings above the table, and jumps straight to **Map** or **Graph**.
+
 ## Headless CLI
 
 Run `ootrr-devtools help` (or `ootrr-map help`) for full options. Pass `--game <romfs>` or set `OOTRR_ROMFS`, and pass `--text` for human-readable output (default is single-line JSON).

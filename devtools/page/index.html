@@ -283,6 +283,18 @@ button.dt-linkbtn:hover { background: #2d4c73; }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #gl { touch-action: none; outline: none; }
 #labels { pointer-events: none; }
+#panel-romfs-actors { display: none; flex: 1; min-height: 0; flex-direction: column; }
+#ra-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 7px 12px; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; }
+#ra-q { width: 280px; max-width: 100%; }
+#ra-presets { max-width: 190px; }
+#ra-status { color: var(--soft); font-size: 12px; margin-left: auto; }
+#ra-chips { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding: 5px 12px; background: #181c24; border-bottom: 1px solid var(--line); flex: none; }
+#ra-table { flex: 1; min-height: 0; overflow: auto; }
+.ra-unread { margin: 8px 12px 4px; padding: 6px 10px; border: 1px solid #d97706; border-radius: 5px; background: #2c2012; color: #fde68a; font-size: 12px; }
+.ra-unread summary { cursor: pointer; font-weight: 600; }
+.ra-unread ul { margin: 6px 0 2px; padding-left: 18px; }
+.ra-variant-note { padding: 4px 12px; font-size: 11.5px; border-bottom: 1px solid var(--line); background: #161a21; }
+.ra-pager { padding: 8px 12px; justify-content: center; }
 #bar { position: absolute; left: 8px; top: 8px; right: 42px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; pointer-events: none; }
 #bar > * { pointer-events: auto; }
 #help { display: none; position: absolute; left: 8px; top: 44px; width: 350px; max-width: calc(100% - 16px); z-index: 6; background: #1d222bf5; border: 1px solid var(--hot); border-radius: 6px; box-shadow: 0 6px 20px rgba(0,0,0,.45); padding: 8px 10px; }
@@ -986,7 +998,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 
   <div id="panel-romfs">
     <div id="romfs-bar" class="sub-bar">
-      <div id="romfs-subtabs" class="sub-tabs"><button class="on" data-sub="graph">Graph</button><button data-sub="groups">AiGroups</button><button data-sub="flags">Flags</button></div>
+      <div id="romfs-subtabs" class="sub-tabs"><button class="on" data-sub="graph">Graph</button><button data-sub="groups">AiGroups</button><button data-sub="flags">Flags</button><button data-sub="actors">Actors</button></div>
     </div>
     <div id="panel-graph"><iframe id="graph-frame" title="Logic Graphs"></iframe></div>
     <div id="panel-groups">
@@ -1019,6 +1031,20 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
       <div id="fl-table"></div>
       <div id="fl-detail"><div class="soft">Click any flag to see its Murmur3 hash, BoolExp formula, and every writer &amp; reader across Banc, Logic, EventFlows, and Challenges.</div></div>
     </div>
+  </div>
+  <div id="panel-romfs-actors">
+    <div id="ra-bar">
+      <input id="ra-q" type="search" placeholder="Search all RomFS actors (OR, NOT, *, hash:, map:, kind:, drop:...)">
+      <span class="src-help-wrap"><button id="ra-op-btn" class="src-help-btn" type="button" title="Search query operators">?</button><div id="ra-op-pop" class="src-help-pop" hidden></div></span>
+      <select id="ra-presets" aria-label="Preset and saved queries"><option value="">Presets &amp; Saved...</option></select>
+      <select id="ra-map" aria-label="Filter by map"><option value="">All maps</option></select>
+      <select id="ra-kind" aria-label="Filter by category"><option value="">All categories</option></select>
+      <button id="ra-clear">Clear</button>
+      <span id="ra-status"></span>
+      <div class="src-help-wrap"><button id="ra-help-btn" class="src-help-btn" type="button" title="Sources">?</button><div id="ra-help" class="src-help-pop" hidden></div></div>
+    </div>
+    <div id="ra-chips"></div>
+    <div id="ra-table"></div>
   </div>
   </div>
 
@@ -1150,6 +1176,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 </div>
 <script src="api.js"></script>
 <script src="kinds.js"></script>
+<script src="query.js"></script>
 <script src="app.js"></script>
 <script src="panel.js"></script>
 <script src="side.js"></script>
@@ -1172,6 +1199,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 <script src="recolor.js"></script>
 <script src="scale.js"></script>
 <script src="score_frame.js"></script>
+<script src="actors_view.js"></script>
 <script src="shell.js"></script>
 <script src="start.js"></script>
 </body>
