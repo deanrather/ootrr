@@ -1291,8 +1291,9 @@
       "Logic_Alive"
     ],
     "soul_exempt": false,
-    "can_be_randomly_placed": true,
-    "can_be_hand_placed": true,
+    "can_be_randomly_placed": false,
+    "can_be_hand_placed": false,
+    "cannot_be_placed_reason": "needs fixing: it stays hidden and can't be hit until it sees Link, and it doesn't see Link close below it, so at a high spot it may never appear and its room can't be cleared",
     "holds_item": true,
     "dies": "respawns_on_load"
   },

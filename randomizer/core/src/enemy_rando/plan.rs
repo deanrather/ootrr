@@ -446,6 +446,7 @@ fn extra_kind_remap(kind: &str) -> &str {
     match kind {
         "Enemy_Guay_Fixed" => "Enemy_Guay",
         "Enemy_Wallmaster" => "Enemy_C_Wallmaster",
+        "Enemy_Bubble_Red" => "Enemy_Bubble_Green",
         _ => kind,
     }
 }

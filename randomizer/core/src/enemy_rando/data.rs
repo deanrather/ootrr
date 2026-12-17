@@ -132,7 +132,7 @@ pub const SOULS: &[(&str, &str, &str)] = &[
     ("armos", "Armos", "Armos"),
     ("beamos", "Beamos", "Beamos, Long-Range Beamos"),
     ("biri", "Biris and Baris", "Bari, Biri"),
-    ("bubble", "Bubbles", "Blue Bubble, Green Bubble, Big Green Bubble, Red Bubble, White Bubble"),
+    ("bubble", "Bubbles", "Blue Bubble, Green Bubble, Big Green Bubble, White Bubble"),
     ("dark_link", "Dark Link", "Dark Link"),
     ("dead_hand", "Dead Hands", "Dead Hand"),
     ("deku_baba", "Deku Babas", "Deku Baba, Withered Deku Baba"),
@@ -1149,27 +1149,39 @@ mod tests {
         assert!(d.gates.values().all(|g| g.watches.iter().all(|w| d.placement(&w.placement).is_some())));
     }
 
-    #[test]
-    fn ten_seeds_place_no_stopped_kind() {
+    fn placed_in_ten_seeds(kinds: &[&str]) -> [usize; 3] {
         use crate::enemy_rando::plan as pl;
         let d: &Data = data().unwrap();
-        let stopped: [&str; 4] = ["Enemy_Moblin_Club", "Enemy_Bubble_Blue", "Enemy_Bubble_Green_Big", "Enemy_Leever_Fixed"];
-        let mut stopped_rows: usize = 0;
+        let gates: Vec<u8> = (0..40).collect();
+        let swapped = |ps: &[pl::Pick]| -> usize { ps.iter().filter(|p| kinds.contains(&p.to.as_str()) && p.to != p.from).count() };
+        let mut n: [usize; 3] = [0; 3];
         for i in 0..10 {
-            for mix in crate::enemy_rando::swap_mix::MODES.iter().copied().filter(|m| m.on()) {
+            for mix in crate::enemy_rando::swap_mix::MODES.iter().copied() {
                 let seed: String = format!("erA{i}");
                 let picks: Vec<pl::Pick> = pl::plan(&seed, mix, d, &[]).unwrap();
-                stopped_rows += picks.iter().filter(|p| stopped.contains(&p.to.as_str()) && p.to != p.from).count();
+                let guards: Vec<pl::Pick> = pl::extra_gate_picks(&seed, mix, &gates, d, &[]).unwrap();
                 let adds: Vec<pl::Add> = pl::extras(&seed, mix, 900, d).unwrap();
-                for a in &adds {
-                    if stopped.contains(&a.kind.as_str()) {
-                        stopped_rows += 1;
-                    }
-                }
+                n[0] += swapped(&picks);
+                n[1] += swapped(&guards);
+                n[2] += adds.iter().filter(|a| kinds.contains(&a.kind.as_str())).count();
             }
         }
-        println!("stopped kinds placed {stopped_rows}");
-        assert_eq!(stopped_rows, 0);
+        println!("{kinds:?} placed by [Random Enemies, Enemy Gates, More Enemies]: {n:?}");
+        n
+    }
+
+    #[test]
+    fn ten_seeds_place_no_stopped_kind() {
+        assert_eq!(placed_in_ten_seeds(&["Enemy_Moblin_Club", "Enemy_Bubble_Blue", "Enemy_Bubble_Green_Big", "Enemy_Leever_Fixed"]), [0; 3]);
+    }
+
+    #[test]
+    fn bug_a_red_bubble_waits_unseen_where_the_randomizer_put_it() {
+        const RED: &str = "Enemy_Bubble_Red";
+        assert_eq!(placed_in_ten_seeds(&[RED]), [0; 3]);
+        let k: &Kind = data().unwrap().kind(RED).unwrap();
+        assert!(!k.can_be_hand_placed && k.cannot_be_placed_reason.is_some());
+        assert!(!SOULS.iter().any(|(_, _, tip)| tip.contains("Red Bubble")), "Allowed Enemies names a kind no setting can add");
     }
 
     #[test]
