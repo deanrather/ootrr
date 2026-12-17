@@ -3,7 +3,9 @@ use std::f32::consts::{PI, TAU};
 
 use crate::ainb::Ainb;
 use crate::byml::{Byml, Node};
+use crate::difficulty::enemy_presence::{presence, KEY as PK};
 use crate::difficulty::minibosses::{self, Start, BARINADE_START, GOHMA_START, MORPHA_START, PHANTOM_START, TWINROVA_START, VOLVAGIA_START};
+use crate::enemy_souls::Mode as SoulMode;
 use crate::flow_locations::dict_id;
 use crate::error::{Error, Res};
 use crate::murmur::murmur3_32;
@@ -29,6 +31,7 @@ pub const STAGES: &str = "SpawnBabyDodongoParams";
 pub const AFTER_ROLL: &str = "RollingAfterSpawnNum";
 pub const FIRST_BABIES: i32 = 2;
 pub const NOTE: &str = "Bosses bring a few weak enemies: Keese with Gohma, Phantom Ganon, Morpha and Bongo Bongo, Fire Keese with Volvagia, Fire and Ice Keese with Twinrova and Biri with Barinade. King Dodongo calls Baby Dodongos from the start and calls more of them. They appear when the fight starts and leave when the boss is beaten, except Bongo Bongo's Keese, which are there from the start and stay after the fight. Ganondorf and Ganon are unchanged.";
+pub const SOULS_NOTE: &str = "Bosses bring a few weak enemies, each only once you have its soul, or the dungeon's soul when souls are grouped by region: Keese with Gohma, Phantom Ganon, Morpha and Bongo Bongo, Fire Keese with Volvagia, Fire and Ice Keese with Twinrova and Biri with Barinade. They appear when the fight starts and leave when the boss is beaten, except Bongo Bongo's Keese, which are there from the start and stay after the fight. King Dodongo, Ganondorf and Ganon are unchanged.";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Room {
@@ -181,12 +184,16 @@ pub fn foe(gyaml: &str, hash: u64, room: i32, at: [f32; 3], yaw: f32) -> Node {
     ])
 }
 
-pub fn place(y: &mut Byml, r: &Room, room: i32, used: &mut Set<u64>) -> Res<usize> {
+pub fn place(y: &mut Byml, r: &Room, room: i32, used: &mut Set<u64>, souls: &[Option<String>]) -> Res<usize> {
     let list: &mut Vec<Node> = y.root.get_mut("Actors").and_then(|a| a.as_arr_mut()).ok_or_else(|| Error::Msg(format!("{} has no actor list", r.free)))?;
     let at: Vec<([f32; 3], f32)> = spots(r);
     for (i, g) in r.foes.iter().enumerate() {
         let h: u64 = fresh(&format!("ootrr/minion/{}/{i}", r.boss), used);
-        list.push(foe(g, h, room, at[i].0, at[i].1));
+        let mut a: Node = foe(g, h, room, at[i].0, at[i].1);
+        if let Some(Some(s)) = souls.get(i) {
+            a.set(PK, presence(s));
+        }
+        list.push(a);
     }
     Ok(r.foes.len())
 }
@@ -224,7 +231,7 @@ fn source(rf: &mut Romfs, have: Have, p: &str) -> Res<Vec<u8>> {
     }
 }
 
-pub fn signalled(rf: &mut Romfs, have: Have, r: &Room, start: &Start) -> Res<Vec<Out>> {
+pub fn signalled(rf: &mut Romfs, have: Have, r: &Room, start: &Start, souls: &[Option<String>]) -> Res<Vec<Out>> {
     let z: Vec<u8> = source(rf, have, r.fixed)?;
     let dict: u32 = dict_id(&z).unwrap_or(BANC_DICT);
     let mut raw: Vec<u8> = rf.zs.decompress(&z)?;
@@ -246,21 +253,22 @@ pub fn signalled(rf: &mut Romfs, have: Have, r: &Room, start: &Start) -> Res<Vec
     let logic: String = plans[0].logic.clone();
     let was: Vec<u8> = source(rf, have, &logic)?;
     let mut a: Ainb = Ainb::parse(&was)?;
-    for p in &plans {
-        minibosses::wire_with(&mut a, Some(&p.heart), &p.id, Some(start))?;
+    for (i, p) in plans.iter().enumerate() {
+        minibosses::wire_soul(&mut a, Some(&p.heart), &p.id, Some(start), souls.get(i).and_then(|s| s.as_deref()))?;
     }
     let g: Vec<u8> = a.write()?;
     Ok(vec![banc, Out { path: logic, old: was.len(), new: g.len(), z: g }])
 }
 
-pub fn stage(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
+pub fn stage(rf: &mut Romfs, have: Have, mode: SoulMode) -> Res<Vec<Out>> {
     let mut outs: Vec<Out> = Vec::new();
     for r in ROOMS.iter() {
         for g in r.foes {
             rf.read(&pack_of(g)).map_err(|_| Error::Msg(format!("the game has no {g}, the game files differ")))?;
         }
+        let souls: Vec<Option<String>> = r.foes.iter().map(|g| minibosses::soul(mode, g, r.fixed, r.boss)).collect::<Res<_>>()?;
         if let Some(start) = &r.start {
-            outs.extend(signalled(rf, have, r, start)?);
+            outs.extend(signalled(rf, have, r, start, &souls)?);
             continue;
         }
         let z: Vec<u8> = match have(r.fixed) {
@@ -274,7 +282,7 @@ pub fn stage(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
         outs.push(edit_zs(rf, have, r.free, |raw| {
             let mut y: Byml = Byml::parse(raw)?;
             hashes(&y, &mut used);
-            place(&mut y, r, room, &mut used)?;
+            place(&mut y, r, room, &mut used, &souls)?;
             y.write()
         })?);
     }
@@ -315,7 +323,7 @@ mod tests {
         hashes(&y, &mut used);
         let first: u64 = fresh(&format!("ootrr/minion/{}/0", r.boss), &mut Set::new());
         used.insert(first);
-        assert_eq!(place(&mut y, r, 33, &mut used).unwrap(), 4);
+        assert_eq!(place(&mut y, r, 33, &mut used, &[]).unwrap(), 4);
         let list: &[Node] = actors(&y);
         assert_eq!(list.len(), 5);
         let ids: Set<u64> = list.iter().filter_map(hash_of).collect();
@@ -328,6 +336,7 @@ mod tests {
             assert_eq!(d.get(MUSIC).and_then(|v| v.as_str()), Some(QUIET));
             assert_eq!(d.get(ROAM), Some(&Node::F32(ROAM_RANGE)));
             assert_eq!(a.get("Phive").and_then(|p| p.get("Placement")).and_then(|p| p.get("ID")), a.get("Hash"));
+            assert!(a.get(PK).is_none());
             let p: [f32; 3] = pos(a).unwrap();
             let far: f32 = ((p[0] - r.mid[0]).powi(2) + (p[2] - r.mid[2]).powi(2)).sqrt();
             assert!((far - r.ring).abs() < 0.01 && p[1] == r.mid[1]);
@@ -337,6 +346,19 @@ mod tests {
         }
         let back: Byml = Byml::parse(&y.write().unwrap()).unwrap();
         assert_eq!(back.root, y.root);
+    }
+
+    #[test]
+    fn feat_with_enemy_souls_each_placed_minion_waits_for_its_own_soul() {
+        let r: &Room = &ROOMS[6];
+        let mut y: Byml = scene(vec![boss(r, r.at, Some(33))]);
+        let souls: Vec<Option<String>> = vec![Some("Ootrr_EnemySoul_Keese".to_string()), None, Some("Ootrr_EnemySoul_Region_Spirit".to_string()), Some("Ootrr_EnemySoul_Keese".to_string())];
+        assert_eq!(place(&mut y, r, 33, &mut Set::new(), &souls).unwrap(), 4);
+        for (a, s) in actors(&y)[1..].iter().zip(souls.iter()) {
+            assert_eq!(a.get(PK), s.as_deref().map(presence).as_ref());
+            let Node::Map(m) = a else { panic!() };
+            assert!(m.windows(2).all(|w| w[0].0 < w[1].0));
+        }
     }
 
     #[test]

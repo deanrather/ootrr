@@ -119,12 +119,12 @@ pub fn note(souls: bool) -> String {
     format!("A strong enemy joins these boss fights when the boss appears and leaves when the boss is beaten: {}.{gate} Played with Gohma and Phantom Ganon; the other bosses are untested.", covered())
 }
 
-pub fn soul(s: &Spot, mode: SoulMode) -> Res<Option<String>> {
+pub fn soul(mode: SoulMode, actor: &str, file: &str, boss: &str) -> Res<Option<String>> {
     if !mode.on() {
         return Ok(None);
     }
-    let k: Option<&str> = crate::enemy_rando::data::data()?.kind(s.mini).filter(|k| !k.soul_exempt).and_then(|k| k.soul.as_deref());
-    so(mode, k, s.file).map(Some).ok_or_else(|| E::Msg(format!("enemy souls: no soul for the {} in the room of {}", s.mini, s.boss)))
+    let k: Option<&str> = crate::enemy_rando::data::data()?.kind(actor).filter(|k| !k.soul_exempt).and_then(|k| k.soul.as_deref());
+    so(mode, k, file).map(Some).ok_or_else(|| E::Msg(format!("enemy souls: no soul for the {actor} in the room of {boss}")))
 }
 
 pub fn logic_file(module: &str) -> Res<String> {
@@ -233,10 +233,6 @@ fn unset(a: &mut Ainb, i: usize, name: &str) -> Res<()> {
     Ok(())
 }
 
-pub fn wire(a: &mut Ainb, heart: &str, id: &str) -> Res<usize> {
-    wire_with(a, Some(heart), id, None)
-}
-
 pub fn reader(a: &Ainb, s: &Start) -> Option<usize> {
     let flag: String = s.flag();
     a.find_els(GET_BOOL).into_iter().find(|&i| a.in_str(i, FLAG_NAME) == Some(flag.as_str()))
@@ -251,10 +247,6 @@ pub fn signal(a: &mut Ainb, s: &Start) -> Res<(usize, i16)> {
         0 => Err(E::Msg(format!("the reader of {} has no output, the game files differ", s.flag()))),
         _ => Ok((i, 0)),
     }
-}
-
-pub fn wire_with(a: &mut Ainb, heart: Option<&str>, id: &str, start: Option<&Start>) -> Res<usize> {
-    wire_soul(a, heart, id, start, None)
 }
 
 pub fn wire_soul(a: &mut Ainb, heart: Option<&str>, id: &str, start: Option<&Start>, soul: Option<&str>) -> Res<usize> {
@@ -353,6 +345,14 @@ pub fn one(rf: &mut Romfs, have: Have, s: &Spot, soul: Option<&str>) -> Res<[Out
 mod tests {
     use super::*;
     use crate::ainb::tests::{node, synth};
+
+    fn wire(a: &mut Ainb, heart: &str, id: &str) -> Res<usize> {
+        wire_with(a, Some(heart), id, None)
+    }
+
+    fn wire_with(a: &mut Ainb, heart: Option<&str>, id: &str, start: Option<&Start>) -> Res<usize> {
+        wire_soul(a, heart, id, start, None)
+    }
 
     fn spot() -> Spot {
         Spot { boss: "Boss", file: "Banc/A/A_Static.bcett.byml.zs", actor: "Enemy_DungeonBoss_X", mini: "Enemy_Stalfos", label: "Stalfos", at: [1.0, 2.0, 3.0], start: None }

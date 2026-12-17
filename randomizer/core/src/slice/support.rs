@@ -629,6 +629,8 @@ pub fn plan(s: &Settings) -> Res<Plan> {
             crate::difficulty::surprises::SOULS_NOTE.to_string()
         } else if n == crate::difficulty::minibosses::note(false) {
             crate::difficulty::minibosses::note(true)
+        } else if n == crate::difficulty::minions::NOTE {
+            crate::difficulty::minions::SOULS_NOTE.to_string()
         } else {
             n
         }
@@ -1492,6 +1494,19 @@ mod tests {
             s.set(crate::enemy_souls::SETTING, Value::Bool(souls)).unwrap();
             let p: Plan = plan(&s).unwrap();
             assert!(p.notes.iter().any(|n| *n == note(souls)) && !p.notes.iter().any(|n| *n == note(!souls)), "souls {souls}: {:?}", p.notes);
+        }
+    }
+
+    #[test]
+    fn feat_with_enemy_souls_the_notes_say_boss_minions_wait_for_their_soul() {
+        use crate::difficulty::minions::{NOTE, SOULS_NOTE};
+        assert!(!SOULS_NOTE.contains(';') && SOULS_NOTE.contains("King Dodongo, Ganondorf and Ganon are unchanged"));
+        for (souls, want, gone) in [(false, NOTE, SOULS_NOTE), (true, SOULS_NOTE, NOTE)] {
+            let mut s: Settings = Settings::default();
+            s.set(crate::difficulty::MINIONS, Value::Bool(true)).unwrap();
+            s.set(crate::enemy_souls::SETTING, Value::Bool(souls)).unwrap();
+            let p: Plan = plan(&s).unwrap();
+            assert!(p.notes.iter().any(|n| n == want) && !p.notes.iter().any(|n| n == gone), "souls {souls}: {:?}", p.notes);
         }
     }
 

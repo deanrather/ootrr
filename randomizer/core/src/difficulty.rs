@@ -575,8 +575,9 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
 #[allow(clippy::too_many_arguments)]
 pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &[swap_plando::Entry], notes: &mut Vec<String>, gates: &mut bool, soul_mode: crate::enemy_souls::Mode) -> Res<Vec<Out>> {
     let mut outs: Vec<Out> = Vec::new();
-    for f in pack_files(rf, o)? {
-        if let Some(x) = pack_out(rf, have, &f, o)? {
+    let po: Opts = Opts { minions: o.minions && !soul_mode.on(), ..o.clone() };
+    for f in pack_files(rf, &po)? {
+        if let Some(x) = pack_out(rf, have, &f, &po)? {
             outs.push(x);
         }
     }
@@ -635,12 +636,12 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     }
     if o.minibosses {
         for s in &minibosses::SPOTS {
-            let soul: Option<String> = minibosses::soul(s, soul_mode)?;
+            let soul: Option<String> = minibosses::soul(soul_mode, s.mini, s.file, s.boss)?;
             step(rf, &mut outs, have, |rf, have| Ok(minibosses::one(rf, have, s, soul.as_deref())?.to_vec()))?;
         }
     }
     if o.minions {
-        step(rf, &mut outs, have, minions::stage)?;
+        step(rf, &mut outs, have, |rf, have| minions::stage(rf, have, soul_mode))?;
     }
     if o.encounters {
         step(rf, &mut outs, have, |rf, have| surprises::stage(rf, have, seed, soul_mode))?;
@@ -2000,7 +2001,7 @@ mod tests {
             assert!(plays(&mut rf, st), "{}: {} plays {}", s.boss, st.flow, st.intro);
             let twin: Vec<u8> = {
                 let mut t: Ainb = old.clone();
-                minibosses::wire_with(&mut t, Some(g.prop_str(hn, minibosses::NAME).unwrap()), id, s.start.as_ref()).unwrap();
+                minibosses::wire_soul(&mut t, Some(g.prop_str(hn, minibosses::NAME).unwrap()), id, s.start.as_ref(), None).unwrap();
                 t.write().unwrap()
             };
             assert_eq!(twin, pair[1].z);
@@ -2044,6 +2045,76 @@ mod tests {
                 assert_eq!(flags, vec![Some(intro.as_str()), Some(want.as_str())], "{mode:?} {}", s.boss);
                 assert!(srcs.iter().all(|(_, p)| *p == 0));
                 println!("SOUL {mode:?} {}: {} is created on {intro} AND {want}", s.boss, g.prop_str(k, minibosses::NAME).unwrap());
+            }
+        }
+    }
+
+    #[test]
+    fn feat_with_enemy_souls_each_boss_minion_waits_for_its_soul_and_king_dodongo_stays_vanilla() {
+        use crate::ainb::Ainb;
+        use crate::enemy_souls::Mode as SM;
+        use crate::placement::hash_of;
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let refs = |y: &Byml, h: u64| -> bool { y.root.get("AiGroups").and_then(|g| g.as_arr()).unwrap_or(&[]).iter().any(|x| x.get("References").and_then(|r| r.as_arr()).is_some_and(|rs| rs.iter().any(|q| q.get("Reference") == Some(&Node::U64(h))))) };
+        let regions: [&str; 7] = ["DekuTree", "Jabu", "Forest", "Fire", "Water", "Shadow", "Spirit"];
+        for o in [Opts { minions: true, ..Opts::default() }, Opts { health: 200, minions: true, ..Opts::default() }] {
+            let plain: Vec<Out> = stage(&mut rf, &o, &none, "seed").unwrap();
+            let off: Vec<Out> = stage_planned_mode(&mut rf, &o, &none, "seed", &[], &mut Vec::new(), &mut false, SM::Off).unwrap();
+            assert!(plain.len() == off.len() && plain.iter().zip(off.iter()).all(|(x, y)| x.path == y.path && x.z == y.z), "souls off writes what it always wrote");
+            assert!(off.iter().any(|x| x.path == minions::DODONGO_PACK));
+            for mode in [SM::Enemies, SM::Regional] {
+                let outs: Vec<Out> = stage_planned_mode(&mut rf, &o, &none, "seed", &[], &mut Vec::new(), &mut false, mode).unwrap();
+                if let Some(x) = outs.iter().find(|x| x.path == minions::DODONGO_PACK) {
+                    let now: Vec<Entry> = sarc::parse(&rf.zs.decompress(&x.z).unwrap()).unwrap();
+                    let was: Vec<Entry> = sarc::parse(&rf.read_zs(minions::DODONGO_PACK).unwrap()).unwrap();
+                    assert_eq!(sarc::get(&now, minions::DODONGO_PARAM).unwrap().data, sarc::get(&was, minions::DODONGO_PARAM).unwrap().data, "{mode:?}: King Dodongo calls his vanilla Baby Dodongos");
+                }
+                let mut asked: usize = 0;
+                for (j, r) in minions::ROOMS.iter().enumerate() {
+                    let want = |g: &str| -> String { if mode == SM::Regional { format!("Ootrr_EnemySoul_Region_{}", regions[j]) } else if g == minions::BIRI { "Ootrr_EnemySoul_Biri".to_string() } else { "Ootrr_EnemySoul_Keese".to_string() } };
+                    let fixed: Byml = rf.read_byml(r.fixed).unwrap();
+                    let free: Byml = rf.read_byml(r.free).unwrap();
+                    let Some(st) = &r.start else {
+                        let x: &Out = outs.iter().find(|x| x.path == r.free).unwrap();
+                        let now: Byml = Byml::parse(&rf.zs.decompress(&x.z).unwrap()).unwrap();
+                        let n: usize = list(&free).len();
+                        for (i, a) in list(&now)[n..n + r.foes.len()].iter().enumerate() {
+                            assert_eq!(a.get("Gyaml").and_then(|g| g.as_str()), Some(r.foes[i]));
+                            let h: u64 = hash_of(a).unwrap();
+                            assert!(!refs(&fixed, h) && !refs(&now, h), "{}: no graph creates minion {i}", r.boss);
+                            assert_eq!(a.get(enemy_presence::KEY), Some(&enemy_presence::presence(&want(r.foes[i]))), "{mode:?} {}: minion {i}", r.boss);
+                            asked += 1;
+                        }
+                        continue;
+                    };
+                    let x: usize = outs.iter().position(|x| x.path == r.fixed).unwrap();
+                    let now: Byml = Byml::parse(&rf.zs.decompress(&outs[x].z).unwrap()).unwrap();
+                    let n: usize = list(&fixed).len();
+                    let groups: &[Node] = now.root.get("AiGroups").and_then(|g| g.as_arr()).unwrap();
+                    let g: Ainb = Ainb::parse(&outs[x + 1].z).unwrap();
+                    assert!(crate::ainb::audit(&g).is_empty());
+                    let old: Ainb = Ainb::parse(&rf.read(&outs[x + 1].path).unwrap()).unwrap();
+                    assert_eq!(&g.params[..old.els.len()], &old.params[..], "{mode:?} {}: the inputs of the game are untouched", r.boss);
+                    for (i, a) in list(&now)[n..n + r.foes.len()].iter().enumerate() {
+                        assert_eq!(a.get("Gyaml").and_then(|g| g.as_str()), Some(r.foes[i]));
+                        assert!(a.get(enemy_presence::KEY).is_none(), "{}: a graph-created minion takes no Presence", r.boss);
+                        let h: u64 = hash_of(a).unwrap();
+                        let id: &str = groups.iter().filter_map(|x| x.get("References").and_then(|r| r.as_arr())).flatten().find(|q| q.get("Reference") == Some(&Node::U64(h))).and_then(|q| q.get("Id")).and_then(|v| v.as_str()).unwrap();
+                        let k: usize = (old.els.len()..g.els.len()).find(|&e| g.prop_str(e, minibosses::NAME) == Some(id)).unwrap();
+                        let born: crate::ainb::Input = g.input(1, g.find_in(k, 1, minibosses::CREATE).unwrap()).unwrap();
+                        assert_eq!((g.el_name(born.src as usize), born.plug, born.flags & minibosses::UNSET), (crate::gerudo_card::AND, 1, 0), "{mode:?} {}: minion {i} waits for an AND", r.boss);
+                        let flags: Vec<Option<&str>> = crate::gerudo_card::multi_of(&g, born.src as usize).iter().map(|(e, _)| g.in_str(*e as usize, minibosses::FLAG_NAME)).collect();
+                        let (intro, w): (String, String) = (st.flag(), want(r.foes[i]));
+                        assert_eq!(flags, vec![Some(intro.as_str()), Some(w.as_str())], "{mode:?} {}: minion {i}", r.boss);
+                        asked += 1;
+                    }
+                }
+                assert_eq!(asked, minions::ROOMS.iter().map(|r| r.foes.len()).sum::<usize>());
+                println!("SOUL {mode:?}: {asked} boss minions wait for their soul, health {}", o.health);
             }
         }
     }
