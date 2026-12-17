@@ -32,6 +32,8 @@ pub const NUMBER_PANES: [(&str, u64); 3] = [NUM_PANE, TOTAL_PANE, NAME_PANE];
 pub const HUD_GROUP_PANE: (&str, u64) = ("N_InOut_00", 0x9794f522c0e1971b);
 const HUD_MAGIC_PANE: (&str, u64) = ("N_Pos_00", 0x0de1fda983bcd164);
 pub const HUD_TOGGLE_ANIM: (&str, u64) = ("IsTitleMenu", 0x5beed1ac1a2d0c54);
+pub const HUD_OWN_ANIM: (&str, u64) = ("IsVisibleInfo", 0x899e2ddeab88689e);
+const HUD_OWN_PANE: &str = "N_ScaleL_00";
 pub const HUD_TOGGLE_TEMPLATE: &str = "IsSubItemVisible";
 pub const HUD_SHOWN_FRAME: f32 = 1.0;
 pub const HUD_HIDDEN_FRAME: f32 = 0.0;
@@ -182,8 +184,11 @@ fn patch_player_status_buil(raw: &[u8], l: &Layout) -> Res<Vec<u8>> {
             out = buil::append_anim_target(&out, anim, like, buil::MOVE_Y_TARGET, pane)?;
         }
     }
-    let anim: Vas = Vas { template: HUD_TOGGLE_TEMPLATE, name: HUD_TOGGLE_ANIM.0, hash: HUD_TOGGLE_ANIM.1, pane_idx: group };
-    buil::append_visibility_anim(&out, &anim)
+    let own: usize = buil::pane_view(raw, HUD_OWN_PANE)?.idx;
+    for ((name, hash), pane_idx) in [(HUD_OWN_ANIM, own), (HUD_TOGGLE_ANIM, group)] {
+        out = buil::append_visibility_anim(&out, &Vas { template: HUD_TOGGLE_TEMPLATE, name, hash, pane_idx })?;
+    }
+    Ok(out)
 }
 
 const PATCHED_BUILS: [&str; 5] = [BUIL_NAME, PLAYER_STATUS_BUIL, MENU_OVERLAY_BUIL, GAME_OVER_BUIL, STAFF_ROLL_END_BUIL];
@@ -663,11 +668,14 @@ mod tests {
             let end: usize = group + 2 + pieces.len();
             assert_eq!((gv.end as usize, mv.end as usize), (end, end));
             let mut moved: Vec<(&str, usize)> = if follow { vec![(HEARTS_MOVE.0, group), (MAGIC_MOVE.0, group + 1)] } else { Vec::new() };
-            assert_eq!(buil::anim_names(a).unwrap().last().map(String::as_str), Some(HUD_TOGGLE_ANIM.0));
-            assert_eq!(buil::anim_targets(a, HUD_TOGGLE_ANIM.0).unwrap(), vec![buil::pane_anim_target(group, buil::VIS_TARGET).unwrap().to_vec()]);
-            let keys: Vec<(f32, f32)> = buil::visibility_keys(a, HUD_TOGGLE_ANIM.0).unwrap();
-            assert_eq!(keys.first(), Some(&(HUD_HIDDEN_FRAME, 0.0)));
-            assert_eq!(keys.last(), Some(&(HUD_SHOWN_FRAME, 1.0)));
+            let added: Vec<String> = buil::anim_names(a).unwrap().split_off(buil::anim_names(b).unwrap().len());
+            assert_eq!(added, [HUD_OWN_ANIM.0, HUD_TOGGLE_ANIM.0]);
+            for (anim, pane) in added.iter().zip([buil::pane_view(b, HUD_OWN_PANE).unwrap().idx, group]) {
+                assert_eq!(buil::anim_targets(a, anim).unwrap(), vec![buil::pane_anim_target(pane, buil::VIS_TARGET).unwrap().to_vec()], "{anim}");
+                let keys: Vec<(f32, f32)> = buil::visibility_keys(a, anim).unwrap();
+                assert_eq!(keys.first(), Some(&(HUD_HIDDEN_FRAME, 0.0)), "{anim}");
+                assert_eq!(keys.last(), Some(&(HUD_SHOWN_FRAME, 1.0)), "{anim}");
+            }
             for name in buil::anim_names(b).unwrap() {
                 let mut want: Vec<Vec<u8>> = buil::anim_targets(b, &name).unwrap();
                 if let Some(i) = moved.iter().position(|m| m.0 == name) {
@@ -677,6 +685,32 @@ mod tests {
             }
             assert!(moved.is_empty(), "{moved:?}");
             assert!(patch_player_status_buil(a, &l).is_err());
+        }
+    }
+
+    #[test]
+    fn feat_real_romfs_hiding_the_games_own_parts_hides_hearts_magic_guide_and_agony_and_no_flair_piece() {
+        let Some(p) = romfs_path() else { return };
+        let es: Vec<Entry> = sarc::parse(&Romfs::open(&p).unwrap().read_zs(BLARC_PATH).unwrap()).unwrap();
+        for b in copies(&es, PLAYER_STATUS_BUIL) {
+            let a: Vec<u8> = patch_player_status_buil(b, &layout::shipped().unwrap()).unwrap();
+            let names: Vec<String> = buil::pane_names(&a).unwrap();
+            let hidden: usize = match buil::anim_targets(&a, HUD_OWN_ANIM.0).unwrap().as_slice() {
+                [one] => buil::pane_of_target(one).unwrap().0,
+                more => panic!("{} targets", more.len()),
+            };
+            let goes = |pane: &str| -> bool {
+                let mut at: PaneView = buil::pane_view(&a, pane).unwrap();
+                while at.idx != hidden && at.idx != 0 {
+                    at = buil::pane_view(&a, &names[at.parent as usize]).unwrap();
+                }
+                at.idx == hidden
+            };
+            let parts: Vec<&str> = names.iter().map(String::as_str).filter(|n| n.starts_with("Pa_") && goes(n)).collect();
+            assert_eq!(parts, ["Pa_HeartGauge_00", "Pa_MpGauge_00", "Pa_GuideCross_00", "Pa_AgonyStone_00"]);
+            for (pane, _) in ICON_PANES.into_iter().chain(NUMBER_PANES).chain([TIME_PANE, HUD_GROUP_PANE, HUD_MAGIC_PANE]) {
+                assert!(!goes(pane), "{pane}");
+            }
         }
     }
 

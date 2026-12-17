@@ -481,4 +481,34 @@ mod tests {
         let want: (String, (f32, f32)) = (format!("{} {}", hud::MENU_OVERLAY_BUIL, hud::TOTAL_PANE.0), (1400.0, -200.0));
         assert_eq!(got, [&want]);
     }
+
+    #[test]
+    fn feat_real_romfs_flair_edits_the_three_graphs_that_show_the_hud_and_a_build_without_it_none() {
+        let Some(root) = ootrr_game::test_romfs::env_os().map(std::path::PathBuf::from).filter(|p| p.join("Banc").is_dir()) else {
+            return;
+        };
+        let d: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr_cli_graphs_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        let seed: String = d.join("seed.ootrr").display().to_string();
+        slice::generate_with(&Settings::default(), "flair graphs", &GenOpts::default()).unwrap().seed_file.write(P::new(&seed)).unwrap();
+        let game: String = root.display().to_string();
+        let graphs = |load: &str, extra: &[&str]| -> Vec<Option<Vec<u8>>> {
+            let load: std::path::PathBuf = d.join(load);
+            let at: String = load.display().to_string();
+            let base: [&str; 8] = [&seed, &game, &at, "m", "--host", "longshot", "--no-title-logo", "--no-hud-icon"];
+            build(&args(&[&base, extra].concat())).unwrap();
+            let romfs: std::path::PathBuf = load.join("m").join("romfs");
+            assert!(romfs.is_dir());
+            ["CloseHUD", "OpenCloseUnuseUIForMenu", "OpenCloseUnuseUIForEvent"].map(|g| fs::read(romfs.join("Sequence").join(format!("{g}.module.ainb"))).ok()).to_vec()
+        };
+        let off: Vec<Option<Vec<u8>>> = graphs("off", &[]);
+        let on: Vec<Option<Vec<u8>>> = graphs("on", &["--flair"]);
+        let _ = fs::remove_dir_all(&d);
+        assert_eq!(off, [None, None, None]);
+        for (i, b) in on.iter().enumerate() {
+            let again: Option<Error> = b.as_ref().and_then(|b| ootrr_core::flair::gameover::patch_hud_toggle_ainb(b).err());
+            assert_eq!(again.map(|e| e.to_string()).as_deref(), Some("format: flair hud toggle: the graph already toggles the HUD icons"), "graph {i}");
+        }
+    }
 }

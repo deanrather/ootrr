@@ -8,7 +8,7 @@ use crate::difficulty::flows::{
     SYSTEM,
 };
 use crate::error::{Error as E, Res};
-use crate::flair::hud::{HUD_HIDDEN_FRAME, HUD_SHOWN_FRAME, HUD_TOGGLE_ANIM};
+use crate::flair::hud::{HUD_HIDDEN_FRAME, HUD_OWN_ANIM, HUD_SHOWN_FRAME, HUD_TOGGLE_ANIM};
 use crate::flair::state::{GAME_OVER_COUNT, PLAY_FRAMES, PLAY_HOURS, PLAY_MIN_ONES, PLAY_MIN_TENS, SAVED_COUNTERS};
 use crate::romfs::Romfs;
 use crate::staging::Out;
@@ -41,6 +41,8 @@ const LOAD_OPEN_NODE: &str = "SeqExecuteLoadAndOpenScreen";
 const STOP_ANIM_NODE: &str = "SeqOneShotRequestStopAnimationScreen";
 const GET_BOOL_NODE: &str = "SeqQueryGetGameDataBool";
 const GET_STRUCT_NODE: &str = "SeqQueryGetNonStructGameDataStruct";
+const MASTER_NODE: &str = "SeqQueryIsProMasterMode";
+const STRUCT_CLASS: &str = "const void";
 const HUD_SCREEN: &str = "PlayerStatus_00";
 const PAUSE_SCREEN: &str = "MenuOverlay_00";
 const OPTION_DATA: &str = "OptionData";
@@ -55,8 +57,7 @@ const PTR: usize = 5;
 
 pub const PLUS_MENU_AINB: &str = "Sequence/PlusMenu.module.ainb";
 pub const MINUS_MENU_AINB: &str = "Sequence/MinusMenu.module.ainb";
-pub const UI_FOR_MENU_AINB: &str = "Sequence/OpenCloseUnuseUIForMenu.module.ainb";
-pub const UI_FOR_EVENT_AINB: &str = "Sequence/OpenCloseUnuseUIForEvent.module.ainb";
+const HUD_AINBS: [&str; 3] = ["Sequence/CloseHUD.module.ainb", "Sequence/OpenCloseUnuseUIForMenu.module.ainb", "Sequence/OpenCloseUnuseUIForEvent.module.ainb"];
 
 fn flow_mut<'a>(b: &'a mut Bf, name: &str) -> Res<&'a mut Flow> {
     b.flows.iter_mut().find(|f| f.name == name).ok_or_else(|| E::Msg(format!("flair gameover: missing flow {name}")))
@@ -550,25 +551,67 @@ pub fn patch_menu_refresh_ainb(raw: &[u8]) -> Res<Vec<u8>> {
     check_and_write(&a, "menu refresh")
 }
 
-fn subtitle_query(a: &Ainb) -> Res<usize> {
+fn source_of(a: &Ainb, i: usize, k: usize, name: &str) -> Option<usize> {
+    let x: Input = a.input(k, a.find_in(i, k, name)?)?;
+    usize::try_from(x.src).ok().filter(|s| *s < a.els.len())
+}
+
+fn subtitle_query(a: &Ainb) -> Res<Option<usize>> {
     let hits: Vec<usize> = a
         .find_els(GET_BOOL_NODE)
         .into_iter()
         .filter(|&i| a.in_str(i, "GameDataName") == Some(SUBTITLES))
-        .filter(|&i| {
-            let src: Option<i16> = a.find_in(i, PTR, "ParentStruct").and_then(|g| a.input(PTR, g)).map(|x| x.src);
-            src.and_then(|s| usize::try_from(s).ok()).is_some_and(|s| s < a.els.len() && a.el_name(s) == GET_STRUCT_NODE && a.in_str(s, FULL_NAME) == Some(OPTION_DATA))
-        })
+        .filter(|&i| source_of(a, i, PTR, "ParentStruct").is_some_and(|s| a.el_name(s) == GET_STRUCT_NODE && a.in_str(s, FULL_NAME) == Some(OPTION_DATA)))
         .collect();
     match hits.as_slice() {
-        [one] => Ok(*one),
-        [] => Err(E::Format("flair hud toggle: no OptionData.VoiceSubtitle query in the graph")),
+        [] => Ok(None),
+        [one] => Ok(Some(*one)),
         _ => Err(E::Format("flair hud toggle: more than one OptionData.VoiceSubtitle query in the graph")),
     }
 }
 
-fn add_stop(a: &mut Ainb, frame: f32, seed: &str) -> Res<usize> {
-    let anim: Vec<u8> = str_val(a, HUD_TOGGLE_ANIM.0);
+fn add_subtitle_query(a: &mut Ainb) -> Res<usize> {
+    let group: Vec<u8> = str_val(a, OPTION_DATA);
+    let parent: usize = a.add_node(
+        &Spec::query(GET_STRUCT_NODE, "ootrr-flair#option-data")
+            .idle(S32, "GameDataIndex", (-1i32).to_le_bytes().to_vec())
+            .idle(BOOL, "IsDirect", vec![0; 4])
+            .constant(STR, FULL_NAME, group)
+            .out_ptr("Value", STRUCT_CLASS),
+    )?;
+    let name: Vec<u8> = str_val(a, SUBTITLES);
+    let query: usize = a.add_node(
+        &Spec::query(GET_BOOL_NODE, "ootrr-flair#subtitles")
+            .idle(S32, "GameDataIndex", (-1i32).to_le_bytes().to_vec())
+            .idle(BOOL, "IsDirect", vec![0; 4])
+            .constant(STR, "GameDataName", name)
+            .linked_ptr("ParentStruct", STRUCT_CLASS, parent)
+            .out(BOOL, "Value"),
+    )?;
+    a.params[query].remove_plug(0, 0)?;
+    let b: u32 = a.pool.add("Value");
+    a.params[parent].add_plug(0, 0, Plug { a: query as u32, b, extra: Vec::new() })?;
+    Ok(query)
+}
+
+fn show_in_master(a: &mut Ainb, show: usize) -> Res<usize> {
+    let (sel, other): (usize, usize) = a.parent_of(show)?;
+    let query: Option<usize> = source_of(a, sel, BOOL, "Input").filter(|&q| a.el_type(sel) == BOOL_SELECTOR && a.el_name(q) == MASTER_NODE);
+    let hide: Option<usize> = a.params[sel].plugs.iter().position(|g| {
+        let k: usize = g.a as usize;
+        k < a.els.len() && a.s(g.b) == "True" && a.el_name(k) == VISIBLE_NODE && a.in_str(k, "ScreenName") == Some(HUD_SCREEN) && in_bool_const(a, k, "IsVisible") == Some(false)
+    });
+    match (query, hide) {
+        (Some(q), Some(at)) if a.s(a.params[sel].plugs[other].b) == "False" => {
+            a.params[sel].plugs[at].a = show as u32;
+            Ok(q)
+        }
+        _ => Err(E::Format("flair hud toggle: no selector hides the play HUD in Master")),
+    }
+}
+
+fn add_stop(a: &mut Ainb, anim: &str, frame: f32, seed: &str) -> Res<usize> {
+    let anim: Vec<u8> = str_val(a, anim);
     let screen: Vec<u8> = str_val(a, HUD_SCREEN);
     a.add_node(
         &Spec::node(STOP_ANIM_NODE, seed)
@@ -579,26 +622,36 @@ fn add_stop(a: &mut Ainb, frame: f32, seed: &str) -> Res<usize> {
     )
 }
 
+fn add_toggle(a: &mut Ainb, parent: usize, query: usize, anim: &str, on: f32, off: f32) -> Res<()> {
+    let seeds: [String; 3] = ["on", "off", "toggle"].map(|s| format!("ootrr-flair#{anim}-{s}"));
+    let yes: usize = add_stop(a, anim, on, &seeds[0])?;
+    let no: usize = add_stop(a, anim, off, &seeds[1])?;
+    let mut sel: Spec = Spec::composite(BOOL_SELECTOR, &seeds[2])
+        .prop(S32, "CalculateTiming", vec![0; 4])
+        .prop(BOOL, "ChildFrameSync", vec![0; 4])
+        .prop(BOOL, "InputValue", vec![0; 4])
+        .prop(BOOL, "IsNoSelectWhenChildBusy", vec![0; 4])
+        .linked(BOOL, "Input", query, 0)
+        .kid(yes, "True")
+        .kid(no, "False");
+    sel.link_extra = 8;
+    let node: usize = a.add_node(&sel)?;
+    append_kid(a, parent, node)
+}
+
 pub fn patch_hud_toggle_ainb(raw: &[u8]) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(raw)?;
     if a.find_els(STOP_ANIM_NODE).into_iter().any(|i| a.in_str(i, "ScreenName") == Some(HUD_SCREEN) && a.in_str(i, "AnimationName") == Some(HUD_TOGGLE_ANIM.0)) {
         return Err(E::Format("flair hud toggle: the graph already toggles the HUD icons"));
     }
     let parent: usize = shown_screen_parent(&a, HUD_SCREEN)?;
-    let query: usize = subtitle_query(&a)?;
-    let show: usize = add_stop(&mut a, HUD_SHOWN_FRAME, "ootrr-flair#hud-icons-show")?;
-    let hide: usize = add_stop(&mut a, HUD_HIDDEN_FRAME, "ootrr-flair#hud-icons-hide")?;
-    let mut sel: Spec = Spec::composite(BOOL_SELECTOR, "ootrr-flair#hud-icons-toggle")
-        .prop(S32, "CalculateTiming", vec![0; 4])
-        .prop(BOOL, "ChildFrameSync", vec![0; 4])
-        .prop(BOOL, "InputValue", vec![0; 4])
-        .prop(BOOL, "IsNoSelectWhenChildBusy", vec![0; 4])
-        .linked(BOOL, "Input", query, 0)
-        .kid(show, "True")
-        .kid(hide, "False");
-    sel.link_extra = 8;
-    let node: usize = a.add_node(&sel)?;
-    append_kid(&mut a, parent, node)?;
+    let master: usize = show_in_master(&mut a, parent)?;
+    let subtitles: usize = match subtitle_query(&a)? {
+        Some(i) => i,
+        None => add_subtitle_query(&mut a)?,
+    };
+    add_toggle(&mut a, parent, master, HUD_OWN_ANIM.0, HUD_HIDDEN_FRAME, HUD_SHOWN_FRAME)?;
+    add_toggle(&mut a, parent, subtitles, HUD_TOGGLE_ANIM.0, HUD_SHOWN_FRAME, HUD_HIDDEN_FRAME)?;
     check_and_write(&a, "hud toggle")
 }
 
@@ -610,8 +663,9 @@ pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &P) -> Res<()> {
     late.push(crate::qol::edit_plain(rf, &have, MAIN_UPDATE_AINB, patch_main_update_ainb)?);
     late.push(crate::qol::edit_plain(rf, &have, PLUS_MENU_AINB, patch_menu_refresh_ainb)?);
     late.push(crate::qol::edit_plain(rf, &have, MINUS_MENU_AINB, patch_menu_refresh_ainb)?);
-    late.push(crate::qol::edit_plain(rf, &have, UI_FOR_MENU_AINB, patch_hud_toggle_ainb)?);
-    late.push(crate::qol::edit_plain(rf, &have, UI_FOR_EVENT_AINB, patch_hud_toggle_ainb)?);
+    for path in HUD_AINBS {
+        late.push(crate::qol::edit_plain(rf, &have, path, patch_hud_toggle_ainb)?);
+    }
     Ok(())
 }
 
@@ -766,42 +820,113 @@ mod tests {
     }
 
     #[test]
-    fn real_romfs_hud_icons_follow_the_subtitle_option_when_the_hud_shows() {
+    fn feat_real_romfs_master_shows_the_flair_row_alone_and_subtitles_turn_the_row_on_and_off() {
         let Some(rf) = romfs() else { return };
-        let vanilla_sel: Ainb = Ainb::parse(&rf.read(UI_FOR_MENU_AINB).unwrap()).unwrap();
-        let like: usize = 61;
-        assert_eq!(vanilla_sel.el_type(like), BOOL_SELECTOR);
-        for (path, want_parent, want_query) in [(UI_FOR_MENU_AINB, 43usize, 73usize), (UI_FOR_EVENT_AINB, 54usize, 92usize)] {
+        for path in HUD_AINBS {
             let raw: Vec<u8> = rf.read(path).unwrap();
             let before: Ainb = Ainb::parse(&raw).unwrap();
-            assert_eq!(shown_screen_parent(&before, HUD_SCREEN).unwrap(), want_parent, "{path}");
-            assert_eq!(subtitle_query(&before).unwrap(), want_query, "{path}");
-            let kids_before: Vec<(usize, String)> = kids_of(&before, want_parent);
+            let after: Ainb = Ainb::parse(&patch_hud_toggle_ainb(&raw).unwrap()).unwrap();
+            for (master, subtitles) in [(false, false), (false, true), (true, false), (true, true)] {
+                let seen = |a: &Ainb| -> Vec<String> {
+                    let mut out: Vec<String> = Vec::new();
+                    hud_writes(a, graft_root(a).unwrap(), master, subtitles, &mut out);
+                    out.sort();
+                    out
+                };
+                let vanilla: &[&str] = if master { &["shown false"] } else { &["own parts as in Pro", "shown true"] };
+                assert_eq!(seen(&before), vanilla, "{path} before, master {master}");
+                let own: String = format!("IsVisibleInfo at {}", if master { 0 } else { 1 });
+                let row: String = format!("IsTitleMenu at {}", if subtitles { 1 } else { 0 });
+                assert_eq!(seen(&after), [row.as_str(), own.as_str(), "own parts as in Pro", "shown true"], "{path} master {master} subtitles {subtitles}");
+            }
+        }
+    }
+
+    fn hud_writes(a: &Ainb, i: usize, master: bool, subtitles: bool, out: &mut Vec<String>) {
+        if a.in_str(i, "ScreenName") == Some(HUD_SCREEN) && a.el_name(i) == VISIBLE_NODE {
+            out.push(format!("shown {}", in_bool_const(a, i, "IsVisible").unwrap()));
+        } else if a.in_str(i, "ScreenName") == Some(HUD_SCREEN) && a.el_name(i) == STOP_ANIM_NODE {
+            out.push(format!("{} at {}", a.in_str(i, "AnimationName").unwrap(), f32_in(a, i, "Frame")));
+        } else if a.el_name(i) == "SeqOneShotSetVisibleOfPlayerStatusScreenForProMode" {
+            out.push("own parts as in Pro".to_string());
+        }
+        let on: Option<bool> = match source_of(a, i, BOOL, "Input") {
+            Some(s) if a.el_name(s) == MASTER_NODE => Some(master),
+            Some(s) if Some(s) == subtitle_query(a).unwrap() => Some(subtitles),
+            _ => None,
+        };
+        for (kid, name) in kids_of(a, i) {
+            if on.is_none_or(|v| name == if v { "True" } else { "False" }) {
+                hud_writes(a, kid, master, subtitles, out);
+            }
+        }
+    }
+
+    fn block(a: &Ainb, i: usize) -> String {
+        crate::ainb::show::show(a).split("\nelement ").nth(i + 1).unwrap().split_once(' ').unwrap().1.trim_end().to_string()
+    }
+
+    fn ptr_class(a: &Ainb, i: usize) -> Vec<String> {
+        let at = |v: &[u8], o: usize| -> String { a.s(u32::from_le_bytes(v[o..o + 4].try_into().unwrap())).to_string() };
+        let ins: Vec<String> = a.input_ids(i, PTR).into_iter().map(|g| at(&a.ins[PTR], g * 20 + 4)).collect();
+        let outs: Vec<String> = (0..a.params[i].ioe[PTR][3]).map(|n| at(&a.outs[PTR], (a.params[i].ioe[PTR][2] + n) as usize * 8 + 4)).collect();
+        [ins, outs].concat()
+    }
+
+    #[test]
+    fn real_romfs_hud_graphs_get_two_selectors_like_the_games_own_and_keep_everything_else() {
+        let Some(rf) = romfs() else { return };
+        let menu: Ainb = Ainb::parse(&rf.read(HUD_AINBS[1]).unwrap()).unwrap();
+        let (like, bool_like, struct_like): (usize, usize, usize) = (61, 73, 74);
+        assert_eq!(menu.el_type(like), BOOL_SELECTOR);
+        for (path, [show, sel, hide, master], old_query) in [(HUD_AINBS[0], [57usize, 54, 55, 50], None), (HUD_AINBS[1], [43, 40, 41, 36], Some(73usize)), (HUD_AINBS[2], [54, 51, 52, 47], Some(92))] {
+            let raw: Vec<u8> = rf.read(path).unwrap();
+            let before: Ainb = Ainb::parse(&raw).unwrap();
+            assert_eq!(shown_screen_parent(&before, HUD_SCREEN).unwrap(), show, "{path}");
+            assert_eq!(subtitle_query(&before).unwrap(), old_query, "{path}");
             let out: Vec<u8> = patch_hud_toggle_ainb(&raw).unwrap();
             let back: Ainb = Ainb::parse(&out).unwrap();
             assert!(audit(&back).is_empty(), "{path}: {:?}", audit(&back));
             assert_eq!(back.write().unwrap(), out);
-            assert_eq!(back.els.len(), before.els.len() + 3, "{path}");
-            let kids: Vec<(usize, String)> = kids_of(&back, want_parent);
-            assert_eq!(&kids[..kids_before.len()], kids_before.as_slice(), "{path}");
-            let sel: usize = kids.last().unwrap().0;
-            assert_eq!(kids.len(), kids_before.len() + 1);
-            assert_eq!(back.el_type(sel), BOOL_SELECTOR);
-            assert_eq!(shape(&back, sel), shape(&vanilla_sel, like), "{path}");
-            assert_eq!(back.params[sel].pl, vanilla_sel.params[like].pl, "{path}");
-            let link: &Plug = &back.params[sel].group(0)[0];
-            assert_eq!((link.a as usize, back.s(link.b), link.extra.len()), (want_query, "Input", 8));
-            let x: Input = back.input(BOOL, back.find_in(sel, BOOL, "Input").unwrap()).unwrap();
-            assert_eq!((x.src as usize, x.plug), (want_query, 0));
-            let branch: Vec<(usize, String)> = kids_of(&back, sel);
-            assert_eq!(branch.iter().map(|k| k.1.as_str()).collect::<Vec<&str>>(), vec!["True", "False"]);
-            for ((node, _), frame) in branch.iter().zip([HUD_SHOWN_FRAME, HUD_HIDDEN_FRAME]) {
-                assert_eq!(back.el_name(*node), STOP_ANIM_NODE);
-                assert_eq!(back.in_str(*node, "ScreenName"), Some(HUD_SCREEN));
-                assert_eq!(back.in_str(*node, "AnimationName"), Some(HUD_TOGGLE_ANIM.0));
-                assert_eq!(f32_in(&back, *node, "Frame"), frame);
+            let n: usize = before.els.len();
+            assert_eq!(back.els.len(), n + if old_query.is_none() { 8 } else { 6 }, "{path}");
+            for i in (0..n).filter(|i| *i != show) {
+                let (from, to): (String, String) = (format!("-> element {hide} \"True\""), format!("-> element {show} \"True\""));
+                assert_eq!(block(&before, i).contains(&from), i == sel, "{path} {i}");
+                assert_eq!(block(&back, i), block(&before, i).replace(&from, &to), "{path} {i}");
             }
-            assert!(patch_hud_toggle_ainb(&out).is_err(), "{path} patched twice");
+            let query: usize = old_query.unwrap_or(n + 1);
+            assert_eq!(subtitle_query(&back).unwrap(), Some(query), "{path}");
+            if old_query.is_none() {
+                let want: [String; 2] = [
+                    block(&menu, struct_like).replace(&format!("element {bool_like} "), &format!("element {query} ")),
+                    block(&menu, bool_like).replace(&format!("from {struct_like}."), &format!("from {n}.")),
+                ];
+                assert_eq!(([n, query].map(|i| ptr_class(&back, i)), [n, query].map(|i| block(&back, i))), ([struct_like, bool_like].map(|i| ptr_class(&menu, i)), want));
+            }
+            let (kids, old): (Vec<(usize, String)>, Vec<(usize, String)>) = (kids_of(&back, show), kids_of(&before, show));
+            assert_eq!(&kids[..old.len()], old.as_slice(), "{path}");
+            assert_eq!(kids.len(), old.len() + 2, "{path}");
+            for ((node, _), from) in kids[old.len()..].iter().zip([master, query]) {
+                assert_eq!(shape(&back, *node), shape(&menu, like), "{path}");
+                assert_eq!(back.params[*node].pl, menu.params[like].pl, "{path}");
+                let link: &Plug = &back.params[*node].group(0)[0];
+                assert_eq!((link.a as usize, back.s(link.b), link.extra.len()), (from, "Input", 8), "{path}");
+                assert_eq!(source_of(&back, *node, BOOL, "Input"), Some(from), "{path}");
+            }
+        }
+    }
+
+    #[test]
+    fn real_romfs_hud_graphs_are_refused_a_second_time_and_when_master_does_not_hide_the_hud() {
+        let Some(rf) = romfs() else { return };
+        for (path, hide) in HUD_AINBS.into_iter().zip([55usize, 41, 52]) {
+            let raw: Vec<u8> = rf.read(path).unwrap();
+            let refusal = |raw: &[u8]| patch_hud_toggle_ainb(raw).unwrap_err().to_string();
+            assert_eq!(refusal(&patch_hud_toggle_ainb(&raw).unwrap()), "format: flair hud toggle: the graph already toggles the HUD icons", "{path}");
+            let mut a: Ainb = Ainb::parse(&raw).unwrap();
+            a.force_bool(hide, "IsVisible", true).unwrap();
+            assert_eq!(refusal(&a.write().unwrap()), "format: flair hud toggle: no selector hides the play HUD in Master", "{path}");
         }
     }
 
@@ -828,7 +953,9 @@ mod tests {
     #[test]
     fn real_romfs_added_node_has_the_shape_of_the_games_own() {
         let Some(rf) = romfs() else { return };
-        let checked: [&str; 10] = [
+        let checked: [&str; 12] = [
+            GET_BOOL_NODE,
+            GET_STRUCT_NODE,
             GET_NODE,
             SET_NODE,
             ADD_ONESHOT_NODE,
@@ -853,14 +980,13 @@ mod tests {
             }
         }
         let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
-        for (path, f) in [
-            (RETRY_AINB, patch_retry_ainb as fn(&[u8]) -> Res<Vec<u8>>),
-            (MAIN_UPDATE_AINB, patch_main_update_ainb as fn(&[u8]) -> Res<Vec<u8>>),
-            (PLUS_MENU_AINB, patch_menu_refresh_ainb as fn(&[u8]) -> Res<Vec<u8>>),
-            (MINUS_MENU_AINB, patch_menu_refresh_ainb as fn(&[u8]) -> Res<Vec<u8>>),
-            (UI_FOR_MENU_AINB, patch_hud_toggle_ainb as fn(&[u8]) -> Res<Vec<u8>>),
-            (UI_FOR_EVENT_AINB, patch_hud_toggle_ainb as fn(&[u8]) -> Res<Vec<u8>>),
-        ] {
+        let others: [(&str, fn(&[u8]) -> Res<Vec<u8>>); 4] = [
+            (RETRY_AINB, patch_retry_ainb),
+            (MAIN_UPDATE_AINB, patch_main_update_ainb),
+            (PLUS_MENU_AINB, patch_menu_refresh_ainb),
+            (MINUS_MENU_AINB, patch_menu_refresh_ainb),
+        ];
+        for (path, f) in others.into_iter().chain(HUD_AINBS.map(|p| (p, patch_hud_toggle_ainb as fn(&[u8]) -> Res<Vec<u8>>))) {
             let raw: Vec<u8> = rf.read(path).unwrap();
             let before_n: usize = Ainb::parse(&raw).unwrap().els.len();
             let back: Ainb = Ainb::parse(&f(&raw).unwrap()).unwrap();

@@ -1282,6 +1282,17 @@ mod tests {
     }
 
     #[test]
+    fn real_romfs_the_hud_animations_have_the_hashes_the_game_gives_their_names() {
+        let Some(mut rf) = romfs() else { return };
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(BLARC).unwrap()).unwrap();
+        for ((name, hash), file) in [(crate::flair::hud::HUD_OWN_ANIM, "PaItemMenu_00.buil"), (crate::flair::hud::HUD_TOGGLE_ANIM, "SystemLoadList_00.buil")] {
+            let d: &[u8] = by_name(&es, file);
+            let da: Dict = read_dict(d, ANIM).unwrap();
+            assert_eq!(da.hashes[need(d, &da, name, "animation").unwrap()], hash, "{name}");
+        }
+    }
+
+    #[test]
     fn real_romfs_null_pane_and_visibility_anim_append_cleanly() {
         let Some(mut rf) = romfs() else { return };
         let raw: Vec<u8> = rf.read_zs(BLARC).unwrap();
