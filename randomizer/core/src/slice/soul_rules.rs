@@ -230,13 +230,15 @@ pub fn swapped_flying(files: &mut [JS], picks: &[crate::enemy_rando::plan::Pick]
         let Some(p) = picks.iter().find(|p| p.from != p.to && hs.contains(&p.hash)) else {
             return Ok(());
         };
-        let Some(base) = r.strip_suffix(&old) else {
-            return Err(E::Msg(format!("enemy souls: the flying pot {name} has no {FLYING_POT} soul to swap")));
+        let new: String = match held.get(&p.id) {
+            Some(t) => format!(" and ({t})"),
+            None => String::new(),
         };
-        *r = match held.get(&p.id) {
-            Some(t) => format!("{base} and ({t})"),
-            None => base.to_string(),
-        };
+        match r.matches(old.as_str()).count() {
+            0 => *r = format!("({}){new}", r.trim()),
+            1 => *r = r.replacen(old.as_str(), &new, 1),
+            _ => return Err(E::Msg(format!("enemy souls: the flying pot {name} has its {FLYING_POT} soul twice"))),
+        }
         n += 1;
         Ok(())
     })?;
