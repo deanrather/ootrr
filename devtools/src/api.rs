@@ -12,6 +12,8 @@ use ootrr_web::req::Req;
 use crate::attach;
 use crate::ear::{Ear, Facts};
 use crate::files::Files;
+use crate::flag_watch::{self, Watcher};
+use crate::graph_live::{Group, Groups};
 use crate::fills::Fills;
 use crate::gs;
 use crate::gs_map::{self, Index as GsIndex, RegionCatalog};
@@ -52,6 +54,7 @@ struct Shown {
     lib: Library,
     flags: Option<crate::flags::FlagIndex>,
     skins: crate::skins::Cache,
+    groups: Option<(String, Option<usize>, Arc<Groups>)>,
 }
 
 #[derive(Default, Clone)]
@@ -77,14 +80,17 @@ pub struct Api {
     warps: Warps,
     finder: Finder,
     ear: Mutex<Ear>,
+    flag_watch: Watcher,
     control_pid: Mutex<Option<u32>>,
     placing: Mutex<()>,
     recoloring: Mutex<()>,
     skinning: Mutex<()>,
     editing: Mutex<()>,
+    page_dir: Option<PB>,
     fills: Fills,
     gs_index: Mutex<Option<Arc<GsIndex>>>,
     gs_regions: Mutex<Option<Arc<RegionCatalog>>>,
+    score_port: Option<u16>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -100,11 +106,11 @@ fn once<T>(c: &OnceLock<T>, load: impl FnOnce() -> Res<T>) -> Res<&T> {
 }
 
 impl Answer {
-    fn bytes(kind: &'static str, body: Vec<u8>) -> Answer {
+    pub fn bytes(kind: &'static str, body: Vec<u8>) -> Answer {
         Answer { status: 200, kind, body, open: false }
     }
 
-    fn json(j: &Json) -> Answer {
+    pub fn json(j: &Json) -> Answer {
         Answer::bytes("application/json", j.to_string().into_bytes())
     }
 
@@ -148,6 +154,9 @@ fn is_longshot_get(path: &str) -> bool {
             | "/api/gs/state"
             | "/api/gs/map"
             | "/api/skin/recipes"
+            | "/api/flags/live"
+            | "/api/graph/live"
+            | "/api/graph/active"
     )
 }
 
@@ -178,7 +187,20 @@ fn is_longshot_post(path: &str) -> bool {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), skinning: Mutex::new(()), editing: Mutex::new(()), fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None) }
+        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), flag_watch: Watcher::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), skinning: Mutex::new(()), editing: Mutex::new(()), page_dir: None, fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None), score_port: None }
+    }
+
+    pub fn with_score_port(mut self, port: Option<u16>) -> Api {
+        self.score_port = port;
+        self
+    }
+
+    pub fn score_port(&self) -> Option<u16> {
+        self.score_port
+    }
+
+    pub fn scores_dir(&self) -> Option<PB> {
+        self.remake_dir()
     }
 
     pub fn with_longshot_mod(mut self, dir: Option<PB>) -> Api {
@@ -595,6 +617,15 @@ impl Api {
         crate::editor_live::run(tools, &target, &op)
     }
 
+    pub fn page_file(&self, path: &str) -> Option<Vec<u8>> {
+        page::get(Some(self.page_dir.as_deref()?), path).map(|f| f.1)
+    }
+
+    pub fn with_page_dir(mut self, dir: Option<PB>) -> Api {
+        self.page_dir = dir;
+        self
+    }
+
     fn placements_file(&self) -> Hr<PB> {
         Ok(crate::placements::path(&self.require_enemy_repo_root()?))
     }
@@ -752,6 +783,88 @@ impl Api {
             }
         }
         Ok(Json::obj().with("ok", true.into()).with("target_pid", pid.map(|p| Json::Int(i64::from(p))).unwrap_or(Json::Null)))
+    }
+
+    fn game_pipe(&self) -> Hr<Result<(&P, u32, String), String>> {
+        let off = |why: &str| Ok(Err(why.to_string()));
+        if !(self.desktop && self.look) {
+            return off("this program isn't looking for a running game");
+        }
+        let Some(tools) = self.tools.as_deref() else {
+            return off("live flags need the playtest tools folder");
+        };
+        let pid: Option<u32> = self.live()?.game_pid();
+        let Some(pid) = pid else {
+            return off("no running game is connected");
+        };
+        let row: Row = match self.finder.rows_for(tools, pid) {
+            None => return off("looking for the game's control pipe"),
+            Some(Err(e)) => return off(&e),
+            Some(Ok(rows)) => match rows.into_iter().find(|r| r.pid == pid && !r.pipe.is_empty()) {
+                Some(r) => r,
+                None => return off("this game has no control pipe: start it from the playtest tools or with HOS_CONTROL set"),
+            },
+        };
+        Ok(Ok((tools, pid, warp::pipe_path(&row))))
+    }
+
+    fn flags_live(&self, want: &str, since: u64) -> Hr<Json> {
+        Ok(match self.game_pipe()? {
+            Err(why) => self.flag_watch.idle(&why, since),
+            Ok((tools, pid, pipe)) => self.flag_watch.ask(tools, pid, &pipe, flag_watch::want_of(want), since),
+        })
+    }
+
+    fn graph_live(&self, map: &str, mi: Option<usize>, key: &str, since: u64) -> Hr<Json> {
+        let (tools, pid, pipe): (&P, u32, String) = match self.game_pipe()? {
+            Err(why) => return Ok(self.flag_watch.graph_idle(&why, since)),
+            Ok(t) => t,
+        };
+        let id: String = format!("{map}|{mi:?}|{key}");
+        if !self.flag_watch.graph_is(&id) {
+            let (rec, maps): (Option<Json>, Vec<String>) = self.with(|s| {
+                let all: Json = crate::graph::map_graphs(&mut s.lib, map, mi)?;
+                let rec: Option<Json> = all.get("groups").and_then(|g| g.get(key)).cloned();
+                let maps: Vec<String> = rec.as_ref().and_then(|r| r.get("scene")).and_then(Json::as_str).map(|scene| crate::graph::maps_with(&s.lib.defs, scene)).unwrap_or_default();
+                Ok((rec, maps))
+            })?;
+            let rec: Json = rec.ok_or_else(|| Fail::new(404, &format!("no logic group {key} on {map}")))?;
+            self.flag_watch.set_graph(&id, Group::of(&rec), maps);
+        }
+        Ok(self.flag_watch.ask_graph(tools, pid, &pipe, since))
+    }
+
+    fn first_mod(&self, r: &Req) -> Hr<Option<usize>> {
+        match r.param("mod") {
+            Some("none") | Some("") => Ok(None),
+            Some(t) => Ok(Some(t.parse().map_err(|_| Fail::bad("mod is not a number"))?)),
+            None => self.with(|s| Ok(if s.lib.mods.is_empty() { None } else { Some(0) })),
+        }
+    }
+
+    fn graph_active(&self, mi: Option<usize>) -> Hr<Json> {
+        let (tools, pid, pipe): (&P, u32, String) = match self.game_pipe()? {
+            Err(why) => return Ok(self.flag_watch.active_idle(&why)),
+            Ok(t) => t,
+        };
+        let map: Option<String> = self.flag_watch.game_map();
+        let groups: Option<Arc<Groups>> = match map.as_deref() {
+            None => None,
+            Some(m) => Some(self.with(|s| {
+                if let Some((k, i, g)) = &s.groups
+                    && k == m
+                    && *i == mi
+                {
+                    return Ok(g.clone());
+                }
+                let base: String = ground_map(&s.lib.defs, m).unwrap_or_default();
+                let g: Arc<Groups> = Arc::new(crate::graph::groups_on(&mut s.lib, &base, mi)?);
+                s.groups = Some((m.to_string(), mi, g.clone()));
+                Ok(g)
+            })?),
+        };
+        let on: Option<(&str, &Groups)> = map.as_deref().zip(groups.as_deref());
+        Ok(self.flag_watch.ask_active(tools, pid, &pipe, on))
     }
 
     fn live_games(&self) -> Hr<Json> {
@@ -964,7 +1077,7 @@ impl Api {
         let lib: Library = Library::open(Files::open(game, update)?, found)?;
         let name: String = game.file_name().and_then(|n| n.to_str()).unwrap_or("game").to_string();
         let n: usize = lib.defs.len();
-        *slot = Some(Shown { name, game: update.is_none().then(|| game.to_path_buf()), lib, flags: None, skins: Default::default() });
+        *slot = Some(Shown { name, game: update.is_none().then(|| game.to_path_buf()), lib, flags: None, skins: Default::default(), groups: None });
         *lock(&self.gs_index) = None;
         *lock(&self.paths) = OpenPaths {
             game: game.to_string_lossy().into_owned(),
@@ -1003,6 +1116,7 @@ impl Api {
             .with("data_dir", dd_set.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default().as_str().into())
             .with("resolved_data_dir", dd_res.as_str().into())
             .with("why", lock(&self.why).as_str().into())
+            .with("score_port", self.score_port.map_or(Json::Null, |p| Json::Int(i64::from(p))))
     }
 
     fn get(&self, r: &Req) -> Hr<Answer> {
@@ -1074,11 +1188,7 @@ impl Api {
             "/api/graph/gates" | "/data/logic-graphs/gates.json" => Answer::json(&Json::obj().with("gates", Json::obj()).with("maps", Json::obj())),
             "/api/graph/map" => {
                 let name: &str = p("name")?;
-                let mi: Option<usize> = match r.param("mod") {
-                    Some("none") | Some("") => None,
-                    Some(t) => Some(t.parse().map_err(|_| Fail::bad("mod is not a number"))?),
-                    None => self.with(|s| Ok(if s.lib.mods.is_empty() { None } else { Some(0) }))?,
-                };
+                let mi: Option<usize> = self.first_mod(r)?;
                 Answer::json(&self.with(|s| crate::graph::map_graphs(&mut s.lib, name, mi))?)
             }
             "/api/graph/ai" => {
@@ -1105,20 +1215,12 @@ impl Api {
             }
             "/api/graph/ainb" => {
                 let rel: &str = p("path")?;
-                let mi: Option<usize> = match r.param("mod") {
-                    Some("none") | Some("") => None,
-                    Some(t) => Some(t.parse().map_err(|_| Fail::bad("mod is not a number"))?),
-                    None => self.with(|s| Ok(if s.lib.mods.is_empty() { None } else { Some(0) }))?,
-                };
+                let mi: Option<usize> = self.first_mod(r)?;
                 Answer::json(&self.with(|s| crate::graph::standalone_ainb(&mut s.lib, rel, mi))?)
             }
             "/api/graph/eventflow" => {
                 let name: &str = p("name")?;
-                let mi: Option<usize> = match r.param("mod") {
-                    Some("none") | Some("") => None,
-                    Some(t) => Some(t.parse().map_err(|_| Fail::bad("mod is not a number"))?),
-                    None => self.with(|s| Ok(if s.lib.mods.is_empty() { None } else { Some(0) }))?,
-                };
+                let mi: Option<usize> = self.first_mod(r)?;
                 Answer::json(&self.with(|s| crate::eventflow::eventflow_graph(&mut s.lib, name, mi))?)
             }
             "/api/flags/summary" => Answer::json(&self.with(|s| {
@@ -1128,6 +1230,12 @@ impl Api {
                 };
                 Ok(flags.summary_json())
             })?),
+            "/api/flags/live" => Answer::json(&self.flags_live(r.param("flags").unwrap_or(""), r.param("since").and_then(|s| s.parse().ok()).unwrap_or(0))?),
+            "/api/graph/live" => {
+                let mi: Option<usize> = self.first_mod(r)?;
+                Answer::json(&self.graph_live(p("map")?, mi, p("key")?, r.param("since").and_then(|s| s.parse().ok()).unwrap_or(0))?)
+            }
+            "/api/graph/active" => Answer::json(&self.graph_active(self.first_mod(r)?)?),
             "/api/flags/detail" => {
                 let q: &str = p("q")?;
                 let res: Option<Json> = self.with(|s| {
@@ -1302,7 +1410,6 @@ impl Api {
                 Answer::json(&logic_win::target(w.as_deref(), m.as_deref(), p("kind")?, p("id")?, r.param("region"))?)
             }
             "/api/logic-win/pool" => Answer::json(&logic_win::pool(self.world_dir().as_deref())?),
-            "/api/score-weights" => Answer::json(&crate::scores::load(self.remake_dir().as_deref())?),
             "/api/skins" => {
                 let kind: &str = p("kind")?;
                 if !crate::skins::valid(kind) {
@@ -1338,7 +1445,7 @@ impl Api {
             "/api/status" => Answer::json(&Json::obj().with("mode", "devtools".into()).with("services", Json::Arr(Vec::new()))),
             path if path.starts_with("/api/") => return Err(Fail::new(404, "no such endpoint")),
             path => {
-                let (kind, b): (&'static str, Vec<u8>) = page::get(path).ok_or_else(|| Fail::new(404, "no such page"))?;
+                let (kind, b): (&'static str, Vec<u8>) = page::get(self.page_dir.as_deref(), path).ok_or_else(|| Fail::new(404, "no such page"))?;
                 Answer::bytes(kind, b)
             }
         })
@@ -1578,13 +1685,6 @@ impl Api {
                 let (w, m): (Option<PB>, Option<PB>) = (self.world_dir(), self.remake_dir());
                 let res: Json = logic_win::save(w.as_deref(), m.as_deref(), &j)?;
                 self.invalidate_names();
-                Answer::json(&res)
-            }
-            "/api/score-weights" => {
-                if r.head("origin") != Some(own_origin(r).as_str()) {
-                    return Err(Fail::deny("score weight edits are accepted from this program's own page only"));
-                }
-                let res: Json = crate::scores::save(self.remake_dir().as_deref(), &j)?;
                 Answer::json(&res)
             }
             "/api/skin/live" => Answer::json(&self.skin_live(&j)?),
@@ -2552,7 +2652,6 @@ mod tests {
         assert_eq!(a.answer(&rq("GET", "/api/live/probe", &[], "")).status, 404);
         assert_ne!(a.answer(&rq("GET", "/api/tables/summary", &[], "")).status, 404);
         assert_ne!(a.answer(&rq("GET", "/api/logic-win/pool", &[], "")).status, 404);
-        assert_ne!(a.answer(&rq("GET", "/api/score-weights", &[], "")).status, 404);
         assert_ne!(a.answer(&rq("GET", "/api/enemies/difficulty", &[], "")).status, 404);
         assert_ne!(a.answer(&rq("POST", "/api/enemies/difficulty", &[("content-type", "application/json"), own], "{}")).status, 404);
         let d: PB = tools_dir("tables-no-modkit");
@@ -2983,119 +3082,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&mk);
     }
 
-    #[test]
-    fn score_weights_routes_work_without_longshot_mod_and_enforce_origin_and_validation() {
-        if std::env::var_os(crate::scores::WEIGHTS_ENV).filter(|v| !v.is_empty()).is_some() {
-            return;
-        }
-        struct CleanDir(PB);
-        impl Drop for CleanDir {
-            fn drop(&mut self) {
-                let _ = std::fs::remove_dir_all(&self.0);
-            }
-        }
-        let dd: PB = std::env::temp_dir().join(format!("ootrr-devtools-api-scores-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dd);
-        std::fs::create_dir_all(&dd).unwrap();
-        let _guard: CleanDir = CleanDir(dd.clone());
-
-        let api: Api = Api::new(false, false).with_data_dir(Some(dd.clone()));
-        assert!(!api.longshot_mod_on());
-        let weights_file: PB = dd.join(crate::scores::WEIGHTS_FILE);
-        let expected_path: String = crate::gs::shown(&weights_file);
-
-        let missing_res: Answer = api.answer(&rq("GET", "/api/score-weights", &[], ""));
-        assert_eq!(missing_res.status, 200);
-        let missing_j: Json = ootrr_core::json::parse(&String::from_utf8(missing_res.body).unwrap()).unwrap();
-        assert_eq!(missing_j.get("found"), Some(&Json::Bool(false)));
-        assert_eq!(missing_j.get("weights_path").and_then(Json::as_str), Some(expected_path.as_str()));
-        assert_eq!(missing_j.get("version"), Some(&Json::Int(1)));
-        assert_eq!(missing_j.get("settings_count"), Some(&Json::Int(0)));
-        assert!(missing_j.get("catalog").and_then(Json::as_arr).is_some_and(|a| !a.is_empty()));
-
-        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
-        let json_ct: (&str, &str) = ("content-type", "application/json");
-        assert_eq!(api.answer(&rq("POST", "/api/score-weights", &[json_ct], "{}")).status, 403);
-        assert_eq!(api.answer(&rq("POST", "/api/score-weights", &[json_ct, ("origin", "https://evil.example")], "{}")).status, 403);
-        assert_eq!(api.answer(&rq("POST", "/api/score-weights", &[json_ct, ("origin", "http://127.0.0.1:1")], "{}")).status, 403);
-        assert_eq!(api.answer(&rq("POST", "/api/score-weights", &[("content-type", "text/plain"), own], "{}")).status, 415);
-
-        for bad in [
-            "{bad",
-            "[]",
-            "{}",
-            r#"{"version":2,"settings":{}}"#,
-            r#"{"version":1,"settings":{"open_forest":{"category":"bogus","options":{}}}}"#,
-            r#"{"version":1,"settings":{"enemy_health":{"category":"heat","knots":[{"value":100,"entropy":0,"heat":0},{"value":100,"entropy":0,"heat":5}]}}}"#,
-            r#"{"version":1,"settings":{"no_heart_drops":{"category":"heat","options":{"true":{"entropy":1.5,"heat":3}}}}}"#,
-        ] {
-            assert_eq!(api.answer(&rq("POST", "/api/score-weights", &[json_ct, own], bad)).status, 400, "{bad}");
-        }
-        assert!(!weights_file.exists());
-
-        let seeded: &str = "{\n  \"version\": 1,\n  \"settings\": {\n    \"no_heart_drops\": {\n      \"category\": \"heat\",\n      \"options\": {\n        \"false\": {\n          \"entropy\": 0,\n          \"heat\": 0\n        },\n        \"true\": {\n          \"entropy\": 0,\n          \"heat\": 3\n        }\n      }\n    }\n  }\n}\n";
-        std::fs::write(&weights_file, seeded).unwrap();
-        let found_res: Answer = api.answer(&rq("GET", "/api/score-weights", &[], ""));
-        assert_eq!(found_res.status, 200);
-        let found_j: Json = ootrr_core::json::parse(&String::from_utf8(found_res.body).unwrap()).unwrap();
-        assert_eq!(found_j.get("found"), Some(&Json::Bool(true)));
-        assert_eq!(found_j.get("weights_path").and_then(Json::as_str), Some(expected_path.as_str()));
-        assert_eq!(found_j.get("error"), Some(&Json::Null));
-        assert_eq!(found_j.get("settings_count"), Some(&Json::Int(1)));
-        assert_eq!(
-            found_j
-                .get("weights")
-                .and_then(|w| w.get("settings"))
-                .and_then(|s| s.get("no_heart_drops"))
-                .and_then(|e| e.get("options"))
-                .and_then(|o| o.get("true"))
-                .and_then(|d| d.get("heat")),
-            Some(&Json::Int(3))
-        );
-
-        let update_body: &str = r#"{"version":1,"settings":{"no_heart_drops":{"category":"heat","options":{"false":{"entropy":0,"heat":0},"true":{"entropy":0,"heat":7}}},"enemy_health":{"category":"heat","knots":[{"value":100,"entropy":0,"heat":0},{"value":500,"entropy":0,"heat":12}]}}}"#;
-        let post_res: Answer = api.answer(&rq("POST", "/api/score-weights", &[json_ct, own], update_body));
-        assert_eq!(post_res.status, 200, "{}", String::from_utf8_lossy(&post_res.body));
-        let post_j: Json = ootrr_core::json::parse(&String::from_utf8(post_res.body).unwrap()).unwrap();
-        assert_eq!(post_j.get("ok"), Some(&Json::Bool(true)));
-        assert_eq!(post_j.get("weights_path").and_then(Json::as_str), Some(expected_path.as_str()));
-        assert_eq!(post_j.get("settings_count"), Some(&Json::Int(2)));
-        assert_eq!(
-            post_j.get("summary").and_then(|s| s.get("max_heat")).and_then(|m| m.get("heat")),
-            Some(&Json::Int(19))
-        );
-
-        assert!(!weights_file.with_extension("json.tmp").exists());
-        let disk_text: String = std::fs::read_to_string(&weights_file).unwrap();
-        assert!(!disk_text.contains("\r\n"));
-        assert!(disk_text.ends_with('\n'));
-        let disk_j: Json = ootrr_core::json::parse(&disk_text).unwrap();
-        assert_eq!(
-            disk_j
-                .get("settings")
-                .and_then(|s| s.get("no_heart_drops"))
-                .and_then(|e| e.get("options"))
-                .and_then(|o| o.get("true"))
-                .and_then(|d| d.get("heat")),
-            Some(&Json::Int(7))
-        );
-
-        let reloaded_res: Answer = api.answer(&rq("GET", "/api/score-weights", &[], ""));
-        assert_eq!(reloaded_res.status, 200);
-        let reloaded_j: Json = ootrr_core::json::parse(&String::from_utf8(reloaded_res.body).unwrap()).unwrap();
-        assert_eq!(reloaded_j.get("found"), Some(&Json::Bool(true)));
-        assert_eq!(reloaded_j.get("settings_count"), Some(&Json::Int(2)));
-        assert_eq!(
-            reloaded_j
-                .get("weights")
-                .and_then(|w| w.get("settings"))
-                .and_then(|s| s.get("no_heart_drops"))
-                .and_then(|e| e.get("options"))
-                .and_then(|o| o.get("true"))
-                .and_then(|d| d.get("heat")),
-            Some(&Json::Int(7))
-        );
-    }
 
     #[test]
     fn live_select_enforces_origin_updates_target_pid_and_resets_control_pid() {
@@ -3270,6 +3256,7 @@ mod tests {
             },
             flags: None,
             skins: Default::default(),
+            groups: None,
         });
         let u1: Answer = api.answer(&no_game);
         assert_eq!(u1.status, 200);

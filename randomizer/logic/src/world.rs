@@ -413,15 +413,7 @@ impl World {
             }
             counts_as[a] = Some((b, *n));
         }
-        let mut users: Vec<Vec<u32>> = vec![Vec::new(); items.len()];
-        let mut tod_users: Vec<u32> = Vec::new();
-        let ne: usize = exits.len();
-        for (e, x) in exits.iter().enumerate() {
-            index_rule(&x.rule, e as u32, &mut users, &mut tod_users);
-        }
-        for (l, x) in locs.iter().enumerate() {
-            index_rule(&x.rule, (ne + l) as u32, &mut users, &mut tod_users);
-        }
+        let (users, tod_users): (Vec<Vec<u32>>, Vec<u32>) = index_all(&exits, &locs, items.len());
         let real: Vec<LocId> = (0..locs.len()).filter(|l| locs[*l].event.is_none()).collect();
         Ok(World {
             regions,
@@ -476,9 +468,27 @@ impl World {
         Ok(out)
     }
 
+    pub fn reindex(&mut self) {
+        let (users, tod_users): (Vec<Vec<u32>>, Vec<u32>) = index_all(&self.exits, &self.locs, self.items.len());
+        self.users = users;
+        self.tod_users = tod_users;
+    }
+
     pub fn nspots(&self) -> usize {
         self.exits.len() + self.locs.len()
     }
+}
+
+fn index_all(exits: &[Exit], locs: &[Loc], n: usize) -> (Vec<Vec<u32>>, Vec<u32>) {
+    let mut users: Vec<Vec<u32>> = vec![Vec::new(); n];
+    let mut tod_users: Vec<u32> = Vec::new();
+    for (e, x) in exits.iter().enumerate() {
+        index_rule(&x.rule, e as u32, &mut users, &mut tod_users);
+    }
+    for (l, x) in locs.iter().enumerate() {
+        index_rule(&x.rule, (exits.len() + l) as u32, &mut users, &mut tod_users);
+    }
+    (users, tod_users)
 }
 
 fn index_rule(r: &Rule, spot: u32, users: &mut [Vec<u32>], tod_users: &mut Vec<u32>) {

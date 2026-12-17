@@ -3,7 +3,6 @@ use crate::logic_json::Json as JS;
 
 pub const CALL: &str = "has_soul(";
 pub const BABA: &str = "Deku_Baba_Soul";
-pub const SKULLTULA: &str = "Skulltula_Soul";
 pub const POE: &str = "Poe_Soul";
 pub const SKULL_KID: &str = "Skull_Kid_Soul";
 pub const EVENTS: [&str; 2] = ["Deku Baba Sticks", "Deku Baba Nuts"];
@@ -41,10 +40,6 @@ fn region_name(fields: &[(String, JS)]) -> &str {
     fields.iter().find(|(k, _)| k == "region_name").and_then(|(_, v)| v.as_str()).unwrap_or("")
 }
 
-fn is_gs(name: &str) -> bool {
-    name.contains(" GS ") || name.ends_with(" GS")
-}
-
 fn wrap(files: &mut [JS], region: &str, event: &str, soul: &str) -> usize {
     let mut n: usize = 0;
     for f in files.iter_mut() {
@@ -80,38 +75,6 @@ fn wrap(files: &mut [JS], region: &str, event: &str, soul: &str) -> usize {
     n
 }
 
-fn wrap_gs(files: &mut [JS]) -> usize {
-    let mut n: usize = 0;
-    for f in files.iter_mut() {
-        let JS::Arr(regions) = f else {
-            continue;
-        };
-        for reg in regions.iter_mut() {
-            let JS::Obj(fields) = reg else {
-                continue;
-            };
-            for (k, v) in fields.iter_mut() {
-                if k != "locations" {
-                    continue;
-                }
-                let JS::Obj(locs) = v else {
-                    continue;
-                };
-                for (name, rule) in locs.iter_mut() {
-                    if !is_gs(name) {
-                        continue;
-                    }
-                    if let JS::Str(r) = rule {
-                        *rule = JS::Str(format!("({}) and {SKULLTULA}", r.trim()));
-                        n += 1;
-                    }
-                }
-            }
-        }
-    }
-    n
-}
-
 pub fn apply(files: &mut [JS], on: bool) -> R<usize> {
     if !on {
         return Ok(0);
@@ -131,11 +94,6 @@ pub fn apply(files: &mut [JS], on: bool) -> R<usize> {
             n => return Err(E::Msg(format!("enemy souls: the logic {loc} in {region} was found {n} times instead of once"))),
         }
     }
-    let gs: usize = wrap_gs(files);
-    if gs == 0 {
-        return Err(E::Msg("enemy souls: no Gold Skulltula locations were found in logic".to_string()));
-    }
-    done += gs;
     Ok(done)
 }
 
@@ -187,11 +145,11 @@ fn area_for_region_name(reg: &str) -> Option<&'static str> {
         })
 }
 
-pub fn apply_mode(files: &mut [JS], d: &crate::slice::data::Data, mode: crate::enemy_souls::Mode) -> R<usize> {
+pub fn apply_mode(files: &mut [JS], mode: crate::enemy_souls::Mode) -> R<usize> {
     match mode {
         crate::enemy_souls::Mode::Off => Ok(0),
         crate::enemy_souls::Mode::Enemies => apply(files, true),
-        crate::enemy_souls::Mode::Regional => apply_regional(files, d),
+        crate::enemy_souls::Mode::Regional => apply_regional(files),
     }
 }
 
@@ -200,7 +158,7 @@ fn needs_regional_kill(r: &str) -> bool {
         .any(|t| t.starts_with("can_kill_") && t != "can_kill_scrub")
 }
 
-fn apply_regional(files: &mut [JS], d: &crate::slice::data::Data) -> R<usize> {
+fn apply_regional(files: &mut [JS]) -> R<usize> {
     let mut done: usize = 0;
     let baba_regions: [(&str, &str); 4] = [
         ("Deku Tree Lobby", "Deku_Tree_Soul"),
@@ -226,7 +184,6 @@ fn apply_regional(files: &mut [JS], d: &crate::slice::data::Data) -> R<usize> {
             n => return Err(E::Msg(format!("enemy souls: the logic {loc} in {region} was found {n} times instead of once"))),
         }
     }
-    let mut gs: usize = 0;
     for f in files.iter_mut() {
         let JS::Arr(regions) = f else {
             continue;
@@ -243,17 +200,6 @@ fn apply_regional(files: &mut [JS], d: &crate::slice::data::Data) -> R<usize> {
                 };
                 if k == "locations" {
                     for (name, rule) in entries.iter_mut() {
-                        if is_gs(name) {
-                            let area: Option<String> = crate::hints::area::area_of(d, name).or_else(|| area_for_region_name(&rname).map(str::to_string));
-                            let Some(tok) = area.as_deref().and_then(region_token_of) else {
-                                return Err(E::Msg(format!("enemy souls: Gold Skulltula location '{name}' in '{rname}' has no mapped region soul")));
-                            };
-                            if let JS::Str(r) = rule {
-                                *rule = JS::Str(format!("({}) and {tok}", r.trim()));
-                                gs += 1;
-                            }
-                            continue;
-                        }
                         if let JS::Str(r) = rule
                             && needs_regional_kill(r)
                         {
@@ -280,10 +226,6 @@ fn apply_regional(files: &mut [JS], d: &crate::slice::data::Data) -> R<usize> {
             }
         }
     }
-    if gs == 0 {
-        return Err(E::Msg("enemy souls: no Gold Skulltula locations were found in logic".to_string()));
-    }
-    done += gs;
     Ok(done)
 }
 
@@ -412,13 +354,12 @@ mod tests {
         assert_eq!(a.matches(BABA).count(), 8);
         assert_eq!(a.matches(POE).count(), 1);
         assert_eq!(a.matches(SKULL_KID).count(), 1);
-        let gs: usize = a.matches(SKULLTULA).count();
-        assert!(gs >= 96, "{gs}");
-        assert_eq!(got, 10 + gs);
+        assert_eq!(a.matches("Skulltula_Soul").count(), 0);
+        assert_eq!(got, 10);
         let d: D = D::load().unwrap();
         let none: WO = ww(&d, &[]).unwrap();
         let on: WO = ww(&d, &ON).unwrap();
-        for n in EVENTS.into_iter().chain(["Market 5 Big Poes", "LW Skull Kid", "KF GS Know It All House"]) {
+        for n in EVENTS.into_iter().chain(["Market 5 Big Poes", "LW Skull Kid"]) {
             let i: usize = none.loc(n).unwrap();
             let j: usize = on.loc(n).unwrap();
             assert_ne!(format!("{:?}", none.locs[i].rule.node), format!("{:?}", on.locs[j].rule.node), "{n}");
@@ -434,7 +375,7 @@ mod tests {
         f.extend(twin);
         assert!(apply(&mut f, true).is_err());
         let mut g: Vec<JS> = files();
-        assert!(apply(&mut g, true).unwrap() >= 106);
+        assert_eq!(apply(&mut g, true).unwrap(), 10);
     }
 
     #[test]
@@ -459,17 +400,16 @@ mod tests {
                 _ => None,
             })
             .flatten()
-            .filter(|(name, rule)| !is_gs(name) && matches!(rule, JS::Str(r) if needs_regional_kill(r)))
+            .filter(|(_, rule)| matches!(rule, JS::Str(r) if needs_regional_kill(r)))
             .count();
-        let got: usize = apply_mode(&mut f, &d, crate::enemy_souls::Mode::Regional).unwrap();
-        assert!(got >= 110 + total_kill_rules, "got={got} expected at least {}", 110 + total_kill_rules);
+        let got: usize = apply_mode(&mut f, crate::enemy_souls::Mode::Regional).unwrap();
+        assert_eq!(got, 10 + total_kill_rules);
         let reg_on: [(&str, &str); 1] = [(crate::enemy_souls::LOGIC, crate::enemy_souls::MODE_REGIONAL)];
         let none: WO = ww(&d, &[]).unwrap();
         let reg: WO = ww(&d, &reg_on).unwrap();
         for (loc, same) in [
             ("Market 5 Big Poes", false),
             ("LW Skull Kid", false),
-            ("KF GS Know It All House", false),
             ("DMC Hammer Grotto Chest", false),
             ("Colossus Grotto Beamos Chest", false),
             ("GV Octorok Grotto Chest", true),
@@ -486,6 +426,39 @@ mod tests {
             ("region_name".to_string(), JS::Str("Mystery Unmapped Room".to_string())),
             ("locations".to_string(), JS::Obj(vec![("Mystery Check".to_string(), JS::Str("can_kill_keese".to_string()))])),
         ])])];
-        assert!(apply_mode(&mut unmapped, &d, crate::enemy_souls::Mode::Regional).is_err());
+        assert!(apply_mode(&mut unmapped, crate::enemy_souls::Mode::Regional).is_err());
+    }
+
+    #[test]
+    fn soul_rules_leave_the_rule_of_every_gold_skulltula_unchanged_in_both_modes() {
+        let d: D = D::load().unwrap();
+        let gs: Vec<String> = crate::slice::gold_rules::names(&d);
+        assert_eq!(gs.len(), crate::gold_souls::COUNT);
+        let texts = |files: &[JS]| -> std::collections::BTreeMap<String, String> {
+            let mut out: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
+            for f in files {
+                let JS::Arr(regions) = f else { continue };
+                for reg in regions {
+                    let JS::Obj(fields) = reg else { continue };
+                    for (k, v) in fields {
+                        let (JS::Obj(es), true) = (v, k == "locations") else { continue };
+                        for (n, r) in es {
+                            if let (JS::Str(r), true) = (r, gs.contains(n)) {
+                                out.insert(n.clone(), r.clone());
+                            }
+                        }
+                    }
+                }
+            }
+            out
+        };
+        let was: std::collections::BTreeMap<String, String> = texts(&files());
+        assert_eq!(was.len(), crate::gold_souls::COUNT);
+        assert!(was.values().all(|r| !r.contains("can_kill_")));
+        for mode in [crate::enemy_souls::Mode::Enemies, crate::enemy_souls::Mode::Regional] {
+            let mut f: Vec<JS> = files();
+            apply_mode(&mut f, mode).unwrap();
+            assert_eq!(texts(&f), was, "{mode:?}");
+        }
     }
 }

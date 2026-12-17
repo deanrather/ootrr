@@ -8,7 +8,7 @@ use crate::difficulty::encounters as enc;
 use crate::difficulty::ground::{self, Ground as Gr};
 use crate::enemy_rando::data::{self as ed, Age, Source as Src};
 use crate::enemy_rando::door_locks as dl;
-use crate::custom_enemies::{self as cp, anubis as anf, beamos as bm, flare_dancer as fdf, leevers as lv, mad_scrub as msf, middle_boss_lizalfos as mlf, moblin_spear as rl, tektites as tk};
+use crate::custom_enemies::{self as cp, beamos as bm, leevers as lv, mad_scrub as msf, moblin_spear as rl, tektites as tk};
 use crate::enemy_rando::plan::{self as plan, Add as Ad, Pick as Pk};
 use crate::enemy_rando::swap_why::Why as W;
 use crate::difficulty::extras::{boss_rooms, files, fresh, gyaml as gy, own_body as obody, pos, raw, room, tally as tal, tied, EXT, KEYS, OWN, ROOM, SKIP_DIR, TIED};
@@ -1110,9 +1110,7 @@ pub fn write_forced(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<W
     if woke && !outs.iter().any(|o| o.path == wk::PACK) && !wk::done(rf, have)? {
         outs.extend(wk::stage(rf, have)?);
     }
-    anf::attach_banc_forced(rf, picks, forced, &mut outs)?;
-    fdf::attach_banc_forced(rf, picks, forced, &mut outs)?;
-    mlf::attach_banc_forced(rf, picks, forced, &mut outs)?;
+    cp::anchors::attach(rf, picks.iter().map(|p: &Pk| p.to.as_str()), &mut outs)?;
     Ok(Written { outs, leevers: picks.iter().any(|p| lv::is_custom(&p.to)), linked, fates, points })
 }
 
@@ -1300,9 +1298,7 @@ pub fn write_extras_put_with_notes(rf: &mut Rf, have: Hv, adds: &[Ad], notes: &m
     if woke && !outs.iter().any(|o| o.path == wk::PACK) && !wk::done(rf, have)? {
         outs.extend(wk::stage(rf, have)?);
     }
-    anf::attach_banc_extras(rf, &live, &mut outs)?;
-    fdf::attach_banc_extras(rf, &live, &mut outs)?;
-    mlf::attach_banc_extras(rf, &live, &mut outs)?;
+    cp::anchors::attach(rf, live.iter().map(|a| a.kind.as_str()), &mut outs)?;
     Ok((outs, puts, adds.len().saturating_sub(total_skipped)))
 }
 
@@ -1500,7 +1496,7 @@ mod tests {
                     let h: Option<u64> = hof(a);
                     let mine: bool = picks.iter().any(|p| Some(p.hash) == h && p.map == o.path.split('/').nth(1).unwrap_or(""));
                     let hidden_chair: bool = gy(a).contains("IronKnuckle_Chair") && a.get("Presence") == Some(&never_present());
-                    if !was.contains(a) && !mine && !hidden_chair && gy(a) != "Area" && gy(a) != enc::LEAF && gy(a) != anf::ANCHOR && gy(a) != enc::FINGERS {
+                    if !was.contains(a) && !mine && !hidden_chair && gy(a) != "Area" && gy(a) != enc::LEAF && gy(a) != cp::anchors::ANCHOR && gy(a) != enc::FINGERS {
                         stray.push(format!("{}: {:?} {}", o.path, h, gy(a)));
                     }
                 }

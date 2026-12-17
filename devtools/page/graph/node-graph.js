@@ -536,6 +536,43 @@ var NodeGraph = (function () {
       g.addEventListener('click', function (ev) { if (!moved) select({ type: 'wire', item: w.src }, g); ev.stopPropagation(); });
     }
 
+    var live = null;
+    function drawLive() {
+      drawnNodes.forEach(function (b) {
+        if (b.lg && b.lg.parentNode) b.lg.parentNode.removeChild(b.lg);
+        b.lg = null;
+        ['read', 'inferred', 'gone'].forEach(function (c) { b.g.classList.remove('ng-live-' + c); });
+        if (!live) return;
+        var d = live.nodes[b.n.id], lg = b.lg = el(b.g, 'g', { 'class': 'ng-live' });
+        if (d) {
+          b.g.classList.add('ng-live-' + d.how);
+          if (d.how !== 'unknown') el(lg, 'rect', { 'class': 'ng-live-box', x: -4, y: -4, width: b.w + 8, height: b.h + 8, rx: 8 });
+          if (d.flash !== null) el(lg, 'rect', { 'class': 'ng-live-flash', x: -4, y: -4, width: b.w + 8, height: b.h + 8, rx: 8, style: 'animation-delay:-' + d.flash + 'ms' });
+          var t = el(lg, 'text', { 'class': 'ng-lv-line', x: 0, y: -9 }, d.line);
+          if (d.tip) el(t, 'title', null, d.tip);
+        }
+        [['in', b.ins], ['out', b.outs]].forEach(function (s) {
+          s[1].forEach(function (p, i) {
+            var v = live.pins[b.n.id + '\u0000' + s[0] + '\u0000' + p.name];
+            if (!v) return;
+            var y = b.pinTop + i * ROW + ROW / 2 - 6;
+            el(lg, 'text', { 'class': 'ng-lv ng-lv-' + v.how, x: s[0] === 'in' ? -8 : b.w + 8, y: y, 'text-anchor': s[0] === 'in' ? 'end' : 'start' }, v.text);
+          });
+        });
+      });
+      wires.forEach(function (w) {
+        var how = live && w.a.type === 'n' && live.lit[w.a.id + '\u0000out\u0000' + w.a.pin];
+        if (!w.g) return;
+        w.g.classList.toggle('ng-live-on', !!how);
+        w.g.classList.toggle('ng-live-guess', how === 'inferred');
+      });
+    }
+
+    function setLive(v) {
+      live = v || null;
+      if (record) drawLive();
+    }
+
     function updateWires(id) {
       wires.forEach(function (w) {
         if (!w.draw || !w.hit) return;
@@ -730,6 +767,7 @@ var NodeGraph = (function () {
       wires.forEach(function (w) { if (w.draw) drawWire(w); else w.g = null; });
       updateWires(null);
       drawGameData();
+      drawLive();
       applyHighlight();
       if (viewFn) viewFn();
     }
@@ -749,6 +787,7 @@ var NodeGraph = (function () {
       nbSet = null;
       hl = null;
       gdItems = [];
+      live = null;
       ((opts && opts.folded) || []).forEach(function (id) { folded[id] = true; });
       if (record) {
         (record.nodes || []).forEach(function (n) { nodeById[n.id] = n; });
@@ -848,7 +887,7 @@ var NodeGraph = (function () {
     }
 
     return {
-      show: show, fit: fit, relayout: relayout, setGameData: setGameData, setNeighbourhood: setNeighbourhood, getFolded: getFolded,
+      show: show, fit: fit, relayout: relayout, setGameData: setGameData, setNeighbourhood: setNeighbourhood, getFolded: getFolded, setLive: setLive,
       focusNode: focusNode, getBounds: getBounds,
       getView: function () { return { x: view.x, y: view.y, k: view.k }; },
       setView: function (x, y, k) { view.x = x; view.y = y; if (k !== undefined) view.k = Math.min(4, Math.max(0.1, k)); applyView(); },

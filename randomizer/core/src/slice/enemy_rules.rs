@@ -583,11 +583,13 @@ mod tests {
         let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
         let ed: &ed::Data = ed::data().unwrap();
         let all: Vec<crate::settings::presets::Preset> = crate::settings::presets::builtin().unwrap();
-        assert_eq!(all.len(), 7, "add a part for the new built-in preset");
+        assert_eq!(all.len(), 10, "add a part for the new built-in preset");
         let p: &crate::settings::presets::Preset = &all[k];
         let base: crate::settings::Settings = p.apply(&crate::settings::Settings::default()).unwrap();
         let mut with: crate::settings::Settings = base.clone();
         with.set(crate::difficulty::RANDOMIZER, crate::settings::Value::s("random")).unwrap();
+        let mut without: crate::settings::Settings = base.clone();
+        without.set(crate::difficulty::RANDOMIZER, crate::settings::Value::s("off")).unwrap();
         let plan_s: crate::slice::support::Plan = crate::slice::support::plan(&with).unwrap();
         let (mut differ, mut checked, mut rooms, mut moved, mut lost): (usize, usize, usize, usize, usize) = (0, 0, 0, 0, 0);
         for i in 0..SEEDS {
@@ -629,7 +631,7 @@ mod tests {
                     lost += 1;
                 }
             }
-            let off: Generated = generate_data(&d, &base, &seed, &told).unwrap();
+            let off: Generated = generate_data(&d, &without, &seed, &told).unwrap_or_else(|e| panic!("{} {seed} with the option off: {e}", p.id));
             differ += (off.seed_file.placements != g.seed_file.placements) as usize;
             assert_ne!(off.seed_file.settings_string, g.seed_file.settings_string);
         }
@@ -638,7 +640,7 @@ mod tests {
         println!("{}: {SEEDS} seeds generated with Pure random, {checked} also replayed in a rebuilt world ({moved} skipped for entrances, {lost} not won in the plain world, shops on {}), {rooms} changed rooms, {differ} of {SEEDS} seeds place items differently from the option off", p.id, plan_s.shops.on());
     }
 
-    parts!(preset_run, preset_0_is_beatable_with_the_logic_option = 0, preset_1_is_beatable_with_the_logic_option = 1, preset_2_is_beatable_with_the_logic_option = 2, preset_3_is_beatable_with_the_logic_option = 3, preset_4_is_beatable_with_the_logic_option = 4, preset_5_is_beatable_with_the_logic_option = 5, preset_6_is_beatable_with_the_logic_option = 6);
+    parts!(preset_run, preset_0_is_beatable_with_the_logic_option = 0, preset_1_is_beatable_with_the_logic_option = 1, preset_2_is_beatable_with_the_logic_option = 2, preset_3_is_beatable_with_the_logic_option = 3, preset_4_is_beatable_with_the_logic_option = 4, preset_5_is_beatable_with_the_logic_option = 5, preset_6_is_beatable_with_the_logic_option = 6, preset_7_is_beatable_with_the_logic_option = 7, preset_8_is_beatable_with_the_logic_option = 8, preset_9_is_beatable_with_the_logic_option = 9);
 
     #[test]
     fn a_name_that_is_missing_or_double_is_refused() {

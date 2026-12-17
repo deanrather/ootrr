@@ -3,7 +3,8 @@ use std::path::Path as P;
 
 use crate::boss_souls::carrier::{self, Carrier};
 use crate::boss_souls::chest::CONTENT;
-use crate::boss_souls::{of_item, of_tag, Boss};
+use crate::boss_shuffle::Pairing as Pg;
+use crate::boss_souls::{of_item, of_tag, said, Boss};
 use crate::byml::{Byml, Node};
 use crate::error::{Error as E, Res};
 use crate::msbt::Msbt;
@@ -144,9 +145,9 @@ pub fn add_rows(tables: &mut [Vec<u8>; 3], tag: &str, p: &Pose) -> Res<()> {
     Ok(())
 }
 
-pub fn put_texts(m: &mut Msbt, tag: &str) -> Res<()> {
+pub fn put_texts(m: &mut Msbt, tag: &str, door: Option<&Pg>) -> Res<()> {
     let b: &Boss = of_tag(tag).ok_or_else(|| E::Msg(format!("boss souls: {tag} is not a boss soul")))?;
-    silver_box::put_text(m, &name(tag), &b.shown(), b.text)
+    silver_box::put_text(m, &name(tag), &b.shown(), &said(b, door))
 }
 
 pub fn fresh(n: &str) -> [String; 4] {

@@ -157,8 +157,7 @@
         "is_boss_room": true,
         "events": {
             "Defeat Morpha": "
-                (can_use(Hookshot) and has_adult_sword) or (logic_water_morpha and (adult_sword or child_only(Kokiri_Sword)))",
-            "Water Temple Clear": "'Defeat Morpha'"
+                (can_use(Hookshot) and has_adult_sword) or (logic_water_morpha and (adult_sword or child_only(Kokiri_Sword)))"
         },
         "locations": {
             "Morpha": "'Defeat Morpha'",

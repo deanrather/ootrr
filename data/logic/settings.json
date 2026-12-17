@@ -15,6 +15,7 @@
   "chicken_count": 7,
   "complete_mask_quest": false,
   "damage_multiplier": "normal",
+  "dampe_tour_any_time": false,
   "deadly_bonks": "none",
   "disable_trade_revert": false,
   "door_of_time_condition": "vanilla",

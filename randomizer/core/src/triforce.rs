@@ -29,6 +29,7 @@ pub const MAX_SETTING: i64 = MAX as i64;
 pub const GANON_SETTING: &str = "triforce_hunt_ganon";
 pub const GANON_NUM: u16 = 180;
 pub const BRIDGE_VALUE: &str = "triforce";
+pub const NO_AP: &str = "archipelago: Triforce Hunt is not supported yet, turn it off for an Archipelago world";
 pub const BRIDGE_COUNT: &str = "bridge_triforce";
 pub const BRIDGE_NUM: u16 = 181;
 pub const LACS_VALUE: &str = "lacs_triforce";
@@ -326,7 +327,18 @@ pub fn spread(w: &World, got: &Placement, free: &[LocId], fixed: &[LocId], ok: &
     let junk: Vec<ItemId> = JUNK.iter().filter_map(|n| w.item(n)).filter(|i| !w.items.adv[*i]).collect();
     let mut g: Placement = got.clone();
     let mut best: Option<(usize, Placement)> = None;
+    let mut prev: Option<Placement> = None;
+    let mut safe: Option<Vec<bool>> = None;
     for round in 0..=ROUNDS {
+        if round > 0 && !good(&g) {
+            match prev.take() {
+                Some(p) if safe.is_none() => {
+                    g = p;
+                    safe = Some(without_pieces(w, &g, free, piece));
+                }
+                _ => break,
+            }
+        }
         let at: Vec<Option<usize>> = thirds(w, &g, free);
         let third = |l: LocId| at[l];
         let mut cnt: [usize; 3] = [0; 3];
@@ -340,19 +352,20 @@ pub fn spread(w: &World, got: &Placement, free: &[LocId], fixed: &[LocId], ok: &
             }
         }
         let score: usize = cnt.iter().max().copied().unwrap_or(0) - cnt.iter().min().copied().unwrap_or(0);
-        if best.as_ref().is_none_or(|b| score < b.0 && good(&g)) {
+        if best.as_ref().is_none_or(|b| score < b.0) {
             best = Some((score, g.clone()));
         }
         if score <= 1 || round == ROUNDS {
             break;
         }
         let want: [usize; 3] = targets(cnt);
+        prev = Some(g.clone());
         let mut swaps: usize = 0;
         for to in 0..3 {
             let mut open: Vec<LocId> = free
                 .iter()
                 .copied()
-                .filter(|l| third(*l) == Some(to) && !fixed.contains(l) && g.get(*l).is_some_and(|i| junk.contains(&i)) && ok(piece, *l))
+                .filter(|l| third(*l) == Some(to) && !fixed.contains(l) && g.get(*l).is_some_and(|i| junk.contains(&i)) && ok(piece, *l) && safe.as_ref().is_none_or(|s| s[*l]))
                 .collect();
             rng.shuffle(&mut open);
             for from in 0..3 {
@@ -383,6 +396,17 @@ pub fn spread(w: &World, got: &Placement, free: &[LocId], fixed: &[LocId], ok: &
         }
     }
     best.map(|b| b.1).unwrap_or_else(|| got.clone())
+}
+
+fn without_pieces(w: &World, g: &Placement, free: &[LocId], piece: ItemId) -> Vec<bool> {
+    let mut none: Placement = g.clone();
+    for l in free {
+        if none.get(*l) == Some(piece) {
+            none.item[*l] = None;
+        }
+    }
+    let at: Vec<usize> = crate::progression_places::need::sphere_of(w, &none, free);
+    at.iter().map(|a| *a != usize::MAX).collect()
 }
 
 pub fn event_name(size: Size) -> String {
@@ -1471,6 +1495,44 @@ mod tests {
             let out: Placement = spread(&w, &g, &w.real, &[], &yes, &reach, &mut Rng::from_text(seed));
             assert!(reach(&out), "{seed}");
             assert!(gap(&out) <= gap(&g), "{seed}");
+            assert_eq!(sorted(&w, &out), sorted(&w, &g), "{seed}");
+        }
+    }
+
+    const BRIDGE: &str = r#"[
+        {"region_name": "Root", "exits": {"R1": "Key1"},
+         "locations": {"A0": "True", "A1": "True", "A2": "True", "A3": "True", "A4": "True", "A5": "True", "A6": "True"}},
+        {"region_name": "R1", "exits": {"R2": "Key2"},
+         "locations": {"B0": "True", "B1": "True", "B2": "True", "B3": "True"}},
+        {"region_name": "R2", "exits": {"R3": "Key3"},
+         "locations": {"C0": "True", "C1": "True", "C2": "True", "C3": "True"}},
+        {"region_name": "R3", "exits": {"G": "(Triforce_Piece, 6)"},
+         "locations": {"D0": "True", "D1": "True", "D2": "True", "D3": "True"}},
+        {"region_name": "G",
+         "locations": {"G0": "True", "G1": "True", "G2": "True", "G3": "True"}}
+    ]"#;
+
+    #[test]
+    fn a_round_that_locks_pieces_behind_pieces_is_done_again_without_those_spots() {
+        let mut s: crate::world::Spec = crate::world::Spec::new();
+        for k in ["Key1", "Key2", "Key3"] {
+            s.add_item(k, true, 1);
+        }
+        s.add_item(ITEM, true, 6);
+        s.add_item("Rupee (1)", false, 20);
+        s.add_regions(BRIDGE).unwrap();
+        let w: World = World::build(&s).unwrap();
+        let g: Placement = laid(&w, &[("A0", "Key1"), ("B0", "Key2"), ("C0", "Key3"), ("A1", ITEM), ("A2", ITEM), ("A3", ITEM), ("A4", ITEM), ("A5", ITEM), ("A6", ITEM)]);
+        let reach = |p: &Placement| w.real.iter().all(|l| crate::search::explore(&w, p, &[]).loc_access(*l));
+        assert!(reach(&g));
+        assert_eq!(per_third(&w, &g), [6, 0, 0]);
+        let piece: ItemId = w.item(ITEM).unwrap();
+        let gated: Vec<LocId> = ["G0", "G1", "G2", "G3"].iter().map(|n| w.loc(n).unwrap()).collect();
+        for seed in ["bridge 1", "bridge 2", "bridge 3", "bridge 4"] {
+            let out: Placement = spread(&w, &g, &w.real, &[], &yes, &reach, &mut Rng::from_text(seed));
+            assert!(reach(&out), "{seed}");
+            assert!(gated.iter().all(|l| out.get(*l) != Some(piece)), "{seed}");
+            assert!(per_third(&w, &out)[0] < 6, "{seed}: {:?}", per_third(&w, &out));
             assert_eq!(sorted(&w, &out), sorted(&w, &g), "{seed}");
         }
     }

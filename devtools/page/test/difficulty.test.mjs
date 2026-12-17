@@ -688,7 +688,7 @@ test("data.js keeps enemy_rando_difficulty un-gated, hands groups to RomFS, open
         openLogic: (sub, filter) => logicCalls.push({ sub, filter }),
         openRomfs: (sub, filter) => romfsCalls.push({ sub, filter })
       },
-      ScoreWeights: {
+      ScoreFrame: {
         open: async () => { scoreOpens++; },
         reload: async () => { scoreReloads++; }
       }
@@ -767,8 +767,8 @@ test("data.js keeps enemy_rando_difficulty un-gated, hands groups to RomFS, open
   assert.equal(onCtx.dataDom.helpPop.hidden, false);
   assert.equal(onCtx.dataDom.helpBtn.classList.contains("on"), true);
   assert.equal(onCtx.dataDom.helpPop.querySelector("h4").textContent, "Sources");
-  assert.match(textOf(onCtx.dataDom.helpPop), /Reads from:.*setting_heat_entropy\.json/);
-  assert.match(textOf(onCtx.dataDom.helpPop), /Writes to:.*setting_heat_entropy\.json/);
+  assert.match(textOf(onCtx.dataDom.helpPop), /Reads from:.*setting_scores\.json/);
+  assert.match(textOf(onCtx.dataDom.helpPop), /Writes to:.*setting_scores\.json/);
 
   onCtx.dom.doc.dispatch("click", { target: onCtx.dataDom.table });
   assert.equal(onCtx.dataDom.helpPop.hidden, true);

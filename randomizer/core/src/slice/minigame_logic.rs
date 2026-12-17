@@ -42,7 +42,7 @@ pub(super) mod tests {
     fn the_gravedigging_tour_stays_a_child_check_at_dampe_time() {
         let d: Data = Data::load().unwrap();
         let tour: &str = "Graveyard Dampe Gravedigging Tour";
-        assert_eq!(rule_text(tour), "is_child and at_dampe_time");
+        assert_eq!(rule_text(tour), "is_child and (dampe_tour_any_time or at_dampe_time)");
         let w: World = world(&d).unwrap();
         assert!(open(&w, tour, &[], Age::Child));
         assert!(!open(&w, tour, &[], Age::Adult));
@@ -50,6 +50,22 @@ pub(super) mod tests {
         assert!(!open(&slow, tour, &[], Age::Child));
         assert!(open(&slow, tour, &[("Zelda Met", 1)], Age::Child));
         assert!(!open(&slow, tour, &[("Zelda Met", 1)], Age::Adult));
+    }
+
+    #[test]
+    fn the_any_time_tour_needs_no_night_and_stays_a_child_check() {
+        let d: Data = Data::load().unwrap();
+        let tour: &str = crate::qol::dampe_day::TOUR;
+        let key: &str = crate::qol::dampe_day::LOGIC_KEY;
+        let slow: World = world_with(&d, &[("time_always_passes", "0")]).unwrap();
+        let any: World = world_with(&d, &[("time_always_passes", "0"), (key, "true")]).unwrap();
+        assert!(!open(&slow, tour, &[], Age::Child));
+        assert!(open(&any, tour, &[], Age::Child));
+        assert!(!open(&any, tour, &[], Age::Adult));
+        assert!(!open(&any, tour, &[("Zelda Met", 1)], Age::Adult));
+        let off: World = world_with(&d, &[("time_always_passes", "0"), (key, "0")]).unwrap();
+        assert!(!open(&off, tour, &[], Age::Child));
+        assert!(open(&off, tour, &[("Zelda Met", 1)], Age::Child));
     }
 
     fn race(d: &Data, skipped: bool) -> World {

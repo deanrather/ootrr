@@ -453,27 +453,27 @@ mod tests {
         let lake: &Need = v.iter().find(|(l, _)| *l == "Lake Hylia -> Zoras Domain").unwrap().1;
         let mut l: Vec<String> = Vec::new();
         flat(lake, &mut l);
-        assert!(l.contains(&"Water Temple Clear".to_string()) && l.contains(&"as adult".to_string()) && l.contains(&"as child".to_string()), "{l:?}");
+        assert!(l.contains(&"Water Temple Cleared".to_string()) && l.contains(&"as adult".to_string()) && l.contains(&"as child".to_string()), "{l:?}");
         let mut ev: Vec<Link> = Vec::new();
         links(lake, &mut ev);
-        let wt: &Link = ev.iter().find(|x| x.label == "Water Temple Clear").unwrap();
-        assert_eq!((wt.kind, wt.r.as_str()), ("event", "region:Zoras Domain > event:Water Temple Clear"));
+        let wt: &Link = ev.iter().find(|x| x.label == "Water Temple Cleared").unwrap();
+        assert_eq!((wt.kind, wt.r.as_str()), ("event", "region:Zoras Domain > event:Water Temple Cleared"));
         let req: BS<String> = required(lake);
-        assert!(!req.contains("event:Water Temple Clear") && !req.contains("item:Iron Boots#1"), "{req:?}");
+        assert!(!req.contains("event:Water Temple Cleared") && !req.contains("item:Iron Boots#1"), "{req:?}");
     }
 
     #[test]
     fn an_event_lists_its_providers() {
         let r: Rig = plainly();
-        let n: Node = at(&r, "event:Water Temple Clear");
+        let n: Node = at(&r, "event:Water Temple Cleared");
         let v: Vec<(&str, &Need)> = vias(&n.need);
         assert_eq!(v.len(), 1);
-        assert_eq!(v[0].0, "Water Temple Clear from Morpha Boss Room");
+        assert_eq!(v[0].0, "Water Temple Cleared from Morpha Blue Warp");
         let mut l: Vec<String> = Vec::new();
         flat(v[0].1, &mut l);
-        assert_eq!(l, ["Morpha Boss Room", "Defeat Morpha"]);
+        assert_eq!(l, ["Morpha Blue Warp"]);
         assert!(expand(&r.p, &r.w, &r.c, "event:Progressive Hookshot").is_err());
-        assert!(expand(&r.p, &r.w, &r.c, "item:Water Temple Clear#1").is_err());
+        assert!(expand(&r.p, &r.w, &r.c, "item:Water Temple Cleared#1").is_err());
         let sub: Node = at(&r, "event:Water Temple Lobby Subrule 1");
         assert_eq!(vias(&sub.need).len(), 1);
     }
@@ -545,7 +545,7 @@ mod tests {
     fn the_chain_from_the_shop_down_to_the_longshot_can_be_walked() {
         let r: Rig = plainly();
         let mut at_r: String = "check:ZD Shop Left Side Bottom Right".to_string();
-        for (want, label) in [("region", "ZD Shop"), ("region", "Zoras Domain"), ("event", "Water Temple Clear"), ("region", "Morpha Boss Room"), ("region", "Water Temple Before Boss"), ("item", "2 x Progressive Hookshot")] {
+        for (want, label) in [("region", "ZD Shop"), ("region", "Zoras Domain"), ("event", "Water Temple Cleared"), ("region", "Morpha Blue Warp"), ("region", "Morpha Boss Room"), ("region", "Water Temple Before Boss"), ("item", "2 x Progressive Hookshot")] {
             let n: Node = at(&r, &at_r);
             let mut l: Vec<Link> = Vec::new();
             links(&n.need, &mut l);
@@ -556,7 +556,7 @@ mod tests {
         let r2: String = at_r;
         let n: Node = at(&r, &r2);
         assert_eq!(n.kind, "item");
-        assert_eq!(n.r.matches(SEP).count(), 6);
+        assert_eq!(n.r.matches(SEP).count(), 7);
         assert_eq!(labels(&n.need), ["Graveyard Dampe Race Hookshot Chest", "Water Temple Longshot Chest"]);
         let chest: Node = at(&r, &format!("{}{SEP}check:Water Temple Longshot Chest", n.r));
         assert_eq!(labels(&chest.need), ["Water Temple Dark Link Region"]);

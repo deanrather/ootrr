@@ -92,7 +92,7 @@ pub fn buildable(d: &Data, w: &World, p: &Plan, it: ItemId, l: LocId) -> bool {
         return false;
     }
     if crate::shops::is_loc(name) && p.shops.on() {
-        return crate::shops::rules::class(d, item).is_some_and(|c| c.on(&p.shops, p.songs == Songs::Anywhere)) || crate::boss_souls::active(p.souls, item) || p.enemy_souls && crate::enemy_souls::is_item(item);
+        return crate::shops::rules::class(d, item).is_some_and(|c| c.on(&p.shops, p.songs == Songs::Anywhere)) || crate::boss_souls::active(p.souls, item) || crate::enemy_souls::is_item(item) && crate::gold_souls::active(p.enemy_souls, p.gold_souls, item);
     }
     if let Some(ok) = crate::slice::skulls::accepts(d, w, it, l).filter(|_| p.skulls != crate::slice::skulls::Mode::Off) {
         return ok;
@@ -505,7 +505,7 @@ pub fn pooled(d: &Data, s: &Settings, w: &World, p: &mut Plan, vanilla: &Placeme
         let n: Vec<String> = crate::boss_souls::pool::add(d, w, p, free, &mut base)?;
         p.notes.extend(n);
     }
-    if p.enemy_souls {
+    if p.enemy_souls || p.gold_souls {
         let n: Vec<String> = crate::enemy_souls::pool::add(d, w, p, free, &mut base, seed)?;
         p.notes.extend(n);
     }
@@ -545,6 +545,7 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     let watch: Watch = Watch::new(o.limit, o.live.clone());
     let gt: Option<crate::giver_test::Mode> = o.giver.as_ref().map(|a| crate::giver_test::Mode::new(d, s, a)).transpose()?;
     let s: &Settings = gt.as_ref().map(|m| &m.settings).unwrap_or(s);
+    let asked: &Settings = s;
     let aged: Settings = crate::start_age::settle(s, seed)?;
     let s: &Settings = &aged;
     let settled: Option<crate::ganon_trials::Settled> = crate::ganon_trials::settle(s, seed)?;
@@ -930,6 +931,8 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
         let _ = writeln!(rep, "{}", crate::ganon_trials::random_note(n));
     }
     seed_file.giver_test = mark;
+    seed_file.plando = !o.plando.is_empty();
+    seed_file.asked = (asked != s).then(|| asked.encode()).transpose()?;
     seed_file.enemies = enemies.iter().map(|e| e.to_string()).collect();
     if let Some(l) = gates.as_ref().filter(|_| !o.race) {
         rep.push_str(&crate::entr::text::report(l));
@@ -1193,6 +1196,24 @@ pub(crate) mod tests {
         // A held chest, released with the other remake chests now that they follow Chests.
         assert!(g.seed_file.placements.contains_key("Ice Cavern Iron Boots Chest"));
         assert!(!g.seed_file.placements.keys().any(|k| k.starts_with("Market Treasure Chest Game")));
+    }
+
+    #[test]
+    fn random_choices_score_as_the_settings_page_shows_them() {
+        use crate::settings::scores::{of_seed, totals};
+        let d: Data = synthetic();
+        let mut s: Settings = all_chests();
+        let plain: Generated = generate_data(&d, &s, "same", &GenOpts::default()).unwrap();
+        assert_eq!(plain.seed_file.asked, None);
+        s.set(crate::ganon_trials::RANDOM, Value::Bool(true)).unwrap();
+        s.set(crate::start_age::SETTING, Value::s("random")).unwrap();
+        s.set(crate::door_gate::SETTING, Value::s("open")).unwrap();
+        for n in 0..4 {
+            let g: Generated = generate_data(&d, &s, &format!("drawn {n}"), &GenOpts::default()).unwrap();
+            let f: SeedFile = SeedFile::parse(&g.seed_file.to_text()).unwrap();
+            assert!(!crate::ganon_trials::unsettled(&f.settings().unwrap().settings));
+            assert_eq!(of_seed(&f).unwrap(), totals(s.values(), false));
+        }
     }
 
     #[test]
@@ -1660,6 +1681,7 @@ pub(crate) mod tests {
             assert_eq!(p.get("KF Midos Top Left Chest").map(|s| s.as_str()), Some("Boomerang"));
             assert_eq!(p.get("KF Midos Top Right Chest").map(|s| s.as_str()), Some("Bomb Bag"));
             assert!(g.report.contains("Plandomizer: 2"));
+            assert!(g.seed_file.plando);
         }
     }
 
@@ -2300,6 +2322,11 @@ pub(crate) mod tests {
         child.into_iter().chain(adult).collect()
     }
 
+    fn without_asked(g: &Generated) -> String {
+        assert!(g.seed_file.asked.is_some());
+        SeedFile { asked: None, ..g.seed_file.clone() }.to_text()
+    }
+
     #[test]
     fn a_random_start_with_a_closed_vanilla_or_classic_door_generates_for_both_rolls() {
         let d: Data = Data::load().unwrap();
@@ -2315,7 +2342,7 @@ pub(crate) mod tests {
                     let p: Plan = plan(&st).unwrap_or_else(|e| panic!("{door} {seed}: {e}"));
                     assert!(p.door.only, "{door} {seed}: {:?}", p.door);
                     let again: Generated = generate_data(&d, &st, &seed, &GenOpts::default()).unwrap_or_else(|e| panic!("{door} {seed} again: {e}"));
-                    assert_eq!(again.seed_file.to_text(), g.seed_file.to_text(), "{door} {seed}");
+                    assert_eq!(again.seed_file.to_text(), without_asked(&g), "{door} {seed}");
                 }
                 ages.push(want);
             }
@@ -2830,7 +2857,7 @@ pub(crate) mod tests {
                 assert!(p.door.song, "{seed}: {:?}", p.door);
             } else {
                 let c: Generated = generate_data(&d, &child, &seed, &GenOpts::default()).unwrap_or_else(|e| panic!("child {seed}: {e}"));
-                assert_eq!(g.seed_file.to_text(), c.seed_file.to_text(), "{seed}");
+                assert_eq!(without_asked(&g), c.seed_file.to_text(), "{seed}");
             }
         }
     }
@@ -2931,6 +2958,26 @@ pub(crate) mod tests {
             let a: Generated = generate_data(&d, &s, "even 0", &GenOpts::default()).unwrap();
             let b: Generated = generate_data(&d, &s, "even 0", &GenOpts::default()).unwrap();
             assert_eq!(a.seed_file.to_text(), b.seed_file.to_text(), "{name}");
+        }
+    }
+
+    const ALL_SPOTS_HUNT: &str = "OOTRR1-AMAQABABAADACAQJAEBQUAIDBQAQEDIZAELUOQZAKBXXIICGOJSWK43UMFXGI2LOM4QFA32IBYAQMDYBAYIACBYSAEBRQAIIEAAQCIICZAASEAWIAERQCAREAIATMJQBAETQCAJIAEBCSAIBFUAQCLQBAEZQCAJWAEATQAIBHEAQCOQBBJBQCAKGAEBEOAIBJAAQCSIBAJFACAKLAEAU2AIBJYAQETYBAJIAUCIAAEBAGBAFAYDQQUQBAFJQCAKVAEAVMAIDK4AQGXIBAFPACAK7AECGAAIBMEAQCYQBANSACALNAEAW6ALERAAQCAMJAEAQDCQBAEAY2AIBAGKACAIESUAQCANDAEAQDJABAEA2WAIBAG2QCALEZMAQCAOOAEAQDUQBAEA5IAIBAHKQCAIB3AAQCAO4AEAQDXIBAEA6OAIBAHUACAIB6EAQCFHSAEAQD4YBAEA7IAIBAGCAEAIBQ4BACFEJAIASRCQCAEKIWAQBAGGAEAJIRUBACPEOAIARJDYCAEFJAAQBAHOQIAIB3YCACAPCAQAQDYYEAEA6IBABAHWAIAIBXQCQCAOGAUBACEXOAUAQCSGF";
+
+    #[test]
+    fn a_triforce_hunt_with_every_spot_shuffled_labels_the_items_it_needs_as_key() {
+        let d: Data = Data::load().unwrap();
+        let s: Settings = Settings::decode(ALL_SPOTS_HUNT).unwrap().settings;
+        assert!(s.flag(crate::triforce::SETTING).unwrap());
+        for seed in ["baz2gftfgb34", "baz2gftfgb34-3", "baz2gftfgb34-15"] {
+            let g: Generated = generate_data(&d, &s, seed, &GenOpts::default()).unwrap();
+            let key: Vec<&String> = g
+                .seed_file
+                .placements
+                .iter()
+                .filter(|(l, i)| i.as_str() != crate::triforce::ITEM && crate::progression_places::item_kind(&g.places, l) == crate::progression_places::KEY)
+                .map(|(_, i)| i)
+                .collect();
+            assert!(key.len() >= 20, "{seed}: only {} items besides the pieces read Key: {key:?}", key.len());
         }
     }
 }

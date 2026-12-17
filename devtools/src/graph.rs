@@ -7,6 +7,7 @@ use ootrr_core::json::Json;
 use ootrr_core::sarc;
 
 use crate::diff::{KINDS, hash_of};
+use crate::graph_live::{Group, Groups};
 use crate::library::Library;
 use crate::maps::{Def, vec3};
 
@@ -851,6 +852,19 @@ fn room_of(g: &Node) -> Json {
     }
 }
 
+pub(crate) fn maps_with(defs: &[Def], scene: &str) -> Vec<String> {
+    defs.iter().filter(|d| d.body == scene).map(|d| d.base.clone()).collect()
+}
+
+pub(crate) fn groups_on(lib: &mut Library, game_map: &str, mod_idx: Option<usize>) -> Res<Groups> {
+    let Some(scene) = lib.defs.iter().find(|d| d.base == game_map).map(|d| d.body.clone()) else {
+        return Ok(Vec::new());
+    };
+    let all: Json = map_graphs(lib, &scene, mod_idx)?;
+    let recs: &[(String, Json)] = all.get("groups").and_then(Json::as_obj).unwrap_or(&[]);
+    Ok(recs.iter().filter(|(_, r)| r.get("scene").and_then(Json::as_str) == Some(scene.as_str())).map(|(k, r)| (k.clone(), Group::of(r))).filter(|(_, g)| !g.actors.is_empty()).collect())
+}
+
 pub fn map_graphs(lib: &mut Library, map_name: &str, mod_idx: Option<usize>) -> Res<Json> {
     let matching: Vec<Def> = lib.defs.iter().filter(|d| !d.variant && (d.base == map_name || d.area == map_name)).cloned().collect();
     if matching.is_empty() {
@@ -1356,6 +1370,31 @@ pub fn index(lib: &mut Library) -> Res<Json> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bug_a_group_is_on_the_maps_made_of_its_own_scene_only() {
+        let d = |base: &str, body: &str| Def { base: base.into(), area: "GoronCity".into(), body: body.into(), tiles: Default::default(), variant: base != body };
+        let defs: Vec<Def> = vec![d("GoronCity_Adult", "GoronCity_Adult"), d("GoronCity_Child", "GoronCity_Child"), d("GoronCity_Child_V2", "GoronCity_Child")];
+        assert_eq!(maps_with(&defs, "GoronCity_Child"), vec!["GoronCity_Child".to_string(), "GoronCity_Child_V2".to_string()]);
+        assert_eq!(maps_with(&defs, "GoronCity"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn feat_the_groups_of_a_game_map_are_its_scene_s_groups_with_an_actor() {
+        let Some(root): Option<String> = std::env::var("OOTRR_ROMFS").ok().filter(|r| !r.is_empty()) else {
+            return;
+        };
+        let mut lib: Library = Library::open(crate::files::Files::open(&std::path::PathBuf::from(root), None).unwrap(), Vec::new()).unwrap();
+        let mut n: Vec<usize> = Vec::new();
+        for m in ["HyruleField_Child", "HyruleField_Adult", "GoronCity_Child", "GoronCity_Adult"] {
+            let t: std::time::Instant = std::time::Instant::now();
+            let g: Groups = groups_on(&mut lib, m, None).unwrap();
+            println!("{m}: {} groups in {} ms", g.len(), t.elapsed().as_millis());
+            n.push(g.len());
+        }
+        assert_eq!((n[0] + n[1], n[2], n[3]), (482, 37, 27));
+        assert!(groups_on(&mut lib, "NoSuchMap", None).unwrap().is_empty());
+    }
 
     #[test]
     fn built_in_ainb_types_and_short_ops_map_cleanly() {

@@ -14,6 +14,7 @@ pub mod dupes;
 pub mod encounters;
 pub mod enemy_bound;
 pub mod enemy_presence;
+pub mod gold_presence;
 pub mod enemy_seals;
 pub mod enemy_shutters;
 pub mod extras;
@@ -731,7 +732,7 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
         let mut t: enemy_presence::Tally = enemy_presence::Tally::default();
         puts.extend(gput);
         step(rf, &mut outs, have, |rf, have| {
-            let (x, n): (Vec<Out>, enemy_presence::Tally) = enemy_presence::stage_mode(rf, have, ed, &rows, &puts, soul_mode)?;
+            let (x, n): (Vec<Out>, enemy_presence::Tally) = enemy_presence::stage(rf, have, ed, &rows, &puts)?;
             t = n;
             Ok(x)
         })?;

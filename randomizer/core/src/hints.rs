@@ -13,7 +13,7 @@ pub mod area;
 pub mod jokes;
 pub mod mix;
 
-pub use area::area_of;
+pub use area::{area_in, area_of};
 pub use mix::{pick, spread, Said};
 
 pub const FILE: &str = "EventFlowMsg/GossipStone.msbt";
@@ -82,7 +82,7 @@ pub fn candidates(d: &Data, seed: &SeedFile) -> Vec<Hint> {
         if !told(item) || crate::enemy_insanity::check::is_check(loc) {
             continue;
         }
-        let Some(place) = area_of(d, loc) else {
+        let Some(place) = area_in(d, seed, loc) else {
             continue;
         };
         if seen.insert((item.clone(), place.clone())) {

@@ -191,8 +191,21 @@ pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, needs:
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+
+    pub(crate) fn asked(f: &Flow) -> Vec<String> {
+        let main: u16 = f.entries.iter().find(|e| e.name == ENTRY).map(|e| e.main).unwrap();
+        f.reach([main])
+            .into_iter()
+            .map(|i| &f.events[usize::from(i)])
+            .filter(|e| e.name.starts_with(PREFIX))
+            .filter_map(|e| match &e.kind {
+                Kind::Switch { params: Some(c), .. } => c.items.iter().find(|(k, _)| k == "GameDataName").and_then(|(_, v)| if let Val::Str(s) = v { Some(s.clone()) } else { None }),
+                _ => None,
+            })
+            .collect()
+    }
 
     fn all(n: usize) -> u32 {
         (1u32 << n) - 1
@@ -264,15 +277,7 @@ mod tests {
         let mut b: Bf = Bf::parse(&rf.read_zs(crate::boss_souls::ganon_door::PATH).unwrap()).unwrap();
         patch(&mut b, &n).unwrap();
         let f: &Flow = b.flows.iter().find(|f| f.name == FLOW).unwrap();
-        let asked: Vec<String> = f
-            .events
-            .iter()
-            .filter(|e| e.name.starts_with(PREFIX))
-            .filter_map(|e| match &e.kind {
-                Kind::Switch { params: Some(c), .. } => c.items.iter().find(|(k, _)| k == "GameDataName").and_then(|(_, v)| if let Val::Str(s) = v { Some(s.clone()) } else { None }),
-                _ => None,
-            })
-            .collect();
+        let asked: Vec<String> = asked(f);
         assert!(asked.iter().any(|a| a == crate::boss_souls::GANON_FLAG), "the door never asks for the soul");
         let lang: String = crate::hints::languages(&rf).unwrap().into_iter().next().unwrap();
         let raw: Vec<u8> = rf.read_zs(&lang).unwrap();

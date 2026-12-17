@@ -79,10 +79,14 @@ pub fn spec_with(d: &Data, over: &[(&str, &str)], own: &[&str]) -> Res<Spec> {
     let souls: bool = soul_mode == crate::enemy_souls::Mode::Enemies;
     for it in &d.items {
         if crate::enemy_souls::is_item(&it.name) {
-            let keep: bool = match soul_mode {
-                crate::enemy_souls::Mode::Off => false,
-                crate::enemy_souls::Mode::Enemies => !crate::enemy_souls::souls::is_region_item(&it.name),
-                crate::enemy_souls::Mode::Regional => crate::enemy_souls::souls::is_region_item(&it.name),
+            let keep: bool = if crate::enemy_souls::souls::is_gold(&it.name) {
+                crate::gold_souls::wanted(over)
+            } else {
+                match soul_mode {
+                    crate::enemy_souls::Mode::Off => false,
+                    crate::enemy_souls::Mode::Enemies => !crate::enemy_souls::souls::is_region_item(&it.name),
+                    crate::enemy_souls::Mode::Regional => crate::enemy_souls::souls::is_region_item(&it.name),
+                }
             };
             if !keep {
                 continue;
@@ -111,7 +115,8 @@ pub fn spec_with(d: &Data, over: &[(&str, &str)], own: &[&str]) -> Res<Spec> {
     if crate::slice::skull_rules::wanted(over) {
         crate::slice::skull_rules::apply(&mut files)?;
     }
-    crate::slice::soul_rules::apply_mode(&mut files, d, soul_mode)?;
+    crate::slice::soul_rules::apply_mode(&mut files, soul_mode)?;
+    crate::slice::gold_rules::apply(&mut files, d, crate::gold_souls::wanted(over))?;
     crate::boss_souls::logic::apply(&mut files, crate::boss_souls::logic::wanted(over))?;
     crate::spots::inject(&mut files, over)?;
     if crate::flow_extra::potion::wanted(over) {
@@ -682,8 +687,8 @@ mod tests {
     }
 
     const WORLD_PINS: [u64; 8] = [
-        7990037680855097581, 8555563916866948250, 10101789253493380376, 10101789253493380376,
-        11929210321423085734, 7069884690691213599, 10101789253493380376, 10101789253493380376,
+        17306657013442937572, 1072594226451203682, 5987432514609121963, 5987432514609121963,
+        2905922409037679635, 15037029434203744426, 5987432514609121963, 5987432514609121963,
     ];
 
     #[test]

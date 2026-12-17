@@ -1737,6 +1737,80 @@
   };
 
   function refreshOverlays() { applyDiffClasses(); applySpecClasses(); drawMinimap(); updateSpecBtn(); }
+
+  var LIVE = { on: true, key: '', mem: null, ans: null, blank: true };
+  function liveGroup() {
+    var g = REC && !GVIEW && !PV.active() ? BYKEY[S.g] : null;
+    return g && g.type === 'map' ? g : null;
+  }
+  function liveShown() { return !document.hidden && $('stage').getBoundingClientRect().width > 0; }
+  function liveDraw() {
+    var g = liveGroup(), v = g && LIVE.on ? LiveGraph.view(REC, LIVE.mem, Date.now()) : null;
+    $('live').hidden = !g;
+    $('livestat').textContent = LiveGraph.statusText(LIVE.ans, LIVE.on);
+    if (!v && LIVE.blank) return;
+    NG.setLive(v);
+    LIVE.blank = !v;
+  }
+  function livePoll() {
+    var g = liveGroup();
+    if (!g || g.key !== LIVE.key) { LIVE.key = g ? g.key : ''; LIVE.mem = null; LIVE.ans = null; LIVE.blank = true; }
+    if (!g || !LIVE.on || !liveShown()) { if (liveShown()) liveDraw(); setTimeout(livePoll, 500); return; }
+    var rec = REC, since = LIVE.mem ? LIVE.mem.seq : 0;
+    getJson('/api/graph/live?map=' + enc(g.map) + '&key=' + enc(g.key) + '&since=' + since).then(function (ans) {
+      if (rec !== REC || g.key !== LIVE.key) return false;
+      if (LIVE.mem && ans.run !== LIVE.mem.run && since) { LIVE.mem = null; return true; }
+      LIVE.ans = ans;
+      LIVE.mem = LiveGraph.step(LIVE.mem, rec, ans, Date.now());
+      return false;
+    }).catch(function (e) {
+      if (rec === REC) LIVE.ans = { state: 'failed', why: String(e && e.message || e) };
+      return false;
+    }).then(function (again) { liveDraw(); setTimeout(livePoll, again ? 0 : 500); });
+  }
+  $('liveon').addEventListener('change', function () { LIVE.on = $('liveon').checked; liveDraw(); });
+
+  var ACT = { ans: null, all: false, gone: false, view: null };
+  function activeDraw(force) {
+    var row = $('active');
+    row.hidden = ACT.gone || !ACT.ans;
+    if (row.hidden) return;
+    var held = !force && (row.matches(':hover') || row.contains(document.activeElement));
+    var r = LiveGraph.activeView(ACT.ans, Date.now(), { all: ACT.all, held: held, last: ACT.view }), list = $('actlist'), more = $('actmore');
+    if (r === ACT.view) return;
+    ACT.view = r;
+    var had = list.contains(document.activeElement) ? document.activeElement.getAttribute('data-key') : null;
+    $('acthead').textContent = r.head;
+    list.replaceChildren();
+    r.items.forEach(function (it) {
+      var g = BYKEY[it.key], open = it.key === S.g;
+      var b = h('button', { class: 'actg' + (open ? ' open' : '') + (it.flash ? ' flash' : ''), title: (g ? logicLabel(g) + '\n' : '') + (it.actor ? it.actor + '\n' : '') + it.tip + (open ? '\nopen now' : ''), 'data-key': it.key },
+        g ? LiveGraph.activeName(g.logic, g.map, it.actor) : it.key, it.far ? h('span', { class: 'act-a', text: ' ' + it.far }) : null,it.note ? h('span', { class: 'act-ch', text: it.note }) : null);
+      if (open) b.setAttribute('aria-current', 'true');
+      b.onclick = function (e) { if (e.detail) b.blur(); pickGroup(it.key); activeDraw(true); };
+      list.appendChild(b);
+      if (it.key === had) b.focus();
+    });
+    var left = r.more;
+    function count() { more.hidden = !ACT.all && !left; more.textContent = ACT.all ? 'show fewer' : '+' + left + ' more'; }
+    more.setAttribute('aria-expanded', ACT.all ? 'true' : 'false');
+    row.classList.toggle('all', ACT.all);
+    count();
+    while (!ACT.all && list.children.length > 1 && list.scrollWidth > list.clientWidth) { list.lastChild.remove(); left++; count(); }
+  }
+  function activePoll() {
+    if (ACT.gone) return;
+    if (!liveShown()) { setTimeout(activePoll, 1000); return; }
+    fetch('/api/graph/active', { cache: 'no-cache' }).then(function (r) {
+      if (r.status === 404) { ACT.gone = true; return; }
+      return r.json().then(function (j) { ACT.ans = r.ok ? j : { state: 'failed', why: j && j.error }; });
+    }).catch(function (e) {
+      ACT.ans = { state: 'failed', why: String(e && e.message || e) };
+    }).then(function () { activeDraw(); setTimeout(activePoll, 1000); });
+  }
+  $('actmore').onclick = function (e) { ACT.all = !ACT.all; if (e.detail) $('actmore').blur(); activeDraw(true); };
+  $('active').addEventListener('pointerleave', function () { activeDraw(); });
+  $('active').addEventListener('focusout', function () { setTimeout(activeDraw, 0); });
   if (typeof ResizeObserver !== 'undefined') {
     var roT = null;
     new ResizeObserver(function () {
@@ -1909,6 +1983,8 @@
       openKind: function (kind) { if (BYKEY[kind]) pickKind(kind); else note('No actor pack ' + kind); },
       openEventFlow: function (name) { openEventFlow(name); }
     };
+    livePoll();
+    activePoll();
     if (window._pendingBridge) {
       var fn = window._pendingBridge;
       window._pendingBridge = null;

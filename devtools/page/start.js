@@ -19,7 +19,7 @@ async function begin() {
   if (!HOSTED) { L.on = info.live; L.off = !info.live; }
   showLive();
   teleportShow();
-  if (!info.open) { if (!new URLSearchParams(location.hash.slice(1)).has("ltab")) ltabShow("settings"); for (const k of ["maps", "dfilters", "mods"]) $(k).textContent = "no game is open"; $("source").textContent = `OOTRR ${info.commit || "(commit not known)"}`; status(); return; }
+  if (!info.open) { if (!/[#&]l?tab=/.test(location.hash)) ltabShow("settings"); for (const k of ["maps", "dfilters", "mods"]) $(k).textContent = "no game is open"; $("source").textContent = `OOTRR ${info.commit || "(commit not known)"}`; status(); return; }
   if (!await loadMaps()) return;
   const j = await get("/api/search");
   P.checks = j.checks; P.byName = new Map(j.checks.map(c => [c.n, c]));
