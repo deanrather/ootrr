@@ -706,6 +706,14 @@ mod tests {
         let rows: Vec<Row> = bound(d, true, &picks, &adds);
         let c: Ct = counts(&rows);
         let mut souls: Map<String, Map<u64, String>> = vanilla_souls(&rf, d, &rows);
+        let mut areas: usize = 0;
+        for (h, fs) in crate::difficulty::spawner_presence::spots(&mut rf, &none).unwrap() {
+            for f in fs {
+                let fl: String = crate::difficulty::spawner_presence::soul(crate::enemy_souls::Mode::Enemies, &f).unwrap();
+                souls.entry(f).or_default().insert(h, fl);
+                areas += 1;
+            }
+        }
         let by: Map<&str, &str> = rows.iter().filter_map(|r| if let Vd::Bound(s) = &r.verdict { Some((r.id.as_str(), s.as_str())) } else { None }).collect();
         let offs: Map<&str, &Ot> = off.iter().map(|x| (x.path.as_str(), x)).collect();
         let base = |rf: &mut Rf, p: &str| -> Vec<u8> { match offs.get(p) {
@@ -744,7 +752,7 @@ mod tests {
         assert!(s.plain + s.exp > 0);
         let skipped: usize = rows.iter().filter(|r| matches!(r.verdict, Vd::Bound(_))).filter(|r| adds.iter().any(|a| a.id == r.id) && !written_ids.contains(&r.id)).count();
         assert!(note.contains(&format!("{skipped} extra placements not written")), "unwritten bound extras mismatch ({skipped}): {note}");
-        assert!(note.contains(&format!("{} enemies wait for their soul", s.plain + s.exp)), "the note counts every changed actor: {note}");
+        assert!(note.contains(&format!("{} enemies wait for their soul", s.plain + s.exp - areas)), "the note counts every changed actor: {note}");
         assert_eq!(n_on.iter().filter(|n| !n.starts_with("Enemy souls: ") && !n.starts_with("Enemy soul seals: ") && !n.starts_with("Enemy soul shutters: ")).cloned().collect::<Vec<String>>(), n_off);
     }
 
