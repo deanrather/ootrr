@@ -697,31 +697,46 @@ test("Region picker filters World regions and buildEditForm preserves was, syncs
     item: "Obj_Rupee_Green",
     logic_file: "logic/World/Overworld/Kokiri Forest.json",
     logic_region: "Kokiri Forest",
-    logic_rule: "is_child"
+    logic_rule: "is_child and\ncan_child_attack"
   };
   const form = LE.helpers.buildEditForm(row);
   const collected = form.collect();
   assert.equal(collected.was, "KF House Pot 1");
   assert.equal(collected.sync_logic, true);
   assert.equal(collected.sync_vanilla, true);
-  assert.equal(collected.region, "Kokiri Forest");
-  assert.equal(collected.rule, "is_child");
+  assert.equal(collected.region, undefined);
+  assert.equal(collected.rule, undefined);
+  assert.equal(collected.remove_logic, undefined);
 
   const stack = [...form.nodes];
   let lwBtn = null;
   let rmChk = null;
+  let ruleArea = null;
   while (stack.length) {
     const n = stack.shift();
     if (!n || typeof n !== "object") continue;
     if (n.tagName === "BUTTON" && n.textContent === "Open Logic Window") lwBtn = n;
+    if (n.tagName === "TEXTAREA") ruleArea = n;
     if (n.tagName === "LABEL" && (n.children || []).some(c => typeof c === "object" && c.textContent === "Remove logic entry")) {
       rmChk = n.children.find(c => typeof c === "object" && c.tagName === "INPUT");
     }
     if (n.children) stack.push(...n.children);
   }
   assert.ok(lwBtn);
+  assert.ok(ruleArea);
+  assert.equal(ruleArea.value, "is_child and\ncan_child_attack");
   lwBtn.dispatch("click");
   assert.deepEqual(JSON.parse(JSON.stringify(openedTargets)), [{ kind: "location", id: "KF House Pot 1", label: "KF House Pot 1", region: "Kokiri Forest" }]);
+
+  ruleArea.value = "";
+  const cleared = form.collect();
+  assert.equal(cleared.remove_logic, undefined);
+  assert.equal(cleared.rule, "");
+
+  ruleArea.value = "is_child and\ncan_use(Slingshot)";
+  const editedMl = form.collect();
+  assert.equal(editedMl.rule, "is_child and\ncan_use(Slingshot)");
+  assert.equal(editedMl.remove_logic, undefined);
 
   assert.ok(rmChk);
   rmChk.checked = true;
@@ -785,23 +800,42 @@ test("buildCreatePanel validates remake required fields and syncs World logic wi
 
   const afterAll = walk(panel);
   const afterInputs = afterAll.filter(n => n.tagName === "INPUT");
+  const afterSelects = afterAll.filter(n => n.tagName === "SELECT");
   const afterTextareas = afterAll.filter(n => n.tagName === "TEXTAREA");
   const nameInp = afterInputs[0];
-  nameInp.value = "KF New Pot";
-  afterTextareas[0].value = "is_child";
   const rmChk = afterInputs.find(i => i.parentNode && i.parentNode.className === "cross-rm-row");
   assert.ok(rmChk);
   rmChk.checked = true;
+  nameInp.value = "KF Catalog Only Pot";
+
+  createBtn.dispatch("click");
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].sync_logic, false);
+  assert.equal(posts[0].region, "");
+  assert.equal(posts[0].rule, "");
+  assert.equal(posts[0].logic, undefined);
+
+  nameInp.value = "KF New Pot";
+  afterTextareas[0].value = "is_child";
+  afterTextareas[0].dispatch("input");
+  assert.equal(createBtn.disabled, true);
+
+  const regSel = afterSelects.find(s => (s.children || []).some(o => o.textContent && o.textContent.includes("Kokiri Forest")));
+  assert.ok(regSel);
+  regSel.value = "logic/World/Overworld/Kokiri Forest.json\0Kokiri Forest";
+  regSel.dispatch("change");
+  assert.equal(createBtn.disabled, false);
 
   createBtn.dispatch("click");
   await new Promise(r => setTimeout(r, 0));
 
-  assert.equal(posts.length, 1);
-  assert.equal(posts[0].sync_logic, true);
-  assert.equal(posts[0].sync_vanilla, true);
-  assert.deepEqual(posts[0].remove_from, [{ idx: 0, was: "Old Pot", hash: "777" }]);
-  assert.equal(posts[0].logic.region, "Kokiri Forest");
-  assert.equal(posts[0].logic.rule, "is_child");
+  assert.equal(posts.length, 2);
+  assert.equal(posts[1].sync_logic, true);
+  assert.equal(posts[1].sync_vanilla, true);
+  assert.deepEqual(posts[1].remove_from, [{ idx: 0, was: "Old Pot", hash: "777" }]);
+  assert.equal(posts[1].logic.region, "Kokiri Forest");
+  assert.equal(posts[1].logic.rule, "is_child");
 });
 
 test("onLogicWinSaved invalidates cached catalog and refreshes active map actors", async () => {

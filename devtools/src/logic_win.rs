@@ -236,8 +236,71 @@ pub fn one_line(s: &str) -> String {
     s.split_whitespace().collect::<Vec<&str>>().join(" ")
 }
 
+pub fn dedent_rule(raw: &str) -> String {
+    let normalized: String = raw.replace("\r\n", "\n").replace('\r', "\n");
+    if !normalized.contains('\n') {
+        return normalized.trim().to_string();
+    }
+    let mut lines: Vec<&str> = normalized.split('\n').collect();
+    while lines.first().is_some_and(|l| l.trim().is_empty()) {
+        lines.remove(0);
+    }
+    while lines.last().is_some_and(|l| l.trim().is_empty()) {
+        lines.pop();
+    }
+    if lines.is_empty() {
+        return String::new();
+    }
+    if lines.len() == 1 {
+        return lines[0].trim().to_string();
+    }
+    let min_indent: usize = lines
+        .iter()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| l.len() - l.trim_start_matches([' ', '\t']).len())
+        .min()
+        .unwrap_or(0);
+    let out: Vec<&str> = lines
+        .into_iter()
+        .map(|l| {
+            let trimmed_end: &str = l.trim_end();
+            if trimmed_end.is_empty() {
+                ""
+            } else if trimmed_end.len() >= min_indent {
+                &trimmed_end[min_indent..]
+            } else {
+                trimmed_end.trim_start()
+            }
+        })
+        .collect();
+    out.join("\n")
+}
+
 fn quoted(s: &str) -> String {
     Json::Str(s.to_string()).to_string()
+}
+
+fn escape_json_line(s: &str) -> String {
+    let q: String = quoted(s);
+    q[1..q.len() - 1].to_string()
+}
+
+fn format_rule_literal(rule: &str, entry_indent: &str, nl: &str) -> String {
+    let dedented: String = dedent_rule(rule);
+    if !dedented.contains('\n') {
+        return quoted(&one_line(&dedented));
+    }
+    let cont: String = format!("{entry_indent}{STEP}");
+    let mut out: String = String::from("\"");
+    for line in dedented.split('\n') {
+        out.push_str(nl);
+        if !line.trim().is_empty() {
+            out.push_str(&cont);
+            out.push_str(&escape_json_line(line));
+        }
+    }
+    out.push('"');
+    out
 }
 
 fn eol(text: &str) -> &'static str {
@@ -315,18 +378,34 @@ fn add_field(text: &str, obj: &Node, make: impl Fn(&str, &str) -> String) -> Str
 pub fn put(text: &str, region: &str, section: &str, id: &str, rule: &str) -> Res<String> {
     let root: Node = scan(text)?;
     let r: &Node = region_node(&root, region).ok_or_else(|| Error::Msg(format!("region {region} is not in this file")))?;
-    let entry: String = format!("{}: {}", quoted(id), quoted(rule));
     match field(r, section) {
         Some(sec) => {
             if !matches!(sec.val.kind, Kind::Obj(_)) {
                 return Err(Error::Msg(format!("{section} of region {region} is not an object")));
             }
             match field(&sec.val, id) {
-                Some(f) => Ok(splice(text, f.val.start, f.val.end, &quoted(rule))),
-                None => Ok(add_field(text, &sec.val, |_, _| entry.clone())),
+                Some(f) => {
+                    if let Some(old_raw) = str_of(&f.val)
+                        && one_line(old_raw) == one_line(rule)
+                        && (!rule.contains('\n') || dedent_rule(old_raw) == dedent_rule(rule))
+                    {
+                        return Ok(text.to_string());
+                    }
+                    let ind: String = indent_of(text, f.at);
+                    let nl: &str = eol(text);
+                    let lit: String = format_rule_literal(rule, &ind, nl);
+                    Ok(splice(text, f.val.start, f.val.end, &lit))
+                }
+                None => Ok(add_field(text, &sec.val, |ind, nl| {
+                    format!("{}: {}", quoted(id), format_rule_literal(rule, ind, nl))
+                })),
             }
         }
-        None => Ok(add_field(text, r, |ind, nl| format!("{}: {{{nl}{ind}{STEP}{entry}{nl}{ind}}}", quoted(section)))),
+        None => Ok(add_field(text, r, |ind, nl| {
+            let inner: String = format!("{ind}{STEP}");
+            let lit: String = format_rule_literal(rule, &inner, nl);
+            format!("{}: {{{nl}{inner}{}: {lit}{nl}{ind}}}", quoted(section), quoted(id))
+        })),
     }
 }
 
@@ -715,7 +794,7 @@ fn save_world(dir: &P, kind: &str, id: &str, region: &str, rule: &str, old: Opti
     for (rel, t) in &texts {
         logic_json::parse(t).map_err(|e| Fail::new(500, &format!("World/{rel} would not read back after the edit, so nothing was saved: {e}")))?;
         let back: Node = scan(t)?;
-        if rel == &to.rel && region_node(&back, region).and_then(|r| field(r, section)).and_then(|s| field(&s.val, id)).and_then(|f| str_of(&f.val)) != Some(rule) {
+        if rel == &to.rel && region_node(&back, region).and_then(|r| field(r, section)).and_then(|s| field(&s.val, id)).and_then(|f| str_of(&f.val)).map(one_line).as_deref() != Some(one_line(rule).as_str()) {
             return Err(Fail::new(500, &format!("World/{rel} did not take the new rule, so nothing was saved")));
         }
     }
@@ -772,12 +851,21 @@ pub fn all_locations_map(world_dir: &P) -> BM<String, Hit> {
     let Ok(w) = load(world_dir) else {
         return out;
     };
-    for (id, h) in w.all(LOCATIONS) {
-        out.entry(id).or_insert_with(|| Hit {
-            file: format!("logic/World/{}", h.file),
-            region: h.region,
-            rule: h.rule,
-        });
+    for pg in &w.pages {
+        for r in items(&pg.root) {
+            let Some(n) = name_of(r) else {
+                continue;
+            };
+            for e in field(r, LOCATIONS).map(|s| fields(&s.val)).unwrap_or(&[]) {
+                if let Some(rule) = str_of(&e.val) {
+                    out.entry(e.key.clone()).or_insert_with(|| Hit {
+                        file: format!("logic/World/{}", pg.rel),
+                        region: n.to_string(),
+                        rule: dedent_rule(rule),
+                    });
+                }
+            }
+        }
     }
     out
 }
@@ -840,7 +928,7 @@ fn scan_hits(pages: &[Page], texts: &BM<String, String>, id: &str) -> Res<Vec<Hi
             if let Some(e) = field(r, LOCATIONS).and_then(|s| field(&s.val, id))
                 && let Some(rule) = str_of(&e.val)
             {
-                out.push(Hit { file: pg.rel.clone(), region: n.to_string(), rule: one_line(rule) });
+                out.push(Hit { file: pg.rel.clone(), region: n.to_string(), rule: dedent_rule(rule) });
             }
         }
     }
@@ -870,6 +958,21 @@ pub(crate) fn prepare_world_writes(
             WorldOp::Rename { old_name, new_name } => {
                 if old_name == new_name {
                     continue;
+                }
+                let old_hits: Vec<Hit> = scan_hits(&w.pages, &texts, old_name)?;
+                if old_hits.is_empty() {
+                    continue;
+                }
+                let new_hits: Vec<Hit> = scan_hits(&w.pages, &texts, new_name)?;
+                if !new_hits.is_empty() {
+                    let regs: Vec<&str> = new_hits.iter().map(|h| h.region.as_str()).collect();
+                    return Err(Fail::new(
+                        409,
+                        &format!(
+                            "cannot rename '{old_name}' to '{new_name}' in World logic: '{new_name}' already exists in {}",
+                            regs.join(", ")
+                        ),
+                    ));
                 }
                 for pg in &w.pages {
                     let cur: String = texts.get(&pg.rel).cloned().unwrap_or_default();
@@ -927,18 +1030,23 @@ pub(crate) fn prepare_world_writes(
                     let list: Vec<&str> = now.iter().map(|h| h.region.as_str()).collect();
                     return Err(Fail::new(422, &format!("{name} is listed in {} regions ({}), so it can't be moved: pick one of them", now.len(), list.join(", "))));
                 }
+                let mut write_rule: String = rule.clone();
                 if !many {
                     for h in &now {
                         if h.region != *region
                             && let Some(cur) = texts.get(&h.file).cloned()
-                            && let Some(updated) = take(&cur, &h.region, LOCATIONS, name)?
                         {
-                            texts.insert(h.file.clone(), updated);
+                            if !write_rule.contains('\n') && one_line(&h.rule) == checked && h.rule.contains('\n') {
+                                write_rule = h.rule.clone();
+                            }
+                            if let Some(updated) = take(&cur, &h.region, LOCATIONS, name)? {
+                                texts.insert(h.file.clone(), updated);
+                            }
                         }
                     }
                 }
                 let cur_to: String = texts.get(&to.rel).cloned().unwrap_or_default();
-                let next_to: String = put(&cur_to, region, LOCATIONS, name, &checked)?;
+                let next_to: String = put(&cur_to, region, LOCATIONS, name, &write_rule)?;
                 texts.insert(to.rel.clone(), next_to);
                 verify_targets.push((to.rel.clone(), region.clone(), name.clone(), checked));
             }
@@ -998,7 +1106,7 @@ pub fn set_location(override_dir: Option<&P>, body: &Json) -> Hr<Json> {
     }
     let staged: Vec<(PB, String, String)> = prepare_world_writes(
         &world_dir,
-        &[WorldOp::Upsert { name: name.to_string(), region: region.to_string(), rule: rule.clone() }],
+        &[WorldOp::Upsert { name: name.to_string(), region: region.to_string(), rule: dedent_rule(rule_raw) }],
         None,
     )?;
     let mut files: Vec<String> = Vec::with_capacity(staged.len());
@@ -1333,6 +1441,89 @@ mod tests {
         assert_eq!(bad_reg.status, 422);
         let world: World = load(&w).unwrap();
         assert_eq!(world.default_region_for_area("Kokiri Forest", "KokiriForest").as_deref(), Some("Kokiri Forest"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn multiline_rules_survive_edits_moves_and_renames_and_dup_renames_are_rejected() {
+        let d: PB = tmp("ml-dup");
+        let w: PB = wd(&d);
+
+        let kf_before: String = fs::read_to_string(w.join("Overworld/Kokiri Forest.json")).unwrap();
+        let flat_same: String = put(
+            &kf_before,
+            "Kokiri Forest",
+            LOCATIONS,
+            "KF GS Know It All House",
+            "is_child and can_child_attack and at_night and (had_night_start or can_leave_forest or can_play(Suns_Song))",
+        )
+        .unwrap();
+        assert_eq!(flat_same, kf_before);
+
+        let all_map: BM<String, Hit> = all_locations_map(&w);
+        let ml_hit: &Hit = all_map.get("KF GS Know It All House").unwrap();
+        assert!(ml_hit.rule.contains('\n'), "{}", ml_hit.rule);
+
+        let edited_ml: String = "is_child and can_child_attack and at_night and\n(had_night_start or can_play(Suns_Song))".to_string();
+        let set_ml: Json = set_location(
+            Some(&d),
+            &Json::obj()
+                .with("name", "KF GS Know It All House".into())
+                .with("region", "Kokiri Forest".into())
+                .with("rule", edited_ml.as_str().into()),
+        )
+        .unwrap();
+        assert_eq!(set_ml.get("region").and_then(Json::as_str), Some("Kokiri Forest"));
+        let kf_after_edit: String = fs::read_to_string(w.join("Overworld/Kokiri Forest.json")).unwrap();
+        assert!(kf_after_edit.contains("\"KF GS Know It All House\": \"\n                is_child and can_child_attack and at_night and\n                (had_night_start or can_play(Suns_Song))\""), "{kf_after_edit}");
+
+        let moved: Vec<(PB, String, String)> = prepare_world_writes(
+            &w,
+            &[WorldOp::Upsert {
+                name: "KF GS Know It All House".into(),
+                region: "Lost Woods".into(),
+                rule: one_line(&edited_ml),
+            }],
+            None,
+        )
+        .unwrap();
+        let lw_moved: &str = moved.iter().find(|(_, rel, _)| rel.ends_with("Lost Woods.json")).map(|(_, _, t)| t.as_str()).unwrap();
+        assert!(lw_moved.contains("\"KF GS Know It All House\": \"\n                is_child and can_child_attack and at_night and\n                (had_night_start or can_play(Suns_Song))\""), "{lw_moved}");
+
+        let dup_cross: Fail = prepare_world_writes(
+            &w,
+            &[WorldOp::Rename {
+                old_name: "KF Kokiri Sword Chest".into(),
+                new_name: "LW Skull Kid".into(),
+            }],
+            None,
+        )
+        .unwrap_err();
+        assert_eq!(dup_cross.status, 409);
+        assert!(dup_cross.msg.contains("Lost Woods"), "{dup_cross:?}");
+
+        let dup_same: Fail = prepare_world_writes(
+            &w,
+            &[WorldOp::Rename {
+                old_name: "KF Kokiri Sword Chest".into(),
+                new_name: "KF GS Bean Patch".into(),
+            }],
+            None,
+        )
+        .unwrap_err();
+        assert_eq!(dup_same.status, 409);
+
+        let missing_old: Vec<(PB, String, String)> = prepare_world_writes(
+            &w,
+            &[WorldOp::Rename {
+                old_name: "Not In World".into(),
+                new_name: "LW Skull Kid".into(),
+            }],
+            None,
+        )
+        .unwrap();
+        assert!(missing_old.is_empty());
+
         let _ = fs::remove_dir_all(&d);
     }
 }
