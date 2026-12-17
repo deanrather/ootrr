@@ -780,9 +780,11 @@ function skLiveStale(sent) {
   for (const k of Object.keys(sent)) sent[k] = null;
 }
 
+const skColoured = () => Object.values(skMap()).some(parts => parts.some(p => p.to));
+
 async function skLiveSend() {
   if (!SK.live || !SK.skin) {
-    if (SK.skin && skUsed().length) skLiveSay("This colour is only on this page. Tick Show in game to send it to the game.", "bad");
+    if (SK.skin && skColoured()) skLiveSay("This colour is only on this page. Tick Show in game to send it to the game.", "bad");
     return false;
   }
   if (SK.liveFlight) {
@@ -834,6 +836,8 @@ async function skLiveRound() {
       skLiveSay(wrote > 1 ? "Wrote " + wrote + " skin pictures into the skin preview. The game picks them up in a few seconds." : text, "ok");
     } else if (!names.length) {
       skLiveSay("Nothing to show yet: pick a part first.", "");
+    } else if (ok && !skColoured()) {
+      skLiveSay("Nothing to show yet: choose a new colour beside Becomes.", "bad");
     }
     if (!(SK.liveAgain && SK.live)) break;
   }

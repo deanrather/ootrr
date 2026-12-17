@@ -566,6 +566,13 @@ test("fix: a colour changed while Show in game is unticked says it is only on th
   assert.equal(sent.length, 0);
   assert.match(said[0][0], /only on this page/);
   assert.equal(said[0][1], "bad");
+
+  ctx.SK.parts[0].to = null;
+  await ctx.skRelease();
+  assert.equal(said.length, 1);
+  await ctx.skLiveTick(true);
+  assert.equal(sent.length, 0);
+  assert.match(said.at(-1)[0], /choose a new colour/);
 });
 
 test("Show in game keeps one request in flight and the newest values win", async () => {
