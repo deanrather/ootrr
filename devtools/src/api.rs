@@ -27,6 +27,8 @@ use crate::page;
 use crate::place;
 use crate::mat::V3;
 use crate::romfs_tree::layout::Layout;
+use crate::romfs_tree::tree::{Index as TreeIndex, Look, Page, children};
+use std::collections::BTreeMap as BM;
 use crate::seeds;
 use crate::spots;
 use crate::warp::{self, Finder, Row, Warps};
@@ -57,6 +59,7 @@ struct Shown {
     flags: Option<crate::flags::FlagIndex>,
     skins: crate::skins::Cache,
     groups: Option<(String, Option<usize>, Arc<Groups>)>,
+    tree: Option<TreeIndex>,
 }
 
 #[derive(Default, Clone)]
@@ -71,6 +74,7 @@ pub struct Api {
     data: OnceLock<Data>,
     words: OnceLock<Words>,
     layout: OnceLock<Result<Layout, String>>,
+    kinds: OnceLock<BM<String, String>>,
     shown: Mutex<Option<Shown>>,
     live: OnceLock<Mutex<Live>>,
     why: Mutex<String>,
@@ -211,7 +215,7 @@ fn is_longshot_post(path: &str) -> bool {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), layout: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), flag_watch: Watcher::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), skinning: Mutex::new(()), editing: Mutex::new(()), page_dir: None, fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None), score_port: None }
+        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), layout: OnceLock::new(), kinds: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), flag_watch: Watcher::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), skinning: Mutex::new(()), editing: Mutex::new(()), page_dir: None, fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None), score_port: None }
     }
 
     pub fn with_score_port(mut self, port: Option<u16>) -> Api {
@@ -1101,6 +1105,22 @@ impl Api {
             .map_err(String::as_str)
     }
 
+    fn kinds(&self) -> &BM<String, String> {
+        self.kinds.get_or_init(|| self.enemy_repo_root().and_then(|r| crate::enemies::names(&r).ok()).unwrap_or_default())
+    }
+
+    fn romfs_list(&self, path: &str, from: usize) -> Hr<Page> {
+        let look: Look = Look { layout: self.layout().ok(), kinds: self.kinds() };
+        let page: Option<Page> = self.with(|s| {
+            let ix: &TreeIndex = match s.tree.as_ref() {
+                Some(i) => i,
+                None => s.tree.insert(TreeIndex::build(&s.lib.fs)?),
+            };
+            children(&mut s.lib.fs, ix, &look, path, from)
+        })?;
+        page.ok_or_else(|| Fail::new(404, &format!("the game has no folder or archive {path}")))
+    }
+
     fn live(&self) -> Res<MutexGuard<'_, Live>> {
         Ok(lock(once(&self.live, || Ok(Mutex::new(Live::new()?)))?))
     }
@@ -1111,7 +1131,7 @@ impl Api {
         let lib: Library = Library::open(Files::open(game, update)?, found)?;
         let name: String = game.file_name().and_then(|n| n.to_str()).unwrap_or("game").to_string();
         let n: usize = lib.defs.len();
-        *slot = Some(Shown { name, game: update.is_none().then(|| game.to_path_buf()), lib, flags: None, skins: Default::default(), groups: None });
+        *slot = Some(Shown { name, game: update.is_none().then(|| game.to_path_buf()), lib, flags: None, skins: Default::default(), groups: None, tree: None });
         *lock(&self.gs_index) = None;
         *lock(&self.paths) = OpenPaths {
             game: game.to_string_lossy().into_owned(),
@@ -1242,6 +1262,10 @@ impl Api {
                 Ok(l) => l.json.clone(),
                 Err(e) => Json::obj().with("error", e.into()),
             }),
+            "/api/romfs/list" => {
+                let from: usize = r.param("from").map_or(Ok(0), str::parse).map_err(|_| Fail::bad("from is not a number"))?;
+                Answer::json(&self.romfs_list(r.param("path").unwrap_or(""), from)?.json())
+            }
             "/api/graph/check-actor" => {
                 let kind: &str = p("kind")?;
                 let mi: Option<usize> = match r.param("mod") {
@@ -3301,6 +3325,7 @@ mod tests {
             flags: None,
             skins: Default::default(),
             groups: None,
+            tree: None,
         });
         let u1: Answer = api.answer(&no_game);
         assert_eq!(u1.status, 200);
@@ -3549,5 +3574,42 @@ mod tests {
         assert_eq!(ok.get("rows").and_then(Json::as_arr).map(|r| r.len()), Some(1));
         assert!(ok.get("error").is_none());
         let _ = std::fs::remove_dir_all(&mk);
+    }
+
+    #[test]
+    fn feat_romfs_list_route_pages_a_folder_and_refuses_paths_outside_the_game() {
+        let game: PB = std::env::temp_dir().join(format!("ootrr-devtools-api-list-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&game);
+        std::fs::create_dir_all(game.join("Banc/Graveyard")).unwrap();
+        std::fs::write(game.join("Banc/Graveyard/a.bin"), "ab").unwrap();
+        let api: Api = Api::new(false, false);
+        let ask = |q: &[(&str, &str)]| -> Answer {
+            let mut r: Req = rq("GET", "/api/romfs/list", &[], "");
+            r.query = q.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+            api.answer(&r)
+        };
+        assert_eq!(ask(&[]).status, 409);
+        *lock(&api.shown) = Some(Shown {
+            name: "test".into(),
+            game: Some(game.clone()),
+            lib: Library { fs: crate::files::tests::folder(&game), defs: Vec::new(), mods: Vec::new(), actors: crate::actors::Actors::default() },
+            flags: None,
+            skins: Default::default(),
+            groups: None,
+            tree: None,
+        });
+        let root: Answer = ask(&[]);
+        assert_eq!(root.status, 200);
+        let j: Json = ootrr_core::json::parse(&String::from_utf8(root.body).unwrap()).unwrap();
+        assert_eq!(j.get("total").and_then(Json::as_i64), Some(1));
+        let n: &Json = &j.get("nodes").and_then(Json::as_arr).unwrap()[0];
+        assert_eq!((n.get("path").and_then(Json::as_str), n.get("kind").and_then(Json::as_str), n.get("count").and_then(Json::as_i64)), (Some("Banc"), Some("folder"), Some(1)));
+        let f: Answer = ask(&[("path", "Banc/Graveyard"), ("from", "0")]);
+        let j: Json = ootrr_core::json::parse(&String::from_utf8(f.body).unwrap()).unwrap();
+        assert_eq!(j.get("nodes").and_then(Json::as_arr).unwrap()[0].get("size").and_then(Json::as_i64), Some(2));
+        assert_eq!(ask(&[("path", "Nope")]).status, 404);
+        assert_eq!(ask(&[("path", "../x")]).status, 422);
+        assert_eq!(ask(&[("path", "Banc"), ("from", "x")]).status, 400);
+        std::fs::remove_dir_all(&game).unwrap();
     }
 }

@@ -48,6 +48,28 @@ impl Layer {
         }
     }
 
+    fn size(&self, rel: &str) -> Res<Option<u64>> {
+        match self {
+            Layer::Dir(g) => g.size(safe(rel)?),
+            Layer::Pack(_, files) => Ok(files.get(rel).map(|f| f.size)),
+        }
+    }
+
+    fn all(&self, out: &mut BS<String>) -> Res<()> {
+        match self {
+            Layer::Dir(g) => {
+                for t in g.tops()? {
+                    self.list(&t, out)?;
+                }
+                Ok(())
+            }
+            Layer::Pack(_, files) => {
+                out.extend(files.keys().cloned());
+                Ok(())
+            }
+        }
+    }
+
     fn list(&self, sub: &str, out: &mut BS<String>) -> Res<()> {
         match self {
             Layer::Dir(g) => {
@@ -120,6 +142,23 @@ impl Files {
         Byml::view(&b)
     }
 
+    pub fn size(&self, rel: &str) -> Res<Option<u64>> {
+        for l in &self.layers {
+            if let Some(n) = l.size(rel)? {
+                return Ok(Some(n));
+            }
+        }
+        Ok(None)
+    }
+
+    pub fn all(&self) -> Res<Vec<String>> {
+        let mut out: BS<String> = BS::new();
+        for l in &self.layers {
+            l.all(&mut out)?;
+        }
+        Ok(out.into_iter().collect())
+    }
+
     pub fn has_dir(&self, sub: &str) -> Res<bool> {
         let start: String = format!("{sub}/");
         for l in &self.layers {
@@ -172,6 +211,8 @@ pub mod tests {
         assert_eq!(f.read("Banc/two").unwrap(), b"new");
         assert_eq!(f.read("Banc/A/one").unwrap(), b"1");
         assert_eq!(f.list("Banc").unwrap(), ["Banc/A/one", "Banc/three", "Banc/two"]);
+        assert_eq!(f.all().unwrap(), ["Banc/A/one", "Banc/three", "Banc/two"]);
+        assert_eq!((f.size("Banc/two").unwrap(), f.size("Banc/A/one").unwrap(), f.size("Banc/none").unwrap()), (Some(3), Some(1), None));
         assert!(f.read("Banc/none").is_err());
         assert!(f.list("Nothing").is_err());
         assert!(f.has_dir("Banc").unwrap() && f.has_dir("Banc/A").unwrap() && !f.has_dir("Nothing").unwrap() && !f.has_dir("Ban").unwrap());
