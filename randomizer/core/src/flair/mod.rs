@@ -10,8 +10,11 @@ use crate::zs;
 pub mod buil;
 pub mod gameover;
 pub mod hud;
+pub mod layout;
 pub mod state;
 pub mod ui;
+
+use layout::Layout;
 
 pub(crate) fn edit_zs(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, path: &str, f: impl FnOnce(&[u8]) -> Res<Vec<u8>>) -> Res<()> {
     let orig_z: Vec<u8> = rf.read(path)?;
@@ -31,10 +34,10 @@ pub(crate) fn edit_zs(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, path: &str,
     Ok(())
 }
 
-pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, randomness: u16, difficulty: u16) -> Res<()> {
+pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, randomness: u16, difficulty: u16, l: &Layout) -> Res<()> {
     state::stage(rf, work, outs)?;
     ui::stage(rf, work, outs, randomness, difficulty)?;
-    hud::stage_blarc(rf, work, outs)?;
+    hud::stage_blarc(rf, work, outs, l)?;
     gameover::stage(rf, outs, work)?;
     Ok(())
 }
