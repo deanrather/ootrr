@@ -58,7 +58,7 @@ mod tests {
     }
 
     #[test]
-    fn enemy_souls_add_39_saved_flags_on_none_off_and_refuse_a_second_patch() {
+    fn enemy_souls_add_43_saved_flags_on_none_off_and_refuse_a_second_patch() {
         let r: PB = ootrr_game::test_romfs::path();
         if !r.join("Pack").join("ZsDic.pack.zs").is_file() {
             eprintln!("skipped: no romfs at {}, set OOTRR_ROMFS", r.display());
@@ -69,7 +69,7 @@ mod tests {
         let old: Vec<N> = rows(&By::parse(&raw).unwrap());
         let once: Vec<u8> = add_flags(&raw).unwrap();
         let new: Vec<N> = rows(&By::parse(&once).unwrap());
-        assert_eq!(new.len(), old.len() + 39);
+        assert_eq!(new.len(), old.len() + 43);
         assert_eq!(&new[..old.len()], &old[..]);
         let want: Vec<N> = fl(true).iter().map(|f| crate::ap::saved::row(f)).collect();
         assert_eq!(&new[old.len()..], &want[..]);
@@ -81,7 +81,7 @@ mod tests {
         stage(&mut rf, &mut on, true, &[]).unwrap();
         assert_eq!(on.len(), 1);
         let back: Vec<N> = rows(&By::parse(&rf.zs.decompress(&on[0].z).unwrap()).unwrap());
-        assert_eq!(back.len() - old.len(), 39);
+        assert_eq!(back.len() - old.len(), 43);
         let mut started: Vec<Ou> = Vec::new();
         let start_two: [&str; 2] = ["Ootrr_EnemySoul_Stalfos", "Ootrr_EnemySoul_Keese"];
         stage(&mut rf, &mut started, true, &start_two).unwrap();
@@ -109,7 +109,7 @@ mod tests {
         assert_eq!(&new[old.len()..], &[crate::ap::saved::row(&gold)]);
         let both: Vec<u8> = add_flags_gold(&raw, crate::enemy_souls::Mode::Enemies, true, &[]).unwrap();
         let rows_both: Vec<N> = rows(&By::parse(&both).unwrap());
-        assert_eq!(rows_both.len(), old.len() + 40);
+        assert_eq!(rows_both.len(), old.len() + 44);
         assert_eq!(rows_both.iter().filter(|x| **x == crate::ap::saved::row(&gold)).count(), 1);
         assert!(add_flags_gold(&alone, crate::enemy_souls::Mode::Off, true, &[]).is_err(), "a second patch adds the same flag again");
         let mut off: Vec<Ou> = Vec::new();
