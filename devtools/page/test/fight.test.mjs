@@ -779,6 +779,44 @@ test("feat: moving a card by its head keeps its place in the layout, sends no ch
   assert.deepEqual(plain(ctx.FT.recipe), r0);
 });
 
+const ends = p => { const n = p.attributes.d.match(/-?[\d.]+/g).map(Number); return { a: n.slice(0, 2), b: n.slice(6, 8) }; };
+
+test("bug: while a card is dragged its lines follow it before the drop, the others stay, and a cancelled drag puts both back", async () => {
+  for (const zoom of [1, 0.5]) {
+    const { ctx, root, globals } = load(ok(view()));
+    await ctx.ftApplyHash(new URLSearchParams("level=fight"));
+    ctx.ftZoom(zoom);
+    const edges = plain(ctx.ftLayout(ctx.FT.view.levels[0]).edges);
+    const wires = () => walk(root).filter(n => n.className === "" && /^ft-wire/.test(n.attributes.class || "") && n.attributes.d);
+    const hits = () => walk(root).filter(n => n.attributes && n.attributes.class === "ft-hit");
+    const first = wires().map(ends), firstHits = hits().map(ends);
+    assert.equal(first.length, edges.length);
+    assert.equal(firstHits.length, edges.length);
+    const el = byId(root, "idle"), left = el.style.left, top = el.style.top;
+    walk(el).find(n => n.className === "ft-head").fire("pointerdown", { clientX: 0, clientY: 0 });
+    fireAll(globals, "pointermove", { clientX: 50, clientY: 20 });
+    const by = [50 / zoom, 20 / zoom], add = p => [p[0] + by[0], p[1] + by[1]];
+    const want = edges.map((e, i) => ({ a: e.from === "idle" ? add(first[i].a) : first[i].a, b: e.to === "idle" ? add(first[i].b) : first[i].b }));
+    assert.ok(edges.some(e => e.from === "idle") && edges.some(e => e.to === "idle") && edges.some(e => e.from !== "idle" && e.to !== "idle"));
+    assert.deepEqual(wires().map(ends), want);
+    assert.deepEqual(hits().map(ends), want);
+    fireAll(globals, "pointercancel", { type: "pointercancel", clientX: 50, clientY: 20 });
+    assert.deepEqual(wires().map(ends), first);
+    assert.deepEqual(hits().map(ends), firstHits);
+    assert.deepEqual([el.style.left, el.style.top], [left, top]);
+    assert.equal(ctx.FT.recipe.layout, undefined);
+  }
+});
+
+test("feat: Start and End of the fight say when it begins and that it repeats, and the swing keeps its own", async () => {
+  const { ctx, root } = load(ok(view()));
+  await ctx.ftApplyHash(new URLSearchParams("level=fight"));
+  assert.match(textOf(byId(root, "start")), /When he notices Link/);
+  assert.match(textOf(byId(root, "end")), /Back to Start, so long as he notices Link/);
+  ctx.ftGo("inner", "", false);
+  assert.doesNotMatch(textOf(byId(root, "start")) + textOf(byId(root, "end")), /notices Link/);
+});
+
 const openExit = (card, exit) => ok(view({ refusal: { kind: "open_exit", change: 0, card, exit, count: 0, text: "fight:F: the added card " + card + " runs, and its exit " + exit + " leads nowhere" } }));
 
 test("feat: a card added into a wire whose exits lead nowhere gets them linked to where the wire led, in one step, and the page says so", async () => {

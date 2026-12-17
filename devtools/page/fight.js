@@ -82,10 +82,10 @@ function ftExits(lv, c) {
 
 function ftNodes(lv) {
   const s = lv.start || {};
-  const start = { id: "start", kind: "start", title: s.label || "Start", says: "", fields: [], linked: true, start: s, exits: [{ name: "", label: "", to: s.to, open: !!s.open, locked: s.locked, edge: s.edge }] };
+  const start = { id: "start", kind: "start", title: s.label || "Start", says: lv.id === "fight" ? "When he notices Link" : "", fields: [], linked: true, start: s, exits: [{ name: "", label: "", to: s.to, open: !!s.open, locked: s.locked, edge: s.edge }] };
   const out = [{ ...start, exits: ftExits(lv, start) }];
   for (const c of lv.cards || []) out.push({ ...c, exits: ftExits(lv, c) });
-  out.push({ id: "end", kind: "end", title: "End", says: "", fields: [], exits: [], linked: true });
+  out.push({ id: "end", kind: "end", title: "End", says: lv.id === "fight" ? "Back to Start, so long as he notices Link" : "", fields: [], exits: [], linked: true });
   return out;
 }
 
@@ -238,7 +238,7 @@ function ftBuild() {
   if (FT.ui) return FT.ui;
   const root = document.getElementById("ft-root");
   if (!root) return null;
-  const ui = { root, bar: ftEl("div", "ft-bar"), notes: ftEl("div", "ft-notes"), stage: ftEl("div", "ft-stage"), sizer: ftEl("div", "ft-sizer"), canvas: ftEl("div", "ft-canvas"), side: ftEl("aside", "ft-side"), svg: null };
+  const ui = { root, bar: ftEl("div", "ft-bar"), notes: ftEl("div", "ft-notes"), stage: ftEl("div", "ft-stage"), sizer: ftEl("div", "ft-sizer"), canvas: ftEl("div", "ft-canvas"), side: ftEl("aside", "ft-side"), svg: null, wires: [] };
   const mid = ftEl("div", "ft-mid");
   ui.sizer.append(ui.canvas);
   ui.stage.append(ui.sizer);
@@ -445,12 +445,24 @@ function ftPinDrag(ev, lv, c, e) {
 function ftHeadDrag(ev, lv, c, d) {
   if (!FT.recipe) return;
   const l0 = parseFloat(d.style.left) || 0, t0 = parseFloat(d.style.top) || 0;
+  const wires = FT.ui.wires.filter(w => w.edge.from === c.id || w.edge.to === c.id);
   let at = [l0, t0];
-  ftDrag(ev, (m, dx, dy) => {
-    at = [Math.max(0, Math.round(l0 + dx / FT.zoom)), Math.max(0, Math.round(t0 + dy / FT.zoom))];
+  const put = () => {
     d.style.left = at[0] + "px";
     d.style.top = at[1] + "px";
-  }, (m, moved) => { if (moved) ftMove(lv.id, c.id, at); });
+    const by = (p, mine) => (mine ? [p[0] + at[0] - l0, p[1] + at[1] - t0] : p);
+    for (const { edge, paths } of wires) {
+      const line = ftCurve(by(edge.a, edge.from === c.id), by(edge.b, edge.to === c.id));
+      for (const p of paths) p.setAttribute("d", line);
+    }
+  };
+  ftDrag(ev, (m, dx, dy) => {
+    at = [Math.max(0, Math.round(l0 + dx / FT.zoom)), Math.max(0, Math.round(t0 + dy / FT.zoom))];
+    put();
+  }, (m, moved) => {
+    if (moved) ftMove(lv.id, c.id, at);
+    else { at = [l0, t0]; put(); }
+  });
 }
 
 function ftCardEl(lv, c, r) {
@@ -511,6 +523,7 @@ function ftDrawCanvas() {
   const ui = FT.ui, lv = ftLevel();
   ui.canvas.replaceChildren();
   ui.svg = null;
+  ui.wires = [];
   if (!lv) {
     ui.sizer.style.width = ui.sizer.style.height = "0px";
     return;
@@ -532,12 +545,15 @@ function ftDrawCanvas() {
     p.setAttribute("d", ftCurve(e.a, e.b));
     p.setAttribute("class", "ft-wire" + (FT.card && (e.from === FT.card || e.to === FT.card) ? " ft-on" : ""));
     svg.append(p);
+    const paths = [p];
+    ui.wires.push({ edge: e, paths });
     if (e.cuts && FT.recipe) {
       const hit = document.createElementNS(FT_SVG, "path");
       hit.setAttribute("d", ftCurve(e.a, e.b));
       hit.setAttribute("class", "ft-hit");
       hit.ftEdge = e;
       svg.append(hit);
+      paths.push(hit);
     }
   }
   ui.svg = svg;
