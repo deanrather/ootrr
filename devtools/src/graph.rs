@@ -6,12 +6,12 @@ use ootrr_core::error::{Error, Res};
 use ootrr_core::json::Json;
 use ootrr_core::sarc;
 
+use crate::byml_json;
 use crate::diff::{KINDS, hash_of};
 use crate::graph_live::{Group, Groups};
 use crate::library::Library;
 use crate::maps::{Def, vec3};
 
-const MAX_BYML_FIELDS: usize = 100;
 const MAX_DEPTH: usize = 10;
 
 pub(crate) fn ainb_type_name(ty: u16) -> Option<&'static str> {
@@ -943,48 +943,6 @@ fn classify_member(p: &str) -> &'static str {
     "other"
 }
 
-fn flatten_node(n: &Node, prefix: &str, out: &mut BM<String, Json>) {
-    if out.len() >= MAX_BYML_FIELDS {
-        return;
-    }
-    match n {
-        Node::Map(m) => {
-            for (k, v) in m {
-                let p: String = if prefix.is_empty() { k.clone() } else { format!("{prefix}.{k}") };
-                flatten_node(v, &p, out);
-            }
-        }
-        Node::Arr(a) => {
-            if a.len() <= 4 && a.iter().all(|x| !matches!(x, Node::Map(_) | Node::Arr(_))) {
-                let arr: Vec<Json> = a.iter().map(node_to_json).collect();
-                out.insert(if prefix.is_empty() { "$".into() } else { prefix.into() }, Json::Arr(arr));
-            } else {
-                for (i, v) in a.iter().take(20).enumerate() {
-                    flatten_node(v, &format!("{prefix}[{i}]"), out);
-                }
-            }
-        }
-        _ => {
-            out.insert(if prefix.is_empty() { "$".into() } else { prefix.into() }, node_to_json(n));
-        }
-    }
-}
-
-fn node_to_json(n: &Node) -> Json {
-    match n {
-        Node::Null => Json::Null,
-        Node::Bool(b) => Json::Bool(*b),
-        Node::I32(v) => Json::Int(*v as i64),
-        Node::U32(v) => Json::Int(*v as i64),
-        Node::I64(v) => Json::Int(*v),
-        Node::U64(v) => Json::from(v.to_string()),
-        Node::F32(v) => Json::Num(((*v as f64) * 10000.0).round() / 10000.0),
-        Node::F64(v) => Json::Num((v * 10000.0).round() / 10000.0),
-        Node::Str(s) => Json::from(s.as_str()),
-        _ => Json::from("..."),
-    }
-}
-
 fn actor_category(stem: &str) -> &'static str {
     if stem.starts_with("Enemy_") { return "Enemy"; }
     if stem.starts_with("Npc_") { return "Npc"; }
@@ -1166,8 +1124,7 @@ fn build_pack_record(lib: &mut Library, kind: &str, mod_idx: Option<usize>) -> R
         } else if nm.ends_with(".bgyml") && from_mod
             && let Ok(parsed) = Byml::view(data)
         {
-            let mut flat: BM<String, Json> = BM::new();
-            flatten_node(&parsed, "", &mut flat);
+            let flat: BM<String, Json> = byml_json::flatten(&parsed);
             if !flat.is_empty() {
                 let mut fo: Json = Json::obj();
                 for (fk, fv) in flat {
