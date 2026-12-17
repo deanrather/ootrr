@@ -1648,7 +1648,7 @@
     ],
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
-    "links_not_needed": "big_octo.rs synthesizes a 3.5 m HomePosition offset in the unlinked fallback branch of brain.root and drops IsIntendedForEventAppear via BARE",
+    "links_not_needed": "big_octo.rs synthesizes a 3.5 m HomePosition offset in the unlinked fallback branch of brain.root, and neither its donor (BARE) nor the enemy it replaces (carry in write.rs) gives it IsIntendedForEventAppear",
     "soul_exempt": false,
     "holds_item": false,
     "dies": "respawns_on_load"
@@ -2466,7 +2466,7 @@
     ],
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
-    "links_not_needed": "middle_boss_lizalfos.rs synthesizes a 5-point local Scaffold DestinationAnchor ring at spawn in Banc and drops IsIntendedForEventAppear via BARE",
+    "links_not_needed": "middle_boss_lizalfos.rs synthesizes a 5-point local Scaffold DestinationAnchor ring at spawn in Banc, and neither its donor (BARE) nor the enemy it replaces (carry in write.rs) gives it IsIntendedForEventAppear",
     "soul_exempt": false,
     "holds_item": true,
     "dies": "respawns_on_load"
