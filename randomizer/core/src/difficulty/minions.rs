@@ -3,16 +3,16 @@ use std::f32::consts::{PI, TAU};
 
 use crate::ainb::Ainb;
 use crate::byml::{Byml, Node};
-use crate::difficulty::enemy_presence::{presence, KEY as PK};
+use crate::difficulty::enemy_presence::{presence as pres, KEY as PK};
 use crate::difficulty::minibosses::{self, Start, BARINADE_START, GOHMA_START, MORPHA_START, PHANTOM_START, TWINROVA_START, VOLVAGIA_START};
-use crate::enemy_souls::Mode as SoulMode;
+use crate::enemy_souls::Mode as SM;
 use crate::flow_locations::dict_id;
 use crate::error::{Error, Res};
 use crate::murmur::murmur3_32;
 use crate::placement::hash_of;
 use crate::qol::{edit_zs, Have};
 use crate::romfs::Romfs;
-use crate::sarc::{self, Entry};
+use crate::sarc::{self, Entry as SE};
 use crate::staging::{Out, BANC_DICT};
 use crate::zs;
 
@@ -34,6 +34,7 @@ pub const COUNTS: [&str; 4] = [AFTER_ROLL, "RollingHitWallSafeAreaSpawnNum", "Ro
 pub const FIRST_BABIES: i32 = 2;
 pub const NOTE: &str = "Bosses bring a few weak enemies: Keese with Gohma, Phantom Ganon, Morpha and Bongo Bongo, Fire Keese with Volvagia, Fire and Ice Keese with Twinrova and Biri with Barinade. King Dodongo calls Baby Dodongos from the start and calls more of them. They appear when the fight starts and leave when the boss is beaten, except Bongo Bongo's Keese, which are there from the start and stay after the fight. Ganondorf and Ganon are unchanged.";
 pub const SOULS_NOTE: &str = "Bosses bring a few weak enemies, each only once you have its soul, or the dungeon's soul when souls are grouped by region: Keese with Gohma, Phantom Ganon, Morpha and Bongo Bongo, Fire Keese with Volvagia, Fire and Ice Keese with Twinrova and Biri with Barinade. They appear when the fight starts and leave when the boss is beaten, except Bongo Bongo's Keese, which are there from the start and stay after the fight. King Dodongo calls no Baby Dodongos. Ganondorf and Ganon are unchanged.";
+pub const BARE_NOTE: &str = "With Enemy Souls on, King Dodongo calls no Baby Dodongos.";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Room {
@@ -193,7 +194,7 @@ pub fn place(y: &mut Byml, r: &Room, room: i32, used: &mut Set<u64>, souls: &[Op
         let h: u64 = fresh(&format!("ootrr/minion/{}/{i}", r.boss), used);
         let mut a: Node = foe(g, h, room, at[i].0, at[i].1);
         if let Some(Some(s)) = souls.get(i) {
-            a.set(PK, presence(s));
+            a.set(PK, pres(s));
         }
         list.push(a);
     }
@@ -240,8 +241,8 @@ pub fn no_babies(raw: &[u8]) -> Res<Vec<u8>> {
 
 pub fn bare(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
     Ok(vec![edit_zs(rf, have, DODONGO_PACK, |raw| {
-        let mut es: Vec<Entry> = sarc::parse(raw)?;
-        let p: &Entry = sarc::get(&es, DODONGO_PARAM).ok_or(Error::Format("King Dodongo has no parameter file, the game files differ"))?;
+        let mut es: Vec<SE> = sarc::parse(raw)?;
+        let p: &SE =sarc::get(&es, DODONGO_PARAM).ok_or(Error::Format("King Dodongo has no parameter file, the game files differ"))?;
         let d: Vec<u8> = no_babies(&p.data)?;
         sarc::set(&mut es, DODONGO_PARAM, d);
         sarc::write(&es)
@@ -288,7 +289,7 @@ pub fn signalled(rf: &mut Romfs, have: Have, r: &Room, start: &Start, souls: &[O
     Ok(vec![banc, Out { path: logic, old: was.len(), new: g.len(), z: g }])
 }
 
-pub fn stage(rf: &mut Romfs, have: Have, mode: SoulMode) -> Res<Vec<Out>> {
+pub fn stage(rf: &mut Romfs, have: Have, mode: SM) -> Res<Vec<Out>> {
     let mut outs: Vec<Out> = Vec::new();
     for r in ROOMS.iter() {
         for g in r.foes {
@@ -383,7 +384,7 @@ mod tests {
         let souls: Vec<Option<String>> = vec![Some("Ootrr_EnemySoul_Keese".to_string()), None, Some("Ootrr_EnemySoul_Region_Spirit".to_string()), Some("Ootrr_EnemySoul_Keese".to_string())];
         assert_eq!(place(&mut y, r, 33, &mut Set::new(), &souls).unwrap(), 4);
         for (a, s) in actors(&y)[1..].iter().zip(souls.iter()) {
-            assert_eq!(a.get(PK), s.as_deref().map(presence).as_ref());
+            assert_eq!(a.get(PK), s.as_deref().map(pres).as_ref());
             let Node::Map(m) = a else { panic!() };
             assert!(m.windows(2).all(|w| w[0].0 < w[1].0));
         }

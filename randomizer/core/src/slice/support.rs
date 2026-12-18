@@ -637,6 +637,9 @@ pub fn plan(s: &Settings) -> Res<Plan> {
             n
         }
     }));
+    if enemy_souls_mode.on() && !difficulty.minions {
+        notes.push(crate::difficulty::minions::BARE_NOTE.to_string());
+    }
     if bridge {
         notes.push(crate::deku_bridge::NOTE.to_string());
     }
@@ -1509,6 +1512,22 @@ mod tests {
             s.set(crate::enemy_souls::SETTING, Value::Bool(souls)).unwrap();
             let p: Plan = plan(&s).unwrap();
             assert!(p.notes.iter().any(|n| n == want) && !p.notes.iter().any(|n| n == gone), "souls {souls}: {:?}", p.notes);
+        }
+    }
+
+    #[test]
+    fn feat_with_enemy_souls_the_notes_say_king_dodongo_calls_no_baby_dodongos_with_boss_minions_on_or_off() {
+        use crate::difficulty::minions::{BARE_NOTE, SOULS_NOTE};
+        for (souls, minions) in [(false, false), (false, true), (true, false), (true, true)] {
+            let mut s: Settings = Settings::default();
+            s.set(crate::difficulty::MINIONS, Value::Bool(minions)).unwrap();
+            s.set(crate::enemy_souls::SETTING, Value::Bool(souls)).unwrap();
+            let p: Plan = plan(&s).unwrap();
+            let says: usize = p.notes.iter().filter(|n| n.contains("King Dodongo calls no Baby Dodongos")).count();
+            println!("souls {souls}, Boss Minions {minions}: {:?}", p.notes.iter().filter(|n| n.contains("King Dodongo")).collect::<Vec<&String>>());
+            assert_eq!(says, usize::from(souls), "souls {souls}, Boss Minions {minions}: {:?}", p.notes);
+            assert_eq!(p.notes.iter().any(|n| n == BARE_NOTE), souls && !minions);
+            assert_eq!(p.notes.iter().any(|n| n == SOULS_NOTE), souls && minions);
         }
     }
 

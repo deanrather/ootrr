@@ -254,7 +254,7 @@ pub fn commit(rf: &mut Rf, have: Hv, want: Want, need: Map<String, Option<usize>
             return Err(E::Msg(format!("enemy souls: {id}: its actor was found {got} times in the staged map files")));
         }
     }
-    t.formulas = exps.len();
+    t.formulas = exps.keys().filter(|n| !n.split(JOIN).all(|p| p.starts_with(FP))).count();
     t.files = outs.len();
     let have_exps: &[Nd] = table(&list, "BoolExp")?;
     exps.retain(|name, f| !have_exps.iter().any(|r| row_hash(r) == Some(u64::from(hn(name))) && r.get("Values").and_then(Nd::as_arr) == Some(f.as_slice())));
@@ -641,9 +641,10 @@ mod tests {
         let old: By = By::parse(&with_flags(&mut rf)).unwrap();
         let (ob, nb): (&[Nd], &[Nd]) = (table(&old, "BoolExp").unwrap(), table(&built, "BoolExp").unwrap());
         assert_eq!(&nb[..ob.len()], ob, "the game's formulas are kept");
-        assert_eq!(nb.len() - ob.len(), t.formulas);
+        let joins: BS<String> = rows.iter().filter(|r| matches!(r.verdict, Vd::Bound(_))).map(|r| soul_flag(d, r)).filter(|f| f.contains(JOIN)).collect();
+        assert_eq!(nb.len() - ob.len(), t.formulas + joins.len(), "one row per formula that keeps an old condition and one per joined soul {joins:?}");
         assert_eq!(table(&old, "Bool").unwrap(), table(&built, "Bool").unwrap());
-        let ids: BS<&str> = rows.iter().filter(|r| matches!(r.verdict, Vd::Unbound(_))).map(|r| r.id.as_str()).collect();
+        let ids:BS<&str> = rows.iter().filter(|r| matches!(r.verdict, Vd::Unbound(_))).map(|r| r.id.as_str()).collect();
         println!("PRESENCE vanilla, setting on: {} bound ({} plain, {} through {} formulas), {} unbound, {} maps, {} files, {} other actors kept", c.bound, t.plain, t.exp, t.formulas, ids.len(), t.maps.len(), t.files, s.kept);
         println!("PRESENCE {}", note(&c, &t));
         let names: BS<&str> = s.eager.iter().filter_map(|l| l.split(" | ").nth(2)).collect();
@@ -724,6 +725,27 @@ mod tests {
             r
         }).collect();
         assert_eq!(crate::difficulty::enemy_bound::multi(d, &rows), crate::difficulty::enemy_bound::multi(d, &plain) + 1);
+    }
+
+    #[test]
+    fn feat_with_souls_by_enemy_the_note_counts_big_octo_with_the_plain_presences() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let d: &Data = data().unwrap();
+        let mode: crate::enemy_souls::Mode = crate::enemy_souls::Mode::Enemies;
+        let rows: Vec<Row> = crate::difficulty::enemy_bound::bound_mode(d, mode, &[], &[]);
+        let rest: Vec<Row> = rows.iter().filter(|r| r.kind != "Enemy_MiddleBoss_BigOcto").cloned().collect();
+        assert!(rest.len() < rows.len(), "Big Octo is bound by enemy");
+        let flagged: Vec<u8> = crate::enemy_souls::flags::add_flags_mode(&rf.read_zs(LIST).unwrap(), mode, &[]).unwrap();
+        let z: Vec<u8> = crate::zs::compress_raw(&flagged, None).unwrap();
+        let have = |x: &str| -> Option<Vec<u8>> { (x == LIST).then(|| z.clone()) };
+        let (_, with): (Vec<Ot>, Tally) = stage(&mut rf, &have, d, &rows, &[]).unwrap();
+        let (_, without): (Vec<Ot>, Tally) = stage(&mut rf, &have, d, &rest, &[]).unwrap();
+        println!("NOTE by enemy, Big Octo placed: {}", note(&crate::difficulty::enemy_bound::counts(&rows), &with));
+        println!("NOTE by enemy, no Big Octo: {}", note(&crate::difficulty::enemy_bound::counts(&rest), &without));
+        assert!(with.plain > without.plain, "Big Octo counts as its own presence");
+        assert_eq!((with.exp, with.formulas), (without.exp, without.formulas), "Big Octo's joined soul is no formula that keeps an old condition");
     }
 
     #[test]

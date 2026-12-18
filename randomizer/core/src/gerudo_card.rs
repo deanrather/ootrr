@@ -138,7 +138,7 @@ pub fn multi_node(a: &mut Ainb, name: &str, seed: &str, srcs: &[(usize, u16)]) -
 #[cfg(test)]
 pub fn multi_of(a: &Ainb, i: usize) -> Vec<(u16, u16)> {
     let g: usize = a.find_in(i, BOOL, MULTI).unwrap();
-    let x = a.input(BOOL, g).unwrap();
+    let x: crate::ainb::Input = a.input(BOOL, g).unwrap();
     let start: usize = (-100 - i32::from(x.src)) as usize;
     (start..start + x.plug as usize).map(|j| crate::door_open::multi_entry(a, j).unwrap()).collect()
 }

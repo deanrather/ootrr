@@ -575,9 +575,8 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
 #[allow(clippy::too_many_arguments)]
 pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &[swap_plando::Entry], notes: &mut Vec<String>, gates: &mut bool, soul_mode: crate::enemy_souls::Mode) -> Res<Vec<Out>> {
     let mut outs: Vec<Out> = Vec::new();
-    let po: Opts = Opts { minions: o.minions && !soul_mode.on(), ..o.clone() };
-    for f in pack_files(rf, &po)? {
-        if let Some(x) = pack_out(rf, have, &f, &po)? {
+    for f in pack_files(rf, o)? {
+        if let Some(x) = pack_out(rf, have, &f, o)? {
             outs.push(x);
         }
     }
