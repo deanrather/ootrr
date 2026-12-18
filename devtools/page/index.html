@@ -790,6 +790,48 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .le-ra-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; width: 100%; }
 #le-dangling-banner { display: none; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; background: #2f2210; border-bottom: 1px solid var(--warn); color: #ffe3b0; flex: none; font-size: 12.5px; }
 #le-dangling-banner .le-dang-list { flex: 1; min-width: 200px; }
+@font-face { font-family: FlairNumber; src: url(/api/ui/asset/number.otf); }
+#panel-ui-editor { display: none; flex: 1; flex-direction: column; overflow: auto; background: #17191c; color: #e6e8ea; }
+#panel-ui-editor [hidden] { display: none !important; }
+#uie-setup { max-width: 640px; margin: 48px auto; padding: 0 16px; }
+#uie-setup code { display: block; margin: 8px 0; padding: 10px; background: #101214; border: 1px solid #363b42; border-radius: 5px; user-select: all; overflow-wrap: anywhere; }
+#uie-page { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+#uie-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid #363b42; }
+#uie-head h1 { font-size: 16px; font-weight: 600; margin: 0 8px 0 0; }
+#uie-status { flex: 1 1 200px; min-width: 0; color: #a2a9b2; overflow-wrap: anywhere; }
+#uie-status.unsaved { color: #e6e8ea; }
+#uie-status.bad { color: #ff7a6b; }
+#uie-save:not(:disabled) { background: #4cc9f0; border-color: #4cc9f0; color: #06222b; font-weight: 600; }
+#uie-thumbs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; padding: 12px 16px; }
+.uie-thumb { padding: 3px; text-align: left; border-width: 2px; background: #212429; border: 2px solid #363b42; border-radius: 5px; color: inherit; cursor: pointer; display: flex; flex-direction: column; }
+.uie-thumb[aria-pressed="true"]:not(:disabled) { border-color: #4cc9f0; }
+.uie-thumb span { padding: 3px 3px 0; font-size: 12px; }
+#uie-main { display: grid; grid-template-columns: minmax(0, 1fr) 264px; gap: 16px; padding: 0 16px 16px; align-items: start; }
+#panel-ui-editor svg { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; }
+#uie-big { touch-action: none; user-select: none; }
+#uie-big .hit { fill: transparent; cursor: move; }
+#uie-big .picked { fill: none; stroke: #4cc9f0; stroke-width: 1.5; vector-effect: non-scaling-stroke; pointer-events: none; }
+#uie-big .room { stroke-dasharray: 5 3; }
+#uie-big .guide { stroke: #ffd166; stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
+#uie-big .wrong { fill: none; stroke: #ff7a6b; stroke-width: 3; vector-effect: non-scaling-stroke; pointer-events: none; }
+#uie-big .handle { fill: #4cc9f0; stroke: #06222b; stroke-width: 1.5; vector-effect: non-scaling-stroke; cursor: nwse-resize; }
+#uie-note { margin: 8px 0 0; color: #a2a9b2; min-height: 1.4em; }
+#uie-aside section { padding: 0 0 12px; margin: 0 0 12px; border-bottom: 1px solid #363b42; }
+#uie-aside section:last-child { border: 0; margin: 0; }
+#panel-ui-editor h2 { font-size: 14px; font-weight: 600; margin: 0 0 6px; }
+.uie-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0 0; }
+.uie-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 6px 0; }
+.uie-quiet { color: #a2a9b2; margin: 6px 0 0; font-size: 12.5px; }
+ul.uie-quiet { padding: 0 0 0 16px; }
+ul.uie-quiet li { margin: 0 0 4px; }
+label.uie-field { color: #a2a9b2; font-size: 12.5px; }
+label.uie-field input { display: block; width: 100%; color: #e6e8ea; background: #101214; border: 1px solid #363b42; border-radius: 5px; padding: 4px 6px; font-variant-numeric: tabular-nums; }
+.uie-gap { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.uie-gap input { width: 68px !important; }
+#uie-aside fieldset { border: 0; margin: 0 0 8px; padding: 0; }
+#uie-aside legend { color: #a2a9b2; padding: 0 0 2px; font-size: 12.5px; }
+#uie-aside fieldset label { display: inline-flex; align-items: center; gap: 4px; margin-right: 10px; font-size: 12.5px; }
+@media (max-width: 760px) { #uie-main { grid-template-columns: minmax(0, 1fr); } #uie-thumbs { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 </style>
 </head>
 <body data-tab="map">
@@ -800,6 +842,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
     <button id="tab-data">Data</button>
     <button id="tab-logic">Logic</button>
     <button id="tab-actor-mod">Actor Modifier</button>
+    <button id="tab-ui-editor">UI Editor</button>
     <button id="tab-romfs">RomFS</button>
     <button id="tab-settings">Settings</button>
   </div>
@@ -1246,6 +1289,57 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
   </div>
   </div>
 
+  <div id="panel-ui-editor">
+    <div id="uie-setup" hidden><h2 id="uie-setup-title"></h2><code id="uie-setup-text"></code></div>
+    <div id="uie-page" hidden>
+      <div id="uie-head">
+        <h1>UI Editor</h1>
+        <div id="uie-status" role="status"></div>
+        <button id="uie-undo" title="Ctrl+Z">Undo</button>
+        <button id="uie-redo" title="Ctrl+Y">Redo</button>
+        <button id="uie-revert">Back to saved</button>
+        <button id="uie-save" title="Ctrl+S">Save</button>
+      </div>
+      <div id="uie-thumbs"></div>
+      <div id="uie-main">
+        <div>
+          <div id="uie-stage"></div>
+          <p id="uie-note"></p>
+          <h2>Limits</h2>
+          <ul id="uie-limits" class="uie-quiet"></ul>
+        </div>
+        <aside id="uie-aside">
+          <section id="uie-follow-box"><label><input type="checkbox" id="uie-follow"> Follow hearts and magic</label></section>
+          <section id="uie-selection">
+            <h2 id="uie-picked-name"></h2>
+            <div class="uie-fields">
+              <label class="uie-field">x<input type="number" id="uie-f-x" step="any"></label>
+              <label class="uie-field">y<input type="number" id="uie-f-y" step="any"></label>
+              <label class="uie-field" title="1.00 is Flair's original size">Size x<input type="number" id="uie-f-size" step="0.01"></label>
+            </div>
+            <label><input type="checkbox" id="uie-together" checked> Icon and number together</label>
+            <div class="uie-row"><button id="uie-group">Group</button><button id="uie-ungroup">Ungroup</button></div>
+            <p class="uie-quiet">Shift+click adds a piece, Ctrl+A picks all, double-click picks one piece of a group.</p>
+            <div class="uie-row"><button id="uie-earlier">Earlier</button><button id="uie-later">Later</button><button id="uie-hide">Hide here</button></div>
+          </section>
+          <section id="uie-arrange">
+            <h2>All pairs</h2>
+            <div class="uie-row"><button id="uie-row">Row</button><button id="uie-column">Column</button>
+              <label class="uie-field uie-gap">Gap<input type="number" id="uie-gap" value="50"></label></div>
+          </section>
+          <section id="uie-hidden-box"><h2>Hidden here</h2><div class="uie-row" id="uie-hidden-list"></div></section>
+          <section><h2>Copy from...</h2><div class="uie-row" id="uie-copy-from" title="Replaces everything on this screen. Undo brings it back."></div></section>
+          <section id="uie-preview">
+            <h2>Preview</h2>
+            <fieldset id="uie-scores"><legend>Scores</legend></fieldset>
+            <fieldset id="uie-heights"><legend>Hearts and magic</legend></fieldset>
+            <fieldset id="uie-times"><legend>Play time</legend></fieldset>
+          </section>
+        </aside>
+      </div>
+    </div>
+  </div>
+
   <div id="panel-settings">
     <div class="set-grid">
       <div class="set-card"><h3>Game</h3><div id="game"></div></div>
@@ -1280,6 +1374,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 <script src="skin.js"></script>
 <script src="scale.js"></script>
 <script src="score_frame.js"></script>
+<script src="ui_editor.js"></script>
 <script src="shell.js"></script>
 <script src="start.js"></script>
 </body>

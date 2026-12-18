@@ -160,7 +160,8 @@ fn is_longshot_get(path: &str) -> bool {
             | "/api/graph/live"
             | "/api/graph/active"
             | "/api/skin/mod"
-    )
+            | "/api/ui/layout"
+    ) || path.starts_with("/api/ui/asset/")
 }
 
 fn is_game_press(path: &str) -> bool {
@@ -197,6 +198,7 @@ fn is_longshot_post(path: &str) -> bool {
             | "/api/skin/live"
             | "/api/skin/recipes"
             | "/api/skin/mod"
+            | "/api/ui/layout"
             | "/api/editor/game"
             | "/api/placements/edit"
             | "/api/gates/edit"
@@ -1481,6 +1483,18 @@ impl Api {
                 let got: Result<Vec<u8>, String> = self.with(|s| crate::skins::png_of(&mut s.lib, name))?;
                 Answer::bytes("image/png", got.map_err(|why| Fail::new(404, &why))?)
             }
+            "/api/ui/layout" => {
+                let mk: &P = self.require_longshot_mod()?;
+                let data: PB = self.require_enemy_repo_root()?.join("data");
+                let _g: MutexGuard<()> = lock(&self.placing);
+                Answer::json(&crate::ui_editor::get(&data, mk))
+            }
+            path if path.starts_with("/api/ui/asset/") => {
+                let mk: &P = self.require_longshot_mod()?;
+                let name: &str = path.strip_prefix("/api/ui/asset/").unwrap_or("");
+                let (kind, b): (&'static str, Vec<u8>) = crate::ui_editor::asset(mk, name)?;
+                Answer::bytes(kind, b)
+            }
             "/api/status" => Answer::json(&Json::obj().with("mode", "devtools".into()).with("services", Json::Arr(Vec::new()))),
             path if path.starts_with("/api/") => return Err(Fail::new(404, "no such endpoint")),
             path => {
@@ -1732,6 +1746,15 @@ impl Api {
                 let data: PB = self.require_enemy_repo_root()?.join("data");
                 let mut fit = |rc: &ootrr_core::custom_enemies::skin::file::Recolour| self.with(|s| Ok(crate::skin_mod::fits(&mut s.lib, &mut s.worn, rc)))?.map_err(|why| Fail::new(422, &why));
                 Answer::json(&crate::skin_mod::post(&data, &f, &j, &self.placing, &mut fit)?)
+            }
+            "/api/ui/layout" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("the UI layout is changed from this program's own page only"));
+                }
+                let mk: &P = self.require_longshot_mod()?;
+                let data: PB = self.require_enemy_repo_root()?.join("data");
+                let _g: MutexGuard<()> = lock(&self.placing);
+                Answer::json(&crate::ui_editor::post(&data, mk, &j))
             }
             "/api/skin/paint" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {

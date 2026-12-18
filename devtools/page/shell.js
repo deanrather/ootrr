@@ -1,6 +1,6 @@
 (function () {
   "use strict";
-  const TABS = ["map", "data", "logic", "actor_mod", "romfs", "settings"];
+  const TABS = ["map", "data", "logic", "actor_mod", "ui_editor", "romfs", "settings"];
   const SUBS = { romfs: ["graph", "groups", "flags"], actor_mod: ["color", "scale"] };
   const SUB_PANES = {
     romfs: { graph: "panel-graph", groups: "panel-groups", flags: "panel-flags" },
@@ -111,7 +111,7 @@
     if (t === "actor_mod") {
       return { tab: "actor_mod", sub: validSub("actor_mod", p.get("sub")) || "color", graph: "", params: p };
     }
-    if (t === "logic" || t === "settings" || t === "map") {
+    if (t === "logic" || t === "settings" || t === "map" || t === "ui_editor") {
       return { tab: t, sub: "", graph: "", params: p };
     }
     if (t === "deps") {
@@ -268,6 +268,7 @@
     if (SUBS[tab] && !opts.skipOpen) openSub(tab);
     if (tab === "data" && window.DataStudio && !opts.skipOpen) window.DataStudio.open();
     if (tab === "logic" && window.LogicEditor && !opts.skipOpen) window.LogicEditor.open();
+    if (tab === "ui_editor" && window.UIEditor && !opts.skipOpen) window.UIEditor.open();
     if (tab === "map" && window.mapview && window.mapview.draw) {
       setTimeout(() => { window.dispatchEvent(new Event("resize")); window.mapview.draw(); }, 20);
     }
@@ -468,6 +469,10 @@
     openData(SCORE_SUB);
   }
 
+  function openUiEditor() {
+    switchTab("ui_editor", { push: true });
+  }
+
   window.addEventListener("message", ev => {
     const f = byId("graph-frame");
     if (!f || ev.source !== f.contentWindow) return;
@@ -506,6 +511,7 @@
     openRecolor,
     openScale,
     openScores,
+    openUiEditor,
     closeMapPops,
     syncHash,
     parseHashTab: raw => parseHash(raw).tab,
