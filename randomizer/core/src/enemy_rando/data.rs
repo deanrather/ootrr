@@ -1196,7 +1196,7 @@ mod tests {
         for k in d.placeable() {
             println!("FITS {} at {} of {} swappable spots", k.id, open.iter().filter(|p| fits(k, p)).count(), open.len());
         }
-        assert_eq!((scoped, misfits.len()), (1085, 7));
+        assert_eq!((scoped, misfits.len()), (1085, 11));
         let fit: &Placement = d.placements.iter().find(|p| p.scope == Scope::Enemy && !misfits.contains(p)).unwrap();
         assert!(d.fits(&fit.kind, &fit.id));
         assert!(!d.fits(&misfits[0].kind, &misfits[0].id));
@@ -1250,6 +1250,23 @@ mod tests {
             assert!((b.rise - 2.0 * b.height).abs() < SLACK && k.needs.and_then(|n| n.headroom).is_some_and(|h| h + SLACK >= 3.0 * b.height), "{}", k.id);
         }
         assert_eq!(d.kind("Enemy_Octorok").unwrap().anchors, [Anchor::WaterSurface]);
+    }
+
+    #[test]
+    fn bug_a_lifted_kind_at_an_unmeasured_spot_has_headroom_for_its_body_above_the_lift() {
+        let d: &Data = data().unwrap();
+        let mut short: Vec<String> = Vec::new();
+        for k in d.kinds.values() {
+            let Some(l) = k.ground_lift else {
+                continue;
+            };
+            let tall: f64 = l + k.body.map_or(0.0, |b| b.height);
+            let h: Option<f64> = k.needs.and_then(|n| n.headroom);
+            if h.is_none_or(|h| h + SLACK < tall) {
+                short.push(format!("{} headroom {h:?} under lift and height {tall:.3}", k.id));
+            }
+        }
+        assert!(short.is_empty(), "{short:#?}");
     }
 
     #[test]

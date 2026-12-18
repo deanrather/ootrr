@@ -2076,9 +2076,13 @@ mod tests {
             }
         }
         let mut floats: Vec<(&ed::Kind, f64)> = Vec::new();
+        let mut under: Vec<String> = Vec::new();
         for k in d.placeable() {
             let b: Option<Vec<String>> = body_of(&mut g.rf, &mut seen, k.base.as_deref().unwrap_or(&k.id));
             if let Some(m) = b.and_then(|b| low.get(&b).copied()).filter(|m| *m >= 0.25) {
+                if k.ground_lift.is_some_and(|l| l < m - 0.03) && !["Enemy_Guay", "Enemy_C_GuayFlock", "Enemy_Bari"].contains(&k.id.as_str()) {
+                    under.push(format!("{} ground_lift {:?}, the game's lowest {m:.2}", k.id, k.ground_lift));
+                }
                 floats.push((k, k.ground_lift.unwrap_or(m)));
             }
         }
@@ -2111,6 +2115,7 @@ mod tests {
         println!("FLOATS {:?} CHECKED {checked} SUNK {}", floats.iter().map(|(k, m)| format!("{} {m}", k.id)).collect::<Vec<String>>(), sunk.len());
         named.sort();
         assert_eq!(named, ["5c68565daaa00f8f Enemy_Shabom", "d182cfa4dd559382 Enemy_Spike"]);
+        assert!(under.is_empty(), "ground_lift under the game's own lowest height (Guays exempt: 1.57 m seen in the game, the game's own Guays at 5.10 m; Bari exempt: 4.5 m, the game's own at 4.59 m): {under:#?}");
         assert!(bare.is_empty() && sunk.is_empty(), "kinds the game never puts on its floor, with no ground_lift: {bare:?}\n{} written under their height: {:#?}", sunk.len(), &sunk[..sunk.len().min(30)]);
     }
 

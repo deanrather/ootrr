@@ -2105,7 +2105,7 @@
     "scale": null,
     "needs": {
       "clear_radius": 0.4,
-      "headroom": 1.0
+      "headroom": 1.81
     },
     "enters_voids": null,
     "spawns_alone": true,
@@ -2705,7 +2705,7 @@
     "scale": null,
     "needs": {
       "clear_radius": 8.0,
-      "headroom": 1.5
+      "headroom": 3.69
     },
     "enters_voids": null,
     "spawns_alone": true,
@@ -7051,7 +7051,7 @@
     "scale": null,
     "needs": {
       "clear_radius": 0.4,
-      "headroom": 1.0
+      "headroom": 1.81
     },
     "enters_voids": null,
     "spawns_alone": true,
@@ -12427,7 +12427,7 @@
     "scale": null,
     "needs": {
       "clear_radius": 0.34,
-      "headroom": 0.68
+      "headroom": 1.43
     },
     "enters_voids": null,
     "spawns_alone": true,
@@ -13291,7 +13291,7 @@
     "scale": null,
     "needs": {
       "clear_radius": 0.5,
-      "headroom": 1.0
+      "headroom": 1.3
     },
     "enters_voids": null,
     "spawns_alone": true,
@@ -14142,7 +14142,7 @@
     "scale": null,
     "needs": {
       "clear_radius": 0.13,
-      "headroom": 0.26
+      "headroom": 0.76
     },
     "enters_voids": null,
     "spawns_alone": null,
