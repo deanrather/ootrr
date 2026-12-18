@@ -2103,7 +2103,7 @@ mod tests {
                     None => d.lifted_on(&k.id, p),
                 };
                 checked += 1;
-                if [("5c68565daaa00f8f", "Enemy_Shabom"), ("d182cfa4dd559382", "Enemy_Spike")].contains(&(p.id.as_str(), k.id.as_str())) {
+                if (p.id.as_str(), k.id.as_str()) == ("5c68565daaa00f8f", "Enemy_Shabom") {
                     println!("REPORTED {} {} {}: written y {y:.3}, floor {floor:.3}, needs {need}", p.id, p.map, k.id);
                     named.push(format!("{} {}", p.id, k.id));
                 }
@@ -2114,7 +2114,7 @@ mod tests {
         }
         println!("FLOATS {:?} CHECKED {checked} SUNK {}", floats.iter().map(|(k, m)| format!("{} {m}", k.id)).collect::<Vec<String>>(), sunk.len());
         named.sort();
-        assert_eq!(named, ["5c68565daaa00f8f Enemy_Shabom", "d182cfa4dd559382 Enemy_Spike"]);
+        assert_eq!(named, ["5c68565daaa00f8f Enemy_Shabom"]);
         assert!(under.is_empty(), "ground_lift under the game's own lowest height (Guays exempt: 1.57 m seen in the game, the game's own Guays at 5.10 m; Bari exempt: 4.5 m, the game's own at 4.59 m): {under:#?}");
         assert!(bare.is_empty() && sunk.is_empty(), "kinds the game never puts on its floor, with no ground_lift: {bare:?}\n{} written under their height: {:#?}", sunk.len(), &sunk[..sunk.len().min(30)]);
     }

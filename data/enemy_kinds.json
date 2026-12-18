@@ -2315,7 +2315,8 @@
       "clear_radius": 0.77,
       "headroom": 0.981
     },
-    "enters_voids": null,
+    "enters_voids": true,
+    "enters_voids_note": "seen in the Spirit Temple room under the Anubis room: a Leever Giant following Link onto the void-marked sand lost its life and died",
     "spawns_alone": null,
     "companions": [],
     "max_per_room": 20,
@@ -2364,7 +2365,8 @@
       "clear_radius": 0.77,
       "headroom": 0.981
     },
-    "enters_voids": null,
+    "enters_voids": true,
+    "enters_voids_note": "seen in the Spirit Temple room under the Anubis room: a Leever Giant following Link onto the void-marked sand lost its life and died",
     "spawns_alone": null,
     "companions": [],
     "max_per_room": 20,
@@ -13293,7 +13295,8 @@
       "clear_radius": 0.5,
       "headroom": 1.3
     },
-    "enters_voids": null,
+    "enters_voids": true,
+    "enters_voids_note": "seen in the Spirit Temple Anubis room: a Spike on the island in the pit chases Link off it and falls into the pit",
     "spawns_alone": true,
     "companions": [],
     "max_per_room": 20,

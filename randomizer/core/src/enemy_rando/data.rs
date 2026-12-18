@@ -1196,7 +1196,7 @@ mod tests {
         for k in d.placeable() {
             println!("FITS {} at {} of {} swappable spots", k.id, open.iter().filter(|p| fits(k, p)).count(), open.len());
         }
-        assert_eq!((scoped, misfits.len()), (1085, 11));
+        assert_eq!((scoped, misfits.len()), (1085, 16));
         let fit: &Placement = d.placements.iter().find(|p| p.scope == Scope::Enemy && !misfits.contains(p)).unwrap();
         assert!(d.fits(&fit.kind, &fit.id));
         assert!(!d.fits(&misfits[0].kind, &misfits[0].id));
@@ -1273,7 +1273,7 @@ mod tests {
     fn whether_a_kind_enters_voids_is_known_only_where_seen_and_says_where() {
         let d: &Data = data().unwrap();
         let known: Vec<(&str, Option<bool>)> = d.kinds.values().filter(|k| k.enters_voids.is_some()).map(|k| (k.id.as_str(), k.enters_voids)).collect();
-        assert_eq!(known, [("Enemy_C_DarkLink", Some(true)), ("Enemy_C_TektiteRed", Some(true)), ("Enemy_MiddleBoss_DarkLink", Some(true)), ("Enemy_Stalfos", Some(false)), ("Enemy_Tektite_Red", Some(true))]);
+        assert_eq!(known, [("Enemy_C_DarkLink", Some(true)), ("Enemy_C_Leever", Some(true)), ("Enemy_C_LeeverGiant", Some(true)), ("Enemy_C_TektiteRed", Some(true)), ("Enemy_MiddleBoss_DarkLink", Some(true)), ("Enemy_Spike", Some(true)), ("Enemy_Stalfos", Some(false)), ("Enemy_Tektite_Red", Some(true))]);
         for k in d.kinds.values() {
             assert_eq!(k.enters_voids.is_some(), k.enters_voids_note.as_deref().is_some_and(|n| n.contains("seen")), "{}", k.id);
             if let Some(b) = k.base.as_deref().and_then(|b| d.kind(b)).filter(|b| b.enters_voids.is_some()) {
@@ -1288,6 +1288,27 @@ mod tests {
         assert!(e.contains("field enters_voids is not true, false or null"), "{e}");
         let e: String = with("\"x\": null").unwrap_err().to_string();
         assert!(e.contains("field enters_voids is missing"), "{e}");
+    }
+
+    #[test]
+    fn bug_a_spike_or_leever_is_placed_in_a_room_with_a_void() {
+        let d: &Data = data().unwrap();
+        let ks: Vec<&Kind> = d.kinds.values().filter(|k| (k.can_be_randomly_placed || k.can_be_hand_placed) && (k.id.contains("Spike") || k.id.contains("Leever"))).collect();
+        let ss: Vec<&Spot> = d.placements.iter().filter(|p| p.can_be_swapped).filter_map(|p| p.spot.as_ref()).collect();
+        assert!(ks.len() >= 3 && ss.iter().any(|s| s.has_voids == Some(true)), "{}", ks.len());
+        let mut bad: Vec<String> = Vec::new();
+        for k in &ks {
+            let fits: Vec<&&Spot> = ss.iter().filter(|s| fit_why(k, Some(s), 1.0).is_ok()).collect();
+            let void: usize = fits.iter().filter(|s| s.has_voids == Some(true)).count();
+            println!("{}: fits {} swappable spots, {} with voids", k.id, fits.len(), void);
+            if void > 0 {
+                bad.push(format!("{} fits {void} spots with voids", k.id));
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+        let pit: &Placement = d.placements.iter().find(|p| p.id == "d182cfa4dd559382").unwrap();
+        assert_eq!((pit.map.as_str(), pit.room), ("SpiritTemple", Some(21)));
+        assert_eq!(fit_why(d.kind("Enemy_Spike").unwrap(), pit.spot.as_ref(), 1.0), Err(W::FitVoid));
     }
 
     #[test]
