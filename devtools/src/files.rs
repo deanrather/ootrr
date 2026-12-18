@@ -21,7 +21,7 @@ pub struct Files {
     zs: Zs,
 }
 
-fn safe(rel: &str) -> Res<&str> {
+pub(crate) fn safe(rel: &str) -> Res<&str> {
     if rel.split('/').any(|s| s.is_empty() || s == "." || s == ".." || s.contains([':', '\\', '\0'])) {
         return Err(Error::BadPath(rel.to_string()));
     }

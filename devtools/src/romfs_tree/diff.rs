@@ -344,7 +344,9 @@ mod tests {
         assert_eq!((get(&ai, "kind"), get(&ai, "viewers")), (Json::from("graph"), Json::strs(["#tab=romfs&sub=graph&g=ai:A:AI/a.ainb&mod=0"].into_iter())));
         assert_eq!(get(&ask("Pack/Actor/A.pack.zs/Component/b.bgyml").unwrap(), "same"), Json::Bool(true));
         assert!(ask("Nope/x.bin").is_none());
-        assert!(of(&mut fs, &m, &look, &Facts::default(), "../x", 0).is_err());
+        for bad in ["../x", "a\\..\\x", "C:x"] {
+            assert!(of(&mut fs, &m, &look, &Facts::default(), bad, 0).is_err(), "{bad}");
+        }
         fs::remove_dir_all(&d).unwrap();
     }
 

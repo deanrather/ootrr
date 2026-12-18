@@ -1,6 +1,6 @@
 use std::collections::BTreeMap as BM;
 
-use ootrr_core::error::{Error, Res};
+use ootrr_core::error::Res;
 use ootrr_core::json::Json;
 use ootrr_core::sarc;
 
@@ -175,8 +175,8 @@ pub(super) fn parent(p: &str) -> &str {
 }
 
 pub(super) fn checked(path: &str) -> Res<()> {
-    if !path.is_empty() && path.split('/').any(|s| s.is_empty() || s == "." || s == "..") {
-        return Err(Error::BadPath(path.to_string()));
+    if !path.is_empty() {
+        crate::files::safe(path)?;
     }
     Ok(())
 }
@@ -290,6 +290,7 @@ fn members(fs: &mut Files, ix: &mut Index, look: &Look, arc: &str, inner: &str, 
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;
+    use ootrr_core::error::Error;
     use std::path::{Path as P, PathBuf as PB};
     use std::time::Instant;
 
@@ -334,7 +335,7 @@ pub(super) mod tests {
             .collect();
         assert_eq!(pages, [(1200, 500, "t0000.bntx.zs".to_string()), (1200, 500, "t0500.bntx.zs".to_string()), (1200, 200, "t1000.bntx.zs".to_string())]);
         assert_eq!(children(&mut fs, &mut ix, &look, "Tex", 1200).unwrap().unwrap().nodes.len(), 0);
-        for bad in ["../x", "Banc/../Pack", "Banc//Graveyard", "/Banc", "Banc/"] {
+        for bad in ["../x", "Banc/../Pack", "Banc//Graveyard", "/Banc", "Banc/", "a\\..\\x", "C:x"] {
             assert!(matches!(children(&mut fs, &mut ix, &look, bad, 0), Err(Error::BadPath(_))), "{bad}");
         }
         for gone in ["Nope", "Banc/x.bin", "Ban"] {

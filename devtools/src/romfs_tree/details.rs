@@ -257,7 +257,7 @@ mod tests {
         for gone in ["Nope", "Banc/Grave", "Pack/Actor/Enemy_Tektite_Red.pack.zs/AI/none.ainb", "Pack/Actor/Enemy_Tektite_Red.pack.zs/A"] {
             assert!(ask(gone).is_none(), "{gone}");
         }
-        for bad in ["../x", "Banc//Graveyard", "Banc/"] {
+        for bad in ["../x", "Banc//Graveyard", "Banc/", "a\\..\\x", "C:x"] {
             assert!(of(&mut fs, &ix, &look, &facts, None, bad).is_err(), "{bad}");
         }
         std::fs::remove_dir_all(&d).unwrap();
