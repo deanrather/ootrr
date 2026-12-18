@@ -16,15 +16,23 @@ A tree of the game's files under **`RomFS` -> `Files`**, the first sub-tab of th
   - one button per viewer that can open it (the map, its AiGroups, its graph); a click goes to that page;
   - a preview by format: BYML as a tree that folds (open to the second level), an archive as its member list (click a member to select it), text as labels and text with a filter box, a texture as its picture, an AI graph or event flow as its counts, anything else as its first 256 bytes in hex, 16 to a line, with the reason it could not be read as its format;
   - for a folder: its description, its file count, its subfolder names and its examples.
+- **Mod changes:** when DevTools has a mod loaded, a picker above the tree chooses one mod or "Game only" (the first mod by default). With a mod chosen:
+  - files the mod adds show green, files and members it changes amber, and archive members it removes struck through;
+  - each folder and archive shows `+N ~M`: how many files below it the mod adds and changes;
+  - a "Changed only" box hides every row with no change at or below it (hidden with "Game only" or no mod);
+  - while DevTools is still counting the changes after a mod is opened, "Counting changes..." shows above the tree and the page asks again every 2 seconds, then marks the tree;
+  - the details panel of an added, changed or removed file gets a "Changes" section: for BYML a table of each changed key with its game and mod values (and how many more were cut), for an archive its added, removed and changed members with both sizes (click one to open its own changes), for text each changed label with both texts, for an AI graph or event flow both counts and a button to the graph with the mod on, for anything else both sizes and hashes; an added file shows its preview, a removed member the game's.
 
 ## Deep Links
 
-`#tab=romfs&sub=files&path=<path>[&q=<text>]`
+`#tab=romfs&sub=files&path=<path>[&q=<text>][&mod=<i>|none][&changed=1]`
 
 | Key | Meaning |
 |---|---|
 | `path` | The selected folder, archive, file or member. The tree opens down to it; a folder or archive in `path` is opened too. |
 | `q` | The search text. |
+| `mod` | The chosen mod by number (`/api/info` `mod_paths` order), or `none` for the game alone. Written whenever a mod is loaded; with no `mod`, the first mod is chosen. |
+| `changed` | `1` when "Changed only" is on. |
 
 `#tab=romfs` alone opens Files. An old `#tab=romfs&g=...` link with no `sub` still opens Graph.
 
@@ -32,6 +40,7 @@ A tree of the game's files under **`RomFS` -> `Files`**, the first sub-tab of th
 
 | Endpoint | Used for |
 |---|---|
+| `GET /api/info` | The mod picker (`mod_paths`) |
 | `GET /api/romfs/layout` | The layout notice |
 | `GET /api/romfs/list?path=<p>&from=<n>[&mod=<i>][&changed=1]` | The children of a folder or archive, 500 at a time. With a loaded mod (`mod=<i>`; none given means the first mod, `mod=none` the game alone), each node has `change` (`none`, `added`, `changed`, `removed`) and, for a folder or archive, `below` (`added` and `changed` counts); files the mod adds are listed, and so are archive members it removes. `changed=1` keeps only nodes that changed or have a change below. `counting` is true while the changes are still being counted on open (the nodes then carry no marks); `changes_error` names a failed count. |
 | `GET /api/romfs/search?q=<text>[&mod=<i>]` | The search results; with a loaded mod, files and members the mod adds are found too, and each hit has `change` |

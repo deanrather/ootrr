@@ -543,11 +543,10 @@ test("groups.js renders the AiGroups table in the RomFS pane with scope, search,
 function loadFiles(api) {
   const dom = makeDom();
   const ui = {};
-  for (const [key, tag] of [["q", "input"], ["status", "span"], ["notice", "div"], ["hits", "div"], ["tree", "div"], ["details", "div"]]) {
+  for (const [key, tag] of [["q", "input"], ["status", "span"], ["mod", "select"], ["only", "label"], ["changed", "input"], ["counting", "span"], ["notice", "div"], ["hits", "div"], ["tree", "div"], ["details", "div"]]) {
     ui[key] = dom.mkEl(tag, "files-" + key);
   }
-  ui.notice.hidden = true;
-  ui.hits.hidden = true;
+  for (const key of ["notice", "hits", "mod", "only", "counting"]) ui[key].hidden = true;
   const state = { syncs: [], urls: [], typed: null, scrolled: [] };
   const mkEl = dom.doc.createElement;
   dom.doc.createElement = tag => {
@@ -577,7 +576,7 @@ function loadFiles(api) {
   const rows = () => dom.byId("files-tree").children;
   const row = p => rows().find(r => r.attributes["data-path"] === p);
   const click = node => Promise.all(node.click());
-  return { dom, ui, state, studio: win.FilesStudio, rows, row, click };
+  return { dom, ui, state, studio: win.FilesStudio, rows, row, click, sandbox };
 }
 
 function fakeRomfs(path, q) {
@@ -771,4 +770,145 @@ test("feat: a folder's panel shows its description, folder names and examples, a
   assert.match(textOf(f.ui.details), /Maps and their actors\..*Files below2.*FoldersGraveyard, Kakariko.*ExamplesBanc\/Graveyard\/G_Child_Static/);
   const g = await filesAt("Nope/x.bin");
   assert.match(textOf(g.ui.details), /the game has no file or folder Nope\/x\.bin/);
+});
+
+const MEMBER = PACK + "/AI/x.ainb";
+
+function fakeMods(log) {
+  return (path, q) => {
+    const m = q.get("mod"), on = m !== null && m !== "none", only = q.get("changed") === "1";
+    const node = (p, kind, change, below) => ({ path: p, real_name: p.split("/").pop(), readable: p.split("/").pop(), kind, count: kind === "file" || kind === "member" ? null : 2, change: on ? change : "none", below: on ? below || null : null });
+    if (path === "/api/info") return [200, { mod_paths: ["builds/seed-a/romfs", "builds/seed-b"] }];
+    if (path === "/api/romfs/list") {
+      const p = q.get("path");
+      if (p === "") {
+        log.roots = (log.roots || 0) + 1;
+        const nodes = [node("Banc", "folder", "none", { added: 1, changed: 3 }), node(PACK, "archive", "changed", { added: 0, changed: 1 }), node("Mals", "folder", "none", { added: 0, changed: 0 })];
+        return [200, { nodes: only ? nodes.slice(0, 2) : nodes, total: only ? 2 : 3, from: 0, counting: on && log.roots <= (log.countFor || 0), changes_error: null }];
+      }
+      if (p === "Banc") return [200, { nodes: [node(MAP, "file", "changed"), node("Banc/New.bin", "file", "added"), node("Banc/Text.msbt", "file", "changed"), node("Banc/Shape.bin", "file", "changed")], total: 4, from: 0 }];
+      if (p === PACK) return [200, { nodes: [node(MEMBER, "member", "changed"), node(PACK + "/Gone.bgyml", "member", "removed")], total: 2, from: 0 }];
+    }
+    if (path === "/api/romfs/diff") {
+      const p = q.get("path"), d = diff => [200, { path: p, same: false, change: "changed", diff }];
+      if (p === MAP) return d({ kind: "byml", keys: [{ key: "Actors/12/Gyaml", change: "changed", game: "Enemy_Tektite", mod: "Enemy_Keese" }, { key: "Actors/99", change: "added", game: null, mod: { Gyaml: "X" } }], more: 3 });
+      if (p === PACK) return d({ kind: "sarc", members: [{ name: "AI/x.ainb", path: MEMBER, change: "changed", game: 12, mod: 14 }, { name: "Gone.bgyml", path: PACK + "/Gone.bgyml", change: "removed", game: 3, mod: null }] });
+      if (p === MEMBER) return d({ kind: "graph", game: { kind: "graph", nodes: 9 }, mod: { kind: "graph", nodes: 11 }, viewers: ["#tab=romfs&sub=graph&g=ai:Tek:AI/x.ainb&mod=" + m] });
+      if (p === "Banc/Text.msbt") return d({ kind: "msbt", labels: [{ label: "Hello", change: "changed", game: "Hi", mod: "Hey" }] });
+      if (p === "Banc/Shape.bin") return d({ kind: "hex", game: { size: 16, hash: "0badf00d" }, mod: { size: 20, hash: "cafebabe" }, note: null });
+      if (p === "Banc/New.bin") return [200, { path: p, same: false, change: "added", mod: { kind: "hex", bytes: "0a0b" } }];
+    }
+    if (path === "/api/romfs/file" && q.get("path") === "Banc/New.bin") return [404, { error: "the game has no file or folder Banc/New.bin" }];
+    return fakeDetails(path, q);
+  };
+}
+
+async function modsAt(hash, log) {
+  const f = loadFiles(fakeMods(log || {}));
+  await f.studio.applyHash(new URLSearchParams(hash));
+  await settle();
+  return f;
+}
+
+const listCalls = f => f.state.urls.filter(u => u.startsWith("/api/romfs/list"));
+const diffBody = f => kids(findAll(f.ui.details, n => n.className === "fx-list fx-diff")[0], "TBODY")[0];
+const diffRows = f => diffBody(f).children.map(r => [r.className, ...r.children.map(c => c.textContent)]);
+
+test("feat: the mod and Changed only choices round-trip through the hash and reach every list call", async () => {
+  const f = await modsAt("tab=romfs&sub=files&path=Banc&mod=1&changed=1");
+  assert.equal(f.studio.getHashParams(), "path=Banc&mod=1&changed=1");
+  assert.ok(listCalls(f).length >= 2);
+  assert.deepEqual(listCalls(f).filter(u => !u.endsWith("&mod=1&changed=1")), [], "every list call carries the mod and the toggle");
+  assert.equal(f.ui.mod.hidden, false);
+  assert.equal(f.ui.mod.value, "1");
+  assert.deepEqual(f.ui.mod.children.map(o => o.textContent), ["Game only", "Mod 0: seed-a", "Mod 1: seed-b"]);
+  assert.equal(f.ui.only.hidden, false);
+  assert.equal(f.ui.changed.checked, true);
+  assert.deepEqual(f.rows().map(r => r.attributes["data-path"]).slice(0, 2), ["Banc", MAP], "Changed only drops the folder with nothing changed below");
+  assert.equal(f.row("Mals"), undefined);
+  f.ui.mod.value = "none";
+  const before = listCalls(f).length;
+  await Promise.all(f.ui.mod.dispatch("change"));
+  assert.equal(f.studio.getHashParams(), "path=Banc&mod=none");
+  assert.equal(f.state.syncs.at(-1), true);
+  assert.equal(f.ui.only.hidden, true, "the toggle hides with the game alone");
+  assert.deepEqual(listCalls(f).slice(before).map(u => u.split("&").slice(1).join("&")), ["mod=none", "mod=none"]);
+  const plain = await modsAt("tab=romfs&sub=files&path=Banc");
+  assert.equal(plain.studio.getHashParams(), "path=Banc&mod=0", "with mods loaded and none named, mod 0 is shown");
+  plain.ui.changed.checked = true;
+  await Promise.all(plain.ui.changed.dispatch("change"));
+  assert.equal(plain.studio.getHashParams(), "path=Banc&mod=0&changed=1");
+  const none = loadFiles(fakeRomfs);
+  await none.studio.open();
+  assert.equal(none.ui.mod.hidden, true, "no loaded mod, no picker");
+  assert.equal(none.ui.only.hidden, true);
+});
+
+test("feat: added files show green, changed amber, removed members struck, and folders and archives count changes below", async () => {
+  const f = await modsAt("tab=romfs&sub=files&path=" + PACK + "/Gone.bgyml&mod=0");
+  const badge = p => findAll(f.row(p), n => n.className === "fx-badge").map(n => n.textContent);
+  assert.deepEqual(badge("Banc"), ["+1 ~3"]);
+  assert.deepEqual(badge(PACK), ["~1"]);
+  assert.deepEqual(badge("Mals"), [], "no badge when nothing below changed");
+  assert.equal(f.row(PACK).classList.contains("fx-changed"), true);
+  assert.equal(f.row(PACK + "/Gone.bgyml").classList.contains("fx-removed"), true);
+  assert.equal(f.row(MEMBER).classList.contains("fx-changed"), true);
+  assert.equal(f.row("Banc").classList.contains("fx-changed"), false);
+  await f.click(f.row("Banc"));
+  assert.equal(f.row("Banc/New.bin").classList.contains("fx-added"), true);
+});
+
+test("feat: while changes are counted the page says so, asks again, and marks the tree once counted", async () => {
+  const log = { countFor: 2 };
+  const f = loadFiles(fakeMods(log));
+  const waits = [];
+  f.sandbox.setTimeout = (fn, ms) => { waits.push([fn, ms]); return 1; };
+  await f.studio.applyHash(new URLSearchParams("tab=romfs&sub=files&mod=0"));
+  assert.equal(f.ui.counting.hidden, false);
+  assert.equal(f.ui.counting.textContent, "Counting changes...");
+  assert.deepEqual(waits.map(w => w[1]), [2000]);
+  await waits[0][0]();
+  assert.deepEqual(waits.map(w => w[1]), [2000, 2000], "still counting: asks again in 2 s");
+  assert.equal(f.ui.counting.hidden, false);
+  await waits[1][0]();
+  await settle();
+  assert.equal(waits.length, 2, "counted: no more asking");
+  assert.equal(f.ui.counting.hidden, true);
+  assert.deepEqual(findAll(f.row("Banc"), n => n.className === "fx-badge").map(n => n.textContent), ["+1 ~3"]);
+  assert.deepEqual(f.state.urls.filter(u => u.startsWith("/api/romfs/list?path=&")), Array(4).fill("/api/romfs/list?path=&mod=0"));
+});
+
+test("feat: a changed map's details show a key table with game and mod values and how many more", async () => {
+  const f = await modsAt("tab=romfs&sub=files&path=" + MAP + "&mod=0");
+  assert.match(textOf(f.ui.details), /Graveyard \(child, static\).*ChangesChanged by the mod/);
+  assert.deepEqual(diffRows(f), [["fx-changed", "Actors/12/Gyaml", "Enemy_Tektite", "Enemy_Keese"], ["fx-added", "Actors/99", "", '{"Gyaml":"X"}']]);
+  assert.match(textOf(f.ui.details), /3 more changed keys not shown/);
+  assert.ok(f.state.urls.includes("/api/romfs/diff?path=" + encodeURIComponent(MAP) + "&mod=0"));
+  const game = await modsAt("tab=romfs&sub=files&path=" + MAP + "&mod=none");
+  assert.equal(game.state.urls.some(u => u.startsWith("/api/romfs/diff")), false, "the game alone asks for no diff");
+  assert.doesNotMatch(textOf(game.ui.details), /Changes/);
+});
+
+test("feat: a changed pack lists added, removed and changed members, and a member opens its own diff with a viewer button for the mod", async () => {
+  const f = await modsAt("tab=romfs&sub=files&path=" + PACK + "&mod=1");
+  assert.deepEqual(diffRows(f), [["fx-changed fx-member", "AI/x.ainb", "changed", "12 bytes", "14 bytes"], ["fx-removed fx-member", "Gone.bgyml", "removed", "3 bytes", ""]]);
+  assert.match(textOf(f.ui.details), /ChangesChanged by the mod.*Preview2 members/, "the changes come before the preview");
+  const tr = diffBody(f).children[0];
+  await f.click(tr);
+  await settle();
+  assert.equal(f.studio.getHashParams(), "path=" + MEMBER + "&mod=1");
+  assert.deepEqual(diffRows(f), [["fx-changed", "Nodes", "9", "11"]]);
+  const b = findAll(f.ui.details, n => n.tagName === "BUTTON").at(-1);
+  b.click();
+  assert.equal(f.state.loc.hash, "#tab=romfs&sub=graph&g=ai:Tek:AI/x.ainb&mod=1");
+});
+
+test("feat: text shows a diff per label, other files their sizes and hashes, and an added file its preview", async () => {
+  const t = await modsAt("tab=romfs&sub=files&path=Banc/Text.msbt&mod=0");
+  assert.deepEqual(diffRows(t), [["fx-changed", "Hello", "Hi", "Hey"]]);
+  assert.equal(findAll(t.ui.details, n => n.className === "fx-err").length, 0, "the game's own 404 gives way to the diff");
+  const h = await modsAt("tab=romfs&sub=files&path=Banc/Shape.bin&mod=0");
+  assert.deepEqual(diffRows(h), [["", "Size", "16 bytes", "20 bytes"], ["", "Hash", "0badf00d", "cafebabe"]]);
+  const a = await modsAt("tab=romfs&sub=files&path=Banc/New.bin&mod=0");
+  assert.match(textOf(a.ui.details), /^Banc\/New\.binChangesAdded by the modFirst 256 bytes0000  0a 0b$/);
 });

@@ -340,8 +340,14 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 #files-q { width: 320px; max-width: 100%; }
 #files-status { color: var(--soft); font-size: 12px; }
 #files-notice { padding: 5px 12px; background: #2a2113; border-bottom: 1px solid var(--warn); font-size: 12px; flex: none; }
-#files-notice[hidden], #files-hits[hidden] { display: none; }
-#files-main { display: flex; flex: 1; min-height: 0; }
+#files-notice[hidden], #files-hits[hidden], #files-mod[hidden], #files-only[hidden], #files-counting[hidden] { display: none; }
+#files-counting { color: var(--soft); font-size: 12px; }
+.fx-added > .fx-name, tr.fx-added td, .fx-note.fx-added { color: #4ade80; }
+.fx-changed > .fx-name, tr.fx-changed td, .fx-note.fx-changed { color: #fbbf24; }
+.fx-removed > .fx-name, tr.fx-removed td { color: #9ca3af; text-decoration: line-through; }
+.fx-note.fx-removed { color: #9ca3af; }
+.fx-badge { color: #fbbf24; font-size: 11px; }
+.fx-diff td { font-family: monospace; white-space: pre-wrap; word-break: break-all; }#files-main { display: flex; flex: 1; min-height: 0; }
 #files-left { flex: 1 1 55%; min-width: 0; display: flex; flex-direction: column; border-right: 1px solid var(--line); font-size: 13px; }
 #files-hits { flex: none; border-bottom: 1px solid var(--line); max-height: 40%; overflow: auto; }
 #files-tree { flex: 1; min-height: 0; overflow: auto; }
@@ -1074,6 +1080,9 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
       <div id="files-bar">
         <input id="files-q" type="search" placeholder="Find a file by real or readable name" autocomplete="off">
         <span id="files-status"></span>
+        <select id="files-mod" title="Show what this mod changed" hidden></select>
+        <label id="files-only" hidden><input id="files-changed" type="checkbox"> Changed only</label>
+        <span id="files-counting" hidden></span>
       </div>
       <div id="files-notice" hidden></div>
       <div id="files-main">
