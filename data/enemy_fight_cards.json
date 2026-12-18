@@ -107,7 +107,7 @@
       "command": "Wait",
       "clips": ["Wait"],
       "clips_note": "The Club Moblin has a Wait clip.",
-      "tested": false,
+      "tested": true,
       "nodes": [
         { "id": "call", "class": "ExecuteBSASetActionVerb", "props": { "ActionSlot": 0, "ResultPolicy": 2 }, "inputs": { "ActionVerb": 40 } }
       ],
@@ -244,7 +244,7 @@
       "command": null,
       "clips": [],
       "clips_note": "",
-      "tested": false,
+      "tested": true,
       "nodes": [
         { "id": "target", "class": "QueryTargetGetTargetInfoActor", "shared": true },
         { "id": "self", "class": "QueryActorGetPosition", "note": "his own position, where the distance is measured from" },
@@ -281,7 +281,7 @@
       "command": null,
       "clips": [],
       "clips_note": "",
-      "tested": false,
+      "tested": true,
       "nodes": [
         { "id": "sel", "class": "SelectorMathLessOrEqualF32", "props": { "NoChangeWhenChildIsBusy": false, "SelectChildOnEnterOnly": true } },
         { "id": "rnd", "class": "QueryMathRandomF32", "inputs": { "Max": 100.0 } }
