@@ -1,0 +1,56 @@
+{
+  "gates": {
+    "extra/gate_43": {
+      "source": "extra", "setting": "enemy_gates", "map": "ZoraRiver", "room": null, "module": null, "timed": false,
+      "opens": { "locations": ["ZR Open Grotto Chest"], "exits": [], "entries": [] },
+      "watches": [{ "placement": "extra/gate/43/0", "reads": ["Dead", "Logic_Alive"], "counted": true }],
+      "requires": null, "is_gate": true, "not_a_gate_reason": null, "guards_can_be_swapped": true, "guards_cannot_be_swapped_reason": null,
+      "target": { "kind": "chest", "name": "Zora's River, the open grotto chest", "map": "ZoraRiver_Child", "chest_hash": "7aa865b1d1bc6070" },
+      "locks": { "enemies": { "guard_kind": "Enemy_Lizalfos", "more_kind": null, "zone": { "center": [-16.2, 73.73, 28.3], "half": [3.5, 3.5], "height": 8.0, "yaw": 0.0 } } },
+      "held": false
+    },
+    "extra/gate_44": {
+      "source": "extra", "setting": "enemy_gates", "map": "ZoraRiver", "room": null, "module": null, "timed": false,
+      "opens": { "locations": ["ZR Open Grotto Chest"], "exits": [], "entries": [] },
+      "watches": [{ "placement": "extra/gate/44/0", "reads": ["Dead", "Logic_Alive"], "counted": true }],
+      "requires": null, "is_gate": true, "not_a_gate_reason": null, "guards_can_be_swapped": true, "guards_cannot_be_swapped_reason": null,
+      "target": { "kind": "chest", "name": "Zora's River, the open grotto chest", "map": "ZoraRiver_Adult", "chest_hash": "7aa865b1d1bc6070" },
+      "locks": { "enemies": { "guard_kind": "Enemy_Lizalfos", "more_kind": null, "zone": { "center": [-16.2, 73.73, 28.3], "half": [3.5, 3.5], "height": 8.0, "yaw": 0.0 } } },
+      "held": false
+    },
+    "extra/gate_45": {
+      "source": "extra", "setting": "enemy_gates", "map": "InsideTheDekuTree", "room": 4, "module": null, "timed": false,
+      "opens": { "locations": ["Deku Tree Basement Chest"], "exits": [], "entries": [] },
+      "watches": [{ "placement": "extra/gate/45/0", "reads": ["Dead", "Logic_Alive"], "counted": true }],
+      "requires": null, "is_gate": true, "not_a_gate_reason": null, "guards_can_be_swapped": true, "guards_cannot_be_swapped_reason": null,
+      "target": { "kind": "chest", "name": "Inside the Deku Tree, the basement chest", "map": "InsideTheDekuTree", "chest_hash": "b2df4cb474484f29" },
+      "locks": { "enemies": { "guard_kind": "Enemy_Stalfos", "more_kind": null, "zone": { "center": [-11.0, 78.38, -11.2], "half": [3.5, 3.5], "height": 8.0, "yaw": 0.0 } } },
+      "held": false
+    },
+    "extra/gate_46": {
+      "source": "extra", "setting": "enemy_gates", "map": "KakarikoVillage", "room": null, "module": null, "timed": false,
+      "opens": { "locations": ["Kak Open Grotto Chest"], "exits": [], "entries": [] },
+      "watches": [{ "placement": "extra/gate/46/0", "reads": ["Dead", "Logic_Alive"], "counted": true }],
+      "requires": null, "is_gate": true, "not_a_gate_reason": null, "guards_can_be_swapped": true, "guards_cannot_be_swapped_reason": null,
+      "target": { "kind": "chest", "name": "Kakariko, the open grotto chest", "map": "KakarikoVillage_Child", "chest_hash": "b30e25a1c5e03c1e" },
+      "locks": { "enemies": { "guard_kind": "Enemy_Stalfos", "more_kind": null, "zone": { "center": [-40.3, 78.72, 11.9], "half": [3.5, 3.5], "height": 8.0, "yaw": 0.0 } } },
+      "held": false
+    },
+    "extra/gate_47": {
+      "source": "extra", "setting": "enemy_gates", "map": "KakarikoVillage", "room": null, "module": null, "timed": false,
+      "opens": { "locations": ["Kak Open Grotto Chest"], "exits": [], "entries": [] },
+      "watches": [{ "placement": "extra/gate/47/0", "reads": ["Dead", "Logic_Alive"], "counted": true }],
+      "requires": null, "is_gate": true, "not_a_gate_reason": null, "guards_can_be_swapped": true, "guards_cannot_be_swapped_reason": null,
+      "target": { "kind": "chest", "name": "Kakariko, the open grotto chest", "map": "KakarikoVillage_Adult", "chest_hash": "b30e25a1c5e03c1e" },
+      "locks": { "enemies": { "guard_kind": "Enemy_Stalfos", "more_kind": null, "zone": { "center": [-40.3, 78.72, 11.9], "half": [3.5, 3.5], "height": 8.0, "yaw": 0.0 } } },
+      "held": false
+    }
+  },
+  "placements": [
+    { "id": "extra/gate/43/0", "hash": null, "source": "extra", "setting": "enemy_gates", "shuffle": true, "map": "ZoraRiver", "room": null, "age": "child", "kind": "Enemy_Lizalfos", "scale": null, "scope": "enemy", "pos": [-15.70, 74.73, 26.90], "rot_y": 0.0, "spot": null, "drop": { "location": null }, "can_be_swapped": true, "cannot_be_swapped_reason": null, "always": true, "origin": "hand", "gate": "extra/gate_43", "soul_exempt": false },
+    { "id": "extra/gate/44/0", "hash": null, "source": "extra", "setting": "enemy_gates", "shuffle": true, "map": "ZoraRiver", "room": null, "age": "adult", "kind": "Enemy_Lizalfos", "scale": null, "scope": "enemy", "pos": [-15.70, 74.73, 26.90], "rot_y": 0.0, "spot": null, "drop": { "location": null }, "can_be_swapped": true, "cannot_be_swapped_reason": null, "always": true, "origin": "hand", "gate": "extra/gate_44", "soul_exempt": false },
+    { "id": "extra/gate/45/0", "hash": null, "source": "extra", "setting": "enemy_gates", "shuffle": true, "map": "InsideTheDekuTree", "room": 4, "age": "both", "kind": "Enemy_Stalfos", "scale": null, "scope": "enemy", "pos": [-11.66, 79.38, -9.83], "rot_y": 0.0, "spot": null, "drop": { "location": null }, "can_be_swapped": true, "cannot_be_swapped_reason": null, "always": true, "origin": "hand", "gate": "extra/gate_45", "soul_exempt": false },
+    { "id": "extra/gate/46/0", "hash": null, "source": "extra", "setting": "enemy_gates", "shuffle": true, "map": "KakarikoVillage", "room": null, "age": "child", "kind": "Enemy_Stalfos", "scale": null, "scope": "enemy", "pos": [-38.9, 79.72, 12.4], "rot_y": 0.0, "spot": null, "drop": { "location": null }, "can_be_swapped": true, "cannot_be_swapped_reason": null, "always": true, "origin": "hand", "gate": "extra/gate_46", "soul_exempt": false },
+    { "id": "extra/gate/47/0", "hash": null, "source": "extra", "setting": "enemy_gates", "shuffle": true, "map": "KakarikoVillage", "room": null, "age": "adult", "kind": "Enemy_Stalfos", "scale": null, "scope": "enemy", "pos": [-38.9, 79.72, 12.4], "rot_y": 0.0, "spot": null, "drop": { "location": null }, "can_be_swapped": true, "cannot_be_swapped_reason": null, "always": true, "origin": "hand", "gate": "extra/gate_47", "soul_exempt": false }
+  ]
+}

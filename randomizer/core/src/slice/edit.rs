@@ -240,6 +240,7 @@ pub fn build_plan(s: &crate::settings::Settings, seed: &SeedFile) -> Res<(crate:
     if let Some(r) = &spawn {
         p.qol.homes = r.homes()?;
     }
+    p.difficulty.regates = seed.regates.clone();
     Ok((p, spawn))
 }
 
@@ -1871,6 +1872,17 @@ mod tests {
 
     fn pair(a: &str, b: &str) -> (String, String) {
         (a.to_string(), b.to_string())
+    }
+
+    #[test]
+    fn feat_changed_gates_in_the_seed_file_reach_the_build_options() {
+        let s: crate::settings::Settings = crate::settings::Settings::default();
+        let ids: Vec<String> = crate::difficulty::gates::all().iter().take(2).map(|g| crate::enemy_rando::plan::gate_id(g.id)).collect();
+        let mut seed: SeedFile = SeedFile::new("s", &s, "g", Default::default()).unwrap();
+        seed.regates = std::collections::BTreeMap::from([(ids[0].clone(), crate::difficulty::Regate::Draw(2)), (ids[1].clone(), crate::difficulty::Regate::Out)]);
+        let (p, _): (crate::slice::support::Plan, Option<crate::spawn::Roll>) = build_plan(&s, &seed).unwrap();
+        assert_eq!(p.difficulty.regates, seed.regates);
+        assert!(plan(&s).unwrap().difficulty.regates.is_empty());
     }
 
     #[test]

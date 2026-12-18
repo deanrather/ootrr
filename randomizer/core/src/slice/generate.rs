@@ -4,6 +4,7 @@ use std::fmt::Write as W;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::difficulty::Regate as RG;
 use crate::enemy_rando::plan::Pick as EP;
 use crate::enemy_rando::swap_plando as ep;
 use crate::error::{Error as E, Res};
@@ -13,6 +14,7 @@ use crate::rng::Rng;
 use crate::settings::Settings;
 use crate::settings::seed::SeedFile;
 use crate::slice::data::Data;
+use crate::slice::enemy_rules::Term as GT;
 use crate::slice::fill::{changed, fill_ordered, vanilla_place, SWITCH};
 use crate::slice::logic::world_with;
 use crate::slice::pick::{pick, scoped, Pick};
@@ -369,22 +371,61 @@ pub fn world_for(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &
         let w: World = crate::slice::logic::world_for(d, &p.logic(), lay, &priced)?;
         return Ok((w, Vec::new()));
     }
+    let (s, picks, _): (crate::world::Spec, Vec<EP>, Vec<GT>) = gated_spec(d, p, lay, seed, enemies, &priced)?;
+    Ok((crate::slice::logic::world_from(s)?, picks))
+}
+
+fn gated_spec(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &str, enemies: &[ep::Entry], priced: &[(String, i32)]) -> Res<(crate::world::Spec, Vec<EP>, Vec<GT>)> {
     let picks: Vec<EP> = plan_picks(p, seed, enemies)?;
     let active_gates: Vec<u8> = p.difficulty.gate_list().into_iter().map(|g| g.id).collect();
     let mut over: Vec<(&str, &str)> = p.logic();
     if !over.contains(&(crate::enemy_rando::kill_gen::KEY, crate::enemy_rando::kill_gen::ON)) {
         over.push((crate::enemy_rando::kill_gen::KEY, crate::enemy_rando::kill_gen::ON));
     }
-    let mut s: crate::world::Spec = crate::slice::logic::world_spec(d, &over, lay, &priced)?;
+    let mut s: crate::world::Spec = crate::slice::logic::world_spec(d, &over, lay, priced)?;
     let ed: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data()?;
-    crate::slice::enemy_rules::patch_mode_for(&mut s, &picks, Some(&active_gates), ed, p.enemy_souls_mode)?;
+    let terms: Vec<GT> = crate::slice::enemy_rules::patch_mode_for(&mut s, &picks, Some(&active_gates), ed, p.enemy_souls_mode)?;
     if p.difficulty.insanity != crate::slice::support::Mode::Off {
         let probe: World = crate::slice::logic::world_from(s.clone())?;
         let mut left: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
         let counted: Vec<&crate::enemy_rando::data::Placement> = crate::enemy_insanity::pick::add(ed, &probe, p.difficulty.insanity, &mut left).1;
         crate::enemy_insanity::apply::patch_mode(&mut s, ed, &counted, &picks, p.enemy_souls_mode)?;
     }
-    Ok((crate::slice::logic::world_from(s)?, picks))
+    Ok((s, picks, terms))
+}
+
+fn unmet(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &str, enemies: &[ep::Entry], w: &World, vanilla: &Placement, base: &Placement, free: &[LocId]) -> Res<Vec<String>> {
+    if p.no_logic || !p.difficulty.gates() {
+        return Ok(Vec::new());
+    }
+    let ids: Vec<String> = p.difficulty.gate_list().iter().map(|g| crate::enemy_rando::plan::gate_id(g.id)).collect();
+    let priced: Vec<(String, i32)> = crate::wallet_prices::priced(d, p, seed);
+    let (mut s, _, terms): (crate::world::Spec, Vec<EP>, Vec<GT>) = gated_spec(d, p, lay, seed, enemies, &priced)?;
+    let mine: Vec<GT> = terms.into_iter().filter(|t| ids.contains(&t.gate)).collect();
+    let found: Vec<String> = if mine.is_empty() {
+        Vec::new()
+    } else {
+        crate::slice::gate_check::probe(&mut s, &mine)?;
+        let mut pw: World = crate::slice::logic::world_from(s)?;
+        crate::slice::starts::add(d, p, &mut pw, seed)?;
+        let gates: Vec<String> = mine.iter().map(|t| t.gate.clone()).collect();
+        crate::slice::gate_check::bad(w, &pw, &gates, vanilla, base, free)
+    };
+    #[cfg(test)]
+    let found: Vec<String> = tests::forced(&p.difficulty.regates, &ids, found);
+    Ok(found)
+}
+
+fn regated(first: &Plan, r: BM<String, RG>) -> Plan {
+    let mut p: Plan = first.clone();
+    let old: Vec<String> = p.difficulty.notes();
+    p.difficulty.regates = r;
+    let at: usize = p.notes.iter().position(|n| old.contains(n)).unwrap_or(p.notes.len());
+    p.notes.retain(|n| !old.contains(n));
+    let tail: Vec<String> = p.notes.split_off(at);
+    p.notes.extend(p.difficulty.notes());
+    p.notes.extend(tail);
+    p
 }
 
 pub struct Prep {
@@ -430,11 +471,21 @@ pub fn prepare_with(d: &Data, s: &Settings, seed: &str, plando: &[Entry], enemie
     p.notes.extend(lay.as_ref().and_then(|l| crate::shops::rules::cut_note(l.cut, room)));
     let owned: Option<Data> = seed_data(d, &p, lay.as_ref())?;
     let d: &Data = owned.as_ref().unwrap_or(d);
-    let (mut w, vanilla, pk): (World, Placement, Pick) = shuffled_with(d, &mut p, lay.as_ref(), seed, enemies)?;
-    if p.world.on() && !pk.free.iter().any(|l| pu::listed(d, &w.locs[*l].name)) {
-        p.notes.retain(|n| !pu::is_note(n));
-    }
-    let base: Placement = pooled(d, s, &w, &mut p, &vanilla, &pk.free, seed)?;
+    let first: Plan = p.clone();
+    let ed: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data()?;
+    let (mut w, vanilla, pk, base): (World, Placement, Pick, Placement) = loop {
+        let (w, vanilla, pk): (World, Placement, Pick) = shuffled_with(d, &mut p, lay.as_ref(), seed, enemies)?;
+        if p.world.on() && !pk.free.iter().any(|l| pu::listed(d, &w.locs[*l].name)) {
+            p.notes.retain(|n| !pu::is_note(n));
+        }
+        let base: Placement = pooled(d, s, &w, &mut p, &vanilla, &pk.free, seed)?;
+        let bad: Vec<String> = unmet(d, &p, lay.as_ref(), seed, enemies, &w, &vanilla, &base, &pk.free)?;
+        if bad.is_empty() {
+            break (w, vanilla, pk, base);
+        }
+        let mix: crate::enemy_rando::swap_mix::Mix = p.difficulty.mix;
+        p = regated(&first, crate::slice::gate_check::next(&p.difficulty.regates, &bad, &|g| crate::enemy_rando::plan::redrawable(ed, mix, g)));
+    };
     let gates: Option<crate::entr::Layout> = crate::entr::choose(s, &mut w, seed, &base, &pk.free)?;
     let bosses: Option<crate::boss_shuffle::Pairing> = crate::boss_shuffle::choose(s, &mut w, seed, &base, &pk.free, gates.as_ref())?;
     let grottos: Option<crate::grotto_shuffle::Pairing> = crate::grotto_shuffle::choose(s, &mut w, seed, &base, &pk.free)?;
@@ -953,6 +1004,7 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     seed_file.plando = !o.plando.is_empty();
     seed_file.asked = (asked != s).then(|| asked.encode()).transpose()?;
     seed_file.enemies = enemies.iter().map(|e| e.to_string()).collect();
+    seed_file.regates = p.difficulty.regates.clone();
     if let Some(l) = gates.as_ref().filter(|_| !o.race) {
         rep.push_str(&crate::entr::text::report(l));
     }
@@ -3002,5 +3054,214 @@ pub(crate) mod tests {
                 .collect();
             assert!(key.len() >= 20, "{seed}: only {} items besides the pieces read Key: {key:?}", key.len());
         }
+    }
+
+    thread_local! {
+        static BAD_UNTIL: std::cell::RefCell<BM<String, Option<u32>>> = const { std::cell::RefCell::new(BM::new()) };
+    }
+
+    pub(crate) struct Seam;
+
+    impl Drop for Seam {
+        fn drop(&mut self) {
+            BAD_UNTIL.with(|b| b.borrow_mut().clear());
+        }
+    }
+
+    pub(crate) fn bad_until(m: BM<String, Option<u32>>) -> Seam {
+        BAD_UNTIL.with(|b| *b.borrow_mut() = m);
+        Seam
+    }
+
+    pub(super) fn forced(r: &BM<String, RG>, ids: &[String], mut found: Vec<String>) -> Vec<String> {
+        BAD_UNTIL.with(|b| {
+            for (g, good) in b.borrow().iter() {
+                let n: u32 = match r.get(g) {
+                    Some(RG::Draw(n)) => *n,
+                    _ => 0,
+                };
+                if ids.contains(g) && good.is_none_or(|k| n < k) && !found.contains(g) {
+                    found.push(g.clone());
+                }
+            }
+        });
+        found
+    }
+
+    pub(crate) fn gate_settings(sword: bool) -> Settings {
+        let mut s: Settings = Settings::default();
+        s.set(crate::difficulty::GATES, Value::Bool(true)).unwrap();
+        s.set(crate::difficulty::RANDOMIZER, Value::s("random")).unwrap();
+        s.set(crate::slice::pick::SWORD, Value::Bool(sword)).unwrap();
+        s
+    }
+
+    pub(crate) fn gates_by(s: &Settings, redraw: bool) -> Vec<String> {
+        let p: Plan = plan(s).unwrap();
+        let ed: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data().unwrap();
+        p.difficulty.gate_list().iter().map(|g| crate::enemy_rando::plan::gate_id(g.id)).filter(|g| crate::enemy_rando::plan::redrawable(ed, p.difficulty.mix, g) == redraw).collect()
+    }
+
+    fn gate_named(gid: &str) -> crate::difficulty::gates::Gate {
+        *crate::difficulty::gates::all().iter().find(|g| crate::enemy_rando::plan::gate_id(g.id) == gid).unwrap()
+    }
+
+    fn drawn_as(p: &Plan, gid: &str, r: RG) -> Plan {
+        regated(p, BM::from([(gid.to_string(), r)]))
+    }
+
+    fn guards(p: &Plan, seed: &str, gid: &str, mine: bool) -> Vec<EP> {
+        let ed: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data().unwrap();
+        let ids: Vec<&str> = ed.gates[gid].watches.iter().map(|w| w.placement.as_str()).collect();
+        plan_picks(p, seed, &[]).unwrap().into_iter().filter(|x| ids.contains(&x.id.as_str()) == mine).collect()
+    }
+
+    fn terms(p: &Plan, picks: &[EP]) -> Vec<GT> {
+        let active: Vec<u8> = p.difficulty.gate_list().into_iter().map(|g| g.id).collect();
+        crate::slice::enemy_rules::terms_mode_for(picks, Some(&active), crate::enemy_rando::data::data().unwrap(), p.enemy_souls_mode).unwrap()
+    }
+
+    fn term(p: &Plan, seed: &str, gid: &str) -> Option<String> {
+        terms(p, &plan_picks(p, seed, &[]).unwrap()).into_iter().find(|t| t.gate == gid).map(|t| t.term)
+    }
+
+    fn summary(p: &Plan, seed: &str) -> String {
+        let picks: Vec<EP> = plan_picks(p, seed, &[]).unwrap();
+        crate::slice::enemy_rules::summary_with(&picks, &terms(p, &picks), p.enemy_souls)
+    }
+
+    fn rules_of(w: &World) -> Vec<String> {
+        w.exits.iter().map(|x| format!("{:?}", x.rule)).collect()
+    }
+
+    fn rules(d: &Data, f: &SeedFile) -> Vec<String> {
+        rules_of(&crate::slice::starts::rebuild(d, f).unwrap().0)
+    }
+
+    fn exit_rules(d: &Data, p: &Plan, seed: &str) -> Vec<String> {
+        rules_of(&world_for(d, p, None, seed, &[]).unwrap().0)
+    }
+
+    fn twice(report: &str) -> Vec<String> {
+        let mut n: BM<&str, usize> = BM::new();
+        for l in report.lines().filter(|l| !l.trim().is_empty()) {
+            *n.entry(l).or_default() += 1;
+        }
+        n.into_iter().filter(|(_, c)| *c > 1).map(|(l, _)| l.to_string()).collect()
+    }
+
+    #[test]
+    fn feat_a_bad_gate_whose_guards_can_change_draws_them_again_until_they_can_be_beaten() {
+        let d: Data = Data::load().unwrap();
+        let s: Settings = gate_settings(false);
+        let p: Plan = plan(&s).unwrap();
+        let (seed, gid): (String, String) = (0..5)
+            .flat_map(|i| gates_by(&s, true).into_iter().map(move |g| (format!("gate seam {i}"), g)))
+            .find(|(seed, gid)| term(&drawn_as(&p, gid, RG::Draw(2)), seed, gid) != term(&p, seed, gid) && exit_rules(&d, &drawn_as(&p, gid, RG::Draw(2)), seed) != exit_rules(&d, &p, seed))
+            .expect("no gate of 5 seeds asks the logic for other items on its second draw");
+        let two: Plan = drawn_as(&p, &gid, RG::Draw(2));
+        let _seam: Seam = bad_until(BM::from([(gid.clone(), Some(2))]));
+        let r: Generated = generate_data(&d, &s, &seed, &GenOpts::default()).unwrap();
+        println!("{seed}: {gid} ({}) bad until draw 2, map {:?}", gate_named(&gid).name, r.seed_file.regates);
+        assert_eq!(r.seed_file.regates, BM::from([(gid.clone(), RG::Draw(2))]));
+        assert_eq!(SeedFile::parse(&r.seed_file.to_text()).unwrap().regates, r.seed_file.regates);
+        let mut first: SeedFile = r.seed_file.clone();
+        first.regates.clear();
+        assert_ne!(rules(&d, &r.seed_file), rules(&d, &first), "the rebuilt logic keeps the first guards");
+        let (b, _): (Plan, Option<crate::spawn::Roll>) = crate::slice::edit::build_plan(&s, &r.seed_file).unwrap();
+        assert_ne!(guards(&two, &seed, &gid, true), guards(&p, &seed, &gid, true));
+        assert_eq!(guards(&b, &seed, &gid, true), guards(&two, &seed, &gid, true), "the build does not draw the second guards");
+        assert_eq!(guards(&b, &seed, &gid, false), guards(&p, &seed, &gid, false), "other guards changed");
+        assert!(r.report.lines().any(|l| l == summary(&two, &seed)), "{}", r.report);
+        let again: Generated = generate_data(&d, &s, &seed, &GenOpts::default()).unwrap();
+        assert_eq!(again.seed_file.to_text(), r.seed_file.to_text(), "the same seed gives another file");
+    }
+
+    #[test]
+    fn feat_a_bad_gate_whose_guards_cannot_change_is_left_out_of_logic_build_and_report() {
+        let d: Data = Data::load().unwrap();
+        let s: Settings = gate_settings(false);
+        let p: Plan = plan(&s).unwrap();
+        let seed: &str = "gate seam 0";
+        let gid: String = gates_by(&s, false).into_iter().find(|g| term(&p, seed, g).is_some()).expect("no fixed gate asks the logic for a kill");
+        let g: crate::difficulty::gates::Gate = gate_named(&gid);
+        let plain: Generated = generate_data(&d, &s, seed, &GenOpts::default()).unwrap();
+        assert!(plain.seed_file.regates.is_empty());
+        let _seam: Seam = bad_until(BM::from([(gid.clone(), Some(1))]));
+        let r: Generated = generate_data(&d, &s, seed, &GenOpts::default()).unwrap();
+        println!("{gid} ({}) bad until draw 1, map {:?}", g.name, r.seed_file.regates);
+        assert_eq!(r.seed_file.regates, BM::from([(gid.clone(), RG::Out)]));
+        let mut kept: SeedFile = r.seed_file.clone();
+        kept.regates.clear();
+        assert_ne!(rules(&d, &r.seed_file), rules(&d, &kept), "the rebuilt logic still holds the left-out gate");
+        let (b, _): (Plan, Option<crate::spawn::Roll>) = crate::slice::edit::build_plan(&s, &r.seed_file).unwrap();
+        assert!(!b.difficulty.gate_list().iter().any(|x| x.id == g.id), "the build still has the gate");
+        let barrier: Vec<&str> = r.report.lines().filter(|l| l.starts_with("A barrier blocks the way at")).collect();
+        assert!(barrier.len() <= 1 && !barrier.iter().any(|l| l.contains(g.name)), "{barrier:?}");
+        assert!(r.report.lines().any(|l| l.starts_with("No barrier at") && l.contains(g.name)), "{}", r.report);
+        assert_eq!(twice(&r.report), twice(&plain.report), "a note comes twice");
+    }
+
+    fn loc_rules(w: &World) -> BM<String, String> {
+        w.locs.iter().map(|l| (l.name.clone(), format!("{:?}", l.rule))).collect()
+    }
+
+    fn rebuilt_locs(d: &Data, f: &SeedFile) -> BM<String, String> {
+        loc_rules(&crate::slice::starts::rebuild(d, f).unwrap().0)
+    }
+
+    #[test]
+    fn feat_the_rebuilt_logic_has_the_location_rules_of_the_generation_with_gates_drawn_again_or_left_out() {
+        let d: Data = Data::load().unwrap();
+        let s: Settings = gate_settings(false);
+        let seed: &str = "gate seam 0";
+        let all: BM<String, Option<u32>> = gates_by(&s, true).into_iter().map(|g| (g, Some(1))).chain(gates_by(&s, false).into_iter().map(|g| (g, None))).collect();
+        let _seam: Seam = bad_until(all);
+        let pr: Prep = prepare(&d, &s, seed, &[]).unwrap();
+        let g: Generated = generate_data(&d, &s, seed, &GenOpts::default()).unwrap();
+        assert_eq!(g.seed_file.regates, pr.p.difficulty.regates);
+        assert!(g.seed_file.regates.values().any(|r| *r == RG::Out) && g.seed_file.regates.values().any(|r| *r == RG::Draw(1)), "{:?}", g.seed_file.regates);
+        let made: BM<String, String> = loc_rules(&pr.w);
+        let back: BM<String, String> = rebuilt_locs(&d, &g.seed_file);
+        let differ: BS<&String> = made.keys().chain(back.keys()).filter(|k| made.get(*k) != back.get(*k)).collect();
+        println!("{} locations, {} gates changed, {} rules differ after rebuild: {differ:?}", made.len(), g.seed_file.regates.len(), differ.len());
+        assert!(differ.is_empty(), "{differ:?}");
+        let mut first: SeedFile = g.seed_file.clone();
+        first.regates.clear();
+        assert_ne!(rebuilt_locs(&d, &first), back, "the changed gates change no location rule");
+    }
+
+    #[test]
+    fn feat_no_logic_and_enemy_gates_off_change_no_gate() {
+        let d: Data = Data::load().unwrap();
+        let on: Settings = gate_settings(false);
+        let mut loose: Settings = on.clone();
+        loose.set(crate::slice::no_logic::SETTING, Value::s(crate::slice::no_logic::ON)).unwrap();
+        let mut off: Settings = on.clone();
+        off.set(crate::difficulty::GATES, Value::Bool(false)).unwrap();
+        let all: BM<String, Option<u32>> = gates_by(&on, true).into_iter().chain(gates_by(&on, false)).map(|g| (g, None)).collect();
+        let _seam: Seam = bad_until(all);
+        for (name, s) in [("No Logic", loose), ("Enemy Gates off", off)] {
+            let g: Generated = generate_data(&d, &s, "gate seam 0", &GenOpts::default()).unwrap();
+            assert!(g.seed_file.regates.is_empty(), "{name}: {:?}", g.seed_file.regates);
+        }
+    }
+
+    #[test]
+    fn feat_normal_seeds_with_gates_on_change_no_gate() {
+        let d: Data = Data::load().unwrap();
+        let mut changed: Vec<String> = Vec::new();
+        for sword in [false, true] {
+            let s: Settings = gate_settings(sword);
+            for i in 0..5 {
+                let seed: String = format!("gate check {i}");
+                let g: Generated = generate_data(&d, &s, &seed, &GenOpts::default()).unwrap();
+                if !g.seed_file.regates.is_empty() {
+                    changed.push(format!("{seed}, Kokiri Sword shuffled {sword}: {:?}", g.seed_file.regates));
+                }
+            }
+        }
+        println!("10 seeds with Enemy Gates on, {} changed a gate", changed.len());
+        assert!(changed.is_empty(), "{changed:?}");
     }
 }

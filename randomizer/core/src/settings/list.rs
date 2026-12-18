@@ -260,7 +260,7 @@ fn difficulty() -> Vec<Setting> {
         Setting::toggle(d::MINIONS_NUM, d::MINIONS, "difficulty", "Minions in Boss Fights", false)
             .tip("Bosses bring Keese, Biris or Baby Dodongos into the fight. Untested in game."),
         Setting::toggle(d::GATES_NUM, d::GATES, "difficulty", "Enemy Gates", false)
-            .tip("Barriers block narrow paths until you beat their guards. Off with shuffled entrances."),
+            .tip("Barriers block paths and some chests stay hidden until you beat the guards."),
         Setting::toggle(d::CUCCO_NUM, d::CUCCO, "difficulty", "Short-Tempered Cuccos", false)
             .tip("Hit any Cucco once and the whole flock attacks."),
         Setting::toggle(d::BOWLING_NUM, d::BOWLING, "difficulty", "Unbreakable Bombchu Bowling Grass", false)
