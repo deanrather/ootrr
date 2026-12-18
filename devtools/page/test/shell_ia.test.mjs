@@ -559,6 +559,7 @@ function loadFiles(api) {
   const sandbox = {
     document: dom.doc,
     window: win,
+    location: state.loc = { hash: "" },
     URLSearchParams,
     encodeURIComponent,
     setTimeout: fn => { state.typed = fn(); return 1; },
@@ -657,4 +658,117 @@ test("feat: a files hash opens the tree at its path, and a refused list shows it
   const gone = loadFiles((p, q) => (p === "/api/romfs/list" ? [409, { error: "no game folder is open" }] : fakeRomfs(p, q)));
   await gone.studio.open();
   assert.match(textOf(gone.dom.byId("files-tree")), /no game folder is open/);
+});
+
+const settle = async () => { for (let i = 0; i < 6; i++) await new Promise(r => setImmediate(r)); };
+const kids = (node, tag) => node.children.filter(c => c && c.tagName === tag);
+const findAll = (node, pred, out = []) => {
+  for (const c of (node && node.children) || []) {
+    if (!c || typeof c !== "object" || !c.tagName) continue;
+    if (pred(c)) out.push(c);
+    findAll(c, pred, out);
+  }
+  return out;
+};
+const MAP = "Banc/Graveyard/G_Child_Static.bcett.byml.zs";
+const PACK = "Tek.pack.zs";
+
+function fakeDetails(path, q) {
+  if (path !== "/api/romfs/file") {
+    if (path === "/api/romfs/list" && q.get("path") === "") return [200, { nodes: [{ path: "Banc", readable: "Banc", kind: "folder", count: 1 }, { path: PACK, readable: "Red Tektite", kind: "archive", count: 2 }], total: 2, from: 0 }];
+    if (path === "/api/romfs/list" && q.get("path") === PACK) return [200, { nodes: [{ path: PACK + "/AI", readable: "AI", kind: "folder", count: 1 }], total: 1, from: 0 }];
+    if (path === "/api/romfs/list" && q.get("path") === PACK + "/AI") return [200, { nodes: [{ path: PACK + "/AI/x.ainb", readable: "x.ainb", kind: "member" }], total: 1, from: 0 }];
+    return fakeRomfs(path, q);
+  }
+  const p = q.get("path");
+  const base = { path: p, real_name: p.split("/").pop(), readable: "Readable " + p.split("/").pop(), description: null, source: null, edited_by: null, format: null, size: 8, unpacked: 8, dict: null, rst: null, viewers: [] };
+  if (p === MAP) return [200, Object.assign(base, { kind: "file", readable: "Graveyard (child, static)", description: "Not checked: one map.", source: "slice/banc.rs", edited_by: "gates.rs", format: "BYML", size: 40, unpacked: 1234, dict: 3, rst: 4096,
+    viewers: ["#map=G_Child", "#tab=romfs&sub=groups&map=G_Child"],
+    preview: { kind: "byml", truncated: false, root: { Actors: [{ Gyaml: "Enemy_Tektite", Hash: 12, Phive: { Placement: { ID: 7 } } }], Version: 1 } } })];
+  if (p === PACK) return [200, Object.assign(base, { kind: "archive", preview: { kind: "sarc", members: [{ name: "AI/x.ainb", size: 12 }, { name: "Component/y.bgyml", size: 3 }] } })];
+  if (p === PACK + "/AI/x.ainb") return [200, Object.assign(base, { kind: "member", viewers: ["#tab=romfs&sub=graph&g=ai:Tek:AI/x.ainb"], preview: { kind: "graph", nodes: 9 } })];
+  if (p === "Mals/USen.Product.110.sarc.zs/Npc.msbt") return [200, Object.assign(base, { kind: "member", preview: { kind: "msbt", labels: [{ label: "Hello", text: "Hi {0.3:ff}you" }, { label: "Bye", text: "See you" }] } })];
+  if (p === "UI/Tex/Icon/Fish.bntx.zs") return [200, Object.assign(base, { kind: "file", preview: { kind: "image", name: "Fish", w: 8, h: 4, png: "iVBORw0KGgo" } })];
+  if (p === "Phive/Shape/x.phsh.zs") return [200, Object.assign(base, { kind: "file", preview: { kind: "hex", bytes: Array.from({ length: 20 }, (_, i) => i.toString(16).padStart(2, "0")).join(""), note: "format: not an ainb 0x408" } })];
+  if (p === "Banc") return [200, { kind: "folder", path: "Banc", real_name: "Banc", readable: "Banc", description: "Maps and their actors.", folders: ["Graveyard", "Kakariko"], examples: ["Banc/Graveyard/G_Child_Static.bcett.byml.zs"], count: 2 }];
+  return [404, { error: "the game has no file or folder " + p }];
+}
+
+async function filesAt(path) {
+  const f = loadFiles(fakeDetails);
+  await f.studio.open(path);
+  await settle();
+  return f;
+}
+
+test("feat: a file's details panel shows its name, path, row facts, sizes, dictionary and size-table entry", async () => {
+  const f = await filesAt(MAP);
+  const d = f.ui.details;
+  assert.equal(kids(d, "H3")[0].textContent, "Graveyard (child, static)");
+  assert.equal(findAll(d, n => n.className === "fx-path")[0].textContent, MAP);
+  const facts = Object.fromEntries(findAll(d, n => n.tagName === "TR").filter(r => r.children[0].tagName === "TH").map(r => [r.children[0].textContent, r.children[1].textContent]));
+  assert.deepEqual(facts, { Description: "Not checked: one map.", Source: "slice/banc.rs", "Edited by": "gates.rs", Format: "BYML", Size: "40 bytes packed, 1,234 bytes unpacked", Dictionary: "3", "Size table": "4,096 bytes" });
+  assert.equal(findAll(d, n => n.className === "fx-unchecked-text")[0].textContent, "Not checked: one map.");
+  assert.equal(f.studio.getHashParams(), "path=" + MAP);
+});
+
+test("feat: a BYML preview renders as a tree folded below level 2", async () => {
+  const f = await filesAt(MAP);
+  const boxes = findAll(f.ui.details, n => n.tagName === "DETAILS");
+  const opened = boxes.map(b => [textOf(b.children[0]), b.attributes.open === ""]);
+  assert.deepEqual(opened, [["root {2}", true], ["Actors [1]", true], ["0 {3}", false], ["Phive {1}", false], ["Placement {1}", false]]);
+  const leaves = findAll(f.ui.details, n => n.className === "fx-byml-leaf").map(textOf);
+  assert.deepEqual(leaves, ['Gyaml: "Enemy_Tektite"', "Hash: 12", "ID: 7", "Version: 1"]);
+});
+
+test("feat: each viewer route is a button that sets the page hash", async () => {
+  const f = await filesAt(MAP);
+  const bs = findAll(f.ui.details, n => n.tagName === "BUTTON");
+  assert.deepEqual(bs.map(b => [b.textContent, b.attributes.title]), [["Map: G_Child", "#map=G_Child"], ["AiGroups: G_Child", "#tab=romfs&sub=groups&map=G_Child"]]);
+  bs[1].click();
+  assert.equal(f.state.loc.hash, "#tab=romfs&sub=groups&map=G_Child");
+});
+
+test("feat: an archive lists its members, and a member row selects that member in the tree with its graph button", async () => {
+  const f = await filesAt(PACK);
+  const rows = findAll(f.ui.details, n => n.className === "fx-member");
+  assert.deepEqual(rows.map(textOf), ["AI/x.ainb12 bytes", "Component/y.bgyml3 bytes"]);
+  await f.click(rows[0]);
+  await settle();
+  const m = PACK + "/AI/x.ainb";
+  assert.equal(f.row(m).classList.contains("on"), true);
+  assert.equal(f.studio.getHashParams(), "path=" + m);
+  assert.match(textOf(f.ui.details), /Nodes9/);
+  const b = findAll(f.ui.details, n => n.tagName === "BUTTON");
+  assert.deepEqual(b.map(x => x.textContent), ["Graph: AI graph"]);
+  b[0].click();
+  assert.equal(f.state.loc.hash, "#tab=romfs&sub=graph&g=ai:Tek:AI/x.ainb");
+});
+
+test("feat: a text file lists labels and text with a filter box", async () => {
+  const f = await filesAt("Mals/USen.Product.110.sarc.zs/Npc.msbt");
+  const body = findAll(f.ui.details, n => n.tagName === "TBODY")[0];
+  assert.deepEqual(body.children.map(textOf), ["HelloHi {0.3:ff}you", "ByeSee you"]);
+  const box = findAll(f.ui.details, n => n.className === "fx-filter")[0];
+  box.value = "see";
+  box.dispatch("input");
+  assert.deepEqual(body.children.map(textOf), ["ByeSee you"]);
+});
+
+test("feat: a texture shows as a picture, and other files as 16-byte hex lines with the codec note", async () => {
+  const i = await filesAt("UI/Tex/Icon/Fish.bntx.zs");
+  const img = findAll(i.ui.details, n => n.tagName === "IMG")[0];
+  assert.equal(img.attributes.src, "data:image/png;base64,iVBORw0KGgo");
+  assert.match(textOf(i.ui.details), /Fish, 8 x 4/);
+  const h = await filesAt("Phive/Shape/x.phsh.zs");
+  const pre = findAll(h.ui.details, n => n.tagName === "PRE")[0];
+  assert.equal(pre.textContent, "0000  00 01 02 03 04 05 06 07 08 09 0a 0b 0c 0d 0e 0f\n0010  10 11 12 13");
+  assert.match(textOf(h.ui.details), /format: not an ainb 0x408/);
+});
+
+test("feat: a folder's panel shows its description, folder names and examples, and a missing path its reason", async () => {
+  const f = await filesAt("Banc");
+  assert.match(textOf(f.ui.details), /Maps and their actors\..*Files below2.*FoldersGraveyard, Kakariko.*ExamplesBanc\/Graveyard\/G_Child_Static/);
+  const g = await filesAt("Nope/x.bin");
+  assert.match(textOf(g.ui.details), /the game has no file or folder Nope\/x\.bin/);
 });

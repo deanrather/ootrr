@@ -13,8 +13,11 @@
     picked: null,
     noticeAsked: null,
     timer: null,
-    seq: 0
+    seq: 0,
+    shownFor: null,
+    detailSeq: 0
   };
+  const BYML_OPEN = 2;
   const byId = id => document.getElementById(id);
   const mk = (tag, props, ...kids) => {
     const e = document.createElement(tag);
@@ -154,11 +157,147 @@
       note.textContent = F.notice ? "No folder descriptions: " + F.notice : "";
     }
     renderHits();
+    if (F.path !== F.shownFor) loadDetails(F.path);
     if (!tree) return;
     const out = [];
     F.picked = null;
     addRows(out, "", 0);
     tree.replaceChildren(...out);
+  }
+
+  function fmtBytes(n) {
+    return Number(n).toLocaleString("en-US") + " bytes";
+  }
+
+  function routeLabel(r) {
+    const p = new URLSearchParams(String(r).replace(/^#/, ""));
+    const g = { ai: "AI graph", seq: "Logic graph", kind: "Actor graphs", evflow: "Event flow" };
+    if (p.get("g")) return "Graph: " + (g[p.get("g").split(":")[0]] || p.get("g"));
+    if (p.get("sub") === "groups") return "AiGroups: " + p.get("map");
+    if (p.get("map")) return "Map: " + p.get("map");
+    if (p.get("sub")) return p.get("sub");
+    return r;
+  }
+
+  function factRows(d) {
+    const rows = [];
+    const add = (label, value, cls) => {
+      if (value !== null && value !== undefined && value !== "") rows.push(mk("tr", null, mk("th", { textContent: label }), mk("td", { className: cls || null, textContent: String(value) })));
+    };
+    const desc = d.description || "";
+    add("Description", desc, desc.startsWith("Not checked:") ? "fx-unchecked-text" : null);
+    add("Source", d.source);
+    add("Edited by", d.edited_by);
+    add("Format", d.format);
+    if (d.kind !== "folder") {
+      add("Size", d.size === d.unpacked ? fmtBytes(d.size) : fmtBytes(d.size) + " packed, " + fmtBytes(d.unpacked) + " unpacked");
+      add("Dictionary", d.dict === null || d.dict === undefined ? "none" : d.dict);
+      add("Size table", d.rst === null || d.rst === undefined ? "no entry" : fmtBytes(d.rst));
+    } else {
+      add("Files below", d.count);
+      if (d.folders && d.folders.length) add("Folders", d.folders.join(", "));
+      if (d.examples && d.examples.length) add("Examples", d.examples.join(", "));
+    }
+    return mk("table", { className: "fx-facts" }, ...rows);
+  }
+
+  function bymlNode(key, v, depth) {
+    if (v !== null && typeof v === "object") {
+      const arr = Array.isArray(v);
+      const entries = arr ? v.map((x, i) => [String(i), x]) : Object.entries(v);
+      const box = mk("details", { className: "fx-byml", open: depth < BYML_OPEN ? "" : null },
+        mk("summary", null, mk("span", { className: "fx-key", textContent: key }), mk("span", { className: "fx-count", textContent: (arr ? " [" : " {") + entries.length + (arr ? "]" : "}") })));
+      for (const [k, x] of entries) box.append(bymlNode(k, x, depth + 1));
+      return box;
+    }
+    return mk("div", { className: "fx-byml-leaf" }, mk("span", { className: "fx-key", textContent: key + ": " }), mk("span", { textContent: JSON.stringify(v) }));
+  }
+
+  function hexLines(bytes) {
+    const s = String(bytes || ""), out = [];
+    for (let at = 0; at < s.length; at += 32) {
+      const line = s.slice(at, at + 32).match(/../g).join(" ");
+      out.push((at / 2).toString(16).padStart(4, "0") + "  " + line);
+    }
+    return out.join("\n");
+  }
+
+  function msbtTable(labels) {
+    const filter = mk("input", { type: "search", placeholder: "Filter labels and text", className: "fx-filter" });
+    const body = mk("tbody");
+    const fill = () => {
+      const f = filter.value.trim().toLowerCase();
+      const hit = labels.filter(r => !f || r.label.toLowerCase().includes(f) || r.text.toLowerCase().includes(f));
+      body.replaceChildren(...hit.map(r => mk("tr", null, mk("td", { className: "fx-key", textContent: r.label }), mk("td", { className: "fx-msg", textContent: r.text }))));
+    };
+    filter.addEventListener("input", fill);
+    fill();
+    return [filter, mk("table", { className: "fx-list" }, mk("thead", null, mk("tr", null, mk("th", { textContent: "Label" }), mk("th", { textContent: "Text" }))), body)];
+  }
+
+  function previewOf(d) {
+    const p = d.preview;
+    if (!p) return [];
+    const head = mk("h4", { textContent: "Preview" });
+    if (p.kind === "byml") {
+      const out = [head];
+      if (p.truncated) out.push(mk("div", { className: "fx-note", textContent: "Too big to show whole: the top " + BYML_OPEN + " levels only." }));
+      out.push(bymlNode("root", p.root, 0));
+      return out;
+    }
+    if (p.kind === "sarc") {
+      const rows = (p.members || []).map(m => {
+        const tr = mk("tr", { className: "fx-member", title: d.path + "/" + m.name }, mk("td", { textContent: m.name }), mk("td", { className: "fx-num", textContent: fmtBytes(m.size) }));
+        tr.addEventListener("click", async () => { await reveal(d.path + "/" + m.name); syncHash(true); });
+        return tr;
+      });
+      return [head, mk("table", { className: "fx-list" }, mk("thead", null, mk("tr", null, mk("th", { textContent: (p.members || []).length + " members" }), mk("th", { textContent: "Size" }))), mk("tbody", null, ...rows))];
+    }
+    if (p.kind === "msbt") return [head, ...msbtTable(p.labels || [])];
+    if (p.kind === "image") return [head, mk("div", { className: "fx-note", textContent: p.name + ", " + p.w + " x " + p.h }), mk("img", { className: "fx-img", src: "data:image/png;base64," + p.png, alt: p.name })];
+    if (p.kind === "graph") {
+      const parts = [["flows", "Flows"], ["entries", "Entry points"], ["nodes", "Nodes"]].filter(([k]) => p[k] !== undefined && p[k] !== null);
+      return [head, mk("table", { className: "fx-facts" }, ...parts.map(([k, l]) => mk("tr", null, mk("th", { textContent: l }), mk("td", { textContent: String(p[k]) }))))];
+    }
+    if (p.kind === "hex") {
+      const out = [mk("h4", { textContent: "First 256 bytes" })];
+      if (p.note) out.push(mk("div", { className: "fx-note", textContent: "Could not read as its format: " + p.note }));
+      out.push(mk("pre", { className: "fx-hex", textContent: hexLines(p.bytes) }));
+      return out;
+    }
+    return [];
+  }
+
+  function detailsView(d) {
+    const out = [
+      mk("h3", { className: "fx-title", textContent: d.readable || d.real_name }),
+      mk("div", { className: "fx-path", textContent: d.path }),
+      factRows(d)
+    ];
+    if (d.viewers && d.viewers.length) {
+      out.push(mk("div", { className: "fx-viewers" }, ...d.viewers.map(r => {
+        const b = mk("button", { className: "dt-linkbtn", title: r, textContent: routeLabel(r) });
+        b.addEventListener("click", () => { location.hash = r; });
+        return b;
+      })));
+    }
+    return out.concat(previewOf(d));
+  }
+
+  async function loadDetails(path) {
+    F.shownFor = path;
+    const box = byId("files-details");
+    const mine = ++F.detailSeq;
+    if (!box) return;
+    if (!path) { box.replaceChildren(); return; }
+    box.replaceChildren(mk("div", { className: "fx-wait", textContent: "Loading..." }));
+    let view;
+    try {
+      view = detailsView(await getJson("/api/romfs/file?path=" + encodeURIComponent(path)));
+    } catch (e) {
+      view = [mk("div", { className: "fx-err", textContent: e.message || String(e) })];
+    }
+    if (mine === F.detailSeq) box.replaceChildren(...view);
   }
 
   async function reveal(path) {
