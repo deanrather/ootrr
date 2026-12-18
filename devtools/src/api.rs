@@ -28,6 +28,7 @@ use crate::place;
 use crate::mat::V3;
 use crate::romfs_tree::changes::{ChangeSet, Scan, State};
 use crate::romfs_tree::details::{self, Facts as Known};
+use crate::romfs_tree::diff as romfs_diff;
 use crate::romfs_tree::layout::Layout;
 use crate::romfs_tree::search::search;
 use crate::romfs_tree::tree::{Index as TreeIndex, Look, Page, children};
@@ -1148,6 +1149,17 @@ impl Api {
         d.ok_or_else(|| Fail::new(404, &format!("the game has no file or folder {path}")))
     }
 
+    fn romfs_diff(&self, r: &Req) -> Hr<Json> {
+        let path: &str = r.param("path").unwrap_or("");
+        let i: usize = self.first_mod(r)?.ok_or_else(|| Fail::bad("a diff needs a loaded mod"))?;
+        let look: Look = Look { layout: self.layout().ok(), kinds: self.kinds(), changes: None, only: false };
+        let d: Option<Option<Json>> = self.with(|s| match s.lib.mods.get(i).cloned() {
+            Some(m) => Ok(Some(romfs_diff::of(&mut s.lib.fs, &m, &look, &s.facts, path, i)?)),
+            None => Ok(None),
+        })?;
+        d.ok_or_else(|| Fail::new(404, &format!("no loaded mod {i}")))?.ok_or_else(|| Fail::new(404, &format!("neither the game nor mod {i} has {path}")))
+    }
+
     fn romfs_list(&self, r: &Req) -> Hr<Json> {
         let from: usize = r.param("from").map_or(Ok(0), str::parse).map_err(|_| Fail::bad("from is not a number"))?;
         let path: &str = r.param("path").unwrap_or("");
@@ -1300,6 +1312,7 @@ impl Api {
             }),
             "/api/romfs/list" => Answer::json(&self.romfs_list(r)?),
             "/api/romfs/file" => Answer::json(&self.romfs_file(r.param("path").unwrap_or(""))?),
+            "/api/romfs/diff" => Answer::json(&self.romfs_diff(r)?),
             "/api/romfs/search" => Answer::json(&self.romfs_tree(r, |_, ix, look| Ok(Some(search(ix, look, r.param("q").unwrap_or("")).json())))?.unwrap_or_else(Json::obj)),
             "/api/graph/check-actor" => {
                 let kind: &str = p("kind")?;
@@ -3651,6 +3664,29 @@ mod tests {
         assert_eq!(col(&ask("/api/romfs/search", &[("q", "n.bin"), ("mod", "none")]), "hits", "path"), Vec::<String>::new());
         let bad: Json = ask("/api/romfs/list", &[("mod", "3")]);
         assert_eq!(bad.get("changes_error").and_then(Json::as_str), Some("no loaded mod 3"));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn feat_romfs_diff_route_answers_a_mod_file_s_diff_and_refuses_without_a_mod() {
+        let (d, fs, m): (PB, Files, mods::Mod) = crate::romfs_tree::changes::tests::fixture("api-diff");
+        let api: Api = Api::new(false, false);
+        let lib: Library = Library { fs, defs: Vec::new(), mods: vec![m], actors: crate::actors::Actors::default() };
+        *lock(&api.shown) = Some(Shown { name: "test".into(), game: Some(d.join("g")), lib, flags: None, skins: Default::default(), groups: None, tree: None, facts: Known::default() });
+        let ask = |q: &[(&str, &str)]| -> Answer {
+            let mut r: Req = rq("GET", "/api/romfs/diff", &[], "");
+            r.query = q.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+            api.answer(&r)
+        };
+        let a: Answer = ask(&[("path", "Banc/Graveyard/a.bcett.byml.zs")]);
+        assert_eq!(a.status, 200);
+        let j: Json = ootrr_core::json::parse(&String::from_utf8(a.body).unwrap()).unwrap();
+        let k: &Json = &j.get("diff").and_then(|x| x.get("keys")).and_then(Json::as_arr).unwrap()[0];
+        assert_eq!((j.get("change").and_then(Json::as_str), k.get("key").and_then(Json::as_str), k.get("mod").and_then(Json::as_i64)), (Some("changed"), Some("Life"), Some(2)));
+        assert_eq!(ask(&[("path", "Nope/x.bin"), ("mod", "0")]).status, 404);
+        assert_eq!(ask(&[("path", "New/n.bin"), ("mod", "1")]).status, 404);
+        assert_eq!(ask(&[("path", "New/n.bin"), ("mod", "none")]).status, 400);
+        assert_eq!(ask(&[("path", "../x"), ("mod", "0")]).status, 422);
         std::fs::remove_dir_all(&d).unwrap();
     }
 

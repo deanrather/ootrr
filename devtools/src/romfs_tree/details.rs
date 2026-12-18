@@ -11,7 +11,7 @@ use crate::files::Files;
 use crate::romfs_tree::layout::Row;
 use crate::romfs_tree::names::readable;
 use crate::romfs_tree::preview;
-use crate::romfs_tree::tree::{Index, Look, archive_of, checked, is_archive, last, parent};
+use crate::romfs_tree::tree::{Index, Look, archive_in, archive_of, checked, is_archive, last, parent};
 
 const ACTORS: &str = "Pack/Actor/";
 const GRAPH: &str = "#tab=romfs&sub=graph&g=";
@@ -62,12 +62,22 @@ fn member(fs: &mut Files, look: &Look, facts: &Facts, arc: &str, inner: &str) ->
     let es: Vec<sarc::Entry> = sarc::parse(&fs.read_zs(arc)?)?;
     let path: String = format!("{arc}/{inner}");
     if let Some(e) = es.iter().find(|e| e.name == inner) {
-        let actor: Option<&str> = arc.strip_prefix(ACTORS).and_then(|a| a.strip_suffix(".pack.zs")).filter(|_| inner.ends_with(".ainb"));
-        let v: Vec<String> = actor.map(|a| format!("{GRAPH}ai:{a}:{inner}")).into_iter().collect();
-        return Ok(Some(file(fs, look, facts, &path, inner, &e.data, v)?));
+        return Ok(Some(file(fs, look, facts, &path, inner, &e.data, actor_route(arc, inner))?));
     }
     let pre: String = format!("{inner}/");
     Ok(es.iter().any(|e| e.name.starts_with(&pre)).then(|| folder(look, &path, inner)))
+}
+
+fn actor_route(arc: &str, inner: &str) -> Vec<String> {
+    let actor: Option<&str> = arc.strip_prefix(ACTORS).and_then(|a| a.strip_suffix(".pack.zs")).filter(|_| inner.ends_with(".ainb"));
+    actor.map(|a| format!("{GRAPH}ai:{a}:{inner}")).into_iter().collect()
+}
+
+pub(super) fn routes(look: &Look, facts: &Facts, path: &str) -> Vec<String> {
+    match archive_in(path, |_| true) {
+        Some((arc, inner)) if !inner.is_empty() => actor_route(arc, inner),
+        _ => viewers(look, facts, path),
+    }
 }
 
 fn viewers(look: &Look, facts: &Facts, path: &str) -> Vec<String> {

@@ -16,16 +16,39 @@ const MAX_JSON: usize = 2 << 20;
 const TOP: usize = 2;
 const HEX: usize = 256;
 
-pub fn of(name: &str, b: &[u8]) -> Json {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Format {
+    Byml,
+    Sarc,
+    Msbt,
+    Bntx,
+    Ainb,
+    Bfevfl,
+    Other,
+}
+
+pub(super) fn format(name: &str) -> Format {
     let plain: &str = name.strip_suffix(".zs").unwrap_or(name);
-    let got: Res<Option<Json>> = match plain.rsplit('.').next().unwrap_or("") {
-        "byml" | "bgyml" => byml(b, MAX_JSON).map(Some),
-        "pack" | "sarc" | "blarc" => members(b).map(Some),
-        "msbt" => texts(b).map(Some),
-        "bntx" => image(b).map(Some),
-        "ainb" => parse_ainb(b).map(|els| Some(Json::obj().with("kind", "graph".into()).with("nodes", Json::Int(els.len() as i64)))),
-        "bfevfl" => flows(b).map(Some),
-        _ => Ok(None),
+    match plain.rsplit('.').next().unwrap_or("") {
+        "byml" | "bgyml" => Format::Byml,
+        "pack" | "sarc" | "blarc" => Format::Sarc,
+        "msbt" => Format::Msbt,
+        "bntx" => Format::Bntx,
+        "ainb" => Format::Ainb,
+        "bfevfl" => Format::Bfevfl,
+        _ => Format::Other,
+    }
+}
+
+pub fn of(name: &str, b: &[u8]) -> Json {
+    let got: Res<Option<Json>> = match format(name) {
+        Format::Byml => byml(b, MAX_JSON).map(Some),
+        Format::Sarc => members(b).map(Some),
+        Format::Msbt => texts(b).map(Some),
+        Format::Bntx => image(b).map(Some),
+        Format::Ainb => parse_ainb(b).map(|els| Some(Json::obj().with("kind", "graph".into()).with("nodes", Json::Int(els.len() as i64)))),
+        Format::Bfevfl => flows(b).map(Some),
+        Format::Other => Ok(None),
     };
     match got {
         Ok(Some(j)) => j,
@@ -48,12 +71,17 @@ fn members(b: &[u8]) -> Res<Json> {
     Ok(Json::obj().with("kind", "sarc".into()).with("members", Json::Arr(rows)))
 }
 
-fn texts(b: &[u8]) -> Res<Json> {
+pub(super) fn labels(b: &[u8]) -> Res<Vec<(String, String)>> {
     let m: Msbt = msbt::parse(b)?;
-    let mut rows: Vec<Json> = Vec::new();
+    let mut out: Vec<(String, String)> = Vec::new();
     for (l, _) in m.names() {
-        rows.push(Json::obj().with("label", l.into()).with("text", msbt::to_markup(&m.text(l)?).into()));
+        out.push((l.to_string(), msbt::to_markup(&m.text(l)?)));
     }
+    Ok(out)
+}
+
+fn texts(b: &[u8]) -> Res<Json> {
+    let rows: Vec<Json> = labels(b)?.into_iter().map(|(l, t)| Json::obj().with("label", l.into()).with("text", t.into())).collect();
     Ok(Json::obj().with("kind", "msbt".into()).with("labels", Json::Arr(rows)))
 }
 
