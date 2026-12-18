@@ -4,7 +4,6 @@ pub mod gate_lock;
 pub mod kill_gen;
 pub mod plan;
 pub mod swap_ceiling;
-pub mod swap_miniboss;
 pub mod swap_mix;
 pub mod swap_plando;
 pub mod swap_why;

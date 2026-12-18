@@ -396,6 +396,8 @@ pub struct Gate {
     pub can_be_swapped: bool,
     pub cannot_be_swapped_reason: Option<String>,
     pub shut_in: bool,
+    pub beyond_dungeon_door: bool,
+    pub special: Option<String>,
     pub target: Option<Target>,
     pub locks: Vec<String>,
     pub can_have: Vec<Lock>,
@@ -817,8 +819,9 @@ fn gate(id: &str, j: &J) -> Res<Gate> {
     let can: bool = must(j, w, "can_be_swapped", J::as_bool, "true or false")?;
     let why: Option<String> = reason(j, w, "can_be_swapped", "cannot_be_swapped_reason", can)?;
     maybe(j, w, "challenge", text, "text")?;
-    maybe(j, w, "special", text, "text")?;
+    let special: Option<String> = maybe(j, w, "special", text, "text")?;
     Ok(Gate {
+        special,
         target,
         locks,
         can_have,
@@ -836,6 +839,7 @@ fn gate(id: &str, j: &J) -> Res<Gate> {
         can_be_swapped: can,
         cannot_be_swapped_reason: why,
         shut_in: if j.get("shut_in").is_some() { must(j, w, "shut_in", J::as_bool, "true or false")? } else { false },
+        beyond_dungeon_door: if j.get("beyond_dungeon_door").is_some() { must(j, w, "beyond_dungeon_door", J::as_bool, "true or false")? } else { false },
     })
 }
 

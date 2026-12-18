@@ -139,6 +139,7 @@ pub struct Gate {
     pub closed_forest_only: bool,
     pub held: bool,
     pub shut_in: bool,
+    pub beyond_dungeon_door: bool,
     pub zone: Option<([f32; 3], [f32; 3], f32)>,
     pub target: &'static Target,
     pub lock: &'static Lock,
@@ -160,8 +161,6 @@ impl Shuffle {
         }
     }
 }
-
-pub const BEYOND_DUNGEON_DOOR: [u8; 12] = [1, 2, 6, 14, 15, 16, 17, 18, 19, 20, 21, 22];
 
 fn leak(s: &str) -> &'static str {
     Box::leak(s.to_string().into_boxed_str())
@@ -230,6 +229,7 @@ fn build(d: &ed::Data) -> Res<Vec<Gate>> {
             closed_forest_only: closed,
             held: dg.held || !traced(dg),
             shut_in: dg.shut_in,
+            beyond_dungeon_door: dg.beyond_dungeon_door,
             zone: l.zone.as_ref().map(|z| (f3(z.center), [z.half[0] as f32, z.height as f32, z.half[1] as f32], z.yaw as f32)),
             target: Box::leak(Box::new(t.clone())),
             lock: Box::leak(Box::new(l.clone())),
@@ -467,7 +467,7 @@ pub fn approach(g: &Gate, back: f32) -> [f32; 3] {
 pub fn active(g: &Gate, forest_open: bool, mido_gone: bool, entrances: Shuffle) -> bool {
     let shuffle_ok: bool = match (entrances, g.target.chest()) {
         (Shuffle::Off, _) => true,
-        (Shuffle::Dungeons, None) => !BEYOND_DUNGEON_DOOR.contains(&g.id),
+        (Shuffle::Dungeons, None) => !g.beyond_dungeon_door,
         (Shuffle::Dungeons, Some(_)) => gl::map_age(g.map) != ed::Age::Both,
         (Shuffle::Wide, _) => false,
     };
@@ -1355,7 +1355,7 @@ mod tests {
         gs().iter().filter(|g| g.target.chest().is_none()).collect()
     }
 
-    const G: Gate = Gate { id: 9, name: "t", map: "T_Child", a: [0.0, 5.0, 0.0], b: [6.0, 6.0, 0.0], spot: [3.0, 5.0, 10.0], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: "Enemy_New", more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false, shut_in: false, zone: None, target: WALL, lock: LOCK };
+    const G: Gate = Gate { id: 9, name: "t", map: "T_Child", a: [0.0, 5.0, 0.0], b: [6.0, 6.0, 0.0], spot: [3.0, 5.0, 10.0], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: "Enemy_New", more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false, shut_in: false, beyond_dungeon_door: false, zone: None, target: WALL, lock: LOCK };
     const WALL: &Target = &Target::Wall { name: String::new(), map: String::new() };
     const LOCK: &Lock = &Lock { kind: gl::Kind::Enemies, guard_kind: None, more_kind: None, zone: None };
 
@@ -1693,7 +1693,9 @@ mod tests {
         }
         beyond.sort();
         beyond.dedup();
-        assert_eq!(beyond, BEYOND_DUNGEON_DOOR.to_vec());
+        let marked: Vec<u8> = all().iter().filter(|g| g.beyond_dungeon_door).map(|g| g.id).collect();
+        assert_eq!(marked.len(), 12);
+        assert_eq!(beyond, marked);
     }
 
     #[test]

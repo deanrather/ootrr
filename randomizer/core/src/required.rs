@@ -68,7 +68,7 @@ pub fn list(d: &Data) -> Vec<String> {
     out.extend(crate::enemy_insanity::give::sources());
     out.insert(crate::child_wallet::pot::PACK.to_string());
     out.insert(crate::open_world::WATER_FILE.to_string());
-    out.extend(crate::enemy_rando::swap_miniboss::files());
+    out.extend(crate::gates::special::files());
     out.insert("Pack/ZsDic.pack.zs".to_string());
     out.into_iter().collect()
 }

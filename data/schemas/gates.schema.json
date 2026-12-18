@@ -176,6 +176,10 @@
         },
         "challenge": { "description": "A name shared by the child's and the adult's row of one challenge.", "type": ["string", "null"], "minLength": 1 },
         "special": { "description": "The file in gates/special/ this gate needs.", "type": ["string", "null"], "minLength": 1 },
+        "beyond_dungeon_door": {
+          "description": "True where the gate stands past a dungeon door, so it is left out when dungeon entrances are shuffled. Missing means false.",
+          "type": "boolean"
+        },
         "shut_in": {
           "description": "True where a child shut in by the gate has no other way on, so the gate waits for the Kokiri Sword and draws only guards the sword kills. Missing means false.",
           "type": "boolean"

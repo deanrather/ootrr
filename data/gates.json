@@ -7155,7 +7155,7 @@
     "can_be_swapped": true,
     "cannot_be_swapped_reason": null,
     "challenge": null,
-    "special": null
+    "special": "big_octo"
   },
   "InsideJabuJabuBelly/InsideJabuJabuBelly_Level_Room_07_Prefab_ea32": {
     "source": "vanilla",
@@ -12475,7 +12475,7 @@
     "can_be_swapped": true,
     "cannot_be_swapped_reason": null,
     "challenge": null,
-    "special": null
+    "special": "dark_link"
   },
   "WaterTemple/WaterTemple_Level_Room_23_Prefab_eb85": {
     "source": "vanilla",
@@ -12620,6 +12620,7 @@
     "cannot_be_swapped_reason": null,
     "challenge": null,
     "special": null,
+    "beyond_dungeon_door": true,
     "held": false
   },
   "extra/gate_02": {
@@ -12701,6 +12702,7 @@
     "cannot_be_swapped_reason": null,
     "challenge": null,
     "special": null,
+    "beyond_dungeon_door": true,
     "held": false
   },
   "extra/gate_03": {
@@ -13031,6 +13033,7 @@
     "cannot_be_swapped_reason": null,
     "challenge": null,
     "special": null,
+    "beyond_dungeon_door": true,
     "held": false
   },
   "extra/gate_07": {
@@ -13508,6 +13511,7 @@
     "cannot_be_swapped_reason": null,
     "challenge": null,
     "special": null,
+    "beyond_dungeon_door": true,
     "held": false
   },
   "extra/gate_15": {
@@ -13590,6 +13594,7 @@
     "cannot_be_swapped_reason": null,
     "challenge": null,
     "special": null,
+    "beyond_dungeon_door": true,
     "held": false
   },
   "extra/gate_16": {
@@ -13698,6 +13703,7 @@
     "cannot_be_swapped_reason": null,
     "challenge": null,
     "special": null,
+    "beyond_dungeon_door": true,
     "held": false
   },
   "extra/gate_17": {
@@ -13791,6 +13797,7 @@
     "cannot_be_swapped_reason": null,
     "challenge": null,
     "special": null,
+    "beyond_dungeon_door": true,
     "held": false
   },
   "extra/gate_18": {
@@ -13884,6 +13891,7 @@
     "cannot_be_swapped_reason": null,
     "challenge": null,
     "special": null,
+    "beyond_dungeon_door": true,
     "held": false
   },
   "extra/gate_19": {
@@ -13977,6 +13985,7 @@
     "cannot_be_swapped_reason": null,
     "challenge": null,
     "special": null,
+    "beyond_dungeon_door": true,
     "held": false
   },
   "extra/gate_20": {
@@ -14070,6 +14079,7 @@
     "cannot_be_swapped_reason": null,
     "challenge": null,
     "special": null,
+    "beyond_dungeon_door": true,
     "held": false
   },
   "extra/gate_21": {
@@ -14166,6 +14176,7 @@
     "cannot_be_swapped_reason": null,
     "challenge": null,
     "special": null,
+    "beyond_dungeon_door": true,
     "held": true
   },
   "extra/gate_22": {
@@ -14262,6 +14273,7 @@
     "cannot_be_swapped_reason": "live FAIL (s128-34): swapped guard Enemy_TorchSlug (a260e26375392dfb) fell ydrop ~51u to y=86.58 under Lake Hylia bridge (y=137.39), keeping barrier locked",
     "challenge": null,
     "special": null,
+    "beyond_dungeon_door": true,
     "held": true
   },
   "extra/gate_23": {
