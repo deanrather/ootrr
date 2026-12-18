@@ -19,8 +19,13 @@ pub const PREFIX: &str = "Hazard_FireballStorm_";
 pub const SEED: &str = "ootrr fireball storms";
 pub const LIFT: f32 = 0.5;
 pub const SLUG: &str = "Enemy_TorchSlug";
+const CLOUD: &str = "EftLoc_DeathMountain_Cloud_Far_00";
+const RED_CLOUD: &str = "EftLoc_DeathMountain_CloudRed_Far_00";
+const ERUPT: &[&str] = &["HyruleField_Child", "HyruleCastle"];
+const WEATHER_NODE: &str = "HoldWmSetWeather";
+const ASH_WEATHER: &str = "Work/WorldMgr/ResWeatherInfluenceParam/Cloudy_Ash.game__wm__ResWeatherInfluenceParam.gyml";
 
-pub const NOTE: &str = "Burning rocks rain down, as on the Death Mountain Trail, while you stand in quiet stretches of Hyrule Field and the Haunted Wasteland (child and adult) or the Hyrule Castle garden (child), and stop when you leave. The Death Mountain Trail storms run on every visit, child and adult. A rock hits as hard as on the mountain.";
+pub const NOTE: &str = "Burning rocks rain down, as on the Death Mountain Trail, while you stand in quiet stretches of Hyrule Field, Desert Colossus and the Haunted Wasteland (child and adult) or the Hyrule Castle garden (child), and stop when you leave. The Death Mountain Trail storms run on every visit, child and adult. A rock hits as hard as on the mountain.";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Spot {
@@ -39,10 +44,12 @@ pub struct Spot {
 
 pub const FIELD: &[&str] = &["HyruleField_Child", "HyruleField_Adult"];
 pub const CASTLE: &[&str] = &["HyruleCastle"];
+pub const DESERT: &[&str] = &["DesertColossus_Child", "DesertColossus_Adult"];
 pub const WASTELAND: &[&str] = &["HountedWasteland_Child", "HountedWasteland_Adult"];
 
 pub const FIELD_VOLCANO: [f32; 2] = [801.0, -370.0];
 pub const CASTLE_VOLCANO: [f32; 2] = [1468.0, 478.0];
+pub const DESERT_VOLCANO: [f32; 2] = [187.0, -10.0];
 pub const WASTELAND_VOLCANO: [f32; 2] = [182.0, 87.0];
 
 pub const TRAIL: [&str; 8] = [
@@ -56,7 +63,7 @@ pub const TRAIL: [&str; 8] = [
     "Logic/DeathMountainTrail_Adult_Prefab_fb7b.logic.module.ainb",
 ];
 
-pub const SPOTS: [Spot; 7] = [
+pub const SPOTS: [Spot; 10] = [
     Spot {
         name: "field_middle_road",
         dir: "HyruleField",
@@ -110,6 +117,19 @@ pub const SPOTS: [Spot; 7] = [
         fall: 3.5,
     },
     Spot {
+        name: "desert_colossus_flats",
+        dir: "DesertColossus",
+        maps: DESERT,
+        area: [-148.0, 98.7, -40.0],
+        size: [56.0, 12.0, 60.0],
+        manager: [-56.0, 160.0, -47.0],
+        volcano: DESERT_VOLCANO,
+        anchors: &[[-140.0, 95.2, -23.0], [-130.0, 94.7, -25.0], [-140.0, 95.2, -13.0], [-150.0, 95.6, -15.0], [-130.0, 94.9, -35.0], [-150.0, 95.7, -55.0]],
+        slug: Some([-148.0, 95.1, -40.0]),
+        interval: 45.0,
+        fall: 3.5,
+    },
+    Spot {
         name: "field_south_east",
         dir: "HyruleField",
         maps: FIELD,
@@ -145,6 +165,32 @@ pub const SPOTS: [Spot; 7] = [
         volcano: WASTELAND_VOLCANO,
         anchors: &[[-48.0, 99.2, -39.0], [-36.0, 100.5, -49.0], [-32.0, 100.3, -65.0]],
         slug: Some([-56.0, 99.7, -55.0]),
+        interval: 45.0,
+        fall: 3.5,
+    },
+    Spot {
+        name: "field_kakariko_road",
+        dir: "HyruleField",
+        maps: FIELD,
+        area: [115.0, 156.7, 150.0],
+        size: [64.0, 12.0, 60.0],
+        manager: [194.7, 219.7, 89.6],
+        volcano: FIELD_VOLCANO,
+        anchors: &[[136.0, 156.0, 158.0], [114.0, 156.4, 167.0], [91.0, 156.3, 156.0], [103.0, 152.2, 132.0], [121.0, 152.1, 126.0]],
+        slug: Some([115.0, 153.0, 150.0]),
+        interval: 45.0,
+        fall: 3.5,
+    },
+    Spot {
+        name: "field_far_south",
+        dir: "HyruleField",
+        maps: FIELD,
+        area: [10.0, 148.6, 320.0],
+        size: [56.0, 12.0, 60.0],
+        manager: [85.4, 211.6, 254.3],
+        volcano: FIELD_VOLCANO,
+        anchors: &[[28.0, 144.4, 329.0], [10.0, 144.7, 342.0], [-11.0, 145.9, 326.0], [-10.0, 146.7, 306.0], [18.0, 145.0, 307.0]],
+        slug: Some([10.0, 144.9, 320.0]),
         interval: 45.0,
         fall: 3.5,
     },
@@ -212,10 +258,12 @@ pub fn graph(raw: &[u8], s: &Spot) -> Res<Out> {
     let manager_name: Vec<u8> = a.pool.add(&p.manager).to_le_bytes().to_vec();
     let empty: Vec<u8> = a.pool.add("").to_le_bytes().to_vec();
     let player: Vec<u8> = a.pool.add("Player").to_le_bytes().to_vec();
+    let weather_res: Vec<u8> = a.pool.add(ASH_WEATHER).to_le_bytes().to_vec();
     let seed_a: String = format!("{SEED} {} area node", s.name);
     let seed_h: String = format!("{SEED} {} hit", s.name);
     let seed_i: String = format!("{SEED} {} inside", s.name);
     let seed_m: String = format!("{SEED} {} manager node", s.name);
+    let seed_w: String = format!("{SEED} {} weather", s.name);
     let mut area: Spec = Spec::node(AREA_NODE, &seed_a)
         .prop(STR, "AddLayer", empty)
         .prop(STR, NAME, area_name)
@@ -247,7 +295,7 @@ pub fn graph(raw: &[u8], s: &Spot) -> Res<Out> {
         .prop(STR, NAME, manager_name)
         .linked(BOOL, "IsActive", inside_at, 1)
         .idle(BOOL, "IsDisableRare", zero.clone())
-        .idle(BOOL, CREATE, one)
+        .idle(BOOL, CREATE, one.clone())
         .idle(BOOL, DELETE, zero.clone())
         .idle(BOOL, RESPAWN, zero)
         .spare(BOOL, "Dead")
@@ -255,6 +303,12 @@ pub fn graph(raw: &[u8], s: &Spot) -> Res<Out> {
         .spare(BOOL, "Logic_Alive");
     man.role = QUERY;
     a.add_node(&man)?;
+    let mut weather: Spec = Spec::node(WEATHER_NODE, &seed_w)
+        .constant(INT, "ChangeSpeed", one)
+        .linked(BOOL, "BootUp", inside_at, 1)
+        .constant(STR, "WeatherResName", weather_res);
+    weather.role = QUERY;
+    a.add_node(&weather)?;
     let bad: Vec<String> = audit(&a);
     if !bad.is_empty() {
         return Err(E::Msg(format!("the fireball storm graph no longer checks out: {}", bad.join(", "))));
@@ -344,6 +398,20 @@ pub fn place(y: &mut Byml, raws: &[&[u8]], s: &Spot, map: &str) -> Res<usize> {
     Ok(s.added())
 }
 
+fn erupt(y: &mut Byml) -> Res<usize> {
+    let mut n: usize = 0;
+    for a in list(y, "Actors")?.iter_mut() {
+        if text(a, "Gyaml") == CLOUD && a.get("Presence").is_none() {
+            a.set("Gyaml", Node::Str(RED_CLOUD.to_string()));
+            n += 1;
+        }
+    }
+    if n == 0 {
+        return Err(E::Msg("fireball storms: the map has no calm Death Mountain backdrop cloud to turn red".to_string()));
+    }
+    Ok(n)
+}
+
 fn source(rf: &Romfs, have: Have, p: &str) -> Res<Vec<u8>> {
     match have(p) {
         Some(b) => Ok(b),
@@ -360,6 +428,9 @@ fn one(rf: &mut Romfs, have: Have, path: &str, spots: &[(&Spot, &str)]) -> Res<O
     let mut y: Byml = Byml::parse(&raw)?;
     for (s, map) in spots {
         place(&mut y, &[&raw, &land], s, map)?;
+    }
+    if ERUPT.iter().any(|m| path.ends_with(&format!("/{m}_Static.bcett.byml.zs"))) {
+        erupt(&mut y)?;
     }
     let bytes: Vec<u8> = y.write()?;
     Ok(Out { path: path.to_string(), old: raw.len(), new: bytes.len(), z: zs::compress_raw(&bytes, Some(dict))? })
@@ -413,7 +484,7 @@ mod tests {
 
     #[test]
     fn spots_are_laid_out_to_be_dodged() {
-        assert_eq!(SPOTS.len(), 7);
+        assert_eq!(SPOTS.len(), 10);
         for s in SPOTS.iter() {
             assert!(s.anchors.len() >= 3 && s.anchors.len() <= 8, "{}", s.name);
             assert!(s.interval >= 30.0 && s.fall >= 3.0, "{}", s.name);
@@ -565,7 +636,7 @@ mod tests {
         for s in SPOTS.iter() {
             let o: Out = graph(&raw, s).unwrap();
             let a: Ainb = Ainb::parse(&o.z).unwrap();
-            assert_eq!(a.els.len(), was.els.len() + 4);
+            assert_eq!(a.els.len(), was.els.len() + 5);
             assert!(audit(&a).is_empty());
             let p: Plan = s.plan();
             let m: usize = (0..a.els.len()).find(|&i| a.prop_str(i, NAME) == Some(p.manager.as_str())).unwrap();
@@ -573,6 +644,14 @@ mod tests {
             let areas: Vec<usize> = (0..a.els.len()).filter(|&i| a.prop_str(i, NAME) == Some(p.area.as_str())).collect();
             assert_eq!(areas.len(), 1);
             assert_eq!(a.el_name(areas[0]), AREA_NODE);
+            let ws: Vec<usize> = a.find_els(WEATHER_NODE);
+            assert_eq!(ws.len(), 1);
+            let w: usize = ws[0];
+            assert_eq!(a.in_str(w, "WeatherResName"), Some(ASH_WEATHER));
+            let boot_idx: usize = a.find_in(w, BOOL, "BootUp").unwrap();
+            let inside_idx: usize = a.find_els(AND_NODE).into_iter().last().unwrap();
+            assert_eq!(a.input(BOOL, boot_idx).unwrap().src, inside_idx as i16);
+            assert_eq!(a.input(BOOL, boot_idx).unwrap().plug, 1);
             assert_eq!(a.write().unwrap(), o.z);
             assert_eq!(graph(&raw, s).unwrap().z, o.z);
         }
@@ -598,7 +677,13 @@ mod tests {
             let new: &[Node] = now.root.get("Actors").unwrap().as_arr().unwrap();
             let added: usize = here.iter().map(|s| s.added()).sum();
             assert_eq!(new.len(), old.len() + added, "{}", o.path);
-            assert_eq!(&new[..old.len()], old, "the actors that were there are untouched in {}", o.path);
+            let calm = |n: &Node| text(n, "Gyaml") == CLOUD;
+            let red: usize = old.iter().filter(|n| calm(n) && n.get("Presence").is_none()).count();
+            assert_eq!(red, ERUPT.iter().filter(|m| o.path.ends_with(&format!("/{m}_Static.bcett.byml.zs"))).count(), "{}", o.path);
+            let same = |a: &Node, b: &Node| a == b || (calm(a) && a.get("Presence").is_none() && text(b, "Gyaml") == RED_CLOUD && a.get("Hash") == b.get("Hash") && a.get("Translate") == b.get("Translate"));
+            assert!(new[..old.len()].iter().zip(old.iter()).all(|(b, a)| same(a, b)), "the actors that were there are untouched in {}", o.path);
+            assert_eq!(new.iter().filter(|n| text(n, "Gyaml") == RED_CLOUD).count(), old.iter().filter(|n| text(n, "Gyaml") == RED_CLOUD).count() + red, "{}", o.path);
+            assert_eq!(new.iter().filter(|n| calm(n)).count(), old.iter().filter(|n| calm(n) && n.get("Presence").is_some()).count(), "{}", o.path);
             let count = |y: &[Node], g: &str| y.iter().filter(|a| text(a, "Gyaml") == g).count();
             assert_eq!(count(new, MANAGER), count(old, MANAGER) + here.len());
             assert_eq!(count(new, SLUG), count(old, SLUG) + here.iter().filter(|s| s.slug.is_some()).count());
@@ -646,6 +731,37 @@ mod tests {
     }
 
     #[test]
+    fn feat_the_backdrop_cloud_turns_red_where_the_child_field_and_castle_have_one() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let adult: Byml = rf.read_byml("Banc/HyruleField/HyruleField_Adult_Static.bcett.byml.zs").unwrap();
+        let acts: &[Node] = adult.root.get("Actors").unwrap().as_arr().unwrap();
+        let red: &Node = acts.iter().find(|a| text(a, "Gyaml") == RED_CLOUD).unwrap();
+        for m in ERUPT {
+            let dir: &str = if m.starts_with("HyruleCastle") { "HyruleCastle" } else { "HyruleField" };
+            let mut y: Byml = rf.read_byml(&format!("Banc/{dir}/{m}_Static.bcett.byml.zs")).unwrap();
+            let was: Vec<Node> = y.root.get("Actors").unwrap().as_arr().unwrap().iter().filter(|a| text(a, "Gyaml") == CLOUD).cloned().collect();
+            assert_eq!(was.len(), 1, "{m}");
+            assert!(was[0].get("Presence").is_none());
+            assert_eq!(erupt(&mut y).unwrap(), 1);
+            let now: Vec<&Node> = y.root.get("Actors").unwrap().as_arr().unwrap().iter().filter(|a| text(a, "Gyaml") == RED_CLOUD).collect();
+            assert_eq!(now.len(), 1);
+            assert_eq!(now[0].get("Hash"), was[0].get("Hash"));
+            for k in ["Scale", "Rotate", "Translate"] {
+                assert_eq!(now[0].get(k), was[0].get(k), "{m} {k}");
+            }
+            assert!(red.get("Presence").is_some());
+            assert!(erupt(&mut y).is_err());
+        }
+        for pack in [CLOUD, RED_CLOUD] {
+            assert!(rf.has(&format!("Pack/Actor/{pack}.pack.zs")).unwrap(), "{pack}");
+        }
+    }
+
+    #[test]
     fn the_setting_off_writes_nothing_and_on_writes_only_these_files() {
         let Some(root) = dump() else {
             eprintln!("skipped: set OOTRR_ROMFS");
@@ -675,6 +791,11 @@ mod tests {
                 for a in s.anchors {
                     let (y, _): (f32, u32) = g.floor_near(a[0], a[1], a[2], 2.0, 2.0).unwrap_or_else(|| panic!("{} anchor {a:?} is off the ground in {m}", s.name));
                     assert!((a[1] - LIFT - y).abs() < 1.0, "{} anchor {a:?} is {} above the ground in {m}", s.name, a[1] - y);
+                }
+                if let Some(at) = s.slug {
+                    let (y, c): (f32, u32) = g.floor_near(at[0], at[1], at[2], 2.0, 2.0).unwrap_or_else(|| panic!("{} slug {at:?} is off the ground in {m}", s.name));
+                    assert!((at[1] - y).abs() < 1.0, "{} slug {at:?} is {} above the ground in {m} ({c})", s.name, at[1] - y);
+                    assert!(g.clear([at[0], y + 0.5, at[2]]) >= 4.0, "{} slug {at:?} is hemmed in in {m}", s.name);
                 }
             }
         }
