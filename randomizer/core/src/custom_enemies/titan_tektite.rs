@@ -18,8 +18,6 @@ pub const UTILITY_SRC: &str = "AI/Enemy_Tektite_Red.utility.root.ainb";
 pub const UTILITY_DST: &str = "AI/Enemy_C_TitanTektite.utility.root.ainb";
 pub const DISCOVER_SRC: &str = "AI/Enemy_Tektite_Red_Discover.actionseq.root.ainb";
 pub const DISCOVER_DST: &str = "AI/Enemy_C_TitanTektite_Discover.actionseq.root.ainb";
-pub const ACTIONSEQ_SRC: &str = "AI/Enemy_Tektite_Red.actionseq.root.ainb";
-pub const ACTIONSEQ_DST: &str = "AI/Enemy_C_TitanTektite.actionseq.root.ainb";
 pub const ACTION_ROOT_SRC: &str = "AI/Enemy_Tektite_Red.action.root.ainb";
 pub const ACTION_ROOT_DST: &str = "AI/Enemy_C_TitanTektite.action.root.ainb";
 pub const JUMP_SRC: &str = "AI/Enemy_Tektite.action.Jump.module.ainb";
@@ -36,14 +34,14 @@ const SPAWN_HP_DELTA: i32 = -40;
 const GROW_HEAL: i32 = 10;
 const TIERS: [i32; 4] = [10, 20, 30, 40];
 const SCALES: [f32; 5] = [0.7, 1.2, 2.0, 3.2, 4.5];
-const JUMP_VALS: [f32; 5] = [1.7, 2.3, 3.1, 4.0, 5.0];
+const JUMP_VALS: [f32; 5] = [2.4, 2.9, 3.8, 4.6, 5.5];
 const DMG_RATES: [f32; 5] = [1.0, 1.0, 1.5, 1.5, 2.0];
 const TRACK_RANGE: f32 = 45.0;
-const BULGE_HALF_FRAMES: f32 = 12.0;
-const GROW_COOLDOWN_FRAMES: f32 = 420.0;
+const BULGE_HALF_FRAMES: f32 = 24.0;
+const GROW_COOLDOWN_FRAMES: f32 = 180.0;
 const GROW_WINDUP_FRAMES: f32 = 30.0;
-const GROW_TRUE_PROB: f32 = 0.28;
-const GROW_FALSE_PROB: f32 = 0.72;
+const GROW_TRUE_PROB: f32 = 0.65;
+const GROW_FALSE_PROB: f32 = 0.35;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
@@ -226,6 +224,7 @@ fn ain_work(path: &str) -> String {
 
 fn build_utility(raw: &[u8], cfg: &Config) -> Res<Vec<u8>> {
     kit::attach_parallel(raw, stem(UTILITY_DST), "tt root", |g: &mut Graph| {
+        g.assert_el_name(11, "QueryTargetGetTargetInfoActor")?;
         let life: usize = g.query_life("tt u life")?;
         let dmg: usize = g.is_damaged("tt u dmg")?;
         let clamp: usize = g.heal_life("tt spawn clamp", cfg.spawn_hp_delta)?;
@@ -238,7 +237,7 @@ fn build_utility(raw: &[u8], cfg: &Config) -> Res<Vec<u8>> {
 
         let mut tiers: Vec<usize> = vec![t1];
         for idx in 1..4 {
-            let up_sc: usize = g.bulge_scale(&format!("tt t{idx} up"), cfg.scales[idx - 1], cfg.scales[idx] * 1.15, cfg.scales[idx], cfg.bulge_half_frames)?;
+            let up_sc: usize = g.bulge_scale(&format!("tt t{idx} up"), cfg.scales[idx - 1], cfg.scales[idx] * 1.3, cfg.scales[idx], cfg.bulge_half_frames)?;
             let flash_gl: usize = g.glow(&format!("tt t{idx} fl"), true, false)?;
             let flash_done: usize = g.dummy(&format!("tt t{idx} fl done"))?;
             let flash: usize = g.frame_counter(&format!("tt t{idx} fl fc"), cfg.bulge_half_frames * 2.0, false, flash_gl, flash_done)?;
@@ -249,14 +248,33 @@ fn build_utility(raw: &[u8], cfg: &Config) -> Res<Vec<u8>> {
             tiers.push(g.parallel(&format!("tt t{idx}"), 0, 0, &[sc, atk])?);
         }
 
-        let t5_sc: usize = g.bulge_scale("tt t5 up", cfg.scales[3], cfg.scales[4] * 1.15, cfg.scales[4], cfg.bulge_half_frames)?;
+        let t5_sc: usize = g.bulge_scale("tt t5 up", cfg.scales[3], cfg.scales[4] * 1.3, cfg.scales[4], cfg.bulge_half_frames)?;
         let t5_gl: usize = g.glow("tt t5 rage", true, false)?;
         let t5_atk: usize = g.setup_attack("tt t5 atk", cfg.dmg_rates[4])?;
         let t5: usize = g.parallel("tt t5", 0, 0, &[t5_sc, t5_gl, t5_atk])?;
         tiers.push(t5);
 
         let dispatch: usize = g.life_tier("tt tier", life, &cfg.tiers, &tiers)?;
-        g.sequential("tt util seq", false, &[clamp, dispatch])
+
+        let cooldown: usize = g.wait_frames("tt grow cd", cfg.grow_cooldown_frames)?;
+        let windup_as: usize = g.as_play("tt grow windup", "Finding")?;
+        let windup_gl: usize = g.glow("tt grow gl", true, false)?;
+        let windup_t: usize = g.wait_frames("tt grow wt", cfg.grow_windup_frames)?;
+        let windup: usize = g.parallel("tt grow wu par", 1, 0, &[windup_as, windup_gl, windup_t])?;
+        let heal: usize = g.heal_life("tt grow heal", cfg.grow_heal)?;
+        let grow_seq: usize = g.sequential("tt grow seq", false, &[windup, heal])?;
+        let cancel: usize = g.set_success("tt grow cancel")?;
+        let grow_move: usize = g.bool_switch("tt grow int", 0, dmg, cancel, grow_seq)?;
+        let no_grow: usize = g.set_success("tt grow skip")?;
+        let roll: usize = g.random_branch("tt grow roll", cfg.grow_true_prob, cfg.grow_false_prob, grow_move, no_grow)?;
+        let max_skip: usize = g.set_success("tt grow max")?;
+        let gated: usize = g.less_or_equal_s32("tt grow cap", life, 1, cfg.tiers[3], roll, max_skip)?;
+        let grow_loop: usize = g.sequential("tt grow loop", true, &[cooldown, gated])?;
+        let calm_idle: usize = g.dummy("tt grow calm")?;
+        let engaged_grow: usize = g.bool_switch_out("tt grow seen", 0, 11, 2, grow_loop, calm_idle)?;
+
+        let live: usize = g.parallel("tt util live", 0, 0, &[dispatch, engaged_grow])?;
+        g.sequential("tt util seq", false, &[clamp, live])
     })
 }
 
@@ -269,26 +287,6 @@ fn build_discover(raw: &[u8], cfg: &Config) -> Res<Vec<u8>> {
     let intro: usize = g.less_or_equal_s32("tt disc check", life, 1, cfg.tiers[0], heal, skip)?;
     g.append_kid(1, intro, "")?;
     g.finish_retitle(stem(DISCOVER_DST))
-}
-
-fn build_actionseq(raw: &[u8], cfg: &Config) -> Res<Vec<u8>> {
-    kit::attach_parallel(raw, stem(ACTIONSEQ_DST), "tt act root", |g: &mut Graph| {
-        let life: usize = g.query_life("tt act life")?;
-        let dmg: usize = g.is_damaged("tt act dmg")?;
-        let cooldown: usize = g.wait_frames("tt grow cd", cfg.grow_cooldown_frames)?;
-        let windup_as: usize = g.as_play("tt grow windup", "Finding")?;
-        let windup_t: usize = g.wait_frames("tt grow wt", cfg.grow_windup_frames)?;
-        let windup: usize = g.parallel("tt grow wu par", 1, 0, &[windup_as, windup_t])?;
-        let heal: usize = g.heal_life("tt grow heal", cfg.grow_heal)?;
-        let grow_seq: usize = g.sequential("tt grow seq", false, &[windup, heal])?;
-        let cancel: usize = g.set_success("tt grow cancel")?;
-        let grow_move: usize = g.bool_switch("tt grow int", 0, dmg, cancel, grow_seq)?;
-        let no_grow: usize = g.set_success("tt grow skip")?;
-        let roll: usize = g.random_branch("tt grow roll", cfg.grow_true_prob, cfg.grow_false_prob, grow_move, no_grow)?;
-        let max_skip: usize = g.set_success("tt grow max")?;
-        let gated: usize = g.less_or_equal_s32("tt grow cap", life, 1, cfg.tiers[3], roll, max_skip)?;
-        g.sequential("tt grow loop", true, &[cooldown, gated])
-    })
 }
 
 fn build_jump_module(raw: &[u8], dst: &str, tag: &str, speed_node: usize, height_node: usize, cfg: &Config) -> Res<Vec<u8>> {
@@ -334,18 +332,16 @@ fn patch_action_asc(raw: &[u8]) -> Res<Vec<u8>> {
         return Err(E::Format("titan tektite: ActionSeqs is not an array"));
     };
     let mut hits: usize = 0;
-    for (old_p, new_p) in [(DISCOVER_SRC, DISCOVER_DST), (ACTIONSEQ_SRC, ACTIONSEQ_DST)] {
-        let old_ain: String = ain_work(old_p);
-        let new_ain: String = ain_work(new_p);
-        for s in seqs.iter_mut() {
-            if s.get("AinPath").and_then(Node::as_str) == Some(old_ain.as_str()) {
-                s.set("AinPath", Node::Str(new_ain.clone()));
-                hits += 1;
-            }
+    let old_ain: String = ain_work(DISCOVER_SRC);
+    let new_ain: String = ain_work(DISCOVER_DST);
+    for s in seqs.iter_mut() {
+        if s.get("AinPath").and_then(Node::as_str) == Some(old_ain.as_str()) {
+            s.set("AinPath", Node::Str(new_ain.clone()));
+            hits += 1;
         }
     }
-    if hits < 2 {
-        return Err(E::Format("titan tektite: ActionSeqContainer missing Discover or main actionseq"));
+    if hits < 1 {
+        return Err(E::Format("titan tektite: ActionSeqContainer missing Discover"));
     }
     y.write()
 }
@@ -375,7 +371,6 @@ pub fn build_with(base: &[Entry], from: &str, class: &str, cfg: &Config) -> Res<
     let mut out: Vec<Entry> = base.to_vec();
     out.push(Entry { name: UTILITY_DST.to_string(), data: build_utility(&find(base, UTILITY_SRC)?.data, cfg)? });
     out.push(Entry { name: DISCOVER_DST.to_string(), data: build_discover(&find(base, DISCOVER_SRC)?.data, cfg)? });
-    out.push(Entry { name: ACTIONSEQ_DST.to_string(), data: build_actionseq(&find(base, ACTIONSEQ_SRC)?.data, cfg)? });
     out.push(Entry { name: JUMP_DST.to_string(), data: build_jump_module(&find(base, JUMP_SRC)?.data, JUMP_DST, "tt jmp", 2, 37, cfg)? });
     out.push(Entry { name: JUMP_ATK_DST.to_string(), data: build_jump_module(&find(base, JUMP_ATK_SRC)?.data, JUMP_ATK_DST, "tt jatk", 1, 55, cfg)? });
     out.push(Entry { name: ACTION_ROOT_DST.to_string(), data: build_action_root(&find(base, ACTION_ROOT_SRC)?.data)? });
@@ -434,7 +429,7 @@ mod tests {
         let raw: Vec<u8> = rf.zs.decompress(&out.z).unwrap();
         let es: Vec<Entry> = crate::sarc::parse(&raw).unwrap();
 
-        for path in [UTILITY_DST, DISCOVER_DST, ACTIONSEQ_DST, JUMP_DST, JUMP_ATK_DST, ACTION_ROOT_DST] {
+        for path in [UTILITY_DST, DISCOVER_DST, JUMP_DST, JUMP_ATK_DST, ACTION_ROOT_DST] {
             let e: &Entry = es.iter().find(|e| e.name == path).unwrap();
             let a: Ainb = Ainb::parse(&e.data).unwrap();
             assert!(audit(&a).is_empty(), "{path}: {:?}", audit(&a));
@@ -442,16 +437,16 @@ mod tests {
 
         let u: Ainb = Ainb::parse(&es.iter().find(|e| e.name == UTILITY_DST).unwrap().data).unwrap();
         assert_eq!(u.find_els("QueryActorLife").len(), 1);
-        assert_eq!(u.find_els("OneShotLifeSetOwnLife").len(), 1);
+        assert_eq!(u.find_els("OneShotLifeSetOwnLife").len(), 2);
         assert_eq!(u.find_els("ExecuteSensorHitSetupAttack").len(), 5);
-        assert!(show(&u).contains("in s32 SetValue = -40"));
+        assert_eq!(u.find_els("QueryGenericGetRandomBool").len(), 1);
+        assert_eq!(u.find_els("QueryLifeIsExternalDamaged").len(), 1);
+        let u_txt: String = show(&u);
+        assert!(u_txt.contains("in s32 SetValue = -40"));
+        assert!(u_txt.contains("in bool Input = false from 11.2"), "{u_txt}");
 
         let d_ain: Ainb = Ainb::parse(&es.iter().find(|e| e.name == DISCOVER_DST).unwrap().data).unwrap();
         assert_eq!(d_ain.find_els("OneShotLifeSetOwnLife").len(), 1);
-
-        let a_ain: Ainb = Ainb::parse(&es.iter().find(|e| e.name == ACTIONSEQ_DST).unwrap().data).unwrap();
-        assert_eq!(a_ain.find_els("QueryGenericGetRandomBool").len(), 1);
-        assert_eq!(a_ain.find_els("QueryLifeIsExternalDamaged").len(), 1);
 
         let lp: Byml = Byml::parse(&es.iter().find(|e| e.name == format!("Life/LifeParameters/{CLASS}.game__life__LifeParameters.bgyml")).unwrap().data).unwrap();
         assert_eq!(lp.root.get("MaxLife"), Some(&Node::I32(MAX_HP)));

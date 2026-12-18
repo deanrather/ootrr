@@ -289,12 +289,16 @@ impl Graph {
     }
 
     pub fn bool_switch(&mut self, seed: &str, timing: i32, input: usize, on_true: usize, on_false: usize) -> Res<usize> {
+        self.bool_switch_out(seed, timing, input, 0, on_true, on_false)
+    }
+
+    pub fn bool_switch_out(&mut self, seed: &str, timing: i32, input: usize, out_idx: i16, on_true: usize, on_false: usize) -> Res<usize> {
         let mut sp: Spec = Spec::composite(SWITCH, seed)
             .prop(0, "CalculateTiming", timing.to_le_bytes().to_vec())
             .prop(1, "ChildFrameSync", flag(false))
             .prop(1, "InputValue", flag(false))
             .prop(1, "IsNoSelectWhenChildBusy", flag(false))
-            .linked(1, "Input", input, 0)
+            .linked(1, "Input", input, out_idx)
             .kid(on_true, "True")
             .kid(on_false, "False");
         sp.link_extra = LINK_EXTRA;
