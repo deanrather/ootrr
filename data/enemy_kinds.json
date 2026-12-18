@@ -2123,6 +2123,7 @@
     "can_be_hand_placed": true,
     "links_not_needed": "does not spawn in vanilla Banc; standalone flock copy enables UseSight and replaces FlockGuayManager conditions with None",
     "soul_exempt": false,
+    "ground_lift": 1.57,
     "holds_item": true,
     "dies": "respawns_on_load"
   },
@@ -2720,6 +2721,7 @@
     "soul_exempt": false,
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
+    "ground_lift": 2.19,
     "holds_item": true,
     "dies": "respawns_on_load"
   },
@@ -7066,6 +7068,7 @@
     "soul_exempt": false,
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
+    "ground_lift": 1.57,
     "holds_item": true,
     "dies": "respawns_on_load"
   },
@@ -10180,6 +10183,7 @@
     "can_be_hand_placed": true,
     "links_not_needed": "its only link is a DestinationAnchor, and none of its 12 AI graphs holds a link query",
     "soul_exempt": false,
+    "ground_lift": 0.43,
     "holds_item": true,
     "dies": "respawns_on_load"
   },
@@ -12437,6 +12441,7 @@
     "soul_exempt": false,
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
+    "ground_lift": 0.75,
     "holds_item": true,
     "dies": "respawns_on_load"
   },
@@ -13300,6 +13305,7 @@
     "soul_exempt": false,
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
+    "ground_lift": 0.3,
     "holds_item": true,
     "dies": "respawns_on_load"
   },

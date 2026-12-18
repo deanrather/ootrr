@@ -2045,6 +2045,75 @@ mod tests {
         assert_eq!(inside, INSIDE, "spots whose measure starts inside a pedestal");
     }
 
+    fn body_of(rf: &mut Rf, seen: &mut Map<String, Option<Vec<String>>>, actor: &str) -> Option<Vec<String>> {
+        if !seen.contains_key(actor) {
+            let path: String = format!("Pack/Actor/{actor}.pack.zs");
+            let b: Option<Vec<String>> = rf.has(&path).unwrap().then(|| {
+                let mut v: Vec<String> = crate::sarc::parse(&rf.read_zs(&path).unwrap()).unwrap().into_iter().map(|e| e.name).filter(|n| n.starts_with("Phive/CharacterControllerParam/") || n.starts_with("Phive/RigidBodyControllerEntityParam/")).collect();
+                v.sort();
+                v
+            });
+            seen.insert(actor.to_string(), b);
+        }
+        seen[actor].clone()
+    }
+
+    #[test]
+    fn bug_a_floating_enemy_written_at_floor_height_sinks_under_the_floor() {
+        let Some(mut g) = Spots::open() else {
+            return;
+        };
+        let d: &ed::Data = ed::data().unwrap();
+        let mut seen: Map<String, Option<Vec<String>>> = Map::new();
+        let mut low: Map<Vec<String>, f64> = Map::new();
+        for p in d.placements.iter().filter(|p| p.source == Src::Vanilla) {
+            let Some(s) = p.spot.as_ref().filter(|s| !ed::wet(s)) else {
+                continue;
+            };
+            if let (Some(f), Some(b)) = (s.floor_drop, body_of(&mut g.rf, &mut seen, &p.kind)) {
+                let m: &mut f64 = low.entry(b).or_insert(f64::INFINITY);
+                *m = m.min(f);
+            }
+        }
+        let mut floats: Vec<(&ed::Kind, f64)> = Vec::new();
+        for k in d.placeable() {
+            let b: Option<Vec<String>> = body_of(&mut g.rf, &mut seen, k.base.as_deref().unwrap_or(&k.id));
+            if let Some(m) = b.and_then(|b| low.get(&b).copied()).filter(|m| *m >= 0.25) {
+                floats.push((k, k.ground_lift.unwrap_or(m)));
+            }
+        }
+        let bare: Vec<String> = floats.iter().filter(|(k, _)| k.ground_lift.is_none()).map(|(k, m)| format!("{} {m:.2}", k.id)).collect();
+        let (mut sunk, mut checked): (Vec<String>, usize) = (Vec::new(), 0);
+        let mut named: Vec<String> = Vec::new();
+        for p in d.placements.iter().filter(|p| p.can_be_swapped) {
+            let s: &ed::Spot = p.spot.as_ref().unwrap();
+            let m: &ed::Measured = s.measured.as_ref().unwrap();
+            let a: Option<Nd> = (p.source == Src::Vanilla).then(|| g.actor(p));
+            let Some(drop) = m.row.spot.drop.filter(|_| !m.inside && !ed::wet(s) && !a.as_ref().is_some_and(|a| wall_yaw(d, p, a).is_some())) else {
+                continue;
+            };
+            let floor: f64 = p.pos[1] - drop;
+            for (k, need) in floats.iter().filter(|(k, _)| k.id != p.kind && ed::fit_why(k, Some(s), 1.0).is_ok()) {
+                let y: f64 = match &a {
+                    Some(a) => f64::from(at(&g.written(p, a, k).0)[1]),
+                    None => d.lifted_on(&k.id, p),
+                };
+                checked += 1;
+                if [("5c68565daaa00f8f", "Enemy_Shabom"), ("d182cfa4dd559382", "Enemy_Spike")].contains(&(p.id.as_str(), k.id.as_str())) {
+                    println!("REPORTED {} {} {}: written y {y:.3}, floor {floor:.3}, needs {need}", p.id, p.map, k.id);
+                    named.push(format!("{} {}", p.id, k.id));
+                }
+                if y < floor + need - 0.03 {
+                    sunk.push(format!("{} {} {:?} {} -> {}: {:.2} m over the floor, needs {need}", p.id, p.map, p.room, p.kind, k.id, y - floor));
+                }
+            }
+        }
+        println!("FLOATS {:?} CHECKED {checked} SUNK {}", floats.iter().map(|(k, m)| format!("{} {m}", k.id)).collect::<Vec<String>>(), sunk.len());
+        named.sort();
+        assert_eq!(named, ["5c68565daaa00f8f Enemy_Shabom", "d182cfa4dd559382 Enemy_Spike"]);
+        assert!(bare.is_empty() && sunk.is_empty(), "kinds the game never puts on its floor, with no ground_lift: {bare:?}\n{} written under their height: {:#?}", sunk.len(), &sunk[..sunk.len().min(30)]);
+    }
+
     #[test]
     fn a_floor_kind_replacing_a_wall_keese_is_written_upright() {
         let Some(mut rf) = game() else {

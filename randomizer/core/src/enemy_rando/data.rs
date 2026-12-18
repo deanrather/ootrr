@@ -796,13 +796,13 @@ pub fn why_at(anchors: &[Anchor], needs: Option<&Space>, voids: Option<bool>, wa
 }
 
 fn hover(k: &Kind, s: &Spot, scale: f64) -> Option<(f64, f64)> {
-    let m: &Measured = s.measured.as_ref().filter(|m| (k.anchors == [Anchor::Air] || k.ground_lift.is_some()) && m.kind != k.id && !wet(s) && !(k.perches && m.row.wall))?;
+    let m: &Measured = s.measured.as_ref().filter(|m| (k.anchors == [Anchor::Air] || k.ground_lift.is_some()) && m.kind != k.id && !wet(s) && !(m.row.wall && (k.perches || k.anchors.contains(&Anchor::Floor))))?;
     let front: Option<&Pt> = m.row.front.as_ref().map(|f| &f.room);
     if front.is_none() && m.inside {
         return None;
     }
     let q: &Pt = front.unwrap_or(&m.row.spot);
-    let drop: Option<f64> = if front.is_some() { q.drop } else { s.floor_drop };
+    let drop: Option<f64> = if front.is_some() { q.drop } else { s.floor_drop.map(|d| q.drop.map_or(d, |r| d.min(r))) };
     let today: f64 = k.ground_lift.zip(drop).map_or(0.0, |(l, d)| (l - d).max(0.0));
     let low: f64 = q.drop.map_or(f64::NEG_INFINITY, |d| k.ground_lift.unwrap_or(0.0) - d);
     Some((today.min(low.max(q.roof() - k.body?.height * scale.max(1.0))), q.roof()))
