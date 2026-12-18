@@ -1,6 +1,7 @@
 use crate::bfevfl::flow::NONE;
 use crate::bool_exp::{tok, OP_BOOL, OP_NOT, OP_OR};
 use crate::boss_souls::{Boss, Mode};
+use crate::boss_shuffle::Pairing as Pg;
 use crate::bfevfl::{Bf, Case, Cont, Entry, Event, Flow, Kind, Val};
 use crate::byml::{Byml, Node};
 use crate::chest_slot::LIST;
@@ -164,16 +165,16 @@ fn always() -> Vec<Node> {
 const PANEL_LINES: usize = 5;
 
 fn silver_here(dn: &Dungeon, souls: Mode, silver: bool) -> bool {
-    silver && checklist(dn, souls).len() + silver_rooms_of(dn, true).len() <= PANEL_LINES
+    silver && checklist(dn, souls, None).len() + silver_rooms_of(dn, true).len() <= PANEL_LINES
 }
 
-fn checklist(dn: &Dungeon, souls: Mode) -> Vec<String> {
+fn checklist(dn: &Dungeon, souls: Mode, door: Option<&Pg>) -> Vec<String> {
     let mut v: Vec<String> = vec![ALWAYS.to_string()];
     if dn.boss {
         v.push(key_flag(dn, "IsGetBossKey"));
         v.push(no_boss(dn));
     }
-    if let Some(b) = soul_of(dn.data, souls) {
+    if let Some(b) = soul_of(dn.data, souls).map(|b| behind(b, door)) {
         v.push(b.flag.to_string());
         v.push(no_soul(b));
     }
@@ -183,6 +184,12 @@ fn checklist(dn: &Dungeon, souls: Mode) -> Vec<String> {
 pub fn soul_of(data: &str, souls: Mode) -> Option<&'static Boss> {
     let tag: &str = SOUL_DUNGEONS.iter().find(|(d, _)| *d == data).map(|(_, t)| *t).or_else(|| SOUL_ONLY.iter().find(|r| r.data == data).map(|r| r.tag))?;
     souls.bosses().iter().find(|b| b.tag == tag)
+}
+
+fn behind(b: &'static Boss, door: Option<&Pg>) -> &'static Boss {
+    let all: &[Boss] = &crate::boss_souls::BOSSES;
+    let at: Option<usize> = all.iter().position(|x| x.tag == b.tag).and_then(|i| door?.to.get(i).copied());
+    at.and_then(|t| all.get(t)).unwrap_or(b)
 }
 
 fn soul_rows(souls: Mode) -> Vec<(&'static SoulOnly, &'static Boss)> {
@@ -328,7 +335,7 @@ fn quests(p: &Plan) -> Res<Vec<Quest>> {
             texts.push((line(n), SOUL_FOUND.to_string()));
             texts.push((line(n + 1), SOUL_MISSING.to_string()));
         }
-        texts.extend(silver_texts(dn, silver_here(dn, p.souls, p.silver), checklist(dn, p.souls).len())?);
+        texts.extend(silver_texts(dn, silver_here(dn, p.souls, p.silver), checklist(dn, p.souls, None).len())?);
         v.push(Quest { id: child_id(dn), texts });
     }
     if p.silver {
@@ -523,7 +530,7 @@ fn panel_name(r: &Node) -> &str {
     r.get("ChallengeShort").and_then(Node::as_str).unwrap_or("")
 }
 
-pub fn edit_menu(y: &mut Byml, evs: &[Ev], souls: Mode, silver: bool, tri: bool, tcg: bool) -> Res<usize> {
+pub fn edit_menu(y: &mut Byml, evs: &[Ev], souls: Mode, door: Option<&Pg>, silver: bool, tri: bool, tcg: bool) -> Res<usize> {
     let rows: &mut Vec<Node> = y.root.get_mut("ChallengeMenuParamArray").and_then(Node::as_arr_mut).ok_or(Error::Format("key log: the menu table has no panel list"))?;
     let mut parent: Node = rows.iter().find(|r| panel_name(r) == PARENT_PANEL).cloned().ok_or(Error::Format("key log: no Door of Time panel"))?;
     let child: Node = rows.iter().find(|r| panel_name(r) == CHILD_PANEL).cloned().ok_or(Error::Format("key log: no Fire Stone panel"))?;
@@ -555,10 +562,10 @@ pub fn edit_menu(y: &mut Byml, evs: &[Ev], souls: Mode, silver: bool, tri: bool,
         x
     };
     for (r, b) in soul_rows(souls) {
-        group.push(panel(soul_row_id(r), soul_checklist(b)));
+        group.push(panel(soul_row_id(r), soul_checklist(behind(b, door))));
     }
     for dn in &DUNGEONS {
-        let mut list: Vec<String> = checklist(dn, souls);
+        let mut list: Vec<String> = checklist(dn, souls, door);
         list.extend(silver_checklist(dn, silver_here(dn, souls, silver)));
         group.push(panel(child_id(dn), list));
     }
@@ -575,14 +582,14 @@ pub fn edit_menu(y: &mut Byml, evs: &[Ev], souls: Mode, silver: bool, tri: bool,
     Ok(n)
 }
 
-pub fn stage_menu(rf: &mut Romfs, more: &mut Vec<Out>, evs: &[Ev], souls: Mode, silver: bool, tri: bool, tcg: bool) -> Res<()> {
+pub fn stage_menu(rf: &mut Romfs, more: &mut Vec<Out>, evs: &[Ev], souls: Mode, door: Option<&Pg>, silver: bool, tri: bool, tcg: bool) -> Res<()> {
     let zc: Vec<u8> = rf.read(MENU_PACK)?;
     let dict: Option<u32> = crate::zs::dict_of(&zc);
     let raw: Vec<u8> = rf.zs.decompress(&zc)?;
     let mut es: Vec<sarc::Entry> = sarc::parse(&raw)?;
     let e: &sarc::Entry = sarc::get(&es, MENU_FILE).ok_or(Error::Format("key log: the boot pack has no menu table"))?;
     let mut y: Byml = Byml::parse(&e.data)?;
-    edit_menu(&mut y, evs, souls, silver, tri, tcg)?;
+    edit_menu(&mut y, evs, souls, door, silver, tri, tcg)?;
     sarc::set(&mut es, MENU_FILE, y.write()?);
     let out: Vec<u8> = sarc::write(&es)?;
     more.push(Out { path: MENU_PACK.to_string(), z: crate::zs::compress_raw(&out, dict)?, old: raw.len(), new: out.len() });
@@ -615,8 +622,8 @@ pub fn grow_menu(rf: &mut Romfs, t: &mut Rst, o: &Out, more: bool) -> Res<bool> 
     }
 }
 
-pub fn stage(rf: &mut Romfs, more: &mut Vec<Out>, p: &Plan) -> Res<()> {
-    stage_menu(rf, more, &p.events, p.souls, p.silver, p.triforce.is_some(), p.tcg)?;
+pub fn stage(rf: &mut Romfs, more: &mut Vec<Out>, p: &Plan, door: Option<&Pg>) -> Res<()> {
+    stage_menu(rf, more, &p.events, p.souls, door, p.silver, p.triforce.is_some(), p.tcg)?;
     let l: crate::flags::FlagList = crate::flags_build::load(rf)?;
     let mut read: Vec<String> = read_flags();
     if p.silver {
@@ -652,16 +659,6 @@ pub fn stage_table(rf: &mut Romfs, outs: &mut Vec<Out>, evs: &[Ev], souls: Mode,
     })
 }
 
-fn idx(n: usize) -> Res<u16> {
-    u16::try_from(n).ok().filter(|v| *v != NONE).ok_or(Error::Format("key log: the flow has too many events"))
-}
-
-fn push(f: &mut Flow, k: Kind) -> Res<u16> {
-    let i: u16 = idx(f.events.len())?;
-    f.events.push(Event { name: format!("{PREFIX}{i}"), kind: k });
-    Ok(i)
-}
-
 fn ask_step(q: &str, s: &str) -> Cont {
     ask_step_ui(q, s, false)
 }
@@ -685,21 +682,21 @@ fn game_data(name: String) -> Cont {
 fn add_event(f: &mut Flow, e: &Ev, a: u16, x: u16, next: u16) -> Res<u16> {
     let (qa, qb): (u16, u16) = crate::start_state::query_slot(f, "GameDataActor", "EventQueryIsGameDataBool")?;
     let new: u16 = add_count(f, e, a, x, next)?;
-    let quiet: u16 = push(f, Kind::Action { next, actor: a, act: x, params: Some(ask_step(&e.id(), DONE)) })?;
-    push(f, Kind::Switch { actor: qa, query: qb, cases: vec![Case { val: TRUE, ev: quiet }, Case { val: FALSE, ev: new }], params: Some(game_data(e.seen())) })
+    let quiet: u16 = f.push_as(PREFIX, Kind::Action { next, actor: a, act: x, params: Some(ask_step(&e.id(), DONE)) })?;
+    f.push_as(PREFIX, Kind::Switch { actor: qa, query: qb, cases: vec![Case { val: TRUE, ev: quiet }, Case { val: FALSE, ev: new }], params: Some(game_data(e.seen())) })
 }
 
 fn add_new(f: &mut Flow, e: &Ev, a: u16, x: u16, next: u16) -> Res<u16> {
     let (qa, qb): (u16, u16) = crate::start_state::query_slot(f, "GameDataActor", "EventQueryIsGameDataBool")?;
     let start: u16 = add_count(f, e, a, x, next)?;
-    push(f, Kind::Switch { actor: qa, query: qb, cases: vec![Case { val: TRUE, ev: next }, Case { val: FALSE, ev: start }], params: Some(game_data(e.seen())) })
+    f.push_as(PREFIX, Kind::Switch { actor: qa, query: qb, cases: vec![Case { val: TRUE, ev: next }, Case { val: FALSE, ev: start }], params: Some(game_data(e.seen())) })
 }
 
 fn add_count(f: &mut Flow, e: &Ev, a: u16, x: u16, next: u16) -> Res<u16> {
     let (qa, qb): (u16, u16) = crate::start_state::query_slot(f, "GameDataActor", "EventQueryIsGameDataBool")?;
     let (sa, sb): (u16, u16) = crate::start_state::slot(f, "GameDataActor", "EventTriggerSetGameDataBool")?;
-    let mark: u16 = push(f, Kind::Action { next, actor: sa, act: sb, params: Some(crate::dungeon_credit::set_bool(e.seen())) })?;
-    let loud: u16 = push(f, Kind::Action { next: mark, actor: a, act: x, params: Some(ask_step_ui(&e.id(), DONE, true)) })?;
+    let mark: u16 = f.push_as(PREFIX, Kind::Action { next, actor: sa, act: sb, params: Some(crate::dungeon_credit::set_bool(e.seen())) })?;
+    let loud: u16 = f.push_as(PREFIX, Kind::Action { next: mark, actor: a, act: x, params: Some(ask_step_ui(&e.id(), DONE, true)) })?;
     let flags: &[&str] = e.goal.flags();
     let n: usize = usize::from(e.goal.n());
     let mut memo: std::collections::HashMap<(usize, usize), u16> = std::collections::HashMap::new();
@@ -719,20 +716,11 @@ fn count_node(f: &mut Flow, q: (u16, u16), flags: &[&str], n: usize, i: usize, c
     }
     let held: u16 = count_node(f, q, flags, n, i + 1, c + 1, yes, no, memo)?;
     let not: u16 = count_node(f, q, flags, n, i + 1, c, yes, no, memo)?;
-    let at: u16 = push(f, Kind::Switch { actor: q.0, query: q.1, cases: vec![Case { val: TRUE, ev: held }, Case { val: FALSE, ev: not }], params: Some(game_data(flags[i].to_string())) })?;
+    let at: u16 = f.push_as(PREFIX, Kind::Switch { actor: q.0, query: q.1, cases: vec![Case { val: TRUE, ev: held }, Case { val: FALSE, ev: not }], params: Some(game_data(flags[i].to_string())) })?;
     memo.insert((i, c), at);
     Ok(at)
 }
 
-
-fn next_of(k: &Kind) -> Vec<u16> {
-    match k {
-        Kind::Action { next, .. } | Kind::Join { next } | Kind::Sub { next, .. } => vec![*next],
-        Kind::Switch { cases, .. } | Kind::SubSwitch { cases, .. } => cases.iter().map(|c| c.ev).collect(),
-        Kind::Fork { join, forks } => forks.iter().copied().chain([*join]).collect(),
-        Kind::Label { .. } => Vec::new(),
-    }
-}
 
 pub fn add_get_check(b: &mut Bf, evs: &[Ev]) -> Res<usize> {
     let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == GET_FLOW).ok_or(Error::Format("key log: GetPouchContent has no flow"))?;
@@ -753,7 +741,7 @@ pub fn add_get_check(b: &mut Bf, evs: &[Ev]) -> Res<usize> {
             continue;
         }
         let k: &Kind = &f.events[usize::from(i)].kind;
-        let nx: Vec<u16> = next_of(k);
+        let nx: Vec<u16> = k.nexts();
         if !matches!(k, Kind::Fork { .. } | Kind::Label { .. }) && nx.contains(&NONE) {
             ends.push(i);
         }
@@ -767,7 +755,7 @@ pub fn add_get_check(b: &mut Bf, evs: &[Ev]) -> Res<usize> {
     f.entries.push(Entry { name: GET_CHECK.to_string(), subs: Vec::new(), vars: Vec::new(), main: next, pad });
     let mut n: usize = 0;
     for i in ends {
-        let call: u16 = push(f, Kind::Sub { next: NONE, params: None, flow: String::new(), entry: GET_CHECK.to_string() })?;
+        let call: u16 = f.push_as(PREFIX, Kind::Sub { next: NONE, params: None, flow: String::new(), entry: GET_CHECK.to_string() })?;
         for e in f.entries.iter_mut().filter(|e| e.name.starts_with(WINDOW_PREFIX)) {
             if !e.subs.contains(&call) {
                 e.subs.push(call);
@@ -800,22 +788,22 @@ pub fn add_update(b: &mut Bf, evs: &[Ev], souls: Mode, silver: bool, tri: bool, 
         for e in evs.iter().rev() {
             next = add_event(f, e, a, x, next)?;
         }
-        next = push(f, Kind::Action { next, actor: a, act: x, params: Some(ask_step_ui(PARENT, STEP, card)) })?;
+        next = f.push_as(PREFIX, Kind::Action { next, actor: a, act: x, params: Some(ask_step_ui(PARENT, STEP, card)) })?;
         if tcg {
-            next = push(f, Kind::Action { next, actor: a, act: x, params: Some(ask_step(OTHER, STEP)) })?;
+            next = f.push_as(PREFIX, Kind::Action { next, actor: a, act: x, params: Some(ask_step(OTHER, STEP)) })?;
         }
         for q in child_ids(souls, silver, tcg).iter().rev() {
-            next = push(f, Kind::Action { next, actor: a, act: x, params: Some(ask_step(q, STEP)) })?;
+            next = f.push_as(PREFIX, Kind::Action { next, actor: a, act: x, params: Some(ask_step(q, STEP)) })?;
         }
         if tri {
-            next = push(f, Kind::Action { next, actor: a, act: x, params: Some(ask_step(TRI, STEP)) })?;
+            next = f.push_as(PREFIX, Kind::Action { next, actor: a, act: x, params: Some(ask_step(TRI, STEP)) })?;
         }
         f.entries.push(Entry { name: name.to_string(), subs: Vec::new(), vars: Vec::new(), main: next, pad });
         main = next;
     }
     let boot: usize = f.entries.iter().position(|e| e.name == BOOT_FLOW).ok_or(Error::Format("key log: DefaultBootEvent has no boot entry"))?;
     let old: u16 = f.entries[boot].main;
-    let call: u16 = push(f, Kind::Sub { next: old, params: None, flow: String::new(), entry: UPDATE.to_string() })?;
+    let call: u16 = f.push_as(PREFIX, Kind::Sub { next: old, params: None, flow: String::new(), entry: UPDATE.to_string() })?;
     f.entries[boot].main = call;
     f.entries[boot].subs.push(call);
     Ok(main)
@@ -841,7 +829,7 @@ pub fn hook_opening(b: &mut Bf) -> Res<()> {
     let Kind::Action { next: old, .. } = f.events[at].kind else {
         return Err(Error::Format("key log: the opening hook point is not an action"));
     };
-    let call: u16 = push(f, Kind::Sub { next: old, params: None, flow: BOOT_FLOW.to_string(), entry: INTRO.to_string() })?;
+    let call: u16 = f.push_as(PREFIX, Kind::Sub { next: old, params: None, flow: BOOT_FLOW.to_string(), entry: INTRO.to_string() })?;
     if let Kind::Action { next, .. } = &mut f.events[at].kind {
         *next = call;
     }
@@ -928,7 +916,7 @@ mod tests {
         let mut seen: usize = 0;
         for dn in DUNGEONS.iter().chain(std::iter::once(&SILVER_ONLY)) {
             let q: &Quest = on.iter().find(|q| q.id == child_id(dn)).unwrap();
-            let mut list: Vec<String> = if dn.data == SILVER_ONLY.data { Vec::new() } else { checklist(dn, Mode::Off) };
+            let mut list: Vec<String> = if dn.data == SILVER_ONLY.data { Vec::new() } else { checklist(dn, Mode::Off, None) };
             list.extend(silver_checklist(dn, true));
             let lines: usize = q.texts.iter().filter(|(l, _)| l.contains("_NextActionContent_")).count();
             println!("{}: {} flags, {lines} lines", dn.title, list.len());
@@ -973,7 +961,7 @@ mod tests {
         assert_eq!(add_flags(&mut b, &[], Mode::Off, true, false, false).unwrap(), add_flags(&mut a, &[], Mode::Off, false, false, false).unwrap() + 1 + 5);
         for (silver, raised) in [(false, false), (true, true)] {
             let mut more: Vec<Out> = Vec::new();
-            stage_menu(&mut rf, &mut more, &[], Mode::Off, silver, false, false).unwrap();
+            stage_menu(&mut rf, &mut more, &[], Mode::Off, None, silver, false, false).unwrap();
             let mut t: Rst = rsizetable::load(&mut rf).unwrap();
             let was: u32 = t.get(MENU_FILE).unwrap();
             assert_eq!(grow_menu(&mut rf, &mut t, &more[0], silver).unwrap(), raised);
@@ -1035,12 +1023,12 @@ mod tests {
         };
         let sub: usize = only((0..f.events.len()).filter(|&i| matches!(&f.events[i].kind, Kind::Sub { entry, .. } if entry == INTRO)).collect(), "sub");
         let change: usize = only((0..f.events.len()).filter(|&i| f.events[i].name.starts_with(crate::start_state::WARP_PREFIX)).collect(), "change");
-        let before: usize = only((0..f.events.len()).filter(|&i| next_of(&f.events[i].kind) == vec![sub as u16]).collect(), "before");
+        let before: usize = only((0..f.events.len()).filter(|&i| f.events[i].kind.nexts() == vec![sub as u16]).collect(), "before");
         assert!(f.events[before].name.starts_with(crate::start_state::PREFIX), "{}", f.events[before].name);
-        assert_eq!(next_of(&f.events[sub].kind), vec![change as u16]);
-        assert_eq!(next_of(&f.events[change].kind), vec![3]);
+        assert_eq!(f.events[sub].kind.nexts(), vec![change as u16]);
+        assert_eq!(f.events[change].kind.nexts(), vec![3]);
         assert_eq!(f.events[3].name, crate::start_state::TAIL);
-        let into: Vec<usize> = (0..f.events.len()).filter(|&i| next_of(&f.events[i].kind) == vec![change as u16]).collect();
+        let into: Vec<usize> = (0..f.events.len()).filter(|&i| f.events[i].kind.nexts() == vec![change as u16]).collect();
         assert_eq!(into, vec![sub]);
     }
 
@@ -1052,15 +1040,42 @@ mod tests {
         y.root.get("Data").and_then(|d| d.get(table)).and_then(Node::as_arr).unwrap().iter().filter_map(hash_of).collect()
     }
 
+    fn behind_door(data: &str, m: Mode, door: Option<&Pg>) -> Option<&'static Boss> {
+        let home: usize = match data {
+            "InsideGanonCastle" => crate::boss_souls::DUNGEON_BOSSES,
+            _ => crate::boss_shuffle::BOSSES.iter().position(|b| b.map == data)?,
+        };
+        let at: usize = door.filter(|_| home < crate::boss_souls::DUNGEON_BOSSES).map_or(home, |p| p.to[home]);
+        m.bosses().iter().find(|b| b.tag == crate::boss_souls::BOSSES[at].tag)
+    }
+
     #[test]
     fn each_boss_soul_is_a_line_in_its_dungeon_panel_and_the_child_dungeons_join_only_with_souls() {
+        souls_on_the_menu(None);
+        souls_on_the_menu(Some(&Pg::vanilla()));
+        assert!(soul_of("InsideGanonCastle", Mode::Dungeons).is_none());
+        assert!(soul_of("InsideGanonCastle", Mode::All).is_some());
+        assert!(soul_of("BottomOfTheWell", Mode::All).is_none());
+    }
+
+    #[test]
+    fn bug_with_every_boss_door_moved_each_dungeon_panel_tracks_the_soul_of_the_boss_behind_its_door() {
+        for to in [[1, 2, 3, 4, 5, 6, 7, 0], [7, 6, 5, 4, 3, 2, 1, 0], [3, 7, 0, 5, 1, 6, 4, 2]] {
+            let p: Pg = Pg { to };
+            p.check().unwrap();
+            assert!(p.to.iter().enumerate().all(|(i, t)| i != *t), "{to:?} moves every door");
+            souls_on_the_menu(Some(&p));
+        }
+    }
+
+    fn souls_on_the_menu(door: Option<&Pg>) {
         let Some(mut rf) = real() else { return };
         let zc: Vec<u8> = rf.read(MENU_PACK).unwrap();
         let raw: Vec<u8> = rf.zs.decompress(&zc).unwrap();
         let es: Vec<sarc::Entry> = sarc::parse(&raw).unwrap();
         let base: Byml = Byml::parse(&sarc::get(&es, MENU_FILE).unwrap().data).unwrap();
         let mut off: Byml = base.clone();
-        assert_eq!(edit_menu(&mut off, &[], Mode::Off, false, false, false).unwrap(), 1 + DUNGEONS.len());
+        assert_eq!(edit_menu(&mut off, &[], Mode::Off, door, false, false, false).unwrap(), 1 + DUNGEONS.len());
         assert_eq!(panels(&off), ids(Mode::Off, false, false));
         let list_of = |y: &Byml, id: &str| -> Vec<String> {
             let r: &Node = y.root.get("ChallengeMenuParamArray").and_then(Node::as_arr).unwrap().iter().find(|r| panel_name(r) == id).unwrap();
@@ -1071,36 +1086,40 @@ mod tests {
         }
         for m in [Mode::Dungeons, Mode::All] {
             let mut on: Byml = base.clone();
-            assert_eq!(edit_menu(&mut on, &[], m, false, false, false).unwrap(), 1 + SOUL_ONLY.len() + DUNGEONS.len());
+            assert_eq!(edit_menu(&mut on, &[], m, door, false, false, false).unwrap(), 1 + SOUL_ONLY.len() + DUNGEONS.len());
             let names: Vec<String> = panels(&on);
             assert_eq!(names, ids(m, false, false));
             assert_eq!(names[1..1 + SOUL_ONLY.len()], SOUL_ONLY.iter().map(soul_row_id).collect::<Vec<String>>()[..]);
             let mut seen: Vec<&str> = Vec::new();
+            let mut wrong: Vec<&str> = Vec::new();
             for r in &SOUL_ONLY {
-                let b: &Boss = soul_of(r.data, m).unwrap();
-                assert_eq!(list_of(&on, &soul_row_id(r)), vec![b.flag.to_string(), no_soul(b)]);
+                let b: &Boss = behind_door(r.data, m, door).unwrap();
+                if list_of(&on, &soul_row_id(r)) != vec![b.flag.to_string(), no_soul(b)] {
+                    wrong.push(r.data);
+                }
                 seen.push(b.tag);
             }
             for dn in &DUNGEONS {
                 let keys: Vec<String> = list_of(&off, &child_id(dn));
                 let now: Vec<String> = list_of(&on, &child_id(dn));
                 assert_eq!(now[..keys.len()], keys[..], "{}", dn.data);
-                match soul_of(dn.data, m) {
+                match behind_door(dn.data, m, door) {
                     Some(b) => {
-                        assert_eq!(now[keys.len()..], [b.flag.to_string(), no_soul(b)], "{}", dn.data);
+                        if now[keys.len()..] != [b.flag.to_string(), no_soul(b)] {
+                            wrong.push(dn.data);
+                        }
                         seen.push(b.tag);
                     }
                     None => assert_eq!(now.len(), keys.len(), "{}", dn.data),
                 }
             }
+            println!("{m:?} {:?}: {} of 8 dungeon panels list another boss's soul: {wrong:?}", door.map(|p| p.to), wrong.len());
+            assert!(wrong.is_empty(), "{m:?} {:?}: {wrong:?}", door.map(|p| p.to));
             seen.sort();
             let mut want: Vec<&str> = m.bosses().iter().map(|b| b.tag).collect();
             want.sort();
             assert_eq!(seen, want, "{m:?}: every boss in play has exactly one soul line");
         }
-        assert!(soul_of("InsideGanonCastle", Mode::Dungeons).is_none());
-        assert!(soul_of("InsideGanonCastle", Mode::All).is_some());
-        assert!(soul_of("BottomOfTheWell", Mode::All).is_none());
     }
 
     #[test]
@@ -1153,7 +1172,7 @@ mod tests {
         let vanilla: u32 = t.get(MENU_FILE).unwrap();
         for (m, raised) in [(Mode::Off, false), (Mode::Dungeons, true), (Mode::All, true)] {
             let mut more: Vec<Out> = Vec::new();
-            stage_menu(&mut rf, &mut more, &[], m, false, false, false).unwrap();
+            stage_menu(&mut rf, &mut more, &[], m, None, false, false, false).unwrap();
             let mut tt: Rst = rsizetable::load(&mut rf).unwrap();
             assert_eq!(grow_menu(&mut rf, &mut tt, &more[0], m.on()).unwrap(), raised, "{m:?}");
             let n: u32 = tt.get(MENU_FILE).unwrap();
@@ -1352,8 +1371,8 @@ mod tests {
         for (m, silver) in [(Mode::Off, false), (Mode::All, true)] {
             let mut off: Byml = base.clone();
             let mut on: Byml = base.clone();
-            let a: usize = edit_menu(&mut off, &[], m, silver, false, false).unwrap();
-            let b: usize = edit_menu(&mut on, &[], m, silver, false, true).unwrap();
+            let a: usize = edit_menu(&mut off, &[], m, None, silver, false, false).unwrap();
+            let b: usize = edit_menu(&mut on, &[], m, None, silver, false, true).unwrap();
             assert_eq!(b, a + 2, "{m:?} {silver}");
             let offs: Vec<Node> = menu_rows(&off);
             let ons: Vec<Node> = menu_rows(&on);

@@ -1,5 +1,5 @@
 
-use crate::bfevfl::{Bf, Case, Cont, Event, Flow, Kind, Val};
+use crate::bfevfl::{Bf, Case, Cont, Flow, Kind, Val};
 use crate::error::{Error, Res};
 use crate::msbt::{self, Msbt};
 use crate::romfs::Romfs;
@@ -87,16 +87,6 @@ pub fn list(needs: &[Need], missing: u32) -> String {
     lines(needs, missing).chunks(crate::npc_hints::LINES).map(|c| c.join("\n")).collect::<Vec<String>>().join(crate::npc_hints::PAGE)
 }
 
-fn idx(n: usize) -> Res<u16> {
-    u16::try_from(n).ok().filter(|&i| i != NONE).ok_or(Error::Format("ganon door: too many events in the flow"))
-}
-
-fn push(f: &mut Flow, kind: Kind) -> Res<u16> {
-    let i: u16 = idx(f.events.len())?;
-    f.events.push(Event { name: format!("{PREFIX}{i}"), kind });
-    Ok(i)
-}
-
 fn cont(items: Vec<(&str, Val)>) -> Cont {
     Cont { items: items.into_iter().map(|(k, v)| (k.to_string(), v)).collect() }
 }
@@ -130,13 +120,13 @@ fn talk(f: &mut Flow, missing: u32, next: u16) -> Res<u16> {
         ("MessageId", Val::Str(format!("{MSG_ID}:{}", label(missing)))),
         ("MaintainPerformanceState", Val::Int(0)),
     ]);
-    push(f, Kind::Action { next, actor: a, act: x, params: Some(c) })
+    f.push_as(PREFIX, Kind::Action { next, actor: a, act: x, params: Some(c) })
 }
 
 fn ask(f: &mut Flow, flag: &str, yes: u16, no: u16) -> Res<u16> {
     let (a, q): (u16, u16) = query_slot(f, "GameDataActor", "EventQueryIsGameDataBool")?;
     let c: Cont = cont(vec![("GameDataName", Val::Str(flag.to_string())), ("Index", Val::Int(-1))]);
-    push(f, Kind::Switch { actor: a, query: q, cases: vec![Case { val: 0, ev: yes }, Case { val: 1, ev: no }], params: Some(c) })
+    f.push_as(PREFIX, Kind::Switch { actor: a, query: q, cases: vec![Case { val: 0, ev: yes }, Case { val: 1, ev: no }], params: Some(c) })
 }
 
 fn check(f: &mut Flow, needs: &[Need], i: usize, missing: u32, open: u16) -> Res<u16> {
@@ -149,7 +139,7 @@ fn check(f: &mut Flow, needs: &[Need], i: usize, missing: u32, open: u16) -> Res
             return talk(f, 0, named);
         }
         let (a, q): (u16, u16) = query_slot(f, "GameSystemActor", "EventQueryTalkChoice2")?;
-        let pick: u16 = push(f, Kind::Switch { actor: a, query: q, cases: vec![Case { val: 0, ev: open }, Case { val: 1, ev: NONE }], params: None })?;
+        let pick: u16 = f.push_as(PREFIX, Kind::Switch { actor: a, query: q, cases: vec![Case { val: 0, ev: open }, Case { val: 1, ev: NONE }], params: None })?;
         let asked: u16 = talk(f, ASKED, pick)?;
         let named: u16 = talk(f, missing, asked)?;
         return talk(f, 0, named);
@@ -201,8 +191,21 @@ pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, needs:
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+
+    pub(crate) fn asked(f: &Flow) -> Vec<String> {
+        let main: u16 = f.entries.iter().find(|e| e.name == ENTRY).map(|e| e.main).unwrap();
+        f.reach([main])
+            .into_iter()
+            .map(|i| &f.events[usize::from(i)])
+            .filter(|e| e.name.starts_with(PREFIX))
+            .filter_map(|e| match &e.kind {
+                Kind::Switch { params: Some(c), .. } => c.items.iter().find(|(k, _)| k == "GameDataName").and_then(|(_, v)| if let Val::Str(s) = v { Some(s.clone()) } else { None }),
+                _ => None,
+            })
+            .collect()
+    }
 
     fn all(n: usize) -> u32 {
         (1u32 << n) - 1
@@ -274,15 +277,7 @@ mod tests {
         let mut b: Bf = Bf::parse(&rf.read_zs(crate::boss_souls::ganon_door::PATH).unwrap()).unwrap();
         patch(&mut b, &n).unwrap();
         let f: &Flow = b.flows.iter().find(|f| f.name == FLOW).unwrap();
-        let asked: Vec<String> = f
-            .events
-            .iter()
-            .filter(|e| e.name.starts_with(PREFIX))
-            .filter_map(|e| match &e.kind {
-                Kind::Switch { params: Some(c), .. } => c.items.iter().find(|(k, _)| k == "GameDataName").and_then(|(_, v)| if let Val::Str(s) = v { Some(s.clone()) } else { None }),
-                _ => None,
-            })
-            .collect();
+        let asked: Vec<String> = asked(f);
         assert!(asked.iter().any(|a| a == crate::boss_souls::GANON_FLAG), "the door never asks for the soul");
         let lang: String = crate::hints::languages(&rf).unwrap().into_iter().next().unwrap();
         let raw: Vec<u8> = rf.read_zs(&lang).unwrap();

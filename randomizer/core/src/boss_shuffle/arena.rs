@@ -47,6 +47,10 @@ const STEPS: &str = "ChallengeSystemActor";
 const PROGRESS: &str = "EventExecuteProgressChallengeStep";
 const ROLLBACK: &str = "EventExecuteRollbackChallengeStep";
 const TRUE: u32 = 0x8000_0001;
+const SCENE: &str = "EventSystemActor";
+const TRANSITION: &str = "EventTransition";
+const FLAG_IN: &str = "GameDataNameBool";
+const DEAD: usize = 2;
 
 pub struct Arena {
     pub tag: &'static str,
@@ -83,7 +87,11 @@ pub const ARENAS: [Arena; 8] = [
         steps: ["DungeonStart", "BossBattle", "EscapeDungeon"],
         flow: "Get_StoneOfFire",
         entries: &["Get_StoneOfFire_AppearBoss", "Get_StoneOfFire_DefeatBoss"],
-        modules: &["Logic/DodongoCavern_Level_Room_22_Prefab_22c0.logic.module.ainb", "Logic/Gimmick_DodongoCavern_CrackFloor_64ab.logic.module.ainb"],
+        modules: &[
+            "Logic/DodongoCavern_Level_Room_22_Prefab_22c0.logic.module.ainb",
+            "Logic/Gimmick_DodongoCavern_CrackFloor_64ab.logic.module.ainb",
+            "Logic/Gimmick_DodongoCavern_BossBattle_75a7.logic.module.ainb",
+        ],
         maps: &[],
         fight: &["Enemy_DungeonBoss_Dodongo_BossAppear"],
     },
@@ -137,7 +145,7 @@ pub const ARENAS: [Arena; 8] = [
         steps: ["BeforeBossRoom", "DefeatBoss", "GoToWarpPoint"],
         flow: "SageOfShadow",
         entries: &["Boss_Appear", "Boss_Win"],
-        modules: &["Logic/ShadowTemple_Level_Room_B3FB4F_Q_Prefab_f38f.logic.module.ainb"],
+        modules: &["Logic/ShadowTemple_Level_Room_B3FB4F_P_Prefab_8f09.logic.module.ainb", "Logic/ShadowTemple_Level_Room_B3FB4F_Q_Prefab_f38f.logic.module.ainb"],
         maps: &[],
         fight: &["ShadowTemple_Level_StartBossBattle"],
     },
@@ -157,6 +165,17 @@ pub const ARENAS: [Arena; 8] = [
         fight: &["SageOfSpirit_BossIn", "SageOfSpirit_DungeonBoss_KotakeKoume_Off"],
     },
 ];
+
+pub const HOME: [(usize, &str, bool); 4] = [
+    (0, "Gohma_DefeatBoss", true),
+    (1, "HavePlayedEvent.Dm_DodongoCave_BossOut", true),
+    (3, "SageOfForest_IsBefore_Step08", false),
+    (5, "WaterTemple_Room23_Cleared", true),
+];
+
+fn home(a: &Arena) -> Vec<&'static str> {
+    HOME.iter().filter(|h| ARENAS[h.0].tag == a.tag).map(|h| h.1).collect()
+}
 
 /// What a quest step check asks, in the order of the step check's outputs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -367,25 +386,7 @@ fn who(f: &Flow, i: usize) -> Option<(&str, &str)> {
 }
 
 fn reach(f: &Flow, from: u16) -> Vec<usize> {
-    let mut seen: Vec<bool> = vec![false; f.events.len()];
-    let mut todo: Vec<u16> = vec![from];
-    while let Some(i) = todo.pop() {
-        let i: usize = i as usize;
-        if i >= seen.len() || seen[i] {
-            continue;
-        }
-        seen[i] = true;
-        match &f.events[i].kind {
-            Kind::Action { next, .. } | Kind::Join { next } | Kind::Sub { next, .. } => todo.push(*next),
-            Kind::Switch { cases, .. } | Kind::SubSwitch { cases, .. } => todo.extend(cases.iter().map(|c| c.ev)),
-            Kind::Fork { join, forks } => {
-                todo.extend(forks.iter().copied());
-                todo.push(*join);
-            }
-            Kind::Label { .. } => {}
-        }
-    }
-    (0..seen.len()).filter(|&i| seen[i]).collect()
+    f.reach([from]).into_iter().map(usize::from).collect()
 }
 
 fn text(f: &Flow, i: usize, k: &str) -> Option<String> {
@@ -408,10 +409,23 @@ pub fn patch_flow(b: &mut Bf, a: &Arena, order: &[String]) -> Res<usize> {
         at.extend(reach(f, e.main));
     }
     let set: (u16, u16) = crate::start_state::slot(f, DATA, SET_FLAG)?;
+    let mine: Vec<&str> = home(a);
     let (mut writes, mut reads): (usize, usize) = (0, 0);
+    let (mut cuts, mut scenes): (Vec<usize>, Vec<(usize, String)>) = (Vec::new(), Vec::new());
     for i in at {
         let named: Option<(String, String)> = who(f, i).map(|(x, y)| (x.to_string(), y.to_string()));
         let Some((actor, act)) = named else { continue };
+        if actor == DATA && act == SET_FLAG && text(f, i, "GameDataName").is_some_and(|n| mine.contains(&n.as_str())) {
+            cuts.push(i);
+            continue;
+        }
+        if actor == SCENE && act == TRANSITION {
+            let played: String = format!("HavePlayedEvent.{}", text(f, i, "EventName").unwrap_or_default());
+            if mine.contains(&played.as_str()) {
+                scenes.push((i, played));
+            }
+            continue;
+        }
         if actor == STEPS && act == PROGRESS && text(f, i, "ChallengeName").as_deref() == Some(a.quest) {
             let step: String = text(f, i, "StepName").ok_or_else(|| E::Msg(format!("boss arena: a {} step write names no step", a.quest)))?;
             let k: usize = state_of(a, &step)?;
@@ -440,10 +454,38 @@ pub fn patch_flow(b: &mut Bf, a: &Arena, order: &[String]) -> Res<usize> {
             reads += 1;
         }
     }
+    for i in &cuts {
+        let Kind::Action { next, .. } = f.events[*i].kind else {
+            return Err(E::Format("boss arena: a flag write is not an action"));
+        };
+        crate::entr::blue_warp::repoint(f, crate::bfevfl::idx(*i)?, next);
+    }
+    for (i, played) in &scenes {
+        keep_played(f, *i, played, set)?;
+    }
     if writes == 0 {
         return Err(E::Msg(format!("boss arena: the {} entries write no {} step, the game files differ", a.tag, a.quest)));
     }
-    Ok(writes + reads)
+    Ok(writes + reads + cuts.len() + scenes.len())
+}
+
+fn keep_played(f: &mut Flow, i: usize, played: &str, set: (u16, u16)) -> Res<()> {
+    let scene: Kind = f.events[i].kind.clone();
+    let Kind::Action { next, .. } = scene else {
+        return Err(E::Format("boss arena: a scene is not an action"));
+    };
+    let name = || ("GameDataName", Val::Str(played.to_string()));
+    let clear: u16 = add(f, Kind::Action { next, actor: set.0, act: set.1, params: Some(cont(vec![("Index", Val::Int(-1)), name(), ("Value", Val::Bool(0))])) })?;
+    let mut quiet: Kind = scene.clone();
+    if let Kind::Action { next, .. } = &mut quiet {
+        *next = clear;
+    }
+    let unset: u16 = add(f, quiet)?;
+    let kept: u16 = add(f, scene)?;
+    let is: (u16, u16) = crate::start_state::query_slot(f, DATA, "EventQueryIsGameDataBool")?;
+    f.events[i].kind = Kind::Switch { actor: is.0, query: is.1, cases: vec![Case { val: 0, ev: kept }, Case { val: 1, ev: unset }], params: Some(cont(vec![("Index", Val::Int(-1)), name()])) };
+    f.events[i].name = format!("{PREFIX}{i}");
+    Ok(())
 }
 
 fn set_str(m: &mut Ainb, i: usize, name: &str, v: &str) -> Res<()> {
@@ -461,7 +503,7 @@ fn exp_node(m: &mut Ainb, name: &str, seed: &str) -> Res<usize> {
 
 fn set_node(m: &mut Ainb, flag: &str, src: usize, plug: i16, seed: &str) -> Res<usize> {
     let v: Vec<u8> = m.pool.add(flag).to_le_bytes().to_vec();
-    let mut s: Spec = Spec::node(SET_BOOL, seed).idle(INT, "GameDataArrayIndex", (-1i32).to_le_bytes().to_vec()).linked(BOOL, "IsDrive", src, plug).constant(STR, "GameDataNameBool", v);
+    let mut s: Spec = Spec::node(SET_BOOL, seed).idle(INT, "GameDataArrayIndex", (-1i32).to_le_bytes().to_vec()).linked(BOOL, "IsDrive", src, plug).constant(STR, FLAG_IN, v);
     s.role = QUERY;
     m.add_node(&s)
 }
@@ -563,6 +605,23 @@ fn relink(m: &mut Ainb, a: &Arena, order: &[String], path: &str, seed: &str) -> 
 pub fn patch_module(m: &mut Ainb, a: &Arena, order: &[String], seed: &str) -> Res<usize> {
     let path: String = crate::open_world::ainb_edit::path(a.quest);
     let mut n: usize = 0;
+    let mine: Vec<&str> = home(a);
+    for i in 0..m.els.len() {
+        if !m.in_str(i, FLAG_IN).is_some_and(|x| mine.contains(&x)) {
+            continue;
+        }
+        let kind: String = m.el_name(i).to_string();
+        if kind.starts_with("TriggerGameDataSetBool") {
+            if !m.force_bool(i, "IsDrive", false)? {
+                return Err(E::Msg(format!("boss arena: the {} room's {kind} write was already cut", a.tag)));
+            }
+        } else if kind.starts_with("HoldGameDataGetBool") {
+            set_str(m, i, FLAG_IN, &flag(a.tag, DEAD))?;
+        } else {
+            return Err(E::Msg(format!("boss arena: the {} room's {kind} names a home flag, which this edit does not know", a.tag)));
+        }
+        n += 1;
+    }
     for i in m.find_els(READ_EXP) {
         let Some(old) = m.in_str(i, EXP_IN).map(str::to_string) else { continue };
         if let Some(new) = read_exp(a, order, &old)? {
@@ -660,6 +719,8 @@ pub fn stage(rf: &mut Romfs, late: &mut Vec<crate::staging::Out>, work: &std::pa
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::boss_shuffle::{Boss, Pairing};
+    use crate::staging::Out;
     use std::path::PathBuf as PB;
 
     fn real() -> Option<Romfs> {
@@ -732,6 +793,21 @@ mod tests {
         }
     }
 
+    fn live_sets(m: &Ainb, a: &Arena) -> Vec<String> {
+        let path: String = crate::open_world::ainb_edit::path(a.quest);
+        let mut out: Vec<String> = Vec::new();
+        for i in 0..m.els.len() {
+            if m.el_name(i).starts_with(SET_STEP) && m.in_str(i, "ChallengeName") == Some(path.as_str()) {
+                let g: usize = m.find_in(i, BOOL, "IsDrive").unwrap();
+                let x = m.input(BOOL, g).unwrap();
+                if x.src >= 0 || x.val[0] != 0 {
+                    out.push(format!("{i} still sets {}", m.in_str(i, "StepName").unwrap()));
+                }
+            }
+        }
+        out
+    }
+
     fn quest_refs(m: &Ainb, a: &Arena, order: &[String]) -> Vec<String> {
         let path: String = crate::open_world::ainb_edit::path(a.quest);
         let mut out: Vec<String> = Vec::new();
@@ -741,14 +817,8 @@ mod tests {
                     out.push(format!("{i} reads {x}"));
                 }
             }
-            if m.el_name(i).starts_with(SET_STEP) && m.in_str(i, "ChallengeName") == Some(path.as_str()) {
-                let g: usize = m.find_in(i, BOOL, "IsDrive").unwrap();
-                let x = m.input(BOOL, g).unwrap();
-                if x.src >= 0 || x.val[0] != 0 {
-                    out.push(format!("{i} still sets {}", m.in_str(i, "StepName").unwrap()));
-                }
-            }
         }
+        out.extend(live_sets(m, a));
         let checks: Vec<usize> = m.find_els(STEP_CHECK).into_iter().filter(|&i| m.in_str(i, "ChallengeName") == Some(path.as_str())).collect();
         for i in 0..m.els.len() {
             for g in m.input_ids(i, BOOL) {
@@ -836,6 +906,27 @@ mod tests {
     }
 
     #[test]
+    fn the_module_that_holds_a_boss_lets_go_of_its_home_quest() {
+        let Some(mut rf) = real() else {
+            return;
+        };
+        let order: BM<String, Vec<String>> = orders(&mut rf).unwrap();
+        let mut read: usize = 0;
+        for (i, a) in ARENAS.iter().enumerate() {
+            let b: &crate::boss_souls::Boss = &crate::boss_souls::BOSSES[i];
+            assert_eq!(b.name, crate::boss_shuffle::BOSSES[i].name);
+            let m: Ainb = Ainb::parse(&rf.read(b.module).unwrap()).unwrap();
+            let refs: Vec<String> = quest_refs(&m, a, &order[a.quest]);
+            if refs.is_empty() {
+                continue;
+            }
+            read += 1;
+            assert!(a.modules.contains(&b.module), "{} is not a room module of {} but {refs:?}", b.module, a.tag);
+        }
+        assert!(read >= 7, "{read}");
+    }
+
+    #[test]
     fn the_rows_go_into_the_real_flag_list_once() {
         let Some(mut rf) = real() else {
             return;
@@ -846,5 +937,236 @@ mod tests {
         assert!(add_rows(&mut y, &[0]).is_err());
         let back: Byml = Byml::parse(&y.write().unwrap()).unwrap();
         assert_eq!(back.root, y.root);
+    }
+
+    const ALL_MOVED: Pairing = Pairing { to: [1, 2, 0, 4, 5, 6, 7, 3] };
+
+    fn stage_all(rf: &mut Romfs, name: &str, more: impl FnOnce(&mut Romfs, &mut Vec<Out>, &PB)) -> Vec<Out> {
+        let work: PB = std::env::temp_dir().join(format!("ootrr-arena-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&work).unwrap();
+        let mut late: Vec<Out> = Vec::new();
+        crate::boss_souls::door::stage(rf, &mut late, &work).unwrap();
+        crate::story_skip::stage_late_file(rf, &mut late, &work, crate::chest_slot::LIST, |raw| {
+            let mut y: Byml = Byml::parse(raw)?;
+            crate::start_defaults::apply(&mut y, &crate::boss_kills::edits())?;
+            y.write()
+        })
+        .unwrap();
+        assert_eq!(moved(&ALL_MOVED).len(), ARENAS.len());
+        crate::boss_shuffle::stage(rf, &mut late, &work, &ALL_MOVED, false).unwrap();
+        more(rf, &mut late, &work);
+        std::fs::remove_dir_all(&work).unwrap();
+        late
+    }
+
+    #[test]
+    fn every_moved_boss_is_met_and_beaten_on_its_own_flags_whatever_else_the_scene_asks() {
+        let Some(mut rf) = real() else {
+            return;
+        };
+        let late: Vec<Out> = stage_all(&mut rf, "stage", |_, _, _| {});
+        let mut bad: Vec<String> = Vec::new();
+        for a in &ARENAS {
+            let path: String = format!("Event/EventFlow/{}.bfevfl.zs", a.flow);
+            let old: Bf = Bf::parse(&rf.read_zs(&path).unwrap()).unwrap();
+            let z: Vec<u8> = late.iter().find(|o| o.path == path).unwrap().z.clone();
+            let new: Bf = Bf::parse(&rf.zs.decompress(&z).unwrap()).unwrap();
+            let f: &Flow = old.flows.iter().find(|f| f.name == a.flow).unwrap();
+            let g: &Flow = new.flows.iter().find(|f| f.name == a.flow).unwrap();
+            let mut seen: usize = 0;
+            for name in a.entries {
+                let main: u16 = f.entries.iter().find(|e| e.name == *name).unwrap().main;
+                for i in reach(f, main) {
+                    if who(f, i) != Some((STEPS, PROGRESS)) || text(f, i, "ChallengeName").as_deref() != Some(a.quest) {
+                        continue;
+                    }
+                    let want: String = flag(a.tag, state_of(a, &text(f, i, "StepName").unwrap()).unwrap());
+                    seen += 1;
+                    if who(g, i) != Some((DATA, SET_FLAG)) || text(g, i, "GameDataName").as_deref() != Some(want.as_str()) {
+                        bad.push(format!("{} {name} event {i} is {:?} {:?} and not a plain set of {want}", a.tag, who(g, i), text(g, i, "GameDataName")));
+                    }
+                }
+            }
+            assert!(seen >= 2, "{} {seen}", a.tag);
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    fn home_ends(f: &Flow, from: u16, flag: &str) -> BS<(Option<bool>, Option<bool>, u8)> {
+        let mut seen: BS<(u16, Option<bool>, Option<bool>, u8)> = BS::new();
+        let mut ends: BS<(Option<bool>, Option<bool>, u8)> = BS::new();
+        let mut todo: Vec<(u16, Option<bool>, Option<bool>, u8)> = vec![(from, None, None, 0)];
+        while let Some((i, start, cur, n)) = todo.pop() {
+            if i == crate::bfevfl::flow::NONE {
+                ends.insert((start, cur, n));
+                continue;
+            }
+            if !seen.insert((i, start, cur, n)) {
+                continue;
+            }
+            let at: usize = usize::from(i);
+            let w: Option<(&str, &str)> = who(f, at);
+            let name: Option<String> = text(f, at, "GameDataName");
+            let scene: Option<String> = text(f, at, "EventName").map(|s| format!("HavePlayedEvent.{s}"));
+            match &f.events[at].kind {
+                Kind::Action { next, params, .. } => {
+                    let set: Option<bool> = if w == Some((DATA, SET_FLAG)) && name.as_deref() == Some(flag) {
+                        match params.as_ref().and_then(|p| p.get("Value")) {
+                            Some(Val::Bool(v)) => Some(*v != 0),
+                            x => panic!("{flag} {x:?}"),
+                        }
+                    } else if w == Some((SCENE, TRANSITION)) && scene.as_deref() == Some(flag) {
+                        Some(true)
+                    } else {
+                        None
+                    };
+                    match set {
+                        Some(v) => todo.push((*next, start, Some(v), n.saturating_add(1).min(9))),
+                        None => todo.push((*next, start, cur, n)),
+                    }
+                }
+                Kind::Switch { cases, .. } if w == Some((DATA, "EventQueryIsGameDataBool")) && name.as_deref() == Some(flag) => {
+                    for c in cases {
+                        let v: bool = c.val == 0;
+                        match cur {
+                            Some(x) if x != v => {}
+                            Some(_) => todo.push((c.ev, start, cur, n)),
+                            None if start.is_some_and(|s| s != v) => {}
+                            None => todo.push((c.ev, Some(v), cur, n)),
+                        }
+                    }
+                }
+                k => todo.extend(k.nexts().into_iter().map(|x| (x, start, cur, n))),
+            }
+        }
+        ends
+    }
+
+    #[test]
+    fn bug_a_moved_boss_moves_its_home_dungeon_on_and_the_door_dungeon_never_does() {
+        let Some(mut rf) = real() else {
+            return;
+        };
+        let src: [usize; 8] = std::array::from_fn(|b| ALL_MOVED.from(b));
+        let late: Vec<Out> = stage_all(&mut rf, "home", |rf, late, work| {
+            crate::entr::blue_warp::stage(rf, &crate::entr::data::load().unwrap(), &crate::entr::layout::Layout::vanilla(), &src, late, work).unwrap();
+        });
+        let staged = |rf: &mut Romfs, path: &str| -> Vec<u8> {
+            let z: &[u8] = &late.iter().find(|o| o.path == path).unwrap().z;
+            if path.ends_with(".zs") {
+                rf.zs.decompress(z).unwrap()
+            } else {
+                z.to_vec()
+            }
+        };
+        let mut bad: Vec<String> = Vec::new();
+        let mut cut: usize = 0;
+        for a in &ARENAS {
+            let path: String = format!("Event/EventFlow/{}.bfevfl.zs", a.flow);
+            let b: Bf = Bf::parse(&staged(&mut rf, &path)).unwrap();
+            let f: &Flow = b.flows.iter().find(|f| f.name == a.flow).unwrap();
+            let mods: Vec<(&str, Ainb)> = a.modules.iter().map(|m| (*m, Ainb::parse(&staged(&mut rf, m)).unwrap())).collect();
+            for (_, flag, _) in HOME {
+                for name in a.entries {
+                    let main: u16 = f.entries.iter().find(|e| e.name == *name).unwrap().main;
+                    for (start, cur, n) in home_ends(f, main, flag) {
+                        if cur.is_some() && cur != start {
+                            bad.push(format!("{} {name} ends with {flag} {cur:?} from {start:?}", a.tag));
+                        }
+                        cut += usize::from(n > 0);
+                    }
+                }
+                for (m, g) in &mods {
+                    for i in 0..g.els.len() {
+                        let scene: Option<String> = g.in_str(i, "EventName").map(|s| format!("HavePlayedEvent.{s}"));
+                        if g.in_str(i, FLAG_IN) != Some(flag) && scene.as_deref() != Some(flag) {
+                            continue;
+                        }
+                        let live: bool = g.find_in(i, BOOL, "IsDrive").and_then(|x| g.input(BOOL, x)).is_some_and(|x| x.src >= 0 || x.val[0] != 0);
+                        if !g.el_name(i).starts_with("TriggerGameDataSetBool") || live {
+                            bad.push(format!("{} {m} node {i} {} {flag}", a.tag, g.el_name(i)));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(cut >= 2, "{cut}");
+        let b: Bf = Bf::parse(&staged(&mut rf, crate::story_skip::ENDING_FILE)).unwrap();
+        let f: &Flow = b.flows.iter().find(|f| f.name == crate::story_skip::ENDING_FLOW).unwrap();
+        for (boss, (_, name)) in crate::story_skip::BOSS_WARPS.iter().enumerate() {
+            let main: u16 = f.entries.iter().find(|e| e.name == *name).unwrap().main;
+            let ran: BS<u8> = home_ends(f, main, &done(ARENAS[boss].tag)).iter().map(|x| x.2).collect();
+            assert!(ran.contains(&1), "{name} {ran:?}");
+            for (d, flag, v) in HOME {
+                let ends: BS<(Option<bool>, Option<bool>, u8)> = home_ends(f, main, flag);
+                let n: BS<u8> = ends.iter().map(|x| x.2).collect();
+                let want: BS<u8> = if src[boss] == d { ran.clone() } else { [0].into() };
+                let wrong: bool = ends.iter().any(|x| x.2 > 0 && x.1 != Some(v));
+                if n != want || wrong {
+                    bad.push(format!("the warp of {} behind door {} writes {flag} {n:?} times, {ends:?}", ARENAS[boss].tag, src[boss]));
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    const LANDING_ROOM: f32 = 20.0;
+
+    fn landing_rooms(rf: &mut Romfs, b: &Boss) -> BS<String> {
+        let ys: Vec<Byml> = ["Static", "Dynamic"].iter().map(|k| Byml::parse(&rf.read_zs(&format!("Banc/{0}/{0}_{k}.bcett.byml.zs", b.map)).unwrap()).unwrap()).collect();
+        let list = |k: &'static str| ys.iter().flat_map(move |y| y.root.get(k).and_then(|v| v.as_arr()).unwrap_or(&[]));
+        let mut at: BM<u64, [f32; 3]> = BM::new();
+        for a in list("Actors") {
+            if let (Some(h), Some([Node::F32(x), Node::F32(y), Node::F32(z)])) = (crate::placement::hash_of(a), a.get("Translate").and_then(|t| t.as_arr())) {
+                at.insert(h, [*x, *y, *z]);
+            }
+        }
+        let near = |r: &Node| -> bool {
+            let h: Option<u64> = match r.get("Reference") {
+                Some(Node::U64(h)) => Some(*h),
+                Some(Node::I64(h)) => Some(*h as u64),
+                _ => None,
+            };
+            h.and_then(|h| at.get(&h)).is_some_and(|p| (0..3).map(|i| (p[i] - b.land.pos[i]).powi(2)).sum::<f32>().sqrt() <= LANDING_ROOM)
+        };
+        let mut out: BS<String> = BS::new();
+        for g in list("AiGroups") {
+            let Some(l) = g.get("Logic").and_then(|v| v.as_str()).filter(|l| !l.is_empty()) else { continue };
+            if g.get("References").and_then(|r| r.as_arr()).unwrap_or(&[]).iter().any(near) {
+                out.insert(crate::difficulty::minibosses::logic_file(l).unwrap());
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn bug_the_landing_room_of_a_moved_boss_moves_its_home_quest() {
+        let Some(mut rf) = real() else {
+            return;
+        };
+        let late: Vec<Out> = stage_all(&mut rf, "landing", |_, _, _| {});
+        let (mut found, mut bad): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
+        for (i, a) in ARENAS.iter().enumerate() {
+            let mut rooms: BS<String> = landing_rooms(&mut rf, &crate::boss_shuffle::BOSSES[i]);
+            assert!(!rooms.is_empty(), "{}", a.tag);
+            rooms.insert(crate::boss_souls::BOSSES[i].module.to_string());
+            for m in rooms {
+                if live_sets(&Ainb::parse(&rf.read(&m).unwrap()).unwrap(), a).is_empty() {
+                    continue;
+                }
+                found.push(format!("{} {m}", a.tag));
+                let Some(o) = late.iter().find(|o| o.path == m) else {
+                    bad.push(format!("{} {m} is left as the game has it", a.tag));
+                    continue;
+                };
+                let left: Vec<String> = live_sets(&Ainb::parse(&o.z).unwrap(), a);
+                if !left.is_empty() {
+                    bad.push(format!("{} {m} {left:?}", a.tag));
+                }
+            }
+        }
+        eprintln!("rooms between a landing and its fight that move the home quest: {found:#?}");
+        assert!(found.len() >= 6, "{found:#?}");
+        assert!(bad.is_empty(), "{bad:#?}");
     }
 }

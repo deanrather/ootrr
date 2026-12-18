@@ -11,6 +11,8 @@ use ootrr_web::req::Req;
 
 use crate::attach;
 use crate::files::Files;
+use crate::flag_watch::{self, Watcher};
+use crate::graph_live::{Group, Groups};
 use crate::fills::Fills;
 use crate::gs;
 use crate::gs_map::{self, Index as GsIndex, RegionCatalog};
@@ -29,6 +31,14 @@ use crate::words::Words;
 
 pub const HOSTS: [&str; 2] = ["127.0.0.1", "localhost"];
 const MAX_TILES: usize = 64;
+const SIZES_MARKS: [&str; 4] = ["enemy_sizes.json", "enemy_kinds.json", "enemy_placements.json", "gates.json"];
+
+fn same_dir(a: &P, b: &P) -> bool {
+    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(x), Ok(y)) => x == y,
+        _ => a == b,
+    }
+}
 
 pub struct Answer {
     pub status: u16,
@@ -42,6 +52,7 @@ struct Shown {
     game: Option<PB>,
     lib: Library,
     flags: Option<crate::flags::FlagIndex>,
+    groups: Option<(String, Option<usize>, Arc<Groups>)>,
 }
 
 #[derive(Default, Clone)]
@@ -66,15 +77,18 @@ pub struct Api {
     paths: Mutex<OpenPaths>,
     warps: Warps,
     finder: Finder,
+    flag_watch: Watcher,
     control_pid: Mutex<Option<u32>>,
     placing: Mutex<()>,
     recoloring: Mutex<()>,
     editing: Mutex<()>,
     export_to: Option<PB>,
+    page_dir: Option<PB>,
     exporting: AtomicBool,
     fills: Fills,
     gs_index: Mutex<Option<Arc<GsIndex>>>,
     gs_regions: Mutex<Option<Arc<RegionCatalog>>>,
+    score_port: Option<u16>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -90,11 +104,11 @@ fn once<T>(c: &OnceLock<T>, load: impl FnOnce() -> Res<T>) -> Res<&T> {
 }
 
 impl Answer {
-    fn bytes(kind: &'static str, body: Vec<u8>) -> Answer {
+    pub fn bytes(kind: &'static str, body: Vec<u8>) -> Answer {
         Answer { status: 200, kind, body, open: false }
     }
 
-    fn json(j: &Json) -> Answer {
+    pub fn json(j: &Json) -> Answer {
         Answer::bytes("application/json", j.to_string().into_bytes())
     }
 
@@ -137,6 +151,9 @@ fn is_longshot_get(path: &str) -> bool {
             | "/api/silver/targets"
             | "/api/gs/state"
             | "/api/gs/map"
+            | "/api/flags/live"
+            | "/api/graph/live"
+            | "/api/graph/active"
     )
 }
 
@@ -166,7 +183,20 @@ fn is_longshot_post(path: &str) -> bool {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), editing: Mutex::new(()), export_to: None, exporting: AtomicBool::new(false), fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None) }
+        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), flag_watch: Watcher::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), editing: Mutex::new(()), export_to: None, page_dir: None, exporting: AtomicBool::new(false), fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None), score_port: None }
+    }
+
+    pub fn with_score_port(mut self, port: Option<u16>) -> Api {
+        self.score_port = port;
+        self
+    }
+
+    pub fn score_port(&self) -> Option<u16> {
+        self.score_port
+    }
+
+    pub fn scores_dir(&self) -> Option<PB> {
+        self.remake_dir()
     }
 
     pub fn with_longshot_mod(mut self, dir: Option<PB>) -> Api {
@@ -252,7 +282,51 @@ impl Api {
         self.remake_dir().and_then(|d| logic_win::world_dir(&[d]))
     }
 
+    fn enemy_repo_root(&self) -> Option<PB> {
+        if let Some(mk) = self.longshot_mod.as_deref() {
+            let mk_data: PB = mk.join("data");
+            if mk_data.join("enemy_placements.json").is_file() || mk_data.join("gates.json").is_file() {
+                return Some(mk.to_path_buf());
+            }
+        }
+        if let Some(dd) = self.current_data_dir()
+            && (dd.join("enemy_placements.json").is_file() || dd.join("gates.json").is_file())
+        {
+            return dd.parent().map(P::to_path_buf);
+        }
+        if let Some(mk) = self.longshot_mod.as_deref()
+            && let Ok(t) = crate::export::default_target(mk)
+            && t.join("data").join("enemy_placements.json").is_file()
+        {
+            return Some(t);
+        }
+        self.remake_dir().and_then(|d| d.parent().map(P::to_path_buf))
+    }
+
+    fn require_enemy_repo_root(&self) -> Hr<PB> {
+        self.require_longshot_mod()?;
+        self.enemy_repo_root().ok_or_else(|| Fail::new(404, "no enemy data folder found"))
+    }
+
     fn tables_data_dir(&self) -> Option<PB> {
+        if let Some(mk) = self.longshot_mod.as_deref() {
+            let mk_data: PB = mk.join("data");
+            if mk_data.join("enemy_placements.json").is_file() || mk_data.join("gates.json").is_file() {
+                return Some(mk_data);
+            }
+        }
+        if let Some(dd) = self.current_data_dir()
+            && (dd.join("enemy_placements.json").is_file()
+                || dd.join("enemy_kinds.json").is_file()
+                || dd.join("gates.json").is_file())
+        {
+            return Some(dd);
+        }
+        self.longshot_mod.as_deref()?;
+        self.enemy_repo_root().map(|r| r.join("data"))
+    }
+
+    fn goal_rules_dir(&self) -> Option<PB> {
         self.longshot_mod.as_ref().map(|m| m.join("data"))
     }
 
@@ -261,11 +335,45 @@ impl Api {
         crate::editor::data_dir(ov.as_deref())
     }
 
+    fn sizes_dir(&self) -> Option<PB> {
+        let mk_data: Option<PB> = self.longshot_mod.as_deref().map(|m| m.join("data"));
+        let own = |d: &PB| mk_data.as_deref().is_none_or(|m| !same_dir(m, d));
+        let holds = |d: &PB| SIZES_MARKS.iter().any(|f| d.join(f).is_file());
+        if let Some(dd) = self.current_data_dir()
+            && own(&dd)
+            && holds(&dd)
+        {
+            return Some(dd);
+        }
+        if let Some(mk) = self.longshot_mod.as_deref()
+            && let Ok(t) = crate::export::default_target(mk)
+        {
+            let d: PB = t.join("data");
+            if own(&d) && holds(&d) {
+                return Some(d);
+            }
+        }
+        self.remake_dir().filter(own)
+    }
+
     fn difficulty_dir(&self) -> Option<(PB, bool, &'static str)> {
-        self.longshot_mod
-            .as_ref()
-            .map(|mk| (mk.join("data"), true, "modkit"))
-            .or_else(|| self.remake_dir().map(|d| (d, false, "data_dir")))
+        if let Some(mk) = self.longshot_mod.as_deref()
+            && mk.join("data").join("enemy_placements.json").is_file()
+        {
+            return Some((mk.join("data"), true, "modkit"));
+        }
+        if let Some(dd) = self.current_data_dir()
+            && dd.join("enemy_placements.json").is_file()
+        {
+            return Some((dd, false, "data_dir"));
+        }
+        if let Some(mk) = self.longshot_mod.as_deref()
+            && let Ok(t) = crate::export::default_target(mk)
+            && t.join("data").join("enemy_placements.json").is_file()
+        {
+            return Some((t.join("data"), false, "repo"));
+        }
+        self.remake_dir().map(|d| (d, false, "data_dir"))
     }
 
     fn gs_commit(&self, p: &gs::Paths, cur: &gs::Loaded, doc: &Json) -> Hr<Json> {
@@ -317,10 +425,10 @@ impl Api {
     }
 
     fn silver_gates(&self, map: &str) -> Hr<Json> {
-        let Some(mk) = self.longshot_mod.as_deref() else {
+        let Some(rk) = self.enemy_repo_root() else {
             return Ok(Json::obj());
         };
-        let gf: PB = crate::gates::path(mk);
+        let gf: PB = crate::gates::path(&rk);
         if !gf.is_file() {
             return Ok(Json::obj());
         }
@@ -457,6 +565,15 @@ impl Api {
         crate::editor_live::run(tools, &target, &op)
     }
 
+    pub fn page_file(&self, path: &str) -> Option<Vec<u8>> {
+        page::get(Some(self.page_dir.as_deref()?), path).map(|f| f.1)
+    }
+
+    pub fn with_page_dir(mut self, dir: Option<PB>) -> Api {
+        self.page_dir = dir;
+        self
+    }
+
     pub fn with_export_to(mut self, to: Option<PB>) -> Api {
         self.export_to = to;
         self
@@ -475,14 +592,14 @@ impl Api {
     }
 
     fn placements_file(&self) -> Hr<PB> {
-        Ok(crate::placements::path(self.require_longshot_mod()?))
+        Ok(crate::placements::path(&self.require_enemy_repo_root()?))
     }
 
     fn place(&self, j: &Json) -> Hr<Json> {
         let f: PB = self.placements_file()?;
-        let mk: &P = self.require_longshot_mod()?;
+        let rk: PB = self.require_enemy_repo_root()?;
         let c: place::Click = place::parse(j)?;
-        place::placeable(mk, &c.kind)?;
+        place::placeable(&rk, &c.kind)?;
         let kind: &ootrr_core::enemy_rando::data::Kind = place::kind_of(&c.kind)?;
         let (base, age): (&str, &str) = (place::base_of(&c.variant), place::age_of(&c.variant));
         let _g: MutexGuard<()> = lock(&self.placing);
@@ -538,13 +655,13 @@ impl Api {
 
     fn copy_age(&self, j: &Json) -> Hr<Json> {
         let f: PB = self.placements_file()?;
-        let mk: &P = self.require_longshot_mod()?;
+        let rk: PB = self.require_enemy_repo_root()?;
         let _g: MutexGuard<()> = lock(&self.placing);
         let base: &str = place::base_of(body::text(j, "map")?);
         let doc: Json = crate::placements::list(&f, Some(base))?;
         let rows: &[Json] = doc.get("placements").and_then(Json::as_arr).unwrap_or(&[]);
         let p: crate::copy_age::Plan = crate::copy_age::plan(rows, j)?;
-        place::placeable(mk, &p.kind)?;
+        place::placeable(&rk, &p.kind)?;
         let kind: &ootrr_core::enemy_rando::data::Kind = place::kind_of(&p.kind)?;
         place::crowd(rows, &p.base, p.age, &p.kind)?;
         if !self.with(|s| Ok(s.lib.def(&p.to).is_ok()))? {
@@ -570,11 +687,11 @@ impl Api {
     }
 
     fn gates_file(&self) -> Hr<PB> {
-        Ok(crate::gates::path(self.require_longshot_mod()?))
+        Ok(crate::gates::path(&self.require_enemy_repo_root()?))
     }
 
     pub fn with_data_dir(self, data_dir: Option<PB>) -> Api {
-        *lock(&self.data_dir) = data_dir.filter(|p| p.is_dir());
+        *lock(&self.data_dir) = data_dir.map(|p| normalize_data_dir(&p)).filter(|p| p.is_dir());
         self.invalidate_names();
         self
     }
@@ -631,6 +748,88 @@ impl Api {
             }
         }
         Ok(Json::obj().with("ok", true.into()).with("target_pid", pid.map(|p| Json::Int(i64::from(p))).unwrap_or(Json::Null)))
+    }
+
+    fn game_pipe(&self) -> Hr<Result<(&P, u32, String), String>> {
+        let off = |why: &str| Ok(Err(why.to_string()));
+        if !(self.desktop && self.look) {
+            return off("this program isn't looking for a running game");
+        }
+        let Some(tools) = self.tools.as_deref() else {
+            return off("live flags need the playtest tools folder");
+        };
+        let pid: Option<u32> = self.live()?.game_pid();
+        let Some(pid) = pid else {
+            return off("no running game is connected");
+        };
+        let row: Row = match self.finder.rows_for(tools, pid) {
+            None => return off("looking for the game's control pipe"),
+            Some(Err(e)) => return off(&e),
+            Some(Ok(rows)) => match rows.into_iter().find(|r| r.pid == pid && !r.pipe.is_empty()) {
+                Some(r) => r,
+                None => return off("this game has no control pipe: start it from the playtest tools or with HOS_CONTROL set"),
+            },
+        };
+        Ok(Ok((tools, pid, warp::pipe_path(&row))))
+    }
+
+    fn flags_live(&self, want: &str, since: u64) -> Hr<Json> {
+        Ok(match self.game_pipe()? {
+            Err(why) => self.flag_watch.idle(&why, since),
+            Ok((tools, pid, pipe)) => self.flag_watch.ask(tools, pid, &pipe, flag_watch::want_of(want), since),
+        })
+    }
+
+    fn graph_live(&self, map: &str, mi: Option<usize>, key: &str, since: u64) -> Hr<Json> {
+        let (tools, pid, pipe): (&P, u32, String) = match self.game_pipe()? {
+            Err(why) => return Ok(self.flag_watch.graph_idle(&why, since)),
+            Ok(t) => t,
+        };
+        let id: String = format!("{map}|{mi:?}|{key}");
+        if !self.flag_watch.graph_is(&id) {
+            let (rec, maps): (Option<Json>, Vec<String>) = self.with(|s| {
+                let all: Json = crate::graph::map_graphs(&mut s.lib, map, mi)?;
+                let rec: Option<Json> = all.get("groups").and_then(|g| g.get(key)).cloned();
+                let maps: Vec<String> = rec.as_ref().and_then(|r| r.get("scene")).and_then(Json::as_str).map(|scene| crate::graph::maps_with(&s.lib.defs, scene)).unwrap_or_default();
+                Ok((rec, maps))
+            })?;
+            let rec: Json = rec.ok_or_else(|| Fail::new(404, &format!("no logic group {key} on {map}")))?;
+            self.flag_watch.set_graph(&id, Group::of(&rec), maps);
+        }
+        Ok(self.flag_watch.ask_graph(tools, pid, &pipe, since))
+    }
+
+    fn first_mod(&self, r: &Req) -> Hr<Option<usize>> {
+        match r.param("mod") {
+            Some("none") | Some("") => Ok(None),
+            Some(t) => Ok(Some(t.parse().map_err(|_| Fail::bad("mod is not a number"))?)),
+            None => self.with(|s| Ok(if s.lib.mods.is_empty() { None } else { Some(0) })),
+        }
+    }
+
+    fn graph_active(&self, mi: Option<usize>) -> Hr<Json> {
+        let (tools, pid, pipe): (&P, u32, String) = match self.game_pipe()? {
+            Err(why) => return Ok(self.flag_watch.active_idle(&why)),
+            Ok(t) => t,
+        };
+        let map: Option<String> = self.flag_watch.game_map();
+        let groups: Option<Arc<Groups>> = match map.as_deref() {
+            None => None,
+            Some(m) => Some(self.with(|s| {
+                if let Some((k, i, g)) = &s.groups
+                    && k == m
+                    && *i == mi
+                {
+                    return Ok(g.clone());
+                }
+                let base: String = ground_map(&s.lib.defs, m).unwrap_or_default();
+                let g: Arc<Groups> = Arc::new(crate::graph::groups_on(&mut s.lib, &base, mi)?);
+                s.groups = Some((m.to_string(), mi, g.clone()));
+                Ok(g)
+            })?),
+        };
+        let on: Option<(&str, &Groups)> = map.as_deref().zip(groups.as_deref());
+        Ok(self.flag_watch.ask_active(tools, pid, &pipe, on))
     }
 
     fn live_games(&self) -> Hr<Json> {
@@ -809,7 +1008,7 @@ impl Api {
         let lib: Library = Library::open(Files::open(game, update)?, found)?;
         let name: String = game.file_name().and_then(|n| n.to_str()).unwrap_or("game").to_string();
         let n: usize = lib.defs.len();
-        *slot = Some(Shown { name, game: update.is_none().then(|| game.to_path_buf()), lib, flags: None });
+        *slot = Some(Shown { name, game: update.is_none().then(|| game.to_path_buf()), lib, flags: None, groups: None });
         *lock(&self.gs_index) = None;
         *lock(&self.paths) = OpenPaths {
             game: game.to_string_lossy().into_owned(),
@@ -848,6 +1047,7 @@ impl Api {
             .with("data_dir", dd_set.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default().as_str().into())
             .with("resolved_data_dir", dd_res.as_str().into())
             .with("why", lock(&self.why).as_str().into())
+            .with("score_port", self.score_port.map_or(Json::Null, |p| Json::Int(i64::from(p))))
     }
 
     fn get(&self, r: &Req) -> Hr<Answer> {
@@ -919,11 +1119,7 @@ impl Api {
             "/api/graph/gates" | "/data/logic-graphs/gates.json" => Answer::json(&Json::obj().with("gates", Json::obj()).with("maps", Json::obj())),
             "/api/graph/map" => {
                 let name: &str = p("name")?;
-                let mi: Option<usize> = match r.param("mod") {
-                    Some("none") | Some("") => None,
-                    Some(t) => Some(t.parse().map_err(|_| Fail::bad("mod is not a number"))?),
-                    None => self.with(|s| Ok(if s.lib.mods.is_empty() { None } else { Some(0) }))?,
-                };
+                let mi: Option<usize> = self.first_mod(r)?;
                 Answer::json(&self.with(|s| crate::graph::map_graphs(&mut s.lib, name, mi))?)
             }
             "/api/graph/ai" => {
@@ -950,20 +1146,12 @@ impl Api {
             }
             "/api/graph/ainb" => {
                 let rel: &str = p("path")?;
-                let mi: Option<usize> = match r.param("mod") {
-                    Some("none") | Some("") => None,
-                    Some(t) => Some(t.parse().map_err(|_| Fail::bad("mod is not a number"))?),
-                    None => self.with(|s| Ok(if s.lib.mods.is_empty() { None } else { Some(0) }))?,
-                };
+                let mi: Option<usize> = self.first_mod(r)?;
                 Answer::json(&self.with(|s| crate::graph::standalone_ainb(&mut s.lib, rel, mi))?)
             }
             "/api/graph/eventflow" => {
                 let name: &str = p("name")?;
-                let mi: Option<usize> = match r.param("mod") {
-                    Some("none") | Some("") => None,
-                    Some(t) => Some(t.parse().map_err(|_| Fail::bad("mod is not a number"))?),
-                    None => self.with(|s| Ok(if s.lib.mods.is_empty() { None } else { Some(0) }))?,
-                };
+                let mi: Option<usize> = self.first_mod(r)?;
                 Answer::json(&self.with(|s| crate::eventflow::eventflow_graph(&mut s.lib, name, mi))?)
             }
             "/api/flags/summary" => Answer::json(&self.with(|s| {
@@ -973,6 +1161,12 @@ impl Api {
                 };
                 Ok(flags.summary_json())
             })?),
+            "/api/flags/live" => Answer::json(&self.flags_live(r.param("flags").unwrap_or(""), r.param("since").and_then(|s| s.parse().ok()).unwrap_or(0))?),
+            "/api/graph/live" => {
+                let mi: Option<usize> = self.first_mod(r)?;
+                Answer::json(&self.graph_live(p("map")?, mi, p("key")?, r.param("since").and_then(|s| s.parse().ok()).unwrap_or(0))?)
+            }
+            "/api/graph/active" => Answer::json(&self.graph_active(self.first_mod(r)?)?),
             "/api/flags/detail" => {
                 let q: &str = p("q")?;
                 let res: Option<Json> = self.with(|s| {
@@ -986,28 +1180,34 @@ impl Api {
             }
             "/api/tables/summary" => {
                 let data_d: Option<PB> = self.tables_data_dir();
-                Answer::json(&self.with(|s| crate::tables::summary(&mut s.lib, data_d.as_deref()))?)
+                let goal_d: Option<PB> = self.goal_rules_dir();
+                Answer::json(&self.with(|s| crate::tables::summary_with_goal(&mut s.lib, data_d.as_deref(), goal_d.as_deref()))?)
             }
             "/api/enemies/placements" => {
-                let mk: &P = self.require_longshot_mod()?;
-                Answer::json(&crate::enemies::placements(Some(mk), p("map")?)?)
+                let rk: PB = self.require_enemy_repo_root()?;
+                Answer::json(&crate::enemies::placements(Some(&rk), p("map")?)?)
             }
             "/api/enemies/gates" => {
-                let mk: &P = self.require_longshot_mod()?;
-                Answer::json(&crate::enemies::gates(Some(mk), p("map")?)?)
+                let rk: PB = self.require_enemy_repo_root()?;
+                Answer::json(&crate::enemies::gates(Some(&rk), p("map")?)?)
             }
             "/api/enemies/goal" => Answer::json(&self.goal(p("map")?)?),
             "/api/enemies/kinds" => {
-                let mk: &P = self.require_longshot_mod()?;
-                Answer::json(&crate::enemies::kinds(Some(mk))?)
+                let rk: PB = self.require_enemy_repo_root()?;
+                Answer::json(&crate::enemies::kinds_with_local(Some(&rk), self.longshot_mod.as_deref())?)
             }
             "/api/enemies/difficulty" => {
                 let diff: Option<(PB, bool, &'static str)> = self.difficulty_dir();
+                let goal_d: Option<PB> = self.goal_rules_dir();
                 let (dir, can_export, src): (Option<&P>, bool, &str) = match diff.as_ref() {
                     Some((p, exp, src)) => (Some(p.as_path()), *exp, *src),
                     None => (None, false, "data_dir"),
                 };
-                Answer::json(&crate::difficulty::load_dir(dir, can_export, src)?)
+                Answer::json(&crate::difficulty::load_dir_with_goal(dir, goal_d.as_deref(), can_export, src)?)
+            }
+            "/api/enemies/sizes" => {
+                let dir: Option<PB> = self.sizes_dir();
+                Answer::json(&crate::sizes::load(dir.as_deref())?)
             }
             "/api/enemies/fills" => {
                 let mk: &P = self.require_longshot_mod()?;
@@ -1098,11 +1298,11 @@ impl Api {
             }
             "/api/silver/targets" => Answer::json(&self.silver_targets(p("map")?)?),
             "/api/gates/zone-check" => {
-                let mk: &P = self.require_longshot_mod()?;
+                let rk: PB = self.require_enemy_repo_root()?;
                 let c: [f32; 2] = crate::zone::nums(p("center")?, "center")?;
                 let h: [f32; 2] = crate::zone::nums(p("half")?, "half")?;
                 let y: [f32; 1] = crate::zone::nums(p("yaw")?, "yaw")?;
-                Answer::json(&crate::zone::check(mk, p("id")?, c, h, y[0])?)
+                Answer::json(&crate::zone::check(&rk, p("id")?, c, h, y[0])?)
             }
             "/api/gates/zone-new" => {
                 let a: [f32; 3] = crate::zone::nums(p("a")?, "a")?;
@@ -1140,11 +1340,10 @@ impl Api {
                 Answer::json(&logic_win::target(w.as_deref(), m.as_deref(), p("kind")?, p("id")?, r.param("region"))?)
             }
             "/api/logic-win/pool" => Answer::json(&logic_win::pool(self.world_dir().as_deref())?),
-            "/api/score-weights" => Answer::json(&crate::scores::load(self.remake_dir().as_deref())?),
             "/api/status" => Answer::json(&Json::obj().with("mode", "devtools".into()).with("services", Json::Arr(Vec::new()))),
             path if path.starts_with("/api/") => return Err(Fail::new(404, "no such endpoint")),
             path => {
-                let (kind, b): (&'static str, Vec<u8>) = page::get(path).ok_or_else(|| Fail::new(404, "no such page"))?;
+                let (kind, b): (&'static str, Vec<u8>) = page::get(self.page_dir.as_deref(), path).ok_or_else(|| Fail::new(404, "no such page"))?;
                 Answer::bytes(kind, b)
             }
         })
@@ -1195,7 +1394,7 @@ impl Api {
                 };
                 if let Some(dd) = data_opt {
                     let t: &str = dd.trim();
-                    *lock(&self.data_dir) = (!t.is_empty()).then(|| PB::from(t));
+                    *lock(&self.data_dir) = (!t.is_empty()).then(|| normalize_data_dir(P::new(t)));
                     self.invalidate_names();
                 }
                 Answer::json(&Json::obj().with("maps", Json::Int(n as i64)).with("info", self.info()))
@@ -1219,7 +1418,7 @@ impl Api {
                             return Err(Fail::bad(v.get("error").and_then(Json::as_str).unwrap_or("invalid ootrr_data_dir")));
                         }
                     }
-                    *lock(&self.data_dir) = (!t.is_empty()).then(|| PB::from(t));
+                    *lock(&self.data_dir) = (!t.is_empty()).then(|| normalize_data_dir(P::new(t)));
                     self.invalidate_names();
                 }
                 Answer::json(&self.info())
@@ -1348,6 +1547,14 @@ impl Api {
                 let _g: MutexGuard<()> = lock(&self.placing);
                 Answer::json(&crate::difficulty::save_dir(diff.as_ref().map(|(p, _, _)| p.as_path()), &j)?)
             }
+            "/api/enemies/sizes" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("enemy size edits are accepted from this program's own page only"));
+                }
+                let dir: Option<PB> = self.sizes_dir();
+                let _g: MutexGuard<()> = lock(&self.placing);
+                Answer::json(&crate::sizes::save(dir.as_deref(), &j)?)
+            }
             "/api/gates/edit" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
                     return Err(Fail::deny("gate edits are accepted from this program's own page only"));
@@ -1381,13 +1588,6 @@ impl Api {
                 let (w, m): (Option<PB>, Option<PB>) = (self.world_dir(), self.remake_dir());
                 let res: Json = logic_win::save(w.as_deref(), m.as_deref(), &j)?;
                 self.invalidate_names();
-                Answer::json(&res)
-            }
-            "/api/score-weights" => {
-                if r.head("origin") != Some(own_origin(r).as_str()) {
-                    return Err(Fail::deny("score weight edits are accepted from this program's own page only"));
-                }
-                let res: Json = crate::scores::save(self.remake_dir().as_deref(), &j)?;
                 Answer::json(&res)
             }
             _ => return Err(Fail::new(404, "no such endpoint")),
@@ -1440,6 +1640,15 @@ fn val_res(field: &str, ok: bool, empty: bool, detail: &str, error: &str) -> Jso
         .with("empty", empty.into())
         .with("detail", detail.into())
         .with("error", error.into())
+}
+
+fn normalize_data_dir(p: &P) -> PB {
+    let sub: PB = p.join("data");
+    if sub.is_dir() {
+        sub
+    } else {
+        p.to_path_buf()
+    }
 }
 
 pub fn validate_path_field(field: &str, value: &str, game_ctx: &str, update_ctx: &str) -> Json {
@@ -1502,15 +1711,26 @@ pub fn validate_path_field(field: &str, value: &str, game_ctx: &str, update_ctx:
             if value.is_empty() {
                 return match crate::editor::data_dir(None) {
                     Some(d) => val_res(field, true, true, &format!("Using default data/ folder: {}", d.display()), ""),
-                    None => val_res(field, true, true, "Optional: no default data/ folder found. Browse to select data/ for Logic Editor writes.", ""),
+                    None => val_res(field, true, true, "Optional: no default data/ folder found. Browse to select a worktree or data/ folder.", ""),
                 };
             }
-            let p: &P = P::new(value);
-            if !p.is_dir() {
+            let raw: &P = P::new(value);
+            if !raw.is_dir() {
                 return val_res(field, false, false, "", &format!("Data folder does not exist or is not a directory: {value}"));
             }
+            let p: PB = normalize_data_dir(raw);
             let mut found: Vec<&str> = Vec::new();
-            for f in crate::editor::CATALOG_FILES {
+            let check_files: [&str; 8] = [
+                "locations.json",
+                "pots_catalog.json",
+                "pots_remake.json",
+                "free_remake.json",
+                "rocks_catalog.json",
+                "enemy_placements.json",
+                "enemy_kinds.json",
+                "gates.json",
+            ];
+            for f in check_files {
                 let fp: PB = p.join(f);
                 if fp.is_file() {
                     match std::fs::read_to_string(&fp).and_then(|s| ootrr_core::json::parse(&s).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e.to_string()))) {
@@ -1520,12 +1740,20 @@ pub fn validate_path_field(field: &str, value: &str, game_ctx: &str, update_ctx:
                 }
             }
             if found.is_empty() {
-                return val_res(field, false, false, "", "Folder does not contain any OOTRR catalog JSONs (expected locations.json, pots_catalog.json, pots_remake.json, free_remake.json, or rocks_catalog.json).");
+                return val_res(field, false, false, "", "Folder does not contain any OOTRR data JSONs (expected enemy_placements.json, locations.json, etc.).");
             }
-            val_res(field, true, false, &format!("Found {}/{} catalog file(s): {}", found.len(), crate::editor::CATALOG_FILES.len(), found.join(", ")), "")
+            val_res(field, true, false, &format!("Found {} data file(s) in {}: {}", found.len(), p.display(), found.join(", ")), "")
         }
         _ => val_res(field, false, false, "", &format!("Unknown path field '{field}'")),
     }
+}
+
+fn ground_map(defs: &[crate::maps::Def], here: &str) -> Option<String> {
+    if defs.iter().any(|d| d.base == here) {
+        return Some(here.to_string());
+    }
+    let fam: &str = warp::family(here);
+    defs.iter().filter(|d| warp::family(&d.base) == fam).min_by_key(|d| (d.variant, d.base.len())).map(|d| d.base.clone())
 }
 
 #[cfg(test)]
@@ -2227,7 +2455,6 @@ mod tests {
         assert_eq!(a.answer(&rq("GET", "/api/live/probe", &[], "")).status, 404);
         assert_ne!(a.answer(&rq("GET", "/api/tables/summary", &[], "")).status, 404);
         assert_ne!(a.answer(&rq("GET", "/api/logic-win/pool", &[], "")).status, 404);
-        assert_ne!(a.answer(&rq("GET", "/api/score-weights", &[], "")).status, 404);
         assert_ne!(a.answer(&rq("GET", "/api/enemies/difficulty", &[], "")).status, 404);
         assert_ne!(a.answer(&rq("POST", "/api/enemies/difficulty", &[("content-type", "application/json"), own], "{}")).status, 404);
         let d: PB = tools_dir("tables-no-modkit");
@@ -2308,6 +2535,178 @@ mod tests {
         assert!(chk_j.get("all_regions").and_then(Json::as_arr).is_some_and(|v| v.len() > 300));
 
         let _ = std::fs::remove_dir_all(&mk);
+    }
+
+    #[test]
+    fn enemy_sizes_reports_a_missing_file_then_gates_validates_and_round_trips() {
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        let json_ct: (&str, &str) = ("content-type", "application/json");
+        let path: &str = "/api/enemies/sizes";
+        let dd: PB = tools_dir("enemy-sizes");
+        let api: Api = Api::new(false, false).with_data_dir(Some(dd.clone()));
+        assert!(!api.longshot_mod_on());
+
+        let missing: Answer = api.answer(&rq("GET", path, &[], ""));
+        assert_eq!(missing.status, 200);
+        let missing_j: Json = ootrr_core::json::parse(&String::from_utf8(missing.body).unwrap()).unwrap();
+        assert_eq!(missing_j.get("found"), Some(&Json::Bool(false)));
+        assert_eq!(missing_j.get("path").and_then(Json::as_str), Some(gs::shown(&dd.join("enemy_sizes.json")).as_str()));
+        let good: &str = r#"{"kind":"Enemy_Amos","tiers":{"XS":{"scale":0.35},"XL":{"scale":3.333}}}"#;
+        assert_eq!(api.answer(&rq("POST", path, &[json_ct, own], good)).status, 404);
+
+        let entry = |actor: &str, scale: &str| format!(r#"{{"actor":"{actor}","scale":{scale},"hp_mult":9.0,"damage_mult":9.0,"speed_mult":9.0,"turn_speed_mult":9.0,"attack_interval_mult":9.0,"sight_mult":9.0,"overrides":{{"color_frame":2,"hp":null,"damage":7,"pins":{{"Speed":1.5}}}}}}"#);
+        let sizes: String = format!(
+            r#"{{"version":1,"weights":{{"XS":1,"S":2,"M":3,"L":4,"XL":5}},"kinds":{{"Enemy_Amos":{{"XS":{},"S":{},"L":{},"XL":{}}},"Enemy_Keese":{{"L":{},"XL":{}}}}}}}"#,
+            entry("Enemy_C_XS_Amos", "0.4"),
+            entry("Enemy_C_S_Amos", "0.632"),
+            entry("Enemy_C_L_Amos", "1.581"),
+            entry("Enemy_C_XL_Amos", "2.5"),
+            entry("Enemy_C_L_Keese", "1.581"),
+            entry("Enemy_C_XL_Keese", "2.5"),
+        );
+        std::fs::write(dd.join("enemy_sizes.json"), &sizes).unwrap();
+        std::fs::write(dd.join("enemy_kinds.json"), r#"{"Enemy_Amos":{"name":"Armos","body":{"radius":0.85,"height":1.925}},"Enemy_Keese":{"name":"Keese","body":{"radius":0.5,"height":0.4}}}"#).unwrap();
+
+        let get: Answer = api.answer(&rq("GET", path, &[], ""));
+        assert_eq!(get.status, 200, "{}", String::from_utf8_lossy(&get.body));
+        let loaded: Json = ootrr_core::json::parse(&String::from_utf8(get.body).unwrap()).unwrap();
+        assert_eq!(loaded.get("found"), Some(&Json::Bool(true)));
+        assert_eq!(loaded.get("weights").and_then(|w| w.get("XL")).and_then(Json::as_i64), Some(5));
+        let rows: &[Json] = loaded.get("kinds").and_then(Json::as_arr).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].get("kind").and_then(Json::as_str), Some("Enemy_Amos"));
+        assert_eq!(rows[0].get("name").and_then(Json::as_str), Some("Armos"));
+        assert_eq!(rows[0].get("body_size").and_then(Json::as_f64), Some(1.925));
+        assert_eq!(rows[0].get("hand_tuned"), Some(&Json::Bool(false)));
+        assert_eq!(rows[1].get("body_size").and_then(Json::as_f64), Some(1.0));
+        assert!(rows[1].get("tiers").and_then(|t| t.get("XS")).is_none());
+
+        assert_eq!(api.answer(&rq("POST", path, &[json_ct], good)).status, 403);
+        assert_eq!(api.answer(&rq("POST", path, &[json_ct, ("origin", "https://evil.example")], good)).status, 403);
+        assert_eq!(api.answer(&rq("POST", path, &[json_ct, ("origin", "http://127.0.0.1:1")], good)).status, 403);
+        assert_eq!(api.answer(&rq("POST", path, &[("content-type", "text/plain"), own], good)).status, 415);
+        for bad in [
+            r#"{}"#,
+            r#"{"kind":"Enemy_Amos","tiers":{}}"#,
+            r#"{"kind":"Enemy_Amos","tiers":{"XL":{"scale":20.5}}}"#,
+            r#"{"kind":"Enemy_Amos","tiers":{"XS":{"scale":0.01}}}"#,
+            r#"{"kind":"Enemy_Amos","tiers":{"XL":{"scale":"big"}}}"#,
+            r#"{"kind":"Enemy_Amos","tiers":{"M":{"scale":1.5}}}"#,
+        ] {
+            assert_eq!(api.answer(&rq("POST", path, &[json_ct, own], bad)).status, 400, "{bad}");
+        }
+        assert_eq!(api.answer(&rq("POST", path, &[json_ct, own], r#"{"kind":"Enemy_Nope","tiers":{"L":{"scale":1.5}}}"#)).status, 404);
+        assert_eq!(std::fs::read_to_string(dd.join("enemy_sizes.json")).unwrap(), sizes);
+
+        let post: Answer = api.answer(&rq("POST", path, &[json_ct, own], good));
+        assert_eq!(post.status, 200, "{}", String::from_utf8_lossy(&post.body));
+        let saved: Json = ootrr_core::json::parse(&String::from_utf8(post.body).unwrap()).unwrap();
+        assert_eq!(saved.get("ok"), Some(&Json::Bool(true)));
+        assert!(!dd.join("enemy_sizes.json.tmp").exists());
+        let disk: String = std::fs::read_to_string(dd.join("enemy_sizes.json")).unwrap();
+        assert!(disk.starts_with("{\n  \"version\": 1,\n  \"weights\": {\n    \"XS\": 1,") && disk.ends_with("}\n"), "{disk}");
+
+        let again: Answer = api.answer(&rq("GET", path, &[], ""));
+        let reloaded: Json = ootrr_core::json::parse(&String::from_utf8(again.body).unwrap()).unwrap();
+        assert_eq!(reloaded.get("weights"), loaded.get("weights"));
+        let amos: &Json = &reloaded.get("kinds").and_then(Json::as_arr).unwrap()[0];
+        assert_eq!(saved.get("kind"), Some(amos));
+        assert_eq!(amos.get("hand_tuned"), Some(&Json::Bool(true)));
+        let tiers: &Json = amos.get("tiers").unwrap();
+        let old_tiers: &Json = rows[0].get("tiers").unwrap();
+        let want: [(&str, f64, [f64; 6]); 2] = [("XS", 0.35, [0.35, 0.533, 1.604, 1.604, 0.623, 0.73]), ("XL", 3.333, [3.333, 2.059, 0.582, 0.582, 1.719, 1.435])];
+        for (t, scale, mults) in want {
+            let e: &Json = tiers.get(t).unwrap();
+            assert_eq!(e.get("scale").and_then(Json::as_f64), Some(scale));
+            for (k, m) in ["hp_mult", "damage_mult", "speed_mult", "turn_speed_mult", "attack_interval_mult", "sight_mult"].iter().zip(mults) {
+                assert_eq!(e.get(k).and_then(Json::as_f64), Some(m), "{t} {k}");
+            }
+            assert_eq!(e.get("hand_tuned"), Some(&Json::Bool(true)));
+            assert_eq!(e.get("actor"), old_tiers.get(t).and_then(|o| o.get("actor")));
+            assert_eq!(e.get("overrides"), old_tiers.get(t).and_then(|o| o.get("overrides")));
+            assert_eq!(e.get("overrides").and_then(|o| o.get("pins")).and_then(|p| p.get("Speed")).and_then(Json::as_f64), Some(1.5));
+        }
+        assert_eq!(tiers.get("S"), old_tiers.get("S"));
+        assert_eq!(tiers.get("L"), old_tiers.get("L"));
+        assert_eq!(reloaded.get("kinds").and_then(Json::as_arr).unwrap()[1], rows[1]);
+        let _ = std::fs::remove_dir_all(&dd);
+    }
+
+    #[test]
+    fn enemy_sizes_never_reads_the_modkit_copy() {
+        let base: PB = std::env::temp_dir().join(format!("ootrr-enemy-sizes-source-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let mk: PB = base.join("modkit");
+        let repo: PB = base.join("repos").join("ootrr");
+        std::fs::create_dir_all(mk.join("data")).unwrap();
+        std::fs::create_dir_all(repo.join("data")).unwrap();
+        std::fs::write(mk.join("data").join("enemy-tables-source.json"), r#"{"worktree": "repos/ootrr"}"#).unwrap();
+        std::fs::write(mk.join("data").join("enemy_sizes.json"), r#"{"version":1,"weights":{},"kinds":{"Enemy_Stale":{}}}"#).unwrap();
+        std::fs::write(repo.join("data").join("enemy_placements.json"), "[]").unwrap();
+        let api: Api = Api::new(false, false).with_longshot_mod(Some(mk.clone()));
+        let res: Answer = api.answer(&rq("GET", "/api/enemies/sizes", &[], ""));
+        assert_eq!(res.status, 200);
+        let j: Json = ootrr_core::json::parse(&String::from_utf8(res.body).unwrap()).unwrap();
+        assert_eq!(j.get("found"), Some(&Json::Bool(false)));
+        assert_eq!(j.get("path").and_then(Json::as_str), Some(gs::shown(&repo.join("data").join("enemy_sizes.json")).as_str()));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn enemy_sizes_skips_the_modkit_copy_when_modkit_data_holds_gates() {
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        let json_ct: (&str, &str) = ("content-type", "application/json");
+        let path: &str = "/api/enemies/sizes";
+        let base: PB = std::env::temp_dir().join(format!("ootrr-enemy-sizes-gates-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let mk: PB = base.join("modkit");
+        let repo: PB = base.join("repos").join("ootrr");
+        std::fs::create_dir_all(mk.join("data")).unwrap();
+        std::fs::create_dir_all(repo.join("data")).unwrap();
+        let stale: &str = r#"{"version":1,"weights":{},"kinds":{"Enemy_Amos":{},"Enemy_Stale":{}}}"#;
+        std::fs::write(mk.join("data").join("enemy-tables-source.json"), r#"{"worktree": "repos/ootrr"}"#).unwrap();
+        std::fs::write(mk.join("data").join("gates.json"), "{}").unwrap();
+        std::fs::write(mk.join("data").join("enemy_placements.json"), "[]").unwrap();
+        std::fs::write(mk.join("data").join("enemy_sizes.json"), stale).unwrap();
+        std::fs::write(repo.join("data").join("enemy_placements.json"), "[]").unwrap();
+        let repo_file: PB = repo.join("data").join("enemy_sizes.json");
+        let repo_shown: String = gs::shown(&repo_file);
+        let good: &str = r#"{"kind":"Enemy_Amos","tiers":{"L":{"scale":1.5}}}"#;
+        let parsed = |a: Answer| ootrr_core::json::parse(&String::from_utf8(a.body).unwrap()).unwrap();
+        let mk_copy = || std::fs::read_to_string(mk.join("data").join("enemy_sizes.json")).unwrap();
+
+        let api: Api = Api::new(false, false).with_longshot_mod(Some(mk.clone()));
+        assert_eq!(api.tables_data_dir(), Some(mk.join("data")));
+        assert_eq!(api.sizes_dir(), Some(repo.join("data")));
+        let missing: Json = parsed(api.answer(&rq("GET", path, &[], "")));
+        assert_eq!(missing.get("found"), Some(&Json::Bool(false)));
+        assert_eq!(missing.get("path").and_then(Json::as_str), Some(repo_shown.as_str()));
+        assert_eq!(api.answer(&rq("POST", path, &[json_ct, own], good)).status, 404);
+        assert_eq!(mk_copy(), stale);
+
+        std::fs::write(&repo_file, r#"{"version":1,"weights":{},"kinds":{"Enemy_Amos":{}}}"#).unwrap();
+        let got: Json = parsed(api.answer(&rq("GET", path, &[], "")));
+        assert_eq!(got.get("found"), Some(&Json::Bool(true)));
+        assert_eq!(got.get("path").and_then(Json::as_str), Some(repo_shown.as_str()));
+        assert_eq!(got.get("kinds").and_then(Json::as_arr).map(<[Json]>::len), Some(1));
+        let post: Answer = api.answer(&rq("POST", path, &[json_ct, own], good));
+        assert_eq!(post.status, 200, "{}", String::from_utf8_lossy(&post.body));
+        assert_eq!(parsed(post).get("path").and_then(Json::as_str), Some(repo_shown.as_str()));
+        assert_eq!(mk_copy(), stale);
+        assert!(!mk.join("data").join("enemy_sizes.json.tmp").exists());
+        assert!(std::fs::read_to_string(&repo_file).unwrap().contains("\"hand_tuned\": true"));
+
+        let aimed: Api = Api::new(false, false).with_longshot_mod(Some(mk.clone())).with_data_dir(Some(mk.join("data")));
+        assert_eq!(aimed.sizes_dir(), Some(repo.join("data")));
+        assert_eq!(aimed.answer(&rq("POST", path, &[json_ct, own], good)).status, 200);
+        assert_eq!(mk_copy(), stale);
+
+        std::fs::remove_file(mk.join("data").join("enemy-tables-source.json")).unwrap();
+        assert!(aimed.sizes_dir().is_none_or(|d| !same_dir(&d, &mk.join("data"))));
+        let lone: Answer = aimed.answer(&rq("POST", path, &[json_ct, own], r#"{"kind":"Enemy_Stale","tiers":{"L":{"scale":1.5}}}"#));
+        assert_ne!(lone.status, 200);
+        assert_eq!(mk_copy(), stale);
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
@@ -2450,119 +2849,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&mk);
     }
 
-    #[test]
-    fn score_weights_routes_work_without_longshot_mod_and_enforce_origin_and_validation() {
-        if std::env::var_os(crate::scores::WEIGHTS_ENV).filter(|v| !v.is_empty()).is_some() {
-            return;
-        }
-        struct CleanDir(PB);
-        impl Drop for CleanDir {
-            fn drop(&mut self) {
-                let _ = std::fs::remove_dir_all(&self.0);
-            }
-        }
-        let dd: PB = std::env::temp_dir().join(format!("ootrr-devtools-api-scores-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dd);
-        std::fs::create_dir_all(&dd).unwrap();
-        let _guard: CleanDir = CleanDir(dd.clone());
-
-        let api: Api = Api::new(false, false).with_data_dir(Some(dd.clone()));
-        assert!(!api.longshot_mod_on());
-        let weights_file: PB = dd.join(crate::scores::WEIGHTS_FILE);
-        let expected_path: String = crate::gs::shown(&weights_file);
-
-        let missing_res: Answer = api.answer(&rq("GET", "/api/score-weights", &[], ""));
-        assert_eq!(missing_res.status, 200);
-        let missing_j: Json = ootrr_core::json::parse(&String::from_utf8(missing_res.body).unwrap()).unwrap();
-        assert_eq!(missing_j.get("found"), Some(&Json::Bool(false)));
-        assert_eq!(missing_j.get("weights_path").and_then(Json::as_str), Some(expected_path.as_str()));
-        assert_eq!(missing_j.get("version"), Some(&Json::Int(1)));
-        assert_eq!(missing_j.get("settings_count"), Some(&Json::Int(0)));
-        assert!(missing_j.get("catalog").and_then(Json::as_arr).is_some_and(|a| !a.is_empty()));
-
-        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
-        let json_ct: (&str, &str) = ("content-type", "application/json");
-        assert_eq!(api.answer(&rq("POST", "/api/score-weights", &[json_ct], "{}")).status, 403);
-        assert_eq!(api.answer(&rq("POST", "/api/score-weights", &[json_ct, ("origin", "https://evil.example")], "{}")).status, 403);
-        assert_eq!(api.answer(&rq("POST", "/api/score-weights", &[json_ct, ("origin", "http://127.0.0.1:1")], "{}")).status, 403);
-        assert_eq!(api.answer(&rq("POST", "/api/score-weights", &[("content-type", "text/plain"), own], "{}")).status, 415);
-
-        for bad in [
-            "{bad",
-            "[]",
-            "{}",
-            r#"{"version":2,"settings":{}}"#,
-            r#"{"version":1,"settings":{"open_forest":{"category":"bogus","options":{}}}}"#,
-            r#"{"version":1,"settings":{"enemy_health":{"category":"heat","knots":[{"value":100,"entropy":0,"heat":0},{"value":100,"entropy":0,"heat":5}]}}}"#,
-            r#"{"version":1,"settings":{"no_heart_drops":{"category":"heat","options":{"true":{"entropy":1.5,"heat":3}}}}}"#,
-        ] {
-            assert_eq!(api.answer(&rq("POST", "/api/score-weights", &[json_ct, own], bad)).status, 400, "{bad}");
-        }
-        assert!(!weights_file.exists());
-
-        let seeded: &str = "{\n  \"version\": 1,\n  \"settings\": {\n    \"no_heart_drops\": {\n      \"category\": \"heat\",\n      \"options\": {\n        \"false\": {\n          \"entropy\": 0,\n          \"heat\": 0\n        },\n        \"true\": {\n          \"entropy\": 0,\n          \"heat\": 3\n        }\n      }\n    }\n  }\n}\n";
-        std::fs::write(&weights_file, seeded).unwrap();
-        let found_res: Answer = api.answer(&rq("GET", "/api/score-weights", &[], ""));
-        assert_eq!(found_res.status, 200);
-        let found_j: Json = ootrr_core::json::parse(&String::from_utf8(found_res.body).unwrap()).unwrap();
-        assert_eq!(found_j.get("found"), Some(&Json::Bool(true)));
-        assert_eq!(found_j.get("weights_path").and_then(Json::as_str), Some(expected_path.as_str()));
-        assert_eq!(found_j.get("error"), Some(&Json::Null));
-        assert_eq!(found_j.get("settings_count"), Some(&Json::Int(1)));
-        assert_eq!(
-            found_j
-                .get("weights")
-                .and_then(|w| w.get("settings"))
-                .and_then(|s| s.get("no_heart_drops"))
-                .and_then(|e| e.get("options"))
-                .and_then(|o| o.get("true"))
-                .and_then(|d| d.get("heat")),
-            Some(&Json::Int(3))
-        );
-
-        let update_body: &str = r#"{"version":1,"settings":{"no_heart_drops":{"category":"heat","options":{"false":{"entropy":0,"heat":0},"true":{"entropy":0,"heat":7}}},"enemy_health":{"category":"heat","knots":[{"value":100,"entropy":0,"heat":0},{"value":500,"entropy":0,"heat":12}]}}}"#;
-        let post_res: Answer = api.answer(&rq("POST", "/api/score-weights", &[json_ct, own], update_body));
-        assert_eq!(post_res.status, 200, "{}", String::from_utf8_lossy(&post_res.body));
-        let post_j: Json = ootrr_core::json::parse(&String::from_utf8(post_res.body).unwrap()).unwrap();
-        assert_eq!(post_j.get("ok"), Some(&Json::Bool(true)));
-        assert_eq!(post_j.get("weights_path").and_then(Json::as_str), Some(expected_path.as_str()));
-        assert_eq!(post_j.get("settings_count"), Some(&Json::Int(2)));
-        assert_eq!(
-            post_j.get("summary").and_then(|s| s.get("max_heat")).and_then(|m| m.get("heat")),
-            Some(&Json::Int(19))
-        );
-
-        assert!(!weights_file.with_extension("json.tmp").exists());
-        let disk_text: String = std::fs::read_to_string(&weights_file).unwrap();
-        assert!(!disk_text.contains("\r\n"));
-        assert!(disk_text.ends_with('\n'));
-        let disk_j: Json = ootrr_core::json::parse(&disk_text).unwrap();
-        assert_eq!(
-            disk_j
-                .get("settings")
-                .and_then(|s| s.get("no_heart_drops"))
-                .and_then(|e| e.get("options"))
-                .and_then(|o| o.get("true"))
-                .and_then(|d| d.get("heat")),
-            Some(&Json::Int(7))
-        );
-
-        let reloaded_res: Answer = api.answer(&rq("GET", "/api/score-weights", &[], ""));
-        assert_eq!(reloaded_res.status, 200);
-        let reloaded_j: Json = ootrr_core::json::parse(&String::from_utf8(reloaded_res.body).unwrap()).unwrap();
-        assert_eq!(reloaded_j.get("found"), Some(&Json::Bool(true)));
-        assert_eq!(reloaded_j.get("settings_count"), Some(&Json::Int(2)));
-        assert_eq!(
-            reloaded_j
-                .get("weights")
-                .and_then(|w| w.get("settings"))
-                .and_then(|s| s.get("no_heart_drops"))
-                .and_then(|e| e.get("options"))
-                .and_then(|o| o.get("true"))
-                .and_then(|d| d.get("heat")),
-            Some(&Json::Int(7))
-        );
-    }
 
     #[test]
     fn live_select_enforces_origin_updates_target_pid_and_resets_control_pid() {
@@ -2736,6 +3022,7 @@ mod tests {
                 actors: crate::actors::Actors::default(),
             },
             flags: None,
+            groups: None,
         });
         let u1: Answer = api.answer(&no_game);
         assert_eq!(u1.status, 200);
@@ -2784,5 +3071,177 @@ mod tests {
         assert_eq!(a.answer(&rq("POST", "/api/editor/game", &[ct, own], r#"{"op":"set","mode":"actor","spots":[{"kind":"gs","actor":"../bad","pos":[1,2,3]}]}"#)).status, 400);
 
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn explicit_data_dir_overrides_enemy_source_and_normalizes_worktree_root() {
+        let base: PB = std::env::temp_dir().join(format!("ootrr-data-path-override-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let mk: PB = base.join("modkit");
+        let default_repo: PB = base.join("repos").join("ootrr");
+        let wt_repo: PB = base.join("wt_repo");
+        std::fs::create_dir_all(mk.join("data")).unwrap();
+        std::fs::create_dir_all(default_repo.join("data")).unwrap();
+        std::fs::create_dir_all(wt_repo.join("data")).unwrap();
+        std::fs::write(default_repo.join("data").join("enemy_placements.json"), "[]").unwrap();
+        std::fs::write(wt_repo.join("data").join("enemy_placements.json"), "[]").unwrap();
+        std::fs::write(
+            mk.join("data").join("enemy-tables-source.json"),
+            r#"{"worktree": "repos/ootrr"}"#,
+        )
+        .unwrap();
+
+        let v_root: Json = validate_path_field("data_dir", wt_repo.to_str().unwrap(), "", "");
+        assert_eq!(v_root.get("ok"), Some(&Json::Bool(true)), "{v_root}");
+
+        let api_default: Api = Api::new(false, false).with_longshot_mod(Some(mk.clone()));
+        assert_eq!(api_default.tables_data_dir(), Some(default_repo.join("data")));
+        assert_eq!(api_default.difficulty_dir(), Some((default_repo.join("data"), false, "repo")));
+
+        let api_override: Api = Api::new(false, false)
+            .with_longshot_mod(Some(mk.clone()))
+            .with_data_dir(Some(wt_repo.clone()));
+        assert_eq!(api_override.tables_data_dir(), Some(wt_repo.join("data")));
+        assert_eq!(api_override.enemy_repo_root(), Some(wt_repo.clone()));
+        assert_eq!(api_override.difficulty_dir(), Some((wt_repo.join("data"), false, "data_dir")));
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    const POT_A: &str = r#"{"name":"Pot A","area":"Kokiri Forest","kind":"pot","vanilla":"Rupee (1)","item":"Obj_Rupee_Green","refs":[{"hash":"100","files":["a.zs"]}]}"#;
+    const POT_B: &str = r#"{"name":"Pot B","area":"Kokiri Forest","kind":"pot","vanilla":"Rupee (1)","item":"Obj_Rupee_Green","refs":[{"hash":"200","files":["b.zs"]}]}"#;
+    const POT_NEW: &str = r#"{"name":"Pot New","area":"Kokiri Forest","kind":"pot","vanilla":"Rupee (1)","item":"Obj_Rupee_Green","refs":[{"hash":"300","files":["n.zs"]}]}"#;
+    const NO_RETIRED: &str = "{\n \"format\": 1,\n \"retire\": [],\n \"locations\": [\n ]\n}\n";
+
+    fn catalog_text(rows: &[&str]) -> String {
+        format!("{{\n \"format\": 1,\n \"locations\": [\n  {}\n ]\n}}\n", rows.join(",\n  "))
+    }
+
+    fn page_at(n: &str, pulled: bool) -> (Api, PB, i64) {
+        let d: PB = std::env::temp_dir().join(format!("ootrr-api-stale-{n}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("locations.json"), catalog_text(&[POT_A, POT_B])).unwrap();
+        std::fs::write(d.join("pots_catalog.json"), NO_RETIRED).unwrap();
+        let a: Api = Api::new(false, false).with_data_dir(Some(d.clone()));
+        let got: Answer = a.answer(&rq("GET", "/api/editor/catalog", &[], ""));
+        let shown: Json = ootrr_core::json::parse(&String::from_utf8(got.body).unwrap()).unwrap();
+        let row: &Json = shown.get("rows").and_then(Json::as_arr).unwrap().iter().find(|r| r.get("name").and_then(Json::as_str) == Some("Pot B")).unwrap();
+        let i: i64 = row.get("idx").and_then(Json::as_i64).unwrap();
+        if pulled {
+            std::fs::write(d.join("locations.json"), catalog_text(&[POT_NEW, POT_A, POT_B])).unwrap();
+        }
+        (a, d, i)
+    }
+
+    fn files_of(d: &P) -> Vec<(String, String)> {
+        let mut out: Vec<(String, String)> = std::fs::read_dir(d).unwrap().map(|e| e.unwrap().path()).map(|f| (f.file_name().unwrap().to_string_lossy().into_owned(), std::fs::read_to_string(&f).unwrap())).collect();
+        out.sort();
+        out
+    }
+
+    fn edit_post(a: &Api, path: &str, body: &str) -> (u16, String) {
+        let r: Answer = a.answer(&rq("POST", path, &[("content-type", "application/json"), ("origin", "http://127.0.0.1:47822")], body));
+        (r.status, String::from_utf8(r.body).unwrap())
+    }
+
+    fn refused_as_stale(n: &str, path: &str, body: &str) {
+        let (a, d, i): (Api, PB, i64) = page_at(n, true);
+        let before: Vec<(String, String)> = files_of(&d);
+        let (st, t): (u16, String) = edit_post(&a, path, &body.replace("IDX", &i.to_string()));
+        let after: Vec<(String, String)> = files_of(&d);
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!((st, after), (409, before), "{t}");
+        assert!(t.contains("Pot B") && t.contains("reload"), "{t}");
+    }
+
+    fn saved_as_before(n: &str, path: &str, body: &str, file: &str, want: &str) {
+        let (a, d, i): (Api, PB, i64) = page_at(n, false);
+        let (st, t): (u16, String) = edit_post(&a, path, &body.replace("IDX", &i.to_string()));
+        let got: String = std::fs::read_to_string(d.join(file)).unwrap();
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!((st, got.as_str()), (200, want), "{t}");
+    }
+
+    #[test]
+    fn a_row_edit_made_before_the_rows_moved_on_disk_is_refused_and_changes_nothing() {
+        refused_as_stale("apply", "/api/editor/apply", r#"{"edits":[{"file":"locations.json","idx":IDX,"was":"Pot B","area":"Lost Woods"}]}"#);
+    }
+
+    #[test]
+    fn an_associate_made_before_the_rows_moved_on_disk_is_refused_and_changes_nothing() {
+        refused_as_stale("assoc", "/api/editor/associate", r#"{"file":"locations.json","idx":IDX,"was":"Pot B","add_refs":[{"hash":"900","files":["z.zs"]}]}"#);
+    }
+
+    #[test]
+    fn an_associate_that_takes_a_hash_from_a_row_that_moved_on_disk_is_refused_and_changes_nothing() {
+        refused_as_stale("assoc-take", "/api/editor/associate", r#"{"file":"locations.json","idx":0,"was":"Pot New","add_refs":[{"hash":"200","files":["b.zs"]}],"remove_from":[{"idx":IDX,"was":"Pot B","hash":"200"}]}"#);
+    }
+
+    #[test]
+    fn a_create_that_takes_a_hash_from_a_row_that_moved_on_disk_is_refused_and_changes_nothing() {
+        refused_as_stale("create-take", "/api/editor/create", r#"{"file":"locations.json","name":"Pot C","area":"Kokiri Forest","kind":"pot","folder":"KokiriForest","refs":[{"hash":"200","files":["b.zs"]}],"remove_from":[{"idx":IDX,"was":"Pot B","hash":"200"}]}"#);
+    }
+
+    #[test]
+    fn a_retire_by_index_made_before_the_rows_moved_on_disk_is_refused_and_changes_nothing() {
+        refused_as_stale("retire", "/api/editor/retire", r#"{"file":"locations.json","idx":IDX,"was":"Pot B","retired":true}"#);
+    }
+
+    #[test]
+    fn a_vanilla_edit_made_before_the_rows_moved_on_disk_is_refused_and_changes_nothing() {
+        refused_as_stale("vanilla", "/api/editor/vanilla", r#"{"catalog":{"file":"locations.json","idx":IDX,"was":"Pot B","vanilla":"Rupee (5)","item":"Obj_Rupee_Blue"}}"#);
+    }
+
+    #[test]
+    fn a_row_edit_made_against_the_rows_on_disk_saves_the_bytes_it_always_did() {
+        saved_as_before(
+            "apply-ok",
+            "/api/editor/apply",
+            r#"{"edits":[{"file":"locations.json","idx":IDX,"was":"Pot B","area":"Lost Woods"}]}"#,
+            "locations.json",
+            &catalog_text(&[POT_A, &POT_B.replace("Kokiri Forest", "Lost Woods")]),
+        );
+        saved_as_before(
+            "assoc-ok",
+            "/api/editor/associate",
+            r#"{"file":"locations.json","idx":IDX,"was":"Pot B","add_refs":[{"hash":"900","files":["z.zs"]}]}"#,
+            "locations.json",
+            &catalog_text(&[POT_A, &POT_B.replace("]}]}", "]},{\"hash\":\"900\",\"files\":[\"z.zs\"]}]}")]),
+        );
+        let made: &str = r#"{"name":"Pot C","area":"Kokiri Forest","kind":"pot","vanilla":"","item":"","conf":"forced","folder":"KokiriForest","via":"drop","age":"both","refs":[{"hash":"200","files":["b.zs"]}],"ev":["new"]}"#;
+        saved_as_before(
+            "create-ok",
+            "/api/editor/create",
+            r#"{"file":"locations.json","name":"Pot C","area":"Kokiri Forest","kind":"pot","folder":"KokiriForest","refs":[{"hash":"200","files":["b.zs"]}],"remove_from":[{"idx":IDX,"was":"Pot B","hash":"200"}]}"#,
+            "locations.json",
+            &catalog_text(&[POT_A, &POT_B.replace("[{\"hash\":\"200\",\"files\":[\"b.zs\"]}]", "[]"), made]),
+        );
+        saved_as_before(
+            "retire-ok",
+            "/api/editor/retire",
+            r#"{"file":"locations.json","idx":IDX,"was":"Pot B","retired":true}"#,
+            "pots_catalog.json",
+            &NO_RETIRED.replace("[],", "[\"Pot B\"],"),
+        );
+        saved_as_before(
+            "vanilla-ok",
+            "/api/editor/vanilla",
+            r#"{"catalog":{"file":"locations.json","idx":IDX,"was":"Pot B","vanilla":"Rupee (5)","item":"Obj_Rupee_Blue"}}"#,
+            "locations.json",
+            &catalog_text(&[POT_A, &POT_B.replace("Rupee (1)", "Rupee (5)").replace("Obj_Rupee_Green", "Obj_Rupee_Blue")]),
+        );
+    }
+
+    #[test]
+    fn live_graph_finds_the_games_map_by_name_then_by_family() {
+        let def = |base: &str, variant: bool| crate::maps::Def { base: base.to_string(), area: base.to_string(), body: base.to_string(), tiles: std::collections::BTreeSet::new(), variant };
+        let defs: Vec<crate::maps::Def> = vec![def("KokiriForest_Child", false), def("KokiriForest_Adult", false), def("HyruleField", false), def("HyruleField_Night", true)];
+        assert_eq!(ground_map(&defs, "KokiriForest_Adult").as_deref(), Some("KokiriForest_Adult"));
+        assert_eq!(ground_map(&defs, "HyruleField").as_deref(), Some("HyruleField"));
+        assert_eq!(ground_map(&defs, "HyruleField_Child").as_deref(), Some("HyruleField"));
+        assert_eq!(ground_map(&defs, "KokiriForest").as_deref(), Some("KokiriForest_Child"));
+        assert_eq!(ground_map(&defs, "FireTemple"), None);
+        assert_eq!(ground_map(&[], "HyruleField"), None);
     }
 }

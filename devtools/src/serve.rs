@@ -6,7 +6,7 @@ use std::thread;
 use std::time::Duration;
 
 use ootrr_core::error::Res;
-use ootrr_web::req::{Limits, read_req};
+use ootrr_web::req::{Limits, Req, read_req};
 use ootrr_web::resp::reason;
 
 use crate::api::{Answer, Api};
@@ -14,18 +14,36 @@ use crate::api::{Answer, Api};
 pub const PORT: u16 = 47822;
 pub const HELLO: &str = "OOTRR stdio";
 pub const TOKEN_ENV: &str = "OOTRR_STDIO_TOKEN";
-const CSP: &str = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
+const CSP: &str = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'";
 const WAIT: Duration = Duration::from_secs(10);
 const MAX: usize = 32;
 
-fn bytes(a: &Answer) -> Vec<u8> {
+pub trait Site: Send + Sync + 'static {
+    fn answer(&self, r: &Req) -> Answer;
+    fn frames(&self) -> String;
+}
+
+impl Site for Api {
+    fn answer(&self, r: &Req) -> Answer {
+        Api::answer(self, r)
+    }
+
+    fn frames(&self) -> String {
+        match self.score_port() {
+            Some(p) => format!("frame-ancestors 'self'; frame-src 'self' http://127.0.0.1:{p} http://localhost:{p}"),
+            None => "frame-ancestors 'self'".to_string(),
+        }
+    }
+}
+
+fn bytes(a: &Answer, frames: &str) -> Vec<u8> {
     let open: &str = if a.open {
         "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET\r\nAccess-Control-Allow-Headers: *\r\nAccess-Control-Allow-Private-Network: true\r\n"
     } else {
         ""
     };
     let mut out: Vec<u8> = format!(
-        "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nContent-Security-Policy: {CSP}\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n{open}Connection: close\r\n\r\n",
+        "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nContent-Security-Policy: {CSP}; {frames}\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n{open}Connection: close\r\n\r\n",
         a.status,
         reason(a.status),
         a.kind,
@@ -36,17 +54,17 @@ fn bytes(a: &Answer) -> Vec<u8> {
     out
 }
 
-fn one<R: Read>(inp: &mut R, api: &Api) -> Vec<u8> {
+fn one<R: Read, S: Site>(inp: &mut R, site: &S) -> Vec<u8> {
     match read_req(inp, &Limits::DEFAULT) {
-        Ok(r) => bytes(&api.answer(&r)),
-        Err(f) => bytes(&Answer::fail(&f)),
+        Ok(r) => bytes(&site.answer(&r), &site.frames()),
+        Err(f) => bytes(&Answer::fail(&f), &site.frames()),
     }
 }
 
-fn client(mut s: TcpStream, api: &Api) -> Res<()> {
+fn client<S: Site>(mut s: TcpStream, site: &S) -> Res<()> {
     s.set_read_timeout(Some(WAIT))?;
     s.set_write_timeout(Some(WAIT))?;
-    let out: Vec<u8> = one(&mut s.try_clone()?, api);
+    let out: Vec<u8> = one(&mut s.try_clone()?, site);
     s.write_all(&out)?;
     s.flush()?;
     Ok(())
@@ -56,16 +74,16 @@ pub fn listen(port: u16) -> Res<TcpListener> {
     Ok(TcpListener::bind((Ipv4Addr::LOCALHOST, port))?)
 }
 
-pub fn run(l: TcpListener, api: Arc<Api>) -> Res<()> {
+pub fn run<S: Site>(l: TcpListener, site: Arc<S>) -> Res<()> {
     let busy: Arc<AtomicUsize> = Arc::new(AtomicUsize::new(0));
     for s in l.incoming().flatten() {
         if busy.load(Ordering::SeqCst) >= MAX {
             continue;
         }
-        let (api, busy): (Arc<Api>, Arc<AtomicUsize>) = (Arc::clone(&api), Arc::clone(&busy));
+        let (site, busy): (Arc<S>, Arc<AtomicUsize>) = (Arc::clone(&site), Arc::clone(&busy));
         busy.fetch_add(1, Ordering::SeqCst);
         thread::spawn(move || {
-            let _ = client(s, &api);
+            let _ = client(s, &*site);
             busy.fetch_sub(1, Ordering::SeqCst);
         });
     }
@@ -102,7 +120,7 @@ mod tests {
 
     #[test]
     fn only_an_open_answer_names_other_sites() {
-        let a = |open: bool| String::from_utf8(bytes(&Answer { status: 200, kind: "text/plain", body: b"x".to_vec(), open })).unwrap();
+        let a = |open: bool| String::from_utf8(bytes(&Answer { status: 200, kind: "text/plain", body: b"x".to_vec(), open }, "")).unwrap();
         assert!(a(true).contains("Access-Control-Allow-Origin: *\r\n"));
         assert!(a(true).contains("Access-Control-Allow-Private-Network: true\r\n"));
         assert!(!a(false).contains("Access-Control"));
@@ -118,6 +136,15 @@ mod tests {
             assert!(t.starts_with("HTTP/1.1 200 "), "{p}: {t}");
             assert!(t.contains("\r\nCache-Control: no-store\r\n"), "{p}");
         }
+    }
+
+    #[test]
+    fn devtools_may_show_only_its_own_score_page_in_a_frame() {
+        let page = |api: &Api| String::from_utf8(one(&mut GET.as_bytes(), api)).unwrap();
+        let off: String = page(&Api::new(false, false));
+        assert!(off.contains("frame-ancestors 'self'\r\n") && off.contains("\"score_port\":null"), "{off}");
+        let on: String = page(&Api::new(false, false).with_score_port(Some(5)));
+        assert!(on.contains("frame-src 'self' http://127.0.0.1:5 http://localhost:5\r\n") && on.contains("\"score_port\":5"), "{on}");
     }
 
     #[test]

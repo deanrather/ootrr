@@ -152,10 +152,7 @@ fn map_bytes(raw: &[u8], hashes: &[u64]) -> Res<Vec<u8>> {
 fn flow_bytes(raw: &[u8], flow: &str, event: &str, to: &str) -> Res<Vec<u8>> {
     let mut b: Bf = Bf::parse(raw)?;
     patch_flow_to(&mut b, flow, event, to)?;
-    let out: Vec<u8> = b.write()?;
-    if Bf::parse(&out)? != b {
-        return Err(Error::Format("bombchu open: the patched flow does not parse back"));
-    }
+    let out: Vec<u8> = b.write_checked()?;
     Ok(out)
 }
 
@@ -235,4 +232,25 @@ mod tests {
         assert!(Bowl::Vanilla.exp().is_none());
     }
 
+    #[test]
+    fn the_bag_choice_waits_for_the_bombchu_bag_when_bombchus_have_their_own_and_its_menu_text_says_so() {
+        use crate::settings::model::Value;
+        let pick = |bag: &str| -> Bowl {
+            let mut s: crate::settings::Settings = crate::settings::Settings::default();
+            s.set(crate::bombchu_bag::SETTING, Value::s(bag)).unwrap();
+            s.set(SETTING, Value::s("bomb_bag")).unwrap();
+            let mut bad: Vec<String> = Vec::new();
+            let b: crate::bombchu_bag::Bag = crate::bombchu_bag::read(&s, &mut bad);
+            let bowl: Bowl = read(&s, b, &mut bad);
+            assert!(bad.is_empty(), "{bad:?}");
+            bowl
+        };
+        assert_eq!(pick("off"), Bowl::BombBag);
+        assert_eq!(pick("one"), Bowl::BombchuBag);
+        assert_eq!(Bowl::BombchuBag.exp(), Some(crate::start_defaults::Edit::Exp(BOWL_EXP.to_string(), vec![(0, crate::bombchu_bag::guard::OWNED.to_string())])));
+        let schema: crate::settings::Schema = crate::settings::list::build();
+        let c: &crate::settings::model::Choice = schema.get(SETTING).unwrap().choices.iter().find(|c| c.id == "bomb_bag").unwrap();
+        assert_ne!(c.label, "Bomb Bag", "the label alone reads as any Bomb Bag");
+        assert!(c.tip.contains("Bomb Bag") && c.tip.contains("Bombchu Bag"), "{}", c.tip);
+    }
 }

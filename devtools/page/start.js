@@ -1,15 +1,15 @@
 "use strict";
 function applyLongshotGate(on) {
   window.LONGSHOT_MOD = !!on;
-  for (const id of ["tab-recolor", "em-btn", "gs-btn", "sv-btn"]) {
+  for (const id of ["em-btn", "gs-btn", "sv-btn"]) {
     const node = $(id);
     if (node) node.style.display = window.LONGSHOT_MOD ? "" : "none";
   }
   if (window.EditorModes && typeof window.EditorModes.refresh === "function") {
     window.EditorModes.refresh();
   }
-  if (!window.LONGSHOT_MOD && window.DevTools && window.DevTools.currentTab() === "recolor") {
-    window.DevTools.switchTab("map");
+  for (const studio of [window.RecolorStudio, window.ScaleStudio]) {
+    if (studio && typeof studio.gateChanged === "function") studio.gateChanged();
   }
 }
 async function begin() {
@@ -19,7 +19,7 @@ async function begin() {
   if (!HOSTED) { L.on = info.live; L.off = !info.live; }
   showLive();
   teleportShow();
-  if (!info.open) { if (!new URLSearchParams(location.hash.slice(1)).has("ltab")) ltabShow("settings"); for (const k of ["maps", "dfilters", "mods"]) $(k).textContent = "no game is open"; $("source").textContent = `OOTRR ${info.commit || "(commit not known)"}`; status(); return; }
+  if (!info.open) { if (!/[#&]l?tab=/.test(location.hash)) ltabShow("settings"); for (const k of ["maps", "dfilters", "mods"]) $(k).textContent = "no game is open"; $("source").textContent = `OOTRR ${info.commit || "(commit not known)"}`; status(); return; }
   if (!await loadMaps()) return;
   const j = await get("/api/search");
   P.checks = j.checks; P.byName = new Map(j.checks.map(c => [c.n, c]));

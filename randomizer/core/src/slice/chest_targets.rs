@@ -136,7 +136,7 @@ pub(crate) fn actors_for(d: &Data, seed: &SeedFile) -> Res<BM<String, String>> {
             crate::open_world::ruto_bottle::fit_actors(d, item, locs.len(), &mut acts);
         }
         crate::child_wallet::fit_actors(d, pl.child_wallet, item, locs.len(), &mut acts);
-        if pl.souls.on() || pl.enemy_souls {
+        if pl.souls.on() || pl.enemy_souls || pl.gold_souls {
             crate::boss_souls::pool::fit_actors(d, item, locs.len(), &mut acts);
         }
         if hunt && item == crate::triforce::ITEM {
@@ -303,7 +303,7 @@ pub(crate) fn targets_with(d: &Data, seed: &SeedFile, roam: bool, fixed: &BM<Str
             None => fixed.get(loc).or_else(|| given.get(loc)).cloned().ok_or_else(|| E::Msg(format!("{loc} was given no item actor")))?,
         };
         // A story chest or the Treasure Chest Game prize keeps its event; its key is credited
-        // after it (crate::debug_names::stage_credit_chests).
+        // after it (crate::dungeon_credit::gets::stage_credit_chests).
         let story: bool = loc == crate::slice::treasure::LOC || d.cat.by_name(loc).is_some_and(|l| l.refs.iter().any(|r| d.events.keep.contains(&r.hash)));
         let key: Option<&'static str> = if new.kind == "SmallKey" && !story {
             let name: &str = new.dungeon.as_deref().unwrap_or("");

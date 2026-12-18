@@ -108,7 +108,7 @@ fn the_groups_hold_each_box_once_and_their_settings_sit_on_the_named_pages() {
 #[test]
 fn every_closed_box_says_how_to_open_it_from_the_defaults() {
     let s: Settings = Settings::default();
-    let want: [(&str, &str, &str); 10] = [
+    let want: [(&str, &str, &str); 11] = [
         ("shops", "shuffle_shops", "Shop deals aren't shuffled. Set Shopsanity to 1 Item or more, on the Shuffle page."),
         ("songs", "shuffle_songs", "Songs aren't shuffled. Turn on Songs, on the Shuffle page."),
         ("rewards", "shuffle_dungeon_rewards", "Dungeon Rewards aren't shuffled. Turn on Dungeon Rewards, on the Dungeons page."),
@@ -119,6 +119,7 @@ fn every_closed_box_says_how_to_open_it_from_the_defaults() {
         ("rocks", "shuffle_rocks", "Small Rocks aren't shuffled. Set Small Rocks to Overworld only or Everywhere, on this page."),
         ("grass", "shuffle_grass", "Grass isn't shuffled. Turn on Grass, on this page."),
         ("hives", "shuffle_beehives", "Beehives aren't shuffled. Turn on Beehives, on this page."),
+        ("enemies", "shuffle_enemy_items", "Enemy items aren't shuffled. Turn on Shuffle Enemy Items, on this page."),
     ];
     let shut_ids: Vec<&str> = BOXES.iter().map(|b| b.0).filter(|id| !is_open(&s, id)).collect();
     assert_eq!(shut_ids, want.iter().map(|w| w.0).collect::<Vec<_>>());
@@ -181,8 +182,8 @@ fn the_default_counts_and_notes_match_the_census() {
     let d: Data = Data::load().unwrap();
     let got: PagePlaces = matches_census(&d, &Settings::default());
     assert_eq!(got.warning, "");
-    assert_eq!(got.boxes.iter().filter_map(|b| b.count).sum::<usize>(), 245);
-    for (id, n) in [("chests", 173), ("hearts", 15), ("boss_hearts", 8), ("loose", 1), ("skulltulas", 5), ("scrubs", 1)] {
+    assert_eq!(got.boxes.iter().filter_map(|b| b.count).sum::<usize>(), 247);
+    for (id, n) in [("chests", 175), ("hearts", 15), ("boss_hearts", 8), ("loose", 1), ("skulltulas", 5), ("scrubs", 1)] {
         assert_eq!(of(&got, id).count, Some(n), "{id}");
     }
     assert_eq!(noted(&got, "chests"), "");
@@ -449,6 +450,7 @@ parts!(
     rocks_listed_counts = 15,
     grass_listed_counts = 16,
     hives_listed_counts = 17,
+    enemies_listed_counts = 18,
 );
 
 #[test]

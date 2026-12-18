@@ -5,8 +5,12 @@ use crate::romfs::Romfs as Rf;
 use crate::staging::Out as Ou;
 
 pub fn add_flags_mode(raw: &[u8], mode: crate::enemy_souls::Mode, start_flags: &[&str]) -> R<Vec<u8>> {
+    add_flags_gold(raw, mode, false, start_flags)
+}
+
+pub fn add_flags_gold(raw: &[u8], mode: crate::enemy_souls::Mode, gold: bool, start_flags: &[&str]) -> R<Vec<u8>> {
     let mut y: By = By::parse(raw)?;
-    let rows: Vec<(String, bool)> = crate::enemy_souls::souls::flags_for(mode).into_iter().map(|n| {
+    let rows: Vec<(String, bool)> = crate::enemy_souls::souls::flags_gold(mode, gold).into_iter().map(|n| {
         let on: bool = start_flags.contains(&n.as_str());
         (n, on)
     }).collect();
@@ -23,13 +27,17 @@ pub fn add_flags(raw: &[u8]) -> R<Vec<u8>> {
 }
 
 pub fn stage_mode(rf: &mut Rf, more: &mut Vec<Ou>, mode: crate::enemy_souls::Mode, start_flags: &[&str]) -> R<()> {
-    if !mode.on() {
+    stage_gold(rf, more, mode, false, start_flags)
+}
+
+pub fn stage_gold(rf: &mut Rf, more: &mut Vec<Ou>, mode: crate::enemy_souls::Mode, gold: bool, start_flags: &[&str]) -> R<()> {
+    if !mode.on() && !gold {
         return Ok(());
     }
     let owned: Vec<String> = start_flags.iter().map(|s| (*s).to_string()).collect();
     mg(rf, more, crate::chest_slot::LIST, move |raw: &[u8]| {
         let refs: Vec<&str> = owned.iter().map(String::as_str).collect();
-        add_flags_mode(raw, mode, &refs)
+        add_flags_gold(raw, mode, gold, &refs)
     })
 }
 
@@ -81,5 +89,36 @@ mod tests {
         let trues: usize = srows[old.len()..].iter().filter(|r| r.get("DefaultValue") == Some(&N::Bool(true))).count();
         assert_eq!(trues, 2);
         eprintln!("flag list: {} saved Bools vanilla, {} with enemy souls on, {} off", old.len(), back.len(), old.len());
+    }
+
+    #[test]
+    fn the_gold_skulltula_soul_adds_one_saved_flag_alone_and_with_enemy_souls_and_refuses_a_second_patch() {
+        let r: PB = ootrr_game::test_romfs::path();
+        if !r.join("Pack").join("ZsDic.pack.zs").is_file() {
+            eprintln!("skipped: no romfs at {}, set OOTRR_ROMFS", r.display());
+            return;
+        }
+        let mut rf: Rf = Rf::open(&r).unwrap();
+        let raw: Vec<u8> = rf.read_zs(crate::chest_slot::LIST).unwrap();
+        let old: Vec<N> = rows(&By::parse(&raw).unwrap());
+        let gold: String = crate::enemy_souls::souls::GOLD[0].flag.to_string();
+        assert!(!old.contains(&crate::ap::saved::row(&gold)));
+        let alone: Vec<u8> = add_flags_gold(&raw, crate::enemy_souls::Mode::Off, true, &[]).unwrap();
+        let new: Vec<N> = rows(&By::parse(&alone).unwrap());
+        assert_eq!(&new[..old.len()], &old[..]);
+        assert_eq!(&new[old.len()..], &[crate::ap::saved::row(&gold)]);
+        let both: Vec<u8> = add_flags_gold(&raw, crate::enemy_souls::Mode::Enemies, true, &[]).unwrap();
+        let rows_both: Vec<N> = rows(&By::parse(&both).unwrap());
+        assert_eq!(rows_both.len(), old.len() + 40);
+        assert_eq!(rows_both.iter().filter(|x| **x == crate::ap::saved::row(&gold)).count(), 1);
+        assert!(add_flags_gold(&alone, crate::enemy_souls::Mode::Off, true, &[]).is_err(), "a second patch adds the same flag again");
+        let mut off: Vec<Ou> = Vec::new();
+        stage_gold(&mut rf, &mut off, crate::enemy_souls::Mode::Off, false, &[]).unwrap();
+        assert!(off.is_empty());
+        let mut on: Vec<Ou> = Vec::new();
+        stage_gold(&mut rf, &mut on, crate::enemy_souls::Mode::Off, true, &[]).unwrap();
+        assert_eq!(on.len(), 1);
+        let back: Vec<N> = rows(&By::parse(&rf.zs.decompress(&on[0].z).unwrap()).unwrap());
+        assert_eq!(back.len(), old.len() + 1);
     }
 }

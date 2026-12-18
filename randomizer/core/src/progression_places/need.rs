@@ -16,6 +16,7 @@ pub const ROUNDS: usize = 16;
 pub const TRIES: usize = 40;
 pub const FILL_TRIES: u32 = 80;
 pub const ROUTE_TRIES: usize = 6;
+pub const DEEP_TRIES: u32 = 60;
 
 pub fn needed(w: &World, place: &Placement) -> Option<BS<LocId>> {
     let sp: crate::spoiler::Spoiler = crate::spoiler::playthrough(w, place).ok()?;
@@ -81,7 +82,7 @@ pub fn estimate(
     Some(out)
 }
 
-fn sphere_of(w: &World, place: &Placement, free: &[LocId]) -> Vec<usize> {
+pub(crate) fn sphere_of(w: &World, place: &Placement, free: &[LocId]) -> Vec<usize> {
     let mut out: Vec<usize> = vec![usize::MAX; w.locs.len()];
     let mut s: Search = Search::new(w);
     let mut n: usize = 0;
@@ -378,6 +379,7 @@ impl Ctx<'_> {
         fb: &Fallbacks,
         rng: &mut Rng,
         shuffle: bool,
+        room: Option<usize>,
     ) -> Option<Route> {
         let mut fixed0: Placement = base.clone();
         let mut entries: Vec<(LocId, ItemId)> = Vec::with_capacity(self.free.len());
@@ -443,10 +445,28 @@ impl Ctx<'_> {
             t1.reverse();
             t2.reverse();
         }
-        for k in t0.into_iter().chain(t1).chain(t2) {
+        let prune: Vec<usize> = match room {
+            None => t0.into_iter().chain(t1.drain(..)).chain(t2.drain(..)).collect(),
+            Some(_) => t0,
+        };
+        for k in prune {
             active[k] = false;
             if !wins(&active) {
                 active[k] = true;
+            }
+        }
+        if let Some(room) = room {
+            let mut held: usize = active.iter().filter(|a| **a).count();
+            for k in t1.into_iter().chain(t2) {
+                if held <= room {
+                    break;
+                }
+                active[k] = false;
+                if wins(&active) {
+                    held -= 1;
+                } else {
+                    active[k] = true;
+                }
             }
         }
         let mut stay_used: Vec<(LocId, ItemId)> = Vec::new();
@@ -524,12 +544,13 @@ impl Ctx<'_> {
         fb: &Fallbacks,
         rng: &mut Rng,
         shuffle_route: bool,
+        deep: bool,
     ) -> Option<Filled> {
         let open_count: usize = self.free.iter().filter(|l| self.open(**l) && !plan.iter().any(|x| x.0 == **l)).count();
         let mut picked: Option<Route> = None;
         let tries: usize = if shuffle_route { ROUTE_TRIES } else { 1 };
         for t in 0..tries {
-            let cand: Route = self.pick_route(base, plan, fb, rng, shuffle_route && t + 1 < tries)?;
+            let cand: Route = self.pick_route(base, plan, fb, rng, shuffle_route && t + 1 < tries, deep.then_some(open_count))?;
             let fits: bool = cand.0.len() <= open_count;
             let better: bool = match &picked {
                 None => true,
@@ -777,7 +798,8 @@ impl Ctx<'_> {
         for attempt in 0..FILL_TRIES {
             watch.tick()?;
             let shuffle_route: bool = attempt % 4 != 3;
-            let Some(mut got) = self.guided_once(base, plan, fb, rng, shuffle_route) else {
+            let deep: bool = attempt < DEEP_TRIES;
+            let Some(mut got) = self.guided_once(base, plan, fb, rng, shuffle_route, deep) else {
                 continue;
             };
             if keep(&got.place) {

@@ -1,4 +1,7 @@
+#[cfg(test)]
+pub(crate) mod kit;
 pub mod look;
+pub mod pot;
 
 use crate::error::{Error as E, Res};
 use crate::logic_json::Json;

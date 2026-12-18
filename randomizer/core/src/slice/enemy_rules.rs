@@ -2,7 +2,7 @@ use std::collections::{BTreeSet as Set, HashMap as Map};
 
 use crate::difficulty::enemy_bound::{self as eb, Verdict as Vd};
 use crate::difficulty::gates as gt;
-use crate::enemy_rando::data::{Data as Ed, Gate as Eg, Opens as Op, Scope as Sc, Source as Sr};
+use crate::enemy_rando::data::{Age as Ag, Data as Ed, Gate as Eg, Opens as Op, Placement as Pl, Scope as Sc, Source as Sr};
 use crate::enemy_rando::plan::{Add as Ad, Pick as Pk};
 use crate::error::{Error as E, Res};
 use crate::logic_json::Json;
@@ -176,6 +176,27 @@ pub fn souled_mode(d: &Ed, picks: &[Pk], mode: crate::enemy_souls::Mode) -> Map<
 
 fn traced(g: &Eg) -> Option<&Op> {
     g.opens.as_ref().filter(|o| g.is_gate && !(o.locations.is_empty() && o.exits.is_empty() && o.entries.is_empty()))
+}
+
+pub fn per_placement_term(d: &Ed, p: &Pl, by: &Map<&str, &str>) -> Res<String> {
+    per_placement_term_with(d, p, by, &Map::new())
+}
+
+pub fn per_placement_term_with(d: &Ed, p: &Pl, by: &Map<&str, &str>, held: &Map<String, String>) -> Res<String> {
+    let kind: &str = by.get(p.id.as_str()).copied().unwrap_or(p.kind.as_str());
+    let Some(kill) = d.kind(kind).and_then(|k| k.can_kill.as_ref()) else {
+        return Err(E::Msg(format!("enemy rules: {} holds a check but its final kind {kind} has no kill helper to ask of the logic", p.id)));
+    };
+    let term: &str = held.get(&p.id).map(String::as_str).unwrap_or(kill.as_str());
+    let mut out: String = match p.age {
+        Ag::Child => format!("is_child and {term}"),
+        Ag::Adult => format!("is_adult and {term}"),
+        Ag::Both => term.to_string(),
+    };
+    if let Some(r) = p.requires.as_deref() {
+        out = format!("{out} and ({r})");
+    }
+    Ok(out)
 }
 
 pub fn terms(picks: &[Pk], d: &Ed) -> Res<Vec<Term>> {
@@ -562,11 +583,13 @@ mod tests {
         let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
         let ed: &ed::Data = ed::data().unwrap();
         let all: Vec<crate::settings::presets::Preset> = crate::settings::presets::builtin().unwrap();
-        assert_eq!(all.len(), 7, "add a part for the new built-in preset");
+        assert_eq!(all.len(), 10, "add a part for the new built-in preset");
         let p: &crate::settings::presets::Preset = &all[k];
         let base: crate::settings::Settings = p.apply(&crate::settings::Settings::default()).unwrap();
         let mut with: crate::settings::Settings = base.clone();
         with.set(crate::difficulty::RANDOMIZER, crate::settings::Value::s("random")).unwrap();
+        let mut without: crate::settings::Settings = base.clone();
+        without.set(crate::difficulty::RANDOMIZER, crate::settings::Value::s("off")).unwrap();
         let plan_s: crate::slice::support::Plan = crate::slice::support::plan(&with).unwrap();
         let (mut differ, mut checked, mut rooms, mut moved, mut lost): (usize, usize, usize, usize, usize) = (0, 0, 0, 0, 0);
         for i in 0..SEEDS {
@@ -608,7 +631,7 @@ mod tests {
                     lost += 1;
                 }
             }
-            let off: Generated = generate_data(&d, &base, &seed, &told).unwrap();
+            let off: Generated = generate_data(&d, &without, &seed, &told).unwrap_or_else(|e| panic!("{} {seed} with the option off: {e}", p.id));
             differ += (off.seed_file.placements != g.seed_file.placements) as usize;
             assert_ne!(off.seed_file.settings_string, g.seed_file.settings_string);
         }
@@ -617,7 +640,7 @@ mod tests {
         println!("{}: {SEEDS} seeds generated with Pure random, {checked} also replayed in a rebuilt world ({moved} skipped for entrances, {lost} not won in the plain world, shops on {}), {rooms} changed rooms, {differ} of {SEEDS} seeds place items differently from the option off", p.id, plan_s.shops.on());
     }
 
-    parts!(preset_run, preset_0_is_beatable_with_the_logic_option = 0, preset_1_is_beatable_with_the_logic_option = 1, preset_2_is_beatable_with_the_logic_option = 2, preset_3_is_beatable_with_the_logic_option = 3, preset_4_is_beatable_with_the_logic_option = 4, preset_5_is_beatable_with_the_logic_option = 5, preset_6_is_beatable_with_the_logic_option = 6);
+    parts!(preset_run, preset_0_is_beatable_with_the_logic_option = 0, preset_1_is_beatable_with_the_logic_option = 1, preset_2_is_beatable_with_the_logic_option = 2, preset_3_is_beatable_with_the_logic_option = 3, preset_4_is_beatable_with_the_logic_option = 4, preset_5_is_beatable_with_the_logic_option = 5, preset_6_is_beatable_with_the_logic_option = 6, preset_7_is_beatable_with_the_logic_option = 7, preset_8_is_beatable_with_the_logic_option = 8, preset_9_is_beatable_with_the_logic_option = 9);
 
     #[test]
     fn a_name_that_is_missing_or_double_is_refused() {
@@ -875,7 +898,10 @@ mod tests {
     ];
 
     const MARKS: [&str; 6] = ["child_only(Kokiri_Sword)", "adult_attack", "adult_melee", "armed_melee", "armed_any", "can_child_attack"];
-    const NOT_KILLS: [(&str, &str); 1] = [("Hideout Break Room Pot 1", "a pot the guard only watches over")];
+    const NOT_KILLS: [(&str, &str); 2] = [
+        ("Hideout Break Room Pot 1", "a pot the guard only watches over"),
+        ("GC Sign Correct Cut Chest", "the sword cuts the grotto's puzzle signs, nothing is fought"),
+    ];
 
     fn spots() -> Vec<(String, String, String)> {
         let mut out: Vec<(String, String, String)> = Vec::new();

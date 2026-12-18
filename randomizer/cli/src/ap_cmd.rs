@@ -137,6 +137,7 @@ pub fn export(a: &[String]) -> Res<()> {
     }
     let d: Data = Data::load()?;
     let mut index: Vec<Json> = Vec::new();
+    let mut lost: usize = 0;
     for p in presets::builtin()? {
         let s: Settings = p.apply(&Settings::default())?;
         match ap::export::export_with(&d, &s, &p.id, ap::export::SEED, if probes.is_some() { 40 } else { 0 }) {
@@ -149,12 +150,15 @@ pub fn export(a: &[String]) -> Res<()> {
                 println!("{}: {} bytes, {} shuffled", p.id, text.len(), b.get("free").and_then(|v| v.as_arr()).map(|v| v.len()).unwrap_or(0));
                 index.push(Json::obj().with("id", Json::Str(p.id.clone())).with("name", Json::Str(p.name.clone())).with("tip", Json::Str(p.tip.clone())));
             }
-            Err(e) => println!("{}: skipped, {e}", p.id),
+            Err(e) => {
+                lost += !ap::export::unsupported(&e) as usize;
+                println!("{}: skipped, {e}", p.id);
+            }
         }
     }
     std::fs::write(out.join("presets.json"), Json::Arr(index).to_string())?;
     std::fs::write(out.join("names.json"), ap::export::names(&d)?.to_string())?;
-    Ok(())
+    crate::failures::none(lost, "presets could not be exported")
 }
 
 pub fn build(a: &[String]) -> Res<()> {
@@ -180,4 +184,28 @@ pub fn build(a: &[String]) -> Res<()> {
     print!("{}", b.report);
     println!("mod written to {}", b.root.display());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bug_ap_export_fails_when_a_preset_is_one_archipelago_cannot_use() {
+        let dir: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr_ap_export_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let r: Res<()> = export(&[dir.to_string_lossy().into_owned()]);
+        assert!(r.is_ok(), "{r:?}");
+        let text: String = std::fs::read_to_string(dir.join("presets.json")).unwrap();
+        let ids: Vec<String> = ootrr_core::json::parse(&text).unwrap().as_arr().unwrap().iter().filter_map(|p| p.get("id").and_then(|v| v.as_str()).map(String::from)).collect();
+        let d: Data = Data::load().unwrap();
+        let skipped: Vec<presets::Preset> = presets::builtin().unwrap().into_iter().filter(|p| !ids.contains(&p.id)).collect();
+        assert!(!skipped.is_empty() && ids.contains(&"default".to_string()), "{ids:?}");
+        for p in &skipped {
+            let e: Error = ap::export::export_with(&d, &p.apply(&Settings::default()).unwrap(), &p.id, ap::export::SEED, 0).err().unwrap();
+            assert!(ap::export::unsupported(&e), "{}: {e}", p.id);
+            assert!(!dir.join(format!("{}.json", p.id)).exists(), "{}", p.id);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

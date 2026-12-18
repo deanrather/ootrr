@@ -307,6 +307,7 @@ pub fn check(d: &Data, p: &Patch) -> Res<Checked> {
         notes.push(format!("OOTRR's own search cannot beat this world even with every item from the other worlds, so this app's logic is not the room's. {}", p.version_hint()));
     }
     let mut seed: SeedFile = SeedFile::new(&p.seed, &s, &d.scan.game, own)?;
+    seed.asked = (s != loaded.settings).then(|| loaded.settings.encode()).transpose()?;
     if let Some(mut l) = lay {
         crate::shops::layout::fill_deals(&mut l, &seed.placements)?;
         seed.shops = crate::shops::seed::entries(&l);

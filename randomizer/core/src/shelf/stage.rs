@@ -712,7 +712,7 @@ mod tests {
         let mut langs: Vec<String> = rf.list("Mals").unwrap().into_iter().filter(|f| f.ends_with(text::ARCHIVE_TAIL)).collect();
         langs.sort();
         let stock: Vec<u8> = rf.read_zs(&langs[0]).unwrap();
-        let mals: Vec<u8> = crate::dungeon_packs::text_file(&stock, &packs, crate::dungeon_text::is_english(&langs[0])).unwrap();
+        let mals: Vec<u8> = crate::dungeon_packs::text_file(&stock, &packs, crate::dungeon_text::is_english(&langs[0]), None).unwrap();
         for (a, m) in &want {
             let from: Option<&PB> = crate::dungeon_packs::by_name(a).map(|_| &base);
             match actor::make(&mut rf, from, a, m.as_deref(), &crate::shelf::shelf_name(a, 10), 10) {

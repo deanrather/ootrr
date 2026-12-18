@@ -17,6 +17,7 @@ mod cli;
 mod cross;
 mod crowd;
 mod cut;
+mod data_lock;
 mod deps;
 mod diff;
 mod difficulty;
@@ -28,8 +29,10 @@ mod export;
 mod eventflow;
 mod files;
 mod fills;
+mod flag_watch;
 mod flags;
 mod graph;
+mod graph_live;
 mod gs;
 mod gs_map;
 mod help;
@@ -53,6 +56,7 @@ mod origin;
 #[cfg(test)]
 mod oracle;
 mod page;
+mod patch;
 mod pit;
 mod copy_age;
 mod place;
@@ -65,6 +69,7 @@ mod reshuffle;
 mod respot;
 mod rules;
 mod save_build;
+mod score_page;
 mod scores;
 mod search;
 mod seeds;
@@ -74,6 +79,7 @@ mod shape;
 mod show;
 mod silver_live;
 mod silver_rooms;
+mod sizes;
 mod solid;
 mod spots;
 mod surf;
@@ -96,13 +102,18 @@ use std::net::TcpListener;
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use ootrr_core::error::Res;
+use ootrr_core::error::{Error, Res};
 
 use crate::api::Api;
 use crate::args::Args;
+use crate::score_page::ScorePage;
 
 fn run(a: &Args) -> Res<()> {
-    let api: Api = Api::new(!a.stdio, !a.stdio && !a.no_live).with_longshot_mod(a.longshot_mod.clone()).with_data_dir(a.data.clone()).with_export_to(a.export_to.clone());
+    if let Some(p) = &a.page {
+        page::check(p).map_err(Error::Msg)?;
+        println!("page folder {}", p.display());
+    }
+    let api: Api = Api::new(!a.stdio, !a.stdio && !a.no_live).with_longshot_mod(a.longshot_mod.clone()).with_data_dir(a.data.clone()).with_export_to(a.export_to.clone()).with_page_dir(a.page.clone());
     if let Some(g) = &a.game
         && let Err(e) = api.open(g, a.update.as_deref(), &a.mods)
     {
@@ -116,12 +127,19 @@ fn run(a: &Args) -> Res<()> {
         return serve::stdio(std::io::stdin().lock(), &mut std::io::stdout().lock(), &api, &token);
     }
     let l: TcpListener = serve::listen(a.port)?;
-    let url: String = format!("http://127.0.0.1:{}/", l.local_addr()?.port());
+    let port: u16 = l.local_addr()?.port();
+    let side: Option<(TcpListener, u16)> = score_page::listen(port).and_then(|s| s.local_addr().ok().map(|a| (s, a.port())));
+    let api: Arc<Api> = Arc::new(api.with_score_port(side.as_ref().map(|s| s.1)));
+    if let Some((s, p)) = side {
+        let page: Arc<ScorePage> = Arc::new(ScorePage::new(Arc::clone(&api), p, port));
+        std::thread::spawn(move || serve::run(s, page));
+    }
+    let url: String = format!("http://127.0.0.1:{port}/");
     println!("{url}");
     if !a.quiet {
         ootrr_web::opener::browser(&url);
     }
-    serve::run(l, Arc::new(api))
+    serve::run(l, api)
 }
 
 fn is_help(v: &[String]) -> bool {

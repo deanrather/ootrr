@@ -468,8 +468,7 @@ impl FlagIndex {
                     .with("save", e.save.into())
                     .with("writers", Json::Int(e.writers.len() as i64))
                     .with("readers", Json::Int(e.readers.len() as i64))
-                    .with("sources", Json::Arr(src_arr))
-                    .with("live", Json::Null),
+                    .with("sources", Json::Arr(src_arr)),
             );
         }
         let mut tobj: Json = Json::obj();
@@ -480,7 +479,6 @@ impl FlagIndex {
             .with("total", Json::Int(self.by_hash.len() as i64))
             .with("named", Json::Int(named))
             .with("types", tobj)
-            .with("live_source", "longshot-pending".into())
             .with("rows", Json::Arr(rows))
     }
 
@@ -521,8 +519,7 @@ impl FlagIndex {
                 .with("exp_op", e.exp_op.as_deref().map(Json::from).unwrap_or(Json::Null))
                 .with("exp_args", Json::Arr(exp_args))
                 .with("writers", Json::Arr(writers))
-                .with("readers", Json::Arr(readers))
-                .with("live", Json::Null),
+                .with("readers", Json::Arr(readers)),
         )
     }
 }
