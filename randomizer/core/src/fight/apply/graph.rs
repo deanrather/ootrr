@@ -13,7 +13,11 @@ use crate::json::Json as J;
 
 const END_NODE: &str = "ExecuteGenericDummyAction";
 const END_SEED: &str = "ootrr fight end";
-const ROWS: [u16; 2] = [2, 3];
+const LOOP_SEED: &str = "ootrr fight loop";
+const FIGHT: &str = "fight:";
+const SEQUENTIAL: u16 = 2;
+const SIMULTANEOUS: u16 = 3;
+const ROWS: [u16; 2] = [SEQUENTIAL, SIMULTANEOUS];
 pub const KINDS: [&str; 5] = ["a whole number", "true or false", "a number", "a text", "a direction"];
 
 type Ids<'k> = BM<String, Added<'k>>;
@@ -241,6 +245,8 @@ struct Work {
     touched: BS<usize>,
     end: Option<usize>,
     notes: Vec<Note>,
+    fight: bool,
+    loops: BS<usize>,
 }
 
 impl Work {
@@ -256,6 +262,34 @@ impl Work {
         let e: usize = self.a.add_node(&Spec::node(END_NODE, END_SEED))?;
         self.end = Some(e);
         Ok(e)
+    }
+
+    fn wraps(&self, el: usize) -> bool {
+        self.fight && root(&self.a) == Some(el) && self.a.el_type(el) == SIMULTANEOUS
+    }
+
+    fn wrap(&mut self, to: usize) -> Result<usize, Fail> {
+        let seed: String = format!("{LOOP_SEED} {}", self.loops.len());
+        let mut s: Spec = Spec::composite(SEQUENTIAL, &seed);
+        for (k, name, v) in [(0, "BusyPolicy", 0u32), (0, "NumLoop", 0), (0, "PlayPolicy", 0), (0, "ResultPolicy", 0), (1, "IsDelayJudge", 0), (1, "IsLoop", 1), (1, "IsUpdateNextInFrame", 0)] {
+            s.props.push((k, name, v.to_le_bytes().to_vec()));
+        }
+        s.kids.push((to, ""));
+        let l: usize = self.a.add_node(&s)?;
+        self.loops.insert(l);
+        Ok(l)
+    }
+
+    fn relink_loop(&mut self, at: usize, l: usize, to: usize, same: String) {
+        let now: Option<usize> = self.rows(l).first().map(|r| r.plug.a as usize);
+        if now == Some(to) {
+            self.note(at, same);
+            return;
+        }
+        if let Some(r) = self.rows(l).first_mut() {
+            r.plug.a = to as u32;
+        }
+        self.touched.insert(l);
     }
 
     fn runs(&self, names: &Names, skip: Option<(usize, usize)>) -> bool {
@@ -279,21 +313,37 @@ impl Work {
                     Dest::Node(i) => *i,
                     Dest::End => self.end()?,
                 };
+                let same: &str = "the start already leads there, nothing changed";
                 match from {
                     None => {
-                        if root(&self.a) == Some(to) {
-                            self.note(*at, "the start already leads there, nothing changed".to_string());
-                        } else {
-                            set_root(&mut self.a, to)?;
+                        let top: Option<usize> = root(&self.a);
+                        match top {
+                            Some(l) if self.loops.contains(&l) => self.relink_loop(*at, l, to, same.to_string()),
+                            Some(t) if t == to => self.note(*at, same.to_string()),
+                            _ if self.fight => {
+                                let l: usize = self.wrap(to)?;
+                                set_root(&mut self.a, l)?;
+                            }
+                            _ => set_root(&mut self.a, to)?,
                         }
                     }
                     Some((el, Exit::New, _)) => {
+                        let to: usize = if self.wraps(*el) { self.wrap(to)? } else { to };
                         let nm: u32 = self.a.pool.add("");
                         self.touched.insert(*el);
                         self.rows(*el).push(Row { orig: None, plug: Plug { a: to as u32, b: nm, extra: Vec::new() }, gone: None });
                     }
                     Some((el, Exit::Old(j), x)) => {
                         let label: String = label_of(&self.a, *el);
+                        let now: Option<usize> = self.rows(*el).iter().find(|r| r.orig == Some(*j) && r.gone.is_none()).map(|r| r.plug.a as usize);
+                        let to: usize = match now {
+                            Some(l) if self.wraps(*el) && self.loops.contains(&l) => {
+                                self.relink_loop(*at, l, to, format!("{label} exit {x} already leads there, nothing changed"));
+                                return Ok(());
+                            }
+                            Some(n) if self.wraps(*el) && n != to => self.wrap(to)?,
+                            _ => to,
+                        };
                         let state: Result<bool, usize> = {
                             let row: &mut Row = self.rows(*el).iter_mut().find(|r| r.orig == Some(*j)).ok_or(E::Format("fight editor: the exit is gone"))?;
                             match row.gone {
@@ -453,7 +503,7 @@ pub fn patch(raw: &[u8], title: &str, what: &str, items: &[(usize, &Change)], ki
     let mut cards: Vec<Put> = ids.into_iter().map(|(id, x)| Put { id, card: x.card.id.clone(), els: x.els, made: x.made, first: x.first }).collect();
     cards.sort_by_key(|p| p.first);
     let adds: Adds = Adds { cards, open: open.node };
-    let mut w: Work = Work { a, rows: BM::new(), touched: BS::new(), end: None, notes: Vec::new() };
+    let mut w: Work = Work { a, rows: BM::new(), touched: BS::new(), end: None, notes: Vec::new(), fight: what.starts_with(FIGHT), loops: BS::new() };
     for s in &steps {
         w.run(s)?;
     }
@@ -499,7 +549,7 @@ mod tests {
                         }
                         let name: String = a.s(x.name).to_string();
                         let before: Ainb = a.clone();
-                        let mut w: Work = Work { a: a.clone(), rows: BM::new(), touched: BS::new(), end: None, notes: Vec::new() };
+                        let mut w: Work = Work { a: a.clone(), rows: BM::new(), touched: BS::new(), end: None, notes: Vec::new(), fight: false, loops: BS::new() };
                         let to: J = match k {
                             0 => J::Int(1),
                             1 => J::Bool(true),

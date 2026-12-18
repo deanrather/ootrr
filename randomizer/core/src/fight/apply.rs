@@ -522,8 +522,10 @@ mod tests {
         ]);
         let b: Ainb = fight_in(&apply(&l.es, &r).unwrap());
         let mut want: Vec<usize> = kid_list(&l.a, l.top);
-        want.push(l.wait);
-        assert_eq!(kid_list(&b, l.top), want);
+        let got: Vec<usize> = kid_list(&b, l.top);
+        want.push(got[got.len() - 1]);
+        assert_eq!(got, want);
+        assert_eq!(looped(&b, want[want.len() - 1]), l.wait);
         let was: Vec<usize> = kid_list(&l.a, l.seq);
         assert_eq!(kid_list(&b, l.seq), vec![l.set, l.inside]);
         assert_eq!(was.len(), 2);
@@ -550,11 +552,86 @@ mod tests {
         let Some(l) = lb() else { return };
         let to_sel: Recipe = recipe(vec![link(fight(), Source::Start, None, Target::Card(card(&l.a, l.sel)))]);
         let b: Ainb = fight_in(&apply(&l.es, &to_sel).unwrap());
-        assert_eq!(root(&b), Some(l.sel));
+        assert_eq!(looped(&b, root(&b).unwrap()), l.sel);
         let to_end: Recipe = recipe(vec![link(fight(), Source::Start, None, Target::End)]);
         let c: Ainb = fight_in(&apply(&l.es, &to_end).unwrap());
-        assert_eq!(c.el_name(root(&c).unwrap()), "ExecuteGenericDummyAction");
-        assert_eq!(root(&c), Some(l.a.els.len()));
+        let end: usize = looped(&c, root(&c).unwrap());
+        assert_eq!((c.el_name(end), end), ("ExecuteGenericDummyAction", l.a.els.len()));
+        let twice: Recipe = recipe(vec![link(fight(), Source::Start, None, Target::Card(card(&l.a, l.seq))), link(fight(), Source::Start, None, Target::Card(card(&l.a, l.sel)))]);
+        let d: Ainb = fight_in(&apply(&l.es, &twice).unwrap());
+        assert_eq!((looped(&d, root(&d).unwrap()), d.els.len()), (l.sel, l.a.els.len() + 1));
+    }
+
+    fn looped(a: &Ainb, el: usize) -> usize {
+        assert_eq!((a.el_type(el), a.prop_bool(el, "IsLoop"), a.prop_s32(el, "NumLoop"), a.prop_bool(el, "IsUpdateNextInFrame")), (2, Some(true), Some(0), Some(false)), "element {el} is no looping row");
+        let kids: Vec<usize> = kid_list(a, el);
+        assert_eq!(kids.len(), 1, "element {el}");
+        kids[0]
+    }
+
+    fn s32_in(a: &Ainb, el: usize, name: &str) -> i32 {
+        let x: crate::ainb::Input = a.input(0, a.find_in(el, 0, name).unwrap()).unwrap();
+        i32::from_le_bytes([x.val[0], x.val[1], x.val[2], x.val[3]])
+    }
+
+    #[test]
+    fn bug_a_wait_in_a_row_led_to_from_the_start_ends_on_its_count_and_the_fight_starts_again_after_the_row() {
+        let Some(l) = lb() else { return };
+        let r: Recipe = recipe(vec![
+            add_of(fight(), "w", "wait_frames", vec![("frames", J::Num(180.0)), ("extra_random", J::Num(0.0))]),
+            link(fight(), Source::Start, None, Target::Card(card(&l.a, l.seq))),
+            link(fight(), Source::Card(card(&l.a, l.seq)), Some("#0"), Target::Card(by_id("w"))),
+            link(fight(), Source::Card(card(&l.a, l.seq)), Some("#1"), Target::Card(card(&l.a, l.inside))),
+        ]);
+        let b: Ainb = fight_in(&apply(&l.es, &r).unwrap());
+        assert_eq!(looped(&b, root(&b).unwrap()), l.seq);
+        let row: Vec<usize> = kid_list(&b, l.seq);
+        assert_eq!((row.len(), row[1]), (2, l.inside));
+        let both: usize = row[0];
+        assert_eq!((b.el_type(both), b.prop_s32(both, "EndPolicy"), b.prop_s32(both, "ResultPolicy")), (3, Some(0), Some(0)));
+        let parts: Vec<usize> = kid_list(&b, both);
+        let names: Vec<&str> = parts.iter().map(|&i| b.el_name(i)).collect();
+        assert_eq!(names, ["ExecuteGenericCounter", "ExecuteBSASetActionVerb"]);
+        let (count, wait): (usize, usize) = (parts[0], parts[1]);
+        assert_eq!((b.prop_f32(count, "BaseFrameTime"), b.prop_f32(count, "RandomTimeMax")), (Some(180.0), Some(0.0)));
+        assert_eq!((b.prop_s32(count, "ResultBeforeFinish"), b.prop_s32(count, "ResultOnFinish")), (Some(0), Some(2)));
+        assert_eq!((s32_in(&b, wait, "ActionVerb"), b.prop_s32(wait, "ResultPolicy"), b.prop_s32(wait, "ActionSlot")), (40, Some(0), Some(0)));
+        let seen: Vec<bool> = verify::reached(&b);
+        assert!(seen[l.seq] && seen[both] && seen[count] && seen[wait] && seen[l.inside]);
+        assert!(crate::ainb::audit(&b).is_empty(), "{:?}", crate::ainb::audit(&b));
+    }
+
+    #[test]
+    fn bug_a_random_question_led_to_from_the_start_is_entered_by_a_looping_row_and_wired_as_the_games_own() {
+        let Some(l) = lb() else { return };
+        let donor: Ainb = graph_of(&pack_of(&mut game().unwrap(), "Enemy_Moblin"), "AI/Enemy_Moblin_Patrol_Turn.actionseq.root.ainb");
+        let d: usize = donor.find_els("SelectorMathLessOrEqualF32")[0];
+        let names = |a: &Ainb, el: usize, k: usize| -> Vec<String> { a.params[el].group(k).iter().map(|p| a.s(p.b).to_string()).collect() };
+        assert_eq!((names(&donor, d, 0), names(&donor, d, 2)), (vec!["F32".to_string()], vec!["if_true".to_string(), "if_false".to_string()]));
+        for chance in [0.0, 100.0] {
+            let r: Recipe = recipe(vec![
+                add_of(fight(), "r", "at_random", vec![("chance", J::Num(chance))]),
+                link(fight(), Source::Start, None, Target::Card(by_id("r"))),
+                link(fight(), Source::Card(by_id("r")), Some("if_true"), Target::Card(card(&l.a, l.inside))),
+                link(fight(), Source::Card(by_id("r")), Some("if_false"), Target::Card(card(&l.a, l.wait))),
+            ]);
+            let b: Ainb = fight_in(&apply(&l.es, &r).unwrap());
+            let sel: usize = looped(&b, root(&b).unwrap());
+            assert_eq!(b.el_name(sel), "SelectorMathLessOrEqualF32");
+            assert_eq!((b.prop_bool(sel, "SelectChildOnEnterOnly"), b.prop_bool(sel, "NoChangeWhenChildIsBusy")), (donor.prop_bool(d, "SelectChildOnEnterOnly"), donor.prop_bool(d, "NoChangeWhenChildIsBusy")));
+            assert_eq!((names(&b, sel, 0), names(&b, sel, 2)), (names(&donor, d, 0), names(&donor, d, 2)));
+            let q: usize = b.params[sel].group(0)[0].a as usize;
+            let kids: Vec<usize> = kid_list(&b, sel);
+            assert_eq!((b.el_name(q), kids), ("QueryMathRandomF32", vec![l.inside, l.wait]));
+            let x: crate::ainb::Input = b.input(2, b.find_in(sel, 2, "F32").unwrap()).unwrap();
+            let j: usize = b.slots(q)[2].iter().filter(|o| o.k == 2).position(|o| o.name == "Output").unwrap();
+            assert_eq!((x.src, x.plug, x.flags), (q as i16, j as i16, 0));
+            assert!(b.out_word(q, 2, j).unwrap() & LINKED != 0);
+            assert!(b.queries_listed(sel).contains(&(b.query_pos(q).unwrap() as u16)));
+            assert_eq!((f32_in(&b, q, "Min"), f32_in(&b, q, "Max"), f32_in(&b, sel, "F32Base")), (0.0, 100.0, chance as f32));
+            assert_eq!(b.prop_bool(q, "OutputOnlyOnEnter"), Some(false));
+            assert!(crate::ainb::audit(&b).is_empty(), "{:?}", crate::ainb::audit(&b));
+        }
     }
 
     #[test]

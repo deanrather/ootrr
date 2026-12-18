@@ -46,6 +46,10 @@ impl<'a> Rule<'a> {
         el >= self.base_len && !self.owned.contains(&el) && self.a.el_type(el) == 0 && self.a.el_name(el) == END_CLASS
     }
 
+    fn is_loop(&self, el: usize) -> bool {
+        el >= self.base_len && !self.owned.contains(&el) && self.a.el_type(el) == 2 && self.a.prop_bool(el, "IsLoop") == Some(true) && plugs(self.a, el).len() == 1
+    }
+
     fn added(&mut self, el: usize, cont: &Cont) -> Option<To> {
         let adds: &'a Adds = self.adds;
         let p: &'a Put = adds.cards.iter().find(|p| p.first == el || p.made.contains(&el))?;
@@ -126,6 +130,10 @@ impl<'a> Rule<'a> {
         if self.is_end(el) {
             return To::End;
         }
+        if self.is_loop(el) {
+            let kid: usize = plugs(self.a, el)[0].a as usize;
+            return self.lower(kid, cont);
+        }
         if let Some(t) = self.added(el, cont) {
             return t;
         }
@@ -170,7 +178,7 @@ impl<'a> Rule<'a> {
     fn start_edge(&self, root: Option<usize>) -> Edge {
         let mut edge: Edge = Edge::Start;
         let mut at: Option<usize> = root;
-        while let Some(el) = at.filter(|&el| el < self.a.els.len() && !self.owned.contains(&el)) {
+        while let Some(el) = at.filter(|&el| el < self.a.els.len() && !self.owned.contains(&el) && !self.is_loop(el)) {
             let kids: Vec<usize> = plugs(self.a, el).iter().map(|q| q.a as usize).collect();
             let j: Option<usize> = match self.a.el_type(el) {
                 2 if !kids.is_empty() => Some(0),
