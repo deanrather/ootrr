@@ -349,10 +349,19 @@ function loadApp(mockFetch, extra) {
   return sandbox;
 }
 
+const STYLE = "enemy_barrier_08";
+function v2Gate(g) {
+  if (!g || !g.wall) return g;
+  const { wall, ...row } = g;
+  const { zone = null, held = false, guard_kind = null, more_kind = null, ...t } = wall;
+  return { source: "extra", ...row, targets: [{ kind: "wall", style: STYLE, ...t }], locks: [], can_have: { enemies: { guard_kind, more_kind, zone } }, held };
+}
+const wallOf = g => (g.targets || []).find(t => t.kind === "wall" && !t.hash);
+
 function makeServer(init) {
   const state = {
     placements: JSON.parse(JSON.stringify((init && init.placements) || [])),
-    gates: JSON.parse(JSON.stringify((init && init.gates) || {})),
+    gates: Object.fromEntries(Object.entries(JSON.parse(JSON.stringify((init && init.gates) || {}))).map(([k, g]) => [k, v2Gate(g)])),
     pVer: 1,
     gVer: 1,
     pRev: 1,
@@ -371,14 +380,14 @@ function makeServer(init) {
   const gateRows = map => {
     const base = map.replace(/_(Adult|Child).*$/, "");
     return Object.entries(state.gates)
-      .filter(([, g]) => (g.barrier ? g.barrier.map === map : (g.map === map || g.map === base)))
+      .filter(([, g]) => (wallOf(g) ? wallOf(g).map === map : (g.map === map || g.map === base)))
       .map(([id, g]) => ({
         id,
-        name: (g.barrier && g.barrier.name) ?? g.name ?? null,
-        walls: (g.barrier && g.barrier.walls) || g.walls || [],
-        zone: (g.barrier && g.barrier.zone) || null,
-        held: (g.barrier && g.barrier.held) ?? null,
-        spot: (g.barrier && g.barrier.spot) ?? null,
+        name: (wallOf(g) || {}).name ?? g.name ?? null,
+        walls: (wallOf(g) || {}).walls || g.walls || [],
+        zone: (g.can_have && g.can_have.enemies && g.can_have.enemies.zone) || null,
+        held: wallOf(g) ? !!g.held : null,
+        spot: (wallOf(g) || {}).spot ?? null,
         watches: (g.watches || []).map(w => (typeof w === "string" ? w : w.placement)),
         opens: g.opens ?? null,
       }));
@@ -503,7 +512,7 @@ test("1. zone yaw rotation is disabled in handles/drag and nonzero yaw warns wit
       "extra/gate_01": {
         map: "KokiriForest",
         watches: [],
-        barrier: {
+        wall: {
           name: "Turned Gate",
           map: "KokiriForest_Child",
           walls: [[[0, 0, 0], [4, 0, 0]]],
@@ -553,7 +562,7 @@ test("1. zone yaw rotation is disabled in handles/drag and nonzero yaw warns wit
 
   resetBtn.dispatchEvent({ type: "click" });
   await new Promise(r => setTimeout(r, 0));
-  assert.equal(srv.state.gates["extra/gate_01"].barrier.zone.yaw, 0);
+  assert.equal(srv.state.gates["extra/gate_01"].can_have.enemies.zone.yaw, 0);
   assert.equal(ctx.EM.gates[0].zone.yaw, 0);
   assert.equal(ctx.$("ged-zone-reset-yaw"), null);
 });
@@ -567,7 +576,7 @@ test("2. hovering an enemy while EM.gsel is set keeps Gate Editor controls and #
       "extra/gate_01": {
         map: "KokiriForest",
         watches: [],
-        barrier: {
+        wall: {
           name: "Forest Exit",
           map: "KokiriForest_Child",
           walls: [[[0, 0, -3], [4, 0, -3]]],
@@ -617,12 +626,12 @@ test("3. emGuard and emGuards recognize both r.gate and watch-only placements", 
       "extra/gate_01": {
         map: "KokiriForest",
         watches: [],
-        barrier: { name: "Gate 1", map: "KokiriForest_Child", walls: [[[0, 0, -2], [2, 0, -2]]], held: false },
+        wall: { name: "Gate 1", map: "KokiriForest_Child", walls: [[[0, 0, -2], [2, 0, -2]]], held: false },
       },
       "extra/gate_06": {
         map: "KokiriForest",
         watches: [{ placement: "p_baba_1", reads: ["Dead", "Logic_Alive"], counted: true }, { placement: "p_baba_2", reads: ["Dead", "Logic_Alive"], counted: true }],
-        barrier: { name: "Deku Path", map: "KokiriForest_Child", walls: [[[2, 0, -2], [4, 0, -2]]], held: false },
+        wall: { name: "Deku Path", map: "KokiriForest_Child", walls: [[[2, 0, -2], [4, 0, -2]]], held: false },
       },
     },
   });
@@ -669,7 +678,7 @@ test("4. gedRun / gedSync sync name and held, require extra/gate/NN/0 to un-hold
       "extra/gate_01": {
         map: "KokiriForest",
         watches: [],
-        barrier: {
+        wall: {
           name: "Old Name",
           map: "KokiriForest_Child",
           walls: [[[0, 0, 0], [4, 0, 0]]],
@@ -691,8 +700,8 @@ test("4. gedRun / gedSync sync name and held, require extra/gate/NN/0 to un-hold
   assert.equal(ctx.GED.msg, "Cannot un-hold gate_01: the randomizer requires placement extra/gate/01/0 when un-held.");
   assert.equal(srv.state.calls.filter(c => c.url.startsWith("/api/gates/edit")).length, 0);
 
-  srv.state.gates["extra/gate_01"].barrier.spot = [1, 0, 1];
-  ctx.GED.recs["extra/gate_01"].barrier.spot = [1, 0, 1];
+  wallOf(srv.state.gates["extra/gate_01"]).spot = [1, 0, 1];
+  wallOf(ctx.GED.recs["extra/gate_01"]).spot = [1, 0, 1];
   ctx.EM.gates[0].spot = [1, 0, 1];
   ctx.EM.baseRows[0].gate = "extra/gate_01";
   ctx.emSyncRows();
@@ -714,12 +723,12 @@ test("4. gedRun / gedSync sync name and held, require extra/gate/NN/0 to un-hold
   heldCb.dispatchEvent({ type: "change" });
   await new Promise(r => setTimeout(r, 0));
   assert.equal(ctx.EM.gates[0].held, false);
-  assert.equal(ctx.GED.recs["extra/gate_01"].barrier.held, false);
+  assert.equal(ctx.GED.recs["extra/gate_01"].held, false);
   assert.equal(ctx.UNDO.steps.length, 1);
 
   await ctx.undoRun();
   assert.equal(ctx.EM.gates[0].held, true);
-  assert.equal(ctx.GED.recs["extra/gate_01"].barrier.held, true);
+  assert.equal(ctx.GED.recs["extra/gate_01"].held, true);
   assert.equal(ctx.$("ged-held").checked, true);
 
   ctx.$("ged-name").value = "Renamed Gate";
@@ -749,7 +758,7 @@ test("5. #gl pointerdown in move.js does not start MV.drag when GED.add, GED.nw,
       "extra/gate_01": {
         map: "KokiriForest",
         watches: [],
-        barrier: { name: "Gate 1", map: "KokiriForest_Child", walls: [[[0, 0, -4], [4, 0, -4]]], held: false },
+        wall: { name: "Gate 1", map: "KokiriForest_Child", walls: [[[0, 0, -4], [4, 0, -4]]], held: false },
       },
     },
   });
@@ -795,12 +804,12 @@ test("6. mvDelete detaches deleted guard IDs from gate watches, records combined
       "extra/gate_01": {
         map: "KokiriForest",
         watches: [{ placement: "p1", reads: ["Dead", "Logic_Alive"], counted: true }, { placement: "p2", reads: ["Dead", "Logic_Alive"], counted: true }],
-        barrier: { name: "Gate 1", map: "KokiriForest_Child", walls: [[[0, 0, -2], [2, 0, -2]]], held: false },
+        wall: { name: "Gate 1", map: "KokiriForest_Child", walls: [[[0, 0, -2], [2, 0, -2]]], held: false },
       },
       "extra/gate_06": {
         map: "KokiriForest",
         watches: [{ placement: "p3", reads: ["Dead", "Logic_Alive"], counted: true }],
-        barrier: { name: "Gate 6", map: "KokiriForest_Child", walls: [[[2, 0, -2], [4, 0, -2]]], held: false },
+        wall: { name: "Gate 6", map: "KokiriForest_Child", walls: [[[2, 0, -2], [4, 0, -2]]], held: false },
       },
     },
   });
@@ -856,7 +865,7 @@ test("7. closing #em-btn clears active GED.add, GED.mg, and GED.nw via gedCancel
       "extra/gate_01": {
         map: "KokiriForest",
         watches: [],
-        barrier: { name: "Gate 1", map: "KokiriForest_Child", walls: [[[0, 0, 0], [4, 0, 0]]], held: false },
+        wall: { name: "Gate 1", map: "KokiriForest_Child", walls: [[[0, 0, 0], [4, 0, 0]]], held: false },
       },
     },
   });
@@ -889,15 +898,15 @@ test("8. Ctrl+Z respects drag/aim/new-gate guards, cancels GED.add/GED.mg before
       "extra/gate_01": {
         map: "KokiriForest",
         watches: [],
-        barrier: { name: "Old", map: "KokiriForest_Child", walls: [[[0, 0, 0], [4, 0, 0]]], held: false },
+        wall: { name: "Old", map: "KokiriForest_Child", walls: [[[0, 0, 0], [4, 0, 0]]], held: false },
       },
     },
   });
   const ctx = loadApp(srv.fetch);
   seedGateState(ctx, srv);
 
-  ctx.undoPush("edit 1", [{ kind: "gate", map: "KokiriForest", id: "extra/gate_01", before: { barrier: { name: "Old" } }, after: { barrier: { name: "New" } }, rev: "gr1" }]);
-  srv.state.gates["extra/gate_01"].barrier.name = "New";
+  ctx.undoPush("edit 1", [{ kind: "gate", map: "KokiriForest", id: "extra/gate_01", before: { targets: [{ kind: "wall", style: STYLE, name: "Old" }] }, after: { targets: [{ kind: "wall", style: STYLE, name: "New" }] }, rev: "gr1" }]);
+  wallOf(srv.state.gates["extra/gate_01"]).name = "New";
 
   ctx.MV.drag = { kind: "move" };
   ctx._dom.windowObj.dispatchEvent({ type: "keydown", ctrlKey: true, key: "z" });
@@ -940,12 +949,12 @@ test("9. window.openMapGate switches to Map, closes SV/GS, opens Enemies, loads 
       "extra/gate_01": {
         map: "KokiriForest",
         watches: [],
-        barrier: { name: "Gate One", map: "KokiriForest_Child", walls: [[[0, 0, 0], [4, 0, 0]]], held: false },
+        wall: { name: "Gate One", map: "KokiriForest_Child", walls: [[[0, 0, 0], [4, 0, 0]]], held: false },
       },
       "extra/gate_02": {
         map: "KokiriForest",
         watches: [],
-        barrier: { name: "Gate Two", map: "KokiriForest_Child", walls: [[[6, 0, 0], [8, 0, 0]]], held: true },
+        wall: { name: "Gate Two", map: "KokiriForest_Child", walls: [[[6, 0, 0], [8, 0, 0]]], held: true },
       },
     },
   });
@@ -1005,7 +1014,7 @@ test("10. drawEnemyDots and emPickGate in silver mode draw and pick gates withou
       "extra/gate_01": {
         map: "KokiriForest",
         watches: [],
-        barrier: {
+        wall: {
           name: "Gate One",
           map: "KokiriForest_Child",
           walls: [[[0, 0, -4], [4, 0, -4]]],
@@ -1082,7 +1091,7 @@ test("11. Ctrl+Z in silver mode undoes gate edits cleanly and refuses non-gate u
       "extra/gate_01": {
         map: "KokiriForest",
         watches: [{ placement: "p1", reads: ["Dead", "Logic_Alive"], counted: true }],
-        barrier: { name: "Old Name", map: "KokiriForest_Child", walls: [[[0, 0, 0], [4, 0, 0]]], held: true },
+        wall: { name: "Old Name", map: "KokiriForest_Child", walls: [[[0, 0, 0], [4, 0, 0]]], held: true },
       },
     },
   });
@@ -1101,12 +1110,12 @@ test("11. Ctrl+Z in silver mode undoes gate edits cleanly and refuses non-gate u
   ctx.$("ged-name-save").click();
   await new Promise(r => setTimeout(r, 0));
   assert.equal(ctx.UNDO.steps.length, 1);
-  assert.equal(srv.state.gates["extra/gate_01"].barrier.name, "New Silver Name");
+  assert.equal(wallOf(srv.state.gates["extra/gate_01"]).name, "New Silver Name");
 
   ctx._dom.windowObj.dispatchEvent({ type: "keydown", ctrlKey: true, key: "z" });
   await new Promise(r => setTimeout(r, 0));
   assert.equal(ctx.UNDO.steps.length, 0);
-  assert.equal(srv.state.gates["extra/gate_01"].barrier.name, "Old Name");
+  assert.equal(wallOf(srv.state.gates["extra/gate_01"]).name, "Old Name");
   assert.equal(ctx.EM.gates[0].name, "Old Name");
   assert.equal(ctx.$("ged-name").value, "Old Name");
   assert.equal(ctx.$("ged-msg").textContent, "Undone: renamed gate to New Silver Name.");
@@ -1123,7 +1132,7 @@ test("11. Ctrl+Z in silver mode undoes gate edits cleanly and refuses non-gate u
   await new Promise(r => setTimeout(r, 0));
   assert.equal(ctx.GED.add, null);
   assert.equal(ctx.UNDO.steps.length, 0);
-  assert.equal(srv.state.gates["extra/gate_01"].barrier.name, "Old Name");
+  assert.equal(wallOf(srv.state.gates["extra/gate_01"]).name, "Old Name");
 
   ctx.undoPush("moved Enemy_Keese", [
     { kind: "placement", map: "KokiriForest", id: "p1", before: { pos: [0, 0, 0] }, after: { pos: [5, 0, 5] }, rev: "pr1" },
@@ -1144,7 +1153,7 @@ test("11. Ctrl+Z in silver mode undoes gate edits cleanly and refuses non-gate u
   ctx.UNDO.steps.pop();
   ctx.undoPush("deleted gate gate_01 and cleared 1 guard", [
     { kind: "placement", map: "KokiriForest", id: "p1", before: { gate: "extra/gate_01" }, after: {}, rev: "pr1" },
-    { kind: "gate", map: "KokiriForest", id: "extra/gate_01", before: { barrier: { name: "Old Name" } }, after: null },
+    { kind: "gate", map: "KokiriForest", id: "extra/gate_01", before: v2Gate({ map: "KokiriForest", wall: { name: "Old Name" } }), after: null },
   ]);
   ctx._dom.windowObj.dispatchEvent({ type: "keydown", ctrlKey: true, key: "z" });
   await new Promise(r => setTimeout(r, 0));
@@ -1178,7 +1187,7 @@ test("12. gedLoadMap ignores stale in-flight /api/gates response from previous m
       return {
         ok: true,
         status: 200,
-        json: async () => ({ version: "vB", revs: { "extra/gate_02": "rB" }, gates: { "extra/gate_02": { map: "MapB", barrier: { name: "Gate B" } } } }),
+        json: async () => ({ version: "vB", revs: { "extra/gate_02": "rB" }, gates: { "extra/gate_02": v2Gate({ map: "MapB", wall: { name: "Gate B" } }) } }),
       };
     }
     throw new Error("unexpected " + url);
@@ -1192,10 +1201,78 @@ test("12. gedLoadMap ignores stale in-flight /api/gates response from previous m
   resolveSlowGate({
     ok: true,
     status: 200,
-    json: async () => ({ version: "vA", revs: { "extra/gate_01": "rA" }, gates: { "extra/gate_01": { map: "MapA", barrier: { name: "Gate A" } } } }),
+    json: async () => ({ version: "vA", revs: { "extra/gate_01": "rA" }, gates: { "extra/gate_01": v2Gate({ map: "MapA", wall: { name: "Gate A" } }) } }),
   });
   await pA;
   assert.equal(ctx.GED.ver, "vB");
   assert.equal(ctx.GED.recs["extra/gate_01"], undefined);
   assert.ok(ctx.GED.recs["extra/gate_02"]);
+});
+
+const SCHEMA = JSON.parse(fs.readFileSync(path.resolve(pageDir, "..", "..", "data", "schemas", "gates.schema.json"), "utf8"));
+function schemaFaults(row) {
+  const gate = SCHEMA.$defs.gate, at = SCHEMA.$defs.actor_target, extra = gate.allOf[2];
+  assert.equal(extra.if.properties.source.const, "extra");
+  const out = [];
+  for (const f of [...gate.required, ...extra.then.required]) if (!(f in row)) out.push(`row lacks ${f}`);
+  for (const f of Object.keys(row)) if (!(f in gate.properties)) out.push(`row has ${f}`);
+  if (!Array.isArray(row.locks) || row.locks.length) out.push("locks is not []");
+  if (!Array.isArray(row.targets) || row.targets.length !== 1) out.push("not one target");
+  const t = (row.targets || [])[0] || {};
+  for (const f of [...at.required, ...at.allOf[1].then.required, "style"]) if (!(f in t)) out.push(`wall lacks ${f}`);
+  for (const f of Object.keys(t)) if (!(f in at.properties)) out.push(`wall has ${f}`);
+  if (!at.properties.style.enum.includes(t.style)) out.push(`style ${t.style}`);
+  const en = gate.properties.can_have.properties.enemies, e = (row.can_have || {}).enemies || {};
+  for (const f of en.required) if (!(f in e)) out.push(`can_have.enemies lacks ${f}`);
+  for (const f of Object.keys(e)) if (!(f in en.properties)) out.push(`can_have.enemies has ${f}`);
+  for (const f of SCHEMA.$defs.zone.required) if (!e.zone || !(f in e.zone)) out.push(`zone lacks ${f}`);
+  if (typeof row.held !== "boolean") out.push("held is not true or false");
+  return out;
+}
+
+test("13. a wall saved by the editor is Schema v2, keeps its style, guard kind and every other field, and a new gate is Schema v2", async () => {
+  const row = {
+    source: "extra", setting: "enemy_gates", map: "KokiriForest", room: 4, module: null, timed: false,
+    opens: { locations: ["KF Midos Top Left Chest"], exits: [], entries: [] },
+    watches: [{ placement: "extra/gate/01/0", reads: ["Dead", "Logic_Alive"], counted: true }],
+    targets: [{ kind: "wall", style: "enemy_barrier_06", name: "Old", map: "KokiriForest_Child", walls: [[[0, 0, 0], [4, 0, 0]]], sink: 0.5, radius: 10.0, loose: [[1, 0, 1]], scale: 1.5, closed_forest_only: true }],
+    locks: [],
+    can_have: { enemies: { guard_kind: "Enemy_Keese", more_kind: "Enemy_Wolfos", zone: { center: [2, 0, 3], half: [2, 2], height: 8, yaw: 0 } } },
+    can_be_swapped: true, cannot_be_swapped_reason: null, challenge: "kf_test", special: null, held: false,
+  };
+  assert.deepEqual(schemaFaults(row), []);
+  const srv = makeServer({ gates: { "extra/gate_01": row } });
+  const ctx = loadApp(srv.fetch);
+  seedGateState(ctx, srv);
+  await ctx.gedRun("extra/gate_01", { name: "New" }, "renamed gate to New");
+  await ctx.gedRun("extra/gate_01", { zone: { center: [2, 0, 4], half: [3, 2], height: 9, yaw: 0 } }, "moved the zone");
+  await ctx.gedRun("extra/gate_01", { walls: [[[0, 0, 0], [5, 0, 0]]] }, "moved the far end of wall 1");
+  await ctx.gedRun("extra/gate_01", { held: true }, "held the gate (not built yet)");
+  const sent = srv.state.calls.filter(c => c.url.startsWith("/api/gates/edit")).map(c => c.body);
+  assert.equal(sent.length, 4);
+  for (const b of sent) assert.deepEqual(Object.keys(b.record).sort(), ["can_have", "held", "targets"]);
+  const saved = JSON.parse(JSON.stringify(srv.state.gates["extra/gate_01"]));
+  delete saved._rev;
+  assert.deepEqual(schemaFaults(saved), []);
+  assert.deepEqual(saved, {
+    ...row,
+    targets: [{ ...row.targets[0], name: "New", walls: [[[0, 0, 0], [5, 0, 0]]] }],
+    can_have: { enemies: { ...row.can_have.enemies, zone: { center: [2, 0, 4], half: [3, 2], height: 9, yaw: 0 } } },
+    held: true,
+  });
+  assert.equal(ctx.EM.gates[0].name, "New");
+  assert.equal(ctx.EM.gates[0].held, true);
+  await ctx.undoRun();
+  assert.equal(srv.state.gates["extra/gate_01"].held, false);
+  assert.equal(wallOf(srv.state.gates["extra/gate_01"]).style, "enemy_barrier_06");
+
+  const fresh = JSON.parse(ctx.gedNewText("the path", "KokiriForest", "KokiriForest_Child", [0, 0, 0], [4, 0, 0], [2, 0, 3], { center: [2, -1, 13], half: [10, 10], height: 8, yaw: 0, radius: 10 }));
+  assert.deepEqual(schemaFaults(fresh), []);
+  assert.equal(fresh.targets[0].style, "enemy_barrier_08");
+  assert.deepEqual(fresh.targets[0].spot, [2, 0, 3]);
+  assert.equal(fresh.held, true);
+  assert.equal(fresh.can_be_swapped, false);
+  assert.ok(!("barrier" in fresh) && !("is_gate" in fresh) && !("guards_can_be_swapped" in fresh));
+  assert.equal(ctx.gedRow("extra/gate_02", fresh).held, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.gedRow("extra/gate_02", fresh).zone)), fresh.can_have.enemies.zone);
 });

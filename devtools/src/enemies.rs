@@ -115,14 +115,17 @@ pub fn gates(modkit: Option<&P>, map: &str) -> Res<Json> {
     };
     let mut out: Vec<Json> = Vec::new();
     for (k, r) in rows {
-        let Some(b) = r.get("barrier") else {
+        let Some(b) = crate::gates::wall(r) else {
             continue;
         };
         if k.starts_with("extra/") && b.get("map").and_then(Json::as_str) == Some(map) {
             let mut o: Json = Json::obj().with("id", k.as_str().into());
-            for f in ["name", "walls", "zone", "held", "spot"] {
+            for f in ["name", "walls"] {
                 o.put(f, b.get(f).cloned().unwrap_or(Json::Null));
             }
+            o.put("zone", crate::gates::enemies(r).and_then(|e| e.get("zone")).cloned().unwrap_or(Json::Null));
+            o.put("held", Json::Bool(crate::gates::held(r)));
+            o.put("spot", b.get("spot").cloned().unwrap_or(Json::Null));
             let watches: Vec<Json> = r
                 .get("watches")
                 .and_then(Json::as_arr)
@@ -146,7 +149,7 @@ mod tests {
         fs::create_dir_all(d.join("data")).unwrap();
         fs::write(
             d.join("data").join("gates.json"),
-            r#"{"extra/gate_01":{"opens":{"exits":["a"]},"watches":[{"placement":"p1","reads":["Dead"],"counted":true}],"barrier":{"name":"N","map":"M1_Child","walls":[[[0,0,0],[1,0,0]]],"held":true,"spot":[2,3,4],"zone":{"center":[0,0,0],"half":[1,1],"height":8,"yaw":0}}},"extra/gate_02":{"opens":null,"barrier":{"map":"M2_Child"}},"Real/x":{"barrier":{"map":"M1_Child"}},"Real/y":{"opens":null}}"#,
+            r#"{"extra/gate_01":{"opens":{"exits":["a"]},"watches":[{"placement":"p1","reads":["Dead"],"counted":true}],"targets":[{"kind":"wall","style":"enemy_barrier_08","name":"N","map":"M1_Child","walls":[[[0,0,0],[1,0,0]]],"spot":[2,3,4]}],"locks":[],"can_have":{"enemies":{"guard_kind":null,"more_kind":null,"zone":{"center":[0,0,0],"half":[1,1],"height":8,"yaw":0}}},"held":true},"extra/gate_02":{"opens":null,"targets":[{"kind":"wall","style":"enemy_barrier_08","map":"M2_Child"}]},"extra/gate_03":{"targets":[{"kind":"wall","hash":"00000000000000aa","style":"enemy_barrier_08","map":"M1_Child"}]},"Real/x":{"targets":[{"kind":"wall","style":"enemy_barrier_08","map":"M1_Child"}]},"Real/y":{"opens":null}}"#,
         )
         .unwrap();
         let j: Json = gates(Some(&d), "M1_Child").unwrap();

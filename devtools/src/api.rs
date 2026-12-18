@@ -2335,7 +2335,7 @@ mod tests {
         let mk: PB = std::env::temp_dir().join(format!("ootrr-devtools-api-silver-targets-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&mk);
         std::fs::create_dir_all(mk.join("data")).unwrap();
-        let gates_json: &str = "{\n \"extra/gate_06\": {\n  \"map\": \"KokiriForest\",\n  \"barrier\": {\n   \"map\": \"KokiriForest_Child\"\n  }\n },\n \"extra/gate_adult\": {\n  \"map\": \"KokiriForest\",\n  \"barrier\": {\n   \"map\": \"KokiriForest_Adult\"\n  }\n },\n \"extra/gate_other\": {\n  \"map\": \"WaterTemple\"\n }\n}\n";
+        let gates_json: &str = r#"{"extra/gate_06":{"map":"KokiriForest","targets":[{"kind":"wall","style":"enemy_barrier_08","map":"KokiriForest_Child"}]},"extra/gate_adult":{"map":"KokiriForest","targets":[{"kind":"wall","style":"enemy_barrier_08","map":"KokiriForest_Adult"}]},"extra/gate_other":{"map":"WaterTemple"}}"#;
         std::fs::write(crate::gates::path(&mk), gates_json).unwrap();
         let bare: Api = Api::new(false, false);
         let mut req: Req = rq("GET", "/api/silver/targets", &[], "");
