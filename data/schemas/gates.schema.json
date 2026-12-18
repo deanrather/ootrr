@@ -21,6 +21,24 @@
       }
     },
     "target": {
+      "description": "One thing the gate shuts: an actor_target, or an other_target for anything else.",
+      "anyOf": [{ "$ref": "#/$defs/actor_target" }, { "$ref": "#/$defs/other_target" }]
+    },
+    "other_target": {
+      "description": "What the gate's enemies hold back when it is no door, chest, wall, ice or net: an actor with its hash (elevator, skulltula_crate, tentacle), or no actor at all (path_blocker, story_step, scenery_enemies).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "what"],
+      "properties": {
+        "kind": { "const": "other" },
+        "what": { "type": "string", "minLength": 1 },
+        "hash": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
+        "pos": { "$ref": "#/$defs/point" },
+        "name": { "type": "string", "minLength": 1 },
+        "map": { "type": "string", "minLength": 1 }
+      }
+    },
+    "actor_target": {
       "description": "One thing the gate shuts. A game actor (door, chest, ice, net, or a game wall) has its hash; a wall the build raises has no hash and carries its segments.",
       "type": "object",
       "additionalProperties": false,
