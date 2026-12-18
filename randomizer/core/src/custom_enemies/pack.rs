@@ -278,7 +278,11 @@ fn stage_entry(
     let own: String = actor_file(class);
     m.sizes.push((own.clone(), file_size(rst, &near, &own, get(&es, &own)?.data.len())?));
     for e in es.iter().filter(|e| e.name != own && !base.iter().any(|b| b.name == e.name)) {
-        m.sizes.push((e.name.clone(), file_size(rst, &near, &e.name, e.data.len())?));
+        match file_size(rst, &near, &e.name, e.data.len()) {
+            Ok(sz) => m.sizes.push((e.name.clone(), sz)),
+            Err(_) if rst.get(&e.name).is_some_and(|sz| sz as usize >= e.data.len()) => {}
+            Err(err) => return Err(err),
+        }
     }
     grown(m, rst, &es, &[&base]);
     packed(m, class, &raw, pid)?;

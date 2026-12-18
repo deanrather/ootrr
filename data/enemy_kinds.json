@@ -2172,6 +2172,55 @@
     "holds_item": true,
     "dies": "respawns_on_load"
   },
+  "Enemy_C_KamikazeKeese": {
+    "name": "Kamikaze Keese",
+    "rank": 2,
+    "source": "custom",
+    "type": "ordinary",
+    "base": "Enemy_Keese",
+    "family": "Keese",
+    "soul": "Keese",
+    "can_kill": "can_kill_keese",
+    "dies_by_sword": true,
+    "dies_by_bomb": null,
+    "dies_by_boomerang": true,
+    "dies_by_stick": false,
+    "dies_by_slingshot": true,
+    "dies_by_hammer": true,
+    "dies_by_dins_fire": null,
+    "dies_by_hookshot": null,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
+    "movement": "flies",
+    "anchors": [
+      "air"
+    ],
+    "body": {
+      "radius": 0.25,
+      "height": 0.45,
+      "rise": 3.5
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 0.25,
+      "headroom": 3.95
+    },
+    "enters_voids": null,
+    "spawns_alone": true,
+    "companions": [],
+    "max_per_room": 6,
+    "drops": "Drop_LowLevelEnemy_01",
+    "outputs": [
+      "Dead",
+      "IsBattle",
+      "IsNotBattle",
+      "Logic_Alive"
+    ],
+    "soul_exempt": false,
+    "can_be_randomly_placed": false,
+    "can_be_hand_placed": true
+  },
   "Enemy_C_KnuckleBlack": {
     "name": "Custom Iron Knuckle (Black)",
     "rank": 8,

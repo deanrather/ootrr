@@ -1,8 +1,9 @@
-use crate::ainb::build::Spec;
+use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::graft::SEQUENTIAL;
 use crate::ainb::{audit, retitle, Ainb, Plug};
 use crate::byml::{Byml, Node};
 use crate::custom_enemies::pack as pk;
+use crate::difficulty::backup::MAT33;
 use crate::difficulty::hook::{flag, PARALLEL, SWITCH};
 use crate::error::{Error as E, Res};
 use crate::sarc::Entry;
@@ -10,6 +11,21 @@ use crate::sarc::Entry;
 const COLOR4F: &str = "sead::Color4f";
 const LINK_EXTRA: usize = 8;
 const F32_INSZ: usize = 16;
+const F32: usize = 2;
+const VEC3: usize = 4;
+
+pub const BOMB_DONOR: &str = "Enemy_BabyDodongo";
+pub const BOMB_OBJECT: &str = "Bomb";
+pub const BOMB_ATTACK_TYPE: u32 = 3069107721;
+pub const BOMB_DAMAGE_TYPE: u32 = 3237216321;
+pub const BOMB_DEATH_REASON: i32 = 10;
+pub const BOMB_BLAST_FRAMES: f32 = 6.0;
+pub const BOMB_FILES: [&str; 4] = [
+    "Chemical/MaterialParam/Enemy_DodongoCommon.game__chm__MaterialParam.bgyml",
+    "Chemical/MaterialParam/enemy00.game__chm__MaterialParam.bgyml",
+    "Chemical/ElementParam/BombFruit_ExplodeBlast.game__chm__ElementParam.bgyml",
+    "Chemical/ElementParam/DefaultExplodeBlast.game__chm__ElementParam.bgyml",
+];
 
 fn find_comp<'a>(es: &'a [Entry], exact: &str) -> Res<&'a Entry> {
     es.iter()
@@ -195,6 +211,107 @@ where
     let pdst: String = perc_file(class);
     out.push(Entry { name: pdst.clone(), data: py.write()? });
     Ok(("PerceptionReceiverRef", format!("?{pdst}")))
+}
+
+pub fn chem_file(name: &str) -> String {
+    format!("Component/ChemicalParam/{name}.game__component__ChemicalParam.bgyml")
+}
+
+pub fn attack_file(name: &str) -> String {
+    format!("GameBalance/AttackParam/{name}.game__gamebalance__AttackParam.bgyml")
+}
+
+pub fn table_file(name: &str) -> String {
+    format!("GameParameter/GameParameterTable/{name}.engine__actor__GameParameterTable.bgyml")
+}
+
+fn comp_ref(es: &[Entry], actor: &str, key: &str) -> Res<String> {
+    let y: Byml = Byml::parse(&find_comp(es, &pk::actor_file(actor))?.data)?;
+    let v: &str = y
+        .root
+        .get("Components")
+        .and_then(|c| c.get(key))
+        .and_then(Node::as_str)
+        .ok_or_else(|| E::Msg(format!("custom enemy kit: {actor} has no {key}")))?;
+    Ok(v.trim_start_matches('?').to_string())
+}
+
+fn attack_of(es: &[Entry], actor: &str) -> Res<String> {
+    let gpt: String = comp_ref(es, actor, "GameParameterTableRef")?;
+    let y: Byml = Byml::parse(&find_comp(es, &gpt)?.data)?;
+    let v: &str = y
+        .root
+        .get("Components")
+        .and_then(|c| c.get("gamebalance_AttackParam"))
+        .and_then(Node::as_str)
+        .ok_or_else(|| E::Msg(format!("custom enemy kit: {gpt} has no gamebalance_AttackParam")))?;
+    Ok(v.trim_start_matches('?').to_string())
+}
+
+fn u32_of(n: &Node, key: &str) -> Option<u32> {
+    match n.get(key) {
+        Some(Node::U32(v)) => Some(*v),
+        Some(Node::I32(v)) => u32::try_from(*v).ok(),
+        _ => None,
+    }
+}
+
+fn arr_mut<'a>(y: &'a mut Byml, key: &str, who: &str) -> Res<&'a mut Vec<Node>> {
+    match y.root.get_mut(key) {
+        Some(Node::Arr(items)) => Ok(items),
+        _ => Err(E::Msg(format!("custom enemy kit: {who} has no {key} array"))),
+    }
+}
+
+pub fn bomb_support(out: &mut Vec<Entry>, base: &[Entry], donor: &[Entry], from: &str, class: &str) -> Res<Vec<(&'static str, String)>> {
+    let donor_chem: Byml = Byml::parse(&find_comp(donor, &comp_ref(donor, BOMB_DONOR, "ChemicalRef")?)?.data)?;
+    let bomb_obj: Node = donor_chem
+        .root
+        .get("Object")
+        .and_then(Node::as_arr)
+        .and_then(|objs| objs.iter().find(|o| o.get("Name").and_then(Node::as_str) == Some(BOMB_OBJECT)))
+        .cloned()
+        .ok_or_else(|| E::Msg(format!("custom enemy kit: {BOMB_DONOR} ChemicalParam has no {BOMB_OBJECT} object")))?;
+    let chem_src: String = comp_ref(base, from, "ChemicalRef")?;
+    let mut chem: Byml = Byml::parse(&find_comp(base, &chem_src)?.data)?;
+    let objs: &mut Vec<Node> = arr_mut(&mut chem, "Object", &chem_src)?;
+    if objs.iter().any(|o| o.get("Name").and_then(Node::as_str) == Some(BOMB_OBJECT)) {
+        return Err(E::Msg(format!("custom enemy kit: {chem_src} already has a {BOMB_OBJECT} object")));
+    }
+    objs.push(bomb_obj);
+    let chem_dst: String = chem_file(class);
+    out.push(Entry { name: chem_dst.clone(), data: chem.write()? });
+
+    for f in BOMB_FILES {
+        if !out.iter().any(|e| e.name == f) {
+            out.push(find_comp(donor, f)?.clone());
+        }
+    }
+
+    let donor_atk: Byml = Byml::parse(&find_comp(donor, &attack_of(donor, BOMB_DONOR)?)?.data)?;
+    let blast: Node = donor_atk
+        .root
+        .get("AttackParams")
+        .and_then(Node::as_arr)
+        .and_then(|ps| ps.iter().find(|p| u32_of(p, "AttackType") == Some(BOMB_ATTACK_TYPE) && u32_of(p, "DamageType") == Some(BOMB_DAMAGE_TYPE)))
+        .cloned()
+        .ok_or_else(|| E::Msg(format!("custom enemy kit: {BOMB_DONOR} AttackParam has no bomb blast entry")))?;
+    let atk_src: String = attack_of(base, from)?;
+    let mut atk: Byml = Byml::parse(&find_comp(base, &atk_src)?.data)?;
+    arr_mut(&mut atk, "AttackParams", &atk_src)?.push(blast);
+    let atk_dst: String = attack_file(class);
+    out.push(Entry { name: atk_dst.clone(), data: atk.write()? });
+
+    let gpt_src: String = comp_ref(base, from, "GameParameterTableRef")?;
+    let mut gpt: Byml = Byml::parse(&find_comp(base, &gpt_src)?.data)?;
+    gpt.root
+        .get_mut("Components")
+        .ok_or_else(|| E::Msg(format!("custom enemy kit: {gpt_src} has no Components")))?
+        .set("gamebalance_AttackParam", Node::Str(format!("?{atk_dst}")));
+    let gpt_dst: String = table_file(class);
+    out.push(Entry { name: gpt_dst.clone(), data: gpt.write()? });
+
+    Ok(vec![("ChemicalRef", format!("?{chem_dst}")), ("GameParameterTableRef", format!("?{gpt_dst}"))])
 }
 
 pub struct Graph {
@@ -388,6 +505,102 @@ impl Graph {
         )
     }
 
+    pub fn player_pos(&mut self, seed: &str) -> Res<usize> {
+        self.a.add_node(
+            &Spec::query("QueryDungeonGetPlayerPos", seed)
+                .out(VEC3, "Position")
+                .spare(VEC3, "Speed")
+                .spare_ptr("Rot", MAT33),
+        )
+    }
+
+    pub fn actor_pos(&mut self, seed: &str) -> Res<usize> {
+        self.a.add_node(&Spec::query("QueryActorGetPosition", seed).out(VEC3, "Position"))
+    }
+
+    pub fn dist_to_player(&mut self, seed: &str, actor: usize, player: usize) -> Res<usize> {
+        let mut sp: Spec = Spec::node("QueryMathCalcDirAndDistToTarget", seed)
+            .prop(1, "CalcOnXZPlane", flag(false))
+            .prop(1, "OutputOnlyOnEnter", flag(false))
+            .linked(VEC3, "StartPosition", actor, 0)
+            .linked(VEC3, "TargetPosition", player, 0)
+            .out(F32, "TargetDistance")
+            .spare(F32, "TargetWorldYDistance")
+            .spare(VEC3, "TargetDirection");
+        sp.role = QUERY;
+        self.a.add_node(&sp)
+    }
+
+    pub fn less_or_equal_f32(&mut self, seed: &str, src: (usize, i16), base: f32, hold_busy: bool, on_true: usize, on_false: usize) -> Res<usize> {
+        self.a.add_node(
+            &Spec::node("SelectorMathLessOrEqualF32", seed)
+                .prop(1, "NoChangeWhenChildIsBusy", flag(hold_busy))
+                .prop(1, "SelectChildOnEnterOnly", flag(false))
+                .linked(F32, "F32", src.0, src.1)
+                .constant(F32, "F32Base", base.to_le_bytes().to_vec())
+                .kid(on_true, "if_true")
+                .kid(on_false, "if_false"),
+        )
+    }
+
+    pub fn when_within(&mut self, tag: &str, radius_m: f32, on_near: usize, on_far: usize) -> Res<usize> {
+        if !radius_m.is_finite() || radius_m <= 0.0 {
+            return Err(E::Msg("custom enemy kit: when_within radius must be positive and finite".to_string()));
+        }
+        let me: usize = self.actor_pos(&format!("{tag} me"))?;
+        let pl: usize = self.player_pos(&format!("{tag} link"))?;
+        let d: usize = self.dist_to_player(&format!("{tag} dist"), me, pl)?;
+        self.less_or_equal_f32(&format!("{tag} near"), (d, 0), radius_m, true, on_near, on_far)
+    }
+
+    pub fn strobe_glow(&mut self, tag: &str, period_frames: f32) -> Res<usize> {
+        if !period_frames.is_finite() || period_frames < 1.0 {
+            return Err(E::Msg("custom enemy kit: strobe_glow period must be at least one frame".to_string()));
+        }
+        let red: usize = self.glow(&format!("{tag} red"), true, false)?;
+        let red_t: usize = self.wait_frames(&format!("{tag} red t"), period_frames)?;
+        let red_p: usize = self.parallel(&format!("{tag} red p"), 1, 0, &[red, red_t])?;
+        let blue: usize = self.glow(&format!("{tag} blue"), false, true)?;
+        let blue_t: usize = self.wait_frames(&format!("{tag} blue t"), period_frames)?;
+        let blue_p: usize = self.parallel(&format!("{tag} blue p"), 1, 0, &[blue, blue_t])?;
+        self.sequential(&format!("{tag} loop"), true, &[red_p, blue_p])
+    }
+
+    pub fn barrel_bomb(&mut self, seed: &str) -> Res<usize> {
+        self.a.add_node(
+            &Spec::node("ExecuteBarrelBombAI", seed)
+                .idle(0, "LayerEntities", 0i32.to_le_bytes().to_vec())
+                .idle(1, "IsBombchu", flag(false))
+                .idle(1, "IsModelVisible", flag(false))
+                .constant(1, "IsReqDetonatePos", flag(false))
+                .idle(1, "IsUseLayerEntity", flag(false))
+                .idle(1, "IsUseTagCheck", flag(false))
+                .idle(VEC3, "DetonatePos", vec![0; 12]),
+        )
+    }
+
+    pub fn request_death(&mut self, seed: &str, reason: i32) -> Res<usize> {
+        self.a.add_node(
+            &Spec::node("OneShotDeathRequestDeath", seed)
+                .prop(1, "ExecuteEveryFrame", flag(false))
+                .constant(0, "DeathReson", reason.to_le_bytes().to_vec()),
+        )
+    }
+
+    pub fn detonate_and_die(&mut self, tag: &str, fuse_frames: f32, strobe_period_frames: f32) -> Res<usize> {
+        if !fuse_frames.is_finite() || fuse_frames < 1.0 {
+            return Err(E::Msg("custom enemy kit: detonate_and_die fuse must be at least one frame".to_string()));
+        }
+        let strobe: usize = self.strobe_glow(&format!("{tag} strobe"), strobe_period_frames)?;
+        let fuse_t: usize = self.wait_frames(&format!("{tag} fuse t"), fuse_frames)?;
+        let fuse: usize = self.parallel(&format!("{tag} fuse"), 1, 0, &[strobe, fuse_t])?;
+        let bomb: usize = self.barrel_bomb(&format!("{tag} bomb"))?;
+        let blast_t: usize = self.wait_frames(&format!("{tag} blast t"), BOMB_BLAST_FRAMES)?;
+        let blast: usize = self.parallel(&format!("{tag} blast"), 1, 0, &[bomb, blast_t])?;
+        let die: usize = self.request_death(&format!("{tag} die"), BOMB_DEATH_REASON)?;
+        self.sequential(&format!("{tag} seq"), false, &[fuse, blast, die])
+    }
+
     pub fn as_play(&mut self, seed: &str, cmd: &str) -> Res<usize> {
         let cmd_id: Vec<u8> = self.a.pool.add(cmd).to_le_bytes().to_vec();
         let empty: Vec<u8> = self.a.pool.add("").to_le_bytes().to_vec();
@@ -562,15 +775,17 @@ mod tests {
         if p.is_dir() { Some(Romfs::open(&p).unwrap()) } else { None }
     }
 
-    fn shape(a: &Ainb, i: usize) -> Vec<String> {
+    fn full(a: &Ainb, i: usize) -> Vec<String> {
         let all: String = show(a);
         let from: usize = all.find(&format!("element {i} type")).unwrap();
         let body: &str = &all[from..];
         let end: usize = body[1..].find("\nelement ").map(|e| e + 1).unwrap_or(body.len());
-        body[..end]
-            .lines()
-            .skip(1)
-            .filter(|l| !l.contains("plug "))
+        body[..end].lines().skip(1).filter(|l| !l.contains("plug ")).map(str::to_string).collect()
+    }
+
+    fn shape(a: &Ainb, i: usize) -> Vec<String> {
+        full(a, i)
+            .iter()
             .map(|l| l.split(" = ").next().unwrap_or(l).split(" from ").next().unwrap_or(l).split(" flags ").next().unwrap_or(l).to_string())
             .collect()
     }
@@ -653,11 +868,32 @@ mod tests {
             let t2: usize = g.parallel("tk t2", 0, 0, &[bulge, gl, atk, idle])?;
             let sw: usize = g.bool_switch("tk sw", 1, dmg, t1, t2)?;
             let tiers: usize = g.life_tier("tk tiers", life, &[10], &[sw, rnd])?;
-            g.sequential("tk seq", false, &[clamp, tiers])
+            assert!(g.strobe_glow("tk bad strobe", 0.0).is_err());
+            assert!(g.detonate_and_die("tk bad det", 0.0, 8.0).is_err());
+            let det: usize = g.detonate_and_die("tk det", 45.0, 8.0)?;
+            let far: usize = g.dummy("tk far")?;
+            assert!(g.when_within("tk bad within", -1.0, det, far).is_err());
+            let within: usize = g.when_within("tk within", 4.5, det, far)?;
+            g.sequential("tk seq", false, &[clamp, tiers, within])
         })
         .unwrap();
         let a: Ainb = Ainb::parse(&built).unwrap();
         assert!(audit(&a).is_empty(), "{:?}", audit(&a));
+
+        let bd_es: Vec<Entry> = pack_entries(&mut rf, &pk::pack_of(BOMB_DONOR));
+        let bd: Ainb = Ainb::parse(&bd_es.iter().find(|e| e.name == "AI/BabyDodongo.action.interruptdie.module.ainb").unwrap().data).unwrap();
+        assert_eq!(bd.el_name(6), "ExecuteBarrelBombAI");
+        assert_eq!(full(&a, a.find_els("ExecuteBarrelBombAI")[0]), full(&bd, 6));
+        let ib_es: Vec<Entry> = pack_entries(&mut rf, &pk::pack_of("Item_Bomb"));
+        let ib: Ainb = Ainb::parse(&ib_es.iter().find(|e| e.name == "AI/Item_Bomb.root.ainb").unwrap().data).unwrap();
+        assert_eq!(ib.el_name(3), "OneShotDeathRequestDeath");
+        assert_eq!(full(&a, a.find_els("OneShotDeathRequestDeath")[0]), full(&ib, 3));
+        assert_eq!(a.find_els("ExecuteSetModelExtraColor").len(), 3);
+        let a_txt: String = show(&a);
+        assert!(a_txt.contains("in f32 F32Base = 4.5"), "{a_txt}");
+        assert!(a_txt.contains("prop f32 BaseFrameTime = 45\n"), "{a_txt}");
+        assert!(a_txt.contains("prop f32 BaseFrameTime = 6\n"), "{a_txt}");
+        assert!(a_txt.contains("prop f32 BaseFrameTime = 8\n"), "{a_txt}");
 
         let mut cache: std::collections::BTreeMap<&str, (Ainb, usize)> = std::collections::BTreeMap::new();
         for name in [
@@ -674,6 +910,12 @@ mod tests {
             "ExecuteGenericDummyAction",
             "ExecuteGenericSetResultSuccess",
             "ExecuteGenericCounter",
+            "ExecuteBarrelBombAI",
+            "OneShotDeathRequestDeath",
+            "QueryDungeonGetPlayerPos",
+            "QueryActorGetPosition",
+            "QueryMathCalcDirAndDistToTarget",
+            "SelectorMathLessOrEqualF32",
         ] {
             cache.insert(name, find_vanilla_node(&mut rf, name));
         }

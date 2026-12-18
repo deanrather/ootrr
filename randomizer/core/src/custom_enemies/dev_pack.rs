@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path as P, PathBuf as PB};
 
 use crate::byml::{Byml, Node};
-use crate::custom_enemies::{bombchu_gibdo, pack as pk, titan_tektite};
+use crate::custom_enemies::{bombchu_gibdo, kamikaze_keese, pack as pk, titan_tektite};
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
 use crate::json::Json;
@@ -58,11 +58,16 @@ impl SpotSpec {
     }
 }
 
+fn supported() -> String {
+    [titan_tektite::CLASS, bombchu_gibdo::CLASS, kamikaze_keese::CLASS].join(", ")
+}
+
 pub fn default_config_json(kind: &str) -> Res<Json> {
     match kind {
         titan_tektite::CLASS => Ok(titan_tektite::Config::default().to_json()),
         bombchu_gibdo::CLASS => Ok(bombchu_gibdo::Config::default().to_json()),
-        _ => Err(E::Msg(format!("enemy-pack: '{kind}' has no tunable Config (supported: {}, {})", titan_tektite::CLASS, bombchu_gibdo::CLASS))),
+        kamikaze_keese::CLASS => Ok(kamikaze_keese::Config::default().to_json()),
+        _ => Err(E::Msg(format!("enemy-pack: '{kind}' has no tunable Config (supported: {})", supported()))),
     }
 }
 
@@ -143,7 +148,14 @@ pub fn write_one(rf: &mut Romfs, out_mod_dir: &P, kind: &str, config: Option<&Js
             };
             pk::stage_one(rf, &none, &rst, bombchu_gibdo::CLASS, bombchu_gibdo::BASE, |b, f, c| bombchu_gibdo::build_with(b, f, c, &cfg))?
         }
-        _ => return Err(E::Msg(format!("enemy-pack: unsupported kind '{kind}' (supported: {}, {})", titan_tektite::CLASS, bombchu_gibdo::CLASS))),
+        kamikaze_keese::CLASS => {
+            let cfg: kamikaze_keese::Config = match config {
+                Some(j) => kamikaze_keese::Config::from_json(j)?,
+                None => kamikaze_keese::Config::default(),
+            };
+            kamikaze_keese::stage(rf, &none, &rst, &cfg)?
+        }
+        _ => return Err(E::Msg(format!("enemy-pack: unsupported kind '{kind}' (supported: {})", supported()))),
     };
 
     pk::sized(rf, &mut rst, &made)?;
@@ -198,6 +210,7 @@ mod tests {
         assert!(SpotSpec::parse("HyruleField:abc@0,0").is_err());
         assert!(SpotSpec::parse(":123@0,0,0").is_err());
         assert!(default_config_json("Enemy_Unknown").is_err());
+        assert_eq!(default_config_json(kamikaze_keese::CLASS).unwrap().pretty(), kamikaze_keese::Config::default().to_json().pretty());
     }
 
     #[test]
@@ -234,6 +247,12 @@ mod tests {
         assert!(dir.join("romfs").join(TAG).is_file());
         assert!(dir.join("romfs").join(rsizetable::TABLE_PATH).is_file());
         assert_eq!(done.banc.as_deref(), Some("Banc/HyruleField/HyruleField_Adult_Static.bcett.byml.zs"));
+        let _ = fs::remove_dir_all(&dir);
+
+        let kk_cfg: Json = crate::json::parse(r#"{"fuse_frames": 30}"#).unwrap();
+        let kk: Done = write_one(&mut rf, &dir, kamikaze_keese::CLASS, Some(&kk_cfg), None).unwrap();
+        assert!(dir.join("romfs").join(pk::pack_of(kamikaze_keese::CLASS)).is_file());
+        assert!(kk.banc.is_none());
         let _ = fs::remove_dir_all(&dir);
     }
 }
