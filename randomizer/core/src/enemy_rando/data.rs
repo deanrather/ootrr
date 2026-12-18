@@ -631,9 +631,9 @@ fn above_body(k: &Kind, w: &str) -> Res<()> {
     if n.clear_radius.is_some_and(|c| c + SLACK < b.radius) {
         return Err(bad(w, "needs", &format!("has a clear_radius below the body's radius {}", b.radius)));
     }
-    let tall: f64 = b.height + b.rise;
+    let tall: f64 = b.height + b.rise.max(k.ground_lift.unwrap_or(0.0));
     if n.headroom.is_some_and(|h| h + SLACK < tall) {
-        return Err(bad(w, "needs", &format!("has a headroom below the body's height and rise {tall:.3}")));
+        return Err(bad(w, "needs", &format!("has a headroom below the body's height over its rise or ground lift {tall:.3}")));
     }
     Ok(())
 }
@@ -1250,7 +1250,7 @@ mod tests {
         let e: String = with(r#"{"radius": 1.2, "height": 2.0}"#).unwrap_err().to_string();
         assert!(e.contains(KINDS_FILE) && e.contains("Enemy_K") && e.contains("field needs has a clear_radius below the body's radius 1.2"), "{e}");
         let e: String = with(r#"{"radius": 1.0, "height": 1.5, "rise": 0.6}"#).unwrap_err().to_string();
-        assert!(e.contains("field needs has a headroom below the body's height and rise 2.100"), "{e}");
+        assert!(e.contains("field needs has a headroom below the body's height over its rise or ground lift 2.100"), "{e}");
         let d: &Data = data().unwrap();
         let measured: Vec<&Kind> = d.kinds.values().filter(|k| k.body.is_some() && k.needs.is_some()).collect();
         println!("{} kinds with a measured body and needs, none below the body", measured.len());
@@ -1275,19 +1275,10 @@ mod tests {
 
     #[test]
     fn bug_a_lifted_kind_at_an_unmeasured_spot_has_headroom_for_its_body_above_the_lift() {
-        let d: &Data = data().unwrap();
-        let mut short: Vec<String> = Vec::new();
-        for k in d.kinds.values() {
-            let Some(l) = k.ground_lift else {
-                continue;
-            };
-            let tall: f64 = l + k.body.map_or(0.0, |b| b.height);
-            let h: Option<f64> = k.needs.and_then(|n| n.headroom);
-            if h.is_none_or(|h| h + SLACK < tall) {
-                short.push(format!("{} headroom {h:?} under lift and height {tall:.3}", k.id));
-            }
-        }
-        assert!(short.is_empty(), "{short:#?}");
+        let with = |lift: &str| -> Res<Data> { Data::parse(&one_kind("true").replace(r#""body": null"#, &format!(r#""body": {{"radius": 1.0, "height": 1.5, "rise": 0.2}}, "ground_lift": {lift}"#)), "[]", "{}") };
+        assert!(with("0.5").is_ok());
+        let e: String = with("0.6").unwrap_err().to_string();
+        assert!(e.contains(KINDS_FILE) && e.contains("Enemy_K") && e.contains("field needs has a headroom below the body's height over its rise or ground lift 2.100"), "{e}");
     }
 
     #[test]
