@@ -1,7 +1,6 @@
 use super::floormaster_mini::{file, rename, repoint, stem};
 use crate::custom_enemies::readback as rb;
 use crate::ainb::build::Spec;
-use crate::ainb::build::LINKED as LK;
 use crate::ainb::{retitle, title, Ainb, Plug};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::custom_enemies::pack::{self as pk, Made};
@@ -75,7 +74,6 @@ const STR_K: usize = 3;
 const VEC3_K: usize = 4;
 const CONST_FLAG: u32 = 0x180_0000;
 const VEC3_INSZ: usize = 24;
-const OUT_SZ: usize = 4;
 const SEL_LINK: usize = 8;
 const ALWAYS_RANGE: f32 = 999.0;
 const TURN_FROM: f32 = 21.0;
@@ -127,22 +125,6 @@ fn sets_middle(a: &Ainb, c: usize) -> bool {
     a.el_type(c) == SIMUL && kids(a, c).into_iter().any(|s| s < a.els.len() && a.el_name(s) == SET_S32 && a.prop_str(s, BB_KEY) == Some(DIR_KEY) && a.in_s32(s, "S32") == Some(0))
 }
 
-fn out_word(a: &Ainb, el: usize, k: usize, j: usize) -> Option<u32> {
-    let o: usize = (a.params[el].ioe[k][2] as usize + j) * OUT_SZ;
-    a.outs[k].get(o..o + OUT_SZ).map(|r| u32::from_le_bytes([r[0], r[1], r[2], r[3]]))
-}
-
-fn read_out(a: &mut Ainb, el: usize, k: usize, name: &str) -> Res<i16> {
-    let n: usize = a.params[el].ioe[k][3] as usize;
-    let j: usize = (0..n)
-        .find(|&j| out_word(a, el, k, j).is_some_and(|w| a.pool.get(w & !LK) == Some(name)))
-        .ok_or(E::Format("club moblin: an output to read is missing"))?;
-    let w: u32 = out_word(a, el, k, j).ok_or(E::Format("club moblin: output out of range"))? | LK;
-    let o: usize = (a.params[el].ioe[k][2] as usize + j) * OUT_SZ;
-    a.outs[k][o..o + OUT_SZ].copy_from_slice(&w.to_le_bytes());
-    i16::try_from(j).map_err(|_| E::Format("club moblin: output index out of range"))
-}
-
 fn swing_of(a: &Ainb) -> Res<usize> {
     let q: usize = one(a.find_els(THROW), "club moblin: basicattack does not hold a single throw-event query")?;
     let sws: Vec<usize> = (0..a.els.len())
@@ -192,7 +174,7 @@ fn child(a: &mut Ainb, parent: usize, c: usize) -> Res<()> {
 
 fn add_turn(a: &mut Ainb, swing: usize) -> Res<()> {
     let args: usize = one(a.find_els(ARGS), "club moblin: basicattack does not hold a single action-verb query")?;
-    let tgt: i16 = read_out(a, args, VEC3_K, TARGET_POS)?;
+    let tgt: i16 = a.read_out(args, VEC3_K, TARGET_POS)?;
     let frame: usize = a.add_node(&Spec::query(FRAME_Q, "ootrr club moblin frame").idle(INT_K, "Slot", i(0)).out(F32_K, "Frame"))?;
     let from: usize = a.add_node(&Spec::query(LE_Q, "ootrr club moblin turn from").constant(F32_K, "F32", f(TURN_FROM)).linked(F32_K, "F32Base", frame, 0).out(BOOL_K, "Bool"))?;
     let to: usize = a.add_node(&Spec::query(LE_Q, "ootrr club moblin turn to").linked(F32_K, "F32", frame, 0).constant(F32_K, "F32Base", f(TURN_TO)).out(BOOL_K, "Bool"))?;
@@ -329,7 +311,7 @@ pub fn patch_basic_attack(raw: &[u8]) -> Res<Vec<u8>> {
         a.params[*s].plugs[*at].a = mid as u32;
     }
     let fwd: usize = one(a.find_els(FWD_QUERY), "club moblin: basicattack does not hold a single forward query")?;
-    let fwd_at: i16 = read_out(&mut a, fwd, VEC3_K, VEC_IN)?;
+    let fwd_at: i16 = a.read_out(fwd, VEC3_K, VEC_IN)?;
     if !has_turn {
         add_turn(&mut a, swing)?;
     }
@@ -468,6 +450,7 @@ pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ainb::build::LINKED as LK;
     use crate::ainb::audit;
     use crate::rsizetable;
     use crate::romfs::Romfs as Rf;
@@ -592,7 +575,7 @@ mod tests {
     }
 
     fn is_read(a: &Ainb, el: usize, k: usize, name: &str) -> bool {
-        (0..a.params[el].ioe[k][3] as usize).any(|j| out_word(a, el, k, j).is_some_and(|w| w & LK != 0 && a.pool.get(w & !LK) == Some(name)))
+        (0..a.params[el].ioe[k][3] as usize).any(|j| a.out_word(el, k, j).is_some_and(|w| w & LK != 0 && a.pool.get(w & !LK) == Some(name)))
     }
 
     fn const_f32(a: &Ainb, el: usize, name: &str, v: f32) {

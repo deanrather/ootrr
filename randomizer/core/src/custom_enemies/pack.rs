@@ -292,12 +292,19 @@ fn stage_entry(
     Ok(())
 }
 
-pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str], base_of: Base, build: Build) -> Res<Made> {
+pub fn stage_with(
+    rf: &mut Romfs,
+    have: &dyn Fn(&str) -> Option<Vec<u8>>,
+    rst: &Rst,
+    classes: &[&str],
+    base_of: impl Fn(&str) -> Option<&'static str>,
+    build: impl Fn(&[Entry], &str, &str) -> Res<Vec<Entry>>,
+) -> Res<Made> {
     let mut m: Made = Made::default();
     let mut t: Tables = Tables::load(rf, have)?;
     for class in classes {
         let from: &str = base_of(class).ok_or_else(|| E::Msg(format!("custom enemy: {class} is not one of the clones")))?;
-        stage_entry(rf, have, rst, &mut m, &mut t, class, from, build)?;
+        stage_entry(rf, have, rst, &mut m, &mut t, class, from, &build)?;
     }
     t.outs(&mut m.outs)?;
     Ok(m)

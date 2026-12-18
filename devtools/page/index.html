@@ -343,6 +343,82 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 #rg-status { color: var(--soft); font-size: 12px; }
 #rg-chips { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding: 5px 12px; background: #181c24; border-bottom: 1px solid var(--line); flex: none; }
 #rg-table { flex: 1; min-height: 0; overflow: auto; }
+#panel-fight { display: none; flex: 1; min-height: 0; flex-direction: column; }
+#ft-root { flex: 1; min-height: 0; display: flex; flex-direction: column; outline: none; }
+.ft-bar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 6px 12px; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; }
+.ft-who { font-size: 14px; margin-right: 6px; }
+.ft-crumb { display: flex; align-items: center; gap: 4px; }
+.ft-sp { flex: 1; }
+.ft-notes { position: absolute; left: 0; right: 330px; top: 0; z-index: 3; pointer-events: none; display: flex; flex-direction: column; gap: 4px; padding: 6px 12px; background: rgba(24, 28, 36, .93); border-bottom: 1px solid var(--line); }
+.ft-notes:empty { display: none; }
+.ft-notes button { pointer-events: auto; margin-left: 8px; }
+.ft-ok { color: #7ee787; border-left: 3px solid #7ee787; padding-left: 8px; }
+.ft-state { font-size: 12px; flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
+.ft-save:not(:disabled) { background: #2f6bd0; border-color: #2f6bd0; color: #fff; }
+.ft-bad { color: #ff7b72; border-left: 3px solid #ff7b72; padding-left: 8px; }
+.ft-note { color: var(--warn); border-left: 3px solid var(--warn); padding-left: 8px; }
+.ft-mid { flex: 1; min-height: 0; display: flex; position: relative; }
+.ft-stage { flex: 1; min-width: 0; overflow: auto; position: relative; cursor: grab; }
+.ft-sizer { position: relative; }
+.ft-canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.ft-wires { position: absolute; left: 0; top: 0; overflow: visible; }
+.ft-wire { fill: none; stroke: #cfd6e0; stroke-width: 2.2; }
+.ft-wire.ft-on { stroke: var(--hot); stroke-width: 3; }
+.ft-wire.ft-pull { stroke: var(--hot); stroke-dasharray: 6 4; pointer-events: none; }
+.ft-hit { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: pointer; }
+.ft-hit:hover { stroke: rgba(255, 123, 114, .35); }
+.ft-card { position: absolute; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; user-select: none; }
+.ft-card:focus-visible { outline: 2px solid var(--hot); outline-offset: 1px; }
+.ft-card.ft-on { border-color: var(--hot); box-shadow: 0 0 0 2px var(--hot); }
+.ft-card.ft-loose { border-style: dashed; opacity: .75; }
+.ft-head { position: relative; padding: 4px 10px; border-radius: 7px 7px 0 0; background: #39414d; overflow: hidden; cursor: move; }
+.ft-del { position: absolute; right: 4px; top: 4px; padding: 0 6px; line-height: 18px; font-size: 14px; }
+.ft-title { font-weight: 600; font-size: 13.5px; line-height: 22px; }
+.ft-tags { display: flex; gap: 4px; flex-wrap: wrap; line-height: 20px; }
+.ft-tag { font-size: 11px; font-weight: 600; color: #06121f; background: #e0b060; border-radius: 4px; padding: 0 5px; margin-left: 6px; }
+.ft-tags .ft-tag { margin-left: 0; }
+.ft-k-action .ft-head, .ft-k-act .ft-head { background: #3f7d58; }
+.ft-still .ft-head { cursor: pointer; }
+.ft-again { color: #7ee787; font-size: 12.5px; line-height: 18px; padding: 0 10px 6px; }
+.ft-pill { position: absolute; transform: translate(-50%, -50%); border-radius: 999px; padding: 3px 12px; background: #232a35; white-space: nowrap; }
+.ft-pill.ft-on { border-color: var(--hot); box-shadow: 0 0 0 2px var(--hot); }
+.ft-k-question .ft-head { background: #9a7427; }
+.ft-k-wait .ft-head { background: #55617a; }
+.ft-k-all .ft-head { background: #5d4a8a; }
+.ft-k-modifier .ft-head { background: #2f6f7a; }
+.ft-says { padding: 5px 10px; color: var(--soft); font-size: 12.5px; line-height: 18px; overflow: hidden; }
+.ft-exit { position: relative; text-align: right; padding: 0 16px; font-size: 12.5px; line-height: 24px; color: var(--text); }
+.ft-pin { position: absolute; width: 13px; height: 13px; border-radius: 50%; background: var(--bg); border: 3px solid #cfd6e0; }
+.ft-in { left: -7px; top: 9px; }
+.ft-out { right: -7px; top: 6px; }
+.ft-out.ft-open { border-color: #ff7b72; background: #ff7b72; }
+.ft-out.ft-fixed { border-radius: 2px; }
+.ft-out.ft-more { border-style: dashed; }
+.ft-out:not(.ft-fixed) { cursor: crosshair; }
+.ft-exit.ft-cut, .ft-row.ft-cut .ft-k { color: #ff7b72; }
+.ft-input { max-width: 170px; }
+.ft-addcard { display: block; width: 100%; text-align: left; margin: 6px 0; padding: 6px 8px; }
+.ft-addcard:disabled { opacity: .55; cursor: default; }
+.ft-addname { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.ft-small { font-size: 11.5px; color: var(--soft); margin-top: 2px; }
+.ft-openbtn { display: block; margin: 3px 10px 0; width: calc(100% - 20px); text-align: left; }
+.ft-openbtn:disabled { opacity: .5; cursor: default; }
+.ft-band { position: absolute; color: var(--soft); font-style: italic; }
+.ft-side { width: 330px; flex: none; overflow: auto; background: var(--panel); border-left: 1px solid var(--line); padding: 12px 14px; }
+.ft-side h2 { font-size: 15px; margin: 0 0 4px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+.ft-side h4 { margin: 14px 0 4px; font-size: 12.5px; }
+.ft-go { margin-top: 10px; background: #2f6bd0; border-color: #2f6bd0; color: #fff; }
+.ft-row { display: flex; align-items: baseline; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.ft-k { flex: 1; }
+.ft-v { font-variant-numeric: tabular-nums; text-align: right; }
+.ft-untried { color: #e0b060; font-size: 11.5px; }
+.ft-why { color: var(--soft); font-size: 12px; padding: 2px 0 4px; }
+.ft-fold { margin-top: 14px; }
+.ft-fold summary { cursor: pointer; color: var(--soft); }
+.ft-fold .ft-row, .ft-fold .ft-why { font-size: 11.5px; word-break: break-all; }
+.ft-changes { margin: 4px 0; padding-left: 20px; }
+.ft-changes li { margin: 3px 0; }
+@media (max-width: 900px) { .ft-mid { flex-direction: column; } .ft-side { width: auto; max-height: 40vh; border-left: 0; border-top: 1px solid var(--line); } }
 #sc-panel { display: none; flex: 1; min-height: 0; overflow: auto; padding: 14px; flex-direction: column; gap: 12px; }
 #actor-mod-live { margin-left: auto; }
 .sz-wrap { width: 100%; max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
@@ -359,8 +435,24 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .sz-item-size { margin-left: auto; font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: #cfe6ff; white-space: nowrap; }
 .sz-pill { font-size: 10.5px; padding: 0 7px; border-radius: 999px; border: 1px solid var(--ok); color: var(--ok); white-space: nowrap; }
 .sz-editor { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.sz-tier-name { width: 62px; display: flex; align-items: center; gap: 4px; font-weight: 600; font-size: 13px; cursor: pointer; }
-.sz-num { width: 84px; }
+.sz-tier-wrap { display: flex; flex-direction: column; gap: 2px; }
+.sz-tier { display: flex; align-items: center; gap: 8px; }
+.sz-tag { width: 36px; flex: none; padding: 2px 0; font-size: 12px; font-weight: 700; text-align: center; border-radius: 4px; }
+.sz-tag.on { border-color: var(--hot); color: var(--text); }
+.sz-tier-wrap.off .sz-tag { color: var(--soft); border-style: dashed; }
+.sz-tier-wrap.off .sz-track, .sz-tier-wrap.off .sz-num, .sz-tier-wrap.off .sz-x { opacity: 0.4; }
+.sz-num { width: 66px; flex: none; padding: 2px 4px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; text-align: right; }
+.sz-x { font-size: 11px; color: var(--soft); }
+.sz-warn { width: 14px; flex: none; color: var(--warn); font-size: 13px; cursor: help; }
+.sz-warn[hidden] { display: inline-block; visibility: hidden; }
+.sz-track { position: relative; flex: 1; display: flex; align-items: center; min-width: 160px; padding-top: 11px; }
+.sz-track input[type=range] { flex: 1; width: 100%; margin: 0; accent-color: var(--hot); }
+.sz-block { position: absolute; top: calc(50% + 5px); height: 14px; transform: translateY(-50%); pointer-events: none; border-radius: 3px; background: repeating-linear-gradient(135deg, #0b0e1499 0 4px, #5a6272aa 4px 8px); }
+.sz-one { position: absolute; top: 10px; bottom: -1px; width: 2px; margin-left: -1px; pointer-events: none; background: #cfe6ffd9; border-radius: 1px; }
+.sz-one-tag { position: absolute; top: -2px; transform: translateX(-50%); pointer-events: none; font-size: 9.5px; line-height: 1; color: #cfe6ff; font-family: ui-monospace, Consolas, monospace; }
+.sz-tier-note { padding-left: 44px; }
+.sz-stats summary { cursor: pointer; font-size: 12px; color: var(--soft); }
+.sz-stats[open] summary { margin-bottom: 6px; }
 .sz-check { display: flex; align-items: center; gap: 4px; cursor: pointer; }
 .sz-table { border-collapse: collapse; font-size: 12px; width: 100%; }
 .sz-table th, .sz-table td { border: 1px solid var(--line); padding: 3px 8px; text-align: right; font-family: ui-monospace, Consolas, monospace; }
@@ -388,6 +480,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .dt-gp-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; color: var(--soft); }
 .dt-gp-stat { white-space: nowrap; }
 .dt-gp-cli { margin-left: auto; font-size: 11px; color: var(--soft); white-space: nowrap; }
+.dt-gp-src { flex-basis: 100%; font-size: 11px; color: var(--soft); overflow-wrap: anywhere; }
 .dt-gp-cli code { font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: var(--text); background: #202531; padding: 1px 5px; border-radius: 4px; }
 #dt-goalbar { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding: 5px 12px; background: #181c24; border-bottom: 1px solid var(--line); flex: none; }
 .dt-chip { font-size: 11.5px; padding: 2px 9px; border-radius: 12px; background: #222834; border: 1px solid var(--line); color: var(--soft); }
@@ -525,6 +618,17 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .rc-ctrl input[type=range] { flex: 1; accent-color: var(--accent); }
 .rc-ctrl input[type=color] { width: 34px; height: 26px; border: 0; background: transparent; padding: 0; cursor: pointer; }
 .rc-pval { font-family: ui-monospace, Consolas, monospace; font-size: 12px; min-width: 50px; text-align: right; color: #cfe6ff; }
+.sk-pics { display: flex; flex-wrap: wrap; gap: 12px; }
+.sk-pic { margin: 0; flex: 1 1 300px; max-width: 480px; display: flex; flex-direction: column; gap: 4px; }
+.sk-pic img { width: 100%; height: auto; background: #0f1215; border: 1px solid var(--line); border-radius: 6px; image-rendering: auto; min-height: 40px; }
+#sk-before { cursor: crosshair; }
+#sk-skin-row[hidden], #sk-ask[hidden], #sk-hint[hidden], .sk-part [hidden] { display: none; }
+.sk-parts { display: flex; flex-direction: column; gap: 8px; }
+.sk-part { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; }
+.sk-copybox { width: 100%; box-sizing: border-box; background: #0f1215; color: inherit; border: 1px solid var(--line); border-radius: 6px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+.sk-copybox[hidden] { display: none; }
+.sk-swatch { display: inline-block; width: 26px; height: 26px; border: 1px solid var(--line); border-radius: 4px; }
+.sk-lab { min-width: 150px; font-size: 12px; color: var(--soft); }
 .rc-sub { font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: var(--soft); }
 .rc-pills { display: flex; flex-wrap: wrap; gap: 6px; }
 .rc-pill { padding: 4px 10px; border-radius: 14px; font-size: 12px; }
@@ -1024,7 +1128,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 
   <div id="panel-actor-mod">
     <div id="actor-mod-bar" class="sub-bar">
-      <div id="actor-mod-subtabs" class="sub-tabs"><button class="on" data-sub="color">Color</button><button data-sub="scale">Scale</button></div>
+      <div id="actor-mod-subtabs" class="sub-tabs"><button class="on" data-sub="color">Color</button><button data-sub="scale">Scale</button><button data-sub="fight">Fight</button></div>
       <div id="actor-mod-live" class="rc-row">
         <span id="rc-dot" class="rc-dot"></span>
         <span id="rc-conn" class="rc-msg">checking game...</span>
@@ -1033,6 +1137,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
       </div>
     </div>
     <div id="sc-panel"></div>
+    <div id="panel-fight"><div id="ft-root"></div></div>
   <div id="panel-recolor">
     <div class="rc-wrap">
       <div class="rc-bar">
@@ -1041,6 +1146,61 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
           <span id="rc-actor-badge" class="rc-msg">no actor selected</span>
         </div>
         <span id="rc-status" class="rc-msg">idle</span>
+      </div>
+      <div class="rc-card" id="sk-card">
+        <div class="rc-row">
+          <strong>Skin</strong>
+          <span class="rc-msg">Colour an enemy's skin part by part and copy the recipe. No game needed.</span>
+        </div>
+        <div class="rc-row">
+          <input id="sk-filter" type="text" placeholder="Filter enemies..." style="width:170px;">
+          <select id="sk-enemy" style="min-width:240px;"></select>
+        </div>
+        <div class="rc-row" id="sk-skin-row" hidden>
+          <label class="rc-kind">Skin <select id="sk-skin" style="min-width:300px;"></select></label>
+          <button id="sk-all">Copy parts to all skins</button>
+        </div>
+        <div class="sk-pics">
+          <figure class="sk-pic"><figcaption class="rc-kind">Before (click a colour to colour that part)</figcaption><img id="sk-before" alt="The skin as the game has it"></figure>
+          <figure class="sk-pic"><figcaption class="rc-kind">After</figcaption><img id="sk-after" alt="The skin with your colours"></figure>
+        </div>
+        <div id="sk-cap" class="rc-msg"></div>
+        <div id="sk-hint" class="rc-msg" hidden>Click a part of the Before picture to pick its colour, then choose the colour it should become.</div>
+        <div id="sk-parts" class="sk-parts"></div>
+        <div class="rc-row">
+          <label class="rc-kind"><input id="sk-live" type="checkbox"> Show in game</label>
+          <button id="sk-putback">Put back</button>
+          <span class="rc-msg">Shows on every enemy with this skin, a few seconds after you let go.</span>
+          <span id="sk-live-msg" class="rc-msg"></span>
+        </div>
+        <textarea id="sk-copybox" class="sk-copybox" readonly rows="6" hidden></textarea>
+        <div id="sk-ask" class="rc-row" hidden>
+          <span id="sk-ask-text" class="rc-msg bad"></span>
+          <button id="sk-ask-yes">Yes</button>
+          <button id="sk-ask-no">Cancel</button>
+        </div>
+        <div class="rc-row">
+          <strong>Saved</strong>
+          <select id="sk-saved" style="min-width:260px;"></select>
+          <button id="sk-load">Load</button>
+          <button id="sk-remove">Remove</button>
+        </div>
+        <div class="rc-row">
+          <input id="sk-name" type="text" maxlength="60" placeholder="Name..." style="width:200px;">
+          <button id="sk-save">Save</button>
+          <button id="sk-save-as">Save as</button>
+          <span id="sk-saved-msg" class="rc-msg"></span>
+        </div>
+        <div class="rc-row">
+          <button id="sk-undo" disabled>Undo</button>
+          <button id="sk-redo" disabled>Redo</button>
+          <label class="rc-kind"><input id="sk-original" type="checkbox"> Show original</label>
+          <button id="sk-clear">Remove all parts</button>
+          <button id="sk-copy">Copy recipe</button>
+          <button id="sk-copy-rust">Copy Rust</button>
+          <span id="sk-count" class="rc-msg">0 of 8 parts</span>
+          <span id="sk-status" class="rc-msg">idle</span>
+        </div>
       </div>
       <div class="rc-card">
         <div class="rc-row">
@@ -1170,7 +1330,9 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 <script src="logic-win.js"></script>
 <script src="silver.js"></script>
 <script src="recolor.js"></script>
+<script src="skin.js"></script>
 <script src="scale.js"></script>
+<script src="fight.js"></script>
 <script src="score_frame.js"></script>
 <script src="shell.js"></script>
 <script src="start.js"></script>

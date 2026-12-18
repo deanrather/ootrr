@@ -17,8 +17,9 @@ use ootrr_web::tracker::state::{S, Track};
 use ootrr_web::tracker::targets::{self, Target};
 use ootrr_web::watch::{self, Out, Watcher};
 
-use crate::moving::Moving;
+use crate::ear::Facts;
 use crate::seeds::{Chosen, MAX_SEED, of_text, plainly, text_of};
+use crate::seen::{Link, Look, Seen};
 
 const UP: usize = 4;
 const SAVES: [&str; 3] = ["user", "save", "LongshotLauncher-data"];
@@ -47,7 +48,7 @@ pub struct Live {
     track: Track,
     table: Table,
     polls: u64,
-    moving: Moving,
+    seen: Seen,
 }
 
 fn nums(v: Option<[f32; 3]>) -> Json {
@@ -123,7 +124,7 @@ fn newest_seed(mods: &P) -> Option<Found> {
 
 impl Live {
     pub fn new() -> Res<Live> {
-        Ok(Live { reader: Reader::new(), looked: None, exe: None, seed: None, chosen: None, watch: None, root: None, save: None, track: Track::new(targets::all()?), table: load::load()?, polls: 0, moving: Moving::default() })
+        Ok(Live { reader: Reader::new(), looked: None, exe: None, seed: None, chosen: None, watch: None, root: None, save: None, track: Track::new(targets::all()?), table: load::load()?, polls: 0, seen: Seen::default() })
     }
 
     pub fn target_pid(&self) -> Option<u32> {
@@ -143,7 +144,7 @@ impl Live {
         self.root = None;
         self.save = None;
         self.polls = 0;
-        self.moving = Moving::default();
+        self.seen = Seen::default();
         self.track = Track::new(targets::all().unwrap_or(&[]));
     }
 
@@ -211,7 +212,7 @@ impl Live {
         }
     }
 
-    fn told(&self, place: Place, pid: Option<u32>, moving: bool) -> Json {
+    fn told(&self, place: Place, pid: Option<u32>, look: Look) -> Json {
         let Place { map, child, pos, yaw } = place;
         Json::obj()
             .with("live", true.into())
@@ -221,17 +222,19 @@ impl Live {
             .with("child", child.map(Json::Bool).unwrap_or(Json::Null))
             .with("pos", nums(pos))
             .with("yaw", yaw.map(|y| Json::Num(y as f64)).unwrap_or(Json::Null))
-            .with("moving", moving.into())
+            .with("moving", (look.link == Link::Placed).into())
+            .with("link", look.link.word().into())
+            .with("stopped", look.stopped.into())
             .with("seed", self.seed_sig())
             .with("save", self.save.as_ref().map(|s| Json::from(format!("{}:{}", s.0, s.1))).unwrap_or(Json::Null))
     }
 
-    fn answer(&mut self, now: Instant, pid: Option<u32>, place: Res<Place>) -> Res<Json> {
-        let moving: bool = self.moving.see(now, pid, place.as_ref().ok());
-        Ok(self.told(place?, pid, moving))
+    fn answer(&mut self, now: Instant, pid: Option<u32>, place: Res<Place>, facts: Option<&Facts>) -> Res<Json> {
+        let look: Look = self.seen.see(now, pid, place.as_ref().ok(), facts);
+        Ok(self.told(place?, pid, look))
     }
 
-    pub fn state(&mut self) -> Json {
+    pub fn state(&mut self, facts: Option<&Facts>) -> Json {
         let now: Instant = Instant::now();
         let place: Res<Place> = self.reader.place(now);
         if place.is_ok() {
@@ -240,7 +243,7 @@ impl Live {
             self.saves(now);
         }
         let pid: Option<u32> = self.reader.attached();
-        let out: Json = match self.answer(now, pid, place) {
+        let out: Json = match self.answer(now, pid, place, facts) {
             Ok(j) => j,
             Err(e) => return Json::obj().with("live", false.into()).with("target_pid", self.target_json()).with("why", e.to_string().into()),
         };
@@ -361,11 +364,13 @@ mod tests {
     fn the_answer_names_the_game_it_read() {
         let p = || Place { map: "A".into(), child: None, pos: Some([1.0, 2.0, 3.0]), yaw: Some(0.5) };
         let l: Live = Live::new().unwrap();
-        let j: Json = l.told(p(), Some(77), true);
+        let j: Json = l.told(p(), Some(77), Look { link: Link::Placed, stopped: true });
         assert_eq!(j.get("pid").and_then(Json::as_i64), Some(77));
         assert!(matches!(j.get("yaw"), Some(Json::Num(y)) if *y == 0.5));
         assert_eq!(j.get("moving").and_then(Json::as_bool), Some(true));
-        let j: Json = l.told(p(), None, false);
+        assert_eq!((j.get("link").and_then(Json::as_str), j.get("stopped").and_then(Json::as_bool)), (Some("placed"), Some(true)));
+        let j: Json = l.told(p(), None, Look { link: Link::Loading, stopped: false });
+        assert_eq!((j.get("link").and_then(Json::as_str), j.get("stopped").and_then(Json::as_bool)), (Some("loading"), Some(false)));
         assert!(matches!(j.get("pid"), Some(Json::Null)));
         assert_eq!(j.get("moving").and_then(Json::as_bool), Some(false));
     }
@@ -376,12 +381,28 @@ mod tests {
         let t: Instant = Instant::now();
         let moving = |l: &mut Live, s: u64, x: f32| {
             let p: Place = Place { map: "A".into(), child: None, pos: Some([x, 0.0, 0.0]), yaw: None };
-            l.answer(t + Duration::from_secs(s), Some(7), Ok(p)).unwrap().get("moving").and_then(Json::as_bool).unwrap()
+            l.answer(t + Duration::from_secs(s), Some(7), Ok(p), None).unwrap().get("moving").and_then(Json::as_bool).unwrap()
         };
-        assert_eq!([moving(&mut l, 0, 1.0), moving(&mut l, 1, 2.0), moving(&mut l, 2, 3.0)], [false, false, true]);
-        assert!(l.answer(t + Duration::from_secs(3), Some(7), Err(E::Msg("no map loaded yet".into()))).is_err());
+        assert_eq!([moving(&mut l, 0, 1.0), moving(&mut l, 1, 1.0), moving(&mut l, 2, 3.0)], [false, false, true]);
+        assert!(l.answer(t + Duration::from_secs(3), Some(7), Err(E::Msg("no map loaded yet".into())), None).is_err());
         assert!(!moving(&mut l, 4, 3.0));
-        assert_eq!([moving(&mut l, 5, 4.0), moving(&mut l, 6, 5.0)], [false, true]);
+        assert_eq!([moving(&mut l, 5, 3.0), moving(&mut l, 6, 5.0)], [false, true]);
+    }
+
+    #[test]
+    fn bug_a_flags_poll_during_a_load_stops_link_showing_as_loading() {
+        use crate::ear::Sample;
+        let mut l: Live = Live::new().unwrap();
+        let t: Instant = Instant::now();
+        let link = |l: &mut Live, map: &str, frame: i64, said: &str| {
+            let f: Facts = Facts { pid: 7, heard: Some(t), sample: Some(Sample { frame, map: said.into(), loading: false, pos: Some([1.0, 0.0, 0.0]) }) };
+            let p: Place = Place { map: map.into(), child: None, pos: Some([1.0, 0.0, 0.0]), yaw: None };
+            l.answer(t, Some(7), Ok(p), Some(&f)).unwrap().get("link").and_then(Json::as_str).unwrap().to_string()
+        };
+        assert_eq!(link(&mut l, "A", 10, "A"), "placed");
+        assert_eq!(link(&mut l, "B", 11, "A"), "loading");
+        let _ = l.game_pid();
+        assert_eq!(link(&mut l, "B", 11, "A"), "loading");
     }
 
     #[test]
@@ -405,10 +426,10 @@ mod tests {
         let p: Place = Place { map: "A".into(), child: None, pos: Some([1.0, 2.0, 3.0]), yaw: None };
         let mut l: Live = Live::new().unwrap();
         assert_eq!(l.target_pid(), None);
-        assert!(matches!(l.told(p.clone(), Some(77), false).get("target_pid"), Some(Json::Null)));
+        assert!(matches!(l.told(p.clone(), Some(77), Look::default()).get("target_pid"), Some(Json::Null)));
         l.set_target_pid(Some(4242));
         assert_eq!(l.target_pid(), Some(4242));
-        assert_eq!(l.told(p, Some(4242), false).get("target_pid").and_then(Json::as_i64), Some(4242));
+        assert_eq!(l.told(p, Some(4242), Look::default()).get("target_pid").and_then(Json::as_i64), Some(4242));
     }
 
     #[test]

@@ -1,6 +1,6 @@
 use std::path::{Path as P, PathBuf as PB};
 
-const FILES: [(&str, &str, &str); 36] = [
+const FILES: [(&str, &str, &str); 38] = [
     ("/", "text/html; charset=utf-8", include_str!("../page/index.html")),
     ("/kinds.js", "text/javascript; charset=utf-8", include_str!("../page/kinds.js")),
     ("/app.js", "text/javascript; charset=utf-8", include_str!("../page/app.js")),
@@ -26,7 +26,9 @@ const FILES: [(&str, &str, &str); 36] = [
     ("/logic-win.js", "text/javascript; charset=utf-8", include_str!("../page/logic-win.js")),
     ("/silver.js", "text/javascript; charset=utf-8", include_str!("../page/silver.js")),
     ("/recolor.js", "text/javascript; charset=utf-8", include_str!("../page/recolor.js")),
+    ("/skin.js", "text/javascript; charset=utf-8", include_str!("../page/skin.js")),
     ("/scale.js", "text/javascript; charset=utf-8", include_str!("../page/scale.js")),
+    ("/fight.js", "text/javascript; charset=utf-8", include_str!("../page/fight.js")),
     ("/score_frame.js", "text/javascript; charset=utf-8", include_str!("../page/score_frame.js")),
     ("/graph/logic-graphs.html", "text/html; charset=utf-8", include_str!("../page/graph/logic-graphs.html")),
     ("/graph/logic-graphs.js", "text/javascript; charset=utf-8", include_str!("../page/graph/logic-graphs.js")),

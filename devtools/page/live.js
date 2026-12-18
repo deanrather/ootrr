@@ -2,6 +2,7 @@
 const LOCAL = "http://127.0.0.1:47822";
 const L = { on: false, off: false, drawn: "", follow: (() => { try { return localStorage.getItem("follow") === "1"; } catch { return false; } })(), now: null, why: "", seed: null, save: null, map: "", refused: false, seedWhy: "", busy: false, cut: null, games: [], targetPid: null, gamesLoaded: false, pidRow: null, pidSel: null, pidKey: "", liveTop: null, liveRest: null };
 const FLOOR = 4;
+const linkIs = n => n.link || (n.moving ? "placed" : "waiting");
 const heading = n => ((n.yaw % 360) + 360) % 360;
 
 async function liveGet(path) {
@@ -76,7 +77,7 @@ function showLive() {
     out.push(para("This program was started with --no-live, so it doesn't look for a running game.", "soft"));
     liveBox.replaceChildren(...out);
   } else {
-    const statusEl = para(L.now ? `${L.now.map}${L.now.child === null ? "" : L.now.child ? ", child" : ", adult"}${L.now.moving ? " at " + two(L.now.pos) : ""}` : L.why || "looking for the game...", L.now ? "" : "soft");
+    const statusEl = para(L.now ? linkIs(L.now) === "loading" ? `Loading ${L.now.map}...` : `${L.now.map}${L.now.child === null ? "" : L.now.child ? ", child" : ", adult"}${L.now.moving ? " at " + two(L.now.pos) : ""}` : L.why || "looking for the game...", L.now ? "" : "soft");
     if (L.now && L.now.warp && L.now.warp.ok === false && L.now.pid && !HOSTED) {
       out.push(para(L.now.warp.why || "this game cannot be controlled automatically", "warn"));
       out.push(el("div", { className: "row" }, button(`Control pid ${L.now.pid}`, async () => {
@@ -91,7 +92,8 @@ function showLive() {
     }
     out.push(check("follow", "Follow Link", L.follow, v => { L.follow = v; L.map = ""; try { localStorage.setItem("follow", v ? "1" : "0"); } catch {} }));
     if (L.now && L.now.moving && L.now.yaw !== null) out.push(para(`Facing ${Math.round(heading(L.now)) % 360} degrees (0 is +z, 90 is +x)`, "soft"));
-    if (L.now && !L.now.moving) out.push(para("Link's position hasn't been seen to move on this map, so it may be old. Until it does, he isn't marked and the height isn't cut at his floor.", "warn"));
+    if (L.now && L.now.stopped) out.push(para(`The game has stopped responding.${L.now.moving ? " Link is shown where he was last seen." : ""}`, "warn"));
+    else if (L.now && linkIs(L.now) === "waiting") out.push(para("Waiting for Link's position on this map. He appears when it changes.", "soft"));
     if (S.foundChecks) out.push(para(`${S.foundChecks.size} checks collected`, "soft"));
     if (L.save) out.push(para(`Save ${L.save.slot}`, "soft"));
     if (L.seedWhy) out.push(para(L.seedWhy, "soft"));

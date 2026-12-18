@@ -1,6 +1,7 @@
 use std::path::{Path as P, PathBuf as PB};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::Instant;
 
 use ootrr_core::error::Res;
 use ootrr_core::json::Json;
@@ -10,6 +11,7 @@ use ootrr_web::error::{Fail, Hr};
 use ootrr_web::req::Req;
 
 use crate::attach;
+use crate::ear::{Ear, Facts};
 use crate::files::Files;
 use crate::flag_watch::{self, Watcher};
 use crate::graph_live::{Group, Groups};
@@ -53,6 +55,7 @@ struct Shown {
     lib: Library,
     flags: Option<crate::flags::FlagIndex>,
     groups: Option<(String, Option<usize>, Arc<Groups>)>,
+    skins: crate::skins::Cache,
 }
 
 #[derive(Default, Clone)]
@@ -77,10 +80,12 @@ pub struct Api {
     paths: Mutex<OpenPaths>,
     warps: Warps,
     finder: Finder,
+    ear: Mutex<Ear>,
     flag_watch: Watcher,
     control_pid: Mutex<Option<u32>>,
     placing: Mutex<()>,
     recoloring: Mutex<()>,
+    skinning: Mutex<()>,
     editing: Mutex<()>,
     export_to: Option<PB>,
     page_dir: Option<PB>,
@@ -89,6 +94,8 @@ pub struct Api {
     gs_index: Mutex<Option<Arc<GsIndex>>>,
     gs_regions: Mutex<Option<Arc<RegionCatalog>>>,
     score_port: Option<u16>,
+    fight_mod: Option<PB>,
+    fight_try: Option<crate::fight_try::Try>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -125,6 +132,10 @@ fn probing(r: &Req) -> bool {
     r.param("probe") == Some("1") && r.head("origin").is_none_or(|o| o == own_origin(r))
 }
 
+fn fought(o: crate::fight::Out) -> Answer {
+    Answer { status: o.0, ..Answer::json(&o.1) }
+}
+
 fn texts(j: &Json, k: &str) -> Vec<String> {
     j.get(k).and_then(Json::as_arr).unwrap_or(&[]).iter().filter_map(Json::as_str).map(str::to_string).collect()
 }
@@ -151,6 +162,7 @@ fn is_longshot_get(path: &str) -> bool {
             | "/api/silver/targets"
             | "/api/gs/state"
             | "/api/gs/map"
+            | "/api/skin/recipes"
             | "/api/flags/live"
             | "/api/graph/live"
             | "/api/graph/active"
@@ -167,6 +179,8 @@ fn is_longshot_post(path: &str) -> bool {
             | "/api/live/control"
             | "/api/silver/game"
             | "/api/recolor/game"
+            | "/api/skin/live"
+            | "/api/skin/recipes"
             | "/api/editor/game"
             | "/api/placements/edit"
             | "/api/gates/edit"
@@ -183,7 +197,7 @@ fn is_longshot_post(path: &str) -> bool {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), flag_watch: Watcher::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), editing: Mutex::new(()), export_to: None, page_dir: None, exporting: AtomicBool::new(false), fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None), score_port: None }
+        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), flag_watch: Watcher::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), skinning: Mutex::new(()), editing: Mutex::new(()), export_to: None, page_dir: None, exporting: AtomicBool::new(false), fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None), score_port: None, fight_mod: None, fight_try: None }
     }
 
     pub fn with_score_port(mut self, port: Option<u16>) -> Api {
@@ -197,6 +211,41 @@ impl Api {
 
     pub fn scores_dir(&self) -> Option<PB> {
         self.remake_dir()
+    }
+
+    pub fn with_fight_mod(mut self, dir: Option<&P>) -> Res<Api> {
+        if let Some(d) = dir {
+            self.fight_mod = Some(crate::fight_mod::start(d, self.fight_game().as_deref(), self.remake_dir().as_deref())?);
+        }
+        Ok(self)
+    }
+
+    fn fight_tried(&self, o: crate::fight::Out) -> crate::fight::Out {
+        if o.0 != 200 {
+            return o;
+        }
+        let g: Json = match (&self.fight_mod, self.fight_game()) {
+            (Some(m), Some(game)) => {
+                let at: Option<(PB, u64)> = self.fight_try.as_ref().and_then(crate::fight_try::Try::mark);
+                let open = || self.fight_try.as_ref().map(crate::fight_try::Try::open);
+                let (g, swapped): (Json, bool) = crate::fight_mod::answer(m, &game, &o.1, &open);
+                if swapped && let Some(t) = &self.fight_try {
+                    t.wrote(at);
+                }
+                g
+            }
+            _ => Json::Null,
+        };
+        (o.0, o.1.with("game", g))
+    }
+
+    pub fn with_fight_play(mut self, hid: Option<&str>) -> Res<Api> {
+        if let Some(h) = hid {
+            let m: PB = self.fight_mod.clone().ok_or_else(|| ootrr_core::error::Error::Msg("--fight-play needs --fight-mod".to_string()))?;
+            let tools: PB = self.tools.clone().ok_or_else(|| ootrr_core::error::Error::Msg("--fight-play needs --longshot-mod with the playtest tools".to_string()))?;
+            self.fight_try = Some(crate::fight_try::Try::new(h, Box::new(crate::fight_try::Real::new(tools, m))));
+        }
+        Ok(self)
     }
 
     pub fn with_longshot_mod(mut self, dir: Option<PB>) -> Api {
@@ -326,8 +375,27 @@ impl Api {
         self.enemy_repo_root().map(|r| r.join("data"))
     }
 
+    fn goal_tables(&self) -> crate::goals::Tables {
+        if self.current_data_dir().is_none()
+            && let Some(mk) = self.longshot_mod.as_deref()
+            && let Some(r) = crate::goals::named_ref(mk)
+        {
+            return crate::goals::at_ref(mk, &r);
+        }
+        self.tables_data_dir().map(|d| crate::goals::Tables::folder(&d)).unwrap_or_default()
+    }
+
+    fn not_goal(&self) -> std::collections::BTreeSet<String> {
+        let dirs: [Option<PB>; 2] = [self.goal_rules_dir(), self.tables_data_dir()];
+        dirs.iter().flatten().map(|d| crate::tables::not_goal(d)).find(|s| !s.is_empty()).unwrap_or_default()
+    }
+
     fn goal_rules_dir(&self) -> Option<PB> {
         self.longshot_mod.as_ref().map(|m| m.join("data"))
+    }
+
+    fn fight_game(&self) -> Option<PB> {
+        lock(&self.shown).as_ref().and_then(|s| s.game.clone())
     }
 
     fn remake_dir(&self) -> Option<PB> {
@@ -546,6 +614,40 @@ impl Api {
         };
         let target: String = warp::target(&row);
         crate::recolor::execute(tools, &target, &op)
+    }
+
+    fn skin_live(&self, j: &Json) -> Hr<Json> {
+        let no = |m: &str| Fail::new(409, m);
+        if !(self.desktop && self.look) {
+            return Err(no("this program isn't looking for a running game"));
+        }
+        let op: crate::skin_live::Op = crate::skin_live::op(j).map_err(|why| Fail::bad(&why))?;
+        let reply = |ready: bool, text: &str| Json::obj().with("ready", ready.into()).with("text", text.into());
+        let pack: Result<PB, String> = match self.game_ctl(false) {
+            Ok((row, _)) => crate::skin_live::pack_of(&row.run, &warp::manifest_of),
+            Err(f) => Err(f.msg),
+        };
+        let pack: PB = match (pack, &op) {
+            (Ok(p), _) => p,
+            (Err(why), crate::skin_live::Op::Status) => return Ok(reply(false, &why)),
+            (Err(why), _) => return Err(no(&why)),
+        };
+        let _g: MutexGuard<()> = lock(&self.skinning);
+        match op {
+            crate::skin_live::Op::Status => Ok(reply(true, "The running game can show skins.")),
+            crate::skin_live::Op::Clear => {
+                let text: String = crate::skin_live::clear(&pack).map_err(|why| no(&why))?;
+                Ok(reply(true, &text))
+            }
+            crate::skin_live::Op::Show => {
+                let (skin, parts, _): (String, Vec<crate::skins::Part>, bool) = crate::skins::parse(j).map_err(|why| Fail::bad(&why))?;
+                crate::skin_live::skin_name(&skin).map_err(|why| Fail::bad(&why))?;
+                let got: Result<Vec<u8>, String> = self.with(|s| crate::skins::paint_png(&mut s.lib, &mut s.skins, &skin, &parts))?;
+                let png: Vec<u8> = got.map_err(|why| Fail::new(404, &why))?;
+                let text: String = crate::skin_live::write(&pack, &skin, &png).map_err(|why| no(&why))?;
+                Ok(reply(true, &text))
+            }
+        }
     }
 
     fn editor_live(&self, j: &Json) -> Hr<Json> {
@@ -868,8 +970,19 @@ impl Api {
             .with("games", Json::Arr(games)))
     }
 
+    fn pipe_of(&self, pid: u32) -> Option<String> {
+        let rows: Vec<Row> = self.finder.rows_for(self.tools.as_deref()?, pid)?.ok()?;
+        rows.iter().find(|r| r.pid == pid && !r.pipe.is_empty()).map(warp::pipe_path)
+    }
+
+    fn live_now(&self) -> Res<Json> {
+        let pid: Option<u32> = self.live()?.attached_pid();
+        let facts: Option<Facts> = lock(&self.ear).facts(Instant::now(), pid, &|p| self.pipe_of(p));
+        Ok(self.live()?.state(facts.as_ref()))
+    }
+
     fn live_state(&self, probe: bool) -> Res<Json> {
-        let mut j: Json = self.live()?.state();
+        let mut j: Json = self.live_now()?;
         self.add_warp(&mut j, probe);
         Ok(j)
     }
@@ -888,7 +1001,7 @@ impl Api {
 
     fn game_ctl(&self, check_busy: bool) -> Hr<(Row, String)> {
         let no = |m: &str| Fail::new(409, m);
-        let state: Json = self.live()?.state();
+        let state: Json = self.live_now()?;
         if state.get("live").and_then(Json::as_bool) != Some(true) {
             return Err(no("no running game is connected"));
         }
@@ -966,11 +1079,34 @@ impl Api {
         if !warp::plain_name(kind) {
             return Err(Fail::bad("that is not an actor kind name"));
         }
-        let at: Option<V3> = spawn_at(j)?;
+        let asked: Option<V3> = spawn_at(j)?;
+        let ground: bool = match j.get("ground") {
+            None | Some(Json::Null) => false,
+            Some(v) => v.as_bool().ok_or_else(|| Fail::bad("ground must be true or false"))?,
+        };
         let (row, here): (Row, String) = self.game_ctl(false)?;
+        let landed: Option<(V3, &'static str)> = match asked {
+            Some(p) if ground => Some(ground_spot(p, self.spawn_floors(&here, p).as_deref())),
+            _ => None,
+        };
+        let at: Option<V3> = landed.map(|l| l.0).or(asked);
         let id: u64 = self.warps.begin_spawn(&here, at.unwrap_or([0.0; 3]), kind).map_err(|m| no(&m))?;
         self.warps.start(id, warp::spawn_command("python", tools, &warp::target(&row), kind, at));
-        Ok(Json::obj().with("id", Json::Int(id as i64)).with("kind", kind.into()))
+        let mut out: Json = Json::obj().with("id", Json::Int(id as i64)).with("kind", kind.into());
+        if let Some((p, how)) = landed {
+            out = out.with("at", Json::Arr(p.iter().map(|v| Json::Num(*v)).collect())).with("ground", how.into());
+        }
+        Ok(out)
+    }
+
+    fn spawn_floors(&self, here: &str, p: V3) -> Option<Vec<f64>> {
+        let got: Hr<Option<Vec<f64>>> = self.with(|s| {
+            let Some(map) = ground_map(&s.lib.defs, here) else {
+                return Ok(None);
+            };
+            Ok(gs_map::floor_heights(&mut s.lib, &map, p[0], p[2]).ok())
+        });
+        got.ok().flatten()
     }
 
     fn names(&self) -> Res<Arc<Names>> {
@@ -1008,7 +1144,7 @@ impl Api {
         let lib: Library = Library::open(Files::open(game, update)?, found)?;
         let name: String = game.file_name().and_then(|n| n.to_str()).unwrap_or("game").to_string();
         let n: usize = lib.defs.len();
-        *slot = Some(Shown { name, game: update.is_none().then(|| game.to_path_buf()), lib, flags: None, groups: None });
+        *slot = Some(Shown { name, game: update.is_none().then(|| game.to_path_buf()), lib, flags: None, groups: None, skins: Default::default() });
         *lock(&self.gs_index) = None;
         *lock(&self.paths) = OpenPaths {
             game: game.to_string_lossy().into_owned(),
@@ -1179,9 +1315,10 @@ impl Api {
                 Answer::json(&res.ok_or_else(|| Fail::new(404, "no flag matches that name or hash"))?)
             }
             "/api/tables/summary" => {
-                let data_d: Option<PB> = self.tables_data_dir();
-                let goal_d: Option<PB> = self.goal_rules_dir();
-                Answer::json(&self.with(|s| crate::tables::summary_with_goal(&mut s.lib, data_d.as_deref(), goal_d.as_deref()))?)
+                let from: crate::goals::Tables = self.goal_tables();
+                let not_goal: std::collections::BTreeSet<String> = self.not_goal();
+                let editors: Json = self.enemy_repo_root().map_or(Json::Null, |r| gs::shown(&r.join("data")).as_str().into());
+                Answer::json(&self.with(|s| crate::tables::summary(&mut s.lib, &from, &not_goal))?.with("editors", editors))
             }
             "/api/enemies/placements" => {
                 let rk: PB = self.require_enemy_repo_root()?;
@@ -1340,6 +1477,40 @@ impl Api {
                 Answer::json(&logic_win::target(w.as_deref(), m.as_deref(), p("kind")?, p("id")?, r.param("region"))?)
             }
             "/api/logic-win/pool" => Answer::json(&logic_win::pool(self.world_dir().as_deref())?),
+            "/api/skins" => {
+                let kind: &str = p("kind")?;
+                if !crate::skins::valid(kind) {
+                    return Err(Fail::bad("kind holds only letters, digits and underscores"));
+                }
+                let got: Result<Json, String> = self.with(|s| crate::skins::list(&mut s.lib, kind))?;
+                Answer::json(&got.map_err(|why| Fail::new(404, &why))?)
+            }
+            "/api/skin/recipes" => {
+                let f: PB = crate::skin_recipes::path(self.require_longshot_mod()?);
+                let _g: MutexGuard<()> = lock(&self.placing);
+                Answer::json(&crate::skin_recipes::list(&f)?)
+            }
+            "/api/fight/view" => fought(crate::fight::view(self.fight_game().as_deref(), self.remake_dir().as_deref(), p("enemy")?)?),
+            "/api/fight/try" => Answer::json(&self.fight_try.as_ref().map_or_else(|| crate::fight_try::shown("off", crate::fight_try::OFF, false), crate::fight_try::Try::get)),
+            "/api/skins/enemies" => Answer::json(&self.with(|s| crate::skins::enemies(&mut s.lib, &mut s.skins))?),
+            "/api/skin/pixel" => {
+                let skin: &str = p("skin")?;
+                if !crate::skins::valid(skin) {
+                    return Err(Fail::bad("skin holds only letters, digits and underscores"));
+                }
+                let x: f32 = crate::skins::unit(r.param("x"), "x").map_err(|why| Fail::bad(&why))?;
+                let y: f32 = crate::skins::unit(r.param("y"), "y").map_err(|why| Fail::bad(&why))?;
+                let got: Result<Json, String> = self.with(|s| crate::skins::pixel(&mut s.lib, &mut s.skins, skin, x, y))?;
+                Answer::json(&got.map_err(|why| Fail::new(404, &why))?)
+            }
+            "/api/skin.png" => {
+                let name: &str = p("name")?;
+                if !crate::skins::valid(name) {
+                    return Err(Fail::bad("name holds only letters, digits and underscores"));
+                }
+                let got: Result<Vec<u8>, String> = self.with(|s| crate::skins::png_of(&mut s.lib, name))?;
+                Answer::bytes("image/png", got.map_err(|why| Fail::new(404, &why))?)
+            }
             "/api/status" => Answer::json(&Json::obj().with("mode", "devtools".into()).with("services", Json::Arr(Vec::new()))),
             path if path.starts_with("/api/") => return Err(Fail::new(404, "no such endpoint")),
             path => {
@@ -1361,6 +1532,7 @@ impl Api {
             || r.path == "/api/live/select"
             || r.path == "/api/silver/game"
             || r.path == "/api/recolor/game"
+            || r.path == "/api/skin/live"
             || r.path == "/api/editor/game")
             && r.head("origin") != Some(own_origin(r).as_str())
         {
@@ -1590,6 +1762,52 @@ impl Api {
                 self.invalidate_names();
                 Answer::json(&res)
             }
+            "/api/skin/live" => Answer::json(&self.skin_live(&j)?),
+            "/api/skin/recipes" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("saved recolours are changed from this program's own page only"));
+                }
+                let f: PB = crate::skin_recipes::path(self.require_longshot_mod()?);
+                let _g: MutexGuard<()> = lock(&self.placing);
+                Answer::json(&crate::skin_recipes::post(&f, &j)?)
+            }
+            "/api/fight/check" => fought(crate::fight::check(self.fight_game().as_deref(), j.get("recipe").ok_or_else(|| Fail::bad("give the recipe"))?)?),
+            "/api/fight/save" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("a fight is saved from this program's own page only"));
+                }
+                let rec: &Json = j.get("recipe").ok_or_else(|| Fail::bad("give the recipe"))?;
+                fought(self.fight_tried(crate::fight::save(self.fight_game().as_deref(), self.remake_dir().as_deref(), rec)?))
+            }
+            "/api/fight/try" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("a fight is tried in the game from this program's own page only"));
+                }
+                let t: &crate::fight_try::Try = self.fight_try.as_ref().ok_or_else(|| Fail::new(409, crate::fight_try::OFF))?;
+                let rec: &Json = j.get("recipe").ok_or_else(|| Fail::bad("give the recipe"))?;
+                if !t.claim() {
+                    return Err(Fail::new(409, crate::fight_try::BUSY));
+                }
+                let o: Hr<crate::fight::Out> = crate::fight::save(self.fight_game().as_deref(), self.remake_dir().as_deref(), rec);
+                let go: Option<(PB, PB)> = match (&o, self.fight_game(), self.remake_dir()) {
+                    (Ok((200, _)), Some(g), Some(d)) => Some((g, crate::fight::file(&d))),
+                    _ => None,
+                };
+                let Some((g, saved)) = go else {
+                    t.release();
+                    return Ok(fought(o?));
+                };
+                let (st, body): crate::fight::Out = o?;
+                fought((st, body.with("try", t.go(g, saved, j.get("restart") == Some(&Json::Bool(true))))))
+            }
+            "/api/skin/paint" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("a skin is painted from this program's own page only"));
+                }
+                let (skin, parts, full): (String, Vec<crate::skins::Part>, bool) = crate::skins::parse(&j).map_err(|why| Fail::bad(&why))?;
+                let got: Result<Json, String> = self.with(|s| crate::skins::paint(&mut s.lib, &mut s.skins, &skin, &parts, full))?;
+                Answer::json(&got.map_err(|why| Fail::new(404, &why))?)
+            }
             _ => return Err(Fail::new(404, "no such endpoint")),
         })
     }
@@ -1611,6 +1829,32 @@ impl Api {
             }
         };
         out.unwrap_or_else(|f| Answer { open: live && f.status != 403, ..Answer::fail(&f) })
+    }
+}
+
+const SPAWN_UP: f64 = 6.0;
+const SPAWN_DOWN: f64 = 30.0;
+const SPAWN_LIFT: f64 = 0.5;
+const SPAWN_LIFT_BLIND: f64 = 1.5;
+
+fn ground_map(defs: &[crate::maps::Def], here: &str) -> Option<String> {
+    if defs.iter().any(|d| d.base == here) {
+        return Some(here.to_string());
+    }
+    let fam: &str = warp::family(here);
+    defs.iter().filter(|d| warp::family(&d.base) == fam).min_by_key(|d| (d.variant, d.base.len())).map(|d| d.base.clone())
+}
+
+fn ground_spot(p: V3, floors: Option<&[f64]>) -> (V3, &'static str) {
+    let near: Option<f64> = floors
+        .unwrap_or(&[])
+        .iter()
+        .copied()
+        .filter(|y| y.is_finite() && *y <= p[1] + SPAWN_UP && *y >= p[1] - SPAWN_DOWN)
+        .min_by(|a, b| (a - p[1]).abs().total_cmp(&(b - p[1]).abs()));
+    match near {
+        Some(y) => ([p[0], y + SPAWN_LIFT, p[2]], "floor"),
+        None => ([p[0], p[1] + SPAWN_LIFT_BLIND, p[2]], "link"),
     }
 }
 
@@ -1746,14 +1990,6 @@ pub fn validate_path_field(field: &str, value: &str, game_ctx: &str, update_ctx:
         }
         _ => val_res(field, false, false, "", &format!("Unknown path field '{field}'")),
     }
-}
-
-fn ground_map(defs: &[crate::maps::Def], here: &str) -> Option<String> {
-    if defs.iter().any(|d| d.base == here) {
-        return Some(here.to_string());
-    }
-    let fam: &str = warp::family(here);
-    defs.iter().filter(|d| warp::family(&d.base) == fam).min_by_key(|d| (d.variant, d.base.len())).map(|d| d.base.clone())
 }
 
 #[cfg(test)]
@@ -2286,6 +2522,205 @@ mod tests {
     }
 
     #[test]
+    fn skin_live_enforces_mod_origin_and_json_and_says_why_without_a_game() {
+        let post = |a: &Api, heads: &[(&str, &str)], b: &str| {
+            let mut h: Vec<(&str, &str)> = vec![("content-type", "application/json")];
+            h.extend_from_slice(heads);
+            let o: Answer = a.answer(&rq("POST", "/api/skin/live", &h, b));
+            (o.status, String::from_utf8(o.body).unwrap())
+        };
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        assert_eq!(post(&Api::new(false, false), &[own], r#"{"op":"status"}"#).0, 404);
+        let d: PB = std::env::temp_dir().join(format!("ootrr-devtools-api-skin-live-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let a: Api = Api::new(false, false).with_longshot_mod(Some(d.clone()));
+        assert_eq!(post(&a, &[], r#"{"op":"status"}"#).0, 403);
+        assert_eq!(post(&a, &[("origin", "https://evil.example")], r#"{"op":"status"}"#).0, 403);
+        let no_ct: Answer = a.answer(&rq("POST", "/api/skin/live", &[own, ("content-type", "text/plain")], "{}"));
+        assert_eq!(no_ct.status, 415);
+        let (st, t): (u16, String) = post(&a, &[own], r#"{"op":"status"}"#);
+        assert!(st == 409 && t.contains("isn't looking"), "{st} {t}");
+    }
+
+    #[test]
+    fn skin_paint_is_taken_from_the_own_page_only() {
+        let a: Api = Api::new(false, false);
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        let json: (&str, &str) = ("content-type", "application/json");
+        let body: &str = r#"{"skin":"A_Alb","parts":[]}"#;
+        assert_eq!(a.answer(&rq("POST", "/api/skin/paint", &[json], body)).status, 403);
+        assert_eq!(a.answer(&rq("POST", "/api/skin/paint", &[json, ("origin", "https://evil.example")], body)).status, 403);
+        assert_ne!(a.answer(&rq("POST", "/api/skin/paint", &[json, own], body)).status, 403);
+    }
+
+    fn fight_dir_is(d: &P) {
+        let names: Vec<String> = std::fs::read_dir(d.join("fights")).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        assert_eq!(names, ["Enemy_C_MoblinClub.json"]);
+    }
+
+    #[test]
+    fn feat_another_enemy_is_refused_on_every_fight_route_and_nothing_is_written() {
+        let d: PB = crate::fight::tests::data("api-other");
+        let a: Api = Api::new(false, false).with_data_dir(Some(d.clone()));
+        let heads: [(&str, &str); 2] = [("content-type", "application/json"), ("origin", "http://127.0.0.1:47822")];
+        let mut get: Req = rq("GET", "/api/fight/view", &[], "");
+        get.query = vec![("enemy".to_string(), "Enemy_C_Other".to_string())];
+        assert_eq!(a.answer(&get).status, 400);
+        for (from, to) in [("\"Enemy_C_MoblinClub\"", "\"Enemy_C_Other\""), ("\"Enemy_Moblin_Club\"", "\"Enemy_Moblin\"")] {
+            let body: String = format!("{{\"recipe\": {}}}", crate::fight::tests::SHIPPED.replace(from, to));
+            for path in ["/api/fight/check", "/api/fight/save"] {
+                let o: Answer = a.answer(&rq("POST", path, &heads, &body));
+                assert_eq!(o.status, 400, "{path} {to} {}", String::from_utf8_lossy(&o.body));
+            }
+        }
+        assert_eq!(std::fs::read_to_string(crate::fight::file(&d)).unwrap(), crate::fight::tests::SHIPPED);
+        fight_dir_is(&d);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn feat_a_fight_is_saved_from_the_own_page_only() {
+        let d: PB = crate::fight::tests::data("api-origin");
+        let a: Api = Api::new(false, false).with_data_dir(Some(d.clone()));
+        let json: (&str, &str) = ("content-type", "application/json");
+        let body: String = format!("{{\"recipe\": {}}}", crate::fight::tests::changed());
+        assert_eq!(a.answer(&rq("POST", "/api/fight/save", &[json], &body)).status, 403);
+        assert_eq!(a.answer(&rq("POST", "/api/fight/save", &[json, ("origin", "https://evil.example")], &body)).status, 403);
+        assert_eq!(a.answer(&rq("POST", "/api/fight/save", &[json, ("origin", "http://127.0.0.1:47822")], &body)).status, 409);
+        assert_eq!(std::fs::read_to_string(crate::fight::file(&d)).unwrap(), crate::fight::tests::SHIPPED);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn feat_try_in_game_is_off_without_a_playbook_and_a_press_from_elsewhere_or_while_busy_writes_nothing() {
+        let d: PB = crate::fight::tests::data("api-try-origin");
+        let mut a: Api = Api::new(false, false).with_data_dir(Some(d.clone()));
+        let json: (&str, &str) = ("content-type", "application/json");
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        let body: String = format!("{{\"recipe\": {}}}", crate::fight::tests::changed());
+        let got: Answer = a.answer(&rq("GET", "/api/fight/try", &[], ""));
+        assert_eq!((got.status, ootrr_core::json::parse(&String::from_utf8(got.body).unwrap()).unwrap()), (200, crate::fight_try::shown("off", crate::fight_try::OFF, false)));
+        assert_eq!(a.answer(&rq("POST", "/api/fight/try", &[json, own], &body)).status, 409);
+        assert!(Api::new(false, false).with_fight_play(Some("h9")).is_err());
+        let f: Arc<crate::fight_try::tests::Fake> = Arc::new(crate::fight_try::tests::Fake::new("api", crate::fight_try::tests::nobody()));
+        let t: crate::fight_try::Try = crate::fight_try::tests::tried(&f);
+        a.fight_try = Some(t.clone());
+        assert_eq!(a.answer(&rq("POST", "/api/fight/try", &[json], &body)).status, 403);
+        assert_eq!(a.answer(&rq("POST", "/api/fight/try", &[json, ("origin", "https://evil.example")], &body)).status, 403);
+        assert!(t.claim());
+        let busy: Answer = a.answer(&rq("POST", "/api/fight/try", &[json, own], &body));
+        assert_eq!((busy.status, String::from_utf8(busy.body).unwrap().contains(crate::fight_try::BUSY)), (409, true));
+        t.release();
+        assert_eq!(a.answer(&rq("POST", "/api/fight/try", &[json, own], &body)).status, 409);
+        assert!(t.claim());
+        assert_eq!(std::fs::read_to_string(crate::fight::file(&d)).unwrap(), crate::fight::tests::SHIPPED);
+        assert!(f.calls.lock().unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(&f.sitting);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn feat_the_fight_routes_answer_from_the_shown_game_and_check_writes_nothing() {
+        let Some(g) = crate::fight::tests::game() else {
+            return;
+        };
+        let d: PB = crate::fight::tests::data("api-game");
+        let a: Api = Api::new(false, false).with_data_dir(Some(d.clone()));
+        a.open(&g, None, &[]).unwrap();
+        let heads: [(&str, &str); 2] = [("content-type", "application/json"), ("origin", "http://127.0.0.1:47822")];
+        let read = |o: Answer| (o.status, ootrr_core::json::parse(&String::from_utf8(o.body).unwrap()).unwrap());
+        let mut get: Req = rq("GET", "/api/fight/view", &[], "");
+        get.query = vec![("enemy".to_string(), crate::fight::ENEMY.to_string())];
+        let (st, v): (u16, Json) = read(a.answer(&get));
+        let n: Option<usize> = v.get("view").and_then(|x| x.get("levels")).and_then(Json::as_arr).map(<[Json]>::len);
+        assert_eq!((st, n), (200, Some(2)), "{v}");
+        let c: Json = crate::fight::tests::changed();
+        let body: String = format!("{{\"recipe\": {c}}}");
+        let (st, v): (u16, Json) = read(a.answer(&rq("POST", "/api/fight/check", &heads, &body)));
+        assert_eq!((st, v.get("recipe")), (200, Some(&c)));
+        assert_eq!(std::fs::read_to_string(crate::fight::file(&d)).unwrap(), crate::fight::tests::SHIPPED);
+        fight_dir_is(&d);
+        let (st, v): (u16, Json) = read(a.answer(&rq("POST", "/api/fight/save", &heads, &body)));
+        assert_eq!((st, v.get("game")), (200, Some(&Json::Null)), "{v}");
+        let saved: String = std::fs::read_to_string(crate::fight::file(&d)).unwrap();
+        assert_eq!(ootrr_core::fight::recipe::parse(&saved).unwrap(), ootrr_core::fight::recipe::parse(&c.to_string()).unwrap());
+        fight_dir_is(&d);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn feat_a_save_with_the_test_mod_writes_its_pack_and_says_so() {
+        let Some(g) = crate::fight::tests::game() else {
+            return;
+        };
+        let d: PB = crate::fight::tests::data("api-try");
+        let m: PB = crate::fight_mod::tests::fixture("api-try", &g);
+        let a: Api = Api::new(false, false).with_data_dir(Some(d.clone()));
+        a.open(&g, None, &[]).unwrap();
+        let a: Api = a.with_fight_mod(Some(m.as_path())).unwrap();
+        let pack: PB = m.join("romfs").join(ootrr_core::custom_enemies::pack::pack_of(crate::fight::ENEMY));
+        let before: Vec<u8> = std::fs::read(&pack).unwrap();
+        let heads: [(&str, &str); 2] = [("content-type", "application/json"), ("origin", "http://127.0.0.1:47822")];
+        let o: Answer = a.answer(&rq("POST", "/api/fight/save", &heads, &format!("{{\"recipe\": {}}}", crate::fight::tests::changed())));
+        let v: Json = ootrr_core::json::parse(&String::from_utf8(o.body).unwrap()).unwrap();
+        println!("{v}");
+        assert_eq!((o.status, v.get("game").and_then(|x| x.get("written"))), (200, Some(&Json::Bool(true))), "{v}");
+        assert!(v.get("game").and_then(|x| x.get("text")).and_then(Json::as_str).is_some_and(|t| !t.is_empty()));
+        assert_ne!(std::fs::read(&pack).unwrap(), before);
+        let _ = std::fs::remove_dir_all(&d);
+        let _ = std::fs::remove_dir_all(&m);
+    }
+
+    #[test]
+    fn feat_a_try_saves_the_fight_answers_at_once_and_its_worker_swaps_it_in() {
+        let Some(g) = crate::fight::tests::game() else {
+            return;
+        };
+        let d: PB = crate::fight::tests::data("api-try-go");
+        let mut a: Api = Api::new(false, false).with_data_dir(Some(d.clone()));
+        a.open(&g, None, &[]).unwrap();
+        let f: Arc<crate::fight_try::tests::Fake> = Arc::new(crate::fight_try::tests::Fake::new("api-go", crate::fight_try::tests::nobody()));
+        let t: crate::fight_try::Try = crate::fight_try::tests::tried(&f);
+        a.fight_try = Some(t.clone());
+        let heads: [(&str, &str); 2] = [("content-type", "application/json"), ("origin", "http://127.0.0.1:47822")];
+        let c: Json = crate::fight::tests::changed();
+        let o: Answer = a.answer(&rq("POST", "/api/fight/try", &heads, &format!("{{\"recipe\": {c}}}")));
+        let v: Json = ootrr_core::json::parse(&String::from_utf8(o.body).unwrap()).unwrap();
+        println!("{v}");
+        assert_eq!((o.status, v.get("recipe"), v.get("try").and_then(|x| x.get("state")).and_then(Json::as_str)), (200, Some(&c), Some("changing")), "{v}");
+        crate::fight_try::tests::settle(&f, &t, 5);
+        assert_eq!(f.done(), ["games", "reserve", "launch"]);
+        let saved: String = std::fs::read_to_string(crate::fight::file(&d)).unwrap();
+        assert_eq!(ootrr_core::fight::recipe::parse(&saved).unwrap(), ootrr_core::fight::recipe::parse(&c.to_string()).unwrap());
+        let _ = std::fs::remove_dir_all(&f.sitting);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn skin_recipes_are_saved_listed_and_removed_from_the_own_page_only() {
+        let d: PB = std::env::temp_dir().join(format!("ootrr-devtools-api-skin-recipes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let a: Api = Api::new(false, false).with_longshot_mod(Some(d.clone()));
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        let json: (&str, &str) = ("content-type", "application/json");
+        let save: &str = r##"{"op":"save","recipe":{"name":"Red","enemy":"Enemy_X","skins":{"X_Alb":[{"to":"#112233","pick":"grey"}]}}}"##;
+        assert_eq!(a.answer(&rq("POST", "/api/skin/recipes", &[json], save)).status, 403);
+        assert_eq!(a.answer(&rq("POST", "/api/skin/recipes", &[json, ("origin", "https://evil.example")], save)).status, 403);
+        assert_eq!(a.answer(&rq("POST", "/api/skin/recipes", &[own, ("content-type", "text/plain")], save)).status, 415);
+        assert!(!d.join("data").join("skin_recipes.json").exists());
+        assert_eq!(a.answer(&rq("POST", "/api/skin/recipes", &[json, own], save)).status, 200);
+        assert_eq!(a.answer(&rq("POST", "/api/skin/recipes", &[json, own], save)).status, 409);
+        let got: Answer = a.answer(&rq("GET", "/api/skin/recipes", &[], ""));
+        assert_eq!(got.status, 200);
+        assert!(String::from_utf8(got.body).unwrap().contains("\"Red\""));
+        let gone: Answer = a.answer(&rq("POST", "/api/skin/recipes", &[json, own], r#"{"op":"remove","name":"Red"}"#));
+        assert_eq!(gone.status, 200);
+        assert_eq!(a.answer(&rq("POST", "/api/skin/recipes", &[json, own], r#"{"op":"remove","name":"Red"}"#)).status, 404);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn recolor_game_enforces_origin_tools_and_input_validation() {
         let post = |a: &Api, heads: &[(&str, &str)], b: &str| {
             let mut h: Vec<(&str, &str)> = vec![("content-type", "application/json")];
@@ -2428,6 +2863,7 @@ mod tests {
             "/api/silver/targets",
             "/api/gs/state",
             "/api/gs/map",
+            "/api/skin/recipes",
         ] {
             assert_eq!(a.answer(&rq("GET", path, &[], "")).status, 404, "{path}");
         }
@@ -2449,6 +2885,7 @@ mod tests {
             "/api/silver-rooms",
             "/api/gs/save",
             "/api/gs/check-spot",
+            "/api/skin/recipes",
         ] {
             assert_eq!(a.answer(&rq("POST", path, &[("content-type", "application/json"), own], "{}")).status, 404, "{path}");
         }
@@ -2535,6 +2972,46 @@ mod tests {
         assert!(chk_j.get("all_regions").and_then(Json::as_arr).is_some_and(|v| v.len() > 300));
 
         let _ = std::fs::remove_dir_all(&mk);
+    }
+
+    #[test]
+    fn enemy_sizes_spawn_lands_on_the_floor_nearest_links_height_or_above_link_when_none() {
+        let p: V3 = [3.0, 10.0, -4.0];
+        assert_eq!(ground_spot(p, Some(&[12.0])), ([3.0, 12.5, -4.0], "floor"));
+        assert_eq!(ground_spot(p, Some(&[7.0])), ([3.0, 7.5, -4.0], "floor"));
+        assert_eq!(ground_spot(p, Some(&[-5.0, 9.25, 14.5])), ([3.0, 9.75, -4.0], "floor"));
+        assert_eq!(ground_spot(p, Some(&[10.0, 15.0])), ([3.0, 10.5, -4.0], "floor"));
+        assert_eq!(ground_spot(p, Some(&[16.5, -21.0, f64::NAN])), ([3.0, 11.5, -4.0], "link"));
+        assert_eq!(ground_spot(p, Some(&[16.0])), ([3.0, 16.5, -4.0], "floor"));
+        assert_eq!(ground_spot(p, Some(&[-20.0])), ([3.0, -19.5, -4.0], "floor"));
+        assert_eq!(ground_spot(p, Some(&[])), ([3.0, 11.5, -4.0], "link"));
+        assert_eq!(ground_spot(p, None), ([3.0, 11.5, -4.0], "link"));
+    }
+
+    #[test]
+    fn enemy_sizes_spawn_finds_the_games_map_by_name_then_by_family() {
+        let def = |base: &str, variant: bool| crate::maps::Def { base: base.to_string(), area: base.to_string(), body: base.to_string(), tiles: std::collections::BTreeSet::new(), variant };
+        let defs: Vec<crate::maps::Def> = vec![def("KokiriForest_Child", false), def("KokiriForest_Adult", false), def("HyruleField", false), def("HyruleField_Night", true)];
+        assert_eq!(ground_map(&defs, "KokiriForest_Adult").as_deref(), Some("KokiriForest_Adult"));
+        assert_eq!(ground_map(&defs, "HyruleField").as_deref(), Some("HyruleField"));
+        assert_eq!(ground_map(&defs, "HyruleField_Child").as_deref(), Some("HyruleField"));
+        assert_eq!(ground_map(&defs, "KokiriForest").as_deref(), Some("KokiriForest_Child"));
+        assert_eq!(ground_map(&defs, "FireTemple"), None);
+        assert_eq!(ground_map(&[], "HyruleField"), None);
+    }
+
+    #[test]
+    fn enemy_sizes_spawn_refuses_a_ground_flag_that_is_not_true_or_false() {
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        let d: PB = tools_dir("spawn-ground");
+        let ctl: PB = crate::warp::ls4ctl_of(&d);
+        std::fs::create_dir_all(ctl.parent().unwrap()).unwrap();
+        std::fs::write(&ctl, "x").unwrap();
+        let a: Api = Api::new(true, true).with_longshot_mod(Some(d.clone()));
+        let bad: Answer = a.answer(&rq("POST", "/api/game/spawn", &[("content-type", "application/json"), own], r#"{"kind":"Enemy_Stalfos","at":[1,2,3],"ground":"yes"}"#));
+        assert_eq!(bad.status, 400);
+        assert!(String::from_utf8(bad.body).unwrap().contains("ground must be true or false"));
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
@@ -3023,6 +3500,7 @@ mod tests {
             },
             flags: None,
             groups: None,
+            skins: Default::default(),
         });
         let u1: Answer = api.answer(&no_game);
         assert_eq!(u1.status, 200);
@@ -3097,12 +3575,18 @@ mod tests {
         let api_default: Api = Api::new(false, false).with_longshot_mod(Some(mk.clone()));
         assert_eq!(api_default.tables_data_dir(), Some(default_repo.join("data")));
         assert_eq!(api_default.difficulty_dir(), Some((default_repo.join("data"), false, "repo")));
+        assert_eq!(api_default.goal_tables().source, gs::shown(&default_repo.join("data")));
+        std::fs::write(mk.join("data").join("enemy-tables-source.json"), r#"{"worktree": "repos/ootrr", "goals": "no/such"}"#).unwrap();
+        assert_eq!(api_default.goal_tables().source, "no/such");
+        assert!(api_default.goal_tables().placements.is_none());
+        assert_eq!(api_default.enemy_repo_root(), Some(default_repo.clone()));
 
         let api_override: Api = Api::new(false, false)
             .with_longshot_mod(Some(mk.clone()))
             .with_data_dir(Some(wt_repo.clone()));
         assert_eq!(api_override.tables_data_dir(), Some(wt_repo.join("data")));
         assert_eq!(api_override.enemy_repo_root(), Some(wt_repo.clone()));
+        assert_eq!(api_override.goal_tables().source, gs::shown(&wt_repo.join("data")));
         assert_eq!(api_override.difficulty_dir(), Some((wt_repo.join("data"), false, "data_dir")));
 
         let _ = std::fs::remove_dir_all(&base);
