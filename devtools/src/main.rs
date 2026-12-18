@@ -13,6 +13,7 @@ mod bin;
 mod body;
 mod boxes;
 mod check_actor;
+mod chest_gates;
 mod cli;
 mod cross;
 mod crowd;

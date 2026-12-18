@@ -6,7 +6,7 @@ use ootrr_web::error::Hr;
 use crate::records::{self as rs, Kind};
 
 pub const FILE: &str = "data/gates.json";
-const KIND: Kind = Kind { noun: "gate", plural: "gates", keyed: true, custom: "extra/gate_", fresh: "" };
+pub(crate) const KIND: Kind = Kind { noun: "gate", plural: "gates", keyed: true, custom: "extra/gate_", fresh: "" };
 
 pub fn path(modkit: &P) -> PB {
     modkit.join(FILE)
@@ -20,8 +20,23 @@ pub fn edit(p: &P, j: &Json) -> Hr<Json> {
     rs::edit(p, KIND, j)
 }
 
+pub fn edit_checked(p: &P, j: &Json, check: &mut dyn FnMut(&str, &str) -> Hr<()>) -> Hr<Json> {
+    rs::edit_checked(p, KIND, j, check)
+}
+
 pub fn wall(rec: &Json) -> Option<&Json> {
     rec.get("targets")?.as_arr()?.iter().find(|t| t.get("kind").and_then(Json::as_str) == Some("wall") && t.get("hash").is_none())
+}
+
+pub fn chest(rec: &Json) -> Option<&Json> {
+    match rec.get("targets")?.as_arr()? {
+        [t] if t.get("kind").and_then(Json::as_str) == Some("chest") => Some(t),
+        _ => None,
+    }
+}
+
+pub fn target_map(rec: &Json) -> Option<&str> {
+    wall(rec).or_else(|| chest(rec))?.get("map")?.as_str()
 }
 
 pub fn enemies(rec: &Json) -> Option<&Json> {
@@ -32,8 +47,8 @@ pub fn held(rec: &Json) -> bool {
     rec.get("held").and_then(Json::as_bool) == Some(true)
 }
 
-fn wall_map(rec: &Json) -> Option<&str> {
-    wall(rec)?.get("map")?.as_str()
+fn wall_map<'a>(key: &str, rec: &'a Json) -> Option<&'a str> {
+    if key.starts_with("extra/") { target_map(rec) } else { wall(rec)?.get("map")?.as_str() }
 }
 
 pub fn matches_map(key: &str, rec: &Json, map: &str) -> bool {
@@ -53,7 +68,7 @@ pub fn matches_map(key: &str, rec: &Json, map: &str) -> bool {
         {
             return false;
         }
-        if let Some(bm) = wall_map(rec) {
+        if let Some(bm) = wall_map(key, rec) {
             return bm == map;
         }
     }
@@ -71,7 +86,7 @@ pub fn map_mismatch_owner(key: &str, rec: &Json, map: &str) -> String {
         {
             return prefix.to_string();
         }
-        if let Some(bm) = wall_map(rec) {
+        if let Some(bm) = wall_map(key, rec) {
             return bm.to_string();
         }
     }

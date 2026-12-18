@@ -141,6 +141,7 @@ fn is_longshot_get(path: &str) -> bool {
             | "/api/gates"
             | "/api/gates/zone-check"
             | "/api/gates/zone-new"
+            | "/api/gates/chests"
             | "/api/enemies/placements"
             | "/api/enemies/gates"
             | "/api/enemies/goal"
@@ -170,6 +171,7 @@ fn is_longshot_post(path: &str) -> bool {
             | "/api/editor/game"
             | "/api/placements/edit"
             | "/api/gates/edit"
+            | "/api/gates/chest"
             | "/api/enemies/reshuffle"
             | "/api/enemies/place"
             | "/api/enemies/copy-age"
@@ -688,6 +690,17 @@ impl Api {
 
     fn gates_file(&self) -> Hr<PB> {
         Ok(crate::gates::path(&self.require_enemy_repo_root()?))
+    }
+
+    fn chest_files(&self) -> Hr<crate::chest_gates::Files> {
+        let rk: PB = self.require_enemy_repo_root()?;
+        crate::chest_gates::Files::read(&rk).ok_or_else(|| Fail::new(404, "the enemy data folder needs enemy_placements.json and gates.json for chest gates"))
+    }
+
+    fn chest_game(&self) -> Hr<crate::chest_gates::Game> {
+        let game: Option<PB> = lock(&self.shown).as_ref().and_then(|s| s.game.clone());
+        let g: PB = game.ok_or_else(|| Fail::new(409, "no single game folder is open: chest gates are checked against the game files before they are saved"))?;
+        Ok(crate::chest_gates::Game::new(ootrr_core::romfs::Romfs::open(&g)?))
     }
 
     pub fn with_data_dir(self, data_dir: Option<PB>) -> Api {
@@ -1297,6 +1310,16 @@ impl Api {
                 Answer::json(&crate::silver_rooms::list(&f, r.param("map"))?)
             }
             "/api/silver/targets" => Answer::json(&self.silver_targets(p("map")?)?),
+            "/api/gates/chests" => {
+                let map: &str = p("map")?;
+                if !warp::plain_name(map) {
+                    return Err(Fail::bad("that is not a map name"));
+                }
+                let _g: MutexGuard<()> = lock(&self.placing);
+                let f: crate::chest_gates::Files = self.chest_files()?;
+                let mut game: crate::chest_gates::Game = self.chest_game()?;
+                Answer::json(&crate::chest_gates::chests(&f, &mut game, map, r.param("guard_kind").unwrap_or(crate::chest_gates::GUARD))?)
+            }
             "/api/gates/zone-check" => {
                 let rk: PB = self.require_enemy_repo_root()?;
                 let c: [f32; 2] = crate::zone::nums(p("center")?, "center")?;
@@ -1560,8 +1583,30 @@ impl Api {
                     return Err(Fail::deny("gate edits are accepted from this program's own page only"));
                 }
                 let f: PB = self.gates_file()?;
+                let rk: PB = self.require_enemy_repo_root()?;
                 let _g: MutexGuard<()> = lock(&self.placing);
-                Answer::json(&crate::gates::edit(&f, &j)?)
+                let mut check = |old: &str, new: &str| -> Hr<()> {
+                    let Some(files) = crate::chest_gates::Files::read(&rk) else {
+                        return Ok(());
+                    };
+                    let ids: Vec<String> = crate::chest_gates::changed_ids(old, new);
+                    let mut game: Option<crate::chest_gates::Game> = if crate::chest_gates::has_chest(new, &ids) { Some(self.chest_game()?) } else { None };
+                    crate::chest_gates::guarded(&files.kinds, (&files.places, old), (&files.places, new), game.as_mut())
+                };
+                Answer::json(&crate::gates::edit_checked(&f, &j, &mut check)?)
+            }
+            "/api/gates/chest" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("gate edits are accepted from this program's own page only"));
+                }
+                let _g: MutexGuard<()> = lock(&self.placing);
+                let f: crate::chest_gates::Files = self.chest_files()?;
+                let mut game: crate::chest_gates::Game = self.chest_game()?;
+                match body::text(&j, "op")? {
+                    "add" => Answer::json(&crate::chest_gates::add(&f, &mut game, &j)?),
+                    "delete" => Answer::json(&crate::chest_gates::delete(&f, &mut game, &j)?),
+                    _ => return Err(Fail::bad("op must be add or delete")),
+                }
             }
             "/api/silver-rooms" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
@@ -2418,6 +2463,7 @@ mod tests {
             "/api/gates",
             "/api/gates/zone-check",
             "/api/gates/zone-new",
+            "/api/gates/chests",
             "/api/enemies/placements",
             "/api/enemies/gates",
             "/api/enemies/goal",
@@ -2441,6 +2487,7 @@ mod tests {
             "/api/editor/game",
             "/api/placements/edit",
             "/api/gates/edit",
+            "/api/gates/chest",
             "/api/enemies/reshuffle",
             "/api/enemies/place",
             "/api/enemies/copy-age",

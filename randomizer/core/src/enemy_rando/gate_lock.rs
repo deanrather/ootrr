@@ -114,7 +114,7 @@ pub fn refused(w: &str, y: Why) -> E {
     E::Msg(format!("enemy data: {w}: refused {c} (refusal {n}): {t}"))
 }
 
-pub(crate) fn map_age(map: &str) -> Age {
+pub fn map_age(map: &str) -> Age {
     if map.contains("_Child") {
         Age::Child
     } else if map.contains("_Adult") {
@@ -132,7 +132,7 @@ fn age_of(map: &str, loc: Option<&Loc>) -> Age {
     }
 }
 
-fn map_of(file: &str) -> &str {
+pub fn map_of(file: &str) -> &str {
     let stem: &str = file.rsplit('/').next().unwrap_or(file);
     let stem: &str = stem.split('.').next().unwrap_or(stem);
     stem.strip_suffix("_Dynamic").or_else(|| stem.strip_suffix("_Static")).unwrap_or(stem)

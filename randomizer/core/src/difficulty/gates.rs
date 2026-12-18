@@ -270,12 +270,16 @@ pub fn variants(map: &str) -> Vec<&'static str> {
     crate::sot_swap::AREAS.iter().filter(|a| a.adult == map).filter_map(|a| a.alt.map(|x| x.1)).collect()
 }
 
-fn chest_maps(g: &Gate) -> Vec<&'static str> {
-    std::iter::once(g.map).chain(variants(g.map)).collect()
+fn chest_maps(map: &str) -> Vec<&str> {
+    std::iter::once(map).chain(variants(map)).collect()
+}
+
+pub fn chest_sources(map: &str) -> Vec<String> {
+    chest_maps(map).into_iter().flat_map(|m| [map_file(m, "Static"), map_file(m, "Dynamic")]).collect()
 }
 
 pub fn sources(gates: &[Gate]) -> Vec<String> {
-    gates.iter().filter(|g| g.target.chest().is_some()).flat_map(chest_maps).flat_map(|m| [map_file(m, "Static"), map_file(m, "Dynamic")]).collect()
+    gates.iter().filter(|g| g.target.chest().is_some()).flat_map(|g| chest_sources(g.map)).collect()
 }
 
 pub fn flag_of(g: &Gate) -> String {
@@ -1102,7 +1106,7 @@ struct Chest {
 
 fn stage_chest(rf: &mut Romfs, have: Have, d: Option<&ed::Data>, g: &Gate, h: u64, overrides: &Map<String, String>, mode: crate::enemy_souls::Mode, maps: &mut Vec<Loaded>, puts: &mut Vec<Pt>) -> Res<Vec<Chest>> {
     let mut out: Vec<Chest> = Vec::new();
-    for map in chest_maps(g) {
+    for map in chest_maps(g.map) {
         let at: usize = loaded(rf, have, maps, map)?;
         let m: &mut Loaded = &mut maps[at];
         if map != g.map && !has_actor(m, h) {
@@ -2806,7 +2810,7 @@ mod tests {
         let mut out: Vec<(&'static str, Vec<&'a Gate>)> = Vec::new();
         for g in gates.iter().filter(|g| g.target.chest().is_some()) {
             let h: u64 = g.target.chest().unwrap();
-            for m in chest_maps(g) {
+            for m in chest_maps(g.map) {
                 let ids: &Vec<u64> = seen.entry(m).or_insert_with(|| ["Static", "Dynamic"].iter().flat_map(|k| actors(&rf.read_byml(&map_file(m, k)).unwrap()).iter().filter_map(hash_of).collect::<Vec<u64>>()).collect());
                 if !ids.contains(&h) {
                     continue;
@@ -3132,7 +3136,7 @@ mod tests {
         let gates: Vec<Gate> = build(&d).unwrap();
         let mut wrong: Vec<String> = Vec::new();
         for (h, found) in &e.seen {
-            let mut got: Vec<String> = gates.iter().filter(|g| g.target.chest() == Some(*h)).flat_map(chest_maps).map(str::to_string).collect();
+            let mut got: Vec<String> = gates.iter().filter(|g| g.target.chest() == Some(*h)).flat_map(|g| chest_maps(g.map)).map(str::to_string).collect();
             got.sort();
             got.dedup();
             if &got != found {

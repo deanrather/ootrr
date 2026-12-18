@@ -357,6 +357,19 @@ function v2Gate(g) {
   return { source: "extra", ...row, targets: [{ kind: "wall", style: STYLE, ...t }], locks: [], can_have: { enemies: { guard_kind, more_kind, zone } }, held };
 }
 const wallOf = g => (g.targets || []).find(t => t.kind === "wall" && !t.hash);
+const chestOf = g => ((g.targets || []).length === 1 && g.targets[0].kind === "chest" ? g.targets[0] : null);
+const pad = n => String(n).padStart(2, "0");
+function chestGate(map, c, twin, spot) {
+  return {
+    source: "extra", setting: "enemy_gates", map: map.replace(/_(Adult|Child).*$/, ""), room: c.room ?? null, module: null, timed: false,
+    opens: { locations: [c.name], exits: [], entries: [] },
+    watches: [{ placement: spot, reads: ["Dead", "Logic_Alive"], counted: true }],
+    targets: [{ kind: "chest", name: c.name, map, hash: c.hash, pos: c.pos }],
+    locks: [],
+    can_have: { enemies: { guard_kind: "Enemy_Lizalfos", more_kind: null, zone: { center: c.pos, half: [8, 8], height: 8, yaw: 0 } } },
+    can_be_swapped: true, cannot_be_swapped_reason: null, challenge: twin ? "zr_open_grotto_chest" : null, special: null, held: true,
+  };
+}
 
 function makeServer(init) {
   const state = {
@@ -369,6 +382,8 @@ function makeServer(init) {
     calls: [],
     failPlacementEdit: (init && init.failPlacementEdit) || null,
     failGateEdit: (init && init.failGateEdit) || null,
+    chests: JSON.parse(JSON.stringify((init && init.chests) || [])),
+    failChest: (init && init.failChest) || null,
   };
   const pRevs = () => Object.fromEntries(state.placements.map(r => [r.id, r._rev || `pr${state.pRev}`]));
   const gRevs = () => Object.fromEntries(Object.entries(state.gates).map(([k, v]) => [k, v._rev || `gr${state.gRev}`]));
@@ -379,14 +394,17 @@ function makeServer(init) {
   };
   const gateRows = map => {
     const base = map.replace(/_(Adult|Child).*$/, "");
+    const tgt = g => wallOf(g) || chestOf(g);
     return Object.entries(state.gates)
-      .filter(([, g]) => (wallOf(g) ? wallOf(g).map === map : (g.map === map || g.map === base)))
+      .filter(([, g]) => (tgt(g) ? tgt(g).map === map : (g.map === map || g.map === base)))
       .map(([id, g]) => ({
         id,
-        name: (wallOf(g) || {}).name ?? g.name ?? null,
+        name: (tgt(g) || {}).name ?? g.name ?? null,
         walls: (wallOf(g) || {}).walls || g.walls || [],
+        chest: chestOf(g),
+        shut_in: !!g.shut_in,
         zone: (g.can_have && g.can_have.enemies && g.can_have.enemies.zone) || null,
-        held: wallOf(g) ? !!g.held : null,
+        held: tgt(g) ? !!g.held : null,
         spot: (wallOf(g) || {}).spot ?? null,
         watches: (g.watches || []).map(w => (typeof w === "string" ? w : w.placement)),
         opens: g.opens ?? null,
@@ -456,6 +474,42 @@ function makeServer(init) {
 
     if (url.startsWith("/api/gates/zone-check?")) {
       return { ok: true, status: 200, json: async () => ({ level: "ok", text: "ok" }) };
+    }
+
+    if (url.startsWith("/api/gates/chests?")) {
+      const m = new URLSearchParams(url.split("?")[1]).get("map");
+      return { ok: true, status: 200, json: async () => ({ map: m, guard_kind: "Enemy_Lizalfos", chests: JSON.parse(JSON.stringify(state.chests)) }) };
+    }
+
+    if (url.startsWith("/api/gates/chest")) {
+      if (state.failChest) {
+        const err = state.failChest(body, state);
+        if (err) return { ok: false, status: err.status || 400, json: async () => ({ error: err.error }) };
+      }
+      if (body.op === "add") {
+        const c = state.chests.find(x => x.name === body.location);
+        const maps = [body.map].concat(body.twin && c.twin ? [c.twin] : []);
+        let n = Math.max(0, ...Object.keys(state.gates).map(k => Number(k.replace("extra/gate_", "")) || 0)) + 1;
+        const ids = [], gates = {}, revs = {}, places = [];
+        for (const m of maps) {
+          const id = `extra/gate_${pad(n)}`, spot = `extra/gate/${pad(n)}/0`, rec = chestGate(m, c, maps.length > 1, spot);
+          rec._rev = `gr${++state.gRev}`;
+          state.gates[id] = rec;
+          state.placements.push({ id: spot, kind: "Enemy_Lizalfos", origin: "hand", gate: id, pos: [c.pos[0] + 4, c.pos[1], c.pos[2]], rot_y: 0, age: m.endsWith("_Adult") ? "adult" : "child", room: c.room ?? null });
+          ids.push(id); places.push(spot); gates[id] = stripRev(rec); revs[id] = rec._rev; n += 1;
+        }
+        state.gVer += 1; state.pVer += 1;
+        return { ok: true, status: 200, json: async () => ({ ids, placements: places, gates, revs, version: `gv${state.gVer}`, placements_version: `pv${state.pVer}` }) };
+      }
+      if (body.op === "delete") {
+        const h = chestOf(state.gates[body.id]).hash;
+        const ids = Object.keys(state.gates).filter(k => chestOf(state.gates[k]) && chestOf(state.gates[k]).hash === h);
+        for (const id of ids) delete state.gates[id];
+        const gone = state.placements.filter(p => ids.includes(p.gate)).map(p => p.id);
+        state.placements = state.placements.filter(p => !gone.includes(p.id));
+        state.gVer += 1; state.pVer += 1;
+        return { ok: true, status: 200, json: async () => ({ deleted: ids, placements: gone, version: `gv${state.gVer}`, placements_version: `pv${state.pVer}` }) };
+      }
     }
 
     if (url.startsWith("/api/gates/edit")) {
@@ -1275,4 +1329,157 @@ test("13. a wall saved by the editor is Schema v2, keeps its style, guard kind a
   assert.ok(!("barrier" in fresh) && !("is_gate" in fresh) && !("guards_can_be_swapped" in fresh));
   assert.equal(ctx.gedRow("extra/gate_02", fresh).held, true);
   assert.deepEqual(JSON.parse(JSON.stringify(ctx.gedRow("extra/gate_02", fresh).zone)), fresh.can_have.enemies.zone);
+});
+
+const ZR = { name: "ZR Open Grotto Chest", room: null, hash: "7aa8000000000001", pos: [10, 0, 20], twin: "ZoraRiver_Adult", ok: true, code: null, why: null };
+const ZR_SHUT = { name: "ZR Hidden Chest", room: 2, hash: "7aa8000000000002", pos: [0, 0, 0], twin: null, ok: false, code: "invisible", why: "invisible (refusal 2): the chest is invisible" };
+const ZR_ONE = { name: "ZR Lone Chest", room: null, hash: "7aa8000000000003", pos: [-5, 0, 5], twin: null, ok: true, code: null, why: null };
+const ZR_S = { map: { name: "ZoraRiver_Child" }, maps: [{ name: "ZoraRiver_Child", age: "child" }], look: { boxes: false } };
+const settle = async () => { for (let i = 0; i < 40; i++) await new Promise(r => setTimeout(r, 0)); };
+const texts = node => node.textContent;
+
+async function openPicker(init) {
+  const srv = makeServer({ chests: [ZR, ZR_SHUT, ZR_ONE], ...(init || {}) });
+  const ctx = loadApp(srv.fetch, { S: JSON.parse(JSON.stringify(ZR_S)) });
+  seedGateState(ctx, srv, "ZoraRiver_Child");
+  ctx.emShow();
+  ctx.emInfo();
+  const go = ctx.$("ged-chest-go");
+  assert.ok(go, "a New chest gate button stands beside New gate");
+  assert.equal(go.textContent, "New chest gate");
+  assert.equal(go.disabled, false);
+  go.dispatchEvent({ type: "click" });
+  await settle();
+  return { srv, ctx };
+}
+
+test("14. New chest gate lists the map's chests with room and greys out the ones the build refuses with its reason", async () => {
+  const { srv, ctx } = await openPicker();
+  assert.ok(srv.state.calls.some(c => c.url === "/api/gates/chests?map=ZoraRiver_Child"));
+  const rows = ctx.$("ged-chest-list").querySelectorAll(".ged-chest");
+  assert.equal(rows.length, 3);
+  assert.match(texts(rows[0]), /ZR Open Grotto Chest/);
+  assert.match(texts(rows[0]), /Also stands on ZoraRiver_Adult/);
+  assert.equal(rows[0].querySelectorAll(".ged-chest-pick").length, 1);
+  assert.match(rows[1].className, /\boff\b/);
+  assert.equal(rows[1].style.opacity, "0.5");
+  assert.match(texts(rows[1]), /ZR Hidden Chest \(room 2\)/);
+  assert.equal(rows[1].querySelectorAll(".ged-chest-why")[0].textContent, "Can't take a gate: invisible (refusal 2): the chest is invisible");
+  assert.equal(rows[1].querySelectorAll(".ged-chest-pick").length, 0, "a refused chest has no pick button");
+  assert.equal(ctx.$("ged-chest-go").textContent, "Close chest picker");
+  ctx.$("ged-chest-go").dispatchEvent({ type: "click" });
+  assert.equal(ctx.GED.cp, null);
+  assert.equal(ctx.$("ged-chest-list").querySelectorAll(".ged-chest").length, 0);
+});
+
+test("15. picking a chest in both ages asks first, then makes both held gates, lists the chest gate with a badge and frames it", async () => {
+  const { srv, ctx } = await openPicker();
+  const first = ctx.$("ged-chest-list").querySelectorAll(".ged-chest")[0];
+  first.querySelectorAll(".ged-chest-pick")[0].dispatchEvent({ type: "click" });
+  assert.equal(srv.state.calls.filter(c => c.url === "/api/gates/chest").length, 0, "nothing is saved before the twin prompt is answered");
+  assert.match(ctx.$("ged-chest-ask").textContent, /also stands on ZoraRiver_Adult\. The build needs a gate on both maps/);
+  ctx.$("ged-chest-both").dispatchEvent({ type: "click" });
+  await settle();
+  const sent = srv.state.calls.filter(c => c.url === "/api/gates/chest").map(c => c.body);
+  assert.equal(sent.length, 1);
+  assert.deepEqual({ ...sent[0], version: "", placements_version: "" }, { op: "add", map: "ZoraRiver_Child", location: "ZR Open Grotto Chest", twin: true, version: "", placements_version: "" });
+  assert.ok(sent[0].version && sent[0].placements_version);
+  const child = srv.state.gates["extra/gate_01"], adult = srv.state.gates["extra/gate_02"];
+  assert.equal(chestOf(child).map, "ZoraRiver_Child");
+  assert.equal(chestOf(adult).map, "ZoraRiver_Adult");
+  assert.equal(child.challenge, adult.challenge);
+  assert.deepEqual(child.opens.locations, ["ZR Open Grotto Chest"]);
+  assert.deepEqual(child.locks, []);
+  assert.equal(child.held, true);
+  assert.deepEqual(child.can_have.enemies.zone.center, [10, 0, 20]);
+  assert.ok(ctx.GED.recs["extra/gate_01"] && ctx.GED.recs["extra/gate_02"]);
+  assert.deepEqual(ctx.EM.gates.map(g => g.id), ["extra/gate_01"], "only this map's gate is listed");
+  assert.equal(ctx.EM.gsel, "extra/gate_01");
+  assert.deepEqual(Array.from(ctx.S.t), [10, 0, 20], "the camera is on the chest");
+  assert.equal(ctx.GED.cp, null);
+  assert.match(ctx.GED.msg, /added chest gate gate_01 on ZoraRiver_Child and gate_02 on ZoraRiver_Adult, each with one Enemy_Lizalfos\. It starts held/);
+  ctx.emInfo();
+  const item = ctx.$("ged-list").querySelectorAll(".ged-item")[0];
+  assert.ok(item.querySelectorAll(".ged-chest-pill").length === 1 && /Held/.test(texts(item)));
+  assert.match(ctx.$("ged-chest-head").textContent, /Chest ZR Open Grotto Chest/);
+  assert.match(ctx.$("ged-chest-where").textContent, /Shares zr_open_grotto_chest with the other age's gate/);
+  assert.equal(ctx.$("ged-held").checked, true);
+  assert.equal(ctx.$("ged-shut-in"), null, "shut in is a wall gate's field");
+  assert.ok(ctx.$("ged-zone-h") && ctx.$("ged-mg"));
+  assert.match(ctx.$("ged-zone-note").textContent, /no wall for the zone to cross/);
+  assert.equal(srv.state.calls.filter(c => c.url.startsWith("/api/gates/zone-check")).length, 0);
+  ctx.S.t = [0, 0, 0];
+  item.dispatchEvent({ type: "click" });
+  assert.deepEqual(Array.from(ctx.S.t), [10, 0, 20], "selecting a chest gate frames its chest");
+});
+
+test("16. a chest with no twin is gated at once, and a save the build refuses shows the build's reason", async () => {
+  const refuse = "not saved, the build would refuse it: enemy data: data/gates.json extra/gate_01: refused other_room (refusal 5): a guard stands in another dungeon room than the chest";
+  const { srv, ctx } = await openPicker({ failChest: b => (b.op === "add" && b.location === "ZR Lone Chest" ? { status: 400, error: refuse } : null) });
+  ctx.$("ged-chest-list").querySelectorAll(".ged-chest")[2].querySelectorAll(".ged-chest-pick")[0].dispatchEvent({ type: "click" });
+  await settle();
+  assert.equal(srv.state.calls.filter(c => c.url === "/api/gates/chest").length, 1, "no twin prompt for a one-map chest");
+  assert.equal(srv.state.calls.find(c => c.url === "/api/gates/chest").body.twin, false);
+  assert.equal(ctx.$("ged-chest-msg").textContent, `Not saved: ${refuse}`);
+  assert.deepEqual(Object.keys(srv.state.gates), []);
+  srv.state.failChest = null;
+  ctx.$("ged-chest-list").querySelectorAll(".ged-chest")[2].querySelectorAll(".ged-chest-pick")[0].dispatchEvent({ type: "click" });
+  await settle();
+  assert.deepEqual(Object.keys(srv.state.gates), ["extra/gate_01"]);
+  assert.equal(srv.state.gates["extra/gate_01"].challenge, null);
+});
+
+test("17. Delete chest gate removes it, its other age's gate and their guards in one save", async () => {
+  const { srv, ctx } = await openPicker();
+  ctx.$("ged-chest-list").querySelectorAll(".ged-chest")[0].querySelectorAll(".ged-chest-pick")[0].dispatchEvent({ type: "click" });
+  ctx.$("ged-chest-both").dispatchEvent({ type: "click" });
+  await settle();
+  ctx.emInfo();
+  const del = ctx.$("ged-del");
+  assert.equal(del.textContent, "Delete chest gate");
+  del.dispatchEvent({ type: "click" });
+  await settle();
+  const sent = srv.state.calls.filter(c => c.url === "/api/gates/chest").map(c => c.body);
+  assert.equal(sent[1].op, "delete");
+  assert.equal(sent[1].id, "extra/gate_01");
+  assert.deepEqual(Object.keys(srv.state.gates), []);
+  assert.equal(srv.state.placements.length, 0);
+  assert.deepEqual(ctx.EM.gates, []);
+  assert.equal(ctx.GED.recs["extra/gate_02"], undefined);
+  assert.match(ctx.GED.msg, /deleted chest gate gate_01 and gate_02 and 2 guards made with it/);
+});
+
+test("18. Shut in on a wall gate saves shut_in with the rest of the row kept, undo removes it, and a refused save says why", async () => {
+  const row = {
+    source: "extra", setting: "enemy_gates", map: "KokiriForest", room: null, module: null, timed: false,
+    opens: { locations: [], exits: ["KF Outside Deku Tree -> Deku Tree Lobby"], entries: [] },
+    watches: [], targets: [{ kind: "wall", style: "enemy_barrier_08", name: "Path", map: "KokiriForest_Child", walls: [[[0, 0, 0], [4, 0, 0]]], sink: 0, radius: 10, loose: [], scale: 1, closed_forest_only: false }],
+    locks: [], can_have: { enemies: { guard_kind: null, more_kind: null, zone: { center: [2, 0, 3], half: [2, 2], height: 8, yaw: 0 } } },
+    can_be_swapped: true, cannot_be_swapped_reason: null, challenge: null, special: null, held: false,
+  };
+  const srv = makeServer({ gates: { "extra/gate_01": row } });
+  const ctx = loadApp(srv.fetch);
+  seedGateState(ctx, srv);
+  ctx.EM.gsel = "extra/gate_01";
+  ctx.emInfo();
+  const cb = ctx.$("ged-shut-in");
+  assert.equal(cb.checked, false);
+  cb.checked = true;
+  cb.dispatchEvent({ type: "change" });
+  await settle();
+  const sent = srv.state.calls.filter(c => c.url.startsWith("/api/gates/edit")).map(c => c.body);
+  assert.deepEqual(Object.keys(sent[0].record).sort(), ["can_have", "held", "shut_in", "targets"]);
+  const saved = JSON.parse(JSON.stringify(srv.state.gates["extra/gate_01"]));
+  delete saved._rev;
+  assert.deepEqual(saved, { ...row, shut_in: true });
+  assert.equal(ctx.EM.gates[0].shut_in, true);
+  ctx.emInfo();
+  assert.equal(ctx.$("ged-shut-in").checked, true);
+  assert.match(texts(ctx.$("ged-list").querySelectorAll(".ged-item")[0]), /Shut in/);
+  await ctx.undoRun();
+  assert.equal("shut_in" in srv.state.gates["extra/gate_01"], false, "undo takes the field off again");
+  const refuse = "not saved, the build would refuse it: enemy data: data/gates.json extra/gate_01: refused opens_nothing (refusal 7): it is not held and opens nothing";
+  srv.state.failGateEdit = () => ({ status: 400, error: refuse });
+  await ctx.gedRun("extra/gate_01", { shut_in: true }, "marked the gate shut in");
+  assert.equal(ctx.GED.msg, `Not saved: ${refuse}`);
 });
