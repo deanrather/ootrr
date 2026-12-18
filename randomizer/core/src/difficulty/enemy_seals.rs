@@ -453,10 +453,10 @@ fn gate_souls(d: &ed::Data, rows: &[Row], g: &Gate, mode: crate::enemy_souls::Mo
         }
     }
     if out.is_empty() {
-        for kind in [g.new_kind, g.more_kind].into_iter().filter(|k| !k.is_empty()) {
+        for kind in [g.new_kind.as_str(), g.more_kind.as_str()].into_iter().filter(|k| !k.is_empty()) {
             if let Some(k) = d.kind(kind).filter(|k| !k.soul_exempt) {
                 if mode.regional() {
-                    if let Some(s) = crate::enemy_souls::souls::region_for_map(g.map).and_then(|b| b.flag.strip_prefix(crate::enemy_souls::souls::FLAG_PREFIX)) {
+                    if let Some(s) = crate::enemy_souls::souls::region_for_map(&g.map).and_then(|b| b.flag.strip_prefix(crate::enemy_souls::souls::FLAG_PREFIX)) {
                         out.insert(s.to_string());
                     }
                 } else if let Some(s) = &k.soul {
@@ -652,11 +652,11 @@ mod tests {
     #[test]
     fn gate_souls_respects_regional_mode_on_swapped_fallback_and_skips_exempt() {
         let d: &ed::Data = ed::data().unwrap();
-        let mut g20: Gate = *gates::all().iter().find(|g| g.id == 20).unwrap();
-        g20.new_kind = "Enemy_Stalfos";
+        let mut g20: Gate = gates::all().iter().find(|g| g.id == 20).unwrap().clone();
+        g20.new_kind = "Enemy_Stalfos".to_string();
         assert_eq!(gate_souls(d, &[], &g20, crate::enemy_souls::Mode::Enemies), vec!["Stalfos".to_string()]);
         assert_eq!(gate_souls(d, &[], &g20, crate::enemy_souls::Mode::Regional), vec!["Region_HField".to_string()]);
-        g20.new_kind = "Enemy_DekuScrub";
+        g20.new_kind = "Enemy_DekuScrub".to_string();
         assert!(gate_souls(d, &[], &g20, crate::enemy_souls::Mode::Regional).is_empty());
     }
 
@@ -688,7 +688,7 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let d: &ed::Data = ed::data().unwrap();
         let rows: Vec<Row> = enemy_bound::bound(d, true, &[], &[]);
-        let g20: Gate = *gates::all().iter().find(|g| g.id == 20).unwrap();
+        let g20: Gate = gates::all().iter().find(|g| g.id == 20).unwrap().clone();
         let none = |_: &str| -> Option<Vec<u8>> { None };
         let (outs, placed): (Vec<Out>, usize) = stage(&mut rf, &none, d, &rows, &[g20]).unwrap();
         assert!(placed >= 15, "placed={placed}");

@@ -120,29 +120,30 @@ pub const DELAY_NODE: &str = "HoldGeneralDelayBool";
 pub const SETTLE_FRAMES: f32 = 180.0;
 pub const F32: usize = 2;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Gate {
     pub id: u8,
-    pub name: &'static str,
-    pub map: &'static str,
+    pub key: String,
+    pub name: String,
+    pub map: String,
     pub a: [f32; 3],
     pub b: [f32; 3],
     pub spot: [f32; 3],
-    pub more: &'static [[f32; 3]],
-    pub also: &'static [([f32; 3], [f32; 3])],
+    pub more: Vec<[f32; 3]>,
+    pub also: Vec<([f32; 3], [f32; 3])>,
     pub sink: f32,
     pub radius: f32,
-    pub new_kind: &'static str,
-    pub more_kind: &'static str,
-    pub loose: &'static [[f32; 3]],
+    pub new_kind: String,
+    pub more_kind: String,
+    pub loose: Vec<[f32; 3]>,
     pub scale: f32,
     pub closed_forest_only: bool,
     pub held: bool,
     pub shut_in: bool,
     pub beyond_dungeon_door: bool,
     pub zone: Option<([f32; 3], [f32; 3], f32)>,
-    pub target: &'static Target,
-    pub lock: &'static Lock,
+    pub target: Target,
+    pub lock: Lock,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -160,10 +161,6 @@ impl Shuffle {
             _ => Shuffle::Wide,
         }
     }
-}
-
-fn leak(s: &str) -> &'static str {
-    Box::leak(s.to_string().into_boxed_str())
 }
 
 fn f3(p: [f64; 3]) -> [f32; 3] {
@@ -211,37 +208,38 @@ fn build(d: &ed::Data) -> Res<Vec<Gate>> {
         };
         out.push(Gate {
             id: n,
-            name: leak(match t {
-                Target::Wall { name, .. } | Target::Chest { name, .. } => name,
-            }),
-            map: leak(t.map()),
+            key: id.clone(),
+            name: match t {
+                Target::Wall { name, .. } | Target::Chest { name, .. } => name.clone(),
+            },
+            map: t.map().to_string(),
             a: f3(a),
             b: f3(b0),
             spot: *spot,
-            more: Box::leak(more.to_vec().into_boxed_slice()),
-            also: Box::leak(rest.iter().map(|(x, y)| (f3(*x), f3(*y))).collect::<Vec<([f32; 3], [f32; 3])>>().into_boxed_slice()),
+            more: more.to_vec(),
+            also: rest.iter().map(|(x, y)| (f3(*x), f3(*y))).collect(),
             sink: sink as f32,
             radius: radius as f32,
-            new_kind: leak(l.guard_kind.as_deref().unwrap_or("")),
-            more_kind: leak(l.more_kind.as_deref().unwrap_or("")),
-            loose: Box::leak(loose.iter().map(|p| f3(*p)).collect::<Vec<[f32; 3]>>().into_boxed_slice()),
+            new_kind: l.guard_kind.clone().unwrap_or_default(),
+            more_kind: l.more_kind.clone().unwrap_or_default(),
+            loose: loose.iter().map(|p| f3(*p)).collect(),
             scale: scale as f32,
             closed_forest_only: closed,
             held: dg.held || !traced(dg),
             shut_in: dg.shut_in,
             beyond_dungeon_door: dg.beyond_dungeon_door,
             zone: l.zone.as_ref().map(|z| (f3(z.center), [z.half[0] as f32, z.height as f32, z.half[1] as f32], z.yaw as f32)),
-            target: Box::leak(Box::new(t.clone())),
-            lock: Box::leak(Box::new(l.clone())),
+            target: t.clone(),
+            lock: l.clone(),
         });
     }
     Ok(out)
 }
 
 pub fn table() -> Res<&'static [Gate]> {
-    static T: Once<Result<&'static [Gate], String>> = Once::new();
-    match T.get_or_init(|| ed::data().and_then(build).map(|v| &*Box::leak(v.into_boxed_slice())).map_err(|e| e.to_string())) {
-        Ok(v) => Ok(v),
+    static T: Once<Result<Vec<Gate>, String>> = Once::new();
+    match T.get_or_init(|| ed::data().and_then(build).map_err(|e| e.to_string())) {
+        Ok(v) => Ok(v.as_slice()),
         Err(e) => Err(E::Msg(e.clone())),
     }
 }
@@ -250,8 +248,8 @@ pub fn all() -> &'static [Gate] {
     table().unwrap_or(&[])
 }
 
-pub fn dir_of(g: &Gate) -> &'static str {
-    folder(g.map)
+pub fn dir_of(g: &Gate) -> &str {
+    folder(&g.map)
 }
 
 fn folder(map: &str) -> &str {
@@ -259,7 +257,7 @@ fn folder(map: &str) -> &str {
 }
 
 pub fn file(g: &Gate, kind: &str) -> String {
-    map_file(g.map, kind)
+    map_file(&g.map, kind)
 }
 
 fn map_file(map: &str, kind: &str) -> String {
@@ -279,13 +277,13 @@ pub fn chest_sources(map: &str) -> Vec<String> {
 }
 
 pub fn sources(gates: &[Gate]) -> Vec<String> {
-    gates.iter().filter(|g| g.target.chest().is_some()).flat_map(|g| chest_sources(g.map)).collect()
+    gates.iter().filter(|g| g.target.chest().is_some()).flat_map(|g| chest_sources(&g.map)).collect()
 }
 
 pub fn flag_of(g: &Gate) -> String {
     match g.target.chest() {
         Some(h) => saved_flags::name(CHEST_KIND, dir_of(g), h),
-        None => saved_flags::name(SAVED_KIND, g.map, u64::from(g.id)),
+        None => saved_flags::name(SAVED_KIND, &g.map, u64::from(g.id)),
     }
 }
 
@@ -468,7 +466,7 @@ pub fn active(g: &Gate, forest_open: bool, mido_gone: bool, entrances: Shuffle) 
     let shuffle_ok: bool = match (entrances, g.target.chest()) {
         (Shuffle::Off, _) => true,
         (Shuffle::Dungeons, None) => !g.beyond_dungeon_door,
-        (Shuffle::Dungeons, Some(_)) => gl::map_age(g.map) != ed::Age::Both,
+        (Shuffle::Dungeons, Some(_)) => gl::map_age(&g.map) != ed::Age::Both,
         (Shuffle::Wide, _) => false,
     };
     shuffle_ok && !(g.closed_forest_only && (forest_open || mido_gone))
@@ -566,7 +564,7 @@ pub fn resolve_with(ys: &Byml, yd: &mut Byml, raws: &[&[u8]], g: &Gate, override
         return Ok(Some(Found { guards, modes, add, ring }));
     }
     let seed: String = format!("{SEED} gate {} guard", g.id);
-    let first: &str = overrides.get(&format!("extra/gate/{:02}/0", g.id)).map(|s| s.as_str()).unwrap_or(g.new_kind);
+    let first: &str = overrides.get(&format!("extra/gate/{:02}/0", g.id)).map(|s| s.as_str()).unwrap_or(&g.new_kind);
     match first {
         HAND if g.more.is_empty() => {
             let (body, hands): (Node, Vec<Node>) = dead_hand_nodes(g.spot, turn(g), raws, &seed);
@@ -586,7 +584,7 @@ pub fn resolve_with(ys: &Byml, yd: &mut Byml, raws: &[&[u8]], g: &Gate, override
             let spots: Vec<[f32; 3]> = std::iter::once(g.spot).chain(g.more.iter().copied()).collect();
             for (j, at) in spots.iter().enumerate() {
                 let s: String = if j == 0 { seed.clone() } else { format!("{seed} {j}") };
-                let base_k: &str = if j == 0 || g.more_kind.is_empty() { g.new_kind } else { g.more_kind };
+                let base_k: &str = if j == 0 || g.more_kind.is_empty() { &g.new_kind } else { &g.more_kind };
                 let k: &str = overrides.get(&format!("extra/gate/{:02}/{j}", g.id)).map(|x| x.as_str()).unwrap_or(base_k);
                 let mut n: Node = if k == HAND {
                     let (body, hands): (Node, Vec<Node>) = dead_hand_nodes(*at, turn_from(g, *at), raws, &s);
@@ -989,7 +987,7 @@ fn source(rf: &mut Romfs, have: Have, p: &str) -> Res<Vec<u8>> {
 }
 
 struct Loaded {
-    map: &'static str,
+    map: String,
     path_s: String,
     path_d: String,
     dict_s: u32,
@@ -1001,16 +999,16 @@ struct Loaded {
     moved: bool,
 }
 
-fn load(rf: &mut Romfs, have: Have, map: &'static str) -> Res<Loaded> {
+fn load(rf: &mut Romfs, have: Have, map: &str) -> Res<Loaded> {
     let (ps, pd): (String, String) = (map_file(map, "Static"), map_file(map, "Dynamic"));
     let zs_s: Vec<u8> = source(rf, have, &ps)?;
     let zs_d: Vec<u8> = source(rf, have, &pd)?;
     let raw_s: Vec<u8> = rf.zs.decompress(&zs_s)?;
     let raw_d: Vec<u8> = rf.zs.decompress(&zs_d)?;
-    Ok(Loaded { map, path_s: ps, path_d: pd, dict_s: dict_id(&zs_s).unwrap_or(BANC_DICT), dict_d: dict_id(&zs_d).unwrap_or(BANC_DICT), ys: Byml::parse(&raw_s)?, yd: Byml::parse(&raw_d)?, raw_s, raw_d, moved: false })
+    Ok(Loaded { map: map.to_string(), path_s: ps, path_d: pd, dict_s: dict_id(&zs_s).unwrap_or(BANC_DICT), dict_d: dict_id(&zs_d).unwrap_or(BANC_DICT), ys: Byml::parse(&raw_s)?, yd: Byml::parse(&raw_d)?, raw_s, raw_d, moved: false })
 }
 
-fn loaded(rf: &mut Romfs, have: Have, maps: &mut Vec<Loaded>, map: &'static str) -> Res<usize> {
+fn loaded(rf: &mut Romfs, have: Have, maps: &mut Vec<Loaded>, map: &str) -> Res<usize> {
     match maps.iter().position(|m| m.map == map) {
         Some(i) => Ok(i),
         None => {
@@ -1061,7 +1059,7 @@ fn guard_souls(d: &ed::Data, g: &Gate, found: &Found, mode: crate::enemy_souls::
             let k: &str = over.unwrap_or_else(|| text(n, "Gyaml"));
             let s: &String = d.kind(k).filter(|x| !x.soul_exempt).and_then(|x| x.soul.as_ref())?;
             if mode.regional() {
-                crate::enemy_souls::souls::region_for_map(g.map).map(|b| b.flag.to_string())
+                crate::enemy_souls::souls::region_for_map(&g.map).map(|b| b.flag.to_string())
             } else {
                 Some(format!("{FP}{s}"))
             }
@@ -1106,7 +1104,7 @@ struct Chest {
 
 fn stage_chest(rf: &mut Romfs, have: Have, d: Option<&ed::Data>, g: &Gate, h: u64, overrides: &Map<String, String>, mode: crate::enemy_souls::Mode, maps: &mut Vec<Loaded>, puts: &mut Vec<Pt>) -> Res<Vec<Chest>> {
     let mut out: Vec<Chest> = Vec::new();
-    for map in chest_maps(g.map) {
+    for map in chest_maps(&g.map) {
         let at: usize = loaded(rf, have, maps, map)?;
         let m: &mut Loaded = &mut maps[at];
         if map != g.map && !has_actor(m, h) {
@@ -1163,7 +1161,7 @@ fn stage_in(rf: &mut Romfs, have: Have, d: &ed::Data, gates: &[Gate], overrides:
             chests.extend(stage_chest(rf, have, ed_data, g, h, overrides, mode, &mut maps, &mut puts)?);
             continue;
         }
-        let at: usize = loaded(rf, have, &mut maps, g.map)?;
+        let at: usize = loaded(rf, have, &mut maps, &g.map)?;
         let m: &mut Loaded = &mut maps[at];
         let mut yd: Byml = m.yd.clone();
         let raws: [&[u8]; 2] = [&m.raw_s, &m.raw_d];
@@ -1355,9 +1353,7 @@ mod tests {
         gs().iter().filter(|g| g.target.chest().is_none()).collect()
     }
 
-    const G: Gate = Gate { id: 9, name: "t", map: "T_Child", a: [0.0, 5.0, 0.0], b: [6.0, 6.0, 0.0], spot: [3.0, 5.0, 10.0], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: "Enemy_New", more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false, shut_in: false, beyond_dungeon_door: false, zone: None, target: WALL, lock: LOCK };
-    const WALL: &Target = &Target::Wall { name: String::new(), map: String::new() };
-    const LOCK: &Lock = &Lock { kind: gl::Kind::Enemies, guard_kind: None, more_kind: None, zone: None };
+    static G: std::sync::LazyLock<Gate> = std::sync::LazyLock::new(|| Gate { id: 9, key: "extra/gate_9".to_string(), name: "t".to_string(), map: "T_Child".to_string(), a: [0.0, 5.0, 0.0], b: [6.0, 6.0, 0.0], spot: [3.0, 5.0, 10.0], more: Vec::new(), also: Vec::new(), sink: 0.0, radius: RADIUS, new_kind: "Enemy_New".to_string(), more_kind: String::new(), loose: Vec::new(), scale: 1.0, closed_forest_only: false, held: false, shut_in: false, beyond_dungeon_door: false, zone: None, target: Target::Wall { name: String::new(), map: String::new() }, lock: Lock { kind: gl::Kind::Enemies, guard_kind: None, more_kind: None, zone: None } });
 
     #[test]
     fn a_gate_from_the_editor_parses_and_is_held_out() {
@@ -1387,8 +1383,8 @@ mod tests {
         for g in walls {
             let b: &ed::Barrier = d.gates[&format!("extra/gate_{:02}", g.id)].barrier.as_ref().unwrap();
             let zone: Option<([f32; 3], [f32; 3], f32)> = b.zone.as_ref().map(|z| (f3(z.center), [z.half[0] as f32, z.height as f32, z.half[1] as f32], z.yaw as f32));
-            assert_eq!((g.name, g.map, g.a, g.b, g.sink, g.radius, g.scale, g.closed_forest_only), (b.name.as_str(), b.map.as_str(), f3(b.walls[0].0), f3(b.walls[0].1), b.sink as f32, b.radius as f32, b.scale as f32, b.closed_forest_only), "gate {}", g.id);
-            assert_eq!((g.new_kind, g.more_kind, g.zone, g.also.len(), g.loose.len()), (b.guard_kind.as_deref().unwrap_or(""), b.more_kind.as_deref().unwrap_or(""), zone, b.walls.len() - 1, b.loose.len()), "gate {}", g.id);
+            assert_eq!((g.name.as_str(), g.map.as_str(), g.a, g.b, g.sink, g.radius, g.scale, g.closed_forest_only), (b.name.as_str(), b.map.as_str(), f3(b.walls[0].0), f3(b.walls[0].1), b.sink as f32, b.radius as f32, b.scale as f32, b.closed_forest_only), "gate {}", g.id);
+            assert_eq!((g.new_kind.as_str(), g.more_kind.as_str(), g.zone, g.also.len(), g.loose.len()), (b.guard_kind.as_deref().unwrap_or(""), b.more_kind.as_deref().unwrap_or(""), zone, b.walls.len() - 1, b.loose.len()), "gate {}", g.id);
             assert_eq!((g.lock.kind, g.target.map()), (gl::Kind::Enemies, b.map.as_str()));
         }
     }
@@ -1410,7 +1406,7 @@ mod tests {
         let g: &Gate = chests.iter().copied().find(|g| g.id == 40).unwrap();
         let id: String = crate::enemy_rando::plan::gate_id(g.id);
         assert!(built.iter().any(|x| crate::enemy_rando::plan::gate_id(x.id) == id) && d.gates.contains_key(&id), "{id}");
-        assert_eq!((g.lock.kind, g.new_kind), (gl::Kind::Enemies, "Enemy_Stalfos"));
+        assert_eq!((g.lock.kind, g.new_kind.as_str()), (gl::Kind::Enemies, "Enemy_Stalfos"));
         assert!(active(g, false, false, Shuffle::Off));
     }
 
@@ -1457,7 +1453,7 @@ mod tests {
         let mut y_none: Byml = map(vec![actor("Other", 1, [0.0; 3], [0.0; 3])], true);
         place(&mut y_none, &[], &G, &f).unwrap();
         let mut y_zero: Byml = map(vec![actor("Other", 1, [0.0; 3], [0.0; 3])], true);
-        let z0: Gate = Gate { zone: Some((area_at(&G), area_size(&G), 0.0)), ..G };
+        let z0: Gate = Gate { zone: Some((area_at(&G), area_size(&G), 0.0)), ..G.clone() };
         place(&mut y_zero, &[], &z0, &f).unwrap();
         let a_none: &Node = actors(&y_none).iter().find(|a| text(a, "Gyaml") == AREA).unwrap();
         let a_zero: &Node = actors(&y_zero).iter().find(|a| text(a, "Gyaml") == AREA).unwrap();
@@ -1476,7 +1472,7 @@ mod tests {
         let a_rot: &Node = actors(&y_rot).iter().find(|a| text(a, "Gyaml") == AREA).unwrap();
         assert_eq!(vec3(a_rot, "Rotate"), Some([0.0, 0.75, 0.0]));
 
-        let wide: Gate = Gate { zone: Some((area_at(&G), area_size(&G), 2.0)), ..G };
+        let wide: Gate = Gate { zone: Some((area_at(&G), area_size(&G), 2.0)), ..G.clone() };
         assert_eq!(area_yaw(&wide), 2.0);
         let mut y_wide: Byml = map(vec![actor("Other", 1, [0.0; 3], [0.0; 3])], true);
         place(&mut y_wide, &[], &wide, &f).unwrap();
@@ -1560,7 +1556,7 @@ mod tests {
                 }
             }
         }
-        let far: Gate = Gate { a: [0.0, 5.0, 0.0], b: [6.0, 5.0, 0.0], spot: [3.0, 5.0, 4.0], ..G };
+        let far: Gate = Gate { a: [0.0, 5.0, 0.0], b: [6.0, 5.0, 0.0], spot: [3.0, 5.0, 4.0], ..G.clone() };
         assert!(area_half(&far)[1] <= 3.0 + 1e-3);
         assert_eq!(area_half(&G), [RADIUS, 6.5]);
     }
@@ -1621,8 +1617,8 @@ mod tests {
         for id in [1u8, 2] {
             let g: &Gate = gs().iter().find(|g| g.id == id).unwrap();
             assert!(makes(g));
-            let ys: Byml = map(vec![foe(g.new_kind, 1, g.spot, false)], true);
-            let mut yd: Byml = map(vec![foe(g.new_kind, 2, g.spot, false)], false);
+            let ys: Byml = map(vec![foe(&g.new_kind, 1, g.spot, false)], true);
+            let mut yd: Byml = map(vec![foe(&g.new_kind, 2, g.spot, false)], false);
             let f: Found = resolve(&ys, &mut yd, &[], g).unwrap().unwrap();
             assert_eq!(f.modes, vec![Mode::Trigger]);
             assert_eq!(actors(&yd).len(), 1);
@@ -1639,7 +1635,7 @@ mod tests {
         assert!(yaw(g).abs() < 1e-3);
         let (s, c): (f32, f32) = yaw(&G).sin_cos();
         assert!((c - 1.0).abs() < 1e-3 && s.abs() < 1e-3);
-        let turned: Gate = Gate { a: [0.0, 0.0, 0.0], b: [0.0, 0.0, 4.0], ..G };
+        let turned: Gate = Gate { a: [0.0, 0.0, 0.0], b: [0.0, 0.0, 4.0], ..G.clone() };
         let (s, c): (f32, f32) = yaw(&turned).sin_cos();
         assert!(c.abs() < 1e-3 && (s - 1.0).abs() < 1e-3);
     }
@@ -1685,7 +1681,7 @@ mod tests {
             for g in gs().iter().filter(|g| g.map == map) {
                 let guard: [f64; 3] = [g.spot[0] as f64, g.spot[1] as f64, g.spot[2] as f64];
                 let mut walls: Vec<([f32; 3], [f32; 3])> = vec![(g.a, g.b)];
-                walls.extend_from_slice(g.also);
+                walls.extend_from_slice(&g.also);
                 if walls.iter().any(|(a, b)| side(*a, *b, p) != side(*a, *b, guard)) {
                     beyond.push(g.id);
                 }
@@ -1702,7 +1698,7 @@ mod tests {
     fn the_barrier_faces_the_guard_side_whatever_order_the_ends_were_marked_in() {
         for g in ws() {
             assert!(faces_guards(g), "gate {}", g.id);
-            let flipped: Gate = Gate { a: g.b, b: g.a, ..*g };
+            let flipped: Gate = Gate { a: g.b, b: g.a, ..g.clone() };
             assert!(faces_guards(&flipped), "gate {} flipped", g.id);
         }
     }
@@ -1740,7 +1736,7 @@ mod tests {
     fn guards_in_the_dynamic_map_move_to_the_static_one() {
         let ys: Byml = map(vec![foe("Enemy_X", 1, [3.0, 5.0, 12.0], false)], true);
         let mut yd: Byml = map(vec![foe("Enemy_X", 2, [3.0, 5.0, 8.0], false), foe("Enemy_X", 3, [60.0, 5.0, 8.0], false)], false);
-        let old: Gate = Gate { new_kind: "", ..G };
+        let old: Gate = Gate { new_kind: String::new(), ..G.clone() };
         let f: Found = resolve(&ys, &mut yd, &[], &old).unwrap().unwrap();
         assert_eq!(f.modes, vec![Mode::Always, Mode::Always]);
         assert_eq!(f.guards.iter().filter_map(hash_of).collect::<Vec<u64>>(), vec![1, 2]);
@@ -1758,7 +1754,7 @@ mod tests {
         assert_eq!(f.add, f.guards);
         assert_eq!(text(&f.guards[0], "Gyaml"), "Enemy_New");
         assert_eq!(vec3(&f.guards[0], "Translate"), Some(G.spot));
-        let none: Gate = Gate { new_kind: "", ..G };
+        let none: Gate = Gate { new_kind: String::new(), ..G.clone() };
         assert_eq!(resolve(&ys, &mut yd, &[], &none).unwrap(), None);
     }
 
@@ -1772,7 +1768,7 @@ mod tests {
         grp.set("References", Node::Arr(vec![r]));
         ys.root.get_mut("AiGroups").unwrap().as_arr_mut().unwrap().push(grp);
         let mut yd: Byml = map(Vec::new(), false);
-        let old: Gate = Gate { new_kind: "", ..G };
+        let old: Gate = Gate { new_kind: String::new(), ..G.clone() };
         let f: Found = resolve(&ys, &mut yd, &[], &old).unwrap().unwrap();
         assert_eq!(f.guards.iter().filter_map(hash_of).collect::<Vec<u64>>(), vec![1, 2]);
         assert_eq!(f.modes, vec![Mode::Always, Mode::Never]);
@@ -1783,7 +1779,7 @@ mod tests {
     fn a_gate_that_makes_its_guards_makes_every_marked_one_and_leaves_vanilla_enemies_alone() {
         let ys: Byml = map(vec![foe("Enemy_Other", 1, [3.0, 5.0, 9.0], false)], true);
         let mut yd: Byml = map(Vec::new(), false);
-        let two: Gate = Gate { more: &[[8.0, 5.0, 14.0]], ..G };
+        let two: Gate = Gate { more: vec![[8.0, 5.0, 14.0]], ..G.clone() };
         let f: Found = resolve(&ys, &mut yd, &[], &two).unwrap().unwrap();
         assert_eq!(f.guards.len(), 2);
         assert_eq!(f.modes, vec![Mode::Trigger, Mode::Trigger]);
@@ -1853,7 +1849,7 @@ mod tests {
         let f: Found = Found { guards: vec![n.clone()], modes: vec![Mode::Trigger], add: vec![n], ring: Vec::new() };
         place(&mut y, &[], &G, &f).unwrap();
         assert_eq!(actors(&y).iter().filter(|a| text(a, "Gyaml") == "Enemy_New").count(), 1);
-        assert!(place(&mut y, &[], &Gate { id: 8, ..G }, &f).is_err());
+        assert!(place(&mut y, &[], &Gate { id: 8, ..G.clone() }, &f).is_err());
     }
 
     #[test]
@@ -1895,7 +1891,7 @@ mod tests {
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let outs: Vec<Out> = stage(&mut rf, &none, gs()).unwrap();
-        let mut maps: Vec<&str> = gs().iter().map(|g| g.map).collect();
+        let mut maps: Vec<&str> = gs().iter().map(|g| g.map.as_str()).collect();
         maps.sort();
         maps.dedup();
         for map in maps {
@@ -2024,7 +2020,7 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         assert!(rf.read("Pack/Actor/Obj_EnemyCounter_A_08.pack.zs").is_ok());
         assert!(rf.read(&format!("Pack/Actor/{ZORA_GUARD}.pack.zs")).is_ok());
-        for k in gs().iter().flat_map(|g| [g.new_kind, g.more_kind]).filter(|k| !k.is_empty() && *k != LEEVER_GUARD && *k != LEEVER_GIANT) {
+        for k in gs().iter().flat_map(|g| [g.new_kind.as_str(), g.more_kind.as_str()]).filter(|k| !k.is_empty() && *k != LEEVER_GUARD && *k != LEEVER_GIANT) {
             let o: &str = crate::custom_enemies::origin(k);
             assert!(rf.read(&format!("Pack/Actor/{o}.pack.zs")).is_ok(), "{k}");
         }
@@ -2043,13 +2039,13 @@ mod tests {
     fn the_special_guards_are_always_new_and_come_with_their_pieces() {
         let ys: Byml = map(vec![foe("Enemy_ReDead", 1, [3.0, 5.0, 12.0], false)], true);
         let mut yd: Byml = map(Vec::new(), false);
-        let hand: Gate = Gate { new_kind: HAND, ..G };
+        let hand: Gate = Gate { new_kind: HAND.to_string(), ..G.clone() };
         let f: Found = resolve(&ys, &mut yd, &[], &hand).unwrap().unwrap();
         assert_eq!(f.guards.len(), 1);
         assert_eq!(text(&f.guards[0], "Gyaml"), HAND);
         assert_eq!(f.ring.len(), 4);
         assert_eq!(f.add.len(), 5);
-        let knight: Gate = Gate { new_kind: KNIGHT, ..G };
+        let knight: Gate = Gate { new_kind: KNIGHT.to_string(), ..G.clone() };
         let k: Found = resolve(&ys, &mut yd, &[], &knight).unwrap().unwrap();
         assert_eq!(text(&k.guards[0], "Gyaml"), KNIGHT);
         assert!(k.guards[0].get("Dynamic").unwrap().get(wake::KEY).is_some());
@@ -2082,7 +2078,7 @@ mod tests {
             let f: Found = resolve(&ys, &mut yd, &[], g).unwrap().unwrap();
             assert_eq!(f.guards.len(), n, "gate {id}");
             assert_eq!(text(&f.guards[0], "Gyaml"), kind, "gate {id}");
-            let rest: &str = if g.more_kind.is_empty() { kind } else { g.more_kind };
+            let rest: &str = if g.more_kind.is_empty() { kind } else { &g.more_kind };
             assert!(f.guards[1..].iter().all(|x| text(x, "Gyaml") == rest), "gate {id}");
             assert!(f.modes.iter().all(|x| *x == Mode::Trigger), "gate {id}");
             assert_eq!(f.add.len(), n + g.loose.len(), "gate {id}");
@@ -2091,7 +2087,7 @@ mod tests {
             assert!(f.guards[1..].iter().all(|x| x.get("Scale").is_none()), "gate {id}");
         }
         assert!(gs().iter().all(|g| g.scale == 1.0));
-        assert_eq!(gs().iter().filter(|g| !g.more_kind.is_empty()).map(|g| (g.id, g.more_kind, g.more.len())).collect::<Vec<(u8, &str, usize)>>(), vec![(25, "Enemy_ShellBlade", 2), (26, "Enemy_ShellBlade", 2)]);
+        assert_eq!(gs().iter().filter(|g| !g.more_kind.is_empty()).map(|g| (g.id, g.more_kind.as_str(), g.more.len())).collect::<Vec<(u8, &str, usize)>>(), vec![(25, "Enemy_ShellBlade", 2), (26, "Enemy_ShellBlade", 2)]);
         for (c, a) in [(15u8, 16u8), (17, 18), (21, 22)] {
             let x: &Gate = gs().iter().find(|g| g.id == c).unwrap();
             let y: &Gate = gs().iter().find(|g| g.id == a).unwrap();
@@ -2116,10 +2112,10 @@ mod tests {
         assert_eq!(f.guards.len(), 1);
         assert_eq!(text(&f.guards[0], "Gyaml"), "Enemy_C_DarkLink");
         let ranch: &Gate = gs().iter().find(|g| g.id == 20).unwrap();
-        assert_eq!((ranch.new_kind, ranch.more.len()), (SKELETON_GUARD, 2));
+        assert_eq!((ranch.new_kind.as_str(), ranch.more.len()), (SKELETON_GUARD, 2));
         for id in [21u8, 22] {
             let lake: &Gate = gs().iter().find(|g| g.id == id).unwrap();
-            assert_eq!((lake.new_kind, lake.more.len(), lake.loose.len()), (LIKELIKE_GUARD, 0, 4));
+            assert_eq!((lake.new_kind.as_str(), lake.more.len(), lake.loose.len()), (LIKELIKE_GUARD, 0, 4));
         }
         assert_eq!(gs().iter().find(|g| g.id == 9).unwrap().new_kind, SKELETON_GUARD);
     }
@@ -2130,7 +2126,7 @@ mod tests {
         let g: &Gate = gs().iter().find(|g| g.id == 23).unwrap();
         let p: &crate::enemy_rando::data::Placement = d.placement("extra/gate/23/0").unwrap();
         assert_eq!(p.kind, g.new_kind);
-        assert!(d.can_be_hand_placed(g.new_kind));
+        assert!(d.can_be_hand_placed(&g.new_kind));
         assert_eq!(g.new_kind, crate::custom_enemies::darklink::CLASS);
     }
 
@@ -2145,11 +2141,11 @@ mod tests {
         let mut bad: Vec<String> = Vec::new();
         let mut swims: usize = 0;
         for g in gs().iter().filter(|g| makes(g)) {
-            let Some(ground) = crate::difficulty::ground::load(&mut rf, g.map).unwrap() else {
+            let Some(ground) = crate::difficulty::ground::load(&mut rf, &g.map).unwrap() else {
                 continue;
             };
             for (j, p) in std::iter::once(g.spot).chain(g.more.iter().copied()).enumerate() {
-                let kind: &str = if j == 0 || g.more_kind.is_empty() { g.new_kind } else { g.more_kind };
+                let kind: &str = if j == 0 || g.more_kind.is_empty() { &g.new_kind } else { &g.more_kind };
                 let anchors: &[ed::Anchor] = &d.kind(kind).unwrap().anchors;
                 if !anchors.is_empty() && anchors.iter().all(|a| matches!(a, ed::Anchor::Underwater | ed::Anchor::WaterSurface)) {
                     let id: String = format!("extra/gate/{:02}/{j}", g.id);
@@ -2207,7 +2203,7 @@ mod tests {
     }
 
     fn leaks(rf: &mut Romfs, g: &Gate) -> Option<Vec<[f32; 3]>> {
-        let ground = crate::difficulty::ground::load(rf, g.map).unwrap()?;
+        let ground = crate::difficulty::ground::load(rf, &g.map).unwrap()?;
         if ground.tiles {
             return None;
         }
@@ -2298,10 +2294,10 @@ mod tests {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let g20: Gate = *gs().iter().find(|g| g.id == 20).unwrap();
+        let g20: Gate = gs().iter().find(|g| g.id == 20).unwrap().clone();
         let none = |_: &str| -> Option<Vec<u8>> { None };
-        let (off, _): (Vec<Out>, Vec<Pt>) = stage_with_souls(&mut rf, &none, &[g20], &Map::new(), false).unwrap();
-        let (on, _): (Vec<Out>, Vec<Pt>) = stage_with_souls(&mut rf, &none, &[g20], &Map::new(), true).unwrap();
+        let (off, _): (Vec<Out>, Vec<Pt>) = stage_with_souls(&mut rf, &none, std::slice::from_ref(&g20), &Map::new(), false).unwrap();
+        let (on, _): (Vec<Out>, Vec<Pt>) = stage_with_souls(&mut rf, &none, std::slice::from_ref(&g20), &Map::new(), true).unwrap();
         let g_off: &Out = off.iter().find(|o| o.path.ends_with(".logic.module.ainb")).unwrap();
         let g_on: &Out = on.iter().find(|o| o.path.ends_with(".logic.module.ainb")).unwrap();
         let a_off: Ainb = Ainb::parse(&g_off.z).unwrap();
@@ -2541,7 +2537,7 @@ mod tests {
     }
 
     fn built(rf: &mut Romfs, g: &Gate) -> Option<(Byml, Found, Plan, Scene, Scene)> {
-        let mut l: Loaded = load(rf, &none, g.map).unwrap();
+        let mut l: Loaded = load(rf, &none, &g.map).unwrap();
         let mut yd: Byml = l.yd.clone();
         let raws: [&[u8]; 2] = [&l.raw_s, &l.raw_d];
         let found: Found = resolve_with(&l.ys, &mut yd, &raws, g, &Map::new()).unwrap()?;
@@ -2840,12 +2836,12 @@ mod tests {
         }).collect()
     }
 
-    fn chest_maps_of<'a>(rf: &mut Romfs, gates: &'a [Gate]) -> Vec<(&'static str, Vec<&'a Gate>)> {
-        let mut seen: Map<&'static str, Vec<u64>> = Map::new();
-        let mut out: Vec<(&'static str, Vec<&'a Gate>)> = Vec::new();
+    fn chest_maps_of<'a>(rf: &mut Romfs, gates: &'a [Gate]) -> Vec<(&'a str, Vec<&'a Gate>)> {
+        let mut seen: Map<&'a str, Vec<u64>> = Map::new();
+        let mut out: Vec<(&'a str, Vec<&'a Gate>)> = Vec::new();
         for g in gates.iter().filter(|g| g.target.chest().is_some()) {
             let h: u64 = g.target.chest().unwrap();
-            for m in chest_maps(g.map) {
+            for m in chest_maps(&g.map) {
                 let ids: &Vec<u64> = seen.entry(m).or_insert_with(|| ["Static", "Dynamic"].iter().flat_map(|k| actors(&rf.read_byml(&map_file(m, k)).unwrap()).iter().filter_map(hash_of).collect::<Vec<u64>>()).collect());
                 if !ids.contains(&h) {
                     continue;
@@ -2878,7 +2874,7 @@ mod tests {
         for o in outs.iter().filter(|o| o.path.starts_with("Banc/")) {
             assert!(read.contains(&o.path) || base.iter().any(|b| b.path == o.path), "{} is written but not in the files the build reads", o.path);
         }
-        let spots: Vec<(&'static str, Vec<&Gate>)> = chest_maps_of(rf, gates);
+        let spots: Vec<(&str, Vec<&Gate>)> = chest_maps_of(rf, gates);
         let mut want_puts: usize = 0;
         for (map, here) in &spots {
             let (ps, pd): (String, String) = (map_file(map, "Static"), map_file(map, "Dynamic"));
@@ -3171,7 +3167,7 @@ mod tests {
         let gates: Vec<Gate> = build(&d).unwrap();
         let mut wrong: Vec<String> = Vec::new();
         for (h, found) in &e.seen {
-            let mut got: Vec<String> = gates.iter().filter(|g| g.target.chest() == Some(*h)).flat_map(|g| chest_maps(g.map)).map(str::to_string).collect();
+            let mut got: Vec<String> = gates.iter().filter(|g| g.target.chest() == Some(*h)).flat_map(|g| chest_maps(&g.map)).map(str::to_string).collect();
             got.sort();
             got.dedup();
             if &got != found {
@@ -3191,12 +3187,12 @@ mod tests {
         };
         let d: ed::Data = with_live_gates(e);
         let all_g: Vec<Gate> = build(&d).unwrap();
-        let river = |g: &&Gate| folder(g.map) == "ZoraRiver";
-        let walls: Vec<Gate> = all_g.iter().filter(river).filter(|g| g.target.chest().is_none()).copied().collect();
-        let both: Vec<Gate> = all_g.iter().filter(river).copied().collect();
-        let chest_maps_here: Vec<&str> = both.iter().filter(|g| g.target.chest().is_some()).map(|g| g.map).collect();
-        println!("CHEST ZoraRiver wall gates {:?}, chest gates on {chest_maps_here:?}", walls.iter().map(|g| (g.id, g.map)).collect::<Vec<(u8, &str)>>());
-        assert!(walls.iter().any(|g| chest_maps_here.contains(&g.map)), "a wall gate on a map with a chest gate");
+        let river = |g: &&Gate| folder(&g.map) == "ZoraRiver";
+        let walls: Vec<Gate> = all_g.iter().filter(river).filter(|g| g.target.chest().is_none()).cloned().collect();
+        let both: Vec<Gate> = all_g.iter().filter(river).cloned().collect();
+        let chest_maps_here: Vec<&str> = both.iter().filter(|g| g.target.chest().is_some()).map(|g| g.map.as_str()).collect();
+        println!("CHEST ZoraRiver wall gates {:?}, chest gates on {chest_maps_here:?}", walls.iter().map(|g| (g.id, g.map.as_str())).collect::<Vec<(u8, &str)>>());
+        assert!(walls.iter().any(|g| chest_maps_here.contains(&g.map.as_str())), "a wall gate on a map with a chest gate");
         let mut rf: Romfs = Romfs::open(&dump().unwrap()).unwrap();
         let (base, _): (Vec<Out>, Vec<Pt>) = stage_in(&mut rf, &none, &d, &walls, &Map::new(), crate::enemy_souls::Mode::Off).unwrap();
         let (outs, puts): (Vec<Out>, Vec<Pt>) = stage_in(&mut rf, &none, &d, &both, &Map::new(), crate::enemy_souls::Mode::Off).unwrap();
@@ -3219,7 +3215,7 @@ mod tests {
         let g: &Gate = gates.iter().find(|g| g.id == 47).unwrap();
         let (mut maps, mut puts): (Vec<Loaded>, Vec<Pt>) = (Vec::new(), Vec::new());
         let cs: Vec<Chest> = stage_chest(&mut rf, &none, None, g, g.target.chest().unwrap(), &Map::new(), crate::enemy_souls::Mode::Off, &mut maps, &mut puts).unwrap();
-        assert_eq!(maps.iter().map(|m| m.map).collect::<Vec<&str>>(), vec!["KakarikoVillage_Adult", "KakarikoVillage_Adult_Alternative"]);
+        assert_eq!(maps.iter().map(|m| m.map.as_str()).collect::<Vec<&str>>(), vec!["KakarikoVillage_Adult", "KakarikoVillage_Adult_Alternative"]);
         assert_eq!(cs.len(), 2);
         assert_eq!(differs(&cs[0], &cs[1]), None);
         let copy = |c: &Chest| -> Chest { Chest { plan: c.plan.clone(), flag: c.flag.clone(), lock: c.lock.clone(), scene: c.scene.clone(), hash: c.hash } };
@@ -3273,7 +3269,7 @@ mod tests {
                 left.push(n);
             }
             if !got[l] {
-                match gates.iter().filter(|g| g.name == n).all(|g| gl::map_age(g.map) == ed::Age::Both) {
+                match gates.iter().filter(|g| g.name == n).all(|g| gl::map_age(&g.map) == ed::Age::Both) {
                     true => inside.push(n),
                     false => behind.push(n),
                 }
@@ -3294,7 +3290,7 @@ mod tests {
             return;
         };
         let gates: Vec<Gate> = build(&with_live_gates(e)).unwrap();
-        let walls: Vec<Gate> = gates.iter().filter(|g| g.target.chest().is_none()).copied().collect();
+        let walls: Vec<Gate> = gates.iter().filter(|g| g.target.chest().is_none()).cloned().collect();
         assert_eq!(note_of(&walls, Shuffle::Dungeons), shuffle_note(Shuffle::Dungeons));
         let n: String = note_of(&gates, Shuffle::Dungeons).unwrap();
         println!("CHEST note: {n}");

@@ -3095,7 +3095,7 @@ pub(crate) mod tests {
     }
 
     fn gate_named(gid: &str) -> crate::difficulty::gates::Gate {
-        *crate::difficulty::gates::all().iter().find(|g| crate::enemy_rando::plan::gate_id(g.id) == gid).unwrap()
+        crate::difficulty::gates::all().iter().find(|g| crate::enemy_rando::plan::gate_id(g.id) == gid).unwrap().clone()
     }
 
     fn drawn_as(p: &Plan, gid: &str, r: RG) -> Plan {
@@ -3187,8 +3187,8 @@ pub(crate) mod tests {
         let (b, _): (Plan, Option<crate::spawn::Roll>) = crate::slice::edit::build_plan(&s, &r.seed_file).unwrap();
         assert!(!b.difficulty.gate_list().iter().any(|x| x.id == g.id), "the build still has the gate");
         let barrier: Vec<&str> = r.report.lines().filter(|l| l.starts_with("A barrier blocks the way at")).collect();
-        assert!(barrier.len() <= 1 && !barrier.iter().any(|l| l.contains(g.name)), "{barrier:?}");
-        assert!(r.report.lines().any(|l| l.starts_with("No barrier at") && l.contains(g.name)), "{}", r.report);
+        assert!(barrier.len() <= 1 && !barrier.iter().any(|l| l.contains(&g.name)), "{barrier:?}");
+        assert!(r.report.lines().any(|l| l.starts_with("No barrier at") && l.contains(&g.name)), "{}", r.report);
         assert_eq!(twice(&r.report), twice(&plain.report), "a note comes twice");
     }
 

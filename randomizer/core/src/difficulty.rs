@@ -222,7 +222,7 @@ impl Opts {
         if !self.gates {
             return Vec::new();
         }
-        gates::all().iter().filter(|g| !g.held && gates::active(g, self.forest_open, self.mido_gone, self.entrances) && (self.regates.get(&enemy_plan::gate_id(g.id)) == Some(&Regate::Out)) == out).copied().collect()
+        gates::all().iter().filter(|g| !g.held && gates::active(g, self.forest_open, self.mido_gone, self.entrances) && (self.regates.get(&enemy_plan::gate_id(g.id)) == Some(&Regate::Out)) == out).cloned().collect()
     }
 
     pub fn gate_list(&self) -> Vec<gates::Gate> {
@@ -380,11 +380,11 @@ impl Opts {
     }
 }
 
-fn gate_names(gs: &[gates::Gate], chest: bool) -> Vec<&'static str> {
-    let mut v: Vec<&'static str> = Vec::new();
+fn gate_names(gs: &[gates::Gate], chest: bool) -> Vec<&str> {
+    let mut v: Vec<&str> = Vec::new();
     for g in gs.iter().filter(|g| g.target.chest().is_some() == chest) {
-        if !chest || !v.contains(&g.name) {
-            v.push(g.name);
+        if !chest || !v.contains(&g.name.as_str()) {
+            v.push(&g.name);
         }
     }
     v
@@ -1229,7 +1229,7 @@ mod tests {
         for g in &full {
             let gid: String = enemy_plan::gate_id(g.id);
             let x: Opts = Opts { regates: BM::from([(gid.clone(), Regate::Out)]), ..o.clone() };
-            let rest: Vec<gates::Gate> = full.iter().filter(|h| h.id != g.id).copied().collect();
+            let rest: Vec<gates::Gate> = full.iter().filter(|h| h.id != g.id).cloned().collect();
             assert_eq!(x.gate_list(), rest, "{gid}");
             let mine: Vec<String> = watched(g.id);
             let picks: Vec<enemy_plan::Pick> = gate_picks(&x, "left-out", &[]).unwrap();
@@ -1241,8 +1241,8 @@ mod tests {
             assert!(!ts.iter().any(|t| t.gate == gid), "{gid} still has a logic rule");
             let notes: Vec<String> = x.notes();
             let left: &str = if g.target.chest().is_some() { "Not hidden: " } else { "No barrier at" };
-            assert!(notes.iter().any(|n| n.starts_with(left) && n.contains(g.name)), "{gid}: {notes:?}");
-            let named: String = format!("A barrier blocks the way at {} while", rest.iter().filter(|h| h.target.chest().is_none()).map(|h| h.name).collect::<Vec<&str>>().join(", "));
+            assert!(notes.iter().any(|n| n.starts_with(left) && n.contains(&g.name)), "{gid}: {notes:?}");
+            let named: String = format!("A barrier blocks the way at {} while", rest.iter().filter(|h| h.target.chest().is_none()).map(|h| h.name.as_str()).collect::<Vec<&str>>().join(", "));
             assert!(notes.iter().any(|n| n.starts_with(&named)), "{gid}: {notes:?}");
         }
         println!("LEFT OUT gates {} with a logic rule before {termed}", full.len());
@@ -1253,29 +1253,29 @@ mod tests {
         assert!(notes.iter().any(|n| n.starts_with("No barrier at")) && notes.iter().any(|n| n.starts_with("Not hidden: ")) && !notes.iter().any(|n| n.contains("no gate fits") || n.starts_with("A barrier blocks the way") || n.starts_with("Hidden until")), "{notes:?}");
     }
 
-    fn chest_gate(g: gates::Gate, name: &'static str) -> gates::Gate {
-        let t: &'static crate::enemy_rando::gate_lock::Target = Box::leak(Box::new(crate::enemy_rando::gate_lock::Target::Chest { name: name.to_string(), map: g.map.to_string(), chest: 1 }));
-        gates::Gate { name, target: t, ..g }
+    fn chest_gate(g: &gates::Gate, name: &str) -> gates::Gate {
+        let t: crate::enemy_rando::gate_lock::Target = crate::enemy_rando::gate_lock::Target::Chest { name: name.to_string(), map: g.map.clone(), chest: 1 };
+        gates::Gate { name: name.to_string(), target: t, ..g.clone() }
     }
 
     #[test]
     fn feat_the_build_report_names_each_hidden_chest_once_and_no_barrier_at_it() {
         let walls: Vec<gates::Gate> = Opts { gates: true, ..Opts::default() }.gate_list();
-        let (w0, w1): (gates::Gate, gates::Gate) = (walls[0], walls[1]);
-        let a: gates::Gate = chest_gate(w0, "Chest A");
-        let b: gates::Gate = chest_gate(w1, "Chest B");
-        let c: gates::Gate = chest_gate(w0, "Chest C");
-        let on: Vec<gates::Gate> = walls[2..].iter().copied().chain([a, a, b]).collect();
-        let names: String = walls[2..].iter().map(|g| g.name).collect::<Vec<&str>>().join(", ");
+        let (w0, w1): (gates::Gate, gates::Gate) = (walls[0].clone(), walls[1].clone());
+        let a: gates::Gate = chest_gate(&w0, "Chest A");
+        let b: gates::Gate = chest_gate(&w1, "Chest B");
+        let c: gates::Gate = chest_gate(&w0, "Chest C");
+        let on: Vec<gates::Gate> = walls[2..].iter().cloned().chain([a.clone(), a.clone(), b.clone()]).collect();
+        let names: String = walls[2..].iter().map(|g| g.name.as_str()).collect::<Vec<&str>>().join(", ");
         let barrier: String = format!("A barrier blocks the way at {names} while its guards are alive, and drops when they are beaten. At Zora's River the guards are Lizalfos added for this. The barrier and guards come back whenever the area reloads.");
         let open: String = format!("No barrier at {}, {}: its guards need an item that lies behind it and is not shuffled.", w0.name, w1.name);
         let hidden: String = "Hidden until their guards are beaten: Chest A, Chest B.".to_string();
         let shown: String = "Not hidden: Chest C: their guards need an item that lies inside and is not shuffled.".to_string();
-        let lines: Vec<String> = gate_lines(&on, &[w0, c, c, w1]);
+        let lines: Vec<String> = gate_lines(&on, &[w0.clone(), c.clone(), c, w1.clone()]);
         println!("{lines:#?}");
         assert_eq!(lines, vec![barrier.clone(), hidden.clone(), open.clone(), shown]);
         assert_eq!(gate_lines(&walls[2..], &[w0, w1]), vec![barrier, open]);
-        assert_eq!(gate_lines(&[a, b, a], &[]), vec![hidden]);
+        assert_eq!(gate_lines(&[a.clone(), b, a], &[]), vec![hidden]);
         assert_eq!(gate_lines(&[], &[]), vec!["Enemies block the way is on, but no gate fits these entrance and forest settings, so nothing is blocked.".to_string()]);
     }
 
@@ -1312,7 +1312,7 @@ mod tests {
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let o: Opts = Opts { gates: true, ..Opts::default() };
-        let g: gates::Gate = o.gate_list()[0];
+        let g: gates::Gate = o.gate_list()[0].clone();
         let x: Opts = Opts { regates: BM::from([(enemy_plan::gate_id(g.id), Regate::Out)]), ..o.clone() };
         let tag: String = format!("{}{:02}", gates::PREFIX, g.id);
         let with: Vec<Out> = stage(&mut rf, &o, &none, "left-out").unwrap();
