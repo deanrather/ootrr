@@ -505,12 +505,24 @@ impl Graph {
         )
     }
 
-    pub fn player_pos(&mut self, seed: &str) -> Res<usize> {
+    pub fn target_info(&mut self, seed: &str, slot: i32) -> Res<usize> {
         self.a.add_node(
-            &Spec::query("QueryDungeonGetPlayerPos", seed)
-                .out(VEC3, "Position")
-                .spare(VEC3, "Speed")
-                .spare_ptr("Rot", MAT33),
+            &Spec::query("QueryTargetGetTargetInfoActor", seed)
+                .constant(0, "TargetSlot", slot.to_le_bytes().to_vec())
+                .spare(0, "Affinity")
+                .spare(1, "isForbidAttackPermission")
+                .spare(1, "IsTargetInfoUpToDate")
+                .out(1, "IsValidTargetInfo")
+                .spare(F32, "FrameTimeSinceLastUpdate")
+                .spare(F32, "FrameTimeSinceTargetSet")
+                .spare(VEC3, "LastUpdatedAttackPos")
+                .spare(VEC3, "LastUpdatedLinearVelocity")
+                .spare(VEC3, "LastUpdatedLookAtPos")
+                .out(VEC3, "LastUpdatedPos")
+                .spare_ptr("ActorId", "engine::actor::ActorId")
+                .spare_ptr("LastUpdatedRot", MAT33)
+                .spare_ptr("PerceptionEmitterID", "game::perception::EmitterID")
+                .spare_ptr("TransceiverID", "game::ai::TransceiverID"),
         )
     }
 
@@ -518,12 +530,12 @@ impl Graph {
         self.a.add_node(&Spec::query("QueryActorGetPosition", seed).out(VEC3, "Position"))
     }
 
-    pub fn dist_to_player(&mut self, seed: &str, actor: usize, player: usize) -> Res<usize> {
+    pub fn dist_to_target(&mut self, seed: &str, actor: usize, target: (usize, i16)) -> Res<usize> {
         let mut sp: Spec = Spec::node("QueryMathCalcDirAndDistToTarget", seed)
             .prop(1, "CalcOnXZPlane", flag(false))
             .prop(1, "OutputOnlyOnEnter", flag(false))
             .linked(VEC3, "StartPosition", actor, 0)
-            .linked(VEC3, "TargetPosition", player, 0)
+            .linked(VEC3, "TargetPosition", target.0, target.1)
             .out(F32, "TargetDistance")
             .spare(F32, "TargetWorldYDistance")
             .spare(VEC3, "TargetDirection");
@@ -547,10 +559,11 @@ impl Graph {
         if !radius_m.is_finite() || radius_m <= 0.0 {
             return Err(E::Msg("custom enemy kit: when_within radius must be positive and finite".to_string()));
         }
+        let tgt: usize = self.target_info(&format!("{tag} tgt"), 0)?;
         let me: usize = self.actor_pos(&format!("{tag} me"))?;
-        let pl: usize = self.player_pos(&format!("{tag} link"))?;
-        let d: usize = self.dist_to_player(&format!("{tag} dist"), me, pl)?;
-        self.less_or_equal_f32(&format!("{tag} near"), (d, 0), radius_m, true, on_near, on_far)
+        let d: usize = self.dist_to_target(&format!("{tag} dist"), me, (tgt, 3))?;
+        let near: usize = self.less_or_equal_f32(&format!("{tag} near"), (d, 0), radius_m, true, on_near, on_far)?;
+        self.bool_switch_out(&format!("{tag} valid"), 1, tgt, 2, near, on_far)
     }
 
     pub fn strobe_glow(&mut self, tag: &str, period_frames: f32) -> Res<usize> {
@@ -912,7 +925,7 @@ mod tests {
             "ExecuteGenericCounter",
             "ExecuteBarrelBombAI",
             "OneShotDeathRequestDeath",
-            "QueryDungeonGetPlayerPos",
+            "QueryTargetGetTargetInfoActor",
             "QueryActorGetPosition",
             "QueryMathCalcDirAndDistToTarget",
             "SelectorMathLessOrEqualF32",
