@@ -1023,6 +1023,12 @@ function ftSetField(f, shown) {
 }
 
 function ftSetData(x, shown) {
+  if (typeof x.scale === "number" && x.scale < 0 && typeof shown === "number" && shown < 0) {
+    FT.msg = { bad: true, lead: "That change was taken back", error: "“" + x.name + "” is a distance below him, 0 or more." };
+    FT.tell = "";
+    ftRender();
+    return Promise.resolve();
+  }
   const to = ftStore(shown, x.scale), k = x.set, back = ftKey(shown) === ftKey(x.base);
   const mine = y => y.op === "data" && y.file === k.file && k.paths.includes(y.path) && (y.mode || "set") === "set";
   return ftEdit(s => {

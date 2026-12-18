@@ -1098,6 +1098,13 @@ test("feat: a value kept in two places sends one change per place, is one step f
   input().fire("change");
   await flush();
   assert.deepEqual(plain(ctx.FT.recipe.changes).map(c => c.path + "=" + c.to), ["S/Min=-3", "S/CloseMin=-3"]);
+  const before = calls.length;
+  input().value = "-3";
+  input().fire("change");
+  await flush();
+  assert.equal(calls.length, before);
+  assert.deepEqual(plain(ctx.FT.recipe.changes).map(c => c.path + "=" + c.to), ["S/Min=-3", "S/CloseMin=-3"]);
+  assert.match(textOf(ctx.FT.ui.notes), /“Or below him by” is a distance below him, 0 or more\./);
 });
 
 test("feat: on the Overview nothing is dragged, linked or added, Undo and Save work, and a refused value change names the value", async () => {
