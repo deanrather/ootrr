@@ -1191,7 +1191,8 @@ mod tests {
         assert!(bad.is_empty() && o.gates() && o.any() && !o.packs());
         let live: usize = gates::all().iter().filter(|g| !g.held).count();
         assert_eq!(o.gate_list().len(), live);
-        assert_eq!(o.notes().len(), 1);
+        assert_eq!(o.notes().len(), 2);
+        assert!(o.notes().iter().any(|n| n == "Hidden until their guards are beaten: HF South Poe Chest, ZR Open Grotto Chest."), "{:?}", o.notes());
         s.set(FOREST, Value::s("open")).unwrap();
         let o: Opts = read(&s, &mut bad);
         assert!(o.gates() && o.gate_list().len() == live - 1);
@@ -1202,7 +1203,7 @@ mod tests {
         s.set(ENTRANCES, Value::s("dungeons")).unwrap();
         let o: Opts = read(&s, &mut bad);
         assert!(o.entrances == gates::Shuffle::Dungeons && o.gates());
-        assert_eq!(o.gate_list().iter().map(|g| g.id).collect::<Vec<u8>>(), vec![3, 4, 5, 9, 11, 12, 13, 23]);
+        assert_eq!(o.gate_list().iter().map(|g| g.id).collect::<Vec<u8>>(), vec![3, 4, 5, 9, 11, 12, 13, 23, 24, 25, 26]);
         assert!(o.notes().iter().any(|n| n.contains("dungeon entrances are shuffled")));
         s.set(ENTRANCES, Value::s("everything")).unwrap();
         let o: Opts = read(&s, &mut bad);
@@ -1239,8 +1240,9 @@ mod tests {
             termed += usize::from(terms.iter().any(|t| t.gate == gid));
             assert!(!ts.iter().any(|t| t.gate == gid), "{gid} still has a logic rule");
             let notes: Vec<String> = x.notes();
-            assert!(notes.iter().any(|n| n.starts_with("No barrier at") && n.contains(g.name)), "{gid}: {notes:?}");
-            let named: String = format!("A barrier blocks the way at {} while", rest.iter().map(|h| h.name).collect::<Vec<&str>>().join(", "));
+            let left: &str = if g.target.chest().is_some() { "Not hidden: " } else { "No barrier at" };
+            assert!(notes.iter().any(|n| n.starts_with(left) && n.contains(g.name)), "{gid}: {notes:?}");
+            let named: String = format!("A barrier blocks the way at {} while", rest.iter().filter(|h| h.target.chest().is_none()).map(|h| h.name).collect::<Vec<&str>>().join(", "));
             assert!(notes.iter().any(|n| n.starts_with(&named)), "{gid}: {notes:?}");
         }
         println!("LEFT OUT gates {} with a logic rule before {termed}", full.len());
@@ -1248,7 +1250,7 @@ mod tests {
         let none: Opts = Opts { regates: full.iter().map(|g| (enemy_plan::gate_id(g.id), Regate::Out)).collect(), ..o.clone() };
         let notes: Vec<String> = none.notes();
         assert!(none.gate_list().is_empty() && !none.gates() && gate_picks(&none, "left-out", &[]).unwrap().is_empty());
-        assert!(notes.iter().any(|n| n.starts_with("No barrier at")) && !notes.iter().any(|n| n.contains("no gate fits") || n.starts_with("A barrier blocks the way")), "{notes:?}");
+        assert!(notes.iter().any(|n| n.starts_with("No barrier at")) && notes.iter().any(|n| n.starts_with("Not hidden: ")) && !notes.iter().any(|n| n.contains("no gate fits") || n.starts_with("A barrier blocks the way") || n.starts_with("Hidden until")), "{notes:?}");
     }
 
     fn chest_gate(g: gates::Gate, name: &'static str) -> gates::Gate {

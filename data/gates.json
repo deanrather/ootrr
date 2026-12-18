@@ -14428,7 +14428,7 @@
         "counted": true
       },
       {
-        "placement": "extra/hand/d8c254d4d4613cd5",
+        "placement": "extra/gate/25/1",
         "reads": [
           "Dead",
           "Logic_Alive"
@@ -14436,7 +14436,7 @@
         "counted": true
       },
       {
-        "placement": "extra/hand/603539266cb7e399",
+        "placement": "extra/gate/25/2",
         "reads": [
           "Dead",
           "Logic_Alive"
@@ -14461,7 +14461,7 @@
     "can_have": {
       "enemies": {
         "guard_kind": "Enemy_Lizalfos",
-        "more_kind": null,
+        "more_kind": "Enemy_ShellBlade",
         "zone": {
           "center": [
             -16.74,
@@ -14540,7 +14540,7 @@
     "can_have": {
       "enemies": {
         "guard_kind": "Enemy_Lizalfos",
-        "more_kind": null,
+        "more_kind": "Enemy_ShellBlade",
         "zone": {
           "center": [
             -16.74,

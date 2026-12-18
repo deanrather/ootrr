@@ -508,6 +508,16 @@ mod tests {
         d
     }
 
+    fn freed(n: &str, g: &mut Game) -> (PB, Files) {
+        let d: PB = copy(n);
+        let f: Files = Files::read(&d).unwrap();
+        let gone: Json = delete(&f, g, &ask(&f, &[("id", "extra/gate_25".into())])).unwrap();
+        assert_eq!(gone.get("deleted").and_then(Json::as_arr).map(<[Json]>::len), Some(2), "the live ZR chest gate and its twin");
+        let f: Files = Files::read(&d).unwrap();
+        assert!(!f.places.contains("\"extra/gate/25/") && !f.places.contains("\"extra/gate/26/"), "their guards go too");
+        (d, f)
+    }
+
     fn game() -> Option<Game> {
         let p: PB = std::env::var_os("OOTRR_ROMFS").map(PB::from)?;
         if p.is_dir() { Some(Game::new(Romfs::open(&p).unwrap())) } else { None }
@@ -632,7 +642,7 @@ mod tests {
         }
         let zr: Json = chests(&f, &mut g, ZR_CHILD, GUARD).unwrap();
         let r: &Json = row(&zr, ZR);
-        assert_eq!((r.get("ok"), r.get("twin").and_then(Json::as_str)), (Some(&Json::Bool(true)), Some(ZR_ADULT)));
+        assert_eq!((r.get("ok"), r.get("code").and_then(Json::as_str), r.get("twin").and_then(Json::as_str)), (Some(&Json::Bool(false)), Some("taken"), Some(ZR_ADULT)));
         for want in ["ok", "invisible", "taken", "named_in_a_room_graph"] {
             assert!(seen.iter().any(|c| c == want), "no {want} among {seen:?}");
         }
@@ -644,8 +654,7 @@ mod tests {
             eprintln!("skipped: set OOTRR_ROMFS");
             return;
         };
-        let d: PB = copy("zr");
-        let f: Files = Files::read(&d).unwrap();
+        let (d, f): (PB, Files) = freed("zr", &mut g);
         let out: Json = add(&f, &mut g, &ask(&f, &[("map", ZR_CHILD.into()), ("location", ZR.into())])).unwrap();
         let ids: Vec<String> = out.get("ids").and_then(Json::as_arr).unwrap().iter().filter_map(Json::as_str).map(str::to_string).collect();
         assert_eq!(ids.len(), 2);
@@ -690,8 +699,7 @@ mod tests {
             eprintln!("skipped: set OOTRR_ROMFS");
             return;
         };
-        let d: PB = copy("refused");
-        let f: Files = Files::read(&d).unwrap();
+        let (d, f): (PB, Files) = freed("refused", &mut g);
         let cat: &Catalog = catalog().unwrap();
         let data: Data = Data::parse(&f.kinds, &f.places, &f.gates).unwrap();
         let free = |l: &Loc| l.refs.len() == 1 && !data.gates.values().any(|g| g.opens.as_ref().is_some_and(|o| o.locations.contains(&l.name)));

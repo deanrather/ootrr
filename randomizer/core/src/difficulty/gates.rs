@@ -1351,6 +1351,10 @@ mod tests {
         table().unwrap()
     }
 
+    fn ws() -> Vec<&'static Gate> {
+        gs().iter().filter(|g| g.target.chest().is_none()).collect()
+    }
+
     const G: Gate = Gate { id: 9, name: "t", map: "T_Child", a: [0.0, 5.0, 0.0], b: [6.0, 6.0, 0.0], spot: [3.0, 5.0, 10.0], more: &[], also: &[], sink: 0.0, radius: RADIUS, new_kind: "Enemy_New", more_kind: "", loose: &[], scale: 1.0, closed_forest_only: false, held: false, shut_in: false, zone: None, target: WALL, lock: LOCK };
     const WALL: &Target = &Target::Wall { name: String::new(), map: String::new() };
     const LOCK: &Lock = &Lock { kind: gl::Kind::Enemies, guard_kind: None, more_kind: None, zone: None };
@@ -1368,7 +1372,7 @@ mod tests {
         assert!(real.gates.values().all(|g| g.barrier.as_ref().is_none_or(|b| b.spot.is_none() || b.guard_kind.is_none())));
         let built: Vec<Gate> = build(&d).unwrap();
         let old: Vec<Gate> = build(&real).unwrap();
-        assert_eq!((old.len(), built.len()), (21, 22));
+        assert_eq!((old.len(), built.len()), (24, 25));
         let n: &Gate = built.iter().find(|g| g.id == 99).unwrap();
         assert!(n.held && !makes(n) && n.spot == [-6.5, 114.5, -70.0]);
         assert_eq!(area_yaw(n), 0.0);
@@ -1379,7 +1383,7 @@ mod tests {
     fn feat_the_wall_gates_load_through_target_and_lock_to_what_their_barrier_says() {
         let d: &ed::Data = ed::data().unwrap();
         let walls: Vec<&Gate> = all().iter().filter(|g| g.target.chest().is_none()).collect();
-        assert_eq!((all().len(), walls.len()), (21, 21));
+        assert_eq!((all().len(), walls.len()), (24, 21));
         for g in walls {
             let b: &ed::Barrier = d.gates[&format!("extra/gate_{:02}", g.id)].barrier.as_ref().unwrap();
             let zone: Option<([f32; 3], [f32; 3], f32)> = b.zone.as_ref().map(|z| (f3(z.center), [z.half[0] as f32, z.height as f32, z.half[1] as f32], z.yaw as f32));
@@ -1402,8 +1406,8 @@ mod tests {
         let d: ed::Data = ed::Data::parse(ed::KINDS, &pl, &format!("{base},\n{rec}\n}}")).unwrap();
         let built: Vec<Gate> = build(&d).unwrap();
         let chests: Vec<&Gate> = built.iter().filter(|g| g.target.chest().is_some()).collect();
-        assert_eq!((built.len(), chests.len()), (22, 1));
-        let g: &Gate = chests[0];
+        assert_eq!((built.len(), chests.len()), (25, 4));
+        let g: &Gate = chests.iter().copied().find(|g| g.id == 40).unwrap();
         let id: String = crate::enemy_rando::plan::gate_id(g.id);
         assert!(built.iter().any(|x| crate::enemy_rando::plan::gate_id(x.id) == id) && d.gates.contains_key(&id), "{id}");
         assert_eq!((g.lock.kind, g.new_kind), (gl::Kind::Enemies, "Enemy_Stalfos"));
@@ -1426,7 +1430,7 @@ mod tests {
         }
         for g in gs() {
             let dg: &ed::Gate = &d.gates[&format!("extra/gate_{:02}", g.id)];
-            assert_eq!(g.held, dg.barrier.as_ref().unwrap().held || !traced(dg), "gate {}", g.id);
+            assert_eq!(g.held, dg.barrier.as_ref().map_or(dg.held, |b| b.held) || !traced(dg), "gate {}", g.id);
             assert!(!g.held || !ids.contains(&g.id), "gate {}", g.id);
         }
         let none: &str = "null";
@@ -1525,7 +1529,8 @@ mod tests {
             assert_eq!(pieces(g).len(), total);
             assert_eq!(count(g), total);
         }
-        assert_eq!(gs().iter().map(count).collect::<Vec<usize>>(), vec![2, 3, 2, 2, 3, 3, 2, 4, 3, 3, 6, 4, 2, 2, 2, 2, 14, 4, 4, 4, 3]);
+        assert_eq!(ws().into_iter().map(count).collect::<Vec<usize>>(), vec![2, 3, 2, 2, 3, 3, 2, 4, 3, 3, 6, 4, 2, 2, 2, 2, 14, 4, 4, 4, 3]);
+        assert!(gs().iter().filter(|g| g.target.chest().is_some()).all(|g| walls(g).is_empty() && count(g) == 0 && pieces(g).is_empty()));
     }
 
     #[test]
@@ -1644,7 +1649,7 @@ mod tests {
         assert!(gs().iter().all(|g| active(g, false, false, Shuffle::Off)));
         assert!(gs().iter().all(|g| !active(g, false, false, Shuffle::Wide)));
         let kept: Vec<u8> = gs().iter().filter(|g| active(g, false, false, Shuffle::Dungeons)).map(|g| g.id).collect();
-        assert_eq!(kept, vec![3, 4, 5, 7, 9, 11, 12, 13, 23]);
+        assert_eq!(kept, vec![3, 4, 5, 7, 9, 11, 12, 13, 23, 24, 25, 26]);
         assert!(gs().iter().filter(|g| (14..23).contains(&g.id)).all(|g| active(g, false, false, Shuffle::Off) && !active(g, false, false, Shuffle::Dungeons)));
         let closed: Vec<u8> = gs().iter().filter(|g| g.closed_forest_only).map(|g| g.id).collect();
         assert_eq!(closed, vec![6]);
@@ -1693,7 +1698,7 @@ mod tests {
 
     #[test]
     fn the_barrier_faces_the_guard_side_whatever_order_the_ends_were_marked_in() {
-        for g in gs().iter() {
+        for g in ws() {
             assert!(faces_guards(g), "gate {}", g.id);
             let flipped: Gate = Gate { a: g.b, b: g.a, ..*g };
             assert!(faces_guards(&flipped), "gate {} flipped", g.id);
@@ -1702,7 +1707,7 @@ mod tests {
 
     #[test]
     fn the_trigger_area_is_a_box_round_the_guard_spot_and_the_arrival_point_is_outside_it() {
-        for g in gs().iter() {
+        for g in ws() {
             let c: [f32; 3] = area_at(g);
             let s: [f32; 3] = area_size(g);
             assert!(c[0] - s[0] / 2.0 < g.spot[0] && g.spot[0] < c[0] + s[0] / 2.0, "gate {}", g.id);
@@ -1889,9 +1894,12 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let outs: Vec<Out> = stage(&mut rf, &none, gs()).unwrap();
         let mut maps: Vec<&str> = gs().iter().map(|g| g.map).collect();
+        maps.sort();
         maps.dedup();
         for map in maps {
             let mine: Vec<&Gate> = gs().iter().filter(|g| g.map == map).collect();
+            let chests: usize = mine.iter().filter(|g| g.target.chest().is_some()).count();
+            let mut bare: usize = 0;
             let path: String = file(mine[0], "Static");
             let was: Byml = rf.read_byml(&path).unwrap();
             let now: Byml = out_map(&outs, &mut rf, &path);
@@ -1907,9 +1915,13 @@ mod tests {
                 assert_eq!(ids.iter().filter(|i| i.starts_with("Area_")).count(), 1, "{map}");
                 let guards: usize = ids.iter().filter(|i| i.starts_with("Enemy_")).count();
                 let counters: usize = ids.iter().filter(|i| i.starts_with(BARRIER)).count();
-                assert!(guards >= 1 && counters >= 1, "{map}");
+                assert!(guards >= 1, "{map}");
+                if counters == 0 {
+                    bare += 1;
+                }
                 bars += counters;
             }
+            assert_eq!(bare, chests, "{map}: only a chest gate has no barrier");
             assert_eq!(count_of(&now, BARRIER), count_of(&was, BARRIER) + bars, "{map}");
             assert_eq!(count_of(&now, AREA), count_of(&was, AREA) + mine.len(), "{map}");
             assert_eq!(&actors(&now)[..actors(&was).len()], actors(&was), "{map}: old actors untouched");
@@ -1940,15 +1952,15 @@ mod tests {
                 let c: crate::ainb::Input = a.input(BOOL, a.find_in(i, BOOL, CREATE).unwrap()).unwrap();
                 c.src >= 0 && c.plug == 1 && a.el_name(c.src as usize) == gs::LATCH
             };
+            let id: u8 = o.path["Logic/Gimmick_EnemyGate_".len()..][..2].parse().unwrap();
+            let gate: &Gate = gs().iter().find(|g| g.id == id).unwrap();
             let counters: Vec<usize> = (0..a.els.len()).filter(|&i| a.prop_str(i, NAME).is_some_and(|n| n.starts_with(BARRIER))).collect();
-            assert!(!counters.is_empty());
+            assert_eq!(counters.is_empty(), gate.target.chest().is_some(), "gate {id}");
             for i in counters {
                 let x: crate::ainb::Input = a.input(BOOL, a.find_in(i, BOOL, FINISH).unwrap()).unwrap();
                 assert_eq!((a.el_name(x.src as usize), x.plug), (gs::LATCH, 1));
                 assert!(and_create(i));
             }
-            let id: u8 = o.path["Logic/Gimmick_EnemyGate_".len()..][..2].parse().unwrap();
-            let gate: &Gate = gs().iter().find(|g| g.id == id).unwrap();
             let foes: Vec<usize> = (0..a.els.len()).filter(|&i| a.el_name(i) == NODE && a.prop_str(i, NAME).is_some_and(|n| n.starts_with("Enemy_"))).collect();
             assert!(!foes.is_empty());
             for i in foes {
@@ -2076,7 +2088,8 @@ mod tests {
             assert!(f.guards[0].get("Scale").is_none(), "gate {id}");
             assert!(f.guards[1..].iter().all(|x| x.get("Scale").is_none()), "gate {id}");
         }
-        assert!(gs().iter().all(|g| g.scale == 1.0 && g.more_kind.is_empty()));
+        assert!(gs().iter().all(|g| g.scale == 1.0));
+        assert_eq!(gs().iter().filter(|g| !g.more_kind.is_empty()).map(|g| (g.id, g.more_kind, g.more.len())).collect::<Vec<(u8, &str, usize)>>(), vec![(25, "Enemy_ShellBlade", 2), (26, "Enemy_ShellBlade", 2)]);
         for (c, a) in [(15u8, 16u8), (17, 18), (21, 22)] {
             let x: &Gate = gs().iter().find(|g| g.id == c).unwrap();
             let y: &Gate = gs().iter().find(|g| g.id == a).unwrap();
@@ -2126,13 +2139,24 @@ mod tests {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let d: &ed::Data = ed::data().unwrap();
         let mut bad: Vec<String> = Vec::new();
+        let mut swims: usize = 0;
         for g in gs().iter().filter(|g| makes(g)) {
             let Some(ground) = crate::difficulty::ground::load(&mut rf, g.map).unwrap() else {
                 continue;
             };
             for (j, p) in std::iter::once(g.spot).chain(g.more.iter().copied()).enumerate() {
                 let kind: &str = if j == 0 || g.more_kind.is_empty() { g.new_kind } else { g.more_kind };
+                let anchors: &[ed::Anchor] = &d.kind(kind).unwrap().anchors;
+                if !anchors.is_empty() && anchors.iter().all(|a| matches!(a, ed::Anchor::Underwater | ed::Anchor::WaterSurface)) {
+                    let id: String = format!("extra/gate/{:02}/{j}", g.id);
+                    if !d.placement(&id).and_then(|x| x.spot.as_ref()).is_some_and(ed::wet) {
+                        bad.push(format!("gate {} {:?} {kind}: lives only in water and {id} is not in water", g.id, p));
+                    }
+                    swims += 1;
+                    continue;
+                }
                 let flies: bool = kind == KEESE_GUARD || kind == POE_GUARD;
                 let (up, down): (f32, f32) = if flies { (1.0, 10.0) } else { (0.6, 0.6) };
                 match ground.floor_near(p[0], p[1], p[2], up, down) {
@@ -2147,6 +2171,7 @@ mod tests {
             }
         }
         assert!(bad.is_empty(), "{bad:#?}");
+        assert_eq!(swims, 4);
     }
 
     const NEAR: f32 = 12.0;
@@ -2360,10 +2385,12 @@ mod tests {
             let a: Ainb = Ainb::parse(&o.z).unwrap();
             let id: u8 = o.path["Logic/Gimmick_EnemyGate_".len()..][..2].parse().unwrap();
             let gate: &Gate = gs().iter().find(|g| g.id == id).unwrap();
-            let flag: String = saved_flags::name(SAVED_KIND, gate.map, u64::from(gate.id));
+            let flag: String = flag_of(gate);
             assert!(saved_flags::has(&list, &flag) && !saved_flags::has(&game, &flag), "gate {id}");
-            assert!(!seen.contains(&flag));
-            seen.push(flag.clone());
+            assert!(gate.target.chest().is_some() || !seen.contains(&flag), "gate {id}: only the ages of one chest share a flag");
+            if !seen.contains(&flag) {
+                seen.push(flag.clone());
+            }
             let gets: Vec<usize> = a.find_els(saved_flags::LOGIC_GET).into_iter().filter(|&i| a.in_str(i, saved_flags::LOGIC_NAME) == Some(flag.as_str())).collect();
             let sets: Vec<usize> = a.find_els(saved_flags::LOGIC_SET).into_iter().filter(|&i| a.in_str(i, saved_flags::LOGIC_NAME) == Some(flag.as_str())).collect();
             assert_eq!((gets.len(), sets.len()), (1, 1), "gate {id}");
@@ -2410,7 +2437,11 @@ mod tests {
                 assert!(fin.src as usize != fresh);
             }
         }
-        assert_eq!(seen.len(), gs().len());
+        let mut want: Vec<String> = gs().iter().map(flag_of).collect();
+        want.sort();
+        want.dedup();
+        seen.sort();
+        assert_eq!(seen, want);
         soul_ands
     }
 
@@ -2488,7 +2519,7 @@ mod tests {
             let a: Ainb = Ainb::parse(&o.z).unwrap();
             let id: u8 = o.path["Logic/Gimmick_EnemyGate_".len()..][..2].parse().unwrap();
             let gate: &Gate = gs().iter().find(|g| g.id == id).unwrap();
-            let flag: String = saved_flags::name(SAVED_KIND, gate.map, u64::from(gate.id));
+            let flag: String = flag_of(gate);
             let get: usize = a.find_els(saved_flags::LOGIC_GET).into_iter().find(|&i| a.in_str(i, saved_flags::LOGIC_NAME) == Some(flag.as_str())).unwrap();
             let (before, fresh): (usize, usize) = unbeaten_parts(&a, get, id);
             let enters: Vec<usize> = (0..a.els.len()).filter(|&i| a.el_name(i) == AND_PLAIN && multi_of(&a, i).contains(&(fresh, 1))).collect();
@@ -2551,7 +2582,7 @@ mod tests {
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let mut n: usize = 0;
-        for g in gs().iter().filter(|g| !g.held) {
+        for g in ws().into_iter().filter(|g| !g.held) {
             let Some((ys, found, plan, lock, wall)) = built(&mut rf, g) else {
                 continue;
             };
@@ -2703,7 +2734,9 @@ mod tests {
         assert_eq!(lists.len(), 1);
         let now: Byml = Byml::parse(&rf.zs.decompress(&lists[0].z).unwrap()).unwrap();
         assert!(saved_flags::has(&now, &other), "the other feature's flag is kept");
-        let mut want: Vec<String> = gs().iter().map(|g| saved_flags::name(SAVED_KIND, g.map, u64::from(g.id))).collect();
+        let mut want: Vec<String> = gs().iter().map(flag_of).collect();
+        want.sort();
+        want.dedup();
         for n in &want {
             assert!(saved_flags::has(&now, n) && !saved_flags::has(&first, n), "{n}");
         }
@@ -2878,7 +2911,7 @@ mod tests {
                 if !rooms.contains(&room.cloned()) {
                     rooms.push(room.cloned());
                 }
-                want_puts += 1;
+                want_puts += 1 + g.more.len();
             }
             if let [room] = rooms.as_slice() {
                 for a in &added {
@@ -2904,7 +2937,7 @@ mod tests {
             assert!(!sword, "{p}: a chest gate that shuts nobody in reads no sword flag");
         }
         let chest_puts: usize = puts.iter().filter(|p| p.id.strip_prefix("extra/gate/").and_then(|r| r.split('/').next()).and_then(|n| n.parse::<u8>().ok()).is_some_and(|n| chest_gates.iter().any(|g| g.id == n))).count();
-        assert_eq!(chest_puts, want_puts, "one guard per gate and map file");
+        assert_eq!(chest_puts, want_puts, "every guard of a gate once per map file");
     }
 
     #[test]
@@ -3108,14 +3141,14 @@ mod tests {
     }
 
     #[test]
-    fn feat_all_53_chests_take_their_gates_together_in_one_build_each_one_hidden_chest_with_a_guard_to_beat() {
+    fn feat_all_51_untaken_chests_take_their_gates_together_in_one_build_each_one_hidden_chest_with_a_guard_to_beat() {
         let Some((e, d)) = every_data() else {
             eprintln!("skipped: set OOTRR_ROMFS");
             return;
         };
-        assert_eq!(e.names.len(), 53);
+        assert_eq!(e.names.len(), 51);
         let gates: Vec<Gate> = build(&d).unwrap();
-        assert_eq!(gates.len(), 72);
+        assert_eq!(gates.len(), 69);
         let mut rf: Romfs = Romfs::open(&dump().unwrap()).unwrap();
         let t: std::time::Instant = std::time::Instant::now();
         let (outs, puts): (Vec<Out>, Vec<Pt>) = stage_in(&mut rf, &none, &d, &gates, &Map::new(), crate::enemy_souls::Mode::Off).unwrap();
@@ -3128,7 +3161,7 @@ mod tests {
     }
 
     #[test]
-    fn feat_each_of_the_53_chests_is_gated_in_exactly_the_maps_whose_files_hold_its_id() {
+    fn feat_each_of_the_51_untaken_chests_is_gated_in_exactly_the_maps_whose_files_hold_its_id() {
         let Some((e, d)) = every_data() else {
             eprintln!("skipped: set OOTRR_ROMFS");
             return;
@@ -3144,7 +3177,7 @@ mod tests {
             }
         }
         println!("CHEST {} chests, {} records", e.seen.len(), gates.len());
-        assert_eq!(e.seen.len(), 53);
+        assert_eq!(e.seen.len(), 51);
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
 

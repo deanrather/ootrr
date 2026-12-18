@@ -1631,7 +1631,7 @@ mod tests {
                 assert!(p.id.starts_with(&format!("extra/gate/{}/", &g["extra/gate_".len()..])), "{}", p.id);
             }
         }
-        assert_eq!(d.placements.iter().filter(|p| p.gate.is_some()).count(), 33);
+        assert_eq!(d.placements.iter().filter(|p| p.gate.is_some()).count(), 40);
     }
 
     fn kept_by(keep: &str) -> Res<Data> {
@@ -1956,15 +1956,19 @@ mod tests {
             if !id.starts_with("extra/gate_") {
                 continue;
             }
-            let b: &Barrier = g.barrier.as_ref().unwrap();
+            let (guard, more): (Option<&str>, Option<&str>) = match (&g.barrier, crate::enemy_rando::gate_lock::pick(d, g)) {
+                (Some(b), _) => (b.guard_kind.as_deref(), b.more_kind.as_deref()),
+                (None, Some(l)) => (l.guard_kind.as_deref(), l.more_kind.as_deref()),
+                (None, None) => panic!("{id} has neither a barrier nor a lock"),
+            };
             checked += 1;
-            match b.guard_kind.as_deref() {
+            match guard {
                 Some(gk) => {
                     for (j, w) in g.watches.iter().enumerate() {
                         if !w.placement.starts_with("extra/gate/") {
                             continue;
                         }
-                        let want: &str = if j == 0 { gk } else { b.more_kind.as_deref().unwrap_or(gk) };
+                        let want: &str = if j == 0 { gk } else { more.unwrap_or(gk) };
                         let p: &Placement = d.placement(&w.placement).unwrap();
                         assert_eq!(p.kind, want, "{id} watch {j} ({})", w.placement);
                     }

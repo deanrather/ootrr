@@ -457,7 +457,7 @@ mod tests {
     }
 
     #[test]
-    fn feat_fifty_three_of_the_196_chests_can_take_a_gate_and_the_three_named_ones_are_refused() {
+    fn feat_fifty_one_of_the_196_chests_can_take_a_gate_the_live_ones_are_taken_and_the_three_named_ones_are_refused() {
         let Some(root) = dump() else {
             eprintln!("skipped: set OOTRR_ROMFS");
             return;
@@ -477,7 +477,8 @@ mod tests {
         }
         println!("CHESTS {} by reason: {by:?}", locs.len());
         assert_eq!(locs.len(), 196);
-        assert_eq!(by.get("ok"), Some(&53));
+        assert_eq!((by.get("ok"), by.get("taken")), (Some(&51), Some(&3)));
+        assert_eq!((why_of["HF South Poe Chest"], why_of["ZR Open Grotto Chest"]), ("taken", "taken"));
         assert_eq!(why_of["HF Paradox Chest"], "no_hidden_version");
         assert_eq!(why_of["Kak Windmill Roof Chest"], "more_than_one_id");
         assert_eq!(why_of["LW Bridge Bean Chest Above Scrub"], "more_than_one_id");
