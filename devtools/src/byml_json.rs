@@ -38,6 +38,14 @@ fn walk(n: &Node, prefix: &str, out: &mut BM<String, Json>) {
     }
 }
 
+pub fn tree(n: &Node, levels: usize) -> Json {
+    match n {
+        Node::Map(m) if levels > 0 => Json::Obj(m.iter().map(|(k, v)| (k.clone(), tree(v, levels - 1))).collect()),
+        Node::Arr(a) if levels > 0 => Json::Arr(a.iter().map(|v| tree(v, levels - 1)).collect()),
+        _ => to_json(n),
+    }
+}
+
 pub fn to_json(n: &Node) -> Json {
     match n {
         Node::Null => Json::Null,
@@ -78,6 +86,16 @@ mod tests {
     fn feat_containers_become_a_placeholder_in_to_json() {
         assert_eq!(to_json(&Node::Arr(vec![])), Json::from("..."));
         assert_eq!(to_json(&map(vec![])), Json::from("..."));
+    }
+
+    #[test]
+    fn feat_tree_keeps_maps_and_arrays_down_to_the_level_limit() {
+        let n: Node = map(vec![("A", map(vec![("B", Node::Arr(vec![Node::I32(1)])), ("C", Node::Str("x".into()))]))]);
+        let whole: Json = Json::Obj(vec![("A".into(), Json::Obj(vec![("B".into(), Json::Arr(vec![Json::Int(1)])), ("C".into(), Json::from("x"))]))]);
+        assert_eq!(tree(&n, usize::MAX), whole);
+        let cut: Json = Json::Obj(vec![("A".into(), Json::Obj(vec![("B".into(), Json::from("...")), ("C".into(), Json::from("x"))]))]);
+        assert_eq!(tree(&n, 2), cut);
+        assert_eq!(tree(&n, 0), Json::from("..."));
     }
 
     #[test]

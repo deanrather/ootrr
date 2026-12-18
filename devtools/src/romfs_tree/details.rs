@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::BTreeSet as BS;
 
 use ootrr_core::error::Res;
@@ -9,6 +10,7 @@ use ootrr_core::zs;
 use crate::files::Files;
 use crate::romfs_tree::layout::Row;
 use crate::romfs_tree::names::readable;
+use crate::romfs_tree::preview;
 use crate::romfs_tree::tree::{Index, Look, archive_of, checked, is_archive, last, parent};
 
 const ACTORS: &str = "Pack/Actor/";
@@ -97,7 +99,7 @@ fn file(fs: &mut Files, look: &Look, facts: &Facts, path: &str, inner: &str, b: 
     let kind: &str = if path != inner { "member" } else if is_archive(path) { "archive" } else { "file" };
     let row: Option<&Row> = look.row(parent(inner));
     let zst: bool = inner.ends_with(".zs");
-    let unpacked: usize = if zst { fs.unpack(b)?.len() } else { b.len() };
+    let raw: Cow<'_, [u8]> = if zst { Cow::Owned(fs.unpack(b)?) } else { Cow::Borrowed(b) };
     let dict: Option<u32> = if zst { zs::dict_of(b) } else { None };
     let rst: Option<u32> = facts.rst.as_ref().and_then(|t| t.get(inner));
     let num = |n: Option<u32>| n.map_or(Json::Null, |v| Json::Int(v as i64));
@@ -111,10 +113,11 @@ fn file(fs: &mut Files, look: &Look, facts: &Facts, path: &str, inner: &str, b: 
         .with("edited_by", text(row.and_then(|r| r.edited_by.as_deref())))
         .with("format", text(row.and_then(|r| r.format.as_deref())))
         .with("size", Json::Int(b.len() as i64))
-        .with("unpacked", Json::Int(unpacked as i64))
+        .with("unpacked", Json::Int(raw.len() as i64))
         .with("dict", num(dict))
         .with("rst", num(rst))
-        .with("viewers", Json::strs(viewers.iter().map(String::as_str))))
+        .with("viewers", Json::strs(viewers.iter().map(String::as_str)))
+        .with("preview", preview::of(inner, &raw)))
 }
 
 fn folder(look: &Look, path: &str, inner: &str) -> Json {
@@ -211,6 +214,8 @@ mod tests {
         let a: Json = ask("Pack/Actor/Enemy_Tektite_Red.pack.zs/AI/Tektite.module.ainb").unwrap();
         assert_eq!((get(&a, "kind").as_str(), get(&a, "size").as_i64(), get(&a, "unpacked").as_i64(), get(&a, "description").as_str()), (Some("member"), Some(12), Some(12), Some("graphs")));
         assert_eq!(routes(&a), ["#tab=romfs&sub=graph&g=ai:Enemy_Tektite_Red:AI/Tektite.module.ainb"]);
+        assert_eq!((get(&p, "preview").get("kind"), get(&a, "preview").get("note")), (Some(&Json::from("sarc")), Some(&Json::from("format: not an ainb 0x408"))));
+        assert_eq!(get(&m, "preview").get("bytes"), Some(&Json::from("30313233343536373839")));
         assert_eq!(routes(&ask("Pack/Actor/Enemy_Tektite_Red.pack.zs/Component/x.bgyml").unwrap()), Vec::<&str>::new());
 
         let mf: Json = ask("Pack/Actor/Enemy_Tektite_Red.pack.zs/AI").unwrap();

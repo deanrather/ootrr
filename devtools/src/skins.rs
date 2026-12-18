@@ -247,7 +247,7 @@ fn materials(lib: &mut Library, kind: &str, model: &[u8]) -> Res<Result<Vec<Json
     Ok(Ok(out))
 }
 
-fn decoded(raw: &[u8], t: &Tex, name: &str) -> Result<Img, String> {
+pub(crate) fn decoded(raw: &[u8], t: &Tex, name: &str) -> Result<Img, String> {
     let mut im: Img = surface::decode(raw, t).map_err(|e| format!("{name} can't be read as a picture: {e}"))?;
     im.pick(t.comp);
     Ok(im)
