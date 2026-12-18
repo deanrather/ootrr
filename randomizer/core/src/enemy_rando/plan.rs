@@ -589,7 +589,7 @@ pub fn extras_with(seed: &str, mix: Mix, extra_pct: i64, d: &Data, groups: Optio
     let mut out: Vec<Add> = Vec::with_capacity(active.len());
     for p in active {
         let mut kind: &str = if p.always { p.kind.as_str() } else { extra_kind_remap(p.kind.as_str()) };
-        let mb_ok: bool = p.always || extra_pct >= EXTRA_MINIBOSS_PCT;
+        let mb_ok: bool = p.always || (extra_pct >= EXTRA_MINIBOSS_PCT && !(p.map == "KokiriForest" && p.age != Age::Adult));
         let mut r: Rng = Rng::from_text(&format!("enemy-extra|{seed}|{}", p.id));
         let swappable: bool = mix.on() && p.can_be_swapped;
         if swappable {
@@ -1850,6 +1850,11 @@ mod tests {
         assert!(child_dh > 0, "expected extra Dead Hands on Child spots at 10x");
         assert!(both_dh > 0, "expected extra Dead Hands on Both spots at 10x");
         assert!(deku_dh > 0, "expected extra Dead Hands in InsideTheDekuTree at 10x");
+        let kokiri_mb: usize = adds
+            .iter()
+            .filter(|a| !always_ids.contains(a.id.as_str()) && a.map == "KokiriForest" && a.age != Age::Adult && d.kind(&a.kind).is_some_and(Kind::is_miniboss))
+            .count();
+        assert_eq!(kokiri_mb, 0, "expected no extra minibosses in child KokiriForest");
 
         let van: Vec<Add> = extras("reg-305-seed", Mix::Vanilla, 500, d).unwrap();
         let non_adult_mb: usize = van
