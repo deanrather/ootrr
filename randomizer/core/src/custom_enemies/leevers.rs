@@ -1,4 +1,5 @@
 use crate::custom_enemies::readback as rb;
+use crate::ainb::build::Spec;
 use crate::ainb::{retitle, Ainb, Input, Plug};
 use crate::byml::{Byml, Node};
 use super::floormaster_mini::{file, rename, repoint, stem};
@@ -371,6 +372,90 @@ pub fn chase_run(raw: &[u8]) -> Res<Vec<u8>> {
         .ok_or(Error::Format("leevers: Run has no chase Simultaneous node"))?;
     let b: u32 = a.params[chase_sim].group(2).first().ok_or(Error::Format("leevers: Run chase Simultaneous has no children"))?.b;
     a.params[chase_sim].add_plug(2, 0, Plug { a: update_el as u32, b, extra: Vec::new() })?;
+    let hit_qs: Vec<usize> = a.find_els("QuerySensorHitGetAtHitInfo");
+    let [hit_q] = hit_qs.as_slice() else {
+        return Err(Error::Format("leevers: Run does not have one QuerySensorHitGetAtHitInfo"));
+    };
+    let hit_q: usize = *hit_q;
+    let (hit_sel, hit_out): (usize, i16) = (0..a.els.len())
+        .filter(|&i| a.el_type(i) == 7)
+        .find_map(|i| {
+            let g: usize = a.find_in(i, BOOL, "Input")?;
+            let inp: Input = a.input(BOOL, g)?;
+            (inp.src == hit_q as i16).then_some((i, inp.plug))
+        })
+        .ok_or(Error::Format("leevers: Run has no AtHitInfo selector"))?;
+    a.force_bool(hit_sel, "Input", false)?;
+    let bounce_sel: usize = (0..a.els.len())
+        .find(|&i| {
+            a.el_type(i) == 7
+                && a.params[i].group(2).iter().any(|p| a.pool.get(p.b) == Some("False") && p.a as usize == repel_sel)
+        })
+        .ok_or(Error::Format("leevers: Run has no hit bounce selector"))?;
+    let bounce_seq: usize = a.params[bounce_sel]
+        .group(2)
+        .iter()
+        .find(|p| a.pool.get(p.b) == Some("True") && a.el_type(p.a as usize) == 2)
+        .map(|p| p.a as usize)
+        .ok_or(Error::Format("leevers: Run bounce selector has no Sequential True branch"))?;
+    let bounce_state: usize = a.params[bounce_seq]
+        .group(2)
+        .iter()
+        .find(|p| a.el_type(p.a as usize) == 500)
+        .map(|p| p.a as usize)
+        .ok_or(Error::Format("leevers: Run bounce Sequential has no State child"))?;
+    let bounce_sim: usize = a.params[bounce_state]
+        .group(2)
+        .iter()
+        .find(|p| a.pool.get(p.b) == Some("Update") && a.el_type(p.a as usize) == 3)
+        .map(|p| p.a as usize)
+        .ok_or(Error::Format("leevers: Run bounce State has no Update Simultaneous"))?;
+    let invert_el: usize = a
+        .find_els("ExecuteBlackboardSetVec3fToBlackBoard")
+        .into_iter()
+        .find(|&i| {
+            a.prop_str(i, "BlackboardKey") == Some("MoveDir")
+                && a.find_in(i, VEC3F, "Vector")
+                    .and_then(|g| a.input(VEC3F, g))
+                    .is_some_and(|x| x.src >= 0 && a.el_name(x.src as usize) == "QueryMathInvertVecotr3f")
+        })
+        .ok_or(Error::Format("leevers: Run has no inverted MoveDir setter"))?;
+    a.link_bool(bounce_sel, "Input", hit_q as i16, hit_out)?;
+    let bsel_b: usize = a.params[bounce_sel].pl[2][1] as usize;
+    let bsel_n: usize = a.params[bounce_sel].pl[2][0] as usize;
+    let mut rerouted_sel: usize = 0;
+    for j in bsel_b..bsel_b + bsel_n {
+        if a.pool.get(a.params[bounce_sel].plugs[j].b) == Some("True") {
+            a.params[bounce_sel].plugs[j].a = bounce_state as u32;
+            rerouted_sel += 1;
+        }
+    }
+    if rerouted_sel != 1 {
+        return Err(Error::Format("leevers: Run bounce selector lacks True plug"));
+    }
+    let bst_b: usize = a.params[bounce_state].pl[2][1] as usize;
+    let bst_n: usize = a.params[bounce_state].pl[2][0] as usize;
+    let mut rerouted_enter: usize = 0;
+    for j in bst_b..bst_b + bst_n {
+        if a.pool.get(a.params[bounce_state].plugs[j].b) == Some("Enter") {
+            a.params[bounce_state].plugs[j].a = invert_el as u32;
+            rerouted_enter += 1;
+        }
+    }
+    if rerouted_enter != 1 {
+        return Err(Error::Format("leevers: Run bounce State lacks Enter plug"));
+    }
+    for j in (0..a.params[bounce_sim].group(2).len()).rev() {
+        let kid: usize = a.params[bounce_sim].group(2)[j].a as usize;
+        let is_repel_cnt: bool = a.el_name(kid) == "ExecuteBlackboardSetS32" && a.prop_str(kid, "BlackboardKey") == Some("RepelledCount");
+        let is_sand_sel: bool = a.el_type(kid) == 7;
+        if is_repel_cnt || is_sand_sel {
+            a.params[bounce_sim].remove_plug(2, j)?;
+        }
+    }
+    let pause_at: usize = a.add_node(&Spec::node("ExecuteSensorHitPauseAlwaysEntityAt", "leever:hit_bounce_pause_at"))?;
+    let sim_b: u32 = a.params[bounce_sim].group(2).first().ok_or(Error::Format("leevers: Run bounce Simultaneous has no children"))?.b;
+    a.params[bounce_sim].add_plug(2, 0, Plug { a: pause_at as u32, b: sim_b, extra: Vec::new() })?;
     finish(a)
 }
 
@@ -680,7 +765,8 @@ mod tests {
             assert!(readers(&old) > 0, "{n}");
             assert_eq!(readers(&new), 0, "{dst}");
             assert!(audit(&new).is_empty(), "{dst}");
-            assert_eq!(new.els.len(), old.els.len(), "{dst}");
+            let extra: usize = usize::from(n == RUN_MOD);
+            assert_eq!(new.els.len(), old.els.len() + extra, "{dst}");
         }
     }
 
@@ -764,6 +850,25 @@ mod tests {
             let dir_q: usize = run.input(VEC3F, g_mv).unwrap().src as usize;
             let sp_q: usize = run.input(VEC3F, run.find_in(dir_q, VEC3F, "StartPosition").unwrap()).unwrap().src as usize;
             assert_eq!(run.el_name(sp_q), "QueryActorGetPosition");
+            let hit_q: usize = run.find_els("QuerySensorHitGetAtHitInfo")[0];
+            let hit_readers: Vec<usize> = (0..run.els.len())
+                .filter(|&i| run.input_ids(i, BOOL).into_iter().any(|g| run.input(BOOL, g).is_some_and(|x| x.src == hit_q as i16)))
+                .collect();
+            assert_eq!(hit_readers.len(), 1, "{class} expected only bounce selector to read AtHitInfo");
+            let b_sel: usize = hit_readers[0];
+            assert_eq!(run.el_type(b_sel), 7);
+            let b_state: usize = run.params[b_sel].group(2).iter().find(|p| run.pool.get(p.b) == Some("True")).unwrap().a as usize;
+            assert_eq!(run.el_type(b_state), 500);
+            let b_enter: usize = run.params[b_state].group(2).iter().find(|p| run.pool.get(p.b) == Some("Enter")).unwrap().a as usize;
+            assert_eq!(run.el_name(b_enter), "ExecuteBlackboardSetVec3fToBlackBoard");
+            assert_eq!(run.prop_str(b_enter, "BlackboardKey"), Some("MoveDir"));
+            let b_upd: usize = run.params[b_state].group(2).iter().find(|p| run.pool.get(p.b) == Some("Update")).unwrap().a as usize;
+            let upd_names: Vec<&str> = run.params[b_upd].group(2).iter().map(|p| run.el_name(p.a as usize)).collect();
+            assert!(upd_names.contains(&"ExecuteSensorHitPauseAlwaysEntityAt"));
+            assert!(upd_names.contains(&"ExecuteASPlay"));
+            assert!(upd_names.contains(&"OneShotPhysicsCctSetForwardSpeedMps"));
+            assert!(upd_names.contains(&"ExecutePhysicsCctReduceVelocityByPlug"));
+            assert!(!upd_names.contains(&"ExecuteBlackboardSetS32"));
         }
     }
 
