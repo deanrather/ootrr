@@ -55,7 +55,7 @@ fn untagged(file: &str) -> Vec<&str> {
             i += 2;
             continue;
         }
-        if !(p.is_empty() || p == "zs" || p == "Nin_Ounce_NVN2" || p == "release" || p.contains("__")) {
+        if !(p.is_empty() || p == "zs" || p == "Nin_Ounce_NVN2" || p == "release" || (i > 0 && p.contains("__"))) {
             kept.push(p);
         }
         i += 1;
@@ -134,6 +134,19 @@ mod tests {
         ];
         for (p, r, want) in cases {
             assert_eq!(readable(p, r, &k), want, "{p} as {r}");
+        }
+    }
+
+    #[test]
+    fn bug_files_whose_name_starts_with_a_double_underscore_part_are_named_by_their_extension() {
+        let cases: [(&str, &str, &str); 4] = [
+            ("Phive/Shape/Dcc/CmnTex_Map_CityPropsA_Candelabra_A_01__Physical.Nin_Ounce_NVN2.bphsh.zs", "default", "Cmn Tex Map City Props A Candelabra A 01 Physical"),
+            ("Tex/CmnTex_Map__DodongoCave_Rock_A_Gn0.bntx.zs", "default", "Cmn Tex Map Dodongo Cave Rock A Gn0"),
+            ("Phive/ShapeParam/DgnObj_Small_Box2x2x4Top_01__Physical.phive__ShapeParam.bgyml", "param", "Dgn Obj Small Box2x2x4Top 01 Physical"),
+            ("System/CombinationDataTableData/Amos_AlwaysRespawn_game__death__DeathReasonProcedures.pp__CombinationDataTableData.bgyml", "default", "Amos Always Respawn game death Death Reason Procedures"),
+        ];
+        for (p, r, want) in cases {
+            assert_eq!(readable(p, r, &none()), want, "{p} as {r}");
         }
     }
 
