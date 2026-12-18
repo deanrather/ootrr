@@ -683,7 +683,7 @@ function fakeDetails(path, q) {
   const p = q.get("path");
   const base = { path: p, real_name: p.split("/").pop(), readable: "Readable " + p.split("/").pop(), description: null, source: null, edited_by: null, format: null, size: 8, unpacked: 8, dict: null, rst: null, viewers: [] };
   if (p === MAP) return [200, Object.assign(base, { kind: "file", readable: "Graveyard (child, static)", description: "Not checked: one map.", source: "slice/banc.rs", edited_by: "gates.rs", format: "BYML", size: 40, unpacked: 1234, dict: 3, rst: 4096,
-    viewers: ["#map=G_Child", "#tab=romfs&sub=groups&map=G_Child"],
+    viewers: ["#map=G_Child", "#tab=romfs&sub=groups&map=G_Child", "#tab=data&sub=kinds&q=G"],
     preview: { kind: "byml", truncated: false, root: { Actors: [{ Gyaml: "Enemy_Tektite", Hash: 12, Phive: { Placement: { ID: 7 } } }], Version: 1 } } })];
   if (p === PACK) return [200, Object.assign(base, { kind: "archive", preview: { kind: "sarc", members: [{ name: "AI/x.ainb", size: 12 }, { name: "Component/y.bgyml", size: 3 }] } })];
   if (p === PACK + "/AI/x.ainb") return [200, Object.assign(base, { kind: "member", viewers: ["#tab=romfs&sub=graph&g=ai:Tek:AI/x.ainb"], preview: { kind: "graph", nodes: 9 } })];
@@ -724,7 +724,7 @@ test("feat: a BYML preview renders as a tree folded below level 2", async () => 
 test("feat: each viewer route is a button that sets the page hash", async () => {
   const f = await filesAt(MAP);
   const bs = findAll(f.ui.details, n => n.tagName === "BUTTON");
-  assert.deepEqual(bs.map(b => [b.textContent, b.attributes.title]), [["Map: G_Child", "#map=G_Child"], ["AiGroups: G_Child", "#tab=romfs&sub=groups&map=G_Child"]]);
+  assert.deepEqual(bs.map(b => [b.textContent, b.attributes.title]), [["Map: G_Child", "#map=G_Child"], ["AiGroups: G_Child", "#tab=romfs&sub=groups&map=G_Child"], ["Data: kinds", "#tab=data&sub=kinds&q=G"]]);
   bs[1].click();
   assert.equal(f.state.loc.hash, "#tab=romfs&sub=groups&map=G_Child");
 });

@@ -175,7 +175,8 @@
     if (p.get("g")) return "Graph: " + (g[p.get("g").split(":")[0]] || p.get("g"));
     if (p.get("sub") === "groups") return "AiGroups: " + p.get("map");
     if (p.get("map")) return "Map: " + p.get("map");
-    if (p.get("sub")) return p.get("sub");
+    const tab = p.get("tab") || "";
+    if (p.get("sub")) return tab.charAt(0).toUpperCase() + tab.slice(1) + ": " + p.get("sub");
     return r;
   }
 
