@@ -946,6 +946,11 @@ fn fight(a: &mut Ainb, p: &Plan, flag: &str, lock: &Scene, shown: &Scene) -> Res
     let mut ins: Vec<(usize, u16)> = vec![(held_at, 1), (fresh, 1)];
     if let Some(s) = armed {
         ins.push((s, 0));
+        for (j, sf) in p.soul_flags.iter().enumerate() {
+            if let Some(f) = sf {
+                ins.push((bool_node(a, f, &format!("{SEED} {} enter soul", p.guards[j]))?, 0));
+            }
+        }
     }
     let enter: usize = multi_node(a, AND_PLAIN, &format!("{SEED} {} enter", p.area), &ins)?;
     let quiet: usize = gs::quiet(a, &format!("{SEED} {}", p.area))?;
@@ -2419,6 +2424,53 @@ mod tests {
         let n: usize = check_beaten_gates(crate::enemy_souls::Mode::Enemies);
         assert!(n > 0, "no gate waited for a soul");
         eprintln!("gates whose win also waits for a held soul: {n}");
+    }
+
+    fn enter_and_win_flags(mode: crate::enemy_souls::Mode) -> Option<Vec<(u8, Vec<String>, Vec<String>)>> {
+        let root: std::path::PathBuf = dump()?;
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let (outs, _): (Vec<Out>, Vec<Pt>) = stage_with_mode(&mut rf, &none, gs(), &Map::new(), mode).unwrap();
+        let mut rows: Vec<(u8, Vec<String>, Vec<String>)> = Vec::new();
+        for o in outs.iter().filter(|o| o.path.starts_with("Logic/Gimmick_EnemyGate_")) {
+            let a: Ainb = Ainb::parse(&o.z).unwrap();
+            let id: u8 = o.path["Logic/Gimmick_EnemyGate_".len()..][..2].parse().unwrap();
+            let gate: &Gate = gs().iter().find(|g| g.id == id).unwrap();
+            let reads = |i: usize| -> Vec<String> { multi_of(&a, i).iter().filter_map(|x| a.in_str(x.0, "GameDataNameBool").map(str::to_string)).collect() };
+            let enters: Vec<usize> = (0..a.els.len()).filter(|&i| a.el_name(i) == AND_PLAIN && multi_of(&a, i).iter().any(|x| a.el_name(x.0) == AND_NODE)).collect();
+            assert_eq!(enters.len(), 1, "gate {id}: one AND reads where Link stands");
+            let flag: String = flag_of(gate);
+            let set: usize = a.find_els(saved_flags::LOGIC_SET).into_iter().find(|&i| a.in_str(i, saved_flags::LOGIC_NAME) == Some(flag.as_str())).unwrap();
+            let (won, _): (usize, i16) = src_of(&a, set, saved_flags::DRIVE);
+            let all: usize = multi_of(&a, won)[0].0;
+            let win: Vec<String> = multi_of(&a, all).iter().filter(|x| a.el_name(x.0) == AND_PLAIN).flat_map(|x| reads(x.0)).collect();
+            rows.push((id, reads(enters[0]), win));
+        }
+        Some(rows)
+    }
+
+    #[test]
+    fn bug_with_enemy_souls_a_shut_in_gate_shuts_link_in_before_he_holds_its_guards_souls() {
+        let Some(on) = enter_and_win_flags(crate::enemy_souls::Mode::Enemies) else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let off: Vec<(u8, Vec<String>, Vec<String>)> = enter_and_win_flags(crate::enemy_souls::Mode::Off).unwrap();
+        let shut: Vec<u8> = gs().iter().filter(|g| g.shut_in).map(|g| g.id).collect();
+        for (id, enter, win) in &on {
+            eprintln!("souls on, gate {id}: the lock waits for {enter:?}, the win for {win:?}");
+            if shut.contains(id) {
+                let mut want: Vec<String> = vec![SWORD.to_string()];
+                want.extend(win.iter().cloned());
+                assert_eq!(enter, &want, "gate {id}: a shut-in gate shuts only once Link holds the sword and every guard's soul");
+            } else {
+                assert!(enter.is_empty(), "gate {id}: a gate that shuts nobody in shuts on entry alone");
+            }
+        }
+        assert!(on.iter().any(|(id, _, win)| shut.contains(id) && !win.is_empty()), "a shut-in gate has a guard with a soul");
+        for (id, enter, _) in &off {
+            let want: Vec<String> = if shut.contains(id) { vec![SWORD.to_string()] } else { Vec::new() };
+            assert_eq!(enter, &want, "souls off, gate {id}: the lock reads only the sword, and only at a shut-in gate");
+        }
     }
 
     #[test]
