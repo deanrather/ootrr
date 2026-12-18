@@ -13,6 +13,7 @@ mod bin;
 mod body;
 mod boxes;
 mod check_actor;
+mod check_retarget;
 mod cli;
 mod cross;
 mod crowd;
