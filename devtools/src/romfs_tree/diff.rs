@@ -258,6 +258,15 @@ mod tests {
     }
 
     #[test]
+    fn feat_a_byml_diff_shows_the_first_2000_changed_keys_and_counts_the_rest() {
+        let side = |v: i32| Node::Map((0..2005).map(|i| (format!("k{i:04}"), Node::I32(v))).collect());
+        let d: Json = byml(&bin(side(0)), &bin(side(1))).unwrap();
+        let keys: Vec<(String, String, Json, Json)> = rows(&d, "keys");
+        assert_eq!((keys.len(), d.get("more").and_then(Json::as_i64)), (2000, Some(5)));
+        assert_eq!((keys[1999].0.as_str(), keys[1999].1.as_str()), ("k1999", "changed"));
+    }
+
+    #[test]
     fn feat_an_actor_inserted_mid_array_is_one_added_entry() {
         let a: Node = map(vec![("Actors", Node::Arr(vec![actor(1, "A"), actor(2, "B"), actor(3, "C")])), ("Other", Node::Arr(vec![actor(1, "A")]))]);
         let b: Node = map(vec![("Actors", Node::Arr(vec![actor(1, "A"), actor(9, "N"), actor(2, "B"), actor(3, "C")])), ("Other", Node::Arr(vec![actor(1, "A")]))]);

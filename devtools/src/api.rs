@@ -3737,6 +3737,52 @@ mod tests {
     }
 
     #[test]
+    fn feat_an_opened_game_and_mod_give_size_table_entries_enemy_names_map_groups_and_counted_changes() {
+        use ootrr_core::byml::{Byml, Node};
+        use ootrr_core::rsizetable::{Rst, TABLE_PATH, hash};
+        use ootrr_core::{sarc, zs};
+        let d: PB = std::env::temp_dir().join(format!("ootrr-devtools-api-open-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let put = |rel: &str, b: &[u8]| {
+            std::fs::create_dir_all(d.join(rel).parent().unwrap()).unwrap();
+            std::fs::write(d.join(rel), b).unwrap();
+        };
+        let z = |b: &[u8]| zs::compress_raw(b, None).unwrap();
+        put("g/Pack/ZsDic.pack.zs", &z(&sarc::write(&Vec::<sarc::Entry>::new()).unwrap()));
+        put("g/Phive/StaticCompoundBody/Grave/Grave.Nin_Ounce_NVN2.bphsc.zs", b"x");
+        let group: Node = Node::Map(vec![("Hash".into(), Node::U64(5)), ("Logic".into(), Node::Str("Logic/Room_Gate_1.logic.root.ainb".into())), ("References".into(), Node::Arr(Vec::new()))]);
+        let banc: Byml = Byml { root: Node::Map(vec![("Actors".into(), Node::Arr(Vec::new())), ("AiGroups".into(), Node::Arr(vec![group]))]), version: 7, big: false };
+        put("g/Banc/Grave/Grave_Static.bcett.byml.zs", &z(&banc.write().unwrap()));
+        put("g/Logic/Room_Gate_1.logic.root.ainb", b"AIB");
+        put("g/Pack/Actor/Enemy_Tektite_Red.pack.zs", &z(&sarc::write(&[sarc::Entry { name: "AI/t.ainb".into(), data: vec![1] }]).unwrap()));
+        let rst: Rst = Rst { version: 1, name_len: 160, crc: vec![(hash("Pack/Actor/Enemy_Tektite_Red.pack"), 4096)], names: Vec::new() };
+        put(&format!("g/{TABLE_PATH}"), &z(&rst.write().unwrap()));
+        put("m/romfs/New/n.bin", b"new");
+        put("mk/data/enemy_placements.json", b"[]");
+        put("mk/data/enemy_kinds.json", br#"{"Enemy_Tektite_Red": {"name": "Red Tektite"}}"#);
+        put("mk/data/romfs-layout.json", br#"{"name_rules":{"default":"d","actor":"a"},"viewer_keys":{},"rows":[{"path":"Pack/Actor","description":"actors","name":"actor","count":1}]}"#);
+        let api: Api = Api::new(false, false).with_longshot_mod(Some(d.join("mk")));
+        api.open(&d.join("g"), None, &[d.join("m")]).unwrap();
+        assert!(crate::romfs_tree::changes::tests::settled(&api.changes));
+        let ask = |route: &str, q: &[(&str, &str)]| -> Json {
+            let mut r: Req = rq("GET", route, &[], "");
+            r.query = q.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+            let a: Answer = api.answer(&r);
+            let j: Json = ootrr_core::json::parse(&String::from_utf8(a.body).unwrap()).unwrap();
+            assert_eq!(a.status, 200, "{j}");
+            j
+        };
+        let root: Json = ask("/api/romfs/list", &[("changed", "1")]);
+        let nodes: Vec<(Option<&str>, Option<i64>)> = root.get("nodes").and_then(Json::as_arr).unwrap().iter().map(|n| (n.get("path").and_then(Json::as_str), n.get("below").and_then(|b| b.get("added")).and_then(Json::as_i64))).collect();
+        assert_eq!((root.get("counting"), nodes), (Some(&Json::Bool(false)), vec![(Some("New"), Some(1))]));
+        let p: Json = ask("/api/romfs/file", &[("path", "Pack/Actor/Enemy_Tektite_Red.pack.zs")]);
+        assert_eq!((p.get("readable").and_then(Json::as_str), p.get("rst").and_then(Json::as_i64)), (Some("Red Tektite"), Some(4096)));
+        let l: Json = ask("/api/romfs/file", &[("path", "Logic/Room_Gate_1.logic.root.ainb")]);
+        assert_eq!(l.get("viewers"), Some(&Json::strs(["#tab=romfs&sub=groups&map=Grave", "#tab=romfs&sub=graph&g=seq:Logic/Room_Gate_1.logic.root.ainb"])));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
     fn feat_romfs_list_route_pages_a_folder_and_refuses_paths_outside_the_game() {
         let game: PB = std::env::temp_dir().join(format!("ootrr-devtools-api-list-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&game);
