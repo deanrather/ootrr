@@ -2076,6 +2076,18 @@ mod tests {
                 assert!(a.len() == b.len() && a.iter().zip(&b).all(|(p, q)| p.name == q.name && (p.data == q.data || p.name == minions::DODONGO_PARAM)), "by region, King Dodongo calls as before");
                 continue;
             }
+            if x.path == minions::EGG_PACK {
+                let y: &Out = region.iter().find(|y| y.path == x.path).unwrap();
+                let (a, b): (Vec<Entry>, Vec<Entry>) = (sarc::parse(&rf.zs.decompress(&x.z).unwrap()).unwrap(), sarc::parse(&rf.zs.decompress(&y.z).unwrap()).unwrap());
+                assert!(a.iter().all(|p| p.name == minions::EGG_ACTOR || sarc::get(&b, &p.name).is_some_and(|q| q.data == p.data)), "by region, Queen Gohma's eggs call as before");
+                assert!(b.iter().all(|q| q.name == minions::EGG_ACTOR || q.name == minions::EGG_HOLDER || sarc::get(&a, &q.name).is_some()));
+                let held = |es: &[Entry], f: &str| -> Option<Node> { Byml::parse(&sarc::get(es, f).unwrap().data).unwrap().root.get(backup::HELD).cloned() };
+                let mut want: Node = held(&a, minions::EGG_SHARED).unwrap();
+                assert!(want.remove(minions::LARVA), "the egg holder holds the larva");
+                println!("BACKUP egg holder without the larva: {want:?}");
+                assert_eq!(held(&b, minions::EGG_HOLDER), Some(want), "by region, the boss egg holds all but the larva");
+                continue;
+            }
             assert!(region.iter().any(|y| y.path == x.path && y.z == x.z), "by region, {} calls as before", x.path);
         }
         let enemies: Vec<Out> = stage_planned_mode(&mut rf, &o, &none, "seed", &[], &mut Vec::new(), &mut false, SM::Enemies).unwrap();
@@ -2173,6 +2185,66 @@ mod tests {
                 println!("SOUL {mode:?}: {asked} boss minions wait for their soul, health {}", o.health);
             }
         }
+    }
+
+    #[test]
+    fn feat_with_enemy_souls_queen_gohmas_eggs_hatch_no_larvae_and_the_deku_tree_eggs_keep_theirs() {
+        use crate::enemy_souls::Mode as SM;
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let egg: &str = "Pack/Actor/Enemy_DungeonBoss_Gohma_Egg.pack.zs";
+        let actor: &str = "Actor/Enemy_DungeonBoss_Gohma_Egg.engine__actor__ActorParam.bgyml";
+        let own: &str = "Component/ActorHolderParam/Enemy_DungeonBoss_Gohma_Egg.game__component__ActorHolderParam.bgyml";
+        let shared: &str = "Component/ActorHolderParam/Enemy_Gohma_Egg.game__component__ActorHolderParam.bgyml";
+        let small: &str = "Pack/Actor/Enemy_Gohma_Egg.pack.zs";
+        let was: Vec<Entry> = sarc::parse(&rf.read_zs(egg).unwrap()).unwrap();
+        assert!(sarc::get(&was, own).is_none());
+        let larva = |es: &[Entry]| -> bool { Byml::parse(&sarc::get(es, shared).unwrap().data).unwrap().root.get("ActorHoldSettings").and_then(|h| h.get("Gohma_Larva")).is_some() };
+        assert!(larva(&was), "the game's egg holder makes a larva");
+        let opts: [Opts; 3] = [Opts::default(), Opts { minions: true, ..Opts::default() }, Opts { health: 200, minions: true, ..Opts::default() }];
+        for mode in [SM::Enemies, SM::Regional] {
+            for o in opts.iter() {
+                let outs: Vec<Out> = stage_planned_mode(&mut rf, o, &none, "seed", &[], &mut Vec::new(), &mut false, mode).unwrap();
+                let off: Vec<Out> = stage_planned_mode(&mut rf, o, &none, "seed", &[], &mut Vec::new(), &mut false, SM::Off).unwrap();
+                let eggs = |outs: &[Out]| -> Option<Vec<u8>> { outs.iter().find(|x| x.path == small).map(|x| x.z.clone()) };
+                assert_eq!(eggs(&outs), eggs(&off), "{mode:?}, health {}: the Deku Tree's eggs are as without souls", o.health);
+                assert_eq!(eggs(&outs).is_some(), o.health != NORMAL);
+                let x: &Out = outs.iter().find(|x| x.path == egg).unwrap_or_else(|| panic!("{mode:?}, health {}, Boss Minions {}: Queen Gohma's egg pack is not written", o.health, o.minions));
+                let now: Vec<Entry> = sarc::parse(&rf.zs.decompress(&x.z).unwrap()).unwrap();
+                let held: Byml = Byml::parse(&sarc::get(&now, own).expect("the boss egg has its own holder").data).unwrap();
+                assert_eq!(held.root.get("ActorHoldSettings"), Some(&Node::Map(Vec::new())), "{mode:?}: the boss egg holds no larva");
+                let a: Byml = Byml::parse(&sarc::get(&now, actor).unwrap().data).unwrap();
+                let slot: Option<&str> = a.root.get("Components").and_then(|c| c.get("ActorHolderRef")).and_then(Node::as_str);
+                assert_eq!(slot, Some(format!("?{own}").as_str()), "{mode:?}: the boss egg reads its own holder");
+                assert_eq!(sarc::get(&now, shared).unwrap().data, sarc::get(&was, shared).unwrap().data, "{mode:?}: the shared egg holder is untouched");
+                assert!(larva(&now));
+                let moved: Vec<&str> = now.iter().filter(|e| sarc::get(&was, &e.name).map(|w| &w.data) != Some(&e.data)).map(|e| e.name.as_str()).collect();
+                let life: bool = o.health != NORMAL;
+                assert!(moved.iter().all(|n| *n == actor || *n == own || (life && n.starts_with(stats::LIFE_DIR))), "{mode:?}: {moved:?}");
+                assert_eq!(moved.iter().any(|n| n.starts_with(stats::LIFE_DIR)), life, "{mode:?}: the egg keeps its scaled health");
+                println!("EGG {mode:?}, health {}, Boss Minions {}: {} -> {} bytes, changed {moved:?}", o.health, o.minions, x.old, x.new);
+            }
+        }
+        for o in opts.iter() {
+            let off: Vec<Out> = stage_planned_mode(&mut rf, o, &none, "seed", &[], &mut Vec::new(), &mut false, SM::Off).unwrap();
+            let plain: Vec<Out> = stage(&mut rf, o, &none, "seed").unwrap();
+            assert!(plain.len() == off.len() && plain.iter().zip(off.iter()).all(|(x, y)| x.path == y.path && x.z == y.z), "souls off writes what it always wrote");
+            if let Some(x) = off.iter().find(|x| x.path == egg) {
+                assert!(o.health != NORMAL, "souls off: the egg pack is written only for its health");
+                assert!(sarc::get(&sarc::parse(&rf.zs.decompress(&x.z).unwrap()).unwrap(), own).is_none(), "souls off: the boss egg keeps the shared holder");
+            }
+        }
+        let mut t: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();
+        let peer: u32 = t.get(shared).expect("the shared egg holder has a size entry");
+        assert!(t.get(own).is_none());
+        minions::size(&mut rf, &mut t).unwrap();
+        let n: u32 = t.get(own).expect("the boss egg's own holder has a size entry");
+        let len: usize = sarc::get(&was, shared).unwrap().data.len();
+        println!("SIZE {own}: {n} for {len} bytes (shared holder {peer})");
+        assert!(n as usize >= len && n > 0);
     }
 
     fn list(y: &Byml) -> &[Node] {

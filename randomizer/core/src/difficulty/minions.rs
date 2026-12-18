@@ -3,15 +3,18 @@ use std::f32::consts::{PI, TAU};
 
 use crate::ainb::Ainb;
 use crate::byml::{Byml, Node};
+use crate::difficulty::backup::{add_ref, holder_of, HELD};
 use crate::difficulty::enemy_presence::{presence as pres, KEY as PK};
 use crate::difficulty::minibosses::{self, Start, BARINADE_START, GOHMA_START, MORPHA_START, PHANTOM_START, TWINROVA_START, VOLVAGIA_START};
 use crate::enemy_souls::Mode as SM;
 use crate::flow_locations::dict_id;
 use crate::error::{Error, Res};
 use crate::murmur::murmur3_32;
+use crate::pickup_pack::sizes;
 use crate::placement::hash_of;
 use crate::qol::{edit_zs, Have};
 use crate::romfs::Romfs;
+use crate::rsizetable::Rst;
 use crate::sarc::{self, Entry as SE};
 use crate::staging::{Out, BANC_DICT};
 use crate::zs;
@@ -33,8 +36,14 @@ pub const AFTER_ROLL: &str = "RollingAfterSpawnNum";
 pub const COUNTS: [&str; 4] = [AFTER_ROLL, "RollingHitWallSafeAreaSpawnNum", "RollingHitWallSpawnNum", "VacuumSpawnNum"];
 pub const FIRST_BABIES: i32 = 2;
 pub const NOTE: &str = "Bosses bring a few weak enemies: Keese with Gohma, Phantom Ganon, Morpha and Bongo Bongo, Fire Keese with Volvagia, Fire and Ice Keese with Twinrova and Biri with Barinade. King Dodongo calls Baby Dodongos from the start and calls more of them. They appear when the fight starts and leave when the boss is beaten, except Bongo Bongo's Keese, which are there from the start and stay after the fight. Ganondorf and Ganon are unchanged.";
-pub const SOULS_NOTE: &str = "Bosses bring a few weak enemies, each only once you have its soul, or the dungeon's soul when souls are grouped by region: Keese with Gohma, Phantom Ganon, Morpha and Bongo Bongo, Fire Keese with Volvagia, Fire and Ice Keese with Twinrova and Biri with Barinade. They appear when the fight starts and leave when the boss is beaten, except Bongo Bongo's Keese, which are there from the start and stay after the fight. King Dodongo calls no Baby Dodongos. Ganondorf and Ganon are unchanged.";
-pub const BARE_NOTE: &str = "With Enemy Souls on, King Dodongo calls no Baby Dodongos.";
+pub const SOULS_NOTE: &str = "Bosses bring a few weak enemies, each only once you have its soul, or the dungeon's soul when souls are grouped by region: Keese with Gohma, Phantom Ganon, Morpha and Bongo Bongo, Fire Keese with Volvagia, Fire and Ice Keese with Twinrova and Biri with Barinade. They appear when the fight starts and leave when the boss is beaten, except Bongo Bongo's Keese, which are there from the start and stay after the fight. King Dodongo calls no Baby Dodongos, and Queen Gohma's eggs hatch no larvae. Ganondorf and Ganon are unchanged.";
+pub const BARE_NOTE: &str = "With Enemy Souls on, King Dodongo calls no Baby Dodongos, and Queen Gohma's eggs hatch no larvae.";
+pub const EGG: &str = "Enemy_DungeonBoss_Gohma_Egg";
+pub const EGG_PACK: &str = "Pack/Actor/Enemy_DungeonBoss_Gohma_Egg.pack.zs";
+pub const EGG_ACTOR: &str = "Actor/Enemy_DungeonBoss_Gohma_Egg.engine__actor__ActorParam.bgyml";
+pub const EGG_SHARED: &str = "Component/ActorHolderParam/Enemy_Gohma_Egg.game__component__ActorHolderParam.bgyml";
+pub const EGG_HOLDER: &str = "Component/ActorHolderParam/Enemy_DungeonBoss_Gohma_Egg.game__component__ActorHolderParam.bgyml";
+pub const LARVA: &str = "Gohma_Larva";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Room {
@@ -240,13 +249,48 @@ pub fn no_babies(raw: &[u8]) -> Res<Vec<u8>> {
 }
 
 pub fn bare(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
-    Ok(vec![edit_zs(rf, have, DODONGO_PACK, |raw| {
-        let mut es: Vec<SE> = sarc::parse(raw)?;
-        let p: &SE =sarc::get(&es, DODONGO_PARAM).ok_or(Error::Format("King Dodongo has no parameter file, the game files differ"))?;
-        let d: Vec<u8> = no_babies(&p.data)?;
-        sarc::set(&mut es, DODONGO_PARAM, d);
-        sarc::write(&es)
-    })?])
+    Ok(vec![
+        edit_zs(rf, have, DODONGO_PACK, |raw| {
+            let mut es: Vec<SE> = sarc::parse(raw)?;
+            let p: &SE = sarc::get(&es, DODONGO_PARAM).ok_or(Error::Format("King Dodongo has no parameter file, the game files differ"))?;
+            let d: Vec<u8> = no_babies(&p.data)?;
+            sarc::set(&mut es, DODONGO_PARAM, d);
+            sarc::write(&es)
+        })?,
+        edit_zs(rf, have, EGG_PACK, no_larvae)?,
+    ])
+}
+
+pub fn larvaless(shared: &[u8]) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(shared)?;
+    let held: &mut Node = y.root.get_mut(HELD).ok_or(Error::Format("Queen Gohma's eggs hold nothing in the game, the game files differ"))?;
+    if !held.remove(LARVA) {
+        return Err(Error::Format("Queen Gohma's eggs hatch no larva in the game, the game files differ"));
+    }
+    y.write()
+}
+
+pub fn no_larvae(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut es: Vec<SE> = sarc::parse(raw)?;
+    if holder_of(&es, EGG)?.as_deref() != Some(EGG_SHARED) || sarc::get(&es, EGG_HOLDER).is_some() {
+        return Err(Error::Format("Queen Gohma's eggs take their larvae from an unknown holder, the game files differ"));
+    }
+    let shared: &SE = sarc::get(&es, EGG_SHARED).ok_or(Error::Format("Queen Gohma's eggs have no holder file, the game files differ"))?;
+    let held: Vec<u8> = larvaless(&shared.data)?;
+    let actor: &SE = sarc::get(&es, EGG_ACTOR).ok_or(Error::Format("Queen Gohma's eggs have no actor file, the game files differ"))?;
+    let a: Vec<u8> = add_ref(&actor.data, EGG_HOLDER)?;
+    sarc::set(&mut es, EGG_ACTOR, a);
+    sarc::set(&mut es, EGG_HOLDER, held);
+    sarc::write(&es)
+}
+
+pub fn size(rf: &mut Romfs, t: &mut Rst) -> Res<()> {
+    let es: Vec<SE> = sarc::parse(&rf.read_zs(EGG_PACK)?)?;
+    let peer: &SE = sarc::get(&es, EGG_SHARED).ok_or(Error::Format("Queen Gohma's eggs have no holder file, the game files differ"))?;
+    larvaless(&peer.data)?;
+    let n: u32 = sizes::file_size(t, &[(peer.name.clone(), peer.data.len())], EGG_HOLDER, peer.data.len())?;
+    t.set_size(EGG_HOLDER, n)?;
+    Ok(())
 }
 
 fn pack_of(g: &str) -> String {
@@ -466,5 +510,48 @@ mod tests {
         }
         let none: Byml = Byml { root: Node::Map(vec![("Other".to_string(), Node::I32(1))]), version: 7, big: false };
         assert!(no_babies(&none.write().unwrap()).is_err());
+    }
+
+    fn file(name: &str, root: Vec<(&str, Node)>) -> SE {
+        let y: Byml = Byml { root: Node::Map(root.into_iter().map(|(k, v)| (k.to_string(), v)).collect()), version: 7, big: false };
+        SE { name: name.to_string(), data: y.write().unwrap() }
+    }
+
+    fn egg_pack(own: bool) -> Vec<SE> {
+        let s = |v: &str| Node::Str(v.to_string());
+        let shared: String = format!("?{EGG_SHARED}");
+        let larva: Node = Node::Map(vec![(LARVA.to_string(), Node::Map(vec![("Actor".to_string(), s("Work/Actor/Enemy_Gohma_Larva.engine__actor__ActorParam.gyml"))]))]);
+        let mut es: Vec<SE> = vec![
+            file(EGG_ACTOR, vec![("$parent", s("Work/Actor/Enemy_Gohma_Egg.engine__actor__ActorParam.gyml")), ("Components", Node::Map(vec![("LODRef".to_string(), s("?x"))]))]),
+            file("Actor/Enemy_Gohma_Egg.engine__actor__ActorParam.bgyml", vec![("Components", Node::Map(vec![("ActorHolderRef".to_string(), s(&shared))]))]),
+            file(EGG_SHARED, vec![(HELD, larva)]),
+        ];
+        if own {
+            es.push(file(EGG_HOLDER, vec![(HELD, Node::Map(Vec::new()))]));
+        }
+        es
+    }
+
+    #[test]
+    fn feat_with_enemy_souls_the_boss_egg_reads_its_own_empty_holder_and_the_shared_one_is_kept() {
+        let was: Vec<SE> = egg_pack(false);
+        let out: Vec<SE> = sarc::parse(&no_larvae(&sarc::write(&was).unwrap()).unwrap()).unwrap();
+        assert_eq!(out.len(), was.len() + 1);
+        assert_eq!(holder_of(&out, EGG).unwrap().as_deref(), Some(EGG_HOLDER));
+        assert_eq!(holder_of(&out, "Enemy_Gohma_Egg").unwrap().as_deref(), Some(EGG_SHARED));
+        let held: Byml = Byml::parse(&sarc::get(&out, EGG_HOLDER).unwrap().data).unwrap();
+        assert_eq!(held.root, Node::Map(vec![(HELD.to_string(), Node::Map(Vec::new()))]));
+        for e in was.iter().filter(|e| e.name != EGG_ACTOR) {
+            assert_eq!(sarc::get(&out, &e.name).unwrap().data, e.data, "{} is untouched", e.name);
+        }
+        let a: Byml = Byml::parse(&sarc::get(&out, EGG_ACTOR).unwrap().data).unwrap();
+        assert_eq!(a.root.get("Components").and_then(|c| c.get("LODRef")), Some(&Node::Str("?x".to_string())));
+        assert!(no_larvae(&sarc::write(&egg_pack(true)).unwrap()).is_err(), "a second patch is refused");
+        let kept: Node = Node::Map(vec![("Backup".to_string(), Node::Map(vec![("MaxActors".to_string(), Node::I32(1))])), (LARVA.to_string(), Node::Map(Vec::new()))]);
+        let left: Byml = Byml::parse(&larvaless(&file(EGG_SHARED, vec![(HELD, kept)]).data).unwrap()).unwrap();
+        assert_eq!(left.root.get(HELD), Some(&Node::Map(vec![("Backup".to_string(), Node::Map(vec![("MaxActors".to_string(), Node::I32(1))]))])), "another feature's helper stays");
+        let mut bare: Vec<SE> = egg_pack(false);
+        sarc::set(&mut bare, EGG_SHARED, file(EGG_SHARED, vec![(HELD, Node::Map(Vec::new()))]).data);
+        assert!(no_larvae(&sarc::write(&bare).unwrap()).is_err(), "a holder with no larva is refused");
     }
 }

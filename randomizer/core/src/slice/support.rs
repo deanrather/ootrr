@@ -1505,7 +1505,7 @@ mod tests {
     #[test]
     fn feat_with_enemy_souls_the_notes_say_boss_minions_wait_for_their_soul() {
         use crate::difficulty::minions::{NOTE, SOULS_NOTE};
-        assert!(!SOULS_NOTE.contains(';') && SOULS_NOTE.contains("King Dodongo calls no Baby Dodongos. Ganondorf and Ganon are unchanged"));
+        assert!(!SOULS_NOTE.contains(';') && SOULS_NOTE.contains("King Dodongo calls no Baby Dodongos, and Queen Gohma's eggs hatch no larvae. Ganondorf and Ganon are unchanged"));
         for (souls, want, gone) in [(false, NOTE, SOULS_NOTE), (true, SOULS_NOTE, NOTE)] {
             let mut s: Settings = Settings::default();
             s.set(crate::difficulty::MINIONS, Value::Bool(true)).unwrap();
@@ -1526,6 +1526,7 @@ mod tests {
             let says: usize = p.notes.iter().filter(|n| n.contains("King Dodongo calls no Baby Dodongos")).count();
             println!("souls {souls}, Boss Minions {minions}: {:?}", p.notes.iter().filter(|n| n.contains("King Dodongo")).collect::<Vec<&String>>());
             assert_eq!(says, usize::from(souls), "souls {souls}, Boss Minions {minions}: {:?}", p.notes);
+            assert_eq!(p.notes.iter().filter(|n| n.contains("Queen Gohma's eggs hatch no larvae")).count(), usize::from(souls), "souls {souls}, Boss Minions {minions}: {:?}", p.notes);
             assert_eq!(p.notes.iter().any(|n| n == BARE_NOTE), souls && !minions);
             assert_eq!(p.notes.iter().any(|n| n == SOULS_NOTE), souls && minions);
         }

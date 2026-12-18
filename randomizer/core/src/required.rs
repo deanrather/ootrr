@@ -66,6 +66,8 @@ pub fn list(d: &Data) -> Vec<String> {
     out.extend(crate::enhanced_camera::FADES.iter().map(|f| f.pack.to_string()));
     out.extend(crate::enemy_insanity::give::sources());
     out.insert(crate::child_wallet::pot::PACK.to_string());
+    out.insert(crate::difficulty::minions::DODONGO_PACK.to_string());
+    out.insert(crate::difficulty::minions::EGG_PACK.to_string());
     out.insert("Pack/ZsDic.pack.zs".to_string());
     out.into_iter().collect()
 }
@@ -92,6 +94,9 @@ mod tests {
             assert!(l.iter().any(|x| *x == p), "missing {p}");
         }
         assert!(l.iter().any(|x| x == crate::difficulty::fast_redead::FILE), "missing fast redead death table");
+        for p in [crate::difficulty::minions::DODONGO_PACK, crate::difficulty::minions::EGG_PACK] {
+            assert!(l.iter().any(|x| x == p), "missing {p}");
+        }
         assert!(l.windows(2).all(|w| w[0] < w[1]));
     }
 
