@@ -6,6 +6,7 @@ pub mod build_report;
 pub mod chest_targets;
 pub mod copies;
 pub mod data;
+pub mod deepen;
 pub mod door_logic;
 pub mod fire_logic;
 pub mod water_logic;
