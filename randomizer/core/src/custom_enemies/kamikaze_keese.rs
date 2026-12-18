@@ -107,8 +107,9 @@ fn ain_work(path: &str) -> String {
 fn build_utility(raw: &[u8], cfg: &Config) -> Res<Vec<u8>> {
     kit::attach_parallel(raw, stem(UTILITY_DST), "kk root", |g: &mut Graph| {
         let det: usize = g.detonate_and_die("kk det", cfg.fuse_frames, cfg.strobe_period_frames)?;
-        let idle: usize = g.dummy("kk idle")?;
-        g.when_within("kk arm", cfg.arm_distance_m, det, idle)
+        let poll: usize = g.wait_frames("kk poll", 3.0)?;
+        let arm: usize = g.when_within("kk arm", cfg.arm_distance_m, det, poll)?;
+        g.sequential("kk watch", true, &[arm])
     })
 }
 
