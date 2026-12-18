@@ -324,7 +324,7 @@ fn difficulty() -> Vec<Setting> {
         Setting::choice(d::INVISIBLE_NUM, d::INVISIBLE, "difficulty", "Invisible Enemies", "default")
             .opt("default", "Default", "Some enemies can only be seen through the Lens of Truth.")
             .opt(d::invisible::NONE, "None", "Every enemy can be seen without the Lens.")
-            .tip("Default: some enemies can only be seen through the Lens of Truth, as in the game. None: every enemy can be seen without the Lens."),
+            .tip("Default: some enemies can only be seen through the Lens of Truth, as in the game. None: every enemy can be seen without the Lens. Untested in game."),
         Setting::toggle(d::FAIRY_HELPS_NUM, d::FAIRY_HELPS, "difficulty", "Fairies Heal Enemies", false)
             .tip("Using a fairy heals every awake enemy and boss too."),
         Setting::toggle(d::ONE_HIT_NUM, d::ONE_HIT, "difficulty", "One-hit bosses", false)

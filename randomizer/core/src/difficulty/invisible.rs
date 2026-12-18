@@ -190,4 +190,34 @@ mod tests {
         }
         assert!(lens_only_enemies(&g1).is_empty());
     }
+
+    #[test]
+    fn feat_a_none_build_with_random_sizes_shows_every_lens_enemy_in_the_final_tables() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let mut s: crate::settings::Settings = crate::settings::Settings::default();
+        s.set(crate::difficulty::INVISIBLE, crate::settings::Value::s(NONE)).unwrap();
+        s.set(crate::difficulty::RANDOM_SIZES, crate::settings::Value::Bool(true)).unwrap();
+        let g: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &s, "invisible enemies none", &crate::slice::generate::GenOpts::default()).unwrap();
+        let load: PB = std::env::temp_dir().join("oie-none");
+        let _ = std::fs::remove_dir_all(&load);
+        let b: crate::slice::edit::Built = crate::slice::edit::build_for(&g.seed_file, &root, &load, "ootrr-invisible", crate::modpack::Host::Longshot).unwrap();
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let at = |p: &str| -> Vec<u8> { std::fs::read(p.split('/').fold(b.root.join("romfs"), |a, x| a.join(x))).unwrap() };
+        let gy: Byml = Byml::parse(&rf.zs.decompress(&at(GAME_ACTOR_INFO)).unwrap()).unwrap();
+        let t: Table = Table::parse(&rf.zs.decompress(&at(TAG)).unwrap()).unwrap();
+        let _ = std::fs::remove_dir_all(&load);
+        let shown: Vec<String> = lens_only_enemies(&gy);
+        assert!(shown.is_empty(), "{shown:?}");
+        let tagged: Vec<String> = t.paths.iter().map(|p| p[1].clone()).filter(|n| n.starts_with(ENEMY) && lens_bits(&t, n)).collect();
+        assert!(tagged.is_empty(), "{tagged:?}");
+        let clones: Vec<&str> = gy.root.as_arr().unwrap().iter().filter_map(rows::id).filter(|n| n.starts_with("Enemy_C_") && n.ends_with("_Truth")).collect();
+        println!("lens size clones in the build: {clones:?}");
+        assert!(!clones.is_empty());
+        assert_eq!(row(&gy, GUIDE).get(FLAG), Some(&Node::Bool(true)));
+        assert!(lens_bits(&t, GUIDE));
+    }
 }

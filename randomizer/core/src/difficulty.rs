@@ -1090,6 +1090,19 @@ mod tests {
     }
 
     #[test]
+    fn feat_invisible_enemies_none_reads_as_visible_and_notes_it_and_default_does_not() {
+        let mut bad: Vec<String> = Vec::new();
+        let mut s: Settings = Settings::default();
+        let o: Opts = read(&s, &mut bad);
+        assert!(bad.is_empty() && !o.visible);
+        assert!(!o.notes().iter().any(|n| n == invisible::NOTE));
+        s.set(INVISIBLE, Value::s(invisible::NONE)).unwrap();
+        let o: Opts = read(&s, &mut bad);
+        assert!(bad.is_empty() && o.visible);
+        assert_eq!(o.notes(), vec![invisible::NOTE.to_string()]);
+    }
+
+    #[test]
     fn the_size_setting_leaves_the_enemy_plan_alone_when_off_and_only_widens_it_when_on() {
         let off: Opts = Opts { mix: swap_mix::Mix::PureRandom, ..Opts::default() };
         let on: Opts = Opts { random_sizes: true, ..off.clone() };
