@@ -346,7 +346,7 @@ mod tests {
         r.always || (!r.never && ev(&r.node, c))
     }
 
-    fn soul_helpers(over: &[(&str, &str)]) -> Vec<(String, String)> {
+    fn soul_helpers(over: &[(&str, &str)]) -> Vec<(String, Vec<String>)> {
         let raw: String = if crate::enemy_rando::kill_gen::wanted(over) {
             crate::enemy_rando::kill_gen::helpers().unwrap()
         } else {
@@ -355,7 +355,7 @@ mod tests {
         let JS::Obj(fields) = crate::logic_json::parse(&raw).unwrap() else {
             panic!("helpers are not an object");
         };
-        let mut out: Vec<(String, String)> = Vec::new();
+        let mut out: Vec<(String, Vec<String>)> = Vec::new();
         for (k, v) in fields {
             let Some(body) = v.as_str() else {
                 continue;
@@ -363,16 +363,15 @@ mod tests {
             if !k.starts_with("can_kill_") {
                 continue;
             }
-            let Some(i) = body.find(CALL) else {
-                continue;
-            };
-            let arg: &str = body[i + CALL.len()..].split(')').next().unwrap();
-            out.push((k, format!("{} Soul", arg.replace('_', " "))));
+            let souls: Vec<String> = body.split(CALL).skip(1).map(|s| format!("{} Soul", s.split(')').next().unwrap().replace('_', " "))).collect();
+            if !souls.is_empty() {
+                out.push((k, souls));
+            }
         }
         out
     }
 
-    fn kill_world(d: &D, over: &[(&str, &str)], hs: &[(String, String)]) -> WO {
+    fn kill_world<T>(d: &D, over: &[(&str, &str)], hs: &[(String, T)]) -> WO {
         let mut s: Sp = sw(d, over, &[]).unwrap();
         let locs: Vec<String> = hs.iter().map(|(h, _)| format!("\"ZZ test {h}\": \"{h}\"")).collect();
         s.add_regions(&format!("[{{\"region_name\": \"ZZ Soul Test\", \"locations\": {{{}}}}}]", locs.join(","))).unwrap();
@@ -406,28 +405,49 @@ mod tests {
     fn soul_rules_every_can_kill_with_a_soul_fails_without_it_and_passes_with_it_and_a_weapon() {
         let d: D = D::load().unwrap();
         for (over, least) in [(&ON[..], 20usize), (&KILLS[..], 20usize)] {
-            let hs: Vec<(String, String)> = soul_helpers(over);
+            let hs: Vec<(String, Vec<String>)> = soul_helpers(over);
             assert!(hs.len() >= least, "{} helpers", hs.len());
             let w: WO = kill_world(&d, over, &hs);
             let all: Vec<II> = d.items.iter().filter(|i| !crate::enemy_souls::is_item(&i.name) && !crate::boss_souls::is_item(&i.name)).filter_map(|i| w.item(&i.name)).collect();
-            for (h, soul) in &hs {
-                let it: II = w.item(soul).unwrap_or_else(|| panic!("no item {soul}"));
+            for (h, souls) in &hs {
+                let its: Vec<II> = souls.iter().map(|s| w.item(s).unwrap_or_else(|| panic!("no item {s}"))).collect();
                 let mut cnt: Vec<u32> = vec![0; w.items.names.len()];
                 for i in &all {
                     cnt[*i] = 3;
                 }
                 let name: String = format!("ZZ test {h}");
-                let ok: bool = [Ag::Child, Ag::Adult].iter().any(|a| {
-                    let mut with: Vec<u32> = cnt.clone();
-                    with[it] = 1;
-                    passes(&w, &name, *a, &with)
-                });
-                assert!(ok, "{h} fails with {soul} and every weapon");
-                for a in [Ag::Child, Ag::Adult] {
-                    assert!(!passes(&w, &name, a, &cnt), "{h} passes without {soul}");
+                let mut with: Vec<u32> = cnt.clone();
+                for i in &its {
+                    with[*i] = 1;
+                }
+                let ok: bool = [Ag::Child, Ag::Adult].iter().any(|a| passes(&w, &name, *a, &with));
+                assert!(ok, "{h} fails with {souls:?} and every weapon");
+                for (i, s) in its.iter().zip(souls) {
+                    let mut less: Vec<u32> = with.clone();
+                    less[*i] = 0;
+                    for a in [Ag::Child, Ag::Adult] {
+                        assert!(!passes(&w, &name, a, &less), "{h} passes without {s}");
+                    }
                 }
             }
         }
+    }
+
+    #[test]
+    fn feat_with_souls_by_enemy_killing_big_octo_needs_the_octorok_soul_and_the_shabom_soul() {
+        let d: D = D::load().unwrap();
+        let h: String = "can_kill_big_octo".to_string();
+        let w: WO = kill_world(&d, &KILLS, &[(h.clone(), ())]);
+        let gear: Vec<&str> = vec!["Kokiri Sword", "Boomerang"];
+        let opens = |souls: &[&str]| -> bool {
+            let mut cnt: Vec<u32> = vec![0; w.items.names.len()];
+            for n in gear.iter().chain(souls) {
+                cnt[w.item(n).unwrap_or_else(|| panic!("{n}"))] = 1;
+            }
+            passes(&w, &format!("ZZ test {h}"), Ag::Child, &cnt)
+        };
+        assert!(opens(&["Octorok Soul", "Shabom Soul"]));
+        assert!(!opens(&["Octorok Soul"]) && !opens(&["Shabom Soul"]) && !opens(&[]));
     }
 
     #[test]

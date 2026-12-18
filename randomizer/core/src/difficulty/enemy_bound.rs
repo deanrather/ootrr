@@ -38,6 +38,17 @@ pub struct Row {
     pub verdict: Verdict,
 }
 
+impl Row {
+    pub fn souls(&self, d: &Dt) -> Vec<String> {
+        let Verdict::Bound(s) = &self.verdict else {
+            return Vec::new();
+        };
+        let mut v: Vec<String> = vec![s.clone()];
+        v.extend(d.kind(&self.kind).filter(|k| k.soul.as_ref() == Some(s)).and_then(|k| k.spawned_soul()).map(str::to_string));
+        v
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Counts {
     pub bound: usize,
@@ -116,17 +127,11 @@ pub fn counts(rows: &[Row]) -> Counts {
 }
 
 pub fn multi(d: &Dt, rows: &[Row]) -> usize {
-    let by: Map<&str, &str> = rows
-        .iter()
-        .filter_map(|r| match &r.verdict {
-            Verdict::Bound(s) => Some((r.id.as_str(), s.as_str())),
-            Verdict::Unbound(_) => None,
-        })
-        .collect();
+    let by: Map<&str, Vec<String>> = rows.iter().map(|r| (r.id.as_str(), r.souls(d))).collect();
     d.gates
         .values()
         .filter(|g: &&Gt| g.is_gate && !untraced(&g.opens))
-        .filter(|g| crate::slice::enemy_rules::watched(d, g).iter().filter_map(|w| by.get(w.as_str())).collect::<Set<&&str>>().len() >= 2)
+        .filter(|g| crate::slice::enemy_rules::watched(d, g).iter().filter_map(|w| by.get(w.as_str())).flatten().collect::<Set<&String>>().len() >= 2)
         .count()
 }
 

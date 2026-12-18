@@ -53,8 +53,9 @@ pub fn rule(family: &str, kinds: &[&Kind]) -> Res<String> {
         return Ok("False".to_string());
     }
     let any: String = ways.join(" or ");
+    let also: String = kinds.first().and_then(|k| k.spawned_soul()).map_or(String::new(), |x| format!(" and has_soul({x})"));
     Ok(match soul {
-        Some(s) => format!("has_soul({s}) and ({any})"),
+        Some(s) => format!("has_soul({s}){also} and ({any})"),
         None => any,
     })
 }
@@ -169,7 +170,7 @@ mod tests {
 
     const NEW: &[(&str, &str, &str)] = &[
         ("can_kill_dark_link", "no upstream helper: Dark Link is placed only by the enemy randomizer", "has_soul(Dark_Link) and (has_sword or can_use(Megaton_Hammer))"),
-        ("can_kill_big_octo", "no upstream helper: Big Octo is placed only by the enemy randomizer", "has_soul(Octorok) and ((has_sword and can_use(Boomerang)))"),
+        ("can_kill_big_octo", "no upstream helper: Big Octo is placed only by the enemy randomizer", "has_soul(Octorok) and has_soul(Shabom) and ((has_sword and can_use(Boomerang)))"),
         ("can_kill_meg", "no upstream helper: Meg is placed only by the enemy randomizer", "has_soul(Poe) and (Bombs or (has_sword and can_use(Boomerang)) or (has_sword and can_use(Slingshot)))"),
         ("can_kill_gerudo_fighter", "no upstream helper: our Gerudo fighter, with the thief she copies, is placed only by the enemy randomizer", "has_soul(Gerudo) and (has_sword or can_use(Megaton_Hammer))"),
         ("can_kill_bari_enemy", "upstream's can_kill_bari is not used by any world file, so the kind gets its own name", "has_soul(Biri) and (has_sword or Bombs or can_use(Boomerang) or can_use(Megaton_Hammer) or can_use(Dins_Fire))"),

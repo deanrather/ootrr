@@ -1,7 +1,7 @@
 use std::collections::{BTreeSet as Set, HashMap as Map};
 
 use crate::ainb::{audit, Ainb};
-use crate::difficulty::enemy_bound::{Row, Verdict};
+use crate::difficulty::enemy_bound::Row;
 use crate::enemy_rando::data as ed;
 use crate::enemy_souls::souls::FLAG_PREFIX as FP;
 use crate::error::{Error as E, Res};
@@ -61,17 +61,11 @@ pub fn souls_of(d: &ed::Data, rows: &[Row], gate: &str) -> Vec<String> {
     let Some(g) = d.gates.get(gate) else {
         return Vec::new();
     };
-    let by_id: Map<&str, &str> = rows
-        .iter()
-        .filter_map(|r| match &r.verdict {
-            Verdict::Bound(s) => Some((r.id.as_str(), s.as_str())),
-            Verdict::Unbound(_) => None,
-        })
-        .collect();
+    let by_id: Map<&str, &Row> = rows.iter().map(|r| (r.id.as_str(), r)).collect();
     let mut out: Set<String> = Set::new();
     for w in &g.watches {
-        if let Some(s) = by_id.get(w.placement.as_str()) {
-            out.insert((*s).to_string());
+        if let Some(r) = by_id.get(w.placement.as_str()) {
+            out.extend(r.souls(d));
         }
     }
     out.into_iter().collect()

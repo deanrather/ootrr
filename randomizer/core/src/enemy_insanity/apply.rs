@@ -249,7 +249,8 @@ pub(crate) mod tests {
             assert_eq!(t, *f);
             match &k.soul {
                 Some(s) => {
-                    assert!(text.starts_with(&format!("has_soul({s}) and (")), "{} {text}", k.id);
+                    let also: String = k.spawned_soul().map_or(String::new(), |x| format!(" and has_soul({x})"));
+                    assert!(text.starts_with(&format!("has_soul({s}){also} and (")), "{} {text}", k.id);
                     with += 1;
                 }
                 None => {

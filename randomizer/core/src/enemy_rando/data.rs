@@ -26,6 +26,7 @@ pub const PLACEMENTS_FILE: &str = "data/enemy_placements.json";
 pub const GATES_FILE: &str = "data/gates.json";
 pub const RANK_MIN: u8 = 1;
 pub const RANK_MAX: u8 = 10;
+const SPAWNED_SOULS: [(&str, &str); 1] = [("BigOcto", "Shabom")];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Anchor {
@@ -274,6 +275,10 @@ impl Kind {
 
     pub fn is_miniboss(&self) -> bool {
         self.kind_type == KindType::Miniboss
+    }
+
+    pub fn spawned_soul(&self) -> Option<&'static str> {
+        SPAWNED_SOULS.iter().find(|x| x.0 == self.family).map(|x| x.1)
     }
 }
 

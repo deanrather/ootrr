@@ -3,12 +3,12 @@ use std::collections::{BTreeMap as Tree, BTreeSet as Set};
 use crate::ainb::{audit, Ainb};
 use crate::bfevfl::flow::NONE;
 use crate::bfevfl::{Bf, Flow, Kind, Val};
-use crate::bool_exp::{self as bx, tok, OP_AND, OP_BOOL};
+use crate::bool_exp as bx;
 use crate::byml::{Byml, Node};
 use crate::chest_slot::LIST;
 use crate::difficulty::ambush::{actor, euler, fresh, link, list, vec3};
 use crate::difficulty::enemy_bound::{Row, Verdict};
-use crate::difficulty::enemy_presence::{flag, KEYS};
+use crate::difficulty::enemy_presence::{flag, soul_terms, JOIN, KEYS};
 use crate::difficulty::enemy_shutters::souls_of;
 use crate::difficulty::gates::{self, Gate};
 use crate::enemy_rando::data as ed;
@@ -147,15 +147,7 @@ fn neg_presence(name: &str) -> Node {
 }
 
 fn all_souls_formula(souls: &[String]) -> Vec<Node> {
-    let mut v: Vec<Node> = Vec::new();
-    for (i, s) in souls.iter().enumerate() {
-        let f: String = flag(s);
-        v.push(tok(OP_BOOL, Some(u64::from(hash_name(&f)))));
-        if i > 0 {
-            v.push(tok(OP_AND, None));
-        }
-    }
-    v
+    soul_terms(&souls.iter().map(|s| flag(s)).collect::<Vec<String>>().join(JOIN))
 }
 
 fn clone_byml_entry(es: &[SarcEntry], src: &str, f: impl FnOnce(&mut Node) -> Res<()>) -> Res<Vec<u8>> {
@@ -425,17 +417,11 @@ fn gate_souls(d: &ed::Data, rows: &[Row], g: &Gate, mode: crate::enemy_souls::Mo
     if !traced {
         return Vec::new();
     }
-    let by_id: std::collections::HashMap<&str, &str> = rows
-        .iter()
-        .filter_map(|r| match &r.verdict {
-            Verdict::Bound(s) => Some((r.id.as_str(), s.as_str())),
-            Verdict::Unbound(_) => None,
-        })
-        .collect();
+    let by_id: std::collections::HashMap<&str, &Row> = rows.iter().filter(|r| matches!(r.verdict, Verdict::Bound(_))).map(|r| (r.id.as_str(), r)).collect();
     let mut out: Set<String> = Set::new();
     let mut j: usize = 0;
-    while let Some(s) = by_id.get(format!("extra/gate/{:02}/{j}", g.id).as_str()) {
-        out.insert((*s).to_string());
+    while let Some(r) = by_id.get(format!("extra/gate/{:02}/{j}", g.id).as_str()) {
+        out.extend(r.souls(d));
         j += 1;
     }
     if out.is_empty() {
@@ -446,8 +432,8 @@ fn gate_souls(d: &ed::Data, rows: &[Row], g: &Gate, mode: crate::enemy_souls::Mo
     if out.is_empty() {
         if let Some(gate) = d.gates.get(&gid) {
             for id in crate::slice::enemy_rules::watched(d, gate) {
-                if let Some(s) = by_id.get(id.as_str()) {
-                    out.insert((*s).to_string());
+                if let Some(r) = by_id.get(id.as_str()) {
+                    out.extend(r.souls(d));
                 }
             }
         }
@@ -658,6 +644,14 @@ mod tests {
         assert_eq!(gate_souls(d, &[], &g20, crate::enemy_souls::Mode::Regional), vec!["Region_HField".to_string()]);
         g20.new_kind = "Enemy_DekuScrub";
         assert!(gate_souls(d, &[], &g20, crate::enemy_souls::Mode::Regional).is_empty());
+    }
+
+    #[test]
+    fn feat_with_souls_by_enemy_a_big_octo_guard_seals_its_gate_with_the_octorok_soul_and_the_shabom_soul() {
+        let d: &ed::Data = ed::data().unwrap();
+        let g20: Gate = *gates::all().iter().find(|g| g.id == 20).unwrap();
+        let rows: Vec<Row> = vec![Row { id: "extra/gate/20/0".to_string(), kind: "Enemy_C_BigOcto".to_string(), verdict: Verdict::Bound("Octorok".to_string()) }];
+        assert_eq!(gate_souls(d, &rows, &g20, crate::enemy_souls::Mode::Enemies), vec!["Octorok".to_string(), "Shabom".to_string()]);
     }
 
     fn dump() -> Option<std::path::PathBuf> {
