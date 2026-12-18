@@ -26,6 +26,7 @@ use crate::names::Names;
 use crate::page;
 use crate::place;
 use crate::mat::V3;
+use crate::romfs_tree::changes::{ChangeSet, Scan, State};
 use crate::romfs_tree::details::{self, Facts as Known};
 use crate::romfs_tree::layout::Layout;
 use crate::romfs_tree::search::search;
@@ -78,6 +79,7 @@ pub struct Api {
     words: OnceLock<Words>,
     layout: OnceLock<Result<Layout, String>>,
     kinds: OnceLock<BM<String, String>>,
+    changes: Scan,
     shown: Mutex<Option<Shown>>,
     live: OnceLock<Mutex<Live>>,
     why: Mutex<String>,
@@ -218,7 +220,7 @@ fn is_longshot_post(path: &str) -> bool {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), layout: OnceLock::new(), kinds: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), flag_watch: Watcher::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), skinning: Mutex::new(()), editing: Mutex::new(()), page_dir: None, fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None), score_port: None }
+        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), layout: OnceLock::new(), kinds: OnceLock::new(), changes: Scan::default(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), flag_watch: Watcher::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), skinning: Mutex::new(()), editing: Mutex::new(()), page_dir: None, fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None), score_port: None }
     }
 
     pub fn with_score_port(mut self, port: Option<u16>) -> Api {
@@ -1112,16 +1114,26 @@ impl Api {
         self.kinds.get_or_init(|| self.enemy_repo_root().and_then(|r| crate::enemies::names(&r).ok()).unwrap_or_default())
     }
 
-    fn romfs_tree<T>(&self, f: impl FnOnce(&mut Files, &mut TreeIndex, &Look) -> Res<T>) -> Hr<T> {
-        let look: Look = Look { layout: self.layout().ok(), kinds: self.kinds() };
-        self.with(|s| {
+    fn romfs_tree(&self, r: &Req, f: impl FnOnce(&mut Files, &mut TreeIndex, &Look) -> Res<Option<Json>>) -> Hr<Option<Json>> {
+        let state: Option<State> = self.first_mod(r)?.map(|i| self.changes.state(i));
+        let set: Option<Arc<ChangeSet>> = match &state {
+            Some(State::Ready(c)) => Some(Arc::clone(c)),
+            _ => None,
+        };
+        let look: Look = Look { layout: self.layout().ok(), kinds: self.kinds(), changes: set.as_deref(), only: r.param("changed") == Some("1") };
+        let j: Option<Json> = self.with(|s| {
             let ix: &mut TreeIndex = TreeIndex::kept(&mut s.tree, &s.lib.fs, &look)?;
             f(&mut s.lib.fs, ix, &look)
-        })
+        })?;
+        let error: Json = match &state {
+            Some(State::Failed(e)) => e.as_str().into(),
+            _ => Json::Null,
+        };
+        Ok(j.map(|j| j.with("counting", matches!(state, Some(State::Counting)).into()).with("changes_error", error)))
     }
 
     fn romfs_file(&self, path: &str) -> Hr<Json> {
-        let look: Look = Look { layout: self.layout().ok(), kinds: self.kinds() };
+        let look: Look = Look { layout: self.layout().ok(), kinds: self.kinds(), changes: None, only: false };
         let tables: Option<(crate::goals::Tables, std::collections::BTreeSet<String>)> = details::wants_groups(path).then(|| (self.goal_tables(), self.not_goal()));
         let d: Option<Json> = self.with(|s| {
             if let Some((t, n)) = &tables
@@ -1136,9 +1148,11 @@ impl Api {
         d.ok_or_else(|| Fail::new(404, &format!("the game has no file or folder {path}")))
     }
 
-    fn romfs_list(&self, path: &str, from: usize) -> Hr<Page> {
-        let page: Option<Page> = self.romfs_tree(|fs, ix, look| children(fs, ix, look, path, from))?;
-        page.ok_or_else(|| Fail::new(404, &format!("the game has no folder or archive {path}")))
+    fn romfs_list(&self, r: &Req) -> Hr<Json> {
+        let from: usize = r.param("from").map_or(Ok(0), str::parse).map_err(|_| Fail::bad("from is not a number"))?;
+        let path: &str = r.param("path").unwrap_or("");
+        let page: Option<Json> = self.romfs_tree(r, |fs, ix, look| Ok(children(fs, ix, look, path, from)?.as_ref().map(Page::json)))?;
+        page.ok_or_else(|| Fail::new(404, &format!("the game and mod have no folder or archive {path}")))
     }
 
     fn live(&self) -> Res<MutexGuard<'_, Live>> {
@@ -1148,7 +1162,9 @@ impl Api {
     pub fn open(&self, game: &P, update: Option<&P>, folders: &[PB]) -> Res<usize> {
         let mut slot: MutexGuard<Option<Shown>> = lock(&self.shown);
         let found: Vec<mods::Mod> = mods::all(folders)?;
-        let lib: Library = Library::open(Files::open(game, update)?, found)?;
+        let lib: Library = Library::open(Files::open(game, update)?, found.clone())?;
+        let (g, u): (PB, Option<PB>) = (game.to_path_buf(), update.map(P::to_path_buf));
+        self.changes.start(move || Files::open(&g, u.as_deref()), found);
         let name: String = game.file_name().and_then(|n| n.to_str()).unwrap_or("game").to_string();
         let n: usize = lib.defs.len();
         *slot = Some(Shown { name, game: update.is_none().then(|| game.to_path_buf()), lib, flags: None, skins: Default::default(), groups: None, tree: None, facts: Known::default() });
@@ -1282,12 +1298,9 @@ impl Api {
                 Ok(l) => l.json.clone(),
                 Err(e) => Json::obj().with("error", e.into()),
             }),
-            "/api/romfs/list" => {
-                let from: usize = r.param("from").map_or(Ok(0), str::parse).map_err(|_| Fail::bad("from is not a number"))?;
-                Answer::json(&self.romfs_list(r.param("path").unwrap_or(""), from)?.json())
-            }
+            "/api/romfs/list" => Answer::json(&self.romfs_list(r)?),
             "/api/romfs/file" => Answer::json(&self.romfs_file(r.param("path").unwrap_or(""))?),
-            "/api/romfs/search" => Answer::json(&self.romfs_tree(|_, ix, _| Ok(search(ix, r.param("q").unwrap_or(""))))?.json()),
+            "/api/romfs/search" => Answer::json(&self.romfs_tree(r, |_, ix, look| Ok(Some(search(ix, look, r.param("q").unwrap_or("")).json())))?.unwrap_or_else(Json::obj)),
             "/api/graph/check-actor" => {
                 let kind: &str = p("kind")?;
                 let mi: Option<usize> = match r.param("mod") {
@@ -3597,6 +3610,48 @@ mod tests {
         assert_eq!(ok.get("rows").and_then(Json::as_arr).map(|r| r.len()), Some(1));
         assert!(ok.get("error").is_none());
         let _ = std::fs::remove_dir_all(&mk);
+    }
+
+    #[test]
+    fn feat_romfs_list_and_search_mark_a_mod_s_changes_once_counted() {
+        let (d, fs, m): (PB, Files, mods::Mod) = crate::romfs_tree::changes::tests::fixture("api");
+        let api: Api = Api::new(false, false);
+        let lib: Library = Library { fs, defs: Vec::new(), mods: vec![m.clone()], actors: crate::actors::Actors::default() };
+        *lock(&api.shown) = Some(Shown { name: "test".into(), game: Some(d.join("g")), lib, flags: None, skins: Default::default(), groups: None, tree: None, facts: Known::default() });
+        let (tx, rx): (std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>) = std::sync::mpsc::channel();
+        let g: PB = d.join("g");
+        api.changes.start(
+            move || {
+                rx.recv().unwrap();
+                Ok(crate::files::tests::folder(&g))
+            },
+            vec![m],
+        );
+        let ask = |route: &str, q: &[(&str, &str)]| -> Json {
+            let mut r: Req = rq("GET", route, &[], "");
+            r.query = q.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+            let a: Answer = api.answer(&r);
+            assert_eq!(a.status, 200);
+            ootrr_core::json::parse(&String::from_utf8(a.body).unwrap()).unwrap()
+        };
+        let col = |j: &Json, list: &str, key: &str| -> Vec<String> { j.get(list).and_then(Json::as_arr).unwrap().iter().filter_map(|n| n.get(key).and_then(Json::as_str).map(str::to_string)).collect() };
+        let early: Json = ask("/api/romfs/list", &[("changed", "1")]);
+        assert_eq!((early.get("counting"), col(&early, "nodes", "path")), (Some(&Json::Bool(true)), vec!["Banc".to_string(), "Pack".into(), "Tex".into()]));
+        tx.send(()).unwrap();
+        assert!(crate::romfs_tree::changes::tests::settled(&api.changes));
+        let root: Json = ask("/api/romfs/list", &[("changed", "1")]);
+        assert_eq!((root.get("counting"), col(&root, "nodes", "path")), (Some(&Json::Bool(false)), vec!["Banc".to_string(), "New".into(), "Pack".into()]));
+        let new: Json = ask("/api/romfs/list", &[("path", "New"), ("mod", "0")]);
+        assert_eq!(col(&new, "nodes", "change"), ["added"]);
+        let game: Json = ask("/api/romfs/list", &[("mod", "none"), ("changed", "1")]);
+        assert_eq!((game.get("counting"), col(&game, "nodes", "path")), (Some(&Json::Bool(false)), vec!["Banc".to_string(), "Pack".into(), "Tex".into()]));
+        assert_eq!(col(&game, "nodes", "change"), ["none", "none", "none"]);
+        let found: Json = ask("/api/romfs/search", &[("q", "n.bin"), ("mod", "0")]);
+        assert_eq!((col(&found, "hits", "path"), col(&found, "hits", "change")), (vec!["New/n.bin".to_string()], vec!["added".to_string()]));
+        assert_eq!(col(&ask("/api/romfs/search", &[("q", "n.bin"), ("mod", "none")]), "hits", "path"), Vec::<String>::new());
+        let bad: Json = ask("/api/romfs/list", &[("mod", "3")]);
+        assert_eq!(bad.get("changes_error").and_then(Json::as_str), Some("no loaded mod 3"));
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

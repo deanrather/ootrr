@@ -33,6 +33,6 @@ A tree of the game's files under **`RomFS` -> `Files`**, the first sub-tab of th
 | Endpoint | Used for |
 |---|---|
 | `GET /api/romfs/layout` | The layout notice |
-| `GET /api/romfs/list?path=<p>&from=<n>` | The children of a folder or archive, 500 at a time |
-| `GET /api/romfs/search?q=<text>` | The search results |
+| `GET /api/romfs/list?path=<p>&from=<n>[&mod=<i>][&changed=1]` | The children of a folder or archive, 500 at a time. With a loaded mod (`mod=<i>`; none given means the first mod, `mod=none` the game alone), each node has `change` (`none`, `added`, `changed`, `removed`) and, for a folder or archive, `below` (`added` and `changed` counts); files the mod adds are listed, and so are archive members it removes. `changed=1` keeps only nodes that changed or have a change below. `counting` is true while the changes are still being counted on open (the nodes then carry no marks); `changes_error` names a failed count. |
+| `GET /api/romfs/search?q=<text>[&mod=<i>]` | The search results; with a loaded mod, files and members the mod adds are found too, and each hit has `change` |
 | `GET /api/romfs/file?path=<p>` | The details panel |

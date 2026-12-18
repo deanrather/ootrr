@@ -189,7 +189,7 @@ mod tests {
         .unwrap();
         let l: Layout = Layout::load(&f).unwrap();
         let k: BM<String, String> = BM::from([("Enemy_Tektite_Red".to_string(), "Red Tektite".to_string())]);
-        let look: Look = Look { layout: Some(&l), kinds: &k };
+        let look: Look = Look { layout: Some(&l), kinds: &k, changes: None, only: false };
         let ix: Index = Index::build(&fs, &look).unwrap();
         let facts: Facts = Facts { rst: None, groups: Some(vec![("Room_Prefab_1.logic.root".into(), "Graveyard_Child".into()), ("Room_Prefab_1.logic.root".into(), "Kakariko_Adult".into()), ("Other.logic.root".into(), "Nope".into())]) };
         let mut ask = |p: &str| of(&mut fs, &ix, &look, &facts, p).unwrap();
@@ -246,7 +246,7 @@ mod tests {
             return;
         };
         let k: BM<String, String> = BM::new();
-        let look: Look = Look { layout: Some(&l), kinds: &k };
+        let look: Look = Look { layout: Some(&l), kinds: &k, changes: None, only: false };
         let mut fs: Files = Files::folder(&root).unwrap();
         let ix: Index = Index::build(&fs, &look).unwrap();
         let mut facts: Facts = Facts::default();

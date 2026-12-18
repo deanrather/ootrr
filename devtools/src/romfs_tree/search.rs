@@ -1,6 +1,7 @@
 use ootrr_core::json::Json;
 
-use crate::romfs_tree::tree::Index;
+use crate::romfs_tree::changes::Change;
+use crate::romfs_tree::tree::{Index, Look, archive_in, parent};
 
 pub const CAP: usize = 200;
 
@@ -8,6 +9,7 @@ pub const CAP: usize = 200;
 pub struct Hit {
     pub path: String,
     pub readable: String,
+    pub change: Option<Change>,
 }
 
 #[derive(Debug)]
@@ -18,25 +20,34 @@ pub struct Found {
 
 impl Found {
     pub fn json(&self) -> Json {
-        let hits: Vec<Json> = self.hits.iter().map(|h| Json::obj().with("path", h.path.as_str().into()).with("readable", h.readable.as_str().into())).collect();
+        let hits: Vec<Json> = self.hits.iter().map(|h| Json::obj().with("path", h.path.as_str().into()).with("readable", h.readable.as_str().into()).with("change", h.change.map_or("none", Change::name).into())).collect();
         Json::obj().with("hits", Json::Arr(hits)).with("more", self.more.into())
     }
 }
 
-pub fn search(ix: &Index, q: &str) -> Found {
+fn added(look: &Look) -> Vec<(String, String)> {
+    let Some(c) = look.changes else {
+        return Vec::new();
+    };
+    let named = |p: &str| -> String { look.name(p, archive_in(p, |a| a.len() < p.len()).map_or(parent(p), |(_, i)| parent(i))) };
+    c.added().map(|p| (p.to_string(), named(p))).collect()
+}
+
+pub fn search(ix: &Index, look: &Look, q: &str) -> Found {
     let q: String = q.to_lowercase();
     let mut hits: Vec<Hit> = Vec::new();
     if q.chars().count() < 2 {
         return Found { hits, more: false };
     }
-    for (p, r) in ix.entries() {
+    let extra: Vec<(String, String)> = added(look);
+    for (p, r) in ix.entries().chain(extra.iter().map(|(p, r)| (p.as_str(), r.as_str()))) {
         if !(p.to_lowercase().contains(&q) || r.to_lowercase().contains(&q)) {
             continue;
         }
         if hits.len() == CAP {
             return Found { hits, more: true };
         }
-        hits.push(Hit { path: p.to_string(), readable: r.to_string() });
+        hits.push(Hit { path: p.to_string(), readable: r.to_string(), change: look.mark(p).map(|m| m.change) });
     }
     Found { hits, more: false }
 }
@@ -83,23 +94,23 @@ mod tests {
         let l: Layout = Layout::load(&f).unwrap();
         std::fs::remove_file(&f).unwrap();
         let k: BM<String, String> = [("Enemy_Tektite_Red".to_string(), "Red Tektite".to_string())].into_iter().collect();
-        let look: Look = Look { layout: Some(&l), kinds: &k };
+        let look: Look = Look { layout: Some(&l), kinds: &k, changes: None, only: false };
         let mut fs: Files = crate::files::tests::folder(&d);
         let mut ix: Index = Index::build(&fs, &look).unwrap();
-        assert_eq!(paths(&search(&ix, "GRAVEYARD_child")), ["Banc/Graveyard/Graveyard_Child_Static.bcett.byml.zs"]);
-        let r: Found = search(&ix, "graveyard (child");
-        assert_eq!(r.hits, [Hit { path: "Banc/Graveyard/Graveyard_Child_Static.bcett.byml.zs".into(), readable: "Graveyard (child, static)".into() }]);
-        assert_eq!(paths(&search(&ix, "red tektite")), ["Pack/Actor/Enemy_Tektite_Red.pack.zs"]);
-        assert_eq!(paths(&search(&ix, "jump")), Vec::<&str>::new());
+        assert_eq!(paths(&search(&ix, &look,"GRAVEYARD_child")), ["Banc/Graveyard/Graveyard_Child_Static.bcett.byml.zs"]);
+        let r: Found = search(&ix, &look,"graveyard (child");
+        assert_eq!(r.hits, [Hit { path: "Banc/Graveyard/Graveyard_Child_Static.bcett.byml.zs".into(), readable: "Graveyard (child, static)".into(), change: None }]);
+        assert_eq!(paths(&search(&ix, &look,"red tektite")), ["Pack/Actor/Enemy_Tektite_Red.pack.zs"]);
+        assert_eq!(paths(&search(&ix, &look,"jump")), Vec::<&str>::new());
         children(&mut fs, &mut ix, &look, "Pack/Actor/Enemy_Tektite_Red.pack.zs", 0).unwrap().unwrap();
-        assert_eq!(paths(&search(&ix, "jump")), ["Pack/Actor/Enemy_Tektite_Red.pack.zs/AI/Tektite_Jump.ainb"]);
-        assert_eq!(paths(&search(&ix, "tektite")), ["Pack/Actor/Enemy_Tektite_Red.pack.zs", "Pack/Actor/Enemy_Tektite_Red.pack.zs/AI/Tektite_Jump.ainb"]);
-        let many: Found = search(&ix, "hit");
+        assert_eq!(paths(&search(&ix, &look,"jump")), ["Pack/Actor/Enemy_Tektite_Red.pack.zs/AI/Tektite_Jump.ainb"]);
+        assert_eq!(paths(&search(&ix, &look,"tektite")), ["Pack/Actor/Enemy_Tektite_Red.pack.zs", "Pack/Actor/Enemy_Tektite_Red.pack.zs/AI/Tektite_Jump.ainb"]);
+        let many: Found = search(&ix, &look,"hit");
         assert_eq!((many.hits.len(), many.more, many.hits[0].path.as_str()), (CAP, true, "Tex/hit000.bntx.zs"));
-        let all: Found = search(&ix, "hit1");
+        let all: Found = search(&ix, &look,"hit1");
         assert_eq!((all.hits.len(), all.more), (100, false));
         for short in ["", "x", "é"] {
-            let s: Found = search(&ix, short);
+            let s: Found = search(&ix, &look,short);
             assert_eq!((s.hits.len(), s.more), (0, false), "{short}");
         }
         let j: Json = many.json();
@@ -116,17 +127,17 @@ mod tests {
         };
         let layout: Option<Layout> = modkit_layout();
         let k: BM<String, String> = BM::new();
-        let look: Look = Look { layout: layout.as_ref(), kinds: &k };
+        let look: Look = Look { layout: layout.as_ref(), kinds: &k, changes: None, only: false };
         let ix: Index = Index::build(&Files::folder(&root).unwrap(), &look).unwrap();
         let t: std::time::Instant = std::time::Instant::now();
-        let tek: Found = search(&ix, "tektite");
+        let tek: Found = search(&ix, &look,"tektite");
         println!("tektite: {} hits, more {} in {:?}", tek.hits.len(), tek.more, t.elapsed());
         assert!(paths(&tek).contains(&"Pack/Actor/Enemy_Tektite_Red.pack.zs"), "{:?}", paths(&tek));
         if layout.is_none() {
             println!("SKIPPED: readable-name half, no modkit/data/romfs-layout.json");
             return;
         }
-        let g: Found = search(&ix, "graveyard (child");
+        let g: Found = search(&ix, &look,"graveyard (child");
         println!("graveyard (child: {:?}", g.hits);
         assert!(paths(&g).contains(&"Banc/Graveyard/Graveyard_Child_Static.bcett.byml.zs"));
     }
