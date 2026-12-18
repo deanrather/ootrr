@@ -29,9 +29,10 @@ pub struct Tally {
     pub plain: usize,
     pub exp: usize,
     pub formulas: usize,
-    pub maps: usize,
+    pub maps: BS<String>,
     pub files: usize,
     pub unwritten: usize,
+    pub ambush: usize,
 }
 
 pub type Want = Tree<String, Map<u64, (String, String)>>;
@@ -157,7 +158,11 @@ fn dir_of(file: &str) -> &str {
 
 pub fn stage(rf: &mut Rf, have: Hv, d: &Data, rows: &[Row], puts: &[Put]) -> Res<(Vec<Ot>, Tally)> {
     let mut t: Tally = Tally::default();
-    let bound: Vec<&Row> = rows.iter().filter(|r| matches!(r.verdict, Vd::Bound(_)) && !r.id.starts_with(ROW)).collect();
+    let (spiders, bound): (Vec<&Row>, Vec<&Row>) = rows.iter().filter(|r| matches!(r.verdict, Vd::Bound(_))).partition(|r| r.id.starts_with(ROW));
+    for x in puts.iter().filter(|x| spiders.iter().any(|r| r.id == x.id)) {
+        t.ambush += x.hashes.len();
+        t.maps.insert(dir_of(&x.file).to_string());
+    }
     if bound.is_empty() {
         return Ok((Vec::new(), t));
     }
@@ -198,7 +203,6 @@ pub fn commit(rf: &mut Rf, have: Hv, want: Want, need: Map<String, Option<usize>
     let mut exps: Tree<String, Vec<Nd>> = Tree::new();
     let mut hits: Map<String, usize> = Map::new();
     let mut outs: Vec<Ot> = Vec::new();
-    let mut maps: BS<String> = BS::new();
     for (file, hs) in &want {
         let (b, id): (Vec<u8>, Option<u32>) = raw(rf, have, file)?;
         let mut y: By = By::parse(&b)?;
@@ -242,7 +246,7 @@ pub fn commit(rf: &mut Rf, have: Hv, want: Want, need: Map<String, Option<usize>
         }
         let new: Vec<u8> = y.write()?;
         outs.push(Ot { path: file.to_string(), old: b.len(), new: new.len(), z: zp::compress_raw(&new, Some(id.unwrap_or(BANC_DICT)))? });
-        maps.insert(dir_of(file).to_string());
+        t.maps.insert(dir_of(file).to_string());
     }
     for (id, n) in &need {
         let got: usize = hits.get(id).copied().unwrap_or(0);
@@ -251,7 +255,6 @@ pub fn commit(rf: &mut Rf, have: Hv, want: Want, need: Map<String, Option<usize>
         }
     }
     t.formulas = exps.len();
-    t.maps = maps.len();
     t.files = outs.len();
     let have_exps: &[Nd] = table(&list, "BoolExp")?;
     exps.retain(|name, f| !have_exps.iter().any(|r| row_hash(r) == Some(u64::from(hn(name))) && r.get("Values").and_then(Nd::as_arr) == Some(f.as_slice())));
@@ -268,12 +271,13 @@ pub fn commit(rf: &mut Rf, have: Hv, want: Want, need: Map<String, Option<usize>
 
 pub fn note(c: &Ct, t: &Tally) -> String {
     format!(
-        "Enemy souls: {} enemies wait for their soul in {} maps ({} as their own presence, {} under {} formulas that keep their old condition, {} extra placements not written); {}.",
-        t.plain + t.exp,
-        t.maps,
+        "Enemy souls: {} enemies wait for their soul in {} maps ({} as their own presence, {} under {} formulas that keep their old condition, {} through the Zora's Domain ambush, {} extra placements not written); {}.",
+        t.plain + t.exp + t.ambush,
+        t.maps.len(),
         t.plain,
         t.exp,
         t.formulas,
+        t.ambush,
         t.unwritten,
         full(c)
     )
@@ -630,7 +634,7 @@ mod tests {
         let souls: Map<String, Map<u64, String>> = vanilla_souls(&rf, d, &rows);
         let base = |rf: &mut Rf, p: &str| -> Vec<u8> { rf.read_zs(p).unwrap() };
         let s: Seen = compare(&mut rf, &outs, &base, &souls, &list, &built);
-        assert_eq!((s.plain, s.exp, s.files, s.maps.len()), (t.plain, t.exp, t.files, t.maps));
+        assert_eq!((s.plain, s.exp, s.files, s.maps.len()), (t.plain, t.exp, t.files, t.maps.len()));
         assert_eq!(t.plain + t.exp, c.bound, "each bound vanilla placement is one actor and no Gold Skulltula is among them");
         assert_eq!(t.unwritten, 0);
         assert_eq!(outs.len(), t.files + usize::from(t.formulas > 0));
@@ -640,7 +644,7 @@ mod tests {
         assert_eq!(nb.len() - ob.len(), t.formulas);
         assert_eq!(table(&old, "Bool").unwrap(), table(&built, "Bool").unwrap());
         let ids: BS<&str> = rows.iter().filter(|r| matches!(r.verdict, Vd::Unbound(_))).map(|r| r.id.as_str()).collect();
-        println!("PRESENCE vanilla, setting on: {} bound ({} plain, {} through {} formulas), {} unbound, {} maps, {} files, {} other actors kept", c.bound, t.plain, t.exp, t.formulas, ids.len(), t.maps, t.files, s.kept);
+        println!("PRESENCE vanilla, setting on: {} bound ({} plain, {} through {} formulas), {} unbound, {} maps, {} files, {} other actors kept", c.bound, t.plain, t.exp, t.formulas, ids.len(), t.maps.len(), t.files, s.kept);
         println!("PRESENCE {}", note(&c, &t));
         let names: BS<&str> = s.eager.iter().filter_map(|l| l.split(" | ").nth(2)).collect();
         println!("NONLAZY {} actors under {} old flags (of {} formula actors)", s.eager.len(), names.len(), s.exp);
@@ -889,6 +893,7 @@ mod tests {
         let (_, ambush): (Vec<Ot>, Vec<Put>) = crate::difficulty::ambush::stage(&mut rf, &none).unwrap();
         let mut graphs: usize = 0;
         let ids: BS<&str> = ambush.iter().map(|x| x.id.as_str()).filter(|i| adds.iter().any(|a| a.id == *i)).collect();
+        let spiders: usize = ambush.iter().filter(|x| ids.contains(x.id.as_str())).map(|x| x.hashes.len()).sum();
         for id in ids {
             let s: &str = by.get(id).copied().unwrap();
             let k: &crate::difficulty::ambush::Nook = crate::difficulty::ambush::NOOKS.iter().find(|k| id.ends_with(&format!("_{}", k.name))).unwrap();
@@ -904,7 +909,8 @@ mod tests {
             }
             written_ids.insert(id.to_string());
         }
-        println!("PRESENCE ambush graphs that ask for a soul: {graphs}");
+        println!("PRESENCE ambush graphs that ask for a soul: {graphs}, ambush spiders: {spiders}");
+        assert!(graphs > 0 && spiders > 0, "the extras carry the Zora ambush, so its graphs are checked");
         let list: By = rf.read_byml(LIST).unwrap();
         let mut flagged: By = if on.iter().any(|x| x.path == LIST) { list_of(&mut rf, &on) } else { list.clone() };
         crate::ap::saved::add_bools(&mut flagged, &crate::enemy_souls::souls::flags(true)).unwrap();
@@ -915,7 +921,8 @@ mod tests {
         assert!(s.plain + s.exp > 0);
         let skipped: usize = rows.iter().filter(|r| matches!(r.verdict, Vd::Bound(_))).filter(|r| adds.iter().any(|a| a.id == r.id) && !written_ids.contains(&r.id)).count();
         assert!(note.contains(&format!("{skipped} extra placements not written")), "unwritten bound extras mismatch ({skipped}): {note}");
-        assert!(note.contains(&format!("{} enemies wait for their soul", s.plain + s.exp - areas)), "the note counts every changed actor: {note}");
+        assert!(note.contains(&format!("{} enemies wait for their soul", s.plain + s.exp - areas + spiders)), "the note counts every changed actor and every ambush spider: {note}");
+        assert!(note.contains(&format!("{spiders} through the Zora's Domain ambush")), "{note}");
         assert_eq!(n_on.iter().filter(|n| !n.starts_with("Enemy souls: ") && !n.starts_with("Enemy soul seals: ") && !n.starts_with("Enemy soul shutters: ")).cloned().collect::<Vec<String>>(), n_off);
     }
 

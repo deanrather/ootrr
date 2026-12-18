@@ -285,14 +285,20 @@ pub fn stage(rf: &mut Romfs, have: Have) -> Res<(Vec<Out>, Vec<Put>)> {
 }
 
 pub fn souled(rf: &mut Romfs, have: Have, rows: &[Row]) -> Res<Vec<Out>> {
+    let hits: Vec<(&Nook, &String)> = NOOKS
+        .iter()
+        .filter_map(|k| match rows.iter().find(|r| r.id == format!("{ROW}{}", k.name)).map(|r| &r.verdict) {
+            Some(Vd::Bound(s)) => Some((k, s)),
+            _ => None,
+        })
+        .collect();
+    if hits.is_empty() {
+        return Ok(Vec::new());
+    }
     let was: Vec<u8> = source(rf, have, SOURCE)?;
     let mut outs: Vec<Out> = Vec::new();
     for sword in [false, true] {
-        for k in &NOOKS {
-            let id: String = format!("{ROW}{}", k.name);
-            let Some(Vd::Bound(s)) = rows.iter().find(|r| r.id == id).map(|r| &r.verdict) else {
-                continue;
-            };
+        for (k, s) in &hits {
             outs.push(graph(&was, k, sword, Some(&soul_flag(s)))?);
         }
     }
@@ -671,7 +677,10 @@ mod tests {
         let have = |p: &str| -> Option<Vec<u8>> { outs.iter().find(|o| o.path == p).map(|o| o.z.clone()) };
         for (mode, want) in [(Sm::Enemies, "Ootrr_EnemySoul_Skulltula"), (Sm::Regional, crate::enemy_souls::souls::region_for_map(MAPS[0]).unwrap().flag)] {
             let rows: Vec<eb::Row> = eb::bound_mode(d, mode, &[], &adds);
-            let (maps, _): (Vec<Out>, ep::Tally) = ep::stage(&mut rf, &have, d, &rows, &puts).unwrap();
+            let (maps, t): (Vec<Out>, ep::Tally) = ep::stage(&mut rf, &have, d, &rows, &puts).unwrap();
+            let note: String = ep::note(&eb::counts(&rows), &t);
+            let head: String = format!("Enemy souls: {} enemies wait for their soul in {} maps ({} as their own presence, {} under {} formulas that keep their old condition, 12 through the Zora's Domain ambush, ", t.plain + t.exp + 12, t.maps.len(), t.plain, t.exp, t.formulas);
+            assert!(t.ambush == 12 && note.starts_with(&head), "{mode:?}: the note counts the 12 ambush spiders: {note}");
             for m in MAPS {
                 let Some(o) = maps.iter().find(|o| o.path == file(m, "Static")) else {
                     continue;
@@ -713,5 +722,11 @@ mod tests {
         let off: Vec<eb::Row> = eb::bound_mode(d, Sm::Off, &[], &adds);
         assert!(ep::stage(&mut rf, &have, d, &off, &puts).unwrap().0.is_empty(), "souls off writes nothing");
         assert!(souled(&mut rf, &have, &off).unwrap().is_empty(), "souls off keeps the plain graphs");
+        let asked: std::cell::RefCell<Vec<String>> = std::cell::RefCell::new(Vec::new());
+        let spy = |p: &str| -> Option<Vec<u8>> {
+            asked.borrow_mut().push(p.to_string());
+            None
+        };
+        assert!(souled(&mut rf, &spy, &eb::bound_mode(d, Sm::Enemies, &[], &[])).unwrap().is_empty() && asked.borrow().is_empty(), "souls on with no ambush rows reads no graph: {:?}", asked.borrow());
     }
 }
