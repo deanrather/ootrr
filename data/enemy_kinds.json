@@ -2118,8 +2118,9 @@
       "IsNotBattle",
       "Logic_Alive"
     ],
-    "can_be_randomly_placed": true,
-    "can_be_hand_placed": true,
+    "can_be_randomly_placed": false,
+    "can_be_hand_placed": false,
+    "cannot_be_placed_reason": "needs fixing: removed as placeable until Guay flock behavior is sorted out",
     "links_not_needed": "does not spawn in vanilla Banc; standalone flock copy enables UseSight and replaces FlockGuayManager conditions with None",
     "soul_exempt": false,
     "holds_item": true,

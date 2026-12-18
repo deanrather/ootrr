@@ -1317,6 +1317,17 @@ mod tests {
         assert!(d.kind("Enemy_C_Wallmaster").is_some());
     }
 
+    #[test]
+    fn bug_guay_flock_is_not_placeable() {
+        let d: &Data = data().unwrap();
+        for id in ["Enemy_C_GuayFlock", "Enemy_Guay_Flock", "Enemy_FlockGuayManager"] {
+            let k: &Kind = d.kind(id).unwrap();
+            assert!(!k.can_be_randomly_placed && !k.can_be_hand_placed && k.cannot_be_placed_reason.is_some(), "{id}");
+            assert!(!d.placeable().iter().any(|p| p.id == id), "{id}");
+        }
+        assert!(d.can_be_randomly_placed("Enemy_Guay") && d.can_be_hand_placed("Enemy_Guay"));
+    }
+
     fn logic_keys(dir: &std::path::Path, out: &mut Vec<(String, String)>) {
         let mut es: Vec<std::path::PathBuf> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect();
         es.sort();
