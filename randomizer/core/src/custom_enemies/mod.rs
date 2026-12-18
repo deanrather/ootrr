@@ -83,7 +83,7 @@ pub const FAMILIES: [Family; 19] = [
     Family { name: "wallmaster", base_of: wallmaster::base_of, sources: || vec![pack::pack_of(wallmaster::BASE), wallmaster::RETURN_FLOW.to_string()], scan: Scan::Seen(wallmaster::placed), write: Write::Placed(wallmaster::write) },
     Family { name: "guay", base_of: guay::base_of, sources: || packs(&[guay::FLOCK_BASE, guay::BOSS_BASE]), scan: Scan::Seen(guay::placed), write: Write::Placed(guay::write) },
     Family { name: "skull_kid", base_of: skull_kid::base_of, sources: || vec![pack::pack_of(skull_kid::BASE), skull_kid::DEATH_PROC.to_string()], scan: Scan::Seen(skull_kid::placed), write: Write::Placed(skull_kid::write) },
-    Family { name: "big_octo", base_of: big_octo::base_of, sources: || packs(&[big_octo::BASE]), scan: Scan::Seen(big_octo::placed), write: Write::Placed(big_octo::write) },
+    Family { name: "big_octo", base_of: big_octo::base_of, sources: || vec![pack::pack_of(big_octo::BASE), big_octo::REACT_TABLE.to_string()], scan: Scan::Seen(big_octo::placed), write: Write::Placed(big_octo::write) },
     Family { name: "flare_dancer", base_of: flare_dancer::base_of, sources: || packs(&[flare_dancer::BASE]), scan: Scan::Seen(flare_dancer::placed), write: Write::Placed(flare_dancer::write) },
     Family { name: "middle_boss_lizalfos", base_of: middle_boss_lizalfos::base_of, sources: || packs(&[middle_boss_lizalfos::BASE]), scan: Scan::Seen(middle_boss_lizalfos::placed), write: Write::Placed(middle_boss_lizalfos::write) },
     Family {

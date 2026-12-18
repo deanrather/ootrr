@@ -29,7 +29,7 @@ pub struct Ctx<'a> {
 
 pub type Stage = fn(&mut Romfs, &Ctx, &mut Vec<Out>) -> Res<()>;
 
-pub const STAGES: [(&str, Stage); 47] = [
+pub const STAGES: [(&str, Stage); 48] = [
     ("boss heart chests", boss_hearts),
     ("trap chests", trap_chests),
     ("songs", songs),
@@ -77,7 +77,12 @@ pub const STAGES: [(&str, Stage); 47] = [
     ("debug location names", debug_names),
     ("threads of time keys", key_log),
     ("winter hyrule", winter),
+    ("big octo weaknesses", big_octo_weaknesses),
 ];
+
+fn big_octo_weaknesses(rf: &mut Romfs, _c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
+    crate::custom_enemies::big_octo::stage_vanilla(rf, more)
+}
 
 fn triforce(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     match c.p.triforce {

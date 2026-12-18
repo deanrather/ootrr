@@ -1616,6 +1616,22 @@
       [
         "boomerang",
         "sword"
+      ],
+      [
+        "hookshot",
+        "sword"
+      ],
+      [
+        "hookshot",
+        "hammer"
+      ],
+      [
+        "bow",
+        "sword"
+      ],
+      [
+        "bow",
+        "hammer"
       ]
     ],
     "movement": null,
@@ -8499,6 +8515,22 @@
       [
         "boomerang",
         "sword"
+      ],
+      [
+        "hookshot",
+        "sword"
+      ],
+      [
+        "hookshot",
+        "hammer"
+      ],
+      [
+        "bow",
+        "sword"
+      ],
+      [
+        "bow",
+        "hammer"
       ]
     ],
     "movement": null,
