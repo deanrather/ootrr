@@ -66,6 +66,7 @@ mod placements;
 mod ray;
 mod recolor;
 mod skin_live;
+mod skin_mod;
 mod skin_recipes;
 mod skins;
 mod records;

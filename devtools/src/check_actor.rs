@@ -1,6 +1,8 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use ootrr_core::byml::{Byml, Node};
+use ootrr_core::custom_enemies::skin;
+use ootrr_core::pickup_pack::closure::Pool;
 use ootrr_core::error::{Error as E, Res};
 use ootrr_core::json::Json;
 use ootrr_core::pickup_pack::rows::{self, ACTOR_INFO, GAME_ACTOR_INFO};
@@ -274,10 +276,6 @@ fn anim_projects(pack: &BM<String, Vec<u8>>, comps: &BM<String, String>) -> Vec<
     merged.get("AnimationResources").and_then(Node::as_arr).unwrap_or(&[]).iter().filter_map(|i| i.get("ModelProjectName").and_then(Node::as_str)).map(str::to_string).collect()
 }
 
-fn anim_path(proj: &str) -> String {
-    format!("Model/{proj}.anim.bfres.zs")
-}
-
 type Actor = (BM<String, Vec<u8>>, BM<String, String>, Vec<String>);
 
 fn actor(lib: &mut Library, kind: &str, mi: Option<usize>) -> Res<Result<Actor, String>> {
@@ -292,21 +290,12 @@ fn actor(lib: &mut Library, kind: &str, mi: Option<usize>) -> Res<Result<Actor, 
 }
 
 pub(crate) fn anim_files(lib: &mut Library, kind: &str) -> Res<Vec<String>> {
-    let Ok((pack, comps, _)) = actor(lib, kind, None)? else {
+    let Some(raw) = read_dec(lib, &format!("Pack/Actor/{kind}.pack.zs"), None)? else {
         return Ok(Vec::new());
     };
-    let mut out: Vec<String> = anim_projects(&pack, &comps);
-    if let Some(mr) = comps.get("ModelInfoRef").and_then(|v| norm_ref(v)) {
-        let merged: BM<String, Node> = merge_byml_chain(&pack, &mr);
-        for k in ["ModelProjectName", "FmdbName"] {
-            if let Some(p) = merged.get(k).and_then(Node::as_str).filter(|p| !p.is_empty())
-                && !out.iter().any(|o| o == p)
-            {
-                out.push(p.to_string());
-            }
-        }
-    }
-    Ok(out.iter().map(|p| anim_path(p)).collect())
+    let mut p: Pool = Pool::default();
+    p.add_pack(&sarc::parse(&raw)?)?;
+    skin::anim_files(&p, kind)
 }
 
 pub fn model_file(lib: &mut Library, kind: &str, mi: Option<usize>) -> Res<Result<String, String>> {
@@ -393,7 +382,7 @@ pub fn check(lib: &mut Library, kind: &str, mi: Option<usize>) -> Res<Json> {
 
     let mut anim_clips: BM<String, Vec<String>> = BM::new();
     for proj in &anim_projects {
-        let apath: String = anim_path(proj);
+        let apath: String = skin::anim_path(proj);
         match read_dec(lib, &apath, mi)? {
             Some(ab) => {
                 anim_clips.insert(proj.clone(), parse_bfres_anims(&ab));

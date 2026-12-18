@@ -19,6 +19,7 @@ pub mod moblin_spear;
 pub mod pack;
 pub mod poe;
 pub mod readback;
+pub mod skin;
 pub mod skull_kid;
 pub mod stalchild;
 pub mod tektites;
@@ -116,6 +117,7 @@ pub fn sources() -> Vec<String> {
     for f in &FAMILIES {
         out.extend((f.sources)());
     }
+    out.extend(skin::sources());
     out
 }
 

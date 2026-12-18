@@ -167,7 +167,7 @@ fn skins_text(sk: &[(String, Json)]) -> String {
     out
 }
 
-fn recipe_text(r: &Json) -> String {
+pub(crate) fn recipe_text(r: &Json) -> String {
     let mut out: String = String::from("    {");
     let m: &[(String, Json)] = r.as_obj().unwrap_or(&[]);
     for (i, (k, v)) in m.iter().enumerate() {
@@ -265,16 +265,23 @@ fn remove(f: &P, name: &str) -> Hr<Json> {
     Ok(listing(&doc))
 }
 
+pub(crate) fn replace_of(j: &Json) -> Hr<bool> {
+    match j.get("replace") {
+        None | Some(Json::Null) => Ok(false),
+        Some(Json::Bool(b)) => Ok(*b),
+        Some(_) => Err(Fail::bad("replace must be true or false")),
+    }
+}
+
+pub(crate) fn find(f: &P, name: &str) -> Hr<Json> {
+    load(f)?.recipes.into_iter().find(|r| name_of(r) == name).ok_or_else(|| Fail::new(404, &format!("No recolour named {name:?} is saved.")))
+}
+
 pub fn post(f: &P, j: &Json) -> Hr<Json> {
     match j.get("op").and_then(Json::as_str) {
         Some("save") => {
             let recipe: &Json = j.get("recipe").ok_or_else(|| Fail::bad("save needs a recipe"))?;
-            let replace: bool = match j.get("replace") {
-                None | Some(Json::Null) => false,
-                Some(Json::Bool(b)) => *b,
-                Some(_) => return Err(Fail::bad("replace must be true or false")),
-            };
-            save(f, recipe, replace)
+            save(f, recipe, replace_of(j)?)
         }
         Some("remove") => {
             let name: &str = j.get("name").and_then(Json::as_str).ok_or_else(|| Fail::bad("remove needs a name"))?;

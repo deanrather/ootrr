@@ -56,6 +56,7 @@ struct Shown {
     flags: Option<crate::flags::FlagIndex>,
     skins: crate::skins::Cache,
     groups: Option<(String, Option<usize>, Arc<Groups>)>,
+    worn: crate::skin_mod::Cache,
 }
 
 #[derive(Default, Clone)]
@@ -158,6 +159,7 @@ fn is_longshot_get(path: &str) -> bool {
             | "/api/flags/live"
             | "/api/graph/live"
             | "/api/graph/active"
+            | "/api/skin/mod"
     )
 }
 
@@ -194,6 +196,7 @@ fn is_longshot_post(path: &str) -> bool {
             | "/api/recolor/game"
             | "/api/skin/live"
             | "/api/skin/recipes"
+            | "/api/skin/mod"
             | "/api/editor/game"
             | "/api/placements/edit"
             | "/api/gates/edit"
@@ -1099,7 +1102,7 @@ impl Api {
         let lib: Library = Library::open(Files::open(game, update)?, found)?;
         let name: String = game.file_name().and_then(|n| n.to_str()).unwrap_or("game").to_string();
         let n: usize = lib.defs.len();
-        *slot = Some(Shown { name, game: update.is_none().then(|| game.to_path_buf()), lib, flags: None, skins: Default::default(), groups: None });
+        *slot = Some(Shown { name, game: update.is_none().then(|| game.to_path_buf()), lib, flags: None, skins: Default::default(), groups: None, worn: Default::default() });
         *lock(&self.gs_index) = None;
         *lock(&self.paths) = OpenPaths {
             game: game.to_string_lossy().into_owned(),
@@ -1445,6 +1448,20 @@ impl Api {
                 let _g: MutexGuard<()> = lock(&self.placing);
                 Answer::json(&crate::skin_recipes::list(&f)?)
             }
+            "/api/skin/mod" => {
+                let f: PB = crate::skin_recipes::path(self.require_longshot_mod()?);
+                let data: PB = self.require_enemy_repo_root()?.join("data");
+                let mut out: Json = {
+                    let _g: MutexGuard<()> = lock(&self.placing);
+                    crate::skin_mod::list(&data, &f)?
+                };
+                if let Some(name) = r.param("recipe") {
+                    let recipe: Json = crate::skin_recipes::find(&f, name)?;
+                    let got: Json = self.with(|s| Ok(crate::skin_mod::enemies(&mut s.lib, &mut s.worn, &recipe, &out)))?;
+                    out.put("enemies", got);
+                }
+                Answer::json(&out)
+            }
             "/api/skins/enemies" => Answer::json(&self.with(|s| crate::skins::enemies(&mut s.lib, &mut s.skins))?),
             "/api/skin/pixel" => {
                 let skin: &str = p("skin")?;
@@ -1706,6 +1723,15 @@ impl Api {
                 let f: PB = crate::skin_recipes::path(self.require_longshot_mod()?);
                 let _g: MutexGuard<()> = lock(&self.placing);
                 Answer::json(&crate::skin_recipes::post(&f, &j)?)
+            }
+            "/api/skin/mod" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("the mod's recolours are changed from this program's own page only"));
+                }
+                let f: PB = crate::skin_recipes::path(self.require_longshot_mod()?);
+                let data: PB = self.require_enemy_repo_root()?.join("data");
+                let mut fit = |rc: &ootrr_core::custom_enemies::skin::file::Recolour| self.with(|s| Ok(crate::skin_mod::fits(&mut s.lib, &mut s.worn, rc)))?.map_err(|why| Fail::new(422, &why));
+                Answer::json(&crate::skin_mod::post(&data, &f, &j, &self.placing, &mut fit)?)
             }
             "/api/skin/paint" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
@@ -2510,6 +2536,34 @@ mod tests {
     }
 
     #[test]
+    fn feat_the_mod_list_names_the_folder_the_map_editors_save_to_and_changes_come_from_the_own_page_only() {
+        let base: PB = std::env::temp_dir().join(format!("ootrr-devtools-api-skin-mod-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let (mk, repo): (PB, PB) = (base.join("modkit"), base.join("repos").join("ootrr"));
+        std::fs::create_dir_all(mk.join("data")).unwrap();
+        std::fs::create_dir_all(repo.join("data")).unwrap();
+        std::fs::write(mk.join("data").join("enemy-tables-source.json"), r#"{"worktree": "repos/ootrr"}"#).unwrap();
+        std::fs::write(repo.join("data").join("enemy_placements.json"), "[]").unwrap();
+        let a: Api = Api::new(false, false).with_longshot_mod(Some(mk.clone()));
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        let json: (&str, &str) = ("content-type", "application/json");
+        let got: Answer = a.answer(&rq("GET", "/api/skin/mod", &[], ""));
+        assert_eq!(got.status, 200);
+        let j: Json = ootrr_core::json::parse(&String::from_utf8(got.body).unwrap()).unwrap();
+        assert_eq!(j.get("folder").and_then(Json::as_str), Some(gs::shown(&repo.join("data")).as_str()));
+        let v: String = j.get("version").and_then(Json::as_str).unwrap().to_string();
+        let out: String = format!(r#"{{"op":"take_out","enemy":"Enemy_C_Anubis","version":"{v}"}}"#);
+        assert_eq!(a.answer(&rq("POST", "/api/skin/mod", &[json], &out)).status, 403);
+        assert_eq!(a.answer(&rq("POST", "/api/skin/mod", &[json, ("origin", "https://evil.example")], &out)).status, 403);
+        assert_eq!(a.answer(&rq("POST", "/api/skin/mod", &[json, own], &out)).status, 404);
+        let mut named: Req = rq("GET", "/api/skin/mod", &[], "");
+        named.query = vec![("recipe".into(), "Nope".into())];
+        assert_eq!(a.answer(&named).status, 404);
+        assert!(!repo.join("data").join(crate::skin_mod::FILE).exists());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
     fn recolor_game_enforces_origin_tools_and_input_validation() {
         let post = |a: &Api, heads: &[(&str, &str)], b: &str| {
             let mut h: Vec<(&str, &str)> = vec![("content-type", "application/json")];
@@ -2653,6 +2707,7 @@ mod tests {
             "/api/gs/state",
             "/api/gs/map",
             "/api/skin/recipes",
+            "/api/skin/mod",
         ] {
             assert_eq!(a.answer(&rq("GET", path, &[], "")).status, 404, "{path}");
         }
@@ -2674,6 +2729,7 @@ mod tests {
             "/api/gs/save",
             "/api/gs/check-spot",
             "/api/skin/recipes",
+            "/api/skin/mod",
         ] {
             assert_eq!(a.answer(&rq("POST", path, &[("content-type", "application/json"), own], "{}")).status, 404, "{path}");
         }
@@ -3285,6 +3341,7 @@ mod tests {
             flags: None,
             skins: Default::default(),
             groups: None,
+            worn: Default::default(),
         });
         let u1: Answer = api.answer(&no_game);
         assert_eq!(u1.status, 200);

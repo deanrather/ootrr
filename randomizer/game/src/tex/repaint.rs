@@ -201,6 +201,10 @@ fn paint(b: &mut [u8], zone: Option<Zone>, f: ZoneMap) -> Res<Count> {
     Ok(n)
 }
 
+pub(crate) fn mid(i: usize, cell: usize, side: usize) -> f32 {
+    (i * cell + ((i + 1) * cell).min(side)) as f32 / 2.0 / side as f32
+}
+
 fn zones(b: &[u8], i: usize, k: Kind, zone: Zone) -> Res<Vec<u8>> {
     let (t, ls): (Tex, Vec<Level>) = bntx::levels(b, i)?;
     let n: usize = bntx::layers(b, i)?;
@@ -214,9 +218,9 @@ fn zones(b: &[u8], i: usize, k: Kind, zone: Zone) -> Res<Vec<u8>> {
         let (wb, hb): (usize, usize) = (l.w.div_ceil(cw), l.h.div_ceil(ch));
         let wide: usize = wb.div_ceil(per);
         for by in 0..hb {
-            let y: f32 = (by * ch + ((by + 1) * ch).min(l.h)) as f32 / 2.0 / l.h as f32;
+            let y: f32 = mid(by, ch, l.h);
             for bx in 0..wb {
-                let x: f32 = (bx * cw + ((bx + 1) * cw).min(l.w)) as f32 / 2.0 / l.w as f32;
+                let x: f32 = mid(bx, cw, l.w);
                 let a: usize = l.off - t.off + swizzle::addr(bx / per, by, wide, l.gobs) + (bx % per) * bytes;
                 *out.get_mut(a / bytes).ok_or_else(|| Error::Msg(format!("a block of {} lies outside its data", t.name)))? = zone(x, y);
             }

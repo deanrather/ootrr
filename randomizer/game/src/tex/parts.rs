@@ -1,8 +1,10 @@
 use crate::error::{Error, Res};
 use crate::json::Json;
+use crate::tex::bntx::Tex;
 use crate::tex::image::Img;
 use crate::tex::repaint::{self as rp, Count};
 use crate::tex::shift::Tint;
+use crate::tex::surface;
 
 pub const MAX_PARTS: usize = 8;
 const HUE_CHROMA: (f32, f32) = (3.0, 12.0);
@@ -202,6 +204,13 @@ pub fn paint_file(bytes: &mut [u8], base: &Img, parts: &[Part]) -> Res<(Count, V
     Ok((rp::repaint_in(bytes, &|x, y| mask(&ts, x, y) as u8, &|c, m| map(&ts, c, m as u32))?, empty))
 }
 
+pub fn blockless(t: &Tex, parts: &[Part]) -> Res<Vec<usize>> {
+    let (cw, ch): (usize, usize) = surface::kind(t.fmt).ok_or_else(|| Error::Msg(format!("texture {} has format {:#x}, which cannot be recoloured", t.name, t.fmt)))?.cell();
+    let xs: Vec<f32> = (0..t.w.div_ceil(cw)).map(|b| rp::mid(b, cw, t.w)).collect();
+    let ys: Vec<f32> = (0..t.h.div_ceil(ch)).map(|b| rp::mid(b, ch, t.h)).collect();
+    Ok(parts.iter().enumerate().filter(|(_, p)| p.area.is_some() && !ys.iter().any(|y| xs.iter().any(|x| holds(p.area, *x, *y)))).map(|(i, _)| i).collect())
+}
+
 pub fn share(img: &Img, parts: &[Part], i: usize) -> Vec<f32> {
     let (ts, _): (Vec<Fit>, Vec<usize>) = fits(parts, img, true);
     let me: Option<usize> = ts.iter().position(|t| t.at == i);
@@ -386,6 +395,18 @@ mod tests {
             let why: String = with_area(bad).err().unwrap_or_default();
             assert!(why.starts_with("part 0: area must be"), "{bad}: {why}");
         }
+    }
+
+    #[test]
+    fn feat_a_part_whose_area_holds_no_block_centre_is_named_even_when_it_holds_pixel_centres() {
+        let t: Tex = Tex { name: "A".to_string(), fmt: crate::tex::bntx::ASTC_4X4_SRGB, w: 6, h: 8, gobs: 0, off: 0, size: 0, comp: [2, 3, 4, 5] };
+        let mut parts: Vec<Part> = with_area("[0.5, 0, 0.7, 1]").unwrap();
+        parts.extend(with_area("[0.8, 0.2, 0.9, 0.3]").unwrap());
+        parts.extend(with_area("null").unwrap());
+        assert_eq!(blockless(&t, &parts).unwrap(), vec![0]);
+        assert!(holds(parts[0].area, centre(3, 6), 0.5));
+        let odd: Tex = Tex { fmt: 0x1d01, ..t };
+        assert!(blockless(&odd, &parts).is_err());
     }
 
     fn reds() -> Img {
