@@ -529,7 +529,16 @@ fn built(a: &Nd, p: &Pk, sh: &Shapes, tilts: &Map<String, bool>, g: Option<&Gr>)
             n.set("Scale", am::floats([sc.min as f32; 3]));
         }
     }
-    let fate: Fate = mounted(a, &mut n, from, to, tilts.get(&p.to).copied().unwrap_or(false), d.placement(&p.id).and_then(|x| x.spot.as_ref()), g);
+    let pl: Option<&ed::Placement> = d.placement(&p.id);
+    if let Some(pl) = pl
+        && let Some(ed::ResolvedSpot::Alt(alt)) = ed::resolve_spot(to, pl, 1.0)
+    {
+        let y: f64 = alt.spot.floor_drop.and_then(|drop| d.lifted(&p.to, drop, alt.pos[1])).unwrap_or(alt.pos[1]);
+        set_pos(&mut n, [alt.pos[0] as f32, y as f32, alt.pos[2] as f32]);
+        set_rot(&mut n, [0.0, alt.rot_y.unwrap_or(pl.rot_y) as f32, 0.0]);
+        return Ok((n, Fate::Opened));
+    }
+    let fate: Fate = mounted(a, &mut n, from, to, tilts.get(&p.to).copied().unwrap_or(false), pl.and_then(|x| x.spot.as_ref()), g);
     Ok((n, fate))
 }
 
@@ -2847,5 +2856,47 @@ mod tests {
         assert!(!notes_two[0].contains(';') && !notes_two[0].contains('\u{2014}'));
         let outs_plain: Vec<Ot> = write_extras(&mut rf, &filled_have, &[keese, dead_hand, scrub]).unwrap();
         assert_eq!(outs_plain.len(), outs_two.len());
+    }
+
+    #[test]
+    fn built_relocates_ground_kind_to_alt_spot_and_keeps_flier_and_vanilla_at_primary() {
+        let d: &ed::Data = ed::data().unwrap();
+        let pl: &ed::Placement = d.placement("ebc4852cbd574191").unwrap();
+        let alt: &ed::AltSpot = pl.alt_spot.as_ref().unwrap();
+        let raw_actor: Nd = Nd::Map(vec![
+            ("Gyaml".to_string(), Nd::Str("Enemy_MiddleBoss_FlareDancer".to_string())),
+            ("Hash".to_string(), Nd::U64(pl.hash.unwrap())),
+            ("Rotate".to_string(), Nd::Arr(vec![Nd::F32(0.0), Nd::F32(0.0), Nd::F32(0.0)])),
+            ("Translate".to_string(), Nd::Arr(pl.pos.iter().map(|v| Nd::F32(*v as f32)).collect())),
+        ]);
+        let mut sh: Shapes = Map::new();
+        sh.insert("Enemy_Stalfos".to_string(), (Vec::new(), false));
+        sh.insert("Enemy_Keese".to_string(), (Vec::new(), false));
+        sh.insert("Enemy_MiddleBoss_FlareDancer".to_string(), (Vec::new(), false));
+        let tilts: Map<String, bool> = Map::new();
+        let pk_ground: Pk = Pk {
+            id: pl.id.clone(),
+            hash: pl.hash.unwrap(),
+            map: pl.map.clone(),
+            from: pl.kind.clone(),
+            to: "Enemy_Stalfos".to_string(),
+        };
+        let (n_ground, fate_ground): (Nd, Fate) = built(&raw_actor, &pk_ground, &sh, &tilts, None).unwrap();
+        assert_eq!(fate_ground, Fate::Opened);
+        let p_ground: [f32; 3] = pos(&n_ground).unwrap();
+        assert!((p_ground[0] - alt.pos[0] as f32).abs() < 1e-3);
+        assert!((p_ground[1] - alt.pos[1] as f32).abs() < 1e-3);
+        assert!((p_ground[2] - alt.pos[2] as f32).abs() < 1e-3);
+        let pk_flier: Pk = Pk { to: "Enemy_Keese".to_string(), ..pk_ground.clone() };
+        let (n_flier, _): (Nd, Fate) = built(&raw_actor, &pk_flier, &sh, &tilts, None).unwrap();
+        let p_flier: [f32; 3] = pos(&n_flier).unwrap();
+        assert!((p_flier[0] - pl.pos[0] as f32).abs() < 1e-3);
+        assert!((p_flier[1] - pl.pos[1] as f32).abs() < 1e-3);
+        assert!((p_flier[2] - pl.pos[2] as f32).abs() < 1e-3);
+        let pk_same: Pk = Pk { to: pl.kind.clone(), ..pk_ground };
+        let (n_same, fate_same): (Nd, Fate) = built(&raw_actor, &pk_same, &sh, &tilts, None).unwrap();
+        assert_eq!(fate_same, Fate::Kept);
+        let p_same: [f32; 3] = pos(&n_same).unwrap();
+        assert!((p_same[0] - pl.pos[0] as f32).abs() < 1e-3);
     }
 }

@@ -308,6 +308,28 @@ pub const AIR_DROP: f64 = 0.6;
 pub const OFFERS_FROM: &[&str] = &["region", "region, water from the kind", "point"];
 
 #[derive(Clone, Debug, PartialEq)]
+pub struct AltSpot {
+    pub pos: [f64; 3],
+    pub rot_y: Option<f64>,
+    pub spot: Spot,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ResolvedSpot<'a> {
+    Primary(&'a Spot),
+    Alt(&'a AltSpot),
+}
+
+impl<'a> ResolvedSpot<'a> {
+    pub fn spot(self) -> &'a Spot {
+        match self {
+            ResolvedSpot::Primary(s) => s,
+            ResolvedSpot::Alt(a) => &a.spot,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct Placement {
     pub id: String,
     pub hash: Option<u64>,
@@ -325,6 +347,7 @@ pub struct Placement {
     pub pos: [f64; 3],
     pub rot_y: f64,
     pub spot: Option<Spot>,
+    pub alt_spot: Option<AltSpot>,
     pub drop: Option<String>,
     pub can_be_swapped: bool,
     pub cannot_be_swapped_reason: Option<String>,
@@ -478,6 +501,16 @@ fn spot(v: &J) -> Option<Spot> {
     let offers: Vec<Offer> = v.get("offers")?.as_arr()?.iter().map(offer).collect::<Option<Vec<Offer>>>()?;
     let from: String = text(v.get("offers_from")?).filter(|s| OFFERS_FROM.contains(&s.as_str()))?;
     Some(Spot { offers, floor_drop: or_null(v.get("floor_drop")?, num)?, water_depth: or_null(v.get("water_depth")?, num)?, nearest_open: or_null(v.get("nearest_open")?, open)?, has_voids: or_null(v.get("has_voids")?, J::as_bool)?, offers_from: from, water_near: or_null(v.get("water_near")?, J::as_bool)? })
+}
+
+fn alt_spot(v: &J) -> Option<AltSpot> {
+    let pos: [f64; 3] = vec3(v.get("pos")?)?;
+    let rot_y: Option<f64> = match v.get("rot_y") {
+        None => None,
+        Some(r) => or_null(r, num)?,
+    };
+    let s: Spot = spot(v.get("spot")?)?;
+    Some(AltSpot { pos, rot_y, spot: s })
 }
 
 fn watch(v: &J) -> Option<Watch> {
@@ -648,6 +681,7 @@ fn placement(i: usize, j: &J) -> Res<Placement> {
         pos: must(j, w, "pos", vec3, "three numbers")?,
         rot_y: must(j, w, "rot_y", num, "a number")?,
         spot: maybe(j, w, "spot", spot, "a spot (offers, floor_drop, water_depth, nearest_open)")?,
+        alt_spot: if j.get("alt_spot").is_some() { maybe(j, w, "alt_spot", alt_spot, "an alternate spot (pos, optional rot_y, spot)")? } else { None },
         drop: must(j, w, "drop", |v: &J| or_null(v.get("location")?, text), "an object with location")?,
         can_be_swapped: can,
         cannot_be_swapped_reason: why,
@@ -791,8 +825,32 @@ pub fn fits_at(k: &Kind, s: Option<&Spot>, scale: f64) -> bool {
     fit_why(k, s, scale).is_ok()
 }
 
+pub fn resolve_spot<'a>(k: &Kind, p: &'a Placement, scale: f64) -> Option<ResolvedSpot<'a>> {
+    if let Some(s) = p.spot.as_ref()
+        && fits_at(k, Some(s), scale)
+    {
+        return Some(ResolvedSpot::Primary(s));
+    }
+    if let Some(a) = p.alt_spot.as_ref()
+        && fits_at(k, Some(&a.spot), scale)
+    {
+        return Some(ResolvedSpot::Alt(a));
+    }
+    None
+}
+
+pub fn fit_why_on(k: &Kind, p: &Placement, scale: f64) -> Result<(), W> {
+    match fit_why(k, p.spot.as_ref(), scale) {
+        Ok(()) => Ok(()),
+        Err(e) => match p.alt_spot.as_ref() {
+            Some(a) if fits_at(k, Some(&a.spot), scale) => Ok(()),
+            _ => Err(e),
+        },
+    }
+}
+
 pub fn fits(k: &Kind, p: &Placement) -> bool {
-    fits_at(k, p.spot.as_ref(), 1.0)
+    resolve_spot(k, p, 1.0).is_some()
 }
 
 pub const NEEDS_FIXING: &str = "needs fixing: ";
@@ -868,6 +926,7 @@ pub fn extra_fill(index: usize) -> Res<Vec<Placement>> {
             pos: [x, y, z],
             rot_y,
             spot: Some(Spot { offers, floor_drop: Some(fd), water_depth: None, nearest_open: None, has_voids: Some(false), offers_from: "point".to_string(), water_near: Some(water_near) }),
+            alt_spot: None,
             drop: None,
             can_be_swapped: true,
             cannot_be_swapped_reason: None,
@@ -1012,7 +1071,7 @@ impl Data {
         self.placements
             .iter()
             .filter(|p| p.scope == Scope::Enemy)
-            .filter(|p| self.kind(&p.kind).is_some_and(|k| !fits_at(k, p.spot.as_ref(), p.scale.unwrap_or(1.0))))
+            .filter(|p| self.kind(&p.kind).is_some_and(|k| resolve_spot(k, p, p.scale.unwrap_or(1.0)).is_none()))
             .collect()
     }
 }
@@ -1857,5 +1916,33 @@ mod tests {
         assert!(d.kind("Enemy_Wolfos_White").unwrap().is_miniboss());
         assert!(!d.kind("Enemy_Keese").unwrap().is_miniboss());
         assert_eq!(d.kind("Enemy_Keese").unwrap().kind_type, KindType::Ordinary);
+    }
+
+    #[test]
+    fn alt_spot_keeps_fliers_at_primary_and_relocates_ground_kinds() {
+        let d: &Data = data().unwrap();
+        let poe: &Kind = d.kind("Enemy_Poe").unwrap();
+        let stalfos: &Kind = d.kind("Enemy_Stalfos").unwrap();
+        let ids: [&str; 9] = [
+            "ebc4852cbd574191",
+            "f4abfb38bdc1276c",
+            "897c76ac556e04a3",
+            "f43298a43d17819e",
+            "3ba733d6d8731fe5",
+            "a8708b9b99fccfb9",
+            "fab4f0e793dc9416",
+            "135f2e6f18f389bd",
+            "3041f2e03325ead3",
+        ];
+        for id in ids {
+            let p: &Placement = d.placement(id).unwrap();
+            let s: &Spot = p.spot.as_ref().unwrap();
+            assert!(!s.offers.iter().any(|o| o.anchor == Anchor::Floor), "{id} still offers primary floor");
+            assert!(p.alt_spot.is_some(), "{id} missing alt_spot");
+            assert!(matches!(resolve_spot(poe, p, 1.0), Some(ResolvedSpot::Primary(_))), "{id} poe");
+            assert!(matches!(resolve_spot(stalfos, p, 1.0), Some(ResolvedSpot::Alt(_))), "{id} stalfos");
+            assert!(fits(poe, p), "{id} fits poe");
+            assert!(fits(stalfos, p), "{id} fits stalfos");
+        }
     }
 }

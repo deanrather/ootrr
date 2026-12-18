@@ -163,7 +163,7 @@ pub fn checks(d: &Ed, e: &Entry, p: &Pl) -> Vec<String> {
     }
     if e.at.is_some() {
         out.push(point(e, p));
-    } else if let Err(w) = ed::fit_why(k, p.spot.as_ref(), 1.0) {
+    } else if let Err(w) = ed::fit_why_on(k, p, 1.0) {
         ws.push(w);
     } else if !plan::holds(d, k, p) {
         ws.push(W::Percher);

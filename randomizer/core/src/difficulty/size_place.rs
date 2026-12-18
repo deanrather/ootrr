@@ -6,7 +6,7 @@ use crate::custom_enemies::pack::{self as pk, Made};
 use crate::difficulty::extras::{files, raw, EXT};
 use crate::difficulty::size_clone::{self as sc, GlobalScale};
 use crate::difficulty::size_data::{sized_actor_name, SizeSpec, SizeTable, Tier};
-use crate::enemy_rando::data::{fits_at, Data, Kind, Source as Src, Spot};
+use crate::enemy_rando::data::{fits_at, resolve_spot, Data, Kind, Placement, Source as Src, Spot};
 use crate::enemy_rando::plan::{present, Add, Pick};
 use crate::enemy_rando::swap_mix as mx;
 use crate::enemy_rando::write::{Put, BANC};
@@ -47,8 +47,16 @@ pub fn fitting_tiers(k: &Kind, spot: Option<&Spot>, t: &SizeTable) -> Vec<Tier> 
     t.tiers(&k.id).into_iter().filter(|tier| scale_of(t, &k.id, *tier).is_some_and(|s| fits_at(k, spot, s))).collect()
 }
 
+pub fn fitting_tiers_on(k: &Kind, p: &Placement, t: &SizeTable) -> Vec<Tier> {
+    t.tiers(&k.id).into_iter().filter(|tier| scale_of(t, &k.id, *tier).is_some_and(|s| resolve_spot(k, p, s).is_some())).collect()
+}
+
 pub fn any_fits(k: &Kind, spot: Option<&Spot>, t: &SizeTable) -> bool {
     !fitting_tiers(k, spot, t).is_empty()
+}
+
+pub fn any_fits_on(k: &Kind, p: &Placement, t: &SizeTable) -> bool {
+    !fitting_tiers_on(k, p, t).is_empty()
 }
 
 pub fn roll_tier(tiers: &[Tier], weights: &Tree<Tier, u32>, key: &str) -> Tier {
@@ -85,7 +93,7 @@ pub fn roll(seed: &str, d: &Data, t: &SizeTable, kinds: &Tree<String, String>) -
         let (Some(p), Some(k)) = (d.placement(id), d.kind(kind)) else {
             continue;
         };
-        let tiers: Vec<Tier> = fitting_tiers(k, p.spot.as_ref(), t);
+        let tiers: Vec<Tier> = fitting_tiers_on(k, p, t);
         if tiers.is_empty() {
             continue;
         }
@@ -314,7 +322,7 @@ mod tests {
             let p: &ed::Placement = dd.placement(&r.id).unwrap();
             assert_eq!(p.kind, r.base);
             let k: &Kind = dd.kind(&r.base).unwrap();
-            assert!(fits_at(k, p.spot.as_ref(), scale_of(t, &r.base, r.tier).unwrap()), "{} {:?}", r.id, r.tier);
+            assert!(resolve_spot(k, p, scale_of(t, &r.base, r.tier).unwrap()).is_some(), "{} {:?}", r.id, r.tier);
             assert!(t.spec(&r.base, r.tier).is_some());
         }
         let watched: Set<&str> = plan::termed(dd);
@@ -337,7 +345,7 @@ mod tests {
                 assert!(sized.at[i].iter().any(|x| x.id == k.id), "{} lost {}", p.id, k.id);
             }
             for k in &sized.at[i] {
-                assert!(any_fits(k, p.spot.as_ref(), t), "{} {}", p.id, k.id);
+                assert!(any_fits_on(k, p, t), "{} {}", p.id, k.id);
             }
             wider += sized.at[i].len() - plain.at[i].len();
         }
@@ -354,8 +362,8 @@ mod tests {
             let k: &Kind = dd.kind(&pk.to).unwrap();
             let r: Option<&Resize> = rs.iter().find(|r| r.id == pk.id);
             let tier: Tier = r.map_or(Tier::M, |r| r.tier);
-            assert!(fits_at(k, p.spot.as_ref(), scale_of(t, &pk.to, tier).unwrap()), "{} {} {:?}", pk.id, pk.to, tier);
-            if !fits_at(k, p.spot.as_ref(), 1.0) {
+            assert!(resolve_spot(k, p, scale_of(t, &pk.to, tier).unwrap()).is_some(), "{} {} {:?}", pk.id, pk.to, tier);
+            if resolve_spot(k, p, 1.0).is_none() {
                 assert!(tier < Tier::M);
                 forced += 1;
             }
@@ -442,7 +450,7 @@ mod tests {
         let mut roomy: Option<Resize> = None;
         for (_, p) in plan::present(dd) {
             for k in dd.placeable() {
-                let tiers: Vec<Tier> = fitting_tiers(k, p.spot.as_ref(), t);
+                let tiers: Vec<Tier> = fitting_tiers_on(k, p, t);
                 let Some(small) = tiers.iter().copied().find(|x| *x != Tier::M) else {
                     continue;
                 };
