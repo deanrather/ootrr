@@ -784,7 +784,13 @@ function gedChestRender(list) {
     const room = c.room === null || c.room === undefined ? "" : ` (room ${c.room})`;
     const row = el("div", { className: "ged-chest" + (c.ok ? "" : " off"), style: "padding:3px 6px;border-bottom:1px solid #242a34;" + (c.ok ? "" : "opacity:0.5") });
     row.dataset.name = c.name;
-    row.append(el("div", { textContent: c.name + room, style: "font-weight:600" }));
+    const head = el("div", { style: "display:flex;align-items:center;justify-content:space-between;gap:6px" }, el("span", { textContent: c.name + room, style: "font-weight:600" }));
+    if (Array.isArray(c.pos) && c.pos.length === 3) {
+      const go = el("button", { className: "ged-chest-goto", textContent: "Go to", title: "Move the camera to this chest on the map" });
+      go.addEventListener("click", () => { gedFocus(c.pos); touch(); });
+      head.append(go);
+    }
+    row.append(head);
     if (c.twin) row.append(el("div", { className: "soft", textContent: `Also stands on ${c.twin}` }));
     if (!c.ok) {
       row.append(el("div", { className: "warn ged-chest-why", textContent: `Can't take a gate: ${c.why || c.message || "refused"}` }));
