@@ -508,7 +508,7 @@ impl Graph {
     pub fn target_info(&mut self, seed: &str, slot: i32) -> Res<usize> {
         self.a.add_node(
             &Spec::query("QueryTargetGetTargetInfoActor", seed)
-                .constant(0, "TargetSlot", slot.to_le_bytes().to_vec())
+                .idle(0, "TargetSlot", slot.to_le_bytes().to_vec())
                 .spare(0, "Affinity")
                 .spare(1, "isForbidAttackPermission")
                 .spare(1, "IsTargetInfoUpToDate")
@@ -532,7 +532,7 @@ impl Graph {
 
     pub fn dist_to_target(&mut self, seed: &str, actor: usize, target: (usize, i16)) -> Res<usize> {
         let mut sp: Spec = Spec::node("QueryMathCalcDirAndDistToTarget", seed)
-            .prop(1, "CalcOnXZPlane", flag(false))
+            .prop(1, "CalcOnXZPlane", flag(true))
             .prop(1, "OutputOnlyOnEnter", flag(false))
             .linked(VEC3, "StartPosition", actor, 0)
             .linked(VEC3, "TargetPosition", target.0, target.1)
@@ -563,7 +563,8 @@ impl Graph {
         let me: usize = self.actor_pos(&format!("{tag} me"))?;
         let d: usize = self.dist_to_target(&format!("{tag} dist"), me, (tgt, 3))?;
         let near: usize = self.less_or_equal_f32(&format!("{tag} near"), (d, 0), radius_m, true, on_near, on_far)?;
-        self.bool_switch_out(&format!("{tag} valid"), 1, tgt, 2, near, on_far)
+        let no_tgt: usize = self.wait_frames(&format!("{tag} wait"), 3.0)?;
+        self.bool_switch_out(&format!("{tag} valid"), 1, tgt, 2, near, no_tgt)
     }
 
     pub fn strobe_glow(&mut self, tag: &str, period_frames: f32) -> Res<usize> {
