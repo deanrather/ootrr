@@ -172,7 +172,7 @@ fn f3(p: [f64; 3]) -> [f32; 3] {
 }
 
 fn traced(g: &ed::Gate) -> bool {
-    g.is_gate && g.opens.as_ref().is_some_and(|o| !(o.locations.is_empty() && o.exits.is_empty() && o.entries.is_empty()))
+    g.by_enemies() && g.opens.as_ref().is_some_and(|o| !(o.locations.is_empty() && o.exits.is_empty() && o.entries.is_empty()))
 }
 
 fn build(d: &ed::Data) -> Res<Vec<Gate>> {
@@ -1045,7 +1045,7 @@ pub fn stage_with_puts(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &M
 
 fn guard_souls(d: &ed::Data, g: &Gate, found: &Found, mode: crate::enemy_souls::Mode, overrides: &Map<String, String>) -> Vec<Option<String>> {
     let gid: String = format!("extra/gate_{:02}", g.id);
-    let traced: bool = d.gates.get(&gid).is_some_and(|x| x.is_gate && x.opens.as_ref().is_some_and(|o| !(o.locations.is_empty() && o.exits.is_empty() && o.entries.is_empty())));
+    let traced: bool = d.gates.get(&gid).is_some_and(|x| x.by_enemies() && x.opens.as_ref().is_some_and(|o| !(o.locations.is_empty() && o.exits.is_empty() && o.entries.is_empty())));
     if !traced {
         return Vec::new();
     }
@@ -1353,7 +1353,7 @@ mod tests {
 
     #[test]
     fn a_gate_from_the_editor_parses_and_is_held_out() {
-        let g99: &str = r#""extra/gate_99": {"source": "extra", "setting": "enemy_gates", "map": "SacredForestMeadow", "room": null, "module": null, "timed": false, "opens": null, "watches": [], "requires": null, "is_gate": true, "not_a_gate_reason": null, "guards_can_be_swapped": false, "guards_cannot_be_swapped_reason": "new gate, no guard yet", "barrier": {"name": "t19", "map": "SacredForestMeadow_Child", "walls": [[[-8.13, 114.46, -82.57], [-5.03, 114.47, -82.57]]], "sink": 0.0, "radius": 10.0, "guard_kind": null, "more_kind": null, "loose": [], "scale": 1.0, "closed_forest_only": false, "held": true, "zone": {"center": [-6.4, 103.81, -53.4], "half": [10.0, 10.0], "height": 8.0, "yaw": 0.0}, "spot": [-6.5, 114.5, -70.0]}}"#;
+        let g99: &str = r#""extra/gate_99": {"source": "extra", "setting": "enemy_gates", "map": "SacredForestMeadow", "room": null, "module": null, "timed": false, "opens": null, "watches": [], "targets": [{"kind": "wall", "style": "enemy_barrier_08", "name": "t19", "map": "SacredForestMeadow_Child", "walls": [[[-8.13, 114.46, -82.57], [-5.03, 114.47, -82.57]]], "sink": 0.0, "radius": 10.0, "loose": [], "scale": 1.0, "closed_forest_only": false, "spot": [-6.5, 114.5, -70.0]}], "locks": [], "can_have": {"enemies": {"guard_kind": null, "more_kind": null, "zone": {"center": [-6.4, 103.81, -53.4], "half": [10.0, 10.0], "height": 8.0, "yaw": 0.0}}}, "can_be_swapped": false, "cannot_be_swapped_reason": "new gate, no guard yet", "challenge": null, "special": null, "held": true}"#;
         let base: &str = ed::GATES.trim_end().strip_suffix('}').unwrap().trim_end();
         let text: String = format!("{base},\n{g99}\n}}");
         let d: ed::Data = ed::Data::parse(ed::KINDS, ed::PLACEMENTS, &text).unwrap();
@@ -1429,9 +1429,8 @@ mod tests {
         let empty: &str = r#"{"locations": [], "exits": [], "entries": []}"#;
         let named: &str = r#"{"locations": ["Somewhere"], "exits": [], "entries": []}"#;
         let base: &str = ed::GATES.trim_end().strip_suffix('}').unwrap().trim_end();
-        for (opens, is_gate, held) in [(none, true, true), (empty, true, true), (named, false, true), (named, true, false)] {
-            let why: &str = if is_gate { "null" } else { r#""test""# };
-            let g97: String = format!(r#""extra/gate_97": {{"source": "extra", "setting": "enemy_gates", "map": "SacredForestMeadow", "room": null, "module": null, "timed": false, "opens": {opens}, "watches": [], "requires": null, "is_gate": {is_gate}, "not_a_gate_reason": {why}, "guards_can_be_swapped": false, "guards_cannot_be_swapped_reason": "test gate", "barrier": {{"name": "t97", "map": "SacredForestMeadow_Child", "walls": [[[-8.13, 114.46, -82.57], [-5.03, 114.47, -82.57]]], "sink": 0.0, "radius": 10.0, "guard_kind": null, "more_kind": null, "loose": [], "scale": 1.0, "closed_forest_only": false, "held": false, "zone": null, "spot": [-6.5, 114.5, -70.0]}}}}"#);
+        for (opens, held) in [(none, true), (empty, true), (named, false)] {
+            let g97: String = format!(r#""extra/gate_97": {{"source": "extra", "setting": "enemy_gates", "map": "SacredForestMeadow", "room": null, "module": null, "timed": false, "opens": {opens}, "watches": [], "targets": [{{"kind": "wall", "style": "enemy_barrier_08", "name": "t97", "map": "SacredForestMeadow_Child", "walls": [[[-8.13, 114.46, -82.57], [-5.03, 114.47, -82.57]]], "sink": 0.0, "radius": 10.0, "loose": [], "scale": 1.0, "closed_forest_only": false, "spot": [-6.5, 114.5, -70.0]}}], "locks": [], "can_have": {{"enemies": {{"guard_kind": null, "more_kind": null, "zone": null}}}}, "can_be_swapped": false, "cannot_be_swapped_reason": "test gate", "challenge": null, "special": null, "held": false}}"#);
             let t: Res<ed::Data> = ed::Data::parse(ed::KINDS, ed::PLACEMENTS, &format!("{base},\n{g97}\n}}"));
             if opens != named {
                 let e: String = t.unwrap_err().to_string();
@@ -1439,7 +1438,7 @@ mod tests {
                 continue;
             }
             let built: Vec<Gate> = build(&t.unwrap()).unwrap();
-            assert_eq!(built.iter().find(|g| g.id == 97).unwrap().held, held, "opens {opens}, is_gate {is_gate}");
+            assert_eq!(built.iter().find(|g| g.id == 97).unwrap().held, held, "opens {opens}");
         }
     }
 
@@ -1457,7 +1456,7 @@ mod tests {
         assert_eq!(vec3(a_none, "Rotate"), Some([0.0, 0.0, 0.0]));
         assert_eq!(a_none, a_zero);
 
-        let g98: &str = r#""extra/gate_98": {"source": "extra", "setting": "enemy_gates", "map": "SacredForestMeadow", "room": null, "module": null, "timed": false, "opens": null, "watches": [], "requires": null, "is_gate": true, "not_a_gate_reason": null, "guards_can_be_swapped": false, "guards_cannot_be_swapped_reason": "test gate", "barrier": {"name": "t98", "map": "SacredForestMeadow_Child", "walls": [[[-8.13, 114.46, -82.57], [-5.03, 114.47, -82.57]]], "sink": 0.0, "radius": 10.0, "guard_kind": null, "more_kind": null, "loose": [], "scale": 1.0, "closed_forest_only": false, "held": true, "zone": {"center": [-6.4, 103.81, -53.4], "half": [10.0, 10.0], "height": 8.0, "yaw": 0.75}, "spot": [-6.5, 114.5, -70.0]}}"#;
+        let g98: &str = r#""extra/gate_98": {"source": "extra", "setting": "enemy_gates", "map": "SacredForestMeadow", "room": null, "module": null, "timed": false, "opens": null, "watches": [], "targets": [{"kind": "wall", "style": "enemy_barrier_08", "name": "t98", "map": "SacredForestMeadow_Child", "walls": [[[-8.13, 114.46, -82.57], [-5.03, 114.47, -82.57]]], "sink": 0.0, "radius": 10.0, "loose": [], "scale": 1.0, "closed_forest_only": false, "spot": [-6.5, 114.5, -70.0]}], "locks": [], "can_have": {"enemies": {"guard_kind": null, "more_kind": null, "zone": {"center": [-6.4, 103.81, -53.4], "half": [10.0, 10.0], "height": 8.0, "yaw": 0.75}}}, "can_be_swapped": false, "cannot_be_swapped_reason": "test gate", "challenge": null, "special": null, "held": true}"#;
         let base: &str = ed::GATES.trim_end().strip_suffix('}').unwrap().trim_end();
         let src: String = format!("{base},\n{g98}\n}}");
         let d: ed::Data = ed::Data::parse(ed::KINDS, ed::PLACEMENTS, &src).unwrap();
@@ -3075,7 +3074,7 @@ mod tests {
                     let r: String = room.map_or("null".to_string(), |x| x.to_string());
                     let dir: &str = folder(m);
                     gates.push(format!(
-                        r#""extra/gate_{n}": {{ "source": "extra", "setting": "enemy_gates", "map": "{dir}", "room": {r}, "module": null, "timed": false, "opens": {{ "locations": [{name:?}], "exits": [], "entries": [] }}, "watches": [{{ "placement": "extra/gate/{n}/0", "reads": ["Dead", "Logic_Alive"], "counted": true }}], "requires": null, "is_gate": true, "not_a_gate_reason": null, "guards_can_be_swapped": true, "guards_cannot_be_swapped_reason": null, "target": {{ "kind": "chest", "name": {name:?}, "map": "{m}", "chest_hash": "{h:016x}" }}, "locks": {{ "enemies": {{ "guard_kind": "{kind}", "more_kind": null, "zone": {{ "center": [{:.3}, {:.3}, {:.3}], "half": [3.5, 3.5], "height": 8.0, "yaw": 0.0 }} }} }}, "held": false }}"#,
+                        r#""extra/gate_{n}": {{ "source": "extra", "setting": "enemy_gates", "map": "{dir}", "room": {r}, "module": null, "timed": false, "opens": {{ "locations": [{name:?}], "exits": [], "entries": [] }}, "watches": [{{ "placement": "extra/gate/{n}/0", "reads": ["Dead", "Logic_Alive"], "counted": true }}], "targets": [{{ "kind": "chest", "name": {name:?}, "map": "{m}", "hash": "{h:016x}" }}], "locks": [], "can_have": {{ "enemies": {{ "guard_kind": "{kind}", "more_kind": null, "zone": {{ "center": [{:.3}, {:.3}, {:.3}], "half": [3.5, 3.5], "height": 8.0, "yaw": 0.0 }} }} }}, "can_be_swapped": true, "cannot_be_swapped_reason": null, "challenge": null, "special": null, "held": false }}"#,
                         zone[0], zone[1], zone[2], name = l.name
                     ));
                     places.push(format!(

@@ -1569,7 +1569,7 @@ pub(crate) mod tests {
         let p: Plan = plan(&Settings::default()).unwrap();
         assert!(!p.difficulty.mix.on());
         let ed: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data().unwrap();
-        let g: &crate::enemy_rando::data::Gate = ed.gates.values().find(|g| g.is_gate && g.guards_can_be_swapped && g.opens.as_ref().is_some_and(|o| !o.locations.is_empty())).unwrap();
+        let g: &crate::enemy_rando::data::Gate = ed.gates.values().find(|g| g.by_enemies() && g.can_be_swapped && g.opens.as_ref().is_some_and(|o| !o.locations.is_empty())).unwrap();
         let w: &crate::enemy_rando::data::Placement = g.watches.iter().filter_map(|w| ed.placement(&w.placement)).find(|p| p.kind != "Enemy_Wolfos").unwrap();
         let e: ep::Entry = ep::Entry { map: Some(w.map.clone()), hash: w.hash.unwrap(), kind: "Enemy_Wolfos".to_string(), at: None, yaw: None };
         let (_, none): (World, Vec<EP>) = world_for(&d, &p, None, "s", &[]).unwrap();

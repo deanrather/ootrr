@@ -51,7 +51,7 @@ fn untraced(o: &Option<Op>) -> bool {
 }
 
 fn watched_untraced(d: &Dt) -> Set<&str> {
-    d.gates.values().filter(|g: &&Gt| g.is_gate && untraced(&g.opens)).flat_map(|g| g.watches.iter().map(|w| w.placement.as_str())).collect()
+    d.gates.values().filter(|g: &&Gt| g.by_enemies() && untraced(&g.opens)).flat_map(|g| g.watches.iter().map(|w| w.placement.as_str())).collect()
 }
 
 fn judge_mode(d: &Dt, mode: crate::enemy_souls::Mode, id: &str, map: &str, kind: &str, loose: &Set<&str>) -> Verdict {
@@ -125,7 +125,7 @@ pub fn multi(d: &Dt, rows: &[Row]) -> usize {
         .collect();
     d.gates
         .values()
-        .filter(|g: &&Gt| g.is_gate && !untraced(&g.opens))
+        .filter(|g: &&Gt| g.by_enemies() && !untraced(&g.opens))
         .filter(|g| crate::slice::enemy_rules::watched(d, g).iter().filter_map(|w| by.get(w.as_str())).collect::<Set<&&str>>().len() >= 2)
         .count()
 }
@@ -171,7 +171,7 @@ mod tests {
 
     fn gate(id: &str, opens: &str, watches: &[&str]) -> String {
         let w: Vec<String> = watches.iter().map(|p| format!("{{\"placement\": \"{p}\", \"reads\": [], \"counted\": true}}")).collect();
-        format!("\"{id}\": {{\"map\": \"M\", \"room\": null, \"module\": null, \"timed\": false, \"opens\": {opens}, \"watches\": [{}], \"requires\": null, \"is_gate\": true, \"not_a_gate_reason\": null, \"guards_can_be_swapped\": true, \"guards_cannot_be_swapped_reason\": null}}", w.join(", "))
+        format!("\"{id}\": {{\"map\": \"M\", \"room\": null, \"module\": null, \"timed\": false, \"opens\": {opens}, \"watches\": [{}], \"targets\": [{{\"kind\": \"door\", \"hash\": \"0000000000000001\"}}], \"locks\": [{{\"type\": \"enemies\"}}], \"can_have\": {{}}, \"can_be_swapped\": true, \"cannot_be_swapped_reason\": null, \"challenge\": null, \"special\": null}}", w.join(", "))
     }
 
     const TRACED: &str = r#"{"locations": ["L"], "exits": [], "entries": []}"#;
@@ -225,7 +225,7 @@ mod tests {
         let d: &Dt = dd().unwrap();
         let r: Vec<Row> = bound(d, true, &[], &[]);
         let mut seen: usize = 0;
-        for g in d.gates.values().filter(|g| g.is_gate && untraced(&g.opens)) {
+        for g in d.gates.values().filter(|g| g.by_enemies() && untraced(&g.opens)) {
             for w in &g.watches {
                 if let Some(x) = r.iter().find(|x| x.id == w.placement) {
                     assert_eq!(x.verdict, Verdict::Unbound(Why::UntracedGate), "{} under {}", x.id, g.id);

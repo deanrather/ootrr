@@ -26,6 +26,8 @@ pub const EXTRA_FILLS: [&[u8]; 10] = [
 pub const KINDS_FILE: &str = "data/enemy_kinds.json";
 pub const PLACEMENTS_FILE: &str = "data/enemy_placements.json";
 pub const GATES_FILE: &str = "data/gates.json";
+pub const GATES_SPEC: &str = "docs/features/gates/spec.md";
+pub const OLD_GATE_FIELDS: [&str; 7] = ["is_gate", "not_a_gate_reason", "guards_can_be_swapped", "guards_cannot_be_swapped_reason", "barrier", "target", "requires"];
 pub const RANK_MIN: u8 = 1;
 pub const RANK_MAX: u8 = 10;
 
@@ -391,20 +393,22 @@ pub struct Gate {
     pub timed: bool,
     pub opens: Option<Opens>,
     pub watches: Vec<Watch>,
-    pub requires: Option<String>,
-    pub is_gate: bool,
-    pub not_a_gate_reason: Option<String>,
-    pub guards_can_be_swapped: bool,
-    pub guards_cannot_be_swapped_reason: Option<String>,
+    pub can_be_swapped: bool,
+    pub cannot_be_swapped_reason: Option<String>,
     pub shut_in: bool,
     pub target: Option<Target>,
-    pub locks: Vec<Lock>,
+    pub locks: Vec<String>,
+    pub can_have: Vec<Lock>,
     pub held: bool,
 }
 
 impl Gate {
+    pub fn by_enemies(&self) -> bool {
+        self.source == Source::Extra || self.locks.iter().any(|l| l == gl::ENEMIES)
+    }
+
     pub fn qualifies(&self) -> bool {
-        self.is_gate && self.guards_can_be_swapped && self.opens.is_some()
+        self.by_enemies() && self.can_be_swapped && self.opens.is_some()
     }
 }
 
@@ -682,51 +686,91 @@ fn zone(v: &J) -> Option<Zone> {
     Some(Zone { center: vec3(v.get("center")?)?, half, height: num(v.get("height")?)?, yaw: num(v.get("yaw")?)? })
 }
 
-fn barrier(j: &J, w: &str) -> Res<Barrier> {
+fn barrier(j: &J, w: &str, l: &Lock, held: bool) -> Res<Barrier> {
+    must(j, w, "style", |v: &J| text(v).filter(|s| gl::STYLES.contains(&s.as_str())), "one of the game's enemy barriers")?;
     Ok(Barrier {
         name: must(j, w, "name", text, "text")?,
         map: must(j, w, "map", text, "text")?,
         walls: must(j, w, "walls", |v: &J| v.as_arr()?.iter().map(wall).collect(), "a list of [a, b] wall ends")?,
         sink: must(j, w, "sink", num, "a number")?,
         radius: must(j, w, "radius", num, "a number")?,
-        guard_kind: maybe(j, w, "guard_kind", text, "text")?,
-        more_kind: maybe(j, w, "more_kind", text, "text")?,
+        guard_kind: l.guard_kind.clone(),
+        more_kind: l.more_kind.clone(),
         loose: must(j, w, "loose", |v: &J| v.as_arr()?.iter().map(vec3).collect(), "a list of points")?,
         scale: must(j, w, "scale", num, "a number")?,
         closed_forest_only: must(j, w, "closed_forest_only", J::as_bool, "true or false")?,
-        held: must(j, w, "held", J::as_bool, "true or false")?,
-        zone: if j.get("zone").is_some() { maybe(j, w, "zone", zone, "an object with center, half, height and yaw")? } else { None },
+        held,
+        zone: l.zone.clone(),
         spot: if j.get("spot").is_some() { maybe(j, w, "spot", |v: &J| vec3(v).map(|p: [f64; 3]| [p[0] as f32, p[1] as f32, p[2] as f32]), "three numbers")? } else { None },
     })
 }
 
-fn target(j: &J, w: &str) -> Res<Target> {
-    if must(j, w, "kind", text, "text")? != "chest" {
-        return Err(bad(w, "kind", "is not chest"));
-    }
-    let chest: u64 = must(j, w, "chest_hash", |v: &J| text(v).filter(|s| s.len() == 16).and_then(|s| u64::from_str_radix(&s, 16).ok()), "16 hex digits")?;
+fn chest(j: &J, w: &str) -> Res<Target> {
+    let chest: u64 = must(j, w, "hash", |v: &J| text(v).filter(|s| s.len() == 16).and_then(|s| u64::from_str_radix(&s, 16).ok()), "16 hex digits")?;
     Ok(Target::Chest { name: must(j, w, "name", text, "text")?, map: must(j, w, "map", text, "text")?, chest })
 }
 
-fn locks(j: &J, w: &str) -> Res<Vec<Lock>> {
-    let all: &[(String, J)] = j.as_obj().ok_or_else(|| bad(w, "locks", "is not an object"))?;
-    if all.is_empty() {
+fn can_have(j: &J, w: &str, extra: bool) -> Res<Vec<Lock>> {
+    let all: &[(String, J)] = j.as_obj().ok_or_else(|| bad(w, "can_have", "is not an object"))?;
+    if extra && all.is_empty() {
         return Err(gl::refused(w, Gw::NoLock));
     }
     let mut out: Vec<Lock> = Vec::new();
     for (k, v) in all {
-        let Some(kind) = gl::KINDS.iter().find(|(n, _)| n == k).map(|(_, x)| *x) else {
-            return Err(gl::refused(w, Gw::UnknownLock));
-        };
-        let at: String = format!("{w} locks {k}");
-        out.push(Lock {
-            kind,
-            guard_kind: maybe(v, &at, "guard_kind", text, "text")?,
-            more_kind: maybe(v, &at, "more_kind", text, "text")?,
-            zone: maybe(v, &at, "zone", zone, "an object with center, half, height and yaw")?,
-        });
+        let at: String = format!("{w} can_have {k}");
+        match gl::KINDS.iter().find(|(n, _)| n == k).map(|(_, x)| *x) {
+            Some(kind) => out.push(Lock {
+                kind,
+                guard_kind: maybe(v, &at, "guard_kind", text, "text")?,
+                more_kind: maybe(v, &at, "more_kind", text, "text")?,
+                zone: maybe(v, &at, "zone", zone, "an object with center, half, height and yaw")?,
+            }),
+            None if !extra && k == gl::SILVER_RUPEES => {
+                must(v, &at, "tag", text, "text")?;
+            }
+            None => return Err(gl::refused(w, Gw::UnknownLock)),
+        }
     }
     Ok(out)
+}
+
+fn lock_type(v: &J, w: &str) -> Res<String> {
+    let t: String = must(v, w, "type", text, "text")?;
+    if !gl::LOCKS.contains(&t.as_str()) {
+        return Err(gl::refused(w, Gw::UnknownLock));
+    }
+    Ok(t)
+}
+
+fn target_kind(v: &J, w: &str) -> Res<String> {
+    must(v, w, "kind", |x: &J| text(x).filter(|s| gl::TARGETS.contains(&s.as_str())), "door, chest, wall, ice, net or other")
+}
+
+fn fold(gates: &mut Tree<String, Gate>) {
+    let parts: Vec<String> = gates.keys().filter(|k| k.contains('#')).cloned().collect();
+    for id in parts {
+        let base: &str = id.split('#').next().unwrap_or(&id);
+        let joins: bool = match (gates.get(base), gates.get(&id)) {
+            (Some(b), Some(p)) => b.by_enemies() && p.by_enemies() && b.opens == p.opens,
+            _ => false,
+        };
+        if !joins {
+            continue;
+        }
+        if let Some(p) = gates.remove(&id) {
+            if let Some(b) = gates.get_mut(base) {
+                b.watches.extend(p.watches);
+                b.watches.sort_by(|x, y| x.placement.cmp(&y.placement));
+            }
+        }
+    }
+}
+
+fn shadow(gates: &mut Tree<String, Gate>) {
+    let free: std::collections::BTreeSet<String> = gates.values().filter(|g| g.qualifies()).flat_map(|g| g.watches.iter().map(|w| w.placement.clone())).collect();
+    for g in gates.values_mut().filter(|g| g.by_enemies() && !g.qualifies()) {
+        g.watches.retain(|w| !free.contains(&w.placement));
+    }
 }
 
 fn refusals(d: &Data) -> Res<()> {
@@ -742,30 +786,42 @@ fn refusals(d: &Data) -> Res<()> {
 fn gate(id: &str, j: &J) -> Res<Gate> {
     let w: String = format!("{GATES_FILE} {id}");
     let w: &str = &w;
-    let can: bool = must(j, w, "guards_can_be_swapped", J::as_bool, "true or false")?;
-    let why: Option<String> = reason(j, w, "guards_can_be_swapped", "guards_cannot_be_swapped_reason", can)?;
-    let is: bool = must(j, w, "is_gate", J::as_bool, "true or false")?;
-    let not: Option<String> = reason(j, w, "is_gate", "not_a_gate_reason", is)?;
-    let barrier: Option<Barrier> = match j.get("barrier") {
-        Some(b) => Some(barrier(b, &format!("{w} barrier"))?),
-        None => None,
-    };
+    if let Some(f) = OLD_GATE_FIELDS.iter().find(|f| j.get(f).is_some()) {
+        return Err(bad(w, f, "is from Schema v1, the old form of the file"));
+    }
     let source: Source = if j.get("source").is_some() { must(j, w, "source", word(PLACE_SOURCES), "vanilla or extra")? } else { Source::Vanilla };
-    let chest: Option<Target> = match j.get("target") {
-        Some(t) => Some(target(t, &format!("{w} target"))?),
-        None => None,
-    };
-    if (source == Source::Extra && barrier.is_some() == chest.is_some()) || (source != Source::Extra && chest.is_some()) || (barrier.is_some() && j.get("locks").is_some()) {
+    let extra: bool = source == Source::Extra;
+    let ts: &[J] = field(j, w, "targets")?.as_arr().ok_or_else(|| gl::refused(w, Gw::Shape))?;
+    let ls: &[J] = field(j, w, "locks")?.as_arr().ok_or_else(|| gl::refused(w, Gw::Shape))?;
+    if (!extra && (ls.is_empty() || j.get("held").is_some())) || (extra && (ts.len() != 1 || !ls.is_empty())) {
         return Err(gl::refused(w, Gw::Shape));
     }
-    let (target, locks, held): (Option<Target>, Vec<Lock>, bool) = match (&barrier, chest) {
-        (Some(b), _) => (Some(Target::Wall { name: b.name.clone(), map: b.map.clone() }), vec![Lock { kind: Lk::Enemies, guard_kind: b.guard_kind.clone(), more_kind: b.more_kind.clone(), zone: b.zone.clone() }], b.held),
-        (None, Some(t)) => (Some(t), locks(field(j, w, "locks")?, w)?, must(j, w, "held", J::as_bool, "true or false")?),
-        (None, None) => (None, Vec::new(), false),
+    let at: String = format!("{w} targets");
+    let kinds: Vec<String> = ts.iter().map(|t| target_kind(t, &at)).collect::<Res<Vec<String>>>()?;
+    let wall_or_chest: Option<(&J, &str)> = ts.first().zip(kinds.first()).filter(|(t, k)| extra && (*k == "chest" || (*k == "wall" && t.get("hash").is_none()))).map(|(t, k)| (t, k.as_str()));
+    if extra && wall_or_chest.is_none() {
+        return Err(gl::refused(w, Gw::Shape));
+    }
+    let locks: Vec<String> = ls.iter().map(|l| lock_type(l, &format!("{w} locks"))).collect::<Res<Vec<String>>>()?;
+    let can_have: Vec<Lock> = can_have(field(j, w, "can_have")?, w, extra)?;
+    let held: bool = if extra { must(j, w, "held", J::as_bool, "true or false")? } else { false };
+    let none: Lock = Lock { kind: Lk::Enemies, guard_kind: None, more_kind: None, zone: None };
+    let (target, barrier): (Option<Target>, Option<Barrier>) = match wall_or_chest {
+        Some((t, "wall")) => {
+            let b: Barrier = barrier(t, &at, can_have.iter().find(|l| l.kind == Lk::Enemies).unwrap_or(&none), held)?;
+            (Some(Target::Wall { name: b.name.clone(), map: b.map.clone() }), Some(b))
+        }
+        Some((t, _)) => (Some(chest(t, &at)?), None),
+        None => (None, None),
     };
+    let can: bool = must(j, w, "can_be_swapped", J::as_bool, "true or false")?;
+    let why: Option<String> = reason(j, w, "can_be_swapped", "cannot_be_swapped_reason", can)?;
+    maybe(j, w, "challenge", text, "text")?;
+    maybe(j, w, "special", text, "text")?;
     Ok(Gate {
         target,
         locks,
+        can_have,
         held,
         id: id.to_string(),
         barrier,
@@ -777,11 +833,8 @@ fn gate(id: &str, j: &J) -> Res<Gate> {
         timed: must(j, w, "timed", J::as_bool, "true or false")?,
         opens: maybe(j, w, "opens", |v: &J| Some(Opens { locations: texts(v.get("locations")?)?, exits: texts(v.get("exits")?)?, entries: texts(v.get("entries")?)? }), "null (not traced) or an object with locations, exits and entries")?,
         watches: must(j, w, "watches", |v: &J| v.as_arr()?.iter().map(watch).collect(), "a list of watched placements")?,
-        requires: maybe(j, w, "requires", text, "text")?,
-        is_gate: is,
-        not_a_gate_reason: not,
-        guards_can_be_swapped: can,
-        guards_cannot_be_swapped_reason: why,
+        can_be_swapped: can,
+        cannot_be_swapped_reason: why,
         shut_in: if j.get("shut_in").is_some() { must(j, w, "shut_in", J::as_bool, "true or false")? } else { false },
     })
 }
@@ -978,12 +1031,14 @@ impl Data {
         }
         let gj: J = parsed(gates, GATES_FILE)?;
         for (id, j) in entries(&gj, GATES_FILE)? {
-            let g: Gate = gate(id, j)?;
+            let g: Gate = gate(id, j).map_err(|e| E::Msg(format!("{e} (gates follow Schema v2 of {GATES_SPEC})")))?;
             if let Some(m) = g.watches.iter().find(|m| !d.ids.contains_key(&m.placement)) {
                 return Err(bad(&format!("{GATES_FILE} {id}"), "watches", &format!("names {}, not in {PLACEMENTS_FILE}", m.placement)));
             }
             d.gates.insert(id.clone(), g);
         }
+        fold(&mut d.gates);
+        shadow(&mut d.gates);
         refusals(&d)?;
         Ok(d)
     }
@@ -1014,14 +1069,6 @@ impl Data {
 
     pub fn gate(&self, id: &str) -> Option<&Gate> {
         self.gates.get(id)
-    }
-
-    pub fn is_gate(&self, gate: &str) -> bool {
-        self.gate(gate).is_none_or(|g| g.is_gate)
-    }
-
-    pub fn guards_can_be_swapped(&self, gate: &str) -> bool {
-        self.gate(gate).is_some_and(|g| g.guards_can_be_swapped)
     }
 
     pub fn fits(&self, kind: &str, placement: &str) -> bool {
@@ -1082,13 +1129,14 @@ mod tests {
     const KIND: &str = r#"{"name": "K", "source": "vanilla", "type": "ordinary", "base": null, "family": "K", "soul": null, "can_kill": null, "dies_by_sword": null, "dies_by_bomb": null, "dies_by_boomerang": null, "dies_by_stick": null, "dies_by_slingshot": null, "dies_by_hammer": null, "dies_by_dins_fire": null, "dies_by_hookshot": null, "dies_by_shield": null, "dies_by_bow": null, "dies_by_fire_arrows": null, "movement": "walks", "anchors": ["floor"], "body": null, "scale": null, "needs": {"clear_radius": 1.0, "headroom": 2.0}, "enters_voids": null, "spawns_alone": true, "companions": [], "max_per_room": null, "drops": null, "outputs": null, "can_be_randomly_placed": RAND, "can_be_hand_placed": HAND}"#;
 
     #[test]
-    fn an_added_gate_without_a_barrier_is_refused_by_name() {
-        let t: &str = r#"{"source": "extra", "map": "M", "room": null, "module": null, "opens": null, "requires": null, "timed": false, "watches": [], "guards_can_be_swapped": true, "is_gate": true}"#;
+    fn an_added_gate_without_a_chest_or_a_built_wall_is_refused_by_name() {
+        let t: &str = r#"{"source": "extra", "map": "M", "room": null, "module": null, "opens": null, "timed": false, "watches": [], "targets": [{"kind": "door", "hash": "0000000000000001"}], "locks": [], "can_have": {}, "can_be_swapped": true, "cannot_be_swapped_reason": null, "challenge": null, "special": null, "held": true}"#;
         let j: J = parsed(t, "t").unwrap();
         let e: String = gate("extra/gate_99", &j).unwrap_err().to_string();
-        assert!(e.contains("extra/gate_99") && e.contains("barrier"), "{e}");
-        let v: J = parsed(&t.replace("extra", "vanilla"), "t").unwrap();
-        assert!(gate("X/y", &v).unwrap().barrier.is_none());
+        assert!(e.contains("extra/gate_99") && e.contains("refused shape"), "{e}");
+        let v: J = parsed(&t.replace("\"extra\"", "\"vanilla\"").replace("\"locks\": []", r#""locks": [{"type": "switch"}]"#).replace(", \"held\": true", ""), "t").unwrap();
+        let g: Gate = gate("X/y", &v).unwrap();
+        assert!(g.barrier.is_none() && g.target.is_none() && !g.by_enemies() && !g.qualifies());
     }
 
     fn one_kind(can: &str) -> String {
@@ -1142,7 +1190,7 @@ mod tests {
         let d: &Data = data().unwrap();
         let ranked: usize = d.kinds.values().filter(|k| k.rank.is_some()).count();
         println!("kinds {} placements {} gates {} ranks {ranked}", d.kinds.len(), d.placements.len(), d.gates.len());
-        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (359, 1085, 123));
+        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (359, 1085, 323));
         assert_eq!(ranked, 149);
         let split: Vec<&Placement> = d.placements.iter().filter(|p| p.source == Source::Vanilla && p.id.contains('/')).collect();
         for p in &split {
@@ -1474,11 +1522,65 @@ mod tests {
         assert!(e.contains(PLACEMENTS_FILE) && e.contains(" a: field hash is missing"), "{e}");
         let e: String = Data::parse(&ok, "[", "{}").unwrap_err().to_string();
         assert!(e.contains(PLACEMENTS_FILE), "{e}");
-        let e: String = Data::parse(&ok, "[]", r#"{"M/1": {"map": "M", "is_gate": true, "not_a_gate_reason": null, "guards_can_be_swapped": true}}"#).unwrap_err().to_string();
-        assert!(e.contains(GATES_FILE) && e.contains("field room is missing"), "{e}");
+        let e: String = Data::parse(&ok, "[]", &GATE.replace("OPENS", "null").replace("\"room\": null, ", "")).unwrap_err().to_string();
+        assert!(e.contains(GATES_FILE) && e.contains("field room is missing") && e.contains(GATES_SPEC), "{e}");
     }
 
-    const GATE: &str = r#"{"M/1": {"map": "M", "room": null, "module": null, "timed": false, "opens": OPENS, "watches": [], "requires": null, "is_gate": true, "not_a_gate_reason": null, "guards_can_be_swapped": true, "guards_cannot_be_swapped_reason": null}}"#;
+    const GATE: &str = r#"{"M/1": {"map": "M", "room": null, "module": null, "timed": false, "opens": OPENS, "watches": [], "targets": [{"kind": "door", "hash": "0000000000000001"}], "locks": [{"type": "enemies"}], "can_have": {}, "can_be_swapped": true, "cannot_be_swapped_reason": null, "challenge": null, "special": null}}"#;
+    const OLD_GATE: &str = r#"{"M/1": {"map": "M", "room": null, "module": null, "timed": false, "opens": null, "watches": [], "requires": null, "is_gate": true, "not_a_gate_reason": null, "guards_can_be_swapped": true, "guards_cannot_be_swapped_reason": null}}"#;
+
+    #[test]
+    fn a_gate_in_the_old_form_is_refused_with_the_spec_named() {
+        let ok: String = one_kind("true");
+        let e: String = Data::parse(&ok, "[]", OLD_GATE).unwrap_err().to_string();
+        println!("OLD FORM: {e}");
+        assert!(e.contains(GATES_FILE) && e.contains("M/1") && e.contains("Schema v1") && e.contains(GATES_SPEC), "{e}");
+        for f in OLD_GATE_FIELDS {
+            let old: String = GATE.replace("OPENS", "null").replace("\"timed\"", &format!("\"{f}\": null, \"timed\""));
+            let e: String = Data::parse(&ok, "[]", &old).unwrap_err().to_string();
+            assert!(e.contains(&format!("field {f} is from Schema v1")) && e.contains(GATES_SPEC), "{f}: {e}");
+        }
+        assert!(Data::parse(&ok, "[]", &GATE.replace("OPENS", "null")).is_ok());
+    }
+
+    #[test]
+    fn an_enemies_gate_that_can_be_swapped_counts_only_guards_that_can_be() {
+        let d: &Data = data().unwrap();
+        let raw: J = parsed(GATES, GATES_FILE).unwrap();
+        let mut wrong: Vec<String> = Vec::new();
+        let mut checked: usize = 0;
+        for (id, g) in entries(&raw, GATES_FILE).unwrap() {
+            let enemies: bool = g.get("locks").and_then(J::as_arr).unwrap().iter().any(|l| l.get("type").and_then(J::as_str) == Some(gl::ENEMIES));
+            if g.get("source").and_then(J::as_str) == Some("extra") || !enemies || g.get("can_be_swapped").and_then(J::as_bool) != Some(true) {
+                continue;
+            }
+            checked += 1;
+            for w in g.get("watches").and_then(J::as_arr).unwrap() {
+                let p: &str = w.get("placement").and_then(J::as_str).unwrap();
+                if w.get("counted").and_then(J::as_bool) == Some(true) && d.placement(p).is_some_and(|x| !x.can_be_swapped) {
+                    wrong.push(format!("{id}: {p}"));
+                }
+            }
+        }
+        println!("SWAPPABLE enemies gates checked: {checked}");
+        assert!(checked > 0 && wrong.is_empty(), "can_be_swapped is true but a counted guard cannot be swapped: {wrong:?}");
+    }
+
+    #[test]
+    fn a_split_room_loads_as_one_gate_and_a_fixed_gate_does_not_hold_a_guard_another_gate_swaps() {
+        let d: &Data = data().unwrap();
+        let ids = |g: &Gate| -> Vec<String> { g.watches.iter().map(|w| w.placement.clone()).collect() };
+        let gtg: &Gate = d.gate("GerudoTrainingGround/GerudoTrainingGround_Level_Room_03_Prefab_9aa9").unwrap();
+        let jabu: &Gate = d.gate("InsideJabuJabuBelly/InsideJabuJabuBelly_Level_Room_08_Prefab_da71").unwrap();
+        assert_eq!(ids(gtg), ["179c11d66d11584d", "4701ac950da685ba", "5c68565daaa00f8f", "75ea604bc3edb8b3", "7c4da02c124c27df", "885322e72c3749e9", "eb851e9f9e513d1a", "eeec48c556250c8d"]);
+        assert_eq!((ids(jabu), jabu.can_be_swapped), (vec!["00318ae0175d94a1".to_string(), "315d3ae3f96db58c".to_string(), "dc2c5f2130084b8c".to_string()], true));
+        assert!(d.gates.keys().all(|k| !k.ends_with("#reverse") && !k.ends_with("#tentacle")));
+        assert!(d.gate("GerudoTrainingGround/GerudoTrainingGround_Level_Room_04_Prefab_5200").is_some_and(|g| g.by_enemies() && g.watches.is_empty()));
+        let swapped: std::collections::BTreeSet<&str> = d.gates.values().filter(|g| g.qualifies()).flat_map(|g| g.watches.iter().map(|w| w.placement.as_str())).collect();
+        assert!(d.gates.values().filter(|g| !g.qualifies()).all(|g| g.watches.iter().all(|w| !swapped.contains(w.placement.as_str()))));
+        assert_eq!(crate::enemy_rando::plan::gate_keeps(d).len(), 50);
+        assert!(d.gates.values().filter(|g| !g.by_enemies()).all(|g| g.watches.is_empty() && g.target.is_none()));
+    }
 
     #[test]
     fn a_gate_opens_null_when_not_traced_and_an_empty_object_when_it_guards_nothing() {

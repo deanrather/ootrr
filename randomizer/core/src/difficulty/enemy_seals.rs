@@ -421,7 +421,7 @@ struct Prompt {
 
 fn gate_souls(d: &ed::Data, rows: &[Row], g: &Gate, mode: crate::enemy_souls::Mode) -> Vec<String> {
     let gid: String = format!("extra/gate_{:02}", g.id);
-    let traced: bool = d.gates.get(&gid).is_some_and(|x| x.is_gate && x.opens.as_ref().is_some_and(|o| !(o.locations.is_empty() && o.exits.is_empty() && o.entries.is_empty())));
+    let traced: bool = d.gates.get(&gid).is_some_and(|x| x.by_enemies() && x.opens.as_ref().is_some_and(|o| !(o.locations.is_empty() && o.exits.is_empty() && o.entries.is_empty())));
     if !traced {
         return Vec::new();
     }

@@ -22,7 +22,12 @@ pub enum Kind {
     Enemies,
 }
 
-pub const KINDS: &[(&str, Kind)] = &[("enemies", Kind::Enemies)];
+pub const ENEMIES: &str = "enemies";
+pub const SILVER_RUPEES: &str = "silver_rupees";
+pub const KINDS: &[(&str, Kind)] = &[(ENEMIES, Kind::Enemies)];
+pub const LOCKS: [&str; 10] = [ENEMIES, SILVER_RUPEES, "switch", "eye", "torches", "small_key", "boss_key", "puzzle", "other", "unknown"];
+pub const TARGETS: [&str; 6] = ["door", "chest", "wall", "ice", "net", "other"];
+pub const STYLES: [&str; 3] = ["enemy_barrier_01", "enemy_barrier_06", "enemy_barrier_08"];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Lock {
@@ -78,8 +83,8 @@ pub enum Why {
 }
 
 pub const WHYS: &[(Why, &str, u8, &str)] = &[
-    (Why::Shape, "shape", 1, "it needs either a barrier or a target, not both and not neither"),
-    (Why::NoLock, "no_lock", 1, "its target has no lock"),
+    (Why::Shape, "shape", 1, "its targets do not fit its source: a custom gate shuts one chest or one built wall (v1: a barrier or a target, not both), a vanilla gate has a lock"),
+    (Why::NoLock, "no_lock", 1, "nothing can open its target"),
     (Why::UnknownLock, "unknown_lock", 1, "it names a kind of lock the build does not know"),
     (Why::NotAChest, "not_a_chest", 2, "no chest with that id stands in the game files"),
     (Why::Invisible, "invisible", 2, "the chest is invisible"),
@@ -96,7 +101,7 @@ pub const WHYS: &[(Why, &str, u8, &str)] = &[
     (Why::NoKillRule, "no_kill_rule", 5, "a guard's kind has no kill rule"),
     (Why::NothingBeatsIt, "nothing_beats_it", 5, "Link at that map's age has nothing that beats a guard"),
     (Why::NotBySword, "not_by_sword", 5, "a guard at a shut-in gate does not die to the Kokiri Sword"),
-    (Why::GuardsFixed, "guards_fixed", 6, "guards_can_be_swapped is false"),
+    (Why::GuardsFixed, "guards_fixed", 6, "can_be_swapped is false"),
     (Why::OpensNothing, "opens_nothing", 7, "it is not held and opens nothing"),
 ];
 
@@ -173,7 +178,7 @@ pub fn record(d: &Data, cat: Option<&Catalog>, g: &Gate) -> Option<Why> {
     let Some((map, h)) = g.target.as_ref().and_then(|t| t.chest().map(|h| (t.map(), h))) else {
         return None;
     };
-    if !g.guards_can_be_swapped {
+    if !g.can_be_swapped {
         return Some(Why::GuardsFixed);
     }
     let cat: &Catalog = cat?;
@@ -203,7 +208,7 @@ pub fn record(d: &Data, cat: Option<&Catalog>, g: &Gate) -> Option<Why> {
     if ages.iter().any(|a| *a != me) && ages.iter().any(|a| !have.contains(a)) {
         return Some(Why::OneAgeOnly);
     }
-    let l: &Lock = g.locks.iter().find(|l| l.kind == Kind::Enemies)?;
+    let l: &Lock = g.can_have.iter().find(|l| l.kind == Kind::Enemies)?;
     if l.zone.is_none() {
         return Some(Why::NoZone);
     }
@@ -316,7 +321,7 @@ pub fn game(d: &Data, cat: &Catalog, f: &Facts, g: &Gate) -> Option<Why> {
         return Some(y);
     }
     let room: Option<i64> = f.at.get(&h).into_iter().flatten().find(|s| s.map == map).and_then(|s| s.room);
-    let l: &Lock = g.locks.iter().find(|l| l.kind == Kind::Enemies)?;
+    let l: &Lock = g.can_have.iter().find(|l| l.kind == Kind::Enemies)?;
     if room.is_some() && guard_kinds(d, g, l).iter().any(|(_, r)| *r != room) {
         return Some(Why::OtherRoom);
     }
@@ -329,8 +334,8 @@ pub fn pick<'a>(d: &'a Data, g: &'a Gate) -> Option<&'a Lock> {
         Some(n) if g.target.as_ref().is_some_and(|t| t.chest().is_some()) => d.gates.values().filter(|x| x.opens.as_ref().is_some_and(|o| o.locations.contains(n))).collect(),
         _ => vec![g],
     };
-    let k: Kind = KINDS.iter().map(|(_, k)| *k).find(|k| peers.iter().all(|p| p.locks.iter().any(|l| l.kind == *k)))?;
-    g.locks.iter().find(|l| l.kind == k)
+    let k: Kind = KINDS.iter().map(|(_, k)| *k).find(|k| peers.iter().all(|p| p.can_have.iter().any(|l| l.kind == *k)))?;
+    g.can_have.iter().find(|l| l.kind == k)
 }
 
 pub fn rule(d: &Data, g: &Gate, l: &Lock, by: &Map<&str, &str>) -> Res<Set<String>> {
@@ -496,7 +501,7 @@ mod tests {
         assert_eq!(armos, Set::from(["can_kill_armos".to_string()]));
         assert!(rule(d, g, l, &Map::new()).unwrap().is_empty(), "no pick asks nothing");
         let mut fixed: Gate = g.clone();
-        fixed.guards_can_be_swapped = false;
+        fixed.can_be_swapped = false;
         assert!(rule(d, &fixed, l, &picked(g, "Enemy_Amos")).unwrap().is_empty(), "fixed guards ask nothing");
         let shut: &Gate = d.gate("extra/gate_04").unwrap();
         let l4: &Lock = pick(d, shut).unwrap();
@@ -511,7 +516,7 @@ mod tests {
         let mut both: Data = both_ages();
         let ks: Vec<Kind> = both.gates.values().map(|g| pick(&both, g).unwrap().kind).collect();
         assert_eq!(ks, [Kind::Enemies, Kind::Enemies]);
-        both.gates.get_mut("extra/gate_42").unwrap().locks.clear();
+        both.gates.get_mut("extra/gate_42").unwrap().can_have.clear();
         assert_eq!(pick(&both, both.gate("extra/gate_41").unwrap()), None, "the adult's record offers no enemies lock, so the child's gets none either");
     }
 

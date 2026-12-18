@@ -162,7 +162,7 @@ pub(crate) fn watched(d: &Ed, g: &Eg) -> Vec<String> {
 pub(crate) fn kills(d: &Ed, g: &Eg, by: &Map<&str, &str>) -> Res<Set<String>> {
     let mut hs: Set<String> = Set::new();
     let ids: Vec<String> = watched(d, g);
-    if !g.guards_can_be_swapped || g.shut_in || !ids.iter().any(|i| by.contains_key(i.as_str())) {
+    if !g.can_be_swapped || g.shut_in || !ids.iter().any(|i| by.contains_key(i.as_str())) {
         return Ok(hs);
     }
     for id in &ids {
@@ -230,7 +230,7 @@ fn with_kills(d: &Ed, souls: &[(String, String, String)], mode: crate::enemy_sou
 }
 
 fn traced(g: &Eg) -> Option<&Op> {
-    g.opens.as_ref().filter(|o| g.is_gate && !(o.locations.is_empty() && o.exits.is_empty() && o.entries.is_empty()))
+    g.opens.as_ref().filter(|o| g.by_enemies() && !(o.locations.is_empty() && o.exits.is_empty() && o.entries.is_empty()))
 }
 
 pub fn per_placement_term(d: &Ed, p: &Pl, by: &Map<&str, &str>) -> Res<String> {
@@ -596,7 +596,7 @@ mod tests {
         let mut spots: usize = 0;
         let mut gates: usize = 0;
         let mut bad: Vec<String> = Vec::new();
-        for g in ed.gates.values().filter(|g| g.is_gate && g.guards_can_be_swapped && g.opens.is_some()) {
+        for g in ed.gates.values().filter(|g| g.by_enemies() && g.can_be_swapped && g.opens.is_some()) {
             let o: &ed::Opens = g.opens.as_ref().unwrap();
             let t: Term = Term { gate: g.id.clone(), term: "can_kill_wolfos".to_string(), locations: o.locations.clone(), exits: o.exits.iter().chain(o.entries.iter()).map(|x| way(x, &g.id).unwrap()).collect(), age: gate_age(ed, g) };
             let mut s: Spec = crate::slice::logic::spec(&d, &KILLS).unwrap();
@@ -754,7 +754,7 @@ mod tests {
         }
         println!("10 random seeds: {picked} with picks, {differ} with a kill term");
         assert!(picked == 10 && differ > 0);
-        let g: &ed::Gate = ed.gates.values().find(|g| g.is_gate && g.guards_can_be_swapped && g.opens.as_ref().is_some_and(|o| !o.locations.is_empty())).unwrap();
+        let g: &ed::Gate = ed.gates.values().find(|g| g.by_enemies() && g.can_be_swapped && g.opens.as_ref().is_some_and(|o| !o.locations.is_empty())).unwrap();
         let w: &ed::Placement = g.watches.iter().filter_map(|w| ed.placement(&w.placement)).find(|p| p.source == Sr::Vanilla && p.kind != "Enemy_Wolfos").unwrap();
         let e: crate::enemy_rando::swap_plando::Entry = crate::enemy_rando::swap_plando::Entry { map: Some(w.map.clone()), hash: w.hash.unwrap(), kind: "Enemy_Wolfos".to_string(), at: None, yaw: None };
         let (_, ps): (crate::world::World, Vec<Pk>) = world_for(&d, &off, None, "kill-1", std::slice::from_ref(&e)).unwrap();
