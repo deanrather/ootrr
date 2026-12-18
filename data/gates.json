@@ -14340,5 +14340,226 @@
     "challenge": null,
     "special": null,
     "held": false
+  },
+  "extra/gate_24": {
+    "source": "extra",
+    "setting": "enemy_gates",
+    "map": "HyruleField",
+    "room": null,
+    "module": null,
+    "timed": false,
+    "opens": {
+      "locations": [
+        "HF South Poe Chest"
+      ],
+      "exits": [],
+      "entries": []
+    },
+    "watches": [
+      {
+        "placement": "extra/gate/24/0",
+        "reads": [
+          "Dead",
+          "Logic_Alive"
+        ],
+        "counted": true
+      }
+    ],
+    "targets": [
+      {
+        "kind": "chest",
+        "name": "HF South Poe Chest",
+        "map": "HyruleField_Adult",
+        "hash": "10266fe15a73cb29",
+        "pos": [
+          -5.732,
+          146.19,
+          406.862
+        ]
+      }
+    ],
+    "locks": [],
+    "can_have": {
+      "enemies": {
+        "guard_kind": "Enemy_Lizalfos",
+        "more_kind": null,
+        "zone": {
+          "center": [
+            -0.46,
+            146.19,
+            404.46
+          ],
+          "half": [
+            15.57,
+            11.04
+          ],
+          "height": 8.0,
+          "yaw": 0.0
+        }
+      }
+    },
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
+    "challenge": null,
+    "special": null,
+    "held": false
+  },
+  "extra/gate_25": {
+    "source": "extra",
+    "setting": "enemy_gates",
+    "map": "ZoraRiver",
+    "room": null,
+    "module": null,
+    "timed": false,
+    "opens": {
+      "locations": [
+        "ZR Open Grotto Chest"
+      ],
+      "exits": [],
+      "entries": []
+    },
+    "watches": [
+      {
+        "placement": "extra/gate/25/0",
+        "reads": [
+          "Dead",
+          "Logic_Alive"
+        ],
+        "counted": true
+      },
+      {
+        "placement": "extra/hand/d8c254d4d4613cd5",
+        "reads": [
+          "Dead",
+          "Logic_Alive"
+        ],
+        "counted": true
+      },
+      {
+        "placement": "extra/hand/603539266cb7e399",
+        "reads": [
+          "Dead",
+          "Logic_Alive"
+        ],
+        "counted": true
+      }
+    ],
+    "targets": [
+      {
+        "kind": "chest",
+        "name": "ZR Open Grotto Chest",
+        "map": "ZoraRiver_Adult",
+        "hash": "7aa865b1d1bc6070",
+        "pos": [
+          -16.722,
+          74.929,
+          29.726
+        ]
+      }
+    ],
+    "locks": [],
+    "can_have": {
+      "enemies": {
+        "guard_kind": "Enemy_Lizalfos",
+        "more_kind": null,
+        "zone": {
+          "center": [
+            -16.74,
+            74.929,
+            29.26
+          ],
+          "half": [
+            8.82,
+            8.16
+          ],
+          "height": 8.0,
+          "yaw": 0.0
+        }
+      }
+    },
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
+    "challenge": "zr_open_grotto_chest",
+    "special": null,
+    "held": false
+  },
+  "extra/gate_26": {
+    "source": "extra",
+    "setting": "enemy_gates",
+    "map": "ZoraRiver",
+    "room": null,
+    "module": null,
+    "timed": false,
+    "opens": {
+      "locations": [
+        "ZR Open Grotto Chest"
+      ],
+      "exits": [],
+      "entries": []
+    },
+    "watches": [
+      {
+        "placement": "extra/gate/26/0",
+        "reads": [
+          "Dead",
+          "Logic_Alive"
+        ],
+        "counted": true
+      },
+      {
+        "placement": "extra/gate/26/1",
+        "reads": [
+          "Dead",
+          "Logic_Alive"
+        ],
+        "counted": true
+      },
+      {
+        "placement": "extra/gate/26/2",
+        "reads": [
+          "Dead",
+          "Logic_Alive"
+        ],
+        "counted": true
+      }
+    ],
+    "targets": [
+      {
+        "kind": "chest",
+        "name": "ZR Open Grotto Chest",
+        "map": "ZoraRiver_Child",
+        "hash": "7aa865b1d1bc6070",
+        "pos": [
+          -16.722,
+          74.929,
+          29.726
+        ]
+      }
+    ],
+    "locks": [],
+    "can_have": {
+      "enemies": {
+        "guard_kind": "Enemy_Lizalfos",
+        "more_kind": null,
+        "zone": {
+          "center": [
+            -16.74,
+            74.929,
+            29.26
+          ],
+          "half": [
+            8.82,
+            8.16
+          ],
+          "height": 8.0,
+          "yaw": 0.0
+        }
+      }
+    },
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
+    "challenge": "zr_open_grotto_chest",
+    "special": null,
+    "held": false
   }
 }
