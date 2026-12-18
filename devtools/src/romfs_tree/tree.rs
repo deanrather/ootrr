@@ -212,10 +212,6 @@ pub(super) fn archive_in<'p>(path: &'p str, known: impl Fn(&str) -> bool) -> Opt
     ends.map(|i| (&path[..i], path.get(i + 1..).unwrap_or(""))).find(|(a, _)| is_archive(a) && known(a))
 }
 
-pub(super) fn archive_of<'p>(ix: &Index, path: &'p str) -> Option<(&'p str, &'p str)> {
-    archive_in(path, |a| ix.has(a))
-}
-
 pub fn children(fs: &mut Files, ix: &mut Index, look: &Look, path: &str, from: usize) -> Res<Option<Page>> {
     checked(path)?;
     if let Some((arc, inner)) = archive_in(path, |a| ix.has(a) || look.mark(a).is_some()) {

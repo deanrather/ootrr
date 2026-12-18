@@ -8,10 +8,11 @@ use ootrr_core::sarc;
 use ootrr_core::zs;
 
 use crate::files::Files;
+use crate::mods::Mod;
 use crate::romfs_tree::layout::Row;
 use crate::romfs_tree::names::readable;
 use crate::romfs_tree::preview;
-use crate::romfs_tree::tree::{Index, Look, archive_in, archive_of, checked, is_archive, last, parent};
+use crate::romfs_tree::tree::{Index, Look, archive_in, checked, is_archive, last, parent};
 
 const ACTORS: &str = "Pack/Actor/";
 const GRAPH: &str = "#tab=romfs&sub=graph&g=";
@@ -43,29 +44,46 @@ pub fn logic_maps(summary: &Json) -> Vec<(String, String)> {
     gs.iter().filter_map(|g| Some((g.get("logic")?.as_str()?.to_string(), g.get("map")?.as_str()?.to_string()))).collect()
 }
 
-pub fn of(fs: &mut Files, ix: &Index, look: &Look, facts: &Facts, path: &str) -> Res<Option<Json>> {
+pub fn of(fs: &mut Files, ix: &Index, look: &Look, facts: &Facts, m: Option<&Mod>, path: &str) -> Res<Option<Json>> {
     checked(path)?;
-    if let Some((arc, inner)) = archive_of(ix, path)
+    if let Some((arc, inner)) = archive_in(path, |a| ix.has(a) || m.is_some_and(|m| m.is_file(a)))
         && !inner.is_empty()
     {
-        return member(fs, look, facts, arc, inner);
+        return member(fs, ix, look, facts, m, arc, inner);
     }
-    if ix.has(path) {
-        let b: Vec<u8> = fs.read(path)?;
-        let v: Vec<String> = viewers(look, facts, path);
-        return Ok(Some(file(fs, look, facts, path, path, &b, v)?));
+    for own in [true, false] {
+        if let Some(b) = copy(fs, ix, m, path, own)? {
+            let v: Vec<String> = viewers(look, facts, path);
+            return Ok(Some(file(fs, look, facts, path, path, &b, v)?));
+        }
     }
-    Ok((path.is_empty() || !ix.under(&format!("{path}/")).is_empty()).then(|| folder(look, path, path)))
+    let added: bool = m.is_some_and(|m| m.is_dir(path));
+    Ok((path.is_empty() || added || !ix.under(&format!("{path}/")).is_empty()).then(|| folder(look, path, path)))
 }
 
-fn member(fs: &mut Files, look: &Look, facts: &Facts, arc: &str, inner: &str) -> Res<Option<Json>> {
-    let es: Vec<sarc::Entry> = sarc::parse(&fs.read_zs(arc)?)?;
-    let path: String = format!("{arc}/{inner}");
-    if let Some(e) = es.iter().find(|e| e.name == inner) {
-        return Ok(Some(file(fs, look, facts, &path, inner, &e.data, actor_route(arc, inner))?));
+fn copy(fs: &mut Files, ix: &Index, m: Option<&Mod>, p: &str, own: bool) -> Res<Option<Vec<u8>>> {
+    match m {
+        Some(m) if own => m.read(p),
+        _ if !own && ix.has(p) => Ok(Some(fs.read(p)?)),
+        _ => Ok(None),
     }
+}
+
+fn member(fs: &mut Files, ix: &Index, look: &Look, facts: &Facts, m: Option<&Mod>, arc: &str, inner: &str) -> Res<Option<Json>> {
+    let path: String = format!("{arc}/{inner}");
     let pre: String = format!("{inner}/");
-    Ok(es.iter().any(|e| e.name.starts_with(&pre)).then(|| folder(look, &path, inner)))
+    let mut dir: bool = false;
+    for own in [true, false] {
+        let Some(b) = copy(fs, ix, m, arc, own)? else {
+            continue;
+        };
+        let es: Vec<sarc::Entry> = sarc::parse(&fs.unpack(&b)?)?;
+        if let Some(e) = es.iter().find(|e| e.name == inner) {
+            return Ok(Some(file(fs, look, facts, &path, inner, &e.data, actor_route(arc, inner))?));
+        }
+        dir |= es.iter().any(|e| e.name.starts_with(&pre));
+    }
+    Ok(dir.then(|| folder(look, &path, inner)))
 }
 
 fn actor_route(arc: &str, inner: &str) -> Vec<String> {
@@ -202,7 +220,7 @@ mod tests {
         let look: Look = Look { layout: Some(&l), kinds: &k, changes: None, only: false };
         let ix: Index = Index::build(&fs, &look).unwrap();
         let facts: Facts = Facts { rst: None, groups: Some(vec![("Room_Prefab_1.logic.root".into(), "Graveyard_Child".into()), ("Room_Prefab_1.logic.root".into(), "Kakariko_Adult".into()), ("Other.logic.root".into(), "Nope".into())]) };
-        let mut ask = |p: &str| of(&mut fs, &ix, &look, &facts, p).unwrap();
+        let mut ask = |p: &str| of(&mut fs, &ix, &look, &facts, None, p).unwrap();
 
         let m: Json = ask("Banc/Graveyard/Graveyard_Child_Static.bcett.byml.zs").unwrap();
         assert_eq!((get(&m, "kind").as_str(), get(&m, "readable").as_str(), get(&m, "real_name").as_str()), (Some("file"), Some("Graveyard (child, static)"), Some("Graveyard_Child_Static.bcett.byml.zs")));
@@ -240,7 +258,7 @@ mod tests {
             assert!(ask(gone).is_none(), "{gone}");
         }
         for bad in ["../x", "Banc//Graveyard", "Banc/"] {
-            assert!(of(&mut fs, &ix, &look, &facts, bad).is_err(), "{bad}");
+            assert!(of(&mut fs, &ix, &look, &facts, None, bad).is_err(), "{bad}");
         }
         std::fs::remove_dir_all(&d).unwrap();
     }
@@ -270,7 +288,7 @@ mod tests {
         let mut ix: Index = Index::build(&fs, &look).unwrap();
         let facts: Facts = Facts::default();
         let mut desc = |p: &str| -> (Json, Json) {
-            let j: Json = of(&mut fs, &ix, &look, &facts, p).unwrap().unwrap();
+            let j: Json = of(&mut fs, &ix, &look, &facts, None, p).unwrap().unwrap();
             (get(&j, "description").clone(), j.get("format").cloned().unwrap_or(Json::Null))
         };
         assert_eq!(desc("AI/g.ainb"), (Json::from("game-wide graphs"), Json::from("AINB")));
@@ -299,7 +317,7 @@ mod tests {
         let ix: Index = Index::build(&fs, &look).unwrap();
         let mut facts: Facts = Facts::default();
         facts.load(&mut fs).unwrap();
-        let mut ask = |p: &str| of(&mut fs, &ix, &look, &facts, p).unwrap().unwrap();
+        let mut ask = |p: &str| of(&mut fs, &ix, &look, &facts, None, p).unwrap().unwrap();
         let g: Json = ask("Banc/Graveyard/Graveyard_Child_Static.bcett.byml.zs");
         assert_eq!(get(&g, "dict").as_i64(), Some(3));
         assert!(get(&g, "unpacked").as_i64() > get(&g, "size").as_i64());

@@ -798,8 +798,12 @@ function fakeMods(log) {
       if (p === "Banc/Shape.bin") return d({ kind: "hex", game: { size: 16, hash: "0badf00d" }, mod: { size: 20, hash: "cafebabe" }, note: null });
       if (p === "Banc/New.bin") return [200, { path: p, same: false, change: "added", mod: { kind: "hex", bytes: "0a0b" } }];
     }
-    if (path === "/api/romfs/file" && q.get("path") === "Banc/New.bin") return [404, { error: "the game has no file or folder Banc/New.bin" }];
-    return fakeDetails(path, q);
+    const [st, j] = fakeDetails(path, q);
+    if (path === "/api/romfs/file" && st === 404 && on) {
+      const p = q.get("path");
+      return [200, { kind: "file", path: p, real_name: p.split("/").pop(), readable: "Mod's " + p.split("/").pop(), description: null, source: null, edited_by: null, format: null, size: 2, unpacked: 2, dict: null, rst: null, viewers: [], preview: { kind: "hex", bytes: "0a0b", note: null } }];
+    }
+    return [st, j];
   };
 }
 
@@ -906,9 +910,18 @@ test("feat: a changed pack lists added, removed and changed members, and a membe
 test("feat: text shows a diff per label, other files their sizes and hashes, and an added file its preview", async () => {
   const t = await modsAt("tab=romfs&sub=files&path=Banc/Text.msbt&mod=0");
   assert.deepEqual(diffRows(t), [["fx-changed", "Hello", "Hi", "Hey"]]);
-  assert.equal(findAll(t.ui.details, n => n.className === "fx-err").length, 0, "the game's own 404 gives way to the diff");
   const h = await modsAt("tab=romfs&sub=files&path=Banc/Shape.bin&mod=0");
   assert.deepEqual(diffRows(h), [["", "Size", "16 bytes", "20 bytes"], ["", "Hash", "0badf00d", "cafebabe"]]);
   const a = await modsAt("tab=romfs&sub=files&path=Banc/New.bin&mod=0");
-  assert.match(textOf(a.ui.details), /^Banc\/New\.binChangesAdded by the modFirst 256 bytes0000  0a 0b$/);
+  assert.match(textOf(a.ui.details), /ChangesAdded by the modFirst 256 bytes0000  0a 0b/);
+});
+
+test("bug: a file the mod adds shows no details panel, only its path and the diff", async () => {
+  const a = await modsAt("tab=romfs&sub=files&path=Banc/New.bin&mod=0");
+  assert.ok(a.state.urls.includes("/api/romfs/file?path=" + encodeURIComponent("Banc/New.bin") + "&mod=0"), "the details are asked with the mod");
+  assert.equal(kids(a.ui.details, "H3")[0].textContent, "Mod's New.bin");
+  assert.equal(findAll(a.ui.details, n => n.className === "fx-err").length, 0);
+  assert.match(textOf(a.ui.details), /Size2 bytes/);
+  const g = await modsAt("tab=romfs&sub=files&path=Banc/New.bin&mod=none");
+  assert.match(textOf(g.ui.details), /the game has no file or folder Banc\/New\.bin/, "the game alone still says the file is missing");
 });

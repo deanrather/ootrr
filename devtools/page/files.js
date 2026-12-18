@@ -474,11 +474,8 @@
     if (!box) return;
     if (!path) { box.replaceChildren(); return; }
     box.replaceChildren(mk("div", { className: "fx-wait", textContent: "Loading..." }));
-    const [file, diff] = await Promise.all([getJson("/api/romfs/file?path=" + encodeURIComponent(path)).then(d => ({ d }), e => ({ e })), loadDiff(path)]);
-    let view;
-    if (!file.e) view = detailsView(file.d, diff);
-    else if (diff) view = [mk("div", { className: "fx-path", textContent: path }), ...diff];
-    else view = [mk("div", { className: "fx-err", textContent: file.e.message || String(file.e) })];
+    const [file, diff] = await Promise.all([getJson("/api/romfs/file?path=" + encodeURIComponent(path) + modQuery()).then(d => ({ d }), e => ({ e })), loadDiff(path)]);
+    const view = file.e ? [mk("div", { className: "fx-err", textContent: file.e.message || String(file.e) })] : detailsView(file.d, diff);
     if (mine === F.detailSeq) box.replaceChildren(...view);
   }
 
