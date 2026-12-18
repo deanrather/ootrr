@@ -1943,6 +1943,13 @@ mod tests {
             assert!(matches!(resolve_spot(stalfos, p, 1.0), Some(ResolvedSpot::Alt(_))), "{id} stalfos");
             assert!(fits(poe, p), "{id} fits poe");
             assert!(fits(stalfos, p), "{id} fits stalfos");
+            if let Some(item_pos) = p.item_spot {
+                assert_eq!(item_pos, p.alt_spot.as_ref().unwrap().pos, "{id} item_spot still at hazard");
+            }
+        }
+        let lava: [&str; 4] = ["FireTemple", "DeathMountainCrater", "GerudoTrainingGround", "InsideGanonCastle"];
+        for p in d.placements.iter().filter(|p| p.kind == "Enemy_Bubble_Red" && lava.contains(&p.map.as_str())) {
+            assert!(p.item_spot.is_none(), "{} lava red bubble still has item_spot", p.id);
         }
     }
 }
