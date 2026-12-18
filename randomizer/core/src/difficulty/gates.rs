@@ -3211,7 +3211,9 @@ mod tests {
         }
         let got: Vec<bool> = {
             let mut s: crate::search::Search = crate::search::Search::new(&w);
-            for i in (0..w.items.len()).filter(|i| !w.items.event[*i]) {
+            // A dungeon's "Cleared" event is a state of the world, not a door: the Lake Hylia chest waits for
+            // the Water Temple to be cleared but stands on open ground.
+            for i in (0..w.items.len()).filter(|i| !w.items.event[*i] || w.items.names[*i].ends_with(" Cleared")) {
                 s.add(i, 9);
             }
             s.settle(&crate::world::Placement::new(w.locs.len()), true);
