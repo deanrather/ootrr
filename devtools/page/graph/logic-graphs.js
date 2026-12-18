@@ -1,7 +1,7 @@
 (function () {
   'use strict';
   var BASE = '/data/logic-graphs/';
-  var HASH_KEYS = ['m', 'g', 'n', 'f', 'fm', 'fg', 'fe', 'ff', 'fk', 'fs', 'fd', 'fv', 'gate', 'gv', 'gm', 'q', 'nb', 'no', 'c', 'gd', 'h', 'd'];
+  var HASH_KEYS = ['m', 'g', 'n', 'f', 'fm', 'fg', 'fe', 'ff', 'fk', 'fs', 'fd', 'fv', 'gate', 'gv', 'gm', 'q', 'nb', 'no', 'c', 'gd', 'h', 'd', 'mod'];
   var NODE_FAMILIES = ['ActorLogic', 'GameData', 'Operate', 'Hold/Trigger', 'other'];
   var SOURCE_LABELS = { map: 'map logic', kind: 'enemy kinds', ai: 'AI graphs' };
   var ROLES = ['trigger', 'enemy', 'counter', 'flag', 'event', 'door', 'chest', 'switch', 'timer', 'other'];
@@ -106,22 +106,23 @@
     });
   }
 
-  function loadAi(kind) {
-    var k = 'ai:' + kind;
-    if (!CACHE[k]) CACHE[k] = getJson(BASE + 'ai/' + enc(kind) + '.json').catch(function (e) { delete CACHE[k]; throw e; });
+  function loadModded(k, url) {
+    k += '@' + S.mod;
+    if (!CACHE[k]) CACHE[k] = getJson(S.mod ? url + '&mod=' + enc(S.mod) : url).catch(function (e) { delete CACHE[k]; throw e; });
     return CACHE[k];
+  }
+
+  function loadAi(kind) {
+    if (!S.mod) return loadModded('ai:' + kind, BASE + 'ai/' + enc(kind) + '.json');
+    return loadModded('ai:' + kind, '/api/graph/ai?kind=' + enc(kind));
   }
 
   function loadSeq(file) {
-    var k = 'seq:' + file;
-    if (!CACHE[k]) CACHE[k] = getJson('/api/graph/ainb?path=' + enc(file)).catch(function (e) { delete CACHE[k]; throw e; });
-    return CACHE[k];
+    return loadModded('seq:' + file, '/api/graph/ainb?path=' + enc(file));
   }
 
   function loadEvFlow(file) {
-    var k = 'evflow:' + file;
-    if (!CACHE[k]) CACHE[k] = getJson('/api/graph/eventflow?name=' + enc(file)).catch(function (e) { delete CACHE[k]; throw e; });
-    return CACHE[k];
+    return loadModded('evflow:' + file, '/api/graph/eventflow?name=' + enc(file));
   }
 
   function loadMap(m) {
@@ -1849,11 +1850,11 @@
   }
 
   function applyState(next) {
-    var old = currentViewKey();
+    var old = currentViewKey(), oldMod = S.mod;
     S = next;
     resolveGateRoute();
     resolveWholeMapRoute();
-    var gchg = currentViewKey() !== old;
+    var gchg = currentViewKey() !== old || S.mod !== oldMod;
     syncControls();
     applyFilters();
     if (typeof Palette !== 'undefined' && IDX) { if (S.q.trim() && !currentViewKey()) Palette.open(S.q); else Palette.close(); }
