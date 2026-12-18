@@ -158,7 +158,9 @@ mod tests {
             return;
         };
         let l: Layout = Layout::load(&f).unwrap();
-        assert_eq!(l.rows.len(), 188);
+        let paths: std::collections::BTreeSet<&str> = l.rows.iter().map(|r| r.path.as_str()).collect();
+        assert_eq!(paths.len(), l.rows.len(), "two rows share a path");
+        assert_eq!(path_of(&l, "").as_deref(), Some(""));
         assert_eq!(path_of(&l, "Banc/Graveyard").as_deref(), Some("Banc/*"));
         assert_eq!(path_of(&l, "Component/BSAParam").as_deref(), Some("Component/*"));
         assert!(l.json.get("viewer_keys").and_then(|k| k.get("{path}")).is_some());
