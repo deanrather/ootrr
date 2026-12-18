@@ -2316,7 +2316,7 @@
       "headroom": 0.981
     },
     "enters_voids": true,
-    "enters_voids_note": "seen in the Spirit Temple room under the Anubis room: a Leever Giant following Link onto the void-marked sand lost its life and died",
+    "enters_voids_note": "a Leever Giant following Link onto void-marked sand in the Spirit Temple lost its life and died; small Leevers are marked with it on the user's order",
     "spawns_alone": null,
     "companions": [],
     "max_per_room": 20,

@@ -27,6 +27,7 @@ pub const PLACEMENTS_FILE: &str = "data/enemy_placements.json";
 pub const GATES_FILE: &str = "data/gates.json";
 pub const RANK_MIN: u8 = 1;
 pub const RANK_MAX: u8 = 10;
+const VOID_REACH: f64 = 3.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Anchor {
@@ -422,6 +423,7 @@ pub struct Data {
     keeps: Map<u64, usize>,
     hashes: Map<u64, Vec<usize>>,
     voids: Set<(String, Option<i64>)>,
+    void_pts: Vec<(String, [f64; 3])>,
 }
 
 fn bad(w: &str, f: &str, what: &str) -> E {
@@ -894,7 +896,7 @@ pub fn extra_fill(index: usize) -> Res<Vec<Placement>> {
         let fd: f64 = parse_f64(c[9], w, "floor_drop")?;
         let offers: Vec<Offer> = parse_offers(c[10], w)?;
         let water_near: bool = offers.iter().any(|o| matches!(o.anchor, Anchor::WaterSurface | Anchor::Underwater));
-        let voids: bool = d.voids.contains(&(c[1].to_string(), room));
+        let voids: bool = d.voided(c[1], room, [x, y, z]);
         out.push(Placement {
             id: c[0].to_string(),
             hash: None,
@@ -967,8 +969,11 @@ impl Data {
             }
             d.placements.push(p);
         }
-        d.voids = d.placements.iter().filter(|p| p.spot.as_ref().is_some_and(|s| s.has_voids == Some(true))).map(|p| (p.map.clone(), p.room)).collect();
-        for p in d.placements.iter_mut().filter(|p| p.source == Source::Extra && d.voids.contains(&(p.map.clone(), p.room))) {
+        let holed: Vec<&Placement> = d.placements.iter().filter(|p| p.spot.as_ref().is_some_and(|s| s.has_voids == Some(true))).collect();
+        d.voids = holed.iter().filter(|p| p.room.is_some()).map(|p| (p.map.clone(), p.room)).collect();
+        d.void_pts = holed.iter().filter(|p| p.room.is_none() && p.source == Source::Vanilla).map(|p| (p.map.clone(), p.pos)).collect();
+        let marks: Vec<bool> = d.placements.iter().map(|p| p.source == Source::Extra && d.voided(&p.map, p.room, p.pos)).collect();
+        for (p, _) in d.placements.iter_mut().zip(marks).filter(|(_, m)| *m) {
             if let Some(s) = p.spot.as_mut() {
                 s.has_voids = Some(true);
             }
@@ -986,6 +991,13 @@ impl Data {
             d.gates.insert(id.clone(), g);
         }
         Ok(d)
+    }
+
+    fn voided(&self, map: &str, room: Option<i64>, at: [f64; 3]) -> bool {
+        match room {
+            Some(_) => self.voids.contains(&(map.to_string(), room)),
+            None => self.void_pts.iter().any(|(m, v)| m == map && (v[0] - at[0]).hypot(v[2] - at[2]) <= VOID_REACH),
+        }
     }
 
     pub fn kind(&self, id: &str) -> Option<&Kind> {
@@ -1284,7 +1296,7 @@ mod tests {
         let known: Vec<(&str, Option<bool>)> = d.kinds.values().filter(|k| k.enters_voids.is_some()).map(|k| (k.id.as_str(), k.enters_voids)).collect();
         assert_eq!(known, [("Enemy_C_DarkLink", Some(true)), ("Enemy_C_Leever", Some(true)), ("Enemy_C_LeeverGiant", Some(true)), ("Enemy_C_TektiteRed", Some(true)), ("Enemy_MiddleBoss_DarkLink", Some(true)), ("Enemy_Spike", Some(true)), ("Enemy_Stalfos", Some(false)), ("Enemy_Tektite_Red", Some(true))]);
         for k in d.kinds.values() {
-            assert_eq!(k.enters_voids.is_some(), k.enters_voids_note.as_deref().is_some_and(|n| n.contains("seen")), "{}", k.id);
+            assert_eq!(k.enters_voids.is_some(), k.enters_voids_note.as_deref().is_some_and(|n| n.contains("seen") || n.contains("on the user's order")), "{}", k.id);
             if let Some(b) = k.base.as_deref().and_then(|b| d.kind(b)).filter(|b| b.enters_voids.is_some()) {
                 assert_eq!(k.enters_voids, b.enters_voids, "{} takes {}'s", k.id, b.id);
             }
@@ -1324,14 +1336,22 @@ mod tests {
     fn bug_a_kind_that_enters_voids_is_added_as_an_extra_in_a_room_with_a_void() {
         let d: &Data = data().unwrap();
         let ks: Vec<&Kind> = d.kinds.values().filter(|k| k.enters_voids == Some(true)).collect();
-        let rooms: std::collections::BTreeSet<(&str, Option<i64>)> = d.placements.iter().filter(|p| p.source == Source::Vanilla && p.spot.as_ref().is_some_and(|s| s.has_voids == Some(true))).map(|p| (p.map.as_str(), p.room)).collect();
+        let holed: Vec<&Placement> = d.placements.iter().filter(|p| p.source == Source::Vanilla && p.spot.as_ref().is_some_and(|s| s.has_voids == Some(true))).collect();
+        let rooms: std::collections::BTreeSet<(&str, Option<i64>)> = holed.iter().filter(|p| p.room.is_some()).map(|p| (p.map.as_str(), p.room)).collect();
+        let gap = |p: &Placement| -> f64 { holed.iter().filter(|v| v.room.is_none() && v.map == p.map).map(|v| ((v.pos[0] - p.pos[0]).powi(2) + (v.pos[2] - p.pos[2]).powi(2)).sqrt()).fold(f64::INFINITY, f64::min) };
         let fills: Vec<Placement> = (0..extra_fill_count()).map(extra_fill).collect::<Res<Vec<Vec<Placement>>>>().unwrap().concat();
         let all: Vec<&Placement> = d.placements.iter().filter(|p| p.source == Source::Extra).chain(fills.iter()).collect();
-        let voided: Vec<&&Placement> = all.iter().filter(|p| rooms.contains(&(p.map.as_str(), p.room))).collect();
+        let voided: Vec<&&Placement> = all.iter().filter(|p| if p.room.is_some() { rooms.contains(&(p.map.as_str(), p.room)) } else { gap(p) <= VOID_REACH }).collect();
         let pit: Vec<&&&Placement> = voided.iter().filter(|p| p.map == "SpiritTemple" && p.room == Some(21)).collect();
-        println!("{} void kinds, {} extra points, {} in rooms with a void, {} in SpiritTemple room 21", ks.len(), all.len(), voided.len(), pit.len());
-        assert!(ks.len() >= 3 && !pit.is_empty());
         let open = |p: &Placement| -> Option<Spot> { p.spot.clone().map(|s| Spot { has_voids: Some(false), ..s }) };
+        let null: usize = voided.iter().filter(|p| p.room.is_none()).count();
+        let spear: usize = all.iter().filter(|p| p.spot.as_ref().is_some_and(|s| s.has_voids == Some(true)) && open(p).as_ref().is_some_and(crate::custom_enemies::moblin_spear::room_for)).count();
+        println!("{} void kinds, {} extra points, {} in rooms with a void ({null} with no room number), {} in SpiritTemple room 21, {spear} refused to the spear Moblin by the void rule", ks.len(), all.len(), voided.len(), pit.len());
+        assert!(ks.len() >= 3 && !pit.is_empty());
+        let spike: &Kind = d.kind("Enemy_Spike").unwrap();
+        let field: Vec<&&Placement> = all.iter().filter(|p| p.map == "HyruleField" && p.room.is_none() && gap(p) > 50.0).collect();
+        println!("{} Hyrule Field extra points over 50 m from a void, {} fit a Spike", field.len(), field.iter().filter(|p| fit_why(spike, p.spot.as_ref(), 1.0).is_ok()).count());
+        assert!(field.iter().any(|p| fit_why(spike, p.spot.as_ref(), 1.0).is_ok()));
         let mut bad: Vec<String> = Vec::new();
         for (name, from) in [("file", true), ("fill", false)] {
             let mine: Vec<&&&Placement> = voided.iter().filter(|p| d.placement(&p.id).is_some_and(|q| std::ptr::eq(q, ***p)) == from).collect();
