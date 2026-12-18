@@ -12,6 +12,7 @@ use crate::murmur::murmur3_32;
 use crate::placement::hash_of;
 use crate::qol::{edit_zs, Have};
 use crate::romfs::Romfs;
+use crate::sarc::{self, Entry};
 use crate::staging::{Out, BANC_DICT};
 use crate::zs;
 
@@ -29,9 +30,10 @@ pub const DODONGO_PACK: &str = "Pack/Actor/Enemy_DungeonBoss_Dodongo.pack.zs";
 pub const DODONGO_PARAM: &str = "GameParameter/DungeonBossDodongoParam/Enemy_DungeonBoss_Dodongo.game__enemy__DungeonBossDodongoParam.bgyml";
 pub const STAGES: &str = "SpawnBabyDodongoParams";
 pub const AFTER_ROLL: &str = "RollingAfterSpawnNum";
+pub const COUNTS: [&str; 4] = [AFTER_ROLL, "RollingHitWallSafeAreaSpawnNum", "RollingHitWallSpawnNum", "VacuumSpawnNum"];
 pub const FIRST_BABIES: i32 = 2;
 pub const NOTE: &str = "Bosses bring a few weak enemies: Keese with Gohma, Phantom Ganon, Morpha and Bongo Bongo, Fire Keese with Volvagia, Fire and Ice Keese with Twinrova and Biri with Barinade. King Dodongo calls Baby Dodongos from the start and calls more of them. They appear when the fight starts and leave when the boss is beaten, except Bongo Bongo's Keese, which are there from the start and stay after the fight. Ganondorf and Ganon are unchanged.";
-pub const SOULS_NOTE: &str = "Bosses bring a few weak enemies, each only once you have its soul, or the dungeon's soul when souls are grouped by region: Keese with Gohma, Phantom Ganon, Morpha and Bongo Bongo, Fire Keese with Volvagia, Fire and Ice Keese with Twinrova and Biri with Barinade. They appear when the fight starts and leave when the boss is beaten, except Bongo Bongo's Keese, which are there from the start and stay after the fight. King Dodongo, Ganondorf and Ganon are unchanged.";
+pub const SOULS_NOTE: &str = "Bosses bring a few weak enemies, each only once you have its soul, or the dungeon's soul when souls are grouped by region: Keese with Gohma, Phantom Ganon, Morpha and Bongo Bongo, Fire Keese with Volvagia, Fire and Ice Keese with Twinrova and Biri with Barinade. They appear when the fight starts and leave when the boss is beaten, except Bongo Bongo's Keese, which are there from the start and stay after the fight. King Dodongo calls no Baby Dodongos. Ganondorf and Ganon are unchanged.";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Room {
@@ -198,7 +200,7 @@ pub fn place(y: &mut Byml, r: &Room, room: i32, used: &mut Set<u64>, souls: &[Op
     Ok(r.foes.len())
 }
 
-pub fn babies(raw: &[u8]) -> Res<Option<Vec<u8>>> {
+fn each_stage(raw: &[u8], f: impl Fn(&mut Node) -> Res<()>) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(raw)?;
     let list: &mut Vec<Node> = y
         .root
@@ -207,17 +209,43 @@ pub fn babies(raw: &[u8]) -> Res<Option<Vec<u8>>> {
         .filter(|a| !a.is_empty())
         .ok_or(Error::Format("King Dodongo has no Baby Dodongo stages, the game files differ"))?;
     for s in list.iter_mut() {
+        if !matches!(s, Node::Map(_)) {
+            return Err(Error::Format("a Baby Dodongo stage of King Dodongo is not a map, the game files differ"));
+        }
+        f(s)?;
+    }
+    y.write()
+}
+
+pub fn babies(raw: &[u8]) -> Res<Option<Vec<u8>>> {
+    Ok(Some(each_stage(raw, |s| {
         let was: i32 = match s.get(AFTER_ROLL) {
             Some(Node::I32(n)) => *n,
             None => 0,
             Some(_) => return Err(Error::Format("King Dodongo counts his Baby Dodongos in an unknown way, the game files differ")),
         };
-        let now: i32 = if was <= 0 { FIRST_BABIES } else { was + 1 };
-        if !s.set(AFTER_ROLL, Node::I32(now)) {
-            return Err(Error::Format("a Baby Dodongo stage of King Dodongo is not a map, the game files differ"));
+        s.set(AFTER_ROLL, Node::I32(if was <= 0 { FIRST_BABIES } else { was + 1 }));
+        Ok(())
+    })?))
+}
+
+pub fn no_babies(raw: &[u8]) -> Res<Vec<u8>> {
+    each_stage(raw, |s| {
+        for k in COUNTS {
+            s.set(k, Node::I32(0));
         }
-    }
-    Ok(Some(y.write()?))
+        Ok(())
+    })
+}
+
+pub fn bare(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
+    Ok(vec![edit_zs(rf, have, DODONGO_PACK, |raw| {
+        let mut es: Vec<Entry> = sarc::parse(raw)?;
+        let p: &Entry = sarc::get(&es, DODONGO_PARAM).ok_or(Error::Format("King Dodongo has no parameter file, the game files differ"))?;
+        let d: Vec<u8> = no_babies(&p.data)?;
+        sarc::set(&mut es, DODONGO_PARAM, d);
+        sarc::write(&es)
+    })?])
 }
 
 fn pack_of(g: &str) -> String {
@@ -416,5 +444,26 @@ mod tests {
         assert_eq!(got, vec![Some(&Node::I32(2)), Some(&Node::I32(3)), Some(&Node::I32(4))]);
         let none: Byml = Byml { root: Node::Map(vec![("Other".to_string(), Node::I32(1))]), version: 7, big: false };
         assert!(babies(&none.write().unwrap()).is_err());
+    }
+
+    #[test]
+    fn feat_with_enemy_souls_king_dodongo_calls_no_baby_dodongo_at_any_stage() {
+        let st = |n: Option<i32>| {
+            let mut m: Vec<(String, Node)> = vec![("HPRate".to_string(), Node::F32(1.0)), ("RollingHitWallSafeAreaSpawnNum".to_string(), Node::I32(0))];
+            if let Some(v) = n {
+                m.push((AFTER_ROLL.to_string(), Node::I32(v)));
+                m.push(("VacuumSpawnNum".to_string(), Node::I32(v)));
+            }
+            Node::Map(m)
+        };
+        let y: Byml = Byml { root: Node::Map(vec![(STAGES.to_string(), Node::Arr(vec![st(None), st(Some(2)), st(Some(3))]))]), version: 7, big: false };
+        let out: Byml = Byml::parse(&no_babies(&y.write().unwrap()).unwrap()).unwrap();
+        for s in out.root.get(STAGES).unwrap().as_arr().unwrap() {
+            let got: Vec<Option<&Node>> = COUNTS.iter().map(|k| s.get(k)).collect();
+            assert_eq!(got, vec![Some(&Node::I32(0)); 4]);
+            assert_eq!(s.get("HPRate"), Some(&Node::F32(1.0)));
+        }
+        let none: Byml = Byml { root: Node::Map(vec![("Other".to_string(), Node::I32(1))]), version: 7, big: false };
+        assert!(no_babies(&none.write().unwrap()).is_err());
     }
 }

@@ -1502,7 +1502,7 @@ mod tests {
     #[test]
     fn feat_with_enemy_souls_the_notes_say_boss_minions_wait_for_their_soul() {
         use crate::difficulty::minions::{NOTE, SOULS_NOTE};
-        assert!(!SOULS_NOTE.contains(';') && SOULS_NOTE.contains("King Dodongo, Ganondorf and Ganon are unchanged"));
+        assert!(!SOULS_NOTE.contains(';') && SOULS_NOTE.contains("King Dodongo calls no Baby Dodongos. Ganondorf and Ganon are unchanged"));
         for (souls, want, gone) in [(false, NOTE, SOULS_NOTE), (true, SOULS_NOTE, NOTE)] {
             let mut s: Settings = Settings::default();
             s.set(crate::difficulty::MINIONS, Value::Bool(true)).unwrap();

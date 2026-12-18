@@ -748,6 +748,7 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
             Ok(x)
         })?;
         step(rf, &mut outs, have, |rf, have| leever_forbid::stage(rf, have, soul_mode))?;
+        step(rf, &mut outs, have, minions::bare)?;
         step(rf, &mut outs, have, |rf, have| {
             let (x, _): (Vec<Out>, usize) = enemy_shutters::stage(rf, have, ed, &rows)?;
             Ok(x)
@@ -2070,6 +2071,12 @@ mod tests {
         assert!(base >= 50, "{base} packs call for backup with souls off");
         let region: Vec<Out> = stage_planned_mode(&mut rf, &o, &none, "seed", &[], &mut Vec::new(), &mut false, SM::Regional).unwrap();
         for x in plain.iter().filter(|x| x.path.ends_with(".pack.zs")) {
+            if x.path == minions::DODONGO_PACK {
+                let y: &Out = region.iter().find(|y| y.path == x.path).unwrap();
+                let (a, b): (Vec<Entry>, Vec<Entry>) = (sarc::parse(&rf.zs.decompress(&x.z).unwrap()).unwrap(), sarc::parse(&rf.zs.decompress(&y.z).unwrap()).unwrap());
+                assert!(a.len() == b.len() && a.iter().zip(&b).all(|(p, q)| p.name == q.name && (p.data == q.data || p.name == minions::DODONGO_PARAM)), "by region, King Dodongo calls as before");
+                continue;
+            }
             assert!(region.iter().any(|y| y.path == x.path && y.z == x.z), "by region, {} calls as before", x.path);
         }
         let enemies: Vec<Out> = stage_planned_mode(&mut rf, &o, &none, "seed", &[], &mut Vec::new(), &mut false, SM::Enemies).unwrap();
@@ -2080,7 +2087,7 @@ mod tests {
     }
 
     #[test]
-    fn feat_with_enemy_souls_each_boss_minion_waits_for_its_soul_and_king_dodongo_stays_vanilla() {
+    fn feat_with_enemy_souls_each_boss_minion_waits_for_its_soul_and_king_dodongo_calls_no_babies() {
         use crate::ainb::Ainb;
         use crate::enemy_souls::Mode as SM;
         use crate::placement::hash_of;
@@ -2091,6 +2098,29 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let refs = |y: &Byml, h: u64| -> bool { y.root.get("AiGroups").and_then(|g| g.as_arr()).unwrap_or(&[]).iter().any(|x| x.get("References").and_then(|r| r.as_arr()).is_some_and(|rs| rs.iter().any(|q| q.get("Reference") == Some(&Node::U64(h))))) };
         let regions: [&str; 7] = ["DekuTree", "Jabu", "Forest", "Fire", "Water", "Shadow", "Spirit"];
+        let babies = |rf: &mut Romfs, outs: &[Out]| -> Vec<Option<Node>> {
+            let x: &Out = outs.iter().find(|x| x.path == minions::DODONGO_PACK).expect("King Dodongo's pack is written");
+            let now: Vec<Entry> = sarc::parse(&rf.zs.decompress(&x.z).unwrap()).unwrap();
+            let y: Byml = Byml::parse(&sarc::get(&now, minions::DODONGO_PARAM).unwrap().data).unwrap();
+            y.root.get(minions::STAGES).unwrap().as_arr().unwrap().iter().flat_map(|s| minions::COUNTS.iter().map(|k| s.get(k).cloned())).collect()
+        };
+        for mode in [SM::Enemies, SM::Regional] {
+            for o in [Opts::default(), Opts { health: 200, ..Opts::default() }] {
+                let outs: Vec<Out> = stage_planned_mode(&mut rf, &o, &none, "seed", &[], &mut Vec::new(), &mut false, mode).unwrap();
+                let got: Vec<Option<Node>> = babies(&mut rf, &outs);
+                assert!(got.len() == 12 && got.iter().all(|n| *n == Some(Node::I32(0))), "{mode:?}, no Boss Minions: King Dodongo calls no Baby Dodongo, {got:?}");
+            }
+        }
+        for o in [Opts::default(), Opts { health: 200, ..Opts::default() }] {
+            let off: Vec<Out> = stage_planned_mode(&mut rf, &o, &none, "seed", &[], &mut Vec::new(), &mut false, SM::Off).unwrap();
+            let plain: Vec<Out> = stage(&mut rf, &o, &none, "seed").unwrap();
+            assert!(plain.len() == off.len() && plain.iter().zip(off.iter()).all(|(x, y)| x.path == y.path && x.z == y.z), "souls off writes what it always wrote");
+            if let Some(x) = off.iter().find(|x| x.path == minions::DODONGO_PACK) {
+                let now: Vec<Entry> = sarc::parse(&rf.zs.decompress(&x.z).unwrap()).unwrap();
+                let was: Vec<Entry> = sarc::parse(&rf.read_zs(minions::DODONGO_PACK).unwrap()).unwrap();
+                assert_eq!(sarc::get(&now, minions::DODONGO_PARAM).unwrap().data, sarc::get(&was, minions::DODONGO_PARAM).unwrap().data, "souls off: King Dodongo calls his vanilla Baby Dodongos");
+            }
+        }
         for o in [Opts { minions: true, ..Opts::default() }, Opts { health: 200, minions: true, ..Opts::default() }] {
             let plain: Vec<Out> = stage(&mut rf, &o, &none, "seed").unwrap();
             let off: Vec<Out> = stage_planned_mode(&mut rf, &o, &none, "seed", &[], &mut Vec::new(), &mut false, SM::Off).unwrap();
@@ -2098,11 +2128,8 @@ mod tests {
             assert!(off.iter().any(|x| x.path == minions::DODONGO_PACK));
             for mode in [SM::Enemies, SM::Regional] {
                 let outs: Vec<Out> = stage_planned_mode(&mut rf, &o, &none, "seed", &[], &mut Vec::new(), &mut false, mode).unwrap();
-                if let Some(x) = outs.iter().find(|x| x.path == minions::DODONGO_PACK) {
-                    let now: Vec<Entry> = sarc::parse(&rf.zs.decompress(&x.z).unwrap()).unwrap();
-                    let was: Vec<Entry> = sarc::parse(&rf.read_zs(minions::DODONGO_PACK).unwrap()).unwrap();
-                    assert_eq!(sarc::get(&now, minions::DODONGO_PARAM).unwrap().data, sarc::get(&was, minions::DODONGO_PARAM).unwrap().data, "{mode:?}: King Dodongo calls his vanilla Baby Dodongos");
-                }
+                let got: Vec<Option<Node>> = babies(&mut rf, &outs);
+                assert!(got.len() == 12 && got.iter().all(|n| *n == Some(Node::I32(0))), "{mode:?}, Boss Minions on: King Dodongo calls no Baby Dodongo, {got:?}");
                 let mut asked: usize = 0;
                 for (j, r) in minions::ROOMS.iter().enumerate() {
                     let want = |g: &str| -> String { if mode == SM::Regional { format!("Ootrr_EnemySoul_Region_{}", regions[j]) } else if g == minions::BIRI { "Ootrr_EnemySoul_Biri".to_string() } else { "Ootrr_EnemySoul_Keese".to_string() } };
