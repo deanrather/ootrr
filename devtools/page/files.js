@@ -66,10 +66,15 @@
     return F.mod === undefined || (F.mod !== null && F.mod >= F.mods.length) ? 0 : F.mod;
   }
 
-  function modQuery() {
+  function modParam() {
     if (!F.mods.length) return "";
     const m = curMod();
-    return "&mod=" + (m === null ? "none" : m) + (m !== null && F.changed ? "&changed=1" : "");
+    return "&mod=" + (m === null ? "none" : m);
+  }
+
+  function modQuery() {
+    const q = modParam();
+    return q && curMod() !== null && F.changed ? q + "&changed=1" : q;
   }
 
   function modLabel(p) {
@@ -262,7 +267,7 @@
     }
     renderBar();
     renderHits();
-    if (F.path + modQuery() !== F.shownFor) loadDetails(F.path);
+    if (F.path + modParam() !== F.shownFor) loadDetails(F.path);
     if (!tree) return;
     const out = [];
     F.picked = null;
@@ -298,7 +303,7 @@
     if (d.kind !== "folder") {
       add("Size", d.size === d.unpacked ? fmtBytes(d.size) : fmtBytes(d.size) + " packed, " + fmtBytes(d.unpacked) + " unpacked");
       add("Dictionary", d.dict === null || d.dict === undefined ? "none" : d.dict);
-      add("Size table", d.rst === null || d.rst === undefined ? "no entry" : fmtBytes(d.rst));
+      add("Size table (game)", d.rst === null || d.rst === undefined ? "no entry" : fmtBytes(d.rst));
     } else {
       add("Files below", d.count);
       if (d.folders && d.folders.length) add("Folders", d.folders.join(", "));
@@ -468,13 +473,13 @@
   }
 
   async function loadDetails(path) {
-    F.shownFor = path + modQuery();
+    F.shownFor = path + modParam();
     const box = byId("files-details");
     const mine = ++F.detailSeq;
     if (!box) return;
     if (!path) { box.replaceChildren(); return; }
     box.replaceChildren(mk("div", { className: "fx-wait", textContent: "Loading..." }));
-    const [file, diff] = await Promise.all([getJson("/api/romfs/file?path=" + encodeURIComponent(path) + modQuery()).then(d => ({ d }), e => ({ e })), loadDiff(path)]);
+    const [file, diff] = await Promise.all([getJson("/api/romfs/file?path=" + encodeURIComponent(path) + modParam()).then(d => ({ d }), e => ({ e })), loadDiff(path)]);
     const view = file.e ? [mk("div", { className: "fx-err", textContent: file.e.message || String(file.e) })] : detailsView(file.d, diff);
     if (mine === F.detailSeq) box.replaceChildren(...view);
   }

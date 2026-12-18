@@ -700,13 +700,13 @@ async function filesAt(path) {
   return f;
 }
 
-test("feat: a file's details panel shows its name, path, row facts, sizes, dictionary and size-table entry", async () => {
+test("feat: a file's details panel shows its name, path, row facts, sizes, dictionary and the game's size-table entry", async () => {
   const f = await filesAt(MAP);
   const d = f.ui.details;
   assert.equal(kids(d, "H3")[0].textContent, "Graveyard (child, static)");
   assert.equal(findAll(d, n => n.className === "fx-path")[0].textContent, MAP);
   const facts = Object.fromEntries(findAll(d, n => n.tagName === "TR").filter(r => r.children[0].tagName === "TH").map(r => [r.children[0].textContent, r.children[1].textContent]));
-  assert.deepEqual(facts, { Description: "Not checked: one map.", Source: "slice/banc.rs", "Edited by": "gates.rs", Format: "BYML", Size: "40 bytes packed, 1,234 bytes unpacked", Dictionary: "3", "Size table": "4,096 bytes" });
+  assert.deepEqual(facts, { Description: "Not checked: one map.", Source: "slice/banc.rs", "Edited by": "gates.rs", Format: "BYML", Size: "40 bytes packed, 1,234 bytes unpacked", Dictionary: "3", "Size table (game)": "4,096 bytes" });
   assert.equal(findAll(d, n => n.className === "fx-unchecked-text")[0].textContent, "Not checked: one map.");
   assert.equal(f.studio.getHashParams(), "path=" + MAP);
 });
@@ -817,6 +817,12 @@ async function modsAt(hash, log) {
 const listCalls = f => f.state.urls.filter(u => u.startsWith("/api/romfs/list"));
 const diffBody = f => kids(findAll(f.ui.details, n => n.className === "fx-list fx-diff")[0], "TBODY")[0];
 const diffRows = f => diffBody(f).children.map(r => [r.className, ...r.children.map(c => c.textContent)]);
+
+test("bug: the details request carries the mod but not the Changed only toggle, which that route ignores", async () => {
+  const f = await modsAt("tab=romfs&sub=files&path=" + MAP + "&mod=1&changed=1");
+  const calls = f.state.urls.filter(u => u.startsWith("/api/romfs/file"));
+  assert.deepEqual(calls, ["/api/romfs/file?path=" + encodeURIComponent(MAP) + "&mod=1"]);
+});
 
 test("feat: the mod and Changed only choices round-trip through the hash and reach every list call", async () => {
   const f = await modsAt("tab=romfs&sub=files&path=Banc&mod=1&changed=1");

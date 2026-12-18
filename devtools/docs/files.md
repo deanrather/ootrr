@@ -12,7 +12,7 @@ A tree of the game's files under **`RomFS` -> `Files`**, the first sub-tab of th
 - **Layout notice:** when the layout file (`<--longshot-mod folder>/data/romfs-layout.json`) is missing or bad, one line above the tree names the file and the error. The tree still works, with no descriptions.
 - **Details:** the right-hand panel shows the selected file, member or folder, as the chosen mod has it (the game's copy with "Game only"):
   - its readable name, its real path (selectable), and its layout row's description (grey when it starts with `Not checked:`), source, edited by and format;
-  - for a file: its size packed and unpacked, its zstd dictionary id, and its entry in the size table (`System/Resource`);
+  - for a file: its size packed and unpacked, its zstd dictionary id, and its entry in the game's size table (`System/Resource`, shown as `Size table (game)`; with a mod chosen it is still the game's entry, not the mod's);
   - one button per viewer that can open it (the map, its AiGroups, its graph); a click goes to that page;
   - a preview by format: BYML as a tree that folds (open to the second level), an archive as its member list (click a member to select it), text as labels and text with a filter box, a texture as its picture, an AI graph or event flow as its counts, anything else as its first 256 bytes in hex, 16 to a line, with the reason it could not be read as its format;
   - for a folder: its description, its file count, its subfolder names and its examples.
