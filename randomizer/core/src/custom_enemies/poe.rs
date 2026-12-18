@@ -155,10 +155,22 @@ const SHARP_LANTERN: &str = "Weapon_PoeSharpCantera";
 const SHARP_LANTERN_NEW: &str = "Weapon_C_PoeSharpCantera";
 const FLAT_LANTERN: &str = "Weapon_PoeFlatCantera";
 const FLAT_LANTERN_NEW: &str = "Weapon_C_PoeFlatCantera";
+const AMY_TORCH: &str = "Weapon_PoeSisters_Amy_Torch";
+const AMY_TORCH_NEW: &str = "Weapon_C_PoeSisters_Amy_Torch";
+const BETH_TORCH: &str = "Weapon_PoeSisters_Beth_Torch";
+const BETH_TORCH_NEW: &str = "Weapon_C_PoeSisters_Beth_Torch";
+const JOELLE_TORCH: &str = "Weapon_PoeSisters_Joelle_Torch";
+const JOELLE_TORCH_NEW: &str = "Weapon_C_PoeSisters_Joelle_Torch";
+const MEG_TORCH: &str = "Weapon_PoeSisters_Meg_Torch";
+const MEG_TORCH_NEW: &str = "Weapon_C_PoeSisters_Meg_Torch";
 const EQUIP_REF: &str = "EquipmentUserRef";
 const EQUIP_WEAPON: &str = "EquipmentUser_Weapon";
 const EQUIP_INIT: &str = "InitValConverted";
 const EQUIP_TABLE: &str = "BlackboardTableRef";
+const HOLDER_REF: &str = "ActorHolderRef";
+const HOLD_SETTINGS: &str = "ActorHoldSettings";
+const HOLD_WEAPON: &str = "Weapon";
+const HOLD_ACTOR: &str = "Actor";
 const EVENT_REF: &str = "EventPerformerRef";
 const EVENT_COMMON: &str = "Component/EventPerformerParam/EnemyCommon.engine__component__EventPerformerParam.bgyml";
 const COMPOSER_ANGLE: f32 = 180.0;
@@ -241,6 +253,10 @@ fn lantern_of(class: &str) -> Option<(&'static str, &'static str)> {
     match class {
         FLAT => Some((FLAT_LANTERN, FLAT_LANTERN_NEW)),
         SHARP => Some((SHARP_LANTERN, SHARP_LANTERN_NEW)),
+        AMY => Some((AMY_TORCH, AMY_TORCH_NEW)),
+        BETH => Some((BETH_TORCH, BETH_TORCH_NEW)),
+        JOELLE => Some((JOELLE_TORCH, JOELLE_TORCH_NEW)),
+        MEG => Some((MEG_TORCH, MEG_TORCH_NEW)),
         _ => None,
     }
 }
@@ -253,8 +269,17 @@ fn equip_bb_file(name: &str) -> String {
     format!("Component/Blackboard/BlackboardParamTable/{name}_EquipmentUser.engine__component__BlackboardParamTable.bgyml")
 }
 
+fn holder_file(name: &str) -> String {
+    format!("Component/ActorHolderParam/{name}.game__component__ActorHolderParam.bgyml")
+}
+
 pub fn sources() -> Vec<String> {
-    PAIRS.iter().map(|p| p.0).chain([SHARP_LANTERN, FLAT_LANTERN]).map(pk::pack_of).collect()
+    PAIRS
+        .iter()
+        .map(|p| p.0)
+        .chain([SHARP_LANTERN, FLAT_LANTERN, AMY_TORCH, BETH_TORCH, JOELLE_TORCH, MEG_TORCH])
+        .map(pk::pack_of)
+        .collect()
 }
 
 pub fn pack_of(kind: &str) -> String {
@@ -1064,6 +1089,21 @@ fn patch_composer_equip(raw: &[u8], from: &str, class: &str) -> Res<Vec<u8>> {
     y.write()
 }
 
+fn patch_meg_holder(raw: &[u8], torch: &str, torch_new: &str) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    let slot: &mut Node = y
+        .root
+        .get_mut(HOLD_SETTINGS)
+        .and_then(|s: &mut Node| s.get_mut(HOLD_WEAPON))
+        .ok_or(E::Format("enemy fix poe: meg ActorHolderParam lacks ActorHoldSettings.Weapon"))?;
+    let want: String = pk::work(&pk::actor_file(torch));
+    if slot.get(HOLD_ACTOR).and_then(Node::as_str) != Some(want.as_str()) {
+        return Err(E::Msg(format!("enemy fix poe: meg ActorHolderParam Weapon does not name {want}")));
+    }
+    slot.set(HOLD_ACTOR, Node::Str(pk::work(&pk::actor_file(torch_new))));
+    y.write()
+}
+
 fn stage_lantern(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, m: &mut Made, t: &mut pk::Tables, from: &str, class: &str) -> Res<()> {
     if rf.has(&pk::pack_of(class))? {
         return Err(E::Msg(format!("enemy fix poe: the game already ships {class}")));
@@ -1448,6 +1488,7 @@ fn build_with_sources(base: &[Entry], modules: &[Entry], hyrule: &[Entry], from:
             )?,
         });
     } else if is_meg(class) {
+        es.push(Entry { name: holder_file(class), data: patch_meg_holder(&entry(base, &holder_file(from))?.data, MEG_TORCH, MEG_TORCH_NEW)? });
         es.push(Entry { name: MEG_BRAIN_NEW.to_string(), data: patch_meg_brain(&entry(base, MEG_BRAIN)?.data)? });
         es.push(Entry { name: MEG_LAND_NEW.to_string(), data: patch_meg_land(&entry(base, MEG_LAND)?.data, &entry(base, MEG_BRAIN)?.data)? });
         es.push(Entry { name: MEG_UTIL_NEW.to_string(), data: patch_meg_util(&entry(base, MEG_UTIL)?.data)? });
@@ -1468,6 +1509,7 @@ fn build_with_sources(base: &[Entry], modules: &[Entry], hyrule: &[Entry], from:
                     (GPT_REF, format!("?{MEG_GPT_NEW}")),
                     (BB_REF, format!("?{MEG_BB_INFO_NEW}")),
                     (EVENT_REF, format!("?{EVENT_COMMON}")),
+                    (HOLDER_REF, format!("?{}", holder_file(class))),
                 ],
             )?,
         });
@@ -1489,11 +1531,14 @@ fn build_with_sources(base: &[Entry], modules: &[Entry], hyrule: &[Entry], from:
             )?,
         });
     } else {
+        let (torch, torch_new): (&str, &str) = lantern_of(class).ok_or_else(|| E::Msg(format!("enemy fix poe: sister {class} has no torch mapping")))?;
+        es.push(Entry { name: equip_bb_file(class), data: patch_composer_bb(&entry(base, &equip_bb_file(from))?.data, torch, torch_new)? });
+        es.push(Entry { name: equip_file(class), data: patch_composer_equip(&entry(base, &equip_file(from))?.data, from, class)? });
         replace_entry(&mut es, SISTERS_BRAIN, patch_sisters_brain)?;
         replace_entry(&mut es, SISTERS_LAND, |b| patch_land_room(b, SISTERS_LAND))?;
         replace_entry(&mut es, SISTERS_UTIL, |b| patch_utility_anchor(b, SISTERS_UTIL))?;
         es.push(Entry { name: dst_perc.clone(), data: patch_perc(&p_entry.data)? });
-        es.push(Entry { name: pk::actor_file(class), data: pk::actor_param_with(from, &[(PERC_REF, format!("?{dst_perc}"))])? });
+        es.push(Entry { name: pk::actor_file(class), data: pk::actor_param_with(from, &[(PERC_REF, format!("?{dst_perc}")), (EQUIP_REF, format!("?{}", equip_file(class)))])? });
     }
     Ok(es)
 }
@@ -1543,8 +1588,11 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, 
                     .into_iter()
                     .map(str::to_string),
             );
+            own.push(holder_file(class));
         } else if let Some((brain_new, land_new, util_new, action_new, die_new, bsa_new)) = composer_paths(class) {
             own.extend([brain_new, land_new, util_new, action_new, die_new, bsa_new].into_iter().map(str::to_string));
+            own.extend([equip_file(class), equip_bb_file(class)]);
+        } else if is_sister(class) {
             own.extend([equip_file(class), equip_bb_file(class)]);
         }
         for p in own {
@@ -2098,5 +2146,70 @@ mod tests {
             assert!(m.grown.is_empty(), "grown vanilla files: {:?}", m.grown);
             assert!(sources().contains(&pk::pack_of(lantern)));
         }
+    }
+
+    #[test]
+    fn bug_poe_sister_torches_leave_no_talkable_spirit() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let rst: Rst = crate::rsizetable::load(&mut rf).unwrap();
+        let m: Made = stage(&mut rf, &none, &rst, &[AMY, BETH, JOELLE, MEG]).unwrap();
+        let info: Byml = Byml::parse(&rf.zs.decompress(&m.outs.iter().find(|o| o.path == crate::pickup_pack::rows::ACTOR_INFO).unwrap().z).unwrap()).unwrap();
+        let game: Byml = Byml::parse(&rf.zs.decompress(&m.outs.iter().find(|o| o.path == GAME_ACTOR_INFO).unwrap().z).unwrap()).unwrap();
+        for (k, base_k, torch, torch_new) in [
+            (AMY, AMY_BASE, AMY_TORCH, AMY_TORCH_NEW),
+            (BETH, BETH_BASE, BETH_TORCH, BETH_TORCH_NEW),
+            (JOELLE, JOELLE_BASE, JOELLE_TORCH, JOELLE_TORCH_NEW),
+        ] {
+            let co: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(k)).unwrap();
+            let ces: Vec<Entry> = crate::sarc::parse(&rf.zs.decompress(&co.z).unwrap()).unwrap();
+            let eq_ref: String = comp(&ces, k, EQUIP_REF).unwrap_or_default();
+            let eq: Byml = Byml::parse(&crate::sarc::get(&ces, eq_ref.strip_prefix('?').unwrap()).unwrap().data).unwrap();
+            let tbl_ref: &str = eq.root.get(EQUIP_TABLE).and_then(Node::as_str).unwrap();
+            let tbl_path: String = tbl_ref.strip_prefix("Work/").unwrap().strip_suffix(".gyml").map(|s| format!("{s}.bgyml")).unwrap();
+            let tbl: Byml = Byml::parse(&crate::sarc::get(&ces, &tbl_path).unwrap().data).unwrap();
+            let held: Option<&str> = tbl
+                .root
+                .get("BlackboardParamStringArray")
+                .and_then(Node::as_arr)
+                .and_then(|a| a.iter().find(|r| r.get("BBKey").and_then(Node::as_str) == Some(EQUIP_WEAPON)))
+                .and_then(|r| r.get(EQUIP_INIT))
+                .and_then(Node::as_str);
+            assert_eq!(held, Some(torch_new), "{k} still holds vanilla torch {torch}");
+            for p in [equip_file(k), equip_bb_file(k)] {
+                assert!(m.sizes.iter().any(|(s, _)| s == &p), "{k}: missing size {p}");
+            }
+            assert!(!m.outs.iter().any(|o| o.path == pk::pack_of(base_k)));
+        }
+        let meg_out: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(MEG)).unwrap();
+        let meg_es: Vec<Entry> = crate::sarc::parse(&rf.zs.decompress(&meg_out.z).unwrap()).unwrap();
+        let h_ref: String = comp(&meg_es, MEG, HOLDER_REF).unwrap();
+        let h_byml: Byml = Byml::parse(&crate::sarc::get(&meg_es, h_ref.strip_prefix('?').unwrap()).unwrap().data).unwrap();
+        let meg_actor: Option<&str> = h_byml
+            .root
+            .get(HOLD_SETTINGS)
+            .and_then(|s| s.get(HOLD_WEAPON))
+            .and_then(|w| w.get(HOLD_ACTOR))
+            .and_then(Node::as_str);
+        assert_eq!(meg_actor, Some(pk::work(&pk::actor_file(MEG_TORCH_NEW)).as_str()));
+        assert!(m.sizes.iter().any(|(s, _)| s == &holder_file(MEG)));
+        for (torch, torch_new) in [(AMY_TORCH, AMY_TORCH_NEW), (BETH_TORCH, BETH_TORCH_NEW), (JOELLE_TORCH, JOELLE_TORCH_NEW), (MEG_TORCH, MEG_TORCH_NEW)] {
+            let lo: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(torch_new)).unwrap();
+            let les: Vec<Entry> = crate::sarc::parse(&rf.zs.decompress(&lo.z).unwrap()).unwrap();
+            assert_eq!(comp(&les, torch_new, DROP_REF), Some(format!("?{DROP_DEFAULT}")), "{torch_new} still drops");
+            let l_act: Byml = Byml::parse(&crate::sarc::get(&les, &pk::actor_file(torch_new)).unwrap().data).unwrap();
+            assert_eq!(l_act.root.get("$parent").and_then(Node::as_str), Some(pk::work(&pk::actor_file(torch)).as_str()));
+            assert!(crate::pickup_pack::rows::find(&info, torch_new).is_some() && crate::pickup_pack::rows::find(&game, torch_new).is_some());
+            for p in [pk::pack_of(torch_new), pk::actor_file(torch_new)] {
+                assert!(m.sizes.iter().any(|(s, _)| s == &p), "missing size {p}");
+            }
+            assert!(!m.outs.iter().any(|o| o.path == pk::pack_of(torch)));
+            assert!(sources().contains(&pk::pack_of(torch)));
+        }
+        assert!(!m.outs.iter().any(|o| o.path == pk::pack_of("Weapon_PoeWeaponBase")));
+        assert!(m.grown.iter().all(|(p, _, _)| p == SISTERS_BRAIN), "unexpected grown vanilla files: {:?}", m.grown);
     }
 }
