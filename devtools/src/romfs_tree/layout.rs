@@ -22,8 +22,6 @@ pub struct Row {
 pub struct Layout {
     pub json: Json,
     pub rows: Vec<Row>,
-    pub name_rules: BM<String, String>,
-    pub viewer_keys: BM<String, String>,
 }
 
 impl Layout {
@@ -40,7 +38,14 @@ impl Layout {
         if let Some(r) = rows.iter().find(|r| !name_rules.contains_key(&r.name)) {
             return Err(Error::Msg(format!("row \"{}\": name \"{}\" is not in name_rules", r.path, r.name)));
         }
-        Ok(Layout { viewer_keys: map(&j, "viewer_keys")?, name_rules, rows, json: j })
+        let keys: BM<String, String> = map(&j, "viewer_keys")?;
+        for r in &rows {
+            let bad: Option<String> = r.viewers.iter().flatten().flat_map(|v| v.split('{').skip(1)).map(|s| format!("{{{}}}", s.split('}').next().unwrap_or(s))).find(|k| !keys.contains_key(k));
+            if let Some(k) = bad {
+                return Err(Error::Msg(format!("row \"{}\": viewer placeholder {k} is not in viewer_keys", r.path)));
+            }
+        }
+        Ok(Layout { rows, json: j })
     }
 
     pub fn row_for(&self, folder: &str) -> Option<&Row> {
@@ -94,7 +99,7 @@ mod tests {
     use super::*;
     use std::path::PathBuf as PB;
 
-    const SMALL: &str = r##"{"name_rules":{"default":"d","banc_map":"m"},"viewer_keys":{"{path}":"p"},"rows":[
+    const SMALL: &str = r##"{"name_rules":{"default":"d","banc_map":"m"},"viewer_keys":{"{path}":"p","{map}":"m"},"rows":[
         {"path":"","description":"root","name":"default","count":0},
         {"path":"Banc","description":"maps","name":"default","count":0},
         {"path":"Banc/*","description":"one map","name":"banc_map","count":5,"folders":["Graveyard"]},
@@ -128,7 +133,8 @@ mod tests {
     fn feat_a_bad_layout_file_gives_an_error_naming_the_file() {
         let d: PB = std::env::temp_dir().join(format!("ootrr-devtools-layout-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
-        let cases: [(&str, &str); 4] = [
+        let cases: [(&str, &str); 5] = [
+            (r##"{"name_rules":{"default":"d"},"viewer_keys":{"{path}":"p"},"rows":[{"path":"A","description":"x","name":"default","count":0,"viewers":["#a={path}&b={nope}"]}]}"##,"row \"A\": viewer placeholder {nope} is not in viewer_keys"),
             ("not json", "json:"),
             (r#"{"name_rules":{},"viewer_keys":{},"rows":[{"path":"","description":"x","name":"default","count":0}]}"#, "is not in name_rules"),
             (r#"{"name_rules":{"default":"d"},"viewer_keys":{},"rows":[{"path":"","name":"default","count":0}]}"#, "row 0: no description"),
@@ -153,9 +159,8 @@ mod tests {
         };
         let l: Layout = Layout::load(&f).unwrap();
         assert_eq!(l.rows.len(), 188);
-        assert!(l.rows.iter().all(|r| l.name_rules.contains_key(&r.name)));
         assert_eq!(path_of(&l, "Banc/Graveyard").as_deref(), Some("Banc/*"));
         assert_eq!(path_of(&l, "Component/BSAParam").as_deref(), Some("Component/*"));
-        assert!(l.viewer_keys.contains_key("{path}"));
+        assert!(l.json.get("viewer_keys").and_then(|k| k.get("{path}")).is_some());
     }
 }

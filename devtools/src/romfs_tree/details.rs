@@ -207,7 +207,7 @@ mod tests {
         let f: PB = d.join("layout.json");
         std::fs::write(
             &f,
-            r##"{"name_rules":{"default":"d","banc_map":"m","actor":"a"},"viewer_keys":{},"rows":[
+            r##"{"name_rules":{"default":"d","banc_map":"m","actor":"a"},"viewer_keys":{"{map}":"m","{path}":"p","{stem}":"s"},"rows":[
             {"path":"Banc","description":"maps","name":"default","count":2},
             {"path":"Banc/*","description":"one map","name":"banc_map","count":2,"format":"BYML","source":"src.rs","edited_by":"gates.rs","folders":["Graveyard"],"examples":["a"],"viewers":["#map={map}","#tab=romfs&sub=groups&map={map}","f={path}&s={stem}"]},
             {"path":"Logic","description":"logic","name":"default","count":1,"viewers":["#tab=romfs&sub=graph&g=seq:{path}"]},
