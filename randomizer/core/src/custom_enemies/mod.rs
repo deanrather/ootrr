@@ -5,6 +5,7 @@ pub mod big_octo;
 pub mod bombchu_gibdo;
 pub mod bubble;
 pub mod darklink;
+pub mod dev_pack;
 pub mod flare_dancer;
 pub mod floormaster_mini;
 pub mod gerudo;

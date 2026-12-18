@@ -5,6 +5,7 @@ use crate::byml::{Byml, Node};
 use crate::custom_enemies::kit::{self, Graph};
 use crate::custom_enemies::pack as pk;
 use crate::error::{Error as E, Res};
+use crate::json::Json;
 use crate::modpack::Pack;
 use crate::romfs::Romfs;
 use crate::rsizetable::Rst;
@@ -44,6 +45,167 @@ const GROW_WINDUP_FRAMES: f32 = 30.0;
 const GROW_TRUE_PROB: f32 = 0.28;
 const GROW_FALSE_PROB: f32 = 0.72;
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct Config {
+    pub max_hp: i32,
+    pub spawn_hp_delta: i32,
+    pub grow_heal: i32,
+    pub tiers: [i32; 4],
+    pub scales: [f32; 5],
+    pub jump_vals: [f32; 5],
+    pub dmg_rates: [f32; 5],
+    pub track_range: f32,
+    pub bulge_half_frames: f32,
+    pub grow_cooldown_frames: f32,
+    pub grow_windup_frames: f32,
+    pub grow_true_prob: f32,
+    pub grow_false_prob: f32,
+}
+
+impl Default for Config {
+    fn default() -> Config {
+        Config {
+            max_hp: MAX_HP,
+            spawn_hp_delta: SPAWN_HP_DELTA,
+            grow_heal: GROW_HEAL,
+            tiers: TIERS,
+            scales: SCALES,
+            jump_vals: JUMP_VALS,
+            dmg_rates: DMG_RATES,
+            track_range: TRACK_RANGE,
+            bulge_half_frames: BULGE_HALF_FRAMES,
+            grow_cooldown_frames: GROW_COOLDOWN_FRAMES,
+            grow_windup_frames: GROW_WINDUP_FRAMES,
+            grow_true_prob: GROW_TRUE_PROB,
+            grow_false_prob: GROW_FALSE_PROB,
+        }
+    }
+}
+
+fn j_i32(v: &Json, k: &str) -> Res<i32> {
+    let n: i64 = v.as_i64().ok_or_else(|| E::Msg(format!("titan tektite config: {k} must be an integer")))?;
+    i32::try_from(n).map_err(|_| E::Msg(format!("titan tektite config: {k} out of i32 range")))
+}
+
+fn j_f32(v: &Json, k: &str) -> Res<f32> {
+    let n: f64 = v.as_f64().ok_or_else(|| E::Msg(format!("titan tektite config: {k} must be a number")))?;
+    if !n.is_finite() {
+        return Err(E::Msg(format!("titan tektite config: {k} must be finite")));
+    }
+    Ok(n as f32)
+}
+
+fn j_i32_arr<const N: usize>(v: &Json, k: &str) -> Res<[i32; N]> {
+    let a: &[Json] = v.as_arr().ok_or_else(|| E::Msg(format!("titan tektite config: {k} must be an array")))?;
+    if a.len() != N {
+        return Err(E::Msg(format!("titan tektite config: {k} must have {N} items, got {}", a.len())));
+    }
+    let mut out: [i32; N] = [0; N];
+    for (i, item) in a.iter().enumerate() {
+        out[i] = j_i32(item, k)?;
+    }
+    Ok(out)
+}
+
+fn j_f32_arr<const N: usize>(v: &Json, k: &str) -> Res<[f32; N]> {
+    let a: &[Json] = v.as_arr().ok_or_else(|| E::Msg(format!("titan tektite config: {k} must be an array")))?;
+    if a.len() != N {
+        return Err(E::Msg(format!("titan tektite config: {k} must have {N} items, got {}", a.len())));
+    }
+    let mut out: [f32; N] = [0.0; N];
+    for (i, item) in a.iter().enumerate() {
+        out[i] = j_f32(item, k)?;
+    }
+    Ok(out)
+}
+
+impl Config {
+    pub fn validate(&self) -> Res<()> {
+        if self.max_hp <= 0 {
+            return Err(E::Msg("titan tektite config: max_hp must be positive".to_string()));
+        }
+        if self.grow_heal <= 0 {
+            return Err(E::Msg("titan tektite config: grow_heal must be positive".to_string()));
+        }
+        for w in self.tiers.windows(2) {
+            if w[0] >= w[1] {
+                return Err(E::Msg("titan tektite config: tiers must be strictly increasing".to_string()));
+            }
+        }
+        if self.tiers[0] <= 0 || self.tiers[3] >= self.max_hp {
+            return Err(E::Msg("titan tektite config: tiers must lie within 1..max_hp".to_string()));
+        }
+        for (name, vals) in [("scales", &self.scales), ("jump_vals", &self.jump_vals), ("dmg_rates", &self.dmg_rates)] {
+            if vals.iter().any(|x| !x.is_finite() || *x <= 0.0) {
+                return Err(E::Msg(format!("titan tektite config: {name} must contain positive finite numbers")));
+            }
+        }
+        for (name, val) in [
+            ("track_range", self.track_range),
+            ("bulge_half_frames", self.bulge_half_frames),
+            ("grow_cooldown_frames", self.grow_cooldown_frames),
+            ("grow_windup_frames", self.grow_windup_frames),
+        ] {
+            if !val.is_finite() || val <= 0.0 {
+                return Err(E::Msg(format!("titan tektite config: {name} must be positive and finite")));
+            }
+        }
+        if !self.grow_true_prob.is_finite()
+            || !self.grow_false_prob.is_finite()
+            || self.grow_true_prob < 0.0
+            || self.grow_false_prob < 0.0
+            || self.grow_true_prob + self.grow_false_prob <= 0.0
+        {
+            return Err(E::Msg("titan tektite config: grow probabilities must be non-negative with positive sum".to_string()));
+        }
+        Ok(())
+    }
+
+    pub fn to_json(&self) -> Json {
+        let f_arr = |xs: &[f32]| Json::Arr(xs.iter().map(|&x| Json::Num(x as f64)).collect());
+        let i_arr = |xs: &[i32]| Json::Arr(xs.iter().map(|&x| Json::from(x as i64)).collect());
+        Json::obj()
+            .with("max_hp", (self.max_hp as i64).into())
+            .with("spawn_hp_delta", (self.spawn_hp_delta as i64).into())
+            .with("grow_heal", (self.grow_heal as i64).into())
+            .with("tiers", i_arr(&self.tiers))
+            .with("scales", f_arr(&self.scales))
+            .with("jump_vals", f_arr(&self.jump_vals))
+            .with("dmg_rates", f_arr(&self.dmg_rates))
+            .with("track_range", Json::Num(self.track_range as f64))
+            .with("bulge_half_frames", Json::Num(self.bulge_half_frames as f64))
+            .with("grow_cooldown_frames", Json::Num(self.grow_cooldown_frames as f64))
+            .with("grow_windup_frames", Json::Num(self.grow_windup_frames as f64))
+            .with("grow_true_prob", Json::Num(self.grow_true_prob as f64))
+            .with("grow_false_prob", Json::Num(self.grow_false_prob as f64))
+    }
+
+    pub fn from_json(j: &Json) -> Res<Config> {
+        let entries: &[(String, Json)] = j.as_obj().ok_or_else(|| E::Msg("titan tektite config: root must be a JSON object".to_string()))?;
+        let mut cfg: Config = Config::default();
+        for (k, v) in entries {
+            match k.as_str() {
+                "max_hp" => cfg.max_hp = j_i32(v, k)?,
+                "spawn_hp_delta" => cfg.spawn_hp_delta = j_i32(v, k)?,
+                "grow_heal" => cfg.grow_heal = j_i32(v, k)?,
+                "tiers" => cfg.tiers = j_i32_arr(v, k)?,
+                "scales" => cfg.scales = j_f32_arr(v, k)?,
+                "jump_vals" => cfg.jump_vals = j_f32_arr(v, k)?,
+                "dmg_rates" => cfg.dmg_rates = j_f32_arr(v, k)?,
+                "track_range" => cfg.track_range = j_f32(v, k)?,
+                "bulge_half_frames" => cfg.bulge_half_frames = j_f32(v, k)?,
+                "grow_cooldown_frames" => cfg.grow_cooldown_frames = j_f32(v, k)?,
+                "grow_windup_frames" => cfg.grow_windup_frames = j_f32(v, k)?,
+                "grow_true_prob" => cfg.grow_true_prob = j_f32(v, k)?,
+                "grow_false_prob" => cfg.grow_false_prob = j_f32(v, k)?,
+                other => return Err(E::Msg(format!("titan tektite config: unknown field '{other}'"))),
+            }
+        }
+        cfg.validate()?;
+        Ok(cfg)
+    }
+}
+
 pub fn base_of(g: &str) -> Option<&'static str> {
     (g == CLASS).then_some(BASE)
 }
@@ -62,79 +224,79 @@ fn ain_work(path: &str) -> String {
     format!("Work/AI/Root/Enemy/{}.ain", stem(path))
 }
 
-fn build_utility(raw: &[u8]) -> Res<Vec<u8>> {
+fn build_utility(raw: &[u8], cfg: &Config) -> Res<Vec<u8>> {
     kit::attach_parallel(raw, stem(UTILITY_DST), "tt root", |g: &mut Graph| {
         let life: usize = g.query_life("tt u life")?;
         let dmg: usize = g.is_damaged("tt u dmg")?;
-        let clamp: usize = g.heal_life("tt spawn clamp", SPAWN_HP_DELTA)?;
+        let clamp: usize = g.heal_life("tt spawn clamp", cfg.spawn_hp_delta)?;
 
-        let t1_steady: usize = g.change_scale("tt t1 steady", SCALES[0])?;
-        let t1_down: usize = g.bulge_scale("tt t1 down", SCALES[1], SCALES[0] * 0.9, SCALES[0], BULGE_HALF_FRAMES)?;
+        let t1_steady: usize = g.change_scale("tt t1 steady", cfg.scales[0])?;
+        let t1_down: usize = g.bulge_scale("tt t1 down", cfg.scales[1], cfg.scales[0] * 0.9, cfg.scales[0], cfg.bulge_half_frames)?;
         let t1_sc: usize = g.bool_switch("tt t1 dir", 1, dmg, t1_down, t1_steady)?;
-        let t1_atk: usize = g.setup_attack("tt t1 atk", DMG_RATES[0])?;
+        let t1_atk: usize = g.setup_attack("tt t1 atk", cfg.dmg_rates[0])?;
         let t1: usize = g.parallel("tt t1", 0, 0, &[t1_sc, t1_atk])?;
 
         let mut tiers: Vec<usize> = vec![t1];
         for idx in 1..4 {
-            let up_sc: usize = g.bulge_scale(&format!("tt t{idx} up"), SCALES[idx - 1], SCALES[idx] * 1.15, SCALES[idx], BULGE_HALF_FRAMES)?;
+            let up_sc: usize = g.bulge_scale(&format!("tt t{idx} up"), cfg.scales[idx - 1], cfg.scales[idx] * 1.15, cfg.scales[idx], cfg.bulge_half_frames)?;
             let flash_gl: usize = g.glow(&format!("tt t{idx} fl"), true, false)?;
             let flash_done: usize = g.dummy(&format!("tt t{idx} fl done"))?;
-            let flash: usize = g.frame_counter(&format!("tt t{idx} fl fc"), BULGE_HALF_FRAMES * 2.0, false, flash_gl, flash_done)?;
+            let flash: usize = g.frame_counter(&format!("tt t{idx} fl fc"), cfg.bulge_half_frames * 2.0, false, flash_gl, flash_done)?;
             let up: usize = g.parallel(&format!("tt t{idx} up par"), 0, 0, &[up_sc, flash])?;
-            let down: usize = g.bulge_scale(&format!("tt t{idx} dn"), SCALES[idx + 1], SCALES[idx] * 0.9, SCALES[idx], BULGE_HALF_FRAMES)?;
+            let down: usize = g.bulge_scale(&format!("tt t{idx} dn"), cfg.scales[idx + 1], cfg.scales[idx] * 0.9, cfg.scales[idx], cfg.bulge_half_frames)?;
             let sc: usize = g.bool_switch(&format!("tt t{idx} dir"), 1, dmg, down, up)?;
-            let atk: usize = g.setup_attack(&format!("tt t{idx} atk"), DMG_RATES[idx])?;
+            let atk: usize = g.setup_attack(&format!("tt t{idx} atk"), cfg.dmg_rates[idx])?;
             tiers.push(g.parallel(&format!("tt t{idx}"), 0, 0, &[sc, atk])?);
         }
 
-        let t5_sc: usize = g.bulge_scale("tt t5 up", SCALES[3], SCALES[4] * 1.15, SCALES[4], BULGE_HALF_FRAMES)?;
+        let t5_sc: usize = g.bulge_scale("tt t5 up", cfg.scales[3], cfg.scales[4] * 1.15, cfg.scales[4], cfg.bulge_half_frames)?;
         let t5_gl: usize = g.glow("tt t5 rage", true, false)?;
-        let t5_atk: usize = g.setup_attack("tt t5 atk", DMG_RATES[4])?;
+        let t5_atk: usize = g.setup_attack("tt t5 atk", cfg.dmg_rates[4])?;
         let t5: usize = g.parallel("tt t5", 0, 0, &[t5_sc, t5_gl, t5_atk])?;
         tiers.push(t5);
 
-        let dispatch: usize = g.life_tier("tt tier", life, &TIERS, &tiers)?;
+        let dispatch: usize = g.life_tier("tt tier", life, &cfg.tiers, &tiers)?;
         g.sequential("tt util seq", false, &[clamp, dispatch])
     })
 }
 
-fn build_discover(raw: &[u8]) -> Res<Vec<u8>> {
+fn build_discover(raw: &[u8], cfg: &Config) -> Res<Vec<u8>> {
     let mut g: Graph = Graph::from_base(raw)?;
     g.assert_el_type(1, SEQUENTIAL)?;
     let life: usize = g.query_life("tt disc life")?;
-    let heal: usize = g.heal_life("tt disc intro", GROW_HEAL)?;
+    let heal: usize = g.heal_life("tt disc intro", cfg.grow_heal)?;
     let skip: usize = g.dummy("tt disc skip")?;
-    let intro: usize = g.less_or_equal_s32("tt disc check", life, 1, TIERS[0], heal, skip)?;
+    let intro: usize = g.less_or_equal_s32("tt disc check", life, 1, cfg.tiers[0], heal, skip)?;
     g.append_kid(1, intro, "")?;
     g.finish_retitle(stem(DISCOVER_DST))
 }
 
-fn build_actionseq(raw: &[u8]) -> Res<Vec<u8>> {
+fn build_actionseq(raw: &[u8], cfg: &Config) -> Res<Vec<u8>> {
     kit::attach_parallel(raw, stem(ACTIONSEQ_DST), "tt act root", |g: &mut Graph| {
         let life: usize = g.query_life("tt act life")?;
         let dmg: usize = g.is_damaged("tt act dmg")?;
-        let cooldown: usize = g.wait_frames("tt grow cd", GROW_COOLDOWN_FRAMES)?;
+        let cooldown: usize = g.wait_frames("tt grow cd", cfg.grow_cooldown_frames)?;
         let windup_as: usize = g.as_play("tt grow windup", "Finding")?;
-        let windup_t: usize = g.wait_frames("tt grow wt", GROW_WINDUP_FRAMES)?;
+        let windup_t: usize = g.wait_frames("tt grow wt", cfg.grow_windup_frames)?;
         let windup: usize = g.parallel("tt grow wu par", 1, 0, &[windup_as, windup_t])?;
-        let heal: usize = g.heal_life("tt grow heal", GROW_HEAL)?;
+        let heal: usize = g.heal_life("tt grow heal", cfg.grow_heal)?;
         let grow_seq: usize = g.sequential("tt grow seq", false, &[windup, heal])?;
         let cancel: usize = g.set_success("tt grow cancel")?;
         let grow_move: usize = g.bool_switch("tt grow int", 0, dmg, cancel, grow_seq)?;
         let no_grow: usize = g.set_success("tt grow skip")?;
-        let roll: usize = g.random_branch("tt grow roll", GROW_TRUE_PROB, GROW_FALSE_PROB, grow_move, no_grow)?;
+        let roll: usize = g.random_branch("tt grow roll", cfg.grow_true_prob, cfg.grow_false_prob, grow_move, no_grow)?;
         let max_skip: usize = g.set_success("tt grow max")?;
-        let gated: usize = g.less_or_equal_s32("tt grow cap", life, 1, TIERS[3], roll, max_skip)?;
+        let gated: usize = g.less_or_equal_s32("tt grow cap", life, 1, cfg.tiers[3], roll, max_skip)?;
         g.sequential("tt grow loop", true, &[cooldown, gated])
     })
 }
 
-fn build_jump_module(raw: &[u8], dst: &str, tag: &str, speed_node: usize, height_node: usize) -> Res<Vec<u8>> {
+fn build_jump_module(raw: &[u8], dst: &str, tag: &str, speed_node: usize, height_node: usize, cfg: &Config) -> Res<Vec<u8>> {
     let mut g: Graph = Graph::from_base(raw)?;
     g.assert_el_name(speed_node, "QueryApproachSpeed")?;
     g.assert_el_name(height_node, "QueryTektiteGetJumpHight")?;
     let life: usize = g.query_life(&format!("{tag} life"))?;
-    let val: usize = g.tier_f32_query(&format!("{tag} val"), life, &TIERS, &JUMP_VALS)?;
+    let val: usize = g.tier_f32_query(&format!("{tag} val"), life, &cfg.tiers, &cfg.jump_vals)?;
     g.relink_f32_input(speed_node, "DesiredSpeed", val, 0)?;
     g.relink_f32_input(height_node, "JumpHight", val, 0)?;
     g.relink_f32_input(height_node, "Speed", val, 0)?;
@@ -208,13 +370,14 @@ fn patch_sched(raw: &[u8]) -> Res<Vec<u8>> {
     y.write()
 }
 
-pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
+pub fn build_with(base: &[Entry], from: &str, class: &str, cfg: &Config) -> Res<Vec<Entry>> {
+    cfg.validate()?;
     let mut out: Vec<Entry> = base.to_vec();
-    out.push(Entry { name: UTILITY_DST.to_string(), data: build_utility(&find(base, UTILITY_SRC)?.data)? });
-    out.push(Entry { name: DISCOVER_DST.to_string(), data: build_discover(&find(base, DISCOVER_SRC)?.data)? });
-    out.push(Entry { name: ACTIONSEQ_DST.to_string(), data: build_actionseq(&find(base, ACTIONSEQ_SRC)?.data)? });
-    out.push(Entry { name: JUMP_DST.to_string(), data: build_jump_module(&find(base, JUMP_SRC)?.data, JUMP_DST, "tt jmp", 2, 37)? });
-    out.push(Entry { name: JUMP_ATK_DST.to_string(), data: build_jump_module(&find(base, JUMP_ATK_SRC)?.data, JUMP_ATK_DST, "tt jatk", 1, 55)? });
+    out.push(Entry { name: UTILITY_DST.to_string(), data: build_utility(&find(base, UTILITY_SRC)?.data, cfg)? });
+    out.push(Entry { name: DISCOVER_DST.to_string(), data: build_discover(&find(base, DISCOVER_SRC)?.data, cfg)? });
+    out.push(Entry { name: ACTIONSEQ_DST.to_string(), data: build_actionseq(&find(base, ACTIONSEQ_SRC)?.data, cfg)? });
+    out.push(Entry { name: JUMP_DST.to_string(), data: build_jump_module(&find(base, JUMP_SRC)?.data, JUMP_DST, "tt jmp", 2, 37, cfg)? });
+    out.push(Entry { name: JUMP_ATK_DST.to_string(), data: build_jump_module(&find(base, JUMP_ATK_SRC)?.data, JUMP_ATK_DST, "tt jatk", 1, 55, cfg)? });
     out.push(Entry { name: ACTION_ROOT_DST.to_string(), data: build_action_root(&find(base, ACTION_ROOT_SRC)?.data)? });
     out.push(Entry { name: ACTION_ASC_DST.to_string(), data: patch_action_asc(&find(base, ACTION_ASC_SRC)?.data)? });
     out.push(Entry { name: SCHED_DST.to_string(), data: patch_sched(&find(base, SCHED_SRC)?.data)? });
@@ -225,14 +388,18 @@ pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
         by.root.set("SchedulerParamPath", Node::Str(pk::work(SCHED_DST)));
         Ok(())
     })?;
-    let life_ref: (&str, String) = kit::override_life(&mut out, base, class, BASE, MAX_HP)?;
+    let life_ref: (&str, String) = kit::override_life(&mut out, base, class, BASE, cfg.max_hp)?;
     let perc_ref: (&str, String) = kit::override_perception(&mut out, base, class, BASE, |py: &mut Byml| {
         let sight: &mut Node = py.root.get_mut("SightParam").ok_or(E::Format("titan tektite: PerceptionReceiverParam has no SightParam"))?;
-        sight.set("TrackHorizontalRange", Node::F32(TRACK_RANGE));
+        sight.set("TrackHorizontalRange", Node::F32(cfg.track_range));
         Ok(())
     })?;
     out.push(Entry { name: pk::actor_file(class), data: pk::actor_param_with(from, &[bsa_ref, life_ref, perc_ref])? });
     Ok(out)
+}
+
+pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
+    build_with(base, from, class, &Config::default())
 }
 
 pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, classes: &[&str]) -> Res<usize> {
@@ -291,5 +458,28 @@ mod tests {
 
         let perc: Byml = Byml::parse(&es.iter().find(|e| e.name == format!("Component/PerceptionReceiverParam/{CLASS}.game__component__PerceptionReceiverParam.bgyml")).unwrap().data).unwrap();
         assert_eq!(perc.root.get("SightParam").and_then(|s| s.get("TrackHorizontalRange")), Some(&Node::F32(TRACK_RANGE)));
+
+        let base_raw: Vec<u8> = rf.read_zs(&pk::pack_of(BASE)).unwrap();
+        let base_es: Vec<Entry> = crate::sarc::parse(&base_raw).unwrap();
+        let def_es: Vec<Entry> = build_with(&base_es, BASE, CLASS, &Config::default()).unwrap();
+        let ship_es: Vec<Entry> = build(&base_es, BASE, CLASS).unwrap();
+        assert_eq!(crate::sarc::write(&def_es).unwrap(), crate::sarc::write(&ship_es).unwrap());
+    }
+
+    #[test]
+    fn feat_titan_tektite_config_roundtrips_json_and_rejects_invalid_values() {
+        let def: Config = Config::default();
+        let text: String = def.to_json().pretty();
+        let back: Config = Config::from_json(&crate::json::parse(&text).unwrap()).unwrap();
+        assert_eq!(back, def);
+
+        let partial: Config = Config::from_json(&crate::json::parse(r#"{"track_range": 60.0}"#).unwrap()).unwrap();
+        assert_eq!(partial.track_range, 60.0);
+        assert_eq!(partial.max_hp, def.max_hp);
+
+        assert!(Config::from_json(&crate::json::parse(r#"{"tiers": [20, 10, 30, 40]}"#).unwrap()).is_err());
+        assert!(Config::from_json(&crate::json::parse(r#"{"bulge_half_frames": 0.0}"#).unwrap()).is_err());
+        assert!(Config::from_json(&crate::json::parse(r#"{"scales": [1.0, 2.0]}"#).unwrap()).is_err());
+        assert!(Config::from_json(&crate::json::parse(r#"{"unknown_key": 1}"#).unwrap()).is_err());
     }
 }

@@ -240,31 +240,60 @@ impl Tables {
     }
 }
 
+pub fn stage_one(
+    rf: &mut Romfs,
+    have: &dyn Fn(&str) -> Option<Vec<u8>>,
+    rst: &Rst,
+    class: &str,
+    from: &str,
+    build: impl FnOnce(&[Entry], &str, &str) -> Res<Vec<Entry>>,
+) -> Res<Made> {
+    let mut m: Made = Made::default();
+    let mut t: Tables = Tables::load(rf, have)?;
+    stage_entry(rf, have, rst, &mut m, &mut t, class, from, build)?;
+    t.outs(&mut m.outs)?;
+    Ok(m)
+}
+
+fn stage_entry(
+    rf: &mut Romfs,
+    have: &dyn Fn(&str) -> Option<Vec<u8>>,
+    rst: &Rst,
+    m: &mut Made,
+    t: &mut Tables,
+    class: &str,
+    from: &str,
+    build: impl FnOnce(&[Entry], &str, &str) -> Res<Vec<Entry>>,
+) -> Res<()> {
+    if rf.has(&pack_of(class))? {
+        return Err(E::Msg(format!("custom enemy: the game already ships {class}")));
+    }
+    let bz: Vec<u8> = read_z(rf, have, &pack_of(from))?;
+    let braw: Vec<u8> = rf.zs.decompress(&bz)?;
+    let base: Vec<Entry> = sarc::parse(&braw)?;
+    let pid: u32 = dict_id(&bz).unwrap_or(PACK_DICT);
+    let near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
+    let es: Vec<Entry> = build(&base, from, class)?;
+    let raw: Vec<u8> = sarc::write(&es)?;
+    let own: String = actor_file(class);
+    m.sizes.push((own.clone(), file_size(rst, &near, &own, get(&es, &own)?.data.len())?));
+    for e in es.iter().filter(|e| e.name != own && !base.iter().any(|b| b.name == e.name)) {
+        m.sizes.push((e.name.clone(), file_size(rst, &near, &e.name, e.data.len())?));
+    }
+    grown(m, rst, &es, &[&base]);
+    packed(m, class, &raw, pid)?;
+    let idx: usize = rows(&mut t.info, &mut t.game, from, class, braw.len(), raw.len())?;
+    sync_model_info(&mut t.info, idx, class, &es)?;
+    tags(&mut t.tag, from, class)?;
+    Ok(())
+}
+
 pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str], base_of: Base, build: Build) -> Res<Made> {
     let mut m: Made = Made::default();
     let mut t: Tables = Tables::load(rf, have)?;
     for class in classes {
         let from: &str = base_of(class).ok_or_else(|| E::Msg(format!("custom enemy: {class} is not one of the clones")))?;
-        if rf.has(&pack_of(class))? {
-            return Err(E::Msg(format!("custom enemy: the game already ships {class}")));
-        }
-        let bz: Vec<u8> = read_z(rf, have, &pack_of(from))?;
-        let braw: Vec<u8> = rf.zs.decompress(&bz)?;
-        let base: Vec<Entry> = sarc::parse(&braw)?;
-        let pid: u32 = dict_id(&bz).unwrap_or(PACK_DICT);
-        let near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
-        let es: Vec<Entry> = build(&base, from, class)?;
-        let raw: Vec<u8> = sarc::write(&es)?;
-        let own: String = actor_file(class);
-        m.sizes.push((own.clone(), file_size(rst, &near, &own, get(&es, &own)?.data.len())?));
-        for e in es.iter().filter(|e| e.name != own && !base.iter().any(|b| b.name == e.name)) {
-            m.sizes.push((e.name.clone(), file_size(rst, &near, &e.name, e.data.len())?));
-        }
-        grown(&mut m, rst, &es, &[&base]);
-        packed(&mut m, class, &raw, pid)?;
-        let idx: usize = rows(&mut t.info, &mut t.game, from, class, braw.len(), raw.len())?;
-        sync_model_info(&mut t.info, idx, class, &es)?;
-        tags(&mut t.tag, from, class)?;
+        stage_entry(rf, have, rst, &mut m, &mut t, class, from, build)?;
     }
     t.outs(&mut m.outs)?;
     Ok(m)
