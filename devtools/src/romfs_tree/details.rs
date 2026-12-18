@@ -107,7 +107,7 @@ fn texts(t: Option<&Vec<String>>) -> Json {
 
 fn file(fs: &mut Files, look: &Look, facts: &Facts, path: &str, inner: &str, b: &[u8], viewers: Vec<String>) -> Res<Json> {
     let kind: &str = if path != inner { "member" } else if is_archive(path) { "archive" } else { "file" };
-    let row: Option<&Row> = look.row(parent(inner));
+    let row: Option<&Row> = look.row(parent(inner)).filter(|_| path == inner);
     let zst: bool = inner.ends_with(".zs");
     let raw: Cow<'_, [u8]> = if zst { Cow::Owned(fs.unpack(b)?) } else { Cow::Borrowed(b) };
     let dict: Option<u32> = if zst { zs::dict_of(b) } else { None };
@@ -131,7 +131,7 @@ fn file(fs: &mut Files, look: &Look, facts: &Facts, path: &str, inner: &str, b: 
 }
 
 fn folder(look: &Look, path: &str, inner: &str) -> Json {
-    let row: Option<&Row> = look.row(inner);
+    let row: Option<&Row> = look.row(inner).filter(|_| path == inner);
     Json::obj()
         .with("kind", "folder".into())
         .with("path", path.into())
@@ -222,14 +222,14 @@ mod tests {
         assert_eq!(routes(&p), ["#tab=romfs&sub=graph&g=kind:Enemy_Tektite_Red"]);
 
         let a: Json = ask("Pack/Actor/Enemy_Tektite_Red.pack.zs/AI/Tektite.module.ainb").unwrap();
-        assert_eq!((get(&a, "kind").as_str(), get(&a, "size").as_i64(), get(&a, "unpacked").as_i64(), get(&a, "description").as_str()), (Some("member"), Some(12), Some(12), Some("graphs")));
+        assert_eq!((get(&a, "kind").as_str(), get(&a, "size").as_i64(), get(&a, "unpacked").as_i64(), get(&a, "description").as_str()), (Some("member"), Some(12), Some(12), None));
         assert_eq!(routes(&a), ["#tab=romfs&sub=graph&g=ai:Enemy_Tektite_Red:AI/Tektite.module.ainb"]);
         assert_eq!((get(&p, "preview").get("kind"), get(&a, "preview").get("note")), (Some(&Json::from("sarc")), Some(&Json::from("format: not an ainb 0x408"))));
         assert_eq!(get(&m, "preview").get("bytes"), Some(&Json::from("30313233343536373839")));
         assert_eq!(routes(&ask("Pack/Actor/Enemy_Tektite_Red.pack.zs/Component/x.bgyml").unwrap()), Vec::<&str>::new());
 
         let mf: Json = ask("Pack/Actor/Enemy_Tektite_Red.pack.zs/AI").unwrap();
-        assert_eq!((get(&mf, "kind").as_str(), get(&mf, "description").as_str()), (Some("folder"), Some("graphs")));
+        assert_eq!((get(&mf, "kind").as_str(), get(&mf, "description").as_str()), (Some("folder"), None));
 
         let b: Json = ask("Banc/Graveyard").unwrap();
         assert_eq!((get(&b, "kind").as_str(), get(&b, "description").as_str(), get(&b, "count").as_i64()), (Some("folder"), Some("one map"), Some(2)));
@@ -242,6 +242,44 @@ mod tests {
         for bad in ["../x", "Banc//Graveyard", "Banc/"] {
             assert!(of(&mut fs, &ix, &look, &facts, bad).is_err(), "{bad}");
         }
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn bug_a_pack_member_or_member_folder_shows_a_game_root_folder_s_description() {
+        let d: PB = std::env::temp_dir().join(format!("ootrr-devtools-details-root-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        put(&d, "AI/g.ainb", b"AIB");
+        let dicts: Vec<sarc::Entry> = vec![sarc::Entry { name: "zs.zsdic".into(), data: bytes(DICT3) }];
+        put(&d, "Pack/ZsDic.pack.zs", &zs::compress_raw(&sarc::write(&dicts).unwrap(), None).unwrap());
+        let es: Vec<sarc::Entry> = vec![sarc::Entry { name: "AI/t.ainb".into(), data: vec![7; 4] }];
+        put(&d, "Pack/Actor/T.pack.zs", &zs::compress_raw(&sarc::write(&es).unwrap(), None).unwrap());
+        let mut fs: Files = Files::folder(&d).unwrap();
+        let f: PB = d.join("layout.json");
+        std::fs::write(
+            &f,
+            r##"{"name_rules":{"default":"d"},"viewer_keys":{},"rows":[
+            {"path":"","description":"root","name":"default","count":0},
+            {"path":"AI","description":"game-wide graphs","name":"default","count":1,"format":"AINB"},
+            {"path":"Pack/Actor","description":"actors","name":"default","count":1}]}"##,
+        )
+        .unwrap();
+        let l: Layout = Layout::load(&f).unwrap();
+        let k: BM<String, String> = BM::new();
+        let look: Look = Look { layout: Some(&l), kinds: &k, changes: None, only: false };
+        let mut ix: Index = Index::build(&fs, &look).unwrap();
+        let facts: Facts = Facts::default();
+        let mut desc = |p: &str| -> (Json, Json) {
+            let j: Json = of(&mut fs, &ix, &look, &facts, p).unwrap().unwrap();
+            (get(&j, "description").clone(), j.get("format").cloned().unwrap_or(Json::Null))
+        };
+        assert_eq!(desc("AI/g.ainb"), (Json::from("game-wide graphs"), Json::from("AINB")));
+        assert_eq!(desc("AI").0, Json::from("game-wide graphs"));
+        assert_eq!(desc("Pack/Actor/T.pack.zs/AI/t.ainb"), (Json::Null, Json::Null));
+        assert_eq!(desc("Pack/Actor/T.pack.zs/AI").0, Json::Null);
+        let mut rows = |p: &str| -> Vec<Option<String>> { crate::romfs_tree::tree::children(&mut fs, &mut ix, &look, p, 0).unwrap().unwrap().nodes.into_iter().map(|n| n.description).collect() };
+        assert_eq!(rows(""), [Some("game-wide graphs".to_string()), None]);
+        assert_eq!(rows("Pack/Actor/T.pack.zs"), [None]);
         std::fs::remove_dir_all(&d).unwrap();
     }
 

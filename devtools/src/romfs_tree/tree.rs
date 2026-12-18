@@ -124,7 +124,7 @@ impl Look<'_> {
     }
 
     fn folder(&self, path: &str, inner: &str, count: usize) -> Node {
-        let d: Option<String> = self.row(inner).and_then(|r| r.description.lines().next()).map(str::to_string);
+        let d: Option<String> = self.row(inner).filter(|_| path == inner).and_then(|r| r.description.lines().next()).map(str::to_string);
         Node {
             path: path.to_string(),
             real_name: last(path).to_string(),
