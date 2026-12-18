@@ -33,7 +33,6 @@ pub struct Opts {
     pub donor: Option<String>,
     pub bone_maps: Vec<String>,
     pub list_donors: bool,
-    pub json: bool,
     pub placements: Option<PB>,
     pub gates: bool,
     pub fireballs: bool,
@@ -115,7 +114,6 @@ impl Opts {
                 "--gates" => o.gates = true,
                 "--fireballs" => o.fireballs = true,
                 "--list-donors" => o.list_donors = true,
-                "--json" => o.json = true,
                 _ => {
                     let t: &String = rest.next_if(|n| !n.starts_with("--")).ok_or_else(|| format!("{x} takes a value"))?;
                     o.value(x, t)?;

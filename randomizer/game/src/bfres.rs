@@ -187,6 +187,9 @@ pub fn bones(b: &[u8]) -> Res<Vec<BonePose>> {
             let trans: [f32; 3] = read3(b, o + 0x4c)?;
             out.push(BonePose { name, parent, scale, rot, trans, rot_mode });
         }
+        if !out.is_empty() {
+            break;
+        }
     }
     Ok(out)
 }
@@ -415,6 +418,48 @@ pub mod fixture {
         out
     }
 
+    pub fn multi_skeleton(rot_mode: u32, models: &[&[(&str, i16, [f32; 3], [f32; 4], [f32; 3])]]) -> Vec<u8> {
+        let mut out: Vec<u8> = vec![0; 0xf0 + models.len() * 0x78];
+        out[..4].copy_from_slice(b"FRES");
+        out[0xdc..0xde].copy_from_slice(&(models.len() as u16).to_le_bytes());
+        le64(&mut out, 0x28, 0xf0);
+        for (mi, bs) in models.iter().enumerate() {
+            let m: usize = 0xf0 + mi * 0x78;
+            out[m..m + 4].copy_from_slice(b"FMDL");
+            let skl: usize = out.len();
+            out.resize(skl + 0x40, 0);
+            le64(&mut out, m + 0x18, skl as u64);
+            out[skl..skl + 4].copy_from_slice(b"FSKL");
+            let flags: u32 = (rot_mode & 0x7) << 12;
+            out[skl + 4..skl + 8].copy_from_slice(&flags.to_le_bytes());
+            let dict: usize = out.len();
+            out.resize(dict + 8, 0);
+            out[dict + 4..dict + 8].copy_from_slice(&(bs.len() as u32).to_le_bytes());
+            le64(&mut out, skl + 8, dict as u64);
+            let list: usize = out.len();
+            out.resize(list + bs.len() * 0x58, 0);
+            le64(&mut out, skl + 0x10, list as u64);
+            for (i, (n, par, sc, rt, tr)) in bs.iter().enumerate() {
+                let o: usize = list + i * 0x58;
+                let at: u64 = name(&mut out, n);
+                le64(&mut out, o, at);
+                out[o + 0x20..o + 0x22].copy_from_slice(&(i as u16).to_le_bytes());
+                out[o + 0x22..o + 0x24].copy_from_slice(&par.to_le_bytes());
+                for (k, x) in sc.iter().enumerate() {
+                    out[o + 0x30 + 4 * k..o + 0x34 + 4 * k].copy_from_slice(&x.to_le_bytes());
+                }
+                for (k, x) in rt.iter().enumerate() {
+                    out[o + 0x3c + 4 * k..o + 0x40 + 4 * k].copy_from_slice(&x.to_le_bytes());
+                }
+                for (k, x) in tr.iter().enumerate() {
+                    out[o + 0x4c + 4 * k..o + 0x50 + 4 * k].copy_from_slice(&x.to_le_bytes());
+                }
+            }
+        }
+        out.resize(out.len() + 16, 0);
+        out
+    }
+
     pub fn names(ks: &[(&str, u64)]) -> Vec<u8> {
         let mut out: Vec<u8> = vec![0; 0xf0];
         out[..4].copy_from_slice(b"FRES");
@@ -569,5 +614,25 @@ mod tests {
         assert!(quat_angle_deg(gwp[pr].quat, nwp[sp].quat) > 90.0);
         assert!(nwp[sp].pos[1] > 1.0, "{:?}", nwp[sp].pos);
         assert!(nbs.iter().any(|b| b.name.starts_with("Ph_Skirt")));
+    }
+
+    #[test]
+    fn feat_bones_stops_after_first_skeleton_in_multi_model_bfres() {
+        let m1: &[(&str, i16, [f32; 3], [f32; 4], [f32; 3])] = &[
+            ("Root", -1, [1.0; 3], [0.0, 0.0, 0.0, 1.0], [0.0, 0.0, 0.0]),
+            ("Spine", 0, [1.0; 3], [0.0, 0.0, 0.0, 1.0], [0.0, 1.0, 0.0]),
+        ];
+        let m2: &[(&str, i16, [f32; 3], [f32; 4], [f32; 3])] = &[
+            ("Root", -1, [1.0; 3], [0.0, 0.0, 0.0, 1.0], [9.0, 9.0, 9.0]),
+            ("Extra", 0, [1.0; 3], [0.0, 0.0, 0.0, 1.0], [0.0, 5.0, 0.0]),
+        ];
+        let b: Vec<u8> = fixture::multi_skeleton(ROT_EULER, &[m1, m2]);
+        let bs: Vec<BonePose> = bones(&b).unwrap();
+        assert_eq!(bs.len(), 2);
+        assert_eq!(bs[0].name, "Root");
+        assert_eq!(bs[1].name, "Spine");
+        let wp: Vec<WorldPose> = world_poses(&bs);
+        assert_eq!(wp[0].pos, [0.0, 0.0, 0.0]);
+        assert_eq!(wp[1].pos, [0.0, 1.0, 0.0]);
     }
 }

@@ -65,6 +65,11 @@ pub fn run(a: &[String]) -> Res<()> {
         }
         None => None,
     };
+    if let (Ok(dst), Ok(src)) = (fs::canonicalize(&o.out_dir), fs::canonicalize(&o.romfs)) {
+        if dst == src || dst.join("romfs") == src {
+            return Err(E::Msg("enemy-pack: refusing to write into the extracted RomFS directory".to_string()));
+        }
+    }
     let mut rf: Romfs = Romfs::open(P::new(&o.romfs))?;
     let done: Done = dev_pack::write_one(&mut rf, &o.out_dir, &o.kind, cfg.as_ref(), o.spot.as_ref())?;
     let ms: u128 = t0.elapsed().as_millis();

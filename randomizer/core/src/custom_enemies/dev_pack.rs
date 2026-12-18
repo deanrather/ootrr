@@ -40,7 +40,7 @@ impl SpotSpec {
         }
         let hash: u64 = if let Some(hex) = hash_t.strip_prefix("0x").or_else(|| hash_t.strip_prefix("0X")) {
             u64::from_str_radix(hex, 16).map_err(|_| E::Msg(format!("enemy-pack: invalid hex hash {hash_t}")))?
-        } else if hash_t.len() == 16 && hash_t.chars().all(|c| c.is_ascii_hexdigit()) {
+        } else if hash_t.len() == 16 && hash_t.chars().all(|c| c.is_ascii_hexdigit()) && hash_t.chars().any(|c| c.is_ascii_alphabetic()) {
             u64::from_str_radix(hash_t, 16).map_err(|_| E::Msg(format!("enemy-pack: invalid hex hash {hash_t}")))?
         } else {
             hash_t

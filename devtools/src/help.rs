@@ -77,7 +77,7 @@ pub const CMDS: [Cmd; 24] = [
         words: (0, 2),
         shape: "--base <actor> --donor <model> [--bone-map Old=New]... | --base <actor> --list-donors",
         what: "compare FSKL rest-pose bone transforms and cloth/skirt physics bones between a base actor and a donor NPC model",
-        opts: &["--base", "--donor", "--bone-map", "--list-donors", "--limit", "--json"],
+        opts: &["--base", "--donor", "--bone-map", "--list-donors", "--limit"],
     },
     Cmd {
         name: "water",
@@ -105,11 +105,10 @@ pub const CMDS: [Cmd; 24] = [
 
 pub const ALWAYS: [&str; 5] = ["--open", "--game", "--update", "--mod", "--text"];
 
-const OPTS: [(&str, &str); 43] = [
+const OPTS: [(&str, &str); 42] = [
     ("--donor", "<model or actor>: donor NPC model or actor kind to compare against --base"),
     ("--bone-map", "<OldBone=NewBone>: mapped bone pair to compare rest-pose transforms (repeatable)"),
     ("--list-donors", "rank Npc_* donor models by shared bone count and zero cloth/skirt physics bones"),
-    ("--json", "emit JSON output (default)"),
     ("--gates", "check gate barrier walls and gate guards against real Phive collision"),
     ("--fireballs", "check fireball storm anchors and Torch Slugs against real Phive collision"),
     ("--recipe", "<file.json>: save recipe JSON (recipe_version 1) to apply to --base"),
