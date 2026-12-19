@@ -7,7 +7,7 @@ use crate::bfevfl::{Bf, Case, Cont, Flow, Kind, Val};
 use crate::byml::{Byml, Node};
 use crate::chest_slot::LIST;
 use crate::difficulty::flows::{self, DATA, IS_BOOL, OVER_FILE, OVER_FLOW, REVIVE};
-use crate::difficulty::hook::{self, both, flag, switch, ACTOR_INFO, PARALLEL};
+use crate::difficulty::hook::{self, flag, switch, ACTOR_INFO, PARALLEL};
 use crate::error::{Error as E, Res};
 use crate::qol::{edit_zs, Have};
 use crate::romfs::Romfs;
@@ -16,7 +16,8 @@ use crate::staging::Out;
 use crate::zs;
 
 pub const TARGET_VALID: &str = "Ootrr_FairyTargetValid";
-pub const TARGET_POS: &str = "Ootrr_FairyTargetPos";
+pub const TARGET_NAME: &str = "Ootrr_FairyTargetName";
+pub const TARGET_INST: &str = "Ootrr_FairyTargetInst";
 pub const PLAYER_PACKS: [&str; 3] = ["Pack/Actor/Player_Child.pack.zs", "Pack/Actor/Player_Adult.pack.zs", "Pack/Actor/Player_Base.pack.zs"];
 pub const PREDIE_GRAPH: &str = "AI/Player.action.reactionpredie.module.ainb";
 pub const REVIVAL_PACK: &str = "Pack/Actor/Dm_Npc_RevivalFairy.pack.zs";
@@ -24,12 +25,18 @@ pub const REVIVAL_GRAPH: &str = "AI/Dm_Npc_RevivalFairy.root.ainb";
 pub const REVIVAL_ACTOR: &str = "Dm_Npc_RevivalFairy";
 pub const MARK: &str = "OOTRRFairyCutscene";
 
+const ACTOR_LINK: &str = "game::actor::ActorLinkBase";
 const DMG_QUERY: &str = "QueryGetLastExternalDamageData";
+const ACTOR_NAME: &str = "QueryGenericGetActorName";
 const SET_BOOL: &str = "OneShotSetNonStructGameDataBool";
 const GET_BOOL: &str = "QueryGetNonStructGameDataBool";
-const SET_VEC3: &str = "OneShotSetNonStructGameDataVector3";
-const GET_VEC3: &str = "QueryGetNonStructGameDataVector3";
+const SET_STR: &str = "OneShotSetNonStructGameDataString64";
+const GET_STR: &str = "QueryGetNonStructGameDataString64";
+const SEARCH_ACTOR: &str = "QueryGenericSearchActorByNameWithInstanceName";
+const VALID_ACTOR: &str = "QueryGenericIsValidActorFromInput";
+const ACTOR_POS: &str = "QueryGenericGetActorPosFromInput";
 const CLEAR_BIND: &str = "OneShotModelBindClearModelBind";
+const SET_BIND: &str = "OneShotModelBindSetModelBind";
 const FORCE_POS: &str = "ExecuteActorForceSetPos";
 const OWN_POS: &str = "QueryActorGetPosition";
 const APPROACH: &str = "QueryMathApproachVector3";
@@ -40,7 +47,7 @@ const SLEEP: &str = "OneShotActorSleepThis";
 const SEQUENTIAL: u16 = 2;
 
 const FLY_FRAMES: f32 = 45.0;
-const FLY_RATIO: f32 = 0.12;
+const FLY_RATIO: f32 = 0.14;
 const FADE_FRAMES: i32 = 45;
 const CAM_FRAMES: i32 = 60;
 const HOLD_FRAMES: i32 = 75;
@@ -95,14 +102,9 @@ fn ram_bool_row(name: &str) -> Node {
     ])
 }
 
-fn ram_vec3_row(name: &str) -> Node {
-    let zero: Node = Node::Map(vec![
-        ("x".to_string(), Node::F32(0.0)),
-        ("y".to_string(), Node::F32(0.0)),
-        ("z".to_string(), Node::F32(0.0)),
-    ]);
+fn ram_str64_row(name: &str) -> Node {
     Node::Map(vec![
-        ("DefaultValue".to_string(), zero),
+        ("DefaultValue".to_string(), Node::Str(String::new())),
         ("Hash".to_string(), Node::U32(saved::hash(name))),
         ("ResetTypeValue".to_string(), Node::I32(0)),
         ("SaveFileIndex".to_string(), Node::I32(-1)),
@@ -111,10 +113,10 @@ fn ram_vec3_row(name: &str) -> Node {
 
 pub fn patch_game_data(raw: &[u8]) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(raw)?;
-    let hv: u32 = saved::hash(TARGET_VALID);
-    let hp: u32 = saved::hash(TARGET_POS);
-    if has_hash(&y, hv) || has_hash(&y, hp) {
-        return Err(E::Format("fairy cutscene: game data rows already exist"));
+    for name in [TARGET_VALID, TARGET_NAME, TARGET_INST] {
+        if has_hash(&y, saved::hash(name)) {
+            return Err(E::Format("fairy cutscene: game data rows already exist"));
+        }
     }
     let bools: &mut Vec<Node> = y
         .root
@@ -123,19 +125,20 @@ pub fn patch_game_data(raw: &[u8]) -> Res<Vec<u8>> {
         .and_then(|b| b.as_arr_mut())
         .ok_or(E::Format("fairy cutscene: GameDataList lacks Bool table"))?;
     bools.push(ram_bool_row(TARGET_VALID));
-    let vecs: &mut Vec<Node> = y
+    let strs: &mut Vec<Node> = y
         .root
         .get_mut("Data")
-        .and_then(|d| d.get_mut("Vector3"))
+        .and_then(|d| d.get_mut("String64"))
         .and_then(|b| b.as_arr_mut())
-        .ok_or(E::Format("fairy cutscene: GameDataList lacks Vector3 table"))?;
-    vecs.push(ram_vec3_row(TARGET_POS));
+        .ok_or(E::Format("fairy cutscene: GameDataList lacks String64 table"))?;
+    strs.push(ram_str64_row(TARGET_NAME));
+    strs.push(ram_str64_row(TARGET_INST));
     y.write()
 }
 
 pub fn patch_predie(raw: &[u8]) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(raw)?;
-    if a.find_els(SET_VEC3).into_iter().any(|i| a.in_str(i, "GameDataFullName") == Some(TARGET_POS)) {
+    if a.find_els(SET_STR).into_iter().any(|i| a.in_str(i, "GameDataFullName") == Some(TARGET_NAME)) {
         return Err(E::Format("fairy cutscene: reactionpredie already patched"));
     }
     let root: usize = (0..a.els.len())
@@ -150,31 +153,53 @@ pub fn patch_predie(raw: &[u8]) -> Res<Vec<u8>> {
             .spare(0, "KnockbackIntensity")
             .spare(1, "IsDamagedFromShootable")
             .spare(1, "IsOnDamageAttribute")
-            .spare(1, "IsValidAttackerActorLink")
-            .out(1, "IsValidAttackerPos")
+            .out(1, "IsValidAttackerActorLink")
+            .spare(1, "IsValidAttackerPos")
             .spare(1, "IsValidDamagePos")
             .spare(1, "IsValidKnockbackIntensity")
-            .out(4, "AttackerPos")
+            .spare(4, "AttackerPos")
             .spare(4, "DamagePos")
-            .spare_ptr("AttackerActorLink", "game::actor::ActorLinkBase"),
+            .out_ptr("AttackerActorLink", ACTOR_LINK),
+    )?;
+    let info: usize = a.add_node(
+        &Spec::query(ACTOR_NAME, "ootrr fairy killer name")
+            .linked_ptr("Actor", ACTOR_LINK, dmg)
+            .spare(3, "ActorFileName")
+            .out(3, "ActorInstanceName")
+            .out(3, "ActorName"),
     )?;
     let valid_key: Vec<u8> = a.pool.add(TARGET_VALID).to_le_bytes().to_vec();
-    let pos_key: Vec<u8> = a.pool.add(TARGET_POS).to_le_bytes().to_vec();
+    let name_key: Vec<u8> = a.pool.add(TARGET_NAME).to_le_bytes().to_vec();
+    let inst_key: Vec<u8> = a.pool.add(TARGET_INST).to_le_bytes().to_vec();
     let set_valid: usize = a.add_node(
         &Spec::node(SET_BOOL, "ootrr fairy killer valid")
             .prop(1, "ExecuteEveryFrame", flag(false))
             .constant(0, "GameDataIndex", (-1i32).to_le_bytes().to_vec())
-            .linked(1, "Value", dmg, 3)
+            .linked(1, "Value", dmg, 2)
             .constant(3, "GameDataFullName", valid_key),
     )?;
-    let set_pos: usize = a.add_node(
-        &Spec::node(SET_VEC3, "ootrr fairy killer pos")
+    let set_name: usize = a.add_node(
+        &Spec::node(SET_STR, "ootrr fairy killer actor name")
             .prop(1, "ExecuteEveryFrame", flag(false))
             .constant(0, "GameDataIndex", (-1i32).to_le_bytes().to_vec())
-            .constant(3, "GameDataFullName", pos_key)
-            .linked(4, "Value", dmg, 0),
+            .constant(3, "GameDataFullName", name_key)
+            .linked(3, "Value", info, 2),
     )?;
-    let save: usize = a.add_node(&both("ootrr fairy killer save", set_valid, set_pos))?;
+    let set_inst: usize = a.add_node(
+        &Spec::node(SET_STR, "ootrr fairy killer inst name")
+            .prop(1, "ExecuteEveryFrame", flag(false))
+            .constant(0, "GameDataIndex", (-1i32).to_le_bytes().to_vec())
+            .constant(3, "GameDataFullName", inst_key)
+            .linked(3, "Value", info, 1),
+    )?;
+    let save: usize = a.add_node(
+        &Spec::composite(PARALLEL, "ootrr fairy killer save")
+            .prop(0, "EndPolicy", vec![0; 4])
+            .prop(0, "ResultPolicy", vec![0; 4])
+            .kid(set_valid, "")
+            .kid(set_name, "")
+            .kid(set_inst, ""),
+    )?;
     let at: usize = a.params[root].pl[2][0] as usize;
     let empty: u32 = a.pool.add("");
     a.params[root].add_plug(2, at, Plug { a: save as u32, b: empty, extra: Vec::new() })?;
@@ -188,6 +213,19 @@ pub fn patch_predie(raw: &[u8]) -> Res<Vec<u8>> {
         return Err(E::Format("fairy cutscene: reactionpredie does not round-trip"));
     }
     Ok(out)
+}
+
+fn str_query(a: &mut Ainb, seed: &str, flag_name: &str) -> Res<usize> {
+    let key: Vec<u8> = a.pool.add(flag_name).to_le_bytes().to_vec();
+    let mut spec: Spec = Spec::node(GET_STR, seed)
+        .prop(1, "DispError", flag(false))
+        .prop(1, "OutputOnlyOnEnter", flag(false))
+        .idle(0, "GameDataIndex", (-1i32).to_le_bytes().to_vec())
+        .idle(1, "IsDirect", flag(false))
+        .constant(3, "GameDataFullName", key)
+        .out(3, "Value");
+    spec.role = QUERY;
+    a.add_node(&spec)
 }
 
 pub fn patch_revival_fairy(raw: &[u8]) -> Res<Vec<u8>> {
@@ -204,7 +242,6 @@ pub fn patch_revival_fairy(raw: &[u8]) -> Res<Vec<u8>> {
         return Err(E::Format("fairy cutscene: sleep parent is not Sequential"));
     }
     let valid_key: Vec<u8> = a.pool.add(TARGET_VALID).to_le_bytes().to_vec();
-    let pos_key: Vec<u8> = a.pool.add(TARGET_POS).to_le_bytes().to_vec();
     let mut get_valid: Spec = Spec::node(GET_BOOL, "ootrr fairy has target")
         .prop(1, "DispError", flag(false))
         .prop(1, "OutputOnlyOnEnter", flag(false))
@@ -214,23 +251,24 @@ pub fn patch_revival_fairy(raw: &[u8]) -> Res<Vec<u8>> {
         .out(1, "Value");
     get_valid.role = QUERY;
     let has_target: usize = a.add_node(&get_valid)?;
+    let get_name: usize = str_query(&mut a, "ootrr fairy target name", TARGET_NAME)?;
+    let get_inst: usize = str_query(&mut a, "ootrr fairy target inst", TARGET_INST)?;
+    let search: usize = a.add_node(
+        &Spec::query(SEARCH_ACTOR, "ootrr fairy find killer")
+            .linked(3, "ActorName", get_name, 0)
+            .linked(3, "InstanceName", get_inst, 0)
+            .out_ptr("Actor", ACTOR_LINK),
+    )?;
+    let actor_ok: usize = a.add_node(&Spec::query(VALID_ACTOR, "ootrr fairy killer valid").linked_ptr("Actor", ACTOR_LINK, search).out(1, "Bool"))?;
     let unbind: usize = a.add_node(&Spec::node(CLEAR_BIND, "ootrr fairy unbind").prop(1, "ExecuteEveryFrame", flag(false)))?;
     let own_pos: usize = a.add_node(&Spec::query(OWN_POS, "ootrr fairy own pos").out(4, "Position"))?;
-    let mut get_pos: Spec = Spec::node(GET_VEC3, "ootrr fairy target pos")
-        .prop(1, "DispError", flag(false))
-        .prop(1, "OutputOnlyOnEnter", flag(false))
-        .idle(0, "GameDataIndex", (-1i32).to_le_bytes().to_vec())
-        .idle(1, "IsDirect", flag(false))
-        .constant(3, "GameDataFullName", pos_key)
-        .out(4, "Value");
-    get_pos.role = QUERY;
-    let target_pos: usize = a.add_node(&get_pos)?;
+    let killer_pos: usize = a.add_node(&Spec::query(ACTOR_POS, "ootrr fairy killer pos").linked_ptr("Actor", ACTOR_LINK, search).out(4, "Pos"))?;
     let mut approach_spec: Spec = Spec::node(APPROACH, "ootrr fairy fly approach")
         .prop(1, "IsNormalized", flag(false))
         .prop(1, "OutputOnlyOnEnter", flag(false))
         .prop(2, "Ratio", FLY_RATIO.to_le_bytes().to_vec())
         .linked(4, "Current", own_pos, 0)
-        .linked(4, "Target", target_pos, 0)
+        .linked(4, "Target", killer_pos, 0)
         .out(4, "Result");
     approach_spec.role = QUERY;
     let approach: usize = a.add_node(&approach_spec)?;
@@ -248,6 +286,16 @@ pub fn patch_revival_fairy(raw: &[u8]) -> Res<Vec<u8>> {
             .spare(2, "FinishFrame")
             .kid(move_pos, "NotFinish")
             .kid(fly_done, "Finish"),
+    )?;
+    let root_bone: Vec<u8> = a.pool.add("Root").to_le_bytes().to_vec();
+    let bind_enemy: usize = a.add_node(
+        &Spec::node(SET_BIND, "ootrr fairy bind killer")
+            .prop(1, "ExecuteEveryFrame", flag(false))
+            .idle(1, "IsEntityBind", flag(true))
+            .constant(3, "BoneName", root_bone)
+            .idle(4, "RotOffset", vec![0; 12])
+            .idle(4, "TransOffset", vec![0; 12])
+            .linked_ptr("Actor", ACTOR_LINK, search),
     )?;
     let res_cmd: Vec<u8> = a.pool.add("Resurrection").to_le_bytes().to_vec();
     let empty_str: Vec<u8> = a.pool.add("").to_le_bytes().to_vec();
@@ -277,11 +325,14 @@ pub fn patch_revival_fairy(raw: &[u8]) -> Res<Vec<u8>> {
             .prop(0, "ResultPolicy", vec![0; 4])
             .kid(unbind, "")
             .kid(fly_timer, "")
+            .kid(bind_enemy, "")
             .kid(spiral, "")
             .kid(clear, ""),
     )?;
+    let idle_missing: usize = a.add_node(&Spec::node(IDLE, "ootrr fairy killer missing"))?;
+    let when_found: usize = a.add_node(&switch("ootrr fairy killer found", actor_ok, fly_and_spiral, idle_missing))?;
     let idle_none: usize = a.add_node(&Spec::node(IDLE, "ootrr fairy no target"))?;
-    let branch: usize = a.add_node(&switch("ootrr fairy target branch", has_target, fly_and_spiral, idle_none))?;
+    let branch: usize = a.add_node(&switch("ootrr fairy target branch", has_target, when_found, idle_none))?;
     let empty: u32 = a.pool.add("");
     a.params[seq].add_plug(2, pos, Plug { a: branch as u32, b: empty, extra: Vec::new() })?;
     let bad: Vec<String> = audit(&a);
@@ -476,7 +527,8 @@ mod tests {
         let at = |p: &str| -> &Out { outs.iter().find(|o| o.path == p).unwrap_or_else(|| panic!("missing {p}")) };
         let gdl: Byml = Byml::parse(&rf.zs.decompress(&at(LIST).z).unwrap()).unwrap();
         assert!(has_hash(&gdl, saved::hash(TARGET_VALID)));
-        assert!(has_hash(&gdl, saved::hash(TARGET_POS)));
+        assert!(has_hash(&gdl, saved::hash(TARGET_NAME)));
+        assert!(has_hash(&gdl, saved::hash(TARGET_INST)));
         let mut predie_copies: Vec<Vec<u8>> = Vec::new();
         for pack in PLAYER_PACKS {
             let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&at(pack).z).unwrap()).unwrap();
@@ -484,7 +536,7 @@ mod tests {
             let a: Ainb = Ainb::parse(raw).unwrap();
             assert!(audit(&a).is_empty(), "{pack} predie audit failed");
             let txt: String = show(&a);
-            assert!(txt.contains(DMG_QUERY) && txt.contains(TARGET_VALID) && txt.contains(TARGET_POS));
+            assert!(txt.contains(DMG_QUERY) && txt.contains(ACTOR_NAME) && txt.contains(TARGET_VALID) && txt.contains(TARGET_NAME) && txt.contains(TARGET_INST));
             assert!(patch_predie(raw).is_err(), "double patch refused");
             predie_copies.push(raw.to_vec());
         }
@@ -495,13 +547,13 @@ mod tests {
         let rev_a: Ainb = Ainb::parse(rev_raw).unwrap();
         assert!(audit(&rev_a).is_empty(), "revival fairy audit failed");
         let rev_txt: String = show(&rev_a);
-        for needle in [CLEAR_BIND, APPROACH, FORCE_POS, TARGET_VALID, TARGET_POS, "Resurrection"] {
+        for needle in [CLEAR_BIND, SEARCH_ACTOR, ACTOR_POS, APPROACH, FORCE_POS, SET_BIND, TARGET_VALID, TARGET_NAME, TARGET_INST, "Resurrection"] {
             assert!(rev_txt.contains(needle), "{needle} missing in revival fairy graph");
         }
         assert!(patch_revival_fairy(rev_raw).is_err(), "revival double patch refused");
         let bf: Bf = Bf::parse(&rf.zs.decompress(&at(OVER_FILE).z).unwrap()).unwrap();
         let fl: &Flow = bf.flows.iter().find(|fl| fl.name == OVER_FLOW).unwrap();
-        for suffix in ["Ask", "Fade", "Cam", "Hold"] {
+        for suffix in ["Ask", "Fade", "Part", "Cam", "Hold"] {
             assert!(fl.events.iter().any(|ev| ev.name == format!("{MARK}{suffix}")), "missing {MARK}{suffix}");
         }
         let mut rst: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();
