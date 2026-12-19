@@ -4304,6 +4304,56 @@
       "Logic_Alive"
     ],
     "soul_exempt": false,
+    "can_be_randomly_placed": false,
+    "can_be_hand_placed": false,
+    "cannot_be_placed_reason": "replaced by custom copy Enemy_C_Dodongo",
+    "holds_item": true,
+    "dies": "respawns_on_load"
+  },
+  "Enemy_C_Dodongo": {
+    "name": "Custom Dodongo",
+    "rank": 4,
+    "source": "custom",
+    "type": "ordinary",
+    "base": "Enemy_Dodongo",
+    "family": "Dodongo",
+    "soul": "Dodongo",
+    "can_kill": "can_kill_dodongo",
+    "dies_by_sword": true,
+    "dies_by_bomb": true,
+    "dies_by_boomerang": null,
+    "dies_by_stick": false,
+    "dies_by_slingshot": true,
+    "dies_by_hammer": true,
+    "dies_by_dins_fire": null,
+    "dies_by_hookshot": null,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
+    "movement": null,
+    "anchors": [
+      "floor"
+    ],
+    "body": {
+      "radius": 1.3,
+      "height": 1.1,
+      "rise": 0.0
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 1.3,
+      "headroom": 1.1
+    },
+    "enters_voids": null,
+    "spawns_alone": true,
+    "companions": [],
+    "max_per_room": 20,
+    "drops": "Drop_Enemy_Rupee_03",
+    "outputs": [
+      "Dead",
+      "Logic_Alive"
+    ],
+    "soul_exempt": false,
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,

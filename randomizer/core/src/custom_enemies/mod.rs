@@ -7,6 +7,7 @@ pub mod bongo_hand;
 pub mod bubble;
 pub mod darklink;
 pub mod dev_pack;
+pub mod dodongo;
 pub mod flare_dancer;
 pub mod floormaster_mini;
 pub mod gerudo;
@@ -74,7 +75,7 @@ fn write_tektites(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, placed: &[&s
     tektites::write(rf, pk, rst, &tektites::classes(placed))
 }
 
-pub const FAMILIES: [Family; 23] = [
+pub const FAMILIES: [Family; 24] = [
     Family { name: "leevers", base_of: leevers::base_of, sources: || vec![pack::pack_of(leevers::BASE), leevers::GLOBAL.to_string()], scan: Scan::Leevers, write: Write::Placed(leevers::write) },
     Family { name: "tektites", base_of: tektites::base_of, sources: || pairs(&tektites::PAIRS), scan: Scan::Seen(tektites::placed), write: Write::Placed(write_tektites) },
     Family { name: "knuckles", base_of: knuckles::base_of, sources: || pairs(&knuckles::PAIRS), scan: Scan::Seen(knuckles::placed), write: Write::Placed(knuckles::write) },
@@ -110,6 +111,7 @@ pub const FAMILIES: [Family; 23] = [
     Family { name: "bombchu_gibdo", base_of: bombchu_gibdo::base_of, sources: || packs(&[bombchu_gibdo::BASE]), scan: Scan::Seen(bombchu_gibdo::placed), write: Write::Placed(bombchu_gibdo::write) },
     Family { name: "kamikaze_keese", base_of: kamikaze_keese::base_of, sources: kamikaze_keese::sources, scan: Scan::Seen(kamikaze_keese::placed), write: Write::Placed(kamikaze_keese::write) },
     Family { name: "bongo_hand", base_of: bongo_hand::base_of, sources: bongo_hand::sources, scan: Scan::Seen(bongo_hand::placed), write: Write::Placed(bongo_hand::write) },
+    Family { name: "dodongo", base_of: dodongo::base_of, sources: dodongo::sources, scan: Scan::Seen(dodongo::placed), write: Write::Placed(dodongo::write) },
 ];
 
 pub fn base_of(g: &str) -> Option<&'static str> {
