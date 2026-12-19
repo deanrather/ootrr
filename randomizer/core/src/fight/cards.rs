@@ -563,9 +563,10 @@ mod tests {
     }
 
     #[test]
-    fn nothing_is_tested_and_a_field_is_tried_only_where_a_run_is_cited() {
+    fn only_game_tested_cards_are_tested_and_a_field_is_tried_only_where_a_run_is_cited() {
         let c: Cards = cards();
-        assert!(c.cards.iter().all(|x| !x.tested));
+        let untested: Vec<&str> = c.cards.iter().filter(|x| !x.tested).map(|x| x.id.as_str()).collect();
+        assert_eq!(untested, ["run_to_link", "walk_to_link"]);
         let mut tried: Vec<(String, String, Tried)> = Vec::new();
         let mut all: usize = 0;
         for x in &c.cards {

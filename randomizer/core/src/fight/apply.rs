@@ -588,14 +588,14 @@ mod tests {
         let row: Vec<usize> = kid_list(&b, l.seq);
         assert_eq!((row.len(), row[1]), (2, l.inside));
         let both: usize = row[0];
-        assert_eq!((b.el_type(both), b.prop_s32(both, "EndPolicy"), b.prop_s32(both, "ResultPolicy")), (3, Some(0), Some(0)));
+        assert_eq!((b.el_type(both), b.prop_s32(both, "EndPolicy"), b.prop_s32(both, "ResultPolicy")), (3, Some(0), Some(1)));
         let parts: Vec<usize> = kid_list(&b, both);
         let names: Vec<&str> = parts.iter().map(|&i| b.el_name(i)).collect();
         assert_eq!(names, ["ExecuteGenericCounter", "ExecuteBSASetActionVerb"]);
         let (count, wait): (usize, usize) = (parts[0], parts[1]);
         assert_eq!((b.prop_f32(count, "BaseFrameTime"), b.prop_f32(count, "RandomTimeMax")), (Some(180.0), Some(0.0)));
         assert_eq!((b.prop_s32(count, "ResultBeforeFinish"), b.prop_s32(count, "ResultOnFinish")), (Some(0), Some(2)));
-        assert_eq!((s32_in(&b, wait, "ActionVerb"), b.prop_s32(wait, "ResultPolicy"), b.prop_s32(wait, "ActionSlot")), (40, Some(0), Some(0)));
+        assert_eq!((s32_in(&b, wait, "ActionVerb"), b.prop_s32(wait, "ResultPolicy"), b.prop_s32(wait, "ActionSlot")), (40, Some(2), Some(0)));
         let seen: Vec<bool> = verify::reached(&b);
         assert!(seen[l.seq] && seen[both] && seen[count] && seen[wait] && seen[l.inside]);
         assert!(crate::ainb::audit(&b).is_empty(), "{:?}", crate::ainb::audit(&b));

@@ -19,7 +19,7 @@
       "command": "Turn",
       "clips": [],
       "clips_note": "No clip is named: his Turn module plays whatever ASCommand says, so the Club Moblin needs no check by name.",
-      "tested": false,
+      "tested": true,
       "nodes": [
         { "id": "call", "class": "ExecuteBSAInvokeActionVerbWithArgs", "props": { "ActionSlot": 0, "ResultPolicy": 0 }, "inputs": { "ActionVerb": 22, "DesiredDistanceFromTarget": -1.0 } },
         { "id": "target", "class": "QueryTargetGetTargetInfoActor", "shared": true },
@@ -126,11 +126,11 @@
       "command": "Wait",
       "clips": ["Wait"],
       "clips_note": "The Club Moblin has a Wait clip.",
-      "tested": false,
+      "tested": true,
       "nodes": [
-        { "id": "both", "class": "Simultaneous", "el_type": 3, "props": { "EndPolicy": 0, "ResultPolicy": 0 } },
+        { "id": "both", "class": "Simultaneous", "el_type": 3, "props": { "EndPolicy": 0, "ResultPolicy": 1 } },
         { "id": "count", "class": "ExecuteGenericCounter", "props": { "ResultBeforeFinish": 0, "ResultOnFinish": 2, "BaseFrameTime": 30.0, "RandomTimeMax": 0.0 } },
-        { "id": "wait", "class": "ExecuteBSASetActionVerb", "props": { "ActionSlot": 0, "ResultPolicy": 0 }, "inputs": { "ActionVerb": 40 } }
+        { "id": "wait", "class": "ExecuteBSASetActionVerb", "props": { "ActionSlot": 0, "ResultPolicy": 2 }, "inputs": { "ActionVerb": 40 } }
       ],
       "links": [
         { "from": "both", "to": "count", "kind": "child" },
@@ -156,7 +156,7 @@
       "command": null,
       "clips": [],
       "clips_note": "It plays no clip of its own: it turns him while the clip of the action it sits beside plays.",
-      "tested": false,
+      "tested": true,
       "nodes": [
         { "id": "args", "class": "QueryBSAGetActionVerbArgs", "shared": true },
         { "id": "frame", "class": "QueryASGetSklAnmCurrentFrame", "note": "Slot keeps the donor's value 0 and its flags, as add_turn wrote it; a value here would be written with the plain constant flag" },
@@ -205,7 +205,7 @@
       "command": null,
       "clips": [],
       "clips_note": "",
-      "tested": false,
+      "tested": true,
       "nodes": [
         { "id": "target", "class": "QueryTargetGetTargetInfoActor", "shared": true },
         { "id": "forward", "class": "QueryPhysicsCctGetForwardDir" },
@@ -312,7 +312,7 @@
       "command": null,
       "clips": [],
       "clips_note": "It plays no clip of its own: it writes the way he faces into HomeForwardDir each frame of the action it sits beside, and the shockwave flies along HomeForwardDir.",
-      "tested": false,
+      "tested": true,
       "offered": false,
       "nodes": [
         { "id": "forward", "class": "QueryPhysicsCctGetForwardDir", "shared": true },
