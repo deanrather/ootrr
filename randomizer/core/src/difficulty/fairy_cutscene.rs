@@ -52,11 +52,14 @@ const FLY_FRAMES: f32 = 45.0;
 const FLY_RATIO: f32 = 0.14;
 const SPIRAL_RATE: f32 = 0.75;
 const LINK_WAIT_FRAMES: i32 = 60;
+const FADE_FRAMES: i32 = 45;
 const CAM_FRAMES: i32 = 60;
 const HOLD_FRAMES: i32 = 120;
 pub const PLAYER_HEAP: i32 = 0x4000;
 pub const FAIRY_HEAP: i32 = 0x8000;
 
+const POST_PROC: &str = "PostProcessingActor";
+const END_FILTER: &str = "EventEndGameOverFilter";
 const CAMERA: &str = "EventCamera";
 const MOVE_CAM: &str = "EventMoveToTargetPosCamera";
 const SYSTEM: &str = "EventSystemActor";
@@ -496,6 +499,7 @@ pub fn patch_gameover_flow(raw: &[u8]) -> Res<Vec<u8>> {
         _ => return Err(E::Format("fairy cutscene: anchor is not an action")),
     };
     let (da, dq): (u16, u16) = ensure_query(f, DATA, IS_BOOL)?;
+    let (ppa, pp_end): (u16, u16) = find_actor_action(f, POST_PROC, END_FILTER)?;
     let (ca, cm): (u16, u16) = find_actor_action(f, CAMERA, MOVE_CAM)?;
     let (sa, sw): (u16, u16) = find_actor_action(f, SYSTEM, WAIT)?;
     let (fa, fpart): (u16, u16) = flows::action(f, REVIVAL_ACTOR, "EventTriggerParticipateEvent")?;
@@ -506,9 +510,18 @@ pub fn patch_gameover_flow(raw: &[u8]) -> Res<Vec<u8>> {
     )?;
     let cam: u16 = f.push(format!("{MARK}Cam"), Kind::Action { next: hold, actor: ca, act: cm, params: Some(cam_params) })?;
     let part: u16 = f.push(format!("{MARK}Part"), Kind::Action { next: cam, actor: fa, act: fpart, params: None })?;
+    let fade: u16 = f.push(
+        format!("{MARK}Fade"),
+        Kind::Action {
+            next: part,
+            actor: ppa,
+            act: pp_end,
+            params: cont(vec![("IsWaitEnd", Val::Bool(FALSE)), ("RequiredFrame", Val::Int(FADE_FRAMES)), ("StartRadius", Val::Float(0.6)), ("EndRadius", Val::Float(1.8))]),
+        },
+    )?;
     let wait_link: u16 = f.push(
         format!("{MARK}LinkWait"),
-        Kind::Action { next: part, actor: sa, act: sw, params: cont(vec![("Frames", Val::Int(LINK_WAIT_FRAMES)), ("IsWaitEnd", Val::Bool(TRUE))]) },
+        Kind::Action { next: fade, actor: sa, act: sw, params: cont(vec![("Frames", Val::Int(LINK_WAIT_FRAMES)), ("IsWaitEnd", Val::Bool(TRUE))]) },
     )?;
     let ask: u16 = f.push(
         format!("{MARK}Ask"),
@@ -613,7 +626,7 @@ mod tests {
         assert!(patch_revival_fairy(rev_raw).is_err(), "revival double patch refused");
         let bf: Bf = Bf::parse(&rf.zs.decompress(&at(OVER_FILE).z).unwrap()).unwrap();
         let fl: &Flow = bf.flows.iter().find(|fl| fl.name == OVER_FLOW).unwrap();
-        for suffix in ["Ask", "LinkWait", "Part", "Cam", "Hold"] {
+        for suffix in ["Ask", "LinkWait", "Fade", "Part", "Cam", "Hold"] {
             assert!(fl.events.iter().any(|ev| ev.name == format!("{MARK}{suffix}")), "missing {MARK}{suffix}");
         }
         let mut rst: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();
