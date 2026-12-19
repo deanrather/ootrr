@@ -26,7 +26,7 @@ use crate::sarc::{self, Entry};
 pub(crate) use data::{fit, COUNTER, LIFE, SEQ, SIGHT};
 pub use verify::{does_something, graph as check_graph, reached, runs, ALONE, LOOPING};
 
-pub const BASES: [&str; 1] = ["Enemy_Moblin_Club"];
+pub const BASES: [&str; 2] = ["Enemy_Moblin_Club", "Enemy_Dinolfos"];
 pub const FIGHT: &str = "LandBattle";
 pub const ACTION: &str = "BasicAttack";
 const PERCEPTION_REF: &str = "PerceptionReceiverRef";
@@ -138,11 +138,12 @@ fn named(p: &str, enemy: &str) -> String {
 impl Names {
     fn of(base_pack: &[Entry], r: &Recipe) -> Result<Names, Fail> {
         let tail: &str = r.enemy.strip_prefix("Enemy_C_").unwrap_or(&r.enemy);
-        let mods: Vec<&str> = base_pack.iter().map(|e| e.name.as_str()).filter(|n| n.starts_with(AI_DIR) && n.ends_with(MODULE_END)).collect();
+        let mods: Vec<&str> = base_pack.iter().map(|e| e.name.as_str()).filter(|n| n.starts_with(AI_DIR) && n.to_ascii_lowercase().ends_with(MODULE_END)).collect();
         let [m] = mods.as_slice() else {
             return Err(Refusal::new(Kind::Base, format!("{}: the pack must hold one basic attack module, it holds {}", r.base, mods.len())).into());
         };
-        let short: &str = m.strip_prefix(AI_DIR).and_then(|s| s.strip_suffix(MODULE_END)).unwrap_or(m);
+        let suf: &str = &m[m.len() - MODULE_END.len()..];
+        let short: &str = &m[AI_DIR.len()..m.len() - MODULE_END.len()];
         let actor: String = pk::actor_file(&r.base);
         let life: String = refd(base_pack, &actor, &format!("Components/{LIFE_REF}"))?;
         let n: Names = Names {
@@ -157,7 +158,7 @@ impl Names {
             root: format!("{AI_DIR}{}.action.root.ainb", r.base),
             root_new: format!("{AI_DIR}{}.action.root.ainb", r.enemy),
             module: (*m).to_string(),
-            module_new: format!("{AI_DIR}{short}C_{tail}{MODULE_END}"),
+            module_new: format!("{AI_DIR}{short}C_{tail}{suf}"),
             perc: pk::perception_file(&r.base),
             perc_new: pk::perception_file(&r.enemy),
             counter: refd(base_pack, &actor, &format!("Components/{COUNTER_REF}"))?,
@@ -218,10 +219,14 @@ fn asc_file(raw: &[u8], n: &Names) -> Res<Vec<u8>> {
     let Nd::Arr(seqs) = y.root.get_mut("ActionSeqs").ok_or(E::Format("fight editor: the fight container has no ActionSeqs"))? else {
         return Err(E::Format("fight editor: ActionSeqs is not a list"));
     };
+    let old_tail: String = format!("/{}.ain", stem(&n.fight));
+    let new_tail: String = format!("/{}.ain", stem(&n.fight_new));
     let mut hit: usize = 0;
     for s in seqs.iter_mut() {
-        if s.get("AinPath").and_then(Nd::as_str) == Some(ain(&n.fight).as_str()) {
-            s.set("AinPath", Nd::Str(ain(&n.fight_new)));
+        if let Some(p) = s.get("AinPath").and_then(Nd::as_str).map(str::to_string)
+            && let Some(dir) = p.strip_suffix(&old_tail)
+        {
+            s.set("AinPath", Nd::Str(format!("{dir}{new_tail}")));
             hit += 1;
         }
     }
@@ -1622,5 +1627,34 @@ mod tests {
             }
         }
         assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    #[test]
+    fn feat_dinolfos_stages_and_accepts_run_and_walk_to_link() {
+        let Some(mut rf) = game() else { return };
+        let base: &str = "Enemy_Dinolfos";
+        let enemy: &str = "Enemy_C_Dinolfos";
+        let es: Vec<Entry> = pack_of(&mut rf, base);
+        let rst: Rst = rsizetable::load(&mut rf).unwrap();
+        let base_r: Recipe = Recipe { enemy: enemy.to_string(), base: base.to_string(), changes: Vec::new(), layout: None };
+        let (m, notes): (Made, Vec<Note>) = stage(&mut rf, &|_: &str| None, &rst, &base_r).unwrap();
+        assert!(notes.is_empty());
+        assert!(m.outs.iter().any(|o| o.path == pk::pack_of(enemy)));
+        for card_id in ["run_to_link", "walk_to_link", "stand_still"] {
+            let r: Recipe = Recipe {
+                enemy: enemy.to_string(),
+                base: base.to_string(),
+                changes: vec![
+                    add_of(fight(), "go", card_id, Vec::new()),
+                    link(fight(), Source::Start, None, Target::Card(by_id("go"))),
+                ],
+                layout: None,
+            };
+            let ap: Applied = apply(&es, &r).unwrap();
+            let f: Ainb = graph_of(&ap.entries, &format!("AI/{enemy}_LandBattle.actionseq.root.ainb"));
+            rb::sound(&f, format_args!("{card_id}: "), "; ").unwrap();
+            let (st, _): (Made, Vec<Note>) = stage(&mut rf, &|_: &str| None, &rst, &r).unwrap();
+            assert!(st.outs.iter().any(|o| o.path == pk::pack_of(enemy)), "{card_id}");
+        }
     }
 }

@@ -15,31 +15,54 @@ use ootrr_web::error::{Fail, Hr};
 
 pub const ENEMY: &str = "Enemy_C_MoblinClub";
 pub const BASE: &str = "Enemy_Moblin_Club";
+pub const ENEMIES: [(&str, &str, &str); 2] = [
+    ("Enemy_C_MoblinClub", "Enemy_Moblin_Club", "Club Moblin"),
+    ("Enemy_C_Dinolfos", "Enemy_Dinolfos", "Dinolfos"),
+];
 
 pub type Out = (u16, Json);
 
-fn other() -> Fail {
-    Fail::bad(&format!("only {ENEMY} on {BASE} has a fight page"))
+pub fn base_of(enemy: &str) -> Option<&'static str> {
+    ENEMIES.iter().find(|(e, _, _)| *e == enemy).map(|(_, b, _)| *b)
 }
 
-pub fn ours(enemy: &str) -> Hr<()> {
-    if enemy == ENEMY { Ok(()) } else { Err(other()) }
+pub fn list() -> Json {
+    let rows: Vec<Json> = ENEMIES
+        .iter()
+        .map(|(e, b, n)| Json::obj().with("enemy", Json::Str((*e).to_string())).with("base", Json::Str((*b).to_string())).with("name", Json::Str((*n).to_string())))
+        .collect();
+    Json::obj().with("enemies", Json::Arr(rows))
+}
+
+fn other() -> Fail {
+    let names: Vec<&str> = ENEMIES.iter().map(|(e, _, _)| *e).collect();
+    Fail::bad(&format!("only {} have a fight page", names.join(", ")))
+}
+
+pub fn ours(enemy: &str) -> Hr<&'static str> {
+    base_of(enemy).ok_or_else(other)
+}
+
+pub(crate) fn file_of(data: &P, enemy: &str) -> PB {
+    data.join("fights").join(format!("{enemy}.json"))
 }
 
 pub(crate) fn file(data: &P) -> PB {
-    data.join("fights").join(format!("{ENEMY}.json"))
+    file_of(data, ENEMY)
 }
 
 fn look(game: &P, r: &Rp) -> Res<Json> {
     let mut rf: Rf = Rf::open(game)?;
-    let pack: Vec<En> = sr::parse(&rf.read_zs(&pk::pack_of(BASE))?)?;
-    let asb: Vec<u8> = rf.read_zs(&format!("AS/{BASE}.root.asb.zs"))?;
+    let pack: Vec<En> = sr::parse(&rf.read_zs(&pk::pack_of(&r.base))?)?;
+    let asb: Vec<u8> = rf.read_zs(&format!("AS/{}.root.asb.zs", r.base))?;
     let (cs, nm): (Cs, Nm) = (Cs::load()?, Nm::load()?);
     Ok(fv::view(&In { pack: &pack, recipe: r, cards: &cs, names: &nm, asb: Some(&asb) }, &mut rf))
 }
 
 fn checked(game: Option<&P>, rec: &Json) -> Hr<Result<(Rp, Json), Json>> {
-    if rec.get("enemy").and_then(Json::as_str) != Some(ENEMY) || rec.get("base").and_then(Json::as_str) != Some(BASE) {
+    let enemy: &str = rec.get("enemy").and_then(Json::as_str).unwrap_or("");
+    let want_base: &str = ours(enemy)?;
+    if rec.get("base").and_then(Json::as_str) != Some(want_base) {
         return Err(other());
     }
     let r: Rp = match rc::parse(&rec.to_string()) {
@@ -57,7 +80,7 @@ fn need(data: Option<&P>) -> Hr<&P> {
 
 pub fn view(game: Option<&P>, data: Option<&P>, enemy: &str) -> Hr<Out> {
     ours(enemy)?;
-    let p: PB = file(need(data)?);
+    let p: PB = file_of(need(data)?, enemy);
     let text: String = fs::read_to_string(&p).map_err(|e| Fail::new(404, &format!("{} was not read: {e}", p.display())))?;
     let rec: Json = jn::parse(&text).map_err(|e| Fail::new(422, &format!("{}: {e}", p.display())))?;
     check(game, &rec)
@@ -80,7 +103,7 @@ pub fn save(game: Option<&P>, data: Option<&P>, rec: &Json) -> Hr<Out> {
         let f: Json = f.clone();
         return Ok((422, a.with("refusal", f)));
     }
-    let p: PB = file(d);
+    let p: PB = file_of(d, &r.enemy);
     let _g: MG<'static, ()> = crate::data_lock::hold();
     let same: bool = match fs::read_to_string(&p) {
         Ok(t) => rc::parse(&t).is_ok_and(|o| o == r),
@@ -191,6 +214,24 @@ pub(crate) mod tests {
         let back: Out = view(Some(&g), Some(&d), ENEMY).unwrap();
         assert_eq!(rc::parse(&back.1.get("recipe").unwrap().to_string()).unwrap(), rc::parse(&c.to_string()).unwrap());
         assert!(fs::read_dir(d.join("fights")).unwrap().all(|e| !e.unwrap().file_name().to_string_lossy().ends_with(".tmp")));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn feat_dinolfos_view_and_list_work() {
+        let l: Json = list();
+        let arr: &[Json] = l.get("enemies").and_then(Json::as_arr).unwrap();
+        assert_eq!(arr.len(), 2);
+        assert_eq!(arr[1].get("enemy").and_then(Json::as_str), Some("Enemy_C_Dinolfos"));
+        let Some(g) = game() else {
+            return;
+        };
+        let d: PB = data("dinolfos");
+        fs::write(file_of(&d, "Enemy_C_Dinolfos"), include_str!("../../data/fights/Enemy_C_Dinolfos.json")).unwrap();
+        let (st, a): Out = view(Some(&g), Some(&d), "Enemy_C_Dinolfos").unwrap();
+        let v: &Json = a.get("view").unwrap();
+        assert_eq!((st, v.get("refusal")), (200, Some(&Json::Null)));
+        assert_eq!(v.get("enemy_name").and_then(Json::as_str), Some("Dinolfos"));
         let _ = fs::remove_dir_all(&d);
     }
 }

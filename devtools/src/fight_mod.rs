@@ -28,6 +28,8 @@ const START_AGAIN: &str = "close the game and start DevTools again to see it.";
 pub type Room = Vec<(String, u32, u32)>;
 
 struct Built {
+    enemy: String,
+    base: String,
     raw: Vec<u8>,
     base_len: usize,
     near: Vec<(String, usize)>,
@@ -49,7 +51,10 @@ pub fn open(dir: &P) -> Res<PB> {
         if !has_id(dir, ID) {
             miss.push(format!("a mod.toml whose id is {ID}"));
         }
-        for p in [pk::pack_of(ENEMY), TABLE_PATH.to_string(), ACTOR_INFO.to_string()] {
+        if !crate::fight::ENEMIES.iter().any(|(e, _, _)| romfs(dir, &pk::pack_of(e)).is_file()) {
+            miss.push(format!("romfs/{}", pk::pack_of(ENEMY)));
+        }
+        for p in [TABLE_PATH.to_string(), ACTOR_INFO.to_string()] {
             if !romfs(dir, &p).is_file() {
                 miss.push(format!("romfs/{p}"));
             }
@@ -67,15 +72,15 @@ fn by_name(mut v: Vec<En>) -> Vec<En> {
 }
 
 fn build(rf: &mut Rf, r: &Rp) -> Res<Built> {
-    let braw: Vec<u8> = rf.read_zs(&pk::pack_of(BASE))?;
+    let braw: Vec<u8> = rf.read_zs(&pk::pack_of(&r.base))?;
     let base: Vec<En> = sr::parse(&braw)?;
     let made: Applied = ap::apply(&base, r, rf).map_err(|f| E::Msg(format!("the fight was not built: {f}")))?;
     let raw: Vec<u8> = sr::write(&made.entries)?;
     if by_name(sr::parse(&raw)?) != by_name(made.entries.clone()) {
-        return Err(E::Msg(format!("the built {ENEMY} pack does not read back")));
+        return Err(E::Msg(format!("the built {} pack does not read back", r.enemy)));
     }
     let near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
-    Ok(Built { raw, base_len: braw.len(), near, made })
+    Ok(Built { enemy: r.enemy.clone(), base: r.base.clone(), raw, base_len: braw.len(), near, made })
 }
 
 fn unzip(rf: &mut Rf, p: &P) -> Res<(Vec<u8>, Option<u32>)> {
@@ -84,7 +89,7 @@ fn unzip(rf: &mut Rf, p: &P) -> Res<(Vec<u8>, Option<u32>)> {
 }
 
 fn needs(t: &Rst, b: &Built, pack_more: usize, file_more: usize) -> Res<Vec<(String, u32)>> {
-    let mut v: Vec<(String, u32)> = vec![(pk::pack_of(ENEMY), pack_size(b.raw.len() + pack_more)?)];
+    let mut v: Vec<(String, u32)> = vec![(pk::pack_of(&b.enemy), pack_size(b.raw.len() + pack_more)?)];
     for p in &b.made.own {
         let len: usize = b.made.entries.iter().find(|e| &e.name == p).map(|e| e.data.len()).ok_or_else(|| E::Msg(format!("the built pack has no {p}")))?;
         v.push((p.clone(), file_size(t, &b.near, p, len + file_more)?));
@@ -113,7 +118,7 @@ fn put_in(m: &P, rf: &mut Rf, b: &Built) -> Res<(Room, bool)> {
         }
         out.push((p, need, room));
     }
-    let pp: PB = romfs(m, &pk::pack_of(ENEMY));
+    let pp: PB = romfs(m, &pk::pack_of(&b.enemy));
     let old: Vec<u8> = fs::read(&pp)?;
     let z: Vec<u8> = zs::compress_raw(&b.raw, zs::dict_of(&old))?;
     if z != old {
@@ -134,8 +139,8 @@ pub fn reserve(m: &P, game: &P, r: &Rp) -> Res<(Room, i32)> {
     let ip: PB = romfs(m, ACTOR_INFO);
     let (iraw, idict): (Vec<u8>, Option<u32>) = unzip(&mut rf, &ip)?;
     let mut info: By = By::parse(&iraw)?;
-    let now: i32 = rw::own_heap(&info, ENEMY).map_err(|_| E::Msg(format!("the test mod has no {ENEMY} row in {ACTOR_INFO}")))?;
-    let want: i32 = heap(rw::own_heap(&info, BASE)?, b.base_len, b.raw.len() + PACK_ROOM)?;
+    let now: i32 = rw::own_heap(&info, &b.enemy).map_err(|_| E::Msg(format!("the test mod has no {} row in {ACTOR_INFO}", b.enemy)))?;
+    let want: i32 = heap(rw::own_heap(&info, &b.base)?, b.base_len, b.raw.len() + PACK_ROOM)?;
     let tp: PB = romfs(m, TABLE_PATH);
     let (traw, tdict): (Vec<u8>, Option<u32>) = unzip(&mut rf, &tp)?;
     let mut t: Rst = Rst::parse(&traw)?;
@@ -150,7 +155,7 @@ pub fn reserve(m: &P, game: &P, r: &Rp) -> Res<(Room, i32)> {
         swap(m, &tp, &zs::compress_raw(&t.write()?, tdict)?)?;
     }
     if now < want {
-        let row: &mut Nd = info.root.as_arr_mut().and_then(|v| v.iter_mut().find(|x| rw::id(x) == Some(ENEMY))).ok_or_else(|| E::Msg(format!("the test mod has no {ENEMY} row in {ACTOR_INFO}")))?;
+        let row: &mut Nd = info.root.as_arr_mut().and_then(|v| v.iter_mut().find(|x| rw::id(x) == Some(b.enemy.as_str()))).ok_or_else(|| E::Msg(format!("the test mod has no {} row in {ACTOR_INFO}", b.enemy)))?;
         pk::set_int(row, HEAP, want);
         swap(m, &ip, &zs::compress_raw(&info.write()?, idict)?)?;
     }
@@ -165,12 +170,18 @@ pub fn saved(f: &P) -> Res<Rp> {
 pub fn start(dir: &P, game: Option<&P>, data: Option<&P>) -> Res<PB> {
     let m: PB = open(dir)?;
     let g: &P = game.ok_or_else(|| E::Msg("--fight-mod needs the game folder or package".to_string()))?;
-    let f: PB = crate::fight::file(data.ok_or_else(|| E::Msg("--fight-mod needs the ootrr data folder with the saved fight".to_string()))?);
-    let (room, h): (Room, i32) = reserve(&m, g, &saved(&f)?)?;
-    for (p, need, has) in &room {
-        println!("fight mod: {p} uses {need} of {has}");
+    let d: &P = data.ok_or_else(|| E::Msg("--fight-mod needs the ootrr data folder with the saved fight".to_string()))?;
+    for (enemy, _, _) in crate::fight::ENEMIES {
+        if !romfs(&m, &pk::pack_of(enemy)).is_file() {
+            continue;
+        }
+        let f: PB = crate::fight::file_of(d, enemy);
+        let (room, h): (Room, i32) = reserve(&m, g, &saved(&f)?)?;
+        for (p, need, has) in &room {
+            println!("fight mod: {p} uses {need} of {has}");
+        }
+        println!("fight mod: {enemy} InstanceHeapSize {h}");
     }
-    println!("fight mod: {ENEMY} InstanceHeapSize {h}");
     Ok(m)
 }
 

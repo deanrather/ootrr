@@ -1452,6 +1452,7 @@ impl Api {
                 let _g: MutexGuard<()> = lock(&self.placing);
                 Answer::json(&crate::skin_recipes::list(&f)?)
             }
+            "/api/fight/enemies" => Answer::json(&crate::fight::list()),
             "/api/fight/view" => fought(crate::fight::view(self.fight_game().as_deref(), self.remake_dir().as_deref(), p("enemy")?)?),
             "/api/fight/try" => Answer::json(&self.fight_try.as_ref().map_or_else(|| crate::fight_try::shown("off", crate::fight_try::OFF, false), crate::fight_try::Try::get)),
             "/api/skins/enemies" => Answer::json(&self.with(|s| crate::skins::enemies(&mut s.lib, &mut s.skins))?),
@@ -1758,8 +1759,9 @@ impl Api {
                     return Err(Fail::new(409, crate::fight_try::BUSY));
                 }
                 let o: Hr<crate::fight::Out> = crate::fight::save(self.fight_game().as_deref(), self.remake_dir().as_deref(), rec);
+                let who: &str = rec.get("enemy").and_then(Json::as_str).unwrap_or(crate::fight::ENEMY);
                 let go: Option<(PB, PB)> = match (&o, self.fight_game(), self.remake_dir()) {
-                    (Ok((200, _)), Some(g), Some(d)) => Some((g, crate::fight::file(&d))),
+                    (Ok((200, _)), Some(g), Some(d)) => Some((g, crate::fight::file_of(&d, who))),
                     _ => None,
                 };
                 let Some((g, saved)) = go else {

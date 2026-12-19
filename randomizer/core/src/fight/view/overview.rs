@@ -214,14 +214,18 @@ fn opt(s: Option<&str>) -> J {
 
 fn stands(es: &[Entry], base: &str) -> Result<(), String> {
     let m: String = module_name(es)?;
-    let stem: &str = m.trim_start_matches("AI/").trim_end_matches(MODULE_END);
-    let wait: String = format!("{stem}.brain.wait.module");
-    let land: String = format!("{stem}.brain.landbattle.module");
+    let stem: &str = &m["AI/".len()..m.len() - MODULE_END.len()];
     let root: String = format!("{base}.brain.root");
-    for (name, node, what) in [(&wait, None, "Waiting and Notices Link"), (&land, None, "Fight and Loses Link"), (&root, Some(0), "where Loses Link leads")] {
+    let mut checks: Vec<(String, Option<usize>, &str)> = Vec::new();
+    if base == "Enemy_Moblin_Club" {
+        checks.push((format!("{stem}.brain.wait.module"), None, "Waiting and Notices Link"));
+        checks.push((format!("{stem}.brain.landbattle.module"), None, "Fight and Loses Link"));
+    }
+    checks.push((root, Some(0), "where Loses Link leads"));
+    for (name, node, what) in &checks {
         let a: Ainb = graph_in(es, &format!("AI/{name}.ainb")).map_err(|e| format!("The overview shows {what} from {name}, and {e}"))?;
         if let Some(n) = node {
-            if a.els.len() <= n {
+            if a.els.len() <= *n {
                 return Err(format!("The overview shows {what} from {name} node {n}, and it has no node {n}"));
             }
         }

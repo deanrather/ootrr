@@ -1,5 +1,5 @@
 "use strict";
-const FT = { enemy: "Enemy_C_MoblinClub", view: null, recipe: null, saved: null, open: [], past: [], next: [], want: null, busy: false, msg: null, tell: "", adding: null, untested: false, error: "", level: "", card: "", zoom: 1, fit: true, refit: true, pos: {}, loaded: false, loading: null, ui: null, try: null, tryGone: false, tryAsk: false, tryTimer: null, tryN: 0 };
+const FT = { enemy: "Enemy_C_MoblinClub", enemies: [], view: null, recipe: null, saved: null, open: [], past: [], next: [], want: null, busy: false, msg: null, tell: "", adding: null, untested: false, error: "", level: "", card: "", zoom: 1, fit: true, refit: true, pos: {}, loaded: false, loading: null, ui: null, try: null, tryGone: false, tryAsk: false, tryTimer: null, tryN: 0 };
 const FT_TRY_LINE = { done: "ft-ok", starting: "", changing: "", open: "", restart: "ft-note", failed: "ft-bad", other: "ft-note" };
 const FT_TRY_OFF = ["starting", "changing", "off", "other"];
 const FT_SVG = "http://www.w3.org/2000/svg";
@@ -225,6 +225,7 @@ function ftCurve(a, b) {
 
 function ftHashParams() {
   const p = new URLSearchParams();
+  if (FT.enemy && FT.enemy !== "Enemy_C_MoblinClub") p.set("enemy", FT.enemy);
   const lv = ftLevel();
   if (ftOverview()) p.set("level", "overview");
   else if (FT.level || lv) p.set("level", FT.level || lv.id);
@@ -377,7 +378,30 @@ function ftButton(text, title, off, fn) {
 function ftDrawBar() {
   const ui = FT.ui, lv = ftLevel(), ov = ftOverview(), all = FT.view && FT.view.overview;
   ui.bar.replaceChildren();
-  ui.bar.append(ftEl("b", "ft-who", (FT.view && FT.view.enemy_name) || ""));
+  if (FT.enemies.length > 1) {
+    const sel = ftEl("select", "ft-who");
+    sel.title = "Choose enemy";
+    for (const x of FT.enemies) {
+      const o = ftEl("option", "", x.name || x.enemy);
+      o.value = x.enemy;
+      sel.append(o);
+    }
+    sel.value = FT.enemy;
+    sel.addEventListener("change", () => {
+      if (sel.value === FT.enemy) return;
+      FT.enemy = sel.value;
+      FT.level = "";
+      FT.card = "";
+      FT.msg = null;
+      FT.tell = "";
+      FT.loaded = false;
+      ftSync(true);
+      ftLoad();
+    });
+    ui.bar.append(sel);
+  } else {
+    ui.bar.append(ftEl("b", "ft-who", (FT.view && FT.view.enemy_name) || ""));
+  }
   const crumb = ftEl("nav", "ft-crumb"), here = ov ? "overview" : lv && lv.id;
   (all ? [{ id: "overview", title: all.title || "Overview" }] : []).concat(ftLevels()).forEach((s, i) => {
     const b = ftEl("button", s.id === here ? "on" : "", s.title);
@@ -1254,8 +1278,23 @@ async function ftLoad() {
   ftRender();
 }
 
+async function ftLoadEnemies() {
+  if (FT.enemies.length) return;
+  try {
+    const r = await fetch("/api/fight/enemies");
+    if (!r.ok) return;
+    const j = await r.json();
+    if (j && Array.isArray(j.enemies) && j.enemies.length) {
+      FT.enemies = j.enemies;
+      if (FT.ui) ftDrawBar();
+    }
+  } catch {
+  }
+}
+
 function ftOpen() {
   ftBuild();
+  ftLoadEnemies();
   if (!FT.tryTimer) ftTryPoll();
   if (!FT.loaded) {
     if (!FT.loading) FT.loading = ftLoad().finally(() => { FT.loading = null; });
@@ -1268,6 +1307,12 @@ function ftOpen() {
 
 function ftApplyHash(params) {
   const p = params instanceof URLSearchParams ? params : new URLSearchParams(String(params || ""));
+  const enemy = p.get("enemy") || "";
+  if (enemy && enemy !== FT.enemy) {
+    FT.enemy = enemy;
+    FT.loaded = false;
+    ftFresh();
+  }
   const level = p.get("level") || "";
   if (level !== FT.level) ftFresh();
   FT.level = level;

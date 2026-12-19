@@ -177,7 +177,7 @@ fn graph_in(es: &[Entry], name: &str) -> Result<Ainb, String> {
 }
 
 fn module_name(es: &[Entry]) -> Result<String, String> {
-    let m: Vec<&str> = es.iter().map(|e| e.name.as_str()).filter(|n| n.starts_with("AI/") && n.ends_with(MODULE_END)).collect();
+    let m: Vec<&str> = es.iter().map(|e| e.name.as_str()).filter(|n| n.starts_with("AI/") && n.to_ascii_lowercase().ends_with(MODULE_END)).collect();
     match m.as_slice() {
         [one] => Ok((*one).to_string()),
         _ => Err(format!("the pack must hold one basic attack module, it holds {}", m.len())),
@@ -362,7 +362,7 @@ fn refusal_json(r: &Refusal) -> J {
 
 fn read_back(ap: &crate::fight::apply::Applied, r: &Recipe, cards: &Cards) -> Result<(Graphs, Made), String> {
     let f: &String = ap.own.iter().find(|n| n.ends_with(FIGHT_END)).ok_or("the changed fight is not among the files made")?;
-    let m: &String = ap.own.iter().find(|n| n.ends_with(MODULE_END)).ok_or("the changed swing is not among the files made")?;
+    let m: &String = ap.own.iter().find(|n| n.to_ascii_lowercase().ends_with(MODULE_END)).ok_or("the changed swing is not among the files made")?;
     let g: Graphs = graphs_of(&ap.entries, f, m)?;
     added::fits(&g.fight, cards, &ap.fight_adds)?;
     added::fits(&g.module, cards, &ap.module_adds)?;
@@ -1519,6 +1519,25 @@ mod tests {
             eprintln!("{owner}: {words:?}");
             assert_eq!(words.len(), 1, "{words:?}");
             assert!(words[0].to_lowercase().contains(&name.to_lowercase()) && !words[0].contains("File ") && !words[0].contains("to -"), "{words:?}");
+        }
+    }
+
+    #[test]
+    fn feat_dinolfos_view_shows_fight_overview_and_run_walk_addable() {
+        let Some(mut rf) = game() else { return };
+        let base: &str = "Enemy_Dinolfos";
+        let es: Vec<Entry> = crate::sarc::parse(&rf.read_zs(&pk::pack_of(base)).unwrap()).unwrap();
+        let asb: Vec<u8> = rf.read_zs(&format!("AS/{base}.root.asb.zs")).unwrap();
+        let r: Recipe = parse(include_str!("../../../../data/fights/Enemy_C_Dinolfos.json")).unwrap();
+        let v: J = run(&es, &r, Some(&asb));
+        assert_eq!(get(&v, "refusal"), &J::Null, "{}", get(&v, "refusal").pretty());
+        assert!(!list(level(&v, "fight"), "cards").is_empty());
+        assert_eq!(get(get(&v, "overview"), "error"), &J::Null, "{}", get(&v, "overview").pretty());
+        assert!(!list(get(&v, "overview"), "states").is_empty());
+        let cards: &[J] = list(get(&v, "addable"), "cards");
+        for id in ["run_to_link", "walk_to_link"] {
+            let c: &J = cards.iter().find(|c| text(c, "card") == id).unwrap();
+            assert_eq!(get(c, "usable"), &J::Bool(true), "{id}: {}", c.pretty());
         }
     }
 }

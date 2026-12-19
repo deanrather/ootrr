@@ -323,6 +323,15 @@
           "says": "One swing at Link, with a shockwave"
         }
       }
+    },
+    "Enemy_Dinolfos": {
+      "name": "Dinolfos",
+      "actions": {
+        "BasicAttack": {
+          "name": "Sword slash",
+          "says": "A sword slash at Link"
+        }
+      }
     }
   },
   "unnamed": {
