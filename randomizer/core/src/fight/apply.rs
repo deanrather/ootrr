@@ -5,23 +5,28 @@ mod graph;
 mod parity;
 mod verify;
 
-use std::collections::BTreeMap as BM;
+use std::collections::{BTreeMap as BM, BTreeSet as BS};
 use std::fmt;
 
 use crate::ainb::{retitle, Ainb};
 use crate::byml::{Byml as By, Node as Nd};
-use crate::custom_enemies::floormaster_mini::{file, rename, repoint, stem};
+use crate::custom_enemies::floormaster_mini::{file, files, rename, repoint, stem};
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::custom_enemies::readback as rb;
 use crate::difficulty::size_shapes::unwork;
+use crate::difficulty::spawn::{BB_HEAD, BB_SIZES, BB_TYPES};
 use crate::error::{Error as E, Res};
-use crate::fight::recipe::{check, Change, Graph, Kind, Recipe, Refusal};
-use add::Kit;
-use data::FILES;
+use crate::fight::recipe::{check, Change, Graph, Kind, Recipe, Refusal, FORMAT_V2};
+use crate::json::Json as J;
 use crate::modpack::Pack;
 use crate::romfs::Romfs;
 use crate::rsizetable::Rst;
 use crate::sarc::{self, Entry};
+use add::Kit;
+use data::{
+    ACTOR_HOLDER, ATTACK_PARAM, BB_TABLE, BSA_PARAM, DAMAGE_RATES, DEATH_PARAM,
+    ENEMY_COMMON, EQUIPMENT, FILES, FILES_V2, LIFE_PARAM, MOVEMENT_PARAM, PERIMETER, SLOPE,
+};
 
 pub(crate) use data::{fit, COUNTER, LIFE, SEQ, SIGHT};
 pub use verify::{does_something, graph as check_graph, reached, runs, ALONE, LOOPING};
@@ -33,9 +38,18 @@ const PERCEPTION_REF: &str = "PerceptionReceiverRef";
 const BSA_REF: &str = "BSARef";
 const COUNTER_REF: &str = "GeneralCounterRef";
 const LIFE_REF: &str = "LifeRef";
+const DEATH_REF: &str = "DeathRef";
+const HOLDER_REF: &str = "ActorHolderRef";
+const BB_REF: &str = "BlackboardRef";
+const GPT_REF: &str = "GameParameterTableRef";
+const PERIMETER_REF: &str = "PerimeterAnalyserRef";
+const SLOPE_REF: &str = "FittingModelToSlopeRef";
+const EQUIP_REF: &str = "EquipmentUserRef";
+const AI_INFO_REF: &str = "AIInfoRef";
 const AI_DIR: &str = "AI/";
 const MODULE_END: &str = ".action.basicattack.module.ainb";
 const WORK_AI: &str = "Work/AI/Root/Enemy/";
+const DEPTH: usize = 8;
 
 #[derive(Debug)]
 pub enum Fail {
@@ -102,77 +116,142 @@ pub struct Applied {
 struct Names {
     base: String,
     enemy: String,
-    fight: String,
-    fight_new: String,
-    asc: String,
-    asc_new: String,
-    sched: String,
-    bsa: String,
-    root: String,
-    root_new: String,
-    module: String,
-    module_new: String,
-    perc: String,
-    perc_new: String,
-    counter: String,
-    seq: String,
-    life: String,
-    lp: String,
+    fight: Option<String>,
+    fight_new: Option<String>,
+    asc: Option<String>,
+    asc_new: Option<String>,
+    sched: Option<String>,
+    bsa: Option<String>,
+    root: Option<String>,
+    root_new: Option<String>,
+    module: Option<String>,
+    module_new: Option<String>,
+    perc: Option<String>,
+    perc_new: Option<String>,
+    counter: Option<String>,
+    seq: Option<String>,
+    life: Option<String>,
+    lp: Option<String>,
+}
+
+struct State {
+    ainbs: BM<String, (String, Ainb)>,
+    bymls: BM<String, (String, By)>,
+    actor_refs: BM<String, String>,
 }
 
 fn find<'a>(es: &'a [Entry], p: &str) -> Result<&'a Entry, Fail> {
     es.iter().find(|e| e.name == p).ok_or_else(|| Refusal::new(Kind::Base, format!("the {p} file is not in the base enemy's pack")).into())
 }
 
+fn find_opt(es: &[Entry], p: &str) -> Option<String> {
+    es.iter().any(|e| e.name == p).then(|| p.to_string())
+}
+
+fn resolve_ref(r: &str) -> Option<String> {
+    r.strip_prefix('?').map(str::to_string).or_else(|| unwork(r))
+}
+
+fn ref_str_opt(es: &[Entry], from: &str, key: &str) -> Option<String> {
+    let mut cur: String = from.to_string();
+    for _ in 0..DEPTH {
+        let e: &Entry = es.iter().find(|x| x.name == cur)?;
+        let y: By = By::parse(&e.data).ok()?;
+        if let Some(s) = key.split('/').try_fold(&y.root, |n, s| n.get(s)).and_then(Nd::as_str) {
+            return Some(s.to_string());
+        }
+        let parent: &str = y.root.get("$parent").and_then(Nd::as_str)?;
+        cur = resolve_ref(parent)?;
+    }
+    None
+}
+
+fn refd_opt(es: &[Entry], from: &str, key: &str) -> Option<String> {
+    let r: String = ref_str_opt(es, from, key)?;
+    let p: String = resolve_ref(&r)?;
+    find_opt(es, &p)
+}
+
+#[cfg(test)]
 fn refd(es: &[Entry], from: &str, key: &str) -> Result<String, Fail> {
-    let y: By = By::parse(&find(es, from)?.data)?;
-    let r: Option<&str> = key.split('/').try_fold(&y.root, |n, s| n.get(s)).and_then(Nd::as_str);
-    let p: String = r.and_then(|r| r.strip_prefix('?').map(str::to_string).or_else(|| unwork(r))).ok_or_else(|| Refusal::new(Kind::Base, format!("{from} names no file at {key}")))?;
-    find(es, &p)?;
-    Ok(p)
+    refd_opt(es, from, key).ok_or_else(|| Refusal::new(Kind::Base, format!("{from} names no file at {key}")).into())
+}
+
+fn ain_ref_opt(es: &[Entry], from: &str, key: &str) -> Option<String> {
+    let r: String = ref_str_opt(es, from, key)?;
+    let file_part: &str = r.rsplit('/').next()?;
+    let st: &str = file_part.strip_suffix(".ain").or_else(|| file_part.strip_suffix(".ainb"))?;
+    find_opt(es, &format!("{AI_DIR}{st}.ainb"))
 }
 
 fn named(p: &str, enemy: &str) -> String {
     let (dir, f): (&str, &str) = p.rsplit_once('/').unwrap_or(("", p));
     let ext: &str = f.split_once('.').map_or("", |x| x.1);
-    format!("{dir}/{enemy}.{ext}")
+    if dir.is_empty() {
+        format!("{enemy}.{ext}")
+    } else {
+        format!("{dir}/{enemy}.{ext}")
+    }
 }
 
 impl Names {
     fn of(base_pack: &[Entry], r: &Recipe) -> Result<Names, Fail> {
-        let tail: &str = r.enemy.strip_prefix("Enemy_C_").unwrap_or(&r.enemy);
-        let mods: Vec<&str> = base_pack.iter().map(|e| e.name.as_str()).filter(|n| n.starts_with(AI_DIR) && n.to_ascii_lowercase().ends_with(MODULE_END)).collect();
-        let [m] = mods.as_slice() else {
-            return Err(Refusal::new(Kind::Base, format!("{}: the pack must hold one basic attack module, it holds {}", r.base, mods.len())).into());
-        };
-        let suf: &str = &m[m.len() - MODULE_END.len()..];
-        let short: &str = &m[AI_DIR.len()..m.len() - MODULE_END.len()];
         let actor: String = pk::actor_file(&r.base);
-        let life: String = refd(base_pack, &actor, &format!("Components/{LIFE_REF}"))?;
-        let n: Names = Names {
+        find(base_pack, &actor)?;
+        let tail: &str = r.enemy.strip_prefix("Enemy_C_").unwrap_or(&r.enemy);
+        let mods: Vec<&str> = base_pack
+            .iter()
+            .map(|e| e.name.as_str())
+            .filter(|n| n.starts_with(AI_DIR) && n.to_ascii_lowercase().ends_with(MODULE_END))
+            .collect();
+        let (module, module_new): (Option<String>, Option<String>) = match mods.as_slice() {
+            [m] => {
+                let suf: &str = &m[m.len() - MODULE_END.len()..];
+                let short: &str = &m[AI_DIR.len()..m.len() - MODULE_END.len()];
+                (Some((*m).to_string()), Some(format!("{AI_DIR}{short}C_{tail}{suf}")))
+            }
+            _ => (None, None),
+        };
+        let bsa: Option<String> = refd_opt(base_pack, &actor, &format!("Components/{BSA_REF}")).or_else(|| find_opt(base_pack, &pk::bsa_file(&r.base)));
+        let sched: Option<String> = bsa
+            .as_deref()
+            .and_then(|b| refd_opt(base_pack, b, "SchedulerParamPath"))
+            .or_else(|| find_opt(base_pack, &pk::sched_file(&r.base)));
+        let fight: Option<String> = find_opt(base_pack, &format!("{AI_DIR}{}_{FIGHT}.actionseq.root.ainb", r.base));
+        let fight_new: Option<String> = fight.as_ref().map(|_| format!("{AI_DIR}{}_{FIGHT}.actionseq.root.ainb", r.enemy));
+        let asc: Option<String> = find_opt(base_pack, &format!("Game/BSA/ActionSeqContainer/{}_{FIGHT}.game__bsa__ActionSeqContainer.bgyml", r.base));
+        let asc_new: Option<String> = asc.as_ref().map(|_| format!("Game/BSA/ActionSeqContainer/{}_{FIGHT}.game__bsa__ActionSeqContainer.bgyml", r.enemy));
+        let root: Option<String> = bsa
+            .as_deref()
+            .and_then(|b| ain_ref_opt(base_pack, b, "ActionSlotMainAin"))
+            .or_else(|| find_opt(base_pack, &format!("{AI_DIR}{}.action.root.ainb", r.base)));
+        let root_new: Option<String> = root.as_ref().map(|_| format!("{AI_DIR}{}.action.root.ainb", r.enemy));
+        let perc: Option<String> = refd_opt(base_pack, &actor, &format!("Components/{PERCEPTION_REF}")).or_else(|| find_opt(base_pack, &pk::perception_file(&r.base)));
+        let perc_new: Option<String> = perc.as_ref().map(|_| pk::perception_file(&r.enemy));
+        let counter: Option<String> = refd_opt(base_pack, &actor, &format!("Components/{COUNTER_REF}"));
+        let seq: Option<String> = sched.as_deref().and_then(|s| refd_opt(base_pack, s, SEQ));
+        let life: Option<String> = refd_opt(base_pack, &actor, &format!("Components/{LIFE_REF}"));
+        let lp: Option<String> = life.as_deref().and_then(|l| refd_opt(base_pack, l, LIFE));
+        Ok(Names {
             base: r.base.clone(),
             enemy: r.enemy.clone(),
-            fight: format!("{AI_DIR}{}_{FIGHT}.actionseq.root.ainb", r.base),
-            fight_new: format!("{AI_DIR}{}_{FIGHT}.actionseq.root.ainb", r.enemy),
-            asc: format!("Game/BSA/ActionSeqContainer/{}_{FIGHT}.game__bsa__ActionSeqContainer.bgyml", r.base),
-            asc_new: format!("Game/BSA/ActionSeqContainer/{}_{FIGHT}.game__bsa__ActionSeqContainer.bgyml", r.enemy),
-            sched: pk::sched_file(&r.base),
-            bsa: pk::bsa_file(&r.base),
-            root: format!("{AI_DIR}{}.action.root.ainb", r.base),
-            root_new: format!("{AI_DIR}{}.action.root.ainb", r.enemy),
-            module: (*m).to_string(),
-            module_new: format!("{AI_DIR}{short}C_{tail}{suf}"),
-            perc: pk::perception_file(&r.base),
-            perc_new: pk::perception_file(&r.enemy),
-            counter: refd(base_pack, &actor, &format!("Components/{COUNTER_REF}"))?,
-            seq: refd(base_pack, &pk::sched_file(&r.base), SEQ)?,
-            lp: refd(base_pack, &life, LIFE)?,
+            fight,
+            fight_new,
+            asc,
+            asc_new,
+            sched,
+            bsa,
+            root,
+            root_new,
+            module,
+            module_new,
+            perc,
+            perc_new,
+            counter,
+            seq,
             life,
-        };
-        for p in [&n.fight, &n.asc, &n.sched, &n.bsa, &n.root, &n.perc] {
-            find(base_pack, p)?;
-        }
-        Ok(n)
+            lp,
+        })
     }
 
     fn sched_new(&self) -> String {
@@ -187,176 +266,945 @@ impl Names {
         named(p, &self.enemy)
     }
 
-    fn copies(&self) -> [(&'static str, &str, String); 4] {
-        [(SIGHT, &self.perc, self.perc_new.clone()), (COUNTER, &self.counter, self.new(&self.counter)), (SEQ, &self.seq, self.new(&self.seq)), (LIFE, &self.lp, self.new(&self.lp))]
-    }
-
-    fn own(&self) -> Vec<String> {
-        let mut v: Vec<String> = vec![self.fight_new.clone(), self.module_new.clone(), self.root_new.clone(), self.asc_new.clone(), self.sched_new(), self.bsa_new(), self.new(&self.life)];
-        v.extend(self.copies().into_iter().map(|c| c.2));
-        v
-    }
-}
-
-fn ain(p: &str) -> String {
-    format!("{WORK_AI}{}.ain", stem(p))
-}
-
-fn root_graph(raw: &[u8], n: &Names) -> Res<Vec<u8>> {
-    let mut a: Ainb = Ainb::parse(raw)?;
-    let at: Vec<usize> = a.find_els(stem(&n.module));
-    if at.is_empty() {
-        return Err(E::Format("fight editor: the action root has no basic attack module"));
-    }
-    for i in at {
-        rename(&mut a, i, stem(&n.module_new));
-    }
-    repoint(&mut a, file(&n.module), file(&n.module_new))?;
-    retitle(&mut a, stem(&n.root_new));
-    rb::sound(&a, format_args!("fight editor: action root: "), "; ")?;
-    rb::graph(&a, rb::Keep::Links, E::Format("fight editor: the written action root does not read back"))
-}
-
-fn asc_file(raw: &[u8], n: &Names) -> Res<Vec<u8>> {
-    let mut y: By = By::parse(raw)?;
-    let Nd::Arr(seqs) = y.root.get_mut("ActionSeqs").ok_or(E::Format("fight editor: the fight container has no ActionSeqs"))? else {
-        return Err(E::Format("fight editor: ActionSeqs is not a list"));
-    };
-    let old_tail: String = format!("/{}.ain", stem(&n.fight));
-    let new_tail: String = format!("/{}.ain", stem(&n.fight_new));
-    let mut hit: usize = 0;
-    for s in seqs.iter_mut() {
-        if let Some(p) = s.get("AinPath").and_then(Nd::as_str).map(str::to_string)
-            && let Some(dir) = p.strip_suffix(&old_tail)
+    fn ainb_new(&self, old: &str) -> String {
+        if self.fight.as_deref() == Some(old)
+            && let Some(ref p) = self.fight_new
         {
-            s.set("AinPath", Nd::Str(format!("{dir}{new_tail}")));
-            hit += 1;
+            return p.clone();
+        }
+        if self.module.as_deref() == Some(old)
+            && let Some(ref p) = self.module_new
+        {
+            return p.clone();
+        }
+        if self.root.as_deref() == Some(old)
+            && let Some(ref p) = self.root_new
+        {
+            return p.clone();
+        }
+        let pref: String = format!("{AI_DIR}{}", self.base);
+        if let Some(rest) = old.strip_prefix(&pref) {
+            return format!("{AI_DIR}{}{rest}", self.enemy);
+        }
+        let fname: &str = file(old);
+        let tail: &str = self.enemy.strip_prefix("Enemy_C_").unwrap_or(&self.enemy);
+        match fname.split_once('.') {
+            Some((head, rest)) => format!("{AI_DIR}{head}C_{tail}.{rest}"),
+            None => format!("{AI_DIR}{}_{fname}", self.enemy),
         }
     }
-    if hit == 0 {
-        return Err(E::Msg(format!("fight editor: the fight container does not name {}", ain(&n.fight))));
-    }
-    y.write()
 }
 
-fn sched_file(raw: &[u8], n: &Names) -> Res<Vec<u8>> {
-    let mut y: By = By::parse(raw)?;
-    let Nd::Arr(verbs) = y.root.get_mut("BrainVerbs").ok_or(E::Format("fight editor: SchedulerParam has no BrainVerbs"))? else {
-        return Err(E::Format("fight editor: BrainVerbs is not a list"));
+fn replace_ain_ref(cur: &str, old_path: &str, new_path: &str) -> Option<String> {
+    let old_tail: String = format!("/{}.ain", stem(old_path));
+    let new_tail: String = format!("/{}.ain", stem(new_path));
+    cur.strip_suffix(&old_tail).map(|dir| format!("{dir}{new_tail}"))
+}
+
+fn replace_ain_ref_or_default(cur: Option<&str>, old_path: &str, new_path: &str) -> String {
+    cur.and_then(|s| replace_ain_ref(s, old_path, new_path))
+        .unwrap_or_else(|| format!("{WORK_AI}{}.ain", stem(new_path)))
+}
+
+fn resolve_graph(es: &[Entry], n: &Names, g: &Graph) -> Result<String, Fail> {
+    let nope = |why: String| -> Fail { Refusal::new(Kind::Graph, why).into() };
+    let find_ci = |suffix: &str| -> Result<String, Fail> {
+        let low: String = suffix.to_ascii_lowercase();
+        let hits: Vec<&str> = es
+            .iter()
+            .map(|e| e.name.as_str())
+            .filter(|p| p.starts_with(AI_DIR) && p.to_ascii_lowercase().ends_with(&low))
+            .collect();
+        match hits.as_slice() {
+            [one] => Ok((*one).to_string()),
+            [] => Err(nope(format!("{}: no graph ending with {suffix} in {}'s pack", g.text(), n.base))),
+            many => {
+                let own_pref: String = format!("{AI_DIR}{}", n.base).to_ascii_lowercase();
+                let owned: Vec<&str> = many.iter().copied().filter(|p| p.to_ascii_lowercase().starts_with(&own_pref)).collect();
+                if owned.len() == 1 {
+                    Ok(owned[0].to_string())
+                } else {
+                    Err(nope(format!("{}: {} graphs match {suffix} in {}'s pack", g.text(), many.len(), n.base)))
+                }
+            }
+        }
     };
-    let mut hit: usize = 0;
-    for v in verbs.iter_mut() {
-        if v.get("ActionSeqContainer").and_then(Nd::as_str) == Some(pk::work(&n.asc).as_str()) {
-            v.set("ActionSeqContainer", Nd::Str(pk::work(&n.asc_new)));
-            hit += 1;
+    match g {
+        Graph::Fight(name) => {
+            let exact: String = format!("{AI_DIR}{}_{name}.actionseq.root.ainb", n.base);
+            if es.iter().any(|e| e.name == exact) {
+                return Ok(exact);
+            }
+            find_ci(&format!("_{name}.actionseq.root.ainb"))
         }
+        Graph::Action(name) => {
+            if name == ACTION
+                && let Some(ref m) = n.module
+            {
+                return Ok(m.clone());
+            }
+            find_ci(&format!(".action.{name}.module.ainb"))
+        }
+        Graph::ActionRoot => n
+            .root
+            .clone()
+            .ok_or_else(|| nope(format!("{}: {} has no action root graph", g.text(), n.base))),
+        Graph::Brain(None) => n
+            .bsa
+            .as_deref()
+            .and_then(|b| ain_ref_opt(es, b, "BrainAinPath"))
+            .or_else(|| find_opt(es, &format!("{AI_DIR}{}.brain.root.ainb", n.base)))
+            .ok_or_else(|| nope(format!("{}: {} has no brain root graph", g.text(), n.base))),
+        Graph::Brain(Some(name)) => find_ci(&format!(".brain.{name}.module.ainb")),
+        Graph::Utility => n
+            .bsa
+            .as_deref()
+            .and_then(|b| ain_ref_opt(es, b, "UtilityAinPath"))
+            .or_else(|| find_opt(es, &format!("{AI_DIR}{}.utility.root.ainb", n.base)))
+            .ok_or_else(|| nope(format!("{}: {} has no utility root graph", g.text(), n.base))),
+        Graph::Interrupt(name) => find_ci(&format!(".action.interrupt{name}.module.ainb"))
+            .or_else(|_| find_ci(&format!(".interrupt{name}.module.ainb")))
+            .or_else(|_| find_ci(&format!(".interrupt.{name}.module.ainb")))
+            .or_else(|_| find_ci(&format!("_{name}.interruptseq.root.ainb"))),
+        Graph::Reaction(name) => find_ci(&format!(".action.reaction{name}.module.ainb"))
+            .or_else(|_| find_ci(&format!(".reaction.{name}.module.ainb")))
+            .or_else(|_| find_ci(&format!(".reaction{name}.module.ainb"))),
+        Graph::Idle => find_ci(".brain.wait.module.ainb")
+            .or_else(|_| find_ci(".brain.idle.module.ainb"))
+            .or_else(|_| find_ci(".action.wait.module.ainb"))
+            .or_else(|_| find_ci(".action.idle.module.ainb")),
+        Graph::Root => {
+            let actor: String = pk::actor_file(&n.base);
+            refd_opt(es, &actor, &format!("Components/{AI_INFO_REF}"))
+                .and_then(|info| ain_ref_opt(es, &info, "RootAIRef"))
+                .or_else(|| find_opt(es, &format!("{AI_DIR}{}.root.ainb", n.base)))
+                .ok_or_else(|| nope(format!("{}: {} has no root AI graph", g.text(), n.base)))
+        }
+        Graph::File(p) => find_opt(es, p).ok_or_else(|| nope(format!("file:{p} is not in {}'s pack", n.base))),
     }
-    if hit != 1 {
-        return Err(E::Msg(format!("fight editor: SchedulerParam does not name {} once", pk::work(&n.asc))));
-    }
-    point(&mut y, "SchedulerParam", SEQ, &pk::work(&n.seq), &pk::work(&n.new(&n.seq)))?;
-    y.write()
 }
 
-fn point(y: &mut By, what: &str, key: &str, was: &str, now: &str) -> Res<()> {
-    if y.root.get(key).and_then(Nd::as_str) != Some(was) {
-        return Err(E::Msg(format!("fight editor: {what} {key} does not name {was}")));
+fn collect_bb_table_instance_keys(es: &[Entry], file_path: &str, out: &mut BS<String>, depth: usize) {
+    if depth >= DEPTH {
+        return;
     }
-    y.root.set(key, Nd::Str(now.to_string()));
+    let Some(e) = es.iter().find(|x| x.name == file_path) else {
+        return;
+    };
+    let Ok(y) = By::parse(&e.data) else {
+        return;
+    };
+    if let Nd::Map(m) = &y.root {
+        for r in m.iter().filter_map(|(_, v)| v.as_arr()).flatten() {
+            if r.get("IsInstanceParam") == Some(&Nd::Bool(true))
+                && let Some(k) = r.get("BBKey").and_then(Nd::as_str)
+            {
+                out.insert(k.to_string());
+            }
+        }
+    }
+    if let Some(up) = y.root.get("$parent").and_then(Nd::as_str).and_then(resolve_ref) {
+        collect_bb_table_instance_keys(es, &up, out, depth + 1);
+    }
+}
+
+fn collect_bb_info_tables(es: &[Entry], info_path: &str, out: &mut Vec<String>, depth: usize) {
+    if depth >= DEPTH {
+        return;
+    }
+    let Some(e) = es.iter().find(|x| x.name == info_path) else {
+        return;
+    };
+    let Ok(y) = By::parse(&e.data) else {
+        return;
+    };
+    if let Some(arr) = y.root.get("BlackboardParamTables").and_then(Nd::as_arr) {
+        for item in arr {
+            if let Some(p) = item.as_str().and_then(resolve_ref)
+                && !out.contains(&p)
+            {
+                out.push(p);
+            }
+        }
+    }
+    if let Some(up) = y.root.get("$parent").and_then(Nd::as_str).and_then(resolve_ref) {
+        collect_bb_info_tables(es, &up, out, depth + 1);
+    }
+}
+
+fn instance_param_keys(es: &[Entry], base: &str) -> BS<String> {
+    let mut out: BS<String> = BS::new();
+    let actor: String = pk::actor_file(base);
+    if let Some(info) = refd_opt(es, &actor, &format!("Components/{BB_REF}")) {
+        let mut tables: Vec<String> = Vec::new();
+        collect_bb_info_tables(es, &info, &mut tables, 0);
+        for t in &tables {
+            collect_bb_table_instance_keys(es, t, &mut out, 0);
+        }
+    }
+    out
+}
+
+fn apply_blackboard(a: &mut Ainb, what: &str, instance_keys: &BS<String>, items: &[(usize, &str, &J)], notes: &mut Vec<Note>) -> Result<(), Fail> {
+    for &(at, key, to) in items {
+        if instance_keys.contains(key) {
+            return Err(Refusal::new(Kind::BadValue, format!("{key}: IsInstanceParam blackboard keys are read-only placement parameters"))
+                .at_change(at)
+                .at_card(key)
+                .into());
+        }
+        let head: &[u8] = a.bb.get(..BB_HEAD).ok_or(E::Format("fight editor: the graph blackboard header is too short"))?;
+        let mut counts: [usize; BB_TYPES] = [0; BB_TYPES];
+        let mut total: usize = 0;
+        for t in 0..BB_TYPES {
+            counts[t] = u16::from_le_bytes([head[t * 8], head[t * 8 + 1]]) as usize;
+            total += counts[t];
+        }
+        let val_base: usize = BB_HEAD + total * 8;
+        let mut row_idx: usize = 0;
+        let mut val_off: usize = 0;
+        let mut found: Option<(usize, usize)> = None;
+        for t in 0..BB_TYPES {
+            let sz: usize = BB_SIZES[t];
+            for _ in 0..counts[t] {
+                let row: &[u8] = a.bb.get(BB_HEAD + row_idx * 8..BB_HEAD + row_idx * 8 + 8).ok_or(E::Format("fight editor: blackboard row out of range"))?;
+                let w: u32 = u32::from_le_bytes([row[0], row[1], row[2], row[3]]);
+                let name: &str = a.s(w & 0x3f_ffff);
+                if name == key {
+                    found = Some((t, val_base + val_off));
+                    break;
+                }
+                row_idx += 1;
+                val_off += sz;
+            }
+            if found.is_some() {
+                break;
+            }
+        }
+        let Some((t, offset)) = found else {
+            return Err(Refusal::new(Kind::NoInput, format!("{what} has no blackboard key named {key}"))
+                .at_change(at)
+                .at_card(key)
+                .into());
+        };
+        let sz: usize = BB_SIZES[t];
+        if sz == 0 || offset + sz > a.bb.len() {
+            return Err(Refusal::new(Kind::BadValue, format!("{what} blackboard key {key} has no editable scalar value"))
+                .at_change(at)
+                .at_card(key)
+                .into());
+        }
+        let bad_val = || -> Fail {
+            Refusal::new(Kind::BadValue, format!("{what} blackboard key {key}: {to} does not fit its type"))
+                .at_change(at)
+                .at_card(key)
+                .into()
+        };
+        let new_bytes: Vec<u8> = match (t, to) {
+            (0, J::Str(s)) => {
+                let cur_off: u32 = u32::from_le_bytes([a.bb[offset], a.bb[offset + 1], a.bb[offset + 2], a.bb[offset + 3]]);
+                if a.s(cur_off) == s.as_str() {
+                    notes.push(Note { change: at, text: format!("blackboard {key} already holds that value, nothing changed") });
+                    continue;
+                }
+                a.pool.add(s).to_le_bytes().to_vec()
+            }
+            (1, J::Int(i)) => i32::try_from(*i).map_err(|_| bad_val())?.to_le_bytes().to_vec(),
+            (1, J::Num(f)) if f.fract() == 0.0 && f.abs() < 2e9 => (*f as i32).to_le_bytes().to_vec(),
+            (3, J::Int(i)) => (*i as f32).to_le_bytes().to_vec(),
+            (3, J::Num(f)) if f.is_finite() => (*f as f32).to_le_bytes().to_vec(),
+            (4, J::Bool(b)) => u32::from(*b).to_le_bytes().to_vec(),
+            (5, J::Arr(xs)) if xs.len() == 3 => {
+                let mut v: Vec<u8> = Vec::with_capacity(12);
+                for x in xs {
+                    let f: f64 = x.as_f64().filter(|n| n.is_finite()).ok_or_else(bad_val)?;
+                    v.extend_from_slice(&(f as f32).to_le_bytes());
+                }
+                v
+            }
+            _ => return Err(bad_val()),
+        };
+        if a.bb[offset..offset + sz] == new_bytes[..] {
+            notes.push(Note { change: at, text: format!("blackboard {key} already holds that value, nothing changed") });
+            continue;
+        }
+        a.bb[offset..offset + sz].copy_from_slice(&new_bytes);
+    }
     Ok(())
 }
 
-fn bsa_file(raw: &[u8], n: &Names) -> Res<Vec<u8>> {
-    let mut y: By = By::parse(raw)?;
-    point(&mut y, "BSAParam", "ActionSlotMainAin", &ain(&n.root), &ain(&n.root_new))?;
-    point(&mut y, "BSAParam", "SchedulerParamPath", &pk::work(&n.sched), &pk::work(&n.sched_new()))?;
-    y.write()
-}
-
-fn life_file(raw: &[u8], n: &Names) -> Res<Vec<u8>> {
-    let mut y: By = By::parse(raw)?;
-    point(&mut y, "LifeParam", LIFE, &pk::work(&n.lp), &pk::work(&n.new(&n.lp)))?;
-    y.write()
-}
-
-fn data_file(raw: &[u8], file: &str, items: &[(usize, &Change)], notes: &mut Vec<Note>) -> Result<Vec<u8>, Fail> {
-    let mine: Vec<&(usize, &Change)> = items.iter().filter(|x| matches!(x.1, Change::Data { file: f, .. } if f == file)).collect();
-    if mine.is_empty() {
-        return Ok(raw.to_vec());
-    }
-    let mut y: By = By::parse(raw)?;
-    for &&(at, c) in &mine {
-        let Change::Data { path, mode, to, .. } = c else {
-            continue;
+fn apply_action_root(a: &mut Ainb, items: &[(usize, &str, &str, &J)], notes: &mut Vec<Note>) -> Result<(), Fail> {
+    for &(at, row, prop, to) in items {
+        let card: String = format!("{row}.{prop}");
+        let el: usize = match a.cmd_root(row) {
+            Some(i) => i,
+            None => {
+                let hits: Vec<usize> = a.find_els(row);
+                match hits.as_slice() {
+                    [one] => *one,
+                    [] => {
+                        return Err(Refusal::new(Kind::NoMatch, format!("action_root has no row or module named {row}"))
+                            .at_change(at)
+                            .at_card(card)
+                            .into());
+                    }
+                    many => {
+                        return Err(Refusal::new(Kind::ManyMatch, format!("action_root has {} modules named {row}", many.len()))
+                            .at_change(at)
+                            .at_card(card)
+                            .found(many.len())
+                            .into());
+                    }
+                }
+            }
         };
-        if let Some(t) = data::change(&mut y.root, path, *mode, to.as_ref()).map_err(|e| e.at_change(at))? {
-            notes.push(Note { change: at, text: t });
+        let prop_k: Option<usize> = if a.prop_s32(el, prop).is_some() {
+            Some(0)
+        } else if a.prop_bool(el, prop).is_some() {
+            Some(1)
+        } else if a.prop_f32(el, prop).is_some() {
+            Some(2)
+        } else if a.prop_str(el, prop).is_some() {
+            Some(3)
+        } else {
+            None
+        };
+        if let Some(k) = prop_k {
+            let same: Option<[u8; 4]> = if k == 3 { None } else { graph::bytes(k, to) };
+            let fits: bool = if k == 3 { matches!(to, J::Str(_)) } else { same.is_some() };
+            if !fits {
+                return Err(Refusal::new(Kind::BadValue, format!("action_root {row}.{prop} does not accept {to}"))
+                    .at_change(at)
+                    .at_card(card)
+                    .into());
+            }
+            let unchanged: bool = match (k, to) {
+                (0, _) => a.prop_s32(el, prop).map(i32::to_le_bytes) == same,
+                (1, _) => a.prop_bool(el, prop).map(|b| u32::from(b).to_le_bytes()) == same,
+                (2, _) => a.prop_f32(el, prop).map(f32::to_le_bytes) == same,
+                (_, J::Str(s)) => a.prop_str(el, prop) == Some(s.as_str()),
+                _ => false,
+            };
+            if unchanged {
+                notes.push(Note { change: at, text: format!("action_root {row}.{prop} already holds that value, nothing changed") });
+                continue;
+            }
+            match (k, to) {
+                (0, _) => a.set_prop_s32(el, prop, i32::from_le_bytes(same.unwrap_or([0; 4])))?,
+                (1, _) => a.set_prop_bool(el, prop, same.is_some_and(|b| b != [0; 4]))?,
+                (2, _) => a.set_prop_f32(el, prop, f32::from_le_bytes(same.unwrap_or([0; 4])))?,
+                (_, J::Str(s)) => a.set_prop_str(el, prop, s)?,
+                _ => return Err(Refusal::new(Kind::BadValue, format!("action_root {row}.{prop} does not accept {to}")).at_change(at).at_card(card).into()),
+            };
+            continue;
+        }
+        let in_k: Option<usize> = (0..4).find(|&k| a.find_in(el, k, prop).is_some());
+        if let Some(k) = in_k {
+            let same: Option<[u8; 4]> = if k == 3 { None } else { graph::bytes(k, to) };
+            let fits: bool = if k == 3 { matches!(to, J::Str(_)) } else { same.is_some() };
+            if !fits {
+                return Err(Refusal::new(Kind::BadValue, format!("action_root {row}.{prop} does not accept {to}"))
+                    .at_change(at)
+                    .at_card(card)
+                    .into());
+            }
+            match (k, to) {
+                (0, _) => a.force_s32(el, prop, i32::from_le_bytes(same.unwrap_or([0; 4])))?,
+                (1, _) => a.force_bool(el, prop, same.is_some_and(|b| b != [0; 4]))?,
+                (2, _) => a.force_f32(el, prop, f32::from_le_bytes(same.unwrap_or([0; 4])))?,
+                (_, J::Str(s)) => a.force_str(el, prop, s)?,
+                _ => return Err(Refusal::new(Kind::BadValue, format!("action_root {row}.{prop} does not accept {to}")).at_change(at).at_card(card).into()),
+            };
+            continue;
+        }
+        return Err(Refusal::new(Kind::NoInput, format!("action_root {row} has no property named {prop}"))
+            .at_change(at)
+            .at_card(card)
+            .into());
+    }
+    Ok(())
+}
+
+impl State {
+    fn new() -> State {
+        State { ainbs: BM::new(), bymls: BM::new(), actor_refs: BM::new() }
+    }
+
+    fn ensure_ainb(&mut self, es: &[Entry], n: &Names, old_path: &str) -> Result<String, Fail> {
+        if let Some((np, _)) = self.ainbs.get(old_path) {
+            return Ok(np.clone());
+        }
+        let raw: &[u8] = &find(es, old_path)?.data;
+        let a: Ainb = Ainb::parse(raw)?;
+        let np: String = n.ainb_new(old_path);
+        self.ainbs.insert(old_path.to_string(), (np.clone(), a));
+        Ok(np)
+    }
+
+    fn ensure_byml(&mut self, es: &[Entry], old_path: &str, new_path: String) -> Result<String, Fail> {
+        if let Some((np, _)) = self.bymls.get(old_path) {
+            return Ok(np.clone());
+        }
+        let raw: &[u8] = &find(es, old_path)?.data;
+        let y: By = By::parse(raw)?;
+        self.bymls.insert(old_path.to_string(), (new_path.clone(), y));
+        Ok(new_path)
+    }
+
+    fn set_actor_ref(&mut self, key: &str, new_path: &str) {
+        self.actor_refs.insert(key.to_string(), format!("?{new_path}"));
+    }
+
+    fn ensure_bsa(&mut self, es: &[Entry], n: &Names) -> Result<Option<String>, Fail> {
+        let Some(ref bsa) = n.bsa else {
+            return Ok(None);
+        };
+        let np: String = self.ensure_byml(es, bsa, n.bsa_new())?;
+        self.set_actor_ref(BSA_REF, &np);
+        Ok(Some(bsa.clone()))
+    }
+
+    fn ensure_sched(&mut self, es: &[Entry], n: &Names) -> Result<Option<String>, Fail> {
+        let Some(ref sched) = n.sched else {
+            return Ok(None);
+        };
+        let np: String = self.ensure_byml(es, sched, n.sched_new())?;
+        if let Some(bsa) = self.ensure_bsa(es, n)?
+            && let Some((_, by)) = self.bymls.get_mut(&bsa)
+        {
+            by.root.set("SchedulerParamPath", Nd::Str(pk::work(&np)));
+        }
+        Ok(Some(sched.clone()))
+    }
+
+    fn ensure_life(&mut self, es: &[Entry], n: &Names) -> Result<Option<String>, Fail> {
+        let Some(ref life) = n.life else {
+            return Ok(None);
+        };
+        let np: String = self.ensure_byml(es, life, n.new(life))?;
+        self.set_actor_ref(LIFE_REF, &np);
+        Ok(Some(life.clone()))
+    }
+
+    fn ensure_gpt(&mut self, es: &[Entry], n: &Names) -> Result<Option<String>, Fail> {
+        let actor: String = pk::actor_file(&n.base);
+        let Some(gpt) = refd_opt(es, &actor, &format!("Components/{GPT_REF}")) else {
+            return Ok(None);
+        };
+        let np: String = self.ensure_byml(es, &gpt, n.new(&gpt))?;
+        self.set_actor_ref(GPT_REF, &np);
+        Ok(Some(gpt))
+    }
+
+    fn repoint_ainb(&mut self, es: &[Entry], n: &Names, old_path: &str, new_path: &str, seen: &mut BS<String>) -> Result<(), Fail> {
+        if !seen.insert(old_path.to_string()) {
+            return Ok(());
+        }
+        if let Some(ref bsa) = n.bsa {
+            let mut slots: Vec<(&'static str, String)> = Vec::new();
+            for slot in ["ActionSlotMainAin", "BrainAinPath", "UtilityAinPath"] {
+                if let Some(cur) = ref_str_opt(es, bsa, slot)
+                    && let Some(rep) = replace_ain_ref(&cur, old_path, new_path)
+                {
+                    slots.push((slot, rep));
+                }
+            }
+            if !slots.is_empty()
+                && let Some(bsa_key) = self.ensure_bsa(es, n)?
+                && let Some((_, by)) = self.bymls.get_mut(&bsa_key)
+            {
+                for (slot, rep) in slots {
+                    by.root.set(slot, Nd::Str(rep));
+                }
+            }
+        }
+        let actor: String = pk::actor_file(&n.base);
+        if let Some(info) = refd_opt(es, &actor, &format!("Components/{AI_INFO_REF}"))
+            && let Some(cur) = ref_str_opt(es, &info, "RootAIRef")
+            && let Some(rep) = replace_ain_ref(&cur, old_path, new_path)
+        {
+            let np: String = self.ensure_byml(es, &info, n.new(&info))?;
+            if let Some((_, by)) = self.bymls.get_mut(&info) {
+                by.root.set("RootAIRef", Nd::Str(rep));
+            }
+            self.set_actor_ref(AI_INFO_REF, &np);
+        }
+        let asc_hits: Vec<String> = es
+            .iter()
+            .filter(|e| e.name.starts_with("Game/BSA/ActionSeqContainer/") && e.name.ends_with(".bgyml"))
+            .filter(|e| {
+                By::parse(&e.data)
+                    .ok()
+                    .and_then(|y| y.root.get("ActionSeqs").and_then(Nd::as_arr).map(|arr| {
+                        arr.iter().any(|s| s.get("AinPath").and_then(Nd::as_str).is_some_and(|p| replace_ain_ref(p, old_path, new_path).is_some()))
+                    }))
+                    .unwrap_or(false)
+            })
+            .map(|e| e.name.clone())
+            .collect();
+        for asc in asc_hits {
+            let asc_new: String = if n.asc.as_deref() == Some(asc.as_str()) {
+                n.asc_new.clone().unwrap_or_else(|| n.new(&asc))
+            } else {
+                n.new(&asc)
+            };
+            let asc_np: String = self.ensure_byml(es, &asc, asc_new)?;
+            if let Some((_, by)) = self.bymls.get_mut(&asc)
+                && let Some(Nd::Arr(seqs)) = by.root.get_mut("ActionSeqs")
+            {
+                for s in seqs.iter_mut() {
+                    if let Some(p) = s.get("AinPath").and_then(Nd::as_str).map(str::to_string)
+                        && let Some(rep) = replace_ain_ref(&p, old_path, new_path)
+                    {
+                        s.set("AinPath", Nd::Str(rep));
+                    }
+                }
+            }
+            if let Some(sched) = self.ensure_sched(es, n)?
+                && let Some((_, sby)) = self.bymls.get_mut(&sched)
+                && let Some(Nd::Arr(verbs)) = sby.root.get_mut("BrainVerbs")
+            {
+                let old_work: String = pk::work(&asc);
+                let new_work: String = pk::work(&asc_np);
+                for v in verbs.iter_mut() {
+                    if v.get("ActionSeqContainer").and_then(Nd::as_str) == Some(old_work.as_str()) {
+                        v.set("ActionSeqContainer", Nd::Str(new_work.clone()));
+                    }
+                }
+            }
+        }
+        let target_file: &str = file(old_path);
+        let parent_ainbs: Vec<String> = es
+            .iter()
+            .filter(|e| e.name.ends_with(".ainb") && e.name != old_path)
+            .filter(|e| Ainb::parse(&e.data).ok().is_some_and(|a| files(&a).contains(&target_file)))
+            .map(|e| e.name.clone())
+            .collect();
+        for p in parent_ainbs {
+            let p_new: String = self.ensure_ainb(es, n, &p)?;
+            if let Some((_, pa)) = self.ainbs.get_mut(&p) {
+                let at: Vec<usize> = pa.find_els(stem(old_path));
+                for i in at {
+                    rename(pa, i, stem(new_path));
+                }
+                if files(pa).contains(&target_file) {
+                    repoint(pa, target_file, file(new_path))?;
+                }
+            }
+            self.repoint_ainb(es, n, &p, &p_new, seen)?;
+        }
+        Ok(())
+    }
+
+    fn resolve_and_wire_data(&mut self, es: &[Entry], n: &Names, file_spec: &str, at: usize) -> Result<String, Fail> {
+        let actor: String = pk::actor_file(&n.base);
+        let missing = |why: String| -> Fail { Refusal::new(Kind::DataFile, why).at_change(at).into() };
+        if let Some(rel) = file_spec.strip_prefix("file:") {
+            if !rel.ends_with(".bgyml") || rel.starts_with('/') || rel.split('/').any(|s| s.is_empty() || s == "." || s == "..") {
+                return Err(missing(format!("file {file_spec}: must be a relative .bgyml path in the pack")));
+            }
+            if !es.iter().any(|e| e.name == rel) {
+                return Err(missing(format!("file {file_spec}: {rel} is not in {}'s pack", n.base)));
+            }
+            let np: String = self.ensure_byml(es, rel, n.new(rel))?;
+            self.repoint_bgyml(es, n, rel, &np)?;
+            return Ok(rel.to_string());
+        }
+        match file_spec {
+            SIGHT => {
+                let old: String = n.perc.clone().ok_or_else(|| missing(format!("{} has no {SIGHT}", n.base)))?;
+                let np: String = self.ensure_byml(es, &old, n.perc_new.clone().unwrap_or_else(|| pk::perception_file(&n.enemy)))?;
+                self.set_actor_ref(PERCEPTION_REF, &np);
+                Ok(old)
+            }
+            COUNTER => {
+                let old: String = n.counter.clone().ok_or_else(|| missing(format!("{} has no {COUNTER}", n.base)))?;
+                let np: String = self.ensure_byml(es, &old, n.new(&old))?;
+                self.set_actor_ref(COUNTER_REF, &np);
+                Ok(old)
+            }
+            SEQ => {
+                let old: String = n.seq.clone().ok_or_else(|| missing(format!("{} has no {SEQ}", n.base)))?;
+                let np: String = self.ensure_byml(es, &old, n.new(&old))?;
+                if let Some(sched) = self.ensure_sched(es, n)?
+                    && let Some((_, by)) = self.bymls.get_mut(&sched)
+                {
+                    by.root.set(SEQ, Nd::Str(pk::work(&np)));
+                }
+                Ok(old)
+            }
+            LIFE => {
+                let old: String = n.lp.clone().ok_or_else(|| missing(format!("{} has no {LIFE}", n.base)))?;
+                let np: String = self.ensure_byml(es, &old, n.new(&old))?;
+                if let Some(life) = self.ensure_life(es, n)?
+                    && let Some((_, by)) = self.bymls.get_mut(&life)
+                {
+                    by.root.set(LIFE, Nd::Str(pk::work(&np)));
+                }
+                Ok(old)
+            }
+            LIFE_PARAM => {
+                let old: String = self.ensure_life(es, n)?.ok_or_else(|| missing(format!("{} has no {LIFE_PARAM}", n.base)))?;
+                Ok(old)
+            }
+            DAMAGE_RATES => {
+                let life: String = n.life.clone().ok_or_else(|| missing(format!("{} has no {LIFE_PARAM} for {DAMAGE_RATES}", n.base)))?;
+                let old: String = refd_opt(es, &life, "DamageParameters").ok_or_else(|| missing(format!("{} has no DamageParameters", n.base)))?;
+                let np: String = self.ensure_byml(es, &old, n.new(&old))?;
+                if let Some(lk) = self.ensure_life(es, n)?
+                    && let Some((_, by)) = self.bymls.get_mut(&lk)
+                {
+                    by.root.set("DamageParameters", Nd::Str(pk::work(&np)));
+                }
+                Ok(old)
+            }
+            BSA_PARAM => {
+                let old: String = self.ensure_bsa(es, n)?.ok_or_else(|| missing(format!("{} has no {BSA_PARAM}", n.base)))?;
+                Ok(old)
+            }
+            DEATH_PARAM => self.wire_actor_comp(es, n, &actor, DEATH_REF, file_spec, at),
+            ACTOR_HOLDER => self.wire_actor_comp(es, n, &actor, HOLDER_REF, file_spec, at),
+            PERIMETER => self.wire_actor_comp(es, n, &actor, PERIMETER_REF, file_spec, at),
+            SLOPE => self.wire_actor_comp(es, n, &actor, SLOPE_REF, file_spec, at),
+            EQUIPMENT => self.wire_actor_comp(es, n, &actor, EQUIP_REF, file_spec, at),
+            MOVEMENT_PARAM => self.wire_gpt_comp(es, n, "MovementParam", file_spec, at),
+            ATTACK_PARAM => self.wire_gpt_comp(es, n, "gamebalance_AttackParam", file_spec, at),
+            ENEMY_COMMON => self.wire_gpt_comp(es, n, "EnemyCommonParam", file_spec, at),
+            BB_TABLE => {
+                let info: String = refd_opt(es, &actor, &format!("Components/{BB_REF}")).ok_or_else(|| missing(format!("{} has no BlackboardInfo", n.base)))?;
+                let mut tables: Vec<String> = Vec::new();
+                collect_bb_info_tables(es, &info, &mut tables, 0);
+                let old: String = tables
+                    .iter()
+                    .find(|t| t.contains(&n.base) && es.iter().any(|e| e.name == **t))
+                    .or_else(|| tables.iter().rev().find(|t| es.iter().any(|e| e.name == **t)))
+                    .cloned()
+                    .ok_or_else(|| missing(format!("{} has no {BB_TABLE}", n.base)))?;
+                let np: String = self.ensure_byml(es, &old, n.new(&old))?;
+                let info_np: String = self.ensure_byml(es, &info, n.new(&info))?;
+                if let Some((_, iby)) = self.bymls.get_mut(&info) {
+                    let old_work: String = pk::work(&old);
+                    let new_work: String = pk::work(&np);
+                    if let Some(Nd::Arr(arr)) = iby.root.get_mut("BlackboardParamTables") {
+                        let mut hit: bool = false;
+                        for item in arr.iter_mut() {
+                            if item.as_str() == Some(old_work.as_str()) {
+                                *item = Nd::Str(new_work.clone());
+                                hit = true;
+                            }
+                        }
+                        if !hit {
+                            arr.push(Nd::Str(new_work));
+                        }
+                    } else {
+                        iby.root.set("BlackboardParamTables", Nd::Arr(vec![Nd::Str(new_work)]));
+                    }
+                }
+                self.set_actor_ref(BB_REF, &info_np);
+                Ok(old)
+            }
+            other => Err(missing(format!("file {other}: unknown data file"))),
         }
     }
-    Ok(rb::byml(&y, E::Msg(format!("fight editor: the changed {file} file does not read back")))?)
+
+    fn wire_actor_comp(&mut self, es: &[Entry], n: &Names, actor: &str, ref_key: &str, file_spec: &str, at: usize) -> Result<String, Fail> {
+        let old: String = refd_opt(es, actor, &format!("Components/{ref_key}"))
+            .ok_or_else(|| Refusal::new(Kind::DataFile, format!("{} has no {file_spec}", n.base)).at_change(at))?;
+        let np: String = self.ensure_byml(es, &old, n.new(&old))?;
+        self.set_actor_ref(ref_key, &np);
+        Ok(old)
+    }
+
+    fn wire_gpt_comp(&mut self, es: &[Entry], n: &Names, comp_key: &str, file_spec: &str, at: usize) -> Result<String, Fail> {
+        let gpt: String = self
+            .ensure_gpt(es, n)?
+            .ok_or_else(|| Refusal::new(Kind::DataFile, format!("{} has no GameParameterTable for {file_spec}", n.base)).at_change(at))?;
+        let old: String = refd_opt(es, &gpt, &format!("Components/{comp_key}"))
+            .ok_or_else(|| Refusal::new(Kind::DataFile, format!("{} has no {file_spec}", n.base)).at_change(at))?;
+        let np: String = self.ensure_byml(es, &old, n.new(&old))?;
+        if let Some((_, by)) = self.bymls.get_mut(&gpt) {
+            if by.root.get("Components").is_none() {
+                by.root.set("Components", Nd::Map(Vec::new()));
+            }
+            if let Some(comps) = by.root.get_mut("Components") {
+                comps.set(comp_key, Nd::Str(format!("?{np}")));
+            }
+        }
+        Ok(old)
+    }
+
+    fn repoint_bgyml(&mut self, es: &[Entry], n: &Names, old_path: &str, new_path: &str) -> Result<(), Fail> {
+        let q_old: String = format!("?{old_path}");
+        let w_old: String = pk::work(old_path);
+        let q_new: String = format!("?{new_path}");
+        let w_new: String = pk::work(new_path);
+        let actor: String = pk::actor_file(&n.base);
+        if let Ok(ay) = By::parse(&find(es, &actor)?.data)
+            && let Some(Nd::Map(comps)) = ay.root.get("Components")
+        {
+            for (k, v) in comps {
+                if v.as_str() == Some(q_old.as_str()) || v.as_str() == Some(w_old.as_str()) {
+                    self.set_actor_ref(k, new_path);
+                }
+            }
+        }
+        if let Some(gpt) = refd_opt(es, &actor, &format!("Components/{GPT_REF}"))
+            && let Ok(gy) = By::parse(&find(es, &gpt)?.data)
+            && let Some(Nd::Map(comps)) = gy.root.get("Components")
+        {
+            let keys: Vec<String> = comps
+                .iter()
+                .filter(|(_, v)| v.as_str() == Some(q_old.as_str()) || v.as_str() == Some(w_old.as_str()))
+                .map(|(k, _)| k.clone())
+                .collect();
+            if !keys.is_empty()
+                && let Some(gk) = self.ensure_gpt(es, n)?
+                && let Some((_, by)) = self.bymls.get_mut(&gk)
+                && let Some(c) = by.root.get_mut("Components")
+            {
+                for k in keys {
+                    c.set(&k, Nd::Str(q_new.clone()));
+                }
+            }
+        }
+        if let Some(ref life) = n.life
+            && let Ok(ly) = By::parse(&find(es, life)?.data)
+            && let Nd::Map(entries) = &ly.root
+        {
+            let keys: Vec<String> = entries
+                .iter()
+                .filter(|(_, v)| v.as_str() == Some(w_old.as_str()) || v.as_str() == Some(q_old.as_str()))
+                .map(|(k, _)| k.clone())
+                .collect();
+            if !keys.is_empty()
+                && let Some(lk) = self.ensure_life(es, n)?
+                && let Some((_, by)) = self.bymls.get_mut(&lk)
+            {
+                for k in keys {
+                    by.root.set(&k, Nd::Str(w_new.clone()));
+                }
+            }
+        }
+        if let Some(ref sched) = n.sched
+            && let Ok(sy) = By::parse(&find(es, sched)?.data)
+            && let Nd::Map(entries) = &sy.root
+        {
+            let keys: Vec<String> = entries
+                .iter()
+                .filter(|(_, v)| v.as_str() == Some(w_old.as_str()) || v.as_str() == Some(q_old.as_str()))
+                .map(|(k, _)| k.clone())
+                .collect();
+            if !keys.is_empty()
+                && let Some(sk) = self.ensure_sched(es, n)?
+                && let Some((_, by)) = self.bymls.get_mut(&sk)
+            {
+                for k in keys {
+                    by.root.set(&k, Nd::Str(w_new.clone()));
+                }
+            }
+        }
+        if let Some(ref bsa) = n.bsa
+            && let Ok(by0) = By::parse(&find(es, bsa)?.data)
+            && let Nd::Map(entries) = &by0.root
+        {
+            let keys: Vec<String> = entries
+                .iter()
+                .filter(|(_, v)| v.as_str() == Some(w_old.as_str()) || v.as_str() == Some(q_old.as_str()))
+                .map(|(k, _)| k.clone())
+                .collect();
+            if !keys.is_empty()
+                && let Some(bk) = self.ensure_bsa(es, n)?
+                && let Some((_, by)) = self.bymls.get_mut(&bk)
+            {
+                for k in keys {
+                    by.root.set(&k, Nd::Str(w_new.clone()));
+                }
+            }
+        }
+        Ok(())
+    }
 }
 
 pub fn apply(base_pack: &[Entry], r: &Recipe, rf: &mut Romfs) -> Result<Applied, Fail> {
     check(r)?;
-    if !BASES.contains(&r.base.as_str()) {
-        return Err(Refusal::new(Kind::Base, format!("base {}: this build knows {BASES:?}", r.base)).into());
-    }
     if base_pack.iter().any(|e| e.name.contains(&r.enemy)) {
         return Err(E::Msg(format!("fight editor: the {} pack already holds files named {}", r.base, r.enemy)).into());
     }
     let n: Names = Names::of(base_pack, r)?;
-    let mut fights: Vec<(usize, &Change)> = Vec::new();
-    let mut actions: Vec<(usize, &Change)> = Vec::new();
-    let mut datas: Vec<(usize, &Change)> = Vec::new();
+    let mut graph_ops: BM<String, (String, Vec<(usize, &Change)>)> = BM::new();
+    let mut bb_ops: BM<String, (String, Vec<(usize, &str, &J)>)> = BM::new();
+    let mut ar_ops: Vec<(usize, &str, &str, &J)> = Vec::new();
+    let mut data_ops: Vec<(usize, &str, &Change)> = Vec::new();
     for (i, c) in r.changes.iter().enumerate() {
         match c {
-            Change::Link { graph, .. } | Change::Remove { graph, .. } | Change::Set { graph, .. } | Change::Add { graph, .. } | Change::Feed { graph, .. } => match graph {
-                Graph::Fight(f) if f == FIGHT => fights.push((i, c)),
-                Graph::Action(a) if a == ACTION => actions.push((i, c)),
-                g => return Err(Refusal::new(Kind::Graph, format!("in {}: not built yet", g.text())).at_change(i).into()),
-            },
+            Change::Link { graph, .. }
+            | Change::Remove { graph, .. }
+            | Change::Set { graph, .. }
+            | Change::Add { graph, .. }
+            | Change::Feed { graph, .. } => {
+                let p: String = resolve_graph(base_pack, &n, graph).map_err(|f| match f {
+                    Fail::Refused(rf0) => Fail::Refused(rf0.at_change(i)),
+                    other => other,
+                })?;
+                let slot: &mut (String, Vec<(usize, &Change)>) = graph_ops.entry(p).or_insert_with(|| (graph.text(), Vec::new()));
+                slot.1.push((i, c));
+            }
+            Change::Blackboard { graph, key, to } => {
+                let p: String = resolve_graph(base_pack, &n, graph).map_err(|f| match f {
+                    Fail::Refused(rf0) => Fail::Refused(rf0.at_change(i)),
+                    other => other,
+                })?;
+                let slot: &mut (String, Vec<(usize, &str, &J)>) = bb_ops.entry(p).or_insert_with(|| (graph.text(), Vec::new()));
+                slot.1.push((i, key.as_str(), to));
+            }
+            Change::ActionRoot { row, prop, to } => {
+                ar_ops.push((i, row.as_str(), prop.as_str(), to));
+            }
             Change::Data { file, .. } => {
-                if !FILES.contains(&file.as_str()) {
-                    return Err(Refusal::new(Kind::DataFile, format!("file {file}: this build writes {}", FILES.join(", "))).at_change(i).into());
+                if r.format < FORMAT_V2 {
+                    if !FILES.contains(&file.as_str()) {
+                        return Err(Refusal::new(Kind::DataFile, format!("file {file}: this build writes {}", FILES.join(", "))).at_change(i).into());
+                    }
+                } else if !FILES_V2.contains(&file.as_str()) && !file.starts_with("file:") {
+                    return Err(Refusal::new(Kind::DataFile, format!("file {file}: this build writes {} or file:<path>", FILES_V2.join(", "))).at_change(i).into());
                 }
-                datas.push((i, c));
+                data_ops.push((i, file.as_str(), c));
             }
             _ => {}
         }
     }
-    let cards: Vec<&str> = r.changes.iter().filter_map(|c| if let Change::Add { card, .. } = c { Some(card.as_str()) } else { None }).collect();
+    let cards: Vec<&str> = r
+        .changes
+        .iter()
+        .filter_map(|c| if let Change::Add { card, .. } = c { Some(card.as_str()) } else { None })
+        .collect();
     let kit: Option<Kit> = if cards.is_empty() { None } else { Some(add::kit(rf, &r.base, base_pack, &cards)?) };
     let mut notes: Vec<Note> = Vec::new();
-    let mut out: Vec<Entry> = base_pack.to_vec();
-    let (fight, mut nf, fight_adds): (Vec<u8>, Vec<Note>, Adds) = graph::patch(&find(base_pack, &n.fight)?.data, stem(&n.fight_new), "fight:LandBattle", &fights, kit.as_ref())?;
-    notes.append(&mut nf);
-    let (module, mut nm, module_adds): (Vec<u8>, Vec<Note>, Adds) = graph::patch(&find(base_pack, &n.module)?.data, stem(&n.module_new), "action:BasicAttack", &actions, kit.as_ref())?;
-    notes.append(&mut nm);
-    out.push(Entry { name: n.fight_new.clone(), data: fight });
-    out.push(Entry { name: n.module_new.clone(), data: module });
-    out.push(Entry { name: n.root_new.clone(), data: root_graph(&find(base_pack, &n.root)?.data, &n)? });
-    out.push(Entry { name: n.asc_new.clone(), data: asc_file(&find(base_pack, &n.asc)?.data, &n)? });
-    out.push(Entry { name: n.sched_new(), data: sched_file(&find(base_pack, &n.sched)?.data, &n)? });
-    out.push(Entry { name: n.bsa_new(), data: bsa_file(&find(base_pack, &n.bsa)?.data, &n)? });
-    out.push(Entry { name: n.new(&n.life), data: life_file(&find(base_pack, &n.life)?.data, &n)? });
-    for (file, from, to) in n.copies() {
-        out.push(Entry { name: to, data: data_file(&find(base_pack, from)?.data, file, &datas, &mut notes)? });
+    let mut st: State = State::new();
+    let mut fight_adds: Adds = Adds::default();
+    let mut module_adds: Adds = Adds::default();
+    if let (Some(f), Some(fnw)) = (&n.fight, &n.fight_new) {
+        let np: String = st.ensure_ainb(base_pack, &n, f)?;
+        if let Some((_, a)) = st.ainbs.get_mut(f) {
+            retitle(a, stem(fnw));
+        }
+        st.repoint_ainb(base_pack, &n, f, &np, &mut BS::new())?;
     }
-    let refs: [(&str, String); 4] = [(PERCEPTION_REF, n.perc_new.clone()), (BSA_REF, n.bsa_new()), (COUNTER_REF, n.new(&n.counter)), (LIFE_REF, n.new(&n.life))];
-    out.push(Entry { name: pk::actor_file(&n.enemy), data: pk::actor_param_with(&n.base, &refs.map(|(k, p)| (k, format!("?{p}"))))? });
+    if let (Some(m), Some(mnw)) = (&n.module, &n.module_new) {
+        let np: String = st.ensure_ainb(base_pack, &n, m)?;
+        if let Some((_, a)) = st.ainbs.get_mut(m) {
+            retitle(a, stem(mnw));
+        }
+        st.repoint_ainb(base_pack, &n, m, &np, &mut BS::new())?;
+    }
+    if let (Some(rt), Some(rnw)) = (&n.root, &n.root_new) {
+        let np: String = st.ensure_ainb(base_pack, &n, rt)?;
+        if let Some((_, a)) = st.ainbs.get_mut(rt) {
+            retitle(a, stem(rnw));
+        }
+        st.repoint_ainb(base_pack, &n, rt, &np, &mut BS::new())?;
+    }
+    if n.perc.is_some() {
+        let _: String = st.resolve_and_wire_data(base_pack, &n, SIGHT, 0)?;
+    }
+    if n.counter.is_some() {
+        let _: String = st.resolve_and_wire_data(base_pack, &n, COUNTER, 0)?;
+    }
+    if n.seq.is_some() {
+        let _: String = st.resolve_and_wire_data(base_pack, &n, SEQ, 0)?;
+    }
+    if n.lp.is_some() {
+        let _: String = st.resolve_and_wire_data(base_pack, &n, LIFE, 0)?;
+    }
+    for (old_path, (what, items)) in &graph_ops {
+        let new_path: String = st.ensure_ainb(base_pack, &n, old_path)?;
+        let raw: Vec<u8> = st
+            .ainbs
+            .get(old_path)
+            .ok_or(E::Format("fight editor: cloned graph missing"))?
+            .1
+            .write()?;
+        let (patched, mut gn, adds): (Vec<u8>, Vec<Note>, Adds) = graph::patch(&raw, stem(&new_path), what, items, kit.as_ref())?;
+        notes.append(&mut gn);
+        if n.fight.as_deref() == Some(old_path.as_str()) {
+            fight_adds = adds;
+        } else if n.module.as_deref() == Some(old_path.as_str()) {
+            module_adds = adds;
+        }
+        if let Some((_, a)) = st.ainbs.get_mut(old_path) {
+            *a = Ainb::parse(&patched)?;
+        }
+        st.repoint_ainb(base_pack, &n, old_path, &new_path, &mut BS::new())?;
+    }
+    if !bb_ops.is_empty() {
+        let inst: BS<String> = instance_param_keys(base_pack, &r.base);
+        for (old_path, (what, items)) in &bb_ops {
+            let new_path: String = st.ensure_ainb(base_pack, &n, old_path)?;
+            if let Some((_, a)) = st.ainbs.get_mut(old_path) {
+                apply_blackboard(a, what, &inst, items, &mut notes)?;
+            }
+            st.repoint_ainb(base_pack, &n, old_path, &new_path, &mut BS::new())?;
+        }
+    }
+    if !ar_ops.is_empty() {
+        let root_path: String = resolve_graph(base_pack, &n, &Graph::ActionRoot).map_err(|f| match f {
+            Fail::Refused(rf0) => Fail::Refused(rf0.at_change(ar_ops[0].0)),
+            other => other,
+        })?;
+        let new_path: String = st.ensure_ainb(base_pack, &n, &root_path)?;
+        if let Some((_, a)) = st.ainbs.get_mut(&root_path) {
+            apply_action_root(a, &ar_ops, &mut notes)?;
+        }
+        st.repoint_ainb(base_pack, &n, &root_path, &new_path, &mut BS::new())?;
+    }
+    if let Some(ref bsa) = n.bsa
+        && st.bymls.contains_key(bsa)
+        && let Some(ref rt) = n.root
+        && let Some((rnw, _)) = st.ainbs.get(rt)
+    {
+        let rep: String = replace_ain_ref_or_default(ref_str_opt(base_pack, bsa, "ActionSlotMainAin").as_deref(), rt, rnw);
+        if let Some((_, by)) = st.bymls.get_mut(bsa) {
+            by.root.set("ActionSlotMainAin", Nd::Str(rep));
+        }
+    }
+    for (at, file_spec, c) in &data_ops {
+        let Change::Data { path, mode, to, .. } = c else {
+            continue;
+        };
+        let old_path: String = st.resolve_and_wire_data(base_pack, &n, file_spec, *at)?;
+        let (_, by): &mut (String, By) = st.bymls.get_mut(&old_path).ok_or(E::Format("fight editor: cloned data file missing"))?;
+        if let Some(t) = data::change(&mut by.root, path, *mode, to.as_ref()).map_err(|e| e.at_change(*at))? {
+            notes.push(Note { change: *at, text: t });
+        }
+    }
+    let mut out: Vec<Entry> = base_pack.to_vec();
+    let mut own: Vec<String> = Vec::new();
+    for (old_path, (new_path, mut a)) in st.ainbs {
+        retitle(&mut a, stem(&new_path));
+        rb::sound(&a, format_args!("fight editor: {old_path}: "), "; ")?;
+        let bytes: Vec<u8> = rb::graph(&a, rb::Keep::Links, E::Msg(format!("fight editor: the written {new_path} does not read back")))?;
+        out.push(Entry { name: new_path.clone(), data: bytes });
+        own.push(new_path);
+    }
+    for (_, (new_path, y)) in st.bymls {
+        let bytes: Vec<u8> = rb::byml(&y, E::Msg(format!("fight editor: the changed {new_path} file does not read back")))?;
+        out.push(Entry { name: new_path.clone(), data: bytes });
+        own.push(new_path);
+    }
+    let refs: Vec<(&str, String)> = st.actor_refs.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
+    out.push(Entry { name: pk::actor_file(&n.enemy), data: pk::actor_param_with(&n.base, &refs)? });
     notes.sort_by_key(|x| x.change);
-    Ok(Applied { entries: out, notes, own: n.own(), fight_adds, module_adds })
+    Ok(Applied { entries: out, notes, own, fight_adds, module_adds })
 }
 
 pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, r: &Recipe) -> Result<(Made, Vec<Note>), Fail> {
-    let base: &'static str = BASES.iter().copied().find(|b| *b == r.base).ok_or_else(|| Refusal::new(Kind::Base, format!("base {}: this build knows {BASES:?}", r.base)))?;
-    let bz: Vec<u8> = pk::read_z(rf, have, &pk::pack_of(base))?;
+    let bz: Vec<u8> = pk::read_z(rf, have, &pk::pack_of(&r.base))?;
     let raw: Vec<u8> = rf.zs.decompress(&bz)?;
     let es: Vec<Entry> = sarc::parse(&raw)?;
     let ap: Applied = apply(&es, r, rf)?;
-    let mut m: Made = pk::stage_with(rf, have, rst, &[r.enemy.as_str()], |c| (c == r.enemy).then_some(base), |_, _, _| Ok(ap.entries.clone()))?;
+    let mut m: Made = pk::stage_one(rf, have, rst, &r.enemy, &r.base, |_, _, _| Ok(ap.entries.clone()))?;
     let own: Vec<&str> = ap.own.iter().map(String::as_str).collect();
-    pk::size_new(rf, have, rst, &mut m, base, &r.enemy, &own)?;
+    pk::size_new(rf, have, rst, &mut m, &r.base, &r.enemy, &own)?;
     Ok((m, ap.notes))
 }
 
@@ -1713,5 +2561,143 @@ mod tests {
             let (st, n): (Made, Vec<Note>) = stage(&mut rf, &|_: &str| None, &rst, &r).unwrap();
             assert!(n.is_empty() && st.outs.iter().any(|o| o.path == pk::pack_of(enemy)), "{enemy}");
         }
+    }
+
+    fn recipe_v2(enemy: &str, base: &str, changes: Vec<Change>) -> Recipe {
+        Recipe { format: FORMAT_V2, enemy: enemy.to_string(), base: base.to_string(), changes, layout: None }
+    }
+
+    #[test]
+    fn feat_apply_succeeds_on_non_bsa_bases_beamos_and_dodongo() {
+        let Some(mut rf) = game() else { return };
+        for (enemy, base) in [
+            ("Enemy_C_BeamosTest", "Enemy_Beamos"),
+            ("Enemy_C_DodongoTest", "Enemy_Dodongo"),
+            ("Enemy_C_GossipTest", "Obj_GossipStone_A_01"),
+        ] {
+            let es: Vec<Entry> = pack_of(&mut rf, base);
+            let r: Recipe = recipe_v2(enemy, base, Vec::new());
+            let ap: Applied = super::apply(&es, &r, &mut rf).unwrap();
+            assert!(ap.notes.is_empty(), "{base}: {:?}", ap.notes);
+            assert!(ap.entries.iter().any(|e| e.name == pk::actor_file(enemy)), "{base}");
+            for p in &ap.own {
+                assert!(ap.entries.iter().any(|e| e.name == *p), "{base}: missing {p}");
+                if p.ends_with(".ainb") {
+                    let g: Ainb = graph_of(&ap.entries, p);
+                    assert!(crate::ainb::audit(&g).is_empty(), "{base} {p}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn feat_blackboard_edits_default_and_refuses_instance_param() {
+        let Some(mut rf) = game() else { return };
+        let es: Vec<Entry> = pack_of(&mut rf, BASE);
+        let r: Recipe = recipe_v2(
+            ENEMY,
+            BASE,
+            vec![
+                Change::Blackboard { graph: Graph::Brain(Some("wait".to_string())), key: "IsNoHomeMoive".to_string(), to: J::Bool(false) },
+                Change::Blackboard { graph: Graph::Brain(Some("wait".to_string())), key: "BrainVerb".to_string(), to: J::Int(16) },
+            ],
+        );
+        let ap: Applied = super::apply(&es, &r, &mut rf).unwrap();
+        assert!(ap.notes.is_empty(), "{:?}", ap.notes);
+        let wait_new: String = ap.own.iter().find(|p| p.ends_with(".brain.wait.module.ainb")).unwrap().clone();
+        let brain_new: String = ap.own.iter().find(|p| p.ends_with(".brain.root.ainb")).unwrap().clone();
+        let a: Ainb = graph_of(&ap.entries, &wait_new);
+        assert!(crate::ainb::audit(&a).is_empty());
+        let br: Ainb = graph_of(&ap.entries, &brain_new);
+        assert!(crate::ainb::audit(&br).is_empty());
+        assert!(files(&br).contains(&file(&wait_new)));
+        let bsa_path: String = refd(&ap.entries, &pk::actor_file(ENEMY), "Components/BSARef").unwrap();
+        let bsa: By = By::parse(&bytes(&ap.entries, &bsa_path)).unwrap();
+        assert!(bsa.root.get("BrainAinPath").and_then(Nd::as_str).unwrap().ends_with(&format!("/{}.ain", stem(&brain_new))));
+        let inst_keys: BS<String> = instance_param_keys(&es, BASE);
+        let inst_key: String = inst_keys.iter().next().expect("Enemy_Moblin_Club has IsInstanceParam keys").clone();
+        let bad: Recipe = recipe_v2(
+            ENEMY,
+            BASE,
+            vec![Change::Blackboard { graph: Graph::Brain(Some("wait".to_string())), key: inst_key, to: J::Bool(true) }],
+        );
+        let e: Refusal = match super::apply(&es, &bad, &mut rf) {
+            Err(Fail::Refused(x)) => x,
+            other => panic!("expected refusal, got {other:?}"),
+        };
+        assert_eq!((e.kind, e.change), (Kind::BadValue, Some(0)));
+        assert!(e.text.contains("IsInstanceParam"), "{}", e.text);
+    }
+
+    #[test]
+    fn feat_action_root_edits_run_speed_mps_with_audit_clean() {
+        let Some(mut rf) = game() else { return };
+        let es: Vec<Entry> = pack_of(&mut rf, BASE);
+        let r: Recipe = recipe_v2(
+            ENEMY,
+            BASE,
+            vec![Change::ActionRoot { row: "Run".to_string(), prop: "SpeedMps".to_string(), to: J::Num(6.5) }],
+        );
+        let ap: Applied = super::apply(&es, &r, &mut rf).unwrap();
+        assert!(ap.notes.is_empty(), "{:?}", ap.notes);
+        let root_new: String = format!("AI/{ENEMY}.action.root.ainb");
+        let a: Ainb = graph_of(&ap.entries, &root_new);
+        assert!(crate::ainb::audit(&a).is_empty());
+        let el: usize = a.cmd_root("Run").unwrap();
+        assert_eq!(a.prop_f32(el, "SpeedMps"), Some(6.5));
+        let orig: Ainb = graph_of(&es, &format!("AI/{BASE}.action.root.ainb"));
+        assert_ne!(orig.prop_f32(orig.cmd_root("Run").unwrap(), "SpeedMps"), Some(6.5));
+    }
+
+    #[test]
+    fn feat_expanded_data_edits_enemy_common_and_damage_rates_hash() {
+        let Some(mut rf) = game() else { return };
+        let es: Vec<Entry> = pack_of(&mut rf, BASE);
+        let dmg_old: String = refd(&es, &refd(&es, &pk::actor_file(BASE), "Components/LifeRef").unwrap(), "DamageParameters").unwrap();
+        let dmg_by: By = By::parse(&bytes(&es, &dmg_old)).unwrap();
+        let Nd::Hash(rates) = dmg_by.root.get("ExternalDamageParameters").unwrap().get("DamageRates").unwrap() else {
+            panic!("DamageRates is not a Hash map");
+        };
+        let (first_hash, first_val): (u32, f32) = rates
+            .iter()
+            .find_map(|(k, v)| match v {
+                Nd::F32(f) => Some((*k, *f)),
+                _ => None,
+            })
+            .unwrap();
+        let hex_key: String = format!("0x{first_hash:08x}");
+        let new_rate: f32 = first_val + 1.25;
+        let r: Recipe = recipe_v2(
+            ENEMY,
+            BASE,
+            vec![
+                Change::Data {
+                    file: ENEMY_COMMON.to_string(),
+                    path: "IsReturnToHomePosition".to_string(),
+                    mode: Mode::Set,
+                    to: Some(J::Bool(false)),
+                },
+                Change::Data {
+                    file: DAMAGE_RATES.to_string(),
+                    path: format!("ExternalDamageParameters/DamageRates/{hex_key}"),
+                    mode: Mode::Set,
+                    to: Some(J::Num(f64::from(new_rate))),
+                },
+            ],
+        );
+        let ap: Applied = super::apply(&es, &r, &mut rf).unwrap();
+        let gpt_new: String = refd(&ap.entries, &pk::actor_file(ENEMY), "Components/GameParameterTableRef").unwrap();
+        let ec_new: String = refd(&ap.entries, &gpt_new, "Components/EnemyCommonParam").unwrap();
+        assert!(ec_new.contains(ENEMY), "{ec_new}");
+        let ec_by: By = By::parse(&bytes(&ap.entries, &ec_new)).unwrap();
+        assert_eq!(ec_by.root.get("IsReturnToHomePosition"), Some(&Nd::Bool(false)));
+        let life_new: String = refd(&ap.entries, &pk::actor_file(ENEMY), "Components/LifeRef").unwrap();
+        let dmg_new: String = refd(&ap.entries, &life_new, "DamageParameters").unwrap();
+        assert!(dmg_new.contains(ENEMY), "{dmg_new}");
+        let dmg_after: By = By::parse(&bytes(&ap.entries, &dmg_new)).unwrap();
+        let Nd::Hash(after_rates) = dmg_after.root.get("ExternalDamageParameters").unwrap().get("DamageRates").unwrap() else {
+            panic!("DamageRates after is not a Hash map");
+        };
+        assert_eq!(after_rates.iter().find(|(k, _)| *k == first_hash).map(|(_, v)| v), Some(&Nd::F32(new_rate)));
     }
 }

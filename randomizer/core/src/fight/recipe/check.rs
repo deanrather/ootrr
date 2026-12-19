@@ -1,5 +1,5 @@
 use super::refusal::{Kind, Refusal};
-use super::{Card, Change, Graph, NodeRef, Recipe, Source, Target};
+use super::{Card, Change, Graph, NodeRef, Recipe, Source, Target, FORMAT_V2};
 use crate::ainb::Ainb;
 
 pub fn check(r: &Recipe) -> Result<(), Refusal> {
@@ -65,12 +65,12 @@ fn label(r: &NodeRef) -> String {
 fn step<'a>(r: &'a Recipe, i: usize, c: &'a Change, seen: &mut Vec<(&'a str, &'a Graph)>) -> Result<(), Refusal> {
     match c {
         Change::Code { routine, .. } => Err(Refusal::new(Kind::NotBuilt, format!("code {routine} is not built yet"))),
-        Change::Blackboard { key, .. } => Err(Refusal::new(Kind::NotBuilt, format!("blackboard {key} is not built yet"))),
-        Change::ActionRoot { row, prop, .. } => Err(Refusal::new(Kind::NotBuilt, format!("action_root {row}.{prop} is not built yet"))),
         Change::Behavior { card, .. } => Err(Refusal::new(Kind::NotBuilt, format!("behavior {card} is not built yet"))),
+        Change::Blackboard { graph, .. } => allowed(r.format, graph),
+        Change::ActionRoot { .. } => Ok(()),
         Change::Data { file, path, to, .. } => crate::fight::apply::fit(file, path, to.as_ref()),
         Change::Link { graph, from, exit, to } => {
-            allowed(graph)?;
+            allowed(r.format, graph)?;
             let on_exit = |e: Refusal| -> Refusal {
                 match exit {
                     Some(x) => e.at_exit(x.as_str()),
@@ -86,7 +86,7 @@ fn step<'a>(r: &'a Recipe, i: usize, c: &'a Change, seen: &mut Vec<(&'a str, &'a
             Ok(())
         }
         Change::Add { graph, id, .. } => {
-            allowed(graph)?;
+            allowed(r.format, graph)?;
             if seen.iter().any(|e| e.0 == id) {
                 return Err(Refusal::new(Kind::IdTwice, format!("id {id} is added twice")).at_card(id.as_str()));
             }
@@ -94,18 +94,21 @@ fn step<'a>(r: &'a Recipe, i: usize, c: &'a Change, seen: &mut Vec<(&'a str, &'a
             Ok(())
         }
         Change::Remove { graph, node } | Change::Set { graph, node, .. } => {
-            allowed(graph)?;
+            allowed(r.format, graph)?;
             used(r, i, node, graph, seen)
         }
         Change::Feed { graph, node, source, .. } => {
-            allowed(graph)?;
+            allowed(r.format, graph)?;
             used(r, i, node, graph, seen)?;
             used(r, i, source, graph, seen)
         }
     }
 }
 
-fn allowed(g: &Graph) -> Result<(), Refusal> {
+fn allowed(format: u32, g: &Graph) -> Result<(), Refusal> {
+    if format >= FORMAT_V2 {
+        return Ok(());
+    }
     match g {
         Graph::Fight(n) if n == "LandBattle" => Ok(()),
         Graph::Action(n) if n == "BasicAttack" => Ok(()),

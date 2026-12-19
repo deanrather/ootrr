@@ -652,8 +652,12 @@ mod tests {
                 changes: vec![c.clone()],
                 layout: None,
             };
-            let e: Refusal = check(&single).unwrap_err();
-            assert_eq!((e.kind, e.change), (Kind::NotBuilt, Some(0)), "idx {idx}");
+            if matches!(c, Change::Blackboard { .. } | Change::ActionRoot { .. }) {
+                check(&single).unwrap();
+            } else {
+                let e: Refusal = check(&single).unwrap_err();
+                assert_eq!((e.kind, e.change), (Kind::NotBuilt, Some(0)), "idx {idx}");
+            }
         }
         let promoted: Recipe = Recipe {
             format: FORMAT,
