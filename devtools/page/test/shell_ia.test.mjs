@@ -118,8 +118,8 @@ function loadShell(startHash, winExtra) {
     dom.mkEl("button", "tab-" + t);
     dom.mkEl("div", "panel-" + t);
   }
-  for (const id of ["panel-graph", "panel-groups", "panel-flags", "panel-recolor", "sc-panel", "panel-fight", "panel-scores", "dt-table", "dt-goalbar"]) dom.mkEl("div", id);
-  const romfsBar = subBar(dom, "romfs-subtabs", ["graph", "groups", "flags"]);
+  for (const id of ["panel-graph", "panel-groups", "panel-flags", "panel-romfs-actors", "panel-recolor", "sc-panel", "panel-fight", "panel-scores", "dt-table", "dt-goalbar"]) dom.mkEl("div", id);
+  const romfsBar = subBar(dom, "romfs-subtabs", ["graph", "groups", "flags", "actors"]);
   const actorBar = subBar(dom, "actor-mod-subtabs", ["color", "scale", "fight"]);
   const bridge = { groups: [], kinds: [], openGroup(k) { bridge.groups.push(k); }, openKind(k) { bridge.kinds.push(k); } };
   const frame = dom.mkEl("iframe", "graph-frame");
@@ -130,7 +130,7 @@ function loadShell(startHash, winExtra) {
     applyHash(p) { calls.push([name, "applyHash", p.toString()]); },
     getHashParams: () => params.value
   });
-  const params = { groups: { value: "" }, flags: { value: "" }, color: { value: "" }, data: { value: "" } };
+  const params = { groups: { value: "" }, flags: { value: "" }, actors: { value: "" }, color: { value: "" }, data: { value: "" } };
   const winListeners = {};
   const loc = { hash: startHash || "", pathname: "/", search: "" };
   const pushes = [];
@@ -145,6 +145,7 @@ function loadShell(startHash, winExtra) {
     LONGSHOT_MOD: true,
     GroupsStudio: studio("groups", params.groups),
     FlagsStudio: studio("flags", params.flags),
+    ActorsStudio: studio("actors", params.actors),
     RecolorStudio: studio("color", params.color),
     DataStudio: studio("data", params.data),
     addEventListener(type, fn) { (winListeners[type] = winListeners[type] || []).push(fn); },
@@ -172,9 +173,9 @@ test("index.html lays out Map, Data, Logic, Actor Modifier, RomFS, Settings with
     return [...m[1].matchAll(/data-sub="([a-z_]+)">([^<]+)</g)].map(x => [x[1], x[2]]);
   };
   assert.deepEqual(subs("dt-subtabs"), [["kinds", "Enemy Kinds"], ["placements", "Enemy Placements"], ["gates", "Gates"], ["enemy_rando_difficulty", "Enemy Rando Difficulty"], ["score_manager", "Score Manager"]]);
-  assert.deepEqual(subs("romfs-subtabs"), [["graph", "Graph"], ["groups", "AiGroups"], ["flags", "Flags"]]);
+  assert.deepEqual(subs("romfs-subtabs"), [["graph", "Graph"], ["groups", "AiGroups"], ["flags", "Flags"], ["actors", "Actors"]]);
   assert.deepEqual(subs("actor-mod-subtabs"), [["color", "Color"], ["scale", "Scale"], ["fight", "Fight"]]);
-  const order = ['id="panel-romfs"', 'id="panel-graph"', 'id="graph-frame"', 'id="panel-groups"', 'id="rg-table"', 'id="panel-flags"', 'id="fl-table"', 'id="panel-actor-mod"', 'id="sc-panel"', 'id="panel-recolor"', 'id="rc-params-grid"', 'id="panel-settings"'];
+  const order = ['id="panel-romfs"', 'id="panel-graph"', 'id="graph-frame"', 'id="panel-groups"', 'id="rg-table"', 'id="panel-flags"', 'id="fl-table"', 'id="panel-romfs-actors"', 'id="ra-table"', 'id="panel-actor-mod"', 'id="sc-panel"', 'id="panel-recolor"', 'id="rc-params-grid"', 'id="panel-settings"'];
   const at = order.map(s => html.indexOf(s));
   assert.equal(at.includes(-1), false, "every RomFS and Actor Modifier container exists");
   assert.deepEqual(at, [...at].sort((a, b) => a - b), "containers nest in the expected order");
@@ -235,8 +236,14 @@ test("RomFS routes graph, groups and flags sub-tabs and defaults to graph", () =
   s.go("#tab=romfs&sub=flags&q=Boss");
   assert.equal(s.dt.currentSub(), "flags");
   assert.equal(s.shown("panel-flags"), true);
-  assert.equal(s.shown("panel-graph") || s.shown("panel-groups"), false);
+  assert.equal(s.shown("panel-graph") || s.shown("panel-groups") || s.shown("panel-romfs-actors"), false);
   assert.deepEqual(s.calls.at(-1), ["flags", "applyHash", "tab=romfs&sub=flags&q=Boss"]);
+
+  s.go("#tab=romfs&sub=actors&q=Grass");
+  assert.equal(s.dt.currentSub(), "actors");
+  assert.equal(s.shown("panel-romfs-actors"), true);
+  assert.equal(s.shown("panel-graph") || s.shown("panel-groups") || s.shown("panel-flags"), false);
+  assert.deepEqual(s.calls.at(-1), ["actors", "applyHash", "tab=romfs&sub=actors&q=Grass"]);
 
   s.go("#tab=romfs&sub=graph&g=abc");
   assert.equal(s.dt.currentSub(), "graph");

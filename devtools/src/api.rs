@@ -1,5 +1,6 @@
 use std::io::Write;
 use std::path::{Path as P, PathBuf as PB};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Instant;
 
@@ -92,6 +93,11 @@ pub struct Api {
     fills: Fills,
     gs_index: Mutex<Option<Arc<GsIndex>>>,
     gs_regions: Mutex<Option<Arc<RegionCatalog>>>,
+    open_gen: AtomicU64,
+    loc_names: Mutex<Option<(u64, Arc<crate::actor_index::LocNames>)>>,
+    loc_build: Mutex<()>,
+    actors_index: Mutex<Option<(u64, Arc<crate::actor_index::ActorIndex>)>>,
+    actors_build: Mutex<()>,
     score_port: Option<u16>,
     fight_mod: Option<PB>,
     fight_try: Option<crate::fight_try::Try>,
@@ -220,7 +226,7 @@ fn is_longshot_post(path: &str) -> bool {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), flag_watch: Watcher::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), skinning: Mutex::new(()), editing: Mutex::new(()), page_dir: None, fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None), score_port: None, fight_mod: None, fight_try: None }
+        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), flag_watch: Watcher::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), skinning: Mutex::new(()), editing: Mutex::new(()), page_dir: None, fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None), open_gen: AtomicU64::new(0), loc_names: Mutex::new(None), loc_build: Mutex::new(()), actors_index: Mutex::new(None), actors_build: Mutex::new(()), score_port: None, fight_mod: None, fight_try: None }
     }
 
     pub fn with_score_port(mut self, port: Option<u16>) -> Api {
@@ -1149,7 +1155,10 @@ impl Api {
         let name: String = game.file_name().and_then(|n| n.to_str()).unwrap_or("game").to_string();
         let n: usize = lib.defs.len();
         *slot = Some(Shown { name, game: update.is_none().then(|| game.to_path_buf()), lib, flags: None, skins: Default::default(), groups: None, worn: Default::default() });
+        self.open_gen.fetch_add(1, Ordering::AcqRel);
         *lock(&self.gs_index) = None;
+        *lock(&self.loc_names) = None;
+        *lock(&self.actors_index) = None;
         *lock(&self.paths) = OpenPaths {
             game: game.to_string_lossy().into_owned(),
             update: update.map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
@@ -1166,6 +1175,57 @@ impl Api {
         let mut g: MutexGuard<Option<Shown>> = lock(&self.shown);
         let s: &mut Shown = g.as_mut().ok_or_else(|| Fail::new(409, "no game folder is open"))?;
         Ok(f(s)?)
+    }
+
+    fn snapshot_files(&self) -> Hr<(u64, Files, Vec<crate::maps::Def>)> {
+        let g: MutexGuard<Option<Shown>> = lock(&self.shown);
+        let s: &Shown = g.as_ref().ok_or_else(|| Fail::new(409, "no game folder is open"))?;
+        let epoch: u64 = self.open_gen.load(Ordering::Acquire);
+        let fs: Files = s.lib.fs.fork()?;
+        let defs: Vec<crate::maps::Def> = s.lib.defs.clone();
+        Ok((epoch, fs, defs))
+    }
+
+    fn loc_names(&self) -> Hr<Arc<crate::actor_index::LocNames>> {
+        let epoch: u64 = self.open_gen.load(Ordering::Acquire);
+        if let Some((g, loc)) = lock(&self.loc_names).as_ref()
+            && *g == epoch
+        {
+            return Ok(Arc::clone(loc));
+        }
+        let _building: MutexGuard<()> = lock(&self.loc_build);
+        let (snap_epoch, mut fs, _): (u64, Files, Vec<crate::maps::Def>) = self.snapshot_files()?;
+        if let Some((g, loc)) = lock(&self.loc_names).as_ref()
+            && *g == snap_epoch
+        {
+            return Ok(Arc::clone(loc));
+        }
+        let loaded: Arc<crate::actor_index::LocNames> = Arc::new(crate::actor_index::LocNames::load(&mut fs)?);
+        if self.open_gen.load(Ordering::Acquire) == snap_epoch {
+            *lock(&self.loc_names) = Some((snap_epoch, Arc::clone(&loaded)));
+        }
+        Ok(loaded)
+    }
+
+    fn actors_index(&self) -> Hr<Arc<crate::actor_index::ActorIndex>> {
+        let epoch: u64 = self.open_gen.load(Ordering::Acquire);
+        if let Some((g, idx)) = lock(&self.actors_index).as_ref()
+            && *g == epoch
+        {
+            return Ok(Arc::clone(idx));
+        }
+        let _building: MutexGuard<()> = lock(&self.actors_build);
+        let (snap_epoch, mut fs, defs): (u64, Files, Vec<crate::maps::Def>) = self.snapshot_files()?;
+        if let Some((g, idx)) = lock(&self.actors_index).as_ref()
+            && *g == snap_epoch
+        {
+            return Ok(Arc::clone(idx));
+        }
+        let built: Arc<crate::actor_index::ActorIndex> = Arc::new(crate::actor_index::ActorIndex::build_from(&mut fs, &defs));
+        if self.open_gen.load(Ordering::Acquire) == snap_epoch {
+            *lock(&self.actors_index) = Some((snap_epoch, Arc::clone(&built)));
+        }
+        Ok(built)
     }
 
     fn info(&self) -> Json {
@@ -1214,6 +1274,16 @@ impl Api {
                     }
                     Ok(page)
                 })?)
+            }
+            "/api/romfs/loc" => Answer::json(&self.loc_names()?.to_json()),
+            "/api/romfs/actors" => {
+                let names: Arc<Names> = self.names()?;
+                let idx: Arc<crate::actor_index::ActorIndex> = self.actors_index()?;
+                let (loc, loc_err): (Option<Arc<crate::actor_index::LocNames>>, Option<String>) = match self.loc_names() {
+                    Ok(l) => (Some(l), None),
+                    Err(f) => (None, Some(f.msg)),
+                };
+                Answer::json(&idx.to_json(&names, loc.as_deref(), loc_err.as_deref()))
             }
             "/api/tiles" => {
                 let (n, ids): (&str, &str) = (p("map")?, p("ids")?);
@@ -3966,5 +4036,99 @@ mod tests {
         assert_eq!(ground_map(&defs, "KokiriForest").as_deref(), Some("KokiriForest_Child"));
         assert_eq!(ground_map(&defs, "FireTemple"), None);
         assert_eq!(ground_map(&[], "HyruleField"), None);
+    }
+
+    #[test]
+    fn romfs_actors_endpoint_returns_indexed_actors_and_dual_names() {
+        let api: Api = Api::new(true, false);
+        let req: Req = rq("GET", "/api/romfs/actors", &[], "");
+        assert_eq!(api.answer(&req).status, 409);
+
+        let dir: PB = std::env::temp_dir().join(format!("ootrr-actors-api-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let banc: PB = dir.join("Banc").join("TestArea");
+        std::fs::create_dir_all(&banc).unwrap();
+        let act: ootrr_core::byml::Node = ootrr_core::byml::Node::Map(vec![
+            ("Gyaml".into(), ootrr_core::byml::Node::Str("Obj_Plant_Grass_A_01".into())),
+            ("Hash".into(), ootrr_core::byml::Node::U64(424242)),
+            ("InstanceName".into(), ootrr_core::byml::Node::Str("GrassSpot_01".into())),
+            ("Name".into(), ootrr_core::byml::Node::Str("FieldGrass".into())),
+            ("Translate".into(), ootrr_core::byml::Node::Arr(vec![ootrr_core::byml::Node::F32(1.0), ootrr_core::byml::Node::F32(2.0), ootrr_core::byml::Node::F32(3.0)])),
+        ]);
+        let doc: ootrr_core::byml::Byml = ootrr_core::byml::Byml {
+            root: ootrr_core::byml::Node::Map(vec![("Actors".into(), ootrr_core::byml::Node::Arr(vec![act]))]),
+            version: 7,
+            big: false,
+        };
+        let empty: ootrr_core::byml::Byml = ootrr_core::byml::Byml {
+            root: ootrr_core::byml::Node::Map(vec![("Actors".into(), ootrr_core::byml::Node::Arr(Vec::new()))]),
+            version: 7,
+            big: false,
+        };
+        std::fs::write(banc.join("TestArea_Child_Dynamic.bcett.byml.zs"), ootrr_core::zs::compress_raw(&doc.write().unwrap(), None).unwrap()).unwrap();
+        std::fs::write(banc.join("TestArea_Child_Static.bcett.byml.zs"), ootrr_core::zs::compress_raw(&empty.write().unwrap(), None).unwrap()).unwrap();
+
+        let mut loc_map: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
+        loc_map.insert("Obj_Plant_Grass_A_01".into(), "Grass".into());
+        *lock(&api.shown) = Some(Shown {
+            name: "test".into(),
+            game: Some(dir.clone()),
+            lib: Library {
+                fs: crate::files::tests::folder(&dir),
+                defs: vec![
+                    crate::maps::Def {
+                        base: "TestArea_Child".into(),
+                        area: "TestArea".into(),
+                        body: "TestArea_Child".into(),
+                        tiles: std::collections::BTreeSet::new(),
+                        variant: false,
+                    },
+                    crate::maps::Def {
+                        base: "TestArea_Child_Night".into(),
+                        area: "TestArea".into(),
+                        body: "TestArea_Child".into(),
+                        tiles: std::collections::BTreeSet::new(),
+                        variant: true,
+                    },
+                ],
+                mods: Vec::new(),
+                actors: crate::actors::Actors::default(),
+            },
+            flags: None,
+            skins: Default::default(),
+            groups: None,
+            worn: Default::default(),
+        });
+        let loc_req: Req = rq("GET", "/api/romfs/loc", &[], "");
+        assert_eq!(api.answer(&loc_req).status, 422);
+        let no_loc_ans: Answer = api.answer(&req);
+        assert_eq!(no_loc_ans.status, 200);
+        let no_loc_j: Json = ootrr_core::json::parse(&String::from_utf8(no_loc_ans.body).unwrap()).unwrap();
+        let unread_arr: &[Json] = no_loc_j.get("unread").and_then(Json::as_arr).unwrap();
+        assert!(unread_arr.iter().any(|u| u.as_str().is_some_and(|s| s.starts_with("localized names:"))));
+        assert_eq!(
+            no_loc_j.get("variants").and_then(|v| v.get("TestArea_Child_Night")).and_then(Json::as_str),
+            Some("TestArea_Child")
+        );
+
+        *lock(&api.loc_names) = Some((
+            0,
+            Arc::new(crate::actor_index::LocNames { by_gyaml: loc_map, mals_file: "test".into(), unread: Vec::new() }),
+        ));
+        let loc_ok: Answer = api.answer(&loc_req);
+        assert_eq!(loc_ok.status, 200);
+        let loc_j: Json = ootrr_core::json::parse(&String::from_utf8(loc_ok.body).unwrap()).unwrap();
+        assert_eq!(loc_j.get("loc").and_then(|l| l.get("Obj_Plant_Grass_A_01")).and_then(Json::as_str), Some("Grass"));
+
+        let ans: Answer = api.answer(&req);
+        assert_eq!(ans.status, 200);
+        let j: Json = ootrr_core::json::parse(&String::from_utf8(ans.body).unwrap()).unwrap();
+        let rows: &[Json] = j.get("rows").and_then(Json::as_arr).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].get("h").and_then(Json::as_str), Some("424242"));
+        assert_eq!(rows[0].get("bn").and_then(Json::as_str), Some("FieldGrass"));
+        assert_eq!(rows[0].get("in").and_then(Json::as_str), Some("GrassSpot_01"));
+        assert_eq!(j.get("loc").and_then(|l| l.get("Obj_Plant_Grass_A_01")).and_then(Json::as_str), Some("Grass"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
