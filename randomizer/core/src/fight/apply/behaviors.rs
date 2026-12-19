@@ -1,3 +1,5 @@
+mod poe;
+
 use std::collections::BTreeSet as BS;
 
 use super::{
@@ -230,13 +232,16 @@ const PERCEPTION_TUNING_PARAMS: &[ParamDef] = &[
     ParamDef { key: "intuition_range", title: "Intuition Range", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(8.0), tried: Tried::Yes },
     ParamDef { key: "intuition_track_range", title: "Intuition Track Range", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(12.0), tried: Tried::Yes },
     ParamDef { key: "default_filter", title: "Default Filter", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes },
+    ParamDef { key: "sight_default_filter", title: "Sight Default Filter", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes },
     ParamDef { key: "custom_sight_group", title: "Mirror Custom Sight Group", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes },
+    ParamDef { key: "custom_sight_filter", title: "Custom Sight Filter", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes },
 ];
 
 const FREE_ROAM_HOME_PARAMS: &[ParamDef] = &[
     ParamDef { key: "enable_out_room_home_pos", title: "Enable Out-Room Home Pos", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
     ParamDef { key: "return_to_home", title: "Return To Home Position", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes },
     ParamDef { key: "idle_brain_verb", title: "Idle Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes },
+    ParamDef { key: "copy_enter_battle_verb", title: "Copy Enter-Battle Verb To Idle", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes },
 ];
 
 const DETACH_ROOM_ANCHOR_PARAMS: &[ParamDef] = &[
@@ -465,6 +470,42 @@ pub const CARDS: &[BehaviorCardDef] = &[
         summary: "Force Wallmaster logic active, remap unmapped brain verbs, bypass multi-bool grab gating, and hide cleanly on disappear and grab lift.",
         params: WALLMASTER_FREE_ROAM_PARAMS,
     },
+    BehaviorCardDef {
+        id: "poe_wake_unlinked",
+        name: "Poe Wake Without Anchor",
+        summary: "Wake a Poe immediately when unlinked from a Forest Temple room anchor or IsBoot logic plug, optionally rewriting GetUp verbs and EventPerformerRef.",
+        params: poe::POE_WAKE_UNLINKED_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "poe_stay_in_fight",
+        name: "Poe Stay In Fight",
+        summary: "Broaden Poe target sensing, enable system checks on wait states, strip return-home/breakup verbs from landbattle, and keep return-from-event in combat.",
+        params: poe::POE_STAY_IN_FIGHT_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "poe_meg_target_refresh",
+        name: "Poe Meg Target Refresh",
+        summary: "Inject continuous target re-acquisition into Meg's landbattle graph and clear the battle-disabled blackboard flag.",
+        params: poe::POE_MEG_TARGET_REFRESH_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "poe_visible_no_despawn",
+        name: "Poe Visible & No Despawn",
+        summary: "Keep a Poe visible without Sleep/Vanish or self-delete actions, optionally tune guard calculator extension and target sensor SubLayerSensor.",
+        params: poe::POE_VISIBLE_NO_DESPAWN_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "poe_big_free_roam",
+        name: "Big Poe Free Roam",
+        summary: "Strip Big Poe rail-move, quest init, and respawn-flag nodes, guard GetUp alpha fade, swap to Hyrule Poe's scheduler, and wire drop/death refs.",
+        params: poe::POE_BIG_FREE_ROAM_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "poe_strip_death_drops",
+        name: "Poe Strip Death Drops",
+        summary: "Remove hardcoded equipment or bottle drop-create calls from a Poe's death action module.",
+        params: poe::POE_STRIP_DEATH_DROPS_PARAMS,
+    },
 ];
 
 pub fn catalog() -> &'static [BehaviorCardDef] {
@@ -606,6 +647,12 @@ pub(super) fn apply(
         "bypass_territory_gate" => apply_bypass_territory_gate(def, base_pack, n, st, at, values),
         "prevent_hand_merge" => apply_prevent_hand_merge(def, base_pack, n, st, at, values, notes),
         "wallmaster_free_roam" => apply_wallmaster_free_roam(def, base_pack, n, st, at, values),
+        "poe_wake_unlinked" => poe::apply_poe_wake_unlinked(def, base_pack, rf, n, st, at, values),
+        "poe_stay_in_fight" => poe::apply_poe_stay_in_fight(def, base_pack, rf, n, st, at, values),
+        "poe_meg_target_refresh" => poe::apply_poe_meg_target_refresh(def, base_pack, rf, n, st, at, values),
+        "poe_visible_no_despawn" => poe::apply_poe_visible_no_despawn(def, base_pack, rf, n, st, at, values),
+        "poe_big_free_roam" => poe::apply_poe_big_free_roam(def, base_pack, rf, n, st, at, values),
+        "poe_strip_death_drops" => poe::apply_poe_strip_death_drops(def, base_pack, rf, n, st, at, values),
         other => Err(Refusal::new(Kind::NoCard, format!("unknown behavior card {other}")).at_change(at).at_card(other).into()),
     }
 }
@@ -2039,6 +2086,25 @@ fn ensure_bsa_slot_ainb(base_pack: &[Entry], rf: &mut Romfs, n: &Names, st: &mut
     Ok((old_path, new_path))
 }
 
+fn ensure_global_or_pack_ainb(base_pack: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, old_path: &str, card_id: &str) -> Result<String, Fail> {
+    if let Some((np, _)) = st.ainbs.get(old_path) {
+        return Ok(np.clone());
+    }
+    if base_pack.iter().any(|e| e.name == old_path) {
+        return st.ensure_ainb(base_pack, n, old_path);
+    }
+    let global: Vec<Entry> = sarc::parse(&rf.read_zs(GLOBAL)?)?;
+    let ge: &Entry = global
+        .iter()
+        .find(|e| e.name == old_path)
+        .ok_or_else(|| E::Msg(format!("{card_id}: {old_path} not found in pack or AI.Global")))?;
+    st.add_peer(ge.name.clone(), ge.data.len());
+    let a: Ainb = Ainb::parse(&ge.data)?;
+    let new_path: String = n.ainb_new(old_path);
+    st.ainbs.insert(old_path.to_string(), (new_path.clone(), a));
+    Ok(new_path)
+}
+
 fn repoint_module_including_global_brain(
     base_pack: &[Entry],
     rf: &mut Romfs,
@@ -2099,6 +2165,8 @@ fn apply_perception_tuning(def: &BehaviorCardDef, base_pack: &[Entry], n: &Names
             by.root.set("DefaultFilter", Nd::Str(df));
         }
     }
+    let sight_df: String = param_str(def, values, "sight_default_filter", at)?;
+    let has_sight_df: bool = !sight_df.is_empty();
     let has_angle: bool = raw_val(values, "discover_angle").is_some();
     let has_range: bool = raw_val(values, "discover_range").is_some();
     let has_vc_min: bool = raw_val(values, "vert_close_min").is_some();
@@ -2113,8 +2181,11 @@ fn apply_perception_tuning(def: &BehaviorCardDef, base_pack: &[Entry], n: &Names
     let v_min: f32 = if has_v_min { param_f32(def, values, "vert_min", at)? } else { 0.0 };
     let occ: bool = if has_occ { param_bool(def, values, "sight_occlusion", at)? } else { true };
     let track_y: f32 = if has_track_y { param_f32(def, values, "track_offset_y", at)? } else { 0.0 };
-    if has_angle || has_range || has_vc_min || has_vc_max || has_v_min || has_occ || has_track_y {
+    if has_sight_df || has_angle || has_range || has_vc_min || has_vc_max || has_v_min || has_occ || has_track_y {
         let sight: &mut Nd = by.root.get_mut("SightParam").ok_or(E::Format("perception_tuning: perception lacks SightParam"))?;
+        if has_sight_df {
+            sight.set("DefaultFilter", Nd::Str(sight_df));
+        }
         if has_angle {
             sight.set("DiscoverAngle", Nd::F32(angle));
         }
@@ -2139,25 +2210,31 @@ fn apply_perception_tuning(def: &BehaviorCardDef, base_pack: &[Entry], n: &Names
         }
     }
     let custom_group: String = param_str(def, values, "custom_sight_group", at)?;
+    let custom_filter: String = param_str(def, values, "custom_sight_filter", at)?;
     if !custom_group.is_empty() {
         let custom: &mut Nd = by.root.get_mut("CustomSightParam").ok_or(E::Format("perception_tuning: perception lacks CustomSightParam"))?;
-        let grp: &mut Nd = custom
-            .get_mut(&custom_group)
-            .ok_or_else(|| E::Msg(format!("perception_tuning: CustomSightParam lacks {custom_group}")))?;
-        if has_angle {
-            grp.set("DiscoverAngle", Nd::F32(angle));
-        }
-        if has_range {
-            grp.set("DiscoverHorizontalRange", Nd::F32(range));
-        }
-        if has_vc_min {
-            grp.set("DiscoverVerticalCloseRangeMin", Nd::F32(vc_min));
-        }
-        if has_vc_max {
-            grp.set("DiscoverVerticalCloseRangeMax", Nd::F32(vc_max));
-        }
-        if has_v_min {
-            grp.set("DiscoverVerticalRangeMin", Nd::F32(v_min));
+        for name in custom_group.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+            let grp: &mut Nd = custom
+                .get_mut(name)
+                .ok_or_else(|| E::Msg(format!("perception_tuning: CustomSightParam lacks {name}")))?;
+            if !custom_filter.is_empty() {
+                grp.set("DefaultFilter", Nd::Str(custom_filter.clone()));
+            }
+            if has_angle {
+                grp.set("DiscoverAngle", Nd::F32(angle));
+            }
+            if has_range {
+                grp.set("DiscoverHorizontalRange", Nd::F32(range));
+            }
+            if has_vc_min {
+                grp.set("DiscoverVerticalCloseRangeMin", Nd::F32(vc_min));
+            }
+            if has_vc_max {
+                grp.set("DiscoverVerticalCloseRangeMax", Nd::F32(vc_max));
+            }
+            if has_v_min {
+                grp.set("DiscoverVerticalRangeMin", Nd::F32(v_min));
+            }
         }
     }
     let has_ir: bool = raw_val(values, "intuition_range").is_some();
@@ -2179,13 +2256,21 @@ fn apply_free_roam_home(def: &BehaviorCardDef, base_pack: &[Entry], n: &Names, s
     let has_ret: bool = raw_val(values, "return_to_home").is_some();
     let ret: bool = if has_ret { param_bool(def, values, "return_to_home", at)? } else { false };
     let idle_verb: i32 = param_s32(def, values, "idle_brain_verb", at)?;
+    let copy_enter: bool = param_bool(def, values, "copy_enter_battle_verb", at)?;
     let old: String = st.resolve_and_wire_data(base_pack, n, ENEMY_COMMON, at)?;
     let (_, by): &mut (String, By) = st.bymls.get_mut(&old).ok_or(E::Format("free_roam_home: EnemyCommonParam missing"))?;
     by.root.set("IsEnableOutRoomHomePos", Nd::Bool(enable_out));
     if has_ret {
         by.root.set("IsReturnToHomePosition", Nd::Bool(ret));
     }
-    if idle_verb != 0 {
+    if copy_enter {
+        let verb: Nd = by
+            .root
+            .get("EnterBattleOnInitBrainVerb")
+            .cloned()
+            .ok_or(E::Format("free_roam_home: EnemyCommonParam has no EnterBattleOnInitBrainVerb"))?;
+        by.root.set("SelectIdleBrainVerbDefault", verb);
+    } else if idle_verb != 0 {
         by.root.set("SelectIdleBrainVerbDefault", Nd::U32(idle_verb as u32));
     }
     Ok(())
@@ -2263,16 +2348,15 @@ fn apply_ignore_dungeon_room_check(
         return Ok(());
     }
     let graph_spec: String = param_str(def, values, "graph", at)?;
-    let target_graph: Graph = if graph_spec.is_empty() {
-        Graph::Brain(Some("landbattle".to_string()))
+    let old_path: String = if graph_spec.is_empty() {
+        resolve_graph(base_pack, n, &Graph::Brain(Some("landbattle".to_string()))).map_err(|f| match f {
+            Fail::Refused(rf0) => Fail::Refused(rf0.at_change(at).at_card(def.id)),
+            other => other,
+        })?
     } else {
-        Graph::File(graph_spec)
+        graph_spec
     };
-    let old_path: String = resolve_graph(base_pack, n, &target_graph).map_err(|f| match f {
-        Fail::Refused(rf0) => Fail::Refused(rf0.at_change(at).at_card(def.id)),
-        other => other,
-    })?;
-    let new_path: String = st.ensure_ainb(base_pack, n, &old_path)?;
+    let new_path: String = ensure_global_or_pack_ainb(base_pack, rf, n, st, &old_path, def.id)?;
     if let Some((_, a)) = st.ainbs.get_mut(&old_path) {
         let rooms: Vec<usize> = a.find_els(ROOM_CHK_EL);
         let [room_el] = rooms.as_slice() else {
@@ -3015,7 +3099,7 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 26);
+        assert_eq!(all.len(), 32);
         let slope: &BehaviorCardDef = find("slope_alignment").unwrap();
         assert_eq!(slope.params.len(), 7);
         assert_eq!(slope.params[0].default.to_json(), J::Num(40.0));
@@ -3041,8 +3125,8 @@ mod tests {
         assert_eq!(find("stationary_movement").unwrap().params.len(), 1);
         assert_eq!(find("quiet_bgm").unwrap().params.len(), 1);
         assert_eq!(find("shield_storage_ai").unwrap().params.len(), 7);
-        assert_eq!(find("perception_tuning").unwrap().params.len(), 16);
-        assert_eq!(find("free_roam_home").unwrap().params.len(), 3);
+        assert_eq!(find("perception_tuning").unwrap().params.len(), 18);
+        assert_eq!(find("free_roam_home").unwrap().params.len(), 4);
         assert_eq!(find("detach_room_anchor").unwrap().params.len(), 2);
         assert_eq!(find("ignore_dungeon_room_check").unwrap().params.len(), 2);
         assert_eq!(find("stay_awake_daytime").unwrap().params.len(), 7);
@@ -3051,6 +3135,12 @@ mod tests {
         assert_eq!(find("bypass_territory_gate").unwrap().params.len(), 5);
         assert_eq!(find("prevent_hand_merge").unwrap().params.len(), 2);
         assert_eq!(find("wallmaster_free_roam").unwrap().params.len(), 8);
+        assert_eq!(find("poe_wake_unlinked").unwrap().params.len(), 6);
+        assert_eq!(find("poe_stay_in_fight").unwrap().params.len(), 8);
+        assert_eq!(find("poe_meg_target_refresh").unwrap().params.len(), 6);
+        assert_eq!(find("poe_visible_no_despawn").unwrap().params.len(), 7);
+        assert_eq!(find("poe_big_free_roam").unwrap().params.len(), 7);
+        assert_eq!(find("poe_strip_death_drops").unwrap().params.len(), 2);
         assert!(find("no_such_card").is_none());
     }
 

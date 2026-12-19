@@ -2130,4 +2130,34 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn feat_wave3b_eight_poes_open_cleanly_in_view() {
+        let Some(mut rf) = game() else { return };
+        let recipes: [(&str, usize); 8] = [
+            (include_str!("../../../../data/behaviors/Enemy_C_PoeBig.json"), 8),
+            (include_str!("../../../../data/behaviors/Enemy_C_PoeBlue.json"), 4),
+            (include_str!("../../../../data/behaviors/Enemy_C_PoeFire.json"), 5),
+            (include_str!("../../../../data/behaviors/Enemy_C_PoeFlat.json"), 6),
+            (include_str!("../../../../data/behaviors/Enemy_C_PoeGreen.json"), 4),
+            (include_str!("../../../../data/behaviors/Enemy_C_PoeMeg.json"), 6),
+            (include_str!("../../../../data/behaviors/Enemy_C_PoeRed.json"), 4),
+            (include_str!("../../../../data/behaviors/Enemy_C_PoeSharp.json"), 6),
+        ];
+        let c: Cards = Cards::load().unwrap();
+        let n: Names = Names::load().unwrap();
+        for (raw, want_cards) in recipes {
+            let r: Recipe = parse(raw).unwrap();
+            let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(&r.base)).unwrap()).unwrap();
+            let v: J = view(&Inputs { pack: &es, recipe: &r, cards: &c, names: &n, asb: None }, &mut rf);
+            assert_eq!(get(&v, "refusal"), &J::Null, "{}: {}", r.enemy, get(&v, "refusal").pretty());
+            let o: &J = get(&v, "overview");
+            let bs: &[J] = list(o, "behaviors");
+            assert_eq!(bs.len(), want_cards, "{}: {}", r.enemy, o.pretty());
+            for b in bs {
+                assert!(!text(b, "card").is_empty(), "{}", r.enemy);
+                assert!(!list(b, "params").is_empty(), "{} {}", r.enemy, text(b, "card"));
+            }
+        }
+    }
 }
