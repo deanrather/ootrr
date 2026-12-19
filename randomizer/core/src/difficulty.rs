@@ -2080,12 +2080,8 @@ mod tests {
                 let y: &Out = region.iter().find(|y| y.path == x.path).unwrap();
                 let (a, b): (Vec<Entry>, Vec<Entry>) = (sarc::parse(&rf.zs.decompress(&x.z).unwrap()).unwrap(), sarc::parse(&rf.zs.decompress(&y.z).unwrap()).unwrap());
                 assert!(a.iter().all(|p| p.name == minions::EGG_ACTOR || sarc::get(&b, &p.name).is_some_and(|q| q.data == p.data)), "by region, Queen Gohma's eggs call as before");
-                assert!(b.iter().all(|q| q.name == minions::EGG_ACTOR || q.name == minions::EGG_HOLDER || sarc::get(&a, &q.name).is_some()));
-                let held = |es: &[Entry], f: &str| -> Option<Node> { Byml::parse(&sarc::get(es, f).unwrap().data).unwrap().root.get(backup::HELD).cloned() };
-                let mut want: Node = held(&a, minions::EGG_SHARED).unwrap();
-                assert!(want.remove(minions::LARVA), "the egg holder holds the larva");
-                println!("BACKUP egg holder without the larva: {want:?}");
-                assert_eq!(held(&b, minions::EGG_HOLDER), Some(want), "by region, the boss egg holds all but the larva");
+                assert!(b.iter().all(|q| q.name == minions::EGG_ACTOR || q.name == minions::EGG_AI_INFO || q.name == minions::EGG_AI || sarc::get(&a, &q.name).is_some()));
+                assert!(sarc::get(&b, minions::EGG_AI).is_some(), "by region, the boss egg gets its private AI");
                 continue;
             }
             assert!(region.iter().any(|y| y.path == x.path && y.z == x.z), "by region, {} calls as before", x.path);
@@ -2195,15 +2191,16 @@ mod tests {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let egg: &str = "Pack/Actor/Enemy_DungeonBoss_Gohma_Egg.pack.zs";
-        let actor: &str = "Actor/Enemy_DungeonBoss_Gohma_Egg.engine__actor__ActorParam.bgyml";
-        let own: &str = "Component/ActorHolderParam/Enemy_DungeonBoss_Gohma_Egg.game__component__ActorHolderParam.bgyml";
-        let shared: &str = "Component/ActorHolderParam/Enemy_Gohma_Egg.game__component__ActorHolderParam.bgyml";
+        let egg: &str = minions::EGG_PACK;
+        let actor: &str = minions::EGG_ACTOR;
+        let own_info: &str = minions::EGG_AI_INFO;
+        let own_ai: &str = minions::EGG_AI;
+        let shared_info: &str = minions::EGG_SHARED_AI_INFO;
+        let shared_ai: &str = minions::EGG_SHARED_AI;
+        let shared_holder: &str = "Component/ActorHolderParam/Enemy_Gohma_Egg.game__component__ActorHolderParam.bgyml";
         let small: &str = "Pack/Actor/Enemy_Gohma_Egg.pack.zs";
         let was: Vec<Entry> = sarc::parse(&rf.read_zs(egg).unwrap()).unwrap();
-        assert!(sarc::get(&was, own).is_none());
-        let larva = |es: &[Entry]| -> bool { Byml::parse(&sarc::get(es, shared).unwrap().data).unwrap().root.get("ActorHoldSettings").and_then(|h| h.get("Gohma_Larva")).is_some() };
-        assert!(larva(&was), "the game's egg holder makes a larva");
+        assert!(sarc::get(&was, own_info).is_none() && sarc::get(&was, own_ai).is_none());
         let opts: [Opts; 3] = [Opts::default(), Opts { minions: true, ..Opts::default() }, Opts { health: 200, minions: true, ..Opts::default() }];
         for mode in [SM::Enemies, SM::Regional] {
             for o in opts.iter() {
@@ -2214,16 +2211,26 @@ mod tests {
                 assert_eq!(eggs(&outs).is_some(), o.health != NORMAL);
                 let x: &Out = outs.iter().find(|x| x.path == egg).unwrap_or_else(|| panic!("{mode:?}, health {}, Boss Minions {}: Queen Gohma's egg pack is not written", o.health, o.minions));
                 let now: Vec<Entry> = sarc::parse(&rf.zs.decompress(&x.z).unwrap()).unwrap();
-                let held: Byml = Byml::parse(&sarc::get(&now, own).expect("the boss egg has its own holder").data).unwrap();
-                assert_eq!(held.root.get("ActorHoldSettings"), Some(&Node::Map(Vec::new())), "{mode:?}: the boss egg holds no larva");
+                let info: Byml = Byml::parse(&sarc::get(&now, own_info).expect("the boss egg has its own AIInfo").data).unwrap();
+                assert_eq!(info.root.get("RootAIRef").and_then(Node::as_str), Some(minions::EGG_AI_REF_NEW));
+                let ai: crate::ainb::Ainb = crate::ainb::Ainb::parse(&sarc::get(&now, own_ai).expect("the boss egg has its own AI").data).unwrap();
+                assert_eq!(crate::ainb::title(&ai), Some(minions::EGG_AI_TITLE));
+                assert!(crate::ainb::audit(&ai).is_empty(), "{mode:?}: egg AI audit");
+                for (i, p) in ai.params.iter().enumerate() {
+                    let s: usize = p.pl[0][0] as usize + p.pl[1][0] as usize;
+                    let e: usize = s + p.pl[2][0] as usize;
+                    assert!(!p.plugs[s..e].iter().any(|pl| pl.a == 6), "{mode:?}: node {i} still calls larva wake node 6");
+                }
                 let a: Byml = Byml::parse(&sarc::get(&now, actor).unwrap().data).unwrap();
-                let slot: Option<&str> = a.root.get("Components").and_then(|c| c.get("ActorHolderRef")).and_then(Node::as_str);
-                assert_eq!(slot, Some(format!("?{own}").as_str()), "{mode:?}: the boss egg reads its own holder");
-                assert_eq!(sarc::get(&now, shared).unwrap().data, sarc::get(&was, shared).unwrap().data, "{mode:?}: the shared egg holder is untouched");
-                assert!(larva(&now));
+                let slot: Option<&str> = a.root.get("Components").and_then(|c| c.get("AIInfoRef")).and_then(Node::as_str);
+                assert_eq!(slot, Some(format!("?{own_info}").as_str()), "{mode:?}: the boss egg reads its own AIInfo");
+                assert!(a.root.get("Components").and_then(|c| c.get("ActorHolderRef")).is_none(), "{mode:?}: the boss egg keeps the shared holder so Queen Gohma spawns");
+                assert_eq!(sarc::get(&now, shared_info).unwrap().data, sarc::get(&was, shared_info).unwrap().data, "{mode:?}: shared AIInfo untouched");
+                assert_eq!(sarc::get(&now, shared_ai).unwrap().data, sarc::get(&was, shared_ai).unwrap().data, "{mode:?}: shared AI untouched");
+                assert_eq!(sarc::get(&now, shared_holder).unwrap().data, sarc::get(&was, shared_holder).unwrap().data, "{mode:?}: shared holder untouched");
                 let moved: Vec<&str> = now.iter().filter(|e| sarc::get(&was, &e.name).map(|w| &w.data) != Some(&e.data)).map(|e| e.name.as_str()).collect();
                 let life: bool = o.health != NORMAL;
-                assert!(moved.iter().all(|n| *n == actor || *n == own || (life && n.starts_with(stats::LIFE_DIR))), "{mode:?}: {moved:?}");
+                assert!(moved.iter().all(|n| *n == actor || *n == own_info || *n == own_ai || (life && n.starts_with(stats::LIFE_DIR))), "{mode:?}: {moved:?}");
                 assert_eq!(moved.iter().any(|n| n.starts_with(stats::LIFE_DIR)), life, "{mode:?}: the egg keeps its scaled health");
                 println!("EGG {mode:?}, health {}, Boss Minions {}: {} -> {} bytes, changed {moved:?}", o.health, o.minions, x.old, x.new);
             }
@@ -2234,17 +2241,17 @@ mod tests {
             assert!(plain.len() == off.len() && plain.iter().zip(off.iter()).all(|(x, y)| x.path == y.path && x.z == y.z), "souls off writes what it always wrote");
             if let Some(x) = off.iter().find(|x| x.path == egg) {
                 assert!(o.health != NORMAL, "souls off: the egg pack is written only for its health");
-                assert!(sarc::get(&sarc::parse(&rf.zs.decompress(&x.z).unwrap()).unwrap(), own).is_none(), "souls off: the boss egg keeps the shared holder");
+                let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&x.z).unwrap()).unwrap();
+                assert!(sarc::get(&es, own_info).is_none() && sarc::get(&es, own_ai).is_none(), "souls off: the boss egg keeps the shared AI");
             }
         }
         let mut t: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();
-        let peer: u32 = t.get(shared).expect("the shared egg holder has a size entry");
-        assert!(t.get(own).is_none());
+        assert!(t.get(own_info).is_none() && t.get(own_ai).is_none());
         minions::size(&mut rf, &mut t).unwrap();
-        let n: u32 = t.get(own).expect("the boss egg's own holder has a size entry");
-        let len: usize = sarc::get(&was, shared).unwrap().data.len();
-        println!("SIZE {own}: {n} for {len} bytes (shared holder {peer})");
-        assert!(n as usize >= len && n > 0);
+        let n_info: u32 = t.get(own_info).expect("the boss egg's own AIInfo has a size entry");
+        let n_ai: u32 = t.get(own_ai).expect("the boss egg's own AI has a size entry");
+        assert!(n_info as usize >= sarc::get(&was, shared_info).unwrap().data.len());
+        assert!(n_ai as usize >= sarc::get(&was, shared_ai).unwrap().data.len());
     }
 
     fn list(y: &Byml) -> &[Node] {

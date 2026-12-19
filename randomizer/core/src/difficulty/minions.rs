@@ -1,10 +1,10 @@
 use std::collections::BTreeSet as Set;
 use std::f32::consts::{PI, TAU};
 
-use crate::ainb::Ainb;
+use crate::ainb::{self, Ainb, Param};
 use crate::byml::{Byml, Node};
-use crate::difficulty::backup::{add_ref, holder_of, HELD};
 use crate::difficulty::enemy_presence::{presence as pres, KEY as PK};
+use crate::difficulty::hook::SWITCH;
 use crate::difficulty::minibosses::{self, Start, BARINADE_START, GOHMA_START, MORPHA_START, PHANTOM_START, TWINROVA_START, VOLVAGIA_START};
 use crate::enemy_souls::Mode as SM;
 use crate::flow_locations::dict_id;
@@ -41,9 +41,19 @@ pub const BARE_NOTE: &str = "With Enemy Souls on, King Dodongo calls no Baby Dod
 pub const EGG: &str = "Enemy_DungeonBoss_Gohma_Egg";
 pub const EGG_PACK: &str = "Pack/Actor/Enemy_DungeonBoss_Gohma_Egg.pack.zs";
 pub const EGG_ACTOR: &str = "Actor/Enemy_DungeonBoss_Gohma_Egg.engine__actor__ActorParam.bgyml";
-pub const EGG_SHARED: &str = "Component/ActorHolderParam/Enemy_Gohma_Egg.game__component__ActorHolderParam.bgyml";
-pub const EGG_HOLDER: &str = "Component/ActorHolderParam/Enemy_DungeonBoss_Gohma_Egg.game__component__ActorHolderParam.bgyml";
-pub const LARVA: &str = "Gohma_Larva";
+pub const EGG_SHARED_AI_INFO: &str = "AI/AIInfo/Enemy_Gohma_Egg.engine__actor__AIInfo.bgyml";
+pub const EGG_AI_INFO: &str = "AI/AIInfo/Enemy_DungeonBoss_Gohma_Egg.engine__actor__AIInfo.bgyml";
+pub const EGG_SHARED_AI: &str = "AI/Enemy_Gohma_Egg.root.ainb";
+pub const EGG_AI: &str = "AI/Enemy_DungeonBoss_Gohma_Egg.root.ainb";
+pub const EGG_AI_TITLE: &str = "Enemy_DungeonBoss_Gohma_Egg.root";
+pub const EGG_AI_REF_OLD: &str = "Work/AI/Root/Enemy_Gohma_Egg.root.ain";
+pub const EGG_AI_REF_NEW: &str = "Work/AI/Root/Enemy_DungeonBoss_Gohma_Egg.root.ain";
+const EGG_WAKE_NODE: usize = 6;
+const EGG_WAKE_CLASS: &str = "OneShotActorHolderTryCancelSleepActor";
+const EGG_TRIGGER_SEL: usize = 105;
+const EGG_TRIGGER_DUMMY: usize = 106;
+const EGG_ATTENTION_OFF: usize = 129;
+const EGG_FALLBACK_SEL: usize = 138;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Room {
@@ -261,35 +271,106 @@ pub fn bare(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
     ])
 }
 
-pub fn larvaless(shared: &[u8]) -> Res<Vec<u8>> {
-    let mut y: Byml = Byml::parse(shared)?;
-    let held: &mut Node = y.root.get_mut(HELD).ok_or(Error::Format("Queen Gohma's eggs hold nothing in the game, the game files differ"))?;
-    if !held.remove(LARVA) {
-        return Err(Error::Format("Queen Gohma's eggs hatch no larva in the game, the game files differ"));
+fn child_range(p: &Param) -> Option<std::ops::Range<usize>> {
+    let s: usize = p.pl[0][0] as usize + p.pl[1][0] as usize;
+    let e: usize = s + p.pl[2][0] as usize;
+    (e <= p.plugs.len()).then_some(s..e)
+}
+
+fn retarget_child(a: &mut Ainb, from: usize, old: usize, to: usize) -> Res<()> {
+    let p: &mut Param = a.params.get_mut(from).ok_or(Error::Format("Queen Gohma's egg AI selector is missing, the game files differ"))?;
+    let r: std::ops::Range<usize> = child_range(p).ok_or(Error::Format("Queen Gohma's egg AI plugs are out of range, the game files differ"))?;
+    let hits: Vec<usize> = r.filter(|&j| p.plugs[j].a as usize == old).collect();
+    if hits.len() != 1 {
+        return Err(Error::Format("Queen Gohma's egg AI hatch link changed, the game files differ"));
     }
+    p.plugs[hits[0]].a = to as u32;
+    Ok(())
+}
+
+pub fn larvaless_ai(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    if a.els.len() <= EGG_FALLBACK_SEL {
+        return Err(Error::Format("Queen Gohma's egg AI graph is smaller than expected, the game files differ"));
+    }
+    if a.el_name(EGG_WAKE_NODE) != EGG_WAKE_CLASS
+        || a.el_type(EGG_TRIGGER_SEL) != SWITCH
+        || a.el_name(EGG_TRIGGER_DUMMY) != "ExecuteGenericDummyAction"
+        || a.el_name(EGG_ATTENTION_OFF) != "OneShotAttentionSenderChangeValid"
+        || a.el_type(EGG_FALLBACK_SEL) != SWITCH
+    {
+        return Err(Error::Format("Queen Gohma's egg AI nodes moved, the game files differ"));
+    }
+    if (0..a.els.len()).filter(|&i| a.el_name(i) == EGG_WAKE_CLASS).count() != 1 {
+        return Err(Error::Format("Queen Gohma's egg AI has unexpected hatch nodes, the game files differ"));
+    }
+    for (i, p) in a.params.iter().enumerate() {
+        let Some(r) = child_range(p) else {
+            return Err(Error::Format("Queen Gohma's egg AI plugs are out of range, the game files differ"));
+        };
+        if r.clone().any(|j| p.plugs[j].a as usize == EGG_WAKE_NODE) && i != EGG_TRIGGER_SEL && i != EGG_FALLBACK_SEL {
+            return Err(Error::Format("Queen Gohma's egg AI has another hatch caller, the game files differ"));
+        }
+    }
+    retarget_child(&mut a, EGG_TRIGGER_SEL, EGG_WAKE_NODE, EGG_TRIGGER_DUMMY)?;
+    retarget_child(&mut a, EGG_FALLBACK_SEL, EGG_WAKE_NODE, EGG_ATTENTION_OFF)?;
+    ainb::retitle(&mut a, EGG_AI_TITLE);
+    let issues: Vec<String> = ainb::audit(&a);
+    if !issues.is_empty() {
+        return Err(Error::Msg(format!("Queen Gohma's egg AI audit failed: {}", issues.join("; "))));
+    }
+    a.write()
+}
+
+pub fn egg_ai_info(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    if y.root.get("RootAIRef").and_then(Node::as_str) != Some(EGG_AI_REF_OLD) {
+        return Err(Error::Format("Queen Gohma's egg AIInfo points elsewhere, the game files differ"));
+    }
+    y.root.set("RootAIRef", Node::Str(EGG_AI_REF_NEW.to_string()));
+    y.write()
+}
+
+fn set_ai_info_ref(raw: &[u8], file: &str) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    if !matches!(y.root, Node::Map(_)) {
+        return Err(Error::Format("Queen Gohma's egg actor file is not a map, the game files differ"));
+    }
+    if !matches!(y.root.get("Components"), Some(Node::Map(_))) {
+        y.root.set("Components", Node::Map(Vec::new()));
+    }
+    let comps: &mut Node = y.root.get_mut("Components").ok_or(Error::Format("Queen Gohma's egg actor has no components"))?;
+    comps.set("AIInfoRef", Node::Str(format!("?{file}")));
     y.write()
 }
 
 pub fn no_larvae(raw: &[u8]) -> Res<Vec<u8>> {
     let mut es: Vec<SE> = sarc::parse(raw)?;
-    if holder_of(&es, EGG)?.as_deref() != Some(EGG_SHARED) || sarc::get(&es, EGG_HOLDER).is_some() {
-        return Err(Error::Format("Queen Gohma's eggs take their larvae from an unknown holder, the game files differ"));
+    if sarc::get(&es, EGG_AI_INFO).is_some() || sarc::get(&es, EGG_AI).is_some() {
+        return Err(Error::Format("Queen Gohma's eggs already have a private AI graph, the game files differ"));
     }
-    let shared: &SE = sarc::get(&es, EGG_SHARED).ok_or(Error::Format("Queen Gohma's eggs have no holder file, the game files differ"))?;
-    let held: Vec<u8> = larvaless(&shared.data)?;
+    let shared_info: &SE = sarc::get(&es, EGG_SHARED_AI_INFO).ok_or(Error::Format("Queen Gohma's eggs have no AIInfo file, the game files differ"))?;
+    let shared_ai: &SE = sarc::get(&es, EGG_SHARED_AI).ok_or(Error::Format("Queen Gohma's eggs have no AI graph, the game files differ"))?;
     let actor: &SE = sarc::get(&es, EGG_ACTOR).ok_or(Error::Format("Queen Gohma's eggs have no actor file, the game files differ"))?;
-    let a: Vec<u8> = add_ref(&actor.data, EGG_HOLDER)?;
+    let info: Vec<u8> = egg_ai_info(&shared_info.data)?;
+    let ai: Vec<u8> = larvaless_ai(&shared_ai.data)?;
+    let a: Vec<u8> = set_ai_info_ref(&actor.data, EGG_AI_INFO)?;
     sarc::set(&mut es, EGG_ACTOR, a);
-    sarc::set(&mut es, EGG_HOLDER, held);
+    sarc::set(&mut es, EGG_AI_INFO, info);
+    sarc::set(&mut es, EGG_AI, ai);
     sarc::write(&es)
 }
 
 pub fn size(rf: &mut Romfs, t: &mut Rst) -> Res<()> {
     let es: Vec<SE> = sarc::parse(&rf.read_zs(EGG_PACK)?)?;
-    let peer: &SE = sarc::get(&es, EGG_SHARED).ok_or(Error::Format("Queen Gohma's eggs have no holder file, the game files differ"))?;
-    larvaless(&peer.data)?;
-    let n: u32 = sizes::file_size(t, &[(peer.name.clone(), peer.data.len())], EGG_HOLDER, peer.data.len())?;
-    t.set_size(EGG_HOLDER, n)?;
+    let peer_info: &SE = sarc::get(&es, EGG_SHARED_AI_INFO).ok_or(Error::Format("Queen Gohma's eggs have no AIInfo file, the game files differ"))?;
+    let peer_ai: &SE = sarc::get(&es, EGG_SHARED_AI).ok_or(Error::Format("Queen Gohma's eggs have no AI graph, the game files differ"))?;
+    let info: Vec<u8> = egg_ai_info(&peer_info.data)?;
+    let ai: Vec<u8> = larvaless_ai(&peer_ai.data)?;
+    let n_info: u32 = sizes::file_size(t, &[(peer_info.name.clone(), peer_info.data.len())], EGG_AI_INFO, info.len())?;
+    let n_ai: u32 = sizes::file_size(t, &[(peer_ai.name.clone(), peer_ai.data.len())], EGG_AI, ai.len())?;
+    t.set_size(EGG_AI_INFO, n_info)?;
+    t.set_size(EGG_AI, n_ai)?;
     Ok(())
 }
 
@@ -517,41 +598,18 @@ mod tests {
         SE { name: name.to_string(), data: y.write().unwrap() }
     }
 
-    fn egg_pack(own: bool) -> Vec<SE> {
-        let s = |v: &str| Node::Str(v.to_string());
-        let shared: String = format!("?{EGG_SHARED}");
-        let larva: Node = Node::Map(vec![(LARVA.to_string(), Node::Map(vec![("Actor".to_string(), s("Work/Actor/Enemy_Gohma_Larva.engine__actor__ActorParam.gyml"))]))]);
-        let mut es: Vec<SE> = vec![
-            file(EGG_ACTOR, vec![("$parent", s("Work/Actor/Enemy_Gohma_Egg.engine__actor__ActorParam.gyml")), ("Components", Node::Map(vec![("LODRef".to_string(), s("?x"))]))]),
-            file("Actor/Enemy_Gohma_Egg.engine__actor__ActorParam.bgyml", vec![("Components", Node::Map(vec![("ActorHolderRef".to_string(), s(&shared))]))]),
-            file(EGG_SHARED, vec![(HELD, larva)]),
-        ];
-        if own {
-            es.push(file(EGG_HOLDER, vec![(HELD, Node::Map(Vec::new()))]));
-        }
-        es
-    }
-
     #[test]
-    fn feat_with_enemy_souls_the_boss_egg_reads_its_own_empty_holder_and_the_shared_one_is_kept() {
-        let was: Vec<SE> = egg_pack(false);
-        let out: Vec<SE> = sarc::parse(&no_larvae(&sarc::write(&was).unwrap()).unwrap()).unwrap();
-        assert_eq!(out.len(), was.len() + 1);
-        assert_eq!(holder_of(&out, EGG).unwrap().as_deref(), Some(EGG_HOLDER));
-        assert_eq!(holder_of(&out, "Enemy_Gohma_Egg").unwrap().as_deref(), Some(EGG_SHARED));
-        let held: Byml = Byml::parse(&sarc::get(&out, EGG_HOLDER).unwrap().data).unwrap();
-        assert_eq!(held.root, Node::Map(vec![(HELD.to_string(), Node::Map(Vec::new()))]));
-        for e in was.iter().filter(|e| e.name != EGG_ACTOR) {
-            assert_eq!(sarc::get(&out, &e.name).unwrap().data, e.data, "{} is untouched", e.name);
-        }
-        let a: Byml = Byml::parse(&sarc::get(&out, EGG_ACTOR).unwrap().data).unwrap();
-        assert_eq!(a.root.get("Components").and_then(|c| c.get("LODRef")), Some(&Node::Str("?x".to_string())));
-        assert!(no_larvae(&sarc::write(&egg_pack(true)).unwrap()).is_err(), "a second patch is refused");
-        let kept: Node = Node::Map(vec![("Backup".to_string(), Node::Map(vec![("MaxActors".to_string(), Node::I32(1))])), (LARVA.to_string(), Node::Map(Vec::new()))]);
-        let left: Byml = Byml::parse(&larvaless(&file(EGG_SHARED, vec![(HELD, kept)]).data).unwrap()).unwrap();
-        assert_eq!(left.root.get(HELD), Some(&Node::Map(vec![("Backup".to_string(), Node::Map(vec![("MaxActors".to_string(), Node::I32(1))]))])), "another feature's helper stays");
-        let mut bare: Vec<SE> = egg_pack(false);
-        sarc::set(&mut bare, EGG_SHARED, file(EGG_SHARED, vec![(HELD, Node::Map(Vec::new()))]).data);
-        assert!(no_larvae(&sarc::write(&bare).unwrap()).is_err(), "a holder with no larva is refused");
+    fn feat_with_enemy_souls_the_boss_egg_ai_info_and_actor_ref_switch_to_its_private_ai() {
+        let s = |v: &str| Node::Str(v.to_string());
+        let shared_info: SE = file(EGG_SHARED_AI_INFO, vec![("RootAIRef", s(EGG_AI_REF_OLD))]);
+        let own_info: Byml = Byml::parse(&egg_ai_info(&shared_info.data).unwrap()).unwrap();
+        assert_eq!(own_info.root.get("RootAIRef").and_then(Node::as_str), Some(EGG_AI_REF_NEW));
+        let wrong_info: SE = file(EGG_SHARED_AI_INFO, vec![("RootAIRef", s("Work/AI/Root/Other.root.ain"))]);
+        assert!(egg_ai_info(&wrong_info.data).is_err());
+        let actor: SE = file(EGG_ACTOR, vec![("$parent", s("Work/Actor/Enemy_Gohma_Egg.engine__actor__ActorParam.gyml")), ("Components", Node::Map(vec![("LODRef".to_string(), s("?x"))]))]);
+        let patched: Byml = Byml::parse(&set_ai_info_ref(&actor.data, EGG_AI_INFO).unwrap()).unwrap();
+        assert_eq!(patched.root.get("Components").and_then(|c| c.get("AIInfoRef")).and_then(Node::as_str), Some(format!("?{EGG_AI_INFO}").as_str()));
+        assert_eq!(patched.root.get("Components").and_then(|c| c.get("LODRef")), Some(&s("?x")));
+        assert!(patched.root.get("Components").and_then(|c| c.get("ActorHolderRef")).is_none());
     }
 }
