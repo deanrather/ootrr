@@ -36,6 +36,7 @@ pub const BARE: &[&str] = &[
     "Enemy_C_GuayBoss",
     "Enemy_C_BigOcto",
     "Enemy_C_FlareDancer",
+    "Enemy_C_LeeverGiant",
     "Enemy_C_MiddleBossLizalfos",
     "Enemy_MiddleBoss_FlareDancer_FireBody",
     "Enemy_Stalchild",

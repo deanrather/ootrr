@@ -2332,7 +2332,7 @@
     "rank": 1,
     "source": "custom",
     "type": "ordinary",
-    "base": "Enemy_Leever_Fixed",
+    "base": "Enemy_Leever_Big",
     "family": "Leever",
     "soul": "Leever",
     "can_kill": "can_kill_leever_gate",
@@ -2353,14 +2353,14 @@
       "sand"
     ],
     "body": {
-      "radius": 0.77,
-      "height": 0.981,
+      "radius": 0.9,
+      "height": 1.75,
       "rise": 0.0
     },
     "scale": null,
     "needs": {
-      "clear_radius": 0.77,
-      "headroom": 0.981
+      "clear_radius": 1.27,
+      "headroom": 2.1
     },
     "enters_voids": null,
     "spawns_alone": null,
