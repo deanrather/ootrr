@@ -141,6 +141,7 @@ struct State {
     ainbs: BM<String, (String, Ainb)>,
     bymls: BM<String, (String, By)>,
     raws: BM<String, Vec<u8>>,
+    own_raws: BM<String, Vec<u8>>,
     peers: Vec<(String, usize)>,
     actor_refs: BM<String, String>,
 }
@@ -638,11 +639,15 @@ fn apply_action_root(a: &mut Ainb, items: &[(usize, &str, &str, &J)], notes: &mu
 
 impl State {
     fn new() -> State {
-        State { ainbs: BM::new(), bymls: BM::new(), raws: BM::new(), peers: Vec::new(), actor_refs: BM::new() }
+        State { ainbs: BM::new(), bymls: BM::new(), raws: BM::new(), own_raws: BM::new(), peers: Vec::new(), actor_refs: BM::new() }
     }
 
     fn add_raw(&mut self, path: String, data: Vec<u8>) {
         self.raws.entry(path).or_insert(data);
+    }
+
+    fn add_own_raw(&mut self, path: String, data: Vec<u8>) {
+        self.own_raws.insert(path, data);
     }
 
     fn add_peer(&mut self, path: String, len: usize) {
@@ -674,6 +679,10 @@ impl State {
 
     fn set_actor_ref(&mut self, key: &str, new_path: &str) {
         self.actor_refs.insert(key.to_string(), format!("?{new_path}"));
+    }
+
+    fn set_actor_ref_raw(&mut self, key: &str, value: String) {
+        self.actor_refs.insert(key.to_string(), value);
     }
 
     fn ensure_bsa(&mut self, es: &[Entry], n: &Names) -> Result<Option<String>, Fail> {
@@ -1218,8 +1227,20 @@ pub fn apply(base_pack: &[Entry], r: &Recipe, rf: &mut Romfs) -> Result<Applied,
     }
     for (_, (new_path, y)) in st.bymls {
         let bytes: Vec<u8> = rb::byml(&y, E::Msg(format!("fight editor: the changed {new_path} file does not read back")))?;
-        out.push(Entry { name: new_path.clone(), data: bytes });
-        own.push(new_path);
+        if let Some(at) = out.iter().position(|e| e.name == new_path) {
+            out[at].data = bytes;
+        } else {
+            out.push(Entry { name: new_path.clone(), data: bytes });
+            own.push(new_path);
+        }
+    }
+    for (path, data) in st.own_raws {
+        if let Some(at) = out.iter().position(|e| e.name == path) {
+            out[at].data = data;
+        } else {
+            out.push(Entry { name: path.clone(), data });
+            own.push(path);
+        }
     }
     for (path, data) in st.raws {
         if !out.iter().any(|e| e.name == path) {

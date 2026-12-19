@@ -1,15 +1,17 @@
-use crate::custom_enemies::kit::{self, RetargetSpec};
 use crate::custom_enemies::pack as pk;
 use crate::error::{Error as E, Res};
+use crate::fight::apply as fa;
+use crate::fight::recipe::{parse, Change, Recipe};
 use crate::json::Json;
 use crate::modpack::Pack;
 use crate::romfs::Romfs;
 use crate::rsizetable::Rst;
-use crate::sarc::Entry;
 use crate::staging::Out;
 
 pub const BASE: &str = "Enemy_Gibdo";
 pub const CLASS: &str = "Enemy_C_BombchuGibdo";
+
+const RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_BombchuGibdo.json");
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Config {
@@ -70,36 +72,52 @@ pub fn placed(rf: &mut Romfs, outs: &[Out]) -> Res<Vec<&'static str>> {
     pk::placed_of(rf, outs, &[CLASS])
 }
 
-pub fn build_with(base: &[Entry], from: &str, class: &str, cfg: &Config) -> Res<Vec<Entry>> {
-    cfg.validate()?;
-    let spec: RetargetSpec<'_> = RetargetSpec {
-        model_base: BASE,
-        donor_project: &cfg.donor_project,
-        donor_fmdb: &cfg.donor_fmdb,
-        anim_base: "Enemy_ReDead",
-        retarget_proj: "Enemy_ReDead_Animation",
-        physics_base: "Enemy_ReDead",
-        ridable_fix: Some(("Enemy_ReDead", "PlayerRide", &cfg.ridable_bone)),
-    };
-    let mut out: Vec<Entry> = base.to_vec();
-    let comps: Vec<(&str, String)> = kit::retarget_npc_model(&mut out, base, class, &spec)?;
-    out.push(Entry { name: pk::actor_file(class), data: pk::actor_param_with(from, &comps)? });
-    Ok(out)
+fn set_val(values: &mut Vec<(String, Json)>, key: &str, val: Json) {
+    if let Some(pair) = values.iter_mut().find(|(k, _)| k == key) {
+        pair.1 = val;
+    } else {
+        values.push((key.to_string(), val));
+    }
 }
 
-pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
-    build_with(base, from, class, &Config::default())
+pub fn recipe_for(cfg: &Config) -> Res<Recipe> {
+    cfg.validate()?;
+    let mut r: Recipe = parse(RECIPE).map_err(|e| E::Msg(format!("bombchu gibdo recipe: {e}")))?;
+    for ch in &mut r.changes {
+        if let Change::Behavior { card, values, .. } = ch
+            && card == "retarget_npc_model"
+        {
+            set_val(values, "donor_project", Json::from(cfg.donor_project.as_str()));
+            set_val(values, "donor_fmdb", Json::from(cfg.donor_fmdb.as_str()));
+            set_val(values, "ridable_new_bone", Json::from(cfg.ridable_bone.as_str()));
+        }
+    }
+    Ok(r)
+}
+
+pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, cfg: &Config) -> Res<pk::Made> {
+    let r: Recipe = recipe_for(cfg)?;
+    let (m, notes): (pk::Made, Vec<fa::Note>) = fa::stage(rf, have, rst, &r).map_err(|f| E::Msg(f.to_string()))?;
+    if !notes.is_empty() {
+        return Err(E::Msg(format!("bombchu gibdo recipe: unexpected notes: {notes:?}")));
+    }
+    Ok(m)
 }
 
 pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, classes: &[&str]) -> Res<usize> {
-    pk::write_with(rf, pk, rst, classes, base_of, build)
+    if !classes.contains(&CLASS) {
+        return Ok(0);
+    }
+    pk::write_staged(rf, pk, rst, "bombchu gibdo: no size table", |rf, have, t| stage(rf, have, t, &Config::default()))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::byml::{Byml, Node};
+    use crate::custom_enemies::kit;
     use crate::pickup_pack::rows::{self, ACTOR_INFO};
+    use crate::sarc::Entry;
     use std::path::PathBuf as PB;
 
     #[test]
@@ -119,7 +137,7 @@ mod tests {
         }
         let mut rf: Romfs = Romfs::open(&dir).unwrap();
         let rst: Rst = crate::rsizetable::load(&mut rf).unwrap();
-        let m: pk::Made = pk::stage_with(&mut rf, &|_| None, &rst, &[CLASS], base_of, build).unwrap();
+        let m: pk::Made = stage(&mut rf, &|_| None, &rst, &Config::default()).unwrap();
         let out: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(CLASS)).unwrap();
         let raw: Vec<u8> = rf.zs.decompress(&out.z).unwrap();
         let es: Vec<Entry> = crate::sarc::parse(&raw).unwrap();
@@ -159,12 +177,6 @@ mod tests {
         let row: &Node = rows::need(&aiy, CLASS, ACTOR_INFO).unwrap();
         assert_eq!(row.get("ModelProjectName").and_then(Node::as_str), Some("Npc_Hylia_WN_008"));
         assert_eq!(row.get("FmdbName").and_then(Node::as_str), Some("Npc_Hylia_WN_008"));
-
-        let base_raw: Vec<u8> = rf.read_zs(&pk::pack_of(BASE)).unwrap();
-        let base_es: Vec<Entry> = crate::sarc::parse(&base_raw).unwrap();
-        let def_es: Vec<Entry> = build_with(&base_es, BASE, CLASS, &Config::default()).unwrap();
-        let ship_es: Vec<Entry> = build(&base_es, BASE, CLASS).unwrap();
-        assert_eq!(crate::sarc::write(&def_es).unwrap(), crate::sarc::write(&ship_es).unwrap());
     }
 
     #[test]

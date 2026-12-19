@@ -604,6 +604,30 @@ pub const CARDS: &[BehaviorCardDef] = &[
         summary: "Attach a proximity-armed fuse, strobe glow, and self-detonation sequence to utility.root and copy bomb chemistry and blast attack parameters from a donor.",
         params: advanced::KAMIKAZE_DETONATE_PARAMS,
     },
+    BehaviorCardDef {
+        id: "retarget_npc_model",
+        name: "Retarget NPC Model & Skeleton",
+        summary: "Swap ModelInfo to a donor NPC model, enable skeleton retargeting in AnimationParam, strip cloth and LookIK from ControllerSetParam, and remap RidableParam bones.",
+        params: advanced::RETARGET_NPC_MODEL_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "vulnerable_enemy_vitals",
+        name: "Vulnerable Enemy Vitals & Lifecycle",
+        summary: "Configure MaxLife, strip initial invincibility, optionally convert boss DamageParameters to enemy damage, and wire standard enemy death, logic, and no-respawn refs.",
+        params: advanced::VULNERABLE_ENEMY_VITALS_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "phantom_hand_ambush",
+        name: "Phantom Hand Lens Ambush",
+        summary: "Replace brain, action, and utility graphs with a Lens-of-Truth invisible ambush hand that scales down, telegraphs with effects, sweeps left and right, and vanishes.",
+        params: advanced::PHANTOM_HAND_AMBUSH_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "homing_missile_mimic",
+        name: "Homing Missile Mimic",
+        summary: "Replace a prop actor's root AI with a proximity-armed strobe, vertical rocket launch, homing dive, and bomb detonation sequence with donor bomb chemistry.",
+        params: advanced::HOMING_MISSILE_MIMIC_PARAMS,
+    },
 ];
 
 pub fn catalog() -> &'static [BehaviorCardDef] {
@@ -766,6 +790,10 @@ pub(super) fn apply(
         "discover_intro_heal" => advanced::apply_discover_intro_heal(def, base_pack, n, st, at, values),
         "hp_tier_jump_scaling" => advanced::apply_hp_tier_jump_scaling(def, base_pack, n, st, at, values),
         "kamikaze_detonate" => advanced::apply_kamikaze_detonate(def, base_pack, rf, n, st, at, values),
+        "retarget_npc_model" => advanced::apply_retarget_npc_model(def, base_pack, n, st, at, values),
+        "vulnerable_enemy_vitals" => advanced::apply_vulnerable_enemy_vitals(def, base_pack, n, st, at, values),
+        "phantom_hand_ambush" => advanced::apply_phantom_hand_ambush(def, base_pack, n, st, at, values),
+        "homing_missile_mimic" => advanced::apply_homing_missile_mimic(def, base_pack, rf, n, st, at, values),
         other => Err(Refusal::new(Kind::NoCard, format!("unknown behavior card {other}")).at_change(at).at_card(other).into()),
     }
 }
@@ -3233,7 +3261,7 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 47);
+        assert_eq!(all.len(), 51);
         let slope: &BehaviorCardDef = find("slope_alignment").unwrap();
         assert_eq!(slope.params.len(), 7);
         assert_eq!(slope.params[0].default.to_json(), J::Num(40.0));
@@ -3290,6 +3318,10 @@ mod tests {
         assert_eq!(find("discover_intro_heal").unwrap().params.len(), 3);
         assert_eq!(find("hp_tier_jump_scaling").unwrap().params.len(), 13);
         assert_eq!(find("kamikaze_detonate").unwrap().params.len(), 5);
+        assert_eq!(find("retarget_npc_model").unwrap().params.len(), 9);
+        assert_eq!(find("vulnerable_enemy_vitals").unwrap().params.len(), 7);
+        assert_eq!(find("phantom_hand_ambush").unwrap().params.len(), 20);
+        assert_eq!(find("homing_missile_mimic").unwrap().params.len(), 12);
         assert!(find("no_such_card").is_none());
     }
 

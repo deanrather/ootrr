@@ -1,11 +1,12 @@
-use crate::custom_enemies::kit::{self, Graph};
+use crate::custom_enemies::kit;
 use crate::custom_enemies::pack as pk;
 use crate::error::{Error as E, Res};
+use crate::fight::apply as fa;
+use crate::fight::recipe::{parse, Change, Recipe};
 use crate::json::Json;
 use crate::modpack::Pack;
 use crate::romfs::Romfs;
 use crate::rsizetable::Rst;
-use crate::sarc::{self, Entry};
 use crate::staging::Out;
 
 pub const BASE: &str = "Obj_GossipStone_A_01";
@@ -17,6 +18,8 @@ pub const IGNITION_AS: &str = "Launch_Ignition";
 pub const DEATH_REF: &str = "?Component/DeathParam/EnemyCommon.game__component__DeathParam.bgyml";
 pub const LOGIC_REF: &str = "Work/Logic/NodeDefinition/Node/ActorLogicSimpleActor.aidefn";
 pub const GAME_DATA_REF: &str = "?Component/ActorGameDataSetting/BancResetNoItemWarp.game__component__ActorGameDataSetting.bgyml";
+
+const RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_MimicGossipStone.json");
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
@@ -125,55 +128,36 @@ pub fn placed(rf: &mut Romfs, outs: &[Out]) -> Res<Vec<&'static str>> {
     pk::placed_of(rf, outs, &[CLASS])
 }
 
-fn stem(path: &str) -> &str {
-    let file: &str = path.rsplit('/').next().unwrap_or(path);
-    file.strip_suffix(".ainb").unwrap_or(file)
+fn set_val(values: &mut Vec<(String, Json)>, key: &str, val: Json) {
+    if let Some(pair) = values.iter_mut().find(|(k, _)| k == key) {
+        pair.1 = val;
+    } else {
+        values.push((key.to_string(), val));
+    }
 }
 
-fn build_root(raw: &[u8], cfg: &Config) -> Res<Vec<u8>> {
-    let mut g: Graph = Graph::from_base(raw)?;
-    let lod: usize = g.lod_forbid("mg lod")?;
-    let talk: usize = g.disable_talk("mg talk")?;
-    let strobe: usize = g.strobe_glow("mg flash strobe", cfg.strobe_period_frames)?;
-    let flashed: usize = g.set_success("mg flashed")?;
-    let flash: usize = g.frame_counter("mg flash", cfg.flash_frames, false, strobe, flashed)?;
-    let cue: usize = g.oneshot_as("mg cue", IGNITION_AS)?;
-    let lift: usize = g.set_velocity("mg lift", [0.0, cfg.climb_speed_mps, 0.0])?;
-    let rising: usize = g.parallel("mg rising", 0, 0, &[cue, lift])?;
-    let climbed: usize = g.set_success("mg climbed")?;
-    let climb: usize = g.frame_counter("mg climb", cfg.climb_frames, false, rising, climbed)?;
-    let dive: usize = g.homing_dive("mg dive", cfg.dive_speed_mps, cfg.impact_distance_m, cfg.max_dive_frames)?;
-    let boom: usize = g.detonate_and_die("mg det", cfg.fuse_frames, cfg.strobe_period_frames)?;
-    let attack: usize = g.sequential("mg attack", false, &[talk, flash, climb, dive, boom])?;
-    let poll: usize = g.wait_frames("mg poll", 3.0)?;
-    let near: usize = g.when_within("mg arm", cfg.arm_distance_m, attack, poll)?;
-    let run: usize = g.sequential("mg loop", true, &[near])?;
-    let top: usize = g.parallel("mg root", 0, 0, &[lod, run])?;
-    g.finish(top, stem(ROOT_DST))
-}
-
-pub fn build_with(base: &[Entry], donor: &[Entry], from: &str, class: &str, cfg: &Config) -> Res<Vec<Entry>> {
+pub fn recipe_for(cfg: &Config) -> Res<Recipe> {
     cfg.validate()?;
-    let mut out: Vec<Entry> = base.to_vec();
-    let ai_ref: (&str, String) = kit::attach_ai_root(&mut out, base, class, INFO_BASE, ROOT_DST, |raw: &[u8]| build_root(raw, cfg))?;
-    let life_ref: (&str, String) = kit::override_life_with(&mut out, base, class, INFO_BASE, (kit::ONE_LIFE_FILE, kit::one_life()?), true, false)?;
-    let mut comps: Vec<(&str, String)> = vec![
-        ai_ref,
-        life_ref,
-        ("DeathRef", DEATH_REF.to_string()),
-        ("ActorLogicNodeRef", LOGIC_REF.to_string()),
-        ("ActorGameDataSetting", GAME_DATA_REF.to_string()),
-    ];
-    comps.extend(kit::bomb_support(&mut out, base, donor, from, class)?);
-    out.push(Entry { name: pk::actor_file(class), data: pk::actor_param_with(from, &comps)? });
-    Ok(out)
+    let mut r: Recipe = parse(RECIPE).map_err(|e| E::Msg(format!("mimic gossip stone recipe: {e}")))?;
+    for ch in &mut r.changes {
+        if let Change::Behavior { card, values, .. } = ch
+            && card == "homing_missile_mimic"
+        {
+            for (name, val) in cfg.fields() {
+                set_val(values, name, Json::Num(f64::from(val)));
+            }
+        }
+    }
+    Ok(r)
 }
 
 pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, cfg: &Config) -> Res<pk::Made> {
-    let dz: Vec<u8> = pk::read_z(rf, have, &pk::pack_of(DONOR))?;
-    let draw: Vec<u8> = rf.zs.decompress(&dz)?;
-    let donor: Vec<Entry> = sarc::parse(&draw)?;
-    pk::stage_one(rf, have, rst, CLASS, BASE, |b, f, c| build_with(b, &donor, f, c, cfg))
+    let r: Recipe = recipe_for(cfg)?;
+    let (m, notes): (pk::Made, Vec<fa::Note>) = fa::stage(rf, have, rst, &r).map_err(|f| E::Msg(f.to_string()))?;
+    if !notes.is_empty() {
+        return Err(E::Msg(format!("mimic gossip stone recipe: unexpected notes: {notes:?}")));
+    }
+    Ok(m)
 }
 
 pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, classes: &[&str]) -> Res<usize> {
@@ -188,6 +172,7 @@ mod tests {
     use super::*;
     use crate::ainb::{audit, Ainb};
     use crate::byml::{Byml, Node};
+    use crate::sarc::{self, Entry};
     use std::path::PathBuf as PB;
 
     fn comp_str<'a>(ap: &'a Node, key: &str) -> Option<&'a str> {

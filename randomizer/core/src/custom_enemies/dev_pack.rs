@@ -148,7 +148,7 @@ pub fn write_one(rf: &mut Romfs, out_mod_dir: &P, kind: &str, config: Option<&Js
                 Some(j) => bombchu_gibdo::Config::from_json(j)?,
                 None => bombchu_gibdo::Config::default(),
             };
-            pk::stage_one(rf, &none, &rst, bombchu_gibdo::CLASS, bombchu_gibdo::BASE, |b, f, c| bombchu_gibdo::build_with(b, f, c, &cfg))?
+            bombchu_gibdo::stage(rf, &none, &rst, &cfg)?
         }
         kamikaze_keese::CLASS => {
             let cfg: kamikaze_keese::Config = match config {

@@ -2243,4 +2243,59 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn feat_wave5b_three_custom_enemies_open_cleanly_in_view() {
+        let Some(mut rf) = game() else { return };
+        let recipes: [(&str, usize); 3] = [
+            (include_str!("../../../../data/behaviors/Enemy_C_BombchuGibdo.json"), 1),
+            (include_str!("../../../../data/behaviors/Enemy_C_BongoHand.json"), 2),
+            (include_str!("../../../../data/behaviors/Enemy_C_MimicGossipStone.json"), 2),
+        ];
+        let c: Cards = Cards::load().unwrap();
+        let n: Names = Names::load().unwrap();
+        for (raw, want_cards) in recipes {
+            let r: Recipe = parse(raw).unwrap();
+            let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(&r.base)).unwrap()).unwrap();
+            let v: J = view(&Inputs { pack: &es, recipe: &r, cards: &c, names: &n, asb: None }, &mut rf);
+            assert_eq!(get(&v, "refusal"), &J::Null, "{}: {}", r.enemy, get(&v, "refusal").pretty());
+            let o: &J = get(&v, "overview");
+            let bs: &[J] = list(o, "behaviors");
+            assert_eq!(bs.len(), want_cards, "{}: {}", r.enemy, o.pretty());
+            for b in bs {
+                assert!(!text(b, "card").is_empty(), "{}", r.enemy);
+                assert!(!list(b, "params").is_empty(), "{} {}", r.enemy, text(b, "card"));
+            }
+        }
+    }
+
+    #[test]
+    fn feat_all_42_custom_enemies_have_recipes_and_open_cleanly_in_view() {
+        let d: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data().unwrap();
+        let customs: Vec<&str> = d
+            .kinds
+            .values()
+            .filter(|k| k.source == crate::enemy_rando::data::Source::Custom)
+            .map(|k| k.id.as_str())
+            .collect();
+        assert_eq!(customs.len(), 42, "expected 42 custom enemies, got {}", customs.len());
+        let dir: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../../data/behaviors");
+        let mut parsed: Vec<Recipe> = Vec::with_capacity(customs.len());
+        for id in &customs {
+            let path: PB = dir.join(format!("{id}.json"));
+            assert!(path.is_file(), "missing recipe for {id} at {}", path.display());
+            let raw: String = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
+            let r: Recipe = parse(&raw).unwrap_or_else(|e| panic!("parse {id}: {e}"));
+            assert_eq!(r.enemy, *id);
+            parsed.push(r);
+        }
+        let Some(mut rf) = game() else { return };
+        let c: Cards = Cards::load().unwrap();
+        let n: Names = Names::load().unwrap();
+        for r in &parsed {
+            let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(&r.base)).unwrap()).unwrap();
+            let v: J = view(&Inputs { pack: &es, recipe: r, cards: &c, names: &n, asb: None }, &mut rf);
+            assert_eq!(get(&v, "refusal"), &J::Null, "{}: {}", r.enemy, get(&v, "refusal").pretty());
+        }
+    }
 }

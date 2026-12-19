@@ -108,6 +108,66 @@ pub const KAMIKAZE_DETONATE_PARAMS: &[ParamDef] = &[
     ParamDef { key: "bomb_donor", title: "Bomb Chemistry Donor", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(kit::BOMB_DONOR), tried: Tried::Yes },
 ];
 
+pub const RETARGET_NPC_MODEL_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "donor_project", title: "Donor Model Project", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Npc_Hylia_WN_008"), tried: Tried::Yes },
+    ParamDef { key: "donor_fmdb", title: "Donor FMDB Name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Npc_Hylia_WN_008"), tried: Tried::Yes },
+    ParamDef { key: "model_base", title: "Base ModelInfo Stem", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes },
+    ParamDef { key: "anim_base", title: "Base AnimationParam Stem", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Enemy_ReDead"), tried: Tried::Yes },
+    ParamDef { key: "retarget_proj", title: "Retarget Animation Project", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Enemy_ReDead_Animation"), tried: Tried::Yes },
+    ParamDef { key: "physics_base", title: "Base Physics & Controller Stem", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Enemy_ReDead"), tried: Tried::Yes },
+    ParamDef { key: "ridable_base", title: "Base RidableParam Stem", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Enemy_ReDead"), tried: Tried::Yes },
+    ParamDef { key: "ridable_old_bone", title: "Original Ridable Bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("PlayerRide"), tried: Tried::Yes },
+    ParamDef { key: "ridable_new_bone", title: "Replacement Ridable Bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Root"), tried: Tried::Yes },
+];
+
+pub const VULNERABLE_ENEMY_VITALS_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "max_life", title: "Max Life", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(1), tried: Tried::Yes },
+    ParamDef { key: "vulnerable", title: "Strip Init Invincibility", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+    ParamDef { key: "patch_boss_damage", title: "Patch Boss Damage Extension", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes },
+    ParamDef { key: "life_base", title: "Base LifeParam Stem", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes },
+    ParamDef { key: "death_ref", title: "DeathRef Override", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("?Component/DeathParam/EnemyCommon.game__component__DeathParam.bgyml"), tried: Tried::Yes },
+    ParamDef { key: "logic_ref", title: "ActorLogicNodeRef Override", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Work/Logic/NodeDefinition/Node/ActorLogicSimpleActor.aidefn"), tried: Tried::Yes },
+    ParamDef { key: "game_data_ref", title: "ActorGameDataSetting Override", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("?Component/ActorGameDataSetting/BancResetNoItemWarp.game__component__ActorGameDataSetting.bgyml"), tried: Tried::Yes },
+];
+
+pub const PHANTOM_HAND_AMBUSH_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "guard_distance_m", title: "Guard Trigger Distance", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(7.5), tried: Tried::Yes },
+    ParamDef { key: "hand_scale", title: "Hand Scale", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(0.3), tried: Tried::Yes },
+    ParamDef { key: "windup_frames", title: "Windup Duration", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(35.0), tried: Tried::Yes },
+    ParamDef { key: "sweep_half_frames", title: "Half-Sweep Duration", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(35.0), tried: Tried::Yes },
+    ParamDef { key: "sweep_speed_mps", title: "Sweep Speed", unit: Unit::MS, ty: Type::F32, default: ParamDefault::F32(7.0), tried: Tried::Yes },
+    ParamDef { key: "follow_frames", title: "Follow-Through Duration", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(25.0), tried: Tried::Yes },
+    ParamDef { key: "cooldown_frames", title: "Cooldown Duration", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(90.0), tried: Tried::Yes },
+    ParamDef { key: "poll_frames", title: "Proximity Poll Interval", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(3.0), tried: Tried::Yes },
+    ParamDef { key: "sweep_left_dir", title: "Left Sweep Direction", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(4), tried: Tried::Yes },
+    ParamDef { key: "sweep_right_dir", title: "Right Sweep Direction", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(5), tried: Tried::Yes },
+    ParamDef { key: "sweep_attack_type", title: "Sweep Attack Type", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(3), tried: Tried::Yes },
+    ParamDef { key: "sweep_damage_rate", title: "Sweep Damage Rate", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::Yes },
+    ParamDef { key: "idle_as", title: "Idle AS Command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Wait"), tried: Tried::Yes },
+    ParamDef { key: "windup_as", title: "Windup AS Command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("ChopSt"), tried: Tried::Yes },
+    ParamDef { key: "strike_as", title: "Strike AS Command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Chop"), tried: Tried::Yes },
+    ParamDef { key: "follow_as", title: "Follow-Through AS Command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("ChopEd"), tried: Tried::Yes },
+    ParamDef { key: "appear_fx_1", title: "Appear Effect 1", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("PunchWind"), tried: Tried::Yes },
+    ParamDef { key: "appear_fx_2", title: "Appear Effect 2", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Hand_Trail"), tried: Tried::Yes },
+    ParamDef { key: "strike_fx", title: "Strike Effect", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("ChopAttack"), tried: Tried::Yes },
+    ParamDef { key: "vanish_fx", title: "Vanish Effect", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("ShockWave_R"), tried: Tried::Yes },
+];
+
+pub const HOMING_MISSILE_MIMIC_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "arm_distance_m", title: "Arm Distance", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(7.5), tried: Tried::Yes },
+    ParamDef { key: "flash_frames", title: "Pre-Launch Flash Duration", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(35.0), tried: Tried::Yes },
+    ParamDef { key: "strobe_period_frames", title: "Strobe Period", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(6.0), tried: Tried::Yes },
+    ParamDef { key: "climb_frames", title: "Climb Duration", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(45.0), tried: Tried::Yes },
+    ParamDef { key: "climb_speed_mps", title: "Climb Speed", unit: Unit::MS, ty: Type::F32, default: ParamDefault::F32(7.0), tried: Tried::Yes },
+    ParamDef { key: "dive_speed_mps", title: "Homing Dive Speed", unit: Unit::MS, ty: Type::F32, default: ParamDefault::F32(10.0), tried: Tried::Yes },
+    ParamDef { key: "impact_distance_m", title: "Impact Distance", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(2.2), tried: Tried::Yes },
+    ParamDef { key: "max_dive_frames", title: "Max Dive Duration", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(90.0), tried: Tried::Yes },
+    ParamDef { key: "fuse_frames", title: "Detonation Fuse Duration", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::Yes },
+    ParamDef { key: "poll_frames", title: "Proximity Poll Interval", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(3.0), tried: Tried::Yes },
+    ParamDef { key: "ignition_as", title: "Ignition AS Command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Launch_Ignition"), tried: Tried::Yes },
+    ParamDef { key: "bomb_donor", title: "Bomb Chemistry Donor", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(kit::BOMB_DONOR), tried: Tried::Yes },
+];
+
 fn bad_val(def: &BehaviorCardDef, at: usize, msg: impl Into<String>) -> Fail {
     Refusal::new(Kind::BadValue, msg.into()).at_change(at).at_card(def.id).into()
 }
@@ -572,6 +632,91 @@ fn u32_of(n: &Nd, key: &str) -> Option<u32> {
     }
 }
 
+fn attach_bomb_support(
+    base_pack: &[Entry],
+    rf: &mut Romfs,
+    n: &Names,
+    st: &mut State,
+    donor_name: &str,
+    who: &str,
+) -> Result<(), Fail> {
+    let donor: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(donor_name))?)?;
+    let donor_actor: String = pk::actor_file(donor_name);
+    let donor_chem_path: String = refd_opt(&donor, &donor_actor, "Components/ChemicalRef")
+        .ok_or_else(|| E::Msg(format!("{who}: {donor_name} has no ChemicalRef")))?;
+    let donor_chem: By = By::parse(&find_entry(&donor, &donor_chem_path)?.data)?;
+    let bomb_obj: Nd = donor_chem
+        .root
+        .get("Object")
+        .and_then(Nd::as_arr)
+        .and_then(|objs| objs.iter().find(|o| o.get("Name").and_then(Nd::as_str) == Some(kit::BOMB_OBJECT)))
+        .cloned()
+        .ok_or_else(|| E::Msg(format!("{who}: {donor_name} ChemicalParam has no {}", kit::BOMB_OBJECT)))?;
+
+    let base_actor: String = pk::actor_file(&n.base);
+    let chem_old: String = refd_opt(base_pack, &base_actor, "Components/ChemicalRef")
+        .ok_or_else(|| E::Msg(format!("{who}: {} has no ChemicalRef", n.base)))?;
+    let chem_new: String = st.ensure_byml(base_pack, &chem_old, kit::chem_file(&n.enemy))?;
+    st.set_actor_ref("ChemicalRef", &chem_new);
+    let (_, chem_by): &mut (String, By) = st.bymls.get_mut(&chem_old).ok_or(E::Format("attach_bomb_support: ChemicalParam missing"))?;
+    let Nd::Arr(objs) = chem_by.root.get_mut("Object").ok_or(E::Format("attach_bomb_support: ChemicalParam has no Object array"))? else {
+        return Err(E::Format("attach_bomb_support: ChemicalParam Object is not an array").into());
+    };
+    if objs.iter().any(|o| o.get("Name").and_then(Nd::as_str) == Some(kit::BOMB_OBJECT)) {
+        return Err(E::Msg(format!("{who}: {chem_old} already has a {} object", kit::BOMB_OBJECT)).into());
+    }
+    objs.push(bomb_obj);
+
+    for f in kit::BOMB_FILES {
+        let e: &Entry = find_entry(&donor, f)?;
+        st.add_raw(f.to_string(), e.data.clone());
+    }
+
+    let donor_gpt: String = refd_opt(&donor, &donor_actor, "Components/GameParameterTableRef")
+        .ok_or_else(|| E::Msg(format!("{who}: {donor_name} has no GameParameterTableRef")))?;
+    let donor_atk_path: String = refd_opt(&donor, &donor_gpt, "Components/gamebalance_AttackParam")
+        .ok_or_else(|| E::Msg(format!("{who}: {donor_name} has no gamebalance_AttackParam")))?;
+    let donor_atk_entry: &Entry = find_entry(&donor, &donor_atk_path)?;
+    let donor_atk: By = By::parse(&donor_atk_entry.data)?;
+    let blast: Nd = donor_atk
+        .root
+        .get("AttackParams")
+        .and_then(Nd::as_arr)
+        .and_then(|ps| {
+            ps.iter()
+                .find(|p| u32_of(p, "AttackType") == Some(kit::BOMB_ATTACK_TYPE) && u32_of(p, "DamageType") == Some(kit::BOMB_DAMAGE_TYPE))
+        })
+        .cloned()
+        .ok_or_else(|| E::Msg(format!("{who}: {donor_name} AttackParam has no bomb blast entry")))?;
+
+    let gpt_old: String = refd_opt(base_pack, &base_actor, "Components/GameParameterTableRef")
+        .ok_or_else(|| E::Msg(format!("{who}: {} has no GameParameterTableRef", n.base)))?;
+    let gpt_new: String = st.ensure_byml(base_pack, &gpt_old, kit::table_file(&n.enemy))?;
+    st.set_actor_ref("GameParameterTableRef", &gpt_new);
+    let atk_dst: String = match refd_opt(base_pack, &gpt_old, "Components/gamebalance_AttackParam") {
+        Some(atk_old) => {
+            let dst: String = st.ensure_byml(base_pack, &atk_old, kit::attack_file(&n.enemy))?;
+            let (_, aby): &mut (String, By) = st.bymls.get_mut(&atk_old).ok_or(E::Format("attach_bomb_support: AttackParam missing"))?;
+            let Nd::Arr(ps) = aby.root.get_mut("AttackParams").ok_or(E::Format("attach_bomb_support: AttackParam has no AttackParams"))? else {
+                return Err(E::Format("attach_bomb_support: AttackParams is not an array").into());
+            };
+            ps.push(blast);
+            dst
+        }
+        None => {
+            st.add_raw(donor_atk_path.clone(), donor_atk_entry.data.clone());
+            donor_atk_path
+        }
+    };
+    if let Some((_, gby)) = st.bymls.get_mut(&gpt_old)
+        && let Some(c) = gby.root.get_mut("Components")
+    {
+        c.set("gamebalance_AttackParam", Nd::Str(format!("?{atk_dst}")));
+    }
+
+    Ok(())
+}
+
 pub(super) fn apply_kamikaze_detonate(
     def: &BehaviorCardDef,
     base_pack: &[Entry],
@@ -609,79 +754,399 @@ pub(super) fn apply_kamikaze_detonate(
     })?;
     st.ainbs.insert(util_old, (np, patched));
 
-    let donor: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(&donor_name))?)?;
-    let donor_actor: String = pk::actor_file(&donor_name);
-    let donor_chem_path: String = refd_opt(&donor, &donor_actor, "Components/ChemicalRef")
-        .ok_or_else(|| E::Msg(format!("kamikaze_detonate: {donor_name} has no ChemicalRef")))?;
-    let donor_chem: By = By::parse(&find_entry(&donor, &donor_chem_path)?.data)?;
-    let bomb_obj: Nd = donor_chem
-        .root
-        .get("Object")
-        .and_then(Nd::as_arr)
-        .and_then(|objs| objs.iter().find(|o| o.get("Name").and_then(Nd::as_str) == Some(kit::BOMB_OBJECT)))
-        .cloned()
-        .ok_or_else(|| E::Msg(format!("kamikaze_detonate: {donor_name} ChemicalParam has no {}", kit::BOMB_OBJECT)))?;
+    attach_bomb_support(base_pack, rf, n, st, &donor_name, "kamikaze_detonate")
+}
 
-    let base_actor: String = pk::actor_file(&n.base);
-    let chem_old: String = refd_opt(base_pack, &base_actor, "Components/ChemicalRef")
-        .ok_or_else(|| E::Msg(format!("kamikaze_detonate: {} has no ChemicalRef", n.base)))?;
-    let chem_new: String = st.ensure_byml(base_pack, &chem_old, kit::chem_file(&n.enemy))?;
-    st.set_actor_ref("ChemicalRef", &chem_new);
-    let (_, chem_by): &mut (String, By) = st.bymls.get_mut(&chem_old).ok_or(E::Format("kamikaze_detonate: ChemicalParam missing"))?;
-    let Nd::Arr(objs) = chem_by.root.get_mut("Object").ok_or(E::Format("kamikaze_detonate: ChemicalParam has no Object array"))? else {
-        return Err(E::Format("kamikaze_detonate: ChemicalParam Object is not an array").into());
-    };
-    if objs.iter().any(|o| o.get("Name").and_then(Nd::as_str) == Some(kit::BOMB_OBJECT)) {
-        return Err(E::Msg(format!("kamikaze_detonate: {chem_old} already has a {} object", kit::BOMB_OBJECT)).into());
+fn check_safe_token(def: &BehaviorCardDef, at: usize, who: &str, name: &str, val: &str) -> Result<(), Fail> {
+    if val.is_empty() || val.contains('/') || val.contains('\\') || val.contains("..") {
+        return Err(bad_val(def, at, format!("{who}: invalid {name} '{val}'")));
     }
-    objs.push(bomb_obj);
+    Ok(())
+}
 
-    for f in kit::BOMB_FILES {
-        let e: &Entry = find_entry(&donor, f)?;
-        st.add_raw(f.to_string(), e.data.clone());
+pub(super) fn apply_retarget_npc_model(
+    def: &BehaviorCardDef,
+    base_pack: &[Entry],
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+) -> Result<(), Fail> {
+    let donor_project: String = param_str(def, values, "donor_project", at)?;
+    let donor_fmdb: String = param_str(def, values, "donor_fmdb", at)?;
+    let model_base: String = param_str(def, values, "model_base", at)?;
+    let anim_base: String = param_str(def, values, "anim_base", at)?;
+    let retarget_proj: String = param_str(def, values, "retarget_proj", at)?;
+    let physics_base: String = param_str(def, values, "physics_base", at)?;
+    let ridable_base: String = param_str(def, values, "ridable_base", at)?;
+    let ridable_old_bone: String = param_str(def, values, "ridable_old_bone", at)?;
+    let ridable_new_bone: String = param_str(def, values, "ridable_new_bone", at)?;
+
+    check_safe_token(def, at, "retarget_npc_model", "donor_project", &donor_project)?;
+    check_safe_token(def, at, "retarget_npc_model", "donor_fmdb", &donor_fmdb)?;
+    if !ridable_base.is_empty() {
+        check_safe_token(def, at, "retarget_npc_model", "ridable_new_bone", &ridable_new_bone)?;
     }
 
-    let donor_gpt: String = refd_opt(&donor, &donor_actor, "Components/GameParameterTableRef")
-        .ok_or_else(|| E::Msg(format!("kamikaze_detonate: {donor_name} has no GameParameterTableRef")))?;
-    let donor_atk_path: String = refd_opt(&donor, &donor_gpt, "Components/gamebalance_AttackParam")
-        .ok_or_else(|| E::Msg(format!("kamikaze_detonate: {donor_name} has no gamebalance_AttackParam")))?;
-    let donor_atk_entry: &Entry = find_entry(&donor, &donor_atk_path)?;
-    let donor_atk: By = By::parse(&donor_atk_entry.data)?;
-    let blast: Nd = donor_atk
-        .root
-        .get("AttackParams")
-        .and_then(Nd::as_arr)
-        .and_then(|ps| {
-            ps.iter()
-                .find(|p| u32_of(p, "AttackType") == Some(kit::BOMB_ATTACK_TYPE) && u32_of(p, "DamageType") == Some(kit::BOMB_DAMAGE_TYPE))
-        })
-        .cloned()
-        .ok_or_else(|| E::Msg(format!("kamikaze_detonate: {donor_name} AttackParam has no bomb blast entry")))?;
+    let m_stem: &str = if model_base.is_empty() { n.base.as_str() } else { model_base.as_str() };
+    let a_stem: &str = if anim_base.is_empty() { n.base.as_str() } else { anim_base.as_str() };
+    let p_stem: &str = if physics_base.is_empty() { n.base.as_str() } else { physics_base.as_str() };
 
-    let gpt_old: String = refd_opt(base_pack, &base_actor, "Components/GameParameterTableRef")
-        .ok_or_else(|| E::Msg(format!("kamikaze_detonate: {} has no GameParameterTableRef", n.base)))?;
-    let gpt_new: String = st.ensure_byml(base_pack, &gpt_old, kit::table_file(&n.enemy))?;
-    st.set_actor_ref("GameParameterTableRef", &gpt_new);
-    let atk_dst: String = match refd_opt(base_pack, &gpt_old, "Components/gamebalance_AttackParam") {
-        Some(atk_old) => {
-            let dst: String = st.ensure_byml(base_pack, &atk_old, kit::attack_file(&n.enemy))?;
-            let (_, aby): &mut (String, By) = st.bymls.get_mut(&atk_old).ok_or(E::Format("kamikaze_detonate: AttackParam missing"))?;
-            let Nd::Arr(ps) = aby.root.get_mut("AttackParams").ok_or(E::Format("kamikaze_detonate: AttackParam has no AttackParams"))? else {
-                return Err(E::Format("kamikaze_detonate: AttackParams is not an array").into());
-            };
-            ps.push(blast);
-            dst
+    let m_old: String = kit::model_file(m_stem);
+    let m_new: String = st.ensure_byml(base_pack, &m_old, kit::model_file(&n.enemy))?;
+    if let Some((_, my)) = st.bymls.get_mut(&m_old) {
+        my.root.set("ModelProjectName", Nd::Str(donor_project));
+        my.root.set("FmdbName", Nd::Str(donor_fmdb));
+        my.root.set("ModelVariationAnims", Nd::Arr(Vec::new()));
+    }
+    st.set_actor_ref("ModelInfoRef", &m_new);
+
+    let a_src: &Entry = find_entry(base_pack, &kit::anim_file(a_stem))?;
+    let a_bytes: Vec<u8> = kit::patch_retarget_anim(&a_src.data, &retarget_proj)?;
+    let a_new: String = kit::anim_file(&n.enemy);
+    st.add_own_raw(a_new.clone(), a_bytes);
+    st.set_actor_ref("AnimationRef", &a_new);
+
+    let cs_src: &Entry = find_entry(base_pack, &kit::cs_file(p_stem))?;
+    let cs_bytes: Vec<u8> = kit::strip_cloth(&cs_src.data)?;
+    let cs_new: String = kit::cs_file(&n.enemy);
+    st.add_own_raw(cs_new.clone(), cs_bytes);
+
+    let p_old: String = kit::physics_file(p_stem);
+    let p_new: String = st.ensure_byml(base_pack, &p_old, kit::physics_file(&n.enemy))?;
+    if let Some((_, phy)) = st.bymls.get_mut(&p_old) {
+        phy.root.set("ControllerSetPath", Nd::Str(pk::work(&cs_new)));
+    }
+    st.set_actor_ref("PhysicsRef", &p_new);
+
+    if !ridable_base.is_empty() {
+        let r_old: String = kit::ridable_file(&ridable_base);
+        let mut rby: By = By::parse(&find_entry(base_pack, &r_old)?.data)?;
+        let replaced: usize = kit::replace_exact(&mut rby.root, &ridable_old_bone, &ridable_new_bone);
+        if replaced == 0 {
+            return Err(E::Msg(format!("retarget_npc_model: RidableParam {ridable_base} has no bone {ridable_old_bone}")).into());
         }
-        None => {
-            st.add_raw(donor_atk_path.clone(), donor_atk_entry.data.clone());
-            donor_atk_path
-        }
-    };
-    if let Some((_, gby)) = st.bymls.get_mut(&gpt_old)
-        && let Some(c) = gby.root.get_mut("Components")
-    {
-        c.set("gamebalance_AttackParam", Nd::Str(format!("?{atk_dst}")));
+        let r_new: String = kit::ridable_file(&n.enemy);
+        st.bymls.insert(format!("inplace:{r_old}"), (r_old, rby.clone()));
+        st.bymls.insert(r_new.clone(), (r_new.clone(), rby));
+        st.set_actor_ref("RidableRef", &r_new);
     }
 
     Ok(())
+}
+
+pub(super) fn apply_vulnerable_enemy_vitals(
+    def: &BehaviorCardDef,
+    base_pack: &[Entry],
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+) -> Result<(), Fail> {
+    let max_life: i32 = param_s32(def, values, "max_life", at)?;
+    let vulnerable: bool = param_bool(def, values, "vulnerable", at)?;
+    let patch_boss_damage: bool = param_bool(def, values, "patch_boss_damage", at)?;
+    let life_base: String = param_str(def, values, "life_base", at)?;
+    let death_ref: String = param_str(def, values, "death_ref", at)?;
+    let logic_ref: String = param_str(def, values, "logic_ref", at)?;
+    let game_data_ref: String = param_str(def, values, "game_data_ref", at)?;
+
+    if max_life < 1 {
+        return Err(bad_val(def, at, "vulnerable_enemy_vitals: max_life must be at least 1"));
+    }
+
+    let life_old: String = if !life_base.is_empty() {
+        kit::life_file(&life_base)
+    } else {
+        n.life.clone().ok_or_else(|| E::Msg(format!("vulnerable_enemy_vitals: {} has no LifeParam", n.base)))?
+    };
+
+    let lp_dst: String = if max_life == 1 {
+        let lp_path: String = kit::ONE_LIFE_FILE.to_string();
+        if base_pack.iter().any(|e| e.name == lp_path) {
+            return Err(E::Msg(format!("vulnerable_enemy_vitals: pack already has {lp_path}")).into());
+        }
+        st.add_raw(lp_path.clone(), kit::one_life()?);
+        lp_path
+    } else {
+        let lp_path: String = kit::life_params_file(&n.enemy);
+        let lp_by: By = By {
+            version: 7,
+            big: false,
+            root: Nd::Map(vec![("MaxLife".to_string(), Nd::I32(max_life))]),
+        };
+        st.bymls.insert(lp_path.clone(), (lp_path.clone(), lp_by));
+        lp_path
+    };
+
+    let life_new: String = st.ensure_byml(base_pack, &life_old, kit::life_file(&n.enemy))?;
+    st.set_actor_ref("LifeRef", &life_new);
+
+    let dmg_new: Option<String> = if patch_boss_damage {
+        let dsrc_path: String = if !life_base.is_empty() {
+            kit::damage_params_file(&life_base)
+        } else {
+            refd_opt(base_pack, &life_old, "DamageParameters").unwrap_or_else(|| kit::damage_params_file(&n.base))
+        };
+        let dsrc: &Entry = find_entry(base_pack, &dsrc_path)?;
+        let old: [u8; 4] = kit::BOSS_DAMAGE_EXT.to_le_bytes();
+        let new_b: [u8; 4] = kit::ENEMY_DAMAGE_EXT.to_le_bytes();
+        let hits: Vec<usize> = dsrc.data.windows(4).enumerate().filter_map(|(i, w)| (w == old).then_some(i)).collect();
+        if hits.len() != 1 {
+            return Err(E::Msg(format!("vulnerable_enemy_vitals: expected 1 BOSS_DAMAGE_EXT hit in {dsrc_path}, found {}", hits.len())).into());
+        }
+        let mut patched: Vec<u8> = dsrc.data.clone();
+        patched[hits[0]..hits[0] + 4].copy_from_slice(&new_b);
+        let ddst: String = kit::damage_params_file(&n.enemy);
+        st.add_own_raw(ddst.clone(), patched);
+        Some(ddst)
+    } else {
+        None
+    };
+
+    if let Some((_, ly)) = st.bymls.get_mut(&life_old) {
+        if vulnerable
+            && let Nd::Map(ref mut entries) = ly.root
+        {
+            entries.retain(|(k, _)| k != "InitInvincibilityType" && k != "IsDamagedWhileInvincibile");
+        }
+        if let Some(ddst) = dmg_new {
+            ly.root.set("DamageParameters", Nd::Str(pk::work(&ddst)));
+        }
+        ly.root.set("LifeParameters", Nd::Str(pk::work(&lp_dst)));
+    }
+
+    if !death_ref.is_empty() {
+        st.set_actor_ref_raw("DeathRef", death_ref);
+    }
+    if !logic_ref.is_empty() {
+        st.set_actor_ref_raw("ActorLogicNodeRef", logic_ref);
+    }
+    if !game_data_ref.is_empty() {
+        st.set_actor_ref_raw("ActorGameDataSetting", game_data_ref);
+    }
+    Ok(())
+}
+
+fn timed_kit(g: &mut KitGraph, tag: &str, frames: f32, during: usize) -> Res<usize> {
+    let done: usize = g.set_success(&format!("{tag} done"))?;
+    g.frame_counter(tag, frames, false, during, done)
+}
+
+fn sweep_kit(g: &mut KitGraph, tag: &str, direction: i32, atk_type: i32, dmg_rate: f32, speed_mps: f32, frames: f32) -> Res<usize> {
+    let atk: usize = g.setup_attack(&format!("{tag} atk"), direction, atk_type, dmg_rate)?;
+    let vel: usize = g.cct_velocity(&format!("{tag} vel"), [speed_mps, 0.0, 0.0])?;
+    let body: usize = g.parallel(&format!("{tag} body"), 0, 0, &[atk, vel])?;
+    timed_kit(g, tag, frames, body)
+}
+
+pub(super) fn apply_phantom_hand_ambush(
+    def: &BehaviorCardDef,
+    base_pack: &[Entry],
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+) -> Result<(), Fail> {
+    let guard_dist: f32 = param_f32(def, values, "guard_distance_m", at)?;
+    let hand_scale: f32 = param_f32(def, values, "hand_scale", at)?;
+    let windup_f: f32 = param_f32(def, values, "windup_frames", at)?;
+    let sweep_half_f: f32 = param_f32(def, values, "sweep_half_frames", at)?;
+    let sweep_spd: f32 = param_f32(def, values, "sweep_speed_mps", at)?;
+    let follow_f: f32 = param_f32(def, values, "follow_frames", at)?;
+    let cooldown_f: f32 = param_f32(def, values, "cooldown_frames", at)?;
+    let poll_f: f32 = param_f32(def, values, "poll_frames", at)?;
+    let sweep_l: i32 = param_s32(def, values, "sweep_left_dir", at)?;
+    let sweep_r: i32 = param_s32(def, values, "sweep_right_dir", at)?;
+    let sweep_ty: i32 = param_s32(def, values, "sweep_attack_type", at)?;
+    let sweep_dmg: f32 = param_f32(def, values, "sweep_damage_rate", at)?;
+    let idle_as: String = param_str(def, values, "idle_as", at)?;
+    let windup_as: String = param_str(def, values, "windup_as", at)?;
+    let strike_as: String = param_str(def, values, "strike_as", at)?;
+    let follow_as: String = param_str(def, values, "follow_as", at)?;
+    let appear_fx_1: String = param_str(def, values, "appear_fx_1", at)?;
+    let appear_fx_2: String = param_str(def, values, "appear_fx_2", at)?;
+    let strike_fx: String = param_str(def, values, "strike_fx", at)?;
+    let vanish_fx: String = param_str(def, values, "vanish_fx", at)?;
+
+    for (nm, val) in [("guard_distance_m", guard_dist), ("hand_scale", hand_scale), ("sweep_speed_mps", sweep_spd), ("sweep_damage_rate", sweep_dmg)] {
+        if !val.is_finite() || val <= 0.0 {
+            return Err(bad_val(def, at, format!("phantom_hand_ambush: {nm} must be positive and finite")));
+        }
+    }
+    for (nm, val) in [
+        ("windup_frames", windup_f),
+        ("sweep_half_frames", sweep_half_f),
+        ("follow_frames", follow_f),
+        ("cooldown_frames", cooldown_f),
+        ("poll_frames", poll_f),
+    ] {
+        if !val.is_finite() || val < 1.0 {
+            return Err(bad_val(def, at, format!("phantom_hand_ambush: {nm} must be at least 1 frame")));
+        }
+    }
+
+    let brain_old: String = resolve_graph(base_pack, n, &Graph::Brain(None))?;
+    let util_old: String = resolve_graph(base_pack, n, &Graph::Utility)?;
+    let brain_raw: &[u8] = &find_entry(base_pack, &brain_old)?.data;
+    let util_raw: &[u8] = &find_entry(base_pack, &util_old)?.data;
+
+    let mut ug: KitGraph = KitGraph::from_base(util_raw)?;
+    let scale: usize = ug.change_scale("bh scale", hand_scale)?;
+    let wait0: usize = ug.oneshot_as("bh wait0", &idle_as)?;
+
+    let mut strike: Vec<usize> = Vec::new();
+    for key in [appear_fx_1.as_str(), appear_fx_2.as_str()] {
+        if !key.is_empty() {
+            strike.push(ug.emit_fx(&format!("bh appear {key}"), key)?);
+        }
+    }
+    strike.push(ug.set_visible("bh show", true)?);
+    strike.push(ug.oneshot_as("bh chop st", &windup_as)?);
+    let wind_hold: usize = ug.dummy("bh windup hold")?;
+    strike.push(timed_kit(&mut ug, "bh windup", windup_f, wind_hold)?);
+    strike.push(ug.oneshot_as("bh chop", &strike_as)?);
+    if !strike_fx.is_empty() {
+        strike.push(ug.emit_fx("bh strike", &strike_fx)?);
+    }
+    strike.push(sweep_kit(&mut ug, "bh sweep l", sweep_l, sweep_ty, sweep_dmg, sweep_spd, sweep_half_f)?);
+    strike.push(sweep_kit(&mut ug, "bh sweep r", sweep_r, sweep_ty, sweep_dmg, -sweep_spd, sweep_half_f)?);
+    strike.push(ug.oneshot_as("bh chop ed", &follow_as)?);
+    let follow_hold: usize = ug.dummy("bh follow hold")?;
+    strike.push(timed_kit(&mut ug, "bh follow", follow_f, follow_hold)?);
+    if !vanish_fx.is_empty() {
+        strike.push(ug.emit_fx("bh vanish", &vanish_fx)?);
+    }
+    strike.push(ug.oneshot_as("bh wait1", &idle_as)?);
+    strike.push(ug.set_visible("bh hide", false)?);
+    let cool_lens: usize = ug.lens_truth_visibility("bh cool")?;
+    strike.push(timed_kit(&mut ug, "bh cooldown", cooldown_f, cool_lens)?);
+    let attack: usize = ug.sequential("bh attack", false, &strike)?;
+
+    let lurk_lens: usize = ug.lens_truth_visibility("bh lurk")?;
+    let lurk: usize = timed_kit(&mut ug, "bh lurk", poll_f, lurk_lens)?;
+    let guard: usize = ug.when_within("bh guard", guard_dist, attack, lurk)?;
+    let watch: usize = ug.sequential("bh watch", true, &[guard])?;
+    let life: usize = ug.sequential("bh life", false, &[wait0, watch])?;
+    let u_top: usize = ug.parallel("bh top", 0, 0, &[scale, life])?;
+    let util_ainb: Ainb = ug.set_root(u_top)?;
+
+    let mut bg: KitGraph = KitGraph::from_base(brain_raw)?;
+    let perc: usize = bg.find("Common.MinimumPerceptionSetTarget.module")?;
+    let wait: usize = bg.wait_frames("bh perc wait", poll_f)?;
+    let b_top: usize = bg.sequential("bh brain", true, &[perc, wait])?;
+    let brain_ainb: Ainb = bg.set_root(b_top)?;
+
+    let mut ag: KitGraph = KitGraph::from_base(brain_raw)?;
+    let hold: usize = ag.dummy("bh action hold")?;
+    let action_ainb: Ainb = ag.set_root(hold)?;
+
+    let brain_dst: String = format!("AI/{}.brain.root.ainb", n.enemy);
+    let action_dst: String = format!("AI/{}.action.root.ainb", n.enemy);
+    let util_dst: String = format!("AI/{}.utility.root.ainb", n.enemy);
+    let action_key: String = n.root.clone().unwrap_or_else(|| action_dst.clone());
+
+    st.ainbs.insert(brain_old, (brain_dst.clone(), brain_ainb));
+    st.ainbs.insert(action_key, (action_dst.clone(), action_ainb));
+    st.ainbs.insert(util_old, (util_dst.clone(), util_ainb));
+
+    let bsa_key: String = st
+        .ensure_bsa(base_pack, n)?
+        .ok_or_else(|| E::Msg(format!("phantom_hand_ambush: {} has no BSAParam", n.base)))?;
+    if let Some((_, by)) = st.bymls.get_mut(&bsa_key) {
+        for (slot, dst) in [
+            ("BrainAinPath", brain_dst.as_str()),
+            ("ActionSlotMainAin", action_dst.as_str()),
+            ("UtilityAinPath", util_dst.as_str()),
+        ] {
+            if by.root.get(slot).is_none() {
+                return Err(E::Msg(format!("phantom_hand_ambush: BSAParam has no {slot}")).into());
+            }
+            by.root.set(slot, Nd::Str(kit::ain_work(dst)));
+        }
+    }
+
+    Ok(())
+}
+
+pub(super) fn apply_homing_missile_mimic(
+    def: &BehaviorCardDef,
+    base_pack: &[Entry],
+    rf: &mut Romfs,
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+) -> Result<(), Fail> {
+    let arm_dist: f32 = param_f32(def, values, "arm_distance_m", at)?;
+    let flash_f: f32 = param_f32(def, values, "flash_frames", at)?;
+    let strobe_f: f32 = param_f32(def, values, "strobe_period_frames", at)?;
+    let climb_f: f32 = param_f32(def, values, "climb_frames", at)?;
+    let climb_spd: f32 = param_f32(def, values, "climb_speed_mps", at)?;
+    let dive_spd: f32 = param_f32(def, values, "dive_speed_mps", at)?;
+    let impact_dist: f32 = param_f32(def, values, "impact_distance_m", at)?;
+    let max_dive_f: f32 = param_f32(def, values, "max_dive_frames", at)?;
+    let fuse_f: f32 = param_f32(def, values, "fuse_frames", at)?;
+    let poll_f: f32 = param_f32(def, values, "poll_frames", at)?;
+    let ignition_as: String = param_str(def, values, "ignition_as", at)?;
+    let donor_name: String = param_str(def, values, "bomb_donor", at)?;
+
+    for (nm, val) in [
+        ("arm_distance_m", arm_dist),
+        ("climb_speed_mps", climb_spd),
+        ("dive_speed_mps", dive_spd),
+        ("impact_distance_m", impact_dist),
+    ] {
+        if !val.is_finite() || val <= 0.0 {
+            return Err(bad_val(def, at, format!("homing_missile_mimic: {nm} must be positive and finite")));
+        }
+    }
+    for (nm, val) in [
+        ("flash_frames", flash_f),
+        ("strobe_period_frames", strobe_f),
+        ("climb_frames", climb_f),
+        ("max_dive_frames", max_dive_f),
+        ("fuse_frames", fuse_f),
+        ("poll_frames", poll_f),
+    ] {
+        if !val.is_finite() || val < 1.0 {
+            return Err(bad_val(def, at, format!("homing_missile_mimic: {nm} must be at least 1 frame")));
+        }
+    }
+
+    let root_old: String = resolve_graph(base_pack, n, &Graph::Root)?;
+    let root_raw: &[u8] = &find_entry(base_pack, &root_old)?.data;
+    let mut g: KitGraph = KitGraph::from_base(root_raw)?;
+    let lod: usize = g.lod_forbid("mg lod")?;
+    let talk: usize = g.disable_talk("mg talk")?;
+    let strobe: usize = g.strobe_glow("mg flash strobe", strobe_f)?;
+    let flashed: usize = g.set_success("mg flashed")?;
+    let flash: usize = g.frame_counter("mg flash", flash_f, false, strobe, flashed)?;
+    let cue: usize = g.oneshot_as("mg cue", &ignition_as)?;
+    let lift: usize = g.set_velocity("mg lift", [0.0, climb_spd, 0.0])?;
+    let rising: usize = g.parallel("mg rising", 0, 0, &[cue, lift])?;
+    let climbed: usize = g.set_success("mg climbed")?;
+    let climb: usize = g.frame_counter("mg climb", climb_f, false, rising, climbed)?;
+    let dive: usize = g.homing_dive("mg dive", dive_spd, impact_dist, max_dive_f)?;
+    let boom: usize = g.detonate_and_die("mg det", fuse_f, strobe_f)?;
+    let attack: usize = g.sequential("mg attack", false, &[talk, flash, climb, dive, boom])?;
+    let poll: usize = g.wait_frames("mg poll", poll_f)?;
+    let near: usize = g.when_within("mg arm", arm_dist, attack, poll)?;
+    let run: usize = g.sequential("mg loop", true, &[near])?;
+    let top: usize = g.parallel("mg root", 0, 0, &[lod, run])?;
+    let root_ainb: Ainb = g.set_root(top)?;
+
+    let root_dst: String = format!("AI/{}.root.ainb", n.enemy);
+    st.ainbs.insert(root_old, (root_dst.clone(), root_ainb));
+
+    let base_actor: String = pk::actor_file(&n.base);
+    let info_old: String = refd_opt(base_pack, &base_actor, "Components/AIInfoRef")
+        .ok_or_else(|| E::Msg(format!("homing_missile_mimic: {} has no AIInfoRef", n.base)))?;
+    let info_new: String = st.ensure_byml(base_pack, &info_old, kit::ai_info_file(&n.enemy))?;
+    if let Some((_, iy)) = st.bymls.get_mut(&info_old) {
+        iy.root.set("RootAIRef", Nd::Str(kit::ain_work(&root_dst)));
+    }
+    st.set_actor_ref("AIInfoRef", &info_new);
+
+    attach_bomb_support(base_pack, rf, n, st, &donor_name, "homing_missile_mimic")
 }

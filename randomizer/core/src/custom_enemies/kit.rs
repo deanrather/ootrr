@@ -40,11 +40,11 @@ fn bsa_file(name: &str) -> String {
     format!("Component/BSAParam/{name}.game__component__BSAParam.bgyml")
 }
 
-fn life_file(name: &str) -> String {
+pub fn life_file(name: &str) -> String {
     format!("Component/LifeParam/{name}.game__component__LifeParam.bgyml")
 }
 
-fn life_params_file(name: &str) -> String {
+pub fn life_params_file(name: &str) -> String {
     format!("Life/LifeParameters/{name}.game__life__LifeParameters.bgyml")
 }
 
@@ -72,7 +72,7 @@ pub fn ridable_file(name: &str) -> String {
     format!("Component/RidableParam/{name}.game__component__RidableParam.bgyml")
 }
 
-fn replace_exact(n: &mut Node, from: &str, to: &str) -> usize {
+pub fn replace_exact(n: &mut Node, from: &str, to: &str) -> usize {
     match n {
         Node::Str(s) if s == from => {
             *s = to.to_string();
@@ -244,7 +244,7 @@ pub const ONE_LIFE_FILE: &str = "Life/LifeParameters/Keese.game__life__LifeParam
 pub const BOSS_DAMAGE_EXT: u32 = 1239484967;
 pub const ENEMY_DAMAGE_EXT: u32 = 3823789079;
 
-fn damage_params_file(name: &str) -> String {
+pub fn damage_params_file(name: &str) -> String {
     format!("Life/DamageParameters/{name}.game__life__DamageParameters.bgyml")
 }
 
@@ -946,6 +946,11 @@ impl Graph {
         retitle(&mut self.a, root_name);
         crate::ainb::set_root(&mut self.a, root)?;
         self.verify_and_write(root_name)
+    }
+
+    pub fn set_root(mut self, root: usize) -> Res<Ainb> {
+        crate::ainb::set_root(&mut self.a, root)?;
+        Ok(self.a)
     }
 
     fn verify_and_write(self, root_name: &str) -> Res<Vec<u8>> {
