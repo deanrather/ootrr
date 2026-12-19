@@ -65,11 +65,11 @@ function load(answer, route, tries) {
     setTimeout(fn, ms) { const t = { fn, ms, on: true }; timers.push(t); return t; },
     clearTimeout(t) { if (t) t.on = false; },
     fetch: async (url, opts) => {
-      if (!opts && url === "/api/fight/try") {
+      if (!opts && url === "/api/behavior/try") {
         gets.push(url);
         return reply(tries ? await tries() : { status: 404, body: { error: "not found" } });
       }
-      if (!opts && url === "/api/fight/enemies") return reply({ status: 404, body: { error: "not found" } });
+      if (!opts && url === "/api/behavior/enemies") return reply({ status: 404, body: { error: "not found" } });
       if (opts && url === "/api/recolor/game") return reply({ status: 404, body: { error: "not found" } });
       if (!opts) return reply(answer);
       const body = JSON.parse(opts.body), recipe = body.recipe;
@@ -77,7 +77,7 @@ function load(answer, route, tries) {
       return reply(await (route ? route(url, recipe) : ok(view())));
     }
   };
-  win.DevTools = { currentTab: () => "actor_mod", currentSub: () => "fight", syncHash: p => hashes.push(win.FightStudio.getHashParams() + (p ? " push" : "")) };
+  win.DevTools = { currentTab: () => "actor_mod", currentSub: () => "behavior", syncHash: p => hashes.push(win.FightStudio.getHashParams() + (p ? " push" : "")) };
   vm.createContext(ctx);
   vm.runInContext(src, ctx, { filename: "fight.js" });
   ctx.FT = vm.runInContext("FT", ctx);
@@ -307,7 +307,7 @@ test("feat: linking an exit from the details panel sends one link and draws the 
   sel.value = "end";
   sel.fire("change");
   await flush();
-  assert.deepEqual(calls.map(c => c.url), ["/api/fight/check"]);
+  assert.deepEqual(calls.map(c => c.url), ["/api/behavior/check"]);
   assert.deepEqual(plain(calls[0].recipe.changes), [linkQ("a", "end")]);
   assert.deepEqual(plain(ctx.FT.recipe.changes), [linkQ("a", "end")]);
   assert.match(textOf(ctx.FT.ui.side), /Answer drawn\./);
@@ -537,7 +537,7 @@ test("feat: Save is off until something changed, saves the recipe and says so, a
   assert.ok(!save.disabled);
   save.fire("click");
   await flush();
-  assert.equal(calls[1].url, "/api/fight/save");
+  assert.equal(calls[1].url, "/api/behavior/save");
   assert.deepEqual(plain(calls[1].recipe), plain(ctx.FT.recipe));
   assert.match(textOf(ctx.FT.ui.notes), /Saved\./);
   assert.ok(button(ctx.FT.ui.bar, "Save").disabled);
@@ -611,7 +611,7 @@ test("feat: one press of Try in game saves and posts the recipe, also with nothi
   assert.ok(!tb.disabled);
   tb.fire("click");
   await flush();
-  assert.equal(calls[0].url, "/api/fight/try");
+  assert.equal(calls[0].url, "/api/behavior/try");
   assert.deepEqual(plain(calls[0].body), { recipe: plain(ctx.FT.recipe), restart: false });
   await ctx.ftLinkTo("fight", "q", "a", "end");
   assert.ok(!button(ctx.FT.ui.bar, "Save").disabled);
@@ -655,7 +655,7 @@ test("feat: Restart game in the notes posts the recipe with restart, and is the 
   assert.ok(rb && !rb.disabled);
   rb.fire("click");
   await flush();
-  assert.equal(calls[0].url, "/api/fight/try");
+  assert.equal(calls[0].url, "/api/behavior/try");
   assert.equal(calls[0].body.restart, true);
   const html = fs.readFileSync(path.resolve(here, "..", "index.html"), "utf8");
   assert.match(html, /\n\.ft-notes button \{[^}]*pointer-events: auto/);
@@ -676,7 +676,7 @@ test("feat: the page asks the game's state once on opening, every second while i
   await flush();
   assert.equal(gets.length, 2);
   assert.equal(timers.filter(t => t.on).length, 0);
-  win.DevTools.currentSub = () => "fight";
+  win.DevTools.currentSub = () => "behavior";
   await ctx.ftApplyHash(new URLSearchParams("level=fight"));
   await flush();
   assert.equal(gets.length, 3);
@@ -937,7 +937,7 @@ test("feat: Ctrl+Z and Ctrl+Y work with the focus on the page body, but not in a
   doc.activeElement = body;
   key(ctx, "z", body);
   assert.equal(ctx.FT.recipe.changes.length, 1);
-  win.DevTools.currentSub = () => "fight";
+  win.DevTools.currentSub = () => "behavior";
   key(ctx, "z", body);
   assert.equal(ctx.FT.recipe.changes.length, 0);
   key(ctx, "y", body);
@@ -1044,7 +1044,7 @@ test("feat: the page opens on the Overview with steps Overview, Fight and the sw
   assert.ok(!byId(root, "q"));
   assert.deepEqual(walk(root).filter(n => /\bft-pill\b/.test(n.className)).map(n => n.tagName + " " + n.textContent), ["BUTTON Notices Link", "BUTTON Loses Link"]);
   assert.equal(walk(ctx.FT.ui.svg).filter(n => /ft-wire/.test(n.attributes.class)).length, 6);
-  assert.match(textOf(ctx.FT.ui.side), /Edit detection, lose-sight, stuns, and HP below/);
+  assert.match(textOf(ctx.FT.ui.side), /Edit detection, lose-sight, stuns, HP, and behavior cards below/);
   button(ctx.FT.ui.bar, "+").fire("click");
   assert.equal(ctx.FT.ui.canvas.style.transform, "scale(1.2)");
   assert.ok(byId(root, "fight"));
@@ -1132,7 +1132,7 @@ test("feat: on the Overview nothing is dragged, linked or added, Undo and Save w
   assert.ok(!save.disabled);
   save.fire("click");
   await flush();
-  assert.equal(calls.at(-1).url, "/api/fight/save");
+  assert.equal(calls.at(-1).url, "/api/behavior/save");
   assert.deepEqual(plain(calls.at(-1).recipe.changes).map(c => c.path + "=" + c.to), ["S/Max=7", "S/CloseMax=7"]);
   assert.match(textOf(ctx.FT.ui.notes), /Saved\./);
   assert.ok(!button(ctx.FT.ui.bar, "Undo").disabled);
@@ -1206,4 +1206,161 @@ test("feat: raising Sight distance above Lose-sight distance auto-bumps Lose-sig
   o.arrows[2].values[0].value = 20;
   await ctx.ftApplyHash(new URLSearchParams("level=overview&card=loses"));
   assert.match(textOf(ctx.FT.ui.side), /Warning: Lose-sight distance is lower than Sight distance/);
+});
+
+test("feat: dynamic multi-level Overview lays out utility and extra states without overlap and builds dynamic breadcrumbs", async () => {
+  const o = OVR();
+  o.states.push(
+    { id: "utility", title: "Utility", kind: "wait", says: "Utility logic.", open: "utility", values: [], read_only: [] },
+    { id: "enraged", title: "Enraged", kind: "act", says: "Boss phase 2.", open: null, values: [], read_only: [] }
+  );
+  const v = view({ overview: o });
+  v.levels.push(
+    { id: "brain:wait", title: "Brain: Wait", graph: "brain:Wait", start: { name: "", label: "Start", to: "end", open: false, edge: null, locked: null }, cards: [], folded: [] },
+    { id: "utility", title: "Utility", graph: "utility", start: { name: "", label: "Start", to: "end", open: false, edge: null, locked: null }, cards: [], folded: [] },
+    { id: "action_root", title: "Action Root", graph: "action_root", start: { name: "", label: "Start", to: "end", open: false, edge: null, locked: null }, cards: [], folded: [] },
+    { id: "interrupt:die", title: "Interrupt: Die", graph: "interrupt:die", start: { name: "", label: "Start", to: "end", open: false, edge: null, locked: null }, cards: [], folded: [] }
+  );
+  const { ctx, root } = load(ok(v));
+  await ctx.ftApplyHash(new URLSearchParams(""));
+  const crumb = walk(ctx.FT.ui.bar).find(n => n.className === "ft-crumb");
+  assert.deepEqual(
+    walk(crumb).filter(n => n.tagName === "BUTTON").map(n => n.textContent),
+    ["Overview", "Fight", "Inside the hit", "Brain: Wait", "Utility", "Action Root", "Interrupt: Die"]
+  );
+  const lay = ctx.ftOvLayout(o);
+  const rects = [...lay.box.values()];
+  assert.equal(rects.length, 6);
+  for (let i = 0; i < rects.length; i++) {
+    for (let j = i + 1; j < rects.length; j++) {
+      assert.equal(overlap(rects[i], rects[j]), false, rects[i].node.id + " overlaps " + rects[j].node.id);
+    }
+  }
+  assert.ok(byId(root, "utility"));
+  assert.ok(byId(root, "enraged"));
+  walk(byId(root, "utility")).find(n => n.tagName === "BUTTON").fire("click");
+  assert.equal(ctx.FT.level, "utility");
+});
+
+test("feat: Overview behavior cards can be added, edited with params, and removed", async () => {
+  const bhDef = {
+    id: "clamp_hp",
+    name: "Clamp starting HP",
+    summary: "Caps HP at a fixed maximum.",
+    params: [{ key: "max_hp", name: "Max HP", unit: "HP", type: "s32", default: 12, not_tried: true, tried: "no" }]
+  };
+  const makeView = (active) => {
+    const o = OVR();
+    o.behaviors = active;
+    return view({ overview: o, behavior_cards: [bhDef] });
+  };
+  const activeCard = {
+    id: "clamp",
+    card: "clamp_hp",
+    name: "Clamp starting HP",
+    summary: "Caps HP at a fixed maximum.",
+    values: { max_hp: 12 },
+    params: [{ key: "max_hp", name: "Max HP", unit: "HP", type: "s32", value: 12, default: 12, changed: false, not_tried: true, tried: "no" }]
+  };
+  const answers = [ok(makeView([activeCard])), ok(makeView([{ ...activeCard, values: { max_hp: 20 } }])), ok(makeView([]))];
+  const { ctx, calls } = load(ok(makeView([])), () => answers.shift() || ok(makeView([])));
+  await ctx.ftApplyHash(new URLSearchParams("level=overview"));
+  button(ctx.FT.ui.side, "+ Add behavior card").fire("click");
+  const pick = walk(ctx.FT.ui.side).find(n => n.tagName === "BUTTON" && /Clamp starting HP/.test(textOf(n)));
+  assert.ok(pick);
+  pick.fire("click");
+  await flush();
+  assert.equal(calls[0].recipe.format, 2);
+  assert.deepEqual(plain(calls[0].recipe.changes), [{ op: "behavior", id: "clamp", card: "clamp_hp", values: { max_hp: 12 } }]);
+  assert.match(textOf(ctx.FT.ui.side), /Clamp starting HP[\s\S]*not tried/);
+  const inp = walk(ctx.FT.ui.side).find(n => n.tagName === "INPUT" && n.value === "12");
+  assert.ok(inp);
+  inp.value = "20";
+  inp.fire("change");
+  await flush();
+  assert.deepEqual(plain(calls[1].recipe.changes), [{ op: "behavior", id: "clamp", card: "clamp_hp", values: { max_hp: 20 } }]);
+  const rm = walk(ctx.FT.ui.side).find(n => n.tagName === "BUTTON" && n.textContent === "×");
+  assert.ok(rm);
+  rm.fire("click");
+  await flush();
+  assert.deepEqual(plain(calls[2].recipe.changes), []);
+});
+
+test("feat: action_root and blackboard params emit v2 ops and show read-only lock icons on IsInstanceParam fields", async () => {
+  const v = view({
+    action_root: [
+      {
+        row: "Run",
+        fields: [
+          field({ key: "Speed", name: "Speed", unit: "m/s", value: 4.5, scale: 1, not_tried: true, set: { op: "action_root", row: "Run", prop: "Speed" } }),
+          field({ key: "InstPtr", name: "InstPtr", unit: "", value: "ptr", scale: 1, read_only: "Instance parameter (set by map placement)", set: null })
+        ]
+      }
+    ]
+  });
+  v.levels.push({
+    id: "action_root",
+    title: "Action Root",
+    graph: "action_root",
+    start: { name: "", label: "Start", to: "end", open: false, edge: null, locked: null },
+    cards: [],
+    folded: [],
+    blackboard: [
+      { key: "AlertRadius", type: "f32", value: 15, read_only: null, not_tried: true, tried: "no", set: { op: "blackboard", in: "action_root", key: "AlertRadius" } },
+      { key: "IsHomeLocked", type: "bool", value: true, read_only: "Instance parameter (IsInstanceParam)", not_tried: true, tried: "no", set: null }
+    ]
+  });
+  const { ctx, calls } = load(ok(v), () => ok(v));
+  await ctx.ftApplyHash(new URLSearchParams("level=action_root"));
+  const sideText = textOf(ctx.FT.ui.side);
+  assert.match(sideText, /Action Root/);
+  assert.match(sideText, /Blackboard \(2\)/);
+  assert.match(sideText, /not tried/);
+  const locks = walk(ctx.FT.ui.side).filter(n => n.className === "ft-lock");
+  assert.equal(locks.length, 2);
+  assert.match(locks[1].title, /IsInstanceParam/);
+  const inputs = walk(ctx.FT.ui.side).filter(n => n.tagName === "INPUT");
+  assert.equal(inputs.length, 2);
+  inputs[0].value = "6.5";
+  inputs[0].fire("change");
+  await flush();
+  assert.equal(calls[0].recipe.format, 2);
+  assert.deepEqual(plain(calls[0].recipe.changes), [{ op: "action_root", row: "Run", prop: "Speed", to: 6.5 }]);
+  inputs[1].value = "25";
+  inputs[1].fire("change");
+  await flush();
+  assert.deepEqual(plain(calls[1].recipe.changes), [
+    { op: "action_root", row: "Run", prop: "Speed", to: 6.5 },
+    { op: "blackboard", in: "action_root", key: "AlertRadius", to: 25 }
+  ]);
+});
+
+test("feat: enemy selector filters 42+ custom enemies by name or ID without losing current selection", async () => {
+  const enemies = Array.from({ length: 45 }, (_, i) => ({
+    enemy: i === 0 ? "Enemy_C_MoblinClub" : "Enemy_C_Custom" + i,
+    base: "Enemy_Base" + i,
+    name: i === 0 ? "Club Moblin" : i === 42 ? "Grow Keese" : "Custom Enemy " + i,
+    has_recipe: i === 0
+  }));
+  const { ctx } = load(ok(view()));
+  ctx.FT.enemies = enemies;
+  await ctx.ftOpen();
+  const search = walk(ctx.FT.ui.bar).find(n => n.className === "ft-search");
+  const sel = walk(ctx.FT.ui.bar).find(n => n.tagName === "SELECT" && n.className === "ft-who");
+  assert.ok(search && sel);
+  assert.equal(sel.children.length, 45);
+  search.value = "grow";
+  search.fire("input");
+  assert.deepEqual(sel.children.map(o => o.value), ["Enemy_C_MoblinClub", "Enemy_C_Custom42"]);
+  assert.equal(sel.value, "Enemy_C_MoblinClub");
+});
+
+test("feat: fight.js contains zero comments and zero unsafe DOM sinks", () => {
+  for (const bad of ["innerHTML", "outerHTML", "insertAdjacentHTML", "document.write"]) {
+    assert.equal(src.includes(bad), false, "fight.js must not contain " + bad);
+  }
+  assert.equal(/\beval\s*\(/.test(src), false, "fight.js must not call eval");
+  assert.equal(src.includes("/*"), false, "fight.js must not contain block comments");
+  const stripped = src.replace(/https?:\/\/[^\s"']+/g, "");
+  assert.equal(stripped.includes("//"), false, "fight.js must not contain line comments");
 });
