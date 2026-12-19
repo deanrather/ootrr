@@ -30,17 +30,22 @@ pub const BEAM_BB_INFO_OWN: &str = "Component/Blackboard/BlackboardInfo/BeamosBe
 pub const BEAM_BB_INFO_CLONE: &str = "Component/Blackboard/BlackboardInfo/BeamosBeam_C_Gohma.engine__component__BlackboardInfo.bgyml";
 pub const UTILITY_OWN: &str = "AI/Enemy_DungeonBoss_Gohma.utility.root.ainb";
 pub const BASIC_ATTACK_OWN: &str = "AI/DungeonBossGohma.action.basicattack.module.ainb";
+pub const CIRCLE_SUMMON_OWN: &str = "AI/DungeonBossGohma_CircleMoveAndSummonLarva.actionseq.root.ainb";
+pub const HOLDER_OWN: &str = "Component/ActorHolderParam/Enemy_DungeonBoss_Gohma.game__component__ActorHolderParam.bgyml";
 pub const MOVEMENT_OWN: &str = "BSA/MovementParam/Enemy_DungeonBoss_Gohma.game__bsa__MovementParam.bgyml";
 pub const EYE_BONE: &str = "Eyeball";
 pub const BEAM_KEY: &str = "Beam";
 pub const EGG_KEY: &str = "Egg";
+pub const GROUND_EGG_KEY: &str = "GroundEgg";
+pub const GROUND_EGG_MAX: i32 = 2;
+pub const CEILING_WAIT_FRAMES: f32 = 360.0;
 pub const WAIT_OPEN_FRAMES: f32 = 75.0;
 pub const BURST_ONE_FRAMES: f32 = 75.0;
 pub const WAIT_DOUBLE_FRAMES: f32 = 45.0;
 pub const BURST_TWO_FRAMES: f32 = 60.0;
 pub const WAIT_MELEE_FRAMES: f32 = 90.0;
 pub const BEAM_RANGE: f32 = 50.0;
-pub const BEAM_RADIUS_SCALE: f32 = 2.0;
+pub const BEAM_RADIUS_SCALE: f32 = 2.5;
 pub const BEAM_DAMAGE: i32 = 8;
 pub const LAND_BATTLE_VERB: i32 = 12;
 pub const STUN_ATTR: i32 = 3;
@@ -49,6 +54,7 @@ pub const NOTE: &str = "Dark Souls Queen Gohma: upgrades Queen Gohma with sweepi
 
 const BOOL_SEL: u16 = 7;
 const COUNTER: &str = "ExecuteGenericCounter";
+const SET_BUSY: &str = "ExecuteGenericSetResultBusy";
 const PREPARE: &str = "ExecuteShooterPrepare";
 const SHOOT: &str = "OneShotShooterShoot";
 const SLEEP: &str = "OneShotShooterRequestSleep";
@@ -56,10 +62,13 @@ const HOLDER_CREATE: &str = "OneShotActorHolderTryRequestCreateActor";
 const HOLDER_WAKE: &str = "OneShotActorHolderTryCancelSleepActor";
 const Q_BONE_MTX: &str = "QueryModelGetBoneMatrix34f";
 const Q_MTX_SPLIT: &str = "QueryMathMtx34fToVec3fMat33f";
+const Q_TARGET: &str = "QueryTargetGetTargetInfoActor";
+const Q_CALC_ROT: &str = "QueryMathCalcRotTowardTarget";
 const Q_BRAIN_VERB: &str = "QueryBSAIsBrainVerb";
 const Q_ACT_ATTR: &str = "QueryBSAIsActionVerbAttribute";
 const Q_INVERT: &str = "QueryInvertBool";
 const Q_AND: &str = "QueryLogicalConjunction";
+const ACTOR_ID: &str = "engine::actor::ActorId";
 const OVER: &str = "bb::OverwriteParam";
 const MAT33: &str = "const sead::Matrix33f";
 const MAT34: &str = "const sead::Matrix34f";
@@ -102,8 +111,8 @@ fn counter_node(a: &mut Ainb, seed: &str, frames: f32) -> Res<usize> {
     )
 }
 
-fn prepare_beam(a: &mut Ainb, seed: &str, beam_k: &[u8], bone_k: &[u8]) -> Res<usize> {
-    a.add_node(
+fn prepare_beam(a: &mut Ainb, seed: &str, beam_k: &[u8], empty_k: &[u8], q_split: usize, q_aim: usize) -> Res<usize> {
+    let n: usize = a.add_node(
         &Spec::node(PREPARE, seed)
             .prop(1, "IsSuccessOnPrepare", flag(false))
             .idle(0, "ShootedIndex", (-1i32).to_le_bytes().to_vec())
@@ -111,12 +120,15 @@ fn prepare_beam(a: &mut Ainb, seed: &str, beam_k: &[u8], bone_k: &[u8]) -> Res<u
             .constant(1, "IsSetParentChildDependency", flag(true))
             .idle(2, "PrepareScale", (-1.0f32).to_le_bytes().to_vec())
             .constant(3, "ActorName", beam_k.to_vec())
-            .constant(3, "TrackBoneName", bone_k.to_vec())
-            .idle(4, "PreparePos", xyz(0.0, 0.0, 0.0))
+            .constant(3, "TrackBoneName", empty_k.to_vec())
+            .linked(4, "PreparePos", q_split, 0)
             .idle_ptr("OverwriteParam", OVER)
-            .idle_ptr("PrepareRot", MAT33)
+            .linked_ptr("PrepareRot", MAT33, q_aim)
             .spare(0, "ShootableIndex"),
-    )
+    )?;
+    feed(a, q_split, n, "Translation")?;
+    feed(a, q_aim, n, "Rotation")?;
+    Ok(n)
 }
 
 fn shoot_beam(a: &mut Ainb, seed: &str, beam_k: &[u8]) -> Res<usize> {
@@ -247,6 +259,45 @@ pub fn movement_param(base: &[u8]) -> Res<Vec<u8>> {
     y.write()
 }
 
+pub fn actor_holder_param(base: &[u8]) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(base)?;
+    let settings: &mut Node = y.root.get_mut("ActorHoldSettings").ok_or(E::Format("gohma laser: ActorHolderParam has no ActorHoldSettings"))?;
+    let mut ground: Node = settings.get(EGG_KEY).ok_or(E::Format("gohma laser: ActorHoldSettings has no Egg"))?.clone();
+    ground.set("MaxActors", Node::I32(GROUND_EGG_MAX));
+    settings.set(GROUND_EGG_KEY, ground);
+    y.write()
+}
+
+pub fn circle_summon(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    let busy_ids: Vec<usize> = a.find_els(SET_BUSY);
+    if busy_ids.len() != 1 {
+        return Err(E::Msg(format!("gohma laser: expected 1 {SET_BUSY} in circle_summon, got {}", busy_ids.len())));
+    }
+    let busy: u32 = busy_ids[0] as u32;
+    let limit: usize = counter_node(&mut a, &format!("{SEED} ceiling_limit"), CEILING_WAIT_FRAMES)?;
+    let mut retargeted: usize = 0;
+    for idx in 0..a.params.len() {
+        if a.el_type(idx) == BOOL_SEL {
+            let b: usize = a.params[idx].pl[2][1] as usize;
+            let n: usize = a.params[idx].pl[2][0] as usize;
+            if let Some(slice) = a.params[idx].plugs.get_mut(b..b + n) {
+                for p in slice.iter_mut() {
+                    if p.a == busy {
+                        p.a = limit as u32;
+                        retargeted += 1;
+                    }
+                }
+            }
+        }
+    }
+    if retargeted != 1 {
+        return Err(E::Msg(format!("gohma laser: expected 1 ceiling busy plug, retargeted {retargeted}")));
+    }
+    rb::sound(&a, format_args!("gohma circle_summon: "), "; ")?;
+    rb::graph(&a, rb::Keep::Links, E::Format("gohma laser: written circle_summon graph does not read back"))
+}
+
 pub fn basic_attack(raw: &[u8]) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(raw)?;
     let mut waits: usize = 0;
@@ -297,13 +348,14 @@ pub fn utility_root(raw: &[u8]) -> Res<Vec<u8>> {
     let s = |n: &str| -> String { format!("{SEED} {n}") };
     let beam_k: Vec<u8> = key(&mut a, BEAM_KEY);
     let bone_k: Vec<u8> = key(&mut a, EYE_BONE);
-    let egg_k: Vec<u8> = key(&mut a, EGG_KEY);
+    let empty_k: Vec<u8> = key(&mut a, "");
+    let egg_k: Vec<u8> = key(&mut a, GROUND_EGG_KEY);
 
     let bone_seed: String = s("eye_bone");
     let mut bone_spec: Spec = Spec::node(Q_BONE_MTX, &bone_seed)
         .prop(1, "IsIgnoreNotBoneExistsError", flag(false))
         .prop(1, "OutputOnlyOnEnter", flag(false))
-        .prop(3, "BoneName", bone_k.clone())
+        .prop(3, "BoneName", bone_k)
         .spare(1, "IsValid")
         .out_ptr("Mat34F", MAT34);
     bone_spec.role = QUERY;
@@ -315,6 +367,33 @@ pub fn utility_root(raw: &[u8]) -> Res<Vec<u8>> {
             .spare_ptr("Rotation", MAT33),
     )?;
     feed(&mut a, q_bone, q_split, "Mat34F")?;
+    let q_target: usize = a.add_node(
+        &Spec::query(Q_TARGET, &s("target_info"))
+            .idle(0, "TargetSlot", 0i32.to_le_bytes().to_vec())
+            .spare(0, "Affinity")
+            .spare(1, "isForbidAttackPermission")
+            .spare(1, "IsTargetInfoUpToDate")
+            .spare(1, "IsValidTargetInfo")
+            .spare(2, "FrameTimeSinceLastUpdate")
+            .spare(2, "FrameTimeSinceTargetSet")
+            .out(4, "LastUpdatedAttackPos")
+            .spare(4, "LastUpdatedLinearVelocity")
+            .spare(4, "LastUpdatedLookAtPos")
+            .spare(4, "LastUpdatedPos")
+            .spare_ptr("ActorId", ACTOR_ID)
+            .spare_ptr("LastUpdatedRot", MAT33)
+            .spare_ptr("PerceptionEmitterID", U32_PTR)
+            .spare_ptr("TransceiverID", U32_PTR),
+    )?;
+    let q_aim: usize = a.add_node(
+        &Spec::query(Q_CALC_ROT, &s("aim_rot"))
+            .linked(4, "FromPos", q_split, 0)
+            .linked(4, "TargetPos", q_target, 0)
+            .constant(4, "UpVec", xyz(0.0, 1.0, 0.0))
+            .out_ptr("Rotation", MAT33),
+    )?;
+    feed(&mut a, q_split, q_aim, "Translation")?;
+    feed(&mut a, q_target, q_aim, "LastUpdatedAttackPos")?;
 
     let create_eggs: usize = a.add_node(
         &Spec::node(HOLDER_CREATE, &s("create_eggs"))
@@ -324,13 +403,13 @@ pub fn utility_root(raw: &[u8]) -> Res<Vec<u8>> {
             .constant(3, "Key", egg_k.clone()),
     )?;
     let wait_open: usize = counter_node(&mut a, &s("wait_open"), WAIT_OPEN_FRAMES)?;
-    let prep_1: usize = prepare_beam(&mut a, &s("prep_1"), &beam_k, &bone_k)?;
+    let prep_1: usize = prepare_beam(&mut a, &s("prep_1"), &beam_k, &empty_k, q_split, q_aim)?;
     let shoot_1: usize = shoot_beam(&mut a, &s("shoot_1"), &beam_k)?;
     let hold_1: usize = counter_node(&mut a, &s("hold_1"), BURST_ONE_FRAMES)?;
     let sleep_1: usize = sleep_beam(&mut a, &s("sleep_1"), &beam_k, false)?;
     let egg_0: usize = wake_egg(&mut a, &s("egg_0"), 0, &egg_k, q_split)?;
     let wait_double: usize = counter_node(&mut a, &s("wait_double"), WAIT_DOUBLE_FRAMES)?;
-    let prep_2: usize = prepare_beam(&mut a, &s("prep_2"), &beam_k, &bone_k)?;
+    let prep_2: usize = prepare_beam(&mut a, &s("prep_2"), &beam_k, &empty_k, q_split, q_aim)?;
     let shoot_2: usize = shoot_beam(&mut a, &s("shoot_2"), &beam_k)?;
     let hold_2: usize = counter_node(&mut a, &s("hold_2"), BURST_TWO_FRAMES)?;
     let sleep_2: usize = sleep_beam(&mut a, &s("sleep_2"), &beam_k, false)?;
@@ -445,12 +524,16 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) 
     let gohma_ap: Vec<u8> = gohma_actor_param(&get(&gohma_base, &gohma_own)?.data)?;
     let util_data: Vec<u8> = utility_root(&get(&gohma_base, UTILITY_OWN)?.data)?;
     let attack_data: Vec<u8> = basic_attack(&get(&gohma_base, BASIC_ATTACK_OWN)?.data)?;
+    let circle_data: Vec<u8> = circle_summon(&get(&gohma_base, CIRCLE_SUMMON_OWN)?.data)?;
+    let holder_data: Vec<u8> = actor_holder_param(&get(&gohma_base, HOLDER_OWN)?.data)?;
     let move_data: Vec<u8> = movement_param(&get(&gohma_base, MOVEMENT_OWN)?.data)?;
     let mut gohma_es: Vec<Entry> = gohma_base.clone();
     replace_or_push(&mut gohma_es, SHOOTER_CLONE, shooter_data.clone());
     replace_or_push(&mut gohma_es, &gohma_own, gohma_ap.clone());
     replace_or_push(&mut gohma_es, UTILITY_OWN, util_data.clone());
     replace_or_push(&mut gohma_es, BASIC_ATTACK_OWN, attack_data.clone());
+    replace_or_push(&mut gohma_es, CIRCLE_SUMMON_OWN, circle_data.clone());
+    replace_or_push(&mut gohma_es, HOLDER_OWN, holder_data.clone());
     replace_or_push(&mut gohma_es, MOVEMENT_OWN, move_data.clone());
     let gohma_raw: Vec<u8> = sarc::write(&gohma_es)?;
     m.sizes.push((SHOOTER_CLONE.to_string(), file_size(rst, &beamos_near, SHOOTER_CLONE, shooter_data.len())?));
@@ -458,6 +541,8 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) 
         (gohma_own.as_str(), gohma_ap.len()),
         (UTILITY_OWN, util_data.len()),
         (BASIC_ATTACK_OWN, attack_data.len()),
+        (CIRCLE_SUMMON_OWN, circle_data.len()),
+        (HOLDER_OWN, holder_data.len()),
         (MOVEMENT_OWN, move_data.len()),
     ] {
         m.sizes.push((p.to_string(), file_size(rst, &gohma_near, p, len)?));
@@ -510,5 +595,10 @@ mod tests {
         let ba_raw: &[u8] = &get(&g_es, BASIC_ATTACK_OWN).unwrap().data;
         let ba: Ainb = Ainb::parse(ba_raw).unwrap();
         assert_eq!(crate::ainb::audit(&ba).len(), 0);
+        let cs_raw: &[u8] = &get(&g_es, CIRCLE_SUMMON_OWN).unwrap().data;
+        let cs: Ainb = Ainb::parse(cs_raw).unwrap();
+        assert_eq!(crate::ainb::audit(&cs).len(), 0);
+        assert_eq!(a.find_els(Q_CALC_ROT).len(), 1);
+        assert_eq!(a.find_els(Q_TARGET).len(), 1);
     }
 }
