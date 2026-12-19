@@ -51,8 +51,8 @@ const SEQUENTIAL: u16 = 2;
 const FLY_FRAMES: f32 = 45.0;
 const FLY_RATIO: f32 = 0.14;
 const FADE_FRAMES: i32 = 45;
-const CAM_FRAMES: i32 = 60;
-const HOLD_FRAMES: i32 = 75;
+const CAM_FRAMES: i32 = 90;
+const HOLD_FRAMES: i32 = 150;
 pub const PLAYER_HEAP: i32 = 0x4000;
 pub const FAIRY_HEAP: i32 = 0x8000;
 
@@ -249,6 +249,23 @@ fn fly_timer_to(a: &mut Ainb, tag: &str, own_pos: usize, dst_pos: usize) -> Res<
     approach_spec.role = QUERY;
     let approach: usize = a.add_node(&approach_spec)?;
     let move_pos: usize = a.add_node(&Spec::node(FORCE_POS, &format!("{tag} step")).linked(4, "Destination", approach, 0))?;
+    let wait_cmd: Vec<u8> = a.pool.add("Wait").to_le_bytes().to_vec();
+    let empty_str: Vec<u8> = a.pool.add("").to_le_bytes().to_vec();
+    let fly_as: usize = a.add_node(
+        &Spec::node(PLAY_AS, &format!("{tag} wait as"))
+            .prop(1, "BusyUntilFinished", flag(false))
+            .prop(1, "IsIgnoreSameCommand", flag(true))
+            .prop(2, "PlayRate", 1.0f32.to_le_bytes().to_vec())
+            .prop(3, "ASCommand", wait_cmd)
+            .prop(3, "Partial", empty_str),
+    )?;
+    let fly_both: usize = a.add_node(
+        &Spec::composite(PARALLEL, &format!("{tag} move and wait"))
+            .prop(0, "EndPolicy", vec![0; 4])
+            .prop(0, "ResultPolicy", vec![0; 4])
+            .kid(move_pos, "")
+            .kid(fly_as, ""),
+    )?;
     let done: usize = a.add_node(&Spec::node(IDLE, &format!("{tag} done")))?;
     a.add_node(
         &Spec::node(TIMER, &format!("{tag} timer"))
@@ -260,7 +277,7 @@ fn fly_timer_to(a: &mut Ainb, tag: &str, own_pos: usize, dst_pos: usize) -> Res<
             .prop(2, "RandomAddCountFrames", 0f32.to_le_bytes().to_vec())
             .spare(2, "CurrentFrame")
             .spare(2, "FinishFrame")
-            .kid(move_pos, "NotFinish")
+            .kid(fly_both, "NotFinish")
             .kid(done, "Finish"),
     )
 }
@@ -285,7 +302,7 @@ fn play_resurrection(a: &mut Ainb, seed: &str) -> Res<usize> {
     let empty_str: Vec<u8> = a.pool.add("").to_le_bytes().to_vec();
     a.add_node(
         &Spec::node(PLAY_AS, seed)
-            .prop(1, "BusyUntilFinished", flag(false))
+            .prop(1, "BusyUntilFinished", flag(true))
             .prop(1, "IsIgnoreSameCommand", flag(false))
             .prop(2, "PlayRate", 1.0f32.to_le_bytes().to_vec())
             .prop(3, "ASCommand", res_cmd)
@@ -595,7 +612,7 @@ mod tests {
         let rev_a: Ainb = Ainb::parse(rev_raw).unwrap();
         assert!(audit(&rev_a).is_empty(), "revival fairy audit failed");
         let rev_txt: String = show(&rev_a);
-        for needle in [CLEAR_BIND, SEARCH_ACTOR, ACTOR_POS, APPROACH, FORCE_POS, SET_BIND, TARGET_VALID, TARGET_NAME, TARGET_POS, "Resurrection"] {
+        for needle in [CLEAR_BIND, SEARCH_ACTOR, ACTOR_POS, APPROACH, FORCE_POS, SET_BIND, TARGET_VALID, TARGET_NAME, TARGET_POS, "Wait", "Resurrection"] {
             assert!(rev_txt.contains(needle), "{needle} missing in revival fairy graph");
         }
         assert!(patch_revival_fairy(rev_raw).is_err(), "revival double patch refused");
