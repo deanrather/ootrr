@@ -33,6 +33,7 @@
   "enemy_souls_mode": {"regional": {"randomness": -1}},
   "enemy_spawn_combo": {"true": {"randomness": 1, "difficulty": 1}},
   "enemy_speed": [{"at": 75, "difficulty": -10}, {"at": 100}, {"at": 200, "difficulty": 7}],
+  "extra_hazards": {"true": {"difficulty": 4}},
   "fairy_helps_enemies": {"true": {"difficulty": 20}},
   "fairy_prices": {"wallet": {"randomness": 1, "difficulty": 1}},
   "fireball_storms": {"true": {"randomness": 2, "difficulty": 1}},

@@ -269,6 +269,8 @@ fn difficulty() -> Vec<Setting> {
             .tip("Talon's cucco game has more cuccos and only 20 seconds."),
         Setting::toggle(d::FIREBALLS_NUM, d::FIREBALLS, "difficulty", "Fireball Storms", false)
             .tip("Fireballs rain down in parts of Hyrule Field, the desert, Death Mountain Trail and the castle garden."),
+        Setting::toggle(d::EXTRA_HAZARDS_NUM, d::EXTRA_HAZARDS, "difficulty", "Extra Hazards", false)
+            .tip("Adds floor spikes, spinning blades, fire traps and Dodongo fire boulders to dungeons, plus more boulders and Fire Keese on Death Mountain Trail."),
         Setting::toggle(d::SPAWN_COMBO_NUM, d::SPAWN_COMBO, "difficulty", "Enemy Spawn Combo", false)
             .tip("Hold both sticks in and press D-pad Down to spawn a random enemy, or Up for the same kind again."),
         Setting::toggle(d::VOLVAGIA_NUM, d::VOLVAGIA, "difficulty", "Volvagia Roams Hyrule Field", false)
