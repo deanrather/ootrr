@@ -32,8 +32,8 @@
       "properties": {
         "kind": { "const": "other" },
         "what": { "type": "string", "minLength": 1 },
-        "hash": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
-        "pos": { "$ref": "#/$defs/point" },
+        "hash": { "type": "string", "pattern": "^[0-9a-f]{16}$", "x-from-game": true },
+        "pos": { "$ref": "#/$defs/point", "x-from-game": true },
         "name": { "type": "string", "minLength": 1 },
         "map": { "type": "string", "minLength": 1 }
       }
@@ -45,8 +45,8 @@
       "required": ["kind"],
       "properties": {
         "kind": { "enum": ["door", "chest", "wall", "ice", "net"] },
-        "hash": { "$ref": "#/$defs/hash" },
-        "pos": { "$ref": "#/$defs/point" },
+        "hash": { "$ref": "#/$defs/hash", "x-from-game": true },
+        "pos": { "$ref": "#/$defs/point", "x-from-game": true },
         "name": { "type": "string", "minLength": 1 },
         "map": { "description": "The Banc map the target stands in, with its age part (KokiriForest_Child).", "type": "string", "minLength": 1 },
         "instance": { "description": "On a door: the instance name of the entry door Enemy Souls keeps with it.", "type": "string", "minLength": 1 },
@@ -134,9 +134,9 @@
       "properties": {
         "source": { "enum": ["vanilla", "extra"] },
         "setting": { "type": ["string", "null"] },
-        "map": { "type": "string", "minLength": 1 },
+        "map": { "type": "string", "minLength": 1, "x-from-game": true },
         "room": { "type": ["integer", "null"] },
-        "module": { "type": ["string", "null"] },
+        "module": { "type": ["string", "null"], "x-from-game": true },
         "timed": { "type": "boolean" },
         "opens": {
           "description": "What the logic gains when the gate opens. null: not traced yet, so its guards stay vanilla. An object with three empty lists: traced, the gate guards nothing.",
