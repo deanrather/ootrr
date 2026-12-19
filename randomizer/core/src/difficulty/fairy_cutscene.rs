@@ -347,15 +347,15 @@ fn clone_cam_params(f: &Flow) -> Res<Cont> {
     let mut c: Cont = found.ok_or(E::Format("fairy cutscene: DmF_SY_GameOver lacks Player_Event camera template"))?.clone();
     set_item(&mut c, "IsWaitEnd", Val::Bool(TRUE));
     set_item(&mut c, "MoveTime", Val::Int(CAM_FRAMES));
-    set_item(&mut c, "PosVectorSetType", Val::Int(1));
+    set_item(&mut c, "PosVectorSetType", Val::Int(3));
     set_item(&mut c, "AtVectorSetType", Val::Int(3));
     set_item(&mut c, "Actor1ActorName", Val::Str(REVIVAL_ACTOR.to_string()));
     set_item(&mut c, "Actor1InstanceName", Val::Str(String::new()));
+    set_item(&mut c, "PosVector", Val::Floats(vec![0.0, 2.2, -4.5]));
     set_item(&mut c, "AtVector", Val::Floats(vec![0.0, 0.8, 0.0]));
-    set_item(&mut c, "PosVector", Val::Floats(vec![0.0, 0.0, 0.0]));
     set_item(&mut c, "IsAtVectorReferenceActorPosOnce", Val::Bool(FALSE));
-    set_item(&mut c, "IsPosVectorReferenceActorPosOnce", Val::Bool(TRUE));
-    set_item(&mut c, "TargetFovy", Val::Float(45.0));
+    set_item(&mut c, "IsPosVectorReferenceActorPosOnce", Val::Bool(FALSE));
+    set_item(&mut c, "TargetFovy", Val::Float(50.0));
     Ok(c)
 }
 
@@ -382,16 +382,18 @@ pub fn patch_gameover_flow(raw: &[u8]) -> Res<Vec<u8>> {
     let (ppa, pp_end): (u16, u16) = find_actor_action(f, POST_PROC, END_FILTER)?;
     let (ca, cm): (u16, u16) = find_actor_action(f, CAMERA, MOVE_CAM)?;
     let (sa, sw): (u16, u16) = find_actor_action(f, SYSTEM, WAIT)?;
+    let (fa, fpart): (u16, u16) = flows::action(f, REVIVAL_ACTOR, "EventTriggerParticipateEvent")?;
     let cam_params: Cont = clone_cam_params(f)?;
     let hold: u16 = f.push(
         format!("{MARK}Hold"),
         Kind::Action { next: old_next, actor: sa, act: sw, params: cont(vec![("Frames", Val::Int(HOLD_FRAMES)), ("IsWaitEnd", Val::Bool(TRUE))]) },
     )?;
     let cam: u16 = f.push(format!("{MARK}Cam"), Kind::Action { next: hold, actor: ca, act: cm, params: Some(cam_params) })?;
+    let part: u16 = f.push(format!("{MARK}Part"), Kind::Action { next: cam, actor: fa, act: fpart, params: None })?;
     let fade: u16 = f.push(
         format!("{MARK}Fade"),
         Kind::Action {
-            next: cam,
+            next: part,
             actor: ppa,
             act: pp_end,
             params: cont(vec![("IsWaitEnd", Val::Bool(FALSE)), ("RequiredFrame", Val::Int(FADE_FRAMES)), ("StartRadius", Val::Float(0.6)), ("EndRadius", Val::Float(1.8))]),
