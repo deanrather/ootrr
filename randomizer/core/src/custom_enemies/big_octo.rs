@@ -68,9 +68,9 @@ const REACT_CELLS: [&str; 10] = [
 
 pub const ORBIT_RADIUS: f32 = 2.5;
 pub const MIN_ORBIT_RADIUS: f32 = 1.5;
-pub const MAX_ORBIT_RADIUS: f32 = 4.5;
+pub const MAX_ORBIT_RADIUS: f32 = 3.0;
 const WALL_ANGLE_THRESHOLD: f32 = 70.0;
-const WALL_COOLDOWN_FRAMES: f32 = 45.0;
+const WALL_COOLDOWN_FRAMES: f32 = 120.0;
 const PERC_REF: &str = "PerceptionReceiverRef";
 const BSA_REF: &str = "BSARef";
 const BB_REF: &str = "BlackboardRef";
@@ -443,7 +443,7 @@ pub fn patch_damage_params(raw: &[u8]) -> Res<Vec<u8>> {
         return Err(E::Format("big octo fix: unexpected DamageCalculatorExtensionType"));
     }
     let grd_slot: Slot = find(&top, GRD_EXT_KEY).ok_or(E::Format("big octo fix: DamageParameters lacks GuardCalculatorExtensionType"))?;
-    if grd_slot.ty != BYML_U32 || (grd_slot.val != EXT_BIG_OCTO && grd_slot.val != EXT_NONE) {
+    if grd_slot.ty != BYML_U32 || grd_slot.val != EXT_BIG_OCTO {
         return Err(E::Format("big octo fix: unexpected GuardCalculatorExtensionType"));
     }
     let ext_dmg: Slot = find(&top, EXTERNAL).ok_or(E::Format("big octo fix: DamageParameters lacks ExternalDamageParameters"))?;
@@ -467,11 +467,9 @@ pub fn patch_damage_params(raw: &[u8]) -> Res<Vec<u8>> {
         return Err(E::Format("big octo fix: DamageRates missing positive Hammer rate"));
     }
     let mut out: Vec<u8> = raw.to_vec();
-    for at in [dmg_slot.at, grd_slot.at] {
-        out.get_mut(at..at + 4)
-            .ok_or(E::Format("big octo fix: DamageParameters offset out of bounds"))?
-            .copy_from_slice(&EXT_NONE.to_le_bytes());
-    }
+    out.get_mut(dmg_slot.at..dmg_slot.at + 4)
+        .ok_or(E::Format("big octo fix: DamageParameters offset out of bounds"))?
+        .copy_from_slice(&EXT_NONE.to_le_bytes());
     for at in [hook_off, arrow_off] {
         out.get_mut(at..at + 4)
             .ok_or(E::Format("big octo fix: DamageRates offset out of bounds"))?
@@ -642,7 +640,7 @@ mod tests {
         let d: Doc = Doc::open(dmg).unwrap();
         let top: Vec<(String, Slot)> = d.map(d.root().unwrap()).unwrap();
         assert_eq!(find(&top, DMG_EXT_KEY).unwrap().val, EXT_NONE);
-        assert_eq!(find(&top, GRD_EXT_KEY).unwrap().val, EXT_NONE);
+        assert_eq!(find(&top, GRD_EXT_KEY).unwrap().val, EXT_BIG_OCTO);
         let ext: Slot = find(&top, EXTERNAL).unwrap();
         let rates: Slot = find(&d.map(ext).unwrap(), RATES).unwrap();
         let map: Vec<(u32, Slot)> = d.hash(rates).unwrap();
