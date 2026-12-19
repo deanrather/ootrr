@@ -193,14 +193,14 @@ fn blackboard_json(a: &Ainb, graph: &str, instance_keys: &Set<String>) -> J {
     J::Arr(items)
 }
 
-fn level_json(a: &Ainb, lv: &Level, instance_keys: &Set<String>) -> J {
+fn level_json(id: &str, a: &Ainb, lv: &Level, instance_keys: &Set<String>) -> J {
     let folded: Vec<J> = lv
         .folded
         .iter()
         .map(|f| J::obj().with("name", J::from(f.name.as_str())).with("says", J::from(f.says.as_str())).with("class", J::from(f.class.as_str())).with("no_name", J::Bool(f.no_name)).with("count", J::Int(f.nodes.len() as i64)).with("nodes", ints(&f.nodes)))
         .collect();
     J::obj()
-        .with("id", J::from(lv.id))
+        .with("id", J::from(id))
         .with("title", J::from(lv.title.as_str()))
         .with("graph", J::from(lv.graph.as_str()))
         .with("start", exit_json(a, &lv.start))
@@ -300,6 +300,7 @@ fn graph_in(es: &[Entry], name: &str) -> Result<Ainb, String> {
     Ainb::parse(&e.data).map_err(|x| x.to_string())
 }
 
+#[cfg(test)]
 fn module_name(es: &[Entry]) -> Result<String, String> {
     let m: Vec<&str> = es.iter().map(|e| e.name.as_str()).filter(|n| n.starts_with("AI/") && n.to_ascii_lowercase().ends_with(MODULE_END)).collect();
     match m.as_slice() {
@@ -313,6 +314,7 @@ pub struct Graphs {
     pub module: Ainb,
 }
 
+#[cfg(test)]
 fn graphs_of(es: &[Entry], fight: &str, module: &str) -> Result<Graphs, String> {
     Ok(Graphs { fight: graph_in(es, fight)?, module: graph_in(es, module)? })
 }
@@ -335,6 +337,7 @@ fn enrich_level(a: &Ainb, lv: &mut Level, names: &Names, instance_keys: &Set<Str
             let extra: Vec<Fd> = fields::auto_fields(a, c.main, names, &c.fields, instance_keys);
             c.fields.extend(extra);
         }
+        fill_says(c);
     }
 }
 
@@ -376,6 +379,7 @@ struct Slot {
     name: String,
     unit: String,
     value: Option<f64>,
+    text: Option<String>,
 }
 
 fn fill_in(says: &str, vals: &[Slot]) -> String {
@@ -385,10 +389,11 @@ fn fill_in(says: &str, vals: &[Slot]) -> String {
         if !slots.iter().any(|x| s.contains(x.as_str())) {
             continue;
         }
-        let t: String = match v.value {
-            Some(x) if fields::any_way(&v.unit, x) => return fields::ANY_WAY.to_string(),
-            Some(x) => format!("{}", fields::round(x)),
-            None => {
+        let t: String = match (v.value, v.text.as_deref()) {
+            (Some(x), _) if fields::any_way(&v.unit, x) => return fields::ANY_WAY.to_string(),
+            (Some(x), _) => format!("{}", fields::round(x)),
+            (None, Some(txt)) if !txt.is_empty() => txt.to_string(),
+            _ => {
                 for x in &slots {
                     s = s.replace(&format!("{x}{}", v.unit), x);
                 }
@@ -403,11 +408,25 @@ fn fill_in(says: &str, vals: &[Slot]) -> String {
 }
 
 fn fill_says(cd: &mut Cd) {
-    let vals: Vec<Slot> = cd.fields.iter().filter_map(|f| Some(Slot { game: f.set.as_ref()?.1.clone(), key: f.key.clone(), name: f.name.clone(), unit: f.unit.clone(), value: f.value.as_f64() })).collect();
+    let vals: Vec<Slot> = cd
+        .fields
+        .iter()
+        .filter_map(|f| {
+            let game: String = f.set.as_ref().map(|(_, v)| v.clone()).unwrap_or_else(|| f.key.clone());
+            Some(Slot {
+                game,
+                key: f.key.clone(),
+                name: f.name.clone(),
+                unit: f.unit.clone(),
+                value: f.value.as_f64(),
+                text: f.value.as_str().map(str::to_string),
+            })
+        })
+        .collect();
     cd.says = fill_in(&cd.says, &vals);
 }
 
-fn tts(base: &Levels, base_g: &Graphs, names: &Names) -> Vec<Tt> {
+fn tts_of(base_fight: Option<(&Level, &Ainb)>, base_swing: Option<(&Level, &Ainb, bool)>, names: &Names) -> Vec<Tt> {
     let mut out: Vec<Tt> = Vec::new();
     let mut put = |l: &Level, a: &Ainb| {
         for c in &l.cards {
@@ -426,10 +445,18 @@ fn tts(base: &Levels, base_g: &Graphs, names: &Names) -> Vec<Tt> {
             }
         }
     };
-    put(&base.fight, &base_g.fight);
-    if let Ok(s) = &base.swing {
-        put(s, &base_g.module);
-        let a: &Ainb = &base_g.module;
+    if let Some((f, a)) = base_fight {
+        put(f, a);
+    }
+    if let Some((s, a, _)) = base_swing {
+        put(s, a);
+    }
+    if let Some((f, a)) = base_fight
+        && let Some(Edge::Exit(el, x)) = &f.start.edge
+    {
+        out.push(Tt { level: f.id, r: node_ref(a, *el), title: String::new(), exits: vec![(x.clone(), words::START.to_string())], fields: Vec::new(), led: Vec::new() });
+    }
+    if let Some((s, a, true)) = base_swing {
         for n in swing::named() {
             let fields: Vec<(String, String, String, f64)> = n.values.iter().map(|(k, v)| (k.to_string(), v.to_string(), String::new(), 1.0)).collect();
             out.push(Tt { level: s.id, r: node_ref(a, n.root), title: n.name.to_string(), exits: Vec::new(), fields, led: Vec::new() });
@@ -437,9 +464,6 @@ fn tts(base: &Levels, base_g: &Graphs, names: &Names) -> Vec<Tt> {
         for (from, exit, to, text) in swing::led(a, &swing::table()) {
             out.push(Tt { level: s.id, r: node_ref(a, from), title: String::new(), exits: Vec::new(), fields: Vec::new(), led: vec![(exit, node_ref(a, to), text)] });
         }
-    }
-    if let Some(Edge::Exit(el, x)) = &base.fight.start.edge {
-        out.push(Tt { level: base.fight.id, r: node_ref(&base_g.fight, *el), title: String::new(), exits: vec![(x.clone(), words::START.to_string())], fields: Vec::new(), led: Vec::new() });
     }
     out
 }
@@ -482,7 +506,7 @@ fn addable(i: &Inputs) -> J {
                         .with("read_only", if f.read_only() { J::from(fields::WHY_NO_EFFECT) } else { J::Null })
                 })
                 .collect();
-            let vals: Vec<Slot> = t.fields.iter().map(|f| Slot { game: f.name.clone(), key: f.key.clone(), name: fields::name_of(f), unit: fields::unit_text(f.shown_unit).to_string(), value: f.default.as_f64().map(|v| f.shown(v)) }).collect();
+            let vals: Vec<Slot> = t.fields.iter().map(|f| Slot { game: f.name.clone(), key: f.key.clone(), name: fields::name_of(f), unit: fields::unit_text(f.shown_unit).to_string(), value: f.default.as_f64().map(|v| f.shown(v)), text: f.default.as_str().map(str::to_string) }).collect();
             J::obj()
                 .with("card", J::from(t.id.as_str()))
                 .with("name", J::from(t.name.as_str()))
@@ -501,6 +525,7 @@ fn refusal_json(r: &Refusal) -> J {
     r.json()
 }
 
+#[cfg(test)]
 fn read_back(ap: &crate::fight::apply::Applied, r: &Recipe, cards: &Cards) -> Result<(Graphs, Made), String> {
     let f: &String = ap.own.iter().find(|n| n.ends_with(FIGHT_END)).ok_or("the changed fight is not among the files made")?;
     let m: &String = ap.own.iter().find(|n| n.to_ascii_lowercase().ends_with(MODULE_END)).ok_or("the changed swing is not among the files made")?;
@@ -511,53 +536,143 @@ fn read_back(ap: &crate::fight::apply::Applied, r: &Recipe, cards: &Cards) -> Re
     Ok((g, Made { fight: ap.fight_adds.clone(), module: ap.module_adds.clone(), removed }))
 }
 
+fn shown_path_for(g: &overview::GraphEntry, own: &[String], base: &str, enemy: &str) -> String {
+    if g.role == overview::GraphRole::Fight && g.path.ends_with(FIGHT_END)
+        && let Some(p) = own.iter().find(|n| n.ends_with(FIGHT_END))
+    {
+        return p.clone();
+    }
+    if g.role == overview::GraphRole::Swing
+        && let Some(p) = own.iter().find(|n| n.to_ascii_lowercase().ends_with(MODULE_END))
+    {
+        return p.clone();
+    }
+    let pref: String = format!("AI/{base}");
+    if let Some(rest) = g.path.strip_prefix(&pref) {
+        let cand: String = format!("AI/{enemy}{rest}");
+        if own.contains(&cand) {
+            return cand;
+        }
+    }
+    if let Some(fname) = g.path.strip_prefix("AI/") {
+        let tail: &str = enemy.strip_prefix("Enemy_C_").unwrap_or(enemy);
+        if let Some((head, rest)) = fname.split_once('.') {
+            let cand: String = format!("AI/{head}C_{tail}.{rest}");
+            if own.contains(&cand) {
+                return cand;
+            }
+        }
+    }
+    g.path.clone()
+}
+
+fn verify_applied(ap: &crate::fight::apply::Applied, discovered: &[overview::GraphEntry], r: &Recipe, cards: &Cards) -> Result<Made, String> {
+    let base: &str = &r.base;
+    let enemy: &str = &r.enemy;
+    let mut removed: Set<usize> = Set::new();
+    if let Some(fg) = discovered.iter().find(|g| g.role == overview::GraphRole::Fight) {
+        let fp: String = shown_path_for(fg, &ap.own, base, enemy);
+        let fa: Ainb = graph_in(&ap.entries, &fp)?;
+        added::fits(&fa, cards, &ap.fight_adds)?;
+    }
+    if let Some(sg) = discovered.iter().find(|g| g.role == overview::GraphRole::Swing) {
+        let sp: String = shown_path_for(sg, &ap.own, base, enemy);
+        let sa: Ainb = graph_in(&ap.entries, &sp)?;
+        added::fits(&sa, cards, &ap.module_adds)?;
+        removed = removed_in(r, &sa, &ap.module_adds);
+    }
+    Ok(Made { fight: ap.fight_adds.clone(), module: ap.module_adds.clone(), removed })
+}
+
 pub fn view(i: &Inputs, rf: &mut Romfs) -> J {
     let base_name: String = i.recipe.base.clone();
-    let fight_p: String = format!("AI/{base_name}_{FIGHT}.actionseq.root.ainb");
     let top: J = J::obj().with("format", J::Int(1)).with("enemy", J::from(i.recipe.enemy.as_str())).with("base", J::from(base_name.as_str())).with("enemy_name", J::from(i.names.enemies.iter().find(|e| e.key == base_name).map_or(base_name.as_str(), |e| e.name.as_str())));
     let fs: overview::Files = overview::files(i.pack, &base_name);
     let inst: Set<String> = instance_param_keys(i.pack, &base_name);
-    let base_g: Graphs = match module_name(i.pack).and_then(|m| graphs_of(i.pack, &fight_p, &m)) {
-        Ok(g) => g,
-        Err(e) => {
-            return top
-                .with("refusal", refusal_json(&Refusal::new(Kind::Base, e)))
-                .with("levels", J::Arr(Vec::new()))
-                .with("overview", overview::json(i.pack, &fs, i.recipe, &base_name))
-                .with("action_root", action_root_json(i.pack, None))
-                .with("behavior_cards", behavior_cards_json());
-        }
-    };
-    let none: Made = Made::default();
-    let base: Levels = levels_with(&base_g, &base_g, &none, i.cards, i.names, &base_name, &inst);
+    let discovered: Vec<overview::GraphEntry> = overview::discover_graphs(i.pack, &base_name);
     let applied: Result<crate::fight::apply::Applied, Fail> = apply(i.pack, i.recipe, rf);
-    let (cur_g, refusal): (Option<(Graphs, Made)>, J) = match &applied {
-        Ok(ap) => match read_back(ap, i.recipe, i.cards) {
-            Ok(x) => (Some(x), J::Null),
+    let (made_opt, refusal): (Option<Made>, J) = match &applied {
+        Ok(ap) => match verify_applied(ap, &discovered, i.recipe, i.cards) {
+            Ok(m) => (Some(m), J::Null),
             Err(e) => (None, refusal_json(&Refusal::new(Kind::Base, format!("{NOT_READ}: {e}.")))),
         },
         Err(Fail::Refused(r)) => (None, refusal_json(r)),
         Err(Fail::Build(e)) => (None, refusal_json(&Refusal::new(Kind::Base, e.to_string()))),
     };
-    let (shown_g, made): (&Graphs, &Made) = cur_g.as_ref().map_or((&base_g, &none), |(g, m)| (g, m));
+    let none: Made = Made::default();
+    let made: &Made = made_opt.as_ref().unwrap_or(&none);
     let (shown_pack, own_paths): (&[Entry], Option<&[String]>) = match &applied {
-        Ok(ap) if cur_g.is_some() => (ap.entries.as_slice(), Some(ap.own.as_slice())),
+        Ok(ap) if made_opt.is_some() => (ap.entries.as_slice(), Some(ap.own.as_slice())),
         _ => (i.pack, None),
     };
-    let cur: Levels = levels_with(shown_g, &base_g, made, i.cards, i.names, &base_name, &inst);
-    let mut lv: Vec<J> = vec![level_json(&shown_g.fight, &cur.fight, &inst)];
+    let empty_adds: Adds = Adds::default();
+    let empty_own: &[String] = own_paths.unwrap_or(&[]);
+    let t: Vec<swing::K> = swing::table();
+    let f: Vec<swing::F> = swing::folds();
+    let mut lv: Vec<J> = Vec::new();
     let mut swing_error: J = J::Null;
-    match &cur.swing {
-        Ok(s) => lv.push(level_json(&shown_g.module, s, &inst)),
-        Err(e) => swing_error = J::from(e.as_str()),
+    let mut base_fight: Option<(Level, Ainb)> = None;
+    let mut base_swing: Option<(Level, Ainb, bool)> = None;
+    let mut valid_graphs: Vec<overview::GraphEntry> = Vec::new();
+    for g in &discovered {
+        let Ok(base_a) = graph_in(i.pack, &g.path) else {
+            continue;
+        };
+        let sp: String = shown_path_for(g, empty_own, &base_name, &i.recipe.enemy);
+        let cur_a: Ainb = graph_in(shown_pack, &sp).unwrap_or_else(|_| base_a.clone());
+        match g.role {
+            overview::GraphRole::Fight => {
+                let mut bf: Level = rule::fight(&base_a, &base_a, i.names, i.cards, &base_name, &empty_adds, base_a.els.len(), &g.title, &g.graph);
+                enrich_level(&base_a, &mut bf, i.names, &inst);
+                let mut cf: Level = rule::fight(&cur_a, &base_a, i.names, i.cards, &base_name, &made.fight, base_a.els.len(), &g.title, &g.graph);
+                enrich_level(&cur_a, &mut cf, i.names, &inst);
+                lv.push(level_json(&g.id, &cur_a, &cf, &inst));
+                base_fight = Some((bf, base_a));
+                valid_graphs.push(g.clone());
+            }
+            overview::GraphRole::Swing => {
+                if swing::fit(&base_a, &t, &f, i.names, i.cards).is_ok() {
+                    if let Ok(mut bs) = swing::level(&base_a, &t, &f, i.names, i.cards, &empty_adds, &Set::new(), base_a.els.len(), &g.title, &g.graph) {
+                        enrich_level(&base_a, &mut bs, i.names, &inst);
+                        base_swing = Some((bs, base_a.clone(), true));
+                    }
+                    let res: Result<Level, String> = swing::fit_classes(&cur_a, &t, &f)
+                        .and_then(|()| swing::level(&cur_a, &t, &f, i.names, i.cards, &made.module, &made.removed, base_a.els.len(), &g.title, &g.graph));
+                    match res {
+                        Ok(mut cs) => {
+                            enrich_level(&cur_a, &mut cs, i.names, &inst);
+                            lv.push(level_json(&g.id, &cur_a, &cs, &inst));
+                            valid_graphs.push(g.clone());
+                        }
+                        Err(e) => swing_error = J::from(e.as_str()),
+                    }
+                } else {
+                    let mut bs: Level = rule::fight(&base_a, &base_a, i.names, i.cards, &base_name, &empty_adds, base_a.els.len(), &g.title, &g.graph);
+                    enrich_level(&base_a, &mut bs, i.names, &inst);
+                    let mut cs: Level = rule::fight(&cur_a, &base_a, i.names, i.cards, &base_name, &made.module, base_a.els.len(), &g.title, &g.graph);
+                    enrich_level(&cur_a, &mut cs, i.names, &inst);
+                    lv.push(level_json(&g.id, &cur_a, &cs, &inst));
+                    base_swing = Some((bs, base_a, false));
+                    valid_graphs.push(g.clone());
+                }
+            }
+            _ => {
+                let mut cur_lv: Level = rule::fight(&cur_a, &base_a, i.names, i.cards, &base_name, &empty_adds, base_a.els.len(), &g.title, &g.graph);
+                enrich_level(&cur_a, &mut cur_lv, i.names, &inst);
+                lv.push(level_json(&g.id, &cur_a, &cur_lv, &inst));
+                valid_graphs.push(g.clone());
+            }
+        }
     }
+    let bf_ref: Option<(&Level, &Ainb)> = base_fight.as_ref().map(|(l, a)| (l, a));
+    let bs_ref: Option<(&Level, &Ainb, bool)> = base_swing.as_ref().map(|(l, a, c)| (l, a, *c));
     top.with("levels", J::Arr(lv))
-        .with("overview", overview::json(i.pack, &fs, i.recipe, &base_name))
+        .with("overview", overview::json(&fs, i.recipe, &valid_graphs))
         .with("action_root", action_root_json(shown_pack, own_paths))
         .with("swing_error", swing_error)
         .with("addable", addable(i))
         .with("behavior_cards", behavior_cards_json())
-        .with("changes", J::Arr(words::words(i.recipe, &tts(&base, &base_g, i.names), i.cards, &fs).into_iter().map(J::from).collect()))
+        .with("changes", J::Arr(words::words(i.recipe, &tts_of(bf_ref, bs_ref, i.names), i.cards, &fs).into_iter().map(J::from).collect()))
         .with("refusal", refusal)
 }
 
@@ -966,7 +1081,13 @@ mod tests {
         let fight: String = plain(level(&w, "fight"));
         let swing: String = plain(level(&w, "swing"));
         let words: Vec<String> = list(&w, "changes").iter().map(|x| x.as_str().unwrap().to_string()).collect();
-        let vals: String = ov_values(&w).iter().map(|(_, x)| format!("{}={} (was {}) changed={}", text(x, "name"), get(x, "value").pretty(), get(x, "base").pretty(), get(x, "changed").pretty())).collect::<Vec<String>>().join("\n");
+        let curated_names: Bs<&str> = OV_VALUES.iter().map(|v| v.1).collect();
+        let vals: String = ov_values(&w)
+            .iter()
+            .filter(|(_, x)| curated_names.contains(text(x, "name").as_str()))
+            .map(|(_, x)| format!("{}={} (was {}) changed={}", text(x, "name"), get(x, "value").pretty(), get(x, "base").pretty(), get(x, "changed").pretty()))
+            .collect::<Vec<String>>()
+            .join("\n");
         eprintln!("{fight}{swing}{}\n{vals}", words.join("\n"));
         pinned(&format!("{fight}{swing}{}\n{vals}\n", words.join("\n")), include_str!("view/edited.snap"));
         let g: Graphs = graphs_after(&es, &rec(&ch));
@@ -1096,10 +1217,10 @@ mod tests {
         let bad: J = run(&es, &rec(&format!(r#"{{"op": "remove", "in": "{FIGHT_G}", "node": {{"class": "Sequential", "guid": "00000000000000000000000000000000"}}}}"#)), None);
         assert_eq!(text(get(&bad, "refusal"), "kind"), "no_match");
         assert_eq!(get(get(&bad, "refusal"), "change"), &J::Int(0));
-        assert_eq!(list(&bad, "levels").len(), 2);
+        assert_eq!(list(&bad, "levels").len(), list(&v, "levels").len());
         let both: J = run(&es, &rec(&format!(r#"{{"op": "link", "in": "reaction:Burn", "from": "start", "to": "end"}}"#)), None);
         assert_eq!(text(get(&both, "refusal"), "kind"), "graph");
-        assert_eq!(list(&both, "levels").len(), 2);
+        assert_eq!(list(&both, "levels").len(), list(&v, "levels").len());
         assert_eq!(plain(level(&both, "fight")), plain(level(&v, "fight")));
         let offered: Vec<String> = list(get(&v, "addable"), "cards").iter().map(|c| text(c, "card")).collect();
         assert!(!offered.contains(&"face_home".to_string()) && offered.contains(&"turn_while".to_string()), "{offered:?}");
@@ -1587,10 +1708,14 @@ mod tests {
     }
 
     fn checked_against_files(es: &[Entry], v: &J, moved: &[(&str, J)]) -> usize {
-        let got: Vec<(String, &J)> = ov_values(v);
-        assert_eq!(got.len(), OV_VALUES.len(), "{:?}", got.iter().map(|(o, x)| format!("{o}.{}", text(x, "name"))).collect::<Vec<String>>());
-        for ((owner, x), (want_owner, name, file, paths, sign)) in got.iter().zip(OV_VALUES.iter()) {
-            assert_eq!((owner.as_str(), text(x, "name").as_str()), (*want_owner, *name));
+        let all: Vec<(String, &J)> = ov_values(v);
+        assert!(all.len() > OV_VALUES.len(), "expected auto-exposed BGYML params in addition to curated values, got {}", all.len());
+        for (want_owner, name, file, paths, sign) in OV_VALUES {
+            let (owner, x): &(String, &J) = all
+                .iter()
+                .find(|(o, x)| o == want_owner && text(x, "name") == name)
+                .unwrap_or_else(|| panic!("missing curated overview value {want_owner}.{name}"));
+            assert_eq!((owner.as_str(), text(x, "name").as_str()), (want_owner, name));
             let stored: Vec<J> = paths.iter().map(|p| in_file(es, file, p)).collect();
             assert!(stored.iter().all(|s| same(s, &stored[0])), "{name}: plain and close differ in the file: {stored:?}");
             let shown: J = match &stored[0] {
@@ -1598,8 +1723,8 @@ mod tests {
                 other => other.clone(),
             };
             assert!(same(get(x, "base"), &shown), "{name}: base {} but the file holds {}", get(x, "base").pretty(), shown.pretty());
-            assert_eq!(get(x, "scale").as_f64(), Some(*sign), "{name}");
-            let now: Option<&J> = moved.iter().find(|(n, _)| n == name).map(|(_, j)| j);
+            assert_eq!(get(x, "scale").as_f64(), Some(sign), "{name}");
+            let now: Option<&J> = moved.iter().find(|(n, _)| *n == name).map(|(_, j)| j);
             assert!(same(get(x, "value"), now.unwrap_or(&shown)), "{name}: value {}", get(x, "value").pretty());
             assert_eq!(get(x, "changed"), &J::Bool(now.is_some()), "{name}");
             let set: &J = get(x, "set");
@@ -1607,7 +1732,7 @@ mod tests {
             assert!(file.contains(&format!("/{}/", text(set, "file"))), "{name}: {}", text(set, "file"));
             assert_eq!(get(x, "read_only"), &J::Null, "{name}");
         }
-        got.len()
+        OV_VALUES.len()
     }
 
     #[test]
@@ -1618,7 +1743,7 @@ mod tests {
         let states: Vec<String> = list(o, "states").iter().map(|s| format!("{}:{}:{}", text(s, "id"), text(s, "title"), text(s, "open"))).collect();
         let arrows: Vec<String> = list(o, "arrows").iter().map(|a| format!("{}:{}>{}:{}", text(a, "id"), text(a, "from"), text(a, "to"), text(a, "title"))).collect();
         eprintln!("{states:?}\n{arrows:?}");
-        assert_eq!(states, ["appears:Spawn:-", "waiting:Idle:-", "fight:Fight:fight", "hit:Hit:-", "stunned:Stunned:-", "dying:Defeated:-"]);
+        assert_eq!(states, ["appears:Spawn:-", "waiting:Idle:brain:wait", "fight:Fight:fight", "hit:Hit:interrupt:smallhit", "stunned:Stunned:-", "dying:Defeated:interrupt:die"]);
         assert_eq!(arrows, ["begins:appears>waiting:-", "notices:waiting>fight:Notices Link", "loses:fight>waiting:Loses Link"]);
         let loses: &J = list(o, "arrows").iter().find(|a| text(a, "id") == "loses").unwrap();
         assert_eq!(list(loses, "read_only").iter().map(|r| text(r, "name")).collect::<Vec<String>>(), ["Leaves territory", "Leaves dungeon room"]);
@@ -1642,45 +1767,57 @@ mod tests {
     }
 
     #[test]
-    fn feat_a_graph_the_overview_stands_for_that_is_gone_is_named_and_the_rest_of_the_view_still_works() {
+    fn feat_a_graph_the_overview_stands_for_that_is_gone_falls_back_cleanly_and_the_rest_of_the_view_still_works() {
         let Some((es, _)) = base_view() else { return };
-        for name in ["MoblinClub.brain.wait.module", "MoblinClub.brain.landbattle.module", "Enemy_Moblin_Club.brain.root"] {
-            let less: Vec<Entry> = es.iter().filter(|e| e.name != format!("AI/{name}.ainb")).cloned().collect();
-            assert_eq!(less.len() + 1, es.len(), "{name}");
-            let v: J = run(&less, &rec(""), None);
-            let o: &J = get(&v, "overview");
-            eprintln!("{name}: {}", text(o, "error"));
-            assert!(text(o, "error").contains(name), "{name}: {}", text(o, "error"));
-            assert!(list(o, "states").is_empty() && list(o, "arrows").is_empty(), "{name}");
-            assert!(!list(level(&v, "fight"), "cards").is_empty(), "{name}");
-        }
+        let no_wait: Vec<Entry> = es.iter().filter(|e| e.name != "AI/MoblinClub.brain.wait.module.ainb").cloned().collect();
+        let v1: J = run(&no_wait, &rec(""), None);
+        let o1: &J = get(&v1, "overview");
+        assert_eq!(get(o1, "error"), &J::Null);
+        let wait1: &J = list(o1, "states").iter().find(|s| text(s, "id") == "waiting").unwrap();
+        assert_eq!(text(wait1, "open"), "brain");
+        assert!(!list(level(&v1, "fight"), "cards").is_empty());
+        let no_brain: Vec<Entry> = no_wait.into_iter().filter(|e| e.name != "AI/Enemy_Moblin_Club.brain.root.ainb").collect();
+        let v2: J = run(&no_brain, &rec(""), None);
+        let o2: &J = get(&v2, "overview");
+        assert_eq!(get(o2, "error"), &J::Null);
+        let wait2: &J = list(o2, "states").iter().find(|s| text(s, "id") == "waiting").unwrap();
+        assert_eq!(get(wait2, "open"), &J::Null);
+        assert!(!list(level(&v2, "fight"), "cards").is_empty());
     }
 
     #[test]
     fn feat_every_value_the_overview_offers_can_be_set_as_it_says_and_reads_back_changed_with_one_line_in_the_list() {
         let Some((es, v)) = base_view() else { return };
+        let curated: Bs<&str> = OV_VALUES.iter().map(|v| v.1).collect();
         for (owner, x) in ov_values(&v) {
             let (name, set): (String, &J) = (text(x, "name"), get(x, "set"));
+            let is_curated: bool = curated.contains(name.as_str());
             let shown: J = match get(x, "value") {
                 J::Bool(b) => J::Bool(!b),
                 J::Int(i) => J::Int(i + 2),
-                n => J::Num(n.as_f64().unwrap() + 2.0),
+                J::Num(n) => J::Num(n + 2.0),
+                J::Str(s) => J::Str(format!("{s}_test")),
+                _ => continue,
             };
             let to: J = match &shown {
                 J::Num(f) => J::Num(f * get(x, "scale").as_f64().unwrap()),
                 other => other.clone(),
             };
             let ch: Vec<String> = list(set, "paths").iter().map(|p| format!(r#"{{"op": "data", "file": "{}", "path": "{}", "to": {}}}"#, text(set, "file"), p.as_str().unwrap(), to.pretty().trim())).collect();
-            let w: J = run(&es, &rec(&ch.join(", ")), None);
+            let fmt: u32 = if is_curated { 1 } else { 2 };
+            let r: Recipe = parse(&format!(r#"{{"format": {fmt}, "enemy": "{ENEMY}", "base": "{BASE}", "changes": [{}]}}"#, ch.join(", "))).unwrap();
+            let w: J = run(&es, &r, None);
             assert_eq!(get(&w, "refusal"), &J::Null, "{name}: {}", get(&w, "refusal").pretty());
             let now: &J = ov_value(&w, &name);
             assert!(same(get(now, "value"), &shown) && get(now, "changed") == &J::Bool(true), "{name}: {}", now.pretty());
             assert!(same(get(now, "base"), get(x, "base")), "{name}");
             assert_eq!(ov_values(&w).iter().filter(|(_, y)| get(y, "changed") == &J::Bool(true)).count(), 1, "{name}");
             let words: Vec<String> = list(&w, "changes").iter().map(|y| y.as_str().unwrap().to_string()).collect();
-            eprintln!("{owner}: {words:?}");
             assert_eq!(words.len(), 1, "{words:?}");
-            assert!(words[0].to_lowercase().contains(&name.to_lowercase()) && !words[0].contains("File ") && !words[0].contains("to -"), "{words:?}");
+            if is_curated {
+                eprintln!("{owner}: {words:?}");
+                assert!(words[0].to_lowercase().contains(&name.to_lowercase()) && !words[0].contains("File ") && !words[0].contains("to -"), "{words:?}");
+            }
         }
     }
 
@@ -1797,5 +1934,115 @@ mod tests {
                 assert_eq!(get(b, "set"), &J::Null, "read-only bb must have set: null: {}", b.pretty());
             }
         }
+    }
+
+    #[test]
+    fn feat_dynamic_multilevel_overview_across_four_archetypes() {
+        let Some(mut rf) = game() else { return };
+        let cases: [(&str, &str, &[&str], &[&str], &[&str], &[&str]); 5] = [
+            (
+                "Enemy_C_MoblinClub",
+                "Enemy_Moblin_Club",
+                &["fight", "swing", "brain", "brain:wait", "action_root", "interrupt:die", "interrupt:smallhit"],
+                &["utility"],
+                &["appears", "waiting", "fight", "hit", "stunned", "dying"],
+                &["utility"],
+            ),
+            (
+                "Enemy_C_BeamosLongRange",
+                "Enemy_Beamos",
+                &[],
+                &["fight", "swing", "utility", "brain", "action_root"],
+                &["appears", "waiting", "hit", "dying"],
+                &["fight", "utility", "stunned"],
+            ),
+            (
+                "Enemy_C_TektiteRed",
+                "Enemy_Tektite_Red",
+                &["fight", "utility", "brain", "brain:wait", "action_root", "actionseq:Wait"],
+                &["swing", "interrupt:die"],
+                &["appears", "waiting", "fight", "utility", "hit", "stunned", "dying"],
+                &[],
+            ),
+            (
+                "Enemy_C_Volvagia",
+                "Enemy_DungeonBoss_Volvagia",
+                &["fight", "swing", "utility", "brain", "action_root", "interrupt:die", "interrupt:smallhit", "action:firebreathattack"],
+                &["brain:wait"],
+                &["appears", "waiting", "fight", "utility", "hit", "stunned", "dying"],
+                &[],
+            ),
+            (
+                "Enemy_C_Dodongo",
+                "Enemy_Dodongo",
+                &["fight", "swing", "utility", "brain", "brain:wait", "action_root", "interrupt:die"],
+                &[],
+                &["appears", "waiting", "fight", "utility", "hit", "stunned", "dying"],
+                &[],
+            ),
+        ];
+        for (enemy, base, want_levels, absent_levels, want_states, absent_states) in cases {
+            let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(base)).unwrap()).unwrap();
+            let r: Recipe = parse(&format!(r#"{{"format": 2, "enemy": "{enemy}", "base": "{base}", "changes": []}}"#)).unwrap();
+            let v: J = run(&es, &r, None);
+            assert_eq!(get(&v, "refusal"), &J::Null, "{enemy}: {}", get(&v, "refusal").pretty());
+            assert_eq!(get(&v, "swing_error"), &J::Null, "{enemy}");
+            let o: &J = get(&v, "overview");
+            assert_eq!(get(o, "error"), &J::Null, "{enemy}: {}", get(o, "error").pretty());
+            let lv_ids: Vec<String> = list(&v, "levels").iter().map(|l| text(l, "id")).collect();
+            let st_ids: Vec<String> = list(o, "states").iter().map(|s| text(s, "id")).collect();
+            eprintln!("{enemy}: states={st_ids:?} levels={lv_ids:?}");
+            for lid in want_levels {
+                assert!(lv_ids.iter().any(|x| x == lid), "{enemy}: missing level {lid} in {lv_ids:?}");
+            }
+            for lid in absent_levels {
+                assert!(!lv_ids.iter().any(|x| x == lid), "{enemy}: unexpected level {lid} in {lv_ids:?}");
+            }
+            for sid in want_states {
+                assert!(st_ids.iter().any(|x| x == sid), "{enemy}: missing state {sid} in {st_ids:?}");
+            }
+            for sid in absent_states {
+                assert!(!st_ids.iter().any(|x| x == sid), "{enemy}: unexpected state {sid} in {st_ids:?}");
+            }
+            for s in list(o, "states") {
+                if let Some(open_id) = get(s, "open").as_str() {
+                    let lv: &J = level(&v, open_id);
+                    assert_eq!(text(lv, "id"), open_id, "{enemy}");
+                }
+            }
+            for lv in list(&v, "levels") {
+                assert!(!text(lv, "graph").is_empty(), "{enemy} {}", text(lv, "id"));
+                assert!(get(lv, "cards").as_arr().is_some(), "{enemy} {}", text(lv, "id"));
+                assert!(get(lv, "blackboard").as_arr().is_some(), "{enemy} {}", text(lv, "id"));
+            }
+        }
+    }
+
+    #[test]
+    fn feat_overview_includes_applied_behavior_cards_with_param_values() {
+        let Some((es, _)) = base_view() else { return };
+        let raw: String = format!(
+            r#"{{"format": 2, "enemy": "{ENEMY}", "base": "{BASE}", "changes": [
+                {{"op": "behavior", "id": "b1", "card": "slope_alignment", "values": {{"max_pitch_deg": 55}}}},
+                {{"op": "behavior", "id": "b2", "card": "ignore_indoor_check"}}
+            ]}}"#
+        );
+        let r: Recipe = parse(&raw).unwrap();
+        let v: J = run(&es, &r, None);
+        assert_eq!(get(&v, "refusal"), &J::Null, "{}", get(&v, "refusal").pretty());
+        let o: &J = get(&v, "overview");
+        let bs: &[J] = list(o, "behaviors");
+        assert_eq!(bs.len(), 2, "{}", o.pretty());
+        assert_eq!(text(&bs[0], "id"), "b1");
+        assert_eq!(text(&bs[0], "card"), "slope_alignment");
+        assert!(same(get(get(&bs[0], "values"), "max_pitch_deg"), &J::Int(55)));
+        assert!(same(get(get(&bs[0], "values"), "max_roll_deg"), &J::Num(40.0)));
+        let pitch: &J = list(&bs[0], "params").iter().find(|p| text(p, "key") == "max_pitch_deg").unwrap();
+        assert_eq!(get(pitch, "changed"), &J::Bool(true));
+        let roll: &J = list(&bs[0], "params").iter().find(|p| text(p, "key") == "max_roll_deg").unwrap();
+        assert_eq!(get(roll, "changed"), &J::Bool(false));
+        assert_eq!(text(&bs[1], "id"), "b2");
+        assert_eq!(text(&bs[1], "card"), "ignore_indoor_check");
+        assert_eq!(get(get(&bs[1], "values"), "enabled"), &J::Bool(true));
     }
 }

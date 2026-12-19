@@ -1,14 +1,46 @@
-use super::{graph_in, module_name, MODULE_END};
-use crate::ainb::Ainb;
+use std::collections::BTreeSet as BS;
+
+use super::fields::{human, unit_text};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::custom_enemies::pack as pk;
 use crate::difficulty::size_shapes::unwork;
-use crate::fight::apply::{COUNTER, LIFE, SEQ, SIGHT};
-use crate::fight::recipe::{Change, Mode, Recipe};
+use crate::fight::apply::{behaviors, COUNTER, LIFE, SEQ, SIGHT};
+use crate::fight::cards::{Tried, Type};
+use crate::fight::recipe::{Change, Graph, Mode, Recipe};
 use crate::json::Json as J;
 use crate::sarc::Entry;
 
-const LATER_CARD: (&str, &str) = ("Editing", "Not editable yet");
+const DAMAGE_RATES: &str = "DamageRates";
+const DEATH_PARAM: &str = "DeathParam";
+const ENEMY_COMMON: &str = "EnemyCommonParam";
+const MOVEMENT_PARAM: &str = "MovementParam";
+const AI_DIR: &str = "AI/";
+const BASIC_ATTACK_END: &str = ".action.basicattack.module.ainb";
+const ACTIONSEQ_END: &str = ".actionseq.root.ainb";
+const DEPTH: usize = 8;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum GraphRole {
+    Fight,
+    Swing,
+    ActionSeq,
+    Action,
+    Interrupt,
+    BrainRoot,
+    BrainModule,
+    Utility,
+    ActionRoot,
+    Root,
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct GraphEntry {
+    pub id: String,
+    pub title: String,
+    pub graph: String,
+    pub path: String,
+    pub role: GraphRole,
+}
 
 struct Val {
     name: &'static str,
@@ -56,54 +88,26 @@ const STUNNED: [Val; 4] = [
 
 const DYING: [Val; 1] = [v_tried("Max HP", "", LIFE, &["MaxLife"])];
 
-struct St {
-    id: &'static str,
-    title: &'static str,
-    kind: &'static str,
-    says: &'static str,
-    open: Option<&'static str>,
-    vals: &'static [Val],
-    ro: &'static [(&'static str, &'static str)],
-}
-
-const STATES: [St; 6] = [
-    St { id: "appears", title: "Spawn", kind: "lock", says: "Enemy loads or spawns into the room.", open: None, vals: &[], ro: &[] },
-    St { id: "waiting", title: "Idle", kind: "wait", says: "Waits and watches for Link.", open: None, vals: &[], ro: &[("Engine state", "Wait"), LATER_CARD] },
-    St { id: "fight", title: "Fight", kind: "act", says: "Active combat behavior. Click below to edit.", open: Some("fight"), vals: &[], ro: &[("Engine state", "LandBattle")] },
-    St { id: "hit", title: "Hit", kind: "lock", says: "Flinches from a non-lethal hit.", open: None, vals: &[], ro: &[LATER_CARD] },
-    St { id: "stunned", title: "Stunned", kind: "lock", says: "Temporarily stunned, then resumes.", open: None, vals: &STUNNED, ro: &[LATER_CARD] },
-    St { id: "dying", title: "Defeated", kind: "lock", says: "Health reaches 0.", open: None, vals: &DYING, ro: &[LATER_CARD] },
+const CURATED_GROUPS: [(&str, &[Val]); 4] = [
+    ("Notices Link", &NOTICES),
+    ("Loses Link", &LOSES),
+    ("Stunned", &STUNNED),
+    ("Defeated", &DYING),
 ];
 
-struct Ar {
-    id: &'static str,
-    from: &'static str,
-    to: &'static str,
-    title: Option<&'static str>,
-    says: Option<&'static str>,
-    vals: &'static [Val],
-    ro: &'static [(&'static str, &'static str)],
-}
+pub struct Files<'a>([(&'static str, Option<&'a [u8]>); 8]);
 
-const ARROWS: [Ar; 3] = [
-    Ar { id: "begins", from: "appears", to: "waiting", title: None, says: None, vals: &[], ro: &[] },
-    Ar { id: "notices", from: "waiting", to: "fight", title: Some("Notices Link"), says: Some("Enters Fight when Link is within sight range/angle or proximity sense range."), vals: &NOTICES, ro: &[] },
-    Ar {
-        id: "loses",
-        from: "fight",
-        to: "waiting",
-        title: Some("Loses Link"),
-        says: Some("Returns to Idle when any condition is met (finishes current attack first)."),
-        vals: &LOSES,
-        ro: &[("Leaves territory", "Set by map placement"), ("Leaves dungeon room", "In dungeons")],
-    },
-];
+impl<'a> Files<'a> {
+    fn raw(&self, key: &str) -> Option<&'a [u8]> {
+        self.0.iter().find(|x| x.0 == key).and_then(|x| x.1)
+    }
 
-pub struct Files<'a>([(&'static str, Option<&'a [u8]>); 4]);
+    fn has(&self, key: &str) -> bool {
+        self.raw(key).is_some()
+    }
 
-impl Files<'_> {
     fn stored(&self, w: &Val) -> (J, f64) {
-        let j: J = base_value(self.0.iter().find(|x| x.0 == w.file).and_then(|x| x.1), w.paths[0]);
+        let j: J = base_value(self.raw(w.file), w.paths[0]);
         let scale: f64 = if w.flip && j.as_f64().is_some_and(|x| x < 0.0) { -1.0 } else { 1.0 };
         (j, scale)
     }
@@ -147,23 +151,55 @@ fn entry<'a>(es: &'a [Entry], name: &str) -> Option<&'a [u8]> {
     es.iter().find(|e| e.name == name).map(|e| e.data.as_slice())
 }
 
-fn refd<'a>(es: &'a [Entry], from: Option<&[u8]>, path: &str) -> Option<&'a [u8]> {
-    let y: By = By::parse(from?).ok()?;
-    let r: &str = path.split('/').try_fold(&y.root, |n, s| n.get(s))?.as_str()?;
-    let p: String = r.strip_prefix('?').map_or_else(|| unwork(r), |s| Some(s.to_string()))?;
+fn resolve_ref(r: &str) -> Option<String> {
+    r.strip_prefix('?').map(str::to_string).or_else(|| unwork(r))
+}
+
+fn ref_str(es: &[Entry], from: Option<&[u8]>, path: &str) -> Option<String> {
+    let mut cur: Option<&[u8]> = from;
+    for _ in 0..DEPTH {
+        let raw: &[u8] = cur?;
+        let y: By = By::parse(raw).ok()?;
+        if let Some(s) = walk(&y.root, path).and_then(Nd::as_str) {
+            return Some(s.to_string());
+        }
+        let parent: &str = y.root.get("$parent").and_then(Nd::as_str)?;
+        let p: String = resolve_ref(parent)?;
+        cur = entry(es, &p);
+    }
+    None
+}
+
+fn refd<'a>(es: &'a [Entry], from: Option<&'a [u8]>, path: &str) -> Option<&'a [u8]> {
+    let r: String = ref_str(es, from, path)?;
+    let p: String = resolve_ref(&r)?;
     entry(es, &p)
+}
+
+fn ain_ref_path(es: &[Entry], from: Option<&[u8]>, key: &str) -> Option<String> {
+    let r: String = ref_str(es, from, key)?;
+    let file_part: &str = r.rsplit('/').next()?;
+    let st: &str = file_part.strip_suffix(".ain").or_else(|| file_part.strip_suffix(".ainb"))?;
+    let p: String = format!("{AI_DIR}{st}.ainb");
+    es.iter().any(|e| e.name == p).then_some(p)
 }
 
 pub fn files<'a>(es: &'a [Entry], base: &str) -> Files<'a> {
     let actor: Option<&[u8]> = entry(es, &pk::actor_file(base));
-    let bsa: Option<&[u8]> = refd(es, actor, "Components/BSARef");
-    let sched: Option<&[u8]> = refd(es, bsa, "SchedulerParamPath");
+    let bsa: Option<&[u8]> = refd(es, actor, "Components/BSARef").or_else(|| entry(es, &pk::bsa_file(base)));
+    let sched: Option<&[u8]> = refd(es, bsa, "SchedulerParamPath").or_else(|| entry(es, &pk::sched_file(base)));
     let life: Option<&[u8]> = refd(es, actor, "Components/LifeRef");
+    let gpt: Option<&[u8]> = refd(es, actor, "Components/GameParameterTableRef");
+    let sight: Option<&[u8]> = refd(es, actor, "Components/PerceptionReceiverRef").or_else(|| entry(es, &pk::perception_file(base)));
     Files([
-        (SIGHT, entry(es, &pk::perception_file(base))),
+        (SIGHT, sight),
         (COUNTER, refd(es, actor, "Components/GeneralCounterRef")),
         (SEQ, refd(es, sched, SEQ)),
         (LIFE, refd(es, life, LIFE)),
+        (DAMAGE_RATES, refd(es, life, "DamageParameters")),
+        (DEATH_PARAM, refd(es, actor, "Components/DeathRef")),
+        (ENEMY_COMMON, refd(es, gpt, "Components/EnemyCommonParam")),
+        (MOVEMENT_PARAM, refd(es, gpt, "Components/MovementParam")),
     ])
 }
 
@@ -175,21 +211,104 @@ fn times(j: &J, s: f64) -> J {
     }
 }
 
-fn value(w: &Val, fs: &Files, r: &Recipe) -> J {
+fn value(w: &Val, fs: &Files, r: &Recipe) -> Option<J> {
     let (stored, scale): (J, f64) = fs.stored(w);
+    if stored == J::Null {
+        return None;
+    }
     let now: Option<&J> = w.paths.iter().find_map(|p| changed(r, w.file, p));
     let base: J = times(&stored, scale);
-    J::obj()
-        .with("name", J::from(w.name))
-        .with("unit", J::from(w.unit))
-        .with("value", now.map_or_else(|| base.clone(), |n| times(n, scale)))
-        .with("base", base)
-        .with("changed", J::Bool(now.is_some()))
-        .with("not_tried", J::Bool(!w.tried))
-        .with("tried", J::from(if w.tried { "yes" } else { "no" }))
-        .with("scale", J::Num(scale))
-        .with("set", J::obj().with("file", J::from(w.file)).with("paths", J::strs(w.paths.iter().copied())))
-        .with("read_only", J::Null)
+    Some(
+        J::obj()
+            .with("name", J::from(w.name))
+            .with("unit", J::from(w.unit))
+            .with("value", now.map_or_else(|| base.clone(), |n| times(n, scale)))
+            .with("base", base)
+            .with("changed", J::Bool(now.is_some()))
+            .with("not_tried", J::Bool(!w.tried))
+            .with("tried", J::from(if w.tried { "yes" } else { "no" }))
+            .with("scale", J::Num(scale))
+            .with("set", J::obj().with("file", J::from(w.file)).with("paths", J::strs(w.paths.iter().copied())))
+            .with("read_only", J::Null),
+    )
+}
+
+fn is_curated(file: &str, path: &str) -> bool {
+    CURATED_GROUPS.iter().any(|(_, vs)| vs.iter().any(|w| w.file == file && w.paths.contains(&path)))
+}
+
+fn is_safe_str(s: &str) -> bool {
+    !s.starts_with("Work/") && !s.starts_with('?') && !s.ends_with(".bgyml") && !s.ends_with(".gyml") && !s.ends_with(".ain") && !s.ends_with(".ainb")
+}
+
+fn collect_scalars(node: &Nd, prefix: &str, out: &mut Vec<(String, J)>) {
+    match node {
+        Nd::Map(entries) => {
+            for (k, val) in entries {
+                if k == "$parent" {
+                    continue;
+                }
+                let path: String = if prefix.is_empty() { k.clone() } else { format!("{prefix}/{k}") };
+                collect_scalars(val, &path, out);
+            }
+        }
+        Nd::Hash(entries) => {
+            for (h, val) in entries {
+                let k: String = format!("0x{h:08x}");
+                let path: String = if prefix.is_empty() { k } else { format!("{prefix}/{k}") };
+                collect_scalars(val, &path, out);
+            }
+        }
+        Nd::Bool(_) | Nd::I32(_) | Nd::U32(_) | Nd::I64(_) | Nd::F32(_) | Nd::F64(_) => {
+            if !prefix.is_empty() {
+                out.push((prefix.to_string(), json_of(node)));
+            }
+        }
+        Nd::Str(s) => {
+            if !prefix.is_empty() && is_safe_str(s) {
+                out.push((prefix.to_string(), J::from(s.as_str())));
+            }
+        }
+        _ => {}
+    }
+}
+
+fn auto_label(path: &str) -> String {
+    let parts: Vec<String> = path.split('/').map(human).collect();
+    parts.join(" / ")
+}
+
+fn auto_bgyml_values(fs: &Files, r: &Recipe, file: &'static str, filter: impl Fn(&str) -> bool) -> Vec<J> {
+    let Some(raw) = fs.raw(file) else {
+        return Vec::new();
+    };
+    let Ok(y) = By::parse(raw) else {
+        return Vec::new();
+    };
+    let mut items: Vec<(String, J)> = Vec::new();
+    collect_scalars(&y.root, "", &mut items);
+    let mut out: Vec<J> = Vec::new();
+    for (path, base) in items {
+        if !filter(&path) || is_curated(file, &path) {
+            continue;
+        }
+        let now: Option<&J> = changed(r, file, &path);
+        let label: String = auto_label(&path);
+        out.push(
+            J::obj()
+                .with("name", J::from(label.as_str()))
+                .with("unit", J::from(""))
+                .with("value", now.cloned().unwrap_or_else(|| base.clone()))
+                .with("base", base)
+                .with("changed", J::Bool(now.is_some()))
+                .with("not_tried", J::Bool(true))
+                .with("tried", J::from("no"))
+                .with("scale", J::Num(1.0))
+                .with("set", J::obj().with("file", J::from(file)).with("paths", J::strs([path.as_str()])))
+                .with("read_only", J::Null),
+        );
+    }
+    out
 }
 
 pub struct Told {
@@ -202,8 +321,9 @@ pub struct Told {
 }
 
 pub fn told(fs: &Files, r: &Recipe, file: &str, path: &str) -> Option<Told> {
-    let mut all = STATES.iter().map(|s| (s.title, s.vals)).chain(ARROWS.iter().map(|a| (a.title.unwrap_or_default(), a.vals)));
-    let (place, w): (&'static str, &'static Val) = all.find_map(|(t, vs)| vs.iter().find(|w| w.file == file && w.paths.contains(&path)).map(|w| (t, w)))?;
+    let (place, w): (&'static str, &'static Val) = CURATED_GROUPS
+        .iter()
+        .find_map(|(t, vs)| vs.iter().find(|w| w.file == file && w.paths.contains(&path)).map(|w| (*t, w)))?;
     let (was, scale): (J, f64) = fs.stored(w);
     let twin: bool = w.paths[0] != path && changed(r, file, w.paths[0]).is_some_and(|x| Some(x) == changed(r, file, path));
     Some(Told { place, name: w.name, unit: w.unit, was, scale, twin })
@@ -217,57 +337,409 @@ fn opt(s: Option<&str>) -> J {
     s.map_or(J::Null, J::from)
 }
 
-fn stands(es: &[Entry], base: &str) -> Result<(), String> {
-    let m: String = module_name(es)?;
-    let stem: &str = &m["AI/".len()..m.len() - MODULE_END.len()];
-    let root: String = format!("{base}.brain.root");
-    let mut checks: Vec<(String, Option<usize>, &str)> = Vec::new();
-    if base == "Enemy_Moblin_Club" {
-        checks.push((format!("{stem}.brain.wait.module"), None, "Waiting and Notices Link"));
-        checks.push((format!("{stem}.brain.landbattle.module"), None, "Fight and Loses Link"));
+fn find_pack_file(es: &[Entry], exact: &str) -> Option<String> {
+    es.iter().any(|e| e.name == exact).then(|| exact.to_string())
+}
+
+fn push_unique(out: &mut Vec<GraphEntry>, seen_ids: &mut BS<String>, seen_paths: &mut BS<String>, g: GraphEntry) {
+    if seen_ids.contains(&g.id) || seen_paths.contains(&g.path) {
+        return;
     }
-    checks.push((root, Some(0), "where Loses Link leads"));
-    for (name, node, what) in &checks {
-        let a: Ainb = graph_in(es, &format!("AI/{name}.ainb")).map_err(|e| format!("The overview shows {what} from {name}, and {e}"))?;
-        if let Some(n) = node {
-            if a.els.len() <= *n {
-                return Err(format!("The overview shows {what} from {name} node {n}, and it has no node {n}"));
+    seen_ids.insert(g.id.clone());
+    seen_paths.insert(g.path.clone());
+    out.push(g);
+}
+
+fn strip_ai_file(path: &str) -> Option<&str> {
+    path.strip_prefix(AI_DIR)
+}
+
+pub(super) fn discover_graphs(es: &[Entry], base: &str) -> Vec<GraphEntry> {
+    let mut out: Vec<GraphEntry> = Vec::new();
+    let mut seen_ids: BS<String> = BS::new();
+    let mut seen_paths: BS<String> = BS::new();
+    let actor: Option<&[u8]> = entry(es, &pk::actor_file(base));
+    let bsa: Option<&[u8]> = refd(es, actor, "Components/BSARef").or_else(|| entry(es, &pk::bsa_file(base)));
+    let ai_info: Option<&[u8]> = refd(es, actor, "Components/AIInfoRef");
+    let mut ainbs: Vec<&str> = es
+        .iter()
+        .map(|e| e.name.as_str())
+        .filter(|n| n.starts_with(AI_DIR) && n.ends_with(".ainb"))
+        .collect();
+    ainbs.sort();
+    let own_pref: String = format!("{AI_DIR}{base}");
+    let land_exact: String = format!("{AI_DIR}{base}_LandBattle{ACTIONSEQ_END}");
+    let plain_seq: String = format!("{AI_DIR}{base}{ACTIONSEQ_END}");
+    let fight_pick: Option<(String, String)> = if find_pack_file(es, &land_exact).is_some() {
+        Some((land_exact, Graph::Fight("LandBattle".to_string()).text()))
+    } else if find_pack_file(es, &plain_seq).is_some() {
+        Some((plain_seq.clone(), Graph::File(plain_seq).text()))
+    } else if let Some(p) = ainbs.iter().copied().find(|n| n.starts_with(&own_pref) && n.contains("_LandBattle") && n.ends_with(ACTIONSEQ_END)) {
+        let suffix: &str = &p[own_pref.len() + 1..p.len() - ACTIONSEQ_END.len()];
+        Some((p.to_string(), Graph::Fight(suffix.to_string()).text()))
+    } else if let Some(p) = ainbs.iter().copied().find(|n| n.to_ascii_lowercase().ends_with("_landbattle.actionseq.root.ainb")) {
+        Some((p.to_string(), Graph::Fight("LandBattle".to_string()).text()))
+    } else {
+        None
+    };
+    if let Some((path, graph)) = fight_pick {
+        push_unique(&mut out, &mut seen_ids, &mut seen_paths, GraphEntry { id: "fight".to_string(), title: "Fight".to_string(), graph, path, role: GraphRole::Fight });
+    }
+    let swing_pick: Option<&str> = ainbs
+        .iter()
+        .copied()
+        .find(|n| n.to_ascii_lowercase().ends_with(BASIC_ATTACK_END));
+    if let Some(path) = swing_pick {
+        let title: String = if base == "Enemy_Moblin_Club" { "Swing the club".to_string() } else { "Basic Attack".to_string() };
+        push_unique(
+            &mut out,
+            &mut seen_ids,
+            &mut seen_paths,
+            GraphEntry { id: "swing".to_string(), title, graph: Graph::Action("BasicAttack".to_string()).text(), path: path.to_string(), role: GraphRole::Swing },
+        );
+    }
+    let root_path: Option<String> = ain_ref_path(es, ai_info, "RootAIRef").or_else(|| find_pack_file(es, &format!("{AI_DIR}{base}.root.ainb")));
+    if let Some(path) = root_path {
+        push_unique(
+            &mut out,
+            &mut seen_ids,
+            &mut seen_paths,
+            GraphEntry { id: "root".to_string(), title: "AI Root".to_string(), graph: Graph::Root.text(), path, role: GraphRole::Root },
+        );
+    }
+    let brain_path: Option<String> = ain_ref_path(es, bsa, "BrainAinPath").or_else(|| find_pack_file(es, &format!("{AI_DIR}{base}.brain.root.ainb")));
+    if let Some(path) = brain_path {
+        push_unique(
+            &mut out,
+            &mut seen_ids,
+            &mut seen_paths,
+            GraphEntry { id: "brain".to_string(), title: "Brain".to_string(), graph: Graph::Brain(None).text(), path, role: GraphRole::BrainRoot },
+        );
+    }
+    let utility_path: Option<String> = ain_ref_path(es, bsa, "UtilityAinPath").or_else(|| find_pack_file(es, &format!("{AI_DIR}{base}.utility.root.ainb")));
+    if let Some(path) = utility_path {
+        push_unique(
+            &mut out,
+            &mut seen_ids,
+            &mut seen_paths,
+            GraphEntry { id: "utility".to_string(), title: "Utility".to_string(), graph: Graph::Utility.text(), path, role: GraphRole::Utility },
+        );
+    }
+    let action_root_path: Option<String> = ain_ref_path(es, bsa, "ActionSlotMainAin").or_else(|| find_pack_file(es, &format!("{AI_DIR}{base}.action.root.ainb")));
+    if let Some(path) = action_root_path {
+        push_unique(
+            &mut out,
+            &mut seen_ids,
+            &mut seen_paths,
+            GraphEntry { id: "action_root".to_string(), title: "Action Root".to_string(), graph: Graph::ActionRoot.text(), path, role: GraphRole::ActionRoot },
+        );
+    }
+    let own_seq_pref: String = format!("{AI_DIR}{base}_");
+    for &p in &ainbs {
+        if seen_paths.contains(p) {
+            continue;
+        }
+        if let Some(rest) = p.strip_prefix(&own_seq_pref).and_then(|s| s.strip_suffix(ACTIONSEQ_END)) {
+            if !rest.is_empty() {
+                push_unique(
+                    &mut out,
+                    &mut seen_ids,
+                    &mut seen_paths,
+                    GraphEntry {
+                        id: format!("actionseq:{rest}"),
+                        title: human(rest),
+                        graph: Graph::Fight(rest.to_string()).text(),
+                        path: p.to_string(),
+                        role: GraphRole::ActionSeq,
+                    },
+                );
+            }
+            continue;
+        }
+        let Some(fname) = strip_ai_file(p) else { continue };
+        let low: String = fname.to_ascii_lowercase();
+        if let Some(idx) = low.find(".brain.")
+            && let Some(mid) = fname.get(idx + ".brain.".len()..fname.len().saturating_sub(".module.ainb".len()))
+            && low.ends_with(".module.ainb")
+            && !mid.is_empty()
+        {
+            let id_key: String = mid.to_ascii_lowercase();
+            push_unique(
+                &mut out,
+                &mut seen_ids,
+                &mut seen_paths,
+                GraphEntry {
+                    id: format!("brain:{id_key}"),
+                    title: format!("Brain: {}", human(mid)),
+                    graph: Graph::Brain(Some(mid.to_string())).text(),
+                    path: p.to_string(),
+                    role: GraphRole::BrainModule,
+                },
+            );
+            continue;
+        }
+        if let Some(idx) = low.find(".action.")
+            && let Some(mid) = fname.get(idx + ".action.".len()..fname.len().saturating_sub(".module.ainb".len()))
+            && low.ends_with(".module.ainb")
+            && !mid.is_empty()
+        {
+            let mid_low: String = mid.to_ascii_lowercase();
+            if let Some(sub) = mid_low.strip_prefix("interrupt")
+                && !sub.is_empty()
+            {
+                let disp: &str = &mid["interrupt".len()..];
+                push_unique(
+                    &mut out,
+                    &mut seen_ids,
+                    &mut seen_paths,
+                    GraphEntry {
+                        id: format!("interrupt:{sub}"),
+                        title: format!("Interrupt: {}", human(disp)),
+                        graph: Graph::Interrupt(sub.to_string()).text(),
+                        path: p.to_string(),
+                        role: GraphRole::Interrupt,
+                    },
+                );
+            } else {
+                push_unique(
+                    &mut out,
+                    &mut seen_ids,
+                    &mut seen_paths,
+                    GraphEntry {
+                        id: format!("action:{mid}"),
+                        title: format!("Action: {}", human(mid)),
+                        graph: Graph::Action(mid.to_string()).text(),
+                        path: p.to_string(),
+                        role: GraphRole::Action,
+                    },
+                );
             }
         }
     }
-    Ok(())
+    out
 }
 
-pub fn json(es: &[Entry], fs: &Files, r: &Recipe, base: &str) -> J {
-    let top: J = J::obj().with("id", J::from("overview")).with("title", J::from("Overview"));
-    if let Err(e) = stands(es, base) {
-        return top.with("error", J::from(e.as_str())).with("states", J::Arr(Vec::new())).with("arrows", J::Arr(Vec::new()));
+fn find_wait_level<'a>(graphs: &'a [GraphEntry]) -> Option<&'a str> {
+    graphs
+        .iter()
+        .find(|g| g.id == "brain:wait")
+        .or_else(|| graphs.iter().find(|g| g.id.eq_ignore_ascii_case("actionseq:wait")))
+        .or_else(|| graphs.iter().find(|g| g.role == GraphRole::BrainRoot))
+        .map(|g| g.id.as_str())
+}
+
+fn find_fight_level<'a>(graphs: &'a [GraphEntry]) -> Option<&'a str> {
+    graphs
+        .iter()
+        .find(|g| g.role == GraphRole::Fight)
+        .or_else(|| graphs.iter().find(|g| g.role == GraphRole::Root))
+        .map(|g| g.id.as_str())
+}
+
+fn find_utility_level<'a>(graphs: &'a [GraphEntry]) -> Option<&'a str> {
+    graphs.iter().find(|g| g.role == GraphRole::Utility).map(|g| g.id.as_str())
+}
+
+fn find_hit_level<'a>(graphs: &'a [GraphEntry]) -> Option<&'a str> {
+    let preferred: [&str; 4] = ["interrupt:smallhit", "interrupt:downdamage", "action:smalldamage", "action:knockback"];
+    for p in preferred {
+        if let Some(g) = graphs.iter().find(|g| g.id.eq_ignore_ascii_case(p)) {
+            return Some(g.id.as_str());
+        }
     }
-    let states: Vec<J> = STATES
+    graphs
         .iter()
-        .map(|s| {
-            J::obj()
-                .with("id", J::from(s.id))
-                .with("title", J::from(s.title))
-                .with("kind", J::from(s.kind))
-                .with("says", J::from(s.says))
-                .with("open", opt(s.open))
-                .with("values", J::Arr(s.vals.iter().map(|w| value(w, fs, r)).collect()))
-                .with("read_only", rows(s.ro))
+        .find(|g| {
+            let low: String = g.id.to_ascii_lowercase();
+            low.contains("reaction") || low.contains("damage") || low.contains("smallhit")
         })
-        .collect();
-    let arrows: Vec<J> = ARROWS
+        .map(|g| g.id.as_str())
+}
+
+fn find_die_level<'a>(graphs: &'a [GraphEntry]) -> Option<&'a str> {
+    graphs
         .iter()
-        .map(|a| {
-            J::obj()
-                .with("id", J::from(a.id))
-                .with("from", J::from(a.from))
-                .with("to", J::from(a.to))
-                .with("title", opt(a.title))
-                .with("says", opt(a.says))
-                .with("values", J::Arr(a.vals.iter().map(|w| value(w, fs, r)).collect()))
-                .with("read_only", rows(a.ro))
-        })
-        .collect();
-    top.with("error", J::Null).with("states", J::Arr(states)).with("arrows", J::Arr(arrows))
+        .find(|g| g.id == "interrupt:die")
+        .or_else(|| graphs.iter().find(|g| g.id.eq_ignore_ascii_case("action:die")))
+        .map(|g| g.id.as_str())
+}
+
+fn has_stun_module(graphs: &[GraphEntry]) -> bool {
+    graphs.iter().any(|g| {
+        g.role == GraphRole::Interrupt
+            && matches!(g.id.as_str(), "interrupt:hookshot" | "interrupt:lightchemical" | "interrupt:frozen" | "interrupt:boomerang" | "interrupt:hammer" | "interrupt:shock")
+    })
+}
+
+fn type_name(t: Type) -> &'static str {
+    match t {
+        Type::S32 => "s32",
+        Type::Bool => "bool",
+        Type::F32 => "f32",
+        Type::Str => "str",
+    }
+}
+
+fn applied_behaviors(r: &Recipe) -> Vec<J> {
+    let mut out: Vec<J> = Vec::new();
+    for c in &r.changes {
+        let Change::Behavior { id, card, values } = c else {
+            continue;
+        };
+        if let Some(def) = behaviors::find(card) {
+            let mut val_map: Vec<(String, J)> = Vec::new();
+            let mut params: Vec<J> = Vec::new();
+            for p in def.params {
+                let cur: Option<&J> = values.iter().rev().find(|(k, _)| k == p.key).map(|(_, v)| v);
+                let default: J = p.default.to_json();
+                let active: J = cur.cloned().unwrap_or_else(|| default.clone());
+                val_map.push((p.key.to_string(), active.clone()));
+                let tried: &str = match p.tried {
+                    Tried::No => "no",
+                    Tried::Yes => "yes",
+                    Tried::NoEffect => "no effect",
+                };
+                params.push(
+                    J::obj()
+                        .with("key", J::from(p.key))
+                        .with("name", J::from(p.title))
+                        .with("unit", J::from(unit_text(p.unit)))
+                        .with("type", J::from(type_name(p.ty)))
+                        .with("value", active)
+                        .with("default", default)
+                        .with("changed", J::Bool(cur.is_some()))
+                        .with("not_tried", J::Bool(p.tried == Tried::No))
+                        .with("tried", J::from(tried)),
+                );
+            }
+            out.push(
+                J::obj()
+                    .with("id", J::from(id.as_str()))
+                    .with("card", J::from(card.as_str()))
+                    .with("name", J::from(def.name))
+                    .with("summary", J::from(def.summary))
+                    .with("values", J::Obj(val_map))
+                    .with("params", J::Arr(params)),
+            );
+        } else {
+            out.push(
+                J::obj()
+                    .with("id", J::from(id.as_str()))
+                    .with("card", J::from(card.as_str()))
+                    .with("name", J::from(card.as_str()))
+                    .with("summary", J::from(""))
+                    .with("values", J::Obj(values.clone()))
+                    .with("params", J::Arr(Vec::new())),
+            );
+        }
+    }
+    out
+}
+
+fn state_obj(id: &str, title: &str, kind: &str, says: &str, open: Option<&str>, vals: Vec<J>, ro: &[(&str, &str)]) -> J {
+    J::obj()
+        .with("id", J::from(id))
+        .with("title", J::from(title))
+        .with("kind", J::from(kind))
+        .with("says", J::from(says))
+        .with("open", opt(open))
+        .with("values", J::Arr(vals))
+        .with("read_only", rows(ro))
+}
+
+fn arrow_obj(id: &str, from: &str, to: &str, title: Option<&str>, says: Option<&str>, vals: Vec<J>, ro: &[(&str, &str)]) -> J {
+    J::obj()
+        .with("id", J::from(id))
+        .with("from", J::from(from))
+        .with("to", J::from(to))
+        .with("title", opt(title))
+        .with("says", opt(says))
+        .with("values", J::Arr(vals))
+        .with("read_only", rows(ro))
+}
+
+pub(super) fn json(fs: &Files, r: &Recipe, graphs: &[GraphEntry]) -> J {
+    let top: J = J::obj().with("id", J::from("overview")).with("title", J::from("Overview"));
+    let wait_open: Option<&str> = find_wait_level(graphs);
+    let fight_open: Option<&str> = find_fight_level(graphs);
+    let utility_open: Option<&str> = find_utility_level(graphs);
+    let hit_open: Option<&str> = find_hit_level(graphs);
+    let die_open: Option<&str> = find_die_level(graphs);
+    let has_wait: bool = wait_open.is_some() || fs.has(SIGHT);
+    let has_fight: bool = fight_open.is_some() || fs.has(MOVEMENT_PARAM);
+    let has_utility: bool = utility_open.is_some();
+    let has_hit: bool = hit_open.is_some() || fs.has(DAMAGE_RATES);
+    let has_stunned: bool = fs.has(SEQ) || has_stun_module(graphs);
+    let has_dying: bool = die_open.is_some() || fs.has(LIFE) || fs.has(DEATH_PARAM);
+    let mut states: Vec<J> = Vec::new();
+    let spawn_vals: Vec<J> = auto_bgyml_values(fs, r, ENEMY_COMMON, |_| true);
+    states.push(state_obj("appears", "Spawn", "lock", "Enemy loads or spawns into the room.", None, spawn_vals, &[]));
+    if has_wait {
+        let mut wait_vals: Vec<J> = Vec::new();
+        if !has_fight {
+            wait_vals.extend(NOTICES.iter().filter_map(|w| value(w, fs, r)));
+            wait_vals.extend(auto_bgyml_values(fs, r, SIGHT, |_| true));
+        }
+        let wait_says: &str = if wait_open.is_some() { "Waits and watches for Link. Click to open graph." } else { "Waits and watches for Link." };
+        states.push(state_obj("waiting", "Idle", "wait", wait_says, wait_open, wait_vals, &[("Engine state", "Wait")]));
+    }
+    if has_fight {
+        let fight_vals: Vec<J> = auto_bgyml_values(fs, r, MOVEMENT_PARAM, |_| true);
+        let fight_says: &str = if fight_open.is_some() { "Active combat behavior. Click below to edit." } else { "Active combat behavior." };
+        states.push(state_obj("fight", "Fight", "act", fight_says, fight_open, fight_vals, &[("Engine state", "LandBattle")]));
+    }
+    if has_utility {
+        states.push(state_obj("utility", "Utility", "wait", "Background utility and targeting logic. Click to open graph.", utility_open, Vec::new(), &[("Engine state", "Utility")]));
+    }
+    if has_hit {
+        let hit_vals: Vec<J> = auto_bgyml_values(fs, r, DAMAGE_RATES, |_| true);
+        let hit_says: &str = if hit_open.is_some() { "Flinches from a non-lethal hit. Click to open graph." } else { "Flinches from a non-lethal hit." };
+        states.push(state_obj("hit", "Hit", "lock", hit_says, hit_open, hit_vals, &[]));
+    }
+    if has_stunned {
+        let mut stun_vals: Vec<J> = STUNNED.iter().filter_map(|w| value(w, fs, r)).collect();
+        stun_vals.extend(auto_bgyml_values(fs, r, SEQ, |_| true));
+        states.push(state_obj("stunned", "Stunned", "lock", "Temporarily stunned, then resumes.", None, stun_vals, &[]));
+    }
+    if has_dying {
+        let mut die_vals: Vec<J> = DYING.iter().filter_map(|w| value(w, fs, r)).collect();
+        die_vals.extend(auto_bgyml_values(fs, r, LIFE, |_| true));
+        die_vals.extend(auto_bgyml_values(fs, r, DEATH_PARAM, |_| true));
+        let die_says: &str = if die_open.is_some() { "Health reaches 0. Click to open death graph." } else { "Health reaches 0." };
+        states.push(state_obj("dying", "Defeated", "lock", die_says, die_open, die_vals, &[]));
+    }
+    let mut arrows: Vec<J> = Vec::new();
+    if has_wait {
+        arrows.push(arrow_obj("begins", "appears", "waiting", None, None, Vec::new(), &[]));
+    } else if has_fight {
+        arrows.push(arrow_obj("begins", "appears", "fight", None, None, Vec::new(), &[]));
+    }
+    if has_wait && has_fight {
+        let mut notice_vals: Vec<J> = NOTICES.iter().filter_map(|w| value(w, fs, r)).collect();
+        notice_vals.extend(auto_bgyml_values(fs, r, SIGHT, |p| !p.starts_with("SightParam/Track")));
+        arrows.push(arrow_obj(
+            "notices",
+            "waiting",
+            "fight",
+            Some("Notices Link"),
+            Some("Enters Fight when Link is within sight range/angle or proximity sense range."),
+            notice_vals,
+            &[],
+        ));
+        let mut lose_vals: Vec<J> = LOSES.iter().filter_map(|w| value(w, fs, r)).collect();
+        lose_vals.extend(auto_bgyml_values(fs, r, SIGHT, |p| p.starts_with("SightParam/Track")));
+        arrows.push(arrow_obj(
+            "loses",
+            "fight",
+            "waiting",
+            Some("Loses Link"),
+            Some("Returns to Idle when any condition is met (finishes current attack first)."),
+            lose_vals,
+            &[("Leaves territory", "Set by map placement"), ("Leaves dungeon room", "In dungeons")],
+        ));
+    }
+    top.with("error", J::Null)
+        .with("states", J::Arr(states))
+        .with("arrows", J::Arr(arrows))
+        .with("behaviors", J::Arr(applied_behaviors(r)))
 }
