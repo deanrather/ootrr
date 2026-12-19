@@ -25,7 +25,7 @@ pub const ENEMY: &str = "Enemy_";
 pub const NOTE: &str = "No enemy needs the Lens of Truth to be seen: the Keese, Skulltulas and Floormasters that only show through the Lens, and Bongo Bongo, are seen without it. Logic still asks for the Lens where it did.";
 
 pub fn extra_note(pct: u64) -> String {
-    format!("Once you own the Lens of Truth and magic, about {pct}% of eligible ordinary enemies can only be seen through the Lens. Bosses, minibosses and room-counted enemies stay visible.")
+    format!("In areas locked behind logic until you can obtain both the Lens of Truth and magic, about {pct}% of eligible ordinary enemies can only be seen through the Lens. Earlier areas, bosses, minibosses and room-counted enemies stay visible.")
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

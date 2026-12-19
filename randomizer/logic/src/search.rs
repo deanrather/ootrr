@@ -48,6 +48,10 @@ impl<'a> Search<'a> {
         self.w
     }
 
+    pub fn region_reached_age(&self, age: usize, r: RegionId) -> bool {
+        self.reached[age][r]
+    }
+
     pub fn add(&mut self, i: ItemId, n: u32) {
         self.cnt[i] += n;
         self.dirty = true;

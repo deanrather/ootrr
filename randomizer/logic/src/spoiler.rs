@@ -72,6 +72,50 @@ fn spheres_of(w: &World, place: &Placement) -> (Vec<Vec<LocId>>, bool) {
     (out, won)
 }
 
+pub fn lens_magic_regions(w: &World, place: &Placement) -> (Option<usize>, std::collections::BTreeMap<String, [Option<usize>; 2]>) {
+    let mut s: Search = Search::new(w);
+    let lens_id: Option<ItemId> = w.items.find("Lens of Truth");
+    let magic_id: Option<ItemId> = w.items.find("Magic Meter");
+    let mut lens_sp: Option<usize> = lens_id.filter(|i| s.cnt[*i] > 0).map(|_| 0);
+    let mut magic_sp: Option<usize> = magic_id.filter(|i| s.cnt[*i] > 0).map(|_| 0);
+    let mut earliest: Vec<[Option<usize>; 2]> = vec![[None, None]; w.regions.len()];
+    let mut sp: usize = 0;
+    loop {
+        let found: Vec<LocId> = s.settle(place, false);
+        for r in 0..w.regions.len() {
+            for age in 0..2 {
+                if earliest[r][age].is_none() && s.region_reached_age(age, r) {
+                    earliest[r][age] = Some(sp);
+                }
+            }
+        }
+        if found.is_empty() {
+            break;
+        }
+        for l in &found {
+            if let Some(i) = place.get(*l) {
+                if Some(i) == lens_id && lens_sp.is_none() {
+                    lens_sp = Some(sp);
+                }
+                if Some(i) == magic_id && magic_sp.is_none() {
+                    magic_sp = Some(sp);
+                }
+                s.add(i, 1);
+            }
+        }
+        sp += 1;
+    }
+    let threshold: Option<usize> = match (lens_sp, magic_sp) {
+        (Some(a), Some(b)) => Some(a.max(b)),
+        _ => None,
+    };
+    let mut out: std::collections::BTreeMap<String, [Option<usize>; 2]> = std::collections::BTreeMap::new();
+    for (r, ages) in earliest.into_iter().enumerate() {
+        out.insert(w.regions[r].name.clone(), ages);
+    }
+    (threshold, out)
+}
+
 pub fn playthrough(w: &World, place: &Placement) -> Res<Spoiler> {
     let (first, won): (Vec<Vec<LocId>>, bool) = spheres_of(w, place);
     if !won {

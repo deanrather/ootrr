@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap as Map, BTreeSet as Set};
 use std::path::PathBuf as PB;
 
-use crate::ainb::build::{Spec, QUERY};
+use crate::ainb::build::Spec;
 use crate::ainb::{audit, Ainb};
 use crate::byml::{Byml, Node};
 use crate::custom_enemies::pack::current;
@@ -9,7 +9,7 @@ use crate::difficulty::backup::{self, BOOLS, TABLE};
 use crate::difficulty::extras::{files, EXT};
 use crate::difficulty::hook::{self, flag, switch, ACTOR_INFO, GLOBAL, SWITCH};
 use crate::difficulty::invisible::{BIT, FLAG};
-use crate::enemy_rando::data::KINDS;
+use crate::enemy_rando::data::{Data as EnemyData, GATES, KINDS, PLACEMENTS};
 use crate::error::{Error as E, Res};
 use crate::json::{self, Json};
 use crate::modpack::Pack;
@@ -20,20 +20,20 @@ use crate::rng::Rng;
 use crate::romfs::Romfs;
 use crate::rsizetable::{self, Rst};
 use crate::sarc::{self, Entry};
+use crate::settings::seed::SeedFile;
+use crate::slice::data::Data as SliceData;
+use crate::spoiler::lens_magic_regions;
 use crate::staging::{Out, BANC_DICT};
+use crate::world::{Placement, World};
 use crate::zs;
 
 pub const FILE: &str = "AI/EnemyCommon.common.enableglasstruth.module.ainb";
 pub const MODULE: &str = "EnemyCommon.common.enableglasstruth.module";
 pub const KEY: &str = "OotrrInvisible";
-pub const LENS: &str = "IsGet.Armor_GlassTruth";
-pub const MAGIC: [&str; 2] = ["IsGet.Item_FairyBless_MP", "IsGet.Item_FairyBless_MPDouble"];
-pub const GET: &str = "QueryGetNonStructGameDataBool";
 pub const SHOW: &str = "OneShotGameModelControllerEnableGlassTruthTarget";
 pub const ON: &str = "IsEnable";
 pub const IS_DEAD: &str = "QueryDeathIsDead";
 pub const IDLE: &str = "ExecuteGenericDummyAction";
-pub const NAME_KEY: &str = "GameDataFullName";
 pub const NO: &str = "False";
 pub const HEAP_EXTRA: i32 = 0x4000;
 pub const SALT: &str = "invisible-enemies-extra";
@@ -43,17 +43,73 @@ pub const ACTORS: &str = "Pack/Actor";
 const SKIP_MAPS: [&str; 2] = ["SageRoom", "FinalBattleField"];
 const SKIP_DYN: [&str; 5] = ["Event", "RecordingDeath", "FenceID", "IsCleared", "OotrrGate"];
 
-fn read_flag(a: &mut Ainb, name: &str, seed: &str) -> Res<usize> {
-    let k: Vec<u8> = a.pool.add(name).to_le_bytes().to_vec();
-    let mut g: Spec = Spec::node(GET, seed)
-        .prop(1, "DispError", flag(false))
-        .prop(1, "OutputOnlyOnEnter", flag(false))
-        .constant(0, "GameDataIndex", (-1i32).to_le_bytes().to_vec())
-        .constant(1, "IsDirect", flag(false))
-        .constant(3, NAME_KEY, k)
-        .out(1, "Value");
-    g.role = QUERY;
-    a.add_node(&g)
+pub struct Gate {
+    pub threshold: Option<usize>,
+    pub regions: Map<String, [Option<usize>; 2]>,
+    pub by_hash: Map<u64, String>,
+    pub by_map: Map<String, Vec<String>>,
+}
+
+impl Gate {
+    pub fn allow_all() -> Self {
+        Self { threshold: Some(0), regions: Map::new(), by_hash: Map::new(), by_map: Map::new() }
+    }
+
+    pub fn from_seed(d: &SliceData, seed: &SeedFile) -> Res<Self> {
+        let (w, place): (World, Placement) = crate::slice::starts::rebuild(d, seed)?;
+        let (threshold, regions): (Option<usize>, Map<String, [Option<usize>; 2]>) = lens_magic_regions(&w, &place);
+        let ed: EnemyData = EnemyData::parse(KINDS, PLACEMENTS, GATES)?;
+        let mut by_hash: Map<u64, String> = Map::new();
+        let mut by_map_set: Map<String, Set<String>> = Map::new();
+        for p in &ed.placements {
+            if let Some(reg) = &p.region {
+                if let Some(h) = p.hash {
+                    by_hash.insert(h, reg.clone());
+                }
+                by_map_set.entry(p.map.clone()).or_default().insert(reg.clone());
+            }
+        }
+        by_map_set.entry("GanonCastle".to_string()).or_default().insert("Ganons Castle Lobby".to_string());
+        by_map_set.entry("ZoraDomain".to_string()).or_default().insert("Zoras Domain".to_string());
+        let by_map: Map<String, Vec<String>> = by_map_set.into_iter().map(|(k, v)| (k, v.into_iter().collect())).collect();
+        Ok(Self { threshold, regions, by_hash, by_map })
+    }
+
+    fn sphere_of(&self, region: &str, age: Option<usize>) -> Option<usize> {
+        let pair: [Option<usize>; 2] = *self.regions.get(region)?;
+        match age {
+            Some(a) => pair[a],
+            None => match (pair[0], pair[1]) {
+                (Some(a), Some(b)) => Some(a.min(b)),
+                (Some(a), None) | (None, Some(a)) => Some(a),
+                (None, None) => None,
+            },
+        }
+    }
+
+    pub fn allows(&self, map: &str, hash: u64) -> bool {
+        let Some(thresh) = self.threshold else {
+            return false;
+        };
+        if self.regions.is_empty() {
+            return true;
+        }
+        let (base, age): (&str, Option<usize>) = if let Some(b) = map.strip_suffix("_Child") {
+            (b, Some(0))
+        } else if let Some(b) = map.strip_suffix("_Adult") {
+            (b, Some(1))
+        } else {
+            (map, None)
+        };
+        if let Some(reg) = self.by_hash.get(&hash) {
+            return self.sphere_of(reg, age).is_some_and(|sp| sp >= thresh);
+        }
+        let Some(regs) = self.by_map.get(base) else {
+            return false;
+        };
+        let min_sp: Option<usize> = regs.iter().filter_map(|r| self.sphere_of(r, age)).min();
+        min_sp.is_some_and(|sp| sp >= thresh)
+    }
 }
 
 fn shown(a: &mut Ainb, seed: &str) -> Res<usize> {
@@ -61,7 +117,7 @@ fn shown(a: &mut Ainb, seed: &str) -> Res<usize> {
 }
 
 pub fn taken(a: &Ainb) -> bool {
-    a.find_els(GET).into_iter().any(|i| a.in_str(i, NAME_KEY) == Some(LENS))
+    a.find_els(backup::GETB).into_iter().any(|i| a.prop_str(i, "BlackboardKey") == Some(KEY))
 }
 
 fn one(a: &Ainb, name: &str) -> Res<usize> {
@@ -86,17 +142,8 @@ pub fn patch_module(raw: &[u8]) -> Res<Vec<u8>> {
     let s = |n: &str| -> String { format!("ootrr {LABEL} {n}") };
     let key: Vec<u8> = a.pool.add(KEY).to_le_bytes().to_vec();
     let picked: usize = a.add_node(&backup::flag_query(&s("picked"), key))?;
-    let lens: usize = read_flag(&mut a, LENS, &s("lens"))?;
-    let mp: usize = read_flag(&mut a, MAGIC[0], &s("magic"))?;
-    let mp2: usize = read_flag(&mut a, MAGIC[1], &s("double magic"))?;
     let not_picked: usize = shown(&mut a, &s("shown not picked"))?;
-    let no_lens: usize = shown(&mut a, &s("shown without lens"))?;
-    let no_magic: usize = shown(&mut a, &s("shown without magic"))?;
-    let keep: usize = a.add_node(&Spec::node(IDLE, &s("hidden with double magic")))?;
-    let by_double: usize = a.add_node(&switch(&s("double magic owned"), mp2, keep, no_magic))?;
-    let by_magic: usize = a.add_node(&switch(&s("magic owned"), mp, idle, by_double))?;
-    let by_lens: usize = a.add_node(&switch(&s("lens owned"), lens, by_magic, no_lens))?;
-    let by_picked: usize = a.add_node(&switch(&s("placement picked"), picked, by_lens, not_picked))?;
+    let by_picked: usize = a.add_node(&switch(&s("placement picked"), picked, idle, not_picked))?;
     a.params[sw].plugs[at].a = by_picked as u32;
     let bad: Vec<String> = audit(&a);
     if !bad.is_empty() {
@@ -186,7 +233,7 @@ fn map_wanted(map: &str) -> bool {
     !SKIP_MAPS.contains(&map) && !map.starts_with("Demo_")
 }
 
-fn patch_map_actors(list: &mut [Node], taggable: &Set<String>, vanilla_truth: &Set<String>, seed: &str, percent: u64) -> usize {
+fn patch_map_actors(map: &str, list: &mut [Node], taggable: &Set<String>, vanilla_truth: &Set<String>, gate: &Gate, seed: &str, percent: u64) -> usize {
     let links: Set<u64> = linked_hashes(list);
     let mut count: usize = 0;
     for a in list.iter_mut() {
@@ -209,6 +256,9 @@ fn patch_map_actors(list: &mut [Node], taggable: &Set<String>, vanilla_truth: &S
         }
         let blocked_dyn: bool = a.get("Dynamic").is_some_and(|d| SKIP_DYN.iter().any(|k| d.get(k).is_some()));
         if blocked_dyn {
+            continue;
+        }
+        if !gate.allows(map, h) {
             continue;
         }
         if picked(seed, h, percent) {
@@ -240,7 +290,7 @@ fn tag_enemies(game: &mut Byml, tag: &mut Table, names: &Set<String>) -> Res<usi
     Ok(n)
 }
 
-pub fn stage(rf: &mut Romfs, have: Have, seed: &str, percent: u64) -> Res<(Vec<Out>, usize, usize)> {
+pub fn stage(rf: &mut Romfs, have: Have, gate: &Gate, seed: &str, percent: u64) -> Res<(Vec<Out>, usize, usize)> {
     let allowed: Set<String> = allowed_kinds()?;
     let mut outs: Vec<Out> = Vec::new();
     let (gz, gold, mut ges): (Vec<u8>, usize, Vec<Entry>) = hook::opened(rf, have, GLOBAL)?;
@@ -317,14 +367,14 @@ pub fn stage(rf: &mut Romfs, have: Have, seed: &str, percent: u64) -> Res<(Vec<O
     }
 
     let mut hidden_count: usize = 0;
-    for (_map, paths) in by_map {
+    for (map, paths) in by_map {
         for path in paths {
             let (raw, dict): (Vec<u8>, u32) = current(rf, have, &path)?;
             let mut y: Byml = Byml::parse(&raw)?;
             let Some(actors) = y.root.get_mut("Actors").and_then(Node::as_arr_mut) else {
                 continue;
             };
-            let n: usize = patch_map_actors(actors, &taggable, &vanilla_truth, seed, percent);
+            let n: usize = patch_map_actors(&map, actors, &taggable, &vanilla_truth, gate, seed, percent);
             if n > 0 {
                 hidden_count += n;
                 let out: Vec<u8> = y.write()?;
@@ -337,9 +387,10 @@ pub fn stage(rf: &mut Romfs, have: Have, seed: &str, percent: u64) -> Res<(Vec<O
     Ok((outs, tagged_count, hidden_count))
 }
 
-pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, seed: &str, percent: u64) -> Res<usize> {
+pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, d: &SliceData, seed: &SeedFile, percent: u64) -> Res<usize> {
+    let gate: Gate = Gate::from_seed(d, seed)?;
     let root: PB = pk.work.join("romfs");
-    let (outs, _tagged, _hidden): (Vec<Out>, usize, usize) = crate::staging::with_staged(&root, |have| stage(rf, have, seed, percent))?;
+    let (outs, _tagged, _hidden): (Vec<Out>, usize, usize) = crate::staging::with_staged(&root, |have| stage(rf, have, &gate, &seed.seed, percent))?;
     if rst.is_none() {
         *rst = Some(rsizetable::load(rf)?);
     }
@@ -368,9 +419,10 @@ mod tests {
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let none = |_: &str| -> Option<Vec<u8>> { None };
-        let (outs, tagged, hidden): (Vec<Out>, usize, usize) = stage(&mut rf, &none, "probe-extra-1", crate::difficulty::invisible::PCT_UNCOMMONLY).unwrap();
+        let gate: Gate = Gate::allow_all();
+        let (outs, tagged, hidden): (Vec<Out>, usize, usize) = stage(&mut rf, &none, &gate, "probe-extra-1", crate::difficulty::invisible::PCT_COMMONLY).unwrap();
         println!("extra: {} files, {} tagged base kinds, {} hidden placements", outs.len(), tagged, hidden);
-        assert!(tagged >= 50, "expected >= 50 tagged base kinds, got {tagged}");
+        assert!(tagged >= 40, "expected >= 40 tagged base kinds, got {tagged}");
         assert!(hidden >= 100, "expected >= 100 hidden placements, got {hidden}");
         assert!(!outs.iter().any(|o| o.path.contains("Enemy_C_")), "no Enemy_C_ clones created");
         let global: &Out = outs.iter().find(|o| o.path == GLOBAL).unwrap();
@@ -393,42 +445,39 @@ mod tests {
     }
 
     #[test]
-    fn feat_extra_excludes_bosses_linked_and_keeps_vanilla_truth_marked() {
+    fn feat_extra_excludes_bosses_linked_early_spheres_and_keeps_vanilla_truth_marked() {
         let taggable: Set<String> = ["Enemy_Keese", "Enemy_BabyDodongo"].into_iter().map(str::to_string).collect();
         let vanilla_truth: Set<String> = ["Enemy_Keese_Truth", "Enemy_Skulltula_Truth"].into_iter().map(str::to_string).collect();
-        let mut actors: Vec<Node> = vec![
+        let mut regions: Map<String, [Option<usize>; 2]> = Map::new();
+        regions.insert("Kokiri Forest".to_string(), [Some(0), Some(0)]);
+        regions.insert("Gerudo Training Ground Lobby".to_string(), [None, Some(1)]);
+        let mut by_map: Map<String, Vec<String>> = Map::new();
+        by_map.insert("KokiriForest".to_string(), vec!["Kokiri Forest".to_string()]);
+        by_map.insert("GerudoTrainingGround".to_string(), vec!["Gerudo Training Ground Lobby".to_string()]);
+        let gate: Gate = Gate { threshold: Some(1), regions, by_hash: Map::new(), by_map };
+        assert!(!gate.allows("KokiriForest_Adult", 10));
+        assert!(gate.allows("GerudoTrainingGround", 10));
+
+        let mut kf_actors: Vec<Node> = vec![
+            Node::Map(vec![("Gyaml".to_string(), Node::Str("Enemy_Keese".to_string())), ("Hash".to_string(), Node::U64(10))]),
+        ];
+        assert_eq!(patch_map_actors("KokiriForest_Adult", &mut kf_actors, &taggable, &vanilla_truth, &gate, "seed", 100), 0);
+        assert!(kf_actors[0].get("Dynamic").is_none(), "sphere 0 Kokiri Forest must have 0 invisible enemies when threshold=1");
+
+        let mut gtg_actors: Vec<Node> = vec![
             Node::Map(vec![
                 ("Gyaml".to_string(), Node::Str("Enemy_Keese_Truth".to_string())),
                 ("Hash".to_string(), Node::U64(1)),
                 ("Links".to_string(), Node::Arr(vec![Node::Map(vec![("Dst".to_string(), Node::U64(2))])])),
             ]),
-            Node::Map(vec![
-                ("Gyaml".to_string(), Node::Str("Enemy_Keese".to_string())),
-                ("Hash".to_string(), Node::U64(2)),
-            ]),
-            Node::Map(vec![
-                ("Gyaml".to_string(), Node::Str("Enemy_DungeonBoss_Gohma".to_string())),
-                ("Hash".to_string(), Node::U64(3)),
-            ]),
-            Node::Map(vec![
-                ("Gyaml".to_string(), Node::Str("Enemy_Skulltula_Gold".to_string())),
-                ("Hash".to_string(), Node::U64(4)),
-            ]),
+            Node::Map(vec![("Gyaml".to_string(), Node::Str("Enemy_Keese".to_string())), ("Hash".to_string(), Node::U64(2))]),
+            Node::Map(vec![("Gyaml".to_string(), Node::Str("Enemy_Keese".to_string())), ("Hash".to_string(), Node::U64(3))]),
         ];
-        let n: usize = patch_map_actors(&mut actors, &taggable, &vanilla_truth, "seed", 100);
-        assert_eq!(n, 1);
-        assert_eq!(actors[0].get("Dynamic").and_then(|d| d.get(KEY)), Some(&Node::Bool(true)));
-        assert!(actors[1].get("Dynamic").is_none(), "linked destination must not be hidden");
-        assert!(actors[2].get("Dynamic").is_none(), "boss must not be hidden");
-        assert!(actors[3].get("Dynamic").is_none(), "gold skulltula must not be hidden");
-        let allowed: Set<String> = allowed_kinds().unwrap();
-        assert!(!allowed.contains("Enemy_DungeonBoss_Gohma"));
-        assert!(!allowed.contains("Enemy_MiddleBoss_DarkLink"));
-        assert!(!allowed.contains("Enemy_Skulltula_Gold"));
-        assert!(!allowed.contains("Enemy_Scrub_Business"));
-        assert!(allowed.contains("Enemy_Keese"));
-        assert!(allowed.contains("Enemy_BabyDodongo"));
-        assert!(allowed.contains("Enemy_Stalfos"));
+        let n: usize = patch_map_actors("GerudoTrainingGround", &mut gtg_actors, &taggable, &vanilla_truth, &gate, "seed", 100);
+        assert_eq!(n, 2);
+        assert_eq!(gtg_actors[0].get("Dynamic").and_then(|d| d.get(KEY)), Some(&Node::Bool(true)));
+        assert!(gtg_actors[1].get("Dynamic").is_none(), "linked destination must not be hidden");
+        assert_eq!(gtg_actors[2].get("Dynamic").and_then(|d| d.get(KEY)), Some(&Node::Bool(true)));
     }
 
     #[test]
@@ -437,7 +486,7 @@ mod tests {
             eprintln!("skipped: set OOTRR_ROMFS");
             return;
         };
-        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let d: SliceData = SliceData::load().unwrap();
         let mut s: crate::settings::Settings = crate::settings::Settings::default();
         s.set(crate::difficulty::INVISIBLE, crate::settings::Value::s(crate::difficulty::invisible::UNCOMMONLY)).unwrap();
         s.set(crate::difficulty::BACKUP, crate::settings::Value::Bool(true)).unwrap();

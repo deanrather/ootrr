@@ -978,7 +978,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
             extra += crate::difficulty::invisible::write(&mut rf, &pk, &mut rst)?;
         }
         crate::difficulty::invisible::Mode::Extra(pct) => {
-            extra += crate::difficulty::invisible_extra::write(&mut rf, &pk, &mut rst, &seed.seed, pct)?;
+            extra += crate::difficulty::invisible_extra::write(&mut rf, &pk, &mut rst, &d, seed, pct)?;
         }
         crate::difficulty::invisible::Mode::Default => {}
     }
