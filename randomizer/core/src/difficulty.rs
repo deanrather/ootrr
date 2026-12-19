@@ -593,9 +593,13 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     if o.fairy_helps {
         step(rf, &mut outs, have, |rf, have| Ok(fairy::stage(rf, have, ACTOR_PACKS)?.1))?;
     }
-    if o.regen || o.fairy_helps {
-        step(rf, &mut outs, have, fx::link_stage)?;
-    } else if o.mega_like {
+    if o.regen {
+        step(rf, &mut outs, have, |rf, have| fx::link_stage_parts(rf, have, &fx::REGEN_PARTS, fx::REGEN_FRAMES))?;
+    }
+    if o.fairy_helps {
+        step(rf, &mut outs, have, |rf, have| fx::link_stage_parts(rf, have, &fx::FAIRY_PARTS, fx::FAIRY_FRAMES))?;
+    }
+    if o.mega_like {
         step(rf, &mut outs, have, |rf, have| fx::link_stage_for(rf, have, vec![crate::custom_enemies::likelike_storage::BASE.to_string()]))?;
     }
     if o.backup {
@@ -1739,7 +1743,7 @@ mod tests {
         let vanilla_emits = |n: &str| -> usize { crate::ainb::Ainb::parse(&sarc::get(&vanilla, n).unwrap().data).unwrap().find_els(fx::EMIT).len() };
         for name in ["AI/Enemy_Stalfos.utility.root.ainb", "AI/EnemyBase.utility.root.ainb"] {
             let caller: crate::ainb::Ainb = crate::ainb::Ainb::parse(&sarc::get(&shared, name).unwrap().data).unwrap();
-            assert_eq!((caller.find_els(regen::HEAL).len(), caller.find_els(fairy::CLEAR).len(), caller.find_els(backup::REQUEST).len(), caller.find_els(fx::EMIT).len() - vanilla_emits(name)), (4, 1, 1, 7),"{name} carries regen, fairy and backup, each with its flash");
+            assert_eq!((caller.find_els(regen::HEAL).len(), caller.find_els(fairy::CLEAR).len(), caller.find_els(backup::REQUEST).len(), caller.find_els(fx::EMIT).len() - vanilla_emits(name)), (4, 1, 1, 4), "{name} carries regen, fairy and backup, each with its flash");
             assert!(crate::ainb::audit(&caller).is_empty());
         }
         assert_eq!(outs.iter().filter(|x| x.path == "Pack/Actor/Enemy_Stalfos.pack.zs").count(), 1);
