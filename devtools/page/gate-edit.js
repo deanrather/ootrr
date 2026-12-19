@@ -985,6 +985,71 @@ function gedDeleteControls(gt, box) {
   box.append(el("div", { style: "margin-top:8px" }, b));
 }
 
+function gedTwinMap(mapName) {
+  if (!mapName) return null;
+  const to = mapName.replace(/_(Child|Adult)$/, (_, a) => "_" + (a === "Child" ? "Adult" : "Child"));
+  if (to === mapName) return null;
+  if (typeof S === "object" && S && Array.isArray(S.maps) && S.maps.length && !S.maps.some(m => m.name === to)) return null;
+  return { to, age: to.endsWith("_Adult") ? "adult" : "child" };
+}
+
+async function gedCopyToAge(gt) {
+  const rec = GED.recs[gt.id], w = gedWall(rec);
+  const srcMap = (w && w.map) || (typeof S === "object" && S.map && S.map.name) || "";
+  const twin = gedTwinMap(srcMap);
+  if (!rec || !w || !twin || GED.busy || EM.busy || UNDO.busy) return;
+  const base = undoBase(srcMap);
+  const guards = typeof emGuards === "function" ? emGuards(gt).filter(r => r && !r.draft && r.fill === undefined) : [];
+  GED.busy = true; EM.busy = true; GED.msg = `Copying ${gt.id} to ${twin.to}...`; emInfo();
+  const entries = [];
+  let newId = "";
+  try {
+    const gj = await get("/api/gates?map=" + encodeURIComponent(base));
+    const draft = gedCopy(rec);
+    draft.watches = [];
+    draft.held = true;
+    draft.can_be_swapped = false;
+    draft.cannot_be_swapped_reason = "new gate: held, not built until released";
+    if (Array.isArray(draft.targets) && draft.targets[0]) draft.targets[0].map = twin.to;
+    const added = await post("/api/gates/edit", { op: "add", version: gj.version, raw: JSON.stringify(draft) });
+    newId = added.id;
+    let gver = added.version, grev = added.rev;
+    entries.push({ kind: "gate", map: base, id: newId, before: null, after: added.record, rev: grev });
+    const nn = newId.startsWith("extra/gate_") ? newId.slice("extra/gate_".length) : "";
+    const copiedIds = [];
+    if (guards.length && nn) {
+      let pver = (await get("/api/placements?map=" + encodeURIComponent(base))).version;
+      for (let idx = 0; idx < guards.length; idx++) {
+        const g = guards[idx];
+        const cp = (await post("/api/enemies/copy-age", { map: srcMap, id: g.id })).record;
+        cp.id = `extra/gate/${nn}/${idx}`;
+        cp.gate = newId;
+        cp.setting = "enemy_gates";
+        cp.origin = "hand";
+        const pj = await post("/api/placements/edit", { op: "add", version: pver, record: cp });
+        pver = pj.version;
+        copiedIds.push(pj.record.id);
+        entries.push({ kind: "placement", map: base, id: pj.record.id, before: null, after: pj.record, rev: pj.rev });
+      }
+    }
+    const watches = copiedIds.map(pid => ({ placement: pid, reads: ["Dead", "Logic_Alive"], counted: true }));
+    const finalPatch = { watches, held: !copiedIds.length };
+    if (copiedIds.length) {
+      finalPatch.can_be_swapped = true;
+      finalPatch.cannot_be_swapped_reason = null;
+    }
+    const upd = await post("/api/gates/edit", { op: "update", id: newId, version: gver, rev: grev, record: gedWallRecord(added.record, finalPatch) });
+    entries[0].after = upd.record;
+    entries[0].rev = upd.rev;
+    GED.ver = upd.version; GED.revs[newId] = upd.rev; GED.recs[newId] = upd.record;
+    undoPush(`copied ${gt.id} to ${twin.age}`, entries);
+    GED.msg = `Copied ${gt.id} to ${twin.to} as ${newId} (${copiedIds.length ? `active, ${copiedIds.length} guard${copiedIds.length === 1 ? "" : "s"}` : "held, no guards to copy"}). Switch to ${twin.to} to tweak it.`;
+  } catch (e) {
+    GED.msg = `Copy to ${twin.age} failed: ${e.message}`;
+  }
+  GED.busy = false; EM.busy = false; emInfo(); touch();
+}
+
 function gedMetaControls(gt, box) {
   const rec = GED.recs[gt.id], b = gedWall(rec) || {};
   const inp = el("input", { type: "text", id: "ged-name", value: b.name || "", placeholder: "Place name", disabled: GED.busy, style: "width:100%;margin:3px 0" });
@@ -1001,6 +1066,12 @@ function gedMetaControls(gt, box) {
   inp.addEventListener("change", saveName);
   inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); saveName(); } });
   box.append(el("div", { style: "margin-top:4px" }, el("span", { textContent: "Place: " }), inp, saveBtn));
+  const twin = gedTwinMap(b.map || (typeof S === "object" && S.map && S.map.name) || "");
+  if (twin && gt.id.startsWith("extra/gate_")) {
+    const cpBtn = el("button", { id: "ged-copy-age", textContent: `Copy to ${twin.age}`, disabled: GED.busy || EM.busy, title: `Create an active copy of this wall gate, trigger zone, and guards on ${twin.to}` });
+    cpBtn.addEventListener("click", () => { gedAddOff(); gedCopyToAge(gt); });
+    box.append(el("div", { style: "margin-top:4px" }, cpBtn));
+  }
   gedHeldBox(gt, box, !!b.held);
   const shutCb = el("input", { type: "checkbox", id: "ged-shut-in", checked: !!(rec && rec.shut_in), disabled: GED.busy, title: "Tick when a child shut in by this gate has no other way on: the gate then waits for the Kokiri Sword and only draws guards the sword kills" });
   shutCb.addEventListener("change", () => {
