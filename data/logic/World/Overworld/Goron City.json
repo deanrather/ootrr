@@ -53,15 +53,7 @@
             "GC Darunias Chamber": "
                 (is_adult and 'Stop GC Rolling Goron as Adult') or
                 (is_child and can_play(Zeldas_Lullaby))",
-            "GC Grotto Platform": "
-                is_adult and
-                ((can_play(Song_of_Time) and
-                        ((damage_multiplier != 'ohko' and damage_multiplier != 'quadruple') or
-                            Goron_Tunic or Longshot or can_use(Nayrus_Love))) or
-                    (Hookshot and
-                        ((damage_multiplier != 'ohko' and Goron_Tunic) or
-                            can_use(Nayrus_Love) or
-                            (damage_multiplier != 'ohko' and damage_multiplier != 'quadruple' and logic_goron_grotto))))",
+            "GC Grotto Platform": "is_adult and can_use(Hookshot)",
             "GC Spinning Pot": "
                 is_child and 'Goron City Child Fire' and
                 (Bombs or (Progressive_Strength_Upgrade and logic_goron_city_pot_with_strength) or
