@@ -1,19 +1,20 @@
 use std::collections::BTreeSet as BS;
 
 use super::{
-    collect_bb_info_tables, find as find_entry, refd_opt, resolve_graph, AI_INFO_REF, ATTACK_PARAM, BB_REF, BB_TABLE, ENEMY_COMMON, Fail, MOVEMENT_PARAM, Names, Note, PERIMETER, SIGHT, SLOPE_REF, State,
+    collect_bb_info_tables, find as find_entry, ref_str_opt, refd_opt, replace_ain_ref_or_default, resolve_graph, AI_DIR, AI_INFO_REF, ATTACK_PARAM, BB_REF, BB_TABLE, DEATH_PARAM, ENEMY_COMMON, Fail, MOVEMENT_PARAM, Names, Note, PERIMETER, SIGHT, SLOPE_REF, State,
 };
 use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::{audit, retitle, Ainb, Plug};
 use crate::byml::{Byml as By, Node as Nd};
-use crate::custom_enemies::floormaster_mini::{file, rename, repoint, stem};
+use crate::custom_enemies::floormaster_mini::{file, files, rename, repoint, stem};
 use crate::custom_enemies::leevers::GLOBAL;
-use crate::custom_enemies::pack::{self as pk, verb_id};
+use crate::custom_enemies::pack::{self as pk, set_int, verb_id};
 use crate::difficulty::{backup, battle_bgm as bgm, fx, hook, hurt, stats, wake};
 use crate::error::{Error as E, Res};
 use crate::fight::cards::{Tried, Type, Unit};
 use crate::fight::recipe::{Graph, Kind, Refusal};
 use crate::json::Json as J;
+use crate::murmur::murmur3_32;
 use crate::romfs::Romfs;
 use crate::sarc::{self, Entry};
 
@@ -213,6 +214,100 @@ const SHIELD_STORAGE_AI_PARAMS: &[ParamDef] = &[
     ParamDef { key: "disable_backup_frames", title: "Backup Timer Override", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(1.0e9), tried: Tried::Yes },
 ];
 
+const PERCEPTION_TUNING_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "ignore_forbid_area", title: "Ignore Forbid Area", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+    ParamDef { key: "use_sight", title: "Use Sight", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+    ParamDef { key: "use_intuition", title: "Use Intuition", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+    ParamDef { key: "force_system_range", title: "Force System Range", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes },
+    ParamDef { key: "system_range", title: "System Range", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(25.0), tried: Tried::Yes },
+    ParamDef { key: "discover_angle", title: "Discover Angle", unit: Unit::Deg, ty: Type::F32, default: ParamDefault::F32(180.0), tried: Tried::Yes },
+    ParamDef { key: "discover_range", title: "Discover Range", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(20.0), tried: Tried::Yes },
+    ParamDef { key: "vert_close_min", title: "Vertical Close Min", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(-15.0), tried: Tried::Yes },
+    ParamDef { key: "vert_close_max", title: "Vertical Close Max", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(15.0), tried: Tried::Yes },
+    ParamDef { key: "vert_min", title: "Vertical Min", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(-20.0), tried: Tried::Yes },
+    ParamDef { key: "sight_occlusion", title: "Sight Occlusion Raycast", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+    ParamDef { key: "track_offset_y", title: "Track Offset Y", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(0.0), tried: Tried::Yes },
+    ParamDef { key: "intuition_range", title: "Intuition Range", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(8.0), tried: Tried::Yes },
+    ParamDef { key: "intuition_track_range", title: "Intuition Track Range", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(12.0), tried: Tried::Yes },
+    ParamDef { key: "default_filter", title: "Default Filter", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes },
+    ParamDef { key: "custom_sight_group", title: "Mirror Custom Sight Group", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes },
+];
+
+const FREE_ROAM_HOME_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "enable_out_room_home_pos", title: "Enable Out-Room Home Pos", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+    ParamDef { key: "return_to_home", title: "Return To Home Position", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes },
+    ParamDef { key: "idle_brain_verb", title: "Idle Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes },
+];
+
+const DETACH_ROOM_ANCHOR_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "enabled", title: "Detach Room Anchor", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+    ParamDef { key: "ignore_time_division", title: "Ignore Time Division", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes },
+];
+
+const IGNORE_DUNGEON_ROOM_CHECK_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "enabled", title: "Ignore Dungeon Room Check", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+    ParamDef { key: "graph", title: "Target Brain Graph", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes },
+];
+
+const STAY_AWAKE_DAYTIME_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "create_start_hour", title: "Spawn Start Hour", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes },
+    ParamDef { key: "create_end_hour", title: "Spawn End Hour", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(24), tried: Tried::Yes },
+    ParamDef { key: "ignore_time_range", title: "Ignore Time Range Check", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+    ParamDef { key: "disappear_verb", title: "Disappear Action Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(96), tried: Tried::Yes },
+    ParamDef { key: "replacement_verb", title: "Replacement Action Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(40), tried: Tried::Yes },
+    ParamDef { key: "result_policy", title: "Wait Result Policy", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(2), tried: Tried::Yes },
+    ParamDef { key: "forbid_diving", title: "Forbid Underground Diving", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+];
+
+const SKIP_FLOCK_DESPAWN_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "create_start_hour", title: "Spawn Start Hour", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes },
+    ParamDef { key: "create_end_hour", title: "Spawn End Hour", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(24), tried: Tried::Yes },
+    ParamDef { key: "min_offset_y", title: "Min Height Offset Y", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(0.5), tried: Tried::Yes },
+    ParamDef { key: "max_offset_y", title: "Max Height Offset Y", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(3.0), tried: Tried::Yes },
+    ParamDef { key: "attack_ain", title: "LandBattle ActionSeq AIN", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Work/AI/Root/Enemy/Enemy_Guay_TurnMoveAndAttack.actionseq.root.ain"), tried: Tried::Yes },
+    ParamDef { key: "wander_ain", title: "Wander ActionSeq AIN", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Work/AI/Root/Enemy/Enemy_Guay_Wander.actionseq.root.ain"), tried: Tried::Yes },
+    ParamDef { key: "conditions_ref", title: "ActionSeq ConditionsRef", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Work/BSA/ConditionContainer/None.game__bsa__ConditionContainer.gyml"), tried: Tried::Yes },
+    ParamDef { key: "disappear_brain_verb", title: "Disappear Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(39), tried: Tried::Yes },
+    ParamDef { key: "battle_replacement_verb", title: "Battle Replacement Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(12), tried: Tried::Yes },
+    ParamDef { key: "wander_replacement_verb", title: "Wander Replacement Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(18), tried: Tried::Yes },
+];
+
+const SKULL_KID_STAY_IN_FIGHT_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "force_not_disappear", title: "Force Not Disappear", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+    ParamDef { key: "breaking_up_action", title: "BreakingUp Action Verb", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Wait"), tried: Tried::Yes },
+    ParamDef { key: "disappear_brain_verb", title: "Disappear Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(39), tried: Tried::Yes },
+    ParamDef { key: "replacement_brain_verb", title: "Replacement Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(12), tried: Tried::Yes },
+    ParamDef { key: "lost_sight_brain_verb", title: "Lost Sight Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(12), tried: Tried::Yes },
+    ParamDef { key: "territory_outside_brain_verb", title: "Territory Outside Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(12), tried: Tried::Yes },
+    ParamDef { key: "wait_sense_type", title: "Wait Target Search SenseType", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes },
+    ParamDef { key: "disable_hit_dodge", title: "Disable Hit-Dodge Vanish", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+    ParamDef { key: "enable_environmental_deaths", title: "Use Private Death Procedures", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+];
+
+const BYPASS_TERRITORY_GATE_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "disable_inside_territory_filter", title: "Disable Inside-Territory Filter", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+    ParamDef { key: "rewire_outside_to_inside", title: "Route Out-Of-Territory To Fight", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+    ParamDef { key: "switch_outside_room", title: "Switch Outside Dungeon Room", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes },
+    ParamDef { key: "check_target_by_system", title: "Check Target By System", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+    ParamDef { key: "territory_outside_brain_verb", title: "Territory Outside Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(12), tried: Tried::Yes },
+];
+
+const PREVENT_HAND_MERGE_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "enabled", title: "Prevent Mini-Hand Merge", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+    ParamDef { key: "forced_result", title: "Cut Selector ForcedResult", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(2), tried: Tried::Yes },
+];
+
+const WALLMASTER_FREE_ROAM_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "force_active", title: "Force Room Logic Active", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+    ParamDef { key: "unmapped_brain_verb", title: "Unmapped Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(20), tried: Tried::Yes },
+    ParamDef { key: "replacement_brain_verb", title: "Replacement Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(12), tried: Tried::Yes },
+    ParamDef { key: "check_target_by_system", title: "Check Target By System", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+    ParamDef { key: "bypass_grab_multi_check", title: "Bypass Multi-Bool Grab Gate", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+    ParamDef { key: "always_fade_on_disappear", title: "Always Fade On Disappear", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+    ParamDef { key: "hide_on_lift", title: "Hide Model On Grab Lift", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+    ParamDef { key: "lift_hide_fade_frame", title: "Lift Hide Fade Frames", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes },
+];
+
 pub const CARDS: &[BehaviorCardDef] = &[
     BehaviorCardDef {
         id: "slope_alignment",
@@ -309,6 +404,66 @@ pub const CARDS: &[BehaviorCardDef] = &[
         name: "Shield Storage AI",
         summary: "Store swallowed shields in Like Like's swallow and death graphs, remove vanilla shield steal, and push backup-caller timers out.",
         params: SHIELD_STORAGE_AI_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "perception_tuning",
+        name: "Perception Tuning",
+        summary: "Configure sight, intuition, system range, vertical bounds, occlusion, and forbid-area bypass in PerceptionReceiverParam.",
+        params: PERCEPTION_TUNING_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "free_roam_home",
+        name: "Free Roam Home Position",
+        summary: "Allow out-of-room home positions, toggle return-to-home, and optionally set the default idle brain verb in EnemyCommonParam.",
+        params: FREE_ROAM_HOME_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "detach_room_anchor",
+        name: "Detach Room Anchor",
+        summary: "Remove ExecuteSetHomePosFromRoomAnchor from the utility graph (including AI.Global roots) and optionally disable QueryTimeDivision.",
+        params: DETACH_ROOM_ANCHOR_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "ignore_dungeon_room_check",
+        name: "Ignore Dungeon Room Check",
+        summary: "Bypass SelectorCheckDungeonRoom in the landbattle brain module so the enemy fights outside its home room.",
+        params: IGNORE_DUNGEON_ROOM_CHECK_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "stay_awake_daytime",
+        name: "Stay Awake In Daytime",
+        summary: "Allow 24-hour spawning in StalchildParam, ignore daytime checks, rewrite Disappear verbs to Wait, and forbid underground diving.",
+        params: STAY_AWAKE_DAYTIME_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "skip_flock_despawn",
+        name: "Skip Flock Despawn & Solo Flight",
+        summary: "Convert flock-bound flyers into standalone combatants with 24-hour spawn windows, solo attack/wander graphs, and no disappear verbs.",
+        params: SKIP_FLOCK_DESPAWN_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "skull_kid_stay_in_fight",
+        name: "Skull Kid Stay In Fight",
+        summary: "Disable Skull Kid disappear and retreat triggers, broaden wait sensing, optionally disable hit-dodge vanish, and wire private death procedures.",
+        params: SKULL_KID_STAY_IN_FIGHT_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "bypass_territory_gate",
+        name: "Bypass Territory Gate",
+        summary: "Disable territory perception filters, rewire out-of-territory checks to fight, and disable dungeon-room brain switching.",
+        params: BYPASS_TERRITORY_GATE_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "prevent_hand_merge",
+        name: "Prevent Hand Merge",
+        summary: "Cut mini Floormaster enlargement-merge steps in action modules so standalone hands stay independent.",
+        params: PREVENT_HAND_MERGE_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "wallmaster_free_roam",
+        name: "Wallmaster Free Roam",
+        summary: "Force Wallmaster logic active, remap unmapped brain verbs, bypass multi-bool grab gating, and hide cleanly on disappear and grab lift.",
+        params: WALLMASTER_FREE_ROAM_PARAMS,
     },
 ];
 
@@ -441,6 +596,16 @@ pub(super) fn apply(
         "stationary_movement" => apply_stationary_movement(def, base_pack, n, st, at, values, notes),
         "quiet_bgm" => apply_quiet_bgm(def, base_pack, n, st, at, values, notes),
         "shield_storage_ai" => apply_shield_storage_ai(def, base_pack, n, st, at, values),
+        "perception_tuning" => apply_perception_tuning(def, base_pack, n, st, at, values),
+        "free_roam_home" => apply_free_roam_home(def, base_pack, n, st, at, values),
+        "detach_room_anchor" => apply_detach_room_anchor(def, base_pack, rf, n, st, at, values, notes),
+        "ignore_dungeon_room_check" => apply_ignore_dungeon_room_check(def, base_pack, rf, n, st, at, values, notes),
+        "stay_awake_daytime" => apply_stay_awake_daytime(def, base_pack, n, st, at, values),
+        "skip_flock_despawn" => apply_skip_flock_despawn(def, base_pack, rf, n, st, at, values),
+        "skull_kid_stay_in_fight" => apply_skull_kid_stay_in_fight(def, base_pack, n, st, at, values),
+        "bypass_territory_gate" => apply_bypass_territory_gate(def, base_pack, n, st, at, values),
+        "prevent_hand_merge" => apply_prevent_hand_merge(def, base_pack, n, st, at, values, notes),
+        "wallmaster_free_roam" => apply_wallmaster_free_roam(def, base_pack, n, st, at, values),
         other => Err(Refusal::new(Kind::NoCard, format!("unknown behavior card {other}")).at_change(at).at_card(other).into()),
     }
 }
@@ -1834,6 +1999,990 @@ fn apply_shield_storage_ai(def: &BehaviorCardDef, base_pack: &[Entry], n: &Names
     Ok(())
 }
 
+fn bsa_ainb_path(es: &[Entry], bsa: &str, slot: &str) -> Option<String> {
+    let r: String = ref_str_opt(es, bsa, slot)?;
+    let f: &str = r.rsplit('/').next()?;
+    let st: &str = f.strip_suffix(".ain").or_else(|| f.strip_suffix(".ainb"))?;
+    Some(format!("{AI_DIR}{st}.ainb"))
+}
+
+fn ensure_bsa_slot_ainb(base_pack: &[Entry], rf: &mut Romfs, n: &Names, st: &mut State, slot: &str, at: usize, card_id: &str) -> Result<(String, String), Fail> {
+    let bsa: String = n
+        .bsa
+        .clone()
+        .ok_or_else(|| Refusal::new(Kind::Graph, format!("{} has no BSAParam for {slot}", n.base)).at_change(at).at_card(card_id))?;
+    let old_path: String = bsa_ainb_path(base_pack, &bsa, slot)
+        .ok_or_else(|| Refusal::new(Kind::Graph, format!("{} BSAParam has no {slot}", n.base)).at_change(at).at_card(card_id))?;
+    if base_pack.iter().any(|e| e.name == old_path) {
+        let new_path: String = st.ensure_ainb(base_pack, n, &old_path)?;
+        st.repoint_ainb(base_pack, n, &old_path, &new_path, &mut BS::new())?;
+        return Ok((old_path, new_path));
+    }
+    if let Some((np, _)) = st.ainbs.get(&old_path) {
+        return Ok((old_path, np.clone()));
+    }
+    let global: Vec<Entry> = sarc::parse(&rf.read_zs(GLOBAL)?)?;
+    let ge: &Entry = global
+        .iter()
+        .find(|e| e.name == old_path)
+        .ok_or_else(|| E::Msg(format!("{card_id}: {old_path} not found in pack or AI.Global")))?;
+    st.add_peer(ge.name.clone(), ge.data.len());
+    let a: Ainb = Ainb::parse(&ge.data)?;
+    let new_path: String = n.ainb_new(&old_path);
+    st.ainbs.insert(old_path.clone(), (new_path.clone(), a));
+    let rep: String = replace_ain_ref_or_default(ref_str_opt(base_pack, &bsa, slot).as_deref(), &old_path, &new_path);
+    if let Some(bk) = st.ensure_bsa(base_pack, n)?
+        && let Some((_, bby)) = st.bymls.get_mut(&bk)
+    {
+        bby.root.set(slot, Nd::Str(rep));
+    }
+    Ok((old_path, new_path))
+}
+
+fn repoint_module_including_global_brain(
+    base_pack: &[Entry],
+    rf: &mut Romfs,
+    n: &Names,
+    st: &mut State,
+    old_mod: &str,
+    new_mod: &str,
+    at: usize,
+    card_id: &str,
+) -> Result<(), Fail> {
+    st.repoint_ainb(base_pack, n, old_mod, new_mod, &mut BS::new())?;
+    let Some(ref bsa) = n.bsa else {
+        return Ok(());
+    };
+    let Some(brain_old) = bsa_ainb_path(base_pack, bsa, "BrainAinPath") else {
+        return Ok(());
+    };
+    if base_pack.iter().any(|e| e.name == brain_old) {
+        return Ok(());
+    }
+    let (br_key, _): (String, String) = ensure_bsa_slot_ainb(base_pack, rf, n, st, "BrainAinPath", at, card_id)?;
+    let target_file: &str = file(old_mod);
+    if let Some((_, pa)) = st.ainbs.get_mut(&br_key) {
+        let at_els: Vec<usize> = pa.find_els(stem(old_mod));
+        for i in at_els {
+            rename(pa, i, stem(new_mod));
+        }
+        if files(pa).contains(&target_file) {
+            repoint(pa, target_file, file(new_mod))?;
+        }
+    }
+    Ok(())
+}
+
+fn apply_perception_tuning(def: &BehaviorCardDef, base_pack: &[Entry], n: &Names, st: &mut State, at: usize, values: &[(String, J)]) -> Result<(), Fail> {
+    let ignore_forbid: bool = param_bool(def, values, "ignore_forbid_area", at)?;
+    let old: String = st.resolve_and_wire_data(base_pack, n, SIGHT, at)?;
+    let (_, by): &mut (String, By) = st.bymls.get_mut(&old).ok_or(E::Format("perception_tuning: perception file missing"))?;
+    if ignore_forbid {
+        by.root.set("DisableIfInsideEnemyForbidArea", Nd::Bool(false));
+        by.root.set("NoReceiveEmitInEnemyForbidArea", Nd::Bool(false));
+    }
+    if raw_val(values, "use_sight").is_some() {
+        by.root.set("UseSight", Nd::Bool(param_bool(def, values, "use_sight", at)?));
+    }
+    if raw_val(values, "use_intuition").is_some() {
+        by.root.set("UseIntuition", Nd::Bool(param_bool(def, values, "use_intuition", at)?));
+    }
+    if raw_val(values, "force_system_range").is_some() {
+        by.root.set("IsForceSystemRange", Nd::Bool(param_bool(def, values, "force_system_range", at)?));
+    }
+    if raw_val(values, "system_range").is_some() {
+        by.root.set("ForceSystemRange", Nd::F32(param_f32(def, values, "system_range", at)?));
+    }
+    if raw_val(values, "default_filter").is_some() {
+        let df: String = param_str(def, values, "default_filter", at)?;
+        if !df.is_empty() {
+            by.root.set("DefaultFilter", Nd::Str(df));
+        }
+    }
+    let has_angle: bool = raw_val(values, "discover_angle").is_some();
+    let has_range: bool = raw_val(values, "discover_range").is_some();
+    let has_vc_min: bool = raw_val(values, "vert_close_min").is_some();
+    let has_vc_max: bool = raw_val(values, "vert_close_max").is_some();
+    let has_v_min: bool = raw_val(values, "vert_min").is_some();
+    let has_occ: bool = raw_val(values, "sight_occlusion").is_some();
+    let has_track_y: bool = raw_val(values, "track_offset_y").is_some();
+    let angle: f32 = if has_angle { param_f32(def, values, "discover_angle", at)? } else { 0.0 };
+    let range: f32 = if has_range { param_f32(def, values, "discover_range", at)? } else { 0.0 };
+    let vc_min: f32 = if has_vc_min { param_f32(def, values, "vert_close_min", at)? } else { 0.0 };
+    let vc_max: f32 = if has_vc_max { param_f32(def, values, "vert_close_max", at)? } else { 0.0 };
+    let v_min: f32 = if has_v_min { param_f32(def, values, "vert_min", at)? } else { 0.0 };
+    let occ: bool = if has_occ { param_bool(def, values, "sight_occlusion", at)? } else { true };
+    let track_y: f32 = if has_track_y { param_f32(def, values, "track_offset_y", at)? } else { 0.0 };
+    if has_angle || has_range || has_vc_min || has_vc_max || has_v_min || has_occ || has_track_y {
+        let sight: &mut Nd = by.root.get_mut("SightParam").ok_or(E::Format("perception_tuning: perception lacks SightParam"))?;
+        if has_angle {
+            sight.set("DiscoverAngle", Nd::F32(angle));
+        }
+        if has_range {
+            sight.set("DiscoverHorizontalRange", Nd::F32(range));
+        }
+        if has_vc_min {
+            sight.set("DiscoverVerticalCloseRangeMin", Nd::F32(vc_min));
+        }
+        if has_vc_max {
+            sight.set("DiscoverVerticalCloseRangeMax", Nd::F32(vc_max));
+        }
+        if has_v_min {
+            sight.set("DiscoverVerticalRangeMin", Nd::F32(v_min));
+        }
+        if has_occ {
+            sight.set("IsCastRayForSightOcclusion", Nd::Bool(occ));
+        }
+        if has_track_y {
+            let track: &mut Nd = sight.get_mut("TrackOffset").ok_or(E::Format("perception_tuning: SightParam lacks TrackOffset"))?;
+            track.set("Y", Nd::F32(track_y));
+        }
+    }
+    let custom_group: String = param_str(def, values, "custom_sight_group", at)?;
+    if !custom_group.is_empty() {
+        let custom: &mut Nd = by.root.get_mut("CustomSightParam").ok_or(E::Format("perception_tuning: perception lacks CustomSightParam"))?;
+        let grp: &mut Nd = custom
+            .get_mut(&custom_group)
+            .ok_or_else(|| E::Msg(format!("perception_tuning: CustomSightParam lacks {custom_group}")))?;
+        if has_angle {
+            grp.set("DiscoverAngle", Nd::F32(angle));
+        }
+        if has_range {
+            grp.set("DiscoverHorizontalRange", Nd::F32(range));
+        }
+        if has_vc_min {
+            grp.set("DiscoverVerticalCloseRangeMin", Nd::F32(vc_min));
+        }
+        if has_vc_max {
+            grp.set("DiscoverVerticalCloseRangeMax", Nd::F32(vc_max));
+        }
+        if has_v_min {
+            grp.set("DiscoverVerticalRangeMin", Nd::F32(v_min));
+        }
+    }
+    let has_ir: bool = raw_val(values, "intuition_range").is_some();
+    let has_itr: bool = raw_val(values, "intuition_track_range").is_some();
+    if has_ir || has_itr {
+        let intui: &mut Nd = by.root.get_mut("IntuitionParam").ok_or(E::Format("perception_tuning: perception lacks IntuitionParam"))?;
+        if has_ir {
+            intui.set("Range", Nd::F32(param_f32(def, values, "intuition_range", at)?));
+        }
+        if has_itr {
+            intui.set("TrackRange", Nd::F32(param_f32(def, values, "intuition_track_range", at)?));
+        }
+    }
+    Ok(())
+}
+
+fn apply_free_roam_home(def: &BehaviorCardDef, base_pack: &[Entry], n: &Names, st: &mut State, at: usize, values: &[(String, J)]) -> Result<(), Fail> {
+    let enable_out: bool = param_bool(def, values, "enable_out_room_home_pos", at)?;
+    let has_ret: bool = raw_val(values, "return_to_home").is_some();
+    let ret: bool = if has_ret { param_bool(def, values, "return_to_home", at)? } else { false };
+    let idle_verb: i32 = param_s32(def, values, "idle_brain_verb", at)?;
+    let old: String = st.resolve_and_wire_data(base_pack, n, ENEMY_COMMON, at)?;
+    let (_, by): &mut (String, By) = st.bymls.get_mut(&old).ok_or(E::Format("free_roam_home: EnemyCommonParam missing"))?;
+    by.root.set("IsEnableOutRoomHomePos", Nd::Bool(enable_out));
+    if has_ret {
+        by.root.set("IsReturnToHomePosition", Nd::Bool(ret));
+    }
+    if idle_verb != 0 {
+        by.root.set("SelectIdleBrainVerbDefault", Nd::U32(idle_verb as u32));
+    }
+    Ok(())
+}
+
+const ANCHOR_HOME_EL: &str = "ExecuteSetHomePosFromRoomAnchor";
+const TIME_DIV_EL: &str = "QueryTimeDivision";
+const BOOL_SEL_TY: u16 = 7;
+const SEQ_TY: u16 = 2;
+const SIM_TY: u16 = 3;
+
+fn apply_detach_room_anchor(
+    def: &BehaviorCardDef,
+    base_pack: &[Entry],
+    rf: &mut Romfs,
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+    notes: &mut Vec<Note>,
+) -> Result<(), Fail> {
+    let enabled: bool = param_bool(def, values, "enabled", at)?;
+    let ignore_td: bool = param_bool(def, values, "ignore_time_division", at)?;
+    if !enabled && !ignore_td {
+        notes.push(Note { change: at, text: "detach_room_anchor is disabled, nothing changed".to_string() });
+        return Ok(());
+    }
+    let (util_key, _): (String, String) = ensure_bsa_slot_ainb(base_pack, rf, n, st, "UtilityAinPath", at, def.id)?;
+    let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&util_key).ok_or(E::Format("detach_room_anchor: utility graph missing"))?;
+    if enabled {
+        let anchors: Vec<usize> = a.find_els(ANCHOR_HOME_EL);
+        let [anchor_el] = anchors.as_slice() else {
+            return Err(E::Msg(format!("detach_room_anchor: {util_key} does not have one {ANCHOR_HOME_EL}")).into());
+        };
+        let anchor_el: usize = *anchor_el;
+        let sim_pos: Option<(usize, usize)> = (0..a.els.len())
+            .filter(|&i| a.el_type(i) == SIM_TY)
+            .find_map(|i| a.params.get(i).and_then(|p| p.group(2).iter().position(|pl| pl.a as usize == anchor_el)).map(|pos| (i, pos)));
+        let Some((sim_el, pos)) = sim_pos else {
+            return Err(E::Msg(format!("detach_room_anchor: {util_key} Simultaneous does not call {ANCHOR_HOME_EL}")).into());
+        };
+        a.params[sim_el].remove_plug(2, pos)?;
+    }
+    if ignore_td {
+        let tds: Vec<usize> = a.find_els(TIME_DIV_EL);
+        let [td] = tds.as_slice() else {
+            return Err(E::Msg(format!("detach_room_anchor: {util_key} does not have one {TIME_DIV_EL}")).into());
+        };
+        let td_i16: i16 = *td as i16;
+        let sel: usize = (0..a.els.len())
+            .find(|&i| a.el_type(i) == BOOL_SEL_TY && a.find_in(i, BOOL, "Input").and_then(|g| a.input(BOOL, g)).is_some_and(|inp| inp.src == td_i16))
+            .ok_or_else(|| E::Msg(format!("detach_room_anchor: {util_key} lacks BoolSelector reading {TIME_DIV_EL}")))?;
+        a.force_bool(sel, "Input", false)?;
+    }
+    Ok(())
+}
+
+const ROOM_CHK_EL: &str = "EnemyCommon.SelectorCheckDungeonRoom.module";
+const NOOP_EL: &str = "ExecuteGenericSetResultNone";
+const STACK_EL: &str = "SelectorStackNode";
+
+fn apply_ignore_dungeon_room_check(
+    def: &BehaviorCardDef,
+    base_pack: &[Entry],
+    rf: &mut Romfs,
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+    notes: &mut Vec<Note>,
+) -> Result<(), Fail> {
+    let enabled: bool = param_bool(def, values, "enabled", at)?;
+    if !enabled {
+        notes.push(Note { change: at, text: "ignore_dungeon_room_check is disabled, nothing changed".to_string() });
+        return Ok(());
+    }
+    let graph_spec: String = param_str(def, values, "graph", at)?;
+    let target_graph: Graph = if graph_spec.is_empty() {
+        Graph::Brain(Some("landbattle".to_string()))
+    } else {
+        Graph::File(graph_spec)
+    };
+    let old_path: String = resolve_graph(base_pack, n, &target_graph).map_err(|f| match f {
+        Fail::Refused(rf0) => Fail::Refused(rf0.at_change(at).at_card(def.id)),
+        other => other,
+    })?;
+    let new_path: String = st.ensure_ainb(base_pack, n, &old_path)?;
+    if let Some((_, a)) = st.ainbs.get_mut(&old_path) {
+        let rooms: Vec<usize> = a.find_els(ROOM_CHK_EL);
+        let [room_el] = rooms.as_slice() else {
+            return Err(E::Msg(format!("ignore_dungeon_room_check: {old_path} does not have one {ROOM_CHK_EL}")).into());
+        };
+        let room_el: usize = *room_el;
+        let noop_el: usize = a
+            .params
+            .get(room_el)
+            .and_then(|p| p.group(2).iter().find(|pl| a.s(pl.b) == "IsInRoom"))
+            .map(|pl| pl.a as usize)
+            .ok_or_else(|| E::Msg(format!("ignore_dungeon_room_check: {old_path} {ROOM_CHK_EL} has no IsInRoom plug")))?;
+        if a.el_name(noop_el) != NOOP_EL {
+            return Err(E::Msg(format!("ignore_dungeon_room_check: {old_path} IsInRoom target is not {NOOP_EL}")).into());
+        }
+        let stacks: Vec<usize> = a.find_els(STACK_EL);
+        let (stack_el, pos): (usize, usize) = stacks
+            .into_iter()
+            .find_map(|st_i| a.params.get(st_i).and_then(|p| p.group(2).iter().position(|pl| pl.a as usize == room_el)).map(|pos| (st_i, pos)))
+            .ok_or_else(|| E::Msg(format!("ignore_dungeon_room_check: {old_path} {STACK_EL} does not reference {ROOM_CHK_EL}")))?;
+        let old_plug: Plug = a.params[stack_el].remove_plug(2, pos)?;
+        a.params[stack_el].add_plug(2, pos, Plug { a: noop_el as u32, b: old_plug.b, extra: old_plug.extra })?;
+    }
+    repoint_module_including_global_brain(base_pack, rf, n, st, &old_path, &new_path, at, def.id)?;
+    Ok(())
+}
+
+const TIME_QUERY_EL: &str = "QueryIsCurrentTimeInSpecifiedTimeRange";
+const INVOKE_VERB_EL: &str = "ExecuteBSAInvokeActionVerbWithArgs";
+const BB_SET_BOOL_EL: &str = "ExecuteBlackboardSetBool";
+const FORBID_DIVE_KEY: &str = "IsInForbidStalchildDivingArea";
+
+fn apply_stay_awake_daytime(def: &BehaviorCardDef, base_pack: &[Entry], n: &Names, st: &mut State, at: usize, values: &[(String, J)]) -> Result<(), Fail> {
+    let start_hour: i32 = param_s32(def, values, "create_start_hour", at)?;
+    let end_hour: i32 = param_s32(def, values, "create_end_hour", at)?;
+    let ignore_time: bool = param_bool(def, values, "ignore_time_range", at)?;
+    let disappear_verb: i32 = param_s32(def, values, "disappear_verb", at)?;
+    let replacement_verb: i32 = param_s32(def, values, "replacement_verb", at)?;
+    let result_policy: i32 = param_s32(def, values, "result_policy", at)?;
+    let forbid_diving: bool = param_bool(def, values, "forbid_diving", at)?;
+
+    let sp_old: String = st.wire_gpt_comp(base_pack, n, "StalchildParam", "StalchildParam", at)?;
+    if let Some((_, by)) = st.bymls.get_mut(&sp_old) {
+        set_int(&mut by.root, "CreateStartTime", start_hour);
+        set_int(&mut by.root, "CreateEndTime", end_hour);
+    }
+
+    let land_old: String = resolve_graph(base_pack, n, &Graph::Fight("LandBattle".to_string())).map_err(|f| match f {
+        Fail::Refused(rf0) => Fail::Refused(rf0.at_change(at).at_card(def.id)),
+        other => other,
+    })?;
+    let land_new: String = st.ensure_ainb(base_pack, n, &land_old)?;
+    if let Some((_, a)) = st.ainbs.get_mut(&land_old) {
+        if ignore_time {
+            let queries: Vec<usize> = a.find_els(TIME_QUERY_EL);
+            if queries.len() != 1 {
+                return Err(E::Format("stay_awake_daytime: the graph does not have exactly one time-range test").into());
+            }
+            let q: i16 = queries[0] as i16;
+            let mut cut: Vec<(usize, String)> = Vec::new();
+            for i in 0..a.els.len() {
+                for g in a.input_ids(i, BOOL) {
+                    let Some(x) = a.input(BOOL, g) else {
+                        continue;
+                    };
+                    if x.src == q {
+                        cut.push((i, a.s(x.name).to_string()));
+                    }
+                }
+            }
+            for (i, name) in &cut {
+                a.force_bool(*i, name, true)?;
+            }
+        }
+        let mut disappear_els: Vec<usize> = Vec::new();
+        for i in a.find_els(INVOKE_VERB_EL) {
+            if a.in_s32(i, "ActionVerb") == Some(disappear_verb) {
+                a.force_s32(i, "ActionVerb", replacement_verb)?;
+                a.set_prop_s32(i, "ResultPolicy", result_policy)?;
+                disappear_els.push(i);
+            } else if a.in_s32(i, "ActionVerb") == Some(replacement_verb) {
+                a.set_prop_s32(i, "ResultPolicy", result_policy)?;
+            }
+        }
+        if disappear_els.is_empty() {
+            return Err(E::Format("stay_awake_daytime: no Disappear action verb found to rewrite").into());
+        }
+        if forbid_diving {
+            for i in a.find_els(BB_SET_BOOL_EL) {
+                if a.prop_str(i, "BlackboardKey") == Some(FORBID_DIVE_KEY) {
+                    a.force_bool(i, "Bool", true)?;
+                }
+            }
+            let dive_sel: Option<usize> = (0..a.els.len()).find(|&i| {
+                if a.el_type(i) != BOOL_SEL_TY {
+                    return false;
+                }
+                let fl: Option<usize> = a.params[i].group(2).iter().find(|pl| a.s(pl.b) == "False").map(|pl| pl.a as usize);
+                let tr: Option<usize> = a.params[i].group(2).iter().find(|pl| a.s(pl.b) == "True").map(|pl| pl.a as usize);
+                let fl_hits: bool = fl.is_some_and(|x| disappear_els.contains(&x));
+                let tr_hits: bool = tr.is_some_and(|x| a.el_type(x) == SEQ_TY && a.params[x].group(2).iter().any(|pl| disappear_els.contains(&(pl.a as usize))));
+                fl_hits && tr_hits
+            });
+            if let Some(sel95) = dive_sel {
+                let sel94: usize = (0..a.els.len())
+                    .find(|&i| a.el_type(i) == BOOL_SEL_TY && a.params[i].group(2).iter().any(|pl| a.s(pl.b) == "False" && pl.a as usize == sel95))
+                    .ok_or(E::Format("stay_awake_daytime: missing ForbidStalchildDivingArea BoolSelector"))?;
+                let sel36: usize = a.params[sel94]
+                    .group(2)
+                    .iter()
+                    .find(|pl| a.s(pl.b) == "True")
+                    .map(|pl| pl.a as usize)
+                    .ok_or(E::Format("stay_awake_daytime: ForbidStalchildDivingArea BoolSelector has no True plug"))?;
+                let combat_el: usize = a.params[sel36]
+                    .group(2)
+                    .iter()
+                    .find(|pl| a.s(pl.b) == "False")
+                    .map(|pl| pl.a as usize)
+                    .ok_or(E::Format("stay_awake_daytime: combat BoolSelector has no False plug"))?;
+                let forbid_sel: usize = a.params[combat_el]
+                    .group(2)
+                    .first()
+                    .map(|pl| pl.a as usize)
+                    .ok_or(E::Format("stay_awake_daytime: combat node has no child plug"))?;
+                if a.el_type(forbid_sel) != BOOL_SEL_TY {
+                    return Err(E::Format("stay_awake_daytime: combat first child is not a BoolSelector").into());
+                }
+                a.force_bool(forbid_sel, "Input", true)?;
+                a.force_bool(sel94, "Input", true)?;
+                a.force_bool(sel95, "Input", true)?;
+            }
+        }
+    }
+    st.repoint_ainb(base_pack, n, &land_old, &land_new, &mut BS::new())?;
+    Ok(())
+}
+
+const GUAY_LAND_ASC: &str = "Game/BSA/ActionSeqContainer/Enemy_Guay_Flock_LandBattle.game__bsa__ActionSeqContainer.bgyml";
+const GUAY_WANDER_ASC: &str = "Game/BSA/ActionSeqContainer/Enemy_Guay_Flock_Wander.game__bsa__ActionSeqContainer.bgyml";
+const GUAY_BRAIN_BATTLE: &str = "AI/Guay_Flock.brain.landbattle.module.ainb";
+const GUAY_BRAIN_WANDER: &str = "AI/Guay_Flock.brain.wander.module.ainb";
+const GUAY_BRAIN_RETURN: &str = "AI/Guay.brain.returntohomeposition.module.ainb";
+const SET_BRAIN_PLUG_EL: &str = "OneShotBSASetBrainVerbByPlug";
+
+fn patch_guay_asc(by: &mut By, ain: &str, cond: &str) -> Result<(), Fail> {
+    let Nd::Arr(arr) = by.root.get_mut("ActionSeqs").ok_or(E::Format("skip_flock_despawn: ActionSeqContainer lacks ActionSeqs"))? else {
+        return Err(E::Format("skip_flock_despawn: ActionSeqs is not an array").into());
+    };
+    if arr.is_empty() {
+        return Err(E::Format("skip_flock_despawn: ActionSeqs is empty").into());
+    }
+    arr.truncate(1);
+    arr[0].set("AinPath", Nd::Str(ain.to_string()));
+    arr[0].set("ConditionsRef", Nd::Str(cond.to_string()));
+    Ok(())
+}
+
+fn rewrite_brain_verb_plug(a: &mut Ainb, from_verb: i32, to_verb: i32, what: &str) -> Result<(), Fail> {
+    let mut count: usize = 0;
+    for i in a.find_els(SET_BRAIN_PLUG_EL) {
+        if a.in_s32(i, "BrainVerb") == Some(from_verb) {
+            a.force_s32(i, "BrainVerb", to_verb)?;
+            count += 1;
+        }
+    }
+    if count == 0 {
+        return Err(E::Msg(format!("skip_flock_despawn: {what} has no BrainVerb {from_verb} setter")).into());
+    }
+    Ok(())
+}
+
+fn apply_skip_flock_despawn(
+    def: &BehaviorCardDef,
+    base_pack: &[Entry],
+    rf: &mut Romfs,
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+) -> Result<(), Fail> {
+    let start_hour: i32 = param_s32(def, values, "create_start_hour", at)?;
+    let end_hour: i32 = param_s32(def, values, "create_end_hour", at)?;
+    let min_y: f32 = param_f32(def, values, "min_offset_y", at)?;
+    let max_y: f32 = param_f32(def, values, "max_offset_y", at)?;
+    let attack_ain: String = param_str(def, values, "attack_ain", at)?;
+    let wander_ain: String = param_str(def, values, "wander_ain", at)?;
+    let cond_ref: String = param_str(def, values, "conditions_ref", at)?;
+    let dis_verb: i32 = param_s32(def, values, "disappear_brain_verb", at)?;
+    let bat_verb: i32 = param_s32(def, values, "battle_replacement_verb", at)?;
+    let wan_verb: i32 = param_s32(def, values, "wander_replacement_verb", at)?;
+
+    let gp_old: String = st.wire_gpt_comp(base_pack, n, "Guay", "Guay", at)?;
+    if let Some((_, by)) = st.bymls.get_mut(&gp_old) {
+        set_int(&mut by.root, "CreateStartTime", start_hour);
+        set_int(&mut by.root, "CreateEndTime", end_hour);
+        by.root.set("MinOffsetY", Nd::F32(min_y));
+        by.root.set("MaxOffsetY", Nd::F32(max_y));
+    }
+
+    let land_asc_new: String = pk::land_asc_file(&n.enemy);
+    let land_np: String = st.ensure_byml(base_pack, GUAY_LAND_ASC, land_asc_new)?;
+    if let Some((_, by)) = st.bymls.get_mut(GUAY_LAND_ASC) {
+        patch_guay_asc(by, &attack_ain, &cond_ref)?;
+    }
+    let wander_asc_new: String = format!("Game/BSA/ActionSeqContainer/{}_Wander.game__bsa__ActionSeqContainer.bgyml", n.enemy);
+    let wander_np: String = st.ensure_byml(base_pack, GUAY_WANDER_ASC, wander_asc_new)?;
+    if let Some((_, by)) = st.bymls.get_mut(GUAY_WANDER_ASC) {
+        patch_guay_asc(by, &wander_ain, &cond_ref)?;
+    }
+    let sched_key: String = st
+        .ensure_sched(base_pack, n)?
+        .ok_or_else(|| Refusal::new(Kind::DataFile, format!("{} has no SchedulerParam", n.base)).at_change(at).at_card(def.id))?;
+    if let Some((_, sby)) = st.bymls.get_mut(&sched_key) {
+        let Nd::Arr(verbs) = sby.root.get_mut("BrainVerbs").ok_or(E::Format("skip_flock_despawn: SchedulerParam has no BrainVerbs"))? else {
+            return Err(E::Format("skip_flock_despawn: BrainVerbs is not an array").into());
+        };
+        let battle: &mut Nd = verbs
+            .iter_mut()
+            .find(|v| verb_id(v) == Some(BATTLE_VERB))
+            .ok_or(E::Format("skip_flock_despawn: SchedulerParam has no LandBattle verb"))?;
+        battle.set("ActionSeqContainer", Nd::Str(pk::work(&land_np)));
+        let wander: &mut Nd = verbs
+            .iter_mut()
+            .find(|v| verb_id(v) == Some(WANDER_VERB))
+            .ok_or(E::Format("skip_flock_despawn: SchedulerParam has no Wander verb"))?;
+        wander.set("ActionSeqContainer", Nd::Str(pk::work(&wander_np)));
+    }
+
+    for (mod_path, repl) in [(GUAY_BRAIN_BATTLE, bat_verb), (GUAY_BRAIN_WANDER, wan_verb), (GUAY_BRAIN_RETURN, wan_verb)] {
+        let mod_new: String = st.ensure_ainb(base_pack, n, mod_path)?;
+        if let Some((_, a)) = st.ainbs.get_mut(mod_path) {
+            rewrite_brain_verb_plug(a, dis_verb, repl, mod_path)?;
+        }
+        repoint_module_including_global_brain(base_pack, rf, n, st, mod_path, &mod_new, at, def.id)?;
+    }
+    Ok(())
+}
+
+const SK_BREAKING_UP: &str = "Game/BSA/ActionSeqContainer/Enemy_SkullKid_BreakingUp.game__bsa__ActionSeqContainer.bgyml";
+const SK_BRAIN_BATTLE: &str = "AI/SkullKid.brain.landbattle.module.ainb";
+const SK_BRAIN_DMG: &str = "AI/SkullKid.brain.returnfromdamage.module.ainb";
+const SK_BRAIN_WAIT: &str = "AI/SkullKid.brain.wait.module.ainb";
+const SK_ACTION_HIT: &str = "AI/SkullKid.action.interruptsmallhit.module.ainb";
+const SK_FORCE_NOT_DISAPPEAR: &str = "SkullKid_IsForceNotDisappear";
+const SK_ACT_DODGE: &str = "SkullKid_IsActDodge";
+const SK_VERB_SETTER: &str = "OneShotBSABrainVerbSetter";
+const SK_TARGET_SEARCH: &str = "EnemyCommon.TargetSearchAndSet.module";
+
+fn action_verb_hash(name: &str) -> u32 {
+    match name {
+        "Wait" => 3_229_853_217,
+        "Disappear" => 3_114_405_272,
+        other => other.parse::<u32>().unwrap_or_else(|_| murmur3_32(other.as_bytes(), 0)),
+    }
+}
+
+fn reaches_el(a: &Ainb, from: usize, target: usize, seen: &mut Vec<usize>) -> bool {
+    if from == target {
+        return true;
+    }
+    if seen.contains(&from) {
+        return false;
+    }
+    seen.push(from);
+    let kids: Vec<usize> = a.params.get(from).map(|p| p.group(2).iter().map(|pl| pl.a as usize).collect()).unwrap_or_default();
+    kids.into_iter().any(|k| reaches_el(a, k, target, seen))
+}
+
+fn apply_skull_kid_stay_in_fight(def: &BehaviorCardDef, base_pack: &[Entry], n: &Names, st: &mut State, at: usize, values: &[(String, J)]) -> Result<(), Fail> {
+    let force_not_disappear: bool = param_bool(def, values, "force_not_disappear", at)?;
+    let breaking_up_action: String = param_str(def, values, "breaking_up_action", at)?;
+    let dis_verb: i32 = param_s32(def, values, "disappear_brain_verb", at)?;
+    let repl_verb: i32 = param_s32(def, values, "replacement_brain_verb", at)?;
+    let lost_sight_verb: i32 = param_s32(def, values, "lost_sight_brain_verb", at)?;
+    let terr_out_verb: i32 = param_s32(def, values, "territory_outside_brain_verb", at)?;
+    let wait_sense: i32 = param_s32(def, values, "wait_sense_type", at)?;
+    let disable_dodge: bool = param_bool(def, values, "disable_hit_dodge", at)?;
+    let env_deaths: bool = param_bool(def, values, "enable_environmental_deaths", at)?;
+
+    let bb_old: String = st.resolve_and_wire_data(base_pack, n, BB_TABLE, at)?;
+    if let Some((_, by)) = st.bymls.get_mut(&bb_old) {
+        let items: &mut Vec<Nd> = by
+            .root
+            .get_mut("BlackboardParamBoolArray")
+            .and_then(Nd::as_arr_mut)
+            .ok_or(E::Format("skull_kid_stay_in_fight: blackboard lacks bool array"))?;
+        let mut hit: usize = 0;
+        for item in items.iter_mut() {
+            if item.get("BBKey") == Some(&Nd::Str(SK_FORCE_NOT_DISAPPEAR.to_string())) {
+                item.set("InitVal", Nd::Bool(force_not_disappear));
+                hit += 1;
+            }
+        }
+        if hit != 1 {
+            return Err(E::Format("skull_kid_stay_in_fight: ForceNotDisappear entry missing or duplicated").into());
+        }
+    }
+
+    let bu_new: String = n.new(SK_BREAKING_UP);
+    let bu_np: String = st.ensure_byml(base_pack, SK_BREAKING_UP, bu_new)?;
+    if let Some((_, by)) = st.bymls.get_mut(SK_BREAKING_UP) {
+        let arr: &mut Vec<Nd> = by
+            .root
+            .get_mut("ActionSeqs")
+            .and_then(Nd::as_arr_mut)
+            .ok_or(E::Format("skull_kid_stay_in_fight: BreakingUp lacks ActionSeqs"))?;
+        let first: &mut Nd = arr.first_mut().ok_or(E::Format("skull_kid_stay_in_fight: BreakingUp ActionSeqs is empty"))?;
+        first.set("ActionVerb", Nd::U32(action_verb_hash(&breaking_up_action)));
+    }
+    if let Some(sched) = st.ensure_sched(base_pack, n)?
+        && let Some((_, sby)) = st.bymls.get_mut(&sched)
+        && let Some(Nd::Arr(verbs)) = sby.root.get_mut("BrainVerbs")
+    {
+        let old_work: String = pk::work(SK_BREAKING_UP);
+        let new_work: String = pk::work(&bu_np);
+        for v in verbs.iter_mut() {
+            if v.get("ActionSeqContainer").and_then(Nd::as_str) == Some(old_work.as_str()) {
+                v.set("ActionSeqContainer", Nd::Str(new_work.clone()));
+            }
+        }
+    }
+
+    for mod_path in [SK_BRAIN_BATTLE, SK_BRAIN_DMG] {
+        let mod_new: String = st.ensure_ainb(base_pack, n, mod_path)?;
+        if let Some((_, a)) = st.ainbs.get_mut(mod_path) {
+            let mut count: usize = 0;
+            for i in a.find_els(SK_VERB_SETTER) {
+                if a.prop_s32(i, "BrainVerb") == Some(dis_verb) {
+                    a.set_prop_s32(i, "BrainVerb", repl_verb)?;
+                    count += 1;
+                }
+            }
+            if count == 0 {
+                return Err(E::Msg(format!("skull_kid_stay_in_fight: {mod_path} has no BrainVerb {dis_verb} setter")).into());
+            }
+        }
+        st.repoint_ainb(base_pack, n, mod_path, &mod_new, &mut BS::new())?;
+    }
+
+    let wait_new: String = st.ensure_ainb(base_pack, n, SK_BRAIN_WAIT)?;
+    if let Some((_, a)) = st.ainbs.get_mut(SK_BRAIN_WAIT) {
+        let searches: Vec<usize> = a.find_els(SK_TARGET_SEARCH);
+        let [ts] = searches.as_slice() else {
+            return Err(E::Format("skull_kid_stay_in_fight: brain wait lacks unique TargetSearchAndSet module").into());
+        };
+        a.force_s32(*ts, "SenseType", wait_sense)?;
+    }
+    st.repoint_ainb(base_pack, n, SK_BRAIN_WAIT, &wait_new, &mut BS::new())?;
+
+    let brain_old: String = resolve_graph(base_pack, n, &Graph::Brain(None)).map_err(|f| match f {
+        Fail::Refused(rf0) => Fail::Refused(rf0.at_change(at).at_card(def.id)),
+        other => other,
+    })?;
+    let brain_new: String = st.ensure_ainb(base_pack, n, &brain_old)?;
+    let target_stem: String = st
+        .ainbs
+        .get(SK_BRAIN_BATTLE)
+        .map(|(np, _)| stem(np).to_string())
+        .unwrap_or_else(|| stem(SK_BRAIN_BATTLE).to_string());
+    if let Some((_, a)) = st.ainbs.get_mut(&brain_old) {
+        let mods: Vec<usize> = a.find_els(&target_stem);
+        let [battle_el] = mods.as_slice() else {
+            return Err(E::Msg(format!("skull_kid_stay_in_fight: brain root lacks unique {target_stem}")).into());
+        };
+        a.set_prop_s32(*battle_el, "LostSightOfEnemyBrainVerb", lost_sight_verb)?;
+        a.set_prop_s32(*battle_el, "TerritoryOutSideSetBrainVerb", terr_out_verb)?;
+    }
+    st.repoint_ainb(base_pack, n, &brain_old, &brain_new, &mut BS::new())?;
+
+    if disable_dodge {
+        let hit_new: String = st.ensure_ainb(base_pack, n, SK_ACTION_HIT)?;
+        if let Some((_, a)) = st.ainbs.get_mut(SK_ACTION_HIT) {
+            let dodges: Vec<usize> = a.find_els(BB_SET_BOOL_EL).into_iter().filter(|&i| a.prop_str(i, "BlackboardKey") == Some(SK_ACT_DODGE)).collect();
+            let [dodge_el] = dodges.as_slice() else {
+                return Err(E::Format("skull_kid_stay_in_fight: interruptsmallhit lacks unique SkullKid_IsActDodge setter").into());
+            };
+            let dodge_el: usize = *dodge_el;
+            let sels: Vec<usize> = (0..a.els.len())
+                .filter(|&i| {
+                    a.el_type(i) == BOOL_SEL_TY
+                        && a.params[i]
+                            .group(2)
+                            .iter()
+                            .any(|pl| a.s(pl.b) == "True" && reaches_el(a, pl.a as usize, dodge_el, &mut Vec::new()))
+                })
+                .collect();
+            let [sel_el] = sels.as_slice() else {
+                return Err(E::Format("skull_kid_stay_in_fight: interruptsmallhit lacks unique dodge BoolSelector").into());
+            };
+            a.force_bool(*sel_el, "Input", false)?;
+            a.force_bool(dodge_el, "Bool", false)?;
+        }
+        st.repoint_ainb(base_pack, n, SK_ACTION_HIT, &hit_new, &mut BS::new())?;
+    }
+
+    if env_deaths {
+        let dp_old: String = st.resolve_and_wire_data(base_pack, n, DEATH_PARAM, at)?;
+        if let Some((_, by)) = st.bymls.get_mut(&dp_old) {
+            let proc_path: String = format!("System/CombinationDataTableData/{}_game__death__DeathReasonProcedures.pp__CombinationDataTableData.bgyml", n.enemy);
+            by.root.set("DeathProcedures", Nd::Str(pk::work(&proc_path)));
+        }
+    }
+    Ok(())
+}
+
+const INSIDE_TERR_EL: &str = "QueryPerceptionFilterConditionInsideTerritory";
+const CHECK_TERR_EL: &str = "EnemyCommon.SelectorCheckTerritory.module.module";
+const SWITCH_ROOM_EL: &str = "EnemyCommon.brain.switchbraincheckdungeonroom.module";
+const FM_WANDER_MOD: &str = "Floormaster.brain.wander.module";
+const BOKO_LAND_MOD: &str = "Bokoblin.brain.landbattle.module";
+
+fn apply_bypass_territory_gate(def: &BehaviorCardDef, base_pack: &[Entry], n: &Names, st: &mut State, at: usize, values: &[(String, J)]) -> Result<(), Fail> {
+    let disable_filter: bool = param_bool(def, values, "disable_inside_territory_filter", at)?;
+    let rewire_out: bool = param_bool(def, values, "rewire_outside_to_inside", at)?;
+    let switch_out: bool = param_bool(def, values, "switch_outside_room", at)?;
+    let check_sys: bool = param_bool(def, values, "check_target_by_system", at)?;
+    let terr_verb: i32 = param_s32(def, values, "territory_outside_brain_verb", at)?;
+
+    let terr_paths: Vec<String> = base_pack
+        .iter()
+        .filter(|e| e.name.ends_with(".ainb"))
+        .filter(|e| {
+            e.data.windows(INSIDE_TERR_EL.len()).any(|w| w == INSIDE_TERR_EL.as_bytes())
+                || e.data.windows(CHECK_TERR_EL.len()).any(|w| w == CHECK_TERR_EL.as_bytes())
+        })
+        .map(|e| e.name.clone())
+        .collect();
+    for p in terr_paths {
+        let np: String = st.ensure_ainb(base_pack, n, &p)?;
+        if let Some((_, a)) = st.ainbs.get_mut(&p) {
+            if disable_filter {
+                for i in a.find_els(INSIDE_TERR_EL) {
+                    a.force_bool(i, "IsActive", false)?;
+                }
+            }
+            if rewire_out {
+                for i in a.find_els(CHECK_TERR_EL) {
+                    let base: usize = a.params[i].pl[2][1] as usize;
+                    let len: usize = a.params[i].pl[2][0] as usize;
+                    let inside: u32 = a.params[i]
+                        .group(2)
+                        .iter()
+                        .find(|pl| a.pool.get(pl.b) == Some("InsideTerritory"))
+                        .map(|pl| pl.a)
+                        .ok_or(E::Format("bypass_territory_gate: SelectorCheckTerritory lacks InsideTerritory plug"))?;
+                    for pl in &mut a.params[i].plugs[base..base + len] {
+                        if a.pool.get(pl.b) == Some("IsOutOfTerritory") {
+                            pl.a = inside;
+                        }
+                    }
+                }
+            }
+        }
+        st.repoint_ainb(base_pack, n, &p, &np, &mut BS::new())?;
+    }
+
+    let room_paths: Vec<String> = base_pack
+        .iter()
+        .filter(|e| e.name.ends_with(".ainb"))
+        .filter(|e| e.data.windows(SWITCH_ROOM_EL.len()).any(|w| w == SWITCH_ROOM_EL.as_bytes()))
+        .map(|e| e.name.clone())
+        .collect();
+    for p in room_paths {
+        let np: String = st.ensure_ainb(base_pack, n, &p)?;
+        if let Some((_, a)) = st.ainbs.get_mut(&p) {
+            for i in a.find_els(SWITCH_ROOM_EL) {
+                a.set_prop_bool(i, "IsSwitchOutside", switch_out)?;
+            }
+        }
+        st.repoint_ainb(base_pack, n, &p, &np, &mut BS::new())?;
+    }
+
+    let brain_old: String = resolve_graph(base_pack, n, &Graph::Brain(None)).map_err(|f| match f {
+        Fail::Refused(rf0) => Fail::Refused(rf0.at_change(at).at_card(def.id)),
+        other => other,
+    })?;
+    let brain_new: String = st.ensure_ainb(base_pack, n, &brain_old)?;
+    let wander_key: String = format!("AI/{FM_WANDER_MOD}.ainb");
+    let wander_stem: String = st
+        .ainbs
+        .get(&wander_key)
+        .map(|(np, _)| stem(np).to_string())
+        .unwrap_or_else(|| FM_WANDER_MOD.to_string());
+    if let Some((_, a)) = st.ainbs.get_mut(&brain_old) {
+        for i in a.find_els(&wander_stem) {
+            a.set_prop_bool(i, CHECK_BY_SYSTEM, check_sys)?;
+        }
+        for i in a.find_els(BOKO_LAND_MOD) {
+            a.set_prop_s32(i, "TerritoryOutSideSetBrainVerb", terr_verb)?;
+        }
+    }
+    st.repoint_ainb(base_pack, n, &brain_old, &brain_new, &mut BS::new())?;
+    Ok(())
+}
+
+const FM_SEND_EL: &str = "OneShotSendFloormasterLittleEnlargementMessage";
+const FORCE_RES_EL: &str = "SelectorGenericForceResult";
+const SET_SUCCESS_EL: &str = "ExecuteGenericSetResultSuccess";
+const MODULE_ROOT_TY: u16 = 500;
+
+fn reaches_name(a: &Ainb, from: usize, name: &str, seen: &mut Vec<usize>) -> bool {
+    if seen.contains(&from) {
+        return false;
+    }
+    seen.push(from);
+    if a.el_type(from) == 0 && a.el_name(from) == name {
+        return true;
+    }
+    let kids: Vec<usize> = a.params[from].plugs.iter().map(|p| p.a as usize).collect();
+    kids.into_iter().any(|k| k < a.els.len() && reaches_name(a, k, name, seen))
+}
+
+fn apply_prevent_hand_merge(
+    def: &BehaviorCardDef,
+    base_pack: &[Entry],
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+    notes: &mut Vec<Note>,
+) -> Result<(), Fail> {
+    let enabled: bool = param_bool(def, values, "enabled", at)?;
+    let forced_res: i32 = param_s32(def, values, "forced_result", at)?;
+    if !enabled {
+        notes.push(Note { change: at, text: "prevent_hand_merge is disabled, nothing changed".to_string() });
+        return Ok(());
+    }
+    let hits: Vec<String> = base_pack
+        .iter()
+        .filter(|e| e.name.ends_with(".ainb"))
+        .filter(|e| e.data.windows(FM_SEND_EL.len()).any(|w| w == FM_SEND_EL.as_bytes()))
+        .map(|e| e.name.clone())
+        .collect();
+    if hits.is_empty() {
+        notes.push(Note { change: at, text: format!("prevent_hand_merge: {} has no merge graphs, nothing changed", n.base) });
+        return Ok(());
+    }
+    for p in hits {
+        let np: String = st.ensure_ainb(base_pack, n, &p)?;
+        if let Some((_, a)) = st.ainbs.get_mut(&p) {
+            let ok: Vec<usize> = a.find_els(SET_SUCCESS_EL);
+            let Some(done) = ok.first().copied() else {
+                return Err(E::Msg(format!("prevent_hand_merge: {p} has no {SET_SUCCESS_EL}")).into());
+            };
+            let mut cut: Vec<usize> = Vec::new();
+            for i in a.find_els(FORCE_RES_EL) {
+                let first: Option<usize> = a.params[i].plugs.first().map(|pl| pl.a as usize);
+                let Some(k) = first.filter(|k| *k < a.els.len() && a.params[i].plugs.len() == 1) else {
+                    continue;
+                };
+                if a.el_type(k) == MODULE_ROOT_TY && reaches_name(a, k, FM_SEND_EL, &mut Vec::new()) {
+                    cut.push(i);
+                }
+            }
+            if cut.len() != 1 {
+                return Err(E::Msg(format!("prevent_hand_merge: {p} does not have exactly one merge step to cut")).into());
+            }
+            a.params[cut[0]].plugs[0].a = done as u32;
+            a.set_prop_s32(cut[0], "ForcedResult", forced_res)?;
+        }
+        st.repoint_ainb(base_pack, n, &p, &np, &mut BS::new())?;
+    }
+    Ok(())
+}
+
+const WM_WAIT: &str = "AI/Wallmaster.brain.wait.module.ainb";
+const WM_LAND: &str = "AI/Wallmaster.brain.landbattle.module.ainb";
+const WM_LAND_SEQ: &str = "AI/Enemy_Wallmaster_LandBattle.actionseq.root.ainb";
+const WM_DISAPPEAR: &str = "AI/Wallmaster.action.disappear.module.ainb";
+const WM_FALLATTACK: &str = "AI/Wallmaster.action.fallattack.module.ainb";
+const WM_GRAB_CHK: &str = "QueryWallmasterGetIsTargetEnableGrab";
+const WM_MULTI_BOOL: &str = "QueryGenericMultiBool";
+const WM_FADE_OUT: &str = "OneShotStartModelAlphaFadeOut";
+const WM_EVENT_REQ: &str = "EventRequestCommon.module";
+const WM_DUMMY: &str = "ExecuteGenericDummyAction";
+
+fn force_logic_active(a: &mut Ainb, ctx: &str) -> Result<(), Fail> {
+    let query: usize = a
+        .find_els("QueryLogicGetBool")
+        .into_iter()
+        .find(|&i| a.in_str(i, "PlugName") == Some("IsActive"))
+        .ok_or_else(|| E::Msg(format!("wallmaster_free_roam: {ctx} has no QueryLogicGetBool(IsActive)")))?;
+    let sel: usize = (0..a.els.len())
+        .find(|&i| a.find_in(i, BOOL, "Input").and_then(|g| a.input(BOOL, g)).is_some_and(|inp| inp.src == query as i16))
+        .ok_or_else(|| E::Msg(format!("wallmaster_free_roam: {ctx} has no BoolSelector reading QueryLogicGetBool(IsActive)")))?;
+    a.force_bool(sel, "Input", true)?;
+    Ok(())
+}
+
+fn apply_wallmaster_free_roam(def: &BehaviorCardDef, base_pack: &[Entry], n: &Names, st: &mut State, at: usize, values: &[(String, J)]) -> Result<(), Fail> {
+    let force_active: bool = param_bool(def, values, "force_active", at)?;
+    let unmapped_verb: i32 = param_s32(def, values, "unmapped_brain_verb", at)?;
+    let repl_verb: i32 = param_s32(def, values, "replacement_brain_verb", at)?;
+    let check_sys: bool = param_bool(def, values, "check_target_by_system", at)?;
+    let bypass_grab: bool = param_bool(def, values, "bypass_grab_multi_check", at)?;
+    let fade_disappear: bool = param_bool(def, values, "always_fade_on_disappear", at)?;
+    let hide_lift: bool = param_bool(def, values, "hide_on_lift", at)?;
+    let lift_fade_frame: i32 = param_s32(def, values, "lift_hide_fade_frame", at)?;
+
+    if force_active {
+        let wait_new: String = st.ensure_ainb(base_pack, n, WM_WAIT)?;
+        if let Some((_, a)) = st.ainbs.get_mut(WM_WAIT) {
+            force_logic_active(a, "Wait module")?;
+        }
+        st.repoint_ainb(base_pack, n, WM_WAIT, &wait_new, &mut BS::new())?;
+    }
+
+    let land_new: String = st.ensure_ainb(base_pack, n, WM_LAND)?;
+    if let Some((_, a)) = st.ainbs.get_mut(WM_LAND) {
+        if force_active {
+            force_logic_active(a, "LandBattle module")?;
+        }
+        let mut rewrote: usize = 0;
+        for i in a.find_els(SK_VERB_SETTER) {
+            if a.prop_s32(i, "BrainVerb") == Some(unmapped_verb) {
+                a.set_prop_s32(i, "BrainVerb", repl_verb)?;
+                rewrote += 1;
+            }
+        }
+        if rewrote == 0 {
+            return Err(E::Msg(format!("wallmaster_free_roam: LandBattle module lacks BrainVerb {unmapped_verb} setter")).into());
+        }
+    }
+    st.repoint_ainb(base_pack, n, WM_LAND, &land_new, &mut BS::new())?;
+
+    let brain_old: String = resolve_graph(base_pack, n, &Graph::Brain(None)).map_err(|f| match f {
+        Fail::Refused(rf0) => Fail::Refused(rf0.at_change(at).at_card(def.id)),
+        other => other,
+    })?;
+    let brain_new: String = st.ensure_ainb(base_pack, n, &brain_old)?;
+    let wait_stem: String = st
+        .ainbs
+        .get(WM_WAIT)
+        .map(|(np, _)| stem(np).to_string())
+        .unwrap_or_else(|| stem(WM_WAIT).to_string());
+    if let Some((_, a)) = st.ainbs.get_mut(&brain_old) {
+        let waits: Vec<usize> = a.find_els(&wait_stem);
+        let [wait_el] = waits.as_slice() else {
+            return Err(E::Msg(format!("wallmaster_free_roam: brain root should have one {wait_stem}")).into());
+        };
+        a.set_prop_bool(*wait_el, CHECK_BY_SYSTEM, check_sys)?;
+    }
+    st.repoint_ainb(base_pack, n, &brain_old, &brain_new, &mut BS::new())?;
+
+    if bypass_grab {
+        let seq_new: String = st.ensure_ainb(base_pack, n, WM_LAND_SEQ)?;
+        if let Some((_, a)) = st.ainbs.get_mut(WM_LAND_SEQ) {
+            let grabs: Vec<usize> = a.find_els(WM_GRAB_CHK);
+            let [grab_el] = grabs.as_slice() else {
+                return Err(E::Format("wallmaster_free_roam: LandBattle seq should have one QueryWallmasterGetIsTargetEnableGrab").into());
+            };
+            let grab_el: usize = *grab_el;
+            let multi_el: usize = a
+                .find_els(WM_MULTI_BOOL)
+                .into_iter()
+                .find(|&i| a.params[i].group(0).iter().any(|pl| pl.a as usize == grab_el))
+                .ok_or(E::Format("wallmaster_free_roam: LandBattle seq lacks QueryGenericMultiBool reading grab check"))?;
+            let sel_el: usize = (0..a.els.len())
+                .find(|&i| a.el_type(i) == BOOL_SEL_TY && a.find_in(i, BOOL, "Input").and_then(|g| a.input(BOOL, g)).is_some_and(|inp| inp.src == multi_el as i16))
+                .ok_or(E::Format("wallmaster_free_roam: LandBattle seq lacks BoolSelector reading multi bool"))?;
+            a.force_bool(sel_el, "Input", false)?;
+            a.link_bool(sel_el, "Input", grab_el as i16, 0)?;
+        }
+        st.repoint_ainb(base_pack, n, WM_LAND_SEQ, &seq_new, &mut BS::new())?;
+    }
+
+    if fade_disappear {
+        let dis_new: String = st.ensure_ainb(base_pack, n, WM_DISAPPEAR)?;
+        if let Some((_, a)) = st.ainbs.get_mut(WM_DISAPPEAR) {
+            let sel_el: usize = (0..a.els.len())
+                .find(|&i| {
+                    if a.el_type(i) != BOOL_SEL_TY {
+                        return false;
+                    }
+                    let tr: Option<usize> = a.params[i].group(2).iter().find(|pl| a.s(pl.b) == "True").map(|pl| pl.a as usize);
+                    let fl: Option<usize> = a.params[i].group(2).iter().find(|pl| a.s(pl.b) == "False").map(|pl| pl.a as usize);
+                    let has_fade: bool = tr.is_some_and(|t| a.el_type(t) == SIM_TY && a.params[t].group(2).iter().any(|pl| a.el_name(pl.a as usize) == WM_FADE_OUT));
+                    let has_dummy: bool = fl.is_some_and(|f| a.el_name(f) == WM_DUMMY);
+                    has_fade && has_dummy
+                })
+                .ok_or(E::Format("wallmaster_free_roam: disappear module lacks fade-out BoolSelector"))?;
+            a.force_bool(sel_el, "Input", true)?;
+        }
+        st.repoint_ainb(base_pack, n, WM_DISAPPEAR, &dis_new, &mut BS::new())?;
+    }
+
+    if hide_lift {
+        let fa_new: String = st.ensure_ainb(base_pack, n, WM_FALLATTACK)?;
+        if let Some((_, a)) = st.ainbs.get_mut(WM_FALLATTACK) {
+            let reqs: Vec<usize> = a.find_els(WM_EVENT_REQ);
+            let [req_el] = reqs.as_slice() else {
+                return Err(E::Format("wallmaster_free_roam: fallattack module lacks unique EventRequestCommon.module").into());
+            };
+            let req_el: usize = *req_el;
+            let (seq_el, pos): (usize, usize) = (0..a.els.len())
+                .filter(|&i| a.el_type(i) == SEQ_TY)
+                .find_map(|i| a.params.get(i).and_then(|p| p.group(2).iter().position(|pl| pl.a as usize == req_el)).map(|pos| (i, pos)))
+                .ok_or(E::Format("wallmaster_free_roam: fallattack Sequential does not call EventRequestCommon.module"))?;
+            let fade_spec: Spec = Spec::node(WM_FADE_OUT, "wallmaster hide on lift")
+                .prop(1, "ExecuteEveryFrame", hook::flag(false))
+                .idle(0, "FadeFrame", lift_fade_frame.to_le_bytes().to_vec());
+            let fade_el: usize = a.add_node(&fade_spec)?;
+            let tpl: Plug = a.params[seq_el].group(2)[pos].clone();
+            a.params[seq_el].add_plug(2, pos, Plug { a: fade_el as u32, b: tpl.b, extra: vec![0; tpl.extra.len()] })?;
+        }
+        st.repoint_ainb(base_pack, n, WM_FALLATTACK, &fa_new, &mut BS::new())?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf as PB;
@@ -1866,7 +3015,7 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 16);
+        assert_eq!(all.len(), 26);
         let slope: &BehaviorCardDef = find("slope_alignment").unwrap();
         assert_eq!(slope.params.len(), 7);
         assert_eq!(slope.params[0].default.to_json(), J::Num(40.0));
@@ -1892,6 +3041,16 @@ mod tests {
         assert_eq!(find("stationary_movement").unwrap().params.len(), 1);
         assert_eq!(find("quiet_bgm").unwrap().params.len(), 1);
         assert_eq!(find("shield_storage_ai").unwrap().params.len(), 7);
+        assert_eq!(find("perception_tuning").unwrap().params.len(), 16);
+        assert_eq!(find("free_roam_home").unwrap().params.len(), 3);
+        assert_eq!(find("detach_room_anchor").unwrap().params.len(), 2);
+        assert_eq!(find("ignore_dungeon_room_check").unwrap().params.len(), 2);
+        assert_eq!(find("stay_awake_daytime").unwrap().params.len(), 7);
+        assert_eq!(find("skip_flock_despawn").unwrap().params.len(), 10);
+        assert_eq!(find("skull_kid_stay_in_fight").unwrap().params.len(), 9);
+        assert_eq!(find("bypass_territory_gate").unwrap().params.len(), 5);
+        assert_eq!(find("prevent_hand_merge").unwrap().params.len(), 2);
+        assert_eq!(find("wallmaster_free_roam").unwrap().params.len(), 8);
         assert!(find("no_such_card").is_none());
     }
 
