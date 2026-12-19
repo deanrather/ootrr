@@ -26,6 +26,10 @@ pub const BOMB_FILES: [&str; 4] = [
     "Chemical/ElementParam/DefaultExplodeBlast.game__chm__ElementParam.bgyml",
 ];
 
+fn vec3(v: [f32; 3]) -> Vec<u8> {
+    v.iter().flat_map(|c| c.to_le_bytes()).collect()
+}
+
 fn find_comp<'a>(es: &'a [Entry], exact: &str) -> Res<&'a Entry> {
     es.iter()
         .find(|e| e.name == exact)
@@ -211,6 +215,31 @@ pub fn attach_bsa_ai(out: &mut Vec<Entry>, base: &[Entry], class: &str, bsa_base
     })
 }
 
+pub fn ai_info_file(name: &str) -> String {
+    format!("AI/AIInfo/{name}.engine__actor__AIInfo.bgyml")
+}
+
+pub fn attach_ai_root<F>(out: &mut Vec<Entry>, base: &[Entry], class: &str, info_base: &str, dst: &str, build: F) -> Res<(&'static str, String)>
+where
+    F: FnOnce(&[u8]) -> Res<Vec<u8>>,
+{
+    let isrc: &Entry = find_comp(base, &ai_info_file(info_base))?;
+    let mut iy: Byml = Byml::parse(&isrc.data)?;
+    let old: String = iy
+        .root
+        .get("RootAIRef")
+        .and_then(Node::as_str)
+        .ok_or_else(|| E::Msg(format!("custom enemy kit: AIInfo {info_base} has no RootAIRef")))?
+        .to_string();
+    let stem: &str = old.rsplit('/').next().unwrap_or(&old).strip_suffix(".ain").unwrap_or(&old);
+    let raw: &Entry = find_comp(base, &format!("AI/{stem}.ainb"))?;
+    out.push(Entry { name: dst.to_string(), data: build(&raw.data)? });
+    iy.root.set("RootAIRef", Node::Str(ain_work(dst)));
+    let idst: String = ai_info_file(class);
+    out.push(Entry { name: idst.clone(), data: iy.write()? });
+    Ok(("AIInfoRef", format!("?{idst}")))
+}
+
 pub const ONE_LIFE_FILE: &str = "Life/LifeParameters/Keese.game__life__LifeParameters.bgyml";
 pub const BOSS_DAMAGE_EXT: u32 = 1239484967;
 pub const ENEMY_DAMAGE_EXT: u32 = 3823789079;
@@ -229,10 +258,10 @@ pub fn one_life() -> Res<Vec<u8>> {
 
 pub fn override_life(out: &mut Vec<Entry>, base: &[Entry], class: &str, life_base: &str, max_life: i32, vulnerable: bool) -> Res<(&'static str, String)> {
     let params: Vec<u8> = byml_map(vec![("MaxLife", Node::I32(max_life))])?;
-    override_life_with(out, base, class, life_base, (&life_params_file(class), params), vulnerable)
+    override_life_with(out, base, class, life_base, (&life_params_file(class), params), vulnerable, false)
 }
 
-pub fn override_life_with(out: &mut Vec<Entry>, base: &[Entry], class: &str, life_base: &str, params: (&str, Vec<u8>), vulnerable: bool) -> Res<(&'static str, String)> {
+pub fn override_life_with(out: &mut Vec<Entry>, base: &[Entry], class: &str, life_base: &str, params: (&str, Vec<u8>), vulnerable: bool, patch_boss_damage: bool) -> Res<(&'static str, String)> {
     let lp_dst: String = params.0.to_string();
     if out.iter().any(|e| e.name == lp_dst) {
         return Err(E::Msg(format!("custom enemy kit: pack already has {lp_dst}")));
@@ -244,6 +273,8 @@ pub fn override_life_with(out: &mut Vec<Entry>, base: &[Entry], class: &str, lif
         if let Node::Map(ref mut entries) = ly.root {
             entries.retain(|(k, _)| k != "InitInvincibilityType" && k != "IsDamagedWhileInvincibile");
         }
+    }
+    if patch_boss_damage {
         let dsrc_path: String = damage_params_file(life_base);
         let dsrc: &Entry = find_comp(base, &dsrc_path)?;
         let old: [u8; 4] = BOSS_DAMAGE_EXT.to_le_bytes();
@@ -351,7 +382,9 @@ pub fn bomb_support(out: &mut Vec<Entry>, base: &[Entry], donor: &[Entry], from:
         }
     }
 
-    let donor_atk: Byml = Byml::parse(&find_comp(donor, &attack_of(donor, BOMB_DONOR)?)?.data)?;
+    let donor_atk_path: String = attack_of(donor, BOMB_DONOR)?;
+    let donor_atk_entry: &Entry = find_comp(donor, &donor_atk_path)?;
+    let donor_atk: Byml = Byml::parse(&donor_atk_entry.data)?;
     let blast: Node = donor_atk
         .root
         .get("AttackParams")
@@ -359,11 +392,21 @@ pub fn bomb_support(out: &mut Vec<Entry>, base: &[Entry], donor: &[Entry], from:
         .and_then(|ps| ps.iter().find(|p| u32_of(p, "AttackType") == Some(BOMB_ATTACK_TYPE) && u32_of(p, "DamageType") == Some(BOMB_DAMAGE_TYPE)))
         .cloned()
         .ok_or_else(|| E::Msg(format!("custom enemy kit: {BOMB_DONOR} AttackParam has no bomb blast entry")))?;
-    let atk_src: String = attack_of(base, from)?;
-    let mut atk: Byml = Byml::parse(&find_comp(base, &atk_src)?.data)?;
-    arr_mut(&mut atk, "AttackParams", &atk_src)?.push(blast);
-    let atk_dst: String = attack_file(class);
-    out.push(Entry { name: atk_dst.clone(), data: atk.write()? });
+    let atk_dst: String = match attack_of(base, from) {
+        Ok(atk_src) => {
+            let mut a: Byml = Byml::parse(&find_comp(base, &atk_src)?.data)?;
+            arr_mut(&mut a, "AttackParams", &atk_src)?.push(blast);
+            let dst: String = attack_file(class);
+            out.push(Entry { name: dst.clone(), data: a.write()? });
+            dst
+        }
+        Err(_) => {
+            if !out.iter().any(|e| e.name == donor_atk_path) {
+                out.push(donor_atk_entry.clone());
+            }
+            donor_atk_path
+        }
+    };
 
     let gpt_src: String = comp_ref(base, from, "GameParameterTableRef")?;
     let mut gpt: Byml = Byml::parse(&find_comp(base, &gpt_src)?.data)?;
@@ -592,9 +635,64 @@ impl Graph {
             .linked(VEC3, "TargetPosition", target.0, target.1)
             .out(F32, "TargetDistance")
             .spare(F32, "TargetWorldYDistance")
-            .spare(VEC3, "TargetDirection");
+            .out(VEC3, "TargetDirection");
         sp.role = QUERY;
         self.a.add_node(&sp)
+    }
+
+    pub fn disable_talk(&mut self, seed: &str) -> Res<usize> {
+        self.a.add_node(
+            &Spec::node("OneShotAttentionSenderChangeValid", seed)
+                .prop(1, "ExecuteEveryFrame", flag(false))
+                .idle(1, "Bool", flag(false)),
+        )
+    }
+
+    pub fn lod_forbid(&mut self, seed: &str) -> Res<usize> {
+        self.a.add_node(&Spec::node("ExecuteLODForbidModelOnlyLODForAI", seed))
+    }
+
+    pub fn set_velocity(&mut self, seed: &str, linear_mps: [f32; 3]) -> Res<usize> {
+        self.a.add_node(
+            &Spec::node("ExecutePhysicsRigidBodySetVelocityMps", seed)
+                .constant(VEC3, "AngularVelocity", vec![0; 12])
+                .constant(VEC3, "LinearVelocity", vec3(linear_mps)),
+        )
+    }
+
+    pub fn set_velocity_linked(&mut self, seed: &str, linear: (usize, i16)) -> Res<usize> {
+        self.a.add_node(
+            &Spec::node("ExecutePhysicsRigidBodySetVelocityMps", seed)
+                .constant(VEC3, "AngularVelocity", vec![0; 12])
+                .linked(VEC3, "LinearVelocity", linear.0, linear.1),
+        )
+    }
+
+    pub fn scale_vec3(&mut self, seed: &str, factor: f32, vector: (usize, i16)) -> Res<usize> {
+        self.a.add_node(
+            &Spec::query("QueryMathMulF32AndVector3f", seed)
+                .constant(F32, "F32", factor.to_le_bytes().to_vec())
+                .linked(VEC3, "Vector", vector.0, vector.1)
+                .out(VEC3, "Vector"),
+        )
+    }
+
+    pub fn homing_dive(&mut self, tag: &str, speed_mps: f32, impact_distance_m: f32, max_dive_frames: f32) -> Res<usize> {
+        if !speed_mps.is_finite() || speed_mps <= 0.0 || !impact_distance_m.is_finite() || impact_distance_m <= 0.0 {
+            return Err(E::Msg("custom enemy kit: homing_dive speed and impact distance must be positive and finite".to_string()));
+        }
+        if !max_dive_frames.is_finite() || max_dive_frames < 1.0 {
+            return Err(E::Msg("custom enemy kit: homing_dive must last at least one frame".to_string()));
+        }
+        let player: usize = self.player_pos(&format!("{tag} player"))?;
+        let me: usize = self.actor_pos(&format!("{tag} me"))?;
+        let d: usize = self.dist_to_target(&format!("{tag} dist"), me, (player, 0))?;
+        let v: usize = self.scale_vec3(&format!("{tag} vel"), speed_mps, (d, 0))?;
+        let push: usize = self.set_velocity_linked(&format!("{tag} push"), (v, 0))?;
+        let timeout: usize = self.set_success(&format!("{tag} timeout"))?;
+        let flying: usize = self.frame_counter(&format!("{tag} timer"), max_dive_frames, false, push, timeout)?;
+        let hit: usize = self.set_success(&format!("{tag} hit"))?;
+        self.less_or_equal_f32(&format!("{tag} impact"), (d, 0), impact_distance_m, false, hit, flying)
     }
 
     pub fn less_or_equal_f32(&mut self, seed: &str, src: (usize, i16), base: f32, hold_busy: bool, on_true: usize, on_false: usize) -> Res<usize> {
@@ -712,15 +810,11 @@ impl Graph {
     }
 
     pub fn cct_velocity(&mut self, seed: &str, linear_mps: [f32; 3]) -> Res<usize> {
-        let mut v: Vec<u8> = Vec::with_capacity(12);
-        for c in linear_mps {
-            v.extend_from_slice(&c.to_le_bytes());
-        }
         self.a.add_node(
             &Spec::node("ExecutePhysicsCctSetForwardSpeedAndForwardSideVerticalSpeedRate", seed)
                 .prop(1, "IsResetSpeedRateOnLeave", flag(true))
                 .prop(1, "IsSetForwardSpeedZeroOnLeave", flag(true))
-                .constant(VEC3, "LinearVelocityMps", v),
+                .constant(VEC3, "LinearVelocityMps", vec3(linear_mps)),
         )
     }
 
@@ -994,7 +1088,13 @@ mod tests {
             let far: usize = g.dummy("tk far")?;
             assert!(g.when_within("tk bad within", -1.0, det, far).is_err());
             let within: usize = g.when_within("tk within", 4.5, det, far)?;
-            g.sequential("tk seq", false, &[clamp, tiers, within, extra])
+            let talk: usize = g.disable_talk("tk talk")?;
+            let lod: usize = g.lod_forbid("tk lod")?;
+            let climb: usize = g.set_velocity("tk climb", [0.0, 7.0, 0.0])?;
+            assert!(g.homing_dive("tk bad dive", 10.0, 0.0, 90.0).is_err());
+            assert!(g.homing_dive("tk bad dive2", 10.0, 2.2, 0.0).is_err());
+            let dive: usize = g.homing_dive("tk dive", 10.0, 2.2, 90.0)?;
+            g.sequential("tk seq", false, &[clamp, tiers, within, extra, talk, lod, climb, dive])
         })
         .unwrap();
         let a: Ainb = Ainb::parse(&built).unwrap();
@@ -1046,6 +1146,32 @@ mod tests {
         let shop_i: usize = shop_a.find_els("QueryShopGetPlayerPos")[0];
         cache.insert("QueryShopGetPlayerPos", (shop_a, shop_i));
         let lens_v: Option<(Ainb, usize)> = try_vanilla_node(&mut rf, "QueryGetPlayerStatusIsActiveGlassTruth");
+        let glob_raw: Vec<u8> = rf.read_zs(hook::GLOBAL).unwrap();
+        let glob_es: Vec<Entry> = sarc::parse(&glob_raw).unwrap();
+        let mul_a: Ainb = Ainb::parse(&glob_es.iter().find(|e| e.name == "AI/BongoBongo.CctSetAjustForwardSpeed.module.ainb").unwrap().data).unwrap();
+        assert_eq!(mul_a.el_name(3), "QueryMathMulF32AndVector3f");
+        cache.insert("QueryMathMulF32AndVector3f", (mul_a, 3));
+        for (name, vi) in [("OneShotAttentionSenderChangeValid", 0usize), ("ExecuteLODForbidModelOnlyLODForAI", 71), ("ExecutePhysicsRigidBodySetVelocityMps", 53)] {
+            assert_eq!(gos_v.el_name(vi), name);
+        }
+        assert_eq!(gos_v.el_name(25), "ExecutePhysicsRigidBodySetVelocityMps");
+        let talk_i: usize = a.find_els("OneShotAttentionSenderChangeValid")[0];
+        assert_eq!(full(&a, talk_i), full(&gos_v, 0));
+        let vel_nodes: Vec<usize> = a.find_els("ExecutePhysicsRigidBodySetVelocityMps").into_iter().filter(|i| *i >= old_n).collect();
+        assert_eq!(vel_nodes.len(), 2);
+        assert_eq!(shape(&a, vel_nodes[0]), shape(&gos_v, 53));
+        assert_eq!(shape(&a, vel_nodes[1]), shape(&gos_v, 25));
+        let mul_i: usize = a.find_els("QueryMathMulF32AndVector3f")[0];
+        let dir_i: usize = a.find_els("QueryMathCalcDirAndDistToTarget").into_iter().filter(|i| *i >= old_n).last().unwrap();
+        assert!(full(&a, mul_i).iter().any(|l| l.contains("in vec3 Vector") && l.contains(&format!("from {dir_i}.0"))), "{:?}", full(&a, mul_i));
+        assert!(full(&a, vel_nodes[1]).iter().any(|l| l.contains("LinearVelocity") && l.contains(&format!("from {mul_i}.0"))), "{:?}", full(&a, vel_nodes[1]));
+        assert!(a_txt.contains("in f32 F32Base = 2.2"), "{a_txt}");
+        assert!(a_txt.contains("prop f32 CountFrames = 90\n"), "{a_txt}");
+        let gos_cache: [(&str, usize); 2] = [("OneShotAttentionSenderChangeValid", 0), ("ExecuteLODForbidModelOnlyLODForAI", 71)];
+        for (name, vi) in gos_cache {
+            cache.insert(name, (Ainb::parse(&gos_m.data).unwrap(), vi));
+        }
+        cache.insert("ExecutePhysicsRigidBodySetVelocityMps", (Ainb::parse(&gos_m.data).unwrap(), 53));
 
         let bh_es: Vec<Entry> = pack_entries(&mut rf, &pk::pack_of("Enemy_DungeonBoss_BongoBongo_RightHand"));
         let swipe: Ainb = Ainb::parse(&bh_es.iter().find(|e| e.name == "AI/Enemy_DungeonBoss_BongoBongoHand.action.swipe.module.ainb").unwrap().data).unwrap();

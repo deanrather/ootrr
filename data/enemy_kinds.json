@@ -2268,6 +2268,53 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": true
   },
+  "Enemy_C_MimicGossipStone": {
+    "name": "Mimic Gossip Stone",
+    "rank": 2,
+    "source": "custom",
+    "type": "ordinary",
+    "base": "Obj_GossipStone_A_01",
+    "family": "GossipStone",
+    "soul": null,
+    "can_kill": null,
+    "dies_by_sword": true,
+    "dies_by_bomb": null,
+    "dies_by_boomerang": null,
+    "dies_by_stick": null,
+    "dies_by_slingshot": null,
+    "dies_by_hammer": true,
+    "dies_by_dins_fire": null,
+    "dies_by_hookshot": null,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
+    "movement": "fixed",
+    "anchors": [
+      "floor"
+    ],
+    "body": {
+      "radius": 0.5,
+      "height": 1.6,
+      "rise": 0.0
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 0.5,
+      "headroom": 1.6
+    },
+    "enters_voids": null,
+    "spawns_alone": true,
+    "companions": [],
+    "max_per_room": 2,
+    "drops": null,
+    "outputs": [
+      "Dead",
+      "Logic_Alive"
+    ],
+    "soul_exempt": false,
+    "can_be_randomly_placed": false,
+    "can_be_hand_placed": true
+  },
   "Enemy_C_KnuckleBlack": {
     "name": "Custom Iron Knuckle (Black)",
     "rank": 8,

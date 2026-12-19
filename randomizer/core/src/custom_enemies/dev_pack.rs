@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path as P, PathBuf as PB};
 
 use crate::byml::{Byml, Node};
-use crate::custom_enemies::{bombchu_gibdo, bongo_hand, kamikaze_keese, pack as pk, titan_tektite};
+use crate::custom_enemies::{bombchu_gibdo, bongo_hand, gossip_missile, kamikaze_keese, pack as pk, titan_tektite};
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
 use crate::json::Json;
@@ -59,7 +59,7 @@ impl SpotSpec {
 }
 
 fn supported() -> String {
-    [titan_tektite::CLASS, bombchu_gibdo::CLASS, kamikaze_keese::CLASS, bongo_hand::CLASS].join(", ")
+    [titan_tektite::CLASS, bombchu_gibdo::CLASS, kamikaze_keese::CLASS, bongo_hand::CLASS, gossip_missile::CLASS].join(", ")
 }
 
 pub fn default_config_json(kind: &str) -> Res<Json> {
@@ -68,6 +68,7 @@ pub fn default_config_json(kind: &str) -> Res<Json> {
         bombchu_gibdo::CLASS => Ok(bombchu_gibdo::Config::default().to_json()),
         kamikaze_keese::CLASS => Ok(kamikaze_keese::Config::default().to_json()),
         bongo_hand::CLASS => Ok(bongo_hand::Config::default().to_json()),
+        gossip_missile::CLASS => Ok(gossip_missile::Config::default().to_json()),
         _ => Err(E::Msg(format!("enemy-pack: '{kind}' has no tunable Config (supported: {})", supported()))),
     }
 }
@@ -162,6 +163,13 @@ pub fn write_one(rf: &mut Romfs, out_mod_dir: &P, kind: &str, config: Option<&Js
                 None => bongo_hand::Config::default(),
             };
             bongo_hand::stage(rf, &none, &rst, &cfg)?
+        }
+        gossip_missile::CLASS => {
+            let cfg: gossip_missile::Config = match config {
+                Some(j) => gossip_missile::Config::from_json(j)?,
+                None => gossip_missile::Config::default(),
+            };
+            gossip_missile::stage(rf, &none, &rst, &cfg)?
         }
         _ => return Err(E::Msg(format!("enemy-pack: unsupported kind '{kind}' (supported: {})", supported()))),
     };

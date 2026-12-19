@@ -226,7 +226,7 @@ pub fn build_with(base: &[Entry], from: &str, class: &str, cfg: &Config) -> Res<
         BASE,
         vec![("BrainAinPath", BRAIN_DST, brain), ("ActionSlotMainAin", ACTION_DST, action), ("UtilityAinPath", UTILITY_DST, utility)],
     )?;
-    let life_ref: (&str, String) = kit::override_life_with(&mut out, base, class, BASE, (kit::ONE_LIFE_FILE, kit::one_life()?), true)?;
+    let life_ref: (&str, String) = kit::override_life_with(&mut out, base, class, BASE, (kit::ONE_LIFE_FILE, kit::one_life()?), true, true)?;
     let perc_ref: (&str, String) = kit::override_perception(&mut out, base, class, PERC_BASE, |py: &mut Byml| {
         py.root.set("DisableIfInsideEnemyForbidArea", Node::Bool(false));
         py.root.set("UseSight", Node::Bool(true));
