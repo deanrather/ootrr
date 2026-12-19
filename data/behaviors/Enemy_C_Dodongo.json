@@ -1,0 +1,21 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_Dodongo",
+  "base": "Enemy_Dodongo",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "slope",
+      "card": "slope_alignment",
+      "values": {
+        "max_pitch_deg": 40.0,
+        "max_roll_deg": 40.0,
+        "lerp_ratio": 0.15,
+        "ray_len": 3.0,
+        "ray_y_offset": 1.0,
+        "bone_name": "Root",
+        "allow_stranding": true
+      }
+    }
+  ]
+}

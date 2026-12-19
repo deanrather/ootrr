@@ -265,6 +265,20 @@ fn stage_entry(
     from: &str,
     build: impl FnOnce(&[Entry], &str, &str) -> Res<Vec<Entry>>,
 ) -> Res<()> {
+    stage_entry_with_peers(rf, have, rst, m, t, class, from, &[], build)
+}
+
+pub fn stage_entry_with_peers(
+    rf: &mut Romfs,
+    have: &dyn Fn(&str) -> Option<Vec<u8>>,
+    rst: &Rst,
+    m: &mut Made,
+    t: &mut Tables,
+    class: &str,
+    from: &str,
+    extra_peers: &[(String, usize)],
+    build: impl FnOnce(&[Entry], &str, &str) -> Res<Vec<Entry>>,
+) -> Res<()> {
     if rf.has(&pack_of(class))? {
         return Err(E::Msg(format!("custom enemy: the game already ships {class}")));
     }
@@ -272,7 +286,8 @@ fn stage_entry(
     let braw: Vec<u8> = rf.zs.decompress(&bz)?;
     let base: Vec<Entry> = sarc::parse(&braw)?;
     let pid: u32 = dict_id(&bz).unwrap_or(PACK_DICT);
-    let near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
+    let mut near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
+    near.extend_from_slice(extra_peers);
     let es: Vec<Entry> = build(&base, from, class)?;
     let raw: Vec<u8> = sarc::write(&es)?;
     let own: String = actor_file(class);
@@ -326,10 +341,24 @@ pub fn packed(m: &mut Made, class: &str, raw: &[u8], pid: u32) -> Res<()> {
 }
 
 pub fn size_new(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, m: &mut Made, from: &str, class: &str, paths: &[&str]) -> Res<()> {
+    size_new_with_peers(rf, have, rst, m, from, class, &[], paths)
+}
+
+pub fn size_new_with_peers(
+    rf: &mut Romfs,
+    have: &dyn Fn(&str) -> Option<Vec<u8>>,
+    rst: &Rst,
+    m: &mut Made,
+    from: &str,
+    class: &str,
+    extra_peers: &[(String, usize)],
+    paths: &[&str],
+) -> Res<()> {
     let bz: Vec<u8> = read_z(rf, have, &pack_of(from))?;
     let braw: Vec<u8> = rf.zs.decompress(&bz)?;
     let base: Vec<Entry> = sarc::parse(&braw)?;
-    let near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
+    let mut near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
+    near.extend_from_slice(extra_peers);
     let out_pack: &Out = m.outs.iter().find(|o| o.path == pack_of(class)).ok_or_else(|| E::Msg(format!("custom enemy: missing staged pack for {class}")))?;
     let raw: Vec<u8> = rf.zs.decompress(&out_pack.z)?;
     let es: Vec<Entry> = sarc::parse(&raw)?;

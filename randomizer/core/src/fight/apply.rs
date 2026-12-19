@@ -111,6 +111,7 @@ pub struct Applied {
     pub entries: Vec<Entry>,
     pub notes: Vec<Note>,
     pub own: Vec<String>,
+    pub peers: Vec<(String, usize)>,
     pub fight_adds: Adds,
     pub module_adds: Adds,
 }
@@ -139,6 +140,8 @@ struct Names {
 struct State {
     ainbs: BM<String, (String, Ainb)>,
     bymls: BM<String, (String, By)>,
+    raws: BM<String, Vec<u8>>,
+    peers: Vec<(String, usize)>,
     actor_refs: BM<String, String>,
 }
 
@@ -635,7 +638,17 @@ fn apply_action_root(a: &mut Ainb, items: &[(usize, &str, &str, &J)], notes: &mu
 
 impl State {
     fn new() -> State {
-        State { ainbs: BM::new(), bymls: BM::new(), actor_refs: BM::new() }
+        State { ainbs: BM::new(), bymls: BM::new(), raws: BM::new(), peers: Vec::new(), actor_refs: BM::new() }
+    }
+
+    fn add_raw(&mut self, path: String, data: Vec<u8>) {
+        self.raws.entry(path).or_insert(data);
+    }
+
+    fn add_peer(&mut self, path: String, len: usize) {
+        if !self.peers.iter().any(|(p, _)| p == &path) {
+            self.peers.push((path, len));
+        }
     }
 
     fn ensure_ainb(&mut self, es: &[Entry], n: &Names, old_path: &str) -> Result<String, Fail> {
@@ -1095,38 +1108,40 @@ pub fn apply(base_pack: &[Entry], r: &Recipe, rf: &mut Romfs) -> Result<Applied,
     let mut st: State = State::new();
     let mut fight_adds: Adds = Adds::default();
     let mut module_adds: Adds = Adds::default();
-    if let (Some(f), Some(fnw)) = (&n.fight, &n.fight_new) {
-        let np: String = st.ensure_ainb(base_pack, &n, f)?;
-        if let Some((_, a)) = st.ainbs.get_mut(f) {
-            retitle(a, stem(fnw));
+    if r.format < FORMAT_V2 {
+        if let (Some(f), Some(fnw)) = (&n.fight, &n.fight_new) {
+            let np: String = st.ensure_ainb(base_pack, &n, f)?;
+            if let Some((_, a)) = st.ainbs.get_mut(f) {
+                retitle(a, stem(fnw));
+            }
+            st.repoint_ainb(base_pack, &n, f, &np, &mut BS::new())?;
         }
-        st.repoint_ainb(base_pack, &n, f, &np, &mut BS::new())?;
-    }
-    if let (Some(m), Some(mnw)) = (&n.module, &n.module_new) {
-        let np: String = st.ensure_ainb(base_pack, &n, m)?;
-        if let Some((_, a)) = st.ainbs.get_mut(m) {
-            retitle(a, stem(mnw));
+        if let (Some(m), Some(mnw)) = (&n.module, &n.module_new) {
+            let np: String = st.ensure_ainb(base_pack, &n, m)?;
+            if let Some((_, a)) = st.ainbs.get_mut(m) {
+                retitle(a, stem(mnw));
+            }
+            st.repoint_ainb(base_pack, &n, m, &np, &mut BS::new())?;
         }
-        st.repoint_ainb(base_pack, &n, m, &np, &mut BS::new())?;
-    }
-    if let (Some(rt), Some(rnw)) = (&n.root, &n.root_new) {
-        let np: String = st.ensure_ainb(base_pack, &n, rt)?;
-        if let Some((_, a)) = st.ainbs.get_mut(rt) {
-            retitle(a, stem(rnw));
+        if let (Some(rt), Some(rnw)) = (&n.root, &n.root_new) {
+            let np: String = st.ensure_ainb(base_pack, &n, rt)?;
+            if let Some((_, a)) = st.ainbs.get_mut(rt) {
+                retitle(a, stem(rnw));
+            }
+            st.repoint_ainb(base_pack, &n, rt, &np, &mut BS::new())?;
         }
-        st.repoint_ainb(base_pack, &n, rt, &np, &mut BS::new())?;
-    }
-    if n.perc.is_some() {
-        let _: String = st.resolve_and_wire_data(base_pack, &n, SIGHT, 0)?;
-    }
-    if n.counter.is_some() {
-        let _: String = st.resolve_and_wire_data(base_pack, &n, COUNTER, 0)?;
-    }
-    if n.seq.is_some() {
-        let _: String = st.resolve_and_wire_data(base_pack, &n, SEQ, 0)?;
-    }
-    if n.lp.is_some() {
-        let _: String = st.resolve_and_wire_data(base_pack, &n, LIFE, 0)?;
+        if n.perc.is_some() {
+            let _: String = st.resolve_and_wire_data(base_pack, &n, SIGHT, 0)?;
+        }
+        if n.counter.is_some() {
+            let _: String = st.resolve_and_wire_data(base_pack, &n, COUNTER, 0)?;
+        }
+        if n.seq.is_some() {
+            let _: String = st.resolve_and_wire_data(base_pack, &n, SEQ, 0)?;
+        }
+        if n.lp.is_some() {
+            let _: String = st.resolve_and_wire_data(base_pack, &n, LIFE, 0)?;
+        }
     }
     for (old_path, (what, items)) in &graph_ops {
         let new_path: String = st.ensure_ainb(base_pack, &n, old_path)?;
@@ -1180,7 +1195,7 @@ pub fn apply(base_pack: &[Entry], r: &Recipe, rf: &mut Romfs) -> Result<Applied,
         }
     }
     for &(at, card, values) in &behavior_ops {
-        behaviors::apply(base_pack, &n, &mut st, at, card, values, &mut notes)?;
+        behaviors::apply(base_pack, rf, &n, &mut st, at, card, values, &mut notes)?;
     }
     if let Some(ref bsa) = n.bsa
         && st.bymls.contains_key(bsa)
@@ -1206,21 +1221,40 @@ pub fn apply(base_pack: &[Entry], r: &Recipe, rf: &mut Romfs) -> Result<Applied,
         out.push(Entry { name: new_path.clone(), data: bytes });
         own.push(new_path);
     }
+    for (path, data) in st.raws {
+        if !out.iter().any(|e| e.name == path) {
+            out.push(Entry { name: path, data });
+        }
+    }
     let refs: Vec<(&str, String)> = st.actor_refs.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
     out.push(Entry { name: pk::actor_file(&n.enemy), data: pk::actor_param_with(&n.base, &refs)? });
     notes.sort_by_key(|x| x.change);
-    Ok(Applied { entries: out, notes, own, fight_adds, module_adds })
+    Ok(Applied { entries: out, notes, own, peers: st.peers, fight_adds, module_adds })
+}
+
+pub fn stage_many(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, recipes: &[&Recipe]) -> Result<(Made, Vec<Note>), Fail> {
+    let mut m: Made = Made::default();
+    let mut notes: Vec<Note> = Vec::new();
+    if recipes.is_empty() {
+        return Ok((m, notes));
+    }
+    let mut t: pk::Tables = pk::Tables::load(rf, have)?;
+    for r in recipes {
+        let bz: Vec<u8> = pk::read_z(rf, have, &pk::pack_of(&r.base))?;
+        let raw: Vec<u8> = rf.zs.decompress(&bz)?;
+        let es: Vec<Entry> = sarc::parse(&raw)?;
+        let ap: Applied = apply(&es, r, rf)?;
+        pk::stage_entry_with_peers(rf, have, rst, &mut m, &mut t, &r.enemy, &r.base, &ap.peers, |_, _, _| Ok(ap.entries.clone()))?;
+        let own: Vec<&str> = ap.own.iter().map(String::as_str).collect();
+        pk::size_new_with_peers(rf, have, rst, &mut m, &r.base, &r.enemy, &ap.peers, &own)?;
+        notes.extend(ap.notes);
+    }
+    t.outs(&mut m.outs)?;
+    Ok((m, notes))
 }
 
 pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, r: &Recipe) -> Result<(Made, Vec<Note>), Fail> {
-    let bz: Vec<u8> = pk::read_z(rf, have, &pk::pack_of(&r.base))?;
-    let raw: Vec<u8> = rf.zs.decompress(&bz)?;
-    let es: Vec<Entry> = sarc::parse(&raw)?;
-    let ap: Applied = apply(&es, r, rf)?;
-    let mut m: Made = pk::stage_one(rf, have, rst, &r.enemy, &r.base, |_, _, _| Ok(ap.entries.clone()))?;
-    let own: Vec<&str> = ap.own.iter().map(String::as_str).collect();
-    pk::size_new(rf, have, rst, &mut m, &r.base, &r.enemy, &own)?;
-    Ok((m, ap.notes))
+    stage_many(rf, have, rst, &[r])
 }
 
 pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, r: &Recipe) -> Res<usize> {
