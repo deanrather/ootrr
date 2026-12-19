@@ -214,6 +214,11 @@ pub fn attach_bsa_ai(out: &mut Vec<Entry>, base: &[Entry], class: &str, bsa_base
 }
 
 pub const ONE_LIFE_FILE: &str = "Life/LifeParameters/Keese.game__life__LifeParameters.bgyml";
+pub const ENEMY_DAMAGE_EXT: u32 = 3823789079;
+
+fn damage_params_file(name: &str) -> String {
+    format!("Life/DamageParameters/{name}.game__life__DamageParameters.bgyml")
+}
 
 pub fn one_life() -> Res<Vec<u8>> {
     byml_map(vec![
@@ -238,7 +243,20 @@ pub fn override_life_with(out: &mut Vec<Entry>, base: &[Entry], class: &str, lif
     let mut ly: Byml = Byml::parse(&lsrc.data)?;
     if vulnerable {
         if let Node::Map(ref mut entries) = ly.root {
-            entries.retain(|(k, _)| k != "InitInvincibilityType");
+            entries.retain(|(k, _)| k != "InitInvincibilityType" && k != "IsDamagedWhileInvincibile");
+        }
+        let dsrc_path: String = damage_params_file(life_base);
+        if let Ok(dsrc) = find_comp(base, &dsrc_path) {
+            let old: [u8; 4] = 1239484967u32.to_le_bytes();
+            let new: [u8; 4] = ENEMY_DAMAGE_EXT.to_le_bytes();
+            let hits: Vec<usize> = dsrc.data.windows(4).enumerate().filter_map(|(i, w)| (w == old).then_some(i)).collect();
+            if hits.len() == 1 {
+                let mut patched: Vec<u8> = dsrc.data.clone();
+                patched[hits[0]..hits[0] + 4].copy_from_slice(&new);
+                let ddst: String = damage_params_file(class);
+                out.push(Entry { name: ddst.clone(), data: patched });
+                ly.root.set("DamageParameters", Node::Str(pk::work(&ddst)));
+            }
         }
     }
     ly.root.set("LifeParameters", Node::Str(pk::work(&lp_dst)));
@@ -367,6 +385,14 @@ pub struct Graph {
 impl Graph {
     pub fn from_base(raw: &[u8]) -> Res<Self> {
         Ok(Self { a: Ainb::parse(raw)? })
+    }
+
+    pub fn find(&self, cls: &str) -> Res<usize> {
+        self.a
+            .find_els(cls)
+            .into_iter()
+            .next()
+            .ok_or_else(|| E::Msg(format!("custom enemy kit: graph has no {cls}")))
     }
 
     pub fn parallel(&mut self, seed: &str, end_policy: i32, result_policy: i32, kids: &[usize]) -> Res<usize> {
@@ -609,8 +635,7 @@ impl Graph {
         let me: usize = self.actor_pos(&format!("{tag} me"))?;
         let d: usize = self.dist_to_target(&format!("{tag} dist"), me, (tgt, 3))?;
         let near: usize = self.less_or_equal_f32(&format!("{tag} near"), (d, 0), radius_m, true, on_near, on_far)?;
-        let no_tgt: usize = self.wait_frames(&format!("{tag} wait"), 3.0)?;
-        self.bool_switch_out(&format!("{tag} valid"), 1, tgt, 2, near, no_tgt)
+        self.bool_switch_out(&format!("{tag} valid"), 1, tgt, 2, near, on_far)
     }
 
     pub fn strobe_glow(&mut self, tag: &str, period_frames: f32) -> Res<usize> {

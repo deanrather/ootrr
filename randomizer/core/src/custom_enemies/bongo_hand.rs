@@ -1,3 +1,4 @@
+use crate::byml::{Byml, Node};
 use crate::custom_enemies::kit::{self, Graph};
 use crate::custom_enemies::pack as pk;
 use crate::error::{Error as E, Res};
@@ -9,6 +10,7 @@ use crate::sarc::Entry;
 use crate::staging::Out;
 
 pub const BASE: &str = "Enemy_DungeonBoss_BongoBongo_RightHand";
+pub const PERC_BASE: &str = "Enemy_DungeonBoss_BongoBongo";
 pub const CLASS: &str = "Enemy_C_BongoHand";
 pub const BRAIN_SRC: &str = "AI/Enemy_DungeonBoss_BongoBongo_RightHand.brain.root.ainb";
 pub const BRAIN_DST: &str = "AI/Enemy_C_BongoHand.brain.root.ainb";
@@ -196,6 +198,14 @@ fn build_utility(raw: &[u8], cfg: &Config) -> Res<Vec<u8>> {
     g.finish(top, root_name(UTILITY_DST))
 }
 
+fn build_brain(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut g: Graph = Graph::from_base(raw)?;
+    let perc: usize = g.find("Common.MinimumPerceptionSetTarget.module")?;
+    let wait: usize = g.wait_frames("bh perc wait", POLL_FRAMES)?;
+    let top: usize = g.sequential("bh brain", true, &[perc, wait])?;
+    g.finish(top, root_name(BRAIN_DST))
+}
+
 fn build_idle(raw: &[u8], dst: &str, seed: &str) -> Res<Vec<u8>> {
     let mut g: Graph = Graph::from_base(raw)?;
     let hold: usize = g.dummy(seed)?;
@@ -206,7 +216,7 @@ pub fn build_with(base: &[Entry], from: &str, class: &str, cfg: &Config) -> Res<
     cfg.validate()?;
     let mut out: Vec<Entry> = base.to_vec();
     let brain_src: &[u8] = &find(base, BRAIN_SRC)?.data;
-    let brain: Vec<u8> = build_idle(brain_src, BRAIN_DST, "bh brain hold")?;
+    let brain: Vec<u8> = build_brain(brain_src)?;
     let action: Vec<u8> = build_idle(brain_src, ACTION_DST, "bh action hold")?;
     let utility: Vec<u8> = build_utility(&find(base, UTILITY_SRC)?.data, cfg)?;
     let bsa_ref: (&str, String) = kit::attach_bsa_ai(
@@ -217,9 +227,14 @@ pub fn build_with(base: &[Entry], from: &str, class: &str, cfg: &Config) -> Res<
         vec![("BrainAinPath", BRAIN_DST, brain), ("ActionSlotMainAin", ACTION_DST, action), ("UtilityAinPath", UTILITY_DST, utility)],
     )?;
     let life_ref: (&str, String) = kit::override_life_with(&mut out, base, class, BASE, (kit::ONE_LIFE_FILE, kit::one_life()?), true)?;
-    let comps: [(&str, String); 5] = [
+    let perc_ref: (&str, String) = kit::override_perception(&mut out, base, class, PERC_BASE, |py: &mut Byml| {
+        py.root.set("DisableIfInsideEnemyForbidArea", Node::Bool(false));
+        Ok(())
+    })?;
+    let comps: [(&str, String); 6] = [
         bsa_ref,
         life_ref,
+        perc_ref,
         ("DeathRef", DEATH_COMMON.to_string()),
         ("ActorLogicNodeRef", LOGIC_SIMPLE.to_string()),
         ("ActorGameDataSetting", NO_RESPAWN.to_string()),
@@ -327,13 +342,14 @@ mod tests {
         assert_eq!(mine("OneShotXLinkSearchAndEmit").len(), cues().len());
         let cmds: Vec<&str> = mine("OneShotASPlay").into_iter().filter_map(|i| u.prop_str(i, "ASCommand")).collect();
         assert_eq!(cmds, ["Wait", "ChopSt", "Chop", "ChopEd", "Wait"]);
-        for (dst, seed) in [(BRAIN_DST, "bh brain hold"), (ACTION_DST, "bh action hold")] {
-            let g: Ainb = Ainb::parse(&find(&es, dst).unwrap().data).unwrap();
-            assert!(audit(&g).is_empty(), "{dst}");
-            assert!(show(&g).contains(" commands 1 "), "{dst}");
-            let root: usize = crate::ainb::root(&g).unwrap();
-            assert_eq!(g.el_name(root), "ExecuteGenericDummyAction", "{dst} {seed}");
-        }
+        let brain: Ainb = Ainb::parse(&find(&es, BRAIN_DST).unwrap().data).unwrap();
+        assert!(audit(&brain).is_empty(), "{BRAIN_DST}");
+        assert!(!brain.find_els("Common.MinimumPerceptionSetTarget.module").is_empty(), "{BRAIN_DST}");
+        let action: Ainb = Ainb::parse(&find(&es, ACTION_DST).unwrap().data).unwrap();
+        assert!(audit(&action).is_empty(), "{ACTION_DST}");
+        assert!(show(&action).contains(" commands 1 "), "{ACTION_DST}");
+        let a_root: usize = crate::ainb::root(&action).unwrap();
+        assert_eq!(action.el_name(a_root), "ExecuteGenericDummyAction", "{ACTION_DST}");
         let bsa: Byml = Byml::parse(&find(&es, &format!("Component/BSAParam/{CLASS}.game__component__BSAParam.bgyml")).unwrap().data).unwrap();
         for (slot, dst) in [("BrainAinPath", BRAIN_DST), ("ActionSlotMainAin", ACTION_DST), ("UtilityAinPath", UTILITY_DST)] {
             assert_eq!(bsa.root.get(slot).and_then(Node::as_str), Some(kit::ain_work(dst).as_str()));
