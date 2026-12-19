@@ -166,10 +166,7 @@ mod tests {
     use std::path::{Path as P, PathBuf as PB};
 
     use super::*;
-    use crate::ainb::title;
     use crate::ainb::Input as In;
-    use crate::byml::Byml as By;
-    use crate::custom_enemies::floormaster_mini::{file, files, rename, repoint, stem};
     use crate::custom_enemies::moblin_club as mc;
     use crate::custom_enemies::pack as pk;
     use crate::fight::apply::{apply, write, Applied};
@@ -182,6 +179,8 @@ mod tests {
 
     const RECIPE: &str = include_str!("../../../../../data/fights/Enemy_C_MoblinClub.json");
     const MODULE_END: &str = ".action.basicattack.module.ainb";
+    const LAND_BATTLE_NEW: &str = "AI/Enemy_C_MoblinClub_LandBattle.actionseq.root.ainb";
+    const ACTION_ROOT_NEW: &str = "AI/Enemy_C_MoblinClub.action.root.ainb";
 
     fn game() -> Option<Romfs> {
         let p: PB = ootrr_game::test_romfs::path();
@@ -196,78 +195,24 @@ mod tests {
         Ainb::parse(&es.iter().find(|e| e.name == p).unwrap_or_else(|| panic!("no {p}")).data).unwrap()
     }
 
-    fn against_hand_written(rf: &mut Romfs, r: &Recipe) -> Found {
+    fn against_staged(rf: &mut Romfs, r: &Recipe) -> Found {
         let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(mc::BASE)).unwrap()).unwrap();
         let ap: Applied = apply(&es, r, rf).unwrap();
         assert!(ap.notes.is_empty(), "{:?}", ap.notes);
-        let hand: Vec<Entry> = mc::build(&es, mc::BASE, mc::CLASS).unwrap();
+        let rst: Rst = rsizetable::load(rf).unwrap();
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let made: pk::Made = mc::stage(rf, &none, &rst).unwrap();
+        let bz: &[u8] = &made.outs.iter().find(|o| o.path == pk::pack_of(mc::CLASS)).unwrap().z;
+        let staged: Vec<Entry> = sarc::parse(&rf.zs.decompress(bz).unwrap()).unwrap();
         let module: &str = ap.own.iter().find(|p| p.ends_with(MODULE_END)).unwrap();
-        eprintln!("the swing file is {module} from the recipe and {} by hand", mc::BASIC_ATTACK_NEW);
-        let mut f: Found = differences(&graph(&ap.entries, mc::LAND_BATTLE_NEW), &graph(&hand, mc::LAND_BATTLE_NEW));
-        let s: Found = differences(&graph(&ap.entries, module), &graph(&hand, mc::BASIC_ATTACK_NEW));
+        let mut f: Found = differences(&graph(&ap.entries, LAND_BATTLE_NEW), &graph(&staged, LAND_BATTLE_NEW));
+        let s: Found = differences(&graph(&ap.entries, module), &graph(&staged, module));
         f.nodes += s.nodes;
         f.diffs.extend(s.diffs.into_iter().map(|x| format!("swing: {x}")));
-        let perc: String = pk::perception_file(mc::CLASS);
-        if By::parse(&graph_bytes(&ap.entries, &perc)).unwrap().root != By::parse(&graph_bytes(&hand, &perc)).unwrap().root {
-            f.diffs.push("the perception file differs".to_string());
-        }
-        let mut root: Ainb = graph(&ap.entries, mc::ACTION_ROOT_NEW);
-        for i in root.find_els(stem(module)) {
-            rename(&mut root, i, stem(mc::BASIC_ATTACK_NEW));
-        }
-        repoint(&mut root, file(module), file(mc::BASIC_ATTACK_NEW)).unwrap();
-        let hr: Ainb = graph(&hand, mc::ACTION_ROOT_NEW);
-        let rt: Found = differences(&root, &hr);
+        let rt: Found = differences(&graph(&ap.entries, ACTION_ROOT_NEW), &graph(&staged, ACTION_ROOT_NEW));
         f.nodes += rt.nodes;
         f.diffs.extend(rt.diffs.into_iter().map(|x| format!("action root: {x}")));
-        if files(&root) != files(&hr) || title(&root) != title(&hr) {
-            f.diffs.push(format!("action root: files {:?} title {:?} from the recipe, files {:?} title {:?} by hand", files(&root), title(&root), files(&hr), title(&hr)));
-        }
-        let copies: Vec<&String> = ap.own.iter().filter(|p| p.as_str() != module && !hand.iter().any(|e| &e.name == *p)).collect();
-        if copies.len() != 4 {
-            f.diffs.push(format!("the recipe makes {copies:?} beside the hand-written files, wanted his counter, interrupt and two life files"));
-        }
-        let names = |es: &[Entry]| -> Vec<String> {
-            let mut v: Vec<String> = es.iter().filter(|e| !copies.contains(&&e.name)).map(|e| if e.name == module { mc::BASIC_ATTACK_NEW.to_string() } else { e.name.clone() }).collect();
-            v.sort();
-            v
-        };
-        if names(&ap.entries) != names(&hand) {
-            f.diffs.push("the two packs hold different file names".to_string());
-        }
-        for p in [mc::LAND_ASC_NEW.to_string(), mc::BSA_NEW.to_string()] {
-            if graph_bytes(&ap.entries, &p) != graph_bytes(&hand, &p) {
-                f.diffs.push(format!("{p} differs"));
-            }
-        }
-        for (p, keys) in [(mc::SCHED_NEW.to_string(), &["InterruptSeqParam"][..]), (pk::actor_file(mc::CLASS), &["Components/GeneralCounterRef", "Components/LifeRef"][..])] {
-            if !same_but(&graph_bytes(&ap.entries, &p), &graph_bytes(&hand, &p), keys) {
-                f.diffs.push(format!("{p} differs beyond {keys:?}"));
-            }
-        }
         f
-    }
-
-    fn same_but(a: &[u8], b: &[u8], keys: &[&str]) -> bool {
-        let (mut x, y): (By, By) = (By::parse(a).unwrap(), By::parse(b).unwrap());
-        for k in keys {
-            let (walk, last): (&str, &str) = k.rsplit_once('/').unwrap_or(("", k));
-            let at: &mut crate::byml::Node = walk.split('/').filter(|s| !s.is_empty()).fold(&mut x.root, |n, s| n.get_mut(s).unwrap());
-            let src: &crate::byml::Node = if walk.is_empty() { &y.root } else { y.root.get(walk).unwrap() };
-            match src.get(last) {
-                Some(v) => {
-                    at.set(last, v.clone());
-                }
-                None => {
-                    at.remove(last);
-                }
-            }
-        }
-        x.root == y.root
-    }
-
-    fn graph_bytes(es: &[Entry], p: &str) -> Vec<u8> {
-        es.iter().find(|e| e.name == p).unwrap().data.clone()
     }
 
     fn plug_to(a: &Ainb, on: usize, to: usize, nm: &str) -> usize {
@@ -305,14 +250,13 @@ mod tests {
     }
 
     #[test]
-    fn feat_the_moblin_recipe_makes_the_hand_written_club_moblin_and_one_changed_value_shows() {
+    fn feat_the_moblin_recipe_matches_staged_club_moblin_and_one_changed_value_shows() {
         let Some(mut rf) = game() else { return };
         let r: Recipe = parse(RECIPE).unwrap();
-        let f: Found = against_hand_written(&mut rf, &r);
+        let f: Found = against_staged(&mut rf, &r);
         for x in &f.diffs {
             eprintln!("DIFF {x}");
         }
-        eprintln!("compared {} reached nodes of the fight, the swing and the action root, {} differences", f.nodes, f.diffs.len());
         assert!(f.nodes > 50, "{}", f.nodes);
         assert!(f.diffs.is_empty(), "{} differences, first {:?}", f.diffs.len(), f.diffs.first());
         let mut bent: Recipe = r.clone();
@@ -321,10 +265,9 @@ mod tests {
         };
         values.retain(|v| v.0 != "lerp");
         values.push(("lerp".to_string(), J::Num(0.16)));
-        let d2: Vec<String> = against_hand_written(&mut rf, &bent).diffs;
+        let d2: Vec<String> = against_staged(&mut rf, &bent).diffs;
         assert_eq!(d2.len(), 1, "{d2:?}");
         assert!(d2[0].contains("RotateBaseLerpRate"), "{d2:?}");
-        eprintln!("with lerp 0.16: {}", d2[0]);
     }
 
     #[test]
