@@ -575,6 +575,7 @@ pub fn summary_with_goal(lib: &mut Library, data_dir: Option<&P>, goal_dir: Opti
                 .with("can_be_invisible", can_be_invisible)
                 .with("cannot_be_invisible_reason", cannot_be_invisible_reason.into())
                 .with("in_json", Json::Bool(in_json))
+                .with("record", mk_rec.cloned().unwrap_or(Json::Null))
                 .with("placements", Json::Int(count))
                 .with("maps", Json::Int(maps.len() as i64)),
         );

@@ -16,6 +16,7 @@
     gateScope: "all",
     kills: false,
     invisOnly: false,
+    selectedKind: null,
     edits: {},
     saving: false,
     saveMsg: "",
@@ -413,7 +414,9 @@
     }
     const cb = mk("input", { type: "checkbox" });
     cb.checked = val === true;
-    cb.addEventListener("change", () => {
+    cb.addEventListener("click", e => { e.stopPropagation(); });
+    cb.addEventListener("change", e => {
+      e.stopPropagation();
       const next = !!cb.checked;
       stageEdit(r.kind, "can_be_invisible", next, r.can_be_invisible);
       if (next) {
@@ -437,6 +440,7 @@
     inp.style.color = "inherit";
     inp.style.border = "1px solid var(--line, #2a3140)";
     inp.style.borderRadius = "4px";
+    inp.addEventListener("click", e => { e.stopPropagation(); });
     inp.addEventListener("input", () => {
       stageEdit(r.kind, field, inp.value, orig);
       renderGoalStrip(D.data && D.data.kinds);
@@ -456,6 +460,7 @@
     inp.style.color = "inherit";
     inp.style.border = "1px solid var(--line, #2a3140)";
     inp.style.borderRadius = "4px";
+    inp.addEventListener("click", e => { e.stopPropagation(); });
     inp.addEventListener("change", () => {
       const raw = inp.value.trim();
       const next = raw === "" ? null : Math.max(1, Math.min(10, parseInt(raw, 10) || 1));
@@ -464,6 +469,82 @@
       renderGoalStrip(D.data && D.data.kinds);
     });
     return inp;
+  }
+
+  function noteCell(r) {
+    const placedWhy = String(curVal(r, "cannot_be_placed_reason") || "").trim();
+    const invis = curVal(r, "can_be_invisible");
+    const invisWhy = String(curVal(r, "cannot_be_invisible_reason") || "").trim();
+    const lines = [];
+    if (placedWhy) lines.push("cannot be placed because: " + placedWhy);
+    if (invis === false && invisWhy) lines.push("cannot be invisible because: " + invisWhy);
+    if (!lines.length) return mk("span", { className: "soft", textContent: "—" });
+    return mk("div", {}, ...lines.map(t => mk("div", { textContent: t })));
+  }
+
+  function fmtDetailVal(v) {
+    if (v === null || v === undefined) return "null";
+    if (typeof v === "boolean" || typeof v === "number" || typeof v === "string") return String(v);
+    if (Array.isArray(v)) return v.length ? v.map(x => typeof x === "object" ? JSON.stringify(x) : String(x)).join(", ") : "[]";
+    return JSON.stringify(v);
+  }
+
+  function renderKindDetail(base) {
+    if (D.sub !== "kinds" || !D.selectedKind || !base) return null;
+    const r = base.find(x => x.kind === D.selectedKind);
+    if (!r) return null;
+    const panel = mk("div", { className: "dt-kind-detail" });
+    panel.style.margin = "8px 0 12px 0";
+    panel.style.padding = "12px 14px";
+    panel.style.background = "var(--panel, #1b202b)";
+    panel.style.border = "1px solid var(--line, #2f384a)";
+    panel.style.borderRadius = "8px";
+    const hdr = mk("div", { className: "dt-acts" },
+      mk("strong", { textContent: r.name + " (" + r.kind + ")" }),
+      poolPill(r),
+      statusPill(r.status),
+      btn("Pack / AI", "dt-btn hot", () => window.DevTools.openGraphKind(r.kind), "Open actor pack & Blueprint AI graphs"),
+      btn("Placements (" + (r.placements || 0) + ")", "dt-btn", () => window.DevTools.openData("placements", r.kind), "Filter Enemy Placements"),
+      btn("Close", "dt-btn", () => { D.selectedKind = null; render(); }, "Close details")
+    );
+    hdr.style.marginBottom = "10px";
+    hdr.style.display = "flex";
+    hdr.style.flexWrap = "wrap";
+    hdr.style.alignItems = "center";
+    hdr.style.gap = "8px";
+
+    const editRow = mk("div", {});
+    editRow.style.display = "flex";
+    editRow.style.flexWrap = "wrap";
+    editRow.style.alignItems = "center";
+    editRow.style.gap = "12px";
+    editRow.style.marginBottom = "10px";
+    editRow.style.padding = "8px 10px";
+    editRow.style.background = "var(--bg, #131720)";
+    editRow.style.borderRadius = "6px";
+    editRow.append(
+      mk("label", {}, "Can be invisible: ", editInvisCell(r)),
+      mk("label", {}, "Cannot be invisible reason: ", editTextCell(r, "cannot_be_invisible_reason", r.cannot_be_invisible_reason || "", "reason if unchecked", 240)),
+      mk("label", {}, "Rank: ", editRankCell(r)),
+      mk("label", {}, "Cannot be placed reason: ", editTextCell(r, "cannot_be_placed_reason", r.reason || "", "placement note", 240))
+    );
+
+    const rec = (r.record && typeof r.record === "object") ? r.record : {};
+    const grid = mk("div", {});
+    grid.style.display = "grid";
+    grid.style.gridTemplateColumns = "repeat(auto-fill, minmax(260px, 1fr))";
+    grid.style.gap = "4px 16px";
+    grid.style.fontSize = "12px";
+    const keys = Object.keys(rec);
+    const items = keys.map(k => {
+      const val = (D.edits[r.kind] && Object.prototype.hasOwnProperty.call(D.edits[r.kind], k)) ? D.edits[r.kind][k] : rec[k];
+      return mk("div", {}, mk("span", { className: "soft", textContent: k + ": " }), mk("span", { textContent: fmtDetailVal(val) }));
+    });
+    items.push(mk("div", {}, mk("span", { className: "soft", textContent: "placements (romfs): " }), mk("span", { textContent: String(r.placements || 0) })));
+    items.push(mk("div", {}, mk("span", { className: "soft", textContent: "maps (romfs): " }), mk("span", { textContent: String(r.maps || 0) })));
+    grid.append(...items);
+    panel.append(hdr, editRow, grid);
+    return panel;
   }
 
   function tableSpec() {
@@ -501,7 +582,7 @@
           { k: "can_be_invisible", l: "Invisible", sortVal: r => curVal(r, "can_be_invisible") === true ? 2 : curVal(r, "can_be_invisible") === false ? 1 : 0, fmt: editInvisCell },
           { k: "cannot_be_invisible_reason", l: "Cannot Be Invisible Reason", fmt: r => editTextCell(r, "cannot_be_invisible_reason", r.cannot_be_invisible_reason || "", "reason if unchecked", 210) },
           { k: "placements", l: "Count" },
-          { k: "reason", l: "Note", fmt: r => editTextCell(r, "cannot_be_placed_reason", r.reason || "", "", 170) },
+          { k: "reason", l: "Note", fmt: noteCell },
           { k: "_act", l: "Open in", nosort: true, fmt: r => mk("div", { className: "dt-acts" },
             btn("Pack / AI", "dt-btn hot", () => window.DevTools.openGraphKind(r.kind), "Open actor pack & Blueprint AI graphs"),
             btn("Placements", "dt-btn", () => window.DevTools.openData("placements", r.kind), "Filter Enemy Placements to this enemy kind")
@@ -754,11 +835,24 @@
       if (!c.nosort) { th.className = "sortable"; th.addEventListener("click", () => { if (D.sort === c.k) D.asc = !D.asc; else { D.sort = c.k; D.asc = true; } render(); syncHash(false); }); }
       return th;
     })));
-    const tbody = mk("tbody", {}, ...shown.map(r => mk("tr", {}, ...spec.cols.map(c => {
-      const val = c.fmt ? c.fmt(r) : (r[c.k] === undefined || r[c.k] === null ? "" : String(r[c.k]));
-      return mk("td", {}, val);
-    }))));
-    wrap.replaceChildren(mk("table", { className: "dt-grid" }, thead, tbody));
+    const tbody = mk("tbody", {}, ...shown.map(r => {
+      const tr = mk("tr", {}, ...spec.cols.map(c => {
+        const val = c.fmt ? c.fmt(r) : (r[c.k] === undefined || r[c.k] === null ? "" : String(r[c.k]));
+        return mk("td", {}, val);
+      }));
+      if (D.sub === "kinds") {
+        tr.style.cursor = "pointer";
+        if (D.selectedKind === r.kind) tr.style.background = "rgba(90, 150, 255, 0.14)";
+        tr.addEventListener("click", () => {
+          D.selectedKind = D.selectedKind === r.kind ? null : r.kind;
+          render();
+        });
+      }
+      return tr;
+    }));
+    const detail = renderKindDetail(spec.base);
+    if (detail) wrap.replaceChildren(detail, mk("table", { className: "dt-grid" }, thead, tbody));
+    else wrap.replaceChildren(mk("table", { className: "dt-grid" }, thead, tbody));
   }
 
   function syncHash(push) {
