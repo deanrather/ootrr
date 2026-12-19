@@ -1,31 +1,26 @@
-use crate::ainb::build::Spec;
+use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::graft::{root as graph_root, SEQUENTIAL};
-use crate::ainb::{retitle, Ainb, Plug};
+use crate::ainb::{Ainb, Plug};
 use crate::byml::{Byml, Node};
 use crate::cow_clone::rows::heap;
-use crate::custom_enemies::floormaster_mini as fm;
-use crate::custom_enemies::pack::{self, actor_file, current, pack_of, packed, read_z, rows_by, tags, work, Made, Tables};
+use crate::custom_enemies::pack::{self, actor_file, pack_of, packed, read_z, rows_by, tags, work, Made, Tables};
 use crate::custom_enemies::readback as rb;
 use crate::difficulty::backup::feed;
 use crate::difficulty::hook::{flag, PARALLEL};
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
 use crate::modpack::Pack;
+use crate::pickup_pack::rows::{self, ACTOR_INFO, HEAP};
 use crate::pickup_pack::sizes::file_size;
 use crate::pickup_pack::PACK_DICT;
 use crate::romfs::Romfs;
 use crate::rsizetable::Rst;
 use crate::sarc::{self, Entry};
-use crate::staging::Out;
-use crate::zs;
 
 pub const BASE: &str = "Enemy_DungeonBoss_Gohma";
-pub const CLASS: &str = "Enemy_C_GohmaLaser";
 pub const BEAM_BASE: &str = "BeamosBeam";
 pub const BEAM_CLASS: &str = "BeamosBeam_C_Gohma";
 pub const BEAMOS_BASE: &str = "Enemy_Beamos";
-pub const MAP: &str = "Banc/InsideTheDekuTree/InsideTheDekuTree_Static.bcett.byml.zs";
-pub const GOHMA_HASH: u64 = 15_302_759_724_049_838_417;
 pub const HEAP_ROOM: i32 = 0x20000;
 pub const SHOOTER_SRC: &str = "Component/ShooterParam/Enemy_Beamos.game__component__ShooterParam.bgyml";
 pub const SHOOTER_CLONE: &str = "Component/ShooterParam/Enemy_C_GohmaLaser.game__component__ShooterParam.bgyml";
@@ -33,42 +28,57 @@ pub const BEAM_BB_TABLE_OWN: &str = "Component/Blackboard/BlackboardParamTable/B
 pub const BEAM_BB_TABLE_CLONE: &str = "Component/Blackboard/BlackboardParamTable/BeamosBeam_C_Gohma.engine__component__BlackboardParamTable.bgyml";
 pub const BEAM_BB_INFO_OWN: &str = "Component/Blackboard/BlackboardInfo/BeamosBeam.engine__component__BlackboardInfo.bgyml";
 pub const BEAM_BB_INFO_CLONE: &str = "Component/Blackboard/BlackboardInfo/BeamosBeam_C_Gohma.engine__component__BlackboardInfo.bgyml";
-pub const BSA_OWN: &str = "Component/BSAParam/Enemy_DungeonBoss_Gohma.game__component__BSAParam.bgyml";
-pub const BSA_CLONE: &str = "Component/BSAParam/Enemy_C_GohmaLaser.game__component__BSAParam.bgyml";
 pub const UTILITY_OWN: &str = "AI/Enemy_DungeonBoss_Gohma.utility.root.ainb";
-pub const UTILITY_CLONE: &str = "AI/Enemy_C_GohmaLaser.utility.root.ainb";
-pub const UTILITY_OWN_WORK: &str = "Work/AI/Root/Enemy_DungeonBoss_Gohma.utility.root.ain";
-pub const UTILITY_CLONE_WORK: &str = "Work/AI/Root/Enemy_C_GohmaLaser.utility.root.ain";
+pub const BASIC_ATTACK_OWN: &str = "AI/DungeonBossGohma.action.basicattack.module.ainb";
+pub const MOVEMENT_OWN: &str = "BSA/MovementParam/Enemy_DungeonBoss_Gohma.game__bsa__MovementParam.bgyml";
 pub const EYE_BONE: &str = "Eyeball";
 pub const BEAM_KEY: &str = "Beam";
-pub const COOLDOWN_FRAMES: f32 = 120.0;
-pub const DURATION_FRAMES: f32 = 180.0;
+pub const EGG_KEY: &str = "Egg";
+pub const WAIT_OPEN_FRAMES: f32 = 75.0;
+pub const BURST_ONE_FRAMES: f32 = 75.0;
+pub const WAIT_DOUBLE_FRAMES: f32 = 45.0;
+pub const BURST_TWO_FRAMES: f32 = 60.0;
+pub const WAIT_MELEE_FRAMES: f32 = 90.0;
 pub const BEAM_RANGE: f32 = 50.0;
-pub const BEAM_RADIUS_SCALE: f32 = 2.5;
+pub const BEAM_RADIUS_SCALE: f32 = 2.0;
+pub const BEAM_DAMAGE: i32 = 8;
 pub const LAND_BATTLE_VERB: i32 = 12;
 pub const STUN_ATTR: i32 = 3;
-pub const SEED: &str = "ootrr gohma laser poc";
-pub const NOTE: &str = "Queen Gohma laser POC: replaces Queen Gohma in the Deku Tree with a custom copy that fires a Beamos laser from her eye.";
+pub const SEED: &str = "ootrr gohma dark souls";
+pub const NOTE: &str = "Dark Souls Queen Gohma: upgrades Queen Gohma with sweeping eye lasers, ground egg tosses, and aggressive rush and claw tempo.";
 
 const BOOL_SEL: u16 = 7;
 const COUNTER: &str = "ExecuteGenericCounter";
 const PREPARE: &str = "ExecuteShooterPrepare";
 const SHOOT: &str = "OneShotShooterShoot";
 const SLEEP: &str = "OneShotShooterRequestSleep";
+const HOLDER_CREATE: &str = "OneShotActorHolderTryRequestCreateActor";
+const HOLDER_WAKE: &str = "OneShotActorHolderTryCancelSleepActor";
+const Q_BONE_MTX: &str = "QueryModelGetBoneMatrix34f";
+const Q_MTX_SPLIT: &str = "QueryMathMtx34fToVec3fMat33f";
 const Q_BRAIN_VERB: &str = "QueryBSAIsBrainVerb";
 const Q_ACT_ATTR: &str = "QueryBSAIsActionVerbAttribute";
 const Q_INVERT: &str = "QueryInvertBool";
 const Q_AND: &str = "QueryLogicalConjunction";
 const OVER: &str = "bb::OverwriteParam";
 const MAT33: &str = "const sead::Matrix33f";
+const MAT34: &str = "const sead::Matrix34f";
 const U32_PTR: &str = "const u32";
 
 pub fn sources() -> Vec<String> {
-    vec![pack_of(BASE), pack_of(BEAM_BASE), pack_of(BEAMOS_BASE), MAP.to_string()]
+    vec![pack_of(BASE), pack_of(BEAM_BASE), pack_of(BEAMOS_BASE)]
 }
 
 fn get<'a>(es: &'a [Entry], p: &str) -> Res<&'a Entry> {
     es.iter().find(|e| e.name == p).ok_or_else(|| E::Msg(format!("gohma laser: pack has no {p}")))
+}
+
+fn replace_or_push(es: &mut Vec<Entry>, name: &str, data: Vec<u8>) {
+    if let Some(e) = es.iter_mut().find(|e| e.name == name) {
+        e.data = data;
+    } else {
+        es.push(Entry { name: name.to_string(), data });
+    }
 }
 
 fn xyz(x: f32, y: f32, z: f32) -> Vec<u8> {
@@ -77,6 +87,81 @@ fn xyz(x: f32, y: f32, z: f32) -> Vec<u8> {
 
 fn key(a: &mut Ainb, k: &str) -> Vec<u8> {
     a.pool.add(k).to_le_bytes().to_vec()
+}
+
+fn counter_node(a: &mut Ainb, seed: &str, frames: f32) -> Res<usize> {
+    a.add_node(
+        &Spec::node(COUNTER, seed)
+            .prop(0, "ResultBeforeFinish", 1i32.to_le_bytes().to_vec())
+            .prop(0, "ResultOnFinish", 2i32.to_le_bytes().to_vec())
+            .prop(2, "BaseFrameTime", frames.to_le_bytes().to_vec())
+            .prop(2, "RandomTimeMax", 0.0f32.to_le_bytes().to_vec())
+            .spare(2, "ElapsedFrameTime")
+            .spare(2, "PercentComplete")
+            .spare(2, "RemainingFrameTime"),
+    )
+}
+
+fn prepare_beam(a: &mut Ainb, seed: &str, beam_k: &[u8], bone_k: &[u8]) -> Res<usize> {
+    a.add_node(
+        &Spec::node(PREPARE, seed)
+            .prop(1, "IsSuccessOnPrepare", flag(false))
+            .idle(0, "ShootedIndex", (-1i32).to_le_bytes().to_vec())
+            .idle(1, "IsEnabledAttention", flag(false))
+            .constant(1, "IsSetParentChildDependency", flag(true))
+            .idle(2, "PrepareScale", (-1.0f32).to_le_bytes().to_vec())
+            .constant(3, "ActorName", beam_k.to_vec())
+            .constant(3, "TrackBoneName", bone_k.to_vec())
+            .idle(4, "PreparePos", xyz(0.0, 0.0, 0.0))
+            .idle_ptr("OverwriteParam", OVER)
+            .idle_ptr("PrepareRot", MAT33)
+            .spare(0, "ShootableIndex"),
+    )
+}
+
+fn shoot_beam(a: &mut Ainb, seed: &str, beam_k: &[u8]) -> Res<usize> {
+    a.add_node(
+        &Spec::node(SHOOT, seed)
+            .prop(1, "ExecuteEveryFrame", flag(false))
+            .idle(0, "ActorIndex", (-1i32).to_le_bytes().to_vec())
+            .idle(0, "AddDamage", 0i32.to_le_bytes().to_vec())
+            .idle(0, "AttackParamAttackType", 1i32.to_le_bytes().to_vec())
+            .constant(0, "LayerSensor", 8i32.to_le_bytes().to_vec())
+            .idle(1, "IsAddBaseAttack", flag(false))
+            .idle(1, "IsSetLayerSensorFromAffiliation", flag(false))
+            .idle(2, "DamageRate", 1.0f32.to_le_bytes().to_vec())
+            .constant(3, "ActorName", beam_k.to_vec())
+            .idle(4, "InitAngularVel", xyz(0.0, 0.0, 0.0))
+            .idle(4, "InitVel", xyz(0.0, 0.0, 0.0))
+            .idle_ptr("ActorNameHash", U32_PTR)
+            .idle_ptr("OverwriteParam", OVER),
+    )
+}
+
+fn sleep_beam(a: &mut Ainb, seed: &str, beam_k: &[u8], every_frame: bool) -> Res<usize> {
+    a.add_node(
+        &Spec::node(SLEEP, seed)
+            .prop(1, "ExecuteEveryFrame", flag(every_frame))
+            .constant(0, "Index", 0i32.to_le_bytes().to_vec())
+            .constant(3, "ActorName", beam_k.to_vec())
+            .idle_ptr("ActorNameHash", U32_PTR),
+    )
+}
+
+fn wake_egg(a: &mut Ainb, seed: &str, index: i32, egg_k: &[u8], q_split: usize) -> Res<usize> {
+    let n: usize = a.add_node(
+        &Spec::node(HOLDER_WAKE, seed)
+            .prop(1, "ExecuteEveryFrame", flag(false))
+            .prop(1, "IsForeachActor", flag(false))
+            .constant(0, "Index", index.to_le_bytes().to_vec())
+            .constant(3, "Key", egg_k.to_vec())
+            .linked(4, "Pos", q_split, 0)
+            .constant(4, "Scale", xyz(1.0, 1.0, 1.0))
+            .idle_ptr("OverwriteParam", OVER)
+            .idle_ptr("Rot", MAT33),
+    )?;
+    feed(a, q_split, n, "Translation")?;
+    Ok(n)
 }
 
 pub fn beam_bb_table(base: &[u8]) -> Res<Vec<u8>> {
@@ -106,6 +191,13 @@ pub fn beam_bb_table(base: &[u8]) -> Res<Vec<u8>> {
     if !power || !range || !radius {
         return Err(E::Format("gohma laser: beam table missing BeamPowerRate, BeamosBeamRange, or BeamRadiusScale"));
     }
+    if let Some(Node::Arr(s32s)) = y.root.get_mut("BlackboardParamS32Array") {
+        for row in s32s.iter_mut() {
+            if row.get("BBKey").and_then(|v| v.as_str()) == Some("BeamosBeamDamage") {
+                row.set("InitVal", Node::I32(BEAM_DAMAGE));
+            }
+        }
+    }
     y.write()
 }
 
@@ -127,82 +219,124 @@ pub fn shooter_param(base: &[u8]) -> Res<Vec<u8>> {
     y.write()
 }
 
-pub fn bsa_param(base: &[u8]) -> Res<Vec<u8>> {
+pub fn gohma_actor_param(base: &[u8]) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(base)?;
-    if y.root.get("UtilityAinPath").and_then(|v| v.as_str()) != Some(UTILITY_OWN_WORK) {
-        return Err(E::Format("gohma laser: Gohma BSAParam UtilityAinPath mismatch"));
-    }
-    y.root.set("UtilityAinPath", Node::Str(UTILITY_CLONE_WORK.to_string()));
+    let comps: &mut Node = y.root.get_mut("Components").ok_or(E::Format("gohma laser: Gohma ActorParam has no Components"))?;
+    comps.set("ShooterRef", Node::Str(format!("?{SHOOTER_CLONE}")));
     y.write()
+}
+
+pub fn movement_param(base: &[u8]) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(base)?;
+    let pairs: [(&str, f32); 11] = [
+        ("RunSpeed", 12.5),
+        ("RunRotateSpeed", 360.0),
+        ("DashSpeed", 15.0),
+        ("DashRotateSpeed", 360.0),
+        ("JogSpeed", 8.5),
+        ("JogRotateSpeed", 360.0),
+        ("WalkSpeed", 6.0),
+        ("WalkRotateSpeed", 140.0),
+        ("EscapeSpeed", 13.5),
+        ("WalkBackwardsSpeed", -9.0),
+        ("RotateSpeed", 140.0),
+    ];
+    for (k, v) in pairs {
+        y.root.set(k, Node::F32(v));
+    }
+    y.write()
+}
+
+pub fn basic_attack(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    let mut waits: usize = 0;
+    let mut chances: usize = 0;
+    let mut turns: usize = 0;
+    for idx in 0..a.params.len() {
+        match a.el_name(idx) {
+            "SelectorGenericFrameCounter" => {
+                if a.prop_f32(idx, "CountFrames").is_some() {
+                    a.set_prop_f32(idx, "CountFrames", 30.0)?;
+                    if a.prop_f32(idx, "RandomAddCountFrames").is_some() {
+                        a.set_prop_f32(idx, "RandomAddCountFrames", 15.0)?;
+                    }
+                    waits += 1;
+                }
+            }
+            "ExecuteGenericCounter" => {
+                if a.prop_f32(idx, "BaseFrameTime").is_some() {
+                    a.set_prop_f32(idx, "BaseFrameTime", 45.0)?;
+                    chances += 1;
+                }
+            }
+            "QueryApproachDesiredRotation" => {
+                if let Some(g) = a.find_in(idx, 2, "RotationSpeed") {
+                    a.set_in_val(2, g, &120.0f32.to_le_bytes())?;
+                    if let Some(ga) = a.find_in(idx, 2, "ApproachRate") {
+                        a.set_in_val(2, ga, &0.35f32.to_le_bytes())?;
+                    }
+                    turns += 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    if waits == 0 || chances == 0 || turns == 0 {
+        return Err(E::Msg(format!("gohma laser: basicattack patch counts waits={waits} chances={chances} turns={turns}")));
+    }
+    rb::sound(&a, format_args!("gohma basicattack: "), "; ")?;
+    rb::graph(&a, rb::Keep::Links, E::Format("gohma laser: written basicattack graph does not read back"))
 }
 
 pub fn utility_root(raw: &[u8]) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(raw)?;
-    retitle(&mut a, fm::stem(UTILITY_CLONE));
     let top: usize = graph_root(&a).ok_or(E::Format("gohma laser: Gohma utility root missing"))?;
     if a.el_type(top) != PARALLEL {
         return Err(E::Format("gohma laser: Gohma utility root is not Simultaneous"));
     }
     let s = |n: &str| -> String { format!("{SEED} {n}") };
-    let wait_off: usize = a.add_node(
-        &Spec::node(COUNTER, &s("cooldown"))
-            .prop(0, "ResultBeforeFinish", 1i32.to_le_bytes().to_vec())
-            .prop(0, "ResultOnFinish", 2i32.to_le_bytes().to_vec())
-            .prop(2, "BaseFrameTime", COOLDOWN_FRAMES.to_le_bytes().to_vec())
-            .prop(2, "RandomTimeMax", 0.0f32.to_le_bytes().to_vec())
-            .spare(2, "ElapsedFrameTime")
-            .spare(2, "PercentComplete")
-            .spare(2, "RemainingFrameTime"),
-    )?;
     let beam_k: Vec<u8> = key(&mut a, BEAM_KEY);
     let bone_k: Vec<u8> = key(&mut a, EYE_BONE);
-    let prep: usize = a.add_node(
-        &Spec::node(PREPARE, &s("prepare"))
-            .prop(1, "IsSuccessOnPrepare", flag(false))
-            .idle(0, "ShootedIndex", (-1i32).to_le_bytes().to_vec())
-            .idle(1, "IsEnabledAttention", flag(false))
-            .constant(1, "IsSetParentChildDependency", flag(true))
-            .idle(2, "PrepareScale", (-1.0f32).to_le_bytes().to_vec())
-            .constant(3, "ActorName", beam_k.clone())
-            .constant(3, "TrackBoneName", bone_k)
-            .idle(4, "PreparePos", xyz(0.0, 0.0, 0.0))
-            .idle_ptr("OverwriteParam", OVER)
-            .idle_ptr("PrepareRot", MAT33)
-            .spare(0, "ShootableIndex"),
+    let egg_k: Vec<u8> = key(&mut a, EGG_KEY);
+
+    let bone_seed: String = s("eye_bone");
+    let mut bone_spec: Spec = Spec::node(Q_BONE_MTX, &bone_seed)
+        .prop(1, "IsIgnoreNotBoneExistsError", flag(false))
+        .prop(1, "OutputOnlyOnEnter", flag(false))
+        .prop(3, "BoneName", bone_k.clone())
+        .spare(1, "IsValid")
+        .out_ptr("Mat34F", MAT34);
+    bone_spec.role = QUERY;
+    let q_bone: usize = a.add_node(&bone_spec)?;
+    let q_split: usize = a.add_node(
+        &Spec::query(Q_MTX_SPLIT, &s("eye_split"))
+            .linked_ptr("Matrix34f", MAT34, q_bone)
+            .out(4, "Translation")
+            .spare_ptr("Rotation", MAT33),
     )?;
-    let shoot: usize = a.add_node(
-        &Spec::node(SHOOT, &s("shoot"))
+    feed(&mut a, q_bone, q_split, "Mat34F")?;
+
+    let create_eggs: usize = a.add_node(
+        &Spec::node(HOLDER_CREATE, &s("create_eggs"))
             .prop(1, "ExecuteEveryFrame", flag(false))
-            .idle(0, "ActorIndex", (-1i32).to_le_bytes().to_vec())
-            .idle(0, "AddDamage", 0i32.to_le_bytes().to_vec())
-            .idle(0, "AttackParamAttackType", 1i32.to_le_bytes().to_vec())
-            .constant(0, "LayerSensor", 8i32.to_le_bytes().to_vec())
-            .idle(1, "IsAddBaseAttack", flag(false))
-            .idle(1, "IsSetLayerSensorFromAffiliation", flag(false))
-            .idle(2, "DamageRate", 1.0f32.to_le_bytes().to_vec())
-            .constant(3, "ActorName", beam_k.clone())
-            .idle(4, "InitAngularVel", xyz(0.0, 0.0, 0.0))
-            .idle(4, "InitVel", xyz(0.0, 0.0, 0.0))
-            .idle_ptr("ActorNameHash", U32_PTR)
-            .idle_ptr("OverwriteParam", OVER),
-    )?;
-    let hold: usize = a.add_node(
-        &Spec::node(COUNTER, &s("duration"))
-            .prop(0, "ResultBeforeFinish", 1i32.to_le_bytes().to_vec())
-            .prop(0, "ResultOnFinish", 2i32.to_le_bytes().to_vec())
-            .prop(2, "BaseFrameTime", DURATION_FRAMES.to_le_bytes().to_vec())
-            .prop(2, "RandomTimeMax", 0.0f32.to_le_bytes().to_vec())
-            .spare(2, "ElapsedFrameTime")
-            .spare(2, "PercentComplete")
-            .spare(2, "RemainingFrameTime"),
-    )?;
-    let sleep: usize = a.add_node(
-        &Spec::node(SLEEP, &s("sleep"))
-            .prop(1, "ExecuteEveryFrame", flag(false))
+            .prop(1, "IsForeachActor", flag(true))
             .constant(0, "Index", 0i32.to_le_bytes().to_vec())
-            .constant(3, "ActorName", beam_k.clone())
-            .idle_ptr("ActorNameHash", U32_PTR),
+            .constant(3, "Key", egg_k.clone()),
     )?;
+    let wait_open: usize = counter_node(&mut a, &s("wait_open"), WAIT_OPEN_FRAMES)?;
+    let prep_1: usize = prepare_beam(&mut a, &s("prep_1"), &beam_k, &bone_k)?;
+    let shoot_1: usize = shoot_beam(&mut a, &s("shoot_1"), &beam_k)?;
+    let hold_1: usize = counter_node(&mut a, &s("hold_1"), BURST_ONE_FRAMES)?;
+    let sleep_1: usize = sleep_beam(&mut a, &s("sleep_1"), &beam_k, false)?;
+    let egg_0: usize = wake_egg(&mut a, &s("egg_0"), 0, &egg_k, q_split)?;
+    let wait_double: usize = counter_node(&mut a, &s("wait_double"), WAIT_DOUBLE_FRAMES)?;
+    let prep_2: usize = prepare_beam(&mut a, &s("prep_2"), &beam_k, &bone_k)?;
+    let shoot_2: usize = shoot_beam(&mut a, &s("shoot_2"), &beam_k)?;
+    let hold_2: usize = counter_node(&mut a, &s("hold_2"), BURST_TWO_FRAMES)?;
+    let sleep_2: usize = sleep_beam(&mut a, &s("sleep_2"), &beam_k, false)?;
+    let wait_melee: usize = counter_node(&mut a, &s("wait_melee"), WAIT_MELEE_FRAMES)?;
+    let egg_1: usize = wake_egg(&mut a, &s("egg_1"), 1, &egg_k, q_split)?;
+
     let seq: usize = a.add_node(
         &Spec::composite(SEQUENTIAL, &s("loop"))
             .prop(0, "BusyPolicy", 2i32.to_le_bytes().to_vec())
@@ -212,19 +346,22 @@ pub fn utility_root(raw: &[u8]) -> Res<Vec<u8>> {
             .prop(1, "IsDelayJudge", flag(false))
             .prop(1, "IsLoop", flag(true))
             .prop(1, "IsUpdateNextInFrame", flag(true))
-            .kid(wait_off, "")
-            .kid(prep, "")
-            .kid(shoot, "")
-            .kid(hold, "")
-            .kid(sleep, ""),
+            .kid(create_eggs, "")
+            .kid(wait_open, "")
+            .kid(prep_1, "")
+            .kid(shoot_1, "")
+            .kid(hold_1, "")
+            .kid(sleep_1, "")
+            .kid(egg_0, "")
+            .kid(wait_double, "")
+            .kid(prep_2, "")
+            .kid(shoot_2, "")
+            .kid(hold_2, "")
+            .kid(sleep_2, "")
+            .kid(wait_melee, "")
+            .kid(egg_1, ""),
     )?;
-    let stop: usize = a.add_node(
-        &Spec::node(SLEEP, &s("stop"))
-            .prop(1, "ExecuteEveryFrame", flag(false))
-            .constant(0, "Index", 0i32.to_le_bytes().to_vec())
-            .constant(3, "ActorName", beam_k)
-            .idle_ptr("ActorNameHash", U32_PTR),
-    )?;
+    let stop: usize = sleep_beam(&mut a, &s("stop"), &beam_k, true)?;
     let q_land: usize = a.add_node(
         &Spec::query(Q_BRAIN_VERB, &s("is_land"))
             .constant(0, "BrainBerb", LAND_BATTLE_VERB.to_le_bytes().to_vec())
@@ -267,27 +404,6 @@ pub fn utility_root(raw: &[u8]) -> Res<Vec<u8>> {
     rb::graph(&a, rb::Keep::Links, E::Format("gohma laser: written utility graph does not read back"))
 }
 
-pub fn swap_map(raw: &[u8]) -> Res<Vec<u8>> {
-    let mut y: Byml = Byml::parse(raw)?;
-    let actors: &mut Vec<Node> = y.root.get_mut("Actors").and_then(|v| match v { Node::Arr(a) => Some(a), _ => None }).ok_or(E::Format("gohma laser: Deku Tree map has no Actors"))?;
-    let mut hits: usize = 0;
-    for a in actors.iter_mut() {
-        let h: Option<u64> = match a.get("Hash") {
-            Some(Node::U64(v)) => Some(*v),
-            Some(Node::I64(v)) => Some(*v as u64),
-            _ => None,
-        };
-        if h == Some(GOHMA_HASH) && a.get("Gyaml").and_then(|v| v.as_str()) == Some(BASE) {
-            a.set("Gyaml", Node::Str(CLASS.to_string()));
-            hits += 1;
-        }
-    }
-    if hits != 1 {
-        return Err(E::Msg(format!("gohma laser: expected 1 Gohma in Deku Tree map, found {hits}")));
-    }
-    y.write()
-}
-
 pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
     let mut m: Made = Made::default();
     let mut t: Tables = Tables::load(rf, have)?;
@@ -325,28 +441,33 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) 
     let gohma_base: Vec<Entry> = sarc::parse(&gohma_braw)?;
     let gohma_pid: u32 = dict_id(&gohma_bz).unwrap_or(PACK_DICT);
     let gohma_near: Vec<(String, usize)> = gohma_base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
-    let bsa_data: Vec<u8> = bsa_param(&get(&gohma_base, BSA_OWN)?.data)?;
+    let gohma_own: String = actor_file(BASE);
+    let gohma_ap: Vec<u8> = gohma_actor_param(&get(&gohma_base, &gohma_own)?.data)?;
     let util_data: Vec<u8> = utility_root(&get(&gohma_base, UTILITY_OWN)?.data)?;
-    let gohma_ap: Vec<u8> = pack::actor_param_with(BASE, &[("BSARef", format!("?{BSA_CLONE}")), ("ShooterRef", format!("?{SHOOTER_CLONE}"))])?;
+    let attack_data: Vec<u8> = basic_attack(&get(&gohma_base, BASIC_ATTACK_OWN)?.data)?;
+    let move_data: Vec<u8> = movement_param(&get(&gohma_base, MOVEMENT_OWN)?.data)?;
     let mut gohma_es: Vec<Entry> = gohma_base.clone();
-    gohma_es.push(Entry { name: SHOOTER_CLONE.to_string(), data: shooter_data.clone() });
-    gohma_es.push(Entry { name: BSA_CLONE.to_string(), data: bsa_data.clone() });
-    gohma_es.push(Entry { name: UTILITY_CLONE.to_string(), data: util_data.clone() });
-    gohma_es.push(Entry { name: actor_file(CLASS), data: gohma_ap.clone() });
+    replace_or_push(&mut gohma_es, SHOOTER_CLONE, shooter_data.clone());
+    replace_or_push(&mut gohma_es, &gohma_own, gohma_ap.clone());
+    replace_or_push(&mut gohma_es, UTILITY_OWN, util_data.clone());
+    replace_or_push(&mut gohma_es, BASIC_ATTACK_OWN, attack_data.clone());
+    replace_or_push(&mut gohma_es, MOVEMENT_OWN, move_data.clone());
     let gohma_raw: Vec<u8> = sarc::write(&gohma_es)?;
     m.sizes.push((SHOOTER_CLONE.to_string(), file_size(rst, &beamos_near, SHOOTER_CLONE, shooter_data.len())?));
-    for (p, len) in [(BSA_CLONE, bsa_data.len()), (UTILITY_CLONE, util_data.len())] {
+    for (p, len) in [
+        (gohma_own.as_str(), gohma_ap.len()),
+        (UTILITY_OWN, util_data.len()),
+        (BASIC_ATTACK_OWN, attack_data.len()),
+        (MOVEMENT_OWN, move_data.len()),
+    ] {
         m.sizes.push((p.to_string(), file_size(rst, &gohma_near, p, len)?));
     }
-    let gohma_own: String = actor_file(CLASS);
-    m.sizes.push((gohma_own.clone(), file_size(rst, &gohma_near, &gohma_own, gohma_ap.len())?));
-    packed(&mut m, CLASS, &gohma_raw, gohma_pid)?;
-    rows_by("gohma laser", &mut t.info, &mut t.game, BASE, CLASS, |own| heap(own + HEAP_ROOM, gohma_braw.len(), gohma_raw.len()), &[])?;
-    tags(&mut t.tag, BASE, CLASS)?;
+    packed(&mut m, BASE, &gohma_raw, gohma_pid)?;
+    let mut row: Node = rows::need(&t.info, BASE, ACTOR_INFO)?.clone();
+    let new_heap: i32 = heap(rows::own_heap(&t.info, BASE)? + HEAP_ROOM, gohma_braw.len(), gohma_raw.len())?;
+    pack::set_int(&mut row, HEAP, new_heap);
+    rows::insert(&mut t.info, row)?;
 
-    let (map_raw, map_id): (Vec<u8>, u32) = current(rf, have, MAP)?;
-    let map_new: Vec<u8> = swap_map(&map_raw)?;
-    m.outs.push(Out { path: MAP.to_string(), z: zs::compress_raw(&map_new, Some(map_id))?, old: map_raw.len(), new: map_new.len() });
     t.outs(&mut m.outs)?;
     Ok(m)
 }
@@ -373,17 +494,21 @@ mod tests {
         let rst: Rst = rsizetable::load(&mut rf).unwrap();
         let m: Made = stage(&mut rf, &|_| None, &rst).unwrap();
         assert!(m.outs.iter().any(|o| o.path == pack_of(BEAM_CLASS)));
-        assert!(m.outs.iter().any(|o| o.path == pack_of(CLASS)));
-        assert!(m.outs.iter().any(|o| o.path == MAP));
-        let g_out: &Out = m.outs.iter().find(|o| o.path == pack_of(CLASS)).unwrap();
+        assert!(m.outs.iter().any(|o| o.path == pack_of(BASE)));
+        let g_out: &crate::staging::Out = m.outs.iter().find(|o| o.path == pack_of(BASE)).unwrap();
         let g_raw: Vec<u8> = rf.zs.decompress(&g_out.z).unwrap();
         let g_es: Vec<Entry> = sarc::parse(&g_raw).unwrap();
-        let u_raw: &[u8] = &get(&g_es, UTILITY_CLONE).unwrap().data;
+        let u_raw: &[u8] = &get(&g_es, UTILITY_OWN).unwrap().data;
         let a: Ainb = Ainb::parse(u_raw).unwrap();
         assert_eq!(crate::ainb::audit(&a).len(), 0);
-        assert_eq!(a.find_els(PREPARE).len(), 1);
-        assert_eq!(a.find_els(SHOOT).len(), 1);
-        assert_eq!(a.find_els(SLEEP).len(), 2);
+        assert_eq!(a.find_els(PREPARE).len(), 2);
+        assert_eq!(a.find_els(SHOOT).len(), 2);
+        assert_eq!(a.find_els(SLEEP).len(), 3);
+        assert_eq!(a.find_els(HOLDER_CREATE).len(), 1);
+        assert_eq!(a.find_els(HOLDER_WAKE).len(), 2);
         assert_eq!(a.find_els(Q_BRAIN_VERB).len(), 1);
+        let ba_raw: &[u8] = &get(&g_es, BASIC_ATTACK_OWN).unwrap().data;
+        let ba: Ainb = Ainb::parse(ba_raw).unwrap();
+        assert_eq!(crate::ainb::audit(&ba).len(), 0);
     }
 }
