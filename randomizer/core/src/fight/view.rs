@@ -1094,7 +1094,7 @@ mod tests {
         eprintln!("exits checked against the edited graph: fight {}, swing {}", check_exits(&g.fight, level(&w, "fight")).unwrap(), check_exits(&g.module, level(&w, "swing")).unwrap());
     }
 
-    const CLUB: &str = include_str!("../../../../data/fights/Enemy_C_MoblinClub.json");
+    const CLUB: &str = include_str!("../../../../data/behaviors/Enemy_C_MoblinClub.json");
 
     fn exit_to<'a>(c: &'a J, to: &str) -> Option<&'a J> {
         list(c, "exits").iter().find(|x| text(x, "to") == to)
@@ -1827,7 +1827,7 @@ mod tests {
         let base: &str = "Enemy_Dinolfos";
         let es: Vec<Entry> = crate::sarc::parse(&rf.read_zs(&pk::pack_of(base)).unwrap()).unwrap();
         let asb: Vec<u8> = rf.read_zs(&format!("AS/{base}.root.asb.zs")).unwrap();
-        let r: Recipe = parse(include_str!("../../../../data/fights/Enemy_C_Dinolfos.json")).unwrap();
+        let r: Recipe = parse(include_str!("../../../../data/behaviors/Enemy_C_Dinolfos.json")).unwrap();
         let v: J = run(&es, &r, Some(&asb));
         assert_eq!(get(&v, "refusal"), &J::Null, "{}", get(&v, "refusal").pretty());
         assert!(!list(level(&v, "fight"), "cards").is_empty());
@@ -1839,8 +1839,8 @@ mod tests {
             assert_eq!(get(c, "usable"), &J::Bool(true), "{id}: {}", c.pretty());
         }
         for (base, raw) in [
-            ("Enemy_TorchSlug", include_str!("../../../../data/fights/Enemy_C_TorchSlug.json")),
-            ("Enemy_ShellBlade", include_str!("../../../../data/fights/Enemy_C_ShellBlade.json")),
+            ("Enemy_TorchSlug", include_str!("../../../../data/behaviors/Enemy_C_TorchSlug.json")),
+            ("Enemy_ShellBlade", include_str!("../../../../data/behaviors/Enemy_C_ShellBlade.json")),
         ] {
             let es2: Vec<Entry> = crate::sarc::parse(&rf.read_zs(&pk::pack_of(base)).unwrap()).unwrap();
             let asb2: Vec<u8> = rf.read_zs(&format!("AS/{base}.root.asb.zs")).unwrap();

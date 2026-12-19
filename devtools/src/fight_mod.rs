@@ -51,7 +51,7 @@ pub fn open(dir: &P) -> Res<PB> {
         if !has_id(dir, ID) {
             miss.push(format!("a mod.toml whose id is {ID}"));
         }
-        if !crate::fight::ENEMIES.iter().any(|(e, _, _)| romfs(dir, &pk::pack_of(e)).is_file()) {
+        if !crate::fight::all(None).iter().any(|e| romfs(dir, &pk::pack_of(&e.enemy)).is_file()) {
             miss.push(format!("romfs/{}", pk::pack_of(ENEMY)));
         }
         for p in [TABLE_PATH.to_string(), ACTOR_INFO.to_string()] {
@@ -190,7 +190,8 @@ pub fn start(dir: &P, game: Option<&P>, data: Option<&P>) -> Res<PB> {
     let m: PB = open(dir)?;
     let g: &P = game.ok_or_else(|| E::Msg("--fight-mod needs the game folder or package".to_string()))?;
     let d: &P = data.ok_or_else(|| E::Msg("--fight-mod needs the ootrr data folder with the saved fight".to_string()))?;
-    for (enemy, _, _) in crate::fight::ENEMIES {
+    for entry in crate::fight::all(Some(d)) {
+        let enemy: &str = entry.enemy.as_str();
         let f: PB = crate::fight::file_of(d, enemy);
         if !f.is_file() {
             continue;
@@ -223,7 +224,7 @@ pub fn answer(m: &P, game: &P, saved: &Json, open: &dyn Fn() -> Option<bool>) ->
         }
         _ => Err(E::Msg("the saved answer holds no recipe".to_string())),
     };
-    let who: &str = saved.get("recipe").and_then(|j| j.get("enemy")).and_then(Json::as_str).map_or("enemy", crate::fight::name_of);
+    let who: String = saved.get("recipe").and_then(|j| j.get("enemy")).and_then(Json::as_str).map_or_else(|| "enemy".to_string(), crate::fight::name_of);
     match got {
         Ok((_, swapped)) => (Json::obj().with("written", Json::Bool(true)).with("text", Json::Str(format!("Test mod updated: newly spawned {who} instances will use this fight."))), swapped),
         Err(e) => (Json::obj().with("written", Json::Bool(false)).with("text", Json::Str(format!("Test mod was not updated: {e}"))), false),

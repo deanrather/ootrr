@@ -10,7 +10,7 @@ use crate::staging::Out;
 pub const BASE: &str = "Enemy_Moblin_Club";
 pub const CLASS: &str = "Enemy_C_MoblinClub";
 pub const KIND: &str = CLASS;
-const RECIPE: &str = include_str!("../../../../data/fights/Enemy_C_MoblinClub.json");
+const RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_MoblinClub.json");
 
 pub fn base_of(g: &str) -> Option<&'static str> {
     (g == CLASS).then_some(BASE)
