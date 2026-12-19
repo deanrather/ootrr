@@ -606,13 +606,10 @@ impl Graph {
             return Err(E::Msg("custom enemy kit: detonate_and_die fuse must be at least one frame".to_string()));
         }
         let strobe: usize = self.strobe_glow(&format!("{tag} strobe"), strobe_period_frames)?;
-        let fuse_t: usize = self.wait_frames(&format!("{tag} fuse t"), fuse_frames)?;
-        let fuse: usize = self.parallel(&format!("{tag} fuse"), 1, 0, &[strobe, fuse_t])?;
         let bomb: usize = self.barrel_bomb(&format!("{tag} bomb"))?;
-        let blast_t: usize = self.wait_frames(&format!("{tag} blast t"), BOMB_BLAST_FRAMES)?;
-        let blast: usize = self.parallel(&format!("{tag} blast"), 1, 0, &[bomb, blast_t])?;
         let die: usize = self.request_death(&format!("{tag} die"), BOMB_DEATH_REASON)?;
-        self.sequential(&format!("{tag} seq"), false, &[fuse, blast, die])
+        let blast: usize = self.frame_counter(&format!("{tag} blast"), BOMB_BLAST_FRAMES, false, bomb, die)?;
+        self.frame_counter(&format!("{tag} fuse"), fuse_frames, false, strobe, blast)
     }
 
     pub fn as_play(&mut self, seed: &str, cmd: &str) -> Res<usize> {
@@ -905,8 +902,8 @@ mod tests {
         assert_eq!(a.find_els("ExecuteSetModelExtraColor").len(), 3);
         let a_txt: String = show(&a);
         assert!(a_txt.contains("in f32 F32Base = 4.5"), "{a_txt}");
-        assert!(a_txt.contains("prop f32 BaseFrameTime = 45\n"), "{a_txt}");
-        assert!(a_txt.contains("prop f32 BaseFrameTime = 6\n"), "{a_txt}");
+        assert!(a_txt.contains("prop f32 CountFrames = 45\n"), "{a_txt}");
+        assert!(a_txt.contains("prop f32 CountFrames = 6\n"), "{a_txt}");
         assert!(a_txt.contains("prop f32 BaseFrameTime = 8\n"), "{a_txt}");
 
         let mut cache: std::collections::BTreeMap<&str, (Ainb, usize)> = std::collections::BTreeMap::new();
