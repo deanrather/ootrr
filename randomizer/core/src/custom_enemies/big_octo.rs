@@ -1,9 +1,11 @@
 use super::floormaster_mini::stem;
 use crate::ainb::build::Spec;
+use crate::ainb::graft::{SEQUENTIAL, SIMULTANEOUS};
 use crate::ainb::{retitle, Ainb, Plug};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::custom_enemies::readback as rb;
+use crate::difficulty::hook::flag;
 use crate::difficulty::hurt::{EXTERNAL, RATES};
 use crate::difficulty::lottery::{find, Doc, Slot};
 use crate::error::{Error as E, Res};
@@ -20,6 +22,14 @@ pub const KIND: &str = CLASS;
 
 pub const BRAIN: &str = "AI/Enemy_MiddleBoss_BigOcto.brain.root.ainb";
 pub const BRAIN_NEW: &str = "AI/Enemy_C_BigOcto.brain.root.ainb";
+pub const RUN: &str = "AI/Enemy_MiddleBoss_BigOcto.action.run.module.ainb";
+pub const TURN: &str = "AI/Enemy_MiddleBoss_BigOcto.action.turnAround.module.ainb";
+pub const LAND_BATTLE: &str = "AI/Enemy_MiddleBoss_BigOcto_LandBattle.actionseq.root.ainb";
+pub const LAND_BATTLE_NEW: &str = "AI/Enemy_C_BigOcto_LandBattle.actionseq.root.ainb";
+pub const ACTION_SEQ: &str = "Game/BSA/ActionSeqContainer/Enemy_MiddleBoss_BigOcto_LandBattle.game__bsa__ActionSeqContainer.bgyml";
+pub const ACTION_SEQ_NEW: &str = "Game/BSA/ActionSeqContainer/Enemy_C_BigOcto_LandBattle.game__bsa__ActionSeqContainer.bgyml";
+pub const SCHEDULER: &str = "BSA/SchedulerParam/Enemy_MiddleBoss_BigOcto.game__bsa__SchedulerParam.bgyml";
+pub const SCHEDULER_NEW: &str = "BSA/SchedulerParam/Enemy_C_BigOcto.game__bsa__SchedulerParam.bgyml";
 pub const BB_TABLE: &str = "Component/Blackboard/BlackboardParamTable/Enemy_MiddleBoss_BigOcto.engine__component__BlackboardParamTable.bgyml";
 pub const BB_TABLE_NEW: &str = "Component/Blackboard/BlackboardParamTable/Enemy_C_BigOcto.engine__component__BlackboardParamTable.bgyml";
 pub const BB_INFO: &str = "Component/Blackboard/BlackboardInfo/Enemy_MiddleBoss_BigOcto.engine__component__BlackboardInfo.bgyml";
@@ -27,6 +37,7 @@ pub const BB_INFO_NEW: &str = "Component/Blackboard/BlackboardInfo/Enemy_C_BigOc
 pub const BSA: &str = "Component/BSAParam/Enemy_MiddleBoss_BigOcto.game__component__BSAParam.bgyml";
 pub const BSA_NEW: &str = "Component/BSAParam/Enemy_C_BigOcto.game__component__BSAParam.bgyml";
 pub const SRC_PERC: &str = "Component/PerceptionReceiverParam/Enemy_MiddleBoss_BigOcto.game__component__PerceptionReceiverParam.bgyml";
+pub const COMMON_DEATH: &str = "Component/DeathParam/EnemyCommon.game__component__DeathParam.bgyml";
 pub const DMG_PARAMS: &str = "Life/DamageParameters/Enemy_MiddleBoss_BigOcto.game__life__DamageParameters.bgyml";
 pub const REACT_TABLE: &str = "System/CombinationDataTableData/game__life__ExternalDamageReactionTable_BigOcto.pp__CombinationDataTableData.bgyml";
 
@@ -57,9 +68,14 @@ const REACT_CELLS: [&str; 10] = [
 ];
 
 pub const ORBIT_RADIUS: f32 = 2.5;
+pub const MIN_ORBIT_RADIUS: f32 = 1.5;
+pub const MAX_ORBIT_RADIUS: f32 = 4.5;
+const WALL_ANGLE_THRESHOLD: f32 = 70.0;
+const WALL_COOLDOWN_FRAMES: f32 = 45.0;
 const PERC_REF: &str = "PerceptionReceiverRef";
 const BSA_REF: &str = "BSARef";
 const BB_REF: &str = "BlackboardRef";
+const DEATH_REF: &str = "DeathRef";
 const USE_INTUITION: &str = "UseIntuition";
 const SIGHT_PARAM: &str = "SightParam";
 const DISCOVER_ANGLE: &str = "DiscoverAngle";
@@ -74,13 +90,24 @@ const INIT_VAL: &str = "InitVal";
 const SKIP_KEYS: [&str; 2] = ["Enemy_MiddleBoss_BigOcto_BattleStartJump", "Enemy_MiddleBoss_BigOcto_BattleStartWait"];
 
 const SET_F32: &str = "ExecuteBlackboardSetF32";
+const SET_BOOL: &str = "ExecuteBlackboardSetBool";
 const MUL_VEC: &str = "QueryMathMulF32AndVector3f";
 const ADD_VEC: &str = "QueryMathAddVector3f";
 const SET_HOME: &str = "OneShotSetActorHomePosAndRot";
 const REF_QUERY: &str = "QueryActorGetReferenceLinkDstActorInfo";
+const INVINCIBLE: &str = "ExecuteInvincible";
+const DMG_WHILE_INV: &str = "OneShotLifeSetIsDamagedWhileInvincibile";
+const WALL_HIT: &str = "QueryPhysicsCctCheckWallHit";
+const RAND_F32: &str = "QueryMathRandomF32";
+const COUNTER: &str = "ExecuteGenericCounter";
+const RESULT_NONE: &str = "ExecuteGenericSetResultNone";
+const INVOKE_ACTION: &str = "ExecuteBSAInvokeActionVerbWithArgs";
+const SET_ACTION: &str = "ExecuteBSASetActionVerb";
 const MOVE_RADIUS_KEY: &str = "Enemy_MiddleBoss_BigOcto_MoveRadius";
+const IS_TURN_KEY: &str = "IsTurn";
 const MATRIX_CLASS: &str = "const sead::Matrix33f";
 const RAY_DIST: f32 = 10.0;
+const BOOL_SELECTOR: u16 = 7;
 
 pub fn base_of(g: &str) -> Option<&'static str> {
     (g == CLASS).then_some(BASE)
@@ -127,6 +154,30 @@ fn patch_blackboard(raw: &[u8]) -> Res<Vec<u8>> {
     rb::byml(&y, E::Format("big octo fix: blackboard does not read back"))
 }
 
+fn add_dmg_while_invincible(a: &mut Ainb, seed: &str) -> Res<()> {
+    let enter_sim: usize = (0..a.els.len())
+        .find_map(|i| {
+            a.params[i].group(2).iter().find(|p| a.pool.get(p.b) == Some("Enter")).map(|p| p.a as usize)
+        })
+        .filter(|&i| a.el_type(i) == SIMULTANEOUS)
+        .ok_or(E::Format("big octo fix: brain lacks SplitTiming Enter Simultaneous"))?;
+    let spec: Spec = Spec::node(DMG_WHILE_INV, seed)
+        .prop(1, "ExecuteEveryFrame", flag(false))
+        .constant(1, "Bool", flag(true));
+    let node: usize = a.add_node(&spec)?;
+    let empty: u32 = a.pool.add("");
+    let pos: usize = a.params[enter_sim].group(2).len();
+    a.params[enter_sim].add_plug(2, pos, Plug { a: node as u32, b: empty, extra: Vec::new() })?;
+    Ok(())
+}
+
+pub fn patch_vanilla_brain(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    add_dmg_while_invincible(&mut a, "ootrr big octo vanilla dmg while inv")?;
+    rb::sound(&a, format_args!("big octo fix: vanilla brain failed audit: "), "; ")?;
+    rb::graph(&a, rb::Keep::Ins, E::Format("big octo fix: vanilla brain does not read back"))
+}
+
 pub fn patch_brain(raw: &[u8]) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(raw)?;
     let radius_setters: Vec<usize> = a
@@ -170,9 +221,231 @@ pub fn patch_brain(raw: &[u8]) -> Res<Vec<u8>> {
     let empty: u32 = a.pool.add("");
     let pos: usize = a.params[false_branch].group(2).len();
     a.params[false_branch].add_plug(2, pos, Plug { a: set_home as u32, b: empty, extra: Vec::new() })?;
+    add_dmg_while_invincible(&mut a, "ootrr big octo custom dmg while inv")?;
     retitle(&mut a, stem(BRAIN_NEW));
     rb::sound(&a, format_args!("big octo fix: brain failed audit: "), "; ")?;
     rb::graph(&a, rb::Keep::Ins, E::Format("big octo fix: brain does not read back"))
+}
+
+pub fn patch_invincible_module(raw: &[u8], sim_node: usize, seed: &str) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    if sim_node >= a.els.len() || a.el_type(sim_node) != SIMULTANEOUS {
+        return Err(E::Format("big octo fix: expected Simultaneous node for ExecuteInvincible"));
+    }
+    let empty_str: Vec<u8> = a.pool.add("").to_le_bytes().to_vec();
+    let inv: usize = a.add_node(
+        &Spec::node(INVINCIBLE, seed)
+            .prop(1, "IsNoReaction", flag(false))
+            .prop(3, "InvincibleFlagName", empty_str),
+    )?;
+    let empty: u32 = a.pool.add("");
+    let pos: usize = a.params[sim_node].group(2).len();
+    a.params[sim_node].add_plug(2, pos, Plug { a: inv as u32, b: empty, extra: Vec::new() })?;
+    rb::sound(&a, format_args!("big octo fix: invincible module failed audit: "), "; ")?;
+    rb::graph(&a, rb::Keep::Ins, E::Format("big octo fix: invincible module does not read back"))
+}
+
+pub fn patch_run(raw: &[u8]) -> Res<Vec<u8>> {
+    patch_invincible_module(raw, 2, "ootrr big octo run invincible")
+}
+
+pub fn patch_turn_around(raw: &[u8]) -> Res<Vec<u8>> {
+    patch_invincible_module(raw, 5, "ootrr big octo turn invincible")
+}
+
+pub fn patch_land_battle(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    let turn_sel: usize = (0..a.els.len())
+        .find(|&i| {
+            if a.el_type(i) != BOOL_SELECTOR {
+                return false;
+            }
+            let g2: &[Plug] = a.params[i].group(2);
+            let t: Option<usize> = g2.iter().find(|p| a.pool.get(p.b) == Some("True")).map(|p| p.a as usize);
+            let f: Option<usize> = g2.iter().find(|p| a.pool.get(p.b) == Some("False")).map(|p| p.a as usize);
+            t.is_some_and(|x| a.el_name(x) == SET_ACTION) && f.is_some_and(|x| a.el_name(x) == INVOKE_ACTION)
+        })
+        .ok_or(E::Format("big octo fix: LandBattle lacks IsTurn BoolSelector"))?;
+    let turn_node: usize = a.params[turn_sel]
+        .group(2)
+        .iter()
+        .find(|p| a.pool.get(p.b) == Some("True"))
+        .map(|p| p.a as usize)
+        .ok_or(E::Format("big octo fix: IsTurn BoolSelector lacks True branch"))?;
+    let run_node: usize = a.params[turn_sel]
+        .group(2)
+        .iter()
+        .find(|p| a.pool.get(p.b) == Some("False"))
+        .map(|p| p.a as usize)
+        .ok_or(E::Format("big octo fix: IsTurn BoolSelector lacks False branch"))?;
+
+    let wall_q: usize = a.add_node(
+        &Spec::query(WALL_HIT, "ootrr big octo wall hit")
+            .prop(2, "WallAngleThreshold", WALL_ANGLE_THRESHOLD.to_le_bytes().to_vec())
+            .out(1, "IsHit")
+            .spare(4, "ContactWallNormal")
+            .spare(4, "ContactWallPoint"),
+    )?;
+    let rand_q: usize = a.add_node(
+        &Spec::query(RAND_F32, "ootrr big octo rand radius")
+            .constant(2, "Max", MAX_ORBIT_RADIUS.to_le_bytes().to_vec())
+            .constant(2, "Min", MIN_ORBIT_RADIUS.to_le_bytes().to_vec())
+            .out(2, "Output"),
+    )?;
+    let rad_key: Vec<u8> = a.pool.add(MOVE_RADIUS_KEY).to_le_bytes().to_vec();
+    let set_rad: usize = a.add_node(
+        &Spec::node(SET_F32, "ootrr big octo set radius")
+            .prop(0, "BlackboardType", 1i32.to_le_bytes().to_vec())
+            .prop(1, "ExecuteOnce", flag(false))
+            .prop(1, "IsIgnoreNotExistsError", flag(false))
+            .prop(3, "BlackboardKey", rad_key)
+            .linked(2, "F32", rand_q, 0),
+    )?;
+    let turn_key: Vec<u8> = a.pool.add(IS_TURN_KEY).to_le_bytes().to_vec();
+    let set_turn_true: usize = a.add_node(
+        &Spec::node(SET_BOOL, "ootrr big octo set turn true")
+            .prop(0, "BlackboardType", 0i32.to_le_bytes().to_vec())
+            .prop(1, "ExecuteOnce", flag(false))
+            .prop(1, "IsIgnoreNotExistsError", flag(false))
+            .prop(3, "BlackboardKey", turn_key.clone())
+            .constant(1, "Bool", flag(true)),
+    )?;
+    let on_wall: usize = a.add_node(
+        &Spec::composite(SEQUENTIAL, "ootrr big octo on wall")
+            .prop(0, "BusyPolicy", 0i32.to_le_bytes().to_vec())
+            .prop(0, "NumLoop", 0i32.to_le_bytes().to_vec())
+            .prop(0, "PlayPolicy", 0i32.to_le_bytes().to_vec())
+            .prop(0, "ResultPolicy", 0i32.to_le_bytes().to_vec())
+            .prop(1, "IsDelayJudge", flag(false))
+            .prop(1, "IsLoop", flag(false))
+            .prop(1, "IsUpdateNextInFrame", flag(true))
+            .kid(set_rad, "")
+            .kid(set_turn_true, ""),
+    )?;
+    let noop: usize = a.add_node(&Spec::node(RESULT_NONE, "ootrr big octo wall wait"))?;
+    let wall_sel: usize = a.add_node(
+        &Spec::composite(BOOL_SELECTOR, "ootrr big octo wall sel")
+            .prop(0, "CalculateTiming", 0i32.to_le_bytes().to_vec())
+            .prop(1, "ChildFrameSync", flag(false))
+            .prop(1, "InputValue", flag(false))
+            .prop(1, "IsNoSelectWhenChildBusy", flag(false))
+            .linked(1, "Input", wall_q, 0)
+            .kid(noop, "False")
+            .kid(on_wall, "True"),
+    )?;
+    let cooldown: usize = a.add_node(
+        &Spec::node(COUNTER, "ootrr big octo wall cooldown")
+            .prop(0, "ResultBeforeFinish", 0i32.to_le_bytes().to_vec())
+            .prop(0, "ResultOnFinish", 2i32.to_le_bytes().to_vec())
+            .prop(2, "BaseFrameTime", WALL_COOLDOWN_FRAMES.to_le_bytes().to_vec())
+            .prop(2, "RandomTimeMax", 0.0f32.to_le_bytes().to_vec())
+            .spare(2, "ElapsedFrameTime")
+            .spare(2, "PercentComplete")
+            .spare(2, "RemainingFrameTime"),
+    )?;
+    let watch_wall: usize = a.add_node(
+        &Spec::composite(SEQUENTIAL, "ootrr big octo watch wall")
+            .prop(0, "BusyPolicy", 0i32.to_le_bytes().to_vec())
+            .prop(0, "NumLoop", 0i32.to_le_bytes().to_vec())
+            .prop(0, "PlayPolicy", 0i32.to_le_bytes().to_vec())
+            .prop(0, "ResultPolicy", 0i32.to_le_bytes().to_vec())
+            .prop(1, "IsDelayJudge", flag(false))
+            .prop(1, "IsLoop", flag(false))
+            .prop(1, "IsUpdateNextInFrame", flag(true))
+            .kid(cooldown, "")
+            .kid(wall_sel, ""),
+    )?;
+    let run_and_watch: usize = a.add_node(
+        &Spec::composite(SIMULTANEOUS, "ootrr big octo run watch")
+            .prop(0, "EndPolicy", 1i32.to_le_bytes().to_vec())
+            .prop(0, "ResultPolicy", 0i32.to_le_bytes().to_vec())
+            .kid(run_node, "")
+            .kid(watch_wall, ""),
+    )?;
+    let set_turn_false: usize = a.add_node(
+        &Spec::node(SET_BOOL, "ootrr big octo set turn false")
+            .prop(0, "BlackboardType", 0i32.to_le_bytes().to_vec())
+            .prop(1, "ExecuteOnce", flag(false))
+            .prop(1, "IsIgnoreNotExistsError", flag(false))
+            .prop(3, "BlackboardKey", turn_key)
+            .constant(1, "Bool", flag(false)),
+    )?;
+    let turn_and_clear: usize = a.add_node(
+        &Spec::composite(SEQUENTIAL, "ootrr big octo turn clear")
+            .prop(0, "BusyPolicy", 0i32.to_le_bytes().to_vec())
+            .prop(0, "NumLoop", 0i32.to_le_bytes().to_vec())
+            .prop(0, "PlayPolicy", 0i32.to_le_bytes().to_vec())
+            .prop(0, "ResultPolicy", 0i32.to_le_bytes().to_vec())
+            .prop(1, "IsDelayJudge", flag(false))
+            .prop(1, "IsLoop", flag(false))
+            .prop(1, "IsUpdateNextInFrame", flag(true))
+            .kid(turn_node, "")
+            .kid(set_turn_false, ""),
+    )?;
+
+    let [cnt, base]: [u8; 2] = a.params[turn_sel].pl[2];
+    let mut hit_t: usize = 0;
+    let mut hit_f: usize = 0;
+    for j in base as usize..(base + cnt) as usize {
+        let lbl: Option<&str> = a.pool.get(a.params[turn_sel].plugs[j].b);
+        if lbl == Some("True") {
+            a.params[turn_sel].plugs[j].a = turn_and_clear as u32;
+            hit_t += 1;
+        } else if lbl == Some("False") {
+            a.params[turn_sel].plugs[j].a = run_and_watch as u32;
+            hit_f += 1;
+        }
+    }
+    if hit_t != 1 || hit_f != 1 {
+        return Err(E::Format("big octo fix: IsTurn BoolSelector plug rewrite failed"));
+    }
+    retitle(&mut a, stem(LAND_BATTLE_NEW));
+    rb::sound(&a, format_args!("big octo fix: LandBattle failed audit: "), "; ")?;
+    rb::graph(&a, rb::Keep::Ins, E::Format("big octo fix: LandBattle does not read back"))
+}
+
+fn patch_action_seq(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: By = By::parse(raw)?;
+    let seqs: &mut Vec<Nd> = y
+        .root
+        .get_mut("ActionSeqs")
+        .and_then(|v: &mut Nd| v.as_arr_mut())
+        .ok_or(E::Format("big octo fix: ActionSeqContainer lacks ActionSeqs"))?;
+    let want: String = format!("Work/AI/Root/Enemy/{}.ain", stem(LAND_BATTLE));
+    let next: String = format!("Work/AI/Root/Enemy/{}.ain", stem(LAND_BATTLE_NEW));
+    let mut hit: usize = 0;
+    for item in seqs.iter_mut() {
+        if item.get("AinPath").and_then(Nd::as_str) == Some(want.as_str()) {
+            item.set("AinPath", Nd::Str(next.clone()));
+            hit += 1;
+        }
+    }
+    if hit != 1 {
+        return Err(E::Msg(format!("big octo fix: ActionSeqContainer does not reference {want} once")));
+    }
+    y.write()
+}
+
+fn patch_scheduler(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: By = By::parse(raw)?;
+    let verbs: &mut Vec<Nd> = y
+        .root
+        .get_mut("BrainVerbs")
+        .and_then(|v: &mut Nd| v.as_arr_mut())
+        .ok_or(E::Format("big octo fix: SchedulerParam lacks BrainVerbs"))?;
+    let want: String = pk::work(ACTION_SEQ);
+    let next: String = pk::work(ACTION_SEQ_NEW);
+    let mut hit: usize = 0;
+    for item in verbs.iter_mut() {
+        if item.get("ActionSeqContainer").and_then(Nd::as_str) == Some(want.as_str()) {
+            item.set("ActionSeqContainer", Nd::Str(next.clone()));
+            hit += 1;
+        }
+    }
+    if hit != 1 {
+        return Err(E::Msg(format!("big octo fix: SchedulerParam does not reference {want} once")));
+    }
+    y.write()
 }
 
 fn patch_bb_info(raw: &[u8]) -> Res<Vec<u8>> {
@@ -204,6 +477,11 @@ fn patch_bsa(raw: &[u8]) -> Res<Vec<u8>> {
         return Err(E::Msg(format!("big octo fix: BSAParam BrainAinPath does not match {want}")));
     }
     y.root.set("BrainAinPath", Nd::Str(format!("Work/AI/Root/Enemy/{}.ain", stem(BRAIN_NEW))));
+    let want_sched: String = pk::work(SCHEDULER);
+    if y.root.get("SchedulerParamPath").and_then(Nd::as_str) != Some(want_sched.as_str()) {
+        return Err(E::Msg(format!("big octo fix: BSAParam SchedulerParamPath does not match {want_sched}")));
+    }
+    y.root.set("SchedulerParamPath", Nd::Str(pk::work(SCHEDULER_NEW)));
     y.write()
 }
 
@@ -278,6 +556,12 @@ pub fn stage_vanilla(rf: &mut Rf, more: &mut Vec<Out>) -> Res<()> {
     let mut es: Vec<Entry> = sarc::parse(&raw_pack)?;
     let dmg: &mut Entry = es.iter_mut().find(|e| e.name == DMG_PARAMS).ok_or(E::Format("big octo fix: vanilla pack lacks DamageParameters"))?;
     dmg.data = patch_damage_params(&dmg.data)?;
+    let br: &mut Entry = es.iter_mut().find(|e| e.name == BRAIN).ok_or(E::Format("big octo fix: vanilla pack lacks brain"))?;
+    br.data = patch_vanilla_brain(&br.data)?;
+    let run: &mut Entry = es.iter_mut().find(|e| e.name == RUN).ok_or(E::Format("big octo fix: vanilla pack lacks run module"))?;
+    run.data = patch_run(&run.data)?;
+    let turn: &mut Entry = es.iter_mut().find(|e| e.name == TURN).ok_or(E::Format("big octo fix: vanilla pack lacks turnAround module"))?;
+    turn.data = patch_turn_around(&turn.data)?;
     let built: Vec<u8> = sarc::write(&es)?;
     let z: Vec<u8> = crate::zs::compress_raw(&built, Some(pid))?;
     more.push(Out { path: pack_path, z, old: raw_pack.len(), new: built.len() });
@@ -289,10 +573,20 @@ pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
     if base.iter().any(|e| e.name.contains(class)) {
         return Err(E::Msg(format!("big octo copy: the {from} pack already holds files named {class}")));
     }
+    if !base.iter().any(|e| e.name == COMMON_DEATH) {
+        return Err(E::Format("big octo copy: base pack lacks EnemyCommon DeathParam"));
+    }
     let mut out: Vec<Entry> = base.to_vec();
     let dmg: &mut Entry = out.iter_mut().find(|e| e.name == DMG_PARAMS).ok_or(E::Format("big octo fix: pack lacks DamageParameters"))?;
     dmg.data = patch_damage_params(&dmg.data)?;
+    let run: &mut Entry = out.iter_mut().find(|e| e.name == RUN).ok_or(E::Format("big octo fix: pack lacks run module"))?;
+    run.data = patch_run(&run.data)?;
+    let turn: &mut Entry = out.iter_mut().find(|e| e.name == TURN).ok_or(E::Format("big octo fix: pack lacks turnAround module"))?;
+    turn.data = patch_turn_around(&turn.data)?;
     out.push(Entry { name: BRAIN_NEW.to_string(), data: patch_brain(&entry(base, BRAIN)?.data)? });
+    out.push(Entry { name: LAND_BATTLE_NEW.to_string(), data: patch_land_battle(&entry(base, LAND_BATTLE)?.data)? });
+    out.push(Entry { name: ACTION_SEQ_NEW.to_string(), data: patch_action_seq(&entry(base, ACTION_SEQ)?.data)? });
+    out.push(Entry { name: SCHEDULER_NEW.to_string(), data: patch_scheduler(&entry(base, SCHEDULER)?.data)? });
     out.push(Entry { name: BB_TABLE_NEW.to_string(), data: patch_blackboard(&entry(base, BB_TABLE)?.data)? });
     out.push(Entry { name: BB_INFO_NEW.to_string(), data: patch_bb_info(&entry(base, BB_INFO)?.data)? });
     out.push(Entry { name: BSA_NEW.to_string(), data: patch_bsa(&entry(base, BSA)?.data)? });
@@ -302,7 +596,12 @@ pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
         name: pk::actor_file(class),
         data: pk::actor_param_with(
             from,
-            &[(PERC_REF, format!("?{dst_perc}")), (BSA_REF, format!("?{BSA_NEW}")), (BB_REF, format!("?{BB_INFO_NEW}"))],
+            &[
+                (PERC_REF, format!("?{dst_perc}")),
+                (BSA_REF, format!("?{BSA_NEW}")),
+                (BB_REF, format!("?{BB_INFO_NEW}")),
+                (DEATH_REF, format!("?{COMMON_DEATH}")),
+            ],
         )?,
     });
     Ok(out)
@@ -312,7 +611,7 @@ pub fn stage(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, cla
     let mut m: Made = pk::stage_with(rf, have, rst, classes, base_of, build)?;
     for c in classes {
         let perc: String = pk::perception_file(c);
-        pk::size_new(rf, have, rst, &mut m, BASE, c, &[&perc, BRAIN_NEW, BB_TABLE_NEW, BB_INFO_NEW, BSA_NEW])?;
+        pk::size_new(rf, have, rst, &mut m, BASE, c, &[&perc, BRAIN_NEW, LAND_BATTLE_NEW, ACTION_SEQ_NEW, SCHEDULER_NEW, BB_TABLE_NEW, BB_INFO_NEW, BSA_NEW])?;
     }
     Ok(m)
 }
@@ -344,7 +643,9 @@ mod tests {
         };
         let mut rst: Rst = rsizetable::load(&mut rf).unwrap();
         let m: Made = stage(&mut rf, &|_| None, &rst, &[CLASS]).unwrap();
-        assert!(m.grown.is_empty(), "unexpected grown vanilla files: {:?}", m.grown);
+        let mut grown_names: Vec<&str> = m.grown.iter().map(|(n, _, _)| n.as_str()).collect();
+        grown_names.sort();
+        assert_eq!(grown_names, vec![RUN, TURN], "unexpected grown vanilla files: {:?}", m.grown);
         let out: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(CLASS)).unwrap();
         let raw: Vec<u8> = rf.zs.decompress(&out.z).unwrap();
         let es: Vec<Entry> = sarc::parse(&raw).unwrap();
@@ -353,14 +654,30 @@ mod tests {
             let got: &Entry = es.iter().find(|e| e.name == b.name).unwrap();
             if b.name == DMG_PARAMS {
                 assert_eq!(got.data, patch_damage_params(&b.data).unwrap());
+            } else if b.name == RUN {
+                assert_eq!(got.data, patch_run(&b.data).unwrap());
+            } else if b.name == TURN {
+                assert_eq!(got.data, patch_turn_around(&b.data).unwrap());
             } else {
                 assert_eq!(got.data, b.data, "{CLASS} mutated vanilla path {}", b.name);
             }
         }
-        assert!(es.iter().any(|e| e.name == pk::actor_file(CLASS)));
+        let ap: By = By::parse(&es.iter().find(|e| e.name == pk::actor_file(CLASS)).unwrap().data).unwrap();
+        assert_eq!(ap.root.get("Components").and_then(|c| c.get(DEATH_REF)), Some(&Nd::Str(format!("?{COMMON_DEATH}"))));
         let br: Ainb = Ainb::parse(&es.iter().find(|e| e.name == BRAIN_NEW).unwrap().data).unwrap();
         assert!(audit(&br).is_empty());
         assert_eq!(br.find_els(SET_HOME).len(), 2);
+        assert_eq!(br.find_els(DMG_WHILE_INV).len(), 1);
+        let lb: Ainb = Ainb::parse(&es.iter().find(|e| e.name == LAND_BATTLE_NEW).unwrap().data).unwrap();
+        assert!(audit(&lb).is_empty());
+        assert_eq!(lb.find_els(WALL_HIT).len(), 1);
+        assert_eq!(lb.find_els(RAND_F32).len(), 1);
+        let run_a: Ainb = Ainb::parse(&es.iter().find(|e| e.name == RUN).unwrap().data).unwrap();
+        assert!(audit(&run_a).is_empty());
+        assert_eq!(run_a.find_els(INVINCIBLE).len(), 1);
+        let turn_a: Ainb = Ainb::parse(&es.iter().find(|e| e.name == TURN).unwrap().data).unwrap();
+        assert!(audit(&turn_a).is_empty());
+        assert_eq!(turn_a.find_els(INVINCIBLE).len(), 1);
         let mul: usize = br.find_els(MUL_VEC)[0];
         let g: usize = br.find_in(mul, 2, "F32").unwrap();
         assert_eq!(br.input(2, g).unwrap().val, &ORBIT_RADIUS.to_le_bytes());
@@ -368,7 +685,7 @@ mod tests {
         assert_eq!(perc.root.get(USE_INTUITION), Some(&Nd::Bool(true)));
         assert_eq!(perc.root.get(SIGHT_PARAM).and_then(|s| s.get(DISCOVER_ANGLE)), Some(&Nd::F32(FULL_ANGLE)));
         let perc_file: String = pk::perception_file(CLASS);
-        for p in [perc_file.as_str(), BRAIN_NEW, BB_TABLE_NEW, BB_INFO_NEW, BSA_NEW] {
+        for p in [perc_file.as_str(), BRAIN_NEW, LAND_BATTLE_NEW, ACTION_SEQ_NEW, SCHEDULER_NEW, BB_TABLE_NEW, BB_INFO_NEW, BSA_NEW] {
             assert!(m.sizes.iter().any(|(k, _)| k == p), "missing size for {p}");
         }
         assert!(pk::sized(&mut rf, &mut rst, &m).unwrap() >= m.sizes.len());
@@ -386,11 +703,20 @@ mod tests {
         stage_vanilla(&mut rf, &mut outs).unwrap();
         assert_eq!(outs.len(), 2);
         let pack_out: &Out = outs.iter().find(|o| o.path == pk::pack_of(BASE)).unwrap();
-        assert_eq!(pack_out.old, pack_out.new);
+        assert!(pack_out.new > pack_out.old);
         let raw_pack: Vec<u8> = rf.zs.decompress(&pack_out.z).unwrap();
         let es: Vec<Entry> = sarc::parse(&raw_pack).unwrap();
         let dmg: &[u8] = &es.iter().find(|e| e.name == DMG_PARAMS).unwrap().data;
         assert_eq!(patch_damage_params(dmg).unwrap(), dmg);
+        let br: Ainb = Ainb::parse(&es.iter().find(|e| e.name == BRAIN).unwrap().data).unwrap();
+        assert!(audit(&br).is_empty());
+        assert_eq!(br.find_els(DMG_WHILE_INV).len(), 1);
+        let run_a: Ainb = Ainb::parse(&es.iter().find(|e| e.name == RUN).unwrap().data).unwrap();
+        assert!(audit(&run_a).is_empty());
+        assert_eq!(run_a.find_els(INVINCIBLE).len(), 1);
+        let turn_a: Ainb = Ainb::parse(&es.iter().find(|e| e.name == TURN).unwrap().data).unwrap();
+        assert!(audit(&turn_a).is_empty());
+        assert_eq!(turn_a.find_els(INVINCIBLE).len(), 1);
         let d: Doc = Doc::open(dmg).unwrap();
         let top: Vec<(String, Slot)> = d.map(d.root().unwrap()).unwrap();
         assert_eq!(find(&top, DMG_EXT_KEY).unwrap().val, EXT_NONE);
