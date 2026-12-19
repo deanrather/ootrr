@@ -81,7 +81,7 @@ impl Added<'_> {
 fn field_of<'c>(c: &'c Tpl, key: &str) -> Result<&'c Field, Refusal> {
     let f: &Field = c.field(key).ok_or_else(|| Refusal::new(Kind::NoInput, format!("{} has no value {key}; its values are {:?}", c.name, c.fields.iter().map(|f| f.key.as_str()).collect::<Vec<&str>>())))?;
     if let Some(row) = c.node(&f.node).and_then(|n| n.action_root_row.as_deref()) {
-        return Err(Refusal::new(Kind::ActionRoot, format!("{key} of {} is kept in his action root, row {row}: one setting for every use of that action, and format 1 does not reach the action root", c.name)));
+        return Err(Refusal::new(Kind::ActionRoot, format!("{key} on {} is stored in the action root (row {row}): shared across all uses of this action and read-only in format 1", c.name)));
     }
     Ok(f)
 }

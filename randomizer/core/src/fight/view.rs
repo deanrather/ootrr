@@ -20,9 +20,9 @@ use words::Tt;
 
 const MODULE_END: &str = ".action.basicattack.module.ainb";
 const FIGHT_END: &str = "_LandBattle.actionseq.root.ainb";
-const NO_ANIMATION: &str = "He has no animation for it";
-const NOT_READ: &str = "The changed fight could not be read back, so this shows his own fight";
-const FOLLOW: &str = "Each frame of this action, the shockwave is aimed the way he faces";
+const NO_ANIMATION: &str = "Missing required animation clip";
+const NOT_READ: &str = "Could not read back the edited fight; showing the unmodified fight";
+const FOLLOW: &str = "Aims the shockwave along current facing direction every frame of this action";
 
 pub struct Inputs<'a> {
     pub pack: &'a [Entry],

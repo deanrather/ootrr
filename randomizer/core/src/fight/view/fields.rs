@@ -4,9 +4,9 @@ use crate::ainb::{Ainb, Input};
 use crate::fight::cards::{node_class, Card as Tc, Field, FieldSlot, Names, Tried, Type, Unit};
 use crate::json::Json as J;
 
-pub const WHY_ACTION: &str = "One setting for every use of this action, kept in his action file. This version cannot change it.";
-pub const WHY_NO_EFFECT: &str = "Tried in the game: he turned faster than this value, so it is not a limit.";
-pub const ANY_WAY: &str = "Any direction: he does not need to face Link.";
+pub const WHY_ACTION: &str = "Shared across every use of this action in the action root file (read-only in this version).";
+pub const WHY_NO_EFFECT: &str = "Tested in-game: this setting had no effect on turn speed.";
+pub const ANY_WAY: &str = "Any direction (360° — does not need to face Link).";
 
 pub fn any_way(unit: &str, shown: f64) -> bool {
     unit == unit_text(Unit::Deg) && shown >= 180.0

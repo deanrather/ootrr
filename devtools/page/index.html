@@ -355,6 +355,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .ft-ok { color: #7ee787; border-left: 3px solid #7ee787; padding-left: 8px; }
 .ft-state { font-size: 12px; flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
 .ft-save:not(:disabled) { background: #2f6bd0; border-color: #2f6bd0; color: #fff; }
+.ft-try:not(:disabled) { background: #2e8b57; border-color: #2e8b57; color: #fff; }
 .ft-bad { color: #ff7b72; border-left: 3px solid #ff7b72; padding-left: 8px; }
 .ft-note { color: var(--warn); border-left: 3px solid var(--warn); padding-left: 8px; }
 .ft-mid { flex: 1; min-height: 0; display: flex; position: relative; }
@@ -397,7 +398,16 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .ft-out:not(.ft-fixed) { cursor: crosshair; }
 .ft-exit.ft-cut, .ft-row.ft-cut .ft-k { color: #ff7b72; }
 .ft-input { max-width: 170px; }
-.ft-addcard { display: block; width: 100%; text-align: left; margin: 6px 0; padding: 6px 8px; }
+.ft-addcard { display: block; width: 100%; text-align: left; margin: 6px 0; padding: 6px 8px; border-left: 4px solid var(--line); }
+.ft-addcard.ft-k-action, .ft-addcard.ft-k-act { border-left-color: #3f7d58; }
+.ft-addcard.ft-k-question { border-left-color: #9a7427; }
+.ft-addcard.ft-k-wait { border-left-color: #55617a; }
+.ft-addcard.ft-k-modifier { border-left-color: #2f6f7a; }
+.ft-addcard.ft-k-all { border-left-color: #5d4a8a; }
+.ft-dur { position: absolute; right: 26px; top: 5px; font-size: 11px; padding: 1px 5px; border-radius: 3px; background: rgba(0,0,0,.35); color: #e6edf3; pointer-events: auto; cursor: help; }
+.ft-card:not(:has(.ft-del)) .ft-dur { right: 6px; }
+.ft-selbox { position: absolute; border: 1px solid #58a6ff; background: rgba(88,166,255,.15); pointer-events: none; z-index: 20; }
+.ft-live-pill { font-size: 12px; padding: 2px 7px; border-radius: 4px; background: #1c2430; border: 1px solid var(--line); color: #7ee787; font-family: ui-monospace, Consolas, monospace; }
 .ft-addcard:disabled { opacity: .55; cursor: default; }
 .ft-addname { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
 .ft-small { font-size: 11.5px; color: var(--soft); margin-top: 2px; }

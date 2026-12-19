@@ -8,7 +8,7 @@ use crate::fight::recipe::{Change, Mode, Recipe};
 use crate::json::Json as J;
 use crate::sarc::Entry;
 
-const LATER_CARD: (&str, &str) = ("Opening this card", "later version");
+const LATER_CARD: (&str, &str) = ("Editing", "Not editable yet");
 
 struct Val {
     name: &'static str,
@@ -27,29 +27,29 @@ const fn down(name: &'static str, unit: &'static str, paths: &'static [&'static 
 }
 
 const NOTICES: [Val; 6] = [
-    v("Sees Link from", "m", SIGHT, &["SightParam/DiscoverHorizontalRange"]),
-    v("Sees to each side", "\u{b0}", SIGHT, &["SightParam/DiscoverAngle"]),
-    v("Sees up to", "m above", SIGHT, &["SightParam/DiscoverVerticalRangeMax", "SightParam/DiscoverVerticalCloseRangeMax"]),
-    down("Sees down to", "m below", &["SightParam/DiscoverVerticalRangeMin", "SightParam/DiscoverVerticalCloseRangeMin"]),
-    v("Walls block his view", "", SIGHT, &["SightParam/IsCastRayForSightOcclusion"]),
-    v("Senses Link without seeing him", "m", SIGHT, &["IntuitionParam/Range"]),
+    v("Sight distance", "m", SIGHT, &["SightParam/DiscoverHorizontalRange"]),
+    v("Sight angle", "\u{b0}", SIGHT, &["SightParam/DiscoverAngle"]),
+    v("Sight range (up)", "m", SIGHT, &["SightParam/DiscoverVerticalRangeMax", "SightParam/DiscoverVerticalCloseRangeMax"]),
+    down("Sight range (down)", "m", &["SightParam/DiscoverVerticalRangeMin", "SightParam/DiscoverVerticalCloseRangeMin"]),
+    v("Walls block sight", "", SIGHT, &["SightParam/IsCastRayForSightOcclusion"]),
+    v("Proximity sense range", "m", SIGHT, &["IntuitionParam/Range"]),
 ];
 
 const LOSES: [Val; 4] = [
-    v("Loses sight of Link at", "m", SIGHT, &["SightParam/TrackHorizontalRange"]),
-    v("Or above him by", "m", SIGHT, &["SightParam/TrackVerticalRangeMax", "SightParam/TrackVerticalCloseRangeMax"]),
-    down("Or below him by", "m", &["SightParam/TrackVerticalRangeMin", "SightParam/TrackVerticalCloseRangeMin"]),
-    v("Gives up after", "", COUNTER, &["CounterDefine/Brain_LoseSightOfTarget/Setting/Default/Counter"]),
+    v("Lose-sight distance", "m", SIGHT, &["SightParam/TrackHorizontalRange"]),
+    v("Lose-sight range (up)", "m", SIGHT, &["SightParam/TrackVerticalRangeMax", "SightParam/TrackVerticalCloseRangeMax"]),
+    down("Lose-sight range (down)", "m", &["SightParam/TrackVerticalRangeMin", "SightParam/TrackVerticalCloseRangeMin"]),
+    v("Give-up delay", "", COUNTER, &["CounterDefine/Brain_LoseSightOfTarget/Setting/Default/Counter"]),
 ];
 
 const STUNNED: [Val; 4] = [
-    v("Hookshot stuns him", "", SEQ, &["InterruptSeqParam/IsInterruptHookshot"]),
-    v("Light stuns him", "", SEQ, &["InterruptSeqParam/IsInterruptLightChemical"]),
-    v("Fire stops him", "", SEQ, &["InterruptSeqParam/IsInterruptCombust"]),
-    v("Ice stops him", "", SEQ, &["InterruptSeqParam/IsInterruptFrozen"]),
+    v("Stunned by Hookshot", "", SEQ, &["InterruptSeqParam/IsInterruptHookshot"]),
+    v("Stunned by Deku Nut / Light", "", SEQ, &["InterruptSeqParam/IsInterruptLightChemical"]),
+    v("Stunned by Fire", "", SEQ, &["InterruptSeqParam/IsInterruptCombust"]),
+    v("Stunned by Ice", "", SEQ, &["InterruptSeqParam/IsInterruptFrozen"]),
 ];
 
-const DYING: [Val; 1] = [v("Life", "", LIFE, &["MaxLife"])];
+const DYING: [Val; 1] = [v("Max HP", "", LIFE, &["MaxLife"])];
 
 struct St {
     id: &'static str,
@@ -62,12 +62,12 @@ struct St {
 }
 
 const STATES: [St; 6] = [
-    St { id: "appears", title: "He appears", kind: "lock", says: "The map loads, or he is made.", open: None, vals: &[], ro: &[] },
-    St { id: "waiting", title: "Waiting", kind: "wait", says: "Stands still and watches for Link. He never wanders: he has no way to walk.", open: None, vals: &[], ro: &[("Game's name", "Wait"), LATER_CARD] },
-    St { id: "fight", title: "Fight", kind: "act", says: "What he does about Link. You edit this.", open: Some("fight"), vals: &[], ro: &[("Game's name", "LandBattle")] },
-    St { id: "hit", title: "Hit", kind: "lock", says: "Flinches, when a hit does not kill him.", open: None, vals: &[], ro: &[LATER_CARD] },
-    St { id: "stunned", title: "Stunned", kind: "lock", says: "Stands dazed, then goes on.", open: None, vals: &STUNNED, ro: &[LATER_CARD] },
-    St { id: "dying", title: "Dying", kind: "lock", says: "His life is gone.", open: None, vals: &DYING, ro: &[LATER_CARD] },
+    St { id: "appears", title: "Spawn", kind: "lock", says: "Enemy loads or spawns into the room.", open: None, vals: &[], ro: &[] },
+    St { id: "waiting", title: "Idle", kind: "wait", says: "Waits and watches for Link.", open: None, vals: &[], ro: &[("Engine state", "Wait"), LATER_CARD] },
+    St { id: "fight", title: "Fight", kind: "act", says: "Active combat behavior. Click below to edit.", open: Some("fight"), vals: &[], ro: &[("Engine state", "LandBattle")] },
+    St { id: "hit", title: "Hit", kind: "lock", says: "Flinches from a non-lethal hit.", open: None, vals: &[], ro: &[LATER_CARD] },
+    St { id: "stunned", title: "Stunned", kind: "lock", says: "Temporarily stunned, then resumes.", open: None, vals: &STUNNED, ro: &[LATER_CARD] },
+    St { id: "dying", title: "Defeated", kind: "lock", says: "Health reaches 0.", open: None, vals: &DYING, ro: &[LATER_CARD] },
 ];
 
 struct Ar {
@@ -82,15 +82,15 @@ struct Ar {
 
 const ARROWS: [Ar; 3] = [
     Ar { id: "begins", from: "appears", to: "waiting", title: None, says: None, vals: &[], ro: &[] },
-    Ar { id: "notices", from: "waiting", to: "fight", title: Some("Notices Link"), says: Some("Waiting goes to Fight when Link is inside all of these, or close enough to be sensed."), vals: &NOTICES, ro: &[] },
+    Ar { id: "notices", from: "waiting", to: "fight", title: Some("Notices Link"), says: Some("Enters Fight when Link is within sight range/angle or proximity sense range."), vals: &NOTICES, ro: &[] },
     Ar {
         id: "loses",
         from: "fight",
         to: "waiting",
         title: Some("Loses Link"),
-        says: Some("Fight goes back to Waiting when any of these is true. He finishes the swing he is in first."),
+        says: Some("Returns to Idle when any condition is met (finishes current attack first)."),
         vals: &LOSES,
-        ro: &[("Link leaves his territory", "set where he is placed"), ("Link leaves the room", "in dungeons")],
+        ro: &[("Leaves territory", "Set by map placement"), ("Leaves dungeon room", "In dungeons")],
     },
 ];
 

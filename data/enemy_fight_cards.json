@@ -306,12 +306,12 @@
       ]
     },
     "face_home": {
-      "name": "Shockwave follows his facing",
+      "name": "Shockwave follows facing",
       "group": "modifier",
       "verb": null,
       "command": null,
       "clips": [],
-      "clips_note": "It plays no clip of its own: it writes the way he faces into HomeForwardDir each frame of the action it sits beside, and the shockwave flies along HomeForwardDir.",
+      "clips_note": "Plays no clip of its own: writes current facing direction into HomeForwardDir every frame so the shockwave follows facing.",
       "tested": true,
       "offered": false,
       "nodes": [

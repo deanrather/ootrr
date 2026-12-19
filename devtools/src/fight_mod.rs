@@ -223,10 +223,10 @@ pub fn answer(m: &P, game: &P, saved: &Json, open: &dyn Fn() -> Option<bool>) ->
         }
         _ => Err(E::Msg("the saved answer holds no recipe".to_string())),
     };
-    let who: &str = saved.get("recipe").and_then(|j| j.get("enemy")).and_then(Json::as_str).map_or("Club Moblin", crate::fight::name_of);
+    let who: &str = saved.get("recipe").and_then(|j| j.get("enemy")).and_then(Json::as_str).map_or("enemy", crate::fight::name_of);
     match got {
-        Ok((_, swapped)) => (Json::obj().with("written", Json::Bool(true)).with("text", Json::Str(format!("The test mod now holds this fight: a {who} made after this uses it."))), swapped),
-        Err(e) => (Json::obj().with("written", Json::Bool(false)).with("text", Json::Str(format!("The test mod was not changed. {e}"))), false),
+        Ok((_, swapped)) => (Json::obj().with("written", Json::Bool(true)).with("text", Json::Str(format!("Test mod updated: newly spawned {who} instances will use this fight."))), swapped),
+        Err(e) => (Json::obj().with("written", Json::Bool(false)).with("text", Json::Str(format!("Test mod was not updated: {e}"))), false),
     }
 }
 

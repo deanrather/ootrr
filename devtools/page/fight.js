@@ -1,10 +1,10 @@
 "use strict";
-const FT = { enemy: "Enemy_C_MoblinClub", enemies: [], view: null, recipe: null, saved: null, open: [], past: [], next: [], want: null, busy: false, msg: null, tell: "", adding: null, untested: false, error: "", level: "", card: "", zoom: 1, fit: true, refit: true, pos: {}, loaded: false, loading: null, ui: null, try: null, tryGone: false, tryAsk: false, tryTimer: null, tryN: 0 };
+const FT = { enemy: "Enemy_C_MoblinClub", enemies: [], view: null, recipe: null, saved: null, open: [], past: [], next: [], want: null, busy: false, msg: null, tell: "", adding: null, help: false, clip: null, mouse: null, sel: new Set(), anim: null, animTimer: null, untested: false, error: "", level: "", card: "", zoom: 1, fit: true, refit: true, pos: {}, loaded: false, loading: null, ui: null, try: null, tryGone: false, tryAsk: false, tryTimer: null, tryN: 0 };
 const FT_TRY_LINE = { done: "ft-ok", starting: "", changing: "", open: "", restart: "ft-note", failed: "ft-bad", other: "ft-note" };
 const FT_TRY_OFF = ["starting", "changing", "off", "other"];
 const FT_SVG = "http://www.w3.org/2000/svg";
 const FT_BOX = { w: 210, gap: 80, row: 26, left: 30, top: 30, line: 18, chars: 26, head: 22, exit: 24, open: 32, pad: 10, band: 70 };
-const FT_AGAIN = "↻ Again and again, until he loses Link";
+const FT_AGAIN = "↻ Loops while Link is spotted";
 const FT_OV = { appears: [30, 0], waiting: [320, 0], fight: [790, 0], hit: [30, 1], stunned: [320, 1], dying: [610, 1] };
 
 function ftEl(tag, cls, text) {
@@ -84,10 +84,22 @@ function ftIsOpen(open, level, card, exit) {
 }
 
 function ftExits(lv, c) {
+  let pct = null;
+  if (c.card === "at_random") {
+    const f = (c.fields || []).find(x => x.key === "chance");
+    const raw = f && typeof f.value === "number" ? f.value : 50;
+    const a = Math.max(0, Math.min(100, Math.round(raw * 10) / 10));
+    pct = [a + "%", Math.round((100 - a) * 10) / 10 + "%"];
+  }
   const xs = (c.exits || []).map(e => {
-    if (ftIsOpen(FT.open, lv.id, c.id, e.name)) return { ...e, to: null, cut: true };
+    let label = e.label;
+    if (pct) {
+      if (e.name === "if_true" || e.label === "yes") label = pct[0];
+      else if (e.name === "if_false" || e.label === "no") label = pct[1];
+    }
+    if (ftIsOpen(FT.open, lv.id, c.id, e.name)) return { ...e, label, to: null, cut: true };
     if (e.open && !e.to && e.edge && e.edge.exit === "+") return { ...e, label: "empty", empty: true };
-    return e;
+    return label === e.label ? e : { ...e, label };
   });
   if (c.add_exit && FT.recipe) xs.push({ name: "+", label: "+ one more", to: null, more: true, edge: c.add_exit, locked: null });
   return xs;
@@ -95,10 +107,10 @@ function ftExits(lv, c) {
 
 function ftNodes(lv) {
   const s = lv.start || {};
-  const start = { id: "start", kind: "start", title: s.label || "Start", says: lv.id === "fight" ? "When he notices Link" : "", fields: [], linked: true, start: s, exits: [{ name: "", label: "", to: s.to, open: !!s.open, locked: s.locked, edge: s.edge }] };
+  const start = { id: "start", kind: "start", title: s.label || "Start", says: lv.id === "fight" ? "While aggro" : "", fields: [], linked: true, start: s, exits: [{ name: "", label: "", to: s.to, open: !!s.open, locked: s.locked, edge: s.edge }] };
   const out = [{ ...start, exits: ftExits(lv, start) }];
   for (const c of lv.cards || []) out.push({ ...c, exits: ftExits(lv, c) });
-  out.push({ id: "end", kind: "end", title: "End", says: lv.id === "fight" ? "Back to Start, so long as he notices Link" : "", fields: [], exits: [], linked: true });
+  out.push({ id: "end", kind: "end", title: "End", says: "", fields: [], exits: [], linked: true });
   return out;
 }
 
@@ -270,13 +282,48 @@ function ftKeys(e) {
   if (!ftShown()) return;
   const typing = ftTyping(e.target) || ftTyping(document.activeElement);
   if (e.key === "Escape" && !typing) {
-    if (FT.adding) { FT.adding = null; ftRender(); } else if (FT.card) ftGo(FT.level, "", true);
+    if (FT.help) { FT.help = false; ftRender(); } else if (FT.adding) { FT.adding = null; ftRender(); } else if (FT.card) ftGo(FT.level, "", true);
     return;
   }
-  if (typing || !(e.ctrlKey || e.metaKey)) return;
+  if (typing) return;
+  if ((e.key === "Delete" || e.key === "Backspace") && (FT.sel.size || FT.card)) {
+    const lv = ftLevel();
+    if (!lv) return;
+    const ids = FT.sel.size ? [...FT.sel] : [FT.card];
+    const target = ids.map(id => ftNodes(lv).find(n => n.id === id)).find(c => c && ftCanRemove(lv, c));
+    if (target) { e.preventDefault(); FT.sel.delete(target.id); ftRemove(lv.id, target.id); }
+    return;
+  }
+  if (!(e.ctrlKey || e.metaKey)) return;
   const k = String(e.key).toLowerCase();
   if (k === "z" && !e.shiftKey) { e.preventDefault(); ftUndo(); }
   else if (k === "y" || (k === "z" && e.shiftKey)) { e.preventDefault(); ftRedo(); }
+  else if (k === "c" && FT.card) {
+    const lv = ftLevel(), c = lv && ftNodes(lv).find(n => n.id === FT.card);
+    if (c && c.card) {
+      e.preventDefault();
+      const vals = {};
+      for (const f of c.fields || []) if (f.set && !f.read_only && !f.fixed && f.value !== null && f.value !== undefined) vals[f.key] = ftStore(f.value, f.scale);
+      FT.clip = { card: c.card, title: c.title, values: vals };
+      FT.tell = "Copied “" + c.title + "” — press Ctrl+V to paste under cursor.";
+      ftDrawNotes();
+    }
+  } else if (k === "v" && FT.clip && FT.recipe) {
+    const lv = ftLevel();
+    if (lv) {
+      e.preventDefault();
+      const clip = FT.clip;
+      const at = FT.mouse ? [Math.max(0, Math.round(FT.mouse[0] - FT_BOX.w / 2)), Math.max(0, Math.round(FT.mouse[1] - 20))] : null;
+      ftEdit(s => {
+        const id = ftNewId(s.recipe, clip.card);
+        const ch = { op: "add", in: lv.graph, id, card: clip.card };
+        if (Object.keys(clip.values || {}).length) ch.values = ftCopy(clip.values);
+        s.recipe.changes.push(ch);
+        if (at) { const L = s.recipe.layout = s.recipe.layout || {}; (L[lv.id] = L[lv.id] || {})[id] = at; }
+        return s;
+      });
+    }
+  }
 }
 
 function ftBuild() {
@@ -291,11 +338,24 @@ function ftBuild() {
   root.replaceChildren(ui.bar, mid);
   root.tabIndex = -1;
   addEventListener("keydown", ftKeys);
+  ui.stage.addEventListener("pointermove", e => {
+    const rect = ui.canvas.getBoundingClientRect();
+    FT.mouse = [(e.clientX - rect.left) / FT.zoom, (e.clientY - rect.top) / FT.zoom];
+  });
   ui.stage.addEventListener("wheel", e => {
-    if (!e.ctrlKey) return;
     e.preventDefault();
-    ftZoom(FT.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1));
+    const rect = ui.stage.getBoundingClientRect();
+    const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+    const cx = (ui.stage.scrollLeft + mx) / FT.zoom, cy = (ui.stage.scrollTop + my) / FT.zoom;
+    const nz = Math.min(2, Math.max(0.3, FT.zoom * (e.deltaY < 0 ? 1.12 : 1 / 1.12)));
+    FT.zoom = nz;
+    FT.fit = false;
+    ftDrawCanvas();
+    ftDrawBar();
+    ui.stage.scrollLeft = Math.max(0, cx * nz - mx);
+    ui.stage.scrollTop = Math.max(0, cy * nz - my);
   }, { passive: false });
+  ui.stage.addEventListener("contextmenu", e => { if (e.target === ui.stage || e.target === ui.sizer || e.target === ui.canvas || (e.target && e.target.namespaceURI === FT_SVG)) e.preventDefault(); });
   ui.stage.addEventListener("pointerdown", e => ftPan(e));
   addEventListener("beforeunload", e => { if (ftDirty()) { e.preventDefault(); e.returnValue = ""; } });
   if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => {
@@ -327,11 +387,43 @@ function ftDrag(e, move, done) {
 function ftPan(e) {
   const ui = FT.ui, t = e.target;
   if (!ui || (t !== ui.stage && t !== ui.sizer && t !== ui.canvas && !(t && t.namespaceURI === FT_SVG))) return;
-  const l0 = ui.stage.scrollLeft, t0 = ui.stage.scrollTop;
-  ftDrag(e, (m, dx, dy) => { ui.stage.scrollLeft = l0 - dx; ui.stage.scrollTop = t0 - dy; }, (m, moved) => {
-    if (moved) return;
-    if (t && t.ftEdge) ftUnlink(t.ftEdge.level, t.ftEdge.from, t.ftEdge.exit);
-    else if (FT.card) ftGo(FT.level, "", true);
+  const doPan = e.button === 1 || e.button === 2 || e.shiftKey || !!ftOverview();
+  if (doPan) {
+    const l0 = ui.stage.scrollLeft, t0 = ui.stage.scrollTop;
+    ftDrag(e, (m, dx, dy) => { ui.stage.scrollLeft = l0 - dx; ui.stage.scrollTop = t0 - dy; }, (m, moved) => {
+      if (moved) return;
+      if (t && t.ftEdge) ftUnlink(t.ftEdge.level, t.ftEdge.from, t.ftEdge.exit);
+      else { FT.sel.clear(); if (FT.card) ftGo(FT.level, "", true); else ftDrawCanvas(); }
+    });
+    return;
+  }
+  const rect = ui.canvas.getBoundingClientRect();
+  const pt = m => [(m.clientX - rect.left) / FT.zoom, (m.clientY - rect.top) / FT.zoom];
+  const p0 = pt(e);
+  let box = null;
+  ftDrag(e, m => {
+    const p1 = pt(m);
+    const x = Math.min(p0[0], p1[0]), y = Math.min(p0[1], p1[1]), w = Math.abs(p1[0] - p0[0]), h = Math.abs(p1[1] - p0[1]);
+    if (!box) { box = ftEl("div", "ft-selbox"); ui.canvas.append(box); }
+    Object.assign(box.style, { left: x + "px", top: y + "px", width: w + "px", height: h + "px" });
+  }, (m, moved) => {
+    if (box && box.remove) box.remove();
+    if (!moved) {
+      if (t && t.ftEdge) ftUnlink(t.ftEdge.level, t.ftEdge.from, t.ftEdge.exit);
+      else { FT.sel.clear(); if (FT.card) ftGo(FT.level, "", true); else ftDrawCanvas(); }
+      return;
+    }
+    const p1 = pt(m), x0 = Math.min(p0[0], p1[0]), y0 = Math.min(p0[1], p1[1]), x1 = Math.max(p0[0], p1[0]), y1 = Math.max(p0[1], p1[1]);
+    FT.sel.clear();
+    const lay = ftLay();
+    if (lay) {
+      for (const r of lay.box.values()) {
+        if (r.node.id === "end" || r.node.id === "start") continue;
+        if (r.x < x1 && r.x + r.w > x0 && r.y < y1 && r.y + r.h > y0) FT.sel.add(r.node.id);
+      }
+    }
+    if (FT.sel.size === 1) FT.card = [...FT.sel][0];
+    ftRender();
   });
 }
 
@@ -410,35 +502,47 @@ function ftDrawBar() {
   });
   ui.bar.append(crumb);
   if (!lv && !ov) return;
-  const fixed = ov ? "The overview's states and arrows are fixed" : "";
+  const fixed = ov ? "Overview states and transitions are fixed — open Fight to edit the graph" : "";
   if (!FT.recipe) ui.bar.append(ftEl("span", "ft-sp"));
   else {
-    const why = ftBlock(), st = ftEl("span", "ft-state soft", why || "Your changes are not saved yet.");
+    const why = ftBlock(), st = ftEl("span", "ft-state soft", why || "Unsaved changes.");
     st.title = st.textContent;
     ui.bar.append(st);
     ui.bar.append(
-      ftButton("Add card", fixed || "Add a card to this level", !!ov, () => { if (lv) { FT.adding = { level: lv.id }; ftRender(); } }),
+      ftButton("Add card", fixed || "Add a card to this graph", !!ov, () => { if (lv) { FT.help = false; FT.adding = { level: lv.id }; ftRender(); } }),
       ftButton("Undo", "Undo (Ctrl+Z)", !FT.past.length && !FT.want, ftUndo),
       ftButton("Redo", "Redo (Ctrl+Y)", !FT.next.length || !!FT.want, ftRedo),
-      ftButton("Back to the saved fight", "Drop every change since the last save", !ftDirty(), ftBack),
-      ftButton("Tidy up", fixed || "Lay out this level again, also the cards you moved", !!ov, () => { if (lv) ftTidy(lv.id); })
+      ftButton("Revert", "Discard all unsaved changes", !ftDirty(), ftBack),
+      ftButton("Tidy up", fixed || "Reset card positions", !!ov, () => { if (lv) ftTidy(lv.id); })
     );
-    const save = ftButton("Save", why || "Save this fight for the next build", !!why, ftSave);
+    const save = ftButton("Save", why || "Save recipe (and update test mod if attached)", !!why, ftSave);
     save.className = "ft-save";
     ui.bar.append(save);
     if (FT.try) {
       const off = ftTryBlock();
-      ui.bar.append(ftButton("Try in game", off || "Save this fight and try it in the game", !!off, () => ftTry(false)));
+      const tb = ftButton("Try in game", off || "Auto-saves and reloads this fight in the running game (no need to click Save first)", !!off, () => ftTry(false));
+      tb.className = "ft-try";
+      ui.bar.append(tb);
     }
   }
   const out = ftEl("button", "", "−"), inn = ftEl("button", "", "+"), fit = ftEl("button", FT.fit ? "on" : "", "Fit");
-  out.title = "Zoom out (or Ctrl + mouse wheel)";
-  inn.title = "Zoom in (or Ctrl + mouse wheel)";
-  fit.title = "Fit the whole level in view";
+  out.title = "Zoom out (Ctrl + scroll)";
+  inn.title = "Zoom in (Ctrl + scroll)";
+  fit.title = "Fit graph in view";
   out.addEventListener("click", () => ftZoom(FT.zoom / 1.2));
   inn.addEventListener("click", () => ftZoom(FT.zoom * 1.2));
   fit.addEventListener("click", () => { FT.fit = true; FT.refit = true; ftDrawCanvas(); ftDrawBar(); });
-  ui.bar.append(ftEl("span", "soft", "Zoom " + Math.round(FT.zoom * 100) + "%"), out, inn, fit);
+  const help = ftEl("button", FT.help ? "on" : "", "? Help");
+  help.title = "Fight Editor user guide";
+  help.addEventListener("click", () => { FT.help = !FT.help; if (FT.help) FT.adding = null; ftRender(); });
+  if (FT.anim) {
+    const f = typeof FT.anim.frame === "number" ? "f " + FT.anim.frame.toFixed(1) : "live";
+    const pill = ftEl("span", "ft-live-pill", "Anim: " + f);
+    pill.title = "Nearest " + FT.enemy + " animation frame (updates every 1s)";
+    const frz = ftButton(FT.anim.frozen ? "Resume" : "Pause", "Freeze/unfreeze nearest " + FT.enemy + " in-game", false, ftToggleFreeze);
+    ui.bar.append(pill, frz);
+  }
+  ui.bar.append(ftEl("span", "soft", "Zoom " + Math.round(FT.zoom * 100) + "%"), out, inn, fit, help);
 }
 
 function ftRefusal(r) {
@@ -491,7 +595,7 @@ function ftDrawNotes() {
   if (FT.tell) ui.notes.append(ftEl("div", "ft-note", FT.tell));
   if (FT.error) ui.notes.append(ftEl("div", "ft-bad", "The fight could not be read: " + FT.error));
   if (v.refusal) ui.notes.append(ftSaid("", v.refusal, null, FT.recipe));
-  if (v.swing_error) ui.notes.append(ftEl("div", "ft-bad", "The inside of his swing could not be shown: " + v.swing_error));
+  if (v.swing_error && FT.enemy === "Enemy_C_MoblinClub") ui.notes.append(ftEl("div", "ft-bad", "Attack graph unavailable: " + v.swing_error));
   if (v.overview && v.overview.error) ui.notes.append(ftEl("div", "ft-bad", "The overview could not be shown: " + v.overview.error));
 }
 
@@ -539,13 +643,35 @@ function ftHeadDrag(ev, lv, c, d) {
   });
 }
 
+function ftDurInfo(c) {
+  const fs = c.fields || [];
+  const val = k => { const f = fs.find(x => x.key === k || x.name.toLowerCase() === k); return f && typeof f.value === "number" ? f.value : null; };
+  if (c.card === "wait_frames" || c.game_name === "ExecuteGenericCounter") {
+    const fr = val("frames");
+    if (fr !== null) return { text: (fr / 60).toFixed(1) + "s", tip: fr + " frames @ 60 fps" };
+  }
+  if (c.card === "turn_while") {
+    const a = val("from"), b = val("to");
+    if (a !== null && b !== null && b >= a) return { text: ((b - a) / 60).toFixed(1) + "s", tip: "Frames " + a + "–" + b + " (" + (b - a) + " frames @ 60 fps)" };
+  }
+  if (c.title === "Swing the club") return { text: "1.3s", tip: "75 frames @ 60 fps" };
+  if (c.title === "Stand still" || c.title === "Look around") return { text: "∞", tip: "Loops until interrupted (no fixed duration)" };
+  return null;
+}
+
 function ftCardEl(lv, c, r) {
-  const d = ftEl("div", "ft-card " + ftKind(c.kind) + (FT.card === c.id ? " ft-on" : "") + (c.linked === false ? " ft-loose" : ""));
+  const d = ftEl("div", "ft-card " + ftKind(c.kind) + (FT.card === c.id || FT.sel.has(c.id) ? " ft-on" : "") + (c.linked === false ? " ft-loose" : ""));
   d.dataset.id = c.id;
   Object.assign(d.style, { left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px" });
   const head = ftEl("div", "ft-head");
   head.style.height = ftHeadH(c) + "px";
   head.append(ftEl("div", "ft-title", c.title));
+  const dur = ftDurInfo(c);
+  if (dur) {
+    const b = ftEl("span", "ft-dur", dur.text);
+    b.title = dur.tip;
+    head.append(b);
+  }
   head.addEventListener("pointerdown", ev => ftHeadDrag(ev, lv, c, d));
   if (ftCanRemove(lv, c)) {
     const x = ftButton("×", "Take this card out", false, ev => { ev.stopPropagation(); ftRemove(lv.id, c.id); });
@@ -629,7 +755,7 @@ function ftDrawOverview(svg, lay) {
   }
   ui.canvas.append(svg);
   if (lay.strip !== null) {
-    const t = ftEl("div", "ft-band", "From any state, when something hits him:");
+    const t = ftEl("div", "ft-band", "From any state, when hit or defeated:");
     Object.assign(t.style, { left: FT_BOX.left + "px", top: lay.strip + "px" });
     ui.canvas.append(t);
   }
@@ -667,6 +793,7 @@ function ftDrawCanvas() {
   ui.svg = svg;
   if (ov) return ftDrawOverview(svg, lay);
   for (const e of lay.edges) {
+    if (e.to === "end") continue;
     const p = document.createElementNS(FT_SVG, "path");
     p.setAttribute("d", ftCurve(e.a, e.b));
     p.setAttribute("class", "ft-wire" + (FT.card && (e.from === FT.card || e.to === FT.card) ? " ft-on" : ""));
@@ -683,12 +810,7 @@ function ftDrawCanvas() {
     }
   }
   ui.canvas.append(svg);
-  if (lay.band !== null) {
-    const t = ftEl("div", "ft-band", "Nothing leads to these cards, so they do not run:");
-    Object.assign(t.style, { left: FT_BOX.left + "px", top: (lay.band - 30) + "px" });
-    ui.canvas.append(t);
-  }
-  for (const r of lay.box.values()) ui.canvas.append(ftCardEl(lv, r.node, r));
+  for (const r of lay.box.values()) if (r.node.id !== "end") ui.canvas.append(ftCardEl(lv, r.node, r));
 }
 
 function ftRow(name, value, tags) {
@@ -815,16 +937,16 @@ function ftSideCard(s, c, lv) {
   }
   const locked = c.fixed || (c.start && c.start.locked);
   if (locked) s.append(ftEl("h4", "", "Locked"), ftEl("div", "ft-why", locked));
-  if (ftCanRemove(lv, c)) s.append(ftEl("h4", "", "Can it be taken out?"), ftButton("Take it out", "", false, () => ftRemove(lv.id, c.id)));
-  else if (c.remove) s.append(ftEl("h4", "", "Can it be taken out?"), ftEl("div", "ft-why", "No. " + (c.remove.reason || "")));
+  if (ftCanRemove(lv, c)) s.append(ftEl("h4", "", "Remove"), ftButton("Remove card", "", false, () => ftRemove(lv.id, c.id)));
+  else if (c.remove) s.append(ftEl("h4", "", "Remove"), ftEl("div", "ft-why", "Locked: " + (c.remove.reason || "")));
   const rows = [];
-  if (c.game_name) rows.push(["Game's name", c.game_name]);
+  if (c.game_name) rows.push(["Engine class", c.game_name]);
   if (c.node) rows.push(["Node", ftNode(c.node)]);
-  if (c.nodes && c.nodes.length) rows.push(["Node numbers", c.nodes.join(", ")]);
-  if (c.card) rows.push(["Made from", c.card]);
+  if (c.nodes && c.nodes.length) rows.push(["Node indices", c.nodes.join(", ")]);
+  if (c.card) rows.push(["Card template", c.card]);
   for (const e of c.exits || []) if (e.edge) rows.push(["Exit " + (e.label || "next"), e.edge.from ? e.edge.from : ftNode(e.edge.node) + " " + (e.edge.exit || "")]);
-  for (const f of c.fields || []) if (f.set) rows.push([f.name + " is", ftNode(f.set.node) + " " + (f.set.value || "")]);
-  if (rows.length) s.append(ftFold("What the game runs here", rows));
+  for (const f of c.fields || []) if (f.set) rows.push([f.name, ftNode(f.set.node) + " " + (f.set.value || "")]);
+  if (rows.length) s.append(ftFold("Engine details", rows));
 }
 
 function ftOvValue(s, x) {
@@ -832,7 +954,7 @@ function ftOvValue(s, x) {
   const edit = x.set && !x.read_only && FT.recipe;
   const value = edit ? ftInput(x.value, x.choices, y => ftSetData(x, y)) : ftNum(x.value) + unit;
   s.append(ftRow(x.name + (edit && x.unit ? " (" + x.unit + ")" : ""), value, x.not_tried ? [ftUntried()] : []));
-  if (x.changed) s.append(ftEl("div", "ft-why", "The game's own: " + ftNum(x.base) + unit));
+  if (x.changed) s.append(ftEl("div", "ft-why", "Default: " + ftNum(x.base) + unit));
   if (x.read_only) s.append(ftEl("div", "ft-why", "Read only: " + x.read_only));
 }
 
@@ -840,37 +962,61 @@ function ftOvPick(o) {
   return (o.states || []).find(x => x.id === FT.card) || (o.arrows || []).find(x => x.id === FT.card && x.title) || null;
 }
 
+function ftSideHelp(s) {
+  s.append(ftEl("h2", "", "Fight Editor Guide"));
+  s.append(ftEl("div", "soft", "Edit how an enemy spots Link, fights, and reacts — without writing code."));
+  const sections = [
+    ["1. Overview (Sight, HP & Stuns)", "Edit Sight distance, Sight angle, Lose-sight distance, Stun immunities, and Max HP right in the side panel (or click any state/arrow to filter). Click 'Open Fight' to edit combat behavior."],
+    ["2. Fight (Combat Graph)", "Runs in a loop while Link is spotted. Drag a circle exit socket (right edge of a card) onto another card to connect it, or drop on empty space to add a new card. Click a wire to disconnect it."],
+    ["3. Circle (○) vs Square (□) Sockets", "Circle sockets (○) are editable links you can drag or disconnect. Square sockets (□) are fixed engine exits — leaf actions like 'Look around' or 'Swing the club' have no outgoing slot of their own in the game's graph, so when they finish, control automatically returns to End and loops back to Start."],
+    ["4. Attack / Swing", "For enemies with an editable attack graph (like Club Moblin's Swing), click 'Inside: ...' on the Attack card to adjust tracking frames, turn speed, or timing."],
+    ["5. Shortcuts, Save & Try in game", "Drag card headers to move; drag empty canvas to pan; Ctrl + scroll to zoom; Ctrl+Z / Ctrl+Y undo/redo; Ctrl+C / Ctrl+V copy & paste added cards; Delete / Backspace removes the selected card. You do NOT need to click Save before Try in game — Try in game auto-saves and reloads live."],
+  ];
+  for (const [h, body] of sections) {
+    s.append(ftEl("h4", "", h), ftEl("div", "ft-why", body));
+  }
+  s.append(ftButton("Close guide", "", false, () => { FT.help = false; ftRender(); }));
+}
+
 function ftSideOverview(s, o) {
   const x = ftOvPick(o);
   if (!x) {
     s.append(ftEl("h2", "", (FT.view && FT.view.enemy_name) || ""));
-    s.append(ftEl("div", "soft", "His whole life on one page. Click an arrow's name to change what causes it. Click a state for its values. Open the Fight state to change what he does."));
+    s.append(ftEl("div", "soft", "Edit detection, lose-sight, stuns, and HP below — or click a box/arrow on the diagram to filter. Click 'Open the fight' to edit combat logic."));
+    const groups = (o.arrows || []).filter(a => a.title && (a.values || []).length).concat((o.states || []).filter(st => (st.values || []).length));
+    for (const g of groups) {
+      s.append(ftEl("h4", "", g.title));
+      for (const v of g.values || []) ftOvValue(s, v);
+    }
     return;
   }
   s.append(ftEl("h2", "", x.title));
   if (x.says) s.append(ftEl("div", "soft", x.says));
   const to = x.open && ftLevels().find(l => l.id === x.open);
-  if (to) s.append(ftButton("Open the " + to.title.toLowerCase(), "", false, () => ftGo(x.open, "", true)));
-  if ((x.values || []).length) s.append(ftEl("h4", "", "Values"));
+  if (to) s.append(ftButton("Open " + to.title, "", false, () => ftGo(x.open, "", true)));
+  if ((x.values || []).length) s.append(ftEl("h4", "", "Settings"));
   for (const v of x.values || []) ftOvValue(s, v);
   if ((x.read_only || []).length) s.append(ftEl("h4", "", "Read only"));
   for (const r of x.read_only || []) s.append(ftRow(r.name, r.text));
   const rows = (x.values || []).filter(v => v.set).map(v => [v.name, v.set.file + " " + (v.set.paths || []).join(", ")]);
-  if (rows.length) s.append(ftFold("Where these live in the game's files", rows));
+  if (rows.length) s.append(ftFold("Game files", rows));
 }
 
 function ftSideEnemy(s, lv) {
   const v = FT.view || {};
   s.append(ftEl("h2", "", v.enemy_name || ""));
-  s.append(ftEl("div", "soft", "Click a card to see its values."));
-  if (v.overview) s.append(ftEl("div", "ft-why", "What he notices, his life and what stuns him are on the Overview."));
-  if (lv && lv.graph) s.append(ftFold("Where this level lives in the game's files", [["This level's graph", lv.graph]]));
+  s.append(ftEl("div", "soft", "Click any card to inspect or edit its settings and exits."));
+  if (v.overview) {
+    s.append(ftEl("div", "ft-why", "Sight distance, sight angle, stuns, and Max HP live on the Overview tab."));
+    s.append(ftButton("Edit Sight, HP & Stuns (Overview)", "", false, () => ftGo("overview", "", true)));
+  }
+  if (lv && lv.graph) s.append(ftFold("Game file", [["Graph", lv.graph]]));
   const fold = (lv && lv.folded) || [];
   if (fold.length) {
     const d = ftEl("details", "ft-fold");
-    d.append(ftEl("summary", "", "Parts of this level not drawn as cards (" + fold.length + ")"));
+    d.append(ftEl("summary", "", "Hidden engine nodes (" + fold.length + ")"));
     for (const f of fold) {
-      const r = ftRow(f.name, f.count > 1 ? f.count + " nodes" : "1 node", f.no_name ? [ftEl("span", "ft-tag", "no name yet")] : []);
+      const r = ftRow(f.name, f.count > 1 ? f.count + " nodes" : "1 node", f.no_name ? [ftEl("span", "ft-tag", "unnamed")] : []);
       d.append(r);
       if (f.says) d.append(ftEl("div", "ft-why", f.says));
       d.append(ftEl("div", "ft-why", f.class + ": " + (f.nodes || []).join(", ")));
@@ -885,17 +1031,37 @@ function ftAddable() {
 
 function ftSideAdd(s) {
   const a = FT.adding, lv = ftLevels().find(l => l.id === a.level);
-  s.append(ftEl("h2", "", "Add a card"));
+  s.append(ftEl("h2", "", "Add card"));
   const from = lv && a.card !== undefined ? ftNodes(lv).find(n => n.id === a.card) : null;
   const e = from && from.exits.find(x => x.name === a.exit);
-  if (from && e) s.append(ftEl("div", "soft", "It comes after " + (e.label ? "“" + e.label + "” of " : "") + "“" + from.title + "”."));
+  if (from && e) s.append(ftEl("div", "soft", "Connects after " + (e.label ? "“" + e.label + "” of " : "") + "“" + from.title + "”."));
   const list = ftAddable();
-  if (!list.length) s.append(ftEl("div", "ft-why", "No card can be added yet: none has been tried in the game."));
-  for (const c of list) {
-    const b = ftEl("button", "ft-addcard");
+  if (!list.length) s.append(ftEl("div", "ft-why", "No tested cards available yet."));
+  const groups = [["question", "Logic / Conditions"], ["action", "Actions"], ["wait", "Timing"], ["modifier", "Modifiers"]];
+  const seen = new Set();
+  for (const [gk, title] of groups) {
+    const items = list.filter(c => c.kind === gk);
+    if (!items.length) continue;
+    s.append(ftEl("h4", "", title));
+    for (const c of items) {
+      seen.add(c);
+      const b = ftEl("button", "ft-addcard " + ftKind(c.kind));
+      const top = ftEl("div", "ft-addname");
+      top.append(ftEl("b", "", c.name));
+      if (c.tested === false) top.append(ftUntried("untested"));
+      b.append(top);
+      if (c.says) b.append(ftEl("div", "ft-why", c.says));
+      if (!c.usable) b.append(ftEl("div", "ft-why", c.reason || ""));
+      b.disabled = !c.usable;
+      b.addEventListener("click", () => ftAddCard(a, c));
+      s.append(b);
+    }
+  }
+  for (const c of list.filter(x => !seen.has(x))) {
+    const b = ftEl("button", "ft-addcard " + ftKind(c.kind));
     const top = ftEl("div", "ft-addname");
     top.append(ftEl("b", "", c.name));
-    if (c.tested === false) top.append(ftUntried("not tried in the game"));
+    if (c.tested === false) top.append(ftUntried("untested"));
     b.append(top);
     if (c.says) b.append(ftEl("div", "ft-why", c.says));
     if (!c.usable) b.append(ftEl("div", "ft-why", c.reason || ""));
@@ -910,12 +1076,13 @@ function ftDrawSide() {
   const ui = FT.ui, lv = ftLevel(), ov = ftOverview(), s = ui.side, v = FT.view || {};
   s.replaceChildren();
   const c = lv && FT.card ? ftNodes(lv).find(n => n.id === FT.card && n.id !== "end") : null;
-  if (FT.adding && FT.recipe && lv) ftSideAdd(s);
+  if (FT.help) ftSideHelp(s);
+  else if (FT.adding && FT.recipe && lv) ftSideAdd(s);
   else if (ov) ftSideOverview(s, ov);
   else if (c) ftSideCard(s, c, lv);
   else if (FT.view) ftSideEnemy(s, lv);
   const ch = v.changes || [];
-  s.append(ftEl("h4", "", "Changes from the game's own (" + ch.length + ")"));
+  s.append(ftEl("h4", "", "Changes (" + ch.length + ")"));
   const ol = ftEl("ol", "ft-changes");
   for (const t of ch) ol.append(ftEl("li", "", t));
   s.append(ol);
@@ -976,7 +1143,16 @@ function ftLinkTo(level, card, exit, to) {
   const t = ftNodes(f.lv).find(n => n.id === to);
   if (!t) return Promise.resolve();
   const ch = ftLinkOf(f.lv, f.e.edge, to === "end" ? "end" : t.node);
-  return ftEdit(s => { ftPutLink(s.recipe.changes, ch); return ftShut(s, level, card, exit); });
+  return ftEdit(s => {
+    for (const ex of t.exits || []) {
+      if (ex.edge && (ex.open || !ex.to)) {
+        ftPutLink(s.recipe.changes, ftLinkOf(f.lv, ex.edge, "end"));
+        s.open = ftShut(s, level, t.id, ex.name).open.concat([{ level, card: t.id, exit: ex.name, label: ex.label, title: t.title, was: "end" }]);
+      }
+    }
+    ftPutLink(s.recipe.changes, ch);
+    return ftShut(s, level, card, exit);
+  });
 }
 
 function ftUnlink(level, card, exit) {
@@ -1048,7 +1224,7 @@ function ftSetField(f, shown) {
 
 function ftSetData(x, shown) {
   if (typeof x.scale === "number" && x.scale < 0 && typeof shown === "number" && shown < 0) {
-    FT.msg = { bad: true, lead: "That change was taken back", error: "“" + x.name + "” is a distance below him, 0 or more." };
+    FT.msg = { bad: true, lead: "Invalid value", error: "“" + x.name + "” must be 0 or greater." };
     FT.tell = "";
     ftRender();
     return Promise.resolve();
@@ -1292,10 +1468,47 @@ async function ftLoadEnemies() {
   }
 }
 
+async function ftAnimPoll() {
+  FT.animTimer = null;
+  if (!ftShown() || typeof fetch !== "function") return;
+  try {
+    const r = await fetch("/api/recolor/game", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "nearby" }) });
+    if (r.ok) {
+      const j = await r.json();
+      const hit = (j && Array.isArray(j.actors) ? j.actors : []).find(a => a && (a.file === FT.enemy || a.type === FT.enemy));
+      if (hit) {
+        const prev = FT.anim;
+        FT.anim = { key: hit.key, frame: typeof hit.anim_frame === "number" ? hit.anim_frame : (typeof hit.animFrame === "number" ? hit.animFrame : null), frozen: prev && prev.key === hit.key ? prev.frozen : false };
+        ftDrawBar();
+      } else if (FT.anim) {
+        FT.anim = null;
+        ftDrawBar();
+      }
+    }
+  } catch {
+  }
+  if (typeof setTimeout === "function") FT.animTimer = setTimeout(ftAnimPoll, 1000);
+}
+
+async function ftToggleFreeze() {
+  if (!FT.anim || !FT.anim.key) return;
+  const on = !FT.anim.frozen;
+  try {
+    const r = await fetch("/api/recolor/game", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "freeze", key: FT.anim.key, on }) });
+    if (r.ok) {
+      FT.anim.frozen = on;
+      ftDrawBar();
+    }
+  } catch {
+  }
+}
+
 function ftOpen() {
   ftBuild();
   ftLoadEnemies();
+  if (typeof window !== "undefined" && window.RecolorStudio && window.RecolorStudio.pollLive) window.RecolorStudio.pollLive();
   if (!FT.tryTimer) ftTryPoll();
+  if (!FT.animTimer) ftAnimPoll();
   if (!FT.loaded) {
     if (!FT.loading) FT.loading = ftLoad().finally(() => { FT.loading = null; });
     ftRender();
