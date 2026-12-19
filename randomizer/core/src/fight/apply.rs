@@ -434,7 +434,7 @@ fn collect_bb_info_tables(es: &[Entry], info_path: &str, out: &mut Vec<String>, 
     }
 }
 
-fn instance_param_keys(es: &[Entry], base: &str) -> BS<String> {
+pub(crate) fn instance_param_keys(es: &[Entry], base: &str) -> BS<String> {
     let mut out: BS<String> = BS::new();
     let actor: String = pk::actor_file(base);
     if let Some(info) = refd_opt(es, &actor, &format!("Components/{BB_REF}")) {

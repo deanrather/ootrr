@@ -9,8 +9,8 @@ mod words;
 use std::collections::{BTreeMap as Map, BTreeSet as Set};
 
 use crate::ainb::Ainb;
-use crate::fight::apply::{apply, Adds, Fail, ACTION, FIGHT};
-use crate::fight::cards::{node_class, Card as Tc, Cards, Kind as Ck, Names};
+use crate::fight::apply::{apply, behaviors, instance_param_keys, Adds, Fail, ACTION, FIGHT};
+use crate::fight::cards::{node_class, Card as Tc, Cards, Kind as Ck, Names, Tried, Type};
 use crate::fight::recipe::{resolve, Card, Change, Graph, Kind, Recipe, Refusal};
 use crate::json::Json as J;
 use crate::romfs::Romfs;
@@ -163,7 +163,37 @@ fn card_json(a: &Ainb, graph: &str, c: &Cd) -> J {
     out
 }
 
-fn level_json(a: &Ainb, lv: &Level) -> J {
+fn blackboard_json(a: &Ainb, graph: &str, instance_keys: &Set<String>) -> J {
+    let items: Vec<J> = fields::bb_entries(a)
+        .into_iter()
+        .map(|e| {
+            let (read_only, set): (J, J) = if instance_keys.contains(&e.key) {
+                (J::from(fields::WHY_INSTANCE_PARAM), J::Null)
+            } else if !e.editable {
+                (J::from(if e.ty_name == "vec3" { fields::WHY_VEC3 } else { fields::WHY_POINTER }), J::Null)
+            } else {
+                (
+                    J::Null,
+                    J::obj()
+                        .with("op", J::from("blackboard"))
+                        .with("in", J::from(graph))
+                        .with("key", J::from(e.key.as_str())),
+                )
+            };
+            J::obj()
+                .with("key", J::from(e.key.as_str()))
+                .with("type", J::from(e.ty_name))
+                .with("value", e.value)
+                .with("read_only", read_only)
+                .with("not_tried", J::Bool(true))
+                .with("tried", J::from("no"))
+                .with("set", set)
+        })
+        .collect();
+    J::Arr(items)
+}
+
+fn level_json(a: &Ainb, lv: &Level, instance_keys: &Set<String>) -> J {
     let folded: Vec<J> = lv
         .folded
         .iter()
@@ -176,6 +206,93 @@ fn level_json(a: &Ainb, lv: &Level) -> J {
         .with("start", exit_json(a, &lv.start))
         .with("cards", J::Arr(lv.cards.iter().map(|c| card_json(a, &lv.graph, c)).collect()))
         .with("folded", J::Arr(folded))
+        .with("blackboard", blackboard_json(a, &lv.graph, instance_keys))
+}
+
+fn action_root_field_json(row: &str, f: &Fd) -> J {
+    let set: J = match &f.set {
+        Some((_, prop)) => J::obj()
+            .with("op", J::from("action_root"))
+            .with("row", J::from(row))
+            .with("prop", J::from(prop.as_str())),
+        None => J::Null,
+    };
+    J::obj()
+        .with("key", J::from(f.key.as_str()))
+        .with("name", J::from(f.name.as_str()))
+        .with("unit", J::from(f.unit.as_str()))
+        .with("value", f.value.clone())
+        .with("choices", J::Arr(f.choices.clone()))
+        .with("scale", J::Num(f.scale))
+        .with("read_only", f.read_only.as_deref().map_or(J::Null, J::from))
+        .with("fixed", f.fixed.as_deref().map_or(J::Null, J::from))
+        .with("not_tried", J::Bool(f.not_tried))
+        .with("tried", J::from(f.tried.as_str()))
+        .with("note", f.note.as_deref().map_or(J::Null, J::from))
+        .with("set", set)
+}
+
+fn action_root_json(es: &[Entry], own: Option<&[String]>) -> J {
+    let path: Option<&str> = own
+        .and_then(|o| o.iter().find(|n| n.ends_with(".action.root.ainb")).map(String::as_str))
+        .or_else(|| es.iter().map(|e| e.name.as_str()).find(|n| n.starts_with("AI/") && n.ends_with(".action.root.ainb")));
+    let Some(p) = path else {
+        return J::Arr(Vec::new());
+    };
+    let Ok(a) = graph_in(es, p) else {
+        return J::Arr(Vec::new());
+    };
+    let rows: Vec<J> = fields::action_root_rows(&a)
+        .into_iter()
+        .map(|(row, fs)| {
+            J::obj()
+                .with("row", J::from(row.as_str()))
+                .with("fields", J::Arr(fs.iter().map(|f| action_root_field_json(&row, f)).collect()))
+        })
+        .collect();
+    J::Arr(rows)
+}
+
+fn type_name(t: Type) -> &'static str {
+    match t {
+        Type::S32 => "s32",
+        Type::Bool => "bool",
+        Type::F32 => "f32",
+        Type::Str => "str",
+    }
+}
+
+fn behavior_cards_json() -> J {
+    let items: Vec<J> = behaviors::catalog()
+        .iter()
+        .map(|c| {
+            let params: Vec<J> = c
+                .params
+                .iter()
+                .map(|p| {
+                    let tried: &str = match p.tried {
+                        Tried::No => "no",
+                        Tried::Yes => "yes",
+                        Tried::NoEffect => "no effect",
+                    };
+                    J::obj()
+                        .with("key", J::from(p.key))
+                        .with("name", J::from(p.title))
+                        .with("unit", J::from(fields::unit_text(p.unit)))
+                        .with("type", J::from(type_name(p.ty)))
+                        .with("default", p.default.to_json())
+                        .with("not_tried", J::Bool(p.tried == Tried::No))
+                        .with("tried", J::from(tried))
+                })
+                .collect();
+            J::obj()
+                .with("id", J::from(c.id))
+                .with("name", J::from(c.name))
+                .with("summary", J::from(c.summary))
+                .with("params", J::Arr(params))
+        })
+        .collect();
+    J::Arr(items)
 }
 
 fn graph_in(es: &[Entry], name: &str) -> Result<Ainb, String> {
@@ -212,13 +329,30 @@ pub struct Made {
     pub removed: Set<usize>,
 }
 
+fn enrich_level(a: &Ainb, lv: &mut Level, names: &Names, instance_keys: &Set<String>) {
+    for c in lv.cards.iter_mut() {
+        if c.card.is_none() {
+            let extra: Vec<Fd> = fields::auto_fields(a, c.main, names, &c.fields, instance_keys);
+            c.fields.extend(extra);
+        }
+    }
+}
+
 pub fn levels(g: &Graphs, base: &Graphs, m: &Made, cards: &Cards, names: &Names, enemy: &str) -> Levels {
-    let fight: Level = rule::fight(&g.fight, &base.fight, names, cards, enemy, &m.fight, base.fight.els.len(), "Fight", &Graph::Fight(FIGHT.to_string()).text());
+    levels_with(g, base, m, cards, names, enemy, &Set::new())
+}
+
+fn levels_with(g: &Graphs, base: &Graphs, m: &Made, cards: &Cards, names: &Names, enemy: &str, instance_keys: &Set<String>) -> Levels {
+    let mut fight: Level = rule::fight(&g.fight, &base.fight, names, cards, enemy, &m.fight, base.fight.els.len(), "Fight", &Graph::Fight(FIGHT.to_string()).text());
+    enrich_level(&g.fight, &mut fight, names, instance_keys);
     let t: Vec<swing::K> = swing::table();
     let f: Vec<swing::F> = swing::folds();
-    let swing: Result<Level, String> = swing::fit(&base.module, &t, &f, names, cards)
+    let mut swing: Result<Level, String> = swing::fit(&base.module, &t, &f, names, cards)
         .and_then(|()| swing::fit_classes(&g.module, &t, &f))
         .and_then(|()| swing::level(&g.module, &t, &f, names, cards, &m.module, &m.removed, base.module.els.len(), "Swing the club", &Graph::Action(ACTION.to_string()).text()));
+    if let Ok(ref mut s) = swing {
+        enrich_level(&g.module, s, names, instance_keys);
+    }
     Levels { fight, swing }
 }
 
@@ -382,12 +516,20 @@ pub fn view(i: &Inputs, rf: &mut Romfs) -> J {
     let fight_p: String = format!("AI/{base_name}_{FIGHT}.actionseq.root.ainb");
     let top: J = J::obj().with("format", J::Int(1)).with("enemy", J::from(i.recipe.enemy.as_str())).with("base", J::from(base_name.as_str())).with("enemy_name", J::from(i.names.enemies.iter().find(|e| e.key == base_name).map_or(base_name.as_str(), |e| e.name.as_str())));
     let fs: overview::Files = overview::files(i.pack, &base_name);
+    let inst: Set<String> = instance_param_keys(i.pack, &base_name);
     let base_g: Graphs = match module_name(i.pack).and_then(|m| graphs_of(i.pack, &fight_p, &m)) {
         Ok(g) => g,
-        Err(e) => return top.with("refusal", refusal_json(&Refusal::new(Kind::Base, e))).with("levels", J::Arr(Vec::new())).with("overview", overview::json(i.pack, &fs, i.recipe, &base_name)),
+        Err(e) => {
+            return top
+                .with("refusal", refusal_json(&Refusal::new(Kind::Base, e)))
+                .with("levels", J::Arr(Vec::new()))
+                .with("overview", overview::json(i.pack, &fs, i.recipe, &base_name))
+                .with("action_root", action_root_json(i.pack, None))
+                .with("behavior_cards", behavior_cards_json());
+        }
     };
     let none: Made = Made::default();
-    let base: Levels = levels(&base_g, &base_g, &none, i.cards, i.names, &base_name);
+    let base: Levels = levels_with(&base_g, &base_g, &none, i.cards, i.names, &base_name, &inst);
     let applied: Result<crate::fight::apply::Applied, Fail> = apply(i.pack, i.recipe, rf);
     let (cur_g, refusal): (Option<(Graphs, Made)>, J) = match &applied {
         Ok(ap) => match read_back(ap, i.recipe, i.cards) {
@@ -398,17 +540,23 @@ pub fn view(i: &Inputs, rf: &mut Romfs) -> J {
         Err(Fail::Build(e)) => (None, refusal_json(&Refusal::new(Kind::Base, e.to_string()))),
     };
     let (shown_g, made): (&Graphs, &Made) = cur_g.as_ref().map_or((&base_g, &none), |(g, m)| (g, m));
-    let cur: Levels = levels(shown_g, &base_g, made, i.cards, i.names, &base_name);
-    let mut lv: Vec<J> = vec![level_json(&shown_g.fight, &cur.fight)];
+    let (shown_pack, own_paths): (&[Entry], Option<&[String]>) = match &applied {
+        Ok(ap) if cur_g.is_some() => (ap.entries.as_slice(), Some(ap.own.as_slice())),
+        _ => (i.pack, None),
+    };
+    let cur: Levels = levels_with(shown_g, &base_g, made, i.cards, i.names, &base_name, &inst);
+    let mut lv: Vec<J> = vec![level_json(&shown_g.fight, &cur.fight, &inst)];
     let mut swing_error: J = J::Null;
     match &cur.swing {
-        Ok(s) => lv.push(level_json(&shown_g.module, s)),
+        Ok(s) => lv.push(level_json(&shown_g.module, s, &inst)),
         Err(e) => swing_error = J::from(e.as_str()),
     }
     top.with("levels", J::Arr(lv))
         .with("overview", overview::json(i.pack, &fs, i.recipe, &base_name))
+        .with("action_root", action_root_json(shown_pack, own_paths))
         .with("swing_error", swing_error)
         .with("addable", addable(i))
+        .with("behavior_cards", behavior_cards_json())
         .with("changes", J::Arr(words::words(i.recipe, &tts(&base, &base_g, i.names), i.cards, &fs).into_iter().map(J::from).collect()))
         .with("refusal", refusal)
 }
@@ -1563,6 +1711,91 @@ mod tests {
             assert_eq!(get(&v2, "refusal"), &J::Null, "{base}: {}", get(&v2, "refusal").pretty());
             assert!(!list(level(&v2, "fight"), "cards").is_empty(), "{base}");
             assert_eq!(get(get(&v2, "overview"), "error"), &J::Null, "{base}: {}", get(&v2, "overview").pretty());
+        }
+    }
+
+    #[test]
+    fn feat_auto_exposed_params_round_trip_on_moblin_club_and_dinolfos() {
+        let Some(mut rf) = game() else { return };
+        for (enemy, base) in [("Enemy_C_MoblinClub", "Enemy_Moblin_Club"), ("Enemy_C_Dinolfos", "Enemy_Dinolfos")] {
+            let es: Vec<Entry> = crate::sarc::parse(&rf.read_zs(&pk::pack_of(base)).unwrap()).unwrap();
+            let empty: Recipe = parse(&format!(r#"{{"format": 2, "enemy": "{enemy}", "base": "{base}", "changes": []}}"#)).unwrap();
+            let v: J = run(&es, &empty, None);
+            assert_eq!(get(&v, "refusal"), &J::Null, "{enemy}: {}", get(&v, "refusal").pretty());
+            let fight_lv: &J = level(&v, "fight");
+            let mut picked: Option<(String, String, J, J)> = None;
+            for c in list(fight_lv, "cards") {
+                for f in list(c, "fields") {
+                    if get(f, "not_tried") == &J::Bool(true) && get(f, "read_only") == &J::Null && get(f, "set") != &J::Null {
+                        let cur_val: &J = get(f, "value");
+                        let next_val: Option<J> = match cur_val {
+                            J::Bool(b) => Some(J::Bool(!b)),
+                            J::Int(i) => Some(J::Int(i + 1)),
+                            J::Num(n) => Some(J::Num(n + 0.5)),
+                            _ => None,
+                        };
+                        if let Some(nv) = next_val {
+                            picked = Some((text(c, "id"), text(f, "key"), get(f, "set").clone(), nv));
+                            break;
+                        }
+                    }
+                }
+                if picked.is_some() {
+                    break;
+                }
+            }
+            let (cid, fkey, set_obj, target_val): (String, String, J, J) = picked.unwrap_or_else(|| panic!("{enemy}: no editable auto-exposed scalar field found"));
+            let ch: String = format!(
+                r#"{{"op": "set", "in": "{}", "node": {}, "value": "{}", "to": {}}}"#,
+                text(&set_obj, "in"),
+                get(&set_obj, "node").pretty(),
+                text(&set_obj, "value"),
+                target_val.pretty().trim()
+            );
+            let edited: Recipe = parse(&format!(r#"{{"format": 2, "enemy": "{enemy}", "base": "{base}", "changes": [{ch}]}}"#)).unwrap();
+            let w: J = run(&es, &edited, None);
+            assert_eq!(get(&w, "refusal"), &J::Null, "{enemy}: {}", get(&w, "refusal").pretty());
+            let after_f: &J = list(card_by_id(level(&w, "fight"), &cid), "fields").iter().find(|f| text(f, "key") == fkey).unwrap();
+            assert!(same(get(after_f, "value"), &target_val), "{enemy} {cid}.{fkey}: got {}, want {}", get(after_f, "value").pretty(), target_val.pretty());
+        }
+    }
+
+    #[test]
+    fn feat_blackboard_action_root_and_behavior_cards_in_view() {
+        let Some(mut rf) = game() else { return };
+        let base: &str = BASE;
+        let enemy: &str = ENEMY;
+        let es: Vec<Entry> = crate::sarc::parse(&rf.read_zs(&pk::pack_of(base)).unwrap()).unwrap();
+        let empty: Recipe = parse(&format!(r#"{{"format": 2, "enemy": "{enemy}", "base": "{base}", "changes": []}}"#)).unwrap();
+        let v: J = run(&es, &empty, None);
+        assert_eq!(get(&v, "refusal"), &J::Null, "{}", get(&v, "refusal").pretty());
+        let bcards: &[J] = list(&v, "behavior_cards");
+        let ids: Vec<String> = bcards.iter().map(|c| text(c, "id")).collect();
+        assert!(ids.contains(&"slope_alignment".to_string()) && ids.contains(&"ignore_indoor_check".to_string()), "{ids:?}");
+        let ar_rows: &[J] = list(&v, "action_root");
+        let run_row: &J = ar_rows.iter().find(|r| text(r, "row") == "Run").expect("Moblin Club action_root has Run");
+        let speed_f: &J = list(run_row, "fields").iter().find(|f| text(f, "key") == "SpeedMps").expect("Run has SpeedMps");
+        assert_eq!(get(speed_f, "read_only"), &J::Null);
+        assert_eq!(text(get(speed_f, "set"), "op"), "action_root");
+        assert_eq!(text(get(speed_f, "set"), "row"), "Run");
+        assert_eq!(text(get(speed_f, "set"), "prop"), "SpeedMps");
+        let ar_rec: Recipe = parse(&format!(
+            r#"{{"format": 2, "enemy": "{enemy}", "base": "{base}", "changes": [{{"op": "action_root", "row": "Run", "prop": "SpeedMps", "to": 7.5}}]}}"#
+        ))
+        .unwrap();
+        let w: J = run(&es, &ar_rec, None);
+        assert_eq!(get(&w, "refusal"), &J::Null, "{}", get(&w, "refusal").pretty());
+        let run_after: &J = list(&w, "action_root").iter().find(|r| text(r, "row") == "Run").unwrap();
+        let speed_after: &J = list(run_after, "fields").iter().find(|f| text(f, "key") == "SpeedMps").unwrap();
+        assert!(same(get(speed_after, "value"), &J::Num(7.5)), "{}", speed_after.pretty());
+        let bb_list: &[J] = list(level(&v, "fight"), "blackboard");
+        assert!(!bb_list.is_empty(), "fight level has blackboard entries");
+        let editable_bb: &J = bb_list.iter().find(|b| get(b, "read_only") == &J::Null && get(b, "set") != &J::Null).expect("editable blackboard entry");
+        assert_eq!(text(get(editable_bb, "set"), "op"), "blackboard");
+        for b in bb_list {
+            if get(b, "read_only") != &J::Null {
+                assert_eq!(get(b, "set"), &J::Null, "read-only bb must have set: null: {}", b.pretty());
+            }
         }
     }
 }
