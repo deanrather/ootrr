@@ -10169,7 +10169,7 @@
     },
     "scale": null,
     "needs": {
-      "clear_radius": 0.38,
+      "clear_radius": 2.0,
       "headroom": 2.4
     },
     "enters_voids": null,
