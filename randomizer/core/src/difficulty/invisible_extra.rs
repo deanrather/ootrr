@@ -94,10 +94,10 @@ impl Gate {
         if self.regions.is_empty() {
             return true;
         }
-        let (base, age): (&str, Option<usize>) = if let Some(b) = map.strip_suffix("_Child") {
-            (b, Some(0))
-        } else if let Some(b) = map.strip_suffix("_Adult") {
-            (b, Some(1))
+        let (base, age): (&str, Option<usize>) = if let Some(b) = map.strip_suffix("_Adult") {
+            (b, Some(crate::rules::Age::Adult.idx()))
+        } else if let Some(b) = map.strip_suffix("_Child") {
+            (b, Some(crate::rules::Age::Child.idx()))
         } else {
             (map, None)
         };
@@ -241,8 +241,11 @@ fn patch_map_actors(map: &str, list: &mut [Node], taggable: &Set<String>, vanill
             continue;
         };
         if vanilla_truth.contains(&gyaml) {
-            set_dyn_bool(a, KEY, true);
-            count += 1;
+            let h: u64 = a.get("Hash").and_then(u64_of).unwrap_or(0);
+            if gate.allows(map, h) {
+                set_dyn_bool(a, KEY, true);
+                count += 1;
+            }
             continue;
         }
         if !taggable.contains(&gyaml) {
@@ -450,11 +453,12 @@ mod tests {
         let vanilla_truth: Set<String> = ["Enemy_Keese_Truth", "Enemy_Skulltula_Truth"].into_iter().map(str::to_string).collect();
         let mut regions: Map<String, [Option<usize>; 2]> = Map::new();
         regions.insert("Kokiri Forest".to_string(), [Some(0), Some(0)]);
-        regions.insert("Gerudo Training Ground Lobby".to_string(), [None, Some(1)]);
+        regions.insert("Gerudo Training Ground Lobby".to_string(), [Some(1), None]);
         let mut by_map: Map<String, Vec<String>> = Map::new();
         by_map.insert("KokiriForest".to_string(), vec!["Kokiri Forest".to_string()]);
         by_map.insert("GerudoTrainingGround".to_string(), vec!["Gerudo Training Ground Lobby".to_string()]);
         let gate: Gate = Gate { threshold: Some(1), regions, by_hash: Map::new(), by_map };
+        assert!(!gate.allows("KokiriForest_Child", 10));
         assert!(!gate.allows("KokiriForest_Adult", 10));
         assert!(gate.allows("GerudoTrainingGround", 10));
 
