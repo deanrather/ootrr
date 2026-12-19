@@ -4,6 +4,7 @@ pub mod gates;
 pub mod hook;
 pub mod hurt;
 pub mod invisible;
+pub mod invisible_extra;
 pub mod backup;
 pub mod battle_bgm;
 pub mod bottle_notice;
@@ -182,7 +183,7 @@ pub struct Opts {
     pub minibosses_anywhere: bool,
     pub random_sizes: bool,
     pub one_hit: bool,
-    pub visible: bool,
+    pub invisible: invisible::Mode,
     pub forest_open: bool,
     pub shops: bool,
     pub mido_gone: bool,
@@ -193,7 +194,7 @@ pub struct Opts {
 
 impl Default for Opts {
     fn default() -> Opts {
-        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: false, random_sizes: false, one_hit: false, visible: false, fuses: false, mega_like: false, volvagia: false, forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off }
+        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: false, random_sizes: false, one_hit: false, invisible: invisible::Mode::Default, fuses: false, mega_like: false, volvagia: false, forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off }
     }
 }
 
@@ -346,8 +347,10 @@ impl Opts {
         if self.fairy_helps {
             out.push("When you use a bottled fairy, or one revives you, every enemy and boss that is awake heals to full health too.".to_string());
         }
-        if self.visible {
-            out.push(invisible::NOTE.to_string());
+        match self.invisible {
+            invisible::Mode::None => out.push(invisible::NOTE.to_string()),
+            invisible::Mode::Extra => out.push(invisible::EXTRA_NOTE.to_string()),
+            invisible::Mode::Default => {}
         }
         if self.random_sizes {
             out.push(SIZES_NOTE.to_string());
@@ -405,7 +408,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
             false
         })
     };
-    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: flag(MINIBOSSES_ANYWHERE), random_sizes: flag(RANDOM_SIZES), one_hit: flag(ONE_HIT), visible: false, fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off };
+    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: flag(MINIBOSSES_ANYWHERE), random_sizes: flag(RANDOM_SIZES), one_hit: flag(ONE_HIT), invisible: invisible::Mode::Default, fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off };
     let forest_open: bool = chosen(s.text(FOREST), bad).map(|t| t == "open").unwrap_or(true);
     let entrances: gates::Shuffle = chosen(s.text(ENTRANCES), bad).map(|t| gates::Shuffle::from_setting(t)).unwrap_or(gates::Shuffle::Wide);
     let shops: bool = chosen(s.text(crate::shops::plan::SETTING), bad).map(|t| t != "off").unwrap_or(false);
@@ -422,8 +425,8 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
     };
     let timers: i64 = chosen(s.text(timers::SETTING), bad).and_then(timers::percent).unwrap_or(NORMAL);
     let insanity: crate::slice::support::Mode = crate::enemy_insanity::plan::read(s, bad);
-    let visible: bool = chosen(s.text(INVISIBLE), bad).is_some_and(|t| t == invisible::NONE);
-    Opts { extra, mix, groups, timers, encounters: extra > 0, forest_open, mido_gone, entrances, shops, insanity, visible, ..o }
+    let invisible: invisible::Mode = chosen(s.text(INVISIBLE), bad).map(invisible::Mode::from_setting).unwrap_or_default();
+    Opts { extra, mix, groups, timers, encounters: extra > 0, forest_open, mido_gone, entrances, shops, insanity, invisible, ..o }
 
 }
 
@@ -1100,12 +1103,16 @@ mod tests {
         let mut bad: Vec<String> = Vec::new();
         let mut s: Settings = Settings::default();
         let o: Opts = read(&s, &mut bad);
-        assert!(bad.is_empty() && !o.visible);
-        assert!(!o.notes().iter().any(|n| n == invisible::NOTE));
+        assert!(bad.is_empty() && o.invisible == invisible::Mode::Default);
+        assert!(!o.notes().iter().any(|n| n == invisible::NOTE || n == invisible::EXTRA_NOTE));
         s.set(INVISIBLE, Value::s(invisible::NONE)).unwrap();
         let o: Opts = read(&s, &mut bad);
-        assert!(bad.is_empty() && o.visible);
+        assert!(bad.is_empty() && o.invisible == invisible::Mode::None);
         assert_eq!(o.notes(), vec![invisible::NOTE.to_string()]);
+        s.set(INVISIBLE, Value::s(invisible::EXTRA)).unwrap();
+        let o: Opts = read(&s, &mut bad);
+        assert!(bad.is_empty() && o.invisible == invisible::Mode::Extra);
+        assert_eq!(o.notes(), vec![invisible::EXTRA_NOTE.to_string()]);
     }
 
     #[test]

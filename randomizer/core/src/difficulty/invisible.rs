@@ -11,11 +11,32 @@ use crate::rsizetable::{self, Rst};
 use crate::staging::Out;
 use crate::zs;
 
+pub const DEFAULT: &str = "default";
 pub const NONE: &str = "none";
+pub const EXTRA: &str = "extra";
 pub const FLAG: &str = "IsAppearWithGlassTruth";
 pub const BIT: &str = "AppearWithGlassTruth";
 pub const ENEMY: &str = "Enemy_";
 pub const NOTE: &str = "No enemy needs the Lens of Truth to be seen: the Keese, Skulltulas and Floormasters that only show through the Lens, and Bongo Bongo, are seen without it. Logic still asks for the Lens where it did.";
+pub const EXTRA_NOTE: &str = "Once you own the Lens of Truth and magic, about a quarter of ordinary enemies can only be seen through the Lens. Bosses, minibosses and room-counted enemies stay visible.";
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Mode {
+    #[default]
+    Default,
+    None,
+    Extra,
+}
+
+impl Mode {
+    pub fn from_setting(s: &str) -> Self {
+        match s {
+            NONE => Self::None,
+            EXTRA => Self::Extra,
+            _ => Self::Default,
+        }
+    }
+}
 
 pub fn lens_only_enemies(game: &Byml) -> Vec<String> {
     game.root.as_arr().unwrap_or(&[]).iter().filter(|r| r.get(FLAG) == Some(&Node::Bool(true))).filter_map(rows::id).filter(|n| n.starts_with(ENEMY)).map(str::to_string).collect()

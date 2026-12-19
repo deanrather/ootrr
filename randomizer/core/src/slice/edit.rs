@@ -973,8 +973,14 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     if let Some(t) = p.difficulty.sizes()? {
         extra += crate::difficulty::size_place::write(&mut rf, &pk, &mut rst, &sized_placed, t, p.difficulty.pin_life())?;
     }
-    if p.difficulty.visible {
-        extra += crate::difficulty::invisible::write(&mut rf, &pk, &mut rst)?;
+    match p.difficulty.invisible {
+        crate::difficulty::invisible::Mode::None => {
+            extra += crate::difficulty::invisible::write(&mut rf, &pk, &mut rst)?;
+        }
+        crate::difficulty::invisible::Mode::Extra => {
+            extra += crate::difficulty::invisible_extra::write(&mut rf, &pk, &mut rst, &seed.seed)?;
+        }
+        crate::difficulty::invisible::Mode::Default => {}
     }
     if p.open.epona {
         extra += crate::open_world::write_epona_event(&mut rf, &pk, &mut rst)?;
