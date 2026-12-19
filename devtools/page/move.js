@@ -37,7 +37,7 @@ function mvHint() {
   if (!n) return "";
   return `${n} selected. Drag moves, drag the arrow tip or Q and E turn, Delete removes, Shift+click adds or drops one, Ctrl+Z undoes.`;
 }
-function mvRefresh() { emPlaceLine(); emInfo(); touch(); }
+function mvRefresh() { emPlaceLine(); emInfo(); if (typeof rebuild === "function" && S.look && S.look.boxes) rebuild(); touch(); }
 function mvClear() { if (!MV.picked.size) return; MV.picked = new Set(); mvRefresh(); }
 function mvTurn(a, d) {
   let v = (a + d) % (2 * Math.PI);
@@ -111,11 +111,12 @@ function mvApplyDrag() {
     const delta = Math.atan2(dx, dz) - ref.rot;
     for (const r of EM.rows) { const o = d.orig.get(r.id); if (o) r.rot_y = mvTurnVal(r, o.raw, delta); }
   }
-  d.moved = true; touch();
+  d.moved = true; if (typeof rebuild === "function" && S.look && S.look.boxes) rebuild(); touch();
 }
 
 function mvRestore(d) {
   for (const r of EM.rows) { const o = d.orig.get(r.id); if (o) { r.pos = o.pos; r.rot_y = o.raw; } }
+  if (typeof rebuild === "function" && S.look && S.look.boxes) rebuild();
 }
 
 async function mvReload() {

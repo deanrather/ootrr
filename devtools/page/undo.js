@@ -109,6 +109,7 @@ function undoSync(r, j) {
         if (at >= 0) { EM.baseRows[at] = { ...EM.baseRows[at], ...row }; for (const k of ["gate", "behavior", "always"]) if (!(k in row)) delete EM.baseRows[at][k]; } else EM.baseRows.push(row);
       }
       emSyncRows();
+      if (typeof rebuild === "function" && S.look && S.look.boxes) rebuild();
     }
     return;
   }

@@ -1584,3 +1584,58 @@ test("20. collapsible Placement and Gates sections auto-expand based on selectio
   assert.equal(sg.open, true);
   assert.equal(gatesSlot.parentNode, sg);
 });
+
+test("21. moving/deleting enemies rebuilds enemy outline boxes and drawGates connects wall to trigger zone", async () => {
+  const srv = makeServer({
+    placements: [
+      { id: "p1", kind: "Enemy_Keese", origin: "hand", pos: [0, 0, 0], rot_y: 0, age: "child", room: 0 },
+    ],
+    gates: {
+      "extra/gate_01": {
+        map: "KokiriForest",
+        watches: [],
+        wall: {
+          name: "Forest Gate",
+          map: "KokiriForest_Child",
+          walls: [[[0, 0, 0], [4, 0, 0]]],
+          held: false,
+          spot: [2, 0, 2],
+          zone: { center: [2, 0, 6], half: [2, 2], height: 8, yaw: 0 },
+        },
+      },
+    },
+  });
+  let rebuilds = 0;
+  const ctx = loadApp(srv.fetch, { rebuild: () => { rebuilds++; } });
+  seedGateState(ctx, srv);
+  ctx.S.look.boxes = true;
+  ctx.MV.picked = new Set(["p1"]);
+  ctx.MV.map = "KokiriForest_Child";
+
+  ctx.MV.drag = { kind: "move", g0: [0, 0, 0], orig: new Map([["p1", { pos: [0, 0, 0], rot: 0, raw: 0 }]]), ref: ctx.EM.rows[0], moved: false };
+  ctx.MV.mouse = [410, 310];
+  ctx.mvApplyDrag();
+  assert.ok(rebuilds >= 1, "dragging an enemy rebuilds outline boxes");
+  ctx.MV.drag = null;
+
+  const beforeDel = rebuilds;
+  await ctx.mvDelete();
+  assert.ok(rebuilds > beforeDel, "deleting an enemy rebuilds outline boxes");
+
+  const dashes = [];
+  let lines = 0;
+  const fakeG = {
+    setLineDash(d) { dashes.push(d.slice()); },
+    beginPath() {},
+    moveTo() {},
+    lineTo() { lines++; },
+    closePath() {},
+    fill() {},
+    stroke() {},
+    strokeText() {},
+    fillText() {},
+  };
+  ctx.drawGates(ctx.frame(), fakeG);
+  assert.ok(dashes.some(d => d.length === 2 && d[0] === 4 && d[1] === 4), "drawGates uses dotted [4, 4] dash for wall-to-zone connector");
+  assert.ok(lines > 0);
+});

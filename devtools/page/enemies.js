@@ -402,6 +402,16 @@ function drawGates(F, g) {
       g.lineWidth = 1 * k;
       for (let i = 0; i < 4; i++) emLine(F, g, z[i], emUp(z[i], h));
     }
+    if (gt.zone && gt.walls && gt.walls.length) {
+      const zc = emAnchor(gt);
+      if (zc) {
+        g.setLineDash([4 * k, 4 * k]); g.strokeStyle = colour; g.lineWidth = (sel ? 2.5 : 1.5) * k;
+        for (const w of gt.walls) {
+          const wm = [(w[0][0] + w[1][0]) / 2, (w[0][1] + w[1][1]) / 2 + 1.5, (w[0][2] + w[1][2]) / 2];
+          emLine(F, g, wm, zc);
+        }
+      }
+    }
     g.setLineDash([6 * k, 5 * k]); g.lineWidth = 1.5 * k; g.strokeStyle = EM_GUARD;
     const a = emAnchor(gt);
     if (a && EM.open) for (const r of emGuards(gt)) if (emShown(r)) emLine(F, g, a, r.pos);
@@ -614,7 +624,7 @@ async function emPlace(x, y, aim) {
     undoPush(`placed ${kind}`, [{ kind: "placement", map: undoBase(name), id: j.record.id, before: null, after: j.record, rev: j.rev }]);
     const kept = turned && Math.abs(j.record.rot_y - body.rot_y) > 0.002;
     emSay(`Placed ${kind}, room ${j.record.room === null ? "none" : j.record.room}, at ${j.record.pos.map(v => v.toFixed(1)).join(", ")}.` + (kept ? " It faces out of the wall: a wall kind takes its facing from the wall, so the drag did not turn it." : "") + (j.warning ? " " + j.warning : ""), !!j.warning);
-    emShow(); touch();
+    emShow(); if (typeof rebuild === "function" && S.look && S.look.boxes) rebuild(); touch();
   } catch (e) { emSay(e.message, true); }
   EM.busy = false;
 }

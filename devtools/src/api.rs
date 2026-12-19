@@ -161,11 +161,10 @@ fn refs(v: &[String]) -> Vec<&str> {
     v.iter().map(String::as_str).collect()
 }
 
-fn is_longshot_get(path: &str) -> bool {
+fn is_data_edit_get(path: &str) -> bool {
     matches!(
         path,
-        "/api/warp"
-            | "/api/placements"
+        "/api/placements"
             | "/api/gates"
             | "/api/gates/zone-check"
             | "/api/gates/zone-new"
@@ -174,12 +173,19 @@ fn is_longshot_get(path: &str) -> bool {
             | "/api/enemies/gates"
             | "/api/enemies/goal"
             | "/api/enemies/kinds"
-            | "/api/enemies/fills"
-            | "/api/enemies/fill"
             | "/api/silver-rooms"
             | "/api/silver/targets"
             | "/api/gs/state"
             | "/api/gs/map"
+    )
+}
+
+fn is_longshot_get(path: &str) -> bool {
+    matches!(
+        path,
+        "/api/warp"
+            | "/api/enemies/fills"
+            | "/api/enemies/fill"
             | "/api/skin/recipes"
             | "/api/flags/live"
             | "/api/graph/live"
@@ -210,6 +216,22 @@ fn press_line(ms: i64, r: &Req, a: &Answer) -> String {
     format!("press {ms} {} {} -> {} {}", r.path, cut(&r.body), a.status, cut(&a.body))
 }
 
+fn is_data_edit_post(path: &str) -> bool {
+    matches!(
+        path,
+        "/api/placements/edit"
+            | "/api/gates/edit"
+            | "/api/gates/chest"
+            | "/api/enemies/reshuffle"
+            | "/api/enemies/place"
+            | "/api/enemies/copy-age"
+            | "/api/enemies/room"
+            | "/api/silver-rooms"
+            | "/api/gs/save"
+            | "/api/gs/check-spot"
+    )
+}
+
 fn is_longshot_post(path: &str) -> bool {
     matches!(
         path,
@@ -225,16 +247,6 @@ fn is_longshot_post(path: &str) -> bool {
             | "/api/skin/mod"
             | "/api/ui/layout"
             | "/api/editor/game"
-            | "/api/placements/edit"
-            | "/api/gates/edit"
-            | "/api/gates/chest"
-            | "/api/enemies/reshuffle"
-            | "/api/enemies/place"
-            | "/api/enemies/copy-age"
-            | "/api/enemies/room"
-            | "/api/silver-rooms"
-            | "/api/gs/save"
-            | "/api/gs/check-spot"
     )
 }
 
@@ -395,8 +407,15 @@ impl Api {
         self.remake_dir().and_then(|d| d.parent().map(P::to_path_buf))
     }
 
+    fn data_edit_on(&self) -> bool {
+        self.longshot_mod_on()
+            || self.current_data_dir().is_some_and(|dd| dd.join("enemy_placements.json").is_file() || dd.join("gates.json").is_file())
+    }
+
     fn require_enemy_repo_root(&self) -> Hr<PB> {
-        self.require_longshot_mod()?;
+        if !self.data_edit_on() {
+            return Err(Fail::new(404, "requires --data or --longshot-mod"));
+        }
         self.enemy_repo_root().ok_or_else(|| Fail::new(404, "no enemy data folder found"))
     }
 
@@ -522,7 +541,7 @@ impl Api {
     }
 
     fn silver_file(&self) -> Hr<PB> {
-        Ok(crate::silver_rooms::path(self.require_longshot_mod()?))
+        Ok(crate::silver_rooms::path(&self.require_enemy_repo_root()?))
     }
 
     fn silver_post(&self, j: &Json) -> Hr<Answer> {
@@ -1345,6 +1364,7 @@ impl Api {
             .with("desktop", self.desktop.into())
             .with("live", (self.desktop && self.look).into())
             .with("longshot_mod", self.longshot_mod_on().into())
+            .with("data_edit", self.data_edit_on().into())
             .with("open", g.is_some().into())
             .with("game", g.as_ref().map(|s| Json::from(s.name.as_str())).unwrap_or(Json::Null))
             .with("game_path", paths.game.as_str().into())
@@ -1359,6 +1379,9 @@ impl Api {
     fn get(&self, r: &Req) -> Hr<Answer> {
         if is_longshot_get(&r.path) {
             self.require_longshot_mod()?;
+        }
+        if is_data_edit_get(&r.path) && !self.data_edit_on() {
+            return Err(Fail::new(404, "requires --data or --longshot-mod"));
         }
         let p = |k: &str| r.param(k).ok_or_else(|| Fail::bad(&format!("{k} is missing")));
         Ok(match r.path.as_str() {
@@ -1769,6 +1792,9 @@ impl Api {
     fn post(&self, r: &Req) -> Hr<Answer> {
         if is_longshot_post(&r.path) {
             self.require_longshot_mod()?;
+        }
+        if is_data_edit_post(&r.path) && !self.data_edit_on() {
+            return Err(Fail::new(404, "requires --data or --longshot-mod"));
         }
         if is_game_press(&r.path) && r.head("origin") != Some(own_origin(r).as_str()) {
             return Err(Fail::deny("a game action is sent from this program's own page only"));
@@ -3237,6 +3263,20 @@ mod tests {
         assert_ne!(a.answer(&rq("GET", "/api/logic-win/pool", &[], "")).status, 404);
         assert_ne!(a.answer(&rq("GET", "/api/enemies/difficulty", &[], "")).status, 404);
         assert_ne!(a.answer(&rq("POST", "/api/enemies/difficulty", &[("content-type", "application/json"), own], "{}")).status, 404);
+        let dd: PB = tools_dir("data-only-unlock");
+        let _ = std::fs::create_dir_all(&dd);
+        let _ = std::fs::write(dd.join("gates.json"), "{}");
+        let _ = std::fs::write(dd.join("enemy_placements.json"), "[]");
+        let da: Api = Api::new(true, true).with_data_dir(Some(dd.clone()));
+        assert_eq!(da.info().get("longshot_mod").and_then(Json::as_bool), Some(false));
+        assert_eq!(da.info().get("data_edit").and_then(Json::as_bool), Some(true));
+        for path in ["/api/gates", "/api/placements", "/api/enemies/gates", "/api/silver-rooms", "/api/gs/state"] {
+            assert_ne!(da.answer(&rq("GET", path, &[], "")).status, 404, "data_dir unlocks {path}");
+        }
+        for path in ["/api/warp", "/api/skin/recipes", "/api/ui/layout"] {
+            assert_eq!(da.answer(&rq("GET", path, &[], "")).status, 404, "{path} still needs --longshot-mod");
+        }
+        let _ = std::fs::remove_dir_all(&dd);
         let d: PB = tools_dir("tables-no-modkit");
         assert_eq!(a.with_data_dir(Some(d.clone())).tables_data_dir(), None);
         let _ = std::fs::remove_dir_all(&d);
