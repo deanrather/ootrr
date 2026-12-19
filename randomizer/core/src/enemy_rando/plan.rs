@@ -438,7 +438,6 @@ pub struct Add {
 }
 
 pub const MAX_EXTRAS_PER_ROOM: usize = 12;
-pub const EXTRA_MINIBOSS_PCT: i64 = 400;
 pub const NEAR_RADIUS_SQ: f64 = 80.0 * 80.0;
 pub const MAX_NEAR_ENEMIES: usize = 120;
 
@@ -589,7 +588,7 @@ pub fn extras_with(seed: &str, mix: Mix, extra_pct: i64, d: &Data, groups: Optio
     let mut out: Vec<Add> = Vec::with_capacity(active.len());
     for p in active {
         let mut kind: &str = if p.always { p.kind.as_str() } else { extra_kind_remap(p.kind.as_str()) };
-        let mb_ok: bool = p.always || (extra_pct >= EXTRA_MINIBOSS_PCT && !(p.map == "KokiriForest" && p.age != Age::Adult));
+        let mb_ok: bool = p.always || !(p.map == "KokiriForest" && p.age != Age::Adult);
         let mut r: Rng = Rng::from_text(&format!("enemy-extra|{seed}|{}", p.id));
         let swappable: bool = mix.on() && p.can_be_swapped;
         if swappable {
@@ -1791,37 +1790,30 @@ mod tests {
     }
 
     #[test]
-    fn extra_fill_remaps_unplaceable_kinds_and_gates_minibosses_to_5x() {
+    fn extra_fill_remaps_unplaceable_kinds_and_allows_minibosses_at_any_pct() {
         let d: &Data = data();
         let always_ids: Set<&str> = always(d).map(|p| p.id.as_str()).collect();
-        let low: Vec<Add> = extras("reg-305-seed", Mix::Vanilla, 200, d).unwrap();
-        assert!(!low.is_empty());
-        for a in &low {
-            if always_ids.contains(a.id.as_str()) {
-                continue;
-            }
-            assert_ne!(a.kind, "Enemy_Guay_Fixed");
-            assert_ne!(a.kind, "Enemy_Wallmaster");
-            let k: &Kind = d.kind(&a.kind).expect("extra kind");
-            assert!(k.can_be_randomly_placed, "unplaceable extra kind {}", a.kind);
-            assert!(!k.is_miniboss(), "miniboss {} appeared at 2x ({})", a.kind, a.map);
-        }
-        let high: Vec<Add> = extras("reg-305-seed", Mix::Vanilla, 500, d).unwrap();
         let g: Map<String, Placement> = fill_map("reg-305-seed");
-        let mut high_mb: usize = 0;
-        for a in &high {
-            if always_ids.contains(a.id.as_str()) {
-                continue;
+        for pct in [200, 500] {
+            let adds: Vec<Add> = extras("reg-305-seed", Mix::Vanilla, pct, d).unwrap();
+            assert!(!adds.is_empty());
+            let mut mb: usize = 0;
+            for a in &adds {
+                if always_ids.contains(a.id.as_str()) {
+                    continue;
+                }
+                assert_ne!(a.kind, "Enemy_Guay_Fixed");
+                assert_ne!(a.kind, "Enemy_Wallmaster");
+                let k: &Kind = d.kind(&a.kind).expect("extra kind");
+                let fp: &Placement = find_extra(d, &g, &a.id);
+                assert!(k.can_be_randomly_placed, "unplaceable extra kind {}", a.kind);
+                assert!(age_fits(k, fp, false), "extra {} does not fit age {:?} on {}", a.kind, fp.age, a.map);
+                if k.is_miniboss() {
+                    mb += 1;
+                }
             }
-            let k: &Kind = d.kind(&a.kind).expect("extra kind");
-            let fp: &Placement = find_extra(d, &g, &a.id);
-            assert!(k.can_be_randomly_placed, "unplaceable extra kind {}", a.kind);
-            assert!(age_fits(k, fp, false), "extra {} does not fit age {:?} on {}", a.kind, fp.age, a.map);
-            if k.is_miniboss() {
-                high_mb += 1;
-            }
+            assert!(mb > 0, "expected minibosses at extra_pct={pct}");
         }
-        assert!(high_mb > 0, "expected minibosses at 5x+");
     }
 
     #[test]
