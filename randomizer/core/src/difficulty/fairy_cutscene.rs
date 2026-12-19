@@ -48,11 +48,12 @@ const IDLE: &str = "ExecuteGenericDummyAction";
 const SLEEP: &str = "OneShotActorSleepThis";
 const SEQUENTIAL: u16 = 2;
 
-const FLY_FRAMES: f32 = 60.0;
-const FLY_RATIO: f32 = 0.10;
-const LINK_WAIT_FRAMES: i32 = 75;
-const CAM_FRAMES: i32 = 75;
-const HOLD_FRAMES: i32 = 195;
+const FLY_FRAMES: f32 = 45.0;
+const FLY_RATIO: f32 = 0.14;
+const SPIRAL_RATE: f32 = 0.75;
+const LINK_WAIT_FRAMES: i32 = 60;
+const CAM_FRAMES: i32 = 60;
+const HOLD_FRAMES: i32 = 120;
 pub const PLAYER_HEAP: i32 = 0x4000;
 pub const FAIRY_HEAP: i32 = 0x8000;
 
@@ -302,7 +303,7 @@ fn play_resurrection(a: &mut Ainb, seed: &str) -> Res<usize> {
         &Spec::node(PLAY_AS, seed)
             .prop(1, "BusyUntilFinished", flag(true))
             .prop(1, "IsIgnoreSameCommand", flag(false))
-            .prop(2, "PlayRate", 1.0f32.to_le_bytes().to_vec())
+            .prop(2, "PlayRate", SPIRAL_RATE.to_le_bytes().to_vec())
             .prop(3, "ASCommand", res_cmd)
             .prop(3, "Partial", empty_str),
     )
@@ -465,8 +466,8 @@ fn clone_cam_params(f: &Flow) -> Res<Cont> {
     set_item(&mut c, "AtVectorSetType", Val::Int(3));
     set_item(&mut c, "Actor1ActorName", Val::Str(REVIVAL_ACTOR.to_string()));
     set_item(&mut c, "Actor1InstanceName", Val::Str(String::new()));
-    set_item(&mut c, "PosVector", Val::Floats(vec![0.0, 2.2, -4.5]));
-    set_item(&mut c, "AtVector", Val::Floats(vec![0.0, 0.8, 0.0]));
+    set_item(&mut c, "PosVector", Val::Floats(vec![0.0, 1.82, -3.45]));
+    set_item(&mut c, "AtVector", Val::Floats(vec![0.0, 1.21, 0.0]));
     set_item(&mut c, "IsIgnorePosVectorReferenceActorRot", Val::Bool(TRUE));
     set_item(&mut c, "IsIgnoreAtVectorReferenceActorRot", Val::Bool(TRUE));
     set_item(&mut c, "IsAtVectorReferenceActorPosOnce", Val::Bool(FALSE));
