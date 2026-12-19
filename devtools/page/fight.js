@@ -1,5 +1,5 @@
 "use strict";
-const FT = { enemy: "Enemy_C_MoblinClub", enemies: [], view: null, recipe: null, saved: null, open: [], past: [], next: [], want: null, busy: false, msg: null, tell: "", adding: null, help: false, clip: null, mouse: null, sel: new Set(), anim: null, animTimer: null, untested: false, error: "", level: "", card: "", zoom: 1, fit: true, refit: true, pos: {}, loaded: false, loading: null, ui: null, try: null, tryGone: false, tryAsk: false, tryTimer: null, tryN: 0 };
+const FT = { enemy: "Enemy_C_MoblinClub", enemies: [], view: null, recipe: null, saved: null, open: [], past: [], next: [], want: null, busy: false, msg: null, tell: "", adding: null, help: false, clip: null, mouse: null, sel: new Set(), anim: null, animTimer: null, animGone: false, untested: false, error: "", level: "", card: "", zoom: 1, fit: true, refit: true, pos: {}, loaded: false, loading: null, ui: null, try: null, tryGone: false, tryAsk: false, tryTimer: null, tryN: 0 };
 const FT_TRY_LINE = { done: "ft-ok", starting: "", changing: "", open: "", restart: "ft-note", failed: "ft-bad", other: "ft-note" };
 const FT_TRY_OFF = ["starting", "changing", "off", "other"];
 const FT_SVG = "http://www.w3.org/2000/svg";
@@ -83,19 +83,44 @@ function ftIsOpen(open, level, card, exit) {
   return open.some(o => o.level === level && o.card === card && o.exit === exit);
 }
 
+function ftEvenWeights(n) {
+  const k = Math.max(2, Math.min(8, Math.round(n)));
+  const base = Math.floor(100 / k), rem = 100 - base * k;
+  return Array.from({ length: k }, (_, i) => base + (i < rem ? 1 : 0));
+}
+
+function ftRebalanceWeights(ws, idx, nextVal) {
+  const out = ws.slice();
+  const v = Math.max(0, Math.min(100, Math.round(nextVal)));
+  out[idx] = v;
+  const rem = 100 - v;
+  const others = out.map((_, i) => i).filter(i => i !== idx);
+  const sum = others.reduce((a, i) => a + ws[i], 0);
+  const raw = others.map(i => ({ i, val: sum > 0 ? (ws[i] * rem) / sum : rem / others.length }));
+  let left = rem;
+  for (const r of raw) { r.fl = Math.floor(r.val); r.fr = r.val - r.fl; left -= r.fl; }
+  raw.sort((a, b) => b.fr - a.fr || a.i - b.i);
+  for (let k = 0; k < left && k < raw.length; k++) raw[k].fl += 1;
+  for (const r of raw) out[r.i] = r.fl;
+  return out;
+}
+
+function ftCardWeights(c) {
+  if (Array.isArray(c.weights) && c.weights.length >= 2) return c.weights.slice();
+  const f = (c.fields || []).find(x => x.key === "chance");
+  const raw = f && typeof f.value === "number" ? f.value : 50;
+  const a = Math.max(0, Math.min(100, Math.round(raw)));
+  return [a, 100 - a];
+}
+
 function ftExits(lv, c) {
-  let pct = null;
-  if (c.card === "at_random") {
-    const f = (c.fields || []).find(x => x.key === "chance");
-    const raw = f && typeof f.value === "number" ? f.value : 50;
-    const a = Math.max(0, Math.min(100, Math.round(raw * 10) / 10));
-    pct = [a + "%", Math.round((100 - a) * 10) / 10 + "%"];
-  }
-  const xs = (c.exits || []).map(e => {
+  const pct = c.card === "at_random" ? ftCardWeights(c).map(w => w + "%") : null;
+  const xs = (c.exits || []).map((e, i) => {
     let label = e.label;
     if (pct) {
       if (e.name === "if_true" || e.label === "yes") label = pct[0];
       else if (e.name === "if_false" || e.label === "no") label = pct[1];
+      else if (pct[i] !== undefined) label = pct[i];
     }
     if (ftIsOpen(FT.open, lv.id, c.id, e.name)) return { ...e, label, to: null, cut: true };
     if (e.open && !e.to && e.edge && e.edge.exit === "+") return { ...e, label: "empty", empty: true };
@@ -304,6 +329,8 @@ function ftKeys(e) {
       e.preventDefault();
       const vals = {};
       for (const f of c.fields || []) if (f.set && !f.read_only && !f.fixed && f.value !== null && f.value !== undefined) vals[f.key] = ftStore(f.value, f.scale);
+      if (c.card === "at_random" && Array.isArray(c.weights) && c.weights.length >= 2) { delete vals.chance; vals.weights = c.weights.join(","); }
+      if ((c.card === "stand_still" || c.card === "look_around") && typeof c.duration === "number" && c.duration > 0) vals.duration = c.duration;
       FT.clip = { card: c.card, title: c.title, values: vals };
       FT.tell = "Copied “" + c.title + "” — press Ctrl+V to paste under cursor.";
       ftDrawNotes();
@@ -644,6 +671,9 @@ function ftHeadDrag(ev, lv, c, d) {
 }
 
 function ftDurInfo(c) {
+  if (typeof c.duration === "number" && c.duration > 0) {
+    return { text: (c.duration / 60).toFixed(1) + "s", tip: c.duration + " frames @ 60 fps" };
+  }
   const fs = c.fields || [];
   const val = k => { const f = fs.find(x => x.key === k || x.name.toLowerCase() === k); return f && typeof f.value === "number" ? f.value : null; };
   if (c.card === "wait_frames" || c.game_name === "ExecuteGenericCounter") {
@@ -655,7 +685,7 @@ function ftDurInfo(c) {
     if (a !== null && b !== null && b >= a) return { text: ((b - a) / 60).toFixed(1) + "s", tip: "Frames " + a + "–" + b + " (" + (b - a) + " frames @ 60 fps)" };
   }
   if (c.title === "Swing the club") return { text: "1.3s", tip: "75 frames @ 60 fps" };
-  if (c.title === "Stand still" || c.title === "Look around") return { text: "∞", tip: "Loops until interrupted (no fixed duration)" };
+  if (c.title === "Stand still" || c.title === "Look around") return { text: "∞", tip: "Loops until interrupted (set Duration > 0 to limit)" };
   return null;
 }
 
@@ -920,7 +950,45 @@ function ftSideCard(s, c, lv) {
       s.append(b);
     }
   }
-  if (c.fields && c.fields.length) {
+  if (c.card === "at_random" && FT.recipe) {
+    const ws = ftCardWeights(c);
+    s.append(ftEl("h4", "", "Outcomes (100% total)"));
+    ws.forEach((w, i) => {
+      const wrap = ftEl("div", "ft-wrow");
+      const dec = ftButton("−", "Decrease outcome " + (i + 1) + " by 1%", w <= 0, () => ftSetWeights(lv, c, ftRebalanceWeights(ws, i, w - 1), -1));
+      const inp = ftEl("input", "ft-input");
+      inp.type = "number";
+      inp.min = "0";
+      inp.max = "100";
+      inp.step = "1";
+      inp.value = String(w);
+      inp.style.width = "54px";
+      inp.addEventListener("change", () => {
+        const n = Number(inp.value);
+        if (!Number.isFinite(n)) { inp.value = String(w); return; }
+        ftSetWeights(lv, c, ftRebalanceWeights(ws, i, n), -1);
+      });
+      const inc = ftButton("+", "Increase outcome " + (i + 1) + " by 1%", w >= 100, () => ftSetWeights(lv, c, ftRebalanceWeights(ws, i, w + 1), -1));
+      wrap.append(dec, inp, ftEl("span", "soft", "%"), inc);
+      if (ws.length > 2) {
+        const rm = ftButton("×", "Remove outcome " + (i + 1), false, () => ftSetWeights(lv, c, ftEvenWeights(ws.length - 1), i));
+        wrap.append(rm);
+      }
+      s.append(ftRow("Outcome " + (i + 1), wrap));
+    });
+    const acts = ftEl("div", "ft-wrow");
+    acts.append(
+      ftButton("+ Add outcome", ws.length >= 8 ? "Maximum 8 outcomes" : "Add another outcome (re-distributes evenly)", ws.length >= 8, () => ftSetWeights(lv, c, ftEvenWeights(ws.length + 1), -1)),
+      ftButton("Even split", "Distribute all outcomes evenly", false, () => ftSetWeights(lv, c, ftEvenWeights(ws.length), -1))
+    );
+    s.append(acts);
+  } else if ((c.card === "stand_still" || c.card === "look_around") && FT.recipe) {
+    const dur = typeof c.duration === "number" ? c.duration : 0;
+    s.append(ftEl("h4", "", "Values"));
+    const inp = ftInput(dur, null, x => ftSetDuration(lv, c, x));
+    s.append(ftRow("Duration (frames)", inp));
+    s.append(ftEl("div", "ft-why", dur > 0 ? (dur / 60).toFixed(1) + "s at 60 fps. Set to 0 to loop until interrupted." : "0 = ∞ (loops until interrupted). Set > 0 to end after N frames."));
+  } else if (c.fields && c.fields.length) {
     s.append(ftEl("h4", "", "Values"));
     for (const f of c.fields) s.append(ftField(f));
   }
@@ -949,6 +1017,16 @@ function ftSideCard(s, c, lv) {
   if (rows.length) s.append(ftFold("Engine details", rows));
 }
 
+function ftOvVal(path) {
+  const ov = FT.view && FT.view.overview;
+  if (!ov) return null;
+  for (const o of (ov.arrows || []).concat(ov.states || [])) {
+    const hit = (o.values || []).find(v => v.set && (v.set.paths || []).includes(path));
+    if (hit) return hit;
+  }
+  return null;
+}
+
 function ftOvValue(s, x) {
   const unit = !x.unit ? "" : x.unit.startsWith("°") ? x.unit : " " + x.unit;
   const edit = x.set && !x.read_only && FT.recipe;
@@ -956,6 +1034,12 @@ function ftOvValue(s, x) {
   s.append(ftRow(x.name + (edit && x.unit ? " (" + x.unit + ")" : ""), value, x.not_tried ? [ftUntried()] : []));
   if (x.changed) s.append(ftEl("div", "ft-why", "Default: " + ftNum(x.base) + unit));
   if (x.read_only) s.append(ftEl("div", "ft-why", "Read only: " + x.read_only));
+  if (x.set && (x.set.paths || []).includes("SightParam/TrackHorizontalRange")) {
+    const sight = ftOvVal("SightParam/DiscoverHorizontalRange");
+    if (sight && typeof sight.value === "number" && typeof x.value === "number" && sight.value > x.value) {
+      s.append(ftEl("div", "ft-why", "Warning: Lose-sight distance is lower than Sight distance — enemy may immediately drop aggro."));
+    }
+  }
 }
 
 function ftOvPick(o) {
@@ -1214,6 +1298,57 @@ function ftRemove(level, card) {
   return ftEdit(s => { s.recipe.changes.push({ op: "remove", in: lv.graph, node: c.remove.node }); return s; });
 }
 
+function ftSetWeights(lv, c, nextWs, dropIdx) {
+  const oldLen = ftCardWeights(c).length, newLen = nextWs.length;
+  const oldIdx = name => (name === "if_true" ? 0 : name === "if_false" ? 1 : /^o\d+$/.test(name) ? Number(name.slice(1)) : -1);
+  const nameOf = i => (newLen === 2 ? (i === 0 ? "if_true" : "if_false") : "o" + i);
+  return ftEdit(s => {
+    const add = s.recipe.changes.find(x => x.op === "add" && x.in === lv.graph && x.id === c.node);
+    if (!add) return s;
+    add.values = Object.assign({}, add.values || {}, { weights: nextWs.join(",") });
+    delete add.values.chance;
+    const kept = [];
+    const seen = new Set();
+    for (const x of s.recipe.changes) {
+      if (x.op === "set" && x.in === lv.graph && x.node === c.node && x.value === "chance") continue;
+      if (x.op === "link" && x.in === lv.graph && x.from === c.node) {
+        const oi = oldIdx(x.exit || "");
+        if (oi < 0 || oi === dropIdx) continue;
+        const ni = dropIdx >= 0 && oi > dropIdx ? oi - 1 : oi;
+        if (ni >= newLen) continue;
+        const ex = nameOf(ni);
+        kept.push({ ...x, exit: ex });
+        seen.add(ex);
+        continue;
+      }
+      kept.push(x);
+    }
+    for (let i = 0; i < newLen; i++) {
+      const ex = nameOf(i);
+      if (!seen.has(ex)) {
+        kept.push({ op: "link", in: lv.graph, from: c.node, exit: ex, to: "end" });
+        if (i >= oldLen) s.open = ftShut(s, lv.id, c.id, ex).open.concat([{ level: lv.id, card: c.id, exit: ex, label: nextWs[i] + "%", title: c.title, was: "end" }]);
+      }
+    }
+    s.recipe.changes = kept;
+    return s;
+  });
+}
+
+function ftSetDuration(lv, c, frames) {
+  const dur = Math.max(0, Number(frames) || 0);
+  return ftEdit(s => {
+    const add = s.recipe.changes.find(x => x.op === "add" && x.in === lv.graph && x.id === c.node);
+    if (!add) return s;
+    const vals = Object.assign({}, add.values || {});
+    if (dur > 0) vals.duration = dur;
+    else delete vals.duration;
+    if (Object.keys(vals).length) add.values = vals;
+    else delete add.values;
+    return s;
+  });
+}
+
 function ftSetField(f, shown) {
   const to = ftStore(shown, f.scale), k = f.set;
   return ftEdit(s => {
@@ -1231,10 +1366,24 @@ function ftSetData(x, shown) {
   }
   const to = ftStore(shown, x.scale), k = x.set, back = ftKey(shown) === ftKey(x.base);
   const mine = y => y.op === "data" && y.file === k.file && k.paths.includes(y.path) && (y.mode || "set") === "set";
+  let bump = null;
+  if (k.file === "PerceptionReceiverParam" && k.paths.includes("SightParam/DiscoverHorizontalRange") && typeof shown === "number") {
+    const lose = ftOvVal("SightParam/TrackHorizontalRange");
+    if (lose && typeof lose.value === "number" && shown > lose.value) bump = Math.round((shown + 0.5) * 100) / 100;
+  }
   return ftEdit(s => {
     if (back) s.recipe.changes = s.recipe.changes.filter(y => !mine(y));
     else for (const path of k.paths) ftPut(s.recipe.changes, { op: "data", file: k.file, path, to }, y => mine(y) && y.path === path);
+    if (bump !== null) {
+      const lp = "SightParam/TrackHorizontalRange";
+      ftPut(s.recipe.changes, { op: "data", file: k.file, path: lp, to: bump }, y => y.op === "data" && y.file === k.file && y.path === lp && (y.mode || "set") === "set");
+    }
     return s;
+  }).then(() => {
+    if (bump !== null && !FT.msg) {
+      FT.tell = "Also raised Lose-sight distance to " + bump + " m so the enemy doesn't immediately drop aggro.";
+      ftDrawNotes();
+    }
   });
 }
 
@@ -1470,9 +1619,13 @@ async function ftLoadEnemies() {
 
 async function ftAnimPoll() {
   FT.animTimer = null;
-  if (!ftShown() || typeof fetch !== "function") return;
+  if (FT.animGone || !ftShown() || typeof fetch !== "function") return;
   try {
     const r = await fetch("/api/recolor/game", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "nearby" }) });
+    if (r.status === 404) {
+      FT.animGone = true;
+      return;
+    }
     if (r.ok) {
       const j = await r.json();
       const hit = (j && Array.isArray(j.actors) ? j.actors : []).find(a => a && (a.file === FT.enemy || a.type === FT.enemy));

@@ -116,6 +116,8 @@ impl<'a> Rule<'a> {
             ends_with_parent: false,
             linked: true,
             card: None,
+            weights: Vec::new(),
+            duration: None,
         }
     }
 

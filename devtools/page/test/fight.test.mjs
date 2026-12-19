@@ -69,6 +69,8 @@ function load(answer, route, tries) {
         gets.push(url);
         return reply(tries ? await tries() : { status: 404, body: { error: "not found" } });
       }
+      if (!opts && url === "/api/fight/enemies") return reply({ status: 404, body: { error: "not found" } });
+      if (opts && url === "/api/recolor/game") return reply({ status: 404, body: { error: "not found" } });
       if (!opts) return reply(answer);
       const body = JSON.parse(opts.body), recipe = body.recipe;
       calls.push({ url, recipe, body });
@@ -188,7 +190,7 @@ test("feat: cards run left to right from Start, and a card nothing leads to sits
   await ctx.ftOpen();
   const cardEl = walk(root).find(n => n.dataset && n.dataset.id === "lost");
   assert.match(textOf(cardEl), /does not run/);
-  assert.match(textOf(root), /Nothing leads to these cards, so they do not run/);
+  assert.doesNotMatch(textOf(root), /Nothing leads to these cards, so they do not run/);
 });
 
 test("feat: the address keeps the level and the selected card, and reading it back gives the same view", async () => {
@@ -233,7 +235,7 @@ test("feat: with no card selected the fight level's panel says the enemy's value
   await ctx.ftApplyHash(new URLSearchParams("level=fight"));
   const side = textOf(ctx.FT.ui.side);
   assert.match(side, /Test Foe/);
-  assert.match(side, /What he notices, his life and what stuns him are on the Overview\./);
+  assert.match(side, /Sight distance, sight angle, stuns, and Max HP live on the Overview tab\./);
   assert.doesNotMatch(side, /Sees up to|Life/);
   assert.ok(!walk(ctx.FT.ui.side).some(n => n.tagName === "INPUT"));
   assert.match(side, /In the fight: one thing changed\./);
@@ -245,7 +247,7 @@ test("feat: a refusal and a swing error from the server are shown, and a change 
   const notes = textOf(ctx.FT.ui.notes);
   assert.match(notes, /Refused \(change 3\): No node matches\./);
   assert.doesNotMatch(notes, /Kept the old value|Note on change/);
-  assert.match(notes, /could not be shown: The swing file is odd\./);
+  assert.match(notes, /Attack graph unavailable: The swing file is odd\./);
   assert.doesNotMatch(notes, /Read only for now|Editing comes next/);
 });
 
@@ -264,7 +266,7 @@ test("feat: a name missing from the names file shows the game's name tagged no n
   assert.match(textOf(el), /from frame 21 on/);
   await ctx.ftApplyHash(new URLSearchParams("level=fight"));
   assert.match(textOf(ctx.FT.ui.side), /QueryThing/);
-  assert.match(textOf(walk(ctx.FT.ui.side).find(n => n.tagName === "DETAILS" && /not drawn/.test(textOf(n)))), /no name yet/);
+  assert.match(textOf(walk(ctx.FT.ui.side).find(n => n.tagName === "DETAILS" && /Hidden engine nodes/.test(textOf(n)))), /unnamed/);
 });
 
 test("feat: text from the server is never read as HTML", async () => {
@@ -325,8 +327,8 @@ test("feat: a drag from an exit's pin to a card links them, and a drop on empty 
   dom.hit = ctx.FT.ui.canvas;
   fireAll(globals, "pointerup", { clientX: 300, clientY: 200 });
   assert.equal(calls.length, 1);
-  assert.match(textOf(ctx.FT.ui.side), /Add a card/);
-  assert.match(textOf(ctx.FT.ui.side), /It comes after “no” of “Is it near\?”/);
+  assert.match(textOf(ctx.FT.ui.side), /Add card/);
+  assert.match(textOf(ctx.FT.ui.side), /Connects after “no” of “Is it near\?”/);
   button(ctx.FT.ui.side, "Turn to Link").fire("click");
   await flush();
   assert.equal(calls.length, 2);
@@ -367,11 +369,11 @@ test("feat: Add card lists only cards tried in the game unless the address says 
   button(ctx.FT.ui.bar, "Add card").fire("click");
   let side = textOf(ctx.FT.ui.side);
   assert.match(side, /Wait/);
-  assert.doesNotMatch(side, /Turn to Link|Run to Link|not tried in the game/);
+  assert.doesNotMatch(side, /Turn to Link|Run to Link|untested/);
   await win.FightStudio.applyHash(new URLSearchParams("level=fight&untested=1"));
   assert.equal(win.FightStudio.getHashParams(), "level=fight&untested=1");
   side = textOf(ctx.FT.ui.side);
-  assert.match(side, /Turn to Link\s+not tried in the game/);
+  assert.match(side, /Turn to Link\s+untested/);
   const run = button(ctx.FT.ui.side, "Run to Link");
   assert.ok(run.disabled);
   assert.match(textOf(run), /He has no animation for it \(Run\)\./);
@@ -395,10 +397,10 @@ test("feat: taking a card out sends its own remove, and a card the user added th
   const rec = { ...recipe([{ op: "add", in: "fight:F", id: "turn", card: "turn_to_link" }, other, { op: "set", in: "fight:F", node: "turn", value: "speed", to: 2 }]), layout: { fight: { turn: [5, 5], q: [1, 1] } } };
   const b = load(ok(v, rec));
   await b.ctx.ftApplyHash(new URLSearchParams("level=fight&card=idle"));
-  assert.match(textOf(b.ctx.FT.ui.side), /No\. He runs it from elsewhere\./);
+  assert.match(textOf(b.ctx.FT.ui.side), /Locked: He runs it from elsewhere\./);
   assert.ok(!walk(byId(b.root, "idle")).some(n => n.className === "ft-del"));
   await b.ctx.ftApplyHash(new URLSearchParams("level=fight&card=turn"));
-  button(b.ctx.FT.ui.side, "Take it out").fire("click");
+  button(b.ctx.FT.ui.side, "Remove card").fire("click");
   await flush();
   assert.deepEqual(plain(b.calls[0].recipe.changes), [other]);
   assert.deepEqual(plain(b.calls[0].recipe.layout), { fight: { q: [1, 1] } });
@@ -523,7 +525,7 @@ test("feat: Save is off until something changed, saves the recipe and says so, a
   const { ctx, calls, globals } = load(ok(view()));
   await ctx.ftApplyHash(new URLSearchParams("level=fight"));
   const r0 = plain(ctx.FT.recipe);
-  assert.ok(button(ctx.FT.ui.bar, "Back to the saved fight").disabled);
+  assert.ok(button(ctx.FT.ui.bar, "Revert").disabled);
   const leave = { returnValue: "x", stopped: false, preventDefault() { this.stopped = true; } };
   const unload = () => { for (const fn of globals.beforeunload) fn(leave); };
   unload();
@@ -541,7 +543,7 @@ test("feat: Save is off until something changed, saves the recipe and says so, a
   assert.ok(button(ctx.FT.ui.bar, "Save").disabled);
   const r1 = plain(ctx.FT.recipe);
   await ctx.ftLinkTo("fight", "q", "b", "end");
-  button(ctx.FT.ui.bar, "Back to the saved fight").fire("click");
+  button(ctx.FT.ui.bar, "Revert").fire("click");
   await flush();
   assert.deepEqual(plain(calls.at(-1).recipe), r1);
   assert.deepEqual(plain(ctx.FT.recipe), r1);
@@ -792,7 +794,7 @@ test("bug: while a card is dragged its lines follow it before the drop, the othe
     const { ctx, root, globals } = load(ok(view()));
     await ctx.ftApplyHash(new URLSearchParams("level=fight"));
     ctx.ftZoom(zoom);
-    const edges = plain(ctx.ftLayout(ctx.FT.view.levels[0]).edges);
+    const edges = plain(ctx.ftLayout(ctx.FT.view.levels[0]).edges).filter(e => e.to !== "end");
     const wires = () => walk(root).filter(n => n.className === "" && /^ft-wire/.test(n.attributes.class || "") && n.attributes.d);
     const hits = () => walk(root).filter(n => n.attributes && n.attributes.class === "ft-hit");
     const first = wires().map(ends), firstHits = hits().map(ends);
@@ -817,10 +819,10 @@ test("bug: while a card is dragged its lines follow it before the drop, the othe
 test("feat: Start and End of the fight say when it begins and that it repeats, and the swing keeps its own", async () => {
   const { ctx, root } = load(ok(view()));
   await ctx.ftApplyHash(new URLSearchParams("level=fight"));
-  assert.match(textOf(byId(root, "start")), /When he notices Link/);
-  assert.match(textOf(byId(root, "end")), /Back to Start, so long as he notices Link/);
+  assert.match(textOf(byId(root, "start")), /While aggro/);
+  assert.equal(byId(root, "end"), undefined);
   ctx.ftGo("inner", "", false);
-  assert.doesNotMatch(textOf(byId(root, "start")) + textOf(byId(root, "end")), /notices Link/);
+  assert.doesNotMatch(textOf(byId(root, "start")), /While aggro/);
 });
 
 const openExit = (card, exit) => ok(view({ refusal: { kind: "open_exit", change: 0, card, exit, count: 0, text: "fight:F: the added card " + card + " runs, and its exit " + exit + " leads nowhere" } }));
@@ -1042,7 +1044,7 @@ test("feat: the page opens on the Overview with steps Overview, Fight and the sw
   assert.ok(!byId(root, "q"));
   assert.deepEqual(walk(root).filter(n => /\bft-pill\b/.test(n.className)).map(n => n.tagName + " " + n.textContent), ["BUTTON Notices Link", "BUTTON Loses Link"]);
   assert.equal(walk(ctx.FT.ui.svg).filter(n => /ft-wire/.test(n.attributes.class)).length, 6);
-  assert.match(textOf(ctx.FT.ui.side), /Click an arrow's name/);
+  assert.match(textOf(ctx.FT.ui.side), /Edit detection, lose-sight, stuns, and HP below/);
   button(ctx.FT.ui.bar, "+").fire("click");
   assert.equal(ctx.FT.ui.canvas.style.transform, "scale(1.2)");
   assert.ok(byId(root, "fight"));
@@ -1104,7 +1106,7 @@ test("feat: a value kept in two places sends one change per place, is one step f
   await flush();
   assert.equal(calls.length, before);
   assert.deepEqual(plain(ctx.FT.recipe.changes).map(c => c.path + "=" + c.to), ["S/Min=-3", "S/CloseMin=-3"]);
-  assert.match(textOf(ctx.FT.ui.notes), /“Or below him by” is a distance below him, 0 or more\./);
+  assert.match(textOf(ctx.FT.ui.notes), /“Or below him by” must be 0 or greater\./);
 });
 
 test("feat: on the Overview nothing is dragged, linked or added, Undo and Save work, and a refused value change names the value", async () => {
@@ -1150,4 +1152,58 @@ test("feat: the Overview's error is shown, and its text from the server is never
   const e = load(ok(view({ overview: { ...OVR(), error: "<b>no graph</b>", states: [], arrows: [] } })));
   await e.ctx.ftOpen();
   assert.match(textOf(e.ctx.FT.ui.notes), /The overview could not be shown: <b>no graph<\/b>/);
+});
+
+test("feat: N-way weighted At random defaults to 50/50, adds outcomes evenly, and rebalances on nudge", async () => {
+  const v = view();
+  const rnd = card("r1", "question", "At random", [exit("if_true", "50%", "hit"), exit("if_false", "50%", "idle")], { card: "at_random", node: "r1", weights: [50, 50] });
+  v.levels[0].cards.push(rnd);
+  const rec = recipe([{ op: "add", in: "fight:F", id: "r1", card: "at_random" }, { op: "link", in: "fight:F", from: "r1", exit: "if_true", to: G("hit") }, { op: "link", in: "fight:F", from: "r1", exit: "if_false", to: G("idle") }]);
+  const { ctx, calls } = load(ok(v, rec), () => ok(v));
+  await ctx.ftApplyHash(new URLSearchParams("level=fight&card=r1"));
+  assert.deepEqual(ctx.ftEvenWeights(3), [34, 33, 33]);
+  assert.deepEqual(ctx.ftEvenWeights(4), [25, 25, 25, 25]);
+  assert.deepEqual(ctx.ftRebalanceWeights([34, 33, 33], 0, 50), [50, 25, 25]);
+  assert.equal(ctx.ftRebalanceWeights([34, 33, 33], 0, 35).reduce((a, b) => a + b, 0), 100);
+  button(ctx.FT.ui.side, "+ Add outcome").fire("click");
+  await flush();
+  const add = calls[0].recipe.changes.find(x => x.op === "add" && x.id === "r1");
+  assert.equal(add.values.weights, "34,33,33");
+  const links = calls[0].recipe.changes.filter(x => x.op === "link" && x.from === "r1").map(x => x.exit);
+  assert.deepEqual(links, ["o0", "o1", "o2"]);
+});
+
+test("feat: Stand still and Look around support optional duration frames and badge", async () => {
+  const v = view();
+  v.levels[0].cards.push(card("s1", "action", "Stand still", [exit("done", "done", "end")], { card: "stand_still", node: "s1", duration: 0 }));
+  v.levels[0].cards.push(card("l1", "action", "Look around", [exit("done", "done", "end")], { card: "look_around", node: "l1", duration: 90 }));
+  const rec = recipe([{ op: "add", in: "fight:F", id: "s1", card: "stand_still" }, { op: "add", in: "fight:F", id: "l1", card: "look_around", values: { duration: 90 } }]);
+  const { ctx, root, calls } = load(ok(v, rec), () => ok(v));
+  await ctx.ftApplyHash(new URLSearchParams("level=fight&card=s1"));
+  assert.match(textOf(byId(root, "s1")), /∞/);
+  assert.match(textOf(byId(root, "l1")), /1\.5s/);
+  const inp = walk(ctx.FT.ui.side).find(n => n.tagName === "INPUT");
+  inp.value = "60";
+  inp.fire("change");
+  await flush();
+  const add = calls[0].recipe.changes.find(x => x.op === "add" && x.id === "s1");
+  assert.equal(add.values.duration, 60);
+});
+
+test("feat: raising Sight distance above Lose-sight distance auto-bumps Lose-sight and warns when inverted", async () => {
+  const o = OVR();
+  o.arrows[1].values = [{ name: "Sight distance", unit: "m", value: 28, base: 28, changed: false, not_tried: true, scale: 1, set: { file: "PerceptionReceiverParam", paths: ["SightParam/DiscoverHorizontalRange"] }, read_only: null }];
+  o.arrows[2].values = [{ name: "Lose-sight distance", unit: "m", value: 28.5, base: 28.5, changed: false, not_tried: true, scale: 1, set: { file: "PerceptionReceiverParam", paths: ["SightParam/TrackHorizontalRange"] }, read_only: null }];
+  const { ctx, calls } = load(ok(view({ overview: o })), () => ok(view({ overview: o })));
+  await ctx.ftApplyHash(new URLSearchParams("level=overview&card=notices"));
+  const inp = walk(ctx.FT.ui.side).find(n => n.tagName === "INPUT");
+  inp.value = "50";
+  inp.fire("change");
+  await flush();
+  const ps = calls[0].recipe.changes.map(c => c.path + "=" + c.to);
+  assert.deepEqual(ps, ["SightParam/DiscoverHorizontalRange=50", "SightParam/TrackHorizontalRange=50.5"]);
+  o.arrows[1].values[0].value = 50;
+  o.arrows[2].values[0].value = 20;
+  await ctx.ftApplyHash(new URLSearchParams("level=overview&card=loses"));
+  assert.match(textOf(ctx.FT.ui.side), /Warning: Lose-sight distance is lower than Sight distance/);
 });

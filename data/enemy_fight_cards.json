@@ -116,7 +116,29 @@
       "fields": {},
       "sources": [
         { "role": "copy", "pack": "Actor/Enemy_Moblin_Club", "graph": "AI/Enemy_Moblin_Club_LandBattle.actionseq.root.ainb", "class": "ExecuteBSASetActionVerb", "guid": "fa3ed7171dbd7644b82f3df93a120998", "expect": { "in.s32:ActionVerb": 40 } },
-        { "role": "module", "pack": "Actor/Enemy_Moblin_Club", "graph": "AI/Enemy_Moblin_Club.action.root.ainb", "class": "MoblinClub.action.wait.module", "guid": "35cd30512b7e6e49a6318bac83f60f7d" }
+        { "role": "module", "pack": "Actor/Enemy_Moblin_Club", "graph": "AI/Enemy_Moblin_Club.action.root.ainb", "class": "MoblinClub.action.wait.module", "guid": "35cd30512b7e6e49a6318bac83f60f7d" },
+        { "role": "timer_group", "pack": "Actor/Enemy_Scrub_Mad", "graph": "AI/Enemy_Scrub_Mad_Wait.actionseq.root.ainb", "class": "Simultaneous", "el_type": 3, "guid": "aa12ff8bfff9ef428bdfd21dce990d53" },
+        { "role": "timer_counter", "pack": "Actor/Enemy_Scrub_Mad", "graph": "AI/Enemy_Scrub_Mad_Wait.actionseq.root.ainb", "class": "ExecuteGenericCounter", "guid": "53f2036eb213474ba0a64a4e4b7cd578", "expect": { "prop.f32:BaseFrameTime": 30.0 } }
+      ]
+    },
+    "look_around": {
+      "name": "Look around",
+      "group": "action",
+      "verb": 73,
+      "command": "Search",
+      "clips": ["Search"],
+      "clips_note": "Plays the Search clip (used in vanilla Moblin Club LandBattle).",
+      "tested": true,
+      "nodes": [
+        { "id": "call", "class": "ExecuteBSASetActionVerb", "props": { "ActionSlot": 0, "ResultPolicy": 2 }, "inputs": { "ActionVerb": 73 } }
+      ],
+      "links": [],
+      "exits": [],
+      "fields": {},
+      "sources": [
+        { "role": "copy", "pack": "Actor/Enemy_Moblin_Club", "graph": "AI/Enemy_Moblin_Club_LandBattle.actionseq.root.ainb", "class": "ExecuteBSASetActionVerb", "guid": "fa3ed7171dbd7644b82f3df93a120998", "expect": { "in.s32:ActionVerb": 40 } },
+        { "role": "timer_group", "pack": "Actor/Enemy_Scrub_Mad", "graph": "AI/Enemy_Scrub_Mad_Wait.actionseq.root.ainb", "class": "Simultaneous", "el_type": 3, "guid": "aa12ff8bfff9ef428bdfd21dce990d53" },
+        { "role": "timer_counter", "pack": "Actor/Enemy_Scrub_Mad", "graph": "AI/Enemy_Scrub_Mad_Wait.actionseq.root.ainb", "class": "ExecuteGenericCounter", "guid": "53f2036eb213474ba0a64a4e4b7cd578", "expect": { "prop.f32:BaseFrameTime": 30.0 } }
       ]
     },
     "wait_frames": {
@@ -183,7 +205,7 @@
       "fields": {
         "from": { "node": "from", "slot": "input", "name": "F32", "type": "f32", "unit": "frames", "shown_unit": "frames", "default": 21.0, "tried": false, "note": "His swing is 75 frames at 60 a second, and the club is up from about frame 20 to 48. 21, not 20: Enemy Feints holds the swing at frames 16.5 to 20.2. Played on 16 Dec as From 21, To 48, Speed 115°/s and Turn blend ratio 0.15, all together: what this value changes alone has not been seen.", "source": "the clip is 75 frames at 60 per second; the club is up about 20 to 48. 21, not 20: Enemy Feints holds the clip at 16.5 to 20.2. Built in 5081b4b2, played by the user 16 Dec in f216afe1" },
         "to": { "node": "to", "slot": "input", "name": "F32Base", "type": "f32", "unit": "frames", "shown_unit": "frames", "default": 48.0, "tried": false, "note": "Played on 16 Dec as From 21, To 48, Speed 115°/s and Turn blend ratio 0.15, all together: what this value changes alone has not been seen.", "source": "built in 5081b4b2, played by the user 16 Dec in f216afe1" },
-        "speed": { "node": "rot", "slot": "input", "name": "RotateAngularSpeed", "type": "f32", "unit": "rad/s", "shown_unit": "deg/s", "default": 2.0, "seen": { "min": 12.57, "max": 12.57, "count": 1, "unit": "rad/s", "note": "the Iron Knuckle's value, 4 pi: the unit is inferred from that" }, "tried": false, "note": "Played on 16 Dec as From 21, To 48, Speed 115°/s and Turn blend ratio 0.15, all together: what this value changes alone has not been seen. The Iron Knuckle's is set to 720°/s.", "source": "our value from 5081b4b2, played by the user 16 Dec in f216afe1" },
+        "speed": { "node": "rot", "slot": "input", "name": "RotateAngularSpeed", "type": "f32", "unit": "rad/s", "shown_unit": "deg/s", "default": 2.0, "seen": { "min": 12.57, "max": 12.57, "count": 1, "unit": "rad/s", "note": "the Iron Knuckle's value, 4 pi: the unit is inferred from that" }, "tried": true, "tried_source": "user hands-on 20 Dec: 360 deg/s turned ~2x faster than 180 deg/s (~1 rot/s)", "note": "The Iron Knuckle's is set to 720°/s.", "source": "our value from 5081b4b2, played by the user 16 Dec in f216afe1 and isolated 20 Dec" },
         "lerp": { "node": "rot", "slot": "input", "name": "RotateBaseLerpRate", "type": "f32", "unit": "ratio", "shown_unit": "ratio", "default": 0.15, "seen": { "min": 0.25, "max": 0.25, "count": 1, "unit": "ratio", "note": "the Iron Knuckle's value" }, "tried": false, "title": "Turn blend ratio", "note": "Played on 16 Dec as From 21, To 48, Speed 115°/s and Turn blend ratio 0.15, all together: what this value changes alone has not been seen. The Iron Knuckle uses 0.25.", "source": "our value from f216afe1, played by the user 16 Dec in f216afe1" }
       },
       "sources": [

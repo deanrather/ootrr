@@ -16,14 +16,19 @@ struct Val {
     file: &'static str,
     paths: &'static [&'static str],
     flip: bool,
+    tried: bool,
 }
 
 const fn v(name: &'static str, unit: &'static str, file: &'static str, paths: &'static [&'static str]) -> Val {
-    Val { name, unit, file, paths, flip: false }
+    Val { name, unit, file, paths, flip: false, tried: false }
+}
+
+const fn v_tried(name: &'static str, unit: &'static str, file: &'static str, paths: &'static [&'static str]) -> Val {
+    Val { name, unit, file, paths, flip: false, tried: true }
 }
 
 const fn down(name: &'static str, unit: &'static str, paths: &'static [&'static str]) -> Val {
-    Val { name, unit, file: SIGHT, paths, flip: true }
+    Val { name, unit, file: SIGHT, paths, flip: true, tried: false }
 }
 
 const NOTICES: [Val; 6] = [
@@ -49,7 +54,7 @@ const STUNNED: [Val; 4] = [
     v("Stunned by Ice", "", SEQ, &["InterruptSeqParam/IsInterruptFrozen"]),
 ];
 
-const DYING: [Val; 1] = [v("Max HP", "", LIFE, &["MaxLife"])];
+const DYING: [Val; 1] = [v_tried("Max HP", "", LIFE, &["MaxLife"])];
 
 struct St {
     id: &'static str,
@@ -180,8 +185,8 @@ fn value(w: &Val, fs: &Files, r: &Recipe) -> J {
         .with("value", now.map_or_else(|| base.clone(), |n| times(n, scale)))
         .with("base", base)
         .with("changed", J::Bool(now.is_some()))
-        .with("not_tried", J::Bool(true))
-        .with("tried", J::from("no"))
+        .with("not_tried", J::Bool(!w.tried))
+        .with("tried", J::from(if w.tried { "yes" } else { "no" }))
         .with("scale", J::Num(scale))
         .with("set", J::obj().with("file", J::from(w.file)).with("paths", J::strs(w.paths.iter().copied())))
         .with("read_only", J::Null)

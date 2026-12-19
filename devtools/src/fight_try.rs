@@ -463,8 +463,8 @@ impl In {
             let g: Got = self.wait(&mut Tail { path: log.clone(), off }, |l| {
                 seen |= served(l);
                 match held(l) {
-                    Some(n) if n > 0 => Some(Got::Held),
                     Some(_) if seen => Some(Got::Yes),
+                    Some(n) if n > 0 => Some(Got::Held),
                     _ => None,
                 }
             });
@@ -1402,5 +1402,13 @@ pub(crate) mod tests {
         assert!(loaded(LOADED) && !loaded(SERVED));
         assert!(served(SERVED) && !served(SUMMARY));
         assert_eq!((held(SUMMARY), held(HELD_LINE), held(RESTART_NOTE)), (Some(0), Some(1), None));
+    }
+
+    #[test]
+    fn bug_served_anew_succeeds_even_when_unrelated_files_are_held() {
+        let f: Arc<Fake> = Arc::new(alive("served-and-held").on("put", 1, Ev::Line(SERVED)).on("put", 2, Ev::Line(HELD_LINE)).on("spawn", 1, Ev::Line(LOADED)));
+        is(&press(&f, false), "done", DONE);
+        assert_eq!(f.done(), ["kill", "put", "served", "summary", "spawn", "loaded"]);
+        gone(&f);
     }
 }

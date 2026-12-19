@@ -136,7 +136,7 @@ fn card_json(a: &Ainb, graph: &str, c: &Cd) -> J {
     let why: Option<&str> = c.fixed.as_deref().or(c.no_remove);
     let ok: bool = why.is_none();
     let why: J = why.map_or(J::Null, J::from);
-    J::obj()
+    let mut out: J = J::obj()
         .with("id", J::from(c.id.as_str()))
         .with("kind", J::from(c.kind))
         .with("title", J::from(c.title.as_str()))
@@ -153,7 +153,14 @@ fn card_json(a: &Ainb, graph: &str, c: &Cd) -> J {
         .with("fields", J::Arr(c.fields.iter().map(|f| field_json(a, graph, c, f)).collect()))
         .with("fixed", c.fixed.as_deref().map_or(J::Null, J::from))
         .with("remove", J::obj().with("ok", J::Bool(ok)).with("node", node_json(a, c, c.main)).with("reason", why))
-        .with("open", c.open.map_or(J::Null, J::from))
+        .with("open", c.open.map_or(J::Null, J::from));
+    if !c.weights.is_empty() {
+        out.put("weights", J::Arr(c.weights.iter().map(|&w| J::Int(i64::from(w))).collect()));
+    }
+    if let Some(d) = c.duration {
+        out.put("duration", J::Num(d));
+    }
+    out
 }
 
 fn level_json(a: &Ainb, lv: &Level) -> J {
@@ -851,7 +858,7 @@ mod tests {
         eprintln!("fed values on cards: {fed:?}");
         let set_on_fed: usize = list(s, "cards").iter().flat_map(|c| list(c, "fields").iter()).filter(|f| get(f, "set").get("node").and_then(|n| n.get("guid")).and_then(J::as_str) == Some("a5c3ad6bc7bb2e4b9195a2ddcd58b2e4")).count();
         assert_eq!(set_on_fed, 0, "the fed Vector of the HomeForwardDir setter is offered for editing");
-        assert!(words.iter().any(|w| w.contains("now comes from the new card \u{201c}Shockwave follows his facing\u{201d}")), "{words:?}");
+        assert!(words.iter().any(|w| w.contains("now comes from the new card \u{201c}Shockwave follows facing\u{201d}")), "{words:?}");
     }
 
     #[test]
@@ -968,7 +975,8 @@ mod tests {
             }
         }
         for (_, r) in ov_values(&v) {
-            assert_eq!(get(r, "not_tried"), &J::Bool(true), "{}", text(r, "name"));
+            let want: bool = text(r, "name") != "Max HP";
+            assert_eq!(get(r, "not_tried"), &J::Bool(want), "{}", text(r, "name"));
         }
         let cs: Cards = Cards::load().unwrap();
         let tried: usize = cs.cards.iter().flat_map(|c| c.fields.iter()).filter(|f| f.tried != crate::fight::cards::Tried::No).count();
@@ -980,7 +988,7 @@ mod tests {
             }
         }
         eprintln!("{n} fields checked, tried in the cards file: {tried}, tried on the graph cards: {yes:?}");
-        assert_eq!(tried, 3);
+        assert_eq!(tried, 4);
         assert!(yes.iter().all(|y| y.ends_with(".angle") || y.ends_with(".clip")), "{yes:?}");
         assert!(es.len() > 5);
     }
@@ -996,7 +1004,7 @@ mod tests {
         eprintln!("{usable:?}");
         assert_eq!(usable.iter().filter(|u| !u.1).map(|u| u.0.as_str()).collect::<Vec<&str>>(), ["run_to_link", "walk_to_link"]);
         let run_c: &J = cards.iter().find(|c| text(c, "card") == "run_to_link").unwrap();
-        assert!(text(run_c, "reason").contains("no animation for it"), "{}", text(run_c, "reason"));
+        assert!(text(run_c, "reason").contains(NO_ANIMATION), "{}", text(run_c, "reason"));
         let turn: &J = cards.iter().find(|c| text(c, "card") == "turn_to_link").unwrap();
         let speed: &J = list(turn, "fields").iter().find(|f| text(f, "key") == "speed").unwrap();
         assert_eq!(text(speed, "read_only"), fields::WHY_NO_EFFECT);
@@ -1068,7 +1076,7 @@ mod tests {
         for (j, want) in [(&v, true), (&club, false)] {
             let s: &J = level(j, "swing");
             assert_eq!(exit_done(s, "after").pretty().contains("starts the swing again"), want);
-            assert_eq!(s.pretty().contains("repeats until the fight takes over"), want);
+            assert_eq!(s.pretty().contains("Repeats the swing until the fight graph takes over."), want);
         }
     }
 
@@ -1115,7 +1123,7 @@ mod tests {
         let turn: &J = list(get(&v, "addable"), "cards").iter().find(|c| text(c, "card") == "turn_to_link").unwrap();
         let speed: String = text(list(turn, "fields").iter().find(|f| text(f, "key") == "speed").unwrap(), "read_only");
         eprintln!("offered card: {speed}");
-        assert_eq!(speed, "Tried in the game: he turned faster than this value, so it is not a limit.");
+        assert_eq!(speed, fields::WHY_NO_EFFECT);
         let (n, c): (Names, Cards) = (Names::load().unwrap(), Cards::load().unwrap());
         let t: &Tc = c.card("turn_to_link").unwrap();
         let fa: Ainb = graph_in(&es, &format!("AI/{BASE}_{FIGHT}.actionseq.root.ainb")).unwrap();
@@ -1151,7 +1159,7 @@ mod tests {
             let f: J = angle(&w);
             let line: String = list(&w, "changes")[0].as_str().unwrap().to_string();
             seen.push(format!("{rad} rad: {} {} / {line}", get(&f, "value").pretty(), text(&f, "note")));
-            assert_eq!(get(&f, "note") == &J::from("Any direction: he does not need to face Link."), any, "{rad}");
+            assert_eq!(get(&f, "note") == &J::from(fields::ANY_WAY), any, "{rad}");
             assert_eq!(line.ends_with("angle set to any direction."), any, "{line}");
             assert!(get(&f, "value").as_f64().is_some_and(|d| (d - rad * 180.0 / std::f64::consts::PI).abs() < 0.01), "{}", f.pretty());
         }
@@ -1166,8 +1174,8 @@ mod tests {
         eprintln!("{}", words.join("\n"));
         for want in [
             "In the fight: \u{201c}Is Link in front?\u{201d}, angle set to any direction.",
-            "In the fight: \u{201c}Is Link in front?\u{201d}, count his weapon's reach set to off.",
-            "In the swing: the shockwave's direction now comes from the new card \u{201c}Shockwave follows his facing\u{201d}.",
+            "In the fight: \u{201c}Is Link in front?\u{201d}, include weapon reach set to off.",
+            "In the swing: the shockwave's direction now comes from the new card \u{201c}Shockwave follows facing\u{201d}.",
             "In the swing: the shockwave's direction, only once set to off.",
             "In the swing: the repeat of the swing set to off.",
             "In the swing: \u{201c}Pick the swing\u{201d} is now always the middle swing.",
@@ -1251,9 +1259,9 @@ mod tests {
     fn feat_shockwave_follows_his_facing_says_what_it_does_without_frames() {
         let Some((es, _)) = base_view() else { return };
         let club: J = run(&es, &parse(CLUB).unwrap(), None);
-        let s: String = text(card(level(&club, "swing"), "Shockwave follows his facing"), "says");
+        let s: String = text(card(level(&club, "swing"), "Shockwave follows facing"), "says");
         eprintln!("{s}");
-        assert_eq!(s, "Each frame of this action, the shockwave is aimed the way he faces");
+        assert_eq!(s, FOLLOW);
     }
 
     #[test]
@@ -1267,10 +1275,10 @@ mod tests {
         let narrow: String = text(card(level(&w, "fight"), "Is Link in front?"), "says");
         let own: String = text(card(level(&v, "fight"), "Is Link in front?"), "says");
         eprintln!("any: {any} / offered: {offered} / 0.5 rad: {narrow} / his file: {own}");
-        assert_eq!(any, "Any direction: he does not need to face Link.");
-        assert_eq!(own, "Link is within the set angle of the way he faces");
-        assert_eq!(offered, "Link is within 10\u{b0} of the way he faces");
-        assert_eq!(narrow, "Link is within 28.6479\u{b0} of the way he faces");
+        assert_eq!(any, fields::ANY_WAY);
+        assert_eq!(own, "True when Link is within the set angle of facing direction");
+        assert_eq!(offered, "True when Link is within 10\u{b0} of facing direction");
+        assert_eq!(narrow, "True when Link is within 28.6479\u{b0} of facing direction");
     }
 
     #[test]
@@ -1285,8 +1293,14 @@ mod tests {
         assert!(offered.contains(&"Turn blend ratio".to_string()) && !offered.contains(&"Lerp".to_string()), "{offered:?}");
         for f in fs {
             let n: String = text(f, "note");
-            assert!(n.contains("Played on 16 Dec as From 21, To 48, Speed 115\u{b0}/s and Turn blend ratio 0.15"), "{n}");
-            assert_eq!(get(f, "not_tried"), &J::Bool(true), "{}", text(f, "key"));
+            let k: String = text(f, "key");
+            if k == "speed" {
+                assert!(n.contains("720\u{b0}/s"), "{n}");
+                assert_eq!(get(f, "not_tried"), &J::Bool(false), "{k}");
+            } else {
+                assert!(n.contains("Played on 16 Dec as From 21, To 48, Speed 115\u{b0}/s and Turn blend ratio 0.15"), "{n}");
+                assert_eq!(get(f, "not_tried"), &J::Bool(true), "{k}");
+            }
         }
     }
 
@@ -1380,21 +1394,21 @@ mod tests {
     const PAGE: &str = include_str!("view/club_page.json");
 
     const OV_VALUES: [(&str, &str, &str, &[&str], f64); 15] = [
-        ("stunned", "Hookshot stuns him", SEQ_F, &["InterruptSeqParam/IsInterruptHookshot"], 1.0),
-        ("stunned", "Light stuns him", SEQ_F, &["InterruptSeqParam/IsInterruptLightChemical"], 1.0),
-        ("stunned", "Fire stops him", SEQ_F, &["InterruptSeqParam/IsInterruptCombust"], 1.0),
-        ("stunned", "Ice stops him", SEQ_F, &["InterruptSeqParam/IsInterruptFrozen"], 1.0),
-        ("dying", "Life", LIFE_F, &["MaxLife"], 1.0),
-        ("notices", "Sees Link from", PERC_F, &["SightParam/DiscoverHorizontalRange"], 1.0),
-        ("notices", "Sees to each side", PERC_F, &["SightParam/DiscoverAngle"], 1.0),
-        ("notices", "Sees up to", PERC_F, &["SightParam/DiscoverVerticalRangeMax", "SightParam/DiscoverVerticalCloseRangeMax"], 1.0),
-        ("notices", "Sees down to", PERC_F, &["SightParam/DiscoverVerticalRangeMin", "SightParam/DiscoverVerticalCloseRangeMin"], -1.0),
-        ("notices", "Walls block his view", PERC_F, &["SightParam/IsCastRayForSightOcclusion"], 1.0),
-        ("notices", "Senses Link without seeing him", PERC_F, &["IntuitionParam/Range"], 1.0),
-        ("loses", "Loses sight of Link at", PERC_F, &["SightParam/TrackHorizontalRange"], 1.0),
-        ("loses", "Or above him by", PERC_F, &["SightParam/TrackVerticalRangeMax", "SightParam/TrackVerticalCloseRangeMax"], 1.0),
-        ("loses", "Or below him by", PERC_F, &["SightParam/TrackVerticalRangeMin", "SightParam/TrackVerticalCloseRangeMin"], -1.0),
-        ("loses", "Gives up after", COUNT_F, &["CounterDefine/Brain_LoseSightOfTarget/Setting/Default/Counter"], 1.0),
+        ("stunned", "Stunned by Hookshot", SEQ_F, &["InterruptSeqParam/IsInterruptHookshot"], 1.0),
+        ("stunned", "Stunned by Deku Nut / Light", SEQ_F, &["InterruptSeqParam/IsInterruptLightChemical"], 1.0),
+        ("stunned", "Stunned by Fire", SEQ_F, &["InterruptSeqParam/IsInterruptCombust"], 1.0),
+        ("stunned", "Stunned by Ice", SEQ_F, &["InterruptSeqParam/IsInterruptFrozen"], 1.0),
+        ("dying", "Max HP", LIFE_F, &["MaxLife"], 1.0),
+        ("notices", "Sight distance", PERC_F, &["SightParam/DiscoverHorizontalRange"], 1.0),
+        ("notices", "Sight angle", PERC_F, &["SightParam/DiscoverAngle"], 1.0),
+        ("notices", "Sight range (up)", PERC_F, &["SightParam/DiscoverVerticalRangeMax", "SightParam/DiscoverVerticalCloseRangeMax"], 1.0),
+        ("notices", "Sight range (down)", PERC_F, &["SightParam/DiscoverVerticalRangeMin", "SightParam/DiscoverVerticalCloseRangeMin"], -1.0),
+        ("notices", "Walls block sight", PERC_F, &["SightParam/IsCastRayForSightOcclusion"], 1.0),
+        ("notices", "Proximity sense range", PERC_F, &["IntuitionParam/Range"], 1.0),
+        ("loses", "Lose-sight distance", PERC_F, &["SightParam/TrackHorizontalRange"], 1.0),
+        ("loses", "Lose-sight range (up)", PERC_F, &["SightParam/TrackVerticalRangeMax", "SightParam/TrackVerticalCloseRangeMax"], 1.0),
+        ("loses", "Lose-sight range (down)", PERC_F, &["SightParam/TrackVerticalRangeMin", "SightParam/TrackVerticalCloseRangeMin"], -1.0),
+        ("loses", "Give-up delay", COUNT_F, &["CounterDefine/Brain_LoseSightOfTarget/Setting/Default/Counter"], 1.0),
     ];
 
     fn in_file(es: &[Entry], file: &str, path: &str) -> J {
@@ -1456,13 +1470,13 @@ mod tests {
         let states: Vec<String> = list(o, "states").iter().map(|s| format!("{}:{}:{}", text(s, "id"), text(s, "title"), text(s, "open"))).collect();
         let arrows: Vec<String> = list(o, "arrows").iter().map(|a| format!("{}:{}>{}:{}", text(a, "id"), text(a, "from"), text(a, "to"), text(a, "title"))).collect();
         eprintln!("{states:?}\n{arrows:?}");
-        assert_eq!(states, ["appears:He appears:-", "waiting:Waiting:-", "fight:Fight:fight", "hit:Hit:-", "stunned:Stunned:-", "dying:Dying:-"]);
+        assert_eq!(states, ["appears:Spawn:-", "waiting:Idle:-", "fight:Fight:fight", "hit:Hit:-", "stunned:Stunned:-", "dying:Defeated:-"]);
         assert_eq!(arrows, ["begins:appears>waiting:-", "notices:waiting>fight:Notices Link", "loses:fight>waiting:Loses Link"]);
         let loses: &J = list(o, "arrows").iter().find(|a| text(a, "id") == "loses").unwrap();
-        assert_eq!(list(loses, "read_only").iter().map(|r| text(r, "name")).collect::<Vec<String>>(), ["Link leaves his territory", "Link leaves the room"]);
+        assert_eq!(list(loses, "read_only").iter().map(|r| text(r, "name")).collect::<Vec<String>>(), ["Leaves territory", "Leaves dungeon room"]);
         let n: usize = checked_against_files(&es, &v, &[]);
         let w: J = run(&es, &parse(PAGE).unwrap(), None);
-        let m: usize = checked_against_files(&es, &w, &[("Sees to each side", J::Num(360.0))]);
+        let m: usize = checked_against_files(&es, &w, &[("Sight angle", J::Num(360.0))]);
         eprintln!("overview values checked against his files: {n} with no recipe, {m} with the page's Club Moblin recipe");
     }
 
@@ -1470,7 +1484,7 @@ mod tests {
     fn feat_a_recipe_that_sets_both_heights_of_one_value_shows_one_changed_value_as_a_distance() {
         let Some((es, _)) = base_view() else { return };
         let data = |p: &str, to: i32| format!(r#"{{"op": "data", "file": "PerceptionReceiverParam", "path": "SightParam/{p}", "to": {to}}}"#);
-        for (name, a, b, to) in [("Sees up to", "DiscoverVerticalRangeMax", "DiscoverVerticalCloseRangeMax", 6), ("Or below him by", "TrackVerticalRangeMin", "TrackVerticalCloseRangeMin", -7)] {
+        for (name, a, b, to) in [("Sight range (up)", "DiscoverVerticalRangeMax", "DiscoverVerticalCloseRangeMax", 6), ("Lose-sight range (down)", "TrackVerticalRangeMin", "TrackVerticalCloseRangeMin", -7)] {
             let v: J = run(&es, &rec(&format!("{}, {}", data(a, to), data(b, to))), None);
             let changed: Vec<String> = ov_values(&v).iter().filter(|(_, x)| get(x, "changed") == &J::Bool(true)).map(|(_, x)| text(x, "name")).collect();
             eprintln!("{name}: changed {changed:?}, value {}", get(ov_value(&v, name), "value").pretty());

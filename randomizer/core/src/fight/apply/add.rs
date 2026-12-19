@@ -28,11 +28,15 @@ pub struct Added<'k> {
     pub els: BM<String, usize>,
     pub made: Vec<usize>,
     pub first: usize,
+    pub exits: Vec<(String, usize, String, String)>,
+    pub weights: Vec<i32>,
+    pub duration: Option<f64>,
 }
 
 pub struct Open {
     pub node: Option<usize>,
     pub owners: Vec<(usize, String)>,
+    pub exit_names: BM<(usize, String), String>,
 }
 
 fn key(pack: &str, graph: &str) -> String {
@@ -64,9 +68,24 @@ pub fn kit(rf: &mut Romfs, base: &str, base_pack: &[Entry], cards: &[&str]) -> R
 }
 
 impl Added<'_> {
-    pub fn exit(&self, name: &str) -> Result<usize, String> {
+    pub fn exit(&self, name: &str) -> Result<(usize, String), String> {
+        if !self.exits.is_empty() {
+            if let Some((_, el, plug, _)) = self.exits.iter().find(|x| x.0 == name) {
+                return Ok((*el, plug.clone()));
+            }
+            if self.exits.len() == 2 {
+                if name == "o0" {
+                    return Ok((self.exits[0].1, self.exits[0].2.clone()));
+                }
+                if name == "o1" {
+                    return Ok((self.exits[1].1, self.exits[1].2.clone()));
+                }
+            }
+            let names: Vec<&str> = self.exits.iter().map(|x| x.0.as_str()).collect();
+            return Err(format!("{} has the exits {names:?}, not {name}", self.card.name));
+        }
         match self.card.exits.iter().find(|x| x.name == name).and_then(|x| self.els.get(&x.node)) {
-            Some(&el) => Ok(el),
+            Some(&el) => Ok((el, name.to_string())),
             None => Err(format!("{} has the exits {:?}, not {name}", self.card.name, self.card.exits.iter().map(|x| x.name.as_str()).collect::<Vec<&str>>())),
         }
     }
@@ -213,11 +232,166 @@ fn ready(c: &Tpl, n: &Node, els: &BM<String, usize>) -> bool {
     c.links.iter().all(|l| if l.child { l.from != n.id || els.contains_key(&l.to) } else { l.to != n.id || els.contains_key(&l.from) })
 }
 
+fn parse_weights(v: &J) -> Result<Vec<i32>, String> {
+    let s: &str = v.as_str().ok_or_else(|| "weights must be a comma-separated list of whole percents".to_string())?;
+    let mut ws: Vec<i32> = Vec::new();
+    for part in s.split(',') {
+        let n: i32 = part.trim().parse().map_err(|_| format!("weights: {part:?} is not a whole number"))?;
+        if !(0..=100).contains(&n) {
+            return Err(format!("weights: {n} must be between 0 and 100"));
+        }
+        ws.push(n);
+    }
+    if !(2..=8).contains(&ws.len()) {
+        return Err(format!("weights must have 2 to 8 outcomes, got {}", ws.len()));
+    }
+    let sum: i32 = ws.iter().sum();
+    if sum != 100 {
+        return Err(format!("weights must add up to 100, got {sum}"));
+    }
+    Ok(ws)
+}
+
+fn add_random<'k>(a: &mut Ainb, kit: &'k Kit, c: &'k Tpl, what: &str, id: &str, ws: &[i32], open: &mut Open) -> Result<Added<'k>, Fail> {
+    let sel_n: &Node = c.node("sel").ok_or_else(|| E::Msg("fight cards: at_random has no sel node".to_string()))?;
+    let rnd_n: &Node = c.node("rnd").ok_or_else(|| E::Msg("fight cards: at_random has no rnd node".to_string()))?;
+    let n_sel: usize = ws.len() - 1;
+    let o: usize = open_node(a, open)?;
+    let mut sels: Vec<usize> = vec![0; n_sel];
+    let mut els: BM<String, usize> = BM::new();
+    let mut made: Vec<usize> = Vec::new();
+    for i in (0..n_sel).rev() {
+        let rem: i32 = ws[i..].iter().sum();
+        let max: f64 = if rem > 0 { f64::from(rem) } else { 100.0 };
+        let thr: f64 = if rem > 0 { f64::from(ws[i]) } else { 0.0 };
+        let mut rvals: BM<(String, bool, String), J> = BM::new();
+        for (k, v) in &rnd_n.props {
+            rvals.insert((rnd_n.id.clone(), false, k.clone()), v.clone());
+        }
+        for (k, v) in &rnd_n.inputs {
+            rvals.insert((rnd_n.id.clone(), true, k.clone()), v.clone());
+        }
+        rvals.insert((rnd_n.id.clone(), true, "Max".to_string()), J::Num(max));
+        let rnd_seed: String = if i == 0 { format!("ootrr fight {what} {id} rnd") } else { format!("ootrr fight {what} {id} rnd_{i}") };
+        let rnd_el: usize = build(a, kit, c, rnd_n, &rnd_seed, &els, &rvals, open)?;
+        let mut svals: BM<(String, bool, String), J> = BM::new();
+        for (k, v) in &sel_n.props {
+            svals.insert((sel_n.id.clone(), false, k.clone()), v.clone());
+        }
+        for (k, v) in &sel_n.inputs {
+            svals.insert((sel_n.id.clone(), true, k.clone()), v.clone());
+        }
+        svals.insert((sel_n.id.clone(), true, "F32Base".to_string()), J::Num(thr));
+        let mut local: BM<String, usize> = BM::new();
+        local.insert("rnd".to_string(), rnd_el);
+        let sel_seed: String = if i == 0 { format!("ootrr fight {what} {id} sel") } else { format!("ootrr fight {what} {id} sel_{i}") };
+        let sel_el: usize = build(a, kit, c, sel_n, &sel_seed, &local, &svals, open)?;
+        if i + 1 < n_sel {
+            let next: usize = sels[i + 1];
+            if let Some(j) = a.params[sel_el].group(2).iter().position(|q| a.pool.get(q.b) == Some("if_false")) {
+                let mut p: crate::ainb::Plug = a.params[sel_el].group(2)[j].clone();
+                p.a = next as u32;
+                a.params[sel_el].remove_plug(2, j)?;
+                a.params[sel_el].add_plug(2, j, p)?;
+            }
+        }
+        sels[i] = sel_el;
+        made.push(rnd_el);
+        made.push(sel_el);
+        if i == 0 {
+            els.insert("rnd".to_string(), rnd_el);
+            els.insert("sel".to_string(), sel_el);
+        } else {
+            els.insert(format!("rnd_{i}"), rnd_el);
+            els.insert(format!("sel_{i}"), sel_el);
+        }
+    }
+    let mut exits: Vec<(String, usize, String, String)> = Vec::new();
+    if ws.len() == 2 {
+        exits.push(("if_true".to_string(), sels[0], "if_true".to_string(), format!("{}%", ws[0])));
+        exits.push(("if_false".to_string(), sels[0], "if_false".to_string(), format!("{}%", ws[1])));
+    } else {
+        for i in 0..n_sel {
+            exits.push((format!("o{i}"), sels[i], "if_true".to_string(), format!("{}%", ws[i])));
+        }
+        exits.push((format!("o{n_sel}"), sels[n_sel - 1], "if_false".to_string(), format!("{}%", ws[n_sel])));
+    }
+    for (ex_name, el, plug, _) in &exits {
+        open.exit_names.insert((*el, plug.clone()), ex_name.clone());
+    }
+    let _ = o;
+    open.owners.extend(made.iter().map(|&e| (e, id.to_string())));
+    Ok(Added { card: c, els, made, first: sels[0], exits, weights: ws.to_vec(), duration: None })
+}
+
+fn parse_duration(v: &J) -> Result<f64, String> {
+    let n: f64 = v.as_f64().ok_or_else(|| "duration must be a number of frames".to_string())?;
+    if !n.is_finite() || n < 0.0 {
+        return Err(format!("duration {n} must be 0 or greater"));
+    }
+    Ok(n)
+}
+
+fn add_timed<'k>(a: &mut Ainb, kit: &'k Kit, c: &'k Tpl, what: &str, id: &str, dur: f64, open: &mut Open) -> Result<Added<'k>, Fail> {
+    let call_n: &Node = c.node("call").ok_or_else(|| E::Msg(format!("fight cards: {} has no call node", c.id)))?;
+    let mut vals: BM<(String, bool, String), J> = BM::new();
+    for (k, v) in &call_n.props {
+        vals.insert((call_n.id.clone(), false, k.clone()), v.clone());
+    }
+    for (k, v) in &call_n.inputs {
+        vals.insert((call_n.id.clone(), true, k.clone()), v.clone());
+    }
+    let mut els: BM<String, usize> = BM::new();
+    let call_el: usize = build(a, kit, c, call_n, &format!("ootrr fight {what} {id} call"), &els, &vals, open)?;
+    els.insert("call".to_string(), call_el);
+    if dur <= 0.0 {
+        let made: Vec<usize> = vec![call_el];
+        open.owners.extend(made.iter().map(|&e| (e, id.to_string())));
+        return Ok(Added { card: c, els, made, first: call_el, exits: Vec::new(), weights: Vec::new(), duration: Some(0.0) });
+    }
+    let cnt_n: Node = Node { id: "count".to_string(), class: "ExecuteGenericCounter".to_string(), el_type: 0, shared: false, action_root_row: None, props: Vec::new(), inputs: Vec::new() };
+    let mut cvals: BM<(String, bool, String), J> = BM::new();
+    cvals.insert(("count".to_string(), false, "ResultBeforeFinish".to_string()), J::Int(0));
+    cvals.insert(("count".to_string(), false, "ResultOnFinish".to_string()), J::Int(2));
+    cvals.insert(("count".to_string(), false, "BaseFrameTime".to_string()), J::Num(dur));
+    cvals.insert(("count".to_string(), false, "RandomTimeMax".to_string()), J::Num(0.0));
+    let cnt_el: usize = build(a, kit, c, &cnt_n, &format!("ootrr fight {what} {id} count"), &els, &cvals, open)?;
+    let sim_n: Node = Node { id: "both".to_string(), class: "Simultaneous".to_string(), el_type: 3, shared: false, action_root_row: None, props: Vec::new(), inputs: Vec::new() };
+    let mut svals: BM<(String, bool, String), J> = BM::new();
+    svals.insert(("both".to_string(), false, "EndPolicy".to_string()), J::Int(0));
+    svals.insert(("both".to_string(), false, "ResultPolicy".to_string()), J::Int(1));
+    let sim_el: usize = build(a, kit, c, &sim_n, &format!("ootrr fight {what} {id} both"), &els, &svals, open)?;
+    let nm: u32 = a.pool.add("");
+    a.params[sim_el].add_plug(2, 0, crate::ainb::Plug { a: cnt_el as u32, b: nm, extra: Vec::new() })?;
+    a.params[sim_el].add_plug(2, 1, crate::ainb::Plug { a: call_el as u32, b: nm, extra: Vec::new() })?;
+    els.insert("count".to_string(), cnt_el);
+    els.insert("both".to_string(), sim_el);
+    let made: Vec<usize> = vec![call_el, cnt_el, sim_el];
+    open.owners.extend(made.iter().map(|&e| (e, id.to_string())));
+    Ok(Added { card: c, els, made, first: sim_el, exits: Vec::new(), weights: Vec::new(), duration: Some(dur) })
+}
+
 pub fn add<'k>(a: &mut Ainb, kit: &'k Kit, what: &str, id: &str, card: &str, values: &[(String, J)], open: &mut Open) -> Result<Added<'k>, Fail> {
     let r = |k: Kind, t: String| Fail::Refused(Refusal::new(k, t).at_card(id));
     let c: &Tpl = kit.cards.card(card).ok_or_else(|| r(Kind::NoCard, format!("there is no card {card}; the cards are {:?}", kit.cards.cards.iter().map(|c| c.id.as_str()).collect::<Vec<&str>>())))?;
     if let Some(m) = c.clips_in(&kit.asb).into_iter().find(|x| !x.has) {
         return Err(r(Kind::NoClip, format!("{} plays the clip {}, and {} has no clip of that name", c.name, m.name, kit.base)));
+    }
+    if card == "at_random"
+        && let Some((_, wv)) = values.iter().find(|x| x.0 == "weights")
+    {
+        let ws: Vec<i32> = parse_weights(wv).map_err(|t| r(Kind::BadValue, t))?;
+        return add_random(a, kit, c, what, id, &ws, open);
+    }
+    if card == "stand_still" || card == "look_around" {
+        if let Some((k, _)) = values.iter().find(|x| x.0 != "duration") {
+            return Err(r(Kind::NoInput, format!("{} has no value {k}", c.name)));
+        }
+        let dur: f64 = match values.iter().find(|x| x.0 == "duration") {
+            Some((_, dv)) => parse_duration(dv).map_err(|t| r(Kind::BadValue, t))?,
+            None => 0.0,
+        };
+        return add_timed(a, kit, c, what, id, dur, open);
     }
     let mut vals: BM<(String, bool, String), J> = BM::new();
     for n in &c.nodes {
@@ -260,5 +434,5 @@ pub fn add<'k>(a: &mut Ainb, kit: &'k Kit, what: &str, id: &str, card: &str, val
     };
     open.owners.extend(made.iter().map(|&e| (e, id.to_string())));
     let first: usize = *first;
-    Ok(Added { card: c, els, made, first })
+    Ok(Added { card: c, els, made, first, exits: Vec::new(), weights: Vec::new(), duration: None })
 }

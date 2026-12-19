@@ -7,11 +7,11 @@ swing "Swing the club" start The swing begins->pickL
   past [wait] "Until the shockwave ends" (BoolSelector) rm exits: done->wait fields:
   wait [wait] "Wait" (ExecuteGenericCounter) rm exits: done->end fields: frames=40frames NT, extra_random=0frames NT
   still [action] "Play animation" (Common.ExecuteStopAndPlayAS.module) rm exits:  fields: clip="Wait" NT
-  folded "Guard: Link is down" x4
-  folded "Guard: the game forbids attacking" x2
-  folded "Hit box of the club" x5
-  folded "Swing again and again" x3
-  folded "Set-up of the swing" x7
+  folded "Guard: Link is downed" x4
+  folded "Guard: attack forbidden" x2
+  folded "Club hitbox" x5
+  folded "Repeat swing" x3
+  folded "Swing setup" x7
   folded "QueryAIScheduleGetVectorDegree180" x1 NO NAME
   folded "QueryASGetHoldEventAnmGroup" x1 NO NAME
   folded "QueryActorGetHomeRotation" x1 NO NAME

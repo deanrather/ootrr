@@ -79,6 +79,9 @@ pub struct Put {
     pub els: BM<String, usize>,
     pub made: Vec<usize>,
     pub first: usize,
+    pub exits: Vec<(String, usize, String, String)>,
+    pub weights: Vec<i32>,
+    pub duration: Option<f64>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -1354,6 +1357,54 @@ mod tests {
     }
 
     #[test]
+    fn feat_look_around_adds_into_the_fight() {
+        added_and_linked("look_around");
+    }
+
+    #[test]
+    fn feat_n_way_at_random_chains_selectors_and_audits() {
+        let Some(l) = lb() else { return };
+        let r: Recipe = recipe(vec![
+            add_of(fight(), "r3", "at_random", vec![("weights", J::from("34,33,33"))]),
+            link(fight(), Source::Start, None, Target::Card(by_id("r3"))),
+            link(fight(), Source::Card(by_id("r3")), Some("o0"), Target::Card(card(&l.a, l.inside))),
+            link(fight(), Source::Card(by_id("r3")), Some("o1"), Target::Card(card(&l.a, l.wait))),
+            link(fight(), Source::Card(by_id("r3")), Some("o2"), Target::End),
+        ]);
+        let ap: Applied = apply(&l.es, &r).unwrap();
+        let b: Ainb = fight_in(&ap);
+        let sel0: usize = looped(&b, root(&b).unwrap());
+        assert_eq!(b.el_name(sel0), "SelectorMathLessOrEqualF32");
+        assert_eq!(f32_in(&b, sel0, "F32Base"), 34.0);
+        let sel1: usize = child_of(&b, sel0, "if_false");
+        assert_eq!(b.el_name(sel1), "SelectorMathLessOrEqualF32");
+        assert_eq!(f32_in(&b, sel1, "F32Base"), 33.0);
+        assert_eq!(child_of(&b, sel0, "if_true"), l.inside);
+        assert_eq!(child_of(&b, sel1, "if_true"), l.wait);
+        assert!(crate::ainb::audit(&b).is_empty(), "{:?}", crate::ainb::audit(&b));
+        assert_eq!(ap.fight_adds.cards[0].weights, vec![34, 33, 33]);
+    }
+
+    #[test]
+    fn feat_stand_still_and_look_around_duration_wraps_in_simultaneous_counter() {
+        let Some(l) = lb() else { return };
+        for (cid, verb) in [("stand_still", 40), ("look_around", 73)] {
+            let r: Recipe = recipe(vec![
+                add_of(fight(), "act", cid, vec![("duration", J::Num(90.0))]),
+                link(fight(), Source::Start, None, Target::Card(by_id("act"))),
+            ]);
+            let ap: Applied = apply(&l.es, &r).unwrap();
+            let b: Ainb = fight_in(&ap);
+            let both: usize = looped(&b, root(&b).unwrap());
+            assert_eq!((b.el_type(both), b.prop_s32(both, "ResultPolicy")), (3, Some(1)), "{cid}");
+            let parts: Vec<usize> = kid_list(&b, both);
+            assert_eq!((b.el_name(parts[0]), b.el_name(parts[1])), ("ExecuteGenericCounter", "ExecuteBSASetActionVerb"), "{cid}");
+            assert_eq!((b.prop_f32(parts[0], "BaseFrameTime"), s32_in(&b, parts[1], "ActionVerb")), (Some(90.0), verb), "{cid}");
+            assert!(crate::ainb::audit(&b).is_empty(), "{cid}: {:?}", crate::ainb::audit(&b));
+        }
+    }
+
+    #[test]
     fn feat_wait_adds_into_the_fight() {
         added_and_linked("wait_frames");
     }
@@ -1386,7 +1437,7 @@ mod tests {
     #[test]
     fn feat_every_card_template_has_a_test_that_adds_it() {
         let names: Vec<String> = Cards::load().unwrap().cards.into_iter().map(|c| c.id).collect();
-        assert_eq!(names, ["turn_to_link", "run_to_link", "walk_to_link", "stand_still", "wait_frames", "turn_while", "in_front", "close", "at_random", "face_home"]);
+        assert_eq!(names, ["turn_to_link", "run_to_link", "walk_to_link", "stand_still", "look_around", "wait_frames", "turn_while", "in_front", "close", "at_random", "face_home"]);
     }
 
     fn f32_in(a: &Ainb, el: usize, name: &str) -> f32 {

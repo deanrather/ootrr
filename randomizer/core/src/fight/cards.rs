@@ -546,6 +546,7 @@ mod tests {
             ("run_to_link", "Run to Link"),
             ("walk_to_link", "Walk to Link"),
             ("stand_still", "Stand still"),
+            ("look_around", "Look around"),
             ("wait_frames", "Wait"),
             ("turn_while", "Turn while doing this"),
             ("in_front", "Is Link in front?"),
@@ -554,7 +555,7 @@ mod tests {
         ];
         assert_eq!(got, want);
         let hidden: Vec<(&str, &str)> = c.cards.iter().filter(|x| !x.offered).map(|x| (x.id.as_str(), x.name.as_str())).collect();
-        assert_eq!(hidden, [("face_home", "Shockwave follows his facing")]);
+        assert_eq!(hidden, [("face_home", "Shockwave follows facing")]);
         assert_eq!(c.cards.iter().filter(|k| k.kind == Kind::Question).count(), 3);
         for q in c.cards.iter().filter(|x| x.kind == Kind::Question) {
             assert_eq!(q.exits.len(), 2, "{}", q.id);
@@ -582,6 +583,7 @@ mod tests {
         let want: Vec<(String, String, Tried)> = vec![
             ("turn_to_link".to_string(), "speed".to_string(), Tried::NoEffect),
             ("turn_to_link".to_string(), "clip".to_string(), Tried::Yes),
+            ("turn_while".to_string(), "speed".to_string(), Tried::Yes),
             ("in_front".to_string(), "angle".to_string(), Tried::Yes),
         ];
         assert_eq!(tried, want);

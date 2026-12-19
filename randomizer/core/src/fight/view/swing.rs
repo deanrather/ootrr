@@ -273,6 +273,8 @@ pub fn level(a: &Ainb, t: &[K], f: &[F], names: &Names, cards: &Cards, adds: &Ad
             ends_with_parent: x.in_all,
             linked: true,
             card: None,
+            weights: Vec::new(),
+            duration: None,
         };
         if x.add {
             c.add_exit = Some((x.entry, "+".to_string()));
