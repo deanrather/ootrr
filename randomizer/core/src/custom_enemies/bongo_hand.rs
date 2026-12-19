@@ -229,6 +229,15 @@ pub fn build_with(base: &[Entry], from: &str, class: &str, cfg: &Config) -> Res<
     let life_ref: (&str, String) = kit::override_life_with(&mut out, base, class, BASE, (kit::ONE_LIFE_FILE, kit::one_life()?), true)?;
     let perc_ref: (&str, String) = kit::override_perception(&mut out, base, class, PERC_BASE, |py: &mut Byml| {
         py.root.set("DisableIfInsideEnemyForbidArea", Node::Bool(false));
+        py.root.set("UseSight", Node::Bool(true));
+        py.root.set("UseIntuition", Node::Bool(true));
+        if let Some(sight) = py.root.get_mut("SightParam") {
+            sight.set("DiscoverAngle", Node::F32(180.0));
+        }
+        if let Some(intuit) = py.root.get_mut("IntuitionParam") {
+            intuit.set("Range", Node::F32(15.0));
+            intuit.set("TrackRange", Node::F32(20.0));
+        }
         Ok(())
     })?;
     let comps: [(&str, String); 6] = [
