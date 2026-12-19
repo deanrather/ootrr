@@ -1,7 +1,6 @@
 pub mod ambush;
 pub mod fireballs;
 pub mod gates;
-pub mod gate_scene;
 pub mod hook;
 pub mod hurt;
 pub mod backup;

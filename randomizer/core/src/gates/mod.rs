@@ -5,7 +5,11 @@ use crate::error::Res;
 
 pub use crate::enemy_rando::data::Gate;
 
+pub mod build;
+pub mod locks;
+pub mod scene;
 pub mod special;
+pub mod targets;
 
 pub fn all() -> Res<&'static Tree<String, Gate>> {
     ed::data().map(|d| &d.gates)

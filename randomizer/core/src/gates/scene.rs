@@ -4,7 +4,9 @@ use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::Ainb;
 use crate::byml::{Byml, Node};
 use crate::difficulty::ambush::{actor, euler, fresh, link, list, text, vec3, wrap, SLACK};
-use crate::difficulty::gates::{id_for, turn_from, wall_yaw, Found, Gate, Plan, BOOL, CREATE, DELETE, INT, NAME, NODE, RESPAWN, STR};
+use crate::gates::build::{id_for, turn_from, Gate, Plan, BOOL, CREATE, DELETE, INT, NAME, NODE, RESPAWN, STR};
+use crate::gates::locks::enemies::Found;
+use crate::gates::targets::wall::wall_yaw;
 use crate::error::{Error as E, Res};
 use crate::gerudo_card::multi_node;
 use crate::placement::hash_of;
@@ -449,7 +451,7 @@ pub fn reveal_chest(a: &mut Ainb, s: &Scene, open: Signal, prior: &[(usize, u16)
 mod tests {
     use super::*;
     use crate::ainb::{audit, Input};
-    use crate::difficulty::gates::GRAPH;
+    use crate::gates::build::GRAPH;
     use crate::gerudo_card::bool_node;
     use crate::romfs::Romfs;
 

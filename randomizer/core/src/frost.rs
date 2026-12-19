@@ -993,7 +993,7 @@ mod tests {
         let (mut dy, mut st): (Byml, Byml) = (rf.read_byml(&dyn_f).unwrap(), rf.read_byml(&st_f).unwrap());
         let list: &mut Vec<Node> = dy.root.get_mut("Actors").and_then(|a| a.as_arr_mut()).unwrap();
         let mut chest: Node = list.remove(list.iter().position(|a| crate::placement::hash_of(a) == Some(h)).unwrap());
-        let g: String = crate::difficulty::gate_scene::no_bake(chest.get("Gyaml").and_then(|v| v.as_str()).unwrap());
+        let g: String = crate::gates::scene::no_bake(chest.get("Gyaml").and_then(|v| v.as_str()).unwrap());
         chest.set("Gyaml", Node::Str(g));
         st.root.get_mut("Actors").and_then(|a| a.as_arr_mut()).unwrap().push(chest);
         let base: PB = std::env::temp_dir().join(format!("ootrr_cold_moved_{}", std::process::id()));
