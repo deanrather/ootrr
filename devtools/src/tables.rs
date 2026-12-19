@@ -151,7 +151,7 @@ fn kinds_goal_summary(kinds: &[(String, Json)], standing: &BS<String>, not_goal:
 fn gates_goal_summary(gates: &BM<String, Json>) -> Json {
     goal_counts(gates.values().map(|r| {
         let (in_goal, _, reason): (bool, &str, &str) = gate_eval(Some(r), r.get("map").and_then(Json::as_str).unwrap_or(""), true);
-        (in_goal, r.get("guards_can_be_swapped").and_then(Json::as_bool) == Some(true), reason)
+        (in_goal, r.get("can_be_swapped").and_then(Json::as_bool) == Some(true), reason)
     }))
 }
 

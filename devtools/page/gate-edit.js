@@ -236,17 +236,16 @@ function gedWarn(gt) {
 function gedNote() {
   const box = $("ged-zone-note") || gedById(gedWrapEl, "ged-zone-note"), gt = gedSel();
   if (!box || !gt || box.dataset.id !== gt.id) return;
-  const c = GED.chk[gt.id], turned = !!(gt.zone && Math.abs(gt.zone.yaw || 0) > 1e-4);
-  const bad = (c && c.level !== "ok") || turned;
-  let text = c ? (c.level === "ok" ? "Zone: " + c.text : "Warning: " + c.text) : "Zone: checking...";
-  if (turned && (!c || !/yaw/i.test(c.text || ""))) {
-    const deg = Math.round((gt.zone.yaw || 0) * 180 / Math.PI);
-    const warn = `Zone rotation (${deg} deg) is ignored by the randomizer; keep yaw 0.`;
-    text = c ? `Warning: ${warn} ${c.text}` : `Warning: ${warn}`;
-  }
-  box.textContent = text;
+  const c = GED.chk[gt.id];
+  const bad = !!(c && c.level !== "ok");
+  box.textContent = c ? (c.level === "ok" ? "Zone: " + c.text : "Warning: " + c.text) : "Zone: checking...";
   box.style.color = bad ? GED_BAD : "";
   box.className = bad ? "" : "soft";
+}
+
+function gedTurnHandle(z) {
+  const y = z.yaw || 0, d = z.half[1] + 3;
+  return [z.center[0] + Math.sin(y) * d, z.center[1], z.center[2] + Math.cos(y) * d];
 }
 
 function gedHandle(x, y) {
@@ -261,6 +260,11 @@ function gedHandle(x, y) {
   }));
   if (best || !gt.zone) return best;
   const z = gt.zone, from = gedCopy(z), base = { id: gt.id, zone: true, from, moved: false };
+  const tp = project(F, gedTurnHandle(z));
+  if (tp) {
+    const d = Math.hypot(tp[0] - x, tp[1] - y);
+    if (d < bd) { bd = d; best = { ...base, mode: "turn" }; }
+  }
   emZone(z).forEach((c, i) => {
     const p = project(F, c); if (!p) return;
     const d = Math.hypot(p[0] - x, p[1] - y);
@@ -279,15 +283,21 @@ function gedZoneDrag(dr, g) {
   const f = dr.from, z = gedCopy(f), [u, v] = gedAxes(f);
   if (dr.mode === "move") {
     z.center = [gedR(f.center[0] + g[0] - dr.start[0]), f.center[1], gedR(f.center[2] + g[2] - dr.start[2])];
+    z.yaw = f.yaw || 0;
+  } else if (dr.mode === "turn") {
+    const dx = g[0] - f.center[0], dz = g[2] - f.center[2];
+    if (Math.hypot(dx, dz) < 0.2) return;
+    z.yaw = gedR(Math.atan2(dx, dz));
   } else {
     const s = GED_SIGNS[(dr.corner + 2) % 4], o = [f.center[0] + s[0] * f.half[0] * u[0] + s[1] * f.half[1] * v[0], f.center[2] + s[0] * f.half[0] * u[1] + s[1] * f.half[1] * v[1]];
     const own = GED_SIGNS[dr.corner];
-    let a = g[0] - o[0], b = g[2] - o[1];
+    const dx = g[0] - o[0], dz = g[2] - o[1];
+    let a = dx * u[0] + dz * u[1], b = dx * v[0] + dz * v[1];
     a = (Math.sign(a) || own[0]) * Math.max(Math.abs(a), 1); b = (Math.sign(b) || own[1]) * Math.max(Math.abs(b), 1);
     z.half = [gedR(Math.abs(a) / 2), gedR(Math.abs(b) / 2)];
-    z.center = [gedR(o[0] + a / 2), f.center[1], gedR(o[1] + b / 2)];
+    z.center = [gedR(o[0] + (a * u[0] + b * v[0]) / 2), f.center[1], gedR(o[1] + (a * u[1] + b * v[1]) / 2)];
+    z.yaw = f.yaw || 0;
   }
-  z.yaw = 0;
   gt.zone = z; dr.moved = true;
 }
 function gedAddOff() { if (GED.add) { GED.add = null; GED.mouse = null; } }
@@ -324,7 +334,7 @@ function gedMove() {
   touch();
 }
 function gedQueue(e) { GED.mouse = gedAt(e); if (!GED.raf) GED.raf = requestAnimationFrame(gedMove); }
-const GED_WHAT = { move: "moved the trigger zone", corner: "resized the trigger zone" };
+const GED_WHAT = { move: "moved the trigger zone", corner: "resized the trigger zone", turn: "rotated the trigger zone" };
 
 $("gl").addEventListener("pointerdown", e => {
   GED.down = [e.clientX, e.clientY, e.button];
@@ -574,6 +584,13 @@ function gedDraw(F, g) {
   }
   if (gt.zone && GED.recs[gt.id]) {
     emZone(gt.zone).forEach((c, i) => { const p = project(F, c); if (p) gedDot(g, p, dr && dr.zone && dr.mode === "corner" && dr.corner === i ? 6 : 4.5, dr && dr.zone && dr.mode === "corner" && dr.corner === i ? "#ffe066" : "#fff", true); });
+    const z = gt.zone, y = z.yaw || 0, edge = [z.center[0] + Math.sin(y) * z.half[1], z.center[1], z.center[2] + Math.cos(y) * z.half[1]], th = gedTurnHandle(z);
+    const ep = project(F, edge), tp = project(F, th);
+    if (ep && tp) {
+      g.strokeStyle = "#3fd0ff"; g.lineWidth = 2 * devicePixelRatio; g.beginPath(); g.moveTo(ep[0], ep[1]); g.lineTo(tp[0], tp[1]); g.stroke();
+      const on = dr && dr.zone && dr.mode === "turn";
+      gedDot(g, tp, on ? 7 : 5.5, on ? "#ffe066" : "#3fd0ff", false);
+    }
   }
   (gt.walls || []).forEach((w, wi) => [0, 1].forEach(end => {
     const p = project(F, w[end]); if (!p) return;
@@ -599,20 +616,24 @@ function gedZoneControls(gt, box) {
   box.append(el("div", { textContent: "Trigger zone", style: "font-weight:600;margin-top:6px" }));
   const z = gt.zone;
   if (!z) { box.append(el("div", { className: "warn", textContent: "This gate has no trigger zone in the gate file." })); return; }
-  const yaw = z.yaw || 0, turned = Math.abs(yaw) > 1e-4;
-  box.append(el("div", { className: "soft", textContent: `${(2 * z.half[0]).toFixed(1)} x ${(2 * z.half[1]).toFixed(1)}, at ${z.center[0].toFixed(1)}, ${z.center[2].toFixed(1)}` }));
+  const yaw = z.yaw || 0, deg = Math.round(yaw * 180 / Math.PI), turned = Math.abs(yaw) > 1e-4;
+  box.append(el("div", { className: "soft", textContent: `${(2 * z.half[0]).toFixed(1)} x ${(2 * z.half[1]).toFixed(1)}, at ${z.center[0].toFixed(1)}, ${z.center[2].toFixed(1)}, yaw ${deg} deg` }));
+  const yawRow = el("div", { style: "margin:4px 0" },
+    gedNum("Yaw (deg)", "ged-zone-yaw", deg, 5, "Trigger zone rotation around Y in degrees", v => {
+      const c = gedCopy(gedEnemies(GED.recs[gt.id]).zone);
+      c.yaw = gedR(v * Math.PI / 180);
+      gedRun(gt.id, { zone: c }, `set the zone yaw to ${v} deg`);
+    }));
   if (turned) {
-    const deg = Math.round(yaw * 180 / Math.PI);
-    const rst = el("button", { id: "ged-zone-reset-yaw", textContent: "Reset rotation", disabled: GED.busy, title: "Set zone yaw to 0 so it matches the randomizer" });
+    const rst = el("button", { id: "ged-zone-reset-yaw", textContent: "Reset 0°", disabled: GED.busy, title: "Reset zone yaw to 0" });
     rst.addEventListener("click", () => {
       const c = gedCopy(gedEnemies(GED.recs[gt.id]).zone);
       c.yaw = 0;
       gedRun(gt.id, { zone: c }, "reset the zone rotation");
     });
-    box.append(el("div", { className: "warn", style: "margin:4px 0" },
-      el("span", { textContent: `Zone has ${deg} deg rotation (yaw ${yaw.toFixed(3)}): the randomizer ignores yaw and uses 0. ` }),
-      rst));
+    yawRow.append(rst);
   }
+  box.append(yawRow);
   box.append(el("div", {},
     gedNum("Height", "ged-zone-h", z.height, 0.5, "How tall the zone is, from its floor up", v => {
       if (v < 0.5) { GED.msg = "The zone is at least 0.5 tall."; emInfo(); return; }
@@ -975,7 +996,7 @@ function gedChestControls(gt, box) {
   const del = el("button", { id: "ged-del", textContent: "Delete chest gate", disabled: GED.busy || EM.busy, title: "Remove this gate, its gate on the other age's map, and the guards made with them. Ctrl+Z does not undo it." });
   del.addEventListener("click", () => { gedAddOff(); gedChestDelete(gt); });
   box.append(el("div", { style: "margin-top:8px" }, del));
-  box.append(el("div", { id: "ged-msg", className: "soft", textContent: GED.msg || "Drag inside the zone to move it, or a square corner to resize it. Each change is checked by the build's own rules before it is saved." }));
+  box.append(el("div", { id: "ged-msg", className: "soft", textContent: GED.msg || "Drag inside the zone to move it, a square corner to resize it, or the round cyan handle to rotate it. Each change is checked by the build's own rules before it is saved." }));
 }
 
 function gedDeleteControls(gt, box) {
@@ -1139,7 +1160,7 @@ function gedControls(gt, box) {
   gedZoneControls(gt, box);
   if (GED.mode !== "silver") gedGuardControls(gt, box);
   gedDeleteControls(gt, box);
-  box.append(el("div", { id: "ged-msg", className: "soft", textContent: GED.msg || "Drag a white end to move a wall end. Drag inside the zone to move it, or a square corner to resize it. Each change is saved when you let go." }));
+  box.append(el("div", { id: "ged-msg", className: "soft", textContent: GED.msg || "Drag a white end to move a wall end. Drag inside the zone to move it, a square corner to resize it, or the round cyan handle to rotate it. Each change is saved when you let go." }));
 }
 function gedEnsureSlot() {
   if (GED.host) {
@@ -1147,6 +1168,8 @@ function gedEnsureSlot() {
     if (GED.host.id === "em-panel" || (info && info.parentNode === GED.host)) {
       let slot = $("em-gates");
       if (!slot) slot = el("div", { id: "em-gates" });
+      const sec = $("em-sec-gates");
+      if (sec && slot.parentNode === sec) return slot;
       if (info) {
         const idx = GED.host.children ? Array.prototype.indexOf.call(GED.host.children, info) : -1;
         const sidx = GED.host.children ? Array.prototype.indexOf.call(GED.host.children, slot) : -1;
@@ -1162,6 +1185,8 @@ function gedEnsureSlot() {
     const info = $("em-info");
     let slot = $("em-gates");
     if (!slot) slot = el("div", { id: "em-gates" });
+    const sec = $("em-sec-gates");
+    if (sec && slot.parentNode === sec) return slot;
     const p = info.parentNode;
     if (p) {
       const idx = p.children ? Array.prototype.indexOf.call(p.children, info) : -1;
@@ -1252,9 +1277,9 @@ function gedRefresh() {
   const gt = gedSel();
   edit.replaceChildren();
   if (gt) {
+    edit.append(el("div", { textContent: `Gate ${gt.id.replace("extra/", "")}${gt.held ? " (held: not built yet)" : ""}`, style: "font-weight:600;margin-top:8px" }));
+    if (typeof emOpens === "function") edit.append(el("div", { className: "soft", textContent: "Opens: " + emOpens(gt.opens) }));
     if (GED.mode === "silver") {
-      edit.append(el("div", { textContent: `Gate ${gt.id.replace("extra/", "")}${gt.held ? " (held: not built yet)" : ""}`, style: "font-weight:600;margin-top:8px" }));
-      if (typeof emOpens === "function") edit.append(el("div", { textContent: "Opens: " + emOpens(gt.opens) }));
       const srBtn = el("button", {
         id: "ged-sr-use",
         className: "on",

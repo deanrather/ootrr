@@ -93,13 +93,8 @@ pub fn check(mk: &P, id: &str, c: [f32; 2], h: [f32; 2], yaw: f32) -> Hr<Json> {
     };
     let mut rows: Vec<Json> = Vec::new();
     let mut bad: Vec<String> = Vec::new();
-    let turned: bool = yaw.abs() > 1e-4;
-    if turned {
-        bad.push("zone rotation (yaw) is ignored by the randomizer; keep yaw 0".into());
-    }
     for (i, (a, e)) in ws.iter().enumerate() {
-        let r0: f32 = zone_room(*a, *e, spot, c, h, 0.0);
-        let r: f32 = if turned { r0.min(zone_room(*a, *e, spot, c, h, yaw)) } else { r0 };
+        let r: f32 = zone_room(*a, *e, spot, c, h, yaw);
         let (near, across): (bool, bool) = (!is_clear(r), r < 0.0);
         if across {
             bad.push(format!("the zone crosses wall {} by {:.1}", i + 1, -r));
@@ -182,10 +177,10 @@ mod tests {
         let flat: Json = check(&d, "extra/gate_01", [5.0, 6.0], [4.0, 0.5], 0.0).unwrap();
         let turned: Json = check(&d, "extra/gate_01", [5.0, 6.0], [4.0, 0.5], std::f32::consts::FRAC_PI_2).unwrap();
         assert_eq!((level(&flat), level(&turned)), ("ok", "warn"));
-        let hidden_leak: Json = check(&d, "extra/gate_01", [5.0, 6.0], [0.5, 4.0], std::f32::consts::FRAC_PI_2).unwrap();
-        assert_eq!(level(&hidden_leak), "warn");
-        let w: &Json = &hidden_leak.get("walls").and_then(Json::as_arr).unwrap()[0];
-        assert_eq!(w.get("near").and_then(Json::as_bool), Some(true));
+        let clear_turned: Json = check(&d, "extra/gate_01", [5.0, 6.0], [0.5, 4.0], std::f32::consts::FRAC_PI_2).unwrap();
+        assert_eq!(level(&clear_turned), "ok");
+        let w: &Json = &clear_turned.get("walls").and_then(Json::as_arr).unwrap()[0];
+        assert_eq!(w.get("near").and_then(Json::as_bool), Some(false));
         fs::remove_dir_all(&d).unwrap();
     }
 

@@ -89,9 +89,18 @@ button.dt-linkbtn:hover { background: #2d4c73; }
 #em-panel label { padding: 3px 0; }
 #em-panel .dot.guard { background: transparent; border: 2px solid var(--warn); }
 #em-panel button:disabled { opacity: .45; cursor: not-allowed; }
-#em-gates { margin-top: 8px; } #em-gates:empty { display: none; }
-#em-info { margin-top: 10px; min-height: 3em; overflow-wrap: anywhere; }
+#em-gates { margin-top: 4px; } #em-gates:empty { display: none; }
+#em-info { margin-top: 4px; min-height: 2em; overflow-wrap: anywhere; }
 #em-place { margin-top: 6px; overflow-wrap: anywhere; }
+.em-sec { margin-top: 8px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); padding: 4px 8px 8px; }
+.em-sec > summary { cursor: pointer; font-weight: 600; font-size: 12px; color: var(--text); padding: 4px 0; list-style-position: inside; user-select: none; }
+.em-sec:not([open]) { padding-bottom: 4px; }
+#em-ctx { position: fixed; z-index: 9999; min-width: 190px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 8px 24px #0009; padding: 4px 0; font-size: 12px; }
+#em-ctx .ctx-head { padding: 4px 10px; font-size: 11px; color: var(--soft); border-bottom: 1px solid var(--line); margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px; }
+#em-ctx button { display: block; width: 100%; text-align: left; background: transparent; border: 0; border-radius: 0; color: var(--text); padding: 5px 10px; cursor: pointer; font-size: 12px; }
+#em-ctx button:hover:not(:disabled) { background: #6aa0ff33; }
+#em-ctx button:disabled { opacity: .45; cursor: not-allowed; }
+#em-ctx .ctx-sep { height: 1px; background: var(--line); margin: 3px 0; }
 #em-btn.on { background: var(--hot); color: #06121f; }
 #gs-btn.on { background: #ffd23f; border-color: #ffd23f; color: #1a1400; font-weight: 600; }
 #gs-badge { font-variant-numeric: tabular-nums; }
@@ -1147,14 +1156,23 @@ label.uie-field input { display: block; width: 100%; color: #e6e8ea; background:
     <div id="em-panel">
       <div class="em-head"><h3>Enemies on this map</h3><button type="button" id="em-help-btn" class="gs-help-btn" title="Reads from: RomFS, &lt;longshot_mod&gt;/data/{enemy_kinds,enemy_placements,gates,goal-rules}.json, enemy_extras/*.tsv.zs; Writes to: &lt;longshot_mod&gt;/data/{enemy_placements,gates}.json">?</button></div>
       <div id="em-help" class="gs-help" hidden></div>
-      <div id="em-fill-wrap" class="row" style="margin:0 0 8px"><label for="em-fill" style="padding:0">Preview fill:</label><select id="em-fill" title="Preview one of the 10 pre-baked extra-enemy fills (read-only, not stored in enemy_placements.json)"><option value="">None</option></select><span id="em-fill-note" class="soft"></span></div>
-      <div id="em-origins"></div>
-      <h3 style="margin-top:10px">Marks</h3>
-      <div id="em-marks"></div>
-      <div id="em-gates"></div>
-      <div id="em-info" class="soft"></div>
-      <div id="em-place"></div>
-      <div id="em-pal"></div>
+      <details id="em-sec-place" class="em-sec" open>
+        <summary>Placement</summary>
+        <div id="em-info" class="soft"></div>
+        <div id="em-place"></div>
+      </details>
+      <details id="em-sec-gates" class="em-sec" open>
+        <summary>Gates</summary>
+        <div id="em-gates"></div>
+      </details>
+      <details id="em-sec-extra" class="em-sec">
+        <summary>Extra Enemies</summary>
+        <div id="em-fill-wrap" class="row" style="margin:4px 0 8px"><label for="em-fill" style="padding:0">Preview fill:</label><select id="em-fill" title="Preview one of the 10 pre-baked extra-enemy fills (read-only, not stored in enemy_placements.json)"><option value="">None</option></select><span id="em-fill-note" class="soft"></span></div>
+        <div id="em-origins"></div>
+        <h3 style="margin-top:10px">Marks</h3>
+        <div id="em-marks"></div>
+        <div id="em-pal"></div>
+      </details>
     </div>
     <div id="gs-panel"></div>
     <div id="sv-panel"></div>

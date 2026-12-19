@@ -511,6 +511,19 @@ function emPick(x, y) {
   return best;
 }
 
+function emSyncSections() {
+  const sp = $("em-sec-place"), sg = $("em-sec-gates");
+  if (!sp && !sg) return;
+  const hasEnemy = (typeof mvRows === "function" && mvRows().length > 0) || EM.sel.size > 0;
+  const hasGate = !hasEnemy && !!EM.gsel;
+  const next = hasEnemy ? "enemy" : hasGate ? "gate" : "";
+  if (next && next !== EM.lastSec) {
+    if (next === "enemy" && sp) sp.open = true;
+    if (next === "gate" && sg) sg.open = true;
+  }
+  EM.lastSec = next;
+}
+
 function emInfo() {
   const box = $("em-info");
   if (!EM.open) {
@@ -518,13 +531,14 @@ function emInfo() {
     if (typeof gedRefresh === "function") gedRefresh();
     return;
   }
+  emSyncSections();
   const r = EM.hover || mvOne();
   const gates = typeof gedAllGates === "function" ? gedAllGates() : EM.gates;
   if (!mvOne() && EM.gsel) { const gt = gates.find(x => x.id === EM.gsel); if (gt) { emGateInfo(gt); return; } }
   if (box) {
     const gids = r ? emGuardOf(r) : [];
     const tag = r ? (r.draft ? ", reshuffle preview" : r.fill !== undefined ? `, fill ${r.fill} preview` : "") : "";
-    box.textContent = r ? `${r.kind} (${emOrigin(r)}${gids.length ? ", guard of " + gids.join(", ") : ""}${tag}) age ${r.age}, room ${r.room}, at ${r.pos.map(v => v.toFixed(1)).join(", ")}${r.behavior ? ", behaviour " + r.behavior : ""}` : "";
+    box.textContent = r ? `${r.kind} (${emOrigin(r)}${gids.length ? ", guard of " + gids.join(", ") : ""}${tag}) age ${r.age}, room ${r.room}, at ${r.pos.map(v => v.toFixed(1)).join(", ")}${r.behavior ? ", behaviour " + r.behavior : ""}` : "Select an enemy or right-click the map to place one.";
     mvControls(box);
   }
   if (typeof gedRefresh === "function") gedRefresh();
@@ -649,9 +663,148 @@ $("gl").addEventListener("pointerup", e => {
   emPlace(0, 0, a); touch();
 }, true);
 $("gl").addEventListener("pointercancel", () => { if (emAim) { emAim = null; touch(); } }, true);
+function emCtxClose() {
+  const m = $("em-ctx");
+  if (m) m.remove();
+}
+
+function emCtxItem(menu, label, fn, disabled) {
+  const b = el("button", { type: "button", textContent: label, disabled: !!disabled });
+  b.addEventListener("click", () => { emCtxClose(); fn(); });
+  menu.append(b);
+}
+
+function emCtxCopy(text) {
+  if (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).catch(() => {});
+  }
+  emSay(`Copied coordinates: ${text}`);
+}
+
+function emCtxOpen(clientX, clientY, x, y) {
+  emCtxClose();
+  if (!EM.open || !S.map || S.map.name !== EM.name || EM.why) return;
+  const menu = el("div", { id: "em-ctx" });
+  const r = emPick(x, y);
+  const gt = !r ? emPickGate(x, y) : null;
+  if (r) {
+    if (typeof MV !== "undefined") { MV.picked = new Set([r.id]); MV.map = EM.name; }
+    EM.gsel = "";
+    if (typeof mvRefresh === "function") mvRefresh(); else emInfo();
+    const ro = typeof mvReadOnly === "function" && mvReadOnly(r);
+    menu.append(el("div", { className: "ctx-head", textContent: `${r.kind} (${emOrigin(r)})` }));
+    emCtxItem(menu, "Move (drag on map)", () => { emSay(`Drag ${r.kind} on the map to move it.`); $("gl").focus(); }, ro);
+    emCtxItem(menu, "Aim at cursor", () => { if (typeof mvStartAim === "function") mvStartAim(r); }, ro);
+    emCtxItem(menu, "Change kind…", () => {
+      const sp = $("em-sec-place"); if (sp) sp.open = true;
+      const sel = $("mv-kind"); if (sel && sel.focus) sel.focus();
+    }, ro);
+    if (typeof GED !== "undefined" && !GED.off && typeof gedGuardToggle === "function") {
+      const gids = emGuardOf(r);
+      const curGt = gids.length ? EM.gates.find(g => g.id === gids[0]) : null;
+      if (curGt && curGt.id.startsWith("extra/gate_")) {
+        emCtxItem(menu, `Detach from ${curGt.id.replace("extra/", "")}`, () => gedGuardToggle(curGt, r), ro || GED.busy);
+      } else if (!gids.length) {
+        const targetGt = (EM.gsel && EM.gates.find(g => g.id === EM.gsel && g.id.startsWith("extra/gate_")))
+          || EM.gates.find(g => g.id.startsWith("extra/gate_"));
+        if (targetGt) emCtxItem(menu, `Attach to ${targetGt.id.replace("extra/", "")}`, () => gedGuardToggle(targetGt, r), ro || GED.busy);
+      }
+    }
+    menu.append(el("div", { className: "ctx-sep" }));
+    emCtxItem(menu, "Duplicate", () => { if (typeof mvDuplicate === "function") mvDuplicate(r); }, ro || EM.busy);
+    emCtxItem(menu, "Delete", () => { if (typeof mvDelete === "function") mvDelete(); }, ro || EM.busy);
+  } else if (gt) {
+    if (typeof mvClear === "function") mvClear();
+    EM.gsel = gt.id; emInfo(); touch();
+    const rec = typeof GED !== "undefined" && GED.recs ? GED.recs[gt.id] : null;
+    const custom = gt.id.startsWith("extra/gate_") && !!rec;
+    const isChest = custom && typeof gedIsChest === "function" && gedIsChest(gt.id, rec);
+    menu.append(el("div", { className: "ctx-head", textContent: `Gate ${gt.id.replace("extra/", "")}${gt.held ? " (held)" : ""}` }));
+    if (custom) {
+      emCtxItem(menu, GED.mg === gt.id ? "Stop managing guards" : "Add / manage guards", () => {
+        const sg = $("em-sec-gates"); if (sg) sg.open = true;
+        if (GED.mg === gt.id) gedMgOff("Stopped managing guards.");
+        else { gedAddOff(); GED.mg = gt.id; GED.msg = "Click enemies on the map to add or remove them as guards. Esc stops."; emInfo(); touch(); }
+      }, GED.busy);
+      if (!isChest) {
+        emCtxItem(menu, "Add wall", () => {
+          const sg = $("em-sec-gates"); if (sg) sg.open = true;
+          GED.add = { id: gt.id, p1: null }; GED.msg = "Click the first end of the new wall on the floor."; emInfo(); touch();
+        }, GED.busy);
+        const w = typeof gedWall === "function" ? gedWall(rec) : null;
+        const twin = typeof gedTwinMap === "function" ? gedTwinMap((w && w.map) || S.map.name) : null;
+        if (twin) emCtxItem(menu, `Copy to ${twin.age}`, () => { gedAddOff(); gedCopyToAge(gt); }, GED.busy || EM.busy);
+      }
+      emCtxItem(menu, gt.held ? "Un-hold gate" : "Hold gate", () => {
+        const want = !gt.held;
+        if (!want) {
+          const nn = gt.id.slice("extra/gate_".length), reqId = `extra/gate/${nn}/0`;
+          if (!(EM.baseRows || []).some(p => p && p.id === reqId)) {
+            GED.msg = `Cannot un-hold ${gt.id.replace("extra/", "")}: the randomizer requires placement ${reqId} when un-held.`;
+            emInfo(); return;
+          }
+        }
+        gedRun(gt.id, { held: want }, want ? "held the gate (not built yet)" : "un-held the gate (built)");
+      }, GED.busy);
+      menu.append(el("div", { className: "ctx-sep" }));
+      emCtxItem(menu, isChest ? "Delete chest gate" : "Delete gate", () => {
+        gedAddOff();
+        if (isChest) gedChestDelete(gt); else gedDelete(gt);
+      }, GED.busy || EM.busy);
+    } else {
+      emCtxItem(menu, "Vanilla gate (read-only)", () => {}, true);
+    }
+  } else {
+    const hit = typeof pickHit === "function" ? pickHit(x, y) : null;
+    menu.append(el("div", { className: "ctx-head", textContent: hit ? `Ground ${hit.at.map(v => v.toFixed(1)).join(", ")}` : "Empty space" }));
+    if (EM.sel.size > 0) {
+      const k = emPickKind();
+      emCtxItem(menu, `Place ${k} here`, () => { if (hit) emPlace(x, y, { h: hit, kind: k, yaw: null }); }, !hit || EM.busy);
+    }
+    emCtxItem(menu, "Place enemy here…", () => {
+      const se = $("em-sec-extra"); if (se) se.open = true;
+      const al = $("em-all"); if (al) al.open = true;
+      emSay("Pick an enemy kind in Extra Enemies, then left-click the floor to place it.");
+    });
+    if (typeof GED !== "undefined" && !GED.off) {
+      emCtxItem(menu, "New wall gate here", () => {
+        const sg = $("em-sec-gates"); if (sg) sg.open = true;
+        gedCancelTools();
+        GED.nw = hit ? { p1: gedPoint(hit.at), p2: null } : { p1: null, p2: null };
+        GED.nwMsg = hit ? "Click the second end of the new wall on the floor." : "Click the first end of the new wall on the floor.";
+        gedNewShow(); touch();
+      }, !hit || GED.busy);
+      emCtxItem(menu, "New chest gate…", () => {
+        const sg = $("em-sec-gates"); if (sg) sg.open = true;
+        if (typeof gedChestOpen === "function") gedChestOpen();
+      }, GED.busy);
+    }
+    if (hit) {
+      menu.append(el("div", { className: "ctx-sep" }));
+      emCtxItem(menu, "Copy coordinates", () => emCtxCopy(hit.at.map(v => Number(v.toFixed(2))).join(", ")));
+    }
+  }
+  const vw = (typeof window !== "undefined" && window.innerWidth) || 1200;
+  const vh = (typeof window !== "undefined" && window.innerHeight) || 800;
+  menu.style.left = Math.max(4, Math.min(clientX, vw - 220)) + "px";
+  menu.style.top = Math.max(4, Math.min(clientY, vh - 220)) + "px";
+  document.body.append(menu);
+}
+
+document.addEventListener("pointerdown", e => {
+  const m = $("em-ctx");
+  if (m && !m.contains(e.target)) emCtxClose();
+}, true);
+document.addEventListener("keydown", e => { if (e.key === "Escape") emCtxClose(); });
+
 $("gl").addEventListener("pointerdown", e => { emDown = [e.clientX, e.clientY, e.button]; });
 $("gl").addEventListener("pointerup", e => {
   const gatesOn = typeof gedGatesVisible === "function" ? gedGatesVisible() : (EM.open && EM.gshow && !!S.map && S.map.name === EM.name);
+  if (EM.open && emDown && emDown[2] === 2 && e.button === 2 && Math.abs(e.clientX - emDown[0]) + Math.abs(e.clientY - emDown[1]) < 4) {
+    const b = $("gl").getBoundingClientRect(), x = (e.clientX - b.left) * $("gl").width / b.width, y = (e.clientY - b.top) * $("gl").height / b.height;
+    emCtxOpen(e.clientX, e.clientY, x, y);
+    return;
+  }
   if ((!EM.open && !gatesOn) || !emDown || emDown[2] !== 0 || Math.abs(e.clientX - emDown[0]) + Math.abs(e.clientY - emDown[1]) >= 4) return;
   const b = $("gl").getBoundingClientRect(), x = (e.clientX - b.left) * $("gl").width / b.width, y = (e.clientY - b.top) * $("gl").height / b.height;
   if (EM.open && emPlacing()) { emPlace(x, y); return; }
@@ -669,6 +822,7 @@ $("em-btn").addEventListener("click", () => {
   EM.open = !EM.open;
   EM.hover = null;
   if (!EM.open) {
+    emCtxClose();
     if (typeof gedCancelTools === "function") gedCancelTools();
     EM.sel = new Set();
     EM.said = null;

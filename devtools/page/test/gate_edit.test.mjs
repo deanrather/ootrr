@@ -557,7 +557,7 @@ function seedGateState(ctx, srv, mapName = "KokiriForest_Child") {
   return base;
 }
 
-test("1. zone yaw rotation is disabled in handles/drag and nonzero yaw warns with reset button", async () => {
+test("1. zone yaw rotation handle rotates the zone, move/resize preserve yaw, and Reset 0° clears yaw", async () => {
   const srv = makeServer({
     gates: {
       "extra/gate_01": {
@@ -580,9 +580,11 @@ test("1. zone yaw rotation is disabled in handles/drag and nonzero yaw warns wit
   ctx.emInfo();
 
   const z0 = ctx.EM.gates[0].zone;
-  const oldTurnVec = [Math.sin(z0.yaw) * (z0.half[1] + 3), Math.cos(z0.yaw) * (z0.half[1] + 3)];
-  const oldTurnPt = ctx._project([z0.center[0] + oldTurnVec[0], z0.center[1], z0.center[2] + oldTurnVec[1]]);
-  assert.equal(ctx.gedHandle(oldTurnPt[0], oldTurnPt[1]), null);
+  const turnVec = [Math.sin(z0.yaw) * (z0.half[1] + 3), Math.cos(z0.yaw) * (z0.half[1] + 3)];
+  const turnPt = ctx._project([z0.center[0] + turnVec[0], z0.center[1], z0.center[2] + turnVec[1]]);
+  const turnHit = ctx.gedHandle(turnPt[0], turnPt[1]);
+  assert.ok(turnHit);
+  assert.equal(turnHit.mode, "turn");
 
   const cornerPt = ctx._project([0, 0, Math.SQRT2 * 2]);
   const cornerHit = ctx.gedHandle(cornerPt[0], cornerPt[1]);
@@ -596,11 +598,13 @@ test("1. zone yaw rotation is disabled in handles/drag and nonzero yaw warns wit
 
   const gt = ctx.EM.gates.find(g => g.id === "extra/gate_01");
   ctx.gedZoneDrag({ id: "extra/gate_01", zone: true, mode: "move", from: JSON.parse(JSON.stringify(gt.zone)), start: [0, 0, 0] }, [1, 0, 1]);
-  assert.equal(gt.zone.yaw, 0);
+  assert.ok(Math.abs(gt.zone.yaw - Math.PI / 4) < 1e-3);
 
-  gt.zone.yaw = Math.PI / 4;
   ctx.gedZoneDrag({ id: "extra/gate_01", zone: true, mode: "corner", corner: 2, from: JSON.parse(JSON.stringify(gt.zone)) }, [3, 0, 3]);
-  assert.equal(gt.zone.yaw, 0);
+  assert.ok(Math.abs(gt.zone.yaw - Math.PI / 4) < 1e-3);
+
+  ctx.gedZoneDrag({ id: "extra/gate_01", zone: true, mode: "turn", from: JSON.parse(JSON.stringify(gt.zone)) }, [gt.zone.center[0] + 5, 0, gt.zone.center[2]]);
+  assert.ok(Math.abs(gt.zone.yaw - Math.PI / 2) < 0.05);
 
   gt.zone.yaw = Math.PI / 4;
   ctx.GED.chk["extra/gate_01"] = { key: ctx.gedKey(gt.zone), level: "ok", text: "ok" };
@@ -608,8 +612,8 @@ test("1. zone yaw rotation is disabled in handles/drag and nonzero yaw warns wit
   const note = ctx.$("ged-zone-note");
   const resetBtn = ctx.$("ged-zone-reset-yaw");
   assert.ok(resetBtn);
-  assert.match(note.textContent, /Zone rotation \(45 deg\) is ignored by the randomizer; keep yaw 0/);
-  assert.equal(note.style.color, "#ff4d4d");
+  assert.equal(note.textContent, "Zone: ok");
+  assert.equal(note.style.color, "");
 
   resetBtn.dispatchEvent({ type: "click" });
   await new Promise(r => setTimeout(r, 0));
@@ -1479,4 +1483,104 @@ test("18. Shut in on a wall gate saves shut_in with the rest of the row kept, un
   srv.state.failGateEdit = () => ({ status: 400, error: refuse });
   await ctx.gedRun("extra/gate_01", { shut_in: true }, "marked the gate shut in");
   assert.equal(ctx.GED.msg, `Not saved: ${refuse}`);
+});
+
+test("19. right-click context menu is target-aware (ground, enemy, gate) and ignores right-drag", () => {
+  const srv = makeServer({
+    placements: [
+      { id: "p1", kind: "Enemy_Keese", origin: "hand", pos: [0, 0, 0], rot_y: 0, age: "child", room: 0 },
+    ],
+    gates: {
+      "extra/gate_01": {
+        map: "KokiriForest",
+        watches: [],
+        wall: {
+          name: "Forest Gate",
+          map: "KokiriForest_Child",
+          walls: [[[4, 0, 0], [8, 0, 0]]],
+          held: true,
+          spot: [6, 0, 2],
+          zone: { center: [6, 0, 4], half: [2, 2], height: 8, yaw: 0 },
+        },
+      },
+    },
+  });
+  const ctx = loadApp(srv.fetch);
+  seedGateState(ctx, srv);
+  ctx.EM.gshow = true;
+
+  const gl = ctx._dom.gl;
+  gl.dispatchEvent({ type: "pointerdown", button: 2, clientX: 50, clientY: 50 });
+  gl.dispatchEvent({ type: "pointerup", button: 2, clientX: 80, clientY: 50 });
+  assert.equal(ctx.$("em-ctx"), null, "right-drag pan does not open menu");
+
+  const enemyPt = ctx._project([0, 0, 0]);
+  gl.dispatchEvent({ type: "pointerdown", button: 2, clientX: enemyPt[0], clientY: enemyPt[1] });
+  gl.dispatchEvent({ type: "pointerup", button: 2, clientX: enemyPt[0], clientY: enemyPt[1] });
+  let menu = ctx.$("em-ctx");
+  assert.ok(menu);
+  assert.match(menu.textContent, /Enemy_Keese/);
+  assert.match(menu.textContent, /Aim at cursor/);
+  assert.match(menu.textContent, /Duplicate/);
+
+  const gatePt = ctx._project([6, 4, 4]);
+  gl.dispatchEvent({ type: "pointerdown", button: 2, clientX: gatePt[0], clientY: gatePt[1] });
+  gl.dispatchEvent({ type: "pointerup", button: 2, clientX: gatePt[0], clientY: gatePt[1] });
+  menu = ctx.$("em-ctx");
+  assert.ok(menu);
+  assert.match(menu.textContent, /Gate gate_01/);
+  assert.match(menu.textContent, /Add wall/);
+
+  gl.dispatchEvent({ type: "pointerdown", button: 2, clientX: 20, clientY: 20 });
+  gl.dispatchEvent({ type: "pointerup", button: 2, clientX: 20, clientY: 20 });
+  menu = ctx.$("em-ctx");
+  assert.ok(menu);
+  assert.match(menu.textContent, /New wall gate here/);
+  assert.match(menu.textContent, /Copy coordinates/);
+
+  ctx._dom.document.dispatchEvent({ type: "keydown", key: "Escape" });
+  assert.equal(ctx.$("em-ctx"), null);
+});
+
+test("20. collapsible Placement and Gates sections auto-expand based on selection", () => {
+  const srv = makeServer({
+    placements: [
+      { id: "p1", kind: "Enemy_Keese", origin: "hand", pos: [0, 0, 0], rot_y: 0, age: "child", room: 0 },
+    ],
+    gates: {
+      "extra/gate_01": {
+        map: "KokiriForest",
+        watches: [],
+        wall: {
+          name: "Forest Gate",
+          map: "KokiriForest_Child",
+          walls: [[[4, 0, 0], [8, 0, 0]]],
+          held: true,
+          spot: [6, 0, 2],
+          zone: { center: [6, 0, 4], half: [2, 2], height: 8, yaw: 0 },
+        },
+      },
+    },
+  });
+  const ctx = loadApp(srv.fetch);
+  seedGateState(ctx, srv);
+  const emPanel = ctx.$("em-panel");
+  const sp = ctx.el("details", { id: "em-sec-place", open: false });
+  const sg = ctx.el("details", { id: "em-sec-gates", open: false });
+  const gatesSlot = ctx.el("div", { id: "em-gates" });
+  sg.append(gatesSlot);
+  emPanel.append(sp, sg);
+
+  ctx.MV.picked = new Set(["p1"]);
+  ctx.MV.map = "KokiriForest_Child";
+  ctx.EM.gsel = "";
+  ctx.emInfo();
+  assert.equal(sp.open, true);
+  assert.equal(sg.open, false);
+
+  ctx.MV.picked = new Set();
+  ctx.EM.gsel = "extra/gate_01";
+  ctx.emInfo();
+  assert.equal(sg.open, true);
+  assert.equal(gatesSlot.parentNode, sg);
 });
