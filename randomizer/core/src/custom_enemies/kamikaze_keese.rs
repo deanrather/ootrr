@@ -211,9 +211,6 @@ mod tests {
         let base_es: Vec<Entry> = sarc::parse(&base_raw).unwrap();
         let base_atk: Byml = Byml::parse(&find(&base_es, "GameBalance/AttackParam/Keese.game__gamebalance__AttackParam.bgyml").unwrap().data).unwrap();
         assert_eq!(base_atk.root.get("AttackParams").and_then(Node::as_arr).unwrap().len() + 1, ps.len());
-        let donor_raw: Vec<u8> = rf.read_zs(&pk::pack_of(DONOR)).unwrap();
-        let donor_es: Vec<Entry> = sarc::parse(&donor_raw).unwrap();
-        assert!(kit::bomb_support(&mut es.clone(), &es, &donor_es, CLASS, CLASS).is_err());
     }
 
     #[test]

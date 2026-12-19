@@ -1,12 +1,10 @@
 use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::graft::SEQUENTIAL;
-use crate::ainb::{audit, retitle, Ainb, Plug};
+use crate::ainb::{Ainb, Plug};
 use crate::byml::{Byml, Node};
-use crate::custom_enemies::pack as pk;
 use crate::difficulty::fx;
 use crate::difficulty::hook::{flag, PARALLEL, SWITCH};
 use crate::error::{Error as E, Res};
-use crate::sarc::Entry;
 
 const COLOR4F: &str = "sead::Color4f";
 const LINK_EXTRA: usize = 8;
@@ -30,26 +28,12 @@ fn vec3(v: [f32; 3]) -> Vec<u8> {
     v.iter().flat_map(|c| c.to_le_bytes()).collect()
 }
 
-fn find_comp<'a>(es: &'a [Entry], exact: &str) -> Res<&'a Entry> {
-    es.iter()
-        .find(|e| e.name == exact)
-        .ok_or_else(|| E::Msg(format!("custom enemy kit: pack has no {exact}")))
-}
-
-fn bsa_file(name: &str) -> String {
-    format!("Component/BSAParam/{name}.game__component__BSAParam.bgyml")
-}
-
 pub fn life_file(name: &str) -> String {
     format!("Component/LifeParam/{name}.game__component__LifeParam.bgyml")
 }
 
 pub fn life_params_file(name: &str) -> String {
     format!("Life/LifeParameters/{name}.game__life__LifeParameters.bgyml")
-}
-
-fn perc_file(name: &str) -> String {
-    format!("Component/PerceptionReceiverParam/{name}.game__component__PerceptionReceiverParam.bgyml")
 }
 
 pub fn model_file(name: &str) -> String {
@@ -116,62 +100,6 @@ pub fn patch_retarget_anim(base: &[u8], retarget_proj: &str) -> Res<Vec<u8>> {
     y.write()
 }
 
-pub struct RetargetSpec<'a> {
-    pub model_base: &'a str,
-    pub donor_project: &'a str,
-    pub donor_fmdb: &'a str,
-    pub anim_base: &'a str,
-    pub retarget_proj: &'a str,
-    pub physics_base: &'a str,
-    pub ridable_fix: Option<(&'a str, &'a str, &'a str)>,
-}
-
-pub fn retarget_npc_model(out: &mut Vec<Entry>, base: &[Entry], class: &str, spec: &RetargetSpec<'_>) -> Res<Vec<(&'static str, String)>> {
-    let mf: String = model_file(class);
-    let af: String = anim_file(class);
-    let pf: String = physics_file(class);
-    let csf: String = cs_file(class);
-
-    let mut my: Byml = Byml::parse(&find_comp(base, &model_file(spec.model_base))?.data)?;
-    my.root.set("ModelProjectName", Node::Str(spec.donor_project.to_string()));
-    my.root.set("FmdbName", Node::Str(spec.donor_fmdb.to_string()));
-    my.root.set("ModelVariationAnims", Node::Arr(Vec::new()));
-    out.push(Entry { name: mf.clone(), data: my.write()? });
-
-    let asrc: &Entry = find_comp(base, &anim_file(spec.anim_base))?;
-    out.push(Entry { name: af.clone(), data: patch_retarget_anim(&asrc.data, spec.retarget_proj)? });
-
-    let cssrc: &Entry = find_comp(base, &cs_file(spec.physics_base))?;
-    out.push(Entry { name: csf.clone(), data: strip_cloth(&cssrc.data)? });
-
-    let mut phy: Byml = Byml::parse(&find_comp(base, &physics_file(spec.physics_base))?.data)?;
-    phy.root.set("ControllerSetPath", Node::Str(pk::work(&csf)));
-    out.push(Entry { name: pf.clone(), data: phy.write()? });
-
-    let mut comps: Vec<(&'static str, String)> = vec![
-        ("ModelInfoRef", format!("?{mf}")),
-        ("AnimationRef", format!("?{af}")),
-        ("PhysicsRef", format!("?{pf}")),
-    ];
-
-    if let Some((rbase, old_bone, new_bone)) = spec.ridable_fix {
-        let rf_path: String = ridable_file(class);
-        let mut rby: Byml = Byml::parse(&find_comp(base, &ridable_file(rbase))?.data)?;
-        let replaced: usize = replace_exact(&mut rby.root, old_bone, new_bone);
-        if replaced == 0 {
-            return Err(E::Msg(format!("custom enemy kit: RidableParam {rbase} has no bone {old_bone}")));
-        }
-        let rb_bytes: Vec<u8> = rby.write()?;
-        if let Some(at) = out.iter().position(|e| e.name == ridable_file(rbase)) {
-            out[at].data = rb_bytes.clone();
-        }
-        out.push(Entry { name: rf_path.clone(), data: rb_bytes });
-        comps.push(("RidableRef", format!("?{rf_path}")));
-    }
-
-    Ok(comps)
-}
-
 fn byml_map(pairs: Vec<(&str, Node)>) -> Res<Vec<u8>> {
     let by: Byml = Byml {
         version: 7,
@@ -181,63 +109,13 @@ fn byml_map(pairs: Vec<(&str, Node)>) -> Res<Vec<u8>> {
     by.write()
 }
 
-pub fn override_bsa<F>(out: &mut Vec<Entry>, base: &[Entry], class: &str, bsa_base: &str, edit: F) -> Res<(&'static str, String)>
-where
-    F: FnOnce(&mut Byml) -> Res<()>,
-{
-    let bsrc: &Entry = find_comp(base, &bsa_file(bsa_base))?;
-    let mut by: Byml = Byml::parse(&bsrc.data)?;
-    edit(&mut by)?;
-    let bdst: String = bsa_file(class);
-    out.push(Entry { name: bdst.clone(), data: by.write()? });
-    Ok(("BSARef", format!("?{bdst}")))
-}
-
 pub fn ain_work(path: &str) -> String {
     let file: &str = path.rsplit('/').next().unwrap_or(path);
     format!("Work/AI/Root/Enemy/{}.ain", file.strip_suffix(".ainb").unwrap_or(file))
 }
 
-pub fn attach_bsa_ai(out: &mut Vec<Entry>, base: &[Entry], class: &str, bsa_base: &str, graphs: Vec<(&str, &str, Vec<u8>)>) -> Res<(&'static str, String)> {
-    let mut slots: Vec<(&str, String)> = Vec::with_capacity(graphs.len());
-    for (slot, dst, data) in graphs {
-        out.push(Entry { name: dst.to_string(), data });
-        slots.push((slot, ain_work(dst)));
-    }
-    override_bsa(out, base, class, bsa_base, |by: &mut Byml| {
-        for (slot, path) in slots {
-            if by.root.get(slot).is_none() {
-                return Err(E::Msg(format!("custom enemy kit: BSAParam {bsa_base} has no {slot}")));
-            }
-            by.root.set(slot, Node::Str(path));
-        }
-        Ok(())
-    })
-}
-
 pub fn ai_info_file(name: &str) -> String {
     format!("AI/AIInfo/{name}.engine__actor__AIInfo.bgyml")
-}
-
-pub fn attach_ai_root<F>(out: &mut Vec<Entry>, base: &[Entry], class: &str, info_base: &str, dst: &str, build: F) -> Res<(&'static str, String)>
-where
-    F: FnOnce(&[u8]) -> Res<Vec<u8>>,
-{
-    let isrc: &Entry = find_comp(base, &ai_info_file(info_base))?;
-    let mut iy: Byml = Byml::parse(&isrc.data)?;
-    let old: String = iy
-        .root
-        .get("RootAIRef")
-        .and_then(Node::as_str)
-        .ok_or_else(|| E::Msg(format!("custom enemy kit: AIInfo {info_base} has no RootAIRef")))?
-        .to_string();
-    let stem: &str = old.rsplit('/').next().unwrap_or(&old).strip_suffix(".ain").unwrap_or(&old);
-    let raw: &Entry = find_comp(base, &format!("AI/{stem}.ainb"))?;
-    out.push(Entry { name: dst.to_string(), data: build(&raw.data)? });
-    iy.root.set("RootAIRef", Node::Str(ain_work(dst)));
-    let idst: String = ai_info_file(class);
-    out.push(Entry { name: idst.clone(), data: iy.write()? });
-    Ok(("AIInfoRef", format!("?{idst}")))
 }
 
 pub const ONE_LIFE_FILE: &str = "Life/LifeParameters/Keese.game__life__LifeParameters.bgyml";
@@ -256,57 +134,6 @@ pub fn one_life() -> Res<Vec<u8>> {
     ])
 }
 
-pub fn override_life(out: &mut Vec<Entry>, base: &[Entry], class: &str, life_base: &str, max_life: i32, vulnerable: bool) -> Res<(&'static str, String)> {
-    let params: Vec<u8> = byml_map(vec![("MaxLife", Node::I32(max_life))])?;
-    override_life_with(out, base, class, life_base, (&life_params_file(class), params), vulnerable, false)
-}
-
-pub fn override_life_with(out: &mut Vec<Entry>, base: &[Entry], class: &str, life_base: &str, params: (&str, Vec<u8>), vulnerable: bool, patch_boss_damage: bool) -> Res<(&'static str, String)> {
-    let lp_dst: String = params.0.to_string();
-    if out.iter().any(|e| e.name == lp_dst) {
-        return Err(E::Msg(format!("custom enemy kit: pack already has {lp_dst}")));
-    }
-    out.push(Entry { name: lp_dst.clone(), data: params.1 });
-    let lsrc: &Entry = find_comp(base, &life_file(life_base))?;
-    let mut ly: Byml = Byml::parse(&lsrc.data)?;
-    if vulnerable {
-        if let Node::Map(ref mut entries) = ly.root {
-            entries.retain(|(k, _)| k != "InitInvincibilityType" && k != "IsDamagedWhileInvincibile");
-        }
-    }
-    if patch_boss_damage {
-        let dsrc_path: String = damage_params_file(life_base);
-        let dsrc: &Entry = find_comp(base, &dsrc_path)?;
-        let old: [u8; 4] = BOSS_DAMAGE_EXT.to_le_bytes();
-        let new: [u8; 4] = ENEMY_DAMAGE_EXT.to_le_bytes();
-        let hits: Vec<usize> = dsrc.data.windows(4).enumerate().filter_map(|(i, w)| (w == old).then_some(i)).collect();
-        if hits.len() != 1 {
-            return Err(E::Msg(format!("custom enemy kit: expected 1 BOSS_DAMAGE_EXT hit in {dsrc_path}, found {}", hits.len())));
-        }
-        let mut patched: Vec<u8> = dsrc.data.clone();
-        patched[hits[0]..hits[0] + 4].copy_from_slice(&new);
-        let ddst: String = damage_params_file(class);
-        out.push(Entry { name: ddst.clone(), data: patched });
-        ly.root.set("DamageParameters", Node::Str(pk::work(&ddst)));
-    }
-    ly.root.set("LifeParameters", Node::Str(pk::work(&lp_dst)));
-    let ldst: String = life_file(class);
-    out.push(Entry { name: ldst.clone(), data: ly.write()? });
-    Ok(("LifeRef", format!("?{ldst}")))
-}
-
-pub fn override_perception<F>(out: &mut Vec<Entry>, base: &[Entry], class: &str, perc_base: &str, edit: F) -> Res<(&'static str, String)>
-where
-    F: FnOnce(&mut Byml) -> Res<()>,
-{
-    let psrc: &Entry = find_comp(base, &perc_file(perc_base))?;
-    let mut py: Byml = Byml::parse(&psrc.data)?;
-    edit(&mut py)?;
-    let pdst: String = perc_file(class);
-    out.push(Entry { name: pdst.clone(), data: py.write()? });
-    Ok(("PerceptionReceiverRef", format!("?{pdst}")))
-}
-
 pub fn chem_file(name: &str) -> String {
     format!("Component/ChemicalParam/{name}.game__component__ChemicalParam.bgyml")
 }
@@ -317,107 +144,6 @@ pub fn attack_file(name: &str) -> String {
 
 pub fn table_file(name: &str) -> String {
     format!("GameParameter/GameParameterTable/{name}.engine__actor__GameParameterTable.bgyml")
-}
-
-fn comp_ref(es: &[Entry], actor: &str, key: &str) -> Res<String> {
-    let y: Byml = Byml::parse(&find_comp(es, &pk::actor_file(actor))?.data)?;
-    let v: &str = y
-        .root
-        .get("Components")
-        .and_then(|c| c.get(key))
-        .and_then(Node::as_str)
-        .ok_or_else(|| E::Msg(format!("custom enemy kit: {actor} has no {key}")))?;
-    Ok(v.trim_start_matches('?').to_string())
-}
-
-fn attack_of(es: &[Entry], actor: &str) -> Res<String> {
-    let gpt: String = comp_ref(es, actor, "GameParameterTableRef")?;
-    let y: Byml = Byml::parse(&find_comp(es, &gpt)?.data)?;
-    let v: &str = y
-        .root
-        .get("Components")
-        .and_then(|c| c.get("gamebalance_AttackParam"))
-        .and_then(Node::as_str)
-        .ok_or_else(|| E::Msg(format!("custom enemy kit: {gpt} has no gamebalance_AttackParam")))?;
-    Ok(v.trim_start_matches('?').to_string())
-}
-
-fn u32_of(n: &Node, key: &str) -> Option<u32> {
-    match n.get(key) {
-        Some(Node::U32(v)) => Some(*v),
-        Some(Node::I32(v)) => u32::try_from(*v).ok(),
-        _ => None,
-    }
-}
-
-fn arr_mut<'a>(y: &'a mut Byml, key: &str, who: &str) -> Res<&'a mut Vec<Node>> {
-    match y.root.get_mut(key) {
-        Some(Node::Arr(items)) => Ok(items),
-        _ => Err(E::Msg(format!("custom enemy kit: {who} has no {key} array"))),
-    }
-}
-
-pub fn bomb_support(out: &mut Vec<Entry>, base: &[Entry], donor: &[Entry], from: &str, class: &str) -> Res<Vec<(&'static str, String)>> {
-    let donor_chem: Byml = Byml::parse(&find_comp(donor, &comp_ref(donor, BOMB_DONOR, "ChemicalRef")?)?.data)?;
-    let bomb_obj: Node = donor_chem
-        .root
-        .get("Object")
-        .and_then(Node::as_arr)
-        .and_then(|objs| objs.iter().find(|o| o.get("Name").and_then(Node::as_str) == Some(BOMB_OBJECT)))
-        .cloned()
-        .ok_or_else(|| E::Msg(format!("custom enemy kit: {BOMB_DONOR} ChemicalParam has no {BOMB_OBJECT} object")))?;
-    let chem_src: String = comp_ref(base, from, "ChemicalRef")?;
-    let mut chem: Byml = Byml::parse(&find_comp(base, &chem_src)?.data)?;
-    let objs: &mut Vec<Node> = arr_mut(&mut chem, "Object", &chem_src)?;
-    if objs.iter().any(|o| o.get("Name").and_then(Node::as_str) == Some(BOMB_OBJECT)) {
-        return Err(E::Msg(format!("custom enemy kit: {chem_src} already has a {BOMB_OBJECT} object")));
-    }
-    objs.push(bomb_obj);
-    let chem_dst: String = chem_file(class);
-    out.push(Entry { name: chem_dst.clone(), data: chem.write()? });
-
-    for f in BOMB_FILES {
-        if !out.iter().any(|e| e.name == f) {
-            out.push(find_comp(donor, f)?.clone());
-        }
-    }
-
-    let donor_atk_path: String = attack_of(donor, BOMB_DONOR)?;
-    let donor_atk_entry: &Entry = find_comp(donor, &donor_atk_path)?;
-    let donor_atk: Byml = Byml::parse(&donor_atk_entry.data)?;
-    let blast: Node = donor_atk
-        .root
-        .get("AttackParams")
-        .and_then(Node::as_arr)
-        .and_then(|ps| ps.iter().find(|p| u32_of(p, "AttackType") == Some(BOMB_ATTACK_TYPE) && u32_of(p, "DamageType") == Some(BOMB_DAMAGE_TYPE)))
-        .cloned()
-        .ok_or_else(|| E::Msg(format!("custom enemy kit: {BOMB_DONOR} AttackParam has no bomb blast entry")))?;
-    let atk_dst: String = match attack_of(base, from) {
-        Ok(atk_src) => {
-            let mut a: Byml = Byml::parse(&find_comp(base, &atk_src)?.data)?;
-            arr_mut(&mut a, "AttackParams", &atk_src)?.push(blast);
-            let dst: String = attack_file(class);
-            out.push(Entry { name: dst.clone(), data: a.write()? });
-            dst
-        }
-        Err(_) => {
-            if !out.iter().any(|e| e.name == donor_atk_path) {
-                out.push(donor_atk_entry.clone());
-            }
-            donor_atk_path
-        }
-    };
-
-    let gpt_src: String = comp_ref(base, from, "GameParameterTableRef")?;
-    let mut gpt: Byml = Byml::parse(&find_comp(base, &gpt_src)?.data)?;
-    gpt.root
-        .get_mut("Components")
-        .ok_or_else(|| E::Msg(format!("custom enemy kit: {gpt_src} has no Components")))?
-        .set("gamebalance_AttackParam", Node::Str(format!("?{atk_dst}")));
-    let gpt_dst: String = table_file(class);
-    out.push(Entry { name: gpt_dst.clone(), data: gpt.write()? });
-
-    Ok(vec![("ChemicalRef", format!("?{chem_dst}")), ("GameParameterTableRef", format!("?{gpt_dst}"))])
 }
 
 pub struct Graph {
@@ -937,45 +663,10 @@ impl Graph {
         self.a.params[parent].add_plug(2, pos, Plug { a: kid as u32, b: nm, extra: Vec::new() })
     }
 
-    pub fn finish_retitle(mut self, root_name: &str) -> Res<Vec<u8>> {
-        retitle(&mut self.a, root_name);
-        self.verify_and_write(root_name)
-    }
-
-    pub fn finish(mut self, root: usize, root_name: &str) -> Res<Vec<u8>> {
-        retitle(&mut self.a, root_name);
-        crate::ainb::set_root(&mut self.a, root)?;
-        self.verify_and_write(root_name)
-    }
-
     pub fn set_root(mut self, root: usize) -> Res<Ainb> {
         crate::ainb::set_root(&mut self.a, root)?;
         Ok(self.a)
     }
-
-    fn verify_and_write(self, root_name: &str) -> Res<Vec<u8>> {
-        let bad: Vec<String> = audit(&self.a);
-        if !bad.is_empty() {
-            return Err(E::Msg(format!("{root_name}: {}", bad.join("; "))));
-        }
-        let out: Vec<u8> = self.a.write()?;
-        let back: Ainb = Ainb::parse(&out)?;
-        if back.write()? != out || back.params != self.a.params || back.ins != self.a.ins || back.outs != self.a.outs || back.qids != self.a.qids {
-            return Err(E::Format("custom enemy kit: written graph does not read back"));
-        }
-        Ok(out)
-    }
-}
-
-pub fn attach_parallel<F>(raw: &[u8], root_name: &str, seed: &str, branch: F) -> Res<Vec<u8>>
-where
-    F: FnOnce(&mut Graph) -> Res<usize>,
-{
-    let mut g: Graph = Graph::from_base(raw)?;
-    let old_root: usize = crate::ainb::root(&g.a).ok_or(E::Format("custom enemy kit: graph has no root"))?;
-    let extra: usize = branch(&mut g)?;
-    let top: usize = g.parallel(seed, 0, 0, &[old_root, extra])?;
-    g.finish(top, root_name)
 }
 
 pub fn attach_parallel_ainb<F>(a: Ainb, seed: &str, branch: F) -> Res<Ainb>
@@ -993,10 +684,12 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ainb::audit;
     use crate::ainb::show::show;
+    use crate::custom_enemies::pack as pk;
     use crate::difficulty::hook;
     use crate::romfs::Romfs;
-    use crate::sarc;
+    use crate::sarc::{self, Entry};
     use std::path::PathBuf as PB;
 
     fn test_romfs() -> Option<Romfs> {
@@ -1082,7 +775,7 @@ mod tests {
         let sw_i: usize = (0..tek_v.els.len()).find(|i| tek_v.el_type(*i) == SWITCH).unwrap();
 
         let old_n: usize = tek_v.els.len();
-        let built: Vec<u8> = attach_parallel(&tek_u.data, "TestKit.utility.root", "tk root", |g: &mut Graph| {
+        let a: Ainb = attach_parallel_ainb(Ainb::parse(&tek_u.data).unwrap(), "tk root", |g: &mut Graph| {
             assert!(g.glow("tk bad gl", false, false).is_err());
             let life: usize = g.query_life("tk life")?;
             let dmg: usize = g.is_damaged("tk dmg")?;
@@ -1122,7 +815,6 @@ mod tests {
             g.sequential("tk seq", false, &[clamp, tiers, within, extra, talk, lod, climb, dive])
         })
         .unwrap();
-        let a: Ainb = Ainb::parse(&built).unwrap();
         assert!(audit(&a).is_empty(), "{:?}", audit(&a));
 
         let bd_es: Vec<Entry> = pack_entries(&mut rf, &pk::pack_of(BOMB_DONOR));

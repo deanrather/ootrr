@@ -74,10 +74,6 @@ pub fn thief(g: &str) -> bool {
     g == CLASS || g.contains(FAMILY)
 }
 
-pub fn among_thieves(map: &str) -> bool {
-    crate::enemy_rando::data::data().map_or(true, |d| d.placements.iter().any(|p| p.kind.contains(FAMILY) && map.starts_with(p.map.as_str())))
-}
-
 pub fn boss_file(name: &str) -> String {
     format!("Game/DungeonBossCommonParam/{name}_01.game__enemy__DungeonBossCommonParam.bgyml")
 }
