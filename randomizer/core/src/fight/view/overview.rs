@@ -32,7 +32,7 @@ const fn down(name: &'static str, unit: &'static str, paths: &'static [&'static 
 }
 
 const NOTICES: [Val; 6] = [
-    v("Sight distance", "m", SIGHT, &["SightParam/DiscoverHorizontalRange"]),
+    v_tried("Sight distance", "m", SIGHT, &["SightParam/DiscoverHorizontalRange"]),
     v("Sight angle", "\u{b0}", SIGHT, &["SightParam/DiscoverAngle"]),
     v("Sight range (up)", "m", SIGHT, &["SightParam/DiscoverVerticalRangeMax", "SightParam/DiscoverVerticalCloseRangeMax"]),
     down("Sight range (down)", "m", &["SightParam/DiscoverVerticalRangeMin", "SightParam/DiscoverVerticalCloseRangeMin"]),

@@ -286,7 +286,7 @@
         { "node": "sel", "name": "OutsideRange", "means": "no" }
       ],
       "fields": {
-        "distance": { "node": "sel", "slot": "input", "name": "Range", "type": "f32", "unit": "m", "shown_unit": "m", "default": 5.0, "seen": { "min": 0.1, "max": 15.0, "count": 33, "unit": "m", "note": "constants on selectors fed by TargetDistance" }, "tried": false }
+        "distance": { "node": "sel", "slot": "input", "name": "Range", "type": "f32", "unit": "m", "shown_unit": "m", "default": 5.0, "seen": { "min": 0.1, "max": 15.0, "count": 33, "unit": "m", "note": "constants on selectors fed by TargetDistance" }, "tried": true, "tried_source": "ace-sweep-l1 (run-2v5r6x05, 20 Dec): close(distance=8.0) held Wait at 12 m and switched to BasicAttack at 5 m" }
       },
       "sources": [
         { "role": "copy", "pack": "Actor/Enemy_Guay", "graph": "AI/Enemy_Guay_TurnMoveAndAttack.actionseq.root.ainb", "class": "SelectorRangeAntiChattering", "guid": "c19bc3ee3b73023a790e1b76222b5c9b", "expect": { "in.f32:Range": 5.0 } },
