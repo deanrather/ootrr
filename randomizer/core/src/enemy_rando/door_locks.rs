@@ -2,9 +2,9 @@ use std::collections::{BTreeSet as Set, VecDeque as Deq};
 
 use crate::ainb::bars::{self, SHUTTER_PREFIX};
 use crate::ainb::{audit, Ainb};
-use crate::enemy_rando::data as ed;
 use crate::enemy_rando::plan::Pick as Pk;
 use crate::error::{Error as E, Res};
+use crate::gates as gs;
 use crate::qol::Have as Hv;
 use crate::romfs::Romfs as Rf;
 use crate::staging::Out as Ot;
@@ -28,7 +28,7 @@ pub fn apply(rf: &mut Rf, have: Hv, picks: &[Pk], outs: &mut Vec<Ot>) -> Res<usi
     let picked: Set<&str> = picks.iter().map(|p| p.id.as_str()).collect();
     let mut seen: Set<String> = Set::new();
     let mut q: Deq<String> = Deq::new();
-    for g in ed::data()?.gates.values() {
+    for g in gs::all()?.values() {
         if !g.qualifies() || !g.watches.iter().any(|w| picked.contains(w.placement.as_str())) {
             continue;
         }
@@ -97,7 +97,7 @@ mod tests {
     fn all_gate_picks() -> Vec<Pk> {
         let mut out: Vec<Pk> = Vec::new();
         let mut seen: Set<String> = Set::new();
-        for g in ed::data().unwrap().gates.values() {
+        for g in gs::all().unwrap().values() {
             if !g.qualifies() {
                 continue;
             }
@@ -196,7 +196,7 @@ mod tests {
         };
         let p: &str = "Logic/SpiritTemple_Level_Room_12_Prefab_036c.logic.module.ainb";
         let raw: Vec<u8> = rf.read(p).unwrap();
-        let g: &Gt = ed::data().unwrap().gates.values().find(|g| g.module.as_deref() == Some("SpiritTemple_Level_Room_12_Prefab_036c")).unwrap();
+        let g: &Gt = gs::all().unwrap().values().find(|g| g.module.as_deref() == Some("SpiritTemple_Level_Room_12_Prefab_036c")).unwrap();
         let picks: Vec<Pk> = vec![Pk {
             id: g.watches[0].placement.clone(),
             map: g.map.clone(),

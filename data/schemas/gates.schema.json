@@ -50,6 +50,8 @@
         "name": { "type": "string", "minLength": 1 },
         "map": { "description": "The Banc map the target stands in, with its age part (KokiriForest_Child).", "type": "string", "minLength": 1 },
         "instance": { "description": "On a door: the instance name of the entry door Enemy Souls keeps with it.", "type": "string", "minLength": 1 },
+        "souls": { "description": "On a door or a game wall: what Enemy Souls does there. entry: the door stays locked until the souls of the gate's enemies are found. exit: a note before it says which souls open the path; on a wall, the wall becomes a soul barrier.", "enum": ["entry", "exit"] },
+        "logic": { "description": "On an entry door: the logic module that holds its shutter, when it is not the gate's own module.", "type": "string", "minLength": 1 },
         "style": { "description": "On a wall: its look, one of the game's enemy barriers Obj_EnemyCounter_A_01, _06 and _08.", "enum": ["enemy_barrier_01", "enemy_barrier_06", "enemy_barrier_08"] },
         "walls": {
           "description": "On a built wall: segments, each [a, b] as two [x, y, z] ends; the first is the main wall.",
@@ -69,7 +71,10 @@
         { "if": { "properties": { "kind": { "const": "wall" } }, "not": { "required": ["hash"] } }, "then": { "required": ["name", "map", "walls", "sink", "radius", "loose", "scale", "closed_forest_only"] } },
         { "if": { "properties": { "kind": { "const": "wall" } }, "required": ["hash"] }, "then": { "not": { "anyOf": [{ "required": ["walls"] }, { "required": ["sink"] }, { "required": ["radius"] }, { "required": ["loose"] }, { "required": ["scale"] }, { "required": ["closed_forest_only"] }, { "required": ["spot"] }] } } },
         { "if": { "properties": { "kind": { "enum": ["door", "chest", "ice", "net"] } } }, "then": { "required": ["hash"] } },
-        { "if": { "properties": { "kind": { "const": "door" } } }, "else": { "not": { "required": ["instance"] } } }
+        { "if": { "properties": { "kind": { "const": "door" } } }, "else": { "not": { "anyOf": [{ "required": ["instance"] }, { "required": ["logic"] }] } } },
+        { "if": { "required": ["logic"] }, "then": { "required": ["souls"], "properties": { "souls": { "const": "entry" } } } },
+        { "if": { "required": ["souls"] }, "then": { "required": ["hash"], "properties": { "kind": { "enum": ["door", "wall"] } } } },
+        { "if": { "required": ["souls"], "properties": { "kind": { "const": "wall" } } }, "then": { "properties": { "souls": { "const": "exit" } } } }
       ]
     },
     "lock": {

@@ -1139,6 +1139,9 @@
       },
       {
         "hash": "0d4374c3b3551f51",
+        "instance": "DungeonSwitchShutterLargeWithLockSet_5539_4b8b",
+        "logic": "Gimmick_DodongoCavern_MiddleBoss02_6dee",
+        "souls": "entry",
         "kind": "door",
         "pos": [
           110.0,
@@ -1148,6 +1151,7 @@
       },
       {
         "hash": "24b4e7f12fdc85b9",
+        "souls": "exit",
         "kind": "door",
         "pos": [
           95.953,
@@ -1232,6 +1236,8 @@
     "targets": [
       {
         "hash": "514fc7e627ef4d8b",
+        "instance": "DungeonSwitchShutterLargeWithLockSet_5539_d7f7",
+        "souls": "entry",
         "kind": "door",
         "pos": [
           92.5,
@@ -1250,6 +1256,7 @@
       },
       {
         "hash": "82ac27fbbee32010",
+        "souls": "exit",
         "kind": "door",
         "pos": [
           73.531,
@@ -1552,6 +1559,8 @@
       },
       {
         "hash": "8dcd3dbb4cde42b5",
+        "instance": "DungeonSwitchShutterWithLockSet_3b94_c262",
+        "souls": "entry",
         "kind": "door",
         "pos": [
           -7.01,
@@ -1561,6 +1570,7 @@
       },
       {
         "hash": "ca5e6b1da4e60c25",
+        "souls": "exit",
         "kind": "door",
         "pos": [
           3.457,
@@ -1818,6 +1828,7 @@
     "targets": [
       {
         "hash": "9aef368cc654e7ad",
+        "souls": "entry",
         "kind": "door",
         "pos": [
           7.0,
@@ -2037,6 +2048,7 @@
     "targets": [
       {
         "hash": "7b5387070c1558d9",
+        "souls": "exit",
         "kind": "door",
         "pos": [
           -64.036,
@@ -2239,6 +2251,7 @@
       },
       {
         "hash": "e83f9871e6edb0e6",
+        "souls": "entry",
         "kind": "door",
         "pos": [
           -0.031,
@@ -2298,6 +2311,7 @@
     "targets": [
       {
         "hash": "74fb0489585fe0e2",
+        "souls": "entry",
         "kind": "door",
         "pos": [
           -14.5,
@@ -2515,6 +2529,7 @@
       },
       {
         "hash": "b90f911428d9dc66",
+        "souls": "entry",
         "kind": "door",
         "pos": [
           46.0,
@@ -2595,6 +2610,7 @@
     "targets": [
       {
         "hash": "74e95036c4ab9d94",
+        "souls": "entry",
         "kind": "door",
         "pos": [
           44.5,
@@ -2680,6 +2696,7 @@
       },
       {
         "hash": "b464ded7992a8ab5",
+        "souls": "entry",
         "kind": "door",
         "pos": [
           -58.5,
@@ -3469,6 +3486,7 @@
     "targets": [
       {
         "hash": "3d1cb27e222f718f",
+        "souls": "exit",
         "kind": "door",
         "pos": [
           -47.416,
@@ -3487,6 +3505,8 @@
       },
       {
         "hash": "efb109c1c5d69167",
+        "instance": "DungeonSwitchShutterWithLockSet_3b94_98a7",
+        "souls": "entry",
         "kind": "door",
         "pos": [
           -28.386,
@@ -3942,6 +3962,7 @@
     "targets": [
       {
         "hash": "275ae2e367ff11cb",
+        "souls": "exit",
         "kind": "door",
         "pos": [
           24.735,
@@ -3969,6 +3990,8 @@
       },
       {
         "hash": "c0f9ab09da906fd1",
+        "instance": "DungeonSwitchShutterWithLockSet_3b94_9009",
+        "souls": "entry",
         "kind": "door",
         "pos": [
           43.283,
@@ -4035,6 +4058,8 @@
     "targets": [
       {
         "hash": "199ad375c5c9c56f",
+        "instance": "DungeonSwitchShutterWithLockSet_3b94_9d29",
+        "souls": "entry",
         "kind": "door",
         "pos": [
           24.8,
@@ -4053,6 +4078,7 @@
       },
       {
         "hash": "81a1d9ffbda3f27c",
+        "souls": "exit",
         "kind": "door",
         "pos": [
           44.4,
@@ -5151,6 +5177,7 @@
     "targets": [
       {
         "hash": "1bdd9050f374513c",
+        "souls": "exit",
         "kind": "door",
         "map": "Graveyard_Child",
         "pos": [
@@ -5161,6 +5188,8 @@
       },
       {
         "hash": "bbbeb5acf399e823",
+        "instance": "DungeonSwitchShutterWithLockSet_3b94_f9fd",
+        "souls": "entry",
         "kind": "door",
         "map": "Graveyard_Child",
         "pos": [
@@ -5832,6 +5861,7 @@
       {
         "kind": "wall",
         "hash": "c151edf5986cb613",
+        "souls": "exit",
         "pos": [
           0.0,
           99.7,
@@ -5878,6 +5908,7 @@
     "targets": [
       {
         "hash": "5461ddf3df9c504f",
+        "souls": "entry",
         "kind": "door",
         "pos": [
           -46.296,
@@ -6382,6 +6413,8 @@
     "targets": [
       {
         "hash": "0cff52ecee8f54fe",
+        "instance": "DungeonSwitchShutterWithLockSet_3b94_51d5",
+        "souls": "entry",
         "kind": "door",
         "pos": [
           -33.05,
@@ -6400,6 +6433,7 @@
       },
       {
         "hash": "f033c5914840b411",
+        "souls": "exit",
         "kind": "door",
         "pos": [
           -47.998,
@@ -6669,6 +6703,8 @@
     "targets": [
       {
         "hash": "0fafe3c33495ae9e",
+        "instance": "DungeonSwitchShutterWithLockSet_3b94_7b13",
+        "souls": "entry",
         "kind": "door",
         "pos": [
           -15.18,
@@ -6678,6 +6714,7 @@
       },
       {
         "hash": "5a8782c0c36fbe3f",
+        "souls": "exit",
         "kind": "door",
         "pos": [
           15.177,
@@ -6731,6 +6768,7 @@
     "targets": [
       {
         "hash": "08bb8c87d69a8e72",
+        "souls": "exit",
         "kind": "door",
         "pos": [
           0.001,
@@ -6740,6 +6778,8 @@
       },
       {
         "hash": "4ee5cdaff3820da3",
+        "instance": "DungeonSwitchShutterWithLockSet_3b94_81d8",
+        "souls": "entry",
         "kind": "door",
         "pos": [
           -0.003,
@@ -6798,6 +6838,7 @@
     "targets": [
       {
         "hash": "07c0b9a5cf27e735",
+        "souls": "exit",
         "kind": "door",
         "pos": [
           -15.546,
@@ -6807,6 +6848,8 @@
       },
       {
         "hash": "5b372b50d01267c9",
+        "instance": "DungeonSwitchShutterWithLockSet_3b94_fec5",
+        "souls": "entry",
         "kind": "door",
         "pos": [
           15.192,
@@ -7331,6 +7374,7 @@
     "targets": [
       {
         "hash": "0f7f479e27e1e3ba",
+        "souls": "entry",
         "kind": "door",
         "pos": [
           -18.405,
@@ -7572,6 +7616,7 @@
       },
       {
         "hash": "c5d0def38ed250ff",
+        "souls": "entry",
         "kind": "door",
         "pos": [
           15.31,
@@ -9534,6 +9579,7 @@
       {
         "kind": "wall",
         "hash": "387acb0477ac9bfc",
+        "souls": "exit",
         "pos": [
           -7.064,
           100.002,
@@ -9890,6 +9936,7 @@
     "targets": [
       {
         "hash": "64f454a82187edab",
+        "souls": "entry",
         "kind": "door",
         "pos": [
           2.631,
@@ -9973,6 +10020,7 @@
     "targets": [
       {
         "hash": "b68962dad2dd006c",
+        "souls": "entry",
         "kind": "door",
         "pos": [
           -61.737,
@@ -10044,6 +10092,7 @@
       },
       {
         "hash": "3cb2e156802e13e6",
+        "souls": "entry",
         "kind": "door",
         "pos": [
           83.963,
@@ -10275,6 +10324,7 @@
       {
         "kind": "wall",
         "hash": "926f5664820ffa4f",
+        "souls": "exit",
         "pos": [
           43.77,
           52.56,
@@ -10328,6 +10378,7 @@
     "targets": [
       {
         "hash": "aa0bbd8292e4a414",
+        "souls": "exit",
         "kind": "door",
         "pos": [
           118.401,
@@ -10437,6 +10488,7 @@
     "targets": [
       {
         "hash": "a04d61d99600f64b",
+        "souls": "entry",
         "kind": "door",
         "pos": [
           -181.81,
@@ -10682,6 +10734,7 @@
     "targets": [
       {
         "hash": "c25dbbf3c9610e75",
+        "souls": "exit",
         "kind": "door",
         "pos": [
           -42.472,
@@ -10691,6 +10744,8 @@
       },
       {
         "hash": "c6fdc02e642739e1",
+        "instance": "DungeonSwitchShutterLargeWithLockSet_5539_7907",
+        "souls": "entry",
         "kind": "door",
         "pos": [
           -24.459,
@@ -11184,6 +11239,7 @@
     "targets": [
       {
         "hash": "0ea74ac11d2228b2",
+        "souls": "exit",
         "kind": "door",
         "pos": [
           -55.8,
@@ -11193,6 +11249,8 @@
       },
       {
         "hash": "162e38b7a60ce0d8",
+        "instance": "DungeonSwitchShutterLargeWithChainLockSet_WithLockSet_3b76_739b",
+        "souls": "entry",
         "kind": "door",
         "pos": [
           -55.8,
@@ -11528,6 +11586,7 @@
     "targets": [
       {
         "hash": "3d42a4f286bc8590",
+        "souls": "exit",
         "kind": "door",
         "pos": [
           48.315,
@@ -11537,6 +11596,8 @@
       },
       {
         "hash": "8b4b0569cf9d2233",
+        "instance": "DungeonSwitchShutterLargeWithLockSet_5539_3f39",
+        "souls": "entry",
         "kind": "door",
         "pos": [
           29.338,
@@ -11633,6 +11694,7 @@
     "targets": [
       {
         "hash": "c150099d2e3809b9",
+        "souls": "entry",
         "kind": "door",
         "pos": [
           55.8,
@@ -11684,6 +11746,7 @@
     "targets": [
       {
         "hash": "0d296c61afbe0299",
+        "souls": "exit",
         "kind": "door",
         "pos": [
           55.8,
@@ -11693,6 +11756,8 @@
       },
       {
         "hash": "172ca7da2e99cc6e",
+        "instance": "DungeonSwitchShutterLargeWithLockSet_5539_bff2",
+        "souls": "entry",
         "kind": "door",
         "pos": [
           55.8,
@@ -11921,6 +11986,7 @@
     "targets": [
       {
         "hash": "68d180a86175b46b",
+        "souls": "exit",
         "kind": "door",
         "pos": [
           0.0,
@@ -11930,6 +11996,8 @@
       },
       {
         "hash": "e9e56d48f78b0581",
+        "instance": "DungeonSwitchShutterBossWithChainLockSet_15e6_a5ae",
+        "souls": "entry",
         "kind": "door",
         "pos": [
           0.0,
@@ -11978,6 +12046,7 @@
     "targets": [
       {
         "hash": "7694dc91f4bd190f",
+        "souls": "entry",
         "kind": "door",
         "pos": [
           0.0,
@@ -12449,6 +12518,7 @@
     "targets": [
       {
         "hash": "0bc8590b77cbd3bd",
+        "souls": "exit",
         "kind": "door",
         "pos": [
           -77.9,
@@ -12458,6 +12528,8 @@
       },
       {
         "hash": "64ef320061375d09",
+        "instance": "DungeonSwitchShutterWithLockSet_3b94_eb26",
+        "souls": "entry",
         "kind": "door",
         "pos": [
           -77.9,

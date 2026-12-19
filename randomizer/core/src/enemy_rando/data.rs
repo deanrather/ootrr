@@ -28,6 +28,9 @@ pub const PLACEMENTS_FILE: &str = "data/enemy_placements.json";
 pub const GATES_FILE: &str = "data/gates.json";
 pub const GATES_SPEC: &str = "docs/features/gates/spec.md";
 pub const OLD_GATE_FIELDS: [&str; 7] = ["is_gate", "not_a_gate_reason", "guards_can_be_swapped", "guards_cannot_be_swapped_reason", "barrier", "target", "requires"];
+const SOULS_ROLES: [&str; 2] = ["entry", "exit"];
+const BARRIER_STYLE: &str = "enemy_barrier_";
+const COUNTER_KIND: &str = "Obj_EnemyCounter_A_";
 pub const RANK_MIN: u8 = 1;
 pub const RANK_MAX: u8 = 10;
 
@@ -402,6 +405,13 @@ pub struct Gate {
     pub locks: Vec<String>,
     pub can_have: Vec<Lock>,
     pub held: bool,
+    pub souls: Vec<Souls>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Souls {
+    Entry { module: String, instance: Option<String> },
+    Exit { scene: String, hash: u64, counter: Option<String> },
 }
 
 impl Gate {
@@ -744,6 +754,32 @@ fn lock_type(v: &J, w: &str) -> Res<String> {
     Ok(t)
 }
 
+fn hex(v: &J) -> Option<u64> {
+    text(v).filter(|s| s.len() == 16).and_then(|s| u64::from_str_radix(&s, 16).ok())
+}
+
+fn souls(id: &str, module: Option<&str>, ts: &[J], w: &str) -> Res<Vec<Souls>> {
+    let mut out: Vec<Souls> = Vec::new();
+    for t in ts.iter().filter(|t| t.get("souls").is_some()) {
+        let role: String = must(t, w, "souls", |v: &J| text(v).filter(|s| SOULS_ROLES.contains(&s.as_str())), "entry or exit")?;
+        if role == SOULS_ROLES[0] {
+            let module: String = match (t.get("logic"), module) {
+                (Some(_), _) => must(t, w, "logic", text, "text")?,
+                (None, Some(m)) => m.to_string(),
+                (None, None) => return Err(bad(w, "logic", "is missing and the gate has no module")),
+            };
+            let instance: Option<String> = if t.get("instance").is_some() { maybe(t, w, "instance", text, "text")? } else { None };
+            out.push(Souls::Entry { module, instance });
+            continue;
+        }
+        let hash: u64 = must(t, w, "hash", hex, "16 hex digits")?;
+        let scene: String = if t.get("map").is_some() { must(t, w, "map", text, "text")? } else { id.split('/').next().unwrap_or(id).to_string() };
+        let counter: Option<String> = if t.get("style").is_some() { Some(must(t, w, "style", |v: &J| v.as_str()?.strip_prefix(BARRIER_STYLE).map(|n: &str| format!("{COUNTER_KIND}{n}")), "one of the game's enemy barriers")?) } else { None };
+        out.push(Souls::Exit { scene, hash, counter });
+    }
+    Ok(out)
+}
+
 fn target_kind(v: &J, w: &str) -> Res<String> {
     must(v, w, "kind", |x: &J| text(x).filter(|s| gl::TARGETS.contains(&s.as_str())), "door, chest, wall, ice, net or other")
 }
@@ -820,8 +856,11 @@ fn gate(id: &str, j: &J) -> Res<Gate> {
     let why: Option<String> = reason(j, w, "can_be_swapped", "cannot_be_swapped_reason", can)?;
     maybe(j, w, "challenge", text, "text")?;
     let special: Option<String> = maybe(j, w, "special", text, "text")?;
+    let module: Option<String> = maybe(j, w, "module", text, "text")?;
+    let souls: Vec<Souls> = souls(id, module.as_deref(), ts, &at)?;
     Ok(Gate {
         special,
+        souls,
         target,
         locks,
         can_have,
@@ -832,7 +871,7 @@ fn gate(id: &str, j: &J) -> Res<Gate> {
         setting: if j.get("setting").is_some() { maybe(j, w, "setting", text, "text")? } else { None },
         map: must(j, w, "map", text, "text")?,
         room: maybe(j, w, "room", J::as_i64, "a whole number")?,
-        module: maybe(j, w, "module", text, "text")?,
+        module,
         timed: must(j, w, "timed", J::as_bool, "true or false")?,
         opens: maybe(j, w, "opens", |v: &J| Some(Opens { locations: texts(v.get("locations")?)?, exits: texts(v.get("exits")?)?, entries: texts(v.get("entries")?)? }), "null (not traced) or an object with locations, exits and entries")?,
         watches: must(j, w, "watches", |v: &J| v.as_arr()?.iter().map(watch).collect(), "a list of watched placements")?,
