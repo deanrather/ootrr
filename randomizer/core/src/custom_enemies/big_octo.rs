@@ -31,6 +31,7 @@ pub const DMG_PARAMS: &str = "Life/DamageParameters/Enemy_MiddleBoss_BigOcto.gam
 pub const REACT_TABLE: &str = "System/CombinationDataTableData/game__life__ExternalDamageReactionTable_BigOcto.pp__CombinationDataTableData.bgyml";
 
 const DMG_EXT_KEY: &str = "DamageCalculatorExtensionType";
+const GRD_EXT_KEY: &str = "GuardCalculatorExtensionType";
 const EXT_BIG_OCTO: u32 = 3_979_293_837;
 const EXT_NONE: u32 = 3_069_107_721;
 const HOOKSHOT_HASH: u32 = 3_010_012_571;
@@ -213,35 +214,36 @@ fn entry<'a>(base: &'a [Entry], path: &str) -> Res<&'a Entry> {
 pub fn patch_damage_params(raw: &[u8]) -> Res<Vec<u8>> {
     let d: Doc = Doc::open(raw)?;
     let top: Vec<(String, Slot)> = d.map(d.root()?)?;
-    let ext_slot: Slot = find(&top, DMG_EXT_KEY).ok_or(E::Format("big octo fix: DamageParameters lacks DamageCalculatorExtensionType"))?;
-    if ext_slot.ty != BYML_U32 || (ext_slot.val != EXT_BIG_OCTO && ext_slot.val != EXT_NONE) {
+    let dmg_slot: Slot = find(&top, DMG_EXT_KEY).ok_or(E::Format("big octo fix: DamageParameters lacks DamageCalculatorExtensionType"))?;
+    if dmg_slot.ty != BYML_U32 || (dmg_slot.val != EXT_BIG_OCTO && dmg_slot.val != EXT_NONE) {
         return Err(E::Format("big octo fix: unexpected DamageCalculatorExtensionType"));
+    }
+    let grd_slot: Slot = find(&top, GRD_EXT_KEY).ok_or(E::Format("big octo fix: DamageParameters lacks GuardCalculatorExtensionType"))?;
+    if grd_slot.ty != BYML_U32 || (grd_slot.val != EXT_BIG_OCTO && grd_slot.val != EXT_NONE) {
+        return Err(E::Format("big octo fix: unexpected GuardCalculatorExtensionType"));
     }
     let ext_dmg: Slot = find(&top, EXTERNAL).ok_or(E::Format("big octo fix: DamageParameters lacks ExternalDamageParameters"))?;
     let rates: Slot = find(&d.map(ext_dmg)?, RATES).ok_or(E::Format("big octo fix: DamageParameters lacks DamageRates"))?;
-    let mut puts: Vec<(usize, u32)> = vec![(ext_slot.at, EXT_NONE)];
     let mut seen_hook: bool = false;
     let mut seen_arrow: bool = false;
     let mut seen_hammer: bool = false;
     for (h, s) in d.hash(rates)? {
         if h == HOOKSHOT_HASH && s.ty == BYML_F32 {
-            puts.push((s.at, 0.0f32.to_bits()));
-            seen_hook = true;
+            seen_hook = f32::from_bits(s.val) > 0.0;
         } else if h == ARROW_HASH && s.ty == BYML_F32 {
-            puts.push((s.at, 0.0f32.to_bits()));
-            seen_arrow = true;
+            seen_arrow = f32::from_bits(s.val) > 0.0;
         } else if h == HAMMER_HASH && s.ty == BYML_F32 {
             seen_hammer = f32::from_bits(s.val) > 0.0;
         }
     }
     if !seen_hook || !seen_arrow || !seen_hammer {
-        return Err(E::Format("big octo fix: DamageRates missing Hookshot, Arrow, or positive Hammer rate"));
+        return Err(E::Format("big octo fix: DamageRates missing positive Hookshot, Arrow, or Hammer rate"));
     }
     let mut out: Vec<u8> = raw.to_vec();
-    for (at, v) in puts {
+    for at in [dmg_slot.at, grd_slot.at] {
         out.get_mut(at..at + 4)
             .ok_or(E::Format("big octo fix: DamageParameters offset out of bounds"))?
-            .copy_from_slice(&v.to_le_bytes());
+            .copy_from_slice(&EXT_NONE.to_le_bytes());
     }
     Ok(out)
 }
@@ -392,12 +394,12 @@ mod tests {
         let d: Doc = Doc::open(dmg).unwrap();
         let top: Vec<(String, Slot)> = d.map(d.root().unwrap()).unwrap();
         assert_eq!(find(&top, DMG_EXT_KEY).unwrap().val, EXT_NONE);
-        assert_eq!(find(&top, "GuardCalculatorExtensionType").unwrap().val, EXT_BIG_OCTO);
+        assert_eq!(find(&top, GRD_EXT_KEY).unwrap().val, EXT_NONE);
         let ext: Slot = find(&top, EXTERNAL).unwrap();
         let rates: Slot = find(&d.map(ext).unwrap(), RATES).unwrap();
         let map: Vec<(u32, Slot)> = d.hash(rates).unwrap();
-        assert_eq!(f32::from_bits(map.iter().find(|(h, _)| *h == HOOKSHOT_HASH).unwrap().1.val), 0.0);
-        assert_eq!(f32::from_bits(map.iter().find(|(h, _)| *h == ARROW_HASH).unwrap().1.val), 0.0);
+        assert!(f32::from_bits(map.iter().find(|(h, _)| *h == HOOKSHOT_HASH).unwrap().1.val) > 0.0);
+        assert!(f32::from_bits(map.iter().find(|(h, _)| *h == ARROW_HASH).unwrap().1.val) > 0.0);
         assert!(f32::from_bits(map.iter().find(|(h, _)| *h == HAMMER_HASH).unwrap().1.val) > 0.0);
         let react_out: &Out = outs.iter().find(|o| o.path == REACT_TABLE).unwrap();
         assert!(react_out.new > react_out.old);
