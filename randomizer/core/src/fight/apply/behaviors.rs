@@ -1,4 +1,5 @@
 mod combat;
+mod miniboss;
 mod poe;
 
 use std::collections::BTreeSet as BS;
@@ -542,6 +543,30 @@ pub const CARDS: &[BehaviorCardDef] = &[
         summary: "Replace an enemy's DropParam with a private single-item drop table and sub-table.",
         params: combat::CUSTOM_GROUND_DROP_PARAMS,
     },
+    BehaviorCardDef {
+        id: "anubis_home_symmetry",
+        name: "Anubis Home-Anchor Symmetry",
+        summary: "Enable point-symmetry movement when linked to a custom HomePos anchor and optionally skip the Spirit Temple spawn warp.",
+        params: miniboss::ANUBIS_HOME_SYMMETRY_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "reroute_brain",
+        name: "Reroute Brain Graph",
+        summary: "Point BSAParam BrainAinPath to another actor's brain root AINB so unlinked minibosses fight independently.",
+        params: miniboss::REROUTE_BRAIN_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "skip_intro_wait",
+        name: "Skip Intro Wait",
+        summary: "Pre-set intro jump and wait blackboard bool keys in BlackboardParamTable so minibosses engage immediately.",
+        params: miniboss::SKIP_INTRO_WAIT_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "orbit_home_center",
+        name: "Orbit Home Center",
+        summary: "Set a compact orbit radius and append OneShotSetActorHomePosAndRot on the unlinked fallback branch so circling minibosses orbit an arena center.",
+        params: miniboss::ORBIT_HOME_CENTER_PARAMS,
+    },
 ];
 
 pub fn catalog() -> &'static [BehaviorCardDef] {
@@ -694,6 +719,10 @@ pub(super) fn apply(
         "leever_chase_fix" => combat::apply_leever_chase_fix(def, base_pack, rf, n, st, at, values),
         "gerudo_open_battle" => combat::apply_gerudo_open_battle(def, base_pack, n, st, at, values),
         "custom_ground_drop" => combat::apply_custom_ground_drop(def, base_pack, rf, n, st, at, values),
+        "anubis_home_symmetry" => miniboss::apply_anubis_home_symmetry(def, base_pack, n, st, at, values),
+        "reroute_brain" => miniboss::apply_reroute_brain(def, base_pack, n, st, at, values),
+        "skip_intro_wait" => miniboss::apply_skip_intro_wait(def, base_pack, n, st, at, values),
+        "orbit_home_center" => miniboss::apply_orbit_home_center(def, base_pack, rf, n, st, at, values),
         other => Err(Refusal::new(Kind::NoCard, format!("unknown behavior card {other}")).at_change(at).at_card(other).into()),
     }
 }
@@ -3161,7 +3190,7 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 37);
+        assert_eq!(all.len(), 41);
         let slope: &BehaviorCardDef = find("slope_alignment").unwrap();
         assert_eq!(slope.params.len(), 7);
         assert_eq!(slope.params[0].default.to_json(), J::Num(40.0));
@@ -3208,6 +3237,10 @@ mod tests {
         assert_eq!(find("leever_chase_fix").unwrap().params.len(), 9);
         assert_eq!(find("gerudo_open_battle").unwrap().params.len(), 5);
         assert_eq!(find("custom_ground_drop").unwrap().params.len(), 5);
+        assert_eq!(find("anubis_home_symmetry").unwrap().params.len(), 4);
+        assert_eq!(find("reroute_brain").unwrap().params.len(), 1);
+        assert_eq!(find("skip_intro_wait").unwrap().params.len(), 2);
+        assert_eq!(find("orbit_home_center").unwrap().params.len(), 5);
         assert!(find("no_such_card").is_none());
     }
 

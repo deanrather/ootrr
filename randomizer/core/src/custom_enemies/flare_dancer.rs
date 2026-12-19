@@ -1,10 +1,11 @@
 use crate::custom_enemies::anchors::{Link, Rig};
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::error::{Error as E, Res};
+use crate::fight::apply as fa;
+use crate::fight::recipe::{parse, Recipe};
 use crate::modpack::Pack;
 use crate::romfs::Romfs;
 use crate::rsizetable::Rst;
-use crate::sarc::Entry;
 use crate::staging::Out;
 
 pub const BASE: &str = "Enemy_MiddleBoss_FlareDancer";
@@ -12,6 +13,8 @@ pub const CLASS: &str = "Enemy_C_FlareDancer";
 pub const KIND: &str = CLASS;
 pub const AVOID_ANCHOR: &str = "AvoidTargetAnchor";
 pub const FIRST_JUMP: &str = "FirstJumpTargetPos";
+
+const RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_FlareDancer.json");
 
 pub const RIG: Rig = Rig {
     kind: KIND,
@@ -25,25 +28,24 @@ pub fn base_of(g: &str) -> Option<&'static str> {
     (g == CLASS).then_some(BASE)
 }
 
-pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
-    if base.iter().any(|e| e.name.contains(class)) {
-        return Err(E::Msg(format!("enemy fix flare dancer: the {from} pack already holds files named {class}")));
-    }
-    let mut es: Vec<Entry> = base.to_vec();
-    es.push(Entry { name: pk::actor_file(class), data: pk::actor_param(from)? });
-    Ok(es)
-}
-
 pub fn placed(rf: &mut Romfs, outs: &[Out]) -> Res<Vec<&'static str>> {
     pk::placed_of(rf, outs, &[CLASS])
 }
 
 pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
-    pk::stage_with(rf, have, rst, &[CLASS], base_of, build)
+    let r: Recipe = parse(RECIPE).map_err(|e| E::Msg(format!("flare dancer recipe: {e}")))?;
+    let (m, notes): (Made, Vec<fa::Note>) = fa::stage(rf, have, rst, &r).map_err(|f| E::Msg(f.to_string()))?;
+    if !notes.is_empty() {
+        return Err(E::Msg(format!("flare dancer recipe: unexpected notes: {notes:?}")));
+    }
+    Ok(m)
 }
 
 pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str]) -> Res<usize> {
-    pk::write_with(rf, pack, rst, classes, base_of, build)
+    if !classes.contains(&CLASS) {
+        return Ok(0);
+    }
+    pk::write_staged(rf, pack, rst, "enemy fix flare dancer: no size table", stage)
 }
 
 #[cfg(test)]
@@ -51,14 +53,15 @@ mod tests {
     use std::path::PathBuf as PB;
 
     use super::*;
+    use crate::ainb::{audit, Ainb};
     use crate::byml::{Byml, Node as Nd};
     use crate::custom_enemies::anchors::ANCHOR;
     use crate::difficulty::extras::{gyaml as gy, EXT};
-    use crate::placement::hash_of as hof;
-    use crate::ainb::{audit, Ainb};
     use crate::enemy_rando::data::{self as ed, Placement, Scope, Source as Src};
     use crate::enemy_rando::plan::Pick;
     use crate::enemy_rando::write as ew;
+    use crate::placement::hash_of as hof;
+    use crate::sarc::Entry;
 
     fn none(_p: &str) -> Option<Vec<u8>> {
         None
