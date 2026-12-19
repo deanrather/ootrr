@@ -2160,4 +2160,36 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn feat_wave4a_five_custom_enemies_open_cleanly_in_view() {
+        let Some(mut rf) = game() else { return };
+        let recipes: [(&str, usize); 5] = [
+            (include_str!("../../../../data/behaviors/Enemy_C_MoblinSpear.json"), 1),
+            (include_str!("../../../../data/behaviors/Enemy_C_Leever.json"), 4),
+            (include_str!("../../../../data/behaviors/Enemy_C_LeeverGiant.json"), 4),
+            (include_str!("../../../../data/behaviors/Enemy_C_Gerudo.json"), 4),
+            (include_str!("../../../../data/behaviors/Enemy_C_MoblinClub.json"), 0),
+        ];
+        let c: Cards = Cards::load().unwrap();
+        let n: Names = Names::load().unwrap();
+        for (raw, want_cards) in recipes {
+            let r: Recipe = parse(raw).unwrap();
+            let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(&r.base)).unwrap()).unwrap();
+            let v: J = view(&Inputs { pack: &es, recipe: &r, cards: &c, names: &n, asb: None }, &mut rf);
+            assert_eq!(get(&v, "refusal"), &J::Null, "{}: {}", r.enemy, get(&v, "refusal").pretty());
+            let o: &J = get(&v, "overview");
+            let bs: &[J] = list(o, "behaviors");
+            assert_eq!(bs.len(), want_cards, "{}: {}", r.enemy, o.pretty());
+            for b in bs {
+                assert!(!text(b, "card").is_empty(), "{}", r.enemy);
+                assert!(!list(b, "params").is_empty(), "{} {}", r.enemy, text(b, "card"));
+            }
+            if want_cards == 0 {
+                let s: &J = level(&v, "swing");
+                let turn: &J = card_by_id(s, "turn");
+                assert!(!list(turn, "fields").is_empty(), "{}", r.enemy);
+            }
+        }
+    }
 }

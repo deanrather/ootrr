@@ -1,3 +1,4 @@
+mod combat;
 mod poe;
 
 use std::collections::BTreeSet as BS;
@@ -220,6 +221,7 @@ const PERCEPTION_TUNING_PARAMS: &[ParamDef] = &[
     ParamDef { key: "ignore_forbid_area", title: "Ignore Forbid Area", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
     ParamDef { key: "use_sight", title: "Use Sight", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
     ParamDef { key: "use_intuition", title: "Use Intuition", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+    ParamDef { key: "force_normal_calc", title: "Force Normal Calc Method", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes },
     ParamDef { key: "force_system_range", title: "Force System Range", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes },
     ParamDef { key: "system_range", title: "System Range", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(25.0), tried: Tried::Yes },
     ParamDef { key: "discover_angle", title: "Discover Angle", unit: Unit::Deg, ty: Type::F32, default: ParamDefault::F32(180.0), tried: Tried::Yes },
@@ -227,6 +229,8 @@ const PERCEPTION_TUNING_PARAMS: &[ParamDef] = &[
     ParamDef { key: "vert_close_min", title: "Vertical Close Min", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(-15.0), tried: Tried::Yes },
     ParamDef { key: "vert_close_max", title: "Vertical Close Max", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(15.0), tried: Tried::Yes },
     ParamDef { key: "vert_min", title: "Vertical Min", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(-20.0), tried: Tried::Yes },
+    ParamDef { key: "vert_max", title: "Vertical Max", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(10.0), tried: Tried::Yes },
+    ParamDef { key: "alert_enabled", title: "Alert Enabled", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes },
     ParamDef { key: "sight_occlusion", title: "Sight Occlusion Raycast", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
     ParamDef { key: "track_offset_y", title: "Track Offset Y", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(0.0), tried: Tried::Yes },
     ParamDef { key: "intuition_range", title: "Intuition Range", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(8.0), tried: Tried::Yes },
@@ -241,7 +245,9 @@ const FREE_ROAM_HOME_PARAMS: &[ParamDef] = &[
     ParamDef { key: "enable_out_room_home_pos", title: "Enable Out-Room Home Pos", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
     ParamDef { key: "return_to_home", title: "Return To Home Position", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes },
     ParamDef { key: "idle_brain_verb", title: "Idle Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes },
+    ParamDef { key: "idle_brain_verb_name", title: "Idle Brain Verb Name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes },
     ParamDef { key: "copy_enter_battle_verb", title: "Copy Enter-Battle Verb To Idle", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes },
+    ParamDef { key: "invalid_inaccessible", title: "Invalid Change To Inaccessible", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes },
 ];
 
 const DETACH_ROOM_ANCHOR_PARAMS: &[ParamDef] = &[
@@ -506,6 +512,36 @@ pub const CARDS: &[BehaviorCardDef] = &[
         summary: "Remove hardcoded equipment or bottle drop-create calls from a Poe's death action module.",
         params: poe::POE_STRIP_DEATH_DROPS_PARAMS,
     },
+    BehaviorCardDef {
+        id: "charge_stop_distance",
+        name: "Charge Stop Distance",
+        summary: "Override the charge-attack stop distance threshold in a RushAttack action module so charges stop cleanly on short or custom rails.",
+        params: combat::CHARGE_STOP_DISTANCE_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "ignore_sand_surface_check",
+        name: "Ignore Sand Surface Check",
+        summary: "Cut QueryPhysicsIsMaterialContactToSphere checks across Leever action and LandBattle graphs so Leevers fight off sand.",
+        params: combat::IGNORE_SAND_SURFACE_CHECK_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "leever_chase_fix",
+        name: "Leever Chase & Bounce Fix",
+        summary: "Remove Leever dive-away despawns, fix Wait-to-Run chase tracking, add bounce-on-hit recovery, and optionally remap Giant Run to RushAttack.",
+        params: combat::LEEVER_CHASE_FIX_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "gerudo_open_battle",
+        name: "Gerudo Open Battle",
+        summary: "Disable spin-attack arrest triggers, blank boss Arrest/Death cutscene events, switch to common battle presentation, and wire a private death table.",
+        params: combat::GERUDO_OPEN_BATTLE_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "custom_ground_drop",
+        name: "Custom Ground Drop",
+        summary: "Replace an enemy's DropParam with a private single-item drop table and sub-table.",
+        params: combat::CUSTOM_GROUND_DROP_PARAMS,
+    },
 ];
 
 pub fn catalog() -> &'static [BehaviorCardDef] {
@@ -653,6 +689,11 @@ pub(super) fn apply(
         "poe_visible_no_despawn" => poe::apply_poe_visible_no_despawn(def, base_pack, rf, n, st, at, values),
         "poe_big_free_roam" => poe::apply_poe_big_free_roam(def, base_pack, rf, n, st, at, values),
         "poe_strip_death_drops" => poe::apply_poe_strip_death_drops(def, base_pack, rf, n, st, at, values),
+        "charge_stop_distance" => combat::apply_charge_stop_distance(def, base_pack, n, st, at, values),
+        "ignore_sand_surface_check" => combat::apply_ignore_sand_surface_check(def, base_pack, rf, n, st, at, values, notes),
+        "leever_chase_fix" => combat::apply_leever_chase_fix(def, base_pack, rf, n, st, at, values),
+        "gerudo_open_battle" => combat::apply_gerudo_open_battle(def, base_pack, n, st, at, values),
+        "custom_ground_drop" => combat::apply_custom_ground_drop(def, base_pack, rf, n, st, at, values),
         other => Err(Refusal::new(Kind::NoCard, format!("unknown behavior card {other}")).at_change(at).at_card(other).into()),
     }
 }
@@ -2153,6 +2194,9 @@ fn apply_perception_tuning(def: &BehaviorCardDef, base_pack: &[Entry], n: &Names
     if raw_val(values, "use_intuition").is_some() {
         by.root.set("UseIntuition", Nd::Bool(param_bool(def, values, "use_intuition", at)?));
     }
+    if raw_val(values, "force_normal_calc").is_some() {
+        by.root.set("IsForceNormalCalcMethod", Nd::Bool(param_bool(def, values, "force_normal_calc", at)?));
+    }
     if raw_val(values, "force_system_range").is_some() {
         by.root.set("IsForceSystemRange", Nd::Bool(param_bool(def, values, "force_system_range", at)?));
     }
@@ -2172,6 +2216,8 @@ fn apply_perception_tuning(def: &BehaviorCardDef, base_pack: &[Entry], n: &Names
     let has_vc_min: bool = raw_val(values, "vert_close_min").is_some();
     let has_vc_max: bool = raw_val(values, "vert_close_max").is_some();
     let has_v_min: bool = raw_val(values, "vert_min").is_some();
+    let has_v_max: bool = raw_val(values, "vert_max").is_some();
+    let has_alert: bool = raw_val(values, "alert_enabled").is_some();
     let has_occ: bool = raw_val(values, "sight_occlusion").is_some();
     let has_track_y: bool = raw_val(values, "track_offset_y").is_some();
     let angle: f32 = if has_angle { param_f32(def, values, "discover_angle", at)? } else { 0.0 };
@@ -2179,9 +2225,11 @@ fn apply_perception_tuning(def: &BehaviorCardDef, base_pack: &[Entry], n: &Names
     let vc_min: f32 = if has_vc_min { param_f32(def, values, "vert_close_min", at)? } else { 0.0 };
     let vc_max: f32 = if has_vc_max { param_f32(def, values, "vert_close_max", at)? } else { 0.0 };
     let v_min: f32 = if has_v_min { param_f32(def, values, "vert_min", at)? } else { 0.0 };
+    let v_max: f32 = if has_v_max { param_f32(def, values, "vert_max", at)? } else { 0.0 };
+    let alert: bool = if has_alert { param_bool(def, values, "alert_enabled", at)? } else { false };
     let occ: bool = if has_occ { param_bool(def, values, "sight_occlusion", at)? } else { true };
     let track_y: f32 = if has_track_y { param_f32(def, values, "track_offset_y", at)? } else { 0.0 };
-    if has_sight_df || has_angle || has_range || has_vc_min || has_vc_max || has_v_min || has_occ || has_track_y {
+    if has_sight_df || has_angle || has_range || has_vc_min || has_vc_max || has_v_min || has_v_max || has_alert || has_occ || has_track_y {
         let sight: &mut Nd = by.root.get_mut("SightParam").ok_or(E::Format("perception_tuning: perception lacks SightParam"))?;
         if has_sight_df {
             sight.set("DefaultFilter", Nd::Str(sight_df));
@@ -2200,6 +2248,12 @@ fn apply_perception_tuning(def: &BehaviorCardDef, base_pack: &[Entry], n: &Names
         }
         if has_v_min {
             sight.set("DiscoverVerticalRangeMin", Nd::F32(v_min));
+        }
+        if has_v_max {
+            sight.set("DiscoverVerticalRangeMax", Nd::F32(v_max));
+        }
+        if has_alert {
+            sight.set("IsAlertEnabled", Nd::Bool(alert));
         }
         if has_occ {
             sight.set("IsCastRayForSightOcclusion", Nd::Bool(occ));
@@ -2256,12 +2310,18 @@ fn apply_free_roam_home(def: &BehaviorCardDef, base_pack: &[Entry], n: &Names, s
     let has_ret: bool = raw_val(values, "return_to_home").is_some();
     let ret: bool = if has_ret { param_bool(def, values, "return_to_home", at)? } else { false };
     let idle_verb: i32 = param_s32(def, values, "idle_brain_verb", at)?;
+    let idle_verb_name: String = param_str(def, values, "idle_brain_verb_name", at)?;
     let copy_enter: bool = param_bool(def, values, "copy_enter_battle_verb", at)?;
+    let has_inv: bool = raw_val(values, "invalid_inaccessible").is_some();
+    let inv: bool = if has_inv { param_bool(def, values, "invalid_inaccessible", at)? } else { false };
     let old: String = st.resolve_and_wire_data(base_pack, n, ENEMY_COMMON, at)?;
     let (_, by): &mut (String, By) = st.bymls.get_mut(&old).ok_or(E::Format("free_roam_home: EnemyCommonParam missing"))?;
     by.root.set("IsEnableOutRoomHomePos", Nd::Bool(enable_out));
     if has_ret {
         by.root.set("IsReturnToHomePosition", Nd::Bool(ret));
+    }
+    if has_inv {
+        by.root.set("InvalidChangeToInaccessible", Nd::Bool(inv));
     }
     if copy_enter {
         let verb: Nd = by
@@ -2270,6 +2330,8 @@ fn apply_free_roam_home(def: &BehaviorCardDef, base_pack: &[Entry], n: &Names, s
             .cloned()
             .ok_or(E::Format("free_roam_home: EnemyCommonParam has no EnterBattleOnInitBrainVerb"))?;
         by.root.set("SelectIdleBrainVerbDefault", verb);
+    } else if !idle_verb_name.is_empty() {
+        by.root.set("SelectIdleBrainVerbDefault", Nd::U32(murmur3_32(idle_verb_name.as_bytes(), 0)));
     } else if idle_verb != 0 {
         by.root.set("SelectIdleBrainVerbDefault", Nd::U32(idle_verb as u32));
     }
@@ -3099,7 +3161,7 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 32);
+        assert_eq!(all.len(), 37);
         let slope: &BehaviorCardDef = find("slope_alignment").unwrap();
         assert_eq!(slope.params.len(), 7);
         assert_eq!(slope.params[0].default.to_json(), J::Num(40.0));
@@ -3125,8 +3187,8 @@ mod tests {
         assert_eq!(find("stationary_movement").unwrap().params.len(), 1);
         assert_eq!(find("quiet_bgm").unwrap().params.len(), 1);
         assert_eq!(find("shield_storage_ai").unwrap().params.len(), 7);
-        assert_eq!(find("perception_tuning").unwrap().params.len(), 18);
-        assert_eq!(find("free_roam_home").unwrap().params.len(), 4);
+        assert_eq!(find("perception_tuning").unwrap().params.len(), 21);
+        assert_eq!(find("free_roam_home").unwrap().params.len(), 6);
         assert_eq!(find("detach_room_anchor").unwrap().params.len(), 2);
         assert_eq!(find("ignore_dungeon_room_check").unwrap().params.len(), 2);
         assert_eq!(find("stay_awake_daytime").unwrap().params.len(), 7);
@@ -3141,6 +3203,11 @@ mod tests {
         assert_eq!(find("poe_visible_no_despawn").unwrap().params.len(), 7);
         assert_eq!(find("poe_big_free_roam").unwrap().params.len(), 7);
         assert_eq!(find("poe_strip_death_drops").unwrap().params.len(), 2);
+        assert_eq!(find("charge_stop_distance").unwrap().params.len(), 2);
+        assert_eq!(find("ignore_sand_surface_check").unwrap().params.len(), 2);
+        assert_eq!(find("leever_chase_fix").unwrap().params.len(), 9);
+        assert_eq!(find("gerudo_open_battle").unwrap().params.len(), 5);
+        assert_eq!(find("custom_ground_drop").unwrap().params.len(), 5);
         assert!(find("no_such_card").is_none());
     }
 
