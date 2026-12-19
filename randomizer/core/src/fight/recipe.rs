@@ -625,22 +625,24 @@ mod tests {
     }
 
     #[test]
-    fn feat_format2_changes_parse_write_round_trip_and_check_not_built() {
+    fn feat_format2_changes_parse_write_round_trip_and_check_cards() {
         let changes: &str = concat!(
             r#"{"op": "blackboard", "in": "brain:Daytime", "key": "StayAwake", "to": true},"#,
             r#"{"op": "blackboard", "in": "file:AI/Foo.root.ainb", "key": "Offset", "to": [1.0, 2.0, 3.0]},"#,
             r#"{"op": "action_root", "row": "Run", "prop": "Speed", "to": 1.5},"#,
-            r#"{"op": "behavior", "id": "b1", "card": "turn_while", "values": {"speed": 2.0, "enabled": true}},"#,
-            r#"{"op": "behavior", "id": "b2", "card": "stay_awake"}"#
+            r#"{"op": "behavior", "id": "b1", "card": "slope_alignment", "values": {"max_pitch_deg": 45.0, "allow_stranding": true}},"#,
+            r#"{"op": "behavior", "id": "b2", "card": "ignore_indoor_check"},"#,
+            r#"{"op": "behavior", "id": "b3", "card": "stay_awake"}"#
         );
         let r: Recipe = parse(&wrap_v2("Enemy_C_MoblinClub", "Enemy_Moblin_Club", changes)).unwrap();
         assert_eq!(r.format, FORMAT_V2);
-        assert_eq!(r.changes.len(), 5);
+        assert_eq!(r.changes.len(), 6);
         assert!(matches!(&r.changes[0], Change::Blackboard { graph: Graph::Brain(Some(n)), key, to: J::Bool(true) } if n == "Daytime" && key == "StayAwake"));
         assert!(matches!(&r.changes[1], Change::Blackboard { graph: Graph::File(p), key, to: J::Arr(_) } if p == "AI/Foo.root.ainb" && key == "Offset"));
         assert!(matches!(&r.changes[2], Change::ActionRoot { row, prop, to: J::Num(_) } if row == "Run" && prop == "Speed"));
-        assert!(matches!(&r.changes[3], Change::Behavior { id, card, values } if id == "b1" && card == "turn_while" && values.len() == 2));
-        assert!(matches!(&r.changes[4], Change::Behavior { id, card, values } if id == "b2" && card == "stay_awake" && values.is_empty()));
+        assert!(matches!(&r.changes[3], Change::Behavior { id, card, values } if id == "b1" && card == "slope_alignment" && values.len() == 2));
+        assert!(matches!(&r.changes[4], Change::Behavior { id, card, values } if id == "b2" && card == "ignore_indoor_check" && values.is_empty()));
+        assert!(matches!(&r.changes[5], Change::Behavior { id, card, values } if id == "b3" && card == "stay_awake" && values.is_empty()));
         let w: String = write(&r);
         assert_eq!(parse(&w).unwrap(), r);
         assert_eq!(write(&parse(&w).unwrap()), w);
@@ -652,11 +654,11 @@ mod tests {
                 changes: vec![c.clone()],
                 layout: None,
             };
-            if matches!(c, Change::Blackboard { .. } | Change::ActionRoot { .. }) {
+            if idx < 5 {
                 check(&single).unwrap();
             } else {
                 let e: Refusal = check(&single).unwrap_err();
-                assert_eq!((e.kind, e.change), (Kind::NotBuilt, Some(0)), "idx {idx}");
+                assert_eq!((e.kind, e.change, e.card.as_deref()), (Kind::NoCard, Some(0), Some("stay_awake")), "idx {idx}");
             }
         }
         let promoted: Recipe = Recipe {

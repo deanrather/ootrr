@@ -1,4 +1,5 @@
 mod add;
+pub mod behaviors;
 mod data;
 mod graph;
 #[cfg(test)]
@@ -29,6 +30,7 @@ use data::{
 };
 
 pub(crate) use data::{fit, COUNTER, LIFE, SEQ, SIGHT};
+pub use behaviors::{BehaviorCardDef, ParamDef, ParamDefault};
 pub use verify::{does_something, graph as check_graph, reached, runs, ALONE, LOOPING};
 
 pub const BASES: [&str; 4] = ["Enemy_Moblin_Club", "Enemy_Dinolfos", "Enemy_TorchSlug", "Enemy_ShellBlade"];
@@ -1035,6 +1037,7 @@ pub fn apply(base_pack: &[Entry], r: &Recipe, rf: &mut Romfs) -> Result<Applied,
     let mut bb_ops: BM<String, (String, Vec<(usize, &str, &J)>)> = BM::new();
     let mut ar_ops: Vec<(usize, &str, &str, &J)> = Vec::new();
     let mut data_ops: Vec<(usize, &str, &Change)> = Vec::new();
+    let mut behavior_ops: Vec<(usize, &str, &[(String, J)])> = Vec::new();
     for (i, c) in r.changes.iter().enumerate() {
         match c {
             Change::Link { graph, .. }
@@ -1069,6 +1072,9 @@ pub fn apply(base_pack: &[Entry], r: &Recipe, rf: &mut Romfs) -> Result<Applied,
                     return Err(Refusal::new(Kind::DataFile, format!("file {file}: this build writes {} or file:<path>", FILES_V2.join(", "))).at_change(i).into());
                 }
                 data_ops.push((i, file.as_str(), c));
+            }
+            Change::Behavior { card, values, .. } => {
+                behavior_ops.push((i, card.as_str(), values.as_slice()));
             }
             _ => {}
         }
@@ -1157,16 +1163,6 @@ pub fn apply(base_pack: &[Entry], r: &Recipe, rf: &mut Romfs) -> Result<Applied,
         }
         st.repoint_ainb(base_pack, &n, &root_path, &new_path, &mut BS::new())?;
     }
-    if let Some(ref bsa) = n.bsa
-        && st.bymls.contains_key(bsa)
-        && let Some(ref rt) = n.root
-        && let Some((rnw, _)) = st.ainbs.get(rt)
-    {
-        let rep: String = replace_ain_ref_or_default(ref_str_opt(base_pack, bsa, "ActionSlotMainAin").as_deref(), rt, rnw);
-        if let Some((_, by)) = st.bymls.get_mut(bsa) {
-            by.root.set("ActionSlotMainAin", Nd::Str(rep));
-        }
-    }
     for (at, file_spec, c) in &data_ops {
         let Change::Data { path, mode, to, .. } = c else {
             continue;
@@ -1175,6 +1171,19 @@ pub fn apply(base_pack: &[Entry], r: &Recipe, rf: &mut Romfs) -> Result<Applied,
         let (_, by): &mut (String, By) = st.bymls.get_mut(&old_path).ok_or(E::Format("fight editor: cloned data file missing"))?;
         if let Some(t) = data::change(&mut by.root, path, *mode, to.as_ref()).map_err(|e| e.at_change(*at))? {
             notes.push(Note { change: *at, text: t });
+        }
+    }
+    for &(at, card, values) in &behavior_ops {
+        behaviors::apply(base_pack, &n, &mut st, at, card, values, &mut notes)?;
+    }
+    if let Some(ref bsa) = n.bsa
+        && st.bymls.contains_key(bsa)
+        && let Some(ref rt) = n.root
+        && let Some((rnw, _)) = st.ainbs.get(rt)
+    {
+        let rep: String = replace_ain_ref_or_default(ref_str_opt(base_pack, bsa, "ActionSlotMainAin").as_deref(), rt, rnw);
+        if let Some((_, by)) = st.bymls.get_mut(bsa) {
+            by.root.set("ActionSlotMainAin", Nd::Str(rep));
         }
     }
     let mut out: Vec<Entry> = base_pack.to_vec();
