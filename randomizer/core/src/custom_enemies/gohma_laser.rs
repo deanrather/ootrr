@@ -6,6 +6,7 @@ use crate::cow_clone::rows::heap;
 use crate::custom_enemies::floormaster_mini as fm;
 use crate::custom_enemies::pack::{self, actor_file, current, pack_of, packed, read_z, rows_by, tags, work, Made, Tables};
 use crate::custom_enemies::readback as rb;
+use crate::difficulty::backup::feed;
 use crate::difficulty::hook::{flag, PARALLEL};
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
@@ -43,13 +44,21 @@ pub const BEAM_KEY: &str = "Beam";
 pub const COOLDOWN_FRAMES: f32 = 120.0;
 pub const DURATION_FRAMES: f32 = 180.0;
 pub const BEAM_RANGE: f32 = 50.0;
+pub const BEAM_RADIUS_SCALE: f32 = 2.5;
+pub const LAND_BATTLE_VERB: i32 = 12;
+pub const STUN_ATTR: i32 = 3;
 pub const SEED: &str = "ootrr gohma laser poc";
 pub const NOTE: &str = "Queen Gohma laser POC: replaces Queen Gohma in the Deku Tree with a custom copy that fires a Beamos laser from her eye.";
 
+const BOOL_SEL: u16 = 7;
 const COUNTER: &str = "ExecuteGenericCounter";
 const PREPARE: &str = "ExecuteShooterPrepare";
 const SHOOT: &str = "OneShotShooterShoot";
 const SLEEP: &str = "OneShotShooterRequestSleep";
+const Q_BRAIN_VERB: &str = "QueryBSAIsBrainVerb";
+const Q_ACT_ATTR: &str = "QueryBSAIsActionVerbAttribute";
+const Q_INVERT: &str = "QueryInvertBool";
+const Q_AND: &str = "QueryLogicalConjunction";
 const OVER: &str = "bb::OverwriteParam";
 const MAT33: &str = "const sead::Matrix33f";
 const U32_PTR: &str = "const u32";
@@ -75,6 +84,7 @@ pub fn beam_bb_table(base: &[u8]) -> Res<Vec<u8>> {
     let arr: &mut Vec<Node> = y.root.get_mut("BlackboardParamF32Array").and_then(|v| match v { Node::Arr(a) => Some(a), _ => None }).ok_or(E::Format("gohma laser: beam table has no BlackboardParamF32Array"))?;
     let mut power: bool = false;
     let mut range: bool = false;
+    let mut radius: bool = false;
     for row in arr.iter_mut() {
         match row.get("BBKey").and_then(|v| v.as_str()) {
             Some("BeamPowerRate") => {
@@ -86,11 +96,15 @@ pub fn beam_bb_table(base: &[u8]) -> Res<Vec<u8>> {
                 row.set("IsInstanceParam", Node::Bool(false));
                 range = true;
             }
+            Some("BeamRadiusScale") => {
+                row.set("InitVal", Node::F32(BEAM_RADIUS_SCALE));
+                radius = true;
+            }
             _ => {}
         }
     }
-    if !power || !range {
-        return Err(E::Format("gohma laser: beam table missing BeamPowerRate or BeamosBeamRange"));
+    if !power || !range || !radius {
+        return Err(E::Format("gohma laser: beam table missing BeamPowerRate, BeamosBeamRange, or BeamRadiusScale"));
     }
     y.write()
 }
@@ -186,7 +200,7 @@ pub fn utility_root(raw: &[u8]) -> Res<Vec<u8>> {
         &Spec::node(SLEEP, &s("sleep"))
             .prop(1, "ExecuteEveryFrame", flag(false))
             .constant(0, "Index", 0i32.to_le_bytes().to_vec())
-            .constant(3, "ActorName", beam_k)
+            .constant(3, "ActorName", beam_k.clone())
             .idle_ptr("ActorNameHash", U32_PTR),
     )?;
     let seq: usize = a.add_node(
@@ -204,9 +218,51 @@ pub fn utility_root(raw: &[u8]) -> Res<Vec<u8>> {
             .kid(hold, "")
             .kid(sleep, ""),
     )?;
+    let stop: usize = a.add_node(
+        &Spec::node(SLEEP, &s("stop"))
+            .prop(1, "ExecuteEveryFrame", flag(false))
+            .constant(0, "Index", 0i32.to_le_bytes().to_vec())
+            .constant(3, "ActorName", beam_k)
+            .idle_ptr("ActorNameHash", U32_PTR),
+    )?;
+    let q_land: usize = a.add_node(
+        &Spec::query(Q_BRAIN_VERB, &s("is_land"))
+            .constant(0, "BrainBerb", LAND_BATTLE_VERB.to_le_bytes().to_vec())
+            .out(1, "Bool"),
+    )?;
+    let q_stun: usize = a.add_node(
+        &Spec::query(Q_ACT_ATTR, &s("is_stun"))
+            .constant(0, "Attribute", STUN_ATTR.to_le_bytes().to_vec())
+            .out(1, "Bool"),
+    )?;
+    let q_not_stun: usize = a.add_node(
+        &Spec::query(Q_INVERT, &s("not_stun"))
+            .linked(1, "Bool", q_stun, 0)
+            .out(1, "Bool"),
+    )?;
+    feed(&mut a, q_stun, q_not_stun, "Bool")?;
+    let q_can: usize = a.add_node(
+        &Spec::query(Q_AND, &s("can_fire"))
+            .linked(1, "ValueA", q_land, 0)
+            .linked(1, "ValueB", q_not_stun, 0)
+            .out(1, "Result"),
+    )?;
+    feed(&mut a, q_land, q_can, "Bool")?;
+    feed(&mut a, q_not_stun, q_can, "Bool")?;
+    let gate: usize = a.add_node(
+        &Spec::composite(BOOL_SEL, &s("gate"))
+            .prop(0, "CalculateTiming", 0i32.to_le_bytes().to_vec())
+            .prop(1, "ChildFrameSync", flag(false))
+            .prop(1, "InputValue", flag(false))
+            .prop(1, "IsNoSelectWhenChildBusy", flag(false))
+            .linked(1, "Input", q_can, 0)
+            .kid(seq, "True")
+            .kid(stop, "False"),
+    )?;
+    feed(&mut a, q_can, gate, "Result")?;
     let empty: u32 = a.pool.add("");
     let at: usize = a.params[top].group(2).len();
-    a.params[top].add_plug(2, at, Plug { a: seq as u32, b: empty, extra: Vec::new() })?;
+    a.params[top].add_plug(2, at, Plug { a: gate as u32, b: empty, extra: Vec::new() })?;
     rb::sound(&a, format_args!("gohma laser: "), "; ")?;
     rb::graph(&a, rb::Keep::Links, E::Format("gohma laser: written utility graph does not read back"))
 }
@@ -327,6 +383,7 @@ mod tests {
         assert_eq!(crate::ainb::audit(&a).len(), 0);
         assert_eq!(a.find_els(PREPARE).len(), 1);
         assert_eq!(a.find_els(SHOOT).len(), 1);
-        assert_eq!(a.find_els(SLEEP).len(), 1);
+        assert_eq!(a.find_els(SLEEP).len(), 2);
+        assert_eq!(a.find_els(Q_BRAIN_VERB).len(), 1);
     }
 }
