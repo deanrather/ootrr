@@ -50,7 +50,8 @@
     "can_be_hand_placed": true,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_be_invisible": true
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "playability"
   },
   "Enemy_Amos_AlwaysRespawn": {
     "name": "Armos (Respawns)",
@@ -358,7 +359,8 @@
     "can_be_hand_placed": true,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_be_invisible": true
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "playability"
   },
   "Enemy_BabyDodongo_Dictionary": {
     "name": "Baby Dodongo",
@@ -4235,7 +4237,8 @@
     "can_be_hand_placed": true,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_be_invisible": true
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "playability"
   },
   "Enemy_Dinolfos_Dictionary": {
     "name": "Dinolfos",
@@ -6614,7 +6617,8 @@
     "can_be_hand_placed": true,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_be_invisible": true
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "playability"
   },
   "Enemy_Freezard_Dictionary": {
     "name": "Freezard",
@@ -14571,7 +14575,8 @@
     "can_be_hand_placed": true,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_be_invisible": true
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "playability"
   },
   "Enemy_Stalfos_AlwaysRespawn": {
     "name": "Stalfos (Respawns)",
@@ -14909,7 +14914,8 @@
     "can_be_hand_placed": true,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_be_invisible": true
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "playability"
   },
   "Enemy_Stinger_Dictionary": {
     "name": "Stinger",
