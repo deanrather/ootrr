@@ -12932,160 +12932,160 @@
     "held": false
   },
   "extra/gate_03": {
-    "source": "extra",
-    "setting": "enemy_gates",
-    "map": "ZoraRiver",
-    "room": null,
-    "module": null,
-    "timed": false,
-    "opens": {
-      "locations": [],
-      "exits": [
-        "ZR Front -> Zora River"
-      ],
-      "entries": []
-    },
-    "watches": [
-      {
-        "placement": "extra/gate/03/0",
-        "reads": [
-          "Dead",
-          "Logic_Alive"
-        ],
-        "counted": true
-      }
-    ],
-    "targets": [
-      {
-        "kind": "wall",
-        "style": "enemy_barrier_08",
-        "name": "Zora's River before the Bean Seller",
-        "map": "ZoraRiver_Child",
-        "walls": [
-          [
-            [
-              -60.62,
-              100.11,
-              -8.67
-            ],
-            [
-              -64.0,
-              99.85,
-              -7.09
-            ]
-          ]
-        ],
-        "sink": 0.0,
-        "radius": 10.0,
-        "loose": [],
-        "scale": 1.0,
-        "closed_forest_only": false
-      }
-    ],
-    "locks": [],
-    "can_have": {
-      "enemies": {
-        "guard_kind": "Enemy_Lizalfos",
-        "more_kind": null,
-        "zone": {
-          "center": [
-            -64.05,
-            98.71,
-            -14.09
-          ],
-          "half": [
-            2.4812033,
-            2.0
-          ],
-          "height": 8.0,
-          "yaw": 0.0
-        }
-      }
-    },
-    "can_be_swapped": true,
-    "cannot_be_swapped_reason": null,
-    "challenge": null,
-    "special": null,
-    "held": false
+  "source": "extra",
+  "setting": "enemy_gates",
+  "map": "ZoraRiver",
+  "room": null,
+  "module": null,
+  "timed": false,
+  "opens": {
+   "locations": [],
+   "exits": [
+    "ZR Front -> Zora River"
+   ],
+   "entries": []
   },
+  "watches": [
+   {
+    "placement": "extra/gate/03/0",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   }
+  ],
+  "targets": [
+   {
+    "kind": "wall",
+    "style": "enemy_barrier_08",
+    "name": "Zora's River before the Bean Seller",
+    "map": "ZoraRiver_Child",
+    "walls": [
+     [
+      [
+       -60.62,
+       100.11,
+       -8.67
+      ],
+      [
+       -64.0,
+       99.85,
+       -7.09
+      ]
+     ]
+    ],
+    "sink": 0.0,
+    "radius": 10.0,
+    "loose": [],
+    "scale": 1.0,
+    "closed_forest_only": false
+   }
+  ],
+  "locks": [],
+  "can_have": {
+   "enemies": {
+    "guard_kind": "Enemy_Lizalfos",
+    "more_kind": null,
+    "zone": {
+     "center": [
+      -63.39,
+      98.71,
+      -10.32
+     ],
+     "half": [
+      3.26,
+      2.04
+     ],
+     "height": 8.0,
+     "yaw": 0.0
+    }
+   }
+  },
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null,
+  "challenge": null,
+  "special": null,
+  "held": false
+ },
   "extra/gate_04": {
-    "source": "extra",
-    "setting": "enemy_gates",
-    "map": "ZoraRiver",
-    "room": null,
-    "module": null,
-    "timed": false,
-    "opens": {
-      "locations": [],
-      "exits": [
-        "Zora River -> ZR Front"
-      ],
-      "entries": []
-    },
-    "watches": [
-      {
-        "placement": "extra/gate/04/0",
-        "reads": [
-          "Dead",
-          "Logic_Alive"
-        ],
-        "counted": true
-      }
-    ],
-    "targets": [
-      {
-        "kind": "wall",
-        "style": "enemy_barrier_08",
-        "name": "Zora's River, the second narrows",
-        "map": "ZoraRiver_Child",
-        "walls": [
-          [
-            [
-              -25.79,
-              107.46,
-              -23.17
-            ],
-            [
-              -23.86,
-              107.72,
-              -26.27
-            ]
-          ]
-        ],
-        "sink": 0.0,
-        "radius": 10.0,
-        "loose": [],
-        "scale": 1.0,
-        "closed_forest_only": false
-      }
-    ],
-    "locks": [],
-    "can_have": {
-      "enemies": {
-        "guard_kind": "Enemy_Lizalfos",
-        "more_kind": null,
-        "zone": {
-          "center": [
-            -18.84,
-            105.01,
-            -18.5
-          ],
-          "half": [
-            2.0,
-            5.9985266
-          ],
-          "height": 8.0,
-          "yaw": 0.0
-        }
-      }
-    },
-    "can_be_swapped": true,
-    "cannot_be_swapped_reason": null,
-    "challenge": null,
-    "special": null,
-    "shut_in": true,
-    "held": false
+  "source": "extra",
+  "setting": "enemy_gates",
+  "map": "ZoraRiver",
+  "room": null,
+  "module": null,
+  "timed": false,
+  "opens": {
+   "locations": [],
+   "exits": [
+    "Zora River -> ZR Front"
+   ],
+   "entries": []
   },
+  "watches": [
+   {
+    "placement": "extra/gate/04/0",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   }
+  ],
+  "targets": [
+   {
+    "kind": "wall",
+    "style": "enemy_barrier_08",
+    "name": "Zora's River, the second narrows",
+    "map": "ZoraRiver_Child",
+    "walls": [
+     [
+      [
+       -26.49,
+       107.5,
+       -24.12
+      ],
+      [
+       -24.21,
+       107.72,
+       -26.87
+      ]
+     ]
+    ],
+    "sink": 0.0,
+    "radius": 10.0,
+    "loose": [],
+    "scale": 1.0,
+    "closed_forest_only": false
+   }
+  ],
+  "locks": [],
+  "can_have": {
+   "enemies": {
+    "guard_kind": "Enemy_Lizalfos",
+    "more_kind": null,
+    "zone": {
+     "center": [
+      -20.77,
+      105.01,
+      -19.62
+     ],
+     "half": [
+      3.13,
+      3.14
+     ],
+     "height": 8.0,
+     "yaw": 0.0
+    }
+   }
+  },
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null,
+  "challenge": null,
+  "special": null,
+  "shut_in": false,
+  "held": false
+ },
   "extra/gate_05": {
     "source": "extra",
     "setting": "enemy_gates",
@@ -14639,164 +14639,6 @@
     "can_be_swapped": true,
     "cannot_be_swapped_reason": null,
     "challenge": null,
-    "special": null,
-    "held": false
-  },
-  "extra/gate_25": {
-    "source": "extra",
-    "setting": "enemy_gates",
-    "map": "ZoraRiver",
-    "room": null,
-    "module": null,
-    "timed": false,
-    "opens": {
-      "locations": [
-        "ZR Open Grotto Chest"
-      ],
-      "exits": [],
-      "entries": []
-    },
-    "watches": [
-      {
-        "placement": "extra/gate/25/0",
-        "reads": [
-          "Dead",
-          "Logic_Alive"
-        ],
-        "counted": true
-      },
-      {
-        "placement": "extra/gate/25/1",
-        "reads": [
-          "Dead",
-          "Logic_Alive"
-        ],
-        "counted": true
-      },
-      {
-        "placement": "extra/gate/25/2",
-        "reads": [
-          "Dead",
-          "Logic_Alive"
-        ],
-        "counted": true
-      }
-    ],
-    "targets": [
-      {
-        "kind": "chest",
-        "name": "ZR Open Grotto Chest",
-        "map": "ZoraRiver_Adult",
-        "hash": "7aa865b1d1bc6070",
-        "pos": [
-          -16.722,
-          74.929,
-          29.726
-        ]
-      }
-    ],
-    "locks": [],
-    "can_have": {
-      "enemies": {
-        "guard_kind": "Enemy_Lizalfos",
-        "more_kind": "Enemy_ShellBlade",
-        "zone": {
-          "center": [
-            -16.74,
-            74.929,
-            29.26
-          ],
-          "half": [
-            8.82,
-            8.16
-          ],
-          "height": 8.0,
-          "yaw": 0.0
-        }
-      }
-    },
-    "can_be_swapped": true,
-    "cannot_be_swapped_reason": null,
-    "challenge": "zr_open_grotto_chest",
-    "special": null,
-    "held": false
-  },
-  "extra/gate_26": {
-    "source": "extra",
-    "setting": "enemy_gates",
-    "map": "ZoraRiver",
-    "room": null,
-    "module": null,
-    "timed": false,
-    "opens": {
-      "locations": [
-        "ZR Open Grotto Chest"
-      ],
-      "exits": [],
-      "entries": []
-    },
-    "watches": [
-      {
-        "placement": "extra/gate/26/0",
-        "reads": [
-          "Dead",
-          "Logic_Alive"
-        ],
-        "counted": true
-      },
-      {
-        "placement": "extra/gate/26/1",
-        "reads": [
-          "Dead",
-          "Logic_Alive"
-        ],
-        "counted": true
-      },
-      {
-        "placement": "extra/gate/26/2",
-        "reads": [
-          "Dead",
-          "Logic_Alive"
-        ],
-        "counted": true
-      }
-    ],
-    "targets": [
-      {
-        "kind": "chest",
-        "name": "ZR Open Grotto Chest",
-        "map": "ZoraRiver_Child",
-        "hash": "7aa865b1d1bc6070",
-        "pos": [
-          -16.722,
-          74.929,
-          29.726
-        ]
-      }
-    ],
-    "locks": [],
-    "can_have": {
-      "enemies": {
-        "guard_kind": "Enemy_Lizalfos",
-        "more_kind": "Enemy_ShellBlade",
-        "zone": {
-          "center": [
-            -16.74,
-            74.929,
-            29.26
-          ],
-          "half": [
-            8.82,
-            8.16
-          ],
-          "height": 8.0,
-          "yaw": 0.0
-        }
-      }
-    },
-    "can_be_swapped": true,
-    "cannot_be_swapped_reason": null,
-    "challenge": "zr_open_grotto_chest",
     "special": null,
     "held": false
   }
