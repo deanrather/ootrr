@@ -671,7 +671,7 @@ mod tests {
             return false;
         };
         let g: &str = crate::difficulty::extras::gyaml(a);
-        if ad.behavior.as_deref() == Some("dead_hand_hands") || crate::enemy_rando::write::origin(&ad.kind) == enc::HAND {
+        if ad.behavior.as_deref() == Some("dead_hand_hands") || ad.kind == enc::HAND {
             return (g == enc::HAND || g == enc::FINGERS) && (p[0] - at[0]).hypot(p[2] - at[2]) <= enc::RING * 1.01 && (p[1] - at[1]).abs() < 0.01;
         }
         g == ad.kind && p == at
