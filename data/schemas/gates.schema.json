@@ -64,7 +64,24 @@
         "loose": { "type": "array", "items": { "$ref": "#/$defs/point" } },
         "scale": { "type": "number" },
         "closed_forest_only": { "type": "boolean" },
-        "spot": { "description": "On a built wall: where the editor's guard side was clicked; used only while the gate has no guard placement.", "$ref": "#/$defs/point" }
+        "spot": { "description": "On a built wall: where the editor's guard side was clicked; used only while the gate has no guard placement.", "$ref": "#/$defs/point" },
+        "silver_rupees": {
+          "description": "On the target of a room in the silver rupee shuffle: what keeps it shut until the fifth Silver Rupee item. game: the room's own logic, as in the game. counter: the rupee counter is the gate and sets flag as it goes. lock: the shutter input of the door in the logic module (the gate's own when left out) stays locked until the room's first cut flag or one of also is set.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["hold"],
+          "properties": {
+            "hold": { "enum": ["game", "counter", "lock"] },
+            "flag": { "type": "string", "minLength": 1 },
+            "logic": { "type": "string", "minLength": 1 },
+            "input": { "type": "string", "minLength": 1 },
+            "also": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+          },
+          "allOf": [
+            { "if": { "properties": { "hold": { "const": "counter" } } }, "then": { "required": ["flag"] }, "else": { "not": { "required": ["flag"] } } },
+            { "if": { "properties": { "hold": { "const": "lock" } } }, "then": { "required": ["input"] }, "else": { "not": { "anyOf": [{ "required": ["logic"] }, { "required": ["input"] }, { "required": ["also"] }] } } }
+          ]
+        }
       },
       "allOf": [
         { "if": { "properties": { "kind": { "const": "wall" } } }, "then": { "required": ["style"] }, "else": { "not": { "anyOf": [{ "required": ["style"] }, { "required": ["walls"] }, { "required": ["sink"] }, { "required": ["radius"] }, { "required": ["loose"] }, { "required": ["scale"] }, { "required": ["closed_forest_only"] }, { "required": ["spot"] }] } } },
@@ -165,8 +182,33 @@
             "silver_rupees": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["tag"],
-              "properties": { "tag": { "description": "The room's tag in the silver rupee shuffle (Forest, Light, IceBlock, Well, GtgSlopes).", "type": "string", "minLength": 1 } }
+              "required": ["order", "tag", "item", "text", "files", "spots", "solved", "spare", "cut", "request"],
+              "properties": {
+                "order": { "description": "The room's place in the shuffle's lists, from 1: its flow entry, its pause menu line and the order rooms are staged in.", "type": "integer", "minimum": 1 },
+                "tag": { "description": "The room's tag in the silver rupee shuffle (Forest, Light, IceBlock, Well, GtgSlopes).", "type": "string", "minLength": 1 },
+                "item": { "description": "The name of the room's Silver Rupee item.", "type": "string", "minLength": 1 },
+                "text": { "description": "The line shown when the item is found.", "type": "string", "minLength": 1 },
+                "files": { "description": "The Banc files that hold the room's silver rupees.", "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+                "spots": {
+                  "description": "The five places the room's silver rupees hang, each a logic location and the hashes of its rupee actors.",
+                  "type": "array",
+                  "minItems": 5,
+                  "maxItems": 5,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["name", "hashes"],
+                    "properties": {
+                      "name": { "type": "string", "minLength": 1 },
+                      "hashes": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/hash" } }
+                    }
+                  }
+                },
+                "solved": { "description": "The saved flags the fifth item sets.", "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+                "spare": { "description": "The four unused saved flags that count the items held.", "type": "array", "minItems": 4, "maxItems": 4, "items": { "type": "string", "minLength": 1 } },
+                "cut": { "description": "The flags the room's own logic may no longer set; the first is the one its lock reads.", "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+                "request": { "description": "True where the room's logic starts an event on arrival that the shuffle removes.", "type": "boolean" }
+              }
             }
           }
         },

@@ -147,7 +147,12 @@
           -17.246,
           88.0,
           -7.488
-        ]
+        ],
+        "silver_rupees": {
+          "hold": "lock",
+          "logic": "BottomOfTheWell_Level_Room_10_Prefab_cb30",
+          "input": "LockMinusZ"
+        }
       }
     ],
     "locks": [
@@ -158,7 +163,34 @@
     ],
     "can_have": {
       "silver_rupees": {
-        "tag": "Well"
+        "order": 4,
+        "tag": "Well",
+        "item": "Silver Rupee (Bottom of the Well Basement)",
+        "text": "You found a Silver Rupee for the basement of the Bottom of the Well.",
+        "files": [
+          "Banc/BottomOfTheWell/BottomOfTheWell_Static.bcett.byml.zs"
+        ],
+        "spots": [
+          { "name": "Bottom of the Well Basement Silver Rupee Wood Beam Front", "hashes": ["688ba7ae82f7d174"] },
+          { "name": "Bottom of the Well Basement Silver Rupee Wood Beam Back", "hashes": ["c7ac3c87b8dc3044"] },
+          { "name": "Bottom of the Well Basement Silver Rupee Ladders Bottom", "hashes": ["d3fca295920aa56f"] },
+          { "name": "Bottom of the Well Basement Silver Rupee Ladders Middle", "hashes": ["7e5292413b721c0a"] },
+          { "name": "Bottom of the Well Basement Silver Rupee Ladders Top", "hashes": ["da81b3878c1deae3"] }
+        ],
+        "solved": [
+          "BottomOfTheWell_Level_Room_09_A_SilverRupee_GetAll",
+          "BottomOfTheWell_Level_Room_09_A_Clear"
+        ],
+        "spare": [
+          "HavePlayedEvent.Test_HidingHoleCoverDisappearStrom_Disappear",
+          "HavePlayedEvent.CuccoTest",
+          "HavePlayedEvent.EventAddTest",
+          "HavePlayedEvent.EventWarpTest"
+        ],
+        "cut": [
+          "BottomOfTheWell_Level_Room_09_A_Clear"
+        ],
+        "request": true
       }
     },
     "can_be_swapped": true,
@@ -3542,7 +3574,14 @@
           -47.371,
           103.981,
           -65.0
-        ]
+        ],
+        "silver_rupees": {
+          "hold": "lock",
+          "input": "LockMinusZ",
+          "also": [
+            "GerudoTrainingGround_Room02_Passed_SideB"
+          ]
+        }
       }
     ],
     "locks": [
@@ -3557,7 +3596,33 @@
     ],
     "can_have": {
       "silver_rupees": {
-        "tag": "GtgSlopes"
+        "order": 5,
+        "tag": "GtgSlopes",
+        "item": "Silver Rupee (Gerudo Training Ground Slopes)",
+        "text": "You found a Silver Rupee for the slopes room in the Gerudo Training Ground.",
+        "files": [
+          "Banc/GerudoTrainingGround/GerudoTrainingGround_Static.bcett.byml.zs"
+        ],
+        "spots": [
+          { "name": "Gerudo Training Ground Boulder Room Silver Rupee Bottom Right", "hashes": ["d504cad432df6c2d", "4ab44ec9fa62841e"] },
+          { "name": "Gerudo Training Ground Boulder Room Silver Rupee Bottom Left", "hashes": ["97634124f088e7d8", "1da71f60ac02ec12"] },
+          { "name": "Gerudo Training Ground Boulder Room Silver Rupee Ledge", "hashes": ["c7f53b9e70b909ba", "0e741bc26e2c0697"] },
+          { "name": "Gerudo Training Ground Boulder Room Silver Rupee Top Left", "hashes": ["b72a84ab06a5d986", "77f9feaac7f28534"] },
+          { "name": "Gerudo Training Ground Boulder Room Silver Rupee Ceiling", "hashes": ["8912e1b8bd3d49dc", "e09a166c192d8995"] }
+        ],
+        "solved": [
+          "GerudoTrainingGround_Dungeon_Room02_SilverRupee"
+        ],
+        "spare": [
+          "HavePlayedEvent.FlowchartTest",
+          "HavePlayedEvent.MovieTest",
+          "HavePlayedEvent.WellEventAdd",
+          "HavePlayedEvent.Test_Npc_Hylia_063_D_T"
+        ],
+        "cut": [
+          "GerudoTrainingGround_Dungeon_Room02_SilverRupee"
+        ],
+        "request": false
       }
     },
     "can_be_swapped": true,
@@ -5953,7 +6018,11 @@
           -28.185,
           103.887,
           -40.771
-        ]
+        ],
+        "silver_rupees": {
+          "hold": "counter",
+          "flag": "IceCavern_Room06_Unlocked"
+        }
       }
     ],
     "locks": [
@@ -5964,7 +6033,34 @@
     ],
     "can_have": {
       "silver_rupees": {
-        "tag": "IceBlock"
+        "order": 3,
+        "tag": "IceBlock",
+        "item": "Silver Rupee (Ice Cavern Push Block)",
+        "text": "You found a Silver Rupee for the push block room in the Ice Cavern.",
+        "files": [
+          "Banc/IceCavern/IceCavern_Static.bcett.byml.zs"
+        ],
+        "spots": [
+          { "name": "Ice Cavern Push Block Silver Rupee Back Left", "hashes": ["662045239dbbe63a"] },
+          { "name": "Ice Cavern Push Block Silver Rupee Back Center", "hashes": ["648096aeed9365dd"] },
+          { "name": "Ice Cavern Push Block Silver Rupee Front Center", "hashes": ["8d204d97a565b776"] },
+          { "name": "Ice Cavern Push Block Silver Rupee Red Ice", "hashes": ["5af593e74aea3040"] },
+          { "name": "Ice Cavern Push Block Silver Rupee Front Left", "hashes": ["5f68e628665584d6"] }
+        ],
+        "solved": [
+          "IceCavern_Room06_SilverRupeeGet",
+          "IceCavern_Room06_Unlocked"
+        ],
+        "spare": [
+          "HavePlayedEvent.Test_Weather",
+          "HavePlayedEvent.Test_PlayOcarinaSequence",
+          "HavePlayedEvent.Test_PhantomGanonEvent",
+          "HavePlayedEvent.Test_Dm_FinalBattle_0000"
+        ],
+        "cut": [
+          "IceCavern_Room06_SilverRupeeGet"
+        ],
+        "request": true
       }
     },
     "can_be_swapped": true,
@@ -6279,7 +6375,10 @@
           45.156,
           102.9,
           58.115
-        ]
+        ],
+        "silver_rupees": {
+          "hold": "game"
+        }
       }
     ],
     "locks": [
@@ -6290,7 +6389,33 @@
     ],
     "can_have": {
       "silver_rupees": {
-        "tag": "Forest"
+        "order": 1,
+        "tag": "Forest",
+        "item": "Silver Rupee (Ganons Castle Forest Trial)",
+        "text": "You found a Silver Rupee for the Forest Trial in Ganon's Castle.",
+        "files": [
+          "Banc/InsideGanonCastle/InsideGanonCastle_Static.bcett.byml.zs"
+        ],
+        "spots": [
+          { "name": "Ganons Castle Forest Trial Silver Rupee Front Right", "hashes": ["b4e81d00864d3e86"] },
+          { "name": "Ganons Castle Forest Trial Silver Rupee Front Left", "hashes": ["696eb2dc0f8b34e8"] },
+          { "name": "Ganons Castle Forest Trial Silver Rupee Back Right", "hashes": ["a3f9adac302829e1"] },
+          { "name": "Ganons Castle Forest Trial Silver Rupee Back Center", "hashes": ["8b8068232007db4d"] },
+          { "name": "Ganons Castle Forest Trial Silver Rupee Center Left", "hashes": ["705fb316106b0b6c"] }
+        ],
+        "solved": [
+          "InsideGanonCastle_Dungeon_Room03_SilverRupee"
+        ],
+        "spare": [
+          "HavePlayedEvent.Dm_StaffCredit_0021",
+          "HavePlayedEvent.Test_Npc_Hylia_063_D_N",
+          "HavePlayedEvent.Test_Npc_Zora_Ruto_Adult_003_D_T",
+          "HavePlayedEvent.Test_Npc_Zora_Ruto_Adult_003_D_N"
+        ],
+        "cut": [
+          "InsideGanonCastle_Dungeon_Room03_SilverRupee"
+        ],
+        "request": false
       }
     },
     "can_be_swapped": true,
@@ -6505,7 +6630,10 @@
           -75.461,
           99.754,
           -20.998
-        ]
+        ],
+        "silver_rupees": {
+          "hold": "game"
+        }
       }
     ],
     "locks": [
@@ -6516,7 +6644,33 @@
     ],
     "can_have": {
       "silver_rupees": {
-        "tag": "Light"
+        "order": 2,
+        "tag": "Light",
+        "item": "Silver Rupee (Ganons Castle Light Trial)",
+        "text": "You found a Silver Rupee for the Light Trial in Ganon's Castle.",
+        "files": [
+          "Banc/InsideGanonCastle/InsideGanonCastle_Static.bcett.byml.zs"
+        ],
+        "spots": [
+          { "name": "Ganons Castle Light Trial Silver Rupee Right Alcove", "hashes": ["a97840fb17023abc"] },
+          { "name": "Ganons Castle Light Trial Silver Rupee Left Alcove", "hashes": ["75167baf8c4eb3cd"] },
+          { "name": "Ganons Castle Light Trial Silver Rupee Center Top", "hashes": ["b37960fe859686fe"] },
+          { "name": "Ganons Castle Light Trial Silver Rupee Center Right", "hashes": ["6bc709478dcf5743"] },
+          { "name": "Ganons Castle Light Trial Silver Rupee Center Left", "hashes": ["9b10adddb3cbc666"] }
+        ],
+        "solved": [
+          "InsideGanonCastle_Dungeon_Room14_SilverRupee"
+        ],
+        "spare": [
+          "HavePlayedEvent.Test_Npc_Hylia_049_Adult_D_T",
+          "HavePlayedEvent.Test_DofCheck",
+          "HavePlayedEvent.Test_DofCheck2",
+          "HavePlayedEvent.Test_GhostPicture"
+        ],
+        "cut": [
+          "InsideGanonCastle_Dungeon_Room14_SilverRupee"
+        ],
+        "request": false
       }
     },
     "can_be_swapped": true,

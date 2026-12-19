@@ -2097,7 +2097,7 @@ mod tests {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let tag: &'static str = crate::slice::silver::ROOMS[0].tag;
+        let tag: &'static str = crate::slice::silver::rooms().unwrap()[0].tag;
         let kids: Vec<(String, String)> = vec![(special::MORE[0].parent.to_string(), special::SMALL_BASE.to_string())];
         let mut outs: Vec<crate::staging::Out> = Vec::new();
         assert!(!merge_kids(&mut rf, &mut outs, &kids).unwrap());

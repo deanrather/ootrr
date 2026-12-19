@@ -29,6 +29,7 @@ pub const GATES_FILE: &str = "data/gates.json";
 pub const GATES_SPEC: &str = "docs/features/gates/spec.md";
 pub const OLD_GATE_FIELDS: [&str; 7] = ["is_gate", "not_a_gate_reason", "guards_can_be_swapped", "guards_cannot_be_swapped_reason", "barrier", "target", "requires"];
 const SOULS_ROLES: [&str; 2] = ["entry", "exit"];
+const SILVER_HOLDS: [&str; 3] = ["game", "counter", "lock"];
 const BARRIER_STYLE: &str = "enemy_barrier_";
 const COUNTER_KIND: &str = "Obj_EnemyCounter_A_";
 pub const RANK_MIN: u8 = 1;
@@ -406,6 +407,30 @@ pub struct Gate {
     pub can_have: Vec<Lock>,
     pub held: bool,
     pub souls: Vec<Souls>,
+    pub silver: Option<Silver>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Silver {
+    pub order: u8,
+    pub tag: String,
+    pub item: String,
+    pub text: String,
+    pub files: Vec<String>,
+    pub spots: Vec<(String, Vec<u64>)>,
+    pub solved: Vec<String>,
+    pub spare: Vec<String>,
+    pub logic: String,
+    pub cut: Vec<String>,
+    pub request: bool,
+    pub hold: SilverHold,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum SilverHold {
+    Game,
+    Counter(String),
+    Lock { logic: String, input: String, also: Vec<String> },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -780,6 +805,53 @@ fn souls(id: &str, module: Option<&str>, ts: &[J], w: &str) -> Res<Vec<Souls>> {
     Ok(out)
 }
 
+fn logic_path(module: &str) -> String {
+    format!("Logic/{module}.logic.module.ainb")
+}
+
+fn silver_spot(v: &J) -> Option<(String, Vec<u64>)> {
+    Some((text(v.get("name")?)?, v.get("hashes")?.as_arr()?.iter().map(hex).collect::<Option<Vec<u64>>>()?))
+}
+
+fn silver_hold(h: &J, module: &str, w: &str) -> Res<SilverHold> {
+    let kind: String = must(h, w, "hold", |v: &J| text(v).filter(|s| SILVER_HOLDS.contains(&s.as_str())), "game, counter or lock")?;
+    if kind == SILVER_HOLDS[1] {
+        return Ok(SilverHold::Counter(must(h, w, "flag", text, "text")?));
+    }
+    if kind == SILVER_HOLDS[2] {
+        let m: String = if h.get("logic").is_some() { must(h, w, "logic", text, "text")? } else { module.to_string() };
+        let also: Vec<String> = if h.get("also").is_some() { must(h, w, "also", texts, "a list of flags")? } else { Vec::new() };
+        return Ok(SilverHold::Lock { logic: logic_path(&m), input: must(h, w, "input", text, "text")?, also });
+    }
+    Ok(SilverHold::Game)
+}
+
+fn silver(can: &J, module: Option<&str>, ts: &[J], w: &str) -> Res<Option<Silver>> {
+    let Some(v) = can.get(gl::SILVER_RUPEES) else {
+        return Ok(None);
+    };
+    let at: String = format!("{w} can_have {}", gl::SILVER_RUPEES);
+    let module: &str = module.ok_or_else(|| bad(w, "module", "is missing on a gate in the silver rupee shuffle"))?;
+    let held: Vec<&J> = ts.iter().filter_map(|t| t.get(gl::SILVER_RUPEES)).collect();
+    let [h] = held[..] else {
+        return Err(bad(w, "targets", "should name one silver_rupees target"));
+    };
+    Ok(Some(Silver {
+        order: must(v, &at, "order", |x: &J| x.as_i64().and_then(|n| u8::try_from(n).ok()).filter(|n| *n > 0), "a whole number from 1")?,
+        tag: must(v, &at, "tag", text, "text")?,
+        item: must(v, &at, "item", text, "text")?,
+        text: must(v, &at, "text", text, "text")?,
+        files: must(v, &at, "files", texts, "a list of files")?,
+        spots: must(v, &at, "spots", |x: &J| x.as_arr()?.iter().map(silver_spot).collect(), "a list of spots with name and hashes")?,
+        solved: must(v, &at, "solved", texts, "a list of flags")?,
+        spare: must(v, &at, "spare", texts, "a list of flags")?,
+        logic: logic_path(module),
+        cut: must(v, &at, "cut", texts, "a list of flags")?,
+        request: must(v, &at, "request", J::as_bool, "true or false")?,
+        hold: silver_hold(h, module, &format!("{w} targets {}", gl::SILVER_RUPEES))?,
+    }))
+}
+
 fn target_kind(v: &J, w: &str) -> Res<String> {
     must(v, w, "kind", |x: &J| text(x).filter(|s| gl::TARGETS.contains(&s.as_str())), "door, chest, wall, ice, net or other")
 }
@@ -858,9 +930,11 @@ fn gate(id: &str, j: &J) -> Res<Gate> {
     let special: Option<String> = maybe(j, w, "special", text, "text")?;
     let module: Option<String> = maybe(j, w, "module", text, "text")?;
     let souls: Vec<Souls> = souls(id, module.as_deref(), ts, &at)?;
+    let silver: Option<Silver> = silver(field(j, w, "can_have")?, module.as_deref(), ts, w)?;
     Ok(Gate {
         special,
         souls,
+        silver,
         target,
         locks,
         can_have,
