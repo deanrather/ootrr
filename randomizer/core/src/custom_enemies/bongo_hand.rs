@@ -419,6 +419,14 @@ mod tests {
         assert!(life_path.contains(CLASS));
         let life: Byml = Byml::parse(&find(&es, &life_path).unwrap().data).unwrap();
         assert!(life.root.get("InitInvincibilityType").is_none());
+        let dp_work: String = life.root.get("DamageParameters").and_then(Node::as_str).unwrap().to_string();
+        assert!(dp_work.contains(CLASS), "DamageParameters must point to clone: {dp_work}");
+        let dp_bgyml: String = dp_work.trim_start_matches("Work/").replace(".gyml", ".bgyml");
+        let dp_bytes: &[u8] = &find(&es, &dp_bgyml).unwrap().data;
+        let enemy_hits: usize = dp_bytes.windows(4).filter(|w| *w == kit::ENEMY_DAMAGE_EXT.to_le_bytes()).count();
+        let boss_hits: usize = dp_bytes.windows(4).filter(|w| *w == kit::BOSS_DAMAGE_EXT.to_le_bytes()).count();
+        assert_eq!(enemy_hits, 1, "patched DamageParameters must carry ENEMY_DAMAGE_EXT once");
+        assert_eq!(boss_hits, 0, "patched DamageParameters must not carry BOSS_DAMAGE_EXT");
         let params: String = life.root.get("LifeParameters").and_then(Node::as_str).unwrap().to_string();
         let params_bgyml: String = params.trim_start_matches("Work/").replace(".gyml", ".bgyml");
         let lp: Byml = Byml::parse(&find(&es, &params_bgyml).unwrap().data).unwrap();

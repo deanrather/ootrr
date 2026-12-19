@@ -212,6 +212,7 @@ pub fn attach_bsa_ai(out: &mut Vec<Entry>, base: &[Entry], class: &str, bsa_base
 }
 
 pub const ONE_LIFE_FILE: &str = "Life/LifeParameters/Keese.game__life__LifeParameters.bgyml";
+pub const BOSS_DAMAGE_EXT: u32 = 1239484967;
 pub const ENEMY_DAMAGE_EXT: u32 = 3823789079;
 
 fn damage_params_file(name: &str) -> String {
@@ -244,18 +245,18 @@ pub fn override_life_with(out: &mut Vec<Entry>, base: &[Entry], class: &str, lif
             entries.retain(|(k, _)| k != "InitInvincibilityType" && k != "IsDamagedWhileInvincibile");
         }
         let dsrc_path: String = damage_params_file(life_base);
-        if let Ok(dsrc) = find_comp(base, &dsrc_path) {
-            let old: [u8; 4] = 1239484967u32.to_le_bytes();
-            let new: [u8; 4] = ENEMY_DAMAGE_EXT.to_le_bytes();
-            let hits: Vec<usize> = dsrc.data.windows(4).enumerate().filter_map(|(i, w)| (w == old).then_some(i)).collect();
-            if hits.len() == 1 {
-                let mut patched: Vec<u8> = dsrc.data.clone();
-                patched[hits[0]..hits[0] + 4].copy_from_slice(&new);
-                let ddst: String = damage_params_file(class);
-                out.push(Entry { name: ddst.clone(), data: patched });
-                ly.root.set("DamageParameters", Node::Str(pk::work(&ddst)));
-            }
+        let dsrc: &Entry = find_comp(base, &dsrc_path)?;
+        let old: [u8; 4] = BOSS_DAMAGE_EXT.to_le_bytes();
+        let new: [u8; 4] = ENEMY_DAMAGE_EXT.to_le_bytes();
+        let hits: Vec<usize> = dsrc.data.windows(4).enumerate().filter_map(|(i, w)| (w == old).then_some(i)).collect();
+        if hits.len() != 1 {
+            return Err(E::Msg(format!("custom enemy kit: expected 1 BOSS_DAMAGE_EXT hit in {dsrc_path}, found {}", hits.len())));
         }
+        let mut patched: Vec<u8> = dsrc.data.clone();
+        patched[hits[0]..hits[0] + 4].copy_from_slice(&new);
+        let ddst: String = damage_params_file(class);
+        out.push(Entry { name: ddst.clone(), data: patched });
+        ly.root.set("DamageParameters", Node::Str(pk::work(&ddst)));
     }
     ly.root.set("LifeParameters", Node::Str(pk::work(&lp_dst)));
     let ldst: String = life_file(class);
