@@ -1,10 +1,10 @@
 (function () {
   "use strict";
   const TABS = ["map", "data", "logic", "actor_mod", "ui_editor", "romfs", "settings"];
-  const SUBS = { romfs: ["graph", "groups", "flags"], actor_mod: ["color", "scale"] };
+  const SUBS = { romfs: ["graph", "groups", "flags"], actor_mod: ["color", "scale", "fight"] };
   const SUB_PANES = {
     romfs: { graph: "panel-graph", groups: "panel-groups", flags: "panel-flags" },
-    actor_mod: { color: "panel-recolor", scale: "sc-panel" }
+    actor_mod: { color: "panel-recolor", scale: "sc-panel", fight: "panel-fight" }
   };
   const SUB_BARS = { romfs: "romfs-subtabs", actor_mod: "actor-mod-subtabs" };
   const LEGACY_TABS = { graph: ["romfs", "graph"], flags: ["romfs", "flags"], recolor: ["actor_mod", "color"] };
@@ -149,6 +149,7 @@
     if (tab === "romfs" && sub === "flags") return window.FlagsStudio && window.FlagsStudio.getHashParams ? window.FlagsStudio.getHashParams() : "";
     if (tab === "actor_mod" && sub === "color") return window.RecolorStudio && window.RecolorStudio.getHashParams ? window.RecolorStudio.getHashParams() : "";
     if (tab === "actor_mod" && sub === "scale") return window.ScaleStudio && window.ScaleStudio.getHashParams ? window.ScaleStudio.getHashParams() : "";
+    if (tab === "actor_mod" && sub === "fight") return window.FightStudio ? window.FightStudio.getHashParams() : "";
     return "";
   }
 
@@ -233,6 +234,7 @@
     if (tab === "romfs" && sub === "flags" && window.FlagsStudio) window.FlagsStudio.open();
     if (tab === "actor_mod" && sub === "color" && window.RecolorStudio) window.RecolorStudio.open();
     if (tab === "actor_mod" && sub === "scale" && window.ScaleStudio) window.ScaleStudio.open();
+    if (tab === "actor_mod" && sub === "fight" && window.FightStudio) window.FightStudio.open();
   }
 
   function switchTab(tab, opts) {
@@ -310,7 +312,7 @@
     }
     switchTab(r.tab, { sub: r.sub, skipHash: true, skipOpen: true });
     if (currentTab !== r.tab) return;
-    const studio = r.sub === "groups" ? window.GroupsStudio : r.sub === "flags" ? window.FlagsStudio : r.sub === "color" ? window.RecolorStudio : r.sub === "scale" ? window.ScaleStudio : null;
+    const studio = r.sub === "groups" ? window.GroupsStudio : r.sub === "flags" ? window.FlagsStudio : r.sub === "color" ? window.RecolorStudio : r.sub === "scale" ? window.ScaleStudio : r.sub === "fight" ? window.FightStudio : null;
     if (studio && studio.applyHash) studio.applyHash(r.params);
     else if (studio) studio.open();
   }

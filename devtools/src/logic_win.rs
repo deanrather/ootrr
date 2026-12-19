@@ -570,7 +570,7 @@ pub fn pool_rule(world: Option<&P>, id: &str) -> Option<String> {
     w.find(POOL, id).into_iter().next().map(|h| h.rule)
 }
 
-fn write_atomic(p: &P, text: &str) -> Res<()> {
+pub(crate) fn write_atomic(p: &P, text: &str) -> Res<()> {
     let name: String = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let tmp: PB = p.with_file_name(format!(".{name}.{}.tmp", std::process::id()));
     fs::write(&tmp, text.as_bytes())?;

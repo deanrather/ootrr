@@ -28,6 +28,9 @@ mod editor_live;
 mod enemies;
 mod export;
 mod eventflow;
+mod fight;
+mod fight_mod;
+mod fight_try;
 mod files;
 mod fills;
 mod flag_watch;
@@ -129,6 +132,7 @@ fn run(a: &Args) -> Res<()> {
         }
         api.note(&e.to_string());
     }
+    let api: Api = api.with_fight_mod(a.fight_mod.as_deref())?.with_fight_play(a.fight_play.as_deref())?;
     if a.stdio {
         let token: String = std::env::var(serve::TOKEN_ENV).unwrap_or_default();
         return serve::stdio(std::io::stdin().lock(), &mut std::io::stdout().lock(), &api, &token);
