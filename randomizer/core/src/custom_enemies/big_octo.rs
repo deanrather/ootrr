@@ -22,8 +22,6 @@ pub const KIND: &str = CLASS;
 
 pub const BRAIN: &str = "AI/Enemy_MiddleBoss_BigOcto.brain.root.ainb";
 pub const BRAIN_NEW: &str = "AI/Enemy_C_BigOcto.brain.root.ainb";
-pub const RUN: &str = "AI/Enemy_MiddleBoss_BigOcto.action.run.module.ainb";
-pub const TURN: &str = "AI/Enemy_MiddleBoss_BigOcto.action.turnAround.module.ainb";
 pub const LAND_BATTLE: &str = "AI/Enemy_MiddleBoss_BigOcto_LandBattle.actionseq.root.ainb";
 pub const LAND_BATTLE_NEW: &str = "AI/Enemy_C_BigOcto_LandBattle.actionseq.root.ainb";
 pub const ACTION_SEQ: &str = "Game/BSA/ActionSeqContainer/Enemy_MiddleBoss_BigOcto_LandBattle.game__bsa__ActionSeqContainer.bgyml";
@@ -48,6 +46,7 @@ const EXT_NONE: u32 = 3_069_107_721;
 const HOOKSHOT_HASH: u32 = 3_010_012_571;
 const ARROW_HASH: u32 = 1_499_870_550;
 const HAMMER_HASH: u32 = 85_358_548;
+const MIN_STUN_RATE: f32 = 0.01;
 const INTERRUPT_BOOMERANG: u32 = 4_066_352_561;
 const BYML_F32: u8 = 0xD2;
 const BYML_U32: u8 = 0xD3;
@@ -95,8 +94,6 @@ const MUL_VEC: &str = "QueryMathMulF32AndVector3f";
 const ADD_VEC: &str = "QueryMathAddVector3f";
 const SET_HOME: &str = "OneShotSetActorHomePosAndRot";
 const REF_QUERY: &str = "QueryActorGetReferenceLinkDstActorInfo";
-const INVINCIBLE: &str = "ExecuteInvincible";
-const DMG_WHILE_INV: &str = "OneShotLifeSetIsDamagedWhileInvincibile";
 const WALL_HIT: &str = "QueryPhysicsCctCheckWallHit";
 const RAND_F32: &str = "QueryMathRandomF32";
 const COUNTER: &str = "ExecuteGenericCounter";
@@ -154,30 +151,6 @@ fn patch_blackboard(raw: &[u8]) -> Res<Vec<u8>> {
     rb::byml(&y, E::Format("big octo fix: blackboard does not read back"))
 }
 
-fn add_dmg_while_invincible(a: &mut Ainb, seed: &str) -> Res<()> {
-    let enter_sim: usize = (0..a.els.len())
-        .find_map(|i| {
-            a.params[i].group(2).iter().find(|p| a.pool.get(p.b) == Some("Enter")).map(|p| p.a as usize)
-        })
-        .filter(|&i| a.el_type(i) == SIMULTANEOUS)
-        .ok_or(E::Format("big octo fix: brain lacks SplitTiming Enter Simultaneous"))?;
-    let spec: Spec = Spec::node(DMG_WHILE_INV, seed)
-        .prop(1, "ExecuteEveryFrame", flag(false))
-        .constant(1, "Bool", flag(true));
-    let node: usize = a.add_node(&spec)?;
-    let empty: u32 = a.pool.add("");
-    let pos: usize = a.params[enter_sim].group(2).len();
-    a.params[enter_sim].add_plug(2, pos, Plug { a: node as u32, b: empty, extra: Vec::new() })?;
-    Ok(())
-}
-
-pub fn patch_vanilla_brain(raw: &[u8]) -> Res<Vec<u8>> {
-    let mut a: Ainb = Ainb::parse(raw)?;
-    add_dmg_while_invincible(&mut a, "ootrr big octo vanilla dmg while inv")?;
-    rb::sound(&a, format_args!("big octo fix: vanilla brain failed audit: "), "; ")?;
-    rb::graph(&a, rb::Keep::Ins, E::Format("big octo fix: vanilla brain does not read back"))
-}
-
 pub fn patch_brain(raw: &[u8]) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(raw)?;
     let radius_setters: Vec<usize> = a
@@ -221,36 +194,9 @@ pub fn patch_brain(raw: &[u8]) -> Res<Vec<u8>> {
     let empty: u32 = a.pool.add("");
     let pos: usize = a.params[false_branch].group(2).len();
     a.params[false_branch].add_plug(2, pos, Plug { a: set_home as u32, b: empty, extra: Vec::new() })?;
-    add_dmg_while_invincible(&mut a, "ootrr big octo custom dmg while inv")?;
     retitle(&mut a, stem(BRAIN_NEW));
     rb::sound(&a, format_args!("big octo fix: brain failed audit: "), "; ")?;
     rb::graph(&a, rb::Keep::Ins, E::Format("big octo fix: brain does not read back"))
-}
-
-pub fn patch_invincible_module(raw: &[u8], sim_node: usize, seed: &str) -> Res<Vec<u8>> {
-    let mut a: Ainb = Ainb::parse(raw)?;
-    if sim_node >= a.els.len() || a.el_type(sim_node) != SIMULTANEOUS {
-        return Err(E::Format("big octo fix: expected Simultaneous node for ExecuteInvincible"));
-    }
-    let empty_str: Vec<u8> = a.pool.add("").to_le_bytes().to_vec();
-    let inv: usize = a.add_node(
-        &Spec::node(INVINCIBLE, seed)
-            .prop(1, "IsNoReaction", flag(false))
-            .prop(3, "InvincibleFlagName", empty_str),
-    )?;
-    let empty: u32 = a.pool.add("");
-    let pos: usize = a.params[sim_node].group(2).len();
-    a.params[sim_node].add_plug(2, pos, Plug { a: inv as u32, b: empty, extra: Vec::new() })?;
-    rb::sound(&a, format_args!("big octo fix: invincible module failed audit: "), "; ")?;
-    rb::graph(&a, rb::Keep::Ins, E::Format("big octo fix: invincible module does not read back"))
-}
-
-pub fn patch_run(raw: &[u8]) -> Res<Vec<u8>> {
-    patch_invincible_module(raw, 2, "ootrr big octo run invincible")
-}
-
-pub fn patch_turn_around(raw: &[u8]) -> Res<Vec<u8>> {
-    patch_invincible_module(raw, 5, "ootrr big octo turn invincible")
 }
 
 pub fn patch_land_battle(raw: &[u8]) -> Res<Vec<u8>> {
@@ -502,26 +448,34 @@ pub fn patch_damage_params(raw: &[u8]) -> Res<Vec<u8>> {
     }
     let ext_dmg: Slot = find(&top, EXTERNAL).ok_or(E::Format("big octo fix: DamageParameters lacks ExternalDamageParameters"))?;
     let rates: Slot = find(&d.map(ext_dmg)?, RATES).ok_or(E::Format("big octo fix: DamageParameters lacks DamageRates"))?;
-    let mut seen_hook: bool = false;
-    let mut seen_arrow: bool = false;
+    let mut hook_at: Option<usize> = None;
+    let mut arrow_at: Option<usize> = None;
     let mut seen_hammer: bool = false;
     for (h, s) in d.hash(rates)? {
         if h == HOOKSHOT_HASH && s.ty == BYML_F32 {
-            seen_hook = f32::from_bits(s.val) > 0.0;
+            hook_at = Some(s.at);
         } else if h == ARROW_HASH && s.ty == BYML_F32 {
-            seen_arrow = f32::from_bits(s.val) > 0.0;
+            arrow_at = Some(s.at);
         } else if h == HAMMER_HASH && s.ty == BYML_F32 {
             seen_hammer = f32::from_bits(s.val) > 0.0;
         }
     }
-    if !seen_hook || !seen_arrow || !seen_hammer {
-        return Err(E::Format("big octo fix: DamageRates missing positive Hookshot, Arrow, or Hammer rate"));
+    let (Some(hook_off), Some(arrow_off)) = (hook_at, arrow_at) else {
+        return Err(E::Format("big octo fix: DamageRates missing Hookshot or Arrow rate"));
+    };
+    if !seen_hammer {
+        return Err(E::Format("big octo fix: DamageRates missing positive Hammer rate"));
     }
     let mut out: Vec<u8> = raw.to_vec();
     for at in [dmg_slot.at, grd_slot.at] {
         out.get_mut(at..at + 4)
             .ok_or(E::Format("big octo fix: DamageParameters offset out of bounds"))?
             .copy_from_slice(&EXT_NONE.to_le_bytes());
+    }
+    for at in [hook_off, arrow_off] {
+        out.get_mut(at..at + 4)
+            .ok_or(E::Format("big octo fix: DamageRates offset out of bounds"))?
+            .copy_from_slice(&MIN_STUN_RATE.to_le_bytes());
     }
     Ok(out)
 }
@@ -556,12 +510,6 @@ pub fn stage_vanilla(rf: &mut Rf, more: &mut Vec<Out>) -> Res<()> {
     let mut es: Vec<Entry> = sarc::parse(&raw_pack)?;
     let dmg: &mut Entry = es.iter_mut().find(|e| e.name == DMG_PARAMS).ok_or(E::Format("big octo fix: vanilla pack lacks DamageParameters"))?;
     dmg.data = patch_damage_params(&dmg.data)?;
-    let br: &mut Entry = es.iter_mut().find(|e| e.name == BRAIN).ok_or(E::Format("big octo fix: vanilla pack lacks brain"))?;
-    br.data = patch_vanilla_brain(&br.data)?;
-    let run: &mut Entry = es.iter_mut().find(|e| e.name == RUN).ok_or(E::Format("big octo fix: vanilla pack lacks run module"))?;
-    run.data = patch_run(&run.data)?;
-    let turn: &mut Entry = es.iter_mut().find(|e| e.name == TURN).ok_or(E::Format("big octo fix: vanilla pack lacks turnAround module"))?;
-    turn.data = patch_turn_around(&turn.data)?;
     let built: Vec<u8> = sarc::write(&es)?;
     let z: Vec<u8> = crate::zs::compress_raw(&built, Some(pid))?;
     more.push(Out { path: pack_path, z, old: raw_pack.len(), new: built.len() });
@@ -579,10 +527,6 @@ pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
     let mut out: Vec<Entry> = base.to_vec();
     let dmg: &mut Entry = out.iter_mut().find(|e| e.name == DMG_PARAMS).ok_or(E::Format("big octo fix: pack lacks DamageParameters"))?;
     dmg.data = patch_damage_params(&dmg.data)?;
-    let run: &mut Entry = out.iter_mut().find(|e| e.name == RUN).ok_or(E::Format("big octo fix: pack lacks run module"))?;
-    run.data = patch_run(&run.data)?;
-    let turn: &mut Entry = out.iter_mut().find(|e| e.name == TURN).ok_or(E::Format("big octo fix: pack lacks turnAround module"))?;
-    turn.data = patch_turn_around(&turn.data)?;
     out.push(Entry { name: BRAIN_NEW.to_string(), data: patch_brain(&entry(base, BRAIN)?.data)? });
     out.push(Entry { name: LAND_BATTLE_NEW.to_string(), data: patch_land_battle(&entry(base, LAND_BATTLE)?.data)? });
     out.push(Entry { name: ACTION_SEQ_NEW.to_string(), data: patch_action_seq(&entry(base, ACTION_SEQ)?.data)? });
@@ -643,9 +587,7 @@ mod tests {
         };
         let mut rst: Rst = rsizetable::load(&mut rf).unwrap();
         let m: Made = stage(&mut rf, &|_| None, &rst, &[CLASS]).unwrap();
-        let mut grown_names: Vec<&str> = m.grown.iter().map(|(n, _, _)| n.as_str()).collect();
-        grown_names.sort();
-        assert_eq!(grown_names, vec![RUN, TURN], "unexpected grown vanilla files: {:?}", m.grown);
+        assert!(m.grown.is_empty(), "unexpected grown vanilla files: {:?}", m.grown);
         let out: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(CLASS)).unwrap();
         let raw: Vec<u8> = rf.zs.decompress(&out.z).unwrap();
         let es: Vec<Entry> = sarc::parse(&raw).unwrap();
@@ -654,10 +596,6 @@ mod tests {
             let got: &Entry = es.iter().find(|e| e.name == b.name).unwrap();
             if b.name == DMG_PARAMS {
                 assert_eq!(got.data, patch_damage_params(&b.data).unwrap());
-            } else if b.name == RUN {
-                assert_eq!(got.data, patch_run(&b.data).unwrap());
-            } else if b.name == TURN {
-                assert_eq!(got.data, patch_turn_around(&b.data).unwrap());
             } else {
                 assert_eq!(got.data, b.data, "{CLASS} mutated vanilla path {}", b.name);
             }
@@ -667,17 +605,10 @@ mod tests {
         let br: Ainb = Ainb::parse(&es.iter().find(|e| e.name == BRAIN_NEW).unwrap().data).unwrap();
         assert!(audit(&br).is_empty());
         assert_eq!(br.find_els(SET_HOME).len(), 2);
-        assert_eq!(br.find_els(DMG_WHILE_INV).len(), 1);
         let lb: Ainb = Ainb::parse(&es.iter().find(|e| e.name == LAND_BATTLE_NEW).unwrap().data).unwrap();
         assert!(audit(&lb).is_empty());
         assert_eq!(lb.find_els(WALL_HIT).len(), 1);
         assert_eq!(lb.find_els(RAND_F32).len(), 1);
-        let run_a: Ainb = Ainb::parse(&es.iter().find(|e| e.name == RUN).unwrap().data).unwrap();
-        assert!(audit(&run_a).is_empty());
-        assert_eq!(run_a.find_els(INVINCIBLE).len(), 1);
-        let turn_a: Ainb = Ainb::parse(&es.iter().find(|e| e.name == TURN).unwrap().data).unwrap();
-        assert!(audit(&turn_a).is_empty());
-        assert_eq!(turn_a.find_els(INVINCIBLE).len(), 1);
         let mul: usize = br.find_els(MUL_VEC)[0];
         let g: usize = br.find_in(mul, 2, "F32").unwrap();
         assert_eq!(br.input(2, g).unwrap().val, &ORBIT_RADIUS.to_le_bytes());
@@ -703,20 +634,11 @@ mod tests {
         stage_vanilla(&mut rf, &mut outs).unwrap();
         assert_eq!(outs.len(), 2);
         let pack_out: &Out = outs.iter().find(|o| o.path == pk::pack_of(BASE)).unwrap();
-        assert!(pack_out.new > pack_out.old);
+        assert_eq!(pack_out.old, pack_out.new);
         let raw_pack: Vec<u8> = rf.zs.decompress(&pack_out.z).unwrap();
         let es: Vec<Entry> = sarc::parse(&raw_pack).unwrap();
         let dmg: &[u8] = &es.iter().find(|e| e.name == DMG_PARAMS).unwrap().data;
         assert_eq!(patch_damage_params(dmg).unwrap(), dmg);
-        let br: Ainb = Ainb::parse(&es.iter().find(|e| e.name == BRAIN).unwrap().data).unwrap();
-        assert!(audit(&br).is_empty());
-        assert_eq!(br.find_els(DMG_WHILE_INV).len(), 1);
-        let run_a: Ainb = Ainb::parse(&es.iter().find(|e| e.name == RUN).unwrap().data).unwrap();
-        assert!(audit(&run_a).is_empty());
-        assert_eq!(run_a.find_els(INVINCIBLE).len(), 1);
-        let turn_a: Ainb = Ainb::parse(&es.iter().find(|e| e.name == TURN).unwrap().data).unwrap();
-        assert!(audit(&turn_a).is_empty());
-        assert_eq!(turn_a.find_els(INVINCIBLE).len(), 1);
         let d: Doc = Doc::open(dmg).unwrap();
         let top: Vec<(String, Slot)> = d.map(d.root().unwrap()).unwrap();
         assert_eq!(find(&top, DMG_EXT_KEY).unwrap().val, EXT_NONE);
@@ -724,8 +646,8 @@ mod tests {
         let ext: Slot = find(&top, EXTERNAL).unwrap();
         let rates: Slot = find(&d.map(ext).unwrap(), RATES).unwrap();
         let map: Vec<(u32, Slot)> = d.hash(rates).unwrap();
-        assert!(f32::from_bits(map.iter().find(|(h, _)| *h == HOOKSHOT_HASH).unwrap().1.val) > 0.0);
-        assert!(f32::from_bits(map.iter().find(|(h, _)| *h == ARROW_HASH).unwrap().1.val) > 0.0);
+        assert_eq!(f32::from_bits(map.iter().find(|(h, _)| *h == HOOKSHOT_HASH).unwrap().1.val), MIN_STUN_RATE);
+        assert_eq!(f32::from_bits(map.iter().find(|(h, _)| *h == ARROW_HASH).unwrap().1.val), MIN_STUN_RATE);
         assert!(f32::from_bits(map.iter().find(|(h, _)| *h == HAMMER_HASH).unwrap().1.val) > 0.0);
         let react_out: &Out = outs.iter().find(|o| o.path == REACT_TABLE).unwrap();
         assert!(react_out.new > react_out.old);
