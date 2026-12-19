@@ -1,7 +1,7 @@
 use std::collections::BTreeSet as BS;
 
-use crate::ainb::build::{Spec, PTR, QUERY};
-use crate::ainb::{audit, graft, retitle, Ainb};
+use crate::ainb::build::{Spec, QUERY};
+use crate::ainb::{audit, graft, retitle, Ainb, Plug};
 use crate::byml::{Byml, Node};
 use crate::custom_enemies::pack as pk;
 use crate::difficulty::ambush::{actor, fresh, list};
@@ -24,8 +24,10 @@ use crate::zs;
 pub const BASE: &str = "Obj_FallingRockManager_A_04";
 pub const BASE_PACK: &str = "Pack/Actor/Obj_FallingRockManager_A_04.pack.zs";
 pub const DODONGO_PACK: &str = "Pack/Actor/Enemy_DungeonBoss_Dodongo.pack.zs";
+pub const BULLET_BASE: &str = "DungeonBossDodongo_Bullet_StrongFire";
+pub const BULLET_PACK: &str = "Pack/Actor/DungeonBossDodongo_Bullet_StrongFire.pack.zs";
+pub const BULLET_CLASS: &str = "DungeonBossDodongo_Bullet_FireBoulder";
 pub const CLASS: &str = "Obj_FallingRockManager_DodongoFire";
-pub const BULLET: &str = "DungeonBossDodongo_Bullet_StrongFire";
 pub const BULLET_KEY: &str = "DungeonBossDodongo_StrongFire";
 pub const BULLET_HASH: u32 = 1207722486;
 pub const SEED: &str = "ootrr fire boulders";
@@ -36,13 +38,18 @@ const OWN_AI: &str = "AI/Obj_FallingRockManager_DodongoFire.root.ainb";
 const OWN_AI_INFO: &str = "AI/AIInfo/Obj_FallingRockManager_DodongoFire.engine__actor__AIInfo.bgyml";
 const OWN_SHOOTER: &str = "Component/ShooterParam/Obj_FallingRockManager_DodongoFire.game__component__ShooterParam.bgyml";
 
-const COOLDOWN_FRAMES: f32 = 90.0;
-const COOLDOWN_RAND: f32 = 30.0;
+const BULLET_BASE_AI: &str = "AI/DungeonBossDodongo_Bullet_StrongFire.root.ainb";
+const BULLET_BASE_SHOOTABLE: &str = "Component/ShootableParam/DungeonBossDodongo_Bullet_Fire.game__component__ShootableParam.bgyml";
+const BULLET_OWN_AI: &str = "AI/DungeonBossDodongo_Bullet_FireBoulder.root.ainb";
+const BULLET_OWN_AI_INFO: &str = "AI/AIInfo/DungeonBossDodongo_Bullet_FireBoulder.engine__actor__AIInfo.bgyml";
+const BULLET_OWN_SHOOTABLE: &str = "Component/ShootableParam/DungeonBossDodongo_Bullet_FireBoulder.game__component__ShootableParam.bgyml";
+
+const COOLDOWN_FRAMES: f32 = 60.0;
+const COOLDOWN_RAND: f32 = 0.0;
 const RANGE: f32 = 30.0;
-const SPEED: f32 = 10.0;
-const SCALE_FRAMES: f32 = 20.0;
-const MAX_AFTER_CORNER: f32 = 0.5;
-const LIFT: f32 = 0.6;
+const SPEED: f32 = 6.0;
+const FLIGHT_FRAMES: f32 = 55.0;
+const LIFT: f32 = 0.8;
 const EXTRA_HEAP: i32 = 0x20000;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -84,29 +91,69 @@ fn strb(a: &mut Ainb, t: &str) -> Vec<u8> {
     a.pool.add(t).to_le_bytes().to_vec()
 }
 
-fn shooter_param() -> Res<Vec<u8>> {
-    let mut entry: Node = Node::Map(Vec::new());
-    entry.set("Actor", Node::Str(pk::work(&pk::actor_file(BULLET))));
-    entry.set("CreateMethod", Node::I32(1182125243));
-    entry.set("CreateNumOnInitialization", Node::I32(1));
-    entry.set("CreatePriority", Node::Str("High".to_string()));
-    entry.set("InvalidAlphaFadeIn", Node::Bool(false));
-    entry.set("IsAttachInitAllCreate", Node::Bool(false));
-    entry.set("IsMakeReserveActor", Node::Bool(true));
-    entry.set("IsMakeReserveActorShooting", Node::Bool(false));
-    entry.set("IsWaitCreationChangeReadyState", Node::Bool(true));
-    entry.set("KeyHash", Node::U32(BULLET_HASH));
-    entry.set("MaxActors", Node::I32(2));
-    entry.set("ParamNum", Node::I32(12));
+fn shooter_param(boss_shooter: &[u8]) -> Res<Vec<u8>> {
+    let y: Byml = Byml::parse(boss_shooter)?;
+    let want: String = pk::work(&pk::actor_file(BULLET_BASE));
+    let all: &[Node] = y.root.get("ShootableActorSettings").and_then(|s| s.as_arr()).ok_or(E::Format("fire boulders: Dodongo shooter has no settings"))?;
+    let mut entry: Node = all.iter().find(|s| s.get("Actor").and_then(|v| v.as_str()) == Some(want.as_str())).cloned().ok_or(E::Format("fire boulders: Dodongo shooter has no StrongFire entry"))?;
+    if entry.get("KeyHash") != Some(&Node::U32(BULLET_HASH)) {
+        return Err(E::Format("fire boulders: StrongFire KeyHash mismatch"));
+    }
+    entry.set("Actor", Node::Str(pk::work(&pk::actor_file(BULLET_CLASS))));
+    let out: Byml = Byml { root: Node::Map(vec![("ShootableActorSettings".to_string(), Node::Arr(vec![entry]))]), version: y.version, big: false };
+    out.write()
+}
+
+fn ai_info(class: &str) -> Res<Vec<u8>> {
     let mut root: Node = Node::Map(Vec::new());
-    root.set("ShootableActorSettings", Node::Arr(vec![entry]));
+    root.set("RootAIRef", Node::Str(format!("Work/AI/Root/{class}.root.ain")));
     Byml { root, version: 7, big: false }.write()
 }
 
-fn ai_info() -> Res<Vec<u8>> {
-    let mut root: Node = Node::Map(Vec::new());
-    root.set("RootAIRef", Node::Str(format!("Work/AI/Root/{CLASS}.root.ain")));
-    Byml { root, version: 7, big: false }.write()
+fn build_bullet_ai(base_raw: &[u8]) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(base_raw)?;
+    retitle(&mut a, &format!("{BULLET_CLASS}.root"));
+    let flight: usize = a.add_node(
+        &Spec::node("ExecuteGenericCounter", "fb bullet flight")
+            .prop(0, "ResultBeforeFinish", s32(0))
+            .prop(0, "ResultOnFinish", s32(2))
+            .prop(2, "BaseFrameTime", f32b(FLIGHT_FRAMES))
+            .prop(2, "RandomTimeMax", f32b(0.0))
+            .spare(2, "ElapsedFrameTime")
+            .spare(2, "PercentComplete")
+            .spare(2, "RemainingFrameTime"),
+    )?;
+    let sleep: usize = a.add_node(
+        &Spec::node("OneShotShootableRequestSleep", "fb bullet sleep")
+            .prop(1, "ExecuteEveryFrame", b32(false)),
+    )?;
+    let seq: usize = a.add_node(
+        &Spec::composite(1, "fb bullet seq")
+            .prop(0, "BusyPolicy", s32(0))
+            .prop(0, "NumLoop", s32(0))
+            .prop(0, "PlayPolicy", s32(0))
+            .prop(0, "ResultPolicy", s32(0))
+            .prop(1, "IsDelayJudge", b32(false))
+            .prop(1, "IsLoop", b32(false))
+            .prop(1, "IsUpdateNextInFrame", b32(true))
+            .kid(flight, "")
+            .kid(sleep, ""),
+    )?;
+    let root_id: usize = graft::root(&a).ok_or(E::Format("fire boulders: bullet AI has no root"))?;
+    let upd: usize = a.params[root_id]
+        .group(2)
+        .iter()
+        .find(|p| a.s(p.b) == "Update")
+        .map(|p| p.a as usize)
+        .ok_or(E::Format("fire boulders: bullet AI has no Update child"))?;
+    let empty_off: u32 = a.pool.add("");
+    a.params[upd].remove_plug(2, 0)?;
+    a.params[upd].add_plug(2, 0, Plug { a: seq as u32, b: empty_off, extra: Vec::new() })?;
+    let issues: Vec<String> = audit(&a);
+    if !issues.is_empty() {
+        return Err(E::Msg(format!("fire boulders: bullet AI audit failed: {}", issues.join("; "))));
+    }
+    a.write()
 }
 
 fn build_ai(base_raw: &[u8]) -> Res<Vec<u8>> {
@@ -114,7 +161,6 @@ fn build_ai(base_raw: &[u8]) -> Res<Vec<u8>> {
     retitle(&mut a, &format!("{CLASS}.root"));
 
     let empty_s: Vec<u8> = strb(&mut a, "");
-    let ref_s: Vec<u8> = strb(&mut a, "Reference");
     let key_s: Vec<u8> = strb(&mut a, BULLET_KEY);
     let ow_cls: &str = "bb::OverwriteParam";
     let rot_cls: &str = "const sead::Matrix33f";
@@ -153,126 +199,6 @@ fn build_ai(base_raw: &[u8]) -> Res<Vec<u8>> {
             .linked(1, "Bool", in_range, 0),
     )?;
 
-    let anchor: usize = a.add_node(
-        &Spec::query("QueryActorGetReferenceLinkDstActorInfo", "fb anchor")
-            .idle(3, "LinkDstInstanceName", empty_s.clone())
-            .idle(3, "LinkName", ref_s)
-            .spare(0, "TransceiverID")
-            .spare(1, "IsValid")
-            .spare(1, "IsValidPreActor")
-            .spare(1, "PreActorIsDisableDisplay")
-            .spare(4, "LastAngularVelocity")
-            .spare(4, "LastLinearVelocity")
-            .out(4, "Position")
-            .spare(4, "PreActorPos")
-            .spare(4, "PreActorRot")
-            .spare(4, "Rotation")
-            .spare_ptr("BaseProcID", "const u32")
-            .spare_ptr("PreActorRotMat33f", rot_cls)
-            .spare_ptr("RotationMat33f", rot_cls),
-    )?;
-
-    let mut s_ld: Spec = Spec::node("QueryMathCalcDirAndDistToTarget", "fb lane_dir")
-        .prop(1, "CalcOnXZPlane", b32(true))
-        .prop(1, "OutputOnlyOnEnter", b32(false))
-        .linked(4, "StartPosition", home, 0)
-        .linked(4, "TargetPosition", anchor, 2)
-        .spare(2, "TargetDistance")
-        .spare(2, "TargetWorldYDistance")
-        .out(4, "TargetDirection");
-    s_ld.role = QUERY;
-    let lane_dir: usize = a.add_node(&s_ld)?;
-
-    let vel: usize = a.add_node(
-        &Spec::query("QueryMathMulF32AndVector3f", "fb vel")
-            .constant(2, "F32", f32b(SPEED))
-            .linked(4, "Vector", lane_dir, 0)
-            .out(4, "Vector"),
-    )?;
-
-    let ow0: usize = a.add_node(&Spec::query("QueryGenericMakeOverwriteParam", "fb ow0").out_ptr("OverwriteParam", ow_cls))?;
-
-    let k_c1: Vec<u8> = strb(&mut a, "DungeonBossDodongo_Bullet_Fire_FirstCornerPos");
-    let ow1: usize = a.add_node(
-        &Spec::query("QueryBlackboardOverwriteParamAddVec3f", "fb ow1")
-            .prop(3, "Key", k_c1)
-            .linked(4, "Vector", anchor, 2)
-            .linked_ptr("OverwriteParam", ow_cls, ow0)
-            .out_ptr("OverwriteParam", ow_cls),
-    )?;
-
-    let k_c2: Vec<u8> = strb(&mut a, "DungeonBossDodongo_Bullet_Fire_SecondCornerPos");
-    let ow2: usize = a.add_node(
-        &Spec::query("QueryBlackboardOverwriteParamAddVec3f", "fb ow2")
-            .prop(3, "Key", k_c2)
-            .linked(4, "Vector", anchor, 2)
-            .linked_ptr("OverwriteParam", ow_cls, ow1)
-            .out_ptr("OverwriteParam", ow_cls),
-    )?;
-
-    let k_dist: Vec<u8> = strb(&mut a, "DungeonBossDodongo_Bullet_Fire_MaxFlightDistance");
-    let ow3: usize = a.add_node(
-        &Spec::query("QueryBlackboardOverwriteParamAddF32", "fb ow3")
-            .prop(3, "Key", k_dist)
-            .constant(2, "F32", f32b(MAX_AFTER_CORNER))
-            .linked_ptr("OverwriteParam", ow_cls, ow2)
-            .out_ptr("OverwriteParam", ow_cls),
-    )?;
-
-    let k_s1: Vec<u8> = strb(&mut a, "DungeonBossDodongo_Bullet_Fire_FirstSpeed");
-    let ow4: usize = a.add_node(
-        &Spec::query("QueryBlackboardOverwriteParamAddF32", "fb ow4")
-            .prop(3, "Key", k_s1)
-            .constant(2, "F32", f32b(SPEED))
-            .linked_ptr("OverwriteParam", ow_cls, ow3)
-            .out_ptr("OverwriteParam", ow_cls),
-    )?;
-
-    let k_s2: Vec<u8> = strb(&mut a, "DungeonBossDodongo_Bullet_Fire_SecondSpeed");
-    let ow5: usize = a.add_node(
-        &Spec::query("QueryBlackboardOverwriteParamAddF32", "fb ow5")
-            .prop(3, "Key", k_s2)
-            .constant(2, "F32", f32b(SPEED))
-            .linked_ptr("OverwriteParam", ow_cls, ow4)
-            .out_ptr("OverwriteParam", ow_cls),
-    )?;
-
-    let k_sc: Vec<u8> = strb(&mut a, "DungeonBossDodongo_Bullet_Fire_MaxScaleApproachFrame");
-    let ow6: usize = a.add_node(
-        &Spec::query("QueryBlackboardOverwriteParamAddF32", "fb ow6")
-            .prop(3, "Key", k_sc)
-            .constant(2, "F32", f32b(SCALE_FRAMES))
-            .linked_ptr("OverwriteParam", ow_cls, ow5)
-            .out_ptr("OverwriteParam", ow_cls),
-    )?;
-
-    let k_tn: Vec<u8> = strb(&mut a, "DungeonBossDodongo_Bullet_Fire_TurnNum");
-    let ow7: usize = a.add_node(
-        &Spec::query("QueryBlackboardOverwriteParamAddS32", "fb ow7")
-            .prop(3, "Key", k_tn)
-            .constant(0, "S32", s32(0))
-            .linked_ptr("OverwriteParam", ow_cls, ow6)
-            .out_ptr("OverwriteParam", ow_cls),
-    )?;
-
-    let k_wc: Vec<u8> = strb(&mut a, "DungeonBossDodongo_Bullet_Fire_IsWallCheckMove");
-    let ow8: usize = a.add_node(
-        &Spec::query("QueryBlackboardOverwriteParamAddBool", "fb ow8")
-            .prop(3, "Key", k_wc)
-            .constant(1, "Bool", b32(false))
-            .linked_ptr("OverwriteParam", ow_cls, ow7)
-            .out_ptr("OverwriteParam", ow_cls),
-    )?;
-
-    let k_rv: Vec<u8> = strb(&mut a, "DungeonBossDodongo_Bullet_Fire_IsReverse");
-    let ow9: usize = a.add_node(
-        &Spec::query("QueryBlackboardOverwriteParamAddBool", "fb ow9")
-            .prop(3, "Key", k_rv)
-            .constant(1, "Bool", b32(false))
-            .linked_ptr("OverwriteParam", ow_cls, ow8)
-            .out_ptr("OverwriteParam", ow_cls),
-    )?;
-
     let counter: usize = a.add_node(
         &Spec::node("ExecuteGenericCounter", "fb counter")
             .prop(0, "ResultBeforeFinish", s32(0))
@@ -289,12 +215,12 @@ fn build_ai(base_raw: &[u8]) -> Res<Vec<u8>> {
             .prop(1, "IsSuccessOnPrepare", b32(true))
             .idle(0, "ShootedIndex", s32(-1))
             .idle(1, "IsEnabledAttention", b32(false))
-            .idle(1, "IsSetParentChildDependency", b32(false))
-            .constant(2, "PrepareScale", f32b(1.0))
+            .constant(1, "IsSetParentChildDependency", b32(true))
+            .idle(2, "PrepareScale", f32b(-1.0))
             .constant(3, "ActorName", key_s.clone())
             .constant(3, "TrackBoneName", empty_s)
             .linked(4, "PreparePos", home, 0)
-            .linked_ptr("OverwriteParam", ow_cls, ow9)
+            .idle_ptr("OverwriteParam", ow_cls)
             .idle_ptr("PrepareRot", rot_cls)
             .spare(0, "ShootableIndex"),
     )?;
@@ -311,7 +237,7 @@ fn build_ai(base_raw: &[u8]) -> Res<Vec<u8>> {
             .idle(2, "DamageRate", f32b(1.0))
             .constant(3, "ActorName", key_s)
             .idle(4, "InitAngularVel", vec3b([0.0; 3]))
-            .linked(4, "InitVel", vel, 0)
+            .constant(4, "InitVel", vec3b([SPEED, 0.0, 0.0]))
             .idle_ptr("ActorNameHash", "const u32")
             .idle_ptr("OverwriteParam", ow_cls),
     )?;
@@ -331,7 +257,6 @@ fn build_ai(base_raw: &[u8]) -> Res<Vec<u8>> {
             .kid(shoot, ""),
     )?;
 
-    let _ = PTR;
     graft::set_root(&mut a, root)?;
     let issues: Vec<String> = audit(&a);
     if !issues.is_empty() {
@@ -340,7 +265,7 @@ fn build_ai(base_raw: &[u8]) -> Res<Vec<u8>> {
     a.write()
 }
 
-pub fn build_pack(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
+pub fn build_pack(base: &[Entry], boss_shooter: &[u8], from: &str, class: &str) -> Res<Vec<Entry>> {
     let mut es: Vec<Entry> = base.to_vec();
     let ai_entry: &Entry = sarc::get(base, BASE_AI).ok_or(E::Format("fire boulders: base pack has no root AI"))?;
     let ai_bytes: Vec<u8> = build_ai(&ai_entry.data)?;
@@ -352,18 +277,47 @@ pub fn build_pack(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
         ],
     )?;
     sarc::set(&mut es, &pk::actor_file(class), ap);
-    sarc::set(&mut es, OWN_AI_INFO, ai_info()?);
+    sarc::set(&mut es, OWN_AI_INFO, ai_info(class)?);
     sarc::set(&mut es, OWN_AI, ai_bytes);
-    sarc::set(&mut es, OWN_SHOOTER, shooter_param()?);
+    sarc::set(&mut es, OWN_SHOOTER, shooter_param(boss_shooter)?);
+    Ok(es)
+}
+
+fn bullet_shootable(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    y.root.set("UseAIModelBind", Node::Bool(false));
+    y.root.set("PrepearLeaveClearModelBind", Node::Bool(false));
+    y.write()
+}
+
+pub fn build_bullet_pack(base: &[Entry]) -> Res<Vec<Entry>> {
+    let mut es: Vec<Entry> = base.to_vec();
+    let ai_entry: &Entry = sarc::get(base, BULLET_BASE_AI).ok_or(E::Format("fire boulders: bullet pack has no root AI"))?;
+    let sh_entry: &Entry = sarc::get(base, BULLET_BASE_SHOOTABLE).ok_or(E::Format("fire boulders: bullet pack has no ShootableParam"))?;
+    let ai_bytes: Vec<u8> = build_bullet_ai(&ai_entry.data)?;
+    let ap: Vec<u8> = pk::actor_param_with(
+        BULLET_BASE,
+        &[
+            ("AIInfoRef", format!("?{BULLET_OWN_AI_INFO}")),
+            ("ShootableRef", format!("?{BULLET_OWN_SHOOTABLE}")),
+        ],
+    )?;
+    sarc::set(&mut es, &pk::actor_file(BULLET_CLASS), ap);
+    sarc::set(&mut es, BULLET_OWN_AI_INFO, ai_info(BULLET_CLASS)?);
+    sarc::set(&mut es, BULLET_OWN_AI, ai_bytes);
+    sarc::set(&mut es, BULLET_OWN_SHOOTABLE, bullet_shootable(&sh_entry.data)?);
     Ok(es)
 }
 
 pub fn stage_pack(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<pk::Made> {
-    if rf.has(&pk::pack_of(CLASS))? {
-        return Err(E::Msg(format!("fire boulders: the game already ships {CLASS}")));
+    for c in [CLASS, BULLET_CLASS] {
+        if rf.has(&pk::pack_of(c))? {
+            return Err(E::Msg(format!("fire boulders: the game already ships {c}")));
+        }
     }
     let mut m: pk::Made = pk::Made::default();
     let mut t: pk::Tables = pk::Tables::load(rf, have)?;
+
     let bz: Vec<u8> = pk::read_z(rf, have, BASE_PACK)?;
     let braw: Vec<u8> = rf.zs.decompress(&bz)?;
     let base: Vec<Entry> = sarc::parse(&braw)?;
@@ -372,10 +326,9 @@ pub fn stage_pack(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &
     let dz: Vec<u8> = pk::read_z(rf, have, DODONGO_PACK)?;
     let draw: Vec<u8> = rf.zs.decompress(&dz)?;
     let des: Vec<Entry> = sarc::parse(&draw)?;
-    if let Some(sh) = sarc::get(&des, DODONGO_SHOOTER) {
-        near.push((sh.name.clone(), sh.data.len()));
-    }
-    let es: Vec<Entry> = build_pack(&base, BASE, CLASS)?;
+    let sh: &Entry = sarc::get(&des, DODONGO_SHOOTER).ok_or(E::Format("fire boulders: Dodongo pack has no ShooterParam"))?;
+    near.push((sh.name.clone(), sh.data.len()));
+    let es: Vec<Entry> = build_pack(&base, &sh.data, BASE, CLASS)?;
     let raw: Vec<u8> = sarc::write(&es)?;
     let own: String = pk::actor_file(CLASS);
     for p in [own.as_str(), OWN_AI_INFO, OWN_AI, OWN_SHOOTER] {
@@ -384,10 +337,30 @@ pub fn stage_pack(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &
     }
     pk::grown(&mut m, rst, &es, &[&base]);
     pk::packed(&mut m, CLASS, &raw, pid)?;
-    pk::rows_by("fire boulders", &mut t.info, &mut t.game, BASE, CLASS, |own| Ok(own + EXTRA_HEAP), &[])?;
+    pk::rows_by("fire boulders", &mut t.info, &mut t.game, BASE, CLASS, |own_h| Ok(own_h + EXTRA_HEAP), &[])?;
     if !t.tag.tags_of(BASE).is_empty() {
         pk::tags_as("fire boulders", &mut t.tag, BASE, CLASS)?;
     }
+
+    let fz: Vec<u8> = pk::read_z(rf, have, BULLET_PACK)?;
+    let fraw: Vec<u8> = rf.zs.decompress(&fz)?;
+    let fbase: Vec<Entry> = sarc::parse(&fraw)?;
+    let fpid: u32 = dict_id(&fz).unwrap_or(PACK_DICT);
+    let fnear: Vec<(String, usize)> = fbase.iter().map(|e| (e.name.clone(), e.data.len())).collect();
+    let fes: Vec<Entry> = build_bullet_pack(&fbase)?;
+    let fbytes: Vec<u8> = sarc::write(&fes)?;
+    let fown: String = pk::actor_file(BULLET_CLASS);
+    for p in [fown.as_str(), BULLET_OWN_AI_INFO, BULLET_OWN_AI, BULLET_OWN_SHOOTABLE] {
+        let len: usize = sarc::get(&fes, p).ok_or_else(|| E::Msg(format!("fire boulders: missing {p}")))?.data.len();
+        m.sizes.push((p.to_string(), file_size(rst, &fnear, p, len)?));
+    }
+    pk::grown(&mut m, rst, &fes, &[&fbase]);
+    pk::packed(&mut m, BULLET_CLASS, &fbytes, fpid)?;
+    pk::rows_as("fire boulders", &mut t.info, &mut t.game, BULLET_BASE, BULLET_CLASS, fraw.len(), fbytes.len())?;
+    if !t.tag.tags_of(BULLET_BASE).is_empty() {
+        pk::tags_as("fire boulders", &mut t.tag, BULLET_BASE, BULLET_CLASS)?;
+    }
+
     t.outs(&mut m.outs)?;
     Ok(m)
 }
@@ -482,18 +455,35 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let rst: Rst = crate::rsizetable::load(&mut rf).unwrap();
         let m: pk::Made = stage_pack(&mut rf, &none, &rst).unwrap();
+        for (class, ai_p) in [(CLASS, OWN_AI), (BULLET_CLASS, BULLET_OWN_AI)] {
+            let pack_out: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(class)).unwrap();
+            let raw: Vec<u8> = rf.zs.decompress(&pack_out.z).unwrap();
+            let es: Vec<Entry> = sarc::parse(&raw).unwrap();
+            let ai: &Entry = sarc::get(&es, ai_p).unwrap();
+            let a: Ainb = Ainb::parse(&ai.data).unwrap();
+            assert!(audit(&a).is_empty(), "{class}: {:?}", audit(&a));
+        }
         let pack_out: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(CLASS)).unwrap();
         let raw: Vec<u8> = rf.zs.decompress(&pack_out.z).unwrap();
         let es: Vec<Entry> = sarc::parse(&raw).unwrap();
-        let ai: &Entry = sarc::get(&es, OWN_AI).unwrap();
-        let a: Ainb = Ainb::parse(&ai.data).unwrap();
-        assert!(audit(&a).is_empty(), "{:?}", audit(&a));
         let sh: &Entry = sarc::get(&es, OWN_SHOOTER).unwrap();
         let sy: Byml = Byml::parse(&sh.data).unwrap();
         let arr: &[Node] = sy.root.get("ShootableActorSettings").and_then(|n| n.as_arr()).unwrap();
         assert_eq!(arr.len(), 1);
         assert_eq!(arr[0].get("KeyHash"), Some(&Node::U32(BULLET_HASH)));
-        for p in [pk::pack_of(CLASS), pk::actor_file(CLASS), OWN_AI_INFO.to_string(), OWN_AI.to_string(), OWN_SHOOTER.to_string()] {
+        assert_eq!(arr[0].get("Actor"), Some(&Node::Str(pk::work(&pk::actor_file(BULLET_CLASS)))));
+        for p in [
+            pk::pack_of(CLASS),
+            pk::actor_file(CLASS),
+            OWN_AI_INFO.to_string(),
+            OWN_AI.to_string(),
+            OWN_SHOOTER.to_string(),
+            pk::pack_of(BULLET_CLASS),
+            pk::actor_file(BULLET_CLASS),
+            BULLET_OWN_AI_INFO.to_string(),
+            BULLET_OWN_AI.to_string(),
+            BULLET_OWN_SHOOTABLE.to_string(),
+        ] {
             assert!(m.sizes.iter().any(|(k, _)| k == &p), "missing size for {p}");
         }
     }
