@@ -142,6 +142,9 @@ pub fn words(r: &Recipe, tt: &[Tt], cards: &Cards, fs: &Files) -> Vec<String> {
                 }
             }
             Change::Code { routine, .. } => format!("Runs the routine {routine} (not built yet)."),
+            Change::Blackboard { graph, key, to } => format!("{}: blackboard {key} set to {}.", where_in(graph), shown(to, 1.0)),
+            Change::ActionRoot { row, prop, to } => format!("Action root {row}: {prop} set to {}.", shown(to, 1.0)),
+            Change::Behavior { card, .. } => format!("Applies behavior {card} (not built yet)."),
         };
         out.push(line);
     }

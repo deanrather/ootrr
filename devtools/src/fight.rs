@@ -178,7 +178,7 @@ pub(crate) mod tests {
     #[test]
     fn feat_a_recipe_that_does_not_parse_is_refused_with_the_view_s_refusal_fields() {
         let d: PB = data("parse");
-        let bad: Json = jn::parse(&format!(r#"{{"format": 2, "enemy": "{ENEMY}", "base": "{BASE}", "changes": []}}"#)).unwrap();
+        let bad: Json = jn::parse(&format!(r#"{{"format": 3, "enemy": "{ENEMY}", "base": "{BASE}", "changes": []}}"#)).unwrap();
         for (st, a) in [check(None, &bad).unwrap(), save(None, Some(&d), &bad).unwrap()] {
             let f: &Json = refusal(&a);
             let keys: Vec<&str> = f.as_obj().unwrap().iter().map(|(k, _)| k.as_str()).collect();

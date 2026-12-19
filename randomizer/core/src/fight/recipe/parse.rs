@@ -1,5 +1,5 @@
 use super::refusal::{Kind, Refusal};
-use super::{Card, Change, Graph, Mode, NodeRef, Recipe, Source, Target, FORMAT};
+use super::{Card, Change, Graph, Mode, NodeRef, Recipe, Source, Target, FORMAT, FORMAT_V2};
 use crate::json::{self as jn, Json as J};
 
 type R<T> = Result<T, Refusal>;
@@ -11,18 +11,19 @@ pub fn parse(text: &str) -> R<Recipe> {
     if !matches!(v, J::Obj(_)) {
         return Err(Refusal::new(Kind::Shape, "a recipe is a JSON object"));
     }
-    match need(&v, "format", None)? {
-        J::Int(n) if *n == FORMAT as i64 => {}
-        other => return Err(Refusal::new(Kind::Format, format!("format {other}: this build reads format {FORMAT} only"))),
-    }
+    let format: u32 = match need(&v, "format", None)? {
+        J::Int(n) if *n == FORMAT as i64 => FORMAT,
+        J::Int(n) if *n == FORMAT_V2 as i64 => FORMAT_V2,
+        other => return Err(Refusal::new(Kind::Format, format!("format {other}: this build reads format {FORMAT} or {FORMAT_V2} only"))),
+    };
     fields(&v, &TOP, None)?;
     let enemy: String = word(need(&v, "enemy", None)?, "enemy", None)?;
     if !enemy.starts_with("Enemy_C_") {
         return Err(Refusal::new(Kind::Shape, format!("enemy {enemy}: only a custom enemy, named Enemy_C_..., can have a recipe")));
     }
     let base: String = word(need(&v, "base", None)?, "base", None)?;
-    if !base.starts_with("Enemy_") || base == enemy {
-        return Err(Refusal::new(Kind::Shape, format!("base {base}: must be another Enemy_... kind")));
+    if (!base.starts_with("Enemy_") && !base.starts_with("Obj_")) || base == enemy {
+        return Err(Refusal::new(Kind::Shape, format!("base {base}: must be another Enemy_... or Obj_... kind")));
     }
     let J::Arr(list) = need(&v, "changes", None)? else {
         return Err(Refusal::new(Kind::Shape, "changes must be a list"));
@@ -36,7 +37,7 @@ pub fn parse(text: &str) -> R<Recipe> {
         Some(l @ J::Obj(_)) => Some(l.clone()),
         Some(_) => return Err(Refusal::new(Kind::Shape, "layout must be an object")),
     };
-    Ok(Recipe { enemy, base, changes, layout })
+    Ok(Recipe { format, enemy, base, changes, layout })
 }
 
 fn tag(r: Refusal, ix: Option<usize>) -> Refusal {
@@ -118,24 +119,49 @@ fn values(v: Option<&J>, ix: Option<usize>) -> R<Vec<(String, J)>> {
     Ok(out)
 }
 
+fn file_path_ok(p: &str) -> bool {
+    if p.is_empty() || p.starts_with('/') || !p.ends_with(".ainb") || p.contains("..") {
+        return false;
+    }
+    let mut last: &str = "";
+    for seg in p.split('/') {
+        if seg.is_empty() || seg == "." || seg == ".." || !word_ok(seg, ".-") {
+            return false;
+        }
+        last = seg;
+    }
+    last != ".ainb"
+}
+
 fn graph(v: &J, ix: Option<usize>) -> R<Graph> {
     let s: String = text_of(v, "in", ix)?;
-    let bad = || tag(Refusal::new(Kind::Graph, format!("in {s}: not fight:<name>, action:<name>, reaction:<name>, brain or idle")), ix);
+    let bad = || tag(Refusal::new(Kind::Graph, format!("in {s}: not fight:<name>, actionseq:<name>, action:<name>, action_root, reaction:<name>, brain[:<name>], utility, interrupt:<name>, idle, root or file:<path>.ainb")), ix);
     match s.as_str() {
-        "brain" => return Ok(Graph::Brain),
+        "action_root" => return Ok(Graph::ActionRoot),
+        "brain" => return Ok(Graph::Brain(None)),
+        "utility" => return Ok(Graph::Utility),
         "idle" => return Ok(Graph::Idle),
+        "root" => return Ok(Graph::Root),
         _ => {}
     }
     let Some((head, name)) = s.split_once(':') else {
         return Err(bad());
     };
+    if head == "file" {
+        if !file_path_ok(name) {
+            return Err(bad());
+        }
+        return Ok(Graph::File(name.to_string()));
+    }
     if !word_ok(name, "") {
         return Err(bad());
     }
     match head {
-        "fight" => Ok(Graph::Fight(name.to_string())),
+        "fight" | "actionseq" => Ok(Graph::Fight(name.to_string())),
         "action" => Ok(Graph::Action(name.to_string())),
         "reaction" => Ok(Graph::Reaction(name.to_string())),
+        "brain" => Ok(Graph::Brain(Some(name.to_string()))),
+        "interrupt" => Ok(Graph::Interrupt(name.to_string())),
         _ => Err(bad()),
     }
 }
@@ -257,6 +283,35 @@ fn change(v: &J, i: usize) -> R<Change> {
         "code" => {
             fields(v, &["op", "routine", "values"], ix)?;
             Ok(Change::Code { routine: word(need(v, "routine", ix)?, "routine", ix)?, values: values(v.get("values"), ix)? })
+        }
+        "blackboard" => {
+            fields(v, &["op", "in", "key", "to"], ix)?;
+            let g: Graph = graph(need(v, "in", ix)?, ix)?;
+            let key: String = word(need(v, "key", ix)?, "key", ix)?;
+            let to: J = match need(v, "to", ix)? {
+                J::Null => return Err(tag(Refusal::new(Kind::Shape, "to must not be null"), ix)),
+                x => x.clone(),
+            };
+            Ok(Change::Blackboard { graph: g, key, to })
+        }
+        "action_root" => {
+            fields(v, &["op", "row", "prop", "to"], ix)?;
+            let row: String = word(need(v, "row", ix)?, "row", ix)?;
+            let prop: String = word(need(v, "prop", ix)?, "prop", ix)?;
+            let to: J = match need(v, "to", ix)? {
+                J::Null => return Err(tag(Refusal::new(Kind::Shape, "to must not be null"), ix)),
+                x => x.clone(),
+            };
+            Ok(Change::ActionRoot { row, prop, to })
+        }
+        "behavior" => {
+            fields(v, &["op", "id", "card", "values"], ix)?;
+            let id: String = word(need(v, "id", ix)?, "id", ix)?;
+            if id == "start" || id == "end" {
+                return Err(tag(Refusal::new(Kind::Shape, format!("id {id} is taken")).at_card(id), ix));
+            }
+            let c: String = word(need(v, "card", ix)?, "card", ix)?;
+            Ok(Change::Behavior { id, card: c, values: values(v.get("values"), ix)? })
         }
         other => Err(tag(Refusal::new(Kind::Change, format!("unknown change {other}")), ix)),
     }

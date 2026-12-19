@@ -231,7 +231,11 @@ fn plan<'k>(a: &mut Ainb, kit: Option<&'k Kit>, what: &str, items: &[(usize, &Ch
                 out.push(Step::Set { at, el, slot, name: value.clone(), to: to.clone() });
             }
             Change::Feed { node: n, value, source, source_value, .. } => out.push(feed(a, &ids, (n, value), (source, source_value), at)?),
-            Change::Code { .. } | Change::Data { .. } => {
+            Change::Code { .. }
+            | Change::Data { .. }
+            | Change::Blackboard { .. }
+            | Change::ActionRoot { .. }
+            | Change::Behavior { .. } => {
                 return Err(fail(Refusal::new(Kind::NotBuilt, "this change is not a graph change that is built yet"), at));
             }
         }

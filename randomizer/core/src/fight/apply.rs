@@ -372,7 +372,7 @@ mod tests {
     use crate::ainb::build::LINKED;
     use crate::ainb::{root, Ainb};
     use crate::fight::cards::{Card as CardTpl, Cards};
-    use crate::fight::recipe::{class_of, label_of, parse, resolve, Card, Mode, NodeRef, Source, Target};
+    use crate::fight::recipe::{class_of, label_of, parse, resolve, Card, Mode, NodeRef, Source, Target, FORMAT};
     use crate::json::Json as J;
     use crate::rsizetable;
 
@@ -416,7 +416,7 @@ mod tests {
     }
 
     fn recipe(changes: Vec<Change>) -> Recipe {
-        Recipe { enemy: ENEMY.to_string(), base: BASE.to_string(), changes, layout: None }
+        Recipe { format: FORMAT, enemy: ENEMY.to_string(), base: BASE.to_string(), changes, layout: None }
     }
 
     fn fight() -> Graph {
@@ -743,7 +743,7 @@ mod tests {
             ("a feed into a property", vec![feed_of(fight(), card(&l.a, l.sel), "NoChangeWhenChildIsBusy", card(&l.a, q), "SubsAngle")], Kind::NoInput),
             ("a feed from an output the card lacks", vec![feed_of(fight(), card(&l.a, l.sel), "Range", card(&l.a, q), "Nope")], Kind::NoMatch),
             ("a code", vec![Change::Code { routine: "R".to_string(), values: Vec::new() }], Kind::NotBuilt),
-            ("a graph not built", vec![link(Graph::Brain, Source::Start, None, Target::End)], Kind::Graph),
+            ("a graph not built", vec![link(Graph::Brain(None), Source::Start, None, Target::End)], Kind::Graph),
             (
                 "an unknown file",
                 vec![Change::Data { file: "EnemyCommonParam".to_string(), path: "A/B".to_string(), mode: Mode::Set, to: Some(J::Int(1)) }],
@@ -1687,12 +1687,13 @@ mod tests {
         let enemy: &str = "Enemy_C_Dinolfos";
         let es: Vec<Entry> = pack_of(&mut rf, base);
         let rst: Rst = rsizetable::load(&mut rf).unwrap();
-        let base_r: Recipe = Recipe { enemy: enemy.to_string(), base: base.to_string(), changes: Vec::new(), layout: None };
+        let base_r: Recipe = Recipe { format: FORMAT, enemy: enemy.to_string(), base: base.to_string(), changes: Vec::new(), layout: None };
         let (m, notes): (Made, Vec<Note>) = stage(&mut rf, &|_: &str| None, &rst, &base_r).unwrap();
         assert!(notes.is_empty());
         assert!(m.outs.iter().any(|o| o.path == pk::pack_of(enemy)));
         for card_id in ["run_to_link", "walk_to_link", "stand_still"] {
             let r: Recipe = Recipe {
+                format: FORMAT,
                 enemy: enemy.to_string(),
                 base: base.to_string(),
                 changes: vec![
@@ -1708,7 +1709,7 @@ mod tests {
             assert!(st.outs.iter().any(|o| o.path == pk::pack_of(enemy)), "{card_id}");
         }
         for (enemy, base) in [("Enemy_C_TorchSlug", "Enemy_TorchSlug"), ("Enemy_C_ShellBlade", "Enemy_ShellBlade")] {
-            let r: Recipe = Recipe { enemy: enemy.to_string(), base: base.to_string(), changes: Vec::new(), layout: None };
+            let r: Recipe = Recipe { format: FORMAT, enemy: enemy.to_string(), base: base.to_string(), changes: Vec::new(), layout: None };
             let (st, n): (Made, Vec<Note>) = stage(&mut rf, &|_: &str| None, &rst, &r).unwrap();
             assert!(n.is_empty() && st.outs.iter().any(|o| o.path == pk::pack_of(enemy)), "{enemy}");
         }
