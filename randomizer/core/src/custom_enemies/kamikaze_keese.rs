@@ -16,9 +16,9 @@ pub const BSA_BASE: &str = "Keese";
 pub const UTILITY_SRC: &str = "AI/Enemy_Keese.utility.root.ainb";
 pub const UTILITY_DST: &str = "AI/Enemy_C_KamikazeKeese.utility.root.ainb";
 
-const ARM_DISTANCE_M: f32 = 4.5;
-const FUSE_FRAMES: f32 = 45.0;
-const STROBE_PERIOD_FRAMES: f32 = 8.0;
+const ARM_DISTANCE_M: f32 = 3.0;
+const FUSE_FRAMES: f32 = 25.0;
+const STROBE_PERIOD_FRAMES: f32 = 6.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
@@ -222,9 +222,9 @@ mod tests {
     #[test]
     fn feat_kamikaze_keese_config_roundtrips_json_and_rejects_invalid_values() {
         let def: Config = Config::default();
-        assert_eq!(def.arm_distance_m, 4.5);
-        assert_eq!(def.fuse_frames, 45.0);
-        assert_eq!(def.strobe_period_frames, 8.0);
+        assert_eq!(def.arm_distance_m, 3.0);
+        assert_eq!(def.fuse_frames, 25.0);
+        assert_eq!(def.strobe_period_frames, 6.0);
         let text: String = def.to_json().pretty();
         let back: Config = Config::from_json(&crate::json::parse(&text).unwrap()).unwrap();
         assert_eq!(back, def);

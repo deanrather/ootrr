@@ -532,7 +532,7 @@ impl Graph {
 
     pub fn dist_to_target(&mut self, seed: &str, actor: usize, target: (usize, i16)) -> Res<usize> {
         let mut sp: Spec = Spec::node("QueryMathCalcDirAndDistToTarget", seed)
-            .prop(1, "CalcOnXZPlane", flag(true))
+            .prop(1, "CalcOnXZPlane", flag(false))
             .prop(1, "OutputOnlyOnEnter", flag(false))
             .linked(VEC3, "StartPosition", actor, 0)
             .linked(VEC3, "TargetPosition", target.0, target.1)
