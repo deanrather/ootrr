@@ -3,7 +3,6 @@ use crate::ainb::graft::SEQUENTIAL;
 use crate::ainb::{audit, retitle, Ainb, Plug};
 use crate::byml::{Byml, Node};
 use crate::custom_enemies::pack as pk;
-use crate::difficulty::backup::MAT33;
 use crate::difficulty::fx;
 use crate::difficulty::hook::{flag, PARALLEL, SWITCH};
 use crate::error::{Error as E, Res};
@@ -20,7 +19,6 @@ pub const BOMB_OBJECT: &str = "Bomb";
 pub const BOMB_ATTACK_TYPE: u32 = 3069107721;
 pub const BOMB_DAMAGE_TYPE: u32 = 3237216321;
 pub const BOMB_DEATH_REASON: i32 = 10;
-pub const BOMB_BLAST_FRAMES: f32 = 6.0;
 pub const BOMB_FILES: [&str; 4] = [
     "Chemical/MaterialParam/Enemy_DodongoCommon.game__chm__MaterialParam.bgyml",
     "Chemical/MaterialParam/enemy00.game__chm__MaterialParam.bgyml",
@@ -577,25 +575,8 @@ impl Graph {
         )
     }
 
-    pub fn target_info(&mut self, seed: &str, slot: i32) -> Res<usize> {
-        self.a.add_node(
-            &Spec::query("QueryTargetGetTargetInfoActor", seed)
-                .idle(0, "TargetSlot", slot.to_le_bytes().to_vec())
-                .spare(0, "Affinity")
-                .spare(1, "isForbidAttackPermission")
-                .spare(1, "IsTargetInfoUpToDate")
-                .out(1, "IsValidTargetInfo")
-                .spare(F32, "FrameTimeSinceLastUpdate")
-                .spare(F32, "FrameTimeSinceTargetSet")
-                .spare(VEC3, "LastUpdatedAttackPos")
-                .spare(VEC3, "LastUpdatedLinearVelocity")
-                .spare(VEC3, "LastUpdatedLookAtPos")
-                .out(VEC3, "LastUpdatedPos")
-                .spare_ptr("ActorId", "engine::actor::ActorId")
-                .spare_ptr("LastUpdatedRot", MAT33)
-                .spare_ptr("PerceptionEmitterID", "game::perception::EmitterID")
-                .spare_ptr("TransceiverID", "game::ai::TransceiverID"),
-        )
+    pub fn player_pos(&mut self, seed: &str) -> Res<usize> {
+        self.a.add_node(&Spec::query("QueryShopGetPlayerPos", seed).out(VEC3, "Position"))
     }
 
     pub fn actor_pos(&mut self, seed: &str) -> Res<usize> {
@@ -631,11 +612,10 @@ impl Graph {
         if !radius_m.is_finite() || radius_m <= 0.0 {
             return Err(E::Msg("custom enemy kit: when_within radius must be positive and finite".to_string()));
         }
-        let tgt: usize = self.target_info(&format!("{tag} tgt"), 0)?;
+        let player: usize = self.player_pos(&format!("{tag} player"))?;
         let me: usize = self.actor_pos(&format!("{tag} me"))?;
-        let d: usize = self.dist_to_target(&format!("{tag} dist"), me, (tgt, 3))?;
-        let near: usize = self.less_or_equal_f32(&format!("{tag} near"), (d, 0), radius_m, true, on_near, on_far)?;
-        self.bool_switch_out(&format!("{tag} valid"), 1, tgt, 2, near, on_far)
+        let d: usize = self.dist_to_target(&format!("{tag} dist"), me, (player, 0))?;
+        self.less_or_equal_f32(&format!("{tag} near"), (d, 0), radius_m, true, on_near, on_far)
     }
 
     pub fn strobe_glow(&mut self, tag: &str, period_frames: f32) -> Res<usize> {
@@ -677,9 +657,9 @@ impl Graph {
             return Err(E::Msg("custom enemy kit: detonate_and_die fuse must be at least one frame".to_string()));
         }
         let strobe: usize = self.strobe_glow(&format!("{tag} strobe"), strobe_period_frames)?;
-        let bomb: usize = self.barrel_bomb(&format!("{tag} bomb"))?;
         let die: usize = self.request_death(&format!("{tag} die"), BOMB_DEATH_REASON)?;
-        let blast: usize = self.frame_counter(&format!("{tag} blast"), BOMB_BLAST_FRAMES, false, bomb, die)?;
+        let bomb: usize = self.barrel_bomb(&format!("{tag} bomb"))?;
+        let blast: usize = self.sequential(&format!("{tag} blast"), false, &[die, bomb])?;
         self.frame_counter(&format!("{tag} fuse"), fuse_frames, false, strobe, blast)
     }
 
@@ -1031,7 +1011,6 @@ mod tests {
         let a_txt: String = show(&a);
         assert!(a_txt.contains("in f32 F32Base = 4.5"), "{a_txt}");
         assert!(a_txt.contains("prop f32 CountFrames = 45\n"), "{a_txt}");
-        assert!(a_txt.contains("prop f32 CountFrames = 6\n"), "{a_txt}");
         assert!(a_txt.contains("prop f32 BaseFrameTime = 8\n"), "{a_txt}");
 
         let mut cache: std::collections::BTreeMap<&str, (Ainb, usize)> = std::collections::BTreeMap::new();
@@ -1051,7 +1030,6 @@ mod tests {
             "ExecuteGenericCounter",
             "ExecuteBarrelBombAI",
             "OneShotDeathRequestDeath",
-            "QueryTargetGetTargetInfoActor",
             "QueryActorGetPosition",
             "QueryMathCalcDirAndDistToTarget",
             "SelectorMathLessOrEqualF32",
@@ -1062,6 +1040,10 @@ mod tests {
         ] {
             cache.insert(name, find_vanilla_node(&mut rf, name));
         }
+        let shop_es: Vec<Entry> = pack_entries(&mut rf, &pk::pack_of("Shop_Item_Base"));
+        let shop_a: Ainb = Ainb::parse(&shop_es.iter().find(|e| e.name == "AI/Shop_Item_Base.root.ainb").unwrap().data).unwrap();
+        let shop_i: usize = shop_a.find_els("QueryShopGetPlayerPos")[0];
+        cache.insert("QueryShopGetPlayerPos", (shop_a, shop_i));
         let lens_v: Option<(Ainb, usize)> = try_vanilla_node(&mut rf, "QueryGetPlayerStatusIsActiveGlassTruth");
 
         let bh_es: Vec<Entry> = pack_entries(&mut rf, &pk::pack_of("Enemy_DungeonBoss_BongoBongo_RightHand"));

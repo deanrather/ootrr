@@ -174,7 +174,7 @@ mod tests {
         assert!(audit(&u).is_empty(), "{:?}", audit(&u));
         assert_eq!(u.find_els("ExecuteBarrelBombAI").len(), 1);
         assert_eq!(u.find_els("OneShotDeathRequestDeath").len(), 1);
-        assert_eq!(u.find_els("QueryTargetGetTargetInfoActor").len(), 1);
+        assert_eq!(u.find_els("QueryShopGetPlayerPos").len(), 1);
         assert_eq!(u.find_els("ExecuteSetModelExtraColor").len(), 2);
 
         let ap: Byml = Byml::parse(&find(&es, &pk::actor_file(CLASS)).unwrap().data).unwrap();
