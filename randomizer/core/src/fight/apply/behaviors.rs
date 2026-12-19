@@ -1,14 +1,18 @@
 use std::collections::BTreeSet as BS;
 
-use super::{find as find_entry, refd_opt, ENEMY_COMMON, Fail, Names, Note, PERIMETER, SIGHT, SLOPE_REF, State};
-use crate::ainb::Ainb;
+use super::{
+    collect_bb_info_tables, find as find_entry, refd_opt, resolve_graph, AI_INFO_REF, ATTACK_PARAM, BB_REF, BB_TABLE, ENEMY_COMMON, Fail, MOVEMENT_PARAM, Names, Note, PERIMETER, SIGHT, SLOPE_REF, State,
+};
+use crate::ainb::build::{Spec, QUERY};
+use crate::ainb::{audit, retitle, Ainb, Plug};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::custom_enemies::floormaster_mini::{file, rename, repoint, stem};
 use crate::custom_enemies::leevers::GLOBAL;
 use crate::custom_enemies::pack::{self as pk, verb_id};
-use crate::error::Error as E;
+use crate::difficulty::{backup, battle_bgm as bgm, fx, hook, hurt, stats, wake};
+use crate::error::{Error as E, Res};
 use crate::fight::cards::{Tried, Type, Unit};
-use crate::fight::recipe::{Kind, Refusal};
+use crate::fight::recipe::{Graph, Kind, Refusal};
 use crate::json::Json as J;
 use crate::romfs::Romfs;
 use crate::sarc::{self, Entry};
@@ -146,6 +150,69 @@ const BUBBLE_FREE_FLIGHT_AI_PARAMS: &[ParamDef] = &[
     ParamDef { key: "add_volume_stats", title: "Add Volume Stats Component", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
 ];
 
+const KNIGHT_WAKE_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "key", title: "Wake Blackboard Key", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("OotrrKnightWake"), tried: Tried::Yes },
+    ParamDef { key: "mode", title: "Wake Mode", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("awake"), tried: Tried::Yes },
+    ParamDef { key: "radius", title: "Wake Radius", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(9.0), tried: Tried::Yes },
+    ParamDef { key: "bone_name", title: "Center Bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Spine_2"), tried: Tried::Yes },
+    ParamDef { key: "init_val", title: "Default Awake", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes },
+];
+
+const SYSTEM_RANGE_PERCEPTION_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "force_system_range", title: "Force System Range", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+    ParamDef { key: "system_range", title: "System Range", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(30.0), tried: Tried::Yes },
+    ParamDef { key: "use_sight", title: "Use Sight", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes },
+    ParamDef { key: "sight_range", title: "Sight Range", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(30.0), tried: Tried::Yes },
+    ParamDef { key: "sight_angle", title: "Sight Angle", unit: Unit::Deg, ty: Type::F32, default: ParamDefault::F32(45.0), tried: Tried::Yes },
+    ParamDef { key: "check_target_by_system", title: "Check Target By System", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+];
+
+const SIGHT_CONE_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "discover_range", title: "Discover Range", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(14.0), tried: Tried::Yes },
+    ParamDef { key: "discover_angle", title: "Discover Angle", unit: Unit::Deg, ty: Type::F32, default: ParamDefault::F32(60.0), tried: Tried::Yes },
+];
+
+const BEAMOS_STATUE_SLEEP_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "statue_key", title: "Statue Instance Key", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("OotrrBeamosStatue"), tried: Tried::Yes },
+    ParamDef { key: "woken_key", title: "Woken Latch Key", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("OotrrBeamosWoken"), tried: Tried::Yes },
+    ParamDef { key: "wake_x", title: "Wake Center X", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(99.25), tried: Tried::Yes },
+    ParamDef { key: "wake_y", title: "Wake Center Y", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(103.94), tried: Tried::Yes },
+    ParamDef { key: "wake_z", title: "Wake Center Z", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(-34.0), tried: Tried::Yes },
+    ParamDef { key: "wake_radius", title: "Wake Radius", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(5.5), tried: Tried::Yes },
+    ParamDef { key: "sleep_as", title: "Sleep AS Command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Sleep_St"), tried: Tried::Yes },
+    ParamDef { key: "cct_move_state", title: "Sleep CCT Move State", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(2), tried: Tried::Yes },
+    ParamDef { key: "rb_motion_type", title: "Sleep Rigid Body Motion Type", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes },
+    ParamDef { key: "wake_on_damage", title: "Wake On Damage", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+];
+
+const HARMLESS_ATTACK_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "base_attack_power", title: "Base Attack Power", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes },
+    ParamDef { key: "damage_multiplier", title: "Damage Multiplier", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(0.0), tried: Tried::Yes },
+];
+
+const RESTRAINT_GRIP_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "grip_scale", title: "Grip Frame Scale", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.5), tried: Tried::Yes },
+    ParamDef { key: "grab_damage", title: "Grab Damage", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes },
+];
+
+const STATIONARY_MOVEMENT_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "speed_percent", title: "Movement Speed Percent", unit: Unit::Percent, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes },
+];
+
+const QUIET_BGM_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "enabled", title: "Silence Battle Music", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+];
+
+const SHIELD_STORAGE_AI_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "shield_1", title: "Priority 1 Shield", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Weapon_Shield_Mirror"), tried: Tried::Yes },
+    ParamDef { key: "shield_2", title: "Priority 2 Shield", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Weapon_Shield_Hylian"), tried: Tried::Yes },
+    ParamDef { key: "shield_3", title: "Priority 3 Shield", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Weapon_Shield_Deku"), tried: Tried::Yes },
+    ParamDef { key: "drop_table_1", title: "Priority 1 Return Drop Table", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes },
+    ParamDef { key: "drop_table_2", title: "Priority 2 Return Drop Table", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("LikeLike_HyliaShield"), tried: Tried::Yes },
+    ParamDef { key: "drop_table_3", title: "Priority 3 Return Drop Table", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("LikeLike_DekuShield"), tried: Tried::Yes },
+    ParamDef { key: "disable_backup_frames", title: "Backup Timer Override", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(1.0e9), tried: Tried::Yes },
+];
+
 pub const CARDS: &[BehaviorCardDef] = &[
     BehaviorCardDef {
         id: "slope_alignment",
@@ -188,6 +255,60 @@ pub const CARDS: &[BehaviorCardDef] = &[
         name: "Bubble Free-Flight AI",
         summary: "Grant a stationary Bubble full free-roaming combat AI, animation command remaps, and Bubble character controller.",
         params: BUBBLE_FREE_FLIGHT_AI_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "knight_wake",
+        name: "Iron Knuckle Wake",
+        summary: "Wake a seated Iron Knuckle immediately or when Link enters a configurable radius using a blackboard flag.",
+        params: KNIGHT_WAKE_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "system_range_perception",
+        name: "System Range Perception",
+        summary: "Detect Link by system distance instead of sight cone, updating PerceptionReceiverParam and IsCheckTargetBySystem in the brain graph.",
+        params: SYSTEM_RANGE_PERCEPTION_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "sight_cone",
+        name: "Sight Cone",
+        summary: "Tune SightParam horizontal discover range and cone angle in PerceptionReceiverParam.",
+        params: SIGHT_CONE_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "beamos_statue_sleep",
+        name: "Beamos Statue Sleep",
+        summary: "Keep Beamos dormant as a stone statue until Link enters a wake sphere or damages it, while keeping lethal hits functional.",
+        params: BEAMOS_STATUE_SLEEP_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "harmless_attack",
+        name: "Attack Power & Multiplier",
+        summary: "Set BaseAttackPower and override every AttackParams DamageMultiplier in AttackParam.",
+        params: HARMLESS_ATTACK_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "restraint_grip",
+        name: "Restraint Grip Tuning",
+        summary: "Scale GachaInputFrame and MaxRestraintFrame and set RestraintDamage in RestraintParam.",
+        params: RESTRAINT_GRIP_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "stationary_movement",
+        name: "Movement Speed Scale",
+        summary: "Scale all locomotion speeds in MovementParam (0% roots the enemy in place while keeping turn speed).",
+        params: STATIONARY_MOVEMENT_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "quiet_bgm",
+        name: "Silence Battle Music",
+        summary: "Replace BattlePresentationParam with a silent copy so the enemy does not trigger battle music.",
+        params: QUIET_BGM_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "shield_storage_ai",
+        name: "Shield Storage AI",
+        summary: "Store swallowed shields in Like Like's swallow and death graphs, remove vanilla shield steal, and push backup-caller timers out.",
+        params: SHIELD_STORAGE_AI_PARAMS,
     },
 ];
 
@@ -311,6 +432,15 @@ pub(super) fn apply(
         "bubble_flight" => apply_bubble_flight(def, base_pack, n, st, at, values),
         "idle_wander_roam" => apply_idle_wander_roam(def, base_pack, n, st, at, values),
         "bubble_free_flight_ai" => apply_bubble_free_flight_ai(def, base_pack, rf, n, st, at, values),
+        "knight_wake" => apply_knight_wake(def, base_pack, n, st, at, values),
+        "system_range_perception" => apply_system_range_perception(def, base_pack, n, st, at, values),
+        "sight_cone" => apply_sight_cone(def, base_pack, n, st, at, values),
+        "beamos_statue_sleep" => apply_beamos_statue_sleep(def, base_pack, rf, n, st, at, values),
+        "harmless_attack" => apply_harmless_attack(def, base_pack, n, st, at, values),
+        "restraint_grip" => apply_restraint_grip(def, base_pack, n, st, at, values),
+        "stationary_movement" => apply_stationary_movement(def, base_pack, n, st, at, values, notes),
+        "quiet_bgm" => apply_quiet_bgm(def, base_pack, n, st, at, values, notes),
+        "shield_storage_ai" => apply_shield_storage_ai(def, base_pack, n, st, at, values),
         other => Err(Refusal::new(Kind::NoCard, format!("unknown behavior card {other}")).at_change(at).at_card(other).into()),
     }
 }
@@ -823,6 +953,887 @@ fn apply_bubble_free_flight_ai(
     Ok(())
 }
 
+fn wire_bb_table_prefer(base_pack: &[Entry], n: &Names, st: &mut State, prefer: Option<&str>, at: usize) -> Result<String, Fail> {
+    if let Some(pref) = prefer
+        && base_pack.iter().any(|e| e.name == pref)
+    {
+        let actor: String = pk::actor_file(&n.base);
+        if let Some(info) = refd_opt(base_pack, &actor, &format!("Components/{BB_REF}")) {
+            let mut tables: Vec<String> = Vec::new();
+            collect_bb_info_tables(base_pack, &info, &mut tables, 0);
+            if tables.iter().any(|t| t == pref) {
+                let np: String = st.ensure_byml(base_pack, pref, n.new(pref))?;
+                let info_np: String = st.ensure_byml(base_pack, &info, n.new(&info))?;
+                if let Some((_, iby)) = st.bymls.get_mut(&info) {
+                    let old_work: String = pk::work(pref);
+                    let new_work: String = pk::work(&np);
+                    if let Some(Nd::Arr(arr)) = iby.root.get_mut("BlackboardParamTables") {
+                        let mut hit: bool = false;
+                        for item in arr.iter_mut() {
+                            if item.as_str() == Some(old_work.as_str()) {
+                                *item = Nd::Str(new_work.clone());
+                                hit = true;
+                            }
+                        }
+                        if !hit {
+                            arr.push(Nd::Str(new_work));
+                        }
+                    } else {
+                        iby.root.set("BlackboardParamTables", Nd::Arr(vec![Nd::Str(new_work)]));
+                    }
+                }
+                st.set_actor_ref(BB_REF, &info_np);
+                return Ok(pref.to_string());
+            }
+        }
+    }
+    st.resolve_and_wire_data(base_pack, n, BB_TABLE, at)
+}
+
+fn apply_knight_wake(def: &BehaviorCardDef, base_pack: &[Entry], n: &Names, st: &mut State, at: usize, values: &[(String, J)]) -> Result<(), Fail> {
+    let key: String = param_str(def, values, "key", at)?;
+    let mode_str: String = param_str(def, values, "mode", at)?;
+    let radius: f32 = param_f32(def, values, "radius", at)?;
+    let bone_name: String = param_str(def, values, "bone_name", at)?;
+    let init_val: bool = param_bool(def, values, "init_val", at)?;
+    let wake_mode: wake::Wake = match mode_str.as_str() {
+        "awake" => wake::Wake::Awake,
+        "seated_until_near" => wake::Wake::SeatedUntilNear,
+        _ => {
+            return Err(Refusal::new(Kind::BadValue, format!("behavior knight_wake.mode must be awake or seated_until_near, got {mode_str}"))
+                .at_change(at)
+                .at_card(def.id)
+                .into());
+        }
+    };
+    let sit_new: String = st.ensure_ainb(base_pack, n, wake::SIT)?;
+    let already_sit: bool = st
+        .ainbs
+        .get(wake::SIT)
+        .is_some_and(|(_, a)| a.find_els("QueryBlackboardGetBoolNoError").iter().any(|&q| a.prop_str(q, "BlackboardKey") == Some(key.as_str())));
+    if !already_sit {
+        let raw: Vec<u8> = st
+            .ainbs
+            .get(wake::SIT)
+            .ok_or(E::Format("knight_wake: sit graph missing"))?
+            .1
+            .write()?;
+        let patched: Vec<u8> = wake::patch_sit_params(&raw, &key, wake_mode, radius, &bone_name)?;
+        if let Some((_, a)) = st.ainbs.get_mut(wake::SIT) {
+            *a = Ainb::parse(&patched)?;
+        }
+    }
+    st.repoint_ainb(base_pack, n, wake::SIT, &sit_new, &mut BS::new())?;
+
+    let tbl_old: String = wire_bb_table_prefer(base_pack, n, st, Some(wake::TABLE), at)?;
+    let (_, by): &mut (String, By) = st.bymls.get_mut(&tbl_old).ok_or(E::Format("knight_wake: blackboard table missing"))?;
+    let list: &mut Vec<Nd> = by.root.get_mut(wake::BOOLS).and_then(Nd::as_arr_mut).ok_or(E::Format("knight_wake: blackboard table has no bool list"))?;
+    if !list.iter().any(|r| r.get("BBKey").and_then(Nd::as_str) == Some(key.as_str())) {
+        list.push(backup::flag_row(&key, init_val));
+    }
+    Ok(())
+}
+
+const MIN_PERC_MODULE: &str = "Common.MinimumPerceptionSetTarget.module";
+const CHECK_BY_SYSTEM: &str = "IsCheckTargetBySystem";
+
+fn apply_system_range_perception(def: &BehaviorCardDef, base_pack: &[Entry], n: &Names, st: &mut State, at: usize, values: &[(String, J)]) -> Result<(), Fail> {
+    let force_system_range: bool = param_bool(def, values, "force_system_range", at)?;
+    let system_range: f32 = param_f32(def, values, "system_range", at)?;
+    let use_sight: bool = param_bool(def, values, "use_sight", at)?;
+    let sight_range: f32 = param_f32(def, values, "sight_range", at)?;
+    let sight_angle: f32 = param_f32(def, values, "sight_angle", at)?;
+    let check_by_system: bool = param_bool(def, values, "check_target_by_system", at)?;
+
+    let old_perc: String = st.resolve_and_wire_data(base_pack, n, SIGHT, at)?;
+    let (_, by): &mut (String, By) = st.bymls.get_mut(&old_perc).ok_or(E::Format("system_range_perception: perception file missing"))?;
+    by.root.set("IsForceSystemRange", Nd::Bool(force_system_range));
+    by.root.set("ForceSystemRange", Nd::F32(system_range));
+    by.root.set("UseSight", Nd::Bool(use_sight));
+    let sight: &mut Nd = by.root.get_mut("SightParam").ok_or(E::Format("system_range_perception: perception has no SightParam"))?;
+    sight.set("DiscoverHorizontalRange", Nd::F32(sight_range));
+    sight.set("DiscoverAngle", Nd::F32(sight_angle));
+
+    let brain_old: String = resolve_graph(base_pack, n, &Graph::Brain(None)).map_err(|f| match f {
+        Fail::Refused(rf0) => Fail::Refused(rf0.at_change(at).at_card(def.id)),
+        other => other,
+    })?;
+    let brain_new: String = st.ensure_ainb(base_pack, n, &brain_old)?;
+    if let Some((_, a)) = st.ainbs.get_mut(&brain_old) {
+        let els: Vec<usize> = a.find_els(MIN_PERC_MODULE);
+        let [i] = els.as_slice() else {
+            return Err(E::Format("system_range_perception: brain does not hold Common.MinimumPerceptionSetTarget.module once").into());
+        };
+        a.set_prop_bool(*i, CHECK_BY_SYSTEM, check_by_system)?;
+    }
+    st.repoint_ainb(base_pack, n, &brain_old, &brain_new, &mut BS::new())?;
+    Ok(())
+}
+
+fn apply_sight_cone(def: &BehaviorCardDef, base_pack: &[Entry], n: &Names, st: &mut State, at: usize, values: &[(String, J)]) -> Result<(), Fail> {
+    let discover_range: f32 = param_f32(def, values, "discover_range", at)?;
+    let discover_angle: f32 = param_f32(def, values, "discover_angle", at)?;
+    let old: String = st.resolve_and_wire_data(base_pack, n, SIGHT, at)?;
+    let (_, by): &mut (String, By) = st.bymls.get_mut(&old).ok_or(E::Format("sight_cone: perception file missing"))?;
+    let sight: &mut Nd = by.root.get_mut("SightParam").ok_or(E::Format("sight_cone: perception has no SightParam"))?;
+    for (k, v) in [("DiscoverHorizontalRange", discover_range), ("DiscoverAngle", discover_angle)] {
+        if !matches!(sight.get(k), Some(Nd::F32(_))) || !sight.set(k, Nd::F32(v)) {
+            return Err(E::Msg(format!("sight_cone: SightParam has no number {k}")).into());
+        }
+    }
+    Ok(())
+}
+
+const BEAMOS_AI_FILE: &str = "AI/Enemy_Beamos.root.ainb";
+const BEAMOS_NODE_DAMAGE: usize = 32;
+const BEAMOS_NODE_RIGID_BODY: usize = 95;
+const BEAMOS_NODE_STATE: usize = 15;
+const BEAMOS_NODE_ACTIVE: usize = 3;
+const BEAMOS_NODE_DIE: usize = 106;
+const BEAMOS_PLUG_UPDATE: usize = 1;
+const BEAMOS_PLUG_LEAVE: usize = 2;
+const OUT_LINKED: u32 = 0x8000_0000;
+
+fn b_bytes(v: bool) -> Vec<u8> {
+    if v { 1u32 } else { 0u32 }.to_le_bytes().to_vec()
+}
+
+fn i_bytes(v: i32) -> Vec<u8> {
+    v.to_le_bytes().to_vec()
+}
+
+fn f_bytes(v: f32) -> Vec<u8> {
+    v.to_le_bytes().to_vec()
+}
+
+fn v3_bytes(v: [f32; 3]) -> Vec<u8> {
+    let mut out: Vec<u8> = Vec::with_capacity(12);
+    for c in v {
+        out.extend_from_slice(&c.to_le_bytes());
+    }
+    out
+}
+
+fn mark_out_linked(a: &mut Ainb, el: usize, k: usize, slot: usize, want_name: &str) -> Res<()> {
+    let sz: usize = if k == 5 { 8 } else { 4 };
+    let base: usize = a.params[el].ioe[k][2] as usize;
+    let count: usize = a.params[el].ioe[k][3] as usize;
+    if slot >= count {
+        return Err(E::Msg(format!("beamos_statue_sleep: element {el} type {k} lacks output slot {slot}")));
+    }
+    let off: usize = (base + slot) * sz;
+    let raw: u32 = u32::from_le_bytes([a.outs[k][off], a.outs[k][off + 1], a.outs[k][off + 2], a.outs[k][off + 3]]);
+    let name: Option<&str> = a.pool.get(raw & !OUT_LINKED);
+    if name != Some(want_name) {
+        return Err(E::Msg(format!("beamos_statue_sleep: element {el} output {slot} is {name:?}, expected {want_name}")));
+    }
+    let marked: u32 = raw | OUT_LINKED;
+    a.outs[k][off..off + 4].copy_from_slice(&marked.to_le_bytes());
+    Ok(())
+}
+
+pub(crate) fn patch_beamos_statue_ai(
+    ai_raw: &[u8],
+    title: &str,
+    statue_key: &str,
+    woken_key: &str,
+    wake_center: [f32; 3],
+    wake_radius: f32,
+    sleep_as: &str,
+    cct_move_state: i32,
+    rb_motion_type: i32,
+    wake_on_damage: bool,
+) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(ai_raw)?;
+    if a.els.len() <= BEAMOS_NODE_DIE {
+        return Err(E::Format("temple beamos: the AI graph is smaller than expected, the game files differ"));
+    }
+    if a.el_name(BEAMOS_NODE_DAMAGE) != "QueryDamageCalculatorGetDamage" {
+        return Err(E::Format("temple beamos: damage query node moved, the game files differ"));
+    }
+    if a.el_name(BEAMOS_NODE_RIGID_BODY) != "QueryPhysicsGetMainRigidBody" {
+        return Err(E::Format("temple beamos: rigid body query node moved, the game files differ"));
+    }
+    let state_ty: u16 = a.el_type(BEAMOS_NODE_STATE);
+    let active_ty: u16 = a.el_type(BEAMOS_NODE_ACTIVE);
+    let die_ty: u16 = a.el_type(BEAMOS_NODE_DIE);
+    if state_ty != 500 || active_ty != 3 || die_ty != 2 {
+        return Err(E::Format("temple beamos: Beamos state graph layout changed, the game files differ"));
+    }
+    let p15: &[Plug] = &a.params[BEAMOS_NODE_STATE].plugs;
+    if p15.len() < 3 || p15[BEAMOS_PLUG_UPDATE].a as usize != BEAMOS_NODE_ACTIVE || p15[BEAMOS_PLUG_LEAVE].a as usize != BEAMOS_NODE_ACTIVE {
+        return Err(E::Format("temple beamos: Beamos root plugs changed, the game files differ"));
+    }
+    retitle(&mut a, title);
+    if wake_on_damage {
+        mark_out_linked(&mut a, BEAMOS_NODE_DAMAGE, 1, 0, "IsDamaged")?;
+    }
+    mark_out_linked(&mut a, BEAMOS_NODE_RIGID_BODY, 5, 0, "MainBody")?;
+
+    let k_statue: Vec<u8> = a.pool.add(statue_key).to_le_bytes().to_vec();
+    let k_woken: Vec<u8> = a.pool.add(woken_key).to_le_bytes().to_vec();
+    let k_on_beam: Vec<u8> = a.pool.add("IsOnBeam").to_le_bytes().to_vec();
+    let k_power: Vec<u8> = a.pool.add("BeamPowerRate").to_le_bytes().to_vec();
+    let k_sleep_as: Vec<u8> = a.pool.add(sleep_as).to_le_bytes().to_vec();
+    let k_empty: Vec<u8> = a.pool.add("").to_le_bytes().to_vec();
+
+    let q_statue: usize = a.add_node(
+        &Spec::query("QueryBlackboardGetBoolNoError", "beamos#statue")
+            .prop(0, "BlackboardType", i_bytes(1))
+            .prop(3, "BlackboardKey", k_statue)
+            .out(1, "Bool"),
+    )?;
+    let q_woken: usize = a.add_node(
+        &Spec::query("QueryBlackboardGetBoolNoError", "beamos#woken")
+            .prop(0, "BlackboardType", i_bytes(1))
+            .prop(3, "BlackboardKey", k_woken.clone())
+            .out(1, "Bool"),
+    )?;
+    let q_not_woken: usize = a.add_node(
+        &Spec::query("QueryInvertBool", "beamos#not_woken")
+            .linked(1, "Bool", q_woken, 0)
+            .out(1, "Bool"),
+    )?;
+    let q_sleeping: usize = a.add_node(
+        &Spec::query("QueryLogicalConjunction", "beamos#sleeping")
+            .linked(1, "ValueA", q_statue, 0)
+            .linked(1, "ValueB", q_not_woken, 0)
+            .out(1, "Result"),
+    )?;
+    let q_player: usize = a.add_node(
+        &Spec::query("QueryNaviGetPlayerPosAndRot", "beamos#player")
+            .out(4, "Position")
+            .spare(4, "Speed")
+            .spare_ptr("Rot", backup::MAT33),
+    )?;
+    let mut dist_spec: Spec<'_> = Spec::node("QueryMathCalcVectorDistance", "beamos#dist");
+    dist_spec.role = QUERY;
+    let q_dist: usize = a.add_node(
+        &dist_spec
+            .prop(1, "IsCalcSquareDistance", b_bytes(false))
+            .prop(1, "IsCalcXZDistance", b_bytes(false))
+            .prop(1, "OutputOnlyOnEnter", b_bytes(false))
+            .linked(4, "FromVector", q_player, 0)
+            .constant(4, "ToVector", v3_bytes(wake_center))
+            .out(2, "F32"),
+    )?;
+    let q_sphere: usize = a.add_node(
+        &Spec::query("QueryMathLessOrEqualF32", "beamos#sphere")
+            .linked(2, "F32", q_dist, 0)
+            .constant(2, "F32Base", f_bytes(wake_radius))
+            .out(1, "Bool"),
+    )?;
+    let q_wake_cond: usize = if wake_on_damage {
+        a.add_node(
+            &Spec::query("QueryLogicalDisjunction", "beamos#wake_cond")
+                .linked(1, "ValueA", q_sphere, 0)
+                .linked(1, "ValueB", BEAMOS_NODE_DAMAGE, 0)
+                .out(1, "Result"),
+        )?
+    } else {
+        q_sphere
+    };
+    let q_life: usize = a.add_node(
+        &Spec::query("QueryActorLife", "beamos#life")
+            .out(0, "Max")
+            .out(0, "Now")
+            .out(2, "RemainingPercent"),
+    )?;
+
+    let a_wake_latch: usize = a.add_node(
+        &Spec::node("ExecuteBlackboardSetBool", "beamos#latch")
+            .prop(0, "BlackboardType", i_bytes(1))
+            .prop(1, "ExecuteOnce", b_bytes(true))
+            .prop(1, "IsIgnoreNotExistsError", b_bytes(false))
+            .prop(3, "BlackboardKey", k_woken)
+            .constant(1, "Bool", b_bytes(true)),
+    )?;
+    let a_wake_idle: usize = a.add_node(&Spec::node("ExecuteGenericDummyAction", "beamos#wake_idle"))?;
+    let mut s_wake_spec: Spec<'_> = Spec::composite(7, "beamos#s_wake")
+        .prop(0, "CalculateTiming", i_bytes(0))
+        .prop(1, "ChildFrameSync", b_bytes(false))
+        .prop(1, "InputValue", b_bytes(false))
+        .prop(1, "IsNoSelectWhenChildBusy", b_bytes(false))
+        .linked(1, "Input", q_wake_cond, 0)
+        .kid(a_wake_latch, "True")
+        .kid(a_wake_idle, "False");
+    s_wake_spec.link_extra = 8;
+    let s_wake: usize = a.add_node(&s_wake_spec)?;
+
+    let a_sleep_die: usize = a.add_node(
+        &Spec::node("ExecuteBlackboardSetBool", "beamos#sleep_die")
+            .prop(0, "BlackboardType", i_bytes(0))
+            .prop(1, "ExecuteOnce", b_bytes(true))
+            .prop(1, "IsIgnoreNotExistsError", b_bytes(false))
+            .prop(3, "BlackboardKey", k_on_beam.clone())
+            .constant(1, "Bool", b_bytes(false)),
+    )?;
+    a.params[a_sleep_die].plugs = vec![Plug { a: BEAMOS_NODE_DIE as u32, b: 2, extra: Vec::new() }];
+    a.params[a_sleep_die].pl[3] = [1, 0];
+    for g in 4..10 {
+        a.params[a_sleep_die].pl[g] = [0, 1];
+    }
+
+    let a_alive_idle: usize = a.add_node(&Spec::node("ExecuteGenericDummyAction", "beamos#alive_idle"))?;
+    let s_dead: usize = a.add_node(
+        &Spec::node("SelectorMathLessOrEqualS32", "beamos#s_dead")
+            .prop(1, "NoChangeWhenChildIsBusy", b_bytes(false))
+            .prop(1, "SelectChildOnEnterOnly", b_bytes(false))
+            .linked(0, "S32", q_life, 1)
+            .constant(0, "S32Base", i_bytes(0))
+            .kid(a_sleep_die, "if_true")
+            .kid(a_alive_idle, "if_false"),
+    )?;
+    let link_s32: Plug = a.params[s_dead].plugs.remove(0);
+    a.params[s_dead].plugs.push(link_s32);
+    a.params[s_dead].pl[0] = [0, 0];
+    a.params[s_dead].pl[1] = [0, 0];
+    a.params[s_dead].pl[2] = [2, 0];
+    a.params[s_dead].pl[3] = [0, 2];
+    a.params[s_dead].pl[4] = [0, 2];
+    a.params[s_dead].pl[5] = [1, 2];
+
+    let a_sleep_as: usize = a.add_node(
+        &Spec::node("OneShotASPlay", "beamos#sleep_as")
+            .prop(1, "ExecuteEveryFrame", b_bytes(false))
+            .prop(1, "IsIgnoreSameCommand", b_bytes(false))
+            .prop(2, "PlayRate", f_bytes(1.0))
+            .prop(3, "ASCommand", k_sleep_as)
+            .prop(3, "Partial", k_empty),
+    )?;
+    let a_pause_ik: usize = a.add_node(
+        &Spec::node("OneshotSetLookIKPauseEnable", "beamos#pause_ik")
+            .prop(1, "ExecuteEveryFrame", b_bytes(false))
+            .constant(1, "Bool", b_bytes(true)),
+    )?;
+    let a_unpause_ik: usize = a.add_node(
+        &Spec::node("OneshotSetLookIKPauseEnable", "beamos#unpause_ik")
+            .prop(1, "ExecuteEveryFrame", b_bytes(false))
+            .constant(1, "Bool", b_bytes(false)),
+    )?;
+    let a_beam_off: usize = a.add_node(
+        &Spec::node("ExecuteBlackboardSetBool", "beamos#beam_off")
+            .prop(0, "BlackboardType", i_bytes(0))
+            .prop(1, "ExecuteOnce", b_bytes(true))
+            .prop(1, "IsIgnoreNotExistsError", b_bytes(false))
+            .prop(3, "BlackboardKey", k_on_beam)
+            .constant(1, "Bool", b_bytes(false)),
+    )?;
+    let a_power_zero: usize = a.add_node(
+        &Spec::node("ExecuteBlackboardSetF32", "beamos#power_zero")
+            .prop(0, "BlackboardType", i_bytes(1))
+            .prop(1, "ExecuteOnce", b_bytes(true))
+            .prop(1, "IsIgnoreNotExistsError", b_bytes(false))
+            .prop(3, "BlackboardKey", k_power)
+            .constant(2, "F32", f_bytes(0.0)),
+    )?;
+    let a_beam_dev: usize = a.add_node(
+        &Spec::node("ExecuteBeamDevice", "beamos#beam_dev")
+            .constant(1, "IsOn", b_bytes(false))
+            .constant(2, "BeamPowerRate", f_bytes(0.0)),
+    )?;
+    let a_cct_move: usize = a.add_node(
+        &Spec::node("OneShotPhysicsCctChangeMoveState", "beamos#cct_move")
+            .prop(1, "ExecuteEveryFrame", b_bytes(false))
+            .constant(0, "NextMoveState", i_bytes(cct_move_state)),
+    )?;
+    let a_rb_motion: usize = a.add_node(
+        &Spec::node("OneShotPhysicsChangeRigidBodyMotionTypeEntity", "beamos#rb_motion")
+            .prop(1, "ExecuteEveryFrame", b_bytes(false))
+            .constant(0, "MotionType", i_bytes(rb_motion_type))
+            .linked_ptr("RigidBodyEntity", "phive::RigidBodyEntity", BEAMOS_NODE_RIGID_BODY),
+    )?;
+    backup::feed(&mut a, BEAMOS_NODE_RIGID_BODY, a_rb_motion, "MainBody")?;
+
+    let sleep_enter: usize = a.add_node(
+        &Spec::composite(3, "beamos#sleep_enter")
+            .prop(0, "EndPolicy", i_bytes(0))
+            .prop(0, "ResultPolicy", i_bytes(0))
+            .kid(a_sleep_as, "")
+            .kid(a_pause_ik, "")
+            .kid(a_beam_off, "")
+            .kid(a_power_zero, "")
+            .kid(a_cct_move, "")
+            .kid(a_rb_motion, ""),
+    )?;
+    let sleep_update: usize = a.add_node(
+        &Spec::composite(3, "beamos#sleep_update")
+            .prop(0, "EndPolicy", i_bytes(0))
+            .prop(0, "ResultPolicy", i_bytes(0))
+            .kid(a_beam_dev, "")
+            .kid(s_dead, "")
+            .kid(s_wake, ""),
+    )?;
+    let sleep_leave: usize = a.add_node(
+        &Spec::composite(3, "beamos#sleep_leave")
+            .prop(0, "EndPolicy", i_bytes(0))
+            .prop(0, "ResultPolicy", i_bytes(0))
+            .kid(a_unpause_ik, ""),
+    )?;
+    let sleep_fsm: usize = a.add_node(
+        &Spec::composite(500, "beamos#sleep_fsm")
+            .prop(0, "ChildStateSyncPolicy", i_bytes(0))
+            .kid(sleep_enter, "Enter")
+            .kid(sleep_update, "Update")
+            .kid(sleep_leave, "Leave"),
+    )?;
+    let mut gate_spec: Spec<'_> = Spec::composite(7, "beamos#gate")
+        .prop(0, "CalculateTiming", i_bytes(0))
+        .prop(1, "ChildFrameSync", b_bytes(false))
+        .prop(1, "InputValue", b_bytes(false))
+        .prop(1, "IsNoSelectWhenChildBusy", b_bytes(false))
+        .linked(1, "Input", q_sleeping, 0)
+        .kid(sleep_fsm, "True")
+        .kid(BEAMOS_NODE_ACTIVE, "False");
+    gate_spec.link_extra = 8;
+    let gate: usize = a.add_node(&gate_spec)?;
+
+    a.params[BEAMOS_NODE_STATE].plugs[BEAMOS_PLUG_UPDATE].a = gate as u32;
+    a.params[BEAMOS_NODE_STATE].plugs[BEAMOS_PLUG_LEAVE].a = gate as u32;
+
+    let bad: Vec<String> = audit(&a);
+    if !bad.is_empty() {
+        return Err(E::Msg(format!("temple beamos: {}", bad.join("; "))));
+    }
+    let out: Vec<u8> = a.write()?;
+    let back: Ainb = Ainb::parse(&out)?;
+    if back.write()? != out || back.params != a.params || back.ins != a.ins {
+        return Err(E::Format("temple beamos: the written AI graph does not read back"));
+    }
+    Ok(out)
+}
+
+fn bb_bool_row(key: &str, instance: bool) -> Nd {
+    Nd::Map(vec![
+        ("BBKey".to_string(), Nd::Str(key.to_string())),
+        ("InitVal".to_string(), Nd::Bool(false)),
+        ("IsInstanceParam".to_string(), Nd::Bool(instance)),
+        ("IsRecord".to_string(), Nd::Bool(false)),
+        ("IsSafeParamForExternalTools".to_string(), Nd::Bool(false)),
+    ])
+}
+
+fn apply_beamos_statue_sleep(
+    def: &BehaviorCardDef,
+    base_pack: &[Entry],
+    rf: &mut Romfs,
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+) -> Result<(), Fail> {
+    let statue_key: String = param_str(def, values, "statue_key", at)?;
+    let woken_key: String = param_str(def, values, "woken_key", at)?;
+    let wake_x: f32 = param_f32(def, values, "wake_x", at)?;
+    let wake_y: f32 = param_f32(def, values, "wake_y", at)?;
+    let wake_z: f32 = param_f32(def, values, "wake_z", at)?;
+    let wake_radius: f32 = param_f32(def, values, "wake_radius", at)?;
+    let sleep_as: String = param_str(def, values, "sleep_as", at)?;
+    let cct_move_state: i32 = param_s32(def, values, "cct_move_state", at)?;
+    let rb_motion_type: i32 = param_s32(def, values, "rb_motion_type", at)?;
+    let wake_on_damage: bool = param_bool(def, values, "wake_on_damage", at)?;
+
+    let global: Vec<Entry> = sarc::parse(&rf.read_zs(GLOBAL)?)?;
+    let ai_raw: &[u8] = &find_entry(&global, BEAMOS_AI_FILE)?.data;
+    st.add_peer(BEAMOS_AI_FILE.to_string(), ai_raw.len());
+    let ai_dst: String = format!("AI/{}.root.ainb", n.enemy);
+    let ai_title: String = format!("{}.root", n.enemy);
+    let patched: Vec<u8> = patch_beamos_statue_ai(
+        ai_raw,
+        &ai_title,
+        &statue_key,
+        &woken_key,
+        [wake_x, wake_y, wake_z],
+        wake_radius,
+        &sleep_as,
+        cct_move_state,
+        rb_motion_type,
+        wake_on_damage,
+    )?;
+    st.ainbs.insert(BEAMOS_AI_FILE.to_string(), (ai_dst, Ainb::parse(&patched)?));
+
+    let actor: String = pk::actor_file(&n.base);
+    let ai_info_old: String = refd_opt(base_pack, &actor, &format!("Components/{AI_INFO_REF}"))
+        .ok_or_else(|| Refusal::new(Kind::DataFile, format!("{} has no AIInfo", n.base)).at_change(at).at_card(def.id))?;
+    let ai_info_new: String = st.ensure_byml(base_pack, &ai_info_old, n.new(&ai_info_old))?;
+    if let Some((_, by)) = st.bymls.get_mut(&ai_info_old) {
+        by.root.set("RootAIRef", Nd::Str(format!("Work/AI/Root/{}.root.ain", n.enemy)));
+    }
+    st.set_actor_ref(AI_INFO_REF, &ai_info_new);
+
+    let tbl_old: String = st.resolve_and_wire_data(base_pack, n, BB_TABLE, at)?;
+    let (_, by): &mut (String, By) = st.bymls.get_mut(&tbl_old).ok_or(E::Format("beamos_statue_sleep: blackboard table missing"))?;
+    let Some(Nd::Arr(bools)) = by.root.get_mut("BlackboardParamBoolArray") else {
+        return Err(E::Format("beamos_statue_sleep: BlackboardParamTable has no BlackboardParamBoolArray").into());
+    };
+    for (k, inst) in [(statue_key.as_str(), true), (woken_key.as_str(), false)] {
+        if !bools.iter().any(|r| r.get("BBKey").and_then(Nd::as_str) == Some(k)) {
+            bools.push(bb_bool_row(k, inst));
+        }
+    }
+    Ok(())
+}
+
+fn apply_harmless_attack(def: &BehaviorCardDef, base_pack: &[Entry], n: &Names, st: &mut State, at: usize, values: &[(String, J)]) -> Result<(), Fail> {
+    let base_power: i32 = param_s32(def, values, "base_attack_power", at)?;
+    let mult: f32 = param_f32(def, values, "damage_multiplier", at)?;
+    let old: String = st.resolve_and_wire_data(base_pack, n, ATTACK_PARAM, at)?;
+    let (_, by): &mut (String, By) = st.bymls.get_mut(&old).ok_or(E::Format("harmless_attack: AttackParam missing"))?;
+    if !matches!(by.root.get("BaseAttackPower"), Some(Nd::I32(_))) {
+        return Err(E::Format("harmless_attack: AttackParam has no BaseAttackPower").into());
+    }
+    by.root.set("BaseAttackPower", Nd::I32(base_power));
+    if let Some(list) = by.root.get_mut("AttackParams").and_then(Nd::as_arr_mut) {
+        for a in list.iter_mut() {
+            if matches!(a.get("DamageMultiplier"), Some(Nd::F32(_))) {
+                a.set("DamageMultiplier", Nd::F32(mult));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn apply_restraint_grip(def: &BehaviorCardDef, base_pack: &[Entry], n: &Names, st: &mut State, at: usize, values: &[(String, J)]) -> Result<(), Fail> {
+    let grip_scale: f32 = param_f32(def, values, "grip_scale", at)?;
+    let grab_damage: i32 = param_s32(def, values, "grab_damage", at)?;
+    let old: String = st.wire_gpt_comp(base_pack, n, "RestraintParam", "RestraintParam", at)?;
+    let (_, by): &mut (String, By) = st.bymls.get_mut(&old).ok_or(E::Format("restraint_grip: RestraintParam missing"))?;
+    for k in ["GachaInputFrame", "MaxRestraintFrame"] {
+        let v: f32 = match by.root.get(k) {
+            Some(Nd::F32(v)) => *v,
+            _ => return Err(E::Msg(format!("restraint_grip: RestraintParam has no {k}")).into()),
+        };
+        by.root.set(k, Nd::F32(v * grip_scale));
+    }
+    by.root.set(hurt::GRAB_KEY, Nd::I32(grab_damage));
+    Ok(())
+}
+
+fn apply_stationary_movement(
+    def: &BehaviorCardDef,
+    base_pack: &[Entry],
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+    notes: &mut Vec<Note>,
+) -> Result<(), Fail> {
+    let pct: i32 = param_s32(def, values, "speed_percent", at)?;
+    if pct < 0 {
+        return Err(Refusal::new(Kind::BadValue, format!("behavior stationary_movement.speed_percent must be >= 0, got {pct}"))
+            .at_change(at)
+            .at_card(def.id)
+            .into());
+    }
+    let old: String = st.resolve_and_wire_data(base_pack, n, MOVEMENT_PARAM, at)?;
+    let raw: Vec<u8> = st
+        .bymls
+        .get(&old)
+        .ok_or(E::Format("stationary_movement: MovementParam missing"))?
+        .1
+        .write()?;
+    match stats::movement(&raw, i64::from(pct))? {
+        Some(new_bytes) => {
+            if let Some((_, by)) = st.bymls.get_mut(&old) {
+                *by = By::parse(&new_bytes)?;
+            }
+        }
+        None => {
+            notes.push(Note { change: at, text: format!("stationary_movement: speed_percent={pct} changed nothing") });
+        }
+    }
+    Ok(())
+}
+
+const QUIET_PRES: &str = "Component/BattlePresentationParam/EnemyNoBattleBgm.game__component__BattlePresentationParam.bgyml";
+
+fn apply_quiet_bgm(
+    def: &BehaviorCardDef,
+    base_pack: &[Entry],
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+    notes: &mut Vec<Note>,
+) -> Result<(), Fail> {
+    let enabled: bool = param_bool(def, values, "enabled", at)?;
+    if !enabled {
+        notes.push(Note { change: at, text: "quiet_bgm is disabled, nothing changed".to_string() });
+        return Ok(());
+    }
+    let e: &Entry = find_entry(base_pack, QUIET_PRES)?;
+    let by: By = By::parse(&e.data)?;
+    if by.root.get(bgm::BGM).is_some() || by.root.get(bgm::PARENT).is_some() {
+        return Err(E::Format("quiet_bgm: quiet battle presentation names a parent or a song").into());
+    }
+    let dst: String = format!("{}{}.game__component__BattlePresentationParam.bgyml", bgm::DIR, n.enemy);
+    st.bymls.insert(QUIET_PRES.to_string(), (dst.clone(), by));
+    st.set_actor_ref(bgm::REF, &dst);
+    Ok(())
+}
+
+const LL_EAT_GRAPH: &str = "AI/Enemy_LikeLike.action.BasicAttack.module.ainb";
+const LL_DIE_GRAPH: &str = "AI/Enemy_LikeLike.action.die.module.ainb";
+const LL_UTILITY_GRAPH: &str = "AI/Enemy_LikeLike.utility.root.ainb";
+const LL_RIDER: &str = "ExecuteLikeLikeRiderMessage";
+const LL_COUNT: &str = "QueryGetPouchContentNumByActorName";
+const LL_POUCH: &str = "OneShotAddOrRemovePouchContent";
+const LL_GET_BOOL: &str = "QueryGetGameDataBool";
+const LL_GET_STRUCT: &str = "QueryGetNonStructGameDataStruct";
+const LL_GET_GROUP: &str = "IsGet";
+const LL_SET_TEXT: &str = "ExecuteBlackboardSetString";
+const LL_TABLE_KEY: &str = "Drop__DropTableOverWrite";
+const LL_SPARKLES: [&str; 3] = ["Eat_Success", "ライト_00", "ライト_01"];
+const LL_IDLE: &str = "ExecuteGenericDummyAction";
+const LL_SEQUENCE: u16 = 2;
+const LL_BY_NUMBER: u16 = 1;
+const LL_STATE: u16 = 500;
+
+fn ll_text_const(a: &mut Ainb, s: &str) -> Vec<u8> {
+    a.pool.add(s).to_le_bytes().to_vec()
+}
+
+fn ll_idle(a: &mut Ainb, seed: &str) -> Res<usize> {
+    a.add_node(&Spec::node(LL_IDLE, seed))
+}
+
+fn ll_count(a: &mut Ainb, seed: &str, shield: &str) -> Res<usize> {
+    let name: Vec<u8> = ll_text_const(a, shield);
+    a.add_node(&Spec::query(LL_COUNT, seed).idle(3, "ActorName", name).out(0, "Num"))
+}
+
+fn ll_owned(a: &mut Ainb, seed: &str, shield: &str) -> Res<usize> {
+    let group: Vec<u8> = ll_text_const(a, LL_GET_GROUP);
+    let struct_seed: String = format!("{seed} struct");
+    let mut st: Spec<'_> = Spec::node(LL_GET_STRUCT, &struct_seed)
+        .prop(1, "DispError", hook::flag(true))
+        .prop(1, "OutputOnlyOnEnter", hook::flag(false))
+        .idle(0, "GameDataIndex", (-1i32).to_le_bytes().to_vec())
+        .idle(1, "IsDirect", hook::flag(false))
+        .constant(3, "GameDataFullName", group)
+        .out_ptr("Value", "");
+    st.role = QUERY;
+    let parent: usize = a.add_node(&st)?;
+    let name: Vec<u8> = ll_text_const(a, shield);
+    let mut b: Spec<'_> = Spec::node(LL_GET_BOOL, seed)
+        .prop(1, "DispError", hook::flag(true))
+        .prop(1, "OutputOnlyOnEnter", hook::flag(false))
+        .idle(0, "GameDataIndex", (-1i32).to_le_bytes().to_vec())
+        .constant(3, "GameDataName", name)
+        .linked_ptr("ParentStruct", "", parent)
+        .out(1, "Value");
+    b.role = QUERY;
+    a.add_node(&b)
+}
+
+fn ll_change(a: &mut Ainb, seed: &str, shield: &str, by: i32, shown: bool) -> Res<usize> {
+    let actor: Vec<u8> = ll_text_const(a, &format!("Work/Actor/{shield}.engine__actor__ActorParam.gyml"));
+    let reason: Vec<u8> = ll_text_const(a, "Put");
+    let spec: Spec<'_> = Spec::node(LL_POUCH, seed)
+        .prop(1, "ExecuteEveryFrame", hook::flag(false))
+        .constant(0, "Num", by.to_le_bytes().to_vec())
+        .idle(1, "IsEquipDirect", hook::flag(false));
+    let spec: Spec<'_> = if shown { spec.constant(1, "IsGetEvent", hook::flag(true)) } else { spec.idle(1, "IsGetEvent", hook::flag(false)) };
+    a.add_node(&spec.constant(3, "Actor", actor).constant(3, "Reason", reason))
+}
+
+fn ll_pick_drop(a: &mut Ainb, seed: &str, name: &str) -> Res<usize> {
+    let key: Vec<u8> = ll_text_const(a, LL_TABLE_KEY);
+    let value: Vec<u8> = ll_text_const(a, name);
+    a.add_node(
+        &Spec::node(LL_SET_TEXT, seed)
+            .prop(0, "BlackboardType", 1i32.to_le_bytes().to_vec())
+            .prop(1, "ExecuteOnce", hook::flag(false))
+            .prop(1, "IsIgnoreNotExistsError", hook::flag(false))
+            .prop(3, "BlackboardKey", key)
+            .constant(3, "String", value),
+    )
+}
+
+fn ll_by_number(a: &mut Ainb, seed: &str, num: usize, none: usize, some: usize) -> Res<usize> {
+    let mut s: Spec<'_> = Spec::composite(LL_BY_NUMBER, seed)
+        .prop(0, "CalculateTiming", vec![0; 4])
+        .prop(0, "InputValue", vec![0; 4])
+        .prop(1, "ChildFrameSync", hook::flag(false))
+        .prop(1, "IsNoSelectIfSameInstance", hook::flag(false))
+        .prop(1, "IsNoSelectWhenChildBusy", hook::flag(false))
+        .linked(0, "Input", num, 0)
+        .kid(none, "")
+        .kid(some, "");
+    s.link_extra = 8;
+    let i: usize = a.add_node(&s)?;
+    let at: usize = a.params[i].pl[2][1] as usize;
+    for k in 0..2 {
+        a.params[i].plugs[at + k].extra = vec![0; 8];
+    }
+    Ok(i)
+}
+
+fn ll_sequence(a: &mut Ainb, seed: &str, first: usize, then: usize) -> Res<usize> {
+    a.add_node(
+        &Spec::composite(LL_SEQUENCE, seed)
+            .prop(0, "BusyPolicy", vec![0; 4])
+            .prop(0, "NumLoop", vec![0; 4])
+            .prop(0, "PlayPolicy", vec![0; 4])
+            .prop(0, "ResultPolicy", vec![0; 4])
+            .prop(1, "IsDelayJudge", hook::flag(false))
+            .prop(1, "IsLoop", hook::flag(false))
+            .prop(1, "IsUpdateNextInFrame", hook::flag(true))
+            .kid(first, "")
+            .kid(then, ""),
+    )
+}
+
+fn ll_has_predation(a: &Ainb, from: usize) -> bool {
+    let mut seen: Vec<usize> = Vec::new();
+    let mut todo: Vec<usize> = vec![from];
+    while let Some(i) = todo.pop() {
+        if seen.contains(&i) {
+            continue;
+        }
+        seen.push(i);
+        if a.el_name(i) == "OneShotEnemyRequestPredationEatDamageToPlayer" {
+            return true;
+        }
+        todo.extend(a.params[i].group(2).iter().map(|p| p.a as usize));
+    }
+    false
+}
+
+pub(crate) fn patch_storage_eaten(a: &mut Ainb, shields: &[&str]) -> Res<()> {
+    let site: usize = (0..a.els.len())
+        .find(|&i| {
+            let kids: &[Plug] = a.params[i].group(2);
+            a.el_type(i) == LL_STATE && kids.len() == 3 && {
+                let enter: usize = kids[0].a as usize;
+                a.el_name(enter) == "ExecuteBlackboardSetBool"
+                    && a.prop_str(enter, "BlackboardKey") == Some("RestraintEnemy_IsEnableGuts")
+                    && ll_has_predation(a, kids[1].a as usize)
+            }
+        })
+        .ok_or(E::Format("shield_storage_ai: the Like Like eating state is not where it was, the game files differ"))?;
+    let at: usize = a.params[site].pl[2][1] as usize;
+    let enter: u32 = a.params[site].plugs[at].a;
+    let mut next: usize = ll_idle(a, "ootrr mega take take none")?;
+    for (idx, s) in shields.iter().enumerate().rev() {
+        if s.is_empty() {
+            continue;
+        }
+        let gone: usize = ll_change(a, &format!("ootrr mega take take {idx} remove"), s, -1, false)?;
+        let num: usize = ll_count(a, &format!("ootrr mega take take {idx} count"), s)?;
+        next = ll_by_number(a, &format!("ootrr mega take take {idx} has"), num, next, gone)?;
+    }
+    let both: usize = ll_sequence(a, "ootrr mega eaten", next, enter as usize)?;
+    a.params[site].plugs[at].a = both as u32;
+    Ok(())
+}
+
+pub(crate) fn patch_storage_died(a: &mut Ainb, shields: &[&str], tables: &[&str]) -> Res<()> {
+    let drops: Vec<usize> = a.find_els("OneShotDropReserveDropItemCreate");
+    let [drop] = drops.as_slice() else {
+        return Err(E::Format("shield_storage_ai: the Like Like death graph does not create its drop once, the game files differ"));
+    };
+    let mut top: usize = *drop;
+    loop {
+        match a.parent_of(top) {
+            Ok((p, _)) => {
+                if a.el_type(p) == LL_SEQUENCE {
+                    top = p;
+                    break;
+                }
+                top = p;
+            }
+            Err(_) => return Err(E::Format("shield_storage_ai: the death graph has no sequence above its drop, the game files differ")),
+        }
+    }
+    let (parent, pos): (usize, usize) = a.parent_of(top).map_err(|_| E::Format("shield_storage_ai: the death sequence has no single parent, the game files differ"))?;
+    let mut next: usize = ll_idle(a, "ootrr mega give give none")?;
+    for (idx, s) in shields.iter().enumerate().rev() {
+        if s.is_empty() {
+            continue;
+        }
+        let tbl: &str = tables.get(idx).copied().unwrap_or("");
+        let back: usize = if tbl.is_empty() {
+            let add: usize = ll_change(a, &format!("ootrr mega give give {idx} add"), s, 1, true)?;
+            let mut names: Vec<&str> = fx::PARTS.iter().map(|p| p.0).collect();
+            names.extend(LL_SPARKLES);
+            fx::with_cues(a, &format!("ootrr mega give give {idx} shown"), add, &names)?
+        } else {
+            ll_pick_drop(a, &format!("ootrr mega give give {idx} drop"), tbl)?
+        };
+        let num: usize = ll_count(a, &format!("ootrr mega give give {idx} count"), s)?;
+        let lost: usize = ll_by_number(a, &format!("ootrr mega give give {idx} lost"), num, back, next)?;
+        let had: usize = ll_owned(a, &format!("ootrr mega give give {idx} owned"), s)?;
+        next = a.add_node(&hook::switch(&format!("ootrr mega give give {idx} had"), had, lost, next))?;
+    }
+    let both: usize = ll_sequence(a, "ootrr mega died", next, top)?;
+    a.params[parent].plugs[pos].a = both as u32;
+    Ok(())
+}
+
+pub(crate) fn patch_storage_no_backup(a: &mut Ainb, never_frames: f32) -> Res<usize> {
+    let mut n: usize = 0;
+    for i in 0..a.els.len() {
+        if a.el_type(i) == 0
+            && a.el_name(i) == backup::TIMER
+            && a.prop_f32(i, "CountFrames") == Some(backup::FRAMES)
+            && a.prop_f32(i, "RandomAddCountFrames") == Some(backup::RANDOM_FRAMES)
+        {
+            a.set_prop_f32(i, "CountFrames", never_frames)?;
+            n += 1;
+        }
+    }
+    Ok(n)
+}
+
+pub(crate) fn patch_storage_quiet(a: &mut Ainb, never_frames: f32) -> Res<()> {
+    let nodes: Vec<usize> = a.find_els(LL_RIDER);
+    let [rider] = nodes.as_slice() else {
+        return Err(E::Format("shield_storage_ai: the Like Like utility graph does not read the rider message once, the game files differ"));
+    };
+    let (root, pos): (usize, usize) = a.parent_of(*rider).map_err(|_| E::Format("shield_storage_ai: the rider message node has no single parent, the game files differ"))?;
+    let at: usize = pos - a.params[root].pl[2][1] as usize;
+    let switch: usize = a.params[root].group(2).get(at + 1).map(|p| p.a as usize).ok_or(E::Format("shield_storage_ai: the rider message has no switch after it, the game files differ"))?;
+    if a.el_type(switch) != hook::SWITCH {
+        return Err(E::Format("shield_storage_ai: the node after the rider message is not its switch, the game files differ"));
+    }
+    a.params[root].remove_plug(2, at + 1)?;
+    a.params[root].remove_plug(2, at)?;
+    patch_storage_no_backup(a, never_frames)?;
+    Ok(())
+}
+
+fn apply_shield_storage_ai(def: &BehaviorCardDef, base_pack: &[Entry], n: &Names, st: &mut State, at: usize, values: &[(String, J)]) -> Result<(), Fail> {
+    let s1: String = param_str(def, values, "shield_1", at)?;
+    let s2: String = param_str(def, values, "shield_2", at)?;
+    let s3: String = param_str(def, values, "shield_3", at)?;
+    let t1: String = param_str(def, values, "drop_table_1", at)?;
+    let t2: String = param_str(def, values, "drop_table_2", at)?;
+    let t3: String = param_str(def, values, "drop_table_3", at)?;
+    let never_frames: f32 = param_f32(def, values, "disable_backup_frames", at)?;
+    let shields: [&str; 3] = [s1.as_str(), s2.as_str(), s3.as_str()];
+    let tables: [&str; 3] = [t1.as_str(), t2.as_str(), t3.as_str()];
+
+    let eat_new: String = st.ensure_ainb(base_pack, n, LL_EAT_GRAPH)?;
+    if let Some((_, a)) = st.ainbs.get_mut(LL_EAT_GRAPH) {
+        patch_storage_eaten(a, &shields)?;
+    }
+    st.repoint_ainb(base_pack, n, LL_EAT_GRAPH, &eat_new, &mut BS::new())?;
+
+    let die_new: String = st.ensure_ainb(base_pack, n, LL_DIE_GRAPH)?;
+    if let Some((_, a)) = st.ainbs.get_mut(LL_DIE_GRAPH) {
+        patch_storage_died(a, &shields, &tables)?;
+    }
+    st.repoint_ainb(base_pack, n, LL_DIE_GRAPH, &die_new, &mut BS::new())?;
+
+    let util_new: String = st.ensure_ainb(base_pack, n, LL_UTILITY_GRAPH)?;
+    if let Some((_, a)) = st.ainbs.get_mut(LL_UTILITY_GRAPH) {
+        patch_storage_quiet(a, never_frames)?;
+    }
+    st.repoint_ainb(base_pack, n, LL_UTILITY_GRAPH, &util_new, &mut BS::new())?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf as PB;
@@ -855,7 +1866,7 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 7);
+        assert_eq!(all.len(), 16);
         let slope: &BehaviorCardDef = find("slope_alignment").unwrap();
         assert_eq!(slope.params.len(), 7);
         assert_eq!(slope.params[0].default.to_json(), J::Num(40.0));
@@ -872,6 +1883,15 @@ mod tests {
         assert_eq!(roam.params.len(), 4);
         let green: &BehaviorCardDef = find("bubble_free_flight_ai").unwrap();
         assert_eq!(green.params.len(), 7);
+        assert_eq!(find("knight_wake").unwrap().params.len(), 5);
+        assert_eq!(find("system_range_perception").unwrap().params.len(), 6);
+        assert_eq!(find("sight_cone").unwrap().params.len(), 2);
+        assert_eq!(find("beamos_statue_sleep").unwrap().params.len(), 10);
+        assert_eq!(find("harmless_attack").unwrap().params.len(), 2);
+        assert_eq!(find("restraint_grip").unwrap().params.len(), 2);
+        assert_eq!(find("stationary_movement").unwrap().params.len(), 1);
+        assert_eq!(find("quiet_bgm").unwrap().params.len(), 1);
+        assert_eq!(find("shield_storage_ai").unwrap().params.len(), 7);
         assert!(find("no_such_card").is_none());
     }
 
