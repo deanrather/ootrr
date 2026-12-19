@@ -1,3 +1,4 @@
+use std::cmp::Ordering as Cmp;
 use std::collections::{BTreeMap as BM, BTreeSet as BS, HashMap as HM, VecDeque as VD};
 use std::time::{Duration as Dur, Instant as Inst};
 
@@ -50,6 +51,7 @@ pub(crate) struct Group {
     pub(crate) actors: BM<String, Vec<String>>,
     pub(crate) pins: BM<String, Pins>,
     pub(crate) flags: BM<String, (String, u32)>,
+    gyaml: BM<String, String>,
 }
 
 impl Group {
@@ -61,6 +63,9 @@ impl Group {
             };
             if let Some(p) = n.get("actor").and_then(|a| a.get("dec_hash")).and_then(Json::as_str) {
                 g.actors.entry(p.to_string()).or_default().push(id.to_string());
+                if let Some(gy) = n.get("actor").and_then(|a| a.get("gyaml")).and_then(Json::as_str) {
+                    g.gyaml.insert(p.to_string(), gy.to_string());
+                }
                 let mut ps: Pins = Pins::default();
                 for (k, side) in [("ins", Side::In), ("outs", Side::Out)] {
                     for pin in arr(n.get(k)) {
@@ -217,6 +222,74 @@ impl Live {
     }
 }
 
+pub(crate) struct Row {
+    key: String,
+    placement: String,
+    distance: Option<f64>,
+}
+
+#[derive(Default)]
+pub(crate) struct Listed {
+    rows: Vec<Row>,
+    pub(crate) capped: bool,
+}
+
+impl Listed {
+    pub(crate) fn of(result: &Json) -> Listed {
+        let mut rows: Vec<Row> = Vec::new();
+        for a in arr(result.get("actors")) {
+            if let (Some(k), Some(p)) = (a.get("key").and_then(Json::as_str), a.get("placement").and_then(Json::as_str)) {
+                rows.push(Row { key: k.to_string(), placement: p.to_string(), distance: a.get("distance").and_then(Json::as_f64) });
+            }
+        }
+        Listed { rows, capped: result.get("capped").and_then(Json::as_bool) == Some(true) }
+    }
+}
+
+pub(crate) type Groups = Vec<(String, Group)>;
+
+const PROXY: &str = "EventProxyRequestActor";
+
+fn nearer(a: Option<f64>, b: Option<f64>) -> Cmp {
+    match (a, b) {
+        (Some(x), Some(y)) => x.total_cmp(&y),
+        (Some(_), None) => Cmp::Less,
+        (None, Some(_)) => Cmp::Greater,
+        (None, None) => Cmp::Equal,
+    }
+}
+
+pub(crate) fn active(groups: &[(String, Group)], l: &Listed, changed: &HM<u32, i64>) -> Vec<Json> {
+    let mut near: HM<&str, Option<f64>> = HM::new();
+    for r in &l.rows {
+        let d: &mut Option<f64> = near.entry(r.placement.as_str()).or_insert(r.distance);
+        if nearer(r.distance, *d) == Cmp::Less {
+            *d = r.distance;
+        }
+    }
+    let mut out: Vec<(Option<f64>, &str, Json)> = Vec::new();
+    for (key, g) in groups {
+        let mut on: Vec<(Option<f64>, &str)> = g.actors.keys().filter_map(|p| near.get(p.as_str()).map(|d| (*d, p.as_str()))).collect();
+        on.sort_by(|a, b| nearer(a.0, b.0));
+        let Some(&(distance, first)) = on.first() else {
+            continue;
+        };
+        let name = |p: &str| g.gyaml.get(p).map_or("", String::as_str);
+        let actor: &str = on.iter().map(|(_, p)| name(p)).find(|n| *n != PROXY).unwrap_or_else(|| name(first));
+        let last: Option<i64> = g.flags.values().filter_map(|(_, h)| changed.get(h)).max().copied();
+        let j: Json = Json::obj()
+            .with("key", key.as_str().into())
+            .with("actor", actor.into())
+            .with("loaded", Json::Int(on.len() as i64))
+            .with("of", Json::Int(g.actors.len() as i64))
+            .with("distance", distance.map_or(Json::Null, Json::Num))
+            .with("changed", last.map_or(Json::Null, Json::Int));
+        out.push((distance, key.as_str(), j));
+    }
+    out.sort_by(|a, b| nearer(a.0, b.0).then_with(|| a.1.cmp(b.1)));
+    out.into_iter().map(|(_, _, j)| j).collect()
+}
+
 #[derive(Debug, PartialEq)]
 pub(crate) enum Step {
     List,
@@ -268,18 +341,19 @@ impl Reader {
         Step::Read(k, p)
     }
 
+    pub(crate) fn on_map(&mut self, map: &str) {
+        self.map = Some(map.to_string());
+    }
+
     pub(crate) fn refused(&mut self, now: Inst) {
         (self.list, self.listed_at) = (false, Some(now));
     }
 
-    pub(crate) fn listed(&mut self, g: &Group, result: &Json, now: Inst) -> BS<String> {
+    pub(crate) fn listed(&mut self, g: &Group, l: &Listed, now: Inst) -> BS<String> {
         self.rows.clear();
-        for a in arr(result.get("actors")) {
-            let (Some(k), Some(p)) = (a.get("key").and_then(Json::as_str), a.get("placement").and_then(Json::as_str)) else {
-                continue;
-            };
-            if g.actors.contains_key(p) && self.gone.get(p).map(String::as_str) != Some(k) {
-                self.rows.push((k.to_string(), p.to_string()));
+        for r in &l.rows {
+            if g.actors.contains_key(&r.placement) && self.gone.get(&r.placement) != Some(&r.key) {
+                self.rows.push((r.key.clone(), r.placement.clone()));
             }
         }
         let present: BS<String> = self.rows.iter().map(|(_, p)| p.clone()).collect();
@@ -447,9 +521,9 @@ mod tests {
         assert_eq!(ch.first().and_then(|c| c.get("seq")), Some(&Json::Int(2)));
     }
 
-    fn list(rows: &[(&str, &str)]) -> Json {
+    fn list(rows: &[(&str, &str)]) -> Listed {
         let a: Vec<String> = rows.iter().map(|(k, p)| format!(r#"{{"key":"{k}","type":"Npc","placement":"{p}"}}"#)).collect();
-        parse(&format!(r#"{{"actors":[{{"key":"1.2","placement":null}},{}]}}"#, a.join(","))).unwrap()
+        Listed::of(&parse(&format!(r#"{{"actors":[{{"key":"1.2","placement":null}},{}]}}"#, a.join(","))).unwrap())
     }
 
     #[test]
@@ -476,7 +550,7 @@ mod tests {
         let mut rd: Reader = Reader::new("x");
         assert_eq!(rd.next(None, Inst::now()), Step::List);
         let r: Json = parse(r#"{"actors":[{"key":"4.1","placement":16200660570320895454},{"key":"6.1","placement":"123"},{"key":"5.1","placement":"16200660570320895454"}]}"#).unwrap();
-        assert_eq!(rd.listed(&g, &r, Inst::now()), BS::from(["16200660570320895454".to_string()]));
+        assert_eq!(rd.listed(&g, &Listed::of(&r), Inst::now()), BS::from(["16200660570320895454".to_string()]));
         assert_eq!(rd.next(None, Inst::now()), Step::Read("5.1".to_string(), "16200660570320895454".to_string()));
     }
 
@@ -614,5 +688,53 @@ mod tests {
         )
         .unwrap();
         assert_eq!(Group::of(&rec).hexes(), vec!["0xd94b20d8".to_string()]);
+    }
+
+    fn made(rows: &[(&str, &str, &str)]) -> Group {
+        let n: Vec<String> = rows.iter().map(|(id, p, gy)| format!(r#"{{"id":"{id}","params":{{}},"ins":[],"outs":[],"actor":{{"gyaml":"{gy}","dec_hash":"{p}"}}}}"#)).collect();
+        Group::of(&parse(&format!(r#"{{"nodes":[{},{{"id":"9","params":{{"GameDataNameBool":"GoronCity_BombHitsGoron006"}},"ins":[],"outs":[]}}],"wires":[]}}"#, n.join(","))).unwrap())
+    }
+
+    fn seen(rows: &[(&str, Option<f64>)], capped: bool) -> Listed {
+        let mut a: Vec<String> = rows.iter().map(|(p, d)| format!(r#"{{"key":"{p}.1","placement":"{p}","distance":{}}}"#, d.map_or("null".to_string(), |d| d.to_string()))).collect();
+        a.push(r#"{"key":"1.2","placement":null,"distance":0.5}"#.to_string());
+        Listed::of(&parse(&format!(r#"{{"capped":{capped},"actors":[{}]}}"#, a.join(","))).unwrap())
+    }
+
+    fn keys(v: &[Json]) -> Vec<&str> {
+        v.iter().filter_map(|j| j.get("key").and_then(Json::as_str)).collect()
+    }
+
+    #[test]
+    fn feat_a_group_is_in_use_with_one_loaded_actor_and_out_with_none() {
+        let groups: Groups = vec![("in".to_string(), made(&[("1", "11", "Npc_A"), ("2", "12", "Npc_B")])), ("out".to_string(), made(&[("1", "21", "Npc_C")]))];
+        let got: Vec<Json> = active(&groups, &seen(&[("12", Some(3.0)), ("12", Some(2.5))], true), &HM::new());
+        assert_eq!(got, vec![parse(r#"{"key":"in","actor":"Npc_B","loaded":1,"of":2,"distance":2.5,"changed":null}"#).unwrap()]);
+        assert!(seen(&[], true).capped && !seen(&[], false).capped);
+    }
+
+    #[test]
+    fn feat_active_groups_come_nearest_first_then_by_key_with_no_distance_last() {
+        let g = |p: &str| made(&[("1", p, "Npc_A")]);
+        let groups: Groups = vec![("d".to_string(), g("4")), ("c".to_string(), g("3")), ("b".to_string(), g("2")), ("a".to_string(), g("1"))];
+        let got: Vec<Json> = active(&groups, &seen(&[("1", None), ("2", Some(9.0)), ("3", Some(1.0)), ("4", Some(9.0))], false), &HM::new());
+        assert_eq!(keys(&got), ["c", "b", "d", "a"]);
+        assert_eq!(got[3].get("distance"), Some(&Json::Null));
+    }
+
+    #[test]
+    fn feat_a_group_is_named_by_its_nearest_actor_that_is_not_an_event_proxy() {
+        let groups: Groups = vec![("g".to_string(), made(&[("1", "1", PROXY), ("2", "2", "Npc_Far"), ("3", "3", "Npc_Gone")]))];
+        let got: Vec<Json> = active(&groups, &seen(&[("1", Some(1.0)), ("2", Some(8.0))], false), &HM::new());
+        assert_eq!(got[0].get("actor").and_then(Json::as_str), Some("Npc_Far"));
+        let only: Groups = vec![("g".to_string(), made(&[("1", "1", PROXY)]))];
+        assert_eq!(active(&only, &seen(&[("1", Some(1.0))], false), &HM::new())[0].get("actor").and_then(Json::as_str), Some(PROXY));
+    }
+
+    #[test]
+    fn feat_changed_is_the_last_change_of_a_flag_the_group_names() {
+        let groups: Groups = vec![("g".to_string(), made(&[("1", "1", "Npc_A")]))];
+        let changed: HM<u32, i64> = HM::from([(0xd94b20d8, 1700), (0x1, 9999)]);
+        assert_eq!(active(&groups, &seen(&[("1", Some(1.0))], false), &changed)[0].get("changed"), Some(&Json::Int(1700)));
     }
 }

@@ -8,9 +8,9 @@
         },
         "locations": {
             "Pierre": "is_adult and Bonooru and scarecrow_behavior != 'free'",
-            "LH Sun": "'Water Temple Clear' and can_use(Bow)",
+            "LH Sun": "'Water Temple Cleared' and can_use(Bow)",
             # A field Poe's chest on the lake shore, reached once the lake is refilled (tester run).
-            "LH Poe Chest": "is_adult and 'Water Temple Clear'",
+            "LH Poe Chest": "is_adult and 'Water Temple Cleared'",
             "LH Freestanding PoH": "
                 is_adult and (can_use(Scarecrow) or here(can_plant_bean))",
             "LH Ruto's Letter": "is_child and can_dive",
@@ -33,13 +33,13 @@
         },
         "exits": {
             "Hyrule Field": "True",
-            "Zoras Domain": "is_child and can_dive or (is_adult and 'Water Temple Clear' and (can_dive or can_use(Iron_Boots)))",
+            "Zoras Domain": "is_child and can_dive or (is_adult and 'Water Temple Cleared' and (can_dive or can_use(Iron_Boots)))",
             "LH Owl Flight": "is_child",
             "LH Lab": "True",
             # The seemingly redundant `plant_beans` check is to allow supplementary searches, which can't collect events, to use this path.
             "LH Fishing Island": "
                 is_child or can_use(Scarecrow) or
-                here(can_plant_bean) or plant_beans or 'Water Temple Clear'",
+                here(can_plant_bean) or plant_beans or 'Water Temple Cleared'",
             "Water Temple Lobby": "
                 is_adult and Hookshot and
                 (Iron_Boots or ((Longshot or logic_water_hookshot_entry) and (Progressive_Scale, 2)))",

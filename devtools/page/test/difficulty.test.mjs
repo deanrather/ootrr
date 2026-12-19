@@ -572,7 +572,7 @@ test("enemy grid dynamically displays kinds.length, filters by search, and sorts
   assert.equal(sortedNames[0], "Custom Dark Link");
 });
 
-test("Save posts { weights, ranks } and Export posts {} with clear feedback", async () => {
+test("Save posts { weights, ranks } with clear feedback", async () => {
   const payload = sampleDifficultyPayload();
   const calls = [];
   const { win, dom, dataDom } = loadScripts({
@@ -592,17 +592,6 @@ test("Save posts { weights, ranks } and Export posts {} with clear feedback", as
             weights_path: "data/enemy_mode_weights.json",
             weights: body.weights,
             updated_ranks: body.ranks
-          })
-        };
-      }
-      if (url === "/api/enemies/export" && method === "POST") {
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({
-            target: "wt/ootrr/er-v2",
-            export: { code: 0, lines: ["exported 5 files"] },
-            check: { code: 0, lines: ["0 errors"] }
           })
         };
       }
@@ -628,14 +617,6 @@ test("Save posts { weights, ranks } and Export posts {} with clear feedback", as
   assert.match(dom.byId("eq-action-msg").textContent, /Saved weights \+ 1 kind rank/);
   assert.match(dom.byId("eq-subtitle").textContent, /0 changes/);
 
-  await dom.byId("eq-export-btn").click();
-  const postExp = calls.find(c => c.url === "/api/enemies/export" && c.method === "POST");
-  assert.ok(postExp);
-  assert.deepEqual(JSON.parse(JSON.stringify(postExp.body)), {});
-  assert.match(dom.byId("eq-action-msg").textContent, /Exported & checked cleanly/);
-  assert.match(dom.byId("eq-export-out").textContent, /Export \(exit 0\)/);
-  assert.match(dom.byId("eq-export-out").textContent, /Checker \(exit 0\)/);
-
   const zeroEdit = JSON.parse(dom.byId("eq-json-box").value);
   for (let i = 1; i <= 10; i++) zeroEdit.enemy_mode_weights.easy[String(i)] = 0;
   dom.byId("eq-json-box").value = JSON.stringify(zeroEdit);
@@ -647,7 +628,7 @@ test("Save posts { weights, ranks } and Export posts {} with clear feedback", as
   assert.match(dom.byId("eq-action-msg").textContent, /Easy weights must sum to more than 0/);
 });
 
-test("data.js keeps enemy_rando_difficulty un-gated, hides export when can_export is false, hands groups to RomFS, opens score_manager (and legacy ui_manager), and toggles Sources popover", async () => {
+test("data.js keeps enemy_rando_difficulty un-gated, hands groups to RomFS, opens score_manager (and legacy ui_manager), and toggles Sources popover", async () => {
   const textOf = node => {
     if (typeof node === "string") return node;
     if (!node || typeof node !== "object") return "";
@@ -675,7 +656,7 @@ test("data.js keeps enemy_rando_difficulty un-gated, hides export when can_expor
     windowExtra: { LONGSHOT_MOD: false },
     fetchMock: async url => {
       if (url === "/api/enemies/difficulty") {
-        return { ok: true, status: 200, json: async () => ({ ...JSON.parse(JSON.stringify(payload)), can_export: false }) };
+        return { ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(payload)) };
       }
       if (url === "/api/tables/summary") return { ok: true, status: 200, json: async () => tablesPayload };
       throw new Error("unexpected " + url);
@@ -691,7 +672,6 @@ test("data.js keeps enemy_rando_difficulty un-gated, hides export when can_expor
   assert.equal(offCtx.dataDom.clr.hidden, true);
   assert.equal(offCtx.dataDom.goalbar.style.display, "none");
   assert.ok(offCtx.dom.byId("eq-root"));
-  assert.equal(offCtx.dom.byId("eq-export-btn").hidden, true);
 
   let diffLoads = 0;
   let scoreOpens = 0;
@@ -708,7 +688,7 @@ test("data.js keeps enemy_rando_difficulty un-gated, hides export when can_expor
         openLogic: (sub, filter) => logicCalls.push({ sub, filter }),
         openRomfs: (sub, filter) => romfsCalls.push({ sub, filter })
       },
-      ScoreWeights: {
+      ScoreFrame: {
         open: async () => { scoreOpens++; },
         reload: async () => { scoreReloads++; }
       }
@@ -716,7 +696,7 @@ test("data.js keeps enemy_rando_difficulty un-gated, hides export when can_expor
     fetchMock: async url => {
       if (url === "/api/enemies/difficulty") {
         diffLoads++;
-        return { ok: true, status: 200, json: async () => ({ ...JSON.parse(JSON.stringify(payload)), can_export: true }) };
+        return { ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(payload)) };
       }
       if (url === "/api/tables/summary") return { ok: true, status: 200, json: async () => tablesPayload };
       throw new Error("unexpected " + url);
@@ -732,7 +712,6 @@ test("data.js keeps enemy_rando_difficulty un-gated, hides export when can_expor
   assert.equal(onCtx.dataDom.clr.hidden, true);
   assert.equal(onCtx.dataDom.goalbar.style.display, "none");
   assert.ok(onCtx.dom.byId("eq-root"));
-  assert.equal(onCtx.dom.byId("eq-export-btn").hidden, false);
   assert.equal(diffLoads, 1);
 
   await onCtx.win.DataStudio.reload();
@@ -788,8 +767,8 @@ test("data.js keeps enemy_rando_difficulty un-gated, hides export when can_expor
   assert.equal(onCtx.dataDom.helpPop.hidden, false);
   assert.equal(onCtx.dataDom.helpBtn.classList.contains("on"), true);
   assert.equal(onCtx.dataDom.helpPop.querySelector("h4").textContent, "Sources");
-  assert.match(textOf(onCtx.dataDom.helpPop), /Reads from:.*setting_heat_entropy\.json/);
-  assert.match(textOf(onCtx.dataDom.helpPop), /Writes to:.*setting_heat_entropy\.json/);
+  assert.match(textOf(onCtx.dataDom.helpPop), /Reads from:.*setting_scores\.json/);
+  assert.match(textOf(onCtx.dataDom.helpPop), /Writes to:.*setting_scores\.json/);
 
   onCtx.dom.doc.dispatch("click", { target: onCtx.dataDom.table });
   assert.equal(onCtx.dataDom.helpPop.hidden, true);
@@ -862,7 +841,6 @@ test("saveChanges preserves in-flight weight and rank edits and surfaces weights
 test("saveBtn title adapts to data_source (data_dir vs modkit)", async () => {
   const payload = sampleDifficultyPayload();
   payload.data_source = "data_dir";
-  payload.can_export = false;
   const { dom, win, dataDom } = loadScripts({
     files: ["difficulty.js"],
     fetchMock: async url => {
@@ -872,7 +850,6 @@ test("saveBtn title adapts to data_source (data_dir vs modkit)", async () => {
   });
   await win.DifficultyTab.render(dataDom.table);
   assert.match(dom.byId("eq-save-btn").title, /--data/);
-  assert.equal(dom.byId("eq-export-btn").hidden, true);
 });
 
 test("Placements sub-tab renders canonical Swappable Placements Goal progress bar, defaults to In Goal, and filters all chips", async () => {

@@ -50,3 +50,16 @@
 .ng-wire.ng-diff-removed .ng-line { stroke: #ff6b6b; stroke-dasharray: 5 4; opacity: 0.7; }
 .ng-node.ng-search-hit:not(.ng-selected) .ng-body { stroke: #ffe066; stroke-width: 3.5; }
 .ng-node.ng-annotated:not(.ng-selected) .ng-body { stroke: #ff79c6; stroke-width: 3; stroke-dasharray: 4 2; }
+.ng-live { pointer-events: none; }
+.ng-live-box { fill: none; stroke: #ffc94d; stroke-width: 2.5; }
+.ng-live-inferred .ng-live-box { stroke-dasharray: 6 4; }
+.ng-live-gone .ng-live-box { stroke: #9aa0b0; stroke-dasharray: 2 4; }
+.ng-node.ng-live-gone:not(.ng-dim) { opacity: 0.55; }
+.ng-live-flash { fill: rgba(255, 201, 77, 0.45); stroke: #fff3c4; stroke-width: 3; animation: ng-live-flash 1.5s ease-out forwards; }
+@keyframes ng-live-flash { from { opacity: 1; } to { opacity: 0; } }
+.ng-lv, .ng-lv-line { font: bold 11px sans-serif; paint-order: stroke; stroke: #1b1d22; stroke-width: 4px; stroke-linejoin: round; }
+.ng-lv-read { fill: #ffc94d; }
+.ng-lv-inferred { fill: #ffc94d; font-style: italic; font-weight: normal; }
+.ng-lv-line { fill: #f2e6c2; font-weight: normal; pointer-events: auto; }
+.ng-wire.ng-live-on .ng-line { stroke: #a6ff4d; stroke-width: 3.5; stroke-dasharray: none; }
+.ng-wire.ng-live-guess .ng-line { stroke-dasharray: 8 5; }

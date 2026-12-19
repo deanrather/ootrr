@@ -45,7 +45,7 @@ pub mod tests {
         let pr: Prep = placed(d, s, g, plando);
         let (p, w, pl): (&Plan, &World, &Placement) = (&pr.p, &pr.w, &pr.base);
         let gd: &Data = pr.owned.as_ref().unwrap_or(d);
-        let souls: Vec<(&str, &str)> = g.seed_file.placements.iter().filter(|(_, i)| is_item(i)).map(|(l, i)| (l.as_str(), i.as_str())).collect();
+        let souls: Vec<(&str, &str)> = g.seed_file.placements.iter().filter(|(_, i)| is_item(i) && !crate::enemy_souls::is_item(i)).map(|(l, i)| (l.as_str(), i.as_str())).collect();
         assert_eq!(souls.len(), p.souls.bosses().len(), "{souls:?}");
         for b in p.souls.bosses() {
             assert_eq!(souls.iter().filter(|x| x.1 == b.item).count(), 1, "{}", b.item);
@@ -253,7 +253,7 @@ pub mod tests {
         s
     }
 
-    fn plando_entries() -> Vec<crate::slice::plando::Entry> {
+    pub fn plando_entries() -> Vec<crate::slice::plando::Entry> {
         PLANDO.iter().map(|(l, i, _)| crate::slice::plando::parse(&format!("{l}={i}")).unwrap()).collect()
     }
 
@@ -804,8 +804,9 @@ pub mod tests {
             }
         };
         let added: Vec<u64> = new.iter().map(hash).filter(|h| !old.iter().any(|o| hash(o) == *h)).collect();
-        let want: Vec<u64> = crate::boss_souls::flags(Mode::All).iter().map(|f| crate::ap::saved::hash(f) as u64).collect();
-        assert_eq!(new.len(), old.len() + want.len(), "only the nine soul rows are added");
+        // Every seed also adds the flag of Biggoron's one gift.
+        let want: Vec<u64> = crate::boss_souls::flags(Mode::All).iter().map(|f| crate::ap::saved::hash(f) as u64).chain([crate::ap::saved::hash(crate::open_world::trade::GIVEN) as u64]).collect();
+        assert_eq!(new.len(), old.len() + want.len(), "only the nine soul rows and Biggoron's are added");
         assert_eq!(added.len(), want.len());
         assert!(want.iter().all(|h| added.contains(h)));
         let rst: crate::rsizetable::Rst = crate::rsizetable::Rst::parse(&rf.zs.decompress(&std::fs::read(romfs.join(crate::rsizetable::TABLE_PATH)).unwrap()).unwrap()).unwrap();

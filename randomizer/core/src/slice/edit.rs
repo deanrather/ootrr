@@ -147,6 +147,10 @@ pub fn start_state(d: &Data, seed: &SeedFile, p: &crate::slice::support::Plan) -
     }
     // Always: the Kokiri intro, the first field owl and the clock gates.
     ops.extend(crate::open_world::zelda::new_game(!p.gates.zelda));
+    // Always: the adult Goron City intro is skipped with Link the Goron already rolling, and the
+    // grotto sign puzzle's wrong chest stands from the start.
+    ops.extend(crate::open_world::rolling_goron::new_game());
+    ops.extend(crate::open_world::gc_signs::new_game());
     if p.gates.forest == crate::slice::support::Forest::Open {
         ops.extend(crate::story_skip::deku());
     }
@@ -570,6 +574,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
         scrub_jobs: &scrub_jobs,
         scrub_rows,
         traps: &traps,
+        door: bosses.as_ref(),
     };
     crate::slice::stages::run(&mut rf, &c, &mut more)?;
     // Ground spots whose actor kept no saved row get one when another pickup stands there.
@@ -675,6 +680,8 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     // Bugs drop without the empty-bottle lock: a filled first bottle never unlocks them.
     crate::difficulty::lottery::stage_free_bugs(&mut rf, &mut late, &work)?;
     let (difficulty_notes, swapped_leevers): (Vec<String>, bool) = crate::difficulty::worked_mode(&mut rf, &pk, &p.difficulty, &seed.seed, &crate::enemy_rando::swap_plando::parse_all(&seed.enemies)?, p.enemy_souls_mode, &mut late)?;
+    let mut difficulty_notes: Vec<String> = difficulty_notes;
+    difficulty_notes.extend(crate::difficulty::gold_presence::worked(&mut rf, &pk, p.gold_souls, &mut late)?);
     if p.enhanced_camera {
         crate::enhanced_camera::worked(&mut rf, &pk, &mut late)?;
     }
@@ -729,6 +736,10 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
         crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::story_skip::MIDO_FLOW, crate::story_skip::cut_mido_scene)?;
     }
     crate::crater_sheik::stage_flow(&mut rf, &mut late, &work)?;
+    if p.area_intros {
+        // The Market, Zora's Domain and Lon Lon Ranch intros: cut from their first-visit events.
+        crate::area_intros::stage_flows(&mut rf, &mut late, &work)?;
+    }
     crate::fairy_prices::stage(&mut rf, &mut late, &work, p.rewards.fairy_prices, seed)?;
     if p.bridge {
         late.extend(crate::deku_bridge::worked(&mut rf, &pk)?);
@@ -756,11 +767,14 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     if seed.placements.contains_key(crate::flow_extra::goron_pot::LOC) {
         crate::story_skip::stage_goron_pot_give(&mut rf, &mut late, &work, &give_for(crate::flow_extra::goron_pot::LOC))?;
     }
+    if p.child_wallet {
+        crate::story_skip::stage_late_file(&mut rf, &mut late, &work, crate::child_wallet::pot::PACK, crate::child_wallet::pot::patch)?;
+    }
     if p.master_sword {
         crate::master_sword::stage(&mut rf, &mut late, &work, &give_for(crate::master_sword::LOC))?;
     }
     if p.sot_swap {
-        crate::sot_swap::stage(&mut rf, &mut late, &work, &p.door)?;
+        crate::sot_swap::stage(&mut rf, &mut late, &work, &p.door, p.age, p.ageless.master_sword)?;
     }
     if let Some(b) = &bosses {
         crate::boss_shuffle::stage(&mut rf, &mut late, &work, b, p.qol.navi != crate::qol::navi_return::Mode::Off)?;
@@ -869,6 +883,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     if p.fast {
         crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::fast::reveal::GIVE_FLOW, crate::fast::reveal::patch_give)?;
     }
+    crate::ageless::stage(&mut rf, &mut late, &work, &p.ageless, p.master_sword)?;
     let giant: bool = p.difficulty.gate_list().iter().any(|g| g.new_kind == crate::difficulty::gates::LEEVER_GIANT);
     let custom_placed: crate::custom_enemies::Placed = crate::custom_enemies::scan_placed(&mut rf, &late, giant, swapped_leevers)?;
     let sized_placed: Vec<(String, crate::difficulty::size_data::Tier)> = match p.difficulty.sizes()? {
@@ -956,8 +971,13 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     } else {
         Vec::new()
     };
+    let (skin_files, skin_lines): (usize, Vec<String>) = crate::custom_enemies::skin::write(&mut rf, &pk, &mut rst)?;
+    extra += skin_files;
     if let Some(t) = p.difficulty.sizes()? {
         extra += crate::difficulty::size_place::write(&mut rf, &pk, &mut rst, &sized_placed, t, p.difficulty.pin_life())?;
+    }
+    if p.difficulty.visible {
+        extra += crate::difficulty::invisible::write(&mut rf, &pk, &mut rst)?;
     }
     if p.open.epona {
         extra += crate::open_world::write_epona_event(&mut rf, &pk, &mut rst)?;
@@ -982,7 +1002,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
             crate::debug_names::stage_sweep(&mut rf, &d, &work, &mut tail)?;
         }
         // Dungeon items on the ground and at Gold Skulltulas credit their dungeon after the get.
-        crate::dungeon_credit::gets::stage_key_credit(&mut rf, &work, &mut tail, &key_cs)?;
+        crate::dungeon_credit::gets::stage_key_credit(&mut rf, &work, &mut tail, &key_cs, bosses.as_ref())?;
         let listed: Vec<crate::dungeon_credit::gets::LocCredit> = flow_cs.iter().filter(|c| !crate::flow_extra::scripted(&c.loc)).cloned().collect();
         crate::dungeon_credit::gets::stage_credit_flows(&mut rf, &d, &work, &mut tail, &listed, &sales)?;
         crate::dungeon_credit::gets::stage_credit_chests(&mut rf, &d, &work, &mut tail, &chest_cs)?;
@@ -1200,8 +1220,12 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
         notes.extend(volvagia_lines.iter().map(|l| format!("  {l}")));
     }
     if !mega_lines.is_empty() {
-        notes.push("Mega Like Likes, files made:".to_string());
+        notes.push("Storage Like Likes, files made:".to_string());
         notes.extend(mega_lines.iter().map(|l| format!("  {l}")));
+    }
+    if !skin_lines.is_empty() {
+        notes.push("Custom enemies in recolours of their own:".to_string());
+        notes.extend(skin_lines.iter().map(|l| format!("  {l}")));
     }
     if let Some((_, a)) = &loads {
         notes.push(format!("{} events now load the flows their edited events call:", a.len()));
@@ -1332,7 +1356,7 @@ mod tests {
             return;
         };
         let d: Data = Data::load().unwrap();
-        let j: crate::json::Json = crate::json::parse(r#"{"mega_like_likes": true, "enemy_regen": true, "fairy_helps_enemies": true, "enemy_backup": true, "enemies_respawn_sooner": true, "more_enemies": 200, "enemy_gates": true, "enemy_spawn_combo": true, "enemy_randomizer": true, "boss_minibosses": true, "boss_minions": true, "volvagia_roams": true, "random_fuses": true, "fireball_storms": true}"#).unwrap();
+        let j: crate::json::Json = crate::json::parse(r#"{"mega_like_likes": true, "no_bottles_in_combat": true, "enemy_health": 300, "enemy_regen": true, "fairy_helps_enemies": true, "enemy_backup": true, "enemies_respawn_sooner": true, "more_enemies": 200, "enemy_gates": true, "enemy_spawn_combo": true, "enemy_randomizer": true, "boss_minibosses": true, "boss_minions": true, "volvagia_roams": true, "random_fuses": true, "fireball_storms": true}"#).unwrap();
         let loaded: crate::settings::Loaded = crate::settings::Settings::from_json(&j).unwrap();
         assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
         let s: crate::settings::Settings = loaded.settings;
@@ -1347,6 +1371,14 @@ mod tests {
             let megas: Vec<&Node> = y.root.get("Actors").and_then(|a| a.as_arr()).unwrap().iter().filter(|a| a.get("Gyaml").and_then(|v| v.as_str()) == Some(crate::custom_enemies::likelike_storage::CLASS)).collect();
             assert_eq!(megas.len(), 3, "{m}");
             assert!(megas.iter().all(|a| a.get("Scale").is_none()), "{m}");
+            let signs: usize = y.root.get("Actors").and_then(|a| a.as_arr()).unwrap().iter().filter(|a| a.get("Name").and_then(|v| v.as_str()) == Some(crate::custom_enemies::likelike_sign::LABEL) && a.get("Gyaml").and_then(|v| v.as_str()) == Some(crate::custom_enemies::likelike_sign::SIGN)).count();
+            assert_eq!(signs, 1, "{m}");
+        }
+        for (code, _) in crate::custom_enemies::likelike_sign::TEXTS {
+            let z: Vec<u8> = std::fs::read(b.root.join("romfs").join(format!("Mals/{code}.Product.110.sarc.zs"))).unwrap();
+            let es: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.zs.decompress(&z).unwrap()).unwrap();
+            let msg: crate::msbt::Msbt = crate::msbt::parse(&crate::sarc::get(&es, crate::custom_enemies::likelike_sign::FILE).unwrap().data).unwrap();
+            assert!(msg.find(crate::custom_enemies::likelike_sign::LABEL).is_some(), "{code}");
         }
         let mut timers = |class: &str| -> Vec<f32> {
             let z: Vec<u8> = std::fs::read(b.root.join("romfs").join(crate::custom_enemies::likelike_storage::pack_of(class))).unwrap();
@@ -1356,6 +1388,20 @@ mod tests {
         };
         assert_eq!(timers(crate::custom_enemies::likelike_storage::BASE), vec![crate::difficulty::backup::FRAMES]);
         assert_eq!(timers(crate::custom_enemies::likelike_storage::CLASS), vec![crate::custom_enemies::likelike_storage::NEVER]);
+        let mut pack = |class: &str| -> Vec<crate::sarc::Entry> {
+            let z: Vec<u8> = std::fs::read(b.root.join("romfs").join(crate::custom_enemies::likelike_storage::pack_of(class))).unwrap();
+            crate::sarc::parse(&rf.zs.decompress(&z).unwrap()).unwrap()
+        };
+        let life = |es: &[crate::sarc::Entry], class: &str| -> Option<Node> {
+            Byml::parse(&crate::sarc::get(es, &crate::custom_enemies::likelike_storage::life_file(class)).unwrap().data).unwrap().root.get("MaxLife").cloned()
+        };
+        let own: Vec<crate::sarc::Entry> = pack(crate::custom_enemies::likelike_storage::CLASS);
+        let plain: Vec<crate::sarc::Entry> = pack(crate::custom_enemies::likelike_storage::BASE);
+        assert_eq!(life(&own, crate::custom_enemies::likelike_storage::CLASS), Some(Node::I32(1)));
+        assert!(matches!(life(&plain, crate::custom_enemies::likelike_storage::BASE), Some(Node::I32(n)) if n > 1));
+        let quiet: String = crate::custom_enemies::likelike_storage::present_file(crate::custom_enemies::likelike_storage::CLASS);
+        assert!(crate::difficulty::battle_bgm::silent(&own, &quiet, 0).unwrap());
+        assert!(!crate::difficulty::battle_bgm::silent(&plain, &crate::custom_enemies::likelike_storage::present_file(crate::custom_enemies::likelike_storage::LOUD), 0).unwrap());
         let _ = std::fs::remove_dir_all(&load);
     }
 

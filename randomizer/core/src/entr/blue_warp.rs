@@ -161,12 +161,12 @@ fn entry(f: &Flow, name: &str) -> Option<u16> {
     f.entries.iter().find(|e| e.name == name).map(|e| e.main)
 }
 
-fn set_flag(f: &mut Flow, flag: &str, next: u16) -> Res<u16> {
+fn set_flag(f: &mut Flow, flag: &str, v: bool, next: u16) -> Res<u16> {
     let (a, x): (u16, u16) = slot(f, DATA, SET_BOOL)?;
     let items: Vec<(String, Val)> = vec![
         ("Index".to_string(), Val::Int(-1)),
         ("GameDataName".to_string(), Val::Str(flag.to_string())),
-        ("Value".to_string(), Val::Bool(TRUE)),
+        ("Value".to_string(), Val::Bool(if v { TRUE } else { 0 })),
     ];
     f.push_as(PREFIX, Kind::Action { next, actor: a, act: x, params: Some(Cont { items }) })
 }
@@ -191,7 +191,7 @@ fn writes_only(f: &mut Flow, i: u16, then: u16, done: &mut BM<u16, u16>, depth: 
                 f.push_as(PREFIX, Kind::Action { next: rest, actor, act, params })?
             } else if actor_name == SCENE && named.as_ref().is_some_and(|n| n.1 == TRANSITION) {
                 let scene: String = text(f, i as usize, "EventName").ok_or(E::Format("blue warp: a scene has no name"))?;
-                set_flag(f, &format!("HavePlayedEvent.{scene}"), rest)?
+                set_flag(f, &format!("HavePlayedEvent.{scene}"), true, rest)?
             } else {
                 rest
             }
@@ -260,7 +260,7 @@ fn arrival_writes(f: &mut Flow, rows: &HM<String, Row>, boot: &str, then: u16) -
         return writes_only(f, main, then, &mut BM::new(), 0);
     }
     if row.stem.starts_with("Dm_") {
-        return set_flag(f, &format!("HavePlayedEvent.{boot}"), then);
+        return set_flag(f, &format!("HavePlayedEvent.{boot}"), true, then);
     }
     Err(E::Msg(format!("blue warp: the arrival event {boot} is in {}, which is not known", row.stem)))
 }
@@ -309,7 +309,7 @@ fn change_for(f: &mut Flow, change: &Kind, preload: Option<&Kind>, to: &Landing)
     f.push_as(PREFIX, load)
 }
 
-fn repoint(f: &mut Flow, from: u16, to: u16) {
+pub(crate) fn repoint(f: &mut Flow, from: u16, to: u16) {
     for e in f.events.iter_mut() {
         let hit = |x: &mut u16| {
             if *x == from {
@@ -528,7 +528,7 @@ fn credit_writes(f: &mut Flow, orig: &Flow, rows: &HM<String, Row>, door: usize,
                     Some((_, boot, _)) => arrival_writes(f, rows, boot, then)?,
                     None => {
                         let rest: u16 = credit_writes(f, orig, rows, door, next, then, done, depth + 1)?;
-                        set_flag(f, &format!("HavePlayedEvent.{scene}"), rest)?
+                        set_flag(f, &format!("HavePlayedEvent.{scene}"), true, rest)?
                     }
                 }
             } else {
@@ -599,14 +599,18 @@ fn door_quest_reads(orig: &Flow, i: usize, door: usize) -> Res<Option<bool>> {
     Ok(Some(new == crate::boss_shuffle::arena::always(a.tag, true) || new.contains("_Before")))
 }
 
-/// The dungeon `door` is cleared by `boss`, which stands behind its door: the writes of `door`'s
-/// own ending, then the flag that `boss`'s warp ran, then `then`.
 fn credit(f: &mut Flow, orig: &Flow, rows: &HM<String, Row>, boss: usize, door: usize, then: u16) -> Res<u16> {
-    let tag: &str = crate::boss_shuffle::arena::ARENAS[boss].tag;
-    let ran: u16 = set_flag(f, &crate::boss_shuffle::arena::done(tag), then)?;
+    let mark: String = crate::boss_shuffle::arena::done(crate::boss_shuffle::arena::ARENAS[boss].tag);
+    let mut ran: u16 = set_flag(f, &mark, true, then)?;
+    for (_, flag, v) in crate::boss_shuffle::arena::HOME.iter().filter(|h| h.0 == door) {
+        ran = set_flag(f, flag, *v, ran)?;
+    }
     let name: &str = BOSS_WARPS[door].1;
     let main: u16 = entry(orig, name).ok_or_else(|| E::Msg(format!("blue warp: the ending flow has no {name}")))?;
-    credit_writes(f, orig, rows, door, main, ran, &mut BM::new(), 0)
+    let first: u16 = credit_writes(f, orig, rows, door, main, ran, &mut BM::new(), 0)?;
+    let (actor, query): (u16, u16) = query_slot(f, DATA, "EventQueryIsGameDataBool")?;
+    let params: Cont = Cont { items: vec![("Index".to_string(), Val::Int(-1)), ("GameDataName".to_string(), Val::Str(mark))] };
+    f.push_as(PREFIX, Kind::Switch { actor, query, cases: vec![Case { val: 0, ev: then }, Case { val: 1, ev: first }], params: Some(params) })
 }
 
 /// The warp of a boss behind another dungeon's door no longer ends its own dungeon: its chain
@@ -853,7 +857,13 @@ mod tests {
         }
     }
 
-    fn reached(f: &Flow, name: &str, age: u32) -> Vec<usize> {
+    fn asks_done(f: &Flow, i: usize, tag: &str) -> bool {
+        use crate::boss_shuffle::arena::{done, exp, Ask};
+        let asked: Option<String> = text(f, i, "GameDataName");
+        [done(tag), exp(tag, Ask::Equal, 3), exp(tag, Ask::After, 2)].iter().any(|x| asked.as_deref() == Some(x.as_str()))
+    }
+
+    fn reached(f: &Flow, name: &str, age: u32, run: Option<(&str, bool)>) -> Vec<usize> {
         let mut seen: Vec<bool> = vec![false; f.events.len()];
         let mut todo: Vec<u16> = vec![entry(f, name).unwrap()];
         while let Some(i) = todo.pop() {
@@ -862,12 +872,106 @@ mod tests {
                 continue;
             }
             seen[i] = true;
-            match (&f.events[i].kind, who(f, i)) {
-                (Kind::Switch { cases, .. }, Some((PLAYER, IS_CHILD))) => todo.extend(cases.iter().filter(|c| c.val == age).map(|c| c.ev)),
+            let pick: Option<u32> = match (who(f, i), run) {
+                (Some((PLAYER, IS_CHILD)), _) => Some(age),
+                (Some((DATA, _)), Some((tag, v))) if asks_done(f, i, tag) => Some(u32::from(!v)),
+                _ => None,
+            };
+            match (&f.events[i].kind, pick) {
+                (Kind::Switch { cases, .. }, Some(val)) => todo.extend(cases.iter().filter(|c| c.val == val).map(|c| c.ev)),
                 (k, _) => todo.extend(k.nexts()),
             }
         }
         (0..seen.len()).filter(|&i| seen[i]).collect()
+    }
+
+    fn writes(f: &Flow, at: &[usize]) -> BS<String> {
+        let mut out: BS<String> = BS::new();
+        for &i in at.iter().filter(|&&i| !f.events[i].name.starts_with(crate::boss_shuffle::PREFIX)) {
+            let (actor_name, act_name): (&str, &str) = who(f, i).unwrap_or(("", ""));
+            let what: Option<String> = match &f.events[i].kind {
+                Kind::Sub { flow, entry: e, .. } if !is_navi(&f.events[i].kind) => Some(format!("sub {flow}:{e}")),
+                Kind::Action { params, .. } if [DATA, STEPS, CLOCK].contains(&actor_name) || (actor_name, act_name) == (SCENE, TRANSITION) => Some(format!("{act_name} {params:?}")),
+                _ => None,
+            };
+            out.extend(what);
+        }
+        out
+    }
+
+    fn leaves(f: &Flow, at: &[usize]) -> BS<String> {
+        at.iter().filter(|&&i| who(f, i) == Some((SYSTEM, CHANGE))).filter_map(|&i| text(f, i, "NextBanc")).filter(|m| m != "SageRoom").collect()
+    }
+
+    fn all_moved(rf: &mut Romfs) -> Vec<([usize; 8], Vec<[Landing; 2]>, Bf)> {
+        let cat: Cat = load().unwrap();
+        let rows: HM<String, Row> = table(rf).unwrap();
+        let mut out: Vec<([usize; 8], Vec<[Landing; 2]>, Bf)> = Vec::new();
+        for to_boss in [[1, 2, 0, 4, 5, 6, 7, 3], [7, 6, 5, 4, 3, 2, 1, 0]] {
+            let p: crate::boss_shuffle::Pairing = crate::boss_shuffle::Pairing { to: to_boss };
+            let src: [usize; 8] = std::array::from_fn(|b| p.from(b));
+            assert!((0..8).all(|b| src[b] != b));
+            let to: Vec<[Landing; 2]> = landings(rf, &cat, &Layout::vanilla(), &src).unwrap();
+            let mut b: Bf = vanilla(rf);
+            crate::boss_shuffle::patch_endings(&mut b).unwrap();
+            patch(&mut b, &to, &rows, &src).unwrap();
+            out.push((src, to, b));
+        }
+        out
+    }
+
+    #[test]
+    fn bug_a_second_blue_warp_of_a_boss_behind_another_door_credits_that_dungeon_again() {
+        let Some(mut rf) = real() else {
+            return;
+        };
+        let mut bad: Vec<String> = Vec::new();
+        let mut walks: usize = 0;
+        for (src, to, b) in all_moved(&mut rf) {
+            let f: &Flow = flow(&b);
+            for boss in 0..8 {
+                let (name, tag): (&str, &str) = (BOSS_WARPS[boss].1, crate::boss_shuffle::arena::ARENAS[boss].tag);
+                for a in 0..2u32 {
+                    let at: Vec<usize> = reached(f, name, a, Some((tag, true)));
+                    for w in writes(f, &at) {
+                        bad.push(format!("{name} behind the {} door, age {a}: {w}", BOSSES[src[boss]]));
+                    }
+                    let want: BS<String> = BS::from([to[boss][a as usize].banc.clone()]);
+                    assert_eq!(leaves(f, &at), want, "{name} behind the {} door, age {a}", BOSSES[src[boss]]);
+                    walks += 1;
+                }
+            }
+        }
+        eprintln!("repeat warps walked: {walks}, writes reached: {}", bad.len());
+        assert_eq!(walks, 32);
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    #[test]
+    fn feat_a_first_blue_warp_of_a_boss_behind_another_door_still_makes_every_credit_write() {
+        let Some(mut rf) = real() else {
+            return;
+        };
+        let quests: [&str; 8] = ["Get_StoneOfForest", "Get_StoneOfFire", "Get_StoneOfWater", "SageOfForest", "SageOfFire", "SageOfWater", "SageOfShadow", "SageOfSpirit"];
+        let mut walks: usize = 0;
+        for (src, _, b) in all_moved(&mut rf) {
+            let f: &Flow = flow(&b);
+            for boss in 0..8 {
+                let (name, tag): (&str, &str) = (BOSS_WARPS[boss].1, crate::boss_shuffle::arena::ARENAS[boss].tag);
+                for a in 0..2u32 {
+                    let first: BS<String> = writes(f, &reached(f, name, a, Some((tag, false))));
+                    let any: BS<String> = writes(f, &reached(f, name, a, None));
+                    let lost: Vec<&String> = any.difference(&first).collect();
+                    assert!(lost.is_empty(), "{name} behind the {} door, age {a}, a first warp skips {lost:#?}", BOSSES[src[boss]]);
+                    let done: String = crate::boss_shuffle::arena::done(tag);
+                    assert!(first.iter().any(|w| w.contains(&format!("\"{done}\""))), "{name} age {a} never marks its warp as run");
+                    assert!(first.iter().any(|w| w.contains(&format!("\"{}\"", quests[src[boss]])) && w.contains("\"Complete\"")), "{name} age {a}: {first:#?}");
+                    walks += 1;
+                }
+            }
+        }
+        eprintln!("first warps walked: {walks}");
+        assert_eq!(walks, 32);
     }
 
     /// Under a few door pairings, the warp of every boss ends the dungeon whose door led to it,
@@ -901,7 +1005,7 @@ mod tests {
                     let got: BS<String> = steps_done(f, name, a);
                     // An own landing plays the dungeon's own arrival, which completes the quest.
                     assert!(to[boss][a as usize].own || got.contains(quests[c]), "{name} behind {} {a}: {got:?}", quests[c]);
-                    let at: Vec<usize> = reached(f, name, a);
+                    let at: Vec<usize> = reached(f, name, a, None);
                     assert!(at.iter().any(|&i| f.events[i].name.starts_with("OOTRRReward")), "{name} {a} gives no reward");
                     if c == boss {
                         continue;

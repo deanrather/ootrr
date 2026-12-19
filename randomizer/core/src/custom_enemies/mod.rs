@@ -4,12 +4,14 @@ pub mod beamos;
 pub mod big_octo;
 pub mod bubble;
 pub mod darklink;
+pub mod dodongo;
 pub mod flare_dancer;
 pub mod floormaster_mini;
 pub mod gerudo;
 pub mod guay;
 pub mod knuckles;
 pub mod leevers;
+pub mod likelike_sign;
 pub mod likelike_storage;
 pub mod mad_scrub;
 pub mod middle_boss_lizalfos;
@@ -18,6 +20,7 @@ pub mod moblin_spear;
 pub mod pack;
 pub mod poe;
 pub mod readback;
+pub mod skin;
 pub mod skull_kid;
 pub mod stalchild;
 pub mod tektites;
@@ -67,8 +70,8 @@ fn write_tektites(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, placed: &[&s
     tektites::write(rf, pk, rst, &tektites::classes(placed))
 }
 
-pub const FAMILIES: [Family; 19] = [
-    Family { name: "leevers", base_of: leevers::base_of, sources: || vec![pack::pack_of(leevers::BASE), leevers::GLOBAL.to_string()], scan: Scan::Leevers, write: Write::Placed(leevers::write) },
+pub const FAMILIES: [Family; 20] = [
+    Family { name: "leevers", base_of: leevers::base_of, sources: || vec![pack::pack_of(leevers::BASE), pack::pack_of(leevers::GIANT_BASE), leevers::GLOBAL.to_string()], scan: Scan::Leevers, write: Write::Placed(leevers::write) },
     Family { name: "tektites", base_of: tektites::base_of, sources: || pairs(&tektites::PAIRS), scan: Scan::Seen(tektites::placed), write: Write::Placed(write_tektites) },
     Family { name: "knuckles", base_of: knuckles::base_of, sources: || pairs(&knuckles::PAIRS), scan: Scan::Seen(knuckles::placed), write: Write::Placed(knuckles::write) },
     Family { name: "gerudo", base_of: gerudo::base_of, sources: gerudo::sources, scan: Scan::Seen(gerudo::placed), write: Write::Placed(gerudo::write) },
@@ -99,6 +102,7 @@ pub const FAMILIES: [Family; 19] = [
         scan: Scan::Seen(floormaster_mini::placed),
         write: Write::Encounter(floormaster_mini::write),
     },
+    Family { name: "dodongo", base_of: dodongo::base_of, sources: dodongo::sources, scan: Scan::Seen(dodongo::placed), write: Write::Placed(dodongo::write) },
 ];
 
 pub fn base_of(g: &str) -> Option<&'static str> {
@@ -111,9 +115,11 @@ pub fn origin(g: &str) -> &str {
 
 pub fn sources() -> Vec<String> {
     let mut out: Vec<String> = volvagia::sources(&volvagia::SHAPE);
+    out.extend(likelike_storage::sources());
     for f in &FAMILIES {
         out.extend((f.sources)());
     }
+    out.extend(skin::sources());
     out
 }
 
@@ -187,7 +193,7 @@ mod tests {
     #[test]
     fn the_families_are_listed_once_each_in_the_order_they_are_written() {
         let names: Vec<&str> = FAMILIES.iter().map(|f| f.name).collect();
-        let want: [&str; 19] = [
+        let want: [&str; 20] = [
             "leevers",
             "tektites",
             "knuckles",
@@ -207,6 +213,7 @@ mod tests {
             "middle_boss_lizalfos",
             "beamos",
             "floormaster_mini",
+            "dodongo",
         ];
         assert_eq!(names, want);
         let late: Vec<&str> = FAMILIES.iter().filter(|f| matches!(f.write, Write::Encounter(_))).map(|f| f.name).collect();
@@ -240,7 +247,7 @@ mod tests {
     }
 
     #[test]
-    fn the_sources_are_those_of_every_family_and_of_volvagia() {
+    fn the_sources_are_those_of_every_family_of_volvagia_and_of_the_storage_like_like() {
         let all: Vec<String> = sources();
         let mut n: usize = 0;
         for f in &FAMILIES {
@@ -251,7 +258,9 @@ mod tests {
         }
         let v: Vec<String> = volvagia::sources(&volvagia::SHAPE);
         assert!(v.iter().all(|s| all.contains(s)));
-        assert_eq!(all.len(), n + v.len());
+        let l: Vec<String> = likelike_storage::sources();
+        assert!(l.iter().all(|s| all.contains(s)));
+        assert_eq!(all.len(), n + v.len() + l.len());
         assert!(all.contains(&leevers::GLOBAL.to_string()) && all.contains(&beamos::MODEL_SRC.to_string()) && all.contains(&skull_kid::DEATH_PROC.to_string()));
     }
 

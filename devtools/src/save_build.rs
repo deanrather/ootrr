@@ -21,7 +21,7 @@ const POS_SHORT: u32 = 0x8773_f02d;
 const RAD_Y: &str = "PlayerStatus.SavePosRadY";
 const MAP_ROT: &str = "Player_Rot_For_Map";
 
-const KEYS: [&str; 21] = [
+const KEYS: [&str; 22] = [
     "recipe_version",
     "name",
     "note",
@@ -38,6 +38,7 @@ const KEYS: [&str; 21] = [
     "rupees",
     "clear",
     "items",
+    "bottles",
     "ammo",
     "worn",
     "flags",
@@ -45,11 +46,10 @@ const KEYS: [&str; 21] = [
     "forget_keys",
 ];
 
-const NOT_HELD: [(&str, &str); 4] = [
+const NOT_HELD: [(&str, &str); 3] = [
     ("time", "the save has no time-of-day row: use the bridge time command after the load"),
     ("entrance", "the save has no entrance row: give a measured pos"),
     ("spawn", "the save has no spawn row: give a measured pos"),
-    ("bottles", "a bottle's contents are not written by this tool"),
 ];
 
 const BAGS: [&str; 3] = ["Small", "Medium", "Large"];
@@ -544,29 +544,72 @@ fn sync_player_gear(
             set_opt(s, hash_name("HavePreparedToPlayOcarina"), "HavePreparedToPlayOcarina", Val::Bool(!oc.is_empty()))?;
         }
     }
-    if touched.contains("Item_Bottle") {
-        if !own.get("Item_Bottle").copied().unwrap_or(false) {
-            for b in BOTTLES {
-                let iv: String = format!("PlayerStatus.AssignableItem.BottleInfo.{b}.IsValid");
-                let bi: String = format!("PlayerStatus.AssignableItem.BottleInfo.{b}.BottleItem");
-                let sn: String = format!("PouchData.{b}.StockNum");
-                set_opt(s, hash_name(&iv), &iv, Val::Bool(false))?;
-                set_opt(s, hash_name(&bi), &bi, Val::Enum(hash_name("Empty")))?;
-                set_opt(s, hash_name(&sn), &sn, Val::Int(0))?;
-            }
-        } else {
-            let any_valid: bool = BOTTLES[..4].iter().any(|b| {
-                let iv: String = format!("PlayerStatus.AssignableItem.BottleInfo.{b}.IsValid");
-                matches!(s.get(hash_name(&iv)), Some(Val::Bool(true)))
-            });
-            if !any_valid {
-                set_opt(s, hash_name("PouchData.BottleA.StockNum"), "PouchData.BottleA.StockNum", Val::Int(1))?;
-                set_opt(s, hash_name("PlayerStatus.AssignableItem.BottleInfo.BottleA.IsValid"), "PlayerStatus.AssignableItem.BottleInfo.BottleA.IsValid", Val::Bool(true))?;
-                set_opt(s, hash_name("PlayerStatus.AssignableItem.BottleInfo.BottleA.BottleItem"), "PlayerStatus.AssignableItem.BottleInfo.BottleA.BottleItem", Val::Enum(hash_name("Empty")))?;
-            }
-        }
-    }
     Ok(())
+}
+
+fn bottle_rows(b: &str) -> [String; 3] {
+    [
+        format!("PouchData.{b}.StockNum"),
+        format!("PlayerStatus.AssignableItem.BottleInfo.{b}.IsValid"),
+        format!("PlayerStatus.AssignableItem.BottleInfo.{b}.BottleItem"),
+    ]
+}
+
+fn parse_bottles(v: Option<&Json>, by_name: &HM<String, &Flag>) -> Res<Option<Vec<String>>> {
+    let a: &[Json] = match v {
+        None | Some(Json::Null) => return Ok(None),
+        Some(Json::Arr(a)) => a,
+        Some(_) => return Err(msg("bottles must be a list of contents, e.g. [\"Bug\", \"Empty\"]")),
+    };
+    if a.len() > BOTTLES.len() {
+        return Err(msg(format!("bottles lists {}: Link holds at most {}", a.len(), BOTTLES.len())));
+    }
+    let row: String = bottle_rows(BOTTLES[0])[2].clone();
+    let known: &[String] = match by_name.get(row.as_str()).map(|f| &f.body) {
+        Some(Body::Values(k)) if !k.is_empty() => k,
+        _ => return Err(msg(format!("the game's names give no values for {row}"))),
+    };
+    let mut out: Vec<String> = Vec::with_capacity(a.len());
+    for (i, x) in a.iter().enumerate() {
+        let Some(c) = x.as_str() else {
+            return Err(msg(format!("bottles entry {} is not a content name", i + 1)));
+        };
+        if !known.iter().any(|k| k == c) {
+            return Err(msg(format!("bottles: '{c}' is not a bottle content (known: {})", known.join(", "))));
+        }
+        out.push(c.to_string());
+    }
+    Ok(Some(out))
+}
+
+fn sync_bottles(
+    bottles: Option<Vec<String>>,
+    touched: &HS<String>,
+    own: &HM<String, bool>,
+    s: &mut Save,
+) -> Res<Vec<&'static str>> {
+    let held: Vec<&'static str> = BOTTLES
+        .into_iter()
+        .filter(|b| matches!(s.get(hash_name(&bottle_rows(b)[1])), Some(Val::Bool(true))))
+        .collect();
+    let fill: Option<Vec<String>> = match bottles {
+        Some(c) => Some(c),
+        None if !touched.contains("Item_Bottle") => None,
+        None if !own.get("Item_Bottle").copied().unwrap_or(false) => Some(Vec::new()),
+        None if held.is_empty() => Some(vec!["Empty".to_string()]),
+        None => None,
+    };
+    let Some(c) = fill else {
+        return Ok(held);
+    };
+    for (i, b) in BOTTLES.iter().enumerate() {
+        let [sn, iv, bi]: [String; 3] = bottle_rows(b);
+        let on: bool = i < c.len();
+        set_req(s, hash_name(&sn), &sn, Val::Int(i32::from(on)))?;
+        set_req(s, hash_name(&iv), &iv, Val::Bool(on))?;
+        set_req(s, hash_name(&bi), &bi, Val::Enum(hash_name(c.get(i).map_or("Empty", String::as_str))))?;
+    }
+    Ok(BOTTLES.into_iter().take(c.len()).collect())
 }
 
 fn apply_items_and_ammo(
@@ -575,10 +618,12 @@ fn apply_items_and_ammo(
     have: &HS<String>,
     own: &mut HM<String, bool>,
     has_ocarina_flag: bool,
-) -> Res<()> {
-    let (clear_is_gear, raw_clear): (bool, Vec<String>) = parse_clear(rec.get("clear"))?;
-    let items: Vec<String> = parse_str_list(rec.get("items"), "items")?;
+    by_name: &HM<String, &Flag>,
+) -> Res<Vec<&'static str>> {
+    let (clear_is_gear, mut raw_clear): (bool, Vec<String>) = parse_clear(rec.get("clear"))?;
+    let mut items: Vec<String> = parse_str_list(rec.get("items"), "items")?;
     let ammo: Vec<(String, i32)> = parse_ammo(rec.get("ammo"))?;
+    let bottles: Option<Vec<String>> = parse_bottles(rec.get("bottles"), by_name)?;
     for n in raw_clear.iter().chain(items.iter()).chain(ammo.iter().map(|x| &x.0)) {
         if !have.contains(n.as_str()) {
             return Err(msg(format!(
@@ -597,6 +642,14 @@ fn apply_items_and_ammo(
                 "the base save has no row for {n}: pick another base"
             )));
         }
+    }
+    match bottles.as_deref() {
+        Some([]) if items.iter().any(|n| n == "Item_Bottle") => {
+            return Err(msg("bottles is [] but items holds Item_Bottle: drop one"));
+        }
+        Some([]) => raw_clear.push("Item_Bottle".to_string()),
+        Some(_) => items.push("Item_Bottle".to_string()),
+        None => {}
     }
     let items_set: HS<String> = items.iter().cloned().collect();
     let clear: Vec<String> = raw_clear
@@ -655,7 +708,8 @@ fn apply_items_and_ammo(
         }
     }
     sync_expansions(&seen, own, s)?;
-    sync_player_gear(&seen, own, has_ocarina_flag, s)
+    sync_player_gear(&seen, own, has_ocarina_flag, s)?;
+    sync_bottles(bottles, &seen, own, s)
 }
 
 fn slot_item(s: &str) -> Option<String> {
@@ -674,6 +728,7 @@ fn apply_worn(
     have: &HS<String>,
     own: &HM<String, bool>,
     by_name: &HM<String, &Flag>,
+    held: &[&str],
 ) -> Res<()> {
     let worn: &[(String, Json)] = match rec.get("worn") {
         None | Some(Json::Null) => &[],
@@ -720,7 +775,14 @@ fn apply_worn(
         let Some(slot) = slot_val.as_str() else {
             return Err(msg("worn.slot must be a string or null"));
         };
-        if let Some(it) = slot_item(slot) {
+        if BOTTLES.iter().any(|b| *b == slot) {
+            if !held.iter().any(|b| *b == slot) {
+                let list: String = if held.is_empty() { "none".to_string() } else { held.join(", ") };
+                return Err(msg(format!(
+                    "slot item {slot} is not held (bottles held: {list}): add it to bottles"
+                )));
+            }
+        } else if let Some(it) = slot_item(slot) {
             if !have.contains(it.as_str()) {
                 return Err(msg(format!("unknown slot item '{slot}'")));
             }
@@ -963,8 +1025,8 @@ pub fn apply(rec: &Json, s: &mut Save, l: &FlagList) -> Res<(String, String, usi
         .get("flags")
         .and_then(Json::as_obj)
         .is_some_and(|m| m.iter().any(|(k, _)| k == "HavePreparedToPlayOcarina"));
-    apply_items_and_ammo(rec, s, &have, &mut own, has_ocarina_flag)?;
-    apply_worn(rec, &age, s, &have, &own, &by_name)?;
+    let held: Vec<&'static str> = apply_items_and_ammo(rec, s, &have, &mut own, has_ocarina_flag, &by_name)?;
+    apply_worn(rec, &age, s, &have, &own, &by_name, &held)?;
     apply_numbers(rec, s)?;
     apply_flags(rec, s, &by_name)?;
     apply_steps(rec, s, &by_name)?;
@@ -1443,6 +1505,89 @@ mod tests {
     }
 
     #[test]
+    fn feat_a_save_starts_with_filled_bottles() {
+        let (rt, _, _, _): (Save, String, String, usize) = run_apply(
+            r#"{"age":"child","map":"KokiriForest_Child","pos":[0,0,0],"bottles":["Bug","Empty"],"worn":{"weapon":null,"shield":null,"slot":"BottleA"}}"#,
+            &[],
+        )
+        .unwrap();
+        let save_maker: [(&str, &str); 17] = [
+            ("IsGet.Item_Bottle", "1"),
+            ("PouchData.BottleA.StockNum", "1"),
+            ("PlayerStatus.AssignableItem.BottleInfo.BottleA.IsValid", "1"),
+            ("PlayerStatus.AssignableItem.BottleInfo.BottleA.BottleItem", "Bug"),
+            ("PouchData.BottleB.StockNum", "1"),
+            ("PlayerStatus.AssignableItem.BottleInfo.BottleB.IsValid", "1"),
+            ("PlayerStatus.AssignableItem.BottleInfo.BottleB.BottleItem", "Empty"),
+            ("PouchData.BottleC.StockNum", "0"),
+            ("PlayerStatus.AssignableItem.BottleInfo.BottleC.IsValid", "0"),
+            ("PlayerStatus.AssignableItem.BottleInfo.BottleC.BottleItem", "Empty"),
+            ("PouchData.BottleD.StockNum", "0"),
+            ("PlayerStatus.AssignableItem.BottleInfo.BottleD.IsValid", "0"),
+            ("PlayerStatus.AssignableItem.BottleInfo.BottleD.BottleItem", "Empty"),
+            ("PouchData.BottleE.StockNum", "0"),
+            ("PlayerStatus.AssignableItem.BottleInfo.BottleE.IsValid", "0"),
+            ("PlayerStatus.AssignableItem.BottleInfo.BottleE.BottleItem", "Empty"),
+            ("PlayerStatus.AssignableItem.Child", "BottleA"),
+        ];
+        let mut bad: Vec<String> = Vec::new();
+        for (row, v) in save_maker {
+            let got: Option<Val> = rt.get(hash_name(row));
+            let want: Val = match got {
+                Some(Val::Int(_)) => Val::Int(v.parse().unwrap()),
+                Some(Val::Bool(_)) => Val::Bool(v == "1"),
+                _ => Val::Enum(hash_name(v)),
+            };
+            if got != Some(want) {
+                bad.push(format!("{row}: {got:?}, save_maker writes {v}"));
+            }
+        }
+
+        let l: &FlagList = flag_list().unwrap();
+        let mut s: Save = parse(&base_save_with(&[]), l).unwrap();
+        let at: &str = r#""age":"child","map":"KokiriForest_Child","pos":[0,0,0]"#;
+        for extra in [r#""bottles":["Fairy"]"#, r#""items":["Item_Bottle"],"worn":{"slot":"BottleA"}"#] {
+            apply(&json::parse(&format!("{{{at},{extra}}}")).unwrap(), &mut s, l).unwrap();
+        }
+        if s.get(hash_name(&bottle_rows("BottleA")[2])) != Some(Val::Enum(hash_name("Fairy"))) {
+            bad.push("bottles left out: the base's Fairy did not stay".to_string());
+        }
+        if s.get(hash_name("PlayerStatus.AssignableItem.Child")) != Some(Val::Enum(hash_name("BottleA"))) {
+            bad.push("bottles left out: worn.slot BottleA of a held bottle not written".to_string());
+        }
+        apply(&json::parse(&format!("{{{at},\"bottles\":[]}}")).unwrap(), &mut s, l).unwrap();
+        if s.get(hash_name("IsGet.Item_Bottle")) != Some(Val::Bool(false))
+            || BOTTLES.iter().any(|b| s.get(hash_name(&bottle_rows(b)[1])) != Some(Val::Bool(false)))
+        {
+            bad.push("bottles [] left a bottle".to_string());
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    #[test]
+    fn feat_a_wrong_bottles_list_is_refused_by_name() {
+        let at: &str = r#""age":"child","map":"KokiriForest_Child","pos":[0,0,0]"#;
+        let mut bad: Vec<String> = Vec::new();
+        for (extra, needle) in [
+            (r#""bottles":["Wine"]"#, "'Wine' is not a bottle content"),
+            (r#""bottles":["Bug","Bug","Bug","Bug","Bug","Bug"]"#, "bottles lists 6: Link holds at most 5"),
+            (r#""bottles":"Bug""#, "bottles must be a list"),
+            (r#""bottles":["Bug",3]"#, "bottles entry 2 is not a content name"),
+            (r#""bottles":[],"items":["Item_Bottle"]"#, "drop one"),
+            (r#""bottles":["Bug"],"worn":{"slot":"BottleB"}"#, "slot item BottleB is not held (bottles held: BottleA)"),
+            (r#""worn":{"slot":"BottleA"}"#, "slot item BottleA is not held (bottles held: none)"),
+        ] {
+            let rec: String = format!("{{{at},{extra}}}");
+            match run_apply(&rec, &[]) {
+                Err(e) if e.to_string().contains(needle) => {}
+                Err(e) => bad.push(format!("{extra}: {e}")),
+                Ok(_) => bad.push(format!("{extra}: accepted")),
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    #[test]
     fn key_where_and_forget_keys_match_game_names() {
         for (name, want) in [
             ("Obj_Pot_A_03@DodongoCavern_Static", (Some("DodongoCavern"), None)),
@@ -1500,7 +1645,6 @@ mod tests {
             (r#"{"time":1,"age":"child","map":"KokiriForest_Child","pos":[0,0,0]}"#, "time"),
             (r#"{"entrance":"x","age":"child","map":"KokiriForest_Child","pos":[0,0,0]}"#, "entrance"),
             (r#"{"spawn":0,"age":"child","map":"KokiriForest_Child","pos":[0,0,0]}"#, "spawn"),
-            (r#"{"bottles":[],"age":"child","map":"KokiriForest_Child","pos":[0,0,0]}"#, "bottles"),
             (r#"{}"#, "age must be child or adult (missing)"),
             (r#"{}"#, "map is missing"),
             (r#"{}"#, "pos must be [x, y, z] (missing)"),

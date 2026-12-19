@@ -30,6 +30,7 @@ target/release/ootrr-devtools <romfs_dir> --longshot-mod <longshot_mod_dir> --po
 | Tab | Guide | What it does |
 |---|---|---|
 | **Map** | [docs/map.md](docs/map.md) | 3D collision & actor viewer, mod diff overlay, linked actors, live game tracking / warp, Shift+Click multi-select, and CLI geometry tools |
+| **Files** | [docs/files.md](docs/files.md) | RomFS tree of every game folder and file, archives opened like folders, with readable names, folder descriptions from the layout file, and search |
 | **Graph** | [docs/graph.md](docs/graph.md) | Blueprint-style viewer for Map `AiGroups` (with foldable sub-modules), all Actor Packs, `Sequence/` & `AI/` graphs, `EventFlow` graphs, Trace Forward/Backward, and live vanilla vs `--mod` diffing |
 | **Data** | [docs/data.md](docs/data.md) | Live searchable tables for Enemy Kinds, Kill Tracker, Placements, Gates & AiGroups, and Checks |
 | **Flags** | [docs/flags.md](docs/flags.md) | Global `GameData` flag explorer (`Bool`, `BoolExp`, `Int`, Murmur3 hashes) showing every writer and reader across Banc, Logic, EventFlows, and Challenges |

@@ -1,27 +1,16 @@
-use std::collections::HashMap as Map;
-
 use crate::byml::{Byml, Node as Nd};
-use crate::custom_enemies::anchors;
+use crate::custom_enemies::anchors::{Link, Rig};
 use crate::custom_enemies::pack::{self as pk, Made};
-use crate::difficulty::ambush::{self as am, vec3 as v3};
-use crate::difficulty::extras::{fresh, gyaml as gy, pos, tally};
-use crate::enemy_rando::plan::{Add, Pick};
-use crate::enemy_rando::swap_plando::Entry as En;
 use crate::error::{Error as E, Res};
-use crate::flow_locations::dict_id;
 use crate::modpack::Pack;
-use crate::placement::hash_of as hof;
-use crate::rng::Rng;
 use crate::romfs::Romfs;
 use crate::rsizetable::Rst;
 use crate::sarc::Entry;
 use crate::staging::Out;
-use crate::zs;
 
 pub const BASE: &str = "Enemy_MiddleBoss_Lizalfos";
 pub const CLASS: &str = "Enemy_C_MiddleBossLizalfos";
 pub const KIND: &str = CLASS;
-pub const ANCHOR: &str = "DestinationAnchor";
 pub const SCAFFOLD: &str = "Scaffold";
 pub const RING_RADIUS: f32 = 2.0;
 
@@ -31,13 +20,17 @@ const BSA_REF: &str = "BSARef";
 const BRAIN_KEY: &str = "BrainAinPath";
 const OLD_BRAIN: &str = "Work/AI/Root/Enemy_MiddleBoss_Lizalfos.brain.root.ain";
 const NEW_BRAIN: &str = "Work/AI/Root/Enemy_Lizalfos.brain.root.ain";
-const OFFSETS: [[f32; 2]; 5] = [
-    [0.0, 0.0],
-    [RING_RADIUS, 0.0],
-    [-RING_RADIUS, 0.0],
-    [0.0, RING_RADIUS],
-    [0.0, -RING_RADIUS],
-];
+const fn scaffold(to: usize) -> Link {
+    Link { gyaml: SCAFFOLD, name: SCAFFOLD, to }
+}
+
+pub const RIG: Rig = Rig {
+    kind: KIND,
+    salt: "middle-boss-lizalfos-scaffolds",
+    actor: None,
+    anchors: &[(None, [0.0, 0.0]), (None, [RING_RADIUS, 0.0]), (None, [-RING_RADIUS, 0.0]), (None, [0.0, RING_RADIUS]), (None, [0.0, -RING_RADIUS])],
+    links: &[scaffold(0), scaffold(1), scaffold(2), scaffold(3), scaffold(4)],
+};
 
 pub fn base_of(g: &str) -> Option<&'static str> {
     (g == CLASS).then_some(BASE)
@@ -77,65 +70,17 @@ pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str
     pk::write_with(rf, pack, rst, classes, base_of, build)
 }
 
-fn scaffold_link(src: u64, dst: u64) -> Nd {
-    let mut lk: Nd = Nd::Map(Vec::new());
-    lk.set("Dst", Nd::U64(dst));
-    lk.set("Gyaml", Nd::Str(SCAFFOLD.to_string()));
-    lk.set("Name", Nd::Str(SCAFFOLD.to_string()));
-    lk.set("Src", Nd::U64(src));
-    lk
-}
-
-fn patch_banc(rf: &mut Romfs, o: &mut Out) -> Res<bool> {
-    let id: Option<u32> = dict_id(&o.z);
-    let raw_bytes: Vec<u8> = rf.zs.decompress(&o.z)?;
-    let mut y: Byml = Byml::parse(&raw_bytes)?;
-    let mut seen: Map<u64, u32> = Map::new();
-    tally(&y.root, &mut seen);
-    let mut rng: Rng = Rng::from_text(&format!("middle-boss-lizalfos-scaffolds:{}", o.path));
-    let mut added: Vec<Nd> = Vec::new();
-    let list: &mut Vec<Nd> = y.root.get_mut("Actors").and_then(|v: &mut Nd| v.as_arr_mut()).ok_or(E::Format("enemy fix middle boss lizalfos: banc missing Actors"))?;
-    for a in list.iter_mut() {
-        if gy(a) != KIND || a.get("Links").is_some() {
-            continue;
-        }
-        let h: u64 = hof(a).ok_or(E::Format("enemy fix middle boss lizalfos: placed actor missing Hash"))?;
-        let at: [f32; 3] = pos(a).ok_or(E::Format("enemy fix middle boss lizalfos: placed actor missing Translate"))?;
-        let rot: [f32; 3] = v3(a, "Rotate").unwrap_or([0.0; 3]);
-        let mut links: Vec<Nd> = Vec::with_capacity(OFFSETS.len());
-        for [dx, dz] in OFFSETS {
-            let sh: u64 = fresh(&mut seen, &mut rng);
-            let p: [f32; 3] = [at[0] + dx, at[1], at[2] + dz];
-            links.push(scaffold_link(h, sh));
-            added.push(am::actor(ANCHOR, sh, p, rot));
-        }
-        a.set("Links", Nd::Arr(links));
-    }
-    if added.is_empty() {
-        return Ok(false);
-    }
-    list.extend(added);
-    let next: Vec<u8> = y.write()?;
-    *o = Out { path: o.path.clone(), old: o.old, new: next.len(), z: zs::compress_raw(&next, id)? };
-    Ok(true)
-}
-
-pub fn attach_banc_forced(rf: &mut Romfs, picks: &[Pick], forced: &[En], outs: &mut Vec<Out>) -> Res<()> {
-    anchors::attach_forced(rf, KIND, picks, forced, outs, patch_banc)
-}
-
-pub fn attach_banc_extras(rf: &mut Romfs, adds: &[&Add], outs: &mut Vec<Out>) -> Res<()> {
-    anchors::attach_extras(rf, KIND, adds, outs, patch_banc)
-}
-
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf as PB;
 
     use super::*;
-    use crate::difficulty::extras::EXT;
+    use crate::custom_enemies::anchors::ANCHOR;
+    use crate::difficulty::extras::{gyaml as gy, EXT};
+    use crate::placement::hash_of as hof;
     use crate::ainb::{audit, Ainb};
     use crate::enemy_rando::data::{self as ed, Placement, Scope, Source as Src};
+    use crate::enemy_rando::plan::Pick;
     use crate::enemy_rando::write as ew;
 
     fn none(_p: &str) -> Option<Vec<u8>> {

@@ -274,7 +274,7 @@ fn difficulty() -> Vec<Setting> {
         Setting::toggle(d::VOLVAGIA_NUM, d::VOLVAGIA, "difficulty", "Volvagia Roams Hyrule Field", false)
             .tip("As an adult, Volvagia roams Hyrule Field and drops a Purple Rupee when beaten. She returns each visit until defeated in the Fire Temple. Untested in game."),
         Setting::toggle(d::MEGA_LIKE_NUM, d::MEGA_LIKE, "difficulty", "Shield-Storage Like Likes", false)
-            .tip("Friendly Like Likes near the Deku Tree store your shield for a shieldless run. Beat one to get your shield back. Untested in game."),
+            .tip("Small green Like Likes near the Deku Tree store your shield for a shieldless run. They stay where they are and fall to one hit. Beat one to get your shield back. Untested in game."),
         Setting::toggle(d::FUSES_NUM, d::FUSES, "difficulty", "Random Fuses", false)
             .tip("Bombs, Bombchus and lit Deku Sticks get random fuse times."),
         Setting::choice(d::timers::NUM, d::timers::SETTING, "difficulty", "Shorter Timers", "off")
@@ -321,6 +321,10 @@ fn difficulty() -> Vec<Setting> {
             .when_not(d::RANDOMIZER, "off"),
         Setting::toggle(d::RANDOM_SIZES_NUM, d::RANDOM_SIZES, "difficulty", "Random Enemy Sizes", false)
             .tip("Enemies appear in five sizes from tiny to giant. Smaller enemies are faster and bigger ones are tougher. Untested in game."),
+        Setting::choice(d::INVISIBLE_NUM, d::INVISIBLE, "difficulty", "Invisible Enemies", "default")
+            .opt("default", "Default", "Some enemies can only be seen through the Lens of Truth.")
+            .opt(d::invisible::NONE, "None", "Every enemy can be seen without the Lens.")
+            .tip("Default: some enemies can only be seen through the Lens of Truth, as in the game. None: every enemy can be seen without the Lens. Untested in game."),
         Setting::toggle(d::FAIRY_HELPS_NUM, d::FAIRY_HELPS, "difficulty", "Fairies Heal Enemies", false)
             .tip("Using a fairy heals every awake enemy and boss too."),
         Setting::toggle(d::ONE_HIT_NUM, d::ONE_HIT, "difficulty", "One-hit bosses", false)
@@ -698,6 +702,12 @@ pub fn build() -> Schema {
             .dep(crate::enemy_souls::SETTING, super::model::Cond::Is(Value::Bool(true))),
     );
     s.push(
+        Setting::choice(crate::gold_souls::NUM, crate::gold_souls::SETTING, "shuffle", "Gold Skulltula Souls", crate::gold_souls::OFF)
+            .tip(crate::gold_souls::TIP)
+            .opt(crate::gold_souls::OFF, "Off", "Gold Skulltulas always appear.")
+            .opt(crate::gold_souls::ONE, "One Soul", "No Gold Skulltula appears until the Gold Skulltula Soul is found."),
+    );
+    s.push(
         Setting::toggle(46, crate::flow_extra::potion::SETTING, "shuffle", "Market Potion Shop bottle and Red Potion", false)
             .tip("The Market Potion Shop's free bottle and Red Potion hold random items. Go as a child, by day, after meeting Zelda, carrying an empty bottle.")
             .when("shuffle_rewards", "supported"),
@@ -844,9 +854,9 @@ pub fn build() -> Schema {
     );
     s.push(
         Setting::choice(crate::bombchu_open::NUM, crate::bombchu_open::SETTING, "world", "Bombchu Bowling", "vanilla")
-            .tip("When the Bombchu Bowling Alley in Castle Town opens. The Bombchu Shop is open from the start either way.")
+            .tip("What opens the Bombchu Bowling Alley in Castle Town. The Bombchu Shop is open from the start either way.")
             .opt("vanilla", "Vanilla", "Opens once Dodongo's Cavern is cleared, as in the original game.")
-            .opt("bomb_bag", "Bomb Bag", "Opens once you have your first Bomb Bag, or the Bombchu Bag when the seed has one."),
+            .opt("bomb_bag", "Bag for Bombchus", "Opens with your first Bomb Bag, or with the Bombchu Bag instead when Bombchus need their own bag."),
     );
     s.push(
         Setting::toggle(57, "bombchus_in_logic", "world", "Bombchus in logic (experimental)", false)
@@ -938,7 +948,7 @@ pub fn build() -> Schema {
     );
     s.push(
         Setting::toggle(crate::sot_swap::NUM, crate::sot_swap::SETTING, "world", "Song of Time Age Swap", false)
-            .tip("Once you have traveled through time at the Master Sword pedestal, play the Song of Time away from a Song of Time block to swap ages. You keep only the swords you have found: an adult without the Master Sword holds no sword, and a child without the Kokiri Sword holds none. You stay where you are, though the other age's map can put you in a wall or in the air. Doesn't work in Gerudo's Fortress, the Haunted Wasteland or boss rooms."),
+            .tip("Once you have traveled through time at the Master Sword pedestal, in either direction, play the Song of Time away from a Song of Time block to swap ages. You keep only the swords you have found: an adult without the Master Sword holds no sword, and a child without the Kokiri Sword holds none. You stay where you are, though the other age's map can put you in a wall or in the air. Doesn't work in Gerudo's Fortress, the Haunted Wasteland or boss rooms."),
     );
     s.push(
         Setting::choice(crate::boss_shuffle::NUM, crate::boss_shuffle::SETTING, "world", "Boss Shuffle", crate::boss_shuffle::OFF)
@@ -956,6 +966,7 @@ pub fn build() -> Schema {
     s.push(Setting::toggle(crate::full_wallet::NUM, crate::full_wallet::SETTING, "world", "Full Wallets", false).tip("Wallets start full, and every wallet upgrade comes full."));
     s.push(Setting::toggle(crate::arrow_gimmicks::BLUE_NUM, crate::arrow_gimmicks::BLUE, "world", "Blue Fire Arrows", false).tip("Ice Arrows melt red ice like Blue Fire, in the Ice Cavern, on King Zora and in the Ganon's Castle water trial. The logic counts on it, so Ice Arrows may be needed to progress. Experimental."));
     s.push(Setting::toggle(crate::arrow_gimmicks::SUN_NUM, crate::arrow_gimmicks::SUN, "world", "Sunlight Arrows", false).tip("A Light Arrow lights a sun switch like sunlight from the Mirror Shield, in the Spirit Temple and the Ganon's Castle spirit trial. The logic counts on it, so Light Arrows may be needed to progress. Experimental."));
+    s.extend(crate::ageless::settings());
     s.push(Setting::toggle(crate::enhanced_camera::NUM, crate::enhanced_camera::SETTING, "world", "Enhanced Camera", false).tip(crate::enhanced_camera::TIP));
     s.push(where_checks(Setting::choice(crate::enemy_insanity::plan::NUM, crate::enemy_insanity::plan::SETTING, "shuffle", "Shuffle Enemy Items", "off").tip(crate::enemy_insanity::plan::TIP)));
     s.sort_by_key(|x| x.num);

@@ -186,7 +186,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!((files, odd), (193, 4));
+        assert_eq!((files, odd), (193, 0));
     }
 
     #[test]

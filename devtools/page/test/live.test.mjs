@@ -180,3 +180,50 @@ test("a game that stopped responding is the only warning, and Link stays drawn",
   assert.deepEqual(hidden.filter(([c]) => c === "warn").map(([, t]) => t), ["The game has stopped responding."]);
   assert.ok(marked({ moving: true, link: "placed", stopped: true }));
 });
+
+test("the Actor Modifier tab is told about a game that starts after the page opened", async () => {
+  const { ctx, L } = loadLive();
+  const game = { live: true, pid: 101, map: "HyruleField_Child", pos: [0, 0, 0], moving: false, warp: { ok: false, why: "not user's own" } };
+  const asked = [];
+  const told = [];
+  ctx.fetch = async url => { asked.push(url); return { ok: true, json: async () => game }; };
+  ctx.warpShow = () => {};
+  ctx.showLive = () => {};
+  ctx.window.RecolorStudio = { setLive: j => told.push(j) };
+  L.on = true;
+
+  ctx.document.body.dataset.tab = "data";
+  await ctx.poll();
+  assert.deepEqual(asked, ["/api/live"]);
+  assert.equal(told.length, 0);
+
+  ctx.document.body.dataset.tab = "actor_mod";
+  await ctx.poll();
+  assert.equal(asked[1], "/api/live?probe=1");
+  assert.equal(told[0], game);
+});
+
+test("follow respects L.autoCut toggle without overriding manual elevation slice when disabled", () => {
+  const { ctx, L } = loadLive();
+  ctx.S.map = { name: "KokiriForest_Child" };
+  ctx.S.maps = [{ name: "KokiriForest_Child" }];
+  L.follow = true;
+  L.autoCut = true;
+  L.now = { map: "KokiriForest_Child", child: true, moving: true, pos: [10, 20, 30], yaw: 0, pid: 101 };
+  ctx.follow();
+  assert.deepEqual(ctx.S.t, [10, 20, 30]);
+  assert.equal(ctx.S.cutOn, true);
+  assert.equal(ctx.S.cut, 24);
+
+  ctx.window.liveAutoCut.set(false);
+  assert.equal(L.autoCut, false);
+  assert.equal(ctx.S.cutOn, false);
+
+  ctx.S.cutOn = true;
+  ctx.S.cut = 50;
+  L.now = { map: "KokiriForest_Child", child: true, moving: true, pos: [15, 25, 35], yaw: 90, pid: 101 };
+  ctx.follow();
+  assert.deepEqual(ctx.S.t, [15, 25, 35]);
+  assert.equal(ctx.S.cutOn, true);
+  assert.equal(ctx.S.cut, 50, "manual cut must remain untouched when autoCut is off");
+});

@@ -14,12 +14,19 @@ const V300: usize = 0x300;
 const PANE_SZ: usize = 0x44;
 const TB_SZ: usize = 0xa8;
 const PIC_SZ: usize = 0x88;
+const MARGIN_SZ: usize = 0x10;
+const HAS_MARGIN: u8 = 0x80;
+const VIS_EFFECT: usize = 0x38;
 const VIS_MIN: usize = 0x68;
 const MAT_MIN: usize = 0xa0;
 const NONE_IDX: u16 = 0xffff;
 const TARGET_MARK: u8 = 0x7f;
 const PANE_TARGET: u8 = 0x60;
+pub const MOVE_Y_TARGET: u8 = 0x01;
 pub const VIS_TARGET: u8 = 0x02;
+const ANIM_TARGET_SZ: usize = 0x20;
+const ORIGIN_X: u8 = 0x18;
+const ORIGIN_LEFT: u8 = 0x08;
 
 #[derive(Clone, Copy, Debug)]
 pub struct NullPaneSpec<'a> {
@@ -28,6 +35,7 @@ pub struct NullPaneSpec<'a> {
     pub hash: u64,
     pub parent: u32,
     pub ancestors: &'a [usize],
+    pub pos: (f32, f32),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -52,6 +60,7 @@ pub struct TextBoxSpec<'a> {
     pub scale: Option<(f32, f32)>,
     pub text: Option<&'a str>,
     pub alpha: Option<u32>,
+    pub left: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -88,6 +97,7 @@ pub struct TextBoxView {
     pub font_size: (f32, f32),
     pub text: String,
     pub link: (u32, u32),
+    pub left: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -473,6 +483,9 @@ pub fn append_textbox(raw: &[u8], cfg: &TextBoxSpec) -> Res<Vec<u8>> {
     }
     pane_common(&mut pane, cfg.pos, cfg.parent, cfg.wh, c0, c1)?;
     wr_u16(&mut pane, 0x42, to16(c3)?)?;
+    if cfg.left {
+        pane[0x39] = pane[0x39] & !ORIGIN_X | ORIGIN_LEFT;
+    }
     p.put(pane_at, &pane)?;
 
     let vis: Vec<u8> = clone_obj(&head, d1.obj(v_idx)?, vis_sz, vis_at)?;
@@ -482,6 +495,10 @@ pub fn append_textbox(raw: &[u8], cfg: &TextBoxSpec) -> Res<Vec<u8>> {
     if let Some(fs) = cfg.font_size {
         wr_f32(&mut tb, 0x08, fs.0)?;
         wr_f32(&mut tb, 0x0c, fs.1)?;
+    }
+    if cfg.left {
+        wr_u32(&mut tb, 0x70, 0)?;
+        wr_u32(&mut tb, 0x78, 0)?;
     }
     wr_u32(&mut tb, 0x88, to32(c1)?)?;
     wr_u32(&mut tb, 0x8c, to32(c0)?)?;
@@ -570,6 +587,8 @@ pub fn append_picture(raw: &[u8], cfg: &PictureSpec) -> Res<Vec<u8>> {
     let mut head: Vec<u8> = p.head(delta)?;
 
     let mut pane: Vec<u8> = clone_obj(&head, d0.obj(p_idx)?, PANE_SZ, pane_at)?;
+    wr(&mut pane, 0x00, &[0; MARGIN_SZ])?;
+    pane[0x3a] &= !HAS_MARGIN;
     wr_u32(&mut pane, 0x24, 0)?;
     pane_common(&mut pane, cfg.pos, cfg.parent, cfg.wh, c0, c1)?;
     wr_u16(&mut pane, 0x3e, NONE_IDX)?;
@@ -582,6 +601,7 @@ pub fn append_picture(raw: &[u8], cfg: &PictureSpec) -> Res<Vec<u8>> {
     wr_u32(&mut vis, 0x14, to32(m_cnt)?)?;
     wr_u32(&mut vis, 0x28, 1)?;
     wr_u32(&mut vis, 0x2c, 0)?;
+    wr_u64(&mut vis, VIS_EFFECT, 0)?;
     wr_f32(&mut vis, 0x58, 1.0)?;
     wr_f32(&mut vis, 0x5c, 1.0)?;
     wr_f32(&mut vis, 0x60, 0.0)?;
@@ -691,8 +711,8 @@ pub fn append_null_pane(raw: &[u8], cfg: &NullPaneSpec) -> Res<Vec<u8>> {
     wr_f32(&mut pane, 0x10, 1.0)?;
     wr_f32(&mut pane, 0x14, 1.0)?;
     wr_f32(&mut pane, 0x18, 0.0)?;
-    wr_f32(&mut pane, 0x1c, 0.0)?;
-    wr_f32(&mut pane, 0x20, 0.0)?;
+    wr_f32(&mut pane, 0x1c, cfg.pos.0)?;
+    wr_f32(&mut pane, 0x20, cfg.pos.1)?;
     wr_u32(&mut pane, 0x28, cfg.parent)?;
     wr_u32(&mut pane, 0x34, to32(c0 + 1)?)?;
     p.put(pane_at, &pane)?;
@@ -837,6 +857,96 @@ pub fn append_visibility_anim(raw: &[u8], cfg: &VisAnimSpec) -> Res<Vec<u8>> {
     Ok(out)
 }
 
+pub fn anim_curves(d: &[u8], name: &str) -> Res<Vec<u64>> {
+    let da: Dict = read_dict(d, ANIM)?;
+    let hdr: usize = anim_header(d, &da, need(d, &da, name, "animation")?)?;
+    let at: usize = rd_addr(d, hdr + 0x18)?;
+    (0..rd_u32(d, hdr + 0x20)? as usize).map(|k| rd_u64(d, at + k * 8)).collect()
+}
+
+fn curve_size(d: &[u8], at: usize) -> Res<usize> {
+    let (keys, vals): (usize, usize) = (rd_addr(d, at)?, rd_addr(d, at + 8)?);
+    let k_ptr: usize = rd_addr(d, keys + 0x08)?;
+    let v_ptr: usize = rd_addr(d, vals + 0x08)?;
+    let k_end: usize = k_ptr + rd_u32(d, keys + 0x10)? as usize * 4;
+    let v_end: usize = v_ptr + rd_u32(d, vals + 0x10)? as usize * 4;
+    if !(at < keys && keys < k_ptr && k_end <= vals && vals < v_ptr && v_ptr < v_end) {
+        return Err(E::Format("flair buil: animation curve is not one run of bytes"));
+    }
+    Ok(v_end.next_multiple_of(8) - at)
+}
+
+pub fn append_anim_target(raw: &[u8], anim: &str, like: &str, kind: u8, pane_idx: usize) -> Res<Vec<u8>> {
+    let mut p: Plan = Plan::new(raw)?;
+    let da: Dict = read_dict(raw, ANIM)?;
+    let d0: Dict = read_dict(raw, D0)?;
+    if pane_idx >= d0.cnt() {
+        return Err(E::Format("flair buil: animation target pane out of range"));
+    }
+    let like_idx: usize = need(raw, &d0, like, "pane")?;
+    let hdr: usize = anim_header(raw, &da, need(raw, &da, anim, "animation")?)?;
+    let n: usize = rd_u32(raw, hdr + 0x10)? as usize;
+    for (cnt, stride, want) in [(0x10, 0x14, 8), (0x20, 0x24, 8), (0x30, 0x34, 1)] {
+        if rd_u32(raw, hdr + cnt)? as usize != n || rd_u32(raw, hdr + stride)? != want {
+            return Err(E::Msg(format!("flair buil: animation {anim} does not pair one curve with each target")));
+        }
+    }
+    let old: Vec<Vec<u8>> = anim_targets(raw, anim)?;
+    let from: usize = old.iter().position(|t| pane_of_target(t) == Some((like_idx, kind))).ok_or_else(|| E::Msg(format!("flair buil: animation {anim} does not drive {like}")))?;
+    let target: [u8; 4] = pane_anim_target(pane_idx, kind)?;
+    if old.iter().any(|t| t.as_slice() == target.as_slice()) {
+        return Err(E::Msg(format!("flair buil: animation {anim} already drives pane {pane_idx}")));
+    }
+    let mut tgts: Vec<u64> = anim_target_ptrs(raw, hdr)?.into_iter().map(|t| t as u64).collect();
+    let curves_ptr: usize = rd_addr(raw, hdr + 0x18)?;
+    let mut curves: Vec<u64> = (0..n).map(|k| rd_u64(raw, curves_ptr + k * 8)).collect::<Res<Vec<u64>>>()?;
+    let modes_ptr: usize = rd_addr(raw, hdr + 0x28)?;
+    let mut modes: Vec<u8> = raw.get(modes_ptr..modes_ptr + n).ok_or_else(cut)?.to_vec();
+    let like_at: usize = usize::try_from(tgts[from]).map_err(|_| cut())?;
+    if usize::from(rd_u16(raw, like_at + 8)?) != from {
+        return Err(E::Format("flair buil: animation target does not name its own curve"));
+    }
+
+    let curve: usize = usize::try_from(curves[from]).map_err(|_| cut())?;
+    let curve_sz: usize = curve_size(raw, curve)?;
+
+    let tgt_at: usize = p.alloc(ANIM_TARGET_SZ);
+    let curve_at: usize = p.alloc(curve_sz);
+    let tgts_at: usize = p.alloc((n + 1) * 8);
+    let curves_at: usize = p.alloc((n + 1) * 8);
+    let modes_at: usize = p.alloc(n + 1);
+    let delta: usize = p.delta();
+    let name_off: u64 = p.add_raw(&target);
+    let mut head: Vec<u8> = p.head(delta)?;
+
+    let mut tgt: Vec<u8> = raw.get(like_at..like_at + ANIM_TARGET_SZ).ok_or_else(cut)?.to_vec();
+    wr_u64(&mut tgt, 0, name_off)?;
+    wr_u16(&mut tgt, 8, to16(n)?)?;
+    p.put(tgt_at, &tgt)?;
+    tgts.push(tgt_at as u64);
+    let own: Vec<u8> = clone_obj(&head, curve, curve_sz, curve_at)?;
+    p.put(curve_at, &own)?;
+    curves.push(curve_at as u64);
+    modes.push(modes[from]);
+    p.put_u64s(tgts_at, &tgts)?;
+    p.put_u64s(curves_at, &curves)?;
+    p.put(modes_at, &modes)?;
+    for (at, v) in [(0x08, tgts_at), (0x18, curves_at), (0x28, modes_at)] {
+        wr_u64(&mut head, hdr + at, v as u64)?;
+    }
+    for at in [0x10, 0x20, 0x30] {
+        wr_u32(&mut head, hdr + at, to32(n + 1)?)?;
+    }
+
+    let out: Vec<u8> = p.finish(head, delta)?;
+    verify_buil(&out)?;
+    let now: Vec<Vec<u8>> = anim_targets(&out, anim)?;
+    if now.len() != n + 1 || now[..n] != old[..] || now[n] != target {
+        return Err(E::Format("flair buil: new animation target mismatch"));
+    }
+    Ok(out)
+}
+
 fn check_last(d: &[u8], dicts: &[usize], name: &str) -> Res<()> {
     for off in dicts {
         let dict: Dict = read_dict(d, *off)?;
@@ -957,7 +1067,10 @@ pub fn textbox_view(d: &[u8], name: &str) -> Res<TextBoxView> {
     let pane: PaneView = pane_view(d, name)?;
     let d3: Dict = read_dict(d, D3)?;
     let tb: usize = d3.obj(pane.kind_idx as usize)?;
+    let origin: u8 = rd::<1>(d, read_dict(d, D0)?.obj(pane.idx)? + 0x39)?[0] & ORIGIN_X;
+    let left: bool = origin == ORIGIN_LEFT && rd_u32(d, tb + 0x70)? == 0 && rd_u32(d, tb + 0x78)? == 0;
     Ok(TextBoxView {
+        left,
         pane,
         font: cstr(d, rd_addr(d, tb)?)?.to_string(),
         font_size: (rd_f32(d, tb + 0x08)?, rd_f32(d, tb + 0x0c)?),
@@ -1169,6 +1282,17 @@ mod tests {
     }
 
     #[test]
+    fn real_romfs_the_hud_animations_have_the_hashes_the_game_gives_their_names() {
+        let Some(mut rf) = romfs() else { return };
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(BLARC).unwrap()).unwrap();
+        for ((name, hash), file) in [(crate::flair::hud::HUD_OWN_ANIM, "PaItemMenu_00.buil"), (crate::flair::hud::HUD_TOGGLE_ANIM, "SystemLoadList_00.buil")] {
+            let d: &[u8] = by_name(&es, file);
+            let da: Dict = read_dict(d, ANIM).unwrap();
+            assert_eq!(da.hashes[need(d, &da, name, "animation").unwrap()], hash, "{name}");
+        }
+    }
+
+    #[test]
     fn real_romfs_null_pane_and_visibility_anim_append_cleanly() {
         let Some(mut rf) = romfs() else { return };
         let raw: Vec<u8> = rf.read_zs(BLARC).unwrap();
@@ -1177,7 +1301,7 @@ mod tests {
         let n: usize = pane_names(src).unwrap().len();
         let anims_before: Vec<String> = anim_names(src).unwrap();
         let targets_before: Vec<Vec<Vec<u8>>> = anims_before.iter().map(|a| anim_targets(src, a).unwrap()).collect();
-        let np: NullPaneSpec = NullPaneSpec { template: "N_All_00", name: "N_InOut_00", hash: 0x9794f522c0e1971b, parent: 2, ancestors: &[0, 2] };
+        let np: NullPaneSpec = NullPaneSpec { template: "N_All_00", name: "N_InOut_00", hash: 0x9794f522c0e1971b, parent: 2, ancestors: &[0, 2], pos: (0.0, 0.0) };
         let grouped: Vec<u8> = append_null_pane(src, &np).unwrap();
         let pv: PaneView = pane_view(&grouped, "N_InOut_00").unwrap();
         assert_eq!(pv.idx, n);
@@ -1210,6 +1334,83 @@ mod tests {
     }
 
     #[test]
+    fn real_romfs_anim_target_moves_one_more_pane_on_the_same_curve() {
+        let Some(mut rf) = romfs() else { return };
+        let raw: Vec<u8> = rf.read_zs(BLARC).unwrap();
+        let es: Vec<Entry> = sarc::parse(&raw).unwrap();
+        let src: &[u8] = by_name(&es, "PlayerStatus_00.buil");
+        let agony: usize = pane_view(src, "Pa_AgonyStone_00").unwrap().idx;
+        for (anim, like) in [("HeartPos", "N_HeartPos_00"), ("IsMpGauge", "N_MpGauge_00")] {
+            let before: Vec<Vec<u8>> = anim_targets(src, anim).unwrap();
+            let out: Vec<u8> = append_anim_target(src, anim, like, MOVE_Y_TARGET, agony).unwrap();
+            let after: Vec<Vec<u8>> = anim_targets(&out, anim).unwrap();
+            assert_eq!(&after[..before.len()], before.as_slice());
+            assert_eq!(pane_of_target(&after[before.len()]), Some((agony, MOVE_Y_TARGET)));
+            let curves: Vec<u64> = anim_curves(&out, anim).unwrap();
+            assert_eq!(curves.iter().collect::<HS<&u64>>().len(), before.len() + 1, "{anim}: a curve is used twice");
+            let (old, new): (usize, usize) = (curves[0] as usize, curves[before.len()] as usize);
+            let parts = |c: usize| -> [(usize, usize); 2] { [c, c + 8].map(|p| rd_addr(&out, p).unwrap()).map(|h| (rd_addr(&out, h + 8).unwrap(), rd_u32(&out, h + 0x10).unwrap() as usize * 4)) };
+            for ((a, n), (b, m)) in parts(old).into_iter().zip(parts(new)) {
+                assert_ne!(a, b, "{anim}: the two curves share a list");
+                assert_eq!(out[a..a + n], out[b..b + m], "{anim}");
+            }
+            for other in anim_names(src).unwrap().iter().filter(|n| n.as_str() != anim) {
+                assert_eq!(anim_targets(&out, other).unwrap(), anim_targets(src, other).unwrap(), "{other}");
+            }
+            assert!(append_anim_target(&out, anim, like, MOVE_Y_TARGET, agony).is_err());
+            assert!(append_anim_target(src, anim, "N_ScaleR_00", MOVE_Y_TARGET, agony).is_err());
+            assert!(append_anim_target(src, anim, like, MOVE_Y_TARGET, 0x1ff).is_err());
+        }
+    }
+
+    fn drawing(d: &[u8], name: &str) -> (Vec<u8>, Vec<u8>) {
+        let view: PaneView = pane_view(d, name).unwrap();
+        let at: usize = read_dict(d, D0).unwrap().obj(view.idx).unwrap();
+        let mut pane: Vec<u8> = d[at..at + PANE_SZ].to_vec();
+        for index in [0x34..0x38, 0x3c..0x3e, 0x42..0x44] {
+            pane[index].fill(0);
+        }
+        let at: usize = read_dict(d, D1).unwrap().obj(view.vis as usize).unwrap();
+        let mut vis: Vec<u8> = d[at..at + 0x78].to_vec();
+        for word in vis.chunks_exact_mut(8) {
+            let v: u64 = u64::from_le_bytes(word.try_into().unwrap());
+            if (at as u64..at as u64 + 0x78).contains(&v) {
+                word.copy_from_slice(&(v - at as u64).to_le_bytes());
+            }
+        }
+        vis[0x14..0x18].fill(0);
+        (pane, vis)
+    }
+
+    #[test]
+    fn feat_a_pause_icon_is_drawn_like_a_play_icon() {
+        let Some(mut rf) = romfs() else { return };
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(BLARC).unwrap()).unwrap();
+        let icon = |file: &str, template: &'static str| -> (Vec<u8>, Vec<u8>) {
+            let cfg: PictureSpec = PictureSpec {
+                template,
+                name: "P_Icon_01",
+                hash: 0x196ea1ef5d79f285,
+                parent: 0,
+                ancestors: &[0],
+                pos: (12.0, -34.0),
+                wh: (90.0, 90.0),
+                tex: "SelectItemBase_00",
+                uv_scale: (0.25, 0.25),
+                uv_offset: (0.5, 0.5),
+                color_mode: 0x001c4bb1,
+            };
+            let out: Vec<u8> = append_picture(by_name(&es, file), &cfg).unwrap();
+            let (new, old): (Vec<u8>, Vec<u8>) = (drawing(&out, "P_Icon_01").1, drawing(&out, template).1);
+            assert_eq!(new[0x40..0x48], old[0x40..0x48], "{file}: the visual's own pointer at +0x40 is not the template's");
+            drawing(&out, "P_Icon_01")
+        };
+        let (play, pause): ((Vec<u8>, Vec<u8>), (Vec<u8>, Vec<u8>)) = (icon("PlayerStatus_00.buil", "P_SubItemBg_00"), icon("MenuOverlay_00.buil", "P_Icon_00"));
+        assert_eq!(pause.0, play.0, "pane");
+        assert_eq!(pause.1, play.1, "visual");
+    }
+
+    #[test]
     fn real_romfs_append_textbox_and_picture_keep_template_and_link_indices() {
         let Some(mut rf) = romfs() else { return };
         let raw: Vec<u8> = rf.read_zs(BLARC).unwrap();
@@ -1229,6 +1430,7 @@ mod tests {
             scale: None,
             text: Some("*"),
             alpha: None,
+            left: true,
         };
         let out: Vec<u8> = append_textbox(src, &cfg).unwrap();
         let after: TextBoxView = textbox_view(&out, "T_Slash_00").unwrap();
@@ -1242,6 +1444,8 @@ mod tests {
         assert_eq!(tv.font, "Number");
         assert_eq!(tv.text, "*");
         assert_eq!(tv.font_size, (56.0, 56.0));
+        assert!(tv.left && !before.left);
+        assert!(!textbox_view(&append_textbox(src, &TextBoxSpec { left: false, ..cfg }).unwrap(), "T_Num_00").unwrap().left);
         assert_eq!(pane_view(&out, "RootPane").unwrap().end as usize, n + 1);
         assert!(append_textbox(&out, &cfg).is_err());
         let bad: TextBoxSpec = TextBoxSpec { name: "T_Total_00", ancestors: &[0, 0], ..cfg };

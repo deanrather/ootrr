@@ -348,7 +348,11 @@
             "GC Deku Scrub Grotto Left": "can_stun_deku",
             "GC Deku Scrub Grotto Right": "can_stun_deku",
             "GC Deku Scrub Grotto Center": "can_stun_deku",
-            "GC Grotto Beehive": "can_break_upper_beehive"
+            "GC Grotto Beehive": "can_break_upper_beehive",
+            # The sign puzzle: the right three signs must be cut with a sword. The wrong cut
+            # chest stands from the start (open_world::gc_signs).
+            "GC Sign Correct Cut Chest": "adult_sword or child_only(Kokiri_Sword)",
+            "GC Sign Incorrect Cut Chest": "True"
         },
         "exits": {
             "GC Grotto Platform": "True"

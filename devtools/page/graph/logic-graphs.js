@@ -1,7 +1,7 @@
 (function () {
   'use strict';
   var BASE = '/data/logic-graphs/';
-  var HASH_KEYS = ['m', 'g', 'n', 'f', 'fm', 'fg', 'fe', 'ff', 'fk', 'fs', 'fd', 'fv', 'gate', 'gv', 'gm', 'q', 'nb', 'no', 'c', 'gd', 'h', 'd'];
+  var HASH_KEYS = ['m', 'g', 'n', 'f', 'fm', 'fg', 'fe', 'ff', 'fk', 'fs', 'fd', 'fv', 'gate', 'gv', 'gm', 'q', 'nb', 'no', 'c', 'gd', 'h', 'd', 'mod'];
   var NODE_FAMILIES = ['ActorLogic', 'GameData', 'Operate', 'Hold/Trigger', 'other'];
   var SOURCE_LABELS = { map: 'map logic', kind: 'enemy kinds', ai: 'AI graphs' };
   var ROLES = ['trigger', 'enemy', 'counter', 'flag', 'event', 'door', 'chest', 'switch', 'timer', 'other'];
@@ -106,22 +106,23 @@
     });
   }
 
-  function loadAi(kind) {
-    var k = 'ai:' + kind;
-    if (!CACHE[k]) CACHE[k] = getJson(BASE + 'ai/' + enc(kind) + '.json').catch(function (e) { delete CACHE[k]; throw e; });
+  function loadModded(k, url) {
+    k += '@' + S.mod;
+    if (!CACHE[k]) CACHE[k] = getJson(S.mod ? url + '&mod=' + enc(S.mod) : url).catch(function (e) { delete CACHE[k]; throw e; });
     return CACHE[k];
+  }
+
+  function loadAi(kind) {
+    if (!S.mod) return loadModded('ai:' + kind, BASE + 'ai/' + enc(kind) + '.json');
+    return loadModded('ai:' + kind, '/api/graph/ai?kind=' + enc(kind));
   }
 
   function loadSeq(file) {
-    var k = 'seq:' + file;
-    if (!CACHE[k]) CACHE[k] = getJson('/api/graph/ainb?path=' + enc(file)).catch(function (e) { delete CACHE[k]; throw e; });
-    return CACHE[k];
+    return loadModded('seq:' + file, '/api/graph/ainb?path=' + enc(file));
   }
 
   function loadEvFlow(file) {
-    var k = 'evflow:' + file;
-    if (!CACHE[k]) CACHE[k] = getJson('/api/graph/eventflow?name=' + enc(file)).catch(function (e) { delete CACHE[k]; throw e; });
-    return CACHE[k];
+    return loadModded('evflow:' + file, '/api/graph/eventflow?name=' + enc(file));
   }
 
   function loadMap(m) {
@@ -342,7 +343,7 @@
     side: function (p) { drawHead(); side(p); },
     hasKind: function (id) { return !!(BYKEY[id] && BYKEY[id].type === 'kind'); },
     pickKind: function (id) { pickKind(id); },
-    openGraph: function (key) { if (BYKEY[key] || ensureAiEntry(key)) pickGroup(key); else note('No AI graph is listed for that file.'); }
+    openGraph: function (key) { if (BYKEY[key] || ensureAiEntry(key) || ensureEvFlowEntry(key) || ensureSeqEntry(key)) pickGroup(key); else note('No AI graph is listed for that file.'); }
   });
 
   function parseAiKey(k) {
@@ -371,6 +372,25 @@
     return e;
   }
 
+  function ensureSeqEntry(k) {
+    if (BYKEY[k]) return BYKEY[k];
+    if (!k || String(k).slice(0, 4) !== 'seq:') return null;
+    var file = String(k).slice(4);
+    if (!file) return null;
+    var title = file.split('/').pop();
+    var e = { key: k, type: 'seq', file: file, title: title, map: '', classes: {} };
+    BYKEY[k] = e;
+    return e;
+  }
+
+  function ensureKindEntry(k) {
+    if (!PV.isKey(k)) return null;
+    var kid = PV.kindOf(k);
+    if (!kid) return null;
+    if (!BYKEY[kid]) BYKEY[kid] = { key: kid, type: 'kind', kind: kid, title: kid, map: '', classes: {} };
+    return BYKEY[kid];
+  }
+
   function openEventFlow(name) {
     var clean = String(name || '').replace(/^evflow:/, '');
     if (!clean) return;
@@ -380,7 +400,7 @@
   }
 
   function openGroup(key, fresh) {
-    var g = BYKEY[key] || ensureAiEntry(key) || ensureEvFlowEntry(key), my = ++token;
+    var g = BYKEY[key] || ensureAiEntry(key) || ensureEvFlowEntry(key) || ensureSeqEntry(key) || ensureKindEntry(key), my = ++token;
     if (/^g[mv]:/.test(key)) return openGateGraph(key, fresh);
     GVIEW = null;
     document.body.classList.remove('gview');
@@ -1737,6 +1757,80 @@
   };
 
   function refreshOverlays() { applyDiffClasses(); applySpecClasses(); drawMinimap(); updateSpecBtn(); }
+
+  var LIVE = { on: true, key: '', mem: null, ans: null, blank: true };
+  function liveGroup() {
+    var g = REC && !GVIEW && !PV.active() ? BYKEY[S.g] : null;
+    return g && g.type === 'map' ? g : null;
+  }
+  function liveShown() { return !document.hidden && $('stage').getBoundingClientRect().width > 0; }
+  function liveDraw() {
+    var g = liveGroup(), v = g && LIVE.on ? LiveGraph.view(REC, LIVE.mem, Date.now()) : null;
+    $('live').hidden = !g;
+    $('livestat').textContent = LiveGraph.statusText(LIVE.ans, LIVE.on);
+    if (!v && LIVE.blank) return;
+    NG.setLive(v);
+    LIVE.blank = !v;
+  }
+  function livePoll() {
+    var g = liveGroup();
+    if (!g || g.key !== LIVE.key) { LIVE.key = g ? g.key : ''; LIVE.mem = null; LIVE.ans = null; LIVE.blank = true; }
+    if (!g || !LIVE.on || !liveShown()) { if (liveShown()) liveDraw(); setTimeout(livePoll, 500); return; }
+    var rec = REC, since = LIVE.mem ? LIVE.mem.seq : 0;
+    getJson('/api/graph/live?map=' + enc(g.map) + '&key=' + enc(g.key) + '&since=' + since).then(function (ans) {
+      if (rec !== REC || g.key !== LIVE.key) return false;
+      if (LIVE.mem && ans.run !== LIVE.mem.run && since) { LIVE.mem = null; return true; }
+      LIVE.ans = ans;
+      LIVE.mem = LiveGraph.step(LIVE.mem, rec, ans, Date.now());
+      return false;
+    }).catch(function (e) {
+      if (rec === REC) LIVE.ans = { state: 'failed', why: String(e && e.message || e) };
+      return false;
+    }).then(function (again) { liveDraw(); setTimeout(livePoll, again ? 0 : 500); });
+  }
+  $('liveon').addEventListener('change', function () { LIVE.on = $('liveon').checked; liveDraw(); });
+
+  var ACT = { ans: null, all: false, gone: false, view: null };
+  function activeDraw(force) {
+    var row = $('active');
+    row.hidden = ACT.gone || !ACT.ans;
+    if (row.hidden) return;
+    var held = !force && (row.matches(':hover') || row.contains(document.activeElement));
+    var r = LiveGraph.activeView(ACT.ans, Date.now(), { all: ACT.all, held: held, last: ACT.view }), list = $('actlist'), more = $('actmore');
+    if (r === ACT.view) return;
+    ACT.view = r;
+    var had = list.contains(document.activeElement) ? document.activeElement.getAttribute('data-key') : null;
+    $('acthead').textContent = r.head;
+    list.replaceChildren();
+    r.items.forEach(function (it) {
+      var g = BYKEY[it.key], open = it.key === S.g;
+      var b = h('button', { class: 'actg' + (open ? ' open' : '') + (it.flash ? ' flash' : ''), title: (g ? logicLabel(g) + '\n' : '') + (it.actor ? it.actor + '\n' : '') + it.tip + (open ? '\nopen now' : ''), 'data-key': it.key },
+        g ? LiveGraph.activeName(g.logic, g.map, it.actor) : it.key, it.far ? h('span', { class: 'act-a', text: ' ' + it.far }) : null,it.note ? h('span', { class: 'act-ch', text: it.note }) : null);
+      if (open) b.setAttribute('aria-current', 'true');
+      b.onclick = function (e) { if (e.detail) b.blur(); pickGroup(it.key); activeDraw(true); };
+      list.appendChild(b);
+      if (it.key === had) b.focus();
+    });
+    var left = r.more;
+    function count() { more.hidden = !ACT.all && !left; more.textContent = ACT.all ? 'show fewer' : '+' + left + ' more'; }
+    more.setAttribute('aria-expanded', ACT.all ? 'true' : 'false');
+    row.classList.toggle('all', ACT.all);
+    count();
+    while (!ACT.all && list.children.length > 1 && list.scrollWidth > list.clientWidth) { list.lastChild.remove(); left++; count(); }
+  }
+  function activePoll() {
+    if (ACT.gone) return;
+    if (!liveShown()) { setTimeout(activePoll, 1000); return; }
+    fetch('/api/graph/active', { cache: 'no-cache' }).then(function (r) {
+      if (r.status === 404) { ACT.gone = true; return; }
+      return r.json().then(function (j) { ACT.ans = r.ok ? j : { state: 'failed', why: j && j.error }; });
+    }).catch(function (e) {
+      ACT.ans = { state: 'failed', why: String(e && e.message || e) };
+    }).then(function () { activeDraw(); setTimeout(activePoll, 1000); });
+  }
+  $('actmore').onclick = function (e) { ACT.all = !ACT.all; if (e.detail) $('actmore').blur(); activeDraw(true); };
+  $('active').addEventListener('pointerleave', function () { activeDraw(); });
+  $('active').addEventListener('focusout', function () { setTimeout(activeDraw, 0); });
   if (typeof ResizeObserver !== 'undefined') {
     var roT = null;
     new ResizeObserver(function () {
@@ -1746,7 +1840,7 @@
   }
 
   function knownKey(k) {
-    return (!!BYKEY[k] && BYKEY[k].type !== 'gate' && BYKEY[k].type !== 'gatemap') || (PV.isKey(k) && !!BYKEY[PV.kindOf(k)] && BYKEY[PV.kindOf(k)].type === 'kind') || !!ensureAiEntry(k) || !!ensureEvFlowEntry(k);
+    return (!!BYKEY[k] && BYKEY[k].type !== 'gate' && BYKEY[k].type !== 'gatemap') || (PV.isKey(k) && !!ensureKindEntry(k)) || !!ensureAiEntry(k) || !!ensureEvFlowEntry(k) || !!ensureSeqEntry(k);
   }
 
   function resolveGateRoute() {
@@ -1775,11 +1869,11 @@
   }
 
   function applyState(next) {
-    var old = currentViewKey();
+    var old = currentViewKey(), oldMod = S.mod;
     S = next;
     resolveGateRoute();
     resolveWholeMapRoute();
-    var gchg = currentViewKey() !== old;
+    var gchg = currentViewKey() !== old || S.mod !== oldMod;
     syncControls();
     applyFilters();
     if (typeof Palette !== 'undefined' && IDX) { if (S.q.trim() && !currentViewKey()) Palette.open(S.q); else Palette.close(); }
@@ -1909,6 +2003,8 @@
       openKind: function (kind) { if (BYKEY[kind]) pickKind(kind); else note('No actor pack ' + kind); },
       openEventFlow: function (name) { openEventFlow(name); }
     };
+    livePoll();
+    activePoll();
     if (window._pendingBridge) {
       var fn = window._pendingBridge;
       window._pendingBridge = null;

@@ -310,6 +310,14 @@
       "state": "eligible"
     },
     {
+      "name": "GC Sign Correct Cut Chest",
+      "state": "eligible"
+    },
+    {
+      "name": "GC Sign Incorrect Cut Chest",
+      "state": "eligible"
+    },
+    {
       "name": "GF Top Chest",
       "state": "eligible"
     },

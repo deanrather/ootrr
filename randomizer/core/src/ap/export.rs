@@ -417,6 +417,11 @@ fn probes(w: &World, free: &[LocId], fixed: &Placement, pool: &[ItemId], n: usiz
     Json::Arr(out)
 }
 
+pub fn unsupported(e: &E) -> bool {
+    let t: String = e.to_string();
+    [crate::ganon_trials::NO_AP, crate::grotto_shuffle::NO_AP, crate::triforce::NO_AP, crate::key_rings::NO_AP].contains(&t.as_str())
+}
+
 pub fn export_with(d0: &Data, given: &Settings, preset: &str, seed: &str, n: usize) -> Res<(Json, Json)> {
     // A random starting age is rolled from the seed here and again by the build (ap::patch::check).
     let aged: Settings = crate::start_age::settle(given, seed)?;
@@ -433,10 +438,10 @@ pub fn export_with(d0: &Data, given: &Settings, preset: &str, seed: &str, n: usi
     }
     // Another world cannot send a Triforce Piece yet: it has no mailbox record.
     if p.triforce.is_some() {
-        return Err(E::Msg("archipelago: Triforce Hunt is not supported yet, turn it off for an Archipelago world".to_string()));
+        return Err(E::Msg(crate::triforce::NO_AP.to_string()));
     }
     if p.rings.on() {
-        return Err(E::Msg("archipelago: Keyrings are not supported yet, set Keyrings to Off for an Archipelago world".to_string()));
+        return Err(E::Msg(crate::key_rings::NO_AP.to_string()));
     }
     let d: &Data = owned.as_ref().unwrap_or(d0);
     let warnings: Vec<String> = Vec::new();
@@ -811,7 +816,25 @@ mod tests {
     fn every_shuffled_check_is_reachable_with_every_item() {
         let d: Data = Data::load().unwrap();
         for p in crate::settings::presets::builtin().unwrap() {
-            let (b, probes) = export_with(&d, &p.apply(&Settings::default()).unwrap(), &p.id, SEED, 1).unwrap();
+            let s: Settings = p.apply(&Settings::default()).unwrap();
+            let got: Res<(Json, Json)> = export_with(&d, &s, &p.id, SEED, 1);
+            let plan: Plan = crate::slice::support::plan(&s).unwrap();
+            let refusal: Option<&str> = if crate::ganon_trials::unsettled(&s) {
+                Some(crate::ganon_trials::NO_AP)
+            } else if s.flag(crate::grotto_shuffle::SETTING).unwrap() {
+                Some(crate::grotto_shuffle::NO_AP)
+            } else if plan.triforce.is_some() {
+                Some(crate::triforce::NO_AP)
+            } else if plan.rings.on() {
+                Some(crate::key_rings::NO_AP)
+            } else {
+                None
+            };
+            if refusal.is_some() {
+                assert_eq!(got.err().map(|e| e.to_string()).as_deref(), refusal, "{}", p.id);
+                continue;
+            }
+            let (b, probes) = got.unwrap_or_else(|e| panic!("{}: {e}", p.id));
             let all: &Json = probes.as_arr().unwrap().last().unwrap();
             let reach: BS<i64> = arr(all, "reach").iter().filter_map(|x| x.as_i64()).collect();
             let locs: &[Json] = arr(b.get("world").unwrap(), "locs");
@@ -867,6 +890,16 @@ mod tests {
         let d: Data = Data::load().unwrap();
         let e: String = export_with(&d, &trials(true), "custom", SEED, 4).err().unwrap().to_string();
         assert_eq!(e, crate::ganon_trials::NO_AP);
+    }
+
+    #[test]
+    fn feat_only_a_setting_archipelago_cannot_use_counts_as_unsupported() {
+        assert!(unsupported(&E::Msg(crate::ganon_trials::NO_AP.to_string())));
+        assert!(unsupported(&E::Msg(crate::grotto_shuffle::NO_AP.to_string())));
+        assert!(unsupported(&E::Msg(crate::triforce::NO_AP.to_string())));
+        assert!(unsupported(&E::Msg(crate::key_rings::NO_AP.to_string())));
+        assert!(!unsupported(&E::Msg(crate::start_age::STUCK.to_string())));
+        assert!(!unsupported(&E::Msg(format!("{} and more", crate::ganon_trials::NO_AP))));
     }
 
     #[test]

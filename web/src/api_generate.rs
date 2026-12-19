@@ -278,7 +278,7 @@ mod tests {
         let ids: Vec<&str> = boxes.iter().map(|b| b.get("id").and_then(|x| x.as_str()).unwrap()).collect();
         let want: Vec<&str> = ootrr_core::progression_places::BOXES.iter().map(|b| b.0).collect();
         assert_eq!(ids, want);
-        assert_eq!(boxes[0].get("count").and_then(|x| x.as_i64()), Some(173));
+        assert_eq!(boxes[0].get("count").and_then(|x| x.as_i64()), Some(175));
         assert_eq!(boxes[0].get("goto"), Some(&Json::Null));
         assert_eq!(boxes[13].get("count").and_then(|x| x.as_i64()), Some(0));
         assert_eq!(boxes[13].get("goto").and_then(|x| x.as_str()), Some("shuffle_pots"));

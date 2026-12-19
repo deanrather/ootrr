@@ -189,13 +189,13 @@ pub fn key_sweep_after_add(b: &mut Bf) -> Res<usize> {
 
 /// Stages the dungeon credit of ground and skulltula dungeon items: the KEY_PICK flag, the pickup
 /// AI that fills it with the picked actor's class, and the sweep after every get window.
-pub fn stage_key_credit(rf: &mut Romfs, work: &P, tail: &mut Vec<Out>, cs: &[KeyCredit]) -> Res<usize> {
+pub fn stage_key_credit(rf: &mut Romfs, work: &P, tail: &mut Vec<Out>, cs: &[KeyCredit], door: Option<&crate::boss_shuffle::Pairing>) -> Res<usize> {
     if cs.is_empty() {
         return Ok(0);
     }
     for l in crate::hints::languages(rf)? {
         let english: bool = crate::dungeon_text::is_english(&l);
-        stage_late_file(rf, tail, work, &l, |raw: &[u8]| name_keys(raw, cs, english))?;
+        stage_late_file(rf, tail, work, &l, |raw: &[u8]| name_keys(raw, cs, english, door))?;
     }
     let mut n: usize = 0;
     stage_late(rf, tail, work, GET_FLOW, |b| add_key_sweep(b, cs).map(|k| n = k))?;
@@ -207,7 +207,7 @@ pub fn stage_key_credit(rf: &mut Romfs, work: &P, tail: &mut Vec<Out>, cs: &[Key
 
 /// Names every dungeon item pickup in the item texts: its _Name is the item's own name (Small
 /// Key (Forest Temple)), its other texts are the shared item's.
-fn name_keys(raw: &[u8], cs: &[KeyCredit], english: bool) -> Res<Vec<u8>> {
+fn name_keys(raw: &[u8], cs: &[KeyCredit], english: bool, door: Option<&crate::boss_shuffle::Pairing>) -> Res<Vec<u8>> {
     let mut es: Vec<sarc::Entry> = sarc::parse(raw)?;
     let names: &str = crate::dungeon_text::NAMES;
     let e: &sarc::Entry = sarc::get(&es, names).ok_or_else(|| E::Msg(format!("the language archive has no {names}")))?;
@@ -216,7 +216,7 @@ fn name_keys(raw: &[u8], cs: &[KeyCredit], english: bool) -> Res<Vec<u8>> {
     for c in cs {
         for n in &c.names {
             if let Some(p) = c.pack {
-                crate::dungeon_packs::put_texts(&mut m, &places, n, p, english)?;
+                crate::dungeon_packs::put_texts(&mut m, &places, n, p, english, door)?;
                 continue;
             }
             for sfx in ["_Caption", "_GetCaption", "_ShopCaption"] {

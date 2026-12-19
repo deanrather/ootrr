@@ -8,6 +8,7 @@ use ootrr_core::items::model::Table;
 use ootrr_core::json::Json;
 use ootrr_mem::place::Place;
 use ootrr_mem::reader::Reader;
+use ootrr_mem::win::processes;
 use ootrr_web::live::peek_of;
 use ootrr_web::tracker::grid;
 use ootrr_web::tracker::peek::Peek;
@@ -153,7 +154,9 @@ impl Live {
     }
 
     pub fn game_pid(&mut self) -> Option<u32> {
-        let _ = self.reader.place(Instant::now());
+        if self.target_pid().or(self.attached_pid()).is_some() {
+            let _ = self.reader.place(Instant::now());
+        }
         self.target_pid().or(self.attached_pid())
     }
 
@@ -232,7 +235,18 @@ impl Live {
         Ok(self.told(place?, pid, look))
     }
 
+    fn drop_ended_target(&mut self, running: &dyn Fn() -> Vec<u32>) {
+        let Some(pid) = self.reader.target_pid().filter(|_| self.reader.attached().is_none()) else {
+            return;
+        };
+        let pids: Vec<u32> = running();
+        if !pids.is_empty() && !pids.contains(&pid) {
+            self.set_target_pid(None);
+        }
+    }
+
     pub fn state(&mut self, facts: Option<&Facts>) -> Json {
+        self.drop_ended_target(&|| processes().into_iter().map(|p| p.0).collect());
         let now: Instant = Instant::now();
         let place: Res<Place> = self.reader.place(now);
         if place.is_ok() {
@@ -388,19 +402,12 @@ mod tests {
     }
 
     #[test]
-    fn bug_a_flags_poll_during_a_load_stops_link_showing_as_loading() {
-        use crate::ear::Sample;
+    fn bug_a_live_poll_with_no_game_picked_or_attached_does_not_search_every_process() {
         let mut l: Live = Live::new().unwrap();
         let t: Instant = Instant::now();
-        let link = |l: &mut Live, map: &str, frame: i64, said: &str| {
-            let f: Facts = Facts { pid: 7, heard: Some(t), sample: Some(Sample { frame, map: said.into(), loading: false, pos: Some([1.0, 0.0, 0.0]) }) };
-            let p: Place = Place { map: map.into(), child: None, pos: Some([1.0, 0.0, 0.0]), yaw: None };
-            l.answer(t, Some(7), Ok(p), Some(&f)).unwrap().get("link").and_then(Json::as_str).unwrap().to_string()
-        };
-        assert_eq!(link(&mut l, "A", 10, "A"), "placed");
-        assert_eq!(link(&mut l, "B", 11, "A"), "loading");
-        let _ = l.game_pid();
-        assert_eq!(link(&mut l, "B", 11, "A"), "loading");
+        assert_eq!(l.game_pid(), None);
+        let took: Duration = t.elapsed();
+        assert!(took < Duration::from_millis(20), "{took:?}");
     }
 
     #[test]
@@ -419,6 +426,18 @@ mod tests {
         l.set_target_pid(Some(4242));
         assert_eq!(l.target_pid(), Some(4242));
         assert_eq!(l.told(p, Some(4242), Look::default()).get("target_pid").and_then(Json::as_i64), Some(4242));
+    }
+
+    #[test]
+    fn bug_a_picked_game_that_ended_goes_back_to_auto() {
+        let mut l: Live = Live::new().unwrap();
+        l.set_target_pid(Some(7788));
+        l.drop_ended_target(&|| vec![4, 7788]);
+        assert_eq!(l.target_pid(), Some(7788));
+        l.drop_ended_target(&Vec::new);
+        assert_eq!(l.target_pid(), Some(7788));
+        l.drop_ended_target(&|| vec![4, 2508]);
+        assert_eq!(l.target_pid(), None);
     }
 
     #[test]

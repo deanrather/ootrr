@@ -4,7 +4,7 @@ use ootrr_core::error::{Error, Res};
 
 use crate::serve::PORT;
 
-pub const USAGE: &str = "usage: ootrr-devtools [--serve] [<game folder or package>] [--update <folder or package>] [--mod <folder>]... [--longshot-mod <folder>] [--fight-mod <mod folder> [--fight-play <Playbook id>]] [--data <folder>] [--export-to <worktree>] [--page <folder>] [--port <number>] [--no-browser] [--no-live]";
+pub const USAGE: &str = "usage: ootrr-devtools [--serve] [<game folder or package>] [--update <folder or package>] [--mod <folder>]... [--longshot-mod <folder>] [--fight-mod <mod folder> [--fight-play <Playbook id>]] [--data <folder>] [--page <folder>] [--port <number>] [--no-browser] [--no-live]";
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Args {
@@ -15,7 +15,6 @@ pub struct Args {
     pub fight_mod: Option<PB>,
     pub fight_play: Option<String>,
     pub data: Option<PB>,
-    pub export_to: Option<PB>,
     pub page: Option<PB>,
     pub port: u16,
     pub quiet: bool,
@@ -42,7 +41,6 @@ impl Args {
                     a.fight_play = Some(h);
                 }
                 "--data" => a.data = Some(PB::from(value()?)),
-                "--export-to" => a.export_to = Some(PB::from(value()?)),
                 "--page" => a.page = Some(PB::from(value()?)),
                 "--update" => a.update = Some(PB::from(value()?)),
                 "--port" => a.port = value()?.parse().map_err(|_| Error::Format(USAGE))?,
@@ -69,7 +67,7 @@ mod tests {
     #[test]
     fn the_game_the_update_and_the_mods_are_told_apart() {
         let a: Args = parse("g --mod a --mod b --update u --port 5 --no-browser").unwrap();
-        assert_eq!(a, Args { game: Some("g".into()), update: Some("u".into()), mods: vec!["a".into(), "b".into()], longshot_mod: None, fight_mod: None, fight_play: None, data: None, export_to: None, page: None, port: 5, quiet: true, stdio: false, no_live: false, serve: false });
+        assert_eq!(a, Args { game: Some("g".into()), update: Some("u".into()), mods: vec!["a".into(), "b".into()], longshot_mod: None, fight_mod: None, fight_play: None, data: None, page: None, port: 5, quiet: true, stdio: false, no_live: false, serve: false });
         assert_eq!(parse("--longshot-mod m").unwrap().longshot_mod, Some("m".into()));
         assert!(parse("--longshot-mod").is_err());
         assert_eq!(parse("--fight-mod f").unwrap().fight_mod, Some("f".into()));
@@ -79,7 +77,7 @@ mod tests {
             assert!(parse(bad).is_err(), "{bad}");
         }
         assert_eq!(parse("--data d").unwrap().data, Some("d".into()));
-        assert_eq!(parse("--export-to w").unwrap().export_to, Some("w".into()));
+        assert!(parse("--export-to w").is_err());
         assert_eq!(parse("--page p").unwrap().page, Some("p".into()));
         assert!(parse("--page").is_err());
         assert!(parse("--modkit m").is_err());

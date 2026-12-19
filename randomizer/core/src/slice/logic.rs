@@ -79,10 +79,14 @@ pub fn spec_with(d: &Data, over: &[(&str, &str)], own: &[&str]) -> Res<Spec> {
     let souls: bool = soul_mode == crate::enemy_souls::Mode::Enemies;
     for it in &d.items {
         if crate::enemy_souls::is_item(&it.name) {
-            let keep: bool = match soul_mode {
-                crate::enemy_souls::Mode::Off => false,
-                crate::enemy_souls::Mode::Enemies => !crate::enemy_souls::souls::is_region_item(&it.name),
-                crate::enemy_souls::Mode::Regional => crate::enemy_souls::souls::is_region_item(&it.name),
+            let keep: bool = if crate::enemy_souls::souls::is_gold(&it.name) {
+                crate::gold_souls::wanted(over)
+            } else {
+                match soul_mode {
+                    crate::enemy_souls::Mode::Off => false,
+                    crate::enemy_souls::Mode::Enemies => !crate::enemy_souls::souls::is_region_item(&it.name),
+                    crate::enemy_souls::Mode::Regional => crate::enemy_souls::souls::is_region_item(&it.name),
+                }
             };
             if !keep {
                 continue;
@@ -111,7 +115,8 @@ pub fn spec_with(d: &Data, over: &[(&str, &str)], own: &[&str]) -> Res<Spec> {
     if crate::slice::skull_rules::wanted(over) {
         crate::slice::skull_rules::apply(&mut files)?;
     }
-    crate::slice::soul_rules::apply_mode(&mut files, d, soul_mode)?;
+    crate::slice::soul_rules::apply_mode(&mut files, soul_mode)?;
+    crate::slice::gold_rules::apply(&mut files, d, crate::gold_souls::wanted(over))?;
     crate::boss_souls::logic::apply(&mut files, crate::boss_souls::logic::wanted(over))?;
     crate::spots::inject(&mut files, over)?;
     if crate::flow_extra::potion::wanted(over) {
@@ -638,6 +643,21 @@ mod tests {
     }
 
     #[test]
+    fn bug_a_child_without_an_explosive_reaches_the_dodongos_cavern_bombable_wall_skulltula() {
+        let d: Data = Data::load().unwrap();
+        let w: World = world(&d).unwrap();
+        assert!(!w.settings.flag(crate::slice::bombchus::LOGIC_KEY));
+        let n: &str = "Dodongos Cavern GS Bombable Wall Baby Dodongos Room";
+        let kit: [&str; 4] = ["Kokiri Sword", "Deku Stick Drop", "Slingshot", "Boomerang"];
+        let mut bad: Vec<String> = Vec::new();
+        note(&mut bad, "child kit", rule_at(&w, n, Age::Child, 0, &kit), false);
+        note(&mut bad, "child Bomb Bag", rule_at(&w, n, Age::Child, 0, &plus(&kit, &["Bomb Bag"])), true);
+        note(&mut bad, "child Bombchus", rule_at(&w, n, Age::Child, 0, &plus(&kit, &["Bombchu Bag", "Bombchu Drop"])), true);
+        note(&mut bad, "adult Megaton Hammer", rule_at(&w, n, Age::Adult, 0, &["Megaton Hammer"]), true);
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    #[test]
     fn spells_the_lens_and_the_arrows_need_the_meter_item_and_nothing_else_gives_one() {
         let d: Data = Data::load().unwrap();
         let w: World = world(&d).unwrap();
@@ -682,8 +702,8 @@ mod tests {
     }
 
     const WORLD_PINS: [u64; 8] = [
-        7990037680855097581, 8555563916866948250, 10101789253493380376, 10101789253493380376,
-        11929210321423085734, 7069884690691213599, 10101789253493380376, 10101789253493380376,
+        14951502439122924339, 15540603328681624735, 12086089525202856163, 12086089525202856163,
+        5918497706596652828, 11464533717948696316, 12086089525202856163, 12086089525202856163,
     ];
 
     #[test]
@@ -774,9 +794,9 @@ mod tests {
     const ARMED: [&str; 3] = ["armed_sword", "armed_melee", "armed_any"];
     const CHILD_GEAR: [&str; 6] = ["Kokiri Sword", "Buy Deku Stick (1)", "Deku Stick Drop", "Slingshot", "Boomerang", "Deku Shield"];
     const ITEM_COUNTS: [(&[(&str, &str)], usize); 3] = [
-        (&[], 448),
-        (&[(crate::pot_slice::strict::LOGIC_KEY, crate::pot_slice::strict::ON)], 584),
-        (&[(crate::slice::skull_rules::KEY, crate::slice::skull_rules::ON)], 448),
+        (&[], 447),
+        (&[(crate::pot_slice::strict::LOGIC_KEY, crate::pot_slice::strict::ON)], 583),
+        (&[(crate::slice::skull_rules::KEY, crate::slice::skull_rules::ON)], 447),
     ];
 
     fn probe_world(d: &Data, over: &[(&str, &str)], names: &[&str]) -> World {
@@ -1255,6 +1275,15 @@ mod tests {
             }
         }
         assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    #[test]
+    fn the_domain_shop_opens_to_an_adult_only_after_the_water_temple() {
+        let d: Data = Data::load().unwrap();
+        let w: World = world_with(&d, &[]).unwrap();
+        assert!(exit_at(&w, "ZD Shop", Age::Child, &[]));
+        assert!(!exit_at(&w, "ZD Shop", Age::Adult, &["Blue Fire"]));
+        assert!(exit_at(&w, "ZD Shop", Age::Adult, &["Water Temple Cleared"]));
     }
 
     #[test]

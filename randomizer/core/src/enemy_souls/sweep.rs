@@ -297,7 +297,7 @@ mod tests {
         }
         let d: D = D::load().unwrap();
         let all: Vec<crate::settings::presets::Preset> = crate::settings::presets::builtin().unwrap();
-        assert_eq!(all.len(), 7, "add a part for the new built-in preset");
+        assert_eq!(all.len(), 10, "add a part for the new built-in preset");
         let p: &crate::settings::presets::Preset = &all[k];
         let base: S = p.apply(&S::default()).unwrap();
         let mut t: Tally = Tally::default();
@@ -342,5 +342,8 @@ mod tests {
         enemy_souls_sweep_preset_4 = 4,
         enemy_souls_sweep_preset_5 = 5,
         enemy_souls_sweep_preset_6 = 6,
+        enemy_souls_sweep_preset_7 = 7,
+        enemy_souls_sweep_preset_8 = 8,
+        enemy_souls_sweep_preset_9 = 9,
     );
 }

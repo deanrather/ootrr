@@ -1,8 +1,9 @@
 use std::path::{Path as P, PathBuf as PB};
 
-const FILES: [(&str, &str, &str); 37] = [
+const FILES: [(&str, &str, &str); 42] = [
     ("/", "text/html; charset=utf-8", include_str!("../page/index.html")),
     ("/kinds.js", "text/javascript; charset=utf-8", include_str!("../page/kinds.js")),
+    ("/query.js", "text/javascript; charset=utf-8", include_str!("../page/query.js")),
     ("/app.js", "text/javascript; charset=utf-8", include_str!("../page/app.js")),
     ("/api.js", "text/javascript; charset=utf-8", include_str!("../page/api.js")),
     ("/panel.js", "text/javascript; charset=utf-8", include_str!("../page/panel.js")),
@@ -12,6 +13,7 @@ const FILES: [(&str, &str, &str); 37] = [
     ("/side.js", "text/javascript; charset=utf-8", include_str!("../page/side.js")),
     ("/difficulty.js", "text/javascript; charset=utf-8", include_str!("../page/difficulty.js")),
     ("/data.js", "text/javascript; charset=utf-8", include_str!("../page/data.js")),
+    ("/files.js", "text/javascript; charset=utf-8", include_str!("../page/files.js")),
     ("/groups.js", "text/javascript; charset=utf-8", include_str!("../page/groups.js")),
     ("/flags.js", "text/javascript; charset=utf-8", include_str!("../page/flags.js")),
     ("/editor.js", "text/javascript; charset=utf-8", include_str!("../page/editor.js")),
@@ -28,11 +30,14 @@ const FILES: [(&str, &str, &str); 37] = [
     ("/recolor.js", "text/javascript; charset=utf-8", include_str!("../page/recolor.js")),
     ("/skin.js", "text/javascript; charset=utf-8", include_str!("../page/skin.js")),
     ("/scale.js", "text/javascript; charset=utf-8", include_str!("../page/scale.js")),
+    ("/score_frame.js", "text/javascript; charset=utf-8", include_str!("../page/score_frame.js")),
+    ("/ui_editor.js", "text/javascript; charset=utf-8", include_str!("../page/ui_editor.js")),
     ("/fight.js", "text/javascript; charset=utf-8", include_str!("../page/fight.js")),
-    ("/score_weights.js", "text/javascript; charset=utf-8", include_str!("../page/score_weights.js")),
+    ("/actors_view.js", "text/javascript; charset=utf-8", include_str!("../page/actors_view.js")),
     ("/graph/logic-graphs.html", "text/html; charset=utf-8", include_str!("../page/graph/logic-graphs.html")),
     ("/graph/logic-graphs.js", "text/javascript; charset=utf-8", include_str!("../page/graph/logic-graphs.js")),
     ("/graph/node-graph.js", "text/javascript; charset=utf-8", include_str!("../page/graph/node-graph.js")),
+    ("/graph/live-graph.js", "text/javascript; charset=utf-8", include_str!("../page/graph/live-graph.js")),
     ("/graph/node-graph.css", "text/css; charset=utf-8", include_str!("../page/graph/node-graph.css")),
     ("/graph/packview.js", "text/javascript; charset=utf-8", include_str!("../page/graph/packview.js")),
     ("/graph/palette.js", "text/javascript; charset=utf-8", include_str!("../page/graph/palette.js")),
@@ -95,6 +100,32 @@ mod tests {
         assert!(get(None, "/../Cargo.toml").is_none());
         assert_eq!(get(None, "/index.html"), get(None, "/"));
         assert_eq!(get(None, "/app.js").unwrap().1, include_str!("../page/app.js").as_bytes());
+    }
+
+    #[test]
+    fn feat_every_file_of_the_page_folder_is_built_in() {
+        let root: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("page");
+        let mut todo: Vec<PB> = vec![root.clone()];
+        let mut seen: usize = 0;
+        while let Some(d) = todo.pop() {
+            for e in std::fs::read_dir(&d).unwrap() {
+                let p: PB = e.unwrap().path();
+                if p.is_dir() {
+                    if p != root.join("test") {
+                        todo.push(p);
+                    }
+                    continue;
+                }
+                let rel: String = p.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/");
+                if ["score_overlay.css", "score_overlay.js"].contains(&rel.as_str()) {
+                    continue;
+                }
+                let at: String = if rel == "index.html" { "/".to_string() } else { format!("/{rel}") };
+                assert!(FILES.iter().any(|f| f.0 == at), "{rel} is not in FILES");
+                seen += 1;
+            }
+        }
+        assert_eq!(seen, FILES.len());
     }
 
     #[test]

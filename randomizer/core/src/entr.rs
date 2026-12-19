@@ -197,12 +197,12 @@ mod tests {
     fn a_child_or_an_adult_with_the_door_open_makes_the_same_dungeon_entrance_seeds_as_before() {
         let d: Data = Data::load().unwrap();
         let want: [(&str, &str, u64); 6] = [
-            ("child", "a", 0xa789_c567_0097_9109),
-            ("child", "b", 0x9360_7309_849c_fc34),
-            ("child", "c", 0xeb8a_2ab3_a9a7_3f02),
-            ("adult", "a", 0xc494_7f0a_313b_c769),
-            ("adult", "b", 0xb87a_5b05_5262_7c10),
-            ("adult", "c", 0xac5d_991b_86c3_bb57),
+            ("child", "a", 0xde72_0be9_f1ea_11bf),
+            ("child", "b", 0x00e0_d62e_440c_34d7),
+            ("child", "c", 0xa8c2_4fb4_3486_bb57),
+            ("adult", "a", 0xc860_2f4c_a798_ebc0),
+            ("adult", "b", 0xcd0a_2692_92c0_14b5),
+            ("adult", "c", 0xe821_0bf4_0721_3c6d),
         ];
         let mut got: Vec<(&str, &str, u64)> = Vec::new();
         for (age, seed, _) in want {

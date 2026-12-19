@@ -113,6 +113,7 @@ pub struct Plan {
     pub enemy_souls: bool,
     pub enemy_souls_mode: crate::enemy_souls::Mode,
     pub starting_enemy_souls: usize,
+    pub gold_souls: bool,
     pub sot_swap: bool,
     pub enhanced_camera: bool,
     pub grottos: bool,
@@ -134,6 +135,7 @@ pub struct Plan {
     pub places: crate::progression_places::Opts,
     pub skull_repeat: Option<crate::skull_repeat::Repeat>,
     pub rings: crate::key_rings::Opts,
+    pub ageless: crate::ageless::Opts,
 }
 
 pub use crate::slice::unsupported::not_yet;
@@ -343,6 +345,9 @@ impl Plan {
         if self.enemy_souls_mode.on() {
             out.push((crate::enemy_souls::LOGIC, self.enemy_souls_mode.logic_val()));
         }
+        if self.gold_souls {
+            out.push((crate::gold_souls::LOGIC, "true"));
+        }
         if self.grottos {
             out.push((crate::grotto_shuffle::LOGIC_KEY, "true"));
         }
@@ -368,6 +373,7 @@ impl Plan {
         if let Some(r) = self.skull_repeat {
             out.extend(r.logic());
         }
+        out.extend(self.ageless.logic());
         out
     }
 
@@ -494,6 +500,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let enemy_souls: bool = crate::enemy_souls::read(s, qol.navi, &mut bad);
     let enemy_souls_mode: crate::enemy_souls::Mode = crate::enemy_souls::read_mode(s, enemy_souls, &mut bad);
     let starting_enemy_souls: usize = crate::enemy_souls::read_start(s, enemy_souls_mode, &mut bad);
+    let gold_souls: bool = crate::gold_souls::read(s, &mut bad);
     let sot_swap: bool = toggle(s, crate::sot_swap::SETTING, &mut bad);
     let enhanced_camera: bool = toggle(s, crate::enhanced_camera::SETTING, &mut bad);
     let grottos: bool = toggle(s, crate::grotto_shuffle::SETTING, &mut bad);
@@ -521,6 +528,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let read_rings: crate::key_rings::Opts = crate::key_rings::read(s, &mut bad);
     let kept_rings: crate::key_rings::Opts = if tcg_keys { read_rings } else { read_rings.without(crate::key_rings::TCG.logic) };
     let rings: crate::key_rings::Opts = if keys.small == Keep::Vanilla { crate::key_rings::Opts::Off } else { kept_rings };
+    let ageless: crate::ageless::Opts = crate::ageless::read(s, &mut bad);
     if !bad.is_empty() {
         let lines: Vec<String> = bad.iter().map(|b| format!("  {b}")).collect();
         return Err(E::Msg(format!(
@@ -678,6 +686,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         notes.push(if child_wallet { crate::full_wallet::NOTE_CHILD } else { crate::full_wallet::NOTE }.to_string());
     }
     notes.extend(crate::enemy_souls::notes_mode(enemy_souls_mode));
+    notes.extend(crate::gold_souls::notes(gold_souls));
     if master_sword {
         notes.push(crate::master_sword::NOTE.to_string());
     }
@@ -704,8 +713,11 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         notes.push(crate::start_age::FOREST_NOTE.to_string());
     }
     notes.extend(given.iter().map(|n| n.to_string()));
+    if ageless.any() {
+        notes.push(crate::ageless::NOTE.to_string());
+    }
     let own_strict: Vec<(&'static str, &'static str)> = if matches!(chests, Mode::Dungeons | Mode::All) { OWN_STRICT.to_vec() } else { Vec::new() };
-    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, bag, chu_drops, qol, treasure, tcg_keys, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, triforce, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, child_wallet, enemy_souls, enemy_souls_mode, starting_enemy_souls, sot_swap, enhanced_camera, grottos, difficulty, trap_chests, arrows, places, no_logic, lockout_guard, blockages, winter, spawn, skull_repeat, rings, age })
+    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, bag, chu_drops, qol, treasure, tcg_keys, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, triforce, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, child_wallet, enemy_souls, enemy_souls_mode, starting_enemy_souls, gold_souls, sot_swap, enhanced_camera, grottos, difficulty, trap_chests, arrows, places, no_logic, lockout_guard, blockages, winter, spawn, skull_repeat, rings, ageless, age })
 }
 
 #[cfg(test)]

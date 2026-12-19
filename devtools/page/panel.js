@@ -154,9 +154,10 @@ function showGame(info) {
       why.textContent = "Applied game, mod, and data paths.";
       if (window.DataStudio && window.DataStudio.reload) window.DataStudio.reload();
       if (window.GroupsStudio && window.GroupsStudio.reload) window.GroupsStudio.reload();
+      if (window.ActorsStudio && window.ActorsStudio.reload) window.ActorsStudio.reload();
       if (window.LogicEditor && window.LogicEditor.reload) window.LogicEditor.reload();
       if (window.GSStudio && window.GSStudio.reload) window.GSStudio.reload();
-      if (window.ScoreWeights && window.ScoreWeights.reload) window.ScoreWeights.reload();
+      if (window.ScoreFrame && window.ScoreFrame.reload) window.ScoreFrame.reload();
       if (window.ScaleStudio && window.ScaleStudio.reload) window.ScaleStudio.reload();
       await begin();
     } catch (e) {
@@ -182,9 +183,10 @@ function showGame(info) {
       why.textContent = "Saved ootrr_data_dir.";
       if (window.DataStudio && window.DataStudio.reload) window.DataStudio.reload();
       if (window.GroupsStudio && window.GroupsStudio.reload) window.GroupsStudio.reload();
+      if (window.ActorsStudio && window.ActorsStudio.reload) window.ActorsStudio.reload();
       if (window.LogicEditor && window.LogicEditor.reload) window.LogicEditor.reload();
       if (window.GSStudio && window.GSStudio.reload) window.GSStudio.reload();
-      if (window.ScoreWeights && window.ScoreWeights.reload) window.ScoreWeights.reload();
+      if (window.ScoreFrame && window.ScoreFrame.reload) window.ScoreFrame.reload();
       if (window.ScaleStudio && window.ScaleStudio.reload) window.ScaleStudio.reload();
       if (window.mapview && window.mapview.S && window.mapview.S.map && window.mapview.refreshMapActors) {
         await window.mapview.refreshMapActors();

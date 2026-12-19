@@ -20,6 +20,7 @@ pub const KIND: &str = "SmallKeyRing";
 pub const KEY_KIND: &str = "SmallKey";
 pub const LOGIC_KEY: &str = "ootrr_key_rings";
 pub const LOGIC_ON: &str = "on";
+pub const NO_AP: &str = "archipelago: Keyrings are not supported yet, set Keyrings to Off for an Archipelago world";
 
 pub const TIP: &str = "A keyring is one item that gives all of a dungeon's small keys at once. The spots its other keys would have used hold a rupee.\n\nOff - No keyrings.\n\nRandom - A random number of dungeons, picked at random.\n\nCount - The set number of dungeons, picked at random.\n\nSelection - The dungeons you tick.\n\nA ring goes where the Small Keys setting lets that dungeon's keys go. No effect with Small Keys set to Vanilla. The Treasure Chest Game can have a ring when its keys are shuffled: tick it in Selection, set Count to 8, or let Random decide. That ring can be anywhere its keys can. Gerudo Fortress and Ganon's Castle, which has a single key, have no ring. Untested in game.";
 
@@ -1153,18 +1154,18 @@ mod tests {
     }
 
     const PINS: [(&str, &str); 12] = [
-        ("count 7 a", "3365000165e9fc7862cc684219b8db3dc2c463de029467bd63c397cba66c3ae4 4f36d370"),
-        ("count 7 b", "33937d0c7e336b508c6c8c6388452d662a89484bd74bfa5fe4eef17e06cb4cda d21caf41"),
-        ("count 7 c", "bc08073169bbfefb3554bfe43af40a443756c3f684ec3c40ed5c62e528b835b9 b8b49d9a"),
-        ("random a", "8b2342630ad71a86684b4d2f84fb6194c6325154489f886f819927631e0e9da4 6938f625"),
-        ("random b", "5c574a110b92a9efbfc0905571be94a58e2d2729aa54f8b3c1983a42e8d43c0a dd7225f8"),
-        ("random c", "324894db6206ea1223ea461559562dd35068133912c9795b7582092d219f3370 89cfb505"),
-        ("selection a", "0141b4a4b44eeed0f32d5d9c709a53c81fade0652e4effbeabea83683bd22d54 f2cd57c1"),
-        ("selection b", "cc45b47433d30cdbe82e95e87d075164b00f896d07cf2dc9eed2baf32fd33435 c54efaaa"),
-        ("selection c", "e7a5f004c825caa9db559edc95c16699484aee1969d0046dd76d322712ab5988 fb47b68e"),
-        ("keys a", "f26b5011e7fddf182636f688b37ee41f7b40479612fee7ca5cb41e7a78689750 35403627"),
-        ("keys b", "9f700f635479bdbe1ee95365bebe0525ad8cb2ce72485e7a1d91bbf24ac4fac2 cf39e163"),
-        ("keys c", "9582e8cd9aa8e86331b89b59f371f7e949671d30933dcdd79d914a47b4af602c e61b842b"),
+        ("count 7 a", "e6f46eef0f12a1040f08afec9d883d3d634bad201f58f57380adcdaeefb716a6 016129bb"),
+        ("count 7 b", "626fd8bdf18231e48f8d9d689b1a4c71b968d5d0526e35924955bb983c30ded7 1e8f81b4"),
+        ("count 7 c", "fc5af1aae5039464f4a3f01e122a5d1cf258e7cacea6d359c14a349a57c5a641 61cb8af6"),
+        ("random a", "c364b77b87c76c0336c221fb0c5f089f16cf33b5b4deffcfe8fa7d8e6d2e4cc2 92b61042"),
+        ("random b", "843e978fd860b4077331efe893a7df70248c829e15f6a8d6bdbe1b111884cb9e 2940fadb"),
+        ("random c", "e9ac8464c10d885c283867b18d595114ca1c51452c18e9fe2c54f69b98bdc4f8 1354043d"),
+        ("selection a", "2ba26916892c5d08a04526a1bd7b108bb1bee780743f7ac89d40bfc48d8f2816 76b0c004"),
+        ("selection b", "2b40693fe900aa16e8dfe78230a5c21a781a3a6116138135fd85cb3a6512d6e7 18ac808b"),
+        ("selection c", "4765e1f7d0ae6e4126dab5d1f48d4e095c6d428f483a0fd4b1af37d2449ebc47 a5af954f"),
+        ("keys a", "1ad99c01c872930de4f3d3708ed606dc8e63ff5b73ecc7b7c66eda916dd877e6 83b17911"),
+        ("keys b", "646656bae5e587cc90f22ee3157d7f96d43566f16dac83306289e8f3f9cd8ef5 7074884e"),
+        ("keys c", "7700876cbf30187f7e25c079e347c9fc1b8a023ceba6d49d0262abb6f6d848d5 6b1ab254"),
     ];
 
     #[test]

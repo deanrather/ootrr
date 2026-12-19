@@ -154,6 +154,7 @@ pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>) -> Res<()> {
 #[cfg(test)]
 mod tests {
     use super::{inner_peer, need_model, pack, size_peer, stage};
+    use crate::child_wallet::kit::{heavy, root, scratch};
     use crate::child_wallet::{CAPS, SETTING, TIERS};
     use crate::ainb::{start, Ainb};
     use crate::byml::{Byml, Node};
@@ -181,25 +182,8 @@ mod tests {
     const ANIM: &str = "Item_Wallet_Small_Animation";
     const MARK: &str = "OotrrTest_ChainMark";
 
-    fn root() -> Option<PB> {
-        let p: PB = ootrr_game::test_romfs::path();
-        if p.join("Pack").join("ZsDic.pack.zs").is_file() {
-            Some(p)
-        } else {
-            eprintln!("skipped: no romfs at {}, set OOTRR_ROMFS", p.display());
-            None
-        }
-    }
-
     fn game() -> Option<Romfs> {
         root().map(|p| Romfs::open(&p).unwrap())
-    }
-
-    fn scratch(tag: &str) -> PB {
-        let p: PB = std::env::temp_dir().join(format!("ocw-{tag}"));
-        let _ = std::fs::remove_dir_all(&p);
-        std::fs::create_dir_all(&p).unwrap();
-        p
     }
 
     fn medium(rf: &mut Romfs) -> Vec<Entry> {
@@ -417,15 +401,6 @@ mod tests {
     fn the_inner_peer_of_a_small_wallet_file_is_the_medium_wallet_file() {
         assert_eq!(inner_peer("Component/ModelInfo/Item_Wallet_Small.engine__component__ModelInfo.bgyml").as_deref(), Some("Component/ModelInfo/Item_Wallet_Medium.engine__component__ModelInfo.bgyml"));
         assert_eq!(inner_peer("Component/Physics/Dummy.engine__component__PhysicsParam.bgyml"), None);
-    }
-
-    fn heavy() -> bool {
-        let want: Option<String> = std::env::var(ootrr_game::test_romfs::TESTS).ok();
-        let on: bool = want.is_some_and(|v| v.split(',').any(|g| matches!(g.trim(), "all" | "child_wallet")));
-        if !on {
-            eprintln!("skipped: heavy child wallet build, set OOTRR_TESTS=all");
-        }
-        on
     }
 
     fn files(dir: &P, at: &str, out: &mut BS<String>) {
