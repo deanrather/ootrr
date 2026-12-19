@@ -1,3 +1,4 @@
+mod advanced;
 mod combat;
 mod miniboss;
 mod poe;
@@ -567,6 +568,42 @@ pub const CARDS: &[BehaviorCardDef] = &[
         summary: "Set a compact orbit radius and append OneShotSetActorHomePosAndRot on the unlinked fallback branch so circling minibosses orbit an arena center.",
         params: miniboss::ORBIT_HOME_CENTER_PARAMS,
     },
+    BehaviorCardDef {
+        id: "boss_clone_roam",
+        name: "Boss Clone Roam Setup",
+        summary: "Strip boss intro and death cutscenes, switch to common battle presentation, wire private death procedures, and scale arena distances.",
+        params: advanced::BOSS_CLONE_ROAM_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "custom_death_flee_drop",
+        name: "Custom Death Flee & Wake Drop",
+        summary: "Replace the opening Die animation in interruptdie with a timed flee/hide/death-signal sequence and wake + disconnect a sleeping pickup from ActorHolderParam.",
+        params: advanced::CUSTOM_DEATH_FLEE_DROP_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "hp_tier_growth",
+        name: "HP-Tier Growth & Bulge Scale",
+        summary: "Clamp starting HP and attach a 5-tier HP-driven bulge-scale, attack-rate scaling, and interruptible engaged growth loop to utility.root.",
+        params: advanced::HP_TIER_GROWTH_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "discover_intro_heal",
+        name: "Discover Intro Growth",
+        summary: "Append a one-time HP-gated heal to the Discover ActionSeq so the enemy grows on first sight.",
+        params: advanced::DISCOVER_INTRO_HEAL_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "hp_tier_jump_scaling",
+        name: "HP-Tier Jump Scaling",
+        summary: "Relink Jump and JumpAttack speed and height inputs to a 5-tier HP curve.",
+        params: advanced::HP_TIER_JUMP_SCALING_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "kamikaze_detonate",
+        name: "Kamikaze Proximity Detonation",
+        summary: "Attach a proximity-armed fuse, strobe glow, and self-detonation sequence to utility.root and copy bomb chemistry and blast attack parameters from a donor.",
+        params: advanced::KAMIKAZE_DETONATE_PARAMS,
+    },
 ];
 
 pub fn catalog() -> &'static [BehaviorCardDef] {
@@ -723,6 +760,12 @@ pub(super) fn apply(
         "reroute_brain" => miniboss::apply_reroute_brain(def, base_pack, n, st, at, values),
         "skip_intro_wait" => miniboss::apply_skip_intro_wait(def, base_pack, n, st, at, values),
         "orbit_home_center" => miniboss::apply_orbit_home_center(def, base_pack, rf, n, st, at, values),
+        "boss_clone_roam" => advanced::apply_boss_clone_roam(def, base_pack, n, st, at, values),
+        "custom_death_flee_drop" => advanced::apply_custom_death_flee_drop(def, base_pack, n, st, at, values),
+        "hp_tier_growth" => advanced::apply_hp_tier_growth(def, base_pack, n, st, at, values),
+        "discover_intro_heal" => advanced::apply_discover_intro_heal(def, base_pack, n, st, at, values),
+        "hp_tier_jump_scaling" => advanced::apply_hp_tier_jump_scaling(def, base_pack, n, st, at, values),
+        "kamikaze_detonate" => advanced::apply_kamikaze_detonate(def, base_pack, rf, n, st, at, values),
         other => Err(Refusal::new(Kind::NoCard, format!("unknown behavior card {other}")).at_change(at).at_card(other).into()),
     }
 }
@@ -3190,7 +3233,7 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 41);
+        assert_eq!(all.len(), 47);
         let slope: &BehaviorCardDef = find("slope_alignment").unwrap();
         assert_eq!(slope.params.len(), 7);
         assert_eq!(slope.params[0].default.to_json(), J::Num(40.0));
@@ -3241,6 +3284,12 @@ mod tests {
         assert_eq!(find("reroute_brain").unwrap().params.len(), 1);
         assert_eq!(find("skip_intro_wait").unwrap().params.len(), 2);
         assert_eq!(find("orbit_home_center").unwrap().params.len(), 5);
+        assert_eq!(find("boss_clone_roam").unwrap().params.len(), 4);
+        assert_eq!(find("custom_death_flee_drop").unwrap().params.len(), 7);
+        assert_eq!(find("hp_tier_growth").unwrap().params.len(), 26);
+        assert_eq!(find("discover_intro_heal").unwrap().params.len(), 3);
+        assert_eq!(find("hp_tier_jump_scaling").unwrap().params.len(), 13);
+        assert_eq!(find("kamikaze_detonate").unwrap().params.len(), 5);
         assert!(find("no_such_card").is_none());
     }
 

@@ -429,6 +429,14 @@ impl Graph {
         Ok(Self { a: Ainb::parse(raw)? })
     }
 
+    pub fn from_ainb(a: Ainb) -> Self {
+        Self { a }
+    }
+
+    pub fn into_ainb(self) -> Ainb {
+        self.a
+    }
+
     pub fn find(&self, cls: &str) -> Res<usize> {
         self.a
             .find_els(cls)
@@ -963,6 +971,18 @@ where
     let extra: usize = branch(&mut g)?;
     let top: usize = g.parallel(seed, 0, 0, &[old_root, extra])?;
     g.finish(top, root_name)
+}
+
+pub fn attach_parallel_ainb<F>(a: Ainb, seed: &str, branch: F) -> Res<Ainb>
+where
+    F: FnOnce(&mut Graph) -> Res<usize>,
+{
+    let mut g: Graph = Graph::from_ainb(a);
+    let old_root: usize = crate::ainb::root(&g.a).ok_or(E::Format("custom enemy kit: graph has no root"))?;
+    let extra: usize = branch(&mut g)?;
+    let top: usize = g.parallel(seed, 0, 0, &[old_root, extra])?;
+    crate::ainb::set_root(&mut g.a, top)?;
+    Ok(g.into_ainb())
 }
 
 #[cfg(test)]
