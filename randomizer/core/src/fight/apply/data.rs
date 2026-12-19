@@ -11,7 +11,7 @@ fn shown(n: &Nd) -> &'static str {
         Nd::Str(_) => "a text",
         Nd::Bin(_) => "binary data",
         Nd::Arr(_) => "a list",
-        Nd::Map(_) => "a group of values",
+        Nd::Map(_) | Nd::Hash(_) => "a group of values",
     }
 }
 

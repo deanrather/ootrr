@@ -15,6 +15,7 @@ mod body;
 mod boxes;
 mod byml_json;
 mod check_actor;
+mod check_retarget;
 mod cli;
 mod cross;
 mod crowd;
