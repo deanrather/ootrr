@@ -975,7 +975,7 @@ mod tests {
             }
         }
         for (_, r) in ov_values(&v) {
-            let want: bool = text(r, "name") != "Max HP";
+            let want: bool = !matches!(text(r, "name").as_str(), "Max HP" | "Sight distance");
             assert_eq!(get(r, "not_tried"), &J::Bool(want), "{}", text(r, "name"));
         }
         let cs: Cards = Cards::load().unwrap();
@@ -988,8 +988,8 @@ mod tests {
             }
         }
         eprintln!("{n} fields checked, tried in the cards file: {tried}, tried on the graph cards: {yes:?}");
-        assert_eq!(tried, 4);
-        assert!(yes.iter().all(|y| y.ends_with(".angle") || y.ends_with(".clip")), "{yes:?}");
+        assert_eq!(tried, 5);
+        assert!(yes.iter().all(|y| y.ends_with(".angle") || y.ends_with(".clip") || y.ends_with(".distance")), "{yes:?}");
         assert!(es.len() > 5);
     }
 

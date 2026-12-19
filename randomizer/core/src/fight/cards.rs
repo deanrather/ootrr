@@ -585,6 +585,7 @@ mod tests {
             ("turn_to_link".to_string(), "clip".to_string(), Tried::Yes),
             ("turn_while".to_string(), "speed".to_string(), Tried::Yes),
             ("in_front".to_string(), "angle".to_string(), Tried::Yes),
+            ("close".to_string(), "distance".to_string(), Tried::Yes),
         ];
         assert_eq!(tried, want);
         let speed: &Field = c.card("turn_to_link").unwrap().field("speed").unwrap();

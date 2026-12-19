@@ -57,11 +57,16 @@ pub const LOOK: [&str; 14] = [
     "Enemy_C_TektiteRed",
     "Enemy_C_Wallmaster",
 ];
-pub const NOT: [(&str, &str); 5] = [
+pub const NOT: [(&str, &str); 10] = [
     ("Enemy_C_BeamosLongRange", "part of its grey is set in its materials, so the picture on the page would be wrong"),
+    ("Enemy_C_BombchuGibdo", "it wears a retargeted NPC model"),
+    ("Enemy_C_BongoHand", "a custom build step makes its stealth and effects"),
     ("Enemy_C_DarkLink", "it wears the skins of Link"),
     ("Enemy_C_Gerudo", "it wears the skins of the Gerudo"),
+    ("Enemy_C_KamikazeKeese", "a custom build step adds its bomb and effects"),
     ("Enemy_C_LikeLikeStorage", "a build step of its own paints its model"),
+    ("Enemy_C_MimicGossipStone", "it wears the model of a Gossip Stone"),
+    ("Enemy_C_TitanTektite", "a custom build step drives its glow and scale"),
     ("Enemy_C_Volvagia", "a build step of its own makes it"),
 ];
 pub const ENDS: [&str; 2] = ["_Alb", "_Emc"];
