@@ -1570,7 +1570,7 @@ C.addEventListener("pointermove", e => {
   else { const k = S.mode === "fly" ? 0.003 : 0.006; S.yaw -= dx * k; S.pitch = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, S.pitch - dy * k)); }
   changed();
 });
-C.addEventListener("pointerup", e => { if (drag && drag.far < 4 && drag.b === 0 && !gsClick(...at(e), e.shiftKey) && !svClick(...at(e), e.shiftKey) && !(window.LogicEditor && window.LogicEditor.uncoveredClick && window.LogicEditor.uncoveredClick(...at(e)))) click(...at(e), e.shiftKey, e.clientX, e.clientY); drag = null; });
+C.addEventListener("pointerup", e => { if (drag && drag.far < 4 && drag.b === 0 && !gsClick(...at(e), e.shiftKey) && !svClick(...at(e), e.shiftKey) && !(typeof EM !== "undefined" && EM.open && typeof emPickGate === "function" && emPickGate(...at(e))) && !(window.LogicEditor && window.LogicEditor.uncoveredClick && window.LogicEditor.uncoveredClick(...at(e)))) click(...at(e), e.shiftKey, e.clientX, e.clientY); drag = null; });
 C.addEventListener("pointercancel", () => { drag = null; });
 C.addEventListener("wheel", e => {
   e.preventDefault(); const k = Math.sign(e.deltaY);

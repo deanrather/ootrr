@@ -1227,7 +1227,8 @@ function gedRenderList(list) {
     item.addEventListener("click", () => {
       if (typeof MV !== "undefined" && MV.picked && MV.picked.size) MV.picked = new Set();
       EM.gsel = gt.id;
-      if (gt.chest && gt.chest.pos) gedFocus(gt.chest.pos);
+      const focusPt = (gt.chest && gt.chest.pos) || (typeof emAnchor === "function" && emAnchor(gt));
+      if (focusPt) gedFocus(focusPt);
       gedRefresh();
       if (typeof emInfo === "function") emInfo();
       if (typeof touch === "function") touch();

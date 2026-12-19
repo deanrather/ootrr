@@ -840,7 +840,7 @@ $("em-btn").addEventListener("click", () => {
     emAim = null;
   }
   emInfo(); emShow(); emLoad();
-  if (EM.open) { emLoadKinds(); if (!EM.fillsLoaded) emLoadFills(); }
+  if (EM.open) { emLoadKinds(); if (!EM.fillsLoaded && (typeof window === "undefined" || window.LONGSHOT_MOD)) emLoadFills(); }
   if (S.look.boxes) rebuild();
   touch();
 });
@@ -884,7 +884,7 @@ async function openMapGate(mapName, gateId) {
   if (typeof mvClear === "function") mvClear();
   await emLoad();
   if (!EM.kinds.length) emLoadKinds();
-  if (!EM.fillsLoaded) emLoadFills();
+  if (!EM.fillsLoaded && (typeof window === "undefined" || window.LONGSHOT_MOD)) emLoadFills();
   EM.gsel = gateId || "";
   emShow();
   emInfo();
