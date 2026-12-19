@@ -378,25 +378,11 @@ pub fn patch_revival_fairy(raw: &[u8]) -> Res<Vec<u8>> {
             .linked_ptr("Actor", ACTOR_LINK, search),
     )?;
     let spiral_live: usize = play_resurrection(&mut a, "ootrr fairy live spiral")?;
-    let clear_live: usize = a.add_node(
-        &Spec::node(SET_BOOL, "ootrr fairy clear live")
-            .prop(1, "ExecuteEveryFrame", flag(false))
-            .constant(0, "GameDataIndex", (-1i32).to_le_bytes().to_vec())
-            .constant(1, "Value", flag(false))
-            .constant(3, "GameDataFullName", valid_key.clone()),
-    )?;
-    let live_seq: usize = seq_node(&mut a, "ootrr fairy live seq", &[unbind_live, fly_live, bind_enemy, spiral_live, clear_live])?;
+    let live_seq: usize = seq_node(&mut a, "ootrr fairy live seq", &[unbind_live, fly_live, bind_enemy, spiral_live])?;
     let unbind_fb: usize = a.add_node(&Spec::node(CLEAR_BIND, "ootrr fairy unbind fb").prop(1, "ExecuteEveryFrame", flag(false)))?;
     let fly_fb: usize = fly_timer_to(&mut a, "ootrr fairy fly fb", own_pos, fb_pos)?;
     let spiral_fb: usize = play_resurrection(&mut a, "ootrr fairy fb spiral")?;
-    let clear_fb: usize = a.add_node(
-        &Spec::node(SET_BOOL, "ootrr fairy clear fb")
-            .prop(1, "ExecuteEveryFrame", flag(false))
-            .constant(0, "GameDataIndex", (-1i32).to_le_bytes().to_vec())
-            .constant(1, "Value", flag(false))
-            .constant(3, "GameDataFullName", valid_key),
-    )?;
-    let fb_seq: usize = seq_node(&mut a, "ootrr fairy fb seq", &[unbind_fb, fly_fb, spiral_fb, clear_fb])?;
+    let fb_seq: usize = seq_node(&mut a, "ootrr fairy fb seq", &[unbind_fb, fly_fb, spiral_fb])?;
     let pick_target: usize = a.add_node(&switch("ootrr fairy killer found", actor_ok, live_seq, fb_seq))?;
     let idle_none: usize = a.add_node(&Spec::node(IDLE, "ootrr fairy no target"))?;
     let branch: usize = a.add_node(&switch("ootrr fairy target branch", has_target, pick_target, idle_none))?;
@@ -535,6 +521,53 @@ pub fn patch_gameover_flow(raw: &[u8]) -> Res<Vec<u8>> {
     if let Kind::Action { next, .. } = &mut f.events[anchor].kind {
         *next = ask;
     }
+    let end_filter_idx: usize = f
+        .events
+        .iter()
+        .position(|ev| match &ev.kind {
+            Kind::Action { actor, act, params: Some(c), .. } if *actor == ppa && *act == pp_end => {
+                !ev.name.starts_with(MARK) && c.items.iter().any(|(k, v)| k == "RequiredFrame" && *v == Val::Int(90))
+            }
+            _ => false,
+        })
+        .ok_or(E::Format("fairy cutscene: vanilla 90f EventEndGameOverFilter not found"))?;
+    let end_filter_next: u16 = match &f.events[end_filter_idx].kind {
+        Kind::Action { next, .. } => *next,
+        _ => return Err(E::Format("fairy cutscene: end filter is not an action")),
+    };
+    let (da_set, set_bool_act): (u16, u16) = flows::action(f, DATA, "EventTriggerSetNonStructGameDataBool")?;
+    let clear_flag: u16 = f.push(
+        format!("{MARK}Clear"),
+        Kind::Action {
+            next: end_filter_next,
+            actor: da_set,
+            act: set_bool_act,
+            params: cont(vec![("GameDataName", Val::Str(TARGET_VALID.to_string())), ("Index", Val::Int(-1)), ("Value", Val::Bool(FALSE))]),
+        },
+    )?;
+    let skip_filter: u16 = f.push(
+        format!("{MARK}SkipFilter"),
+        Kind::Switch {
+            actor: da,
+            query: dq,
+            params: cont(vec![("Index", Val::Int(-1)), ("GameDataName", Val::Str(TARGET_VALID.to_string()))]),
+            cases: vec![Case { val: 0, ev: clear_flag }, Case { val: 1, ev: end_filter_idx as u16 }],
+        },
+    )?;
+    let mut patched_fork: bool = false;
+    for ev in &mut f.events {
+        if let Kind::Fork { forks, .. } = &mut ev.kind {
+            for target in forks.iter_mut() {
+                if *target == end_filter_idx as u16 {
+                    *target = skip_filter;
+                    patched_fork = true;
+                }
+            }
+        }
+    }
+    if !patched_fork {
+        return Err(E::Format("fairy cutscene: Fork targeting 90f EventEndGameOverFilter not found"));
+    }
     let out: Vec<u8> = b.write()?;
     let back: Bf = Bf::parse(&out)?;
     if back != b {
@@ -626,7 +659,7 @@ mod tests {
         assert!(patch_revival_fairy(rev_raw).is_err(), "revival double patch refused");
         let bf: Bf = Bf::parse(&rf.zs.decompress(&at(OVER_FILE).z).unwrap()).unwrap();
         let fl: &Flow = bf.flows.iter().find(|fl| fl.name == OVER_FLOW).unwrap();
-        for suffix in ["Ask", "LinkWait", "Fade", "Part", "Cam", "Hold"] {
+        for suffix in ["Ask", "LinkWait", "Fade", "Part", "Cam", "Hold", "Clear", "SkipFilter"] {
             assert!(fl.events.iter().any(|ev| ev.name == format!("{MARK}{suffix}")), "missing {MARK}{suffix}");
         }
         let mut rst: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();
