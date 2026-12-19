@@ -232,7 +232,7 @@ fn build_utility(raw: &[u8], cfg: &Config) -> Res<Vec<u8>> {
         let t1_steady: usize = g.change_scale("tt t1 steady", cfg.scales[0])?;
         let t1_down: usize = g.bulge_scale("tt t1 down", cfg.scales[1], cfg.scales[0] * 0.9, cfg.scales[0], cfg.bulge_half_frames)?;
         let t1_sc: usize = g.bool_switch("tt t1 dir", 1, dmg, t1_down, t1_steady)?;
-        let t1_atk: usize = g.setup_attack("tt t1 atk", cfg.dmg_rates[0])?;
+        let t1_atk: usize = g.setup_attack("tt t1 atk", 0, 0, cfg.dmg_rates[0])?;
         let t1: usize = g.parallel("tt t1", 0, 0, &[t1_sc, t1_atk])?;
 
         let mut tiers: Vec<usize> = vec![t1];
@@ -244,13 +244,13 @@ fn build_utility(raw: &[u8], cfg: &Config) -> Res<Vec<u8>> {
             let up: usize = g.parallel(&format!("tt t{idx} up par"), 0, 0, &[up_sc, flash])?;
             let down: usize = g.bulge_scale(&format!("tt t{idx} dn"), cfg.scales[idx + 1], cfg.scales[idx] * 0.9, cfg.scales[idx], cfg.bulge_half_frames)?;
             let sc: usize = g.bool_switch(&format!("tt t{idx} dir"), 1, dmg, down, up)?;
-            let atk: usize = g.setup_attack(&format!("tt t{idx} atk"), cfg.dmg_rates[idx])?;
+            let atk: usize = g.setup_attack(&format!("tt t{idx} atk"), 0, 0, cfg.dmg_rates[idx])?;
             tiers.push(g.parallel(&format!("tt t{idx}"), 0, 0, &[sc, atk])?);
         }
 
         let t5_sc: usize = g.bulge_scale("tt t5 up", cfg.scales[3], cfg.scales[4] * 1.3, cfg.scales[4], cfg.bulge_half_frames)?;
         let t5_gl: usize = g.glow("tt t5 rage", true, false)?;
-        let t5_atk: usize = g.setup_attack("tt t5 atk", cfg.dmg_rates[4])?;
+        let t5_atk: usize = g.setup_attack("tt t5 atk", 0, 0, cfg.dmg_rates[4])?;
         let t5: usize = g.parallel("tt t5", 0, 0, &[t5_sc, t5_gl, t5_atk])?;
         tiers.push(t5);
 
@@ -383,7 +383,7 @@ pub fn build_with(base: &[Entry], from: &str, class: &str, cfg: &Config) -> Res<
         by.root.set("SchedulerParamPath", Node::Str(pk::work(SCHED_DST)));
         Ok(())
     })?;
-    let life_ref: (&str, String) = kit::override_life(&mut out, base, class, BASE, cfg.max_hp)?;
+    let life_ref: (&str, String) = kit::override_life(&mut out, base, class, BASE, cfg.max_hp, false)?;
     let perc_ref: (&str, String) = kit::override_perception(&mut out, base, class, BASE, |py: &mut Byml| {
         let sight: &mut Node = py.root.get_mut("SightParam").ok_or(E::Format("titan tektite: PerceptionReceiverParam has no SightParam"))?;
         sight.set("TrackHorizontalRange", Node::F32(cfg.track_range));

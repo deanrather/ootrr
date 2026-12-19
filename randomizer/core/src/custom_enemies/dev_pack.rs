@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path as P, PathBuf as PB};
 
 use crate::byml::{Byml, Node};
-use crate::custom_enemies::{bombchu_gibdo, kamikaze_keese, pack as pk, titan_tektite};
+use crate::custom_enemies::{bombchu_gibdo, bongo_hand, kamikaze_keese, pack as pk, titan_tektite};
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
 use crate::json::Json;
@@ -59,7 +59,7 @@ impl SpotSpec {
 }
 
 fn supported() -> String {
-    [titan_tektite::CLASS, bombchu_gibdo::CLASS, kamikaze_keese::CLASS].join(", ")
+    [titan_tektite::CLASS, bombchu_gibdo::CLASS, kamikaze_keese::CLASS, bongo_hand::CLASS].join(", ")
 }
 
 pub fn default_config_json(kind: &str) -> Res<Json> {
@@ -67,6 +67,7 @@ pub fn default_config_json(kind: &str) -> Res<Json> {
         titan_tektite::CLASS => Ok(titan_tektite::Config::default().to_json()),
         bombchu_gibdo::CLASS => Ok(bombchu_gibdo::Config::default().to_json()),
         kamikaze_keese::CLASS => Ok(kamikaze_keese::Config::default().to_json()),
+        bongo_hand::CLASS => Ok(bongo_hand::Config::default().to_json()),
         _ => Err(E::Msg(format!("enemy-pack: '{kind}' has no tunable Config (supported: {})", supported()))),
     }
 }
@@ -155,6 +156,13 @@ pub fn write_one(rf: &mut Romfs, out_mod_dir: &P, kind: &str, config: Option<&Js
             };
             kamikaze_keese::stage(rf, &none, &rst, &cfg)?
         }
+        bongo_hand::CLASS => {
+            let cfg: bongo_hand::Config = match config {
+                Some(j) => bongo_hand::Config::from_json(j)?,
+                None => bongo_hand::Config::default(),
+            };
+            bongo_hand::stage(rf, &none, &rst, &cfg)?
+        }
         _ => return Err(E::Msg(format!("enemy-pack: unsupported kind '{kind}' (supported: {})", supported()))),
     };
 
@@ -211,6 +219,7 @@ mod tests {
         assert!(SpotSpec::parse(":123@0,0,0").is_err());
         assert!(default_config_json("Enemy_Unknown").is_err());
         assert_eq!(default_config_json(kamikaze_keese::CLASS).unwrap().pretty(), kamikaze_keese::Config::default().to_json().pretty());
+        assert_eq!(default_config_json(bongo_hand::CLASS).unwrap().pretty(), bongo_hand::Config::default().to_json().pretty());
     }
 
     #[test]
@@ -253,6 +262,12 @@ mod tests {
         let kk: Done = write_one(&mut rf, &dir, kamikaze_keese::CLASS, Some(&kk_cfg), None).unwrap();
         assert!(dir.join("romfs").join(pk::pack_of(kamikaze_keese::CLASS)).is_file());
         assert!(kk.banc.is_none());
+        let _ = fs::remove_dir_all(&dir);
+
+        let bh_cfg: Json = crate::json::parse(r#"{"hand_scale": 0.4}"#).unwrap();
+        let bh: Done = write_one(&mut rf, &dir, bongo_hand::CLASS, Some(&bh_cfg), None).unwrap();
+        assert!(dir.join("romfs").join(pk::pack_of(bongo_hand::CLASS)).is_file());
+        assert!(bh.banc.is_none());
         let _ = fs::remove_dir_all(&dir);
     }
 }

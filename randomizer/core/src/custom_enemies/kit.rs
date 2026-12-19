@@ -4,6 +4,7 @@ use crate::ainb::{audit, retitle, Ainb, Plug};
 use crate::byml::{Byml, Node};
 use crate::custom_enemies::pack as pk;
 use crate::difficulty::backup::MAT33;
+use crate::difficulty::fx;
 use crate::difficulty::hook::{flag, PARALLEL, SWITCH};
 use crate::error::{Error as E, Res};
 use crate::sarc::Entry;
@@ -190,11 +191,56 @@ where
     Ok(("BSARef", format!("?{bdst}")))
 }
 
-pub fn override_life(out: &mut Vec<Entry>, base: &[Entry], class: &str, life_base: &str, max_life: i32) -> Res<(&'static str, String)> {
-    let lp_dst: String = life_params_file(class);
-    out.push(Entry { name: lp_dst.clone(), data: byml_map(vec![("MaxLife", Node::I32(max_life))])? });
+pub fn ain_work(path: &str) -> String {
+    let file: &str = path.rsplit('/').next().unwrap_or(path);
+    format!("Work/AI/Root/Enemy/{}.ain", file.strip_suffix(".ainb").unwrap_or(file))
+}
+
+pub fn attach_bsa_ai(out: &mut Vec<Entry>, base: &[Entry], class: &str, bsa_base: &str, graphs: Vec<(&str, &str, Vec<u8>)>) -> Res<(&'static str, String)> {
+    let mut slots: Vec<(&str, String)> = Vec::with_capacity(graphs.len());
+    for (slot, dst, data) in graphs {
+        out.push(Entry { name: dst.to_string(), data });
+        slots.push((slot, ain_work(dst)));
+    }
+    override_bsa(out, base, class, bsa_base, |by: &mut Byml| {
+        for (slot, path) in slots {
+            if by.root.get(slot).is_none() {
+                return Err(E::Msg(format!("custom enemy kit: BSAParam {bsa_base} has no {slot}")));
+            }
+            by.root.set(slot, Node::Str(path));
+        }
+        Ok(())
+    })
+}
+
+pub const ONE_LIFE_FILE: &str = "Life/LifeParameters/Keese.game__life__LifeParameters.bgyml";
+
+pub fn one_life() -> Res<Vec<u8>> {
+    byml_map(vec![
+        ("LifeGameDataSyncParam", Node::Str(String::new())),
+        ("MaxLife", Node::I32(1)),
+        ("MaxLifeAlternateSettings", Node::Map(Vec::new())),
+    ])
+}
+
+pub fn override_life(out: &mut Vec<Entry>, base: &[Entry], class: &str, life_base: &str, max_life: i32, vulnerable: bool) -> Res<(&'static str, String)> {
+    let params: Vec<u8> = byml_map(vec![("MaxLife", Node::I32(max_life))])?;
+    override_life_with(out, base, class, life_base, (&life_params_file(class), params), vulnerable)
+}
+
+pub fn override_life_with(out: &mut Vec<Entry>, base: &[Entry], class: &str, life_base: &str, params: (&str, Vec<u8>), vulnerable: bool) -> Res<(&'static str, String)> {
+    let lp_dst: String = params.0.to_string();
+    if out.iter().any(|e| e.name == lp_dst) {
+        return Err(E::Msg(format!("custom enemy kit: pack already has {lp_dst}")));
+    }
+    out.push(Entry { name: lp_dst.clone(), data: params.1 });
     let lsrc: &Entry = find_comp(base, &life_file(life_base))?;
     let mut ly: Byml = Byml::parse(&lsrc.data)?;
+    if vulnerable {
+        if let Node::Map(ref mut entries) = ly.root {
+            entries.retain(|(k, _)| k != "InitInvincibilityType");
+        }
+    }
     ly.root.set("LifeParameters", Node::Str(pk::work(&lp_dst)));
     let ldst: String = life_file(class);
     out.push(Entry { name: ldst.clone(), data: ly.write()? });
@@ -625,11 +671,58 @@ impl Graph {
         )
     }
 
-    pub fn setup_attack(&mut self, seed: &str, damage_rate: f32) -> Res<usize> {
+    pub fn oneshot_as(&mut self, seed: &str, cmd: &str) -> Res<usize> {
+        let cmd_id: Vec<u8> = self.a.pool.add(cmd).to_le_bytes().to_vec();
+        let empty: Vec<u8> = self.a.pool.add("").to_le_bytes().to_vec();
+        self.a.add_node(
+            &Spec::node("OneShotASPlay", seed)
+                .prop(1, "ExecuteEveryFrame", flag(false))
+                .prop(1, "IsIgnoreSameCommand", flag(false))
+                .prop(2, "PlayRate", 1.0f32.to_le_bytes().to_vec())
+                .prop(3, "ASCommand", cmd_id)
+                .prop(3, "Partial", empty),
+        )
+    }
+
+    pub fn set_visible(&mut self, seed: &str, visible: bool) -> Res<usize> {
+        self.a.add_node(
+            &Spec::node("OneShotGameModelControllerSetVisible", seed)
+                .prop(1, "ExecuteEveryFrame", flag(false))
+                .constant(1, "IsVisible", flag(visible)),
+        )
+    }
+
+    pub fn lens_truth_visibility(&mut self, tag: &str) -> Res<usize> {
+        let lens: usize = self.a.add_node(&Spec::query("QueryGetPlayerStatusIsActiveGlassTruth", &format!("{tag} lens")).out(1, "Bool"))?;
+        self.a.add_node(
+            &Spec::node("OneShotGameModelControllerSetVisible", &format!("{tag} vis"))
+                .prop(1, "ExecuteEveryFrame", flag(true))
+                .linked(1, "IsVisible", lens, 0),
+        )
+    }
+
+    pub fn emit_fx(&mut self, seed: &str, key: &str) -> Res<usize> {
+        fx::cue(&mut self.a, seed, key)
+    }
+
+    pub fn cct_velocity(&mut self, seed: &str, linear_mps: [f32; 3]) -> Res<usize> {
+        let mut v: Vec<u8> = Vec::with_capacity(12);
+        for c in linear_mps {
+            v.extend_from_slice(&c.to_le_bytes());
+        }
+        self.a.add_node(
+            &Spec::node("ExecutePhysicsCctSetForwardSpeedAndForwardSideVerticalSpeedRate", seed)
+                .prop(1, "IsResetSpeedRateOnLeave", flag(true))
+                .prop(1, "IsSetForwardSpeedZeroOnLeave", flag(true))
+                .constant(VEC3, "LinearVelocityMps", v),
+        )
+    }
+
+    pub fn setup_attack(&mut self, seed: &str, direction: i32, attack_type: i32, damage_rate: f32) -> Res<usize> {
         self.a.add_node(
             &Spec::node("ExecuteSensorHitSetupAttack", seed)
-                .constant(0, "AttackDirection", 0i32.to_le_bytes().to_vec())
-                .constant(0, "AttackType", 0i32.to_le_bytes().to_vec())
+                .constant(0, "AttackDirection", direction.to_le_bytes().to_vec())
+                .constant(0, "AttackType", attack_type.to_le_bytes().to_vec())
                 .constant(0, "ExtraAttributes", 0i32.to_le_bytes().to_vec())
                 .constant(0, "ExtraDamage", 0i32.to_le_bytes().to_vec())
                 .constant(2, "DamageRate", damage_rate.to_le_bytes().to_vec()),
@@ -741,7 +834,7 @@ impl Graph {
         self.verify_and_write(root_name)
     }
 
-    fn finish(mut self, root: usize, root_name: &str) -> Res<Vec<u8>> {
+    pub fn finish(mut self, root: usize, root_name: &str) -> Res<Vec<u8>> {
         retitle(&mut self.a, root_name);
         crate::ainb::set_root(&mut self.a, root)?;
         self.verify_and_write(root_name)
@@ -806,7 +899,7 @@ mod tests {
         sarc::parse(&raw).unwrap()
     }
 
-    fn find_vanilla_node(rf: &mut Romfs, name: &str) -> (Ainb, usize) {
+    fn try_vanilla_node(rf: &mut Romfs, name: &str) -> Option<(Ainb, usize)> {
         let mut packs: Vec<String> = vec![hook::GLOBAL.to_string()];
         packs.extend(rf.list("Pack/Actor").unwrap());
         for p in packs {
@@ -816,11 +909,15 @@ mod tests {
                 let Ok(a) = Ainb::parse(&e.data) else { continue };
                 let ids: Vec<usize> = a.find_els(name);
                 if let Some(&i) = ids.first() {
-                    return (a, i);
+                    return Some((a, i));
                 }
             }
         }
-        panic!("no vanilla graph contains {name}");
+        None
+    }
+
+    fn find_vanilla_node(rf: &mut Romfs, name: &str) -> (Ainb, usize) {
+        try_vanilla_node(rf, name).unwrap_or_else(|| panic!("no vanilla graph contains {name}"))
     }
 
     #[test]
@@ -867,8 +964,14 @@ mod tests {
             let clamp: usize = g.heal_life("tk clamp", -40)?;
             let bulge: usize = g.bulge_scale("tk bulge", 0.7, 1.38, 1.2, 12.0)?;
             let gl: usize = g.glow("tk red", true, false)?;
-            let atk: usize = g.setup_attack("tk atk", 1.5)?;
+            let atk: usize = g.setup_attack("tk atk", 4, 3, 1.5)?;
             let as_p: usize = g.as_play("tk as", "Finding")?;
+            let one_as: usize = g.oneshot_as("tk one as", "Chop")?;
+            let show: usize = g.set_visible("tk show", true)?;
+            let lens: usize = g.lens_truth_visibility("tk lens")?;
+            let puff: usize = g.emit_fx("tk fx", "ChopAttack")?;
+            let vel: usize = g.cct_velocity("tk vel", [7.0, 0.0, 0.0])?;
+            let extra: usize = g.sequential("tk extra", false, &[one_as, show, lens, puff, vel])?;
             let idle: usize = g.dummy("tk idle")?;
             let ok_res: usize = g.set_success("tk ok")?;
             let wait: usize = g.wait_frames("tk wait", 420.0)?;
@@ -885,7 +988,7 @@ mod tests {
             let far: usize = g.dummy("tk far")?;
             assert!(g.when_within("tk bad within", -1.0, det, far).is_err());
             let within: usize = g.when_within("tk within", 4.5, det, far)?;
-            g.sequential("tk seq", false, &[clamp, tiers, within])
+            g.sequential("tk seq", false, &[clamp, tiers, within, extra])
         })
         .unwrap();
         let a: Ainb = Ainb::parse(&built).unwrap();
@@ -927,12 +1030,41 @@ mod tests {
             "QueryActorGetPosition",
             "QueryMathCalcDirAndDistToTarget",
             "SelectorMathLessOrEqualF32",
+            "OneShotASPlay",
+            "OneShotGameModelControllerSetVisible",
+            "OneShotXLinkSearchAndEmit",
+            "ExecutePhysicsCctSetForwardSpeedAndForwardSideVerticalSpeedRate",
         ] {
             cache.insert(name, find_vanilla_node(&mut rf, name));
         }
+        let lens_v: Option<(Ainb, usize)> = try_vanilla_node(&mut rf, "QueryGetPlayerStatusIsActiveGlassTruth");
+
+        let bh_es: Vec<Entry> = pack_entries(&mut rf, &pk::pack_of("Enemy_DungeonBoss_BongoBongo_RightHand"));
+        let swipe: Ainb = Ainb::parse(&bh_es.iter().find(|e| e.name == "AI/Enemy_DungeonBoss_BongoBongoHand.action.swipe.module.ainb").unwrap().data).unwrap();
+        let mine = |name: &str| -> Vec<usize> { a.find_els(name).into_iter().filter(|i| *i >= old_n).collect() };
+        assert_eq!(swipe.el_name(3), "OneShotASPlay");
+        assert_eq!(full(&a, mine("OneShotASPlay")[0]), full(&swipe, 3));
+        assert_eq!(swipe.el_name(81), "ExecuteSensorHitSetupAttack");
+        assert_eq!(shape(&a, mine("ExecuteSensorHitSetupAttack")[0]), shape(&swipe, 81));
+        let atk_txt: Vec<String> = full(&a, mine("ExecuteSensorHitSetupAttack")[0]);
+        let van_txt: Vec<String> = full(&swipe, 81);
+        for want in ["AttackDirection", "AttackType"] {
+            let mine: Option<&String> = atk_txt.iter().find(|l| l.contains(want));
+            let theirs: Option<&String> = van_txt.iter().find(|l| l.contains(want));
+            assert_eq!(mine, theirs, "{want}");
+        }
+        let vis_nodes: Vec<usize> = mine("OneShotGameModelControllerSetVisible");
+        assert_eq!(vis_nodes.len(), 2);
+        let lens_q: usize = mine("QueryGetPlayerStatusIsActiveGlassTruth")[0];
+        assert!(full(&a, vis_nodes[1]).iter().any(|l| l.contains("IsVisible") && l.contains(&format!("from {lens_q}.0"))), "{:?}", full(&a, vis_nodes[1]));
+        assert_eq!(mine("OneShotXLinkSearchAndEmit").into_iter().map(|i| a.in_str(i, "XLinkKeyName")).collect::<Vec<Option<&str>>>(), vec![Some("ChopAttack")]);
 
         for i in old_n..a.els.len() {
             match (a.el_type(i), a.el_name(i)) {
+                (0, "QueryGetPlayerStatusIsActiveGlassTruth") => match &lens_v {
+                    Some((va, vi)) => assert_eq!(shape(&a, i), shape(va, *vi)),
+                    None => assert_eq!(shape(&a, i), vec!["  prop bool OutputOnlyOnEnter", "  out bool Bool"]),
+                },
                 (0, "ExecuteSetModelExtraColor") => {
                     assert_eq!(shape(&a, i), shape(&gos_v, gos_v.find_els("ExecuteSetModelExtraColor")[0]));
                 }

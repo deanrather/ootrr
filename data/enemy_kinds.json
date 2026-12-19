@@ -1700,6 +1700,53 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": true
   },
+  "Enemy_C_BongoHand": {
+    "name": "Bongo Hand",
+    "rank": 4,
+    "source": "custom",
+    "type": "ordinary",
+    "base": "Enemy_DungeonBoss_BongoBongo_RightHand",
+    "family": "BongoBongo",
+    "soul": null,
+    "can_kill": null,
+    "dies_by_sword": null,
+    "dies_by_bomb": null,
+    "dies_by_boomerang": null,
+    "dies_by_stick": null,
+    "dies_by_slingshot": null,
+    "dies_by_hammer": null,
+    "dies_by_dins_fire": null,
+    "dies_by_hookshot": null,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
+    "movement": null,
+    "anchors": [
+      "floor"
+    ],
+    "body": {
+      "radius": 0.4,
+      "height": 0.6,
+      "rise": 0.0
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 0.55,
+      "headroom": 0.8
+    },
+    "enters_voids": null,
+    "spawns_alone": true,
+    "companions": [],
+    "max_per_room": 3,
+    "drops": null,
+    "outputs": [
+      "Dead",
+      "Logic_Alive"
+    ],
+    "soul_exempt": false,
+    "can_be_randomly_placed": false,
+    "can_be_hand_placed": true
+  },
   "Enemy_C_BubbleBlue": {
     "name": "Custom Bubble (Blue)",
     "rank": 1,
