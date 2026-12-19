@@ -268,7 +268,7 @@ impl Opts {
         if self.lose_heart {
             out.push(match flows::KEEP {
                 flows::Keep::CountSave => "Each game over you continue from costs a heart container, down to three hearts. The game saves right after, so the loss stays. A bottled fairy that revives you costs nothing.".to_string(),
-                flows::Keep::Count => "Each game over you continue from costs a heart container, down to three hearts. The loss lasts until you quit to the title screen. A bottled fairy that revives you costs nothing.".to_string(),
+                flows::Keep::Count => "Each game over you continue from costs a heart container, down to three hearts. The loss stays once the game saves (by hand, or when you change areas outside a dungeon); quitting before then restores it. A bottled fairy that revives you costs nothing.".to_string(),
             });
         }
         if self.no_bottles {
