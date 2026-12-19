@@ -1,6 +1,7 @@
 use std::collections::BTreeSet as BS;
 
 use crate::ainb::build::{Spec, QUERY};
+use crate::ainb::graft::SEQUENTIAL;
 use crate::ainb::{audit, graft, retitle, Ainb, Plug};
 use crate::byml::{Byml, Node};
 use crate::custom_enemies::pack as pk;
@@ -51,6 +52,7 @@ const SPEED: f32 = 6.0;
 const FLIGHT_FRAMES: f32 = 55.0;
 const LIFT: f32 = 0.8;
 const EXTRA_HEAP: i32 = 0x20000;
+const STRAIGHT_TYPE: u32 = 2542976835;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Lane {
@@ -128,7 +130,7 @@ fn build_bullet_ai(base_raw: &[u8]) -> Res<Vec<u8>> {
             .prop(1, "ExecuteEveryFrame", b32(false)),
     )?;
     let seq: usize = a.add_node(
-        &Spec::composite(1, "fb bullet seq")
+        &Spec::composite(SEQUENTIAL, "fb bullet seq")
             .prop(0, "BusyPolicy", s32(0))
             .prop(0, "NumLoop", s32(0))
             .prop(0, "PlayPolicy", s32(0))
@@ -243,7 +245,7 @@ fn build_ai(base_raw: &[u8]) -> Res<Vec<u8>> {
     )?;
 
     let root: usize = a.add_node(
-        &Spec::composite(1, "fb root")
+        &Spec::composite(SEQUENTIAL, "fb root")
             .prop(0, "BusyPolicy", s32(0))
             .prop(0, "NumLoop", s32(0))
             .prop(0, "PlayPolicy", s32(0))
@@ -287,6 +289,7 @@ fn bullet_shootable(raw: &[u8]) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(raw)?;
     y.root.set("UseAIModelBind", Node::Bool(false));
     y.root.set("PrepearLeaveClearModelBind", Node::Bool(false));
+    y.root.set("ShootableType", Node::U32(STRAIGHT_TYPE));
     y.write()
 }
 
@@ -472,6 +475,18 @@ mod tests {
         assert_eq!(arr.len(), 1);
         assert_eq!(arr[0].get("KeyHash"), Some(&Node::U32(BULLET_HASH)));
         assert_eq!(arr[0].get("Actor"), Some(&Node::Str(pk::work(&pk::actor_file(BULLET_CLASS)))));
+        let root_ai: Ainb = Ainb::parse(&sarc::get(&es, OWN_AI).unwrap().data).unwrap();
+        let root_id: usize = graft::root(&root_ai).unwrap();
+        assert_eq!(root_ai.el_type(root_id), SEQUENTIAL);
+        let b_out: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(BULLET_CLASS)).unwrap();
+        let b_es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&b_out.z).unwrap()).unwrap();
+        let b_ai: Ainb = Ainb::parse(&sarc::get(&b_es, BULLET_OWN_AI).unwrap().data).unwrap();
+        let b_root: usize = graft::root(&b_ai).unwrap();
+        let b_upd: usize = b_ai.params[b_root].group(2).iter().find(|p| b_ai.s(p.b) == "Update").unwrap().a as usize;
+        let b_seq: usize = b_ai.params[b_upd].group(2)[0].a as usize;
+        assert_eq!(b_ai.el_type(b_seq), SEQUENTIAL);
+        let b_sh: Byml = Byml::parse(&sarc::get(&b_es, BULLET_OWN_SHOOTABLE).unwrap().data).unwrap();
+        assert_eq!(b_sh.root.get("ShootableType"), Some(&Node::U32(STRAIGHT_TYPE)));
         for p in [
             pk::pack_of(CLASS),
             pk::actor_file(CLASS),
