@@ -26,10 +26,10 @@ use crate::sarc::{self, Entry};
 use add::Kit;
 use data::{
     ACTOR_HOLDER, ATTACK_PARAM, BB_TABLE, BSA_PARAM, DAMAGE_RATES, DEATH_PARAM,
-    ENEMY_COMMON, EQUIPMENT, FILES, FILES_V2, LIFE_PARAM, MOVEMENT_PARAM, PERIMETER, SLOPE,
+    ENEMY_COMMON, EQUIPMENT, FILES_V2, LIFE_PARAM, MOVEMENT_PARAM, PERIMETER, SLOPE,
 };
 
-pub(crate) use data::{fit, COUNTER, LIFE, SEQ, SIGHT};
+pub(crate) use data::{fit, COUNTER, FILES, LIFE, SEQ, SIGHT};
 pub use behaviors::{BehaviorCardDef, ParamDef, ParamDefault};
 pub use verify::{does_something, graph as check_graph, reached, runs, ALONE, LOOPING};
 
@@ -186,13 +186,19 @@ fn ain_ref_opt(es: &[Entry], from: &str, key: &str) -> Option<String> {
     find_opt(es, &format!("{AI_DIR}{st}.ainb"))
 }
 
-fn named(p: &str, enemy: &str) -> String {
+fn named(p: &str, base: &str, enemy: &str) -> String {
     let (dir, f): (&str, &str) = p.rsplit_once('/').unwrap_or(("", p));
-    let ext: &str = f.split_once('.').map_or("", |x| x.1);
-    if dir.is_empty() {
-        format!("{enemy}.{ext}")
+    let (head, ext): (&str, &str) = f.split_once('.').unwrap_or((f, ""));
+    let new_head: String = if let Some(rest) = head.strip_prefix(base) {
+        format!("{enemy}{rest}")
     } else {
-        format!("{dir}/{enemy}.{ext}")
+        format!("{enemy}_{head}")
+    };
+    let name: String = if ext.is_empty() { new_head } else { format!("{new_head}.{ext}") };
+    if dir.is_empty() {
+        name
+    } else {
+        format!("{dir}/{name}")
     }
 }
 
@@ -265,7 +271,7 @@ impl Names {
     }
 
     fn new(&self, p: &str) -> String {
-        named(p, &self.enemy)
+        named(p, &self.base, &self.enemy)
     }
 
     fn ainb_new(&self, old: &str) -> String {
@@ -941,43 +947,27 @@ impl State {
         let q_new: String = format!("?{new_path}");
         let w_new: String = pk::work(new_path);
         let actor: String = pk::actor_file(&n.base);
-        if let Ok(ay) = By::parse(&find(es, &actor)?.data)
-            && let Some(Nd::Map(comps)) = ay.root.get("Components")
-        {
-            for (k, v) in comps {
-                if v.as_str() == Some(q_old.as_str()) || v.as_str() == Some(w_old.as_str()) {
-                    self.set_actor_ref(k, new_path);
-                }
-            }
+        for k in matching_map_keys(es, &actor, Some("Components"), &q_old, &w_old) {
+            self.set_actor_ref(&k, new_path);
         }
-        if let Some(gpt) = refd_opt(es, &actor, &format!("Components/{GPT_REF}"))
-            && let Ok(gy) = By::parse(&find(es, &gpt)?.data)
-            && let Some(Nd::Map(comps)) = gy.root.get("Components")
-        {
-            let keys: Vec<String> = comps
-                .iter()
-                .filter(|(_, v)| v.as_str() == Some(q_old.as_str()) || v.as_str() == Some(w_old.as_str()))
-                .map(|(k, _)| k.clone())
-                .collect();
+        if let Some(gpt) = refd_opt(es, &actor, &format!("Components/{GPT_REF}")) {
+            let keys: Vec<String> = matching_map_keys(es, &gpt, Some("Components"), &q_old, &w_old);
             if !keys.is_empty()
                 && let Some(gk) = self.ensure_gpt(es, n)?
                 && let Some((_, by)) = self.bymls.get_mut(&gk)
-                && let Some(c) = by.root.get_mut("Components")
             {
-                for k in keys {
-                    c.set(&k, Nd::Str(q_new.clone()));
+                if by.root.get("Components").is_none() {
+                    by.root.set("Components", Nd::Map(Vec::new()));
+                }
+                if let Some(c) = by.root.get_mut("Components") {
+                    for k in keys {
+                        c.set(&k, Nd::Str(q_new.clone()));
+                    }
                 }
             }
         }
-        if let Some(ref life) = n.life
-            && let Ok(ly) = By::parse(&find(es, life)?.data)
-            && let Nd::Map(entries) = &ly.root
-        {
-            let keys: Vec<String> = entries
-                .iter()
-                .filter(|(_, v)| v.as_str() == Some(w_old.as_str()) || v.as_str() == Some(q_old.as_str()))
-                .map(|(k, _)| k.clone())
-                .collect();
+        if let Some(ref life) = n.life {
+            let keys: Vec<String> = matching_map_keys(es, life, None, &q_old, &w_old);
             if !keys.is_empty()
                 && let Some(lk) = self.ensure_life(es, n)?
                 && let Some((_, by)) = self.bymls.get_mut(&lk)
@@ -987,15 +977,8 @@ impl State {
                 }
             }
         }
-        if let Some(ref sched) = n.sched
-            && let Ok(sy) = By::parse(&find(es, sched)?.data)
-            && let Nd::Map(entries) = &sy.root
-        {
-            let keys: Vec<String> = entries
-                .iter()
-                .filter(|(_, v)| v.as_str() == Some(w_old.as_str()) || v.as_str() == Some(q_old.as_str()))
-                .map(|(k, _)| k.clone())
-                .collect();
+        if let Some(ref sched) = n.sched {
+            let keys: Vec<String> = matching_map_keys(es, sched, None, &q_old, &w_old);
             if !keys.is_empty()
                 && let Some(sk) = self.ensure_sched(es, n)?
                 && let Some((_, by)) = self.bymls.get_mut(&sk)
@@ -1005,15 +988,8 @@ impl State {
                 }
             }
         }
-        if let Some(ref bsa) = n.bsa
-            && let Ok(by0) = By::parse(&find(es, bsa)?.data)
-            && let Nd::Map(entries) = &by0.root
-        {
-            let keys: Vec<String> = entries
-                .iter()
-                .filter(|(_, v)| v.as_str() == Some(w_old.as_str()) || v.as_str() == Some(q_old.as_str()))
-                .map(|(k, _)| k.clone())
-                .collect();
+        if let Some(ref bsa) = n.bsa {
+            let keys: Vec<String> = matching_map_keys(es, bsa, None, &q_old, &w_old);
             if !keys.is_empty()
                 && let Some(bk) = self.ensure_bsa(es, n)?
                 && let Some((_, by)) = self.bymls.get_mut(&bk)
@@ -1025,6 +1001,36 @@ impl State {
         }
         Ok(())
     }
+}
+
+fn matching_map_keys(es: &[Entry], from: &str, sub: Option<&str>, q_old: &str, w_old: &str) -> Vec<String> {
+    let mut cur: String = from.to_string();
+    let mut seen: BS<String> = BS::new();
+    let mut hits: Vec<String> = Vec::new();
+    for _ in 0..DEPTH {
+        let Some(e) = es.iter().find(|x| x.name == cur) else {
+            break;
+        };
+        let Ok(y) = By::parse(&e.data) else {
+            break;
+        };
+        let node: Option<&Nd> = match sub {
+            Some(k) => y.root.get(k),
+            None => Some(&y.root),
+        };
+        if let Some(Nd::Map(entries)) = node {
+            for (k, v) in entries {
+                if seen.insert(k.clone()) && (v.as_str() == Some(q_old) || v.as_str() == Some(w_old)) {
+                    hits.push(k.clone());
+                }
+            }
+        }
+        let Some(parent) = y.root.get("$parent").and_then(Nd::as_str).and_then(resolve_ref) else {
+            break;
+        };
+        cur = parent;
+    }
+    hits
 }
 
 pub fn apply(base_pack: &[Entry], r: &Recipe, rf: &mut Romfs) -> Result<Applied, Fail> {
@@ -2708,5 +2714,20 @@ mod tests {
             panic!("DamageRates after is not a Hash map");
         };
         assert_eq!(after_rates.iter().find(|(k, _)| *k == first_hash).map(|(_, v)| v), Some(&Nd::F32(new_rate)));
+    }
+
+    #[test]
+    fn bug_named_preserves_suffixes_and_shared_stems_to_prevent_duplicate_entries() {
+        let wait: String = named("Game/BSA/ActionSeqContainer/Enemy_Moblin_Club_Wait.game__bsa__ActionSeqContainer.bgyml", BASE, ENEMY);
+        let battle: String = named("Game/BSA/ActionSeqContainer/Enemy_Moblin_Club_LandBattle.game__bsa__ActionSeqContainer.bgyml", BASE, ENEMY);
+        assert_ne!(wait, battle);
+        assert_eq!(wait, format!("Game/BSA/ActionSeqContainer/{ENEMY}_Wait.game__bsa__ActionSeqContainer.bgyml"));
+        assert_eq!(battle, format!("Game/BSA/ActionSeqContainer/{ENEMY}_LandBattle.game__bsa__ActionSeqContainer.bgyml"));
+        let single: String = named("Component/PerceptionReceiverParam/Enemy_Moblin_Club.game__component__PerceptionReceiverParam.bgyml", BASE, ENEMY);
+        assert_eq!(single, format!("Component/PerceptionReceiverParam/{ENEMY}.game__component__PerceptionReceiverParam.bgyml"));
+        let bb1: String = named("Component/Blackboard/BlackboardParamTable/Enemy_Common.engine__component__BlackboardParamTable.bgyml", BASE, ENEMY);
+        let bb2: String = named("Component/Blackboard/BlackboardParamTable/Enemy_Moblin_Common.engine__component__BlackboardParamTable.bgyml", BASE, ENEMY);
+        assert_ne!(bb1, bb2);
+        assert!(bb1.contains(ENEMY) && bb2.contains(ENEMY));
     }
 }

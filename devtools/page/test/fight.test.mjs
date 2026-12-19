@@ -1355,6 +1355,37 @@ test("feat: enemy selector filters 42+ custom enemies by name or ID without losi
   assert.equal(sel.value, "Enemy_C_MoblinClub");
 });
 
+test("bug: editing a v2 graph or v2 data file on a format-1 recipe promotes recipe.format to 2 while v1 edits stay format 1", async () => {
+  const o = OVR();
+  o.states[0].values = [val("Return to home", "", "EnemyCommonParam", ["IsReturnToHomePosition"], { value: true, base: true })];
+  const v = view({ overview: o });
+  v.levels[0].graph = "fight:LandBattle";
+  v.levels.push({
+    id: "brain",
+    title: "Brain",
+    graph: "brain",
+    start: { name: "", label: "Start", to: "b1", open: false, edge: { from: "start" }, locked: null },
+    cards: [card("b1", "action", "Wait", [exit("done", "done", "end")], { fields: [field({ key: "t", name: "Time", value: 10, set: { in: "brain", node: G("b1"), value: "Time" } })] })],
+    folded: []
+  });
+  const a = load(ok(v, recipe()), () => ok(v));
+  await a.ctx.ftApplyHash(new URLSearchParams("level=fight"));
+  await a.ctx.ftLinkTo("fight", "q", "a", "end");
+  assert.equal(a.calls[0].recipe.format, 1);
+  await a.ctx.ftApplyHash(new URLSearchParams("level=brain"));
+  await a.ctx.ftLinkTo("brain", "b1", "done", "end");
+  assert.equal(a.calls[1].recipe.format, 2);
+  const b = load(ok(v, recipe()), () => ok(v));
+  await b.ctx.ftApplyHash(new URLSearchParams("level=overview&card=appears"));
+  const cb = walk(b.ctx.FT.ui.side).find(n => n.tagName === "INPUT" && n.type === "checkbox");
+  assert.ok(cb);
+  cb.checked = false;
+  cb.fire("change");
+  await flush();
+  assert.equal(b.calls[0].recipe.format, 2);
+  assert.deepEqual(plain(b.calls[0].recipe.changes), [{ op: "data", file: "EnemyCommonParam", path: "IsReturnToHomePosition", to: false }]);
+});
+
 test("feat: fight.js contains zero comments and zero unsafe DOM sinks", () => {
   for (const bad of ["innerHTML", "outerHTML", "insertAdjacentHTML", "document.write"]) {
     assert.equal(src.includes(bad), false, "fight.js must not contain " + bad);

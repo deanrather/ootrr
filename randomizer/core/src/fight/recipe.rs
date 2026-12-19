@@ -98,7 +98,7 @@ pub enum Change {
 }
 
 fn graph_is_v2(g: &Graph) -> bool {
-    matches!(g, Graph::ActionRoot | Graph::Brain(Some(_)) | Graph::Utility | Graph::Interrupt(_) | Graph::Root | Graph::File(_))
+    !matches!(g, Graph::Fight(n) if n == "LandBattle") && !matches!(g, Graph::Action(n) if n == "BasicAttack")
 }
 
 fn uses_v2(r: &Recipe) -> bool {
@@ -112,7 +112,8 @@ fn uses_v2(r: &Recipe) -> bool {
         | Change::Remove { graph, .. }
         | Change::Set { graph, .. }
         | Change::Feed { graph, .. } => graph_is_v2(graph),
-        Change::Data { .. } | Change::Code { .. } => false,
+        Change::Data { file, .. } => !crate::fight::apply::FILES.contains(&file.as_str()),
+        Change::Code { .. } => false,
     })
 }
 
@@ -711,5 +712,47 @@ mod tests {
             let e: Refusal = parse(&wrap_v2("Enemy_C_MoblinClub", "Enemy_Moblin_Club", body)).unwrap_err();
             assert_eq!((e.kind, e.change), (*kind, Some(0)), "{body}");
         }
+    }
+
+    #[test]
+    fn bug_write_promotes_v2_graphs_and_data_files_to_format_2() {
+        let make = |c: Change| -> Recipe {
+            Recipe { format: FORMAT, enemy: "Enemy_C_MoblinClub".to_string(), base: "Enemy_Moblin_Club".to_string(), changes: vec![c], layout: None }
+        };
+        let v1_cases: Vec<Change> = vec![
+            Change::Add { graph: Graph::Fight("LandBattle".to_string()), id: "a".to_string(), card: "wait_frames".to_string(), values: Vec::new() },
+            Change::Add { graph: Graph::Action("BasicAttack".to_string()), id: "a".to_string(), card: "turn_while".to_string(), values: Vec::new() },
+            Change::Data { file: "PerceptionReceiverParam".to_string(), path: "SightParam/DiscoverHorizontalRange".to_string(), mode: Mode::Set, to: Some(J::Num(10.0)) },
+        ];
+        for c in v1_cases {
+            let out: Recipe = parse(&write(&make(c.clone()))).unwrap();
+            assert_eq!(out.format, FORMAT, "{c:?}");
+        }
+        let v2_cases: Vec<Change> = vec![
+            Change::Add { graph: Graph::Brain(None), id: "a".to_string(), card: "wait_frames".to_string(), values: Vec::new() },
+            Change::Add { graph: Graph::Idle, id: "a".to_string(), card: "wait_frames".to_string(), values: Vec::new() },
+            Change::Add { graph: Graph::Fight("Wait".to_string()), id: "a".to_string(), card: "wait_frames".to_string(), values: Vec::new() },
+            Change::Add { graph: Graph::Reaction("Hurt".to_string()), id: "a".to_string(), card: "wait_frames".to_string(), values: Vec::new() },
+            Change::Data { file: "EnemyCommonParam".to_string(), path: "IsReturnToHomePosition".to_string(), mode: Mode::Set, to: Some(J::Bool(false)) },
+        ];
+        for c in v2_cases {
+            let out: Recipe = parse(&write(&make(c.clone()))).unwrap();
+            assert_eq!(out.format, FORMAT_V2, "{c:?}");
+            check(&out).unwrap();
+        }
+    }
+
+    #[test]
+    fn bug_duplicate_behavior_id_is_refused() {
+        let dup: String = wrap_v2(
+            "Enemy_C_MoblinClub",
+            "Enemy_Moblin_Club",
+            concat!(
+                r#"{"op": "behavior", "id": "b1", "card": "ignore_indoor_check"},"#,
+                r#"{"op": "behavior", "id": "b1", "card": "slope_alignment"}"#
+            ),
+        );
+        let e: Refusal = refused(&dup);
+        assert_eq!((e.kind, e.change, e.card.as_deref()), (Kind::IdTwice, Some(1), Some("b1")));
     }
 }

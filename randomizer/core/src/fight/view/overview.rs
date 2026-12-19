@@ -354,6 +354,10 @@ fn strip_ai_file(path: &str) -> Option<&str> {
     path.strip_prefix(AI_DIR)
 }
 
+fn valid_graph_id(s: &str) -> bool {
+    !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
 pub(super) fn discover_graphs(es: &[Entry], base: &str) -> Vec<GraphEntry> {
     let mut out: Vec<GraphEntry> = Vec::new();
     let mut seen_ids: BS<String> = BS::new();
@@ -441,6 +445,11 @@ pub(super) fn discover_graphs(es: &[Entry], base: &str) -> Vec<GraphEntry> {
         }
         if let Some(rest) = p.strip_prefix(&own_seq_pref).and_then(|s| s.strip_suffix(ACTIONSEQ_END)) {
             if !rest.is_empty() {
+                let graph: String = if valid_graph_id(rest) {
+                    Graph::Fight(rest.to_string()).text()
+                } else {
+                    Graph::File(p.to_string()).text()
+                };
                 push_unique(
                     &mut out,
                     &mut seen_ids,
@@ -448,7 +457,7 @@ pub(super) fn discover_graphs(es: &[Entry], base: &str) -> Vec<GraphEntry> {
                     GraphEntry {
                         id: format!("actionseq:{rest}"),
                         title: human(rest),
-                        graph: Graph::Fight(rest.to_string()).text(),
+                        graph,
                         path: p.to_string(),
                         role: GraphRole::ActionSeq,
                     },
@@ -464,6 +473,11 @@ pub(super) fn discover_graphs(es: &[Entry], base: &str) -> Vec<GraphEntry> {
             && !mid.is_empty()
         {
             let id_key: String = mid.to_ascii_lowercase();
+            let graph: String = if valid_graph_id(mid) {
+                Graph::Brain(Some(mid.to_string())).text()
+            } else {
+                Graph::File(p.to_string()).text()
+            };
             push_unique(
                 &mut out,
                 &mut seen_ids,
@@ -471,7 +485,7 @@ pub(super) fn discover_graphs(es: &[Entry], base: &str) -> Vec<GraphEntry> {
                 GraphEntry {
                     id: format!("brain:{id_key}"),
                     title: format!("Brain: {}", human(mid)),
-                    graph: Graph::Brain(Some(mid.to_string())).text(),
+                    graph,
                     path: p.to_string(),
                     role: GraphRole::BrainModule,
                 },
@@ -488,6 +502,11 @@ pub(super) fn discover_graphs(es: &[Entry], base: &str) -> Vec<GraphEntry> {
                 && !sub.is_empty()
             {
                 let disp: &str = &mid["interrupt".len()..];
+                let graph: String = if valid_graph_id(sub) {
+                    Graph::Interrupt(sub.to_string()).text()
+                } else {
+                    Graph::File(p.to_string()).text()
+                };
                 push_unique(
                     &mut out,
                     &mut seen_ids,
@@ -495,12 +514,17 @@ pub(super) fn discover_graphs(es: &[Entry], base: &str) -> Vec<GraphEntry> {
                     GraphEntry {
                         id: format!("interrupt:{sub}"),
                         title: format!("Interrupt: {}", human(disp)),
-                        graph: Graph::Interrupt(sub.to_string()).text(),
+                        graph,
                         path: p.to_string(),
                         role: GraphRole::Interrupt,
                     },
                 );
             } else {
+                let graph: String = if valid_graph_id(mid) {
+                    Graph::Action(mid.to_string()).text()
+                } else {
+                    Graph::File(p.to_string()).text()
+                };
                 push_unique(
                     &mut out,
                     &mut seen_ids,
@@ -508,7 +532,7 @@ pub(super) fn discover_graphs(es: &[Entry], base: &str) -> Vec<GraphEntry> {
                     GraphEntry {
                         id: format!("action:{mid}"),
                         title: format!("Action: {}", human(mid)),
-                        graph: Graph::Action(mid.to_string()).text(),
+                        graph,
                         path: p.to_string(),
                         role: GraphRole::Action,
                     },

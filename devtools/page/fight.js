@@ -6,6 +6,8 @@ const FT_SVG = "http://www.w3.org/2000/svg";
 const FT_BOX = { w: 210, gap: 80, row: 26, left: 30, top: 30, line: 18, chars: 26, head: 22, exit: 24, open: 32, pad: 10, band: 70 };
 const FT_AGAIN = "↻ Loops while Link is spotted";
 const FT_OV_LOW = new Set(["hit", "stunned", "dying"]);
+const FT_V1_GRAPHS = new Set(["fight:LandBattle", "action:BasicAttack"]);
+const FT_V1_FILES = new Set(["PerceptionReceiverParam", "GeneralCounterRef", "InterruptSeqParam", "LifeParameters"]);
 
 function ftEl(tag, cls, text) {
   const e = document.createElement(tag);
@@ -1401,7 +1403,6 @@ function ftNewId(recipe, card) {
 function ftAddBehaviorCard(def) {
   if (!def || !FT.recipe) return Promise.resolve();
   return ftEdit(s => {
-    s.recipe.format = Math.max(s.recipe.format || 1, 2);
     const id = ftNewId(s.recipe, def.id);
     const vals = {};
     for (const p of def.params || []) {
@@ -1425,7 +1426,6 @@ function ftRemoveBehavior(id) {
 function ftSetBehaviorParam(b, p, val) {
   if (!FT.recipe) return Promise.resolve();
   return ftEdit(s => {
-    s.recipe.format = Math.max(s.recipe.format || 1, 2);
     let ch = s.recipe.changes.find(x => x.op === "behavior" && x.id === b.id);
     if (!ch) {
       ch = { op: "behavior", id: b.id, card: b.card, values: ftCopy(b.values || {}) };
@@ -1532,10 +1532,8 @@ function ftSetField(f, shown) {
   const to = ftStore(shown, f.scale), k = f.set;
   return ftEdit(s => {
     if (k.op === "action_root") {
-      s.recipe.format = Math.max(s.recipe.format || 1, 2);
       ftPut(s.recipe.changes, { op: "action_root", row: k.row, prop: k.prop, to }, x => x.op === "action_root" && x.row === k.row && x.prop === k.prop);
     } else if (k.op === "blackboard") {
-      s.recipe.format = Math.max(s.recipe.format || 1, 2);
       ftPut(s.recipe.changes, { op: "blackboard", in: k.in, key: k.key, to }, x => x.op === "blackboard" && x.in === k.in && x.key === k.key);
     } else {
       ftPut(s.recipe.changes, { op: "set", in: k.in, node: k.node, value: k.value, to }, x => x.op === "set" && x.in === k.in && x.value === k.value && ftKey(x.node) === ftKey(k.node));
@@ -1596,10 +1594,22 @@ function ftLocal(f) {
   return Promise.resolve();
 }
 
+function ftNeedsV2(recipe) {
+  if (!recipe) return false;
+  if (typeof recipe.base === "string" && recipe.base.startsWith("Obj_")) return true;
+  for (const ch of recipe.changes || []) {
+    if (ch.op === "blackboard" || ch.op === "action_root" || ch.op === "behavior") return true;
+    if (typeof ch.in === "string" && !FT_V1_GRAPHS.has(ch.in)) return true;
+    if (ch.op === "data" && typeof ch.file === "string" && !FT_V1_FILES.has(ch.file)) return true;
+  }
+  return false;
+}
+
 function ftEdit(f) {
   if (!FT.recipe) return Promise.resolve();
   const base = FT.want || { recipe: FT.recipe, open: FT.open };
   const s = f({ recipe: ftCopy(base.recipe), open: ftCopy(base.open), fills: ftCopy(base.fills) || [] });
+  if (ftNeedsV2(s.recipe)) s.recipe.format = Math.max(s.recipe.format || 1, 2);
   FT.msg = null;
   FT.tell = "";
   FT.adding = null;
