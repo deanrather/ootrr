@@ -133,10 +133,6 @@ fn stem(path: &str) -> &str {
 fn build_root(raw: &[u8], cfg: &Config) -> Res<Vec<u8>> {
     let mut g: Graph = Graph::from_base(raw)?;
     let lod: usize = g.lod_forbid("mg lod")?;
-    let poll: usize = g.wait_frames("mg poll", 3.0)?;
-    let armed: usize = g.set_success("mg armed")?;
-    let near: usize = g.when_within("mg arm", cfg.arm_distance_m, armed, poll)?;
-    let wait: usize = g.sequential("mg wait", true, &[near])?;
     let talk: usize = g.disable_talk("mg talk")?;
     let strobe: usize = g.strobe_glow("mg flash strobe", cfg.strobe_period_frames)?;
     let flashed: usize = g.set_success("mg flashed")?;
@@ -148,7 +144,10 @@ fn build_root(raw: &[u8], cfg: &Config) -> Res<Vec<u8>> {
     let climb: usize = g.frame_counter("mg climb", cfg.climb_frames, false, rising, climbed)?;
     let dive: usize = g.homing_dive("mg dive", cfg.dive_speed_mps, cfg.impact_distance_m, cfg.max_dive_frames)?;
     let boom: usize = g.detonate_and_die("mg det", cfg.fuse_frames, cfg.strobe_period_frames)?;
-    let run: usize = g.sequential("mg run", false, &[wait, talk, flash, climb, dive, boom])?;
+    let attack: usize = g.sequential("mg attack", false, &[talk, flash, climb, dive, boom])?;
+    let poll: usize = g.wait_frames("mg poll", 3.0)?;
+    let near: usize = g.when_within("mg arm", cfg.arm_distance_m, attack, poll)?;
+    let run: usize = g.sequential("mg loop", true, &[near])?;
     let top: usize = g.parallel("mg root", 0, 0, &[lod, run])?;
     g.finish(top, stem(ROOT_DST))
 }
