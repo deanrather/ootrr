@@ -13,26 +13,36 @@ use crate::zs;
 
 pub const DEFAULT: &str = "default";
 pub const NONE: &str = "none";
-pub const EXTRA: &str = "extra";
+pub const RARELY: &str = "rarely";
+pub const UNCOMMONLY: &str = "uncommonly";
+pub const COMMONLY: &str = "commonly";
+pub const PCT_RARELY: u64 = 20;
+pub const PCT_UNCOMMONLY: u64 = 30;
+pub const PCT_COMMONLY: u64 = 50;
 pub const FLAG: &str = "IsAppearWithGlassTruth";
 pub const BIT: &str = "AppearWithGlassTruth";
 pub const ENEMY: &str = "Enemy_";
 pub const NOTE: &str = "No enemy needs the Lens of Truth to be seen: the Keese, Skulltulas and Floormasters that only show through the Lens, and Bongo Bongo, are seen without it. Logic still asks for the Lens where it did.";
-pub const EXTRA_NOTE: &str = "Once you own the Lens of Truth and magic, about a quarter of ordinary enemies can only be seen through the Lens. Bosses, minibosses and room-counted enemies stay visible.";
+
+pub fn extra_note(pct: u64) -> String {
+    format!("Once you own the Lens of Truth and magic, about {pct}% of eligible ordinary enemies can only be seen through the Lens. Bosses, minibosses and room-counted enemies stay visible.")
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Mode {
     #[default]
     Default,
     None,
-    Extra,
+    Extra(u64),
 }
 
 impl Mode {
     pub fn from_setting(s: &str) -> Self {
         match s {
             NONE => Self::None,
-            EXTRA => Self::Extra,
+            RARELY => Self::Extra(PCT_RARELY),
+            UNCOMMONLY => Self::Extra(PCT_UNCOMMONLY),
+            COMMONLY => Self::Extra(PCT_COMMONLY),
             _ => Self::Default,
         }
     }

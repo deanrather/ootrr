@@ -1,14 +1,19 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS, HashMap as HM};
 use std::fs;
-use std::path::Path as P;
+use std::path::{Path as P, PathBuf as PB};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use ootrr_core::byml::{Byml, Node};
 use ootrr_core::error::Res;
-use ootrr_core::json::Json;
+use ootrr_core::json::{self, Json, Limits as JL};
+use ootrr_web::error::{Fail, Hr};
 
 use crate::diff::{KINDS, hash_of};
 use crate::library::Library;
 use crate::maps::{Def, vec3};
+
+const BIG_JSON: JL = JL { depth: 64, bytes: 1 << 30 };
+static KINDS_SEQ: AtomicU64 = AtomicU64::new(0);
 
 fn read_json_file(p: &P) -> Option<Json> {
     let text: String = fs::read_to_string(p).ok()?;
@@ -516,6 +521,12 @@ pub fn summary_with_goal(lib: &mut Library, data_dir: Option<&P>, goal_dir: Opti
         let rank: i64 = mk_rec.and_then(|r| r.get("rank")).and_then(Json::as_i64).unwrap_or(0);
         let movement: &str = mk_rec.and_then(|r| r.get("movement")).and_then(Json::as_str).unwrap_or("");
         let reason: &str = mk_rec.and_then(|r| r.get("cannot_be_placed_reason")).and_then(Json::as_str).unwrap_or("");
+        let can_be_invisible: Json = match mk_rec.and_then(|r| r.get("can_be_invisible")) {
+            Some(Json::Bool(b)) => Json::Bool(*b),
+            _ => Json::Null,
+        };
+        let cannot_be_invisible_reason: &str = mk_rec.and_then(|r| r.get("cannot_be_invisible_reason")).and_then(Json::as_str).unwrap_or("");
+        let in_json: bool = mk_rec.is_some();
         let count: i64 = *kind_counts.get(&k).unwrap_or(&0);
         let (spawnable, in_rando_pool, status): (bool, bool, &'static str) =
             kind_classification(mk_rec, &k, is_custom, has_modkit, standing_kinds.contains(&k), count, &not_goal);
@@ -561,6 +572,9 @@ pub fn summary_with_goal(lib: &mut Library, data_dir: Option<&P>, goal_dir: Opti
                 .with("in_goal", in_goal.into())
                 .with("status", status.into())
                 .with("reason", reason.into())
+                .with("can_be_invisible", can_be_invisible)
+                .with("cannot_be_invisible_reason", cannot_be_invisible_reason.into())
+                .with("in_json", Json::Bool(in_json))
                 .with("placements", Json::Int(count))
                 .with("maps", Json::Int(maps.len() as i64)),
         );
@@ -622,10 +636,12 @@ pub fn summary_with_goal(lib: &mut Library, data_dir: Option<&P>, goal_dir: Opti
         &placements
     };
     let placements_goal: Json = placements_goal_summary(goal_rows);
+    let can_save_kinds: bool = data_dir.is_some_and(|d| d.join("enemy_kinds.json").is_file());
     let sources: Json = Json::obj()
         .with("romfs", true.into())
         .with("mod", lib.mods.first().map(|m| Json::from(m.name.as_str())).unwrap_or(Json::Null))
-        .with("modkit", has_modkit.into());
+        .with("modkit", has_modkit.into())
+        .with("can_save_kinds", Json::Bool(can_save_kinds));
     Ok(Json::obj()
         .with("sources", sources)
         .with("placements_goal", placements_goal)
@@ -633,6 +649,132 @@ pub fn summary_with_goal(lib: &mut Library, data_dir: Option<&P>, goal_dir: Opti
         .with("placements", Json::Arr(placements))
         .with("groups", Json::Arr(aigroups))
         .with("gates", Json::Arr(gates_out)))
+}
+
+fn set_obj_field(pairs: &mut Vec<(String, Json)>, key: &str, val: Option<Json>) {
+    if let Some(pos) = pairs.iter().position(|(k, _)| k == key) {
+        match val {
+            Some(v) => pairs[pos].1 = v,
+            None => {
+                pairs.remove(pos);
+            }
+        }
+    } else if let Some(v) = val {
+        pairs.push((key.to_string(), v));
+    }
+}
+
+fn apply_kind_edit(id: &str, pairs: &mut Vec<(String, Json)>, patch: &[(String, Json)]) -> Hr<bool> {
+    let mut changed: bool = false;
+    for (field, val) in patch {
+        match field.as_str() {
+            "name" | "family" => {
+                let s: &str = val.as_str().map(str::trim).filter(|t| !t.is_empty()).ok_or_else(|| Fail::bad(&format!("{id}.{field} must be a non-empty string")))?;
+                let next: Json = Json::Str(s.to_string());
+                if pairs.iter().find(|(k, _)| k == field).map(|(_, v)| v) != Some(&next) {
+                    set_obj_field(pairs, field, Some(next));
+                    changed = true;
+                }
+            }
+            "rank" => match val {
+                Json::Null => {
+                    if pairs.iter().any(|(k, _)| k == "rank") {
+                        set_obj_field(pairs, "rank", None);
+                        changed = true;
+                    }
+                }
+                _ => {
+                    let n: i64 = val.as_i64().ok_or_else(|| Fail::bad(&format!("{id}.rank must be an integer 1..=10 or null")))?;
+                    if !(1..=10).contains(&n) {
+                        return Err(Fail::bad(&format!("{id}.rank must be from 1 to 10")));
+                    }
+                    let next: Json = Json::Int(n);
+                    if pairs.iter().find(|(k, _)| k == "rank").map(|(_, v)| v) != Some(&next) {
+                        set_obj_field(pairs, "rank", Some(next));
+                        changed = true;
+                    }
+                }
+            },
+            "can_be_invisible" => {
+                let b: bool = val.as_bool().ok_or_else(|| Fail::bad(&format!("{id}.can_be_invisible must be true or false")))?;
+                let next: Json = Json::Bool(b);
+                if pairs.iter().find(|(k, _)| k == "can_be_invisible").map(|(_, v)| v) != Some(&next) {
+                    set_obj_field(pairs, "can_be_invisible", Some(next));
+                    changed = true;
+                }
+                if b && pairs.iter().any(|(k, _)| k == "cannot_be_invisible_reason") {
+                    set_obj_field(pairs, "cannot_be_invisible_reason", None);
+                    changed = true;
+                }
+            }
+            "cannot_be_invisible_reason" | "cannot_be_placed_reason" => {
+                let text: Option<String> = match val {
+                    Json::Null => None,
+                    Json::Str(s) => {
+                        let t: &str = s.trim();
+                        if t.is_empty() { None } else { Some(t.to_string()) }
+                    }
+                    _ => return Err(Fail::bad(&format!("{id}.{field} must be a string or null"))),
+                };
+                let next: Option<Json> = text.map(Json::Str);
+                if pairs.iter().find(|(k, _)| k == field).map(|(_, v)| v) != next.as_ref() {
+                    set_obj_field(pairs, field, next);
+                    changed = true;
+                }
+            }
+            _ => return Err(Fail::bad(&format!("unsupported editable enemy kind field: {field}"))),
+        }
+    }
+    let invis_false: bool = pairs.iter().find(|(k, _)| k == "can_be_invisible").and_then(|(_, v)| v.as_bool()) == Some(false);
+    let has_invis_why: bool = pairs.iter().find(|(k, _)| k == "cannot_be_invisible_reason").and_then(|(_, v)| v.as_str()).is_some_and(|s| !s.trim().is_empty());
+    if invis_false && !has_invis_why {
+        return Err(Fail::bad(&format!("{id}: cannot_be_invisible_reason is required when can_be_invisible is false")));
+    }
+    Ok(changed)
+}
+
+pub fn save_kinds(data_dir: Option<&P>, body: &Json) -> Hr<Json> {
+    let data: &P = data_dir.ok_or_else(|| Fail::new(404, "no data folder is open for enemy_kinds.json"))?;
+    let edits_obj: &[(String, Json)] = body.get("edits").and_then(Json::as_obj).ok_or_else(|| Fail::bad("edits object is required"))?;
+    let _g: std::sync::MutexGuard<'static, ()> = crate::data_lock::hold();
+    let kinds_path: PB = data.join("enemy_kinds.json");
+    let raw: String = fs::read_to_string(&kinds_path).map_err(|e| Fail::new(422, &format!("enemy_kinds.json: {e}")))?;
+    let mut doc: Json = json::parse_with(&raw, &BIG_JSON).map_err(|e| Fail::new(422, &format!("enemy_kinds.json: {e}")))?;
+    let Json::Obj(ref mut records) = doc else {
+        return Err(Fail::new(422, "enemy_kinds.json must be a JSON object"));
+    };
+    let mut saved: usize = 0;
+    for (id, patch_j) in edits_obj {
+        let patch: &[(String, Json)] = patch_j.as_obj().ok_or_else(|| Fail::bad(&format!("edits.{id} must be an object")))?;
+        let rec: &mut Json = records
+            .iter_mut()
+            .find(|(k, _)| k == id)
+            .map(|(_, v)| v)
+            .ok_or_else(|| Fail::bad(&format!("unknown enemy kind: {id}")))?;
+        let Json::Obj(pairs) = rec else {
+            return Err(Fail::new(422, &format!("enemy_kinds.json entry {id} is not an object")));
+        };
+        if apply_kind_edit(id, pairs, patch)? {
+            saved += 1;
+        }
+    }
+    if saved > 0 {
+        let mut out: String = doc.pretty();
+        if !out.ends_with('\n') {
+            out.push('\n');
+        }
+        let seq: u64 = KINDS_SEQ.fetch_add(1, Ordering::Relaxed);
+        let tmp: PB = kinds_path.with_file_name(format!(".enemy_kinds.json.{}.{seq}.tmp", std::process::id()));
+        fs::write(&tmp, out.as_bytes()).map_err(|e| Fail::new(500, &format!("failed to write enemy_kinds.json: {e}")))?;
+        if let Err(e) = fs::rename(&tmp, &kinds_path) {
+            let _ = fs::remove_file(&tmp);
+            return Err(Fail::new(500, &format!("failed to save enemy_kinds.json: {e}")));
+        }
+    }
+    Ok(Json::obj()
+        .with("ok", Json::Bool(true))
+        .with("saved", Json::Int(saved as i64))
+        .with("path", kinds_path.to_string_lossy().as_ref().into()))
 }
 
 #[cfg(test)]
@@ -972,5 +1114,51 @@ mod tests {
         assert_eq!(oo.get("vanilla_enemy_exceptions").and_then(Json::as_i64), Some(1));
         assert_eq!(oo.get("extra").and_then(Json::as_i64), Some(1));
         assert_eq!(oo.get("non_enemy_scope").and_then(Json::as_i64), Some(1));
+    }
+
+    #[test]
+    fn feat_save_kinds_updates_invisible_fields_and_validates_reason() {
+        let dir: PB = std::env::temp_dir().join(format!("ootrr-devtools-save-kinds-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path: PB = dir.join("enemy_kinds.json");
+        fs::write(&path, r#"{"Enemy_Keese":{"name":"Keese","family":"Keese","rank":2,"can_be_invisible":true}}"#).unwrap();
+
+        let bad_missing_reason: Json = Json::obj().with(
+            "edits",
+            Json::obj().with("Enemy_Keese", Json::obj().with("can_be_invisible", Json::Bool(false))),
+        );
+        assert!(save_kinds(Some(&dir), &bad_missing_reason).is_err());
+
+        let disable_body: Json = Json::obj().with(
+            "edits",
+            Json::obj().with(
+                "Enemy_Keese",
+                Json::obj()
+                    .with("can_be_invisible", Json::Bool(false))
+                    .with("cannot_be_invisible_reason", "annoying in dark rooms".into())
+                    .with("rank", Json::Int(3)),
+            ),
+        );
+        let res: Json = save_kinds(Some(&dir), &disable_body).unwrap();
+        assert_eq!(res.get("saved").and_then(Json::as_i64), Some(1));
+        let disk: Json = read_json_file(&path).unwrap();
+        let row: &Json = disk.get("Enemy_Keese").unwrap();
+        assert_eq!(row.get("can_be_invisible").and_then(Json::as_bool), Some(false));
+        assert_eq!(row.get("cannot_be_invisible_reason").and_then(Json::as_str), Some("annoying in dark rooms"));
+        assert_eq!(row.get("rank").and_then(Json::as_i64), Some(3));
+
+        let enable_body: Json = Json::obj().with(
+            "edits",
+            Json::obj().with("Enemy_Keese", Json::obj().with("can_be_invisible", Json::Bool(true))),
+        );
+        let res2: Json = save_kinds(Some(&dir), &enable_body).unwrap();
+        assert_eq!(res2.get("saved").and_then(Json::as_i64), Some(1));
+        let disk2: Json = read_json_file(&path).unwrap();
+        let row2: &Json = disk2.get("Enemy_Keese").unwrap();
+        assert_eq!(row2.get("can_be_invisible").and_then(Json::as_bool), Some(true));
+        assert!(row2.get("cannot_be_invisible_reason").is_none());
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -15,6 +15,11 @@
     status: "all",
     gateScope: "all",
     kills: false,
+    invisOnly: false,
+    edits: {},
+    saving: false,
+    saveMsg: "",
+    saveErr: false,
     sort: "",
     asc: true,
     data: null,
@@ -27,7 +32,7 @@
         { code: "RomFS" }, " (active ", { code: "--mod" }, "), ",
         { code: "<longshot_mod>/data/{enemy_kinds,enemy_placements,goal-rules}.json" }
       ],
-      writes: ["Read-only (edit ranks in Enemy Rando Difficulty)"]
+      writes: [{ code: "<data>/enemy_kinds.json" }, " (inline edits + Save)"]
     },
     placements: {
       reads: [
@@ -341,11 +346,131 @@
     }
   }
 
+  function canSaveKinds() {
+    return !!(D.data && D.data.sources && D.data.sources.can_save_kinds);
+  }
+
+  function curVal(r, field) {
+    const e = D.edits[r.kind];
+    if (e && Object.prototype.hasOwnProperty.call(e, field)) return e[field];
+    if (field === "cannot_be_placed_reason") return r.reason || "";
+    return r[field];
+  }
+
+  function stageEdit(kind, field, val, orig) {
+    const cur = D.edits[kind] || {};
+    if (val === orig) {
+      delete cur[field];
+      if (Object.keys(cur).length === 0) delete D.edits[kind];
+      else D.edits[kind] = cur;
+    } else {
+      cur[field] = val;
+      D.edits[kind] = cur;
+    }
+    D.saveMsg = "";
+    D.saveErr = false;
+  }
+
+  function dirtyCount() {
+    return Object.keys(D.edits).length;
+  }
+
+  async function saveKindEdits() {
+    const n = dirtyCount();
+    if (!n || D.saving) return;
+    D.saving = true;
+    D.saveMsg = "Saving...";
+    D.saveErr = false;
+    renderGoalStrip(D.data && D.data.kinds);
+    try {
+      const resp = await fetch("/api/tables/kinds", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ edits: D.edits })
+      });
+      const body = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(body.error || body.message || ("HTTP " + resp.status));
+      D.edits = {};
+      D.saveMsg = "Saved " + (body.saved || 0) + " kind(s) to enemy_kinds.json";
+      D.saveErr = false;
+      const r2 = await fetch("/api/tables/summary", { cache: "no-store" });
+      if (r2.ok) D.data = await r2.json();
+    } catch (e) {
+      D.saveMsg = "Save failed: " + (e.message || e);
+      D.saveErr = true;
+    } finally {
+      D.saving = false;
+      render();
+    }
+  }
+
+  function editInvisCell(r) {
+    const val = curVal(r, "can_be_invisible");
+    if (!canSaveKinds() || !r.in_json) {
+      if (val === true) return mk("span", { className: "dt-pill ok", textContent: "yes" });
+      if (val === false) return mk("span", { className: "dt-pill dim", textContent: "no" });
+      return mk("span", { className: "soft", textContent: "—" });
+    }
+    const cb = mk("input", { type: "checkbox" });
+    cb.checked = val === true;
+    cb.addEventListener("change", () => {
+      const next = !!cb.checked;
+      stageEdit(r.kind, "can_be_invisible", next, r.can_be_invisible);
+      if (next) {
+        stageEdit(r.kind, "cannot_be_invisible_reason", "", r.cannot_be_invisible_reason || "");
+      } else if (!String(curVal(r, "cannot_be_invisible_reason") || "").trim()) {
+        stageEdit(r.kind, "cannot_be_invisible_reason", "playability", r.cannot_be_invisible_reason || "");
+      }
+      render();
+    });
+    return cb;
+  }
+
+  function editTextCell(r, field, orig, placeholder, widthPx) {
+    const val = String(curVal(r, field) || "");
+    if (!canSaveKinds() || !r.in_json) return val;
+    const inp = mk("input", { type: "text", value: val, placeholder: placeholder || "" });
+    inp.style.width = (widthPx || 180) + "px";
+    inp.style.fontSize = "12px";
+    inp.style.padding = "2px 5px";
+    inp.style.background = "var(--bg, #151820)";
+    inp.style.color = "inherit";
+    inp.style.border = "1px solid var(--line, #2a3140)";
+    inp.style.borderRadius = "4px";
+    inp.addEventListener("input", () => {
+      stageEdit(r.kind, field, inp.value, orig);
+      renderGoalStrip(D.data && D.data.kinds);
+    });
+    return inp;
+  }
+
+  function editRankCell(r) {
+    const val = curVal(r, "rank");
+    const s = val ? String(val) : "";
+    if (!canSaveKinds() || !r.in_json) return s;
+    const inp = mk("input", { type: "number", min: "1", max: "10", value: s });
+    inp.style.width = "48px";
+    inp.style.fontSize = "12px";
+    inp.style.padding = "2px 4px";
+    inp.style.background = "var(--bg, #151820)";
+    inp.style.color = "inherit";
+    inp.style.border = "1px solid var(--line, #2a3140)";
+    inp.style.borderRadius = "4px";
+    inp.addEventListener("change", () => {
+      const raw = inp.value.trim();
+      const next = raw === "" ? null : Math.max(1, Math.min(10, parseInt(raw, 10) || 1));
+      inp.value = next === null ? "" : String(next);
+      stageEdit(r.kind, "rank", next, r.rank || null);
+      renderGoalStrip(D.data && D.data.kinds);
+    });
+    return inp;
+  }
+
   function tableSpec() {
     const q = D.q.trim().toLowerCase(), mp = D.map;
     if (D.sub === "kinds") {
       const base = D.data.kinds || [];
-      let rows = base.filter(r => passPool(r) && passKindStatus(r) && (!q || (r.kind + " " + r.name + " " + r.family + " " + r.base + " " + r.status + " " + (STATUS_LABELS[r.status] || "") + " " + (r.in_rando_pool ? "rando pool" : "") + " " + (r.spawnable ? "spawnable" : "") + " " + r.reason + " " + (r.can_kill || "") + " " + (r.pairs || "")).toLowerCase().includes(q)));
+      let rows = base.filter(r => passPool(r) && passKindStatus(r) && (!D.invisOnly || curVal(r, "can_be_invisible") === true) && (!q || (r.kind + " " + r.name + " " + r.family + " " + r.base + " " + r.status + " " + (STATUS_LABELS[r.status] || "") + " " + (r.in_rando_pool ? "rando pool" : "") + " " + (r.spawnable ? "spawnable" : "") + " " + r.reason + " " + (r.cannot_be_invisible_reason || "") + " " + (r.can_kill || "") + " " + (r.pairs || "")).toLowerCase().includes(q)));
       if (D.kills) {
         return {
           base,
@@ -372,9 +497,11 @@
           { k: "status", l: "Status", fmt: r => statusPill(r.status) },
           { k: "custom", l: "Source", fmt: r => mk("span", { className: "dt-pill " + (r.custom ? "mod" : "dim"), textContent: r.custom ? "custom" : "vanilla" }) },
           { k: "family", l: "Family" },
-          { k: "rank", l: "Rank", fmt: r => r.rank ? String(r.rank) : "" },
+          { k: "rank", l: "Rank", fmt: editRankCell },
+          { k: "can_be_invisible", l: "Invisible", sortVal: r => curVal(r, "can_be_invisible") === true ? 2 : curVal(r, "can_be_invisible") === false ? 1 : 0, fmt: editInvisCell },
+          { k: "cannot_be_invisible_reason", l: "Cannot Be Invisible Reason", fmt: r => editTextCell(r, "cannot_be_invisible_reason", r.cannot_be_invisible_reason || "", "reason if unchecked", 210) },
           { k: "placements", l: "Count" },
-          { k: "reason", l: "Note" },
+          { k: "reason", l: "Note", fmt: r => editTextCell(r, "cannot_be_placed_reason", r.reason || "", "", 170) },
           { k: "_act", l: "Open in", nosort: true, fmt: r => mk("div", { className: "dt-acts" },
             btn("Pack / AI", "dt-btn hot", () => window.DevTools.openGraphKind(r.kind), "Open actor pack & Blueprint AI graphs"),
             btn("Placements", "dt-btn", () => window.DevTools.openData("placements", r.kind), "Filter Enemy Placements to this enemy kind")
@@ -503,6 +630,26 @@
         syncHash(true);
       });
       nodes.push(kb);
+      const cInvis = base.filter(r => curVal(r, "can_be_invisible") === true).length;
+      const ib = mk("button", { className: "dt-chip" + (D.invisOnly ? " on" : ""), textContent: "Can Be Invisible (" + cInvis + ")" });
+      ib.addEventListener("click", () => { D.invisOnly = !D.invisOnly; render(); });
+      nodes.push(ib);
+      if (canSaveKinds()) {
+        const dc = dirtyCount();
+        nodes.push(mk("span", { className: "dt-sep" }));
+        const sb = mk("button", { className: "dt-btn" + (dc > 0 ? " hot" : ""), textContent: D.saving ? "Saving..." : ("Save JSON" + (dc > 0 ? " (" + dc + ")" : "")) });
+        sb.disabled = dc === 0 || D.saving;
+        sb.addEventListener("click", saveKindEdits);
+        nodes.push(sb);
+        if (dc > 0 && !D.saving) {
+          const db = mk("button", { className: "dt-btn", textContent: "Discard" });
+          db.addEventListener("click", () => { D.edits = {}; D.saveMsg = ""; D.saveErr = false; render(); });
+          nodes.push(db);
+        }
+        if (D.saveMsg) {
+          nodes.push(mk("span", { className: "dt-pill " + (D.saveErr ? "warn" : "ok"), textContent: D.saveMsg }));
+        }
+      }
       box.replaceChildren(...nodes);
       return;
     }

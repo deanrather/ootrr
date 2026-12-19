@@ -349,7 +349,7 @@ impl Opts {
         }
         match self.invisible {
             invisible::Mode::None => out.push(invisible::NOTE.to_string()),
-            invisible::Mode::Extra => out.push(invisible::EXTRA_NOTE.to_string()),
+            invisible::Mode::Extra(pct) => out.push(invisible::extra_note(pct)),
             invisible::Mode::Default => {}
         }
         if self.random_sizes {
@@ -1104,15 +1104,17 @@ mod tests {
         let mut s: Settings = Settings::default();
         let o: Opts = read(&s, &mut bad);
         assert!(bad.is_empty() && o.invisible == invisible::Mode::Default);
-        assert!(!o.notes().iter().any(|n| n == invisible::NOTE || n == invisible::EXTRA_NOTE));
+        assert!(!o.notes().iter().any(|n| n == invisible::NOTE));
         s.set(INVISIBLE, Value::s(invisible::NONE)).unwrap();
         let o: Opts = read(&s, &mut bad);
         assert!(bad.is_empty() && o.invisible == invisible::Mode::None);
         assert_eq!(o.notes(), vec![invisible::NOTE.to_string()]);
-        s.set(INVISIBLE, Value::s(invisible::EXTRA)).unwrap();
-        let o: Opts = read(&s, &mut bad);
-        assert!(bad.is_empty() && o.invisible == invisible::Mode::Extra);
-        assert_eq!(o.notes(), vec![invisible::EXTRA_NOTE.to_string()]);
+        for (choice, pct) in [(invisible::RARELY, invisible::PCT_RARELY), (invisible::UNCOMMONLY, invisible::PCT_UNCOMMONLY), (invisible::COMMONLY, invisible::PCT_COMMONLY)] {
+            s.set(INVISIBLE, Value::s(choice)).unwrap();
+            let o: Opts = read(&s, &mut bad);
+            assert!(bad.is_empty() && o.invisible == invisible::Mode::Extra(pct), "{choice}");
+            assert_eq!(o.notes(), vec![invisible::extra_note(pct)]);
+        }
     }
 
     #[test]

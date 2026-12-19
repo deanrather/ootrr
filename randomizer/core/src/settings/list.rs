@@ -322,10 +322,12 @@ fn difficulty() -> Vec<Setting> {
         Setting::toggle(d::RANDOM_SIZES_NUM, d::RANDOM_SIZES, "difficulty", "Random Enemy Sizes", false)
             .tip("Enemies appear in five sizes from tiny to giant. Smaller enemies are faster and bigger ones are tougher. Untested in game."),
         Setting::choice(d::INVISIBLE_NUM, d::INVISIBLE, "difficulty", "Invisible Enemies", "default")
-            .opt("default", "Default", "Some enemies can only be seen through the Lens of Truth.")
             .opt(d::invisible::NONE, "None", "Every enemy can be seen without the Lens.")
-            .opt(d::invisible::EXTRA, "Extra", "Once you own the Lens of Truth and magic, some ordinary enemies can only be seen through the Lens.")
-            .tip("Default: some enemies can only be seen through the Lens of Truth, as in the game. None: every enemy can be seen without the Lens. Extra: once you own the Lens of Truth and magic, some ordinary enemies can only be seen through the Lens. Untested in game."),
+            .opt("default", "Vanilla", "Some enemies can only be seen through the Lens of Truth.")
+            .opt(d::invisible::RARELY, "After Lens + Magic: Rarely", "Once you own the Lens of Truth and magic, about 20% of eligible ordinary enemies can only be seen through the Lens.")
+            .opt(d::invisible::UNCOMMONLY, "After Lens + Magic: Uncommonly", "Once you own the Lens of Truth and magic, about 30% of eligible ordinary enemies can only be seen through the Lens.")
+            .opt(d::invisible::COMMONLY, "After Lens + Magic: Commonly", "Once you own the Lens of Truth and magic, about 50% of eligible ordinary enemies can only be seen through the Lens.")
+            .tip("None: every enemy can be seen without the Lens. Vanilla: only the game's own lens enemies need the Lens. After Lens + Magic (Rarely 20% / Uncommonly 30% / Commonly 50%): once you own the Lens of Truth and magic, that share of eligible ordinary enemies can only be seen through the Lens."),
         Setting::toggle(d::FAIRY_HELPS_NUM, d::FAIRY_HELPS, "difficulty", "Fairies Heal Enemies", false)
             .tip("Using a fairy heals every awake enemy and boss too."),
         Setting::toggle(d::ONE_HIT_NUM, d::ONE_HIT, "difficulty", "One-hit bosses", false)

@@ -49,7 +49,8 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_Amos_AlwaysRespawn": {
     "name": "Armos (Respawns)",
@@ -94,7 +95,8 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "needs its linked parts, not carried yet; spawned and killed",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": true
   },
   "Enemy_Amos_Dictionary": {
     "name": "Armos",
@@ -131,7 +133,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Amos_Dictionary_Undefeated": {
     "name": "Armos",
@@ -168,7 +172,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Anubis": {
     "name": "Anubis",
@@ -218,7 +224,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "replaced by custom copy Enemy_C_Anubis",
     "links_not_needed": "every vanilla Anubis in SpiritTemple_Static links Center and WayPoint DestinationAnchors and reads PointSymmetryMoving from an AiGroup, while enemy_fix_anubis synthesizes both anchors plus a HomePos sentinel in Banc and patches AI/Enemy_Anubis.root.ainb",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_Anubis_Dictionary": {
     "name": "Anubis",
@@ -255,7 +263,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Anubis_Dictionary_Undefeated": {
     "name": "Anubis",
@@ -292,7 +302,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_BabyDodongo": {
     "name": "Baby Dodongo",
@@ -345,7 +357,8 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_BabyDodongo_Dictionary": {
     "name": "Baby Dodongo",
@@ -382,7 +395,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_BabyDodongo_Dictionary_Undefeated": {
     "name": "Baby Dodongo",
@@ -419,7 +434,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Bari": {
     "name": "Bari",
@@ -471,7 +488,8 @@
     "links_not_needed": "its AI reads its anchors CeilHeight and OtherHome only behind the link query's IsValid output (Enemy_Bari.utility.root, Bari.action.appear, interruptdie, interruptlightshock), so a copy with no anchor takes the no-anchor branch",
     "soul_exempt": false,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_Bari_Dictionary": {
     "name": "Bari",
@@ -508,7 +526,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Bari_Dictionary_Undefeated": {
     "name": "Bari",
@@ -545,7 +565,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Beamos": {
     "name": "Beamos",
@@ -595,7 +617,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_Beamos_Dictionary": {
     "name": "Beamos",
@@ -632,7 +656,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Beamos_Dictionary_Undefeated": {
     "name": "Beamos",
@@ -669,7 +695,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Beamos_For_High_Place": {
     "name": "Beamos (Tall)",
@@ -718,7 +746,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "taken out by the user: a different version of Enemy_Beamos",
     "soul_exempt": false,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_Biri": {
     "name": "Biri",
@@ -769,7 +799,8 @@
     "ground_lift": 2.0,
     "soul_exempt": false,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_Biri_Dictionary": {
     "name": "Biri",
@@ -806,7 +837,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Biri_Dictionary_Undefeated": {
     "name": "Biri",
@@ -843,7 +876,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Bubble_Blue": {
     "name": "Bubble (Blue)",
@@ -897,7 +932,8 @@
     "cannot_be_placed_reason": "needs fixing: seen in a game hanging 1.6 m below the air spot it was placed at",
     "soul_exempt": false,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_Bubble_Blue_Dictionary": {
     "name": "Bubble (Blue)",
@@ -934,7 +970,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Bubble_Blue_Dictionary_Undefeated": {
     "name": "Bubble (Blue)",
@@ -971,7 +1009,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Bubble_Green": {
     "name": "Bubble (Green)",
@@ -1024,7 +1064,8 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_Bubble_Green_Big": {
     "name": "Bubble (Green, Big)",
@@ -1078,7 +1119,8 @@
     "cannot_be_placed_reason": "replaced by custom copy Enemy_C_BubbleGreenBig",
     "soul_exempt": false,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_Bubble_Green_Big_Dictionary": {
     "name": "Bubble (Green, Big)",
@@ -1115,7 +1157,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Bubble_Green_Big_Dictionary_Undefeated": {
     "name": "Bubble (Green, Big)",
@@ -1152,7 +1196,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Bubble_Green_Dictionary": {
     "name": "Bubble (Green)",
@@ -1189,7 +1235,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Bubble_Green_Dictionary_Undefeated": {
     "name": "Bubble (Green)",
@@ -1226,7 +1274,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Bubble_Green_Haribote": {
     "name": "Bubble (Green, Prop)",
@@ -1272,7 +1322,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet",
     "soul_exempt": true,
-    "soul_exempt_reason": "a prop (cardboard stand-in), not an enemy"
+    "soul_exempt_reason": "a prop (cardboard stand-in), not an enemy",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_Bubble_Red": {
     "name": "Bubble (Red)",
@@ -1326,7 +1378,8 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "needs fixing: it stays hidden and can't be hit until it sees Link, and it doesn't see Link close below it, so at a high spot it may never appear and its room can't be cleared",
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_Bubble_Red_Dictionary": {
     "name": "Bubble (Red)",
@@ -1363,7 +1416,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Bubble_Red_Dictionary_Undefeated": {
     "name": "Bubble (Red)",
@@ -1400,7 +1455,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Bubble_White": {
     "name": "Bubble (White)",
@@ -1453,7 +1510,8 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "replaced by custom copy Enemy_C_BubbleWhite",
     "soul_exempt": false,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_Bubble_White_Dictionary": {
     "name": "Bubble (White)",
@@ -1490,7 +1548,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Bubble_White_Dictionary_Undefeated": {
     "name": "Bubble (White)",
@@ -1527,7 +1587,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_C_Anubis": {
     "name": "Custom Anubis",
@@ -1578,7 +1640,9 @@
     "links_not_needed": "every vanilla Anubis in SpiritTemple_Static links Center and WayPoint DestinationAnchors and reads PointSymmetryMoving from an AiGroup, while enemy_fix_anubis synthesizes both anchors plus a HomePos sentinel in Banc and patches AI/Enemy_Anubis.root.ainb",
     "soul_exempt": false,
     "holds_item": false,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_C_BeamosLongRange": {
     "name": "Beamos (Long-Range)",
@@ -1629,7 +1693,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_C_BigOcto": {
     "name": "Custom Big Octo",
@@ -1691,7 +1757,9 @@
     "links_not_needed": "big_octo.rs synthesizes a 3.5 m HomePosition offset in the unlinked fallback branch of brain.root and drops IsIntendedForEventAppear via BARE",
     "soul_exempt": false,
     "holds_item": false,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_C_BubbleBlue": {
     "name": "Custom Bubble (Blue)",
@@ -1744,7 +1812,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)"
   },
   "Enemy_C_BubbleGreenBig": {
     "name": "Custom Bubble (Green, Big)",
@@ -1798,7 +1868,9 @@
     "cannot_be_placed_reason": "parked for follow-up: stalls after ~25m roam (ASRef/InterruptSeqParam/PhysicsRef diff vs Enemy_C_BubbleWhite)",
     "soul_exempt": false,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)"
   },
   "Enemy_C_BubbleWhite": {
     "name": "Custom Bubble (White)",
@@ -1851,7 +1923,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)"
   },
   "Enemy_C_DarkLink": {
     "name": "Custom Dark Link",
@@ -1908,7 +1982,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "miniboss"
   },
   "Enemy_C_FlareDancer": {
     "name": "Custom Flare Dancer",
@@ -1969,7 +2045,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "links_not_needed": "flare_dancer.rs synthesizes AvoidTargetAnchor and FirstJumpTargetPos DestinationAnchors at spawn in Banc and drops vanilla room flags via BARE",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "miniboss"
   },
   "Enemy_C_FloormasterMini": {
     "name": "Custom Floormaster (Mini)",
@@ -2016,7 +2094,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "soul_exempt": false,
-    "rank": 3
+    "rank": 3,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_C_Gerudo": {
     "name": "Custom Gerudo Thief",
@@ -2066,7 +2146,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "miniboss"
   },
   "Enemy_C_GuayBoss": {
     "name": "Custom Guay (Boss)",
@@ -2119,7 +2201,9 @@
     "cannot_be_placed_reason": "parked for follow-up: flies in air but does not attack (still uses Enemy_Guay_Flock brain + Enemy_Guay_Boss action root instead of vanilla Enemy_Guay)",
     "links_not_needed": "does not spawn in vanilla Banc; standalone boss Guay copy enables UseSight and replaces FlockGuayManager conditions with None",
     "soul_exempt": false,
-    "ground_lift": 3.0
+    "ground_lift": 3.0,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "miniboss"
   },
   "Enemy_C_GuayFlock": {
     "name": "Custom Guay (Flock)",
@@ -2172,7 +2256,9 @@
     "links_not_needed": "does not spawn in vanilla Banc; standalone flock copy enables UseSight and replaces FlockGuayManager conditions with None",
     "soul_exempt": false,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)"
   },
   "Enemy_C_KnuckleBlack": {
     "name": "Custom Iron Knuckle (Black)",
@@ -2224,7 +2310,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "miniboss"
   },
   "Enemy_C_KnuckleSilver": {
     "name": "Custom Iron Knuckle (Silver)",
@@ -2276,7 +2364,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "miniboss"
   },
   "Enemy_C_KnuckleWhite": {
     "name": "Custom Iron Knuckle (White)",
@@ -2328,7 +2418,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "miniboss"
   },
   "Enemy_C_Leever": {
     "name": "Custom Leever",
@@ -2378,7 +2470,9 @@
     "soul_exempt": false,
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
-    "dies": "always_respawns"
+    "dies": "always_respawns",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)"
   },
   "Enemy_C_LeeverGiant": {
     "name": "Custom Leever (Big)",
@@ -2428,7 +2522,9 @@
     "soul_exempt": false,
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
-    "dies": "always_respawns"
+    "dies": "always_respawns",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)"
   },
   "Enemy_C_LikeLikeStorage": {
     "name": "Custom Like Like (Storage)",
@@ -2474,7 +2570,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "out of scope: shield-eating mega Like Like has its own setting (mega_like_likes)",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)"
   },
   "Enemy_C_MiddleBossLizalfos": {
     "name": "Custom Miniboss Lizalfos",
@@ -2525,7 +2623,9 @@
     "links_not_needed": "middle_boss_lizalfos.rs synthesizes a 5-point local Scaffold DestinationAnchor ring at spawn in Banc and drops IsIntendedForEventAppear via BARE",
     "soul_exempt": false,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "miniboss"
   },
   "Enemy_C_MoblinClub": {
     "name": "Custom Moblin (Club)",
@@ -2576,7 +2676,9 @@
     "links_not_needed": "its only links are a Name and a Presence flag, it has no rail and none of its 10 AI graphs holds a link query, so a copy stands free",
     "soul_exempt": false,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)"
   },
   "Enemy_C_MoblinSpear": {
     "name": "Custom Moblin (Spear)",
@@ -2627,7 +2729,9 @@
     "links_not_needed": "it walks a patrol rail at its own spots and stands still without one (offline research, enemy_cycle), and a standing Moblin still dies to the sword; awaits a game test, not seen in a game",
     "soul_exempt": false,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)"
   },
   "Enemy_C_PoeBig": {
     "name": "Custom Big Poe",
@@ -2678,7 +2782,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "blocked: aborts actor creation on placed spawn (s224-ad2, s232-7ae, s151-29c); needs C++ ActorPoeBig creation investigation",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)"
   },
   "Enemy_C_PoeBlue": {
     "name": "Custom Poe (Blue)",
@@ -2729,7 +2835,9 @@
     "links_not_needed": "every vanilla sister links to PoeSistersMoveToAnchor and painting props in ForestTemple_Static, while enemy_fix_poe wakes unlinked copies via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_Poe_Sisters.brain.root.ainb",
     "soul_exempt": false,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "miniboss"
   },
   "Enemy_C_PoeFire": {
     "name": "Custom Poe (Fire)",
@@ -2781,7 +2889,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)"
   },
   "Enemy_C_PoeFlat": {
     "name": "Custom Poe (Flat)",
@@ -2829,7 +2939,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)"
   },
   "Enemy_C_PoeGreen": {
     "name": "Custom Poe (Green)",
@@ -2880,7 +2992,9 @@
     "links_not_needed": "every vanilla sister links to PoeSistersMoveToAnchor and painting props in ForestTemple_Static, while enemy_fix_poe wakes unlinked copies via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_Poe_Sisters.brain.root.ainb",
     "soul_exempt": false,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "miniboss"
   },
   "Enemy_C_PoeMeg": {
     "name": "Custom Poe Sister (Meg)",
@@ -2940,7 +3054,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "links_not_needed": "poe.rs wakes unlinked Meg via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_MiddleBoss_Poe_Meg.brain.root.ainb and clears PoeMeg_IsBattleDisabledUntilAppear",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "miniboss"
   },
   "Enemy_C_PoeRed": {
     "name": "Custom Poe (Red)",
@@ -2991,7 +3107,9 @@
     "links_not_needed": "every vanilla sister links to PoeSistersMoveToAnchor and painting props in ForestTemple_Static, while enemy_fix_poe wakes unlinked copies via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_Poe_Sisters.brain.root.ainb",
     "soul_exempt": false,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "miniboss"
   },
   "Enemy_C_PoeSharp": {
     "name": "Custom Poe (Sharp)",
@@ -3039,7 +3157,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)"
   },
   "Enemy_C_SkullKid": {
     "name": "Custom Skull Kid",
@@ -3092,7 +3212,9 @@
     "links_not_needed": "only paired adult Skull Kids link Reference in LostWood; clean vanilla template has no Dynamic, Links, or Rails",
     "soul_exempt": false,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)"
   },
   "Enemy_C_Stalchild": {
     "name": "Custom Stalchild",
@@ -3141,7 +3263,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)"
   },
   "Enemy_C_StalchildBig": {
     "name": "Custom Stalchild (Big)",
@@ -3188,7 +3312,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)"
   },
   "Enemy_C_TektiteBlue": {
     "name": "Custom Tektite (Blue)",
@@ -3239,7 +3365,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)"
   },
   "Enemy_C_TektiteRed": {
     "name": "Custom Tektite (Red)",
@@ -3290,7 +3418,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)"
   },
   "Enemy_C_Volvagia": {
     "name": "Custom Volvagia",
@@ -3336,7 +3466,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "out of scope: roaming Volvagia has its own setting (volvagia_roams)",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_C_Wallmaster": {
     "name": "Custom Wallmaster",
@@ -3386,7 +3518,9 @@
     "can_be_hand_placed": true,
     "soul_exempt": false,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)"
   },
   "Enemy_CrazyFloorTile": {
     "name": "Flying Tile",
@@ -3431,7 +3565,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "a mimic, placed by hand only; needs fixing: does not attack when spawned",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_CrazyFloorTile_Dictionary": {
     "name": "Flying Tile",
@@ -3468,7 +3604,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_CrazyFloorTile_Dictionary_Undefeated": {
     "name": "Flying Tile",
@@ -3505,7 +3643,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_DeadHand": {
     "name": "Dead Hand",
@@ -3559,7 +3699,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "miniboss"
   },
   "Enemy_DeadHand_Dictionary": {
     "name": "Dead Hand",
@@ -3596,7 +3738,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_DeadHand_Hand": {
     "name": "Dead Hand's Hand",
@@ -3645,7 +3789,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "needs fixing: only ever appears with Dead Hand, and is placed only with him",
     "soul_exempt": false,
-    "dies": "always_respawns"
+    "dies": "always_respawns",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "miniboss"
   },
   "Enemy_DeadHand_Hand_Dictionary": {
     "name": "Dead Hand's Hand",
@@ -3682,7 +3828,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_DeadHand_Hand_Sub_Dictionary": {
     "name": "Dead Hand Hand Sub Dictionary",
@@ -3719,7 +3867,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Dekubaba": {
     "name": "Deku Baba",
@@ -3771,7 +3921,8 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_Dekubaba_DekuStickDrop": {
     "name": "Deku Baba (Stick Drop)",
@@ -3815,7 +3966,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_Dekubaba_Dictionary": {
     "name": "Deku Baba",
@@ -3852,7 +4005,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Dekubaba_Dictionary_Undefeated": {
     "name": "Deku Baba",
@@ -3889,7 +4044,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Dekubaba_Withered": {
     "name": "Deku Baba (Withered)",
@@ -3941,7 +4098,8 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": false,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_Dekubaba_Withered_DekuStickDrop": {
     "name": "Deku Baba (Withered, Stick Drop)",
@@ -3985,7 +4143,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_Dekubaba_Withered_Dictionary": {
     "name": "Deku Baba (Withered)",
@@ -4022,7 +4182,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Dinolfos": {
     "name": "Dinolfos",
@@ -4072,7 +4234,8 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_Dinolfos_Dictionary": {
     "name": "Dinolfos",
@@ -4109,7 +4272,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Dinolfos_Haribote": {
     "name": "Dinolfos (Prop)",
@@ -4155,7 +4320,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet",
     "soul_exempt": true,
-    "soul_exempt_reason": "a prop (cardboard stand-in), not an enemy"
+    "soul_exempt_reason": "a prop (cardboard stand-in), not an enemy",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_Dodongo": {
     "name": "Dodongo",
@@ -4205,7 +4372,8 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_Dodongo_Dictionary": {
     "name": "Dodongo",
@@ -4242,7 +4410,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Dodongo_Dictionary_Undefeated": {
     "name": "Dodongo",
@@ -4279,7 +4449,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_DungeonBoss_Barinade": {
     "name": "Barinade",
@@ -4323,7 +4495,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_DungeonBoss_Barinade_Dictionary": {
     "name": "Barinade",
@@ -4360,7 +4534,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_DungeonBoss_Barinade_Jellyfish": {
     "name": "Barinade's Jellyfish",
@@ -4404,7 +4580,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_DungeonBoss_Barinade_Jellyfish_Dictionary": {
     "name": "Barinade's Jellyfish",
@@ -4441,7 +4619,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_DungeonBoss_BongoBongo": {
     "name": "Bongo Bongo",
@@ -4485,7 +4665,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_DungeonBoss_BongoBongo_Dictionary": {
     "name": "Bongo Bongo",
@@ -4522,7 +4704,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_DungeonBoss_BongoBongo_LeftHand": {
     "name": "Bongo Bongo's Left Hand",
@@ -4566,7 +4750,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_DungeonBoss_BongoBongo_LeftHand_Dictionary": {
     "name": "Bongo Bongo's Left Hand",
@@ -4603,7 +4789,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_DungeonBoss_BongoBongo_RightHand": {
     "name": "Bongo Bongo's Right Hand",
@@ -4647,7 +4835,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_DungeonBoss_BongoBongo_RightHand_Dictionary": {
     "name": "Bongo Bongo's Right Hand",
@@ -4684,7 +4874,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_DungeonBoss_Dodongo": {
     "name": "King Dodongo",
@@ -4728,7 +4920,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_DungeonBoss_Dodongo_Dictionary": {
     "name": "King Dodongo",
@@ -4765,7 +4959,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_DungeonBoss_Dodongo_SpawnBabyDodongo": {
     "name": "King Dodongo's Baby Dodongo",
@@ -4809,7 +5005,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "boss"
   },
   "Enemy_DungeonBoss_Ganon": {
     "name": "Ganon",
@@ -4845,7 +5043,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_DungeonBoss_Ganon_Dictionary": {
     "name": "Ganon",
@@ -4882,7 +5082,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_DungeonBoss_Ganon_SecondHalfBattle": {
     "name": "Ganon (Phase 2)",
@@ -4918,7 +5120,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_DungeonBoss_Ganondorf": {
     "name": "Ganondorf",
@@ -4962,7 +5166,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_DungeonBoss_Ganondorf_Dictionary": {
     "name": "Ganondorf",
@@ -4999,7 +5205,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_DungeonBoss_Gohma": {
     "name": "Gohma",
@@ -5043,7 +5251,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_DungeonBoss_Gohma_Dictionary": {
     "name": "Gohma",
@@ -5080,7 +5290,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_DungeonBoss_Gohma_Egg": {
     "name": "Ghoma's Gohma Egg",
@@ -5124,7 +5336,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_DungeonBoss_Kotake": {
     "name": "Twinrova's Kotake",
@@ -5168,7 +5382,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_DungeonBoss_Kotake_Dictionary": {
     "name": "Twinrova's Kotake",
@@ -5205,7 +5421,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_DungeonBoss_Koume": {
     "name": "Twinrova's Koume",
@@ -5249,7 +5467,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_DungeonBoss_Koume_Dictionary": {
     "name": "Twinrova's Koume",
@@ -5286,7 +5506,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_DungeonBoss_Morpha": {
     "name": "Morpha",
@@ -5330,7 +5552,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_DungeonBoss_Morpha_Dictionary": {
     "name": "Morpha",
@@ -5367,7 +5591,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_DungeonBoss_Morpha_Tentacle": {
     "name": "Morpha's Tentacle",
@@ -5411,7 +5637,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_DungeonBoss_Morpha_Tentacle_Dictionary": {
     "name": "Morpha's Tentacle",
@@ -5448,7 +5676,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_DungeonBoss_PhantomGanon": {
     "name": "Phantom Ganon",
@@ -5492,7 +5722,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_DungeonBoss_PhantomGanon_Dictionary": {
     "name": "Phantom Ganon",
@@ -5529,7 +5761,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_DungeonBoss_Twinrova": {
     "name": "Twinrova",
@@ -5573,7 +5807,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_DungeonBoss_Twinrova_Dictionary": {
     "name": "Twinrova",
@@ -5610,7 +5846,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_DungeonBoss_Volvagia": {
     "name": "Volvagia",
@@ -5654,7 +5892,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_DungeonBoss_Volvagia_Dictionary": {
     "name": "Volvagia",
@@ -5691,7 +5931,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_FlockGuayManager": {
     "name": "Guay (Flock)",
@@ -5734,7 +5976,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_Floormaster": {
     "name": "Floormaster",
@@ -5783,7 +6027,9 @@
     "soul_exempt": false,
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
-    "dies": "splits"
+    "dies": "splits",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_Floormaster_Dictionary": {
     "name": "Floormaster",
@@ -5820,7 +6066,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Floormaster_Dictionary_Undefeated": {
     "name": "Floormaster",
@@ -5857,7 +6105,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Floormaster_Little": {
     "name": "Floormaster (Little)",
@@ -5901,7 +6151,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "not in the randomizer's draw tables; spawned and killed",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_Floormaster_Little_Dictionary": {
     "name": "Floormaster (Little)",
@@ -5938,7 +6190,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Floormaster_Little_Truth": {
     "name": "Floormaster (Little, Invisible)",
@@ -5982,7 +6236,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "already a vanilla Lens-of-Truth variant"
   },
   "Enemy_Floormaster_Truth": {
     "name": "Floormaster (Invisible)",
@@ -6031,7 +6287,9 @@
     "soul_exempt": false,
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
-    "dies": "splits"
+    "dies": "splits",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "already a vanilla Lens-of-Truth variant"
   },
   "Enemy_FlyingPot": {
     "name": "Mimic Pot",
@@ -6075,7 +6333,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "a mimic: out of the random bag, still placeable by hand (the user)",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_FlyingPot_Dictionary": {
     "name": "Mimic Pot",
@@ -6112,7 +6372,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_FlyingPot_Dictionary_Undefeated": {
     "name": "Mimic Pot",
@@ -6149,7 +6411,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_FlyingPot_IceCavern": {
     "name": "Mimic Pot (Ice Cavern)",
@@ -6197,7 +6461,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "a mimic: out of the random bag, still placeable by hand (the user)",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_FlyingPot_ShadowTemple": {
     "name": "Mimic Pot (Shadow Temple)",
@@ -6245,7 +6511,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "a mimic: out of the random bag, still placeable by hand (the user)",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_FlyingPot_SpiritTemple": {
     "name": "Mimic Pot (Spirit Temple)",
@@ -6293,7 +6561,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "a mimic: out of the random bag, still placeable by hand",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_Freezard": {
     "name": "Freezard",
@@ -6343,7 +6613,8 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_Freezard_Dictionary": {
     "name": "Freezard",
@@ -6380,7 +6651,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Freezard_Dictionary_Undefeated": {
     "name": "Freezard",
@@ -6417,7 +6690,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Freezard_Fixed": {
     "name": "Freezard (Stationary)",
@@ -6467,7 +6742,8 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_GhostPicturePerformer_PhantomGanon": {
     "name": "Phantom Ganon's Painting",
@@ -6513,7 +6789,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "a Forest Temple painting performer, not an enemy"
+    "soul_exempt_reason": "a Forest Temple painting performer, not an enemy",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_GhostPicturePerformer_PhantomGanonHorse": {
     "name": "Phantom Ganon's Painting's Horse",
@@ -6559,7 +6837,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "a Forest Temple painting performer, not an enemy"
+    "soul_exempt_reason": "a Forest Temple painting performer, not an enemy",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_GhostPicturePerformer_PhantomGanonHorse_Imitation": {
     "name": "Phantom Ganon's Painting's Horse (Fake)",
@@ -6605,7 +6885,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "a Forest Temple painting performer, not an enemy"
+    "soul_exempt_reason": "a Forest Temple painting performer, not an enemy",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_GhostPicturePerformer_PhantomGanonImitation": {
     "name": "Phantom Ganon's Painting (Fake)",
@@ -6651,7 +6933,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "a Forest Temple painting performer, not an enemy"
+    "soul_exempt_reason": "a Forest Temple painting performer, not an enemy",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_GhostPicturePerformer_Poe_Amy": {
     "name": "Poe Amy's Painting",
@@ -6698,7 +6982,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "a Forest Temple painting performer, not an enemy"
+    "soul_exempt_reason": "a Forest Temple painting performer, not an enemy",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_GhostPicturePerformer_Poe_Beth": {
     "name": "Poe Beth's Painting",
@@ -6745,7 +7031,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "a Forest Temple painting performer, not an enemy"
+    "soul_exempt_reason": "a Forest Temple painting performer, not an enemy",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_GhostPicturePerformer_Poe_Joelle": {
     "name": "Poe Joelle's Painting",
@@ -6792,7 +7080,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "a Forest Temple painting performer, not an enemy"
+    "soul_exempt_reason": "a Forest Temple painting performer, not an enemy",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_GhostPicturePerformer_Poe_Meg": {
     "name": "Poe Meg's Painting",
@@ -6839,7 +7129,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "a Forest Temple painting performer, not an enemy"
+    "soul_exempt_reason": "a Forest Temple painting performer, not an enemy",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_Gibdo": {
     "name": "Gibdo",
@@ -6892,7 +7184,8 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_Gibdo_Dictionary": {
     "name": "Gibdo",
@@ -6929,7 +7222,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Gibdo_Dictionary_Undefeated": {
     "name": "Gibdo",
@@ -6966,7 +7261,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Gohma_Egg": {
     "name": "Gohma Egg",
@@ -7016,7 +7313,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_Gohma_Egg_Dictionary": {
     "name": "Gohma Egg",
@@ -7053,7 +7352,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Gohma_Larva": {
     "name": "Gohma Larva",
@@ -7104,7 +7405,8 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": false,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_Gohma_Larva_Dictionary": {
     "name": "Gohma Larva",
@@ -7141,7 +7443,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Gohma_Larva_Dictionary_Undefeated": {
     "name": "Gohma Larva",
@@ -7178,7 +7482,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Guay": {
     "name": "Guay",
@@ -7230,7 +7536,8 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_Guay_Boss": {
     "name": "Guay (Boss)",
@@ -7274,7 +7581,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "needs fixing: UseSight is false and LandBattle/Wander containers require a FlockGuayManager (WaitAndSee circles); use Enemy_C_GuayBoss instead",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "miniboss"
   },
   "Enemy_Guay_Boss_Dictionary": {
     "name": "Guay (Boss)",
@@ -7311,7 +7620,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Guay_Dictionary": {
     "name": "Guay",
@@ -7348,7 +7659,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Guay_Dictionary_Undefeated": {
     "name": "Guay",
@@ -7385,7 +7698,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Guay_Fixed": {
     "name": "Guay (Stationary)",
@@ -7439,7 +7754,8 @@
     "cannot_be_placed_reason": "out of scope: replaced by Enemy_Guay variants",
     "soul_exempt": false,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_Guay_Flock": {
     "name": "Guay (Flock)",
@@ -7483,7 +7799,8 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "needs fixing: UseSight is false and LandBattle/Wander containers require a FlockGuayManager (WaitAndSee circles); use Enemy_C_GuayFlock instead",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": true
   },
   "Enemy_IronKnuckle_Black": {
     "name": "Iron Knuckle (Black)",
@@ -7530,7 +7847,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "replaced by custom copy Enemy_C_KnuckleBlack",
     "soul_exempt": false,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "miniboss"
   },
   "Enemy_IronKnuckle_Black_Dictionary": {
     "name": "Iron Knuckle (Black)",
@@ -7567,7 +7886,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user)",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_IronKnuckle_Silver": {
     "name": "Iron Knuckle (Silver)",
@@ -7614,7 +7935,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "replaced by custom copy Enemy_C_KnuckleSilver",
     "soul_exempt": false,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "miniboss"
   },
   "Enemy_IronKnuckle_Silver_Dictionary": {
     "name": "Iron Knuckle (Silver)",
@@ -7651,7 +7974,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user)",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_IronKnuckle_White": {
     "name": "Iron Knuckle (White)",
@@ -7698,7 +8023,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "replaced by custom copy Enemy_C_KnuckleWhite",
     "soul_exempt": false,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "miniboss"
   },
   "Enemy_IronKnuckle_White_Dictionary": {
     "name": "Iron Knuckle (White)",
@@ -7735,7 +8062,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user)",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Keese": {
     "name": "Keese",
@@ -7787,7 +8116,8 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_Keese_Dictionary": {
     "name": "Keese",
@@ -7824,7 +8154,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Keese_Dictionary_Undefeated": {
     "name": "Keese",
@@ -7861,7 +8193,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Keese_Fire": {
     "name": "Keeze (Fire)",
@@ -7913,7 +8247,8 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_Keese_Fire_Dictionary": {
     "name": "Keeze (Fire)",
@@ -7950,7 +8285,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Keese_Fire_Dictionary_Undefeated": {
     "name": "Keeze (Fire)",
@@ -7987,7 +8324,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Keese_Ice": {
     "name": "Keeze (Ice)",
@@ -8039,7 +8378,8 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_Keese_Ice_Dictionary": {
     "name": "Keeze (Ice)",
@@ -8076,7 +8416,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Keese_Ice_Dictionary_Undefeated": {
     "name": "Keeze (Ice)",
@@ -8113,7 +8455,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Keese_Truth": {
     "name": "Keeze (Invisible)",
@@ -8165,7 +8509,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "already a vanilla Lens-of-Truth variant"
   },
   "Enemy_KotakeKoumeBattleManager": {
     "name": "Kotake Koume (Battle Manager)",
@@ -8208,7 +8554,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_Leever": {
     "name": "Leever",
@@ -8252,7 +8600,8 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "needs fixing: placed alone it sits still or removes itself (3 of 3 sweep runs); SoH leaves it out for the same reason (no spawner)",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": true
   },
   "Enemy_Leever_Big": {
     "name": "Leever (Big)",
@@ -8296,7 +8645,8 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "needs fixing: placed alone it removes itself (2 of 2 sweep runs); SoH leaves it out for the same reason (no spawner)",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": true
   },
   "Enemy_Leever_Big_Dictionary": {
     "name": "Leever (Big)",
@@ -8333,7 +8683,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Leever_Big_Dictionary_Undefeated": {
     "name": "Leever (Big)",
@@ -8370,7 +8722,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Leever_Dictionary": {
     "name": "Leever",
@@ -8407,7 +8761,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Leever_Dictionary_Undefeated": {
     "name": "Leever",
@@ -8444,7 +8800,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Leever_Fixed": {
     "name": "Leever (Stationary)",
@@ -8494,7 +8852,8 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "needs fixing: on a floor it dives away at once and never shows (its AI keeps the sand test); it works on sand only, and is redundant with Enemy_C_Leever (whose sand test leevers.rs strips while keeping the vanilla pack untouched)",
     "soul_exempt": false,
-    "dies": "always_respawns"
+    "dies": "always_respawns",
+    "can_be_invisible": true
   },
   "Enemy_LikeLike": {
     "name": "Like Like",
@@ -8547,7 +8906,8 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_LikeLike_Dictionary": {
     "name": "Like Like",
@@ -8584,7 +8944,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_LikeLike_Dictionary_Undefeated": {
     "name": "Like Like",
@@ -8621,7 +8983,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Lizalfos": {
     "name": "Lizalfos",
@@ -8671,7 +9035,8 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_MiddleBoss_BigOcto": {
     "name": "Big Octo",
@@ -8731,7 +9096,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "needs fixing: needs a ReferenceStartPos link ~10 m away so QueryBigOctoCalcCircle orbits an arena center instead of spinning in place; use Enemy_C_BigOcto instead",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_MiddleBoss_BigOcto_Dictionary": {
     "name": "Big Octo",
@@ -8771,7 +9138,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "the dictionary entry of a miniboss; driven by story events; the hammer does not kill it",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_MiddleBoss_DarkLink": {
     "name": "Dark Link",
@@ -8827,7 +9196,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "its copy Enemy_C_DarkLink is placed instead: the copy notices Link from the Iron Knuckle's distance and the original only from 1.4 m; his own Water Temple room keeps the original",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "miniboss"
   },
   "Enemy_MiddleBoss_DarkLink_Dictionary": {
     "name": "Dark Link",
@@ -8867,7 +9238,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "the dictionary entry of a miniboss; spawned and killed; not yet switched on",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_MiddleBoss_DarkLink_EffectLocater": {
     "name": "Dark Link (Effects)",
@@ -8911,7 +9284,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "the effect helper of Dark Link; never placed on its own",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_MiddleBoss_FlareDancer": {
     "name": "Flare Dancer",
@@ -8972,7 +9347,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "needs fixing: it jumps toward its linked anchor AvoidTargetAnchor, read with no IsValid check (FlareDancer.action.appear, Enemy_MiddleBoss_FlareDancer.brain.root); a copy needs that anchor placed in its room",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "miniboss"
   },
   "Enemy_MiddleBoss_FlareDancer_Dictionary": {
     "name": "Flare Dancer",
@@ -9012,7 +9389,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "the dictionary entry of a miniboss; tied to an anchor in its room; the sword does not hurt it; death not yet seen to complete",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_MiddleBoss_FlareDancer_FireBody": {
     "name": "Flare Dancer (Fire Body)",
@@ -9058,7 +9437,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "needs fixing: Ridable mount driven by Enemy_MiddleBoss_FlareDancer (loops Appear_Wait when not ridden) and DamageRates are 0.0 for all weapons except Hookshot",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_MiddleBoss_FlareDancer_FireBody_Dictionary": {
     "name": "Flare Dancer (Fire Body)",
@@ -9098,7 +9479,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "the fire body of the Flare Dancer; only appears with him",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_MiddleBoss_GerudoThief": {
     "name": "Gerudo Thief (Encounter 1)",
@@ -9147,7 +9530,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "death waits on a cutscene; only the Gerudo fighter copy is used",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "miniboss"
   },
   "Enemy_MiddleBoss_GerudoThief_02": {
     "name": "Gerudo Thief (Encounter 2)",
@@ -9195,7 +9580,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "death waits on a cutscene; only the Gerudo fighter copy is used",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "miniboss"
   },
   "Enemy_MiddleBoss_GerudoThief_03": {
     "name": "Gerudo Thief (Encounter 3)",
@@ -9243,7 +9630,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "death waits on a cutscene; only the Gerudo fighter copy is used",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "miniboss"
   },
   "Enemy_MiddleBoss_GerudoThief_04": {
     "name": "Gerudo Thief (Encounter 4)",
@@ -9291,7 +9680,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "death waits on a cutscene; only the Gerudo fighter copy is used",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "miniboss"
   },
   "Enemy_MiddleBoss_GerudoThief_Dictionary": {
     "name": "Gerudo Thief (Encounter 1)",
@@ -9331,7 +9722,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "the dictionary entry of a miniboss; death waits on a cutscene; only the Gerudo fighter copy is used",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_MiddleBoss_IronKnuckle_Nabooru": {
     "name": "Iron Knuckle (Nabooru)",
@@ -9380,7 +9773,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "out of scope: Nabooru story variant (replaced by Enemy_C_Knuckle*)",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "miniboss"
   },
   "Enemy_MiddleBoss_IronKnuckle_Nabooru_Dictionary": {
     "name": "Iron Knuckle (Nabooru)",
@@ -9420,7 +9815,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "the dictionary entry of a miniboss; needs its rail and chair",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_MiddleBoss_Lizalfos": {
     "name": "Lizalfos (Bros)",
@@ -9469,7 +9866,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "needs fixing: crashes the game when spawned alone (seen four times). Its AI (Lizalfos.action.Flee, MiddleBoss_Lizalfos.action.ReturnToSafePosition and both InaccessibleToTarget sequences) runs QueryActorCalcNearestScaffoldForMiddleBossLizalfos over its Scaffold links with no check that any is linked, and every game placement has 7 or 8 Scaffold DestinationAnchors; its partner link only picks a battle ally. A copy needs Scaffold anchors written and linked with it",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "miniboss"
   },
   "Enemy_MiddleBoss_Lizalfos_Dictionary": {
     "name": "Lizalfos (Bros)",
@@ -9509,7 +9908,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "the dictionary entry of a miniboss; crashes without its partner and platform links",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_MiddleBoss_Poe_Meg": {
     "name": "Poe Meg",
@@ -9569,7 +9970,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "needs fixing: her brain reads her anchor only behind IsValid, but whether her fight starts away from the Forest Temple scene Dm_ForestTemple_0015 her placement links to is not traced",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "miniboss"
   },
   "Enemy_MiddleBoss_Poe_Meg_Dictionary": {
     "name": "Poe Meg",
@@ -9609,7 +10012,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "the dictionary entry of a miniboss; driven by story events; the hammer does not kill it",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_MiddleBoss_Poe_Meg_Dummy": {
     "name": "Poe Meg (Dummy)",
@@ -9653,7 +10058,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "the stand-in for Meg; only appears with her",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_Moblin": {
     "name": "Moblin (Spear)",
@@ -9705,7 +10112,8 @@
     "links_not_needed": "it walks a patrol rail at its own spots and stands still without one (offline research, enemy_cycle), and a standing Moblin still dies to the sword; awaits a game test, not seen in a game",
     "soul_exempt": false,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_MoblinClub_ShockWave": {
     "name": "Moblin (Club)'s Shock Wave",
@@ -9749,7 +10157,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user)",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_Moblin_Club": {
     "name": "Moblin (Club)",
@@ -9801,7 +10211,8 @@
     "links_not_needed": "its only links are a Name and a Presence flag, it has no rail and none of its 10 AI graphs holds a link query, so a copy stands free",
     "soul_exempt": false,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_Moblin_Club_Dictionary": {
     "name": "Moblin (Club)",
@@ -9838,7 +10249,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user)",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Moblin_Club_Dictionary_Undefeated": {
     "name": "Moblin (Club)",
@@ -9875,7 +10288,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user)",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Moblin_Dictionary": {
     "name": "Moblin (Spear)",
@@ -9912,7 +10327,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user)",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Moblin_Dictionary_Undefeated": {
     "name": "Moblin (Spear)",
@@ -9949,7 +10366,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user)",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Octorok": {
     "name": "Octorok",
@@ -9999,7 +10418,8 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_Octorok_Dictionary": {
     "name": "Octorok",
@@ -10036,7 +10456,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Octorok_Dictionary_Undefeated": {
     "name": "Octorok",
@@ -10073,7 +10495,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Peahat": {
     "name": "Peahat",
@@ -10123,7 +10547,8 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_Peahat_AircraftCarrier": {
     "name": "Peahat (Flying)",
@@ -10173,7 +10598,8 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_Peahat_Dictionary": {
     "name": "Peahat",
@@ -10210,7 +10636,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Peahat_Dictionary_Undefeated": {
     "name": "Peahat",
@@ -10247,7 +10675,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Peahat_Larva": {
     "name": "Peahat Larva",
@@ -10292,7 +10722,8 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "a group: one placement spawned 4 larvae; group kinds are out of v2 scope, Enemy_Peahat_Larva_Independent is the single larva",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": true
   },
   "Enemy_Peahat_Larva_Dictionary": {
     "name": "Peahat Larva",
@@ -10329,7 +10760,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Peahat_Larva_Dictionary_Undefeated": {
     "name": "Peahat Larva",
@@ -10366,7 +10799,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Peahat_Larva_Independent": {
     "name": "Peahat Larva (Independent)",
@@ -10417,7 +10852,8 @@
     "links_not_needed": "its only link is a DestinationAnchor, and none of its 12 AI graphs holds a link query",
     "soul_exempt": false,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_PhantomGanonHorse": {
     "name": "Phantom Ganon' Horse",
@@ -10461,7 +10897,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_PhantomGanonHorse_Dictionary": {
     "name": "Phantom Ganon Horse Dictionary",
@@ -10498,7 +10936,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Poe": {
     "name": "Poe",
@@ -10548,7 +10988,8 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_Poe_Amy": {
     "name": "Poe Amy",
@@ -10598,7 +11039,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "replaced by custom copy Enemy_C_PoeGreen",
     "links_not_needed": "every vanilla sister links to PoeSistersMoveToAnchor and painting props in ForestTemple_Static, while enemy_fix_poe wakes unlinked copies via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_Poe_Sisters.brain.root.ainb",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "Poe Sister (story encounter)"
   },
   "Enemy_Poe_Amy_Dictionary": {
     "name": "Poe Amy",
@@ -10635,7 +11078,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Poe_Amy_Dictionary_Undefeated": {
     "name": "Poe Amy",
@@ -10672,7 +11117,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Poe_Base": {
     "name": "Poe (Base)",
@@ -10716,7 +11163,8 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": true
   },
   "Enemy_Poe_Beth": {
     "name": "Poe Beth",
@@ -10766,7 +11214,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "replaced by custom copy Enemy_C_PoeBlue",
     "links_not_needed": "every vanilla sister links to PoeSistersMoveToAnchor and painting props in ForestTemple_Static, while enemy_fix_poe wakes unlinked copies via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_Poe_Sisters.brain.root.ainb",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "Poe Sister (story encounter)"
   },
   "Enemy_Poe_Beth_Dictionary": {
     "name": "Poe Beth",
@@ -10803,7 +11253,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Poe_Beth_Dictionary_Undefeated": {
     "name": "Poe Beth",
@@ -10840,7 +11292,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Poe_Big": {
     "name": "Big Poe",
@@ -10885,7 +11339,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "non-ordinary actor (type: other)"
   },
   "Enemy_Poe_Big_Dictionary": {
     "name": "Big Poe",
@@ -10922,7 +11378,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Poe_Big_Dictionary_Undefeated": {
     "name": "Big Poe",
@@ -10959,7 +11417,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Poe_Dictionary": {
     "name": "Poe",
@@ -10996,7 +11456,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Poe_Dictionary_Undefeated": {
     "name": "Poe",
@@ -11033,7 +11495,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Poe_Flat": {
     "name": "Poe Flat",
@@ -11078,7 +11542,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "not in the randomizer's draw tables; spawned and killed",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "non-ordinary actor (type: other)"
   },
   "Enemy_Poe_Flat_Dictionary": {
     "name": "Poe Flat",
@@ -11115,7 +11581,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Poe_Flat_Dictionary_Undefeated": {
     "name": "Poe Flat",
@@ -11152,7 +11620,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Poe_Hyrule": {
     "name": "Poe (Fire)",
@@ -11203,7 +11673,8 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "replaced by custom copy Enemy_C_PoeFire",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": true
   },
   "Enemy_Poe_Hyrule_Dictionary": {
     "name": "Poe (Fire)",
@@ -11240,7 +11711,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Poe_Hyrule_Dictionary_Undefeated": {
     "name": "Poe (Fire)",
@@ -11277,7 +11750,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Poe_Joelle": {
     "name": "Poe Joelle",
@@ -11327,7 +11802,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "replaced by custom copy Enemy_C_PoeRed",
     "links_not_needed": "every vanilla sister links to PoeSistersMoveToAnchor and painting props in ForestTemple_Static, while enemy_fix_poe wakes unlinked copies via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_Poe_Sisters.brain.root.ainb",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "Poe Sister (story encounter)"
   },
   "Enemy_Poe_Joelle_Dictionary": {
     "name": "Poe Joelle",
@@ -11364,7 +11841,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Poe_Joelle_Dictionary_Undefeated": {
     "name": "Poe Joelle",
@@ -11401,7 +11880,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Poe_Sharp": {
     "name": "Poe Sharp",
@@ -11446,7 +11927,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "not in the randomizer's draw tables; spawned and killed",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "non-ordinary actor (type: other)"
   },
   "Enemy_Poe_Sharp_Dictionary": {
     "name": "Poe Sharp",
@@ -11483,7 +11966,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Poe_Sharp_Dictionary_Undefeated": {
     "name": "Poe Sharp",
@@ -11520,7 +12005,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Poe_SistersBase": {
     "name": "Poe Sisters",
@@ -11564,7 +12051,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "Poe Sister (story encounter)"
   },
   "Enemy_ReDead": {
     "name": "ReDead",
@@ -11617,7 +12106,8 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_ReDead_AlwaysRespawn": {
     "name": "Re Dead (Respawns)",
@@ -11669,7 +12159,8 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "always-respawning duplicate of Enemy_ReDead",
     "soul_exempt": false,
-    "dies": "always_respawns"
+    "dies": "always_respawns",
+    "can_be_invisible": true
   },
   "Enemy_ReDead_ClimaxOnly": {
     "name": "Re Dead (Weak)",
@@ -11724,7 +12215,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "a story copy that appears only in the ending",
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_ReDead_Dictionary": {
     "name": "ReDead",
@@ -11761,7 +12253,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_ReDead_Dictionary_Undefeated": {
     "name": "ReDead",
@@ -11798,7 +12292,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Scrub_Business": {
     "name": "Business Scrub",
@@ -11844,7 +12340,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone",
     "soul_exempt": true,
-    "soul_exempt_reason": "business scrubs sell things; out of scope like the Enemy randomizer"
+    "soul_exempt_reason": "business scrubs sell things; out of scope like the Enemy randomizer",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "non-ordinary actor (type: other)"
   },
   "Enemy_Scrub_Business_Dictionary": {
     "name": "Business Scrub",
@@ -11881,7 +12379,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone",
     "soul_exempt": true,
-    "soul_exempt_reason": "business scrubs sell things; out of scope like the Enemy randomizer"
+    "soul_exempt_reason": "business scrubs sell things; out of scope like the Enemy randomizer",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Scrub_Business_Dictionary_Undefeated": {
     "name": "Business Scrub",
@@ -11918,7 +12418,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone",
     "soul_exempt": true,
-    "soul_exempt_reason": "business scrubs sell things; out of scope like the Enemy randomizer"
+    "soul_exempt_reason": "business scrubs sell things; out of scope like the Enemy randomizer",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Scrub_Business_Leaf": {
     "name": "Business Scrub's Lead",
@@ -11963,7 +12465,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone",
     "soul_exempt": true,
-    "soul_exempt_reason": "business scrubs sell things; out of scope like the Enemy randomizer"
+    "soul_exempt_reason": "business scrubs sell things; out of scope like the Enemy randomizer",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_Scrub_Business_Leaf_Dictionary": {
     "name": "Business Scrub's Lead",
@@ -12000,7 +12504,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone",
     "soul_exempt": true,
-    "soul_exempt_reason": "business scrubs sell things; out of scope like the Enemy randomizer"
+    "soul_exempt_reason": "business scrubs sell things; out of scope like the Enemy randomizer",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Scrub_Business_Seed": {
     "name": "Business Scrub's Seed",
@@ -12045,7 +12551,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone",
     "soul_exempt": true,
-    "soul_exempt_reason": "business scrubs sell things; out of scope like the Enemy randomizer"
+    "soul_exempt_reason": "business scrubs sell things; out of scope like the Enemy randomizer",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_Scrub_Deku": {
     "name": "Deku Scrub",
@@ -12090,7 +12598,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "non-ordinary actor (type: other)"
   },
   "Enemy_Scrub_Deku_Brothers": {
     "name": "Deku Scrub (Brother)",
@@ -12135,7 +12645,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "non-ordinary actor (type: other)"
   },
   "Enemy_Scrub_Deku_Dictionary": {
     "name": "Deku Scrub",
@@ -12172,7 +12684,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Scrub_Deku_Dictionary_Undefeated": {
     "name": "Deku Scrub",
@@ -12209,7 +12723,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Scrub_Deku_Leaf": {
     "name": "Deku Scrub's Leaf",
@@ -12254,7 +12770,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone",
     "soul_exempt": true,
-    "soul_exempt_reason": "a scrub leaf prop, not an enemy"
+    "soul_exempt_reason": "a scrub leaf prop, not an enemy",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_Scrub_Deku_Leaf_Dictionary": {
     "name": "Deku Scrub's Leaf",
@@ -12291,7 +12809,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone",
     "soul_exempt": true,
-    "soul_exempt_reason": "a scrub leaf prop, not an enemy"
+    "soul_exempt_reason": "a scrub leaf prop, not an enemy",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Scrub_ForestStage": {
     "name": "Deku Scrub (Forest Stage)",
@@ -12337,7 +12857,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone",
     "soul_exempt": true,
-    "soul_exempt_reason": "the Lost Woods stage scrubs are a minigame; out of scope like the Enemy randomizer"
+    "soul_exempt_reason": "the Lost Woods stage scrubs are a minigame; out of scope like the Enemy randomizer",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_Scrub_ForestStage_Elder": {
     "name": "Deku Scrub (Forest Stage Elder)",
@@ -12383,7 +12905,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone",
     "soul_exempt": true,
-    "soul_exempt_reason": "the Lost Woods stage scrubs are a minigame; out of scope like the Enemy randomizer"
+    "soul_exempt_reason": "the Lost Woods stage scrubs are a minigame; out of scope like the Enemy randomizer",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_Scrub_ForestStage_Elder_Leaf": {
     "name": "Deku Scrub (Forest Stage Elder's Leaf)",
@@ -12428,7 +12952,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone",
     "soul_exempt": true,
-    "soul_exempt_reason": "the Lost Woods stage scrubs are a minigame; out of scope like the Enemy randomizer"
+    "soul_exempt_reason": "the Lost Woods stage scrubs are a minigame; out of scope like the Enemy randomizer",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_Scrub_ForestStage_Leaf": {
     "name": "Deku Scrub (Forest Stage's Leaf)",
@@ -12473,7 +12999,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone",
     "soul_exempt": true,
-    "soul_exempt_reason": "the Lost Woods stage scrubs are a minigame; out of scope like the Enemy randomizer"
+    "soul_exempt_reason": "the Lost Woods stage scrubs are a minigame; out of scope like the Enemy randomizer",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_Scrub_Mad": {
     "name": "Mad Scrub",
@@ -12523,7 +13051,8 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": false,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_Scrub_Mad_Dictionary": {
     "name": "Mad Scrub",
@@ -12560,7 +13089,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Scrub_Mad_Dictionary_Undefeated": {
     "name": "Mad Scrub",
@@ -12597,7 +13128,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Scrub_Mad_Leaf": {
     "name": "Mad Scrub's Leaf",
@@ -12642,7 +13175,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone",
     "soul_exempt": true,
-    "soul_exempt_reason": "a scrub leaf prop, not an enemy"
+    "soul_exempt_reason": "a scrub leaf prop, not an enemy",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_Scrub_Mad_Leaf_Dictionary": {
     "name": "Mad Scrub's Leaf",
@@ -12679,7 +13214,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone",
     "soul_exempt": true,
-    "soul_exempt_reason": "a scrub leaf prop, not an enemy"
+    "soul_exempt_reason": "a scrub leaf prop, not an enemy",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Shabom": {
     "name": "Shabom",
@@ -12729,7 +13266,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_Shabom_AlwaysRespawn": {
     "name": "Shabom (Respawns)",
@@ -12779,7 +13318,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "taken out by the user: always-respawn variant",
     "soul_exempt": false,
-    "dies": "always_respawns"
+    "dies": "always_respawns",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_Shabom_BigOctoChild": {
     "name": "Big Octo's Shabom",
@@ -12823,7 +13364,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_Shabom_Dictionary": {
     "name": "Shabom",
@@ -12860,7 +13403,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Shabom_Dictionary_Undefeated": {
     "name": "Shabom",
@@ -12897,7 +13442,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_ShellBlade": {
     "name": "Shell Blade",
@@ -12949,7 +13496,8 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_ShellBlade_Dictionary": {
     "name": "Shell Blade",
@@ -12986,7 +13534,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_ShellBlade_Dictionary_Undefeated": {
     "name": "Shell Blade",
@@ -13023,7 +13573,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_SkullKid": {
     "name": "Skull Kid",
@@ -13070,7 +13622,8 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "needs fixing: triggers BrainVerb 39 (BreakingUp / Disappear) on timers and <= 3.8 m approach; use Enemy_C_SkullKid instead",
     "soul_exempt": false,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_SkullKid_Dictionary": {
     "name": "Skull Kid",
@@ -13107,7 +13660,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_SkullKid_Dictionary_Undefeated": {
     "name": "Skull Kid",
@@ -13144,7 +13699,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Skulltula": {
     "name": "Skulltula",
@@ -13194,7 +13751,8 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_Skulltula_Dictionary": {
     "name": "Skulltula",
@@ -13231,7 +13789,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Skulltula_Dictionary_Undefeated": {
     "name": "Skulltula",
@@ -13268,7 +13828,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Skulltula_Gold": {
     "name": "Gold Skulltula",
@@ -13313,7 +13875,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a Gold Skulltula: it holds a token",
     "soul_exempt": true,
-    "soul_exempt_reason": "a Gold Skulltula waits for the Gold Skulltula Soul, its own setting, and never for the Skulltula Soul"
+    "soul_exempt_reason": "a Gold Skulltula waits for the Gold Skulltula Soul, its own setting, and never for the Skulltula Soul",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "non-ordinary actor (type: other)"
   },
   "Enemy_Skulltula_Gold_Dictionary": {
     "name": "Gold Skulltula",
@@ -13350,7 +13914,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a Gold Skulltula: it holds a token",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Skulltula_Gold_Dictionary_Undefeated": {
     "name": "Gold Skulltula",
@@ -13387,7 +13953,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: a Gold Skulltula: it holds a token",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Skulltula_Truth": {
     "name": "Skulltula (Invisible)",
@@ -13437,7 +14005,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "already a vanilla Lens-of-Truth variant"
   },
   "Enemy_Skullwalltula": {
     "name": "Skullwalltula",
@@ -13489,7 +14059,8 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_Skullwalltula_Dictionary": {
     "name": "Skullwalltula",
@@ -13526,7 +14097,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Skullwalltula_Dictionary_Undefeated": {
     "name": "Skullwalltula",
@@ -13563,7 +14136,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Spike": {
     "name": "Spike",
@@ -13613,7 +14188,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_Spike_Dictionary": {
     "name": "Spike",
@@ -13650,7 +14227,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Spike_Dictionary_Undefeated": {
     "name": "Spike",
@@ -13687,7 +14266,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Spike_Stone_Dictionary": {
     "name": "Spike Stone Dictionary",
@@ -13724,7 +14305,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Stalchild": {
     "name": "Stalchild",
@@ -13768,7 +14351,8 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "needs fixing: disappears via ActionVerb 96 when !IsInCreateTime or !IsTargetInfoUpToDate even at night; use Enemy_C_Stalchild instead",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": true
   },
   "Enemy_Stalchild_Big": {
     "name": "Stalchild (Big)",
@@ -13812,7 +14396,8 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "needs fixing: placed alone it removes itself (Disappear) with Link about 4 m away, 1 of 1 sweep run",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": true
   },
   "Enemy_Stalchild_Big_Dictionary": {
     "name": "Stalchild (Big)",
@@ -13849,7 +14434,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Stalchild_Dictionary": {
     "name": "Stalchild",
@@ -13886,7 +14473,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Stalchild_Dictionary_Undefeated": {
     "name": "Stalchild",
@@ -13923,7 +14512,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Stalfos": {
     "name": "Stalfos",
@@ -13979,7 +14570,8 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_Stalfos_AlwaysRespawn": {
     "name": "Stalfos (Respawns)",
@@ -14031,7 +14623,8 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "taken out by the user: always-respawn variant",
     "links_not_needed": "its only actor link is its partner, read only to pick a battle ally (EnemyCommon SetBattlingAllyFromReferenceLink in Stalfos.brain.LandBattle); the Forest Temple's Enemy_Stalfos_Weak named Stalfos_C runs the same graphs with no link at all; its respawn comes from its death table, not its partner",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": true
   },
   "Enemy_Stalfos_Dictionary": {
     "name": "Stalfos",
@@ -14068,7 +14661,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Stalfos_ForChild": {
     "name": "Stalfos (Child)",
@@ -14120,7 +14715,8 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_Stalfos_Haribote": {
     "name": "Stalfos (Prop)",
@@ -14166,7 +14762,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: needs its linked parts, not carried yet",
     "soul_exempt": true,
-    "soul_exempt_reason": "a prop (cardboard stand-in), not an enemy"
+    "soul_exempt_reason": "a prop (cardboard stand-in), not an enemy",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_Stalfos_Weak": {
     "name": "Stalfos (Weak)",
@@ -14219,7 +14817,9 @@
     "links_not_needed": "its only actor link is its partner, read only to pick a battle ally (EnemyCommon SetBattlingAllyFromReferenceLink in Stalfos.brain.LandBattle); the Forest Temple's Stalfos_C stands with no link at all; its counters and shutters read it only at its own spot",
     "soul_exempt": false,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "miniboss"
   },
   "Enemy_Stalfos_Weak_Dictionary": {
     "name": "Stalfos (Weak)",
@@ -14256,7 +14856,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Stinger": {
     "name": "Stinger",
@@ -14306,7 +14908,8 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_Stinger_Dictionary": {
     "name": "Stinger",
@@ -14343,7 +14946,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Stinger_Dictionary_Undefeated": {
     "name": "Stinger",
@@ -14380,7 +14985,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Stinger_UnderWater": {
     "name": "Stinger (Under Water)",
@@ -14433,7 +15040,8 @@
     "links_not_needed": "its brain reads its anchors ReferenceCenterPos, ReferenceEscapePosA and ReferenceEscapePosB only through a select on the link query's IsValid output (Enemy_Stinger_UnderWater.brain.root), so a copy with none takes the other input",
     "soul_exempt": false,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_Tailpasaran": {
     "name": "Tailpasaran",
@@ -14484,7 +15092,9 @@
     "ground_lift": 0.5,
     "soul_exempt": false,
     "holds_item": false,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_Tailpasaran_Dictionary": {
     "name": "Tailpasaran",
@@ -14521,7 +15131,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Tailpasaran_Dictionary_Undefeated": {
     "name": "Tailpasaran",
@@ -14558,7 +15170,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Tektite_Blue": {
     "name": "Blue Tektite",
@@ -14610,7 +15224,8 @@
     "cannot_be_placed_reason": "replaced by custom copy Enemy_C_TektiteBlue",
     "soul_exempt": false,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_Tektite_Blue_Dictionary": {
     "name": "Blue Tektite",
@@ -14647,7 +15262,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Tektite_Blue_Dictionary_Undefeated": {
     "name": "Blue Tektite",
@@ -14684,7 +15301,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Tektite_Red": {
     "name": "Red Tektite",
@@ -14736,7 +15355,8 @@
     "cannot_be_placed_reason": "replaced by custom copy Enemy_C_TektiteRed",
     "soul_exempt": false,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_Tektite_Red_Dictionary": {
     "name": "Red Tektite",
@@ -14773,7 +15393,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Tektite_Red_Dictionary_Undefeated": {
     "name": "Red Tektite",
@@ -14810,7 +15432,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Tentacle_Blue": {
     "name": "Tentacle (Blue)",
@@ -14856,7 +15480,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: dies only to the Boomerang, so it may block an adult's way, out until seen in a game",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "non-ordinary actor (type: other)"
   },
   "Enemy_Tentacle_Green": {
     "name": "Tentacle (Green)",
@@ -14902,7 +15528,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: dies only to the Boomerang, so it may block an adult's way, out until seen in a game",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "non-ordinary actor (type: other)"
   },
   "Enemy_Tentacle_Red": {
     "name": "Tentacle (Red)",
@@ -14948,7 +15576,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: dies only to the Boomerang, so it may block an adult's way, out until seen in a game",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "non-ordinary actor (type: other)"
   },
   "Enemy_TorchSlug": {
     "name": "Torch Slug",
@@ -14998,7 +15628,8 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_TorchSlug_Dictionary": {
     "name": "Torch Slug",
@@ -15035,7 +15666,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_TorchSlug_Dictionary_Undefeated": {
     "name": "Torch Slug",
@@ -15072,7 +15705,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_TrickyDoor": {
     "name": "False Door",
@@ -15117,7 +15752,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "a mimic: out of the random bag, still placeable by hand (the user)",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_TrickyDoor_Dictionary": {
     "name": "False Door",
@@ -15154,7 +15791,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_TrickyDoor_Dictionary_Undefeated": {
     "name": "False Door",
@@ -15191,7 +15830,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_TrickyDoor_SpiritTemple": {
     "name": "False Door (Spirit Temple)",
@@ -15236,7 +15877,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "not in the randomizer's draw tables; spawned and killed",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
   },
   "Enemy_TrickyDoor_SpiritTemple_Dictionary": {
     "name": "False Door (Spirit Temple)",
@@ -15273,7 +15916,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_TrickyDoor_SpiritTemple_Dictionary_Undefeated": {
     "name": "False Door (Spirit Temple)",
@@ -15310,7 +15955,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Wallmaster": {
     "name": "Wallmaster",
@@ -15361,7 +16008,8 @@
     "cannot_be_placed_reason": "replaced by custom copy Enemy_C_Wallmaster",
     "soul_exempt": false,
     "holds_item": false,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_Wallmaster_Dictionary": {
     "name": "Wallmaster",
@@ -15398,7 +16046,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "needs fixing: mostly does not work where spawned",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Wallmaster_Dictionary_Undefeated": {
     "name": "Wallmaster",
@@ -15435,7 +16085,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "needs fixing: mostly does not work where spawned",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Wolfos": {
     "name": "Wolfos",
@@ -15485,7 +16137,8 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": true
   },
   "Enemy_Wolfos_Dictionary": {
     "name": "Wolfos",
@@ -15522,7 +16175,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   },
   "Enemy_Wolfos_White": {
     "name": "Wolfos (White)",
@@ -15572,7 +16227,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
-    "dies": "respawns_on_load"
+    "dies": "respawns_on_load",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "miniboss"
   },
   "Enemy_Wolfos_White_Dictionary": {
     "name": "Wolfos (White)",
@@ -15609,6 +16266,8 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": true,
-    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room"
+    "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
   }
 }

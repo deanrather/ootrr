@@ -8,9 +8,10 @@ use crate::custom_enemies::pack::current;
 use crate::difficulty::backup::{self, BOOLS, TABLE};
 use crate::difficulty::extras::{files, EXT};
 use crate::difficulty::hook::{self, flag, switch, ACTOR_INFO, GLOBAL, SWITCH};
-use crate::difficulty::invisible::{BIT, ENEMY, FLAG};
-use crate::difficulty::stats;
+use crate::difficulty::invisible::{BIT, FLAG};
+use crate::enemy_rando::data::KINDS;
 use crate::error::{Error as E, Res};
+use crate::json::{self, Json};
 use crate::modpack::Pack;
 use crate::pickup_pack::rows::{self, GAME_ACTOR_INFO};
 use crate::pickup_pack::tag::{Table, TAG};
@@ -35,30 +36,9 @@ pub const IDLE: &str = "ExecuteGenericDummyAction";
 pub const NAME_KEY: &str = "GameDataFullName";
 pub const NO: &str = "False";
 pub const HEAP_EXTRA: i32 = 0x4000;
-pub const PERCENT: u64 = 25;
 pub const SALT: &str = "invisible-enemies-extra";
 pub const LABEL: &str = "invisible enemies extra";
 pub const ACTORS: &str = "Pack/Actor";
-
-const SKIP_KINDS: [&str; 17] = [
-    "Enemy_DungeonBoss_",
-    "Enemy_MiddleBoss_",
-    "Enemy_Skulltula_Gold",
-    "Enemy_Scrub_Business",
-    "Enemy_Scrub_ForestStage",
-    "Enemy_DeadHand",
-    "Enemy_Poe_Amy",
-    "Enemy_Poe_Beth",
-    "Enemy_Poe_Joelle",
-    "Enemy_Poe_Meg",
-    "Enemy_Poe_SistersBase",
-    "Enemy_Poe_Flat",
-    "Enemy_Poe_Sharp",
-    "Enemy_Poe_Big",
-    "Enemy_PhantomGanon",
-    "Enemy_GhostPicturePerformer_",
-    "Enemy_KotakeKoumeBattleManager",
-];
 
 const SKIP_MAPS: [&str; 2] = ["SageRoom", "FinalBattleField"];
 const SKIP_DYN: [&str; 5] = ["Event", "RecordingDeath", "FenceID", "IsCleared", "OotrrGate"];
@@ -148,15 +128,20 @@ fn runs_module(es: &[Entry], shared: &Set<String>) -> bool {
     es.iter().any(calls_module) || !hook::shared_of(es, shared).is_empty()
 }
 
-pub fn kind_allowed(name: &str) -> bool {
-    name.starts_with(ENEMY)
-        && !name.contains("Dictionary")
-        && !stats::is_boss(name)
-        && !SKIP_KINDS.iter().any(|p| name.starts_with(p))
+pub fn allowed_kinds() -> Res<Set<String>> {
+    let doc: Json = json::parse(KINDS)?;
+    let entries: &[(String, Json)] = doc.as_obj().ok_or(E::Format("invisible enemies extra: enemy_kinds.json is not an object"))?;
+    let mut out: Set<String> = Set::new();
+    for (k, v) in entries {
+        if v.get("can_be_invisible").and_then(Json::as_bool) == Some(true) {
+            out.insert(k.clone());
+        }
+    }
+    Ok(out)
 }
 
-pub fn picked(seed: &str, hash: u64) -> bool {
-    Rng::from_text(&format!("{seed}|{SALT}|{hash}")).below(100) < PERCENT
+pub fn picked(seed: &str, hash: u64, percent: u64) -> bool {
+    Rng::from_text(&format!("{seed}|{SALT}|{hash}")).below(100) < percent
 }
 
 fn u64_of(n: &Node) -> Option<u64> {
@@ -201,7 +186,7 @@ fn map_wanted(map: &str) -> bool {
     !SKIP_MAPS.contains(&map) && !map.starts_with("Demo_")
 }
 
-fn patch_map_actors(list: &mut [Node], taggable: &Set<String>, vanilla_truth: &Set<String>, seed: &str) -> usize {
+fn patch_map_actors(list: &mut [Node], taggable: &Set<String>, vanilla_truth: &Set<String>, seed: &str, percent: u64) -> usize {
     let links: Set<u64> = linked_hashes(list);
     let mut count: usize = 0;
     for a in list.iter_mut() {
@@ -226,7 +211,7 @@ fn patch_map_actors(list: &mut [Node], taggable: &Set<String>, vanilla_truth: &S
         if blocked_dyn {
             continue;
         }
-        if picked(seed, h) {
+        if picked(seed, h, percent) {
             set_dyn_bool(a, KEY, true);
             count += 1;
         }
@@ -255,7 +240,8 @@ fn tag_enemies(game: &mut Byml, tag: &mut Table, names: &Set<String>) -> Res<usi
     Ok(n)
 }
 
-pub fn stage(rf: &mut Romfs, have: Have, seed: &str) -> Res<(Vec<Out>, usize, usize)> {
+pub fn stage(rf: &mut Romfs, have: Have, seed: &str, percent: u64) -> Res<(Vec<Out>, usize, usize)> {
+    let allowed: Set<String> = allowed_kinds()?;
     let mut outs: Vec<Out> = Vec::new();
     let (gz, gold, mut ges): (Vec<u8>, usize, Vec<Entry>) = hook::opened(rf, have, GLOBAL)?;
     let shared: Set<String> = ges.iter().filter(|e| calls_module(e)).map(|e| e.name.clone()).collect();
@@ -285,7 +271,7 @@ pub fn stage(rf: &mut Romfs, have: Have, seed: &str) -> Res<(Vec<Out>, usize, us
             users.insert(name.clone());
             if already_truth.contains(&name) {
                 vanilla_truth.insert(name.clone());
-            } else if kind_allowed(&name) {
+            } else if allowed.contains(&name) {
                 taggable.insert(name.clone());
             }
         }
@@ -338,7 +324,7 @@ pub fn stage(rf: &mut Romfs, have: Have, seed: &str) -> Res<(Vec<Out>, usize, us
             let Some(actors) = y.root.get_mut("Actors").and_then(Node::as_arr_mut) else {
                 continue;
             };
-            let n: usize = patch_map_actors(actors, &taggable, &vanilla_truth, seed);
+            let n: usize = patch_map_actors(actors, &taggable, &vanilla_truth, seed, percent);
             if n > 0 {
                 hidden_count += n;
                 let out: Vec<u8> = y.write()?;
@@ -351,9 +337,9 @@ pub fn stage(rf: &mut Romfs, have: Have, seed: &str) -> Res<(Vec<Out>, usize, us
     Ok((outs, tagged_count, hidden_count))
 }
 
-pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, seed: &str) -> Res<usize> {
+pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, seed: &str, percent: u64) -> Res<usize> {
     let root: PB = pk.work.join("romfs");
-    let (outs, _tagged, _hidden): (Vec<Out>, usize, usize) = crate::staging::with_staged(&root, |have| stage(rf, have, seed))?;
+    let (outs, _tagged, _hidden): (Vec<Out>, usize, usize) = crate::staging::with_staged(&root, |have| stage(rf, have, seed, percent))?;
     if rst.is_none() {
         *rst = Some(rsizetable::load(rf)?);
     }
@@ -382,7 +368,7 @@ mod tests {
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let none = |_: &str| -> Option<Vec<u8>> { None };
-        let (outs, tagged, hidden): (Vec<Out>, usize, usize) = stage(&mut rf, &none, "probe-extra-1").unwrap();
+        let (outs, tagged, hidden): (Vec<Out>, usize, usize) = stage(&mut rf, &none, "probe-extra-1", crate::difficulty::invisible::PCT_UNCOMMONLY).unwrap();
         println!("extra: {} files, {} tagged base kinds, {} hidden placements", outs.len(), tagged, hidden);
         assert!(tagged >= 50, "expected >= 50 tagged base kinds, got {tagged}");
         assert!(hidden >= 100, "expected >= 100 hidden placements, got {hidden}");
@@ -429,19 +415,20 @@ mod tests {
                 ("Hash".to_string(), Node::U64(4)),
             ]),
         ];
-        let n: usize = patch_map_actors(&mut actors, &taggable, &vanilla_truth, "seed");
+        let n: usize = patch_map_actors(&mut actors, &taggable, &vanilla_truth, "seed", 100);
         assert_eq!(n, 1);
         assert_eq!(actors[0].get("Dynamic").and_then(|d| d.get(KEY)), Some(&Node::Bool(true)));
         assert!(actors[1].get("Dynamic").is_none(), "linked destination must not be hidden");
         assert!(actors[2].get("Dynamic").is_none(), "boss must not be hidden");
         assert!(actors[3].get("Dynamic").is_none(), "gold skulltula must not be hidden");
-        assert!(!kind_allowed("Enemy_DungeonBoss_Gohma"));
-        assert!(!kind_allowed("Enemy_MiddleBoss_DarkLink"));
-        assert!(!kind_allowed("Enemy_Skulltula_Gold"));
-        assert!(!kind_allowed("Enemy_Scrub_Business"));
-        assert!(kind_allowed("Enemy_Keese"));
-        assert!(kind_allowed("Enemy_BabyDodongo"));
-        assert!(kind_allowed("Enemy_Stalfos"));
+        let allowed: Set<String> = allowed_kinds().unwrap();
+        assert!(!allowed.contains("Enemy_DungeonBoss_Gohma"));
+        assert!(!allowed.contains("Enemy_MiddleBoss_DarkLink"));
+        assert!(!allowed.contains("Enemy_Skulltula_Gold"));
+        assert!(!allowed.contains("Enemy_Scrub_Business"));
+        assert!(allowed.contains("Enemy_Keese"));
+        assert!(allowed.contains("Enemy_BabyDodongo"));
+        assert!(allowed.contains("Enemy_Stalfos"));
     }
 
     #[test]
@@ -452,7 +439,7 @@ mod tests {
         };
         let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
         let mut s: crate::settings::Settings = crate::settings::Settings::default();
-        s.set(crate::difficulty::INVISIBLE, crate::settings::Value::s(crate::difficulty::invisible::EXTRA)).unwrap();
+        s.set(crate::difficulty::INVISIBLE, crate::settings::Value::s(crate::difficulty::invisible::UNCOMMONLY)).unwrap();
         s.set(crate::difficulty::BACKUP, crate::settings::Value::Bool(true)).unwrap();
         let g: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &s, "extra-plus-backup", &crate::slice::generate::GenOpts::default()).unwrap();
         let load: PB = std::env::temp_dir().join("oie-extra-backup");

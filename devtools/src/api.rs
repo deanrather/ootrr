@@ -1648,6 +1648,14 @@ impl Api {
                 let _g: MutexGuard<()> = lock(&self.placing);
                 Answer::json(&crate::difficulty::save_dir(diff.as_ref().map(|(p, _, _)| p.as_path()), &j)?)
             }
+            "/api/tables/kinds" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("enemy kind edits are accepted from this program's own page only"));
+                }
+                let data_d: Option<PB> = self.tables_data_dir();
+                let _g: MutexGuard<()> = lock(&self.placing);
+                Answer::json(&crate::tables::save_kinds(data_d.as_deref(), &j)?)
+            }
             "/api/enemies/sizes" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
                     return Err(Fail::deny("enemy size edits are accepted from this program's own page only"));
