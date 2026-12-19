@@ -14,16 +14,23 @@ use ootrr_core::sarc::{self as sr, Entry as En};
 use ootrr_web::error::{Fail, Hr};
 
 pub const ENEMY: &str = "Enemy_C_MoblinClub";
+#[cfg(test)]
 pub const BASE: &str = "Enemy_Moblin_Club";
-pub const ENEMIES: [(&str, &str, &str); 2] = [
+pub const ENEMIES: [(&str, &str, &str); 4] = [
     ("Enemy_C_MoblinClub", "Enemy_Moblin_Club", "Club Moblin"),
     ("Enemy_C_Dinolfos", "Enemy_Dinolfos", "Dinolfos"),
+    ("Enemy_C_TorchSlug", "Enemy_TorchSlug", "Torch Slug"),
+    ("Enemy_C_ShellBlade", "Enemy_ShellBlade", "Shell Blade"),
 ];
 
 pub type Out = (u16, Json);
 
 pub fn base_of(enemy: &str) -> Option<&'static str> {
     ENEMIES.iter().find(|(e, _, _)| *e == enemy).map(|(_, b, _)| *b)
+}
+
+pub fn name_of(enemy: &str) -> &'static str {
+    ENEMIES.iter().find(|(e, _, _)| *e == enemy).map_or("enemy", |(_, _, n)| *n)
 }
 
 pub fn list() -> Json {
@@ -47,6 +54,7 @@ pub(crate) fn file_of(data: &P, enemy: &str) -> PB {
     data.join("fights").join(format!("{enemy}.json"))
 }
 
+#[cfg(test)]
 pub(crate) fn file(data: &P) -> PB {
     file_of(data, ENEMY)
 }
@@ -221,7 +229,7 @@ pub(crate) mod tests {
     fn feat_dinolfos_view_and_list_work() {
         let l: Json = list();
         let arr: &[Json] = l.get("enemies").and_then(Json::as_arr).unwrap();
-        assert_eq!(arr.len(), 2);
+        assert_eq!(arr.len(), 4);
         assert_eq!(arr[1].get("enemy").and_then(Json::as_str), Some("Enemy_C_Dinolfos"));
         let Some(g) = game() else {
             return;

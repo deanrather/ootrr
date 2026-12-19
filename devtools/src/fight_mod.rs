@@ -15,7 +15,7 @@ use ootrr_core::rsizetable::{Rst, TABLE_PATH};
 use ootrr_core::sarc::{self as sr, Entry as En};
 use ootrr_core::zs;
 
-use crate::fight::{BASE, ENEMY};
+use crate::fight::ENEMY;
 use crate::skin_live::{has_id, plain_dir};
 
 pub const ID: &str = "local/fight-try";
@@ -167,16 +167,39 @@ pub fn saved(f: &P) -> Res<Rp> {
     rc::parse(&text).map_err(|e| E::Msg(format!("{}: {e}", f.display())))
 }
 
+fn stage_into(m: &P, game: &P, r: &Rp) -> Res<()> {
+    let mut rf: Rf = Rf::open(game)?;
+    let tp: PB = romfs(m, TABLE_PATH);
+    let (traw, tdict): (Vec<u8>, Option<u32>) = unzip(&mut rf, &tp)?;
+    let mut t: Rst = Rst::parse(&traw)?;
+    let have = |p: &str| -> Option<Vec<u8>> { fs::read(romfs(m, p)).ok() };
+    let (made, _): (pk::Made, Vec<ap::Note>) = ap::stage(&mut rf, &have, &t, r).map_err(|f| E::Msg(format!("the fight was not staged: {f}")))?;
+    for o in &made.outs {
+        let p: PB = romfs(m, &o.path);
+        if let Some(par) = p.parent() {
+            fs::create_dir_all(par)?;
+        }
+        swap(m, &p, &o.z)?;
+    }
+    pk::sized(&mut rf, &mut t, &made)?;
+    swap(m, &tp, &zs::compress_raw(&t.write()?, tdict)?)?;
+    Ok(())
+}
+
 pub fn start(dir: &P, game: Option<&P>, data: Option<&P>) -> Res<PB> {
     let m: PB = open(dir)?;
     let g: &P = game.ok_or_else(|| E::Msg("--fight-mod needs the game folder or package".to_string()))?;
     let d: &P = data.ok_or_else(|| E::Msg("--fight-mod needs the ootrr data folder with the saved fight".to_string()))?;
     for (enemy, _, _) in crate::fight::ENEMIES {
-        if !romfs(&m, &pk::pack_of(enemy)).is_file() {
+        let f: PB = crate::fight::file_of(d, enemy);
+        if !f.is_file() {
             continue;
         }
-        let f: PB = crate::fight::file_of(d, enemy);
-        let (room, h): (Room, i32) = reserve(&m, g, &saved(&f)?)?;
+        let r: Rp = saved(&f)?;
+        if !romfs(&m, &pk::pack_of(enemy)).is_file() {
+            stage_into(&m, g, &r)?;
+        }
+        let (room, h): (Room, i32) = reserve(&m, g, &r)?;
         for (p, need, has) in &room {
             println!("fight mod: {p} uses {need} of {has}");
         }
@@ -200,8 +223,9 @@ pub fn answer(m: &P, game: &P, saved: &Json, open: &dyn Fn() -> Option<bool>) ->
         }
         _ => Err(E::Msg("the saved answer holds no recipe".to_string())),
     };
+    let who: &str = saved.get("recipe").and_then(|j| j.get("enemy")).and_then(Json::as_str).map_or("Club Moblin", crate::fight::name_of);
     match got {
-        Ok((_, swapped)) => (Json::obj().with("written", Json::Bool(true)).with("text", Json::Str("The test mod now holds this fight: a Club Moblin made after this uses it.".to_string())), swapped),
+        Ok((_, swapped)) => (Json::obj().with("written", Json::Bool(true)).with("text", Json::Str(format!("The test mod now holds this fight: a {who} made after this uses it."))), swapped),
         Err(e) => (Json::obj().with("written", Json::Bool(false)).with("text", Json::Str(format!("The test mod was not changed. {e}"))), false),
     }
 }
@@ -212,6 +236,7 @@ pub(crate) mod tests {
     use std::time::Instant;
 
     use super::*;
+    use crate::fight::BASE;
     use ootrr_core::rsizetable;
 
     fn files(d: &P, at: &P, out: &mut BM<PB, Vec<u8>>) {

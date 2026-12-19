@@ -1539,5 +1539,16 @@ mod tests {
             let c: &J = cards.iter().find(|c| text(c, "card") == id).unwrap();
             assert_eq!(get(c, "usable"), &J::Bool(true), "{id}: {}", c.pretty());
         }
+        for (base, raw) in [
+            ("Enemy_TorchSlug", include_str!("../../../../data/fights/Enemy_C_TorchSlug.json")),
+            ("Enemy_ShellBlade", include_str!("../../../../data/fights/Enemy_C_ShellBlade.json")),
+        ] {
+            let es2: Vec<Entry> = crate::sarc::parse(&rf.read_zs(&pk::pack_of(base)).unwrap()).unwrap();
+            let asb2: Vec<u8> = rf.read_zs(&format!("AS/{base}.root.asb.zs")).unwrap();
+            let v2: J = run(&es2, &parse(raw).unwrap(), Some(&asb2));
+            assert_eq!(get(&v2, "refusal"), &J::Null, "{base}: {}", get(&v2, "refusal").pretty());
+            assert!(!list(level(&v2, "fight"), "cards").is_empty(), "{base}");
+            assert_eq!(get(get(&v2, "overview"), "error"), &J::Null, "{base}: {}", get(&v2, "overview").pretty());
+        }
     }
 }

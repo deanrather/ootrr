@@ -26,7 +26,7 @@ use crate::sarc::{self, Entry};
 pub(crate) use data::{fit, COUNTER, LIFE, SEQ, SIGHT};
 pub use verify::{does_something, graph as check_graph, reached, runs, ALONE, LOOPING};
 
-pub const BASES: [&str; 2] = ["Enemy_Moblin_Club", "Enemy_Dinolfos"];
+pub const BASES: [&str; 4] = ["Enemy_Moblin_Club", "Enemy_Dinolfos", "Enemy_TorchSlug", "Enemy_ShellBlade"];
 pub const FIGHT: &str = "LandBattle";
 pub const ACTION: &str = "BasicAttack";
 const PERCEPTION_REF: &str = "PerceptionReceiverRef";
@@ -1655,6 +1655,11 @@ mod tests {
             rb::sound(&f, format_args!("{card_id}: "), "; ").unwrap();
             let (st, _): (Made, Vec<Note>) = stage(&mut rf, &|_: &str| None, &rst, &r).unwrap();
             assert!(st.outs.iter().any(|o| o.path == pk::pack_of(enemy)), "{card_id}");
+        }
+        for (enemy, base) in [("Enemy_C_TorchSlug", "Enemy_TorchSlug"), ("Enemy_C_ShellBlade", "Enemy_ShellBlade")] {
+            let r: Recipe = Recipe { enemy: enemy.to_string(), base: base.to_string(), changes: Vec::new(), layout: None };
+            let (st, n): (Made, Vec<Note>) = stage(&mut rf, &|_: &str| None, &rst, &r).unwrap();
+            assert!(n.is_empty() && st.outs.iter().any(|o| o.path == pk::pack_of(enemy)), "{enemy}");
         }
     }
 }

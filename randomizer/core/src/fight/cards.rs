@@ -531,7 +531,7 @@ mod tests {
             assert!(errs.is_empty(), "{what}: {errs:?}");
         }
         let s: J = jn::parse(CARDS_SCHEMA).unwrap();
-        let broken: J = jn::parse(&TEXT.replacen("\"tested\": false", "\"tested_\": false", 1)).unwrap();
+        let broken: J = jn::parse(&TEXT.replacen("\"tested\": true", "\"tested_\": true", 1)).unwrap();
         assert!(validate(&broken, &s).len() >= 2);
         let worse: J = jn::parse(&TEXT.replacen("\"tried\": false", "\"tried\": \"maybe\"", 1)).unwrap();
         assert_eq!(validate(&worse, &s).len(), 1);
@@ -566,7 +566,7 @@ mod tests {
     fn only_game_tested_cards_are_tested_and_a_field_is_tried_only_where_a_run_is_cited() {
         let c: Cards = cards();
         let untested: Vec<&str> = c.cards.iter().filter(|x| !x.tested).map(|x| x.id.as_str()).collect();
-        assert_eq!(untested, ["run_to_link", "walk_to_link"]);
+        assert!(untested.is_empty(), "{untested:?}");
         let mut tried: Vec<(String, String, Tried)> = Vec::new();
         let mut all: usize = 0;
         for x in &c.cards {
@@ -650,7 +650,7 @@ mod tests {
         assert!(e.contains("field angle") && e.contains("cannot be shown"), "{e}");
         let e: String = refused("\"to\": \"call\", \"input\": \"TargetPos\"", "\"to\": \"nowhere\", \"input\": \"TargetPos\"");
         assert!(e.contains("nowhere"), "{e}");
-        let e: String = refused("\"tested\": false", "\"tested\": false, \"bogus\": 1");
+        let e: String = refused("\"tested\": true", "\"tested\": true, \"bogus\": 1");
         assert!(e.contains("unknown field bogus"), "{e}");
         let e: String = refused("\"in.s32:ActionVerb\": 112", "\"in.int:ActionVerb\": 112");
         assert!(e.contains("in.int:ActionVerb"), "{e}");

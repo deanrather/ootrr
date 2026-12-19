@@ -332,6 +332,24 @@
           "says": "A sword slash at Link"
         }
       }
+    },
+    "Enemy_TorchSlug": {
+      "name": "Torch Slug",
+      "actions": {
+        "BasicAttack": {
+          "name": "Charge",
+          "says": "A fiery lunge at Link"
+        }
+      }
+    },
+    "Enemy_ShellBlade": {
+      "name": "Shell Blade",
+      "actions": {
+        "BasicAttack": {
+          "name": "Bite",
+          "says": "A lunging snap at Link"
+        }
+      }
     }
   },
   "unnamed": {

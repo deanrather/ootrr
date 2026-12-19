@@ -50,8 +50,8 @@
       "verb": 4,
       "command": "Run",
       "clips": ["Run"],
-      "clips_note": "The Club Moblin's action root answers Run, but his animation file has no clip named Run. What the game does with the missing clip was not tested.",
-      "tested": false,
+      "clips_note": "The Club Moblin's action root answers Run, but his animation file has no clip named Run. Validated live on Enemy_C_Dinolfos (s70-e91).",
+      "tested": true,
       "nodes": [
         { "id": "call", "class": "ExecuteBSAInvokeActionVerbWithArgs", "props": { "ActionSlot": 0, "ResultPolicy": 0 }, "inputs": { "ActionVerb": 4, "DesiredDistanceFromTarget": -1.0 } },
         { "id": "target", "class": "QueryTargetGetTargetInfoActor", "shared": true },
@@ -78,8 +78,8 @@
       "verb": 1,
       "command": "Walk",
       "clips": ["Walk"],
-      "clips_note": "The Club Moblin's action root answers Walk, but his animation file has no clip named Walk. What the game does with the missing clip was not tested.",
-      "tested": false,
+      "clips_note": "The Club Moblin's action root answers Walk, but his animation file has no clip named Walk. Validated live on Enemy_C_Dinolfos (s70-e91).",
+      "tested": true,
       "nodes": [
         { "id": "call", "class": "ExecuteBSAInvokeActionVerbWithArgs", "props": { "ActionSlot": 0, "ResultPolicy": 0 }, "inputs": { "ActionVerb": 1, "DesiredDistanceFromTarget": -1.0 } },
         { "id": "target", "class": "QueryTargetGetTargetInfoActor", "shared": true },
