@@ -574,18 +574,18 @@ mod tests {
     }
 
     #[test]
-    fn a_wall_gate_saved_through_the_build_check_keeps_its_other_fields_and_shut_in_toggles() {
+    fn a_wall_gate_saved_through_the_build_check_keeps_its_other_fields_and_playtest_updates() {
         let d: PB = copy("wall");
         let f: Files = Files::read(&d).unwrap();
         let all: Json = js::parse(&f.gates).unwrap();
-        let (id, cur): &(String, Json) = all.as_obj().unwrap().iter().find(|(k, r)| k.starts_with(GATE) && crate::gates::wall(r).is_some() && r.get("shut_in").is_none() && r.get("opens").is_some_and(|o| *o != Json::Null)).unwrap();
+        let (id, cur): &(String, Json) = all.as_obj().unwrap().iter().find(|(k, r)| k.starts_with(GATE) && crate::gates::wall(r).is_some() && r.get("playtest").is_none() && r.get("opens").is_some_and(|o| *o != Json::Null)).unwrap();
         let mut check = |old: &str, new: &str| -> Hr<()> { guarded(&f.kinds, (&f.places, old), (&f.places, new), None) };
         let ver = |p: &P| crate::records::hash(fs::read_to_string(p).unwrap().as_bytes());
-        for on in [true, false] {
-            let req: Json = Json::obj().with("op", "update".into()).with("id", id.as_str().into()).with("version", ver(&f.gates_at).into()).with("record", Json::obj().with("shut_in", Json::Bool(on)));
+        for pt in [Json::obj().with("pos", Json::Arr(vec![Json::Num(1.0), Json::Num(2.0), Json::Num(3.0)])).with("yaw", Json::Num(45.0)), Json::Null] {
+            let req: Json = Json::obj().with("op", "update".into()).with("id", id.as_str().into()).with("version", ver(&f.gates_at).into()).with("record", Json::obj().with("playtest", pt.clone()));
             let out: Json = crate::gates::edit_checked(&f.gates_at, &req, &mut check).unwrap();
             let saved: &Json = out.get("record").unwrap();
-            assert_eq!(saved.get("shut_in"), Some(&Json::Bool(on)));
+            assert_eq!(saved.get("playtest"), Some(&pt));
             for (k, v) in cur.as_obj().unwrap() {
                 assert_eq!(saved.get(k), Some(v), "{id} {k}");
             }

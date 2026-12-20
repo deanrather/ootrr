@@ -223,9 +223,6 @@ pub fn record(d: &Data, cat: Option<&Catalog>, g: &Gate) -> Option<Why> {
         if !beats(kind, me) {
             return Some(Why::NothingBeatsIt);
         }
-        if g.shut_in && !dies_to_sword(kind) {
-            return Some(Why::NotBySword);
-        }
     }
     None
 }
@@ -504,12 +501,6 @@ mod tests {
         let mut fixed: Gate = g.clone();
         fixed.can_be_swapped = false;
         assert!(rule(d, &fixed, l, &picked(g, "Enemy_Amos")).unwrap().is_empty(), "fixed guards ask nothing");
-        let shut: &Gate = d.gate("extra/gate_04").unwrap();
-        let l4: &Lock = pick(d, shut).unwrap();
-        assert_eq!((shut.shut_in, l4.kind, l4.guard_kind.as_deref()), (true, Kind::Enemies, Some("Enemy_Lizalfos")));
-        let none: Set<String> = rule(d, shut, l4, &picked(shut, "Enemy_Lizalfos")).unwrap();
-        println!("RULE gate 04 (shut in) with a Lizalfos: {none:?}");
-        assert!(none.is_empty());
     }
 
     #[test]

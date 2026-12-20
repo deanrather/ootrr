@@ -231,9 +231,42 @@
           "description": "True where the gate stands past a dungeon door, so it is left out when dungeon entrances are shuffled. Missing means false.",
           "type": "boolean"
         },
-        "shut_in": {
-          "description": "True where a child shut in by the gate has no other way on, so the gate waits for the Kokiri Sword and draws only guards the sword kills. Missing means false.",
-          "type": "boolean"
+        "cameras": {
+          "description": "Optional custom cutscene camera viewpoints for this gate's trigger and unlock cutscenes.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "trigger": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "required": ["pos", "yaw", "pitch"],
+              "properties": {
+                "pos": { "$ref": "#/$defs/vec3" },
+                "yaw": { "type": "number" },
+                "pitch": { "type": "number" }
+              }
+            },
+            "unlock": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "required": ["pos", "yaw", "pitch"],
+              "properties": {
+                "pos": { "$ref": "#/$defs/vec3" },
+                "yaw": { "type": "number" },
+                "pitch": { "type": "number" }
+              }
+            }
+          }
+        },
+        "playtest": {
+          "description": "Optional custom Try-in-game spawn position and yaw (degrees) for this gate.",
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["pos", "yaw"],
+          "properties": {
+            "pos": { "$ref": "#/$defs/vec3" },
+            "yaw": { "type": "number" }
+          }
         },
         "can_be_used": { "description": "On a custom gate: true when the gate may be built into a seed; false when kept out of the build.", "type": "boolean" },
         "cannot_be_used_reason": { "description": "On a custom gate: null when can_be_used is true; why the gate is kept out of the build when can_be_used is false.", "type": ["string", "null"], "minLength": 1 }

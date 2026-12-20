@@ -67,8 +67,8 @@ pub struct Gate {
     pub scale: f32,
     pub closed_forest_only: bool,
     pub held: bool,
-    pub shut_in: bool,
     pub beyond_dungeon_door: bool,
+    pub cameras: ed::GateCameras,
     pub zone: Option<([f32; 3], [f32; 3], f32)>,
     pub watched_vanilla: Vec<u64>,
     pub target: Target,
@@ -185,8 +185,8 @@ pub fn build(d: &ed::Data) -> Res<Vec<Gate>> {
             scale: scale as f32,
             closed_forest_only: closed,
             held: dg.held || !traced(dg),
-            shut_in: dg.shut_in,
             beyond_dungeon_door: dg.beyond_dungeon_door,
+            cameras: dg.cameras,
             zone: l.zone.as_ref().map(|z| (f3(z.center), [z.half[0] as f32, z.height as f32, z.half[1] as f32], z.yaw as f32)),
             watched_vanilla,
             target: t.clone(),
@@ -335,7 +335,7 @@ pub fn names(g: &Gate, kinds: &[String], modes: &[Mode], hand_kinds: &[String]) 
     }
     let tag: u32 = murmur3_32(format!("{SEED} gate {} module", g.id).as_bytes(), 0) & 0xffff;
     let name: String = format!("{PREFIX}{:02}_{tag:04x}", g.id);
-    Plan { module: format!("Logic/Module/{PREFIX}{:02}/{name}.logic.module.ain", g.id), graph: format!("Logic/{name}.logic.module.ainb"), guards, modes: modes.to_vec(), hands, area, counters, sword: g.shut_in, soul_flags: Vec::new() }
+    Plan { module: format!("Logic/Module/{PREFIX}{:02}/{name}.logic.module.ain", g.id), graph: format!("Logic/{name}.logic.module.ainb"), guards, modes: modes.to_vec(), hands, area, counters, sword: false, soul_flags: Vec::new() }
 }
 
 fn named(a: &Ainb, id: &str) -> Vec<usize> {
@@ -655,7 +655,7 @@ mod tests {
         gs().iter().filter(|g| g.target.chest().is_none()).collect()
     }
 
-    static G: std::sync::LazyLock<Gate> = std::sync::LazyLock::new(|| Gate { id: 9, key: "extra/gate_9".to_string(), name: "t".to_string(), map: "T_Child".to_string(), a: [0.0, 5.0, 0.0], b: [6.0, 6.0, 0.0], spot: [3.0, 5.0, 10.0], more: Vec::new(), spot_kinds: Vec::new(), also: Vec::new(), sink: 0.0, radius: RADIUS, new_kind: "Enemy_New".to_string(), more_kind: String::new(), loose: Vec::new(), scale: 1.0, closed_forest_only: false, held: false, shut_in: false, beyond_dungeon_door: false, zone: None, watched_vanilla: Vec::new(), target: Target::Wall { name: String::new(), map: String::new() }, lock: Lock { kind: gl::Kind::Enemies, guard_kind: None, more_kind: None, zone: None } });
+    static G: std::sync::LazyLock<Gate> = std::sync::LazyLock::new(|| Gate { id: 9, key: "extra/gate_9".to_string(), name: "t".to_string(), map: "T_Child".to_string(), a: [0.0, 5.0, 0.0], b: [6.0, 6.0, 0.0], spot: [3.0, 5.0, 10.0], more: Vec::new(), spot_kinds: Vec::new(), also: Vec::new(), sink: 0.0, radius: RADIUS, new_kind: "Enemy_New".to_string(), more_kind: String::new(), loose: Vec::new(), scale: 1.0, closed_forest_only: false, held: false, beyond_dungeon_door: false, cameras: ed::GateCameras::default(), zone: None, watched_vanilla: Vec::new(), target: Target::Wall { name: String::new(), map: String::new() }, lock: Lock { kind: gl::Kind::Enemies, guard_kind: None, more_kind: None, zone: None } });
 
     #[test]
     fn a_gate_from_the_editor_parses_and_is_held_out() {
@@ -757,7 +757,7 @@ mod tests {
         for g in &gl {
             let gid: String = format!("extra/gate_{:02}", g.id);
             assert!(traced(&d.gates[&gid]), "{gid} is built but its opens is not traced");
-            assert!(g.shut_in || ts.iter().any(|t| t.gate == gid && !t.term.is_empty() && !(t.locations.is_empty() && t.exits.is_empty())), "{gid} is built but adds nothing to the logic");
+            assert!(ts.iter().any(|t| t.gate == gid && !t.term.is_empty() && !(t.locations.is_empty() && t.exits.is_empty())), "{gid} is built but adds nothing to the logic");
         }
         for g in gs() {
             let dg: &ed::Gate = &d.gates[&format!("extra/gate_{:02}", g.id)];
@@ -886,7 +886,7 @@ mod tests {
                     for sz in [-1.0f32, 1.0] {
                         let c: [f32; 2] = [ctr[0] + sx * h[0], ctr[1] + sz * h[1]];
                         let side: f32 = n[0] * (c[0] - a[0]) + n[1] * (c[1] - a[2]);
-                        assert!(side >= 2.5 + BARRIER_HALF - 1e-3, "gate {} corner {sx} {sz}", g.id);
+                        assert!(side >= INSET - 1e-3, "gate {} corner {sx} {sz}", g.id);
                     }
                 }
             }
@@ -1329,9 +1329,6 @@ mod tests {
                 let c: crate::ainb::Input = a.input(BOOL, a.find_in(i, BOOL, CREATE).unwrap()).unwrap();
                 if and_create(i) {
                     created += 1;
-                } else if gate.shut_in {
-                    assert!(c.src >= 0, "gate {id}: an existing guard is created by the sword flag alone");
-                    vanilla += 1;
                 } else {
                     assert!(c.src < 0, "gate {id}: an existing guard is not created by the trigger");
                     vanilla += 1;
@@ -1357,7 +1354,7 @@ mod tests {
     }
 
     #[test]
-    fn feat_only_a_gate_that_shuts_link_in_waits_for_the_kokiri_sword() {
+    fn feat_no_gate_waits_for_the_kokiri_sword() {
         let Some(root) = dump() else {
             eprintln!("skipped: set OOTRR_ROMFS");
             return;
@@ -1365,24 +1362,14 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let outs: Vec<Out> = stage(&mut rf, &none, gs()).unwrap();
         let mut reads: Vec<u8> = Vec::new();
-        let mut child: Vec<u8> = Vec::new();
         for o in outs.iter().filter(|o| o.path.starts_with("Logic/Gimmick_EnemyGate_")) {
             let a: Ainb = Ainb::parse(&o.z).unwrap();
             let id: u8 = o.path["Logic/Gimmick_EnemyGate_".len()..][..2].parse().unwrap();
-            if gs().iter().any(|g| g.id == id && g.map.ends_with("_Child")) {
-                child.push(id);
-            }
             if (0..a.els.len()).any(|i| a.el_name(i) == crate::gerudo_card::GET_BOOL && a.in_str(i, "GameDataNameBool") == Some(SWORD)) {
                 reads.push(id);
             }
         }
-        reads.sort();
-        let mut shut: Vec<u8> = gs().iter().filter(|g| g.shut_in).map(|g| g.id).collect();
-        shut.sort();
-        eprintln!("child gates staged: {child:?}, gates that read the sword flag: {reads:?}, shut-in gates: {shut:?}");
-        assert!(!shut.is_empty() && shut.iter().all(|id| child.contains(id)), "every shut-in gate is a child gate and is staged");
-        assert!(child.iter().any(|id| !shut.contains(id)), "a child gate that shuts nobody in is staged too");
-        assert_eq!(reads, shut, "only the shut-in gates read the Kokiri Sword flag");
+        assert!(reads.is_empty(), "no gate reads the Kokiri Sword flag: {reads:?}");
     }
 
     #[test]
@@ -1864,27 +1851,14 @@ mod tests {
     }
 
     #[test]
-    fn bug_with_enemy_souls_a_shut_in_gate_shuts_link_in_before_he_holds_its_guards_souls() {
+    fn feat_every_gate_shuts_on_entry_alone_with_or_without_enemy_souls() {
         let Some(on) = enter_and_win_flags(crate::enemy_souls::Mode::Enemies) else {
             eprintln!("skipped: set OOTRR_ROMFS");
             return;
         };
         let off: Vec<(u8, Vec<String>, Vec<String>)> = enter_and_win_flags(crate::enemy_souls::Mode::Off).unwrap();
-        let shut: Vec<u8> = gs().iter().filter(|g| g.shut_in).map(|g| g.id).collect();
-        for (id, enter, win) in &on {
-            eprintln!("souls on, gate {id}: the lock waits for {enter:?}, the win for {win:?}");
-            if shut.contains(id) {
-                let mut want: Vec<String> = vec![SWORD.to_string()];
-                want.extend(win.iter().cloned());
-                assert_eq!(enter, &want, "gate {id}: a shut-in gate shuts only once Link holds the sword and every guard's soul");
-            } else {
-                assert!(enter.is_empty(), "gate {id}: a gate that shuts nobody in shuts on entry alone");
-            }
-        }
-        assert!(on.iter().any(|(id, _, win)| shut.contains(id) && !win.is_empty()), "a shut-in gate has a guard with a soul");
-        for (id, enter, _) in &off {
-            let want: Vec<String> = if shut.contains(id) { vec![SWORD.to_string()] } else { Vec::new() };
-            assert_eq!(enter, &want, "souls off, gate {id}: the lock reads only the sword, and only at a shut-in gate");
+        for (id, enter, _) in on.iter().chain(&off) {
+            assert!(enter.is_empty(), "gate {id}: shuts on entry alone, got {enter:?}");
         }
     }
 

@@ -116,7 +116,7 @@ pub fn fresh(a: [f32; 3], b: [f32; 3], spot: [f32; 3]) -> Hr<Json> {
     if side < 0.1 {
         return Err(Fail::bad("the guard side is on the wall's line: click on one side of it"));
     }
-    let g: G = G { id: 0, key: String::new(), name: String::new(), map: String::new(), a, b, spot, more: Vec::new(), spot_kinds: Vec::new(), also: Vec::new(), sink: 0.0, radius: RAD, new_kind: String::new(), more_kind: String::new(), loose: Vec::new(), scale: 1.0, closed_forest_only: false, held: false, shut_in: false, beyond_dungeon_door: false, zone: None, watched_vanilla: Vec::new(), target: Target::Wall { name: String::new(), map: String::new() }, lock: Lock { kind: Lk::Enemies, guard_kind: None, more_kind: None, zone: None } };
+    let g: G = G { id: 0, key: String::new(), name: String::new(), map: String::new(), a, b, spot, more: Vec::new(), spot_kinds: Vec::new(), also: Vec::new(), sink: 0.0, radius: RAD, new_kind: String::new(), more_kind: String::new(), loose: Vec::new(), scale: 1.0, closed_forest_only: false, held: false, beyond_dungeon_door: false, cameras: Default::default(), zone: None, watched_vanilla: Vec::new(), target: Target::Wall { name: String::new(), map: String::new() }, lock: Lock { kind: Lk::Enemies, guard_kind: None, more_kind: None, zone: None } };
     let (c, h): ([f32; 2], [f32; 2]) = abox(&g);
     let (c, h): ([f32; 2], [f32; 2]) = ([n_f(c[0]), n_f(c[1])], [n_f(h[0]), n_f(h[1])]);
     let room: f32 = zone_room(a, b, spot, c, h, 0.0);

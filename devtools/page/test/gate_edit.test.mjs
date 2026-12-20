@@ -1477,12 +1477,12 @@ test("17. Delete chest gate removes it, its other age's gate and their guards in
   assert.match(ctx.GED.msg, /deleted chest gate gate_01 and gate_02 and 2 guards made with it/);
 });
 
-test("18. Shut in on a wall gate saves shut_in with the rest of the row kept, undo removes it, and a refused save says why", async () => {
+test("18. feat: Set Camera Trigger/Unlock saves viewport POV, clicking camera jumps to POV, Playtest defaults to far side of trigger, and chest picker clears on map change", async () => {
   const row = {
     source: "extra", setting: "enemy_gates", map: "KokiriForest", room: null, module: null, timed: false,
     opens: { locations: [], exits: ["KF Outside Deku Tree -> Deku Tree Lobby"], entries: [] },
     watches: [], targets: [{ kind: "wall", style: "enemy_barrier_08", name: "Path", map: "KokiriForest_Child", walls: [[[0, 0, 0], [4, 0, 0]]], sink: 0, radius: 10, loose: [], scale: 1, closed_forest_only: false }],
-    locks: [], can_have: { enemies: { guard_kind: null, more_kind: null, zone: { center: [2, 0, 3], half: [2, 2], height: 8, yaw: 0 } } },
+    locks: [], can_have: { enemies: { guard_kind: null, more_kind: null, zone: { center: [2, 0, 6], half: [2, 2], height: 8, yaw: 0 } } },
     can_be_swapped: true, cannot_be_swapped_reason: null, challenge: null, special: null, can_be_used: true, cannot_be_used_reason: null,
   };
   const srv = makeServer({ gates: { "extra/gate_01": row } });
@@ -1490,26 +1490,26 @@ test("18. Shut in on a wall gate saves shut_in with the rest of the row kept, un
   seedGateState(ctx, srv);
   ctx.EM.gsel = "extra/gate_01";
   ctx.emInfo();
-  const cb = ctx.$("ged-shut-in");
-  assert.equal(cb.checked, false);
-  cb.checked = true;
-  cb.dispatchEvent({ type: "change" });
+  assert.equal(ctx.$("ged-shut-in"), null, "shut_in checkbox is removed");
+  ctx.S.mode = "fly";
+  ctx.S.t = [10, 5, 12];
+  ctx.S.yaw = 0.75;
+  ctx.S.pitch = -0.25;
+  ctx.eye = () => ctx.S.t;
+  ctx.$("ged-cam-trigger").click();
   await settle();
-  const sent = srv.state.calls.filter(c => c.url.startsWith("/api/gates/edit")).map(c => c.body);
-  assert.deepEqual(Object.keys(sent[0].record).sort(), ["can_be_used", "can_have", "cannot_be_used_reason", "shut_in", "targets"]);
-  const saved = JSON.parse(JSON.stringify(srv.state.gates["extra/gate_01"]));
-  delete saved._rev;
-  assert.deepEqual(saved, { ...row, shut_in: true });
-  assert.equal(ctx.EM.gates[0].shut_in, true);
-  ctx.emInfo();
-  assert.equal(ctx.$("ged-shut-in").checked, true);
-  assert.match(texts(ctx.$("ged-list").querySelectorAll(".ged-item")[0]), /Shut in/);
-  await ctx.undoRun();
-  assert.equal("shut_in" in srv.state.gates["extra/gate_01"], false, "undo takes the field off again");
-  const refuse = "not saved, the build would refuse it: enemy data: data/gates.json extra/gate_01: refused opens_nothing (refusal 7): it is not held and opens nothing";
-  srv.state.failGateEdit = () => ({ status: 400, error: refuse });
-  await ctx.gedRun("extra/gate_01", { shut_in: true }, "marked the gate shut in");
-  assert.equal(ctx.GED.msg, `Not saved: ${refuse}`);
+  const savedCam = srv.state.gates["extra/gate_01"].cameras.trigger;
+  assert.deepEqual(savedCam, { pos: [10, 5, 12], yaw: 0.75, pitch: -0.25 });
+  ctx.S.t = [0, 0, 0]; ctx.S.yaw = 0; ctx.S.pitch = 0;
+  ctx.gedJumpToCamera(savedCam, "trigger");
+  assert.deepEqual(ctx.S.t, [10, 5, 12]);
+  assert.equal(ctx.S.yaw, 0.75);
+  assert.equal(ctx.S.pitch, -0.25);
+  const autoPt = ctx.gedAutoPlaytest(ctx.EM.gates[0]);
+  assert.ok(autoPt.pos[2] > 6, `auto playtest spawns on far side of trigger (z > 6), got z=${autoPt.pos[2]}`);
+  ctx.GED.cp = { map: "KokiriForest_Child", rows: [], ask: "", msg: "" };
+  await ctx.gedLoadMap("LostWood_Child");
+  assert.equal(ctx.GED.cp, null, "chest picker clears when changing maps");
 });
 
 test("19. right-click context menu is target-aware (ground, enemy, gate) and ignores right-drag", () => {

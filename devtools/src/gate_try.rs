@@ -257,7 +257,7 @@ fn run_try(req: &ReqSpec, progress: &dyn Fn(&str)) -> Result<String, String> {
     let age: &str = if req.age == "adult" { "adult" } else { "child" };
     let map: String = map_for_age(&req.map, age);
     let stamp: u64 = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    let work: PB = req.workspace.join("tmp").join("devtools-gate-try");
+    let work: PB = req.workspace.join("tmp").join("devtools-undo-history");
     let load_dir: PB = work.join("load");
     fs::create_dir_all(&load_dir).map_err(|e| format!("create work dir: {e}"))?;
 

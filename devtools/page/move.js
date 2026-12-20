@@ -84,7 +84,7 @@ function mvDraw(F, g) {
   const ref = mvPrimary();
   if (!ref || typeof gizmoDraw !== "function") return;
   const d = MV.drag;
-  const active = d ? (d.kind === "turn" ? "yaw" : d.kind === "axis" ? d.part : "") : "";
+  const active = d ? (d.kind === "turn" ? "yaw" : d.kind === "xz" ? "xz" : d.kind === "axis" ? d.part : "") : "";
   const hover = !d && MV.hover && MV.hover.r && MV.hover.r.id === ref.id ? MV.hover.part : "";
   gizmoDraw(F, g, ref.pos, { rot: true, yaw: mvRad(ref), active, hover });
   if (d && (d.kind === "axis" || d.kind === "turn") && typeof gedPillText === "function") {
@@ -117,6 +117,13 @@ function mvApplyDrag() {
     const g = pickGround(m[0], m[1]); if (!g) return;
     const dl = [g[0] - d.g0[0], g[1] - d.g0[1], g[2] - d.g0[2]];
     for (const r of EM.rows) { const o = d.orig.get(r.id); if (o) r.pos = [o.pos[0] + dl[0], o.pos[1] + dl[1], o.pos[2] + dl[2]]; }
+  } else if (d.kind === "xz") {
+    const ref = d.orig.get(d.ref.id);
+    if (!ref || !d.g0) return;
+    const g = mvPlane(m[0], m[1], ref.pos[1]); if (!g) return;
+    let dx = g[0] - d.g0[0], dz = g[2] - d.g0[2];
+    if (MV.shift) { dx = Math.round(dx * 2) / 2; dz = Math.round(dz * 2) / 2; }
+    for (const r of EM.rows) { const o = d.orig.get(r.id); if (o) r.pos = [o.pos[0] + dx, o.pos[1], o.pos[2] + dz]; }
   } else if (d.kind === "axis") {
     const ref = d.orig.get(d.ref.id);
     if (!ref || d.t0 === null || typeof gizmoAxisT !== "function") return;
@@ -278,7 +285,7 @@ async function mvDelete() {
 
 function mvCommit(d) {
   const rows = mvRows();
-  if (d.kind === "move" || d.kind === "axis") mvSave(rows.length === 1 ? `moved ${rows[0].kind}` : `moved ${rows.length} enemies`, rows.map(r => mvChange(r, { pos: mvPos(r.pos) })));
+  if (d.kind === "move" || d.kind === "axis" || d.kind === "xz") mvSave(rows.length === 1 ? `moved ${rows[0].kind}` : `moved ${rows.length} enemies`, rows.map(r => mvChange(r, { pos: mvPos(r.pos) })));
   else mvSave(rows.length === 1 ? `turned ${rows[0].kind}` : `turned ${rows.length} enemies`, rows.map(r => mvChange(r, { rot_y: r.rot_y })));
 }
 
@@ -291,13 +298,16 @@ function mvStart(e, kind, ref, extra) {
   if (kind === "move") {
     g0 = pickGround(x, y);
     if (!g0) { emSay("No floor under that click (the Collision layer must be on), so it can't be dragged.", true); return; }
+  } else if (kind === "xz") {
+    g0 = mvPlane(x, y, ref.pos[1]);
+    if (!g0) return;
   } else if (kind === "axis" && extra && typeof gizmoAxisT === "function") {
     t0 = gizmoAxisT(frame(), ref.pos, extra.vec, x, y);
   } else if (kind === "turn" && typeof gizmoRingAngle === "function") {
     a0 = gizmoRingAngle(frame(), ref.pos, x, y);
   }
   MV.shift = !!e.shiftKey;
-  MV.drag = { kind, g0, t0, a0, part: extra ? extra.part : "", axis: extra ? extra.vec : null, delta: 0, orig, ref, moved: false, x0: e.clientX, y0: e.clientY, far: kind === "axis" || kind === "turn" };
+  MV.drag = { kind, g0, t0, a0, part: extra ? extra.part : "", axis: extra ? extra.vec : null, delta: 0, orig, ref, moved: false, x0: e.clientX, y0: e.clientY, far: kind === "axis" || kind === "turn" || kind === "xz" };
   MV.mouse = [x, y];
   try { $("gl").setPointerCapture(e.pointerId); } catch {}
 }
@@ -363,7 +373,23 @@ $("gl").addEventListener("pointerdown", e => {
   if (!hit) return;
   e.stopImmediatePropagation(); e.preventDefault(); emDown = null; $("gl").focus();
   EM.gsel = ""; EM.said = null;
-  if (gh) { mvStart(e, gh.part === "yaw" ? "turn" : "axis", gh.r, gh); mvRefresh(); return; }
+  if (gh) {
+    if (gh.part === "ground") {
+      const rows = mvRows().filter(r => !mvReadOnly(r));
+      const changes = [];
+      for (const r of rows) {
+        const hit = typeof gedSnapGround === "function" ? gedSnapGround(r.pos[0], r.pos[2], r.pos[1], true) : null;
+        if (hit) { r.pos = mvPos(hit); changes.push(mvChange(r, { pos: r.pos })); }
+      }
+      if (changes.length) mvSave(changes.length === 1 ? `snapped ${rows[0].kind} to ground` : `snapped ${changes.length} enemies to ground`, changes);
+      else emSay("No ground found beneath selection.");
+      mvRefresh();
+      return;
+    }
+    mvStart(e, gh.part === "yaw" ? "turn" : gh.part === "xz" ? "xz" : "axis", gh.r, gh);
+    mvRefresh();
+    return;
+  }
   if (e.shiftKey) { if (MV.picked.has(hit.id)) MV.picked.delete(hit.id); else MV.picked.add(hit.id); mvRefresh(); return; }
   if (!MV.picked.has(hit.id)) MV.picked = new Set([hit.id]);
   MV.map = EM.name;

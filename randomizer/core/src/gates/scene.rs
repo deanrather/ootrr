@@ -7,6 +7,7 @@ use crate::difficulty::ambush::{actor, euler, fresh, link, list, text, vec3, wra
 use crate::gates::build::{id_for, turn_from, Gate, Plan, BOOL, CREATE, DELETE, INT, NAME, NODE, RESPAWN, STR};
 use crate::gates::locks::enemies::Found;
 use crate::gates::targets::wall::wall_yaw;
+use crate::enemy_rando::data as ed;
 use crate::error::{Error as E, Res};
 use crate::gerudo_card::multi_node;
 use crate::placement::hash_of;
@@ -197,12 +198,29 @@ pub fn judge_at(mid: [f32; 3], yaw: f32) -> [f32; 3] {
     [mid[0] + JUDGE_REACH * s, mid[1], mid[2] + JUDGE_REACH * c]
 }
 
+fn cam_fwd(yaw: f32, pitch: f32) -> [f32; 3] {
+    let (sy, cy): (f32, f32) = yaw.sin_cos();
+    let (sp, cp): (f32, f32) = pitch.sin_cos();
+    [-sy * cp, sp, -cy * cp]
+}
+
 pub fn place_lock(ys: &mut Byml, n: &mut Names, mid: [f32; 3], yaw: f32, room: Option<i32>) -> Res<Scene> {
-    let rot: [f32; 3] = euler(0.0, yaw);
-    let judge: [f32; 3] = judge_at(mid, yaw);
+    place_lock_with(ys, n, mid, yaw, room, None)
+}
+
+pub fn place_lock_with(ys: &mut Byml, n: &mut Names, mid: [f32; 3], yaw: f32, room: Option<i32>, cam: Option<ed::CamView>) -> Res<Scene> {
+    let (judge, look, rot): ([f32; 3], [f32; 3], [f32; 3]) = match cam {
+        Some(c) => {
+            let eye: [f32; 3] = [c.pos[0] as f32, c.pos[1] as f32, c.pos[2] as f32];
+            let f: [f32; 3] = cam_fwd(c.yaw as f32, c.pitch as f32);
+            let at: [f32; 3] = [eye[0] + f[0] * JUDGE_REACH, eye[1] + f[1] * JUDGE_REACH, eye[2] + f[2] * JUDGE_REACH];
+            (eye, at, euler(c.pitch as f32, (c.yaw as f32) + PI))
+        }
+        None => (judge_at(mid, yaw), mid, euler(0.0, yaw)),
+    };
     let mut marks: Vec<(&str, [f32; 3], [f32; 3])> = JUDGES.iter().map(|j| (*j, judge, rot)).collect();
-    marks.extend(CENTRES.iter().map(|c| (*c, mid, rot)));
-    put(ys, n, "lock", LOCK_EVENT, mid, room, &marks, None)
+    marks.extend(CENTRES.iter().map(|c| (*c, look, rot)));
+    put(ys, n, "lock", LOCK_EVENT, look, room, &marks, None)
 }
 
 pub fn wall_mid(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
@@ -210,19 +228,38 @@ pub fn wall_mid(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
 }
 
 pub fn place_wall(ys: &mut Byml, n: &mut Names, a: [f32; 3], b: [f32; 3], side: [f32; 3], room: Option<i32>) -> Res<Scene> {
-    let at: [f32; 3] = wall_mid(a, b);
-    let rot: [f32; 3] = euler(0.0, wall_yaw(a, b, side));
+    place_wall_with(ys, n, a, b, side, room, None)
+}
+
+pub fn place_wall_with(ys: &mut Byml, n: &mut Names, a: [f32; 3], b: [f32; 3], side: [f32; 3], room: Option<i32>, cam: Option<ed::CamView>) -> Res<Scene> {
+    let (at, rot): ([f32; 3], [f32; 3]) = match cam {
+        Some(c) => {
+            let eye: [f32; 3] = [c.pos[0] as f32, c.pos[1] as f32, c.pos[2] as f32];
+            let f: [f32; 3] = cam_fwd(c.yaw as f32, c.pitch as f32);
+            let anchor_at: [f32; 3] = [eye[0] + f[0] * 10.0, eye[1] - 1.0 + f[1] * 10.0, eye[2] + f[2] * 10.0];
+            (anchor_at, euler(c.pitch as f32, c.yaw as f32))
+        }
+        None => (wall_mid(a, b), euler(0.0, wall_yaw(a, b, side))),
+    };
     put(ys, n, "wall", WALL_EVENT, at, room, &[(WALL_SPOT, at, rot)], None)
 }
 
 pub fn place_chest(ys: &mut Byml, yd: &mut Byml, n: &mut Names, h: u64, room: Option<i32>) -> Res<(Scene, bool)> {
+    place_chest_with(ys, yd, n, h, room, None)
+}
+
+pub fn place_chest_with(ys: &mut Byml, yd: &mut Byml, n: &mut Names, h: u64, room: Option<i32>, cam: Option<ed::CamView>) -> Res<(Scene, bool)> {
     let moved: bool = take_chest(ys, yd, h)?;
     let c: Node = list(ys, "Actors")?.iter().find(|a| hash_of(a) == Some(h)).cloned().ok_or(E::Format("gate scene: the chest vanished"))?;
     let at: [f32; 3] = vec3(&c, "Translate").ok_or(E::Format("gate scene: the chest has no position"))?;
     let rot: [f32; 3] = vec3(&c, "Rotate").unwrap_or([0.0; 3]);
     let yaw: f32 = facing(rot)?;
     let id: String = n.id(text(&c, "Gyaml"), "chest");
-    let marks: [(&str, [f32; 3], [f32; 3]); 2] = [(CHEST_SPOT, at, rot), (CHEST_VIEW, view_of(at, yaw), euler(VIEW_PITCH, yaw))];
+    let (v_at, v_rot): ([f32; 3], [f32; 3]) = match cam {
+        Some(cv) => ([cv.pos[0] as f32, cv.pos[1] as f32, cv.pos[2] as f32], euler(cv.pitch as f32, (cv.yaw as f32) + PI)),
+        None => (view_of(at, yaw), euler(VIEW_PITCH, yaw)),
+    };
+    let marks: [(&str, [f32; 3], [f32; 3]); 2] = [(CHEST_SPOT, at, rot), (CHEST_VIEW, v_at, v_rot)];
     let s: Scene = put(ys, n, "chest", CHEST_EVENT, at, room, &marks, Some((id, h)))?;
     Ok((s, moved))
 }
@@ -274,8 +311,8 @@ fn join(ys: &mut Byml, plan: &Plan, lock: &Scene, other: &Scene) -> Res<(Vec<u64
 pub fn place_gate(ys: &mut Byml, yd: &Byml, raws: &[&[u8]], g: &Gate, found: &Found, plan: &Plan) -> Res<(Scene, Scene)> {
     let mut n: Names = names_for(ys, yd, raws, g.id, plan);
     let mid: [f32; 3] = mid_of(&found.guards)?;
-    let lock: Scene = place_lock(ys, &mut n, mid, turn_from(g, mid) + PI, None)?;
-    let wall: Scene = place_wall(ys, &mut n, g.a, g.b, g.spot, None)?;
+    let lock: Scene = place_lock_with(ys, &mut n, mid, turn_from(g, mid) + PI, None, g.cameras.trigger)?;
+    let wall: Scene = place_wall_with(ys, &mut n, g.a, g.b, g.spot, None, g.cameras.unlock)?;
     let (foes, barrier): (Vec<u64>, Vec<u64>) = join(ys, plan, &lock, &wall)?;
     let seen: Vec<u64> = [foes, barrier.clone()].concat();
     show(ys, &lock, &seen)?;
@@ -304,13 +341,13 @@ fn in_room(ys: &mut Byml, hs: &[u64], room: i32) -> Res<()> {
     Ok(())
 }
 
-pub fn place_chest_gate(ys: &mut Byml, yd: &mut Byml, raws: &[&[u8]], id: u8, found: &Found, plan: &Plan, h: u64) -> Res<(Scene, Scene, bool)> {
+pub fn place_chest_gate(ys: &mut Byml, yd: &mut Byml, raws: &[&[u8]], id: u8, found: &Found, plan: &Plan, h: u64, cams: ed::GateCameras) -> Res<(Scene, Scene, bool)> {
     let mut n: Names = names_for(ys, yd, raws, id, plan);
     let room: Option<i32> = list(ys, "Actors")?.iter().chain(list(yd, "Actors")?.iter()).find(|a| hash_of(a) == Some(h)).and_then(room_of);
-    let (scene, moved): (Scene, bool) = place_chest(ys, yd, &mut n, h, room)?;
+    let (scene, moved): (Scene, bool) = place_chest_with(ys, yd, &mut n, h, room, cams.unlock)?;
     let c: &Node = list(ys, "Actors")?.iter().find(|a| hash_of(a) == Some(h)).ok_or(E::Format("gate scene: the chest vanished"))?;
     let yaw: f32 = facing(vec3(c, "Rotate").unwrap_or([0.0; 3]))?;
-    let lock: Scene = place_lock(ys, &mut n, mid_of(&found.guards)?, yaw, room)?;
+    let lock: Scene = place_lock_with(ys, &mut n, mid_of(&found.guards)?, yaw, room, cams.trigger)?;
     let (foes, _): (Vec<u64>, Vec<u64>) = join(ys, plan, &lock, &scene)?;
     show(ys, &lock, &foes)?;
     if let Some(r) = room {

@@ -398,6 +398,25 @@ pub struct Barrier {
     pub spot: Option<[f32; 3]>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CamView {
+    pub pos: [f64; 3],
+    pub yaw: f64,
+    pub pitch: f64,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct GateCameras {
+    pub trigger: Option<CamView>,
+    pub unlock: Option<CamView>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlaytestSpot {
+    pub pos: [f64; 3],
+    pub yaw: f64,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Gate {
     pub id: String,
@@ -412,8 +431,9 @@ pub struct Gate {
     pub watches: Vec<Watch>,
     pub can_be_swapped: bool,
     pub cannot_be_swapped_reason: Option<String>,
-    pub shut_in: bool,
     pub beyond_dungeon_door: bool,
+    pub cameras: GateCameras,
+    pub playtest: Option<PlaytestSpot>,
     pub special: Option<String>,
     pub target: Option<Target>,
     pub locks: Vec<String>,
@@ -972,9 +992,42 @@ fn gate(id: &str, j: &J) -> Res<Gate> {
         watches: must(j, w, "watches", |v: &J| v.as_arr()?.iter().map(watch).collect(), "a list of watched placements")?,
         can_be_swapped: can,
         cannot_be_swapped_reason: why,
-        shut_in: if j.get("shut_in").is_some() { must(j, w, "shut_in", J::as_bool, "true or false")? } else { false },
         beyond_dungeon_door: if j.get("beyond_dungeon_door").is_some() { must(j, w, "beyond_dungeon_door", J::as_bool, "true or false")? } else { false },
+        cameras: parse_cameras(j, w)?,
+        playtest: parse_playtest(j, w)?,
     })
+}
+
+fn parse_cam_view(v: &J) -> Option<CamView> {
+    let pos: [f64; 3] = vec3(v.get("pos")?)?;
+    let yaw: f64 = v.get("yaw")?.as_f64()?;
+    let pitch: f64 = v.get("pitch")?.as_f64()?;
+    Some(CamView { pos, yaw, pitch })
+}
+
+fn parse_cameras(j: &J, w: &str) -> Res<GateCameras> {
+    let Some(c) = j.get("cameras") else {
+        return Ok(GateCameras::default());
+    };
+    if c.as_obj().is_none() {
+        return Err(bad(w, "cameras", "is not an object"));
+    }
+    let trigger: Option<CamView> = if c.get("trigger").is_some() { maybe(c, w, "trigger", parse_cam_view, "a camera object with pos, yaw, pitch")? } else { None };
+    let unlock: Option<CamView> = if c.get("unlock").is_some() { maybe(c, w, "unlock", parse_cam_view, "a camera object with pos, yaw, pitch")? } else { None };
+    Ok(GateCameras { trigger, unlock })
+}
+
+fn parse_playtest(j: &J, w: &str) -> Res<Option<PlaytestSpot>> {
+    if j.get("playtest").is_none() {
+        return Ok(None);
+    }
+    maybe(
+        j,
+        w,
+        "playtest",
+        |v: &J| Some(PlaytestSpot { pos: vec3(v.get("pos")?)?, yaw: v.get("yaw")?.as_f64()? }),
+        "an object with pos and yaw",
+    )
 }
 
 fn rank(j: &J, w: &str) -> Res<Option<u8>> {
@@ -1912,16 +1965,16 @@ mod tests {
     }
 
     #[test]
-    fn feat_only_the_second_narrows_and_the_small_room_shut_a_child_in() {
-        let d: &Data = data().unwrap();
-        let shut: Vec<&str> = d.gates.values().filter(|g| g.shut_in).map(|g| g.id.as_str()).collect();
-        println!("SHUT-IN gates: {shut:?}");
-        assert_eq!(shut, ["extra/gate_04", "extra/gate_09"]);
-        let e: String = Data::parse(&one_kind("true"), "[]", &GATE.replace("OPENS", "null").replace("\"timed\"", "\"shut_in\": 1, \"timed\"")).unwrap_err().to_string();
-        assert!(e.contains(GATES_FILE) && e.contains("field shut_in is not true or false"), "{e}");
-        let schema: J = parsed(include_str!("../../../../data/schemas/gates.schema.json"), "schema").unwrap();
-        let s: &J = schema.get("$defs").and_then(|x| x.get("gate")).and_then(|x| x.get("properties")).and_then(|x| x.get("shut_in")).unwrap();
-        assert_eq!(s.get("type").and_then(J::as_str), Some("boolean"));
+    fn feat_gate_cameras_and_playtest_parse_cleanly() {
+        let raw: String = GATE.replace("OPENS", "null").replace(
+            "\"timed\"",
+            "\"cameras\": {\"trigger\": {\"pos\": [1, 2, 3], \"yaw\": 0.5, \"pitch\": -0.2}, \"unlock\": null}, \"playtest\": {\"pos\": [4, 5, 6], \"yaw\": 90}, \"timed\"",
+        );
+        let d: Data = Data::parse(&one_kind("true"), "[]", &raw).unwrap();
+        let g: &Gate = d.gates.values().next().unwrap();
+        assert_eq!(g.cameras.trigger, Some(CamView { pos: [1.0, 2.0, 3.0], yaw: 0.5, pitch: -0.2 }));
+        assert_eq!(g.cameras.unlock, None);
+        assert_eq!(g.playtest, Some(PlaytestSpot { pos: [4.0, 5.0, 6.0], yaw: 90.0 }));
     }
 
     const PLACE: &str = r#"[{"id": "1", "hash": "1", "source": "vanilla", "origin": "vanilla", "setting": null, "shuffle": true, "map": "M", "room": null, "age": "both", "kind": "Enemy_K", "scale": null, "scope": "enemy", "pos": [0, 0, 0], "rot_y": 0, "spot": null, "drop": {"location": null}KEEP}]"#;
