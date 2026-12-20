@@ -63,7 +63,6 @@
   "no_dupe_items": {"true": {"difficulty": 10}},
   "no_gossip_fairies": {"true": {"difficulty": 3}},
   "no_heart_drops": {"true": {"difficulty": 15}},
-  "no_logic_lockout_guard": {"true": {"randomness": -50}},
   "no_z_targeting": {"true": {"difficulty": 25}},
   "nocturne_trigger": {"classic": {"randomness": 1}},
   "one_hit_bosses": {"true": {"difficulty": -20}},

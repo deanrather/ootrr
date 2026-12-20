@@ -222,6 +222,7 @@ mod tests {
     #[test]
     fn feat_no_logic_and_god_mode_have_no_score_weight() {
         assert!(of(crate::slice::no_logic::SETTING).is_none());
+        assert!(of(crate::slice::no_logic::GUARD).is_none());
         assert!(of(crate::difficulty::HURT).and_then(|r| r.get("god")).is_none());
     }
 
