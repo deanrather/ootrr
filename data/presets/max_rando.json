@@ -1,10 +1,9 @@
 {
   "id": "max_rando",
   "name": "Max Rando",
-  "tip": "The highest Randomness. Items are placed with no logic check, so the seed may need glitches or be impossible.",
+  "tip": "The highest Randomness.",
   "order": 60,
   "settings": {
-    "logic_rules": "no_logic",
     "starting_age": "random",
     "open_forest": "open",
     "open_kakariko": "open",

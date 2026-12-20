@@ -8,7 +8,6 @@ use crate::json::{self as js, Json};
 
 const SCORES: &str = include_str!("../../../../data/setting_scores.json");
 pub const TOP: i64 = 999;
-pub const PLANDO_RANDOMNESS: i64 = -100;
 
 pub fn table() -> &'static Json {
     static T: Once<Json> = Once::new();
@@ -122,8 +121,18 @@ pub fn scaled(n: i64, most: i64) -> i64 {
 fn totals_in(scores: &Json, most: (i64, i64), vals: &Vals, plando: bool) -> (u16, u16) {
     let sch: &Schema = super::schema();
     let all: Vec<&Setting> = sch.settings.iter().collect();
-    let total = |id: &str, extra: i64, most: i64| scaled(sum_of(&all, scores, vals, id) + extra, most) as u16;
-    (total("randomness", if plando { PLANDO_RANDOMNESS } else { 0 }, most.0), total("difficulty", 0, most.1))
+    let eff: Vals = effective(&all, vals);
+    let no_logic: bool = eff.get(crate::slice::no_logic::SETTING) == Some(&Value::s(crate::slice::no_logic::ON));
+    let god_mode: bool = eff.get(crate::difficulty::HURT) == Some(&Value::s("god"));
+    let r: u16 = if plando {
+        0
+    } else if no_logic {
+        TOP as u16
+    } else {
+        scaled(sum_of(&all, scores, vals, "randomness"), most.0) as u16
+    };
+    let d: u16 = if god_mode { 0 } else { scaled(sum_of(&all, scores, vals, "difficulty"), most.1) as u16 };
+    (r, d)
 }
 
 pub fn totals(vals: &Vals, plando: bool) -> (u16, u16) {
@@ -173,7 +182,7 @@ mod tests {
     }
 
     #[test]
-    fn plando_insta_kill_and_unticked_enemies_take_points_off() {
+    fn insta_kill_and_unticked_enemies_take_points_off() {
         let scores: Json = js::parse(r#"{"shuffle_pots":{"all":{"randomness":150,"difficulty":120}},"enemy_groups":{"unticked":{"randomness":-1}},"enemy_health":[{"at":25,"difficulty":-100},{"at":100},{"at":500,"difficulty":15}],"shuffle_cows":{"true":{"skip":true}}}"#).unwrap();
         let mut v: Vals = crate::settings::Settings::default().values().clone();
         for (id, x) in [("shuffle_pots", Value::s("all")), ("shuffle_cows", Value::Bool(true)), ("enemy_randomizer", Value::s("all")), ("enemy_health", Value::Int(500))] {
@@ -181,12 +190,40 @@ mod tests {
         }
         let same: (i64, i64) = (TOP, TOP);
         assert_eq!(totals_in(&scores, same, &v, false), (150, 135));
-        assert_eq!(totals_in(&scores, same, &v, true), (50, 135));
-        assert_eq!(totals_in(&scores, (333, 333), &v, true), (150, 405));
+        assert_eq!(totals_in(&scores, (333, 333), &v, false), (450, 405));
         let Some(Value::Set(xs)) = v.get("enemy_groups").cloned() else { panic!("enemy_groups is not a set") };
         v.insert("enemy_groups".to_string(), Value::Set(xs[3..].to_vec()));
         v.insert("enemy_health".to_string(), Value::Int(25));
-        assert_eq!(totals_in(&scores, same, &v, true), (47, 20));
+        assert_eq!(totals_in(&scores, same, &v, false), (147, 20));
+    }
+
+    #[test]
+    fn feat_no_logic_plando_and_god_mode_override_totals_directly() {
+        let scores: Json = js::parse(r#"{"shuffle_pots":{"all":{"randomness":150,"difficulty":120}}}"#).unwrap();
+        let same: (i64, i64) = (TOP, TOP);
+        let base: Vals = crate::settings::Settings::default().values().clone();
+        let mut v: Vals = base.clone();
+        v.insert("shuffle_pots".to_string(), Value::s("all"));
+        assert_eq!(totals_in(&scores, same, &v, false), (150, 120));
+        assert_eq!(totals_in(&scores, same, &v, true), (0, 120));
+        let mut nl: Vals = v.clone();
+        nl.insert(crate::slice::no_logic::SETTING.to_string(), Value::s(crate::slice::no_logic::ON));
+        assert_eq!(totals_in(&scores, same, &nl, false), (TOP as u16, 120));
+        assert_eq!(totals_in(&scores, same, &nl, true), (0, 120));
+        let mut god: Vals = v.clone();
+        god.insert(crate::difficulty::HURT.to_string(), Value::s("god"));
+        assert_eq!(totals_in(&scores, same, &god, false), (150, 0));
+        assert_eq!(totals_in(&scores, same, &god, true), (0, 0));
+        nl.insert(crate::difficulty::HURT.to_string(), Value::s("god"));
+        assert_eq!(totals_in(&scores, same, &nl, false), (TOP as u16, 0));
+        assert_eq!(totals_in(&scores, same, &nl, true), (0, 0));
+    }
+
+    #[test]
+    fn feat_no_logic_and_god_mode_have_no_score_weight() {
+        assert!(of(crate::slice::no_logic::SETTING).is_none());
+        assert!(of(crate::slice::no_logic::GUARD).is_none());
+        assert!(of(crate::difficulty::HURT).and_then(|r| r.get("god")).is_none());
     }
 
     #[test]
