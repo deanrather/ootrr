@@ -2431,7 +2431,8 @@ function gedControls(gt, box) {
       gedAddOff();
       gedRun(gt.id, { walls: walls.filter((_, j) => j !== i).map(gedCopy) }, `removed wall ${i + 1}`);
     });
-    box.append(el("div", {}, el("span", { textContent: `Wall ${i + 1}: ${len.toFixed(1)} long  ` }), b));
+    const pieces = Math.max(1, Math.ceil(len / 4));
+    box.append(el("div", {}, el("span", { textContent: `Wall ${i + 1}: ${len.toFixed(1)}m (${pieces} × 4m)  ` }), b));
   });
   const a = el("button", { id: "ged-add", textContent: GED.add ? "Cancel add wall" : "Add wall", disabled: GED.busy, title: "Click the floor twice: the two ends of the new wall" });
   a.addEventListener("click", () => {

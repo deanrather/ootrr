@@ -241,7 +241,7 @@
               "additionalProperties": false,
               "required": ["pos", "yaw", "pitch"],
               "properties": {
-                "pos": { "$ref": "#/$defs/vec3" },
+                "pos": { "$ref": "#/$defs/point" },
                 "yaw": { "type": "number" },
                 "pitch": { "type": "number" }
               }
@@ -251,7 +251,7 @@
               "additionalProperties": false,
               "required": ["pos", "yaw", "pitch"],
               "properties": {
-                "pos": { "$ref": "#/$defs/vec3" },
+                "pos": { "$ref": "#/$defs/point" },
                 "yaw": { "type": "number" },
                 "pitch": { "type": "number" }
               }
@@ -264,7 +264,7 @@
           "additionalProperties": false,
           "required": ["pos", "yaw"],
           "properties": {
-            "pos": { "$ref": "#/$defs/vec3" },
+            "pos": { "$ref": "#/$defs/point" },
             "yaw": { "type": "number" }
           }
         },

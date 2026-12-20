@@ -403,7 +403,7 @@ function drawGates(F, g) {
       const len = Math.hypot(w[1][0] - w[0][0], w[1][2] - w[0][2]);
       if (len > 0.05) {
         const dx = (w[1][0] - w[0][0]) / len, dz = (w[1][2] - w[0][2]) / len;
-        const n = Math.ceil((len + 3.0) / 4.0);
+        const n = Math.max(1, Math.ceil(len / 4.0));
         const mx = (w[0][0] + w[1][0]) / 2, my = Math.min(w[0][1], w[1][1]), mz = (w[0][2] + w[1][2]) / 2;
         const totalHalf = n * 2.0;
         const e0 = [mx - dx * totalHalf, my, mz - dz * totalHalf];
