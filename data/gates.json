@@ -171,11 +171,36 @@
           "Banc/BottomOfTheWell/BottomOfTheWell_Static.bcett.byml.zs"
         ],
         "spots": [
-          { "name": "Bottom of the Well Basement Silver Rupee Wood Beam Front", "hashes": ["688ba7ae82f7d174"] },
-          { "name": "Bottom of the Well Basement Silver Rupee Wood Beam Back", "hashes": ["c7ac3c87b8dc3044"] },
-          { "name": "Bottom of the Well Basement Silver Rupee Ladders Bottom", "hashes": ["d3fca295920aa56f"] },
-          { "name": "Bottom of the Well Basement Silver Rupee Ladders Middle", "hashes": ["7e5292413b721c0a"] },
-          { "name": "Bottom of the Well Basement Silver Rupee Ladders Top", "hashes": ["da81b3878c1deae3"] }
+          {
+            "name": "Bottom of the Well Basement Silver Rupee Wood Beam Front",
+            "hashes": [
+              "688ba7ae82f7d174"
+            ]
+          },
+          {
+            "name": "Bottom of the Well Basement Silver Rupee Wood Beam Back",
+            "hashes": [
+              "c7ac3c87b8dc3044"
+            ]
+          },
+          {
+            "name": "Bottom of the Well Basement Silver Rupee Ladders Bottom",
+            "hashes": [
+              "d3fca295920aa56f"
+            ]
+          },
+          {
+            "name": "Bottom of the Well Basement Silver Rupee Ladders Middle",
+            "hashes": [
+              "7e5292413b721c0a"
+            ]
+          },
+          {
+            "name": "Bottom of the Well Basement Silver Rupee Ladders Top",
+            "hashes": [
+              "da81b3878c1deae3"
+            ]
+          }
         ],
         "solved": [
           "BottomOfTheWell_Level_Room_09_A_SilverRupee_GetAll",
@@ -3604,11 +3629,41 @@
           "Banc/GerudoTrainingGround/GerudoTrainingGround_Static.bcett.byml.zs"
         ],
         "spots": [
-          { "name": "Gerudo Training Ground Boulder Room Silver Rupee Bottom Right", "hashes": ["d504cad432df6c2d", "4ab44ec9fa62841e"] },
-          { "name": "Gerudo Training Ground Boulder Room Silver Rupee Bottom Left", "hashes": ["97634124f088e7d8", "1da71f60ac02ec12"] },
-          { "name": "Gerudo Training Ground Boulder Room Silver Rupee Ledge", "hashes": ["c7f53b9e70b909ba", "0e741bc26e2c0697"] },
-          { "name": "Gerudo Training Ground Boulder Room Silver Rupee Top Left", "hashes": ["b72a84ab06a5d986", "77f9feaac7f28534"] },
-          { "name": "Gerudo Training Ground Boulder Room Silver Rupee Ceiling", "hashes": ["8912e1b8bd3d49dc", "e09a166c192d8995"] }
+          {
+            "name": "Gerudo Training Ground Boulder Room Silver Rupee Bottom Right",
+            "hashes": [
+              "d504cad432df6c2d",
+              "4ab44ec9fa62841e"
+            ]
+          },
+          {
+            "name": "Gerudo Training Ground Boulder Room Silver Rupee Bottom Left",
+            "hashes": [
+              "97634124f088e7d8",
+              "1da71f60ac02ec12"
+            ]
+          },
+          {
+            "name": "Gerudo Training Ground Boulder Room Silver Rupee Ledge",
+            "hashes": [
+              "c7f53b9e70b909ba",
+              "0e741bc26e2c0697"
+            ]
+          },
+          {
+            "name": "Gerudo Training Ground Boulder Room Silver Rupee Top Left",
+            "hashes": [
+              "b72a84ab06a5d986",
+              "77f9feaac7f28534"
+            ]
+          },
+          {
+            "name": "Gerudo Training Ground Boulder Room Silver Rupee Ceiling",
+            "hashes": [
+              "8912e1b8bd3d49dc",
+              "e09a166c192d8995"
+            ]
+          }
         ],
         "solved": [
           "GerudoTrainingGround_Dungeon_Room02_SilverRupee"
@@ -6041,11 +6096,36 @@
           "Banc/IceCavern/IceCavern_Static.bcett.byml.zs"
         ],
         "spots": [
-          { "name": "Ice Cavern Push Block Silver Rupee Back Left", "hashes": ["662045239dbbe63a"] },
-          { "name": "Ice Cavern Push Block Silver Rupee Back Center", "hashes": ["648096aeed9365dd"] },
-          { "name": "Ice Cavern Push Block Silver Rupee Front Center", "hashes": ["8d204d97a565b776"] },
-          { "name": "Ice Cavern Push Block Silver Rupee Red Ice", "hashes": ["5af593e74aea3040"] },
-          { "name": "Ice Cavern Push Block Silver Rupee Front Left", "hashes": ["5f68e628665584d6"] }
+          {
+            "name": "Ice Cavern Push Block Silver Rupee Back Left",
+            "hashes": [
+              "662045239dbbe63a"
+            ]
+          },
+          {
+            "name": "Ice Cavern Push Block Silver Rupee Back Center",
+            "hashes": [
+              "648096aeed9365dd"
+            ]
+          },
+          {
+            "name": "Ice Cavern Push Block Silver Rupee Front Center",
+            "hashes": [
+              "8d204d97a565b776"
+            ]
+          },
+          {
+            "name": "Ice Cavern Push Block Silver Rupee Red Ice",
+            "hashes": [
+              "5af593e74aea3040"
+            ]
+          },
+          {
+            "name": "Ice Cavern Push Block Silver Rupee Front Left",
+            "hashes": [
+              "5f68e628665584d6"
+            ]
+          }
         ],
         "solved": [
           "IceCavern_Room06_SilverRupeeGet",
@@ -6397,11 +6477,36 @@
           "Banc/InsideGanonCastle/InsideGanonCastle_Static.bcett.byml.zs"
         ],
         "spots": [
-          { "name": "Ganons Castle Forest Trial Silver Rupee Front Right", "hashes": ["b4e81d00864d3e86"] },
-          { "name": "Ganons Castle Forest Trial Silver Rupee Front Left", "hashes": ["696eb2dc0f8b34e8"] },
-          { "name": "Ganons Castle Forest Trial Silver Rupee Back Right", "hashes": ["a3f9adac302829e1"] },
-          { "name": "Ganons Castle Forest Trial Silver Rupee Back Center", "hashes": ["8b8068232007db4d"] },
-          { "name": "Ganons Castle Forest Trial Silver Rupee Center Left", "hashes": ["705fb316106b0b6c"] }
+          {
+            "name": "Ganons Castle Forest Trial Silver Rupee Front Right",
+            "hashes": [
+              "b4e81d00864d3e86"
+            ]
+          },
+          {
+            "name": "Ganons Castle Forest Trial Silver Rupee Front Left",
+            "hashes": [
+              "696eb2dc0f8b34e8"
+            ]
+          },
+          {
+            "name": "Ganons Castle Forest Trial Silver Rupee Back Right",
+            "hashes": [
+              "a3f9adac302829e1"
+            ]
+          },
+          {
+            "name": "Ganons Castle Forest Trial Silver Rupee Back Center",
+            "hashes": [
+              "8b8068232007db4d"
+            ]
+          },
+          {
+            "name": "Ganons Castle Forest Trial Silver Rupee Center Left",
+            "hashes": [
+              "705fb316106b0b6c"
+            ]
+          }
         ],
         "solved": [
           "InsideGanonCastle_Dungeon_Room03_SilverRupee"
@@ -6652,11 +6757,36 @@
           "Banc/InsideGanonCastle/InsideGanonCastle_Static.bcett.byml.zs"
         ],
         "spots": [
-          { "name": "Ganons Castle Light Trial Silver Rupee Right Alcove", "hashes": ["a97840fb17023abc"] },
-          { "name": "Ganons Castle Light Trial Silver Rupee Left Alcove", "hashes": ["75167baf8c4eb3cd"] },
-          { "name": "Ganons Castle Light Trial Silver Rupee Center Top", "hashes": ["b37960fe859686fe"] },
-          { "name": "Ganons Castle Light Trial Silver Rupee Center Right", "hashes": ["6bc709478dcf5743"] },
-          { "name": "Ganons Castle Light Trial Silver Rupee Center Left", "hashes": ["9b10adddb3cbc666"] }
+          {
+            "name": "Ganons Castle Light Trial Silver Rupee Right Alcove",
+            "hashes": [
+              "a97840fb17023abc"
+            ]
+          },
+          {
+            "name": "Ganons Castle Light Trial Silver Rupee Left Alcove",
+            "hashes": [
+              "75167baf8c4eb3cd"
+            ]
+          },
+          {
+            "name": "Ganons Castle Light Trial Silver Rupee Center Top",
+            "hashes": [
+              "b37960fe859686fe"
+            ]
+          },
+          {
+            "name": "Ganons Castle Light Trial Silver Rupee Center Right",
+            "hashes": [
+              "6bc709478dcf5743"
+            ]
+          },
+          {
+            "name": "Ganons Castle Light Trial Silver Rupee Center Left",
+            "hashes": [
+              "9b10adddb3cbc666"
+            ]
+          }
         ],
         "solved": [
           "InsideGanonCastle_Dungeon_Room14_SilverRupee"
@@ -12793,6 +12923,14 @@
           "Logic_Alive"
         ],
         "counted": true
+      },
+      {
+        "placement": "extra/hand/1750e6decfa1a61b",
+        "reads": [
+          "Dead",
+          "Logic_Alive"
+        ],
+        "counted": true
       }
     ],
     "targets": [
@@ -12809,9 +12947,9 @@
               -82.57
             ],
             [
-              -5.03,
-              114.47,
-              -82.57
+              -5.68,
+              114.46,
+              -82.61
             ]
           ]
         ],
@@ -12829,13 +12967,13 @@
         "more_kind": null,
         "zone": {
           "center": [
-            -6.4,
+            -7.54,
             103.81,
-            -53.4
+            -56.81
           ],
           "half": [
-            10.0,
-            10.0
+            3.82,
+            1.07
           ],
           "height": 8.0,
           "yaw": 0.0
@@ -12847,7 +12985,8 @@
     "challenge": null,
     "special": null,
     "beyond_dungeon_door": true,
-    "held": false
+    "can_be_used": true,
+    "cannot_be_used_reason": null
   },
   "extra/gate_02": {
     "source": "extra",
@@ -12875,6 +13014,14 @@
           "Logic_Alive"
         ],
         "counted": true
+      },
+      {
+        "placement": "extra/hand/bc73028cc4225622",
+        "reads": [
+          "Dead",
+          "Logic_Alive"
+        ],
+        "counted": true
       }
     ],
     "targets": [
@@ -12886,14 +13033,14 @@
         "walls": [
           [
             [
-              -52.85,
-              106.91,
-              -2.46
+              -53.67,
+              107.73,
+              -2.52
             ],
             [
-              -47.86,
-              106.93,
-              -0.56
+              -47.8,
+              108.41,
+              0.2
             ]
           ]
         ],
@@ -12907,17 +13054,17 @@
     "locks": [],
     "can_have": {
       "enemies": {
-        "guard_kind": "Enemy_Dodongo",
+        "guard_kind": "Enemy_C_Dodongo",
         "more_kind": null,
         "zone": {
           "center": [
-            -54.67,
+            -53.66,
             104.8,
-            6.39
+            5.08
           ],
           "half": [
-            9.974363,
-            2.0
+            6.32,
+            0.69
           ],
           "height": 8.0,
           "yaw": 0.0
@@ -12929,163 +13076,174 @@
     "challenge": null,
     "special": null,
     "beyond_dungeon_door": true,
-    "held": false
+    "can_be_used": true,
+    "cannot_be_used_reason": null
   },
   "extra/gate_03": {
-  "source": "extra",
-  "setting": "enemy_gates",
-  "map": "ZoraRiver",
-  "room": null,
-  "module": null,
-  "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [
-    "ZR Front -> Zora River"
-   ],
-   "entries": []
-  },
-  "watches": [
-   {
-    "placement": "extra/gate/03/0",
-    "reads": [
-     "Dead",
-     "Logic_Alive"
-    ],
-    "counted": true
-   }
-  ],
-  "targets": [
-   {
-    "kind": "wall",
-    "style": "enemy_barrier_08",
-    "name": "Zora's River before the Bean Seller",
-    "map": "ZoraRiver_Child",
-    "walls": [
-     [
-      [
-       -60.62,
-       100.11,
-       -8.67
+    "source": "extra",
+    "setting": "enemy_gates",
+    "map": "ZoraRiver",
+    "room": null,
+    "module": null,
+    "timed": false,
+    "opens": {
+      "locations": [],
+      "exits": [
+        "ZR Front -> Zora River"
       ],
-      [
-       -64.0,
-       99.85,
-       -7.09
-      ]
-     ]
+      "entries": []
+    },
+    "watches": [
+      {
+        "placement": "extra/gate/03/0",
+        "reads": [
+          "Dead",
+          "Logic_Alive"
+        ],
+        "counted": true
+      }
     ],
-    "sink": 0.0,
-    "radius": 10.0,
-    "loose": [],
-    "scale": 1.0,
-    "closed_forest_only": false
-   }
-  ],
-  "locks": [],
-  "can_have": {
-   "enemies": {
-    "guard_kind": "Enemy_Lizalfos",
-    "more_kind": null,
-    "zone": {
-     "center": [
-      -63.39,
-      98.71,
-      -10.32
-     ],
-     "half": [
-      3.26,
-      2.04
-     ],
-     "height": 8.0,
-     "yaw": 0.0
-    }
-   }
+    "targets": [
+      {
+        "kind": "wall",
+        "style": "enemy_barrier_08",
+        "name": "Zora's River before the Bean Seller",
+        "map": "ZoraRiver_Child",
+        "walls": [
+          [
+            [
+              -60.62,
+              100.11,
+              -8.67
+            ],
+            [
+              -64.0,
+              99.85,
+              -7.09
+            ]
+          ]
+        ],
+        "sink": 0.0,
+        "radius": 10.0,
+        "loose": [],
+        "scale": 1.0,
+        "closed_forest_only": false
+      }
+    ],
+    "locks": [],
+    "can_have": {
+      "enemies": {
+        "guard_kind": "Enemy_Lizalfos",
+        "more_kind": null,
+        "zone": {
+          "center": [
+            -63.39,
+            98.71,
+            -10.32
+          ],
+          "half": [
+            3.26,
+            2.04
+          ],
+          "height": 8.0,
+          "yaw": 0.45
+        }
+      }
+    },
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
+    "challenge": null,
+    "special": null,
+    "can_be_used": true,
+    "cannot_be_used_reason": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null,
-  "challenge": null,
-  "special": null,
-  "held": false
- },
   "extra/gate_04": {
-  "source": "extra",
-  "setting": "enemy_gates",
-  "map": "ZoraRiver",
-  "room": null,
-  "module": null,
-  "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [
-    "Zora River -> ZR Front"
-   ],
-   "entries": []
-  },
-  "watches": [
-   {
-    "placement": "extra/gate/04/0",
-    "reads": [
-     "Dead",
-     "Logic_Alive"
-    ],
-    "counted": true
-   }
-  ],
-  "targets": [
-   {
-    "kind": "wall",
-    "style": "enemy_barrier_08",
-    "name": "Zora's River, the second narrows",
-    "map": "ZoraRiver_Child",
-    "walls": [
-     [
-      [
-       -26.49,
-       107.5,
-       -24.12
+    "source": "extra",
+    "setting": "enemy_gates",
+    "map": "ZoraRiver",
+    "room": null,
+    "module": null,
+    "timed": false,
+    "opens": {
+      "locations": [],
+      "exits": [
+        "Zora River -> ZR Front"
       ],
-      [
-       -24.21,
-       107.72,
-       -26.87
-      ]
-     ]
+      "entries": []
+    },
+    "watches": [
+      {
+        "placement": "extra/gate/04/0",
+        "reads": [
+          "Dead",
+          "Logic_Alive"
+        ],
+        "counted": true
+      },
+      {
+        "placement": "extra/hand/143ce2aa734aed84",
+        "reads": [
+          "Dead",
+          "Logic_Alive"
+        ],
+        "counted": true
+      }
     ],
-    "sink": 0.0,
-    "radius": 10.0,
-    "loose": [],
-    "scale": 1.0,
-    "closed_forest_only": false
-   }
-  ],
-  "locks": [],
-  "can_have": {
-   "enemies": {
-    "guard_kind": "Enemy_Lizalfos",
-    "more_kind": null,
-    "zone": {
-     "center": [
-      -20.77,
-      105.01,
-      -19.62
-     ],
-     "half": [
-      3.13,
-      3.14
-     ],
-     "height": 8.0,
-     "yaw": 0.0
-    }
-   }
+    "targets": [
+      {
+        "kind": "wall",
+        "style": "enemy_barrier_08",
+        "name": "Zora's River, the second narrows",
+        "map": "ZoraRiver_Child",
+        "walls": [
+          [
+            [
+              -26.49,
+              107.5,
+              -24.12
+            ],
+            [
+              -24.21,
+              107.72,
+              -26.87
+            ]
+          ]
+        ],
+        "sink": 0.0,
+        "radius": 10.0,
+        "loose": [],
+        "scale": 1.0,
+        "closed_forest_only": false
+      }
+    ],
+    "locks": [],
+    "can_have": {
+      "enemies": {
+        "guard_kind": "Enemy_Lizalfos",
+        "more_kind": null,
+        "zone": {
+          "center": [
+            -20.92,
+            105.01,
+            -21.07
+          ],
+          "half": [
+            2.92,
+            1.87
+          ],
+          "height": 8.0,
+          "yaw": 0.55
+        }
+      }
+    },
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
+    "challenge": null,
+    "special": null,
+    "shut_in": false,
+    "can_be_used": true,
+    "cannot_be_used_reason": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null,
-  "challenge": null,
-  "special": null,
-  "shut_in": false,
-  "held": false
- },
   "extra/gate_05": {
     "source": "extra",
     "setting": "enemy_gates",
@@ -13111,6 +13269,14 @@
       },
       {
         "placement": "extra/gate/05/1",
+        "reads": [
+          "Dead",
+          "Logic_Alive"
+        ],
+        "counted": true
+      },
+      {
+        "placement": "extra/hand/a4754cdd8d3024ef",
         "reads": [
           "Dead",
           "Logic_Alive"
@@ -13152,13 +13318,13 @@
         "more_kind": null,
         "zone": {
           "center": [
-            34.73,
+            40.5,
             105.31,
-            -24.81
+            -23.65
           ],
           "half": [
-            10.0,
-            10.0
+            0.94,
+            7.09
           ],
           "height": 8.0,
           "yaw": 0.0
@@ -13169,7 +13335,8 @@
     "cannot_be_swapped_reason": null,
     "challenge": null,
     "special": null,
-    "held": false
+    "can_be_used": true,
+    "cannot_be_used_reason": null
   },
   "extra/gate_06": {
     "source": "extra",
@@ -13260,7 +13427,8 @@
     "challenge": null,
     "special": null,
     "beyond_dungeon_door": true,
-    "held": false
+    "can_be_used": true,
+    "cannot_be_used_reason": null
   },
   "extra/gate_07": {
     "source": "extra",
@@ -13331,7 +13499,8 @@
     "cannot_be_swapped_reason": "needs fixing: held in gates.rs (HELD = [7]), never built or played; trace when it is released",
     "challenge": null,
     "special": null,
-    "held": true
+    "can_be_used": false,
+    "cannot_be_used_reason": "needs fixing: held in gates.rs (HELD = [7]), never built or played; trace when it is released"
   },
   "extra/gate_09": {
     "source": "extra",
@@ -13421,7 +13590,8 @@
     "challenge": null,
     "special": null,
     "shut_in": true,
-    "held": false
+    "can_be_used": true,
+    "cannot_be_used_reason": null
   },
   "extra/gate_11": {
     "source": "extra",
@@ -13498,7 +13668,8 @@
     "cannot_be_swapped_reason": null,
     "challenge": null,
     "special": null,
-    "held": false
+    "can_be_used": true,
+    "cannot_be_used_reason": null
   },
   "extra/gate_12": {
     "source": "extra",
@@ -13583,7 +13754,8 @@
     "cannot_be_swapped_reason": null,
     "challenge": null,
     "special": null,
-    "held": false
+    "can_be_used": true,
+    "cannot_be_used_reason": null
   },
   "extra/gate_13": {
     "source": "extra",
@@ -13660,7 +13832,8 @@
     "cannot_be_swapped_reason": null,
     "challenge": null,
     "special": null,
-    "held": false
+    "can_be_used": true,
+    "cannot_be_used_reason": null
   },
   "extra/gate_14": {
     "source": "extra",
@@ -13738,90 +13911,8 @@
     "challenge": null,
     "special": null,
     "beyond_dungeon_door": true,
-    "held": false
-  },
-  "extra/gate_15": {
-    "source": "extra",
-    "setting": "enemy_gates",
-    "map": "DeathMountainTrail",
-    "room": null,
-    "module": null,
-    "timed": false,
-    "opens": {
-      "locations": [
-        "DMT GS Bean Patch"
-      ],
-      "exits": [
-        "Death Mountain -> Goron City",
-        "Death Mountain -> Death Mountain Summit",
-        "Death Mountain -> Dodongos Cavern Beginning",
-        "Death Mountain -> DMT Storms Grotto"
-      ],
-      "entries": []
-    },
-    "watches": [
-      {
-        "placement": "extra/gate/15/0",
-        "reads": [
-          "Dead",
-          "Logic_Alive"
-        ],
-        "counted": true
-      }
-    ],
-    "targets": [
-      {
-        "kind": "wall",
-        "style": "enemy_barrier_08",
-        "name": "Death Mountain Trail, the way up past the junction",
-        "map": "DeathMountainTrail_Child",
-        "walls": [
-          [
-            [
-              -16.99,
-              122.43,
-              -29.2
-            ],
-            [
-              -12.0,
-              122.58,
-              -29.2
-            ]
-          ]
-        ],
-        "sink": 0.0,
-        "radius": 10.0,
-        "loose": [],
-        "scale": 1.0,
-        "closed_forest_only": false
-      }
-    ],
-    "locks": [],
-    "can_have": {
-      "enemies": {
-        "guard_kind": "Enemy_Dodongo",
-        "more_kind": null,
-        "zone": {
-          "center": [
-            -14.0,
-            122.61,
-            -23.7
-          ],
-          "half": [
-            2.0,
-            2.0
-          ],
-          "height": 8.0,
-          "yaw": 0.0
-        }
-      }
-    },
-    "can_be_swapped": true,
-    "cannot_be_swapped_reason": null,
-    "challenge": null,
-    "special": null,
-    "beyond_dungeon_door": true,
-    "held": false
+    "can_be_used": true,
+    "cannot_be_used_reason": null
   },
   "extra/gate_16": {
     "source": "extra",
@@ -13930,7 +14021,8 @@
     "challenge": null,
     "special": null,
     "beyond_dungeon_door": true,
-    "held": false
+    "can_be_used": true,
+    "cannot_be_used_reason": null
   },
   "extra/gate_17": {
     "source": "extra",
@@ -14024,7 +14116,8 @@
     "challenge": null,
     "special": null,
     "beyond_dungeon_door": true,
-    "held": false
+    "can_be_used": true,
+    "cannot_be_used_reason": null
   },
   "extra/gate_18": {
     "source": "extra",
@@ -14118,7 +14211,8 @@
     "challenge": null,
     "special": null,
     "beyond_dungeon_door": true,
-    "held": false
+    "can_be_used": true,
+    "cannot_be_used_reason": null
   },
   "extra/gate_19": {
     "source": "extra",
@@ -14212,7 +14306,8 @@
     "challenge": null,
     "special": null,
     "beyond_dungeon_door": true,
-    "held": false
+    "can_be_used": true,
+    "cannot_be_used_reason": null
   },
   "extra/gate_20": {
     "source": "extra",
@@ -14306,7 +14401,8 @@
     "challenge": null,
     "special": null,
     "beyond_dungeon_door": true,
-    "held": false
+    "can_be_used": true,
+    "cannot_be_used_reason": null
   },
   "extra/gate_21": {
     "source": "extra",
@@ -14403,7 +14499,8 @@
     "challenge": null,
     "special": null,
     "beyond_dungeon_door": true,
-    "held": true
+    "can_be_used": false,
+    "cannot_be_used_reason": "held out of build"
   },
   "extra/gate_22": {
     "source": "extra",
@@ -14500,7 +14597,8 @@
     "challenge": null,
     "special": null,
     "beyond_dungeon_door": true,
-    "held": true
+    "can_be_used": false,
+    "cannot_be_used_reason": "live FAIL (s128-34): swapped guard Enemy_TorchSlug (a260e26375392dfb) fell ydrop ~51u to y=86.58 under Lake Hylia bridge (y=137.39), keeping barrier locked"
   },
   "extra/gate_23": {
     "source": "extra",
@@ -14577,7 +14675,8 @@
     "cannot_be_swapped_reason": null,
     "challenge": null,
     "special": null,
-    "held": false
+    "can_be_used": true,
+    "cannot_be_used_reason": null
   },
   "extra/gate_24": {
     "source": "extra",
@@ -14640,6 +14739,98 @@
     "cannot_be_swapped_reason": null,
     "challenge": null,
     "special": null,
-    "held": false
+    "can_be_used": true,
+    "cannot_be_used_reason": null
+  },
+  "extra/gate_25": {
+    "source": "extra",
+    "setting": "enemy_gates",
+    "map": "DeathMountainTrail",
+    "room": null,
+    "module": null,
+    "timed": false,
+    "opens": {
+      "locations": [],
+      "exits": [
+        "Death Mountain -> Death Mountain Summit"
+      ],
+      "entries": []
+    },
+    "watches": [
+      {
+        "placement": "extra/hand/cf25d326b9b9f10e",
+        "reads": [
+          "Dead",
+          "Logic_Alive"
+        ],
+        "counted": true
+      },
+      {
+        "placement": "extra/hand/795910bb56ba2d44",
+        "reads": [
+          "Dead",
+          "Logic_Alive"
+        ],
+        "counted": true
+      }
+    ],
+    "targets": [
+      {
+        "kind": "wall",
+        "style": "enemy_barrier_08",
+        "name": "DMT Upper",
+        "map": "DeathMountainTrail_Child",
+        "walls": [
+          [
+            [
+              -11.84,
+              156.88,
+              -46.18
+            ],
+            [
+              -17.49,
+              156.73,
+              -46.49
+            ]
+          ]
+        ],
+        "sink": 0.0,
+        "radius": 10.0,
+        "loose": [],
+        "scale": 1.0,
+        "closed_forest_only": false,
+        "spot": [
+          -17.77,
+          153.34,
+          -37.04
+        ]
+      }
+    ],
+    "locks": [],
+    "can_have": {
+      "enemies": {
+        "guard_kind": "Enemy_C_Dodongo",
+        "more_kind": null,
+        "zone": {
+          "center": [
+            -17.69,
+            152.34,
+            -40.54
+          ],
+          "half": [
+            5.89,
+            1.31
+          ],
+          "height": 8.0,
+          "yaw": 0.0
+        }
+      }
+    },
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
+    "challenge": null,
+    "special": null,
+    "can_be_used": true,
+    "cannot_be_used_reason": null
   }
 }

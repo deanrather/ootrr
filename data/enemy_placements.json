@@ -1051,8 +1051,94 @@
   {"id":"extra/ambush/zora_a","hash":null,"source":"extra","setting":"more_enemies","shuffle":true,"map":"ZoraDomain","room":null,"age":"both","kind":"Enemy_Skulltula","scale":null,"scope":"enemy","pos":[-3.515,-11.7,-3.587],"rot_y":-2.286,"spot":{"offers":[{"anchor":"ceiling","clear_radius":1.5,"headroom":3.1}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":false,"cannot_be_swapped_reason":"special encounter: Zora's Domain ambush trigger","always":true,"behavior":"zora_ambush","origin":"special","soul_exempt":true,"soul_exempt_reason":"spawned by an event, no map actor","spot_geometry_status":"verified"},
   {"id":"extra/ambush/zora_b","hash":null,"source":"extra","setting":"more_enemies","shuffle":true,"map":"ZoraDomain","room":null,"age":"both","kind":"Enemy_Skulltula","scale":null,"scope":"enemy","pos":[-0.493,-11.7,5.755],"rot_y":0.0,"spot":{"offers":[{"anchor":"ceiling","clear_radius":1.5,"headroom":3.1}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":false,"cannot_be_swapped_reason":"special encounter: Zora's Domain ambush trigger","always":true,"behavior":"zora_ambush","origin":"special","soul_exempt":true,"soul_exempt_reason":"spawned by an event, no map actor","spot_geometry_status":"verified"},
   {"id":"extra/ambush/zora_c","hash":null,"source":"extra","setting":"more_enemies","shuffle":true,"map":"ZoraDomain","room":null,"age":"both","kind":"Enemy_Skulltula","scale":null,"scope":"enemy","pos":[4.56,-11.7,-2.66],"rot_y":2.007,"spot":{"offers":[{"anchor":"ceiling","clear_radius":1.5,"headroom":3.1}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":false,"cannot_be_swapped_reason":"special encounter: Zora's Domain ambush trigger","always":true,"behavior":"zora_ambush","origin":"special","soul_exempt":true,"soul_exempt_reason":"spawned by an event, no map actor","spot_geometry_status":"verified"},
-  {"id":"extra/gate/01/0","hash":null,"source":"extra","setting":"enemy_gates","shuffle":true,"map":"SacredForestMeadow","room":null,"age":"child","kind":"Enemy_Scrub_Mad","scale":null,"scope":"enemy","pos":[-6.4,104.81,-53.4],"rot_y":0.0,"spot":{"offers":[{"anchor":"floor","clear_radius":2.0,"headroom":4.0}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":true,"cannot_be_swapped_reason":null,"always":true,"origin":"hand","gate":"extra/gate_01","soul_exempt":false,"spot_geometry_status":"verified"},
-  {"id":"extra/gate/02/0","hash":null,"source":"extra","setting":"enemy_gates","shuffle":true,"map":"DeathMountainTrail","room":null,"age":"child","kind":"Enemy_Dodongo","scale":null,"scope":"enemy","pos":[-54.67,105.8,6.39],"rot_y":0.0,"spot":{"offers":[{"anchor":"floor","clear_radius":2.0,"headroom":4.0}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":true,"cannot_be_swapped_reason":null,"always":true,"origin":"hand","gate":"extra/gate_02","soul_exempt":false,"spot_geometry_status":"verified"},
+  {
+  "id": "extra/gate/01/0",
+  "hash": null,
+  "source": "extra",
+  "setting": "enemy_gates",
+  "shuffle": true,
+  "map": "SacredForestMeadow",
+  "room": null,
+  "age": "child",
+  "kind": "Enemy_Scrub_Mad",
+  "scale": null,
+  "scope": "enemy",
+  "pos": [
+   -5.103,
+   104.834,
+   -61.789
+  ],
+  "rot_y": -0.217,
+  "spot": {
+   "offers": [
+    {
+     "anchor": "floor",
+     "clear_radius": 0.609,
+     "headroom": 12.0
+    }
+   ],
+   "floor_drop": 0.0,
+   "water_depth": null,
+   "nearest_open": null,
+   "has_voids": false,
+   "offers_from": "point",
+   "water_near": false
+  },
+  "drop": {
+   "location": null
+  },
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null,
+  "always": true,
+  "origin": "hand",
+  "gate": "extra/gate_01",
+  "soul_exempt": false,
+  "spot_geometry_status": "verified"
+ },
+  {
+  "id": "extra/gate/02/0",
+  "hash": null,
+  "source": "extra",
+  "setting": "enemy_gates",
+  "shuffle": true,
+  "map": "DeathMountainTrail",
+  "room": null,
+  "age": "child",
+  "kind": "Enemy_C_Dodongo",
+  "scale": null,
+  "scope": "enemy",
+  "pos": [
+   -53.302,
+   106.494,
+   1.591
+  ],
+  "rot_y": 0.0,
+  "spot": {
+   "offers": [
+    {
+     "anchor": "floor",
+     "clear_radius": 1.661,
+     "headroom": 12.0
+    }
+   ],
+   "floor_drop": 0.0,
+   "water_depth": null,
+   "nearest_open": null,
+   "has_voids": false,
+   "offers_from": "point",
+   "water_near": false
+  },
+  "drop": {
+   "location": null
+  },
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null,
+  "always": true,
+  "origin": "hand",
+  "gate": "extra/gate_02",
+  "soul_exempt": false,
+  "spot_geometry_status": "verified"
+ },
   {
   "id": "extra/gate/03/0",
   "hash": null,
@@ -1066,20 +1152,20 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   -59.665,
-   100.122,
-   -12.823
+   -61.464,
+   99.902,
+   -12.204
   ],
-  "rot_y": -1.365,
+  "rot_y": -0.943,
   "spot": {
    "offers": [
     {
      "anchor": "floor",
-     "clear_radius": 1.032,
+     "clear_radius": 0.558,
      "headroom": 12.0
     }
    ],
-   "floor_drop": 0.0,
+   "floor_drop": 0.023,
    "water_depth": null,
    "nearest_open": null,
    "has_voids": false,
@@ -1110,16 +1196,16 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   -14.797,
-   105.902,
-   -20.255
+   -14.662,
+   105.87,
+   -18.929
   ],
-  "rot_y": -0.977,
+  "rot_y": -1.573,
   "spot": {
    "offers": [
     {
      "anchor": "floor",
-     "clear_radius": 0.862,
+     "clear_radius": 1.245,
      "headroom": 12.0
     }
    ],
@@ -1141,8 +1227,94 @@
   "soul_exempt": false,
   "spot_geometry_status": "verified"
  },
-  {"id":"extra/gate/05/0","hash":null,"source":"extra","setting":"enemy_gates","shuffle":true,"map":"ZoraRiver","room":null,"age":"child","kind":"Enemy_Lizalfos","scale":null,"scope":"enemy","pos":[34.73,106.31,-24.81],"rot_y":0.0,"spot":{"offers":[{"anchor":"floor","clear_radius":2.0,"headroom":4.13},{"anchor":"water_surface","clear_radius":2.0,"headroom":4.0}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":true},"drop":{"location":null},"can_be_swapped":true,"cannot_be_swapped_reason":null,"always":true,"origin":"hand","gate":"extra/gate_05","soul_exempt":false,"spot_geometry_status":"verified"},
-  {"id":"extra/gate/05/1","hash":null,"source":"extra","setting":"enemy_gates","shuffle":true,"map":"ZoraRiver","room":null,"age":"child","kind":"Enemy_Lizalfos","scale":null,"scope":"enemy","pos":[29.84,106.68,-20.6],"rot_y":0.0,"spot":{"offers":[{"anchor":"floor","clear_radius":2.0,"headroom":4.13},{"anchor":"water_surface","clear_radius":2.0,"headroom":4.0}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":true},"drop":{"location":null},"can_be_swapped":true,"cannot_be_swapped_reason":null,"always":true,"origin":"hand","gate":"extra/gate_05","soul_exempt":false,"spot_geometry_status":"verified"},
+  {
+  "id": "extra/gate/05/0",
+  "hash": null,
+  "source": "extra",
+  "setting": "enemy_gates",
+  "shuffle": true,
+  "map": "ZoraRiver",
+  "room": null,
+  "age": "child",
+  "kind": "Enemy_Lizalfos",
+  "scale": null,
+  "scope": "enemy",
+  "pos": [
+   27.623,
+   106.2,
+   -27.334
+  ],
+  "rot_y": 0.691,
+  "spot": {
+   "offers": [
+    {
+     "anchor": "floor",
+     "clear_radius": 1.211,
+     "headroom": 12.0
+    }
+   ],
+   "floor_drop": 0.198,
+   "water_depth": null,
+   "nearest_open": null,
+   "has_voids": false,
+   "offers_from": "point",
+   "water_near": false
+  },
+  "drop": {
+   "location": null
+  },
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null,
+  "always": true,
+  "origin": "hand",
+  "gate": "extra/gate_05",
+  "soul_exempt": false,
+  "spot_geometry_status": "verified"
+ },
+  {
+  "id": "extra/gate/05/1",
+  "hash": null,
+  "source": "extra",
+  "setting": "enemy_gates",
+  "shuffle": true,
+  "map": "ZoraRiver",
+  "room": null,
+  "age": "child",
+  "kind": "Enemy_Lizalfos",
+  "scale": null,
+  "scope": "enemy",
+  "pos": [
+   34.704,
+   106.507,
+   -19.053
+  ],
+  "rot_y": -2.663,
+  "spot": {
+   "offers": [
+    {
+     "anchor": "floor",
+     "clear_radius": 1.177,
+     "headroom": 12.0
+    }
+   ],
+   "floor_drop": 0.0,
+   "water_depth": null,
+   "nearest_open": null,
+   "has_voids": false,
+   "offers_from": "point",
+   "water_near": false
+  },
+  "drop": {
+   "location": null
+  },
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null,
+  "always": true,
+  "origin": "hand",
+  "gate": "extra/gate_05",
+  "soul_exempt": false,
+  "spot_geometry_status": "verified"
+ },
   {"id":"extra/gate/07/0","hash":null,"source":"extra","setting":"enemy_gates","shuffle":true,"map":"LostWood","room":null,"age":"child","kind":"Enemy_Wolfos","scale":null,"scope":"enemy","pos":[19.39,99.67,-48.13],"rot_y":0.0,"spot":{"offers":[{"anchor":"floor","clear_radius":2.0,"headroom":4.0}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":false,"cannot_be_swapped_reason":"needs tracing: custom gate opens not traced yet","always":true,"origin":"hand","gate":"extra/gate_07","soul_exempt":false,"spot_geometry_status":"verified"},
   {"id":"extra/gate/09/0","hash":null,"source":"extra","setting":"enemy_gates","shuffle":true,"map":"LostWood","room":null,"age":"child","kind":"Enemy_Stalfos","scale":null,"scope":"enemy","pos":[0.0,99.87,-0.5],"rot_y":0.0,"spot":{"offers":[{"anchor":"floor","clear_radius":2.0,"headroom":4.13}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":true,"cannot_be_swapped_reason":null,"always":true,"origin":"hand","gate":"extra/gate_09","soul_exempt":false,"spot_geometry_status":"verified"},
   {"id":"extra/gate/11/0","hash":null,"source":"extra","setting":"enemy_gates","shuffle":true,"map":"Market","room":null,"age":"adult","kind":"Enemy_DeadHand","scale":null,"scope":"enemy","pos":[-1.67,100.07,32.58],"rot_y":0.0,"spot":{"offers":[{"anchor":"floor","clear_radius":2.0,"headroom":4.0}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":true,"cannot_be_swapped_reason":null,"always":true,"origin":"hand","gate":"extra/gate_11","soul_exempt":false,"spot_geometry_status":"verified"},
@@ -1150,7 +1322,6 @@
   {"id":"extra/gate/12/1","hash":null,"source":"extra","setting":"enemy_gates","shuffle":true,"map":"GerudoValley","room":null,"age":"adult","kind":"Enemy_Stalfos","scale":null,"scope":"enemy","pos":[21.14,98.18,-0.23],"rot_y":0.0,"spot":{"offers":[{"anchor":"floor","clear_radius":2.0,"headroom":4.13}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":true,"cannot_be_swapped_reason":null,"always":true,"origin":"hand","gate":"extra/gate_12","soul_exempt":false,"spot_geometry_status":"verified"},
   {"id":"extra/gate/13/0","hash":null,"source":"extra","setting":"enemy_gates","shuffle":true,"map":"HyruleField","room":null,"age":"adult","kind":"Enemy_IronKnuckle_Silver","scale":null,"scope":"enemy","pos":[-214.24,129.62,194.89],"rot_y":0.0,"spot":{"offers":[{"anchor":"floor","clear_radius":2.0,"headroom":4.0}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":true,"cannot_be_swapped_reason":null,"always":true,"origin":"hand","gate":"extra/gate_13","soul_exempt":false,"spot_geometry_status":"verified"},
   {"id":"extra/gate/14/0","hash":null,"source":"extra","setting":"enemy_gates","shuffle":true,"map":"DeathMountainCrater","room":null,"age":"adult","kind":"Enemy_Dodongo","scale":null,"scope":"enemy","pos":[-21.5,119.39,36.5],"rot_y":0.0,"spot":{"offers":[{"anchor":"floor","clear_radius":2.0,"headroom":4.0}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":true,"cannot_be_swapped_reason":null,"always":true,"origin":"hand","gate":"extra/gate_14","soul_exempt":false,"spot_geometry_status":"verified"},
-  {"id":"extra/gate/15/0","hash":null,"source":"extra","setting":"enemy_gates","shuffle":true,"map":"DeathMountainTrail","room":null,"age":"child","kind":"Enemy_Dodongo","scale":null,"scope":"enemy","pos":[-14.0,123.61,-24.0],"rot_y":0.0,"spot":{"offers":[{"anchor":"floor","clear_radius":2.0,"headroom":4.0}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":true,"cannot_be_swapped_reason":null,"always":true,"origin":"hand","gate":"extra/gate_15","soul_exempt":false,"spot_geometry_status":"verified"},
   {"id":"extra/gate/16/0","hash":null,"source":"extra","setting":"enemy_gates","shuffle":true,"map":"DeathMountainTrail","room":null,"age":"adult","kind":"Enemy_Dodongo","scale":null,"scope":"enemy","pos":[-14.0,123.13,-24.0],"rot_y":0.0,"spot":{"offers":[{"anchor":"floor","clear_radius":2.0,"headroom":4.0}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":true,"cannot_be_swapped_reason":null,"always":true,"origin":"hand","gate":"extra/gate_16","soul_exempt":false,"spot_geometry_status":"verified"},
   {"id":"extra/gate/16/1","hash":null,"source":"extra","setting":"enemy_gates","shuffle":true,"map":"DeathMountainTrail","room":null,"age":"adult","kind":"Enemy_Dodongo","scale":null,"scope":"enemy","pos":[-12.5,123.05,-26.3],"rot_y":0.0,"spot":{"offers":[{"anchor":"floor","clear_radius":2.0,"headroom":4.0}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":true,"cannot_be_swapped_reason":null,"always":true,"origin":"hand","gate":"extra/gate_16","soul_exempt":false,"spot_geometry_status":"verified"},
   {"id":"extra/gate/16/2","hash":null,"source":"extra","setting":"enemy_gates","shuffle":true,"map":"DeathMountainTrail","room":null,"age":"adult","kind":"Enemy_Dodongo","scale":null,"scope":"enemy","pos":[-16.5,123.6,-20.5],"rot_y":0.0,"spot":{"offers":[{"anchor":"floor","clear_radius":2.0,"headroom":4.0}],"floor_drop":0.0,"water_depth":null,"nearest_open":null,"has_voids":false,"offers_from":"point","water_near":false},"drop":{"location":null},"can_be_swapped":true,"cannot_be_swapped_reason":null,"always":true,"origin":"hand","gate":"extra/gate_16","soul_exempt":false,"spot_geometry_status":"verified"},
@@ -1185,20 +1356,20 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   -24.097,
-   107.743,
-   -25.055
+   -24.701,
+   107.706,
+   -23.978
   ],
-  "rot_y": 0.0,
+  "rot_y": 0.619,
   "spot": {
    "offers": [
     {
      "anchor": "floor",
-     "clear_radius": 0.607,
+     "clear_radius": 0.815,
      "headroom": 12.0
     }
    ],
-   "floor_drop": 0.053,
+   "floor_drop": 0.065,
    "water_depth": null,
    "nearest_open": null,
    "has_voids": false,
@@ -1209,10 +1380,11 @@
    "location": null
   },
   "can_be_swapped": true,
-  "always": false
+  "always": false,
+  "gate": "extra/gate_04"
  },
  {
-  "id": "extra/hand/e66d65073ba68b91",
+  "id": "extra/hand/a4754cdd8d3024ef",
   "hash": null,
   "source": "extra",
   "origin": "hand",
@@ -1225,56 +1397,16 @@
   "scale": null,
   "scope": "enemy",
   "pos": [
-   -24.504,
-   107.721,
-   -24.185
+   47.575,
+   105.679,
+   -22.399
   ],
-  "rot_y": 0.324,
+  "rot_y": -1.743,
   "spot": {
    "offers": [
     {
      "anchor": "floor",
-     "clear_radius": 0.908,
-     "headroom": 12.0
-    }
-   ],
-   "floor_drop": 0.08,
-   "water_depth": null,
-   "nearest_open": null,
-   "has_voids": false,
-   "offers_from": "point",
-   "water_near": false
-  },
-  "drop": {
-   "location": null
-  },
-  "can_be_swapped": true,
-  "always": false
- },
- {
-  "id": "extra/hand/154c3dd861a44c1e",
-  "hash": null,
-  "source": "extra",
-  "origin": "hand",
-  "setting": "more_enemies",
-  "shuffle": true,
-  "map": "ZoraRiver",
-  "room": null,
-  "age": "child",
-  "kind": "Enemy_Lizalfos",
-  "scale": null,
-  "scope": "enemy",
-  "pos": [
-   -19.877,
-   103.694,
-   -11.233
-  ],
-  "rot_y": 2.085,
-  "spot": {
-   "offers": [
-    {
-     "anchor": "floor",
-     "clear_radius": 1.332,
+     "clear_radius": 3.369,
      "headroom": 12.0
     }
    ],
@@ -1289,6 +1421,171 @@
    "location": null
   },
   "can_be_swapped": true,
-  "always": false
+  "always": false,
+  "gate": "extra/gate_05"
+ },
+ {
+  "id": "extra/hand/1750e6decfa1a61b",
+  "hash": null,
+  "source": "extra",
+  "origin": "hand",
+  "setting": "more_enemies",
+  "shuffle": true,
+  "map": "SacredForestMeadow",
+  "room": null,
+  "age": "child",
+  "kind": "Enemy_Scrub_Mad",
+  "scale": null,
+  "scope": "enemy",
+  "pos": [
+   -8.311,
+   104.813,
+   -60.684
+  ],
+  "rot_y": 0.275,
+  "spot": {
+   "offers": [
+    {
+     "anchor": "floor",
+     "clear_radius": 0.808,
+     "headroom": 12.0
+    }
+   ],
+   "floor_drop": 0.0,
+   "water_depth": null,
+   "nearest_open": null,
+   "has_voids": false,
+   "offers_from": "point",
+   "water_near": false
+  },
+  "drop": {
+   "location": null
+  },
+  "can_be_swapped": true,
+  "always": false,
+  "gate": "extra/gate_01"
+ },
+ {
+  "id": "extra/hand/bc73028cc4225622",
+  "hash": null,
+  "source": "extra",
+  "origin": "hand",
+  "setting": "more_enemies",
+  "shuffle": true,
+  "map": "DeathMountainTrail",
+  "room": null,
+  "age": "child",
+  "kind": "Enemy_C_Dodongo",
+  "scale": null,
+  "scope": "enemy",
+  "pos": [
+   -55.36,
+   104.933,
+   10.606
+  ],
+  "rot_y": 2.696,
+  "spot": {
+   "offers": [
+    {
+     "anchor": "floor",
+     "clear_radius": 4.908,
+     "headroom": 12.0
+    }
+   ],
+   "floor_drop": 0.0,
+   "water_depth": null,
+   "nearest_open": null,
+   "has_voids": false,
+   "offers_from": "point",
+   "water_near": false
+  },
+  "drop": {
+   "location": null
+  },
+  "can_be_swapped": true,
+  "always": false,
+  "gate": "extra/gate_02"
+ },
+ {
+  "id": "extra/hand/795910bb56ba2d44",
+  "hash": null,
+  "source": "extra",
+  "origin": "hand",
+  "setting": "more_enemies",
+  "shuffle": true,
+  "map": "DeathMountainTrail",
+  "room": null,
+  "age": "child",
+  "kind": "Enemy_C_Dodongo",
+  "scale": null,
+  "scope": "enemy",
+  "pos": [
+   -14.74,
+   155.522,
+   -44.875
+  ],
+  "rot_y": -0.475,
+  "spot": {
+   "offers": [
+    {
+     "anchor": "floor",
+     "clear_radius": 1.737,
+     "headroom": 12.0
+    }
+   ],
+   "floor_drop": 0.0,
+   "water_depth": null,
+   "nearest_open": null,
+   "has_voids": false,
+   "offers_from": "point",
+   "water_near": false
+  },
+  "drop": {
+   "location": null
+  },
+  "can_be_swapped": true,
+  "always": false,
+  "gate": "extra/gate_25"
+ },
+ {
+  "id": "extra/hand/cf25d326b9b9f10e",
+  "hash": null,
+  "source": "extra",
+  "origin": "hand",
+  "setting": "more_enemies",
+  "shuffle": true,
+  "map": "DeathMountainTrail",
+  "room": null,
+  "age": "child",
+  "kind": "Enemy_C_Dodongo",
+  "scale": null,
+  "scope": "enemy",
+  "pos": [
+   -18.858,
+   152.925,
+   -35.798
+  ],
+  "rot_y": 0.0,
+  "spot": {
+   "offers": [
+    {
+     "anchor": "floor",
+     "clear_radius": 1.379,
+     "headroom": 12.0
+    }
+   ],
+   "floor_drop": 0.0,
+   "water_depth": null,
+   "nearest_open": null,
+   "has_voids": false,
+   "offers_from": "point",
+   "water_near": false
+  },
+  "drop": {
+   "location": null
+  },
+  "can_be_swapped": true,
+  "always": false,
+  "gate": "extra/gate_25"
  }
 ]

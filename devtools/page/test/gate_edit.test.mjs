@@ -351,7 +351,7 @@ function v2Gate(g) {
   if (!g || !g.wall) return g;
   const { wall, ...row } = g;
   const { zone = null, held = false, guard_kind = null, more_kind = null, ...t } = wall;
-  return { source: "extra", ...row, targets: [{ kind: "wall", style: STYLE, ...t }], locks: [], can_have: { enemies: { guard_kind, more_kind, zone } }, held };
+  return { source: "extra", ...row, targets: [{ kind: "wall", style: STYLE, ...t }], locks: [], can_have: { enemies: { guard_kind, more_kind, zone } }, can_be_used: !held, cannot_be_used_reason: held ? "held out of build" : null };
 }
 const wallOf = g => (g.targets || []).find(t => t.kind === "wall" && !t.hash);
 const chestOf = g => ((g.targets || []).length === 1 && g.targets[0].kind === "chest" ? g.targets[0] : null);
@@ -364,7 +364,7 @@ function chestGate(map, c, twin, spot) {
     targets: [{ kind: "chest", name: c.name, map, hash: c.hash, pos: c.pos }],
     locks: [],
     can_have: { enemies: { guard_kind: "Enemy_Lizalfos", more_kind: null, zone: { center: c.pos, half: [8, 8], height: 8, yaw: 0 } } },
-    can_be_swapped: true, cannot_be_swapped_reason: null, challenge: twin ? "zr_open_grotto_chest" : null, special: null, held: true,
+    can_be_swapped: true, cannot_be_swapped_reason: null, challenge: twin ? "zr_open_grotto_chest" : null, special: null, can_be_used: false, cannot_be_used_reason: "new chest gate: not verified yet",
   };
 }
 
@@ -401,7 +401,7 @@ function makeServer(init) {
         chest: chestOf(g),
         shut_in: !!g.shut_in,
         zone: (g.can_have && g.can_have.enemies && g.can_have.enemies.zone) || null,
-        held: tgt(g) ? !!g.held : null,
+        held: tgt(g) ? g.can_be_used === false : null,
         spot: (wallOf(g) || {}).spot ?? null,
         watches: (g.watches || []).map(w => (typeof w === "string" ? w : w.placement)),
         opens: g.opens ?? null,
@@ -724,7 +724,7 @@ test("3. emGuard and emGuards recognize both r.gate and watch-only placements", 
   ctx.GED.mg = "";
 });
 
-test("4. gedRun / gedSync sync name and held, require extra/gate/NN/0 to un-hold, and preserve Not saved across gedReload", async () => {
+test("4. gedRun / gedSync sync name and can_be_used, allow any guard to enable, and preserve Not saved across gedReload", async () => {
   const srv = makeServer({
     placements: [
       { id: "p1", kind: "Enemy_Keese", origin: "hand", pos: [0, 0, 0], rot_y: 0, age: "child", room: 0 },
@@ -747,12 +747,12 @@ test("4. gedRun / gedSync sync name and held, require extra/gate/NN/0 to un-hold
   ctx.EM.gsel = "extra/gate_01";
   ctx.emInfo();
 
-  let heldCb = ctx.$("ged-held");
-  assert.equal(heldCb.checked, true);
-  heldCb.checked = false;
-  heldCb.dispatchEvent({ type: "change" });
-  assert.equal(heldCb.checked, true);
-  assert.equal(ctx.GED.msg, "Cannot un-hold gate_01: the randomizer requires placement extra/gate/01/0 when un-held.");
+  let useCb = ctx.$("ged-held");
+  assert.equal(useCb.checked, false);
+  useCb.checked = true;
+  useCb.dispatchEvent({ type: "change" });
+  assert.equal(useCb.checked, false);
+  assert.equal(ctx.GED.msg, "Cannot enable gate_01: add at least one guard first.");
   assert.equal(srv.state.calls.filter(c => c.url.startsWith("/api/gates/edit")).length, 0);
 
   wallOf(srv.state.gates["extra/gate_01"]).spot = [1, 0, 1];
@@ -761,30 +761,19 @@ test("4. gedRun / gedSync sync name and held, require extra/gate/NN/0 to un-hold
   ctx.EM.baseRows[0].gate = "extra/gate_01";
   ctx.emSyncRows();
   ctx.emInfo();
-  heldCb = ctx.$("ged-held");
-  heldCb.checked = false;
-  heldCb.dispatchEvent({ type: "change" });
-  assert.equal(heldCb.checked, true);
-  assert.equal(ctx.GED.msg, "Cannot un-hold gate_01: the randomizer requires placement extra/gate/01/0 when un-held.");
-  assert.equal(srv.state.calls.filter(c => c.url.startsWith("/api/gates/edit")).length, 0);
-
-  const ownSlot = { id: "extra/gate/01/0", kind: "Enemy_Keese", origin: "hand", gate: "extra/gate_01", pos: [1, 0, 1], rot_y: 0, age: "child", room: 0 };
-  srv.state.placements.push(ownSlot);
-  ctx.EM.baseRows.push(ownSlot);
-  ctx.emSyncRows();
-  ctx.emInfo();
-  heldCb = ctx.$("ged-held");
-  heldCb.checked = false;
-  heldCb.dispatchEvent({ type: "change" });
+  useCb = ctx.$("ged-held");
+  useCb.checked = true;
+  useCb.dispatchEvent({ type: "change" });
   await new Promise(r => setTimeout(r, 0));
   assert.equal(ctx.EM.gates[0].held, false);
-  assert.equal(ctx.GED.recs["extra/gate_01"].held, false);
+  assert.equal(ctx.GED.recs["extra/gate_01"].can_be_used, true);
+  assert.equal(ctx.GED.recs["extra/gate_01"].cannot_be_used_reason, null);
   assert.equal(ctx.UNDO.steps.length, 1);
 
   await ctx.undoRun();
   assert.equal(ctx.EM.gates[0].held, true);
-  assert.equal(ctx.GED.recs["extra/gate_01"].held, true);
-  assert.equal(ctx.$("ged-held").checked, true);
+  assert.equal(ctx.GED.recs["extra/gate_01"].can_be_used, false);
+  assert.equal(ctx.$("ged-held").checked, false);
 
   ctx.$("ged-name").value = "Renamed Gate";
   ctx.$("ged-name-save").dispatchEvent({ type: "click" });
@@ -1281,7 +1270,9 @@ function schemaFaults(row) {
   for (const f of en.required) if (!(f in e)) out.push(`can_have.enemies lacks ${f}`);
   for (const f of Object.keys(e)) if (!(f in en.properties)) out.push(`can_have.enemies has ${f}`);
   for (const f of SCHEMA.$defs.zone.required) if (!e.zone || !(f in e.zone)) out.push(`zone lacks ${f}`);
-  if (typeof row.held !== "boolean") out.push("held is not true or false");
+  if (typeof row.can_be_used !== "boolean") out.push("can_be_used is not true or false");
+  if (row.can_be_used && row.cannot_be_used_reason !== null) out.push("cannot_be_used_reason must be null when can_be_used is true");
+  if (!row.can_be_used && (typeof row.cannot_be_used_reason !== "string" || !row.cannot_be_used_reason)) out.push("cannot_be_used_reason must be non-empty string when can_be_used is false");
   return out;
 }
 
@@ -1293,7 +1284,7 @@ test("13. a wall saved by the editor is Schema v2, keeps its style, guard kind a
     targets: [{ kind: "wall", style: "enemy_barrier_06", name: "Old", map: "KokiriForest_Child", walls: [[[0, 0, 0], [4, 0, 0]]], sink: 0.5, radius: 10.0, loose: [[1, 0, 1]], scale: 1.5, closed_forest_only: true }],
     locks: [],
     can_have: { enemies: { guard_kind: "Enemy_Keese", more_kind: "Enemy_Wolfos", zone: { center: [2, 0, 3], half: [2, 2], height: 8, yaw: 0 } } },
-    can_be_swapped: true, cannot_be_swapped_reason: null, challenge: "kf_test", special: null, held: false,
+    can_be_swapped: true, cannot_be_swapped_reason: null, challenge: "kf_test", special: null, can_be_used: true, cannot_be_used_reason: null,
   };
   assert.deepEqual(schemaFaults(row), []);
   const srv = makeServer({ gates: { "extra/gate_01": row } });
@@ -1302,10 +1293,10 @@ test("13. a wall saved by the editor is Schema v2, keeps its style, guard kind a
   await ctx.gedRun("extra/gate_01", { name: "New" }, "renamed gate to New");
   await ctx.gedRun("extra/gate_01", { zone: { center: [2, 0, 4], half: [3, 2], height: 9, yaw: 0 } }, "moved the zone");
   await ctx.gedRun("extra/gate_01", { walls: [[[0, 0, 0], [5, 0, 0]]] }, "moved the far end of wall 1");
-  await ctx.gedRun("extra/gate_01", { held: true }, "held the gate (not built yet)");
+  await ctx.gedRun("extra/gate_01", { can_be_used: false, cannot_be_used_reason: "not ready" }, "disabled the gate (not used)");
   const sent = srv.state.calls.filter(c => c.url.startsWith("/api/gates/edit")).map(c => c.body);
   assert.equal(sent.length, 4);
-  for (const b of sent) assert.deepEqual(Object.keys(b.record).sort(), ["can_have", "held", "targets"]);
+  for (const b of sent) assert.deepEqual(Object.keys(b.record).sort(), ["can_be_used", "can_have", "cannot_be_used_reason", "targets"]);
   const saved = JSON.parse(JSON.stringify(srv.state.gates["extra/gate_01"]));
   delete saved._rev;
   assert.deepEqual(schemaFaults(saved), []);
@@ -1313,19 +1304,20 @@ test("13. a wall saved by the editor is Schema v2, keeps its style, guard kind a
     ...row,
     targets: [{ ...row.targets[0], name: "New", walls: [[[0, 0, 0], [5, 0, 0]]] }],
     can_have: { enemies: { ...row.can_have.enemies, zone: { center: [2, 0, 4], half: [3, 2], height: 9, yaw: 0 } } },
-    held: true,
+    can_be_used: false,
+    cannot_be_used_reason: "not ready",
   });
   assert.equal(ctx.EM.gates[0].name, "New");
   assert.equal(ctx.EM.gates[0].held, true);
   await ctx.undoRun();
-  assert.equal(srv.state.gates["extra/gate_01"].held, false);
+  assert.equal(srv.state.gates["extra/gate_01"].can_be_used, true);
   assert.equal(wallOf(srv.state.gates["extra/gate_01"]).style, "enemy_barrier_06");
 
   const fresh = JSON.parse(ctx.gedNewText("the path", "KokiriForest", "KokiriForest_Child", [0, 0, 0], [4, 0, 0], [2, 0, 3], { center: [2, -1, 13], half: [10, 10], height: 8, yaw: 0, radius: 10 }));
   assert.deepEqual(schemaFaults(fresh), []);
   assert.equal(fresh.targets[0].style, "enemy_barrier_08");
   assert.deepEqual(fresh.targets[0].spot, [2, 0, 3]);
-  assert.equal(fresh.held, true);
+  assert.equal(fresh.can_be_used, false);
   assert.equal(fresh.can_be_swapped, false);
   assert.ok(!("barrier" in fresh) && !("is_gate" in fresh) && !("guards_can_be_swapped" in fresh));
   assert.equal(ctx.gedRow("extra/gate_02", fresh).held, true);
@@ -1391,7 +1383,7 @@ test("15. picking a chest in both ages asks first, then makes both held gates, l
   assert.equal(child.challenge, adult.challenge);
   assert.deepEqual(child.opens.locations, ["ZR Open Grotto Chest"]);
   assert.deepEqual(child.locks, []);
-  assert.equal(child.held, true);
+  assert.equal(child.can_be_used, false);
   assert.deepEqual(child.can_have.enemies.zone.center, [10, 0, 20]);
   assert.ok(ctx.GED.recs["extra/gate_01"] && ctx.GED.recs["extra/gate_02"]);
   assert.deepEqual(ctx.EM.gates.map(g => g.id), ["extra/gate_01"], "only this map's gate is listed");
@@ -1456,7 +1448,7 @@ test("18. Shut in on a wall gate saves shut_in with the rest of the row kept, un
     opens: { locations: [], exits: ["KF Outside Deku Tree -> Deku Tree Lobby"], entries: [] },
     watches: [], targets: [{ kind: "wall", style: "enemy_barrier_08", name: "Path", map: "KokiriForest_Child", walls: [[[0, 0, 0], [4, 0, 0]]], sink: 0, radius: 10, loose: [], scale: 1, closed_forest_only: false }],
     locks: [], can_have: { enemies: { guard_kind: null, more_kind: null, zone: { center: [2, 0, 3], half: [2, 2], height: 8, yaw: 0 } } },
-    can_be_swapped: true, cannot_be_swapped_reason: null, challenge: null, special: null, held: false,
+    can_be_swapped: true, cannot_be_swapped_reason: null, challenge: null, special: null, can_be_used: true, cannot_be_used_reason: null,
   };
   const srv = makeServer({ gates: { "extra/gate_01": row } });
   const ctx = loadApp(srv.fetch);
@@ -1469,7 +1461,7 @@ test("18. Shut in on a wall gate saves shut_in with the rest of the row kept, un
   cb.dispatchEvent({ type: "change" });
   await settle();
   const sent = srv.state.calls.filter(c => c.url.startsWith("/api/gates/edit")).map(c => c.body);
-  assert.deepEqual(Object.keys(sent[0].record).sort(), ["can_have", "held", "shut_in", "targets"]);
+  assert.deepEqual(Object.keys(sent[0].record).sort(), ["can_be_used", "can_have", "cannot_be_used_reason", "shut_in", "targets"]);
   const saved = JSON.parse(JSON.stringify(srv.state.gates["extra/gate_01"]));
   delete saved._rev;
   assert.deepEqual(saved, { ...row, shut_in: true });

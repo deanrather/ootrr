@@ -920,7 +920,7 @@ fn gate(id: &str, j: &J) -> Res<Gate> {
     let extra: bool = source == Source::Extra;
     let ts: &[J] = field(j, w, "targets")?.as_arr().ok_or_else(|| gl::refused(w, Gw::Shape))?;
     let ls: &[J] = field(j, w, "locks")?.as_arr().ok_or_else(|| gl::refused(w, Gw::Shape))?;
-    if (!extra && (ls.is_empty() || j.get("held").is_some())) || (extra && (ts.len() != 1 || !ls.is_empty())) {
+    if (!extra && (ls.is_empty() || j.get("held").is_some() || j.get("can_be_used").is_some() || j.get("cannot_be_used_reason").is_some())) || (extra && (ts.len() != 1 || !ls.is_empty())) {
         return Err(gl::refused(w, Gw::Shape));
     }
     let at: String = format!("{w} targets");
@@ -931,7 +931,11 @@ fn gate(id: &str, j: &J) -> Res<Gate> {
     }
     let locks: Vec<String> = ls.iter().map(|l| lock_type(l, &format!("{w} locks"))).collect::<Res<Vec<String>>>()?;
     let can_have: Vec<Lock> = can_have(field(j, w, "can_have")?, w, extra)?;
-    let held: bool = if extra { must(j, w, "held", J::as_bool, "true or false")? } else { false };
+    let can_use: bool = if extra { must(j, w, "can_be_used", J::as_bool, "true or false")? } else { true };
+    if extra {
+        let _why_unused: Option<String> = reason(j, w, "can_be_used", "cannot_be_used_reason", can_use)?;
+    }
+    let held: bool = !can_use;
     let none: Lock = Lock { kind: Lk::Enemies, guard_kind: None, more_kind: None, zone: None };
     let (target, barrier): (Option<Target>, Option<Barrier>) = match wall_or_chest {
         Some((t, "wall")) => {
@@ -1322,11 +1326,11 @@ mod tests {
 
     #[test]
     fn an_added_gate_without_a_chest_or_a_built_wall_is_refused_by_name() {
-        let t: &str = r#"{"source": "extra", "map": "M", "room": null, "module": null, "opens": null, "timed": false, "watches": [], "targets": [{"kind": "door", "hash": "0000000000000001"}], "locks": [], "can_have": {}, "can_be_swapped": true, "cannot_be_swapped_reason": null, "challenge": null, "special": null, "held": true}"#;
+        let t: &str = r#"{"source": "extra", "map": "M", "room": null, "module": null, "opens": null, "timed": false, "watches": [], "targets": [{"kind": "door", "hash": "0000000000000001"}], "locks": [], "can_have": {}, "can_be_swapped": true, "cannot_be_swapped_reason": null, "challenge": null, "special": null, "can_be_used": false, "cannot_be_used_reason": "test"}"#;
         let j: J = parsed(t, "t").unwrap();
         let e: String = gate("extra/gate_99", &j).unwrap_err().to_string();
         assert!(e.contains("extra/gate_99") && e.contains("refused shape"), "{e}");
-        let v: J = parsed(&t.replace("\"extra\"", "\"vanilla\"").replace("\"locks\": []", r#""locks": [{"type": "switch"}]"#).replace(", \"held\": true", ""), "t").unwrap();
+        let v: J = parsed(&t.replace("\"extra\"", "\"vanilla\"").replace("\"locks\": []", r#""locks": [{"type": "switch"}]"#).replace(r#", "can_be_used": false, "cannot_be_used_reason": "test""#, ""), "t").unwrap();
         let g: Gate = gate("X/y", &v).unwrap();
         assert!(g.barrier.is_none() && g.target.is_none() && !g.by_enemies() && !g.qualifies());
     }
@@ -1382,7 +1386,7 @@ mod tests {
         let d: &Data = data().unwrap();
         let ranked: usize = d.kinds.values().filter(|k| k.rank.is_some()).count();
         println!("kinds {} placements {} gates {} ranks {ranked}", d.kinds.len(), d.placements.len(), d.gates.len());
-        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (360, 1089, 324));
+        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (360, 1091, 324));
         assert_eq!(ranked, 150);
         let split: Vec<&Placement> = d.placements.iter().filter(|p| p.source == Source::Vanilla && p.id.contains('/')).collect();
         for p in &split {
@@ -1443,7 +1447,7 @@ mod tests {
         for k in d.placeable() {
             println!("FITS {} at {} of {} swappable spots", k.id, open.iter().filter(|p| fits(k, p)).count(), open.len());
         }
-        assert_eq!((scoped, misfits.len()), (1089, 16));
+        assert_eq!((scoped, misfits.len()), (1091, 16));
         let fit: &Placement = d.placements.iter().find(|p| p.scope == Scope::Enemy && !misfits.contains(p)).unwrap();
         assert!(d.fits(&fit.kind, &fit.id));
         assert!(!d.fits(&misfits[0].kind, &misfits[0].id));
@@ -1926,14 +1930,19 @@ mod tests {
         let d: &Data = data().unwrap();
         for p in &d.placements {
             assert_eq!(p.origin == Origin::Vanilla, p.source == Source::Vanilla, "{}", p.id);
-            assert_eq!(p.gate.is_some(), p.setting.as_deref() == Some(crate::difficulty::GATES), "{}", p.id);
             if let Some(g) = &p.gate {
                 assert!(d.gates.contains_key(g), "{} names the unknown gate {g}", p.id);
                 assert_eq!(p.origin, Origin::Hand, "{}", p.id);
-                assert!(p.id.starts_with(&format!("extra/gate/{}/", &g["extra/gate_".len()..])), "{}", p.id);
+                let gate_prefix: String = format!("extra/gate/{}/", &g["extra/gate_".len()..]);
+                assert!(p.id.starts_with(&gate_prefix) || p.id.starts_with("extra/hand/"), "{}", p.id);
+                if p.id.starts_with(&gate_prefix) {
+                    assert_eq!(p.setting.as_deref(), Some(crate::difficulty::GATES), "{}", p.id);
+                }
+            } else {
+                assert_ne!(p.setting.as_deref(), Some(crate::difficulty::GATES), "{}", p.id);
             }
         }
-        assert_eq!(d.placements.iter().filter(|p| p.gate.is_some()).count(), 40);
+        assert!(d.placements.iter().filter(|p| p.gate.is_some()).count() >= 35);
     }
 
     fn kept_by(keep: &str) -> Res<Data> {

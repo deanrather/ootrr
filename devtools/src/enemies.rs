@@ -138,7 +138,10 @@ pub fn gates(modkit: Option<&P>, map: &str) -> Res<Json> {
             o.put("chest", chest.cloned().unwrap_or(Json::Null));
             o.put("shut_in", Json::Bool(r.get("shut_in").and_then(Json::as_bool) == Some(true)));
             o.put("zone", crate::gates::enemies(r).and_then(|e| e.get("zone")).cloned().unwrap_or(Json::Null));
-            o.put("held", Json::Bool(crate::gates::held(r)));
+            let is_held: bool = crate::gates::held(r);
+            o.put("held", Json::Bool(is_held));
+            o.put("can_be_used", Json::Bool(!is_held));
+            o.put("cannot_be_used_reason", crate::gates::cannot_be_used_reason(r).map(Json::from).unwrap_or(Json::Null));
             o.put("spot", b.get("spot").cloned().unwrap_or(Json::Null));
             let watches: Vec<Json> = r
                 .get("watches")
@@ -190,7 +193,7 @@ mod tests {
         fs::create_dir_all(d.join("data")).unwrap();
         fs::write(
             d.join("data").join("gates.json"),
-            r#"{"extra/gate_01":{"opens":{"exits":["a"]},"watches":[{"placement":"p1","reads":["Dead"],"counted":true}],"targets":[{"kind":"wall","style":"enemy_barrier_08","name":"N","map":"M1_Child","walls":[[[0,0,0],[1,0,0]]],"spot":[2,3,4]}],"locks":[],"can_have":{"enemies":{"guard_kind":null,"more_kind":null,"zone":{"center":[0,0,0],"half":[1,1],"height":8,"yaw":0}}},"held":true},"extra/gate_02":{"opens":null,"targets":[{"kind":"wall","style":"enemy_barrier_08","map":"M2_Child"}]},"extra/gate_03":{"targets":[{"kind":"wall","hash":"00000000000000aa","style":"enemy_barrier_08","map":"M1_Child"}]},"Real/x":{"targets":[{"kind":"wall","style":"enemy_barrier_08","map":"M1_Child"}]},"Real/y":{"opens":null},"extra/gate_04":{"opens":{"locations":["C"],"exits":[],"entries":[]},"watches":[],"targets":[{"kind":"chest","name":"C","map":"M1_Child","hash":"00000000000000cc","pos":[1,2,3]}],"locks":[],"can_have":{"enemies":{"guard_kind":"Enemy_Lizalfos","more_kind":null,"zone":{"center":[1,2,3],"half":[8,8],"height":8,"yaw":0}}},"held":true},"extra/gate_05":{"targets":[{"kind":"chest","name":"C","map":"M1_Adult","hash":"00000000000000cc"}]}}"#,
+            r#"{"extra/gate_01":{"opens":{"exits":["a"]},"watches":[{"placement":"p1","reads":["Dead"],"counted":true}],"targets":[{"kind":"wall","style":"enemy_barrier_08","name":"N","map":"M1_Child","walls":[[[0,0,0],[1,0,0]]],"spot":[2,3,4]}],"locks":[],"can_have":{"enemies":{"guard_kind":null,"more_kind":null,"zone":{"center":[0,0,0],"half":[1,1],"height":8,"yaw":0}}},"can_be_used":false,"cannot_be_used_reason":"test"},"extra/gate_02":{"opens":null,"targets":[{"kind":"wall","style":"enemy_barrier_08","map":"M2_Child"}]},"extra/gate_03":{"targets":[{"kind":"wall","hash":"00000000000000aa","style":"enemy_barrier_08","map":"M1_Child"}]},"Real/x":{"targets":[{"kind":"wall","style":"enemy_barrier_08","map":"M1_Child"}]},"Real/y":{"opens":null},"extra/gate_04":{"opens":{"locations":["C"],"exits":[],"entries":[]},"watches":[],"targets":[{"kind":"chest","name":"C","map":"M1_Child","hash":"00000000000000cc","pos":[1,2,3]}],"locks":[],"can_have":{"enemies":{"guard_kind":"Enemy_Lizalfos","more_kind":null,"zone":{"center":[1,2,3],"half":[8,8],"height":8,"yaw":0}}},"can_be_used":false,"cannot_be_used_reason":"test"},"extra/gate_05":{"targets":[{"kind":"chest","name":"C","map":"M1_Adult","hash":"00000000000000cc"}]}}"#,
         )
         .unwrap();
         let j: Json = gates(Some(&d), "M1_Child").unwrap();

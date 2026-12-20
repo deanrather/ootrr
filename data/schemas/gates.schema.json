@@ -121,14 +121,18 @@
         {
           "if": { "required": ["source"], "properties": { "source": { "const": "extra" } } },
           "then": {
-            "required": ["held"],
+            "required": ["can_be_used", "cannot_be_used_reason"],
+            "allOf": [
+              { "if": { "properties": { "can_be_used": { "const": true } } }, "then": { "properties": { "cannot_be_used_reason": { "type": "null" } } } },
+              { "if": { "properties": { "can_be_used": { "const": false } } }, "then": { "properties": { "cannot_be_used_reason": { "type": "string", "minLength": 1 } } } }
+            ],
             "properties": {
               "targets": { "maxItems": 1, "items": { "properties": { "kind": { "enum": ["chest", "wall"] } }, "allOf": [{ "required": ["name", "map"] }, { "if": { "properties": { "kind": { "const": "wall" } } }, "then": { "not": { "required": ["hash"] } } }] } },
               "locks": { "maxItems": 0 },
               "can_have": { "minProperties": 1 }
             }
           },
-          "else": { "not": { "required": ["held"] }, "properties": { "locks": { "minItems": 1 } } }
+          "else": { "not": { "anyOf": [{ "required": ["can_be_used"] }, { "required": ["cannot_be_used_reason"] }] }, "properties": { "locks": { "minItems": 1 } } }
         }
       ],
       "properties": {
@@ -231,7 +235,8 @@
           "description": "True where a child shut in by the gate has no other way on, so the gate waits for the Kokiri Sword and draws only guards the sword kills. Missing means false.",
           "type": "boolean"
         },
-        "held": { "description": "On a custom gate: true where the gate is kept out of the build.", "type": "boolean" }
+        "can_be_used": { "description": "On a custom gate: true when the gate may be built into a seed; false when kept out of the build.", "type": "boolean" },
+        "cannot_be_used_reason": { "description": "On a custom gate: null when can_be_used is true; why the gate is kept out of the build when can_be_used is false.", "type": ["string", "null"], "minLength": 1 }
       }
     }
   }

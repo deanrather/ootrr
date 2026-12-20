@@ -44,7 +44,11 @@ pub fn enemies(rec: &Json) -> Option<&Json> {
 }
 
 pub fn held(rec: &Json) -> bool {
-    rec.get("held").and_then(Json::as_bool) == Some(true)
+    rec.get("can_be_used").and_then(Json::as_bool) == Some(false)
+}
+
+pub fn cannot_be_used_reason(rec: &Json) -> Option<&str> {
+    rec.get("cannot_be_used_reason").and_then(Json::as_str)
 }
 
 fn wall_map<'a>(key: &str, rec: &'a Json) -> Option<&'a str> {
@@ -365,14 +369,18 @@ mod tests {
         e.put("zone", z);
         let mut can: Json = cur.get("can_have").unwrap().clone();
         can.put("enemies", e);
-        let rec: Json = Json::obj().with("targets", Json::Arr(vec![t])).with("can_have", can).with("held", Json::Bool(held(cur)));
+        let rec: Json = Json::obj()
+            .with("targets", Json::Arr(vec![t]))
+            .with("can_have", can)
+            .with("can_be_used", Json::Bool(!held(cur)))
+            .with("cannot_be_used_reason", cannot_be_used_reason(cur).map(Json::from).unwrap_or(Json::Null));
         let req: Json = Json::obj().with("op", "update".into()).with("id", id.as_str().into()).with("version", version(&p).as_str().into()).with("record", rec);
         let out: Json = edit(&p, &req).unwrap();
         let saved: &Json = out.get("record").unwrap();
         assert_eq!(out.get("changed"), Some(&Json::Bool(true)));
         assert_eq!(against_the_schema(saved), Vec::<String>::new(), "{id} saved");
         for (f, x) in cur.as_obj().unwrap() {
-            if !["targets", "can_have", "held"].contains(&f.as_str()) {
+            if !["targets", "can_have", "can_be_used", "cannot_be_used_reason"].contains(&f.as_str()) {
                 assert_eq!(saved.get(f), Some(x), "{f}");
             }
         }
@@ -392,7 +400,7 @@ mod tests {
 
     #[test]
     fn a_game_wall_with_a_hash_is_not_a_built_wall() {
-        let r: Json = json::parse(r#"{"map":"KokiriForest","targets":[{"kind":"wall","style":"enemy_barrier_01","hash":"00000000000000aa","map":"KokiriForest_Adult"}],"can_have":{"enemies":{"guard_kind":null,"more_kind":null,"zone":null}},"held":true}"#).unwrap();
+        let r: Json = json::parse(r#"{"map":"KokiriForest","targets":[{"kind":"wall","style":"enemy_barrier_01","hash":"00000000000000aa","map":"KokiriForest_Adult"}],"can_have":{"enemies":{"guard_kind":null,"more_kind":null,"zone":null}},"can_be_used":false,"cannot_be_used_reason":"test"}"#).unwrap();
         assert!(wall(&r).is_none());
         assert!(enemies(&r).is_some() && held(&r));
         assert!(matches_map("KokiriForest/x", &r, "KokiriForest_Child"));

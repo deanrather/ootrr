@@ -745,16 +745,14 @@ function emCtxOpen(clientX, clientY, x, y) {
         const twin = typeof gedTwinMap === "function" ? gedTwinMap((w && w.map) || S.map.name) : null;
         if (twin) emCtxItem(menu, `Copy to ${twin.age}`, () => { gedAddOff(); gedCopyToAge(gt); }, GED.busy || EM.busy);
       }
-      emCtxItem(menu, gt.held ? "Un-hold gate" : "Hold gate", () => {
-        const want = !gt.held;
-        if (!want) {
-          const nn = gt.id.slice("extra/gate_".length), reqId = `extra/gate/${nn}/0`;
-          if (!(EM.baseRows || []).some(p => p && p.id === reqId)) {
-            GED.msg = `Cannot un-hold ${gt.id.replace("extra/", "")}: the randomizer requires placement ${reqId} when un-held.`;
-            emInfo(); return;
-          }
+      emCtxItem(menu, gt.held ? "Enable gate (can be used)" : "Disable gate (not used)", () => {
+        const use = !!gt.held;
+        if (use && !emGuards(gt).length) {
+          GED.msg = `Cannot enable ${gt.id.replace("extra/", "")}: add at least one guard first.`;
+          emInfo(); return;
         }
-        gedRun(gt.id, { held: want }, want ? "held the gate (not built yet)" : "un-held the gate (built)");
+        const reason = use ? null : ((rec && rec.cannot_be_used_reason) || "not ready yet");
+        gedRun(gt.id, { can_be_used: use, cannot_be_used_reason: reason }, use ? "enabled the gate (can_be_used)" : "disabled the gate (not used)");
       }, GED.busy);
       menu.append(el("div", { className: "ctx-sep" }));
       emCtxItem(menu, isChest ? "Delete chest gate" : "Delete gate", () => {

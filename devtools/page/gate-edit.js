@@ -12,18 +12,19 @@ const gedMapName = () => (typeof S !== "undefined" && S.map ? S.map.name : "");
 const GED_STYLE = "enemy_barrier_08";
 const GED_ENEMIES = ["guard_kind", "more_kind", "zone"];
 const gedWallAt = rec => (rec && Array.isArray(rec.targets) ? rec.targets.findIndex(t => t && t.kind === "wall" && !t.hash) : -1);
+const gedIsUnused = rec => !!(rec && rec.can_be_used === false);
 function gedWall(rec) {
   const i = gedWallAt(rec);
   if (i < 0) return null;
   const e = (rec.can_have && rec.can_have.enemies) || {};
-  return { ...rec.targets[i], guard_kind: e.guard_kind ?? null, more_kind: e.more_kind ?? null, zone: e.zone ?? null, held: !!rec.held };
+  return { ...rec.targets[i], guard_kind: e.guard_kind ?? null, more_kind: e.more_kind ?? null, zone: e.zone ?? null, held: gedIsUnused(rec), can_be_used: !gedIsUnused(rec), cannot_be_used_reason: rec.cannot_be_used_reason ?? null };
 }
 const gedChestAt = rec => (rec && Array.isArray(rec.targets) && rec.targets.length === 1 && rec.targets[0] && rec.targets[0].kind === "chest" ? 0 : -1);
 function gedChest(rec) {
   const i = gedChestAt(rec);
   if (i < 0) return null;
   const e = (rec.can_have && rec.can_have.enemies) || {};
-  return { ...rec.targets[i], guard_kind: e.guard_kind ?? null, more_kind: e.more_kind ?? null, zone: e.zone ?? null, held: !!rec.held };
+  return { ...rec.targets[i], guard_kind: e.guard_kind ?? null, more_kind: e.more_kind ?? null, zone: e.zone ?? null, held: gedIsUnused(rec), can_be_used: !gedIsUnused(rec), cannot_be_used_reason: rec.cannot_be_used_reason ?? null };
 }
 const gedTarget = rec => gedWall(rec) || gedChest(rec);
 const gedEnemies = rec => (rec && rec.can_have && rec.can_have.enemies) || {};
@@ -36,7 +37,13 @@ function gedFocus(p) {
   if (typeof changed === "function") changed();
 }
 function gedWallParts(rec) {
-  const out = { targets: gedCopy((rec && rec.targets) || []), can_have: gedCopy((rec && rec.can_have) || {}), held: !!(rec && rec.held) };
+  const unused = gedIsUnused(rec);
+  const out = {
+    targets: gedCopy((rec && rec.targets) || []),
+    can_have: gedCopy((rec && rec.can_have) || {}),
+    can_be_used: !unused,
+    cannot_be_used_reason: unused ? ((rec && rec.cannot_be_used_reason) || "held out of build") : null,
+  };
   if (rec && "shut_in" in rec) out.shut_in = !!rec.shut_in;
   return out;
 }
@@ -46,8 +53,17 @@ function gedWallRecord(rec, patch) {
   const t = chest ? { ...out.targets[i] } : { kind: "wall", style: GED_STYLE, ...(out.targets[i] || {}) };
   const e = { guard_kind: null, more_kind: null, ...(out.can_have.enemies || {}) };
   for (const [k, v] of Object.entries(patch)) {
-    if (k === "held") out.held = !!v;
-    else if (k === "shut_in") out.shut_in = !!v;
+    if (k === "held") {
+      out.can_be_used = !v;
+      out.cannot_be_used_reason = v ? (out.cannot_be_used_reason || "held out of build") : null;
+    } else if (k === "can_be_used") {
+      out.can_be_used = !!v;
+      if (out.can_be_used) out.cannot_be_used_reason = null;
+      else if (!out.cannot_be_used_reason) out.cannot_be_used_reason = "held out of build";
+    } else if (k === "cannot_be_used_reason") {
+      out.cannot_be_used_reason = v || null;
+    } else if (k === "shut_in") out.shut_in = !!v;
+    else if (k === "watches" || k === "can_be_swapped" || k === "cannot_be_swapped_reason") out[k] = gedCopy(v);
     else if (GED_ENEMIES.includes(k)) e[k] = gedCopy(v);
     else t[k] = gedCopy(v);
   }
@@ -701,7 +717,7 @@ function gedSync(r, j) {
 function gedNewText(name, base, map, a, b, spot, z) {
   const zone = `{"center": ${gedPt(z.center)}, "half": ${gedPt(z.half)}, "height": ${gedF(z.height)}, "yaw": ${gedF(z.yaw)}}`;
   const wall = `{"kind": "wall", "style": "${GED_STYLE}", "name": ${JSON.stringify(name)}, "map": ${JSON.stringify(map)}, "walls": [[${gedPt(a)}, ${gedPt(b)}]], "sink": 0.0, "radius": ${gedF(z.radius)}, "loose": [], "scale": 1.0, "closed_forest_only": false, "spot": ${gedPt(spot)}}`;
-  return `{"source": "extra", "setting": "enemy_gates", "map": ${JSON.stringify(base)}, "room": null, "module": null, "timed": false, "opens": null, "watches": [], "targets": [${wall}], "locks": [], "can_have": {"enemies": {"guard_kind": null, "more_kind": null, "zone": ${zone}}}, "can_be_swapped": false, "cannot_be_swapped_reason": "new gate: held, not built until released", "challenge": null, "special": null, "held": true}`;
+  return `{"source": "extra", "setting": "enemy_gates", "map": ${JSON.stringify(base)}, "room": null, "module": null, "timed": false, "opens": null, "watches": [], "targets": [${wall}], "locks": [], "can_have": {"enemies": {"guard_kind": null, "more_kind": null, "zone": ${zone}}}, "can_be_swapped": false, "cannot_be_swapped_reason": "new gate: not verified yet", "challenge": null, "special": null, "can_be_used": false, "cannot_be_used_reason": "new gate: not verified yet"}`;
 }
 
 function gedById(root, id) {
@@ -1028,9 +1044,11 @@ async function gedCopyToAge(gt) {
     const gj = await get("/api/gates?map=" + encodeURIComponent(base));
     const draft = gedCopy(rec);
     draft.watches = [];
-    draft.held = true;
+    delete draft.held;
+    draft.can_be_used = false;
+    draft.cannot_be_used_reason = "new gate: not verified yet";
     draft.can_be_swapped = false;
-    draft.cannot_be_swapped_reason = "new gate: held, not built until released";
+    draft.cannot_be_swapped_reason = "new gate: not verified yet";
     if (Array.isArray(draft.targets) && draft.targets[0]) draft.targets[0].map = twin.to;
     const added = await post("/api/gates/edit", { op: "add", version: gj.version, raw: JSON.stringify(draft) });
     newId = added.id;
@@ -1054,7 +1072,7 @@ async function gedCopyToAge(gt) {
       }
     }
     const watches = copiedIds.map(pid => ({ placement: pid, reads: ["Dead", "Logic_Alive"], counted: true }));
-    const finalPatch = { watches, held: !copiedIds.length };
+    const finalPatch = { watches, can_be_used: !!copiedIds.length, cannot_be_used_reason: copiedIds.length ? null : "new gate: no guards copied" };
     if (copiedIds.length) {
       finalPatch.can_be_swapped = true;
       finalPatch.cannot_be_swapped_reason = null;
@@ -1103,23 +1121,32 @@ function gedMetaControls(gt, box) {
 }
 
 function gedHeldBox(gt, box, held) {
-  const heldCb = el("input", { type: "checkbox", id: "ged-held", checked: held, disabled: GED.busy, title: "Held gates stay gray and dashed until a placement extra/gate/NN/0 exists to release them" });
-  heldCb.addEventListener("change", () => {
-    const want = heldCb.checked;
-    if (!want) {
-      const nn = gt.id.startsWith("extra/gate_") ? gt.id.slice("extra/gate_".length) : "";
-      const reqId = nn ? `extra/gate/${nn}/0` : "";
-      const hasOwnSlot = !!reqId && (EM.baseRows || []).some(r => r && r.id === reqId);
-      if (!hasOwnSlot) {
-        heldCb.checked = true;
-        GED.msg = `Cannot un-hold ${gt.id.replace("extra/", "")}: the randomizer requires placement ${reqId || "extra/gate/NN/0"} when un-held.`;
+  const rec = GED.recs[gt.id];
+  const cb = el("input", { type: "checkbox", id: "ged-held", checked: !held, disabled: GED.busy, title: "Unchecked gates (can_be_used: false) stay gray and dashed and are not built into seeds" });
+  cb.addEventListener("change", () => {
+    const use = cb.checked;
+    if (use) {
+      const nGuards = typeof emGuards === "function" ? emGuards(gt).length : (gt.watches || []).length;
+      if (!nGuards) {
+        cb.checked = false;
+        GED.msg = `Cannot enable ${gt.id.replace("extra/", "")}: add at least one guard first.`;
         emInfo();
         return;
       }
     }
-    gedRun(gt.id, { held: want }, want ? "held the gate (not built yet)" : "un-held the gate (built)");
+    const reason = use ? null : ((rec && rec.cannot_be_used_reason) || "not ready yet");
+    gedRun(gt.id, { can_be_used: use, cannot_be_used_reason: reason }, use ? "enabled the gate (can_be_used)" : "disabled the gate (not used)");
   });
-  box.append(el("label", { style: "display:block;margin-top:4px" }, heldCb, el("span", { textContent: " Held (not built yet)" })));
+  box.append(el("label", { style: "display:block;margin-top:4px" }, cb, el("span", { textContent: " Can be used (built in seeds)" })));
+  if (held) {
+    const rInp = el("input", { type: "text", id: "ged-unused-reason", value: (rec && rec.cannot_be_used_reason) || "", placeholder: "Why this gate cannot be used yet", disabled: GED.busy, style: "width:100%;margin:2px 0 4px" });
+    rInp.addEventListener("change", () => {
+      const next = rInp.value.trim();
+      if (!next) { GED.msg = "cannot_be_used_reason cannot be empty when can_be_used is false."; emInfo(); return; }
+      gedRun(gt.id, { can_be_used: false, cannot_be_used_reason: next }, "updated cannot_be_used_reason");
+    });
+    box.append(el("div", { className: "soft", style: "font-size:11px" }, el("span", { textContent: "Reason: " }), rInp));
+  }
 }
 
 function gedControls(gt, box) {

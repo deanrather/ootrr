@@ -202,7 +202,7 @@ mod tests {
     #[test]
     fn a_zone_resolves_primary_gate_slot_and_held_spot_like_gates_rs() {
         let d: PB = dir("parity");
-        let g: String = r#"{"extra/gate_01":{"watches":[{"placement":"a_hand","reads":["Dead"],"counted":true}],"targets":[{"kind":"wall","style":"enemy_barrier_08","map":"M_Child","spot":[5.0,5.0,6.0],"walls":[[[0.0,5.0,0.0],[10.0,5.0,0.0]]]}],"can_have":{"enemies":{"guard_kind":null,"more_kind":null,"zone":{"center":[5.0,5.0,10.0],"half":[2.0,2.0],"height":8.0,"yaw":0.0}}},"held":true},"extra/gate_02":{"targets":[{"kind":"wall","style":"enemy_barrier_08","map":"M_Child","walls":[[[0.0,5.0,0.0],[10.0,5.0,0.0]]]}],"held":false}}"#.to_string();
+        let g: String = r#"{"extra/gate_01":{"watches":[{"placement":"a_hand","reads":["Dead"],"counted":true}],"targets":[{"kind":"wall","style":"enemy_barrier_08","map":"M_Child","spot":[5.0,5.0,6.0],"walls":[[[0.0,5.0,0.0],[10.0,5.0,0.0]]]}],"can_have":{"enemies":{"guard_kind":null,"more_kind":null,"zone":{"center":[5.0,5.0,10.0],"half":[2.0,2.0],"height":8.0,"yaw":0.0}}},"can_be_used":false,"cannot_be_used_reason":"test"},"extra/gate_02":{"targets":[{"kind":"wall","style":"enemy_barrier_08","map":"M_Child","walls":[[[0.0,5.0,0.0],[10.0,5.0,0.0]]]}],"can_be_used":true,"cannot_be_used_reason":null}}"#.to_string();
         let p: String = r#"[{"id":"a_hand","gate":"extra/gate_01","origin":"hand","pos":[5.0,5.0,-4.0]},{"id":"extra/gate/02/0","origin":"hand","pos":[5.0,5.0,6.0]},{"id":"a_other","gate":"extra/gate_02","origin":"hand","pos":[5.0,5.0,-4.0]}]"#.to_string();
         fs::write(d.join("data").join("gates.json"), g).unwrap();
         fs::write(d.join("data").join("enemy_placements.json"), p).unwrap();

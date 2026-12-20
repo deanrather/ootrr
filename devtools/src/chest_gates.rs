@@ -245,7 +245,8 @@ pub fn draft(gates: &Json, places: &Json, loc: &str, hash: u64, sides: &[Side], 
             .with("cannot_be_swapped_reason", Json::Null)
             .with("challenge", challenge.clone())
             .with("special", Json::Null)
-            .with("held", Json::Bool(true));
+            .with("can_be_used", Json::Bool(false))
+            .with("cannot_be_used_reason", "new chest gate: not verified yet".into());
         let place: Json = Json::obj()
             .with("id", spot.as_str().into())
             .with("hash", Json::Null)
@@ -545,7 +546,7 @@ mod tests {
         assert_eq!(ids, ["extra/gate_10", "extra/gate_11"], "the next id after both gates and orphan guard spots");
         let (_, c): &(String, Json) = &d.gates[0];
         let keys: Vec<&str> = c.as_obj().unwrap().iter().map(|e| e.0.as_str()).collect();
-        assert_eq!(keys, ["source", "setting", "map", "room", "module", "timed", "opens", "watches", "targets", "locks", "can_have", "can_be_swapped", "cannot_be_swapped_reason", "challenge", "special", "held"]);
+        assert_eq!(keys, ["source", "setting", "map", "room", "module", "timed", "opens", "watches", "targets", "locks", "can_have", "can_be_swapped", "cannot_be_swapped_reason", "challenge", "special", "can_be_used", "cannot_be_used_reason"]);
         assert_eq!(c.get("map").and_then(Json::as_str), Some("ZoraRiver"));
         assert_eq!(c.get("opens"), Some(&js::parse(r#"{"locations": ["ZR Open Grotto Chest"], "exits": [], "entries": []}"#).unwrap()));
         assert_eq!(c.get("targets"), Some(&js::parse(r#"[{"kind": "chest", "name": "ZR Open Grotto Chest", "map": "ZoraRiver_Child", "hash": "7aa8000000000001", "pos": [1.0, 2.0, 3.0]}]"#).unwrap()));
@@ -553,7 +554,7 @@ mod tests {
         let e: &Json = c.get("can_have").and_then(|x| x.get("enemies")).unwrap();
         assert_eq!(e.get("guard_kind").and_then(Json::as_str), Some(GUARD));
         assert_eq!(e.get("zone"), Some(&js::parse(r#"{"center": [1.0, 2.0, 3.0], "half": [8.0, 8.0], "height": 8.0, "yaw": 0.0}"#).unwrap()));
-        assert_eq!(c.get("held"), Some(&Json::Bool(true)));
+        assert_eq!(c.get("can_be_used"), Some(&Json::Bool(false)));
         assert_eq!(c.get("challenge").and_then(Json::as_str), Some("zr_open_grotto_chest"));
         assert_eq!(d.gates[1].1.get("challenge"), c.get("challenge"));
         assert_eq!(d.gates[1].1.get("targets").and_then(|t| t.as_arr()).and_then(|t| t[0].get("map")).and_then(Json::as_str), Some(ZR_ADULT));
@@ -594,7 +595,7 @@ mod tests {
             }
         }
         let before: String = fs::read_to_string(&f.gates_at).unwrap();
-        let req: Json = Json::obj().with("op", "update".into()).with("id", id.as_str().into()).with("version", ver(&f.gates_at).into()).with("record", Json::obj().with("held", Json::Bool(false)).with("opens", Json::Null));
+        let req: Json = Json::obj().with("op", "update".into()).with("id", id.as_str().into()).with("version", ver(&f.gates_at).into()).with("record", Json::obj().with("can_be_used", Json::Bool(true)).with("cannot_be_used_reason", Json::Null).with("opens", Json::Null));
         let no: Fail = crate::gates::edit_checked(&f.gates_at, &req, &mut check).unwrap_err();
         println!("WALL refusal: {}", no.msg);
         assert!(no.status == 400 && no.msg.contains(&format!("{} {id}: refused opens_nothing (refusal 7)", ed::GATES_FILE)), "{no:?}");
@@ -666,7 +667,7 @@ mod tests {
         let recs: Json = js::parse(&after.gates).unwrap();
         let c: Vec<&Json> = ids.iter().map(|id| recs.get(id).unwrap()).collect();
         assert_eq!(c[0].get("challenge"), c[1].get("challenge"));
-        assert_eq!(c[0].get("held"), Some(&Json::Bool(true)));
+        assert_eq!(c[0].get("can_be_used"), Some(&Json::Bool(false)));
         for id in &ids {
             let n: &str = id.strip_prefix(GATE).unwrap();
             assert!(data.placement(&format!("{SPOT}{n}/0")).is_some_and(|p| p.gate.as_deref() == Some(id.as_str())), "{id}");

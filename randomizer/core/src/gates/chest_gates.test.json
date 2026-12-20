@@ -8,7 +8,7 @@
       "targets": [{ "kind": "chest", "name": "Zora's River, the open grotto chest", "map": "ZoraRiver_Child", "hash": "7aa865b1d1bc6070" }],
       "locks": [],
       "can_have": { "enemies": { "guard_kind": "Enemy_Lizalfos", "more_kind": null, "zone": { "center": [-16.2, 73.73, 28.3], "half": [3.5, 3.5], "height": 8.0, "yaw": 0.0 } } },
-      "held": false
+      "can_be_used": true, "cannot_be_used_reason": null
     },
     "extra/gate_44": {
       "source": "extra", "setting": "enemy_gates", "map": "ZoraRiver", "room": null, "module": null, "timed": false,
@@ -18,7 +18,7 @@
       "targets": [{ "kind": "chest", "name": "Zora's River, the open grotto chest", "map": "ZoraRiver_Adult", "hash": "7aa865b1d1bc6070" }],
       "locks": [],
       "can_have": { "enemies": { "guard_kind": "Enemy_Lizalfos", "more_kind": null, "zone": { "center": [-16.2, 73.73, 28.3], "half": [3.5, 3.5], "height": 8.0, "yaw": 0.0 } } },
-      "held": false
+      "can_be_used": true, "cannot_be_used_reason": null
     },
     "extra/gate_45": {
       "source": "extra", "setting": "enemy_gates", "map": "InsideTheDekuTree", "room": 4, "module": null, "timed": false,
@@ -28,7 +28,7 @@
       "targets": [{ "kind": "chest", "name": "Inside the Deku Tree, the basement chest", "map": "InsideTheDekuTree", "hash": "b2df4cb474484f29" }],
       "locks": [],
       "can_have": { "enemies": { "guard_kind": "Enemy_Stalfos", "more_kind": null, "zone": { "center": [-11.0, 78.38, -11.2], "half": [3.5, 3.5], "height": 8.0, "yaw": 0.0 } } },
-      "held": false
+      "can_be_used": true, "cannot_be_used_reason": null
     },
     "extra/gate_46": {
       "source": "extra", "setting": "enemy_gates", "map": "KakarikoVillage", "room": null, "module": null, "timed": false,
@@ -38,7 +38,7 @@
       "targets": [{ "kind": "chest", "name": "Kakariko, the open grotto chest", "map": "KakarikoVillage_Child", "hash": "b30e25a1c5e03c1e" }],
       "locks": [],
       "can_have": { "enemies": { "guard_kind": "Enemy_Stalfos", "more_kind": null, "zone": { "center": [-40.3, 78.72, 11.9], "half": [3.5, 3.5], "height": 8.0, "yaw": 0.0 } } },
-      "held": false
+      "can_be_used": true, "cannot_be_used_reason": null
     },
     "extra/gate_47": {
       "source": "extra", "setting": "enemy_gates", "map": "KakarikoVillage", "room": null, "module": null, "timed": false,
@@ -48,7 +48,7 @@
       "targets": [{ "kind": "chest", "name": "Kakariko, the open grotto chest", "map": "KakarikoVillage_Adult", "hash": "b30e25a1c5e03c1e" }],
       "locks": [],
       "can_have": { "enemies": { "guard_kind": "Enemy_Stalfos", "more_kind": null, "zone": { "center": [-40.3, 78.72, 11.9], "half": [3.5, 3.5], "height": 8.0, "yaw": 0.0 } } },
-      "held": false
+      "can_be_used": true, "cannot_be_used_reason": null
     }
   },
   "placements": [

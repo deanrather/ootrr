@@ -111,6 +111,17 @@ fn build(d: &ed::Data) -> Res<Vec<Gate>> {
         while let Some(p) = d.placement(&format!("extra/gate/{n:02}/{}", spots.len())) {
             spots.push(f3(p.pos));
         }
+        let mut watched_kind: Option<String> = None;
+        if spots.is_empty() {
+            for gw in &dg.watches {
+                if let Some(p) = d.placement(&gw.placement) {
+                    spots.push(f3(p.pos));
+                    if watched_kind.is_none() && p.source != ed::Source::Vanilla {
+                        watched_kind = Some(p.kind.clone());
+                    }
+                }
+            }
+        }
         let own: Option<[f32; 3]> = match &dg.barrier {
             Some(b) if dg.held || l.guard_kind.is_none() => b.spot,
             Some(_) => None,
@@ -119,7 +130,7 @@ fn build(d: &ed::Data) -> Res<Vec<Gate>> {
         let (spot, more): (&[f32; 3], &[[f32; 3]]) = match (spots.split_first(), own.as_ref()) {
             (Some((s, m)), _) => (s, m),
             (None, Some(s)) => (s, &[]),
-            (None, None) => return Err(E::Msg(format!("{w}: no placement extra/gate/{n:02}/0 for the first guard"))),
+            (None, None) => return Err(E::Msg(format!("{w}: no watched guard placement for the first guard"))),
         };
         let ((a, b0), rest, sink, radius, loose, scale, closed): (([f64; 3], [f64; 3]), &[([f64; 3], [f64; 3])], f64, f64, &[[f64; 3]], f64, bool) = match &dg.barrier {
             Some(b) => {
@@ -147,7 +158,7 @@ fn build(d: &ed::Data) -> Res<Vec<Gate>> {
             also: rest.iter().map(|(x, y)| (f3(*x), f3(*y))).collect(),
             sink: sink as f32,
             radius: radius as f32,
-            new_kind: l.guard_kind.clone().unwrap_or_default(),
+            new_kind: l.guard_kind.clone().or(watched_kind).unwrap_or_default(),
             more_kind: l.more_kind.clone().unwrap_or_default(),
             loose: loose.iter().map(|p| f3(*p)).collect(),
             scale: scale as f32,
@@ -620,7 +631,7 @@ mod tests {
 
     #[test]
     fn a_gate_from_the_editor_parses_and_is_held_out() {
-        let g99: &str = r#""extra/gate_99": {"source": "extra", "setting": "enemy_gates", "map": "SacredForestMeadow", "room": null, "module": null, "timed": false, "opens": null, "watches": [], "targets": [{"kind": "wall", "style": "enemy_barrier_08", "name": "t19", "map": "SacredForestMeadow_Child", "walls": [[[-8.13, 114.46, -82.57], [-5.03, 114.47, -82.57]]], "sink": 0.0, "radius": 10.0, "loose": [], "scale": 1.0, "closed_forest_only": false, "spot": [-6.5, 114.5, -70.0]}], "locks": [], "can_have": {"enemies": {"guard_kind": null, "more_kind": null, "zone": {"center": [-6.4, 103.81, -53.4], "half": [10.0, 10.0], "height": 8.0, "yaw": 0.0}}}, "can_be_swapped": false, "cannot_be_swapped_reason": "new gate, no guard yet", "challenge": null, "special": null, "held": true}"#;
+        let g99: &str = r#""extra/gate_99": {"source": "extra", "setting": "enemy_gates", "map": "SacredForestMeadow", "room": null, "module": null, "timed": false, "opens": null, "watches": [], "targets": [{"kind": "wall", "style": "enemy_barrier_08", "name": "t19", "map": "SacredForestMeadow_Child", "walls": [[[-8.13, 114.46, -82.57], [-5.03, 114.47, -82.57]]], "sink": 0.0, "radius": 10.0, "loose": [], "scale": 1.0, "closed_forest_only": false, "spot": [-6.5, 114.5, -70.0]}], "locks": [], "can_have": {"enemies": {"guard_kind": null, "more_kind": null, "zone": {"center": [-6.4, 103.81, -53.4], "half": [10.0, 10.0], "height": 8.0, "yaw": 0.0}}}, "can_be_swapped": false, "cannot_be_swapped_reason": "new gate, no guard yet", "challenge": null, "special": null, "can_be_used": false, "cannot_be_used_reason": "new gate, no guard yet"}"#;
         let base: &str = ed::GATES.trim_end().strip_suffix('}').unwrap().trim_end();
         let text: String = format!("{base},\n{g99}\n}}");
         let d: ed::Data = ed::Data::parse(ed::KINDS, ed::PLACEMENTS, &text).unwrap();
@@ -697,7 +708,7 @@ mod tests {
         let named: &str = r#"{"locations": ["Somewhere"], "exits": [], "entries": []}"#;
         let base: &str = ed::GATES.trim_end().strip_suffix('}').unwrap().trim_end();
         for (opens, held) in [(none, true), (empty, true), (named, false)] {
-            let g97: String = format!(r#""extra/gate_97": {{"source": "extra", "setting": "enemy_gates", "map": "SacredForestMeadow", "room": null, "module": null, "timed": false, "opens": {opens}, "watches": [], "targets": [{{"kind": "wall", "style": "enemy_barrier_08", "name": "t97", "map": "SacredForestMeadow_Child", "walls": [[[-8.13, 114.46, -82.57], [-5.03, 114.47, -82.57]]], "sink": 0.0, "radius": 10.0, "loose": [], "scale": 1.0, "closed_forest_only": false, "spot": [-6.5, 114.5, -70.0]}}], "locks": [], "can_have": {{"enemies": {{"guard_kind": null, "more_kind": null, "zone": null}}}}, "can_be_swapped": false, "cannot_be_swapped_reason": "test gate", "challenge": null, "special": null, "held": false}}"#);
+            let g97: String = format!(r#""extra/gate_97": {{"source": "extra", "setting": "enemy_gates", "map": "SacredForestMeadow", "room": null, "module": null, "timed": false, "opens": {opens}, "watches": [], "targets": [{{"kind": "wall", "style": "enemy_barrier_08", "name": "t97", "map": "SacredForestMeadow_Child", "walls": [[[-8.13, 114.46, -82.57], [-5.03, 114.47, -82.57]]], "sink": 0.0, "radius": 10.0, "loose": [], "scale": 1.0, "closed_forest_only": false, "spot": [-6.5, 114.5, -70.0]}}], "locks": [], "can_have": {{"enemies": {{"guard_kind": null, "more_kind": null, "zone": null}}}}, "can_be_swapped": false, "cannot_be_swapped_reason": "test gate", "challenge": null, "special": null, "can_be_used": true, "cannot_be_used_reason": null}}"#);
             let t: Res<ed::Data> = ed::Data::parse(ed::KINDS, ed::PLACEMENTS, &format!("{base},\n{g97}\n}}"));
             if opens != named {
                 let e: String = t.unwrap_err().to_string();
@@ -723,7 +734,7 @@ mod tests {
         assert_eq!(vec3(a_none, "Rotate"), Some([0.0, 0.0, 0.0]));
         assert_eq!(a_none, a_zero);
 
-        let g98: &str = r#""extra/gate_98": {"source": "extra", "setting": "enemy_gates", "map": "SacredForestMeadow", "room": null, "module": null, "timed": false, "opens": null, "watches": [], "targets": [{"kind": "wall", "style": "enemy_barrier_08", "name": "t98", "map": "SacredForestMeadow_Child", "walls": [[[-8.13, 114.46, -82.57], [-5.03, 114.47, -82.57]]], "sink": 0.0, "radius": 10.0, "loose": [], "scale": 1.0, "closed_forest_only": false, "spot": [-6.5, 114.5, -70.0]}], "locks": [], "can_have": {"enemies": {"guard_kind": null, "more_kind": null, "zone": {"center": [-6.4, 103.81, -53.4], "half": [10.0, 10.0], "height": 8.0, "yaw": 0.75}}}, "can_be_swapped": false, "cannot_be_swapped_reason": "test gate", "challenge": null, "special": null, "held": true}"#;
+        let g98: &str = r#""extra/gate_98": {"source": "extra", "setting": "enemy_gates", "map": "SacredForestMeadow", "room": null, "module": null, "timed": false, "opens": null, "watches": [], "targets": [{"kind": "wall", "style": "enemy_barrier_08", "name": "t98", "map": "SacredForestMeadow_Child", "walls": [[[-8.13, 114.46, -82.57], [-5.03, 114.47, -82.57]]], "sink": 0.0, "radius": 10.0, "loose": [], "scale": 1.0, "closed_forest_only": false, "spot": [-6.5, 114.5, -70.0]}], "locks": [], "can_have": {"enemies": {"guard_kind": null, "more_kind": null, "zone": {"center": [-6.4, 103.81, -53.4], "half": [10.0, 10.0], "height": 8.0, "yaw": 0.75}}}, "can_be_swapped": false, "cannot_be_swapped_reason": "test gate", "challenge": null, "special": null, "can_be_used": false, "cannot_be_used_reason": "test gate"}"#;
         let base: &str = ed::GATES.trim_end().strip_suffix('}').unwrap().trim_end();
         let src: String = format!("{base},\n{g98}\n}}");
         let d: ed::Data = ed::Data::parse(ed::KINDS, ed::PLACEMENTS, &src).unwrap();
@@ -2372,7 +2383,7 @@ mod tests {
                     let r: String = room.map_or("null".to_string(), |x| x.to_string());
                     let dir: &str = folder(m);
                     gates.push(format!(
-                        r#""extra/gate_{n}": {{ "source": "extra", "setting": "enemy_gates", "map": "{dir}", "room": {r}, "module": null, "timed": false, "opens": {{ "locations": [{name:?}], "exits": [], "entries": [] }}, "watches": [{{ "placement": "extra/gate/{n}/0", "reads": ["Dead", "Logic_Alive"], "counted": true }}], "targets": [{{ "kind": "chest", "name": {name:?}, "map": "{m}", "hash": "{h:016x}" }}], "locks": [], "can_have": {{ "enemies": {{ "guard_kind": "{kind}", "more_kind": null, "zone": {{ "center": [{:.3}, {:.3}, {:.3}], "half": [3.5, 3.5], "height": 8.0, "yaw": 0.0 }} }} }}, "can_be_swapped": true, "cannot_be_swapped_reason": null, "challenge": null, "special": null, "held": false }}"#,
+                        r#""extra/gate_{n}": {{ "source": "extra", "setting": "enemy_gates", "map": "{dir}", "room": {r}, "module": null, "timed": false, "opens": {{ "locations": [{name:?}], "exits": [], "entries": [] }}, "watches": [{{ "placement": "extra/gate/{n}/0", "reads": ["Dead", "Logic_Alive"], "counted": true }}], "targets": [{{ "kind": "chest", "name": {name:?}, "map": "{m}", "hash": "{h:016x}" }}], "locks": [], "can_have": {{ "enemies": {{ "guard_kind": "{kind}", "more_kind": null, "zone": {{ "center": [{:.3}, {:.3}, {:.3}], "half": [3.5, 3.5], "height": 8.0, "yaw": 0.0 }} }} }}, "can_be_swapped": true, "cannot_be_swapped_reason": null, "challenge": null, "special": null, "can_be_used": true, "cannot_be_used_reason": null }}"#,
                         zone[0], zone[1], zone[2], name = l.name
                     ));
                     places.push(format!(

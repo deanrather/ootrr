@@ -863,7 +863,8 @@ mod tests {
                 "can_have": {"enemies": {"guard_kind": null, "more_kind": null, "zone": {"center": [0.0, 0.0, 0.0], "half": [1.0, 1.0], "height": 4.0, "yaw": 0.0}}},
                 "can_be_swapped": true,
                 "cannot_be_swapped_reason": null,
-                "held": false
+                "can_be_used": true,
+                "cannot_be_used_reason": null
             },
             "extra/gate_07": {
                 "source": "extra",
@@ -880,7 +881,8 @@ mod tests {
                 "can_have": {"enemies": {"guard_kind": null, "more_kind": null, "zone": null}},
                 "can_be_swapped": false,
                 "cannot_be_swapped_reason": "needs fixing: held",
-                "held": true
+                "can_be_used": false,
+                "cannot_be_used_reason": "needs fixing: held"
             }
         }"#;
         fs::write(data_d.join("gates.json"), gates_json).unwrap();
