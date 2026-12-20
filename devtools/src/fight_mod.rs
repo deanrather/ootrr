@@ -79,7 +79,8 @@ fn build(rf: &mut Rf, r: &Rp) -> Res<Built> {
     if by_name(sr::parse(&raw)?) != by_name(made.entries.clone()) {
         return Err(E::Msg(format!("the built {} pack does not read back", r.enemy)));
     }
-    let near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
+    let mut near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
+    near.extend_from_slice(&made.peers);
     Ok(Built { enemy: r.enemy.clone(), base: r.base.clone(), raw, base_len: braw.len(), near, made })
 }
 
