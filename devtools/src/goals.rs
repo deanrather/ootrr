@@ -41,7 +41,7 @@ impl Tables {
     }
 
     pub fn has_gates_goal(&self) -> bool {
-        every_row_has(self.gates.as_ref(), "guards_can_be_swapped")
+        every_row_has(self.gates.as_ref(), "can_be_swapped")
     }
 
     pub fn no_goal(&self) -> Json {
@@ -121,7 +121,7 @@ mod tests {
     fn write(repo: &P, reason: &str) {
         fs::write(repo.join("data").join(PLACEMENTS), format!("[{{\"scope\":\"enemy\",\"spot_geometry_status\":\"{reason}\"}}]")).unwrap();
         fs::write(repo.join("data").join(KINDS), "{\"Enemy_Keese\":{\"can_be_randomly_placed\":true,\"can_be_hand_placed\":true}}").unwrap();
-        fs::write(repo.join("data").join(GATES), "{\"a/b\":{\"guards_can_be_swapped\":true}}").unwrap();
+        fs::write(repo.join("data").join(GATES), "{\"a/b\":{\"can_be_swapped\":true}}").unwrap();
     }
 
     fn geometry(t: &Tables) -> &str {

@@ -99,6 +99,7 @@ pub struct Api {
     control_pid: Mutex<Option<u32>>,
     placing: Mutex<()>,
     recoloring: Mutex<()>,
+    behavior_live: Mutex<()>,
     skinning: Mutex<()>,
     editing: Mutex<()>,
     page_dir: Option<PB>,
@@ -113,6 +114,7 @@ pub struct Api {
     score_port: Option<u16>,
     fight_mod: Option<PB>,
     fight_try: Option<crate::fight_try::Try>,
+    gate_try: crate::gate_try::GateTry,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -161,24 +163,32 @@ fn refs(v: &[String]) -> Vec<&str> {
     v.iter().map(String::as_str).collect()
 }
 
-fn is_longshot_get(path: &str) -> bool {
+fn is_data_edit_get(path: &str) -> bool {
     matches!(
         path,
-        "/api/warp"
-            | "/api/placements"
+        "/api/placements"
             | "/api/gates"
             | "/api/gates/zone-check"
             | "/api/gates/zone-new"
+            | "/api/gates/chests"
+            | "/api/gates/try"
             | "/api/enemies/placements"
             | "/api/enemies/gates"
             | "/api/enemies/goal"
             | "/api/enemies/kinds"
-            | "/api/enemies/fills"
-            | "/api/enemies/fill"
             | "/api/silver-rooms"
             | "/api/silver/targets"
             | "/api/gs/state"
             | "/api/gs/map"
+    )
+}
+
+fn is_longshot_get(path: &str) -> bool {
+    matches!(
+        path,
+        "/api/warp"
+            | "/api/enemies/fills"
+            | "/api/enemies/fill"
             | "/api/skin/recipes"
             | "/api/flags/live"
             | "/api/graph/live"
@@ -199,6 +209,7 @@ fn is_game_press(path: &str) -> bool {
             | "/api/live/select"
             | "/api/silver/game"
             | "/api/recolor/game"
+            | "/api/behavior/live"
             | "/api/skin/live"
             | "/api/editor/game"
     )
@@ -207,6 +218,23 @@ fn is_game_press(path: &str) -> bool {
 fn press_line(ms: i64, r: &Req, a: &Answer) -> String {
     let cut = |b: &[u8]| String::from_utf8_lossy(b).chars().take(PRESS_CHARS).collect::<String>().replace(['\r', '\n'], " ");
     format!("press {ms} {} {} -> {} {}", r.path, cut(&r.body), a.status, cut(&a.body))
+}
+
+fn is_data_edit_post(path: &str) -> bool {
+    matches!(
+        path,
+        "/api/placements/edit"
+            | "/api/gates/edit"
+            | "/api/gates/chest"
+            | "/api/gates/try"
+            | "/api/enemies/reshuffle"
+            | "/api/enemies/place"
+            | "/api/enemies/copy-age"
+            | "/api/enemies/room"
+            | "/api/silver-rooms"
+            | "/api/gs/save"
+            | "/api/gs/check-spot"
+    )
 }
 
 fn is_longshot_post(path: &str) -> bool {
@@ -219,26 +247,18 @@ fn is_longshot_post(path: &str) -> bool {
             | "/api/live/control"
             | "/api/silver/game"
             | "/api/recolor/game"
+            | "/api/behavior/live"
             | "/api/skin/live"
             | "/api/skin/recipes"
             | "/api/skin/mod"
             | "/api/ui/layout"
             | "/api/editor/game"
-            | "/api/placements/edit"
-            | "/api/gates/edit"
-            | "/api/enemies/reshuffle"
-            | "/api/enemies/place"
-            | "/api/enemies/copy-age"
-            | "/api/enemies/room"
-            | "/api/silver-rooms"
-            | "/api/gs/save"
-            | "/api/gs/check-spot"
     )
 }
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), layout: OnceLock::new(), kinds: OnceLock::new(), changes: Scan::default(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), flag_watch: Watcher::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), skinning: Mutex::new(()), editing: Mutex::new(()), page_dir: None, fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None), open_gen: AtomicU64::new(0), loc_names: Mutex::new(None), loc_build: Mutex::new(()), actors_index: Mutex::new(None), actors_build: Mutex::new(()), score_port: None, fight_mod: None, fight_try: None }
+        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), layout: OnceLock::new(), kinds: OnceLock::new(), changes: Scan::default(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), flag_watch: Watcher::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), behavior_live: Mutex::new(()), skinning: Mutex::new(()), editing: Mutex::new(()), page_dir: None, fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None), open_gen: AtomicU64::new(0), loc_names: Mutex::new(None), loc_build: Mutex::new(()), actors_index: Mutex::new(None), actors_build: Mutex::new(()), score_port: None, fight_mod: None, fight_try: None, gate_try: crate::gate_try::GateTry::new() }
     }
 
     pub fn with_score_port(mut self, port: Option<u16>) -> Api {
@@ -393,8 +413,15 @@ impl Api {
         self.remake_dir().and_then(|d| d.parent().map(P::to_path_buf))
     }
 
+    fn data_edit_on(&self) -> bool {
+        self.longshot_mod_on()
+            || self.current_data_dir().is_some_and(|dd| dd.join("enemy_placements.json").is_file() || dd.join("gates.json").is_file())
+    }
+
     fn require_enemy_repo_root(&self) -> Hr<PB> {
-        self.require_longshot_mod()?;
+        if !self.data_edit_on() {
+            return Err(Fail::new(404, "requires --data or --longshot-mod"));
+        }
         self.enemy_repo_root().ok_or_else(|| Fail::new(404, "no enemy data folder found"))
     }
 
@@ -520,7 +547,7 @@ impl Api {
     }
 
     fn silver_file(&self) -> Hr<PB> {
-        Ok(crate::silver_rooms::path(self.require_longshot_mod()?))
+        Ok(crate::silver_rooms::path(&self.require_enemy_repo_root()?))
     }
 
     fn silver_post(&self, j: &Json) -> Hr<Answer> {
@@ -655,6 +682,24 @@ impl Api {
         };
         let target: String = warp::target(&row);
         crate::recolor::execute(tools, &target, &op)
+    }
+
+    fn behavior_live(&self, j: &Json) -> Hr<Json> {
+        let no = |m: &str| Fail::new(409, m);
+        if !(self.desktop && self.look) {
+            return Err(no("this program isn't looking for a running game"));
+        }
+        let tools: &P = self.tools.as_deref().ok_or_else(|| no(warp::NEEDS_TOOLS))?;
+        if !warp::ls4ctl_of(tools).is_file() {
+            return Err(no("live behavior debugging needs tools/game/ls4ctl.py"));
+        }
+        let op: crate::fight_live::Op = crate::fight_live::parse(j)?;
+        let (row, _): (Row, String) = self.game_ctl(false)?;
+        let Ok(_guard) = self.behavior_live.try_lock() else {
+            return Err(no("a live behavior command is already running"));
+        };
+        let target: String = warp::target(&row);
+        crate::fight_live::execute(tools, &target, &op)
     }
 
     fn skin_live(&self, j: &Json) -> Hr<Json> {
@@ -813,6 +858,17 @@ impl Api {
 
     fn gates_file(&self) -> Hr<PB> {
         Ok(crate::gates::path(&self.require_enemy_repo_root()?))
+    }
+
+    fn chest_files(&self) -> Hr<crate::chest_gates::Files> {
+        let rk: PB = self.require_enemy_repo_root()?;
+        crate::chest_gates::Files::read(&rk).ok_or_else(|| Fail::new(404, "the enemy data folder needs enemy_placements.json and gates.json for chest gates"))
+    }
+
+    fn chest_game(&self) -> Hr<crate::chest_gates::Game> {
+        let game: Option<PB> = lock(&self.shown).as_ref().and_then(|s| s.game.clone());
+        let g: PB = game.ok_or_else(|| Fail::new(409, "no single game folder is open: chest gates are checked against the game files before they are saved"))?;
+        Ok(crate::chest_gates::Game::new(ootrr_core::romfs::Romfs::open(&g)?))
     }
 
     pub fn with_data_dir(self, data_dir: Option<PB>) -> Api {
@@ -1332,6 +1388,7 @@ impl Api {
             .with("desktop", self.desktop.into())
             .with("live", (self.desktop && self.look).into())
             .with("longshot_mod", self.longshot_mod_on().into())
+            .with("data_edit", self.data_edit_on().into())
             .with("open", g.is_some().into())
             .with("game", g.as_ref().map(|s| Json::from(s.name.as_str())).unwrap_or(Json::Null))
             .with("game_path", paths.game.as_str().into())
@@ -1346,6 +1403,9 @@ impl Api {
     fn get(&self, r: &Req) -> Hr<Answer> {
         if is_longshot_get(&r.path) {
             self.require_longshot_mod()?;
+        }
+        if is_data_edit_get(&r.path) && !self.data_edit_on() {
+            return Err(Fail::new(404, "requires --data or --longshot-mod"));
         }
         let p = |k: &str| r.param(k).ok_or_else(|| Fail::bad(&format!("{k} is missing")));
         Ok(match r.path.as_str() {
@@ -1631,6 +1691,16 @@ impl Api {
                 Answer::json(&crate::silver_rooms::list(&f, r.param("map"))?)
             }
             "/api/silver/targets" => Answer::json(&self.silver_targets(p("map")?)?),
+            "/api/gates/chests" => {
+                let map: &str = p("map")?;
+                if !warp::plain_name(map) {
+                    return Err(Fail::bad("that is not a map name"));
+                }
+                let _g: MutexGuard<()> = lock(&self.placing);
+                let f: crate::chest_gates::Files = self.chest_files()?;
+                let mut game: crate::chest_gates::Game = self.chest_game()?;
+                Answer::json(&crate::chest_gates::chests(&f, &mut game, map, r.param("guard_kind").unwrap_or(crate::chest_gates::GUARD))?)
+            }
             "/api/gates/zone-check" => {
                 let rk: PB = self.require_enemy_repo_root()?;
                 let c: [f32; 2] = crate::zone::nums(p("center")?, "center")?;
@@ -1644,6 +1714,7 @@ impl Api {
                 let s: [f32; 3] = crate::zone::nums(p("spot")?, "spot")?;
                 Answer::json(&crate::zone::fresh(a, b, s)?)
             }
+            "/api/gates/try" => Answer::json(&self.gate_try.status()),
             path if path.starts_with("/data/logic-graphs/ai/") && path.ends_with(".json") => {
                 let kind: &str = path.trim_start_matches("/data/logic-graphs/ai/").trim_end_matches(".json");
                 let mi: Option<usize> = self.with(|s| Ok(s.lib.mods.iter().enumerate().rev().find(|(_, m)| m.read(&format!("Pack/Actor/{kind}.pack.zs")).ok().flatten().is_some()).map(|(i, _)| i)))?;
@@ -1701,7 +1772,7 @@ impl Api {
                 }
                 Answer::json(&out)
             }
-            "/api/behavior/enemies" => Answer::json(&crate::fight::list(self.remake_dir().as_deref())),
+            "/api/behavior/enemies" => Answer::json(&crate::fight::list(self.fight_game().as_deref(), self.remake_dir().as_deref())),
             "/api/behavior/view" => fought(crate::fight::view(self.fight_game().as_deref(), self.remake_dir().as_deref(), p("enemy")?)?),
             "/api/behavior/try" => Answer::json(&self.fight_try.as_ref().map_or_else(|| crate::fight_try::shown("off", crate::fight_try::OFF, false), crate::fight_try::Try::get)),
             "/api/skins/enemies" => Answer::json(&self.with(|s| crate::skins::enemies(&mut s.lib, &mut s.skins))?),
@@ -1747,6 +1818,9 @@ impl Api {
     fn post(&self, r: &Req) -> Hr<Answer> {
         if is_longshot_post(&r.path) {
             self.require_longshot_mod()?;
+        }
+        if is_data_edit_post(&r.path) && !self.data_edit_on() {
+            return Err(Fail::new(404, "requires --data or --longshot-mod"));
         }
         if is_game_press(&r.path) && r.head("origin") != Some(own_origin(r).as_str()) {
             return Err(Fail::deny("a game action is sent from this program's own page only"));
@@ -1957,8 +2031,67 @@ impl Api {
                     return Err(Fail::deny("gate edits are accepted from this program's own page only"));
                 }
                 let f: PB = self.gates_file()?;
+                let rk: PB = self.require_enemy_repo_root()?;
                 let _g: MutexGuard<()> = lock(&self.placing);
-                Answer::json(&crate::gates::edit(&f, &j)?)
+                let mut check = |old: &str, new: &str| -> Hr<()> {
+                    let Some(files) = crate::chest_gates::Files::read(&rk) else {
+                        return Ok(());
+                    };
+                    let ids: Vec<String> = crate::chest_gates::changed_ids(old, new);
+                    let mut game: Option<crate::chest_gates::Game> = if crate::chest_gates::has_chest(new, &ids) { Some(self.chest_game()?) } else { None };
+                    crate::chest_gates::guarded(&files.kinds, (&files.places, old), (&files.places, new), game.as_mut())
+                };
+                Answer::json(&crate::gates::edit_checked(&f, &j, &mut check)?)
+            }
+            "/api/gates/chest" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("gate edits are accepted from this program's own page only"));
+                }
+                let _g: MutexGuard<()> = lock(&self.placing);
+                let f: crate::chest_gates::Files = self.chest_files()?;
+                let mut game: crate::chest_gates::Game = self.chest_game()?;
+                match body::text(&j, "op")? {
+                    "add" => Answer::json(&crate::chest_gates::add(&f, &mut game, &j)?),
+                    "delete" => Answer::json(&crate::chest_gates::delete(&f, &mut game, &j)?),
+                    _ => return Err(Fail::bad("op must be add or delete")),
+                }
+            }
+            "/api/gates/try" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("try in game is accepted from this program's own page only"));
+                }
+                let map: String = body::text(&j, "map")?.to_string();
+                if !warp::plain_name(&map) {
+                    return Err(Fail::bad("that is not a map name"));
+                }
+                let age: String = j.get("age").and_then(Json::as_str).unwrap_or("child").to_string();
+                if age != "child" && age != "adult" {
+                    return Err(Fail::bad("age must be child or adult"));
+                }
+                let pos_arr: &[Json] = j.get("pos").and_then(Json::as_arr).ok_or_else(|| Fail::bad("pos must be [x, y, z]"))?;
+                if pos_arr.len() != 3 {
+                    return Err(Fail::bad("pos must be [x, y, z]"));
+                }
+                let pos: [f64; 3] = [
+                    pos_arr[0].as_f64().ok_or_else(|| Fail::bad("pos[0] must be a number"))?,
+                    pos_arr[1].as_f64().ok_or_else(|| Fail::bad("pos[1] must be a number"))?,
+                    pos_arr[2].as_f64().ok_or_else(|| Fail::bad("pos[2] must be a number"))?,
+                ];
+                let yaw: f64 = j.get("yaw").and_then(Json::as_f64).unwrap_or(0.0);
+                let gate_id: Option<String> = j.get("gate_id").and_then(Json::as_str).map(str::to_string);
+                let romfs: PB = {
+                    let g: MutexGuard<Option<Shown>> = lock(&self.shown);
+                    g.as_ref().and_then(|s| s.game.clone()).ok_or_else(|| Fail::new(409, "no RomFS folder is open"))?
+                };
+                let data_dir: PB = self.require_enemy_repo_root()?;
+                let workspace: PB = crate::gate_try::find_workspace(&data_dir)
+                    .or_else(|| self.tools.as_deref().and_then(crate::gate_try::find_workspace))
+                    .ok_or_else(|| Fail::new(409, "workspace with modkit/tools/game/spinup.py not found"))?;
+                let out: Json = self
+                    .gate_try
+                    .start(crate::gate_try::ReqSpec { romfs, data_dir, workspace, map, age, pos, yaw, gate_id })
+                    .map_err(|e| Fail::new(409, &e))?;
+                Answer::json(&out)
             }
             "/api/silver-rooms" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
@@ -2015,6 +2148,15 @@ impl Api {
                 Answer::json(&crate::ui_editor::post(&data, mk, &j))
             }
             "/api/behavior/check" => fought(crate::fight::check(self.fight_game().as_deref(), self.remake_dir().as_deref(), j.get("recipe").ok_or_else(|| Fail::bad("give the recipe"))?)?),
+            "/api/behavior/live" => Answer::json(&self.behavior_live(&j)?),
+            "/api/behavior/create" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("a behavior is created from this program's own page only"));
+                }
+                let enemy: &str = j.get("enemy").and_then(Json::as_str).ok_or_else(|| Fail::bad("give the enemy"))?;
+                let base: &str = j.get("base").and_then(Json::as_str).ok_or_else(|| Fail::bad("give the base"))?;
+                fought(crate::fight::create(self.fight_game().as_deref(), self.remake_dir().as_deref(), enemy, base)?)
+            }
             "/api/behavior/save" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
                     return Err(Fail::deny("a behavior is saved from this program's own page only"));
@@ -2032,7 +2174,7 @@ impl Api {
                     return Err(Fail::new(409, crate::fight_try::BUSY));
                 }
                 let o: Hr<crate::fight::Out> = crate::fight::save(self.fight_game().as_deref(), self.remake_dir().as_deref(), rec);
-                let who: &str = rec.get("enemy").and_then(Json::as_str).unwrap_or(crate::fight::ENEMY);
+                let who: &str = rec.get("enemy").and_then(Json::as_str).filter(|s| !s.is_empty()).unwrap_or(crate::fight::ENEMY);
                 let go: Option<(PB, PB)> = match (&o, self.fight_game(), self.remake_dir()) {
                     (Ok((200, _)), Some(g), Some(d)) => Some((g, crate::fight::file_of(&d, who))),
                     _ => None,
@@ -2042,7 +2184,7 @@ impl Api {
                     return Ok(fought(o?));
                 };
                 let (st, body): crate::fight::Out = o?;
-                fought((st, body.with("try", t.go(g, saved, j.get("restart") == Some(&Json::Bool(true))))))
+                fought((st, body.with("try", t.go(g, saved, who.to_string(), j.get("restart") == Some(&Json::Bool(true))))))
             }
             "/api/skin/paint" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
@@ -2811,6 +2953,10 @@ mod tests {
         assert_eq!(a.answer(&rq("POST", "/api/behavior/save", &[json], &body)).status, 403);
         assert_eq!(a.answer(&rq("POST", "/api/behavior/save", &[json, ("origin", "https://evil.example")], &body)).status, 403);
         assert_eq!(a.answer(&rq("POST", "/api/behavior/save", &[json, ("origin", "http://127.0.0.1:47822")], &body)).status, 409);
+        let create_body: String = format!("{{\"enemy\": \"Enemy_C_OriginTest\", \"base\": \"{}\"}}", crate::fight::BASE);
+        assert_eq!(a.answer(&rq("POST", "/api/behavior/create", &[json], &create_body)).status, 403);
+        assert_eq!(a.answer(&rq("POST", "/api/behavior/create", &[json, ("origin", "https://evil.example")], &create_body)).status, 403);
+        assert_eq!(a.answer(&rq("POST", "/api/behavior/create", &[json, ("origin", "http://127.0.0.1:47822")], &create_body)).status, 409);
         assert_eq!(std::fs::read_to_string(crate::fight::file(&d)).unwrap(), crate::fight::tests::SHIPPED);
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -3066,11 +3212,50 @@ mod tests {
     }
 
     #[test]
+    fn behavior_live_enforces_origin_tools_and_input_validation() {
+        let post = |a: &Api, heads: &[(&str, &str)], b: &str| {
+            let mut h: Vec<(&str, &str)> = vec![("content-type", "application/json")];
+            h.extend_from_slice(heads);
+            let o: Answer = a.answer(&rq("POST", "/api/behavior/live", &h, b));
+            (o.status, String::from_utf8(o.body).unwrap())
+        };
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        assert_eq!(post(&Api::new(false, false), &[own], r#"{"op":"ai","key":"103.1"}"#).0, 404);
+        let empty: PB = std::env::temp_dir().join(format!("ootrr-devtools-api-empty-bl-{}", std::process::id()));
+        std::fs::create_dir_all(&empty).unwrap();
+        let no_look: Api = Api::new(false, false).with_longshot_mod(Some(empty.clone()));
+        assert_eq!(post(&no_look, &[], "{}").0, 403);
+        assert_eq!(post(&no_look, &[("origin", "https://evil.example")], "{}").0, 403);
+        let no_ct: Answer = no_look.answer(&rq("POST", "/api/behavior/live", &[own, ("content-type", "text/plain")], "{}"));
+        assert_eq!(no_ct.status, 415);
+        let (st, t): (u16, String) = post(&no_look, &[own], r#"{"op":"ai","key":"103.1"}"#);
+        assert!(st == 409 && t.contains("isn't looking"), "{st} {t}");
+        let d: PB = tools_dir("behavior-live");
+        let (st, t): (u16, String) = post(&Api::new(true, true).with_longshot_mod(Some(d.clone())), &[own], r#"{"op":"ai","key":"103.1"}"#);
+        assert!(st == 409 && t.contains("ls4ctl.py"), "{st} {t}");
+        let ctl: PB = warp::ls4ctl_of(&d);
+        std::fs::create_dir_all(ctl.parent().unwrap()).unwrap();
+        std::fs::write(&ctl, "x").unwrap();
+        let a: Api = Api::new(true, true).with_longshot_mod(Some(d.clone()));
+        for bad in [
+            r#"{}"#,
+            r#"{"op":"bad","key":"103.1"}"#,
+            r#"{"op":"ai","key":"bad"}"#,
+            r#"{"op":"step","key":"103.1","frames":99}"#,
+            r#"{"op":"invoke_verb","key":"103.1","verb":999}"#,
+        ] {
+            assert_eq!(post(&a, &[own], bad).0, 400, "{bad}");
+        }
+        let _ = std::fs::remove_dir_all(&empty);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn silver_targets_returns_gates_offline_and_chest_hashes_as_decimal_strings() {
         let mk: PB = std::env::temp_dir().join(format!("ootrr-devtools-api-silver-targets-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&mk);
         std::fs::create_dir_all(mk.join("data")).unwrap();
-        let gates_json: &str = "{\n \"extra/gate_06\": {\n  \"map\": \"KokiriForest\",\n  \"barrier\": {\n   \"map\": \"KokiriForest_Child\"\n  }\n },\n \"extra/gate_adult\": {\n  \"map\": \"KokiriForest\",\n  \"barrier\": {\n   \"map\": \"KokiriForest_Adult\"\n  }\n },\n \"extra/gate_other\": {\n  \"map\": \"WaterTemple\"\n }\n}\n";
+        let gates_json: &str = r#"{"extra/gate_06":{"map":"KokiriForest","targets":[{"kind":"wall","style":"enemy_barrier_08","map":"KokiriForest_Child"}]},"extra/gate_adult":{"map":"KokiriForest","targets":[{"kind":"wall","style":"enemy_barrier_08","map":"KokiriForest_Adult"}]},"extra/gate_other":{"map":"WaterTemple"}}"#;
         std::fs::write(crate::gates::path(&mk), gates_json).unwrap();
         let bare: Api = Api::new(false, false);
         let mut req: Req = rq("GET", "/api/silver/targets", &[], "");
@@ -3153,6 +3338,7 @@ mod tests {
             "/api/gates",
             "/api/gates/zone-check",
             "/api/gates/zone-new",
+            "/api/gates/chests",
             "/api/enemies/placements",
             "/api/enemies/gates",
             "/api/enemies/goal",
@@ -3178,6 +3364,7 @@ mod tests {
             "/api/editor/game",
             "/api/placements/edit",
             "/api/gates/edit",
+            "/api/gates/chest",
             "/api/enemies/reshuffle",
             "/api/enemies/place",
             "/api/enemies/copy-age",
@@ -3195,6 +3382,20 @@ mod tests {
         assert_ne!(a.answer(&rq("GET", "/api/logic-win/pool", &[], "")).status, 404);
         assert_ne!(a.answer(&rq("GET", "/api/enemies/difficulty", &[], "")).status, 404);
         assert_ne!(a.answer(&rq("POST", "/api/enemies/difficulty", &[("content-type", "application/json"), own], "{}")).status, 404);
+        let dd: PB = tools_dir("data-only-unlock");
+        let _ = std::fs::create_dir_all(&dd);
+        let _ = std::fs::write(dd.join("gates.json"), "{}");
+        let _ = std::fs::write(dd.join("enemy_placements.json"), "[]");
+        let da: Api = Api::new(true, true).with_data_dir(Some(dd.clone()));
+        assert_eq!(da.info().get("longshot_mod").and_then(Json::as_bool), Some(false));
+        assert_eq!(da.info().get("data_edit").and_then(Json::as_bool), Some(true));
+        for path in ["/api/gates", "/api/placements", "/api/enemies/gates", "/api/silver-rooms", "/api/gs/state"] {
+            assert_ne!(da.answer(&rq("GET", path, &[], "")).status, 404, "data_dir unlocks {path}");
+        }
+        for path in ["/api/warp", "/api/skin/recipes", "/api/ui/layout"] {
+            assert_eq!(da.answer(&rq("GET", path, &[], "")).status, 404, "{path} still needs --longshot-mod");
+        }
+        let _ = std::fs::remove_dir_all(&dd);
         let d: PB = tools_dir("tables-no-modkit");
         assert_eq!(a.with_data_dir(Some(d.clone())).tables_data_dir(), None);
         let _ = std::fs::remove_dir_all(&d);

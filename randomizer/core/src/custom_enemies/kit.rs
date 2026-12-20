@@ -423,8 +423,10 @@ impl Graph {
         let d: usize = self.dist_to_target(&format!("{tag} dist"), me, (player, 0))?;
         let v: usize = self.scale_vec3(&format!("{tag} vel"), speed_mps, (d, 0))?;
         let push: usize = self.set_velocity_linked(&format!("{tag} push"), (v, 0))?;
+        let hold: usize = self.dummy(&format!("{tag} hold"))?;
+        let push_hold: usize = self.parallel(&format!("{tag} push hold"), 0, 0, &[push, hold])?;
         let timeout: usize = self.set_success(&format!("{tag} timeout"))?;
-        let flying: usize = self.frame_counter(&format!("{tag} timer"), max_dive_frames, false, push, timeout)?;
+        let flying: usize = self.frame_counter(&format!("{tag} timer"), max_dive_frames, false, push_hold, timeout)?;
         let hit: usize = self.set_success(&format!("{tag} hit"))?;
         self.less_or_equal_f32(&format!("{tag} impact"), (d, 0), impact_distance_m, false, hit, flying)
     }
@@ -560,6 +562,15 @@ impl Graph {
                 .constant(0, "ExtraAttributes", 0i32.to_le_bytes().to_vec())
                 .constant(0, "ExtraDamage", 0i32.to_le_bytes().to_vec())
                 .constant(2, "DamageRate", damage_rate.to_le_bytes().to_vec()),
+        )
+    }
+
+    pub fn set_action_verb(&mut self, seed: &str, verb: i32, result_policy: i32) -> Res<usize> {
+        self.a.add_node(
+            &Spec::node("ExecuteBSASetActionVerb", seed)
+                .prop(0, "ActionSlot", 0i32.to_le_bytes().to_vec())
+                .prop(0, "ResultPolicy", result_policy.to_le_bytes().to_vec())
+                .constant(0, "ActionVerb", verb.to_le_bytes().to_vec()),
         )
     }
 

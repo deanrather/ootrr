@@ -55,57 +55,57 @@ const OUT_LINKED_MASK: u32 = 0x3fff_ffff;
 const OUT_SZ: [usize; 6] = [4, 4, 4, 4, 4, 8];
 
 pub const POE_WAKE_UNLINKED_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "mode", title: "Wake Mode", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("anchor_gate"), tried: Tried::Yes },
-    ParamDef { key: "anchor_name", title: "Room Anchor Link Name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("PoeSistersMoveToAnchor"), tried: Tried::Yes },
-    ParamDef { key: "boot_plug", title: "Boot Logic Plug", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("IsBoot"), tried: Tried::Yes },
-    ParamDef { key: "wake_verb", title: "Wake Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(4), tried: Tried::Yes },
-    ParamDef { key: "rewrite_getup_to_verb", title: "Rewrite Wake Verb To", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(-1), tried: Tried::Yes },
-    ParamDef { key: "event_performer_common", title: "Use Common Event Performer", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes },
+    ParamDef { key: "mode", title: "Wake Mode", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("anchor_gate"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "anchor_name", title: "Room Anchor Link Name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("PoeSistersMoveToAnchor"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "boot_plug", title: "Boot Logic Plug", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("IsBoot"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "wake_verb", title: "Wake Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(4), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "rewrite_getup_to_verb", title: "Rewrite Wake Verb To", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(-1), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "event_performer_common", title: "Use Common Event Performer", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 pub const POE_STAY_IN_FIGHT_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "sense_type", title: "Target Search SenseType", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes },
-    ParamDef { key: "track_target", title: "Force Track Target", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes },
-    ParamDef { key: "not_found_verb", title: "Target-Not-Found Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(-1), tried: Tried::Yes },
-    ParamDef { key: "wait_system_check_verbs", title: "Wait System-Check Verbs", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes },
-    ParamDef { key: "strip_land_verbs", title: "Strip LandBattle Brain Verbs", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes },
-    ParamDef { key: "land_graph", title: "LandBattle Graph Override", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes },
-    ParamDef { key: "return_event_from_verb", title: "Return-From-Event Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(-1), tried: Tried::Yes },
-    ParamDef { key: "return_event_to_verb", title: "Return-From-Event Replacement", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(12), tried: Tried::Yes },
+    ParamDef { key: "sense_type", title: "Target Search SenseType", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "track_target", title: "Force Track Target", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "not_found_verb", title: "Target-Not-Found Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(-1), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "wait_system_check_verbs", title: "Wait System-Check Verbs", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "strip_land_verbs", title: "Strip LandBattle Brain Verbs", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "land_graph", title: "LandBattle Graph Override", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "return_event_from_verb", title: "Return-From-Event Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(-1), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "return_event_to_verb", title: "Return-From-Event Replacement", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(12), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 pub const POE_MEG_TARGET_REFRESH_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "sense_type", title: "Search SenseType", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes },
-    ParamDef { key: "target_slot", title: "Target Slot", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes },
-    ParamDef { key: "track_target", title: "Track Target", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
-    ParamDef { key: "diff_sense_update", title: "Different Sense Update", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(1), tried: Tried::Yes },
-    ParamDef { key: "battle_disabled_key", title: "Battle-Disabled BB Key", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("PoeMeg_IsBattleDisabledUntilAppear"), tried: Tried::Yes },
-    ParamDef { key: "battle_disabled_init", title: "Battle-Disabled InitVal", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes },
+    ParamDef { key: "sense_type", title: "Search SenseType", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "target_slot", title: "Target Slot", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "track_target", title: "Track Target", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "diff_sense_update", title: "Different Sense Update", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(1), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "battle_disabled_key", title: "Battle-Disabled BB Key", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("PoeMeg_IsBattleDisabledUntilAppear"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "battle_disabled_init", title: "Battle-Disabled InitVal", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 pub const POE_VISIBLE_NO_DESPAWN_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "is_sleep", title: "Alpha Proc IsSleep", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes },
-    ParamDef { key: "is_appear", title: "Alpha Proc IsAppear", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
-    ParamDef { key: "replace_as_cmds", title: "Replace AS Commands With Wait", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Sleep"), tried: Tried::Yes },
-    ParamDef { key: "strip_action_nodes", title: "Strip Action Nodes", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("OneShotGenericDeleteThisActor,OneShotEquipmentUserRemoveDynamicEquipment"), tried: Tried::Yes },
-    ParamDef { key: "redirect_walk_backwards", title: "Redirect WalkBackwards To Walk", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes },
-    ParamDef { key: "guard_calc_ext", title: "Guard Calculator Extension Hash", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes },
-    ParamDef { key: "strip_target_sublayer", title: "Strip Target Sensor SubLayer", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes },
+    ParamDef { key: "is_sleep", title: "Alpha Proc IsSleep", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "is_appear", title: "Alpha Proc IsAppear", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "replace_as_cmds", title: "Replace AS Commands With Wait", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Sleep"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "strip_action_nodes", title: "Strip Action Nodes", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("OneShotGenericDeleteThisActor,OneShotEquipmentUserRemoveDynamicEquipment"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "redirect_walk_backwards", title: "Redirect WalkBackwards To Walk", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "guard_calc_ext", title: "Guard Calculator Extension Hash", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "strip_target_sublayer", title: "Strip Target Sensor SubLayer", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 pub const POE_BIG_FREE_ROAM_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "strip_rail_move", title: "Strip Rail-Move Sequence", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
-    ParamDef { key: "strip_quest_nodes", title: "Strip Quest Init & Drop Overwrite", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
-    ParamDef { key: "strip_respawn_flag", title: "Strip Respawn Flag Setter", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
-    ParamDef { key: "getup_action_verb", title: "Alpha-Guard GetUp ActionVerb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(90), tried: Tried::Yes },
-    ParamDef { key: "use_hyrule_scheduler", title: "Use Hyrule Poe Scheduler", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
-    ParamDef { key: "drop_ref", title: "Drop Component Ref", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Component/DropParam/Default.game__component__DropParam.bgyml"), tried: Tried::Yes },
-    ParamDef { key: "death_ref", title: "Death Component Ref", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Component/DeathParam/Enemy_Poe_Hyrule.game__component__DeathParam.bgyml"), tried: Tried::Yes },
+    ParamDef { key: "strip_rail_move", title: "Strip Rail-Move Sequence", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "strip_quest_nodes", title: "Strip Quest Init & Drop Overwrite", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "strip_respawn_flag", title: "Strip Respawn Flag Setter", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "getup_action_verb", title: "Alpha-Guard GetUp ActionVerb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(90), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "use_hyrule_scheduler", title: "Use Hyrule Poe Scheduler", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "drop_ref", title: "Drop Component Ref", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Component/DropParam/Default.game__component__DropParam.bgyml"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "death_ref", title: "Death Component Ref", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Component/DeathParam/Enemy_Poe_Hyrule.game__component__DeathParam.bgyml"), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 pub const POE_STRIP_DEATH_DROPS_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "graph", title: "Death Action Module", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("AI/Poe.action.interruptdie.module.ainb"), tried: Tried::Yes },
-    ParamDef { key: "node_name", title: "Drop Node Class", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("OneShotEquipmentUserRequestDropAll"), tried: Tried::Yes },
+    ParamDef { key: "graph", title: "Death Action Module", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("AI/Poe.action.interruptdie.module.ainb"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "node_name", title: "Drop Node Class", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("OneShotEquipmentUserRequestDropAll"), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 fn u32_le(b: &[u8], o: usize) -> Res<u32> {

@@ -335,7 +335,7 @@
       "clips": [],
       "clips_note": "Plays no clip of its own: writes current facing direction into HomeForwardDir every frame so the shockwave follows facing.",
       "tested": true,
-      "offered": false,
+      "offered": true,
       "nodes": [
         { "id": "forward", "class": "QueryPhysicsCctGetForwardDir", "shared": true },
         { "id": "set", "class": "ExecuteBlackboardSetVec3fToBlackBoard", "props": { "BlackboardType": 0, "ExecuteOnce": false, "IsIgnoreNotExistsError": false, "BlackboardKey": "HomeForwardDir" } }
@@ -349,7 +349,267 @@
         { "role": "forward", "pack": "Actor/Enemy_Moblin_Club", "graph": "AI/Enemy_Moblin_Club_LandBattle.actionseq.root.ainb", "class": "QueryPhysicsCctGetForwardDir", "guid": "cc25c6fe9d102a488a7597931ce6b553" },
         { "role": "copy", "pack": "Actor/Enemy_Moblin_Club", "graph": "AI/MoblinClub.action.basicattack.module.ainb", "class": "ExecuteBlackboardSetVec3fToBlackBoard", "guid": "a5c3ad6bc7bb2e4b9195a2ddcd58b2e4", "note": "his own HomeForwardDir setter, which writes once when the swing starts" }
       ],
-      "own_copy": { "file": "randomizer/core/src/custom_enemies/moblin_club.rs", "commit": "f216afe1", "function": "add_follow", "note": "the step that the user played on 16 Dec in f216afe1; the page does not offer this card" }
+      "own_copy": { "file": "randomizer/core/src/custom_enemies/moblin_club.rs", "commit": "f216afe1", "function": "add_follow", "note": "the step that the user played on 16 Dec in f216afe1; now offered in the Fight Editor" }
+    },
+    "is_brain_verb": {
+      "name": "Is brain state?",
+      "group": "question",
+      "verb": null,
+      "command": null,
+      "clips": [],
+      "clips_note": "",
+      "tested": true,
+      "nodes": [
+        { "id": "q", "class": "QueryBSAIsBrainVerb", "props": { "OutputOnlyOnEnter": false } },
+        { "id": "sel", "class": "BoolSelector", "el_type": 7, "props": { "CalculateTiming": 0, "ChildFrameSync": false, "InputValue": false, "IsNoSelectWhenChildBusy": false } }
+      ],
+      "links": [
+        { "from": "q", "output": "Bool", "to": "sel", "input": "Input" }
+      ],
+      "exits": [
+        { "node": "sel", "name": "True", "means": "yes" },
+        { "node": "sel", "name": "False", "means": "no" }
+      ],
+      "fields": {
+        "brain_verb": { "node": "q", "slot": "input", "name": "BrainBerb", "type": "s32", "unit": "none", "shown_unit": "none", "default": 12, "tried": false, "title": "Brain verb ID", "note": "Matches the active BSA brain verb number (for example 12 for LandBattle, 20 for Wait)." }
+      },
+      "sources": [
+        { "role": "copy", "pack": "Actor/Enemy_Scrub_Mad", "graph": "AI/Enemy_Scrub_Mad.utility.root.ainb", "class": "QueryBSAIsBrainVerb", "guid": "74262d9b65bc2fac9d3c631de3cf6b1e", "expect": { "in.s32:BrainBerb": 20 } },
+        { "role": "gate", "pack": "Actor/Enemy_DungeonBoss_Gohma", "graph": "AI/OneShotDungeonBossGohmaInitAtCreate.module.ainb", "class": "BoolSelector", "el_type": 7, "guid": "9bfc840f2b031a4a86de054697705866" }
+      ]
+    },
+    "is_action_attr": {
+      "name": "Has action attribute?",
+      "group": "question",
+      "verb": null,
+      "command": null,
+      "clips": [],
+      "clips_note": "",
+      "tested": true,
+      "nodes": [
+        { "id": "q", "class": "QueryBSAIsActionVerbAttribute", "props": { "OutputOnlyOnEnter": false } },
+        { "id": "sel", "class": "BoolSelector", "el_type": 7, "props": { "CalculateTiming": 0, "ChildFrameSync": false, "InputValue": false, "IsNoSelectWhenChildBusy": false } }
+      ],
+      "links": [
+        { "from": "q", "output": "Bool", "to": "sel", "input": "Input" }
+      ],
+      "exits": [
+        { "node": "sel", "name": "True", "means": "yes" },
+        { "node": "sel", "name": "False", "means": "no" }
+      ],
+      "fields": {
+        "attribute": { "node": "q", "slot": "input", "name": "Attribute", "type": "s32", "unit": "none", "shown_unit": "none", "default": 3, "tried": false, "title": "Action attribute ID", "note": "Checks whether the active action verb carries this attribute (for example 3 for stun)." }
+      },
+      "sources": [
+        { "role": "copy", "pack": "Actor/Enemy_DungeonBoss_Gohma", "graph": "AI/Enemy_DungeonBoss_Gohma.utility.root.ainb", "class": "QueryBSAIsActionVerbAttribute", "guid": "5385f80bb051e748b1e4f4562e603251", "expect": { "in.s32:Attribute": 3 } },
+        { "role": "gate", "pack": "Actor/Enemy_DungeonBoss_Gohma", "graph": "AI/OneShotDungeonBossGohmaInitAtCreate.module.ainb", "class": "BoolSelector", "el_type": 7, "guid": "9bfc840f2b031a4a86de054697705866" }
+      ]
+    },
+    "wall_hit": {
+      "name": "Hit a wall?",
+      "group": "question",
+      "verb": null,
+      "command": null,
+      "clips": [],
+      "clips_note": "",
+      "tested": true,
+      "nodes": [
+        { "id": "q", "class": "QueryPhysicsCctCheckWallHit", "props": { "OutputOnlyOnEnter": false } },
+        { "id": "sel", "class": "BoolSelector", "el_type": 7, "props": { "CalculateTiming": 0, "ChildFrameSync": false, "InputValue": false, "IsNoSelectWhenChildBusy": false } }
+      ],
+      "links": [
+        { "from": "q", "output": "IsHit", "to": "sel", "input": "Input" }
+      ],
+      "exits": [
+        { "node": "sel", "name": "True", "means": "yes" },
+        { "node": "sel", "name": "False", "means": "no" }
+      ],
+      "fields": {
+        "wall_angle": { "node": "q", "slot": "property", "name": "WallAngleThreshold", "type": "f32", "unit": "deg", "shown_unit": "deg", "default": 70.0, "tried": false, "title": "Wall angle threshold" }
+      },
+      "sources": [
+        { "role": "copy", "pack": "Actor/Enemy_DungeonBoss_Gohma", "graph": "AI/DungeonBossGohmaBackWalk.actionseq.root.ainb", "class": "QueryPhysicsCctCheckWallHit", "guid": "ebad4de9eec01644a4cd8ce4f62687bd", "expect": { "prop.f32:WallAngleThreshold": 70.0 } },
+        { "role": "gate", "pack": "Actor/Enemy_DungeonBoss_Gohma", "graph": "AI/OneShotDungeonBossGohmaInitAtCreate.module.ainb", "class": "BoolSelector", "el_type": 7, "guid": "9bfc840f2b031a4a86de054697705866" }
+      ]
+    },
+    "set_bb_bool": {
+      "name": "Set blackboard bool",
+      "group": "action",
+      "verb": null,
+      "command": null,
+      "clips": [],
+      "clips_note": "",
+      "tested": true,
+      "nodes": [
+        { "id": "set", "class": "ExecuteBlackboardSetBool", "props": { "BlackboardType": 0, "ExecuteOnce": false, "IsIgnoreNotExistsError": false } }
+      ],
+      "links": [],
+      "exits": [],
+      "fields": {
+        "key": { "node": "set", "slot": "property", "name": "BlackboardKey", "type": "str", "unit": "text", "shown_unit": "text", "default": "IsTurn", "tried": false, "title": "Blackboard key" },
+        "value": { "node": "set", "slot": "input", "name": "Bool", "type": "bool", "unit": "none", "shown_unit": "none", "default": true, "tried": false, "title": "Value" }
+      },
+      "sources": [
+        { "role": "copy", "pack": "Actor/Enemy_DungeonBoss_Gohma", "graph": "AI/DungeonBossGohma.brain.landbattle.module.ainb", "class": "ExecuteBlackboardSetBool", "guid": "2cdcb8ad9898d34dbd55fc0a67191573" }
+      ]
+    },
+    "set_bb_f32": {
+      "name": "Set blackboard number",
+      "group": "action",
+      "verb": null,
+      "command": null,
+      "clips": [],
+      "clips_note": "",
+      "tested": true,
+      "nodes": [
+        { "id": "set", "class": "ExecuteBlackboardSetF32", "props": { "BlackboardType": 0, "ExecuteOnce": false, "IsIgnoreNotExistsError": false } }
+      ],
+      "links": [],
+      "exits": [],
+      "fields": {
+        "key": { "node": "set", "slot": "property", "name": "BlackboardKey", "type": "str", "unit": "text", "shown_unit": "text", "default": "MoveRadius", "tried": false, "title": "Blackboard key" },
+        "value": { "node": "set", "slot": "input", "name": "F32", "type": "f32", "unit": "none", "shown_unit": "none", "default": 1.0, "tried": false, "title": "Value" }
+      },
+      "sources": [
+        { "role": "copy", "pack": "Actor/Enemy_DungeonBoss_Gohma", "graph": "AI/DungeonBossGohma.action.walk.module.ainb", "class": "ExecuteBlackboardSetF32", "guid": "02eba13eb24c3e49bb1df06bad67dc13" }
+      ]
+    },
+    "play_anim": {
+      "name": "Play animation",
+      "group": "action",
+      "verb": null,
+      "command": null,
+      "clips": [],
+      "clips_note": "Plays whichever ASCommand string is entered.",
+      "tested": true,
+      "nodes": [
+        { "id": "play", "class": "OneShotASPlay", "props": { "ExecuteEveryFrame": false, "IsIgnoreSameCommand": true, "Partial": "" } }
+      ],
+      "links": [],
+      "exits": [],
+      "fields": {
+        "clip": { "node": "play", "slot": "property", "name": "ASCommand", "type": "str", "unit": "text", "shown_unit": "text", "default": "Wait", "tried": false, "title": "Animation command" },
+        "play_rate": { "node": "play", "slot": "property", "name": "PlayRate", "type": "f32", "unit": "ratio", "shown_unit": "ratio", "default": 1.0, "tried": false, "title": "Play rate" }
+      },
+      "sources": [
+        { "role": "copy", "pack": "Actor/Enemy_DungeonBoss_Gohma", "graph": "AI/DungeonBossGohma.action.walk.module.ainb", "class": "OneShotASPlay", "guid": "20a6c537b7d6b443a0b28e9d0b42edc9", "expect": { "prop.f32:PlayRate": 1.0 } }
+      ]
+    },
+    "emit_fx": {
+      "name": "Emit effect",
+      "group": "action",
+      "verb": null,
+      "command": null,
+      "clips": [],
+      "clips_note": "",
+      "tested": true,
+      "nodes": [
+        { "id": "emit", "class": "OneShotXLinkSearchAndEmit", "props": { "ExecuteEveryFrame": false }, "inputs": { "ELinkCall": true, "SLinkCall": true } }
+      ],
+      "links": [],
+      "exits": [],
+      "fields": {
+        "xlink_key": { "node": "emit", "slot": "input", "name": "XLinkKeyName", "type": "str", "unit": "text", "shown_unit": "text", "default": "Upheave", "tried": false, "title": "XLink key" }
+      },
+      "sources": [
+        { "role": "copy", "pack": "AI.Global.Product.111", "graph": "AI/Enemy_Leever.utility.postsensor.root.ainb", "class": "OneShotXLinkSearchAndEmit", "guid": "a2c261770e0bcf4d83a4fcebca50c800", "expect": { "in.str:XLinkKeyName": "Upheave" } },
+        { "role": "example", "pack": "AI.Global.Product.111", "graph": "AI/Enemy_Stinger.action.basicattack.module.ainb", "class": "OneShotXLinkSearchAndEmit", "guid": "c09871d88b47f44a88b0f13f09878cf5", "expect": { "in.str:XLinkKeyName": "Dig" } }
+      ]
+    },
+    "wait_counter": {
+      "name": "Wait (counter)",
+      "group": "action",
+      "verb": null,
+      "command": null,
+      "clips": [],
+      "clips_note": "",
+      "tested": true,
+      "nodes": [
+        { "id": "count", "class": "ExecuteGenericCounter", "props": { "ResultBeforeFinish": 1, "ResultOnFinish": 2 } }
+      ],
+      "links": [],
+      "exits": [],
+      "fields": {
+        "frames": { "node": "count", "slot": "property", "name": "BaseFrameTime", "type": "f32", "unit": "frames", "shown_unit": "frames", "default": 30.0, "tried": false, "title": "Frames" },
+        "extra_random": { "node": "count", "slot": "property", "name": "RandomTimeMax", "type": "f32", "unit": "frames", "shown_unit": "frames", "default": 0.0, "tried": false, "title": "Extra random frames" }
+      },
+      "sources": [
+        { "role": "copy", "pack": "Actor/Enemy_Scrub_Mad", "graph": "AI/Enemy_Scrub_Mad_Wait.actionseq.root.ainb", "class": "ExecuteGenericCounter", "guid": "53f2036eb213474ba0a64a4e4b7cd578", "expect": { "prop.f32:BaseFrameTime": 30.0 } }
+      ]
+    },
+    "spawn_held_minion": {
+      "name": "Spawn held minion",
+      "group": "action",
+      "verb": null,
+      "command": null,
+      "clips": [],
+      "clips_note": "",
+      "tested": true,
+      "nodes": [
+        { "id": "self", "class": "QueryActorGetPosition", "shared": true },
+        { "id": "create", "class": "OneShotActorHolderTryRequestCreateActor", "props": { "ExecuteEveryFrame": false, "IsForeachActor": false }, "inputs": { "Index": 0 } },
+        { "id": "wake", "class": "OneShotActorHolderTryCancelSleepActor", "props": { "ExecuteEveryFrame": false, "IsForeachActor": false } },
+        { "id": "seq", "class": "Sequential", "el_type": 2, "props": { "BusyPolicy": 0, "NumLoop": 0, "PlayPolicy": 0, "ResultPolicy": 0, "IsDelayJudge": false, "IsLoop": false, "IsUpdateNextInFrame": true } }
+      ],
+      "links": [
+        { "from": "self", "output": "Position", "to": "wake", "input": "Pos" },
+        { "from": "seq", "to": "create", "kind": "child" },
+        { "from": "seq", "to": "wake", "kind": "child" }
+      ],
+      "exits": [],
+      "fields": {
+        "hold_key": { "node": "create", "slot": "input", "name": "Key", "type": "str", "unit": "text", "shown_unit": "text", "default": "Egg", "tried": false, "title": "Create hold key" },
+        "wake_key": { "node": "wake", "slot": "input", "name": "Key", "type": "str", "unit": "text", "shown_unit": "text", "default": "Egg", "tried": false, "title": "Wake hold key" },
+        "index": { "node": "wake", "slot": "input", "name": "Index", "type": "s32", "unit": "none", "shown_unit": "none", "default": 0, "tried": false, "title": "Slot index" }
+      },
+      "sources": [
+        { "role": "create", "pack": "Actor/Enemy_DungeonBoss_Gohma", "graph": "AI/DungeonBossGohma_CircleMoveAndSummonLarva.actionseq.root.ainb", "class": "OneShotActorHolderTryRequestCreateActor", "guid": "f74d3b95e6eda841957527ca2c1aba13", "expect": { "in.str:Key": "Egg" } },
+        { "role": "wake", "pack": "Actor/Enemy_Dodongo", "graph": "AI/Enemy_Dodongo.utility.root.ainb", "class": "OneShotActorHolderTryCancelSleepActor", "guid": "00a7a6b4735e194fa5a91d9ae444f003", "expect": { "in.str:Key": "WeakPointAttention" } },
+        { "role": "self", "pack": "Actor/Enemy_Moblin_Club", "graph": "AI/MoblinClub.action.basicattack.module.ainb", "class": "QueryActorGetPosition", "guid": "e5bbdc75858cd14ca982492caa420d59" },
+        { "role": "seq", "pack": "AI.Global.Product.111", "graph": "AI/Enemy_Beamos.root.ainb", "class": "Sequential", "el_type": 2, "guid": "e48f9716f739574db8df8951bbe9ab72" }
+      ]
+    },
+    "shoot_aimed_projectile": {
+      "name": "Shoot aimed projectile",
+      "group": "action",
+      "verb": null,
+      "command": null,
+      "clips": [],
+      "clips_note": "",
+      "tested": true,
+      "nodes": [
+        { "id": "bone", "class": "QueryModelGetBoneMatrix34f", "props": { "IsIgnoreNotBoneExistsError": false, "OutputOnlyOnEnter": false } },
+        { "id": "split", "class": "QueryMathMtx34fToVec3fMat33f", "props": { "OutputOnlyOnEnter": false } },
+        { "id": "target", "class": "QueryTargetGetTargetInfoActor", "shared": true },
+        { "id": "aim", "class": "QueryMathCalcRotTowardTarget", "props": { "OutputOnlyOnEnter": false } },
+        { "id": "prep", "class": "ExecuteShooterPrepare", "props": { "IsSuccessOnPrepare": false }, "inputs": { "IsSetParentChildDependency": true, "TrackBoneName": "" } },
+        { "id": "shoot", "class": "OneShotShooterShoot", "props": { "ExecuteEveryFrame": false }, "inputs": { "ActorIndex": -1, "LayerSensor": 8 } },
+        { "id": "seq", "class": "Sequential", "el_type": 2, "props": { "BusyPolicy": 0, "NumLoop": 0, "PlayPolicy": 0, "ResultPolicy": 0, "IsDelayJudge": false, "IsLoop": false, "IsUpdateNextInFrame": true } }
+      ],
+      "links": [
+        { "from": "bone", "output": "Mat34F", "to": "split", "input": "Matrix34f" },
+        { "from": "split", "output": "Translation", "to": "aim", "input": "FromPos" },
+        { "from": "target", "output": "LastUpdatedAttackPos", "to": "aim", "input": "TargetPos" },
+        { "from": "split", "output": "Translation", "to": "prep", "input": "PreparePos" },
+        { "from": "aim", "output": "Rotation", "to": "prep", "input": "PrepareRot" },
+        { "from": "seq", "to": "prep", "kind": "child" },
+        { "from": "seq", "to": "shoot", "kind": "child" }
+      ],
+      "exits": [],
+      "fields": {
+        "bone": { "node": "bone", "slot": "property", "name": "BoneName", "type": "str", "unit": "text", "shown_unit": "text", "default": "Eye_1", "tried": false, "title": "Bone name" },
+        "projectile": { "node": "prep", "slot": "input", "name": "ActorName", "type": "str", "unit": "text", "shown_unit": "text", "default": "Beam", "tried": false, "title": "Prepare projectile" },
+        "shoot_projectile": { "node": "shoot", "slot": "input", "name": "ActorName", "type": "str", "unit": "text", "shown_unit": "text", "default": "Beam", "tried": false, "title": "Shoot projectile" }
+      },
+      "sources": [
+        { "role": "bone", "pack": "AI.Global.Product.111", "graph": "AI/Enemy_Beamos.root.ainb", "class": "QueryModelGetBoneMatrix34f", "guid": "95bb0a3cd6f68342a83b0e680b3d661a" },
+        { "role": "split", "pack": "AI.Global.Product.111", "graph": "AI/Enemy_Beamos.root.ainb", "class": "QueryMathMtx34fToVec3fMat33f", "guid": "71e297356051f5478ec903c21266e25a" },
+        { "role": "target", "pack": "Actor/Enemy_Moblin_Club", "graph": "AI/Enemy_Moblin_Club_LandBattle.actionseq.root.ainb", "class": "QueryTargetGetTargetInfoActor", "guid": "d01bb6b9dc820f4394766ee2a91b029b" },
+        { "role": "aim", "pack": "AI.Global.Product.111", "graph": "AI/Kokko_Wander.actionseq.root.ainb", "class": "QueryMathCalcRotTowardTarget", "guid": "f50c04d325effe41a0b4a789982dcd0e" },
+        { "role": "prep", "pack": "Actor/Enemy_DungeonBoss_Volvagia", "graph": "AI/DungeonBossVolvagia.action.rangedattack.module.ainb", "class": "ExecuteShooterPrepare", "guid": "d150c28c0a95884994a81e9da5cda9bb", "expect": { "in.str:ActorName": "FireBreath" } },
+        { "role": "shoot", "pack": "AI.Global.Product.111", "graph": "AI/_LocalModule_90f3f947a0ae.module.ainb", "class": "OneShotShooterShoot", "guid": "583234a5b411894b91aea1ddebfa01e3", "expect": { "in.str:ActorName": "Beam" } },
+        { "role": "seq", "pack": "AI.Global.Product.111", "graph": "AI/Enemy_Beamos.root.ainb", "class": "Sequential", "el_type": 2, "guid": "e48f9716f739574db8df8951bbe9ab72" }
+      ]
     }
   }
 }

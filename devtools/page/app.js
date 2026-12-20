@@ -15,7 +15,7 @@ const FIXED = new Set(["enemy", "vanilla"]);
 const COLOUR_ORDER = ["gate", "enemy", "gold", "skull", "other", "ootrr", "vanilla", "base"];
 const LOOK = {
   xray: ["Actors through walls", true],
-  labels: ["Names near the camera", true], boxes: ["Boxes round enemies", false], areas: ["Area trigger boxes", true], water: ["Water surfaces", false], mesh: ["Collision", true],
+  labels: ["Names near the camera", true], boxes: ["Boxes round enemies", true], areas: ["Area trigger boxes", true], water: ["Water surfaces", false], mesh: ["Collision", true],
 };
 const NAMED_COLOUR = "#3cff9a";
 const WALLS = {
@@ -67,7 +67,7 @@ function labelOf(r, kind = S.label) {
   const names = kind === "item" ? distinct(logicFirst(dataRows(r)).map(s => s.u ? "" : s.v)) : ootrrNames(r);
   if (!names.length) {
     const l = locNameOf(r.n);
-    return l ? [l, true] : [r.n, true];
+    return l ? [l, !isEnemy(r.n)] : [r.n, !isEnemy(r.n)];
   }
   return [names[0] + (names.length > 1 ? ` (+${names.length - 1} more)` : ""), false];
 }
@@ -327,6 +327,34 @@ function labels(F) {
       const b = boxOf(r, p, false);
       if (!b || taken.some(q => b.x < q.x + q.w + 8 && q.x < b.x + b.w + 8 && Math.abs(q.y - b.y) < 16 * devicePixelRatio)) continue;
       taken.push(b); put(b);
+    }
+    if (typeof EM === "object" && EM && EM.open && EM.name === S.map.name && !EM.why && Array.isArray(EM.rows)) {
+      const seenHashes = new Set(taken.map(b => b.r && b.r.h).filter(Boolean));
+      const emNear = [];
+      for (const r of EM.rows) {
+        if (!r || !r.pos || (typeof emShown === "function" && !emShown(r))) continue;
+        if (r.hash && seenHashes.has(r.hash)) continue;
+        if (!visibleY({ p: r.pos })) continue;
+        const p = project(F, r.pos);
+        if (p && p[2] < 60 && p[0] > 0 && p[0] < F.w && p[1] > 0 && p[1] < F.h) emNear.push([p, r]);
+      }
+      emNear.sort((a, b) => a[0][2] - b[0][2]);
+      for (const [p, r] of emNear) {
+        if (taken.length >= 60) break;
+        const kinfo = Array.isArray(EM.kinds) ? EM.kinds.find(k => k.kind === r.kind) : null;
+        const baseName = S.label === "game" ? r.kind : (kinfo && kinfo.name ? kinfo.name : r.kind);
+        const isG = typeof emGuard === "function" && emGuard(r);
+        const t = isG ? `${baseName} [guard]` : baseName;
+        l2.font = `${11 * devicePixelRatio}px system-ui, sans-serif`;
+        const w = l2.measureText(t).width, x = p[0] + 9 * devicePixelRatio, y = p[1] + 4 * devicePixelRatio;
+        if (taken.some(q => x < q.x + q.w + 8 && q.x < x + w + 8 && Math.abs(q.y - y) < 16 * devicePixelRatio)) continue;
+        const col = isG ? (typeof EM_GUARD === "string" ? EM_GUARD : "#ff9f1a") : ((typeof EM_COLOUR === "object" && typeof emOrigin === "function" && EM_COLOUR[emOrigin(r)]) || "#f08c40");
+        l2.fillStyle = "#0008"; l2.fillRect(x - 3, y - 12 * devicePixelRatio, w + 6, 16 * devicePixelRatio);
+        l2.fillStyle = col; l2.fillText(t, x, y);
+        const b = { r: { col: "enemy" }, t, dim: false, strong: false, x, y, w };
+        taken.push(b);
+        S.drawnLabels.push({ text: t, dim: false, strong: false });
+      }
     }
   }
   for (const i of new Set([S.sel, S.hover])) {
@@ -1542,7 +1570,7 @@ C.addEventListener("pointermove", e => {
   else { const k = S.mode === "fly" ? 0.003 : 0.006; S.yaw -= dx * k; S.pitch = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, S.pitch - dy * k)); }
   changed();
 });
-C.addEventListener("pointerup", e => { if (drag && drag.far < 4 && drag.b === 0 && !gsClick(...at(e), e.shiftKey) && !svClick(...at(e), e.shiftKey) && !(window.LogicEditor && window.LogicEditor.uncoveredClick && window.LogicEditor.uncoveredClick(...at(e)))) click(...at(e), e.shiftKey, e.clientX, e.clientY); drag = null; });
+C.addEventListener("pointerup", e => { if (drag && drag.far < 4 && drag.b === 0 && !gsClick(...at(e), e.shiftKey) && !svClick(...at(e), e.shiftKey) && !(typeof EM !== "undefined" && EM.open && typeof emPickGate === "function" && emPickGate(...at(e))) && !(window.LogicEditor && window.LogicEditor.uncoveredClick && window.LogicEditor.uncoveredClick(...at(e)))) click(...at(e), e.shiftKey, e.clientX, e.clientY); drag = null; });
 C.addEventListener("pointercancel", () => { drag = null; });
 C.addEventListener("wheel", e => {
   e.preventDefault(); const k = Math.sign(e.deltaY);

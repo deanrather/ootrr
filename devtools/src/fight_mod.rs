@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path as P, PathBuf as PB};
 
-use ootrr_core::byml::{Byml as By, Node as Nd};
+use ootrr_core::byml::Node as Nd;
 use ootrr_core::cow_clone::rows::heap;
 use ootrr_core::custom_enemies::pack as pk;
 use ootrr_core::error::{Error as E, Res};
@@ -95,6 +95,16 @@ fn needs(t: &Rst, b: &Built, pack_more: usize, file_more: usize) -> Res<Vec<(Str
         let len: usize = b.made.entries.iter().find(|e| &e.name == p).map(|e| e.data.len()).ok_or_else(|| E::Msg(format!("the built pack has no {p}")))?;
         v.push((p.clone(), file_size(t, &b.near, p, len + file_more)?));
     }
+    for ep in &b.made.extra_packs {
+        let eraw: Vec<u8> = sr::write(&ep.entries)?;
+        v.push((pk::pack_of(&ep.actor), pack_size(eraw.len() + pack_more)?));
+        let enear: Vec<(String, usize)> = ep.base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
+        for e in &ep.entries {
+            if !ep.base.iter().any(|x| x.name == e.name) {
+                v.push((e.name.clone(), file_size(t, &enear, &e.name, e.data.len() + file_more)?));
+            }
+        }
+    }
     Ok(v)
 }
 
@@ -120,12 +130,31 @@ fn put_in(m: &P, rf: &mut Rf, b: &Built) -> Res<(Room, bool)> {
         out.push((p, need, room));
     }
     let pp: PB = romfs(m, &pk::pack_of(&b.enemy));
-    let old: Vec<u8> = fs::read(&pp)?;
-    let z: Vec<u8> = zs::compress_raw(&b.raw, zs::dict_of(&old))?;
-    if z != old {
+    let prev: Option<Vec<u8>> = fs::read(&pp).ok();
+    let dict: Option<u32> = prev.as_deref().and_then(zs::dict_of).or(Some(ootrr_core::pickup_pack::PACK_DICT));
+    let z: Vec<u8> = zs::compress_raw(&b.raw, dict)?;
+    let mut changed: bool = prev.as_deref() != Some(z.as_slice());
+    if changed {
+        if let Some(par) = pp.parent() {
+            fs::create_dir_all(par)?;
+        }
         swap(m, &pp, &z)?;
     }
-    Ok((out, z != old))
+    for ep in &b.made.extra_packs {
+        let ep_path: PB = romfs(m, &pk::pack_of(&ep.actor));
+        let eraw: Vec<u8> = sr::write(&ep.entries)?;
+        let prev: Option<Vec<u8>> = fs::read(&ep_path).ok();
+        let edict: Option<u32> = prev.as_deref().and_then(zs::dict_of).or(Some(ootrr_core::pickup_pack::PACK_DICT));
+        let ez: Vec<u8> = zs::compress_raw(&eraw, edict)?;
+        if prev.as_deref() != Some(ez.as_slice()) {
+            if let Some(par) = ep_path.parent() {
+                fs::create_dir_all(par)?;
+            }
+            swap(m, &ep_path, &ez)?;
+            changed = true;
+        }
+    }
+    Ok((out, changed))
 }
 
 pub fn put(m: &P, game: &P, r: &Rp) -> Res<(Room, bool)> {
@@ -135,13 +164,44 @@ pub fn put(m: &P, game: &P, r: &Rp) -> Res<(Room, bool)> {
 }
 
 pub fn reserve(m: &P, game: &P, r: &Rp) -> Res<(Room, i32)> {
+    if !romfs(m, &pk::pack_of(&r.enemy)).is_file() {
+        stage_into(m, game, r)?;
+    }
     let mut rf: Rf = Rf::open(game)?;
     let b: Built = build(&mut rf, r)?;
-    let ip: PB = romfs(m, ACTOR_INFO);
-    let (iraw, idict): (Vec<u8>, Option<u32>) = unzip(&mut rf, &ip)?;
-    let mut info: By = By::parse(&iraw)?;
-    let now: i32 = rw::own_heap(&info, &b.enemy).map_err(|_| E::Msg(format!("the test mod has no {} row in {ACTOR_INFO}", b.enemy)))?;
-    let want: i32 = heap(rw::own_heap(&info, &b.base)?, b.base_len, b.raw.len() + PACK_ROOM)?;
+    let have = |p: &str| -> Option<Vec<u8>> { fs::read(romfs(m, p)).ok() };
+    let mut tables: pk::Tables = pk::Tables::load(&mut rf, &have)?;
+    let now: i32 = rw::own_heap(&tables.info, &b.enemy).map_err(|_| E::Msg(format!("the test mod has no {} row in {ACTOR_INFO}", b.enemy)))?;
+    let want: i32 = heap(rw::own_heap(&tables.info, &b.base)?, b.base_len, b.raw.len() + PACK_ROOM)?;
+    let mut tables_dirty: bool = false;
+    if now < want {
+        let row: &mut Nd = tables.info.root.as_arr_mut().and_then(|v| v.iter_mut().find(|x| rw::id(x) == Some(b.enemy.as_str()))).ok_or_else(|| E::Msg(format!("the test mod has no {} row in {ACTOR_INFO}", b.enemy)))?;
+        pk::set_int(row, HEAP, want);
+        tables_dirty = true;
+    }
+    for ep in &b.made.extra_packs {
+        let Some(ref donor) = ep.donor else {
+            continue;
+        };
+        let eraw: Vec<u8> = sr::write(&ep.entries)?;
+        let dbz: Vec<u8> = pk::read_z(&mut rf, &have, &pk::pack_of(donor))?;
+        let draw: Vec<u8> = rf.zs.decompress(&dbz)?;
+        let ewant: i32 = heap(rw::own_heap(&tables.info, donor)?, draw.len(), eraw.len() + PACK_ROOM)?;
+        if rw::find(&tables.info, &ep.actor).is_none() && rw::find(&tables.game, &ep.actor).is_none() {
+            pk::rows(&mut tables.info, &mut tables.game, donor, &ep.actor, draw.len(), eraw.len() + PACK_ROOM)?;
+            tables_dirty = true;
+        } else if let Ok(enow) = rw::own_heap(&tables.info, &ep.actor)
+            && enow < ewant
+            && let Some(row) = tables.info.root.as_arr_mut().and_then(|v| v.iter_mut().find(|x| rw::id(x) == Some(ep.actor.as_str())))
+        {
+            pk::set_int(row, HEAP, ewant);
+            tables_dirty = true;
+        }
+        if tables.tag.find(&ep.actor).is_none() {
+            pk::tags(&mut tables.tag, donor, &ep.actor)?;
+            tables_dirty = true;
+        }
+    }
     let tp: PB = romfs(m, TABLE_PATH);
     let (traw, tdict): (Vec<u8>, Option<u32>) = unzip(&mut rf, &tp)?;
     let mut t: Rst = Rst::parse(&traw)?;
@@ -152,13 +212,22 @@ pub fn reserve(m: &P, game: &P, r: &Rp) -> Res<(Room, i32)> {
             grew = true;
         }
     }
+    if tables_dirty {
+        let mut tm: pk::Made = pk::Made::default();
+        tables.outs(&mut tm.outs)?;
+        for o in &tm.outs {
+            let p: PB = romfs(m, &o.path);
+            if let Some(par) = p.parent() {
+                fs::create_dir_all(par)?;
+            }
+            swap(m, &p, &o.z)?;
+        }
+        if pk::sized(&mut rf, &mut t, &tm)? > 0 {
+            grew = true;
+        }
+    }
     if grew {
         swap(m, &tp, &zs::compress_raw(&t.write()?, tdict)?)?;
-    }
-    if now < want {
-        let row: &mut Nd = info.root.as_arr_mut().and_then(|v| v.iter_mut().find(|x| rw::id(x) == Some(b.enemy.as_str()))).ok_or_else(|| E::Msg(format!("the test mod has no {} row in {ACTOR_INFO}", b.enemy)))?;
-        pk::set_int(row, HEAP, want);
-        swap(m, &ip, &zs::compress_raw(&info.write()?, idict)?)?;
     }
     Ok((put_in(m, &mut rf, &b)?.0, now.max(want)))
 }
@@ -239,6 +308,7 @@ pub(crate) mod tests {
 
     use super::*;
     use crate::fight::BASE;
+    use ootrr_core::byml::Byml as By;
     use ootrr_core::rsizetable;
 
     fn files(d: &P, at: &P, out: &mut BM<PB, Vec<u8>>) {

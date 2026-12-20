@@ -275,12 +275,16 @@ fn behavior_cards_json() -> J {
                         Tried::Yes => "yes",
                         Tried::NoEffect => "no effect",
                     };
+                    let choices: Vec<J> = p.choices.iter().map(|c| c.to_json()).collect();
+                    let note: J = if p.note.is_empty() { J::Null } else { J::from(p.note) };
                     J::obj()
                         .with("key", J::from(p.key))
                         .with("name", J::from(p.title))
                         .with("unit", J::from(fields::unit_text(p.unit)))
                         .with("type", J::from(type_name(p.ty)))
                         .with("default", p.default.to_json())
+                        .with("choices", J::Arr(choices))
+                        .with("note", note)
                         .with("not_tried", J::Bool(p.tried == Tried::No))
                         .with("tried", J::from(tried))
                 })
@@ -289,6 +293,7 @@ fn behavior_cards_json() -> J {
                 .with("id", J::from(c.id))
                 .with("name", J::from(c.name))
                 .with("summary", J::from(c.summary))
+                .with("category", J::from(behaviors::category_of(c.id)))
                 .with("params", J::Arr(params))
         })
         .collect();
@@ -477,9 +482,21 @@ fn blurb(t: &Tc, names: &Names) -> String {
         (Ck::Question, _) => match t.id.as_str() {
             "close" => "Link is closer than the set distance".to_string(),
             "at_random" => "Yes some of the time, by chance".to_string(),
+            "is_brain_verb" => "True when the enemy is in the chosen brain state".to_string(),
+            "is_action_attr" => "True when the active action has the chosen attribute".to_string(),
+            "wall_hit" => "True when the enemy hits a wall".to_string(),
             k => names.questions.iter().find(|q| q.key == k).map(|q| q.says.clone()).unwrap_or_default(),
         },
-        _ => String::new(),
+        (Ck::Action, _) => match t.id.as_str() {
+            "set_bb_bool" => "Set a blackboard boolean flag".to_string(),
+            "set_bb_f32" => "Set a blackboard number value".to_string(),
+            "play_anim" => "Play an animation command".to_string(),
+            "emit_fx" => "Trigger an XLink visual or sound effect".to_string(),
+            "wait_counter" => "Wait for a set number of frames".to_string(),
+            "spawn_held_minion" => "Create and wake a held actor at the enemy's position".to_string(),
+            "shoot_aimed_projectile" => "Aim from a bone toward Link and fire a shooter projectile".to_string(),
+            _ => String::new(),
+        },
     }
 }
 
@@ -1223,7 +1240,7 @@ mod tests {
         assert_eq!(list(&both, "levels").len(), list(&v, "levels").len());
         assert_eq!(plain(level(&both, "fight")), plain(level(&v, "fight")));
         let offered: Vec<String> = list(get(&v, "addable"), "cards").iter().map(|c| text(c, "card")).collect();
-        assert!(!offered.contains(&"face_home".to_string()) && offered.contains(&"turn_while".to_string()), "{offered:?}");
+        assert!(offered.contains(&"face_home".to_string()) && offered.contains(&"turn_while".to_string()), "{offered:?}");
     }
 
     #[test]
@@ -2050,7 +2067,7 @@ mod tests {
     fn feat_wave2a_six_custom_enemies_open_cleanly_in_view() {
         let Some(mut rf) = game() else { return };
         let recipes: [(&str, usize); 6] = [
-            (include_str!("../../../../data/behaviors/Enemy_C_Dodongo.json"), 1),
+            (include_str!("../../../../data/behaviors/Enemy_C_Dodongo.json"), 2),
             (include_str!("../../../../data/behaviors/Enemy_C_TektiteBlue.json"), 1),
             (include_str!("../../../../data/behaviors/Enemy_C_TektiteRed.json"), 1),
             (include_str!("../../../../data/behaviors/Enemy_C_BubbleBlue.json"), 3),
@@ -2169,7 +2186,7 @@ mod tests {
             (include_str!("../../../../data/behaviors/Enemy_C_Leever.json"), 4),
             (include_str!("../../../../data/behaviors/Enemy_C_LeeverGiant.json"), 4),
             (include_str!("../../../../data/behaviors/Enemy_C_Gerudo.json"), 4),
-            (include_str!("../../../../data/behaviors/Enemy_C_MoblinClub.json"), 0),
+            (include_str!("../../../../data/behaviors/Enemy_C_MoblinClub.json"), 1),
         ];
         let c: Cards = Cards::load().unwrap();
         let n: Names = Names::load().unwrap();
@@ -2185,7 +2202,7 @@ mod tests {
                 assert!(!text(b, "card").is_empty(), "{}", r.enemy);
                 assert!(!list(b, "params").is_empty(), "{} {}", r.enemy, text(b, "card"));
             }
-            if want_cards == 0 {
+            if r.enemy == "Enemy_C_MoblinClub" {
                 let s: &J = level(&v, "swing");
                 let turn: &J = card_by_id(s, "turn");
                 assert!(!list(turn, "fields").is_empty(), "{}", r.enemy);
@@ -2200,7 +2217,7 @@ mod tests {
             (include_str!("../../../../data/behaviors/Enemy_C_Anubis.json"), 1),
             (include_str!("../../../../data/behaviors/Enemy_C_FlareDancer.json"), 0),
             (include_str!("../../../../data/behaviors/Enemy_C_MiddleBossLizalfos.json"), 1),
-            (include_str!("../../../../data/behaviors/Enemy_C_BigOcto.json"), 3),
+            (include_str!("../../../../data/behaviors/Enemy_C_BigOcto.json"), 5),
         ];
         let c: Cards = Cards::load().unwrap();
         let n: Names = Names::load().unwrap();

@@ -28,6 +28,62 @@ pub struct Entry {
     pub has_recipe: bool,
 }
 
+pub struct BaseEntry {
+    pub id: String,
+    pub name: String,
+}
+
+fn human_base(id: &str) -> String {
+    let stripped: &str = id.strip_prefix("Enemy_").unwrap_or(id);
+    let mut out: String = String::with_capacity(stripped.len() + 4);
+    let mut prev_lower: bool = false;
+    for ch in stripped.chars() {
+        if ch == '_' {
+            if !out.ends_with(' ') && !out.is_empty() {
+                out.push(' ');
+            }
+            prev_lower = false;
+        } else {
+            if prev_lower && ch.is_ascii_uppercase() {
+                out.push(' ');
+            }
+            out.push(ch);
+            prev_lower = ch.is_ascii_lowercase();
+        }
+    }
+    out
+}
+
+pub fn bases(game: Option<&P>) -> Vec<BaseEntry> {
+    let Some(g) = game else {
+        return Vec::new();
+    };
+    let Ok(rf) = Rf::open(g) else {
+        return Vec::new();
+    };
+    let Ok(files) = rf.list("Pack/Actor") else {
+        return Vec::new();
+    };
+    let kd: Option<&ed::Data> = ed::data().ok();
+    let mut out: Vec<BaseEntry> = Vec::new();
+    for path in files {
+        let file: &str = path.rsplit('/').next().unwrap_or(path.as_str());
+        let Some(id) = file.strip_suffix(".pack.zs") else {
+            continue;
+        };
+        if !id.starts_with("Enemy_") || id.starts_with("Enemy_C_") {
+            continue;
+        }
+        let name: String = kd
+            .and_then(|d| d.kinds.get(id))
+            .map(|k| k.name.clone())
+            .unwrap_or_else(|| human_base(id));
+        out.push(BaseEntry { id: id.to_string(), name });
+    }
+    out.sort_by(|a, b| a.id.cmp(&b.id));
+    out
+}
+
 fn dir_of(data: &P) -> PB {
     data.join("behaviors")
 }
@@ -86,12 +142,58 @@ pub fn name_of(enemy: &str) -> String {
     all(None).into_iter().find(|e| e.enemy == enemy).map_or_else(|| "enemy".to_string(), |e| e.name)
 }
 
-pub fn list(data: Option<&P>) -> Json {
+pub fn list(game: Option<&P>, data: Option<&P>) -> Json {
     let rows: Vec<Json> = all(data)
         .into_iter()
         .map(|e| Json::obj().with("enemy", Json::Str(e.enemy)).with("base", Json::Str(e.base)).with("name", Json::Str(e.name)).with("has_recipe", Json::Bool(e.has_recipe)))
         .collect();
-    Json::obj().with("enemies", Json::Arr(rows))
+    let base_rows: Vec<Json> = bases(game)
+        .into_iter()
+        .map(|b| Json::obj().with("id", Json::Str(b.id)).with("name", Json::Str(b.name)))
+        .collect();
+    Json::obj().with("enemies", Json::Arr(rows)).with("bases", Json::Arr(base_rows))
+}
+
+fn valid_custom_id(enemy: &str) -> bool {
+    let Some(rest) = enemy.strip_prefix("Enemy_C_") else {
+        return false;
+    };
+    (9..=64).contains(&enemy.len()) && !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+fn valid_base_id(base: &str) -> bool {
+    let Some(rest) = base.strip_prefix("Enemy_") else {
+        return false;
+    };
+    !base.starts_with("Enemy_C_") && !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+pub fn create(game: Option<&P>, data: Option<&P>, enemy: &str, base: &str) -> Hr<Out> {
+    if !valid_custom_id(enemy) {
+        return Err(Fail::bad("custom enemy id must start with Enemy_C_, be 9-64 characters, and use only letters, digits, or underscores"));
+    }
+    if !valid_base_id(base) {
+        return Err(Fail::bad("base must be a vanilla Enemy_* actor id"));
+    }
+    let d: &P = need(data)?;
+    let g: &P = game.ok_or_else(|| Fail::new(409, "the behavior page reads the game from one folder or package: open it without an update"))?;
+    let rf: Rf = Rf::open(g)?;
+    if !rf.has(&pk::pack_of(base))? {
+        return Err(Fail::bad(&format!("vanilla base enemy {base} was not found in the game")));
+    }
+    let p: PB = file_of(d, enemy);
+    {
+        let _g: MG<'static, ()> = crate::data_lock::hold();
+        if p.exists() || base_of(Some(d), enemy).is_some() {
+            return Err(Fail::new(409, &format!("{enemy} already exists")));
+        }
+        let r: Rp = Rp { format: rc::FORMAT_V2, enemy: enemy.to_string(), base: base.to_string(), changes: Vec::new(), layout: None };
+        let fail = |e: String| Fail::new(500, &format!("{} was not created: {e}", p.display()));
+        fs::create_dir_all(dir_of(d)).map_err(|e| fail(e.to_string()))?;
+        crate::logic_win::write_atomic(&p, &rc::write(&r)).map_err(|e| fail(e.to_string()))?;
+    }
+    let (st, a): Out = view(Some(g), Some(d), enemy)?;
+    Ok((st, a.with("ok", Json::Bool(true)).with("enemy", Json::Str(enemy.to_string())).with("base", Json::Str(base.to_string()))))
 }
 
 fn other(enemy: &str) -> Fail {
@@ -289,7 +391,7 @@ pub(crate) mod tests {
     fn feat_dinolfos_view_and_list_work() {
         let d: PB = data("dinolfos");
         fs::write(file_of(&d, "Enemy_C_Dinolfos"), include_str!("../../data/behaviors/Enemy_C_Dinolfos.json")).unwrap();
-        let l: Json = list(Some(&d));
+        let l: Json = list(None, Some(&d));
         let arr: &[Json] = l.get("enemies").and_then(Json::as_arr).unwrap();
         assert!(arr.len() >= 43, "expected >= 43 enemies, got {}", arr.len());
         let names: Vec<&str> = arr.iter().filter_map(|x| x.get("name").and_then(Json::as_str)).collect();
@@ -331,6 +433,46 @@ pub(crate) mod tests {
             assert_eq!(r.get("changes").and_then(Json::as_arr).map(<[Json]>::len), Some(0));
             assert!(!file_of(&d, enemy).exists());
         }
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn feat_bases_lists_vanilla_enemies_and_excludes_customs() {
+        let Some(g) = game() else {
+            return;
+        };
+        let bs: Vec<BaseEntry> = bases(Some(&g));
+        assert!(bs.len() >= 20, "expected >= 20 vanilla bases, got {}", bs.len());
+        assert!(bs.iter().all(|b| b.id.starts_with("Enemy_") && !b.id.starts_with("Enemy_C_")));
+        assert!(bs.windows(2).all(|w| w[0].id <= w[1].id));
+        assert!(bs.iter().any(|b| b.id == BASE));
+        let l: Json = list(Some(&g), None);
+        assert!(l.get("bases").and_then(Json::as_arr).is_some_and(|a| a.len() == bs.len()));
+    }
+
+    #[test]
+    fn feat_create_validates_names_bases_duplicates_and_writes_v2_file() {
+        let d: PB = data("create-val");
+        assert_eq!(create(None, Some(&d), "BadName", BASE).unwrap_err().status, 400);
+        assert_eq!(create(None, Some(&d), "Enemy_C_", BASE).unwrap_err().status, 400);
+        assert_eq!(create(None, Some(&d), "Enemy_C_Bad-Name", BASE).unwrap_err().status, 400);
+        assert_eq!(create(None, Some(&d), "Enemy_C_Valid", "../Enemy_Moblin").unwrap_err().status, 400);
+        assert_eq!(create(None, Some(&d), "Enemy_C_Valid", "Enemy_C_MoblinClub").unwrap_err().status, 400);
+        let Some(g) = game() else {
+            let _ = fs::remove_dir_all(&d);
+            return;
+        };
+        assert_eq!(create(Some(&g), Some(&d), "Enemy_C_BrandNew", "Enemy_DoesNotExist_999").unwrap_err().status, 400);
+        assert_eq!(create(Some(&g), Some(&d), ENEMY, BASE).unwrap_err().status, 409);
+        let (st, a): Out = create(Some(&g), Some(&d), "Enemy_C_BrandNew", BASE).unwrap();
+        assert_eq!(st, 200);
+        assert_eq!(a.get("ok"), Some(&Json::Bool(true)));
+        assert_eq!(a.get("enemy").and_then(Json::as_str), Some("Enemy_C_BrandNew"));
+        assert_eq!(a.get("base").and_then(Json::as_str), Some(BASE));
+        assert_eq!(a.get("recipe").and_then(|r| r.get("format")), Some(&Json::Int(2)));
+        assert!(a.get("view").and_then(|v| v.get("overview")).is_some());
+        assert!(file_of(&d, "Enemy_C_BrandNew").is_file());
+        assert_eq!(create(Some(&g), Some(&d), "Enemy_C_BrandNew", BASE).unwrap_err().status, 409);
         let _ = fs::remove_dir_all(&d);
     }
 }

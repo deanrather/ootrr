@@ -8,13 +8,13 @@ use crate::difficulty::encounters as enc;
 use crate::difficulty::ground::{self, Ground as Gr};
 use crate::enemy_rando::data::{self as ed, Age, Source as Src};
 use crate::enemy_rando::door_locks as dl;
-use crate::custom_enemies::{self as cp, beamos as bm, dead_hand as dh, leevers as lv, mad_scrub as msf, moblin_spear as rl, tektites as tk};
+use crate::custom_enemies::{self as cp, beamos as bm, dead_hand as dh, leevers as lv, mad_scrub as msf, moblin_spear as rl, tektites as tk, volvagia as vg, wallmaster as wm};
 use crate::enemy_rando::plan::{self as plan, Add as Ad, Pick as Pk};
 use crate::enemy_rando::swap_why::Why as W;
 use crate::difficulty::extras::{boss_rooms, files, fresh, gyaml as gy, own_body as obody, pos, raw, room, tally as tal, tied, EXT, KEYS, OWN, ROOM, SKIP_DIR, TIED};
 use crate::enemy_rando::swap_ceiling::{self as sc, Wrote as Wr};
-use crate::enemy_rando::swap_miniboss as smb;
 use crate::enemy_rando::swap_plando::{self, Entry as En};
+use crate::gates::special as smb;
 use crate::difficulty::{horde as hd, wake as wk};
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
@@ -117,6 +117,7 @@ const INT_DIR: &str = "BSA/InterruptSeqParam/";
 const INT_EXT: &str = ".game__bsa__InterruptSeqParam.bgyml";
 const INT_KEY: &str = "InterruptSeqParam";
 const DROWN_KEY: &str = "IsDrownWhenInWater";
+const BOOT_KEY: &str = "Wallmaster_BootEventName";
 
 type Shapes = Map<String, (Vec<(String, Nd)>, bool)>;
 pub type Done = (Vec<(Ot, Vec<Wr>)>, Vec<String>, Vec<(String, Fate)>, Vec<String>);
@@ -232,7 +233,7 @@ pub fn linked(a: &Nd) -> bool {
 
 pub fn carry(a: &Nd, n: &mut Nd) {
     let kept: Vec<(String, Nd)> = match a.get("Dynamic") {
-        Some(Nd::Map(old)) => old.iter().filter(|e| TIED.iter().any(|t| e.0.contains(t))).cloned().collect(),
+        Some(Nd::Map(old)) => old.iter().filter(|e| TIED.iter().any(|t| e.0.contains(t)) && e.0 != vg::APPEAR_KEY && (e.0 != BOOT_KEY || gy(n) == wm::CLASS)).cloned().collect(),
         _ => Vec::new(),
     };
     if kept.is_empty() {
@@ -1432,6 +1433,9 @@ mod tests {
                 bad.push(format!("{g}: pack {has}, donor {}", got.is_some()));
             }
             let (keys, ln): (Vec<String>, bool) = got.map(|x| (x.0.into_iter().map(|e| e.0).collect(), x.1.is_some_and(linked))).unwrap_or_default();
+            if keys.iter().any(|k| k == vg::APPEAR_KEY || k == BOOT_KEY) {
+                bad.push(format!("{g}: the donor brings {}", keys.join(" ")));
+            }
             rows.push(format!("| {g} | {o} | {n} | {ln} | {} |", keys.join(" ")));
         }
         println!("{} placeable kinds, {} without a pack or a donor\n{}", kinds.len(), bad.len(), rows.join("\n"));
@@ -1649,6 +1653,47 @@ mod tests {
         assert_eq!(d, vec!["Drop__DropTable", "Event", "Own"]);
         let k: Nd = generic(&a, hd::wake_kind(), &[]);
         assert_eq!(k.get("Dynamic").and_then(|d| d.get(wk::KEY)), Some(&Nd::Bool(true)));
+    }
+
+    #[test]
+    fn bug_a_swapped_enemy_waits_unseen_for_a_scene_that_names_the_old_one() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let rows: [(&str, &str, &str, bool); 8] = [
+            ("e86cb93bc02db550", "Enemy_Wolfos", vg::APPEAR_KEY, false),
+            ("9cbd9c524b24df87", "Enemy_Wolfos", vg::APPEAR_KEY, false),
+            ("01fa0074fddbc182", "Enemy_Stalfos", vg::APPEAR_KEY, false),
+            ("155ce1b2ba5028cf", "Enemy_Wolfos", vg::APPEAR_KEY, false),
+            ("23456e4b5b005315", "Enemy_Stalfos", vg::APPEAR_KEY, false),
+            ("d6b7c249e2fea293", "Enemy_Stalfos", vg::APPEAR_KEY, false),
+            ("6f884669d4775aa9", "Enemy_Wolfos", BOOT_KEY, false),
+            ("4d7e47789c6f2627", wm::CLASS, BOOT_KEY, true),
+        ];
+        let picks: Vec<Pk> = rows.iter().map(|r| pick_of(r.0, r.1)).collect();
+        let w: Written = write(&mut rf, &none, &picks).unwrap();
+        let mut bad: Vec<String> = Vec::new();
+        let mut others: usize = 0;
+        for (p, (id, to, key, stays)) in picks.iter().zip(rows) {
+            let old: Nd = vanilla(&mut rf, p);
+            let new: Nd = written_of(&mut rf, &w, p);
+            assert_eq!(gy(&new), to, "{id}");
+            let Some(Nd::Map(was)) = old.get("Dynamic") else {
+                panic!("{id} has no Dynamic");
+            };
+            assert!(was.iter().any(|e| e.0 == key), "{id} has no {key} in the game");
+            let now = |k: &str| new.get("Dynamic").and_then(|d| d.get(k));
+            if now(key).is_some() != stays {
+                bad.push(format!("{id} -> {to}: {key} {:?}", now(key)));
+            }
+            for (k, v) in was.iter().filter(|e| e.0 == ROOM || (e.0 != key && TIED.iter().any(|t| e.0.contains(t)))) {
+                println!("{id} -> {to}: {k} {v:?}");
+                assert_eq!(now(k), Some(v), "{id} {k}");
+                others += 1;
+            }
+        }
+        assert!(others > 0);
+        assert!(bad.is_empty(), "{bad:#?}");
     }
 
     #[test]

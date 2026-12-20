@@ -142,6 +142,13 @@ pub(super) fn reads(x: &Slot) -> bool {
 }
 
 pub(super) fn donor<'k>(kit: &'k Kit, c: &Tpl, n: &Node) -> Option<(&'k Ainb, usize)> {
+    let exact: Option<(&'k Ainb, usize)> = c.sources.iter().filter(|s| s.role == n.id && s.class == n.class && (n.el_type == 0 || s.el_type == n.el_type)).find_map(|s| {
+        let d: &'k Ainb = kit.graphs.get(&key(&s.pack, &s.graph))?;
+        s.find(d).into_iter().next().map(|e| (d, e))
+    });
+    if exact.is_some() {
+        return exact;
+    }
     let hit = |d: &'k Ainb| (0..d.els.len()).find(|&e| class_of(d, e) == n.class && (n.el_type == 0 || d.el_type(e) == n.el_type)).map(|e| (d, e));
     c.sources.iter().filter_map(|s| kit.graphs.get(&key(&s.pack, &s.graph))).chain(kit.own.iter()).find_map(hit)
 }

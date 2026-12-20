@@ -10,8 +10,9 @@ use crate::custom_enemies::floormaster_mini::{file, files, rename, repoint, stem
 use crate::custom_enemies::pack as pk;
 use crate::difficulty::hook::SWITCH;
 use crate::error::{Error as E, Res};
-use crate::fight::apply::{refd_opt, Fail, Names, Note, State, DEATH_PARAM};
+use crate::fight::apply::{refd_opt, resolve_ref, Fail, Names, Note, State, DEATH_PARAM};
 use crate::fight::cards::{Tried, Type, Unit};
+use crate::fight::recipe::{Kind, Refusal};
 use crate::json::Json as J;
 use crate::romfs::Romfs;
 use crate::sarc::{self, Entry};
@@ -43,6 +44,32 @@ const LEEVER_DISAPPEAR: &str = "AI/Leever.action.Disappear.module.ainb";
 const LEEVER_BIG_DISAPPEAR: &str = "AI/Leever_Big.action.Disappear.module.ainb";
 
 const GERUDO_SET_BOOL: &str = "ExecuteBlackboardSetBool";
+const SHOCKWAVE_ACTOR: &str = "Enemy_MoblinClub_ShockWave";
+const SHOCKWAVE_ATK_SHAPE: &str = "Phive/ShapeParam/Enemy_MoblinClub_ShockWave_Atk.phive__ShapeParam.bgyml";
+const SHOCKWAVE_SENSOR_HIT: &str = "Component/SensorHitParam/Enemy_MoblinClub_ShockWave.game__component__SensorHitParam.bgyml";
+const SPHERE_CAST_QUERY: &str = "QueryPhysicsCastShapeEntitySphereWithLayerHitMask";
+
+pub const SHOCKWAVE_HITBOX_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "top_y", title: "Top Height", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(3.5), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "bottom_y", title: "Bottom Depth", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(-2.5), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "radius", title: "Radius", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "ignore_occlusion", title: "Ignore Terrain Occlusion", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+];
+
+pub const FIRE_BREATH_CLEARANCE_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "radius", title: "Wall Check Sphere Radius", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(0.35), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "ignore_terrain", title: "Ignore Slope Obstruction", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+];
+
+pub const ATTACH_SHOOTER_PROJECTILE_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "donor_actor", title: "Shooter Donor Actor", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Enemy_Beamos"), tried: Tried::Yes, choices: &[], note: "Actor whose ShooterParam component is copied onto this enemy." },
+    ParamDef { key: "donor_projectile", title: "Donor Projectile Actor", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("BeamosBeam"), tried: Tried::Yes, choices: &[], note: "Vanilla projectile actor pack cloned to create the custom projectile." },
+    ParamDef { key: "projectile_name", title: "Custom Projectile Name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("BeamosBeam_C_Custom"), tried: Tried::Yes, choices: &[], note: "Actor id for the cloned projectile staged in extra_packs." },
+    ParamDef { key: "range", title: "Projectile Range", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(30.0), tried: Tried::Yes, choices: &[], note: "Overrides BeamosBeamRange (disables IsInstanceParam) when present." },
+    ParamDef { key: "radius_scale", title: "Radius Scale", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::Yes, choices: &[], note: "Overrides BeamRadiusScale when present." },
+    ParamDef { key: "power_rate", title: "Power Rate", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::Yes, choices: &[], note: "Overrides BeamPowerRate when present." },
+    ParamDef { key: "damage", title: "Damage", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(1), tried: Tried::Yes, choices: &[], note: "Overrides BeamosBeamDamage when present." },
+];
 const GERUDO_IDLE: &str = "ExecuteGenericDummyAction";
 const GERUDO_EVENTS: &str = "EventStartParameters";
 const GERUDO_EVENT_NAME: &str = "EventName";
@@ -53,41 +80,41 @@ const DROP_SUB_NONE: &str = "Drop/DropSubTable/DropTable_None.game__drop__DropSu
 const DROP_SUB_DONOR: &str = "Enemy_Floormaster";
 
 pub const CHARGE_STOP_DISTANCE_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "module", title: "Rush Action Module", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("AI/Moblin.action.RushAttack.module.ainb"), tried: Tried::Yes },
-    ParamDef { key: "stop_distance", title: "Stop Distance", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(2.5), tried: Tried::Yes },
+    ParamDef { key: "module", title: "Rush Action Module", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("AI/Moblin.action.RushAttack.module.ainb"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "stop_distance", title: "Stop Distance", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(2.5), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 pub const IGNORE_SAND_SURFACE_CHECK_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "enabled", title: "Ignore Sand Surface Check", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
-    ParamDef { key: "use_fixed_land_battle", title: "Use Fixed Leever LandBattle", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes },
+    ParamDef { key: "enabled", title: "Ignore Sand Surface Check", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "use_fixed_land_battle", title: "Use Fixed Leever LandBattle", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 pub const LEEVER_CHASE_FIX_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "disappear_verb", title: "Disappear Action Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(96), tried: Tried::Yes },
-    ParamDef { key: "wait_verb", title: "Idle Wait Action Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(40), tried: Tried::Yes },
-    ParamDef { key: "wait_result_policy", title: "Wait Result Policy", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes },
-    ParamDef { key: "selector_calc_timing", title: "Selector CalculateTiming", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(1), tried: Tried::Yes },
-    ParamDef { key: "target_slot", title: "Target Slot", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes },
-    ParamDef { key: "brain_sense_type", title: "Brain Search SenseType", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes },
-    ParamDef { key: "disable_forbid_area", title: "Ignore Forbid Auto-Placement", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
-    ParamDef { key: "enable_hit_bounce", title: "Enable Bounce On Hit", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
-    ParamDef { key: "remap_run_to_rush", title: "Remap Run Command To RushAttack", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes },
+    ParamDef { key: "disappear_verb", title: "Disappear Action Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(96), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "wait_verb", title: "Idle Wait Action Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(40), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "wait_result_policy", title: "Wait Result Policy", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes, choices: &[ParamDefault::S32(0), ParamDefault::S32(1), ParamDefault::S32(2)], note: "0 = Wait until action finishes, 1 = Success immediately, 2 = Busy continuously." },
+    ParamDef { key: "selector_calc_timing", title: "Selector CalculateTiming", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(1), tried: Tried::Yes, choices: &[ParamDefault::S32(0), ParamDefault::S32(1)], note: "0 = Every frame, 1 = On enter only." },
+    ParamDef { key: "target_slot", title: "Target Slot", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "brain_sense_type", title: "Brain Search SenseType", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "disable_forbid_area", title: "Ignore Forbid Auto-Placement", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "enable_hit_bounce", title: "Enable Bounce On Hit", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "remap_run_to_rush", title: "Remap Run Command To RushAttack", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 pub const GERUDO_OPEN_BATTLE_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "disable_arrest_spin", title: "Disable Spin-Attack Arrest", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
-    ParamDef { key: "arrest_bb_key", title: "Arrest Blackboard Key", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("IsRequestArrestEvent"), tried: Tried::Yes },
-    ParamDef { key: "blank_boss_events", title: "Boss Events To Blank", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Arrest,Death"), tried: Tried::Yes },
-    ParamDef { key: "battle_presentation_ref", title: "Battle Presentation Ref", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Component/BattlePresentationParam/EnemyCommon.game__component__BattlePresentationParam.bgyml"), tried: Tried::Yes },
-    ParamDef { key: "use_private_death_table", title: "Use Private Death Table", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+    ParamDef { key: "disable_arrest_spin", title: "Disable Spin-Attack Arrest", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "arrest_bb_key", title: "Arrest Blackboard Key", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("IsRequestArrestEvent"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "blank_boss_events", title: "Boss Events To Blank", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Arrest,Death"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "battle_presentation_ref", title: "Battle Presentation Ref", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Component/BattlePresentationParam/EnemyCommon.game__component__BattlePresentationParam.bgyml"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "use_private_death_table", title: "Use Private Death Table", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 pub const CUSTOM_GROUND_DROP_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "drop_actor", title: "Drop Actor Name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Obj_Rupee_Red"), tried: Tried::Yes },
-    ParamDef { key: "drop_count", title: "Drop Count", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(1), tried: Tried::Yes },
-    ParamDef { key: "drop_probability", title: "Drop Probability", unit: Unit::Percent, ty: Type::S32, default: ParamDefault::S32(100), tried: Tried::Yes },
-    ParamDef { key: "bad_luck_rate", title: "Bad Luck Value Rate", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::Yes },
-    ParamDef { key: "drop_type_hash", title: "Drop Type Hash", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(995_674_644), tried: Tried::Yes },
+    ParamDef { key: "drop_actor", title: "Drop Actor Name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Obj_Rupee_Red"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "drop_count", title: "Drop Count", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(1), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "drop_probability", title: "Drop Probability", unit: Unit::Percent, ty: Type::S32, default: ParamDefault::S32(100), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "bad_luck_rate", title: "Bad Luck Value Rate", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "drop_type_hash", title: "Drop Type Hash", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(995_674_644), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 fn cut_query_bools(a: &mut Ainb, query_cls: &str, wrong_count: &'static str, unused: &'static str) -> Res<usize> {
@@ -715,5 +742,193 @@ pub(super) fn apply_custom_ground_drop(
     ]);
     sy.root.set("Items", Nd::Arr(vec![item]));
     st.bymls.insert(DROP_SUB_NONE.to_string(), (ds_new, sy));
+    Ok(())
+}
+
+fn vec3_node(x: f32, y: f32, z: f32) -> Nd {
+    Nd::Map(vec![("X".to_string(), Nd::F32(x)), ("Y".to_string(), Nd::F32(y)), ("Z".to_string(), Nd::F32(z))])
+}
+
+pub(super) fn apply_shockwave_hitbox(
+    def: &BehaviorCardDef,
+    rf: &mut Romfs,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+) -> Result<(), Fail> {
+    let top_y: f32 = param_f32(def, values, "top_y", at)?;
+    let bottom_y: f32 = param_f32(def, values, "bottom_y", at)?;
+    let radius: f32 = param_f32(def, values, "radius", at)?.max(0.1);
+    let ignore_occlusion: bool = param_bool(def, values, "ignore_occlusion", at)?;
+    let hi: f32 = top_y.max(bottom_y);
+    let lo: f32 = top_y.min(bottom_y);
+    let base_es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(SHOCKWAVE_ACTOR))?)?;
+    let mut new_es: Vec<Entry> = base_es.clone();
+    let idx: usize = new_es
+        .iter()
+        .position(|e| e.name == SHOCKWAVE_ATK_SHAPE)
+        .ok_or_else(|| E::Msg(format!("shockwave_hitbox: {SHOCKWAVE_ACTOR} has no {SHOCKWAVE_ATK_SHAPE}")))?;
+    let mut y: By = By::parse(&new_es[idx].data)?;
+    let center_y: f32 = (hi + lo) * 0.5;
+    let h: f32 = hi - lo;
+    let vol: f32 = std::f32::consts::PI * radius * radius * (h + (4.0 / 3.0) * radius);
+    let auto_calc: Nd = Nd::Map(vec![
+        ("Axis".to_string(), vec3_node(0.0, 0.0, 0.0)),
+        ("Center".to_string(), vec3_node(0.0, center_y, 0.0)),
+        ("Max".to_string(), vec3_node(radius, hi + radius, radius)),
+        ("Min".to_string(), vec3_node(-radius, lo - radius, -radius)),
+        ("Tensor".to_string(), vec3_node(0.4, 0.4, 0.4)),
+        ("Volume".to_string(), Nd::F32(vol)),
+    ]);
+    let capsule: Nd = Nd::Map(vec![
+        ("CenterA".to_string(), vec3_node(0.0, hi, 0.0)),
+        ("CenterB".to_string(), vec3_node(0.0, lo, 0.0)),
+        ("MaterialPresets".to_string(), Nd::Arr(vec![Nd::Str("Material_Character".to_string())])),
+        ("Radius".to_string(), Nd::F32(radius)),
+    ]);
+    y.root = Nd::Map(vec![("AutoCalc".to_string(), auto_calc), ("Capsule".to_string(), Nd::Arr(vec![capsule]))]);
+    new_es[idx].data = y.write()?;
+    if ignore_occlusion
+        && let Some(sidx) = new_es.iter().position(|e| e.name == SHOCKWAVE_SENSOR_HIT)
+    {
+        let mut sy: By = By::parse(&new_es[sidx].data)?;
+        sy.root.set("IsIgnoreOcclusionCheckAtHit", Nd::Bool(true));
+        new_es[sidx].data = sy.write()?;
+    }
+    st.add_extra_pack(SHOCKWAVE_ACTOR.to_string(), None, base_es, new_es);
+    Ok(())
+}
+
+pub(super) fn apply_fire_breath_clearance(
+    def: &BehaviorCardDef,
+    base_pack: &[Entry],
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+) -> Result<(), Fail> {
+    let radius: f32 = param_f32(def, values, "radius", at)?.max(0.05);
+    let ignore_terrain: bool = param_bool(def, values, "ignore_terrain", at)?;
+    let Some(ref module_path) = n.module else {
+        return Err(E::Format("fire_breath_clearance: base pack has no basicattack module").into());
+    };
+    let new_path: String = st.ensure_ainb(base_pack, n, module_path)?;
+    st.repoint_ainb(base_pack, n, module_path, &new_path, &mut BS::new())?;
+    let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(module_path).ok_or(E::Format("fire_breath_clearance: missing basicattack ainb"))?;
+    let mut touched: usize = 0;
+    for i in a.find_els(SPHERE_CAST_QUERY) {
+        if a.find_in(i, F32_IN, "Radius").is_some() {
+            a.force_f32(i, "Radius", radius)?;
+            touched += 1;
+        }
+        if ignore_terrain && a.find_in(i, 0, "LayerHitMaskEntity").is_some() {
+            a.force_s32(i, "LayerHitMaskEntity", 0)?;
+        }
+    }
+    if touched == 0 {
+        return Err(E::Format("fire_breath_clearance: basicattack has no sphere cast Radius input").into());
+    }
+    Ok(())
+}
+
+fn check_actor_token(def: &BehaviorCardDef, at: usize, name: &str, val: &str) -> Result<(), Fail> {
+    if val.is_empty() || val.contains('/') || val.contains('\\') || val.contains("..") {
+        return Err(Refusal::new(Kind::BadValue, format!("{}: invalid {name} '{val}'", def.id)).at_change(at).at_card(def.id).into());
+    }
+    Ok(())
+}
+
+pub(super) fn apply_attach_shooter_projectile(
+    def: &BehaviorCardDef,
+    rf: &mut Romfs,
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+) -> Result<(), Fail> {
+    let donor_actor: String = param_str(def, values, "donor_actor", at)?;
+    let donor_projectile: String = param_str(def, values, "donor_projectile", at)?;
+    let projectile_name: String = param_str(def, values, "projectile_name", at)?;
+    let range: f32 = param_f32(def, values, "range", at)?;
+    let radius_scale: f32 = param_f32(def, values, "radius_scale", at)?;
+    let power_rate: f32 = param_f32(def, values, "power_rate", at)?;
+    let damage: i32 = param_s32(def, values, "damage", at)?;
+
+    check_actor_token(def, at, "donor_actor", &donor_actor)?;
+    check_actor_token(def, at, "donor_projectile", &donor_projectile)?;
+    check_actor_token(def, at, "projectile_name", &projectile_name)?;
+    for (nm, v) in [("range", range), ("radius_scale", radius_scale), ("power_rate", power_rate)] {
+        if !v.is_finite() || v <= 0.0 {
+            return Err(Refusal::new(Kind::BadValue, format!("attach_shooter_projectile: {nm} must be positive and finite")).at_change(at).at_card(def.id).into());
+        }
+    }
+    if damage < 0 {
+        return Err(Refusal::new(Kind::BadValue, "attach_shooter_projectile: damage must be non-negative".to_string()).at_change(at).at_card(def.id).into());
+    }
+
+    let proj_base: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(&donor_projectile))?)?;
+    let mut proj_new: Vec<Entry> = proj_base.clone();
+    let proj_actor_path: String = pk::actor_file(&donor_projectile);
+    let mut proj_refs: Vec<(&str, String)> = Vec::new();
+    if let Some(bb_info_old) = refd_opt(&proj_base, &proj_actor_path, "Components/BlackboardRef") {
+        let mut info_by: By = By::parse(&find_entry(&proj_base, &bb_info_old)?.data)?;
+        let bb_table_new: String = format!("Component/Blackboard/BlackboardParamTable/{projectile_name}.engine__component__BlackboardParamTable.bgyml");
+        let bb_info_new: String = format!("Component/Blackboard/BlackboardInfo/{projectile_name}.engine__component__BlackboardInfo.bgyml");
+        if let Some(Nd::Arr(tables)) = info_by.root.get_mut("BlackboardParamTables")
+            && let Some(first_str) = tables.first().and_then(Nd::as_str).map(str::to_string)
+            && let Some(tbl_old) = resolve_ref(&first_str)
+            && let Some(tbl_entry) = proj_base.iter().find(|e| e.name == tbl_old)
+        {
+            let mut tbl_by: By = By::parse(&tbl_entry.data)?;
+            if let Some(Nd::Arr(f32s)) = tbl_by.root.get_mut("BlackboardParamF32Array") {
+                for row in f32s.iter_mut() {
+                    match row.get("BBKey").and_then(Nd::as_str) {
+                        Some("BeamPowerRate") => {
+                            row.set("InitVal", Nd::F32(power_rate));
+                        }
+                        Some("BeamosBeamRange") => {
+                            row.set("InitVal", Nd::F32(range));
+                            row.set("IsInstanceParam", Nd::Bool(false));
+                        }
+                        Some("BeamRadiusScale") => {
+                            row.set("InitVal", Nd::F32(radius_scale));
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            if let Some(Nd::Arr(s32s)) = tbl_by.root.get_mut("BlackboardParamS32Array") {
+                for row in s32s.iter_mut() {
+                    if row.get("BBKey").and_then(Nd::as_str) == Some("BeamosBeamDamage") {
+                        row.set("InitVal", Nd::I32(damage));
+                    }
+                }
+            }
+            tables[0] = Nd::Str(pk::work(&bb_table_new));
+            proj_new.push(Entry { name: bb_table_new, data: tbl_by.write()? });
+        }
+        proj_new.push(Entry { name: bb_info_new.clone(), data: info_by.write()? });
+        proj_refs.push(("BlackboardRef", format!("?{bb_info_new}")));
+    }
+    let proj_ap: Vec<u8> = pk::actor_param_with(&donor_projectile, &proj_refs)?;
+    proj_new.push(Entry { name: pk::actor_file(&projectile_name), data: proj_ap });
+    st.add_extra_pack(projectile_name.clone(), Some(donor_projectile.clone()), proj_base, proj_new);
+
+    let donor_es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(&donor_actor))?)?;
+    let shooter_src: String = refd_opt(&donor_es, &pk::actor_file(&donor_actor), "Components/ShooterRef")
+        .ok_or_else(|| E::Msg(format!("attach_shooter_projectile: {donor_actor} has no ShooterRef")))?;
+    let shooter_entry: &Entry = find_entry(&donor_es, &shooter_src)?;
+    let mut shooter_by: By = By::parse(&shooter_entry.data)?;
+    let settings: &mut Vec<Nd> = shooter_by
+        .root
+        .get_mut("ShootableActorSettings")
+        .and_then(Nd::as_arr_mut)
+        .ok_or(E::Format("attach_shooter_projectile: ShooterParam has no ShootableActorSettings"))?;
+    let first: &mut Nd = settings.first_mut().ok_or(E::Format("attach_shooter_projectile: ShootableActorSettings is empty"))?;
+    first.set("Actor", Nd::Str(pk::work(&pk::actor_file(&projectile_name))));
+    let shooter_new: String = format!("Component/ShooterParam/{}.game__component__ShooterParam.bgyml", n.enemy);
+    st.add_peer(shooter_src.clone(), shooter_entry.data.len());
+    st.bymls.insert(shooter_src, (shooter_new.clone(), shooter_by));
+    st.set_actor_ref("ShooterRef", &shooter_new);
     Ok(())
 }

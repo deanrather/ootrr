@@ -65,8 +65,10 @@ pub const ENEMY_COMMON: &str = "EnemyCommonParam";
 pub const PERIMETER: &str = "PerimeterAnalyserParam";
 pub const SLOPE: &str = "FittingModelToSlopeParam";
 pub const EQUIPMENT: &str = "EquipmentUserParam";
+pub const DODONGO_PARAM: &str = "DodongoParam";
+pub const SHOOTER_PARAM: &str = "ShooterParam";
 pub const FILES: [&str; 4] = [SIGHT, COUNTER, SEQ, LIFE];
-pub const FILES_V2: [&str; 16] = [
+pub const FILES_V2: [&str; 18] = [
     SIGHT,
     COUNTER,
     SEQ,
@@ -83,6 +85,8 @@ pub const FILES_V2: [&str; 16] = [
     PERIMETER,
     SLOPE,
     EQUIPMENT,
+    DODONGO_PARAM,
+    SHOOTER_PARAM,
 ];
 
 const UP: f64 = f64::INFINITY;
@@ -144,10 +148,10 @@ fn step_mut<'a>(at: &'a mut Nd, s: &str, path: &str) -> Result<&'a mut Nd, Refus
                 .map(|e| &mut e.1)
                 .ok_or_else(|| bad(Kind::DataPath, format!("{path}: no value named {s}"), path))
         }
-        Nd::Arr(a) => a
+        Nd::Arr(arr) => arr
             .iter_mut()
-            .find(|e| e.get("BBKey").and_then(Nd::as_str) == Some(s))
-            .ok_or_else(|| bad(Kind::DataPath, format!("{path}: no blackboard entry named {s}"), path)),
+            .find(|item| item.get("BBKey").and_then(Nd::as_str) == Some(s))
+            .ok_or_else(|| bad(Kind::DataPath, format!("{path}: no BBKey entry named {s}"), path)),
         other => Err(bad(Kind::DataPath, format!("{path}: {s} sits under {}, not a group of values", shown(other)), path)),
     }
 }

@@ -25,8 +25,8 @@ use crate::rsizetable::Rst;
 use crate::sarc::{self, Entry};
 use add::Kit;
 use data::{
-    ACTOR_HOLDER, ATTACK_PARAM, BB_TABLE, BSA_PARAM, DAMAGE_RATES, DEATH_PARAM,
-    ENEMY_COMMON, EQUIPMENT, FILES_V2, LIFE_PARAM, MOVEMENT_PARAM, PERIMETER, SLOPE,
+    ACTOR_HOLDER, ATTACK_PARAM, BB_TABLE, BSA_PARAM, DAMAGE_RATES, DEATH_PARAM, DODONGO_PARAM,
+    ENEMY_COMMON, EQUIPMENT, FILES_V2, LIFE_PARAM, MOVEMENT_PARAM, PERIMETER, SHOOTER_PARAM, SLOPE,
 };
 
 pub(crate) use data::{fit, COUNTER, FILES, LIFE, SEQ, SIGHT};
@@ -107,11 +107,20 @@ pub struct Adds {
 }
 
 #[derive(Clone, Debug)]
+pub struct ExtraPack {
+    pub actor: String,
+    pub donor: Option<String>,
+    pub base: Vec<Entry>,
+    pub entries: Vec<Entry>,
+}
+
+#[derive(Clone, Debug)]
 pub struct Applied {
     pub entries: Vec<Entry>,
     pub notes: Vec<Note>,
     pub own: Vec<String>,
     pub peers: Vec<(String, usize)>,
+    pub extra_packs: Vec<ExtraPack>,
     pub fight_adds: Adds,
     pub module_adds: Adds,
 }
@@ -143,6 +152,7 @@ struct State {
     raws: BM<String, Vec<u8>>,
     own_raws: BM<String, Vec<u8>>,
     peers: Vec<(String, usize)>,
+    extra_packs: Vec<ExtraPack>,
     actor_refs: BM<String, String>,
 }
 
@@ -639,7 +649,18 @@ fn apply_action_root(a: &mut Ainb, items: &[(usize, &str, &str, &J)], notes: &mu
 
 impl State {
     fn new() -> State {
-        State { ainbs: BM::new(), bymls: BM::new(), raws: BM::new(), own_raws: BM::new(), peers: Vec::new(), actor_refs: BM::new() }
+        State { ainbs: BM::new(), bymls: BM::new(), raws: BM::new(), own_raws: BM::new(), peers: Vec::new(), extra_packs: Vec::new(), actor_refs: BM::new() }
+    }
+
+    fn add_extra_pack(&mut self, actor: String, donor: Option<String>, base: Vec<Entry>, entries: Vec<Entry>) {
+        if let Some(pos) = self.extra_packs.iter().position(|e| e.actor == actor) {
+            if donor.is_some() {
+                self.extra_packs[pos].donor = donor;
+            }
+            self.extra_packs[pos].entries = entries;
+        } else {
+            self.extra_packs.push(ExtraPack { actor, donor, base, entries });
+        }
     }
 
     fn add_raw(&mut self, path: String, data: Vec<u8>) {
@@ -900,6 +921,8 @@ impl State {
             MOVEMENT_PARAM => self.wire_gpt_comp(es, n, "MovementParam", file_spec, at),
             ATTACK_PARAM => self.wire_gpt_comp(es, n, "gamebalance_AttackParam", file_spec, at),
             ENEMY_COMMON => self.wire_gpt_comp(es, n, "EnemyCommonParam", file_spec, at),
+            DODONGO_PARAM => self.wire_gpt_comp(es, n, "DodongoParam", file_spec, at),
+            SHOOTER_PARAM => self.wire_actor_comp(es, n, &actor, "ShooterRef", file_spec, at),
             BB_TABLE => {
                 let info: String = refd_opt(es, &actor, &format!("Components/{BB_REF}")).ok_or_else(|| missing(format!("{} has no BlackboardInfo", n.base)))?;
                 let mut tables: Vec<String> = Vec::new();
@@ -1250,7 +1273,7 @@ pub fn apply(base_pack: &[Entry], r: &Recipe, rf: &mut Romfs) -> Result<Applied,
     let refs: Vec<(&str, String)> = st.actor_refs.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
     out.push(Entry { name: pk::actor_file(&n.enemy), data: pk::actor_param_with(&n.base, &refs)? });
     notes.sort_by_key(|x| x.change);
-    Ok(Applied { entries: out, notes, own, peers: st.peers, fight_adds, module_adds })
+    Ok(Applied { entries: out, notes, own, peers: st.peers, extra_packs: st.extra_packs, fight_adds, module_adds })
 }
 
 pub fn stage_many(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, recipes: &[&Recipe]) -> Result<(Made, Vec<Note>), Fail> {
@@ -1268,6 +1291,33 @@ pub fn stage_many(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &
         pk::stage_entry_with_peers(rf, have, rst, &mut m, &mut t, &r.enemy, &r.base, &ap.peers, |_, _, _| Ok(ap.entries.clone()))?;
         let own: Vec<&str> = ap.own.iter().map(String::as_str).collect();
         pk::size_new_with_peers(rf, have, rst, &mut m, &r.base, &r.enemy, &ap.peers, &own)?;
+        for ep in ap.extra_packs {
+            let raw: Vec<u8> = sarc::write(&ep.entries)?;
+            let near: Vec<(String, usize)> = ep.base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
+            pk::grown(&mut m, rst, &ep.entries, &[&ep.base]);
+            for e in &ep.entries {
+                if !ep.base.iter().any(|b| b.name == e.name) {
+                    m.sizes.push((e.name.clone(), crate::pickup_pack::sizes::file_size(rst, &near, &e.name, e.data.len())?));
+                }
+            }
+            let pid: u32 = match ep.donor.as_deref() {
+                Some(donor) => {
+                    let dbz: Vec<u8> = pk::read_z(rf, have, &pk::pack_of(donor))?;
+                    let draw: Vec<u8> = rf.zs.decompress(&dbz)?;
+                    if crate::pickup_pack::rows::find(&t.info, &ep.actor).is_none()
+                        && crate::pickup_pack::rows::find(&t.game, &ep.actor).is_none()
+                    {
+                        pk::rows(&mut t.info, &mut t.game, donor, &ep.actor, draw.len(), raw.len())?;
+                    }
+                    if t.tag.find(&ep.actor).is_none() {
+                        pk::tags(&mut t.tag, donor, &ep.actor)?;
+                    }
+                    crate::flow_locations::dict_id(&dbz).unwrap_or(crate::pickup_pack::PACK_DICT)
+                }
+                None => crate::pickup_pack::PACK_DICT,
+            };
+            pk::packed(&mut m, &ep.actor, &raw, pid)?;
+        }
         notes.extend(ap.notes);
     }
     t.outs(&mut m.outs)?;
@@ -2355,7 +2405,32 @@ mod tests {
     #[test]
     fn feat_every_card_template_has_a_test_that_adds_it() {
         let names: Vec<String> = Cards::load().unwrap().cards.into_iter().map(|c| c.id).collect();
-        assert_eq!(names, ["turn_to_link", "run_to_link", "walk_to_link", "stand_still", "look_around", "wait_frames", "turn_while", "in_front", "close", "at_random", "face_home"]);
+        assert_eq!(
+            names,
+            [
+                "turn_to_link",
+                "run_to_link",
+                "walk_to_link",
+                "stand_still",
+                "look_around",
+                "wait_frames",
+                "turn_while",
+                "in_front",
+                "close",
+                "at_random",
+                "face_home",
+                "is_brain_verb",
+                "is_action_attr",
+                "wall_hit",
+                "set_bb_bool",
+                "set_bb_f32",
+                "play_anim",
+                "emit_fx",
+                "wait_counter",
+                "spawn_held_minion",
+                "shoot_aimed_projectile",
+            ]
+        );
     }
 
     fn f32_in(a: &Ainb, el: usize, name: &str) -> f32 {
@@ -2784,5 +2859,94 @@ mod tests {
         let bb2: String = named("Component/Blackboard/BlackboardParamTable/Enemy_Moblin_Common.engine__component__BlackboardParamTable.bgyml", BASE, ENEMY);
         assert_ne!(bb1, bb2);
         assert!(bb1.contains(ENEMY) && bb2.contains(ENEMY));
+    }
+
+    #[test]
+    fn feat_pass3b_move_editor_cards_apply_audit_and_render_cleanly() {
+        let Some(mut rf) = game() else { return };
+        let es: Vec<Entry> = pack_of(&mut rf, BASE);
+        let asb: Vec<u8> = rf.read_zs(&format!("AS/{BASE}.root.asb.zs")).unwrap();
+        let cards: crate::fight::cards::Cards = crate::fight::cards::Cards::load().unwrap();
+        let names: crate::fight::cards::Names = crate::fight::cards::Names::load().unwrap();
+        let new_cards: [(&str, Vec<(&str, J)>); 11] = [
+            ("face_home", vec![]),
+            ("is_brain_verb", vec![("brain_verb", J::Int(12))]),
+            ("is_action_attr", vec![("attribute", J::Int(3))]),
+            ("wall_hit", vec![("wall_angle", J::Num(65.0))]),
+            ("set_bb_bool", vec![("key", J::from("IsTurn")), ("value", J::Bool(false))]),
+            ("set_bb_f32", vec![("key", J::from("MoveRadius")), ("value", J::Num(3.5))]),
+            ("play_anim", vec![("clip", J::from("Wait")), ("play_rate", J::Num(1.25))]),
+            ("emit_fx", vec![("xlink_key", J::from("Dig"))]),
+            ("wait_counter", vec![("frames", J::Num(45.0)), ("extra_random", J::Num(10.0))]),
+            ("spawn_held_minion", vec![("hold_key", J::from("Egg")), ("wake_key", J::from("Egg")), ("index", J::Int(1))]),
+            ("shoot_aimed_projectile", vec![("bone", J::from("Eyeball")), ("projectile", J::from("Beam")), ("shoot_projectile", J::from("Beam"))]),
+        ];
+        for (card_id, vals) in &new_cards {
+            let values: Vec<(String, J)> = vals.iter().map(|(k, v)| ((*k).to_string(), v.clone())).collect();
+            let r: Recipe = recipe_v2(
+                ENEMY,
+                BASE,
+                vec![Change::Add {
+                    graph: Graph::Fight(FIGHT.to_string()),
+                    id: "c1".to_string(),
+                    card: (*card_id).to_string(),
+                    values,
+                }],
+            );
+            let ap: Applied = super::apply(&es, &r, &mut rf).unwrap_or_else(|e| panic!("card {card_id} failed apply: {e}"));
+            let fight_new: String = format!("AI/{ENEMY}_{FIGHT}.actionseq.root.ainb");
+            let a: Ainb = graph_of(&ap.entries, &fight_new);
+            let errs: Vec<String> = crate::ainb::audit(&a);
+            assert!(errs.is_empty(), "card {card_id} audit errors: {errs:?}");
+            let v: J = crate::fight::view::view(
+                &crate::fight::view::Inputs {
+                    pack: &es,
+                    asb: Some(&asb),
+                    recipe: &r,
+                    cards: &cards,
+                    names: &names,
+                },
+                &mut rf,
+            );
+            assert_eq!(v.get("refusal"), Some(&J::Null), "card {card_id} view refusal: {:?}", v.get("refusal"));
+            let lv: &J = v.get("levels").and_then(J::as_arr).unwrap().iter().find(|x| x.get("id").and_then(J::as_str) == Some("fight")).unwrap();
+            let rendered: &J = lv.get("cards").and_then(J::as_arr).unwrap().iter().find(|x| x.get("id").and_then(J::as_str) == Some("c1")).unwrap_or_else(|| panic!("card {card_id} not rendered in fight view"));
+            assert_eq!(rendered.get("card").and_then(J::as_str), Some(*card_id));
+            let tpl: &crate::fight::cards::Card = cards.card(card_id).unwrap();
+            let ex_len: usize = rendered.get("exits").and_then(J::as_arr).map_or(0, |xs| xs.len());
+            if tpl.kind == crate::fight::cards::Kind::Question {
+                assert_eq!(ex_len, 2, "question card {card_id} exits");
+            }
+            let fd_len: usize = rendered.get("fields").and_then(J::as_arr).map_or(0, |xs| xs.len());
+            assert_eq!(fd_len, tpl.fields.len(), "card {card_id} rendered fields count");
+        }
+        let gohma_es: Vec<Entry> = pack_of(&mut rf, "Enemy_DungeonBoss_Gohma");
+        let gohma_r: Recipe = recipe_v2(
+            "Enemy_C_GohmaCardTest",
+            "Enemy_DungeonBoss_Gohma",
+            vec![
+                Change::Add {
+                    graph: Graph::Utility,
+                    id: "g_verb".to_string(),
+                    card: "is_brain_verb".to_string(),
+                    values: vec![("brain_verb".to_string(), J::Int(12))],
+                },
+                Change::Add {
+                    graph: Graph::Utility,
+                    id: "g_shoot".to_string(),
+                    card: "shoot_aimed_projectile".to_string(),
+                    values: vec![
+                        ("bone".to_string(), J::from("Eyeball")),
+                        ("projectile".to_string(), J::from("Beam")),
+                        ("shoot_projectile".to_string(), J::from("Beam")),
+                    ],
+                },
+            ],
+        );
+        let gohma_ap: Applied = super::apply(&gohma_es, &gohma_r, &mut rf).unwrap();
+        let util_new: String = "AI/Enemy_C_GohmaCardTest.utility.root.ainb".to_string();
+        let util_a: Ainb = graph_of(&gohma_ap.entries, &util_new);
+        let util_errs: Vec<String> = crate::ainb::audit(&util_a);
+        assert!(util_errs.is_empty(), "Gohma utility audit errors: {util_errs:?}");
     }
 }
