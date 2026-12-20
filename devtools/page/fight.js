@@ -2281,6 +2281,10 @@ function ftLiveSignature(a) {
 
 async function ftAnimPoll() {
   FT.animTimer = null;
+  if (typeof window !== "undefined" && window.LONGSHOT_MOD === false) {
+    FT.animGone = true;
+    return;
+  }
   if (FT.animGone || !ftShown() || typeof fetch !== "function") return;
   try {
     const r = await fetch("/api/recolor/game", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "nearby" }) });
