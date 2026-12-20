@@ -1343,8 +1343,13 @@ function gedDrawCamera(F, g, view, label, color, hot) {
   }
   const fd = 4.2 * s, fw = 2.4 * s, fh = 1.5 * s;
   const c00 = pt(fd, -fw, -fh), c10 = pt(fd, fw, -fh), c11 = pt(fd, fw, fh), c01 = pt(fd, -fw, fh);
-  g.lineWidth = (hot ? 2 : 1.25) * k;
-  g.setLineDash([4 * k, 3 * k]);
+  g.strokeStyle = "rgba(0,0,0,0.75)";
+  g.lineWidth = (hot ? 4.5 : 3.5) * k;
+  g.setLineDash([]);
+  for (const [a, b] of [[pos, c00], [pos, c10], [pos, c11], [pos, c01], [c00, c10], [c10, c11], [c11, c01], [c01, c00]]) seg(a, b);
+  g.strokeStyle = hot ? "#ffe066" : color;
+  g.lineWidth = (hot ? 2.5 : 2) * k;
+  g.setLineDash([7 * k, 4 * k]);
   for (const [a, b] of [[pos, c00], [pos, c10], [pos, c11], [pos, c01], [c00, c10], [c10, c11], [c11, c01], [c01, c00]]) seg(a, b);
   g.setLineDash([]);
   const p = project(F, pt(0, 0, bh + 0.65 * s));

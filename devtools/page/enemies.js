@@ -400,32 +400,31 @@ function drawGates(F, g) {
     g.setLineDash(held ? [8 * k, 6 * k] : []);
     g.strokeStyle = colour; g.lineWidth = (sel ? 4 : 2.5) * k;
     for (const w of gt.walls || []) {
-      emLine(F, g, w[0], w[1]);
-      g.lineWidth = 1 * k; emLine(F, g, emUp(w[0], 3), emUp(w[1], 3)); emLine(F, g, w[0], emUp(w[0], 3)); emLine(F, g, w[1], emUp(w[1], 3));
       const len = Math.hypot(w[1][0] - w[0][0], w[1][2] - w[0][2]);
       if (len > 0.05) {
         const dx = (w[1][0] - w[0][0]) / len, dz = (w[1][2] - w[0][2]) / len;
-        const nx = -dz, nz = dx;
         const n = Math.ceil((len + 3.0) / 4.0);
         const mx = (w[0][0] + w[1][0]) / 2, my = Math.min(w[0][1], w[1][1]), mz = (w[0][2] + w[1][2]) / 2;
-        g.strokeStyle = held ? "#8a8f99aa" : (sel ? "#ffe066cc" : "#ff8a50aa");
-        g.lineWidth = (sel ? 1.5 : 1) * k;
-        for (let pi = 0; pi < n; pi++) {
-          const off = (pi - (n - 1) / 2) * 4.0;
-          const cx = mx + dx * off, cz = mz + dz * off;
-          const hw = 2.0, hd = 1.0;
-          const b0 = [cx - dx * hw - nx * hd, my, cz - dz * hw - nz * hd];
-          const b1 = [cx + dx * hw - nx * hd, my, cz + dz * hw - nz * hd];
-          const b2 = [cx + dx * hw + nx * hd, my, cz + dz * hw + nz * hd];
-          const b3 = [cx - dx * hw + nx * hd, my, cz - dz * hw + nz * hd];
-          const t0 = emUp(b0, 3), t1 = emUp(b1, 3), t2 = emUp(b2, 3), t3 = emUp(b3, 3);
-          emLine(F, g, b0, b1); emLine(F, g, b1, b2); emLine(F, g, b2, b3); emLine(F, g, b3, b0);
-          emLine(F, g, t0, t1); emLine(F, g, t1, t2); emLine(F, g, t2, t3); emLine(F, g, t3, t0);
-          emLine(F, g, b0, t0); emLine(F, g, b1, t1); emLine(F, g, b2, t2); emLine(F, g, b3, t3);
+        const totalHalf = n * 2.0;
+        const e0 = [mx - dx * totalHalf, my, mz - dz * totalHalf];
+        const e1 = [mx + dx * totalHalf, my, mz + dz * totalHalf];
+        const te0 = emUp(e0, 3), te1 = emUp(e1, 3);
+        const quad = [e0, e1, te1, te0].map(v => project(F, v));
+        if (quad.every(Boolean)) {
+          g.fillStyle = held ? "rgba(138,143,153,0.16)" : (sel ? "rgba(255,224,102,0.22)" : "rgba(197,139,255,0.16)");
+          g.beginPath(); quad.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath(); g.fill();
         }
-        g.strokeStyle = colour;
+        g.strokeStyle = held ? "#9ca3af" : (sel ? "#ffe066" : colour);
+        g.lineWidth = (sel ? 2.5 : 1.75) * k;
+        emLine(F, g, e0, e1); emLine(F, g, te0, te1);
+        for (let pi = 0; pi <= n; pi++) {
+          const off = (pi - n / 2) * 4.0;
+          const b = [mx + dx * off, my, mz + dz * off];
+          emLine(F, g, b, emUp(b, 3));
+        }
       }
-      g.lineWidth = (sel ? 4 : 2.5) * k;
+      g.strokeStyle = colour; g.lineWidth = (sel ? 4 : 2.5) * k;
+      emLine(F, g, w[0], w[1]);
     }
     if (gt.zone) {
       const z = emZone(gt.zone), h = gt.zone.height, pb = z.map(v => project(F, v)), pt = z.map(v => project(F, emUp(v, h)));
@@ -434,23 +433,32 @@ function drawGates(F, g) {
         g.fillStyle = held ? "#8a8f9922" : "#c58bff22";
         g.beginPath(); pt.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath(); g.fill(); g.stroke();
       }
-      if (pb.every(Boolean)) { g.lineWidth = 1 * k; g.beginPath(); pb.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath(); g.stroke(); }
-      g.lineWidth = 1 * k;
+      if (pb.every(Boolean)) { g.lineWidth = 1.5 * k; g.beginPath(); pb.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath(); g.stroke(); }
+      g.lineWidth = 1.5 * k;
       for (let i = 0; i < 4; i++) emLine(F, g, z[i], emUp(z[i], h));
     }
     if (gt.zone && gt.walls && gt.walls.length) {
       const zc = emAnchor(gt);
       if (zc) {
-        g.setLineDash([4 * k, 4 * k]); g.strokeStyle = colour; g.lineWidth = (sel ? 2.5 : 1.5) * k;
         for (const w of gt.walls) {
           const wm = [(w[0][0] + w[1][0]) / 2, (w[0][1] + w[1][1]) / 2 + 1.5, (w[0][2] + w[1][2]) / 2];
+          g.setLineDash([]); g.strokeStyle = "rgba(0,0,0,0.75)"; g.lineWidth = (sel ? 5 : 3.5) * k;
+          emLine(F, g, wm, zc);
+          g.setLineDash([8 * k, 5 * k]); g.strokeStyle = sel ? "#ffe066" : "#e879f9"; g.lineWidth = (sel ? 3 : 2) * k;
           emLine(F, g, wm, zc);
         }
       }
     }
-    g.setLineDash([6 * k, 5 * k]); g.lineWidth = 1.5 * k; g.strokeStyle = EM_GUARD;
     const a = emAnchor(gt);
-    if (a && EM.open) for (const r of emGuards(gt)) if (emShown(r)) emLine(F, g, a, r.pos);
+    if (a && EM.open) {
+      for (const r of emGuards(gt)) {
+        if (!emShown(r)) continue;
+        g.setLineDash([]); g.strokeStyle = "rgba(0,0,0,0.75)"; g.lineWidth = 4 * k;
+        emLine(F, g, a, r.pos);
+        g.setLineDash([8 * k, 5 * k]); g.strokeStyle = "#38bdf8"; g.lineWidth = 2.5 * k;
+        emLine(F, g, a, r.pos);
+      }
+    }
     g.setLineDash([]);
     const ap = a && project(F, a);
     if (ap) {
