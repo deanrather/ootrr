@@ -41,6 +41,7 @@ pub enum Unit {
     Percent,
     Ratio,
     Text,
+    None,
 }
 
 impl Unit {
@@ -56,6 +57,7 @@ impl Unit {
             "percent" => Some(Unit::Percent),
             "ratio" => Some(Unit::Ratio),
             "text" => Some(Unit::Text),
+            "none" => Some(Unit::None),
             _ => None,
         }
     }
@@ -479,8 +481,8 @@ fn card_of(id: &str, v: &J, verbs: &[Verb]) -> Res<Card> {
         return fail(&at, format!("verb {n} is not in the verb table"));
     }
     let kind: Kind = kind_of(&text(v, "group", &at)?, &at)?;
-    if (verb.is_some()) != matches!(kind, Kind::Action | Kind::Wait) {
-        return fail(&at, "an action or wait card has a verb, the others have none");
+    if verb.is_some() && !matches!(kind, Kind::Action | Kind::Wait) {
+        return fail(&at, "only an action or wait card may have a verb");
     }
     let clips: Vec<String> = strings(v, "clips", &at)?;
     let note: &J = field(v, "clips_note", &at)?;
@@ -552,11 +554,22 @@ mod tests {
             ("in_front", "Is Link in front?"),
             ("close", "Is Link close?"),
             ("at_random", "At random"),
+            ("face_home", "Shockwave follows facing"),
+            ("is_brain_verb", "Is brain state?"),
+            ("is_action_attr", "Has action attribute?"),
+            ("wall_hit", "Hit a wall?"),
+            ("set_bb_bool", "Set blackboard bool"),
+            ("set_bb_f32", "Set blackboard number"),
+            ("play_anim", "Play animation"),
+            ("emit_fx", "Emit effect"),
+            ("wait_counter", "Wait (counter)"),
+            ("spawn_held_minion", "Spawn held minion"),
+            ("shoot_aimed_projectile", "Shoot aimed projectile"),
         ];
         assert_eq!(got, want);
         let hidden: Vec<(&str, &str)> = c.cards.iter().filter(|x| !x.offered).map(|x| (x.id.as_str(), x.name.as_str())).collect();
-        assert_eq!(hidden, [("face_home", "Shockwave follows facing")]);
-        assert_eq!(c.cards.iter().filter(|k| k.kind == Kind::Question).count(), 3);
+        assert!(hidden.is_empty(), "{hidden:?}");
+        assert_eq!(c.cards.iter().filter(|k| k.kind == Kind::Question).count(), 6);
         for q in c.cards.iter().filter(|x| x.kind == Kind::Question) {
             assert_eq!(q.exits.len(), 2, "{}", q.id);
             assert!(q.exits.iter().any(|e| e.yes) && q.exits.iter().any(|e| !e.yes), "{}", q.id);

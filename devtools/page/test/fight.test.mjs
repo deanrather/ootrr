@@ -1647,6 +1647,37 @@ test("feat: + New modal filters vanilla bases, posts to /api/behavior/create, an
   assert.equal(ctx.FT.creating, null);
 });
 
+test("feat: Add card drawer groups move-editor questions and actions and filters by card ID", async () => {
+  const v = view({
+    addable: {
+      checked_animations: true,
+      cards: [
+        { card: "is_brain_verb", name: "Is brain state?", kind: "question", says: "True when in brain state", usable: true, reason: null, tested: true, fields: [] },
+        { card: "wall_hit", name: "Hit a wall?", kind: "question", says: "True when hitting a wall", usable: true, reason: null, tested: true, fields: [] },
+        { card: "shoot_aimed_projectile", name: "Shoot aimed projectile", kind: "action", says: "Aim and shoot", usable: true, reason: null, tested: true, fields: [] },
+        { card: "face_home", name: "Shockwave follows facing", kind: "modifier", says: "Shockwave follows facing", usable: true, reason: null, tested: true, fields: [] }
+      ]
+    }
+  });
+  const { ctx, root } = load(ok(v));
+  await ctx.ftOpen();
+  const addBtn = walk(root).find(n => n.tagName === "BUTTON" && n.textContent === "Add card");
+  addBtn.fire("click");
+  const sideText = textOf(ctx.FT.ui.side);
+  assert.match(sideText, /Logic \/ Conditions/);
+  assert.match(sideText, /Actions/);
+  assert.match(sideText, /Modifiers/);
+  assert.match(sideText, /Is brain state\?/);
+  assert.match(sideText, /Shoot aimed projectile/);
+  assert.match(sideText, /Shockwave follows facing/);
+  const search = walk(ctx.FT.ui.side).find(n => n.className === "ft-drawer-search");
+  search.value = "wall_hit";
+  search.fire("input");
+  const filtered = textOf(ctx.FT.ui.side);
+  assert.match(filtered, /Hit a wall\?/);
+  assert.doesNotMatch(filtered, /Shoot aimed projectile/);
+});
+
 test("feat: fight.js contains zero comments and zero unsafe DOM sinks", () => {
   for (const bad of ["innerHTML", "outerHTML", "insertAdjacentHTML", "document.write"]) {
     assert.equal(src.includes(bad), false, "fight.js must not contain " + bad);

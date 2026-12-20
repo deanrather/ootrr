@@ -478,9 +478,21 @@ fn blurb(t: &Tc, names: &Names) -> String {
         (Ck::Question, _) => match t.id.as_str() {
             "close" => "Link is closer than the set distance".to_string(),
             "at_random" => "Yes some of the time, by chance".to_string(),
+            "is_brain_verb" => "True when the enemy is in the chosen brain state".to_string(),
+            "is_action_attr" => "True when the active action has the chosen attribute".to_string(),
+            "wall_hit" => "True when the enemy hits a wall".to_string(),
             k => names.questions.iter().find(|q| q.key == k).map(|q| q.says.clone()).unwrap_or_default(),
         },
-        _ => String::new(),
+        (Ck::Action, _) => match t.id.as_str() {
+            "set_bb_bool" => "Set a blackboard boolean flag".to_string(),
+            "set_bb_f32" => "Set a blackboard number value".to_string(),
+            "play_anim" => "Play an animation command".to_string(),
+            "emit_fx" => "Trigger an XLink visual or sound effect".to_string(),
+            "wait_counter" => "Wait for a set number of frames".to_string(),
+            "spawn_held_minion" => "Create and wake a held actor at the enemy's position".to_string(),
+            "shoot_aimed_projectile" => "Aim from a bone toward Link and fire a shooter projectile".to_string(),
+            _ => String::new(),
+        },
     }
 }
 
@@ -1224,7 +1236,7 @@ mod tests {
         assert_eq!(list(&both, "levels").len(), list(&v, "levels").len());
         assert_eq!(plain(level(&both, "fight")), plain(level(&v, "fight")));
         let offered: Vec<String> = list(get(&v, "addable"), "cards").iter().map(|c| text(c, "card")).collect();
-        assert!(!offered.contains(&"face_home".to_string()) && offered.contains(&"turn_while".to_string()), "{offered:?}");
+        assert!(offered.contains(&"face_home".to_string()) && offered.contains(&"turn_while".to_string()), "{offered:?}");
     }
 
     #[test]

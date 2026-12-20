@@ -2372,7 +2372,32 @@ mod tests {
     #[test]
     fn feat_every_card_template_has_a_test_that_adds_it() {
         let names: Vec<String> = Cards::load().unwrap().cards.into_iter().map(|c| c.id).collect();
-        assert_eq!(names, ["turn_to_link", "run_to_link", "walk_to_link", "stand_still", "look_around", "wait_frames", "turn_while", "in_front", "close", "at_random", "face_home"]);
+        assert_eq!(
+            names,
+            [
+                "turn_to_link",
+                "run_to_link",
+                "walk_to_link",
+                "stand_still",
+                "look_around",
+                "wait_frames",
+                "turn_while",
+                "in_front",
+                "close",
+                "at_random",
+                "face_home",
+                "is_brain_verb",
+                "is_action_attr",
+                "wall_hit",
+                "set_bb_bool",
+                "set_bb_f32",
+                "play_anim",
+                "emit_fx",
+                "wait_counter",
+                "spawn_held_minion",
+                "shoot_aimed_projectile",
+            ]
+        );
     }
 
     fn f32_in(a: &Ainb, el: usize, name: &str) -> f32 {
@@ -2801,5 +2826,94 @@ mod tests {
         let bb2: String = named("Component/Blackboard/BlackboardParamTable/Enemy_Moblin_Common.engine__component__BlackboardParamTable.bgyml", BASE, ENEMY);
         assert_ne!(bb1, bb2);
         assert!(bb1.contains(ENEMY) && bb2.contains(ENEMY));
+    }
+
+    #[test]
+    fn feat_pass3b_move_editor_cards_apply_audit_and_render_cleanly() {
+        let Some(mut rf) = game() else { return };
+        let es: Vec<Entry> = pack_of(&mut rf, BASE);
+        let asb: Vec<u8> = rf.read_zs(&format!("AS/{BASE}.root.asb.zs")).unwrap();
+        let cards: crate::fight::cards::Cards = crate::fight::cards::Cards::load().unwrap();
+        let names: crate::fight::cards::Names = crate::fight::cards::Names::load().unwrap();
+        let new_cards: [(&str, Vec<(&str, J)>); 11] = [
+            ("face_home", vec![]),
+            ("is_brain_verb", vec![("brain_verb", J::Int(12))]),
+            ("is_action_attr", vec![("attribute", J::Int(3))]),
+            ("wall_hit", vec![("wall_angle", J::Num(65.0))]),
+            ("set_bb_bool", vec![("key", J::from("IsTurn")), ("value", J::Bool(false))]),
+            ("set_bb_f32", vec![("key", J::from("MoveRadius")), ("value", J::Num(3.5))]),
+            ("play_anim", vec![("clip", J::from("Wait")), ("play_rate", J::Num(1.25))]),
+            ("emit_fx", vec![("xlink_key", J::from("Dig"))]),
+            ("wait_counter", vec![("frames", J::Num(45.0)), ("extra_random", J::Num(10.0))]),
+            ("spawn_held_minion", vec![("hold_key", J::from("Egg")), ("wake_key", J::from("Egg")), ("index", J::Int(1))]),
+            ("shoot_aimed_projectile", vec![("bone", J::from("Eyeball")), ("projectile", J::from("Beam")), ("shoot_projectile", J::from("Beam"))]),
+        ];
+        for (card_id, vals) in &new_cards {
+            let values: Vec<(String, J)> = vals.iter().map(|(k, v)| ((*k).to_string(), v.clone())).collect();
+            let r: Recipe = recipe_v2(
+                ENEMY,
+                BASE,
+                vec![Change::Add {
+                    graph: Graph::Fight(FIGHT.to_string()),
+                    id: "c1".to_string(),
+                    card: (*card_id).to_string(),
+                    values,
+                }],
+            );
+            let ap: Applied = super::apply(&es, &r, &mut rf).unwrap_or_else(|e| panic!("card {card_id} failed apply: {e}"));
+            let fight_new: String = format!("AI/{ENEMY}_{FIGHT}.actionseq.root.ainb");
+            let a: Ainb = graph_of(&ap.entries, &fight_new);
+            let errs: Vec<String> = crate::ainb::audit(&a);
+            assert!(errs.is_empty(), "card {card_id} audit errors: {errs:?}");
+            let v: J = crate::fight::view::view(
+                &crate::fight::view::Inputs {
+                    pack: &es,
+                    asb: Some(&asb),
+                    recipe: &r,
+                    cards: &cards,
+                    names: &names,
+                },
+                &mut rf,
+            );
+            assert_eq!(v.get("refusal"), Some(&J::Null), "card {card_id} view refusal: {:?}", v.get("refusal"));
+            let lv: &J = v.get("levels").and_then(J::as_arr).unwrap().iter().find(|x| x.get("id").and_then(J::as_str) == Some("fight")).unwrap();
+            let rendered: &J = lv.get("cards").and_then(J::as_arr).unwrap().iter().find(|x| x.get("id").and_then(J::as_str) == Some("c1")).unwrap_or_else(|| panic!("card {card_id} not rendered in fight view"));
+            assert_eq!(rendered.get("card").and_then(J::as_str), Some(*card_id));
+            let tpl: &crate::fight::cards::Card = cards.card(card_id).unwrap();
+            let ex_len: usize = rendered.get("exits").and_then(J::as_arr).map_or(0, |xs| xs.len());
+            if tpl.kind == crate::fight::cards::Kind::Question {
+                assert_eq!(ex_len, 2, "question card {card_id} exits");
+            }
+            let fd_len: usize = rendered.get("fields").and_then(J::as_arr).map_or(0, |xs| xs.len());
+            assert_eq!(fd_len, tpl.fields.len(), "card {card_id} rendered fields count");
+        }
+        let gohma_es: Vec<Entry> = pack_of(&mut rf, "Enemy_DungeonBoss_Gohma");
+        let gohma_r: Recipe = recipe_v2(
+            "Enemy_C_GohmaCardTest",
+            "Enemy_DungeonBoss_Gohma",
+            vec![
+                Change::Add {
+                    graph: Graph::Utility,
+                    id: "g_verb".to_string(),
+                    card: "is_brain_verb".to_string(),
+                    values: vec![("brain_verb".to_string(), J::Int(12))],
+                },
+                Change::Add {
+                    graph: Graph::Utility,
+                    id: "g_shoot".to_string(),
+                    card: "shoot_aimed_projectile".to_string(),
+                    values: vec![
+                        ("bone".to_string(), J::from("Eyeball")),
+                        ("projectile".to_string(), J::from("Beam")),
+                        ("shoot_projectile".to_string(), J::from("Beam")),
+                    ],
+                },
+            ],
+        );
+        let gohma_ap: Applied = super::apply(&gohma_es, &gohma_r, &mut rf).unwrap();
+        let util_new: String = "AI/Enemy_C_GohmaCardTest.utility.root.ainb".to_string();
+        let util_a: Ainb = graph_of(&gohma_ap.entries, &util_new);
+        let util_errs: Vec<String> = crate::ainb::audit(&util_a);
+        assert!(util_errs.is_empty(), "Gohma utility audit errors: {util_errs:?}");
     }
 }

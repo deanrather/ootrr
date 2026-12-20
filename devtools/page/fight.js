@@ -1708,7 +1708,7 @@ function ftSideAdd(s) {
     const filtered = !term ? list : list.filter(c =>
       String(c.name || "").toLowerCase().includes(term) ||
       String(c.says || "").toLowerCase().includes(term) ||
-      String(c.id || "").toLowerCase().includes(term)
+      String(c.card || c.id || "").toLowerCase().includes(term)
     );
     const groups = [["question", "Logic / Conditions"], ["action", "Actions"], ["wait", "Timing"], ["modifier", "Modifiers"]];
     const seen = new Set();

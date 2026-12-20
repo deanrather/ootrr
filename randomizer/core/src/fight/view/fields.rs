@@ -96,6 +96,7 @@ pub fn unit_text(u: Unit) -> &'static str {
         Unit::Percent => "%",
         Unit::Ratio => "",
         Unit::Text => "",
+        Unit::None => "",
     }
 }
 
