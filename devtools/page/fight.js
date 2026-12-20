@@ -35,12 +35,19 @@ function ftLines(text, n) {
   return text ? Math.max(1, Math.ceil(String(text).length / n)) : 0;
 }
 
+function ftInfBlocksNext(c) {
+  const dur = ftDurInfo(c);
+  if (!dur || dur.text !== "∞") return false;
+  return (c.exits || []).some(e => e.to && e.to !== "end");
+}
+
 function ftTags(c) {
   const t = [];
   if (c.no_name) t.push("no name yet");
   if (c.card) t.push("added");
   if (c.fixed) t.push("locked");
   if (c.linked === false) t.push("does not run");
+  if (ftInfBlocksNext(c)) t.push("⚠ ∞ blocks next");
   return t;
 }
 
@@ -602,9 +609,11 @@ function ftDrawBar() {
   help.title = "Enemy Behavior user guide";
   help.addEventListener("click", () => { FT.help = !FT.help; if (FT.help) { FT.adding = null; FT.addingBehavior = false; } ftRender(); });
   if (FT.anim) {
-    const f = typeof FT.anim.frame === "number" ? "f " + FT.anim.frame.toFixed(1) : "live";
-    const pill = ftEl("span", "ft-live-pill", "Anim: " + f);
-    pill.title = "Nearest " + FT.enemy + " animation frame (updates every 1s)";
+    const hasFrame = typeof FT.anim.frame === "number";
+    const pill = ftEl("span", "ft-live-pill", hasFrame ? "Anim f " + FT.anim.frame.toFixed(1) : "In game");
+    pill.title = hasFrame
+      ? "Nearest " + FT.enemy + " animation frame (updates every 1s)"
+      : "Spawned " + FT.enemy + " found nearby (use Pause/Resume to freeze; live AI-node highlighting requires Longshot feat/fight-debugger)";
     const frz = ftButton(FT.anim.frozen ? "Resume" : "Pause", "Freeze/unfreeze nearest " + FT.enemy + " in-game", false, ftToggleFreeze);
     ui.bar.append(pill, frz);
   }
@@ -750,7 +759,11 @@ function ftCardEl(lv, c, r) {
   const tags = ftTags(c);
   if (tags.length) {
     const t = ftEl("div", "ft-tags");
-    for (const x of tags) t.append(ftEl("span", "ft-tag", x));
+    for (const x of tags) {
+      const sp = ftEl("span", "ft-tag" + (x.startsWith("⚠") ? " ft-tag-warn" : ""), x);
+      if (x.startsWith("⚠")) sp.title = "Loops until interrupted — downstream cards will not run unless Duration > 0";
+      t.append(sp);
+    }
     head.append(t);
   }
   d.append(head);
@@ -764,8 +777,18 @@ function ftCardEl(lv, c, r) {
     const row = ftEl("div", "ft-exit" + (e.cut ? " ft-cut" : ""), e.label);
     row.style.height = FT_BOX.exit + "px";
     const pin = ftEl("span", "ft-pin ft-out" + (e.more || e.empty ? " ft-more" : e.open || !e.to ? " ft-open" : "") + (e.locked ? " ft-fixed" : ""));
-    if (e.edge && FT.recipe) {
+    if (e.locked) {
+      pin.title = "Locked exit (" + e.locked + ")";
+    } else if (!e.to && !e.more && !e.empty) {
+      const tip = e.edge && FT.recipe ? "Branch ends here — drag to link another card" : "Branch ends here";
+      const cue = ftEl("span", "ft-exit-end", "ends");
+      cue.title = tip;
+      row.append(cue);
+      pin.title = tip;
+    } else if (e.edge && FT.recipe) {
       pin.title = "Drag to a card to link this exit";
+    }
+    if (e.edge && FT.recipe) {
       pin.addEventListener("pointerdown", ev => ftPinDrag(ev, lv, c, e));
     }
     row.append(pin);
@@ -987,10 +1010,11 @@ function ftExitPick(lv, c, e) {
 
 function ftSideCard(s, c, lv) {
   const head = ftEl("h2", "", c.title);
-  for (const t of ftTags(c)) head.append(ftEl("span", "ft-tag", t));
+  for (const t of ftTags(c)) head.append(ftEl("span", "ft-tag" + (t.startsWith("⚠") ? " ft-tag-warn" : ""), t));
   s.append(head);
   if (c.says) s.append(ftEl("div", "soft", c.says));
   if (c.linked === false) s.append(ftEl("div", "ft-why", "Nothing leads to this card, so it does not run."));
+  if (ftInfBlocksNext(c)) s.append(ftEl("div", "ft-why ft-warn", "⚠ This card has an ∞ duration (loops until interrupted), so downstream cards linked from its exit will not run unless you give it a finite duration (> 0 frames)."));
   if (c.open) {
     const to = ftLevels().find(l => l.id === c.open);
     if (to) {

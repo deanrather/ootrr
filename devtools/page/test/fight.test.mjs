@@ -1386,6 +1386,71 @@ test("bug: editing a v2 graph or v2 data file on a format-1 recipe promotes reci
   assert.deepEqual(plain(b.calls[0].recipe.changes), [{ op: "data", file: "EnemyCommonParam", path: "IsReturnToHomePosition", to: false }]);
 });
 
+test("feat: toolbar shows Anim f <frame> when frame is known and In game with clear tooltip when absent", async () => {
+  const { ctx } = load(ok(view()));
+  await ctx.ftOpen();
+  ctx.FT.anim = { frame: null, frozen: false };
+  ctx.ftDrawBar();
+  let pill = walk(ctx.FT.ui.bar).find(n => n.className === "ft-live-pill");
+  assert.ok(pill);
+  assert.equal(pill.textContent, "In game");
+  assert.doesNotMatch(pill.textContent, /Anim: live/);
+  assert.match(pill.title, /Spawned Enemy_C_MoblinClub found nearby/);
+  assert.match(pill.title, /feat\/fight-debugger/);
+  ctx.FT.anim = { frame: 12.34, frozen: true };
+  ctx.ftDrawBar();
+  pill = walk(ctx.FT.ui.bar).find(n => n.className === "ft-live-pill");
+  assert.equal(pill.textContent, "Anim f 12.3");
+  assert.match(pill.title, /animation frame/);
+});
+
+test("feat: infinity-duration card linked to another card warns on card and inspector, cleared when finite or linked to end", async () => {
+  const v = view();
+  v.levels[0].cards = [
+    card("look", "action", "Look around", [exit("done", "done", "stand")], { card: "look_around", duration: 0 }),
+    card("stand", "action", "Stand still", [exit("done", "done", "end")], { card: "stand_still", duration: 0 }),
+    card("finite", "action", "Look around", [exit("done", "done", "stand")], { card: "look_around", duration: 90 })
+  ];
+  v.levels[0].start.to = "look";
+  const { ctx, root } = load(ok(v));
+  await ctx.ftApplyHash(new URLSearchParams("level=fight&card=look"));
+  const lookEl = walk(root).find(n => n.dataset && n.dataset.id === "look");
+  const standEl = walk(root).find(n => n.dataset && n.dataset.id === "stand");
+  const finiteEl = walk(root).find(n => n.dataset && n.dataset.id === "finite");
+  assert.match(textOf(lookEl), /⚠ ∞ blocks next/);
+  assert.doesNotMatch(textOf(standEl), /⚠ ∞ blocks next/);
+  assert.doesNotMatch(textOf(finiteEl), /⚠ ∞ blocks next/);
+  const warnNote = walk(ctx.FT.ui.side).find(n => n.className.includes("ft-warn"));
+  assert.ok(warnNote);
+  assert.match(textOf(warnNote), /loops until interrupted/);
+  assert.match(textOf(warnNote), /finite duration/);
+});
+
+test("feat: locked exits label square pin with reason and unlinked editable exits show ends cue and tooltip", async () => {
+  const v = view();
+  v.levels[0].cards = [
+    card("c1", "action", "Mixed Exits", [
+      exit("fixed", "fixed", "end", { locked: "Engine returns to End.", edge: null }),
+      exit("open_end", "next", null, { open: true, locked: null })
+    ])
+  ];
+  v.levels[0].start.to = "c1";
+  const { ctx, root } = load(ok(v));
+  await ctx.ftApplyHash(new URLSearchParams("level=fight"));
+  const c1 = walk(root).find(n => n.dataset && n.dataset.id === "c1");
+  const rows = walk(c1).filter(n => n.className.includes("ft-exit") && !n.className.includes("ft-exit-end"));
+  assert.equal(rows.length, 2);
+  const fixedPin = walk(rows[0]).find(n => n.className.includes("ft-pin"));
+  assert.match(fixedPin.className, /ft-fixed/);
+  assert.equal(fixedPin.title, "Locked exit (Engine returns to End.)");
+  const openPin = walk(rows[1]).find(n => n.className.includes("ft-pin"));
+  const endsCue = walk(rows[1]).find(n => n.className === "ft-exit-end");
+  assert.ok(endsCue);
+  assert.equal(endsCue.textContent, "ends");
+  assert.match(openPin.className, /ft-open/);
+  assert.equal(openPin.title, "Branch ends here — drag to link another card");
+});
+
 test("feat: fight.js contains zero comments and zero unsafe DOM sinks", () => {
   for (const bad of ["innerHTML", "outerHTML", "insertAdjacentHTML", "document.write"]) {
     assert.equal(src.includes(bad), false, "fight.js must not contain " + bad);
