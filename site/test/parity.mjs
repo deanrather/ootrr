@@ -36,8 +36,9 @@ try {
         same = r.status === 200 && r.data.seed_text === readFileSync(seed_p, "utf8");
         how = "same seed file";
       } else {
-        const why = n.stderr.trim().split(/\r?\n/).slice(1).map((x) => x.trim());
-        same = r.status >= 400 && why.every((x) => r.data.error.includes(x));
+        const err = n.stderr.replace(/^[\s\S]*?(?:^|\r?\n)error:\s*/, "").trim();
+        const why = err.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+        same = r.status >= 400 && why.length > 0 && why.every((x) => r.data.error.includes(x));
         how = "refused the same way";
       }
       if (!same) bad++;
