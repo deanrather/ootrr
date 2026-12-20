@@ -1158,8 +1158,8 @@ mod tests {
         let d: &Data = data().unwrap();
         let ranked: usize = d.kinds.values().filter(|k| k.rank.is_some()).count();
         println!("kinds {} placements {} gates {} ranks {ranked}", d.kinds.len(), d.placements.len(), d.gates.len());
-        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (360, 1085, 123));
-        assert_eq!(ranked, 150);
+        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (365, 1085, 123));
+        assert_eq!(ranked, 155);
         let split: Vec<&Placement> = d.placements.iter().filter(|p| p.source == Source::Vanilla && p.id.contains('/')).collect();
         for p in &split {
             assert_eq!(d.placement(&p.id).map(|x| &x.id), Some(&p.id));
@@ -1287,7 +1287,7 @@ mod tests {
     fn whether_a_kind_enters_voids_is_known_only_where_seen_and_says_where() {
         let d: &Data = data().unwrap();
         let known: Vec<(&str, Option<bool>)> = d.kinds.values().filter(|k| k.enters_voids.is_some()).map(|k| (k.id.as_str(), k.enters_voids)).collect();
-        assert_eq!(known, [("Enemy_C_DarkLink", Some(true)), ("Enemy_C_Leever", Some(true)), ("Enemy_C_LeeverGiant", Some(true)), ("Enemy_C_TektiteRed", Some(true)), ("Enemy_MiddleBoss_DarkLink", Some(true)), ("Enemy_Spike", Some(true)), ("Enemy_Stalfos", Some(false)), ("Enemy_Tektite_Red", Some(true))]);
+        assert_eq!(known, [("Enemy_C_DarkLink", Some(true)), ("Enemy_C_Leever", Some(true)), ("Enemy_C_LeeverGiant", Some(true)), ("Enemy_C_TektiteRed", Some(true)), ("Enemy_C_TitanTektite", Some(true)), ("Enemy_MiddleBoss_DarkLink", Some(true)), ("Enemy_Spike", Some(true)), ("Enemy_Stalfos", Some(false)), ("Enemy_Tektite_Red", Some(true))]);
         for k in d.kinds.values() {
             assert_eq!(k.enters_voids.is_some(), k.enters_voids_note.as_deref().is_some_and(|n| n.contains("seen") || n.contains("on the user's order")), "{}", k.id);
             if let Some(b) = k.base.as_deref().and_then(|b| d.kind(b)).filter(|b| b.enters_voids.is_some()) {
