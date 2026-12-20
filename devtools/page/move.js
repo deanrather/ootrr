@@ -1,5 +1,5 @@
 "use strict";
-const MV = { picked: new Set(), map: "", drag: null, mouse: null, raf: 0, names: {}, all: [], nmap: "", special: false };
+const MV = { picked: new Set(), map: "", drag: null, aim: null, mouse: null, hoverMouse: null, clip: [], raf: 0, names: {}, all: [], nmap: "", special: false };
 const MV_NAME = /^[a-z][a-z0-9_]{0,47}$/;
 const mvVanilla = rows => rows.filter(r => r.origin === "vanilla");
 const mvPreview = rows => rows.filter(r => r.fill !== undefined || !!r.draft);
@@ -35,9 +35,9 @@ function mvOne() { const rs = mvRows(); return rs.length === 1 ? rs[0] : null; }
 function mvHint() {
   const n = mvRows().length;
   if (!n) return "";
-  return `${n} selected. Drag moves, drag the arrow tip or Q and E turn, Delete removes, Shift+click adds or drops one, Ctrl+Z undoes.`;
+  return `${n} selected. Drag moves, drag the arrow tip or Q and E turn, Ctrl+C/V copies/pastes, Delete removes, Shift+click adds or drops one, Ctrl+Z undoes.`;
 }
-function mvRefresh() { emPlaceLine(); emInfo(); touch(); }
+function mvRefresh() { emPlaceLine(); emInfo(); if (typeof rebuild === "function" && S.look && S.look.boxes) rebuild(); touch(); }
 function mvClear() { if (!MV.picked.size) return; MV.picked = new Set(); mvRefresh(); }
 function mvTurn(a, d) {
   let v = (a + d) % (2 * Math.PI);
@@ -111,11 +111,12 @@ function mvApplyDrag() {
     const delta = Math.atan2(dx, dz) - ref.rot;
     for (const r of EM.rows) { const o = d.orig.get(r.id); if (o) r.rot_y = mvTurnVal(r, o.raw, delta); }
   }
-  d.moved = true; touch();
+  d.moved = true; if (typeof rebuild === "function" && S.look && S.look.boxes) rebuild(); touch();
 }
 
 function mvRestore(d) {
   for (const r of EM.rows) { const o = d.orig.get(r.id); if (o) { r.pos = o.pos; r.rot_y = o.raw; } }
+  if (typeof rebuild === "function" && S.look && S.look.boxes) rebuild();
 }
 
 async function mvReload() {
@@ -260,7 +261,61 @@ function mvStart(e, kind, ref) {
   try { $("gl").setPointerCapture(e.pointerId); } catch {}
 }
 
+function mvStartAim(r) {
+  if (!r || mvRefuse([r], "turned")) return;
+  MV.picked = new Set([r.id]);
+  MV.map = EM.name;
+  MV.aim = { id: r.id, pos: r.pos.slice(), rot: mvRad(r), raw: r.rot_y || 0 };
+  emSay(`Aiming ${r.kind}: move cursor and left-click to set facing (Esc cancels).`);
+  mvRefresh();
+}
+
+async function mvDuplicate(r) {
+  if (!r || EM.busy || UNDO.busy || !S.map || mvRefuse([r], "duplicated")) return;
+  const pos = [mvRound(r.pos[0] + 1.5, 1000), mvRound(r.pos[1], 1000), mvRound(r.pos[2], 1000)];
+  await emPlace(0, 0, { h: { at: pos, normal: [0, 1, 0] }, kind: r.kind, yaw: mvRad(r) });
+}
+
+function mvCopy() {
+  const rows = mvRows().filter(r => r.fill === undefined && !r.draft);
+  if (!rows.length) return false;
+  MV.clip = rows.map(r => ({ kind: r.kind, pos: r.pos.slice(), yaw: mvRad(r) }));
+  emSay(`Copied ${rows.length === 1 ? rows[0].kind : `${rows.length} enemies`}. Ctrl+V pastes.`);
+  return true;
+}
+
+async function mvPaste() {
+  if (!MV.clip.length || EM.busy || UNDO.busy || !S.map || S.map.name !== EM.name || EM.why) return false;
+  const items = MV.clip.slice();
+  const anchor = items[0].pos;
+  const ground = MV.hoverMouse && typeof pickGround === "function" ? pickGround(MV.hoverMouse[0], MV.hoverMouse[1]) : null;
+  const base = ground ? ground : [anchor[0] + 1.5, anchor[1], anchor[2]];
+  for (const it of items) {
+    const pos = [
+      mvRound(base[0] + (it.pos[0] - anchor[0]), 1000),
+      mvRound(base[1] + (it.pos[1] - anchor[1]), 1000),
+      mvRound(base[2] + (it.pos[2] - anchor[2]), 1000),
+    ];
+    await emPlace(0, 0, { h: { at: pos, normal: [0, 1, 0] }, kind: it.kind, yaw: it.yaw });
+  }
+  return true;
+}
+
 $("gl").addEventListener("pointerdown", e => {
+  if (MV.aim) {
+    if (e.button === 0) {
+      e.stopImmediatePropagation(); e.preventDefault(); emDown = null;
+      const a = MV.aim; MV.aim = null;
+      const r = EM.rows.find(x => x.id === a.id);
+      if (r) mvSave(`turned ${r.kind}`, [mvChange(r, { rot_y: r.rot_y })]);
+      return;
+    }
+    const a = MV.aim; MV.aim = null;
+    const r = EM.rows.find(x => x.id === a.id);
+    if (r) r.rot_y = a.raw;
+    emSay("Aim cancelled."); mvRefresh();
+    return;
+  }
   if (e.button !== 0 || !EM.open || EM.busy || UNDO.busy || MV.drag || emPlacing() || (typeof GED !== "undefined" && (GED.add || GED.nw || GED.mg || GED.drag)) || !S.map || S.map.name !== EM.name || EM.why) return;
   const [x, y] = mvAt(e), a = mvHitArrow(x, y);
   const hit = a || emPick(x, y);
@@ -276,6 +331,21 @@ $("gl").addEventListener("pointerdown", e => {
 }, true);
 
 $("gl").addEventListener("pointermove", e => {
+  MV.hoverMouse = mvAt(e);
+  if (MV.aim) {
+    const a = MV.aim, r = EM.rows.find(x => x.id === a.id);
+    if (r) {
+      const m = mvAt(e), g = pickGround(m[0], m[1]) || mvPlane(m[0], m[1], a.pos[1]);
+      if (g) {
+        const dx = g[0] - a.pos[0], dz = g[2] - a.pos[2];
+        if (Math.hypot(dx, dz) >= 0.3) {
+          r.rot_y = mvTurnVal(r, a.raw, Math.atan2(dx, dz) - a.rot);
+          touch();
+        }
+      }
+    }
+    return;
+  }
   const d = MV.drag; if (!d) return;
   e.stopImmediatePropagation();
   if (!d.far) { if (Math.abs(e.clientX - d.x0) + Math.abs(e.clientY - d.y0) < 4) return; d.far = true; }
@@ -297,17 +367,35 @@ $("gl").addEventListener("pointercancel", () => {
 }, true);
 
 window.addEventListener("keydown", e => {
-  if (e.ctrlKey || e.metaKey || e.altKey || mvTyping(e) || !EM.open || document.body.dataset.tab !== "map") return;
+  if (e.altKey || mvTyping(e) || !EM.open || document.body.dataset.tab !== "map") return;
+  const k = (e.key || "").toLowerCase();
+  if (e.ctrlKey || e.metaKey) {
+    if (k === "c" && mvRows().length) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      mvCopy();
+    } else if (k === "v" && MV.clip.length) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (!MV.drag) mvPaste();
+    }
+    return;
+  }
   const rows = mvRows(); if (!rows.length) return;
-  if (e.key === "Escape") { mvClear(); return; }
-  const k = e.key.toLowerCase();
+  if (e.key === "Escape") {
+    if (MV.aim) {
+      const a = MV.aim; MV.aim = null;
+      const r = EM.rows.find(x => x.id === a.id);
+      if (r) r.rot_y = a.raw;
+      emSay("Aim cancelled."); mvRefresh(); return;
+    }
+    mvClear(); return;
+  }
   if (k === "q" || k === "e") {
     e.preventDefault(); e.stopImmediatePropagation();
     if (e.repeat || MV.drag) return;
     const d = k === "q" ? MV_TURN : -MV_TURN;
     if (mvRefuse(rows, "turned")) return;
     mvSave(rows.length === 1 ? `turned ${rows[0].kind}` : `turned ${rows.length} enemies`, rows.map(r => mvChange(r, { rot_y: mvTurnVal(r, r.rot_y || 0, d) })));
-  } else if (e.key === "Delete") {
+  } else if (e.key === "Delete" || e.key === "Backspace") {
     e.preventDefault(); e.stopImmediatePropagation();
     if (!MV.drag) mvDelete();
   }
@@ -345,6 +433,25 @@ function mvControls(box) {
   } else if (r.fill !== undefined || r.draft) {
     part.append(el("div", { className: "soft", textContent: r.draft ? "Reshuffle preview: read-only (not written to enemy_placements.json)." : `Fill ${r.fill} preview: read-only (not stored in enemy_placements.json).` }));
   } else {
+    if (Array.isArray(EM.kinds) && EM.kinds.length) {
+      const sel = el("select", { id: "mv-kind", style: "max-width:210px", disabled: EM.busy || UNDO.busy });
+      const known = EM.kinds.some(k => k.kind === r.kind);
+      if (!known) sel.append(el("option", { value: r.kind, textContent: r.kind }));
+      for (const k of EM.kinds) sel.append(el("option", { value: k.kind, textContent: k.name ? `${k.name} (${k.kind})` : k.kind }));
+      sel.value = r.kind;
+      sel.addEventListener("change", () => {
+        if (!sel.value || sel.value === r.kind) return;
+        mvSave(`changed ${r.kind} to ${sel.value}`, [mvChange(r, { kind: sel.value })]);
+      });
+      part.append(el("div", { style: "margin:4px 0" }, el("span", { textContent: "Kind: " }), sel));
+    }
+    const aimBtn = el("button", { id: "mv-aim-btn", textContent: "Aim", disabled: EM.busy || UNDO.busy, title: "Click the map to aim this enemy's facing" });
+    aimBtn.addEventListener("click", () => mvStartAim(r));
+    const dupBtn = el("button", { id: "mv-dup-btn", textContent: "Duplicate", disabled: EM.busy || UNDO.busy, title: "Place a copy of this enemy nearby" });
+    dupBtn.addEventListener("click", () => mvDuplicate(r));
+    const delBtn = el("button", { id: "mv-del-btn", textContent: "Delete", disabled: EM.busy || UNDO.busy, title: "Delete this enemy placement (Ctrl+Z undoes)" });
+    delBtn.addEventListener("click", () => mvDelete());
+    part.append(el("div", { className: "row", style: "margin:4px 0;gap:4px" }, aimBtn, dupBtn, delBtn));
     const cb = el("input", { type: "checkbox", id: "mv-always", checked: r.origin === "special" });
     cb.addEventListener("change", () => mvSwitch(r, cb.checked));
     part.append(el("label", { title: "A special enemy appears at every extras amount. Off makes it a hand-placed one." }, cb, el("span", { textContent: " Always appears" })));
