@@ -537,6 +537,43 @@ function ftFillEnemySelect(sel) {
   sel.value = FT.enemy;
 }
 
+function ftHumanTitle(t) {
+  const s = String(t || "");
+  if (!s) return "";
+  return s
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/\bsmallhit\b/gi, "Small Hit")
+    .replace(/\blandbattle\b/gi, "Land Battle")
+    .replace(/\bdowndamage\b/gi, "Down Damage")
+    .replace(/\bairdive\b/gi, "Air Dive")
+    .replace(/\bchancetime\b/gi, "Chance Time")
+    .replace(/\bfirebreathattack\b/gi, "Fire Breath Attack")
+    .replace(/\brockfallattack\b/gi, "Rockfall Attack")
+    .replace(/\bfallrockjumpout\b/gi, "Fall Rock Jump Out")
+    .replace(/\brangedattack\b/gi, "Ranged Attack")
+    .replace(/\bjumpout\b/gi, "Jump Out")
+    .replace(/\blockonwait\b/gi, "Lock-On Wait")
+    .replace(/\bspinattack\b/gi, "Spin Attack")
+    .replace(/\blightchemical\b/gi, "Light Chemical")
+    .replace(/\breturnfromdamage\b/gi, "Return From Damage")
+    .replace(/\breturntohomeposition\b/gi, "Return To Home")
+    .replace(/\bwalkbackwards\b/gi, "Walk Backwards");
+}
+
+function ftEnemyDisplayName() {
+  const rec = FT.enemies.find(x => x.enemy === FT.enemy);
+  if (rec && rec.name) return rec.name;
+  return (FT.view && FT.view.enemy_name) || FT.enemy || "";
+}
+
+function ftEnemySubtitle() {
+  const rec = FT.enemies.find(x => x.enemy === FT.enemy);
+  const parts = [];
+  if (FT.enemy && FT.enemy !== ftEnemyDisplayName()) parts.push(FT.enemy);
+  if (rec && rec.base && rec.base !== FT.enemy) parts.push("base: " + rec.base);
+  return parts.join(" · ");
+}
+
 function ftDrawBar() {
   const ui = FT.ui, lv = ftLevel(), ov = ftOverview(), all = FT.view && FT.view.overview;
   ui.bar.replaceChildren();
@@ -567,14 +604,40 @@ function ftDrawBar() {
     });
     ui.bar.append(q, sel);
   } else {
-    ui.bar.append(ftEl("b", "ft-who", (FT.view && FT.view.enemy_name) || ""));
+    ui.bar.append(ftEl("b", "ft-who", ftEnemyDisplayName()));
   }
   const crumb = ftEl("nav", "ft-crumb"), here = ov ? "overview" : lv && lv.id;
-  (all ? [{ id: "overview", title: all.title || "Overview" }] : []).concat(ftLevels()).forEach((s, i) => {
-    const b = ftEl("button", s.id === here ? "on" : "", s.title);
+  const allSteps = (all ? [{ id: "overview", title: all.title || "Overview" }] : []).concat(ftLevels());
+  const coreIds = new Set(["overview", "fight", "swing", "basic_attack", "brain", "utility", "action_root"]);
+  const compact = allSteps.length > 7;
+  const primary = compact
+    ? allSteps.filter((s, idx) => idx < 2 || coreIds.has(s.id) || s.id === here)
+    : allSteps;
+  const primarySet = new Set(primary.map(s => s.id));
+  const extra = compact ? allSteps.filter(s => !primarySet.has(s.id)) : [];
+  primary.forEach((s, i) => {
+    const label = s.id === "overview" || s.id === "fight" ? s.title : ftHumanTitle(s.title);
+    const b = ftEl("button", s.id === here ? "on" : "", label);
     b.addEventListener("click", () => ftGo(s.id, "", true));
     crumb.append(...(i ? [ftEl("span", "soft", " › ")] : []), b);
   });
+  if (extra.length) {
+    const pick = ftEl("select", "ft-graph-pick");
+    pick.title = "Open another graph on this enemy (" + extra.length + " more)";
+    const ph = ftEl("option", "", "More graphs (" + extra.length + ")…");
+    ph.value = "";
+    pick.append(ph);
+    for (const s of extra) {
+      const o = ftEl("option", "", ftHumanTitle(s.title));
+      o.value = s.id;
+      pick.append(o);
+    }
+    pick.value = "";
+    pick.addEventListener("change", () => {
+      if (pick.value) ftGo(pick.value, "", true);
+    });
+    crumb.append(ftEl("span", "soft", " · "), pick);
+  }
   ui.bar.append(crumb);
   if (!lv && !ov) return;
   const fixed = ov ? "Overview states and transitions are fixed — open a level to edit its graph" : "";
@@ -936,7 +999,8 @@ function ftStateEl(s, r, live) {
   }
   if (s.open) {
     const to = ftLevels().find(l => l.id === s.open);
-    const b = ftEl("button", "ft-openbtn", "Open the " + (to ? to.title : s.open).toLowerCase() + " ›");
+    const label = s.open === "fight" ? "Open the fight ›" : "Open " + ftHumanTitle(to ? to.title : s.open) + " ›";
+    const b = ftEl("button", "ft-openbtn", label);
     b.disabled = !to;
     b.addEventListener("click", e => { e.stopPropagation(); ftGo(s.open, "", true); });
     if (s.id === "fight") d.append(ftEl("div", "ft-again", FT_AGAIN));
@@ -1182,7 +1246,22 @@ function ftSideCard(s, c, lv) {
     s.append(ftEl("div", "ft-why", dur > 0 ? (dur / 60).toFixed(1) + "s at 60 fps. Set to 0 to loop until interrupted." : "0 = ∞ (loops until interrupted). Set > 0 to end after N frames."));
   } else if (c.fields && c.fields.length) {
     s.append(ftEl("h4", "", "Values"));
-    for (const f of c.fields) s.append(ftField(f));
+    const primary = [];
+    const advanced = [];
+    for (const f of c.fields) {
+      if (c.fields.length > 4 && f.not_tried && !f.changed) advanced.push(f);
+      else primary.push(f);
+    }
+    if (!primary.length && advanced.length) {
+      primary.push(...advanced.splice(0, 2));
+    }
+    for (const f of primary) s.append(ftField(f));
+    if (advanced.length) {
+      const fold = ftEl("details", "ft-fold");
+      fold.append(ftEl("summary", "", "Advanced engine params (" + advanced.length + ")"));
+      for (const f of advanced) fold.append(ftField(f));
+      s.append(fold);
+    }
   }
   if (c.exits && c.exits.length) {
     s.append(ftEl("h4", "", "Exits"));
@@ -1262,9 +1341,10 @@ function ftRenderBehaviorCards(s, o) {
     if (b.summary) box.append(ftEl("div", "ft-why", b.summary));
     for (const p of b.params || []) {
       const edit = !!FT.recipe;
-      const val = edit ? ftInput(p.value, null, x => ftSetBehaviorParam(b, p, x)) : ftNum(p.value);
+      const val = edit ? ftInput(p.value, p.choices || null, x => ftSetBehaviorParam(b, p, x)) : ftNum(p.value);
       const tags = p.not_tried ? [ftUntried()] : [];
       box.append(ftRow((p.name || p.key) + (p.unit ? " (" + p.unit + ")" : ""), val, tags));
+      if (p.note) box.append(ftEl("div", "ft-why", p.note));
       if (p.changed) box.append(ftEl("div", "ft-why", "Default: " + ftNum(p.default) + (p.unit ? " " + p.unit : "")));
     }
     s.append(box);
@@ -1280,19 +1360,54 @@ function ftRenderBehaviorCards(s, o) {
 }
 
 function ftSideAddBehavior(s) {
-  s.append(ftEl("h2", "", "Add behavior card"));
+  const hdr = ftEl("div", "ft-side-head");
+  hdr.append(ftEl("h2", "", "Add behavior card"), ftButton("×", "Close", false, () => { FT.addingBehavior = false; ftRender(); }));
+  s.append(hdr);
   const list = ftBehaviorCards();
-  if (!list.length) s.append(ftEl("div", "ft-why", "No behavior cards available."));
-  for (const def of list) {
-    const b = ftEl("button", "ft-addcard ft-k-modifier");
-    const top = ftEl("div", "ft-addname");
-    top.append(ftEl("b", "", def.name || def.id));
-    b.append(top);
-    if (def.summary) b.append(ftEl("div", "ft-why", def.summary));
-    b.addEventListener("click", () => ftAddBehaviorCard(def));
-    s.append(b);
+  if (!list.length) {
+    s.append(ftEl("div", "ft-why", "No behavior cards available."));
+    s.append(ftButton("Cancel", "", false, () => { FT.addingBehavior = false; ftRender(); }));
+    return;
   }
-  s.append(ftButton("Cancel", "", false, () => { FT.addingBehavior = false; ftRender(); }));
+  const q = ftEl("input", "ft-drawer-search");
+  q.type = "search";
+  q.placeholder = "Search " + list.length + " behavior cards…";
+  const host = ftEl("div", "ft-drawer-list");
+  const drawList = () => {
+    host.replaceChildren();
+    const term = String(q.value || "").trim().toLowerCase();
+    const filtered = !term ? list : list.filter(d =>
+      String(d.name || "").toLowerCase().includes(term) ||
+      String(d.id || "").toLowerCase().includes(term) ||
+      String(d.summary || "").toLowerCase().includes(term) ||
+      String(d.category || "").toLowerCase().includes(term)
+    );
+    if (!filtered.length) {
+      host.append(ftEl("div", "ft-why", "No behavior cards match “" + q.value + "”."));
+      return;
+    }
+    const byCat = new Map();
+    for (const def of filtered) {
+      const cat = def.category || "Behavior Cards";
+      if (!byCat.has(cat)) byCat.set(cat, []);
+      byCat.get(cat).push(def);
+    }
+    for (const [cat, items] of byCat) {
+      if (byCat.size > 1) host.append(ftEl("h4", "", cat + " (" + items.length + ")"));
+      for (const def of items) {
+        const b = ftEl("button", "ft-addcard ft-k-modifier");
+        const top = ftEl("div", "ft-addname");
+        top.append(ftEl("b", "", def.name || def.id));
+        b.append(top);
+        if (def.summary) b.append(ftEl("div", "ft-why", def.summary));
+        b.addEventListener("click", () => ftAddBehaviorCard(def));
+        host.append(b);
+      }
+    }
+  };
+  q.addEventListener("input", drawList);
+  drawList();
+  s.append(q, host, ftButton("Cancel", "", false, () => { FT.addingBehavior = false; ftRender(); }));
 }
 
 function ftRenderActionRoot(s, rows, asFold) {
@@ -1346,7 +1461,9 @@ function ftSideHelp(s) {
 function ftSideOverview(s, o) {
   const x = ftOvPick(o);
   if (!x) {
-    s.append(ftEl("h2", "", (FT.view && FT.view.enemy_name) || ""));
+    s.append(ftEl("h2", "", ftEnemyDisplayName()));
+    const sub = ftEnemySubtitle();
+    if (sub) s.append(ftEl("div", "ft-why", sub));
     s.append(ftEl("div", "soft", "Edit detection, lose-sight, stuns, HP, and behavior cards below — or click a box/arrow on the diagram to filter. Click any openable state to edit its graph."));
     ftRenderBehaviorCards(s, o);
     const groups = (o.arrows || []).filter(a => a.title && (a.values || []).length).concat((o.states || []).filter(st => (st.values || []).length));
@@ -1371,7 +1488,9 @@ function ftSideOverview(s, o) {
 
 function ftSideEnemy(s, lv) {
   const v = FT.view || {};
-  s.append(ftEl("h2", "", v.enemy_name || ""));
+  s.append(ftEl("h2", "", ftEnemyDisplayName()));
+  const sub = ftEnemySubtitle();
+  if (sub) s.append(ftEl("div", "ft-why", sub));
   s.append(ftEl("div", "soft", "Click any card to inspect or edit its settings and exits."));
   if (v.overview) {
     s.append(ftEl("div", "ft-why", "Sight distance, sight angle, stuns, and Max HP live on the Overview tab."));
@@ -1400,20 +1519,51 @@ function ftAddable() {
 
 function ftSideAdd(s) {
   const a = FT.adding, lv = ftLevels().find(l => l.id === a.level);
-  s.append(ftEl("h2", "", "Add card"));
+  const hdr = ftEl("div", "ft-side-head");
+  hdr.append(ftEl("h2", "", "Add card"), ftButton("×", "Close", false, () => { FT.adding = null; ftRender(); }));
+  s.append(hdr);
   const from = lv && a.card !== undefined ? ftNodes(lv).find(n => n.id === a.card) : null;
   const e = from && from.exits.find(x => x.name === a.exit);
   if (from && e) s.append(ftEl("div", "soft", "Connects after " + (e.label ? "“" + e.label + "” of " : "") + "“" + from.title + "”."));
   const list = ftAddable();
-  if (!list.length) s.append(ftEl("div", "ft-why", "No tested cards available yet."));
-  const groups = [["question", "Logic / Conditions"], ["action", "Actions"], ["wait", "Timing"], ["modifier", "Modifiers"]];
-  const seen = new Set();
-  for (const [gk, title] of groups) {
-    const items = list.filter(c => c.kind === gk);
-    if (!items.length) continue;
-    s.append(ftEl("h4", "", title));
-    for (const c of items) {
-      seen.add(c);
+  if (!list.length) {
+    s.append(ftEl("div", "ft-why", "No tested cards available yet."));
+    s.append(ftButton("Cancel", "", false, () => { FT.adding = null; ftRender(); }));
+    return;
+  }
+  const q = ftEl("input", "ft-drawer-search");
+  q.type = "search";
+  q.placeholder = "Search cards…";
+  const host = ftEl("div", "ft-drawer-list");
+  const drawList = () => {
+    host.replaceChildren();
+    const term = String(q.value || "").trim().toLowerCase();
+    const filtered = !term ? list : list.filter(c =>
+      String(c.name || "").toLowerCase().includes(term) ||
+      String(c.says || "").toLowerCase().includes(term) ||
+      String(c.id || "").toLowerCase().includes(term)
+    );
+    const groups = [["question", "Logic / Conditions"], ["action", "Actions"], ["wait", "Timing"], ["modifier", "Modifiers"]];
+    const seen = new Set();
+    for (const [gk, title] of groups) {
+      const items = filtered.filter(c => c.kind === gk);
+      if (!items.length) continue;
+      host.append(ftEl("h4", "", title));
+      for (const c of items) {
+        seen.add(c);
+        const b = ftEl("button", "ft-addcard " + ftKind(c.kind));
+        const top = ftEl("div", "ft-addname");
+        top.append(ftEl("b", "", c.name));
+        if (c.tested === false) top.append(ftUntried("untested"));
+        b.append(top);
+        if (c.says) b.append(ftEl("div", "ft-why", c.says));
+        if (!c.usable) b.append(ftEl("div", "ft-why", c.reason || ""));
+        b.disabled = !c.usable;
+        b.addEventListener("click", () => ftAddCard(a, c));
+        host.append(b);
+      }
+    }
+    for (const c of filtered.filter(x => !seen.has(x))) {
       const b = ftEl("button", "ft-addcard " + ftKind(c.kind));
       const top = ftEl("div", "ft-addname");
       top.append(ftEl("b", "", c.name));
@@ -1423,22 +1573,12 @@ function ftSideAdd(s) {
       if (!c.usable) b.append(ftEl("div", "ft-why", c.reason || ""));
       b.disabled = !c.usable;
       b.addEventListener("click", () => ftAddCard(a, c));
-      s.append(b);
+      host.append(b);
     }
-  }
-  for (const c of list.filter(x => !seen.has(x))) {
-    const b = ftEl("button", "ft-addcard " + ftKind(c.kind));
-    const top = ftEl("div", "ft-addname");
-    top.append(ftEl("b", "", c.name));
-    if (c.tested === false) top.append(ftUntried("untested"));
-    b.append(top);
-    if (c.says) b.append(ftEl("div", "ft-why", c.says));
-    if (!c.usable) b.append(ftEl("div", "ft-why", c.reason || ""));
-    b.disabled = !c.usable;
-    b.addEventListener("click", () => ftAddCard(a, c));
-    s.append(b);
-  }
-  s.append(ftButton("Cancel", "", false, () => { FT.adding = null; ftRender(); }));
+  };
+  q.addEventListener("input", drawList);
+  drawList();
+  s.append(q, host, ftButton("Cancel", "", false, () => { FT.adding = null; ftRender(); }));
 }
 
 function ftDrawSide() {
@@ -1980,23 +2120,24 @@ async function ftAnimPoll() {
     }
     if (r.ok) {
       const j = await r.json();
-      const hit = (j && Array.isArray(j.actors) ? j.actors : []).find(a => a && (a.file === FT.enemy || a.type === FT.enemy));
+      const hit = (j && Array.isArray(j.actors) ? j.actors : []).find(a => a && (a.name === FT.enemy || a.file === FT.enemy || a.type === FT.enemy));
       if (hit) {
         const prev = FT.anim;
+        const hitKey = hit.id || hit.key || "";
         const behaviour = typeof hit.behaviour === "string" ? hit.behaviour : (typeof hit.behavior === "string" ? hit.behavior : "");
         const next = {
-          key: hit.key,
+          key: hitKey,
           behaviour,
           frame: typeof hit.anim_frame === "number" ? hit.anim_frame : (typeof hit.animFrame === "number" ? hit.animFrame : null),
-          frozen: prev && prev.key === hit.key ? prev.frozen : false,
-          brainVerb: prev && prev.key === hit.key ? prev.brainVerb : null,
-          actionVerb: prev && prev.key === hit.key ? prev.actionVerb : null,
-          animations: prev && prev.key === hit.key ? prev.animations : null,
-          graphs: prev && prev.key === hit.key ? prev.graphs : null
+          frozen: prev && prev.key === hitKey ? prev.frozen : false,
+          brainVerb: prev && prev.key === hitKey ? prev.brainVerb : null,
+          actionVerb: prev && prev.key === hitKey ? prev.actionVerb : null,
+          animations: prev && prev.key === hitKey ? prev.animations : null,
+          graphs: prev && prev.key === hitKey ? prev.graphs : null
         };
-        if (!FT.aiGone) {
+        if (!FT.aiGone && hitKey) {
           try {
-            const ar = await fetch("/api/behavior/live", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "ai", key: hit.key }) });
+            const ar = await fetch("/api/behavior/live", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "ai", key: hitKey }) });
             if (ar.status === 404 || ar.status === 501) {
               FT.aiGone = true;
             } else if (ar.ok) {

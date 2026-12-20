@@ -1554,6 +1554,42 @@ test("feat: live debugger falls back cleanly to In game pill when /api/behavior/
   assert.equal(walk(root).find(n => n.className && n.className.includes("ft-play-btn")), undefined);
 });
 
+test("feat: live debugger matches ls4ctl actors payload with id and name fields", async () => {
+  const v = view();
+  v.levels[0].cards = [
+    card("act1", "action", "Swing club", [exit("done", "done", "end")], {
+      fields: [field({ key: "ActionVerb", name: "ActionVerb", value: 112 })]
+    })
+  ];
+  v.levels[0].start.to = "act1";
+  const calls = [];
+  const { ctx } = load(ok(v), null, null, (url, body) => {
+    calls.push({ url, body });
+    if (url === "/api/recolor/game" && body.op === "nearby") {
+      return { status: 200, body: { ok: true, actors: [{ id: "103.1", name: "Enemy_C_MoblinClub" }] } };
+    }
+    if (url === "/api/behavior/live" && body.op === "ai") {
+      return {
+        status: 200,
+        body: {
+          ok: true,
+          brain_verb: { id: 12, name: "LandBattle" },
+          action_verb: { id: 112, name: "BasicAttack" },
+          graphs: [],
+          animations: [{ slot: 0, name: "AttackSwing", frame: 4.0, total_frames: 20.0 }]
+        }
+      };
+    }
+    return null;
+  });
+  await ctx.ftApplyHash(new URLSearchParams("level=fight"));
+  await flush();
+  assert.ok(calls.some(c => c.url === "/api/behavior/live" && c.body.op === "ai" && c.body.key === "103.1"));
+  assert.equal(ctx.FT.anim.key, "103.1");
+  const pill = walk(ctx.FT.ui.bar).find(n => n.className === "ft-live-pill");
+  assert.equal(pill.textContent, "LandBattle › BasicAttack · AttackSwing f 4/20");
+});
+
 test("feat: fight.js contains zero comments and zero unsafe DOM sinks", () => {
   for (const bad of ["innerHTML", "outerHTML", "insertAdjacentHTML", "document.write"]) {
     assert.equal(src.includes(bad), false, "fight.js must not contain " + bad);
