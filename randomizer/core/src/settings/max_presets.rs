@@ -18,9 +18,9 @@ fn preset(id: &str, name: &str, tip: &str, order: i64, held: &Vals) -> Res<Prese
 pub fn make() -> Res<Vec<Preset>> {
     let top = |weight: [i64; 2]| best(schema(), scores::table(), weight);
     Ok(vec![
-        preset("max_rando", "Max Rando", "The highest Randomness. Items are placed with no logic check, so the seed may need glitches or be impossible.", 60, &top([1, 0]))?,
+        preset("max_rando", "Max Rando", "The highest Randomness.", 60, &top([1, 0]))?,
         preset("max_difficulty", "Max Difficulty", "The highest Difficulty. Link starts with one heart and any hit kills him.", 70, &top([0, 1]))?,
-        preset("max_rando_and_difficulty", "Max Rando and Max Difficulty", "The highest Randomness and Difficulty together. Any hit kills Link, and the seed may need glitches or be impossible.", 80, &best_of_both(schema(), scores::table()))?,
+        preset("max_rando_and_difficulty", "Max Rando and Max Difficulty", "The highest Randomness and Difficulty together. Link starts with one heart and any hit kills him.", 80, &best_of_both(schema(), scores::table()))?,
     ])
 }
 
@@ -45,5 +45,22 @@ mod tests {
         let top: u16 = scores::TOP as u16;
         assert_eq!((of(&ps[0]).0, of(&ps[1]).1), (top, top));
         assert_eq!(of(&ps[2]), (top, top));
+        for p in &ps {
+            assert!(!p.values.iter().any(|(k, _)| k == crate::slice::no_logic::SETTING), "{} uses no_logic", p.id);
+        }
+    }
+
+    #[test]
+    fn bug_max_presets_generate_fast_on_previously_timing_out_seeds() {
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let all: Vec<Preset> = builtin().unwrap();
+        let o: crate::slice::generate::GenOpts = crate::slice::generate::GenOpts { limit: Some(std::time::Duration::from_secs(15)), ..Default::default() };
+        for id in ["max_rando", "max_difficulty", "max_rando_and_difficulty"] {
+            let p: &Preset = all.iter().find(|x| x.id == id).unwrap();
+            let s: Settings = p.apply(&Settings::default()).unwrap();
+            for seed in ["1", "2", "10", "12", "15", "12345", "Kokiri Forest"] {
+                crate::slice::generate::generate_data(&d, &s, seed, &o).unwrap_or_else(|e| panic!("{id} / {seed}: {e}"));
+            }
+        }
     }
 }
