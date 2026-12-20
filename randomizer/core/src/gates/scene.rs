@@ -443,8 +443,10 @@ fn signal(a: &mut Ainb, s: &Scene, from: (usize, i16), also: &[(usize, u16)], fr
     for id in &s.anchors {
         simple(a, id, None, None, None)?;
     }
-    let q: usize = requester(a, &s.request, from, true)?;
     let d: usize = delay(a, &format!("{SEED} {} delay", s.request), from.0, from.1, frames)?;
+    let not_d: usize = one_input(a, OR, &format!("{SEED} {} once", s.request), d, 0)?;
+    let fire: usize = multi_node(a, crate::gerudo_card::AND, &format!("{SEED} {} fire", s.request), &[(from.0, from.1 as u16), (not_d, 0)])?;
+    let q: usize = requester(a, &s.request, (fire, 1), true)?;
     let mut srcs: Vec<(usize, u16)> = vec![(q, EVENT_BOOL as u16), (d, 0)];
     srcs.extend_from_slice(also);
     let either: usize = multi_node(a, OR, &format!("{SEED} {} either", s.request), &srcs)?;
