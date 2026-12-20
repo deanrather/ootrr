@@ -57,6 +57,7 @@ pub struct Gate {
     pub b: [f32; 3],
     pub spot: [f32; 3],
     pub more: Vec<[f32; 3]>,
+    pub spot_kinds: Vec<String>,
     pub also: Vec<([f32; 3], [f32; 3])>,
     pub sink: f32,
     pub radius: f32,
@@ -109,14 +110,15 @@ pub fn build(d: &ed::Data) -> Res<Vec<Gate>> {
         let n: u8 = id.strip_prefix("extra/gate_").and_then(|s| s.parse().ok()).ok_or_else(|| E::Msg(format!("{w}: a custom gate is named extra/gate_NN")))?;
         let l: &Lock = gl::pick(d, dg).ok_or_else(|| E::Msg(format!("{w}: no lock this build knows")))?;
         let mut spots: Vec<[f32; 3]> = Vec::new();
+        let mut spot_kinds: Vec<String> = Vec::new();
         let mut seen_spots: Vec<String> = Vec::new();
         while let Some(p) = d.placement(&format!("extra/gate/{n:02}/{}", spots.len())) {
             seen_spots.push(format!("extra/gate/{n:02}/{}", spots.len()));
             spots.push(f3(p.pos));
+            spot_kinds.push(p.kind.clone());
         }
         let mut watched_vanilla: Vec<u64> = Vec::new();
         let mut first_vanilla_pos: Option<[f32; 3]> = None;
-        let mut watched_kind: Option<String> = None;
         for gw in &dg.watches {
             let Some(p) = d.placement(&gw.placement) else {
                 continue;
@@ -131,11 +133,15 @@ pub fn build(d: &ed::Data) -> Res<Vec<Gate>> {
             } else if !seen_spots.contains(&gw.placement) {
                 seen_spots.push(gw.placement.clone());
                 spots.push(f3(p.pos));
-                if watched_kind.is_none() {
-                    watched_kind = Some(p.kind.clone());
-                }
+                spot_kinds.push(p.kind.clone());
             }
         }
+        let new_kind: String = spot_kinds
+            .iter()
+            .find(|k| !k.is_empty())
+            .cloned()
+            .or_else(|| l.guard_kind.clone())
+            .unwrap_or_default();
         let own: Option<[f32; 3]> = match &dg.barrier {
             Some(b) if dg.held || l.guard_kind.is_none() => b.spot.or(first_vanilla_pos),
             Some(_) => None,
@@ -169,10 +175,11 @@ pub fn build(d: &ed::Data) -> Res<Vec<Gate>> {
             b: f3(b0),
             spot: *spot,
             more: more.to_vec(),
+            spot_kinds,
             also: rest.iter().map(|(x, y)| (f3(*x), f3(*y))).collect(),
             sink: sink as f32,
             radius: radius as f32,
-            new_kind: l.guard_kind.clone().or(watched_kind).unwrap_or_default(),
+            new_kind,
             more_kind: l.more_kind.clone().unwrap_or_default(),
             loose: loose.iter().map(|p| f3(*p)).collect(),
             scale: scale as f32,
@@ -230,6 +237,13 @@ pub fn flag_of(g: &Gate) -> String {
 
 pub fn makes(g: &Gate) -> bool {
     !g.new_kind.is_empty()
+}
+
+pub fn spot_kind(g: &Gate, j: usize) -> &str {
+    match g.spot_kinds.get(j).map(String::as_str).filter(|k| !k.is_empty()) {
+        Some(k) => k,
+        None => if j == 0 || g.more_kind.is_empty() { &g.new_kind } else { &g.more_kind },
+    }
 }
 
 pub fn bare(id: &str) -> bool {
@@ -603,7 +617,7 @@ pub fn stage_in(rf: &mut Romfs, have: Have, d: &ed::Data, gates: &[Gate], overri
         let g: Vec<u8> = a.write()?;
         outs.push(Out { path: c.plan.graph.clone(), old: 0, new: g.len(), z: g });
     }
-    if (gates.iter().any(|x| x.new_kind == KNIGHT) || overrides.values().any(|k| k == KNIGHT)) && have(wake::PACK).is_none() {
+    if (gates.iter().any(|x| x.new_kind == KNIGHT || x.spot_kinds.iter().any(|k| k == KNIGHT)) || overrides.values().any(|k| k == KNIGHT)) && have(wake::PACK).is_none() {
         outs.extend(wake::stage(rf, have)?);
     }
     if ed_data.is_some() && plans.iter().any(|(p, _, _, _)| p.soul_flags.iter().any(|f| f.is_some())) {
@@ -641,7 +655,7 @@ mod tests {
         gs().iter().filter(|g| g.target.chest().is_none()).collect()
     }
 
-    static G: std::sync::LazyLock<Gate> = std::sync::LazyLock::new(|| Gate { id: 9, key: "extra/gate_9".to_string(), name: "t".to_string(), map: "T_Child".to_string(), a: [0.0, 5.0, 0.0], b: [6.0, 6.0, 0.0], spot: [3.0, 5.0, 10.0], more: Vec::new(), also: Vec::new(), sink: 0.0, radius: RADIUS, new_kind: "Enemy_New".to_string(), more_kind: String::new(), loose: Vec::new(), scale: 1.0, closed_forest_only: false, held: false, shut_in: false, beyond_dungeon_door: false, zone: None, watched_vanilla: Vec::new(), target: Target::Wall { name: String::new(), map: String::new() }, lock: Lock { kind: gl::Kind::Enemies, guard_kind: None, more_kind: None, zone: None } });
+    static G: std::sync::LazyLock<Gate> = std::sync::LazyLock::new(|| Gate { id: 9, key: "extra/gate_9".to_string(), name: "t".to_string(), map: "T_Child".to_string(), a: [0.0, 5.0, 0.0], b: [6.0, 6.0, 0.0], spot: [3.0, 5.0, 10.0], more: Vec::new(), spot_kinds: Vec::new(), also: Vec::new(), sink: 0.0, radius: RADIUS, new_kind: "Enemy_New".to_string(), more_kind: String::new(), loose: Vec::new(), scale: 1.0, closed_forest_only: false, held: false, shut_in: false, beyond_dungeon_door: false, zone: None, watched_vanilla: Vec::new(), target: Target::Wall { name: String::new(), map: String::new() }, lock: Lock { kind: gl::Kind::Enemies, guard_kind: None, more_kind: None, zone: None } });
 
     #[test]
     fn a_gate_from_the_editor_parses_and_is_held_out() {
@@ -674,6 +688,26 @@ mod tests {
         let g: &Gate = built.iter().find(|x| x.id == 96).unwrap();
         assert_eq!(g.spot, [1.0, 2.0, 3.0]);
         assert_eq!(g.more, vec![[4.0, 5.0, 6.0]]);
+    }
+
+    #[test]
+    fn bug_watched_placement_kind_overrides_stale_gate_guard_kind() {
+        let base_g: &str = ed::GATES.trim_end().strip_suffix('}').unwrap().trim_end();
+        let base_p: &str = ed::PLACEMENTS.trim_end().strip_suffix(']').unwrap().trim_end();
+        let g95: &str = r#""extra/gate_95": {"source": "extra", "setting": "enemy_gates", "map": "LostWood", "room": null, "module": null, "timed": false, "opens": {"locations": ["Somewhere"], "exits": [], "entries": []}, "watches": [{"placement": "extra/gate/95/1", "reads": ["Dead", "Logic_Alive"], "counted": true}, {"placement": "extra/gate/95/2", "reads": ["Dead", "Logic_Alive"], "counted": true}], "targets": [{"kind": "wall", "style": "enemy_barrier_08", "name": "t95", "map": "LostWood_Adult", "walls": [[[-8.13, 114.46, -82.57], [-5.03, 114.47, -82.57]]], "sink": 0.0, "radius": 10.0, "loose": [], "scale": 1.0, "closed_forest_only": false}], "locks": [], "can_have": {"enemies": {"guard_kind": "Enemy_Stalfos", "more_kind": null, "zone": null}}, "can_be_swapped": false, "cannot_be_swapped_reason": "test gate", "challenge": null, "special": null, "can_be_used": true, "cannot_be_used_reason": null}"#;
+        let p95: &str = r#"{"id": "extra/gate/95/1", "hash": null, "source": "extra", "setting": "enemy_gates", "shuffle": true, "map": "LostWood", "room": null, "age": "adult", "kind": "Enemy_Wolfos", "scale": null, "scope": "enemy", "pos": [1.0, 2.0, 3.0], "rot_y": 0.0, "spot": {"offers": [{"anchor": "floor", "clear_radius": 1.0, "headroom": 12.0}], "floor_drop": 0.0, "water_depth": null, "nearest_open": null, "has_voids": false, "offers_from": "point", "water_near": false}, "drop": {"location": null}, "can_be_swapped": false, "cannot_be_swapped_reason": "test", "always": true, "origin": "hand", "gate": "extra/gate_95", "soul_exempt": false}, {"id": "extra/gate/95/2", "hash": null, "source": "extra", "setting": "enemy_gates", "shuffle": true, "map": "LostWood", "room": null, "age": "adult", "kind": "Enemy_Lizalfos", "scale": null, "scope": "enemy", "pos": [4.0, 5.0, 6.0], "rot_y": 0.0, "spot": {"offers": [{"anchor": "floor", "clear_radius": 1.0, "headroom": 12.0}], "floor_drop": 0.0, "water_depth": null, "nearest_open": null, "has_voids": false, "offers_from": "point", "water_near": false}, "drop": {"location": null}, "can_be_swapped": false, "cannot_be_swapped_reason": "test", "always": true, "origin": "hand", "gate": "extra/gate_95", "soul_exempt": false}"#;
+        let d: ed::Data = ed::Data::parse(ed::KINDS, &format!("{base_p},\n{p95}\n]"), &format!("{base_g},\n{g95}\n}}")).unwrap();
+        let built: Vec<Gate> = build(&d).unwrap();
+        let g: &Gate = built.iter().find(|x| x.id == 95).unwrap();
+        assert_eq!(g.new_kind, "Enemy_Wolfos");
+        assert_eq!(g.spot_kinds, vec!["Enemy_Wolfos".to_string(), "Enemy_Lizalfos".to_string()]);
+        assert_eq!(spot_kind(g, 0), "Enemy_Wolfos");
+        assert_eq!(spot_kind(g, 1), "Enemy_Lizalfos");
+        let ys: Byml = map(Vec::new(), true);
+        let mut yd: Byml = map(Vec::new(), false);
+        let found: Found = resolve(&ys, &mut yd, &[], g).unwrap().unwrap();
+        let kinds: Vec<&str> = found.guards.iter().map(|n| text(n, "Gyaml")).collect();
+        assert_eq!(kinds, vec!["Enemy_Wolfos", "Enemy_Lizalfos"]);
     }
 
     #[test]

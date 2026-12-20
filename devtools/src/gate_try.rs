@@ -188,8 +188,13 @@ pub fn prune_old_saves(work: &P, keep: usize) {
 
 pub fn recipe_json(map: &str, age: &str, pos: [f64; 3], yaw: f64) -> String {
     let r = |v: f64| -> f64 { (v * 1000.0).round() / 1000.0 };
+    let worn: &str = if age == "adult" {
+        ",\n  \"worn\": {\"weapon\": \"Weapon_Sword_Master\"}"
+    } else {
+        ""
+    };
     format!(
-        "{{\n  \"recipe_version\": 1,\n  \"name\": \"gate-try\",\n  \"note\": \"DevTools Try in game save on {map} ({age}).\",\n  \"base\": \"arsenal\",\n  \"forget_keys\": \"all\",\n  \"age\": \"{age}\",\n  \"map\": \"{map}\",\n  \"pos\": [{}, {}, {}],\n  \"yaw\": {},\n  \"measured\": \"DevTools Try in game ({map})\",\n  \"hearts\": 20,\n  \"max_hearts\": 20,\n  \"rupees\": 99\n}}\n",
+        "{{\n  \"recipe_version\": 1,\n  \"name\": \"gate-try\",\n  \"note\": \"DevTools Try in game save on {map} ({age}).\",\n  \"base\": \"arsenal\",\n  \"forget_keys\": \"all\",\n  \"age\": \"{age}\",\n  \"map\": \"{map}\",\n  \"pos\": [{}, {}, {}],\n  \"yaw\": {},\n  \"measured\": \"DevTools Try in game ({map})\",\n  \"hearts\": 20,\n  \"max_hearts\": 20,\n  \"rupees\": 99{worn}\n}}\n",
         r(pos[0]),
         r(pos[1]),
         r(pos[2]),
@@ -289,6 +294,8 @@ fn run_try(req: &ReqSpec, progress: &dyn Fn(&str)) -> Result<String, String> {
             &work_s,
             "--v4-profile",
             "play",
+            "--v4-set",
+            "system/graphics:fullscreen=false",
             "--print-v4-launch",
         ],
         &req.workspace,
@@ -343,6 +350,12 @@ mod tests {
         assert_eq!(j.get("age").and_then(Json::as_str), Some("child"));
         assert_eq!(j.get("map").and_then(Json::as_str), Some("LostWood_Child"));
         assert_eq!(j.get("yaw").and_then(Json::as_f64), Some(90.0));
+        assert!(j.get("worn").is_none());
+
+        let adult_txt: String = recipe_json("LostWood_Adult", "adult", [1.0, 2.0, 3.0], 180.0);
+        let aj: Json = jn::parse(&adult_txt).unwrap();
+        assert_eq!(aj.get("age").and_then(Json::as_str), Some("adult"));
+        assert_eq!(aj.get("worn").and_then(|w| w.get("weapon")).and_then(Json::as_str), Some("Weapon_Sword_Master"));
     }
 
     #[test]
