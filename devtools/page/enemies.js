@@ -315,7 +315,7 @@ function emHelpShow() {
       el("li", {}, k("Q"), " / ", k("E"), " — aim selected enemy"),
       el("li", {}, k("Esc"), " — cancel active drag, tool, or context menu"),
       el("li", {}, el("b", { textContent: "Right-click" }), " ground, enemy, or gate for quick actions"),
-      el("li", {}, el("b", { textContent: "Gates:" }), " drag white wall ends, square zone corners, or the cyan yaw knob (hold ", k("Shift"), " to snap 15°)"),
+      el("li", {}, el("b", { textContent: "Gates & Actors:" }), " drag X/Y/Z arrows for 3D movement (off-ground or through walls), drag the cyan ring to rotate yaw (", k("Shift"), " snaps 15° / 0.5m), or drag white wall ends & zone corners"),
       el("li", {}, el("b", { textContent: "Try in game:" }), " builds this map's gates from disk and launches Longshot at the gate or right-clicked spot")
     ),
     el("h4", { textContent: "Sources" }),
@@ -833,11 +833,21 @@ function emCtxOpen(clientX, clientY, x, y) {
         const sg = $("em-sec-gates"); if (sg) sg.open = true;
         if (typeof gedChestOpen === "function") gedChestOpen();
       }, GED.busy);
+      if (hit && typeof gedSetTryPin === "function") {
+        emCtxItem(menu, "Set try spawn here", () => {
+          const sg = $("em-sec-gates"); if (sg) sg.open = true;
+          const gt = typeof gedSel === "function" ? gedSel() : null;
+          gedSetTryPin(hit.at, gt);
+        }, GED.tryBusy);
+      }
       if (hit && typeof gedTryInGame === "function") {
         const age = typeof gedTryAge === "function" ? gedTryAge() : "child";
         emCtxItem(menu, `Try in game here (${age === "adult" ? "Adult" : "Child"})`, () => {
           const sg = $("em-sec-gates"); if (sg) sg.open = true;
-          gedTryInGame({ map: S.map.name, age, pos: hit.at, yaw: 0, gate_id: EM.gsel || null });
+          const gt = typeof gedSel === "function" ? gedSel() : null;
+          if (typeof gedSetTryPin === "function") gedSetTryPin(hit.at, gt);
+          const sp = typeof gedTrySpot === "function" ? gedTrySpot(gt) : { pos: [hit.at[0], hit.at[1] + 0.5, hit.at[2]], yaw: 0 };
+          gedTryInGame({ map: S.map.name, age, pos: sp.pos, yaw: sp.yaw, gate_id: EM.gsel || null });
         }, GED.tryBusy);
       }
     }
