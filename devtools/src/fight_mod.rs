@@ -130,10 +130,14 @@ fn put_in(m: &P, rf: &mut Rf, b: &Built) -> Res<(Room, bool)> {
         out.push((p, need, room));
     }
     let pp: PB = romfs(m, &pk::pack_of(&b.enemy));
-    let old: Vec<u8> = fs::read(&pp)?;
-    let z: Vec<u8> = zs::compress_raw(&b.raw, zs::dict_of(&old))?;
-    let mut changed: bool = z != old;
+    let prev: Option<Vec<u8>> = fs::read(&pp).ok();
+    let dict: Option<u32> = prev.as_deref().and_then(zs::dict_of).or(Some(ootrr_core::pickup_pack::PACK_DICT));
+    let z: Vec<u8> = zs::compress_raw(&b.raw, dict)?;
+    let mut changed: bool = prev.as_deref() != Some(z.as_slice());
     if changed {
+        if let Some(par) = pp.parent() {
+            fs::create_dir_all(par)?;
+        }
         swap(m, &pp, &z)?;
     }
     for ep in &b.made.extra_packs {
@@ -160,6 +164,9 @@ pub fn put(m: &P, game: &P, r: &Rp) -> Res<(Room, bool)> {
 }
 
 pub fn reserve(m: &P, game: &P, r: &Rp) -> Res<(Room, i32)> {
+    if !romfs(m, &pk::pack_of(&r.enemy)).is_file() {
+        stage_into(m, game, r)?;
+    }
     let mut rf: Rf = Rf::open(game)?;
     let b: Built = build(&mut rf, r)?;
     let have = |p: &str| -> Option<Vec<u8>> { fs::read(romfs(m, p)).ok() };

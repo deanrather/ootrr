@@ -2174,7 +2174,7 @@ impl Api {
                     return Err(Fail::new(409, crate::fight_try::BUSY));
                 }
                 let o: Hr<crate::fight::Out> = crate::fight::save(self.fight_game().as_deref(), self.remake_dir().as_deref(), rec);
-                let who: &str = rec.get("enemy").and_then(Json::as_str).unwrap_or(crate::fight::ENEMY);
+                let who: &str = rec.get("enemy").and_then(Json::as_str).filter(|s| !s.is_empty()).unwrap_or(crate::fight::ENEMY);
                 let go: Option<(PB, PB)> = match (&o, self.fight_game(), self.remake_dir()) {
                     (Ok((200, _)), Some(g), Some(d)) => Some((g, crate::fight::file_of(&d, who))),
                     _ => None,
@@ -2184,7 +2184,7 @@ impl Api {
                     return Ok(fought(o?));
                 };
                 let (st, body): crate::fight::Out = o?;
-                fought((st, body.with("try", t.go(g, saved, j.get("restart") == Some(&Json::Bool(true))))))
+                fought((st, body.with("try", t.go(g, saved, who.to_string(), j.get("restart") == Some(&Json::Bool(true))))))
             }
             "/api/skin/paint" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
