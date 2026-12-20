@@ -2050,7 +2050,7 @@ mod tests {
     fn feat_wave2a_six_custom_enemies_open_cleanly_in_view() {
         let Some(mut rf) = game() else { return };
         let recipes: [(&str, usize); 6] = [
-            (include_str!("../../../../data/behaviors/Enemy_C_Dodongo.json"), 1),
+            (include_str!("../../../../data/behaviors/Enemy_C_Dodongo.json"), 2),
             (include_str!("../../../../data/behaviors/Enemy_C_TektiteBlue.json"), 1),
             (include_str!("../../../../data/behaviors/Enemy_C_TektiteRed.json"), 1),
             (include_str!("../../../../data/behaviors/Enemy_C_BubbleBlue.json"), 3),
@@ -2169,7 +2169,7 @@ mod tests {
             (include_str!("../../../../data/behaviors/Enemy_C_Leever.json"), 4),
             (include_str!("../../../../data/behaviors/Enemy_C_LeeverGiant.json"), 4),
             (include_str!("../../../../data/behaviors/Enemy_C_Gerudo.json"), 4),
-            (include_str!("../../../../data/behaviors/Enemy_C_MoblinClub.json"), 0),
+            (include_str!("../../../../data/behaviors/Enemy_C_MoblinClub.json"), 1),
         ];
         let c: Cards = Cards::load().unwrap();
         let n: Names = Names::load().unwrap();
@@ -2185,7 +2185,7 @@ mod tests {
                 assert!(!text(b, "card").is_empty(), "{}", r.enemy);
                 assert!(!list(b, "params").is_empty(), "{} {}", r.enemy, text(b, "card"));
             }
-            if want_cards == 0 {
+            if r.enemy == "Enemy_C_MoblinClub" {
                 let s: &J = level(&v, "swing");
                 let turn: &J = card_by_id(s, "turn");
                 assert!(!list(turn, "fields").is_empty(), "{}", r.enemy);

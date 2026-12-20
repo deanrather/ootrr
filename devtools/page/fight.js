@@ -610,10 +610,12 @@ function ftDrawBar() {
   help.addEventListener("click", () => { FT.help = !FT.help; if (FT.help) { FT.adding = null; FT.addingBehavior = false; } ftRender(); });
   if (FT.anim) {
     const hasFrame = typeof FT.anim.frame === "number";
-    const pill = ftEl("span", "ft-live-pill", hasFrame ? "Anim f " + FT.anim.frame.toFixed(1) : "In game");
+    const verb = typeof FT.anim.behaviour === "string" && FT.anim.behaviour ? FT.anim.behaviour : "";
+    const label = hasFrame && verb ? verb + " · f " + FT.anim.frame.toFixed(1) : (hasFrame ? "Anim f " + FT.anim.frame.toFixed(1) : (verb ? "In game: " + verb : "In game"));
+    const pill = ftEl("span", "ft-live-pill", label);
     pill.title = hasFrame
-      ? "Nearest " + FT.enemy + " animation frame (updates every 1s)"
-      : "Spawned " + FT.enemy + " found nearby (use Pause/Resume to freeze; live AI-node highlighting requires Longshot feat/fight-debugger)";
+      ? "Nearest " + FT.enemy + (verb ? " (" + verb + ")" : "") + " animation frame (updates every 1s)"
+      : "Spawned " + FT.enemy + (verb ? " — active ActionVerb: " + verb : " found nearby") + " (use Pause/Resume to freeze; full AI-node highlighting requires Longshot feat/fight-debugger)";
     const frz = ftButton(FT.anim.frozen ? "Resume" : "Pause", "Freeze/unfreeze nearest " + FT.enemy + " in-game", false, ftToggleFreeze);
     ui.bar.append(pill, frz);
   }
@@ -1854,7 +1856,8 @@ async function ftAnimPoll() {
       const hit = (j && Array.isArray(j.actors) ? j.actors : []).find(a => a && (a.file === FT.enemy || a.type === FT.enemy));
       if (hit) {
         const prev = FT.anim;
-        FT.anim = { key: hit.key, frame: typeof hit.anim_frame === "number" ? hit.anim_frame : (typeof hit.animFrame === "number" ? hit.animFrame : null), frozen: prev && prev.key === hit.key ? prev.frozen : false };
+        const behaviour = typeof hit.behaviour === "string" ? hit.behaviour : (typeof hit.behavior === "string" ? hit.behavior : "");
+        FT.anim = { key: hit.key, behaviour, frame: typeof hit.anim_frame === "number" ? hit.anim_frame : (typeof hit.animFrame === "number" ? hit.animFrame : null), frozen: prev && prev.key === hit.key ? prev.frozen : false };
         ftDrawBar();
       } else if (FT.anim) {
         FT.anim = null;

@@ -628,6 +628,18 @@ pub const CARDS: &[BehaviorCardDef] = &[
         summary: "Replace a prop actor's root AI with a proximity-armed strobe, vertical rocket launch, homing dive, and bomb detonation sequence with donor bomb chemistry.",
         params: advanced::HOMING_MISSILE_MIMIC_PARAMS,
     },
+    BehaviorCardDef {
+        id: "shockwave_hitbox",
+        name: "Shockwave Vertical Hitbox",
+        summary: "Replace Enemy_MoblinClub_ShockWave's small sphere attack hitbox with a tall vertical capsule so shockwaves still hit across terrain height differences.",
+        params: combat::SHOCKWAVE_HITBOX_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "fire_breath_clearance",
+        name: "Fire Breath Slope Clearance",
+        summary: "Shrink the wall-obstruction spherecast radius in BasicAttack so fire breath does not clip into sloped terrain right in front of the enemy.",
+        params: combat::FIRE_BREATH_CLEARANCE_PARAMS,
+    },
 ];
 
 pub fn catalog() -> &'static [BehaviorCardDef] {
@@ -794,6 +806,8 @@ pub(super) fn apply(
         "vulnerable_enemy_vitals" => advanced::apply_vulnerable_enemy_vitals(def, base_pack, n, st, at, values),
         "phantom_hand_ambush" => advanced::apply_phantom_hand_ambush(def, base_pack, n, st, at, values),
         "homing_missile_mimic" => advanced::apply_homing_missile_mimic(def, base_pack, rf, n, st, at, values),
+        "shockwave_hitbox" => combat::apply_shockwave_hitbox(def, rf, st, at, values),
+        "fire_breath_clearance" => combat::apply_fire_breath_clearance(def, base_pack, n, st, at, values),
         other => Err(Refusal::new(Kind::NoCard, format!("unknown behavior card {other}")).at_change(at).at_card(other).into()),
     }
 }
@@ -3261,7 +3275,7 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 51);
+        assert_eq!(all.len(), 53);
         let slope: &BehaviorCardDef = find("slope_alignment").unwrap();
         assert_eq!(slope.params.len(), 7);
         assert_eq!(slope.params[0].default.to_json(), J::Num(40.0));

@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "enemy": "Enemy_C_MoblinClub",
   "base": "Enemy_Moblin_Club",
   "changes": [
@@ -13,6 +13,7 @@
     { "op": "add", "in": "action:BasicAttack", "id": "turn", "card": "turn_while", "values": { "from": 21.0, "to": 48.0, "speed": 2.0, "lerp": 0.15 } },
     { "op": "link", "in": "action:BasicAttack", "from": { "class": "Simultaneous", "guid": "a523403ab73a1f4bb97eb345dc729e66" }, "exit": "+", "to": "turn" },
     { "op": "link", "in": "action:BasicAttack", "from": { "class": "Simultaneous", "guid": "a523403ab73a1f4bb97eb345dc729e66" }, "exit": "+", "to": "follow" },
+    { "op": "behavior", "id": "shockwave", "card": "shockwave_hitbox", "values": { "top_y": 3.5, "bottom_y": -2.5, "radius": 1.0 } },
     { "op": "data", "file": "PerceptionReceiverParam", "path": "SightParam/DiscoverAngle", "to": 360.0 }
   ]
 }

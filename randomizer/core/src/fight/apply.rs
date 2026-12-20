@@ -112,6 +112,7 @@ pub struct Applied {
     pub notes: Vec<Note>,
     pub own: Vec<String>,
     pub peers: Vec<(String, usize)>,
+    pub extra_packs: Vec<(String, Vec<Entry>, Vec<Entry>)>,
     pub fight_adds: Adds,
     pub module_adds: Adds,
 }
@@ -143,6 +144,7 @@ struct State {
     raws: BM<String, Vec<u8>>,
     own_raws: BM<String, Vec<u8>>,
     peers: Vec<(String, usize)>,
+    extra_packs: Vec<(String, Vec<Entry>, Vec<Entry>)>,
     actor_refs: BM<String, String>,
 }
 
@@ -639,7 +641,15 @@ fn apply_action_root(a: &mut Ainb, items: &[(usize, &str, &str, &J)], notes: &mu
 
 impl State {
     fn new() -> State {
-        State { ainbs: BM::new(), bymls: BM::new(), raws: BM::new(), own_raws: BM::new(), peers: Vec::new(), actor_refs: BM::new() }
+        State { ainbs: BM::new(), bymls: BM::new(), raws: BM::new(), own_raws: BM::new(), peers: Vec::new(), extra_packs: Vec::new(), actor_refs: BM::new() }
+    }
+
+    fn add_extra_pack(&mut self, actor: String, base: Vec<Entry>, entries: Vec<Entry>) {
+        if let Some(pos) = self.extra_packs.iter().position(|(a, _, _)| a == &actor) {
+            self.extra_packs[pos].2 = entries;
+        } else {
+            self.extra_packs.push((actor, base, entries));
+        }
     }
 
     fn add_raw(&mut self, path: String, data: Vec<u8>) {
@@ -1250,7 +1260,7 @@ pub fn apply(base_pack: &[Entry], r: &Recipe, rf: &mut Romfs) -> Result<Applied,
     let refs: Vec<(&str, String)> = st.actor_refs.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
     out.push(Entry { name: pk::actor_file(&n.enemy), data: pk::actor_param_with(&n.base, &refs)? });
     notes.sort_by_key(|x| x.change);
-    Ok(Applied { entries: out, notes, own, peers: st.peers, fight_adds, module_adds })
+    Ok(Applied { entries: out, notes, own, peers: st.peers, extra_packs: st.extra_packs, fight_adds, module_adds })
 }
 
 pub fn stage_many(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, recipes: &[&Recipe]) -> Result<(Made, Vec<Note>), Fail> {
@@ -1268,6 +1278,11 @@ pub fn stage_many(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &
         pk::stage_entry_with_peers(rf, have, rst, &mut m, &mut t, &r.enemy, &r.base, &ap.peers, |_, _, _| Ok(ap.entries.clone()))?;
         let own: Vec<&str> = ap.own.iter().map(String::as_str).collect();
         pk::size_new_with_peers(rf, have, rst, &mut m, &r.base, &r.enemy, &ap.peers, &own)?;
+        for (actor, base_es, new_es) in ap.extra_packs {
+            let raw: Vec<u8> = sarc::write(&new_es)?;
+            pk::grown(&mut m, rst, &new_es, &[&base_es]);
+            pk::packed(&mut m, &actor, &raw, crate::pickup_pack::PACK_DICT)?;
+        }
         notes.extend(ap.notes);
     }
     t.outs(&mut m.outs)?;

@@ -104,6 +104,26 @@ mod tests {
         assert_eq!(sy.root.get("LerpRatioUntilFit"), Some(&Nd::F32(LERP_RATIO)));
         assert_eq!(sy.root.get("RayCastLength"), Some(&Nd::F32(RAY_LEN)));
         assert_eq!(sy.root.get("RayCastStartPosYOffset"), Some(&Nd::F32(RAY_Y_OFFSET)));
+        let perc: &Entry = es.iter().find(|e| e.name.contains("PerceptionReceiverParam/Enemy_C_Dodongo")).unwrap();
+        let py: By = By::parse(&perc.data).unwrap();
+        let sp: &Nd = py.root.get("SightParam").unwrap();
+        assert_eq!(sp.get("DiscoverVerticalRangeMax"), Some(&Nd::F32(6.0)));
+        assert_eq!(sp.get("DiscoverVerticalRangeMin"), Some(&Nd::F32(-6.0)));
+        assert_eq!(sp.get("TrackVerticalRangeMax"), Some(&Nd::F32(10.0)));
+        assert_eq!(sp.get("TrackVerticalRangeMin"), Some(&Nd::F32(-10.0)));
+        let atk: &Entry = es.iter().find(|e| e.name.ends_with(".action.basicattack.module.ainb") && e.name != "AI/Dodongo.action.basicattack.module.ainb").unwrap();
+        let a: crate::ainb::Ainb = crate::ainb::Ainb::parse(&atk.data).unwrap();
+        let casts: Vec<usize> = a.find_els("QueryPhysicsCastShapeEntitySphereWithLayerHitMask");
+        assert!(!casts.is_empty());
+        for i in casts {
+            let g: usize = a.find_in(i, 2, "Radius").unwrap();
+            let b: [u8; 4] = a.input(2, g).unwrap().val.as_slice().try_into().unwrap();
+            let v: f32 = f32::from_le_bytes(b);
+            assert!((v - 0.35).abs() < 1e-5, "got {v}");
+            let mg: usize = a.find_in(i, 0, "LayerHitMaskEntity").unwrap();
+            let mb: [u8; 4] = a.input(0, mg).unwrap().val.as_slice().try_into().unwrap();
+            assert_eq!(i32::from_le_bytes(mb), 0);
+        }
     }
 
     #[test]

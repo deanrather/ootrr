@@ -122,10 +122,25 @@ fn put_in(m: &P, rf: &mut Rf, b: &Built) -> Res<(Room, bool)> {
     let pp: PB = romfs(m, &pk::pack_of(&b.enemy));
     let old: Vec<u8> = fs::read(&pp)?;
     let z: Vec<u8> = zs::compress_raw(&b.raw, zs::dict_of(&old))?;
-    if z != old {
+    let mut changed: bool = z != old;
+    if changed {
         swap(m, &pp, &z)?;
     }
-    Ok((out, z != old))
+    for (actor, _, new_es) in &b.made.extra_packs {
+        let ep: PB = romfs(m, &pk::pack_of(actor));
+        let eraw: Vec<u8> = sr::write(new_es)?;
+        let prev: Option<Vec<u8>> = fs::read(&ep).ok();
+        let edict: Option<u32> = prev.as_deref().and_then(zs::dict_of).or(Some(ootrr_core::pickup_pack::PACK_DICT));
+        let ez: Vec<u8> = zs::compress_raw(&eraw, edict)?;
+        if prev.as_deref() != Some(ez.as_slice()) {
+            if let Some(par) = ep.parent() {
+                fs::create_dir_all(par)?;
+            }
+            swap(m, &ep, &ez)?;
+            changed = true;
+        }
+    }
+    Ok((out, changed))
 }
 
 pub fn put(m: &P, game: &P, r: &Rp) -> Res<(Room, bool)> {

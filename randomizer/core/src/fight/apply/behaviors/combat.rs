@@ -43,6 +43,22 @@ const LEEVER_DISAPPEAR: &str = "AI/Leever.action.Disappear.module.ainb";
 const LEEVER_BIG_DISAPPEAR: &str = "AI/Leever_Big.action.Disappear.module.ainb";
 
 const GERUDO_SET_BOOL: &str = "ExecuteBlackboardSetBool";
+const SHOCKWAVE_ACTOR: &str = "Enemy_MoblinClub_ShockWave";
+const SHOCKWAVE_ATK_SHAPE: &str = "Phive/ShapeParam/Enemy_MoblinClub_ShockWave_Atk.phive__ShapeParam.bgyml";
+const SHOCKWAVE_SENSOR_HIT: &str = "Component/SensorHitParam/Enemy_MoblinClub_ShockWave.game__component__SensorHitParam.bgyml";
+const SPHERE_CAST_QUERY: &str = "QueryPhysicsCastShapeEntitySphereWithLayerHitMask";
+
+pub const SHOCKWAVE_HITBOX_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "top_y", title: "Top Height", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(3.5), tried: Tried::Yes },
+    ParamDef { key: "bottom_y", title: "Bottom Depth", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(-2.5), tried: Tried::Yes },
+    ParamDef { key: "radius", title: "Radius", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::Yes },
+    ParamDef { key: "ignore_occlusion", title: "Ignore Terrain Occlusion", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+];
+
+pub const FIRE_BREATH_CLEARANCE_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "radius", title: "Wall Check Sphere Radius", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(0.35), tried: Tried::Yes },
+    ParamDef { key: "ignore_terrain", title: "Ignore Slope Obstruction", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+];
 const GERUDO_IDLE: &str = "ExecuteGenericDummyAction";
 const GERUDO_EVENTS: &str = "EventStartParameters";
 const GERUDO_EVENT_NAME: &str = "EventName";
@@ -715,5 +731,91 @@ pub(super) fn apply_custom_ground_drop(
     ]);
     sy.root.set("Items", Nd::Arr(vec![item]));
     st.bymls.insert(DROP_SUB_NONE.to_string(), (ds_new, sy));
+    Ok(())
+}
+
+fn vec3_node(x: f32, y: f32, z: f32) -> Nd {
+    Nd::Map(vec![("X".to_string(), Nd::F32(x)), ("Y".to_string(), Nd::F32(y)), ("Z".to_string(), Nd::F32(z))])
+}
+
+pub(super) fn apply_shockwave_hitbox(
+    def: &BehaviorCardDef,
+    rf: &mut Romfs,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+) -> Result<(), Fail> {
+    let top_y: f32 = param_f32(def, values, "top_y", at)?;
+    let bottom_y: f32 = param_f32(def, values, "bottom_y", at)?;
+    let radius: f32 = param_f32(def, values, "radius", at)?.max(0.1);
+    let ignore_occlusion: bool = param_bool(def, values, "ignore_occlusion", at)?;
+    let hi: f32 = top_y.max(bottom_y);
+    let lo: f32 = top_y.min(bottom_y);
+    let base_es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(SHOCKWAVE_ACTOR))?)?;
+    let mut new_es: Vec<Entry> = base_es.clone();
+    let idx: usize = new_es
+        .iter()
+        .position(|e| e.name == SHOCKWAVE_ATK_SHAPE)
+        .ok_or_else(|| E::Msg(format!("shockwave_hitbox: {SHOCKWAVE_ACTOR} has no {SHOCKWAVE_ATK_SHAPE}")))?;
+    let mut y: By = By::parse(&new_es[idx].data)?;
+    let center_y: f32 = (hi + lo) * 0.5;
+    let h: f32 = hi - lo;
+    let vol: f32 = std::f32::consts::PI * radius * radius * (h + (4.0 / 3.0) * radius);
+    let auto_calc: Nd = Nd::Map(vec![
+        ("Axis".to_string(), vec3_node(0.0, 0.0, 0.0)),
+        ("Center".to_string(), vec3_node(0.0, center_y, 0.0)),
+        ("Max".to_string(), vec3_node(radius, hi + radius, radius)),
+        ("Min".to_string(), vec3_node(-radius, lo - radius, -radius)),
+        ("Tensor".to_string(), vec3_node(0.4, 0.4, 0.4)),
+        ("Volume".to_string(), Nd::F32(vol)),
+    ]);
+    let capsule: Nd = Nd::Map(vec![
+        ("CenterA".to_string(), vec3_node(0.0, hi, 0.0)),
+        ("CenterB".to_string(), vec3_node(0.0, lo, 0.0)),
+        ("MaterialPresets".to_string(), Nd::Arr(vec![Nd::Str("Material_Character".to_string())])),
+        ("Radius".to_string(), Nd::F32(radius)),
+    ]);
+    y.root = Nd::Map(vec![("AutoCalc".to_string(), auto_calc), ("Capsule".to_string(), Nd::Arr(vec![capsule]))]);
+    new_es[idx].data = y.write()?;
+    if ignore_occlusion
+        && let Some(sidx) = new_es.iter().position(|e| e.name == SHOCKWAVE_SENSOR_HIT)
+    {
+        let mut sy: By = By::parse(&new_es[sidx].data)?;
+        sy.root.set("IsIgnoreOcclusionCheckAtHit", Nd::Bool(true));
+        new_es[sidx].data = sy.write()?;
+    }
+    st.add_extra_pack(SHOCKWAVE_ACTOR.to_string(), base_es, new_es);
+    Ok(())
+}
+
+pub(super) fn apply_fire_breath_clearance(
+    def: &BehaviorCardDef,
+    base_pack: &[Entry],
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+) -> Result<(), Fail> {
+    let radius: f32 = param_f32(def, values, "radius", at)?.max(0.05);
+    let ignore_terrain: bool = param_bool(def, values, "ignore_terrain", at)?;
+    let Some(ref module_path) = n.module else {
+        return Err(E::Format("fire_breath_clearance: base pack has no basicattack module").into());
+    };
+    let new_path: String = st.ensure_ainb(base_pack, n, module_path)?;
+    st.repoint_ainb(base_pack, n, module_path, &new_path, &mut BS::new())?;
+    let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(module_path).ok_or(E::Format("fire_breath_clearance: missing basicattack ainb"))?;
+    let mut touched: usize = 0;
+    for i in a.find_els(SPHERE_CAST_QUERY) {
+        if a.find_in(i, F32_IN, "Radius").is_some() {
+            a.force_f32(i, "Radius", radius)?;
+            touched += 1;
+        }
+        if ignore_terrain && a.find_in(i, 0, "LayerHitMaskEntity").is_some() {
+            a.force_s32(i, "LayerHitMaskEntity", 0)?;
+        }
+    }
+    if touched == 0 {
+        return Err(E::Format("fire_breath_clearance: basicattack has no sphere cast Radius input").into());
+    }
     Ok(())
 }
