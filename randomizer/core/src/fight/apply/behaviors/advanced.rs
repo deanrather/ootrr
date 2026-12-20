@@ -1124,7 +1124,8 @@ pub(super) fn apply_homing_missile_mimic(
     let flash: usize = g.frame_counter("mg flash", flash_f, false, strobe, flashed)?;
     let cue: usize = g.oneshot_as("mg cue", &ignition_as)?;
     let lift: usize = g.set_velocity("mg lift", [0.0, climb_spd, 0.0])?;
-    let rising: usize = g.parallel("mg rising", 0, 0, &[cue, lift])?;
+    let lift_hold: usize = g.sequential("mg lift hold", true, &[lift])?;
+    let rising: usize = g.parallel("mg rising", 0, 0, &[cue, lift_hold])?;
     let climbed: usize = g.set_success("mg climbed")?;
     let climb: usize = g.frame_counter("mg climb", climb_f, false, rising, climbed)?;
     let dive: usize = g.homing_dive("mg dive", dive_spd, impact_dist, max_dive_f)?;

@@ -289,6 +289,7 @@ fn behavior_cards_json() -> J {
                 .with("id", J::from(c.id))
                 .with("name", J::from(c.name))
                 .with("summary", J::from(c.summary))
+                .with("category", J::from(behaviors::category_of(c.id)))
                 .with("params", J::Arr(params))
         })
         .collect();

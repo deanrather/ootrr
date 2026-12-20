@@ -423,8 +423,9 @@ impl Graph {
         let d: usize = self.dist_to_target(&format!("{tag} dist"), me, (player, 0))?;
         let v: usize = self.scale_vec3(&format!("{tag} vel"), speed_mps, (d, 0))?;
         let push: usize = self.set_velocity_linked(&format!("{tag} push"), (v, 0))?;
+        let push_hold: usize = self.sequential(&format!("{tag} push hold"), true, &[push])?;
         let timeout: usize = self.set_success(&format!("{tag} timeout"))?;
-        let flying: usize = self.frame_counter(&format!("{tag} timer"), max_dive_frames, false, push, timeout)?;
+        let flying: usize = self.frame_counter(&format!("{tag} timer"), max_dive_frames, false, push_hold, timeout)?;
         let hit: usize = self.set_success(&format!("{tag} hit"))?;
         self.less_or_equal_f32(&format!("{tag} impact"), (d, 0), impact_distance_m, false, hit, flying)
     }

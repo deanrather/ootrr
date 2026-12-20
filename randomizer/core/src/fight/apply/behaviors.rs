@@ -650,6 +650,22 @@ pub fn find(id: &str) -> Option<&'static BehaviorCardDef> {
     CARDS.iter().find(|c| c.id == id)
 }
 
+pub fn category_of(id: &str) -> &'static str {
+    if id.contains("perception") || id.contains("sight") || id.contains("indoor") || id.contains("daytime") || id.contains("visible") {
+        "Perception & Detection"
+    } else if id.contains("slope") || id.contains("ground_ray") || id.contains("roam") || id.contains("flight") || id.contains("orbit") || id.contains("wander") || id.contains("nav") || id.contains("home") {
+        "Movement & Terrain"
+    } else if id.contains("shockwave") || id.contains("fire_breath") || id.contains("chase") || id.contains("attack") || id.contains("damage") || id.contains("shield") || id.contains("drop") || id.contains("vitals") {
+        "Combat & Attacks"
+    } else if id.contains("boss") || id.contains("death") || id.contains("intro") || id.contains("gerudo") || id.contains("flare") || id.contains("dark_link") || id.contains("lizalfos") {
+        "Boss & Miniboss"
+    } else if id.contains("hp_tier") || id.contains("kamikaze") || id.contains("bombchu") || id.contains("phantom_hand") || id.contains("homing_missile") || id.contains("discover_intro") {
+        "Advanced Custom"
+    } else {
+        "Enemy-Specific"
+    }
+}
+
 fn value_fits(ty: Type, v: &J) -> bool {
     match (ty, v) {
         (Type::F32, J::Int(_)) => true,

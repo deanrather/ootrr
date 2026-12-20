@@ -14,6 +14,8 @@ const DAMAGE_RATES: &str = "DamageRates";
 const DEATH_PARAM: &str = "DeathParam";
 const ENEMY_COMMON: &str = "EnemyCommonParam";
 const MOVEMENT_PARAM: &str = "MovementParam";
+const ATTACK_PARAM: &str = "AttackParam";
+const DODONGO_PARAM: &str = "DodongoParam";
 const AI_DIR: &str = "AI/";
 const BASIC_ATTACK_END: &str = ".action.basicattack.module.ainb";
 const ACTIONSEQ_END: &str = ".actionseq.root.ainb";
@@ -95,7 +97,7 @@ const CURATED_GROUPS: [(&str, &[Val]); 4] = [
     ("Defeated", &DYING),
 ];
 
-pub struct Files<'a>([(&'static str, Option<&'a [u8]>); 8]);
+pub struct Files<'a>([(&'static str, Option<&'a [u8]>); 10]);
 
 impl<'a> Files<'a> {
     fn raw(&self, key: &str) -> Option<&'a [u8]> {
@@ -200,6 +202,8 @@ pub fn files<'a>(es: &'a [Entry], base: &str) -> Files<'a> {
         (DEATH_PARAM, refd(es, actor, "Components/DeathRef")),
         (ENEMY_COMMON, refd(es, gpt, "Components/EnemyCommonParam")),
         (MOVEMENT_PARAM, refd(es, gpt, "Components/MovementParam")),
+        (ATTACK_PARAM, refd(es, gpt, "Components/gamebalance_AttackParam")),
+        (DODONGO_PARAM, refd(es, gpt, "Components/DodongoParam")),
     ])
 }
 
@@ -708,7 +712,9 @@ pub(super) fn json(fs: &Files, r: &Recipe, graphs: &[GraphEntry]) -> J {
         states.push(state_obj("waiting", "Idle", "wait", wait_says, wait_open, wait_vals, &[("Engine state", "Wait")]));
     }
     if has_fight {
-        let fight_vals: Vec<J> = auto_bgyml_values(fs, r, MOVEMENT_PARAM, |_| true);
+        let mut fight_vals: Vec<J> = auto_bgyml_values(fs, r, MOVEMENT_PARAM, |_| true);
+        fight_vals.extend(auto_bgyml_values(fs, r, ATTACK_PARAM, |_| true));
+        fight_vals.extend(auto_bgyml_values(fs, r, DODONGO_PARAM, |_| true));
         let fight_says: &str = if fight_open.is_some() { "Active combat behavior. Click below to edit." } else { "Active combat behavior." };
         states.push(state_obj("fight", "Fight", "act", fight_says, fight_open, fight_vals, &[("Engine state", "LandBattle")]));
     }

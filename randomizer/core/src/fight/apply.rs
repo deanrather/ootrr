@@ -25,8 +25,8 @@ use crate::rsizetable::Rst;
 use crate::sarc::{self, Entry};
 use add::Kit;
 use data::{
-    ACTOR_HOLDER, ATTACK_PARAM, BB_TABLE, BSA_PARAM, DAMAGE_RATES, DEATH_PARAM,
-    ENEMY_COMMON, EQUIPMENT, FILES_V2, LIFE_PARAM, MOVEMENT_PARAM, PERIMETER, SLOPE,
+    ACTOR_HOLDER, ATTACK_PARAM, BB_TABLE, BSA_PARAM, DAMAGE_RATES, DEATH_PARAM, DODONGO_PARAM,
+    ENEMY_COMMON, EQUIPMENT, FILES_V2, LIFE_PARAM, MOVEMENT_PARAM, PERIMETER, SHOOTER_PARAM, SLOPE,
 };
 
 pub(crate) use data::{fit, COUNTER, FILES, LIFE, SEQ, SIGHT};
@@ -910,6 +910,8 @@ impl State {
             MOVEMENT_PARAM => self.wire_gpt_comp(es, n, "MovementParam", file_spec, at),
             ATTACK_PARAM => self.wire_gpt_comp(es, n, "gamebalance_AttackParam", file_spec, at),
             ENEMY_COMMON => self.wire_gpt_comp(es, n, "EnemyCommonParam", file_spec, at),
+            DODONGO_PARAM => self.wire_gpt_comp(es, n, "DodongoParam", file_spec, at),
+            SHOOTER_PARAM => self.wire_actor_comp(es, n, &actor, "ShooterRef", file_spec, at),
             BB_TABLE => {
                 let info: String = refd_opt(es, &actor, &format!("Components/{BB_REF}")).ok_or_else(|| missing(format!("{} has no BlackboardInfo", n.base)))?;
                 let mut tables: Vec<String> = Vec::new();
