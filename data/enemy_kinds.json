@@ -2095,7 +2095,7 @@
     "enters_water_note": "floats weirdly near water (the user)",
     "spawns_alone": false,
     "companions": [
-      "Enemy_DeadHand_Hand"
+      "Enemy_C_DeadHandHand"
     ],
     "max_per_room": 2,
     "joint_count": 117,

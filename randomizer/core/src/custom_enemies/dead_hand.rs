@@ -94,7 +94,7 @@ mod tests {
         let mob: &ed::Kind = d.kind(MOB_CLASS).expect("Enemy_C_DeadHandMob in enemy_kinds.json");
         assert!(mob.can_be_randomly_placed && mob.can_be_hand_placed);
         assert_eq!((mob.base.as_deref(), mob.joint_count, mob.spawns_alone), (Some(BASE), 117, Some(false)));
-        assert_eq!(mob.companions, vec![HAND_BASE.to_string()]);
+        assert_eq!(mob.companions, vec![HAND_CLASS.to_string()]);
         let hand: &ed::Kind = d.kind(HAND_CLASS).expect("Enemy_C_DeadHandHand in enemy_kinds.json");
         assert!(hand.can_be_randomly_placed && hand.can_be_hand_placed);
         assert_eq!((hand.base.as_deref(), hand.joint_count, hand.spawns_alone), (Some(HAND_BASE), 18, Some(true)));

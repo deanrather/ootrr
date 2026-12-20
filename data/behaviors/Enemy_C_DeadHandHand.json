@@ -38,6 +38,19 @@
       "file": "PerceptionReceiverParam",
       "path": "IntuitionParam/Range",
       "to": 4.0
+    },
+    {
+      "op": "link",
+      "in": "file:AI/DeadHand_Hand.action.appear.module.ainb",
+      "from": {
+        "class": "BoolSelector",
+        "guid": "f94aa2492f513e4c92168fad1cd9c178"
+      },
+      "exit": "False",
+      "to": {
+        "class": "ExecuteGenericSetResultSuccess",
+        "guid": "a12d14e2b5f523479b40c44b93410efe"
+      }
     }
   ]
 }
