@@ -69,8 +69,14 @@ function load(answer, route, tries, live) {
         gets.push(url);
         return reply(tries ? await tries() : { status: 404, body: { error: "not found" } });
       }
-      if (!opts && url === "/api/behavior/enemies") return reply({ status: 404, body: { error: "not found" } });
-      if (opts && (url === "/api/recolor/game" || url === "/api/behavior/live")) {
+      if (!opts && url === "/api/behavior/enemies") {
+        if (live) {
+          const custom = await live(url, null);
+          if (custom) return reply(custom);
+        }
+        return reply({ status: 404, body: { error: "not found" } });
+      }
+      if (opts && (url === "/api/recolor/game" || url === "/api/behavior/live" || url === "/api/behavior/create")) {
         if (live) {
           const body = JSON.parse(opts.body);
           const custom = await live(url, body);
@@ -290,7 +296,7 @@ test("feat: text from the server is never read as HTML", async () => {
 
 const flush = async () => { for (let i = 0; i < 6; i++) await new Promise(r => setImmediate(r)); };
 const byId = (root, id) => walk(root).find(n => n.dataset && n.dataset.id === id);
-const button = (root, text) => walk(root).find(n => n.tagName === "BUTTON" && textOf(n).trim().startsWith(text));
+const button = (root, text) => walk(root).find(n => n.tagName === "BUTTON" && textOf(n).trim() === text) || walk(root).find(n => n.tagName === "BUTTON" && textOf(n).trim().startsWith(text));
 const pins = (root, id) => walk(byId(root, id)).filter(n => /ft-out/.test(n.className));
 const fireAll = (g, t, ev) => { for (const fn of [...(g[t] || [])]) fn({ type: t, ...ev }); };
 const later = () => { let done; const p = new Promise(r => { done = r; }); return { p, done }; };
@@ -1588,6 +1594,57 @@ test("feat: live debugger matches ls4ctl actors payload with id and name fields"
   assert.equal(ctx.FT.anim.key, "103.1");
   const pill = walk(ctx.FT.ui.bar).find(n => n.className === "ft-live-pill");
   assert.equal(pill.textContent, "LandBattle › BasicAttack · AttackSwing f 4/20");
+});
+
+test("feat: + New modal filters vanilla bases, posts to /api/behavior/create, and opens the new custom enemy", async () => {
+  let enemyList = [{ enemy: "Enemy_C_MoblinClub", base: "Enemy_Moblin_Club", name: "Moblin Club", has_recipe: true }];
+  const bases = [
+    { id: "Enemy_DungeonBoss_Gohma", name: "Queen Gohma" },
+    { id: "Enemy_Keese", name: "Keese" },
+    { id: "Enemy_Moblin_Club", name: "Moblin" }
+  ];
+  const createdView = view({ enemy: "Enemy_C_DarkGohma", base: "Enemy_DungeonBoss_Gohma", enemy_name: "DarkGohma" });
+  const createdRecipe = { format: 2, enemy: "Enemy_C_DarkGohma", base: "Enemy_DungeonBoss_Gohma", changes: [] };
+  const { ctx, root, calls, globals } = load(ok(view()), null, null, (url, body) => {
+    if (url === "/api/behavior/enemies") return { status: 200, body: { enemies: enemyList, bases } };
+    if (url === "/api/behavior/create") {
+      enemyList = enemyList.concat([{ enemy: body.enemy, base: body.base, name: "DarkGohma", has_recipe: true }]);
+      return { status: 200, body: { ok: true, enemy: body.enemy, base: body.base, view: createdView, recipe: createdRecipe } };
+    }
+    return null;
+  });
+  await ctx.ftOpen();
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(ctx.FT.bases.length, 3);
+  const newBtn = walk(ctx.FT.ui.bar).find(n => n.className === "ft-new-btn");
+  assert.ok(newBtn, "+ New button should render in toolbar");
+  assert.equal(newBtn.textContent, "+ New");
+  newBtn.fire("click");
+  const search = walk(root).find(n => n.className === "ft-new-search");
+  const baseSel = walk(root).find(n => n.className === "ft-new-base");
+  const nameIn = walk(root).find(n => n.className === "ft-new-enemy");
+  assert.ok(search && baseSel && nameIn);
+  assert.equal(baseSel.children.length, 3);
+  search.value = "gohma";
+  search.fire("input");
+  assert.equal(baseSel.children.length, 1);
+  assert.equal(baseSel.children[0].value, "Enemy_DungeonBoss_Gohma");
+  nameIn.value = "Enemy_C_DarkGohma";
+  nameIn.fire("input");
+  const createBtn = walk(root).find(n => n.tagName === "BUTTON" && n.textContent === "Create");
+  assert.ok(createBtn);
+  createBtn.fire("click");
+  await new Promise(r => setTimeout(r, 0));
+  const post = calls.find(c => c.url === "/api/behavior/create");
+  assert.deepEqual(post.body, { enemy: "Enemy_C_DarkGohma", base: "Enemy_DungeonBoss_Gohma" });
+  assert.equal(ctx.FT.creating, null);
+  assert.equal(ctx.FT.enemy, "Enemy_C_DarkGohma");
+  assert.equal(ctx.FT.recipe.format, 2);
+  assert.equal(ctx.FT.enemies.length, 2);
+  newBtn.fire("click");
+  assert.ok(ctx.FT.creating);
+  for (const fn of globals.keydown || []) fn({ key: "Escape", target: nameIn, preventDefault() {} });
+  assert.equal(ctx.FT.creating, null);
 });
 
 test("feat: fight.js contains zero comments and zero unsafe DOM sinks", () => {

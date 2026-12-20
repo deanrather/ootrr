@@ -1772,7 +1772,7 @@ impl Api {
                 }
                 Answer::json(&out)
             }
-            "/api/behavior/enemies" => Answer::json(&crate::fight::list(self.remake_dir().as_deref())),
+            "/api/behavior/enemies" => Answer::json(&crate::fight::list(self.fight_game().as_deref(), self.remake_dir().as_deref())),
             "/api/behavior/view" => fought(crate::fight::view(self.fight_game().as_deref(), self.remake_dir().as_deref(), p("enemy")?)?),
             "/api/behavior/try" => Answer::json(&self.fight_try.as_ref().map_or_else(|| crate::fight_try::shown("off", crate::fight_try::OFF, false), crate::fight_try::Try::get)),
             "/api/skins/enemies" => Answer::json(&self.with(|s| crate::skins::enemies(&mut s.lib, &mut s.skins))?),
@@ -2149,6 +2149,14 @@ impl Api {
             }
             "/api/behavior/check" => fought(crate::fight::check(self.fight_game().as_deref(), self.remake_dir().as_deref(), j.get("recipe").ok_or_else(|| Fail::bad("give the recipe"))?)?),
             "/api/behavior/live" => Answer::json(&self.behavior_live(&j)?),
+            "/api/behavior/create" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("a behavior is created from this program's own page only"));
+                }
+                let enemy: &str = j.get("enemy").and_then(Json::as_str).ok_or_else(|| Fail::bad("give the enemy"))?;
+                let base: &str = j.get("base").and_then(Json::as_str).ok_or_else(|| Fail::bad("give the base"))?;
+                fought(crate::fight::create(self.fight_game().as_deref(), self.remake_dir().as_deref(), enemy, base)?)
+            }
             "/api/behavior/save" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
                     return Err(Fail::deny("a behavior is saved from this program's own page only"));
@@ -2945,6 +2953,10 @@ mod tests {
         assert_eq!(a.answer(&rq("POST", "/api/behavior/save", &[json], &body)).status, 403);
         assert_eq!(a.answer(&rq("POST", "/api/behavior/save", &[json, ("origin", "https://evil.example")], &body)).status, 403);
         assert_eq!(a.answer(&rq("POST", "/api/behavior/save", &[json, ("origin", "http://127.0.0.1:47822")], &body)).status, 409);
+        let create_body: String = format!("{{\"enemy\": \"Enemy_C_OriginTest\", \"base\": \"{}\"}}", crate::fight::BASE);
+        assert_eq!(a.answer(&rq("POST", "/api/behavior/create", &[json], &create_body)).status, 403);
+        assert_eq!(a.answer(&rq("POST", "/api/behavior/create", &[json, ("origin", "https://evil.example")], &create_body)).status, 403);
+        assert_eq!(a.answer(&rq("POST", "/api/behavior/create", &[json, ("origin", "http://127.0.0.1:47822")], &create_body)).status, 409);
         assert_eq!(std::fs::read_to_string(crate::fight::file(&d)).unwrap(), crate::fight::tests::SHIPPED);
         let _ = std::fs::remove_dir_all(&d);
     }

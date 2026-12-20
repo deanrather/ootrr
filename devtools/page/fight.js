@@ -1,5 +1,5 @@
 "use strict";
-const FT = { enemy: "Enemy_C_MoblinClub", enemies: [], enemyQuery: "", view: null, recipe: null, saved: null, open: [], past: [], next: [], want: null, busy: false, msg: null, tell: "", adding: null, addingBehavior: false, help: false, clip: null, mouse: null, sel: new Set(), anim: null, animTimer: null, animGone: false, aiGone: false, liveSig: "", dragging: false, untested: false, error: "", level: "", card: "", zoom: 1, fit: true, refit: true, pos: {}, loaded: false, loading: null, ui: null, try: null, tryGone: false, tryAsk: false, tryTimer: null, tryN: 0 };
+const FT = { enemy: "Enemy_C_MoblinClub", enemies: [], bases: [], enemyQuery: "", creating: null, view: null, recipe: null, saved: null, open: [], past: [], next: [], want: null, busy: false, msg: null, tell: "", adding: null, addingBehavior: false, help: false, clip: null, mouse: null, sel: new Set(), anim: null, animTimer: null, animGone: false, aiGone: false, liveSig: "", dragging: false, untested: false, error: "", level: "", card: "", zoom: 1, fit: true, refit: true, pos: {}, loaded: false, loading: null, ui: null, try: null, tryGone: false, tryAsk: false, tryTimer: null, tryN: 0 };
 const FT_TRY_LINE = { done: "ft-ok", starting: "", changing: "", open: "", restart: "ft-note", failed: "ft-bad", other: "ft-note" };
 const FT_TRY_OFF = ["starting", "changing", "off", "other"];
 const FT_SVG = "http://www.w3.org/2000/svg";
@@ -324,6 +324,10 @@ function ftTyping(n) {
 
 function ftKeys(e) {
   if (!ftShown()) return;
+  if (e.key === "Escape" && FT.creating) {
+    ftCloseCreateModal();
+    return;
+  }
   const typing = ftTyping(e.target) || ftTyping(document.activeElement);
   if (e.key === "Escape" && !typing) {
     if (FT.help) { FT.help = false; ftRender(); } else if (FT.addingBehavior) { FT.addingBehavior = false; ftRender(); } else if (FT.adding) { FT.adding = null; ftRender(); } else if (FT.card) ftGo(FT.level, "", true);
@@ -380,7 +384,8 @@ function ftBuild() {
   const mid = ftEl("div", "ft-mid");
   ui.sizer.append(ui.canvas);
   ui.stage.append(ui.sizer);
-  mid.append(ui.stage, ui.side, ui.notes);
+  ui.modal = ftEl("div", "ft-modal-host");
+  mid.append(ui.stage, ui.side, ui.notes, ui.modal);
   root.replaceChildren(ui.bar, mid);
   root.tabIndex = -1;
   addEventListener("keydown", ftKeys);
@@ -574,6 +579,165 @@ function ftEnemySubtitle() {
   return parts.join(" · ");
 }
 
+function ftSuggestEnemyId(baseId) {
+  const s = String(baseId || "").replace(/^Enemy_/, "").replace(/_/g, "");
+  return s ? "Enemy_C_" + s : "";
+}
+
+function ftFilteredBases(query) {
+  const q = String(query || "").trim().toLowerCase();
+  if (!q) return FT.bases;
+  return FT.bases.filter(b =>
+    String(b.name || "").toLowerCase().includes(q) ||
+    String(b.id || "").toLowerCase().includes(q)
+  );
+}
+
+function ftOpenCreateModal() {
+  const first = FT.bases.length ? FT.bases[0].id : "";
+  FT.creating = { query: "", base: first, enemy: first ? ftSuggestEnemyId(first) : "", touched: false, error: "", busy: false };
+  ftDrawCreateModal();
+}
+
+function ftCloseCreateModal() {
+  if (!FT.creating) return;
+  FT.creating = null;
+  ftDrawCreateModal();
+}
+
+async function ftSubmitCreate() {
+  const cr = FT.creating;
+  if (!cr || cr.busy) return;
+  const base = String(cr.base || "").trim();
+  const enemy = String(cr.enemy || "").trim();
+  if (!base) { cr.error = "Choose a vanilla base enemy."; ftDrawCreateModal(); return; }
+  if (!/^Enemy_C_[A-Za-z0-9_]{1,56}$/.test(enemy)) {
+    cr.error = "Name must start with Enemy_C_ and use only letters, digits, or underscores.";
+    ftDrawCreateModal();
+    return;
+  }
+  cr.busy = true;
+  cr.error = "";
+  ftDrawCreateModal();
+  try {
+    const r = await fetch("/api/behavior/create", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enemy, base })
+    });
+    let j = null;
+    try { j = await r.json(); } catch { j = null; }
+    if (!r.ok) {
+      cr.busy = false;
+      cr.error = (j && j.error) || ("Create failed (" + r.status + ")");
+      ftDrawCreateModal();
+      return;
+    }
+    FT.creating = null;
+    FT.enemy = enemy;
+    FT.level = "";
+    FT.card = "";
+    FT.msg = null;
+    FT.tell = "Created " + enemy + ".";
+    FT.adding = null;
+    FT.addingBehavior = false;
+    FT.help = false;
+    await ftLoadEnemies(true);
+    if (j && j.view && j.recipe) {
+      FT.view = j.view;
+      FT.recipe = j.recipe;
+      FT.saved = ftCopy(FT.recipe);
+      FT.open = [];
+      FT.pos = {};
+      FT.refit = true;
+      FT.past = [];
+      FT.next = [];
+      FT.loaded = true;
+      ftSync(true);
+      ftRender();
+    } else {
+      FT.loaded = false;
+      ftSync(true);
+      await ftLoad();
+    }
+  } catch (e) {
+    cr.busy = false;
+    cr.error = String((e && e.message) || e);
+    ftDrawCreateModal();
+  }
+}
+
+function ftDrawCreateModal() {
+  const ui = FT.ui;
+  if (!ui || !ui.modal) return;
+  ui.modal.replaceChildren();
+  const cr = FT.creating;
+  if (!cr) return;
+  const bg = ftEl("div", "ft-modal-bg");
+  bg.addEventListener("click", e => { if (e.target === bg) ftCloseCreateModal(); });
+  const box = ftEl("div", "ft-modal");
+  const hdr = ftEl("div", "ft-side-head");
+  hdr.append(ftEl("h3", "", "New Custom Enemy"), ftButton("×", "Close (Esc)", false, ftCloseCreateModal));
+  const search = ftEl("input", "ft-new-search");
+  search.type = "search";
+  search.placeholder = "Filter vanilla bases (" + FT.bases.length + ")…";
+  search.value = cr.query;
+  const sel = ftEl("select", "ft-new-base");
+  sel.size = 6;
+  const nameIn = ftEl("input", "ft-new-enemy");
+  nameIn.type = "text";
+  nameIn.placeholder = "Enemy_C_DarkGohma";
+  nameIn.value = cr.enemy;
+  const errEl = ftEl("div", "ft-new-err ft-bad", cr.error || "");
+  if (!cr.error) errEl.style.display = "none";
+  const createBtn = ftButton(cr.busy ? "Creating…" : "Create", "Create custom enemy behavior file", cr.busy, ftSubmitCreate);
+  createBtn.className = "ft-save";
+  const fillBases = () => {
+    const list = ftFilteredBases(cr.query);
+    sel.replaceChildren();
+    for (const b of list) {
+      const o = ftEl("option", "", (b.name || b.id) + " (" + b.id + ")");
+      o.value = b.id;
+      sel.append(o);
+    }
+    if (list.length && !list.some(b => b.id === cr.base)) {
+      cr.base = list[0].id;
+      if (!cr.touched) {
+        cr.enemy = ftSuggestEnemyId(cr.base);
+        nameIn.value = cr.enemy;
+      }
+    }
+    sel.value = cr.base;
+  };
+  fillBases();
+  search.addEventListener("input", () => {
+    cr.query = search.value;
+    fillBases();
+  });
+  sel.addEventListener("change", () => {
+    cr.base = sel.value;
+    if (!cr.touched) {
+      cr.enemy = ftSuggestEnemyId(cr.base);
+      nameIn.value = cr.enemy;
+    }
+  });
+  nameIn.addEventListener("input", () => {
+    cr.enemy = nameIn.value;
+    cr.touched = true;
+    if (cr.error) { cr.error = ""; errEl.textContent = ""; errEl.style.display = "none"; }
+  });
+  nameIn.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); ftSubmitCreate(); } });
+  const baseLab = ftEl("label", "", "Vanilla base enemy");
+  baseLab.append(search, sel);
+  const nameLab = ftEl("label", "", "Custom enemy ID");
+  nameLab.append(nameIn);
+  const acts = ftEl("div", "ft-modal-actions");
+  acts.append(ftButton("Cancel", "Close (Esc)", cr.busy, ftCloseCreateModal), createBtn);
+  box.append(hdr, baseLab, nameLab, errEl, acts);
+  bg.append(box);
+  ui.modal.append(bg);
+}
+
 function ftDrawBar() {
   const ui = FT.ui, lv = ftLevel(), ov = ftOverview(), all = FT.view && FT.view.overview;
   ui.bar.replaceChildren();
@@ -606,6 +770,9 @@ function ftDrawBar() {
   } else {
     ui.bar.append(ftEl("b", "ft-who", ftEnemyDisplayName()));
   }
+  const addNew = ftButton("+ New", "Create a new custom enemy from a vanilla base", false, ftOpenCreateModal);
+  addNew.className = "ft-new-btn";
+  ui.bar.append(addNew);
   const crumb = ftEl("nav", "ft-crumb"), here = ov ? "overview" : lv && lv.id;
   const allSteps = (all ? [{ id: "overview", title: all.title || "Overview" }] : []).concat(ftLevels());
   const coreIds = new Set(["overview", "fight", "swing", "basic_attack", "brain", "utility", "action_root"]);
@@ -1607,6 +1774,7 @@ function ftRender() {
   ftDrawCanvas();
   ftDrawBar();
   ftDrawSide();
+  ftDrawCreateModal();
 }
 
 function ftFind(level, card, exit) {
@@ -2085,16 +2253,18 @@ async function ftLoad() {
   ftRender();
 }
 
-async function ftLoadEnemies() {
-  if (FT.enemies.length) return;
+async function ftLoadEnemies(force) {
+  if (FT.enemies.length && !force) return;
   try {
     const r = await fetch("/api/behavior/enemies");
     if (!r.ok) return;
     const j = await r.json();
+    if (j && Array.isArray(j.bases)) FT.bases = j.bases;
     if (j && Array.isArray(j.enemies) && j.enemies.length) {
       FT.enemies = j.enemies;
       if (FT.ui) ftDrawBar();
     }
+    if (FT.creating && FT.ui) ftDrawCreateModal();
   } catch {
   }
 }

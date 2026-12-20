@@ -16,6 +16,9 @@ const ENEMY_COMMON: &str = "EnemyCommonParam";
 const MOVEMENT_PARAM: &str = "MovementParam";
 const ATTACK_PARAM: &str = "AttackParam";
 const DODONGO_PARAM: &str = "DodongoParam";
+const ACTOR_HOLDER: &str = "ActorHolderParam";
+const BB_TABLE: &str = "BlackboardParamTable";
+const MAX_COMPACT_UNEDITED: usize = 24;
 const AI_DIR: &str = "AI/";
 const BASIC_ATTACK_END: &str = ".action.basicattack.module.ainb";
 const ACTIONSEQ_END: &str = ".actionseq.root.ainb";
@@ -97,7 +100,7 @@ const CURATED_GROUPS: [(&str, &[Val]); 4] = [
     ("Defeated", &DYING),
 ];
 
-pub struct Files<'a>([(&'static str, Option<&'a [u8]>); 10]);
+pub struct Files<'a>([(&'static str, Option<&'a [u8]>); 12]);
 
 impl<'a> Files<'a> {
     fn raw(&self, key: &str) -> Option<&'a [u8]> {
@@ -116,7 +119,10 @@ impl<'a> Files<'a> {
 }
 
 fn walk<'a>(root: &'a Nd, path: &str) -> Option<&'a Nd> {
-    path.split('/').try_fold(root, |n, s| n.get(s))
+    path.split('/').try_fold(root, |n, s| match n {
+        Nd::Arr(a) => s.parse::<usize>().ok().and_then(|i| a.get(i)),
+        _ => n.get(s),
+    })
 }
 
 fn json_of(n: &Nd) -> J {
@@ -186,6 +192,42 @@ fn ain_ref_path(es: &[Entry], from: Option<&[u8]>, key: &str) -> Option<String> 
     es.iter().any(|e| e.name == p).then_some(p)
 }
 
+fn collect_bb_tables(es: &[Entry], info_path: &str, out: &mut Vec<String>, depth: usize) {
+    if depth >= DEPTH {
+        return;
+    }
+    let Some(raw) = entry(es, info_path) else {
+        return;
+    };
+    let Ok(y) = By::parse(raw) else {
+        return;
+    };
+    if let Some(arr) = y.root.get("BlackboardParamTables").and_then(Nd::as_arr) {
+        for item in arr {
+            if let Some(p) = item.as_str().and_then(resolve_ref)
+                && !out.contains(&p)
+            {
+                out.push(p);
+            }
+        }
+    }
+    if let Some(up) = y.root.get("$parent").and_then(Nd::as_str).and_then(resolve_ref) {
+        collect_bb_tables(es, &up, out, depth + 1);
+    }
+}
+
+fn bb_table_bytes<'a>(es: &'a [Entry], actor: Option<&'a [u8]>, base: &str) -> Option<&'a [u8]> {
+    let info_ref: String = ref_str(es, actor, "Components/BlackboardRef")?;
+    let info_path: String = resolve_ref(&info_ref)?;
+    let mut tables: Vec<String> = Vec::new();
+    collect_bb_tables(es, &info_path, &mut tables, 0);
+    let picked: &String = tables
+        .iter()
+        .find(|t| t.contains(base) && es.iter().any(|e| e.name == **t))
+        .or_else(|| tables.iter().rev().find(|t| es.iter().any(|e| e.name == **t)))?;
+    entry(es, picked)
+}
+
 pub fn files<'a>(es: &'a [Entry], base: &str) -> Files<'a> {
     let actor: Option<&[u8]> = entry(es, &pk::actor_file(base));
     let bsa: Option<&[u8]> = refd(es, actor, "Components/BSARef").or_else(|| entry(es, &pk::bsa_file(base)));
@@ -204,6 +246,8 @@ pub fn files<'a>(es: &'a [Entry], base: &str) -> Files<'a> {
         (MOVEMENT_PARAM, refd(es, gpt, "Components/MovementParam")),
         (ATTACK_PARAM, refd(es, gpt, "Components/gamebalance_AttackParam")),
         (DODONGO_PARAM, refd(es, gpt, "Components/DodongoParam")),
+        (ACTOR_HOLDER, refd(es, actor, "Components/ActorHolderRef")),
+        (BB_TABLE, bb_table_bytes(es, actor, base)),
     ])
 }
 
@@ -311,6 +355,77 @@ fn auto_bgyml_values(fs: &Files, r: &Recipe, file: &'static str, filter: impl Fn
                 .with("set", J::obj().with("file", J::from(file)).with("paths", J::strs([path.as_str()])))
                 .with("read_only", J::Null),
         );
+    }
+    out
+}
+
+fn compact_bgyml_values(fs: &Files, r: &Recipe, file: &'static str, max_unedited: usize) -> Vec<J> {
+    let mut out: Vec<J> = Vec::new();
+    let mut seen: BS<String> = BS::new();
+    let mut edited_paths: Vec<String> = Vec::new();
+    for c in &r.changes {
+        if let Change::Data { file: f, path, mode: Mode::Set, to: Some(_) } = c
+            && f == file
+            && seen.insert(path.clone())
+        {
+            edited_paths.push(path.clone());
+        }
+    }
+    for path in &edited_paths {
+        let Some(now) = changed(r, file, path) else {
+            continue;
+        };
+        let raw_base: J = base_value(fs.raw(file), path);
+        let base: J = if raw_base == J::Null { now.clone() } else { raw_base };
+        let label: String = auto_label(path);
+        out.push(
+            J::obj()
+                .with("name", J::from(label.as_str()))
+                .with("unit", J::from(""))
+                .with("value", now.clone())
+                .with("base", base)
+                .with("changed", J::Bool(true))
+                .with("not_tried", J::Bool(true))
+                .with("tried", J::from("no"))
+                .with("scale", J::Num(1.0))
+                .with("set", J::obj().with("file", J::from(file)).with("paths", J::strs([path.as_str()])))
+                .with("read_only", J::Null),
+        );
+    }
+    if max_unedited == 0 {
+        return out;
+    }
+    let Some(raw) = fs.raw(file) else {
+        return out;
+    };
+    let Ok(y) = By::parse(raw) else {
+        return out;
+    };
+    let mut items: Vec<(String, J)> = Vec::new();
+    collect_scalars(&y.root, "", &mut items);
+    let mut added: usize = 0;
+    for (path, base) in items {
+        if added >= max_unedited {
+            break;
+        }
+        if seen.contains(&path) || is_curated(file, &path) {
+            continue;
+        }
+        let label: String = auto_label(&path);
+        out.push(
+            J::obj()
+                .with("name", J::from(label.as_str()))
+                .with("unit", J::from(""))
+                .with("value", base.clone())
+                .with("base", base)
+                .with("changed", J::Bool(false))
+                .with("not_tried", J::Bool(true))
+                .with("tried", J::from("no"))
+                .with("scale", J::Num(1.0))
+                .with("set", J::obj().with("file", J::from(file)).with("paths", J::strs([path.as_str()])))
+                .with("read_only", J::Null),
+        );
+        added += 1;
     }
     out
 }
@@ -700,7 +815,9 @@ pub(super) fn json(fs: &Files, r: &Recipe, graphs: &[GraphEntry]) -> J {
     let has_stunned: bool = fs.has(SEQ) || has_stun_module(graphs);
     let has_dying: bool = die_open.is_some() || fs.has(LIFE) || fs.has(DEATH_PARAM);
     let mut states: Vec<J> = Vec::new();
-    let spawn_vals: Vec<J> = auto_bgyml_values(fs, r, ENEMY_COMMON, |_| true);
+    let mut spawn_vals: Vec<J> = auto_bgyml_values(fs, r, ENEMY_COMMON, |_| true);
+    spawn_vals.extend(compact_bgyml_values(fs, r, ACTOR_HOLDER, MAX_COMPACT_UNEDITED));
+    spawn_vals.extend(compact_bgyml_values(fs, r, BB_TABLE, 0));
     states.push(state_obj("appears", "Spawn", "lock", "Enemy loads or spawns into the room.", None, spawn_vals, &[]));
     if has_wait {
         let mut wait_vals: Vec<J> = Vec::new();
@@ -772,4 +889,76 @@ pub(super) fn json(fs: &Files, r: &Recipe, graphs: &[GraphEntry]) -> J {
         .with("states", J::Arr(states))
         .with("arrows", J::Arr(arrows))
         .with("behaviors", J::Arr(applied_behaviors(r)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fight::recipe::parse;
+
+    #[test]
+    fn feat_overview_surfaces_edited_bb_table_and_actor_holder_without_bb_noise() {
+        let actor_holder_byml: Vec<u8> = By {
+            version: 7,
+            big: false,
+            root: Nd::Map(vec![
+                ("HoldCount".to_string(), Nd::I32(2)),
+                ("ActorHoldSettings".to_string(), Nd::Arr(vec![Nd::Map(vec![("ActorName".to_string(), Nd::Str("Weapon_Club".to_string()))])])),
+            ]),
+        }
+        .write()
+        .unwrap();
+        let bb_byml: Vec<u8> = By {
+            version: 7,
+            big: false,
+            root: Nd::Map(vec![(
+                "BlackboardParamBoolArray".to_string(),
+                Nd::Arr(
+                    (0..200)
+                        .map(|i| Nd::Map(vec![("BBKey".to_string(), Nd::Str(format!("Flag{i}"))), ("InitVal".to_string(), Nd::Bool(false))]))
+                        .collect(),
+                ),
+            )]),
+        }
+        .write()
+        .unwrap();
+        let fs: Files = Files([
+            (SIGHT, None),
+            (COUNTER, None),
+            (SEQ, None),
+            (LIFE, None),
+            (DAMAGE_RATES, None),
+            (DEATH_PARAM, None),
+            (ENEMY_COMMON, None),
+            (MOVEMENT_PARAM, None),
+            (ATTACK_PARAM, None),
+            (DODONGO_PARAM, None),
+            (ACTOR_HOLDER, Some(&actor_holder_byml)),
+            (BB_TABLE, Some(&bb_byml)),
+        ]);
+        let r: Recipe = parse(
+            r#"{
+                "format": 2,
+                "enemy": "Enemy_C_DeadHandMob",
+                "base": "Enemy_DeadHand",
+                "changes": [
+                    { "op": "data", "file": "BlackboardParamTable", "path": "BlackboardParamBoolArray/0/InitVal", "to": true },
+                    { "op": "data", "file": "ActorHolderParam", "path": "ActorHoldSettings/0/ActorName", "to": "Weapon_Sword" }
+                ]
+            }"#,
+        )
+        .unwrap();
+        let ov: J = json(&fs, &r, &[]);
+        let states: &[J] = ov.get("states").and_then(J::as_arr).unwrap();
+        let spawn: &J = states.iter().find(|s| s.get("id").and_then(J::as_str) == Some("appears")).unwrap();
+        let vals: &[J] = spawn.get("values").and_then(J::as_arr).unwrap();
+        assert_eq!(vals.len(), 3, "expected 1 edited holder + 1 unedited holder scalar + 1 edited bb entry, got {vals:?}");
+        let bb_val: &J = vals.iter().find(|v| v.get("set").and_then(|s| s.get("file")).and_then(J::as_str) == Some(BB_TABLE)).unwrap();
+        assert_eq!(bb_val.get("value"), Some(&J::Bool(true)));
+        assert_eq!(bb_val.get("base"), Some(&J::Bool(false)));
+        assert_eq!(bb_val.get("changed"), Some(&J::Bool(true)));
+        let holder_edit: &J = vals.iter().find(|v| v.get("changed") == Some(&J::Bool(true)) && v.get("set").and_then(|s| s.get("file")).and_then(J::as_str) == Some(ACTOR_HOLDER)).unwrap();
+        assert_eq!(holder_edit.get("value").and_then(J::as_str), Some("Weapon_Sword"));
+        assert_eq!(holder_edit.get("base").and_then(J::as_str), Some("Weapon_Club"));
+    }
 }
