@@ -418,6 +418,10 @@ function makeServer(init) {
     const body = opts && opts.body ? JSON.parse(opts.body) : null;
     state.calls.push({ method, url, body });
 
+    if (url.startsWith("/api/enemies/room")) {
+      return { ok: true, status: 200, json: async () => ({ rooms: (body && Array.isArray(body.points) ? body.points : []).map(() => 0) }) };
+    }
+
     if (url.startsWith("/api/placements/edit")) {
       if (state.failPlacementEdit) {
         const err = state.failPlacementEdit(body, state);
@@ -607,7 +611,8 @@ test("1. zone yaw rotation handle rotates the zone, move/resize preserve yaw, an
   ctx.emInfo();
 
   const z0 = ctx.EM.gates[0].zone;
-  const turnVec = [Math.sin(z0.yaw) * (z0.half[1] + 3), Math.cos(z0.yaw) * (z0.half[1] + 3)];
+  const ringR = ctx.gizmoScale(ctx.frame(), z0.center) * 0.82;
+  const turnVec = [Math.sin(z0.yaw) * ringR, Math.cos(z0.yaw) * ringR];
   const turnPt = ctx._project([z0.center[0] + turnVec[0], z0.center[1], z0.center[2] + turnVec[1]]);
   const turnHit = ctx.gedHandle(turnPt[0], turnPt[1]);
   assert.ok(turnHit);
@@ -2204,7 +2209,7 @@ test("33. bug: Try in game styles failed/open/busy states via tryState, flushes 
   ctx.emInfo();
 
   const sp = ctx.gedTrySpot(ctx.EM.gates.find(g => g.id === "extra/gate_01"));
-  assert.equal(sp.pos[1], 0, "y === 0 from spot/ground is preserved instead of falling back to center[1] + 1");
+  assert.equal(sp.pos[1], 0.5, "y === 0 from spot/ground gets +0.5 safe spawn lift instead of falling back to center[1] + 1");
 
   const nameInp = ctx.$("ged-name");
   nameInp.value = "Flushed Name";
@@ -2346,4 +2351,149 @@ test("36. feat: gate list shows Custom/Vanilla badges, filter bar when mixed, Wi
   dInp.dispatchEvent({ type: "change" });
   await settle();
   assert.equal(srv.state.gates["extra/gate_01"].can_have.enemies.zone.half[1], 4);
+});
+
+test("37. feat: 3D gizmo X/Y/Z axis drag moves selected enemy off-ground and yaw ring rotates with Shift snap", async () => {
+  const srv = makeServer({
+    placements: [
+      { id: "p1", map: "KokiriForest", age: "both", kind: "Enemy_Wolfos", pos: [0, 0, 0], rot_y: 0, origin: "hand", room: 0 },
+    ],
+    gates: {},
+  });
+  const ctx = loadApp(srv.fetch, { pickGround: () => null });
+  seedGateState(ctx, srv);
+  ctx.MV.picked = new Set(["p1"]);
+  ctx.MV.map = "KokiriForest_Child";
+
+  const F = ctx.frame();
+  const len = ctx.gizmoScale(F, [0, 0, 0]);
+  assert.ok(len >= 1.2, "gizmoScale returns positive world length");
+
+  const xMid = ctx._project([len * 0.6, 0, 0]);
+  const ghX = ctx.mvHitGizmo(xMid[0], xMid[1]);
+  assert.ok(ghX && ghX.part === "x", "hits X axis arrow on selected enemy");
+
+  const xEnd = ctx._project([len * 0.6 + 3, 0, 0]);
+  ctx._dom.gl.dispatchEvent({ type: "pointerdown", button: 0, clientX: xMid[0], clientY: xMid[1] });
+  assert.ok(ctx.MV.drag && ctx.MV.drag.kind === "axis" && ctx.MV.drag.part === "x", "starts 3D axis drag even when pickGround returns null");
+  ctx.MV.mouse = [xEnd[0], xEnd[1]];
+  ctx.mvApplyDrag();
+  ctx._dom.gl.dispatchEvent({ type: "pointerup", button: 0, clientX: xEnd[0], clientY: xEnd[1] });
+  await settle();
+  const r1 = ctx.EM.rows.find(r => r.id === "p1");
+  assert.ok(Math.abs(r1.pos[0] - 3) < 0.2, `X axis drag moved enemy by ~+3m (got ${r1.pos[0]})`);
+  assert.equal(r1.pos[1], 0, "X axis drag keeps Y unchanged");
+  assert.equal(r1.pos[2], 0, "X axis drag keeps Z unchanged");
+
+  const ringR = ctx.gizmoScale(F, r1.pos) * 0.82;
+  const rStart = ctx._project([r1.pos[0] + ringR * Math.SQRT1_2, r1.pos[1], r1.pos[2] + ringR * Math.SQRT1_2]);
+  const ghYaw = ctx.mvHitGizmo(rStart[0], rStart[1]);
+  assert.ok(ghYaw && ghYaw.part === "yaw", "hits Yaw ring on selected enemy");
+
+  const rEnd = ctx._project([r1.pos[0] + ringR * Math.SQRT1_2, r1.pos[1], r1.pos[2] - ringR * Math.SQRT1_2]);
+  ctx._dom.gl.dispatchEvent({ type: "pointerdown", button: 0, clientX: rStart[0], clientY: rStart[1], shiftKey: true });
+  assert.ok(ctx.MV.drag && ctx.MV.drag.kind === "turn", "starts yaw ring drag");
+  ctx.MV.shift = true;
+  ctx.MV.mouse = [rEnd[0], rEnd[1]];
+  ctx.mvApplyDrag();
+  ctx._dom.gl.dispatchEvent({ type: "pointerup", button: 0, clientX: rEnd[0], clientY: rEnd[1], shiftKey: true });
+  await settle();
+  assert.ok(Math.abs(r1.rot_y - Math.PI / 2) < 0.05, `Yaw ring rotated enemy by ~90° (got ${r1.rot_y})`);
+});
+
+test("38. feat: 3D gizmo on selected wall endpoint and trigger zone translates X/Y/Z off-ground", async () => {
+  const srv = makeServer({
+    placements: [],
+    gates: {
+      "extra/gate_01": {
+        map: "KokiriForest",
+        watches: [],
+        wall: {
+          name: "Gate 1",
+          map: "KokiriForest_Child",
+          walls: [[[0, 0, 0], [4, 0, 0]]],
+          held: true,
+          zone: { center: [2, 0, 2], half: [2, 2], height: 8, yaw: 0 },
+        },
+      },
+    },
+  });
+  const ctx = loadApp(srv.fetch, { pickGround: () => null });
+  seedGateState(ctx, srv);
+  ctx.EM.gsel = "extra/gate_01";
+  ctx.emInfo();
+
+  const w0 = ctx._project([0, 0, 0]);
+  ctx._dom.gl.dispatchEvent({ type: "pointerdown", button: 0, clientX: w0[0], clientY: w0[1] });
+  ctx._dom.gl.dispatchEvent({ type: "pointerup", button: 0, clientX: w0[0], clientY: w0[1] });
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.GED.wallSel)), { id: "extra/gate_01", wi: 0, end: 0 }, "clicking wall endpoint selects it for 3D gizmo");
+
+  const F = ctx.frame();
+  const len = ctx.gizmoScale(F, [0, 0, 0]);
+  const xStart = ctx._project([len * 0.6, 0, 0]);
+  const xEnd = ctx._project([len * 0.6 + 2.5, 0, 0]);
+  const hWallX = ctx.gedHandle(xStart[0], xStart[1]);
+  assert.ok(hWallX && !hWallX.zone && hWallX.mode === "axis" && hWallX.part === "x", "hits X arrow on selected wall endpoint");
+
+  ctx._dom.gl.dispatchEvent({ type: "pointerdown", button: 0, clientX: xStart[0], clientY: xStart[1] });
+  ctx.GED.mouse = [xEnd[0], xEnd[1]];
+  ctx.gedMove();
+  ctx._dom.gl.dispatchEvent({ type: "pointerup", button: 0, clientX: xEnd[0], clientY: xEnd[1] });
+  await settle();
+  const savedWall = wallOf(srv.state.gates["extra/gate_01"]).walls[0][0];
+  assert.ok(Math.abs(savedWall[0] - 2.5) < 0.2, `wall endpoint X moved by ~+2.5m off-ground (got ${savedWall[0]})`);
+
+  ctx.GED.wallSel = null;
+  const zLen = ctx.gizmoScale(F, [2, 0, 2]);
+  const zxStart = ctx._project([2 + zLen * 0.6, 0, 2]);
+  const zxEnd = ctx._project([2 + zLen * 0.6 + 3, 0, 2]);
+  const hZoneX = ctx.gedHandle(zxStart[0], zxStart[1]);
+  assert.ok(hZoneX && hZoneX.zone && hZoneX.mode === "axis" && hZoneX.part === "x", "hits X arrow on selected trigger zone");
+
+  ctx._dom.gl.dispatchEvent({ type: "pointerdown", button: 0, clientX: zxStart[0], clientY: zxStart[1] });
+  ctx.GED.mouse = [zxEnd[0], zxEnd[1]];
+  ctx.gedMove();
+  ctx._dom.gl.dispatchEvent({ type: "pointerup", button: 0, clientX: zxEnd[0], clientY: zxEnd[1] });
+  await settle();
+  const savedCenter = srv.state.gates["extra/gate_01"].can_have.enemies.zone.center;
+  assert.ok(Math.abs(savedCenter[0] - 5) < 0.2, `zone center X moved by ~+3m via 3D gizmo (got ${savedCenter[0]})`);
+});
+
+test("39. bug: Try in game lifts spawn Y by +0.5, rejects sub-floor hits, and honors Set try spawn here pin", async () => {
+  const srv = makeServer({
+    placements: [],
+    gates: {
+      "extra/gate_01": {
+        map: "KokiriForest",
+        watches: [],
+        wall: {
+          name: "Gate 1",
+          map: "KokiriForest_Child",
+          walls: [[[0, 100.3, 0], [4, 100.3, 0]]],
+          held: true,
+          spot: [2, 100.3, -2],
+          zone: { center: [2, 100.3, 2], half: [2, 2], height: 8, yaw: 0 },
+        },
+      },
+    },
+  });
+  const ctx = loadApp(srv.fetch, {
+    pickGround: () => [2, 99.2, -2.5],
+  });
+  seedGateState(ctx, srv);
+  ctx.EM.gsel = "extra/gate_01";
+  ctx.emInfo();
+
+  const gt = ctx.EM.gates.find(g => g.id === "extra/gate_01");
+  const autoSp = ctx.gedTrySpot(gt);
+  assert.equal(autoSp.pos[1], 100.8, "rejects sub-floor 99.2 hit (< refY - 0.5) and lifts baseY 100.3 by +0.5 to 100.8");
+
+  ctx.gedSetTryPin([12.5, 101.0, -8.25], gt);
+  assert.ok(ctx.$("ged-try-pin-info"), "shows Spawn pin indicator in Gate Editor");
+  const pinSp = ctx.gedTrySpot(gt);
+  assert.deepEqual(JSON.parse(JSON.stringify(pinSp.pos)), [12.5, 101.5, -8.25], "gedTrySpot uses marked try pin with +0.5 Y lift");
+
+  ctx.$("ged-try-pin-clear").click();
+  assert.equal(ctx.GED.tryPin, null, "clear button removes try pin");
+  assert.equal(ctx.$("ged-try-pin-info"), null, "Spawn pin indicator hidden after clear");
 });
