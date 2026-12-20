@@ -951,12 +951,15 @@ async function openMapGate(mapName, gateId) {
   if (!EM.kinds.length) emLoadKinds();
   if (!EM.fillsLoaded && (typeof window === "undefined" || window.LONGSHOT_MOD)) emLoadFills();
   EM.gsel = gateId || "";
-  if (EM.gsel && typeof gedFocus === "function") {
+  if (EM.gsel) {
     const all = typeof gedAllGates === "function" ? gedAllGates() : EM.gates;
-    const gt = all.find(g => g.id === EM.gsel);
+    const gt = all.find(g => g.id === EM.gsel || g.id === "extra/" + EM.gsel);
     if (gt) {
-      const focusPt = (gt.chest && gt.chest.pos) || (typeof emAnchor === "function" && emAnchor(gt));
-      if (focusPt) gedFocus(focusPt);
+      EM.gsel = gt.id;
+      if (typeof gedFocus === "function") {
+        const focusPt = (gt.chest && gt.chest.pos) || (typeof emAnchor === "function" && emAnchor(gt));
+        if (focusPt) gedFocus(focusPt);
+      }
     }
   }
   emShow();

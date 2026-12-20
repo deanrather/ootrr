@@ -1036,7 +1036,7 @@ function gedDetach(node) {
 }
 function gedNewReady() { return gedActive() && (GED.mode === "silver" || !EM.why) && !EM.gwhy && !!GED.ver && !GED.off; }
 function gedNewSay(text) { GED.nwMsg = text; gedNewShow(); gedHudShow(); touch(); }
-function gedNewOff(text) { GED.nw = null; GED.nwDown = null; GED.mouse = null; GED.nwMsg = text || ""; gedCursor(""); gedNewShow(); gedHudShow(); touch(); }
+function gedNewOff(text) { GED.nw = null; GED.nwDown = null; GED.nwOpen = false; GED.mouse = null; GED.nwMsg = text || ""; gedCursor(""); gedNewShow(); gedHudShow(); touch(); }
 function gedNewShow() {
   const wrap = $("ged-wrap") || gedWrapEl;
   let box = $("ged-new") || gedNewEl;
