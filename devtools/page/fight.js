@@ -1,5 +1,5 @@
 "use strict";
-const FT = { enemy: "Enemy_C_MoblinClub", enemies: [], enemyQuery: "", view: null, recipe: null, saved: null, open: [], past: [], next: [], want: null, busy: false, msg: null, tell: "", adding: null, addingBehavior: false, help: false, clip: null, mouse: null, sel: new Set(), anim: null, animTimer: null, animGone: false, untested: false, error: "", level: "", card: "", zoom: 1, fit: true, refit: true, pos: {}, loaded: false, loading: null, ui: null, try: null, tryGone: false, tryAsk: false, tryTimer: null, tryN: 0 };
+const FT = { enemy: "Enemy_C_MoblinClub", enemies: [], enemyQuery: "", view: null, recipe: null, saved: null, open: [], past: [], next: [], want: null, busy: false, msg: null, tell: "", adding: null, addingBehavior: false, help: false, clip: null, mouse: null, sel: new Set(), anim: null, animTimer: null, animGone: false, aiGone: false, liveSig: "", dragging: false, untested: false, error: "", level: "", card: "", zoom: 1, fit: true, refit: true, pos: {}, loaded: false, loading: null, ui: null, try: null, tryGone: false, tryAsk: false, tryTimer: null, tryN: 0 };
 const FT_TRY_LINE = { done: "ft-ok", starting: "", changing: "", open: "", restart: "ft-note", failed: "ft-bad", other: "ft-note" };
 const FT_TRY_OFF = ["starting", "changing", "off", "other"];
 const FT_SVG = "http://www.w3.org/2000/svg";
@@ -415,11 +415,13 @@ function ftBuild() {
 function ftDrag(e, move, done) {
   const x0 = e.clientX, y0 = e.clientY;
   let moved = false;
+  FT.dragging = true;
   const mv = m => {
     if (Math.abs(m.clientX - x0) + Math.abs(m.clientY - y0) > 4) moved = true;
     move(m, m.clientX - x0, m.clientY - y0);
   };
   const up = m => {
+    FT.dragging = false;
     removeEventListener("pointermove", mv);
     removeEventListener("pointerup", up);
     removeEventListener("pointercancel", up);
@@ -609,15 +611,45 @@ function ftDrawBar() {
   help.title = "Enemy Behavior user guide";
   help.addEventListener("click", () => { FT.help = !FT.help; if (FT.help) { FT.adding = null; FT.addingBehavior = false; } ftRender(); });
   if (FT.anim) {
-    const hasFrame = typeof FT.anim.frame === "number";
-    const verb = typeof FT.anim.behaviour === "string" && FT.anim.behaviour ? FT.anim.behaviour : "";
-    const label = hasFrame && verb ? verb + " · f " + FT.anim.frame.toFixed(1) : (hasFrame ? "Anim f " + FT.anim.frame.toFixed(1) : (verb ? "In game: " + verb : "In game"));
+    const a = FT.anim;
+    const clip = ftPrimaryAnim(a);
+    const brain = a.brainVerb && a.brainVerb.name ? a.brainVerb.name : "";
+    const verb = (a.actionVerb && a.actionVerb.name) || (typeof a.behaviour === "string" ? a.behaviour : "");
+    const parts = [];
+    if (brain && verb) parts.push(brain + " › " + verb);
+    else if (verb) parts.push(FT.aiGone ? "In game: " + verb : verb);
+    else if (brain) parts.push(brain);
+    if (clip && typeof clip.frame === "number") {
+      const fr = typeof clip.total_frames === "number" && clip.total_frames > 0
+        ? Math.round(clip.frame) + "/" + Math.round(clip.total_frames)
+        : clip.frame.toFixed(1);
+      parts.push((clip.name ? clip.name + " " : "") + "f " + fr);
+    } else if (typeof a.frame === "number") {
+      parts.push((parts.length ? "f " : "Anim f ") + a.frame.toFixed(1));
+    }
+    const label = parts.length ? parts.join(" · ") : "In game";
     const pill = ftEl("span", "ft-live-pill", label);
-    pill.title = hasFrame
-      ? "Nearest " + FT.enemy + (verb ? " (" + verb + ")" : "") + " animation frame (updates every 1s)"
-      : "Spawned " + FT.enemy + (verb ? " — active ActionVerb: " + verb : " found nearby") + " (use Pause/Resume to freeze; full AI-node highlighting requires Longshot feat/fight-debugger)";
-    const frz = ftButton(FT.anim.frozen ? "Resume" : "Pause", "Freeze/unfreeze nearest " + FT.enemy + " in-game", false, ftToggleFreeze);
+    if (!brain && !verb && !clip) {
+      pill.title = typeof a.frame === "number"
+        ? "Nearest " + FT.enemy + " animation frame"
+        : "Spawned " + FT.enemy + " found nearby (use Pause/Resume to freeze; full AI-node tracing requires Longshot feat/fight-debugger)";
+    } else {
+      const tipParts = [FT.enemy + (a.key ? " (" + a.key + ")" : "")];
+      if (brain) tipParts.push("BrainVerb: " + brain + (typeof a.brainVerb.id === "number" ? " (" + a.brainVerb.id + ")" : ""));
+      if (verb) tipParts.push("ActionVerb: " + verb + (a.actionVerb && typeof a.actionVerb.id === "number" ? " (" + a.actionVerb.id + ")" : ""));
+      if (clip && clip.name) tipParts.push("Anim: " + clip.name + (typeof clip.frame === "number" ? " f " + clip.frame.toFixed(1) : "") + (typeof clip.total_frames === "number" ? "/" + clip.total_frames.toFixed(0) : ""));
+      if (FT.aiGone) tipParts.push("full AI-node tracing requires Longshot feat/fight-debugger");
+      pill.title = tipParts.join(" · ");
+    }
+    const frz = ftButton(a.frozen ? "Resume" : "Pause", "Freeze/unfreeze nearest " + FT.enemy + " in-game", false, ftToggleFreeze);
     ui.bar.append(pill, frz);
+    if (!FT.aiGone && a.key) {
+      const s1 = ftButton("+1f", "Advance " + FT.enemy + " by 1 frame (auto-freezes)", false, () => ftStepFrames(1));
+      s1.className = "ft-live-step";
+      const s5 = ftButton("+5f", "Advance " + FT.enemy + " by 5 frames (auto-freezes)", false, () => ftStepFrames(5));
+      s5.className = "ft-live-step";
+      ui.bar.append(s1, s5);
+    }
   }
   ui.bar.append(ftEl("span", "soft", "Zoom " + Math.round(FT.zoom * 100) + "%"), out, inn, fit, help);
 }
@@ -739,13 +771,81 @@ function ftDurInfo(c) {
   return null;
 }
 
-function ftCardEl(lv, c, r) {
-  const d = ftEl("div", "ft-card " + ftKind(c.kind) + (FT.card === c.id || FT.sel.has(c.id) ? " ft-on" : "") + (c.linked === false ? " ft-loose" : ""));
+function ftCardVerb(c) {
+  for (const f of (c && c.fields) || []) {
+    if ((f.key === "ActionVerb" || f.name === "ActionVerb") && typeof f.value === "number" && Number.isInteger(f.value) && f.value >= 0 && f.value <= 281) {
+      return f.value;
+    }
+  }
+  return null;
+}
+
+function ftPrimaryAnim(anim) {
+  if (!anim || !Array.isArray(anim.animations) || !anim.animations.length) return null;
+  return anim.animations.find(x => x && x.slot === 0) || anim.animations[0] || null;
+}
+
+function ftActiveCardIds(lv, anim) {
+  const out = new Set();
+  if (!lv || !anim) return out;
+  const gname = String(lv.graph || "");
+  const isAction = gname.startsWith("action:");
+  const activeNodes = new Set();
+  if (Array.isArray(anim.graphs)) {
+    const verbMatch = !isAction || (() => {
+      const want = gname.slice(7).toLowerCase();
+      const got = ((anim.actionVerb && anim.actionVerb.name) || anim.behaviour || "").toLowerCase();
+      return !got || !want || got === want;
+    })();
+    if (verbMatch) {
+      for (const g of anim.graphs) {
+        if (!g || !Array.isArray(g.modules)) continue;
+        const okRole = isAction ? g.role === "action" : (g.role === "brain" || g.role === "brain_override");
+        if (!okRole) continue;
+        for (const m of g.modules) {
+          const ns = (m && Array.isArray(m.active_nodes)) ? m.active_nodes : [];
+          const hot = ns.filter(x => x && (x.state === undefined || x.state > 0));
+          for (const x of hot.length ? hot : ns) {
+            if (x && typeof x.node_index === "number") activeNodes.add(x.node_index);
+          }
+        }
+      }
+    }
+  }
+  const verbId = anim.actionVerb && typeof anim.actionVerb.id === "number" ? anim.actionVerb.id : null;
+  for (const c of lv.cards || []) {
+    if (Array.isArray(c.nodes) && c.nodes.some(n => activeNodes.has(n))) {
+      out.add(c.id);
+    } else if (!isAction && verbId !== null && ftCardVerb(c) === verbId) {
+      out.add(c.id);
+    }
+  }
+  return out;
+}
+
+function ftActiveOverviewState(ov, anim) {
+  if (!ov || !anim || !anim.brainVerb || !anim.brainVerb.name) return "";
+  const b = String(anim.brainVerb.name).toLowerCase();
+  const ids = new Set((ov.states || []).map(s => s.id));
+  if (b.includes("battle") && ids.has("fight")) return "fight";
+  if ((b === "wait" || b === "wander") && ids.has("idle")) return "idle";
+  if ((b.includes("alert") || b.includes("discover") || b.includes("search")) && ids.has("alert")) return "alert";
+  if (b.includes("damage") && ids.has("hit")) return "hit";
+  if (b.includes("stun") && ids.has("stunned")) return "stunned";
+  if (b.includes("dead") && ids.has("dying")) return "dying";
+  if (b.includes("return") && ids.has("return")) return "return";
+  return "";
+}
+
+function ftCardEl(lv, c, r, live) {
+  const d = ftEl("div", "ft-card " + ftKind(c.kind) + (FT.card === c.id || FT.sel.has(c.id) ? " ft-on" : "") + (live ? " ft-live-on" : "") + (c.linked === false ? " ft-loose" : ""));
   d.dataset.id = c.id;
   Object.assign(d.style, { left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px" });
   const head = ftEl("div", "ft-head");
   head.style.height = ftHeadH(c) + "px";
-  head.append(ftEl("div", "ft-title", c.title));
+  const titleEl = ftEl("div", "ft-title", c.title);
+  if (live) titleEl.append(ftEl("span", "ft-live-badge", "LIVE"));
+  head.append(titleEl);
   const dur = ftDurInfo(c);
   if (dur) {
     const b = ftEl("span", "ft-dur", dur.text);
@@ -753,6 +853,12 @@ function ftCardEl(lv, c, r) {
     head.append(b);
   }
   head.addEventListener("pointerdown", ev => ftHeadDrag(ev, lv, c, d));
+  const verb = ftCardVerb(c);
+  if (FT.anim && FT.anim.key && !FT.aiGone && verb !== null) {
+    const pb = ftButton("▶", "Play “" + c.title + "” in game (ActionVerb " + verb + ")", false, ev => { ev.stopPropagation(); ftInvokeVerb(verb, c.title); });
+    pb.className = "ft-play-btn";
+    head.append(pb);
+  }
   if (ftCanRemove(lv, c)) {
     const x = ftButton("×", "Take this card out", false, ev => { ev.stopPropagation(); ftRemove(lv.id, c.id); });
     x.className = "ft-del";
@@ -813,13 +919,15 @@ function ftCardEl(lv, c, r) {
   return d;
 }
 
-function ftStateEl(s, r) {
-  const d = ftEl("div", "ft-card ft-still " + ftKind(s.kind) + (FT.card === s.id ? " ft-on" : ""));
+function ftStateEl(s, r, live) {
+  const d = ftEl("div", "ft-card ft-still " + ftKind(s.kind) + (FT.card === s.id ? " ft-on" : "") + (live ? " ft-live-on" : ""));
   d.dataset.id = s.id;
   Object.assign(d.style, { left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px" });
   const head = ftEl("div", "ft-head");
   head.style.height = ftHeadH(s) + "px";
-  head.append(ftEl("div", "ft-title", s.title));
+  const titleEl = ftEl("div", "ft-title", s.title);
+  if (live) titleEl.append(ftEl("span", "ft-live-badge", "LIVE"));
+  head.append(titleEl);
   d.append(head);
   if (s.says) {
     const p = ftEl("div", "ft-says", s.says);
@@ -854,7 +962,8 @@ function ftDrawOverview(svg, lay) {
     Object.assign(t.style, { left: FT_BOX.left + "px", top: lay.strip + "px" });
     ui.canvas.append(t);
   }
-  for (const r of lay.box.values()) ui.canvas.append(ftStateEl(r.node, r));
+  const liveState = ftActiveOverviewState(ftOverview(), FT.anim);
+  for (const r of lay.box.values()) ui.canvas.append(ftStateEl(r.node, r, r.node.id === liveState));
   for (const l of lay.lines) {
     if (!l.arrow.title) continue;
     const b = ftButton(l.arrow.title, l.arrow.says || "", false, () => ftGo(FT.level, l.arrow.id, true));
@@ -887,11 +996,13 @@ function ftDrawCanvas() {
   svg.setAttribute("height", String(lay.h));
   ui.svg = svg;
   if (ov) return ftDrawOverview(svg, lay);
+  const liveSet = ftActiveCardIds(lv, FT.anim);
   for (const e of lay.edges) {
     if (e.to === "end") continue;
     const p = document.createElementNS(FT_SVG, "path");
     p.setAttribute("d", ftCurve(e.a, e.b));
-    p.setAttribute("class", "ft-wire" + (FT.card && (e.from === FT.card || e.to === FT.card) ? " ft-on" : ""));
+    const isLiveEdge = liveSet.has(e.to) && (e.from === "start" || liveSet.has(e.from));
+    p.setAttribute("class", "ft-wire" + (FT.card && (e.from === FT.card || e.to === FT.card) ? " ft-on" : "") + (isLiveEdge ? " ft-wire-live" : ""));
     svg.append(p);
     const paths = [p];
     ui.wires.push({ edge: e, paths });
@@ -905,7 +1016,7 @@ function ftDrawCanvas() {
     }
   }
   ui.canvas.append(svg);
-  for (const r of lay.box.values()) if (r.node.id !== "end") ui.canvas.append(ftCardEl(lv, r.node, r));
+  for (const r of lay.box.values()) if (r.node.id !== "end") ui.canvas.append(ftCardEl(lv, r.node, r, liveSet.has(r.node.id)));
 }
 
 function ftRow(name, value, tags) {
@@ -1024,6 +1135,12 @@ function ftSideCard(s, c, lv) {
       b.addEventListener("click", () => ftGo(c.open, "", true));
       s.append(b);
     }
+  }
+  const sideVerb = ftCardVerb(c);
+  if (FT.anim && FT.anim.key && !FT.aiGone && sideVerb !== null) {
+    const pb = ftButton("▶ Play in game", "Trigger ActionVerb " + sideVerb + " on nearest " + FT.enemy, false, () => ftInvokeVerb(sideVerb, c.title));
+    pb.className = "ft-play-side";
+    s.append(pb);
   }
   if (c.card === "at_random" && FT.recipe) {
     const ws = ftCardWeights(c);
@@ -1842,6 +1959,16 @@ async function ftLoadEnemies() {
   }
 }
 
+function ftLiveSignature(a) {
+  if (!a) return "";
+  const bv = a.brainVerb ? a.brainVerb.id + ":" + a.brainVerb.name : "";
+  const av = a.actionVerb ? a.actionVerb.id + ":" + a.actionVerb.name : a.behaviour || "";
+  const gs = Array.isArray(a.graphs)
+    ? a.graphs.map(g => g.role + ":" + (g.modules || []).map(m => (m.active_nodes || []).map(n => n.node_index + "/" + n.state).join(",")).filter(Boolean).join(";")).join("|")
+    : "";
+  return a.key + "|" + bv + "|" + av + "|" + gs;
+}
+
 async function ftAnimPoll() {
   FT.animTimer = null;
   if (FT.animGone || !ftShown() || typeof fetch !== "function") return;
@@ -1857,26 +1984,110 @@ async function ftAnimPoll() {
       if (hit) {
         const prev = FT.anim;
         const behaviour = typeof hit.behaviour === "string" ? hit.behaviour : (typeof hit.behavior === "string" ? hit.behavior : "");
-        FT.anim = { key: hit.key, behaviour, frame: typeof hit.anim_frame === "number" ? hit.anim_frame : (typeof hit.animFrame === "number" ? hit.animFrame : null), frozen: prev && prev.key === hit.key ? prev.frozen : false };
+        const next = {
+          key: hit.key,
+          behaviour,
+          frame: typeof hit.anim_frame === "number" ? hit.anim_frame : (typeof hit.animFrame === "number" ? hit.animFrame : null),
+          frozen: prev && prev.key === hit.key ? prev.frozen : false,
+          brainVerb: prev && prev.key === hit.key ? prev.brainVerb : null,
+          actionVerb: prev && prev.key === hit.key ? prev.actionVerb : null,
+          animations: prev && prev.key === hit.key ? prev.animations : null,
+          graphs: prev && prev.key === hit.key ? prev.graphs : null
+        };
+        if (!FT.aiGone) {
+          try {
+            const ar = await fetch("/api/behavior/live", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "ai", key: hit.key }) });
+            if (ar.status === 404 || ar.status === 501) {
+              FT.aiGone = true;
+            } else if (ar.ok) {
+              const aj = await ar.json();
+              if (aj && typeof aj === "object") {
+                next.brainVerb = aj.brain_verb || null;
+                next.actionVerb = aj.action_verb || null;
+                next.animations = Array.isArray(aj.animations) ? aj.animations : null;
+                next.graphs = Array.isArray(aj.graphs) ? aj.graphs : null;
+                const clip = ftPrimaryAnim(next);
+                if (clip && typeof clip.frame === "number") next.frame = clip.frame;
+                if (next.actionVerb && next.actionVerb.name) next.behaviour = next.actionVerb.name;
+              }
+            }
+          } catch {
+          }
+        }
+        FT.anim = next;
         ftDrawBar();
+        const sig = ftLiveSignature(next);
+        if (sig !== FT.liveSig && !FT.dragging) {
+          FT.liveSig = sig;
+          ftDrawCanvas();
+        }
+        if (!prev) ftDrawSide();
       } else if (FT.anim) {
         FT.anim = null;
+        FT.liveSig = "";
         ftDrawBar();
+        if (!FT.dragging) ftDrawCanvas();
+        ftDrawSide();
       }
     }
   } catch {
   }
-  if (typeof setTimeout === "function") FT.animTimer = setTimeout(ftAnimPoll, 1000);
+  if (typeof setTimeout === "function") FT.animTimer = setTimeout(ftAnimPoll, FT.anim && !FT.aiGone ? 500 : 1000);
 }
 
 async function ftToggleFreeze() {
   if (!FT.anim || !FT.anim.key) return;
   const on = !FT.anim.frozen;
+  const url = FT.aiGone ? "/api/recolor/game" : "/api/behavior/live";
   try {
-    const r = await fetch("/api/recolor/game", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "freeze", key: FT.anim.key, on }) });
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "freeze", key: FT.anim.key, on }) });
     if (r.ok) {
       FT.anim.frozen = on;
       ftDrawBar();
+    }
+  } catch {
+  }
+}
+
+async function ftStepFrames(frames) {
+  if (!FT.anim || !FT.anim.key || FT.aiGone) return;
+  try {
+    const r = await fetch("/api/behavior/live", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "step", key: FT.anim.key, frames }) });
+    if (r.status === 501) {
+      FT.tell = "Frame stepping is not supported by the running Longshot build.";
+      ftDrawNotes();
+      return;
+    }
+    if (r.ok) {
+      FT.anim.frozen = true;
+      if (FT.animTimer) clearTimeout(FT.animTimer);
+      FT.animTimer = null;
+      await ftAnimPoll();
+    }
+  } catch {
+  }
+}
+
+async function ftInvokeVerb(verb, title) {
+  if (!FT.anim || !FT.anim.key || FT.aiGone) return;
+  try {
+    const r = await fetch("/api/behavior/live", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "invoke_verb", key: FT.anim.key, verb }) });
+    if (r.status === 501) {
+      FT.tell = "Playing action verbs is not supported by the running Longshot build.";
+      ftDrawNotes();
+      return;
+    }
+    if (r.ok) {
+      FT.tell = "Triggered “" + (title || "Action") + "” (verb " + verb + ") in game.";
+      ftDrawNotes();
+      if (FT.animTimer) clearTimeout(FT.animTimer);
+      FT.animTimer = null;
+      await ftAnimPoll();
+    } else {
+      let err = "verb " + verb + " was refused (" + r.status + ")";
+      try { const j = await r.json(); if (j && j.error) err = j.error; } catch {}
+      FT.tell = "Could not play “" + (title || "Action") + "”: " + err;
+      ftDrawNotes();
     }
   } catch {
   }

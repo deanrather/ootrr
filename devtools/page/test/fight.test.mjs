@@ -52,7 +52,7 @@ function textOf(n) {
 
 const reply = a => ({ ok: a.status === 200, status: a.status, json: async () => a.body });
 
-function load(answer, route, tries) {
+function load(answer, route, tries, live) {
   const { doc, root, dom } = makeDom();
   doc.activeElement = { tagName: "BODY" };
   const hashes = [], calls = [], globals = {}, gets = [], timers = [];
@@ -70,7 +70,14 @@ function load(answer, route, tries) {
         return reply(tries ? await tries() : { status: 404, body: { error: "not found" } });
       }
       if (!opts && url === "/api/behavior/enemies") return reply({ status: 404, body: { error: "not found" } });
-      if (opts && url === "/api/recolor/game") return reply({ status: 404, body: { error: "not found" } });
+      if (opts && (url === "/api/recolor/game" || url === "/api/behavior/live")) {
+        if (live) {
+          const body = JSON.parse(opts.body);
+          const custom = await live(url, body);
+          if (custom) { calls.push({ url, body }); return reply(custom); }
+        }
+        return reply({ status: 404, body: { error: "not found" } });
+      }
       if (!opts) return reply(answer);
       const body = JSON.parse(opts.body), recipe = body.recipe;
       calls.push({ url, recipe, body });
@@ -1449,6 +1456,102 @@ test("feat: locked exits label square pin with reason and unlinked editable exit
   assert.equal(endsCue.textContent, "ends");
   assert.match(openPin.className, /ft-open/);
   assert.equal(openPin.title, "Branch ends here — drag to link another card");
+});
+
+test("feat: live debugger highlights active cards/wires, shows brain/action/frame pill, steps frames, and plays action verbs", async () => {
+  const v = view();
+  v.levels[0].graph = "fight:LandBattle";
+  v.levels[0].cards = [
+    card("q1", "question", "In front?", [exit("yes", "yes", "act1"), exit("no", "no", "act2")], { nodes: [4] }),
+    card("act1", "action", "Swing club", [exit("done", "done", "end")], {
+      nodes: [12],
+      fields: [field({ key: "ActionVerb", name: "ActionVerb", value: 112 })]
+    }),
+    card("act2", "action", "Stand still", [exit("done", "done", "end")], {
+      nodes: [18],
+      fields: [field({ key: "ActionVerb", name: "ActionVerb", value: 40 })]
+    })
+  ];
+  v.levels[0].start.to = "q1";
+  const aiPayload = {
+    ok: true,
+    key: "103.1",
+    brain_verb: { id: 12, name: "LandBattle", status: 0, is_new: false },
+    action_verb: { id: 112, name: "BasicAttack" },
+    animations: [{ slot: 0, name: "AttackSwing", rate: 1.0, frame: 7.0, start_frame: 0.0, end_frame: 22.0, total_frames: 22.0 }],
+    graphs: [
+      { role: "brain", name: "Enemy_X.brain", active_cmd: 0, modules: [{ index: 0, active_nodes: [{ node_index: 4, state: 3, status: 0 }] }] },
+      { role: "action", name: "Enemy_X.action.root", active_cmd: 0, modules: [{ index: 0, active_nodes: [{ node_index: 52, state: 3, status: 0 }] }] }
+    ]
+  };
+  const { ctx, root, calls } = load(ok(v), null, null, (url, body) => {
+    if (url === "/api/recolor/game" && body.op === "nearby") {
+      return { status: 200, body: { ok: true, actors: [{ key: "103.1", file: "Enemy_C_MoblinClub", behaviour: "BasicAttack" }] } };
+    }
+    if (url === "/api/behavior/live" && body.op === "ai") return { status: 200, body: aiPayload };
+    if (url === "/api/behavior/live" && body.op === "step") return { status: 200, body: { ok: true, key: "103.1", frames: body.frames, frozen: true } };
+    if (url === "/api/behavior/live" && body.op === "invoke_verb") return { status: 200, body: { ok: true, applied: true, result: 0, seen_verb: body.verb } };
+    return null;
+  });
+  await ctx.ftApplyHash(new URLSearchParams("level=fight&card=act1"));
+  await flush();
+  const pill = walk(ctx.FT.ui.bar).find(n => n.className === "ft-live-pill");
+  assert.ok(pill);
+  assert.equal(pill.textContent, "LandBattle › BasicAttack · AttackSwing f 7/22");
+
+  const q1 = walk(root).find(n => n.dataset && n.dataset.id === "q1");
+  const act1 = walk(root).find(n => n.dataset && n.dataset.id === "act1");
+  const act2 = walk(root).find(n => n.dataset && n.dataset.id === "act2");
+  assert.match(q1.className, /ft-live-on/);
+  assert.match(act1.className, /ft-live-on/);
+  assert.doesNotMatch(act2.className, /ft-live-on/);
+  assert.match(textOf(q1), /LIVE/);
+
+  const liveWires = walk(ctx.FT.ui.svg).filter(n => (n.attributes.class || "").includes("ft-wire-live"));
+  assert.equal(liveWires.length, 2);
+
+  const step1 = walk(ctx.FT.ui.bar).find(n => n.tagName === "BUTTON" && n.textContent === "+1f");
+  const step5 = walk(ctx.FT.ui.bar).find(n => n.tagName === "BUTTON" && n.textContent === "+5f");
+  assert.ok(step1 && step5);
+  step1.fire("click");
+  await new Promise(r => setImmediate(r));
+  assert.ok(calls.some(c => c.url === "/api/behavior/live" && c.body.op === "step" && c.body.key === "103.1" && c.body.frames === 1));
+  assert.equal(ctx.FT.anim.frozen, true);
+
+  const playBtn = walk(act1).find(n => n.tagName === "BUTTON" && n.className.includes("ft-play-btn"));
+  assert.ok(playBtn);
+  playBtn.fire("click");
+  await new Promise(r => setImmediate(r));
+  assert.ok(calls.some(c => c.url === "/api/behavior/live" && c.body.op === "invoke_verb" && c.body.key === "103.1" && c.body.verb === 112));
+  assert.match(ctx.FT.tell, /Triggered “Swing club” \(verb 112\)/);
+
+  const sidePlay = walk(ctx.FT.ui.side).find(n => n.tagName === "BUTTON" && n.className.includes("ft-play-side"));
+  assert.ok(sidePlay);
+});
+
+test("feat: live debugger falls back cleanly to In game pill when /api/behavior/live returns 501", async () => {
+  const v = view();
+  v.levels[0].cards = [
+    card("act1", "action", "Swing club", [exit("done", "done", "end")], {
+      fields: [field({ key: "ActionVerb", name: "ActionVerb", value: 112 })]
+    })
+  ];
+  v.levels[0].start.to = "act1";
+  const { ctx, root } = load(ok(v), null, null, (url, body) => {
+    if (url === "/api/recolor/game" && body.op === "nearby") {
+      return { status: 200, body: { ok: true, actors: [{ key: "103.1", file: "Enemy_C_MoblinClub", behaviour: "BasicAttack" }] } };
+    }
+    if (url === "/api/behavior/live") return { status: 501, body: { error: "unsupported" } };
+    return null;
+  });
+  await ctx.ftApplyHash(new URLSearchParams("level=fight"));
+  await flush();
+  assert.equal(ctx.FT.aiGone, true);
+  const pill = walk(ctx.FT.ui.bar).find(n => n.className === "ft-live-pill");
+  assert.ok(pill);
+  assert.equal(pill.textContent, "In game: BasicAttack");
+  assert.equal(walk(ctx.FT.ui.bar).find(n => n.tagName === "BUTTON" && n.textContent === "+1f"), undefined);
+  assert.equal(walk(root).find(n => n.className && n.className.includes("ft-play-btn")), undefined);
 });
 
 test("feat: fight.js contains zero comments and zero unsafe DOM sinks", () => {

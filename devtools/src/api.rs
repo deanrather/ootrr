@@ -99,6 +99,7 @@ pub struct Api {
     control_pid: Mutex<Option<u32>>,
     placing: Mutex<()>,
     recoloring: Mutex<()>,
+    behavior_live: Mutex<()>,
     skinning: Mutex<()>,
     editing: Mutex<()>,
     page_dir: Option<PB>,
@@ -208,6 +209,7 @@ fn is_game_press(path: &str) -> bool {
             | "/api/live/select"
             | "/api/silver/game"
             | "/api/recolor/game"
+            | "/api/behavior/live"
             | "/api/skin/live"
             | "/api/editor/game"
     )
@@ -245,6 +247,7 @@ fn is_longshot_post(path: &str) -> bool {
             | "/api/live/control"
             | "/api/silver/game"
             | "/api/recolor/game"
+            | "/api/behavior/live"
             | "/api/skin/live"
             | "/api/skin/recipes"
             | "/api/skin/mod"
@@ -255,7 +258,7 @@ fn is_longshot_post(path: &str) -> bool {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), layout: OnceLock::new(), kinds: OnceLock::new(), changes: Scan::default(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), flag_watch: Watcher::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), skinning: Mutex::new(()), editing: Mutex::new(()), page_dir: None, fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None), open_gen: AtomicU64::new(0), loc_names: Mutex::new(None), loc_build: Mutex::new(()), actors_index: Mutex::new(None), actors_build: Mutex::new(()), score_port: None, fight_mod: None, fight_try: None, gate_try: crate::gate_try::GateTry::new() }
+        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), layout: OnceLock::new(), kinds: OnceLock::new(), changes: Scan::default(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), flag_watch: Watcher::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), behavior_live: Mutex::new(()), skinning: Mutex::new(()), editing: Mutex::new(()), page_dir: None, fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None), open_gen: AtomicU64::new(0), loc_names: Mutex::new(None), loc_build: Mutex::new(()), actors_index: Mutex::new(None), actors_build: Mutex::new(()), score_port: None, fight_mod: None, fight_try: None, gate_try: crate::gate_try::GateTry::new() }
     }
 
     pub fn with_score_port(mut self, port: Option<u16>) -> Api {
@@ -679,6 +682,24 @@ impl Api {
         };
         let target: String = warp::target(&row);
         crate::recolor::execute(tools, &target, &op)
+    }
+
+    fn behavior_live(&self, j: &Json) -> Hr<Json> {
+        let no = |m: &str| Fail::new(409, m);
+        if !(self.desktop && self.look) {
+            return Err(no("this program isn't looking for a running game"));
+        }
+        let tools: &P = self.tools.as_deref().ok_or_else(|| no(warp::NEEDS_TOOLS))?;
+        if !warp::ls4ctl_of(tools).is_file() {
+            return Err(no("live behavior debugging needs tools/game/ls4ctl.py"));
+        }
+        let op: crate::fight_live::Op = crate::fight_live::parse(j)?;
+        let (row, _): (Row, String) = self.game_ctl(false)?;
+        let Ok(_guard) = self.behavior_live.try_lock() else {
+            return Err(no("a live behavior command is already running"));
+        };
+        let target: String = warp::target(&row);
+        crate::fight_live::execute(tools, &target, &op)
     }
 
     fn skin_live(&self, j: &Json) -> Hr<Json> {
@@ -2127,6 +2148,7 @@ impl Api {
                 Answer::json(&crate::ui_editor::post(&data, mk, &j))
             }
             "/api/behavior/check" => fought(crate::fight::check(self.fight_game().as_deref(), self.remake_dir().as_deref(), j.get("recipe").ok_or_else(|| Fail::bad("give the recipe"))?)?),
+            "/api/behavior/live" => Answer::json(&self.behavior_live(&j)?),
             "/api/behavior/save" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
                     return Err(Fail::deny("a behavior is saved from this program's own page only"));
@@ -3170,6 +3192,45 @@ mod tests {
             r#"{"op":"get","key":"bad"}"#,
             r#"{"op":"spawn","kind":"--age"}"#,
             r#"{"op":"set","key":"1.2","param":"scale","value":99}"#,
+        ] {
+            assert_eq!(post(&a, &[own], bad).0, 400, "{bad}");
+        }
+        let _ = std::fs::remove_dir_all(&empty);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn behavior_live_enforces_origin_tools_and_input_validation() {
+        let post = |a: &Api, heads: &[(&str, &str)], b: &str| {
+            let mut h: Vec<(&str, &str)> = vec![("content-type", "application/json")];
+            h.extend_from_slice(heads);
+            let o: Answer = a.answer(&rq("POST", "/api/behavior/live", &h, b));
+            (o.status, String::from_utf8(o.body).unwrap())
+        };
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        assert_eq!(post(&Api::new(false, false), &[own], r#"{"op":"ai","key":"103.1"}"#).0, 404);
+        let empty: PB = std::env::temp_dir().join(format!("ootrr-devtools-api-empty-bl-{}", std::process::id()));
+        std::fs::create_dir_all(&empty).unwrap();
+        let no_look: Api = Api::new(false, false).with_longshot_mod(Some(empty.clone()));
+        assert_eq!(post(&no_look, &[], "{}").0, 403);
+        assert_eq!(post(&no_look, &[("origin", "https://evil.example")], "{}").0, 403);
+        let no_ct: Answer = no_look.answer(&rq("POST", "/api/behavior/live", &[own, ("content-type", "text/plain")], "{}"));
+        assert_eq!(no_ct.status, 415);
+        let (st, t): (u16, String) = post(&no_look, &[own], r#"{"op":"ai","key":"103.1"}"#);
+        assert!(st == 409 && t.contains("isn't looking"), "{st} {t}");
+        let d: PB = tools_dir("behavior-live");
+        let (st, t): (u16, String) = post(&Api::new(true, true).with_longshot_mod(Some(d.clone())), &[own], r#"{"op":"ai","key":"103.1"}"#);
+        assert!(st == 409 && t.contains("ls4ctl.py"), "{st} {t}");
+        let ctl: PB = warp::ls4ctl_of(&d);
+        std::fs::create_dir_all(ctl.parent().unwrap()).unwrap();
+        std::fs::write(&ctl, "x").unwrap();
+        let a: Api = Api::new(true, true).with_longshot_mod(Some(d.clone()));
+        for bad in [
+            r#"{}"#,
+            r#"{"op":"bad","key":"103.1"}"#,
+            r#"{"op":"ai","key":"bad"}"#,
+            r#"{"op":"step","key":"103.1","frames":99}"#,
+            r#"{"op":"invoke_verb","key":"103.1","verb":999}"#,
         ] {
             assert_eq!(post(&a, &[own], bad).0, 400, "{bad}");
         }

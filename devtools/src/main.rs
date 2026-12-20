@@ -33,6 +33,7 @@ mod enemies;
 mod export;
 mod eventflow;
 mod fight;
+mod fight_live;
 mod fight_mod;
 mod fight_try;
 mod files;
