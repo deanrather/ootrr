@@ -12989,96 +12989,112 @@
     "cannot_be_used_reason": null
   },
   "extra/gate_02": {
-    "source": "extra",
-    "setting": "enemy_gates",
-    "map": "DeathMountainTrail",
-    "room": null,
-    "module": null,
-    "timed": false,
-    "opens": {
-      "locations": [
-        "DMT GS Bean Patch"
-      ],
-      "exits": [
-        "Kak Behind Gate -> Death Mountain",
-        "Death Mountain -> Dodongos Cavern Beginning",
-        "Death Mountain -> DMT Storms Grotto"
-      ],
-      "entries": []
-    },
-    "watches": [
-      {
-        "placement": "extra/gate/02/0",
-        "reads": [
-          "Dead",
-          "Logic_Alive"
-        ],
-        "counted": true
-      },
-      {
-        "placement": "extra/hand/bc73028cc4225622",
-        "reads": [
-          "Dead",
-          "Logic_Alive"
-        ],
-        "counted": true
-      }
-    ],
-    "targets": [
-      {
-        "kind": "wall",
-        "style": "enemy_barrier_08",
-        "name": "the Death Mountain Trail below the Dodongo's Cavern path",
-        "map": "DeathMountainTrail_Child",
-        "walls": [
-          [
-            [
-              -53.67,
-              107.73,
-              -2.52
-            ],
-            [
-              -47.8,
-              108.41,
-              0.2
-            ]
-          ]
-        ],
-        "sink": 0.0,
-        "radius": 10.0,
-        "loose": [],
-        "scale": 1.0,
-        "closed_forest_only": false
-      }
-    ],
-    "locks": [],
-    "can_have": {
-      "enemies": {
-        "guard_kind": "Enemy_C_Dodongo",
-        "more_kind": null,
-        "zone": {
-          "center": [
-            -53.66,
-            104.8,
-            5.08
-          ],
-          "half": [
-            6.32,
-            0.69
-          ],
-          "height": 8.0,
-          "yaw": 0.0
-        }
-      }
-    },
-    "can_be_swapped": true,
-    "cannot_be_swapped_reason": null,
-    "challenge": null,
-    "special": null,
-    "beyond_dungeon_door": true,
-    "can_be_used": true,
-    "cannot_be_used_reason": null
+  "source": "extra",
+  "setting": "enemy_gates",
+  "map": "DeathMountainTrail",
+  "room": null,
+  "module": null,
+  "timed": false,
+  "opens": {
+   "locations": [
+    "DMT GS Bean Patch"
+   ],
+   "exits": [
+    "Kak Behind Gate -> Death Mountain",
+    "Death Mountain -> Dodongos Cavern Beginning",
+    "Death Mountain -> DMT Storms Grotto"
+   ],
+   "entries": []
   },
+  "watches": [
+   {
+    "placement": "extra/gate/02/0",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   },
+   {
+    "placement": "extra/hand/bc73028cc4225622",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   },
+   {
+    "placement": "8add6f0553f419f3",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   },
+   {
+    "placement": "1c14d73d90a28b79",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   }
+  ],
+  "targets": [
+   {
+    "kind": "wall",
+    "style": "enemy_barrier_08",
+    "name": "DMT Lowwer",
+    "map": "DeathMountainTrail_Child",
+    "walls": [
+     [
+      [
+       -53.67,
+       107.73,
+       -2.52
+      ],
+      [
+       -47.8,
+       108.41,
+       0.2
+      ]
+     ]
+    ],
+    "sink": 0.0,
+    "radius": 10.0,
+    "loose": [],
+    "scale": 1.0,
+    "closed_forest_only": false
+   }
+  ],
+  "locks": [],
+  "can_have": {
+   "enemies": {
+    "guard_kind": "Enemy_C_Dodongo",
+    "more_kind": null,
+    "zone": {
+     "center": [
+      -53.66,
+      104.8,
+      5.08
+     ],
+     "half": [
+      6.32,
+      0.69
+     ],
+     "height": 8.0,
+     "yaw": 0.0
+    }
+   }
+  },
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null,
+  "challenge": null,
+  "special": null,
+  "beyond_dungeon_door": true,
+  "can_be_used": true,
+  "cannot_be_used_reason": null
+ },
   "extra/gate_03": {
     "source": "extra",
     "setting": "enemy_gates",
@@ -13339,260 +13355,196 @@
     "cannot_be_used_reason": null
   },
   "extra/gate_06": {
-    "source": "extra",
-    "setting": "enemy_gates",
-    "map": "KokiriForest",
-    "room": null,
-    "module": null,
-    "timed": false,
-    "opens": {
-      "locations": [],
-      "exits": [
-        "Kokiri Forest -> KF Outside Deku Tree"
+  "source": "extra",
+  "setting": "enemy_gates",
+  "map": "KokiriForest",
+  "room": null,
+  "module": null,
+  "timed": false,
+  "opens": {
+   "locations": [],
+   "exits": [
+    "Kokiri Forest -> KF Outside Deku Tree"
+   ],
+   "entries": []
+  },
+  "watches": [
+   {
+    "placement": "2aeff97ee0b5388c",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   },
+   {
+    "placement": "fc29187ae9e8945e",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   },
+   {
+    "placement": "dceee037348031ea",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   }
+  ],
+  "targets": [
+   {
+    "kind": "wall",
+    "style": "enemy_barrier_08",
+    "name": "the path from Kokiri Forest to the Deku Tree",
+    "map": "KokiriForest_Child",
+    "walls": [
+     [
+      [
+       45.09,
+       113.77,
+       -26.27
       ],
-      "entries": []
-    },
-    "watches": [
-      {
-        "placement": "2aeff97ee0b5388c",
-        "reads": [
-          "Dead",
-          "Logic_Alive"
-        ],
-        "counted": true
-      },
-      {
-        "placement": "fc29187ae9e8945e",
-        "reads": [
-          "Dead",
-          "Logic_Alive"
-        ],
-        "counted": true
-      }
+      [
+       45.43,
+       112.83,
+       -19.5
+      ]
+     ]
     ],
-    "targets": [
-      {
-        "kind": "wall",
-        "style": "enemy_barrier_08",
-        "name": "the path from Kokiri Forest to the Deku Tree",
-        "map": "KokiriForest_Child",
-        "walls": [
-          [
-            [
-              45.09,
-              113.77,
-              -26.27
-            ],
-            [
-              45.43,
-              112.83,
-              -19.5
-            ]
-          ]
-        ],
-        "sink": 0.0,
-        "radius": 10.0,
-        "loose": [],
-        "scale": 1.0,
-        "closed_forest_only": true,
-        "spot": [
-          38.26,
-          113.25,
-          -17.34
-        ]
-      }
-    ],
-    "locks": [],
-    "can_have": {
-      "enemies": {
-        "guard_kind": null,
-        "more_kind": null,
-        "zone": {
-          "center": [
-            38.26,
-            112.25,
-            -17.34
-          ],
-          "half": [
-            3.271854,
-            10.0
-          ],
-          "height": 8.0,
-          "yaw": 0.0
-        }
-      }
-    },
-    "can_be_swapped": true,
-    "cannot_be_swapped_reason": null,
-    "challenge": null,
-    "special": null,
-    "beyond_dungeon_door": true,
-    "can_be_used": true,
-    "cannot_be_used_reason": null
+    "sink": 0.0,
+    "radius": 10.0,
+    "loose": [],
+    "scale": 1.0,
+    "closed_forest_only": true,
+    "spot": [
+     38.26,
+     113.25,
+     -17.34
+    ]
+   }
+  ],
+  "locks": [],
+  "can_have": {
+   "enemies": {
+    "guard_kind": null,
+    "more_kind": null,
+    "zone": {
+     "center": [
+      37.04,
+      112.25,
+      -13.42
+     ],
+     "half": [
+      0.5,
+      5.07
+     ],
+     "height": 8.0,
+     "yaw": -2.01
+    }
+   }
   },
-  "extra/gate_07": {
-    "source": "extra",
-    "setting": "enemy_gates",
-    "map": "LostWood",
-    "room": null,
-    "module": null,
-    "timed": false,
-    "opens": null,
-    "watches": [
-      {
-        "placement": "extra/gate/07/0",
-        "reads": [
-          "Dead",
-          "Logic_Alive"
-        ],
-        "counted": true
-      }
-    ],
-    "targets": [
-      {
-        "kind": "wall",
-        "style": "enemy_barrier_08",
-        "name": "the Lost Woods, east passage",
-        "map": "LostWood_Child",
-        "walls": [
-          [
-            [
-              28.81,
-              100.18,
-              -50.21
-            ],
-            [
-              28.86,
-              100.23,
-              -45.78
-            ]
-          ]
-        ],
-        "sink": 0.0,
-        "radius": 10.0,
-        "loose": [],
-        "scale": 1.0,
-        "closed_forest_only": false
-      }
-    ],
-    "locks": [],
-    "can_have": {
-      "enemies": {
-        "guard_kind": "Enemy_Wolfos",
-        "more_kind": null,
-        "zone": {
-          "center": [
-            19.39,
-            98.67,
-            -48.13
-          ],
-          "half": [
-            5.830385,
-            10.0
-          ],
-          "height": 8.0,
-          "yaw": 0.0
-        }
-      }
-    },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs fixing: held in gates.rs (HELD = [7]), never built or played; trace when it is released",
-    "challenge": null,
-    "special": null,
-    "can_be_used": false,
-    "cannot_be_used_reason": "needs fixing: held in gates.rs (HELD = [7]), never built or played; trace when it is released"
-  },
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null,
+  "challenge": null,
+  "special": null,
+  "beyond_dungeon_door": true,
+  "can_be_used": true,
+  "cannot_be_used_reason": null
+ },
   "extra/gate_09": {
-    "source": "extra",
-    "setting": "enemy_gates",
-    "map": "LostWood",
-    "room": null,
-    "module": null,
-    "timed": false,
-    "opens": {
-      "locations": [],
-      "exits": [
-        "Kokiri Forest -> Lost Woods"
-      ],
-      "entries": []
-    },
-    "watches": [
-      {
-        "placement": "extra/gate/09/0",
-        "reads": [
-          "Dead",
-          "Logic_Alive"
-        ],
-        "counted": true
-      }
-    ],
-    "targets": [
-      {
-        "kind": "wall",
-        "style": "enemy_barrier_08",
-        "name": "the Lost Woods, both doors of the small room",
-        "map": "LostWood_Child",
-        "walls": [
-          [
-            [
-              -4.49,
-              100.3,
-              2.16
-            ],
-            [
-              -4.45,
-              100.19,
-              -2.56
-            ]
-          ],
-          [
-            [
-              4.48,
-              100.26,
-              -1.96
-            ],
-            [
-              4.52,
-              100.26,
-              2.08
-            ]
-          ]
-        ],
-        "sink": 0.0,
-        "radius": 10.0,
-        "loose": [],
-        "scale": 1.0,
-        "closed_forest_only": false
-      }
-    ],
-    "locks": [],
-    "can_have": {
-      "enemies": {
-        "guard_kind": "Enemy_Stalfos",
-        "more_kind": null,
-        "zone": {
-          "center": [
-            0.0,
-            98.87,
-            -0.5
-          ],
-          "half": [
-            0.88258606,
-            10.0
-          ],
-          "height": 8.0,
-          "yaw": 0.0
-        }
-      }
-    },
-    "can_be_swapped": true,
-    "cannot_be_swapped_reason": null,
-    "challenge": null,
-    "special": null,
-    "shut_in": true,
-    "can_be_used": true,
-    "cannot_be_used_reason": null
+  "source": "extra",
+  "setting": "enemy_gates",
+  "map": "LostWood",
+  "room": null,
+  "module": null,
+  "timed": false,
+  "opens": {
+   "locations": [],
+   "exits": [
+    "Kokiri Forest -> Lost Woods"
+   ],
+   "entries": []
   },
+  "watches": [
+   {
+    "placement": "extra/gate/09/0",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   }
+  ],
+  "targets": [
+   {
+    "kind": "wall",
+    "style": "enemy_barrier_08",
+    "name": "the Lost Woods, both doors of the small room",
+    "map": "LostWood_Child",
+    "walls": [
+     [
+      [
+       -4.49,
+       100.3,
+       2.16
+      ],
+      [
+       -4.45,
+       100.19,
+       -2.56
+      ]
+     ],
+     [
+      [
+       4.48,
+       100.26,
+       -1.96
+      ],
+      [
+       4.52,
+       100.26,
+       2.08
+      ]
+     ]
+    ],
+    "sink": 0.0,
+    "radius": 10.0,
+    "loose": [],
+    "scale": 1.0,
+    "closed_forest_only": false
+   }
+  ],
+  "locks": [],
+  "can_have": {
+   "enemies": {
+    "guard_kind": "Enemy_Stalfos",
+    "more_kind": null,
+    "zone": {
+     "center": [
+      0.39,
+      98.87,
+      1.05
+     ],
+     "half": [
+      4.77,
+      0.5
+     ],
+     "height": 8.0,
+     "yaw": 0.0
+    }
+   }
+  },
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null,
+  "challenge": null,
+  "special": null,
+  "shut_in": true,
+  "can_be_used": true,
+  "cannot_be_used_reason": null
+ },
   "extra/gate_11": {
     "source": "extra",
     "setting": "enemy_gates",
@@ -14743,94 +14695,94 @@
     "cannot_be_used_reason": null
   },
   "extra/gate_25": {
-    "source": "extra",
-    "setting": "enemy_gates",
-    "map": "DeathMountainTrail",
-    "room": null,
-    "module": null,
-    "timed": false,
-    "opens": {
-      "locations": [],
-      "exits": [
-        "Death Mountain -> Death Mountain Summit"
+  "source": "extra",
+  "setting": "enemy_gates",
+  "map": "DeathMountainTrail",
+  "room": null,
+  "module": null,
+  "timed": false,
+  "opens": {
+   "locations": [],
+   "exits": [
+    "Death Mountain -> Death Mountain Summit"
+   ],
+   "entries": []
+  },
+  "watches": [
+   {
+    "placement": "extra/hand/cf25d326b9b9f10e",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   },
+   {
+    "placement": "extra/hand/795910bb56ba2d44",
+    "reads": [
+     "Dead",
+     "Logic_Alive"
+    ],
+    "counted": true
+   }
+  ],
+  "targets": [
+   {
+    "kind": "wall",
+    "style": "enemy_barrier_08",
+    "name": "DMT Upper",
+    "map": "DeathMountainTrail_Child",
+    "walls": [
+     [
+      [
+       -11.84,
+       156.88,
+       -46.18
       ],
-      "entries": []
-    },
-    "watches": [
-      {
-        "placement": "extra/hand/cf25d326b9b9f10e",
-        "reads": [
-          "Dead",
-          "Logic_Alive"
-        ],
-        "counted": true
-      },
-      {
-        "placement": "extra/hand/795910bb56ba2d44",
-        "reads": [
-          "Dead",
-          "Logic_Alive"
-        ],
-        "counted": true
-      }
+      [
+       -17.49,
+       156.73,
+       -46.49
+      ]
+     ]
     ],
-    "targets": [
-      {
-        "kind": "wall",
-        "style": "enemy_barrier_08",
-        "name": "DMT Upper",
-        "map": "DeathMountainTrail_Child",
-        "walls": [
-          [
-            [
-              -11.84,
-              156.88,
-              -46.18
-            ],
-            [
-              -17.49,
-              156.73,
-              -46.49
-            ]
-          ]
-        ],
-        "sink": 0.0,
-        "radius": 10.0,
-        "loose": [],
-        "scale": 1.0,
-        "closed_forest_only": false,
-        "spot": [
-          -17.77,
-          153.34,
-          -37.04
-        ]
-      }
-    ],
-    "locks": [],
-    "can_have": {
-      "enemies": {
-        "guard_kind": "Enemy_C_Dodongo",
-        "more_kind": null,
-        "zone": {
-          "center": [
-            -17.69,
-            152.34,
-            -40.54
-          ],
-          "half": [
-            5.89,
-            1.31
-          ],
-          "height": 8.0,
-          "yaw": 0.0
-        }
-      }
-    },
-    "can_be_swapped": true,
-    "cannot_be_swapped_reason": null,
-    "challenge": null,
-    "special": null,
-    "can_be_used": true,
-    "cannot_be_used_reason": null
-  }
+    "sink": 0.0,
+    "radius": 10.0,
+    "loose": [],
+    "scale": 1.0,
+    "closed_forest_only": false,
+    "spot": [
+     -17.77,
+     153.34,
+     -37.04
+    ]
+   }
+  ],
+  "locks": [],
+  "can_have": {
+   "enemies": {
+    "guard_kind": "Enemy_C_Dodongo",
+    "more_kind": null,
+    "zone": {
+     "center": [
+      -17.69,
+      152.34,
+      -40.54
+     ],
+     "half": [
+      5.89,
+      1.31
+     ],
+     "height": 8.0,
+     "yaw": 0.0
+    }
+   }
+  },
+  "can_be_swapped": true,
+  "cannot_be_swapped_reason": null,
+  "challenge": null,
+  "special": null,
+  "can_be_used": true,
+  "cannot_be_used_reason": null
+ }
 }
