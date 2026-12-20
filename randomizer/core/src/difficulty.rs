@@ -184,6 +184,7 @@ pub struct Opts {
     pub one_hit: bool,
     pub visible: bool,
     pub forest_open: bool,
+    pub market_open: bool,
     pub shops: bool,
     pub mido_gone: bool,
     pub entrances: gates::Shuffle,
@@ -193,7 +194,7 @@ pub struct Opts {
 
 impl Default for Opts {
     fn default() -> Opts {
-        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: false, random_sizes: false, one_hit: false, visible: false, fuses: false, mega_like: false, volvagia: false, forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off }
+        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: false, random_sizes: false, one_hit: false, visible: false, fuses: false, mega_like: false, volvagia: false, forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off }
     }
 }
 
@@ -215,7 +216,7 @@ impl Opts {
         if !self.gates {
             return Vec::new();
         }
-        gates::all().iter().filter(|g| !g.held &&gates::active(g, self.forest_open, self.mido_gone, self.entrances)).copied().collect()
+        gates::all().iter().filter(|g| !g.held && !(self.market_open && g.id == gates::MARKET_EXIT) && gates::active(g, self.forest_open, self.mido_gone, self.entrances)).copied().collect()
     }
 
     pub fn gates(&self) -> bool {
@@ -365,6 +366,9 @@ impl Opts {
             if let Some(n) = gates::shuffle_note(self.entrances) {
                 out.push(n);
             }
+            if self.market_open && self.entrances != gates::Shuffle::Wide {
+                out.push("Because you start as an adult behind a closed Door of Time with Enemy Souls on, the ruined Market south entrance gate is left out so its guard cannot lock you inside.".to_string());
+            }
         }
         out
     }
@@ -405,8 +409,9 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
             false
         })
     };
-    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: flag(MINIBOSSES_ANYWHERE), random_sizes: flag(RANDOM_SIZES), one_hit: flag(ONE_HIT), visible: false, fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off };
+    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: flag(MINIBOSSES_ANYWHERE), random_sizes: flag(RANDOM_SIZES), one_hit: flag(ONE_HIT), visible: false, fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off };
     let forest_open: bool = chosen(s.text(FOREST), bad).map(|t| t == "open").unwrap_or(true);
+    let market_open: bool = s.text(crate::start_age::SETTING).map(|t| t == "adult").unwrap_or(false) && s.text(crate::door_gate::SETTING).map(|t| t != crate::door_gate::OPEN).unwrap_or(false) && s.flag(crate::enemy_souls::SETTING).unwrap_or(false);
     let entrances: gates::Shuffle = chosen(s.text(ENTRANCES), bad).map(|t| gates::Shuffle::from_setting(t)).unwrap_or(gates::Shuffle::Wide);
     let shops: bool = chosen(s.text(crate::shops::plan::SETTING), bad).map(|t| t != "off").unwrap_or(false);
     let closed: bool = s.text(FOREST).map(|t| t == "closed").unwrap_or(true);
@@ -423,7 +428,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
     let timers: i64 = chosen(s.text(timers::SETTING), bad).and_then(timers::percent).unwrap_or(NORMAL);
     let insanity: crate::slice::support::Mode = crate::enemy_insanity::plan::read(s, bad);
     let visible: bool = chosen(s.text(INVISIBLE), bad).is_some_and(|t| t == invisible::NONE);
-    Opts { extra, mix, groups, timers, encounters: extra > 0, forest_open, mido_gone, entrances, shops, insanity, visible, ..o }
+    Opts { extra, mix, groups, timers, encounters: extra > 0, forest_open, market_open, mido_gone, entrances, shops, insanity, visible, ..o }
 
 }
 
@@ -1185,6 +1190,23 @@ mod tests {
         assert!(o.entrances == gates::Shuffle::Wide && !o.gates());
         let off: Opts = Opts { gates: false, ..Opts::default() };
         assert!(off.gate_list().is_empty() && !off.any() && off.notes().is_empty());
+    }
+
+    #[test]
+    fn bug_adult_behind_closed_door_with_enemy_souls_leaves_out_market_exit_gate() {
+        let mut s: Settings = Settings::default();
+        s.set(GATES, Value::Bool(true)).unwrap();
+        s.set(crate::start_age::SETTING, Value::s("adult")).unwrap();
+        s.set(crate::door_gate::SETTING, Value::s(crate::door_gate::SONG_ONLY)).unwrap();
+        s.set(crate::enemy_souls::SETTING, Value::Bool(true)).unwrap();
+        let mut bad: Vec<String> = Vec::new();
+        let o: Opts = read(&s, &mut bad);
+        assert!(bad.is_empty() && o.market_open);
+        assert!(o.gate_list().iter().all(|g| g.id != gates::MARKET_EXIT));
+        assert!(o.notes().iter().any(|n| n.contains("ruined Market south entrance gate")));
+        s.set(crate::door_gate::SETTING, Value::s(crate::door_gate::OPEN)).unwrap();
+        let open: Opts = read(&s, &mut bad);
+        assert!(!open.market_open && open.gate_list().iter().any(|g| g.id == gates::MARKET_EXIT));
     }
 
     #[test]

@@ -49,4 +49,18 @@ mod tests {
             assert!(!p.values.iter().any(|(k, _)| k == crate::slice::no_logic::SETTING), "{} uses no_logic", p.id);
         }
     }
+
+    #[test]
+    fn bug_max_presets_generate_fast_on_previously_timing_out_seeds() {
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let all: Vec<Preset> = builtin().unwrap();
+        let o: crate::slice::generate::GenOpts = crate::slice::generate::GenOpts { limit: Some(std::time::Duration::from_secs(15)), ..Default::default() };
+        for id in ["max_rando", "max_difficulty", "max_rando_and_difficulty"] {
+            let p: &Preset = all.iter().find(|x| x.id == id).unwrap();
+            let s: Settings = p.apply(&Settings::default()).unwrap();
+            for seed in ["1", "2", "10", "12", "15", "12345", "Kokiri Forest"] {
+                crate::slice::generate::generate_data(&d, &s, seed, &o).unwrap_or_else(|e| panic!("{id} / {seed}: {e}"));
+            }
+        }
+    }
 }
