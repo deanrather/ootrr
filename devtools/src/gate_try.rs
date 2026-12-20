@@ -7,11 +7,15 @@ use std::thread;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ootrr_core::TITLE_ID;
+use ootrr_core::custom_enemies as ce;
+use ootrr_core::difficulty::gates::LEEVER_GIANT;
 use ootrr_core::enemy_rando::data as ed;
 use ootrr_core::enemy_souls::Mode as SoulsMode;
 use ootrr_core::gates::build::{Gate, build, stage_in};
 use ootrr_core::json::{self as jn, Json};
+use ootrr_core::modpack::Pack;
 use ootrr_core::romfs::Romfs;
+use ootrr_core::rsizetable::{self, Rst};
 use ootrr_core::staging::{self, Out};
 
 const MOD_NAME: &str = "gate-try";
@@ -230,7 +234,21 @@ fn build_gate_mod(req: &ReqSpec, map: &str, load_dir: &P) -> Result<(PB, usize),
     let mut rf: Romfs = Romfs::open(&req.romfs).map_err(|e| format!("open romfs: {e}"))?;
     let none = |_p: &str| -> Option<Vec<u8>> { None };
     let (outs, _): (Vec<Out>, _) = stage_in(&mut rf, &none, &d, &picked, &Map::new(), SoulsMode::Off).map_err(|e| format!("stage gates: {e}"))?;
-    staging::commit(&mut rf, load_dir, MOD_NAME, &outs, None).map_err(|e| format!("write mod: {e}"))?;
+    let giant: bool = picked.iter().any(|g| g.new_kind == LEEVER_GIANT || g.spot_kinds.iter().any(|k| k == LEEVER_GIANT));
+    let custom: ce::Placed = ce::scan_placed(&mut rf, &outs, giant, false).map_err(|e| format!("scan custom enemies: {e}"))?;
+    let pk: Pack = Pack::create(load_dir, TITLE_ID, MOD_NAME).map_err(|e| format!("create mod pack: {e}"))?;
+    let mut rst: Option<Rst> = Some(rsizetable::load(&mut rf).map_err(|e| format!("load size table: {e}"))?);
+    for x in &outs {
+        pk.write_romfs(&x.path, &x.z).map_err(|e| format!("write {}: {e}", x.path))?;
+        if let Some(t) = rst.as_mut() {
+            staging::grow_out(&mut rf, t, x).map_err(|e| format!("size {}: {e}", x.path))?;
+        }
+    }
+    ce::write_placed(&mut rf, &pk, &mut rst, &custom, false).map_err(|e| format!("write custom enemies: {e}"))?;
+    if let Some(t) = rst {
+        let z: Vec<u8> = t.to_zs().map_err(|e| format!("encode size table: {e}"))?;
+        pk.write_romfs(rsizetable::TABLE_PATH, &z).map_err(|e| format!("write size table: {e}"))?;
+    }
     fs::write(mod_dir.join("mod.toml"), mod_toml_text()).map_err(|e| format!("write mod.toml: {e}"))?;
     Ok((mod_dir, picked.len()))
 }
