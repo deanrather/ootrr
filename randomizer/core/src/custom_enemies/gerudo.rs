@@ -1,23 +1,16 @@
-use super::floormaster_mini::{file, rename, repoint, stem};
-use crate::custom_enemies::readback as rb;
-use crate::ainb::{retitle, Ainb};
 use crate::byml::{Byml, Node};
-use crate::difficulty::hook::SWITCH;
 pub use crate::custom_enemies::pack::{actor_file, pack_of, table_file};
-use crate::custom_enemies::pack::{self, current, work, Made};
+use crate::custom_enemies::pack::{self, Made};
 use crate::difficulty::respawn;
 use crate::error::{Error as E, Res};
-use crate::flow_locations::dict_id;
+use crate::fight::apply as fa;
+use crate::fight::recipe::{parse, Recipe};
 use crate::modpack::Pack;
-use crate::pickup_pack::rows::{ACTOR_INFO, GAME_ACTOR_INFO};
-use crate::pickup_pack::sizes::{file_size, FILE_MARGIN};
-use crate::pickup_pack::tag::{Table, TAG};
-use crate::pickup_pack::PACK_DICT;
+use crate::pickup_pack::sizes::FILE_MARGIN;
 use crate::romfs::Romfs;
 use crate::rsizetable::{self, Rst};
 use crate::sarc::{self, Entry};
 use crate::staging::Out;
-use crate::zs;
 
 pub const BASE: &str = "Enemy_MiddleBoss_GerudoThief";
 pub const CLASS: &str = "Enemy_C_Gerudo";
@@ -33,6 +26,12 @@ pub const PERC_KEY: &str = "PerceptionReceiverRef";
 pub const PERC_BASE: &str = "Component/PerceptionReceiverParam/EnemyBaseOnlySystemOnlyPlayer.game__component__PerceptionReceiverParam.bgyml";
 pub const PERC_CLONE: &str = "Component/PerceptionReceiverParam/Enemy_C_Gerudo.game__component__PerceptionReceiverParam.bgyml";
 pub const PERC_RANGE: f32 = 30.0;
+pub const PERC_ANGLE: f32 = 180.0;
+pub const COMMON_KEY: &str = "EnemyCommonParam";
+pub const COMMON_BASE: &str = "GameParameter/EnemyCommonParam/Enemy_MiddleBoss_GerudoThief.game__enemy__EnemyCommonParam.bgyml";
+pub const COMMON_CLONE: &str = "GameParameter/EnemyCommonParam/Enemy_C_Gerudo.game__enemy__EnemyCommonParam.bgyml";
+pub const IDLE_WAIT: u32 = 3_229_853_217;
+pub const IDLE_BATTLE: u32 = 860_217_336;
 pub const DEATH_BASE: &str = "Component/DeathParam/Enemy_MiddleBoss_GerudoThief.game__component__DeathParam.bgyml";
 pub const DEATH_CLONE: &str = "Component/DeathParam/Enemy_C_Gerudo.game__component__DeathParam.bgyml";
 pub const PROCEDURES: &str = "DeathProcedures";
@@ -60,8 +59,8 @@ pub const BSA_CLONE: &str = "Component/BSAParam/Enemy_C_Gerudo.game__component__
 pub const BSA_KEY: &str = "BSARef";
 pub const ARREST: &str = "IsRequestArrestEvent";
 pub const SET_BOOL: &str = "ExecuteBlackboardSetBool";
-pub const IDLE: &str = "ExecuteGenericDummyAction";
 pub const NO_RECORD: &str = "IsSetBoolGameDataRecordingDeath";
+const RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_Gerudo.json");
 
 pub fn base_of(g: &str) -> Option<&'static str> {
     (g == CLASS).then_some(BASE)
@@ -75,15 +74,11 @@ pub fn thief(g: &str) -> bool {
     g == CLASS || g.contains(FAMILY)
 }
 
-pub fn among_thieves(map: &str) -> bool {
-    crate::enemy_rando::data::data().map_or(true, |d| d.placements.iter().any(|p| p.kind.contains(FAMILY) && map.starts_with(p.map.as_str())))
-}
-
 pub fn boss_file(name: &str) -> String {
     format!("Game/DungeonBossCommonParam/{name}_01.game__enemy__DungeonBossCommonParam.bgyml")
 }
 
-pub fn own() -> [String; 11] {
+pub fn own() -> [String; 12] {
     [
         actor_file(CLASS),
         table_file(CLASS),
@@ -93,6 +88,7 @@ pub fn own() -> [String; 11] {
         DROP_TABLE_CLONE.to_string(),
         DROP_SUB_CLONE.to_string(),
         PERC_CLONE.to_string(),
+        COMMON_CLONE.to_string(),
         SPIN_CLONE.to_string(),
         ACTION_ROOT_CLONE.to_string(),
         BSA_CLONE.to_string(),
@@ -105,79 +101,6 @@ pub fn death_table_of(name: &str) -> String {
 
 pub fn death_table() -> String {
     death_table_of(CLASS)
-}
-
-fn get<'a>(es: &'a [Entry], p: &str) -> Res<&'a Entry> {
-    es.iter().find(|e| e.name == p).ok_or_else(|| E::Msg(format!("gerudo fighter: the {BASE} pack has no {p}, the game files differ")))
-}
-
-fn comps(y: &mut Byml) -> Res<&mut Node> {
-    y.root.get_mut("Components").ok_or(E::Format("gerudo fighter: a parameter file has no Components"))
-}
-
-fn expect(n: &Node, k: &str, want: &str) -> Res<()> {
-    let have: &str = n.get(k).and_then(|v| v.as_str()).unwrap_or("");
-    if have != want {
-        return Err(E::Msg(format!("gerudo fighter: {k} holds {have} and not {want}, the game files differ")));
-    }
-    Ok(())
-}
-
-pub fn actor_param(base: &[u8]) -> Res<Vec<u8>> {
-    let mut y: Byml = Byml::parse(base)?;
-    let c: &mut Node = comps(&mut y)?;
-    expect(c, "GameParameterTableRef", &format!("?{}", table_file(BASE)))?;
-    expect(c, DEATH_KEY, &format!("?{DEATH_BASE}"))?;
-    expect(c, DROP_KEY, &format!("?{DROP_PARAM_BASE}"))?;
-    let mut inner: Node = Node::Map(Vec::new());
-    inner.set(DROP_KEY, Node::Str(format!("?{DROP_PARAM_CLONE}")));
-    inner.set("BattlePresentationRef", Node::Str(SHOW.to_string()));
-    inner.set(DEATH_KEY, Node::Str(format!("?{DEATH_CLONE}")));
-    inner.set("GameParameterTableRef", Node::Str(format!("?{}", table_file(CLASS))));
-    inner.set(PERC_KEY, Node::Str(format!("?{PERC_CLONE}")));
-    inner.set(BSA_KEY, Node::Str(format!("?{BSA_CLONE}")));
-    y.root = Node::Map(vec![("$parent".to_string(), Node::Str(work(&actor_file(BASE)))), ("Components".to_string(), inner)]);
-    y.write()
-}
-
-pub fn table(base: &[u8]) -> Res<Vec<u8>> {
-    let mut y: Byml = Byml::parse(base)?;
-    let c: &mut Node = comps(&mut y)?;
-    expect(c, "DungeonBossCommonParam", &format!("?{}", boss_file(BASE)))?;
-    c.set("DungeonBossCommonParam", Node::Str(format!("?{}", boss_file(CLASS))));
-    y.write()
-}
-
-pub fn boss(base: &[u8]) -> Res<Vec<u8>> {
-    let mut y: Byml = Byml::parse(base)?;
-    let ev: &mut Node = y.root.get_mut(EVENTS).ok_or(E::Format("gerudo fighter: the boss parameters start no events, the game files differ"))?;
-    for k in KEYS {
-        let e: &mut Node = ev.get_mut(k).ok_or_else(|| E::Msg(format!("gerudo fighter: the boss parameters have no {k} event, the game files differ")))?;
-        if e.get("EventStartConditionType").is_none() || !e.set(EVENT_NAME, Node::Str(String::new())) {
-            return Err(E::Msg(format!("gerudo fighter: the {k} event has no start condition, the game files differ")));
-        }
-        if let Node::Map(m) = e {
-            m.retain(|(n, _)| n != DREAM_NAME);
-        }
-    }
-    y.write()
-}
-
-pub fn death(base: &[u8]) -> Res<Vec<u8>> {
-    let mut y: Byml = Byml::parse(base)?;
-    expect(&y.root, PROCEDURES, &work(&death_table_of(BASE)))?;
-    if !y.root.set(PROCEDURES, Node::Str(work(&death_table()))) {
-        return Err(E::Format("gerudo fighter: the thief death file is not a map"));
-    }
-    y.write()
-}
-
-pub fn perception(base: &[u8]) -> Res<Vec<u8>> {
-    let mut y: Byml = Byml::parse(base)?;
-    if !y.root.set("ForceSystemRange", Node::F32(PERC_RANGE)) {
-        return Err(E::Format("gerudo fighter: perception file is not a map"));
-    }
-    y.write()
 }
 
 pub fn cells(raw: &[u8]) -> Res<usize> {
@@ -218,113 +141,6 @@ pub fn procedures(raw: &[u8]) -> Res<Vec<u8>> {
     y.write()
 }
 
-pub fn rupee_item() -> Node {
-    Node::Map(vec![
-        ("BadLuckValueRate".to_string(), Node::F32(1.0)),
-        ("DropActorName".to_string(), Node::Str(format!("Work/Actor/{RUPEE}.engine__actor__ActorParam.gyml"))),
-        ("DropCreateCount".to_string(), Node::U32(RUPEE_COUNT)),
-        ("DropProbability".to_string(), Node::I32(100)),
-        ("IsReplace".to_string(), Node::Bool(true)),
-        ("MostDepletedResource".to_string(), Node::Arr(Vec::new())),
-        ("Type".to_string(), Node::U32(RUPEE_TYPE)),
-    ])
-}
-
-fn retarget(raw: &[u8], list: &str, to: &str, name: bool) -> Res<Vec<u8>> {
-    let mut y: Byml = Byml::parse(raw)?;
-    if !matches!(y.root.get(list), Some(Node::Arr(_))) {
-        return Err(E::Msg(format!("gerudo fighter: a drop file has no {list}, the game files differ")));
-    }
-    y.root.set(list, Node::Arr(vec![Node::Str(work(to))]));
-    if !name {
-        y.root.remove("DropTableName");
-    }
-    y.write()
-}
-
-pub fn drop_files(base: &[Entry], donor: &[Entry]) -> Res<Vec<Entry>> {
-    let sub: &Entry = donor.iter().find(|e| e.name == DROP_SUB_NONE).ok_or_else(|| E::Msg(format!("gerudo fighter: the {FROM} pack has no {DROP_SUB_NONE}, the game files differ")))?;
-    let mut out: Vec<Entry> = Vec::new();
-    out.push(Entry { name: DROP_PARAM_CLONE.to_string(), data: retarget(&get(base, DROP_PARAM_BASE)?.data, "DropTableResourceList", DROP_TABLE_CLONE, true)? });
-    out.push(Entry { name: DROP_TABLE_CLONE.to_string(), data: retarget(&get(base, DROP_TABLE_NONE)?.data, "SubTableList", DROP_SUB_CLONE, false)? });
-    let mut s: Byml = Byml::parse(&sub.data)?;
-    s.root.set("Items", Node::Arr(vec![rupee_item()]));
-    out.push(Entry { name: DROP_SUB_CLONE.to_string(), data: s.write()? });
-    Ok(out)
-}
-
-pub fn spin(raw: &[u8]) -> Res<Vec<u8>> {
-    let mut a: Ainb = Ainb::parse(raw)?;
-    let sets: Vec<usize> = a.find_els(SET_BOOL).into_iter().filter(|i| a.prop_str(*i, "BlackboardKey") == Some(ARREST)).collect();
-    let [set] = sets.as_slice() else {
-        return Err(E::Format("gerudo fighter: the spin attack does not set the arrest request once, the game files differ"));
-    };
-    let (p, pos): (usize, usize) = a.parent_of(*set).map_err(|_| E::Format("gerudo fighter: the arrest request has no single parent, the game files differ"))?;
-    let kids: Vec<usize> = a.params[p].group(2).iter().map(|k| k.a as usize).collect();
-    let [x, y] = kids.as_slice() else {
-        return Err(E::Format("gerudo fighter: the node above the arrest request is not a two way switch, the game files differ"));
-    };
-    let other: usize = if *x == *set { *y } else { *x };
-    if a.el_type(p) != SWITCH || a.el_name(other) != IDLE {
-        return Err(E::Format("gerudo fighter: the arrest request is not behind a switch with an idle other side, the game files differ"));
-    }
-    a.params[p].plugs[pos].a = other as u32;
-    retitle(&mut a, stem(SPIN_CLONE));
-    rb::sound(&a, format_args!("gerudo fighter: the spin attack graph: "), "; ")?;
-    rb::graph(&a, rb::Keep::Params, E::Format("gerudo fighter: the written spin attack graph does not read back"))
-}
-
-fn action_root(raw: &[u8]) -> Res<Vec<u8>> {
-    let mut a: Ainb = Ainb::parse(raw)?;
-    let at: Vec<usize> = a.find_els(stem(SPIN));
-    if at.is_empty() {
-        return Err(E::Format("gerudo fighter: action.root has no LargeAttack module"));
-    }
-    for i in at {
-        rename(&mut a, i, stem(SPIN_CLONE));
-    }
-    repoint(&mut a, file(SPIN), file(SPIN_CLONE))?;
-    retitle(&mut a, stem(ACTION_ROOT_CLONE));
-    rb::sound(&a, format_args!("gerudo fighter: action.root: "), "; ")?;
-    rb::graph(&a, rb::Keep::Params, E::Format("gerudo fighter: the written action.root does not read back"))
-}
-
-fn bsa(raw: &[u8]) -> Res<Vec<u8>> {
-    let mut y: Byml = Byml::parse(raw)?;
-    let want: String = format!("Work/AI/Root/Enemy/{}.ain", stem(ACTION_ROOT));
-    if y.root.get("ActionSlotMainAin").and_then(Node::as_str) != Some(want.as_str()) {
-        return Err(E::Msg(format!("gerudo fighter: BSAParam ActionSlotMainAin does not match {want}")));
-    }
-    y.root.set("ActionSlotMainAin", Node::Str(format!("Work/AI/Root/Enemy/{}.ain", stem(ACTION_ROOT_CLONE))));
-    y.write()
-}
-
-pub fn build(base: &[Entry], donor: &[Entry]) -> Res<Vec<Entry>> {
-    if base.iter().any(|e| e.name.contains(CLASS)) {
-        return Err(E::Msg(format!("gerudo fighter: the {BASE} pack already holds files named {CLASS}")));
-    }
-    let mut out: Vec<Entry> = base.to_vec();
-    out.push(Entry { name: SPIN_CLONE.to_string(), data: spin(&get(base, SPIN)?.data)? });
-    out.push(Entry { name: ACTION_ROOT_CLONE.to_string(), data: action_root(&get(base, ACTION_ROOT)?.data)? });
-    out.push(Entry { name: BSA_CLONE.to_string(), data: bsa(&get(base, BSA_BASE)?.data)? });
-    out.extend(drop_files(base, donor)?);
-    out.push(Entry { name: actor_file(CLASS), data: actor_param(&get(base, &actor_file(BASE))?.data)? });
-    out.push(Entry { name: table_file(CLASS), data: table(&get(base, &table_file(BASE))?.data)? });
-    out.push(Entry { name: boss_file(CLASS), data: boss(&get(base, &boss_file(BASE))?.data)? });
-    out.push(Entry { name: DEATH_CLONE.to_string(), data: death(&get(base, DEATH_BASE)?.data)? });
-    out.push(Entry { name: PERC_CLONE.to_string(), data: perception(&get(base, PERC_BASE)?.data)? });
-    get(base, &SHOW[1..])?;
-    Ok(out)
-}
-
-pub fn rows(info: &mut Byml, game: &mut Byml, base_len: usize, len: usize) -> Res<usize> {
-    pack::rows_as("gerudo fighter", info, game, BASE, CLASS, base_len, len)
-}
-
-pub fn tags(t: &mut Table) -> Res<()> {
-    pack::tags_as("gerudo fighter", t, BASE, CLASS)
-}
-
 pub fn parent_of(p: &str) -> String {
     match p {
         DROP_PARAM_CLONE => DROP_PARAM_BASE.to_string(),
@@ -332,6 +148,7 @@ pub fn parent_of(p: &str) -> String {
         DROP_SUB_CLONE => DROP_SUB_NONE.to_string(),
         DEATH_CLONE => DEATH_BASE.to_string(),
         PERC_CLONE => PERC_BASE.to_string(),
+        COMMON_CLONE => COMMON_BASE.to_string(),
         SPIN_CLONE => SPIN.to_string(),
         ACTION_ROOT_CLONE => ACTION_ROOT.to_string(),
         BSA_CLONE => BSA_BASE.to_string(),
@@ -340,40 +157,21 @@ pub fn parent_of(p: &str) -> String {
 }
 
 pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
-    let mut m: Made = Made::default();
-    if rf.has(&pack_of(CLASS))? {
-        return Err(E::Msg(format!("gerudo fighter: the game already ships {CLASS}")));
+    let r: Recipe = parse(RECIPE).map_err(|e| E::Msg(format!("gerudo fighter recipe: {e}")))?;
+    let (mut m, notes): (Made, Vec<fa::Note>) = fa::stage(rf, have, rst, &r).map_err(|f| E::Msg(f.to_string()))?;
+    if !notes.is_empty() {
+        return Err(E::Msg(format!("gerudo fighter recipe: unexpected notes: {notes:?}")));
     }
-    let bz: Vec<u8> = pack::read_z(rf, have, &pack_of(BASE))?;
-    let braw: Vec<u8> = rf.zs.decompress(&bz)?;
-    let base: Vec<Entry> = sarc::parse(&braw)?;
-    let pid: u32 = dict_id(&bz).unwrap_or(PACK_DICT);
-    let dz: Vec<u8> = rf.read(&pack_of(FROM))?;
-    let donor: Vec<Entry> = sarc::parse(&rf.zs.decompress(&dz)?)?.into_iter().filter(|e| e.name.contains("Drop")).collect();
-    let es: Vec<Entry> = build(&base, &donor)?;
-    let raw: Vec<u8> = sarc::write(&es)?;
-    let near: Vec<(String, usize)> = base.iter().chain(donor.iter()).map(|e| (e.name.clone(), e.data.len())).collect();
-    for p in own() {
-        let len: usize = get(&es, &p)?.data.len();
-        let learned: u32 = file_size(rst, &near, &p, len)?;
-        let floor: u32 = rst.get(&parent_of(&p)).map_or(0, |n| n.saturating_add(rsizetable::align(len as u64) as u32));
-        m.sizes.push((p.clone(), learned.max(floor)));
+    if let Some(out_pack) = m.outs.iter().find(|o| o.path == pack_of(CLASS)) {
+        let raw: Vec<u8> = rf.zs.decompress(&out_pack.z)?;
+        let es: Vec<Entry> = sarc::parse(&raw)?;
+        for (p, sz) in m.sizes.iter_mut() {
+            if let Some(e) = es.iter().find(|e| e.name == *p) {
+                let floor: u32 = rst.get(&parent_of(p)).map_or(0, |n| n.saturating_add(rsizetable::align(e.data.len() as u64) as u32));
+                *sz = (*sz).max(floor);
+            }
+        }
     }
-    pack::packed(&mut m, CLASS, &raw, pid)?;
-    let (iraw, iid): (Vec<u8>, u32) = current(rf, have, ACTOR_INFO)?;
-    let (graw, gid): (Vec<u8>, u32) = current(rf, have, GAME_ACTOR_INFO)?;
-    let mut info: Byml = Byml::parse(&iraw)?;
-    let mut game: Byml = Byml::parse(&graw)?;
-    rows(&mut info, &mut game, braw.len(), raw.len())?;
-    for (p, y, old, id) in [(ACTOR_INFO, &info, iraw.len(), iid), (GAME_ACTOR_INFO, &game, graw.len(), gid)] {
-        let out: Vec<u8> = y.write()?;
-        m.outs.push(Out { path: p.to_string(), z: zs::compress_raw(&out, Some(id))?, old, new: out.len() });
-    }
-    let (traw, tid): (Vec<u8>, u32) = current(rf, have, TAG)?;
-    let mut t: Table = Table::parse(&traw)?;
-    tags(&mut t)?;
-    let tout: Vec<u8> = t.write()?;
-    m.outs.push(Out { path: TAG.to_string(), z: zs::compress_raw(&tout, Some(tid))?, old: traw.len(), new: tout.len() });
     let tp: String = death_table_of(BASE);
     let peer: Vec<u8> = rf.read(&tp)?;
     let traw2: Vec<u8> = match have(&tp) {
@@ -404,11 +202,15 @@ pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, classes: &[&str])
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf as PB;
-    use crate::ainb::audit;
-    use crate::pickup_pack::rows;
-    use crate::custom_enemies::leevers::sized;
     use std::fs;
+    use std::path::PathBuf as PB;
+    use crate::ainb::{audit, Ainb};
+    use crate::custom_enemies::floormaster_mini::stem;
+    use crate::custom_enemies::leevers::sized;
+    use crate::custom_enemies::pack::work;
+    use crate::pickup_pack::rows::{ACTOR_INFO, GAME_ACTOR_INFO};
+    use crate::pickup_pack::tag::TAG;
+    use crate::zs;
 
     fn root() -> Option<PB> {
         let p: PB = std::env::var_os("OOTRR_ROMFS").map(PB::from)?;
@@ -423,10 +225,6 @@ mod tests {
         Byml::parse(&sarc::get(es, p).unwrap().data).unwrap()
     }
 
-    fn donor(rf: &mut Romfs) -> Vec<Entry> {
-        sarc::parse(&rf.read_zs(&pack_of(FROM)).unwrap()).unwrap().into_iter().filter(|e| e.name.contains("Drop")).collect()
-    }
-
     fn s(n: &Node, path: &[&str]) -> String {
         let mut c: &Node = n;
         for k in path {
@@ -439,10 +237,17 @@ mod tests {
         sarc::parse(&rf.read_zs(&pack_of(BASE)).unwrap()).unwrap()
     }
 
+    fn staged_pack(rf: &mut Romfs) -> (Made, Vec<Entry>) {
+        let t: Rst = rsizetable::load(rf).unwrap();
+        let m: Made = stage(rf, &none, &t).unwrap();
+        let pk: Vec<Entry> = sarc::parse(&rf.zs.decompress(&m.outs[0].z).unwrap()).unwrap();
+        (m, pk)
+    }
+
     #[test]
     fn gerudo_fighter_names_and_paths_are_the_clones_own() {
         assert_eq!(work("Actor/X.engine__actor__ActorParam.bgyml"), "Work/Actor/X.engine__actor__ActorParam.gyml");
-        assert_eq!(own().len(), 11);
+        assert_eq!(own().len(), 12);
         assert!(own().iter().all(|p| p.contains(CLASS)));
         assert!(death_table().ends_with("_game__death__DeathReasonProcedures.pp__CombinationDataTableData.bgyml") && death_table().contains(CLASS));
         assert!(CLASS.len() <= BASE.len() && !CLASS.starts_with(BASE) && CLASS.starts_with("Enemy_") && !CLASS.contains("MiddleBoss"));
@@ -452,7 +257,6 @@ mod tests {
         assert_eq!(parent_of(&actor_file(CLASS)), actor_file(BASE));
         assert_eq!(parent_of(&boss_file(CLASS)), boss_file(BASE));
         assert_eq!(parent_of(&table_file(CLASS)), table_file(BASE));
-        assert_eq!(rupee_item().get("DropProbability"), Some(&Node::I32(100)));
         assert_eq!((base_of(CLASS), base_of(BASE)), (Some(BASE), None));
         assert_eq!(shape(), vec![(NO_RECORD.to_string(), Node::Bool(false))]);
         assert!(thief(CLASS) && thief("Enemy_MiddleBoss_GerudoThief_03") && !thief("Enemy_IronKnuckle_Silver"));
@@ -483,10 +287,8 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&r).unwrap();
         assert!(!r.join(pack_of(CLASS)).is_file());
         let b: Vec<Entry> = base(&mut rf);
-        let dn: Vec<Entry> = donor(&mut rf);
-        let es: Vec<Entry> = build(&b, &dn).unwrap();
-        assert_eq!(es.len(), b.len() + 11);
-        let back: Vec<Entry> = sarc::parse(&sarc::write(&es).unwrap()).unwrap();
+        let (_, back): (Made, Vec<Entry>) = staged_pack(&mut rf);
+        assert_eq!(back.len(), b.len() + 12);
         for e in &b {
             assert_eq!(sarc::get(&back, &e.name).map(|x| &x.data), Some(&e.data), "{}", e.name);
         }
@@ -502,11 +304,10 @@ mod tests {
         assert_eq!(c.len(), 6);
         let t: Byml = y(&back, &table_file(CLASS));
         assert_eq!(s(&t.root, &["Components", "DungeonBossCommonParam"]), format!("?{}", boss_file(CLASS)));
-        assert_eq!(s(&t.root, &["Components", "EnemyCommonParam"]), "?GameParameter/EnemyCommonParam/Enemy_MiddleBoss_GerudoThief.game__enemy__EnemyCommonParam.bgyml");
+        assert_eq!(s(&t.root, &["Components", "EnemyCommonParam"]), format!("?{COMMON_CLONE}"));
         let d: Byml = y(&back, DEATH_CLONE);
         assert_eq!(s(&d.root, &[PROCEDURES]), work(&death_table()));
         assert_eq!(s(&d.root, &["$parent"]), s(&y(&b, DEATH_BASE).root, &["$parent"]));
-        assert!(build(&es, &dn).is_err());
     }
 
     #[test]
@@ -514,8 +315,9 @@ mod tests {
         let Some(r) = root() else { return };
         let mut rf: Romfs = Romfs::open(&r).unwrap();
         let b: Vec<Entry> = base(&mut rf);
+        let (_, pk): (Made, Vec<Entry>) = staged_pack(&mut rf);
         let old: Byml = y(&b, &boss_file(BASE));
-        let new: Byml = Byml::parse(&boss(&sarc::get(&b, &boss_file(BASE)).unwrap().data).unwrap()).unwrap();
+        let new: Byml = y(&pk, &boss_file(CLASS));
         let (ev_old, ev_new): (&Node, &Node) = (old.root.get(EVENTS).unwrap(), new.root.get(EVENTS).unwrap());
         for k in KEYS {
             assert_eq!(s(ev_new, &[k, EVENT_NAME]), "");
@@ -535,10 +337,9 @@ mod tests {
         let Some(r) = root() else { return };
         let mut rf: Romfs = Romfs::open(&r).unwrap();
         let b: Vec<Entry> = base(&mut rf);
-        let raw: &[u8] = &sarc::get(&b, SPIN).unwrap().data;
-        let was: Ainb = Ainb::parse(raw).unwrap();
-        let out: Vec<u8> = spin(raw).unwrap();
-        let now: Ainb = Ainb::parse(&out).unwrap();
+        let (_, pk): (Made, Vec<Entry>) = staged_pack(&mut rf);
+        let was: Ainb = Ainb::parse(&sarc::get(&b, SPIN).unwrap().data).unwrap();
+        let now: Ainb = Ainb::parse(&sarc::get(&pk, SPIN_CLONE).unwrap().data).unwrap();
         assert_eq!(crate::ainb::title(&now), Some(stem(SPIN_CLONE)));
         assert!(audit(&now).is_empty());
         let sets = |a: &Ainb| -> Vec<usize> { a.find_els(SET_BOOL).into_iter().filter(|i| a.prop_str(*i, "BlackboardKey") == Some(ARREST)).collect() };
@@ -549,7 +350,6 @@ mod tests {
         assert_eq!(was.els.len(), now.els.len());
         let diff: usize = (0..was.params.len()).filter(|i| was.params[*i] != now.params[*i]).count();
         assert_eq!(diff, 1);
-        assert!(spin(&out).is_err());
     }
 
     #[test]
@@ -688,44 +488,21 @@ mod tests {
         let Some(r) = root() else { return };
         let mut rf: Romfs = Romfs::open(&r).unwrap();
         let b: Vec<Entry> = base(&mut rf);
-        let dn: Vec<Entry> = donor(&mut rf);
-        let es: Vec<Entry> = drop_files(&b, &dn).unwrap();
-        let names: Vec<&str> = es.iter().map(|e| e.name.as_str()).collect();
-        assert_eq!(names, vec![DROP_PARAM_CLONE, DROP_TABLE_CLONE, DROP_SUB_CLONE]);
+        let (_, es): (Made, Vec<Entry>) = staged_pack(&mut rf);
         let sub: Byml = y(&es, DROP_SUB_CLONE);
         let items: &[Node] = sub.root.get("Items").and_then(|i| i.as_arr()).unwrap();
         assert_eq!(items.len(), 1);
-        assert_eq!(items[0], rupee_item());
         assert_eq!(s(&items[0], &["DropActorName"]), "Work/Actor/Obj_Rupee_Red.engine__actor__ActorParam.gyml");
+        assert_eq!(items[0].get("DropCreateCount"), Some(&Node::U32(RUPEE_COUNT)));
+        assert_eq!(items[0].get("DropProbability"), Some(&Node::I32(100)));
+        assert_eq!(items[0].get("Type"), Some(&Node::U32(RUPEE_TYPE)));
         let table: Byml = y(&es, DROP_TABLE_CLONE);
         assert_eq!(table.root.get("SubTableList"), Some(&Node::Arr(vec![Node::Str(work(DROP_SUB_CLONE))])));
         let param: Byml = y(&es, DROP_PARAM_CLONE);
         assert_eq!(param.root.get("DropTableResourceList"), Some(&Node::Arr(vec![Node::Str(work(DROP_TABLE_CLONE))])));
         assert_eq!(s(&param.root, &["$parent"]), s(&y(&b, DROP_PARAM_BASE).root, &["$parent"]));
-        assert!(drop_files(&b, &[]).is_err());
         let pack: Vec<Entry> = sarc::parse(&rf.read_zs(&pack_of(RUPEE)).unwrap()).unwrap();
         assert!(pack.iter().any(|e| e.name == actor_file(RUPEE)));
-    }
-
-    #[test]
-    fn gerudo_fighter_rows_and_tags_copy_the_thief_under_the_new_name() {
-        let Some(r) = root() else { return };
-        let mut rf: Romfs = Romfs::open(&r).unwrap();
-        let mut info: Byml = rf.read_byml(ACTOR_INFO).unwrap();
-        let mut game: Byml = rf.read_byml(GAME_ACTOR_INFO).unwrap();
-        let n: usize = info.root.as_arr().unwrap().len();
-        rows(&mut info, &mut game, 1000, 1800).unwrap();
-        assert_eq!(info.root.as_arr().unwrap().len(), n + 1);
-        assert!(rows::sorted(&info).unwrap() && rows::sorted(&game).unwrap());
-        let a: &Node = rows::find(&info, CLASS).unwrap();
-        assert_eq!(s(a, &["ActorName"]), BASE);
-        assert!(rows::own_heap(&info, CLASS).unwrap() >= rows::own_heap(&info, BASE).unwrap() + 800);
-        assert_eq!(rows::find(&game, CLASS).and_then(|g| g.get("MaxLife")).map(|v| format!("{v:?}")), rows::find(&game, BASE).and_then(|g| g.get("MaxLife")).map(|v| format!("{v:?}")));
-        assert!(rows(&mut info, &mut game, 1000, 1800).is_err());
-        let mut t: Table = Table::parse(&rf.read_zs(TAG).unwrap()).unwrap();
-        tags(&mut t).unwrap();
-        assert_eq!(t.tags_of(CLASS), t.tags_of(BASE));
-        assert!(tags(&mut t).is_err());
     }
 
     #[test]
@@ -737,7 +514,7 @@ mod tests {
         let want: Vec<String> = vec![pack_of(CLASS), ACTOR_INFO.to_string(), GAME_ACTOR_INFO.to_string(), TAG.to_string(), death_table()];
         assert_eq!(m.outs.iter().map(|o| o.path.clone()).collect::<Vec<String>>(), want);
         assert!(m.grown.is_empty());
-        assert_eq!(m.sizes.len(), 13);
+        assert_eq!(m.sizes.len(), 14);
         for (p, sz) in &m.sizes {
             assert!(*sz > 0 && t.get(p).is_none(), "{p}");
         }
@@ -796,5 +573,38 @@ mod tests {
         let raw2: Vec<u8> = y.write().unwrap();
         let out: Out = Out { path: f.to_string(), old: 0, new: raw2.len(), z: zs::compress_raw(&raw2, Some(crate::staging::BANC_DICT)).unwrap() };
         assert_eq!(placed(&mut rf, &[out]).unwrap(), vec![CLASS]);
+    }
+
+    #[test]
+    fn bug_gerudo_fighter_uses_occluded_sight_instead_of_through_wall_system_range() {
+        let Some(r) = root() else { return };
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let b: Vec<Entry> = base(&mut rf);
+        let (_, pk): (Made, Vec<Entry>) = staged_pack(&mut rf);
+        let old: Byml = y(&b, PERC_BASE);
+        assert_eq!(old.root.get("IsForceSystemRange"), Some(&Node::Bool(true)));
+        assert_eq!(old.root.get("UseSight"), Some(&Node::Bool(false)));
+        let now: Byml = y(&pk, PERC_CLONE);
+        assert_eq!(now.root.get("IsForceSystemRange"), Some(&Node::Bool(false)));
+        assert_eq!(now.root.get("ForceSystemRange"), Some(&Node::F32(PERC_RANGE)));
+        assert_eq!(now.root.get("UseSight"), Some(&Node::Bool(true)));
+        assert_eq!(now.root.get("UseIntuition"), Some(&Node::Bool(true)));
+        let sight: &Node = now.root.get("SightParam").unwrap();
+        assert_eq!(sight.get("DiscoverAngle"), Some(&Node::F32(PERC_ANGLE)));
+        assert_eq!(sight.get("DiscoverHorizontalRange"), Some(&Node::F32(PERC_RANGE)));
+        assert_eq!(sight.get("DiscoverVerticalCloseRangeMin"), Some(&Node::F32(-10.0)));
+        assert_eq!(sight.get("DiscoverVerticalCloseRangeMax"), Some(&Node::F32(10.0)));
+        assert_eq!(sight.get("DiscoverVerticalRangeMax"), Some(&Node::F32(10.0)));
+        assert_eq!(sight.get("IsAlertEnabled"), Some(&Node::Bool(false)));
+        assert_eq!(sight.get("IsCastRayForSightOcclusion"), Some(&Node::Bool(true)));
+        assert_eq!(sight.get("TrackOffset").and_then(|o| o.get("Y")), Some(&Node::F32(1.0)));
+        let cold: Byml = y(&b, COMMON_BASE);
+        assert_eq!(cold.root.get("SelectIdleBrainVerbDefault"), Some(&Node::U32(IDLE_BATTLE)));
+        assert_eq!(cold.root.get("IsReturnToHomePosition"), Some(&Node::Bool(false)));
+        assert_eq!(cold.root.get("InvalidChangeToInaccessible"), Some(&Node::Bool(true)));
+        let cnow: Byml = y(&pk, COMMON_CLONE);
+        assert_eq!(cnow.root.get("SelectIdleBrainVerbDefault"), Some(&Node::U32(IDLE_WAIT)));
+        assert_eq!(cnow.root.get("IsReturnToHomePosition"), Some(&Node::Bool(true)));
+        assert_eq!(cnow.root.get("InvalidChangeToInaccessible"), Some(&Node::Bool(false)));
     }
 }

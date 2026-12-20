@@ -11,6 +11,7 @@ mod check_sarc;
 mod deku_bridge_cmd;
 mod door_fix_cmd;
 mod door_open_cmd;
+mod enemy_pack_cmd;
 mod entr_cmd;
 mod entrance_cmd;
 mod entrance_json;
@@ -116,7 +117,7 @@ const USAGE: &str = "usage:
   ootrr serve [--port N] [--lan] [--no-open] [--no-update-check] [--stdio] [--dev]
   ootrr mem-watch [--flags data/flags.json] [--out log.txt]   print every flag the running game flips
   ootrr generate <settings_string_or_preset_or_file> <seed> <out.ootrr> [--race] [--spoiler <file>] [--plando Location=Item]... [--plando-file <file>] [--plando-enemy [Map:]hash=Kind[ @ x, y, z[, yaw]]]... [--giver-test=<item>]
-  ootrr build <seed.ootrr> <game> <load_dir> <mod_name> [--update <folder|.nup|.nx>] [--include-update] [--host eden|hookshot|longshot|nx2navi] [--music off|grouped|anywhere|none] [--custom-music <folder of .wav/.ogg songs and .otr/.o2r packs>] [--n64-rom <OoT N64 ROM for packs>] [--no-battle-music] [--no-fanfares] [--song-card] [--block-music <track or song name>]... [--sfx off|grouped|anywhere] [--colors off|custom|random|shared] [--color-part <part>=<original|random|#rrggbb>]... [--cosmetic-seed <text>] [--no-title-logo] [--no-hud-icon] [--flair]
+  ootrr build <seed.ootrr> <game> <load_dir> <mod_name> [--update <folder|.nup|.nx>] [--include-update] [--host eden|hookshot|longshot|nx2navi] [--music off|grouped|anywhere|none] [--custom-music <folder of .wav/.ogg songs and .otr/.o2r packs>] [--n64-rom <OoT N64 ROM for packs>] [--no-battle-music] [--no-fanfares] [--song-card] [--block-music <track or song name>]... [--sfx off|grouped|anywhere] [--colors off|custom|random|shared] [--color-part <part>=<original|random|#rrggbb>]... [--cosmetic-seed <text>] [--no-title-logo] [--no-hud-icon] [--flair [--flair-layout <file>]]
   ootrr colors-preview <romfs_root> <out_dir> <off|custom|random|shared> <seed_text> [<part>=<color>...]
   ootrr slice-scan <romfs_root> <out_json>
   ootrr pot-scan <romfs_root> <out_json>
@@ -132,6 +133,7 @@ const USAGE: &str = "usage:
   ootrr ap-bridge   (started by the Archipelago client)
   ootrr pack-add <romfs_root> <load_dir> <mod_name> <Item_Actor> [--name <Obj_Actor>] [--press] [--heap N] [--host eden|hookshot|longshot|nx2navi] [--base <mod_romfs_dir>] [--rst-from <rsizetable.zs>] [--place <ActorHash>]... [--tag <TagName>]... [--ammo] [--magic] [--own] [--model-from <Actor>] [--dry]
   ootrr pack-kit <romfs_root> <load_dir> <mod_name> <Item_Actor|Obj_Actor> [--name <Obj_Actor_GS>] [--heap N] [--host eden|hookshot|longshot|nx2navi] [--base <mod_romfs_dir>] [--rst-from <rsizetable.zs>] [--drop <SkulltulaHash>]... [--model-from <Actor>] [--dry]
+  ootrr enemy-pack <romfs_root> <out_mod_dir> <Enemy_C_Kind> [--config <params.json>] [--spot <Map>:<hash>@x,y,z] [--dump-defaults]
   ootrr flags-build <romfs_root> <out_json>
   ootrr flags-lookup <flags_json> <name_or_hash> ...
   ootrr flags-check <romfs_root> <flags_json>
@@ -432,6 +434,7 @@ fn main() -> ExitCode {
         Some("pots-persist") => pots_persist_cmd::run(&a[1..]),
         Some("pack-add") => pack_add_cmd::run(&a[1..]),
         Some("pack-kit") => pack_kit_cmd::run(&a[1..]),
+        Some("enemy-pack") => enemy_pack_cmd::run(&a[1..]),
         Some("flags-build") => flags_cmd::build(&a[1..]),
         Some("flags-lookup") => flags_cmd::lookup(&a[1..]),
         Some("flags-check") => flags_cmd::check(&a[1..]),

@@ -1,0 +1,39 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_BigOcto",
+  "base": "Enemy_MiddleBoss_BigOcto",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "perception",
+      "card": "perception_tuning",
+      "values": {
+        "ignore_forbid_area": false,
+        "use_intuition": true,
+        "discover_angle": 180.0,
+        "intuition_range": 4.0
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "skip_intro",
+      "card": "skip_intro_wait",
+      "values": {
+        "bb_keys": "Enemy_MiddleBoss_BigOcto_BattleStartJump,Enemy_MiddleBoss_BigOcto_BattleStartWait",
+        "init_val": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "orbit_home",
+      "card": "orbit_home_center",
+      "values": {
+        "orbit_radius": 2.5,
+        "move_radius_key": "Enemy_MiddleBoss_BigOcto_MoveRadius",
+        "ray_cast_dist": 10.0,
+        "is_raycast_ground": false,
+        "set_home_pos": true
+      }
+    }
+  ]
+}
