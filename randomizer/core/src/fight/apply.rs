@@ -25,8 +25,8 @@ use crate::rsizetable::Rst;
 use crate::sarc::{self, Entry};
 use add::Kit;
 use data::{
-    ACTOR_HOLDER, ATTACK_PARAM, BB_TABLE, BSA_PARAM, DAMAGE_RATES, DEATH_PARAM, DODONGO_PARAM,
-    ENEMY_COMMON, EQUIPMENT, FILES_V2, LIFE_PARAM, MOVEMENT_PARAM, PERIMETER, SHOOTER_PARAM, SLOPE,
+    ACTOR_HOLDER, ATTACK_PARAM, BB_TABLE, BSA_PARAM, DAMAGE_RATES, DEATH_PARAM, ENEMY_COMMON,
+    EQUIPMENT, FILES_V2, LIFE_PARAM, MOVEMENT_PARAM, PERIMETER, SHOOTER_PARAM, SLOPE,
 };
 
 pub(crate) use data::{fit, COUNTER, FILES, LIFE, SEQ, SIGHT};
@@ -921,7 +921,6 @@ impl State {
             MOVEMENT_PARAM => self.wire_gpt_comp(es, n, "MovementParam", file_spec, at),
             ATTACK_PARAM => self.wire_gpt_comp(es, n, "gamebalance_AttackParam", file_spec, at),
             ENEMY_COMMON => self.wire_gpt_comp(es, n, "EnemyCommonParam", file_spec, at),
-            DODONGO_PARAM => self.wire_gpt_comp(es, n, "DodongoParam", file_spec, at),
             SHOOTER_PARAM => self.wire_actor_comp(es, n, &actor, "ShooterRef", file_spec, at),
             BB_TABLE => {
                 let info: String = refd_opt(es, &actor, &format!("Components/{BB_REF}")).ok_or_else(|| missing(format!("{} has no BlackboardInfo", n.base)))?;
@@ -956,8 +955,16 @@ impl State {
                 self.set_actor_ref(BB_REF, &info_np);
                 Ok(old)
             }
-            other => Err(missing(format!("file {other}: unknown data file"))),
+            other => self.wire_gpt_comp(es, n, other, other, at),
         }
+    }
+
+    fn has_gpt_comp(es: &[Entry], base: &str, comp_key: &str) -> bool {
+        let actor: String = pk::actor_file(base);
+        let Some(gpt) = refd_opt(es, &actor, &format!("Components/{GPT_REF}")) else {
+            return false;
+        };
+        refd_opt(es, &gpt, &format!("Components/{comp_key}")).is_some()
     }
 
     fn wire_actor_comp(&mut self, es: &[Entry], n: &Names, actor: &str, ref_key: &str, file_spec: &str, at: usize) -> Result<String, Fail> {
@@ -1119,8 +1126,8 @@ pub fn apply(base_pack: &[Entry], r: &Recipe, rf: &mut Romfs) -> Result<Applied,
                     if !FILES.contains(&file.as_str()) {
                         return Err(Refusal::new(Kind::DataFile, format!("file {file}: this build writes {}", FILES.join(", "))).at_change(i).into());
                     }
-                } else if !FILES_V2.contains(&file.as_str()) && !file.starts_with("file:") {
-                    return Err(Refusal::new(Kind::DataFile, format!("file {file}: this build writes {} or file:<path>", FILES_V2.join(", "))).at_change(i).into());
+                } else if !FILES_V2.contains(&file.as_str()) && !file.starts_with("file:") && !State::has_gpt_comp(base_pack, &n.base, file.as_str()) {
+                    return Err(Refusal::new(Kind::DataFile, format!("file {file}: this build writes {}, any GameParameterTable component, or file:<path>", FILES_V2.join(", "))).at_change(i).into());
                 }
                 data_ops.push((i, file.as_str(), c));
             }
