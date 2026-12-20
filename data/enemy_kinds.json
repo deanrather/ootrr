@@ -2034,7 +2034,8 @@
     "soul_exempt": false,
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
-    "can_be_invisible": true,
+    "can_be_invisible": false,
+    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)",
     "holds_item": true,
     "dies": "respawns_on_load",
     "joint_count": 0

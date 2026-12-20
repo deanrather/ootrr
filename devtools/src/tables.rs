@@ -767,6 +767,11 @@ fn apply_kind_edit(id: &str, pairs: &mut Vec<(String, Json)>, patch: &[(String, 
     if invis_false && !has_invis_why {
         return Err(Fail::bad(&format!("{id}: cannot_be_invisible_reason is required when can_be_invisible is false")));
     }
+    let placed_false: bool = pairs.iter().find(|(k, _)| k == "can_be_hand_placed").and_then(|(_, v)| v.as_bool()) == Some(false);
+    let has_placed_why: bool = pairs.iter().find(|(k, _)| k == "cannot_be_placed_reason").and_then(|(_, v)| v.as_str()).is_some_and(|s| !s.trim().is_empty());
+    if placed_false && !has_placed_why {
+        return Err(Fail::bad(&format!("{id}: cannot_be_placed_reason is required when can_be_hand_placed is false")));
+    }
     Ok(changed)
 }
 
@@ -1030,7 +1035,7 @@ mod tests {
             Def { base: "DeathMountainCrater_Adult".into(), area: "DeathMountainCrater".into(), body: "DeathMountainCrater_Adult".into(), tiles: BS::new(), variant: false },
         ];
         let mut lib: Library = Library { fs: crate::files::tests::folder(&game), defs, mods: Vec::new(), actors: Actors::default() };
-        let res: Json = summary(&mut lib, &Tables::folder(&data_d), &BS::new()).unwrap();
+        let res: Json = summary(&mut lib, &Tables::folder(&data_d), &BS::new(), false).unwrap();
 
         let shown: String = format!("no goal data in {}", crate::gs::shown(&data_d));
         assert_eq!(res.get("placements_goal").and_then(|g| g.get("no_data")).and_then(Json::as_str), Some(shown.as_str()));
@@ -1118,7 +1123,7 @@ mod tests {
             {"id": "b", "hash": null, "source": "extra", "map": "DeathMountainCrater", "age": "adult", "pos": [1.0, 2.0, 3.0], "scope": "enemy", "kind": "Enemy_Wolfos", "can_be_swapped": true, "spot_geometry_status": "verified"}
         ]"#;
         fs::write(data_d.join("enemy_placements.json"), goal_rows).unwrap();
-        let res: Json = summary(&mut lib, &Tables::folder(&data_d), &BS::new()).unwrap();
+        let res: Json = summary(&mut lib, &Tables::folder(&data_d), &BS::new(), false).unwrap();
         let g: &Json = res.get("placements_goal").unwrap();
         assert_eq!(g.get("goal_total").and_then(Json::as_i64), Some(2));
         let rows: &[Json] = res.get("placements").and_then(Json::as_arr).unwrap();
@@ -1261,6 +1266,13 @@ mod tests {
         let row2: &Json = disk2.get("Enemy_Keese").unwrap();
         assert_eq!(row2.get("can_be_invisible").and_then(Json::as_bool), Some(true));
         assert!(row2.get("cannot_be_invisible_reason").is_none());
+
+        let bad_clear_placed_why: Json = Json::obj().with(
+            "edits",
+            Json::obj().with("Enemy_Keese", Json::obj().with("cannot_be_placed_reason", "".into())),
+        );
+        fs::write(&path, r#"{"Enemy_Keese":{"name":"Keese","family":"Keese","rank":2,"can_be_invisible":true,"can_be_hand_placed":false,"cannot_be_placed_reason":"test"}}"#).unwrap();
+        assert!(save_kinds(Some(&dir), &bad_clear_placed_why).is_err());
 
         let _ = fs::remove_dir_all(&dir);
     }
