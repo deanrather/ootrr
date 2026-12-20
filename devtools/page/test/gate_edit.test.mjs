@@ -1663,7 +1663,7 @@ test("21. moving/deleting enemies rebuilds enemy outline boxes and drawGates con
     fillText() {},
   };
   ctx.drawGates(ctx.frame(), fakeG);
-  assert.ok(dashes.some(d => d.length === 2 && d[0] === 4 && d[1] === 4), "drawGates uses dotted [4, 4] dash for wall-to-zone connector");
+  assert.ok(dashes.some(d => d.length === 2 && d[0] === 8 && d[1] === 5), "drawGates uses high-contrast [8, 5] dash for wall-to-zone connector");
   assert.ok(lines > 0);
 });
 
