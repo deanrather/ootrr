@@ -2,7 +2,7 @@
 
     python tools/check_enemy_data.py [--data DIR] [--insanity]
 
-Checks data/enemy_kinds.json, data/enemy_placements.json and data/gates.json (each only if it
+Checks data/enemy_kinds.json, enemy_placements.json, enemy_points.json and gates.json (each only if it
 exists) against data/schemas/<name>.schema.json, then the cross references: a placement's kind is
 a kind, a custom kind's base is a kind, placement ids are unique, a gate attachment names a gate,
 a gate watches placements that exist, a kind that can be placed (may be drawn by the randomizer) has the
@@ -19,7 +19,7 @@ import os
 import re
 import sys
 
-FILES = ["enemy_kinds", "enemy_placements", "gates"]
+FILES = ["enemy_kinds", "enemy_placements", "enemy_points", "gates"]
 
 
 def load(path):
@@ -39,7 +39,7 @@ def is_type(v, t):
 
 
 def validate(v, s, root, where, out):
-    """The part of JSON Schema 2020-12 the three schemas use, so the check needs no package.
+    """The part of JSON Schema 2020-12 the schemas use, so the check needs no package.
     An unknown keyword is an error, so a schema can never ask for more than this checks."""
     known = {"$schema", "$defs", "title", "description", "$ref", "type", "enum", "const", "required", "properties", "additionalProperties",
              "propertyNames", "items", "minItems", "maxItems", "uniqueItems", "pattern", "minLength", "minimum", "maximum", "exclusiveMinimum",
@@ -285,7 +285,7 @@ def main():
     gates = docs.get("gates")
     if kinds is not None:
         for k, v in kinds.items():
-            if isinstance(v, dict) and v.get("base") and v["base"] not in kinds:
+            if isinstance(v, dict) and v.get("base") and v["base"] not in kinds and not (v.get("source") == "custom" and str(v["base"]).startswith("Obj_")):
                 errors.append("enemy_kinds.json %s: base %s is not a kind" % (k, v["base"]))
             body, need = (v.get("body"), v.get("needs")) if isinstance(v, dict) else (None, None)
             if isinstance(body, dict) and isinstance(need, dict):

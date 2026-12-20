@@ -1,3 +1,4 @@
+mod actor_index;
 mod actors;
 mod air;
 mod age;
@@ -12,7 +13,10 @@ mod audit_probe;
 mod bin;
 mod body;
 mod boxes;
+mod byml_json;
 mod check_actor;
+mod check_retarget;
+mod chest_gates;
 mod cli;
 mod cross;
 mod crowd;
@@ -22,15 +26,21 @@ mod deps;
 mod diff;
 mod difficulty;
 mod drops;
+mod ear;
 mod editor;
 mod editor_live;
 mod enemies;
 mod export;
 mod eventflow;
+mod fight;
+mod fight_live;
+mod fight_mod;
+mod fight_try;
 mod files;
 mod fills;
 mod flag_watch;
 mod flags;
+mod gate_try;
 mod graph;
 mod graph_live;
 mod gs;
@@ -47,7 +57,6 @@ mod mat;
 mod mesh;
 mod mods;
 mod movers;
-mod moving;
 mod names;
 mod need;
 mod one_spot;
@@ -61,12 +70,19 @@ mod pit;
 mod copy_age;
 mod place;
 mod gates;
+mod goals;
 mod placements;
 mod ray;
 mod recolor;
+mod skin_live;
+mod skin_mod;
+mod skin_recipes;
+mod skins;
+mod ui_editor;
 mod records;
 mod reshuffle;
 mod respot;
+mod romfs_tree;
 mod rules;
 mod save_build;
 mod score_page;
@@ -74,6 +90,7 @@ mod scores;
 mod search;
 mod seeds;
 mod seek;
+mod seen;
 mod serve;
 mod shape;
 mod show;
@@ -113,7 +130,7 @@ fn run(a: &Args) -> Res<()> {
         page::check(p).map_err(Error::Msg)?;
         println!("page folder {}", p.display());
     }
-    let api: Api = Api::new(!a.stdio, !a.stdio && !a.no_live).with_longshot_mod(a.longshot_mod.clone()).with_data_dir(a.data.clone()).with_export_to(a.export_to.clone()).with_page_dir(a.page.clone());
+    let api: Api = Api::new(!a.stdio, !a.stdio && !a.no_live).with_longshot_mod(a.longshot_mod.clone()).with_data_dir(a.data.clone()).with_page_dir(a.page.clone());
     if let Some(g) = &a.game
         && let Err(e) = api.open(g, a.update.as_deref(), &a.mods)
     {
@@ -122,6 +139,7 @@ fn run(a: &Args) -> Res<()> {
         }
         api.note(&e.to_string());
     }
+    let api: Api = api.with_fight_mod(a.fight_mod.as_deref())?.with_fight_play(a.fight_play.as_deref())?;
     if a.stdio {
         let token: String = std::env::var(serve::TOKEN_ENV).unwrap_or_default();
         return serve::stdio(std::io::stdin().lock(), &mut std::io::stdout().lock(), &api, &token);

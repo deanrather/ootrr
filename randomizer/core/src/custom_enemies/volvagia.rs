@@ -1,14 +1,17 @@
-use std::path::PathBuf as PB;
+use std::path::{Path as P, PathBuf as PB};
 
 use super::volvagia_die as vd;
 use crate::byml::{Byml, Node};
 pub use crate::custom_enemies::pack::{actor_file, pack_of, table_file};
-use crate::custom_enemies::pack::{self, current, work};
+use crate::custom_enemies::pack::{self, current};
 use crate::cow_clone::rows::heap;
 use crate::difficulty::ambush::{actor, fresh, vec3};
 use crate::difficulty::respawn;
 use crate::error::{Error as E, Res};
+use crate::fight::apply as fa;
+use crate::fight::recipe::{parse, Change, Recipe};
 use crate::flow_locations::dict_id;
+use crate::json::Json as J;
 use crate::modpack::Pack;
 use crate::pickup_pack::rows::{ACTOR_INFO, GAME_ACTOR_INFO};
 use crate::pickup_pack::sizes::{file_size, pack_size};
@@ -48,6 +51,7 @@ pub const PROCEDURES: &str = "DeathProcedures";
 pub const WAIT: &str = "IsWaitForSignal";
 pub const BEATEN: &str = "HavePlayedEvent.Dm_FireTemple_BossOut";
 pub const PRESENCE: &str = "Presence";
+const RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_Volvagia.json");
 pub const NOTE: &str = "Volvagia roams Hyrule Field: as an adult, a copy of Volvagia under its own actor name flies over the open middle of Hyrule Field, coming out of the ground and diving back in at eight spots around one point, and breathes fire at you. It has no boss music, no intro scene and no death scene: beating it drops a purple rupee (50 rupees) as she dives underground and hides, and changes no story flag. A beaten one is never written down, so she returns the next time the field loads, and stops appearing once you have beaten the real Volvagia in the Fire Temple (the flag that the Fire Temple victory scene has played). The Fire Temple fight is unchanged.";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -99,48 +103,6 @@ fn get<'a>(es: &'a [Entry], p: &str) -> Res<&'a Entry> {
     es.iter().find(|e| e.name == p).ok_or_else(|| E::Msg(format!("volvagia roams: the {BASE} pack has no {p}, the game files differ")))
 }
 
-fn comps(y: &mut Byml) -> Res<&mut Node> {
-    y.root.get_mut("Components").ok_or(E::Format("volvagia roams: a parameter file has no Components"))
-}
-
-fn expect(n: &Node, k: &str, want: &str) -> Res<()> {
-    let have: &str = n.get(k).and_then(|v| v.as_str()).unwrap_or("");
-    if have != want {
-        return Err(E::Msg(format!("volvagia roams: {k} holds {have} and not {want}, the game files differ")));
-    }
-    Ok(())
-}
-
-pub fn actor_param(base: &[u8]) -> Res<Vec<u8>> {
-    let mut y: Byml = Byml::parse(base)?;
-    let c: &mut Node = comps(&mut y)?;
-    expect(c, "GameParameterTableRef", &format!("?{}", table_file(BASE)))?;
-    expect(c, DEATH_KEY, &format!("?{DEATH_OWN}"))?;
-    expect(c, vd::HOLDER_KEY, &format!("?{}", vd::HOLDER_OWN))?;
-    expect(c, vd::BSA_KEY, &format!("?{}", vd::BSA_OWN))?;
-    let mut inner: Node = Node::Map(Vec::new());
-    inner.set(vd::HOLDER_KEY, Node::Str(format!("?{}", vd::HOLDER_CLONE)));
-    inner.set(vd::BSA_KEY, Node::Str(format!("?{}", vd::BSA_CLONE)));
-    inner.set("BattlePresentationRef", Node::Str(BOSS_SHOW.to_string()));
-    inner.set(DEATH_KEY, Node::Str(format!("?{DEATH_CLONE}")));
-    inner.set("GameParameterTableRef", Node::Str(format!("?{}", table_file(CLASS))));
-    y.root = Node::Map(vec![("$parent".to_string(), Node::Str(work(&actor_file(BASE)))), ("Components".to_string(), inner)]);
-    y.write()
-}
-
-pub fn death(base: &[u8]) -> Res<Vec<u8>> {
-    let mut y: Byml = Byml::parse(base)?;
-    let have: &str = y.root.get(PROCEDURES).and_then(|v| v.as_str()).unwrap_or("");
-    let want: String = work(&respawn::file(DEATH_TABLE_BASE));
-    if have != want {
-        return Err(E::Msg(format!("volvagia roams: the Volvagia death file names {have} and not {want}, the game files differ")));
-    }
-    if !y.root.set(PROCEDURES, Node::Str(work(&death_table()))) {
-        return Err(E::Format("volvagia roams: the Volvagia death file is not a map"));
-    }
-    y.write()
-}
-
 pub fn procedures(raw: &[u8]) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(&respawn::always(raw)?)?;
     let c: &mut Node = y.root.get_mut(respawn::CELLS).and_then(|c| c.get_mut(respawn::CELL)).ok_or(E::Format("volvagia roams: the Volvagia death table has no cell for a beaten enemy"))?;
@@ -156,69 +118,33 @@ pub fn procedures(raw: &[u8]) -> Res<Vec<u8>> {
     y.write()
 }
 
-pub fn table(base: &[u8]) -> Res<Vec<u8>> {
-    let mut y: Byml = Byml::parse(base)?;
-    let c: &mut Node = comps(&mut y)?;
-    expect(c, "DungeonBossCommonParam", &format!("?{}", boss_file(BASE)))?;
-    expect(c, "DungeonBossVolvagiaParam", &format!("?{}", volvagia_file(BASE)))?;
-    c.set("DungeonBossCommonParam", Node::Str(format!("?{}", boss_file(CLASS))));
-    c.set("DungeonBossVolvagiaParam", Node::Str(format!("?{}", volvagia_file(CLASS))));
-    y.write()
-}
-
-fn condition(n: &Node) -> Option<Node> {
-    match n.get(CONDITION)? {
-        Node::U32(v) => Some(Node::U32(*v)),
-        Node::I32(v) => Some(Node::I32(*v)),
-        _ => None,
+fn recipe_for(scale: f32) -> Res<Recipe> {
+    let mut r: Recipe = parse(RECIPE).map_err(|e| E::Msg(format!("volvagia roams recipe: {e}")))?;
+    for ch in &mut r.changes {
+        if let Change::Behavior { card, values, .. } = ch
+            && card == "boss_clone_roam"
+        {
+            if let Some(pair) = values.iter_mut().find(|(k, _)| k == "arena_scale") {
+                pair.1 = J::Num(f64::from(scale));
+            } else {
+                values.push(("arena_scale".to_string(), J::Num(f64::from(scale))));
+            }
+        }
     }
-}
-
-pub fn boss(base: &[u8]) -> Res<Vec<u8>> {
-    let mut y: Byml = Byml::parse(base)?;
-    let ev: &Node = y.root.get(EVENTS).ok_or(E::Format("volvagia roams: the boss parameters start no events, the game files differ"))?;
-    let appear: &Node = ev.get(APPEAR).ok_or(E::Format("volvagia roams: the boss parameters have no Appear event, the game files differ"))?;
-    let die: &Node = ev.get(DIE).ok_or(E::Format("volvagia roams: the boss parameters have no Die event, the game files differ"))?;
-    let quiet: Node = condition(appear).ok_or(E::Format("volvagia roams: the Appear event has no start condition"))?;
-    let loud: Node = condition(die).ok_or(E::Format("volvagia roams: the Die event has no start condition"))?;
-    if quiet == loud {
-        return Err(E::Format("volvagia roams: the Appear and Die events start the same way, the game files differ"));
-    }
-    let mut d: Node = Node::Map(Vec::new());
-    d.set(EVENT_NAME, Node::Str(String::new()));
-    d.set(CONDITION, quiet);
-    y.root.set(EVENTS, Node::Map(vec![(DIE.to_string(), d)]));
-    y.write()
-}
-
-pub fn widen(base: &[u8], scale: f32) -> Res<Vec<u8>> {
-    let mut y: Byml = Byml::parse(base)?;
-    for k in WIDE {
-        let v: f32 = match y.root.get(k) {
-            Some(Node::F32(v)) => *v,
-            _ => return Err(E::Msg(format!("volvagia roams: the Volvagia parameters have no {k}, the game files differ"))),
-        };
-        y.root.set(k, Node::F32(v * scale));
-    }
-    y.write()
+    Ok(r)
 }
 
 pub fn build(base: &[Entry], scale: f32) -> Res<Vec<Entry>> {
     if base.iter().any(|e| e.name.contains(CLASS)) {
         return Err(E::Msg(format!("volvagia roams: the {BASE} pack already holds files named {CLASS}")));
     }
-    let mut out: Vec<Entry> = base.to_vec();
-    out.push(Entry { name: actor_file(CLASS), data: actor_param(&get(base, &actor_file(BASE))?.data)? });
-    out.push(Entry { name: table_file(CLASS), data: table(&get(base, &table_file(BASE))?.data)? });
-    out.push(Entry { name: boss_file(CLASS), data: boss(&get(base, &boss_file(BASE))?.data)? });
-    out.push(Entry { name: volvagia_file(CLASS), data: widen(&get(base, &volvagia_file(BASE))?.data, scale)? });
-    out.push(Entry { name: DEATH_CLONE.to_string(), data: death(&get(base, DEATH_OWN)?.data)? });
-    out.push(Entry { name: vd::HOLDER_CLONE.to_string(), data: vd::holder(&get(base, vd::HOLDER_OWN)?.data)? });
-    out.push(Entry { name: vd::BSA_CLONE.to_string(), data: vd::bsa(&get(base, vd::BSA_OWN)?.data)? });
-    out.push(Entry { name: vd::ACTION_ROOT_CLONE.to_string(), data: vd::action_root(&get(base, vd::ACTION_ROOT_OWN)?.data)? });
-    out.push(Entry { name: vd::DIE_CLONE.to_string(), data: vd::die(&get(base, vd::DIE_OWN)?.data)? });
-    get(base, &BOSS_SHOW[1..])?;
-    Ok(out)
+    let r: Recipe = recipe_for(scale)?;
+    let mut rf: Romfs = Romfs::bare(P::new("."));
+    let ap: fa::Applied = fa::apply(base, &r, &mut rf).map_err(|f| E::Msg(f.to_string()))?;
+    if !ap.notes.is_empty() {
+        return Err(E::Msg(format!("volvagia roams recipe: unexpected notes: {:?}", ap.notes)));
+    }
+    Ok(ap.entries)
 }
 
 pub fn rows(info: &mut Byml, game: &mut Byml, base_len: usize, len: usize, extra: i32) -> Res<usize> {
@@ -426,8 +352,17 @@ pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>) -> Res<(usize, Ve
 mod tests {
     use super::super::floormaster_mini as fm;
     use super::*;
+    use crate::custom_enemies::pack::work;
     use crate::pickup_pack::rows;
     use crate::ainb::{audit, Ainb};
+
+    fn condition(n: &Node) -> Option<Node> {
+        match n.get(CONDITION)? {
+            Node::U32(v) => Some(Node::U32(*v)),
+            Node::I32(v) => Some(Node::I32(*v)),
+            _ => None,
+        }
+    }
 
     fn root() -> Option<PB> {
         let p: PB = ootrr_game::test_romfs::path();

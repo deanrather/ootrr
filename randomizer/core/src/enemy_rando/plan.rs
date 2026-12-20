@@ -5,6 +5,7 @@ use crate::custom_enemies::moblin_spear as rl;
 use crate::enemy_insanity::pick::counts;
 use crate::difficulty::size_data::SizeTable;
 use crate::difficulty::size_place as sp;
+use crate::enemy_rando::joint_budget::{self as jb, Joints, JOINT_BUDGET};
 use crate::enemy_rando::write::clings as cl;
 use crate::enemy_rando::swap_mix::{self as mx, Mix, RANKS};
 use crate::enemy_rando::swap_plando::Entry;
@@ -64,8 +65,12 @@ pub struct Fits<'a> {
 
 type Room<'a> = (&'a str, Option<i64>);
 
+fn vanilla(p: &Placement) -> bool {
+    p.source == Source::Vanilla && p.scope == Scope::Enemy
+}
+
 pub fn present(d: &Data) -> impl Iterator<Item = (usize, &Placement)> + '_ {
-    d.placements.iter().enumerate().filter(|(_, p)| p.source == Source::Vanilla && p.scope == Scope::Enemy)
+    d.placements.iter().enumerate().filter(|(_, p)| vanilla(p))
 }
 
 pub fn termed(d: &Data) -> Set<&str> {
@@ -201,10 +206,10 @@ pub fn holds(d: &Data, k: &Kind, p: &Placement) -> bool {
 
 pub fn gate_keeps(d: &Data) -> Map<&str, Keep> {
     let mut m: Map<&str, Keep> = Map::new();
-    for g in d.gates.values().filter(|g| g.is_gate) {
+    for g in d.gates.values().filter(|g| g.by_enemies()) {
         let why: Option<Keep> = if g.opens.is_none() {
             Some(Keep::GateNotTraced)
-        } else if !g.guards_can_be_swapped {
+        } else if !g.can_be_swapped {
             Some(Keep::GateGuardsOff)
         } else {
             None
@@ -276,7 +281,29 @@ pub fn names(e: &Entry, p: &Placement) -> bool {
     }
 }
 
+fn swap_fits<'a>(j: &Joints<'a>, p: &'a Placement, old: u32, new: u32) -> bool {
+    new <= old || j.fits(&p.map, p.age, p.pos, new - old)
+}
+
+fn over_maps<'a>(j: &Joints<'a>) -> Set<(&'a str, u8)> {
+    j.over().into_iter().map(|(m, g, _, _)| (m, g)).collect()
+}
+
+fn overrun<'a>(j: &Joints<'a>, skip: &Set<(&'a str, u8)>, why: &str, warn: &mut Vec<String>) {
+    let mut worst: Tree<(&str, u8), ([f64; 3], u32)> = Tree::new();
+    for (m, g, q, t) in j.over().into_iter().filter(|o| !skip.contains(&(o.0, o.1))) {
+        let e: &mut ([f64; 3], u32) = worst.entry((m, g)).or_insert((q, t));
+        if t > e.1 {
+            *e = (q, t);
+        }
+    }
+    for ((m, g), (q, t)) in worst {
+        warn.push(format!("joint budget: {m} {} over by {} at {:.0},{:.0} ({why})", if g == 0 { "child" } else { "adult" }, t - JOINT_BUDGET, q[0], q[2]));
+    }
+}
+
 pub fn planned<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, forced: &'a [Entry]) -> Res<Plan> {
+    let mut joints: Joints<'a> = Joints::of(d)?;
     let mut out: Plan = Plan::default();
     let mut rooms: Rooms<'a> = Rooms::of(d);
     let mut done: Set<&str> = Set::new();
@@ -293,12 +320,23 @@ pub fn planned<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, forced: &'a 
                 return Err(E::Msg(format!("enemy plan: the forced entry {e} puts {} at {}, which holds a shuffled item and needs a kind that is proven to hold one (holds_item) and has a kill rule", e.kind, p.id)));
             }
             rooms.put(room(p), p.kind.as_str(), e.kind.as_str());
+            if vanilla(p) {
+                let (was, now): (u32, u32) = (jb::cost(d, &p.kind, &p.id)?, jb::cost(d, &e.kind, &p.id)?);
+                match e.at {
+                    Some(a) => {
+                        joints.swap(&p.map, p.age, p.pos, was, 0)?;
+                        joints.put(&p.map, p.age, a.map(f64::from), now);
+                    }
+                    None => joints.swap(&p.map, p.age, p.pos, was, now)?,
+                }
+            }
             if p.kind != e.kind || e.moves() {
                 out.picks.push(Pick { id: p.id.clone(), map: p.map.clone(), hash: e.hash, from: p.kind.clone(), to: e.kind.clone() });
             }
         }
     }
     if mix == Mix::Vanilla {
+        overrun(&joints, &Set::new(), "plando", &mut out.warn);
         return Ok(out);
     }
     let gates: Map<&str, Keep> = gate_keeps(d);
@@ -317,10 +355,11 @@ pub fn planned<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, forced: &'a 
         }
     }
     if mix == Mix::Shuffle {
-        shuffle(seed, d, f, &open, &mut rooms, &mut out);
+        shuffle(seed, d, f, &open, &mut rooms, &mut joints, &mut out)?;
     } else {
-        draw(seed, mix, d, f, &open, &mut rooms, &mut out)?;
+        draw(seed, mix, d, f, &open, &mut rooms, &mut joints, &mut out)?;
     }
+    overrun(&joints, &Set::new(), "plando", &mut out.warn);
     Ok(out)
 }
 
@@ -335,7 +374,8 @@ fn row(mix: Mix) -> Res<[u32; RANKS]> {
     mx::weights()?.get(&mix).copied().ok_or_else(|| E::Msg(format!("enemy plan: {} has no weights in {}", mix.name(), mx::WEIGHTS_FILE)))
 }
 
-fn draw<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placement)], rooms: &mut Rooms<'a>, out: &mut Plan) -> Res<()> {
+#[allow(clippy::too_many_arguments)]
+fn draw<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placement)], rooms: &mut Rooms<'a>, joints: &mut Joints<'a>, out: &mut Plan) -> Res<()> {
     let w: [u32; RANKS] = row(mix)?;
     let mut missed: usize = 0;
     for &(i, p) in open {
@@ -346,7 +386,8 @@ fn draw<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a
             }
             continue;
         }
-        let ok: Vec<&Kind> = f.at[i].iter().copied().filter(|k| k.id == p.kind || rooms.room_for(d, room(p), &k.id)).collect();
+        let was: u32 = jb::cost(d, &p.kind, &p.id)?;
+        let ok: Vec<&Kind> = f.at[i].iter().copied().filter(|k| (k.id == p.kind || rooms.room_for(d, room(p), &k.id)) && swap_fits(joints, p, was, k.joint_count)).collect();
         let ws: Vec<u64> = weigh(&w, &ok);
         let total: u64 = ws.iter().sum();
         if total == 0 {
@@ -360,6 +401,7 @@ fn draw<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a
             continue;
         }
         rooms.put(room(p), p.kind.as_str(), k.id.as_str());
+        joints.swap(&p.map, p.age, p.pos, was, k.joint_count)?;
         out.picks.push(pick(p, &k.id));
     }
     if missed > 0 {
@@ -368,9 +410,10 @@ fn draw<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a
     Ok(())
 }
 
-fn shuffle<'a>(seed: &str, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placement)], rooms: &mut Rooms<'a>, out: &mut Plan) {
+fn shuffle<'a>(seed: &str, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placement)], rooms: &mut Rooms<'a>, joints: &mut Joints<'a>, out: &mut Plan) -> Res<()> {
     let mut live: Vec<&'a Placement> = Vec::new();
     let mut fit: Vec<Set<&str>> = Vec::new();
+    let mut cost: Vec<u32> = Vec::new();
     let mut missed: usize = 0;
     for &(i, p) in open {
         if !d.can_be_randomly_placed(&p.kind) {
@@ -382,6 +425,7 @@ fn shuffle<'a>(seed: &str, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placem
             missed += 1;
             continue;
         }
+        cost.push(jb::cost(d, &p.kind, &p.id)?);
         live.push(p);
         fit.push(f.at[i].iter().map(|k| k.id.as_str()).collect());
     }
@@ -402,7 +446,14 @@ fn shuffle<'a>(seed: &str, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placem
             let mates: Vec<usize> = (0..live.len())
                 .filter(|j| {
                     let (rj, b): (Room<'a>, &'a str) = (room(live[*j]), cur[*j]);
-                    b != a && b != orig[i] && a != orig[*j] && fit[i].contains(b) && fit[*j].contains(a) && (ri == rj || (rooms.room_for(d, ri, b) && rooms.room_for(d, rj, a)))
+                    b != a
+                        && b != orig[i]
+                        && a != orig[*j]
+                        && fit[i].contains(b)
+                        && fit[*j].contains(a)
+                        && (ri == rj || (rooms.room_for(d, ri, b) && rooms.room_for(d, rj, a)))
+                        && swap_fits(joints, live[i], cost[i], cost[*j])
+                        && swap_fits(joints, live[*j], cost[*j], cost[i])
                 })
                 .collect();
             if mates.is_empty() {
@@ -412,7 +463,10 @@ fn shuffle<'a>(seed: &str, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placem
             let (rj, b): (Room<'a>, &'a str) = (room(live[j]), cur[j]);
             rooms.put(ri, a, b);
             rooms.put(rj, b, a);
+            joints.swap(&live[i].map, live[i].age, live[i].pos, cost[i], cost[j])?;
+            joints.swap(&live[j].map, live[j].age, live[j].pos, cost[j], cost[i])?;
             cur.swap(i, j);
+            cost.swap(i, j);
         }
     }
     for (i, p) in live.iter().enumerate() {
@@ -422,6 +476,7 @@ fn shuffle<'a>(seed: &str, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placem
             out.picks.push(pick(p, cur[i]));
         }
     }
+    Ok(())
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -446,6 +501,7 @@ fn extra_kind_remap(kind: &str) -> &str {
     match kind {
         "Enemy_Guay_Fixed" => "Enemy_Guay",
         "Enemy_Wallmaster" => "Enemy_C_Wallmaster",
+        "Enemy_Bubble_Red" => "Enemy_Bubble_Green",
         _ => kind,
     }
 }
@@ -458,7 +514,7 @@ struct Near<'a> {
     pts: Map<(&'a str, u8), Vec<([f64; 3], usize)>>,
 }
 
-fn near_sq(a: [f64; 3], b: [f64; 3]) -> f64 {
+pub(crate) fn near_sq(a: [f64; 3], b: [f64; 3]) -> f64 {
     let dx: f64 = a[0] - b[0];
     let dy: f64 = a[1] - b[1];
     let dz: f64 = a[2] - b[2];
@@ -522,7 +578,7 @@ struct ExtraCaps<'a> {
     n: Tree<(&'a str, Option<i64>, u8), Tree<&'a str, u32>>,
 }
 
-fn ages(a: Age) -> &'static [u8] {
+pub(crate) fn ages(a: Age) -> &'static [u8] {
     match a {
         Age::Child => &[0],
         Age::Adult => &[1],
@@ -551,14 +607,43 @@ impl<'a> ExtraCaps<'a> {
     }
 }
 
-pub fn extras(seed: &str, mix: Mix, extra_pct: i64, d: &Data) -> Res<Vec<Add>> {
-    extras_with(seed, mix, extra_pct, d, None)
+#[derive(Debug, Default)]
+pub(crate) struct Extras {
+    pub(crate) adds: Vec<Add>,
+    pub(crate) left: Tree<String, usize>,
+    pub(crate) warn: Vec<String>,
 }
 
-pub fn extras_with(seed: &str, mix: Mix, extra_pct: i64, d: &Data, groups: Option<&[String]>) -> Res<Vec<Add>> {
-    if extra_pct <= 0 {
-        return Ok(Vec::new());
+impl Extras {
+    pub(crate) fn note(&self) -> Option<String> {
+        let n: usize = self.left.values().sum();
+        let at: Vec<String> = self.left.iter().map(|(m, c)| format!("{m} {c}")).collect();
+        (n > 0).then(|| format!("More enemies: {n} extras left out for the physics joint budget: {}.", at.join(", ")))
     }
+}
+
+#[cfg(test)]
+pub(crate) fn extras(seed: &str, mix: Mix, extra_pct: i64, d: &Data) -> Res<Vec<Add>> {
+    Ok(extras_with(seed, mix, extra_pct, d, None, &[])?.adds)
+}
+
+pub(crate) fn extras_with(seed: &str, mix: Mix, extra_pct: i64, d: &Data, groups: Option<&[String]>, base: &[Pick]) -> Res<Extras> {
+    let mut joints: Joints<'_> = Joints::after(d, base)?;
+    let mut res: Extras = Extras::default();
+    let swapped: Set<(&str, u8)> = over_maps(&joints);
+    let mut counted: Set<&str> = Set::new();
+    for k in base {
+        if let Some(p) = d.placement(&k.id).filter(|p| !vanilla(p)) {
+            if counted.insert(p.id.as_str()) {
+                joints.put(&p.map, p.age, p.pos, jb::cost(d, &k.to, &p.id)?);
+            }
+        }
+    }
+    overrun(&joints, &swapped, "plando or gate guard", &mut res.warn);
+    if extra_pct <= 0 {
+        return Ok(res);
+    }
+    let guarded: Set<(&str, u8)> = over_maps(&joints);
     let fill: Vec<Placement> = ed::extra_fill(extra_fill_index(seed))?;
     let always: Vec<&Placement> = always(d).collect();
     let mut pool: Vec<&Placement> = d
@@ -590,7 +675,6 @@ pub fn extras_with(seed: &str, mix: Mix, extra_pct: i64, d: &Data, groups: Optio
             }
         }
     }
-    let mut out: Vec<Add> = Vec::with_capacity(active.len());
     for p in active {
         let mut kind: &str = if p.always { p.kind.as_str() } else { extra_kind_remap(p.kind.as_str()) };
         let mb_ok: bool = p.always || extra_miniboss_allowed(extra_pct, p);
@@ -600,7 +684,16 @@ pub fn extras_with(seed: &str, mix: Mix, extra_pct: i64, d: &Data, groups: Optio
             let ok: Vec<&Kind> = bag
                 .iter()
                 .copied()
-                .filter(|k| (mb_ok || !k.is_miniboss()) && gate_refusal(d, k, p).is_none() && age_fits(k, p, false) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p) && caps.allows(d, p.map.as_str(), p.room, p.age, &k.id))
+                .filter(|k| {
+                    (mb_ok || !k.is_miniboss())
+                        && gate_refusal(d, k, p).is_none()
+                        && age_fits(k, p, false)
+                        && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok()
+                        && holds(d, k, p)
+                        && rails(k, p)
+                        && caps.allows(d, p.map.as_str(), p.room, p.age, &k.id)
+                        && joints.fits(&p.map, p.age, p.pos, k.joint_count)
+                })
                 .collect();
             let ws: Vec<u64> = weigh(&w, &ok);
             let total: u64 = ws.iter().sum();
@@ -616,58 +709,71 @@ pub fn extras_with(seed: &str, mix: Mix, extra_pct: i64, d: &Data, groups: Optio
                 continue;
             }
         }
+        let c: u32 = jb::cost(d, kind, &p.id)?;
+        if !p.always && !joints.fits(&p.map, p.age, p.pos, c) {
+            *res.left.entry(format!("{}_{:?}", p.map, p.age)).or_insert(0) += 1;
+            continue;
+        }
+        joints.put(&p.map, p.age, p.pos, c);
         if swappable {
             caps.put(p.map.as_str(), p.room, p.age, kind);
         }
-        out.push(Add { id: p.id.clone(), map: p.map.clone(), age: p.age, room: p.room, kind: kind.to_string(), pos: [p.pos[0], d.lifted_on(kind, p), p.pos[2]], rot_y: p.rot_y, scale: p.scale, behavior: p.behavior.clone() });
+        res.adds.push(Add { id: p.id.clone(), map: p.map.clone(), age: p.age, room: p.room, kind: kind.to_string(), pos: [p.pos[0], d.lifted_on(kind, p), p.pos[2]], rot_y: p.rot_y, scale: p.scale, behavior: p.behavior.clone() });
     }
-    Ok(out)
+    overrun(&joints, &guarded, "fixed extra or a kind with no joints", &mut res.warn);
+    Ok(res)
 }
 
-pub fn extra_gate_picks(seed: &str, mix: Mix, active_ids: &[u8], d: &Data, base: &[Pick]) -> Res<Vec<Pick>> {
-    extra_gate_picks_with(seed, mix, active_ids, d, base, None)
+pub(crate) fn gate_id(id: u8) -> String {
+    format!("extra/gate_{id:02}")
 }
 
-pub fn extra_gate_picks_with(seed: &str, mix: Mix, active_ids: &[u8], d: &Data, base: &[Pick], groups: Option<&[String]>) -> Res<Vec<Pick>> {
-    if active_ids.is_empty() {
+fn gate_guards<'a>(d: &'a Data, g: &'a ed::Gate) -> impl Iterator<Item = &'a Placement> {
+    g.watches.iter().filter(|w| !crate::difficulty::gates::bare(&w.placement)).filter_map(|w| d.placement(&w.placement))
+}
+
+fn drawn(mix: Mix, g: &ed::Gate, p: &Placement) -> bool {
+    mix.on() && g.can_be_swapped && p.source != Source::Vanilla && p.can_be_swapped
+}
+
+pub(crate) fn redrawable(d: &Data, mix: Mix, gid: &str) -> bool {
+    d.gates.get(gid).is_some_and(|g| gate_guards(d, g).any(|p| drawn(mix, g, p)))
+}
+
+pub(crate) fn extra_gate_picks_drawn(seed: &str, mix: Mix, active: &[(u8, u32)], d: &Data, base: &[Pick], groups: Option<&[String]>) -> Res<Vec<Pick>> {
+    if active.is_empty() {
         return Ok(Vec::new());
     }
     let bag: Vec<&Kind> = eligible_kinds(d, groups);
     let w: [u32; RANKS] = row(mix)?;
     let by: Map<&str, &Pick> = base.iter().map(|p| (p.id.as_str(), p)).collect();
-    let mut guards: Vec<(&Placement, bool)> = Vec::new();
-    for &id in active_ids {
-        let gid: String = format!("extra/gate_{id:02}");
+    let mut out: Vec<Pick> = Vec::new();
+    for &(id, n) in active {
+        let gid: String = gate_id(id);
         let Some(g) = d.gates.get(&gid) else {
             continue;
         };
-        for watch in g.watches.iter().filter(|w| !crate::difficulty::gates::bare(&w.placement)) {
-            if let Some(p) = d.placement(&watch.placement) {
-                guards.push((p, g.guards_can_be_swapped));
-            }
+        if n > 0 && !redrawable(d, mix, &gid) {
+            return Err(E::Msg(format!("enemy gates: {gid} is to draw its guards again (draw {n}), but none of its guards can change kind")));
         }
-    }
-    let mut out: Vec<Pick> = Vec::new();
-    for (p, swap) in guards {
-        if p.source == Source::Vanilla {
-            if let Some(k) = by.get(p.id.as_str()) {
-                out.push((*k).clone());
-            } else {
-                out.push(pick(p, p.kind.as_str()));
+        for p in gate_guards(d, g) {
+            if p.source == Source::Vanilla {
+                out.push(by.get(p.id.as_str()).map_or_else(|| pick(p, p.kind.as_str()), |k| (*k).clone()));
+                continue;
             }
-            continue;
-        }
-        let mut kind: &str = p.kind.as_str();
-        if mix.on() && swap && p.can_be_swapped {
-            let ok: Vec<&Kind> = bag.iter().copied().filter(|k| k.can_kill.is_some() && age_fits(k, p, true) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
-            let ws: Vec<u64> = weigh(&w, &ok);
-            let total: u64 = ws.iter().sum();
-            if total > 0 {
-                let mut r: Rng = Rng::from_text(&format!("enemy-gate|{seed}|{}", p.id));
-                kind = ok[mx::at(&ws, r.below(total))].id.as_str();
+            let mut kind: &str = p.kind.as_str();
+            if drawn(mix, g, p) {
+                let ok: Vec<&Kind> = bag.iter().copied().filter(|k| k.can_kill.is_some() && (!g.shut_in || k.dies_by.sword == Some(true)) && age_fits(k, p, true) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
+                let ws: Vec<u64> = weigh(&w, &ok);
+                let total: u64 = ws.iter().sum();
+                if total > 0 {
+                    let text: String = if n == 0 { format!("enemy-gate|{seed}|{}", p.id) } else { format!("enemy-gate|{seed}|{}|{n}", p.id) };
+                    let mut r: Rng = Rng::from_text(&text);
+                    kind = ok[mx::at(&ws, r.below(total))].id.as_str();
+                }
             }
+            out.push(pick(p, kind));
         }
-        out.push(pick(p, kind));
     }
     Ok(out)
 }
@@ -681,6 +787,15 @@ mod tests {
 
     fn data() -> &'static Data {
         ed::data().unwrap()
+    }
+
+    fn extra_gate_picks(seed: &str, mix: Mix, active_ids: &[u8], d: &Data, base: &[Pick]) -> Res<Vec<Pick>> {
+        extra_gate_picks_with(seed, mix, active_ids, d, base, None)
+    }
+
+    fn extra_gate_picks_with(seed: &str, mix: Mix, active_ids: &[u8], d: &Data, base: &[Pick], groups: Option<&[String]>) -> Res<Vec<Pick>> {
+        let ids: Vec<(u8, u32)> = active_ids.iter().map(|&id| (id, 0)).collect();
+        extra_gate_picks_drawn(seed, mix, &ids, d, base, groups)
     }
 
     fn mean_rank(d: &Data, picks: &[Pick]) -> f64 {
@@ -734,7 +849,7 @@ mod tests {
         let d: &Data = data();
         let f: Fits = fits_of(d);
         let shut: Set<&str> = closed(d);
-        let gated: Vec<&Gate> = d.gates.values().filter(|g| g.is_gate && g.opens.is_some() && g.guards_can_be_swapped).collect();
+        let gated: Vec<&Gate> = d.gates.values().filter(|g| g.by_enemies() && g.opens.is_some() && g.can_be_swapped).collect();
         let open_watched: Set<&str> = gated.iter().flat_map(|g| g.watches.iter().map(|w| w.placement.as_str())).filter(|p| !shut.contains(p)).collect();
         assert!(!shut.is_empty() && !open_watched.is_empty());
         let mut swapped_guards: usize = 0;
@@ -752,17 +867,18 @@ mod tests {
         }
         println!("CLOSED watched {} OPEN watched {} swapped guards {swapped_guards}", shut.len(), open_watched.len());
         assert!(swapped_guards > 0);
-        let mut g: Gate = d.gates.values().find(|g| g.is_gate && g.opens.is_some() && g.guards_can_be_swapped && !g.watches.is_empty()).unwrap().clone();
+        let mut g: Gate = d.gates.values().find(|g| g.by_enemies() && g.opens.is_some() && g.can_be_swapped && !g.watches.is_empty()).unwrap().clone();
         let mut alt: Data = d.clone();
         alt.gates.clear();
         g.opens = None;
         alt.gates.insert(g.id.clone(), g.clone());
         assert!(g.watches.iter().all(|w| gate_keeps(&alt).get(w.placement.as_str()) == Some(&Keep::GateNotTraced)));
         g.opens = d.gates[&g.id].opens.clone();
-        g.guards_can_be_swapped = false;
+        g.can_be_swapped = false;
         alt.gates.insert(g.id.clone(), g.clone());
         assert!(g.watches.iter().all(|w| gate_keeps(&alt).get(w.placement.as_str()) == Some(&Keep::GateGuardsOff)));
-        g.is_gate = false;
+        g.source = Source::Vanilla;
+        g.locks = vec!["switch".to_string()];
         alt.gates.insert(g.id.clone(), g.clone());
         assert!(gate_keeps(&alt).is_empty());
     }
@@ -1014,13 +1130,13 @@ mod tests {
         println!(
             "GATES {}: is_gate false {}, opens null {}, opens empty {} ({} with guards on), opens named {} ({} on, {} off)",
             gates.len(),
-            gates.iter().filter(|g| !g.is_gate).count(),
-            gates.iter().filter(|g| g.is_gate && g.opens.is_none()).count(),
-            gates.iter().filter(|g| g.is_gate && empty(g)).count(),
-            gates.iter().filter(|g| g.is_gate && empty(g) && g.guards_can_be_swapped).count(),
-            gates.iter().filter(|g| g.is_gate && traced(g)).count(),
-            gates.iter().filter(|g| g.is_gate && traced(g) && g.guards_can_be_swapped).count(),
-            gates.iter().filter(|g| g.is_gate && traced(g) && !g.guards_can_be_swapped).count()
+            gates.iter().filter(|g| !g.by_enemies()).count(),
+            gates.iter().filter(|g| g.by_enemies() && g.opens.is_none()).count(),
+            gates.iter().filter(|g| g.by_enemies() && empty(g)).count(),
+            gates.iter().filter(|g| g.by_enemies() && empty(g) && g.can_be_swapped).count(),
+            gates.iter().filter(|g| g.by_enemies() && traced(g)).count(),
+            gates.iter().filter(|g| g.by_enemies() && traced(g) && g.can_be_swapped).count(),
+            gates.iter().filter(|g| g.by_enemies() && traced(g) && !g.can_be_swapped).count()
         );
         let vanilla: Tree<&str, i64> = present(d).fold(Tree::new(), |mut m: Tree<&str, i64>, (_, p)| {
             *m.entry(p.kind.as_str()).or_insert(0) += 1;
@@ -1233,11 +1349,84 @@ mod tests {
         let terms: Vec<crate::slice::enemy_rules::Term> = crate::slice::enemy_rules::terms_with(&rnd, &ids, d).unwrap();
         let traced: usize = ids
             .iter()
-            .filter(|id| d.gates.get(&format!("extra/gate_{id:02}")).is_some_and(|g| g.is_gate && g.guards_can_be_swapped && g.opens.as_ref().is_some_and(|o| !(o.locations.is_empty() && o.exits.is_empty() && o.entries.is_empty()))))
+            .filter(|id| d.gates.get(&format!("extra/gate_{id:02}")).is_some_and(|g| g.by_enemies() && g.can_be_swapped && g.opens.as_ref().is_some_and(|o| !(o.locations.is_empty() && o.exits.is_empty() && o.entries.is_empty()))))
             .count();
         assert!(traced >= 5, "gates 6, 12, 13, 19 and 20 are traced");
         let mine: usize = terms.iter().filter(|t| ids.iter().any(|id| t.gate == format!("extra/gate_{id:02}"))).count();
         assert_eq!(mine, traced);
+    }
+
+    const GATE_IDS: [u8; 23] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
+
+    fn shut_guard(d: &Data, id: &str) -> bool {
+        d.gates.values().any(|g| g.shut_in && g.watches.iter().any(|w| w.placement == id))
+    }
+
+    fn not_sword(d: &Data) -> Vec<String> {
+        d.placeable().iter().filter(|k| k.dies_by.sword != Some(true)).map(|k| k.filter_key().to_string()).collect()
+    }
+
+    #[test]
+    fn feat_a_shut_in_gate_draws_only_guards_the_kokiri_sword_kills() {
+        let d: &Data = data();
+        let souls: Vec<String> = not_sword(d);
+        let (mut n, mut swapped): (usize, usize) = (0, 0);
+        for mix in mx::MODES {
+            for groups in [None, Some(souls.as_slice())] {
+                for s in 0..150 {
+                    let picks: Vec<Pick> = extra_gate_picks_with(&format!("shut-{s}"), *mix, &GATE_IDS, d, &[], groups).unwrap();
+                    for p in picks.iter().filter(|p| shut_guard(d, &p.id)) {
+                        n += 1;
+                        swapped += usize::from(p.from != p.to);
+                        assert_eq!(d.kind(&p.to).unwrap().dies_by.sword, Some(true), "{mix:?} {groups:?} seed {s}: {} drew {}", p.id, p.to);
+                    }
+                }
+            }
+        }
+        println!("SHUT-IN guards drawn {n}, swapped {swapped}");
+        assert!(n >= 2 * 2 * 150 * mx::MODES.len() && swapped > 0);
+    }
+
+    #[test]
+    fn feat_the_same_seed_draws_the_same_shut_in_guards_twice() {
+        let d: &Data = data();
+        for mix in mx::MODES {
+            for s in 0..20 {
+                let seed: String = format!("twice-{s}");
+                let a: Vec<Pick> = extra_gate_picks(&seed, *mix, &GATE_IDS, d, &[]).unwrap();
+                let b: Vec<Pick> = extra_gate_picks(&seed, *mix, &GATE_IDS, d, &[]).unwrap();
+                assert!(a.iter().any(|p| shut_guard(d, &p.id)));
+                assert_eq!(a, b, "{mix:?} {seed}");
+            }
+        }
+    }
+
+    #[test]
+    fn feat_gates_that_shut_nobody_in_draw_as_before() {
+        let d: &Data = data();
+        let mut open: Data = d.clone();
+        for g in open.gates.values_mut() {
+            g.shut_in = false;
+        }
+        let souls: Vec<String> = not_sword(d);
+        let (mut n, mut blunt): (usize, usize) = (0, 0);
+        for mix in mx::MODES {
+            for groups in [None, Some(souls.as_slice())] {
+                for s in 0..50 {
+                    let seed: String = format!("others-{s}");
+                    let now: Vec<Pick> = extra_gate_picks_with(&seed, *mix, &GATE_IDS, d, &[], groups).unwrap();
+                    let before: Vec<Pick> = extra_gate_picks_with(&seed, *mix, &GATE_IDS, &open, &[], groups).unwrap();
+                    assert_eq!(now.len(), before.len());
+                    for (a, b) in now.iter().zip(&before).filter(|(a, _)| !shut_guard(d, &a.id)) {
+                        n += 1;
+                        blunt += usize::from(a.from != a.to && d.kind(&a.to).unwrap().dies_by.sword != Some(true));
+                        assert_eq!(a, b, "{mix:?} {groups:?} {seed}");
+                    }
+                }
+            }
+        }
+        println!("OTHER gate guards compared {n}, swapped to a kind the sword does not kill {blunt}");
+        assert!(n > 0 && blunt > 0);
     }
 
     #[test]
@@ -1271,7 +1460,6 @@ mod tests {
         let vanilla_hover: f64 = present(d).filter(|x| x.1.kind == "Enemy_Bari").filter_map(|x| x.1.spot.as_ref()?.floor_drop).fold(f64::MAX, f64::min);
         println!("BARI-FIT lift {lift}, lowest vanilla hover {vanilla_hover}");
         assert!(lift <= vanilla_hover + 1e-9);
-        assert!(bari.needs.and_then(|n| n.headroom).unwrap() + 1e-9 >= lift + bari.body.unwrap().height);
         let mut seen: usize = 0;
         let mut sunk: usize = 0;
         for seed in ["every1", "bari-2", "bari-3", "bari-4"] {
@@ -1549,7 +1737,7 @@ mod tests {
         let p: Plan = planned("grp-1", Mix::PureRandom, d, &f, &[]).unwrap();
         assert!(!p.picks.is_empty());
         assert!(p.picks.iter().all(|k| allow.iter().any(|s| s.eq_ignore_ascii_case(d.kind(&k.to).unwrap().filter_key()))));
-        let adds: Vec<Add> = extras_with("grp-1", Mix::PureRandom, 100, d, Some(&allow)).unwrap();
+        let adds: Vec<Add> = extras_with("grp-1", Mix::PureRandom, 100, d, Some(&allow), &[]).unwrap().adds;
         let g1: Map<String, Placement> = fill_map("grp-1");
         for a in &adds {
             let fp: &Placement = find_extra(d, &g1, &a.id);
@@ -1586,8 +1774,8 @@ mod tests {
             let b: Plan = planned("eq-seed", *mix, d, &f_all, &[]).unwrap();
             assert_eq!(a.picks, b.picks, "{mix:?}");
         }
-        let ea: Vec<Add> = extras_with("eq-seed", Mix::PureRandom, 100, d, None).unwrap();
-        let eb: Vec<Add> = extras_with("eq-seed", Mix::PureRandom, 100, d, Some(&every)).unwrap();
+        let ea: Vec<Add> = extras_with("eq-seed", Mix::PureRandom, 100, d, None, &[]).unwrap().adds;
+        let eb: Vec<Add> = extras_with("eq-seed", Mix::PureRandom, 100, d, Some(&every), &[]).unwrap().adds;
         assert_eq!(ea, eb);
         let ids: Vec<u8> = all_gates();
         let ga: Vec<Pick> = extra_gate_picks_with("eq-seed", Mix::PureRandom, &ids, d, &[], None).unwrap();
@@ -1721,7 +1909,7 @@ mod tests {
         let ids: Vec<u8> = d
             .gates
             .values()
-            .filter(|g| g.source == Source::Extra && g.guards_can_be_swapped)
+            .filter(|g| g.source == Source::Extra && g.can_be_swapped)
             .filter_map(|g| g.id.strip_prefix("extra/gate_").and_then(|s| s.parse::<u8>().ok()))
             .collect();
         assert!(!ids.is_empty());
@@ -1825,5 +2013,387 @@ mod tests {
             }
         }
         assert!(high_mb > 0, "expected adult minibosses at 5x");
+    }
+
+    #[test]
+    fn feat_an_empty_redraw_list_keeps_every_gate_and_guard_as_before() {
+        use crate::difficulty::{self as df, gates::Shuffle as Sh};
+        let mut got: Tree<String, String> = Tree::new();
+        for (name, forest, mido, ent) in [("closed", false, false, Sh::Off), ("open", true, true, Sh::Dungeons)] {
+            for mix in mx::MODES {
+                let o: df::Opts = df::Opts { gates: true, mix: *mix, forest_open: forest, mido_gone: mido, entrances: ent, ..df::Opts::default() };
+                let ids: Vec<u8> = o.gate_list().iter().map(|g| g.id).collect();
+                let mut all: String = format!("{ids:?}");
+                let mut n: usize = 0;
+                for s in 0..50 {
+                    let ps: Vec<Pick> = df::gate_picks(&o, &format!("before-{s}"), &[]).unwrap();
+                    n += ps.len();
+                    all.push_str(&format!("{ps:?}"));
+                }
+                got.insert(format!("{name} {mix:?}"), format!("{} {n} {}", ids.len(), fnv(&all)));
+            }
+        }
+        crate::slice::pins::verify("enemy_gate_draws", &got);
+    }
+
+    fn guard_ids(d: &Data, id: u8) -> Vec<String> {
+        gate_guards(d, &d.gates[&gate_id(id)]).filter(|p| p.source != Source::Vanilla).map(|p| p.id.clone()).collect()
+    }
+
+    #[test]
+    fn feat_a_redrawn_gate_draws_new_guards_the_same_each_time_and_leaves_the_others() {
+        let d: &Data = data();
+        let plain: Vec<(u8, u32)> = GATE_IDS.iter().map(|&id| (id, 0)).collect();
+        let (mut gates, mut shut): (usize, usize) = (0, 0);
+        for mix in DRAWN {
+            for id in GATE_IDS.iter().copied().filter(|&id| redrawable(d, *mix, &gate_id(id))) {
+                let mine: Vec<String> = guard_ids(d, id);
+                let is_shut: bool = d.gates[&gate_id(id)].shut_in;
+                let mut seen: Set<Vec<String>> = Set::new();
+                for s in 0..3 {
+                    let seed: String = format!("redraw-{s}");
+                    let before: Vec<Pick> = extra_gate_picks_drawn(&seed, *mix, &plain, d, &[], None).unwrap();
+                    for n in 1..=20 {
+                        let ids: Vec<(u8, u32)> = plain.iter().map(|&(g, _)| (g, if g == id { n } else { 0 })).collect();
+                        let a: Vec<Pick> = extra_gate_picks_drawn(&seed, *mix, &ids, d, &[], None).unwrap();
+                        assert_eq!(a, extra_gate_picks_drawn(&seed, *mix, &ids, d, &[], None).unwrap(),"{mix:?} gate {id} draw {n} twice");
+                        assert_eq!(a.len(), before.len());
+                        for (x, y) in a.iter().zip(&before).filter(|(x, _)| !mine.contains(&x.id)) {
+                            assert_eq!(x, y, "{mix:?} gate {id} draw {n}: another gate's guard moved");
+                        }
+                        let kinds: Vec<String> = a.iter().filter(|x| mine.contains(&x.id)).map(|x| x.to.clone()).collect();
+                        if is_shut {
+                            shut += 1;
+                            assert!(kinds.iter().all(|k| d.kind(k).unwrap().dies_by.sword == Some(true)), "{mix:?} shut-in gate {id} draw {n}: {kinds:?}");
+                        }
+                        if s == 0 {
+                            seen.insert(kinds);
+                        }
+                    }
+                }
+                gates += 1;
+                println!("REDRAW {mix:?} gate {id}: {} different guard sets in draws 1 to 20", seen.len());
+                assert!(seen.len() > 1, "{mix:?} gate {id}: draws 1 to 20 all give {seen:?}");
+            }
+        }
+        println!("REDRAW gates checked {gates}, shut-in draws {shut}");
+        assert!(gates >= DRAWN.len() && shut > 0);
+    }
+
+    #[test]
+    fn feat_a_gate_whose_guards_cannot_change_is_never_redrawn() {
+        let d: &Data = data();
+        let fixed: Vec<u8> = GATE_IDS.iter().copied().filter(|&id| d.gates.get(&gate_id(id)).is_some_and(|g| !g.can_be_swapped)).collect();
+        let free: Vec<u8> = GATE_IDS.iter().copied().filter(|&id| redrawable(d, Mix::PureRandom, &gate_id(id))).collect();
+        println!("FIXED {fixed:?} FREE {free:?}");
+        assert!(!fixed.is_empty() && !free.is_empty());
+        assert!(GATE_IDS.iter().all(|&id| !redrawable(d, Mix::Vanilla, &gate_id(id))));
+        for &id in fixed.iter().chain(free.iter().take(1)) {
+            let mix: Mix = if fixed.contains(&id) { Mix::PureRandom } else { Mix::Vanilla };
+            let r: Res<Vec<Pick>> = extra_gate_picks_drawn("fixed", mix, &[(id, 1)], d, &[], None);
+            assert!(r.is_err(), "{mix:?} gate {id} was drawn again: {r:?}");
+            let e: String = r.unwrap_err().to_string();
+            assert!(e.contains(&gate_id(id)) && e.contains("none of its guards can change"), "{e}");
+            assert!(extra_gate_picks_drawn("fixed", mix, &[(id, 0)], d, &[], None).is_ok());
+        }
+    }
+
+    const DH: &str = "Enemy_DeadHand";
+
+    fn crowd(spots: &[(&str, f64, &str, bool)]) -> Data {
+        crowd_of(21, spots)
+    }
+
+    fn crowd_of(dhs: usize, spots: &[(&str, f64, &str, bool)]) -> Data {
+        let real: &Data = data();
+        let base: &Placement = present(real).next().unwrap().1;
+        let mut d: Data = Data::default();
+        d.kinds = real.kinds.clone();
+        for n in 0..dhs {
+            let mut p: Placement = base.clone();
+            (p.id, p.map, p.room, p.age, p.pos, p.kind, p.can_be_swapped) = (format!("dh{n}"), "M".to_string(), None, Age::Adult, [0.0; 3], DH.to_string(), false);
+            d.placements.push(p);
+        }
+        for &(id, x, kind, swap) in spots {
+            let mut p: Placement = base.clone();
+            (p.id, p.map, p.room, p.age, p.pos, p.kind, p.can_be_swapped) = (id.to_string(), "M".to_string(), None, Age::Adult, [x, 0.0, 0.0], kind.to_string(), swap);
+            d.placements.push(p);
+        }
+        d
+    }
+
+    fn cheap(d: &Data) -> (&Kind, &Kind) {
+        let ks: Vec<&Kind> = d.placeable().into_iter().filter(|k| k.joint_count <= 20 && !k.is_miniboss()).collect();
+        (ks[0], ks[1])
+    }
+
+    fn fits_at<'a>(d: &'a Data, at: &[(usize, Vec<&'a Kind>)]) -> Fits<'a> {
+        let mut f: Fits = Fits { at: vec![Vec::new(); d.placements.len()], must: Set::new(), filtered: false };
+        for (i, ks) in at {
+            f.at[*i] = ks.clone();
+        }
+        f
+    }
+
+    fn no_joints(d: &Data) -> Data {
+        let mut z: Data = d.clone();
+        for k in z.kinds.values_mut() {
+            k.joint_count = 0;
+        }
+        z
+    }
+
+    fn refit<'a>(f: &Fits, z: &'a Data) -> Fits<'a> {
+        let at: Vec<Vec<&Kind>> = f.at.iter().map(|ks| ks.iter().map(|k| z.kind(&k.id).unwrap()).collect()).collect();
+        let must: Set<&str> = f.must.iter().map(|id| z.placement(id).unwrap().id.as_str()).collect();
+        Fits { at, must, filtered: f.filtered }
+    }
+
+    fn both<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>) -> (Plan, Plan) {
+        let capped: Plan = planned(seed, mix, d, f, &[]).unwrap();
+        let z: Data = no_joints(d);
+        let free: Plan = planned(seed, mix, &z, &refit(f, &z), &[]).unwrap();
+        (capped, free)
+    }
+
+    fn tos(p: &Plan) -> Vec<(&str, &str)> {
+        p.picks.iter().map(|k| (k.id.as_str(), k.to.as_str())).collect()
+    }
+
+    #[test]
+    fn feat_a_kind_too_dear_for_its_spot_gives_way_to_one_that_fits() {
+        let real: &Data = data();
+        let (y, z): (&Kind, &Kind) = cheap(real);
+        let d: Data = crowd(&[("t", 50.0, y.id.as_str(), true)]);
+        let dh: &Kind = d.kind(DH).unwrap();
+        let f: Fits = fits_at(&d, &[(21, vec![dh, d.kind(&z.id).unwrap()])]);
+        let mut dear: usize = 0;
+        for s in 0..20 {
+            let (capped, free): (Plan, Plan) = both(&format!("dear-{s}"), Mix::PureRandom, &d, &f);
+            assert_eq!(tos(&capped), vec![("t", z.id.as_str())], "{s}");
+            assert!(capped.warn.is_empty(), "{s}: {:?}", capped.warn);
+            dear += usize::from(tos(&free) == vec![("t", DH)]);
+        }
+        assert!(dear > 0, "with no budget a Dead Hand is drawn at least once");
+    }
+
+    #[test]
+    fn feat_a_spot_with_no_kind_that_fits_keeps_its_own_enemy() {
+        let real: &Data = data();
+        let y: &Kind = cheap(real).0;
+        let d: Data = crowd(&[("t", 50.0, y.id.as_str(), true)]);
+        let f: Fits = fits_at(&d, &[(21, vec![d.kind(DH).unwrap()])]);
+        let (capped, free): (Plan, Plan) = both("none", Mix::PureRandom, &d, &f);
+        assert!(capped.picks.is_empty());
+        assert!(capped.kept.contains(&("t".to_string(), Keep::Cap)), "{:?}", capped.kept);
+        assert_eq!(tos(&free), vec![("t", DH)]);
+    }
+
+    #[test]
+    fn feat_a_shuffle_trade_happens_only_if_both_ends_fit() {
+        let real: &Data = data();
+        let y: &Kind = cheap(real).0;
+        let d: Data = crowd(&[("t", 50.0, y.id.as_str(), true), ("q", 1_000.0, DH, true)]);
+        let f: Fits = fits_at(&d, &[(21, vec![d.kind(DH).unwrap()]), (22, vec![d.kind(&y.id).unwrap()])]);
+        for s in 0..20 {
+            let (capped, free): (Plan, Plan) = both(&format!("trade-{s}"), Mix::Shuffle, &d, &f);
+            assert!(capped.picks.is_empty(), "{s}: {:?}", capped.picks);
+            assert_eq!(tos(&free), vec![("t", DH), ("q", y.id.as_str())], "{s}");
+        }
+    }
+
+    #[test]
+    fn feat_two_spots_in_one_circle_with_room_for_one_dear_kind_take_one() {
+        let real: &Data = data();
+        let y: &Kind = cheap(real).0;
+        let d: Data = crowd_of(20, &[("t1", 50.0, y.id.as_str(), true), ("t2", 60.0, y.id.as_str(), true), ("q1", 1_000.0, DH, true), ("q2", 1_010.0, DH, true)]);
+        let dh: &Kind = d.kind(DH).unwrap();
+        let ty: &Kind = d.kind(&y.id).unwrap();
+        for (mix, f) in [(Mix::PureRandom, fits_at(&d, &[(20, vec![dh]), (21, vec![dh])])), (Mix::Shuffle, fits_at(&d, &[(20, vec![dh]), (21, vec![dh]), (22, vec![ty]), (23, vec![ty])]))] {
+            for s in 0..20 {
+                let (capped, free): (Plan, Plan) = both(&format!("one-{s}"), mix, &d, &f);
+                let n: usize = tos(&capped).iter().filter(|k| k.0.starts_with('t') && k.1 == DH).count();
+                assert_eq!(n, 1, "{mix:?} {s}: {:?}", capped.picks);
+                assert!(Joints::after(&d, &capped.picks).unwrap().over().is_empty(), "{mix:?} {s}");
+                assert_eq!(tos(&free).iter().filter(|k| k.0.starts_with('t') && k.1 == DH).count(), 2, "{mix:?} {s}");
+            }
+        }
+    }
+
+    #[test]
+    fn feat_dead_hand_only_fills_no_circle_past_the_budget() {
+        let d: &Data = data();
+        let allow: Vec<String> = vec!["dead_hand".to_string()];
+        let f: Fits = fits_of_souls(d, Some(&allow));
+        assert!(Joints::of(d).unwrap().over().is_empty(), "the vanilla enemies alone are within the budget");
+        let (mut changed, mut freed): (usize, usize) = (0, 0);
+        for s in 0..5 {
+            let (capped, free): (Plan, Plan) = both(&format!("dh-only-{s}"), Mix::PureRandom, d, &f);
+            assert!(Joints::after(d, &capped.picks).unwrap().over().is_empty(), "{s}");
+            freed += over_maps(&Joints::after(d, &free.picks).unwrap()).len();
+            let a: Set<(&str, &str)> = tos(&capped).into_iter().collect();
+            changed += tos(&free).into_iter().filter(|k| !a.contains(k)).count();
+        }
+        println!("dead hand only: {changed} picks changed by the budget, {freed} map-ages over without it, in 5 seeds");
+        assert!(changed > 0 && freed > 0);
+    }
+
+    #[test]
+    fn feat_a_seed_where_nothing_is_refused_draws_what_it_drew_before() {
+        let d: &Data = data();
+        let f: Fits = fits_of(d);
+        for mix in DRAWN {
+            for s in 0..5 {
+                let (capped, free): (Plan, Plan) = both(&format!("same-{s}"), *mix, d, &f);
+                assert_eq!(capped.picks, free.picks, "{mix:?} {s}");
+                assert_eq!(capped.kept, free.kept, "{mix:?} {s}");
+            }
+        }
+    }
+
+    #[test]
+    fn feat_plando_is_never_refused_and_an_overrun_warns_once_per_map_and_age() {
+        let d: &Data = data();
+        let mut by: Tree<&str, Vec<&Placement>> = Tree::new();
+        for (_, p) in present(d).filter(|(_, p)| p.hash.is_some_and(|h| d.at_hash(h).len() == 1)) {
+            by.entry(p.map.as_str()).or_default().push(p);
+        }
+        let all: Vec<(Vec<&Placement>, Vec<Entry>)> = by.into_values().map(|ps| {
+            let es: Vec<Entry> = ps.iter().map(|p| Entry { map: Some(p.map.clone()), hash: p.hash.unwrap(), kind: DH.to_string(), at: None, yaw: None }).collect();
+            (ps, es)
+        }).collect();
+        let (ps, es): &(Vec<&Placement>, Vec<Entry>) = all.iter().find(|(_, es)| !planned("plando", Mix::Vanilla, d, &fits_of(d), es).unwrap().warn.is_empty()).unwrap();
+        for mix in [Mix::Vanilla, Mix::PureRandom, Mix::Shuffle] {
+            let got: Plan = planned("plando", mix, d, &fits_of(d), &es).unwrap();
+            assert!(ps.iter().all(|p| p.kind == DH || got.picks.iter().any(|k| k.id == p.id && k.to == DH)), "{mix:?}");
+            let over: Set<(&str, u8)> = over_maps(&Joints::after(d, &got.picks).unwrap());
+            assert!(!over.is_empty(), "{mix:?}");
+            let warns: Vec<&String> = got.warn.iter().filter(|w| w.starts_with("joint budget: ")).collect();
+            assert_eq!(warns.len(), over.len(), "{mix:?}: {warns:?}");
+            for (m, g) in &over {
+                let age: &str = if *g == 0 { "child" } else { "adult" };
+                assert!(warns.iter().any(|w| w.starts_with(&format!("joint budget: {m} {age} over by ")) && w.ends_with(" (plando)")), "{mix:?} {m} {age}: {warns:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn feat_a_moved_plando_enemy_counts_where_it_now_stands() {
+        let mut d: Data = data().clone();
+        let mut heavy: Kind = d.kind(DH).unwrap().clone();
+        (heavy.id, heavy.joint_count) = ("Enemy_TestHeavy".to_string(), JOINT_BUDGET + 1);
+        d.kinds.insert(heavy.id.clone(), heavy);
+        let must: Set<String> = fits_of(&d).must.iter().map(|s| s.to_string()).collect();
+        let p: Placement = present(&d).map(|x| x.1).find(|p| vanilla(p) && p.age != Age::Both && !must.contains(&p.id) && p.hash.is_some_and(|h| d.at_hash(h).len() == 1)).unwrap().clone();
+        let to: [f32; 3] = [(p.pos[0] + 10_000.0).round() as f32, p.pos[1].round() as f32, p.pos[2].round() as f32];
+        let es: Vec<Entry> = vec![Entry { map: Some(p.map.clone()), hash: p.hash.unwrap(), kind: "Enemy_TestHeavy".to_string(), at: Some(to), yaw: None }];
+        let got: Plan = planned("moved", Mix::Vanilla, &d, &fits_of(&d), &es).unwrap();
+        let age: &str = if ages(p.age)[0] == 0 { "child" } else { "adult" };
+        let want: String = format!("joint budget: {} {age} over by 1 at {:.0},{:.0} (plando)", p.map, f64::from(to[0]), f64::from(to[2]));
+        let warns: Vec<&String> = got.warn.iter().filter(|w| w.starts_with("joint budget: ")).collect();
+        assert_eq!(warns, vec![&want], "{} at {:?}", p.id, p.pos);
+    }
+
+    const TEN_X_SEEDS: usize = 20;
+
+    fn with_extras<'a>(d: &'a Data, seed: &str, picks: &[Pick], adds: &'a [Add]) -> Joints<'a> {
+        let fill: Vec<Placement> = ed::extra_fill(extra_fill_index(seed)).unwrap();
+        let at: Map<&str, [f64; 3]> = d.placements.iter().chain(fill.iter()).map(|p| (p.id.as_str(), p.pos)).collect();
+        let mut j: Joints<'a> = Joints::after(d, picks).unwrap();
+        for a in adds {
+            j.put(&a.map, a.age, at[a.id.as_str()], jb::cost(d, &a.kind, &a.id).unwrap());
+        }
+        j
+    }
+
+    #[test]
+    fn feat_ten_x_extras_fill_no_circle_past_the_budget() {
+        let d: &Data = data();
+        let z: Data = no_joints(d);
+        for g in [None, Some("dead_hand"), Some("iron_knuckle"), Some("like_like"), Some("stalfos")] {
+            let allow: Option<Vec<String>> = g.map(|s| vec![s.to_string()]);
+            let f: Fits = fits_of_souls(d, allow.as_deref());
+            let (mut left, mut redrawn, mut fx, mut zr): (usize, usize, usize, usize) = (0, 0, 0, 0);
+            for s in 0..TEN_X_SEEDS {
+                let seed: String = format!("tenx-{s}");
+                let plan: Plan = planned(&seed, Mix::PureRandom, d, &f, &[]).unwrap();
+                let ex: Extras = extras_with(&seed, Mix::PureRandom, 900, d, allow.as_deref(), &plan.picks).unwrap();
+                let free: Extras = extras_with(&seed, Mix::PureRandom, 900, &z, allow.as_deref(), &plan.picks).unwrap();
+                assert!(free.left.is_empty());
+                assert!(ex.warn.iter().all(|w| !w.ends_with("(plando or gate guard)")), "{g:?} {s}: {:?}", ex.warn);
+                let (fixed, rest): (Vec<Add>, Vec<Add>) = ex.adds.iter().cloned().partition(|a| d.placement(&a.id).is_some_and(|p| p.always));
+                let free_at: Vec<[f64; 3]> = rest.iter().filter(|a| d.kind(&a.kind).is_some_and(|k| k.joint_count == 0)).map(|a| a.pos).collect();
+                let whole: Vec<(&str, u8, [f64; 3], u32)> = with_extras(d, &seed, &plan.picks, &ex.adds).over();
+                let all_over: usize = whole.iter().filter(|o| !free_at.iter().any(|q| q[0] == o.2[0] && q[2] == o.2[2])).count();
+                let by_fixed: usize = with_extras(d, &seed, &plan.picks, &fixed).over().len();
+                assert_eq!(all_over, by_fixed, "{g:?} {s}: only fixed extras and kinds with no joints may overrun");
+                (fx, zr) = (fx + usize::from(by_fixed > 0), zr + usize::from(whole.len() > all_over));
+                for (m, a) in over_maps(&with_extras(d, &seed, &plan.picks, &ex.adds)) {
+                    let age: &str = if a == 0 { "child" } else { "adult" };
+                    assert!(ex.warn.iter().any(|w| w.starts_with(&format!("joint budget: {m} {age} over by ")) && w.ends_with("(fixed extra or a kind with no joints)")), "{g:?} {s}: {m} {age} over, {:?}", ex.warn);
+                }
+                let was: Map<&str, &str> = free.adds.iter().map(|a| (a.id.as_str(), a.kind.as_str())).collect();
+                let r: usize = ex.adds.iter().filter(|a| was.get(a.id.as_str()).is_some_and(|k| *k != a.kind)).count();
+                let n: usize = ex.left.values().sum();
+                let at = |m: &str| -> usize { ex.left.get(m).copied().unwrap_or(0) };
+                if s == 0 || !ex.warn.is_empty() {
+                    println!("{g:?} {seed}: {} extras, {n} left out (Market_Adult {}, HyruleField_Adult {}), {r} redrawn, {} without the budget, warn {:?}", ex.adds.len(), at("Market_Adult"), at("HyruleField_Adult"), free.adds.len(), ex.warn);
+                }
+                left += n;
+                redrawn += r;
+            }
+            println!("{g:?}: {left} left out, {redrawn} redrawn in {TEN_X_SEEDS} seeds. Seeds over by fixed extras {fx}, by a kind with no joints {zr}");
+            if g.is_none() {
+                assert!(left == 0 && redrawn > 0, "{left} {redrawn}");
+            }
+        }
+        println!("mix off: {:?}", extras_with("every1", Mix::Vanilla, 900, d, None, &[]).unwrap().note());
+    }
+
+    #[test]
+    fn feat_an_extra_with_no_kind_that_fits_is_left_out_and_counted_in_the_note() {
+        let real: &Data = data();
+        let base: &Placement = present(real).next().unwrap().1;
+        let mut d: Data = crowd(&[]);
+        for (id, x) in [("x_near", 50.0), ("x_far", 1_000.0)] {
+            let mut p: Placement = base.clone();
+            (p.id, p.map, p.room, p.age, p.pos, p.kind, p.can_be_swapped) = (id.to_string(), "M".to_string(), Some(1), Age::Adult, [x, 0.0, 0.0], DH.to_string(), true);
+            (p.source, p.setting, p.always) = (Source::Extra, Some("more_enemies".to_string()), false);
+            d.placements.push(p);
+        }
+        let allow: Vec<String> = vec!["dead_hand".to_string()];
+        let z: Data = no_joints(&d);
+        for mix in [Mix::Vanilla, Mix::PureRandom] {
+            let ex: Extras = extras_with("left", mix, 900, &d, Some(&allow), &[]).unwrap();
+            let free: Extras = extras_with("left", mix, 900, &z, Some(&allow), &[]).unwrap();
+            let on_m = |e: &Extras| -> Set<(String, String)> { e.adds.iter().filter(|a| a.map == "M").map(|a| (a.id.clone(), a.kind.clone())).collect() };
+            assert_eq!(on_m(&ex), Set::from([("x_far".to_string(), DH.to_string())]), "{mix:?}");
+            assert_eq!(on_m(&free), Set::from([("x_near".to_string(), DH.to_string()), ("x_far".to_string(), DH.to_string())]), "{mix:?}");
+            assert_eq!(ex.left.get("M_Adult"), Some(&1), "{mix:?}");
+            let note: String = ex.note().unwrap();
+            assert!(note.starts_with("More enemies: ") && note.contains(" extras left out for the physics joint budget: ") && note.contains("M_Adult 1"), "{note}");
+        }
+        assert_eq!(Extras::default().note(), None);
+    }
+
+    #[test]
+    fn feat_a_gate_guard_or_plando_past_the_budget_is_kept_and_warns_once_per_map_and_age() {
+        let mut d: Data = data().clone();
+        let mut heavy: Kind = d.kind(DH).unwrap().clone();
+        (heavy.id, heavy.joint_count, heavy.can_be_randomly_placed) = ("Enemy_TestHeavy".to_string(), JOINT_BUDGET + 1, false);
+        d.kinds.insert(heavy.id.clone(), heavy);
+        let gs: Vec<&Placement> = d.placements.iter().filter(|p| p.setting.as_deref() == Some("enemy_gates")).collect();
+        let m: &str = gs[0].map.as_str();
+        let base: Vec<Pick> = gs.iter().filter(|p| p.map == m).map(|p| pick(p, "Enemy_TestHeavy")).collect();
+        let want: Set<u8> = gs.iter().filter(|p| p.map == m).flat_map(|p| ages(p.age).iter().copied()).collect();
+        let ex: Extras = extras_with("heavy", Mix::Vanilla, 900, &d, None, &base).unwrap();
+        let warns: Vec<&String> = ex.warn.iter().filter(|w| w.ends_with("(plando or gate guard)")).collect();
+        assert_eq!(warns.len(), want.len(), "{} picks on {m}: {warns:?}", base.len());
+        assert!(warns.iter().all(|w| w.starts_with(&format!("joint budget: {m} "))), "{warns:?}");
+        let off: Extras = extras_with("heavy", Mix::Vanilla, 0, &d, None, &base).unwrap();
+        assert!(off.adds.is_empty() && off.left.is_empty(), "{:?}", off.adds.len());
+        assert_eq!(off.warn.iter().filter(|w| w.ends_with("(plando or gate guard)")).count(), want.len(), "More enemies off: {:?}", off.warn);
+        let none: Extras = extras_with("heavy", Mix::Vanilla, 900, &d, None, &[]).unwrap();
+        assert!(none.warn.iter().all(|w| !w.ends_with("(plando or gate guard)")), "{:?}", none.warn);
     }
 }

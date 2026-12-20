@@ -260,7 +260,7 @@ fn difficulty() -> Vec<Setting> {
         Setting::toggle(d::MINIONS_NUM, d::MINIONS, "difficulty", "Minions in Boss Fights", false)
             .tip("Bosses bring Keese, Biris or Baby Dodongos into the fight. Untested in game."),
         Setting::toggle(d::GATES_NUM, d::GATES, "difficulty", "Enemy Gates", false)
-            .tip("Barriers block narrow paths until you beat their guards. Off with shuffled entrances."),
+            .tip("Barriers block paths and some chests stay hidden until you beat the guards."),
         Setting::toggle(d::CUCCO_NUM, d::CUCCO, "difficulty", "Short-Tempered Cuccos", false)
             .tip("Hit any Cucco once and the whole flock attacks."),
         Setting::toggle(d::BOWLING_NUM, d::BOWLING, "difficulty", "Unbreakable Bombchu Bowling Grass", false)
@@ -323,6 +323,10 @@ fn difficulty() -> Vec<Setting> {
             .when_not(d::RANDOMIZER, "off"),
         Setting::toggle(d::RANDOM_SIZES_NUM, d::RANDOM_SIZES, "difficulty", "Random Enemy Sizes", false)
             .tip("Enemies appear in five sizes from tiny to giant. Smaller enemies are faster and bigger ones are tougher. Untested in game."),
+        Setting::choice(d::INVISIBLE_NUM, d::INVISIBLE, "difficulty", "Invisible Enemies", "default")
+            .opt("default", "Default", "Some enemies can only be seen through the Lens of Truth.")
+            .opt(d::invisible::NONE, "None", "Every enemy can be seen without the Lens.")
+            .tip("Default: some enemies can only be seen through the Lens of Truth, as in the game. None: every enemy can be seen without the Lens. Untested in game."),
         Setting::toggle(d::FAIRY_HELPS_NUM, d::FAIRY_HELPS, "difficulty", "Fairies Heal Enemies", false)
             .tip("Using a fairy heals every awake enemy and boss too."),
         Setting::toggle(d::ONE_HIT_NUM, d::ONE_HIT, "difficulty", "One-hit bosses", false)

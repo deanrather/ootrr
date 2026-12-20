@@ -1,6 +1,9 @@
-use std::collections::{BTreeMap as Tree, HashMap as Map};
+use std::collections::{BTreeMap as Tree, HashMap as Map, HashSet as Set};
 use std::sync::OnceLock as Once;
 
+use crate::catalog::Catalog as Cat;
+use crate::enemy_rando::gate_lock::{self as gl, Kind as Lk, Lock, Target, Why as Gw};
+use crate::enemy_rando::points::{points, Point as Pt, Row};
 use crate::enemy_rando::swap_why::Why as W;
 use crate::error::{Error as E, Res};
 use crate::json::{self as js, Json as J};
@@ -24,8 +27,15 @@ pub const EXTRA_FILLS: [&[u8]; 10] = [
 pub const KINDS_FILE: &str = "data/enemy_kinds.json";
 pub const PLACEMENTS_FILE: &str = "data/enemy_placements.json";
 pub const GATES_FILE: &str = "data/gates.json";
+pub const GATES_SPEC: &str = "docs/features/gates/spec.md";
+pub const OLD_GATE_FIELDS: [&str; 7] = ["is_gate", "not_a_gate_reason", "guards_can_be_swapped", "guards_cannot_be_swapped_reason", "barrier", "target", "requires"];
+const SOULS_ROLES: [&str; 2] = ["entry", "exit"];
+const SILVER_HOLDS: [&str; 3] = ["game", "counter", "lock"];
+const BARRIER_STYLE: &str = "enemy_barrier_";
+const COUNTER_KIND: &str = "Obj_EnemyCounter_A_";
 pub const RANK_MIN: u8 = 1;
 pub const RANK_MAX: u8 = 10;
+const VOID_REACH: f64 = 3.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Anchor {
@@ -131,7 +141,7 @@ pub const SOULS: &[(&str, &str, &str)] = &[
     ("armos", "Armos", "Armos"),
     ("beamos", "Beamos", "Beamos, Long-Range Beamos"),
     ("biri", "Biris and Baris", "Bari, Biri"),
-    ("bubble", "Bubbles", "Blue Bubble, Green Bubble, Big Green Bubble, Red Bubble, White Bubble"),
+    ("bubble", "Bubbles", "Blue Bubble, Green Bubble, Big Green Bubble, White Bubble"),
     ("dark_link", "Dark Link", "Dark Link"),
     ("dead_hand", "Dead Hands", "Dead Hand"),
     ("deku_baba", "Deku Babas", "Deku Baba, Withered Deku Baba"),
@@ -203,6 +213,7 @@ pub struct Body {
 }
 
 pub const SLACK: f64 = 1e-6;
+const ROUNDED: f64 = 0.01;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sizes {
@@ -252,6 +263,7 @@ pub struct Kind {
     pub spawns_alone: Option<bool>,
     pub companions: Vec<String>,
     pub max_per_room: Option<u32>,
+    pub joint_count: u32,
     pub drops: Option<String>,
     pub outputs: Option<Vec<String>>,
     pub can_be_randomly_placed: bool,
@@ -261,6 +273,7 @@ pub struct Kind {
     pub ground_lift: Option<f64>,
     pub holds_item: Option<bool>,
     pub dies: Option<Death>,
+    pub perches: bool,
 }
 
 impl Kind {
@@ -301,6 +314,14 @@ pub struct Spot {
     pub has_voids: Option<bool>,
     pub offers_from: String,
     pub water_near: Option<bool>,
+    pub measured: Option<Measured>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Measured {
+    pub kind: String,
+    pub inside: bool,
+    pub row: &'static Row,
 }
 
 pub const REGION: f64 = 3.0;
@@ -389,16 +410,55 @@ pub struct Gate {
     pub timed: bool,
     pub opens: Option<Opens>,
     pub watches: Vec<Watch>,
-    pub requires: Option<String>,
-    pub is_gate: bool,
-    pub not_a_gate_reason: Option<String>,
-    pub guards_can_be_swapped: bool,
-    pub guards_cannot_be_swapped_reason: Option<String>,
+    pub can_be_swapped: bool,
+    pub cannot_be_swapped_reason: Option<String>,
+    pub shut_in: bool,
+    pub beyond_dungeon_door: bool,
+    pub special: Option<String>,
+    pub target: Option<Target>,
+    pub locks: Vec<String>,
+    pub can_have: Vec<Lock>,
+    pub held: bool,
+    pub souls: Vec<Souls>,
+    pub silver: Option<Silver>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Silver {
+    pub order: u8,
+    pub tag: String,
+    pub item: String,
+    pub text: String,
+    pub files: Vec<String>,
+    pub spots: Vec<(String, Vec<u64>)>,
+    pub solved: Vec<String>,
+    pub spare: Vec<String>,
+    pub logic: String,
+    pub cut: Vec<String>,
+    pub request: bool,
+    pub hold: SilverHold,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum SilverHold {
+    Game,
+    Counter(String),
+    Lock { logic: String, input: String, also: Vec<String> },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Souls {
+    Entry { module: String, instance: Option<String> },
+    Exit { scene: String, hash: u64, counter: Option<String> },
 }
 
 impl Gate {
+    pub fn by_enemies(&self) -> bool {
+        self.source == Source::Extra || self.locks.iter().any(|l| l == gl::ENEMIES)
+    }
+
     pub fn qualifies(&self) -> bool {
-        self.is_gate && self.guards_can_be_swapped && self.opens.is_some()
+        self.by_enemies() && self.can_be_swapped && self.opens.is_some()
     }
 }
 
@@ -410,6 +470,8 @@ pub struct Data {
     ids: Map<String, usize>,
     keeps: Map<u64, usize>,
     hashes: Map<u64, Vec<usize>>,
+    voids: Set<(String, Option<i64>)>,
+    void_pts: Vec<(String, [f64; 3])>,
 }
 
 fn bad(w: &str, f: &str, what: &str) -> E {
@@ -477,7 +539,7 @@ fn open(v: &J) -> Option<Open> {
 fn spot(v: &J) -> Option<Spot> {
     let offers: Vec<Offer> = v.get("offers")?.as_arr()?.iter().map(offer).collect::<Option<Vec<Offer>>>()?;
     let from: String = text(v.get("offers_from")?).filter(|s| OFFERS_FROM.contains(&s.as_str()))?;
-    Some(Spot { offers, floor_drop: or_null(v.get("floor_drop")?, num)?, water_depth: or_null(v.get("water_depth")?, num)?, nearest_open: or_null(v.get("nearest_open")?, open)?, has_voids: or_null(v.get("has_voids")?, J::as_bool)?, offers_from: from, water_near: or_null(v.get("water_near")?, J::as_bool)? })
+    Some(Spot { offers, floor_drop: or_null(v.get("floor_drop")?, num)?, water_depth: or_null(v.get("water_depth")?, num)?, nearest_open: or_null(v.get("nearest_open")?, open)?, has_voids: or_null(v.get("has_voids")?, J::as_bool)?, offers_from: from, water_near: or_null(v.get("water_near")?, J::as_bool)?, measured: None })
 }
 
 fn watch(v: &J) -> Option<Watch> {
@@ -595,6 +657,7 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
         spawns_alone: maybe(j, w, "spawns_alone", J::as_bool, "true or false")?,
         companions: must(j, w, "companions", texts, "a list of text")?,
         max_per_room: maybe(j, w, "max_per_room", |v: &J| v.as_i64().and_then(|n| u32::try_from(n).ok()), "a whole number")?,
+        joint_count: must(j, w, "joint_count", |v: &J| v.as_i64().and_then(|n| u32::try_from(n).ok()), "a whole number from 0")?,
         drops: maybe(j, w, "drops", text, "text")?,
         outputs: maybe(j, w, "outputs", texts, "a list of text")?,
         can_be_randomly_placed: random,
@@ -604,6 +667,7 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
         ground_lift: if j.get("ground_lift").is_some() { Some(must(j, w, "ground_lift", |v: &J| v.as_f64().filter(|n| *n > 0.0), "a number above 0")?) } else { None },
         holds_item: if j.get("holds_item").is_some() { maybe(j, w, "holds_item", J::as_bool, "true, false or null")? } else { None },
         dies: if j.get("dies").is_some() { maybe(j, w, "dies", word(DEATHS), "once, respawns_on_load, always_respawns, splits, revives or never")? } else { None },
+        perches: false,
     };
     above_body(&k, w)?;
     Ok(k)
@@ -616,9 +680,9 @@ fn above_body(k: &Kind, w: &str) -> Res<()> {
     if n.clear_radius.is_some_and(|c| c + SLACK < b.radius) {
         return Err(bad(w, "needs", &format!("has a clear_radius below the body's radius {}", b.radius)));
     }
-    let tall: f64 = b.height + b.rise;
+    let tall: f64 = b.height + b.rise.max(k.ground_lift.unwrap_or(0.0));
     if n.headroom.is_some_and(|h| h + SLACK < tall) {
-        return Err(bad(w, "needs", &format!("has a headroom below the body's height and rise {tall:.3}")));
+        return Err(bad(w, "needs", &format!("has a headroom below the body's height over its rise or ground lift {tall:.3}")));
     }
     Ok(())
 }
@@ -676,55 +740,240 @@ fn zone(v: &J) -> Option<Zone> {
     Some(Zone { center: vec3(v.get("center")?)?, half, height: num(v.get("height")?)?, yaw: num(v.get("yaw")?)? })
 }
 
-fn barrier(j: &J, w: &str) -> Res<Barrier> {
+fn barrier(j: &J, w: &str, l: &Lock, held: bool) -> Res<Barrier> {
+    must(j, w, "style", |v: &J| text(v).filter(|s| gl::STYLES.contains(&s.as_str())), "one of the game's enemy barriers")?;
     Ok(Barrier {
         name: must(j, w, "name", text, "text")?,
         map: must(j, w, "map", text, "text")?,
         walls: must(j, w, "walls", |v: &J| v.as_arr()?.iter().map(wall).collect(), "a list of [a, b] wall ends")?,
         sink: must(j, w, "sink", num, "a number")?,
         radius: must(j, w, "radius", num, "a number")?,
-        guard_kind: maybe(j, w, "guard_kind", text, "text")?,
-        more_kind: maybe(j, w, "more_kind", text, "text")?,
+        guard_kind: l.guard_kind.clone(),
+        more_kind: l.more_kind.clone(),
         loose: must(j, w, "loose", |v: &J| v.as_arr()?.iter().map(vec3).collect(), "a list of points")?,
         scale: must(j, w, "scale", num, "a number")?,
         closed_forest_only: must(j, w, "closed_forest_only", J::as_bool, "true or false")?,
-        held: must(j, w, "held", J::as_bool, "true or false")?,
-        zone: if j.get("zone").is_some() { maybe(j, w, "zone", zone, "an object with center, half, height and yaw")? } else { None },
+        held,
+        zone: l.zone.clone(),
         spot: if j.get("spot").is_some() { maybe(j, w, "spot", |v: &J| vec3(v).map(|p: [f64; 3]| [p[0] as f32, p[1] as f32, p[2] as f32]), "three numbers")? } else { None },
     })
+}
+
+fn chest(j: &J, w: &str) -> Res<Target> {
+    let chest: u64 = must(j, w, "hash", |v: &J| text(v).filter(|s| s.len() == 16).and_then(|s| u64::from_str_radix(&s, 16).ok()), "16 hex digits")?;
+    Ok(Target::Chest { name: must(j, w, "name", text, "text")?, map: must(j, w, "map", text, "text")?, chest })
+}
+
+fn can_have(j: &J, w: &str, extra: bool) -> Res<Vec<Lock>> {
+    let all: &[(String, J)] = j.as_obj().ok_or_else(|| bad(w, "can_have", "is not an object"))?;
+    if extra && all.is_empty() {
+        return Err(gl::refused(w, Gw::NoLock));
+    }
+    let mut out: Vec<Lock> = Vec::new();
+    for (k, v) in all {
+        let at: String = format!("{w} can_have {k}");
+        match gl::KINDS.iter().find(|(n, _)| n == k).map(|(_, x)| *x) {
+            Some(kind) => out.push(Lock {
+                kind,
+                guard_kind: maybe(v, &at, "guard_kind", text, "text")?,
+                more_kind: maybe(v, &at, "more_kind", text, "text")?,
+                zone: maybe(v, &at, "zone", zone, "an object with center, half, height and yaw")?,
+            }),
+            None if !extra && k == gl::SILVER_RUPEES => {
+                must(v, &at, "tag", text, "text")?;
+            }
+            None => return Err(gl::refused(w, Gw::UnknownLock)),
+        }
+    }
+    Ok(out)
+}
+
+fn lock_type(v: &J, w: &str) -> Res<String> {
+    let t: String = must(v, w, "type", text, "text")?;
+    if !gl::LOCKS.contains(&t.as_str()) {
+        return Err(gl::refused(w, Gw::UnknownLock));
+    }
+    Ok(t)
+}
+
+fn hex(v: &J) -> Option<u64> {
+    text(v).filter(|s| s.len() == 16).and_then(|s| u64::from_str_radix(&s, 16).ok())
+}
+
+fn souls(id: &str, module: Option<&str>, ts: &[J], w: &str) -> Res<Vec<Souls>> {
+    let mut out: Vec<Souls> = Vec::new();
+    for t in ts.iter().filter(|t| t.get("souls").is_some()) {
+        let role: String = must(t, w, "souls", |v: &J| text(v).filter(|s| SOULS_ROLES.contains(&s.as_str())), "entry or exit")?;
+        if role == SOULS_ROLES[0] {
+            let module: String = match (t.get("logic"), module) {
+                (Some(_), _) => must(t, w, "logic", text, "text")?,
+                (None, Some(m)) => m.to_string(),
+                (None, None) => return Err(bad(w, "logic", "is missing and the gate has no module")),
+            };
+            let instance: Option<String> = if t.get("instance").is_some() { maybe(t, w, "instance", text, "text")? } else { None };
+            out.push(Souls::Entry { module, instance });
+            continue;
+        }
+        let hash: u64 = must(t, w, "hash", hex, "16 hex digits")?;
+        let scene: String = if t.get("map").is_some() { must(t, w, "map", text, "text")? } else { id.split('/').next().unwrap_or(id).to_string() };
+        let counter: Option<String> = if t.get("style").is_some() { Some(must(t, w, "style", |v: &J| v.as_str()?.strip_prefix(BARRIER_STYLE).map(|n: &str| format!("{COUNTER_KIND}{n}")), "one of the game's enemy barriers")?) } else { None };
+        out.push(Souls::Exit { scene, hash, counter });
+    }
+    Ok(out)
+}
+
+fn logic_path(module: &str) -> String {
+    format!("Logic/{module}.logic.module.ainb")
+}
+
+fn silver_spot(v: &J) -> Option<(String, Vec<u64>)> {
+    Some((text(v.get("name")?)?, v.get("hashes")?.as_arr()?.iter().map(hex).collect::<Option<Vec<u64>>>()?))
+}
+
+fn silver_hold(h: &J, module: &str, w: &str) -> Res<SilverHold> {
+    let kind: String = must(h, w, "hold", |v: &J| text(v).filter(|s| SILVER_HOLDS.contains(&s.as_str())), "game, counter or lock")?;
+    if kind == SILVER_HOLDS[1] {
+        return Ok(SilverHold::Counter(must(h, w, "flag", text, "text")?));
+    }
+    if kind == SILVER_HOLDS[2] {
+        let m: String = if h.get("logic").is_some() { must(h, w, "logic", text, "text")? } else { module.to_string() };
+        let also: Vec<String> = if h.get("also").is_some() { must(h, w, "also", texts, "a list of flags")? } else { Vec::new() };
+        return Ok(SilverHold::Lock { logic: logic_path(&m), input: must(h, w, "input", text, "text")?, also });
+    }
+    Ok(SilverHold::Game)
+}
+
+fn silver(can: &J, module: Option<&str>, ts: &[J], w: &str) -> Res<Option<Silver>> {
+    let Some(v) = can.get(gl::SILVER_RUPEES) else {
+        return Ok(None);
+    };
+    let at: String = format!("{w} can_have {}", gl::SILVER_RUPEES);
+    let module: &str = module.ok_or_else(|| bad(w, "module", "is missing on a gate in the silver rupee shuffle"))?;
+    let held: Vec<&J> = ts.iter().filter_map(|t| t.get(gl::SILVER_RUPEES)).collect();
+    let [h] = held[..] else {
+        return Err(bad(w, "targets", "should name one silver_rupees target"));
+    };
+    Ok(Some(Silver {
+        order: must(v, &at, "order", |x: &J| x.as_i64().and_then(|n| u8::try_from(n).ok()).filter(|n| *n > 0), "a whole number from 1")?,
+        tag: must(v, &at, "tag", text, "text")?,
+        item: must(v, &at, "item", text, "text")?,
+        text: must(v, &at, "text", text, "text")?,
+        files: must(v, &at, "files", texts, "a list of files")?,
+        spots: must(v, &at, "spots", |x: &J| x.as_arr()?.iter().map(silver_spot).collect(), "a list of spots with name and hashes")?,
+        solved: must(v, &at, "solved", texts, "a list of flags")?,
+        spare: must(v, &at, "spare", texts, "a list of flags")?,
+        logic: logic_path(module),
+        cut: must(v, &at, "cut", texts, "a list of flags")?,
+        request: must(v, &at, "request", J::as_bool, "true or false")?,
+        hold: silver_hold(h, module, &format!("{w} targets {}", gl::SILVER_RUPEES))?,
+    }))
+}
+
+fn target_kind(v: &J, w: &str) -> Res<String> {
+    must(v, w, "kind", |x: &J| text(x).filter(|s| gl::TARGETS.contains(&s.as_str())), "door, chest, wall, ice, net or other")
+}
+
+fn fold(gates: &mut Tree<String, Gate>) {
+    let parts: Vec<String> = gates.keys().filter(|k| k.contains('#')).cloned().collect();
+    for id in parts {
+        let base: &str = id.split('#').next().unwrap_or(&id);
+        let joins: bool = match (gates.get(base), gates.get(&id)) {
+            (Some(b), Some(p)) => b.by_enemies() && p.by_enemies() && b.opens == p.opens,
+            _ => false,
+        };
+        if !joins {
+            continue;
+        }
+        if let Some(p) = gates.remove(&id) {
+            if let Some(b) = gates.get_mut(base) {
+                b.watches.extend(p.watches);
+                b.watches.sort_by(|x, y| x.placement.cmp(&y.placement));
+            }
+        }
+    }
+}
+
+fn shadow(gates: &mut Tree<String, Gate>) {
+    let free: std::collections::BTreeSet<String> = gates.values().filter(|g| g.qualifies()).flat_map(|g| g.watches.iter().map(|w| w.placement.clone())).collect();
+    for g in gates.values_mut().filter(|g| g.by_enemies() && !g.qualifies()) {
+        g.watches.retain(|w| !free.contains(&w.placement));
+    }
+}
+
+fn refusals(d: &Data) -> Res<()> {
+    let cat: Option<Cat> = if d.gates.values().any(|g| g.target.as_ref().is_some_and(|t| t.chest().is_some())) { Some(Cat::parse(crate::slice::data::CATALOG_JSON)?) } else { None };
+    for (id, g) in &d.gates {
+        if let Some(y) = gl::record(d, cat.as_ref(), g) {
+            return Err(gl::refused(&format!("{GATES_FILE} {id}"), y));
+        }
+    }
+    Ok(())
 }
 
 fn gate(id: &str, j: &J) -> Res<Gate> {
     let w: String = format!("{GATES_FILE} {id}");
     let w: &str = &w;
-    let can: bool = must(j, w, "guards_can_be_swapped", J::as_bool, "true or false")?;
-    let why: Option<String> = reason(j, w, "guards_can_be_swapped", "guards_cannot_be_swapped_reason", can)?;
-    let is: bool = must(j, w, "is_gate", J::as_bool, "true or false")?;
-    let not: Option<String> = reason(j, w, "is_gate", "not_a_gate_reason", is)?;
-    let barrier: Option<Barrier> = match j.get("barrier") {
-        Some(b) => Some(barrier(b, &format!("{w} barrier"))?),
-        None => None,
-    };
-    let source: Source = if j.get("source").is_some() { must(j, w, "source", word(PLACE_SOURCES), "vanilla or extra")? } else { Source::Vanilla };
-    if source == Source::Extra && barrier.is_none() {
-        return Err(bad(w, "barrier", &format!("is missing: the added gate {id} needs its barrier (name, map, walls, sink, radius, loose, scale, closed_forest_only, held)")));
+    if let Some(f) = OLD_GATE_FIELDS.iter().find(|f| j.get(f).is_some()) {
+        return Err(bad(w, f, "is from Schema v1, the old form of the file"));
     }
+    let source: Source = if j.get("source").is_some() { must(j, w, "source", word(PLACE_SOURCES), "vanilla or extra")? } else { Source::Vanilla };
+    let extra: bool = source == Source::Extra;
+    let ts: &[J] = field(j, w, "targets")?.as_arr().ok_or_else(|| gl::refused(w, Gw::Shape))?;
+    let ls: &[J] = field(j, w, "locks")?.as_arr().ok_or_else(|| gl::refused(w, Gw::Shape))?;
+    if (!extra && (ls.is_empty() || j.get("held").is_some() || j.get("can_be_used").is_some() || j.get("cannot_be_used_reason").is_some())) || (extra && (ts.len() != 1 || !ls.is_empty())) {
+        return Err(gl::refused(w, Gw::Shape));
+    }
+    let at: String = format!("{w} targets");
+    let kinds: Vec<String> = ts.iter().map(|t| target_kind(t, &at)).collect::<Res<Vec<String>>>()?;
+    let wall_or_chest: Option<(&J, &str)> = ts.first().zip(kinds.first()).filter(|(t, k)| extra && (*k == "chest" || (*k == "wall" && t.get("hash").is_none()))).map(|(t, k)| (t, k.as_str()));
+    if extra && wall_or_chest.is_none() {
+        return Err(gl::refused(w, Gw::Shape));
+    }
+    let locks: Vec<String> = ls.iter().map(|l| lock_type(l, &format!("{w} locks"))).collect::<Res<Vec<String>>>()?;
+    let can_have: Vec<Lock> = can_have(field(j, w, "can_have")?, w, extra)?;
+    let can_use: bool = if extra { must(j, w, "can_be_used", J::as_bool, "true or false")? } else { true };
+    if extra {
+        let _why_unused: Option<String> = reason(j, w, "can_be_used", "cannot_be_used_reason", can_use)?;
+    }
+    let held: bool = !can_use;
+    let none: Lock = Lock { kind: Lk::Enemies, guard_kind: None, more_kind: None, zone: None };
+    let (target, barrier): (Option<Target>, Option<Barrier>) = match wall_or_chest {
+        Some((t, "wall")) => {
+            let b: Barrier = barrier(t, &at, can_have.iter().find(|l| l.kind == Lk::Enemies).unwrap_or(&none), held)?;
+            (Some(Target::Wall { name: b.name.clone(), map: b.map.clone() }), Some(b))
+        }
+        Some((t, _)) => (Some(chest(t, &at)?), None),
+        None => (None, None),
+    };
+    let can: bool = must(j, w, "can_be_swapped", J::as_bool, "true or false")?;
+    let why: Option<String> = reason(j, w, "can_be_swapped", "cannot_be_swapped_reason", can)?;
+    maybe(j, w, "challenge", text, "text")?;
+    let special: Option<String> = maybe(j, w, "special", text, "text")?;
+    let module: Option<String> = maybe(j, w, "module", text, "text")?;
+    let souls: Vec<Souls> = souls(id, module.as_deref(), ts, &at)?;
+    let silver: Option<Silver> = silver(field(j, w, "can_have")?, module.as_deref(), ts, w)?;
     Ok(Gate {
+        special,
+        souls,
+        silver,
+        target,
+        locks,
+        can_have,
+        held,
         id: id.to_string(),
         barrier,
         source,
         setting: if j.get("setting").is_some() { maybe(j, w, "setting", text, "text")? } else { None },
         map: must(j, w, "map", text, "text")?,
         room: maybe(j, w, "room", J::as_i64, "a whole number")?,
-        module: maybe(j, w, "module", text, "text")?,
+        module,
         timed: must(j, w, "timed", J::as_bool, "true or false")?,
         opens: maybe(j, w, "opens", |v: &J| Some(Opens { locations: texts(v.get("locations")?)?, exits: texts(v.get("exits")?)?, entries: texts(v.get("entries")?)? }), "null (not traced) or an object with locations, exits and entries")?,
         watches: must(j, w, "watches", |v: &J| v.as_arr()?.iter().map(watch).collect(), "a list of watched placements")?,
-        requires: maybe(j, w, "requires", text, "text")?,
-        is_gate: is,
-        not_a_gate_reason: not,
-        guards_can_be_swapped: can,
-        guards_cannot_be_swapped_reason: why,
+        can_be_swapped: can,
+        cannot_be_swapped_reason: why,
+        shut_in: if j.get("shut_in").is_some() { must(j, w, "shut_in", J::as_bool, "true or false")? } else { false },
+        beyond_dungeon_door: if j.get("beyond_dungeon_door").is_some() { must(j, w, "beyond_dungeon_door", J::as_bool, "true or false")? } else { false },
     })
 }
 
@@ -783,8 +1032,37 @@ pub fn why_at(anchors: &[Anchor], needs: Option<&Space>, voids: Option<bool>, wa
     }
 }
 
+fn hover(k: &Kind, s: &Spot, scale: f64) -> Option<(f64, f64)> {
+    let m: &Measured = s.measured.as_ref().filter(|m| (k.anchors == [Anchor::Air] || k.ground_lift.is_some()) && m.kind != k.id && !wet(s) && !(m.row.wall && (k.perches || k.anchors.contains(&Anchor::Floor))))?;
+    let front: Option<&Pt> = m.row.front.as_ref().map(|f| &f.room);
+    if front.is_none() && m.inside {
+        return None;
+    }
+    let q: &Pt = front.unwrap_or(&m.row.spot);
+    let drop: Option<f64> = if front.is_some() { q.drop } else { s.floor_drop.map(|d| q.drop.map_or(d, |r| d.min(r))) };
+    let today: f64 = k.ground_lift.zip(drop).map_or(0.0, |(l, d)| (l - d).max(0.0));
+    let low: f64 = q.drop.map_or(f64::NEG_INFINITY, |d| k.ground_lift.unwrap_or(0.0) - d);
+    Some((today.min(low.max(q.roof() - k.body?.height * scale.max(1.0))), q.roof()))
+}
+
+pub(crate) fn sunk(k: &Kind, s: &Spot, scale: f64) -> f64 {
+    hover(k, s, 1.0).zip(hover(k, s, scale)).map_or(0.0, |(a, b)| a.0 - b.0)
+}
+
+pub(crate) fn walled(k: &Kind, s: &Spot) -> bool {
+    let holds: bool = k.perches || k.anchors.iter().any(|a| matches!(a, Anchor::Floor | Anchor::Wall | Anchor::Ceiling));
+    !holds && s.measured.as_ref().is_some_and(|m| m.kind != k.id && m.row.wall && m.row.front.is_none())
+}
+
 pub fn fit_why(k: &Kind, s: Option<&Spot>, scale: f64) -> Result<(), W> {
-    why_at(&k.anchors, k.needs.as_ref(), k.enters_voids, k.enters_water, k.movement, s, scale)
+    why_at(&k.anchors, k.needs.as_ref(), k.enters_voids, k.enters_water, k.movement, s, scale)?;
+    if s.is_some_and(|s| walled(k, s)) {
+        return Err(W::FitWall);
+    }
+    match s.and_then(|s| hover(k, s, scale)).zip(k.body) {
+        Some(((up, roof), b)) if up + b.height * scale > roof + ROUNDED => Err(W::FitTall),
+        _ => Ok(()),
+    }
 }
 
 pub fn fits_at(k: &Kind, s: Option<&Spot>, scale: f64) -> bool {
@@ -827,6 +1105,7 @@ pub fn extra_fill(index: usize) -> Res<Vec<Placement>> {
     let raw: &[u8] = *EXTRA_FILLS.get(index).ok_or_else(|| E::Msg(format!("enemy data: extra fill {index} out of range (0..{})", EXTRA_FILLS.len())))?;
     let b: Vec<u8> = Zs::new().decompress(raw)?;
     let t: String = String::from_utf8(b).map_err(|e| E::Msg(format!("enemy data: extra fill {index}: invalid utf-8: {e}")))?;
+    let d: &Data = data()?;
     let mut out: Vec<Placement> = Vec::new();
     for (i, line) in t.lines().enumerate() {
         if line.is_empty() {
@@ -851,6 +1130,7 @@ pub fn extra_fill(index: usize) -> Res<Vec<Placement>> {
         let fd: f64 = parse_f64(c[9], w, "floor_drop")?;
         let offers: Vec<Offer> = parse_offers(c[10], w)?;
         let water_near: bool = offers.iter().any(|o| matches!(o.anchor, Anchor::WaterSurface | Anchor::Underwater));
+        let voids: bool = d.voided(c[1], room, [x, y, z]);
         out.push(Placement {
             id: c[0].to_string(),
             hash: None,
@@ -867,7 +1147,7 @@ pub fn extra_fill(index: usize) -> Res<Vec<Placement>> {
             scope: Scope::Enemy,
             pos: [x, y, z],
             rot_y,
-            spot: Some(Spot { offers, floor_drop: Some(fd), water_depth: None, nearest_open: None, has_voids: Some(false), offers_from: "point".to_string(), water_near: Some(water_near) }),
+            spot: Some(Spot { offers, floor_drop: Some(fd), water_depth: None, nearest_open: None, has_voids: Some(voids), offers_from: "point".to_string(), water_near: Some(water_near), measured: None }),
             drop: None,
             can_be_swapped: true,
             cannot_be_swapped_reason: None,
@@ -902,9 +1182,14 @@ impl Data {
         let pj: J = parsed(placements, PLACEMENTS_FILE)?;
         let list: &[J] = pj.as_arr().ok_or_else(|| E::Msg(format!("enemy data: {PLACEMENTS_FILE}: the top level is not a list")))?;
         for (i, j) in list.iter().enumerate() {
-            let p: Placement = placement(i, j)?;
-            if !d.kinds.contains_key(&p.kind) {
+            let mut p: Placement = placement(i, j)?;
+            let Some(own) = d.kinds.get(&p.kind) else {
                 return Err(bad(&format!("{PLACEMENTS_FILE} {}", p.id), "kind", &format!("{} is not in {KINDS_FILE}", p.kind)));
+            };
+            if let (Some(s), Some(row)) = (p.spot.as_mut(), points()?.get(&p.id)) {
+                let room: Option<f64> = row.spot.head.or(row.spot.up);
+                let inside: bool = own.anchors.contains(&Anchor::Floor) && room.zip(own.body).is_some_and(|(r, b)| r < b.height);
+                s.measured = Some(Measured { kind: p.kind.clone(), inside, row });
             }
             if d.ids.insert(p.id.clone(), d.placements.len()).is_some() {
                 return Err(bad(&format!("{PLACEMENTS_FILE} {}", p.id), "id", "occurs twice"));
@@ -918,15 +1203,38 @@ impl Data {
             }
             d.placements.push(p);
         }
+        let holed: Vec<&Placement> = d.placements.iter().filter(|p| p.spot.as_ref().is_some_and(|s| s.has_voids == Some(true))).collect();
+        d.voids = holed.iter().filter(|p| p.room.is_some()).map(|p| (p.map.clone(), p.room)).collect();
+        d.void_pts = holed.iter().filter(|p| p.room.is_none() && p.source == Source::Vanilla).map(|p| (p.map.clone(), p.pos)).collect();
+        let marks: Vec<bool> = d.placements.iter().map(|p| p.source == Source::Extra && d.voided(&p.map, p.room, p.pos)).collect();
+        for (p, _) in d.placements.iter_mut().zip(marks).filter(|(_, m)| *m) {
+            if let Some(s) = p.spot.as_mut() {
+                s.has_voids = Some(true);
+            }
+        }
+        let mounted: Vec<&str> = d.placements.iter().filter(|p| p.spot.as_ref().and_then(|s| s.measured.as_ref()).is_some_and(|m| m.row.wall)).map(|p| p.kind.as_str()).collect();
+        for k in d.kinds.values_mut() {
+            k.perches = mounted.contains(&k.base.as_deref().unwrap_or(&k.id));
+        }
         let gj: J = parsed(gates, GATES_FILE)?;
         for (id, j) in entries(&gj, GATES_FILE)? {
-            let g: Gate = gate(id, j)?;
+            let g: Gate = gate(id, j).map_err(|e| E::Msg(format!("{e} (gates follow Schema v2 of {GATES_SPEC})")))?;
             if let Some(m) = g.watches.iter().find(|m| !d.ids.contains_key(&m.placement)) {
                 return Err(bad(&format!("{GATES_FILE} {id}"), "watches", &format!("names {}, not in {PLACEMENTS_FILE}", m.placement)));
             }
             d.gates.insert(id.clone(), g);
         }
+        fold(&mut d.gates);
+        shadow(&mut d.gates);
+        refusals(&d)?;
         Ok(d)
+    }
+
+    fn voided(&self, map: &str, room: Option<i64>, at: [f64; 3]) -> bool {
+        match room {
+            Some(_) => self.voids.contains(&(map.to_string(), room)),
+            None => self.void_pts.iter().any(|(m, v)| m == map && (v[0] - at[0]).hypot(v[2] - at[2]) <= VOID_REACH),
+        }
     }
 
     pub fn kind(&self, id: &str) -> Option<&Kind> {
@@ -957,14 +1265,6 @@ impl Data {
         self.gates.get(id)
     }
 
-    pub fn is_gate(&self, gate: &str) -> bool {
-        self.gate(gate).is_none_or(|g| g.is_gate)
-    }
-
-    pub fn guards_can_be_swapped(&self, gate: &str) -> bool {
-        self.gate(gate).is_some_and(|g| g.guards_can_be_swapped)
-    }
-
     pub fn fits(&self, kind: &str, placement: &str) -> bool {
         self.kind(kind).zip(self.placement(placement)).is_some_and(|(k, p)| fits(k, p))
     }
@@ -990,22 +1290,24 @@ impl Data {
     }
 
     pub fn ground_y(&self, kind: &str, h: u64, y: f64) -> Option<f64> {
-        let drop: f64 = self.by_hash(h)?.spot.as_ref()?.floor_drop?;
-        self.lifted(kind, drop, y)
+        self.lifted(kind, self.by_hash(h)?.spot.as_ref()?, y)
     }
 
-    pub fn lifted(&self, kind: &str, drop: f64, y: f64) -> Option<f64> {
-        let rise: f64 = self.kind(kind)?.ground_lift?;
-        let up: f64 = y - drop + rise;
-        (up > y + SLACK).then_some(up)
+    fn lifted(&self, kind: &str, s: &Spot, y: f64) -> Option<f64> {
+        let k: &Kind = self.kind(kind)?;
+        let up: f64 = match hover(k, s, 1.0) {
+            Some((up, _)) => up,
+            None => (k.ground_lift? - s.floor_drop?).max(0.0),
+        };
+        (up.abs() > SLACK).then_some(y + up)
     }
 
     pub fn lifted_at(&self, kind: &str, id: &str, y: f64) -> f64 {
-        self.placement(id).and_then(|p| p.spot.as_ref()).and_then(|s| s.floor_drop).and_then(|d| self.lifted(kind, d, y)).unwrap_or(y)
+        self.placement(id).and_then(|p| p.spot.as_ref()).and_then(|s| self.lifted(kind, s, y)).unwrap_or(y)
     }
 
     pub fn lifted_on(&self, kind: &str, p: &Placement) -> f64 {
-        p.spot.as_ref().and_then(|s| s.floor_drop).and_then(|d| self.lifted(kind, d, p.pos[1])).unwrap_or(p.pos[1])
+        p.spot.as_ref().and_then(|s| self.lifted(kind, s, p.pos[1])).unwrap_or(p.pos[1])
     }
 
     pub fn self_misfits(&self) -> Vec<&Placement> {
@@ -1020,16 +1322,17 @@ impl Data {
 #[cfg(test)]
 mod tests {
     use super::*;
-    const KIND: &str = r#"{"name": "K", "source": "vanilla", "type": "ordinary", "base": null, "family": "K", "soul": null, "can_kill": null, "dies_by_sword": null, "dies_by_bomb": null, "dies_by_boomerang": null, "dies_by_stick": null, "dies_by_slingshot": null, "dies_by_hammer": null, "dies_by_dins_fire": null, "dies_by_hookshot": null, "dies_by_shield": null, "dies_by_bow": null, "dies_by_fire_arrows": null, "movement": "walks", "anchors": ["floor"], "body": null, "scale": null, "needs": {"clear_radius": 1.0, "headroom": 2.0}, "enters_voids": null, "spawns_alone": true, "companions": [], "max_per_room": null, "drops": null, "outputs": null, "can_be_randomly_placed": RAND, "can_be_hand_placed": HAND}"#;
+    const KIND: &str = r#"{"name": "K", "source": "vanilla", "type": "ordinary", "base": null, "family": "K", "soul": null, "can_kill": null, "dies_by_sword": null, "dies_by_bomb": null, "dies_by_boomerang": null, "dies_by_stick": null, "dies_by_slingshot": null, "dies_by_hammer": null, "dies_by_dins_fire": null, "dies_by_hookshot": null, "dies_by_shield": null, "dies_by_bow": null, "dies_by_fire_arrows": null, "movement": "walks", "anchors": ["floor"], "body": null, "scale": null, "needs": {"clear_radius": 1.0, "headroom": 2.0}, "enters_voids": null, "spawns_alone": true, "companions": [], "max_per_room": null, "joint_count": 0, "drops": null, "outputs": null, "can_be_randomly_placed": RAND, "can_be_hand_placed": HAND}"#;
 
     #[test]
-    fn an_added_gate_without_a_barrier_is_refused_by_name() {
-        let t: &str = r#"{"source": "extra", "map": "M", "room": null, "module": null, "opens": null, "requires": null, "timed": false, "watches": [], "guards_can_be_swapped": true, "is_gate": true}"#;
+    fn an_added_gate_without_a_chest_or_a_built_wall_is_refused_by_name() {
+        let t: &str = r#"{"source": "extra", "map": "M", "room": null, "module": null, "opens": null, "timed": false, "watches": [], "targets": [{"kind": "door", "hash": "0000000000000001"}], "locks": [], "can_have": {}, "can_be_swapped": true, "cannot_be_swapped_reason": null, "challenge": null, "special": null, "can_be_used": false, "cannot_be_used_reason": "test"}"#;
         let j: J = parsed(t, "t").unwrap();
         let e: String = gate("extra/gate_99", &j).unwrap_err().to_string();
-        assert!(e.contains("extra/gate_99") && e.contains("barrier"), "{e}");
-        let v: J = parsed(&t.replace("extra", "vanilla"), "t").unwrap();
-        assert!(gate("X/y", &v).unwrap().barrier.is_none());
+        assert!(e.contains("extra/gate_99") && e.contains("refused shape"), "{e}");
+        let v: J = parsed(&t.replace("\"extra\"", "\"vanilla\"").replace("\"locks\": []", r#""locks": [{"type": "switch"}]"#).replace(r#", "can_be_used": false, "cannot_be_used_reason": "test""#, ""), "t").unwrap();
+        let g: Gate = gate("X/y", &v).unwrap();
+        assert!(g.barrier.is_none() && g.target.is_none() && !g.by_enemies() && !g.qualifies());
     }
 
     fn one_kind(can: &str) -> String {
@@ -1075,7 +1378,7 @@ mod tests {
     }
 
     fn spot_of(anchor: Anchor, c: Option<f64>, h: Option<f64>, near: Option<Open>) -> Spot {
-        Spot { offers: vec![Offer { anchor, space: Space { clear_radius: c, headroom: h } }], floor_drop: None, water_depth: None, nearest_open: near, has_voids: None, offers_from: "region".to_string(), water_near: None }
+        Spot { offers: vec![Offer { anchor, space: Space { clear_radius: c, headroom: h } }], floor_drop: None, water_depth: None, nearest_open: near, has_voids: None, offers_from: "region".to_string(), water_near: None, measured: None }
     }
 
     #[test]
@@ -1083,8 +1386,8 @@ mod tests {
         let d: &Data = data().unwrap();
         let ranked: usize = d.kinds.values().filter(|k| k.rank.is_some()).count();
         println!("kinds {} placements {} gates {} ranks {ranked}", d.kinds.len(), d.placements.len(), d.gates.len());
-        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (359, 1085, 123));
-        assert_eq!(ranked, 149);
+        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (365, 1090, 323));
+        assert_eq!(ranked, 155);
         let split: Vec<&Placement> = d.placements.iter().filter(|p| p.source == Source::Vanilla && p.id.contains('/')).collect();
         for p in &split {
             assert_eq!(d.placement(&p.id).map(|x| &x.id), Some(&p.id));
@@ -1097,27 +1400,39 @@ mod tests {
         assert!(d.gates.values().all(|g| g.watches.iter().all(|w| d.placement(&w.placement).is_some())));
     }
 
-    #[test]
-    fn ten_seeds_place_no_stopped_kind() {
+    fn placed_in_ten_seeds(kinds: &[&str]) -> [usize; 3] {
         use crate::enemy_rando::plan as pl;
         let d: &Data = data().unwrap();
-        let stopped: [&str; 4] = ["Enemy_Moblin_Club", "Enemy_Bubble_Blue", "Enemy_Bubble_Green_Big", "Enemy_Leever_Fixed"];
-        let mut stopped_rows: usize = 0;
+        let gates: Vec<(u8, u32)> = (0..40).map(|id| (id, 0)).collect();
+        let swapped = |ps: &[pl::Pick]| -> usize { ps.iter().filter(|p| kinds.contains(&p.to.as_str()) && p.to != p.from).count() };
+        let mut n: [usize; 3] = [0; 3];
         for i in 0..10 {
-            for mix in crate::enemy_rando::swap_mix::MODES.iter().copied().filter(|m| m.on()) {
+            for mix in crate::enemy_rando::swap_mix::MODES.iter().copied() {
                 let seed: String = format!("erA{i}");
                 let picks: Vec<pl::Pick> = pl::plan(&seed, mix, d, &[]).unwrap();
-                stopped_rows += picks.iter().filter(|p| stopped.contains(&p.to.as_str()) && p.to != p.from).count();
+                let guards: Vec<pl::Pick> = pl::extra_gate_picks_drawn(&seed, mix, &gates, d, &[], None).unwrap();
                 let adds: Vec<pl::Add> = pl::extras(&seed, mix, 900, d).unwrap();
-                for a in &adds {
-                    if stopped.contains(&a.kind.as_str()) {
-                        stopped_rows += 1;
-                    }
-                }
+                n[0] += swapped(&picks);
+                n[1] += swapped(&guards);
+                n[2] += adds.iter().filter(|a| kinds.contains(&a.kind.as_str())).count();
             }
         }
-        println!("stopped kinds placed {stopped_rows}");
-        assert_eq!(stopped_rows, 0);
+        println!("{kinds:?} placed by [Random Enemies, Enemy Gates, More Enemies]: {n:?}");
+        n
+    }
+
+    #[test]
+    fn ten_seeds_place_no_stopped_kind() {
+        assert_eq!(placed_in_ten_seeds(&["Enemy_Moblin_Club", "Enemy_Bubble_Blue", "Enemy_Bubble_Green_Big", "Enemy_Leever_Fixed"]), [0; 3]);
+    }
+
+    #[test]
+    fn bug_a_red_bubble_waits_unseen_where_the_randomizer_put_it() {
+        const RED: &str = "Enemy_Bubble_Red";
+        assert_eq!(placed_in_ten_seeds(&[RED]), [0; 3]);
+        let k: &Kind = data().unwrap().kind(RED).unwrap();
+        assert!(!k.can_be_hand_placed && k.cannot_be_placed_reason.is_some());
+        assert!(!SOULS.iter().any(|(_, _, tip)| tip.contains("Red Bubble")), "Allowed Enemies names a kind no setting can add");
     }
 
     #[test]
@@ -1132,7 +1447,7 @@ mod tests {
         for k in d.placeable() {
             println!("FITS {} at {} of {} swappable spots", k.id, open.iter().filter(|p| fits(k, p)).count(), open.len());
         }
-        assert_eq!((scoped, misfits.len()), (1085, 7));
+        assert_eq!((scoped, misfits.len()), (1091, 16));
         let fit: &Placement = d.placements.iter().find(|p| p.scope == Scope::Enemy && !misfits.contains(p)).unwrap();
         assert!(d.fits(&fit.kind, &fit.id));
         assert!(!d.fits(&misfits[0].kind, &misfits[0].id));
@@ -1165,7 +1480,7 @@ mod tests {
         let e: String = with(r#"{"radius": 1.2, "height": 2.0}"#).unwrap_err().to_string();
         assert!(e.contains(KINDS_FILE) && e.contains("Enemy_K") && e.contains("field needs has a clear_radius below the body's radius 1.2"), "{e}");
         let e: String = with(r#"{"radius": 1.0, "height": 1.5, "rise": 0.6}"#).unwrap_err().to_string();
-        assert!(e.contains("field needs has a headroom below the body's height and rise 2.100"), "{e}");
+        assert!(e.contains("field needs has a headroom below the body's height over its rise or ground lift 2.100"), "{e}");
         let d: &Data = data().unwrap();
         let measured: Vec<&Kind> = d.kinds.values().filter(|k| k.body.is_some() && k.needs.is_some()).collect();
         println!("{} kinds with a measured body and needs, none below the body", measured.len());
@@ -1189,12 +1504,20 @@ mod tests {
     }
 
     #[test]
+    fn bug_a_lifted_kind_at_an_unmeasured_spot_has_headroom_for_its_body_above_the_lift() {
+        let with = |lift: &str| -> Res<Data> { Data::parse(&one_kind("true").replace(r#""body": null"#, &format!(r#""body": {{"radius": 1.0, "height": 1.5, "rise": 0.2}}, "ground_lift": {lift}"#)), "[]", "{}") };
+        assert!(with("0.5").is_ok());
+        let e: String = with("0.6").unwrap_err().to_string();
+        assert!(e.contains(KINDS_FILE) && e.contains("Enemy_K") && e.contains("field needs has a headroom below the body's height over its rise or ground lift 2.100"), "{e}");
+    }
+
+    #[test]
     fn whether_a_kind_enters_voids_is_known_only_where_seen_and_says_where() {
         let d: &Data = data().unwrap();
         let known: Vec<(&str, Option<bool>)> = d.kinds.values().filter(|k| k.enters_voids.is_some()).map(|k| (k.id.as_str(), k.enters_voids)).collect();
-        assert_eq!(known, [("Enemy_C_DarkLink", Some(true)), ("Enemy_C_TektiteRed", Some(true)), ("Enemy_MiddleBoss_DarkLink", Some(true)), ("Enemy_Stalfos", Some(false)), ("Enemy_Tektite_Red", Some(true))]);
+        assert_eq!(known, [("Enemy_C_DarkLink", Some(true)), ("Enemy_C_Leever", Some(true)), ("Enemy_C_LeeverGiant", Some(true)), ("Enemy_C_TektiteRed", Some(true)), ("Enemy_C_TitanTektite", Some(true)), ("Enemy_MiddleBoss_DarkLink", Some(true)), ("Enemy_Spike", Some(true)), ("Enemy_Stalfos", Some(false)), ("Enemy_Tektite_Red", Some(true))]);
         for k in d.kinds.values() {
-            assert_eq!(k.enters_voids.is_some(), k.enters_voids_note.as_deref().is_some_and(|n| n.contains("seen")), "{}", k.id);
+            assert_eq!(k.enters_voids.is_some(), k.enters_voids_note.as_deref().is_some_and(|n| n.contains("seen") || n.contains("on the user's order")), "{}", k.id);
             if let Some(b) = k.base.as_deref().and_then(|b| d.kind(b)).filter(|b| b.enters_voids.is_some()) {
                 assert_eq!(k.enters_voids, b.enters_voids, "{} takes {}'s", k.id, b.id);
             }
@@ -1207,6 +1530,67 @@ mod tests {
         assert!(e.contains("field enters_voids is not true, false or null"), "{e}");
         let e: String = with("\"x\": null").unwrap_err().to_string();
         assert!(e.contains("field enters_voids is missing"), "{e}");
+    }
+
+    #[test]
+    fn bug_a_spike_or_leever_is_placed_in_a_room_with_a_void() {
+        let d: &Data = data().unwrap();
+        let ks: Vec<&Kind> = d.kinds.values().filter(|k| (k.can_be_randomly_placed || k.can_be_hand_placed) && (k.id.contains("Spike") || k.id.contains("Leever"))).collect();
+        let ss: Vec<&Spot> = d.placements.iter().filter(|p| p.can_be_swapped).filter_map(|p| p.spot.as_ref()).collect();
+        assert!(ks.len() >= 3 && ss.iter().any(|s| s.has_voids == Some(true)), "{}", ks.len());
+        let mut bad: Vec<String> = Vec::new();
+        for k in &ks {
+            let fits: Vec<&&Spot> = ss.iter().filter(|s| fit_why(k, Some(s), 1.0).is_ok()).collect();
+            let void: usize = fits.iter().filter(|s| s.has_voids == Some(true)).count();
+            println!("{}: fits {} swappable spots, {} with voids", k.id, fits.len(), void);
+            if void > 0 {
+                bad.push(format!("{} fits {void} spots with voids", k.id));
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+        let pit: &Placement = d.placements.iter().find(|p| p.id == "d182cfa4dd559382").unwrap();
+        assert_eq!((pit.map.as_str(), pit.room), ("SpiritTemple", Some(21)));
+        assert_eq!(fit_why(d.kind("Enemy_Spike").unwrap(), pit.spot.as_ref(), 1.0), Err(W::FitVoid));
+    }
+
+    #[test]
+    fn bug_a_kind_that_enters_voids_is_added_as_an_extra_in_a_room_with_a_void() {
+        let d: &Data = data().unwrap();
+        let ks: Vec<&Kind> = d.kinds.values().filter(|k| k.enters_voids == Some(true)).collect();
+        let holed: Vec<&Placement> = d.placements.iter().filter(|p| p.source == Source::Vanilla && p.spot.as_ref().is_some_and(|s| s.has_voids == Some(true))).collect();
+        let rooms: std::collections::BTreeSet<(&str, Option<i64>)> = holed.iter().filter(|p| p.room.is_some()).map(|p| (p.map.as_str(), p.room)).collect();
+        let gap = |p: &Placement| -> f64 { holed.iter().filter(|v| v.room.is_none() && v.map == p.map).map(|v| ((v.pos[0] - p.pos[0]).powi(2) + (v.pos[2] - p.pos[2]).powi(2)).sqrt()).fold(f64::INFINITY, f64::min) };
+        let fills: Vec<Placement> = (0..extra_fill_count()).map(extra_fill).collect::<Res<Vec<Vec<Placement>>>>().unwrap().concat();
+        let all: Vec<&Placement> = d.placements.iter().filter(|p| p.source == Source::Extra).chain(fills.iter()).collect();
+        let voided: Vec<&&Placement> = all.iter().filter(|p| if p.room.is_some() { rooms.contains(&(p.map.as_str(), p.room)) } else { gap(p) <= VOID_REACH }).collect();
+        let pit: Vec<&&&Placement> = voided.iter().filter(|p| p.map == "SpiritTemple" && p.room == Some(21)).collect();
+        let open = |p: &Placement| -> Option<Spot> { p.spot.clone().map(|s| Spot { has_voids: Some(false), ..s }) };
+        let null: usize = voided.iter().filter(|p| p.room.is_none()).count();
+        let spear: usize = all.iter().filter(|p| p.spot.as_ref().is_some_and(|s| s.has_voids == Some(true)) && open(p).as_ref().is_some_and(crate::custom_enemies::moblin_spear::room_for)).count();
+        println!("{} void kinds, {} extra points, {} in rooms with a void ({null} with no room number), {} in SpiritTemple room 21, {spear} refused to the spear Moblin by the void rule", ks.len(), all.len(), voided.len(), pit.len());
+        assert!(ks.len() >= 3 && !pit.is_empty());
+        let spike: &Kind = d.kind("Enemy_Spike").unwrap();
+        let field: Vec<&&Placement> = all.iter().filter(|p| p.map == "HyruleField" && p.room.is_none() && gap(p) > 50.0).collect();
+        println!("{} Hyrule Field extra points over 50 m from a void, {} fit a Spike", field.len(), field.iter().filter(|p| fit_why(spike, p.spot.as_ref(), 1.0).is_ok()).count());
+        assert!(field.iter().any(|p| fit_why(spike, p.spot.as_ref(), 1.0).is_ok()));
+        let mut bad: Vec<String> = Vec::new();
+        for (name, from) in [("file", true), ("fill", false)] {
+            let mine: Vec<&&&Placement> = voided.iter().filter(|p| d.placement(&p.id).is_some_and(|q| std::ptr::eq(q, ***p)) == from).collect();
+            let mut could: usize = 0;
+            for k in &ks {
+                let n: usize = all.iter().filter(|p| fit_why(k, p.spot.as_ref(), 1.0).is_ok()).count();
+                let v: usize = mine.iter().filter(|p| fit_why(k, p.spot.as_ref(), 1.0).is_ok()).count();
+                let w: usize = mine.iter().filter(|p| fit_why(k, open(***p).as_ref(), 1.0).is_ok()).count();
+                could += w;
+                println!("{name}: {}: fits {n} extra points, {v} of {} in rooms with a void ({w} without the void rule)", k.id, mine.len());
+                if v > 0 {
+                    bad.push(format!("{} fits {v} {name} extra points in rooms with a void", k.id));
+                }
+            }
+            assert!(could > 0, "{name}");
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+        assert!(pit.iter().all(|p| ks.iter().all(|k| fit_why(k, p.spot.as_ref(), 1.0).is_err())));
     }
 
     #[test]
@@ -1317,6 +1701,17 @@ mod tests {
         assert!(d.kind("Enemy_C_Wallmaster").is_some());
     }
 
+    #[test]
+    fn bug_guay_flock_is_not_placeable() {
+        let d: &Data = data().unwrap();
+        for id in ["Enemy_C_GuayFlock", "Enemy_Guay_Flock", "Enemy_FlockGuayManager"] {
+            let k: &Kind = d.kind(id).unwrap();
+            assert!(!k.can_be_randomly_placed && !k.can_be_hand_placed && k.cannot_be_placed_reason.is_some(), "{id}");
+            assert!(!d.placeable().iter().any(|p| p.id == id), "{id}");
+        }
+        assert!(d.can_be_randomly_placed("Enemy_Guay") && d.can_be_hand_placed("Enemy_Guay"));
+    }
+
     fn logic_keys(dir: &std::path::Path, out: &mut Vec<(String, String)>) {
         let mut es: Vec<std::path::PathBuf> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect();
         es.sort();
@@ -1415,11 +1810,83 @@ mod tests {
         assert!(e.contains(PLACEMENTS_FILE) && e.contains(" a: field hash is missing"), "{e}");
         let e: String = Data::parse(&ok, "[", "{}").unwrap_err().to_string();
         assert!(e.contains(PLACEMENTS_FILE), "{e}");
-        let e: String = Data::parse(&ok, "[]", r#"{"M/1": {"map": "M", "is_gate": true, "not_a_gate_reason": null, "guards_can_be_swapped": true}}"#).unwrap_err().to_string();
-        assert!(e.contains(GATES_FILE) && e.contains("field room is missing"), "{e}");
+        let e: String = Data::parse(&ok, "[]", &GATE.replace("OPENS", "null").replace("\"room\": null, ", "")).unwrap_err().to_string();
+        assert!(e.contains(GATES_FILE) && e.contains("field room is missing") && e.contains(GATES_SPEC), "{e}");
     }
 
-    const GATE: &str = r#"{"M/1": {"map": "M", "room": null, "module": null, "timed": false, "opens": OPENS, "watches": [], "requires": null, "is_gate": true, "not_a_gate_reason": null, "guards_can_be_swapped": true, "guards_cannot_be_swapped_reason": null}}"#;
+    const GATE: &str = r#"{"M/1": {"map": "M", "room": null, "module": null, "timed": false, "opens": OPENS, "watches": [], "targets": [{"kind": "door", "hash": "0000000000000001"}], "locks": [{"type": "enemies"}], "can_have": {}, "can_be_swapped": true, "cannot_be_swapped_reason": null, "challenge": null, "special": null}}"#;
+    const OLD_GATE: &str = r#"{"M/1": {"map": "M", "room": null, "module": null, "timed": false, "opens": null, "watches": [], "requires": null, "is_gate": true, "not_a_gate_reason": null, "guards_can_be_swapped": true, "guards_cannot_be_swapped_reason": null}}"#;
+
+    #[test]
+    fn a_gate_in_the_old_form_is_refused_with_the_spec_named() {
+        let ok: String = one_kind("true");
+        let e: String = Data::parse(&ok, "[]", OLD_GATE).unwrap_err().to_string();
+        println!("OLD FORM: {e}");
+        assert!(e.contains(GATES_FILE) && e.contains("M/1") && e.contains("Schema v1") && e.contains(GATES_SPEC), "{e}");
+        for f in OLD_GATE_FIELDS {
+            let old: String = GATE.replace("OPENS", "null").replace("\"timed\"", &format!("\"{f}\": null, \"timed\""));
+            let e: String = Data::parse(&ok, "[]", &old).unwrap_err().to_string();
+            assert!(e.contains(&format!("field {f} is from Schema v1")) && e.contains(GATES_SPEC), "{f}: {e}");
+        }
+        assert!(Data::parse(&ok, "[]", &GATE.replace("OPENS", "null")).is_ok());
+    }
+
+    #[test]
+    fn an_enemies_gate_that_can_be_swapped_counts_only_guards_that_can_be() {
+        let d: &Data = data().unwrap();
+        let raw: J = parsed(GATES, GATES_FILE).unwrap();
+        let mut wrong: Vec<String> = Vec::new();
+        let mut checked: usize = 0;
+        for (id, g) in entries(&raw, GATES_FILE).unwrap() {
+            let enemies: bool = g.get("locks").and_then(J::as_arr).unwrap().iter().any(|l| l.get("type").and_then(J::as_str) == Some(gl::ENEMIES));
+            if g.get("source").and_then(J::as_str) == Some("extra") || !enemies || g.get("can_be_swapped").and_then(J::as_bool) != Some(true) {
+                continue;
+            }
+            checked += 1;
+            for w in g.get("watches").and_then(J::as_arr).unwrap() {
+                let p: &str = w.get("placement").and_then(J::as_str).unwrap();
+                if w.get("counted").and_then(J::as_bool) == Some(true) && d.placement(p).is_some_and(|x| !x.can_be_swapped) {
+                    wrong.push(format!("{id}: {p}"));
+                }
+            }
+        }
+        println!("SWAPPABLE enemies gates checked: {checked}");
+        assert!(checked > 0 && wrong.is_empty(), "can_be_swapped is true but a counted guard cannot be swapped: {wrong:?}");
+    }
+
+    #[test]
+    fn a_split_room_loads_as_one_gate_and_a_fixed_gate_does_not_hold_a_guard_another_gate_swaps() {
+        let d: &Data = data().unwrap();
+        let ids = |g: &Gate| -> Vec<String> { g.watches.iter().map(|w| w.placement.clone()).collect() };
+        let gtg: &Gate = d.gate("GerudoTrainingGround/GerudoTrainingGround_Level_Room_03_Prefab_9aa9").unwrap();
+        let jabu: &Gate = d.gate("InsideJabuJabuBelly/InsideJabuJabuBelly_Level_Room_08_Prefab_da71").unwrap();
+        assert_eq!(ids(gtg), ["179c11d66d11584d", "4701ac950da685ba", "5c68565daaa00f8f", "75ea604bc3edb8b3", "7c4da02c124c27df", "885322e72c3749e9", "eb851e9f9e513d1a", "eeec48c556250c8d"]);
+        assert_eq!((ids(jabu), jabu.can_be_swapped), (vec!["00318ae0175d94a1".to_string(), "315d3ae3f96db58c".to_string(), "dc2c5f2130084b8c".to_string()], true));
+        assert!(d.gates.keys().all(|k| !k.ends_with("#reverse") && !k.ends_with("#tentacle")));
+        assert!(d.gate("GerudoTrainingGround/GerudoTrainingGround_Level_Room_04_Prefab_5200").is_some_and(|g| g.by_enemies() && g.watches.is_empty()));
+        let swapped: std::collections::BTreeSet<&str> = d.gates.values().filter(|g| g.qualifies()).flat_map(|g| g.watches.iter().map(|w| w.placement.as_str())).collect();
+        assert!(d.gates.values().filter(|g| !g.qualifies()).all(|g| g.watches.iter().all(|w| !swapped.contains(w.placement.as_str()))));
+        assert_eq!(crate::enemy_rando::plan::gate_keeps(d).len(), 50);
+        assert!(d.gates.values().filter(|g| !g.by_enemies()).all(|g| g.watches.is_empty() && g.target.is_none()));
+    }
+
+    #[test]
+    fn feat_a_kind_loads_its_joint_count_and_a_kind_without_one_fails_to_load() {
+        let d: &Data = data().unwrap();
+        assert_eq!(d.kind("Enemy_DeadHand").map(|k| k.joint_count), Some(117));
+        assert_eq!(d.kind("Enemy_Dekubaba").map(|k| k.joint_count), Some(78));
+        for k in d.kinds.values().filter(|k| k.id.starts_with("Enemy_C_")) {
+            let b: &Kind = k.base.as_deref().and_then(|b| d.kind(b)).unwrap();
+            assert_eq!(k.joint_count, b.joint_count, "{}", k.id);
+        }
+        let e: String = Data::parse(&one_kind("true").replace(r#""joint_count": 0, "#, ""), "[]", "{}").unwrap_err().to_string();
+        assert!(e.contains(KINDS_FILE) && e.contains("Enemy_K") && e.contains("field joint_count is missing"), "{e}");
+        for v in ["null", "-1", "2.5", "\"3\""] {
+            let e: String = Data::parse(&one_kind("true").replace(r#""joint_count": 0"#, &format!(r#""joint_count": {v}"#)), "[]", "{}").unwrap_err().to_string();
+            assert!(e.contains("field joint_count is"), "{v}: {e}");
+        }
+        assert_eq!(Data::parse(&one_kind("true").replace(r#""joint_count": 0"#, r#""joint_count": 7"#), "[]", "{}").unwrap().kind("Enemy_K").map(|k| k.joint_count), Some(7));
+    }
 
     #[test]
     fn a_gate_opens_null_when_not_traced_and_an_empty_object_when_it_guards_nothing() {
@@ -1444,20 +1911,38 @@ mod tests {
         println!("GATES {} in the data: {untraced} not traced, {nothing} traced as guarding nothing", d.gates.len());
     }
 
+    #[test]
+    fn feat_only_the_second_narrows_and_the_small_room_shut_a_child_in() {
+        let d: &Data = data().unwrap();
+        let shut: Vec<&str> = d.gates.values().filter(|g| g.shut_in).map(|g| g.id.as_str()).collect();
+        println!("SHUT-IN gates: {shut:?}");
+        assert_eq!(shut, ["extra/gate_04", "extra/gate_09"]);
+        let e: String = Data::parse(&one_kind("true"), "[]", &GATE.replace("OPENS", "null").replace("\"timed\"", "\"shut_in\": 1, \"timed\"")).unwrap_err().to_string();
+        assert!(e.contains(GATES_FILE) && e.contains("field shut_in is not true or false"), "{e}");
+        let schema: J = parsed(include_str!("../../../../data/schemas/gates.schema.json"), "schema").unwrap();
+        let s: &J = schema.get("$defs").and_then(|x| x.get("gate")).and_then(|x| x.get("properties")).and_then(|x| x.get("shut_in")).unwrap();
+        assert_eq!(s.get("type").and_then(J::as_str), Some("boolean"));
+    }
+
     const PLACE: &str = r#"[{"id": "1", "hash": "1", "source": "vanilla", "origin": "vanilla", "setting": null, "shuffle": true, "map": "M", "room": null, "age": "both", "kind": "Enemy_K", "scale": null, "scope": "enemy", "pos": [0, 0, 0], "rot_y": 0, "spot": null, "drop": {"location": null}KEEP}]"#;
     #[test]
     fn the_origin_and_the_gate_of_every_placement_agree_with_its_source_and_setting() {
         let d: &Data = data().unwrap();
         for p in &d.placements {
             assert_eq!(p.origin == Origin::Vanilla, p.source == Source::Vanilla, "{}", p.id);
-            assert_eq!(p.gate.is_some(), p.setting.as_deref() == Some(crate::difficulty::GATES), "{}", p.id);
             if let Some(g) = &p.gate {
                 assert!(d.gates.contains_key(g), "{} names the unknown gate {g}", p.id);
                 assert_eq!(p.origin, Origin::Hand, "{}", p.id);
-                assert!(p.id.starts_with(&format!("extra/gate/{}/", &g["extra/gate_".len()..])), "{}", p.id);
+                let gate_prefix: String = format!("extra/gate/{}/", &g["extra/gate_".len()..]);
+                assert!(p.id.starts_with(&gate_prefix) || p.id.starts_with("extra/hand/"), "{}", p.id);
+                if p.id.starts_with(&gate_prefix) {
+                    assert_eq!(p.setting.as_deref(), Some(crate::difficulty::GATES), "{}", p.id);
+                }
+            } else {
+                assert_ne!(p.setting.as_deref(), Some(crate::difficulty::GATES), "{}", p.id);
             }
         }
-        assert_eq!(d.placements.iter().filter(|p| p.gate.is_some()).count(), 33);
+        assert!(d.placements.iter().filter(|p| p.gate.is_some()).count() >= 35);
     }
 
     fn kept_by(keep: &str) -> Res<Data> {
@@ -1528,7 +2013,7 @@ mod tests {
         const WAYS: [&str; 11] = ["sword", "bomb", "boomerang", "stick", "slingshot", "hammer", "dins_fire", "hookshot", "shield", "bow", "fire_arrows"];
         let raw: J = parsed(KINDS, KINDS_FILE).unwrap();
         let all: &[(String, J)] = entries(&raw, KINDS_FILE).unwrap();
-        assert_eq!(all.len(), 359);
+        assert_eq!(all.len(), 360);
         for (id, k) in all {
             for w in WAYS {
                 let v: &J = k.get(&format!("dies_by_{w}")).unwrap_or_else(|| panic!("{id} lacks dies_by_{w}"));
@@ -1782,15 +2267,19 @@ mod tests {
             if !id.starts_with("extra/gate_") {
                 continue;
             }
-            let b: &Barrier = g.barrier.as_ref().unwrap();
+            let (guard, more): (Option<&str>, Option<&str>) = match (&g.barrier, crate::enemy_rando::gate_lock::pick(d, g)) {
+                (Some(b), _) => (b.guard_kind.as_deref(), b.more_kind.as_deref()),
+                (None, Some(l)) => (l.guard_kind.as_deref(), l.more_kind.as_deref()),
+                (None, None) => panic!("{id} has neither a barrier nor a lock"),
+            };
             checked += 1;
-            match b.guard_kind.as_deref() {
+            match guard {
                 Some(gk) => {
                     for (j, w) in g.watches.iter().enumerate() {
                         if !w.placement.starts_with("extra/gate/") {
                             continue;
                         }
-                        let want: &str = if j == 0 { gk } else { b.more_kind.as_deref().unwrap_or(gk) };
+                        let want: &str = if j == 0 { gk } else { more.unwrap_or(gk) };
                         let p: &Placement = d.placement(&w.placement).unwrap();
                         assert_eq!(p.kind, want, "{id} watch {j} ({})", w.placement);
                     }
