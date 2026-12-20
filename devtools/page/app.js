@@ -93,7 +93,15 @@ const add = (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const eye = () => S.mode === "2d" ? [S.t[0], S.t[1] + 500, S.t[2]] : S.mode === "fly" ? S.t : add(S.t, fwd(), -S.d);
-const FOV = 60 * Math.PI / 180;
+let FOV = 60 * Math.PI / 180;
+function setFov(deg) {
+  const d = Math.max(20, Math.min(120, Number(deg) || 60));
+  FOV = d * Math.PI / 180;
+  const el = $("fov");
+  if (el && String(el.value) !== String(d)) el.value = String(d);
+  if (typeof changed === "function") changed();
+}
+if ($("fov")) $("fov").addEventListener("change", e => setFov(e.target.value));
 function frame() {
   const w = gl.canvas.width, h = gl.canvas.height;
   if (S.mode === "2d") {

@@ -314,6 +314,8 @@ fn run_try(req: &ReqSpec, progress: &dyn Fn(&str)) -> Result<String, String> {
             "play",
             "--v4-set",
             "system/graphics:fullscreen=false",
+            "--v4-set",
+            "system/graphics:output_res=1920x1080",
             "--print-v4-launch",
         ],
         &req.workspace,

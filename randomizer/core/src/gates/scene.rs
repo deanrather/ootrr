@@ -204,6 +204,12 @@ fn cam_fwd(yaw: f32, pitch: f32) -> [f32; 3] {
     [-sy * cp, sp, -cy * cp]
 }
 
+fn cam_up(yaw: f32, pitch: f32) -> [f32; 3] {
+    let (sy, cy): (f32, f32) = yaw.sin_cos();
+    let (sp, cp): (f32, f32) = pitch.sin_cos();
+    [sy * sp, cp, cy * sp]
+}
+
 pub fn place_lock(ys: &mut Byml, n: &mut Names, mid: [f32; 3], yaw: f32, room: Option<i32>) -> Res<Scene> {
     place_lock_with(ys, n, mid, yaw, room, None)
 }
@@ -213,8 +219,11 @@ pub fn place_lock_with(ys: &mut Byml, n: &mut Names, mid: [f32; 3], yaw: f32, ro
         Some(c) => {
             let eye: [f32; 3] = [c.pos[0] as f32, c.pos[1] as f32, c.pos[2] as f32];
             let f: [f32; 3] = cam_fwd(c.yaw as f32, c.pitch as f32);
-            let at: [f32; 3] = [eye[0] + f[0] * JUDGE_REACH, eye[1] + f[1] * JUDGE_REACH, eye[2] + f[2] * JUDGE_REACH];
-            (eye, at, euler(c.pitch as f32, (c.yaw as f32) + PI))
+            let u: [f32; 3] = cam_up(c.yaw as f32, c.pitch as f32);
+            let back: f32 = JUDGE_REACH - 9.8;
+            let j_at: [f32; 3] = [eye[0] - f[0] * back - u[0] * 0.5, eye[1] - f[1] * back - u[1] * 0.5, eye[2] - f[2] * back - u[2] * 0.5];
+            let at: [f32; 3] = [eye[0] + f[0] * 9.8, eye[1] + f[1] * 9.8, eye[2] + f[2] * 9.8];
+            (j_at, at, euler(c.pitch as f32, c.yaw as f32))
         }
         None => (judge_at(mid, yaw), mid, euler(0.0, yaw)),
     };
@@ -236,7 +245,8 @@ pub fn place_wall_with(ys: &mut Byml, n: &mut Names, a: [f32; 3], b: [f32; 3], s
         Some(c) => {
             let eye: [f32; 3] = [c.pos[0] as f32, c.pos[1] as f32, c.pos[2] as f32];
             let f: [f32; 3] = cam_fwd(c.yaw as f32, c.pitch as f32);
-            let anchor_at: [f32; 3] = [eye[0] + f[0] * 10.0, eye[1] - 1.0 + f[1] * 10.0, eye[2] + f[2] * 10.0];
+            let u: [f32; 3] = cam_up(c.yaw as f32, c.pitch as f32);
+            let anchor_at: [f32; 3] = [eye[0] + f[0] * 10.0 - u[0], eye[1] + f[1] * 10.0 - u[1], eye[2] + f[2] * 10.0 - u[2]];
             (anchor_at, euler(c.pitch as f32, c.yaw as f32))
         }
         None => (wall_mid(a, b), euler(0.0, wall_yaw(a, b, side))),
@@ -256,7 +266,11 @@ pub fn place_chest_with(ys: &mut Byml, yd: &mut Byml, n: &mut Names, h: u64, roo
     let yaw: f32 = facing(rot)?;
     let id: String = n.id(text(&c, "Gyaml"), "chest");
     let (v_at, v_rot): ([f32; 3], [f32; 3]) = match cam {
-        Some(cv) => ([cv.pos[0] as f32, cv.pos[1] as f32, cv.pos[2] as f32], euler(cv.pitch as f32, (cv.yaw as f32) + PI)),
+        Some(cv) => {
+            let eye: [f32; 3] = [cv.pos[0] as f32, cv.pos[1] as f32, cv.pos[2] as f32];
+            let f: [f32; 3] = cam_fwd(cv.yaw as f32, cv.pitch as f32);
+            ([eye[0] + f[0] * 4.0, eye[1] + f[1] * 4.0, eye[2] + f[2] * 4.0], euler(cv.pitch as f32, cv.yaw as f32))
+        }
         None => (view_of(at, yaw), euler(VIEW_PITCH, yaw)),
     };
     let marks: [(&str, [f32; 3], [f32; 3]); 2] = [(CHEST_SPOT, at, rot), (CHEST_VIEW, v_at, v_rot)];

@@ -402,6 +402,29 @@ function drawGates(F, g) {
     for (const w of gt.walls || []) {
       emLine(F, g, w[0], w[1]);
       g.lineWidth = 1 * k; emLine(F, g, emUp(w[0], 3), emUp(w[1], 3)); emLine(F, g, w[0], emUp(w[0], 3)); emLine(F, g, w[1], emUp(w[1], 3));
+      const len = Math.hypot(w[1][0] - w[0][0], w[1][2] - w[0][2]);
+      if (len > 0.05) {
+        const dx = (w[1][0] - w[0][0]) / len, dz = (w[1][2] - w[0][2]) / len;
+        const nx = -dz, nz = dx;
+        const n = Math.ceil((len + 3.0) / 4.0);
+        const mx = (w[0][0] + w[1][0]) / 2, my = Math.min(w[0][1], w[1][1]), mz = (w[0][2] + w[1][2]) / 2;
+        g.strokeStyle = held ? "#8a8f99aa" : (sel ? "#ffe066cc" : "#ff8a50aa");
+        g.lineWidth = (sel ? 1.5 : 1) * k;
+        for (let pi = 0; pi < n; pi++) {
+          const off = (pi - (n - 1) / 2) * 4.0;
+          const cx = mx + dx * off, cz = mz + dz * off;
+          const hw = 2.0, hd = 1.0;
+          const b0 = [cx - dx * hw - nx * hd, my, cz - dz * hw - nz * hd];
+          const b1 = [cx + dx * hw - nx * hd, my, cz + dz * hw - nz * hd];
+          const b2 = [cx + dx * hw + nx * hd, my, cz + dz * hw + nz * hd];
+          const b3 = [cx - dx * hw + nx * hd, my, cz - dz * hw + nz * hd];
+          const t0 = emUp(b0, 3), t1 = emUp(b1, 3), t2 = emUp(b2, 3), t3 = emUp(b3, 3);
+          emLine(F, g, b0, b1); emLine(F, g, b1, b2); emLine(F, g, b2, b3); emLine(F, g, b3, b0);
+          emLine(F, g, t0, t1); emLine(F, g, t1, t2); emLine(F, g, t2, t3); emLine(F, g, t3, t0);
+          emLine(F, g, b0, t0); emLine(F, g, b1, t1); emLine(F, g, b2, t2); emLine(F, g, b3, t3);
+        }
+        g.strokeStyle = colour;
+      }
       g.lineWidth = (sel ? 4 : 2.5) * k;
     }
     if (gt.zone) {

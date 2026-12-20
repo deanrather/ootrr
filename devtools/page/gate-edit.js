@@ -883,13 +883,14 @@ function gedSnapEntityToGround(h) {
 }
 function gedJumpToCamera(view, label) {
   if (!view || !Array.isArray(view.pos) || typeof S === "undefined") return;
+  if (typeof setFov === "function") setFov(50);
   S.mode = "fly";
   S.t = view.pos.slice();
   S.yaw = view.yaw || 0;
   S.pitch = view.pitch || 0;
   if (typeof modeShow === "function") modeShow();
   if (typeof changed === "function") changed();
-  gedToast(`Viewing ${label} camera POV`);
+  gedToast(`Viewing ${label} camera POV (FOV 50°)`);
 }
 function gedQueue(e) { GED.mouse = gedAt(e); if (!GED.raf) GED.raf = requestAnimationFrame(gedMove); }
 const GED_WHAT = { move: "moved the trigger zone", axis: "moved the trigger zone", corner: "resized the trigger zone", turn: "rotated the trigger zone" };
@@ -2210,6 +2211,7 @@ function gedCameraControls(gt, box) {
     });
     btn.addEventListener("click", () => {
       if (typeof S === "undefined") return;
+      if (typeof setFov === "function") setFov(50);
       const e = typeof eye === "function" ? eye() : (typeof frame === "function" && frame() && frame().e) || S.t;
       if (!Array.isArray(e)) return;
       const view = { pos: gedPoint(e), yaw: gedR(S.yaw || 0), pitch: gedR(S.pitch || 0) };
