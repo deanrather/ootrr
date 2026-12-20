@@ -83,11 +83,28 @@ impl GateTry {
     }
 }
 
+fn clean_path(p: &P) -> PB {
+    let s: String = p.to_string_lossy().to_string();
+    if s.is_empty() {
+        return PB::from(".");
+    }
+    match s.strip_prefix(r"\\?\") {
+        Some(rest) => PB::from(rest),
+        None => p.to_path_buf(),
+    }
+}
+
 pub fn find_workspace(start: &P) -> Option<PB> {
-    let mut cur: Option<&P> = Some(start);
+    let abs: PB = if start.is_relative() {
+        std::env::current_dir().map(|c| c.join(start)).unwrap_or_else(|_| start.to_path_buf())
+    } else {
+        start.to_path_buf()
+    };
+    let base: PB = clean_path(&abs);
+    let mut cur: Option<&P> = Some(base.as_path());
     while let Some(d) = cur {
         if d.join("modkit").join("tools").join("game").join("spinup.py").is_file() {
-            return Some(d.to_path_buf());
+            return Some(clean_path(d));
         }
         cur = d.parent();
     }
@@ -185,9 +202,10 @@ fn mod_toml_text() -> &'static str {
 }
 
 fn run_cmd(prog: &str, args: &[&str], cwd: &P) -> Result<Output, String> {
+    let dir: PB = clean_path(cwd);
     Cmd::new(prog)
         .args(args)
-        .current_dir(cwd)
+        .current_dir(&dir)
         .stdin(Stdio::null())
         .output()
         .map_err(|e| format!("could not run {prog}: {e}"))
@@ -368,5 +386,14 @@ mod tests {
         kept.sort();
         assert_eq!(kept.len(), 3);
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn bug_clean_path_strips_windows_verbatim_prefix() {
+        let cleaned: PB = clean_path(P::new(r"\\?\C:\example\work"));
+        assert_eq!(cleaned, PB::from(r"C:\example\work"));
+        let plain: PB = clean_path(P::new(r"C:\example\work"));
+        assert_eq!(plain, PB::from(r"C:\example\work"));
+        assert_eq!(clean_path(P::new("")), PB::from("."));
     }
 }
