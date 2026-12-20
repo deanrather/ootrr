@@ -107,12 +107,20 @@ pub struct Adds {
 }
 
 #[derive(Clone, Debug)]
+pub struct ExtraPack {
+    pub actor: String,
+    pub donor: Option<String>,
+    pub base: Vec<Entry>,
+    pub entries: Vec<Entry>,
+}
+
+#[derive(Clone, Debug)]
 pub struct Applied {
     pub entries: Vec<Entry>,
     pub notes: Vec<Note>,
     pub own: Vec<String>,
     pub peers: Vec<(String, usize)>,
-    pub extra_packs: Vec<(String, Vec<Entry>, Vec<Entry>)>,
+    pub extra_packs: Vec<ExtraPack>,
     pub fight_adds: Adds,
     pub module_adds: Adds,
 }
@@ -144,7 +152,7 @@ struct State {
     raws: BM<String, Vec<u8>>,
     own_raws: BM<String, Vec<u8>>,
     peers: Vec<(String, usize)>,
-    extra_packs: Vec<(String, Vec<Entry>, Vec<Entry>)>,
+    extra_packs: Vec<ExtraPack>,
     actor_refs: BM<String, String>,
 }
 
@@ -644,11 +652,14 @@ impl State {
         State { ainbs: BM::new(), bymls: BM::new(), raws: BM::new(), own_raws: BM::new(), peers: Vec::new(), extra_packs: Vec::new(), actor_refs: BM::new() }
     }
 
-    fn add_extra_pack(&mut self, actor: String, base: Vec<Entry>, entries: Vec<Entry>) {
-        if let Some(pos) = self.extra_packs.iter().position(|(a, _, _)| a == &actor) {
-            self.extra_packs[pos].2 = entries;
+    fn add_extra_pack(&mut self, actor: String, donor: Option<String>, base: Vec<Entry>, entries: Vec<Entry>) {
+        if let Some(pos) = self.extra_packs.iter().position(|e| e.actor == actor) {
+            if donor.is_some() {
+                self.extra_packs[pos].donor = donor;
+            }
+            self.extra_packs[pos].entries = entries;
         } else {
-            self.extra_packs.push((actor, base, entries));
+            self.extra_packs.push(ExtraPack { actor, donor, base, entries });
         }
     }
 
@@ -1280,16 +1291,32 @@ pub fn stage_many(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &
         pk::stage_entry_with_peers(rf, have, rst, &mut m, &mut t, &r.enemy, &r.base, &ap.peers, |_, _, _| Ok(ap.entries.clone()))?;
         let own: Vec<&str> = ap.own.iter().map(String::as_str).collect();
         pk::size_new_with_peers(rf, have, rst, &mut m, &r.base, &r.enemy, &ap.peers, &own)?;
-        for (actor, base_es, new_es) in ap.extra_packs {
-            let raw: Vec<u8> = sarc::write(&new_es)?;
-            let near: Vec<(String, usize)> = base_es.iter().map(|e| (e.name.clone(), e.data.len())).collect();
-            pk::grown(&mut m, rst, &new_es, &[&base_es]);
-            for e in &new_es {
-                if !base_es.iter().any(|b| b.name == e.name) {
+        for ep in ap.extra_packs {
+            let raw: Vec<u8> = sarc::write(&ep.entries)?;
+            let near: Vec<(String, usize)> = ep.base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
+            pk::grown(&mut m, rst, &ep.entries, &[&ep.base]);
+            for e in &ep.entries {
+                if !ep.base.iter().any(|b| b.name == e.name) {
                     m.sizes.push((e.name.clone(), crate::pickup_pack::sizes::file_size(rst, &near, &e.name, e.data.len())?));
                 }
             }
-            pk::packed(&mut m, &actor, &raw, crate::pickup_pack::PACK_DICT)?;
+            let pid: u32 = match ep.donor.as_deref() {
+                Some(donor) => {
+                    let dbz: Vec<u8> = pk::read_z(rf, have, &pk::pack_of(donor))?;
+                    let draw: Vec<u8> = rf.zs.decompress(&dbz)?;
+                    if crate::pickup_pack::rows::find(&t.info, &ep.actor).is_none()
+                        && crate::pickup_pack::rows::find(&t.game, &ep.actor).is_none()
+                    {
+                        pk::rows(&mut t.info, &mut t.game, donor, &ep.actor, draw.len(), raw.len())?;
+                    }
+                    if t.tag.find(&ep.actor).is_none() {
+                        pk::tags(&mut t.tag, donor, &ep.actor)?;
+                    }
+                    crate::flow_locations::dict_id(&dbz).unwrap_or(crate::pickup_pack::PACK_DICT)
+                }
+                None => crate::pickup_pack::PACK_DICT,
+            };
+            pk::packed(&mut m, &ep.actor, &raw, pid)?;
         }
         notes.extend(ap.notes);
     }

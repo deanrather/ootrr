@@ -2288,17 +2288,39 @@ function ftGateChanged() {
   }
 }
 
+function ftSetLive(info) {
+  const on = !!(info && info.live);
+  FT.live = on;
+  if (!on) {
+    if (FT.animTimer) { clearTimeout(FT.animTimer); FT.animTimer = null; }
+    if (FT.anim) {
+      FT.anim = null;
+      FT.liveSig = "";
+      ftDrawBar();
+      if (!FT.dragging) ftDrawCanvas();
+      ftDrawSide();
+    }
+    return;
+  }
+  if (!FT.animGone && ftShown() && !FT.animTimer) ftAnimPoll();
+}
+
 async function ftAnimPoll() {
   FT.animTimer = null;
   if (typeof window !== "undefined" && typeof applyLongshotGate === "function" && window.LONGSHOT_MOD !== true) {
     if (window.LONGSHOT_MOD === false) FT.animGone = true;
     return;
   }
+  if (typeof window !== "undefined" && window.RecolorStudio && !FT.live) return;
   if (FT.animGone || !ftShown() || typeof fetch !== "function") return;
   try {
     const r = await fetch("/api/recolor/game", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "nearby" }) });
     if (r.status === 404) {
       FT.animGone = true;
+      return;
+    }
+    if (r.status === 409 && typeof window !== "undefined" && window.RecolorStudio) {
+      FT.live = false;
       return;
     }
     if (r.ok) {
@@ -2449,6 +2471,6 @@ function ftApplyHash(params) {
 }
 
 if (typeof window !== "undefined") {
-  window.FightStudio = { open: ftOpen, applyHash: ftApplyHash, getHashParams: ftHashParams };
+  window.FightStudio = { open: ftOpen, applyHash: ftApplyHash, getHashParams: ftHashParams, setLive: ftSetLive };
   window.BehaviorStudio = window.FightStudio;
 }

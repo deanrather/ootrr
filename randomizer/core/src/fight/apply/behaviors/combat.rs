@@ -795,7 +795,7 @@ pub(super) fn apply_shockwave_hitbox(
         sy.root.set("IsIgnoreOcclusionCheckAtHit", Nd::Bool(true));
         new_es[sidx].data = sy.write()?;
     }
-    st.add_extra_pack(SHOCKWAVE_ACTOR.to_string(), base_es, new_es);
+    st.add_extra_pack(SHOCKWAVE_ACTOR.to_string(), None, base_es, new_es);
     Ok(())
 }
 
@@ -912,7 +912,7 @@ pub(super) fn apply_attach_shooter_projectile(
     }
     let proj_ap: Vec<u8> = pk::actor_param_with(&donor_projectile, &proj_refs)?;
     proj_new.push(Entry { name: pk::actor_file(&projectile_name), data: proj_ap });
-    st.add_extra_pack(projectile_name.clone(), proj_base, proj_new);
+    st.add_extra_pack(projectile_name.clone(), Some(donor_projectile.clone()), proj_base, proj_new);
 
     let donor_es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(&donor_actor))?)?;
     let shooter_src: String = refd_opt(&donor_es, &pk::actor_file(&donor_actor), "Components/ShooterRef")

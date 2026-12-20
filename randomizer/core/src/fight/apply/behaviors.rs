@@ -3514,11 +3514,13 @@ mod tests {
         );
         let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
         assert!(ap.notes.is_empty(), "{:?}", ap.notes);
-        let (_, _, beam_es): &(String, Vec<Entry>, Vec<Entry>) = ap
+        let beam_pack: &crate::fight::apply::ExtraPack = ap
             .extra_packs
             .iter()
-            .find(|(nm, _, _)| nm == "BeamosBeam_C_Gohma")
+            .find(|ep| ep.actor == "BeamosBeam_C_Gohma")
             .expect("BeamosBeam_C_Gohma staged in extra_packs");
+        assert_eq!(beam_pack.donor.as_deref(), Some("BeamosBeam"));
+        let beam_es: &[Entry] = &beam_pack.entries;
         let bb_tbl: &Entry = beam_es
             .iter()
             .find(|e| e.name == "Component/Blackboard/BlackboardParamTable/BeamosBeam_C_Gohma.engine__component__BlackboardParamTable.bgyml")
@@ -3549,6 +3551,43 @@ mod tests {
             .and_then(Nd::as_str)
             .unwrap();
         assert_eq!(first_actor, "Work/Actor/BeamosBeam_C_Gohma.engine__actor__ActorParam.gyml");
+    }
+
+    #[test]
+    fn feat_stage_many_registers_rsdb_rows_and_rstb_size_for_cloned_projectile() {
+        let Some(mut rf) = game() else { return };
+        let rst: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();
+        let r: Recipe = recipe_v2(
+            "Enemy_C_VerifyGohma",
+            "Enemy_DungeonBoss_Gohma",
+            vec![Change::Behavior {
+                id: "laser".to_string(),
+                card: "attach_shooter_projectile".to_string(),
+                values: vec![
+                    ("donor_actor".to_string(), J::from("Enemy_Beamos")),
+                    ("donor_projectile".to_string(), J::from("BeamosBeam")),
+                    ("projectile_name".to_string(), J::from("BeamosBeam_C_VerifyGohma")),
+                    ("range".to_string(), J::Num(40.0)),
+                    ("radius_scale".to_string(), J::Num(2.0)),
+                    ("power_rate".to_string(), J::Num(1.0)),
+                    ("damage".to_string(), J::Int(6)),
+                ],
+            }],
+        );
+        let (made, notes): (pk::Made, Vec<Note>) = crate::fight::apply::stage_many(&mut rf, &|_| None, &rst, &[&r]).unwrap();
+        assert!(notes.is_empty(), "{notes:?}");
+        let proj_pack: String = pk::pack_of("BeamosBeam_C_VerifyGohma");
+        assert!(made.outs.iter().any(|o| o.path == proj_pack), "missing {proj_pack} in staged outs");
+        assert!(made.sizes.iter().any(|(p, sz)| p == &proj_pack && *sz > 0), "missing RSTB size for {proj_pack}");
+        let info_out: &crate::staging::Out = made.outs.iter().find(|o| o.path == crate::pickup_pack::rows::ACTOR_INFO).unwrap();
+        let info_by: By = By::parse(&rf.zs.decompress(&info_out.z).unwrap()).unwrap();
+        assert!(crate::pickup_pack::rows::find(&info_by, "BeamosBeam_C_VerifyGohma").is_some(), "missing ActorInfo row");
+        let game_out: &crate::staging::Out = made.outs.iter().find(|o| o.path == crate::pickup_pack::rows::GAME_ACTOR_INFO).unwrap();
+        let game_by: By = By::parse(&rf.zs.decompress(&game_out.z).unwrap()).unwrap();
+        assert!(crate::pickup_pack::rows::find(&game_by, "BeamosBeam_C_VerifyGohma").is_some(), "missing GameActorInfo row");
+        let tag_out: &crate::staging::Out = made.outs.iter().find(|o| o.path == crate::pickup_pack::tag::TAG).unwrap();
+        let tag_tbl: crate::pickup_pack::tag::Table = crate::pickup_pack::tag::Table::parse(&rf.zs.decompress(&tag_out.z).unwrap()).unwrap();
+        assert!(tag_tbl.find("BeamosBeam_C_VerifyGohma").is_some(), "missing Tag row");
     }
 
     #[test]

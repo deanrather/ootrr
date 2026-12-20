@@ -1678,6 +1678,29 @@ test("feat: Add card drawer groups move-editor questions and actions and filters
   assert.doesNotMatch(filtered, /Shoot aimed projectile/);
 });
 
+test("feat: ftAnimPoll skips /api/recolor/game when RecolorStudio is present and no game is live", async () => {
+  const calls = [];
+  const { ctx } = load(ok(view()), null, null, (url, body) => {
+    calls.push({ url, body });
+    if (url === "/api/recolor/game" && body.op === "nearby") {
+      return { status: 200, body: { ok: true, actors: [{ key: "103.1", file: "Enemy_C_MoblinClub", behaviour: "BasicAttack" }] } };
+    }
+    return null;
+  });
+  ctx.window.RecolorStudio = { pollLive() {} };
+  await ctx.ftOpen();
+  await flush();
+  assert.equal(calls.filter(c => c.url === "/api/recolor/game").length, 0);
+  ctx.window.FightStudio.setLive({ live: false });
+  await flush();
+  assert.equal(calls.filter(c => c.url === "/api/recolor/game").length, 0);
+  ctx.window.FightStudio.setLive({ live: true });
+  await flush();
+  assert.equal(calls.filter(c => c.url === "/api/recolor/game").length, 1);
+  ctx.window.FightStudio.setLive({ live: false });
+  assert.equal(ctx.FT.anim, null);
+});
+
 test("feat: fight.js contains zero comments and zero unsafe DOM sinks", () => {
   for (const bad of ["innerHTML", "outerHTML", "insertAdjacentHTML", "document.write"]) {
     assert.equal(src.includes(bad), false, "fight.js must not contain " + bad);
