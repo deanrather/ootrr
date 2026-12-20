@@ -99,7 +99,7 @@ fn traced(g: &ed::Gate) -> bool {
     g.by_enemies() && g.opens.as_ref().is_some_and(|o| !(o.locations.is_empty() && o.exits.is_empty() && o.entries.is_empty()))
 }
 
-fn build(d: &ed::Data) -> Res<Vec<Gate>> {
+pub fn build(d: &ed::Data) -> Res<Vec<Gate>> {
     let mut out: Vec<Gate> = Vec::new();
     for (id, dg) in d.gates.iter() {
         let Some(t) = &dg.target else {
@@ -528,7 +528,7 @@ pub fn stage_with_mode(rf: &mut Romfs, have: Have, gates: &[Gate], overrides: &M
     stage_in(rf, have, ed::data()?, gates, overrides, mode)
 }
 
-pub(crate) fn stage_in(rf: &mut Romfs, have: Have, d: &ed::Data, gates: &[Gate], overrides: &Map<String, String>, mode: crate::enemy_souls::Mode) -> Res<(Vec<Out>, Vec<Pt>)> {
+pub fn stage_in(rf: &mut Romfs, have: Have, d: &ed::Data, gates: &[Gate], overrides: &Map<String, String>, mode: crate::enemy_souls::Mode) -> Res<(Vec<Out>, Vec<Pt>)> {
     let ed_data: Option<&ed::Data> = if mode.on() { Some(d) } else { None };
     let mut maps: Vec<Loaded> = Vec::new();
     let mut plans: Vec<(Plan, String, Scene, Scene)> = Vec::new();

@@ -789,6 +789,13 @@ function emCtxOpen(clientX, clientY, x, y) {
         const sg = $("em-sec-gates"); if (sg) sg.open = true;
         if (typeof gedChestOpen === "function") gedChestOpen();
       }, GED.busy);
+      if (hit && typeof gedTryInGame === "function") {
+        const age = typeof gedTryAge === "function" ? gedTryAge() : "child";
+        emCtxItem(menu, `Try in game here (${age === "adult" ? "Adult" : "Child"})`, () => {
+          const sg = $("em-sec-gates"); if (sg) sg.open = true;
+          gedTryInGame({ map: S.map.name, age, pos: hit.at, yaw: 0, gate_id: EM.gsel || null });
+        }, GED.tryBusy);
+      }
     }
     if (hit) {
       menu.append(el("div", { className: "ctx-sep" }));

@@ -1739,3 +1739,50 @@ test("23. feat: Ctrl+C / Ctrl+V copies and pastes selected enemies and Backspace
   await new Promise(r => setTimeout(r, 20));
   assert.equal(ctx.EM.baseRows.length, 1, "Backspace deletes the selected enemy");
 });
+
+test("24. feat: Try in game button with Child/Adult dropdown posts /api/gates/try and updates status", async () => {
+  const srv = makeServer({
+    placements: [],
+    gates: {
+      "extra/gate_09": {
+        map: "LostWood",
+        watches: [],
+        wall: {
+          name: "Lost Woods small room",
+          map: "LostWood_Child",
+          walls: [[[-4.5, 100, 2], [-4.5, 100, -2]]],
+          held: false,
+          spot: [0.3, 100, -4.3],
+          zone: { center: [0.4, 98.9, 1.0], half: [4.8, 0.5], height: 8, yaw: 0 },
+        },
+      },
+    },
+  });
+  let tryBody = null;
+  const wrappedFetch = async (url, init) => {
+    if (url === "/api/gates/try" && init && init.method === "POST") {
+      tryBody = JSON.parse(init.body);
+      return { ok: true, status: 200, json: async () => ({ state: "open", text: "Launched Longshot on LostWood_Adult (adult).", busy: false }) };
+    }
+    return srv.fetch(url, init);
+  };
+  const ctx = loadApp(wrappedFetch);
+  seedGateState(ctx, srv, "LostWood_Child");
+  ctx.S.map = { name: "LostWood_Child" };
+  ctx.EM.gsel = "extra/gate_09";
+  ctx.gedRefresh();
+
+  const ageSel = ctx.$("ged-try-age");
+  assert.equal(ageSel.value, "child", "defaults to child on *_Child map");
+  ageSel.value = "adult";
+  ageSel.dispatchEvent({ type: "change" });
+
+  ctx.$("ged-try-btn").click();
+  await new Promise(r => setTimeout(r, 20));
+  assert.ok(tryBody, "POST /api/gates/try was sent");
+  assert.equal(tryBody.map, "LostWood_Child");
+  assert.equal(tryBody.age, "adult");
+  assert.equal(tryBody.gate_id, "extra/gate_09");
+  assert.equal(tryBody.pos.length, 3);
+  assert.match(ctx.GED.tryMsg, /Launched Longshot/);
+});

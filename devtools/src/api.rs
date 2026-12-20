@@ -113,6 +113,7 @@ pub struct Api {
     score_port: Option<u16>,
     fight_mod: Option<PB>,
     fight_try: Option<crate::fight_try::Try>,
+    gate_try: crate::gate_try::GateTry,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -169,6 +170,7 @@ fn is_data_edit_get(path: &str) -> bool {
             | "/api/gates/zone-check"
             | "/api/gates/zone-new"
             | "/api/gates/chests"
+            | "/api/gates/try"
             | "/api/enemies/placements"
             | "/api/enemies/gates"
             | "/api/enemies/goal"
@@ -222,6 +224,7 @@ fn is_data_edit_post(path: &str) -> bool {
         "/api/placements/edit"
             | "/api/gates/edit"
             | "/api/gates/chest"
+            | "/api/gates/try"
             | "/api/enemies/reshuffle"
             | "/api/enemies/place"
             | "/api/enemies/copy-age"
@@ -252,7 +255,7 @@ fn is_longshot_post(path: &str) -> bool {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), layout: OnceLock::new(), kinds: OnceLock::new(), changes: Scan::default(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), flag_watch: Watcher::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), skinning: Mutex::new(()), editing: Mutex::new(()), page_dir: None, fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None), open_gen: AtomicU64::new(0), loc_names: Mutex::new(None), loc_build: Mutex::new(()), actors_index: Mutex::new(None), actors_build: Mutex::new(()), score_port: None, fight_mod: None, fight_try: None }
+        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), layout: OnceLock::new(), kinds: OnceLock::new(), changes: Scan::default(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), flag_watch: Watcher::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), skinning: Mutex::new(()), editing: Mutex::new(()), page_dir: None, fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None), open_gen: AtomicU64::new(0), loc_names: Mutex::new(None), loc_build: Mutex::new(()), actors_index: Mutex::new(None), actors_build: Mutex::new(()), score_port: None, fight_mod: None, fight_try: None, gate_try: crate::gate_try::GateTry::new() }
     }
 
     pub fn with_score_port(mut self, port: Option<u16>) -> Api {
@@ -1690,6 +1693,7 @@ impl Api {
                 let s: [f32; 3] = crate::zone::nums(p("spot")?, "spot")?;
                 Answer::json(&crate::zone::fresh(a, b, s)?)
             }
+            "/api/gates/try" => Answer::json(&self.gate_try.status()),
             path if path.starts_with("/data/logic-graphs/ai/") && path.ends_with(".json") => {
                 let kind: &str = path.trim_start_matches("/data/logic-graphs/ai/").trim_end_matches(".json");
                 let mi: Option<usize> = self.with(|s| Ok(s.lib.mods.iter().enumerate().rev().find(|(_, m)| m.read(&format!("Pack/Actor/{kind}.pack.zs")).ok().flatten().is_some()).map(|(i, _)| i)))?;
@@ -2029,6 +2033,43 @@ impl Api {
                     "delete" => Answer::json(&crate::chest_gates::delete(&f, &mut game, &j)?),
                     _ => return Err(Fail::bad("op must be add or delete")),
                 }
+            }
+            "/api/gates/try" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("try in game is accepted from this program's own page only"));
+                }
+                let map: String = body::text(&j, "map")?.to_string();
+                if !warp::plain_name(&map) {
+                    return Err(Fail::bad("that is not a map name"));
+                }
+                let age: String = j.get("age").and_then(Json::as_str).unwrap_or("child").to_string();
+                if age != "child" && age != "adult" {
+                    return Err(Fail::bad("age must be child or adult"));
+                }
+                let pos_arr: &[Json] = j.get("pos").and_then(Json::as_arr).ok_or_else(|| Fail::bad("pos must be [x, y, z]"))?;
+                if pos_arr.len() != 3 {
+                    return Err(Fail::bad("pos must be [x, y, z]"));
+                }
+                let pos: [f64; 3] = [
+                    pos_arr[0].as_f64().ok_or_else(|| Fail::bad("pos[0] must be a number"))?,
+                    pos_arr[1].as_f64().ok_or_else(|| Fail::bad("pos[1] must be a number"))?,
+                    pos_arr[2].as_f64().ok_or_else(|| Fail::bad("pos[2] must be a number"))?,
+                ];
+                let yaw: f64 = j.get("yaw").and_then(Json::as_f64).unwrap_or(0.0);
+                let gate_id: Option<String> = j.get("gate_id").and_then(Json::as_str).map(str::to_string);
+                let romfs: PB = {
+                    let g: MutexGuard<Option<Shown>> = lock(&self.shown);
+                    g.as_ref().and_then(|s| s.game.clone()).ok_or_else(|| Fail::new(409, "no RomFS folder is open"))?
+                };
+                let data_dir: PB = self.require_enemy_repo_root()?;
+                let workspace: PB = crate::gate_try::find_workspace(&data_dir)
+                    .or_else(|| self.tools.as_deref().and_then(crate::gate_try::find_workspace))
+                    .ok_or_else(|| Fail::new(409, "workspace with modkit/tools/game/spinup.py not found"))?;
+                let out: Json = self
+                    .gate_try
+                    .start(crate::gate_try::ReqSpec { romfs, data_dir, workspace, map, age, pos, yaw, gate_id })
+                    .map_err(|e| Fail::new(409, &e))?;
+                Answer::json(&out)
             }
             "/api/silver-rooms" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {

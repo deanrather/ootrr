@@ -38,6 +38,7 @@ mod files;
 mod fills;
 mod flag_watch;
 mod flags;
+mod gate_try;
 mod graph;
 mod graph_live;
 mod gs;

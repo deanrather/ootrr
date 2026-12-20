@@ -1,5 +1,5 @@
 "use strict";
-const GED = { ver: "", revs: {}, recs: {}, off: "", drag: null, add: null, down: null, mouse: null, raf: 0, msg: "", busy: false, chk: {}, asking: false, mg: "", mgDown: null, nw: null, nwDown: null, nwMsg: "", cp: null, host: null, mode: "enemies", onUseForSilver: null, loadSeq: 0, loadingFor: "" };
+const GED = { ver: "", revs: {}, recs: {}, off: "", drag: null, add: null, down: null, mouse: null, raf: 0, msg: "", busy: false, chk: {}, asking: false, mg: "", mgDown: null, nw: null, nwDown: null, nwMsg: "", cp: null, host: null, mode: "enemies", onUseForSilver: null, loadSeq: 0, loadingFor: "", tryAge: "", tryAgeMap: "", tryBusy: false, tryMsg: "", tryTimer: 0 };
 const GED_BAD = "#ff4d4d";
 const GED_CHEST = "#ffb000";
 let gedWrapEl = null;
@@ -1019,6 +1019,88 @@ async function gedChestDelete(gt) {
   emInfo(); touch();
 }
 
+function gedDefaultAge(mapName) {
+  return String(mapName || gedMapName() || "").endsWith("_Adult") ? "adult" : "child";
+}
+function gedTryAge() {
+  const m = gedMapName() || EM.name || "";
+  if (GED.tryAgeMap !== m) { GED.tryAgeMap = m; GED.tryAge = gedDefaultAge(m); }
+  return GED.tryAge || gedDefaultAge(m);
+}
+function gedTrySpot(gt) {
+  if (gt && gt.zone && Array.isArray(gt.zone.center)) {
+    const z = gt.zone, c = z.center;
+    const dist = Math.max(z.half[0] || 2, z.half[1] || 2) + 2.5;
+    const y = z.yaw || 0;
+    const px = gedR(c[0] - Math.sin(y) * dist);
+    const pz = gedR(c[2] - Math.cos(y) * dist);
+    const py = gedR((gt.spot && gt.spot[1]) || (gt.chest && gt.chest.pos && gt.chest.pos[1]) || (c[1] + 1));
+    const yaw = gedR(Math.atan2(c[0] - px, c[2] - pz) * 180 / Math.PI);
+    return { pos: [px, py, pz], yaw };
+  }
+  if (gt && gt.spot) return { pos: gt.spot.slice(), yaw: 0 };
+  if (gt && gt.chest && gt.chest.pos) return { pos: gt.chest.pos.slice(), yaw: 0 };
+  if (typeof S !== "undefined" && Array.isArray(S.t)) return { pos: S.t.slice(), yaw: 0 };
+  return { pos: [0, 0, 0], yaw: 0 };
+}
+function gedTryStopPoll() {
+  if (GED.tryTimer) { clearTimeout(GED.tryTimer); GED.tryTimer = 0; }
+}
+async function gedTryPoll() {
+  GED.tryTimer = 0;
+  try {
+    const j = await get("/api/gates/try");
+    GED.tryBusy = !!j.busy;
+    GED.tryMsg = j.text || "";
+    gedRefresh();
+    if (GED.tryBusy) GED.tryTimer = setTimeout(gedTryPoll, 900);
+  } catch (e) {
+    GED.tryBusy = false;
+    GED.tryMsg = `Try status error: ${e.message}`;
+    gedRefresh();
+  }
+}
+async function gedTryInGame(opts) {
+  if (GED.tryBusy) return;
+  const map = (opts && opts.map) || gedMapName() || EM.name || "";
+  if (!map) return;
+  const age = (opts && opts.age) || gedTryAge();
+  const pos = (opts && opts.pos) || [0, 0, 0];
+  const yaw = (opts && typeof opts.yaw === "number") ? opts.yaw : 0;
+  const gate_id = (opts && opts.gate_id) || null;
+  GED.tryBusy = true;
+  GED.tryMsg = `Starting Try in game (${age})...`;
+  gedTryStopPoll();
+  gedRefresh();
+  try {
+    const j = await post("/api/gates/try", { map, age, pos, yaw, gate_id });
+    GED.tryBusy = !!j.busy;
+    GED.tryMsg = j.text || "Building...";
+    gedRefresh();
+    if (GED.tryBusy) GED.tryTimer = setTimeout(gedTryPoll, 900);
+  } catch (e) {
+    GED.tryBusy = false;
+    GED.tryMsg = `Try in game failed: ${e.message}`;
+    gedRefresh();
+  }
+}
+function gedTryControls(gt, box) {
+  const age = gedTryAge();
+  const sel = el("select", { id: "ged-try-age", disabled: GED.tryBusy, title: "Drop into Longshot as Child or Adult Link", style: "margin-left:6px" },
+    el("option", { value: "child", textContent: "Child" }),
+    el("option", { value: "adult", textContent: "Adult" })
+  );
+  sel.value = age;
+  sel.addEventListener("change", () => { GED.tryAge = sel.value; GED.tryAgeMap = gedMapName() || EM.name || ""; });
+  const btn = el("button", { id: "ged-try-btn", className: "on", textContent: GED.tryBusy ? "Launching..." : "Try in game", disabled: GED.tryBusy || GED.busy, title: "Build this map's gates live from disk, bake an arsenal save at this gate, and launch Longshot" });
+  btn.addEventListener("click", () => {
+    const sp = gedTrySpot(gt);
+    gedTryInGame({ map: gedMapName() || EM.name, age: sel.value, pos: sp.pos, yaw: sp.yaw, gate_id: gt ? gt.id : null });
+  });
+  box.append(el("div", { className: "row", style: "margin-top:6px;align-items:center" }, btn, sel));
+  if (GED.tryMsg) box.append(el("div", { id: "ged-try-msg", className: GED.tryMsg.startsWith("Try in game failed") || GED.tryMsg.startsWith("A Longshot game") ? "warn" : "soft", textContent: GED.tryMsg }));
+}
+
 function gedChestControls(gt, box) {
   const rec = GED.recs[gt.id], c = gedChest(rec) || {};
   const loc = (rec.opens && Array.isArray(rec.opens.locations) && rec.opens.locations[0]) || c.name || "";
@@ -1029,6 +1111,7 @@ function gedChestControls(gt, box) {
   look.addEventListener("click", () => gedFocus(gt.chest && gt.chest.pos));
   box.append(el("div", { style: "margin-top:4px" }, look));
   gedHeldBox(gt, box, !!rec.held);
+  gedTryControls(gt, box);
   gedZoneControls(gt, box);
   if (GED.mode !== "silver") gedGuardControls(gt, box);
   const del = el("button", { id: "ged-del", textContent: "Delete chest gate", disabled: GED.busy || EM.busy, title: "Remove this gate, its gate on the other age's map, and the guards made with them. Ctrl+Z does not undo it." });
@@ -1188,6 +1271,7 @@ function gedControls(gt, box) {
     return;
   }
   gedMetaControls(gt, box);
+  gedTryControls(gt, box);
   box.append(el("div", { textContent: "Walls", style: "font-weight:600;margin-top:6px" }));
   const walls = gt.walls || [];
   walls.forEach((w, i) => {
