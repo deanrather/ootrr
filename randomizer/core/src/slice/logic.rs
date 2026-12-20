@@ -1278,6 +1278,15 @@ mod tests {
     }
 
     #[test]
+    fn the_domain_shop_opens_to_an_adult_only_after_the_water_temple() {
+        let d: Data = Data::load().unwrap();
+        let w: World = world_with(&d, &[]).unwrap();
+        assert!(exit_at(&w, "ZD Shop", Age::Child, &[]));
+        assert!(!exit_at(&w, "ZD Shop", Age::Adult, &["Blue Fire"]));
+        assert!(exit_at(&w, "ZD Shop", Age::Adult, &["Water Temple Cleared"]));
+    }
+
+    #[test]
     fn the_hookshot_takes_the_adult_kokiri_and_domain_skulltulas_with_no_weapon_when_the_master_sword_is_shuffled() {
         let d: Data = Data::load().unwrap();
         let w: World = world_with(&d, &SWORD_ON).unwrap();

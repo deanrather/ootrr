@@ -357,6 +357,7 @@ const GERUDO_KEYS: View = View {
 pub struct PortSection {
     pub label: &'static str,
     pub sub: &'static str,
+    pub group: (&'static str, &'static str),
     pub entries: &'static [Entry],
 }
 
@@ -367,11 +368,15 @@ pub struct PortPage {
 }
 
 const fn port(label: &'static str, entries: &'static [Entry]) -> PortSection {
-    PortSection { label, sub: "", entries }
+    PortSection { label, sub: "", group: ("", ""), entries }
 }
 
 const fn port_sub(label: &'static str, sub: &'static str, entries: &'static [Entry]) -> PortSection {
-    PortSection { label, sub, entries }
+    PortSection { label, sub, group: ("", ""), entries }
+}
+
+const fn port_group(group: &'static str, group_sub: &'static str, label: &'static str, entries: &'static [Entry]) -> PortSection {
+    PortSection { label, sub: "", group: (group, group_sub), entries }
 }
 
 pub const SOH_PORT: &str = "SOH Port";
@@ -822,6 +827,59 @@ const EXPERIMENTAL_TAB: &[PortSection] = &[
     ),
     port_sub("Key Item Locations", "Items required to beat the game will only appear in the selected locations. Junk will fill the un-checked locations.", &[Entry::Plain("progression_places")]),
     port("Camera", &[Entry::Plain(crate::enhanced_camera::SETTING)]),
+    port_group(
+        "Ageless",
+        "",
+        "Ageless Swords",
+        &[
+            Entry::Plain(crate::ageless::KOKIRI_SWORD),
+            Entry::Plain(crate::ageless::MASTER_SWORD),
+            Entry::Plain(crate::ageless::GIANTS_KNIFE),
+            Entry::Plain(crate::ageless::BIGGORON_SWORD),
+        ],
+    ),
+    port_group(
+        "Ageless",
+        "",
+        "Ageless Shields",
+        &[
+            Entry::Plain(crate::ageless::DEKU_SHIELD),
+            Entry::Plain(crate::ageless::HYLIAN_SHIELD),
+            gray_check("Ageless Mirror Shield", "Not supported yet. Requires game code changes that OOTRR does not make."),
+        ],
+    ),
+    port_group(
+        "Ageless",
+        "",
+        "Ageless Tunics",
+        &[
+            gray_check("Ageless Goron Tunic", "Not supported yet. Requires game code changes that OOTRR does not make."),
+            gray_check("Ageless Zora Tunic", "Not supported yet. Requires game code changes that OOTRR does not make."),
+        ],
+    ),
+    port_group(
+        "Ageless",
+        "",
+        "Ageless Boots",
+        &[
+            gray_check("Ageless Iron Boots", "Not supported yet. Requires game code changes that OOTRR does not make."),
+            gray_check("Ageless Hover Boots", "Not supported yet. Requires game code changes that OOTRR does not make."),
+        ],
+    ),
+    port_group(
+        "Ageless",
+        "",
+        "Ageless Items",
+        &[
+            Entry::Plain(crate::ageless::STICKS),
+            Entry::Plain(crate::ageless::BOOMERANG),
+            Entry::Plain(crate::ageless::HAMMER),
+            Entry::Plain(crate::ageless::HOOKSHOT),
+            Entry::Plain(crate::ageless::SLINGSHOT),
+            Entry::Plain(crate::ageless::BOW),
+            Entry::Plain(crate::ageless::STRENGTH),
+        ],
+    ),
 ];
 
 pub const RANDOMIZER: &str = "Randomizer";
@@ -1034,6 +1092,12 @@ fn port_secs<'a>(sections: &'a [PortSection], have: &Set<&str>, placed: &mut Set
             if !s.sub.is_empty() {
                 sec = sec.with("sub", s.sub.into());
             }
+            if !s.group.0.is_empty() {
+                sec = sec.with("group", s.group.0.into());
+                if !s.group.1.is_empty() {
+                    sec = sec.with("group_sub", s.group.1.into());
+                }
+            }
             secs.push(sec);
         }
     }
@@ -1119,11 +1183,13 @@ mod tests {
         let p: &Json = j.as_arr().unwrap().iter().find(|p| p.get("id").and_then(|x| x.as_str()) == Some("experimental")).unwrap();
         assert!(p.get("warning").and_then(|x| x.as_str()).unwrap().contains("unbeatable"));
         let ids: Vec<&str> = p.get("sections").and_then(|x| x.as_arr()).unwrap().iter().flat_map(|s| s.get("ids").and_then(|x| x.as_arr()).unwrap().iter().map(|i| i.as_str().unwrap())).collect();
-        assert_eq!(ids, vec!["shuffle_pots", "shuffle_crates", "shuffle_rocks", "shuffle_grass", "shuffle_beehives", "shuffle_enemy_items", "shuffle_freestanding_items", "sanity_logic_fix", "progression_places", crate::enhanced_camera::SETTING]);
+        let mut want: Vec<&str> = vec!["shuffle_pots", "shuffle_crates", "shuffle_rocks", "shuffle_grass", "shuffle_beehives", "shuffle_enemy_items", "shuffle_freestanding_items", "sanity_logic_fix", "progression_places", crate::enhanced_camera::SETTING];
+        want.extend(crate::ageless::ALL_IDS);
+        assert_eq!(ids, want);
         let labels: Vec<&str> = p.get("sections").and_then(|x| x.as_arr()).unwrap().iter().map(|s| s.get("label").and_then(|x| x.as_str()).unwrap()).collect();
-        assert_eq!(labels, vec!["Sanities", "Key Item Locations", "Camera"]);
+        assert_eq!(labels, vec!["Sanities", "Key Item Locations", "Camera", "Ageless Swords", "Ageless Shields", "Ageless Tunics", "Ageless Boots", "Ageless Items"]);
         let subs: Vec<Option<&str>> = p.get("sections").and_then(|x| x.as_arr()).unwrap().iter().map(|s| s.get("sub").and_then(|x| x.as_str())).collect();
-        assert_eq!(subs, vec![None, Some("Items required to beat the game will only appear in the selected locations. Junk will fill the un-checked locations."), None]);
+        assert_eq!(subs, vec![None, Some("Items required to beat the game will only appear in the selected locations. Junk will fill the un-checked locations."), None, None, None, None, None, None]);
         assert!(!j.as_arr().unwrap().iter().any(|p| p.get("id").and_then(|x| x.as_str()) == Some("progression")));
     }
 
@@ -1161,6 +1227,35 @@ mod tests {
         }
         let j: Json = menu_json(schema());
         assert!(!j.as_arr().unwrap().iter().any(|x| x.get("id").and_then(|v| v.as_str()) == Some("other")));
+    }
+
+    #[test]
+    fn experimental_tab_holds_ageless_subsections_without_unimplemented_sword_stubs() {
+        let j: Json = menu_json(schema());
+        assert!(j.as_arr().unwrap().iter().any(|p| p.get("id").and_then(|x| x.as_str()) == Some("starting")));
+        assert!(!j.as_arr().unwrap().iter().any(|p| p.get("id").and_then(|x| x.as_str()) == Some("items")));
+        let p: &Json = j.as_arr().unwrap().iter().find(|p| p.get("id").and_then(|x| x.as_str()) == Some("experimental")).unwrap();
+        let secs: &[Json] = p.get("sections").and_then(|x| x.as_arr()).unwrap();
+        let labels: Vec<&str> = secs.iter().map(|s| s.get("label").and_then(|x| x.as_str()).unwrap()).collect();
+        assert_eq!(labels, vec!["Sanities", "Key Item Locations", "Camera", "Ageless Swords", "Ageless Shields", "Ageless Tunics", "Ageless Boots", "Ageless Items"]);
+        for s in &secs[3..] {
+            assert_eq!(s.get("group").and_then(|x| x.as_str()), Some("Ageless"));
+        }
+        for id in crate::ageless::ALL_IDS {
+            assert_eq!(control(id).map(|c| c.page.id), Some("experimental"), "{id}");
+        }
+        let swords: &[Json] = secs[3].get("items").and_then(|x| x.as_arr()).unwrap();
+        let stubs: Vec<&str> = swords.iter().filter_map(|it| it.get("stub").and_then(|x| x.as_str())).collect();
+        assert!(stubs.is_empty(), "{stubs:?}");
+        let shields: &[Json] = secs[4].get("items").and_then(|x| x.as_arr()).unwrap();
+        let shield_stubs: Vec<&str> = shields.iter().filter_map(|it| it.get("stub").and_then(|x| x.as_str())).collect();
+        assert_eq!(shield_stubs, vec!["Ageless Mirror Shield"]);
+        let tunics: &[Json] = secs[5].get("items").and_then(|x| x.as_arr()).unwrap();
+        let tunic_stubs: Vec<&str> = tunics.iter().filter_map(|it| it.get("stub").and_then(|x| x.as_str())).collect();
+        assert_eq!(tunic_stubs, vec!["Ageless Goron Tunic", "Ageless Zora Tunic"]);
+        let boots: &[Json] = secs[6].get("items").and_then(|x| x.as_arr()).unwrap();
+        let boot_stubs: Vec<&str> = boots.iter().filter_map(|it| it.get("stub").and_then(|x| x.as_str())).collect();
+        assert_eq!(boot_stubs, vec!["Ageless Iron Boots", "Ageless Hover Boots"]);
     }
 
     #[test]

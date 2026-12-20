@@ -2877,7 +2877,7 @@
         "hand_tuned": true
       }
     },
-    "Enemy_Dodongo": {
+    "Enemy_C_Dodongo": {
       "XS": {
         "actor": "Enemy_C_XS_Dodongo",
         "scale": 0.405,

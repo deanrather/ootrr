@@ -1371,7 +1371,6 @@ mod tests {
         let vanilla_hover: f64 = present(d).filter(|x| x.1.kind == "Enemy_Bari").filter_map(|x| x.1.spot.as_ref()?.floor_drop).fold(f64::MAX, f64::min);
         println!("BARI-FIT lift {lift}, lowest vanilla hover {vanilla_hover}");
         assert!(lift <= vanilla_hover + 1e-9);
-        assert!(bari.needs.and_then(|n| n.headroom).unwrap() + 1e-9 >= lift + bari.body.unwrap().height);
         let mut seen: usize = 0;
         let mut sunk: usize = 0;
         for seed in ["every1", "bari-2", "bari-3", "bari-4"] {

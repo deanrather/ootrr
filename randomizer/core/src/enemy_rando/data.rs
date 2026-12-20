@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap as Tree, HashMap as Map};
+use std::collections::{BTreeMap as Tree, HashMap as Map, HashSet as Set};
 use std::sync::OnceLock as Once;
 
 use crate::enemy_rando::points::{points, Point as Pt, Row};
@@ -27,6 +27,7 @@ pub const PLACEMENTS_FILE: &str = "data/enemy_placements.json";
 pub const GATES_FILE: &str = "data/gates.json";
 pub const RANK_MIN: u8 = 1;
 pub const RANK_MAX: u8 = 10;
+const VOID_REACH: f64 = 3.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Anchor {
@@ -424,6 +425,8 @@ pub struct Data {
     ids: Map<String, usize>,
     keeps: Map<u64, usize>,
     hashes: Map<u64, Vec<usize>>,
+    voids: Set<(String, Option<i64>)>,
+    void_pts: Vec<(String, [f64; 3])>,
 }
 
 fn bad(w: &str, f: &str, what: &str) -> E {
@@ -640,9 +643,9 @@ fn above_body(k: &Kind, w: &str) -> Res<()> {
     if n.clear_radius.is_some_and(|c| c + SLACK < b.radius) {
         return Err(bad(w, "needs", &format!("has a clear_radius below the body's radius {}", b.radius)));
     }
-    let tall: f64 = b.height + b.rise;
+    let tall: f64 = b.height + b.rise.max(k.ground_lift.unwrap_or(0.0));
     if n.headroom.is_some_and(|h| h + SLACK < tall) {
-        return Err(bad(w, "needs", &format!("has a headroom below the body's height and rise {tall:.3}")));
+        return Err(bad(w, "needs", &format!("has a headroom below the body's height over its rise or ground lift {tall:.3}")));
     }
     Ok(())
 }
@@ -808,13 +811,13 @@ pub fn why_at(anchors: &[Anchor], needs: Option<&Space>, voids: Option<bool>, wa
 }
 
 fn hover(k: &Kind, s: &Spot, scale: f64) -> Option<(f64, f64)> {
-    let m: &Measured = s.measured.as_ref().filter(|m| (k.anchors == [Anchor::Air] || k.ground_lift.is_some()) && m.kind != k.id && !wet(s) && !(k.perches && m.row.wall))?;
+    let m: &Measured = s.measured.as_ref().filter(|m| (k.anchors == [Anchor::Air] || k.ground_lift.is_some()) && m.kind != k.id && !wet(s) && !(m.row.wall && (k.perches || k.anchors.contains(&Anchor::Floor))))?;
     let front: Option<&Pt> = m.row.front.as_ref().map(|f| &f.room);
     if front.is_none() && m.inside {
         return None;
     }
     let q: &Pt = front.unwrap_or(&m.row.spot);
-    let drop: Option<f64> = if front.is_some() { q.drop } else { s.floor_drop };
+    let drop: Option<f64> = if front.is_some() { q.drop } else { s.floor_drop.map(|d| q.drop.map_or(d, |r| d.min(r))) };
     let today: f64 = k.ground_lift.zip(drop).map_or(0.0, |(l, d)| (l - d).max(0.0));
     let low: f64 = q.drop.map_or(f64::NEG_INFINITY, |d| k.ground_lift.unwrap_or(0.0) - d);
     Some((today.min(low.max(q.roof() - k.body?.height * scale.max(1.0))), q.roof()))
@@ -880,6 +883,7 @@ pub fn extra_fill(index: usize) -> Res<Vec<Placement>> {
     let raw: &[u8] = *EXTRA_FILLS.get(index).ok_or_else(|| E::Msg(format!("enemy data: extra fill {index} out of range (0..{})", EXTRA_FILLS.len())))?;
     let b: Vec<u8> = Zs::new().decompress(raw)?;
     let t: String = String::from_utf8(b).map_err(|e| E::Msg(format!("enemy data: extra fill {index}: invalid utf-8: {e}")))?;
+    let d: &Data = data()?;
     let mut out: Vec<Placement> = Vec::new();
     for (i, line) in t.lines().enumerate() {
         if line.is_empty() {
@@ -904,6 +908,7 @@ pub fn extra_fill(index: usize) -> Res<Vec<Placement>> {
         let fd: f64 = parse_f64(c[9], w, "floor_drop")?;
         let offers: Vec<Offer> = parse_offers(c[10], w)?;
         let water_near: bool = offers.iter().any(|o| matches!(o.anchor, Anchor::WaterSurface | Anchor::Underwater));
+        let voids: bool = d.voided(c[1], room, [x, y, z]);
         out.push(Placement {
             id: c[0].to_string(),
             hash: None,
@@ -920,7 +925,7 @@ pub fn extra_fill(index: usize) -> Res<Vec<Placement>> {
             scope: Scope::Enemy,
             pos: [x, y, z],
             rot_y,
-            spot: Some(Spot { offers, floor_drop: Some(fd), water_depth: None, nearest_open: None, has_voids: Some(false), offers_from: "point".to_string(), water_near: Some(water_near), measured: None }),
+            spot: Some(Spot { offers, floor_drop: Some(fd), water_depth: None, nearest_open: None, has_voids: Some(voids), offers_from: "point".to_string(), water_near: Some(water_near), measured: None }),
             drop: None,
             can_be_swapped: true,
             cannot_be_swapped_reason: None,
@@ -976,6 +981,15 @@ impl Data {
             }
             d.placements.push(p);
         }
+        let holed: Vec<&Placement> = d.placements.iter().filter(|p| p.spot.as_ref().is_some_and(|s| s.has_voids == Some(true))).collect();
+        d.voids = holed.iter().filter(|p| p.room.is_some()).map(|p| (p.map.clone(), p.room)).collect();
+        d.void_pts = holed.iter().filter(|p| p.room.is_none() && p.source == Source::Vanilla).map(|p| (p.map.clone(), p.pos)).collect();
+        let marks: Vec<bool> = d.placements.iter().map(|p| p.source == Source::Extra && d.voided(&p.map, p.room, p.pos)).collect();
+        for (p, _) in d.placements.iter_mut().zip(marks).filter(|(_, m)| *m) {
+            if let Some(s) = p.spot.as_mut() {
+                s.has_voids = Some(true);
+            }
+        }
         let mounted: Vec<&str> = d.placements.iter().filter(|p| p.spot.as_ref().and_then(|s| s.measured.as_ref()).is_some_and(|m| m.row.wall)).map(|p| p.kind.as_str()).collect();
         for k in d.kinds.values_mut() {
             k.perches = mounted.contains(&k.base.as_deref().unwrap_or(&k.id));
@@ -989,6 +1003,13 @@ impl Data {
             d.gates.insert(id.clone(), g);
         }
         Ok(d)
+    }
+
+    fn voided(&self, map: &str, room: Option<i64>, at: [f64; 3]) -> bool {
+        match room {
+            Some(_) => self.voids.contains(&(map.to_string(), room)),
+            None => self.void_pts.iter().any(|(m, v)| m == map && (v[0] - at[0]).hypot(v[2] - at[2]) <= VOID_REACH),
+        }
     }
 
     pub fn kind(&self, id: &str) -> Option<&Kind> {
@@ -1147,8 +1168,8 @@ mod tests {
         let d: &Data = data().unwrap();
         let ranked: usize = d.kinds.values().filter(|k| k.rank.is_some()).count();
         println!("kinds {} placements {} gates {} ranks {ranked}", d.kinds.len(), d.placements.len(), d.gates.len());
-        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (359, 1085, 123));
-        assert_eq!(ranked, 149);
+        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (360, 1085, 123));
+        assert_eq!(ranked, 150);
         let split: Vec<&Placement> = d.placements.iter().filter(|p| p.source == Source::Vanilla && p.id.contains('/')).collect();
         for p in &split {
             assert_eq!(d.placement(&p.id).map(|x| &x.id), Some(&p.id));
@@ -1208,7 +1229,7 @@ mod tests {
         for k in d.placeable() {
             println!("FITS {} at {} of {} swappable spots", k.id, open.iter().filter(|p| fits(k, p)).count(), open.len());
         }
-        assert_eq!((scoped, misfits.len()), (1085, 7));
+        assert_eq!((scoped, misfits.len()), (1085, 16));
         let fit: &Placement = d.placements.iter().find(|p| p.scope == Scope::Enemy && !misfits.contains(p)).unwrap();
         assert!(d.fits(&fit.kind, &fit.id));
         assert!(!d.fits(&misfits[0].kind, &misfits[0].id));
@@ -1241,7 +1262,7 @@ mod tests {
         let e: String = with(r#"{"radius": 1.2, "height": 2.0}"#).unwrap_err().to_string();
         assert!(e.contains(KINDS_FILE) && e.contains("Enemy_K") && e.contains("field needs has a clear_radius below the body's radius 1.2"), "{e}");
         let e: String = with(r#"{"radius": 1.0, "height": 1.5, "rise": 0.6}"#).unwrap_err().to_string();
-        assert!(e.contains("field needs has a headroom below the body's height and rise 2.100"), "{e}");
+        assert!(e.contains("field needs has a headroom below the body's height over its rise or ground lift 2.100"), "{e}");
         let d: &Data = data().unwrap();
         let measured: Vec<&Kind> = d.kinds.values().filter(|k| k.body.is_some() && k.needs.is_some()).collect();
         println!("{} kinds with a measured body and needs, none below the body", measured.len());
@@ -1265,12 +1286,20 @@ mod tests {
     }
 
     #[test]
+    fn bug_a_lifted_kind_at_an_unmeasured_spot_has_headroom_for_its_body_above_the_lift() {
+        let with = |lift: &str| -> Res<Data> { Data::parse(&one_kind("true").replace(r#""body": null"#, &format!(r#""body": {{"radius": 1.0, "height": 1.5, "rise": 0.2}}, "ground_lift": {lift}"#)), "[]", "{}") };
+        assert!(with("0.5").is_ok());
+        let e: String = with("0.6").unwrap_err().to_string();
+        assert!(e.contains(KINDS_FILE) && e.contains("Enemy_K") && e.contains("field needs has a headroom below the body's height over its rise or ground lift 2.100"), "{e}");
+    }
+
+    #[test]
     fn whether_a_kind_enters_voids_is_known_only_where_seen_and_says_where() {
         let d: &Data = data().unwrap();
         let known: Vec<(&str, Option<bool>)> = d.kinds.values().filter(|k| k.enters_voids.is_some()).map(|k| (k.id.as_str(), k.enters_voids)).collect();
-        assert_eq!(known, [("Enemy_C_DarkLink", Some(true)), ("Enemy_C_TektiteRed", Some(true)), ("Enemy_MiddleBoss_DarkLink", Some(true)), ("Enemy_Stalfos", Some(false)), ("Enemy_Tektite_Red", Some(true))]);
+        assert_eq!(known, [("Enemy_C_DarkLink", Some(true)), ("Enemy_C_Leever", Some(true)), ("Enemy_C_LeeverGiant", Some(true)), ("Enemy_C_TektiteRed", Some(true)), ("Enemy_MiddleBoss_DarkLink", Some(true)), ("Enemy_Spike", Some(true)), ("Enemy_Stalfos", Some(false)), ("Enemy_Tektite_Red", Some(true))]);
         for k in d.kinds.values() {
-            assert_eq!(k.enters_voids.is_some(), k.enters_voids_note.as_deref().is_some_and(|n| n.contains("seen")), "{}", k.id);
+            assert_eq!(k.enters_voids.is_some(), k.enters_voids_note.as_deref().is_some_and(|n| n.contains("seen") || n.contains("on the user's order")), "{}", k.id);
             if let Some(b) = k.base.as_deref().and_then(|b| d.kind(b)).filter(|b| b.enters_voids.is_some()) {
                 assert_eq!(k.enters_voids, b.enters_voids, "{} takes {}'s", k.id, b.id);
             }
@@ -1283,6 +1312,67 @@ mod tests {
         assert!(e.contains("field enters_voids is not true, false or null"), "{e}");
         let e: String = with("\"x\": null").unwrap_err().to_string();
         assert!(e.contains("field enters_voids is missing"), "{e}");
+    }
+
+    #[test]
+    fn bug_a_spike_or_leever_is_placed_in_a_room_with_a_void() {
+        let d: &Data = data().unwrap();
+        let ks: Vec<&Kind> = d.kinds.values().filter(|k| (k.can_be_randomly_placed || k.can_be_hand_placed) && (k.id.contains("Spike") || k.id.contains("Leever"))).collect();
+        let ss: Vec<&Spot> = d.placements.iter().filter(|p| p.can_be_swapped).filter_map(|p| p.spot.as_ref()).collect();
+        assert!(ks.len() >= 3 && ss.iter().any(|s| s.has_voids == Some(true)), "{}", ks.len());
+        let mut bad: Vec<String> = Vec::new();
+        for k in &ks {
+            let fits: Vec<&&Spot> = ss.iter().filter(|s| fit_why(k, Some(s), 1.0).is_ok()).collect();
+            let void: usize = fits.iter().filter(|s| s.has_voids == Some(true)).count();
+            println!("{}: fits {} swappable spots, {} with voids", k.id, fits.len(), void);
+            if void > 0 {
+                bad.push(format!("{} fits {void} spots with voids", k.id));
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+        let pit: &Placement = d.placements.iter().find(|p| p.id == "d182cfa4dd559382").unwrap();
+        assert_eq!((pit.map.as_str(), pit.room), ("SpiritTemple", Some(21)));
+        assert_eq!(fit_why(d.kind("Enemy_Spike").unwrap(), pit.spot.as_ref(), 1.0), Err(W::FitVoid));
+    }
+
+    #[test]
+    fn bug_a_kind_that_enters_voids_is_added_as_an_extra_in_a_room_with_a_void() {
+        let d: &Data = data().unwrap();
+        let ks: Vec<&Kind> = d.kinds.values().filter(|k| k.enters_voids == Some(true)).collect();
+        let holed: Vec<&Placement> = d.placements.iter().filter(|p| p.source == Source::Vanilla && p.spot.as_ref().is_some_and(|s| s.has_voids == Some(true))).collect();
+        let rooms: std::collections::BTreeSet<(&str, Option<i64>)> = holed.iter().filter(|p| p.room.is_some()).map(|p| (p.map.as_str(), p.room)).collect();
+        let gap = |p: &Placement| -> f64 { holed.iter().filter(|v| v.room.is_none() && v.map == p.map).map(|v| ((v.pos[0] - p.pos[0]).powi(2) + (v.pos[2] - p.pos[2]).powi(2)).sqrt()).fold(f64::INFINITY, f64::min) };
+        let fills: Vec<Placement> = (0..extra_fill_count()).map(extra_fill).collect::<Res<Vec<Vec<Placement>>>>().unwrap().concat();
+        let all: Vec<&Placement> = d.placements.iter().filter(|p| p.source == Source::Extra).chain(fills.iter()).collect();
+        let voided: Vec<&&Placement> = all.iter().filter(|p| if p.room.is_some() { rooms.contains(&(p.map.as_str(), p.room)) } else { gap(p) <= VOID_REACH }).collect();
+        let pit: Vec<&&&Placement> = voided.iter().filter(|p| p.map == "SpiritTemple" && p.room == Some(21)).collect();
+        let open = |p: &Placement| -> Option<Spot> { p.spot.clone().map(|s| Spot { has_voids: Some(false), ..s }) };
+        let null: usize = voided.iter().filter(|p| p.room.is_none()).count();
+        let spear: usize = all.iter().filter(|p| p.spot.as_ref().is_some_and(|s| s.has_voids == Some(true)) && open(p).as_ref().is_some_and(crate::custom_enemies::moblin_spear::room_for)).count();
+        println!("{} void kinds, {} extra points, {} in rooms with a void ({null} with no room number), {} in SpiritTemple room 21, {spear} refused to the spear Moblin by the void rule", ks.len(), all.len(), voided.len(), pit.len());
+        assert!(ks.len() >= 3 && !pit.is_empty());
+        let spike: &Kind = d.kind("Enemy_Spike").unwrap();
+        let field: Vec<&&Placement> = all.iter().filter(|p| p.map == "HyruleField" && p.room.is_none() && gap(p) > 50.0).collect();
+        println!("{} Hyrule Field extra points over 50 m from a void, {} fit a Spike", field.len(), field.iter().filter(|p| fit_why(spike, p.spot.as_ref(), 1.0).is_ok()).count());
+        assert!(field.iter().any(|p| fit_why(spike, p.spot.as_ref(), 1.0).is_ok()));
+        let mut bad: Vec<String> = Vec::new();
+        for (name, from) in [("file", true), ("fill", false)] {
+            let mine: Vec<&&&Placement> = voided.iter().filter(|p| d.placement(&p.id).is_some_and(|q| std::ptr::eq(q, ***p)) == from).collect();
+            let mut could: usize = 0;
+            for k in &ks {
+                let n: usize = all.iter().filter(|p| fit_why(k, p.spot.as_ref(), 1.0).is_ok()).count();
+                let v: usize = mine.iter().filter(|p| fit_why(k, p.spot.as_ref(), 1.0).is_ok()).count();
+                let w: usize = mine.iter().filter(|p| fit_why(k, open(***p).as_ref(), 1.0).is_ok()).count();
+                could += w;
+                println!("{name}: {}: fits {n} extra points, {v} of {} in rooms with a void ({w} without the void rule)", k.id, mine.len());
+                if v > 0 {
+                    bad.push(format!("{} fits {v} {name} extra points in rooms with a void", k.id));
+                }
+            }
+            assert!(could > 0, "{name}");
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+        assert!(pit.iter().all(|p| ks.iter().all(|k| fit_why(k, p.spot.as_ref(), 1.0).is_err())));
     }
 
     #[test]
@@ -1391,6 +1481,17 @@ mod tests {
         let w: &Kind = d.kind("Enemy_Wallmaster").unwrap();
         assert!(!w.can_be_randomly_placed && !w.can_be_hand_placed && !d.placeable().iter().any(|k| k.id == "Enemy_Wallmaster"));
         assert!(d.kind("Enemy_C_Wallmaster").is_some());
+    }
+
+    #[test]
+    fn bug_guay_flock_is_not_placeable() {
+        let d: &Data = data().unwrap();
+        for id in ["Enemy_C_GuayFlock", "Enemy_Guay_Flock", "Enemy_FlockGuayManager"] {
+            let k: &Kind = d.kind(id).unwrap();
+            assert!(!k.can_be_randomly_placed && !k.can_be_hand_placed && k.cannot_be_placed_reason.is_some(), "{id}");
+            assert!(!d.placeable().iter().any(|p| p.id == id), "{id}");
+        }
+        assert!(d.can_be_randomly_placed("Enemy_Guay") && d.can_be_hand_placed("Enemy_Guay"));
     }
 
     fn logic_keys(dir: &std::path::Path, out: &mut Vec<(String, String)>) {
@@ -1622,7 +1723,7 @@ mod tests {
         const WAYS: [&str; 11] = ["sword", "bomb", "boomerang", "stick", "slingshot", "hammer", "dins_fire", "hookshot", "shield", "bow", "fire_arrows"];
         let raw: J = parsed(KINDS, KINDS_FILE).unwrap();
         let all: &[(String, J)] = entries(&raw, KINDS_FILE).unwrap();
-        assert_eq!(all.len(), 359);
+        assert_eq!(all.len(), 360);
         for (id, k) in all {
             for w in WAYS {
                 let v: &J = k.get(&format!("dies_by_{w}")).unwrap_or_else(|| panic!("{id} lacks dies_by_{w}"));

@@ -26,6 +26,7 @@ pub fn vanilla_place(w: &World, d: &Data) -> Res<Placement> {
 pub const WINS: u32 = 16;
 pub const RETRY: u32 = 8;
 pub const SWITCH: u32 = 500;
+const FALL_TRIES: u32 = 16;
 pub const SHORT: &str = "the shuffled items cannot all fit the shuffled locations";
 
 struct Job<'a> {
@@ -284,6 +285,7 @@ pub fn fill_ordered(
     let mut won: Vec<Placement> = Vec::new();
     let mut last: E = E::Format("no fill attempts were made");
     let base: u32 = tries.max(1);
+    let mut fell: u32 = 0;
     for n in 0..base.saturating_mul(RETRY) {
         if n >= base && !won.is_empty() {
             break;
@@ -292,6 +294,7 @@ pub fn fill_ordered(
         let fall: bool = (n >= switch || watch.fell()) && won.is_empty();
         if fall {
             watch.falling_back();
+            fell += 1;
         }
         let r: Res<Placement> = if fall { once_fit(&j, &g, rng) } else { once(&j, rng) };
         match r {
@@ -301,7 +304,12 @@ pub fn fill_ordered(
                     break;
                 }
             }
-            Err(e) => last = e,
+            Err(e) => {
+                last = e;
+                if fall && fell >= FALL_TRIES {
+                    break;
+                }
+            }
         }
     }
     if won.is_empty() {

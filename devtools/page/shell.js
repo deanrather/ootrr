@@ -1,10 +1,10 @@
 (function () {
   "use strict";
-  const TABS = ["map", "data", "logic", "actor_mod", "romfs", "settings"];
-  const SUBS = { romfs: ["files", "graph", "groups", "flags"], actor_mod: ["color", "scale"] };
+  const TABS = ["map", "data", "logic", "actor_mod", "ui_editor", "romfs", "settings"];
+  const SUBS = { romfs: ["files", "graph", "groups", "flags", "actors"], actor_mod: ["color", "scale", "fight"] };
   const SUB_PANES = {
-    romfs: { files: "panel-files", graph: "panel-graph", groups: "panel-groups", flags: "panel-flags" },
-    actor_mod: { color: "panel-recolor", scale: "sc-panel" }
+    romfs: { files: "panel-files", graph: "panel-graph", groups: "panel-groups", flags: "panel-flags", actors: "panel-romfs-actors" },
+    actor_mod: { color: "panel-recolor", scale: "sc-panel", fight: "panel-fight" }
   };
   const SUB_BARS = { romfs: "romfs-subtabs", actor_mod: "actor-mod-subtabs" };
   const LEGACY_TABS = { graph: ["romfs", "graph"], flags: ["romfs", "flags"], recolor: ["actor_mod", "color"] };
@@ -111,7 +111,7 @@
     if (t === "actor_mod") {
       return { tab: "actor_mod", sub: validSub("actor_mod", p.get("sub")) || "color", graph: "", params: p };
     }
-    if (t === "logic" || t === "settings" || t === "map") {
+    if (t === "logic" || t === "settings" || t === "map" || t === "ui_editor") {
       return { tab: t, sub: "", graph: "", params: p };
     }
     if (t === "deps") {
@@ -148,8 +148,10 @@
     if (tab === "romfs" && sub === "files") return window.FilesStudio && window.FilesStudio.getHashParams ? window.FilesStudio.getHashParams() : "";
     if (tab === "romfs" && sub === "groups") return window.GroupsStudio && window.GroupsStudio.getHashParams ? window.GroupsStudio.getHashParams() : "";
     if (tab === "romfs" && sub === "flags") return window.FlagsStudio && window.FlagsStudio.getHashParams ? window.FlagsStudio.getHashParams() : "";
+    if (tab === "romfs" && sub === "actors") return window.ActorsStudio && window.ActorsStudio.getHashParams ? window.ActorsStudio.getHashParams() : "";
     if (tab === "actor_mod" && sub === "color") return window.RecolorStudio && window.RecolorStudio.getHashParams ? window.RecolorStudio.getHashParams() : "";
     if (tab === "actor_mod" && sub === "scale") return window.ScaleStudio && window.ScaleStudio.getHashParams ? window.ScaleStudio.getHashParams() : "";
+    if (tab === "actor_mod" && sub === "fight") return window.FightStudio ? window.FightStudio.getHashParams() : "";
     return "";
   }
 
@@ -233,8 +235,10 @@
     if (tab === "romfs" && sub === "files" && window.FilesStudio) window.FilesStudio.open();
     if (tab === "romfs" && sub === "groups" && window.GroupsStudio) window.GroupsStudio.open();
     if (tab === "romfs" && sub === "flags" && window.FlagsStudio) window.FlagsStudio.open();
+    if (tab === "romfs" && sub === "actors" && window.ActorsStudio) window.ActorsStudio.open();
     if (tab === "actor_mod" && sub === "color" && window.RecolorStudio) window.RecolorStudio.open();
     if (tab === "actor_mod" && sub === "scale" && window.ScaleStudio) window.ScaleStudio.open();
+    if (tab === "actor_mod" && sub === "fight" && window.FightStudio) window.FightStudio.open();
   }
 
   function switchTab(tab, opts) {
@@ -270,6 +274,7 @@
     if (SUBS[tab] && !opts.skipOpen) openSub(tab);
     if (tab === "data" && window.DataStudio && !opts.skipOpen) window.DataStudio.open();
     if (tab === "logic" && window.LogicEditor && !opts.skipOpen) window.LogicEditor.open();
+    if (tab === "ui_editor" && window.UIEditor && !opts.skipOpen) window.UIEditor.open();
     if (tab === "map" && window.mapview && window.mapview.draw) {
       setTimeout(() => { window.dispatchEvent(new Event("resize")); window.mapview.draw(); }, 20);
     }
@@ -311,7 +316,7 @@
     }
     switchTab(r.tab, { sub: r.sub, skipHash: true, skipOpen: true });
     if (currentTab !== r.tab) return;
-    const studio = r.sub === "files" ? window.FilesStudio : r.sub === "groups" ? window.GroupsStudio : r.sub === "flags" ? window.FlagsStudio : r.sub === "color" ? window.RecolorStudio : r.sub === "scale" ? window.ScaleStudio : null;
+    const studio = r.sub === "files" ? window.FilesStudio : r.sub === "groups" ? window.GroupsStudio : r.sub === "flags" ? window.FlagsStudio : r.sub === "actors" ? window.ActorsStudio : r.sub === "color" ? window.RecolorStudio : r.sub === "scale" ? window.ScaleStudio : r.sub === "fight" ? window.FightStudio : null;
     if (studio && studio.applyHash) studio.applyHash(r.params);
     else if (studio) studio.open();
   }
@@ -475,6 +480,10 @@
     openData(SCORE_SUB);
   }
 
+  function openUiEditor() {
+    switchTab("ui_editor", { push: true });
+  }
+
   window.addEventListener("message", ev => {
     const f = byId("graph-frame");
     if (!f || ev.source !== f.contentWindow) return;
@@ -513,6 +522,7 @@
     openRecolor,
     openScale,
     openScores,
+    openUiEditor,
     closeMapPops,
     syncHash,
     parseHashTab: raw => parseHash(raw).tab,

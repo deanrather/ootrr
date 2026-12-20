@@ -86,7 +86,7 @@
           "minLength": 1
         },
         "ground_lift": {
-          "description": "Present when the kind was seen stuck in or under the floor where the randomizer put it at another kind's spot: how far above the floor under that spot it is placed instead (metres). A spot higher than that keeps its own height. Missing: the spot's own height.",
+          "description": "Present when the kind was seen stuck in or under the floor where the randomizer put it at another kind's spot, or when the game puts its body (the physics controller files of its pack, or of its base) only well above a floor: how far above the floor under that spot it is placed instead (metres). A spot higher than that keeps its own height. Missing: the spot's own height.",
           "type": "number",
           "exclusiveMinimum": 0
         },

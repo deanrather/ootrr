@@ -5,7 +5,7 @@ use crate::error::{Error as E, Res};
 use crate::json::Json;
 
 pub const PREFIX: &str = "can_kill_";
-pub const SHIELD: &str = "((is_child and Deku_Shield) or Hylian_Shield or (is_adult and Mirror_Shield))";
+pub const SHIELD: &str = "(((is_child or ageless_deku_shield) and Deku_Shield) or Hylian_Shield or (is_adult and Mirror_Shield))";
 
 type Pick = fn(&Dies) -> Option<bool>;
 

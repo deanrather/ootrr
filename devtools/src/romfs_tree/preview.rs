@@ -193,10 +193,10 @@ mod tests {
     fn feat_a_broken_byml_falls_back_to_hex_with_the_codec_error() {
         let mut b: Vec<u8> = Byml { root: map(vec![("A", Node::I32(1))]), version: 7, big: false }.write().unwrap();
         let at: usize = u32::from_le_bytes([b[12], b[13], b[14], b[15]]) as usize;
-        b[at + 7] = 0x20;
+        b[at + 7] = 0x29;
         let p: Json = of("x.byml", &b);
         assert_eq!(kind(&p), "hex");
-        assert_eq!(get(&p, "note").as_str(), Some("byml: unsupported node type 0x20"));
+        assert_eq!(get(&p, "note").as_str(), Some("byml: unsupported node type 0x29"));
         assert!(get(&p, "bytes").as_str().unwrap().starts_with("5942"));
     }
 

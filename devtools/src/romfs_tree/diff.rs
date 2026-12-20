@@ -317,9 +317,9 @@ mod tests {
         assert_eq!(d.get("note"), Some(&Json::Null));
         let mut bad: Vec<u8> = bin(map(vec![("A", Node::I32(1))]));
         let at: usize = u32::from_le_bytes([bad[12], bad[13], bad[14], bad[15]]) as usize;
-        bad[at + 7] = 0x20;
+        bad[at + 7] = 0x29;
         let e: Json = sums(&bad, &bad, by_format("x.byml", "x.byml", &bad, &bad, Vec::new()).err().map(|e| e.to_string()));
-        assert_eq!((e.get("kind").and_then(Json::as_str), e.get("note").and_then(Json::as_str)), (Some("hex"), Some("byml: unsupported node type 0x20")));
+        assert_eq!((e.get("kind").and_then(Json::as_str), e.get("note").and_then(Json::as_str)), (Some("hex"), Some("byml: unsupported node type 0x29")));
     }
 
     #[test]

@@ -293,12 +293,21 @@ pub fn fill_pool(w: &World, h: Hunt, free: &[LocId], base: &mut Placement, seed:
     for l in cand.iter().take(usize::from(h.count)) {
         base.put(*l, piece);
     }
-    if h.key {
-        let gift: LocId = w.loc(GIFT_LOC).ok_or_else(|| E::Msg(format!("{GIFT_LOC} is not in the logic world")))?;
-        let key: ItemId = w.item(GANON_KEY).ok_or_else(|| E::Msg(format!("{GANON_KEY} is not in the logic item list")))?;
-        base.put(gift, key);
-    }
+    gift_key(w, h, base)?;
     Ok(h.note())
+}
+
+/// When the last needed piece gives Ganon's Boss Key, the logic holds the key at [`GIFT_LOC`].
+/// That spot is not shuffled, so the seed file never records it: generation and every rebuild of
+/// the world from a seed file both call this, or the rebuilt world cannot reach Ganon.
+pub fn gift_key(w: &World, h: Hunt, place: &mut Placement) -> Res<()> {
+    if !h.key {
+        return Ok(());
+    }
+    let gift: LocId = w.loc(GIFT_LOC).ok_or_else(|| E::Msg(format!("{GIFT_LOC} is not in the logic world")))?;
+    let key: ItemId = w.item(GANON_KEY).ok_or_else(|| E::Msg(format!("{GANON_KEY} is not in the logic item list")))?;
+    place.put(gift, key);
+    Ok(())
 }
 
 const ROUNDS: usize = 8;
@@ -1210,6 +1219,28 @@ mod tests {
         }
         eprintln!("pieces by carrier over 4 seeds: {by:?}");
         assert!(by.keys().any(|c| *c != Carry::Chest), "every piece still went to a chest: {by:?}");
+    }
+
+    #[test]
+    fn a_hunt_then_ganon_seed_rebuilt_from_its_file_is_still_beatable() {
+        let d: Data = Data::load().unwrap();
+        let mut s: Settings = hunt_everywhere();
+        s.set(GANON_SETTING, crate::settings::Value::Bool(true)).unwrap();
+        for n in 0..3 {
+            let g = crate::slice::generate::generate_data(&d, &s, &format!("then ganon {n}"), &crate::slice::generate::GenOpts::default()).unwrap();
+            assert!(!g.seed_file.placements.contains_key(GIFT_LOC), "the gift is not shuffled, so the file leaves it out");
+            let (w, place): (World, Placement) = crate::slice::starts::rebuild(&d, &g.seed_file).unwrap();
+            let gift: LocId = w.loc(GIFT_LOC).unwrap();
+            assert_eq!(place.get(gift), w.item(GANON_KEY), "the rebuild puts Ganon's Boss Key back on {GIFT_LOC}");
+            assert!(crate::spoiler::playthrough(&w, &place).is_ok(), "the build's playthrough beats seed {n}");
+        }
+        let (w, place): (World, Placement) = {
+            let mut plain: Settings = hunt_everywhere();
+            plain.set(GANON_SETTING, crate::settings::Value::Bool(false)).unwrap();
+            let g = crate::slice::generate::generate_data(&d, &plain, "hunt only", &crate::slice::generate::GenOpts::default()).unwrap();
+            crate::slice::starts::rebuild(&d, &g.seed_file).unwrap()
+        };
+        assert_eq!(place.get(w.loc(GIFT_LOC).unwrap()), None, "without Ganon the hunt gives no key there");
     }
 
     fn count_calls(f: &Flow, from: u16) -> usize {

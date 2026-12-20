@@ -1988,6 +1988,57 @@
     "can_be_invisible": false,
     "cannot_be_invisible_reason": "miniboss"
   },
+  "Enemy_C_Dodongo": {
+    "name": "Custom Dodongo",
+    "rank": 4,
+    "source": "custom",
+    "type": "ordinary",
+    "base": "Enemy_Dodongo",
+    "family": "Dodongo",
+    "soul": "Dodongo",
+    "can_kill": "can_kill_dodongo",
+    "dies_by_sword": true,
+    "dies_by_bomb": true,
+    "dies_by_boomerang": null,
+    "dies_by_stick": false,
+    "dies_by_slingshot": true,
+    "dies_by_hammer": true,
+    "dies_by_dins_fire": null,
+    "dies_by_hookshot": null,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
+    "movement": null,
+    "anchors": [
+      "floor"
+    ],
+    "body": {
+      "radius": 1.3,
+      "height": 1.1,
+      "rise": 0.0
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 1.3,
+      "headroom": 1.1
+    },
+    "enters_voids": null,
+    "spawns_alone": true,
+    "companions": [],
+    "max_per_room": 20,
+    "drops": "Drop_Enemy_Rupee_03",
+    "outputs": [
+      "Dead",
+      "Logic_Alive"
+    ],
+    "soul_exempt": false,
+    "can_be_randomly_placed": true,
+    "can_be_hand_placed": true,
+    "can_be_invisible": true,
+    "holds_item": true,
+    "dies": "respawns_on_load",
+    "joint_count": 0
+  },
   "Enemy_C_FlareDancer": {
     "name": "Custom Flare Dancer",
     "rank": 9,
@@ -2238,7 +2289,7 @@
     "scale": null,
     "needs": {
       "clear_radius": 0.4,
-      "headroom": 1.0
+      "headroom": 1.81
     },
     "enters_voids": null,
     "spawns_alone": true,
@@ -2253,10 +2304,12 @@
       "IsNotBattle",
       "Logic_Alive"
     ],
-    "can_be_randomly_placed": true,
-    "can_be_hand_placed": true,
+    "can_be_randomly_placed": false,
+    "can_be_hand_placed": false,
+    "cannot_be_placed_reason": "needs fixing: removed as placeable until Guay flock behavior is sorted out",
     "links_not_needed": "does not spawn in vanilla Banc; standalone flock copy enables UseSight and replaces FlockGuayManager conditions with None",
     "soul_exempt": false,
+    "ground_lift": 1.57,
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": false,
@@ -2459,7 +2512,8 @@
       "clear_radius": 0.77,
       "headroom": 0.981
     },
-    "enters_voids": null,
+    "enters_voids": true,
+    "enters_voids_note": "a Leever Giant following Link onto void-marked sand in the Spirit Temple lost its life and died; small Leevers are marked with it on the user's order",
     "spawns_alone": null,
     "companions": [],
     "max_per_room": 20,
@@ -2481,7 +2535,7 @@
     "rank": 1,
     "source": "custom",
     "type": "ordinary",
-    "base": "Enemy_Leever_Fixed",
+    "base": "Enemy_Leever_Big",
     "family": "Leever",
     "soul": "Leever",
     "can_kill": "can_kill_leever_gate",
@@ -2502,16 +2556,17 @@
       "sand"
     ],
     "body": {
-      "radius": 0.77,
-      "height": 0.981,
+      "radius": 0.9,
+      "height": 1.75,
       "rise": 0.0
     },
     "scale": null,
     "needs": {
-      "clear_radius": 0.77,
-      "headroom": 0.981
+      "clear_radius": 1.27,
+      "headroom": 2.1
     },
-    "enters_voids": null,
+    "enters_voids": true,
+    "enters_voids_note": "seen in the Spirit Temple room under the Anubis room: a Leever Giant following Link onto the void-marked sand lost its life and died",
     "spawns_alone": null,
     "companions": [],
     "max_per_room": 20,
@@ -2873,7 +2928,7 @@
     "scale": null,
     "needs": {
       "clear_radius": 8.0,
-      "headroom": 1.5
+      "headroom": 3.69
     },
     "enters_voids": null,
     "spawns_alone": true,
@@ -2890,6 +2945,7 @@
     "soul_exempt": false,
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
+    "ground_lift": 2.19,
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": false,
@@ -4372,8 +4428,9 @@
       "Logic_Alive"
     ],
     "soul_exempt": false,
-    "can_be_randomly_placed": true,
-    "can_be_hand_placed": true,
+    "can_be_randomly_placed": false,
+    "can_be_hand_placed": false,
+    "cannot_be_placed_reason": "replaced by custom copy Enemy_C_Dodongo",
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": true
@@ -7521,7 +7578,7 @@
     "scale": null,
     "needs": {
       "clear_radius": 0.4,
-      "headroom": 1.0
+      "headroom": 1.81
     },
     "enters_voids": null,
     "spawns_alone": true,
@@ -7539,6 +7596,7 @@
     "soul_exempt": false,
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
+    "ground_lift": 1.57,
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": true
@@ -10838,7 +10896,7 @@
     },
     "scale": null,
     "needs": {
-      "clear_radius": 0.38,
+      "clear_radius": 2.0,
       "headroom": 2.4
     },
     "enters_voids": null,
@@ -10855,6 +10913,7 @@
     "can_be_hand_placed": true,
     "links_not_needed": "its only link is a DestinationAnchor, and none of its 12 AI graphs holds a link query",
     "soul_exempt": false,
+    "ground_lift": 0.43,
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": true
@@ -13254,7 +13313,7 @@
     "scale": null,
     "needs": {
       "clear_radius": 0.34,
-      "headroom": 0.68
+      "headroom": 1.43
     },
     "enters_voids": null,
     "spawns_alone": true,
@@ -13269,6 +13328,7 @@
     "soul_exempt": false,
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
+    "ground_lift": 0.75,
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": false,
@@ -14176,9 +14236,10 @@
     "scale": null,
     "needs": {
       "clear_radius": 0.5,
-      "headroom": 1.0
+      "headroom": 1.3
     },
-    "enters_voids": null,
+    "enters_voids": true,
+    "enters_voids_note": "seen in the Spirit Temple Anubis room: a Spike on the island in the pit chases Link off it and falls into the pit",
     "spawns_alone": true,
     "companions": [],
     "max_per_room": 20,
@@ -14191,6 +14252,7 @@
     "soul_exempt": false,
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
+    "ground_lift": 0.3,
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": false,
@@ -15081,7 +15143,7 @@
     "scale": null,
     "needs": {
       "clear_radius": 0.13,
-      "headroom": 0.26
+      "headroom": 0.76
     },
     "enters_voids": null,
     "spawns_alone": null,

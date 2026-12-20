@@ -118,9 +118,9 @@ function loadShell(startHash, winExtra) {
     dom.mkEl("button", "tab-" + t);
     dom.mkEl("div", "panel-" + t);
   }
-  for (const id of ["panel-files", "panel-graph", "panel-groups", "panel-flags", "panel-recolor", "sc-panel", "panel-scores", "dt-table", "dt-goalbar"]) dom.mkEl("div", id);
-  const romfsBar = subBar(dom, "romfs-subtabs", ["files", "graph", "groups", "flags"]);
-  const actorBar = subBar(dom, "actor-mod-subtabs", ["color", "scale"]);
+  for (const id of ["panel-files", "panel-graph", "panel-groups", "panel-flags", "panel-romfs-actors", "panel-recolor", "sc-panel", "panel-fight", "panel-scores", "dt-table", "dt-goalbar"]) dom.mkEl("div", id);
+  const romfsBar = subBar(dom, "romfs-subtabs", ["files", "graph", "groups", "flags", "actors"]);
+  const actorBar = subBar(dom, "actor-mod-subtabs", ["color", "scale", "fight"]);
   const bridge = { groups: [], kinds: [], openGroup(k) { bridge.groups.push(k); }, openKind(k) { bridge.kinds.push(k); } };
   const frame = dom.mkEl("iframe", "graph-frame");
   frame.contentWindow = { GraphBridge: bridge, location: { pathname: "/graph/logic-graphs.html" }, postMessage() {} };
@@ -130,7 +130,7 @@ function loadShell(startHash, winExtra) {
     applyHash(p) { calls.push([name, "applyHash", p.toString()]); },
     getHashParams: () => params.value
   });
-  const params = { files: { value: "" }, groups: { value: "" }, flags: { value: "" }, color: { value: "" }, data: { value: "" } };
+  const params = { files: { value: "" }, groups: { value: "" }, flags: { value: "" }, actors: { value: "" }, color: { value: "" }, data: { value: "" } };
   const winListeners = {};
   const loc = { hash: startHash || "", pathname: "/", search: "" };
   const pushes = [];
@@ -146,6 +146,7 @@ function loadShell(startHash, winExtra) {
     FilesStudio: studio("files", params.files),
     GroupsStudio: studio("groups", params.groups),
     FlagsStudio: studio("flags", params.flags),
+    ActorsStudio: studio("actors", params.actors),
     RecolorStudio: studio("color", params.color),
     DataStudio: studio("data", params.data),
     addEventListener(type, fn) { (winListeners[type] = winListeners[type] || []).push(fn); },
@@ -166,17 +167,17 @@ test("index.html lays out Map, Data, Logic, Actor Modifier, RomFS, Settings with
   const html = read("index.html");
   const tabs = html.slice(html.indexOf('<div id="tabs">'), html.indexOf('<div id="panel-map">'));
   const tabIds = [...tabs.matchAll(/<button id="tab-([a-z-]+)"[^>]*>([^<]+)</g)].map(m => [m[1], m[2]]);
-  assert.deepEqual(tabIds, [["map", "Map"], ["data", "Data"], ["logic", "Logic"], ["actor-mod", "Actor Modifier"], ["romfs", "RomFS"], ["settings", "Settings"]]);
+  assert.deepEqual(tabIds, [["map", "Map"], ["data", "Data"], ["logic", "Logic"], ["actor-mod", "Actor Modifier"], ["ui-editor", "UI Editor"], ["romfs", "RomFS"], ["settings", "Settings"]]);
   const subs = id => {
     const m = new RegExp('<div id="' + id + '"[^>]*>(.*?)</div>').exec(html);
     assert.ok(m, id + " exists");
     return [...m[1].matchAll(/data-sub="([a-z_]+)">([^<]+)</g)].map(x => [x[1], x[2]]);
   };
   assert.deepEqual(subs("dt-subtabs"), [["kinds", "Enemy Kinds"], ["placements", "Enemy Placements"], ["gates", "Gates"], ["enemy_rando_difficulty", "Enemy Rando Difficulty"], ["score_manager", "Score Manager"]]);
-  assert.deepEqual(subs("romfs-subtabs"), [["files", "Files"], ["graph", "Graph"], ["groups", "AiGroups"], ["flags", "Flags"]]);
+  assert.deepEqual(subs("romfs-subtabs"), [["files", "Files"], ["graph", "Graph"], ["groups", "AiGroups"], ["flags", "Flags"], ["actors", "Actors"]]);
   assert.match(html, /<button class="on" data-sub="files">Files</);
-  assert.deepEqual(subs("actor-mod-subtabs"), [["color", "Color"], ["scale", "Scale"]]);
-  const order = ['id="panel-romfs"', 'id="panel-files"', 'id="files-notice"', 'id="files-tree"', 'id="files-details"', 'id="panel-graph"', 'id="graph-frame"', 'id="panel-groups"', 'id="rg-table"', 'id="panel-flags"', 'id="fl-table"', 'id="panel-actor-mod"', 'id="sc-panel"', 'id="panel-recolor"', 'id="rc-params-grid"', 'id="panel-settings"'];
+  assert.deepEqual(subs("actor-mod-subtabs"), [["color", "Color"], ["scale", "Scale"], ["fight", "Fight"]]);
+  const order = ['id="panel-romfs"', 'id="panel-files"', 'id="files-notice"', 'id="files-tree"', 'id="files-details"', 'id="panel-graph"', 'id="graph-frame"', 'id="panel-groups"', 'id="rg-table"', 'id="panel-flags"', 'id="fl-table"', 'id="panel-romfs-actors"', 'id="ra-table"', 'id="panel-actor-mod"', 'id="sc-panel"', 'id="panel-recolor"', 'id="rc-params-grid"', 'id="panel-settings"'];
   const at = order.map(s => html.indexOf(s));
   assert.equal(at.includes(-1), false, "every RomFS and Actor Modifier container exists");
   assert.deepEqual(at, [...at].sort((a, b) => a - b), "containers nest in the expected order");
@@ -262,8 +263,14 @@ test("RomFS routes graph, groups and flags sub-tabs", () => {
   s.go("#tab=romfs&sub=flags&q=Boss");
   assert.equal(s.dt.currentSub(), "flags");
   assert.equal(s.shown("panel-flags"), true);
-  assert.equal(s.shown("panel-graph") || s.shown("panel-groups"), false);
+  assert.equal(s.shown("panel-graph") || s.shown("panel-groups") || s.shown("panel-romfs-actors"), false);
   assert.deepEqual(s.calls.at(-1), ["flags", "applyHash", "tab=romfs&sub=flags&q=Boss"]);
+
+  s.go("#tab=romfs&sub=actors&q=Grass");
+  assert.equal(s.dt.currentSub(), "actors");
+  assert.equal(s.shown("panel-romfs-actors"), true);
+  assert.equal(s.shown("panel-graph") || s.shown("panel-groups") || s.shown("panel-flags"), false);
+  assert.deepEqual(s.calls.at(-1), ["actors", "applyHash", "tab=romfs&sub=actors&q=Grass"]);
 
   s.go("#tab=romfs&sub=graph&g=abc");
   assert.equal(s.dt.currentSub(), "graph");
@@ -305,6 +312,16 @@ test("RomFS and Actor Modifier tab and sub-tab clicks push explicit sub hashes",
   assert.equal(s.shown("panel-recolor"), false);
   assert.equal(s.subOn(s.actorBar, "scale") && !s.subOn(s.actorBar, "color"), true);
   assert.deepEqual(s.pushes.slice(-2), ["#tab=actor_mod&sub=color", "#tab=actor_mod&sub=scale"]);
+});
+
+test("The Fight sub-tab opens its studio and keeps the studio's address", () => {
+  const calls = [];
+  const s = loadShell("", { FightStudio: { open: () => calls.push("open"), applyHash: p => calls.push("hash " + p), getHashParams: () => "level=swing" } });
+  s.dt.openActorMod("fight");
+  assert.equal(s.shown("panel-fight"), true);
+  assert.equal(s.shown("sc-panel") || s.shown("panel-recolor"), false);
+  assert.equal(s.loc.hash, "#tab=actor_mod&sub=fight&level=swing");
+  assert.ok(calls.includes("open"));
 });
 
 test("Actor Modifier routes color and scale, defaults to color, and stays open without LONGSHOT_MOD", () => {
