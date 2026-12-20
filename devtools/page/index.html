@@ -581,7 +581,8 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .ft-untried { color: #e0b060; font-size: 11.5px; }
 .ft-lock { color: var(--soft); font-size: 12px; cursor: help; }
 .ft-bh { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin: 6px 0; background: #1c222d; min-width: 0; overflow: hidden; }
-.ft-bh input, .ft-bh select { max-width: 100%; min-width: 0; }
+.ft-side input, .ft-side select { max-width: 100%; min-width: 0; }
+.ft-side .ft-row > * { min-width: 0; overflow-wrap: anywhere; }
 .ft-bh-head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
 .ft-bh-head b { flex: 1; font-size: 13px; }
 .ft-why { color: var(--soft); font-size: 12px; padding: 2px 0 4px; overflow-wrap: anywhere; }

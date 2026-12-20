@@ -2279,10 +2279,19 @@ function ftLiveSignature(a) {
   return a.key + "|" + bv + "|" + av + "|" + gs;
 }
 
+function ftGateChanged() {
+  if (typeof window !== "undefined" && window.LONGSHOT_MOD === true) {
+    FT.animGone = false;
+    if (ftShown() && !FT.animTimer) ftAnimPoll();
+  } else if (typeof window !== "undefined" && window.LONGSHOT_MOD === false) {
+    FT.animGone = true;
+  }
+}
+
 async function ftAnimPoll() {
   FT.animTimer = null;
-  if (typeof window !== "undefined" && window.LONGSHOT_MOD === false) {
-    FT.animGone = true;
+  if (typeof window !== "undefined" && typeof applyLongshotGate === "function" && window.LONGSHOT_MOD !== true) {
+    if (window.LONGSHOT_MOD === false) FT.animGone = true;
     return;
   }
   if (FT.animGone || !ftShown() || typeof fetch !== "function") return;
