@@ -210,8 +210,13 @@ function createFakeDom() {
 
   root = mkEl("body", { dataset: { tab: "map" } });
   const gl = mkEl("canvas", { id: "gl", width: 800, height: 600 });
+  const toastEl = mkEl("div", { id: "toast", style: "display:none" });
+  const gedHud = mkEl("div", { id: "ged-hud" });
   const emBtn = mkEl("button", { id: "em-btn" });
   const emPanel = mkEl("div", { id: "em-panel" },
+    mkEl("button", { id: "em-undo-btn", disabled: true, textContent: "Undo" }),
+    mkEl("button", { id: "em-help-btn", textContent: "?" }),
+    mkEl("div", { id: "em-help", hidden: true }),
     mkEl("div", { id: "em-place" }),
     mkEl("div", { id: "em-pal" }),
     mkEl("div", { id: "em-origins" }),
@@ -221,7 +226,7 @@ function createFakeDom() {
     mkEl("span", { id: "em-fill-note" }),
   );
   const svPanel = mkEl("div", { id: "sv-panel" }, mkEl("div", { id: "sv-gates" }));
-  root.append(gl, emBtn, emPanel, svPanel);
+  root.append(gl, toastEl, gedHud, emBtn, emPanel, svPanel);
 
   function findById(node, id) {
     if (node.id === id) return node;
@@ -433,6 +438,15 @@ function makeServer(init) {
         state.pVer += 1;
         return { ok: true, status: 200, json: async () => ({ id: rec.id, version: `pv${state.pVer}`, rev: rec._rev, record: stripRev(rec), changed: true }) };
       }
+      if (body.op === "add") {
+        let n = Math.max(0, ...Object.keys(state.gates).map(k => Number(k.replace("extra/gate_", "")) || 0)) + 1;
+        const id = `extra/gate_${pad(n)}`;
+        const rec = JSON.parse(body.raw || JSON.stringify(body.record));
+        rec._rev = `gr${++state.gRev}`;
+        state.gates[id] = rec;
+        state.gVer += 1;
+        return { ok: true, status: 200, json: async () => ({ id, version: `gv${state.gVer}`, rev: rec._rev, record: stripRev(rec), changed: true }) };
+      }
       if (body.op === "update") {
         const rec = state.placements.find(r => r.id === body.id);
         if (!rec) return { ok: false, status: 404, json: async () => ({ error: `not found ${body.id}` }) };
@@ -467,6 +481,10 @@ function makeServer(init) {
     if (url.startsWith("/api/enemies/gates?")) {
       const m = new URLSearchParams(url.split("?")[1]).get("map");
       return { ok: true, status: 200, json: async () => ({ map: m, rows: gateRows(m) }) };
+    }
+
+    if (url.startsWith("/api/gates/zone-new?")) {
+      return { ok: true, status: 200, json: async () => ({ level: "ok", text: "ok", radius: 8, zone: { center: [2, 0, 2], half: [4, 4], height: 8, yaw: 0 } }) };
     }
 
     if (url.startsWith("/api/gates/zone-check?")) {
@@ -513,6 +531,15 @@ function makeServer(init) {
       if (state.failGateEdit) {
         const err = state.failGateEdit(body, state);
         if (err) return { ok: false, status: err.status || 409, json: async () => ({ error: err.error }) };
+      }
+      if (body.op === "add") {
+        let n = Math.max(0, ...Object.keys(state.gates).map(k => Number(k.replace("extra/gate_", "")) || 0)) + 1;
+        const id = `extra/gate_${pad(n)}`;
+        const rec = JSON.parse(body.raw || JSON.stringify(body.record));
+        rec._rev = `gr${++state.gRev}`;
+        state.gates[id] = rec;
+        state.gVer += 1;
+        return { ok: true, status: 200, json: async () => ({ id, version: `gv${state.gVer}`, rev: rec._rev, record: stripRev(rec), changed: true }) };
       }
       if (body.op === "update") {
         const rec = state.gates[body.id];
@@ -1338,8 +1365,8 @@ async function openPicker(init) {
   ctx.emShow();
   ctx.emInfo();
   const go = ctx.$("ged-chest-go");
-  assert.ok(go, "a New chest gate button stands beside New gate");
-  assert.equal(go.textContent, "New chest gate");
+  assert.ok(go, "a + Chest gate button stands beside + Wall gate");
+  assert.equal(go.textContent, "+ Chest gate");
   assert.equal(go.disabled, false);
   go.dispatchEvent({ type: "click" });
   await settle();
@@ -1396,7 +1423,7 @@ test("15. picking a chest in both ages asks first, then makes both held gates, l
   assert.ok(item.querySelectorAll(".ged-chest-pill").length === 1 && /Held/.test(texts(item)));
   assert.match(ctx.$("ged-chest-head").textContent, /Chest ZR Open Grotto Chest/);
   assert.match(ctx.$("ged-chest-where").textContent, /Shares zr_open_grotto_chest with the other age's gate/);
-  assert.equal(ctx.$("ged-held").checked, true);
+  assert.equal(ctx.$("ged-held").checked, false, "newly created held chest gate starts with Can be used unchecked");
   assert.equal(ctx.$("ged-shut-in"), null, "shut in is a wall gate's field");
   assert.ok(ctx.$("ged-zone-h") && ctx.$("ged-mg"));
   assert.match(ctx.$("ged-zone-note").textContent, /no wall for the zone to cross/);
@@ -1430,6 +1457,9 @@ test("17. Delete chest gate removes it, its other age's gate and their guards in
   ctx.emInfo();
   const del = ctx.$("ged-del");
   assert.equal(del.textContent, "Delete chest gate");
+  del.dispatchEvent({ type: "click" });
+  assert.equal(del.textContent, "Confirm delete? (permanent)", "first click arms confirmation");
+  assert.equal(Object.keys(srv.state.gates).length, 2, "first click does not delete");
   del.dispatchEvent({ type: "click" });
   await settle();
   const sent = srv.state.calls.filter(c => c.url === "/api/gates/chest").map(c => c.body);
@@ -1785,4 +1815,535 @@ test("24. feat: Try in game button with Child/Adult dropdown posts /api/gates/tr
   assert.equal(tryBody.gate_id, "extra/gate_09");
   assert.equal(tryBody.pos.length, 3);
   assert.match(ctx.GED.tryMsg, /Launched Longshot/);
+});
+
+test("25. bug: right-click ground -> New wall gate here initializes GED.nw with map and pts and creates gate cleanly", async () => {
+  const srv = makeServer({ placements: [], gates: {} });
+  const ctx = loadApp(srv.fetch);
+  seedGateState(ctx, srv);
+  ctx.emShow();
+
+  const gl = ctx._dom.gl;
+  const p1 = ctx._project([0, 0, 0]);
+  gl.dispatchEvent({ type: "pointerdown", button: 2, clientX: p1[0], clientY: p1[1] });
+  gl.dispatchEvent({ type: "pointerup", button: 2, clientX: p1[0], clientY: p1[1] });
+  const menu = ctx.$("em-ctx");
+  assert.ok(menu);
+  const newBtn = menu.children.find(b => b.textContent === "New wall gate here");
+  assert.ok(newBtn && !newBtn.disabled);
+  newBtn.click();
+
+  assert.ok(ctx.GED.nw, "GED.nw initialized");
+  assert.equal(ctx.GED.nw.map, "KokiriForest_Child");
+  assert.equal(ctx.GED.nw.name, "new gate");
+  assert.equal(ctx.GED.nw.pts.length, 1);
+
+  const p2 = ctx._project([4, 0, 0]);
+  gl.dispatchEvent({ type: "pointerdown", button: 0, clientX: p2[0], clientY: p2[1] });
+  gl.dispatchEvent({ type: "pointerup", button: 0, clientX: p2[0], clientY: p2[1] });
+  assert.ok(ctx.GED.nw, "second click does not abort with 'the map changed'");
+  assert.equal(ctx.GED.nw.pts.length, 2);
+
+  const spot = ctx._project([2, 0, 3]);
+  gl.dispatchEvent({ type: "pointerdown", button: 0, clientX: spot[0], clientY: spot[1] });
+  gl.dispatchEvent({ type: "pointerup", button: 0, clientX: spot[0], clientY: spot[1] });
+  await settle();
+  assert.equal(ctx.GED.nw, null);
+  assert.ok(srv.state.gates["extra/gate_01"], "wall gate was created via /api/gates/edit");
+});
+
+test("26. bug: chest gate Can be used checkbox reflects can_be_used (c.held) and toggles cleanly", async () => {
+  const { srv, ctx } = await openPicker();
+  ctx.$("ged-chest-list").querySelectorAll(".ged-chest")[2].querySelectorAll(".ged-chest-pick")[0].dispatchEvent({ type: "click" });
+  await settle();
+  ctx.emInfo();
+  const cb = ctx.$("ged-held");
+  assert.equal(cb.checked, false, "held chest gate (can_be_used: false) shows unchecked");
+
+  cb.checked = true;
+  cb.dispatchEvent({ type: "change" });
+  await settle();
+  assert.equal(srv.state.gates["extra/gate_01"].can_be_used, true);
+  assert.equal(ctx.$("ged-held").checked, true);
+});
+
+test("27. bug: right-click enemy targets previously selected custom gate and gate context menu offers Try in game", async () => {
+  const srv = makeServer({
+    placements: [
+      { id: "p1", kind: "Enemy_Keese", origin: "hand", pos: [0, 0, 0], rot_y: 0, age: "child", room: 0 },
+    ],
+    gates: {
+      "extra/gate_01": {
+        map: "KokiriForest",
+        watches: [],
+        wall: { name: "Gate 1", map: "KokiriForest_Child", walls: [[[4, 0, 0], [6, 0, 0]]], held: true, zone: { center: [5, 0, 2], half: [2, 2], height: 8, yaw: 0 } },
+      },
+      "extra/gate_02": {
+        map: "KokiriForest",
+        watches: [],
+        wall: { name: "Gate 2", map: "KokiriForest_Child", walls: [[[-6, 0, 0], [-4, 0, 0]]], held: true, zone: { center: [-5, 0, 2], half: [2, 2], height: 8, yaw: 0 } },
+      },
+    },
+  });
+  let tryBody = null;
+  const wrappedFetch = async (url, init) => {
+    if (url === "/api/gates/try" && init && init.method === "POST") {
+      tryBody = JSON.parse(init.body);
+      return { ok: true, status: 200, json: async () => ({ busy: false, text: "Launched." }) };
+    }
+    return srv.fetch(url, init);
+  };
+  const ctx = loadApp(wrappedFetch);
+  seedGateState(ctx, srv);
+  ctx.EM.gshow = true;
+  ctx.EM.gsel = "extra/gate_02";
+
+  const enemyPt = ctx._project([0, 0, 0]);
+  ctx.emCtxOpen(enemyPt[0], enemyPt[1], enemyPt[0], enemyPt[1]);
+  let menu = ctx.$("em-ctx");
+  assert.ok(menu.children.some(b => b.textContent === "Attach to gate_02"), "targets previously selected gate_02 instead of gate_01");
+
+  const gatePt = ctx._project([-5, 4, 2]);
+  ctx.emCtxOpen(gatePt[0], gatePt[1], gatePt[0], gatePt[1]);
+  menu = ctx.$("em-ctx");
+  const tryBtn = menu.children.find(b => b.textContent.startsWith("Try in game"));
+  assert.ok(tryBtn, "gate context menu includes Try in game");
+  tryBtn.click();
+  await settle();
+  assert.ok(tryBody);
+  assert.equal(tryBody.gate_id, "extra/gate_02");
+});
+
+test("28. bug: openMapGate focuses camera on selected gate", async () => {
+  const srv = makeServer({
+    placements: [],
+    gates: {
+      "extra/gate_02": {
+        map: "KokiriForest",
+        watches: [],
+        wall: { name: "Gate Two", map: "KokiriForest_Child", walls: [[[6, 0, 0], [8, 0, 0]]], held: true },
+      },
+    },
+  });
+  const ctx = loadApp(srv.fetch);
+  await ctx._dom.windowObj.openMapGate("KokiriForest_Child", "extra/gate_02");
+  assert.deepEqual(Array.from(ctx.S.t), [7, 2, 0], "camera target S.t focused on gate anchor");
+});
+
+test("29. feat: two-click confirmation for Delete gate in panel and context menu with blur and Esc disarm", async () => {
+  const srv = makeServer({
+    placements: [],
+    gates: {
+      "extra/gate_01": {
+        map: "KokiriForest",
+        watches: [],
+        wall: { name: "Gate 1", map: "KokiriForest_Child", walls: [[[4, 0, 0], [8, 0, 0]]], held: true, zone: { center: [6, 0, 2], half: [2, 2], height: 8, yaw: 0 } },
+      },
+    },
+  });
+  const ctx = loadApp(srv.fetch);
+  seedGateState(ctx, srv);
+  ctx.EM.gsel = "extra/gate_01";
+  ctx.emInfo();
+
+  const del = ctx.$("ged-del");
+  assert.equal(del.textContent, "Delete gate");
+  del.click();
+  assert.equal(del.textContent, "Confirm delete?");
+  assert.ok(srv.state.gates["extra/gate_01"], "first click does not delete");
+
+  del.dispatchEvent({ type: "blur" });
+  assert.equal(del.textContent, "Delete gate", "blur disarms delete");
+  assert.equal(ctx.GED.delArm, "");
+
+  del.click();
+  assert.equal(ctx.GED.delArm, "extra/gate_01");
+  ctx._dom.windowObj.dispatchEvent({ type: "keydown", key: "Escape" });
+  assert.equal(ctx.GED.delArm, "", "Escape disarms delete");
+  assert.equal(ctx.EM.gsel, "extra/gate_01", "Escape only disarms delete, keeping selection");
+
+  const gatePt = ctx._project([6, 4, 2]);
+  ctx.emCtxOpen(gatePt[0], gatePt[1], gatePt[0], gatePt[1]);
+  const ctxDel = ctx.$("em-ctx").children.find(b => b.textContent === "Delete gate");
+  assert.ok(ctxDel);
+  ctxDel.click();
+  assert.equal(ctxDel.textContent, "Confirm delete?");
+  assert.ok(ctx.$("em-ctx"), "first click keeps context menu open");
+  assert.ok(srv.state.gates["extra/gate_01"]);
+  ctxDel.click();
+  await settle();
+  assert.equal(ctx.$("em-ctx"), null);
+  assert.equal(srv.state.gates["extra/gate_01"], undefined, "second click deletes gate");
+});
+
+test("30. bug: Escape and pointercancel restore wall and zone drags and Escape cancels only topmost layer", () => {
+  const srv = makeServer({
+    placements: [],
+    gates: {
+      "extra/gate_01": {
+        map: "KokiriForest",
+        watches: [],
+        wall: { name: "Gate 1", map: "KokiriForest_Child", walls: [[[0, 0, 0], [4, 0, 0]]], held: false, zone: { center: [2, 0, 4], half: [2, 2], height: 8, yaw: 0 } },
+      },
+    },
+  });
+  const ctx = loadApp(srv.fetch);
+  seedGateState(ctx, srv);
+  ctx.EM.gsel = "extra/gate_01";
+  const gt = ctx.EM.gates[0];
+
+  ctx.GED.drag = { id: "extra/gate_01", wi: 0, end: 1, from: [[[0, 0, 0], [4, 0, 0]]], moved: true };
+  gt.walls[0][1] = [9, 0, 9];
+  ctx._dom.windowObj.dispatchEvent({ type: "keydown", key: "Escape" });
+  assert.equal(ctx.GED.drag, null);
+  assert.deepEqual(Array.from(gt.walls[0][1]), [4, 0, 0], "Escape restores wall drag");
+
+  ctx.GED.drag = { id: "extra/gate_01", wi: 0, end: 1, from: [[[0, 0, 0], [4, 0, 0]]], moved: true };
+  gt.walls[0][1] = [7, 0, 7];
+  ctx._dom.gl.dispatchEvent({ type: "pointercancel" });
+  assert.equal(ctx.GED.drag, null);
+  assert.deepEqual(Array.from(gt.walls[0][1]), [4, 0, 0], "pointercancel restores wall drag");
+
+  ctx.GED.mg = "extra/gate_01";
+  const gatePt = ctx._project([2, 4, 4]);
+  ctx.emCtxOpen(gatePt[0], gatePt[1], gatePt[0], gatePt[1]);
+  assert.ok(ctx.$("em-ctx"));
+  ctx._dom.windowObj.dispatchEvent({ type: "keydown", key: "Escape" });
+  assert.equal(ctx.$("em-ctx"), null, "1st Escape closes context menu");
+  assert.equal(ctx.GED.mg, "extra/gate_01", "1st Escape preserves Manage Guards");
+  ctx._dom.windowObj.dispatchEvent({ type: "keydown", key: "Escape" });
+  assert.equal(ctx.GED.mg, "", "2nd Escape exits Manage Guards");
+  assert.equal(ctx.EM.gsel, "extra/gate_01", "2nd Escape preserves gate selection");
+  ctx._dom.windowObj.dispatchEvent({ type: "keydown", key: "Escape" });
+  assert.equal(ctx.EM.gsel, "", "3rd Escape clears gate selection");
+});
+
+test("31. feat: above-the-fold Gate Inspector collapses Placement, uses compact + Wall/+ Chest bar, shows ! Zone pill/banner and routes messages to #toast", async () => {
+  const srv = makeServer({
+    placements: [
+      { id: "p1", kind: "Enemy_Keese", origin: "hand", pos: [0, 0, 0], rot_y: 0, age: "child", room: 0 },
+    ],
+    gates: {
+      "extra/gate_01": {
+        map: "KokiriForest",
+        watches: [],
+        wall: { name: "Warn Gate", map: "KokiriForest_Child", walls: [[[0, 0, 0], [4, 0, 0]]], held: true, zone: { center: [2, 0, 2], half: [2, 2], height: 8, yaw: 0 } },
+      },
+    },
+  });
+  const ctx = loadApp(srv.fetch);
+  seedGateState(ctx, srv);
+  const emPanel = ctx.$("em-panel");
+  const sp = ctx.el("details", { id: "em-sec-place", open: true });
+  const sg = ctx.el("details", { id: "em-sec-gates", open: false });
+  const gatesSlot = ctx.el("div", { id: "em-gates" });
+  sg.append(gatesSlot);
+  emPanel.append(sp, sg);
+
+  ctx.EM.gates[0].zone_warnings = ["zone crosses the wall"];
+  ctx.EM.gsel = "extra/gate_01";
+  ctx.emInfo();
+
+  assert.equal(sp.open, false, "Placement auto-collapses when a gate is selected");
+  assert.equal(sg.open, true, "Gates auto-expands when a gate is selected");
+  assert.doesNotMatch(ctx.$("em-info").textContent, /Gate gate_01/, "Placement does not duplicate gate summary");
+
+  const wrap = ctx.$("ged-wrap");
+  const newIdx = wrap.children.indexOf(ctx.$("ged-new"));
+  const listIdx = wrap.children.indexOf(ctx.$("ged-list"));
+  assert.ok(newIdx >= 0 && newIdx < listIdx, "compact + Wall/+ Chest bar sits above #ged-list");
+  assert.equal(ctx.$("ged-new-drawer").style.display, "none", "drawer is collapsed by default");
+  ctx.$("ged-wall-toggle").click();
+  assert.equal(ctx.$("ged-new-drawer").style.display, "", "clicking + Wall gate expands drawer inline");
+
+  const pills = ctx.$("ged-list").querySelectorAll(".ged-zone-pill");
+  assert.equal(pills.length, 1);
+  assert.equal(pills[0].textContent, "! Zone");
+  const banner = ctx.$("ged-zone-banner");
+  assert.ok(banner && banner.style.display === "");
+  assert.match(banner.textContent, /zone crosses the wall/);
+
+  await ctx.gedRun("extra/gate_01", { name: "Renamed" }, "renamed gate to Renamed");
+  assert.equal(ctx.$("toast").style.display, "block");
+  assert.match(ctx.$("toast").textContent, /Saved: renamed gate to Renamed/);
+
+  ctx.MV.picked = new Set(["p1"]);
+  ctx.MV.map = "KokiriForest_Child";
+  ctx.EM.gsel = "";
+  ctx.emInfo();
+  assert.equal(sp.open, true, "Placement auto-expands when an enemy is selected");
+});
+
+test("32. feat: on-canvas HUD banner, dynamic cursor, rubber-band preview, Shift-snap 15° yaw, drag readouts, and locked grey ring in Manage Guards", () => {
+  const srv = makeServer({
+    placements: [
+      { id: "p_free", kind: "Enemy_Keese", origin: "hand", pos: [0, 0, 0], rot_y: 0, age: "child", room: 0 },
+      { id: "p_other", kind: "Enemy_Stalfos", origin: "hand", gate: "extra/gate_02", pos: [3, 0, 0], rot_y: 0, age: "child", room: 0 },
+    ],
+    gates: {
+      "extra/gate_01": {
+        map: "KokiriForest",
+        watches: [],
+        wall: { name: "Gate 1", map: "KokiriForest_Child", walls: [[[0, 0, -4], [4, 0, -4]]], held: false, zone: { center: [2, 0, 2], half: [2, 2], height: 8, yaw: 0 } },
+      },
+      "extra/gate_02": {
+        map: "KokiriForest",
+        watches: [{ placement: "p_other", reads: ["Dead", "Logic_Alive"], counted: true }],
+        wall: { name: "Gate 2", map: "KokiriForest_Child", walls: [[[6, 0, -4], [8, 0, -4]]], held: false },
+      },
+    },
+  });
+  const ctx = loadApp(srv.fetch);
+  seedGateState(ctx, srv);
+  ctx.EM.gsel = "extra/gate_01";
+  ctx.emInfo();
+
+  const hud = ctx.$("ged-hud");
+  assert.equal(hud.style.display, "none", "HUD hidden when idle");
+
+  ctx.GED.mg = "extra/gate_01";
+  ctx.gedHudShow();
+  assert.equal(hud.className, "open");
+  assert.match(hud.textContent, /Manage guards/);
+  ctx._dom.gl.dispatchEvent({ type: "pointermove", clientX: 100, clientY: 100 });
+  assert.equal(ctx._dom.gl.style.cursor, "pointer", "pointer cursor in Manage Guards");
+
+  const strokes = [];
+  const texts = [];
+  const dashes = [];
+  const fakeG = {
+    strokeStyle: "",
+    fillStyle: "",
+    lineWidth: 1,
+    font: "",
+    textAlign: "",
+    textBaseline: "",
+    setLineDash(d) { dashes.push(d.slice()); },
+    beginPath() {},
+    closePath() {},
+    moveTo() {},
+    lineTo() {},
+    rect() {},
+    arc() {},
+    stroke() { strokes.push(this.strokeStyle); },
+    fill() {},
+    strokeText() {},
+    fillText(t) { texts.push(t); },
+  };
+  ctx.gedMgDraw(ctx.frame(), fakeG);
+  assert.ok(strokes.includes("#8a8f99"), "locked enemy watched by another gate gets grey ring in Manage Guards");
+
+  ctx.$("ged-hud-done").click();
+  assert.equal(ctx.GED.mg, "", "Done (Esc) button exits Manage Guards");
+  assert.equal(hud.style.display, "none");
+
+  ctx.GED.add = { id: "extra/gate_01", p1: [0, 0, -4] };
+  ctx.gedHudShow();
+  assert.match(hud.textContent, /Add wall/);
+  const curPt = ctx._project([4, 0, -4]);
+  ctx._dom.gl.dispatchEvent({ type: "pointermove", clientX: curPt[0], clientY: curPt[1] });
+  assert.equal(ctx._dom.gl.style.cursor, "crosshair", "crosshair cursor in Add wall");
+  ctx.gedDraw(ctx.frame(), fakeG);
+  assert.ok(dashes.some(d => d.length === 2 && d[0] === 6 && d[1] === 4), "dashed rubber-band line drawn in GED.add");
+  assert.ok(texts.some(t => /4\.0m/.test(t)), "live length readout drawn on rubber-band");
+  ctx.GED.add = null;
+
+  const gt = ctx.EM.gates[0];
+  const zFrom = JSON.parse(JSON.stringify(gt.zone));
+  ctx.gedZoneDrag({ id: "extra/gate_01", zone: true, mode: "turn", from: zFrom }, [zFrom.center[0] + 2, 0, zFrom.center[2] + 5], true);
+  const snappedDeg = Math.round(gt.zone.yaw * 180 / Math.PI);
+  assert.equal(snappedDeg % 15, 0, `Shift-drag snaps yaw to 15° increment (got ${snappedDeg}°)`);
+});
+
+test("33. bug: Try in game styles failed/open/busy states via tryState, flushes dirty #ged-name before POST, handles y === 0 and snaps to ground, and appears on vanilla gates", async () => {
+  const srv = makeServer({
+    placements: [],
+    gates: {
+      "extra/gate_01": {
+        map: "KokiriForest",
+        watches: [],
+        wall: {
+          name: "Old Name",
+          map: "KokiriForest_Child",
+          walls: [[[0, 0, 0], [4, 0, 0]]],
+          held: true,
+          spot: [2, 0, 2],
+          zone: { center: [2, 5, 2], half: [2, 2], height: 8, yaw: 0 },
+        },
+      },
+      "KokiriForest/vanilla_01": {
+        source: "vanilla",
+        map: "KokiriForest",
+        watches: [],
+        targets: [],
+      },
+    },
+  });
+  let pollResp = { state: "failed", busy: false, text: "save_maker failed: bad map" };
+  let tryOrder = [];
+  const wrappedFetch = async (url, init) => {
+    if (url.startsWith("/api/gates/edit")) tryOrder.push("edit");
+    if (url === "/api/gates/try" && init && init.method === "POST") {
+      tryOrder.push("try");
+      return { ok: true, status: 200, json: async () => ({ state: "busy", busy: true, text: "Building..." }) };
+    }
+    if (url === "/api/gates/try") {
+      return { ok: true, status: 200, json: async () => pollResp };
+    }
+    return srv.fetch(url, init);
+  };
+  const ctx = loadApp(wrappedFetch, {
+    pickGround: (x, y) => {
+      const dx = (x / 800 * 2 - 1) / 5;
+      const dy = (1 - y / 600 * 2) / 5;
+      return [dx * 50, 0, dy * 50];
+    },
+  });
+  seedGateState(ctx, srv);
+  ctx.EM.gsel = "extra/gate_01";
+  ctx.emInfo();
+
+  const sp = ctx.gedTrySpot(ctx.EM.gates.find(g => g.id === "extra/gate_01"));
+  assert.equal(sp.pos[1], 0, "y === 0 from spot/ground is preserved instead of falling back to center[1] + 1");
+
+  const nameInp = ctx.$("ged-name");
+  nameInp.value = "Flushed Name";
+  nameInp.dispatchEvent({ type: "input" });
+  ctx.$("ged-try-btn").click();
+  await settle();
+  assert.deepEqual(tryOrder, ["edit", "try"], "flushes dirty #ged-name before POST /api/gates/try");
+  assert.equal(wallOf(srv.state.gates["extra/gate_01"]).name, "Flushed Name");
+  assert.equal(ctx.$("ged-try-msg").className, "soft", "busy state renders as .soft");
+
+  await ctx.gedTryPoll();
+  assert.equal(ctx.GED.tryState, "failed");
+  assert.equal(ctx.$("ged-try-msg").className, "warn", "async backend error renders as .warn, not .soft");
+
+  pollResp = { state: "open", busy: false, text: "Launched Longshot on KokiriForest_Child." };
+  await ctx.gedTryPoll();
+  assert.equal(ctx.GED.tryState, "open");
+  assert.equal(ctx.$("ged-try-msg").className, "ok", "open state renders as .ok");
+
+  ctx.EM.gsel = "KokiriForest/vanilla_01";
+  ctx.emInfo();
+  assert.ok(ctx.$("ged-try-btn"), "Try in game button appears on vanilla gates");
+  assert.ok(ctx.$("ged-try-age"), "Child/Adult dropdown appears on vanilla gates");
+});
+
+test("34. feat: ? Help modal lists Shortcuts & Editing above Sources", () => {
+  const srv = makeServer({ placements: [], gates: {} });
+  const ctx = loadApp(srv.fetch);
+  seedGateState(ctx, srv);
+  ctx.$("em-help-btn").click();
+  const box = ctx.$("em-help");
+  assert.equal(box.hidden, false);
+  const txt = box.textContent;
+  const idxShort = txt.indexOf("Shortcuts & Editing");
+  const idxSrc = txt.indexOf("Sources");
+  assert.ok(idxShort >= 0 && idxSrc > idxShort, "Shortcuts & Editing appears above Sources");
+  assert.match(txt, /Ctrl\+C/);
+  assert.match(txt, /Ctrl\+Z/);
+  assert.match(txt, /Delete/);
+  assert.match(txt, /Try in game/);
+});
+
+test("35. feat: Undo button in #em-panel header shows count & top step label and undoMsg routes gate undos to #toast and #ged-msg", async () => {
+  const srv = makeServer({
+    placements: [],
+    gates: {
+      "extra/gate_01": {
+        map: "KokiriForest",
+        watches: [],
+        wall: { name: "Gate 1", map: "KokiriForest_Child", walls: [[[0, 0, 0], [4, 0, 0]]], held: true, zone: { center: [2, 0, 2], half: [2, 2], height: 8, yaw: 0 } },
+      },
+    },
+  });
+  const ctx = loadApp(srv.fetch);
+  seedGateState(ctx, srv);
+  ctx.EM.gsel = "extra/gate_01";
+  ctx.emShow();
+  ctx.emInfo();
+
+  const ubtn = ctx.$("em-undo-btn");
+  assert.equal(ubtn.disabled, true);
+  assert.equal(ubtn.textContent, "Undo");
+
+  await ctx.gedRun("extra/gate_01", { name: "Gate One" }, "renamed gate to Gate One");
+  assert.equal(ubtn.disabled, false);
+  assert.equal(ubtn.textContent, "Undo (1)");
+  assert.match(ubtn.title, /renamed gate to Gate One/);
+
+  ubtn.click();
+  await settle();
+  assert.equal(ubtn.disabled, true);
+  assert.equal(ubtn.textContent, "Undo");
+  assert.equal(ctx.$("toast").style.display, "block");
+  assert.match(ctx.$("toast").textContent, /Undone: renamed gate to Gate One/);
+  assert.match(ctx.$("ged-msg").textContent, /Undone: renamed gate to Gate One/);
+});
+
+test("36. feat: gate list shows Custom/Vanilla badges, filter bar when mixed, Width/Depth zone inputs with undo, and dirty-aware Rename + Auto-saved badge", async () => {
+  const srv = makeServer({
+    placements: [],
+    gates: {
+      "extra/gate_01": {
+        map: "KokiriForest",
+        watches: [],
+        wall: { name: "Custom Gate", map: "KokiriForest_Child", walls: [[[0, 0, 0], [4, 0, 0]]], held: true, zone: { center: [2, 0, 2], half: [2, 3], height: 8, yaw: 0 } },
+      },
+      "KokiriForest/vanilla_01": {
+        source: "vanilla",
+        map: "KokiriForest",
+        watches: [],
+        targets: [],
+      },
+    },
+  });
+  const ctx = loadApp(srv.fetch);
+  seedGateState(ctx, srv);
+  ctx.EM.gates[0].zone_warnings = ["zone crosses wall"];
+  ctx.EM.gsel = "extra/gate_01";
+  ctx.emInfo();
+
+  const list = ctx.$("ged-list");
+  assert.equal(list.querySelectorAll(".ged-custom-pill").length, 1);
+  assert.equal(list.querySelectorAll(".ged-vanilla-pill").length, 1);
+
+  const fbar = ctx.$("ged-filter");
+  assert.equal(fbar.style.display, "flex", "filter bar visible when both custom and vanilla gates exist");
+  const filterBtns = fbar.children;
+  filterBtns.find(b => b.dataset.filter === "custom").click();
+  assert.equal(list.querySelectorAll(".ged-item").length, 1);
+  filterBtns.find(b => b.dataset.filter === "vanilla").click();
+  assert.equal(list.querySelectorAll(".ged-item").length, 1);
+  filterBtns.find(b => b.dataset.filter === "warn").click();
+  assert.equal(list.querySelectorAll(".ged-item").length, 1);
+  filterBtns.find(b => b.dataset.filter === "all").click();
+  assert.equal(list.querySelectorAll(".ged-item").length, 2);
+
+  assert.ok(ctx.$("ged-autosave"), "Auto-saved badge shown in #ged-edit");
+  const renameBtn = ctx.$("ged-name-save");
+  assert.equal(renameBtn.textContent, "Rename");
+  assert.equal(renameBtn.disabled, true, "Rename disabled when unchanged");
+  const nameInp = ctx.$("ged-name");
+  nameInp.value = "Updated Gate";
+  nameInp.dispatchEvent({ type: "input" });
+  assert.equal(renameBtn.disabled, false, "Rename enabled when #ged-name differs");
+
+  const wInp = ctx.$("ged-zone-w");
+  const dInp = ctx.$("ged-zone-d");
+  assert.equal(wInp.value, "4");
+  assert.equal(dInp.value, "6");
+  wInp.value = "10";
+  wInp.dispatchEvent({ type: "change" });
+  await settle();
+  assert.equal(srv.state.gates["extra/gate_01"].can_have.enemies.zone.half[0], 5);
+  assert.equal(ctx.UNDO.steps.length, 1);
+  await ctx.undoRun();
+  assert.equal(srv.state.gates["extra/gate_01"].can_have.enemies.zone.half[0], 2);
+
+  dInp.value = "8";
+  dInp.dispatchEvent({ type: "change" });
+  await settle();
+  assert.equal(srv.state.gates["extra/gate_01"].can_have.enemies.zone.half[1], 4);
 });

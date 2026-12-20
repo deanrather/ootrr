@@ -114,6 +114,61 @@ pub fn select_gates(all: &[Gate], map: &str, gate_id: Option<&str>) -> Vec<Gate>
         .collect()
 }
 
+pub fn check_requested_gate(all: &[Gate], map: &str, gate_id: Option<&str>) -> Result<(), String> {
+    let Some(gid) = gate_id else {
+        return Ok(());
+    };
+    if !gid.starts_with("extra/gate_") {
+        return Ok(());
+    }
+    if all.iter().any(|g| g.key == gid && g.map == map) {
+        return Ok(());
+    }
+    if let Some(other) = all.iter().find(|g| g.key == gid) {
+        let hint: &str = if map.ends_with("_Adult") {
+            " (switch age or copy to adult first)"
+        } else if map.ends_with("_Child") {
+            " (switch age or copy to child first)"
+        } else {
+            ""
+        };
+        return Err(format!("Gate {gid} is on {}, not {map}{hint}", other.map));
+    }
+    Err(format!("Gate {gid} was not found on {map}"))
+}
+
+pub fn summarize_err(stderr: &str, stdout: &str) -> String {
+    let src: &str = if !stderr.trim().is_empty() { stderr } else { stdout };
+    let line: Option<&str> = src.lines().map(str::trim).rev().find(|l| !l.is_empty());
+    match line {
+        Some(s) => s.to_string(),
+        None => "unknown error".to_string(),
+    }
+}
+
+pub fn prune_old_saves(work: &P, keep: usize) {
+    let Ok(rd) = fs::read_dir(work) else {
+        return;
+    };
+    let mut dirs: Vec<(SystemTime, String, PB)> = Vec::new();
+    for entry in rd.flatten() {
+        let p: PB = entry.path();
+        if !p.is_dir() {
+            continue;
+        }
+        let name: String = entry.file_name().to_string_lossy().to_string();
+        if !name.starts_with("save-") {
+            continue;
+        }
+        let mt: SystemTime = entry.metadata().and_then(|m| m.modified()).unwrap_or(UNIX_EPOCH);
+        dirs.push((mt, name, p));
+    }
+    dirs.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
+    for (_, _, p) in dirs.into_iter().skip(keep) {
+        let _ = fs::remove_dir_all(&p);
+    }
+}
+
 pub fn recipe_json(map: &str, age: &str, pos: [f64; 3], yaw: f64) -> String {
     let r = |v: f64| -> f64 { (v * 1000.0).round() / 1000.0 };
     format!(
@@ -145,6 +200,7 @@ fn build_gate_mod(req: &ReqSpec, map: &str, load_dir: &P) -> Result<(PB, usize),
     let gates: String = fs::read_to_string(data_root.join("gates.json")).map_err(|e| format!("read gates.json: {e}"))?;
     let d: ed::Data = ed::Data::parse(&kinds, &places, &gates).map_err(|e| format!("parse data: {e}"))?;
     let all: Vec<Gate> = build(&d).map_err(|e| format!("build gates: {e}"))?;
+    check_requested_gate(&all, map, req.gate_id.as_deref())?;
     let picked: Vec<Gate> = select_gates(&all, map, req.gate_id.as_deref());
     let mod_dir: PB = load_dir.join(TITLE_ID).join(MOD_NAME);
     let _ = fs::remove_dir_all(&mod_dir);
@@ -177,10 +233,11 @@ fn run_try(req: &ReqSpec, progress: &dyn Fn(&str)) -> Result<String, String> {
     let save_s: String = save_dir.to_string_lossy().to_string();
     let mk_out: Output = run_cmd("python", &["-I", &maker_s, "make", &recipe_s, "--out", &save_s], &req.workspace)?;
     if !mk_out.status.success() {
-        let err: String = String::from_utf8_lossy(&mk_out.stderr).trim().to_string();
-        let out: String = String::from_utf8_lossy(&mk_out.stdout).trim().to_string();
-        return Err(format!("save_maker failed: {}", if err.is_empty() { out } else { err }));
+        let err: String = String::from_utf8_lossy(&mk_out.stderr).to_string();
+        let out: String = String::from_utf8_lossy(&mk_out.stdout).to_string();
+        return Err(format!("save_maker failed: {}", summarize_err(&err, &out)));
     }
+    prune_old_saves(&work, 3);
 
     progress("Checking for running Longshot games...");
     let spinup: PB = req.workspace.join("modkit").join("tools").join("game").join("spinup.py");
@@ -219,9 +276,9 @@ fn run_try(req: &ReqSpec, progress: &dyn Fn(&str)) -> Result<String, String> {
         &req.workspace,
     )?;
     if !plan_out.status.success() {
-        let err: String = String::from_utf8_lossy(&plan_out.stderr).trim().to_string();
-        let out: String = String::from_utf8_lossy(&plan_out.stdout).trim().to_string();
-        return Err(format!("spinup plan failed: {}", if err.is_empty() { out } else { err }));
+        let err: String = String::from_utf8_lossy(&plan_out.stderr).to_string();
+        let out: String = String::from_utf8_lossy(&plan_out.stdout).to_string();
+        return Err(format!("spinup plan failed: {}", summarize_err(&err, &out)));
     }
     let plan: Json = jn::parse(&String::from_utf8_lossy(&plan_out.stdout)).map_err(|e| format!("parse launch plan: {e}"))?;
     let argv: Vec<String> = plan
@@ -268,5 +325,48 @@ mod tests {
         assert_eq!(j.get("age").and_then(Json::as_str), Some("child"));
         assert_eq!(j.get("map").and_then(Json::as_str), Some("LostWood_Child"));
         assert_eq!(j.get("yaw").and_then(Json::as_f64), Some(90.0));
+    }
+
+    #[test]
+    fn bug_summarize_err_returns_last_meaningful_line_from_traceback() {
+        let tb: &str = "Traceback (most recent call last):\n  File \"save_maker.py\", line 42, in main\n    bake(recipe)\nValueError: unknown map LostWood_Bogus\n\n";
+        assert_eq!(summarize_err(tb, "ignored stdout"), "ValueError: unknown map LostWood_Bogus");
+        assert_eq!(summarize_err("   \n", "line 1\nstdout fatal error\n"), "stdout fatal error");
+        assert_eq!(summarize_err("", ""), "unknown error");
+    }
+
+    #[test]
+    fn bug_check_requested_gate_errors_when_custom_gate_is_on_other_age_map() {
+        let kinds_json: &str = include_str!("../../data/enemy_kinds.json");
+        let base_json: &str = "{\"source\":\"extra\",\"setting\":\"enemy_gates\",\"map\":\"LostWood\",\"room\":null,\"module\":null,\"timed\":false,\"opens\":null,\"watches\":[],\"targets\":[{\"kind\":\"wall\",\"style\":\"enemy_barrier_08\",\"name\":\"Test\",\"map\":\"LostWood_Child\",\"walls\":[[[0.0,0.0,0.0],[4.0,0.0,0.0]]],\"sink\":0.0,\"radius\":8.0,\"loose\":[],\"scale\":1.0,\"closed_forest_only\":false,\"spot\":[2.0,0.0,2.0]}],\"locks\":[],\"can_have\":{\"enemies\":{\"guard_kind\":null,\"more_kind\":null,\"zone\":{\"center\":[2.0,0.0,2.0],\"half\":[2.0,2.0],\"height\":8.0,\"yaw\":0.0}}},\"can_be_swapped\":false,\"cannot_be_swapped_reason\":\"wip\",\"challenge\":null,\"special\":null,\"can_be_used\":false,\"cannot_be_used_reason\":\"wip\"}";
+        let gates_json: String = format!("{{\"extra/gate_09\":{base_json}}}");
+        let d: ed::Data = ed::Data::parse(kinds_json, "[]", &gates_json).unwrap();
+        let all: Vec<Gate> = build(&d).unwrap();
+        assert!(check_requested_gate(&all, "LostWood_Child", Some("extra/gate_09")).is_ok());
+        assert!(check_requested_gate(&all, "LostWood_Adult", None).is_ok());
+        assert!(check_requested_gate(&all, "LostWood_Adult", Some("vanilla/gate_01")).is_ok());
+        let err: String = check_requested_gate(&all, "LostWood_Adult", Some("extra/gate_09")).unwrap_err();
+        assert_eq!(err, "Gate extra/gate_09 is on LostWood_Child, not LostWood_Adult (switch age or copy to adult first)");
+    }
+
+    #[test]
+    fn feat_prune_old_saves_keeps_three_newest_and_ignores_other_dirs() {
+        let root: PB = std::env::temp_dir().join(format!("ootrr-gate-try-prune-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("load")).unwrap();
+        for n in 1..=5 {
+            fs::create_dir_all(root.join(format!("save-000{n}"))).unwrap();
+        }
+        prune_old_saves(&root, 3);
+        assert!(root.join("load").is_dir());
+        let mut kept: Vec<String> = fs::read_dir(&root)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().to_string())
+            .filter(|s| s.starts_with("save-"))
+            .collect();
+        kept.sort();
+        assert_eq!(kept.len(), 3);
+        let _ = fs::remove_dir_all(&root);
     }
 }
