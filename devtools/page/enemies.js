@@ -305,7 +305,19 @@ function emHelpShow() {
   btn.classList.toggle("on", EM.helpOpen);
   box.hidden = !EM.helpOpen;
   if (!EM.helpOpen) { box.replaceChildren(); return; }
+  const k = txt => el("kbd", { textContent: txt });
   box.replaceChildren(
+    el("h4", { textContent: "Shortcuts & Editing" }),
+    el("ul", {},
+      el("li", {}, k("Ctrl+C"), " / ", k("Ctrl+V"), " — copy & paste selected enemy"),
+      el("li", {}, k("Ctrl+Z"), " — undo last enemy or gate edit (or use the Undo button)"),
+      el("li", {}, k("Delete"), " / ", k("Backspace"), " — delete selected enemy"),
+      el("li", {}, k("Q"), " / ", k("E"), " — aim selected enemy"),
+      el("li", {}, k("Esc"), " — cancel active drag, tool, or context menu"),
+      el("li", {}, el("b", { textContent: "Right-click" }), " ground, enemy, or gate for quick actions"),
+      el("li", {}, el("b", { textContent: "Gates:" }), " drag white wall ends, square zone corners, or the cyan yaw knob (hold ", k("Shift"), " to snap 15°)"),
+      el("li", {}, el("b", { textContent: "Try in game:" }), " builds this map's gates from disk and launches Longshot at the gate or right-clicked spot")
+    ),
     el("h4", { textContent: "Sources" }),
     el("ul", {},
       el("li", {},
@@ -334,6 +346,7 @@ function emShow() {
     gedMount(null);
   }
   emHelpShow();
+  if (typeof undoSyncBtn === "function") undoSyncBtn();
   emRenderFillBar();
   if ($("em-place")) emPlaceLine();
   if ($("em-pal")) emPalette();
@@ -466,15 +479,7 @@ function emGateInfo(gt) {
   const box = $("em-info");
   if (box) {
     box.replaceChildren();
-    box.append(el("div", { textContent: `Gate ${gt.id.replace("extra/", "")}${gt.held ? " (held: not built yet)" : ""}`, style: "font-weight:600" }));
-    if (typeof GED === "undefined" || GED.off || !GED.recs[gt.id]) {
-      box.append(el("div", { textContent: "Place: " + (gt.name || "(no name in the gate record)") }));
-    }
-    box.append(el("div", { textContent: "Opens: " + emOpens(gt.opens) }));
-    box.append(el("div", { textContent: `Guards: ${emGuards(gt).length}` }));
-    const hv = el("div", { id: "em-gate-hover", className: "soft", textContent: emHoverText(EM.hover), style: EM.hover ? "margin-top:4px" : "display:none;margin-top:4px" });
-    hv.dataset.gid = gt.id;
-    box.append(hv);
+    box.textContent = "Select an enemy or right-click the map to place one.";
   }
   if (typeof gedRefresh === "function") gedRefresh();
 }
@@ -529,7 +534,10 @@ function emSyncSections() {
   const next = hasEnemy ? "enemy" : hasGate ? "gate" : "";
   if (next && next !== EM.lastSec) {
     if (next === "enemy" && sp) sp.open = true;
-    if (next === "gate" && sg) sg.open = true;
+    if (next === "gate") {
+      if (sg) sg.open = true;
+      if (sp) sp.open = false;
+    }
   }
   EM.lastSec = next;
 }
@@ -629,12 +637,6 @@ async function emPlace(x, y, aim) {
   EM.busy = false;
 }
 
-document.addEventListener("keydown", e => {
-  if (e.key !== "Escape" || !EM.open || !(EM.sel.size || EM.hi) || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target || {}).tagName || "")) return;
-  if (EM.sel.size) { EM.sel = new Set(); EM.said = null; emShow(); }
-  else { EM.hi = ""; emShow(); touch(); }
-});
-
 let emDown = null, emAim = null;
 const emXY = e => { const b = $("gl").getBoundingClientRect(); return [(e.clientX - b.left) * $("gl").width / b.width, (e.clientY - b.top) * $("gl").height / b.height]; };
 function emYaw(a, e) {
@@ -698,6 +700,7 @@ function emCtxOpen(clientX, clientY, x, y) {
   const r = emPick(x, y);
   const gt = !r ? emPickGate(x, y) : null;
   if (r) {
+    const prevGsel = EM.gsel;
     if (typeof MV !== "undefined") { MV.picked = new Set([r.id]); MV.map = EM.name; }
     EM.gsel = "";
     if (typeof mvRefresh === "function") mvRefresh(); else emInfo();
@@ -716,7 +719,7 @@ function emCtxOpen(clientX, clientY, x, y) {
       if (curGt && curGt.id.startsWith("extra/gate_")) {
         emCtxItem(menu, `Detach from ${curGt.id.replace("extra/", "")}`, () => gedGuardToggle(curGt, r), !editableGuard || GED.busy);
       } else if (!gids.length) {
-        const targetGt = (EM.gsel && EM.gates.find(g => g.id === EM.gsel && g.id.startsWith("extra/gate_")))
+        const targetGt = (prevGsel && EM.gates.find(g => g.id === prevGsel && g.id.startsWith("extra/gate_")))
           || EM.gates.find(g => g.id.startsWith("extra/gate_"));
         if (targetGt && (typeof gedCanGuard !== "function" || gedCanGuard(r, targetGt.id))) {
           emCtxItem(menu, `Attach to ${targetGt.id.replace("extra/", "")}`, () => gedGuardToggle(targetGt, r), !editableGuard || GED.busy);
@@ -737,12 +740,12 @@ function emCtxOpen(clientX, clientY, x, y) {
       emCtxItem(menu, GED.mg === gt.id ? "Stop managing guards" : "Add / manage guards", () => {
         const sg = $("em-sec-gates"); if (sg) sg.open = true;
         if (GED.mg === gt.id) gedMgOff("Stopped managing guards.");
-        else { gedAddOff(); GED.mg = gt.id; GED.msg = "Click enemies on the map to add or remove them as guards. Esc stops."; emInfo(); touch(); }
+        else { gedAddOff(); GED.mg = gt.id; GED.msg = "Click enemies on the map to add or remove them as guards. Esc stops."; emInfo(); if (typeof gedHudShow === "function") gedHudShow(); touch(); }
       }, GED.busy);
       if (!isChest) {
         emCtxItem(menu, "Add wall", () => {
           const sg = $("em-sec-gates"); if (sg) sg.open = true;
-          GED.add = { id: gt.id, p1: null }; GED.msg = "Click the first end of the new wall on the floor."; emInfo(); touch();
+          GED.add = { id: gt.id, p1: null }; GED.msg = "Click the first end of the new wall on the floor."; emInfo(); if (typeof gedHudShow === "function") gedHudShow(); touch();
         }, GED.busy);
         const w = typeof gedWall === "function" ? gedWall(rec) : null;
         const twin = typeof gedTwinMap === "function" ? gedTwinMap((w && w.map) || S.map.name) : null;
@@ -752,18 +755,56 @@ function emCtxOpen(clientX, clientY, x, y) {
         const use = !!gt.held;
         if (use && !emGuards(gt).length) {
           GED.msg = `Cannot enable ${gt.id.replace("extra/", "")}: add at least one guard first.`;
+          if (typeof gedToast === "function") gedToast(GED.msg);
           emInfo(); return;
         }
         const reason = use ? null : ((rec && rec.cannot_be_used_reason) || "not ready yet");
         gedRun(gt.id, { can_be_used: use, cannot_be_used_reason: reason }, use ? "enabled the gate (can_be_used)" : "disabled the gate (not used)");
       }, GED.busy);
+      if (typeof gedTryInGame === "function") {
+        const age = typeof gedTryAge === "function" ? gedTryAge() : "child";
+        emCtxItem(menu, `Try in game (${age === "adult" ? "Adult" : "Child"})`, () => {
+          const sg = $("em-sec-gates"); if (sg) sg.open = true;
+          const sp = typeof gedTrySpot === "function" ? gedTrySpot(gt) : { pos: [0, 0, 0], yaw: 0 };
+          gedTryInGame({ map: S.map.name, age, pos: sp.pos, yaw: sp.yaw, gate_id: gt.id });
+        }, GED.tryBusy || GED.busy);
+      }
       menu.append(el("div", { className: "ctx-sep" }));
-      emCtxItem(menu, isChest ? "Delete chest gate" : "Delete gate", () => {
+      const delLabel = isChest ? "Delete chest gate" : "Delete gate";
+      const delArmLabel = isChest ? "Confirm delete? (permanent)" : "Confirm delete?";
+      const delBtn = el("button", { type: "button", textContent: delLabel, disabled: !!(GED.busy || EM.busy) });
+      let ctxArmed = false, ctxTimer = 0;
+      const disarmCtx = () => {
+        if (ctxTimer) { clearTimeout(ctxTimer); ctxTimer = 0; }
+        ctxArmed = false;
+        delBtn.textContent = delLabel;
+        delBtn.className = "";
+      };
+      delBtn.addEventListener("blur", () => { if (ctxArmed) disarmCtx(); });
+      delBtn.addEventListener("click", () => {
+        if (!ctxArmed) {
+          ctxArmed = true;
+          delBtn.textContent = delArmLabel;
+          delBtn.className = "ged-del-arm";
+          ctxTimer = setTimeout(disarmCtx, 4000);
+          return;
+        }
+        if (ctxTimer) { clearTimeout(ctxTimer); ctxTimer = 0; }
+        emCtxClose();
         gedAddOff();
         if (isChest) gedChestDelete(gt); else gedDelete(gt);
-      }, GED.busy || EM.busy);
+      });
+      menu.append(delBtn);
     } else {
       emCtxItem(menu, "Vanilla gate (read-only)", () => {}, true);
+      if (typeof gedTryInGame === "function") {
+        const age = typeof gedTryAge === "function" ? gedTryAge() : "child";
+        emCtxItem(menu, `Try in game (${age === "adult" ? "Adult" : "Child"})`, () => {
+          const sg = $("em-sec-gates"); if (sg) sg.open = true;
+          const sp = typeof gedTrySpot === "function" ? gedTrySpot(gt) : { pos: [0, 0, 0], yaw: 0 };
+          gedTryInGame({ map: S.map.name, age, pos: sp.pos, yaw: sp.yaw, gate_id: gt.id });
+        }, GED.tryBusy || GED.busy);
+      }
     }
   } else {
     const hit = typeof pickHit === "function" ? pickHit(x, y) : null;
@@ -781,9 +822,12 @@ function emCtxOpen(clientX, clientY, x, y) {
       emCtxItem(menu, "New wall gate here", () => {
         const sg = $("em-sec-gates"); if (sg) sg.open = true;
         gedCancelTools();
-        GED.nw = hit ? { p1: gedPoint(hit.at), p2: null } : { p1: null, p2: null };
-        GED.nwMsg = hit ? "Click the second end of the new wall on the floor." : "Click the first end of the new wall on the floor.";
-        gedNewShow(); touch();
+        const nameEl = $("ged-new-name");
+        const name = (nameEl && nameEl.value && nameEl.value.trim()) || "new gate";
+        GED.nwOpen = true;
+        GED.nw = { name, map: S.map.name, pts: hit ? [gedPoint(hit.at)] : [] };
+        GED.nwMsg = hit ? "Click the second end of the wall." : "Click the first end of the wall on the floor.";
+        gedNewShow(); if (typeof gedHudShow === "function") gedHudShow(); touch();
       }, !hit || GED.busy);
       emCtxItem(menu, "New chest gate…", () => {
         const sg = $("em-sec-gates"); if (sg) sg.open = true;
@@ -813,7 +857,20 @@ document.addEventListener("pointerdown", e => {
   const m = $("em-ctx");
   if (m && !m.contains(e.target)) emCtxClose();
 }, true);
-document.addEventListener("keydown", e => { if (e.key === "Escape") emCtxClose(); });
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape") return;
+  if ($("em-ctx")) {
+    emCtxClose();
+    e.stopImmediatePropagation();
+    e.stopPropagation();
+    return;
+  }
+  if (!EM.open || !(EM.sel.size || EM.hi) || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target || {}).tagName || "")) return;
+  if (typeof GED !== "undefined" && (GED.drag || GED.add || GED.nw || GED.mg || GED.cp || GED.delArm)) return;
+  if (typeof MV !== "undefined" && MV.aim) return;
+  if (EM.sel.size) { EM.sel = new Set(); EM.said = null; emShow(); e.stopImmediatePropagation(); e.stopPropagation(); }
+  else { EM.hi = ""; emShow(); touch(); e.stopImmediatePropagation(); e.stopPropagation(); }
+});
 
 $("gl").addEventListener("pointerdown", e => { emDown = [e.clientX, e.clientY, e.button]; });
 $("gl").addEventListener("pointerup", e => {
@@ -894,6 +951,17 @@ async function openMapGate(mapName, gateId) {
   if (!EM.kinds.length) emLoadKinds();
   if (!EM.fillsLoaded && (typeof window === "undefined" || window.LONGSHOT_MOD)) emLoadFills();
   EM.gsel = gateId || "";
+  if (EM.gsel) {
+    const all = typeof gedAllGates === "function" ? gedAllGates() : EM.gates;
+    const gt = all.find(g => g.id === EM.gsel || g.id === "extra/" + EM.gsel);
+    if (gt) {
+      EM.gsel = gt.id;
+      if (typeof gedFocus === "function") {
+        const focusPt = (gt.chest && gt.chest.pos) || (typeof emAnchor === "function" && emAnchor(gt));
+        if (focusPt) gedFocus(focusPt);
+      }
+    }
+  }
   emShow();
   emInfo();
   if (typeof gedRefresh === "function") gedRefresh();

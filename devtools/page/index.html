@@ -28,6 +28,7 @@ label .n { margin-left: auto; color: var(--soft); font-variant-numeric: tabular-
 .dot { width: 11px; height: 11px; border-radius: 50%; flex: none; border: 1px solid #000; }
 .soft { color: var(--soft); }
 .warn { color: var(--warn); }
+.ok { color: var(--ok); }
 .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 5px; }
 h3 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--soft); font-weight: 600; }
 button.warpbtn { background: #1f7a4d; border-color: #2fb575; color: #fff; }
@@ -86,6 +87,7 @@ button.dt-linkbtn:hover { background: #2d4c73; }
 #em-panel.open { display: block; }
 .em-head, .sv-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
 .em-head h3, .sv-head h3 { margin: 0; }
+.em-head-acts { display: flex; gap: 5px; align-items: center; }
 #em-panel label { padding: 3px 0; }
 #em-panel .dot.guard { background: transparent; border: 2px solid var(--warn); }
 #em-panel button:disabled { opacity: .45; cursor: not-allowed; }
@@ -99,6 +101,7 @@ button.dt-linkbtn:hover { background: #2d4c73; }
 #em-ctx .ctx-head { padding: 4px 10px; font-size: 11px; color: var(--soft); border-bottom: 1px solid var(--line); margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px; }
 #em-ctx button { display: block; width: 100%; text-align: left; background: transparent; border: 0; border-radius: 0; color: var(--text); padding: 5px 10px; cursor: pointer; font-size: 12px; }
 #em-ctx button:hover:not(:disabled) { background: #6aa0ff33; }
+#em-ctx button.ged-del-arm, #em-ctx button.ged-del-arm:hover { background: #7f1d1d; color: #ffe4e6; font-weight: 600; }
 #em-ctx button:disabled { opacity: .45; cursor: not-allowed; }
 #em-ctx .ctx-sep { height: 1px; background: var(--line); margin: 3px 0; }
 #em-btn.on { background: var(--hot); color: #06121f; }
@@ -282,10 +285,24 @@ button.dt-linkbtn:hover { background: #2d4c73; }
 .ged-item:hover { background: #262d38; }
 .ged-item.on { background: #1e2a3a; outline: 1px solid var(--hot); }
 #sv-panel .ged-item.on { background: #13323d; outline: 1px solid #7ce8ff; }
-#ged-new { margin-top: 10px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); }
+#ged-new { margin: 4px 0 6px; }
+#ged-new-bar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+#ged-new-drawer { margin-top: 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); }
+#ged-filter { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+#ged-filter button { font-size: 11px; padding: 1px 7px; }
 #ged-edit { margin-top: 6px; overflow-wrap: anywhere; }
-#ged-edit > div, #ged-new > div { margin-top: 4px; }
+#ged-edit > div, #ged-new-drawer > div { margin-top: 4px; }
 #ged-edit input[type=number] { padding: 2px 4px; }
+button.ged-del-arm, button.ged-del-arm:hover { background: #7f1d1d; border-color: #ff4d4d; color: #ffe4e6; font-weight: 600; }
+.ged-zone-pill { border-color: #ff4d4d; color: #ff6b6b; background: #3a1414; font-weight: 600; }
+.ged-custom-pill { border-color: #c58bff; color: #d8b4fe; }
+.ged-vanilla-pill { border-color: var(--line); color: var(--soft); }
+.ged-autosave-pill { border-color: var(--ok); color: var(--ok); font-size: 10.5px; margin-left: 6px; }
+.ged-zone-banner { margin: 6px 0; padding: 5px 8px; border: 1px solid #ff4d4d; border-left: 3px solid #ff4d4d; border-radius: 5px; background: #2d1416; color: #ffb4b4; font-size: 12px; }
+#ged-hud { display: none; position: absolute; left: 50%; top: 44px; transform: translateX(-50%); z-index: 6; align-items: center; gap: 10px; padding: 5px 12px; background: #141923eb; border: 1px solid var(--hot); border-radius: 6px; box-shadow: 0 6px 20px rgba(0,0,0,.55); font-size: 12px; max-width: calc(100% - 90px); }
+#ged-hud.open { display: flex; }
+#ged-hud .ged-hud-tag { font-weight: 700; color: #00e5ff; white-space: nowrap; }
+#ged-hud button { padding: 2px 8px; font-size: 11.5px; white-space: nowrap; }
 
 #view { position: relative; min-width: 0; flex: 1; min-height: 0; }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -1183,8 +1200,8 @@ label.uie-field input { display: block; width: 100%; color: #e6e8ea; background:
     <div id="view">
       <canvas id="gl" tabindex="0"></canvas><canvas id="labels"></canvas><canvas id="minimap" width="200" height="200" title="2D Minimap: click or drag to move camera, wheel to zoom"></canvas>
       <div id="bar"><button id="orbit">Orbit</button><button id="fly">Fly</button><button id="mode2d" title="True 2D orthographic top-down view (2)">2D</button><button id="top">Top down</button><button id="minimap-btn" title="Toggle 2D corner minimap in 3D view">Minimap</button><button id="reset">Start view</button><button id="link">Copy link</button><button id="campos" title="Copies where the camera is, not the point it turns round">Copy camera position</button><button id="teleport" class="teleportbtn" style="display:none" disabled title="no running game is connected">Teleport to map</button><select id="label" title="What the names in the map say. Dim: that actor has no such name, so the game's is shown."></select><button id="helpbtn" title="Mouse and keyboard help">?</button></div>
-      <div id="help">Orbit: drag turns, right drag or Shift+drag slides, wheel zooms.<br>Fly: drag looks, wheel moves on. 2D: drag pans, right/Shift+drag rotates, wheel zooms.<br>W A S D and Q E move, Shift is faster. F toggles Fly, 2 toggles 2D, T is top down, R resets.<br>Click an actor to inspect (Tab or repeated click cycles stacked actors). <b>Shift+Click</b> multiple actors to batch-name them in Logic.</div>
-      <div id="none"></div><div id="sheet"></div><div id="card"></div><div id="stack-pop"></div><div id="status">connecting...</div><div id="toast"></div>
+      <div id="help">Orbit: drag turns, right drag or Shift+drag slides, wheel zooms.<br>Fly: drag looks, wheel moves on. 2D: drag pans, right/Shift+drag rotates, wheel zooms.<br>W A S D and Q E move, Shift is faster. F toggles Fly, 2 toggles 2D, T is top down, R resets.<br>Click an actor to inspect (Tab or repeated click cycles stacked actors). <b>Shift+Click</b> multiple actors to batch-name them in Logic.<br>Enemies &amp; Gates editing shortcuts: open the <b>Enemies</b> panel and click <b>?</b>.</div>
+      <div id="none"></div><div id="sheet"></div><div id="card"></div><div id="stack-pop"></div><div id="status">connecting...</div><div id="toast"></div><div id="ged-hud"></div>
       <div id="logic-win"></div>
       <div id="cutbox" title="Height slice: shows only what lies between the top handle (pale) and the floor handle (blue). Drag a handle, or the band between them to move both. Tick the box or drag to switch it on.">
         <span id="cutv">off</span>
@@ -1197,7 +1214,7 @@ label.uie-field input { display: block; width: 100%; color: #e6e8ea; background:
       </div>
     </div>
     <div id="em-panel">
-      <div class="em-head"><h3>Enemies on this map</h3><button type="button" id="em-help-btn" class="gs-help-btn" title="Reads from: RomFS, &lt;longshot_mod&gt;/data/{enemy_kinds,enemy_placements,gates,goal-rules}.json, enemy_extras/*.tsv.zs; Writes to: &lt;longshot_mod&gt;/data/{enemy_placements,gates}.json">?</button></div>
+      <div class="em-head"><h3>Enemies on this map</h3><div class="em-head-acts"><button type="button" id="em-undo-btn" class="gs-help-btn" disabled title="Nothing to undo (Ctrl+Z)">Undo</button><button type="button" id="em-help-btn" class="gs-help-btn" title="Shortcuts &amp; Sources">?</button></div></div>
       <div id="em-help" class="gs-help" hidden></div>
       <details id="em-sec-place" class="em-sec" open>
         <summary>Placement</summary>
