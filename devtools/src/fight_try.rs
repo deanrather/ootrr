@@ -395,6 +395,9 @@ impl In {
         };
         let end: Dur = self.host.now() + START_WAIT;
         let mut t: Option<Tail> = None;
+        let mut run_dir: Option<PB> = None;
+        let mut ctl_up: bool = false;
+        let mut next_spawn: Option<Dur> = None;
         loop {
             match c.ended() {
                 Some(Ok(())) => return (St::Idle, CLOSED_EARLY.to_string()),
@@ -406,10 +409,26 @@ impl In {
                 && let Some(l) = run_log(&sitting, &pids)
             {
                 self.kept().log = Some(l.clone());
+                run_dir = Some(l.parent().map(PB::from).unwrap_or(sitting));
                 t = Some(Tail { path: l, off: 0 });
             }
-            if t.as_mut().is_some_and(|t| t.lines().iter().any(|l| loaded(l, enemy))) {
-                return (St::Done, DONE_FIRST.to_string());
+            if let Some(ref mut tail) = t {
+                let lines: Vec<String> = tail.lines();
+                if lines.iter().any(|l| loaded(l, enemy)) {
+                    return (St::Done, DONE_FIRST.to_string());
+                }
+                if lines.iter().any(|l| l.contains("control: on at ")) {
+                    ctl_up = true;
+                }
+            }
+            if ctl_up && let Some(ref run) = run_dir {
+                let now: Dur = self.host.now();
+                if next_spawn.is_none_or(|due| now >= due) {
+                    next_spawn = Some(now + Dur::from_secs(2));
+                    if self.host.ls4(run, &["spawn", enemy, "--dist", "9", "--json"]).and_then(|l| answered(&l, "appeared", "detail")).is_ok() {
+                        return (St::Done, DONE_FIRST.to_string());
+                    }
+                }
             }
             if self.host.now() >= end {
                 return (St::Restart, LATE_START.to_string());
@@ -1455,5 +1474,23 @@ pub(crate) mod tests {
         let t2: Try = tried(&f2);
         is(&run_enemy(&t2, OCTO, false), "failed", "The new Enemy_C_BigOcto was not made: Link is in a scene");
         gone(&f2);
+    }
+
+    #[test]
+    fn bug_first_press_spawns_selected_enemy_when_control_bridge_is_ready() {
+        const OCTO: &str = "Enemy_C_BigOcto";
+        const CTL_UP: &str = "[hos host] control: on at longshot-control-testpipe";
+        const OCTO_APPEARED: &str = r#"{"applied": true, "key": "o1", "spawned": "Enemy_C_BigOcto", "appeared": true, "detail": "applied", "ok": true}"#;
+        let mut f: Fake = Fake::new("first-spawn", nobody());
+        f.enemy = OCTO.to_string();
+        f.spawn = Ok(vec![OCTO_APPEARED.to_string()]);
+        let o: Json = f.ours(true);
+        let f: Arc<Fake> = Arc::new(f.on("launch", 1, Ev::Status(o)).on("launch", 2, Ev::Line(CTL_UP)));
+        let t: Try = tried(&f);
+        is(&run_enemy(&t, OCTO, false), "done", DONE_FIRST);
+        let args: Vec<Vec<String>> = f.ls4_args.lock().unwrap().clone();
+        assert_eq!(args.len(), 1);
+        assert_eq!(args[0], ["spawn", OCTO, "--dist", "9", "--json"]);
+        gone(&f);
     }
 }

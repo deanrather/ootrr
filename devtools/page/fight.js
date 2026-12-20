@@ -2289,7 +2289,7 @@ function ftGateChanged() {
 }
 
 function ftSetLive(info) {
-  const on = !!(info && info.live);
+  const on = !!(info && info.live && (!info.warp || info.warp.ok !== false));
   FT.live = on;
   if (!on) {
     if (FT.animTimer) { clearTimeout(FT.animTimer); FT.animTimer = null; }
@@ -2313,8 +2313,17 @@ async function ftAnimPoll() {
   }
   if (typeof window !== "undefined" && window.RecolorStudio && !FT.live) return;
   if (FT.animGone || !ftShown() || typeof fetch !== "function") return;
+  const trying = FT.try && (FT.try.state === "starting" || FT.try.state === "changing");
+  if (trying) {
+    if (typeof setTimeout === "function") FT.animTimer = setTimeout(ftAnimPoll, 1000);
+    return;
+  }
   try {
-    const r = await fetch("/api/recolor/game", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "nearby" }) });
+    const r = await ftLiveCall("/api/recolor/game", { op: "nearby" }, true);
+    if (!r) {
+      if (typeof setTimeout === "function") FT.animTimer = setTimeout(ftAnimPoll, 500);
+      return;
+    }
     if (r.status === 404) {
       FT.animGone = true;
       return;
@@ -2342,8 +2351,9 @@ async function ftAnimPoll() {
         };
         if (!FT.aiGone && hitKey) {
           try {
-            const ar = await fetch("/api/behavior/live", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "ai", key: hitKey }) });
-            if (ar.status === 404 || ar.status === 501) {
+            const ar = await ftLiveCall("/api/behavior/live", { op: "ai", key: hitKey }, true);
+            if (!ar) {
+            } else if (ar.status === 404 || ar.status === 501) {
               FT.aiGone = true;
             } else if (ar.ok) {
               const aj = await ar.json();
@@ -2381,13 +2391,25 @@ async function ftAnimPoll() {
   if (typeof setTimeout === "function") FT.animTimer = setTimeout(ftAnimPoll, FT.anim && !FT.aiGone ? 500 : 1000);
 }
 
+function ftLiveCall(url, body, isPoll) {
+  if (!isPoll) FT.liveCmds = (FT.liveCmds || 0) + 1;
+  const run = () => {
+    if (isPoll && FT.liveCmds > 0) return Promise.resolve(null);
+    return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  };
+  const p = (FT.liveQueue || Promise.resolve()).then(run, run);
+  FT.liveQueue = p.then(() => {}, () => {});
+  if (!isPoll) return p.finally(() => { FT.liveCmds = Math.max(0, (FT.liveCmds || 1) - 1); });
+  return p;
+}
+
 async function ftToggleFreeze() {
   if (!FT.anim || !FT.anim.key) return;
   const on = !FT.anim.frozen;
   const url = FT.aiGone ? "/api/recolor/game" : "/api/behavior/live";
   try {
-    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "freeze", key: FT.anim.key, on }) });
-    if (r.ok) {
+    const r = await ftLiveCall(url, { op: "freeze", key: FT.anim.key, on }, false);
+    if (r && r.ok) {
       FT.anim.frozen = on;
       ftDrawBar();
     }
@@ -2398,7 +2420,8 @@ async function ftToggleFreeze() {
 async function ftStepFrames(frames) {
   if (!FT.anim || !FT.anim.key || FT.aiGone) return;
   try {
-    const r = await fetch("/api/behavior/live", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "step", key: FT.anim.key, frames }) });
+    const r = await ftLiveCall("/api/behavior/live", { op: "step", key: FT.anim.key, frames }, false);
+    if (!r) return;
     if (r.status === 501) {
       FT.tell = "Frame stepping is not supported by the running Longshot build.";
       ftDrawNotes();
@@ -2417,7 +2440,8 @@ async function ftStepFrames(frames) {
 async function ftInvokeVerb(verb, title) {
   if (!FT.anim || !FT.anim.key || FT.aiGone) return;
   try {
-    const r = await fetch("/api/behavior/live", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "invoke_verb", key: FT.anim.key, verb }) });
+    const r = await ftLiveCall("/api/behavior/live", { op: "invoke_verb", key: FT.anim.key, verb }, false);
+    if (!r) return;
     if (r.status === 501) {
       FT.tell = "Playing action verbs is not supported by the running Longshot build.";
       ftDrawNotes();
