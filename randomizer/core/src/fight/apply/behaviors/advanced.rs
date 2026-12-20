@@ -33,139 +33,143 @@ pub const BOSS_CLONE_ROAM_PARAMS: &[ParamDef] = &[
         ty: Type::Str,
         default: ParamDefault::Str("Component/BattlePresentationParam/EnemyCommon.game__component__BattlePresentationParam.bgyml"),
         tried: Tried::Yes,
+        choices: &[],
+        note: "",
     },
-    ParamDef { key: "death_procedures_class", title: "Death Procedures Class", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes },
-    ParamDef { key: "blank_boss_events", title: "Blank Boss Cutscene Events", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
-    ParamDef { key: "arena_scale", title: "Arena Distance Scale", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::Yes },
+    ParamDef { key: "death_procedures_class", title: "Death Procedures Class", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "blank_boss_events", title: "Blank Boss Cutscene Events", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "arena_scale", title: "Arena Distance Scale", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 pub const CUSTOM_DEATH_FLEE_DROP_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "flee_as", title: "Flee AS Command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Dive"), tried: Tried::Yes },
-    ParamDef { key: "flee_frames", title: "Flee Duration", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(60.0), tried: Tried::Yes },
-    ParamDef { key: "hide_model", title: "Hide Model Before Death Signal", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
-    ParamDef { key: "drop_actor", title: "Sleeping Drop Actor", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Obj_Rupee_Purple"), tried: Tried::Yes },
-    ParamDef { key: "holder_key", title: "Actor Holder Key", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("RupeePurple"), tried: Tried::Yes },
-    ParamDef { key: "drop_rise", title: "Drop Spawn Height Offset", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(1.5), tried: Tried::Yes },
-    ParamDef { key: "force_up_drop", title: "Force Upward Drop", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+    ParamDef { key: "flee_as", title: "Flee AS Command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Dive"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "flee_frames", title: "Flee Duration", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(60.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "hide_model", title: "Hide Model Before Death Signal", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "drop_actor", title: "Sleeping Drop Actor", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Obj_Rupee_Purple"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "holder_key", title: "Actor Holder Key", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("RupeePurple"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "drop_rise", title: "Drop Spawn Height Offset", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(1.5), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "force_up_drop", title: "Force Upward Drop", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 pub const HP_TIER_GROWTH_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "spawn_hp_delta", title: "Spawn HP Delta", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(-40), tried: Tried::Yes },
-    ParamDef { key: "grow_heal", title: "Growth Heal Amount", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(10), tried: Tried::Yes },
-    ParamDef { key: "tier_1", title: "Tier 1 Max HP", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(10), tried: Tried::Yes },
-    ParamDef { key: "tier_2", title: "Tier 2 Max HP", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(20), tried: Tried::Yes },
-    ParamDef { key: "tier_3", title: "Tier 3 Max HP", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(30), tried: Tried::Yes },
-    ParamDef { key: "tier_4", title: "Tier 4 Max HP", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(40), tried: Tried::Yes },
-    ParamDef { key: "scale_1", title: "Tier 1 Scale", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(0.7), tried: Tried::Yes },
-    ParamDef { key: "scale_2", title: "Tier 2 Scale", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.2), tried: Tried::Yes },
-    ParamDef { key: "scale_3", title: "Tier 3 Scale", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(2.0), tried: Tried::Yes },
-    ParamDef { key: "scale_4", title: "Tier 4 Scale", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(3.2), tried: Tried::Yes },
-    ParamDef { key: "scale_5", title: "Tier 5 Scale", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(4.5), tried: Tried::Yes },
-    ParamDef { key: "dmg_rate_1", title: "Tier 1 Damage Rate", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::Yes },
-    ParamDef { key: "dmg_rate_2", title: "Tier 2 Damage Rate", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::Yes },
-    ParamDef { key: "dmg_rate_3", title: "Tier 3 Damage Rate", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.5), tried: Tried::Yes },
-    ParamDef { key: "dmg_rate_4", title: "Tier 4 Damage Rate", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.5), tried: Tried::Yes },
-    ParamDef { key: "dmg_rate_5", title: "Tier 5 Damage Rate", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(2.0), tried: Tried::Yes },
-    ParamDef { key: "bulge_half_frames", title: "Bulge Half Duration", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(24.0), tried: Tried::Yes },
-    ParamDef { key: "bulge_up_overshoot", title: "Bulge-Up Overshoot Ratio", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.3), tried: Tried::Yes },
-    ParamDef { key: "bulge_down_undershoot", title: "Bulge-Down Undershoot Ratio", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(0.9), tried: Tried::Yes },
-    ParamDef { key: "grow_cooldown_frames", title: "Growth Cooldown", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(180.0), tried: Tried::Yes },
-    ParamDef { key: "grow_windup_frames", title: "Growth Windup", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(30.0), tried: Tried::Yes },
-    ParamDef { key: "grow_windup_as", title: "Growth Windup AS Command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Finding"), tried: Tried::Yes },
-    ParamDef { key: "grow_true_prob", title: "Growth Roll True Weight", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(0.65), tried: Tried::Yes },
-    ParamDef { key: "grow_false_prob", title: "Growth Roll False Weight", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(0.35), tried: Tried::Yes },
-    ParamDef { key: "target_node_idx", title: "Target Query Node Index", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(11), tried: Tried::Yes },
-    ParamDef { key: "target_node_out", title: "Target Query Output Index", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(2), tried: Tried::Yes },
+    ParamDef { key: "spawn_hp_delta", title: "Spawn HP Delta", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(-40), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "grow_heal", title: "Growth Heal Amount", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(10), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "tier_1", title: "Tier 1 Max HP", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(10), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "tier_2", title: "Tier 2 Max HP", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(20), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "tier_3", title: "Tier 3 Max HP", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(30), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "tier_4", title: "Tier 4 Max HP", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(40), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "scale_1", title: "Tier 1 Scale", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(0.7), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "scale_2", title: "Tier 2 Scale", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.2), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "scale_3", title: "Tier 3 Scale", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(2.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "scale_4", title: "Tier 4 Scale", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(3.2), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "scale_5", title: "Tier 5 Scale", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(4.5), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "dmg_rate_1", title: "Tier 1 Damage Rate", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "dmg_rate_2", title: "Tier 2 Damage Rate", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "dmg_rate_3", title: "Tier 3 Damage Rate", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.5), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "dmg_rate_4", title: "Tier 4 Damage Rate", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.5), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "dmg_rate_5", title: "Tier 5 Damage Rate", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(2.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "bulge_half_frames", title: "Bulge Half Duration", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(24.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "bulge_up_overshoot", title: "Bulge-Up Overshoot Ratio", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.3), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "bulge_down_undershoot", title: "Bulge-Down Undershoot Ratio", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(0.9), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "grow_cooldown_frames", title: "Growth Cooldown", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(180.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "grow_windup_frames", title: "Growth Windup", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(30.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "grow_windup_as", title: "Growth Windup AS Command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Finding"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "grow_true_prob", title: "Growth Roll True Weight", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(0.65), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "grow_false_prob", title: "Growth Roll False Weight", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(0.35), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "target_node_idx", title: "Target Query Node Index", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(11), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "target_node_out", title: "Target Query Output Index", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(2), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "shrink_reaction_verb", title: "Shrink Reaction Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes, choices: &[ParamDefault::S32(0), ParamDefault::S32(12), ParamDefault::S32(31), ParamDefault::S32(40)], note: "ActionVerb triggered on HP tier shrink (0 = off; e.g. 31 = JumpBack)." },
 ];
 
 pub const DISCOVER_INTRO_HEAL_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "seq_node_idx", title: "Discover Sequential Node Index", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(1), tried: Tried::Yes },
-    ParamDef { key: "hp_threshold", title: "Max HP Threshold", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(10), tried: Tried::Yes },
-    ParamDef { key: "heal_amount", title: "Intro Heal Amount", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(10), tried: Tried::Yes },
+    ParamDef { key: "seq_node_idx", title: "Discover Sequential Node Index", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(1), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "hp_threshold", title: "Max HP Threshold", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(10), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "heal_amount", title: "Intro Heal Amount", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(10), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 pub const HP_TIER_JUMP_SCALING_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "tier_1", title: "Tier 1 Max HP", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(10), tried: Tried::Yes },
-    ParamDef { key: "tier_2", title: "Tier 2 Max HP", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(20), tried: Tried::Yes },
-    ParamDef { key: "tier_3", title: "Tier 3 Max HP", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(30), tried: Tried::Yes },
-    ParamDef { key: "tier_4", title: "Tier 4 Max HP", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(40), tried: Tried::Yes },
-    ParamDef { key: "jump_1", title: "Tier 1 Jump Value", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(2.4), tried: Tried::Yes },
-    ParamDef { key: "jump_2", title: "Tier 2 Jump Value", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(2.9), tried: Tried::Yes },
-    ParamDef { key: "jump_3", title: "Tier 3 Jump Value", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(3.8), tried: Tried::Yes },
-    ParamDef { key: "jump_4", title: "Tier 4 Jump Value", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(4.6), tried: Tried::Yes },
-    ParamDef { key: "jump_5", title: "Tier 5 Jump Value", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(5.5), tried: Tried::Yes },
-    ParamDef { key: "jump_speed_node", title: "Jump Speed Node Index", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(2), tried: Tried::Yes },
-    ParamDef { key: "jump_height_node", title: "Jump Height Node Index", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(37), tried: Tried::Yes },
-    ParamDef { key: "jump_atk_speed_node", title: "JumpAttack Speed Node Index", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(1), tried: Tried::Yes },
-    ParamDef { key: "jump_atk_height_node", title: "JumpAttack Height Node Index", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(55), tried: Tried::Yes },
+    ParamDef { key: "tier_1", title: "Tier 1 Max HP", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(10), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "tier_2", title: "Tier 2 Max HP", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(20), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "tier_3", title: "Tier 3 Max HP", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(30), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "tier_4", title: "Tier 4 Max HP", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(40), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "jump_1", title: "Tier 1 Jump Value", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(2.4), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "jump_2", title: "Tier 2 Jump Value", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(2.9), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "jump_3", title: "Tier 3 Jump Value", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(3.8), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "jump_4", title: "Tier 4 Jump Value", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(4.6), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "jump_5", title: "Tier 5 Jump Value", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(5.5), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "jump_speed_node", title: "Jump Speed Node Index", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(2), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "jump_height_node", title: "Jump Height Node Index", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(37), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "jump_atk_speed_node", title: "JumpAttack Speed Node Index", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(1), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "jump_atk_height_node", title: "JumpAttack Height Node Index", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(55), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 pub const KAMIKAZE_DETONATE_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "arm_distance_m", title: "Arm Distance", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(3.0), tried: Tried::Yes },
-    ParamDef { key: "fuse_frames", title: "Fuse Duration", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(25.0), tried: Tried::Yes },
-    ParamDef { key: "strobe_period_frames", title: "Strobe Period", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(6.0), tried: Tried::Yes },
-    ParamDef { key: "poll_frames", title: "Proximity Poll Interval", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(3.0), tried: Tried::Yes },
-    ParamDef { key: "bomb_donor", title: "Bomb Chemistry Donor", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(kit::BOMB_DONOR), tried: Tried::Yes },
+    ParamDef { key: "arm_distance_m", title: "Arm Distance", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(3.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "fuse_frames", title: "Fuse Duration", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(25.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "strobe_period_frames", title: "Strobe Period", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(6.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "poll_frames", title: "Proximity Poll Interval", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(3.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "bomb_donor", title: "Bomb Chemistry Donor", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(kit::BOMB_DONOR), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "strobe_on_chase", title: "Strobe During Chase", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes, choices: &[], note: "When true, flashes the bomb strobe continuously during chase/dive before entering Arm Distance." },
 ];
 
 pub const RETARGET_NPC_MODEL_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "donor_project", title: "Donor Model Project", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Npc_Hylia_WN_008"), tried: Tried::Yes },
-    ParamDef { key: "donor_fmdb", title: "Donor FMDB Name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Npc_Hylia_WN_008"), tried: Tried::Yes },
-    ParamDef { key: "model_base", title: "Base ModelInfo Stem", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes },
-    ParamDef { key: "anim_base", title: "Base AnimationParam Stem", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Enemy_ReDead"), tried: Tried::Yes },
-    ParamDef { key: "retarget_proj", title: "Retarget Animation Project", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Enemy_ReDead_Animation"), tried: Tried::Yes },
-    ParamDef { key: "physics_base", title: "Base Physics & Controller Stem", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Enemy_ReDead"), tried: Tried::Yes },
-    ParamDef { key: "ridable_base", title: "Base RidableParam Stem", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Enemy_ReDead"), tried: Tried::Yes },
-    ParamDef { key: "ridable_old_bone", title: "Original Ridable Bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("PlayerRide"), tried: Tried::Yes },
-    ParamDef { key: "ridable_new_bone", title: "Replacement Ridable Bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Root"), tried: Tried::Yes },
+    ParamDef { key: "donor_project", title: "Donor Model Project", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Npc_Hylia_WN_008"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "donor_fmdb", title: "Donor FMDB Name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Npc_Hylia_WN_008"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "model_base", title: "Base ModelInfo Stem", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "anim_base", title: "Base AnimationParam Stem", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Enemy_ReDead"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "retarget_proj", title: "Retarget Animation Project", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Enemy_ReDead_Animation"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "physics_base", title: "Base Physics & Controller Stem", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Enemy_ReDead"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "ridable_base", title: "Base RidableParam Stem", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Enemy_ReDead"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "ridable_old_bone", title: "Original Ridable Bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("PlayerRide"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "ridable_new_bone", title: "Replacement Ridable Bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Root"), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 pub const VULNERABLE_ENEMY_VITALS_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "max_life", title: "Max Life", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(1), tried: Tried::Yes },
-    ParamDef { key: "vulnerable", title: "Strip Init Invincibility", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
-    ParamDef { key: "patch_boss_damage", title: "Patch Boss Damage Extension", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes },
-    ParamDef { key: "life_base", title: "Base LifeParam Stem", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes },
-    ParamDef { key: "death_ref", title: "DeathRef Override", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("?Component/DeathParam/EnemyCommon.game__component__DeathParam.bgyml"), tried: Tried::Yes },
-    ParamDef { key: "logic_ref", title: "ActorLogicNodeRef Override", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Work/Logic/NodeDefinition/Node/ActorLogicSimpleActor.aidefn"), tried: Tried::Yes },
-    ParamDef { key: "game_data_ref", title: "ActorGameDataSetting Override", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("?Component/ActorGameDataSetting/BancResetNoItemWarp.game__component__ActorGameDataSetting.bgyml"), tried: Tried::Yes },
+    ParamDef { key: "max_life", title: "Max Life", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(1), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "vulnerable", title: "Strip Init Invincibility", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "patch_boss_damage", title: "Patch Boss Damage Extension", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "life_base", title: "Base LifeParam Stem", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "death_ref", title: "DeathRef Override", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("?Component/DeathParam/EnemyCommon.game__component__DeathParam.bgyml"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "logic_ref", title: "ActorLogicNodeRef Override", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Work/Logic/NodeDefinition/Node/ActorLogicSimpleActor.aidefn"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "game_data_ref", title: "ActorGameDataSetting Override", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("?Component/ActorGameDataSetting/BancResetNoItemWarp.game__component__ActorGameDataSetting.bgyml"), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 pub const PHANTOM_HAND_AMBUSH_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "guard_distance_m", title: "Guard Trigger Distance", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(7.5), tried: Tried::Yes },
-    ParamDef { key: "hand_scale", title: "Hand Scale", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(0.3), tried: Tried::Yes },
-    ParamDef { key: "windup_frames", title: "Windup Duration", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(35.0), tried: Tried::Yes },
-    ParamDef { key: "sweep_half_frames", title: "Half-Sweep Duration", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(35.0), tried: Tried::Yes },
-    ParamDef { key: "sweep_speed_mps", title: "Sweep Speed", unit: Unit::MS, ty: Type::F32, default: ParamDefault::F32(7.0), tried: Tried::Yes },
-    ParamDef { key: "follow_frames", title: "Follow-Through Duration", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(25.0), tried: Tried::Yes },
-    ParamDef { key: "cooldown_frames", title: "Cooldown Duration", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(90.0), tried: Tried::Yes },
-    ParamDef { key: "poll_frames", title: "Proximity Poll Interval", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(3.0), tried: Tried::Yes },
-    ParamDef { key: "sweep_left_dir", title: "Left Sweep Direction", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(4), tried: Tried::Yes },
-    ParamDef { key: "sweep_right_dir", title: "Right Sweep Direction", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(5), tried: Tried::Yes },
-    ParamDef { key: "sweep_attack_type", title: "Sweep Attack Type", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(3), tried: Tried::Yes },
-    ParamDef { key: "sweep_damage_rate", title: "Sweep Damage Rate", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::Yes },
-    ParamDef { key: "idle_as", title: "Idle AS Command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Wait"), tried: Tried::Yes },
-    ParamDef { key: "windup_as", title: "Windup AS Command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("ChopSt"), tried: Tried::Yes },
-    ParamDef { key: "strike_as", title: "Strike AS Command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Chop"), tried: Tried::Yes },
-    ParamDef { key: "follow_as", title: "Follow-Through AS Command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("ChopEd"), tried: Tried::Yes },
-    ParamDef { key: "appear_fx_1", title: "Appear Effect 1", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("PunchWind"), tried: Tried::Yes },
-    ParamDef { key: "appear_fx_2", title: "Appear Effect 2", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Hand_Trail"), tried: Tried::Yes },
-    ParamDef { key: "strike_fx", title: "Strike Effect", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("ChopAttack"), tried: Tried::Yes },
-    ParamDef { key: "vanish_fx", title: "Vanish Effect", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("ShockWave_R"), tried: Tried::Yes },
+    ParamDef { key: "guard_distance_m", title: "Guard Trigger Distance", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(7.5), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "hand_scale", title: "Hand Scale", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(0.3), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "windup_frames", title: "Windup Duration", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(35.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "sweep_half_frames", title: "Half-Sweep Duration", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(35.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "sweep_speed_mps", title: "Sweep Speed", unit: Unit::MS, ty: Type::F32, default: ParamDefault::F32(7.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "follow_frames", title: "Follow-Through Duration", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(25.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "cooldown_frames", title: "Cooldown Duration", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(90.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "poll_frames", title: "Proximity Poll Interval", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(3.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "sweep_left_dir", title: "Left Sweep Direction", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(4), tried: Tried::Yes, choices: &[ParamDefault::S32(0), ParamDefault::S32(1), ParamDefault::S32(2), ParamDefault::S32(3), ParamDefault::S32(4), ParamDefault::S32(5)], note: "AttackDirection enum (0 = Front, 4 = Left, 5 = Right)." },
+    ParamDef { key: "sweep_right_dir", title: "Right Sweep Direction", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(5), tried: Tried::Yes, choices: &[ParamDefault::S32(0), ParamDefault::S32(1), ParamDefault::S32(2), ParamDefault::S32(3), ParamDefault::S32(4), ParamDefault::S32(5)], note: "AttackDirection enum (0 = Front, 4 = Left, 5 = Right)." },
+    ParamDef { key: "sweep_attack_type", title: "Sweep Attack Type", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(3), tried: Tried::Yes, choices: &[ParamDefault::S32(0), ParamDefault::S32(1), ParamDefault::S32(2), ParamDefault::S32(3)], note: "AttackType enum (0 = Default, 3 = Heavy/Sweep)." },
+    ParamDef { key: "sweep_damage_rate", title: "Sweep Damage Rate", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "idle_as", title: "Idle AS Command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Wait"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "windup_as", title: "Windup AS Command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("ChopSt"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "strike_as", title: "Strike AS Command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Chop"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "follow_as", title: "Follow-Through AS Command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("ChopEd"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "appear_fx_1", title: "Appear Effect 1", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("PunchWind"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "appear_fx_2", title: "Appear Effect 2", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Hand_Trail"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "strike_fx", title: "Strike Effect", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("ChopAttack"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "vanish_fx", title: "Vanish Effect", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("ShockWave_R"), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 pub const HOMING_MISSILE_MIMIC_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "arm_distance_m", title: "Arm Distance", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(7.5), tried: Tried::Yes },
-    ParamDef { key: "flash_frames", title: "Pre-Launch Flash Duration", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(35.0), tried: Tried::Yes },
-    ParamDef { key: "strobe_period_frames", title: "Strobe Period", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(6.0), tried: Tried::Yes },
-    ParamDef { key: "climb_frames", title: "Climb Duration", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(45.0), tried: Tried::Yes },
-    ParamDef { key: "climb_speed_mps", title: "Climb Speed", unit: Unit::MS, ty: Type::F32, default: ParamDefault::F32(7.0), tried: Tried::Yes },
-    ParamDef { key: "dive_speed_mps", title: "Homing Dive Speed", unit: Unit::MS, ty: Type::F32, default: ParamDefault::F32(10.0), tried: Tried::Yes },
-    ParamDef { key: "impact_distance_m", title: "Impact Distance", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(2.2), tried: Tried::Yes },
-    ParamDef { key: "max_dive_frames", title: "Max Dive Duration", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(90.0), tried: Tried::Yes },
-    ParamDef { key: "fuse_frames", title: "Detonation Fuse Duration", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::Yes },
-    ParamDef { key: "poll_frames", title: "Proximity Poll Interval", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(3.0), tried: Tried::Yes },
-    ParamDef { key: "ignition_as", title: "Ignition AS Command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Launch_Ignition"), tried: Tried::Yes },
-    ParamDef { key: "bomb_donor", title: "Bomb Chemistry Donor", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(kit::BOMB_DONOR), tried: Tried::Yes },
+    ParamDef { key: "arm_distance_m", title: "Arm Distance", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(7.5), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "flash_frames", title: "Pre-Launch Flash Duration", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(35.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "strobe_period_frames", title: "Strobe Period", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(6.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "climb_frames", title: "Climb Duration", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(45.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "climb_speed_mps", title: "Climb Speed", unit: Unit::MS, ty: Type::F32, default: ParamDefault::F32(7.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "dive_speed_mps", title: "Homing Dive Speed", unit: Unit::MS, ty: Type::F32, default: ParamDefault::F32(10.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "impact_distance_m", title: "Impact Distance", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(2.2), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "max_dive_frames", title: "Max Dive Duration", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(90.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "fuse_frames", title: "Detonation Fuse Duration", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "poll_frames", title: "Proximity Poll Interval", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(3.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "ignition_as", title: "Ignition AS Command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Launch_Ignition"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "bomb_donor", title: "Bomb Chemistry Donor", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(kit::BOMB_DONOR), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 fn bad_val(def: &BehaviorCardDef, at: usize, msg: impl Into<String>) -> Fail {
@@ -448,6 +452,10 @@ pub(super) fn apply_hp_tier_growth(
     let false_prob: f32 = param_f32(def, values, "grow_false_prob", at)?;
     let target_idx: i32 = param_s32(def, values, "target_node_idx", at)?;
     let target_out: i32 = param_s32(def, values, "target_node_out", at)?;
+    let shrink_verb: i32 = param_s32(def, values, "shrink_reaction_verb", at)?;
+    if shrink_verb < 0 {
+        return Err(bad_val(def, at, "hp_tier_growth: shrink_reaction_verb must be non-negative"));
+    }
 
     if grow_heal <= 0 {
         return Err(bad_val(def, at, "hp_tier_growth: grow_heal must be positive"));
@@ -487,7 +495,13 @@ pub(super) fn apply_hp_tier_growth(
         let clamp: usize = g.heal_life("tt spawn clamp", spawn_hp_delta)?;
 
         let t1_steady: usize = g.change_scale("tt t1 steady", scales[0])?;
-        let t1_down: usize = g.bulge_scale("tt t1 down", scales[1], scales[0] * down_under, scales[0], bulge_half)?;
+        let t1_bulge: usize = g.bulge_scale("tt t1 down", scales[1], scales[0] * down_under, scales[0], bulge_half)?;
+        let t1_down: usize = if shrink_verb > 0 {
+            let react: usize = g.set_action_verb("tt t1 shrink react", shrink_verb, 2)?;
+            g.parallel("tt t1 dn par", 0, 0, &[t1_bulge, react])?
+        } else {
+            t1_bulge
+        };
         let t1_sc: usize = g.bool_switch("tt t1 dir", 1, dmg, t1_down, t1_steady)?;
         let t1_atk: usize = g.setup_attack("tt t1 atk", 0, 0, dmg_rates[0])?;
         let t1: usize = g.parallel("tt t1", 0, 0, &[t1_sc, t1_atk])?;
@@ -499,7 +513,13 @@ pub(super) fn apply_hp_tier_growth(
             let flash_done: usize = g.dummy(&format!("tt t{idx} fl done"))?;
             let flash: usize = g.frame_counter(&format!("tt t{idx} fl fc"), bulge_half * 2.0, false, flash_gl, flash_done)?;
             let up: usize = g.parallel(&format!("tt t{idx} up par"), 0, 0, &[up_sc, flash])?;
-            let down: usize = g.bulge_scale(&format!("tt t{idx} dn"), scales[idx + 1], scales[idx] * down_under, scales[idx], bulge_half)?;
+            let down_bulge: usize = g.bulge_scale(&format!("tt t{idx} dn"), scales[idx + 1], scales[idx] * down_under, scales[idx], bulge_half)?;
+            let down: usize = if shrink_verb > 0 {
+                let react: usize = g.set_action_verb(&format!("tt t{idx} shrink react"), shrink_verb, 2)?;
+                g.parallel(&format!("tt t{idx} dn par"), 0, 0, &[down_bulge, react])?
+            } else {
+                down_bulge
+            };
             let sc: usize = g.bool_switch(&format!("tt t{idx} dir"), 1, dmg, down, up)?;
             let atk: usize = g.setup_attack(&format!("tt t{idx} atk"), 0, 0, dmg_rates[idx])?;
             tier_nodes.push(g.parallel(&format!("tt t{idx}"), 0, 0, &[sc, atk])?);
@@ -731,6 +751,7 @@ pub(super) fn apply_kamikaze_detonate(
     let strobe_f: f32 = param_f32(def, values, "strobe_period_frames", at)?;
     let poll_f: f32 = param_f32(def, values, "poll_frames", at)?;
     let donor_name: String = param_str(def, values, "bomb_donor", at)?;
+    let strobe_on_chase: bool = param_bool(def, values, "strobe_on_chase", at)?;
 
     if !arm_dist.is_finite() || arm_dist <= 0.0 {
         return Err(bad_val(def, at, "kamikaze_detonate: arm_distance_m must be positive and finite"));
@@ -750,7 +771,13 @@ pub(super) fn apply_kamikaze_detonate(
         let det: usize = g.detonate_and_die("kk det", fuse_f, strobe_f)?;
         let poll: usize = g.wait_frames("kk poll", poll_f)?;
         let arm: usize = g.when_within("kk arm", arm_dist, det, poll)?;
-        g.sequential("kk watch", true, &[arm])
+        let watch: usize = g.sequential("kk watch", true, &[arm])?;
+        if strobe_on_chase {
+            let chase_strobe: usize = g.strobe_glow("kk chase strobe", strobe_f)?;
+            g.parallel("kk watch strobe", 0, 0, &[watch, chase_strobe])
+        } else {
+            Ok(watch)
+        }
     })?;
     st.ainbs.insert(util_old, (np, patched));
 

@@ -4,15 +4,19 @@ use super::{
     ensure_bsa_slot_ainb, param_bool, param_f32, param_str, BehaviorCardDef, ParamDef, ParamDefault,
 };
 use crate::ainb::build::Spec;
+use crate::ainb::graft::{SEQUENTIAL, SIMULTANEOUS};
 use crate::ainb::{Ainb, Plug};
 use crate::byml::{Byml as By, Node as Nd};
-use crate::custom_enemies::pack as pk;
-use crate::difficulty::hook;
+use crate::custom_enemies::{kit, pack as pk, readback as rb};
+use crate::difficulty::hook::{self, flag};
+use crate::difficulty::hurt::{EXTERNAL, RATES};
+use crate::difficulty::lottery::{find as find_slot, Doc, Slot};
 use crate::error::{Error as E, Res};
-use crate::fight::apply::{ref_str_opt, refd_opt, Fail, Names, State, AI_DIR, AI_INFO_REF, BB_TABLE};
+use crate::fight::apply::{find as find_entry, ref_str_opt, refd_opt, resolve_graph, resolve_ref, Fail, Names, State, AI_DIR, AI_INFO_REF, BB_TABLE, FIGHT, SEQ};
 use crate::fight::cards::{Tried, Type, Unit};
-use crate::fight::recipe::{Kind, Refusal};
+use crate::fight::recipe::{Graph, Kind, Refusal};
 use crate::json::Json as J;
+use crate::murmur::murmur3_32;
 use crate::romfs::Romfs;
 use crate::sarc::Entry;
 
@@ -38,15 +42,52 @@ const ADD_VEC: &str = "QueryMathAddVector3f";
 const SET_HOME: &str = "OneShotSetActorHomePosAndRot";
 const MATRIX_CLASS: &str = "const sead::Matrix33f";
 
+const WALL_HIT: &str = "QueryPhysicsCctCheckWallHit";
+const RAND_F32: &str = "QueryMathRandomF32";
+const COUNTER: &str = "ExecuteGenericCounter";
+const RESULT_NONE: &str = "ExecuteGenericSetResultNone";
+const INVOKE_ACTION: &str = "ExecuteBSAInvokeActionVerbWithArgs";
+const SET_ACTION: &str = "ExecuteBSASetActionVerb";
+const SET_BOOL: &str = "ExecuteBlackboardSetBool";
+const MOVE_RADIUS_KEY: &str = "Enemy_MiddleBoss_BigOcto_MoveRadius";
+const IS_TURN_KEY: &str = "IsTurn";
+const BOOL_SELECTOR: u16 = 7;
+
+const DMG_EXT_KEY: &str = "DamageCalculatorExtensionType";
+const GRD_EXT_KEY: &str = "GuardCalculatorExtensionType";
+const EXT_BIG_OCTO: u32 = 3_979_293_837;
+const EXT_NONE: u32 = 3_069_107_721;
+const HOOKSHOT_HASH: u32 = 3_010_012_571;
+const ARROW_HASH: u32 = 1_499_870_550;
+const HAMMER_HASH: u32 = 85_358_548;
+const INTERRUPT_BOOMERANG: u32 = 4_066_352_561;
+const BYML_F32: u8 = 0xD2;
+const BYML_U32: u8 = 0xD3;
+const CELL_LIST: &str = "CellList";
+const CELL_TYPE: &str = "game__life__ExternalDamageReactionTableCell";
+const ACTION_VERB: &str = "ActionVerb";
+const REACT_CELLS: [&str; 10] = [
+    "Arrow___Moderate",
+    "Arrow___None",
+    "Arrow___Smash",
+    "Arrow___Strong",
+    "Arrow___Weak",
+    "Hookshot___Moderate",
+    "Hookshot___None",
+    "Hookshot___Smash",
+    "Hookshot___Strong",
+    "Hookshot___Weak",
+];
+
 pub const ANUBIS_HOME_SYMMETRY_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "center_name", title: "Center Anchor Name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Center"), tried: Tried::Yes },
-    ParamDef { key: "home_link", title: "Home Link Name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("HomePos"), tried: Tried::Yes },
-    ParamDef { key: "symmetry_plug", title: "Symmetry Logic Plug", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("PointSymmetryMoving"), tried: Tried::Yes },
-    ParamDef { key: "skip_initial_warp", title: "Skip Spawn Force-Pos Warp", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+    ParamDef { key: "center_name", title: "Center Anchor Name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Center"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "home_link", title: "Home Link Name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("HomePos"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "symmetry_plug", title: "Symmetry Logic Plug", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("PointSymmetryMoving"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "skip_initial_warp", title: "Skip Spawn Force-Pos Warp", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 pub const REROUTE_BRAIN_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "brain_ain_path", title: "Brain AIN Path", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Work/AI/Root/Enemy_Lizalfos.brain.root.ain"), tried: Tried::Yes },
+    ParamDef { key: "brain_ain_path", title: "Brain AIN Path", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Work/AI/Root/Enemy_Lizalfos.brain.root.ain"), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 pub const SKIP_INTRO_WAIT_PARAMS: &[ParamDef] = &[
@@ -57,16 +98,79 @@ pub const SKIP_INTRO_WAIT_PARAMS: &[ParamDef] = &[
         ty: Type::Str,
         default: ParamDefault::Str("Enemy_MiddleBoss_BigOcto_BattleStartJump,Enemy_MiddleBoss_BigOcto_BattleStartWait"),
         tried: Tried::Yes,
+        choices: &[],
+        note: "",
     },
-    ParamDef { key: "init_val", title: "Initial Bool Value", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+    ParamDef { key: "init_val", title: "Initial Bool Value", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 pub const ORBIT_HOME_CENTER_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "orbit_radius", title: "Orbit Radius", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(2.5), tried: Tried::Yes },
-    ParamDef { key: "move_radius_key", title: "Move Radius Blackboard Key", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Enemy_MiddleBoss_BigOcto_MoveRadius"), tried: Tried::Yes },
-    ParamDef { key: "ray_cast_dist", title: "Ground Raycast Distance", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(10.0), tried: Tried::Yes },
-    ParamDef { key: "is_raycast_ground", title: "Raycast To Ground", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes },
-    ParamDef { key: "set_home_pos", title: "Set Offset Home Position", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+    ParamDef { key: "orbit_radius", title: "Orbit Radius", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(2.5), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "move_radius_key", title: "Move Radius Blackboard Key", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Enemy_MiddleBoss_BigOcto_MoveRadius"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "ray_cast_dist", title: "Ground Raycast Distance", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(10.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "is_raycast_ground", title: "Raycast To Ground", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "set_home_pos", title: "Set Offset Home Position", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+];
+
+pub const WALL_ORBIT_REVERSAL_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "wall_angle_deg", title: "Wall Angle Threshold", unit: Unit::Deg, ty: Type::F32, default: ParamDefault::F32(70.0), tried: Tried::Yes, choices: &[], note: "Minimum wall contact angle to trigger orbit reversal." },
+    ParamDef { key: "cooldown_frames", title: "Reversal Cooldown", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(120.0), tried: Tried::Yes, choices: &[], note: "Frames before another wall hit can reverse orbit direction." },
+    ParamDef { key: "min_radius", title: "Min Random Radius", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(1.5), tried: Tried::Yes, choices: &[], note: "Lower bound for randomized MoveRadius after hitting a wall." },
+    ParamDef { key: "max_radius", title: "Max Random Radius", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(3.0), tried: Tried::Yes, choices: &[], note: "Upper bound for randomized MoveRadius after hitting a wall." },
+];
+
+pub const DAMAGE_GUARD_TUNING_PARAMS: &[ParamDef] = &[
+    ParamDef {
+        key: "damage_ext",
+        title: "Damage Calculator Extension",
+        unit: Unit::Text,
+        ty: Type::Str,
+        default: ParamDefault::Str(""),
+        tried: Tried::Yes,
+        choices: &[
+            ParamDefault::Str(""),
+            ParamDefault::Str("None"),
+            ParamDefault::Str("EnemyCommon"),
+            ParamDefault::Str("BossCommon"),
+            ParamDefault::Str("BigOcto"),
+        ],
+        note: "Overrides DamageCalculatorExtensionType in DamageParameters (empty keeps vanilla).",
+    },
+    ParamDef {
+        key: "guard_ext",
+        title: "Guard Calculator Extension",
+        unit: Unit::Text,
+        ty: Type::Str,
+        default: ParamDefault::Str(""),
+        tried: Tried::Yes,
+        choices: &[
+            ParamDefault::Str(""),
+            ParamDefault::Str("None"),
+            ParamDefault::Str("EnemyCommon"),
+            ParamDefault::Str("BigOcto"),
+        ],
+        note: "Overrides GuardCalculatorExtensionType in DamageParameters (empty keeps vanilla).",
+    },
+    ParamDef {
+        key: "min_stun_rate",
+        title: "Min Stun Weapon Rate",
+        unit: Unit::Ratio,
+        ty: Type::F32,
+        default: ParamDefault::F32(0.0),
+        tried: Tried::Yes,
+        choices: &[],
+        note: "Minimum DamageRates floor for Hookshot, Arrow, and Hammer (> 0 raises lower rates).",
+    },
+    ParamDef {
+        key: "remap_stun_reaction",
+        title: "Remap Hookshot/Arrow To Boomerang Stun",
+        unit: Unit::Text,
+        ty: Type::Bool,
+        default: ParamDefault::Bool(false),
+        tried: Tried::Yes,
+        choices: &[],
+        note: "Clones ExternalDamageReactionTable and maps Hookshot/Arrow cells to InterruptBoomerang.",
+    },
 ];
 
 fn find_ref_by_links(a: &Ainb, link_name: &str, dst: &str) -> Vec<usize> {
@@ -354,5 +458,340 @@ pub(super) fn apply_orbit_home_center(
         let pos: usize = a.params[false_branch].group(2).len();
         a.params[false_branch].add_plug(2, pos, Plug { a: set_home as u32, b: empty, extra: Vec::new() })?;
     }
+    Ok(())
+}
+
+pub(super) fn apply_wall_orbit_reversal(
+    def: &BehaviorCardDef,
+    base_pack: &[Entry],
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+) -> Result<(), Fail> {
+    let wall_angle: f32 = param_f32(def, values, "wall_angle_deg", at)?;
+    let cooldown_f: f32 = param_f32(def, values, "cooldown_frames", at)?;
+    let min_rad: f32 = param_f32(def, values, "min_radius", at)?;
+    let max_rad: f32 = param_f32(def, values, "max_radius", at)?;
+    if !wall_angle.is_finite() || wall_angle <= 0.0 || wall_angle > 180.0 {
+        return Err(Refusal::new(Kind::BadValue, "wall_orbit_reversal: wall_angle_deg must be in (0, 180]".to_string()).at_change(at).at_card(def.id).into());
+    }
+    if !cooldown_f.is_finite() || cooldown_f < 1.0 {
+        return Err(Refusal::new(Kind::BadValue, "wall_orbit_reversal: cooldown_frames must be at least 1".to_string()).at_change(at).at_card(def.id).into());
+    }
+    if !min_rad.is_finite() || !max_rad.is_finite() || min_rad <= 0.0 || max_rad < min_rad {
+        return Err(Refusal::new(Kind::BadValue, "wall_orbit_reversal: radii must be positive with max_radius >= min_radius".to_string()).at_change(at).at_card(def.id).into());
+    }
+
+    let land_old: String = resolve_graph(base_pack, n, &Graph::Fight(FIGHT.to_string()))?;
+    let land_new: String = st.ensure_ainb(base_pack, n, &land_old)?;
+    st.repoint_ainb(base_pack, n, &land_old, &land_new, &mut BS::new())?;
+
+    let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&land_old).ok_or(E::Format("wall_orbit_reversal: LandBattle missing"))?;
+    let turn_sel: usize = (0..a.els.len())
+        .find(|&i| {
+            if a.el_type(i) != BOOL_SELECTOR {
+                return false;
+            }
+            let g2: &[Plug] = a.params[i].group(2);
+            let t: Option<usize> = g2.iter().find(|p| a.pool.get(p.b) == Some("True")).map(|p| p.a as usize);
+            let f: Option<usize> = g2.iter().find(|p| a.pool.get(p.b) == Some("False")).map(|p| p.a as usize);
+            t.is_some_and(|x| a.el_name(x) == SET_ACTION) && f.is_some_and(|x| a.el_name(x) == INVOKE_ACTION)
+        })
+        .ok_or(E::Format("wall_orbit_reversal: LandBattle lacks IsTurn BoolSelector"))?;
+    let turn_node: usize = a.params[turn_sel]
+        .group(2)
+        .iter()
+        .find(|p| a.pool.get(p.b) == Some("True"))
+        .map(|p| p.a as usize)
+        .ok_or(E::Format("wall_orbit_reversal: IsTurn BoolSelector lacks True branch"))?;
+    let run_node: usize = a.params[turn_sel]
+        .group(2)
+        .iter()
+        .find(|p| a.pool.get(p.b) == Some("False"))
+        .map(|p| p.a as usize)
+        .ok_or(E::Format("wall_orbit_reversal: IsTurn BoolSelector lacks False branch"))?;
+
+    let wall_q: usize = a.add_node(
+        &Spec::query(WALL_HIT, "ootrr big octo wall hit")
+            .prop(2, "WallAngleThreshold", wall_angle.to_le_bytes().to_vec())
+            .out(1, "IsHit")
+            .spare(4, "ContactWallNormal")
+            .spare(4, "ContactWallPoint"),
+    )?;
+    let rand_q: usize = a.add_node(
+        &Spec::query(RAND_F32, "ootrr big octo rand radius")
+            .constant(2, "Max", max_rad.to_le_bytes().to_vec())
+            .constant(2, "Min", min_rad.to_le_bytes().to_vec())
+            .out(2, "Output"),
+    )?;
+    let rad_key: Vec<u8> = a.pool.add(MOVE_RADIUS_KEY).to_le_bytes().to_vec();
+    let set_rad: usize = a.add_node(
+        &Spec::node(SET_F32, "ootrr big octo set radius")
+            .prop(0, "BlackboardType", 1i32.to_le_bytes().to_vec())
+            .prop(1, "ExecuteOnce", flag(false))
+            .prop(1, "IsIgnoreNotExistsError", flag(false))
+            .prop(3, "BlackboardKey", rad_key)
+            .linked(2, "F32", rand_q, 0),
+    )?;
+    let turn_key: Vec<u8> = a.pool.add(IS_TURN_KEY).to_le_bytes().to_vec();
+    let set_turn_true: usize = a.add_node(
+        &Spec::node(SET_BOOL, "ootrr big octo set turn true")
+            .prop(0, "BlackboardType", 0i32.to_le_bytes().to_vec())
+            .prop(1, "ExecuteOnce", flag(false))
+            .prop(1, "IsIgnoreNotExistsError", flag(false))
+            .prop(3, "BlackboardKey", turn_key.clone())
+            .constant(1, "Bool", flag(true)),
+    )?;
+    let on_wall: usize = a.add_node(
+        &Spec::composite(SEQUENTIAL, "ootrr big octo on wall")
+            .prop(0, "BusyPolicy", 0i32.to_le_bytes().to_vec())
+            .prop(0, "NumLoop", 0i32.to_le_bytes().to_vec())
+            .prop(0, "PlayPolicy", 0i32.to_le_bytes().to_vec())
+            .prop(0, "ResultPolicy", 0i32.to_le_bytes().to_vec())
+            .prop(1, "IsDelayJudge", flag(false))
+            .prop(1, "IsLoop", flag(false))
+            .prop(1, "IsUpdateNextInFrame", flag(true))
+            .kid(set_rad, "")
+            .kid(set_turn_true, ""),
+    )?;
+    let noop: usize = a.add_node(&Spec::node(RESULT_NONE, "ootrr big octo wall wait"))?;
+    let wall_sel: usize = a.add_node(
+        &Spec::composite(BOOL_SELECTOR, "ootrr big octo wall sel")
+            .prop(0, "CalculateTiming", 0i32.to_le_bytes().to_vec())
+            .prop(1, "ChildFrameSync", flag(false))
+            .prop(1, "InputValue", flag(false))
+            .prop(1, "IsNoSelectWhenChildBusy", flag(false))
+            .linked(1, "Input", wall_q, 0)
+            .kid(noop, "False")
+            .kid(on_wall, "True"),
+    )?;
+    let cooldown: usize = a.add_node(
+        &Spec::node(COUNTER, "ootrr big octo wall cooldown")
+            .prop(0, "ResultBeforeFinish", 0i32.to_le_bytes().to_vec())
+            .prop(0, "ResultOnFinish", 2i32.to_le_bytes().to_vec())
+            .prop(2, "BaseFrameTime", cooldown_f.to_le_bytes().to_vec())
+            .prop(2, "RandomTimeMax", 0.0f32.to_le_bytes().to_vec())
+            .spare(2, "ElapsedFrameTime")
+            .spare(2, "PercentComplete")
+            .spare(2, "RemainingFrameTime"),
+    )?;
+    let watch_wall: usize = a.add_node(
+        &Spec::composite(SEQUENTIAL, "ootrr big octo watch wall")
+            .prop(0, "BusyPolicy", 0i32.to_le_bytes().to_vec())
+            .prop(0, "NumLoop", 0i32.to_le_bytes().to_vec())
+            .prop(0, "PlayPolicy", 0i32.to_le_bytes().to_vec())
+            .prop(0, "ResultPolicy", 0i32.to_le_bytes().to_vec())
+            .prop(1, "IsDelayJudge", flag(false))
+            .prop(1, "IsLoop", flag(false))
+            .prop(1, "IsUpdateNextInFrame", flag(true))
+            .kid(cooldown, "")
+            .kid(wall_sel, ""),
+    )?;
+    let run_and_watch: usize = a.add_node(
+        &Spec::composite(SIMULTANEOUS, "ootrr big octo run watch")
+            .prop(0, "EndPolicy", 1i32.to_le_bytes().to_vec())
+            .prop(0, "ResultPolicy", 0i32.to_le_bytes().to_vec())
+            .kid(run_node, "")
+            .kid(watch_wall, ""),
+    )?;
+    let set_turn_false: usize = a.add_node(
+        &Spec::node(SET_BOOL, "ootrr big octo set turn false")
+            .prop(0, "BlackboardType", 0i32.to_le_bytes().to_vec())
+            .prop(1, "ExecuteOnce", flag(false))
+            .prop(1, "IsIgnoreNotExistsError", flag(false))
+            .prop(3, "BlackboardKey", turn_key)
+            .constant(1, "Bool", flag(false)),
+    )?;
+    let turn_and_clear: usize = a.add_node(
+        &Spec::composite(SEQUENTIAL, "ootrr big octo turn clear")
+            .prop(0, "BusyPolicy", 0i32.to_le_bytes().to_vec())
+            .prop(0, "NumLoop", 0i32.to_le_bytes().to_vec())
+            .prop(0, "PlayPolicy", 0i32.to_le_bytes().to_vec())
+            .prop(0, "ResultPolicy", 0i32.to_le_bytes().to_vec())
+            .prop(1, "IsDelayJudge", flag(false))
+            .prop(1, "IsLoop", flag(false))
+            .prop(1, "IsUpdateNextInFrame", flag(true))
+            .kid(turn_node, "")
+            .kid(set_turn_false, ""),
+    )?;
+
+    let [cnt, base]: [u8; 2] = a.params[turn_sel].pl[2];
+    let mut hit_t: usize = 0;
+    let mut hit_f: usize = 0;
+    for j in base as usize..(base + cnt) as usize {
+        let lbl: Option<&str> = a.pool.get(a.params[turn_sel].plugs[j].b);
+        if lbl == Some("True") {
+            a.params[turn_sel].plugs[j].a = turn_and_clear as u32;
+            hit_t += 1;
+        } else if lbl == Some("False") {
+            a.params[turn_sel].plugs[j].a = run_and_watch as u32;
+            hit_f += 1;
+        }
+    }
+    if hit_t != 1 || hit_f != 1 {
+        return Err(E::Format("wall_orbit_reversal: IsTurn BoolSelector plug rewrite failed").into());
+    }
+    Ok(())
+}
+
+fn ext_hash(name: &str) -> u32 {
+    match name {
+        "None" => EXT_NONE,
+        "EnemyCommon" => kit::ENEMY_DAMAGE_EXT,
+        "BossCommon" => kit::BOSS_DAMAGE_EXT,
+        "BigOcto" => EXT_BIG_OCTO,
+        other => murmur3_32(other.as_bytes(), 0),
+    }
+}
+
+fn find_and_replace_reaction_ref(n: &mut Nd, replacement: Option<&str>) -> Option<String> {
+    match n {
+        Nd::Str(s) if s.contains("ExternalDamageReactionTable") => {
+            let old: String = s.clone();
+            if let Some(new_val) = replacement {
+                *s = new_val.to_string();
+            }
+            Some(old)
+        }
+        Nd::Map(pairs) => {
+            for (_, v) in pairs.iter_mut() {
+                if let Some(hit) = find_and_replace_reaction_ref(v, replacement) {
+                    return Some(hit);
+                }
+            }
+            None
+        }
+        Nd::Arr(items) => {
+            for v in items.iter_mut() {
+                if let Some(hit) = find_and_replace_reaction_ref(v, replacement) {
+                    return Some(hit);
+                }
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+pub(super) fn apply_damage_guard_tuning(
+    def: &BehaviorCardDef,
+    base_pack: &[Entry],
+    rf: &mut Romfs,
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+) -> Result<(), Fail> {
+    let damage_ext: String = param_str(def, values, "damage_ext", at)?;
+    let guard_ext: String = param_str(def, values, "guard_ext", at)?;
+    let min_stun_rate: f32 = param_f32(def, values, "min_stun_rate", at)?;
+    let remap_stun: bool = param_bool(def, values, "remap_stun_reaction", at)?;
+    if !min_stun_rate.is_finite() || min_stun_rate < 0.0 {
+        return Err(Refusal::new(Kind::BadValue, "damage_guard_tuning: min_stun_rate must be non-negative and finite".to_string()).at_change(at).at_card(def.id).into());
+    }
+
+    let life_old: String = n
+        .life
+        .clone()
+        .ok_or_else(|| Refusal::new(Kind::DataFile, format!("{} has no LifeParam", n.base)).at_change(at).at_card(def.id))?;
+    let life_new: String = st.ensure_byml(base_pack, &life_old, kit::life_file(&n.enemy))?;
+    st.set_actor_ref("LifeRef", &life_new);
+
+    if !damage_ext.is_empty() || !guard_ext.is_empty() || min_stun_rate > 0.0 {
+        let dmg_old: String = refd_opt(base_pack, &life_old, "DamageParameters")
+            .ok_or_else(|| Refusal::new(Kind::DataFile, format!("{} LifeParam has no DamageParameters", n.base)).at_change(at).at_card(def.id))?;
+        let dmg_entry: &Entry = find_entry(base_pack, &dmg_old)?;
+        let raw: &[u8] = &dmg_entry.data;
+        let d: Doc = Doc::open(raw)?;
+        let top: Vec<(String, Slot)> = d.map(d.root()?)?;
+        let mut out: Vec<u8> = raw.to_vec();
+
+        if !damage_ext.is_empty() {
+            let slot: Slot = find_slot(&top, DMG_EXT_KEY).ok_or(E::Format("damage_guard_tuning: DamageParameters lacks DamageCalculatorExtensionType"))?;
+            if slot.ty != BYML_U32 {
+                return Err(E::Format("damage_guard_tuning: DamageCalculatorExtensionType is not u32").into());
+            }
+            out.get_mut(slot.at..slot.at + 4)
+                .ok_or(E::Format("damage_guard_tuning: DamageCalculatorExtensionType offset out of bounds"))?
+                .copy_from_slice(&ext_hash(&damage_ext).to_le_bytes());
+        }
+        if !guard_ext.is_empty() {
+            let slot: Slot = find_slot(&top, GRD_EXT_KEY).ok_or(E::Format("damage_guard_tuning: DamageParameters lacks GuardCalculatorExtensionType"))?;
+            if slot.ty != BYML_U32 {
+                return Err(E::Format("damage_guard_tuning: GuardCalculatorExtensionType is not u32").into());
+            }
+            out.get_mut(slot.at..slot.at + 4)
+                .ok_or(E::Format("damage_guard_tuning: GuardCalculatorExtensionType offset out of bounds"))?
+                .copy_from_slice(&ext_hash(&guard_ext).to_le_bytes());
+        }
+        if min_stun_rate > 0.0 {
+            let ext_dmg: Slot = find_slot(&top, EXTERNAL).ok_or(E::Format("damage_guard_tuning: DamageParameters lacks ExternalDamageParameters"))?;
+            let rates: Slot = find_slot(&d.map(ext_dmg)?, RATES).ok_or(E::Format("damage_guard_tuning: DamageParameters lacks DamageRates"))?;
+            for (h, s) in d.hash(rates)? {
+                if (h == HOOKSHOT_HASH || h == ARROW_HASH || h == HAMMER_HASH) && s.ty == BYML_F32 && f32::from_bits(s.val) < min_stun_rate {
+                    out.get_mut(s.at..s.at + 4)
+                        .ok_or(E::Format("damage_guard_tuning: DamageRates offset out of bounds"))?
+                        .copy_from_slice(&min_stun_rate.to_le_bytes());
+                }
+            }
+        }
+        let dmg_new: String = kit::damage_params_file(&n.enemy);
+        st.add_peer(dmg_old, raw.len());
+        st.add_own_raw(dmg_new.clone(), out);
+        if let Some((_, ly)) = st.bymls.get_mut(&life_old) {
+            ly.root.set("DamageParameters", Nd::Str(pk::work(&dmg_new)));
+        }
+    }
+
+    if remap_stun {
+        let seq_old: String = st.resolve_and_wire_data(base_pack, n, SEQ, at)?;
+        let react_ref: String = {
+            let (_, sby): &mut (String, By) = st.bymls.get_mut(&seq_old).ok_or(E::Format("damage_guard_tuning: InterruptSeqParam missing"))?;
+            find_and_replace_reaction_ref(&mut sby.root, None)
+                .ok_or_else(|| Refusal::new(Kind::DataFile, format!("{} InterruptSeqParam has no ExternalDamageReactionTable", n.base)).at_change(at).at_card(def.id))?
+        };
+        let react_old: String = resolve_ref(&react_ref).ok_or(E::Format("damage_guard_tuning: invalid ExternalDamageReactionTable ref"))?;
+        let react_raw: Vec<u8> = if let Some(e) = base_pack.iter().find(|e| e.name == react_old) {
+            e.data.clone()
+        } else {
+            let zs_path: String = format!("{react_old}.zs");
+            if rf.has(&zs_path)? {
+                rf.read_zs(&zs_path)?
+            } else {
+                rf.read(&react_old)?
+            }
+        };
+        let mut y: By = By::parse(&react_raw)?;
+        let cells: &mut Vec<(String, Nd)> = y
+            .root
+            .get_mut(CELL_LIST)
+            .and_then(|n: &mut Nd| match n {
+                Nd::Map(m) => Some(m),
+                _ => None,
+            })
+            .ok_or(E::Format("damage_guard_tuning: reaction table lacks CellList"))?;
+        for key in REACT_CELLS {
+            let cell: Nd = Nd::Map(vec![
+                ("$type".to_string(), Nd::Str(CELL_TYPE.to_string())),
+                (ACTION_VERB.to_string(), Nd::U32(INTERRUPT_BOOMERANG)),
+            ]);
+            if let Some((_, existing)) = cells.iter_mut().find(|(k, _)| k == key) {
+                *existing = cell;
+            } else {
+                cells.push((key.to_string(), cell));
+            }
+        }
+        cells.sort_by(|a, b| a.0.cmp(&b.0));
+        let react_bytes: Vec<u8> = rb::byml(&y, E::Format("damage_guard_tuning: reaction table does not read back"))?;
+        let react_new: String = format!("System/CombinationDataTableData/game__life__ExternalDamageReactionTable_{}.pp__CombinationDataTableData.bgyml", n.enemy);
+        st.add_peer(react_old, react_raw.len());
+        st.add_own_raw(react_new.clone(), react_bytes);
+        if let Some((_, sby)) = st.bymls.get_mut(&seq_old) {
+            let new_ref: String = pk::work(&react_new);
+            let _: Option<String> = find_and_replace_reaction_ref(&mut sby.root, Some(&new_ref));
+        }
+    }
+
     Ok(())
 }

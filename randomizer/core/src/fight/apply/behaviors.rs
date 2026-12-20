@@ -88,6 +88,8 @@ pub struct ParamDef {
     pub ty: Type,
     pub default: ParamDefault,
     pub tried: Tried,
+    pub choices: &'static [ParamDefault],
+    pub note: &'static str,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -99,226 +101,226 @@ pub struct BehaviorCardDef {
 }
 
 const SLOPE_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "max_pitch_deg", title: "Max Pitch", unit: Unit::Deg, ty: Type::F32, default: ParamDefault::F32(40.0), tried: Tried::Yes },
-    ParamDef { key: "max_roll_deg", title: "Max Roll", unit: Unit::Deg, ty: Type::F32, default: ParamDefault::F32(40.0), tried: Tried::Yes },
-    ParamDef { key: "lerp_ratio", title: "Fit Lerp Ratio", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(0.15), tried: Tried::Yes },
-    ParamDef { key: "ray_len", title: "Ray Length", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(3.0), tried: Tried::Yes },
-    ParamDef { key: "ray_y_offset", title: "Ray Start Y Offset", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::Yes },
-    ParamDef { key: "bone_name", title: "Ray Cast Bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Root"), tried: Tried::Yes },
-    ParamDef { key: "allow_stranding", title: "Allow Stranding", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+    ParamDef { key: "max_pitch_deg", title: "Max Pitch", unit: Unit::Deg, ty: Type::F32, default: ParamDefault::F32(40.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "max_roll_deg", title: "Max Roll", unit: Unit::Deg, ty: Type::F32, default: ParamDefault::F32(40.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "lerp_ratio", title: "Fit Lerp Ratio", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(0.15), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "ray_len", title: "Ray Length", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(3.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "ray_y_offset", title: "Ray Start Y Offset", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "bone_name", title: "Ray Cast Bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Root"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "allow_stranding", title: "Allow Stranding", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 const INDOOR_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "enabled", title: "Ignore Indoor Check", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+    ParamDef { key: "enabled", title: "Ignore Indoor Check", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 const OMNI_PERCEPTION_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "discover_angle", title: "Discover Angle", unit: Unit::Deg, ty: Type::F32, default: ParamDefault::F32(180.0), tried: Tried::Yes },
-    ParamDef { key: "discover_range", title: "Discover Range", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(12.0), tried: Tried::Yes },
-    ParamDef { key: "sub_discover_range", title: "Sub Discover Range", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(18.0), tried: Tried::Yes },
-    ParamDef { key: "track_range", title: "Track Range", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(20.0), tried: Tried::Yes },
-    ParamDef { key: "vert_close_min", title: "Vertical Close Min", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(-15.0), tried: Tried::Yes },
-    ParamDef { key: "vert_min", title: "Vertical Min", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(-20.0), tried: Tried::Yes },
-    ParamDef { key: "intuition_range", title: "Intuition Range", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(4.0), tried: Tried::Yes },
-    ParamDef { key: "use_intuition", title: "Use Intuition", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
-    ParamDef { key: "ignore_forbid_area", title: "Ignore Forbid Area", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
-    ParamDef { key: "default_filter", title: "Default Filter", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("PerceptionFilterEnemy"), tried: Tried::Yes },
+    ParamDef { key: "discover_angle", title: "Discover Angle", unit: Unit::Deg, ty: Type::F32, default: ParamDefault::F32(180.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "discover_range", title: "Discover Range", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(12.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "sub_discover_range", title: "Sub Discover Range", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(18.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "track_range", title: "Track Range", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(20.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "vert_close_min", title: "Vertical Close Min", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(-15.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "vert_min", title: "Vertical Min", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(-20.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "intuition_range", title: "Intuition Range", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(4.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "use_intuition", title: "Use Intuition", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "ignore_forbid_area", title: "Ignore Forbid Area", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "default_filter", title: "Default Filter", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("PerceptionFilterEnemy"), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 const GROUND_RAY_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "length", title: "Ground Ray Length", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(30.0), tried: Tried::Yes },
+    ParamDef { key: "length", title: "Ground Ray Length", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(30.0), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 const BUBBLE_FLIGHT_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "float_height", title: "Float Height", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::Yes },
-    ParamDef { key: "wander_approach_dist", title: "Wander Approach Distance", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(12.0), tried: Tried::Yes },
-    ParamDef { key: "escape_time", title: "Escape Time", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(60.0), tried: Tried::Yes },
-    ParamDef { key: "with_move_circle", title: "Enable Move Circle", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes },
-    ParamDef { key: "floating_chase_speed", title: "Floating Chase Speed", unit: Unit::MS, ty: Type::F32, default: ParamDefault::F32(2.75), tried: Tried::Yes },
-    ParamDef { key: "move_circle_radius", title: "Move Circle Radius", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(3.5), tried: Tried::Yes },
-    ParamDef { key: "move_rot_angle", title: "Move Rotation Angle", unit: Unit::Deg, ty: Type::F32, default: ParamDefault::F32(80.0), tried: Tried::Yes },
+    ParamDef { key: "float_height", title: "Float Height", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "wander_approach_dist", title: "Wander Approach Distance", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(12.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "escape_time", title: "Escape Time", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(60.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "with_move_circle", title: "Enable Move Circle", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "floating_chase_speed", title: "Floating Chase Speed", unit: Unit::MS, ty: Type::F32, default: ParamDefault::F32(2.75), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "move_circle_radius", title: "Move Circle Radius", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(3.5), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "move_rot_angle", title: "Move Rotation Angle", unit: Unit::Deg, ty: Type::F32, default: ParamDefault::F32(80.0), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 const IDLE_WANDER_ROAM_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "idle_brain_verb", title: "Idle Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(WANDER_VERB as i32), tried: Tried::Yes },
-    ParamDef { key: "direction_angle_attack", title: "Direction Angle Attack", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes },
-    ParamDef { key: "enable_out_room_home_pos", title: "Enable Out-Room Home Pos", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
-    ParamDef { key: "return_home_too_far_dist", title: "Return Home Too Far Distance", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(28.0), tried: Tried::Yes },
+    ParamDef { key: "idle_brain_verb", title: "Idle Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(WANDER_VERB as i32), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "direction_angle_attack", title: "Direction Angle Attack", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "enable_out_room_home_pos", title: "Enable Out-Room Home Pos", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "return_home_too_far_dist", title: "Return Home Too Far Distance", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(28.0), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 const BUBBLE_FREE_FLIGHT_AI_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "chance_time", title: "Attack Chance Time", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(60.0), tried: Tried::Yes },
-    ParamDef { key: "success_forbid_frames", title: "Success Forbid Frames", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(0.0), tried: Tried::Yes },
-    ParamDef { key: "failure_forbid_frames", title: "Failure Forbid Frames", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(0.0), tried: Tried::Yes },
-    ParamDef { key: "walk_cmd", title: "Walk AS Command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Walk"), tried: Tried::Yes },
-    ParamDef { key: "run_cmd", title: "Run AS Command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Run"), tried: Tried::Yes },
-    ParamDef { key: "swap_physics_cct", title: "Swap Bubble Physics CCT", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
-    ParamDef { key: "add_volume_stats", title: "Add Volume Stats Component", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+    ParamDef { key: "chance_time", title: "Attack Chance Time", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(60.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "success_forbid_frames", title: "Success Forbid Frames", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(0.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "failure_forbid_frames", title: "Failure Forbid Frames", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(0.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "walk_cmd", title: "Walk AS Command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Walk"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "run_cmd", title: "Run AS Command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Run"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "swap_physics_cct", title: "Swap Bubble Physics CCT", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "add_volume_stats", title: "Add Volume Stats Component", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 const KNIGHT_WAKE_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "key", title: "Wake Blackboard Key", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("OotrrKnightWake"), tried: Tried::Yes },
-    ParamDef { key: "mode", title: "Wake Mode", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("awake"), tried: Tried::Yes },
-    ParamDef { key: "radius", title: "Wake Radius", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(9.0), tried: Tried::Yes },
-    ParamDef { key: "bone_name", title: "Center Bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Spine_2"), tried: Tried::Yes },
-    ParamDef { key: "init_val", title: "Default Awake", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes },
+    ParamDef { key: "key", title: "Wake Blackboard Key", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("OotrrKnightWake"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "mode", title: "Wake Mode", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("awake"), tried: Tried::Yes, choices: &[ParamDefault::Str("awake"), ParamDefault::Str("asleep")], note: "awake = wakes immediately; asleep = stays seated until Link enters Wake Radius." },
+    ParamDef { key: "radius", title: "Wake Radius", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(9.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "bone_name", title: "Center Bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Spine_2"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "init_val", title: "Default Awake", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 const SYSTEM_RANGE_PERCEPTION_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "force_system_range", title: "Force System Range", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
-    ParamDef { key: "system_range", title: "System Range", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(30.0), tried: Tried::Yes },
-    ParamDef { key: "use_sight", title: "Use Sight", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes },
-    ParamDef { key: "sight_range", title: "Sight Range", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(30.0), tried: Tried::Yes },
-    ParamDef { key: "sight_angle", title: "Sight Angle", unit: Unit::Deg, ty: Type::F32, default: ParamDefault::F32(45.0), tried: Tried::Yes },
-    ParamDef { key: "check_target_by_system", title: "Check Target By System", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+    ParamDef { key: "force_system_range", title: "Force System Range", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "system_range", title: "System Range", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(30.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "use_sight", title: "Use Sight", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "sight_range", title: "Sight Range", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(30.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "sight_angle", title: "Sight Angle", unit: Unit::Deg, ty: Type::F32, default: ParamDefault::F32(45.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "check_target_by_system", title: "Check Target By System", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 const SIGHT_CONE_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "discover_range", title: "Discover Range", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(14.0), tried: Tried::Yes },
-    ParamDef { key: "discover_angle", title: "Discover Angle", unit: Unit::Deg, ty: Type::F32, default: ParamDefault::F32(60.0), tried: Tried::Yes },
+    ParamDef { key: "discover_range", title: "Discover Range", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(14.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "discover_angle", title: "Discover Angle", unit: Unit::Deg, ty: Type::F32, default: ParamDefault::F32(60.0), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 const BEAMOS_STATUE_SLEEP_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "statue_key", title: "Statue Instance Key", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("OotrrBeamosStatue"), tried: Tried::Yes },
-    ParamDef { key: "woken_key", title: "Woken Latch Key", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("OotrrBeamosWoken"), tried: Tried::Yes },
-    ParamDef { key: "wake_x", title: "Wake Center X", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(99.25), tried: Tried::Yes },
-    ParamDef { key: "wake_y", title: "Wake Center Y", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(103.94), tried: Tried::Yes },
-    ParamDef { key: "wake_z", title: "Wake Center Z", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(-34.0), tried: Tried::Yes },
-    ParamDef { key: "wake_radius", title: "Wake Radius", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(5.5), tried: Tried::Yes },
-    ParamDef { key: "sleep_as", title: "Sleep AS Command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Sleep_St"), tried: Tried::Yes },
-    ParamDef { key: "cct_move_state", title: "Sleep CCT Move State", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(2), tried: Tried::Yes },
-    ParamDef { key: "rb_motion_type", title: "Sleep Rigid Body Motion Type", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes },
-    ParamDef { key: "wake_on_damage", title: "Wake On Damage", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+    ParamDef { key: "statue_key", title: "Statue Instance Key", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("OotrrBeamosStatue"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "woken_key", title: "Woken Latch Key", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("OotrrBeamosWoken"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "wake_x", title: "Wake Center X", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(99.25), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "wake_y", title: "Wake Center Y", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(103.94), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "wake_z", title: "Wake Center Z", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(-34.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "wake_radius", title: "Wake Radius", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(5.5), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "sleep_as", title: "Sleep AS Command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Sleep_St"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "cct_move_state", title: "Sleep CCT Move State", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(2), tried: Tried::Yes, choices: &[ParamDefault::S32(0), ParamDefault::S32(1), ParamDefault::S32(2)], note: "CharacterController MoveState while dormant (0 = Normal, 1 = Kinematic, 2 = Static/Fixed)." },
+    ParamDef { key: "rb_motion_type", title: "Sleep Rigid Body Motion Type", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes, choices: &[ParamDefault::S32(0), ParamDefault::S32(1), ParamDefault::S32(2)], note: "Phive RigidBody MotionType while dormant (0 = Static, 1 = Keyframed, 2 = Dynamic)." },
+    ParamDef { key: "wake_on_damage", title: "Wake On Damage", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 const HARMLESS_ATTACK_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "base_attack_power", title: "Base Attack Power", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes },
-    ParamDef { key: "damage_multiplier", title: "Damage Multiplier", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(0.0), tried: Tried::Yes },
+    ParamDef { key: "base_attack_power", title: "Base Attack Power", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "damage_multiplier", title: "Damage Multiplier", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(0.0), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 const RESTRAINT_GRIP_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "grip_scale", title: "Grip Frame Scale", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.5), tried: Tried::Yes },
-    ParamDef { key: "grab_damage", title: "Grab Damage", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes },
+    ParamDef { key: "grip_scale", title: "Grip Frame Scale", unit: Unit::Ratio, ty: Type::F32, default: ParamDefault::F32(1.5), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "grab_damage", title: "Grab Damage", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 const STATIONARY_MOVEMENT_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "speed_percent", title: "Movement Speed Percent", unit: Unit::Percent, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes },
+    ParamDef { key: "speed_percent", title: "Movement Speed Percent", unit: Unit::Percent, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 const QUIET_BGM_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "enabled", title: "Silence Battle Music", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+    ParamDef { key: "enabled", title: "Silence Battle Music", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 const SHIELD_STORAGE_AI_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "shield_1", title: "Priority 1 Shield", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Weapon_Shield_Mirror"), tried: Tried::Yes },
-    ParamDef { key: "shield_2", title: "Priority 2 Shield", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Weapon_Shield_Hylian"), tried: Tried::Yes },
-    ParamDef { key: "shield_3", title: "Priority 3 Shield", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Weapon_Shield_Deku"), tried: Tried::Yes },
-    ParamDef { key: "drop_table_1", title: "Priority 1 Return Drop Table", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes },
-    ParamDef { key: "drop_table_2", title: "Priority 2 Return Drop Table", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("LikeLike_HyliaShield"), tried: Tried::Yes },
-    ParamDef { key: "drop_table_3", title: "Priority 3 Return Drop Table", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("LikeLike_DekuShield"), tried: Tried::Yes },
-    ParamDef { key: "disable_backup_frames", title: "Backup Timer Override", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(1.0e9), tried: Tried::Yes },
+    ParamDef { key: "shield_1", title: "Priority 1 Shield", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Weapon_Shield_Mirror"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "shield_2", title: "Priority 2 Shield", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Weapon_Shield_Hylian"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "shield_3", title: "Priority 3 Shield", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Weapon_Shield_Deku"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "drop_table_1", title: "Priority 1 Return Drop Table", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "drop_table_2", title: "Priority 2 Return Drop Table", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("LikeLike_HyliaShield"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "drop_table_3", title: "Priority 3 Return Drop Table", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("LikeLike_DekuShield"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "disable_backup_frames", title: "Backup Timer Override", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(1.0e9), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 const PERCEPTION_TUNING_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "ignore_forbid_area", title: "Ignore Forbid Area", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
-    ParamDef { key: "use_sight", title: "Use Sight", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
-    ParamDef { key: "use_intuition", title: "Use Intuition", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
-    ParamDef { key: "force_normal_calc", title: "Force Normal Calc Method", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes },
-    ParamDef { key: "force_system_range", title: "Force System Range", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes },
-    ParamDef { key: "system_range", title: "System Range", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(25.0), tried: Tried::Yes },
-    ParamDef { key: "discover_angle", title: "Discover Angle", unit: Unit::Deg, ty: Type::F32, default: ParamDefault::F32(180.0), tried: Tried::Yes },
-    ParamDef { key: "discover_range", title: "Discover Range", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(20.0), tried: Tried::Yes },
-    ParamDef { key: "vert_close_min", title: "Vertical Close Min", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(-15.0), tried: Tried::Yes },
-    ParamDef { key: "vert_close_max", title: "Vertical Close Max", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(15.0), tried: Tried::Yes },
-    ParamDef { key: "vert_min", title: "Vertical Min", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(-20.0), tried: Tried::Yes },
-    ParamDef { key: "vert_max", title: "Vertical Max", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(10.0), tried: Tried::Yes },
-    ParamDef { key: "alert_enabled", title: "Alert Enabled", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes },
-    ParamDef { key: "sight_occlusion", title: "Sight Occlusion Raycast", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
-    ParamDef { key: "track_offset_y", title: "Track Offset Y", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(0.0), tried: Tried::Yes },
-    ParamDef { key: "intuition_range", title: "Intuition Range", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(8.0), tried: Tried::Yes },
-    ParamDef { key: "intuition_track_range", title: "Intuition Track Range", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(12.0), tried: Tried::Yes },
-    ParamDef { key: "default_filter", title: "Default Filter", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes },
-    ParamDef { key: "sight_default_filter", title: "Sight Default Filter", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes },
-    ParamDef { key: "custom_sight_group", title: "Mirror Custom Sight Group", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes },
-    ParamDef { key: "custom_sight_filter", title: "Custom Sight Filter", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes },
+    ParamDef { key: "ignore_forbid_area", title: "Ignore Forbid Area", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "use_sight", title: "Use Sight", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "use_intuition", title: "Use Intuition", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "force_normal_calc", title: "Force Normal Calc Method", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "force_system_range", title: "Force System Range", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "system_range", title: "System Range", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(25.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "discover_angle", title: "Discover Angle", unit: Unit::Deg, ty: Type::F32, default: ParamDefault::F32(180.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "discover_range", title: "Discover Range", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(20.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "vert_close_min", title: "Vertical Close Min", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(-15.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "vert_close_max", title: "Vertical Close Max", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(15.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "vert_min", title: "Vertical Min", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(-20.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "vert_max", title: "Vertical Max", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(10.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "alert_enabled", title: "Alert Enabled", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "sight_occlusion", title: "Sight Occlusion Raycast", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "track_offset_y", title: "Track Offset Y", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(0.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "intuition_range", title: "Intuition Range", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(8.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "intuition_track_range", title: "Intuition Track Range", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(12.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "default_filter", title: "Default Filter", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "sight_default_filter", title: "Sight Default Filter", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "custom_sight_group", title: "Mirror Custom Sight Group", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "custom_sight_filter", title: "Custom Sight Filter", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 const FREE_ROAM_HOME_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "enable_out_room_home_pos", title: "Enable Out-Room Home Pos", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
-    ParamDef { key: "return_to_home", title: "Return To Home Position", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes },
-    ParamDef { key: "idle_brain_verb", title: "Idle Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes },
-    ParamDef { key: "idle_brain_verb_name", title: "Idle Brain Verb Name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes },
-    ParamDef { key: "copy_enter_battle_verb", title: "Copy Enter-Battle Verb To Idle", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes },
-    ParamDef { key: "invalid_inaccessible", title: "Invalid Change To Inaccessible", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes },
+    ParamDef { key: "enable_out_room_home_pos", title: "Enable Out-Room Home Pos", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "return_to_home", title: "Return To Home Position", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "idle_brain_verb", title: "Idle Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "idle_brain_verb_name", title: "Idle Brain Verb Name", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "copy_enter_battle_verb", title: "Copy Enter-Battle Verb To Idle", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "invalid_inaccessible", title: "Invalid Change To Inaccessible", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 const DETACH_ROOM_ANCHOR_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "enabled", title: "Detach Room Anchor", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
-    ParamDef { key: "ignore_time_division", title: "Ignore Time Division", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes },
+    ParamDef { key: "enabled", title: "Detach Room Anchor", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "ignore_time_division", title: "Ignore Time Division", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 const IGNORE_DUNGEON_ROOM_CHECK_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "enabled", title: "Ignore Dungeon Room Check", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
-    ParamDef { key: "graph", title: "Target Brain Graph", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes },
+    ParamDef { key: "enabled", title: "Ignore Dungeon Room Check", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "graph", title: "Target Brain Graph", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 const STAY_AWAKE_DAYTIME_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "create_start_hour", title: "Spawn Start Hour", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes },
-    ParamDef { key: "create_end_hour", title: "Spawn End Hour", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(24), tried: Tried::Yes },
-    ParamDef { key: "ignore_time_range", title: "Ignore Time Range Check", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
-    ParamDef { key: "disappear_verb", title: "Disappear Action Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(96), tried: Tried::Yes },
-    ParamDef { key: "replacement_verb", title: "Replacement Action Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(40), tried: Tried::Yes },
-    ParamDef { key: "result_policy", title: "Wait Result Policy", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(2), tried: Tried::Yes },
-    ParamDef { key: "forbid_diving", title: "Forbid Underground Diving", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+    ParamDef { key: "create_start_hour", title: "Spawn Start Hour", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "create_end_hour", title: "Spawn End Hour", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(24), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "ignore_time_range", title: "Ignore Time Range Check", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "disappear_verb", title: "Disappear Action Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(96), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "replacement_verb", title: "Replacement Action Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(40), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "result_policy", title: "Wait Result Policy", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(2), tried: Tried::Yes, choices: &[ParamDefault::S32(0), ParamDefault::S32(1), ParamDefault::S32(2)], note: "0 = Wait until action finishes, 1 = Success immediately, 2 = Busy continuously." },
+    ParamDef { key: "forbid_diving", title: "Forbid Underground Diving", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 const SKIP_FLOCK_DESPAWN_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "create_start_hour", title: "Spawn Start Hour", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes },
-    ParamDef { key: "create_end_hour", title: "Spawn End Hour", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(24), tried: Tried::Yes },
-    ParamDef { key: "min_offset_y", title: "Min Height Offset Y", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(0.5), tried: Tried::Yes },
-    ParamDef { key: "max_offset_y", title: "Max Height Offset Y", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(3.0), tried: Tried::Yes },
-    ParamDef { key: "attack_ain", title: "LandBattle ActionSeq AIN", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Work/AI/Root/Enemy/Enemy_Guay_TurnMoveAndAttack.actionseq.root.ain"), tried: Tried::Yes },
-    ParamDef { key: "wander_ain", title: "Wander ActionSeq AIN", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Work/AI/Root/Enemy/Enemy_Guay_Wander.actionseq.root.ain"), tried: Tried::Yes },
-    ParamDef { key: "conditions_ref", title: "ActionSeq ConditionsRef", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Work/BSA/ConditionContainer/None.game__bsa__ConditionContainer.gyml"), tried: Tried::Yes },
-    ParamDef { key: "disappear_brain_verb", title: "Disappear Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(39), tried: Tried::Yes },
-    ParamDef { key: "battle_replacement_verb", title: "Battle Replacement Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(12), tried: Tried::Yes },
-    ParamDef { key: "wander_replacement_verb", title: "Wander Replacement Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(18), tried: Tried::Yes },
+    ParamDef { key: "create_start_hour", title: "Spawn Start Hour", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "create_end_hour", title: "Spawn End Hour", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(24), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "min_offset_y", title: "Min Height Offset Y", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(0.5), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "max_offset_y", title: "Max Height Offset Y", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(3.0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "attack_ain", title: "LandBattle ActionSeq AIN", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Work/AI/Root/Enemy/Enemy_Guay_TurnMoveAndAttack.actionseq.root.ain"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "wander_ain", title: "Wander ActionSeq AIN", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Work/AI/Root/Enemy/Enemy_Guay_Wander.actionseq.root.ain"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "conditions_ref", title: "ActionSeq ConditionsRef", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Work/BSA/ConditionContainer/None.game__bsa__ConditionContainer.gyml"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "disappear_brain_verb", title: "Disappear Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(39), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "battle_replacement_verb", title: "Battle Replacement Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(12), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "wander_replacement_verb", title: "Wander Replacement Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(18), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 const SKULL_KID_STAY_IN_FIGHT_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "force_not_disappear", title: "Force Not Disappear", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
-    ParamDef { key: "breaking_up_action", title: "BreakingUp Action Verb", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Wait"), tried: Tried::Yes },
-    ParamDef { key: "disappear_brain_verb", title: "Disappear Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(39), tried: Tried::Yes },
-    ParamDef { key: "replacement_brain_verb", title: "Replacement Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(12), tried: Tried::Yes },
-    ParamDef { key: "lost_sight_brain_verb", title: "Lost Sight Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(12), tried: Tried::Yes },
-    ParamDef { key: "territory_outside_brain_verb", title: "Territory Outside Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(12), tried: Tried::Yes },
-    ParamDef { key: "wait_sense_type", title: "Wait Target Search SenseType", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes },
-    ParamDef { key: "disable_hit_dodge", title: "Disable Hit-Dodge Vanish", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
-    ParamDef { key: "enable_environmental_deaths", title: "Use Private Death Procedures", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
+    ParamDef { key: "force_not_disappear", title: "Force Not Disappear", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "breaking_up_action", title: "BreakingUp Action Verb", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Wait"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "disappear_brain_verb", title: "Disappear Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(39), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "replacement_brain_verb", title: "Replacement Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(12), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "lost_sight_brain_verb", title: "Lost Sight Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(12), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "territory_outside_brain_verb", title: "Territory Outside Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(12), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "wait_sense_type", title: "Wait Target Search SenseType", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "disable_hit_dodge", title: "Disable Hit-Dodge Vanish", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "enable_environmental_deaths", title: "Use Private Death Procedures", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 const BYPASS_TERRITORY_GATE_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "disable_inside_territory_filter", title: "Disable Inside-Territory Filter", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
-    ParamDef { key: "rewire_outside_to_inside", title: "Route Out-Of-Territory To Fight", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
-    ParamDef { key: "switch_outside_room", title: "Switch Outside Dungeon Room", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes },
-    ParamDef { key: "check_target_by_system", title: "Check Target By System", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
-    ParamDef { key: "territory_outside_brain_verb", title: "Territory Outside Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(12), tried: Tried::Yes },
+    ParamDef { key: "disable_inside_territory_filter", title: "Disable Inside-Territory Filter", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "rewire_outside_to_inside", title: "Route Out-Of-Territory To Fight", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "switch_outside_room", title: "Switch Outside Dungeon Room", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "check_target_by_system", title: "Check Target By System", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "territory_outside_brain_verb", title: "Territory Outside Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(12), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 const PREVENT_HAND_MERGE_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "enabled", title: "Prevent Mini-Hand Merge", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
-    ParamDef { key: "forced_result", title: "Cut Selector ForcedResult", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(2), tried: Tried::Yes },
+    ParamDef { key: "enabled", title: "Prevent Mini-Hand Merge", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "forced_result", title: "Cut Selector ForcedResult", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(2), tried: Tried::Yes, choices: &[ParamDefault::S32(0), ParamDefault::S32(1), ParamDefault::S32(2)], note: "ForcedResult returned by the cut selector (0 = Busy, 1 = Failure, 2 = Success)." },
 ];
 
 const WALLMASTER_FREE_ROAM_PARAMS: &[ParamDef] = &[
-    ParamDef { key: "force_active", title: "Force Room Logic Active", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
-    ParamDef { key: "unmapped_brain_verb", title: "Unmapped Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(20), tried: Tried::Yes },
-    ParamDef { key: "replacement_brain_verb", title: "Replacement Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(12), tried: Tried::Yes },
-    ParamDef { key: "check_target_by_system", title: "Check Target By System", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
-    ParamDef { key: "bypass_grab_multi_check", title: "Bypass Multi-Bool Grab Gate", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
-    ParamDef { key: "always_fade_on_disappear", title: "Always Fade On Disappear", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
-    ParamDef { key: "hide_on_lift", title: "Hide Model On Grab Lift", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes },
-    ParamDef { key: "lift_hide_fade_frame", title: "Lift Hide Fade Frames", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes },
+    ParamDef { key: "force_active", title: "Force Room Logic Active", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "unmapped_brain_verb", title: "Unmapped Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(20), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "replacement_brain_verb", title: "Replacement Brain Verb", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(12), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "check_target_by_system", title: "Check Target By System", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "bypass_grab_multi_check", title: "Bypass Multi-Bool Grab Gate", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "always_fade_on_disappear", title: "Always Fade On Disappear", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "hide_on_lift", title: "Hide Model On Grab Lift", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "lift_hide_fade_frame", title: "Lift Hide Fade Frames", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 pub const CARDS: &[BehaviorCardDef] = &[
@@ -640,6 +642,24 @@ pub const CARDS: &[BehaviorCardDef] = &[
         summary: "Shrink the wall-obstruction spherecast radius in BasicAttack so fire breath does not clip into sloped terrain right in front of the enemy.",
         params: combat::FIRE_BREATH_CLEARANCE_PARAMS,
     },
+    BehaviorCardDef {
+        id: "attach_shooter_projectile",
+        name: "Attach Shooter & Projectile",
+        summary: "Clone a donor projectile pack with tuned blackboard stats, stage it in extra_packs, and attach a donor ShooterParam to this enemy.",
+        params: combat::ATTACH_SHOOTER_PROJECTILE_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "wall_orbit_reversal",
+        name: "Wall-Hit Orbit Reversal",
+        summary: "Watch for wall hits during orbit movement with a cooldown, randomize MoveRadius, and toggle IsTurn so orbiting enemies do not pin into walls.",
+        params: miniboss::WALL_ORBIT_REVERSAL_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "damage_guard_tuning",
+        name: "Damage & Guard Calculator Tuning",
+        summary: "Override DamageCalculatorExtensionType and GuardCalculatorExtensionType, enforce minimum Hookshot/Arrow/Hammer stun rates, and optionally remap stun reactions.",
+        params: miniboss::DAMAGE_GUARD_TUNING_PARAMS,
+    },
 ];
 
 pub fn catalog() -> &'static [BehaviorCardDef] {
@@ -655,7 +675,7 @@ pub fn category_of(id: &str) -> &'static str {
         "Perception & Detection"
     } else if id.contains("slope") || id.contains("ground_ray") || id.contains("roam") || id.contains("flight") || id.contains("orbit") || id.contains("wander") || id.contains("nav") || id.contains("home") {
         "Movement & Terrain"
-    } else if id.contains("shockwave") || id.contains("fire_breath") || id.contains("chase") || id.contains("attack") || id.contains("damage") || id.contains("shield") || id.contains("drop") || id.contains("vitals") {
+    } else if id.contains("shockwave") || id.contains("fire_breath") || id.contains("shooter") || id.contains("chase") || id.contains("attack") || id.contains("damage") || id.contains("shield") || id.contains("drop") || id.contains("vitals") {
         "Combat & Attacks"
     } else if id.contains("boss") || id.contains("death") || id.contains("intro") || id.contains("gerudo") || id.contains("flare") || id.contains("dark_link") || id.contains("lizalfos") {
         "Boss & Miniboss"
@@ -824,6 +844,9 @@ pub(super) fn apply(
         "homing_missile_mimic" => advanced::apply_homing_missile_mimic(def, base_pack, rf, n, st, at, values),
         "shockwave_hitbox" => combat::apply_shockwave_hitbox(def, rf, st, at, values),
         "fire_breath_clearance" => combat::apply_fire_breath_clearance(def, base_pack, n, st, at, values),
+        "attach_shooter_projectile" => combat::apply_attach_shooter_projectile(def, rf, n, st, at, values),
+        "wall_orbit_reversal" => miniboss::apply_wall_orbit_reversal(def, base_pack, n, st, at, values),
+        "damage_guard_tuning" => miniboss::apply_damage_guard_tuning(def, base_pack, rf, n, st, at, values),
         other => Err(Refusal::new(Kind::NoCard, format!("unknown behavior card {other}")).at_change(at).at_card(other).into()),
     }
 }
@@ -3291,7 +3314,7 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 53);
+        assert_eq!(all.len(), 56);
         let slope: &BehaviorCardDef = find("slope_alignment").unwrap();
         assert_eq!(slope.params.len(), 7);
         assert_eq!(slope.params[0].default.to_json(), J::Num(40.0));
@@ -3344,14 +3367,17 @@ mod tests {
         assert_eq!(find("orbit_home_center").unwrap().params.len(), 5);
         assert_eq!(find("boss_clone_roam").unwrap().params.len(), 4);
         assert_eq!(find("custom_death_flee_drop").unwrap().params.len(), 7);
-        assert_eq!(find("hp_tier_growth").unwrap().params.len(), 26);
+        assert_eq!(find("hp_tier_growth").unwrap().params.len(), 27);
         assert_eq!(find("discover_intro_heal").unwrap().params.len(), 3);
         assert_eq!(find("hp_tier_jump_scaling").unwrap().params.len(), 13);
-        assert_eq!(find("kamikaze_detonate").unwrap().params.len(), 5);
+        assert_eq!(find("kamikaze_detonate").unwrap().params.len(), 6);
         assert_eq!(find("retarget_npc_model").unwrap().params.len(), 9);
         assert_eq!(find("vulnerable_enemy_vitals").unwrap().params.len(), 7);
         assert_eq!(find("phantom_hand_ambush").unwrap().params.len(), 20);
         assert_eq!(find("homing_missile_mimic").unwrap().params.len(), 12);
+        assert_eq!(find("attach_shooter_projectile").unwrap().params.len(), 7);
+        assert_eq!(find("wall_orbit_reversal").unwrap().params.len(), 4);
+        assert_eq!(find("damage_guard_tuning").unwrap().params.len(), 4);
         assert!(find("no_such_card").is_none());
     }
 
@@ -3463,5 +3489,189 @@ mod tests {
             other => panic!("expected refusal, got {other:?}"),
         };
         assert_eq!((err.kind, err.change, err.card.as_deref()), (Kind::NoCard, Some(0), Some("not_a_real_card")));
+    }
+
+    #[test]
+    fn feat_attach_shooter_projectile_stages_beam_pack_and_wires_shooter_ref_on_gohma() {
+        let Some(mut rf) = game() else { return };
+        let es: Vec<Entry> = pack_of(&mut rf, "Enemy_DungeonBoss_Gohma");
+        let r: Recipe = recipe_v2(
+            "Enemy_C_GohmaLaser",
+            "Enemy_DungeonBoss_Gohma",
+            vec![Change::Behavior {
+                id: "laser".to_string(),
+                card: "attach_shooter_projectile".to_string(),
+                values: vec![
+                    ("donor_actor".to_string(), J::from("Enemy_Beamos")),
+                    ("donor_projectile".to_string(), J::from("BeamosBeam")),
+                    ("projectile_name".to_string(), J::from("BeamosBeam_C_Gohma")),
+                    ("range".to_string(), J::Num(50.0)),
+                    ("radius_scale".to_string(), J::Num(2.5)),
+                    ("power_rate".to_string(), J::Num(1.0)),
+                    ("damage".to_string(), J::Int(8)),
+                ],
+            }],
+        );
+        let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+        assert!(ap.notes.is_empty(), "{:?}", ap.notes);
+        let (_, _, beam_es): &(String, Vec<Entry>, Vec<Entry>) = ap
+            .extra_packs
+            .iter()
+            .find(|(nm, _, _)| nm == "BeamosBeam_C_Gohma")
+            .expect("BeamosBeam_C_Gohma staged in extra_packs");
+        let bb_tbl: &Entry = beam_es
+            .iter()
+            .find(|e| e.name == "Component/Blackboard/BlackboardParamTable/BeamosBeam_C_Gohma.engine__component__BlackboardParamTable.bgyml")
+            .unwrap();
+        let ty: By = By::parse(&bb_tbl.data).unwrap();
+        let f32s: &[Nd] = ty.root.get("BlackboardParamF32Array").and_then(Nd::as_arr).unwrap();
+        let range_row: &Nd = f32s.iter().find(|x| x.get("BBKey").and_then(Nd::as_str) == Some("BeamosBeamRange")).unwrap();
+        assert_eq!(range_row.get("InitVal"), Some(&Nd::F32(50.0)));
+        assert_eq!(range_row.get("IsInstanceParam"), Some(&Nd::Bool(false)));
+        let rad_row: &Nd = f32s.iter().find(|x| x.get("BBKey").and_then(Nd::as_str) == Some("BeamRadiusScale")).unwrap();
+        assert_eq!(rad_row.get("InitVal"), Some(&Nd::F32(2.5)));
+        let actor_entry: &Entry = ap.entries.iter().find(|e| e.name == pk::actor_file("Enemy_C_GohmaLaser")).unwrap();
+        let ay: By = By::parse(&actor_entry.data).unwrap();
+        let shooter_ref: &str = ay.root.get("Components").and_then(|c| c.get("ShooterRef")).and_then(Nd::as_str).unwrap();
+        assert_eq!(shooter_ref, "?Component/ShooterParam/Enemy_C_GohmaLaser.game__component__ShooterParam.bgyml");
+        let shooter_entry: &Entry = ap
+            .entries
+            .iter()
+            .find(|e| e.name == "Component/ShooterParam/Enemy_C_GohmaLaser.game__component__ShooterParam.bgyml")
+            .unwrap();
+        let sy: By = By::parse(&shooter_entry.data).unwrap();
+        let first_actor: &str = sy
+            .root
+            .get("ShootableActorSettings")
+            .and_then(Nd::as_arr)
+            .and_then(|a| a.first())
+            .and_then(|x| x.get("Actor"))
+            .and_then(Nd::as_str)
+            .unwrap();
+        assert_eq!(first_actor, "Work/Actor/BeamosBeam_C_Gohma.engine__actor__ActorParam.gyml");
+    }
+
+    #[test]
+    fn feat_big_octo_recipe_applies_wall_orbit_reversal_damage_guard_tuning_and_clean_death() {
+        let Some(mut rf) = game() else { return };
+        let path: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../../data/behaviors/Enemy_C_BigOcto.json");
+        let text: String = std::fs::read_to_string(&path).unwrap();
+        let r: Recipe = crate::fight::recipe::parse(&text).unwrap();
+        let es: Vec<Entry> = pack_of(&mut rf, &r.base);
+        let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+        assert!(ap.notes.is_empty(), "{:?}", ap.notes);
+        let land: &Entry = ap.entries.iter().find(|e| e.name == "AI/Enemy_C_BigOcto_LandBattle.actionseq.root.ainb").unwrap();
+        let land_a: Ainb = Ainb::parse(&land.data).unwrap();
+        assert!(audit(&land_a).is_empty(), "{:?}", audit(&land_a));
+        assert!(!land_a.find_els("QueryPhysicsCctCheckWallHit").is_empty());
+        assert!(!land_a.find_els("QueryMathRandomF32").is_empty());
+        let react: &Entry = ap
+            .entries
+            .iter()
+            .find(|e| e.name == "System/CombinationDataTableData/game__life__ExternalDamageReactionTable_Enemy_C_BigOcto.pp__CombinationDataTableData.bgyml")
+            .unwrap();
+        let ry: By = By::parse(&react.data).unwrap();
+        let cells: &Nd = ry.root.get("CellList").unwrap();
+        assert!(cells.get("Hookshot___Weak").is_some());
+        assert!(cells.get("Arrow___Weak").is_some());
+        let death: &Entry = ap.entries.iter().find(|e| e.name.contains("DeathParam/Enemy_C_BigOcto")).unwrap();
+        let dy: By = By::parse(&death.data).unwrap();
+        assert_eq!(
+            dy.root.get("DeathProcedures").and_then(Nd::as_str),
+            Some("Work/System/CombinationDataTableData/EnemyCommon_game__death__DeathReasonProcedures.pp__CombinationDataTableData.gyml")
+        );
+        let (cs, nm): (crate::fight::cards::Cards, crate::fight::cards::Names) =
+            (crate::fight::cards::Cards::load().unwrap(), crate::fight::cards::Names::load().unwrap());
+        let view: J = crate::fight::view::view(&crate::fight::view::Inputs { pack: &es, recipe: &r, cards: &cs, names: &nm, asb: None }, &mut rf);
+        assert!(view.get("refusal").is_none_or(|v| matches!(v, J::Null)), "{view}");
+    }
+
+    #[test]
+    fn feat_deadhand_solo_recipes_apply_audit_and_open_in_view() {
+        let Some(mut rf) = game() else { return };
+        let (cs, nm): (crate::fight::cards::Cards, crate::fight::cards::Names) =
+            (crate::fight::cards::Cards::load().unwrap(), crate::fight::cards::Names::load().unwrap());
+        for name in ["Enemy_C_DeadHandSolo.json", "Enemy_C_DeadHandHand.json", "Enemy_C_DeadHandMob.json"] {
+            let path: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../../data/behaviors").join(name);
+            let text: String = std::fs::read_to_string(&path).unwrap();
+            let r: Recipe = crate::fight::recipe::parse(&text).unwrap();
+            let es: Vec<Entry> = pack_of(&mut rf, &r.base);
+            let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+            for p in &ap.own {
+                if p.ends_with(".ainb") {
+                    let g: Ainb = Ainb::parse(&ap.entries.iter().find(|e| e.name == *p).unwrap().data).unwrap();
+                    assert!(audit(&g).is_empty(), "{name} {p}: {:?}", audit(&g));
+                }
+            }
+            let view: J = crate::fight::view::view(&crate::fight::view::Inputs { pack: &es, recipe: &r, cards: &cs, names: &nm, asb: None }, &mut rf);
+            assert!(view.get("refusal").is_none_or(|v| matches!(v, J::Null)), "{name}: {view}");
+        }
+    }
+
+    #[test]
+    fn feat_hp_tier_growth_shrink_reaction_verb_and_kamikaze_strobe_on_chase_audit_clean() {
+        let Some(mut rf) = game() else { return };
+        let tt_es: Vec<Entry> = pack_of(&mut rf, "Enemy_Tektite_Red");
+        let tt_r: Recipe = recipe_v2(
+            "Enemy_C_TitanTektite",
+            "Enemy_Tektite_Red",
+            vec![Change::Behavior {
+                id: "growth".to_string(),
+                card: "hp_tier_growth".to_string(),
+                values: vec![("shrink_reaction_verb".to_string(), J::Int(31))],
+            }],
+        );
+        let tt_ap: Applied = apply_recipe(&tt_es, &tt_r, &mut rf).unwrap();
+        let tt_util: &Entry = tt_ap.entries.iter().find(|e| e.name.ends_with(".utility.root.ainb") && e.name.contains("Enemy_C_TitanTektite")).unwrap();
+        let tt_a: Ainb = Ainb::parse(&tt_util.data).unwrap();
+        assert!(audit(&tt_a).is_empty(), "{:?}", audit(&tt_a));
+        assert_eq!(tt_a.find_els("ExecuteBSASetActionVerb").len(), 4);
+
+        let kk_es: Vec<Entry> = pack_of(&mut rf, "Enemy_Keese");
+        let kk_r: Recipe = recipe_v2(
+            "Enemy_C_KamikazeKeese",
+            "Enemy_Keese",
+            vec![Change::Behavior {
+                id: "detonate".to_string(),
+                card: "kamikaze_detonate".to_string(),
+                values: vec![("strobe_on_chase".to_string(), J::Bool(true))],
+            }],
+        );
+        let kk_ap: Applied = apply_recipe(&kk_es, &kk_r, &mut rf).unwrap();
+        let kk_util: &Entry = kk_ap.entries.iter().find(|e| e.name.ends_with(".utility.root.ainb") && e.name.contains("Enemy_C_KamikazeKeese")).unwrap();
+        let kk_a: Ainb = Ainb::parse(&kk_util.data).unwrap();
+        assert!(audit(&kk_a).is_empty(), "{:?}", audit(&kk_a));
+        assert!(kk_a.find_els("ExecuteSetModelExtraColor").len() >= 4);
+    }
+
+    #[test]
+    fn feat_param_choices_and_notes_serialize_in_view_and_overview() {
+        let Some(mut rf) = game() else { return };
+        let es: Vec<Entry> = pack_of(&mut rf, "Enemy_MiddleBoss_BigOcto");
+        let r: Recipe = recipe_v2(
+            "Enemy_C_BigOcto",
+            "Enemy_MiddleBoss_BigOcto",
+            vec![Change::Behavior {
+                id: "dg".to_string(),
+                card: "damage_guard_tuning".to_string(),
+                values: vec![("damage_ext".to_string(), J::from("None"))],
+            }],
+        );
+        let (cs, nm): (crate::fight::cards::Cards, crate::fight::cards::Names) =
+            (crate::fight::cards::Cards::load().unwrap(), crate::fight::cards::Names::load().unwrap());
+        let view: J = crate::fight::view::view(&crate::fight::view::Inputs { pack: &es, recipe: &r, cards: &cs, names: &nm, asb: None }, &mut rf);
+        let ov_bhs: &[J] = view.get("overview").and_then(|o| o.get("behaviors")).and_then(J::as_arr).unwrap();
+        let dg_params: &[J] = ov_bhs[0].get("params").and_then(J::as_arr).unwrap();
+        let dmg_ext: &J = dg_params.iter().find(|p| p.get("key").and_then(J::as_str) == Some("damage_ext")).unwrap();
+        let choices: &[J] = dmg_ext.get("choices").and_then(J::as_arr).unwrap();
+        assert!(choices.contains(&J::from("None")));
+        assert!(choices.contains(&J::from("BigOcto")));
+        assert!(dmg_ext.get("note").and_then(J::as_str).is_some_and(|s| !s.is_empty()));
+
+        let cat: &[J] = view.get("behavior_cards").and_then(J::as_arr).unwrap();
+        let beamos: &J = cat.iter().find(|c| c.get("id").and_then(J::as_str) == Some("beamos_statue_sleep")).unwrap();
+        let cct: &J = beamos.get("params").and_then(J::as_arr).unwrap().iter().find(|p| p.get("key").and_then(J::as_str) == Some("cct_move_state")).unwrap();
+        assert_eq!(cct.get("choices").and_then(J::as_arr).map(|a| a.len()), Some(3));
+        assert!(cct.get("note").and_then(J::as_str).is_some_and(|s| !s.is_empty()));
     }
 }

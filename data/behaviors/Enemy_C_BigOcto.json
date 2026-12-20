@@ -34,6 +34,33 @@
         "is_raycast_ground": false,
         "set_home_pos": true
       }
+    },
+    {
+      "op": "behavior",
+      "id": "wall_orbit",
+      "card": "wall_orbit_reversal",
+      "values": {
+        "wall_angle_deg": 70.0,
+        "cooldown_frames": 120.0,
+        "min_radius": 1.5,
+        "max_radius": 3.0
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "damage_guard",
+      "card": "damage_guard_tuning",
+      "values": {
+        "damage_ext": "None",
+        "min_stun_rate": 0.5,
+        "remap_stun_reaction": true
+      }
+    },
+    {
+      "op": "data",
+      "file": "DeathParam",
+      "path": "DeathProcedures",
+      "to": "Work/System/CombinationDataTableData/EnemyCommon_game__death__DeathReasonProcedures.pp__CombinationDataTableData.gyml"
     }
   ]
 }

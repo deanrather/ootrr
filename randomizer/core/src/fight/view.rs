@@ -275,12 +275,16 @@ fn behavior_cards_json() -> J {
                         Tried::Yes => "yes",
                         Tried::NoEffect => "no effect",
                     };
+                    let choices: Vec<J> = p.choices.iter().map(|c| c.to_json()).collect();
+                    let note: J = if p.note.is_empty() { J::Null } else { J::from(p.note) };
                     J::obj()
                         .with("key", J::from(p.key))
                         .with("name", J::from(p.title))
                         .with("unit", J::from(fields::unit_text(p.unit)))
                         .with("type", J::from(type_name(p.ty)))
                         .with("default", p.default.to_json())
+                        .with("choices", J::Arr(choices))
+                        .with("note", note)
                         .with("not_tried", J::Bool(p.tried == Tried::No))
                         .with("tried", J::from(tried))
                 })
@@ -2213,7 +2217,7 @@ mod tests {
             (include_str!("../../../../data/behaviors/Enemy_C_Anubis.json"), 1),
             (include_str!("../../../../data/behaviors/Enemy_C_FlareDancer.json"), 0),
             (include_str!("../../../../data/behaviors/Enemy_C_MiddleBossLizalfos.json"), 1),
-            (include_str!("../../../../data/behaviors/Enemy_C_BigOcto.json"), 3),
+            (include_str!("../../../../data/behaviors/Enemy_C_BigOcto.json"), 5),
         ];
         let c: Cards = Cards::load().unwrap();
         let n: Names = Names::load().unwrap();

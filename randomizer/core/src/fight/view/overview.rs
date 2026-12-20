@@ -742,6 +742,8 @@ fn applied_behaviors(r: &Recipe) -> Vec<J> {
                     Tried::Yes => "yes",
                     Tried::NoEffect => "no effect",
                 };
+                let choices: Vec<J> = p.choices.iter().map(|c| c.to_json()).collect();
+                let note: J = if p.note.is_empty() { J::Null } else { J::from(p.note) };
                 params.push(
                     J::obj()
                         .with("key", J::from(p.key))
@@ -750,6 +752,8 @@ fn applied_behaviors(r: &Recipe) -> Vec<J> {
                         .with("type", J::from(type_name(p.ty)))
                         .with("value", active)
                         .with("default", default)
+                        .with("choices", J::Arr(choices))
+                        .with("note", note)
                         .with("changed", J::Bool(cur.is_some()))
                         .with("not_tried", J::Bool(p.tried == Tried::No))
                         .with("tried", J::from(tried)),

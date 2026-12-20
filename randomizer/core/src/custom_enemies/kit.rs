@@ -564,6 +564,15 @@ impl Graph {
         )
     }
 
+    pub fn set_action_verb(&mut self, seed: &str, verb: i32, result_policy: i32) -> Res<usize> {
+        self.a.add_node(
+            &Spec::node("ExecuteBSASetActionVerb", seed)
+                .prop(0, "ActionSlot", 0i32.to_le_bytes().to_vec())
+                .prop(0, "ResultPolicy", result_policy.to_le_bytes().to_vec())
+                .constant(0, "ActionVerb", verb.to_le_bytes().to_vec()),
+        )
+    }
+
     pub fn tier_f32_query(&mut self, tag: &str, life: usize, thresholds: &[i32], values: &[f32]) -> Res<usize> {
         if thresholds.is_empty() || thresholds.len() + 1 != values.len() {
             return Err(E::Msg("custom enemy kit: tier_f32_query requires non-empty thresholds with thresholds.len() + 1 == values.len()".to_string()));

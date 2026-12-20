@@ -1,0 +1,19 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_DeadHandMob",
+  "base": "Enemy_DeadHand",
+  "changes": [
+    {
+      "op": "data",
+      "file": "PerceptionReceiverParam",
+      "path": "DisableIfInsideEnemyForbidArea",
+      "to": false
+    },
+    {
+      "op": "data",
+      "file": "ActorHolderParam",
+      "path": "ActorHoldSettings/DeadHandHand/Actor",
+      "to": "Work/Actor/Enemy_C_DeadHandHand.engine__actor__ActorParam.gyml"
+    }
+  ]
+}

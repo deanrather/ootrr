@@ -95,6 +95,16 @@ fn needs(t: &Rst, b: &Built, pack_more: usize, file_more: usize) -> Res<Vec<(Str
         let len: usize = b.made.entries.iter().find(|e| &e.name == p).map(|e| e.data.len()).ok_or_else(|| E::Msg(format!("the built pack has no {p}")))?;
         v.push((p.clone(), file_size(t, &b.near, p, len + file_more)?));
     }
+    for (actor, base_es, new_es) in &b.made.extra_packs {
+        let eraw: Vec<u8> = sr::write(new_es)?;
+        v.push((pk::pack_of(actor), pack_size(eraw.len() + pack_more)?));
+        let enear: Vec<(String, usize)> = base_es.iter().map(|e| (e.name.clone(), e.data.len())).collect();
+        for e in new_es {
+            if !base_es.iter().any(|x| x.name == e.name) {
+                v.push((e.name.clone(), file_size(t, &enear, &e.name, e.data.len() + file_more)?));
+            }
+        }
+    }
     Ok(v)
 }
 

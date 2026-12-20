@@ -1282,7 +1282,13 @@ pub fn stage_many(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &
         pk::size_new_with_peers(rf, have, rst, &mut m, &r.base, &r.enemy, &ap.peers, &own)?;
         for (actor, base_es, new_es) in ap.extra_packs {
             let raw: Vec<u8> = sarc::write(&new_es)?;
+            let near: Vec<(String, usize)> = base_es.iter().map(|e| (e.name.clone(), e.data.len())).collect();
             pk::grown(&mut m, rst, &new_es, &[&base_es]);
+            for e in &new_es {
+                if !base_es.iter().any(|b| b.name == e.name) {
+                    m.sizes.push((e.name.clone(), crate::pickup_pack::sizes::file_size(rst, &near, &e.name, e.data.len())?));
+                }
+            }
             pk::packed(&mut m, &actor, &raw, crate::pickup_pack::PACK_DICT)?;
         }
         notes.extend(ap.notes);
