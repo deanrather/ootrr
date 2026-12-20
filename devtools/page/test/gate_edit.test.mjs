@@ -2497,3 +2497,24 @@ test("39. bug: Try in game lifts spawn Y by +0.5, rejects sub-floor hits, and ho
   assert.equal(ctx.GED.tryPin, null, "clear button removes try pin");
   assert.equal(ctx.$("ged-try-pin-info"), null, "Spawn pin indicator hidden after clear");
 });
+
+test("40. feat: View -> Props and other -> Unreferenced classifies unreferenced StartPos/markers and Markers is on by default", () => {
+  const kindsSrc = fs.readFileSync(path.join(pageDir, "kinds.js"), "utf8");
+  const kctx = vm.createContext({});
+  vm.runInContext(kindsSrc + "\nthis._KINDS = KINDS; this._kindOfRow = kindOfRow;", kctx);
+  const unrefEntry = kctx._KINDS.find(k => k.id === "unreferenced");
+  assert.ok(unrefEntry, "KINDS includes unreferenced");
+  assert.equal(unrefEntry.label, "Unreferenced");
+  assert.equal(unrefEntry.group, "Props and other");
+
+  assert.equal(kctx._kindOfRow({ n: "StartPos", bn: "LostWood_Entrance" }), "marker");
+  assert.equal(kctx._kindOfRow({ n: "StartPos", bn: "EntrancePos" }), "unreferenced");
+  assert.equal(kctx._kindOfRow({ n: "StartPos", bn: "" }), "unreferenced");
+  assert.equal(kctx._kindOfRow({ n: "StartPos", bn: "EntrancePos", links: [{ h: "1" }] }), "marker");
+  assert.equal(kctx._kindOfRow({ n: "DestinationAnchor" }), "unreferenced");
+  assert.equal(kctx._kindOfRow({ n: "DestinationAnchor", groups: [0] }), "marker");
+  assert.equal(kctx._kindOfRow({ n: "Enemy_Wolfos" }), "enemy");
+
+  const appSrc = fs.readFileSync(path.join(pageDir, "app.js"), "utf8");
+  assert.match(appSrc, /k\.group === "Interesting" \|\| k\.id === "marker"/, "Markers, anchors and events is ticked by default");
+});
