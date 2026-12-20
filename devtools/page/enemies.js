@@ -710,14 +710,17 @@ function emCtxOpen(clientX, clientY, x, y) {
       const sel = $("mv-kind"); if (sel && sel.focus) sel.focus();
     }, ro);
     if (typeof GED !== "undefined" && !GED.off && typeof gedGuardToggle === "function") {
+      const editableGuard = r.fill === undefined && !r.draft;
       const gids = emGuardOf(r);
       const curGt = gids.length ? EM.gates.find(g => g.id === gids[0]) : null;
       if (curGt && curGt.id.startsWith("extra/gate_")) {
-        emCtxItem(menu, `Detach from ${curGt.id.replace("extra/", "")}`, () => gedGuardToggle(curGt, r), ro || GED.busy);
+        emCtxItem(menu, `Detach from ${curGt.id.replace("extra/", "")}`, () => gedGuardToggle(curGt, r), !editableGuard || GED.busy);
       } else if (!gids.length) {
         const targetGt = (EM.gsel && EM.gates.find(g => g.id === EM.gsel && g.id.startsWith("extra/gate_")))
           || EM.gates.find(g => g.id.startsWith("extra/gate_"));
-        if (targetGt) emCtxItem(menu, `Attach to ${targetGt.id.replace("extra/", "")}`, () => gedGuardToggle(targetGt, r), ro || GED.busy);
+        if (targetGt && (typeof gedCanGuard !== "function" || gedCanGuard(r, targetGt.id))) {
+          emCtxItem(menu, `Attach to ${targetGt.id.replace("extra/", "")}`, () => gedGuardToggle(targetGt, r), !editableGuard || GED.busy);
+        }
       }
     }
     menu.append(el("div", { className: "ctx-sep" }));

@@ -69,6 +69,14 @@ pub fn take(y: &mut Byml, spot: [f32; 3]) -> Res<Vec<Node>> {
     Ok(found)
 }
 
+fn take_hashes(y: &mut Byml, hs: &[u64]) -> Res<Vec<Node>> {
+    let acts: &mut Vec<Node> = list(y, "Actors")?;
+    let found: Vec<Node> = acts.iter().filter(|a| hash_of(a).is_some_and(|h| hs.contains(&h))).cloned().collect();
+    let got: Vec<u64> = found.iter().filter_map(hash_of).collect();
+    acts.retain(|a| !hash_of(a).is_some_and(|h| got.contains(&h)));
+    Ok(found)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
     Trigger,
@@ -98,70 +106,83 @@ pub fn resolve_with(ys: &Byml, yd: &mut Byml, raws: &[&[u8]], g: &Gate, override
     let mut modes: Vec<Mode> = Vec::new();
     let mut add: Vec<Node> = Vec::new();
     let mut ring: Vec<Node> = Vec::new();
-    if !makes(g) {
+    if makes(g) {
+        let seed: String = format!("{SEED} gate {} guard", g.id);
+        let first: &str = overrides.get(&format!("extra/gate/{:02}/0", g.id)).map(|s| s.as_str()).unwrap_or(&g.new_kind);
+        match first {
+            HAND if g.more.is_empty() => {
+                let (body, hands): (Node, Vec<Node>) = dead_hand_nodes(g.spot, turn(g), raws, &seed);
+                add.push(body.clone());
+                add.extend(hands.iter().cloned());
+                ring = hands;
+                guards.push(body);
+                modes.push(Mode::Trigger);
+            }
+            KNIGHT if g.more.is_empty() => {
+                let n: Node = knight_node(g.spot, turn(g), raws, &seed);
+                add.push(n.clone());
+                guards.push(n);
+                modes.push(Mode::Trigger);
+            }
+            _ => {
+                let spots: Vec<[f32; 3]> = std::iter::once(g.spot).chain(g.more.iter().copied()).collect();
+                for (j, at) in spots.iter().enumerate() {
+                    let s: String = if j == 0 { seed.clone() } else { format!("{seed} {j}") };
+                    let base_k: &str = if j == 0 || g.more_kind.is_empty() { &g.new_kind } else { &g.more_kind };
+                    let k: &str = overrides.get(&format!("extra/gate/{:02}/{j}", g.id)).map(|x| x.as_str()).unwrap_or(base_k);
+                    let mut n: Node = if k == HAND {
+                        let (body, hands): (Node, Vec<Node>) = dead_hand_nodes(*at, turn_from(g, *at), raws, &s);
+                        add.extend(hands.iter().cloned());
+                        ring.extend(hands);
+                        body
+                    } else if k == KNIGHT {
+                        knight_node(*at, turn_from(g, *at), raws, &s)
+                    } else {
+                        let h: u64 = fresh(raws, &s);
+                        let up: f32 = ed::data()?.lifted_at(k, &format!("extra/gate/{:02}/{j}", g.id), f64::from(at[1])) as f32;
+                        actor(k, h, [at[0], up, at[2]], euler(0.0, turn_from(g, *at)))
+                    };
+                    if j == 0 && g.scale != 1.0 && k == g.new_kind {
+                        n.set("Scale", floats([g.scale; 3]));
+                    }
+                    add.push(n.clone());
+                    guards.push(n);
+                    modes.push(Mode::Trigger);
+                }
+                for (j, at) in g.loose.iter().enumerate() {
+                    let h: u64 = fresh(raws, &format!("{seed} loose {j}"));
+                    add.push(actor(KEESE_GUARD, h, *at, euler(0.0, turn_from(g, *at))));
+                }
+            }
+        }
+    }
+    if !g.watched_vanilla.is_empty() {
+        for n in actors(ys).iter().filter(|a| hash_of(a).is_some_and(|h| g.watched_vanilla.contains(&h))) {
+            let owned: bool = hash_of(n).is_some_and(|h| claimed(ys, h));
+            modes.push(if owned { Mode::Never } else { Mode::Always });
+            guards.push(n.clone());
+        }
+        let moved: Vec<Node> = take_hashes(yd, &g.watched_vanilla)?;
+        add.extend(moved.iter().cloned());
+        for n in moved {
+            modes.push(Mode::Always);
+            guards.push(n);
+        }
+    } else if !makes(g) {
         for n in near_guards(ys, g.spot) {
             let owned: bool = hash_of(&n).is_some_and(|h| claimed(ys, h));
             modes.push(if owned { Mode::Never } else { Mode::Always });
             guards.push(n);
         }
         let moved: Vec<Node> = take(yd, g.spot)?;
-        add = moved.clone();
+        add.extend(moved.iter().cloned());
         for n in moved {
             modes.push(Mode::Always);
             guards.push(n);
         }
-        if guards.is_empty() {
-            return Ok(None);
-        }
-        return Ok(Some(Found { guards, modes, add, ring }));
     }
-    let seed: String = format!("{SEED} gate {} guard", g.id);
-    let first: &str = overrides.get(&format!("extra/gate/{:02}/0", g.id)).map(|s| s.as_str()).unwrap_or(&g.new_kind);
-    match first {
-        HAND if g.more.is_empty() => {
-            let (body, hands): (Node, Vec<Node>) = dead_hand_nodes(g.spot, turn(g), raws, &seed);
-            add.push(body.clone());
-            add.extend(hands.iter().cloned());
-            ring = hands;
-            guards.push(body);
-            modes.push(Mode::Trigger);
-        }
-        KNIGHT if g.more.is_empty() => {
-            let n: Node = knight_node(g.spot, turn(g), raws, &seed);
-            add.push(n.clone());
-            guards.push(n);
-            modes.push(Mode::Trigger);
-        }
-        _ => {
-            let spots: Vec<[f32; 3]> = std::iter::once(g.spot).chain(g.more.iter().copied()).collect();
-            for (j, at) in spots.iter().enumerate() {
-                let s: String = if j == 0 { seed.clone() } else { format!("{seed} {j}") };
-                let base_k: &str = if j == 0 || g.more_kind.is_empty() { &g.new_kind } else { &g.more_kind };
-                let k: &str = overrides.get(&format!("extra/gate/{:02}/{j}", g.id)).map(|x| x.as_str()).unwrap_or(base_k);
-                let mut n: Node = if k == HAND {
-                    let (body, hands): (Node, Vec<Node>) = dead_hand_nodes(*at, turn_from(g, *at), raws, &s);
-                    add.extend(hands.iter().cloned());
-                    ring.extend(hands);
-                    body
-                } else if k == KNIGHT {
-                    knight_node(*at, turn_from(g, *at), raws, &s)
-                } else {
-                    let h: u64 = fresh(raws, &s);
-                    let up: f32 = ed::data()?.lifted_at(k, &format!("extra/gate/{:02}/{j}", g.id), f64::from(at[1])) as f32;
-                    actor(k, h, [at[0], up, at[2]], euler(0.0, turn_from(g, *at)))
-                };
-                if j == 0 && g.scale != 1.0 && k == g.new_kind {
-                    n.set("Scale", floats([g.scale; 3]));
-                }
-                add.push(n.clone());
-                guards.push(n);
-                modes.push(Mode::Trigger);
-            }
-            for (j, at) in g.loose.iter().enumerate() {
-                let h: u64 = fresh(raws, &format!("{seed} loose {j}"));
-                add.push(actor(KEESE_GUARD, h, *at, euler(0.0, turn_from(g, *at))));
-            }
-        }
+    if guards.is_empty() {
+        return Ok(None);
     }
     Ok(Some(Found { guards, modes, add, ring }))
 }
@@ -307,8 +328,9 @@ pub(crate) fn guard_souls(d: &ed::Data, g: &Gate, found: &Found, mode: crate::en
     found
         .guards
         .iter()
-        .map(|n| {
-            let over: Option<&str> = if makes(g) { None } else { hash_of(n).and_then(|h| overrides.get(&format!("{h:016x}"))).map(String::as_str) };
+        .enumerate()
+        .map(|(i, n)| {
+            let over: Option<&str> = if found.modes.get(i).copied() == Some(Mode::Trigger) { None } else { hash_of(n).and_then(|h| overrides.get(&format!("{h:016x}"))).map(String::as_str) };
             let k: &str = over.unwrap_or_else(|| text(n, "Gyaml"));
             let s: &String = d.kind(k).filter(|x| !x.soul_exempt).and_then(|x| x.soul.as_ref())?;
             if mode.regional() {
@@ -325,15 +347,20 @@ pub(crate) fn puts_of(g: &Gate, found: &Found, file: &str) -> Res<Vec<Pt>> {
     if !makes(g) {
         return Ok(out);
     }
-    for (j, n) in found.guards.iter().enumerate() {
+    let mut slot: usize = 0;
+    for (i, n) in found.guards.iter().enumerate() {
+        if found.modes.get(i).copied() != Some(Mode::Trigger) {
+            continue;
+        }
         let h: u64 = hash_of(n).ok_or(E::Format("enemy gates: a guard has no hash"))?;
         let mut hs: Vec<u64> = vec![h];
-        if j == 0 {
+        if slot == 0 {
             for r in &found.ring {
                 hs.push(hash_of(r).ok_or(E::Format("enemy gates: a guard ring actor has no hash"))?);
             }
         }
-        out.push(Pt { id: format!("extra/gate/{:02}/{j}", g.id), file: file.to_string(), hashes: hs });
+        out.push(Pt { id: format!("extra/gate/{:02}/{slot}", g.id), file: file.to_string(), hashes: hs });
+        slot += 1;
     }
     Ok(out)
 }

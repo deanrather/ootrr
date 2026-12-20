@@ -69,6 +69,7 @@ pub struct Gate {
     pub shut_in: bool,
     pub beyond_dungeon_door: bool,
     pub zone: Option<([f32; 3], [f32; 3], f32)>,
+    pub watched_vanilla: Vec<u64>,
     pub target: Target,
     pub lock: Lock,
 }
@@ -111,21 +112,32 @@ fn build(d: &ed::Data) -> Res<Vec<Gate>> {
         while let Some(p) = d.placement(&format!("extra/gate/{n:02}/{}", spots.len())) {
             spots.push(f3(p.pos));
         }
+        let mut watched_vanilla: Vec<u64> = Vec::new();
+        let mut first_vanilla_pos: Option<[f32; 3]> = None;
         let mut watched_kind: Option<String> = None;
-        if spots.is_empty() {
-            for gw in &dg.watches {
-                if let Some(p) = d.placement(&gw.placement) {
-                    spots.push(f3(p.pos));
-                    if watched_kind.is_none() && p.source != ed::Source::Vanilla {
-                        watched_kind = Some(p.kind.clone());
+        let has_numbered: bool = !spots.is_empty();
+        for gw in &dg.watches {
+            let Some(p) = d.placement(&gw.placement) else {
+                continue;
+            };
+            if p.source == ed::Source::Vanilla {
+                if let Some(h) = p.hash {
+                    watched_vanilla.push(h);
+                    if first_vanilla_pos.is_none() {
+                        first_vanilla_pos = Some(f3(p.pos));
                     }
+                }
+            } else if !has_numbered {
+                spots.push(f3(p.pos));
+                if watched_kind.is_none() {
+                    watched_kind = Some(p.kind.clone());
                 }
             }
         }
         let own: Option<[f32; 3]> = match &dg.barrier {
-            Some(b) if dg.held || l.guard_kind.is_none() => b.spot,
+            Some(b) if dg.held || l.guard_kind.is_none() => b.spot.or(first_vanilla_pos),
             Some(_) => None,
-            None => l.zone.as_ref().map(|z| f3(z.center)),
+            None => l.zone.as_ref().map(|z| f3(z.center)).or(first_vanilla_pos),
         };
         let (spot, more): (&[f32; 3], &[[f32; 3]]) = match (spots.split_first(), own.as_ref()) {
             (Some((s, m)), _) => (s, m),
@@ -167,6 +179,7 @@ fn build(d: &ed::Data) -> Res<Vec<Gate>> {
             shut_in: dg.shut_in,
             beyond_dungeon_door: dg.beyond_dungeon_door,
             zone: l.zone.as_ref().map(|z| (f3(z.center), [z.half[0] as f32, z.height as f32, z.half[1] as f32], z.yaw as f32)),
+            watched_vanilla,
             target: t.clone(),
             lock: l.clone(),
         });
@@ -627,7 +640,7 @@ mod tests {
         gs().iter().filter(|g| g.target.chest().is_none()).collect()
     }
 
-    static G: std::sync::LazyLock<Gate> = std::sync::LazyLock::new(|| Gate { id: 9, key: "extra/gate_9".to_string(), name: "t".to_string(), map: "T_Child".to_string(), a: [0.0, 5.0, 0.0], b: [6.0, 6.0, 0.0], spot: [3.0, 5.0, 10.0], more: Vec::new(), also: Vec::new(), sink: 0.0, radius: RADIUS, new_kind: "Enemy_New".to_string(), more_kind: String::new(), loose: Vec::new(), scale: 1.0, closed_forest_only: false, held: false, shut_in: false, beyond_dungeon_door: false, zone: None, target: Target::Wall { name: String::new(), map: String::new() }, lock: Lock { kind: gl::Kind::Enemies, guard_kind: None, more_kind: None, zone: None } });
+    static G: std::sync::LazyLock<Gate> = std::sync::LazyLock::new(|| Gate { id: 9, key: "extra/gate_9".to_string(), name: "t".to_string(), map: "T_Child".to_string(), a: [0.0, 5.0, 0.0], b: [6.0, 6.0, 0.0], spot: [3.0, 5.0, 10.0], more: Vec::new(), also: Vec::new(), sink: 0.0, radius: RADIUS, new_kind: "Enemy_New".to_string(), more_kind: String::new(), loose: Vec::new(), scale: 1.0, closed_forest_only: false, held: false, shut_in: false, beyond_dungeon_door: false, zone: None, watched_vanilla: Vec::new(), target: Target::Wall { name: String::new(), map: String::new() }, lock: Lock { kind: gl::Kind::Enemies, guard_kind: None, more_kind: None, zone: None } });
 
     #[test]
     fn a_gate_from_the_editor_parses_and_is_held_out() {
@@ -1064,6 +1077,30 @@ mod tests {
         assert_eq!(f.add.len(), 2);
         let gate5: &Gate = gs().iter().find(|g| g.id == 5).unwrap();
         assert_eq!(gate5.more.len(), 1);
+    }
+
+    #[test]
+    fn feat_watched_vanilla_guards_resolve_exact_hashes_and_mix_with_added_guards() {
+        let ys: Byml = map(vec![foe("Enemy_NearUnwatched", 1, [3.0, 5.0, 10.0], false), foe("Enemy_FarWatched", 2, [40.0, 5.0, 40.0], false)], true);
+        let mut yd: Byml = map(vec![foe("Enemy_DynWatched", 3, [50.0, 5.0, 50.0], false)], false);
+        let pure: Gate = Gate { new_kind: String::new(), watched_vanilla: vec![2, 3], ..G.clone() };
+        let f: Found = resolve(&ys, &mut yd, &[], &pure).unwrap().unwrap();
+        assert_eq!(f.guards.iter().filter_map(hash_of).collect::<Vec<u64>>(), vec![2, 3]);
+        assert_eq!(f.modes, vec![Mode::Always, Mode::Always]);
+        assert_eq!(f.add.iter().filter_map(hash_of).collect::<Vec<u64>>(), vec![3]);
+        assert!(puts_of(&pure, &f, "Banc/T/T_Child_Static.bcett.byml.zs").unwrap().is_empty());
+
+        let mut yd2: Byml = map(vec![foe("Enemy_DynWatched", 3, [50.0, 5.0, 50.0], false)], false);
+        let mixed: Gate = Gate { watched_vanilla: vec![2, 3], ..G.clone() };
+        let fm: Found = resolve(&ys, &mut yd2, &[], &mixed).unwrap().unwrap();
+        assert_eq!(fm.guards.len(), 3);
+        assert_eq!(fm.modes, vec![Mode::Trigger, Mode::Always, Mode::Always]);
+        assert_eq!(text(&fm.guards[0], "Gyaml"), "Enemy_New");
+        assert_eq!(hash_of(&fm.guards[1]), Some(2));
+        assert_eq!(hash_of(&fm.guards[2]), Some(3));
+        let pts: Vec<Pt> = puts_of(&mixed, &fm, "Banc/T/T_Child_Static.bcett.byml.zs").unwrap();
+        assert_eq!(pts.len(), 1);
+        assert_eq!(pts[0].id, "extra/gate/09/0");
     }
 
     #[test]

@@ -1631,3 +1631,74 @@ test("21. moving/deleting enemies rebuilds enemy outline boxes and drawGates con
   assert.ok(dashes.some(d => d.length === 2 && d[0] === 4 && d[1] === 4), "drawGates uses dotted [4, 4] dash for wall-to-zone connector");
   assert.ok(lines > 0);
 });
+
+test("22. feat: unattached vanilla enemies can be attached and detached watch-only while enemies watched by another gate are blocked", async () => {
+  const srv = makeServer({
+    placements: [
+      { id: "v_free", kind: "Enemy_Dekubaba", origin: "vanilla", pos: [0, 0, 0], rot_y: 0, age: "child", room: 0 },
+      { id: "v_taken_vanilla", kind: "Enemy_Keese", origin: "vanilla", pos: [2, 0, 0], rot_y: 0, age: "child", room: 0 },
+      { id: "v_taken_custom", kind: "Enemy_Stalfos", origin: "vanilla", pos: [4, 0, 0], rot_y: 0, age: "child", room: 0 },
+    ],
+    gates: {
+      "extra/gate_01": {
+        map: "KokiriForest",
+        watches: [],
+        wall: { name: "Gate 1", map: "KokiriForest_Child", walls: [[[0, 0, -4], [4, 0, -4]]], held: false },
+      },
+      "extra/gate_02": {
+        map: "KokiriForest",
+        watches: [{ placement: "v_taken_custom", reads: ["Dead", "Logic_Alive"], counted: true }],
+        wall: { name: "Gate 2", map: "KokiriForest_Child", walls: [[[4, 0, -4], [8, 0, -4]]], held: false },
+      },
+      "KokiriForest/room_0": {
+        map: "KokiriForest",
+        watches: [{ placement: "v_taken_vanilla", reads: ["Dead", "Logic_Alive"], counted: true }],
+        targets: [],
+        locks: [],
+      },
+    },
+  });
+  const ctx = loadApp(srv.fetch);
+  seedGateState(ctx, srv);
+  const vFree = ctx.EM.rows.find(r => r.id === "v_free");
+  const vVanilla = ctx.EM.rows.find(r => r.id === "v_taken_vanilla");
+  const vCustom = ctx.EM.rows.find(r => r.id === "v_taken_custom");
+  const gate01 = ctx.EM.gates.find(g => g.id === "extra/gate_01");
+
+  assert.equal(ctx.gedCanGuard(vFree, "extra/gate_01"), true);
+  assert.equal(ctx.gedCanGuard(vVanilla, "extra/gate_01"), false);
+  assert.equal(ctx.gedCanGuard(vCustom, "extra/gate_01"), false);
+  assert.equal(ctx.gedCanGuard(vCustom, "extra/gate_02"), true);
+
+  ctx.GED.mg = "extra/gate_01";
+  await ctx.gedGuardToggle(gate01, vFree);
+  assert.deepEqual(srv.state.gates["extra/gate_01"].watches.map(w => w.placement), ["v_free"]);
+  assert.equal(srv.state.calls.some(c => c.url.startsWith("/api/placements/edit")), false);
+  assert.equal(srv.state.calls.some(c => c.url.startsWith("/api/placements?")), false);
+  assert.deepEqual(Array.from(ctx.emGuards(gate01), r => r.id), ["v_free"]);
+
+  await ctx.gedGuardToggle(gate01, vVanilla);
+  assert.match(ctx.GED.msg, /already watched by KokiriForest\/room_0/);
+  assert.deepEqual(srv.state.gates["extra/gate_01"].watches.map(w => w.placement), ["v_free"]);
+
+  await ctx.undoRun();
+  assert.deepEqual(srv.state.gates["extra/gate_01"].watches, []);
+
+  ctx.EM.gsel = "extra/gate_01";
+  const ptFree = ctx._project(vFree.pos);
+  ctx.emCtxOpen(ptFree[0], ptFree[1], ptFree[0], ptFree[1]);
+  const attachBtn = ctx.$("em-ctx").children.find(b => b.textContent === "Attach to gate_01");
+  assert.ok(attachBtn && !attachBtn.disabled, "unattached vanilla enemy has enabled Attach to gate_01");
+  attachBtn.click();
+  await new Promise(r => setTimeout(r, 0));
+  assert.deepEqual(srv.state.gates["extra/gate_01"].watches.map(w => w.placement), ["v_free"]);
+
+  ctx.emCtxOpen(ptFree[0], ptFree[1], ptFree[0], ptFree[1]);
+  const detachBtn = ctx.$("em-ctx").children.find(b => b.textContent === "Detach from gate_01");
+  assert.ok(detachBtn && !detachBtn.disabled, "attached vanilla enemy has enabled Detach from gate_01");
+
+  const ptTaken = ctx._project(vVanilla.pos);
+  ctx.emCtxOpen(ptTaken[0], ptTaken[1], ptTaken[0], ptTaken[1]);
+  const blockedAttach = ctx.$("em-ctx").children.find(b => b.textContent.startsWith("Attach to "));
+  assert.equal(blockedAttach, undefined, "vanilla enemy already watched by a vanilla gate is not offered Attach");
+});

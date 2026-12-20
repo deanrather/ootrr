@@ -400,7 +400,17 @@ window.addEventListener("keydown", e => {
 
 const GED_READS = ["Dead", "Logic_Alive"];
 const GED_MG = "#00e5ff";
-const gedCanGuard = (r, gid) => !mvReadOnly(r) && (!r.gate || r.gate === gid);
+function gedWatchedBy(id, exceptId) {
+  if (!id) return "";
+  for (const [gid, rec] of Object.entries(GED.recs || {})) {
+    if (gid === exceptId || !rec || !Array.isArray(rec.watches)) continue;
+    if (rec.watches.some(w => (typeof w === "string" ? w : w && w.placement) === id)) return gid;
+  }
+  return "";
+}
+function gedCanGuard(r, gid) {
+  return r.fill === undefined && !r.draft && (!r.gate || r.gate === gid) && !gedWatchedBy(r.id, gid);
+}
 function gedMg() {
   if (!GED.mg) return null;
   const gt = gedSel();
@@ -474,8 +484,9 @@ async function gedGuardToggle(gt, r) {
   const on = !(r.gate === gid || watched);
   if (!gid.startsWith("extra/gate_")) { gedMgSay("Only a custom gate (extra/gate_NN) can have its guards changed here."); return; }
   if (!GED.recs[gid] || !GED.ver) { gedMgSay(GED.off || "This gate's file entry was not read: reload the map."); return; }
-  if (r.fill !== undefined || r.draft) { gedMgSay(`${r.kind} is a preview enemy: only an enemy you added can guard a gate.`); return; }
-  if (on && r.origin === "vanilla") { gedMgSay(`${r.kind} is a vanilla enemy: only an enemy you added can guard a gate.`); return; }
+  if (r.fill !== undefined || r.draft) { gedMgSay(`${r.kind} is a preview enemy: preview enemies can't guard a gate.`); return; }
+  const other = gedWatchedBy(r.id, gid);
+  if (on && other) { gedMgSay(`${r.kind} is already watched by ${other.replace("extra/", "")}.`); return; }
   if (r.gate && r.gate !== gid) { gedMgSay(`${r.kind} already guards ${r.gate.replace("extra/", "")}: manage that gate to release it first.`); return; }
   const label = on ? `made ${r.kind} a guard of ${name}` : `took ${r.kind} off ${name}`;
   GED.busy = true; EM.busy = true; GED.msg = `Saving: ${label}...`; emInfo(); touch();
@@ -483,21 +494,32 @@ async function gedGuardToggle(gt, r) {
   try {
     const gj = await get("/api/gates?map=" + encodeURIComponent(base)), cur = gj.gates[gid];
     if (!cur) throw new Error(`gate ${gid} is no longer in the gate file`);
-    const pj = await get("/api/placements?map=" + encodeURIComponent(base)), old = pj.placements.find(x => x.id === r.id);
-    if (!old) throw new Error(`enemy ${r.id} is no longer in the file`);
-    if (on && old.gate && old.gate !== gid) throw new Error(`${r.kind} now guards ${old.gate}`);
+    if (on) {
+      for (const [ogid, orec] of Object.entries(gj.gates || {})) {
+        if (ogid !== gid && orec && Array.isArray(orec.watches) && orec.watches.some(w => w && w.placement === r.id)) {
+          throw new Error(`${r.kind} is already watched by ${ogid}`);
+        }
+      }
+    }
     const curWatched = Array.isArray(cur.watches) && cur.watches.some(w => w && w.placement === r.id);
-    if (!on && old.gate && old.gate !== gid) throw new Error(`${r.kind} now guards ${old.gate}`);
-    if (!on && old.gate !== gid && !curWatched) throw new Error(`${r.kind} no longer guards ${name}`);
     const watches = (cur.watches || []).filter(w => w.placement !== r.id);
     if (on) watches.push({ placement: r.id, reads: GED_READS.slice(), counted: true });
-    const touchPlacement = on || old.gate === gid;
-    if (touchPlacement) {
-      first = await gedPlacementWrite(r.id, on, gid, pj.version, pj.revs[r.id]);
-      const br = EM.baseRows.find(x => x.id === r.id);
-      if (br) { if (on) br.gate = gid; else delete br.gate; }
-      if (on) r.gate = gid; else delete r.gate;
-      emSyncRows();
+    if (r.origin === "vanilla") {
+      if (!on && !curWatched) throw new Error(`${r.kind} no longer guards ${name}`);
+    } else {
+      const pj = await get("/api/placements?map=" + encodeURIComponent(base)), old = pj.placements.find(x => x.id === r.id);
+      if (!old) throw new Error(`enemy ${r.id} is no longer in the file`);
+      if (on && old.gate && old.gate !== gid) throw new Error(`${r.kind} now guards ${old.gate}`);
+      if (!on && old.gate && old.gate !== gid) throw new Error(`${r.kind} now guards ${old.gate}`);
+      if (!on && old.gate !== gid && !curWatched) throw new Error(`${r.kind} no longer guards ${name}`);
+      const touchPlacement = on || old.gate === gid;
+      if (touchPlacement) {
+        first = await gedPlacementWrite(r.id, on, gid, pj.version, pj.revs[r.id]);
+        const br = EM.baseRows.find(x => x.id === r.id);
+        if (br) { if (on) br.gate = gid; else delete br.gate; }
+        if (on) r.gate = gid; else delete r.gate;
+        emSyncRows();
+      }
     }
     let second = null;
     try {
@@ -558,7 +580,7 @@ function gedMgDraw(F, g) {
   for (const r of EM.rows) {
     if (!emShown(r) || !gedCanGuard(r, gt.id)) continue;
     const p = project(F, r.pos); if (!p) continue;
-    if (r.gate === gt.id) {
+    if (r.gate === gt.id || (typeof emWatchHas === "function" && emWatchHas(gt, r.id))) {
       g.fillStyle = GED_MG + "55"; g.strokeStyle = GED_MG; g.lineWidth = 3.5 * k;
       g.beginPath(); g.arc(p[0], p[1], 13 * k, 0, 7); g.fill(); g.stroke();
     } else {
@@ -676,11 +698,11 @@ function gedGuardControls(gt, box) {
   box.append(el("div", { className: "soft", id: "ged-guard-list", textContent: gs.length ? `Guard placements: ${gs.map(r => `${r.kind} (${r.id})`).join(", ")}` : "Guard placements: none" }));
   const w = rec.watches || [];
   box.append(el("div", { className: "soft", id: "ged-guard-watches", textContent: `Watched by the gate: ${w.length ? w.map(x => x.placement).join(", ") : "nothing"}` }));
-  const b = el("button", { id: "ged-mg", textContent: on ? "Done managing guards" : "Manage guards", disabled: GED.busy || !custom, title: custom ? "Click an enemy you added to make it a guard of this gate, or to release it. Esc ends." : "Only a custom gate can have its guards changed here" });
+  const b = el("button", { id: "ged-mg", textContent: on ? "Done managing guards" : "Manage guards", disabled: GED.busy || !custom, title: custom ? "Click an added or unattached vanilla enemy to make it a guard of this gate, or to release it. Esc ends." : "Only a custom gate can have its guards changed here" });
   b.addEventListener("click", () => {
     if (on) { gedMgOff("Stopped managing guards."); return; }
     gedAddOff(); EM.sel = new Set(); mvClear();
-    GED.mg = gt.id; GED.msg = "Click an enemy you added to make it a guard of this gate; click a guard (blue ring) to release it. Vanilla enemies can't be guards. Esc ends.";
+    GED.mg = gt.id; GED.msg = "Click an added or unattached vanilla enemy to make it a guard of this gate; click a guard (blue ring) to release it. Esc ends.";
     emShow(); emInfo(); touch();
   });
   box.append(el("div", { style: "margin-top:4px" }, b));
