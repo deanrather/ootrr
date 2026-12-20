@@ -48,13 +48,18 @@ pub const BARE: &[&str] = &[
     "Enemy_C_PoeSharp",
     "Enemy_C_PoeBig",
     "Enemy_C_DeadHandSolo",
+    "Enemy_C_DeadHandHand",
 ];
 pub const LEEVER: &str = lv::SMALL_CLASS;
 pub const EXTRA_KEYS: &[&str] = &["Presence", "IsPhysicsStable"];
 pub const MAX_BANC_ACTORS: usize = 4_600;
 
+fn has_dead_hand_hands(kind: &str) -> bool {
+    kind == enc::HAND || kind == dh::MOB_CLASS
+}
+
 pub fn spawn_slots(kind: &str) -> usize {
-    if kind == dh::CLASS {
+    if kind == dh::CLASS || kind == dh::HAND_CLASS {
         return 1;
     }
     match crate::custom_enemies::origin(kind) {
@@ -779,7 +784,7 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
                     }
                     rails.entry(into).or_default().push(rail);
                 }
-                if p.to == enc::HAND && p.from != enc::HAND {
+                if has_dead_hand_hands(&p.to) && p.from != enc::HAND {
                     let mut at: [f32; 3] = pos(&n).unwrap_or([0.0; 3]);
                     if !pointed && matches!(fate, Fate::Kept | Fate::Stayed) {
                         if let Some(drop) = ed::data()?.placement(&p.id).and_then(|pl| pl.spot.as_ref()).and_then(|sp| sp.floor_drop).filter(|&v| v > 0.0) {
@@ -993,7 +998,7 @@ fn never_present() -> Nd {
 }
 
 fn wire_dead_hand_aigroups(rf: &mut Rf, have: Hv, picks: &[Pk], outs: &mut Vec<Ot>) -> Res<()> {
-    let bodies: Vec<u64> = picks.iter().filter(|p| p.to == enc::HAND && p.from != enc::HAND).map(|p| p.hash).collect();
+    let bodies: Vec<u64> = picks.iter().filter(|p| has_dead_hand_hands(&p.to) && p.from != enc::HAND).map(|p| p.hash).collect();
     if bodies.is_empty() {
         return Ok(());
     }
@@ -1226,7 +1231,7 @@ pub fn write_extras_put_with_notes(rf: &mut Rf, have: Hv, adds: &[Ad], notes: &m
                 slots += cost;
                 let at: [f32; 3] = [a.pos[0] as f32, a.pos[1] as f32, a.pos[2] as f32];
                 let yaw: f32 = a.rot_y as f32;
-                if a.kind == enc::HAND {
+                if has_dead_hand_hands(&a.kind) {
                     let bh: u64 = fresh(&mut seen, &mut rng);
                     let rm: Option<i32> = a.room.map(|r| r as i32);
                     let mut body: Nd = am::actor(&a.kind, bh, at, [0.0; 3]);

@@ -144,6 +144,10 @@ fn step_mut<'a>(at: &'a mut Nd, s: &str, path: &str) -> Result<&'a mut Nd, Refus
                 .map(|e| &mut e.1)
                 .ok_or_else(|| bad(Kind::DataPath, format!("{path}: no value named {s}"), path))
         }
+        Nd::Arr(a) => a
+            .iter_mut()
+            .find(|e| e.get("BBKey").and_then(Nd::as_str) == Some(s))
+            .ok_or_else(|| bad(Kind::DataPath, format!("{path}: no blackboard entry named {s}"), path)),
         other => Err(bad(Kind::DataPath, format!("{path}: {s} sits under {}, not a group of values", shown(other)), path)),
     }
 }
@@ -156,7 +160,7 @@ pub fn change(root: &mut Nd, path: &str, mode: Mode, to: Option<&J>) -> Result<O
     let mut at: &mut Nd = root;
     for s in walk {
         at = step_mut(at, s, path)?;
-        if !matches!(at, Nd::Map(_) | Nd::Hash(_)) {
+        if !matches!(at, Nd::Map(_) | Nd::Hash(_) | Nd::Arr(_)) {
             return Err(bad(Kind::DataPath, format!("{path}: {s} is {}, not a group of values", shown(at)), path));
         }
     }

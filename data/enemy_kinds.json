@@ -2006,6 +2006,110 @@
     "holds_item": true,
     "dies": "respawns_on_load"
   },
+  "Enemy_C_DeadHandHand": {
+    "name": "Custom Dead Hand's Hand",
+    "rank": 2,
+    "source": "custom",
+    "type": "ordinary",
+    "base": "Enemy_DeadHand_Hand",
+    "family": "DeadHand",
+    "soul": "Dead_Hand",
+    "can_kill": "can_kill_dead_hand",
+    "dies_by_sword": true,
+    "dies_by_bomb": null,
+    "dies_by_boomerang": null,
+    "dies_by_stick": false,
+    "dies_by_slingshot": null,
+    "dies_by_hammer": true,
+    "dies_by_dins_fire": null,
+    "dies_by_hookshot": null,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
+    "movement": null,
+    "anchors": [
+      "floor"
+    ],
+    "body": {
+      "radius": 0.18,
+      "height": 2.5,
+      "rise": 0.0
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 0.18,
+      "headroom": 2.5
+    },
+    "enters_voids": null,
+    "spawns_alone": true,
+    "companions": [],
+    "max_per_room": 100,
+    "joint_count": 18,
+    "drops": null,
+    "outputs": [
+      "Dead",
+      "Logic_Alive"
+    ],
+    "soul_exempt": false,
+    "can_be_randomly_placed": true,
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
+  },
+  "Enemy_C_DeadHandMob": {
+    "name": "Custom Dead Hand (Mob)",
+    "rank": 6,
+    "source": "custom",
+    "type": "miniboss",
+    "base": "Enemy_DeadHand",
+    "family": "DeadHand",
+    "soul": "Dead_Hand",
+    "can_kill": "can_kill_dead_hand",
+    "dies_by_sword": true,
+    "dies_by_bomb": null,
+    "dies_by_boomerang": null,
+    "dies_by_stick": false,
+    "dies_by_slingshot": null,
+    "dies_by_hammer": true,
+    "dies_by_dins_fire": null,
+    "dies_by_hookshot": null,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
+    "movement": null,
+    "anchors": [
+      "floor"
+    ],
+    "body": {
+      "radius": 1.0,
+      "height": 3.0,
+      "rise": 0.0
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 1.0,
+      "headroom": 3.0
+    },
+    "enters_voids": null,
+    "enters_water": true,
+    "enters_water_note": "floats weirdly near water (the user)",
+    "spawns_alone": false,
+    "companions": [
+      "Enemy_DeadHand_Hand"
+    ],
+    "max_per_room": 2,
+    "joint_count": 117,
+    "drops": "Drop_Enemy_MagicJar_01",
+    "outputs": [
+      "Dead",
+      "Logic_Alive"
+    ],
+    "soul_exempt": false,
+    "can_be_randomly_placed": true,
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
+  },
   "Enemy_C_DeadHandSolo": {
     "name": "Custom Dead Hand (Solo)",
     "rank": 6,

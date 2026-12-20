@@ -910,6 +910,146 @@
         "hand_tuned": true
       }
     },
+    "Enemy_C_DeadHandHand": {
+      "XS": {
+        "actor": "Enemy_C_XS_DeadHandHand",
+        "scale": 0.475,
+        "hp_mult": 0.475,
+        "damage_mult": 0.64,
+        "speed_mult": 1.398,
+        "turn_speed_mult": 1.398,
+        "attack_interval_mult": 0.715,
+        "sight_mult": 0.8,
+        "overrides": {
+          "color_frame": null,
+          "hp": null,
+          "damage": null,
+          "pins": {}
+        },
+        "hand_tuned": true
+      },
+      "S": {
+        "actor": "Enemy_C_S_DeadHandHand",
+        "scale": 0.646,
+        "hp_mult": 0.646,
+        "damage_mult": 0.769,
+        "speed_mult": 1.217,
+        "turn_speed_mult": 1.217,
+        "attack_interval_mult": 0.821,
+        "sight_mult": 0.877,
+        "overrides": {
+          "color_frame": null,
+          "hp": null,
+          "damage": null,
+          "pins": {}
+        },
+        "hand_tuned": true
+      },
+      "L": {
+        "actor": "Enemy_C_L_DeadHandHand",
+        "scale": 1.104,
+        "hp_mult": 1.104,
+        "damage_mult": 1.061,
+        "speed_mult": 0.956,
+        "turn_speed_mult": 0.956,
+        "attack_interval_mult": 1.046,
+        "sight_mult": 1.03,
+        "overrides": {
+          "color_frame": null,
+          "hp": null,
+          "damage": null,
+          "pins": {}
+        },
+        "hand_tuned": true
+      },
+      "XL": {
+        "actor": "Enemy_C_XL_DeadHandHand",
+        "scale": 1.376,
+        "hp_mult": 1.376,
+        "damage_mult": 1.211,
+        "speed_mult": 0.866,
+        "turn_speed_mult": 0.866,
+        "attack_interval_mult": 1.154,
+        "sight_mult": 1.1,
+        "overrides": {
+          "color_frame": null,
+          "hp": null,
+          "damage": null,
+          "pins": {}
+        },
+        "hand_tuned": true
+      }
+    },
+    "Enemy_C_DeadHandMob": {
+      "XS": {
+        "actor": "Enemy_C_XS_DeadHandMob",
+        "scale": 0.475,
+        "hp_mult": 0.475,
+        "damage_mult": 0.64,
+        "speed_mult": 1.398,
+        "turn_speed_mult": 1.398,
+        "attack_interval_mult": 0.715,
+        "sight_mult": 0.8,
+        "overrides": {
+          "color_frame": null,
+          "hp": null,
+          "damage": null,
+          "pins": {}
+        },
+        "hand_tuned": true
+      },
+      "S": {
+        "actor": "Enemy_C_S_DeadHandMob",
+        "scale": 0.646,
+        "hp_mult": 0.646,
+        "damage_mult": 0.769,
+        "speed_mult": 1.217,
+        "turn_speed_mult": 1.217,
+        "attack_interval_mult": 0.821,
+        "sight_mult": 0.877,
+        "overrides": {
+          "color_frame": null,
+          "hp": null,
+          "damage": null,
+          "pins": {}
+        },
+        "hand_tuned": true
+      },
+      "L": {
+        "actor": "Enemy_C_L_DeadHandMob",
+        "scale": 1.104,
+        "hp_mult": 1.104,
+        "damage_mult": 1.061,
+        "speed_mult": 0.956,
+        "turn_speed_mult": 0.956,
+        "attack_interval_mult": 1.046,
+        "sight_mult": 1.03,
+        "overrides": {
+          "color_frame": null,
+          "hp": null,
+          "damage": null,
+          "pins": {}
+        },
+        "hand_tuned": true
+      },
+      "XL": {
+        "actor": "Enemy_C_XL_DeadHandMob",
+        "scale": 1.376,
+        "hp_mult": 1.376,
+        "damage_mult": 1.211,
+        "speed_mult": 0.866,
+        "turn_speed_mult": 0.866,
+        "attack_interval_mult": 1.154,
+        "sight_mult": 1.1,
+        "overrides": {
+          "color_frame": null,
+          "hp": null,
+          "damage": null,
+          "pins": {}
+        },
+        "hand_tuned": true
+      }
+    },
     "Enemy_C_DeadHandSolo": {
       "XS": {
         "actor": "Enemy_C_XS_DeadHandSolo",

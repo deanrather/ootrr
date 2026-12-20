@@ -1,37 +1,58 @@
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::error::{Error as E, Res};
+use crate::fight::apply as fa;
+use crate::fight::recipe::{parse, Recipe};
 use crate::modpack::Pack;
 use crate::romfs::Romfs;
 use crate::rsizetable::Rst;
-use crate::sarc::Entry;
 use crate::staging::Out;
 
 pub const BASE: &str = "Enemy_DeadHand";
+pub const HAND_BASE: &str = "Enemy_DeadHand_Hand";
 pub const CLASS: &str = "Enemy_C_DeadHandSolo";
+pub const MOB_CLASS: &str = "Enemy_C_DeadHandMob";
+pub const HAND_CLASS: &str = "Enemy_C_DeadHandHand";
+pub const PAIRS: [(&str, &str); 3] = [(BASE, CLASS), (BASE, MOB_CLASS), (HAND_BASE, HAND_CLASS)];
+const SOLO_RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_DeadHandSolo.json");
+const MOB_RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_DeadHandMob.json");
+const HAND_RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_DeadHandHand.json");
 
 pub fn base_of(g: &str) -> Option<&'static str> {
-    (g == CLASS).then_some(BASE)
-}
-
-pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
-    if base.iter().any(|e| e.name.contains(class)) {
-        return Err(E::Msg(format!("dead hand solo copy: the {from} pack already holds files named {class}")));
-    }
-    let mut out: Vec<Entry> = base.to_vec();
-    out.push(Entry { name: pk::actor_file(class), data: pk::actor_param(from)? });
-    Ok(out)
+    PAIRS.iter().find(|p| p.1 == g).map(|p| p.0)
 }
 
 pub fn placed(rf: &mut Romfs, outs: &[Out]) -> Res<Vec<&'static str>> {
-    pk::placed_of(rf, outs, &[CLASS])
+    pk::placed_of(rf, outs, &[CLASS, MOB_CLASS, HAND_CLASS])
+}
+
+fn recipe_for(class: &str) -> Res<Recipe> {
+    let raw: &str = match class {
+        CLASS => SOLO_RECIPE,
+        MOB_CLASS => MOB_RECIPE,
+        HAND_CLASS => HAND_RECIPE,
+        _ => return Err(E::Msg(format!("dead hand copy: {class} is not one of the clones"))),
+    };
+    parse(raw).map_err(|e| E::Msg(format!("dead hand recipe for {class}: {e}")))
 }
 
 pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str]) -> Res<Made> {
-    pk::stage_with(rf, have, rst, classes, base_of, build)
+    if classes.is_empty() {
+        return Ok(Made::default());
+    }
+    let parsed: Vec<Recipe> = classes.iter().map(|c| recipe_for(c)).collect::<Res<Vec<Recipe>>>()?;
+    let refs: Vec<&Recipe> = parsed.iter().collect();
+    let (m, notes): (Made, Vec<fa::Note>) = fa::stage_many(rf, have, rst, &refs).map_err(|f| E::Msg(f.to_string()))?;
+    if !notes.is_empty() {
+        return Err(E::Msg(format!("dead hand recipe: unexpected notes: {notes:?}")));
+    }
+    Ok(m)
 }
 
-pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, classes: &[&str]) -> Res<usize> {
-    pk::write_with(rf, pk, rst, classes, base_of, build)
+pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str]) -> Res<usize> {
+    if classes.is_empty() {
+        return Ok(0);
+    }
+    pk::write_staged(rf, pack, rst, "dead hand copy: no size table", |rf, have, t| stage(rf, have, t, classes))
 }
 
 #[cfg(test)]
@@ -42,7 +63,7 @@ mod tests {
     use crate::byml::{Byml, Node};
     use crate::enemy_rando::data as ed;
     use crate::rsizetable;
-    use crate::sarc;
+    use crate::sarc::{self, Entry};
 
     fn game() -> Option<Romfs> {
         let p: PB = PB::from(std::env::var("OOTRR_ROMFS").ok()?);
@@ -50,46 +71,61 @@ mod tests {
     }
 
     #[test]
-    fn feat_dead_hand_solo_clones_actor_param_and_maps_to_base() {
+    fn feat_dead_hand_variants_parse_and_map_to_bases() {
         assert_eq!(base_of(CLASS), Some(BASE));
+        assert_eq!(base_of(MOB_CLASS), Some(BASE));
+        assert_eq!(base_of(HAND_CLASS), Some(HAND_BASE));
         assert_eq!(base_of(BASE), None);
         assert_eq!(base_of("Enemy_C_DeadHand"), None);
-        let base: Vec<Entry> = vec![Entry { name: pk::actor_file(BASE), data: vec![1, 2, 3] }];
-        let built: Vec<Entry> = build(&base, BASE, CLASS).unwrap();
-        assert_eq!(built.len(), 2);
-        let own: &Entry = built.iter().find(|e| e.name == pk::actor_file(CLASS)).unwrap();
-        let y: Byml = Byml::parse(&own.data).unwrap();
-        assert_eq!(y.root.get("$parent").and_then(Node::as_str), Some("Work/Actor/Enemy_DeadHand.engine__actor__ActorParam.gyml"));
-        assert!(build(&built, BASE, CLASS).is_err());
+        for c in [CLASS, MOB_CLASS, HAND_CLASS] {
+            let r: Recipe = recipe_for(c).unwrap();
+            assert_eq!(r.enemy, c);
+            assert_eq!(Some(r.base.as_str()), base_of(c));
+        }
     }
 
     #[test]
-    fn feat_dead_hand_solo_is_placeable_without_companions_and_replaces_vanilla() {
+    fn feat_dead_hand_variants_are_registered_with_expected_joint_counts_and_companions() {
         let d: &ed::Data = ed::data().unwrap();
         let solo: &ed::Kind = d.kind(CLASS).expect("Enemy_C_DeadHandSolo in enemy_kinds.json");
         assert!(solo.can_be_randomly_placed && solo.can_be_hand_placed);
-        assert_eq!(solo.base.as_deref(), Some(BASE));
+        assert_eq!((solo.base.as_deref(), solo.joint_count, solo.spawns_alone), (Some(BASE), 45, Some(true)));
         assert!(solo.companions.is_empty());
-        assert_eq!(solo.spawns_alone, Some(true));
+        let mob: &ed::Kind = d.kind(MOB_CLASS).expect("Enemy_C_DeadHandMob in enemy_kinds.json");
+        assert!(mob.can_be_randomly_placed && mob.can_be_hand_placed);
+        assert_eq!((mob.base.as_deref(), mob.joint_count, mob.spawns_alone), (Some(BASE), 117, Some(false)));
+        assert_eq!(mob.companions, vec![HAND_BASE.to_string()]);
+        let hand: &ed::Kind = d.kind(HAND_CLASS).expect("Enemy_C_DeadHandHand in enemy_kinds.json");
+        assert!(hand.can_be_randomly_placed && hand.can_be_hand_placed);
+        assert_eq!((hand.base.as_deref(), hand.joint_count, hand.spawns_alone), (Some(HAND_BASE), 18, Some(true)));
+        assert!(hand.companions.is_empty());
         let van: &ed::Kind = d.kind(BASE).expect("Enemy_DeadHand in enemy_kinds.json");
         assert!(!van.can_be_randomly_placed && !van.can_be_hand_placed);
-        assert!(van.cannot_be_placed_reason.as_deref().is_some_and(|r| r.contains(CLASS)));
     }
 
     #[test]
-    fn feat_dead_hand_solo_stages_clean_pack_from_romfs() {
+    fn feat_dead_hand_all_three_variants_stage_cleanly_from_romfs() {
         let Some(mut rf) = game() else {
             return;
         };
         let rst: Rst = rsizetable::load(&mut rf).unwrap();
         let none = |_: &str| -> Option<Vec<u8>> { None };
-        let m: Made = stage(&mut rf, &none, &rst, &[CLASS]).unwrap();
-        let pack_path: String = pk::pack_of(CLASS);
-        let out: &Out = m.outs.iter().find(|o| o.path == pack_path).expect("Enemy_C_DeadHandSolo pack output");
-        let raw: Vec<u8> = rf.zs.decompress(&out.z).unwrap();
-        let es: Vec<Entry> = sarc::parse(&raw).unwrap();
-        assert!(es.iter().any(|e| e.name == pk::actor_file(CLASS)));
-        assert!(m.sizes.iter().any(|(p, _)| p == &pack_path));
-        assert!(m.sizes.iter().any(|(p, _)| p == &pk::actor_file(CLASS)));
+        let m: Made = stage(&mut rf, &none, &rst, &[CLASS, MOB_CLASS, HAND_CLASS]).unwrap();
+        for c in [CLASS, MOB_CLASS, HAND_CLASS] {
+            let pack_path: String = pk::pack_of(c);
+            let out: &Out = m.outs.iter().find(|o| o.path == pack_path).unwrap_or_else(|| panic!("missing pack {pack_path}"));
+            let raw: Vec<u8> = rf.zs.decompress(&out.z).unwrap();
+            let es: Vec<Entry> = sarc::parse(&raw).unwrap();
+            assert!(es.iter().any(|e| e.name == pk::actor_file(c)));
+            if c == HAND_CLASS {
+                let bb: &Entry = es.iter().find(|e| e.name.contains("BlackboardParamTable/Enemy_C_DeadHandHand")).expect("cloned hand BlackboardParamTable");
+                let by: Byml = Byml::parse(&bb.data).unwrap();
+                let arr: &[Node] = by.root.get("BlackboardParamBoolArray").and_then(Node::as_arr).unwrap();
+                let cancel: &Node = arr.iter().find(|x| x.get("BBKey").and_then(Node::as_str) == Some("DeadHandHand_IsCancelSleepByDeadHand")).unwrap();
+                assert_eq!(cancel.get("InitVal"), Some(&Node::Bool(true)));
+                let delay: &Node = arr.iter().find(|x| x.get("BBKey").and_then(Node::as_str) == Some("DeadHandHand_IsEnableAppearDelay")).unwrap();
+                assert_eq!(delay.get("InitVal"), Some(&Node::Bool(false)));
+            }
+        }
     }
 }

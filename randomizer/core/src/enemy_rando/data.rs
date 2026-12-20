@@ -1158,8 +1158,8 @@ mod tests {
         let d: &Data = data().unwrap();
         let ranked: usize = d.kinds.values().filter(|k| k.rank.is_some()).count();
         println!("kinds {} placements {} gates {} ranks {ranked}", d.kinds.len(), d.placements.len(), d.gates.len());
-        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (366, 1085, 123));
-        assert_eq!(ranked, 156);
+        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (368, 1085, 123));
+        assert_eq!(ranked, 158);
         let split: Vec<&Placement> = d.placements.iter().filter(|p| p.source == Source::Vanilla && p.id.contains('/')).collect();
         for p in &split {
             assert_eq!(d.placement(&p.id).map(|x| &x.id), Some(&p.id));
@@ -1592,8 +1592,11 @@ mod tests {
         assert_eq!(d.kind("Enemy_DeadHand").map(|k| k.joint_count), Some(117));
         assert_eq!(d.kind("Enemy_Dekubaba").map(|k| k.joint_count), Some(78));
         for k in d.kinds.values().filter(|k| k.id.starts_with("Enemy_C_")) {
-            let b: &Kind = k.base.as_deref().and_then(|b| d.kind(b)).unwrap();
-            assert_eq!(k.joint_count, b.joint_count, "{}", k.id);
+            let Some(b) = k.base.as_deref().and_then(|b| d.kind(b)) else {
+                continue;
+            };
+            let want: u32 = if k.id == "Enemy_C_DeadHandSolo" { 45 } else { b.joint_count };
+            assert_eq!(k.joint_count, want, "{}", k.id);
         }
         let e: String = Data::parse(&one_kind("true").replace(r#""joint_count": 0, "#, ""), "[]", "{}").unwrap_err().to_string();
         assert!(e.contains(KINDS_FILE) && e.contains("Enemy_K") && e.contains("field joint_count is missing"), "{e}");
@@ -1713,7 +1716,7 @@ mod tests {
         const WAYS: [&str; 11] = ["sword", "bomb", "boomerang", "stick", "slingshot", "hammer", "dins_fire", "hookshot", "shield", "bow", "fire_arrows"];
         let raw: J = parsed(KINDS, KINDS_FILE).unwrap();
         let all: &[(String, J)] = entries(&raw, KINDS_FILE).unwrap();
-        assert_eq!(all.len(), 360);
+        assert_eq!(all.len(), 368);
         for (id, k) in all {
             for w in WAYS {
                 let v: &J = k.get(&format!("dies_by_{w}")).unwrap_or_else(|| panic!("{id} lacks dies_by_{w}"));

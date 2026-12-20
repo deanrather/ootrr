@@ -842,7 +842,7 @@ mod tests {
             "Enemy_C_BeamosLongRange" => ce::beamos::stage(rf, &none, rst),
             "Enemy_C_BigOcto" => ce::big_octo::stage(rf, &none, rst, one),
             "Enemy_C_DarkLink" => ce::darklink::stage(rf, &none, rst),
-            "Enemy_C_DeadHandSolo" => ce::dead_hand::stage(rf, &none, rst, one),
+            k if k.starts_with("Enemy_C_DeadHand") => ce::dead_hand::stage(rf, &none, rst, one),
             "Enemy_C_Dodongo" => ce::dodongo::stage(rf, &none, rst),
             "Enemy_C_FlareDancer" => ce::flare_dancer::stage(rf, &none, rst),
             "Enemy_C_FloormasterMini" => ce::floormaster_mini::stage(rf, &none, rst),
