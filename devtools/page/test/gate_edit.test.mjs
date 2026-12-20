@@ -1702,3 +1702,40 @@ test("22. feat: unattached vanilla enemies can be attached and detached watch-on
   const blockedAttach = ctx.$("em-ctx").children.find(b => b.textContent.startsWith("Attach to "));
   assert.equal(blockedAttach, undefined, "vanilla enemy already watched by a vanilla gate is not offered Attach");
 });
+
+test("23. feat: Ctrl+C / Ctrl+V copies and pastes selected enemies and Backspace deletes them", async () => {
+  const srv = makeServer({
+    placements: [
+      { id: "p1", kind: "Enemy_Stalfos", origin: "hand", pos: [1, 0, 2], rot_y: 0.5, age: "child", room: 0 },
+    ],
+    gates: {},
+  });
+  let seq = 2;
+  const wrappedFetch = async (url, init) => {
+    if (url === "/api/enemies/place") {
+      const b = JSON.parse(init.body);
+      const rec = { id: `p${seq++}`, kind: b.kind, origin: "hand", pos: b.pos, rot_y: b.rot_y || 0, age: "child", room: 0, _rev: `rev-p${seq}` };
+      srv.state.placements.push(rec);
+      return { ok: true, status: 200, json: async () => ({ record: rec, rev: rec._rev }) };
+    }
+    return srv.fetch(url, init);
+  };
+  const ctx = loadApp(wrappedFetch);
+  seedGateState(ctx, srv);
+  ctx.MV.map = "KokiriForest_Child";
+  ctx.MV.picked = new Set(["p1"]);
+
+  ctx._dom.windowObj.dispatchEvent({ type: "keydown", ctrlKey: true, key: "c" });
+  assert.equal(ctx.MV.clip.length, 1);
+  assert.equal(ctx.MV.clip[0].kind, "Enemy_Stalfos");
+
+  ctx._dom.windowObj.dispatchEvent({ type: "keydown", ctrlKey: true, key: "v" });
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(ctx.EM.baseRows.length, 2, "Ctrl+V pastes a copy of the selected enemy");
+
+  const pasted = ctx.EM.baseRows.find(r => r.id !== "p1");
+  ctx.MV.picked = new Set([pasted.id]);
+  ctx._dom.windowObj.dispatchEvent({ type: "keydown", key: "Backspace" });
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(ctx.EM.baseRows.length, 1, "Backspace deletes the selected enemy");
+});
