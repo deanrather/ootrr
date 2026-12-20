@@ -24,7 +24,6 @@ export const SCORES = [
   { id: "difficulty", label: "Difficulty", shapes: FLAME, tiers: ["Vanilla", "Mild", "Spicy", "Brutal", "Nightmare", "Inferno"] },
 ];
 const TOP = 999;
-const PLANDO = { randomness: -100 };
 const TIER_TOPS = [0, 30, 70, 110, 159];
 
 function svg(shapes) {
@@ -77,7 +76,11 @@ function scaled(n, most) {
 export function totals(schema, vals, plando = false) {
   const eff = effective(schema, vals);
   const on = schema.settings.filter((s) => s.scores && enabled(s, eff));
-  return Object.fromEntries(SCORES.map(({ id }) => [id, scaled(on.reduce((n, s) => n + score_of(s, eff[s.id], id), plando ? PLANDO[id] || 0 : 0), schema.score_most[id])]));
+  const calc = (id) => scaled(on.reduce((n, s) => n + score_of(s, eff[s.id], id), 0), schema.score_most[id]);
+  return {
+    randomness: plando ? 0 : eff.logic_rules === "no_logic" ? TOP : calc("randomness"),
+    difficulty: eff.damage_taken === "god" ? 0 : calc("difficulty"),
+  };
 }
 
 export function tier(kind, n) {

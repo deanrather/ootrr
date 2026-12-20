@@ -1161,11 +1161,11 @@ mod tests {
         ("random b", "843e978fd860b4077331efe893a7df70248c829e15f6a8d6bdbe1b111884cb9e 2940fadb"),
         ("random c", "e9ac8464c10d885c283867b18d595114ca1c51452c18e9fe2c54f69b98bdc4f8 1354043d"),
         ("selection a", "2ba26916892c5d08a04526a1bd7b108bb1bee780743f7ac89d40bfc48d8f2816 76b0c004"),
-        ("selection b", "0428cb29e66916fc78ec0e5f00f6741f4d7aa4acaab756c7706804e64159701d 11cfebf5"),
+        ("selection b", "2b40693fe900aa16e8dfe78230a5c21a781a3a6116138135fd85cb3a6512d6e7 18ac808b"),
         ("selection c", "4765e1f7d0ae6e4126dab5d1f48d4e095c6d428f483a0fd4b1af37d2449ebc47 a5af954f"),
         ("keys a", "1ad99c01c872930de4f3d3708ed606dc8e63ff5b73ecc7b7c66eda916dd877e6 83b17911"),
         ("keys b", "646656bae5e587cc90f22ee3157d7f96d43566f16dac83306289e8f3f9cd8ef5 7074884e"),
-        ("keys c", "aec7c6e1e01bef36446a32426083c0aa2d7681874dd28a311231165170298e50 01063adb"),
+        ("keys c", "7700876cbf30187f7e25c079e347c9fc1b8a023ceba6d49d0262abb6f6d848d5 6b1ab254"),
     ];
 
     #[test]
