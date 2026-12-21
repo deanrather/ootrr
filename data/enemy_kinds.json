@@ -3389,6 +3389,57 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true
   },
+  "Enemy_C_Tailpasaran": {
+    "name": "Custom Tailpasaran",
+    "rank": 3,
+    "source": "custom",
+    "type": "ordinary",
+    "base": "Enemy_Tailpasaran",
+    "family": "Tailpasaran",
+    "soul": "Tailpasaran",
+    "can_kill": "can_kill_tailsparan",
+    "dies_by_sword": true,
+    "dies_by_bomb": null,
+    "dies_by_boomerang": true,
+    "dies_by_stick": false,
+    "dies_by_slingshot": null,
+    "dies_by_hammer": true,
+    "dies_by_dins_fire": null,
+    "dies_by_hookshot": null,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
+    "movement": null,
+    "anchors": [
+      "floor"
+    ],
+    "body": {
+      "radius": 0.13,
+      "height": 0.26,
+      "rise": 0.0
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 0.13,
+      "headroom": 1.05
+    },
+    "enters_voids": null,
+    "spawns_alone": null,
+    "companions": [],
+    "max_per_room": 20,
+    "joint_count": 21,
+    "drops": "Drop_LowLevelEnemy_03",
+    "outputs": [
+      "Dead",
+      "Logic_Alive"
+    ],
+    "can_be_randomly_placed": true,
+    "can_be_hand_placed": true,
+    "ground_lift": 0.75,
+    "soul_exempt": false,
+    "holds_item": false,
+    "dies": "respawns_on_load"
+  },
   "Enemy_C_TektiteBlue": {
     "name": "Custom Tektite (Blue)",
     "rank": 2,
@@ -14786,8 +14837,9 @@
       "Dead",
       "Logic_Alive"
     ],
-    "can_be_randomly_placed": true,
-    "can_be_hand_placed": true,
+    "can_be_randomly_placed": false,
+    "can_be_hand_placed": false,
+    "cannot_be_placed_reason": "replaced by custom copy Enemy_C_Tailpasaran",
     "ground_lift": 0.5,
     "soul_exempt": false,
     "holds_item": false,

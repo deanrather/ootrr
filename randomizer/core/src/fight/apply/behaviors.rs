@@ -323,6 +323,13 @@ const WALLMASTER_FREE_ROAM_PARAMS: &[ParamDef] = &[
     ParamDef { key: "lift_hide_fade_frame", title: "Lift Hide Fade Frames", unit: Unit::Frames, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
+const TAILPASARAN_LAND_MODE_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "idle_as", title: "Idle AS Command", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Move"), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "enable_tail_physics", title: "Live Tail Physics In Idle", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "disable_ground_dive", title: "Disable Underground Dive Cycle", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "vulnerable_while_idle", title: "Vulnerable While Idle", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+];
+
 pub const CARDS: &[BehaviorCardDef] = &[
     BehaviorCardDef {
         id: "slope_alignment",
@@ -660,6 +667,12 @@ pub const CARDS: &[BehaviorCardDef] = &[
         summary: "Override DamageCalculatorExtensionType and GuardCalculatorExtensionType, enforce minimum Hookshot/Arrow/Hammer stun rates, and optionally remap stun reactions.",
         params: miniboss::DAMAGE_GUARD_TUNING_PARAMS,
     },
+    BehaviorCardDef {
+        id: "tailpasaran_land_mode",
+        name: "Tailpasaran Land Mode",
+        summary: "Give land-placed Tailpasarans an animated idle with live tail physics, remove underground flip/dive/wait/appear phases, and allow idle ranged hits.",
+        params: TAILPASARAN_LAND_MODE_PARAMS,
+    },
 ];
 
 pub fn catalog() -> &'static [BehaviorCardDef] {
@@ -847,6 +860,7 @@ pub(super) fn apply(
         "attach_shooter_projectile" => combat::apply_attach_shooter_projectile(def, rf, n, st, at, values),
         "wall_orbit_reversal" => miniboss::apply_wall_orbit_reversal(def, base_pack, n, st, at, values),
         "damage_guard_tuning" => miniboss::apply_damage_guard_tuning(def, base_pack, rf, n, st, at, values),
+        "tailpasaran_land_mode" => apply_tailpasaran_land_mode(def, base_pack, n, st, at, values),
         other => Err(Refusal::new(Kind::NoCard, format!("unknown behavior card {other}")).at_change(at).at_card(other).into()),
     }
 }
@@ -3282,6 +3296,85 @@ fn apply_wallmaster_free_roam(def: &BehaviorCardDef, base_pack: &[Entry], n: &Na
     Ok(())
 }
 
+fn apply_tailpasaran_land_mode(def: &BehaviorCardDef, base_pack: &[Entry], n: &Names, st: &mut State, at: usize, values: &[(String, J)]) -> Result<(), Fail> {
+    const SEQ_TY: u16 = 2;
+    const PAR_TY: u16 = 3;
+    const EUL_TY: u16 = 500;
+    const TAIL_CTRL: &str = "OneShotPhysicsSetActivateTailBoneController";
+    const PAUSE_MASK: &str = "OneShotGenericActorPushPauseMask";
+    const INVINCIBLE: &str = "ExecuteInvincible";
+    let idle_as: String = param_str(def, values, "idle_as", at)?;
+    let enable_tail_physics: bool = param_bool(def, values, "enable_tail_physics", at)?;
+    let disable_ground_dive: bool = param_bool(def, values, "disable_ground_dive", at)?;
+    let vulnerable_while_idle: bool = param_bool(def, values, "vulnerable_while_idle", at)?;
+    let actor: String = pk::actor_file(&n.base);
+    let ai_info_old: String = refd_opt(base_pack, &actor, &format!("Components/{AI_INFO_REF}"))
+        .ok_or_else(|| Refusal::new(Kind::DataFile, format!("{} has no AIInfo", n.base)).at_change(at).at_card(def.id))?;
+    let root_ref: String = ref_str_opt(base_pack, &ai_info_old, "RootAIRef")
+        .ok_or_else(|| Refusal::new(Kind::Graph, format!("{} AIInfo has no RootAIRef", n.base)).at_change(at).at_card(def.id))?;
+    let file_part: &str = root_ref.rsplit('/').next().unwrap_or(&root_ref);
+    let root_stem: &str = file_part.strip_suffix(".ain").or_else(|| file_part.strip_suffix(".ainb")).unwrap_or(file_part);
+    let ai_old: String = format!("{AI_DIR}{root_stem}.ainb");
+    let ai_new: String = st.ensure_ainb(base_pack, n, &ai_old)?;
+    st.repoint_ainb(base_pack, n, &ai_old, &ai_new, &mut BS::new())?;
+    let (_, a): &mut (String, Ainb) = st.ainbs.get_mut(&ai_old).ok_or(E::Format("tailpasaran_land_mode: root graph missing"))?;
+    if !idle_as.is_empty() {
+        let mut swapped: usize = 0;
+        for i in a.find_els(ONE_SHOT_AS) {
+            if a.prop_str(i, AS_CMD) == Some("Wait") {
+                a.set_prop_str(i, AS_CMD, &idle_as)?;
+                swapped += 1;
+            }
+        }
+        if swapped == 0 {
+            return Err(E::Format("tailpasaran_land_mode: no Wait OneShotASPlay found").into());
+        }
+    }
+    if enable_tail_physics {
+        let ctrls: Vec<usize> = a.find_els(TAIL_CTRL);
+        if ctrls.is_empty() {
+            return Err(E::Format("tailpasaran_land_mode: no tail bone controller node found").into());
+        }
+        for i in ctrls {
+            a.force_bool(i, "IsActivate", true)?;
+        }
+        for i in a.find_els(PAUSE_MASK) {
+            a.force_bool(i, "IsPhysics", false)?;
+        }
+    }
+    let root_seq: Option<usize> = (0..a.els.len()).find(|&i| a.el_type(i) == SEQ_TY && a.params.get(i).is_some_and(|p| p.group(2).len() == 8));
+    if disable_ground_dive {
+        let seq_i: usize = root_seq.ok_or(E::Format("tailpasaran_land_mode: missing 8-phase lifecycle Sequential"))?;
+        while a.params[seq_i].group(2).len() > 4 {
+            let last: usize = a.params[seq_i].group(2).len() - 1;
+            a.params[seq_i].remove_plug(2, last)?;
+        }
+    }
+    if vulnerable_while_idle {
+        let seq_i: usize = root_seq.ok_or(E::Format("tailpasaran_land_mode: missing lifecycle Sequential"))?;
+        let idle_eul: usize = a.params[seq_i].group(2).first().map(|p| p.a as usize).ok_or(E::Format("tailpasaran_land_mode: missing idle phase"))?;
+        if a.el_type(idle_eul) == EUL_TY {
+            let update_par: usize = a.params[idle_eul].group(2).get(1).map(|p| p.a as usize).ok_or(E::Format("tailpasaran_land_mode: missing idle update"))?;
+            if a.el_type(update_par) == PAR_TY {
+                let mut pos: usize = 0;
+                while pos < a.params[update_par].group(2).len() {
+                    let target: usize = a.params[update_par].group(2)[pos].a as usize;
+                    if a.el_name(target) == INVINCIBLE {
+                        a.params[update_par].remove_plug(2, pos)?;
+                    } else {
+                        pos += 1;
+                    }
+                }
+            }
+        }
+    }
+    let errs: Vec<String> = audit(a);
+    if !errs.is_empty() {
+        return Err(E::Msg(format!("tailpasaran_land_mode: invalid AINB: {}", errs.join("; "))).into());
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf as PB;
@@ -3314,7 +3407,8 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 56);
+        assert_eq!(all.len(), 57);
+        assert_eq!(find("tailpasaran_land_mode").unwrap().params.len(), 4);
         let slope: &BehaviorCardDef = find("slope_alignment").unwrap();
         assert_eq!(slope.params.len(), 7);
         assert_eq!(slope.params[0].default.to_json(), J::Num(40.0));
