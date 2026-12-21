@@ -405,6 +405,73 @@ function emGateEdges(gt) {
 }
 function emGuards(gt) { return EM.rows.filter(r => r.gate === gt.id || (!r.draft && r.fill === undefined && emWatchHas(gt, r.id))); }
 
+const EM_WALL_CUT = new Map();
+function emWallMeshCut(w) {
+  if (typeof S === "undefined" || !S || !Array.isArray(S.tiles) || !S.tiles.length) return [];
+  const s = emWallSpan(w);
+  if (s.len <= 0.05) return [];
+  const L = s.n * 4.0, H = 3.0;
+  const x0 = s.e0[0], y0 = s.y, z0 = s.e0[2], ux = s.dx, uz = s.dz, nx = -uz, nz = ux;
+  const key = `${(S.map && S.map.name) || ""}|${S.tiles.length}|${x0.toFixed(2)},${y0.toFixed(2)},${z0.toFixed(2)}|${s.e1[0].toFixed(2)},${s.e1[2].toFixed(2)}|${s.n}`;
+  if (EM_WALL_CUT.has(key)) return EM_WALL_CUT.get(key);
+  const minX = Math.min(x0, s.e1[0]) - 0.05, maxX = Math.max(x0, s.e1[0]) + 0.05;
+  const minY = y0 - 0.05, maxY = y0 + H + 0.05;
+  const minZ = Math.min(z0, s.e1[2]) - 0.05, maxZ = Math.max(z0, s.e1[2]) + 0.05;
+  const out = [];
+  for (const t of S.tiles) {
+    if (!t || !t.chunks || !t.v || !t.ix) continue;
+    const lo = t.lo, st = t.step, v = t.v, ix = t.ix;
+    for (const c of t.chunks) {
+      if (c[5] < minX || c[2] > maxX || c[6] < minY || c[3] > maxY || c[7] < minZ || c[4] > maxZ) continue;
+      const end = c[0] + c[1];
+      for (let k = c[0]; k < end; k += 3) {
+        const i0 = ix[k] * 4, i1 = ix[k + 1] * 4, i2 = ix[k + 2] * 4;
+        const ay = lo[1] + v[i0 + 1] * st[1], by = lo[1] + v[i1 + 1] * st[1], cy = lo[1] + v[i2 + 1] * st[1];
+        if ((ay < minY && by < minY && cy < minY) || (ay > maxY && by > maxY && cy > maxY)) continue;
+        const ax = lo[0] + v[i0] * st[0], az = lo[2] + v[i0 + 2] * st[2];
+        const bx = lo[0] + v[i1] * st[0], bz = lo[2] + v[i1 + 2] * st[2];
+        const cx = lo[0] + v[i2] * st[0], cz = lo[2] + v[i2 + 2] * st[2];
+        const da = (ax - x0) * nx + (az - z0) * nz;
+        const db = (bx - x0) * nx + (bz - z0) * nz;
+        const dc = (cx - x0) * nx + (cz - z0) * nz;
+        if ((da > 0 && db > 0 && dc > 0) || (da < 0 && db < 0 && dc < 0)) continue;
+        const pts = [];
+        const addEdge = (px, py, pz, dp, qx, qy, qz, dq) => {
+          if (dp === 0 && dq === 0) return;
+          if ((dp > 0 && dq > 0) || (dp < 0 && dq < 0)) return;
+          const r = dp / (dp - dq);
+          pts.push([px + (qx - px) * r, py + (qy - py) * r, pz + (qz - pz) * r]);
+        };
+        addEdge(ax, ay, az, da, bx, by, bz, db);
+        addEdge(bx, by, bz, db, cx, cy, cz, dc);
+        addEdge(cx, cy, cz, dc, ax, ay, az, da);
+        if (pts.length < 2) continue;
+        const p0 = pts[0], p1 = pts[pts.length === 2 ? 1 : (Math.hypot(pts[1][0] - p0[0], pts[1][1] - p0[1], pts[1][2] - p0[2]) > 1e-4 ? 1 : 2)];
+        const u1 = (p0[0] - x0) * ux + (p0[2] - z0) * uz, h1 = p0[1] - y0;
+        const u2 = (p1[0] - x0) * ux + (p1[2] - z0) * uz, h2 = p1[1] - y0;
+        let t0 = 0, t1 = 1;
+        const du = u2 - u1, dh = h2 - h1;
+        const clip = (p, q) => {
+          if (Math.abs(p) < 1e-9) return q >= 0;
+          const r = q / p;
+          if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+          else { if (r < t0) return false; if (r < t1) t1 = r; }
+          return true;
+        };
+        if (clip(-du, u1) && clip(du, L - u1) && clip(-dh, h1) && clip(dh, H - h1) && t1 > t0 + 1e-4) {
+          out.push([
+            [p0[0] + (p1[0] - p0[0]) * t0, p0[1] + (p1[1] - p0[1]) * t0, p0[2] + (p1[2] - p0[2]) * t0],
+            [p0[0] + (p1[0] - p0[0]) * t1, p0[1] + (p1[1] - p0[1]) * t1, p0[2] + (p1[2] - p0[2]) * t1],
+          ]);
+        }
+      }
+    }
+  }
+  if (EM_WALL_CUT.size > 64) EM_WALL_CUT.clear();
+  EM_WALL_CUT.set(key, out);
+  return out;
+}
+
 function drawGates(F, g) {
   const k = devicePixelRatio;
   for (const gt of EM.gates) {
@@ -428,6 +495,16 @@ function drawGates(F, g) {
           const off = pi * 4.0;
           const b = [s.e0[0] + s.dx * off, s.y, s.e0[2] + s.dz * off];
           emLine(F, g, b, emUp(b, 3));
+        }
+        if (sel) {
+          const cuts = emWallMeshCut(w);
+          if (cuts.length) {
+            g.setLineDash([]);
+            g.strokeStyle = "#000"; g.lineWidth = 4.5 * k;
+            for (const [a, b] of cuts) emLine(F, g, a, b);
+            g.strokeStyle = "#00ffaa"; g.lineWidth = 2.5 * k;
+            for (const [a, b] of cuts) emLine(F, g, a, b);
+          }
         }
       }
     }
