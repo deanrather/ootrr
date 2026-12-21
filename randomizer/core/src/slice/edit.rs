@@ -962,8 +962,8 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     } else {
         None
     };
-    let volvagia_lines: Vec<String> = if hazard_sel.as_ref().is_some_and(|s| s.has_roaming_volvagia()) {
-        let (n, l): (usize, Vec<String>) = crate::custom_enemies::volvagia::write(&mut rf, &pk, &mut rst)?;
+    let volvagia_lines: Vec<String> = if let Some(sel) = hazard_sel.as_ref() {
+        let (n, l): (usize, Vec<String>) = crate::difficulty::write_hazard_packs(&mut rf, &pk, &mut rst, sel)?;
         extra += n;
         l
     } else {
@@ -980,9 +980,6 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     extra += skin_files;
     if let Some(t) = p.difficulty.sizes()? {
         extra += crate::difficulty::size_place::write(&mut rf, &pk, &mut rst, &sized_placed, t, p.difficulty.pin_life())?;
-    }
-    if hazard_sel.as_ref().is_some_and(|s| s.has_giant_fireball()) {
-        extra += crate::difficulty::fire_boulders::write(&mut rf, &pk, &mut rst)?;
     }
     if p.difficulty.visible {
         extra += crate::difficulty::invisible::write(&mut rf, &pk, &mut rst)?;

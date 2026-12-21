@@ -189,24 +189,30 @@ pub fn from_gates() -> Vec<Entry> {
 
 pub fn from_fireballs() -> Vec<Entry> {
     let mut out: Vec<Entry> = Vec::new();
-    for s in &fireballs::SPOTS {
-        for map in s.maps {
-            for (i, a) in s.anchors.iter().enumerate() {
+    let Ok(data) = ootrr_core::difficulty::hazard_data::data() else {
+        return out;
+    };
+    for h in &data.hazards {
+        let ootrr_core::difficulty::hazard_data::HazardKind::FireballStorm { anchors, slug, .. } = &h.kind else {
+            continue;
+        };
+        for map in &h.maps {
+            for (i, a) in anchors.iter().enumerate() {
                 out.push(Entry {
-                    id: format!("fireball/{}/anchor/{i}", s.name),
+                    id: format!("fireball/{}/anchor/{i}", h.id),
                     source: "fireball_anchor",
-                    map: (*map).to_string(),
+                    map: map.clone(),
                     pos: [f64::from(a[0]), f64::from(a[1]), f64::from(a[2])],
                     kind: fireballs::ANCHOR.to_string(),
                     floor: true,
                     height: 1.0,
                 });
             }
-            if let Some(sl) = s.slug {
+            if let Some(sl) = *slug {
                 out.push(Entry {
-                    id: format!("fireball/{}/slug", s.name),
+                    id: format!("fireball/{}/slug", h.id),
                     source: "fireball_slug",
-                    map: (*map).to_string(),
+                    map: map.clone(),
                     pos: [f64::from(sl[0]), f64::from(sl[1]), f64::from(sl[2])],
                     kind: fireballs::SLUG.to_string(),
                     floor: true,

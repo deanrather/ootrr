@@ -1,4 +1,4 @@
-use std::collections::BTreeSet as BS;
+use std::collections::BTreeMap as BM;
 
 use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::graft::SEQUENTIAL;
@@ -9,7 +9,7 @@ use crate::difficulty::ambush::{actor, list};
 use crate::difficulty::banc_rails::{edit_static, pick_hash, reference};
 use crate::difficulty::extras::ROOM;
 use crate::difficulty::fireballs::ANCHOR;
-use crate::difficulty::hazards::file;
+use crate::difficulty::hazard_data::{Hazard, HazardKind, Selection};
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
 use crate::modpack::Pack;
@@ -53,21 +53,6 @@ const FLIGHT_FRAMES: f32 = 50.0;
 const LIFT: f32 = 1.5;
 const EXTRA_HEAP: i32 = 0x20000;
 const STRAIGHT_TYPE: u32 = 2542976835;
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Lane {
-    pub name: &'static str,
-    pub map: &'static str,
-    pub room: i32,
-    pub start: [f32; 3],
-    pub end: [f32; 3],
-}
-
-pub const LANES: [Lane; 3] = [
-    Lane { name: "gtg_r0_fireboulder", map: "GerudoTrainingGround", room: 0, start: [-6.0, 99.25 + LIFT, -2.5], end: [3.5, 99.25 + LIFT, -2.5] },
-    Lane { name: "spirit_r0_fireboulder", map: "SpiritTemple", room: 0, start: [-4.2, 100.25 + LIFT, -4.0], end: [5.0, 100.25 + LIFT, -4.0] },
-    Lane { name: "fire_r1_fireboulder", map: "FireTemple", room: 1, start: [34.0, 101.45 + LIFT, -18.0], end: [42.0, 101.45 + LIFT, -18.0] },
-];
 
 fn s32(v: i32) -> Vec<u8> {
     v.to_le_bytes().to_vec()
@@ -141,10 +126,17 @@ fn build_bullet_ai(base_raw: &[u8]) -> Res<Vec<u8>> {
             .kid(flight, "")
             .kid(sleep, ""),
     )?;
+    let dir_idx: i16 = a.read_out(39, 4, "TargetDirection")?;
+    let mul: usize = a.add_node(
+        &Spec::query("QueryMathMulF32AndVector3f", "fb bullet mul")
+            .constant(2, "F32", f32b(-SPEED))
+            .linked(4, "Vector", 39, dir_idx)
+            .out(4, "Vector"),
+    )?;
     let vel: usize = a.add_node(
         &Spec::node("ExecutePhysicsRigidBodySetVelocityMps", "fb bullet vel")
             .constant(4, "AngularVelocity", vec3b([0.0; 3]))
-            .constant(4, "LinearVelocity", vec3b([SPEED, 0.0, 0.0])),
+            .linked(4, "LinearVelocity", mul, 0),
     )?;
     let root_id: usize = graft::root(&a).ok_or(E::Format("fire boulders: bullet AI has no root"))?;
     let upd: usize = a.params[root_id]
@@ -170,11 +162,79 @@ fn build_ai(base_raw: &[u8]) -> Res<Vec<u8>> {
     retitle(&mut a, &format!("{CLASS}.root"));
 
     let empty_s: Vec<u8> = strb(&mut a, "");
+    let ref_s: Vec<u8> = strb(&mut a, "Reference");
     let key_s: Vec<u8> = strb(&mut a, BULLET_KEY);
+    let first_corner_s: Vec<u8> = strb(&mut a, "DungeonBossDodongo_Bullet_Fire_FirstCornerPos");
+    let max_dist_s: Vec<u8> = strb(&mut a, "DungeonBossDodongo_Bullet_Fire_MaxFlightDistance");
     let ow_cls: &str = "bb::OverwriteParam";
     let rot_cls: &str = "const sead::Matrix33f";
+    let u32_cls: &str = "const u32";
 
     let home: usize = a.add_node(&Spec::query("QueryActorGetHomePosition", "fb home").out(4, "HomePosition"))?;
+
+    let ref_dst: usize = a.add_node(
+        &Spec::query("QueryActorGetReferenceLinkDstActorInfo", "fb ref_dst")
+            .idle(3, "LinkDstInstanceName", empty_s.clone())
+            .constant(3, "LinkName", ref_s)
+            .spare(0, "TransceiverID")
+            .spare(1, "IsValid")
+            .spare(1, "IsValidPreActor")
+            .spare(1, "PreActorIsDisableDisplay")
+            .spare(4, "LastAngularVelocity")
+            .spare(4, "LastLinearVelocity")
+            .spare(4, "Position")
+            .out(4, "PreActorPos")
+            .spare(4, "PreActorRot")
+            .spare(4, "Rotation")
+            .spare_ptr("BaseProcID", u32_cls)
+            .spare_ptr("PreActorRotMat33f", rot_cls)
+            .spare_ptr("RotationMat33f", rot_cls),
+    )?;
+
+    let mut s_lane: Spec = Spec::node("QueryMathCalcDirAndDistToTarget", "fb lane")
+        .prop(1, "CalcOnXZPlane", b32(true))
+        .prop(1, "OutputOnlyOnEnter", b32(false))
+        .linked(4, "StartPosition", home, 0)
+        .linked(4, "TargetPosition", ref_dst, 3)
+        .out(2, "TargetDistance")
+        .spare(2, "TargetWorldYDistance")
+        .out(4, "TargetDirection");
+    s_lane.role = QUERY;
+    let lane: usize = a.add_node(&s_lane)?;
+
+    let rot: usize = a.add_node(
+        &Spec::query("QueryMathMakeRotFromForward", "fb rot")
+            .linked(4, "Vector", lane, 0)
+            .out_ptr("Mat33F", rot_cls),
+    )?;
+
+    let vel: usize = a.add_node(
+        &Spec::query("QueryMathMulF32AndVector3f", "fb vel")
+            .constant(2, "F32", f32b(SPEED))
+            .linked(4, "Vector", lane, 0)
+            .out(4, "Vector"),
+    )?;
+
+    let ow0: usize = a.add_node(
+        &Spec::query("QueryGenericMakeOverwriteParam", "fb ow0")
+            .out_ptr("OverwriteParam", ow_cls),
+    )?;
+
+    let ow1: usize = a.add_node(
+        &Spec::query("QueryBlackboardOverwriteParamAddVec3f", "fb ow1")
+            .prop(3, "Key", first_corner_s)
+            .linked(4, "Vector", ref_dst, 3)
+            .linked_ptr("OverwriteParam", ow_cls, ow0)
+            .out_ptr("OverwriteParam", ow_cls),
+    )?;
+
+    let ow2: usize = a.add_node(
+        &Spec::query("QueryBlackboardOverwriteParamAddF32", "fb ow2")
+            .prop(3, "Key", max_dist_s)
+            .linked(2, "F32", lane, 0)
+            .linked_ptr("OverwriteParam", ow_cls, ow1)
+            .out_ptr("OverwriteParam", ow_cls),
+    )?;
 
     let player: usize = a.add_node(
         &Spec::query("QueryDungeonGetPlayerPos", "fb player")
@@ -229,8 +289,8 @@ fn build_ai(base_raw: &[u8]) -> Res<Vec<u8>> {
             .constant(3, "ActorName", key_s.clone())
             .constant(3, "TrackBoneName", empty_s)
             .linked(4, "PreparePos", home, 0)
-            .idle_ptr("OverwriteParam", ow_cls)
-            .idle_ptr("PrepareRot", rot_cls)
+            .linked_ptr("OverwriteParam", ow_cls, ow2)
+            .linked_ptr("PrepareRot", rot_cls, rot)
             .spare(0, "ShootableIndex"),
     )?;
 
@@ -246,9 +306,9 @@ fn build_ai(base_raw: &[u8]) -> Res<Vec<u8>> {
             .idle(2, "DamageRate", f32b(1.0))
             .constant(3, "ActorName", key_s)
             .idle(4, "InitAngularVel", vec3b([0.0; 3]))
-            .constant(4, "InitVel", vec3b([SPEED, 0.0, 0.0]))
-            .idle_ptr("ActorNameHash", "const u32")
-            .idle_ptr("OverwriteParam", ow_cls),
+            .linked(4, "InitVel", vel, 0)
+            .idle_ptr("ActorNameHash", u32_cls)
+            .linked_ptr("OverwriteParam", ow_cls, ow2),
     )?;
 
     let root: usize = a.add_node(
@@ -379,24 +439,32 @@ pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>) -> Res<usize> {
     pk::write_staged(rf, pk, rst, "fire boulders: no size table", stage_pack)
 }
 
-pub fn place(y: &mut Byml, raws: &[&[u8]], map: &str) -> Res<usize> {
+pub fn place(y: &mut Byml, raws: &[&[u8]], entries: &[&Hazard]) -> Res<usize> {
     let mut taken: Vec<u64> = Vec::new();
     for a in y.root.get("Actors").and_then(|a| a.as_arr()).unwrap_or(&[]) {
         taken.extend(hash_of(a));
     }
     let mut made: Vec<Node> = Vec::new();
-    for l in LANES.iter().filter(|l| l.map == map) {
-        let mh: u64 = pick_hash(raws, &mut taken, &format!("{SEED} {}", l.name));
-        let ah: u64 = pick_hash(raws, &mut taken, &format!("{SEED} {} anchor", l.name));
-        let mut mgr: Node = actor(CLASS, mh, l.start, [0.0; 3]);
-        let mut dynm: Node = Node::Map(Vec::new());
-        dynm.set(ROOM, Node::I32(l.room));
-        mgr.set("Dynamic", dynm);
+    for h in entries {
+        let HazardKind::GiantFireball { start, end, .. } = h.kind else {
+            continue;
+        };
+        let mh: u64 = pick_hash(raws, &mut taken, &format!("{SEED} {}", h.id));
+        let ah: u64 = pick_hash(raws, &mut taken, &format!("{SEED} {} anchor", h.id));
+        let y_pos: f32 = start[1] + LIFT;
+        let mut mgr: Node = actor(CLASS, mh, [start[0], y_pos, start[2]], [0.0; 3]);
+        if let Some(r) = h.room {
+            let mut dynm: Node = Node::Map(Vec::new());
+            dynm.set(ROOM, Node::I32(r));
+            mgr.set("Dynamic", dynm);
+        }
         mgr.set("Links", Node::Arr(vec![reference(mh, ah)]));
-        let mut an: Node = actor(ANCHOR, ah, l.end, [0.0; 3]);
-        let mut adyn: Node = Node::Map(Vec::new());
-        adyn.set(ROOM, Node::I32(l.room));
-        an.set("Dynamic", adyn);
+        let mut an: Node = actor(ANCHOR, ah, [end[0], y_pos, end[2]], [0.0; 3]);
+        if let Some(r) = h.room {
+            let mut adyn: Node = Node::Map(Vec::new());
+            adyn.set(ROOM, Node::I32(r));
+            an.set("Dynamic", adyn);
+        }
         made.push(mgr);
         made.push(an);
     }
@@ -405,16 +473,19 @@ pub fn place(y: &mut Byml, raws: &[&[u8]], map: &str) -> Res<usize> {
     Ok(count)
 }
 
-pub fn stage(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
-    let mut maps: BS<&str> = BS::new();
-    for l in LANES.iter() {
-        maps.insert(l.map);
+pub fn stage(rf: &mut Romfs, have: Have, sel: &Selection) -> Res<Vec<Out>> {
+    let mut by_file: BM<String, Vec<&Hazard>> = BM::new();
+    for h in &sel.hazards {
+        if matches!(h.kind, HazardKind::GiantFireball { .. }) {
+            for map in &h.maps {
+                by_file.entry(h.banc_file(map, "Static")).or_default().push(h);
+            }
+        }
     }
     let mut outs: Vec<Out> = Vec::new();
-    for map in maps {
-        let path: String = file(map, "Static");
+    for (path, entries) in by_file {
         outs.push(edit_static(rf, have, &path, |y, raws| {
-            place(y, raws, map)?;
+            place(y, raws, &entries)?;
             Ok(())
         })?);
     }
@@ -491,7 +562,8 @@ mod tests {
     fn feat_fire_boulders_lanes_place_linked_throwers_and_anchors() {
         let Some(root) = dump() else { return };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let outs: Vec<Out> = stage(&mut rf, &none).unwrap();
+        let sel: Selection = crate::difficulty::hazard_data::select(crate::difficulty::hazard_data::data().unwrap(), 100, "seed");
+        let outs: Vec<Out> = stage(&mut rf, &none, &sel).unwrap();
         assert_eq!(outs.len(), 3);
         for o in &outs {
             let was: Byml = Byml::parse(&rf.zs.decompress(&rf.read(&o.path).unwrap()).unwrap()).unwrap();
@@ -504,6 +576,35 @@ mod tests {
             assert_eq!(text(&added[1], "Gyaml"), ANCHOR);
             let links: &[Node] = added[0].get("Links").and_then(|l| l.as_arr()).unwrap();
             assert_eq!(links[0].get("Dst"), Some(&Node::U64(hash_of(&added[1]).unwrap())));
+            let m_pos: [f32; 3] = crate::difficulty::ambush::vec3(&added[0], "Translate").unwrap();
+            let a_pos: [f32; 3] = crate::difficulty::ambush::vec3(&added[1], "Translate").unwrap();
+            assert!((m_pos[1] - a_pos[1]).abs() < 1e-4);
+            assert!(added[0].get("Dynamic").and_then(|d| d.get(ROOM)).is_some());
+            assert!(added[1].get("Dynamic").and_then(|d| d.get(ROOM)).is_some());
         }
+        let ow_sel: Selection = Selection {
+            pct: 100,
+            total: 1,
+            hazards: vec![Hazard {
+                id: "hf_fireball".to_string(),
+                maps: vec!["HyruleField_Adult".to_string()],
+                dir: Some("HyruleField".to_string()),
+                room: None,
+                can_be_used: true,
+                cannot_be_used_reason: None,
+                note: None,
+                kind: HazardKind::GiantFireball { start: [-30.0, 148.2, 115.0], end: [-20.0, 148.2, 125.0], speed: 7.0, cooldown: 90.0 },
+            }],
+            dmt_boulders: false,
+        };
+        let ow_outs: Vec<Out> = stage(&mut rf, &none, &ow_sel).unwrap();
+        assert_eq!(ow_outs.len(), 1);
+        let ow_now: Byml = Byml::parse(&rf.zs.decompress(&ow_outs[0].z).unwrap()).unwrap();
+        let ow_acts: &[Node] = ow_now.root.get("Actors").and_then(|a| a.as_arr()).unwrap();
+        let added: &[Node] = &ow_acts[ow_acts.len() - 2..];
+        assert!(added[0].get("Dynamic").is_none());
+        assert!(added[1].get("Dynamic").is_none());
+        let m_pos: [f32; 3] = crate::difficulty::ambush::vec3(&added[0], "Translate").unwrap();
+        assert!((m_pos[1] - (148.2 + LIFT)).abs() < 1e-4);
     }
 }

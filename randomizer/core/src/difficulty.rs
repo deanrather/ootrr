@@ -573,6 +573,38 @@ fn step(rf: &mut Romfs, outs: &mut Vec<Out>, have: Have, f: impl FnOnce(&mut Rom
     Ok(())
 }
 
+pub fn stage_hazards(rf: &mut Romfs, have: Have, sel: &hazard_data::Selection) -> Res<Vec<Out>> {
+    let mut outs: Vec<Out> = Vec::new();
+    if sel.dmt_boulders {
+        step(rf, &mut outs, have, boulders::stage)?;
+    }
+    if sel.has_traps() {
+        step(rf, &mut outs, have, |rf, have| hazards::stage(rf, have, sel))?;
+    }
+    if sel.has_giant_fireball() {
+        step(rf, &mut outs, have, |rf, have| fire_boulders::stage(rf, have, sel))?;
+    }
+    if sel.has_fireball_storm() {
+        step(rf, &mut outs, have, |rf, have| fireballs::stage(rf, have, sel))?;
+    }
+    Ok(outs)
+}
+
+pub fn write_hazard_packs(rf: &mut Romfs, pk: &crate::modpack::Pack, rst: &mut Option<crate::rsizetable::Rst>, sel: &hazard_data::Selection) -> Res<(usize, Vec<String>)> {
+    let mut extra: usize = 0;
+    let volvagia_lines: Vec<String> = if sel.has_roaming_volvagia() {
+        let (n, l): (usize, Vec<String>) = crate::custom_enemies::volvagia::write_selection(rf, pk, rst, sel)?;
+        extra += n;
+        l
+    } else {
+        Vec::new()
+    };
+    if sel.has_giant_fireball() {
+        extra += fire_boulders::write(rf, pk, rst)?;
+    }
+    Ok((extra, volvagia_lines))
+}
+
 pub fn stage(rf: &mut Romfs, o: &Opts, have: Have, seed: &str) -> Res<Vec<Out>> {
     stage_noted(rf, o, have, seed, &mut Vec::new())
 }
@@ -688,18 +720,7 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     }
     if o.extra_hazards > 0 {
         let sel: hazard_data::Selection = hazard_data::select(hazard_data::data()?, o.extra_hazards as u8, seed);
-        if sel.dmt_boulders {
-            step(rf, &mut outs, have, boulders::stage)?;
-        }
-        if sel.has_traps() {
-            step(rf, &mut outs, have, hazards::stage)?;
-        }
-        if sel.has_giant_fireball() {
-            step(rf, &mut outs, have, fire_boulders::stage)?;
-        }
-        if sel.has_fireball_storm() {
-            step(rf, &mut outs, have, fireballs::stage)?;
-        }
+        step(rf, &mut outs, have, |rf, have| stage_hazards(rf, have, &sel))?;
         if let Some(n) = sel.note() {
             notes.push(n);
         }
