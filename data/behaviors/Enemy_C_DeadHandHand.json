@@ -52,6 +52,15 @@
       "to": 5.0
     },
     {
+      "op": "add",
+      "in": "file:AI/DeadHand_Hand.action.appear.module.ainb",
+      "id": "near_4m",
+      "card": "close",
+      "values": {
+        "distance": 4.0
+      }
+    },
+    {
       "op": "link",
       "in": "file:AI/DeadHand_Hand.action.appear.module.ainb",
       "from": {
@@ -59,9 +68,26 @@
         "guid": "244810f1d2feb743bd8b0a90a4884617"
       },
       "exit": "#0",
+      "to": "near_4m"
+    },
+    {
+      "op": "link",
+      "in": "file:AI/DeadHand_Hand.action.appear.module.ainb",
+      "from": "near_4m",
+      "exit": "InsideRange",
       "to": {
-        "class": "ExecuteGenericBoolForceResult",
-        "guid": "627736c74f25454a867f803f7a2ee86d"
+        "class": "ExecuteGenericSetResultSuccess",
+        "guid": "a12d14e2b5f523479b40c44b93410efe"
+      }
+    },
+    {
+      "op": "link",
+      "in": "file:AI/DeadHand_Hand.action.appear.module.ainb",
+      "from": "near_4m",
+      "exit": "OutsideRange",
+      "to": {
+        "class": "ExecuteDeadHandHandMessageReveiver",
+        "guid": "992a57cd9c16be4f9ef6e29e8ccec802"
       }
     },
     {

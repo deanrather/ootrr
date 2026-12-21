@@ -5,9 +5,34 @@
   "changes": [
     {
       "op": "data",
+      "file": "BlackboardParamTable",
+      "path": "BlackboardParamBoolArray/DeadHandHand_IsCancelSleepByDeadHand/InitVal",
+      "to": true
+    },
+    {
+      "op": "data",
+      "file": "BlackboardParamTable",
+      "path": "BlackboardParamBoolArray/DeadHandHand_IsEnableAppearDelay/InitVal",
+      "to": false
+    },
+    {
+      "op": "data",
       "file": "PerceptionReceiverParam",
       "path": "DisableIfInsideEnemyForbidArea",
       "to": false
+    },
+    {
+      "op": "link",
+      "in": "file:AI/DeadHand_Hand.action.appear.module.ainb",
+      "from": {
+        "class": "BoolSelector",
+        "guid": "f94aa2492f513e4c92168fad1cd9c178"
+      },
+      "exit": "False",
+      "to": {
+        "class": "ExecuteGenericSetResultSuccess",
+        "guid": "a12d14e2b5f523479b40c44b93410efe"
+      }
     }
   ]
 }
