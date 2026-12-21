@@ -263,9 +263,11 @@ fn type_name(t: Type) -> &'static str {
     }
 }
 
-fn behavior_cards_json() -> J {
+fn behavior_cards_json(es: &[Entry], r: &Recipe) -> J {
+    let moves: Vec<J> = behaviors::chains::available(es, r, None);
     let items: Vec<J> = behaviors::catalog()
         .iter()
+        .filter(|c| c.id != "attack_chain" || !moves.is_empty())
         .map(|c| {
             let params: Vec<J> = c
                 .params
@@ -276,14 +278,15 @@ fn behavior_cards_json() -> J {
                         Tried::Yes => "yes",
                         Tried::NoEffect => "no effect",
                     };
-                    let choices: Vec<J> = p.choices.iter().map(|c| c.to_json()).collect();
+                    let chain: bool = c.id == "attack_chain" && p.key == "move";
+                    let choices: Vec<J> = if chain { moves.clone() } else { p.choices.iter().map(|c| c.to_json()).collect() };
                     let note: J = if p.note.is_empty() { J::Null } else { J::from(p.note) };
                     J::obj()
                         .with("key", J::from(p.key))
                         .with("name", J::from(p.title))
                         .with("unit", J::from(fields::unit_text(p.unit)))
                         .with("type", J::from(type_name(p.ty)))
-                        .with("default", p.default.to_json())
+                        .with("default", if chain { moves[0].clone() } else { p.default.to_json() })
                         .with("choices", J::Arr(choices))
                         .with("note", note)
                         .with("not_tried", J::Bool(p.tried == Tried::No))
@@ -685,11 +688,11 @@ pub fn view(i: &Inputs, rf: &mut Romfs) -> J {
     let bf_ref: Option<(&Level, &Ainb)> = base_fight.as_ref().map(|(l, a)| (l, a));
     let bs_ref: Option<(&Level, &Ainb, bool)> = base_swing.as_ref().map(|(l, a, c)| (l, a, *c));
     top.with("levels", J::Arr(lv))
-        .with("overview", overview::json(&fs, i.recipe, &valid_graphs))
+        .with("overview", overview::json(&fs, i.recipe, &valid_graphs, i.pack))
         .with("action_root", action_root_json(shown_pack, own_paths))
         .with("swing_error", swing_error)
         .with("addable", addable(i))
-        .with("behavior_cards", behavior_cards_json())
+        .with("behavior_cards", behavior_cards_json(i.pack, i.recipe))
         .with("changes", J::Arr(words::words(i.recipe, &tts_of(bf_ref, bs_ref, i.names), i.cards, &fs).into_iter().map(J::from).collect()))
         .with("refusal", refusal)
 }
@@ -1913,6 +1916,24 @@ mod tests {
             let after_f: &J = list(card_by_id(level(&w, "fight"), &cid), "fields").iter().find(|f| text(f, "key") == fkey).unwrap();
             assert!(same(get(after_f, "value"), &target_val), "{enemy} {cid}.{fkey}: got {}, want {}", get(after_f, "value").pretty(), target_val.pretty());
         }
+    }
+
+    #[test]
+    fn feat_attack_chain_picker_only_offers_free_attacks_for_this_enemy() {
+        let Some(mut rf): Option<Romfs> = game() else { return };
+        let r: Recipe = parse(r#"{"format":2,"enemy":"Enemy_C_Volley","base":"Enemy_SkullKid","changes":[{"op":"behavior","id":"split","card":"attack_chain","values":{"move":"Skull Kid: split volley"}}]}"#).unwrap();
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(&r.base)).unwrap()).unwrap();
+        let v: J = run(&es, &r, None);
+        assert_eq!(get(&v, "refusal"), &J::Null);
+        let add: &J = list(&v, "behavior_cards").iter().find(|c| text(c, "id") == "attack_chain").unwrap();
+        let choice: &J = &list(add, "params")[0];
+        assert_eq!(text(choice, "default"), "Skull Kid: vault before triple shot");
+        assert_eq!(list(choice, "choices"), &[get(choice, "default").clone()]);
+        let edited: &J = &list(get(&v, "overview"), "behaviors")[0];
+        let param: &J = &list(edited, "params")[0];
+        assert_eq!(text(param, "value"), "Skull Kid: split volley");
+        assert_eq!(text(param, "default"), "Skull Kid: split volley");
+        assert_eq!(list(param, "choices").len(), 2);
     }
 
     #[test]

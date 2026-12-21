@@ -11,6 +11,7 @@ pub mod dodongo;
 pub mod flare_dancer;
 pub mod floormaster_mini;
 pub mod gerudo;
+pub mod gohma_laser;
 pub mod guay;
 pub mod gossip_missile;
 pub mod kamikaze_keese;
@@ -127,6 +128,7 @@ pub fn origin(g: &str) -> &str {
 
 pub fn sources() -> Vec<String> {
     let mut out: Vec<String> = volvagia::sources(&volvagia::SHAPE);
+    out.extend(gohma_laser::sources());
     out.extend(likelike_storage::sources());
     for f in &FAMILIES {
         out.extend((f.sources)());

@@ -144,6 +144,21 @@ pub fn root(a: &Ainb) -> Option<usize> {
     (i < a.els.len()).then_some(i)
 }
 
+pub(crate) fn set_command(a: &mut Ainb, name: &str, i: usize) -> Res<()> {
+    let old: usize = a.cmd_root(name).ok_or(Error::Format("ainb: missing command root"))?;
+    let row: usize = a.cmds.chunks_exact(CMD).position(|c| a.s(r32(c, 0)) == name)
+        .ok_or(Error::Format("ainb: missing command"))?;
+    if i >= a.els.len() {
+        return Err(Error::Format("ainb: invalid command target"));
+    }
+    w32(&mut a.cmds, row * CMD + ROOT_AT, i as u32);
+    if !a.cmds.chunks_exact(CMD).any(|c| r32(c, ROOT_AT) as usize == old) {
+        a.els[old][ENTRY_AT] &= !ENTRY;
+    }
+    a.els[i][ENTRY_AT] |= ENTRY;
+    Ok(())
+}
+
 pub fn set_root(a: &mut Ainb, i: usize) -> Res<()> {
     let old: usize = root(a).ok_or(Error::Format("ainb: the graph has no root"))?;
     if i >= a.els.len() || a.cmds.len() != CMD {

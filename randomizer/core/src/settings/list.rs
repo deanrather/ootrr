@@ -273,6 +273,8 @@ fn difficulty() -> Vec<Setting> {
             .tip("Hold both sticks in and press D-pad Down to spawn a random enemy, or Up for the same kind again."),
         Setting::toggle(d::VOLVAGIA_NUM, d::VOLVAGIA, "difficulty", "Volvagia Roams Hyrule Field", false)
             .tip("As an adult, Volvagia roams Hyrule Field and drops a Purple Rupee when beaten. She returns each visit until defeated in the Fire Temple. Untested in game."),
+        Setting::toggle(d::GOHMA_LASER_NUM, d::GOHMA_LASER, "difficulty", "Queen Gohma Laser POC", false)
+            .tip("Queen Gohma winds up faster and sweeps a laser across the floor after a missed claw strike."),
         Setting::toggle(d::MEGA_LIKE_NUM, d::MEGA_LIKE, "difficulty", "Shield-Storage Like Likes", false)
             .tip("Small green Like Likes near the Deku Tree store your shield for a shieldless run. They stay where they are and fall to one hit. Beat one to get your shield back. Untested in game."),
         Setting::toggle(d::FUSES_NUM, d::FUSES, "difficulty", "Random Fuses", false)

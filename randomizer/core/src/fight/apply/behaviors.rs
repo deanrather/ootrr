@@ -1,4 +1,5 @@
 mod advanced;
+pub(crate) mod chains;
 mod combat;
 mod miniboss;
 mod poe;
@@ -12,6 +13,7 @@ use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::{audit, retitle, Ainb, Plug};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::custom_enemies::floormaster_mini::{file, files, rename, repoint, stem};
+use crate::custom_enemies::gohma_laser as gohma;
 use crate::custom_enemies::leevers::GLOBAL;
 use crate::custom_enemies::pack::{self as pk, set_int, verb_id};
 use crate::difficulty::{backup, battle_bgm as bgm, fx, hook, hurt, stats, wake};
@@ -324,6 +326,28 @@ const WALLMASTER_FREE_ROAM_PARAMS: &[ParamDef] = &[
 ];
 
 pub const CARDS: &[BehaviorCardDef] = &[
+    chains::CARD,
+    BehaviorCardDef {
+        id: "gohma_claw_windup",
+        name: "Gohma Claw Windup",
+        summary: "Set a consistent delay before the claw strike without shortening the opening afterward.",
+        params: &[ParamDef { key: "windup", title: "Windup", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(gohma::WINDUP), tried: Tried::No, choices: &[], note: "" }],
+    },
+    BehaviorCardDef {
+        id: "gohma_eye_beam",
+        name: "Gohma Eye Beam",
+        summary: "After a missed claw, turn into a fixed sweep across the player's position, then expose the eye. Attach the Beamos shooter first.",
+        params: &[
+            ParamDef { key: "charge", title: "Delay before shot", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(gohma::CHARGE), tried: Tried::No, choices: &[], note: "" },
+            ParamDef { key: "burst", title: "Beam duration", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(gohma::BURST), tried: Tried::No, choices: &[], note: "" },
+        ],
+    },
+    BehaviorCardDef {
+        id: "gohma_ceiling_wait",
+        name: "Gohma Ceiling Wait",
+        summary: "Limit the wait in the ceiling summon action. Leave egg spawning to the original action.",
+        params: &[ParamDef { key: "wait", title: "Ceiling wait", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(gohma::CEILING_WAIT_FRAMES), tried: Tried::No, choices: &[], note: "" }],
+    },
     BehaviorCardDef {
         id: "slope_alignment",
         name: "Slope Alignment",
@@ -803,6 +827,38 @@ pub(super) fn apply(
     check_card(card, values).map_err(|e| e.at_change(at))?;
     let def: &BehaviorCardDef = find(card).ok_or_else(|| Refusal::new(Kind::NoCard, format!("unknown behavior card {card}")).at_change(at).at_card(card))?;
     match def.id {
+        "attack_chain" => chains::apply(base_pack, n, st, at, values),
+        "gohma_claw_windup" | "gohma_eye_beam" | "gohma_ceiling_wait" => {
+            let refuse = |why: &str| Refusal::new(Kind::BadValue, why.to_string()).at_change(at).at_card(card);
+            if n.base != gohma::BASE {
+                return Err(refuse("This move requires Queen Gohma as the base enemy").into());
+            }
+            if card == "gohma_eye_beam" && !st.actor_refs.contains_key("ShooterRef") {
+                return Err(refuse("Attach the Beamos shooter before Gohma Eye Beam").into());
+            }
+            let frames = |key: &str| -> Result<f32, Fail> {
+                let v: f32 = param_f32(def, values, key, at)?;
+                if !v.is_finite() || v < 1.0 {
+                    return Err(refuse(&format!("{key} must be at least one frame")).into());
+                }
+                Ok(v)
+            };
+            let path: &str = if card == "gohma_ceiling_wait" { gohma::CIRCLE_SUMMON_OWN } else { gohma::BASIC_ATTACK_OWN };
+            let dst: String = st.ensure_ainb(base_pack, n, path)?;
+            let (_, graph): &mut (String, Ainb) = st.ainbs.get_mut(path).ok_or(E::Format("Missing Gohma attack graph"))?;
+            match card {
+                "gohma_claw_windup" => gohma::claw(graph, frames("windup")?)?,
+                "gohma_eye_beam" => {
+                    let burst: f32 = frames("burst")?;
+                    let beam: &mut super::ExtraPack = st.extra_packs.iter_mut().rev().find(|p| p.donor.as_deref() == Some(gohma::BEAM_BASE))
+                        .ok_or_else(|| refuse("Gohma Eye Beam requires a BeamosBeam projectile"))?;
+                    gohma::eye_beam(graph, frames("charge")?, burst)?;
+                    gohma::sweep(&mut beam.entries, &beam.actor, burst)?;
+                }
+                _ => gohma::circle_summon(graph, frames("wait")?)?,
+            }
+            st.repoint_ainb(base_pack, n, path, &dst, &mut BS::new())
+        }
         "slope_alignment" => apply_slope_alignment(def, base_pack, rf, n, st, at, values),
         "ignore_indoor_check" => apply_ignore_indoor_check(def, base_pack, n, st, at, values, notes),
         "omni_perception" => apply_omni_perception(def, base_pack, n, st, at, values),
@@ -3328,7 +3384,7 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 58);
+        assert_eq!(all.len(), 62);
         let slope: &BehaviorCardDef = find("slope_alignment").unwrap();
         assert_eq!(slope.params.len(), 7);
         assert_eq!(slope.params[0].default.to_json(), J::Num(40.0));
@@ -3503,6 +3559,97 @@ mod tests {
             other => panic!("expected refusal, got {other:?}"),
         };
         assert_eq!((err.kind, err.change, err.card.as_deref()), (Kind::NoCard, Some(0), Some("not_a_real_card")));
+    }
+
+    #[test]
+    fn feat_attack_chains_reject_unsafe_edits_and_do_not_chain_recursively() {
+        let Some(mut rf): Option<Romfs> = game() else { return };
+        let es: Vec<Entry> = pack_of(&mut rf, "Enemy_Dodongo");
+        let change = |id: &str, name: &str, gap: i64, recovery: i64| Change::Behavior {
+            id: id.into(), card: "attack_chain".into(), values: vec![("move".into(), J::from(name)), ("gap".into(), J::Int(gap)), ("recovery".into(), J::Int(recovery))],
+        };
+        let fire: &str = "Dodongo: flame then tail";
+        let tail: &str = "Dodongo: tail then flame";
+        let pair = |second| recipe_v2("Enemy_C_Pivot", "Enemy_Dodongo", vec![change("one", fire, 0, 12), second]);
+        for bad in [change("two", fire, 6, 36), change("two", tail, 31, 36), change("two", tail, 0, 11), change("two", "Wolfos: howl then pounce", 0, 36)] {
+            assert!(matches!(apply_recipe(&es, &pair(bad), &mut rf), Err(Fail::Refused(_))));
+        }
+        let ap: Applied = apply_recipe(&es, &pair(change("two", tail, 30, 120)), &mut rf).unwrap();
+        let a: Ainb = Ainb::parse(&find_entry(&ap.entries, "AI/Enemy_C_Pivot.action.root.ainb").unwrap().data).unwrap();
+        let first: &[Plug] = a.params[a.cmd_root("BasicAttack").unwrap()].group(2);
+        let second: &[Plug] = a.params[a.cmd_root("SpinAttack").unwrap()].group(2);
+        assert_eq!((first.len(), second.len()), (3, 4));
+        assert_eq!((first[0].a, first[1].a), (second[2].a, second[0].a));
+        assert_eq!(a.prop_f32(second[3].a as usize, "BaseFrameTime"), Some(120.0));
+    }
+
+    #[test]
+    fn feat_attack_chains_preserve_other_commands_and_leave_an_opening() {
+        let Some(mut rf): Option<Romfs> = game() else { return };
+        let mut recipes: Vec<Recipe> = Vec::new();
+        for (name, base, trigger, actions) in chains::cases() {
+            let r: Recipe = recipe_v2(&format!("Enemy_C_Chain{}", recipes.len()), &format!("Enemy_{base}"), vec![Change::Behavior {
+                id: "combo".into(), card: "attack_chain".into(), values: vec![("move".into(), J::from(name))],
+            }]);
+            let es: Vec<Entry> = pack_of(&mut rf, &r.base);
+            let n: Names = Names::of(&es, &r).unwrap();
+            let old: Ainb = Ainb::parse(&find_entry(&es, n.root.as_ref().unwrap()).unwrap().data).unwrap();
+            let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap_or_else(|e| panic!("{base} {name}: {e:?}"));
+            let a: Ainb = Ainb::parse(&find_entry(&ap.entries, n.root_new.as_ref().unwrap()).unwrap().data).unwrap();
+            assert!(audit(&a).is_empty());
+            for row in old.cmds.chunks_exact(24) {
+                let cmd: &str = old.s(u32::from_le_bytes(row[..4].try_into().unwrap()));
+                if cmd != trigger {
+                    assert_eq!(a.cmd_root(cmd), old.cmd_root(cmd));
+                }
+            }
+            let entry: usize = a.cmd_root(trigger).unwrap();
+            assert_eq!(a.prop_bool(entry, "IsLoop"), Some(false));
+            let steps: Vec<usize> = a.params[entry].group(2).iter().map(|p| p.a as usize).collect();
+            assert_eq!(steps.len(), actions.len() * 2);
+            for (i, cmd) in actions.iter().enumerate() {
+                assert_eq!(Some(steps[2 * i]), old.cmd_root(cmd));
+                assert_eq!(a.prop_f32(steps[2 * i + 1], "BaseFrameTime"), Some(if i + 1 == actions.len() { 36.0 } else { 6.0 }));
+            }
+            recipes.push(r);
+        }
+        let rst: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();
+        crate::fight::apply::stage_many(&mut rf, &|_| None, &rst, &recipes.iter().collect::<Vec<_>>()).unwrap();
+        println!("Staged {} attack chains", recipes.len());
+    }
+
+    #[test]
+    fn feat_gohma_recipe_sweeps_once_and_keeps_claw_tuning() {
+        let Some(mut rf): Option<Romfs> = game() else { return };
+        let text: &str = include_str!("../../../../../data/behaviors/Enemy_C_GohmaLaser.json");
+        let r: Recipe = crate::fight::recipe::parse(text).unwrap();
+        let es: Vec<Entry> = pack_of(&mut rf, &r.base);
+        let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+        let mut shots: usize = 0;
+        for e in ap.entries.iter().filter(|e| e.name.ends_with(".ainb")) {
+            let a: Ainb = Ainb::parse(&e.data).unwrap();
+            for fire in a.find_els("OneShotShooterShoot") {
+                shots += 1;
+                let (cycle, _): (usize, usize) = a.parent_of(fire).unwrap();
+                assert_eq!(a.prop_bool(cycle, "IsLoop"), Some(false));
+                let steps: Vec<usize> = a.params[cycle].group(2).iter().map(|p| p.a as usize).collect();
+                assert_eq!(a.prop_str(steps[0], "ASCommand"), Some("PreAttack"));
+                assert!(a.params[steps[2]].group(2).iter().any(|p| a.el_name(p.a as usize) == "ExecutePhysicsSetForwardDir"));
+                assert_eq!(a.prop_str(steps[3], "ASCommand"), Some("AttackWait"));
+                assert_eq!(a.el_name(steps[5]), "ExecuteShooterPrepare");
+                for (step, duration) in [(6, 24.0), (8, 72.0)] {
+                    let actions: Vec<usize> = a.params[steps[step]].group(2).iter().map(|p| p.a as usize).collect();
+                    assert!(actions.iter().any(|&i| a.prop_f32(i, "BaseFrameTime") == Some(duration)));
+                    assert!(actions.iter().any(|&i| a.el_name(i) == "ExecutePhysicsSetForwardDir"));
+                    assert!(actions.iter().any(|&i| a.el_name(i) == "ExecuteShooterUpdateShootableActorDataOverrideStartPos"));
+                }
+                assert_eq!(steps[7], fire);
+                assert_eq!(a.el_name(steps[9]), "OneShotShooterRequestSleep");
+                assert_eq!(a.prop_f32(a.find_els("SelectorGenericFrameCounter")[0], "CountFrames"), Some(45.0));
+                assert_eq!(a.prop_f32(a.params[steps[10]].group(2)[0].a as usize, "BaseFrameTime"), Some(120.0));
+            }
+        }
+        assert_eq!(shots, 1);
     }
 
     #[test]

@@ -966,6 +966,9 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     } else {
         Vec::new()
     };
+    if p.difficulty.gohma_laser {
+        extra += crate::custom_enemies::gohma_laser::write(&mut rf, &pk, &mut rst)?;
+    }
     let mega_lines: Vec<String> = if p.difficulty.mega_like {
         let (n, l): (usize, Vec<String>) = crate::custom_enemies::likelike_storage::write(&mut rf, &pk, &mut rst)?;
         extra += n;
