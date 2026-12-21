@@ -639,7 +639,7 @@ fn dead_hand_body(body: &mut Nd, rm: Option<i32>) {
 }
 
 fn dead_hand_attach(body: &mut Nd, bh: u64, at: [f32; 3], yaw: f32, rm: Option<i32>, seen: &mut Map<u64, u32>, rng: &mut Rng) -> (Vec<Nd>, Vec<u64>) {
-    let hand_kind: &str = if gy(body) == dh::MOB_CLASS { dh::HAND_CLASS } else { enc::FINGERS };
+    let hand_kind: &str = if gy(body) == dh::MOB_CLASS { dh::MOB_HAND_CLASS } else { enc::FINGERS };
     dead_hand_body(body, rm);
     let pres: Option<Nd> = body.get("Presence").cloned();
     let ring: am::Frame = am::Frame { at, yaw };

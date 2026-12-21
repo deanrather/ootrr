@@ -12,17 +12,19 @@ pub const HAND_BASE: &str = "Enemy_DeadHand_Hand";
 pub const CLASS: &str = "Enemy_C_DeadHandSolo";
 pub const MOB_CLASS: &str = "Enemy_C_DeadHandMob";
 pub const HAND_CLASS: &str = "Enemy_C_DeadHandHand";
-pub const PAIRS: [(&str, &str); 3] = [(BASE, CLASS), (BASE, MOB_CLASS), (HAND_BASE, HAND_CLASS)];
+pub const MOB_HAND_CLASS: &str = "Enemy_C_DeadHandMobHand";
+pub const PAIRS: [(&str, &str); 4] = [(BASE, CLASS), (BASE, MOB_CLASS), (HAND_BASE, HAND_CLASS), (HAND_BASE, MOB_HAND_CLASS)];
 const SOLO_RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_DeadHandSolo.json");
 const MOB_RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_DeadHandMob.json");
 const HAND_RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_DeadHandHand.json");
+const MOB_HAND_RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_DeadHandMobHand.json");
 
 pub fn base_of(g: &str) -> Option<&'static str> {
     PAIRS.iter().find(|p| p.1 == g).map(|p| p.0)
 }
 
 pub fn placed(rf: &mut Romfs, outs: &[Out]) -> Res<Vec<&'static str>> {
-    pk::placed_of(rf, outs, &[CLASS, MOB_CLASS, HAND_CLASS])
+    pk::placed_of(rf, outs, &[CLASS, MOB_CLASS, HAND_CLASS, MOB_HAND_CLASS])
 }
 
 fn recipe_for(class: &str) -> Res<Recipe> {
@@ -30,6 +32,7 @@ fn recipe_for(class: &str) -> Res<Recipe> {
         CLASS => SOLO_RECIPE,
         MOB_CLASS => MOB_RECIPE,
         HAND_CLASS => HAND_RECIPE,
+        MOB_HAND_CLASS => MOB_HAND_RECIPE,
         _ => return Err(E::Msg(format!("dead hand copy: {class} is not one of the clones"))),
     };
     parse(raw).map_err(|e| E::Msg(format!("dead hand recipe for {class}: {e}")))
@@ -75,9 +78,10 @@ mod tests {
         assert_eq!(base_of(CLASS), Some(BASE));
         assert_eq!(base_of(MOB_CLASS), Some(BASE));
         assert_eq!(base_of(HAND_CLASS), Some(HAND_BASE));
+        assert_eq!(base_of(MOB_HAND_CLASS), Some(HAND_BASE));
         assert_eq!(base_of(BASE), None);
         assert_eq!(base_of("Enemy_C_DeadHand"), None);
-        for c in [CLASS, MOB_CLASS, HAND_CLASS] {
+        for c in [CLASS, MOB_CLASS, HAND_CLASS, MOB_HAND_CLASS] {
             let r: Recipe = recipe_for(c).unwrap();
             assert_eq!(r.enemy, c);
             assert_eq!(Some(r.base.as_str()), base_of(c));
@@ -94,11 +98,14 @@ mod tests {
         let mob: &ed::Kind = d.kind(MOB_CLASS).expect("Enemy_C_DeadHandMob in enemy_kinds.json");
         assert!(mob.can_be_randomly_placed && mob.can_be_hand_placed);
         assert_eq!((mob.base.as_deref(), mob.joint_count, mob.spawns_alone), (Some(BASE), 117, Some(false)));
-        assert_eq!(mob.companions, vec![HAND_CLASS.to_string()]);
+        assert_eq!(mob.companions, vec![MOB_HAND_CLASS.to_string()]);
         let hand: &ed::Kind = d.kind(HAND_CLASS).expect("Enemy_C_DeadHandHand in enemy_kinds.json");
         assert!(hand.can_be_randomly_placed && hand.can_be_hand_placed);
         assert_eq!((hand.base.as_deref(), hand.joint_count, hand.spawns_alone), (Some(HAND_BASE), 18, Some(true)));
         assert!(hand.companions.is_empty());
+        let mob_hand: &ed::Kind = d.kind(MOB_HAND_CLASS).expect("Enemy_C_DeadHandMobHand in enemy_kinds.json");
+        assert!(!mob_hand.can_be_randomly_placed && !mob_hand.can_be_hand_placed);
+        assert_eq!((mob_hand.base.as_deref(), mob_hand.joint_count), (Some(HAND_BASE), 18));
         let van: &ed::Kind = d.kind(BASE).expect("Enemy_DeadHand in enemy_kinds.json");
         assert!(!van.can_be_randomly_placed && !van.can_be_hand_placed);
     }
@@ -110,8 +117,8 @@ mod tests {
         };
         let rst: Rst = rsizetable::load(&mut rf).unwrap();
         let none = |_: &str| -> Option<Vec<u8>> { None };
-        let m: Made = stage(&mut rf, &none, &rst, &[CLASS, MOB_CLASS, HAND_CLASS]).unwrap();
-        for c in [CLASS, MOB_CLASS, HAND_CLASS] {
+        let m: Made = stage(&mut rf, &none, &rst, &[CLASS, MOB_CLASS, HAND_CLASS, MOB_HAND_CLASS]).unwrap();
+        for c in [CLASS, MOB_CLASS, HAND_CLASS, MOB_HAND_CLASS] {
             let pack_path: String = pk::pack_of(c);
             let out: &Out = m.outs.iter().find(|o| o.path == pack_path).unwrap_or_else(|| panic!("missing pack {pack_path}"));
             let raw: Vec<u8> = rf.zs.decompress(&out.z).unwrap();

@@ -1,0 +1,13 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_DeadHandMobHand",
+  "base": "Enemy_DeadHand_Hand",
+  "changes": [
+    {
+      "op": "data",
+      "file": "PerceptionReceiverParam",
+      "path": "DisableIfInsideEnemyForbidArea",
+      "to": false
+    }
+  ]
+}

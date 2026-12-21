@@ -2095,7 +2095,7 @@
     "enters_water_note": "floats weirdly near water (the user)",
     "spawns_alone": false,
     "companions": [
-      "Enemy_C_DeadHandHand"
+      "Enemy_C_DeadHandMobHand"
     ],
     "max_per_room": 2,
     "joint_count": 117,
@@ -2108,6 +2108,57 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "holds_item": true,
+    "dies": "respawns_on_load"
+  },
+  "Enemy_C_DeadHandMobHand": {
+    "name": "Custom Dead Hand's Hand (Mob)",
+    "source": "custom",
+    "type": "ordinary",
+    "base": "Enemy_DeadHand_Hand",
+    "family": "DeadHand",
+    "soul": "Dead_Hand",
+    "can_kill": "can_kill_dead_hand",
+    "dies_by_sword": true,
+    "dies_by_bomb": null,
+    "dies_by_boomerang": null,
+    "dies_by_stick": false,
+    "dies_by_slingshot": null,
+    "dies_by_hammer": true,
+    "dies_by_dins_fire": null,
+    "dies_by_hookshot": null,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
+    "movement": null,
+    "anchors": [
+      "floor"
+    ],
+    "body": {
+      "radius": 0.6,
+      "height": 2.0,
+      "rise": 0.0
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 0.6,
+      "headroom": 2.0
+    },
+    "enters_voids": null,
+    "enters_water": null,
+    "spawns_alone": false,
+    "companions": [],
+    "max_per_room": 100,
+    "joint_count": 18,
+    "drops": null,
+    "outputs": [
+      "Dead",
+      "Logic_Alive"
+    ],
+    "soul_exempt": false,
+    "can_be_randomly_placed": false,
+    "can_be_hand_placed": false,
+    "cannot_be_placed_reason": "companion hand held by Enemy_C_DeadHandMob",
+    "holds_item": false,
     "dies": "respawns_on_load"
   },
   "Enemy_C_DeadHandSolo": {

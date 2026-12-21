@@ -13,7 +13,7 @@
       "op": "data",
       "file": "ActorHolderParam",
       "path": "ActorHoldSettings/DeadHandHand/Actor",
-      "to": "Work/Actor/Enemy_C_DeadHandHand.engine__actor__ActorParam.gyml"
+      "to": "Work/Actor/Enemy_C_DeadHandMobHand.engine__actor__ActorParam.gyml"
     }
   ]
 }

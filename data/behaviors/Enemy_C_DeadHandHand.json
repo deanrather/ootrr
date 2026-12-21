@@ -19,12 +19,18 @@
       "op": "data",
       "file": "DeathParam",
       "path": "DeathProcedures",
-      "to": "Work/System/CombinationDataTableData/EnemyCommon_game__death__DeathReasonProcedures.pp__CombinationDataTableData.gyml"
+      "to": "Work/System/CombinationDataTableData/ShellBlade_game__death__DeathReasonProcedures.pp__CombinationDataTableData.gyml"
     },
     {
       "op": "data",
       "file": "PerceptionReceiverParam",
       "path": "DisableIfInsideEnemyForbidArea",
+      "to": false
+    },
+    {
+      "op": "data",
+      "file": "PerceptionReceiverParam",
+      "path": "UseSight",
       "to": false
     },
     {
@@ -40,17 +46,43 @@
       "to": 4.0
     },
     {
+      "op": "data",
+      "file": "PerceptionReceiverParam",
+      "path": "IntuitionParam/TrackRange",
+      "to": 5.0
+    },
+    {
       "op": "link",
       "in": "file:AI/DeadHand_Hand.action.appear.module.ainb",
       "from": {
-        "class": "BoolSelector",
-        "guid": "f94aa2492f513e4c92168fad1cd9c178"
+        "class": "Sequential",
+        "guid": "244810f1d2feb743bd8b0a90a4884617"
       },
-      "exit": "False",
+      "exit": "#0",
       "to": {
-        "class": "ExecuteGenericSetResultSuccess",
-        "guid": "a12d14e2b5f523479b40c44b93410efe"
+        "class": "ExecuteGenericBoolForceResult",
+        "guid": "627736c74f25454a867f803f7a2ee86d"
       }
+    },
+    {
+      "op": "set",
+      "in": "file:AI/Enemy_DeadHand_Hand.brain.root.ainb",
+      "node": {
+        "class": "Bokoblin.brain.landbattle.module",
+        "guid": "20bc33289046d238b95f439fc36c2477"
+      },
+      "value": "LostSightOfEnemyBrainVerb",
+      "to": 4
+    },
+    {
+      "op": "set",
+      "in": "file:AI/Enemy_DeadHand_Hand.brain.root.ainb",
+      "node": {
+        "class": "Bokoblin.brain.landbattle.module",
+        "guid": "20bc33289046d238b95f439fc36c2477"
+      },
+      "value": "TerritoryOutSideSetBrainVerb",
+      "to": 4
     }
   ]
 }
