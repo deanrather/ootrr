@@ -423,7 +423,7 @@ async function openMap(name, view, keep) {
   drop(); S.map = null; S.rows = []; S.shown = []; S.shownSet = new Set(); S.layerMatches = new Map(); S.sel = S.hover = -1; S.ground = null; S.failed = []; S.empty = S.loaded = 0; S.loadMs = 0; S.wait = name; S.water = null; S.waterMap = ""; S.miniBounds = null; S.miniZoom = 1; S.miniArt = null; hideStackPop(); S.stack.list = [];
   $("card").style.display = $("none").style.display = "none"; listMaps(); rebuild(); absentShow(); loadMinimapArt(name, seq);
   let m;
-  try { m = await get("/api/map?name=" + encodeURIComponent(name)); } catch (e) { if (seq === S.seq) { S.wait = ""; fail(`${name} can't be shown: ${e.message}`); status(); } return; }
+  try { m = await get("/api/map?name=" + encodeURIComponent(name)); } catch (e) { if (seq === S.seq) { S.wait = ""; listMaps(); fail(`${name} can't be shown: ${e.message}`); status(); } return; }
   if (seq !== S.seq) return;
   S.map = m; S.rows = m.rows; S.wait = "";
   for (const r of S.rows) { r.col = COLOUR_ORDER.find(t => r.tags.includes(t)); r.kind = kindOf(r.n); }
@@ -1588,7 +1588,8 @@ function drawMinimap(F) {
 (function wireMinimap() {
   const cv = $("minimap");
   if (!cv) return;
-  let st = null;
+  let st = null, clickTimer = null;
+  const cancelClick = () => { if (clickTimer !== null) { clearTimeout(clickTimer); clickTimer = null; } };
   const jumpAt = (e, mf) => {
     const b = cv.getBoundingClientRect();
     const u = (e.clientX - b.left) / (b.width || 1) - 0.5;
@@ -1598,9 +1599,10 @@ function drawMinimap(F) {
   };
   cv.addEventListener("pointerdown", e => {
     if (e.button !== 0 || !S.map) return;
+    cancelClick();
     const mf = minimapFrame();
     const zoomed = (S.miniZoom || 1) > 1.01;
-    st = { mf, zoomed, sx: e.clientX, sy: e.clientY, startT: S.t.slice(), dragged: false };
+    st = { mf, zoomed, map: S.map, sx: e.clientX, sy: e.clientY, startT: S.t.slice(), dragged: false };
     try { cv.setPointerCapture(e.pointerId); } catch {}
     if (!zoomed) jumpAt(e, mf);
   });
@@ -1623,12 +1625,21 @@ function drawMinimap(F) {
     if (!st) return;
     const cur = st;
     st = null;
-    if (cur.zoomed && !cur.dragged && S.map) jumpAt(e, cur.mf);
+    if (cur.zoomed && !cur.dragged && S.map === cur.map) {
+      const pt = { clientX: e.clientX, clientY: e.clientY };
+      cancelClick();
+      clickTimer = setTimeout(() => {
+        clickTimer = null;
+        if (S.map === cur.map) jumpAt(pt, cur.mf);
+      }, 220);
+    }
   };
   cv.addEventListener("pointerup", end);
-  cv.addEventListener("pointercancel", () => { st = null; });
+  cv.addEventListener("pointercancel", () => { cancelClick(); st = null; });
   cv.addEventListener("dblclick", e => {
     e.preventDefault();
+    cancelClick();
+    st = null;
     if (!S.map) return;
     S.miniZoom = 1;
     touch();
