@@ -10,7 +10,7 @@ use crate::custom_enemies::floormaster_mini::{file, files, rename, repoint, stem
 use crate::custom_enemies::pack as pk;
 use crate::difficulty::hook::SWITCH;
 use crate::error::{Error as E, Res};
-use crate::fight::apply::{refd_opt, resolve_ref, Fail, Names, Note, State, DEATH_PARAM};
+use crate::fight::apply::{refd_opt, resolve_ref, ATTACK_PARAM, DEATH_PARAM, Fail, Names, Note, State};
 use crate::fight::cards::{Tried, Type, Unit};
 use crate::fight::recipe::{Kind, Refusal};
 use crate::json::Json as J;
@@ -54,7 +54,32 @@ const SHOCKWAVE_CC_ALL: &str = "Phive/ContactCollectionSensorParam/Enemy_MoblinC
 const SHOCKWAVE_CC_ALL_REF: &str = "Work/Phive/ContactCollectionSensorParam/Enemy_MoblinClub_ShockWave_AttackAllReceipt.phive__ContactCollectionSensorParam.gyml";
 const SHOCKWAVE_ATK_PARAM: &str = "GameBalance/AttackParam/Enemy_MoblinClub_ShockWave.game__gamebalance__AttackParam.bgyml";
 const SHOCKWAVE_ATK_ID: &str = "MoblinClubShockWave";
+const NEUTRAL_AFFILIATION: u32 = 3_418_411_509;
+const NO_SYNC_METHOD: u32 = 4_057_396_083;
+const RESIDENT_COMMON_PACK: &str = "Pack/ResidentCommon.pack.zs";
+const ENEMY_COMMON_SENSOR_HIT: &str = "Component/SensorHitParam/EnemyCommonNotAlwaysEntityAt.game__component__SensorHitParam.bgyml";
+const ELEM_FIRE: u32 = 1_305_706_849;
+const ELEM_ICE: u32 = 2_817_341_698;
 const SPHERE_CAST_QUERY: &str = "QueryPhysicsCastShapeEntitySphereWithLayerHitMask";
+
+pub const CAN_HURT_OTHER_ENEMIES_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "enabled", title: "Can Hurt Other Enemies", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "Switches enemy attack sensors to AttackAll/AttackAllReceipt and sets ForceOverwriteAffiliation to Neutral so attacks damage other enemies." },
+    ParamDef { key: "protect_self", title: "Protect Self From Own Attack", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "Tags AttackParam with a unique AttackIdentifier and adds it to this enemy's SensorHitParam DamageBlackList." },
+];
+
+pub const ATTACK_ELEMENT_PARAMS: &[ParamDef] = &[
+    ParamDef {
+        key: "element",
+        title: "Attack Element",
+        unit: Unit::Text,
+        ty: Type::Str,
+        default: ParamDefault::Str("none"),
+        tried: Tried::Yes,
+        choices: &[ParamDefault::Str("none"), ParamDefault::Str("fire"), ParamDefault::Str("ice"), ParamDefault::Str("fire_and_ice")],
+        note: "Adds Fire and/or Ice (Freeze) damage elements to AttackParams.",
+    },
+    ParamDef { key: "replace_existing", title: "Replace Existing Elements", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::Yes, choices: &[], note: "When true, replaces existing DamageElements instead of appending." },
+];
 
 pub const SHOCKWAVE_HITBOX_PARAMS: &[ParamDef] = &[
     ParamDef { key: "top_y", title: "Top Height", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(3.5), tried: Tried::Yes, choices: &[], note: "" },
@@ -807,6 +832,8 @@ pub(super) fn apply_shockwave_hitbox(
         }
         if hits_enemies {
             sy.root.set("IsThroughSameAffiliation", Nd::Bool(false));
+            sy.root.set("AttackIdSyncMethod", Nd::U32(NO_SYNC_METHOD));
+            sy.root.set("IsForceUseDynamicObjOccluCheck", Nd::Bool(false));
         }
         new_es[sidx].data = sy.write()?;
     }
@@ -840,6 +867,7 @@ pub(super) fn apply_shockwave_hitbox(
                 for item in arr.iter_mut() {
                     item.set("AttackIdentifier", Nd::Str(SHOCKWAVE_ATK_ID.to_string()));
                     item.set("AttackIdentifierHash", Nd::U32(atk_hash));
+                    item.set("ForceOverwriteAffiliation", Nd::U32(NEUTRAL_AFFILIATION));
                 }
             }
             new_es[aidx].data = ay.write()?;
@@ -999,5 +1027,198 @@ pub(super) fn apply_attach_shooter_projectile(
     st.add_peer(shooter_src.clone(), shooter_entry.data.len());
     st.bymls.insert(shooter_src, (shooter_new.clone(), shooter_by));
     st.set_actor_ref("ShooterRef", &shooter_new);
+    Ok(())
+}
+
+pub(super) fn apply_can_hurt_other_enemies(
+    def: &BehaviorCardDef,
+    base_pack: &[Entry],
+    rf: &mut Romfs,
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+    notes: &mut Vec<Note>,
+) -> Result<(), Fail> {
+    let enabled: bool = param_bool(def, values, "enabled", at)?;
+    let protect_self: bool = param_bool(def, values, "protect_self", at)?;
+    if !enabled {
+        notes.push(Note { change: at, text: "can_hurt_other_enemies is disabled, nothing changed".to_string() });
+        return Ok(());
+    }
+    let atk_id: String = format!("OotrrFriendlyFire_{}", n.enemy);
+    let atk_hash: u32 = crate::murmur::murmur3_32(atk_id.as_bytes(), 0);
+
+    let ap_old: String = st.resolve_and_wire_data(base_pack, n, ATTACK_PARAM, at)?;
+    let (_, ap_by): &mut (String, By) = st.bymls.get_mut(&ap_old).ok_or(E::Format("can_hurt_other_enemies: AttackParam missing"))?;
+    if let Some(arr) = ap_by.root.get_mut("AttackParams").and_then(Nd::as_arr_mut) {
+        for item in arr.iter_mut() {
+            item.set("ForceOverwriteAffiliation", Nd::U32(NEUTRAL_AFFILIATION));
+            if protect_self {
+                item.set("AttackIdentifier", Nd::Str(atk_id.clone()));
+                item.set("AttackIdentifierHash", Nd::U32(atk_hash));
+            }
+        }
+    }
+
+    let actor_path: String = pk::actor_file(&n.base);
+    if let Some(phys_old) = refd_opt(base_pack, &actor_path, "Components/PhysicsRef") {
+        let phys_new: String = format!("Component/Physics/{}.engine__component__PhysicsParam.bgyml", n.enemy);
+        let phys_np: String = st.ensure_byml(base_pack, &phys_old, phys_new)?;
+        st.set_actor_ref("PhysicsRef", &phys_np);
+        let cs_old_opt: Option<String> = st
+            .bymls
+            .get(&phys_old)
+            .and_then(|(_, py)| py.root.get("ControllerSetPath").and_then(Nd::as_str))
+            .and_then(resolve_ref);
+        if let Some(cs_old) = cs_old_opt {
+            let cs_new: String = format!("Phive/ControllerSetParam/{}.phive__ControllerSetParam.bgyml", n.enemy);
+            let cs_np: String = st.ensure_byml(base_pack, &cs_old, cs_new)?;
+            if let Some((_, py)) = st.bymls.get_mut(&phys_old) {
+                py.root.set("ControllerSetPath", Nd::Str(pk::work(&cs_np)));
+            }
+            let mut rb_rewires: Vec<(usize, String, String, Vec<u8>, usize)> = Vec::new();
+            let mut cc_rewires: Vec<(usize, String, String, Vec<u8>, usize)> = Vec::new();
+            if let Some((_, csy)) = st.bymls.get(&cs_old) {
+                if let Some(arr) = csy.root.get("RigidBodySensorNamePathAry").and_then(Nd::as_arr) {
+                    for (idx, item) in arr.iter().enumerate() {
+                        let Some(fp) = item.get("FilePath").and_then(Nd::as_str) else {
+                            continue;
+                        };
+                        let Some(rb_old) = resolve_ref(fp) else {
+                            continue;
+                        };
+                        let Some(rb_e) = base_pack.iter().find(|e| e.name == rb_old) else {
+                            continue;
+                        };
+                        let mut rby: By = By::parse(&rb_e.data)?;
+                        let layer: Option<&str> = rby.root.get("LayerSensor").and_then(Nd::as_str);
+                        if matches!(layer, Some("EnemyAttack" | "AttackEnemy")) {
+                            rby.root.set("LayerSensor", Nd::Str("AttackAll".to_string()));
+                            let rb_new: String = format!("Phive/RigidBodySensorParam/{}_AtkAll_{idx}.phive__RigidBodySensorParam.bgyml", n.enemy);
+                            let rb_data: Vec<u8> = rby.write()?;
+                            rb_rewires.push((idx, rb_old, rb_new, rb_data, rb_e.data.len()));
+                        }
+                    }
+                }
+                if let Some(arr) = csy.root.get("CColSensorNamePathAry").and_then(Nd::as_arr) {
+                    for (idx, item) in arr.iter().enumerate() {
+                        let Some(fp) = item.get("FilePath").and_then(Nd::as_str) else {
+                            continue;
+                        };
+                        let Some(cc_old) = resolve_ref(fp) else {
+                            continue;
+                        };
+                        let Some(cc_e) = base_pack.iter().find(|e| e.name == cc_old) else {
+                            continue;
+                        };
+                        let mut ccy: By = By::parse(&cc_e.data)?;
+                        let mask: Option<&str> = ccy.root.get("LayerHitMask").and_then(Nd::as_str);
+                        if mask == Some("EnemyAttackReceipt") {
+                            ccy.root.set("LayerHitMask", Nd::Str("AttackAllReceipt".to_string()));
+                            let cc_new: String = format!("Phive/ContactCollectionSensorParam/{}_AttackAllReceipt_{idx}.phive__ContactCollectionSensorParam.bgyml", n.enemy);
+                            let cc_data: Vec<u8> = ccy.write()?;
+                            cc_rewires.push((idx, cc_old, cc_new, cc_data, cc_e.data.len()));
+                        }
+                    }
+                }
+            }
+            for (idx, rb_old, rb_new, rb_data, peer_len) in rb_rewires {
+                st.add_peer(rb_old, peer_len);
+                st.add_own_raw(rb_new.clone(), rb_data);
+                if let Some((_, csy)) = st.bymls.get_mut(&cs_old)
+                    && let Some(arr) = csy.root.get_mut("RigidBodySensorNamePathAry").and_then(Nd::as_arr_mut)
+                    && let Some(item) = arr.get_mut(idx)
+                {
+                    item.set("FilePath", Nd::Str(pk::work(&rb_new)));
+                }
+            }
+            for (idx, cc_old, cc_new, cc_data, peer_len) in cc_rewires {
+                st.add_peer(cc_old, peer_len);
+                st.add_own_raw(cc_new.clone(), cc_data);
+                if let Some((_, csy)) = st.bymls.get_mut(&cs_old)
+                    && let Some(arr) = csy.root.get_mut("CColSensorNamePathAry").and_then(Nd::as_arr_mut)
+                    && let Some(item) = arr.get_mut(idx)
+                {
+                    item.set("FilePath", Nd::Str(pk::work(&cc_new)));
+                }
+            }
+        }
+    }
+
+    let (sh_peer, sh_raw): (String, Vec<u8>) = if let Some(sh_old) = refd_opt(base_pack, &actor_path, "Components/SensorHitRef")
+        && let Some(sh_e) = base_pack.iter().find(|e| e.name == sh_old)
+    {
+        (sh_old, sh_e.data.clone())
+    } else {
+        let res_pack: Vec<Entry> = sarc::parse(&rf.read_zs(RESIDENT_COMMON_PACK)?)?;
+        let sh_e: &Entry = find_entry(&res_pack, ENEMY_COMMON_SENSOR_HIT)?;
+        (ENEMY_COMMON_SENSOR_HIT.to_string(), sh_e.data.clone())
+    };
+    let mut sh_by: By = By::parse(&sh_raw)?;
+    sh_by.root.set("IsThroughSameAffiliation", Nd::Bool(false));
+    if protect_self {
+        let bl_entry: Nd = Nd::Map(vec![
+            ("AttackIdentifier".to_string(), Nd::Arr(vec![Nd::Str(atk_id)])),
+            ("AttackIdentifierHash".to_string(), Nd::Arr(vec![Nd::U32(atk_hash)])),
+            ("ExternalDamageAttributes".to_string(), Nd::Arr(Vec::new())),
+            ("ExternalDamageElements".to_string(), Nd::Arr(Vec::new())),
+            ("ExternalDamageTypes".to_string(), Nd::Arr(Vec::new())),
+        ]);
+        if let Some(arr) = sh_by.root.get_mut("DamageBlackList").and_then(Nd::as_arr_mut) {
+            arr.push(bl_entry);
+        } else {
+            sh_by.root.set("DamageBlackList", Nd::Arr(vec![bl_entry]));
+        }
+    }
+    let sh_new: String = format!("Component/SensorHitParam/{}.game__component__SensorHitParam.bgyml", n.enemy);
+    let sh_data: Vec<u8> = sh_by.write()?;
+    st.add_peer(sh_peer, sh_raw.len());
+    st.add_own_raw(sh_new.clone(), sh_data);
+    st.set_actor_ref("SensorHitRef", &sh_new);
+    Ok(())
+}
+
+pub(super) fn apply_attack_element(
+    def: &BehaviorCardDef,
+    base_pack: &[Entry],
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+) -> Result<(), Fail> {
+    let element: String = param_str(def, values, "element", at)?;
+    let replace_existing: bool = param_bool(def, values, "replace_existing", at)?;
+    let desired: Vec<u32> = match element.as_str() {
+        "none" => Vec::new(),
+        "fire" => vec![ELEM_FIRE],
+        "ice" => vec![ELEM_ICE],
+        "fire_and_ice" => vec![ELEM_FIRE, ELEM_ICE],
+        other => {
+            return Err(Refusal::new(Kind::BadValue, format!("attack_element: unsupported element '{other}' (expected none, fire, ice, or fire_and_ice)"))
+                .at_change(at)
+                .at_card(def.id)
+                .into());
+        }
+    };
+    let ap_old: String = st.resolve_and_wire_data(base_pack, n, ATTACK_PARAM, at)?;
+    let (_, ap_by): &mut (String, By) = st.bymls.get_mut(&ap_old).ok_or(E::Format("attack_element: AttackParam missing"))?;
+    let Some(arr) = ap_by.root.get_mut("AttackParams").and_then(Nd::as_arr_mut) else {
+        return Err(E::Format("attack_element: AttackParam has no AttackParams").into());
+    };
+    for item in arr.iter_mut() {
+        if replace_existing {
+            item.set("DamageElements", Nd::Arr(desired.iter().map(|&h| Nd::U32(h)).collect()));
+        } else if let Some(elems) = item.get_mut("DamageElements").and_then(Nd::as_arr_mut) {
+            for &h in &desired {
+                let already: bool = elems.iter().any(|n| matches!(n, Nd::U32(v) if *v == h));
+                if !already {
+                    elems.push(Nd::U32(h));
+                }
+            }
+        } else {
+            item.set("DamageElements", Nd::Arr(desired.iter().map(|&h| Nd::U32(h)).collect()));
+        }
+    }
     Ok(())
 }

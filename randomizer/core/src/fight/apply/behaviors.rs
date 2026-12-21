@@ -637,6 +637,18 @@ pub const CARDS: &[BehaviorCardDef] = &[
         params: combat::SHOCKWAVE_HITBOX_PARAMS,
     },
     BehaviorCardDef {
+        id: "can_hurt_other_enemies",
+        name: "Can Hurt Other Enemies",
+        summary: "Allow this enemy's attacks to damage other enemies via AttackAll sensors, Neutral ForceOverwriteAffiliation, and an optional self-hit DamageBlackList guard.",
+        params: combat::CAN_HURT_OTHER_ENEMIES_PARAMS,
+    },
+    BehaviorCardDef {
+        id: "attack_element",
+        name: "Elemental Attack (Fire / Ice)",
+        summary: "Add Fire and/or Ice (Freeze) damage elements to this enemy's AttackParams.",
+        params: combat::ATTACK_ELEMENT_PARAMS,
+    },
+    BehaviorCardDef {
         id: "fire_breath_clearance",
         name: "Fire Breath Slope Clearance",
         summary: "Shrink the wall-obstruction spherecast radius in BasicAttack so fire breath does not clip into sloped terrain right in front of the enemy.",
@@ -843,6 +855,8 @@ pub(super) fn apply(
         "phantom_hand_ambush" => advanced::apply_phantom_hand_ambush(def, base_pack, n, st, at, values),
         "homing_missile_mimic" => advanced::apply_homing_missile_mimic(def, base_pack, rf, n, st, at, values),
         "shockwave_hitbox" => combat::apply_shockwave_hitbox(def, rf, n, st, at, values),
+        "can_hurt_other_enemies" => combat::apply_can_hurt_other_enemies(def, base_pack, rf, n, st, at, values, notes),
+        "attack_element" => combat::apply_attack_element(def, base_pack, n, st, at, values),
         "fire_breath_clearance" => combat::apply_fire_breath_clearance(def, base_pack, n, st, at, values),
         "attach_shooter_projectile" => combat::apply_attach_shooter_projectile(def, rf, n, st, at, values),
         "wall_orbit_reversal" => miniboss::apply_wall_orbit_reversal(def, base_pack, n, st, at, values),
@@ -3314,7 +3328,7 @@ mod tests {
     #[test]
     fn feat_behavior_catalog_lists_cards_and_defaults() {
         let all: &[BehaviorCardDef] = catalog();
-        assert_eq!(all.len(), 56);
+        assert_eq!(all.len(), 58);
         let slope: &BehaviorCardDef = find("slope_alignment").unwrap();
         assert_eq!(slope.params.len(), 7);
         assert_eq!(slope.params[0].default.to_json(), J::Num(40.0));
@@ -3746,10 +3760,65 @@ mod tests {
         let ap_y: By = By::parse(&ap_e.data).unwrap();
         let atk0: &Nd = ap_y.root.get("AttackParams").and_then(Nd::as_arr).unwrap().first().unwrap();
         assert_eq!(atk0.get("AttackIdentifier").and_then(Nd::as_str), Some("MoblinClubShockWave"));
+        assert_eq!(atk0.get("ForceOverwriteAffiliation"), Some(&Nd::U32(3_418_411_509)));
+        assert_eq!(sh_y.root.get("AttackIdSyncMethod"), Some(&Nd::U32(4_057_396_083)));
         let own_sh: &Entry = ap.entries.iter().find(|e| e.name == "Component/SensorHitParam/Enemy_C_MoblinClub.game__component__SensorHitParam.bgyml").unwrap();
         let own_sh_y: By = By::parse(&own_sh.data).unwrap();
         let bl: &[Nd] = own_sh_y.root.get("DamageBlackList").and_then(Nd::as_arr).unwrap();
         assert_eq!(bl.len(), 1);
         assert_eq!(bl[0].get("AttackIdentifier").and_then(Nd::as_arr).and_then(|a| a.first()).and_then(Nd::as_str), Some("MoblinClubShockWave"));
+    }
+
+    #[test]
+    fn feat_can_hurt_other_enemies_rewires_iron_knuckle_sensors_and_self_guard() {
+        let Some(mut rf) = game() else { return };
+        let es: Vec<Entry> = pack_of(&mut rf, "Enemy_IronKnuckle_White");
+        let r: Recipe = recipe_v2(
+            "Enemy_C_KnuckleWhite",
+            "Enemy_IronKnuckle_White",
+            vec![Change::Behavior {
+                id: "ff".to_string(),
+                card: "can_hurt_other_enemies".to_string(),
+                values: vec![("enabled".to_string(), J::Bool(true)), ("protect_self".to_string(), J::Bool(true))],
+            }],
+        );
+        let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+        let ap_e: &Entry = ap.entries.iter().find(|e| e.name.contains("Enemy_C_KnuckleWhite") && e.name.ends_with(".game__gamebalance__AttackParam.bgyml")).unwrap();
+        let ap_y: By = By::parse(&ap_e.data).unwrap();
+        let atk0: &Nd = ap_y.root.get("AttackParams").and_then(Nd::as_arr).unwrap().first().unwrap();
+        assert_eq!(atk0.get("ForceOverwriteAffiliation"), Some(&Nd::U32(3_418_411_509)));
+        assert_eq!(atk0.get("AttackIdentifier").and_then(Nd::as_str), Some("OotrrFriendlyFire_Enemy_C_KnuckleWhite"));
+        let rb_e: &Entry = ap.entries.iter().find(|e| e.name.contains("Enemy_C_KnuckleWhite_AtkAll_")).unwrap();
+        let rb_y: By = By::parse(&rb_e.data).unwrap();
+        assert_eq!(rb_y.root.get("LayerSensor").and_then(Nd::as_str), Some("AttackAll"));
+        let cc_e: &Entry = ap.entries.iter().find(|e| e.name.contains("Enemy_C_KnuckleWhite_AttackAllReceipt_")).unwrap();
+        let cc_y: By = By::parse(&cc_e.data).unwrap();
+        assert_eq!(cc_y.root.get("LayerHitMask").and_then(Nd::as_str), Some("AttackAllReceipt"));
+        let sh_e: &Entry = ap.entries.iter().find(|e| e.name == "Component/SensorHitParam/Enemy_C_KnuckleWhite.game__component__SensorHitParam.bgyml").unwrap();
+        let sh_y: By = By::parse(&sh_e.data).unwrap();
+        assert_eq!(sh_y.root.get("IsThroughSameAffiliation"), Some(&Nd::Bool(false)));
+        let bl: &[Nd] = sh_y.root.get("DamageBlackList").and_then(Nd::as_arr).unwrap();
+        assert_eq!(bl.len(), 1);
+        assert_eq!(bl[0].get("AttackIdentifier").and_then(Nd::as_arr).and_then(|a| a.first()).and_then(Nd::as_str), Some("OotrrFriendlyFire_Enemy_C_KnuckleWhite"));
+    }
+
+    #[test]
+    fn feat_attack_element_sets_fire_and_ice_damage_elements() {
+        let Some(mut rf) = game() else { return };
+        let es: Vec<Entry> = pack_of(&mut rf, "Enemy_IronKnuckle_White");
+        let r: Recipe = recipe_v2(
+            "Enemy_C_KnuckleWhite",
+            "Enemy_IronKnuckle_White",
+            vec![Change::Behavior {
+                id: "elem".to_string(),
+                card: "attack_element".to_string(),
+                values: vec![("element".to_string(), J::from("fire_and_ice")), ("replace_existing".to_string(), J::Bool(true))],
+            }],
+        );
+        let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+        let ap_e: &Entry = ap.entries.iter().find(|e| e.name.contains("Enemy_C_KnuckleWhite") && e.name.ends_with(".game__gamebalance__AttackParam.bgyml")).unwrap();
+        let ap_y: By = By::parse(&ap_e.data).unwrap();
+        let atk0: &Nd = ap_y.root.get("AttackParams").and_then(Nd::as_arr).unwrap().first().unwrap();
+        assert_eq!(atk0.get("DamageElements"), Some(&Nd::Arr(vec![Nd::U32(1_305_706_849), Nd::U32(2_817_341_698)])));
     }
 }
