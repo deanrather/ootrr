@@ -967,6 +967,9 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     extra += cow_files;
     extra += crate::triforce_look::write(&mut rf, &pk, &mut rst, p.triforce.is_some())?;
     extra += crate::custom_enemies::write_placed(&mut rf, &pk, &mut rst, &custom_placed, p.difficulty.encounters)?;
+    if p.difficulty.extra_darkness > 0 {
+        extra += crate::difficulty::darkness::write(&mut rf, &pk, &mut rst, &seed.seed, p.difficulty.extra_darkness)?;
+    }
     let volvagia_lines: Vec<String> = if p.difficulty.volvagia {
         let (n, l): (usize, Vec<String>) = crate::custom_enemies::volvagia::write(&mut rf, &pk, &mut rst)?;
         extra += n;

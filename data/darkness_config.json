@@ -146,8 +146,8 @@
     },
     "DekuTree": {
       "label": "Inside the Deku Tree",
-      "maps": ["DekuTree"],
-      "palettes": ["DekuTree"],
+      "maps": ["InsideTheDekuTree"],
+      "palettes": ["InsideTheDekuTree", "DekuTree"],
       "dead_hands": 2,
       "storm": false,
       "bgm": "auto",

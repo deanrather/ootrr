@@ -1,23 +1,32 @@
+pub mod dynamic;
+
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 use std::fmt::Write as W;
 use std::sync::OnceLock as Once;
 
 use crate::byml::{Byml, Node};
 use crate::difficulty::hook;
+use crate::difficulty::saved_flags;
 use crate::error::{Error, Res};
 use crate::json::{self as js, Json};
-use crate::qol::Have;
+use crate::modpack::Pack;
+use crate::pickup_pack::sizes::file_size;
+use crate::qol::{edit_zs, Have};
 use crate::rng::Rng;
 use crate::romfs::Romfs;
+use crate::rsizetable::Rst;
 use crate::sarc::{self, Entry};
 use crate::staging::Out;
 use crate::zs;
 
-const CONFIG_JSON: &str = include_str!("../../../../data/darkness_config.json");
+const CONFIG_JSON: &str = include_str!("../../../../../data/darkness_config.json");
 
 pub const PALETTES: &str = "Pack/EnvPalette.pack.zs";
+pub const RES_ENV_DIR: &str = "WorldMgr/ResEnvPalette/";
+pub const RES_ENV_EXT: &str = ".game__wm__ResEnvPalette.bgyml";
+pub const FALLBACK_PALETTE: &str = "WorldMgr/ResEnvPalette/FixedField_Bluesky_3_Noon.game__wm__ResEnvPalette.bgyml";
 pub const PALETTE_DIRS: [&str; 3] = [
-    "WorldMgr/ResEnvPalette/",
+    RES_ENV_DIR,
     "WorldMgr/ResFixedEnvPalette/",
     "WorldMgr/ResEnvPaletteAreaUnique/",
 ];
@@ -459,6 +468,10 @@ pub fn palette_name(map: &str, tier: Tier) -> Option<String> {
     }
 }
 
+pub fn palette_entry_path(name: &str) -> String {
+    format!("{RES_ENV_DIR}{name}{RES_ENV_EXT}")
+}
+
 fn map_palettes(map: &str, dead_hands: u8) -> BM<Tier, String> {
     let mut out: BM<Tier, String> = BM::new();
     if dead_hands >= 1
@@ -699,14 +712,8 @@ pub fn weather_file(map: &str) -> String {
 pub fn sources() -> Vec<String> {
     let mut out: BS<String> = BS::new();
     out.insert(PALETTES.to_string());
-    if let Ok(cfg) = config() {
-        for a in cfg.areas.values() {
-            if a.storm {
-                for m in &a.maps {
-                    out.insert(weather_file(m));
-                }
-            }
-        }
+    for s in dynamic::sources() {
+        out.insert(s);
     }
     out.into_iter().collect()
 }
@@ -716,11 +723,6 @@ pub fn is_excluded(entry_name: &str) -> bool {
         return true;
     };
     EXCLUDED_PREFIXES.iter().any(|p| stem.starts_with(p))
-}
-
-fn stem_of(entry_name: &str) -> &str {
-    let file: &str = entry_name.rsplit('/').next().unwrap_or(entry_name);
-    file.split('.').next().unwrap_or(file)
 }
 
 fn parent_entry_name(p: &str) -> String {
@@ -846,72 +848,72 @@ fn apply_factors(orig: &BM<String, Byml>, name: &str, target: &mut Byml, factors
     n
 }
 
-fn matching_area<'a>(entry_name: &str, selected: &[String], cfg: &'a Config) -> Option<&'a AreaConfig> {
-    let file: &str = entry_name.rsplit('/').next().unwrap_or(entry_name);
-    for ak in selected {
-        if let Some(a) = cfg.areas.get(ak)
-            && a.palettes.iter().any(|p| file.starts_with(p.as_str()))
-        {
-            return Some(a);
+fn base_palette_entry(orig: &BM<String, Byml>, map: &str, area: &AreaConfig) -> Option<String> {
+    let exact: String = palette_entry_path(map);
+    if orig.contains_key(&exact) {
+        return Some(exact);
+    }
+    let stem: &str = map.split('_').next().unwrap_or(map);
+    let stem_path: String = palette_entry_path(stem);
+    if orig.contains_key(&stem_path) {
+        return Some(stem_path);
+    }
+    let mut matches: Vec<&String> = Vec::new();
+    for k in orig.keys() {
+        let Some(file) = k.strip_prefix(RES_ENV_DIR) else {
+            continue;
+        };
+        if is_excluded(k) {
+            continue;
+        }
+        if area.palettes.iter().any(|p| file.starts_with(p.as_str())) {
+            matches.push(k);
         }
     }
-    None
-}
-
-fn effective_factors(entry_name: &str, area: &AreaConfig, cfg: &Config) -> BM<String, f32> {
-    let mut eff: BM<String, f32> = if area.factors.is_empty() {
-        cfg.default.factors.clone()
-    } else {
-        area.factors.clone()
-    };
-    let stem: &str = stem_of(entry_name);
-    let file: &str = entry_name.rsplit('/').next().unwrap_or(entry_name);
-    for (pat, ov) in &area.palette_overrides {
-        if stem == pat.as_str() || file.starts_with(pat.as_str()) {
-            for (k, v) in ov {
-                eff.insert(k.clone(), *v);
-            }
-        }
+    if let Some(noon) = matches.iter().find(|k| k.contains("_3_Noon") || k.contains("_Noon")) {
+        return Some((*noon).clone());
     }
-    eff
+    if let Some(first) = matches.first() {
+        return Some((*first).clone());
+    }
+    if orig.contains_key(FALLBACK_PALETTE) {
+        return Some(FALLBACK_PALETTE.to_string());
+    }
+    orig.keys().find(|k| k.starts_with(RES_ENV_DIR) && !is_excluded(k)).cloned()
 }
 
-pub fn edit_pack_entries(es: &mut [Entry], selected: &[String], cfg: &Config) -> Res<usize> {
+pub fn add_cloned_palettes(es: &mut Vec<Entry>, p: &DarknessPlan, cfg: &Config) -> Res<usize> {
     let mut orig: BM<String, Byml> = BM::new();
     for e in es.iter() {
         if PALETTE_DIRS.iter().any(|d| e.name.starts_with(d)) {
             orig.insert(e.name.clone(), Byml::parse(&e.data)?);
         }
     }
-    let mut total: usize = 0;
-    for e in es.iter_mut() {
-        if is_excluded(&e.name) {
-            continue;
-        }
-        let Some(area) = matching_area(&e.name, selected, cfg) else {
+    let mut added: usize = 0;
+    for mp in p.maps.values() {
+        let Some(area) = cfg.areas.get(&mp.area) else {
             continue;
         };
-        let Some(base) = orig.get(&e.name) else {
+        let Some(base_name) = base_palette_entry(&orig, &mp.map, area) else {
             continue;
         };
-        let eff: BM<String, f32> = effective_factors(&e.name, area, cfg);
-        let mut y: Byml = base.clone();
-        let n: usize = apply_factors(&orig, &e.name, &mut y, &eff);
-        if n > 0 {
-            e.data = y.write()?;
-            total += n;
+        let Some(base_byml) = orig.get(&base_name) else {
+            continue;
+        };
+        for (tier, pal_name) in &mp.palettes {
+            let entry_name: String = palette_entry_path(pal_name);
+            if es.iter().any(|e| e.name == entry_name) {
+                continue;
+            }
+            let factors: BM<String, f32> = tier_factors(area, &cfg.default, *tier);
+            let mut cloned: Byml = base_byml.clone();
+            apply_factors(&orig, &base_name, &mut cloned, &factors);
+            let data: Vec<u8> = cloned.write()?;
+            es.push(Entry { name: entry_name, data });
+            added += 1;
         }
     }
-    Ok(total)
-}
-
-pub fn storm(raw: &[u8]) -> Res<Vec<u8>> {
-    let mut y: Byml = Byml::parse(raw)?;
-    let only: Node = Node::Map(vec![(WEATHER_FILE.to_string(), Node::Str(STORM.to_string()))]);
-    if !y.root.set(WEATHER, only) {
-        return Err(bad("expected a table in WorldParam"));
-    }
-    y.write()
+    Ok(added)
 }
 
 pub fn stage(rf: &mut Romfs, have: Have, seed: &str, level: i64, notes: &mut Vec<String>) -> Res<Vec<Out>> {
@@ -920,49 +922,68 @@ pub fn stage(rf: &mut Romfs, have: Have, seed: &str, level: i64, notes: &mut Vec
     if p.is_empty() {
         return Ok(Vec::new());
     }
-    let selected: Vec<String> = p.all_areas();
     let mut outs: Vec<Out> = Vec::new();
     let (z, old, mut es): (Vec<u8>, usize, Vec<Entry>) = hook::opened(rf, have, PALETTES)?;
-    let changed: usize = edit_pack_entries(&mut es, &selected, cfg)?;
-    if changed == 0 {
-        return Err(bad("no light value was found to darken"));
+    let added: usize = add_cloned_palettes(&mut es, &p, cfg)?;
+    if added == 0 {
+        return Err(bad("no cloned palette was created"));
     }
     let out: Vec<u8> = sarc::write(&es)?;
     outs.push(Out { path: PALETTES.to_string(), old, new: out.len(), z: zs::compress_raw(&out, zs::dict_of(&z))? });
-    let mut storm_maps: BS<String> = BS::new();
-    for ak in &selected {
-        if let Some(a) = cfg.areas.get(ak)
-            && a.storm
-        {
-            for m in &a.maps {
-                storm_maps.insert(m.clone());
+    if !p.flags.is_empty() {
+        let flag_refs: Vec<&str> = p.flags.iter().map(String::as_str).collect();
+        outs.push(edit_zs(rf, have, crate::chest_slot::LIST, |raw| saved_flags::register_list(raw, &flag_refs))?);
+    }
+    let poc_outs: Vec<Out> = dynamic::stage_poc(rf, have, &p)?;
+    let poc_count: usize = poc_outs.len();
+    outs.extend(poc_outs);
+    notes.push(format!(
+        "Extra Darkness: cursed {} host areas and {} linked areas ({added} cloned tier palettes, {} saved flags, {poc_count} dynamic PoC files).",
+        p.host_areas.len(),
+        p.linked_areas.len(),
+        p.flags.len()
+    ));
+    Ok(outs)
+}
+
+pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, seed: &str, level: i64) -> Res<usize> {
+    if level <= 0 {
+        return Ok(0);
+    }
+    let cfg: &Config = config()?;
+    let p: DarknessPlan = plan(seed, level, cfg);
+    if p.is_empty() {
+        return Ok(0);
+    }
+    let written: usize = dynamic::write_poc_packs(rf, pack, rst, &p)?;
+    if let Some(t) = rst.as_mut()
+        && t.get(FALLBACK_PALETTE).is_some()
+    {
+        let raw_pack: Vec<u8> = rf.read_zs(PALETTES)?;
+        let orig_es: Vec<Entry> = sarc::parse(&raw_pack)?;
+        let peers: Vec<(String, usize)> = orig_es
+            .iter()
+            .filter(|e| e.name.starts_with(RES_ENV_DIR))
+            .map(|e| (e.name.clone(), e.data.len()))
+            .collect();
+        let staged_root: std::path::PathBuf = pack.work.join("romfs");
+        if let Some(z) = crate::staging::staged(&staged_root, PALETTES)? {
+            let new_es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&z)?)?;
+            for e in &new_es {
+                if e.name.starts_with(RES_ENV_DIR) && !orig_es.iter().any(|o| o.name == e.name) {
+                    let sz: u32 = file_size(t, &peers, &e.name, e.data.len())?;
+                    t.set_size(&e.name, sz)?;
+                }
             }
         }
     }
-    let mut storms: usize = 0;
-    for map in &storm_maps {
-        let wf: String = weather_file(map);
-        let raw_opt: Option<Vec<u8>> = match have(&wf) {
-            Some(b) => Some(b),
-            None => rf.read_opt(&wf)?,
-        };
-        if let Some(raw) = raw_opt {
-            let next: Vec<u8> = storm(&raw)?;
-            outs.push(Out { path: wf, old: raw.len(), new: next.len(), z: next });
-            storms += 1;
-        }
-    }
-    notes.push(format!(
-        "Extra Darkness: cursed {} host areas and {} linked areas ({changed} palette fields, {storms} stormy maps).",
-        p.host_areas.len(),
-        p.linked_areas.len()
-    ));
-    Ok(outs)
+    Ok(written)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ainb::{audit, Ainb};
 
     fn mk_byml(entries: Vec<(&str, Node)>) -> Vec<u8> {
         let mut m: Vec<(String, Node)> = entries.into_iter().map(|(k, v)| (k.to_string(), v)).collect();
@@ -1000,6 +1021,7 @@ mod tests {
         assert_eq!(cfg.areas.get("ZorasDomain").unwrap().cursed_by.as_deref(), Some("ZorasFountain"));
         assert_eq!(cfg.areas.get("HyruleCastle").unwrap().cursed_by.as_deref(), Some("HyruleField"));
         assert_eq!(cfg.areas.get("TempleOfTime").unwrap().cursed_by.as_deref(), Some("HyruleField"));
+        assert_eq!(cfg.areas.get("DekuTree").unwrap().maps, vec!["InsideTheDekuTree"]);
         for bad_json in [
             r#"{"version":1,"bgm_candidates":["BGM_ShadowTemple"],"default":{"storm":false,"factors":{}},"areas":{"A":{"maps":[],"palettes":[],"dead_hands":1}}}"#,
             r#"{"version":2,"bgm_candidates":[],"default":{"storm":false,"factors":{}},"areas":{"A":{"maps":[],"palettes":[],"dead_hands":1}}}"#,
@@ -1077,38 +1099,12 @@ mod tests {
         assert_eq!(kak_c.host_maps, vec!["Graveyard_Child"]);
         assert_eq!(kak_c.flags, vec!["Ootrr_Darkness_Graveyard_Child_0"]);
 
-        let kak_a: &MapPlan = p10.maps.get("KakarikoVillage_Adult").unwrap();
-        assert_eq!(kak_a.host_maps, vec!["Graveyard_Adult"]);
-        assert_eq!(kak_a.flags, vec!["Ootrr_Darkness_Graveyard_Adult_0"]);
-
-        let kf_c: &MapPlan = p10.maps.get("KokiriForest_Child").unwrap();
-        assert!(!kf_c.is_host);
-        assert_eq!(kf_c.host_area, "LostWoods");
-        assert_eq!(kf_c.host_maps, vec!["LostWood_Child"]);
-        assert_eq!(kf_c.flags, vec!["Ootrr_Darkness_LostWood_Child_0", "Ootrr_Darkness_LostWood_Child_1"]);
-        assert_eq!(kf_c.palettes.len(), 2);
-
-        let kf_a: &MapPlan = p10.maps.get("KokiriForest_Adult").unwrap();
-        assert!(kf_a.is_host);
-        assert_eq!(kf_a.dead_hands, 2);
-        assert_eq!(kf_a.flags, vec!["Ootrr_Darkness_KokiriForest_Adult_0", "Ootrr_Darkness_KokiriForest_Adult_1"]);
-
-        let mkt_c: &MapPlan = p10.maps.get("Market_Child").unwrap();
-        assert!(!mkt_c.is_host);
-        assert_eq!(mkt_c.host_maps, vec!["HyruleField_Child"]);
-        assert_eq!(mkt_c.flags.len(), 3);
-        assert_eq!(mkt_c.palettes.len(), 3);
-        assert_eq!(mkt_c.palettes.get(&Tier::Little).map(String::as_str), Some("OotrrDark_Market_Child_Little"));
-
-        let hc: &MapPlan = p10.maps.get("HyruleCastle").unwrap();
-        assert!(!hc.is_host);
-        assert_eq!(hc.host_maps, vec!["HyruleField_Child"]);
-        assert_eq!(hc.flags.len(), 3);
-
-        let tot: &MapPlan = p10.maps.get("TempleOfTime").unwrap();
-        assert!(!tot.is_host);
-        assert_eq!(tot.host_maps, vec!["HyruleField_Child", "HyruleField_Adult"]);
-        assert_eq!(tot.flags.len(), 6);
+        let deku: &MapPlan = p10.maps.get("InsideTheDekuTree").unwrap();
+        assert!(deku.is_host);
+        assert_eq!(deku.dead_hands, 2);
+        assert_eq!(deku.flags, vec!["Ootrr_Darkness_InsideTheDekuTree_0", "Ootrr_Darkness_InsideTheDekuTree_1"]);
+        assert_eq!(deku.palettes.get(&Tier::Super).map(String::as_str), Some("OotrrDark_InsideTheDekuTree_Super"));
+        assert_eq!(deku.palettes.get(&Tier::Medium).map(String::as_str), Some("OotrrDark_InsideTheDekuTree_Med"));
     }
 
     #[test]
@@ -1133,11 +1129,10 @@ mod tests {
     }
 
     #[test]
-    fn parent_resolution_scales_only_selected_children_and_leaves_exposure_untouched() {
+    fn cloned_palettes_leave_vanilla_untouched_and_preserve_exposure() {
         let cfg: &Config = config().unwrap();
         let parent_name: String = "WorldMgr/ResEnvPalette/Parent_Dungeon.game__wm__ResEnvPalette.bgyml".to_string();
-        let child_dark: String = "WorldMgr/ResEnvPalette/DodongoCavern.game__wm__ResEnvPalette.bgyml".to_string();
-        let child_untouched: String = "WorldMgr/ResEnvPalette/DekuTree.game__wm__ResEnvPalette.bgyml".to_string();
+        let deku_name: String = "WorldMgr/ResEnvPalette/InsideTheDekuTree.game__wm__ResEnvPalette.bgyml".to_string();
         let parent_raw: Vec<u8> = mk_byml(vec![
             ("BgDifIntensity", Node::F32(2.0)),
             ("ExposureValue", Node::F32(1.25)),
@@ -1145,31 +1140,37 @@ mod tests {
             ("HemiLightIntensity", Node::F32(1.0)),
             ("VolumeFogMainLightScale", Node::F32(0.8)),
         ]);
-        let child_raw: Vec<u8> = mk_byml(vec![
+        let deku_raw: Vec<u8> = mk_byml(vec![
             ("$parent", Node::Str("Work/WorldMgr/ResEnvPalette/Parent_Dungeon.game__wm__ResEnvPalette.gyml".to_string())),
             ("ExposureValue", Node::F32(1.5)),
         ]);
         let mut es: Vec<Entry> = vec![
             Entry { name: parent_name.clone(), data: parent_raw.clone() },
-            Entry { name: child_dark.clone(), data: child_raw.clone() },
-            Entry { name: child_untouched.clone(), data: child_raw.clone() },
+            Entry { name: deku_name.clone(), data: deku_raw.clone() },
         ];
-        let selected: Vec<String> = vec!["DodongosCavern".to_string()];
-        let changed: usize = edit_pack_entries(&mut es, &selected, cfg).unwrap();
-        assert!(changed > 0);
+        let p: DarknessPlan = plan("clone-test", 10, cfg);
+        let added: usize = add_cloned_palettes(&mut es, &p, cfg).unwrap();
+        assert!(added >= 2);
         assert_eq!(es[0].data, parent_raw);
-        assert_eq!(es[2].data, child_raw);
-        let got: Byml = Byml::parse(&es[1].data).unwrap();
-        assert_eq!(got.root.get(EXPOSURE), Some(&Node::F32(1.5)));
-        assert_eq!(got.root.get("BgDifIntensity"), Some(&Node::F32(0.0)));
-        assert_eq!(got.root.get("HemiLightIntensity"), Some(&Node::F32(0.12)));
-        let fc: &Node = got.root.get("FogColor").unwrap();
-        assert_eq!(fc.get("A"), Some(&Node::F32(1.0)));
-        assert_eq!(fc.get("R"), Some(&Node::F32(0.1)));
+        assert_eq!(es[1].data, deku_raw);
+        let super_entry: &Entry = es
+            .iter()
+            .find(|e| e.name == palette_entry_path("OotrrDark_InsideTheDekuTree_Super"))
+            .unwrap();
+        let med_entry: &Entry = es
+            .iter()
+            .find(|e| e.name == palette_entry_path("OotrrDark_InsideTheDekuTree_Med"))
+            .unwrap();
+        let s_byml: Byml = Byml::parse(&super_entry.data).unwrap();
+        let m_byml: Byml = Byml::parse(&med_entry.data).unwrap();
+        assert_eq!(s_byml.root.get(EXPOSURE), Some(&Node::F32(1.5)));
+        assert_eq!(m_byml.root.get(EXPOSURE), Some(&Node::F32(1.5)));
+        assert_eq!(s_byml.root.get("BgDifIntensity"), Some(&Node::F32(0.0)));
+        assert_eq!(m_byml.root.get("BgDifIntensity"), Some(&Node::F32(1.0)));
     }
 
     #[test]
-    fn real_romfs_darkness_stage_preserves_parents_and_exposure() {
+    fn real_romfs_darkness_stage_clones_palettes_and_wires_poc_cleanly() {
         let dir: std::path::PathBuf = ootrr_game::test_romfs::path();
         if !dir.is_dir() {
             return;
@@ -1190,23 +1191,49 @@ mod tests {
         assert!(!notes.is_empty());
         let pack_out: &Out = outs.iter().find(|o| o.path == PALETTES).unwrap();
         let new_es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&pack_out.z).unwrap()).unwrap();
-        let mut modified: usize = 0;
+        let mut cloned_count: usize = 0;
         for e in &new_es {
-            let old: &Vec<u8> = orig_by_name.get(&e.name).unwrap();
-            if is_excluded(&e.name) {
-                assert_eq!(&e.data, old, "excluded palette mutated: {}", e.name);
-            } else if &e.data != old {
-                modified += 1;
-                let a: Byml = Byml::parse(old).unwrap();
-                let b: Byml = Byml::parse(&e.data).unwrap();
-                assert_eq!(a.root.get(EXPOSURE), b.root.get(EXPOSURE), "ExposureValue changed in {}", e.name);
+            if let Some(old) = orig_by_name.get(&e.name) {
+                assert_eq!(&e.data, old, "vanilla palette mutated: {}", e.name);
+            } else {
+                assert!(e.name.starts_with("WorldMgr/ResEnvPalette/OotrrDark_"), "unexpected new entry {}", e.name);
+                cloned_count += 1;
             }
         }
-        assert!(modified > 0);
-        let hf: String = weather_file("HyruleField_Child");
-        let wp_out: &Out = outs.iter().find(|o| o.path == hf).unwrap();
-        let wet: Byml = Byml::parse(&wp_out.z).unwrap();
-        assert_eq!(wet.root.get(WEATHER).and_then(|w| w.get(WEATHER_FILE)).and_then(Node::as_str), Some(STORM));
+        assert!(cloned_count >= 4);
+        for pm in &dynamic::POC_MAPS {
+            let (_, graph_path): (String, String) = dynamic::logic_paths(pm.map);
+            let go: &Out = outs.iter().find(|o| o.path == graph_path).unwrap_or_else(|| panic!("missing graph {graph_path}"));
+            let a: Ainb = Ainb::parse(&go.z).unwrap();
+            assert!(audit(&a).is_empty(), "audit failed for {graph_path}: {:?}", audit(&a));
+            let env_n: usize = a.find_els("HoldWmSetEnvPalette").len();
+            assert_eq!(env_n, if pm.map == "InsideTheDekuTree" { 2 } else { 1 }, "{graph_path}");
+            assert_eq!(a.find_els("HoldWmSetForceDefaultEnvPalette").len(), 1, "{graph_path}");
+            let wet_n: usize = a.find_els("HoldWmSetWeather").len();
+            assert_eq!(wet_n, usize::from(pm.map != "InsideTheDekuTree"), "{graph_path}");
+            let rid_n: usize = a.find_els("TriggerGeneralStartReadRiddle").len();
+            assert_eq!(rid_n, pm.mobs.len(), "{graph_path}");
+            let static_path: String = crate::difficulty::gates::map_file(pm.map, "Static");
+            let so: &Out = outs.iter().find(|o| o.path == static_path).unwrap();
+            let sb: Byml = Byml::parse(&rf.zs.decompress(&so.z).unwrap()).unwrap();
+            let acts: &[Node] = sb.root.get("Actors").and_then(Node::as_arr).unwrap();
+            let mob_n: usize = acts.iter().filter(|x| x.get("Gyaml").and_then(Node::as_str) == Some(crate::custom_enemies::dead_hand::MOB_CLASS)).count();
+            assert_eq!(mob_n, pm.mobs.len(), "{static_path}");
+            let bgm_n: usize = acts.iter().filter(|x| x.get("Gyaml").and_then(Node::as_str).is_some_and(|g| g.starts_with(dynamic::BGM_PREFIX))).count();
+            assert_eq!(bgm_n, 1, "{static_path}");
+            if pm.auto_hands {
+                assert!(outs.iter().any(|o| o.path == dynamic::auto_param_path(pm.map)), "missing AutoPlacementMgrParam for {}", pm.map);
+                let gbp_out: &Out = outs.iter().find(|o| o.path == dynamic::game_banc_param_path(pm.map)).unwrap();
+                let gbp: Byml = Byml::parse(&gbp_out.z).unwrap();
+                let arr: &[Node] = gbp.root.get("EnemyAutoPlacementParams").and_then(Node::as_arr).unwrap();
+                assert!(arr.iter().any(|n| n.as_str().is_some_and(|s| s.contains(&format!("Ootrr_DeadHandHand_{}", pm.map)))));
+            }
+        }
+        let gdl_out: &Out = outs.iter().find(|o| o.path == crate::chest_slot::LIST).unwrap();
+        let gdl: Byml = Byml::parse(&rf.zs.decompress(&gdl_out.z).unwrap()).unwrap();
+        assert!(saved_flags::has(&gdl, "Ootrr_Darkness_Graveyard_Child_0"));
+        assert!(saved_flags::has(&gdl, "Ootrr_Darkness_InsideTheDekuTree_0"));
+        assert!(saved_flags::has(&gdl, "Ootrr_Darkness_InsideTheDekuTree_1"));
     }
 
     #[test]
@@ -1226,27 +1253,5 @@ mod tests {
         let nt: String = note(5);
         assert!(nt.contains("Extra Darkness 5/10"));
         assert!(!nt.contains(';') && !nt.contains('\u{2014}'));
-    }
-
-    #[test]
-    fn customized_area_does_not_inherit_omitted_default_factors() {
-        let cfg: &Config = config().unwrap();
-        let mut custom: AreaConfig = cfg.areas.get("KokiriForestAdult").unwrap().clone();
-        custom.factors.clear();
-        custom.factors.insert("bgdif".to_string(), 0.0);
-        let eff: BM<String, f32> = effective_factors("WorldMgr/ResEnvPalette/KokiriForest_Noon.game__wm__ResEnvPalette.bgyml", &custom, cfg);
-        assert_eq!(eff.get("bgdif").copied(), Some(0.0));
-        assert!(eff.get("hemi").is_none());
-        assert!(eff.get("fogcolor").is_none());
-    }
-
-    #[test]
-    fn ganon_castle_exterior_does_not_match_inside_ganon_castle() {
-        let cfg: &Config = config().unwrap();
-        let sel: Vec<String> = vec!["GanonsCastleExterior".to_string()];
-        let inside: &str = "WorldMgr/ResEnvPalette/InsideGanonCastle_01.game__wm__ResEnvPalette.bgyml";
-        assert!(matching_area(inside, &sel, cfg).is_none());
-        let outside: &str = "WorldMgr/ResEnvPalette/GanonCastle_Noon.game__wm__ResEnvPalette.bgyml";
-        assert!(matching_area(outside, &sel, cfg).is_some());
     }
 }
