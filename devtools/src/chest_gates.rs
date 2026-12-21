@@ -265,6 +265,7 @@ pub fn draft(gates: &Json, places: &Json, loc: &str, hash: u64, sides: &[Side], 
             .with("drop", Json::obj().with("location", Json::Null))
             .with("can_be_swapped", Json::Bool(true))
             .with("cannot_be_swapped_reason", Json::Null)
+            .with("spot_geometry_status", "verified".into())
             .with("always", Json::Bool(true))
             .with("origin", "hand".into())
             .with("gate", id.as_str().into())

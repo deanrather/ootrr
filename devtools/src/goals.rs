@@ -33,7 +33,22 @@ impl Tables {
     }
 
     pub fn has_placements_goal(&self) -> bool {
-        every_row_has(self.placements.as_ref(), "spot_geometry_status")
+        match self.placements.as_ref() {
+            Some(Json::Arr(rows)) => {
+                let mut saw: bool = false;
+                for r in rows {
+                    if r.get("source").and_then(Json::as_str) == Some("extra") {
+                        continue;
+                    }
+                    saw = true;
+                    if r.get("spot_geometry_status").is_none() {
+                        return false;
+                    }
+                }
+                saw
+            }
+            _ => false,
+        }
     }
 
     pub fn has_kinds_goal(&self) -> bool {

@@ -242,7 +242,7 @@ pub fn placements_goal_summary(rows: &[Json]) -> Json {
         )
 }
 
-const GOAL_LOCKS: [&str; 2] = ["enemies", "silver_rupees"];
+const GOAL_LOCKS: [&str; 1] = ["enemies"];
 const KEPT: [&str; 4] = ["every guard is kept", "every guard is left", "kept room", "out of scope"];
 
 fn gate_eval<'a>(mk_g: Option<&'a Json>, map: &str, default_is_gate: bool) -> (bool, &'static str, &'a str) {
@@ -712,7 +712,7 @@ mod tests {
             ootrr_core::json::parse(&format!(r#"{{"source":"{src}","locks":[{lock}],"can_be_swapped":{can},"cannot_be_swapped_reason":{}}}"#, why.map_or("null".to_string(), |w| format!("\"{w}\"")))).unwrap()
         };
         assert_eq!(gate_eval(Some(&row("vanilla", r#"{"type":"enemies"}"#, true, None)), "HyruleField", false), (true, "swapped", ""));
-        assert_eq!(gate_eval(Some(&row("vanilla", r#"{"type":"silver_rupees"}"#, false, Some("the silver rupee shuffle does not handle this room yet"))), "IceCavern", false), (true, "in scope, not yet", "the silver rupee shuffle does not handle this room yet"));
+        assert_eq!(gate_eval(Some(&row("vanilla", r#"{"type":"silver_rupees"}"#, false, Some("the silver rupee shuffle does not handle this room yet"))), "IceCavern", false), (false, "out of scope", "the silver rupee shuffle does not handle this room yet"));
         assert_eq!(gate_eval(Some(&row("extra", "", false, Some("needs fixing: held"))), "LostWood", false), (true, "needs fixing", "needs fixing: held"));
         assert_eq!(gate_eval(Some(&row("vanilla", r#"{"type":"enemies"},{"type":"switch"}"#, false, Some("handson-7 FAIL"))), "Jabu", false).1, "needs fixing");
         assert_eq!(gate_eval(Some(&row("vanilla", r#"{"type":"small_key"}"#, false, Some("not this work"))), "ForestTemple", true), (false, "out of scope", "not this work"));
