@@ -3,6 +3,7 @@ pub mod boulders;
 pub mod fire_boulders;
 pub mod fireballs;
 pub mod gates;
+pub mod hazard_data;
 pub mod hazards;
 pub mod hook;
 pub mod hurt;
