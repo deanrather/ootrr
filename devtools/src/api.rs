@@ -4874,7 +4874,7 @@ mod tests {
         let get_cfg: Answer = a.answer(&rq("GET", "/api/lighting/config", &[], ""));
         assert_eq!(get_cfg.status, 200);
         let cfg: Json = ootrr_core::json::parse(&String::from_utf8(get_cfg.body).unwrap()).unwrap();
-        assert_eq!(cfg.get("version").and_then(Json::as_i64), Some(1));
+        assert_eq!(cfg.get("version").and_then(Json::as_i64), Some(2));
         assert_eq!(cfg.get("editable").and_then(Json::as_bool), Some(true));
 
         let payload: String = r#"{"version":1,"default":{"storm":true,"factors":{"hemi":0.2}},"areas":{"KokiriForest":{"storm":true,"factors":{"bgdif":0}}}}"#.to_string();

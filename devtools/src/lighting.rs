@@ -88,10 +88,14 @@ pub fn validate_config(doc: &Json) -> Hr<Json> {
     let version: i64 = doc
         .get("version")
         .and_then(Json::as_i64)
-        .ok_or_else(|| Fail::bad("version must be 1"))?;
-    if version != 1 {
-        return Err(Fail::bad("version must be 1"));
+        .ok_or_else(|| Fail::bad("version must be 1 or 2"))?;
+    if version != 1 && version != 2 {
+        return Err(Fail::bad("version must be 1 or 2"));
     }
+    let bgm_candidates: Option<Json> = match doc.get("bgm_candidates") {
+        None => None,
+        Some(v) => Some(validate_str_list(v, "bgm_candidates")?),
+    };
     let def_raw: &Json = doc
         .get("default")
         .ok_or_else(|| Fail::bad("default object is missing"))?;
@@ -106,9 +110,11 @@ pub fn validate_config(doc: &Json) -> Hr<Json> {
         None => Json::obj(),
         Some(v) => validate_factors_obj(v, "default.factors")?,
     };
-    let def_clean: Json = Json::obj()
-        .with("storm", Json::Bool(def_storm))
-        .with("factors", def_factors);
+    let mut def_clean: Json = Json::obj().with("storm", Json::Bool(def_storm));
+    if let Some(hands) = def_raw.get("hands") {
+        def_clean.put("hands", hands.clone());
+    }
+    def_clean.put("factors", def_factors);
 
     let areas_raw: &[(String, Json)] = doc
         .get("areas")
@@ -142,6 +148,12 @@ pub fn validate_config(doc: &Json) -> Hr<Json> {
         } else {
             entry.push(("palettes".to_string(), Json::Arr(Vec::new())));
         }
+        if let Some(dh) = area_val.get("dead_hands") {
+            entry.push(("dead_hands".to_string(), dh.clone()));
+        }
+        if let Some(cb) = area_val.get("cursed_by") {
+            entry.push(("cursed_by".to_string(), cb.clone()));
+        }
         let storm: bool = match area_val.get("storm") {
             None => false,
             Some(v) => v
@@ -149,11 +161,20 @@ pub fn validate_config(doc: &Json) -> Hr<Json> {
                 .ok_or_else(|| Fail::bad(&format!("areas.{area_key}.storm must be a boolean")))?,
         };
         entry.push(("storm".to_string(), Json::Bool(storm)));
+        if let Some(bgm) = area_val.get("bgm") {
+            entry.push(("bgm".to_string(), bgm.clone()));
+        }
+        if let Some(hands) = area_val.get("hands") {
+            entry.push(("hands".to_string(), hands.clone()));
+        }
         let factors: Json = match area_val.get("factors") {
             None => Json::obj(),
             Some(v) => validate_factors_obj(v, &format!("areas.{area_key}.factors"))?,
         };
         entry.push(("factors".to_string(), factors));
+        if let Some(tov) = area_val.get("tier_overrides") {
+            entry.push(("tier_overrides".to_string(), tov.clone()));
+        }
         let overrides: Json = match area_val.get("palette_overrides") {
             None => Json::obj(),
             Some(v) => {
@@ -178,8 +199,11 @@ pub fn validate_config(doc: &Json) -> Hr<Json> {
         areas_out.push((area_key.clone(), Json::Obj(entry)));
     }
 
-    Ok(Json::obj()
-        .with("version", Json::Int(1))
+    let mut root_out: Json = Json::obj().with("version", Json::Int(version));
+    if let Some(cands) = bgm_candidates {
+        root_out.put("bgm_candidates", cands);
+    }
+    Ok(root_out
         .with("default", def_clean)
         .with("areas", Json::Obj(areas_out)))
 }
@@ -488,9 +512,11 @@ mod tests {
         let dir: PB = temp_dir("roundtrip");
         let path: PB = dir.join(FILE);
         let initial: Json = read_config(None).unwrap();
-        assert_eq!(initial.get("version").and_then(Json::as_i64), Some(1));
+        assert_eq!(initial.get("version").and_then(Json::as_i64), Some(2));
         assert_eq!(initial.get("editable").and_then(Json::as_bool), Some(false));
-        assert!(initial.get("areas").and_then(|a| a.get("KokiriForest")).is_some());
+        assert!(initial.get("bgm_candidates").and_then(Json::as_arr).is_some());
+        assert!(initial.get("areas").and_then(|a| a.get("KokiriForestChild")).is_some());
+        assert!(initial.get("areas").and_then(|a| a.get("KokiriForestAdult")).is_some());
 
         let written: Json = write_config(&path, &initial).unwrap();
         assert_eq!(written.get("ok").and_then(Json::as_bool), Some(true));
@@ -498,12 +524,17 @@ mod tests {
         assert!(!dir.join("darkness_config.json.tmp").exists());
 
         let raw: String = fs::read_to_string(&path).unwrap();
-        assert!(raw.contains("\"version\": 1"));
-        assert!(raw.contains("\"KokiriForest\""));
+        assert!(raw.contains("\"version\": 2"));
+        assert!(raw.contains("\"KokiriForestChild\""));
+        assert!(raw.contains("\"bgm_candidates\""));
 
         let reread: Json = read_config(Some(&path)).unwrap();
-        assert_eq!(reread.get("version").and_then(Json::as_i64), Some(1));
+        assert_eq!(reread.get("version").and_then(Json::as_i64), Some(2));
         assert_eq!(reread.get("editable").and_then(Json::as_bool), Some(true));
+        assert_eq!(
+            reread.get("areas").and_then(|a| a.get("HyruleField")).and_then(|hf| hf.get("dead_hands")).and_then(Json::as_i64),
+            Some(3)
+        );
         assert_eq!(
             reread.get("default").and_then(|d| d.get("factors")).and_then(|f| f.get("hemi")).and_then(Json::as_f64),
             Some(0.15)
@@ -514,7 +545,7 @@ mod tests {
     #[test]
     fn validation_rejects_bad_version_bounds_and_unknown_factor_names() {
         for bad in [
-            r#"{"version":2,"default":{"storm":false,"factors":{}},"areas":{}}"#,
+            r#"{"version":3,"default":{"storm":false,"factors":{}},"areas":{}}"#,
             r#"{"version":1,"default":{"storm":false,"factors":{"bogus":0.5}},"areas":{}}"#,
             r#"{"version":1,"default":{"storm":false,"factors":{"hemi":-0.1}},"areas":{}}"#,
             r#"{"version":1,"default":{"storm":false,"factors":{"hemi":16.5}},"areas":{}}"#,
