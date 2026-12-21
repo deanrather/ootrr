@@ -4,6 +4,7 @@ use crate::custom_enemies::readback as rb;
 use crate::ainb::build::{Spec, LINKED};
 use crate::ainb::{retitle, Ainb, Plug};
 use crate::byml::{Byml, Node};
+use crate::cow_clone::rows::heap;
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::difficulty::hook;
 use crate::error::{Error as E, Res};
@@ -171,6 +172,7 @@ const HOLDER_REF: &str = "ActorHolderRef";
 const HOLD_SETTINGS: &str = "ActorHoldSettings";
 const HOLD_WEAPON: &str = "Weapon";
 const HOLD_ACTOR: &str = "Actor";
+const LANTERN_HEAP: i32 = 0x10000;
 const EVENT_REF: &str = "EventPerformerRef";
 const EVENT_COMMON: &str = "Component/EventPerformerParam/EnemyCommon.engine__component__EventPerformerParam.bgyml";
 const COMPOSER_ANGLE: f32 = 180.0;
@@ -1104,6 +1106,13 @@ fn patch_meg_holder(raw: &[u8], torch: &str, torch_new: &str) -> Res<Vec<u8>> {
     y.write()
 }
 
+fn patch_lantern_actor(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    let c: &mut Node = y.root.get_mut("Components").ok_or(E::Format("enemy fix poe: lantern ActorParam has no Components"))?;
+    c.set(DROP_REF, Node::Str(String::new()));
+    y.write()
+}
+
 fn stage_lantern(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, m: &mut Made, t: &mut pk::Tables, from: &str, class: &str) -> Res<()> {
     if rf.has(&pk::pack_of(class))? {
         return Err(E::Msg(format!("enemy fix poe: the game already ships {class}")));
@@ -1111,15 +1120,23 @@ fn stage_lantern(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &R
     let bz: Vec<u8> = pk::read_z(rf, have, &pk::pack_of(from))?;
     let braw: Vec<u8> = rf.zs.decompress(&bz)?;
     let base: Vec<Entry> = sarc::parse(&braw)?;
-    entry(&base, DROP_DEFAULT)?;
+    let from_ap: &Entry = entry(&base, &pk::actor_file(from))?;
     let own: String = pk::actor_file(class);
     let mut es: Vec<Entry> = base.clone();
-    es.push(Entry { name: own.clone(), data: pk::actor_param_with(from, &[(DROP_REF, format!("?{DROP_DEFAULT}"))])? });
+    es.push(Entry { name: own.clone(), data: patch_lantern_actor(&from_ap.data)? });
     let raw: Vec<u8> = sarc::write(&es)?;
     let near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
     m.sizes.push((own.clone(), file_size(rst, &near, &own, entry(&es, &own)?.data.len())?));
     pk::packed(m, class, &raw, dict_id(&bz).unwrap_or(PACK_DICT))?;
-    pk::rows(&mut t.info, &mut t.game, from, class, braw.len(), raw.len())?;
+    pk::rows_by(
+        "enemy fix poe",
+        &mut t.info,
+        &mut t.game,
+        from,
+        class,
+        |own| heap(own, braw.len(), raw.len())?.checked_add(LANTERN_HEAP).ok_or(E::Format("enemy fix poe: lantern heap size does not fit")),
+        &[],
+    )?;
     if t.tag.tags_of(from).is_empty() {
         return Ok(());
     }
@@ -2132,11 +2149,14 @@ mod tests {
             let lo: Option<&Out> = m.outs.iter().find(|o| o.path == pk::pack_of(lantern_new));
             assert!(lo.is_some(), "{k}: no {lantern_new} pack staged");
             let les: Vec<Entry> = crate::sarc::parse(&rf.zs.decompress(&lo.unwrap().z).unwrap()).unwrap();
-            assert_eq!(comp(&les, lantern_new, DROP_REF), Some(format!("?{DROP_DEFAULT}")), "{lantern_new} still drops");
+            assert_eq!(comp(&les, lantern_new, DROP_REF), Some(String::new()), "{lantern_new} still drops");
             let l_act: Byml = Byml::parse(&crate::sarc::get(&les, &pk::actor_file(lantern_new)).unwrap().data).unwrap();
-            assert_eq!(l_act.root.get("$parent").and_then(Node::as_str), Some(pk::work(&pk::actor_file(lantern)).as_str()));
-            assert!(crate::sarc::get(&les, DROP_DEFAULT).is_some());
+            let v_act: Byml = Byml::parse(&crate::sarc::get(&les, &pk::actor_file(lantern)).unwrap().data).unwrap();
+            assert_eq!(l_act.root.get("$parent"), v_act.root.get("$parent"));
             assert!(crate::pickup_pack::rows::find(&info, lantern_new).is_some() && crate::pickup_pack::rows::find(&game, lantern_new).is_some(), "{lantern_new} has no actor rows");
+            let v_heap: i32 = crate::pickup_pack::rows::own_heap(&info, lantern).unwrap();
+            let c_heap: i32 = crate::pickup_pack::rows::own_heap(&info, lantern_new).unwrap();
+            assert!(c_heap >= v_heap + LANTERN_HEAP, "{lantern_new} heap {c_heap} lacks headroom over {v_heap}");
             for p in [pk::pack_of(lantern_new), pk::actor_file(lantern_new), equip_file(k), equip_bb_file(k)] {
                 assert!(m.sizes.iter().any(|(s, _)| s == &p), "{k}: missing size {p}");
             }
@@ -2199,10 +2219,14 @@ mod tests {
         for (torch, torch_new) in [(AMY_TORCH, AMY_TORCH_NEW), (BETH_TORCH, BETH_TORCH_NEW), (JOELLE_TORCH, JOELLE_TORCH_NEW), (MEG_TORCH, MEG_TORCH_NEW)] {
             let lo: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(torch_new)).unwrap();
             let les: Vec<Entry> = crate::sarc::parse(&rf.zs.decompress(&lo.z).unwrap()).unwrap();
-            assert_eq!(comp(&les, torch_new, DROP_REF), Some(format!("?{DROP_DEFAULT}")), "{torch_new} still drops");
+            assert_eq!(comp(&les, torch_new, DROP_REF), Some(String::new()), "{torch_new} still drops");
             let l_act: Byml = Byml::parse(&crate::sarc::get(&les, &pk::actor_file(torch_new)).unwrap().data).unwrap();
-            assert_eq!(l_act.root.get("$parent").and_then(Node::as_str), Some(pk::work(&pk::actor_file(torch)).as_str()));
+            let v_act: Byml = Byml::parse(&crate::sarc::get(&les, &pk::actor_file(torch)).unwrap().data).unwrap();
+            assert_eq!(l_act.root.get("$parent"), v_act.root.get("$parent"));
             assert!(crate::pickup_pack::rows::find(&info, torch_new).is_some() && crate::pickup_pack::rows::find(&game, torch_new).is_some());
+            let v_heap: i32 = crate::pickup_pack::rows::own_heap(&info, torch).unwrap();
+            let c_heap: i32 = crate::pickup_pack::rows::own_heap(&info, torch_new).unwrap();
+            assert!(c_heap >= v_heap + LANTERN_HEAP, "{torch_new} heap {c_heap} lacks headroom over {v_heap}");
             for p in [pk::pack_of(torch_new), pk::actor_file(torch_new)] {
                 assert!(m.sizes.iter().any(|(s, _)| s == &p), "missing size {p}");
             }
