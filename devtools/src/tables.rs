@@ -393,7 +393,7 @@ fn hazard_geom_summary(rec: &Json) -> String {
         "fireball_storm" => {
             let n: usize = rec.get("anchors").and_then(Json::as_arr).map_or(0, <[Json]>::len);
             let iv: f64 = num("interval").unwrap_or(45.0);
-            format!("{n} anchors, every {iv:.0}s")
+            format!("{n} anchors, every {iv:.0}f")
         }
         "roaming_volvagia" => {
             let sc: f64 = num("scale").unwrap_or(1.0);

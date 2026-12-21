@@ -595,6 +595,14 @@ test("5. hazard editor CRUD, undo/redo transitions, and Try in game", async () =
   assert.equal(ctx.HZ.rows.length, 1);
   await ctx.undoRun();
   assert.equal(ctx.HZ.rows.length, 2);
+
+  const rec = ctx.HZ.rows.find(r => r.id === "spirit_r2_slide");
+  const preDrag = JSON.parse(JSON.stringify(rec));
+  rec.end = [12, 100, 3];
+  await ctx.hzUpdate("spirit_r2_slide", { end: [12, 100, 3] }, [], "dragged spirit_r2_slide", preDrag);
+  assert.deepEqual(ctx.HZ.rows.find(r => r.id === "spirit_r2_slide").end, [12, 100, 3]);
+  await ctx.undoRun();
+  assert.deepEqual(ctx.HZ.rows.find(r => r.id === "spirit_r2_slide").end, preDrag.end);
 });
 
 test("6. Data Table filtering, per-kind summary counts, inline readiness edit, and Open in Map", async () => {

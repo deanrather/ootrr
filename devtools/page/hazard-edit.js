@@ -765,13 +765,13 @@ async function hzCreate(record, label) {
   }
 }
 
-async function hzUpdate(id, patch, unset, label) {
+async function hzUpdate(id, patch, unset, label, beforeOverride) {
   if (HZ.busy) return null;
   const cur = HZ.rows.find(r => r.id === id);
   if (!cur) return null;
   const norm = hzNormalizePatch(patch);
   if (!norm.ok) { hzSay(norm.error, true); return null; }
-  const before = hzCopy(cur);
+  const before = beforeOverride ? hzCopy(beforeOverride) : hzCopy(cur);
   HZ.busy = true;
   try {
     const body = { op: "update", id, rev: HZ.rev, record: norm.record };
@@ -1261,7 +1261,7 @@ function hzBindEvents() {
           }
           hzLookupRoom(HZ.map, hzPrimaryPos(rec)).then(room => {
             if (room !== null) patch.room = room;
-            hzUpdate(dr.id, patch, [], `edited ${dr.id}`);
+            hzUpdate(dr.id, patch, [], `edited ${dr.id}`, dr.from);
           });
         }
       }
