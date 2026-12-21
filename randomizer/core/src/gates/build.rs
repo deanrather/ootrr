@@ -465,10 +465,10 @@ pub(crate) fn fight(a: &mut Ainb, p: &Plan, flag: &str, lock: &Scene, shown: &Sc
     let mut ins: Vec<(usize, u16)> = vec![(held_at, 1), (fresh, 1)];
     if let Some(arm) = armed {
         ins.push(arm);
-        for (j, sf) in p.soul_flags.iter().enumerate() {
-            if let Some(f) = sf {
-                ins.push((bool_node(a, f, &format!("{SEED} {} enter soul", p.guards[j]))?, 0));
-            }
+    }
+    for (j, sf) in p.soul_flags.iter().enumerate() {
+        if let Some(f) = sf {
+            ins.push((bool_node(a, f, &format!("{SEED} {} enter soul", p.guards[j]))?, 0));
         }
     }
     let enter: usize = multi_node(a, AND_PLAIN, &format!("{SEED} {} enter", p.area), &ins)?;
