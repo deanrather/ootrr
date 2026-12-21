@@ -410,7 +410,7 @@ fn matching_area<'a>(entry_name: &str, selected: &[String], cfg: &'a Config) -> 
     let file: &str = entry_name.rsplit('/').next().unwrap_or(entry_name);
     for ak in selected {
         if let Some(a) = cfg.areas.get(ak)
-            && a.palettes.iter().any(|p| file.starts_with(p.as_str()) || file.contains(p.as_str()))
+            && a.palettes.iter().any(|p| file.starts_with(p.as_str()))
         {
             return Some(a);
         }
@@ -419,10 +419,11 @@ fn matching_area<'a>(entry_name: &str, selected: &[String], cfg: &'a Config) -> 
 }
 
 fn effective_factors(entry_name: &str, area: &AreaConfig, cfg: &Config) -> BM<String, f32> {
-    let mut eff: BM<String, f32> = cfg.default.factors.clone();
-    for (k, v) in &area.factors {
-        eff.insert(k.clone(), *v);
-    }
+    let mut eff: BM<String, f32> = if area.factors.is_empty() {
+        cfg.default.factors.clone()
+    } else {
+        area.factors.clone()
+    };
     let stem: &str = stem_of(entry_name);
     let file: &str = entry_name.rsplit('/').next().unwrap_or(entry_name);
     for (pat, ov) in &area.palette_overrides {
@@ -673,5 +674,27 @@ mod tests {
         let nt: String = note(5);
         assert!(nt.contains("Extra Darkness 5/10"));
         assert!(!nt.contains(';') && !nt.contains('\u{2014}'));
+    }
+
+    #[test]
+    fn customized_area_does_not_inherit_omitted_default_factors() {
+        let cfg: &Config = config().unwrap();
+        let mut custom: AreaConfig = cfg.areas.get("KokiriForest").unwrap().clone();
+        custom.factors.clear();
+        custom.factors.insert("bgdif".to_string(), 0.0);
+        let eff: BM<String, f32> = effective_factors("WorldMgr/ResEnvPalette/KokiriForest_Noon.game__wm__ResEnvPalette.bgyml", &custom, cfg);
+        assert_eq!(eff.get("bgdif").copied(), Some(0.0));
+        assert!(eff.get("hemi").is_none());
+        assert!(eff.get("fogcolor").is_none());
+    }
+
+    #[test]
+    fn ganon_castle_exterior_does_not_match_inside_ganon_castle() {
+        let cfg: &Config = config().unwrap();
+        let sel: Vec<String> = vec!["GanonsCastleExterior".to_string()];
+        let inside: &str = "WorldMgr/ResEnvPalette/InsideGanonCastle_01.game__wm__ResEnvPalette.bgyml";
+        assert!(matching_area(inside, &sel, cfg).is_none());
+        let outside: &str = "WorldMgr/ResEnvPalette/GanonCastle_Noon.game__wm__ResEnvPalette.bgyml";
+        assert!(matching_area(outside, &sel, cfg).is_some());
     }
 }

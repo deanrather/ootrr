@@ -114,6 +114,9 @@ pub fn validate_config(doc: &Json) -> Hr<Json> {
         .get("areas")
         .and_then(Json::as_obj)
         .ok_or_else(|| Fail::bad("areas must be an object"))?;
+    if areas_raw.is_empty() {
+        return Err(Fail::bad("areas must not be empty"));
+    }
     let mut areas_out: Vec<(String, Json)> = Vec::with_capacity(areas_raw.len());
     for (area_key, area_val) in areas_raw {
         if area_key.trim().is_empty() || area_key.chars().any(char::is_control) {

@@ -305,7 +305,7 @@
     for (const pn of palNames) {
       for (const [key, area] of Object.entries(cfg.areas)) {
         for (const pref of (area.palettes || [])) {
-          if (pref && (pn.startsWith(pref) || pn.includes(pref))) return key;
+          if (pref && pn.startsWith(pref)) return key;
         }
       }
     }

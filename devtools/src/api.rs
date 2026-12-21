@@ -4799,7 +4799,7 @@ mod tests {
         assert_eq!(cfg.get("version").and_then(Json::as_i64), Some(1));
         assert_eq!(cfg.get("editable").and_then(Json::as_bool), Some(true));
 
-        let payload: String = r#"{"version":1,"default":{"storm":true,"factors":{"hemi":0.2}},"areas":{}}"#.to_string();
+        let payload: String = r#"{"version":1,"default":{"storm":true,"factors":{"hemi":0.2}},"areas":{"KokiriForest":{"storm":true,"factors":{"bgdif":0}}}}"#.to_string();
         assert_eq!(a.answer(&rq("POST", "/api/lighting/config", &[ct], &payload)).status, 403);
         assert_eq!(a.answer(&rq("POST", "/api/lighting/config", &[ct, ("origin", "https://evil.example")], &payload)).status, 403);
         let saved: Answer = a.answer(&rq("POST", "/api/lighting/config", &[ct, own], &payload));
