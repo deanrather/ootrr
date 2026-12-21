@@ -54,7 +54,7 @@ const SPIRAL_RATE: f32 = 0.75;
 const LINK_WAIT_FRAMES: i32 = 60;
 const FADE_FRAMES: i32 = 45;
 const CAM_FRAMES: i32 = 60;
-const HOLD_FRAMES: i32 = 165;
+const HOLD_FRAMES: i32 = 225;
 pub const PLAYER_HEAP: i32 = 0x4000;
 pub const FAIRY_HEAP: i32 = 0x8000;
 
