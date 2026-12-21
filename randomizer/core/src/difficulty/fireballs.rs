@@ -1,16 +1,15 @@
 use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::{audit, Ainb};
 use crate::byml::{Byml, Node};
-use crate::difficulty::ambush::{actor, euler, floats, fresh, link, list, text, vec3};
+use crate::difficulty::ambush::{actor, euler, floats, link, list, text, vec3};
+use crate::difficulty::banc_rails::{edit_static, pick_hash, reference};
 use crate::difficulty::gates::{id_for, AND_NODE, AREA, AREA_NODE, BOOL, CREATE, DELETE, GRAPH as SOURCE, HIT_NODE, INT, NAME, POINTER, RESPAWN, SHARED, STR};
 use crate::error::{Error as E, Res};
-use crate::flow_locations::dict_id;
 use crate::murmur::murmur3_32;
 use crate::placement::hash_of;
 use crate::qol::Have;
 use crate::romfs::Romfs;
-use crate::staging::{Out, BANC_DICT};
-use crate::zs;
+use crate::staging::Out;
 
 pub const MANAGER: &str = "Obj_FallingRockManager_A_04";
 pub const NODE: &str = "ActorLogicFallingRockManager";
@@ -235,15 +234,6 @@ pub fn files() -> Vec<String> {
     out
 }
 
-fn reference(src: u64, dst: u64) -> Node {
-    let mut l: Node = Node::Map(Vec::new());
-    l.set("Dst", Node::U64(dst));
-    l.set("Gyaml", Node::Str("Reference".to_string()));
-    l.set("Name", Node::Str("Reference".to_string()));
-    l.set("Src", Node::U64(src));
-    l
-}
-
 pub fn graph(raw: &[u8], s: &Spot) -> Res<Out> {
     let p: Plan = s.plan();
     let mut a: Ainb = Ainb::parse(raw)?;
@@ -336,18 +326,6 @@ pub fn free(raw: &[u8]) -> Res<Out> {
     Ok(Out { path: String::new(), old: raw.len(), new: g.len(), z: g })
 }
 
-fn next(raws: &[&[u8]], taken: &mut Vec<u64>, seed: &str) -> u64 {
-    let mut n: u32 = 0;
-    loop {
-        let h: u64 = fresh(raws, &format!("{seed} {n}"));
-        if !taken.contains(&h) {
-            taken.push(h);
-            return h;
-        }
-        n += 1;
-    }
-}
-
 pub fn place(y: &mut Byml, raws: &[&[u8]], s: &Spot, map: &str) -> Res<usize> {
     let p: Plan = s.plan();
     let seed: String = format!("{SEED} {map} {}", s.name);
@@ -355,12 +333,12 @@ pub fn place(y: &mut Byml, raws: &[&[u8]], s: &Spot, map: &str) -> Res<usize> {
     for a in y.root.get("Actors").and_then(|a| a.as_arr()).unwrap_or(&[]) {
         taken.extend(hash_of(a));
     }
-    let manager: u64 = next(raws, &mut taken, &format!("{seed} manager"));
-    let area: u64 = next(raws, &mut taken, &format!("{seed} area"));
-    let group: u64 = next(raws, &mut taken, &format!("{seed} group"));
+    let manager: u64 = pick_hash(raws, &mut taken, &format!("{seed} manager"));
+    let area: u64 = pick_hash(raws, &mut taken, &format!("{seed} area"));
+    let group: u64 = pick_hash(raws, &mut taken, &format!("{seed} group"));
     let mut anchors: Vec<u64> = Vec::new();
     for i in 0..s.anchors.len() {
-        anchors.push(next(raws, &mut taken, &format!("{seed} anchor {i}")));
+        anchors.push(pick_hash(raws, &mut taken, &format!("{seed} anchor {i}")));
     }
     let mut m: Node = actor(MANAGER, manager, s.manager, euler(0.0, 0.0));
     m.set("Dynamic", Node::Map(vec![("FallTime".to_string(), Node::F32(s.fall)), ("IntervalFrame".to_string(), Node::F32(s.interval))]));
@@ -376,7 +354,7 @@ pub fn place(y: &mut Byml, raws: &[&[u8]], s: &Spot, map: &str) -> Res<usize> {
     }
     acts.push(b);
     if let Some(at) = s.slug {
-        let slug: u64 = next(raws, &mut taken, &format!("{seed} slug"));
+        let slug: u64 = pick_hash(raws, &mut taken, &format!("{seed} slug"));
         acts.push(actor(SLUG, slug, at, [0.0; 3]));
     }
     let mut all: Vec<u64> = anchors.clone();
@@ -420,20 +398,15 @@ fn source(rf: &Romfs, have: Have, p: &str) -> Res<Vec<u8>> {
 }
 
 fn one(rf: &mut Romfs, have: Have, path: &str, spots: &[(&Spot, &str)]) -> Res<Out> {
-    let z: Vec<u8> = source(rf, have, path)?;
-    let dict: u32 = dict_id(&z).unwrap_or(BANC_DICT);
-    let raw: Vec<u8> = rf.zs.decompress(&z)?;
-    let dynamic: String = path.replace("_Static", "_Dynamic");
-    let land: Vec<u8> = rf.zs.decompress(&source(rf, have, &dynamic)?)?;
-    let mut y: Byml = Byml::parse(&raw)?;
-    for (s, map) in spots {
-        place(&mut y, &[&raw, &land], s, map)?;
-    }
-    if ERUPT.iter().any(|m| path.ends_with(&format!("/{m}_Static.bcett.byml.zs"))) {
-        erupt(&mut y)?;
-    }
-    let bytes: Vec<u8> = y.write()?;
-    Ok(Out { path: path.to_string(), old: raw.len(), new: bytes.len(), z: zs::compress_raw(&bytes, Some(dict))? })
+    edit_static(rf, have, path, |y, raws| {
+        for (s, map) in spots {
+            place(y, raws, s, map)?;
+        }
+        if ERUPT.iter().any(|m| path.ends_with(&format!("/{m}_Static.bcett.byml.zs"))) {
+            erupt(y)?;
+        }
+        Ok(())
+    })
 }
 
 pub fn stage(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {

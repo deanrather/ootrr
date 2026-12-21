@@ -1,12 +1,11 @@
 use crate::byml::{Byml, Node};
-use crate::difficulty::ambush::{actor, fresh, list, text};
+use crate::difficulty::ambush::{actor, list, text};
+use crate::difficulty::banc_rails::{edit_static, pick_hash};
 use crate::error::Res;
-use crate::flow_locations::dict_id;
 use crate::placement::hash_of;
 use crate::qol::Have;
 use crate::romfs::Romfs;
-use crate::staging::{Out, BANC_DICT};
-use crate::zs;
+use crate::staging::Out;
 
 pub const SPAWNER: &str = "RollingRockSpawnActor_DeathMountainTrail";
 pub const KEESE: &str = "Enemy_Keese_Fire";
@@ -52,15 +51,7 @@ pub fn place(y: &mut Byml, raws: &[&[u8]], map: &str) -> Res<usize> {
     }
     let mut made: Vec<Node> = Vec::new();
     for (i, at) in PERCHES.iter().enumerate() {
-        let mut n: u32 = 0;
-        let h: u64 = loop {
-            let h: u64 = fresh(raws, &format!("{SEED} {map} {i} {n}"));
-            if !taken.contains(&h) {
-                taken.push(h);
-                break h;
-            }
-            n += 1;
-        };
+        let h: u64 = pick_hash(raws, &mut taken, &format!("{SEED} {map} {i}"));
         made.push(actor(KEESE, h, *at, [0.0; 3]));
     }
     let count: usize = made.len();
@@ -72,22 +63,11 @@ pub fn stage(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
     let mut outs: Vec<Out> = Vec::new();
     for map in MAPS {
         let path: String = file(map, "Static");
-        let z: Vec<u8> = match have(&path) {
-            Some(b) => b,
-            None => rf.read(&path)?,
-        };
-        let dict: u32 = dict_id(&z).unwrap_or(BANC_DICT);
-        let raw: Vec<u8> = rf.zs.decompress(&z)?;
-        let other: String = file(map, "Dynamic");
-        let land: Vec<u8> = match have(&other) {
-            Some(b) => rf.zs.decompress(&b)?,
-            None => rf.zs.decompress(&rf.read(&other)?)?,
-        };
-        let mut y: Byml = Byml::parse(&raw)?;
-        halve(&mut y);
-        place(&mut y, &[&raw, &land], map)?;
-        let bytes: Vec<u8> = y.write()?;
-        outs.push(Out { path, old: raw.len(), new: bytes.len(), z: zs::compress_raw(&bytes, Some(dict))? });
+        outs.push(edit_static(rf, have, &path, |y, raws| {
+            halve(y);
+            place(y, raws, map)?;
+            Ok(())
+        })?);
     }
     Ok(outs)
 }

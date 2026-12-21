@@ -1,4 +1,5 @@
 pub mod ambush;
+pub mod banc_rails;
 pub mod boulders;
 pub mod fire_boulders;
 pub mod fireballs;

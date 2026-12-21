@@ -5,10 +5,11 @@ use crate::ainb::graft::SEQUENTIAL;
 use crate::ainb::{audit, graft, retitle, Ainb, Plug};
 use crate::byml::{Byml, Node};
 use crate::custom_enemies::pack as pk;
-use crate::difficulty::ambush::{actor, fresh, list};
+use crate::difficulty::ambush::{actor, list};
+use crate::difficulty::banc_rails::{edit_static, pick_hash, reference};
 use crate::difficulty::extras::ROOM;
 use crate::difficulty::fireballs::ANCHOR;
-use crate::difficulty::hazards::{file, reference};
+use crate::difficulty::hazards::file;
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
 use crate::modpack::Pack;
@@ -19,8 +20,7 @@ use crate::qol::Have;
 use crate::romfs::Romfs;
 use crate::rsizetable::Rst;
 use crate::sarc::{self, Entry};
-use crate::staging::{Out, BANC_DICT};
-use crate::zs;
+use crate::staging::Out;
 
 pub const BASE: &str = "Obj_FallingRockManager_A_04";
 pub const BASE_PACK: &str = "Pack/Actor/Obj_FallingRockManager_A_04.pack.zs";
@@ -379,18 +379,6 @@ pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>) -> Res<usize> {
     pk::write_staged(rf, pk, rst, "fire boulders: no size table", stage_pack)
 }
 
-fn pick_hash(raws: &[&[u8]], taken: &mut Vec<u64>, tag: &str) -> u64 {
-    let mut n: u32 = 0;
-    loop {
-        let h: u64 = fresh(raws, &format!("{SEED} {tag} {n}"));
-        if !taken.contains(&h) {
-            taken.push(h);
-            return h;
-        }
-        n += 1;
-    }
-}
-
 pub fn place(y: &mut Byml, raws: &[&[u8]], map: &str) -> Res<usize> {
     let mut taken: Vec<u64> = Vec::new();
     for a in y.root.get("Actors").and_then(|a| a.as_arr()).unwrap_or(&[]) {
@@ -398,8 +386,8 @@ pub fn place(y: &mut Byml, raws: &[&[u8]], map: &str) -> Res<usize> {
     }
     let mut made: Vec<Node> = Vec::new();
     for l in LANES.iter().filter(|l| l.map == map) {
-        let mh: u64 = pick_hash(raws, &mut taken, l.name);
-        let ah: u64 = pick_hash(raws, &mut taken, &format!("{} anchor", l.name));
+        let mh: u64 = pick_hash(raws, &mut taken, &format!("{SEED} {}", l.name));
+        let ah: u64 = pick_hash(raws, &mut taken, &format!("{SEED} {} anchor", l.name));
         let mut mgr: Node = actor(CLASS, mh, l.start, [0.0; 3]);
         let mut dynm: Node = Node::Map(Vec::new());
         dynm.set(ROOM, Node::I32(l.room));
@@ -425,21 +413,10 @@ pub fn stage(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
     let mut outs: Vec<Out> = Vec::new();
     for map in maps {
         let path: String = file(map, "Static");
-        let z: Vec<u8> = match have(&path) {
-            Some(b) => b,
-            None => rf.read(&path)?,
-        };
-        let dict: u32 = dict_id(&z).unwrap_or(BANC_DICT);
-        let raw: Vec<u8> = rf.zs.decompress(&z)?;
-        let other: String = file(map, "Dynamic");
-        let land: Vec<u8> = match have(&other) {
-            Some(b) => rf.zs.decompress(&b)?,
-            None => rf.zs.decompress(&rf.read(&other)?)?,
-        };
-        let mut y: Byml = Byml::parse(&raw)?;
-        place(&mut y, &[&raw, &land], map)?;
-        let bytes: Vec<u8> = y.write()?;
-        outs.push(Out { path, old: raw.len(), new: bytes.len(), z: zs::compress_raw(&bytes, Some(dict))? });
+        outs.push(edit_static(rf, have, &path, |y, raws| {
+            place(y, raws, map)?;
+            Ok(())
+        })?);
     }
     Ok(outs)
 }
