@@ -233,7 +233,11 @@ impl<'a> Rule<'a> {
             let (title, says, no): (String, String, bool) = match (own, act, v) {
                 (Some(o), _, _) => (o.1.clone(), o.2.clone().unwrap_or_default(), false),
                 (None, Some(x), _) => (x.name.clone(), x.says.clone().unwrap_or_default(), false),
-                (None, None, v) => (format!("Action {}", v.map_or("?".to_string(), |v| v.to_string())), "no name yet".to_string(), true),
+                (None, None, Some(id)) => match stats::verb_display(id) {
+                    Some((t, s)) => (t.to_string(), s.to_string(), false),
+                    None => (format!("Action {id}"), "no name yet".to_string(), true),
+                },
+                (None, None, None) => ("Action ?".to_string(), "no name yet".to_string(), true),
             };
             cd = self.pack_card(el, "action", title, says, no, tc);
             if act.is_some_and(|x| x.key == ACTION) {
