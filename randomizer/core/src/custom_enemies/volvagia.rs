@@ -345,14 +345,19 @@ pub fn stage_selection(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, r
     if entries.is_empty() {
         return Ok(Made::default());
     }
-    let mut max_scale: f32 = 1.0;
+    let mut pack_scale: Option<f32> = None;
     for h in &entries {
         if let HazardKind::RoamingVolvagia { scale, .. } = h.kind {
-            if scale > max_scale {
-                max_scale = scale;
+            match pack_scale {
+                None => pack_scale = Some(scale),
+                Some(first) if (scale - first).abs() > 1e-4 => {
+                    return Err(E::Msg(format!("volvagia roams: selected roaming_volvagia entries have mismatched scales ({first} vs {scale})")));
+                }
+                Some(_) => {}
             }
         }
     }
+    let pack_scale: f32 = pack_scale.ok_or(E::Format("volvagia roams: no roaming_volvagia scale"))?;
     let mut m: Made = Made::default();
     if rf.has(&pack_of(CLASS))? {
         return Err(E::Msg(format!("volvagia roams: the game already ships {CLASS}")));
@@ -361,7 +366,7 @@ pub fn stage_selection(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, r
     let braw: Vec<u8> = rf.zs.decompress(&bz)?;
     let base: Vec<Entry> = sarc::parse(&braw)?;
     let pid: u32 = dict_id(&bz).unwrap_or(PACK_DICT);
-    let es: Vec<Entry> = build(&base, max_scale)?;
+    let es: Vec<Entry> = build(&base, pack_scale)?;
     let raw: Vec<u8> = sarc::write(&es)?;
     let near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
     for p in own() {
@@ -904,5 +909,47 @@ mod tests {
             assert!(rf.has(&p).unwrap(), "{p}");
             assert!(req.contains(&p), "{p}");
         }
+    }
+
+    #[test]
+    fn stage_selection_uses_exact_scale_below_one_and_rejects_mismatched_scales() {
+        let Some(r) = root() else { return };
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let t: Rst = rsizetable::load(&mut rf).unwrap();
+        let half: Hazard = Hazard {
+            id: "hf_half_volvagia".to_string(),
+            maps: vec!["HyruleField_Adult".to_string()],
+            dir: Some("HyruleField".to_string()),
+            room: None,
+            can_be_used: true,
+            cannot_be_used_reason: None,
+            note: None,
+            kind: HazardKind::RoamingVolvagia { center: [-36.0, 148.2, 120.0], scale: 0.5, lift: 0.0 },
+        };
+        let m: Made = stage_selection(&mut rf, &none, &t, &one_sel(half.clone())).unwrap();
+        let pk: Vec<Entry> = sarc::parse(&rf.zs.decompress(&m.outs[0].z).unwrap()).unwrap();
+        let base: Vec<Entry> = sarc::parse(&rf.read_zs(&pack_of(BASE)).unwrap()).unwrap();
+        let w: Byml = y(&pk, &volvagia_file(CLASS));
+        let wo: Byml = y(&base, &volvagia_file(BASE));
+        for k in WIDE {
+            match (w.root.get(k), wo.root.get(k)) {
+                (Some(Node::F32(a)), Some(Node::F32(b))) => assert!((*a - *b * 0.5).abs() < 1e-4, "{k}: {a} vs {}", *b * 0.5),
+                _ => panic!("{k}"),
+            }
+        }
+        let other: Hazard = Hazard {
+            id: "market_double_volvagia".to_string(),
+            maps: vec!["Market_Adult".to_string()],
+            dir: Some("Market".to_string()),
+            room: None,
+            can_be_used: true,
+            cannot_be_used_reason: None,
+            note: None,
+            kind: HazardKind::RoamingVolvagia { center: [-1.9, 100.07, 12.4], scale: 2.0, lift: 0.0 },
+        };
+        let mixed: Selection = Selection { pct: 100, total: 2, hazards: vec![half, other], dmt_boulders: false };
+        let err: String = stage_selection(&mut rf, &none, &t, &mixed).unwrap_err().to_string();
+        assert!(err.contains("mismatched scales"), "{err}");
     }
 }

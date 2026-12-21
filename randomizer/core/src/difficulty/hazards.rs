@@ -32,9 +32,12 @@ pub const OVAL_POINTS: usize = 16;
 
 const FIRE_WALL_PACK: &str = "Pack/Actor/Obj_FireWallTrap_A_01.pack.zs";
 const FIRE_WALL_BASE_AI: &str = "AI/Obj_FireWallTrap_A_01.root.ainb";
+const FIRE_WALL_TABLE: &str = "GameParameter/GameParameterTable/Obj_FireTemple_FireWallTrap_A_01.engine__actor__GameParameterTable.bgyml";
 const FIRE_WALL_PARAM: &str = "GameParameter/FireWallTrapParam/Obj_FireTemple_FireWallTrap_A_01.game__object__FireWallTrapParam.bgyml";
 const FAKE_FIRE_WALL_AI: &str = "AI/Obj_FireWallTrap_Fake.root.ainb";
 const FAKE_FIRE_WALL_AI_INFO: &str = "AI/AIInfo/Obj_FireWallTrap_Fake.engine__actor__AIInfo.bgyml";
+const FAKE_FIRE_WALL_TABLE: &str = "GameParameter/GameParameterTable/Obj_FireWallTrap_Fake.engine__actor__GameParameterTable.bgyml";
+const FAKE_FIRE_WALL_PARAM: &str = "GameParameter/FireWallTrapParam/Obj_FireWallTrap_Fake.game__object__FireWallTrapParam.bgyml";
 const F32_KIND: usize = 2;
 const F32_PROP_SIZE: usize = 12;
 
@@ -96,15 +99,27 @@ fn build_fake_flame_wall_pack(base: &[Entry]) -> Res<Vec<Entry>> {
     ai_info_root.set("$parent", Node::Str("Work/AI/AIInfo/Obj_FireTemple_FireWallTrap_A_01.engine__actor__AIInfo.gyml".to_string()));
     ai_info_root.set("RootAIRef", Node::Str(format!("Work/AI/Root/{FAKE_FIRE_WALL}.root.ain")));
     let ai_info_bytes: Vec<u8> = Byml { root: ai_info_root, version: 7, big: false }.write()?;
-    let ap_bytes: Vec<u8> = pk::actor_param_with(FIRE_WALL, &[("AIInfoRef", format!("?{FAKE_FIRE_WALL_AI_INFO}"))])?;
-    if let Some(gp_entry) = sarc::get(base, FIRE_WALL_PARAM) {
-        let mut gp: Byml = Byml::parse(&gp_entry.data)?;
-        gp.root.set("BurnDistance", Node::F32(0.0));
-        sarc::set(&mut es, FIRE_WALL_PARAM, gp.write()?);
-    }
+    let ap_bytes: Vec<u8> = pk::actor_param_with(
+        FIRE_WALL,
+        &[
+            ("AIInfoRef", format!("?{FAKE_FIRE_WALL_AI_INFO}")),
+            ("GameParameterTableRef", format!("?{FAKE_FIRE_WALL_TABLE}")),
+        ],
+    )?;
+    let table_entry: &Entry = sarc::get(base, FIRE_WALL_TABLE).ok_or(E::Format("hazards: Obj_FireWallTrap_A_01 has no GameParameterTable"))?;
+    let mut table: Byml = Byml::parse(&table_entry.data)?;
+    let comps: &mut Node = table.root.get_mut("Components").ok_or(E::Format("hazards: FireWallTrap GameParameterTable has no Components"))?;
+    comps.set("FireWallTrapParam", Node::Str(format!("?{FAKE_FIRE_WALL_PARAM}")));
+    let table_bytes: Vec<u8> = table.write()?;
+    let gp_entry: &Entry = sarc::get(base, FIRE_WALL_PARAM).ok_or(E::Format("hazards: Obj_FireWallTrap_A_01 has no FireWallTrapParam"))?;
+    let mut gp: Byml = Byml::parse(&gp_entry.data)?;
+    gp.root.set("BurnDistance", Node::F32(0.0));
+    let gp_bytes: Vec<u8> = gp.write()?;
     sarc::set(&mut es, &pk::actor_file(FAKE_FIRE_WALL), ap_bytes);
     sarc::set(&mut es, FAKE_FIRE_WALL_AI_INFO, ai_info_bytes);
     sarc::set(&mut es, FAKE_FIRE_WALL_AI, ai_bytes);
+    sarc::set(&mut es, FAKE_FIRE_WALL_TABLE, table_bytes);
+    sarc::set(&mut es, FAKE_FIRE_WALL_PARAM, gp_bytes);
     Ok(es)
 }
 
@@ -122,7 +137,7 @@ pub fn stage_fake_flame_wall(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u
     let es: Vec<Entry> = build_fake_flame_wall_pack(&base)?;
     let raw: Vec<u8> = sarc::write(&es)?;
     let own: String = pk::actor_file(FAKE_FIRE_WALL);
-    for p in [own.as_str(), FAKE_FIRE_WALL_AI_INFO, FAKE_FIRE_WALL_AI] {
+    for p in [own.as_str(), FAKE_FIRE_WALL_AI_INFO, FAKE_FIRE_WALL_AI, FAKE_FIRE_WALL_TABLE, FAKE_FIRE_WALL_PARAM] {
         let len: usize = sarc::get(&es, p).ok_or_else(|| E::Msg(format!("hazards: missing {p}")))?.data.len();
         m.sizes.push((p.to_string(), file_size(rst, &near, p, len)?));
     }
@@ -304,22 +319,44 @@ mod tests {
         let Some(root) = dump() else { return };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let sel: Selection = select(data().unwrap(), 100, "seed");
+        let mut by_file: BM<String, Vec<&Hazard>> = BM::new();
+        for h in &sel.hazards {
+            if matches!(h.kind, HazardKind::SlidingSpike { .. } | HazardKind::OrbitSpike { .. } | HazardKind::FlameWall { .. } | HazardKind::SpinningBlade { .. } | HazardKind::FloorSpikes { .. }) {
+                for map in &h.maps {
+                    by_file.entry(h.banc_file(map, "Static")).or_default().push(h);
+                }
+            }
+        }
         let outs: Vec<Out> = stage(&mut rf, &none, &sel).unwrap();
-        assert_eq!(outs.len(), 5);
+        assert_eq!(outs.len(), by_file.len());
         for o in &outs {
+            let entries: &[&Hazard] = &by_file[&o.path];
+            let mut want_rooms: Vec<Option<i32>> = Vec::new();
+            for h in entries {
+                want_rooms.push(h.room);
+                if let HazardKind::OrbitSpike { radius_x, radius_z, .. } = h.kind {
+                    if (radius_x - radius_z).abs() < CIRCLE_EPS {
+                        want_rooms.push(h.room);
+                    }
+                }
+            }
             let was: Byml = Byml::parse(&rf.zs.decompress(&rf.read(&o.path).unwrap()).unwrap()).unwrap();
             let now: Byml = Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
             let w_acts: &[Node] = was.root.get("Actors").and_then(|a| a.as_arr()).unwrap();
             let n_acts: &[Node] = now.root.get("Actors").and_then(|a| a.as_arr()).unwrap();
             let added: &[Node] = &n_acts[w_acts.len()..];
-            assert!(!added.is_empty(), "{}", o.path);
+            assert_eq!(added.len(), want_rooms.len(), "{}", o.path);
             let mut hashes: BS<u64> = BS::new();
             for a in n_acts {
                 let h: u64 = hash_of(a).unwrap();
                 assert!(hashes.insert(h), "duplicate hash {h} in {}", o.path);
             }
-            for a in added {
-                assert!(a.get("Dynamic").and_then(|d| d.get(ROOM)).is_some(), "missing room index in {}", o.path);
+            for (a, want_room) in added.iter().zip(&want_rooms) {
+                let got_room: Option<&Node> = a.get("Dynamic").and_then(|d| d.get(ROOM));
+                match want_room {
+                    Some(r) => assert_eq!(got_room, Some(&Node::I32(*r)), "room mismatch in {}", o.path),
+                    None => assert!(got_room.is_none(), "unexpected room index in {}", o.path),
+                }
                 if text(a, "Gyaml") == SPIKE {
                     let links: &[Node] = a.get("Links").and_then(|l| l.as_arr()).unwrap();
                     assert_eq!(links.len(), 1);
@@ -331,6 +368,34 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn feat_hazards_fake_flame_wall_keeps_all_shared_vanilla_entries_byte_identical() {
+        let Some(root) = dump() else { return };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let rst: Rst = crate::rsizetable::load(&mut rf).unwrap();
+        let made: pk::Made = stage_fake_flame_wall(&mut rf, &none, &rst).unwrap();
+        let base_entries: Vec<Entry> = sarc::parse(&rf.read_zs(FIRE_WALL_PACK).unwrap()).unwrap();
+        let fake_out: &Out = made.outs.iter().find(|o| o.path == pk::pack_of(FAKE_FIRE_WALL)).unwrap();
+        let fake_entries: Vec<Entry> = sarc::parse(&rf.zs.decompress(&fake_out.z).unwrap()).unwrap();
+        for base_e in &base_entries {
+            let fake_e: &Entry = sarc::get(&fake_entries, &base_e.name).unwrap();
+            assert_eq!(fake_e.data, base_e.data, "shared entry modified: {}", base_e.name);
+        }
+        let own_actor: String = pk::actor_file(FAKE_FIRE_WALL);
+        for p in [own_actor.as_str(), FAKE_FIRE_WALL_AI_INFO, FAKE_FIRE_WALL_AI, FAKE_FIRE_WALL_TABLE, FAKE_FIRE_WALL_PARAM] {
+            assert!(sarc::get(&base_entries, p).is_none(), "expected new path {p}");
+            assert!(sarc::get(&fake_entries, p).is_some(), "missing new path {p}");
+            assert!(made.sizes.iter().any(|(k, _)| k == p), "missing RST size for {p}");
+        }
+        assert!(made.sizes.iter().any(|(k, _)| k == &pk::pack_of(FAKE_FIRE_WALL)));
+        let ap: Byml = Byml::parse(&sarc::get(&fake_entries, &own_actor).unwrap().data).unwrap();
+        assert_eq!(ap.root.get("Components").and_then(|c| c.get("GameParameterTableRef")), Some(&Node::Str(format!("?{FAKE_FIRE_WALL_TABLE}"))));
+        let tbl: Byml = Byml::parse(&sarc::get(&fake_entries, FAKE_FIRE_WALL_TABLE).unwrap().data).unwrap();
+        assert_eq!(tbl.root.get("Components").and_then(|c| c.get("FireWallTrapParam")), Some(&Node::Str(format!("?{FAKE_FIRE_WALL_PARAM}"))));
+        let gp: Byml = Byml::parse(&sarc::get(&fake_entries, FAKE_FIRE_WALL_PARAM).unwrap().data).unwrap();
+        assert_eq!(gp.root.get("BurnDistance"), Some(&Node::F32(0.0)));
     }
 
     #[test]

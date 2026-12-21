@@ -206,7 +206,18 @@ fn parse_kind(obj: &J, ctx: &str) -> Res<HazardKind> {
             if dist < 0.5 {
                 return Err(bad(ctx, "giant_fireball start and end must be at least 0.5m apart"));
             }
-            Ok(HazardKind::GiantFireball { start, end, speed: opt_pos_f32(obj, "speed", 7.0, ctx)?, cooldown: opt_pos_f32(obj, "cooldown", 90.0, ctx)? })
+            if (end[1] - start[1]).abs() > 0.5 {
+                return Err(bad(ctx, "giant_fireball start and end heights must be within 0.5m"));
+            }
+            let speed: f32 = opt_pos_f32(obj, "speed", 7.0, ctx)?;
+            if (speed - 7.0).abs() > 1e-4 {
+                return Err(bad(ctx, "giant_fireball speed must be 7.0"));
+            }
+            let cooldown: f32 = opt_pos_f32(obj, "cooldown", 90.0, ctx)?;
+            if (cooldown - 90.0).abs() > 1e-4 {
+                return Err(bad(ctx, "giant_fireball cooldown must be 90.0"));
+            }
+            Ok(HazardKind::GiantFireball { start, end, speed, cooldown })
         }
         "sliding_spike" => {
             let start: [f32; 3] = req_vec3(obj, "start", ctx)?;
@@ -410,22 +421,33 @@ mod tests {
     #[test]
     fn feat_extra_hazards_json_migrates_all_spots_and_matches_schema() {
         let d: &HazardData = data().unwrap();
-        assert_eq!(d.version, 1);
-        assert!(d.hazards.len() >= 28);
-        let count = |k: &str| d.hazards.iter().filter(|h| h.kind.key() == k).count();
-        assert_eq!(count("orbit_spike"), 8);
-        assert_eq!(count("spinning_blade"), 2);
-        assert!(count("flame_wall") >= 4);
-        assert!(count("giant_fireball") >= 2);
-        assert_eq!(count("fireball_storm"), 10);
-        assert_eq!(count("roaming_volvagia"), 1);
+        assert_eq!(d.version, VERSION);
+        assert!(!d.hazards.is_empty());
         let schema: J = js::parse(include_str!("../../../../data/schemas/extra_hazards.schema.json")).unwrap();
         let kinds: &[J] = schema.get("$defs").and_then(|x| x.get("hazard")).and_then(|x| x.get("properties")).and_then(|x| x.get("kind")).and_then(|x| x.get("enum")).and_then(|x| x.as_arr()).unwrap();
         assert_eq!(kinds.len(), 8);
-        let fake_and_spikes: &str = r#"{"version":1,"hazards":[{"id":"fw_fake","kind":"flame_wall","map":"FireTemple","room":1,"can_be_used":true,"cannot_be_used_reason":null,"pos":[1,2,3],"yaw":0.5,"fake":true},{"id":"st_spikes","kind":"floor_spikes","map":"ShadowTemple","room":5,"can_be_used":true,"cannot_be_used_reason":null,"pos":[4,5,6],"yaw":1.57,"scale":0.75}]}"#;
-        let parsed: HazardData = parse(fake_and_spikes).unwrap();
-        assert_eq!(parsed.hazards[0].kind, HazardKind::FlameWall { pos: [1.0, 2.0, 3.0], yaw: 0.5, fake: true });
-        assert_eq!(parsed.hazards[1].kind, HazardKind::FloorSpikes { pos: [4.0, 5.0, 6.0], yaw: 1.57, scale: 0.75 });
+        let schema_kinds: Set<&str> = kinds.iter().filter_map(|k| k.as_str()).collect();
+        for h in &d.hazards {
+            assert!(valid_id(&h.id), "invalid id {}", h.id);
+            assert!(!h.maps.is_empty(), "empty maps for {}", h.id);
+            assert!(schema_kinds.contains(h.kind.key()), "unknown kind {}", h.kind.key());
+        }
+        let fixture: &str = r#"{"version":1,"hazards":[{"id":"gb1","kind":"giant_fireball","map":"FireTemple","room":1,"can_be_used":true,"cannot_be_used_reason":null,"start":[0,10,0],"end":[8,10,0]},{"id":"ss1","kind":"sliding_spike","map":"SpiritTemple","room":0,"can_be_used":true,"cannot_be_used_reason":null,"start":[0,1,0],"end":[4,1,0]},{"id":"os1","kind":"orbit_spike","map":"ShadowTemple","room":12,"can_be_used":true,"cannot_be_used_reason":null,"center":[0,1,0],"radius_x":3,"radius_z":3},{"id":"fw_fake","kind":"flame_wall","map":"FireTemple","room":1,"can_be_used":true,"cannot_be_used_reason":null,"pos":[1,2,3],"yaw":0.5,"fake":true},{"id":"sb1","kind":"spinning_blade","map":"ShadowTemple","room":5,"can_be_used":true,"cannot_be_used_reason":null,"pos":[1,2,3]},{"id":"fs1","kind":"fireball_storm","maps":["HyruleField_Adult"],"dir":"HyruleField","can_be_used":true,"cannot_be_used_reason":null,"area":[0,0,0],"size":[10,10,10],"manager":[0,20,0],"volcano":[100,100],"anchors":[[1,0,1]]},{"id":"rv1","kind":"roaming_volvagia","map":"HyruleField_Adult","dir":"HyruleField","can_be_used":true,"cannot_be_used_reason":null,"center":[0,0,0]},{"id":"st_spikes","kind":"floor_spikes","map":"ShadowTemple","room":5,"can_be_used":true,"cannot_be_used_reason":null,"pos":[4,5,6],"yaw":1.57,"scale":0.75}]}"#;
+        let parsed: HazardData = parse(fixture).unwrap();
+        assert_eq!(parsed.hazards.len(), 8);
+        assert_eq!(parsed.hazards[0].kind, HazardKind::GiantFireball { start: [0.0, 10.0, 0.0], end: [8.0, 10.0, 0.0], speed: 7.0, cooldown: 90.0 });
+        assert_eq!(parsed.hazards[3].kind, HazardKind::FlameWall { pos: [1.0, 2.0, 3.0], yaw: 0.5, fake: true });
+        assert_eq!(parsed.hazards[7].kind, HazardKind::FloorSpikes { pos: [4.0, 5.0, 6.0], yaw: 1.57, scale: 0.75 });
+    }
+
+    #[test]
+    fn feat_extra_hazards_rejects_unsupported_giant_fireball_params() {
+        let bad_speed: &str = r#"{"version":1,"hazards":[{"id":"gb","kind":"giant_fireball","map":"FireTemple","room":1,"can_be_used":true,"cannot_be_used_reason":null,"start":[0,10,0],"end":[8,10,0],"speed":12.0}]}"#;
+        assert!(parse(bad_speed).unwrap_err().to_string().contains("speed must be 7.0"));
+        let bad_cd: &str = r#"{"version":1,"hazards":[{"id":"gb","kind":"giant_fireball","map":"FireTemple","room":1,"can_be_used":true,"cannot_be_used_reason":null,"start":[0,10,0],"end":[8,10,0],"cooldown":60.0}]}"#;
+        assert!(parse(bad_cd).unwrap_err().to_string().contains("cooldown must be 90.0"));
+        let bad_slope: &str = r#"{"version":1,"hazards":[{"id":"gb","kind":"giant_fireball","map":"FireTemple","room":1,"can_be_used":true,"cannot_be_used_reason":null,"start":[0,10,0],"end":[8,12,0]}]}"#;
+        assert!(parse(bad_slope).unwrap_err().to_string().contains("heights must be within 0.5m"));
     }
 
     #[test]

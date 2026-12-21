@@ -44,7 +44,13 @@
         },
         {
           "if": { "properties": { "kind": { "const": "giant_fireball" } } },
-          "then": { "required": ["start", "end"] }
+          "then": {
+            "required": ["start", "end"],
+            "properties": {
+              "speed": { "const": 7.0 },
+              "cooldown": { "const": 90.0 }
+            }
+          }
         },
         {
           "if": { "properties": { "kind": { "const": "sliding_spike" } } },

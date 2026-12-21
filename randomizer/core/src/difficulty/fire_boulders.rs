@@ -563,49 +563,81 @@ mod tests {
         let Some(root) = dump() else { return };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let sel: Selection = crate::difficulty::hazard_data::select(crate::difficulty::hazard_data::data().unwrap(), 100, "seed");
-        let want: usize = sel.hazards.iter().filter(|h| matches!(h.kind, HazardKind::GiantFireball { .. })).count();
-        assert!(want >= 2);
+        let mut by_file: BM<String, Vec<&Hazard>> = BM::new();
+        for h in &sel.hazards {
+            if matches!(h.kind, HazardKind::GiantFireball { .. }) {
+                for map in &h.maps {
+                    by_file.entry(h.banc_file(map, "Static")).or_default().push(h);
+                }
+            }
+        }
+        assert!(!by_file.is_empty());
         let outs: Vec<Out> = stage(&mut rf, &none, &sel).unwrap();
-        assert_eq!(outs.len(), want);
+        assert_eq!(outs.len(), by_file.len());
         for o in &outs {
+            let entries: &[&Hazard] = &by_file[&o.path];
             let was: Byml = Byml::parse(&rf.zs.decompress(&rf.read(&o.path).unwrap()).unwrap()).unwrap();
             let now: Byml = Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
             let w_acts: &[Node] = was.root.get("Actors").and_then(|a| a.as_arr()).unwrap();
             let n_acts: &[Node] = now.root.get("Actors").and_then(|a| a.as_arr()).unwrap();
             let added: &[Node] = &n_acts[w_acts.len()..];
-            assert_eq!(added.len(), 2);
-            assert_eq!(text(&added[0], "Gyaml"), CLASS);
-            assert_eq!(text(&added[1], "Gyaml"), ANCHOR);
-            let links: &[Node] = added[0].get("Links").and_then(|l| l.as_arr()).unwrap();
-            assert_eq!(links[0].get("Dst"), Some(&Node::U64(hash_of(&added[1]).unwrap())));
-            let m_pos: [f32; 3] = crate::difficulty::ambush::vec3(&added[0], "Translate").unwrap();
-            let a_pos: [f32; 3] = crate::difficulty::ambush::vec3(&added[1], "Translate").unwrap();
-            assert!((m_pos[1] - a_pos[1]).abs() < 1e-4);
-            assert!(added[0].get("Dynamic").and_then(|d| d.get(ROOM)).is_some());
-            assert!(added[1].get("Dynamic").and_then(|d| d.get(ROOM)).is_some());
+            assert_eq!(added.len(), entries.len() * 2, "{}", o.path);
+            for (pair, h) in added.chunks_exact(2).zip(entries.iter()) {
+                assert_eq!(text(&pair[0], "Gyaml"), CLASS);
+                assert_eq!(text(&pair[1], "Gyaml"), ANCHOR);
+                let links: &[Node] = pair[0].get("Links").and_then(|l| l.as_arr()).unwrap();
+                assert_eq!(links[0].get("Dst"), Some(&Node::U64(hash_of(&pair[1]).unwrap())));
+                let m_pos: [f32; 3] = crate::difficulty::ambush::vec3(&pair[0], "Translate").unwrap();
+                let a_pos: [f32; 3] = crate::difficulty::ambush::vec3(&pair[1], "Translate").unwrap();
+                assert!((m_pos[1] - a_pos[1]).abs() < 1e-4);
+                match h.room {
+                    Some(r) => {
+                        assert_eq!(pair[0].get("Dynamic").and_then(|d| d.get(ROOM)), Some(&Node::I32(r)));
+                        assert_eq!(pair[1].get("Dynamic").and_then(|d| d.get(ROOM)), Some(&Node::I32(r)));
+                    }
+                    None => {
+                        assert!(pair[0].get("Dynamic").and_then(|d| d.get(ROOM)).is_none());
+                        assert!(pair[1].get("Dynamic").and_then(|d| d.get(ROOM)).is_none());
+                    }
+                }
+            }
         }
         let ow_sel: Selection = Selection {
             pct: 100,
-            total: 1,
-            hazards: vec![Hazard {
-                id: "hf_fireball".to_string(),
-                maps: vec!["HyruleField_Adult".to_string()],
-                dir: Some("HyruleField".to_string()),
-                room: None,
-                can_be_used: true,
-                cannot_be_used_reason: None,
-                note: None,
-                kind: HazardKind::GiantFireball { start: [-30.0, 148.2, 115.0], end: [-20.0, 148.2, 125.0], speed: 7.0, cooldown: 90.0 },
-            }],
+            total: 2,
+            hazards: vec![
+                Hazard {
+                    id: "hf_fireball_a".to_string(),
+                    maps: vec!["HyruleField_Adult".to_string()],
+                    dir: Some("HyruleField".to_string()),
+                    room: None,
+                    can_be_used: true,
+                    cannot_be_used_reason: None,
+                    note: None,
+                    kind: HazardKind::GiantFireball { start: [-30.0, 148.2, 115.0], end: [-20.0, 148.2, 125.0], speed: 7.0, cooldown: 90.0 },
+                },
+                Hazard {
+                    id: "hf_fireball_b".to_string(),
+                    maps: vec!["HyruleField_Adult".to_string()],
+                    dir: Some("HyruleField".to_string()),
+                    room: None,
+                    can_be_used: true,
+                    cannot_be_used_reason: None,
+                    note: None,
+                    kind: HazardKind::GiantFireball { start: [-10.0, 148.2, 115.0], end: [0.0, 148.2, 125.0], speed: 7.0, cooldown: 90.0 },
+                },
+            ],
             dmt_boulders: false,
         };
         let ow_outs: Vec<Out> = stage(&mut rf, &none, &ow_sel).unwrap();
         assert_eq!(ow_outs.len(), 1);
         let ow_now: Byml = Byml::parse(&rf.zs.decompress(&ow_outs[0].z).unwrap()).unwrap();
         let ow_acts: &[Node] = ow_now.root.get("Actors").and_then(|a| a.as_arr()).unwrap();
-        let added: &[Node] = &ow_acts[ow_acts.len() - 2..];
+        let added: &[Node] = &ow_acts[ow_acts.len() - 4..];
         assert!(added[0].get("Dynamic").is_none());
         assert!(added[1].get("Dynamic").is_none());
+        assert_eq!(text(&added[2], "Gyaml"), CLASS);
+        assert_eq!(text(&added[3], "Gyaml"), ANCHOR);
         let m_pos: [f32; 3] = crate::difficulty::ambush::vec3(&added[0], "Translate").unwrap();
         assert!((m_pos[1] - (148.2 + LIFT)).abs() < 1e-4);
     }
