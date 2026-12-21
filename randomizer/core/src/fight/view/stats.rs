@@ -67,3 +67,24 @@ pub fn class_display(class: &str) -> Option<(&'static str, &'static str)> {
 pub fn verb_display(verb: u32) -> Option<(&'static str, &'static str)> {
     data().verbs.get(&verb).map(|(t, s)| (t.as_str(), s.as_str()))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unit_embedded_fight_stats_parse_complete() {
+        let d: &Data = data();
+        assert_eq!(d.stats.len(), 709);
+        assert_eq!(d.classes.len(), 100);
+        assert_eq!(d.verbs.len(), 282);
+        for id in 0..=281u32 {
+            assert!(verb_display(id).is_some(), "missing verb {id}");
+        }
+        let (v72, _): (&str, &str) = verb_display(72).unwrap();
+        let (v73, _): (&str, &str) = verb_display(73).unwrap();
+        assert_ne!(v72, "Look around");
+        assert_eq!(v73, "Search");
+        assert!(class_display("ActorCommon.SetActionByActionVerbContainerSelectorCommon.module").is_some());
+    }
+}

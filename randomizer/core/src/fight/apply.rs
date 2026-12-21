@@ -2956,4 +2956,64 @@ mod tests {
         let util_errs: Vec<String> = crate::ainb::audit(&util_a);
         assert!(util_errs.is_empty(), "Gohma utility audit errors: {util_errs:?}");
     }
+
+    #[test]
+    fn feat_apply_writes_discovered_gpt_component_and_refuses_unknown() {
+        let Some(mut rf) = game() else { return };
+        let es: Vec<Entry> = pack_of(&mut rf, "Enemy_Dodongo");
+        assert!(State::has_gpt_comp(&es, "Enemy_Dodongo", "DodongoParam"));
+        assert!(!State::has_gpt_comp(&es, "Enemy_Dodongo", "NoSuchParam"));
+        let actor: String = pk::actor_file("Enemy_Dodongo");
+        let gpt: String = refd_opt(&es, &actor, &format!("Components/{GPT_REF}")).unwrap();
+        let dodongo_path: String = refd_opt(&es, &gpt, "Components/DodongoParam").unwrap();
+        let raw_dodongo: &Entry = es.iter().find(|e| e.name == dodongo_path).unwrap();
+        let by: By = By::parse(&raw_dodongo.data).unwrap();
+        let Nd::Map(ref entries) = by.root else { panic!("DodongoParam root is not Map") };
+        let (key, next_val): (String, J) = entries
+            .iter()
+            .find_map(|(k, v)| match v {
+                Nd::F32(f) => Some((k.clone(), J::Num(f64::from(*f) + 1.5))),
+                Nd::I32(n) => Some((k.clone(), J::Int(i64::from(*n) + 1))),
+                Nd::Bool(b) => Some((k.clone(), J::Bool(!*b))),
+                _ => None,
+            })
+            .expect("DodongoParam has at least one scalar key");
+        let r_ok: Recipe = recipe_v2(
+            "Enemy_C_DodongoDiscoveredTest",
+            "Enemy_Dodongo",
+            vec![Change::Data {
+                file: "DodongoParam".to_string(),
+                path: key.clone(),
+                mode: crate::fight::recipe::Mode::Set,
+                to: Some(next_val.clone()),
+            }],
+        );
+        let ap: Applied = super::apply(&es, &r_ok, &mut rf).unwrap();
+        let new_actor: String = pk::actor_file("Enemy_C_DodongoDiscoveredTest");
+        let new_gpt: String = refd_opt(&ap.entries, &new_actor, &format!("Components/{GPT_REF}")).unwrap();
+        let new_dodongo_path: String = refd_opt(&ap.entries, &new_gpt, "Components/DodongoParam").unwrap();
+        let new_entry: &Entry = ap.entries.iter().find(|e| e.name == new_dodongo_path).unwrap();
+        let new_by: By = By::parse(&new_entry.data).unwrap();
+        let got: &Nd = new_by.root.get(&key).unwrap();
+        match (&next_val, got) {
+            (J::Num(want), Nd::F32(v)) => assert!((f64::from(*v) - *want).abs() < 1e-3),
+            (J::Int(want), Nd::I32(v)) => assert_eq!(i64::from(*v), *want),
+            (J::Bool(want), Nd::Bool(v)) => assert_eq!(*v, *want),
+            other => panic!("unexpected value pair: {other:?}"),
+        }
+        let r_bad: Recipe = recipe_v2(
+            "Enemy_C_DodongoDiscoveredTest",
+            "Enemy_Dodongo",
+            vec![Change::Data {
+                file: "NoSuchParam".to_string(),
+                path: "Foo".to_string(),
+                mode: crate::fight::recipe::Mode::Set,
+                to: Some(J::Int(1)),
+            }],
+        );
+        match super::apply(&es, &r_bad, &mut rf) {
+            Err(Fail::Refused(rf_err)) => assert_eq!(rf_err.kind, Kind::DataFile),
+            other => panic!("expected DataFile refusal, got {other:?}"),
+        }
+    }
 }

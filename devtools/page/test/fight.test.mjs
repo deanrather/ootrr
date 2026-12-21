@@ -1719,6 +1719,14 @@ test("feat: ftAnimPoll skips /api/recolor/game when RecolorStudio is present and
   assert.equal(ctx.FT.anim, null);
 });
 
+test("feat: ftDurInfo keys infinity badge on ActionVerb 40/73 and excludes verb 72", async () => {
+  const { ctx } = load(ok(view()));
+  assert.equal(ctx.ftDurInfo(card("v72", "action", "Look around", [], { fields: [field({ key: "ActionVerb", value: 72 }), field({ key: "ResultPolicy", value: 1 })] })), null);
+  assert.equal(ctx.ftDurInfo(card("v73", "action", "Look around", [], { fields: [field({ key: "ActionVerb", value: 73 }), field({ key: "ResultPolicy", value: 1 })] })).text, "∞");
+  assert.equal(ctx.ftDurInfo(card("v73_rp0", "action", "Look around", [], { fields: [field({ key: "ActionVerb", value: 73 }), field({ key: "ResultPolicy", value: 0 })] })), null);
+  assert.equal(ctx.ftDurInfo(card("v40", "action", "Stand still", [], { fields: [field({ key: "ActionVerb", value: 40 })] })).text, "∞");
+});
+
 test("feat: fight.js contains zero comments and zero unsafe DOM sinks", () => {
   for (const bad of ["innerHTML", "outerHTML", "insertAdjacentHTML", "document.write"]) {
     assert.equal(src.includes(bad), false, "fight.js must not contain " + bad);
