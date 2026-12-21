@@ -66,6 +66,26 @@
     },
     {
       "op": "set",
+      "in": "file:AI/DeadHand_Hand.action.appear.module.ainb",
+      "node": {
+        "class": "Common.ExecuteStopAndPlayAS.module",
+        "guid": "3515493b24407340bf6fe64bc59b1942"
+      },
+      "value": "ASCommand",
+      "to": "Appear_Before_Before"
+    },
+    {
+      "op": "set",
+      "in": "file:AI/DeadHand_Hand.action.appear.module.ainb",
+      "node": {
+        "class": "Common.ExecuteStopAndPlayAS.module",
+        "guid": "0c2161cfae33f747a741b075065078e4"
+      },
+      "value": "ASCommand",
+      "to": "Appear_Before_Before"
+    },
+    {
+      "op": "set",
       "in": "file:AI/DeadHand_Hand.action.wait.module.ainb",
       "node": {
         "class": "Common.ExecuteStopAndPlayAS.module",
