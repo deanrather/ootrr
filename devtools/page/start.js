@@ -1,7 +1,7 @@
 "use strict";
 function applyLongshotGate(on) {
   window.LONGSHOT_MOD = !!on;
-  for (const id of ["em-btn", "gs-btn", "sv-btn"]) {
+  for (const id of ["em-btn", "gs-btn", "sv-btn", "hz-btn"]) {
     const node = $(id);
     if (node) node.style.display = window.LONGSHOT_MOD ? "" : "none";
   }

@@ -225,6 +225,26 @@ button.dt-linkbtn:hover { background: #2d4c73; }
 #logic-win .lw-pending { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding: 5px 7px; border: 1px solid var(--warn); border-radius: 5px; background: #2d2412; font-size: 12px; }
 #logic-win .lw-pending button { font-size: 11px; padding: 1px 7px; }
 #sv-btn.on { background: #7ce8ff; border-color: #7ce8ff; color: #061820; font-weight: 600; }
+#hz-btn.on { background: #ff7a45; border-color: #ff7a45; color: #1c0800; font-weight: 600; }
+#hz-badge { font-variant-numeric: tabular-nums; }
+#hz-panel { display: none; width: 470px; flex: none; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--line); padding: 10px; }
+#hz-panel.open { display: block; }
+#hz-list { max-height: 200px; overflow-y: auto; margin-top: 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); }
+.hz-item { display: flex; gap: 6px; align-items: center; padding: 4px 7px; cursor: pointer; border-bottom: 1px solid #242a34; }
+.hz-item:last-child { border-bottom: 0; }
+.hz-item:hover { background: #262d38; }
+.hz-item.on { background: #2d1d16; outline: 1px solid #ff7a45; }
+.hz-pill { display: inline-block; padding: 0 6px; border: 1px solid var(--line); border-radius: 9px; font-size: 11px; white-space: nowrap; }
+.hz-pill.ok { border-color: var(--ok); color: var(--ok); }
+.hz-pill.warn { border-color: var(--warn); color: var(--warn); }
+.hz-card { background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 8px; margin-top: 8px; }
+.hz-field { margin-top: 5px; font-size: 12px; }
+.hz-banner { margin-top: 6px; padding: 5px 8px; border-radius: 5px; border: 1px solid var(--hot); background: #182230; font-size: 12px; overflow-wrap: anywhere; }
+.hz-banner.ok { border-color: var(--ok); background: #10261b; color: #b7f5d0; }
+.hz-banner.bad { border-color: #ff6b6b; background: #2d1717; color: #ffb4b4; }
+.dt-hz-reason { min-width: 170px; max-width: 260px; padding: 2px 6px; font-size: 12px; }
+.dt-hz-err { color: #ff8787; font-size: 11.5px; margin-top: 2px; }
+.dt-hz-ready-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 #edmode-wrap { display: inline-flex; gap: 4px; align-items: center; }
 #edmode-btn.on { background: #3ddc84; border-color: #3ddc84; color: #051c0f; font-weight: 600; }
 #edmode-select { font-size: 12px; }
@@ -1074,6 +1094,7 @@ label.uie-field input { display: block; width: 100%; color: #e6e8ea; background:
       <button id="gs-btn" style="display:none" title="Gold Skulltula pool editor: add custom spots to each area's pool, test them in game and save them to gs_positions.json">GS <span id="gs-badge"></span></button>
       <button id="lw-btn" title="Floating logic rules editor for whatever you select on the map">Rules</button>
       <button id="sv-btn" style="display:none" title="Silver rupee room editor: capture 5 rupee spots and timer switch via Longshot 4 and save to silver_rupee_rooms.json">SR <span id="sv-badge"></span></button>
+      <button id="hz-btn" style="display:none" title="Extra Hazards map editor: place, size, orient, test in game, and save hazards to extra_hazards.json">Hazards <span id="hz-badge"></span></button>
       <span id="edmode-wrap" style="display:none"><button id="edmode-btn" title="Toggle live in-game Editor Mode across Enemies, Gates, Gold Skulltulas, and Silver Rupees">Editor Mode</button><select id="edmode-select" aria-label="Editor render mode" title="In-game preview render mode"><option value="bbox">Bounding Box</option><option value="static">Static Model</option><option value="actor">Actual Actor</option></select></span>
       <button id="unc-btn" title="Show uncovered item-delivering actors on this map">Uncovered <span id="unc-badge"></span></button>
       <span id="map-ver-cnt" class="dt-pill dim" style="display:none" title="Verified active catalog checks on this map"></span>
@@ -1158,6 +1179,7 @@ label.uie-field input { display: block; width: 100%; color: #e6e8ea; background:
     </div>
     <div id="gs-panel"></div>
     <div id="sv-panel"></div>
+    <div id="hz-panel"></div>
     <div id="unc-panel"></div>
     <div id="act-panel"></div>
     </div>
@@ -1165,7 +1187,7 @@ label.uie-field input { display: block; width: 100%; color: #e6e8ea; background:
 
   <div id="panel-data">
     <div id="dt-bar">
-      <div id="dt-subtabs"><button class="on" data-sub="kinds">Enemy Kinds</button><button data-sub="placements">Enemy Placements</button><button data-sub="gates">Gates</button><button data-sub="enemy_rando_difficulty">Enemy Rando Difficulty</button><button data-sub="score_manager">Score Manager</button></div>
+      <div id="dt-subtabs"><button class="on" data-sub="kinds">Enemy Kinds</button><button data-sub="placements">Enemy Placements</button><button data-sub="gates">Gates</button><button data-sub="hazards">Hazards</button><button data-sub="enemy_rando_difficulty">Enemy Rando Difficulty</button><button data-sub="score_manager">Score Manager</button></div>
       <input id="dt-q" type="search" placeholder="Filter rows (kind, map, hash, module...)">
       <select id="dt-map" aria-label="Filter by map"><option value="">All maps</option></select>
       <button id="dt-clear">Clear</button>
@@ -1617,6 +1639,7 @@ label.uie-field input { display: block; width: 100%; color: #e6e8ea; background:
 <script src="gate-edit.js"></script>
 <script src="undo.js"></script>
 <script src="move.js"></script>
+<script src="hazard-edit.js"></script>
 <script src="copy.js"></script>
 <script src="gs.js"></script>
 <script src="logic-win.js"></script>

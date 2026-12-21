@@ -342,7 +342,7 @@ function labels(F) {
       l2.beginPath(); l2.arc(mp[0], mp[1], 12 * devicePixelRatio, 0, 7); l2.stroke();
     }
   }
-  drawEnemyDots(F, l2); drawGs(F, l2); drawSilver(F, l2); if (window.LogicEditor && window.LogicEditor.drawUncovered) window.LogicEditor.drawUncovered(F, l2); compass(F); drawLink(F);
+  drawEnemyDots(F, l2); drawGs(F, l2); drawSilver(F, l2); if (typeof drawHazards === "function") drawHazards(F, l2); if (window.LogicEditor && window.LogicEditor.drawUncovered) window.LogicEditor.drawUncovered(F, l2); compass(F); drawLink(F);
   if (S.ground) { const p = project(F, S.ground); if (p) { l2.strokeStyle = "#ff0"; l2.lineWidth = 2 * devicePixelRatio; l2.beginPath(); l2.moveTo(p[0] - 9, p[1]); l2.lineTo(p[0] + 9, p[1]); l2.moveTo(p[0], p[1] - 9); l2.lineTo(p[0], p[1] + 9); l2.stroke(); } }
 }
 const AXES = [[[1, 0, 0], "+X", "#ff8080"], [[0, 1, 0], "+Y", "#9be38a"], [[0, 0, 1], "+Z", "#80b8ff"]];
@@ -418,6 +418,7 @@ async function openMap(name, view, keep) {
   const seq = ++S.seq, began = performance.now();
   if (S.check && !keep) { const c = typeof P !== "undefined" && P.byName.get(S.check); if (!c || !c.maps.includes(name)) S.check = ""; }
   if (typeof svOnMapChange === "function") svOnMapChange("");
+  if (typeof hzOnMapChange === "function") hzOnMapChange("");
   if (window.LogicEditor && window.LogicEditor.onMapChange) window.LogicEditor.onMapChange("");
   if (window.EditorModes && window.EditorModes.onMapChange) window.EditorModes.onMapChange("");
   drop(); S.map = null; S.rows = []; S.shown = []; S.shownSet = new Set(); S.layerMatches = new Map(); S.sel = S.hover = -1; S.ground = null; S.failed = []; S.empty = S.loaded = 0; S.loadMs = 0; S.wait = name; S.water = null; S.waterMap = ""; S.miniBounds = null; S.miniZoom = 1; hideStackPop(); S.stack.list = [];
@@ -438,6 +439,7 @@ async function openMap(name, view, keep) {
   if (!(S.cutOn && S.flOn && S.fl >= S.lo && S.fl < S.cut)) { S.flOn = false; S.fl = S.lo; }
   cutShow(); rebuild(); showMods(); notes(); absentShow(); modeShow(); changed(); needLoc();
   if (typeof svOnMapChange === "function") svOnMapChange(m.name);
+  if (typeof hzOnMapChange === "function") hzOnMapChange(m.name);
   if (window.LogicEditor && window.LogicEditor.onMapChange) window.LogicEditor.onMapChange(m.name);
   if (window.EditorModes && window.EditorModes.onMapChange) window.EditorModes.onMapChange(m.name);
   const mid2 = t => t.tile && m.tiles.length > 1 ? Math.hypot(t.at[0] + 125 - S.t[0], t.at[2] + 125 - S.t[2]) : 0;

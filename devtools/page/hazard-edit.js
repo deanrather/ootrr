@@ -1,0 +1,1324 @@
+"use strict";
+
+const HZ_KINDS = [
+  "giant_fireball",
+  "sliding_spike",
+  "orbit_spike",
+  "flame_wall",
+  "spinning_blade",
+  "fireball_storm",
+  "roaming_volvagia",
+];
+
+const HZ_LABELS = {
+  giant_fireball: "Giant Fireball",
+  sliding_spike: "Sliding Spike",
+  orbit_spike: "Orbit Spike",
+  flame_wall: "Flame Wall",
+  spinning_blade: "Spinning Blade",
+  fireball_storm: "Fireball Storm",
+  roaming_volvagia: "Roaming Volvagia",
+};
+
+const HZ_COLORS = {
+  giant_fireball: "#ff5722",
+  sliding_spike: "#38bdf8",
+  orbit_spike: "#a78bfa",
+  flame_wall: "#fb923c",
+  spinning_blade: "#facc15",
+  fireball_storm: "#ef4444",
+  roaming_volvagia: "#e879f9",
+};
+
+const HZ_TWO_POINT_KINDS = new Set(["giant_fireball", "sliding_spike"]);
+const HZ_FIREBALL_LANE_RADIUS = 1.5;
+const HZ_FLAME_BURN_RADIUS = 3.0;
+const HZ_FLAME_SIGN_RADIUS = 7.0;
+const HZ_BLADE_SWEEP_RADIUS = 2.5;
+const HZ_VOLVAGIA_BASE_RADIUS = 12.0;
+const HZ_CIRCLE_EPS = 0.05;
+
+const HZ = {
+  open: false,
+  map: "",
+  rev: "",
+  revs: {},
+  rows: [],
+  sel: "",
+  addKind: "giant_fireball",
+  placing: null,
+  drag: null,
+  mouse: null,
+  raf: 0,
+  busy: false,
+  trying: false,
+  onlySelected: false,
+  msg: "",
+  msgBad: false,
+  tryStatus: "",
+  tryBad: false,
+  loadSeq: 0,
+  down: null,
+};
+
+function hzRound(v, scale = 100) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return 0;
+  const r = Math.round(n * scale) / scale;
+  return r === 0 ? 0 : r;
+}
+
+function hzVec3(p, scale = 100) {
+  if (!Array.isArray(p) || p.length < 3) return [0, 0, 0];
+  return [hzRound(p[0], scale), hzRound(p[1], scale), hzRound(p[2], scale)];
+}
+
+function hzCopy(v) {
+  return v === null || v === undefined ? null : JSON.parse(JSON.stringify(v));
+}
+
+function hzSegmentInfo(start, end) {
+  const s = hzVec3(start);
+  const e = hzVec3(end);
+  const dx = e[0] - s[0];
+  const dy = e[1] - s[1];
+  const dz = e[2] - s[2];
+  const length = hzRound(Math.hypot(dx, dz), 1000);
+  const yaw = length > 1e-6 ? hzRound(Math.atan2(dx, dz), 1000) : 0;
+  const mid = [hzRound((s[0] + e[0]) * 0.5), hzRound((s[1] + e[1]) * 0.5), hzRound((s[2] + e[2]) * 0.5)];
+  return { dx: hzRound(dx, 1000), dy: hzRound(dy, 1000), dz: hzRound(dz, 1000), length, yaw, mid };
+}
+
+function hzDragEndpoint(start, target, minLen = 0.5) {
+  const s = hzVec3(start);
+  const t = hzVec3(target);
+  let dx = t[0] - s[0];
+  let dz = t[2] - s[2];
+  let dist = Math.hypot(dx, dz);
+  let end = t.slice();
+  if (dist < minLen) {
+    if (dist < 1e-6) {
+      dx = minLen;
+      dz = 0;
+    } else {
+      dx = (dx / dist) * minLen;
+      dz = (dz / dist) * minLen;
+    }
+    end = [hzRound(s[0] + dx), t[1], hzRound(s[2] + dz)];
+    dist = minLen;
+  }
+  const info = hzSegmentInfo(s, end);
+  return { start: s, end, length: info.length, yaw: info.yaw };
+}
+
+function hzOrbitShape(rx, rz) {
+  const a = Math.max(0.1, hzRound(Math.abs(Number(rx) || 0), 100));
+  const b = Math.max(0.1, hzRound(Math.abs(Number(rz) || 0), 100));
+  const isCircle = Math.abs(a - b) < HZ_CIRCLE_EPS;
+  return { shape: isCircle ? "circle" : "oval", radius_x: a, radius_z: b, isCircle };
+}
+
+function hzOrbitPoints(center, rx, rz, yaw = 0, segments = 16) {
+  const c = hzVec3(center);
+  const a = Math.max(0.1, Number(rx) || 1);
+  const b = Math.max(0.1, Number(rz) || 1);
+  const y = Number(yaw) || 0;
+  const cy = Math.cos(y);
+  const sy = Math.sin(y);
+  const n = Math.max(8, Math.floor(segments) || 16);
+  const pts = [];
+  for (let i = 0; i < n; i++) {
+    const t = (i / n) * Math.PI * 2;
+    const lx = a * Math.cos(t);
+    const lz = b * Math.sin(t);
+    const wx = c[0] + lx * cy + lz * sy;
+    const wz = c[2] - lx * sy + lz * cy;
+    pts.push([hzRound(wx, 1000), c[1], hzRound(wz, 1000)]);
+  }
+  return pts;
+}
+
+function hzOrbitHandlePos(center, radius, yaw, axis) {
+  const c = hzVec3(center);
+  const r = Math.max(0.1, Number(radius) || 1);
+  const y = Number(yaw) || 0;
+  const cy = Math.cos(y);
+  const sy = Math.sin(y);
+  if (axis === "x") return [hzRound(c[0] + r * cy, 1000), c[1], hzRound(c[2] - r * sy, 1000)];
+  return [hzRound(c[0] + r * sy, 1000), c[1], hzRound(c[2] + r * cy, 1000)];
+}
+
+function hzOrbitScaleFromPoint(center, yaw, pt, axis, minR = 0.5) {
+  const c = hzVec3(center);
+  const p = hzVec3(pt);
+  const dx = p[0] - c[0];
+  const dz = p[2] - c[2];
+  const y = Number(yaw) || 0;
+  const cy = Math.cos(y);
+  const sy = Math.sin(y);
+  const proj = axis === "x" ? (dx * cy - dz * sy) : (dx * sy + dz * cy);
+  return hzRound(Math.max(minR, Math.abs(proj)), 100);
+}
+
+function hzVolvagiaHoles(center, scale = 1.0) {
+  const c = hzVec3(center);
+  const s = Math.max(0.1, Number(scale) || 1.0);
+  const r = HZ_VOLVAGIA_BASE_RADIUS * s;
+  const pts = [];
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    pts.push([hzRound(c[0] + Math.cos(a) * r, 1000), c[1], hzRound(c[2] + Math.sin(a) * r, 1000)]);
+  }
+  return pts;
+}
+
+function hzFlameWallRings(pos) {
+  return { center: hzVec3(pos), burnRadius: HZ_FLAME_BURN_RADIUS, signRadius: HZ_FLAME_SIGN_RADIUS };
+}
+
+function hzValidateReadiness(canBeUsed, reason) {
+  const usable = !!canBeUsed;
+  if (usable) {
+    return { ok: true, can_be_used: true, cannot_be_used_reason: null };
+  }
+  const trimmed = typeof reason === "string" ? reason.trim() : "";
+  if (!trimmed) {
+    return { ok: false, error: "cannot_be_used_reason is required when can_be_used is false" };
+  }
+  return { ok: true, can_be_used: false, cannot_be_used_reason: trimmed };
+}
+
+function hzNormalizePatch(patch) {
+  const out = hzCopy(patch || {});
+  if ("can_be_used" in out || "cannot_be_used_reason" in out) {
+    const check = hzValidateReadiness(out.can_be_used, out.cannot_be_used_reason);
+    if (!check.ok) return { ok: false, error: check.error };
+    out.can_be_used = check.can_be_used;
+    out.cannot_be_used_reason = check.cannot_be_used_reason;
+  }
+  return { ok: true, record: out };
+}
+
+function hzIsDungeonMap(mapName) {
+  if (!mapName) return false;
+  const s = String(mapName);
+  if (/_(Child|Adult)(?:_|$)/.test(s)) return false;
+  if (typeof S !== "undefined" && S && Array.isArray(S.maps)) {
+    const m = S.maps.find(x => x && x.name === s);
+    if (m && m.age) return false;
+  }
+  return true;
+}
+
+function hzPrimaryPos(rec) {
+  if (!rec || typeof rec !== "object") return [0, 0, 0];
+  for (const k of ["pos", "center", "start", "area"]) {
+    if (Array.isArray(rec[k]) && rec[k].length === 3) return rec[k];
+  }
+  return [0, 0, 0];
+}
+
+function hzRecordMaps(rec) {
+  if (!rec || typeof rec !== "object") return [];
+  if (Array.isArray(rec.maps) && rec.maps.length) return rec.maps.slice();
+  if (typeof rec.map === "string" && rec.map) return [rec.map];
+  return [];
+}
+
+function hzFilterRows(rows, opts) {
+  const list = Array.isArray(rows) ? rows : [];
+  const o = opts || {};
+  const kind = o.kind && o.kind !== "all" ? String(o.kind) : "";
+  const map = o.map ? String(o.map) : "";
+  const ready = o.ready || "all";
+  const q = String(o.q || "").trim().toLowerCase();
+  return list.filter(r => {
+    if (!r) return false;
+    if (kind && r.kind !== kind) return false;
+    if (map) {
+      const maps = Array.isArray(r.maps) && r.maps.length ? r.maps : (r.map ? [r.map] : []);
+      if (!maps.includes(map) && r.map !== map) return false;
+    }
+    if (ready === "usable" && !r.can_be_used) return false;
+    if ((ready === "unusable" || ready === "cannot_be_used") && r.can_be_used) return false;
+    if (q) {
+      const hay = [
+        r.id || "",
+        r.kind || "",
+        HZ_LABELS[r.kind] || "",
+        r.map || "",
+        Array.isArray(r.maps) ? r.maps.join(" ") : "",
+        r.note || "",
+        r.cannot_be_used_reason || "",
+        r.summary || "",
+      ].join(" ").toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+function hzSummarizeRows(rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  const byKind = {};
+  for (const k of HZ_KINDS) byKind[k] = { total: 0, can_be_used: 0, cannot_be_used: 0 };
+  let total = 0;
+  let usable = 0;
+  let unusable = 0;
+  for (const r of list) {
+    if (!r) continue;
+    total++;
+    const ok = !!r.can_be_used;
+    if (ok) usable++;
+    else unusable++;
+    if (byKind[r.kind]) {
+      byKind[r.kind].total++;
+      if (ok) byKind[r.kind].can_be_used++;
+      else byKind[r.kind].cannot_be_used++;
+    }
+  }
+  return { total, can_be_used: usable, cannot_be_used: unusable, by_kind: byKind };
+}
+
+function hzDefaultRecord(kind, mapName, point, room, endPoint) {
+  const p = hzVec3(point || [0, 0, 0]);
+  const rec = {
+    kind,
+    map: mapName || "SpiritTemple",
+    can_be_used: false,
+    cannot_be_used_reason: "untested draft",
+  };
+  if (hzIsDungeonMap(rec.map) && typeof room === "number" && Number.isFinite(room)) {
+    rec.room = Math.trunc(room);
+  }
+  if (kind === "giant_fireball") {
+    const e = endPoint ? hzDragEndpoint(p, endPoint).end : [hzRound(p[0] + 8), p[1], p[2]];
+    rec.start = p;
+    rec.end = e;
+    rec.speed = 7.0;
+    rec.cooldown = 90.0;
+  } else if (kind === "sliding_spike") {
+    const e = endPoint ? hzDragEndpoint(p, endPoint).end : [hzRound(p[0] + 6), p[1], p[2]];
+    rec.start = p;
+    rec.end = e;
+    rec.speed = 5.0;
+  } else if (kind === "orbit_spike") {
+    rec.center = p;
+    rec.radius_x = 3.5;
+    rec.radius_z = 3.5;
+    rec.yaw = 0.0;
+    rec.speed = 6.0;
+    rec.reverse = true;
+  } else if (kind === "flame_wall") {
+    rec.pos = p;
+    rec.yaw = 0.0;
+  } else if (kind === "spinning_blade") {
+    rec.pos = p;
+    rec.speed = 55.0;
+  } else if (kind === "fireball_storm") {
+    rec.area = p;
+    rec.size = [20.0, 20.0, 20.0];
+    rec.manager = [p[0], hzRound(p[1] + 5.0), p[2]];
+    rec.volcano = [0.0, 1.0];
+    rec.anchors = [p.slice(), [hzRound(p[0] + 4.0), p[1], p[2]]];
+    rec.interval = 90.0;
+    rec.fall = 5.0;
+  } else if (kind === "roaming_volvagia") {
+    rec.center = p;
+    rec.scale = 1.0;
+    rec.lift = 0.0;
+  }
+  return rec;
+}
+
+function hzAt(e) {
+  const C = $("gl");
+  const b = C.getBoundingClientRect();
+  return [(e.clientX - b.left) * C.width / b.width, (e.clientY - b.top) * C.height / b.height];
+}
+
+function hzTyping(e) {
+  const t = (e && e.target) || {};
+  return /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || "") || !!t.isContentEditable;
+}
+
+function hzPlane(x, y, py) {
+  if (typeof frame !== "function" || typeof add !== "function") return null;
+  const F = frame();
+  const dx = (x / F.w * 2 - 1) / F.ax;
+  const dy = (1 - y / F.h * 2) / F.k;
+  const D = add(add(F.f, F.r, dx), F.u, dy);
+  if (Math.abs(D[1]) < 1e-9) return null;
+  const t = (py - F.e[1]) / D[1];
+  return t > 0 ? add(F.e, D, t) : null;
+}
+
+function hzGround(x, y, fallbackY) {
+  const g = typeof pickGround === "function" ? pickGround(x, y) : null;
+  return g || hzPlane(x, y, fallbackY || 0);
+}
+
+function hzSelected() {
+  return HZ.rows.find(r => r.id === HZ.sel) || null;
+}
+
+function hzSay(text, bad) {
+  HZ.msg = text || "";
+  HZ.msgBad = !!bad;
+  hzRenderPanel();
+}
+
+function hzBadge() {
+  const b = typeof $ === "function" ? $("hz-badge") : null;
+  if (!b) return;
+  b.textContent = HZ.rows.length ? String(HZ.rows.length) : "";
+}
+
+function hzDrawPolyline(F, g, pts, closed) {
+  if (!pts || pts.length < 2) return;
+  g.beginPath();
+  let started = false;
+  for (let i = 0; i < pts.length; i++) {
+    const p = project(F, pts[i]);
+    if (!p) { started = false; continue; }
+    if (!started) { g.moveTo(p[0], p[1]); started = true; }
+    else g.lineTo(p[0], p[1]);
+  }
+  if (closed && started) {
+    const p0 = project(F, pts[0]);
+    if (p0) g.lineTo(p0[0], p0[1]);
+  }
+  g.stroke();
+}
+
+function hzDrawCircle(F, g, center, radius, segments = 24) {
+  const pts = hzOrbitPoints(center, radius, radius, 0, segments);
+  hzDrawPolyline(F, g, pts, true);
+}
+
+function hzDrawDot(F, g, pt, r, fill, stroke) {
+  const p = project(F, pt);
+  if (!p) return null;
+  const k = typeof devicePixelRatio === "number" ? devicePixelRatio : 1;
+  g.fillStyle = fill;
+  g.strokeStyle = stroke || "#000";
+  g.lineWidth = 1.5 * k;
+  g.beginPath();
+  g.arc(p[0], p[1], r * k, 0, Math.PI * 2);
+  g.fill();
+  g.stroke();
+  return p;
+}
+
+function hzDrawArrow(F, g, from, to, color) {
+  const p1 = project(F, from);
+  const p2 = project(F, to);
+  if (!p1 || !p2) return;
+  const k = typeof devicePixelRatio === "number" ? devicePixelRatio : 1;
+  g.strokeStyle = color;
+  g.beginPath();
+  g.moveTo(p1[0], p1[1]);
+  g.lineTo(p2[0], p2[1]);
+  g.stroke();
+  const dx = p2[0] - p1[0];
+  const dy = p2[1] - p1[1];
+  const len = Math.hypot(dx, dy);
+  if (len < 6 * k) return;
+  const ux = dx / len;
+  const uy = dy / len;
+  const hl = 8 * k;
+  g.beginPath();
+  g.moveTo(p2[0], p2[1]);
+  g.lineTo(p2[0] - ux * hl - uy * hl * 0.5, p2[1] - uy * hl + ux * hl * 0.5);
+  g.moveTo(p2[0], p2[1]);
+  g.lineTo(p2[0] - ux * hl + uy * hl * 0.5, p2[1] - uy * hl - ux * hl * 0.5);
+  g.stroke();
+}
+
+function hzDrawFireballLane(F, g, start, end, color, selected) {
+  const info = hzSegmentInfo(start, end);
+  const len = Math.max(info.length, 0.001);
+  const nx = -info.dz / len * HZ_FIREBALL_LANE_RADIUS;
+  const nz = info.dx / len * HZ_FIREBALL_LANE_RADIUS;
+  const left = [[start[0] + nx, start[1], start[2] + nz], [end[0] + nx, end[1], end[2] + nz]];
+  const right = [[start[0] - nx, start[1], start[2] - nz], [end[0] - nx, end[1], end[2] - nz]];
+  const top = [[start[0], start[1] + HZ_FIREBALL_LANE_RADIUS, start[2]], [end[0], end[1] + HZ_FIREBALL_LANE_RADIUS, end[2]]];
+  g.strokeStyle = color;
+  hzDrawPolyline(F, g, left, false);
+  hzDrawPolyline(F, g, right, false);
+  hzDrawPolyline(F, g, top, false);
+  hzDrawCircle(F, g, start, HZ_FIREBALL_LANE_RADIUS, 16);
+  hzDrawCircle(F, g, end, HZ_FIREBALL_LANE_RADIUS, 16);
+  hzDrawArrow(F, g, start, end, color);
+  hzDrawDot(F, g, start, selected ? 7 : 5, color, "#fff");
+  hzDrawDot(F, g, end, selected ? 6.5 : 4.5, "#fff", color);
+}
+
+function hzDrawOne(F, g, rec, selected) {
+  const pos = hzPrimaryPos(rec);
+  if (typeof inCut === "function" && !inCut(pos[1])) return;
+  const k = typeof devicePixelRatio === "number" ? devicePixelRatio : 1;
+  const color = HZ_COLORS[rec.kind] || "#ff9f1a";
+  g.save();
+  g.lineWidth = (selected ? 2.6 : 1.7) * k;
+  if (!rec.can_be_used && typeof g.setLineDash === "function") g.setLineDash([6 * k, 4 * k]);
+  g.strokeStyle = color;
+
+  if (rec.kind === "giant_fireball" && rec.start && rec.end) {
+    hzDrawFireballLane(F, g, rec.start, rec.end, color, selected);
+  } else if (rec.kind === "sliding_spike" && rec.start && rec.end) {
+    hzDrawArrow(F, g, rec.start, rec.end, color);
+    hzDrawDot(F, g, rec.start, selected ? 7 : 5, color, "#fff");
+    hzDrawDot(F, g, rec.end, selected ? 6.5 : 4.5, "#fff", color);
+  } else if (rec.kind === "orbit_spike" && rec.center) {
+    const pts = hzOrbitPoints(rec.center, rec.radius_x || 3.5, rec.radius_z || 3.5, rec.yaw || 0, 24);
+    hzDrawPolyline(F, g, pts, true);
+    hzDrawDot(F, g, rec.center, selected ? 7 : 5, color, "#fff");
+    if (selected) {
+      const hx = hzOrbitHandlePos(rec.center, rec.radius_x || 3.5, rec.yaw || 0, "x");
+      const hz = hzOrbitHandlePos(rec.center, rec.radius_z || 3.5, rec.yaw || 0, "z");
+      hzDrawPolyline(F, g, [rec.center, hx], false);
+      hzDrawPolyline(F, g, [rec.center, hz], false);
+      hzDrawDot(F, g, hx, 5.5, "#ff8080", "#000");
+      hzDrawDot(F, g, hz, 5.5, "#80b8ff", "#000");
+    }
+  } else if (rec.kind === "flame_wall" && rec.pos) {
+    const rings = hzFlameWallRings(rec.pos);
+    g.strokeStyle = color;
+    hzDrawCircle(F, g, rings.center, rings.burnRadius, 24);
+    if (typeof g.setLineDash === "function") g.setLineDash([5 * k, 4 * k]);
+    g.strokeStyle = "#ffd166";
+    hzDrawCircle(F, g, rings.center, rings.signRadius, 28);
+    if (typeof g.setLineDash === "function") g.setLineDash([]);
+    const yaw = Number(rec.yaw) || 0;
+    const tip = [rec.pos[0] + Math.sin(yaw) * 3.5, rec.pos[1], rec.pos[2] + Math.cos(yaw) * 3.5];
+    hzDrawArrow(F, g, rec.pos, tip, color);
+    hzDrawDot(F, g, rec.pos, selected ? 7 : 5, color, "#fff");
+    if (selected) hzDrawDot(F, g, tip, 5.5, "#fff", color);
+  } else if (rec.kind === "spinning_blade" && rec.pos) {
+    hzDrawCircle(F, g, rec.pos, HZ_BLADE_SWEEP_RADIUS, 24);
+    hzDrawPolyline(F, g, [
+      [rec.pos[0] - HZ_BLADE_SWEEP_RADIUS, rec.pos[1], rec.pos[2]],
+      [rec.pos[0] + HZ_BLADE_SWEEP_RADIUS, rec.pos[1], rec.pos[2]],
+    ], false);
+    hzDrawPolyline(F, g, [
+      [rec.pos[0], rec.pos[1], rec.pos[2] - HZ_BLADE_SWEEP_RADIUS],
+      [rec.pos[0], rec.pos[1], rec.pos[2] + HZ_BLADE_SWEEP_RADIUS],
+    ], false);
+    hzDrawDot(F, g, rec.pos, selected ? 7 : 5, color, "#fff");
+  } else if (rec.kind === "fireball_storm" && rec.area && rec.size) {
+    const hx = (rec.size[0] || 10) * 0.5;
+    const hy = (rec.size[1] || 10) * 0.5;
+    const hz = (rec.size[2] || 10) * 0.5;
+    const a = rec.area;
+    const bot = [
+      [a[0] - hx, a[1] - hy, a[2] - hz],
+      [a[0] + hx, a[1] - hy, a[2] - hz],
+      [a[0] + hx, a[1] - hy, a[2] + hz],
+      [a[0] - hx, a[1] - hy, a[2] + hz],
+    ];
+    const top = bot.map(c => [c[0], a[1] + hy, c[2]]);
+    hzDrawPolyline(F, g, bot, true);
+    hzDrawPolyline(F, g, top, true);
+    for (let i = 0; i < 4; i++) hzDrawPolyline(F, g, [bot[i], top[i]], false);
+    hzDrawDot(F, g, a, selected ? 7 : 5, color, "#fff");
+    for (const anc of rec.anchors || []) {
+      hzDrawDot(F, g, anc, selected ? 5.5 : 4, "#ffd166", "#000");
+    }
+    if (Array.isArray(rec.volcano) && rec.volcano.length >= 2) {
+      const vl = Math.hypot(rec.volcano[0], rec.volcano[1]) || 1;
+      const tip = [a[0] + (rec.volcano[0] / vl) * 6, a[1], a[2] + (rec.volcano[1] / vl) * 6];
+      hzDrawArrow(F, g, a, tip, "#ffd166");
+    }
+  } else if (rec.kind === "roaming_volvagia" && rec.center) {
+    const scale = Number(rec.scale) || 1.0;
+    const holes = hzVolvagiaHoles(rec.center, scale);
+    hzDrawPolyline(F, g, holes, true);
+    for (const h of holes) hzDrawDot(F, g, h, selected ? 4.5 : 3.5, "#ffd166", color);
+    hzDrawDot(F, g, rec.center, selected ? 7.5 : 5.5, color, "#fff");
+  }
+
+  const lbl = project(F, pos);
+  if (lbl) {
+    g.font = `${(selected ? 12 : 10.5) * k}px system-ui, sans-serif`;
+    const tag = rec.id + (rec.can_be_used ? "" : " [draft]");
+    g.fillStyle = selected ? "#000d" : "#0009";
+    const w = typeof g.measureText === "function" ? g.measureText(tag).width : tag.length * 6 * k;
+    g.fillRect(lbl[0] + 8 * k, lbl[1] - 11 * k, w + 6 * k, 15 * k);
+    g.fillStyle = selected ? "#fff" : color;
+    g.fillText(tag, lbl[0] + 11 * k, lbl[1]);
+  }
+  g.restore();
+}
+
+function drawHazards(F, g) {
+  if (!HZ.open || !S.map || S.map.name !== HZ.map) return;
+  for (const r of HZ.rows) {
+    hzDrawOne(F, g, r, r.id === HZ.sel);
+  }
+  if (HZ.placing && HZ.placing.start && HZ.mouse) {
+    const end = hzGround(HZ.mouse[0], HZ.mouse[1], HZ.placing.start[1]);
+    if (end) {
+      const color = HZ_COLORS[HZ.placing.kind] || "#ff9f1a";
+      g.save();
+      if (HZ.placing.kind === "giant_fireball") hzDrawFireballLane(F, g, HZ.placing.start, end, color, true);
+      else hzDrawArrow(F, g, HZ.placing.start, end, color);
+      g.restore();
+    }
+  }
+}
+
+function hzHandlesOf(rec) {
+  const out = [];
+  if (!rec) return out;
+  if (rec.kind === "giant_fireball" || rec.kind === "sliding_spike") {
+    if (rec.start) out.push({ mode: "start", pt: rec.start });
+    if (rec.end) out.push({ mode: "end", pt: rec.end });
+  } else if (rec.kind === "orbit_spike") {
+    if (rec.center) {
+      out.push({ mode: "center", pt: rec.center });
+      out.push({ mode: "rx", pt: hzOrbitHandlePos(rec.center, rec.radius_x || 3.5, rec.yaw || 0, "x") });
+      out.push({ mode: "rz", pt: hzOrbitHandlePos(rec.center, rec.radius_z || 3.5, rec.yaw || 0, "z") });
+    }
+  } else if (rec.kind === "flame_wall") {
+    if (rec.pos) {
+      const yaw = Number(rec.yaw) || 0;
+      out.push({ mode: "pos", pt: rec.pos });
+      out.push({ mode: "yaw", pt: [rec.pos[0] + Math.sin(yaw) * 3.5, rec.pos[1], rec.pos[2] + Math.cos(yaw) * 3.5] });
+    }
+  } else if (rec.kind === "spinning_blade") {
+    if (rec.pos) out.push({ mode: "pos", pt: rec.pos });
+  } else if (rec.kind === "fireball_storm") {
+    if (rec.area) out.push({ mode: "area", pt: rec.area });
+    (rec.anchors || []).forEach((anc, idx) => out.push({ mode: "anchor", idx, pt: anc }));
+  } else if (rec.kind === "roaming_volvagia") {
+    if (rec.center) {
+      out.push({ mode: "center", pt: rec.center });
+      const r = HZ_VOLVAGIA_BASE_RADIUS * (Number(rec.scale) || 1.0);
+      out.push({ mode: "scale", pt: [rec.center[0] + r, rec.center[1], rec.center[2]] });
+    }
+  }
+  return out;
+}
+
+function hzPickHandle(x, y) {
+  const rec = hzSelected();
+  if (!rec || typeof frame !== "function" || typeof project !== "function") return null;
+  const F = frame();
+  const lim = 11 * (typeof devicePixelRatio === "number" ? devicePixelRatio : 1);
+  let best = null;
+  let bd = lim;
+  for (const h of hzHandlesOf(rec)) {
+    const p = project(F, h.pt);
+    if (!p) continue;
+    const d = Math.hypot(p[0] - x, p[1] - y);
+    if (d < bd) { bd = d; best = { id: rec.id, ...h, from: hzCopy(rec), moved: false }; }
+  }
+  return best;
+}
+
+function hzPickHazard(x, y) {
+  if (typeof frame !== "function" || typeof project !== "function") return null;
+  const F = frame();
+  const lim = 14 * (typeof devicePixelRatio === "number" ? devicePixelRatio : 1);
+  let best = null;
+  let bd = lim;
+  for (const r of HZ.rows) {
+    const p = project(F, hzPrimaryPos(r));
+    if (!p) continue;
+    const d = Math.hypot(p[0] - x, p[1] - y);
+    if (d < bd) { bd = d; best = r; }
+  }
+  return best;
+}
+
+function hzApplyDragToRec(dr, g) {
+  const rec = HZ.rows.find(r => r.id === dr.id);
+  if (!rec || !g) return;
+  const pt = hzVec3(g);
+  if (dr.mode === "start") {
+    rec.start = pt;
+  } else if (dr.mode === "end") {
+    const dragged = hzDragEndpoint(dr.from.start, pt);
+    rec.start = dragged.start;
+    rec.end = dragged.end;
+  } else if (dr.mode === "center") {
+    rec.center = pt;
+  } else if (dr.mode === "pos") {
+    rec.pos = pt;
+  } else if (dr.mode === "rx") {
+    rec.radius_x = hzOrbitScaleFromPoint(dr.from.center, dr.from.yaw || 0, pt, "x");
+  } else if (dr.mode === "rz") {
+    rec.radius_z = hzOrbitScaleFromPoint(dr.from.center, dr.from.yaw || 0, pt, "z");
+  } else if (dr.mode === "yaw") {
+    const dx = pt[0] - dr.from.pos[0];
+    const dz = pt[2] - dr.from.pos[2];
+    if (Math.hypot(dx, dz) > 0.2) rec.yaw = hzRound(Math.atan2(dx, dz), 1000);
+  } else if (dr.mode === "area") {
+    const dx = pt[0] - dr.from.area[0];
+    const dy = pt[1] - dr.from.area[1];
+    const dz = pt[2] - dr.from.area[2];
+    rec.area = pt;
+    if (Array.isArray(dr.from.manager)) {
+      rec.manager = hzVec3([dr.from.manager[0] + dx, dr.from.manager[1] + dy, dr.from.manager[2] + dz]);
+    }
+  } else if (dr.mode === "anchor" && Array.isArray(rec.anchors)) {
+    rec.anchors[dr.idx] = pt;
+  } else if (dr.mode === "scale") {
+    const d = Math.hypot(pt[0] - dr.from.center[0], pt[2] - dr.from.center[2]);
+    rec.scale = hzRound(Math.max(0.25, d / HZ_VOLVAGIA_BASE_RADIUS), 100);
+  }
+  dr.moved = true;
+}
+
+async function hzLookupRoom(mapName, pt) {
+  if (!hzIsDungeonMap(mapName)) return null;
+  try {
+    const rj = await post("/api/enemies/room", { map: mapName, points: [pt] });
+    if (rj && Array.isArray(rj.rooms) && typeof rj.rooms[0] === "number") return rj.rooms[0];
+  } catch {}
+  return 0;
+}
+
+async function hzLoad(mapName) {
+  const m = mapName || (typeof S !== "undefined" && S && S.map ? S.map.name : "");
+  const seq = ++HZ.loadSeq;
+  HZ.map = m;
+  if (!m) {
+    HZ.rows = [];
+    HZ.rev = "";
+    HZ.revs = {};
+    HZ.sel = "";
+    hzBadge();
+    hzRenderPanel();
+    return;
+  }
+  try {
+    const j = await get("/api/hazards?map=" + encodeURIComponent(m));
+    if (seq !== HZ.loadSeq) return;
+    HZ.rev = j.rev || "";
+    HZ.revs = j.revs || {};
+    HZ.rows = Array.isArray(j.hazards) ? j.hazards : [];
+    if (HZ.sel && !HZ.rows.some(r => r.id === HZ.sel)) HZ.sel = HZ.rows[0] ? HZ.rows[0].id : "";
+    if (!HZ.sel && HZ.rows.length) HZ.sel = HZ.rows[0].id;
+  } catch (e) {
+    if (seq !== HZ.loadSeq) return;
+    HZ.rows = [];
+    HZ.msg = `Could not load hazards: ${e.message}`;
+    HZ.msgBad = true;
+  }
+  hzBadge();
+  hzRenderPanel();
+  if (typeof touch === "function") touch();
+}
+
+function hzSyncUndo(r, j) {
+  if (!r) return;
+  if (j && j.rev) HZ.rev = j.rev;
+  if (r.before === null) {
+    HZ.rows = HZ.rows.filter(x => x.id !== r.id);
+    delete HZ.revs[r.id];
+    if (HZ.sel === r.id) HZ.sel = HZ.rows[0] ? HZ.rows[0].id : "";
+  } else if (j && j.record) {
+    const idx = HZ.rows.findIndex(x => x.id === r.id);
+    if (idx >= 0) HZ.rows[idx] = j.record;
+    else HZ.rows.push(j.record);
+    HZ.revs[r.id] = j.item_rev || "";
+    HZ.sel = r.id;
+  }
+  hzBadge();
+  hzRenderPanel();
+  if (typeof touch === "function") touch();
+}
+
+async function hzCreate(record, label) {
+  if (HZ.busy) return null;
+  const norm = hzNormalizePatch(record);
+  if (!norm.ok) { hzSay(norm.error, true); return null; }
+  HZ.busy = true;
+  try {
+    if (!HZ.rev) {
+      const cur = await get("/api/hazards?map=" + encodeURIComponent(HZ.map));
+      HZ.rev = cur.rev || "";
+    }
+    const j = await post("/api/hazards/edit", { op: "create", rev: HZ.rev, record: norm.record });
+    HZ.rev = j.rev;
+    HZ.revs[j.id] = j.item_rev;
+    HZ.rows.push(j.record);
+    HZ.sel = j.id;
+    if (typeof undoPush === "function") {
+      undoPush(label || `created ${j.id}`, [{ kind: "hazard", map: HZ.map, id: j.id, before: null, after: j.record, rev: j.item_rev }]);
+    }
+    HZ.msg = `Saved: created ${j.id}.`;
+    HZ.msgBad = false;
+    hzBadge();
+    hzRenderPanel();
+    if (typeof touch === "function") touch();
+    return j.record;
+  } catch (e) {
+    HZ.msg = `Not saved: ${e.message}`;
+    HZ.msgBad = true;
+    await hzLoad(HZ.map);
+    return null;
+  } finally {
+    HZ.busy = false;
+  }
+}
+
+async function hzUpdate(id, patch, unset, label) {
+  if (HZ.busy) return null;
+  const cur = HZ.rows.find(r => r.id === id);
+  if (!cur) return null;
+  const norm = hzNormalizePatch(patch);
+  if (!norm.ok) { hzSay(norm.error, true); return null; }
+  const before = hzCopy(cur);
+  HZ.busy = true;
+  try {
+    const body = { op: "update", id, rev: HZ.rev, record: norm.record };
+    if (Array.isArray(unset) && unset.length) body.unset = unset;
+    const j = await post("/api/hazards/edit", body);
+    HZ.rev = j.rev;
+    HZ.revs[id] = j.item_rev;
+    const idx = HZ.rows.findIndex(r => r.id === id);
+    if (idx >= 0) HZ.rows[idx] = j.record;
+    if (j.changed && typeof undoPush === "function") {
+      undoPush(label || `updated ${id}`, [{ kind: "hazard", map: HZ.map, id, before, after: j.record, rev: j.item_rev }]);
+    }
+    HZ.msg = `Saved: ${label || `updated ${id}`}.`;
+    HZ.msgBad = false;
+    hzBadge();
+    hzRenderPanel();
+    if (typeof touch === "function") touch();
+    return j.record;
+  } catch (e) {
+    HZ.msg = `Not saved: ${e.message}`;
+    HZ.msgBad = true;
+    await hzLoad(HZ.map);
+    return null;
+  } finally {
+    HZ.busy = false;
+  }
+}
+
+async function hzDelete(id) {
+  if (HZ.busy) return false;
+  const cur = HZ.rows.find(r => r.id === id);
+  if (!cur) return false;
+  const before = hzCopy(cur);
+  HZ.busy = true;
+  try {
+    const j = await post("/api/hazards/edit", { op: "delete", id, rev: HZ.rev });
+    HZ.rev = j.rev;
+    delete HZ.revs[id];
+    HZ.rows = HZ.rows.filter(r => r.id !== id);
+    if (HZ.sel === id) HZ.sel = HZ.rows[0] ? HZ.rows[0].id : "";
+    if (typeof undoPush === "function") {
+      undoPush(`deleted ${id}`, [{ kind: "hazard", map: HZ.map, id, before, after: null, rev: null }]);
+    }
+    HZ.msg = `Deleted ${id}. Ctrl+Z brings it back.`;
+    HZ.msgBad = false;
+    hzBadge();
+    hzRenderPanel();
+    if (typeof touch === "function") touch();
+    return true;
+  } catch (e) {
+    HZ.msg = `Not deleted: ${e.message}`;
+    HZ.msgBad = true;
+    await hzLoad(HZ.map);
+    return false;
+  } finally {
+    HZ.busy = false;
+  }
+}
+
+async function hzTryInGame() {
+  const rec = hzSelected();
+  if (!rec || HZ.trying) return;
+  HZ.trying = true;
+  HZ.tryStatus = `Building preview mod for ${rec.id}...`;
+  HZ.tryBad = false;
+  hzRenderPanel();
+  try {
+    const body = {
+      map: HZ.map,
+      id: rec.id,
+      hazard: rec,
+      hazards: HZ.onlySelected ? [rec] : HZ.rows,
+      only_selected: !!HZ.onlySelected,
+    };
+    const res = await post("/api/hazards/try", body);
+    const count = Array.isArray(res.staged_ids) ? res.staged_ids.length : 1;
+    HZ.tryStatus = res.message || `Ready (${count} hazard${count === 1 ? "" : "s"} staged).`;
+    HZ.tryBad = !res.ok;
+  } catch (e) {
+    HZ.tryStatus = `Try in game failed: ${e.message}`;
+    HZ.tryBad = true;
+  } finally {
+    HZ.trying = false;
+    hzRenderPanel();
+  }
+}
+
+function hzFocus(rec) {
+  if (!rec || typeof S === "undefined" || !S) return;
+  const p = hzPrimaryPos(rec);
+  S.t = [p[0], p[1], p[2]];
+  if (typeof changed === "function") changed();
+  else if (typeof touch === "function") touch();
+}
+
+function hzClose() {
+  if (!HZ.open) return;
+  HZ.open = false;
+  HZ.placing = null;
+  HZ.drag = null;
+  if (HZ.raf) { cancelAnimationFrame(HZ.raf); HZ.raf = 0; }
+  hzRenderPanel();
+  if (typeof touch === "function") touch();
+}
+
+function hzToggle() {
+  if (!HZ.open) {
+    if (typeof EM !== "undefined" && EM.open && typeof $ === "function" && $("em-btn")) $("em-btn").click();
+    if (typeof gsClose === "function") gsClose();
+    if (typeof svClose === "function") svClose();
+    HZ.open = true;
+    const cur = typeof S !== "undefined" && S && S.map ? S.map.name : "";
+    hzLoad(cur);
+  } else {
+    hzClose();
+  }
+}
+
+function hzOnMapChange(nextMap) {
+  HZ.placing = null;
+  HZ.drag = null;
+  if (!nextMap) {
+    HZ.map = "";
+    HZ.rows = [];
+    HZ.sel = "";
+    hzBadge();
+    if (HZ.open) hzRenderPanel();
+    return;
+  }
+  if (HZ.open) hzLoad(nextMap);
+  else HZ.map = nextMap;
+}
+
+function hzNumInput(val, step, onChange) {
+  const inp = el("input", { type: "number", step: String(step || "0.1"), value: val === undefined || val === null ? "" : String(val), style: "width:72px" });
+  if (onChange) inp.addEventListener("change", () => onChange(Number(inp.value)));
+  return inp;
+}
+
+function hzVecRow(label, vec, onApply) {
+  const v = hzVec3(vec);
+  const ix = hzNumInput(v[0], "0.1");
+  const iy = hzNumInput(v[1], "0.1");
+  const iz = hzNumInput(v[2], "0.1");
+  const fire = () => onApply([hzRound(ix.value), hzRound(iy.value), hzRound(iz.value)]);
+  ix.addEventListener("change", fire);
+  iy.addEventListener("change", fire);
+  iz.addEventListener("change", fire);
+  return el("div", { className: "row hz-field" }, el("span", { className: "soft", style: "width:54px", textContent: label }), ix, iy, iz);
+}
+
+function hzRenderInspector(rec) {
+  if (!rec) return el("div", { className: "soft", style: "margin-top:8px", textContent: "Select a hazard above or place a new one on the map." });
+  const box = el("div", { className: "hz-card", id: "hz-inspector" });
+  const dungeon = hzIsDungeonMap(HZ.map || rec.map);
+
+  const head = el("div", { className: "row", style: "justify-content:space-between;margin-top:0" },
+    el("strong", { textContent: rec.id }),
+    el("span", { className: "hz-pill", style: `border-color:${HZ_COLORS[rec.kind] || "#888"};color:${HZ_COLORS[rec.kind] || "#ccc"}`, textContent: HZ_LABELS[rec.kind] || rec.kind })
+  );
+  box.append(head);
+
+  const mapText = hzRecordMaps(rec).join(", ");
+  box.append(el("div", { className: "soft", style: "font-size:11.5px;margin-top:2px", textContent: `Map: ${mapText}` }));
+
+  if (dungeon) {
+    const roomIn = hzNumInput(rec.room ?? 0, "1", v => {
+      if (Number.isFinite(v)) hzUpdate(rec.id, { room: Math.trunc(v) }, [], `set room of ${rec.id}`);
+    });
+    box.append(el("div", { className: "row hz-field" },
+      el("span", { className: "soft", style: "width:54px", textContent: "Room" }),
+      roomIn,
+      el("span", { className: "soft", style: "font-size:11px", textContent: "auto-filled on dungeons" })
+    ));
+  }
+
+  const canCb = el("input", { type: "checkbox", id: "hz-can-be-used", checked: !!rec.can_be_used });
+  const reasonIn = el("input", { type: "text", id: "hz-reason", value: rec.cannot_be_used_reason || "", placeholder: "Required when not usable", style: "flex:1;min-width:120px" });
+  const readyBtn = el("button", { id: "hz-ready-save", textContent: "Apply" });
+  const applyReadiness = () => {
+    const patch = canCb.checked
+      ? { can_be_used: true, cannot_be_used_reason: null }
+      : { can_be_used: false, cannot_be_used_reason: reasonIn.value };
+    hzUpdate(rec.id, patch, [], `updated readiness of ${rec.id}`);
+  };
+  canCb.addEventListener("change", () => {
+    if (canCb.checked) {
+      reasonIn.value = "";
+      applyReadiness();
+    } else if (reasonIn.value.trim()) {
+      applyReadiness();
+    } else {
+      hzSay("Enter a cannot_be_used_reason before marking unusable.", true);
+    }
+  });
+  readyBtn.addEventListener("click", applyReadiness);
+  box.append(
+    el("div", { className: "row hz-field" },
+      el("label", {}, canCb, "can_be_used"),
+      reasonIn,
+      readyBtn
+    )
+  );
+
+  if (rec.kind === "giant_fireball" || rec.kind === "sliding_spike") {
+    const seg = hzSegmentInfo(rec.start, rec.end);
+    box.append(
+      hzVecRow("Start", rec.start, v => hzUpdate(rec.id, { start: v }, [], `moved start of ${rec.id}`)),
+      hzVecRow("End", rec.end, v => hzUpdate(rec.id, { end: v }, [], `moved end of ${rec.id}`)),
+      el("div", { className: "soft", style: "font-size:11.5px;margin-top:3px", textContent: `Length: ${seg.length.toFixed(2)} m · Yaw: ${(seg.yaw * 180 / Math.PI).toFixed(1)} deg` })
+    );
+    const spIn = hzNumInput(rec.speed ?? (rec.kind === "giant_fireball" ? 7.0 : 5.0), "0.5", v => {
+      if (v > 0) hzUpdate(rec.id, { speed: hzRound(v, 100) }, [], `set speed of ${rec.id}`);
+    });
+    const row = el("div", { className: "row hz-field" }, el("span", { className: "soft", textContent: "Speed" }), spIn);
+    if (rec.kind === "giant_fireball") {
+      const cdIn = hzNumInput(rec.cooldown ?? 90.0, "5", v => {
+        if (v > 0) hzUpdate(rec.id, { cooldown: hzRound(v, 100) }, [], `set cooldown of ${rec.id}`);
+      });
+      row.append(el("span", { className: "soft", textContent: "Cooldown" }), cdIn);
+    }
+    box.append(row);
+  } else if (rec.kind === "orbit_spike") {
+    const shape = hzOrbitShape(rec.radius_x, rec.radius_z);
+    box.append(
+      hzVecRow("Center", rec.center, v => hzUpdate(rec.id, { center: v }, [], `moved center of ${rec.id}`)),
+      el("div", { className: "row hz-field" },
+        el("span", { className: "soft", textContent: "Rx" }),
+        hzNumInput(rec.radius_x ?? 3.5, "0.25", v => { if (v > 0) hzUpdate(rec.id, { radius_x: hzRound(v, 100) }, [], `set radius_x of ${rec.id}`); }),
+        el("span", { className: "soft", textContent: "Rz" }),
+        hzNumInput(rec.radius_z ?? 3.5, "0.25", v => { if (v > 0) hzUpdate(rec.id, { radius_z: hzRound(v, 100) }, [], `set radius_z of ${rec.id}`); }),
+        el("span", { className: "hz-pill", textContent: shape.shape })
+      ),
+      el("div", { className: "row hz-field" },
+        el("span", { className: "soft", textContent: "Yaw" }),
+        hzNumInput(rec.yaw ?? 0, "0.1", v => hzUpdate(rec.id, { yaw: hzRound(v, 1000) }, [], `set yaw of ${rec.id}`)),
+        el("span", { className: "soft", textContent: "Speed" }),
+        hzNumInput(rec.speed ?? 6.0, "0.5", v => { if (v > 0) hzUpdate(rec.id, { speed: hzRound(v, 100) }, [], `set speed of ${rec.id}`); }),
+        (() => {
+          const cb = el("input", { type: "checkbox", checked: !!rec.reverse });
+          cb.addEventListener("change", () => hzUpdate(rec.id, { reverse: cb.checked }, [], `set reverse of ${rec.id}`));
+          return el("label", {}, cb, "Reverse");
+        })()
+      )
+    );
+  } else if (rec.kind === "flame_wall") {
+    box.append(
+      hzVecRow("Pos", rec.pos, v => hzUpdate(rec.id, { pos: v }, [], `moved ${rec.id}`)),
+      el("div", { className: "row hz-field" },
+        el("span", { className: "soft", style: "width:54px", textContent: "Yaw" }),
+        hzNumInput(rec.yaw ?? 0, "0.1", v => hzUpdate(rec.id, { yaw: hzRound(v, 1000) }, [], `rotated ${rec.id}`)),
+        el("span", { className: "soft", style: "font-size:11px", textContent: "Burn 3m · Sign 7m" })
+      )
+    );
+  } else if (rec.kind === "spinning_blade") {
+    box.append(
+      hzVecRow("Pos", rec.pos, v => hzUpdate(rec.id, { pos: v }, [], `moved ${rec.id}`)),
+      el("div", { className: "row hz-field" },
+        el("span", { className: "soft", style: "width:54px", textContent: "Speed" }),
+        hzNumInput(rec.speed ?? 55.0, "5", v => { if (v > 0) hzUpdate(rec.id, { speed: hzRound(v, 100) }, [], `set speed of ${rec.id}`); })
+      )
+    );
+  } else if (rec.kind === "fireball_storm") {
+    box.append(
+      hzVecRow("Area", rec.area, v => hzUpdate(rec.id, { area: v }, [], `moved area of ${rec.id}`)),
+      hzVecRow("Size", rec.size, v => hzUpdate(rec.id, { size: v }, [], `resized ${rec.id}`)),
+      el("div", { className: "row hz-field" },
+        el("span", { className: "soft", textContent: "Interval" }),
+        hzNumInput(rec.interval ?? 90.0, "5", v => { if (v > 0) hzUpdate(rec.id, { interval: hzRound(v, 100) }, [], `set interval of ${rec.id}`); }),
+        el("span", { className: "soft", textContent: "Fall" }),
+        hzNumInput(rec.fall ?? 5.0, "0.5", v => { if (v > 0) hzUpdate(rec.id, { fall: hzRound(v, 100) }, [], `set fall of ${rec.id}`); })
+      ),
+      el("div", { className: "row hz-field" },
+        el("span", { className: "soft", textContent: `Anchors: ${(rec.anchors || []).length}` }),
+        (() => {
+          const b = el("button", { textContent: "+ Anchor" });
+          b.addEventListener("click", () => {
+            const next = (rec.anchors || []).slice();
+            next.push([hzRound(rec.area[0] + next.length * 2), rec.area[1], rec.area[2]]);
+            hzUpdate(rec.id, { anchors: next }, [], `added anchor to ${rec.id}`);
+          });
+          return b;
+        })()
+      )
+    );
+  } else if (rec.kind === "roaming_volvagia") {
+    const scale = Number(rec.scale) || 1.0;
+    box.append(
+      hzVecRow("Center", rec.center, v => hzUpdate(rec.id, { center: v }, [], `moved ${rec.id}`)),
+      el("div", { className: "row hz-field" },
+        el("span", { className: "soft", textContent: "Scale" }),
+        hzNumInput(scale, "0.1", v => { if (v > 0) hzUpdate(rec.id, { scale: hzRound(v, 100) }, [], `set scale of ${rec.id}`); }),
+        el("span", { className: "soft", textContent: "Lift" }),
+        hzNumInput(rec.lift ?? 0, "0.5", v => hzUpdate(rec.id, { lift: hzRound(v, 100) }, [], `set lift of ${rec.id}`)),
+        el("span", { className: "soft", style: "font-size:11px", textContent: `Ring r=${(HZ_VOLVAGIA_BASE_RADIUS * scale).toFixed(1)}m` })
+      )
+    );
+  }
+
+  const noteIn = el("input", { type: "text", id: "hz-note", value: rec.note || "", placeholder: "Optional note...", style: "flex:1" });
+  const noteBtn = el("button", { textContent: "Save note" });
+  noteBtn.addEventListener("click", () => {
+    const val = noteIn.value.trim();
+    if (val) hzUpdate(rec.id, { note: val }, [], `updated note of ${rec.id}`);
+    else hzUpdate(rec.id, {}, ["note"], `cleared note of ${rec.id}`);
+  });
+  box.append(el("div", { className: "row hz-field" }, el("span", { className: "soft", style: "width:42px", textContent: "Note" }), noteIn, noteBtn));
+
+  const onlyCb = el("input", { type: "checkbox", checked: !!HZ.onlySelected });
+  onlyCb.addEventListener("change", () => { HZ.onlySelected = onlyCb.checked; });
+  const tryBtn = el("button", { id: "hz-try-btn", className: "warpbtn", disabled: HZ.trying, textContent: HZ.trying ? "Launching..." : "Try in game" });
+  tryBtn.addEventListener("click", hzTryInGame);
+  const focusBtn = el("button", { textContent: "Focus" });
+  focusBtn.addEventListener("click", () => hzFocus(rec));
+  const delBtn = el("button", { id: "hz-del-btn", style: "color:#ff8787;border-color:#ff6b6b88", textContent: "Delete" });
+  delBtn.addEventListener("click", () => hzDelete(rec.id));
+  box.append(
+    el("div", { className: "row", style: "margin-top:8px" }, tryBtn, el("label", {}, onlyCb, "Only selected"), focusBtn, delBtn)
+  );
+  if (HZ.tryStatus) {
+    box.append(el("div", { id: "hz-try-status", className: "hz-banner" + (HZ.tryBad ? " bad" : " ok"), textContent: HZ.tryStatus }));
+  }
+  return box;
+}
+
+function hzRenderPanel() {
+  const btn = typeof $ === "function" ? $("hz-btn") : null;
+  const panel = typeof $ === "function" ? $("hz-panel") : null;
+  if (btn && btn.classList && typeof btn.classList.toggle === "function") btn.classList.toggle("on", HZ.open);
+  if (!panel) return;
+  if (panel.classList && typeof panel.classList.toggle === "function") panel.classList.toggle("open", HZ.open);
+  if (!HZ.open) { panel.replaceChildren(); return; }
+
+  const undoBtn = el("button", { id: "hz-undo-btn", disabled: typeof UNDO === "undefined" || !UNDO.steps.length, textContent: "Undo" });
+  undoBtn.addEventListener("click", () => { if (typeof undoRun === "function") undoRun(); });
+  const redoBtn = el("button", { id: "hz-redo-btn", disabled: typeof UNDO === "undefined" || !UNDO.redo || !UNDO.redo.length, textContent: "Redo" });
+  redoBtn.addEventListener("click", () => { if (typeof redoRun === "function") redoRun(); });
+  const head = el("div", { className: "em-head" },
+    el("h3", { textContent: `Extra Hazards (${HZ.rows.length})` }),
+    el("div", { className: "row", style: "margin-top:0" }, undoBtn, redoBtn)
+  );
+
+  const kindSel = el("select", { id: "hz-add-kind" },
+    ...HZ_KINDS.map(k => el("option", { value: k, textContent: HZ_LABELS[k] }))
+  );
+  kindSel.value = HZ.addKind;
+  kindSel.addEventListener("change", () => { HZ.addKind = kindSel.value; });
+  const placeBtn = el("button", { id: "hz-place-btn", className: HZ.placing ? "on" : "dt-linkbtn", textContent: HZ.placing ? "Cancel Place" : "+ Place on Map" });
+  placeBtn.addEventListener("click", () => {
+    HZ.placing = HZ.placing ? null : { kind: HZ.addKind, start: null };
+    hzRenderPanel();
+    if (typeof touch === "function") touch();
+  });
+  const addBar = el("div", { className: "row" }, kindSel, placeBtn);
+
+  const hint = HZ.placing
+    ? el("div", { className: "hz-banner", textContent: HZ_TWO_POINT_KINDS.has(HZ.placing.kind)
+        ? (HZ.placing.start ? `Click end point for ${HZ_LABELS[HZ.placing.kind]} (Esc cancels).` : `Click start point for ${HZ_LABELS[HZ.placing.kind]} (Esc cancels).`)
+        : `Click floor to place ${HZ_LABELS[HZ.placing.kind]} (Esc cancels).` })
+    : null;
+
+  const list = el("div", { id: "hz-list" });
+  if (!HZ.rows.length) {
+    list.append(el("div", { className: "soft", style: "padding:6px 8px", textContent: HZ.map ? `No hazards on ${HZ.map}.` : "Open a map to view hazards." }));
+  } else {
+    for (const r of HZ.rows) {
+      const item = el("div", { className: "hz-item" + (r.id === HZ.sel ? " on" : "") },
+        el("span", { className: "dot", style: `background:${HZ_COLORS[r.kind] || "#ff9f1a"}` }),
+        el("span", { style: "flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap", textContent: r.id }),
+        el("span", { className: "hz-pill", textContent: r.kind }),
+        el("span", { className: "hz-pill " + (r.can_be_used ? "ok" : "warn"), textContent: r.can_be_used ? "ready" : "draft" })
+      );
+      item.addEventListener("click", () => { HZ.sel = r.id; hzRenderPanel(); if (typeof touch === "function") touch(); });
+      list.append(item);
+    }
+  }
+
+  const msgEl = HZ.msg ? el("div", { id: "hz-msg", className: "hz-banner" + (HZ.msgBad ? " bad" : " ok"), textContent: HZ.msg }) : null;
+  panel.replaceChildren(head, addBar, hint, list, msgEl, hzRenderInspector(hzSelected()));
+}
+
+async function openMapHazard(mapName, hazardId) {
+  const dt = typeof DevTools !== "undefined" ? DevTools : (typeof window !== "undefined" ? window.DevTools : null);
+  if (dt && typeof dt.switchTab === "function") dt.switchTab("map", { push: true });
+  if (mapName) {
+    const maps = typeof S !== "undefined" && S && Array.isArray(S.maps) ? S.maps : [];
+    const target = maps.find(m => m.name === mapName)
+      || maps.find(m => m.area === mapName)
+      || maps.find(m => m.name.replace(/_(Adult|Child).*$/, "") === mapName);
+    const want = target ? target.name : mapName;
+    const cur = typeof S !== "undefined" && S && S.map ? S.map : null;
+    if (!cur || cur.name !== want) {
+      if (typeof openMap === "function") await openMap(want, undefined, true);
+      else if (typeof window !== "undefined" && window.mapview && typeof window.mapview.openMap === "function") await window.mapview.openMap(want, undefined, true);
+    }
+  }
+  if (typeof EM !== "undefined" && EM.open && typeof $ === "function" && $("em-btn")) $("em-btn").click();
+  if (typeof gsClose === "function") gsClose();
+  if (typeof svClose === "function") svClose();
+  HZ.open = true;
+  await hzLoad(typeof S !== "undefined" && S && S.map ? S.map.name : mapName);
+  if (hazardId && HZ.rows.some(r => r.id === hazardId)) HZ.sel = hazardId;
+  const sel = hzSelected();
+  if (sel) hzFocus(sel);
+  hzRenderPanel();
+  if (typeof touch === "function") touch();
+}
+
+function hzBindEvents() {
+  if (typeof $ !== "function") return;
+  const btn = $("hz-btn");
+  if (btn) btn.addEventListener("click", hzToggle);
+  const gl = $("gl");
+  if (!gl) return;
+
+  gl.addEventListener("pointerdown", e => {
+    if (!HZ.open || e.button !== 0 || HZ.busy || !S.map || S.map.name !== HZ.map) return;
+    const [x, y] = hzAt(e);
+    if (HZ.placing) {
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      const g = hzGround(x, y, HZ.placing.start ? HZ.placing.start[1] : 0);
+      if (!g) { hzSay("No floor under click.", true); return; }
+      if (HZ_TWO_POINT_KINDS.has(HZ.placing.kind) && !HZ.placing.start) {
+        HZ.placing.start = hzVec3(g);
+        hzRenderPanel();
+        if (typeof touch === "function") touch();
+        return;
+      }
+      const kind = HZ.placing.kind;
+      const startPt = HZ.placing.start || hzVec3(g);
+      const endPt = HZ.placing.start ? hzVec3(g) : null;
+      HZ.placing = null;
+      hzLookupRoom(HZ.map, startPt).then(room => {
+        const rec = hzDefaultRecord(kind, HZ.map, startPt, room, endPt);
+        hzCreate(rec, `placed ${HZ_LABELS[kind]}`);
+      });
+      return;
+    }
+    const h = hzPickHandle(x, y);
+    if (h) {
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      HZ.drag = h;
+      HZ.mouse = [x, y];
+      try { gl.setPointerCapture(e.pointerId); } catch {}
+      return;
+    }
+    HZ.down = [e.clientX, e.clientY, e.button];
+  }, true);
+
+  gl.addEventListener("pointermove", e => {
+    if (!HZ.open) return;
+    if (HZ.placing && HZ.placing.start) {
+      HZ.mouse = hzAt(e);
+      if (typeof touch === "function") touch();
+      return;
+    }
+    if (!HZ.drag) return;
+    e.stopImmediatePropagation();
+    HZ.mouse = hzAt(e);
+    if (!HZ.raf) {
+      HZ.raf = requestAnimationFrame(() => {
+        HZ.raf = 0;
+        if (!HZ.drag || !HZ.mouse) return;
+        const py = HZ.drag.pt ? HZ.drag.pt[1] : 0;
+        const g = hzGround(HZ.mouse[0], HZ.mouse[1], py);
+        if (g) hzApplyDragToRec(HZ.drag, g);
+        if (typeof touch === "function") touch();
+      });
+    }
+  }, true);
+
+  gl.addEventListener("pointerup", e => {
+    if (!HZ.open) return;
+    if (HZ.drag) {
+      const dr = HZ.drag;
+      HZ.drag = null;
+      e.stopImmediatePropagation();
+      if (HZ.raf) { cancelAnimationFrame(HZ.raf); HZ.raf = 0; }
+      if (dr.moved) {
+        const rec = HZ.rows.find(r => r.id === dr.id);
+        if (rec) {
+          const patch = {};
+          for (const k of ["start", "end", "center", "pos", "radius_x", "radius_z", "yaw", "area", "manager", "anchors", "scale"]) {
+            if (k in rec) patch[k] = rec[k];
+          }
+          hzLookupRoom(HZ.map, hzPrimaryPos(rec)).then(room => {
+            if (room !== null) patch.room = room;
+            hzUpdate(dr.id, patch, [], `edited ${dr.id}`);
+          });
+        }
+      }
+      return;
+    }
+    if (HZ.down && HZ.down[2] === 0 && Math.abs(e.clientX - HZ.down[0]) + Math.abs(e.clientY - HZ.down[1]) < 4) {
+      const [x, y] = hzAt(e);
+      const hit = hzPickHazard(x, y);
+      if (hit) {
+        HZ.sel = hit.id;
+        hzRenderPanel();
+        if (typeof touch === "function") touch();
+      }
+    }
+    HZ.down = null;
+  }, true);
+
+  if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    window.addEventListener("keydown", e => {
+      if (!HZ.open || hzTyping(e)) return;
+      if (e.key === "Escape" && HZ.placing) {
+        HZ.placing = null;
+        hzRenderPanel();
+        if (typeof touch === "function") touch();
+      }
+    });
+  }
+}
+
+if (typeof window !== "undefined") {
+  window.openMapHazard = openMapHazard;
+  window.HazardEditor = {
+    HZ,
+    HZ_KINDS,
+    HZ_LABELS,
+    HZ_COLORS,
+    hzSegmentInfo,
+    hzDragEndpoint,
+    hzOrbitShape,
+    hzOrbitPoints,
+    hzOrbitScaleFromPoint,
+    hzVolvagiaHoles,
+    hzFlameWallRings,
+    hzValidateReadiness,
+    hzNormalizePatch,
+    hzFilterRows,
+    hzSummarizeRows,
+    hzDefaultRecord,
+    hzPrimaryPos,
+    hzCreate,
+    hzUpdate,
+    hzDelete,
+    hzLoad,
+    hzClose,
+    hzToggle,
+    openMapHazard,
+  };
+}
+
+hzBindEvents();

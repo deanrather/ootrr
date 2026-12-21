@@ -664,6 +664,7 @@ $("gl").addEventListener("pointerup", e => {
 $("em-btn").addEventListener("click", () => {
   if (!EM.open) {
     if (typeof svClose === "function") svClose();
+    if (typeof hzClose === "function") hzClose();
     gsClose();
   }
   EM.open = !EM.open;
@@ -713,6 +714,7 @@ async function openMapGate(mapName, gateId) {
     }
   }
   if (typeof svClose === "function") svClose();
+  if (typeof hzClose === "function") hzClose();
   if (typeof gsClose === "function") gsClose();
   EM.open = true;
   EM.gshow = true;

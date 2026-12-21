@@ -261,7 +261,7 @@ function mvStart(e, kind, ref) {
 }
 
 $("gl").addEventListener("pointerdown", e => {
-  if (e.button !== 0 || !EM.open || EM.busy || UNDO.busy || MV.drag || emPlacing() || (typeof GED !== "undefined" && (GED.add || GED.nw || GED.mg || GED.drag)) || !S.map || S.map.name !== EM.name || EM.why) return;
+  if (e.button !== 0 || !EM.open || EM.busy || UNDO.busy || MV.drag || emPlacing() || (typeof HZ !== "undefined" && HZ.open) || (typeof GED !== "undefined" && (GED.add || GED.nw || GED.mg || GED.drag)) || !S.map || S.map.name !== EM.name || EM.why) return;
   const [x, y] = mvAt(e), a = mvHitArrow(x, y);
   const hit = a || emPick(x, y);
   if (!hit) return;
