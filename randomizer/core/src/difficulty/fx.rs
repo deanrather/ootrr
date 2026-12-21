@@ -16,6 +16,14 @@ pub const RING_KEY: &str = "OotrrHealRing";
 pub const RING_EFFECT: &str = "Ply_Magic_FaroreWind_Trigger_02";
 pub const ORB_KEY: &str = "OotrrHealOrb";
 pub const ORB_EFFECT: &str = "Ply_Magic_FaroreWind_Trigger_01";
+pub const REGEN_KEY: &str = "OotrrRegen";
+pub const REGEN_EFFECT: &str = "Ply_Heal_HP_01";
+pub const REGEN_FRAMES: f32 = 90.0;
+pub const FAIRY_KEY: &str = "OotrrFairyHeal";
+pub const FAIRY_EFFECT: &str = "Ply_Heal_HP_Full_03";
+pub const FAIRY_VEIL_KEY: &str = "OotrrFairyVeil";
+pub const FAIRY_VEIL_EFFECT: &str = "Ply_Heal_HP_Full_Veil_00";
+pub const FAIRY_FRAMES: f32 = 240.0;
 pub const HEAL_FROM: [&str; 2] = ["Player_Adult", "Player"];
 pub const HEAL_FRAMES: f32 = 240.0;
 pub const SCALE: u32 = 13;
@@ -26,7 +34,10 @@ pub const SCALE_HUGE: f32 = 3.0;
 pub const TALL: [&str; 2] = ["Lizalfos", "GerudoThief"];
 pub const LARGE: [&str; 7] = ["Wolfos", "Dinolfos", "Moblin", "IronKnuckle", "Floormaster", "DarkLink", "FlareDancer"];
 pub const HUGE: [&str; 6] = ["DungeonBoss_", "Enemy_Dodongo", "BigOcto", "PhantomGanonHorse", "Tailpasaran", "DeadHand"];
-pub const PARTS: [(&str, &str, &[&str]); 3] = [(RING_KEY, RING_EFFECT, &["Root", "Skl_Root", "Body"]), (HEAL_KEY, HEAL_EFFECT, &[]), (ORB_KEY, ORB_EFFECT, &["Head", "Skl_Head"])];
+pub type Part = (&'static str, &'static str, &'static [&'static str]);
+pub const PARTS: [Part; 3] = [(RING_KEY, RING_EFFECT, &["Root", "Skl_Root", "Body"]), (HEAL_KEY, HEAL_EFFECT, &[]), (ORB_KEY, ORB_EFFECT, &["Head", "Skl_Head"])];
+pub const REGEN_PARTS: [Part; 1] = [(REGEN_KEY, REGEN_EFFECT, &[])];
+pub const FAIRY_PARTS: [Part; 2] = [(FAIRY_KEY, FAIRY_EFFECT, &[]), (FAIRY_VEIL_KEY, FAIRY_VEIL_EFFECT, &["Root", "Skl_Root", "Body"])];
 pub const ENEMIES: &str = "Pack/Actor";
 pub const ENEMY: &str = "Enemy_";
 pub const SKIP: &str = "_Dictionary";
@@ -41,6 +52,8 @@ pub const FULL: &str = "SelectorMathLessOrEqualS32";
 pub const INT_LINKS: usize = 5;
 pub const CUE_ADDED: usize = 2;
 pub const HURT_ADDED: usize = 6;
+pub const REGEN_HURT_ADDED: usize = 4;
+pub const FAIRY_HURT_ADDED: usize = 5;
 
 pub fn cue(a: &mut Ainb, seed: &str, name: &str) -> Res<usize> {
     let key: Vec<u8> = a.pool.add(name).to_le_bytes().to_vec();
@@ -80,9 +93,9 @@ pub fn with_flash(a: &mut Ainb, tag: &str, node: usize) -> Res<usize> {
     with_cue(a, tag, node, KEY)
 }
 
-pub fn when_hurt(a: &mut Ainb, tag: &str, full: usize, hurt: usize) -> Res<usize> {
+pub fn when_hurt(a: &mut Ainb, tag: &str, full: usize, hurt: usize, keys: &[&str]) -> Res<usize> {
     let life: usize = a.add_node(&Spec::query(LIFE, &format!("{tag} life")).out(0, "Max").out(0, "Now").spare(2, "RemainingPercent"))?;
-    let lit: usize = with_cues(a, tag, hurt, &[RING_KEY, HEAL_KEY, ORB_KEY])?;
+    let lit: usize = with_cues(a, tag, hurt, keys)?;
     let pick: usize = a.add_node(
         &Spec::node(FULL, &format!("{tag} full"))
             .prop(1, "NoChangeWhenChildIsBusy", flag(false))
@@ -96,13 +109,17 @@ pub fn when_hurt(a: &mut Ainb, tag: &str, full: usize, hurt: usize) -> Res<usize
     Ok(pick)
 }
 
-pub fn heal_template(l: &Link, effect: &str) -> Res<Param> {
-    let missing = || Error::Format("elink: the player has no call for the Farore's Wind effect");
+pub fn effect_template(l: &Link, effect: &str, duration: f32) -> Res<Param> {
+    let missing = || Error::Format("elink: the player has no call for the requested heal effect");
     let found: Option<&Param> = HEAL_FROM.iter().filter_map(|n| l.user(n)).find_map(|u| l.users[u].calls.iter().filter(|c| c.asset() != elink::CONTAINER).filter_map(|c| l.param_at(c.param_pos())).find(|p| p.get(RUNTIME_NAME).and_then(|v| l.text(v)) == Some(effect)));
     let p: &Param = found.ok_or_else(missing)?;
-    let frames: u32 = l.direct_f32(HEAL_FRAMES).ok_or(Error::Format("elink: no stored value for the heal effect duration"))?;
+    let frames: u32 = l.direct_f32(duration).ok_or(Error::Format("elink: no stored value for the heal effect duration"))?;
     let keep: Vec<(u32, u32)> = p.pairs().into_iter().filter(|(b, _)| *b != ASSET_NAME && *b != BONE && *b != DURATION && *b != SCALE).chain([(DURATION, frames)]).collect();
     Param::from_pairs(&keep)
+}
+
+pub fn heal_template(l: &Link, effect: &str) -> Res<Param> {
+    effect_template(l, effect, HEAL_FRAMES)
 }
 
 pub fn scale_of(user: &str) -> f32 {
@@ -144,12 +161,12 @@ pub fn bone_for(l: &Link, u: usize, want: &[&str]) -> Option<u32> {
     want.iter().find_map(|b| seen.iter().find(|s| s.1 == *b).map(|s| s.0)).or_else(|| bone_of(l, u))
 }
 
-pub fn heal_link(raw: &[u8], users: &[String]) -> Res<(Vec<u8>, Vec<String>)> {
+pub fn add_parts(raw: &[u8], users: &[String], spec: &[Part], frames: f32) -> Res<(Vec<u8>, Vec<String>)> {
     let mut l: Link = Link::parse(raw)?;
     let mut parts: Vec<(u32, Param, &str, &[&str])> = Vec::new();
-    for (key, effect, bones) in PARTS {
+    for &(key, effect, bones) in spec {
         let at: u32 = (TEXT << 24) | l.add_name(key)? as u32;
-        parts.push((at, heal_template(&l, effect)?, key, bones));
+        parts.push((at, effect_template(&l, effect, frames)?, key, bones));
     }
     let mut done: Vec<String> = Vec::new();
     for name in users {
@@ -180,6 +197,10 @@ pub fn heal_link(raw: &[u8], users: &[String]) -> Res<(Vec<u8>, Vec<String>)> {
     Ok((l.write()?, done))
 }
 
+pub fn heal_link(raw: &[u8], users: &[String]) -> Res<(Vec<u8>, Vec<String>)> {
+    add_parts(raw, users, &PARTS, HEAL_FRAMES)
+}
+
 pub fn enemy_users(rf: &Romfs) -> Res<Vec<String>> {
     let mut out: Vec<String> = rf
         .list(ENEMIES)?
@@ -196,9 +217,13 @@ pub fn link_stage_for(rf: &mut Romfs, have: Have, users: Vec<String>) -> Res<Vec
     Ok(vec![edit_zs(rf, have, elink::FILE, |raw| Ok(heal_link(raw, &users)?.0))?])
 }
 
-pub fn link_stage(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
+pub fn link_stage_parts(rf: &mut Romfs, have: Have, parts: &[Part], frames: f32) -> Res<Vec<Out>> {
     let users: Vec<String> = enemy_users(rf)?;
-    Ok(vec![edit_zs(rf, have, elink::FILE, |raw| Ok(heal_link(raw, &users)?.0))?])
+    Ok(vec![edit_zs(rf, have, elink::FILE, |raw| Ok(add_parts(raw, &users, parts, frames)?.0))?])
+}
+
+pub fn link_stage(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
+    link_stage_parts(rf, have, &PARTS, HEAL_FRAMES)
 }
 
 fn one_source(a: &mut Ainb, el: usize, from: usize, name: &str) -> Res<()> {
@@ -296,7 +321,7 @@ mod tests {
         let was: usize = a.els.len();
         let full: usize = a.add_node(&Spec::node("ExecuteGenericDummyAction", "fx test full")).unwrap();
         let hurt: usize = a.add_node(&Spec::node("ExecuteGenericDummyAction", "fx test hurt")).unwrap();
-        let pick: usize = when_hurt(&mut a, "fx test", full, hurt).unwrap();
+        let pick: usize = when_hurt(&mut a, "fx test", full, hurt, &[RING_KEY, HEAL_KEY, ORB_KEY]).unwrap();
         assert_eq!(a.els.len(), was + 2 + HURT_ADDED);
         let back: Ainb = Ainb::parse(&a.write().unwrap()).unwrap();
         assert_eq!(back.write().unwrap(), a.write().unwrap());
@@ -484,5 +509,50 @@ mod tests {
         let have = move |p: &str| -> Option<Vec<u8>> { (p == elink::FILE).then(|| z.clone()) };
         let twice: Vec<Out> = link_stage(&mut rf, &have).unwrap();
         assert_eq!(rf.zs.decompress(&twice[0].z).unwrap(), raw, "a second pass changes nothing");
+    }
+
+    #[test]
+    fn feat_regen_uses_milk_heal_effect_and_fairy_uses_full_heal_effect() {
+        let Some(dir) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&dir).unwrap();
+        let raw: Vec<u8> = rf.read_zs(elink::FILE).unwrap();
+        let set: Vec<u8> = rf.read_zs("Effect/static.Nin_Ounce_NVN2.vsetb.byml.zs").unwrap();
+        let has = |d: &[u8], s: &str| -> bool { d.windows(s.len() + 1).any(|w| &w[..s.len()] == s.as_bytes() && w[s.len()] == 0) };
+        let base_link: Link = Link::parse(&raw).unwrap();
+        for name in HEAL_FROM {
+            let u: usize = base_link.user(name).unwrap();
+            let c: usize = base_link.find_key(u, "Healing_HP_Full").unwrap();
+            assert_eq!(base_link.users[u].calls[c].asset(), elink::CONTAINER);
+            let kids: Vec<&str> = (0..base_link.users[u].calls.len()).filter(|k| u32::from_le_bytes(base_link.users[u].calls[*k].raw[0x10..0x14].try_into().unwrap()) as usize == c).filter_map(|k| base_link.param_at(base_link.users[u].calls[k].param_pos()).and_then(|p| p.get(RUNTIME_NAME)).and_then(|v| base_link.text(v))).collect();
+            assert_eq!(kids, [FAIRY_EFFECT, FAIRY_VEIL_EFFECT], "{name}: fairy heal matches Player Healing_HP_Full");
+            let m: usize = base_link.find_key(u, "Healing_HP").unwrap();
+            let mp: &Param = base_link.param_at(base_link.users[u].calls[m].param_pos()).unwrap();
+            assert_eq!(base_link.text(mp.get(RUNTIME_NAME).unwrap()), Some(REGEN_EFFECT), "{name}: milk regen matches Player Healing_HP");
+        }
+        let users: Vec<String> = enemy_users(&rf).unwrap();
+        let (after_regen, done_r): (Vec<u8>, Vec<String>) = add_parts(&raw, &users, &REGEN_PARTS, REGEN_FRAMES).unwrap();
+        let (after_both, done_f): (Vec<u8>, Vec<String>) = add_parts(&after_regen, &users, &FAIRY_PARTS, FAIRY_FRAMES).unwrap();
+        assert_eq!(done_r, done_f);
+        let now: Link = Link::parse(&after_both).unwrap();
+        let stalfos: usize = now.user("Enemy_Stalfos").unwrap();
+        for (key, effect, frames) in [(REGEN_KEY, REGEN_EFFECT, REGEN_FRAMES), (FAIRY_KEY, FAIRY_EFFECT, FAIRY_FRAMES), (FAIRY_VEIL_KEY, FAIRY_VEIL_EFFECT, FAIRY_FRAMES)] {
+            let c: usize = now.find_key(stalfos, key).unwrap();
+            let p: &Param = now.param_at(now.users[stalfos].calls[c].param_pos()).unwrap();
+            assert_eq!(now.text(p.get(RUNTIME_NAME).unwrap()), Some(effect));
+            assert!(has(&set, effect), "{effect} is in static.vsetb");
+            let d: u32 = p.get(DURATION).unwrap();
+            assert_eq!(f32::from_bits(now.direct(d as usize).unwrap()), frames);
+        }
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(GLOBAL).unwrap()).unwrap();
+        let raw_g: &[u8] = &sarc::get(&es, "AI/EnemyBase.utility.root.ainb").unwrap().data;
+        let r_g: Ainb = Ainb::parse(&crate::difficulty::hook::patch_graph(raw_g, &crate::difficulty::regen::HOOK).unwrap().unwrap()).unwrap();
+        let r_keys: Vec<&str> = r_g.find_els(EMIT).into_iter().filter_map(|i| r_g.in_str(i, "XLinkKeyName")).collect();
+        assert!(r_keys.contains(&REGEN_KEY) && !r_keys.contains(&HEAL_KEY) && !r_keys.contains(&FAIRY_KEY), "regen emits only milk key: {r_keys:?}");
+        let f_g: Ainb = Ainb::parse(&crate::difficulty::hook::patch_graph(raw_g, &crate::difficulty::fairy::HOOK).unwrap().unwrap()).unwrap();
+        let f_keys: Vec<&str> = f_g.find_els(EMIT).into_iter().filter_map(|i| f_g.in_str(i, "XLinkKeyName")).collect();
+        assert!(f_keys.contains(&FAIRY_KEY) && f_keys.contains(&FAIRY_VEIL_KEY) && !f_keys.contains(&HEAL_KEY) && !f_keys.contains(&REGEN_KEY), "fairy emits only fairy keys: {f_keys:?}");
     }
 }

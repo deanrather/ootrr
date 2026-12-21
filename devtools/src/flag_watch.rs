@@ -475,7 +475,14 @@ impl Watcher {
     }
 
     fn follow(&self, run: u64, core: &str, pipe: &str) -> Result<(), String> {
-        let mut c: Child = Cmd::new("python").args(["-I", "-u", "-c", HOST_PY, core, pipe]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| format!("couldn't start python: {e}"))?;
+        let mut cmd: Cmd = Cmd::new("python");
+        cmd.args(["-I", "-u", "-c", HOST_PY, core, pipe]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt as _;
+            cmd.creation_flags(0x0800_0000);
+        }
+        let mut c: Child = cmd.spawn().map_err(|e| format!("couldn't start python: {e}"))?;
         let got: Result<(), String> = self.serve(run, &mut c);
         drop(c.stdin.take());
         let _ = c.wait();

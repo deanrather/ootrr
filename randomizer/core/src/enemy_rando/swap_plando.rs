@@ -167,9 +167,9 @@ pub fn checks(d: &Ed, e: &Entry, p: &Pl) -> Vec<String> {
     }
     if e.at.is_some() {
         out.push(point(e, p));
-    } else if p.spot.as_ref().is_some_and(|s| ed::walled(k, s)) {
+    } else if ed::resolve_spot(k, p, 1.0).is_none() && p.spot.as_ref().is_some_and(|s| ed::walled(k, s)) {
         out.push(stays(e, &p.kind));
-    } else if let Err(w) = ed::fit_why(k, p.spot.as_ref(), 1.0) {
+    } else if let Err(w) = ed::fit_why_on(k, p, 1.0) {
         ws.push(w);
     } else if !plan::holds(d, k, p) {
         ws.push(W::Percher);
@@ -492,5 +492,16 @@ mod tests {
         }
         let f: &Pl = d.placements.iter().find(|p| p.can_be_swapped && p.hash.is_some()).unwrap();
         assert!(parse(&format!("{:016x}=Enemy_Keese", f.hash.unwrap())).is_ok());
+    }
+
+    #[test]
+    fn feat_plando_accepts_ground_kind_on_alt_spot_and_refuses_ground_on_fliers_only_lava() {
+        let d: &Ed = data();
+        let flare: &Pl = d.placement("ebc4852cbd574191").unwrap();
+        let ok: Vec<String> = checks(d, &entry(flare, "Enemy_Gohma_Larva"), flare);
+        assert!(!ok.iter().any(|l| l.contains("is forced past fit_")), "{ok:?}");
+        let lava: &Pl = d.placement("04c8be0e59759e82").unwrap();
+        let bad: Vec<String> = checks(d, &entry(lava, "Enemy_Gohma_Larva"), lava);
+        assert!(bad.iter().any(|l| l.contains("is forced past fit_")), "{bad:?}");
     }
 }

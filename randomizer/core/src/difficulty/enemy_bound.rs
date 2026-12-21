@@ -38,6 +38,17 @@ pub struct Row {
     pub verdict: Verdict,
 }
 
+impl Row {
+    pub fn souls(&self, d: &Dt) -> Vec<String> {
+        let Verdict::Bound(s) = &self.verdict else {
+            return Vec::new();
+        };
+        let mut v: Vec<String> = vec![s.clone()];
+        v.extend(d.kind(&self.kind).filter(|k| k.soul.as_ref() == Some(s)).and_then(|k| k.spawned_soul()).map(str::to_string));
+        v
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Counts {
     pub bound: usize,
@@ -116,17 +127,11 @@ pub fn counts(rows: &[Row]) -> Counts {
 }
 
 pub fn multi(d: &Dt, rows: &[Row]) -> usize {
-    let by: Map<&str, &str> = rows
-        .iter()
-        .filter_map(|r| match &r.verdict {
-            Verdict::Bound(s) => Some((r.id.as_str(), s.as_str())),
-            Verdict::Unbound(_) => None,
-        })
-        .collect();
+    let by: Map<&str, Vec<String>> = rows.iter().map(|r| (r.id.as_str(), r.souls(d))).collect();
     d.gates
         .values()
         .filter(|g: &&Gt| g.is_gate && !untraced(&g.opens))
-        .filter(|g| crate::slice::enemy_rules::watched(d, g).iter().filter_map(|w| by.get(w.as_str())).collect::<Set<&&str>>().len() >= 2)
+        .filter(|g| crate::slice::enemy_rules::watched(d, g).iter().filter_map(|w| by.get(w.as_str())).flatten().collect::<Set<&String>>().len() >= 2)
         .count()
 }
 
@@ -347,6 +352,43 @@ mod tests {
         assert_eq!(n, 12);
     }
 
+    fn bound_both(d: &Dt, ids: &[&str]) {
+        use crate::enemy_souls::Mode as Sm;
+        let by: Vec<Row> = bound_mode(d, Sm::Enemies, &[], &[]);
+        let reg: Vec<Row> = bound_mode(d, Sm::Regional, &[], &[]);
+        for &id in ids {
+            let p: &crate::enemy_rando::data::Placement = d.placement(id).unwrap();
+            assert_eq!(of(&by, id), &Verdict::Bound(d.kind(&p.kind).unwrap().soul.clone().unwrap()), "{id}");
+            let r: &str = crate::enemy_souls::souls::region_for_map(&p.map).unwrap().flag.strip_prefix(FP).unwrap();
+            assert_eq!(of(&reg, id), &Verdict::Bound(r.to_string()), "{id}");
+        }
+    }
+
+    #[test]
+    fn bug_the_two_child_hyrule_field_tektites_were_there_before_their_soul_on_the_real_data() {
+        bound_both(dd().unwrap(), &["20dcf9e678e7346c", "803865455dc2c6a2"]);
+    }
+
+    #[test]
+    fn feat_arrival_scene_and_event_room_enemies_wait_for_their_soul_and_the_shell_blade_stays_on_the_real_data() {
+        let d: &Dt = dd().unwrap();
+        let arrival: [&str; 12] = ["1e74fc0b922be651", "4f7486fee17ce015", "7d28317545bfd15a", "ae8bcf5c7f56160c", "0191d6d844d40189", "0d54a1b89a76dad3", "307388f8da67a318", "35027341c3fd02c1", "6871cecc1b9c5ebb", "9dc0b9d55db2e147", "fb3ec862d5c6ab7d", "fcd602cf82539d10"];
+        let event: [&str; 11] = ["20dcf9e678e7346c", "803865455dc2c6a2", "5c87c1f945a0640d", "c8f442b6e2c760ba", "46abfed0bada4605", "1c0d2d5d50917133", "53e14d81003bf524", "68fc4b31150a5f3d", "263bdbdc0e801b68", "5eee4fec87940cc0", "ae096987198c2824"];
+        bound_both(d, &arrival);
+        bound_both(d, &event);
+        let by: Vec<Row> = bound_mode(d, crate::enemy_souls::Mode::Enemies, &[], &[]);
+        assert_eq!(of(&by, "c49f1804fd042fa4"), &Verdict::Unbound(Why::PlacementExempt));
+        for id in ["31aae5d1692e5529", "8439586825894188", "87376287b68eff0b", "c06bdc295c9c04ac", "e01e13b2d518bb12", "f7e48e7ca54be316"] {
+            assert_eq!(of(&by, id), &Verdict::Unbound(Why::PlacementExempt), "{id}");
+        }
+        for id in ["34945c06ddf34f46", "4b139a2d7a540629", "4c269f430bf0ff99", "88469fe528b25caa", "4ba55f82dad67729", "c0da347b6bad5545"] {
+            assert!(matches!(of(&by, id), Verdict::Unbound(_)), "{id}");
+        }
+        let wired: usize = d.placements.iter().filter(|p| p.soul_exempt && p.soul_exempt_reason.as_deref().is_some_and(|r| r.contains("EventRequestActor") || r.contains("EventProxyRequestActor"))).count();
+        assert_eq!(wired, 5);
+        assert_eq!(d.placements.iter().filter(|p| p.soul_exempt).count(), 26);
+    }
+
     #[test]
     fn a_traced_gate_over_two_souls_is_counted_and_one_over_a_single_soul_or_untraced_is_not_on_planted_data() {
         let a: String = KIND.replace("SOUL", "\"Keese\"").replace("EX", "");
@@ -372,18 +414,18 @@ mod tests {
     }
 
     #[test]
-    fn the_full_report_names_all_39_souls_with_their_counts_and_the_gates_needing_two_or_more_on_the_real_data() {
+    fn the_full_report_names_all_43_souls_with_their_counts_and_the_gates_needing_two_or_more_on_the_real_data() {
         let d: &Dt = dd().unwrap();
         let r: Vec<Row> = bound(d, true, &[], &[]);
         let mut c: Counts = counts(&r);
         c.multi = multi(d, &r);
         let t: String = full(&c);
-        assert!(t.starts_with("39 souls, enemies held back per soul: "), "{t}");
+        assert!(t.starts_with("43 souls, enemies held back per soul: "), "{t}");
         for b in SL.iter() {
             let key: &str = b.flag.strip_prefix(FP).unwrap();
             assert!(t.contains(&format!("{} {}", key.replace('_', " "), c.per.get(key).copied().unwrap_or(0))), "{key}");
         }
-        assert!(c.per.len() <= 39);
+        assert!(c.per.len() <= 43);
         assert_eq!(c.per.values().sum::<usize>(), c.bound);
         assert!(c.multi >= 1, "{}", c.multi);
         assert!(t.contains(&format!("gates that need two or more souls: {}", c.multi)));

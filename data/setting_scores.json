@@ -140,7 +140,7 @@
   "song_of_time_age_swap": {"true": {"randomness": -2, "difficulty": -2}},
   "start_reward": {"stone": {"randomness": -1, "difficulty": -1}, "medal": {"randomness": -1, "difficulty": -1}, "any": {"randomness": -1, "difficulty": -1}},
   "starting_age": {"adult": {"randomness": -3}, "random": {"randomness": 3}},
-  "starting_enemy_souls": [{"at": 0}, {"at": 39, "randomness": -4}],
+  "starting_enemy_souls": [{"at": 0}, {"at": 43, "randomness": -4}],
   "starting_hearts": [{"at": 1, "difficulty": 6}, {"at": 3}, {"at": 20, "difficulty": -14}],
   "starting_items": {"each": {"randomness": -3, "difficulty": -1}},
   "starting_songs": {"each": {"randomness": -2}},

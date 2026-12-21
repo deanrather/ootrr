@@ -556,6 +556,7 @@ pub struct Plan {
     pub counters: Vec<(usize, String)>,
     pub sword: bool,
     pub soul_flags: Vec<Option<String>>,
+    pub soul: Option<String>,
 }
 
 pub fn id_for(gyaml: &str, seed: &str, taken: &[String]) -> String {
@@ -594,7 +595,7 @@ pub fn names(g: &Gate, kinds: &[String], modes: &[Mode], hand_kinds: &[String]) 
     }
     let tag: u32 = murmur3_32(format!("{SEED} gate {} module", g.id).as_bytes(), 0) & 0xffff;
     let name: String = format!("{PREFIX}{:02}_{tag:04x}", g.id);
-    Plan { module: format!("Logic/Module/{PREFIX}{:02}/{name}.logic.module.ain", g.id), graph: format!("Logic/{name}.logic.module.ainb"), guards, modes: modes.to_vec(), hands, area, counters, sword: g.map.ends_with("_Child"), soul_flags: Vec::new() }
+    Plan { module: format!("Logic/Module/{PREFIX}{:02}/{name}.logic.module.ain", g.id), graph: format!("Logic/{name}.logic.module.ainb"), guards, modes: modes.to_vec(), hands, area, counters, sword: g.map.ends_with("_Child"), soul_flags: Vec::new(), soul: None }
 }
 
 fn pair(a: u64, b: u64) -> Node {
@@ -692,7 +693,7 @@ fn named(a: &Ainb, id: &str) -> Vec<usize> {
     (0..a.els.len()).filter(|&i| a.prop_str(i, NAME) == Some(id)).collect()
 }
 
-fn actor_node(a: &mut Ainb, id: &str, mode: Mode, inside_at: usize, armed: Option<usize>, dead: bool) -> Res<usize> {
+fn actor_node(a: &mut Ainb, id: &str, mode: Mode, inside_at: usize, armed: Option<(usize, u16)>, dead: bool) -> Res<usize> {
     let n: Vec<u8> = a.pool.add(id).to_le_bytes().to_vec();
     let one: Vec<u8> = 1u32.to_le_bytes().to_vec();
     let zero: Vec<u8> = 0u32.to_le_bytes().to_vec();
@@ -701,7 +702,7 @@ fn actor_node(a: &mut Ainb, id: &str, mode: Mode, inside_at: usize, armed: Optio
     s = match mode {
         Mode::Trigger => s.linked(BOOL, CREATE, inside_at, 1),
         Mode::Always => match armed {
-            Some(at) => s.linked(BOOL, CREATE, at, 0),
+            Some((at, plug)) => s.linked(BOOL, CREATE, at, plug as i16),
             None => s.idle(BOOL, CREATE, one),
         },
         Mode::Never => s.idle(BOOL, CREATE, zero.clone()),
@@ -751,7 +752,16 @@ pub fn wire(a: &mut Ainb, p: &Plan) -> Res<usize> {
         .spare_ptr("ContactActorLinkPtr", POINTER);
     hit.role = QUERY;
     let hit_at: usize = a.add_node(&hit)?;
-    let armed: Option<usize> = if p.sword { Some(bool_node(a, SWORD, &format!("{SEED} {} sword", p.area))?) } else { None };
+    let sword_at: Option<usize> = if p.sword { Some(bool_node(a, SWORD, &format!("{SEED} {} sword", p.area))?) } else { None };
+    let soul_at: Option<usize> = match p.soul.as_deref() {
+        Some(f) => Some(bool_node(a, f, &format!("{SEED} {} soul", p.area))?),
+        None => None,
+    };
+    let armed: Option<(usize, u16)> = match (sword_at, soul_at) {
+        (Some(w), Some(s)) => Some((multi_node(a, SWORD_AND, &format!("{SEED} {} armed", p.area), &[(w, 0), (s, 0)])?, 1)),
+        (Some(x), None) | (None, Some(x)) => Some((x, 0)),
+        (None, None) => None,
+    };
     let mut inside: Spec = Spec::node(AND_NODE, &seed_i)
         .linked(BOOL, "BoolMulti", hit_at, 0)
         .idle(BOOL, "UpdateOnce", zero.clone())
@@ -760,7 +770,7 @@ pub fn wire(a: &mut Ainb, p: &Plan) -> Res<usize> {
     inside.role = QUERY;
     let held_at: usize = a.add_node(&inside)?;
     let inside_at: usize = match armed {
-        Some(sword_at) => multi_node(a, SWORD_AND, &format!("{seed_i} sword"), &[(held_at, 1), (sword_at, 0)])?,
+        Some(arm) => multi_node(a, SWORD_AND, &format!("{seed_i} sword"), &[(held_at, 1), arm])?,
         None => held_at,
     };
     let mut at: Vec<usize> = Vec::new();

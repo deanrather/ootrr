@@ -48,11 +48,17 @@ button.dt-linkbtn:hover { background: #2d4c73; }
 #legend { margin-left: 18px; }
 #legend.off { opacity: .45; }
 #legend.off label { cursor: default; }
-#maps { height: 240px; overflow-x: hidden; overflow-y: auto; margin-top: 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); }
-#maps div { padding: 3px 8px; cursor: pointer; white-space: nowrap; display: flex; justify-content: space-between; gap: 6px; }
-#maps div:hover { background: #262d38; }
-#maps div.on { background: var(--hot); color: #06121f; font-weight: 600; }
-#maps div span { opacity: .75; }
+#maps { height: 320px; overflow-x: hidden; overflow-y: auto; margin-top: 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); }
+#maps .map-row { padding: 4px 8px; cursor: pointer; white-space: nowrap; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#maps .map-row:hover { background: #262d38; }
+#maps .map-row.on { background: #1e2d44; color: var(--ink); font-weight: 600; }
+#maps .map-name { overflow: hidden; text-overflow: ellipsis; }
+#maps .map-vars { display: inline-flex; gap: 4px; flex-shrink: 0; }
+#maps .map-var { font-size: 11px; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--line); background: var(--bg2); color: var(--soft); cursor: pointer; line-height: 1.4; }
+#maps .map-var:hover { border-color: var(--hot); color: var(--ink); }
+#maps .map-var.on { background: var(--hot); border-color: var(--hot); color: #06121f; font-weight: 600; }
+#pop-maps { min-width: 340px; }
+#pop-maps .map-opt { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 11px; color: var(--soft); cursor: pointer; user-select: none; }
 #found, #reachlist { max-height: 240px; overflow-y: auto; margin-top: 6px; }
 #found div { padding: 3px 5px; cursor: pointer; border-bottom: 1px solid var(--line); }
 #found div:hover { background: #2a303a; }
@@ -1054,7 +1060,7 @@ label.uie-field input { display: block; width: 100%; color: #e6e8ea; background:
 
   <div id="panel-map">
     <div id="map-ribbon">
-      <button data-pop="pop-maps">Map ▾</button>
+      <button id="mapbtn" data-pop="pop-maps">Map ▾</button>
       <span id="q-wrap">
         <input type="text" id="q" placeholder="Search actors: name, =exact, kind:, OR, NOT, *" autocomplete="off" title="Supports =exact / field=val, quoted phrases, OR, NOT / -, * wildcards, hash:, map:, kind:, name:, drop:, tag:">
         <span class="src-help-wrap"><button id="q-op-btn" class="src-help-btn" type="button" title="Search query operators">?</button><div id="q-op-pop" class="src-help-pop" hidden></div></span>
@@ -1089,6 +1095,7 @@ label.uie-field input { display: block; width: 100%; color: #e6e8ea; background:
     <div id="pop-maps" class="m-pop">
       <h3>Maps</h3>
       <input type="text" id="mapq" placeholder="Search maps" autocomplete="off">
+      <label class="map-opt"><input type="checkbox" id="map-dream"> Show Dream &amp; Demo maps</label>
       <div id="maps">connecting...</div>
     </div>
     <div id="pop-checks" class="m-pop">

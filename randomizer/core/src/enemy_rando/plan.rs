@@ -98,8 +98,8 @@ pub fn fits_of_with<'a>(d: &'a Data, minibosses_anywhere: bool, souls: Option<&[
 
 fn space_fits(k: &Kind, p: &Placement, sizes: Option<&SizeTable>) -> bool {
     match sizes {
-        None => ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok(),
-        Some(t) => sp::any_fits(k, p.spot.as_ref(), t),
+        None => ed::resolve_spot(k, p, 1.0).is_some(),
+        Some(t) => sp::any_fits_on(k, p, t),
     }
 }
 
@@ -182,7 +182,7 @@ pub fn age_fits(k: &Kind, p: &Placement, gated: bool) -> bool {
 }
 
 pub fn rails(k: &Kind, p: &Placement) -> bool {
-    !rl::walks(k) || p.spot.as_ref().is_some_and(rl::room_for)
+    !rl::walks(k) || ed::resolve_spot(k, p, 1.0).or_else(|| ed::resolve_spot(k, p, 0.0)).map(|r| r.spot()).or(p.spot.as_ref()).is_some_and(rl::room_for)
 }
 
 fn open_for(k: &Kind, p: &Placement) -> bool {
@@ -493,7 +493,6 @@ pub struct Add {
 }
 
 pub const MAX_EXTRAS_PER_ROOM: usize = 12;
-pub const EXTRA_MINIBOSS_PCT: i64 = 400;
 pub const NEAR_RADIUS_SQ: f64 = 80.0 * 80.0;
 pub const MAX_NEAR_ENEMIES: usize = 120;
 
@@ -504,10 +503,6 @@ fn extra_kind_remap(kind: &str) -> &str {
         "Enemy_Bubble_Red" => "Enemy_Bubble_Green",
         _ => kind,
     }
-}
-
-fn extra_miniboss_allowed(extra_pct: i64, p: &Placement) -> bool {
-    extra_pct >= EXTRA_MINIBOSS_PCT && p.age == Age::Adult && p.map != "InsideTheDekuTree"
 }
 
 struct Near<'a> {
@@ -677,7 +672,7 @@ pub(crate) fn extras_with(seed: &str, mix: Mix, extra_pct: i64, d: &Data, groups
     }
     for p in active {
         let mut kind: &str = if p.always { p.kind.as_str() } else { extra_kind_remap(p.kind.as_str()) };
-        let mb_ok: bool = p.always || extra_miniboss_allowed(extra_pct, p);
+        let mb_ok: bool = p.always || !(p.map == "KokiriForest" && p.age != Age::Adult);
         let mut r: Rng = Rng::from_text(&format!("enemy-extra|{seed}|{}", p.id));
         let swappable: bool = mix.on() && p.can_be_swapped;
         if swappable {
@@ -688,7 +683,7 @@ pub(crate) fn extras_with(seed: &str, mix: Mix, extra_pct: i64, d: &Data, groups
                     (mb_ok || !k.is_miniboss())
                         && gate_refusal(d, k, p).is_none()
                         && age_fits(k, p, false)
-                        && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok()
+                        && ed::fits(k, p)
                         && holds(d, k, p)
                         && rails(k, p)
                         && caps.allows(d, p.map.as_str(), p.room, p.age, &k.id)
@@ -759,7 +754,7 @@ pub fn extra_gate_picks_with(seed: &str, mix: Mix, active_ids: &[u8], d: &Data, 
         }
         let mut kind: &str = p.kind.as_str();
         if mix.on() && swap && p.can_be_swapped {
-            let ok: Vec<&Kind> = bag.iter().copied().filter(|k| k.can_kill.is_some() && age_fits(k, p, true) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
+            let ok: Vec<&Kind> = bag.iter().copied().filter(|k| k.can_kill.is_some() && age_fits(k, p, true) && ed::fits(k, p) && holds(d, k, p) && rails(k, p)).collect();
             let ws: Vec<u64> = weigh(&w, &ok);
             let total: u64 = ws.iter().sum();
             if total > 0 {
@@ -808,7 +803,7 @@ mod tests {
                     let p: &Placement = d.placement(&k.id).unwrap();
                     let kind: &Kind = d.kind(&k.to).unwrap();
                     assert!(kind.can_be_randomly_placed, "{mix:?} {} -> {}", k.id, k.to);
-                    assert!(ed::fit_why(kind, p.spot.as_ref(), 1.0).is_ok(), "{mix:?} {} -> {}", k.id, k.to);
+                    assert!(ed::fits(kind, p), "{mix:?} {} -> {}", k.id, k.to);
                     assert!(p.can_be_swapped && p.scope == Scope::Enemy && p.source == Source::Vanilla, "{}", k.id);
                     assert_eq!((k.from.as_str(), Some(k.hash), k.map.as_str()), (p.kind.as_str(), p.hash, p.map.as_str()));
                     assert_ne!(k.from, k.to);
@@ -930,7 +925,7 @@ mod tests {
                 if fits {
                     assert!(holds(d, k, p), "{} -> {}", p.id, k.id);
                     kept += 1;
-                } else if ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && (p.can_be_swapped) {
+                } else if ed::fits(k, p) && (p.can_be_swapped) {
                     assert!(!holds(d, k, p) || termed(d).contains(p.id.as_str()), "{} -> {}", p.id, k.id);
                     cut += 1;
                 }
@@ -1346,7 +1341,15 @@ mod tests {
         let f: Fits = fits_of(d);
         let mut low: usize = 0;
         for (i, p) in present(d) {
-            let room: f64 = ed::offered(p.spot.as_ref().unwrap()).iter().filter(|o| o.anchor == ed::Anchor::Floor).filter_map(|o| o.space.headroom).fold(0.0, f64::max);
+            let room: f64 = p
+                .spot
+                .as_ref()
+                .into_iter()
+                .chain(p.alt_spot.as_ref().map(|a| &a.spot))
+                .flat_map(ed::offered)
+                .filter(|o| o.anchor == ed::Anchor::Floor)
+                .filter_map(|o| o.space.headroom)
+                .fold(0.0, f64::max);
             let peahat: bool = f.at[i].iter().any(|k| k.family == "Peahat" && k.body.is_some_and(|b| b.rise > 1.0 && b.height > 1.0));
             if room < 12.0 {
                 low += 1;
@@ -1894,36 +1897,70 @@ mod tests {
     }
 
     #[test]
-    fn extra_fill_remaps_unplaceable_kinds_and_gates_minibosses_to_5x_non_child() {
+    fn extra_fill_remaps_unplaceable_kinds_and_allows_minibosses_at_any_pct() {
         let d: &Data = data();
         let always_ids: Set<&str> = always(d).map(|p| p.id.as_str()).collect();
-        let low: Vec<Add> = extras("reg-305-seed", Mix::Vanilla, 200, d).unwrap();
-        assert!(!low.is_empty());
-        for a in &low {
-            if always_ids.contains(a.id.as_str()) {
+        let g: Map<String, Placement> = fill_map("reg-305-seed");
+        for pct in [200, 500] {
+            let adds: Vec<Add> = extras("reg-305-seed", Mix::Vanilla, pct, d).unwrap();
+            assert!(!adds.is_empty());
+            let mut mb: usize = 0;
+            for a in &adds {
+                if always_ids.contains(a.id.as_str()) {
+                    continue;
+                }
+                assert_ne!(a.kind, "Enemy_Guay_Fixed");
+                assert_ne!(a.kind, "Enemy_Wallmaster");
+                let k: &Kind = d.kind(&a.kind).expect("extra kind");
+                let fp: &Placement = find_extra(d, &g, &a.id);
+                assert!(k.can_be_randomly_placed, "unplaceable extra kind {}", a.kind);
+                assert!(age_fits(k, fp, false), "extra {} does not fit age {:?} on {}", a.kind, fp.age, a.map);
+                if k.is_miniboss() {
+                    mb += 1;
+                }
+            }
+            assert!(mb > 0, "expected minibosses at extra_pct={pct}");
+        }
+    }
+
+    #[test]
+    fn bug_extra_minibosses_allowed_on_child_both_and_deku_tree() {
+        let d: &Data = data();
+        let always_ids: Set<&str> = always(d).map(|p| p.id.as_str()).collect();
+        let only_dh: Vec<String> = vec!["Dead_Hand".to_string()];
+        let adds: Vec<Add> = extras_with("dh-child-10x", Mix::PureRandom, 900, d, Some(&only_dh), &[]).unwrap().adds;
+        let mut child_dh: usize = 0;
+        let mut both_dh: usize = 0;
+        let mut deku_dh: usize = 0;
+        for a in &adds {
+            if always_ids.contains(a.id.as_str()) || a.kind != "Enemy_DeadHand" {
                 continue;
             }
-            assert_ne!(a.kind, "Enemy_Guay_Fixed");
-            assert_ne!(a.kind, "Enemy_Wallmaster");
-            let k: &Kind = d.kind(&a.kind).expect("extra kind");
-            assert!(k.can_be_randomly_placed, "unplaceable extra kind {}", a.kind);
-            assert!(!k.is_miniboss(), "miniboss {} appeared at 2x ({})", a.kind, a.map);
-        }
-        let high: Vec<Add> = extras("reg-305-seed", Mix::Vanilla, 500, d).unwrap();
-        let mut high_mb: usize = 0;
-        for a in &high {
-            if always_ids.contains(a.id.as_str()) {
-                continue;
+            if a.age == Age::Child {
+                child_dh += 1;
             }
-            let k: &Kind = d.kind(&a.kind).expect("extra kind");
-            assert!(k.can_be_randomly_placed, "unplaceable extra kind {}", a.kind);
-            if k.is_miniboss() {
-                assert_ne!(a.age, Age::Child, "miniboss {} on Child map {}", a.kind, a.map);
-                assert_ne!(a.map, "InsideTheDekuTree", "miniboss {} in Deku Tree", a.kind);
-                high_mb += 1;
+            if a.age == Age::Both {
+                both_dh += 1;
+            }
+            if a.map == "InsideTheDekuTree" {
+                deku_dh += 1;
             }
         }
-        assert!(high_mb > 0, "expected adult minibosses at 5x");
+        assert!(child_dh > 0, "expected extra Dead Hands on Child spots at 10x");
+        assert!(both_dh > 0, "expected extra Dead Hands on Both spots at 10x");
+        assert!(deku_dh > 0, "expected extra Dead Hands in InsideTheDekuTree at 10x");
+        let kokiri_mb: usize = adds
+            .iter()
+            .filter(|a| !always_ids.contains(a.id.as_str()) && a.map == "KokiriForest" && a.age != Age::Adult && d.kind(&a.kind).is_some_and(Kind::is_miniboss))
+            .count();
+        assert_eq!(kokiri_mb, 0, "expected no extra minibosses in child KokiriForest");
+
+        let van: Vec<Add> = extras("reg-305-seed", Mix::Vanilla, 500, d).unwrap();
+        let non_adult_mb: usize = van
+            .iter()
+            .filter(|a| !always_ids.contains(a.id.as_str()) && a.age != Age::Adult && d.kind(&a.kind).is_some_and(Kind::is_miniboss))
+            .count();
+        assert!(non_adult_mb > 0, "expected Vanilla 5x+ extras to keep non-adult minibosses");
     }
 
     const DH: &str = "Enemy_DeadHand";

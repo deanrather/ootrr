@@ -912,6 +912,14 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
             crate::difficulty::backup::size(&mut rf, t)?;
         }
     }
+    if p.enemy_souls_mode.on() {
+        if rst.is_none() {
+            rst = Some(rsizetable::load(&mut rf)?);
+        }
+        if let Some(t) = rst.as_mut() {
+            crate::difficulty::minions::size(&mut rf, t)?;
+        }
+    }
     if p.difficulty.encounters {
         if rst.is_none() {
             rst = Some(rsizetable::load(&mut rf)?);
