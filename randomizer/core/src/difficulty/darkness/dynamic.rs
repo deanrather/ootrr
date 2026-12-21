@@ -699,7 +699,7 @@ pub fn stage_all(rf: &mut Romfs, have: Have, plan: &DarknessPlan) -> Res<Vec<Out
 
         if mp.is_host {
             let mob_n: usize = mp.dead_hands as usize;
-            let mob_joints: u32 = mob_n as u32 * MOB_JOINTS;
+            let mob_joints: u32 = mob_n as u32 * (MOB_JOINTS + 4 * HAND_JOINTS);
             let budget_left: u32 = MAX_MAP_JOINTS.saturating_sub(existing_joints + mob_joints + 1);
             let max_by_budget: usize = (budget_left / HAND_JOINTS) as usize;
             let want_hands: usize = (mp.hands.max_active as usize).min(max_by_budget);
@@ -787,7 +787,7 @@ pub fn stage_all(rf: &mut Romfs, have: Have, plan: &DarknessPlan) -> Res<Vec<Out
     Ok(outs)
 }
 
-fn build_bgm_pack(base: &[Entry], _from: &str, class: &str, track: &str) -> Res<Vec<Entry>> {
+fn build_bgm_pack(base: &[Entry], class: &str, track: &str) -> Res<Vec<Entry>> {
     let mut es: Vec<Entry> = Vec::with_capacity(base.len());
     let bgm_param_path: String =
         format!("Sound/Bgm/Game/AreaBgmOverrideParam/{class}.game__sound__AreaBgmOverrideParam.bgyml");
@@ -855,7 +855,7 @@ fn stage_bgm_actor(
     let base: Vec<Entry> = sarc::parse(&braw)?;
     let pid: u32 = dict_id(&bz).unwrap_or(PACK_DICT);
     let near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
-    let es: Vec<Entry> = build_bgm_pack(&base, BGM_BASE, &class, track)?;
+    let es: Vec<Entry> = build_bgm_pack(&base, &class, track)?;
     let raw: Vec<u8> = sarc::write(&es)?;
     for e in es.iter().filter(|e| !base.iter().any(|b| b.name == e.name)) {
         match file_size(rst, &near, &e.name, e.data.len()) {

@@ -2,6 +2,7 @@ pub mod dynamic;
 
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 use std::fmt::Write as W;
+use std::path::PathBuf as PB;
 use std::sync::OnceLock as Once;
 
 use crate::byml::{Byml, Node};
@@ -972,7 +973,7 @@ pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, seed: &str, lev
             .filter(|e| e.name.starts_with(RES_ENV_DIR))
             .map(|e| (e.name.clone(), e.data.len()))
             .collect();
-        let staged_root: std::path::PathBuf = pack.work.join("romfs");
+        let staged_root: PB = pack.work.join("romfs");
         if let Some(z) = crate::staging::staged(&staged_root, PALETTES)? {
             let new_es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&z)?)?;
             for e in &new_es {
