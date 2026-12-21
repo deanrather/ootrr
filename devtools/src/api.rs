@@ -4559,7 +4559,8 @@ mod tests {
         let got: Answer = api.answer(&rq("GET", "/api/hazards", &[], ""));
         assert_eq!(got.status, 200);
         let listed: Json = ootrr_core::json::parse(&String::from_utf8(got.body).unwrap()).unwrap();
-        assert_eq!(listed.get("hazards").and_then(Json::as_arr).map(<[Json]>::len), Some(28));
+        let expected_n: usize = ootrr_core::difficulty::hazard_data::data().unwrap().hazards.len();
+        assert_eq!(listed.get("hazards").and_then(Json::as_arr).map(<[Json]>::len), Some(expected_n));
         let rv: String = listed.get("rev").and_then(Json::as_str).unwrap().to_string();
 
         let add_body: String = format!(

@@ -1,27 +1,143 @@
 use std::collections::BTreeMap as BM;
 
+use crate::ainb::{audit, retitle, Ainb};
 use crate::byml::{Byml, Node};
+use crate::custom_enemies::pack as pk;
 use crate::difficulty::ambush::{actor, list};
 use crate::difficulty::banc_rails::{add, attach_only, build_rail, edit_static, ellipse_points, pick_hash, reference};
 use crate::difficulty::extras::ROOM;
 use crate::difficulty::fireballs::ANCHOR;
 use crate::difficulty::hazard_data::{Hazard, HazardKind, Selection};
-use crate::error::Res;
+use crate::error::{Error as E, Res};
+use crate::flow_locations::dict_id;
+use crate::modpack::Pack;
+use crate::pickup_pack::sizes::file_size;
+use crate::pickup_pack::PACK_DICT;
 use crate::placement::hash_of;
 use crate::qol::Have;
 use crate::romfs::Romfs;
+use crate::rsizetable::Rst;
+use crate::sarc::{self, Entry};
 use crate::staging::Out;
 
 pub const SPIKE: &str = "Obj_MoveSpike_A_02";
 pub const RAIL_SPIKE: &str = "Obj_MoveSpike_A_01";
 pub const BLADE: &str = "Obj_ShadowTemple_RotateBlade_A_01";
 pub const FIRE_WALL: &str = "Obj_FireWallTrap_A_01";
+pub const FAKE_FIRE_WALL: &str = "Obj_FireWallTrap_Fake";
+pub const FLOOR_SPIKES: &str = "Obj_ShadowTemple_Spike_A_01";
 pub const SEED: &str = "ootrr extra hazards";
 pub const CIRCLE_EPS: f32 = 0.05;
 pub const OVAL_POINTS: usize = 16;
 
+const FIRE_WALL_PACK: &str = "Pack/Actor/Obj_FireWallTrap_A_01.pack.zs";
+const FIRE_WALL_BASE_AI: &str = "AI/Obj_FireWallTrap_A_01.root.ainb";
+const FIRE_WALL_PARAM: &str = "GameParameter/FireWallTrapParam/Obj_FireTemple_FireWallTrap_A_01.game__object__FireWallTrapParam.bgyml";
+const FAKE_FIRE_WALL_AI: &str = "AI/Obj_FireWallTrap_Fake.root.ainb";
+const FAKE_FIRE_WALL_AI_INFO: &str = "AI/AIInfo/Obj_FireWallTrap_Fake.engine__actor__AIInfo.bgyml";
+const F32_KIND: usize = 2;
+const F32_PROP_SIZE: usize = 12;
+
 pub fn sources() -> Vec<String> {
-    [SPIKE, RAIL_SPIKE, BLADE, FIRE_WALL].iter().map(|k| format!("Pack/Actor/{k}.pack.zs")).collect()
+    [SPIKE, RAIL_SPIKE, BLADE, FIRE_WALL, FLOOR_SPIKES].iter().map(|k| format!("Pack/Actor/{k}.pack.zs")).collect()
+}
+
+fn set_f32_param(a: &mut Ainb, el: usize, name: &str, val: f32) -> Res<bool> {
+    let raw: [u8; 4] = val.to_le_bytes();
+    if let Some(g) = a.find_in(el, F32_KIND, name) {
+        a.set_in_val(F32_KIND, g, &raw)?;
+        return Ok(true);
+    }
+    let (b, n): (usize, usize) = (a.params[el].pe[F32_KIND][0] as usize, a.params[el].pe[F32_KIND][1] as usize);
+    for g in b..b + n {
+        if a.prop_name(F32_KIND, g) == Some(name) {
+            let o: usize = g * F32_PROP_SIZE + 8;
+            let dst: &mut [u8] = a.props[F32_KIND].get_mut(o..o + 4).ok_or(E::Format("hazards: fake flame wall prop out of range"))?;
+            dst.copy_from_slice(&raw);
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn build_fake_flame_wall_ai(base_raw: &[u8]) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(base_raw)?;
+    retitle(&mut a, &format!("{FAKE_FIRE_WALL}.root"));
+    let mut patched_burn: usize = 0;
+    for el in a.find_els("SelectorFireWallTrapPlayerDistanceSelectBurnState") {
+        if set_f32_param(&mut a, el, "BurnDistance", 0.0)? {
+            patched_burn += 1;
+        }
+    }
+    if patched_burn == 0 {
+        return Err(E::Format("hazards: fake flame wall BurnDistance node missing"));
+    }
+    let mut patched_phys: usize = 0;
+    for el in a.find_els("ExecuteFireTrapAddRemovePhycial") {
+        if set_f32_param(&mut a, el, "AddRigidBodyPlayerLength", 0.0)? {
+            patched_phys += 1;
+        }
+    }
+    if patched_phys == 0 {
+        return Err(E::Format("hazards: fake flame wall physical node missing"));
+    }
+    let issues: Vec<String> = audit(&a);
+    if !issues.is_empty() {
+        return Err(E::Msg(format!("hazards: fake flame wall AI audit failed: {}", issues.join(", "))));
+    }
+    a.write()
+}
+
+fn build_fake_flame_wall_pack(base: &[Entry]) -> Res<Vec<Entry>> {
+    let mut es: Vec<Entry> = base.to_vec();
+    let ai_entry: &Entry = sarc::get(base, FIRE_WALL_BASE_AI).ok_or(E::Format("hazards: Obj_FireWallTrap_A_01 has no root AI"))?;
+    let ai_bytes: Vec<u8> = build_fake_flame_wall_ai(&ai_entry.data)?;
+    let mut ai_info_root: Node = Node::Map(Vec::new());
+    ai_info_root.set("$parent", Node::Str("Work/AI/AIInfo/Obj_FireTemple_FireWallTrap_A_01.engine__actor__AIInfo.gyml".to_string()));
+    ai_info_root.set("RootAIRef", Node::Str(format!("Work/AI/Root/{FAKE_FIRE_WALL}.root.ain")));
+    let ai_info_bytes: Vec<u8> = Byml { root: ai_info_root, version: 7, big: false }.write()?;
+    let ap_bytes: Vec<u8> = pk::actor_param_with(FIRE_WALL, &[("AIInfoRef", format!("?{FAKE_FIRE_WALL_AI_INFO}"))])?;
+    if let Some(gp_entry) = sarc::get(base, FIRE_WALL_PARAM) {
+        let mut gp: Byml = Byml::parse(&gp_entry.data)?;
+        gp.root.set("BurnDistance", Node::F32(0.0));
+        sarc::set(&mut es, FIRE_WALL_PARAM, gp.write()?);
+    }
+    sarc::set(&mut es, &pk::actor_file(FAKE_FIRE_WALL), ap_bytes);
+    sarc::set(&mut es, FAKE_FIRE_WALL_AI_INFO, ai_info_bytes);
+    sarc::set(&mut es, FAKE_FIRE_WALL_AI, ai_bytes);
+    Ok(es)
+}
+
+pub fn stage_fake_flame_wall(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<pk::Made> {
+    if rf.has(&pk::pack_of(FAKE_FIRE_WALL))? {
+        return Err(E::Msg(format!("hazards: the game already ships {FAKE_FIRE_WALL}")));
+    }
+    let mut m: pk::Made = pk::Made::default();
+    let mut t: pk::Tables = pk::Tables::load(rf, have)?;
+    let bz: Vec<u8> = pk::read_z(rf, have, FIRE_WALL_PACK)?;
+    let braw: Vec<u8> = rf.zs.decompress(&bz)?;
+    let base: Vec<Entry> = sarc::parse(&braw)?;
+    let pid: u32 = dict_id(&bz).unwrap_or(PACK_DICT);
+    let near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
+    let es: Vec<Entry> = build_fake_flame_wall_pack(&base)?;
+    let raw: Vec<u8> = sarc::write(&es)?;
+    let own: String = pk::actor_file(FAKE_FIRE_WALL);
+    for p in [own.as_str(), FAKE_FIRE_WALL_AI_INFO, FAKE_FIRE_WALL_AI] {
+        let len: usize = sarc::get(&es, p).ok_or_else(|| E::Msg(format!("hazards: missing {p}")))?.data.len();
+        m.sizes.push((p.to_string(), file_size(rst, &near, p, len)?));
+    }
+    pk::grown(&mut m, rst, &es, &[&base]);
+    pk::packed(&mut m, FAKE_FIRE_WALL, &raw, pid)?;
+    pk::rows_as("hazards", &mut t.info, &mut t.game, FIRE_WALL, FAKE_FIRE_WALL, braw.len(), raw.len())?;
+    if !t.tag.tags_of(FIRE_WALL).is_empty() {
+        pk::tags_as("hazards", &mut t.tag, FIRE_WALL, FAKE_FIRE_WALL)?;
+    }
+    t.outs(&mut m.outs)?;
+    Ok(m)
+}
+
+pub fn write_fake_flame_wall(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>) -> Res<usize> {
+    pk::write_staged(rf, pk, rst, "hazards: no size table", stage_fake_flame_wall)
 }
 
 pub fn place(y: &mut Byml, raws: &[&[u8]], entries: &[&Hazard]) -> Res<usize> {
@@ -104,8 +220,9 @@ pub fn place(y: &mut Byml, raws: &[&[u8]], entries: &[&Hazard]) -> Res<usize> {
                     rails.push(rail);
                 }
             }
-            HazardKind::FlameWall { pos, yaw } => {
-                let mut fw: Node = actor(FIRE_WALL, h, pos, [0.0, yaw, 0.0]);
+            HazardKind::FlameWall { pos, yaw, fake } => {
+                let kind_name: &str = if fake { FAKE_FIRE_WALL } else { FIRE_WALL };
+                let mut fw: Node = actor(kind_name, h, pos, [0.0, yaw, 0.0]);
                 if let Some(r) = s.room {
                     let mut dynm: Node = Node::Map(Vec::new());
                     dynm.set(ROOM, Node::I32(r));
@@ -123,6 +240,18 @@ pub fn place(y: &mut Byml, raws: &[&[u8]], entries: &[&Hazard]) -> Res<usize> {
                 bl.set("Dynamic", dynm);
                 made.push(bl);
             }
+            HazardKind::FloorSpikes { pos, yaw, scale } => {
+                let mut sp: Node = actor(FLOOR_SPIKES, h, pos, [0.0, yaw, 0.0]);
+                if (scale - 1.0).abs() > 1e-4 {
+                    sp.set("Scale", Node::Arr(vec![Node::F32(scale), Node::F32(scale), Node::F32(scale)]));
+                }
+                if let Some(r) = s.room {
+                    let mut dynm: Node = Node::Map(Vec::new());
+                    dynm.set(ROOM, Node::I32(r));
+                    sp.set("Dynamic", dynm);
+                }
+                made.push(sp);
+            }
             _ => continue,
         }
     }
@@ -137,7 +266,7 @@ pub fn place(y: &mut Byml, raws: &[&[u8]], entries: &[&Hazard]) -> Res<usize> {
 pub fn stage(rf: &mut Romfs, have: Have, sel: &Selection) -> Res<Vec<Out>> {
     let mut by_file: BM<String, Vec<&Hazard>> = BM::new();
     for h in &sel.hazards {
-        if matches!(h.kind, HazardKind::SlidingSpike { .. } | HazardKind::OrbitSpike { .. } | HazardKind::FlameWall { .. } | HazardKind::SpinningBlade { .. }) {
+        if matches!(h.kind, HazardKind::SlidingSpike { .. } | HazardKind::OrbitSpike { .. } | HazardKind::FlameWall { .. } | HazardKind::SpinningBlade { .. } | HazardKind::FloorSpikes { .. }) {
             for map in &h.maps {
                 by_file.entry(h.banc_file(map, "Static")).or_default().push(h);
             }
@@ -240,7 +369,7 @@ mod tests {
                     can_be_used: true,
                     cannot_be_used_reason: None,
                     note: None,
-                    kind: HazardKind::FlameWall { pos: [-28.0, 148.2, 120.0], yaw: 1.25 },
+                    kind: HazardKind::FlameWall { pos: [-28.0, 148.2, 120.0], yaw: 1.25, fake: false },
                 },
                 Hazard {
                     id: "test_ow_blade".to_string(),
@@ -251,6 +380,26 @@ mod tests {
                     cannot_be_used_reason: None,
                     note: None,
                     kind: HazardKind::SpinningBlade { pos: [-24.0, 148.2, 120.0], speed: 48.0 },
+                },
+                Hazard {
+                    id: "test_fake_wall".to_string(),
+                    maps: vec!["HyruleField_Adult".to_string()],
+                    dir: Some("HyruleField".to_string()),
+                    room: None,
+                    can_be_used: true,
+                    cannot_be_used_reason: None,
+                    note: None,
+                    kind: HazardKind::FlameWall { pos: [-20.0, 148.2, 120.0], yaw: 0.5, fake: true },
+                },
+                Hazard {
+                    id: "test_floor_spikes".to_string(),
+                    maps: vec!["HyruleField_Adult".to_string()],
+                    dir: Some("HyruleField".to_string()),
+                    room: None,
+                    can_be_used: true,
+                    cannot_be_used_reason: None,
+                    note: None,
+                    kind: HazardKind::FloorSpikes { pos: [-16.0, 148.2, 120.0], yaw: 1.57, scale: 0.75 },
                 },
             ],
             dmt_boulders: false,
@@ -266,12 +415,21 @@ mod tests {
         let hf: &Out = outs.iter().find(|o| o.path.contains("HyruleField_Adult")).unwrap();
         let h_now: Byml = Byml::parse(&rf.zs.decompress(&hf.z).unwrap()).unwrap();
         let h_acts: &[Node] = h_now.root.get("Actors").and_then(|a| a.as_arr()).unwrap();
-        let added: &[Node] = &h_acts[h_acts.len() - 2..];
+        let added: &[Node] = &h_acts[h_acts.len() - 4..];
         assert_eq!(text(&added[0], "Gyaml"), FIRE_WALL);
         assert_eq!(vec3(&added[0], "Rotate"), Some([0.0, 1.25, 0.0]));
         assert!(added[0].get("Dynamic").is_none());
         assert_eq!(text(&added[1], "Gyaml"), BLADE);
         assert!(added[1].get("Dynamic").and_then(|d| d.get(ROOM)).is_none());
         assert_eq!(added[1].get("Dynamic").and_then(|d| d.get("RotateSpeed")), Some(&Node::F32(48.0)));
+        assert_eq!(text(&added[2], "Gyaml"), FAKE_FIRE_WALL);
+        assert_eq!(vec3(&added[2], "Rotate"), Some([0.0, 0.5, 0.0]));
+        assert_eq!(text(&added[3], "Gyaml"), FLOOR_SPIKES);
+        assert_eq!(vec3(&added[3], "Rotate"), Some([0.0, 1.57, 0.0]));
+        assert_eq!(vec3(&added[3], "Scale"), Some([0.75, 0.75, 0.75]));
+
+        let rst: Rst = crate::rsizetable::load(&mut rf).unwrap();
+        let made: pk::Made = stage_fake_flame_wall(&mut rf, &none, &rst).unwrap();
+        assert!(made.outs.iter().any(|o| o.path == pk::pack_of(FAKE_FIRE_WALL)));
     }
 }

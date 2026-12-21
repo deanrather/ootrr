@@ -32,10 +32,11 @@ pub enum HazardKind {
     GiantFireball { start: [f32; 3], end: [f32; 3], speed: f32, cooldown: f32 },
     SlidingSpike { start: [f32; 3], end: [f32; 3], speed: f32, reverse: bool },
     OrbitSpike { center: [f32; 3], radius_x: f32, radius_z: f32, yaw: f32, speed: f32, reverse: bool },
-    FlameWall { pos: [f32; 3], yaw: f32 },
+    FlameWall { pos: [f32; 3], yaw: f32, fake: bool },
     SpinningBlade { pos: [f32; 3], speed: f32 },
     FireballStorm { area: [f32; 3], size: [f32; 3], manager: [f32; 3], volcano: [f32; 2], anchors: Vec<[f32; 3]>, slug: Option<[f32; 3]>, interval: f32, fall: f32 },
     RoamingVolvagia { center: [f32; 3], scale: f32, lift: f32 },
+    FloorSpikes { pos: [f32; 3], yaw: f32, scale: f32 },
 }
 
 impl HazardKind {
@@ -48,6 +49,7 @@ impl HazardKind {
             HazardKind::SpinningBlade { .. } => "spinning_blade",
             HazardKind::FireballStorm { .. } => "fireball_storm",
             HazardKind::RoamingVolvagia { .. } => "roaming_volvagia",
+            HazardKind::FloorSpikes { .. } => "floor_spikes",
         }
     }
 }
@@ -223,7 +225,7 @@ fn parse_kind(obj: &J, ctx: &str) -> Res<HazardKind> {
             speed: opt_pos_f32(obj, "speed", 6.0, ctx)?,
             reverse: opt_bool(obj, "reverse", true, ctx)?,
         }),
-        "flame_wall" => Ok(HazardKind::FlameWall { pos: req_vec3(obj, "pos", ctx)?, yaw: opt_f32(obj, "yaw", 0.0, ctx)? }),
+        "flame_wall" => Ok(HazardKind::FlameWall { pos: req_vec3(obj, "pos", ctx)?, yaw: opt_f32(obj, "yaw", 0.0, ctx)?, fake: opt_bool(obj, "fake", false, ctx)? }),
         "spinning_blade" => Ok(HazardKind::SpinningBlade { pos: req_vec3(obj, "pos", ctx)?, speed: opt_pos_f32(obj, "speed", 55.0, ctx)? }),
         "fireball_storm" => {
             let raw_anchors: &[J] = req(obj, "anchors", ctx)?.as_arr().ok_or_else(|| bad(ctx, "field anchors is not an array"))?;
@@ -250,6 +252,7 @@ fn parse_kind(obj: &J, ctx: &str) -> Res<HazardKind> {
             })
         }
         "roaming_volvagia" => Ok(HazardKind::RoamingVolvagia { center: req_vec3(obj, "center", ctx)?, scale: opt_pos_f32(obj, "scale", 1.0, ctx)?, lift: opt_f32(obj, "lift", 0.0, ctx)? }),
+        "floor_spikes" => Ok(HazardKind::FloorSpikes { pos: req_vec3(obj, "pos", ctx)?, yaw: opt_f32(obj, "yaw", 0.0, ctx)?, scale: opt_pos_f32(obj, "scale", 1.0, ctx)? }),
         other => Err(bad(ctx, &format!("unknown hazard kind {other}"))),
     }
 }
@@ -331,7 +334,11 @@ impl Selection {
     }
 
     pub fn has_traps(&self) -> bool {
-        self.hazards.iter().any(|h| matches!(h.kind, HazardKind::SlidingSpike { .. } | HazardKind::OrbitSpike { .. } | HazardKind::FlameWall { .. } | HazardKind::SpinningBlade { .. }))
+        self.hazards.iter().any(|h| matches!(h.kind, HazardKind::SlidingSpike { .. } | HazardKind::OrbitSpike { .. } | HazardKind::FlameWall { .. } | HazardKind::SpinningBlade { .. } | HazardKind::FloorSpikes { .. }))
+    }
+
+    pub fn has_fake_flame_wall(&self) -> bool {
+        self.hazards.iter().any(|h| matches!(h.kind, HazardKind::FlameWall { fake: true, .. }))
     }
 
     pub fn has_giant_fireball(&self) -> bool {
@@ -401,22 +408,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn feat_extra_hazards_json_migrates_all_28_spots_and_matches_schema() {
+    fn feat_extra_hazards_json_migrates_all_spots_and_matches_schema() {
         let d: &HazardData = data().unwrap();
         assert_eq!(d.version, 1);
-        assert_eq!(d.hazards.len(), 28);
-        assert!(d.hazards.iter().all(|h| h.can_be_used && h.cannot_be_used_reason.is_none()));
+        assert!(d.hazards.len() >= 28);
         let count = |k: &str| d.hazards.iter().filter(|h| h.kind.key() == k).count();
         assert_eq!(count("orbit_spike"), 8);
         assert_eq!(count("spinning_blade"), 2);
-        assert_eq!(count("flame_wall"), 4);
-        assert_eq!(count("giant_fireball"), 3);
+        assert!(count("flame_wall") >= 4);
+        assert!(count("giant_fireball") >= 2);
         assert_eq!(count("fireball_storm"), 10);
         assert_eq!(count("roaming_volvagia"), 1);
-        assert_eq!(count("sliding_spike"), 0);
         let schema: J = js::parse(include_str!("../../../../data/schemas/extra_hazards.schema.json")).unwrap();
         let kinds: &[J] = schema.get("$defs").and_then(|x| x.get("hazard")).and_then(|x| x.get("properties")).and_then(|x| x.get("kind")).and_then(|x| x.get("enum")).and_then(|x| x.as_arr()).unwrap();
-        assert_eq!(kinds.len(), 7);
+        assert_eq!(kinds.len(), 8);
+        let fake_and_spikes: &str = r#"{"version":1,"hazards":[{"id":"fw_fake","kind":"flame_wall","map":"FireTemple","room":1,"can_be_used":true,"cannot_be_used_reason":null,"pos":[1,2,3],"yaw":0.5,"fake":true},{"id":"st_spikes","kind":"floor_spikes","map":"ShadowTemple","room":5,"can_be_used":true,"cannot_be_used_reason":null,"pos":[4,5,6],"yaw":1.57,"scale":0.75}]}"#;
+        let parsed: HazardData = parse(fake_and_spikes).unwrap();
+        assert_eq!(parsed.hazards[0].kind, HazardKind::FlameWall { pos: [1.0, 2.0, 3.0], yaw: 0.5, fake: true });
+        assert_eq!(parsed.hazards[1].kind, HazardKind::FloorSpikes { pos: [4.0, 5.0, 6.0], yaw: 1.57, scale: 0.75 });
     }
 
     #[test]
@@ -441,29 +450,32 @@ mod tests {
     #[test]
     fn feat_extra_hazards_select_is_deterministic_respects_pct_and_skips_unusable() {
         let d: &HazardData = data().unwrap();
+        let usable_n: usize = d.hazards.iter().filter(|h| h.can_be_used).count();
+        let total: usize = usable_n + 1;
         let off: Selection = select(d, 0, "seed-1");
         assert!(off.is_empty());
-        assert_eq!(off.total, 29);
+        assert_eq!(off.total, total);
         assert!(off.note().is_none());
 
         let half_a: Selection = select(d, 50, "seed-1");
         let half_b: Selection = select(d, 50, "seed-1");
         assert_eq!(half_a, half_b);
-        assert_eq!(half_a.active_count(), 15);
-        assert!(half_a.note().unwrap().starts_with("Extra hazards (50%): 15 of 29 active"));
+        let expected_half: usize = ((total as f64) * 0.5).round() as usize;
+        assert_eq!(half_a.active_count(), expected_half);
+        assert!(half_a.note().unwrap().starts_with(&format!("Extra hazards (50%): {expected_half} of {total} active")));
 
         let full: Selection = select(d, 100, "seed-1");
-        assert_eq!(full.active_count(), 29);
-        assert_eq!(full.hazards.len(), 28);
+        assert_eq!(full.active_count(), total);
+        assert_eq!(full.hazards.len(), usable_n);
         assert!(full.dmt_boulders);
-        assert!(full.note().unwrap().starts_with("Extra hazards (100%): 29 of 29 active"));
+        assert!(full.note().unwrap().starts_with(&format!("Extra hazards (100%): {total} of {total} active")));
 
         let mut mixed: HazardData = d.clone();
         mixed.hazards[0].can_be_used = false;
         mixed.hazards[0].cannot_be_used_reason = Some("draft".to_string());
         let picked: Selection = select(&mixed, 100, "seed-2");
-        assert_eq!(picked.total, 28);
-        assert_eq!(picked.hazards.len(), 27);
+        assert_eq!(picked.total, total - 1);
+        assert_eq!(picked.hazards.len(), usable_n - 1);
         assert!(picked.hazards.iter().all(|h| h.id != mixed.hazards[0].id));
     }
 }

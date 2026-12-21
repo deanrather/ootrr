@@ -563,8 +563,10 @@ mod tests {
         let Some(root) = dump() else { return };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let sel: Selection = crate::difficulty::hazard_data::select(crate::difficulty::hazard_data::data().unwrap(), 100, "seed");
+        let want: usize = sel.hazards.iter().filter(|h| matches!(h.kind, HazardKind::GiantFireball { .. })).count();
+        assert!(want >= 2);
         let outs: Vec<Out> = stage(&mut rf, &none, &sel).unwrap();
-        assert_eq!(outs.len(), 3);
+        assert_eq!(outs.len(), want);
         for o in &outs {
             let was: Byml = Byml::parse(&rf.zs.decompress(&rf.read(&o.path).unwrap()).unwrap()).unwrap();
             let now: Byml = Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();

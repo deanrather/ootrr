@@ -8,6 +8,7 @@ const HZ_KINDS = [
   "spinning_blade",
   "fireball_storm",
   "roaming_volvagia",
+  "floor_spikes",
 ];
 
 const HZ_LABELS = {
@@ -18,6 +19,7 @@ const HZ_LABELS = {
   spinning_blade: "Spinning Blade",
   fireball_storm: "Fireball Storm",
   roaming_volvagia: "Roaming Volvagia",
+  floor_spikes: "Floor Spikes",
 };
 
 const HZ_COLORS = {
@@ -28,12 +30,20 @@ const HZ_COLORS = {
   spinning_blade: "#facc15",
   fireball_storm: "#ef4444",
   roaming_volvagia: "#e879f9",
+  floor_spikes: "#f43f5e",
 };
 
 const HZ_TWO_POINT_KINDS = new Set(["giant_fireball", "sliding_spike"]);
 const HZ_FIREBALL_LANE_RADIUS = 1.5;
 const HZ_FLAME_BURN_RADIUS = 3.0;
 const HZ_FLAME_SIGN_RADIUS = 7.0;
+const HZ_FLAME_HALF_LEN = 1.875;
+const HZ_FLAME_HALF_THICK = 0.3;
+const HZ_FLAME_HEIGHT = 2.2;
+const HZ_FLAME_HANDLE_DIST = 2.6;
+const HZ_SPIKES_MIN = [-6.52, 0.0, -2.47];
+const HZ_SPIKES_MAX = [6.51, 1.18, 4.56];
+const HZ_SPIKES_HANDLE_DIST = 4.0;
 const HZ_BLADE_SWEEP_RADIUS = 2.5;
 const HZ_VOLVAGIA_BASE_RADIUS = 12.0;
 const HZ_CIRCLE_EPS = 0.05;
@@ -174,6 +184,65 @@ function hzVolvagiaHoles(center, scale = 1.0) {
 
 function hzFlameWallRings(pos) {
   return { center: hzVec3(pos), burnRadius: HZ_FLAME_BURN_RADIUS, signRadius: HZ_FLAME_SIGN_RADIUS };
+}
+
+function hzFlameWallGeom(pos, yaw = 0) {
+  const c = hzVec3(pos);
+  const y = Number(yaw) || 0;
+  const cy = Math.cos(y);
+  const sy = Math.sin(y);
+  const ux = cy;
+  const uz = -sy;
+  const nx = sy;
+  const nz = cy;
+  const pt = (lx, ly, lz) => [
+    hzRound(c[0] + lx * ux + lz * nx, 1000),
+    hzRound(c[1] + ly, 1000),
+    hzRound(c[2] + lx * uz + lz * nz, 1000),
+  ];
+  const bot = [
+    pt(-HZ_FLAME_HALF_LEN, 0, -HZ_FLAME_HALF_THICK),
+    pt(HZ_FLAME_HALF_LEN, 0, -HZ_FLAME_HALF_THICK),
+    pt(HZ_FLAME_HALF_LEN, 0, HZ_FLAME_HALF_THICK),
+    pt(-HZ_FLAME_HALF_LEN, 0, HZ_FLAME_HALF_THICK),
+  ];
+  const top = [
+    pt(-HZ_FLAME_HALF_LEN, HZ_FLAME_HEIGHT, -HZ_FLAME_HALF_THICK),
+    pt(HZ_FLAME_HALF_LEN, HZ_FLAME_HEIGHT, -HZ_FLAME_HALF_THICK),
+    pt(HZ_FLAME_HALF_LEN, HZ_FLAME_HEIGHT, HZ_FLAME_HALF_THICK),
+    pt(-HZ_FLAME_HALF_LEN, HZ_FLAME_HEIGHT, HZ_FLAME_HALF_THICK),
+  ];
+  return {
+    p0: pt(-HZ_FLAME_HALF_LEN, 0, 0),
+    p1: pt(HZ_FLAME_HALF_LEN, 0, 0),
+    bot,
+    top,
+    handle: pt(HZ_FLAME_HANDLE_DIST, 0, 0),
+    normal: [hzRound(nx, 1000), 0, hzRound(nz, 1000)],
+  };
+}
+
+function hzFloorSpikesGeom(pos, yaw = 0, scale = 1.0) {
+  const c = hzVec3(pos);
+  const y = Number(yaw) || 0;
+  const s = Math.max(0.1, Number(scale) || 1.0);
+  const cy = Math.cos(y);
+  const sy = Math.sin(y);
+  const pt = (lx, ly, lz) => [
+    hzRound(c[0] + (lx * cy + lz * sy) * s, 1000),
+    hzRound(c[1] + ly * s, 1000),
+    hzRound(c[2] + (-lx * sy + lz * cy) * s, 1000),
+  ];
+  const x0 = HZ_SPIKES_MIN[0], x1 = HZ_SPIKES_MAX[0];
+  const y0 = HZ_SPIKES_MIN[1], y1 = HZ_SPIKES_MAX[1];
+  const z0 = HZ_SPIKES_MIN[2], z1 = HZ_SPIKES_MAX[2];
+  const bot = [pt(x0, y0, z0), pt(x1, y0, z0), pt(x1, y0, z1), pt(x0, y0, z1)];
+  const top = [pt(x0, y1, z0), pt(x1, y1, z0), pt(x1, y1, z1), pt(x0, y1, z1)];
+  return {
+    bot,
+    top,
+    handle: pt(HZ_SPIKES_HANDLE_DIST, 0, 0),
+  };
 }
 
 function hzValidateReadiness(canBeUsed, reason) {
@@ -327,6 +396,10 @@ function hzDefaultRecord(kind, mapName, point, room, endPoint) {
     rec.center = p;
     rec.scale = 1.0;
     rec.lift = 0.0;
+  } else if (kind === "floor_spikes") {
+    rec.pos = p;
+    rec.yaw = 0.0;
+    rec.scale = 1.0;
   }
   return rec;
 }
@@ -484,17 +557,40 @@ function hzDrawOne(F, g, rec, selected) {
     }
   } else if (rec.kind === "flame_wall" && rec.pos) {
     const rings = hzFlameWallRings(rec.pos);
-    g.strokeStyle = color;
-    hzDrawCircle(F, g, rings.center, rings.burnRadius, 24);
+    const geom = hzFlameWallGeom(rec.pos, rec.yaw || 0);
+    const isFake = !!rec.fake;
+    const wallColor = isFake ? "#fbbf24" : color;
+    if (!isFake) {
+      g.strokeStyle = color;
+      hzDrawCircle(F, g, rings.center, rings.burnRadius, 24);
+    }
     if (typeof g.setLineDash === "function") g.setLineDash([5 * k, 4 * k]);
     g.strokeStyle = "#ffd166";
     hzDrawCircle(F, g, rings.center, rings.signRadius, 28);
-    if (typeof g.setLineDash === "function") g.setLineDash([]);
-    const yaw = Number(rec.yaw) || 0;
-    const tip = [rec.pos[0] + Math.sin(yaw) * 3.5, rec.pos[1], rec.pos[2] + Math.cos(yaw) * 3.5];
-    hzDrawArrow(F, g, rec.pos, tip, color);
+    if (typeof g.setLineDash === "function") g.setLineDash(isFake ? [5 * k, 4 * k] : (rec.can_be_used ? [] : [6 * k, 4 * k]));
+    g.strokeStyle = wallColor;
+    hzDrawPolyline(F, g, geom.bot, true);
+    hzDrawPolyline(F, g, geom.top, true);
+    for (let i = 0; i < 4; i++) hzDrawPolyline(F, g, [geom.bot[i], geom.top[i]], false);
+    hzDrawPolyline(F, g, [geom.p0, geom.p1], false);
+    hzDrawDot(F, g, rec.pos, selected ? 7 : 5, wallColor, "#fff");
+    if (selected) {
+      hzDrawPolyline(F, g, [rec.pos, geom.handle], false);
+      hzDrawDot(F, g, geom.handle, 5.5, "#fff", wallColor);
+    }
+  } else if (rec.kind === "floor_spikes" && rec.pos) {
+    const geom = hzFloorSpikesGeom(rec.pos, rec.yaw || 0, rec.scale || 1.0);
+    g.strokeStyle = color;
+    hzDrawPolyline(F, g, geom.bot, true);
+    hzDrawPolyline(F, g, geom.top, true);
+    for (let i = 0; i < 4; i++) hzDrawPolyline(F, g, [geom.bot[i], geom.top[i]], false);
+    hzDrawPolyline(F, g, [geom.bot[0], geom.bot[2]], false);
+    hzDrawPolyline(F, g, [geom.bot[1], geom.bot[3]], false);
     hzDrawDot(F, g, rec.pos, selected ? 7 : 5, color, "#fff");
-    if (selected) hzDrawDot(F, g, tip, 5.5, "#fff", color);
+    if (selected) {
+      hzDrawPolyline(F, g, [rec.pos, geom.handle], false);
+      hzDrawDot(F, g, geom.handle, 5.5, "#fff", color);
+    }
   } else if (rec.kind === "spinning_blade" && rec.pos) {
     hzDrawCircle(F, g, rec.pos, HZ_BLADE_SWEEP_RADIUS, 24);
     hzDrawPolyline(F, g, [
@@ -541,7 +637,7 @@ function hzDrawOne(F, g, rec, selected) {
   const lbl = project(F, pos);
   if (lbl) {
     g.font = `${(selected ? 12 : 10.5) * k}px system-ui, sans-serif`;
-    const tag = rec.id + (rec.can_be_used ? "" : " [draft]");
+    const tag = rec.id + (rec.kind === "flame_wall" && rec.fake ? " [fake]" : "") + (rec.can_be_used ? "" : " [draft]");
     g.fillStyle = selected ? "#000d" : "#0009";
     const w = typeof g.measureText === "function" ? g.measureText(tag).width : tag.length * 6 * k;
     g.fillRect(lbl[0] + 8 * k, lbl[1] - 11 * k, w + 6 * k, 15 * k);
@@ -582,9 +678,15 @@ function hzHandlesOf(rec) {
     }
   } else if (rec.kind === "flame_wall") {
     if (rec.pos) {
-      const yaw = Number(rec.yaw) || 0;
+      const geom = hzFlameWallGeom(rec.pos, rec.yaw || 0);
       out.push({ mode: "pos", pt: rec.pos });
-      out.push({ mode: "yaw", pt: [rec.pos[0] + Math.sin(yaw) * 3.5, rec.pos[1], rec.pos[2] + Math.cos(yaw) * 3.5] });
+      out.push({ mode: "yaw", pt: geom.handle });
+    }
+  } else if (rec.kind === "floor_spikes") {
+    if (rec.pos) {
+      const geom = hzFloorSpikesGeom(rec.pos, rec.yaw || 0, rec.scale || 1.0);
+      out.push({ mode: "pos", pt: rec.pos });
+      out.push({ mode: "yaw", pt: geom.handle });
     }
   } else if (rec.kind === "spinning_blade") {
     if (rec.pos) out.push({ mode: "pos", pt: rec.pos });
@@ -653,7 +755,7 @@ function hzApplyDragToRec(dr, g) {
   } else if (dr.mode === "yaw") {
     const dx = pt[0] - dr.from.pos[0];
     const dz = pt[2] - dr.from.pos[2];
-    if (Math.hypot(dx, dz) > 0.2) rec.yaw = hzRound(Math.atan2(dx, dz), 1000);
+    if (Math.hypot(dx, dz) > 0.2) rec.yaw = hzRound(Math.atan2(-dz, dx), 1000);
   } else if (dr.mode === "area") {
     const dx = pt[0] - dr.from.area[0];
     const dy = pt[1] - dr.from.area[1];
@@ -1018,12 +1120,26 @@ function hzRenderInspector(rec) {
       )
     );
   } else if (rec.kind === "flame_wall") {
+    const fakeCb = el("input", { type: "checkbox", id: "hz-fake", checked: !!rec.fake });
+    fakeCb.addEventListener("change", () => hzUpdate(rec.id, { fake: fakeCb.checked }, [], `set fake=${fakeCb.checked} on ${rec.id}`));
     box.append(
       hzVecRow("Pos", rec.pos, v => hzUpdate(rec.id, { pos: v }, [], `moved ${rec.id}`)),
       el("div", { className: "row hz-field" },
         el("span", { className: "soft", style: "width:54px", textContent: "Yaw" }),
         hzNumInput(rec.yaw ?? 0, "0.1", v => hzUpdate(rec.id, { yaw: hzRound(v, 1000) }, [], `rotated ${rec.id}`)),
-        el("span", { className: "soft", style: "font-size:11px", textContent: "Burn 3m · Sign 7m" })
+        el("label", {}, fakeCb, "Fake (dud)"),
+        el("span", { className: "soft", style: "font-size:11px", textContent: rec.fake ? "Omen 7m (no flare)" : "Burn 3m · Sign 7m" })
+      )
+    );
+  } else if (rec.kind === "floor_spikes") {
+    const scale = Number(rec.scale) || 1.0;
+    box.append(
+      hzVecRow("Pos", rec.pos, v => hzUpdate(rec.id, { pos: v }, [], `moved ${rec.id}`)),
+      el("div", { className: "row hz-field" },
+        el("span", { className: "soft", textContent: "Yaw" }),
+        hzNumInput(rec.yaw ?? 0, "0.1", v => hzUpdate(rec.id, { yaw: hzRound(v, 1000) }, [], `rotated ${rec.id}`)),
+        el("span", { className: "soft", textContent: "Scale" }),
+        hzNumInput(scale, "0.1", v => { if (v > 0) hzUpdate(rec.id, { scale: hzRound(v, 100) }, [], `set scale of ${rec.id}`); })
       )
     );
   } else if (rec.kind === "spinning_blade") {
@@ -1305,6 +1421,8 @@ if (typeof window !== "undefined") {
     hzOrbitScaleFromPoint,
     hzVolvagiaHoles,
     hzFlameWallRings,
+    hzFlameWallGeom,
+    hzFloorSpikesGeom,
     hzValidateReadiness,
     hzNormalizePatch,
     hzFilterRows,

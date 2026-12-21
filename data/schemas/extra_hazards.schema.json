@@ -69,6 +69,10 @@
         {
           "if": { "properties": { "kind": { "const": "roaming_volvagia" } } },
           "then": { "required": ["center"] }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "floor_spikes" } } },
+          "then": { "required": ["pos"] }
         }
       ],
       "properties": {
@@ -81,7 +85,8 @@
             "flame_wall",
             "spinning_blade",
             "fireball_storm",
-            "roaming_volvagia"
+            "roaming_volvagia",
+            "floor_spikes"
           ]
         },
         "map": { "type": "string", "minLength": 1 },
@@ -119,7 +124,8 @@
         "interval": { "type": "number", "exclusiveMinimum": 0 },
         "fall": { "type": "number", "exclusiveMinimum": 0 },
         "scale": { "type": "number", "exclusiveMinimum": 0 },
-        "lift": { "type": "number" }
+        "lift": { "type": "number" },
+        "fake": { "type": "boolean" }
       }
     }
   }

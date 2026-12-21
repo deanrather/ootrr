@@ -384,7 +384,12 @@ fn hazard_geom_summary(rec: &Json) -> String {
         }
         "flame_wall" => {
             let yaw: f64 = num("yaw").unwrap_or(0.0);
-            format!("yaw {yaw:.2}")
+            let fake: bool = rec.get("fake").and_then(Json::as_bool).unwrap_or(false);
+            if fake {
+                format!("yaw {yaw:.2}, fake")
+            } else {
+                format!("yaw {yaw:.2}")
+            }
         }
         "spinning_blade" => {
             let sp: f64 = num("speed").unwrap_or(55.0);
@@ -399,12 +404,17 @@ fn hazard_geom_summary(rec: &Json) -> String {
             let sc: f64 = num("scale").unwrap_or(1.0);
             format!("scale {sc:.2}")
         }
+        "floor_spikes" => {
+            let yaw: f64 = num("yaw").unwrap_or(0.0);
+            let sc: f64 = num("scale").unwrap_or(1.0);
+            format!("yaw {yaw:.2}, scale {sc:.2}")
+        }
         _ => String::new(),
     }
 }
 
 pub fn hazards_summary(doc: Option<&Json>) -> Json {
-    const KINDS_LIST: [&str; 7] = [
+    const KINDS_LIST: [&str; 8] = [
         "giant_fireball",
         "sliding_spike",
         "orbit_spike",
@@ -412,6 +422,7 @@ pub fn hazards_summary(doc: Option<&Json>) -> Json {
         "spinning_blade",
         "fireball_storm",
         "roaming_volvagia",
+        "floor_spikes",
     ];
     let items: &[Json] = doc
         .and_then(|d| d.get("hazards"))
@@ -1230,24 +1241,29 @@ mod tests {
     fn hazards_summary_counts_embedded_data_and_per_kind_readiness() {
         let embedded: Json = ootrr_core::json::parse(ootrr_core::difficulty::hazard_data::JSON).unwrap();
         let sum: Json = hazards_summary(Some(&embedded));
-        assert_eq!(sum.get("total").and_then(Json::as_i64), Some(28));
-        assert_eq!(sum.get("can_be_used").and_then(Json::as_i64), Some(28));
+        let total: i64 = sum.get("total").and_then(Json::as_i64).unwrap();
+        assert!(total >= 28);
+        assert_eq!(sum.get("can_be_used").and_then(Json::as_i64), Some(total));
         assert_eq!(sum.get("cannot_be_used").and_then(Json::as_i64), Some(0));
         let bk: &Json = sum.get("by_kind").unwrap();
         assert_eq!(bk.get("orbit_spike").and_then(|k| k.get("can_be_used")).and_then(Json::as_i64), Some(8));
         assert_eq!(bk.get("fireball_storm").and_then(|k| k.get("total")).and_then(Json::as_i64), Some(10));
         assert_eq!(bk.get("roaming_volvagia").and_then(|k| k.get("can_be_used")).and_then(Json::as_i64), Some(1));
-        assert_eq!(bk.get("sliding_spike").and_then(|k| k.get("total")).and_then(Json::as_i64), Some(0));
-        assert_eq!(sum.get("rows").and_then(Json::as_arr).map(<[Json]>::len), Some(28));
+        assert!(bk.get("floor_spikes").is_some());
+        assert_eq!(sum.get("rows").and_then(Json::as_arr).map(|r| r.len() as i64), Some(total));
 
         let mixed: Json = ootrr_core::json::parse(
-            r#"{"version":1,"hazards":[{"id":"a","kind":"sliding_spike","map":"SpiritTemple","room":0,"can_be_used":false,"cannot_be_used_reason":"draft","start":[0,0,0],"end":[4,0,0]}]}"#,
+            r#"{"version":1,"hazards":[{"id":"a","kind":"sliding_spike","map":"SpiritTemple","room":0,"can_be_used":false,"cannot_be_used_reason":"draft","start":[0,0,0],"end":[4,0,0]},{"id":"b","kind":"flame_wall","map":"FireTemple","room":1,"can_be_used":true,"cannot_be_used_reason":null,"pos":[0,0,0],"yaw":0.5,"fake":true},{"id":"c","kind":"floor_spikes","map":"ShadowTemple","room":5,"can_be_used":true,"cannot_be_used_reason":null,"pos":[1,2,3],"yaw":0.0,"scale":0.8}]}"#,
         )
         .unwrap();
         let msum: Json = hazards_summary(Some(&mixed));
-        assert_eq!(msum.get("total").and_then(Json::as_i64), Some(1));
-        assert_eq!(msum.get("can_be_used").and_then(Json::as_i64), Some(0));
+        assert_eq!(msum.get("total").and_then(Json::as_i64), Some(3));
+        assert_eq!(msum.get("can_be_used").and_then(Json::as_i64), Some(2));
         assert_eq!(msum.get("cannot_be_used").and_then(Json::as_i64), Some(1));
         assert_eq!(msum.get("by_kind").and_then(|k| k.get("sliding_spike")).and_then(|k| k.get("cannot_be_used")).and_then(Json::as_i64), Some(1));
+        assert_eq!(msum.get("by_kind").and_then(|k| k.get("floor_spikes")).and_then(|k| k.get("can_be_used")).and_then(Json::as_i64), Some(1));
+        let mrows: &[Json] = msum.get("rows").and_then(Json::as_arr).unwrap();
+        assert_eq!(mrows[1].get("summary").and_then(Json::as_str), Some("yaw 0.50, fake"));
+        assert_eq!(mrows[2].get("summary").and_then(Json::as_str), Some("yaw 0.00, scale 0.80"));
     }
 }

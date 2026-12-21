@@ -11,7 +11,8 @@
     "flame_wall",
     "spinning_blade",
     "fireball_storm",
-    "roaming_volvagia"
+    "roaming_volvagia",
+    "floor_spikes"
   ];
   const HZ_KIND_LABELS = {
     giant_fireball: "Giant Fireball",
@@ -20,7 +21,8 @@
     flame_wall: "Flame Wall",
     spinning_blade: "Spinning Blade",
     fireball_storm: "Fireball Storm",
-    roaming_volvagia: "Roaming Volvagia"
+    roaming_volvagia: "Roaming Volvagia",
+    floor_spikes: "Floor Spikes"
   };
   const D = {
     loaded: false,
@@ -657,33 +659,44 @@
               if (cb.checked) {
                 saveHazardReadiness(r, true, null);
               } else {
-                const reason = r.cannot_be_used_reason || "";
-                if (reason.trim()) {
-                  saveHazardReadiness(r, false, reason);
-                } else {
-                  cb.checked = true;
-                  D.hzErr = r.id + ": enter a reason in the reason box, then uncheck or click Save.";
-                  render();
-                }
+                const reason = (r.cannot_be_used_reason || "").trim() || "needs work";
+                saveHazardReadiness(r, false, reason).then(ok => {
+                  if (!ok) return;
+                  const host = byId("dt-table");
+                  const inputs = host ? host.querySelectorAll(".dt-hz-reason") : [];
+                  for (const el of inputs) {
+                    if ((el.dataset && el.dataset.hzId === r.id) || (typeof el.getAttribute === "function" && el.getAttribute("data-hz-id") === r.id)) {
+                      if (typeof el.focus === "function") el.focus();
+                      if (typeof el.select === "function") el.select();
+                      break;
+                    }
+                  }
+                });
               }
             });
             return cb;
           } },
           { k: "cannot_be_used_reason", l: "Cannot Be Used Reason", sortVal: r => String(r.cannot_be_used_reason || ""), fmt: r => {
-            const inp = mk("input", { type: "text", className: "dt-hz-reason", placeholder: r.can_be_used ? "(cleared when usable)" : "Required reason..." });
+            const inp = mk("input", { type: "text", className: "dt-hz-reason", "data-hz-id": r.id, placeholder: r.can_be_used ? "(cleared when usable)" : "Required reason..." });
             inp.value = r.cannot_be_used_reason || "";
             const commit = () => {
               const txt = inp.value.trim();
+              const prev = (r.cannot_be_used_reason || "").trim();
               if (!txt) {
-                D.hzErr = r.id + ": cannot_be_used_reason cannot be empty when unusable.";
-                render();
+                if (!r.can_be_used) {
+                  inp.value = prev || "needs work";
+                  D.hzErr = r.id + ": cannot_be_used_reason cannot be empty when unusable.";
+                  render();
+                }
                 return;
               }
+              if (!r.can_be_used && txt === prev) return;
               saveHazardReadiness(r, false, txt);
             };
+            inp.addEventListener("change", commit);
+            inp.addEventListener("blur", commit);
             inp.addEventListener("keydown", e => { if (e && e.key === "Enter") commit(); });
-            const saveBtn = btn("Set Unusable", "dt-btn", commit, "Mark cannot be used with this reason");
-            return mk("div", { className: "dt-acts" }, inp, saveBtn);
+            return inp;
           } },
           { k: "_act", l: "Open in", nosort: true, fmt: r => mk("div", { className: "dt-acts" },
             btn("Open in Map", "dt-btn hot", () => openHazardMap(r), "Open in Map -> Hazards mode centered on this hazard")

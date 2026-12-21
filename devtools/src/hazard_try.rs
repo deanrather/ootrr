@@ -57,7 +57,7 @@ pub fn preview_spot(h: &hd::Hazard) -> V3 {
             let r: f64 = f64::from(radius_x.max(*radius_z)) + PREVIEW_OFFSET;
             [f64::from(center[0]), f64::from(center[1]) + PREVIEW_LIFT, f64::from(center[2]) + r]
         }
-        hd::HazardKind::FlameWall { pos, yaw } => {
+        hd::HazardKind::FlameWall { pos, yaw, .. } => {
             let y: f64 = f64::from(*yaw);
             [f64::from(pos[0]) - y.sin() * PREVIEW_OFFSET, f64::from(pos[1]) + PREVIEW_LIFT, f64::from(pos[2]) + y.cos() * PREVIEW_OFFSET]
         }
@@ -71,6 +71,10 @@ pub fn preview_spot(h: &hd::Hazard) -> V3 {
         hd::HazardKind::RoamingVolvagia { center, scale, .. } => {
             let off: f64 = (10.0 * f64::from(*scale)).max(PREVIEW_OFFSET);
             [f64::from(center[0]), f64::from(center[1]) + PREVIEW_LIFT, f64::from(center[2]) + off]
+        }
+        hd::HazardKind::FloorSpikes { pos, scale, .. } => {
+            let off: f64 = (5.0 * f64::from(*scale)).max(PREVIEW_OFFSET);
+            [f64::from(pos[0]), f64::from(pos[1]) + PREVIEW_LIFT, f64::from(pos[2]) + off]
         }
     }
 }

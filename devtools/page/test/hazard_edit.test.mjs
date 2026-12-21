@@ -80,7 +80,10 @@ function createFakeDom() {
       },
       getAttribute(k) { return node.attrs[k]; },
       setPointerCapture() {},
-      focus() {},
+      focused: false,
+      selected: false,
+      focus() { node.focused = true; },
+      select() { node.selected = true; },
       getBoundingClientRect() { return { left: 0, top: 0, width: node.width || 800, height: node.height || 600 }; },
       addEventListener(type, fn, cap) { listeners.push({ type, fn, cap: !!cap }); },
       dispatchEvent(init) {
@@ -272,7 +275,7 @@ function makeHazardServer(initialHazards) {
       };
     });
     const by_kind = {};
-    for (const k of ["giant_fireball", "sliding_spike", "orbit_spike", "flame_wall", "spinning_blade", "fireball_storm", "roaming_volvagia"]) {
+    for (const k of ["giant_fireball", "sliding_spike", "orbit_spike", "flame_wall", "spinning_blade", "fireball_storm", "roaming_volvagia", "floor_spikes"]) {
       const matching = rows.filter(r => r.kind === k);
       const usable = matching.filter(r => r.can_be_used).length;
       by_kind[k] = { total: matching.length, can_be_used: usable, cannot_be_used: matching.length - usable };
@@ -489,14 +492,29 @@ test("2. orbit_spike oval radius/yaw scaling and circle vs oval classification",
   assert.equal(rzScaled, 4.5);
 });
 
-test("3. flame_wall rings, roaming_volvagia 8-hole ring, and dungeon vs overworld room defaults", () => {
+test("3. flame_wall orientation/rings, floor_spikes geom, roaming_volvagia 8-hole ring, and dungeon vs overworld room defaults", () => {
   const srv = makeHazardServer([]);
   const ctx = loadHazardEnv(srv.fetch);
-  const { hzFlameWallRings, hzVolvagiaHoles, hzDefaultRecord } = ctx.window.HazardEditor;
+  const { hzFlameWallRings, hzFlameWallGeom, hzFloorSpikesGeom, hzVolvagiaHoles, hzDefaultRecord } = ctx.window.HazardEditor;
 
   const rings = hzFlameWallRings([1, 2, 3]);
   assert.equal(rings.burnRadius, 3.0);
   assert.equal(rings.signRadius, 7.0);
+
+  const fw0 = hzFlameWallGeom([0, 0, 0], 0);
+  assert.deepEqual(plain(fw0.p0), [-1.875, 0, 0]);
+  assert.deepEqual(plain(fw0.p1), [1.875, 0, 0]);
+  assert.deepEqual(plain(fw0.handle), [2.6, 0, 0]);
+
+  const fw90 = hzFlameWallGeom([0, 0, 0], Math.PI / 2);
+  assert.equal(Math.abs(fw90.p1[0]) < 1e-3, true);
+  assert.equal(Math.abs(fw90.p1[2] + 1.875) < 1e-3, true);
+  assert.equal(Math.abs(fw90.handle[2] + 2.6) < 1e-3, true);
+
+  const sp = hzFloorSpikesGeom([10, 5, 20], 0, 0.5);
+  assert.equal(sp.bot.length, 4);
+  assert.equal(sp.top.length, 4);
+  assert.deepEqual(plain(sp.handle), [12, 5, 20]);
 
   const holes = hzVolvagiaHoles([0, 10, 0], 1.5);
   assert.equal(holes.length, 8);
@@ -506,6 +524,12 @@ test("3. flame_wall rings, roaming_volvagia 8-hole ring, and dungeon vs overworl
   assert.equal(dungeonRec.room, 4);
   assert.equal(dungeonRec.can_be_used, false);
   assert.equal(dungeonRec.cannot_be_used_reason, "untested draft");
+
+  const spikeRec = hzDefaultRecord("floor_spikes", "ShadowTemple", [1, 2, 3], 5);
+  assert.equal(spikeRec.kind, "floor_spikes");
+  assert.equal(spikeRec.room, 5);
+  assert.equal(spikeRec.scale, 1.0);
+  assert.equal(spikeRec.yaw, 0.0);
 
   const overworldRec = hzDefaultRecord("flame_wall", "HyruleField_Adult", [1, 2, 3], 0);
   assert.equal("room" in overworldRec, false);
@@ -666,6 +690,9 @@ test("6. Data Table filtering, per-kind summary counts, inline readiness edit, a
   assert.match(ctx.$("dt-goal-progress").textContent, /2 \/ 3 usable/);
   assert.match(ctx.$("dt-status").textContent, /3 hazards/);
 
+  const buttons = ctx.$("dt-table").querySelectorAll("button");
+  assert.equal(buttons.some(b => b.textContent === "Set Unusable"), false);
+
   const cbs = ctx.$("dt-table").querySelectorAll(".dt-hz-can");
   assert.equal(cbs.length, 3);
   cbs[1].checked = true;
@@ -674,6 +701,24 @@ test("6. Data Table filtering, per-kind summary counts, inline readiness edit, a
   assert.equal(srv.state.hazards.find(h => h.id === "hf_adult_volvagia").can_be_used, true);
   assert.equal(srv.state.hazards.find(h => h.id === "hf_adult_volvagia").cannot_be_used_reason, null);
   assert.match(ctx.$("dt-goal-progress").textContent, /3 \/ 3 usable/);
+
+  const cbs2 = ctx.$("dt-table").querySelectorAll(".dt-hz-can");
+  cbs2[0].checked = false;
+  cbs2[0].dispatchEvent({ type: "change" });
+  await new Promise(r => setTimeout(r, 10));
+  assert.equal(srv.state.hazards.find(h => h.id === "spirit_r0_fire").can_be_used, false);
+  assert.equal(srv.state.hazards.find(h => h.id === "spirit_r0_fire").cannot_be_used_reason, "needs work");
+  const reasons = ctx.$("dt-table").querySelectorAll(".dt-hz-reason");
+  const r0 = reasons.find(el => el.dataset.hzId === "spirit_r0_fire");
+  assert.ok(r0);
+  assert.equal(r0.value, "needs work");
+  assert.equal(r0.focused, true);
+  assert.equal(r0.selected, true);
+
+  r0.value = "too fast in hallway";
+  r0.dispatchEvent({ type: "change" });
+  await new Promise(r => setTimeout(r, 10));
+  assert.equal(srv.state.hazards.find(h => h.id === "spirit_r0_fire").cannot_be_used_reason, "too fast in hallway");
 
   await ctx.window.openMapHazard("HyruleField_Adult", "hf_adult_volvagia");
   assert.equal(ctx.HZ.open, true);

@@ -1361,7 +1361,7 @@ mod tests {
             return;
         };
         let d: Data = Data::load().unwrap();
-        let j: crate::json::Json = crate::json::parse(r#"{"mega_like_likes": true, "no_bottles_in_combat": true, "enemy_health": 300, "enemy_regen": true, "fairy_helps_enemies": true, "enemy_backup": true, "enemies_respawn_sooner": true, "more_enemies": 200, "enemy_gates": true, "enemy_spawn_combo": true, "enemy_randomizer": true, "boss_minibosses": true, "boss_minions": true, "volvagia_roams": true, "random_fuses": true, "fireball_storms": true}"#).unwrap();
+        let j: crate::json::Json = crate::json::parse(r#"{"mega_like_likes": true, "no_bottles_in_combat": true, "enemy_health": 300, "enemy_regen": true, "fairy_helps_enemies": true, "enemy_backup": true, "enemies_respawn_sooner": true, "more_enemies": 200, "enemy_gates": true, "enemy_spawn_combo": true, "enemy_randomizer": true, "boss_minibosses": true, "boss_minions": true, "random_fuses": true, "extra_hazards": 100}"#).unwrap();
         let loaded: crate::settings::Loaded = crate::settings::Settings::from_json(&j).unwrap();
         assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
         let s: crate::settings::Settings = loaded.settings;
