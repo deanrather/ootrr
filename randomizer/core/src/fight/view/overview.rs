@@ -1103,7 +1103,7 @@ mod tests {
             }"#,
         )
         .unwrap();
-        let ov: J = json(&fs, &r, &[]);
+        let ov: J = json(&fs, &r, &[], &es);
         let states: &[J] = ov.get("states").and_then(J::as_arr).unwrap();
         let spawn: &J = states.iter().find(|s| s.get("id").and_then(J::as_str) == Some("appears")).unwrap();
         let vals: &[J] = spawn.get("values").and_then(J::as_arr).unwrap();
