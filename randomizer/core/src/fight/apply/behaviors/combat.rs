@@ -7,6 +7,7 @@ use crate::ainb::build::Spec;
 use crate::ainb::{Ainb, Input, Plug};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::custom_enemies::floormaster_mini::{file, files, rename, repoint, stem};
+use crate::custom_enemies::kit;
 use crate::custom_enemies::pack as pk;
 use crate::difficulty::hook::SWITCH;
 use crate::error::{Error as E, Res};
@@ -115,6 +116,13 @@ pub const GERUDO_OPEN_BATTLE_PARAMS: &[ParamDef] = &[
     ParamDef { key: "blank_boss_events", title: "Boss Events To Blank", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Arrest,Death"), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "battle_presentation_ref", title: "Battle Presentation Ref", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Component/BattlePresentationParam/EnemyCommon.game__component__BattlePresentationParam.bgyml"), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "use_private_death_table", title: "Use Private Death Table", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+];
+
+pub const SKULLWALLTULA_FLOOR_MODE_PARAMS: &[ParamDef] = &[
+    ParamDef { key: "crawl_speed", title: "Crawl Speed", unit: Unit::MS, ty: Type::F32, default: ParamDefault::F32(3.2), tried: Tried::Yes, choices: &[], note: "Floor crawl speed while chasing Link." },
+    ParamDef { key: "attack_range", title: "Attack Range", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(4.5), tried: Tried::Yes, choices: &[], note: "Distance at which the Skullwalltula launches its dash lunge attack." },
+    ParamDef { key: "attack_cooldown_frames", title: "Attack Cooldown", unit: Unit::Frames, ty: Type::F32, default: ParamDefault::F32(30.0), tried: Tried::Yes, choices: &[], note: "Frames spent crawling between dash attacks." },
+    ParamDef { key: "ground_physics", title: "Ground Physics", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "Removes MoveStateFree and switches MatterRigidBody SubLayerEntity from ClimbingPlayer to Enemy." },
 ];
 
 pub const CUSTOM_GROUND_DROP_PARAMS: &[ParamDef] = &[
@@ -999,5 +1007,168 @@ pub(super) fn apply_attach_shooter_projectile(
     st.add_peer(shooter_src.clone(), shooter_entry.data.len());
     st.bymls.insert(shooter_src, (shooter_new.clone(), shooter_by));
     st.set_actor_ref("ShooterRef", &shooter_new);
+    Ok(())
+}
+
+const SW_LAND_AINB: &str = "AI/Enemy_Skullwalltula_LandBattle.actionseq.root.ainb";
+const SW_BACK_HOME_AINB: &str = "AI/SkullwalltulaBackHome.module.ainb";
+const SW_MOVE_FREE: &str = "ExecutePhysicsSetCharacterMoveStateFree";
+const SW_HOME_POS: &str = "QueryActorGetHomePosition";
+const SW_APPROACH_SPEED: &str = "QueryApproachSpeed";
+const SW_DIV_F32: &str = "QueryMathDivF32";
+const SW_FORCE_RESULT: &str = "SelectorGenericForceResult";
+const SW_PHYSICS_REF: &str = "PhysicsRef";
+
+fn replace_exact_str(node: &mut Nd, from: &str, to: &str) -> usize {
+    match node {
+        Nd::Str(s) if s == from => {
+            *s = to.to_string();
+            1
+        }
+        Nd::Arr(items) => items.iter_mut().map(|x| replace_exact_str(x, from, to)).sum(),
+        Nd::Map(pairs) => pairs.iter_mut().map(|(_, v)| replace_exact_str(v, from, to)).sum(),
+        _ => 0,
+    }
+}
+
+pub(super) fn apply_skullwalltula_floor_mode(
+    def: &BehaviorCardDef,
+    base_pack: &[Entry],
+    rf: &mut Romfs,
+    n: &Names,
+    st: &mut State,
+    at: usize,
+    values: &[(String, J)],
+) -> Result<(), Fail> {
+    let crawl_speed: f32 = param_f32(def, values, "crawl_speed", at)?;
+    let attack_range: f32 = param_f32(def, values, "attack_range", at)?;
+    let attack_cooldown: f32 = param_f32(def, values, "attack_cooldown_frames", at)?;
+    let ground_physics: bool = param_bool(def, values, "ground_physics", at)?;
+    if crawl_speed <= 0.0 || attack_range <= 0.0 || attack_cooldown < 1.0 {
+        return Err(Refusal::new(Kind::BadValue, "skullwalltula_floor_mode: speed, range, and cooldown must be positive").at_change(at).at_card(def.id).into());
+    }
+
+    if ground_physics {
+        let (brain_key, _): (String, String) = ensure_bsa_slot_ainb(base_pack, rf, n, st, "BrainAinPath", at, def.id)?;
+        if let Some((_, br)) = st.ainbs.get_mut(&brain_key) {
+            let free_els: Vec<usize> = br.find_els(SW_MOVE_FREE);
+            let free_el: usize = *free_els.first().ok_or_else(|| E::Msg(format!("{}: {brain_key} lacks {SW_MOVE_FREE}", def.id)))?;
+            let (sim_el, pos): (usize, usize) = (0..br.els.len())
+                .filter(|&i| br.el_type(i) == SIM_TY)
+                .find_map(|i| br.params.get(i).and_then(|p| p.group(2).iter().position(|pl| pl.a as usize == free_el)).map(|pos| (i, pos)))
+                .ok_or_else(|| E::Msg(format!("{}: {SW_MOVE_FREE} not under Simultaneous in {brain_key}", def.id)))?;
+            br.params[sim_el].remove_plug(2, pos)?;
+        }
+
+        let actor: String = pk::actor_file(&n.base);
+        let phys_old: String = refd_opt(base_pack, &actor, &format!("Components/{SW_PHYSICS_REF}"))
+            .ok_or_else(|| Refusal::new(Kind::DataFile, format!("{} has no {SW_PHYSICS_REF}", n.base)).at_change(at).at_card(def.id))?;
+        let ctrl_old: String = refd_opt(base_pack, &phys_old, "ControllerSetPath")
+            .ok_or_else(|| Refusal::new(Kind::DataFile, format!("{} PhysicsParam has no ControllerSetPath", n.base)).at_change(at).at_card(def.id))?;
+        let ctrl_by: By = By::parse(&find_entry(base_pack, &ctrl_old)?.data)?;
+        let Nd::Arr(mrbs) = ctrl_by
+            .root
+            .get("MatterRigidBodyNamePathAry")
+            .ok_or_else(|| Refusal::new(Kind::DataFile, format!("{ctrl_old} lacks MatterRigidBodyNamePathAry")).at_change(at).at_card(def.id))?
+        else {
+            return Err(E::Format("skullwalltula_floor_mode: MatterRigidBodyNamePathAry is not an array").into());
+        };
+        let mrb_ref: &str = mrbs
+            .first()
+            .and_then(|m| m.get("FilePath"))
+            .and_then(Nd::as_str)
+            .ok_or(E::Format("skullwalltula_floor_mode: MatterRigidBodyNamePathAry[0] lacks FilePath"))?;
+        let mrb_old: String = resolve_ref(mrb_ref).ok_or_else(|| E::Msg(format!("skullwalltula_floor_mode: bad FilePath {mrb_ref}")))?;
+        let mrb_new: String = st.ensure_byml(base_pack, &mrb_old, n.new(&mrb_old))?;
+        if let Some((_, mby)) = st.bymls.get_mut(&mrb_old) {
+            mby.root.set("SubLayerEntity", Nd::Str("Enemy".to_string()));
+        }
+        let ctrl_new: String = st.ensure_byml(base_pack, &ctrl_old, n.new(&ctrl_old))?;
+        if let Some((_, cby)) = st.bymls.get_mut(&ctrl_old) {
+            let hits: usize = replace_exact_str(&mut cby.root, &pk::work(&mrb_old), &pk::work(&mrb_new));
+            if hits == 0 {
+                return Err(E::Msg(format!("skullwalltula_floor_mode: {ctrl_old} does not reference {mrb_old}")).into());
+            }
+        }
+        let phys_new: String = st.ensure_byml(base_pack, &phys_old, n.new(&phys_old))?;
+        if let Some((_, pby)) = st.bymls.get_mut(&phys_old) {
+            pby.root.set("ControllerSetPath", Nd::Str(pk::work(&ctrl_new)));
+        }
+        st.set_actor_ref(SW_PHYSICS_REF, &phys_new);
+    }
+
+    let back_new: String = st.ensure_ainb(base_pack, n, SW_BACK_HOME_AINB)?;
+    let (back_path, back_a): (String, Ainb) = st
+        .ainbs
+        .remove(SW_BACK_HOME_AINB)
+        .ok_or_else(|| E::Msg(format!("{}: missing staged {SW_BACK_HOME_AINB}", def.id)))?;
+    let home_els: Vec<usize> = back_a.find_els(SW_HOME_POS);
+    if home_els.is_empty() {
+        return Err(E::Msg(format!("{}: {SW_BACK_HOME_AINB} lacks {SW_HOME_POS}", def.id)).into());
+    }
+    let mut readers: Vec<(usize, String)> = Vec::new();
+    for i in 0..back_a.els.len() {
+        for g in back_a.input_ids(i, VEC3F) {
+            let Some(x) = back_a.input(VEC3F, g) else {
+                continue;
+            };
+            if home_els.iter().any(|&h| x.src == h as i16) {
+                readers.push((i, back_a.s(x.name).to_string()));
+            }
+        }
+    }
+    if readers.is_empty() {
+        return Err(E::Msg(format!("{}: {SW_BACK_HOME_AINB} has no {SW_HOME_POS} readers", def.id)).into());
+    }
+    let mut bg: kit::Graph = kit::Graph::from_ainb(back_a);
+    let player_el: usize = bg.player_pos("sw crawl player")?;
+    let mut patched_back: Ainb = bg.into_ainb();
+    for (el, name) in &readers {
+        patched_back.feed(*el, VEC3F, name, player_el, "Position")?;
+    }
+    for i in patched_back.find_els(SW_APPROACH_SPEED) {
+        patched_back.force_f32(i, "DesiredSpeed", crawl_speed)?;
+    }
+    for i in patched_back.find_els(SW_DIV_F32) {
+        patched_back.force_f32(i, "InputB", crawl_speed)?;
+    }
+    st.ainbs.insert(SW_BACK_HOME_AINB.to_string(), (back_path, patched_back));
+    st.repoint_ainb(base_pack, n, SW_BACK_HOME_AINB, &back_new, &mut BS::new())?;
+
+    let land_new: String = st.ensure_ainb(base_pack, n, SW_LAND_AINB)?;
+    let (land_path, mut land_a): (String, Ainb) = st
+        .ainbs
+        .remove(SW_LAND_AINB)
+        .ok_or_else(|| E::Msg(format!("{}: missing staged {SW_LAND_AINB}", def.id)))?;
+    let wait_el: usize = land_a
+        .find_els(SET_VERB)
+        .into_iter()
+        .find(|&i| land_a.in_s32(i, "ActionVerb") == Some(40))
+        .ok_or_else(|| E::Msg(format!("{}: {SW_LAND_AINB} lacks ActionVerb 40", def.id)))?;
+    let atk_el: usize = land_a
+        .find_els(SET_VERB)
+        .into_iter()
+        .find(|&i| land_a.in_s32(i, "ActionVerb") == Some(112))
+        .ok_or_else(|| E::Msg(format!("{}: {SW_LAND_AINB} lacks ActionVerb 112", def.id)))?;
+    let root_el: usize = *land_a
+        .find_els(SW_FORCE_RESULT)
+        .first()
+        .ok_or_else(|| E::Msg(format!("{}: {SW_LAND_AINB} lacks {SW_FORCE_RESULT}", def.id)))?;
+    land_a.force_s32(wait_el, "ActionVerb", 11)?;
+
+    let mut g: kit::Graph = kit::Graph::from_ainb(land_a);
+    let cd_done: usize = g.set_success("sw floor cd done")?;
+    let cd_crawl: usize = g.frame_counter("sw floor cd", attack_cooldown, false, wait_el, cd_done)?;
+    let atk_seq: usize = g.sequential("sw floor atk", false, &[atk_el, cd_crawl])?;
+    let range_sel: usize = g.when_within("sw floor range", attack_range, atk_seq, wait_el)?;
+    let mut patched: Ainb = g.into_ainb();
+    let count: usize = patched.params[root_el].pl[2][0] as usize;
+    let base: usize = patched.params[root_el].pl[2][1] as usize;
+    if count == 0 {
+        return Err(E::Msg(format!("{}: {SW_FORCE_RESULT} lacks Execute child", def.id)).into());
+    }
+    patched.params[root_el].plugs[base].a = range_sel as u32;
+    st.ainbs.insert(SW_LAND_AINB.to_string(), (land_path, patched));
+    st.repoint_ainb(base_pack, n, SW_LAND_AINB, &land_new, &mut BS::new())?;
     Ok(())
 }

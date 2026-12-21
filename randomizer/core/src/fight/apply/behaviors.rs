@@ -660,6 +660,12 @@ pub const CARDS: &[BehaviorCardDef] = &[
         summary: "Override DamageCalculatorExtensionType and GuardCalculatorExtensionType, enforce minimum Hookshot/Arrow/Hammer stun rates, and optionally remap stun reactions.",
         params: miniboss::DAMAGE_GUARD_TUNING_PARAMS,
     },
+    BehaviorCardDef {
+        id: "skullwalltula_floor_mode",
+        name: "Skullwalltula Floor Mode",
+        summary: "Switches a Skullwalltula to ground physics, remaps crawl animations to Move/Turn_L, and replaces the wall schedule with active floor chasing and dash-lunge attacks.",
+        params: combat::SKULLWALLTULA_FLOOR_MODE_PARAMS,
+    },
 ];
 
 pub fn catalog() -> &'static [BehaviorCardDef] {
@@ -847,6 +853,7 @@ pub(super) fn apply(
         "attach_shooter_projectile" => combat::apply_attach_shooter_projectile(def, rf, n, st, at, values),
         "wall_orbit_reversal" => miniboss::apply_wall_orbit_reversal(def, base_pack, n, st, at, values),
         "damage_guard_tuning" => miniboss::apply_damage_guard_tuning(def, base_pack, rf, n, st, at, values),
+        "skullwalltula_floor_mode" => combat::apply_skullwalltula_floor_mode(def, base_pack, rf, n, st, at, values),
         other => Err(Refusal::new(Kind::NoCard, format!("unknown behavior card {other}")).at_change(at).at_card(other).into()),
     }
 }

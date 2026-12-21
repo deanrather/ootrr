@@ -13744,6 +13744,58 @@
     "holds_item": true,
     "dies": "respawns_on_load"
   },
+  "Enemy_C_Skullwalltula": {
+    "name": "Skullwalltula (Floor)",
+    "rank": 2,
+    "source": "custom",
+    "type": "ordinary",
+    "base": "Enemy_Skullwalltula",
+    "family": "Skullwalltula",
+    "soul": "Skulltula",
+    "can_kill": "can_kill_skullwalltula",
+    "dies_by_sword": true,
+    "dies_by_bomb": true,
+    "dies_by_boomerang": null,
+    "dies_by_stick": null,
+    "dies_by_slingshot": null,
+    "dies_by_hammer": true,
+    "dies_by_dins_fire": null,
+    "dies_by_hookshot": true,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
+    "movement": "walks",
+    "anchors": [
+      "floor"
+    ],
+    "body": {
+      "radius": 0.4,
+      "height": 0.3,
+      "rise": 0.0
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 0.5,
+      "headroom": 0.5
+    },
+    "enters_voids": null,
+    "spawns_alone": true,
+    "companions": [],
+    "max_per_room": 20,
+    "joint_count": 0,
+    "drops": "Drop_LowLevelEnemy_04",
+    "outputs": [
+      "Dead",
+      "IsBattle",
+      "IsNotBattle",
+      "Logic_Alive"
+    ],
+    "soul_exempt": false,
+    "can_be_randomly_placed": true,
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
+  },
   "Enemy_Skullwalltula": {
     "name": "Skullwalltula",
     "rank": 1,

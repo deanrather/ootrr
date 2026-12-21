@@ -28,6 +28,7 @@ pub mod poe;
 pub mod readback;
 pub mod skin;
 pub mod skull_kid;
+pub mod skullwalltula;
 pub mod stalchild;
 pub mod tektites;
 pub mod titan_tektite;
@@ -77,7 +78,7 @@ fn write_tektites(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, placed: &[&s
     tektites::write(rf, pk, rst, &tektites::classes(placed))
 }
 
-pub const FAMILIES: [Family; 25] = [
+pub const FAMILIES: [Family; 26] = [
     Family { name: "leevers", base_of: leevers::base_of, sources: || vec![pack::pack_of(leevers::BASE), pack::pack_of(leevers::GIANT_BASE), leevers::GLOBAL.to_string()], scan: Scan::Leevers, write: Write::Placed(leevers::write) },
     Family { name: "tektites", base_of: tektites::base_of, sources: || pairs(&tektites::PAIRS), scan: Scan::Seen(tektites::placed), write: Write::Placed(write_tektites) },
     Family { name: "knuckles", base_of: knuckles::base_of, sources: || pairs(&knuckles::PAIRS), scan: Scan::Seen(knuckles::placed), write: Write::Placed(knuckles::write) },
@@ -115,6 +116,7 @@ pub const FAMILIES: [Family; 25] = [
     Family { name: "kamikaze_keese", base_of: kamikaze_keese::base_of, sources: kamikaze_keese::sources, scan: Scan::Seen(kamikaze_keese::placed), write: Write::Placed(kamikaze_keese::write) },
     Family { name: "bongo_hand", base_of: bongo_hand::base_of, sources: bongo_hand::sources, scan: Scan::Seen(bongo_hand::placed), write: Write::Placed(bongo_hand::write) },
     Family { name: "gossip_missile", base_of: gossip_missile::base_of, sources: gossip_missile::sources, scan: Scan::Seen(gossip_missile::placed), write: Write::Placed(gossip_missile::write) },
+    Family { name: "skullwalltula", base_of: skullwalltula::base_of, sources: skullwalltula::sources, scan: Scan::Seen(skullwalltula::placed), write: Write::Placed(skullwalltula::write) },
 ];
 
 pub fn base_of(g: &str) -> Option<&'static str> {
@@ -205,7 +207,7 @@ mod tests {
     #[test]
     fn the_families_are_listed_once_each_in_the_order_they_are_written() {
         let names: Vec<&str> = FAMILIES.iter().map(|f| f.name).collect();
-        let want: [&str; 25] = [
+        let want: [&str; 26] = [
             "leevers",
             "tektites",
             "knuckles",
@@ -231,6 +233,7 @@ mod tests {
             "kamikaze_keese",
             "bongo_hand",
             "gossip_missile",
+            "skullwalltula",
         ];
         assert_eq!(names, want);
         let late: Vec<&str> = FAMILIES.iter().filter(|f| matches!(f.write, Write::Encounter(_))).map(|f| f.name).collect();
