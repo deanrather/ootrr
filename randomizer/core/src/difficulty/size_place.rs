@@ -7,7 +7,7 @@ use crate::difficulty::ambush::floats;
 use crate::difficulty::extras::{files, pos, raw, EXT};
 use crate::difficulty::size_clone::{self as sc, GlobalScale};
 use crate::difficulty::size_data::{sized_actor_name, SizeSpec, SizeTable, Tier};
-use crate::enemy_rando::data::{fits_at, resolve_spot, sunk, Data, Kind, Placement, Source as Src, Spot};
+use crate::enemy_rando::data::{resolve_spot, sunk, Data, Kind, Placement, Source as Src};
 use crate::enemy_rando::plan::{names, present, Add, Pick};
 use crate::enemy_rando::swap_mix as mx;
 use crate::enemy_rando::swap_plando::Entry as En;
@@ -46,16 +46,8 @@ pub fn scale_of(t: &SizeTable, kind: &str, tier: Tier) -> Option<f64> {
     t.spec(kind, tier).map(|s| s.scale)
 }
 
-pub fn fitting_tiers(k: &Kind, spot: Option<&Spot>, t: &SizeTable) -> Vec<Tier> {
-    t.tiers(&k.id).into_iter().filter(|tier| scale_of(t, &k.id, *tier).is_some_and(|s| fits_at(k, spot, s))).collect()
-}
-
 pub fn fitting_tiers_on(k: &Kind, p: &Placement, t: &SizeTable) -> Vec<Tier> {
     t.tiers(&k.id).into_iter().filter(|tier| scale_of(t, &k.id, *tier).is_some_and(|s| resolve_spot(k, p, s).is_some())).collect()
-}
-
-pub fn any_fits(k: &Kind, spot: Option<&Spot>, t: &SizeTable) -> bool {
-    !fitting_tiers(k, spot, t).is_empty()
 }
 
 pub fn any_fits_on(k: &Kind, p: &Placement, t: &SizeTable) -> bool {
@@ -250,7 +242,7 @@ mod tests {
     use crate::difficulty::size_clone::{damage_of, life_of, speed_of};
     use crate::difficulty::size_data::table;
     use crate::difficulty::stats;
-    use crate::enemy_rando::data::{self as ed, Anchor};
+    use crate::enemy_rando::data::{self as ed, fits_at, Anchor, Spot};
     use crate::enemy_rando::plan;
     use crate::enemy_rando::swap_mix::Mix;
 
@@ -286,17 +278,20 @@ mod tests {
     fn a_tight_spot_takes_the_small_sizes_and_refuses_the_giant_one() {
         let t: &SizeTable = sizes();
         let k: &Kind = big_kind();
+        let base: &Placement = &d().placements[0];
+        let with = |spot: Option<Spot>| -> Placement { Placement { spot, alt_spot: None, ..base.clone() } };
         let xs: f64 = scale_of(t, &k.id, Tier::Xs).unwrap();
         let s: Spot = tight(k, xs + 1e-3);
-        let got: Vec<Tier> = fitting_tiers(k, Some(&s), t);
+        let p: Placement = with(Some(s.clone()));
+        let got: Vec<Tier> = fitting_tiers_on(k, &p, t);
         assert_eq!(got, vec![Tier::Xs], "{}", k.id);
         assert!(!fits_at(k, Some(&s), 1.0));
-        assert!(any_fits(k, Some(&s), t));
-        let roomy: Spot = tight(k, scale_of(t, &k.id, Tier::Xl).unwrap() + 1e-3);
-        assert_eq!(fitting_tiers(k, Some(&roomy), t), Tier::ALL.to_vec());
-        let none: Spot = tight(k, xs * 0.5);
-        assert!(fitting_tiers(k, Some(&none), t).is_empty() && !any_fits(k, Some(&none), t));
-        assert!(fitting_tiers(k, None, t).is_empty());
+        assert!(any_fits_on(k, &p, t));
+        let roomy: Placement = with(Some(tight(k, scale_of(t, &k.id, Tier::Xl).unwrap() + 1e-3)));
+        assert_eq!(fitting_tiers_on(k, &roomy, t), Tier::ALL.to_vec());
+        let none: Placement = with(Some(tight(k, xs * 0.5)));
+        assert!(fitting_tiers_on(k, &none, t).is_empty() && !any_fits_on(k, &none, t));
+        assert!(fitting_tiers_on(k, &with(None), t).is_empty());
     }
 
     #[test]
