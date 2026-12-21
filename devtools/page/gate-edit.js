@@ -225,6 +225,16 @@ function gedPlane(x, y, py) {
   const t = (py - F.e[1]) / D[1];
   return t > 0 ? add(F.e, D, t) : null;
 }
+function gedPlaneSafe(x, y, py, refPos, maxDist) {
+  const F = frame(), dx = (x / F.w * 2 - 1) / F.ax, dy = (1 - y / F.h * 2) / F.k, D = add(add(F.f, F.r, dx), F.u, dy);
+  const dlen = Math.hypot(D[0], D[1], D[2]) || 1;
+  if (Math.abs(D[1]) / dlen < 0.03) return null;
+  const t = (py - F.e[1]) / D[1];
+  if (!(t > 0)) return null;
+  const hit = add(F.e, D, t);
+  if (refPos && maxDist && Math.hypot(hit[0] - refPos[0], hit[2] - refPos[2]) > maxDist) return null;
+  return hit;
+}
 function gedGround(x, y, py) {
   return pickGround(x, y) || gedPlane(x, y, py);
 }
@@ -632,6 +642,7 @@ function gedHitCamera(F, gt, x, y) {
 }
 
 function gedHandle(x, y) {
+  if (GED.mg || (typeof emPlacing === "function" && emPlacing())) return null;
   const gt = gedSel();
   if (!gt || !GED.recs[gt.id]) return null;
   const F = frame(), lim = 10 * devicePixelRatio;
@@ -644,7 +655,7 @@ function gedHandle(x, y) {
       const from = gedCopy(pt);
       if (gh.part === "ground") return { id: gt.id, playtest: true, mode: "ground", part: "ground", from, moved: false };
       if (gh.part === "xz") {
-        const g0 = gedPlane(x, y, pt.pos[1]);
+        const g0 = gedPlaneSafe(x, y, pt.pos[1], pt.pos, 60);
         if (g0) return { id: gt.id, playtest: true, mode: "xz", part: "xz", from, start: g0, moved: false };
       }
       if (gh.part === "yaw") return { id: gt.id, playtest: true, mode: "turn", part: "yaw", from, a0: gizmoRingAngle(F, pt.pos, x, y), moved: false };
@@ -657,8 +668,12 @@ function gedHandle(x, y) {
     const d1 = pp ? Math.hypot(pp[0] - x, pp[1] - y) : 1e9;
     const d2 = ptop ? Math.hypot(ptop[0] - x, ptop[1] - y) : 1e9;
     if (Math.min(d1, d2) < 12 * devicePixelRatio) {
-      const g0 = gedPlane(x, y, pt.pos[1]);
-      return { id: gt.id, playtest: true, mode: "xz", part: "xz", from: gedCopy(pt), start: g0 || pt.pos.slice(), moved: false };
+      if (GED.ptSel !== gt.id) {
+        return { id: gt.id, playtest: true, mode: "select", part: "select", from: gedCopy(pt), moved: false };
+      }
+      const g0 = gedPlaneSafe(x, y, pt.pos[1], pt.pos, 40);
+      if (!g0) return { id: gt.id, playtest: true, mode: "select", part: "select", from: gedCopy(pt), moved: false };
+      return { id: gt.id, playtest: true, mode: "xz", part: "xz", from: gedCopy(pt), start: g0, moved: false };
     }
   }
   const ws = gedWallSelValid(gt);
@@ -783,6 +798,7 @@ function gedMove() {
   const m = GED.mouse; if (!m) return;
   const dr = GED.drag;
   if (dr && dr.playtest) {
+    if (dr.mode === "select") return;
     const gt = EM.gates.find(g => g.id === dr.id); if (!gt) return;
     const pt = gedCopy(dr.from);
     if (dr.mode === "axis") {
@@ -793,9 +809,10 @@ function gedMove() {
       pt.pos = [gedR(dr.from.pos[0] + dr.axis[0] * delta), gedR(dr.from.pos[1] + dr.axis[1] * delta), gedR(dr.from.pos[2] + dr.axis[2] * delta)];
       dr.delta = delta;
     } else if (dr.mode === "xz") {
-      const g = gedPlane(m[0], m[1], dr.from.pos[1]);
+      const g = gedPlaneSafe(m[0], m[1], dr.from.pos[1], dr.from.pos, 150);
       if (!g) return;
       let dx = g[0] - dr.start[0], dz = g[2] - dr.start[2];
+      if (Math.hypot(dx, dz) > 150) return;
       if (GED.shift) { dx = Math.round(dx * 2) / 2; dz = Math.round(dz * 2) / 2; }
       pt.pos = [gedR(dr.from.pos[0] + dx), dr.from.pos[1], gedR(dr.from.pos[2] + dz)];
     } else if (dr.mode === "turn") {
@@ -921,7 +938,7 @@ const GED_WHAT = { move: "moved the trigger zone", axis: "moved the trigger zone
 $("gl").addEventListener("pointerdown", e => {
   GED.down = [e.clientX, e.clientY, e.button];
   GED.shift = !!e.shiftKey;
-  if (e.button !== 0 || GED.busy || GED.add || GED.nw || GED.mg || !gedGatesVisible()) return;
+  if (e.button !== 0 || GED.busy || GED.add || GED.nw || GED.mg || (typeof emPlacing === "function" && emPlacing()) || !gedGatesVisible()) return;
   const h = gedHandle(...gedAt(e));
   if (!h) return;
   if (h.mode === "cam") {
@@ -1426,7 +1443,8 @@ function gedDraw(F, g) {
     const p = project(F, gt.chest.pos);
     if (p) gedDot(g, p, 8, GED_CHEST, true);
   }
-  if (gt.zone && GED.recs[gt.id]) {
+  const zoneLocked = GED.mg === gt.id || (typeof emPlacing === "function" && emPlacing());
+  if (gt.zone && GED.recs[gt.id] && !zoneLocked) {
     emZone(gt.zone).forEach((c, i) => {
       const p = project(F, c); if (!p) return;
       const on = dr && dr.zone && dr.mode === "corner" && dr.corner === i;
@@ -1519,97 +1537,172 @@ function gedDraw(F, g) {
   }
 }
 
-function gedNum(label, id, value, step, title, set) {
-  const i = el("input", { type: "number", id, value: String(value), step: String(step), title, disabled: GED.busy, style: "width:6em" });
+function gedSec(title, count, open, ...children) {
+  const sum = el("summary", {}, el("span", { textContent: title }));
+  if (count !== null && count !== undefined && count !== "") {
+    sum.append(el("span", { className: "ged-sec-cnt", textContent: String(count) }));
+  }
+  const body = el("div", { className: "ged-sec-body" }, ...children.filter(Boolean));
+  return el("details", { className: "ged-sec", open: open !== false }, sum, body);
+}
+function gedProp(label, ...values) {
+  return el("div", { className: "ged-prop" },
+    el("div", { className: "ged-prop-k", textContent: label }),
+    el("div", { className: "ged-prop-v" }, ...values.filter(Boolean))
+  );
+}
+function gedVecInput(tag, axisCls, id, value, step, title, set) {
+  const i = el("input", { type: "number", id, value: String(value), step: String(step), title, disabled: GED.busy });
   i.addEventListener("change", () => {
     const v = Number(i.value);
-    if (!Number.isFinite(v)) { GED.msg = `${label} must be a number.`; emInfo(); return; }
+    if (!Number.isFinite(v)) { GED.msg = `${tag} must be a number.`; emInfo(); return; }
     set(v);
   });
-  return el("label", { style: "margin-right:8px" }, el("span", { textContent: label + " " }), i);
+  return el("div", { className: `ged-vcell ${axisCls}`, title },
+    el("span", { className: "ged-vtag", textContent: tag }),
+    i
+  );
 }
 function gedZoneControls(gt, box) {
-  box.append(el("div", { textContent: "Trigger zone", style: "font-weight:600;margin-top:6px" }));
   const z = gt.zone;
-  if (!z) { box.append(el("div", { className: "warn", textContent: "This gate has no trigger zone in the gate file." })); return; }
-  const yaw = z.yaw || 0, deg = Math.round(yaw * 180 / Math.PI), turned = Math.abs(yaw) > 1e-4;
-  box.append(el("div", { className: "soft", textContent: `${(2 * z.half[0]).toFixed(1)} x ${(2 * z.half[1]).toFixed(1)}, at ${z.center[0].toFixed(1)}, ${z.center[2].toFixed(1)}, yaw ${deg} deg` }));
-  const yawRow = el("div", { style: "margin:4px 0" },
-    gedNum("Yaw (deg)", "ged-zone-yaw", deg, 5, "Trigger zone rotation around Y in degrees", v => {
-      const c = gedCopy(gedEnemies(GED.recs[gt.id]).zone);
-      c.yaw = gedR(v * Math.PI / 180);
-      gedRun(gt.id, { zone: c }, `set the zone yaw to ${v} deg`);
-    }));
-  if (turned) {
-    const rst = el("button", { id: "ged-zone-reset-yaw", textContent: "Reset 0°", disabled: GED.busy, title: "Reset zone yaw to 0" });
-    rst.addEventListener("click", () => {
-      const c = gedCopy(gedEnemies(GED.recs[gt.id]).zone);
-      c.yaw = 0;
-      gedRun(gt.id, { zone: c }, "reset the zone rotation");
-    });
-    yawRow.append(rst);
+  if (!z) {
+    box.append(gedSec("Trigger Zone", "none", true,
+      el("div", { className: "warn", textContent: "This gate has no trigger zone in the gate file." })));
+    return;
   }
-  box.append(yawRow);
-  box.append(el("div", { style: "margin:4px 0" },
-    gedNum("Width", "ged-zone-w", gedR(2 * z.half[0]), 0.5, "Full width of the trigger zone (2 x half[0])", v => {
+  const yaw = z.yaw || 0, deg = Math.round(yaw * 180 / Math.PI), turned = Math.abs(yaw) > 1e-4;
+  const sizeVec = el("div", { className: "ged-vec3" },
+    gedVecInput("W", "ax-x", "ged-zone-w", gedR(2 * z.half[0]), 0.5, "Full width of the trigger zone (2 x half[0])", v => {
       if (v < 1) { GED.msg = "Zone width must be at least 1."; emInfo(); return; }
       const c = gedCopy(gedEnemies(GED.recs[gt.id]).zone);
       c.half = [gedR(v / 2), c.half[1]];
       gedRun(gt.id, { zone: c }, `set the zone width to ${gedR(v)}`);
     }),
-    gedNum("Depth", "ged-zone-d", gedR(2 * z.half[1]), 0.5, "Full depth of the trigger zone (2 x half[1])", v => {
+    gedVecInput("D", "ax-y", "ged-zone-d", gedR(2 * z.half[1]), 0.5, "Full depth of the trigger zone (2 x half[1])", v => {
       if (v < 1) { GED.msg = "Zone depth must be at least 1."; emInfo(); return; }
       const c = gedCopy(gedEnemies(GED.recs[gt.id]).zone);
       c.half = [c.half[0], gedR(v / 2)];
       gedRun(gt.id, { zone: c }, `set the zone depth to ${gedR(v)}`);
-    })));
-  box.append(el("div", {},
-    gedNum("Height", "ged-zone-h", z.height, 0.5, "How tall the zone is, from its floor up", v => {
+    }),
+    gedVecInput("H", "ax-z", "ged-zone-h", z.height, 0.5, "How tall the zone is, from its floor up", v => {
       if (v < 0.5) { GED.msg = "The zone is at least 0.5 tall."; emInfo(); return; }
       gedRun(gt.id, { zone: { ...gedCopy(gedEnemies(GED.recs[gt.id]).zone), height: gedR(v) } }, `set the zone height to ${gedR(v)}`);
-    }),
-    gedNum("Floor y", "ged-zone-y", z.center[1], 0.1, "The height of the zone's floor", v => {
+    })
+  );
+  let rst = null;
+  if (turned) {
+    rst = el("button", { id: "ged-zone-reset-yaw", className: "ged-icon-btn", textContent: "↺", disabled: GED.busy, title: "Reset zone yaw to 0°" });
+    rst.addEventListener("click", () => {
       const c = gedCopy(gedEnemies(GED.recs[gt.id]).zone);
-      c.center =[c.center[0], gedR(v), c.center[2]];
+      c.yaw = 0;
+      gedRun(gt.id, { zone: c }, "reset the zone rotation");
+    });
+  }
+  const fyVec = el("div", { className: "ged-vec2" },
+    gedVecInput("Y", "ax-y", "ged-zone-y", z.center[1], 0.1, "Height of the zone's floor", v => {
+      const c = gedCopy(gedEnemies(GED.recs[gt.id]).zone);
+      c.center = [c.center[0], gedR(v), c.center[2]];
       gedRun(gt.id, { zone: c }, `set the zone floor to ${gedR(v)}`);
-    })));
-  const note = el("div", { id: "ged-zone-note", className: "soft" });
+    }),
+    gedVecInput("Yaw", "ax-yaw", "ged-zone-yaw", deg, 5, "Trigger zone rotation around Y in degrees", v => {
+      const c = gedCopy(gedEnemies(GED.recs[gt.id]).zone);
+      c.yaw = gedR(v * Math.PI / 180);
+      gedRun(gt.id, { zone: c }, `set the zone yaw to ${v} deg`);
+    }),
+    rst || el("span", {})
+  );
+  const note = el("div", { id: "ged-zone-note", className: "soft", style: "font-size:11px" });
   note.dataset.id = gt.id;
-  box.append(note);
+  box.append(gedSec("Trigger Zone", `${(2 * z.half[0]).toFixed(0)}×${(2 * z.half[1]).toFixed(0)}m`, true,
+    gedProp("Size (m)", sizeVec),
+    gedProp("Floor / Yaw", fyVec),
+    note
+  ));
   gedWarn(gt);
   gedNote();
 }
 
+function gedGuardItemCtx(e, gt, r, custom) {
+  e.preventDefault();
+  e.stopPropagation();
+  if (typeof emCtxClose === "function") emCtxClose();
+  const menu = el("div", { id: "em-ctx" });
+  menu.append(el("div", { className: "ctx-head", textContent: `${r.kind} (${r.id})` }));
+  const addItem = (label, fn, disabled) => {
+    const b = el("button", { type: "button", textContent: label, disabled: !!disabled });
+    b.addEventListener("click", () => { if (typeof emCtxClose === "function") emCtxClose(); fn(); });
+    menu.append(b);
+  };
+  addItem("Focus in view", () => { if (r.pos) gedFocus(r.pos); });
+  addItem("Select actor", () => {
+    if (typeof MV !== "undefined") { MV.picked = new Set([r.id]); MV.map = EM.name; }
+    if (typeof mvRefresh === "function") mvRefresh(); else emInfo();
+    touch();
+  });
+  if (custom && typeof gedGuardToggle === "function") {
+    menu.append(el("div", { className: "ctx-sep" }));
+    addItem(`Detach from ${gt.id.replace("extra/", "")}`, () => gedGuardToggle(gt, r), GED.busy || EM.busy);
+  }
+  document.body.append(menu);
+  const pad = 6, mw = menu.offsetWidth || 200, mh = menu.offsetHeight || 120;
+  menu.style.left = Math.max(pad, Math.min(e.clientX, window.innerWidth - mw - pad)) + "px";
+  menu.style.top = Math.max(pad, Math.min(e.clientY, window.innerHeight - mh - pad)) + "px";
+}
+
 function gedGuardControls(gt, box) {
   const rec = GED.recs[gt.id], on = GED.mg === gt.id, custom = gt.id.startsWith("extra/gate_");
-  box.append(el("div", { textContent: "Guards", style: "font-weight:600;margin-top:6px" }));
-  const bk = rec.can_have && rec.can_have.enemies && rec.can_have.enemies.guard_kind;
-  box.append(el("div", { className: "soft", id: "ged-guard-kind", textContent: `Guard kind in the gate file: ${bk || "none"}` }));
+  const bk = rec && rec.can_have && rec.can_have.enemies && rec.can_have.enemies.guard_kind;
   const gs = typeof emGuards === "function" ? emGuards(gt) : [];
-  box.append(el("div", { className: "soft", id: "ged-guard-list", textContent: gs.length ? `Guard placements: ${gs.map(r => `${r.kind} (${r.id})`).join(", ")}` : "Guard placements: none" }));
   const kindInfo = k => (EM.kinds || []).find(x => x.kind === k);
   const badGuards = [];
   if (bk) { const ki = kindInfo(bk); if (ki && ki.can_guard === false) badGuards.push(`${bk} (${ki.cannot_guard_reason || "cannot guard"})`); }
+  const ul = el("ul", { id: "ged-guard-list", className: "ged-guard-ul" });
   for (const r of gs) {
     const ki = kindInfo(r.kind);
-    if (ki && ki.can_guard === false) {
+    const isBad = !!(ki && ki.can_guard === false);
+    if (isBad) {
       const label = `${r.kind} (${ki.cannot_guard_reason || "cannot guard"})`;
       if (!badGuards.includes(label)) badGuards.push(label);
     }
+    const shortId = r.id.startsWith("extra/hand/") ? r.id.slice("extra/hand/".length, "extra/hand/".length + 8) + "…" : r.id.replace(/^extra\//, "");
+    const li = el("li", {
+      className: "ged-guard-li" + (isBad ? " bad" : ""),
+      title: `${r.kind} (${r.id}) — click to focus & select, right-click to detach`,
+    },
+      el("span", { className: "ged-guard-dot" }),
+      el("span", { className: "ged-guard-name", textContent: r.kind.replace(/^Enemy_/, "") }),
+      el("span", { className: "ged-guard-id", textContent: shortId })
+    );
+    li.addEventListener("click", () => {
+      if (r.pos) gedFocus(r.pos);
+      if (typeof MV !== "undefined") { MV.picked = new Set([r.id]); MV.map = EM.name; }
+      if (typeof mvRefresh === "function") mvRefresh(); else emInfo();
+      touch();
+    });
+    li.addEventListener("contextmenu", e => gedGuardItemCtx(e, gt, r, custom));
+    ul.append(li);
   }
-  if (badGuards.length) {
-    box.append(el("div", { className: "warn", id: "ged-guard-warn", textContent: `Not recommended as gate guard: ${badGuards.join(", ")}` }));
-  }
-  const w = rec.watches || [];
-  box.append(el("div", { className: "soft", id: "ged-guard-watches", textContent: `Watched by the gate: ${w.length ? w.map(x => x.placement).join(", ") : "nothing"}` }));
-  const b = el("button", { id: "ged-mg", textContent: on ? "Done managing guards" : "Manage guards", disabled: GED.busy || !custom, title: custom ? "Click an added or unattached vanilla enemy to make it a guard of this gate, or to release it. Esc ends." : "Only a custom gate can have its guards changed here" });
+  const listNode = gs.length
+    ? ul
+    : el("div", { id: "ged-guard-list", className: "soft", style: "font-size:11.5px", textContent: "No guards attached yet." });
+  const warnNode = badGuards.length
+    ? el("div", { className: "warn", id: "ged-guard-warn", style: "font-size:11.5px", textContent: `Not recommended as guard: ${badGuards.join(", ")}` })
+    : null;
+  const b = el("button", {
+    id: "ged-mg",
+    className: on ? "on" : "",
+    textContent: on ? "Done editing guards" : "Edit guards",
+    disabled: GED.busy || !custom,
+    title: custom ? "Click enemies on the map to attach or detach them (trigger zone is locked while editing). Right-click any guard to detach. Esc ends." : "Only a custom gate can have its guards changed here",
+  });
   b.addEventListener("click", () => {
     if (on) { gedMgOff("Stopped managing guards."); return; }
     gedAddOff(); EM.sel = new Set(); mvClear();
-    GED.mg = gt.id; GED.msg = "Click an added or unattached vanilla enemy to make it a guard of this gate; click a guard (blue ring) to release it. Esc ends.";
+    GED.mg = gt.id; GED.msg = "Click enemies to attach/detach guards (trigger zone locked). Esc ends.";
     emShow(); emInfo(); touch();
   });
-  box.append(el("div", { style: "margin-top:4px" }, b));
+  const kindRow = bk ? gedProp("Default kind", el("span", { id: "ged-guard-kind", className: "soft", textContent: bk.replace(/^Enemy_/, "") })) : null;
+  box.append(gedSec("Guards", gs.length, true, kindRow, listNode, warnNode, el("div", { className: "row", style: "margin-top:2px" }, b)));
 }
 
 const gedF = v => (Number.isInteger(v) ? v.toFixed(1) : String(v));
@@ -2202,7 +2295,7 @@ async function gedTryInGame(opts) {
 }
 function gedTryControls(gt, box) {
   const age = gedTryAge();
-  const sel = el("select", { id: "ged-try-age", disabled: GED.tryBusy, title: "Drop into Longshot as Child or Adult Link", style: "margin-left:6px" },
+  const sel = el("select", { id: "ged-try-age", disabled: GED.tryBusy, title: "Drop into Longshot as Child or Adult Link" },
     el("option", { value: "child", textContent: "Child" }),
     el("option", { value: "adult", textContent: "Adult" })
   );
@@ -2213,12 +2306,36 @@ function gedTryControls(gt, box) {
     const sp = gedTrySpot(gt);
     gedTryInGame({ map: gedMapName() || EM.name, age: sel.value, pos: sp.pos, yaw: sp.yaw, gate_id: gt ? gt.id : null });
   });
-  box.append(el("div", { className: "row", style: "margin-top:6px;align-items:center" }, btn, sel));
+  const rows = [gedProp("Test", btn, sel)];
+  const rec = gt && GED.recs[gt.id];
+  if (gt && rec && (gedWall(rec) || gedIsChest(gt.id, rec))) {
+    const pt = gedPlaytestOf(gt);
+    const isCustomPt = !!(gt.playtest && Array.isArray(gt.playtest.pos));
+    const anc = typeof emAnchor === "function" ? emAnchor(gt) : null;
+    const dist = pt && anc ? Math.hypot(pt.pos[0] - anc[0], pt.pos[2] - anc[2]) : 0;
+    const far = isCustomPt && dist > 100;
+    const ptText = pt
+      ? (far ? `⚠ ${Math.round(dist)}m away` : `${isCustomPt ? "" : "Auto · "}${pt.pos[0].toFixed(1)}, ${pt.pos[1].toFixed(1)}, ${pt.pos[2].toFixed(1)}`)
+      : "none";
+    const ptLbl = el("span", { id: "ged-pt-pos", className: far ? "warn" : "soft", style: "font-size:11px;font-variant-numeric:tabular-nums", textContent: ptText, title: pt ? `Playtest spawn at ${pt.pos.map(v => v.toFixed(2)).join(", ")}` : "" });
+    const ptFocus = el("button", { id: "ged-pt-focus", className: "ged-icon-btn", textContent: "Focus", disabled: !pt, title: "Select playtest actor and focus camera on it" });
+    ptFocus.addEventListener("click", () => {
+      if (!pt) return;
+      GED.ptSel = gt.id; GED.wallSel = null;
+      gedFocus(pt.pos); touch();
+    });
+    let ptReset = null;
+    if (isCustomPt) {
+      ptReset = el("button", { id: "ged-pt-reset", className: "ged-icon-btn", textContent: "↺", disabled: GED.busy, title: "Reset playtest spawn back to automatic position" });
+      ptReset.addEventListener("click", () => gedRun(gt.id, { playtest: null }, "reset playtest spawn to auto"));
+    }
+    rows.push(gedProp("Playtest", ptLbl, ptFocus, ptReset));
+  }
   const curMap = gedMapName() || EM.name || "";
   if (GED.tryPin && GED.tryPin.map === curMap) {
-    const clr = el("button", { id: "ged-try-pin-clear", textContent: "×", title: "Clear custom try spawn pin (return to auto spawn)", style: "margin-left:6px;padding:0 5px" });
+    const clr = el("button", { id: "ged-try-pin-clear", className: "ged-icon-btn", textContent: "×", title: "Clear custom try spawn pin (return to auto spawn)" });
     clr.addEventListener("click", () => gedClearTryPin());
-    box.append(el("div", { id: "ged-try-pin-info", className: "ok", style: "margin-top:4px;font-size:11px" },
+    rows.push(el("div", { id: "ged-try-pin-info", className: "ok", style: "font-size:11px;display:flex;align-items:center;gap:6px" },
       el("span", { textContent: `Spawn pin: ${GED.tryPin.pos.map(v => v.toFixed(1)).join(", ")}` }), clr));
   }
   if (GED.tryMsg) {
@@ -2226,8 +2343,44 @@ function gedTryControls(gt, box) {
     const cls = st === "failed" || (!st && (GED.tryMsg.startsWith("Try in game failed") || GED.tryMsg.startsWith("A Longshot game")))
       ? "warn"
       : st === "open" ? "ok" : "soft";
-    box.append(el("div", { id: "ged-try-msg", className: cls, textContent: GED.tryMsg }));
+    rows.push(el("div", { id: "ged-try-msg", className: cls, style: "font-size:11.5px", textContent: GED.tryMsg }));
   }
+  if (gt && rec && (gedWall(rec) || gedIsChest(gt.id, rec))) {
+    const cams = (rec && rec.cameras) || {};
+    const camBtns = [];
+    for (const [kind, label] of [["trigger", "Trigger"], ["unlock", "Unlock"]]) {
+      const cur = cams[kind];
+      const b = el("button", {
+        id: `ged-cam-${kind}`,
+        className: cur ? "on" : "",
+        textContent: label,
+        disabled: GED.busy,
+        title: `Save the current viewport position and angle as this gate's ${label.toLowerCase()} cutscene camera`,
+      });
+      b.addEventListener("click", () => {
+        if (typeof S === "undefined") return;
+        if (typeof setFov === "function") setFov(50);
+        const e = typeof eye === "function" ? eye() : (typeof frame === "function" && frame() && frame().e) || S.t;
+        if (!Array.isArray(e)) return;
+        const view = { pos: gedPoint(e), yaw: gedR(S.yaw || 0), pitch: gedR(S.pitch || 0) };
+        const next = gedCopy((GED.recs[gt.id] && GED.recs[gt.id].cameras) || {});
+        next[kind] = view;
+        gedRun(gt.id, { cameras: next }, `set ${kind} camera`);
+      });
+      camBtns.push(b);
+      if (cur) {
+        const clr = el("button", { id: `ged-cam-${kind}-clear`, className: "ged-icon-btn", textContent: "×", disabled: GED.busy, title: `Clear custom ${label.toLowerCase()} camera` });
+        clr.addEventListener("click", () => {
+          const next = gedCopy((GED.recs[gt.id] && GED.recs[gt.id].cameras) || {});
+          next[kind] = null;
+          gedRun(gt.id, { cameras: next }, `cleared ${kind} camera`);
+        });
+        camBtns.push(clr);
+      }
+    }
+    rows.splice(1, 0, gedProp("Cameras", ...camBtns));
+  }
+  box.append(gedSec("Playtest & Cameras", null, true, ...rows));
 }
 
 function gedWireDelete(b, gt, isChest) {
@@ -2257,40 +2410,7 @@ function gedWireDelete(b, gt, isChest) {
 }
 
 function gedCameraControls(gt, box) {
-  const rec = GED.recs[gt.id];
-  const cams = (rec && rec.cameras) || {};
-  const row = el("div", { className: "row", style: "margin-top:6px;align-items:center;flex-wrap:wrap;gap:4px" }, el("span", { textContent: "Set Camera:" }));
-  for (const [kind, label] of [["trigger", "Trigger"], ["unlock", "Unlock"]]) {
-    const cur = cams[kind];
-    const btn = el("button", {
-      id: `ged-cam-${kind}`,
-      className: cur ? "on" : "",
-      textContent: label,
-      disabled: GED.busy,
-      title: `Save the current viewport position and angle as this gate's ${label.toLowerCase()} cutscene camera`,
-    });
-    btn.addEventListener("click", () => {
-      if (typeof S === "undefined") return;
-      if (typeof setFov === "function") setFov(50);
-      const e = typeof eye === "function" ? eye() : (typeof frame === "function" && frame() && frame().e) || S.t;
-      if (!Array.isArray(e)) return;
-      const view = { pos: gedPoint(e), yaw: gedR(S.yaw || 0), pitch: gedR(S.pitch || 0) };
-      const next = gedCopy((GED.recs[gt.id] && GED.recs[gt.id].cameras) || {});
-      next[kind] = view;
-      gedRun(gt.id, { cameras: next }, `set ${kind} camera`);
-    });
-    row.append(btn);
-    if (cur) {
-      const clr = el("button", { id: `ged-cam-${kind}-clear`, textContent: "×", disabled: GED.busy, title: `Clear custom ${label.toLowerCase()} camera`, style: "padding:0 5px" });
-      clr.addEventListener("click", () => {
-        const next = gedCopy((GED.recs[gt.id] && GED.recs[gt.id].cameras) || {});
-        next[kind] = null;
-        gedRun(gt.id, { cameras: next }, `cleared ${kind} camera`);
-      });
-      row.append(clr);
-    }
-  }
-  box.append(row);
+  // Cameras are now integrated into Playtest & Cameras section in gedTryControls.
 }
 
 function gedChestControls(gt, box) {
@@ -2303,7 +2423,6 @@ function gedChestControls(gt, box) {
   look.addEventListener("click", () => gedFocus(gt.chest && gt.chest.pos));
   box.append(el("div", { style: "margin-top:4px" }, look));
   gedHeldBox(gt, box, !!c.held);
-  gedCameraControls(gt, box);
   gedTryControls(gt, box);
   const banner = el("div", { id: "ged-zone-banner", className: "ged-zone-banner", style: "display:none" });
   banner.dataset.id = gt.id;
@@ -2312,15 +2431,15 @@ function gedChestControls(gt, box) {
   if (GED.mode !== "silver") gedGuardControls(gt, box);
   const del = el("button", { id: "ged-del", textContent: "Delete chest gate", disabled: GED.busy || EM.busy, title: "Remove this gate, its gate on the other age's map, and the guards made with them. Ctrl+Z does not undo it." });
   gedWireDelete(del, gt, true);
-  box.append(el("div", { style: "margin-top:8px" }, del));
-  box.append(el("div", { id: "ged-msg", className: "soft", textContent: GED.msg || "Drag inside the zone to move it, a square corner to resize it, or the round cyan handle to rotate it. Each change is checked by the build's own rules before it is saved." }));
+  box.append(el("div", { className: "ged-footer" }, del));
+  box.append(el("div", { id: "ged-msg", className: "soft", style: "font-size:11px;margin-top:4px", textContent: GED.msg || "Drag inside the zone to move it, a corner to resize, or the cyan ring to rotate." }));
 }
 
 function gedDeleteControls(gt, box) {
   const custom = gt.id.startsWith("extra/gate_"), n = typeof emGuards === "function" ? emGuards(gt).length : (gt.watches || []).length;
   const b = el("button", { id: "ged-del", textContent: "Delete gate", disabled: GED.busy || EM.busy || !custom, title: custom ? `Remove this gate and clear the gate of its ${n} guard${n === 1 ? "" : "s"} (the enemies stay). Ctrl+Z undoes it.` : "Only a custom gate can be deleted here" });
   gedWireDelete(b, gt, false);
-  box.append(el("div", { style: "margin-top:8px" }, b));
+  box.append(el("div", { className: "ged-footer" }, b));
 }
 
 function gedTwinMap(mapName) {
@@ -2329,6 +2448,55 @@ function gedTwinMap(mapName) {
   if (to === mapName) return null;
   if (typeof S === "object" && S && Array.isArray(S.maps) && S.maps.length && !S.maps.some(m => m.name === to)) return null;
   return { to, age: to.endsWith("_Adult") ? "adult" : "child" };
+}
+
+function gedTwinStatus(gt, rec, twin) {
+  if (!rec || !twin) return null;
+  const w = gedWall(rec);
+  if (!w) return null;
+  const name = (w.name || "").trim().toLowerCase();
+  const anchor = (r, rw) => {
+    if (rw && Array.isArray(rw.walls) && rw.walls.length) return gedWallMid(rw.walls[0]);
+    const ez = gedEnemies(r).zone;
+    return ez && Array.isArray(ez.center) ? ez.center : null;
+  };
+  const myA = anchor(rec, w);
+  let bestId = "", bestRec = null, bestScore = 1e9;
+  for (const [id, r] of Object.entries(GED.recs || {})) {
+    if (id === gt.id || !id.startsWith("extra/gate_")) continue;
+    const rw = gedWall(r);
+    if (!rw || rw.map !== twin.to) continue;
+    const rName = (rw.name || "").trim().toLowerCase();
+    if (name && rName && name === rName) { bestId = id; bestRec = r; bestScore = 0; break; }
+    const oA = anchor(r, rw);
+    if (myA && oA) {
+      const d = Math.hypot(myA[0] - oA[0], myA[2] - oA[2]);
+      if (d <= 6.0 && d < bestScore) { bestScore = d; bestId = id; bestRec = r; }
+    }
+  }
+  if (!bestRec) {
+    return { state: "missing", label: `Not on ${twin.age}`, cls: "ged-twin-miss", title: `No matching gate found on ${twin.to}` };
+  }
+  const near = (a, b, eps = 0.06) => Math.abs((Number(a) || 0) - (Number(b) || 0)) <= eps;
+  const arrNear = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => near(v, b[i]));
+  const tw = gedWall(bestRec);
+  const diffs = [];
+  if ((w.name || "").trim() !== (tw.name || "").trim()) diffs.push("name");
+  const w1 = w.walls || [], w2 = tw.walls || [];
+  if (w1.length !== w2.length || w1.some((seg, i) => !arrNear(seg[0], w2[i][0]) || !arrNear(seg[1], w2[i][1]))) diffs.push("walls");
+  const z1 = gedEnemies(rec).zone, z2 = gedEnemies(bestRec).zone;
+  if (!!z1 !== !!z2 || (z1 && z2 && (!arrNear(z1.center, z2.center) || !arrNear(z1.half, z2.half) || !near(z1.height, z2.height) || !near(z1.yaw || 0, z2.yaw || 0)))) diffs.push("zone");
+  const c1 = rec.cameras || {}, c2 = bestRec.cameras || {};
+  const camDiff = k => !!c1[k] !== !!c2[k] || (c1[k] && c2[k] && (!arrNear(c1[k].pos, c2[k].pos) || !near(c1[k].yaw, c2[k].yaw) || !near(c1[k].pitch, c2[k].pitch)));
+  if (camDiff("trigger") || camDiff("unlock")) diffs.push("cameras");
+  const p1 = rec.playtest, p2 = bestRec.playtest;
+  if (!!p1 !== !!p2 || (p1 && p2 && (!arrNear(p1.pos, p2.pos) || !near(p1.yaw, p2.yaw, 1)))) diffs.push("playtest");
+  if (gedIsUnused(rec) !== gedIsUnused(bestRec)) diffs.push("enabled");
+  const shortId = bestId.replace("extra/", "");
+  if (!diffs.length) {
+    return { state: "same", id: bestId, label: `Matches ${shortId}`, cls: "ged-twin-same", title: `Identical to ${shortId} on ${twin.to}` };
+  }
+  return { state: "diff", id: bestId, diffs, label: `Differs (${diffs.join(", ")})`, cls: "ged-twin-diff", title: `Differs from ${shortId} on ${twin.to}: ${diffs.join(", ")}` };
 }
 
 async function gedCopyToAge(gt) {
@@ -2393,7 +2561,7 @@ async function gedCopyToAge(gt) {
 function gedMetaControls(gt, box) {
   const rec = GED.recs[gt.id], b = gedWall(rec) || {};
   const savedName = b.name || "";
-  const inp = el("input", { type: "text", id: "ged-name", value: savedName, placeholder: "Place name", disabled: GED.busy, style: "width:100%;margin:3px 0" });
+  const inp = el("input", { type: "text", id: "ged-name", value: savedName, placeholder: "Place name", disabled: GED.busy });
   const saveBtn = el("button", { id: "ged-name-save", textContent: "Rename", disabled: true, title: "Rename this gate (enabled when changed)" });
   const syncRename = () => {
     const curRec = GED.recs[gt.id], curName = ((curRec && gedWall(curRec)) || {}).name || "";
@@ -2412,15 +2580,19 @@ function gedMetaControls(gt, box) {
   saveBtn.addEventListener("click", saveName);
   inp.addEventListener("change", saveName);
   inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); saveName(); } });
-  box.append(el("div", { style: "margin-top:4px" }, el("span", { textContent: "Place: " }), inp, saveBtn));
+  const rows = [gedProp("Place", inp, saveBtn)];
   const twin = gedTwinMap(b.map || (typeof S === "object" && S.map && S.map.name) || "");
   if (twin && gt.id.startsWith("extra/gate_")) {
     const cpBtn = el("button", { id: "ged-copy-age", textContent: `Copy to ${twin.age}`, disabled: GED.busy || EM.busy, title: `Create an active copy of this wall gate, trigger zone, and guards on ${twin.to}` });
     cpBtn.addEventListener("click", () => { gedAddOff(); gedCopyToAge(gt); });
-    box.append(el("div", { style: "margin-top:4px" }, cpBtn));
+    const st = gedTwinStatus(gt, rec, twin);
+    const badge = st ? el("span", { id: "ged-copy-age-status", className: `dt-pill ${st.cls}`, textContent: st.label, title: st.title }) : null;
+    rows.push(gedProp("Age Twin", cpBtn, badge));
   }
-  gedHeldBox(gt, box, !!b.held);
-  gedCameraControls(gt, box);
+  const heldWrap = el("div", {});
+  gedHeldBox(gt, heldWrap, !!b.held);
+  rows.push(heldWrap);
+  box.append(gedSec("General", null, true, ...rows));
 }
 
 function gedHeldBox(gt, box, held) {
@@ -2476,29 +2648,31 @@ function gedControls(gt, box) {
   const banner = el("div", { id: "ged-zone-banner", className: "ged-zone-banner", style: "display:none" });
   banner.dataset.id = gt.id;
   box.append(banner);
-  box.append(el("div", { textContent: "Walls", style: "font-weight:600;margin-top:6px" }));
   const walls = gt.walls || [];
-  walls.forEach((w, i) => {
+  const wallRows = walls.map((w, i) => {
     const len = Math.hypot(w[1][0] - w[0][0], w[1][2] - w[0][2]);
-    const b = el("button", { className: "ged-rm", textContent: "Remove", disabled: walls.length <= 1 || GED.busy, title: walls.length <= 1 ? "A gate keeps at least one wall" : "Remove this wall" });
+    const b = el("button", { className: "ged-rm ged-icon-btn", textContent: "×", disabled: walls.length <= 1 || GED.busy, title: walls.length <= 1 ? "A gate keeps at least one wall" : "Remove this wall" });
     b.addEventListener("click", () => {
       if (walls.length <= 1) { GED.msg = "A gate keeps at least one wall."; emInfo(); return; }
       gedAddOff();
       gedRun(gt.id, { walls: walls.filter((_, j) => j !== i).map(gedCopy) }, `removed wall ${i + 1}`);
     });
     const pieces = Math.max(1, Math.ceil(len / 4));
-    box.append(el("div", {}, el("span", { textContent: `Wall ${i + 1}: ${len.toFixed(1)}m (${pieces} × 4m)  ` }), b));
+    return el("div", { className: "ged-wall-row" },
+      el("span", { textContent: `Wall ${i + 1} · ${len.toFixed(1)}m (${pieces} × 4m)` }),
+      b
+    );
   });
-  const a = el("button", { id: "ged-add", textContent: GED.add ? "Cancel add wall" : "Add wall", disabled: GED.busy, title: "Click the floor twice: the two ends of the new wall" });
+  const a = el("button", { id: "ged-add", textContent: GED.add ? "Cancel add wall" : "+ Add wall", disabled: GED.busy, title: "Click the floor twice: the two ends of the new wall" });
   a.addEventListener("click", () => {
     if (GED.add) { gedAddOff(); GED.msg = "Add wall cancelled."; } else { GED.add = { id: gt.id, p1: null }; GED.msg = "Click the first end of the new wall on the floor."; }
     emInfo(); touch();
   });
-  box.append(el("div", { style: "margin-top:4px" }, a));
+  box.append(gedSec("Walls", walls.length, true, ...wallRows, el("div", { className: "row", style: "margin-top:2px" }, a)));
   gedZoneControls(gt, box);
   if (GED.mode !== "silver") gedGuardControls(gt, box);
   gedDeleteControls(gt, box);
-  box.append(el("div", { id: "ged-msg", className: "soft", textContent: GED.msg || "Drag a white end to move a wall end. Drag inside the zone to move it, a square corner to resize it, or the round cyan handle to rotate it. Each change is saved when you let go." }));
+  box.append(el("div", { id: "ged-msg", className: "soft", style: "font-size:11px;margin-top:4px", textContent: GED.msg || "Drag wall ends or zone handles to edit; changes auto-save on release." }));
 }
 function gedEnsureSlot() {
   if (GED.host) {
@@ -2668,14 +2842,16 @@ function gedRefresh() {
   edit.replaceChildren();
   if (gt) {
     const isCustom = String(gt.id || "").startsWith("extra/gate_");
-    const head = el("div", { style: "font-weight:600;margin-top:8px;display:flex;align-items:center;flex-wrap:wrap;gap:4px" },
-      el("span", { textContent: `Gate ${gt.id.replace("extra/", "")}${gt.held ? " (held: not built yet)" : ""}` })
+    const head = el("div", { className: "ged-det-head" },
+      el("div", { className: "ged-det-title" },
+        el("span", { textContent: `Gate ${gt.id.replace("extra/", "")}${gt.held ? " (held)" : ""}` })
+      )
     );
     if (isCustom && GED.recs[gt.id]) {
       head.append(el("span", { id: "ged-autosave", className: "dt-pill ged-autosave-pill", textContent: "Auto-saved", title: "Every change saves straight to gates.json (Ctrl+Z undoes)" }));
     }
     edit.append(head);
-    if (typeof emOpens === "function") edit.append(el("div", { className: "soft", textContent: "Opens: " + emOpens(gt.opens) }));
+    if (typeof emOpens === "function") edit.append(el("div", { className: "ged-det-sub", textContent: "Opens: " + emOpens(gt.opens) }));
     const hv = el("div", { id: "em-gate-hover", className: "soft", textContent: typeof emHoverText === "function" ? emHoverText(EM.hover) : "", style: EM.hover ? "margin-top:2px" : "display:none;margin-top:2px" });
     hv.dataset.gid = gt.id;
     edit.append(hv);
