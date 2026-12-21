@@ -1,10 +1,10 @@
 {
-  "off extras pin a checks 357": "866bd3a8e35b93e840a920553ba719b299e20401956970117defffc58a5518b9",
-  "off extras pin b checks 357": "dc0ccde7f040ff3f8a3e9ada68c01556491d3aae3baff875713bdab2b9dc442a",
+  "off extras pin a checks 357": "0f7261d27d08a79578641b1263d52d26e3a35a04ee15417bbe5146696a6ddf83",
+  "off extras pin b checks 357": "a3c63b47548e2c6f4e072394247fbb2e23efaa25e746335224939fe17f31935c",
   "off plain pin a checks 357": "e154d04fcfc54803a2f9ea5f1dda010f8b5a35773f28f461e5e3b8524c6df99f",
   "off plain pin b checks 357": "72296f3c9666101af9501fbf7c579f574b414c9c999f30d3e2b0a93ddc6bbe04",
-  "random extras pin a checks 357": "6d9042b44a2ae5928177a86c1d14a66b111f01e1dc049dfa60715e6b8b7fbd2a",
-  "random extras pin b checks 357": "263e4c128050d97f7d8b06092c3a54e57dbc5bbe3fabaf3a003ba89215cb4469",
-  "random plain pin a checks 357": "e154d04fcfc54803a2f9ea5f1dda010f8b5a35773f28f461e5e3b8524c6df99f",
-  "random plain pin b checks 357": "ea940a935cc2c9206d7ef407850fd07bca4c5dc844e7e711d362f9ba725ef502"
+  "random extras pin a checks 357": "2564741fd9f64729862a6eac1987365316681e5b6db1c06d53efb63ec0742b82",
+  "random extras pin b checks 357": "aba776e897518361db8ae5a6b032170de0451c2d5565d6cb19821f7be1779ca2",
+  "random plain pin a checks 357": "61134fa3bb3b8ded1c93f8be44f7ee05478daabf21e89910324e494ef604ba97",
+  "random plain pin b checks 357": "4e6239c070bf770f22df5887b5173319277324060ded930921eefb32e312d0aa"
 }

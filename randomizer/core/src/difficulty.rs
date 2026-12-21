@@ -3,6 +3,7 @@ pub mod fireballs;
 pub mod gates;
 pub mod hook;
 pub mod hurt;
+pub mod invisible;
 pub mod backup;
 pub mod battle_bgm;
 pub mod bottle_notice;
@@ -95,6 +96,7 @@ pub const SIZES_HEALTH: &str = "enemy_sizes_health";
 pub const RANDOM_SIZES: &str = "random_enemy_sizes";
 pub const SIZES_NOTE: &str = "Enemies come in five sizes from tiny to giant: smaller ones are faster and weaker, bigger ones slower and tougher, and each size only appears where it has room.";
 pub const ONE_HIT: &str = "one_hit_bosses";
+pub const INVISIBLE: &str = "invisible_enemies";
 
 pub const HEALTH_NUM: u16 = 110;
 pub const DAMAGE_NUM: u16 = 111;
@@ -133,6 +135,7 @@ pub const SIZES_NUM: u16 = 145;
 pub const SIZES_HEALTH_NUM: u16 = 146;
 pub const RANDOM_SIZES_NUM: u16 = 621;
 pub const ONE_HIT_NUM: u16 = 214;
+pub const INVISIBLE_NUM: u16 = 603;
 
 pub const NORMAL: i64 = 100;
 pub const STAT_RANGE: (i64, i64) = (50, 500);
@@ -179,7 +182,9 @@ pub struct Opts {
     pub minibosses_anywhere: bool,
     pub random_sizes: bool,
     pub one_hit: bool,
+    pub visible: bool,
     pub forest_open: bool,
+    pub market_open: bool,
     pub shops: bool,
     pub mido_gone: bool,
     pub entrances: gates::Shuffle,
@@ -189,7 +194,7 @@ pub struct Opts {
 
 impl Default for Opts {
     fn default() -> Opts {
-        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: false, random_sizes: false, one_hit: false, fuses: false, mega_like: false, volvagia: false, forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off }
+        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: false, random_sizes: false, one_hit: false, visible: false, fuses: false, mega_like: false, volvagia: false, forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off }
     }
 }
 
@@ -211,7 +216,7 @@ impl Opts {
         if !self.gates {
             return Vec::new();
         }
-        gates::all().iter().filter(|g| !g.held &&gates::active(g, self.forest_open, self.mido_gone, self.entrances)).copied().collect()
+        gates::all().iter().filter(|g| !g.held && !(self.market_open && g.id == gates::MARKET_EXIT) && gates::active(g, self.forest_open, self.mido_gone, self.entrances)).copied().collect()
     }
 
     pub fn gates(&self) -> bool {
@@ -342,6 +347,9 @@ impl Opts {
         if self.fairy_helps {
             out.push("When you use a bottled fairy, or one revives you, every enemy and boss that is awake heals to full health too.".to_string());
         }
+        if self.visible {
+            out.push(invisible::NOTE.to_string());
+        }
         if self.random_sizes {
             out.push(SIZES_NOTE.to_string());
         }
@@ -357,6 +365,9 @@ impl Opts {
             }
             if let Some(n) = gates::shuffle_note(self.entrances) {
                 out.push(n);
+            }
+            if self.market_open && self.entrances != gates::Shuffle::Wide {
+                out.push("Because you start as an adult behind a closed Door of Time with Enemy Souls on, the ruined Market south entrance gate is left out so its guard cannot lock you inside.".to_string());
             }
         }
         out
@@ -398,8 +409,9 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
             false
         })
     };
-    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: flag(MINIBOSSES_ANYWHERE), random_sizes: flag(RANDOM_SIZES), one_hit: flag(ONE_HIT), fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off };
+    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: flag(MINIBOSSES_ANYWHERE), random_sizes: flag(RANDOM_SIZES), one_hit: flag(ONE_HIT), visible: false, fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off };
     let forest_open: bool = chosen(s.text(FOREST), bad).map(|t| t == "open").unwrap_or(true);
+    let market_open: bool = s.text(crate::start_age::SETTING).map(|t| t == "adult").unwrap_or(false) && s.text(crate::door_gate::SETTING).map(|t| t != crate::door_gate::OPEN).unwrap_or(false) && s.flag(crate::enemy_souls::SETTING).unwrap_or(false);
     let entrances: gates::Shuffle = chosen(s.text(ENTRANCES), bad).map(|t| gates::Shuffle::from_setting(t)).unwrap_or(gates::Shuffle::Wide);
     let shops: bool = chosen(s.text(crate::shops::plan::SETTING), bad).map(|t| t != "off").unwrap_or(false);
     let closed: bool = s.text(FOREST).map(|t| t == "closed").unwrap_or(true);
@@ -415,7 +427,8 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
     };
     let timers: i64 = chosen(s.text(timers::SETTING), bad).and_then(timers::percent).unwrap_or(NORMAL);
     let insanity: crate::slice::support::Mode = crate::enemy_insanity::plan::read(s, bad);
-    Opts { extra, mix, groups, timers, encounters: extra > 0, forest_open, mido_gone, entrances, shops, insanity, ..o }
+    let visible: bool = chosen(s.text(INVISIBLE), bad).is_some_and(|t| t == invisible::NONE);
+    Opts { extra, mix, groups, timers, encounters: extra > 0, forest_open, market_open, mido_gone, entrances, shops, insanity, visible, ..o }
 
 }
 
@@ -438,6 +451,22 @@ fn edit_entry(e: &Entry, o: &Opts) -> Res<Option<Vec<u8>>> {
         && let Some(s) = stats::stem(n, stats::LIFE_DIR, stats::LIFE_EXT)
     {
         return if stats::is_enemy(s) { stats::life(&e.data, o.health) } else { Ok(None) };
+    }
+    if n == stats::GANON_BOSS {
+        let m: i32 = stats::boss_life(stats::GANON_LIFE, o.health, o.one_hit);
+        return if m < stats::GANON_LIFE { stats::ganon_boss(&e.data, m) } else { Ok(None) };
+    }
+    if n == stats::GANON_FLY {
+        let m: i32 = stats::boss_life(stats::GANON_LIFE, o.health, o.one_hit);
+        return if m < stats::GANON_LIFE { stats::ganon_fly(&e.data, m) } else { Ok(None) };
+    }
+    if n == stats::KOTAKE_PARAM {
+        let m: i32 = stats::boss_life(stats::KOTAKE_LIFE, o.health, o.one_hit);
+        return if m != stats::KOTAKE_LIFE { stats::kotake_param(&e.data, m) } else { Ok(None) };
+    }
+    if n == stats::KOTAKE_MANAGER {
+        let m: i32 = stats::boss_life(stats::KOTAKE_LIFE, o.health, o.one_hit);
+        return if m != stats::KOTAKE_LIFE { stats::kotake_sync(&e.data, m) } else { Ok(None) };
     }
     if o.damage != NORMAL
         && let Some(s) = stats::stem(n, stats::ATTACK_DIR, stats::ATTACK_EXT)
@@ -700,8 +729,14 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     }
     let mut adds: Vec<enemy_plan::Add> = Vec::new();
     let mut puts: Vec<enemy_write::Put> = Vec::new();
+    if o.extra > 0 || (!gl.is_empty() && (o.mix.on() || !plando.is_empty())) {
+        let base: Vec<enemy_plan::Pick> = picked.iter().chain(gate.iter()).cloned().collect();
+        let ex: enemy_plan::Extras = enemy_plan::extras_with(seed, o.mix, o.extra, enemy_data::data()?, o.groups.as_deref(), &base)?;
+        notes.extend(ex.note());
+        notes.extend(ex.warn);
+        adds = ex.adds;
+    }
     if o.extra > 0 {
-        adds = enemy_plan::extras_with(seed, o.mix, o.extra, enemy_data::data()?, o.groups.as_deref())?;
         let (xs, placed): (Vec<Out>, usize) = {
             let seen = |p: &str| -> Option<Vec<u8>> { outs.iter().find(|x| x.path == p).map(|x| x.z.clone()).or_else(|| have(p)) };
             let (xs, ps, placed): (Vec<Out>, Vec<enemy_write::Put>, usize) = enemy_write::write_extras_put_with_notes(rf, &seen, &adds, notes)?;
@@ -751,7 +786,7 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     if let Some(st) = o.sizes()? {
         let ed: &enemy_data::Data = enemy_data::data()?;
         let wrote: Vec<enemy_plan::Pick> = gate.iter().filter(|p| size_puts.iter().any(|x| x.id == p.id)).cloned().collect();
-        let rs: Vec<size_place::Resize> = size_place::roll(seed, ed, st, &size_place::kinds_placed(ed, &picked, &wrote, &adds));
+        let rs: Vec<size_place::Resize> = size_place::roll(seed, ed, st, &size_place::kinds_placed(ed, &picked, &wrote, &adds), plando);
         let mut tl: size_place::Tally = size_place::Tally::default();
         step(rf, &mut outs, have, |rf, have| {
             let (x, n): (Vec<Out>, size_place::Tally) = size_place::stage(rf, have, ed, &rs, &size_puts)?;
@@ -1082,6 +1117,19 @@ mod tests {
     }
 
     #[test]
+    fn feat_invisible_enemies_none_reads_as_visible_and_notes_it_and_default_does_not() {
+        let mut bad: Vec<String> = Vec::new();
+        let mut s: Settings = Settings::default();
+        let o: Opts = read(&s, &mut bad);
+        assert!(bad.is_empty() && !o.visible);
+        assert!(!o.notes().iter().any(|n| n == invisible::NOTE));
+        s.set(INVISIBLE, Value::s(invisible::NONE)).unwrap();
+        let o: Opts = read(&s, &mut bad);
+        assert!(bad.is_empty() && o.visible);
+        assert_eq!(o.notes(), vec![invisible::NOTE.to_string()]);
+    }
+
+    #[test]
     fn the_size_setting_leaves_the_enemy_plan_alone_when_off_and_only_widens_it_when_on() {
         let off: Opts = Opts { mix: swap_mix::Mix::PureRandom, ..Opts::default() };
         let on: Opts = Opts { random_sizes: true, ..off.clone() };
@@ -1158,6 +1206,23 @@ mod tests {
         assert!(o.entrances == gates::Shuffle::Wide && !o.gates());
         let off: Opts = Opts { gates: false, ..Opts::default() };
         assert!(off.gate_list().is_empty() && !off.any() && off.notes().is_empty());
+    }
+
+    #[test]
+    fn bug_adult_behind_closed_door_with_enemy_souls_leaves_out_market_exit_gate() {
+        let mut s: Settings = Settings::default();
+        s.set(GATES, Value::Bool(true)).unwrap();
+        s.set(crate::start_age::SETTING, Value::s("adult")).unwrap();
+        s.set(crate::door_gate::SETTING, Value::s(crate::door_gate::SONG_ONLY)).unwrap();
+        s.set(crate::enemy_souls::SETTING, Value::Bool(true)).unwrap();
+        let mut bad: Vec<String> = Vec::new();
+        let o: Opts = read(&s, &mut bad);
+        assert!(bad.is_empty() && o.market_open);
+        assert!(o.gate_list().iter().all(|g| g.id != gates::MARKET_EXIT));
+        assert!(o.notes().iter().any(|n| n.contains("ruined Market south entrance gate")));
+        s.set(crate::door_gate::SETTING, Value::s(crate::door_gate::OPEN)).unwrap();
+        let open: Opts = read(&s, &mut bad);
+        assert!(!open.market_open && open.gate_list().iter().any(|g| g.id == gates::MARKET_EXIT));
     }
 
     #[test]
@@ -1680,7 +1745,8 @@ mod tests {
                 for e in &now {
                     let old: usize = sarc::get(&was, &e.name).map_or(0, |w| w.data.len());
                     if e.data.len() > old {
-                        assert!(hurt::is_grab(&e.name) && Byml::parse(&sarc::get(&was, &e.name).unwrap().data).unwrap().root.get(hurt::GRAB_KEY).is_none(), "{} grew in {}", x.path, e.name);
+                        let ok_grab: bool = hurt::is_grab(&e.name) && Byml::parse(&sarc::get(&was, &e.name).unwrap().data).unwrap().root.get(hurt::GRAB_KEY).is_none();
+                        assert!(ok_grab || e.name == stats::KOTAKE_PARAM, "{} grew in {}", x.path, e.name);
                         grab_added = true;
                     }
                 }
@@ -2512,6 +2578,128 @@ mod tests {
             let seed: String = format!("no_ammo_{i}");
             let g: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &s, &seed, &opts).unwrap_or_else(|e| panic!("{seed}: {e}"));
             assert!(!g.spheres.is_empty(), "{seed} had no playthrough spheres");
+        }
+    }
+
+    #[test]
+    fn bug_ganondorf_low_hp_threshold_deadlock() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let path: &str = "Pack/Actor/Enemy_DungeonBoss_Ganondorf.pack.zs";
+        assert!(!pack_files(&rf, &Opts::default()).unwrap().iter().any(|p| p == path));
+        let cases: [(Opts, i32, i32, f32); 4] = [
+            (Opts { one_hit: true, ..Opts::default() }, 1, 0, 100.0),
+            (Opts { health: stats::INSTA_KILL, ..Opts::default() }, 1, 0, 100.0),
+            (Opts { health: 50, ..Opts::default() }, 35, 5, 20.0),
+            (Opts { health: 200, ..Opts::default() }, 99, 12, 20.0),
+        ];
+        for (o, want_hp, want_unuse, want_pct) in cases {
+            assert!(pack_files(&rf, &o).unwrap().iter().any(|p| p == path));
+            let out: Out = pack_out(&mut rf, &none, path, &o).unwrap().unwrap();
+            let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&out.z).unwrap()).unwrap();
+            let life_e: &Entry = sarc::get(&es, "Life/LifeParameters/Enemy_DungeonBoss_Ganondorf.game__life__LifeParameters.bgyml").unwrap();
+            let hp: i32 = match Byml::parse(&life_e.data).unwrap().root.get("MaxLife") {
+                Some(Node::I32(v)) => *v,
+                _ => panic!("missing MaxLife"),
+            };
+            assert_eq!(hp, want_hp, "opts={o:?}");
+            let boss_e: &Entry = sarc::get(&es, "Game/DungeonBossCommonParam/Enemy_DungeonBoss_Ganondorf.game__enemy__DungeonBossCommonParam.bgyml").unwrap();
+            let boss_y: Byml = Byml::parse(&boss_e.data).unwrap();
+            let ct: &Node = boss_y.root.get("ChanceTimeParameters").unwrap();
+            for key in ["Default", "Final"] {
+                let u: i32 = match ct.get(key).unwrap().get("AdditionalChanceTimeUnuseDamage") {
+                    Some(Node::I32(v)) => *v,
+                    _ => panic!("missing AdditionalChanceTimeUnuseDamage in {key}"),
+                };
+                assert_eq!(u, want_unuse, "{key} opts={o:?}");
+                assert!(u < hp, "{key} unuse {u} >= hp {hp}");
+            }
+            let fly_e: &Entry = sarc::get(&es, "Game/BSA/ActionVerbContainerSelector/Enemy_DungeonBoss_Ganondorf_FlyingBattle_SecoundHalf.game__bsa__ActionVerbContainerSelector.bgyml").unwrap();
+            let fly_y: Byml = Byml::parse(&fly_e.data).unwrap();
+            let c2: &Node = &fly_y.root.get("ActionVerbContainers").unwrap().as_arr().unwrap()[2];
+            let pct: f32 = match c2.get("PickConditions").unwrap().as_arr().unwrap()[0].get("LifePercent") {
+                Some(Node::F32(v)) => *v,
+                _ => panic!("missing LifePercent"),
+            };
+            assert_eq!(pct, want_pct, "opts={o:?}");
+            let trigger_pct: f32 = ((want_unuse + 2).min(hp) as f32 / hp as f32) * 100.0;
+            assert!(trigger_pct <= pct, "trigger {trigger_pct}% > LifePercent {pct}% for opts={o:?}");
+        }
+    }
+
+    #[test]
+    fn bug_kotake_koume_confusion_anime_and_sync_life() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let kotake_p: &str = "Pack/Actor/Enemy_DungeonBoss_Kotake.pack.zs";
+        let koume_p: &str = "Pack/Actor/Enemy_DungeonBoss_Koume.pack.zs";
+        let mgr_p: &str = "Pack/Actor/Enemy_KotakeKoumeBattleManager.pack.zs";
+        let off_files: Vec<String> = pack_files(&rf, &Opts::default()).unwrap();
+        for p in [kotake_p, koume_p, mgr_p] {
+            assert!(!off_files.iter().any(|x| x == p));
+        }
+        let param_name: &str = "Game/KotakeParam/Enemy_DungeonBoss_Kotake.game__enemy__KotakeParam.bgyml";
+        let mgr_name: &str = "Component/Blackboard/BlackboardParamTable/Enemy_KotakeKoumeBattleManager.engine__component__BlackboardParamTable.bgyml";
+        let cases: [(Opts, i32); 4] = [
+            (Opts { one_hit: true, ..Opts::default() }, 1),
+            (Opts { health: stats::INSTA_KILL, ..Opts::default() }, 1),
+            (Opts { health: 50, ..Opts::default() }, 6),
+            (Opts { health: 200, ..Opts::default() }, 24),
+        ];
+        for (o, want_hp) in cases {
+            let files: Vec<String> = pack_files(&rf, &o).unwrap();
+            for p in [kotake_p, koume_p, mgr_p] {
+                assert!(files.iter().any(|x| x == p));
+            }
+            for p in [kotake_p, koume_p] {
+                let out: Out = pack_out(&mut rf, &none, p, &o).unwrap().unwrap();
+                let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&out.z).unwrap()).unwrap();
+                let pe: &Entry = sarc::get(&es, param_name).unwrap();
+                let y: Byml = Byml::parse(&pe.data).unwrap();
+                let arr: &[Node] = y.root.get("ConfusionAnimeParam").unwrap().as_arr().unwrap();
+                assert_eq!(arr.len(), want_hp as usize, "{p} opts={o:?}");
+                for (i, item) in arr.iter().enumerate() {
+                    let hp: i32 = (i + 1) as i32;
+                    assert_eq!(item.get("Life"), Some(&Node::I32(hp)), "{p} hp={hp} opts={o:?}");
+                    if want_hp <= 4 {
+                        assert!(item.get("IsFakeAnime").is_none());
+                        assert!(item.get("AttackerProvokeStartFrame").is_none());
+                        assert!(item.get("FollowerProvokeEndFrame").is_none());
+                    } else if hp <= want_hp / 3 {
+                        assert_eq!(item.get("IsFakeAnime"), Some(&Node::Bool(true)));
+                        assert_eq!(item.get("AttackerProvokeStartFrame"), Some(&Node::F32(180.0)));
+                        assert_eq!(item.get("FollowerProvokeEndFrame"), Some(&Node::F32(300.0)));
+                    } else if hp <= (2 * want_hp) / 3 {
+                        assert!(item.get("IsFakeAnime").is_none());
+                        assert_eq!(item.get("AttackerProvokeStartFrame"), Some(&Node::F32(180.0)));
+                        assert!(item.get("FollowerProvokeEndFrame").is_none());
+                    } else {
+                        assert!(item.get("IsFakeAnime").is_none());
+                        assert!(item.get("AttackerProvokeStartFrame").is_none());
+                        assert!(item.get("FollowerProvokeEndFrame").is_none());
+                    }
+                }
+                if want_hp == 24 {
+                    let mut rst: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();
+                    let before: u32 = rst.get(param_name).unwrap();
+                    let grown: usize = crate::staging::grow_out(&mut rf, &mut rst, &out).unwrap();
+                    assert!(grown >= 1, "{p} expected RSTB growth");
+                    assert!(rst.get(param_name).unwrap() > before, "{p} inner KotakeParam RSTB did not grow");
+                }
+            }
+            let mgr_out: Out = pack_out(&mut rf, &none, mgr_p, &o).unwrap().unwrap();
+            let mgr_es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&mgr_out.z).unwrap()).unwrap();
+            let mgr_e: &Entry = sarc::get(&mgr_es, mgr_name).unwrap();
+            let mgr_y: Byml = Byml::parse(&mgr_e.data).unwrap();
+            let s32s: &[Node] = mgr_y.root.get("BlackboardParamS32Array").unwrap().as_arr().unwrap();
+            let sync: &Node = s32s.iter().find(|x| x.get("BBKey").and_then(Node::as_str) == Some("SyncLife")).unwrap();
+            assert_eq!(sync.get("InitVal"), Some(&Node::I32(want_hp)), "SyncLife opts={o:?}");
         }
     }
 }

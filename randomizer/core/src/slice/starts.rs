@@ -72,5 +72,8 @@ pub fn rebuild(d: &Data, seed: &SeedFile) -> Res<(World, Placement)> {
         };
         place.put(l, i);
     }
+    if let Some(h) = p.triforce {
+        crate::triforce::gift_key(&w, h, &mut place)?;
+    }
     Ok((w, place))
 }

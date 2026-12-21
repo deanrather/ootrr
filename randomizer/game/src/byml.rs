@@ -23,6 +23,7 @@ pub enum Node {
     Bin(Vec<u8>),
     Arr(Vec<Node>),
     Map(Vec<(String, Node)>),
+    Hash(Vec<(u32, Node)>),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -177,6 +178,23 @@ impl<'a> Rd<'a> {
         self.spend(NODE_COST)?;
         let o: usize = v as usize;
         match t {
+            HASH_MAP if self.skip => Ok(Node::Null),
+            HASH_MAP => {
+                if self.bytes(o, 1)?[0] != HASH_MAP {
+                    return Err(Error::Format("byml: bad hash map"));
+                }
+                let n: usize = self.num(o + 1, 3)? as usize;
+                let to: usize = o + 4 + 8 * n;
+                let tys: &[u8] = self.bytes(to, n)?;
+                let mut out: Vec<(u32, Node)> = Vec::with_capacity(n.min(65536));
+                for (i, ty) in tys.iter().enumerate() {
+                    let p: usize = o + 4 + 8 * i;
+                    let k: u32 = self.num(p, 4)?;
+                    let s: u32 = self.num(p + 4, 4)?;
+                    out.push((k, self.node(*ty, s, d + 1)?));
+                }
+                Ok(Node::Hash(out))
+            }
             0xA0 => {
                 let s: &String = self
                     .strs
@@ -233,7 +251,6 @@ impl<'a> Rd<'a> {
             0xD5 => Ok(Node::U64(self.wide(o)?)),
             0xD6 => Ok(Node::F64(f64::from_bits(self.wide(o)?))),
             0xFF => Ok(Node::Null),
-            HASH_MAP if self.skip => Ok(Node::Null),
             _ => Err(Error::Msg(format!("byml: unsupported node type 0x{t:02X}"))),
         }
     }
@@ -281,6 +298,11 @@ fn gather(n: &Node, out: &mut Vec<(u8, u64)>) {
         Node::Map(m) => {
             for i in order(m) {
                 gather(&m[i].1, out);
+            }
+        }
+        Node::Hash(m) => {
+            for (_, v) in m {
+                gather(v, out);
             }
         }
         _ => {}
@@ -343,6 +365,15 @@ fn ident(n: &Node, out: &mut Vec<u8>, ids: &mut Ids) {
             }
             ids.close(n, key, 0xC1, out);
         }
+        Node::Hash(m) => {
+            let mut key: Vec<u8> = vec![0x20];
+            key.extend_from_slice(&(m.len() as u32).to_le_bytes());
+            for e in m {
+                key.extend_from_slice(&e.0.to_le_bytes());
+                ident(&e.1, &mut key, ids);
+            }
+            ids.close(n, key, 0x20, out);
+        }
     }
 }
 
@@ -375,6 +406,11 @@ fn collect<'a>(n: &'a Node, keys: &mut BTreeSet<&'a str>, strs: &mut BTreeSet<&'
         Node::Map(m) => {
             for (k, v) in m {
                 keys.insert(k);
+                collect(v, keys, strs);
+            }
+        }
+        Node::Hash(m) => {
+            for (_, v) in m {
                 collect(v, keys, strs);
             }
         }
@@ -543,6 +579,38 @@ impl Wr<'_> {
                 }
                 Ok((0xC1, at as u32))
             }
+            Node::Hash(m) => {
+                let mut es: Vec<&(u32, Node)> = m.iter().collect();
+                es.sort_by_key(|e| e.0);
+                if es.windows(2).any(|w| w[0].0 == w[1].0) {
+                    return Err(Error::Format("byml: duplicate hash key"));
+                }
+                let id: u32 = self.id(n)?;
+                if let Some(at) = self.seen.get(&id) {
+                    return Ok((0x20, *at));
+                }
+                self.pad4();
+                let at: usize = self.out.len();
+                self.seen.insert(id, at as u32);
+                self.out.push(0x20);
+                self.p24(es.len() as u32);
+                let slots: usize = self.out.len();
+                for _ in &es {
+                    self.p32(0);
+                    self.p32(0);
+                }
+                let tys: usize = self.out.len();
+                self.out.extend(std::iter::repeat_n(0u8, es.len()));
+                self.pad4();
+                for (i, e) in es.iter().enumerate() {
+                    let (t, v): (u8, u32) = self.emit(&e.1)?;
+                    let p: usize = slots + 8 * i;
+                    self.set32(p, e.0);
+                    self.set32(p + 4, v);
+                    self.out[tys + i] = t;
+                }
+                Ok((0x20, at as u32))
+            }
         }
     }
 }
@@ -707,6 +775,49 @@ mod tests {
     fn duplicate_keys_are_rejected() {
         let a: Byml = Byml {
             root: Node::Map(vec![("a".into(), Node::I32(1)), ("a".into(), Node::I32(2))]),
+            version: 7,
+            big: false,
+        };
+        assert!(a.write().is_err());
+    }
+
+    #[test]
+    fn hash_map_round_trips_both_byte_orders() {
+        let sorted: Node = Node::Map(vec![
+            ("h".into(), Node::Hash(vec![
+                (0x0000_0010, Node::I32(-7)),
+                (0x1234_5678, s("val")),
+                (0xDEAD_BEEF, Node::U64(0x1122_3344_5566_7788)),
+                (0xFFFF_FFFE, Node::Arr(vec![Node::Bool(true), Node::Null])),
+            ])),
+            ("n".into(), Node::U32(9)),
+        ]);
+        let unsorted: Node = Node::Map(vec![
+            ("h".into(), Node::Hash(vec![
+                (0xDEAD_BEEF, Node::U64(0x1122_3344_5566_7788)),
+                (0x0000_0010, Node::I32(-7)),
+                (0xFFFF_FFFE, Node::Arr(vec![Node::Bool(true), Node::Null])),
+                (0x1234_5678, s("val")),
+            ])),
+            ("n".into(), Node::U32(9)),
+        ]);
+        for big in [false, true] {
+            let a: Byml = Byml { root: sorted.clone(), version: 7, big };
+            let b: Vec<u8> = a.write().unwrap();
+            assert_eq!(Byml::parse(&b).unwrap(), a);
+            assert_eq!(Byml::parse(&b).unwrap().write().unwrap(), b);
+            let u: Byml = Byml { root: unsorted.clone(), version: 7, big };
+            assert_eq!(u.write().unwrap(), b);
+            let v: Node = Byml::view(&b).unwrap();
+            assert_eq!(v.get("h"), Some(&Node::Null));
+            assert_eq!(v.get("n"), Some(&Node::U32(9)));
+        }
+    }
+
+    #[test]
+    fn duplicate_hash_keys_are_rejected() {
+        let a: Byml = Byml {
+            root: Node::Hash(vec![(42, Node::I32(1)), (42, Node::I32(2))]),
             version: 7,
             big: false,
         };

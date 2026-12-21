@@ -122,9 +122,12 @@ mod tests {
         let vanilla: crate::byml::Byml = rf.read_byml(crate::chest_slot::LIST).unwrap();
         let bools = |y: &crate::byml::Byml| -> Vec<crate::byml::Node> { y.root.get("Data").and_then(|x| x.get("Bool")).and_then(crate::byml::Node::as_arr).unwrap().to_vec() };
         let (new, old): (Vec<crate::byml::Node>, Vec<crate::byml::Node>) = (bools(&list), bools(&vanilla));
-        assert_eq!(new.len(), old.len() + 1);
-        let row: crate::byml::Node = crate::ap::saved::row(crate::enemy_souls::souls::GOLD[0].flag);
-        assert_eq!(new.iter().filter(|n| **n == row).count(), 1);
+        // The soul's flag, and the one of Biggoron's gift that every seed adds.
+        assert_eq!(new.len(), old.len() + 2);
+        for name in [crate::enemy_souls::souls::GOLD[0].flag, crate::open_world::trade::GIVEN] {
+            let row: crate::byml::Node = crate::ap::saved::row(name);
+            assert_eq!(new.iter().filter(|n| **n == row).count(), 1, "{name}");
+        }
         assert!(!new.iter().any(|n| crate::enemy_souls::souls::flags(true).iter().any(|f| *n == crate::ap::saved::row(f))), "enemy soul flags stay out with Enemy Souls off");
         assert!(b.report.contains(ITEM), "{}", b.report);
         let spots: std::collections::BTreeMap<u64, Vec<String>> = crate::difficulty::gold_presence::spots(&d).unwrap();
