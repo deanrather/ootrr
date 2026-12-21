@@ -1286,11 +1286,11 @@ mod tests {
             let mob_n: usize = acts.iter().filter(|x| x.get("Gyaml").and_then(Node::as_str) == Some(crate::custom_enemies::dead_hand::MOB_CLASS)).count();
             assert_eq!(mob_n, if mp.is_host { mp.dead_hands as usize } else { 0 }, "{static_path}");
             let bgms: Vec<&Node> = acts.iter().filter(|x| x.get("Gyaml").and_then(Node::as_str).is_some_and(|g| g.starts_with(dynamic::BGM_PREFIX))).collect();
-            assert_eq!(bgms.len(), 1, "{static_path}");
+            let want_bgms: usize = if mp.map.starts_with("HyruleField") { 4 } else { 1 };
+            assert_eq!(bgms.len(), want_bgms, "{static_path}");
             assert!(bgms[0].get("Scale").is_none(), "{static_path} bgm should not have Scale");
             let bgm_links: &[Node] = bgms[0].get("Links").and_then(Node::as_arr).unwrap();
-            let want_links: usize = if mp.map.starts_with("HyruleField") { 4 } else { 1 };
-            assert_eq!(bgm_links.len(), want_links, "{static_path} bgm links");
+            assert_eq!(bgm_links.len(), 1, "{static_path} bgm links");
             let area_dst: u64 = match bgm_links[0].get("Dst") {
                 Some(Node::U64(v)) => *v,
                 other => panic!("{static_path} bgm link Dst: {other:?}"),

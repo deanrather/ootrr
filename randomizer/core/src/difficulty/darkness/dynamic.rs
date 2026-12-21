@@ -420,7 +420,7 @@ fn trigger_riddle(a: &mut Ainb, seed: &str, riddle_type: i32, from: usize, plug:
 struct WiredIds {
     mobs: Vec<(String, Vec<String>)>,
     extra_hands: Vec<String>,
-    bgm: String,
+    bgms: Vec<String>,
 }
 
 fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds) -> Res<()> {
@@ -657,14 +657,16 @@ fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds) -> Res<()> {
             false,
         )?;
     }
-    simple_actor_node(
-        a,
-        &ids.bgm,
-        &format!("{SEED} {map} bgm"),
-        cursed,
-        Some(cleared),
-        false,
-    )?;
+    for (i, bgm_id) in ids.bgms.iter().enumerate() {
+        simple_actor_node(
+            a,
+            bgm_id,
+            &format!("{SEED} {map} bgm {i}"),
+            cursed,
+            Some(cleared),
+            false,
+        )?;
+    }
     let bad: Vec<String> = audit(a);
     if !bad.is_empty() {
         return Err(E::Msg(format!("extra darkness: logic graph for {map} failed audit: {}", bad.join(", "))));
@@ -745,34 +747,32 @@ pub fn stage_all(rf: &mut Romfs, have: Have, plan: &DarknessPlan) -> Res<Vec<Out
         }
 
         let bgm_gyaml: String = bgm_actor_name(&mp.bgm);
-        let bgm_h: u64 = next_hash(&raws, &mut taken_h, &format!("{SEED} {map} bgm"));
-        let bgm_id: String = id_for(&bgm_gyaml, &format!("{SEED} {map} bgm id"), &taken_id);
-        taken_id.push(bgm_id.clone());
-        let area_spots: Vec<[f32; 3]> = if map.starts_with("HyruleField") {
+        let bgm_spots: Vec<[f32; 3]> = if map.starts_with("HyruleField") {
             vec![
                 bgm_pos,
-                [-280.0, 140.0, 200.0],
+                [-250.0, 130.0, 400.0],
                 [0.0, 150.0, 350.0],
                 [0.0, 150.0, -300.0],
             ]
         } else {
             vec![bgm_pos]
         };
-        let mut area_nodes: Vec<Node> = Vec::with_capacity(area_spots.len());
-        let mut bgm_links: Vec<Node> = Vec::with_capacity(area_spots.len());
-        for (idx, pos) in area_spots.iter().enumerate() {
+        let mut bgm_ids: Vec<String> = Vec::with_capacity(bgm_spots.len());
+        let acts: &mut Vec<Node> = ensure_list(&mut ys, "Actors")?;
+        for (idx, pos) in bgm_spots.iter().enumerate() {
             let area_h: u64 = next_hash(&raws, &mut taken_h, &format!("{SEED} {map} bgm area {idx}"));
             let mut area_node: Node = actor("Area", area_h, *pos, [0.0; 3]);
             area_node.set("Scale", floats(BGM_SCALE));
-            area_nodes.push(area_node);
-            bgm_links.push(ref_link(bgm_h, area_h));
+            let bgm_h: u64 = next_hash(&raws, &mut taken_h, &format!("{SEED} {map} bgm {idx}"));
+            let bgm_id: String = id_for(&bgm_gyaml, &format!("{SEED} {map} bgm id {idx}"), &taken_id);
+            taken_id.push(bgm_id.clone());
+            let mut bgm_node: Node = actor(&bgm_gyaml, bgm_h, *pos, [0.0; 3]);
+            bgm_node.set("Links", Node::Arr(vec![ref_link(bgm_h, area_h)]));
+            acts.push(area_node);
+            acts.push(bgm_node);
+            refs.push(link(&bgm_id, bgm_h));
+            bgm_ids.push(bgm_id);
         }
-        let mut bgm_node: Node = actor(&bgm_gyaml, bgm_h, bgm_pos, [0.0; 3]);
-        bgm_node.set("Links", Node::Arr(bgm_links));
-        let acts: &mut Vec<Node> = ensure_list(&mut ys, "Actors")?;
-        acts.extend(area_nodes);
-        acts.push(bgm_node);
-        refs.push(link(&bgm_id, bgm_h));
 
         let (module_path, graph_path): (String, String) = logic_paths(map);
         let grp_h: u64 = next_hash(&raws, &mut taken_h, &format!("{SEED} {map} group"));
@@ -796,7 +796,7 @@ pub fn stage_all(rf: &mut Romfs, have: Have, plan: &DarknessPlan) -> Res<Vec<Out
         let ids: WiredIds = WiredIds {
             mobs: mob_ids,
             extra_hands: extra_hand_ids,
-            bgm: bgm_id,
+            bgms: bgm_ids,
         };
         wire_logic(&mut a, mp, &ids)?;
         let graph_bytes: Vec<u8> = a.write()?;

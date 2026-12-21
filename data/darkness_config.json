@@ -30,8 +30,8 @@
       "specular": 0.0,
       "cubemap": 0.05,
       "fieldobj": 0.1,
-      "vfog1emission": 0.05,
-      "vfog2emission": 0.05
+      "vfog1emissioncolor": 0.1,
+      "vfog2emissioncolor": 0.1
     }
   },
   "areas": {
@@ -152,8 +152,8 @@
         "specular": 0.0,
         "cubemap": 0.05,
         "fieldobj": 0.1,
-        "vfog1emission": 0.05,
-        "vfog2emission": 0.05
+        "vfog1emissioncolor": 0.1,
+        "vfog2emissioncolor": 0.1
       },
       "tier_overrides": {},
       "palette_overrides": {}
