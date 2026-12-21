@@ -37,6 +37,7 @@ pub const MARK: &str = "OOTRRFairyCutscene";
 
 const ACTOR_LINK: &str = "game::actor::ActorLinkBase";
 const DMG_QUERY: &str = "QueryGetLastExternalDamageData";
+const IS_TARGET_AFF: &str = "QueryAffiliationIsTargetAffiliation";
 const ACTOR_NAME: &str = "QueryGenericGetActorName";
 const SET_BOOL: &str = "OneShotSetNonStructGameDataBool";
 const GET_BOOL: &str = "QueryGetNonStructGameDataBool";
@@ -182,7 +183,7 @@ pub fn patch_predie(raw: &[u8]) -> Res<Vec<u8>> {
     let dmg: usize = a.add_node(
         &Spec::query(DMG_QUERY, "ootrr fairy killer dmg")
             .idle(0, "DamageAttr", 0i32.to_le_bytes().to_vec())
-            .spare(0, "AttackerAffiliation")
+            .out(0, "AttackerAffiliation")
             .spare(0, "DamageIntensity")
             .spare(0, "DamageRepresentativeActorLastAffiliation")
             .spare(0, "KnockbackIntensity")
@@ -196,6 +197,7 @@ pub fn patch_predie(raw: &[u8]) -> Res<Vec<u8>> {
             .spare(4, "DamagePos")
             .out_ptr("AttackerActorLink", ACTOR_LINK),
     )?;
+    let is_enemy: usize = a.add_node(&Spec::query(IS_TARGET_AFF, "ootrr fairy killer is enemy").linked(0, "Affiliation", dmg, 0).out(1, "IsTarget"))?;
     let info: usize = a.add_node(
         &Spec::query(ACTOR_NAME, "ootrr fairy killer name")
             .linked_ptr("Actor", ACTOR_LINK, dmg)
@@ -211,7 +213,7 @@ pub fn patch_predie(raw: &[u8]) -> Res<Vec<u8>> {
             .prop(1, "ExecuteEveryFrame", flag(false))
             .constant(0, "GameDataIndex", (-1i32).to_le_bytes().to_vec())
             .linked(1, "Value", dmg, 3)
-            .constant(3, "GameDataFullName", valid_key),
+            .constant(3, "GameDataFullName", valid_key.clone()),
     )?;
     let set_name: usize = a.add_node(
         &Spec::node(SET_STR, "ootrr fairy killer actor name")
@@ -235,9 +237,17 @@ pub fn patch_predie(raw: &[u8]) -> Res<Vec<u8>> {
             .kid(set_name, "")
             .kid(set_pos, ""),
     )?;
+    let clear_valid: usize = a.add_node(
+        &Spec::node(SET_BOOL, "ootrr fairy killer not enemy")
+            .prop(1, "ExecuteEveryFrame", flag(false))
+            .constant(0, "GameDataIndex", (-1i32).to_le_bytes().to_vec())
+            .constant(1, "Value", flag(false))
+            .constant(3, "GameDataFullName", valid_key),
+    )?;
+    let check_enemy: usize = a.add_node(&switch("ootrr fairy killer enemy check", is_enemy, save, clear_valid))?;
     let at: usize = a.params[root].pl[2][0] as usize;
     let empty: u32 = a.pool.add("");
-    a.params[root].add_plug(2, at, Plug { a: save as u32, b: empty, extra: Vec::new() })?;
+    a.params[root].add_plug(2, at, Plug { a: check_enemy as u32, b: empty, extra: Vec::new() })?;
     let bad: Vec<String> = audit(&a);
     if !bad.is_empty() {
         return Err(E::Msg(format!("fairy cutscene predie: {}", bad.join("; "))));
@@ -685,7 +695,7 @@ mod tests {
                 let a: Ainb = Ainb::parse(raw).unwrap();
                 assert!(audit(&a).is_empty(), "{pack} {graph} audit failed");
                 let txt: String = show(&a);
-                assert!(txt.contains(DMG_QUERY) && txt.contains(ACTOR_NAME) && txt.contains(TARGET_VALID) && txt.contains(TARGET_NAME) && txt.contains(TARGET_POS));
+                assert!(txt.contains(DMG_QUERY) && txt.contains(IS_TARGET_AFF) && txt.contains(ACTOR_NAME) && txt.contains(TARGET_VALID) && txt.contains(TARGET_NAME) && txt.contains(TARGET_POS));
                 assert!(patch_predie(raw).is_err(), "{graph} double patch refused");
             }
             predie_copies.push(sarc::get(&es, PREDIE_GRAPH).unwrap().data.clone());
