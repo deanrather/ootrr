@@ -695,7 +695,7 @@ pub fn stage_all(rf: &mut Romfs, have: Have, plan: &DarknessPlan) -> Res<Vec<Out
         let mut refs: Vec<Node> = Vec::new();
         let mut mob_ids: Vec<(String, Vec<String>)> = Vec::new();
         let mut extra_hand_ids: Vec<String> = Vec::new();
-        let mut bgm_pos: [f32; 3] = DEFAULT_BGM_POS;
+        let bgm_pos: [f32; 3] = DEFAULT_BGM_POS;
 
         if mp.is_host {
             let mob_n: usize = mp.dead_hands as usize;
@@ -704,9 +704,6 @@ pub fn stage_all(rf: &mut Romfs, have: Have, plan: &DarknessPlan) -> Res<Vec<Out
             let max_by_budget: usize = (budget_left / HAND_JOINTS) as usize;
             let want_hands: usize = (mp.hands.max_active as usize).min(max_by_budget);
             let (mob_spots, hand_spots): (Vec<Spot>, Vec<Spot>) = pick_spots(ed, map, mob_n, want_hands)?;
-            if let Some(first) = mob_spots.first() {
-                bgm_pos = first.pos;
-            }
             for (i, spot) in mob_spots.iter().enumerate() {
                 let (body, hands): (Node, Vec<Node>) =
                     mob_nodes(spot, &raws, &mut taken_h, &format!("{SEED} {map} mob {i}"));
@@ -748,16 +745,32 @@ pub fn stage_all(rf: &mut Romfs, have: Have, plan: &DarknessPlan) -> Res<Vec<Out
         }
 
         let bgm_gyaml: String = bgm_actor_name(&mp.bgm);
-        let area_h: u64 = next_hash(&raws, &mut taken_h, &format!("{SEED} {map} bgm area"));
-        let mut area_node: Node = actor("Area", area_h, bgm_pos, [0.0; 3]);
-        area_node.set("Scale", floats(BGM_SCALE));
         let bgm_h: u64 = next_hash(&raws, &mut taken_h, &format!("{SEED} {map} bgm"));
         let bgm_id: String = id_for(&bgm_gyaml, &format!("{SEED} {map} bgm id"), &taken_id);
         taken_id.push(bgm_id.clone());
+        let area_spots: Vec<[f32; 3]> = if map.starts_with("HyruleField") {
+            vec![
+                bgm_pos,
+                [-280.0, 140.0, 200.0],
+                [0.0, 150.0, 350.0],
+                [0.0, 150.0, -300.0],
+            ]
+        } else {
+            vec![bgm_pos]
+        };
+        let mut area_nodes: Vec<Node> = Vec::with_capacity(area_spots.len());
+        let mut bgm_links: Vec<Node> = Vec::with_capacity(area_spots.len());
+        for (idx, pos) in area_spots.iter().enumerate() {
+            let area_h: u64 = next_hash(&raws, &mut taken_h, &format!("{SEED} {map} bgm area {idx}"));
+            let mut area_node: Node = actor("Area", area_h, *pos, [0.0; 3]);
+            area_node.set("Scale", floats(BGM_SCALE));
+            area_nodes.push(area_node);
+            bgm_links.push(ref_link(bgm_h, area_h));
+        }
         let mut bgm_node: Node = actor(&bgm_gyaml, bgm_h, bgm_pos, [0.0; 3]);
-        bgm_node.set("Links", Node::Arr(vec![ref_link(bgm_h, area_h)]));
+        bgm_node.set("Links", Node::Arr(bgm_links));
         let acts: &mut Vec<Node> = ensure_list(&mut ys, "Actors")?;
-        acts.push(area_node);
+        acts.extend(area_nodes);
         acts.push(bgm_node);
         refs.push(link(&bgm_id, bgm_h));
 
@@ -811,7 +824,7 @@ fn build_bgm_pack(base: &[Entry], class: &str, track: &str) -> Res<Vec<Entry>> {
             ("AreaBgmName".to_string(), Node::Str(track.to_string())),
             ("AreaBgmNameHash".to_string(), Node::U32(murmur3_32(track.as_bytes(), 0))),
             ("IsIndoorBgm".to_string(), Node::Bool(false)),
-            ("Priority".to_string(), Node::F32(0.9)),
+            ("Priority".to_string(), Node::F32(2.0)),
         ]),
         version: 7,
         big: false,

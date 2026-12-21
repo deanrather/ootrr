@@ -1215,9 +1215,9 @@ mod tests {
         assert_eq!(s_byml.root.get("DirectionalLightBounceScale"), Some(&Node::F32(0.15)));
         assert_eq!(s_byml.root.get("SkyLightBounceScale"), Some(&Node::F32(0.15)));
         assert_eq!(s_byml.root.get("SkyLightAdhocScale"), Some(&Node::F32(0.15)));
-        assert_eq!(s_byml.root.get("VolumeFogProbeBakeLightScale"), Some(&Node::F32(0.08)));
-        assert_eq!(s_byml.root.get("SpecularIntensity"), Some(&Node::F32(0.05)));
-        assert_eq!(s_byml.root.get("SkyCubeMapCoef"), Some(&Node::F32(0.05)));
+        assert_eq!(s_byml.root.get("VolumeFogProbeBakeLightScale"), Some(&Node::F32(0.05)));
+        assert_eq!(s_byml.root.get("SpecularIntensity"), Some(&Node::F32(0.0)));
+        assert_eq!(s_byml.root.get("SkyCubeMapCoef"), Some(&Node::F32(0.0)));
         assert_eq!(s_byml.root.get("SubCharaLightIntensity"), Some(&Node::F32(0.15)));
         assert_eq!(s_byml.root.get("VolumeFogProbeSkyLightScale"), Some(&Node::F32(0.2)));
         assert_eq!(s_byml.root.get("VolumeFogProbeBounceLightScale"), Some(&Node::F32(0.2)));
@@ -1289,7 +1289,8 @@ mod tests {
             assert_eq!(bgms.len(), 1, "{static_path}");
             assert!(bgms[0].get("Scale").is_none(), "{static_path} bgm should not have Scale");
             let bgm_links: &[Node] = bgms[0].get("Links").and_then(Node::as_arr).unwrap();
-            assert_eq!(bgm_links.len(), 1, "{static_path} bgm links");
+            let want_links: usize = if mp.map.starts_with("HyruleField") { 4 } else { 1 };
+            assert_eq!(bgm_links.len(), want_links, "{static_path} bgm links");
             let area_dst: u64 = match bgm_links[0].get("Dst") {
                 Some(Node::U64(v)) => *v,
                 other => panic!("{static_path} bgm link Dst: {other:?}"),

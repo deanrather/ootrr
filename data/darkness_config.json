@@ -26,13 +26,12 @@
       "skyadhoc": 0.15,
       "vfogmainlight": 0.25,
       "fogcolor": 0.2,
-      "vfogbake": 0.08,
-      "specular": 0.05,
-      "cubemap": 0.08,
-      "bakeexp": 0.0,
-      "fieldobj": 0.15,
-      "vfog1emission": 0.15,
-      "vfog2emission": 0.1
+      "vfogbake": 0.05,
+      "specular": 0.0,
+      "cubemap": 0.05,
+      "fieldobj": 0.1,
+      "vfog1emission": 0.05,
+      "vfog2emission": 0.05
     }
   },
   "areas": {
@@ -149,13 +148,12 @@
         "skyadhoc": 0.12,
         "vfogmainlight": 0.2,
         "fogcolor": 0.2,
-        "vfogbake": 0.08,
-        "specular": 0.05,
-        "cubemap": 0.08,
-        "bakeexp": 0.0,
-        "fieldobj": 0.15,
-        "vfog1emission": 0.15,
-        "vfog2emission": 0.1
+        "vfogbake": 0.05,
+        "specular": 0.0,
+        "cubemap": 0.05,
+        "fieldobj": 0.1,
+        "vfog1emission": 0.05,
+        "vfog2emission": 0.05
       },
       "tier_overrides": {},
       "palette_overrides": {}
