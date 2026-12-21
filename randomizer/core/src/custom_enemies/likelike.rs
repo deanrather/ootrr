@@ -11,11 +11,13 @@ pub const BASE: &str = "Enemy_LikeLike";
 pub const CLASS: &str = "Enemy_C_LikeLike";
 pub const SLOPE_DONOR: &str = "Enemy_Tektite_Red";
 pub const SLOPE_KEY: &str = "FittingModelToSlopeRef";
-pub const MAX_PITCH_DEG: f32 = 40.0;
-pub const MAX_ROLL_DEG: f32 = 40.0;
+pub const MAX_PITCH_DEG: f32 = 30.0;
+pub const MAX_ROLL_DEG: f32 = 30.0;
 pub const LERP_RATIO: f32 = 0.15;
-pub const RAY_LEN: f32 = 3.0;
+pub const RAY_LEN: f32 = 2.5;
 pub const RAY_Y_OFFSET: f32 = 1.0;
+pub const FITTING_METHOD: u32 = 1_258_993_814;
+pub const CCT_HEIGHT_STEP: f32 = 0.85;
 const RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_LikeLike.json");
 
 pub fn base_of(g: &str) -> Option<&'static str> {
@@ -77,6 +79,11 @@ mod tests {
         assert_eq!(sy.root.get("ApplyToRoll"), Some(&Nd::Bool(true)));
         assert_eq!(sy.root.get("IsAllowStranding"), Some(&Nd::Bool(true)));
         assert_eq!(sy.root.get("RayCastBoneName").and_then(Nd::as_str), Some("Root"));
+        assert_eq!(sy.root.get("FittingMethod"), Some(&Nd::U32(FITTING_METHOD)));
+        assert_eq!(sy.root.get("FrontLeftBoneName").and_then(Nd::as_str), Some("Leg_C_2"));
+        assert_eq!(sy.root.get("FrontRightBoneName").and_then(Nd::as_str), Some("Leg_O_2"));
+        assert_eq!(sy.root.get("BackLeftBoneName").and_then(Nd::as_str), Some("Leg_G_2"));
+        assert_eq!(sy.root.get("BackRightBoneName").and_then(Nd::as_str), Some("Leg_K_2"));
         assert_eq!(sy.root.get("MaxPitchDegree"), Some(&Nd::F32(MAX_PITCH_DEG)));
         assert_eq!(sy.root.get("MaxRollDegree"), Some(&Nd::F32(MAX_ROLL_DEG)));
         assert_eq!(sy.root.get("LerpRatioUntilFit"), Some(&Nd::F32(LERP_RATIO)));
@@ -88,6 +95,11 @@ mod tests {
         assert_eq!(sp.get("DiscoverVerticalRangeMax"), Some(&Nd::F32(6.0)));
         assert_eq!(sp.get("DiscoverVerticalRangeMin"), Some(&Nd::F32(-6.0)));
         assert_eq!(sp.get("TrackVerticalRangeMin"), Some(&Nd::F32(-10.0)));
+        let shape: &Entry = es.iter().find(|e| e.name == format!("Phive/ShapeParam/{CLASS}.phive__ShapeParam.bgyml")).unwrap();
+        let shy: By = By::parse(&shape.data).unwrap();
+        let prism: &Nd = &shy.root.get("Prism").and_then(Nd::as_arr).unwrap()[0];
+        assert_eq!(prism.get("HeightStep"), Some(&Nd::F32(CCT_HEIGHT_STEP)));
+        assert_eq!(prism.get("Radius"), Some(&Nd::F32(1.35)));
     }
 
     #[test]

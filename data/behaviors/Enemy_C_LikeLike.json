@@ -8,13 +8,19 @@
       "id": "slope",
       "card": "slope_alignment",
       "values": {
-        "max_pitch_deg": 40.0,
-        "max_roll_deg": 40.0,
+        "max_pitch_deg": 30.0,
+        "max_roll_deg": 30.0,
         "lerp_ratio": 0.15,
-        "ray_len": 3.0,
+        "ray_len": 2.5,
         "ray_y_offset": 1.0,
         "bone_name": "Root",
-        "allow_stranding": true
+        "allow_stranding": true,
+        "fitting_method": 1258993814,
+        "front_left_bone": "Leg_C_2",
+        "front_right_bone": "Leg_O_2",
+        "back_left_bone": "Leg_G_2",
+        "back_right_bone": "Leg_K_2",
+        "cct_height_step": 0.85
       }
     },
     { "op": "data", "file": "PerceptionReceiverParam", "path": "SightParam/DiscoverVerticalRangeMax", "to": 6.0 },

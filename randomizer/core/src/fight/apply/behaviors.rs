@@ -108,6 +108,12 @@ const SLOPE_PARAMS: &[ParamDef] = &[
     ParamDef { key: "ray_y_offset", title: "Ray Start Y Offset", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "bone_name", title: "Ray Cast Bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str("Root"), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "allow_stranding", title: "Allow Stranding", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "fitting_method", title: "Fitting Method Hash", unit: Unit::Text, ty: Type::S32, default: ParamDefault::S32(0), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "front_left_bone", title: "Front Left Bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "front_right_bone", title: "Front Right Bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "back_left_bone", title: "Back Left Bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "back_right_bone", title: "Back Right Bone", unit: Unit::Text, ty: Type::Str, default: ParamDefault::Str(""), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "cct_height_step", title: "CCT Prism HeightStep", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(0.0), tried: Tried::Yes, choices: &[], note: "" },
 ];
 
 const INDOOR_PARAMS: &[ParamDef] = &[
@@ -863,6 +869,12 @@ fn apply_slope_alignment(def: &BehaviorCardDef, base_pack: &[Entry], rf: &mut Ro
     let ray_y_offset: f32 = param_f32(def, values, "ray_y_offset", at)?;
     let bone_name: String = param_str(def, values, "bone_name", at)?;
     let allow_stranding: bool = param_bool(def, values, "allow_stranding", at)?;
+    let fitting_method: i32 = param_s32(def, values, "fitting_method", at)?;
+    let front_left_bone: String = param_str(def, values, "front_left_bone", at)?;
+    let front_right_bone: String = param_str(def, values, "front_right_bone", at)?;
+    let back_left_bone: String = param_str(def, values, "back_left_bone", at)?;
+    let back_right_bone: String = param_str(def, values, "back_right_bone", at)?;
+    let cct_height_step: f32 = param_f32(def, values, "cct_height_step", at)?;
     if !base_pack.iter().any(|e| e.name.ends_with(SLOPE_EXT)) {
         let donor: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(SLOPE_DONOR))?)?;
         let dlen: usize = donor
@@ -873,26 +885,83 @@ fn apply_slope_alignment(def: &BehaviorCardDef, base_pack: &[Entry], rf: &mut Ro
             .len();
         st.add_peer(SLOPE_DONOR_FILE.to_string(), dlen);
     }
-    let y: By = By {
-        root: Nd::Map(vec![
-            ("ApplyToPitch".to_string(), Nd::Bool(true)),
-            ("ApplyToRoll".to_string(), Nd::Bool(true)),
-            ("IsAllowStranding".to_string(), Nd::Bool(allow_stranding)),
-            ("IsDefaultEnable".to_string(), Nd::Bool(true)),
-            ("IsDisableInEvent".to_string(), Nd::Bool(true)),
-            ("LerpRatioUntilFit".to_string(), Nd::F32(lerp_ratio)),
-            ("MaxPitchDegree".to_string(), Nd::F32(max_pitch_deg)),
-            ("MaxRollDegree".to_string(), Nd::F32(max_roll_deg)),
-            ("RayCastBoneName".to_string(), Nd::Str(bone_name)),
-            ("RayCastLength".to_string(), Nd::F32(ray_len)),
-            ("RayCastStartPosYOffset".to_string(), Nd::F32(ray_y_offset)),
-        ]),
-        version: 7,
-        big: false,
-    };
+    let mut fields: Vec<(String, Nd)> = vec![
+        ("ApplyToPitch".to_string(), Nd::Bool(true)),
+        ("ApplyToRoll".to_string(), Nd::Bool(true)),
+        ("IsAllowStranding".to_string(), Nd::Bool(allow_stranding)),
+        ("IsDefaultEnable".to_string(), Nd::Bool(true)),
+        ("IsDisableInEvent".to_string(), Nd::Bool(true)),
+        ("LerpRatioUntilFit".to_string(), Nd::F32(lerp_ratio)),
+        ("MaxPitchDegree".to_string(), Nd::F32(max_pitch_deg)),
+        ("MaxRollDegree".to_string(), Nd::F32(max_roll_deg)),
+        ("RayCastBoneName".to_string(), Nd::Str(bone_name)),
+        ("RayCastLength".to_string(), Nd::F32(ray_len)),
+        ("RayCastStartPosYOffset".to_string(), Nd::F32(ray_y_offset)),
+    ];
+    if fitting_method > 0 {
+        fields.push(("FittingMethod".to_string(), Nd::U32(fitting_method as u32)));
+    }
+    for (k, v) in [
+        ("BackLeftBoneName", back_left_bone),
+        ("BackRightBoneName", back_right_bone),
+        ("FrontLeftBoneName", front_left_bone),
+        ("FrontRightBoneName", front_right_bone),
+    ] {
+        if !v.is_empty() {
+            fields.push((k.to_string(), Nd::Str(v)));
+        }
+    }
+    fields.sort_by(|a, b| a.0.cmp(&b.0));
+    let y: By = By { root: Nd::Map(fields), version: 7, big: false };
     let sf: String = slope_file(&n.enemy);
     st.bymls.insert(sf.clone(), (sf.clone(), y));
     st.set_actor_ref(SLOPE_REF, &sf);
+    if cct_height_step > 0.0 {
+        let actor: String = pk::actor_file(&n.base);
+        let phys_src: String = refd_opt(base_pack, &actor, &format!("Components/{PHYSICS_REF}"))
+            .ok_or_else(|| E::Msg(format!("slope_alignment: {} has no {PHYSICS_REF}", n.base)))?;
+        let mut phys_by: By = By::parse(&find_entry(base_pack, &phys_src)?.data)?;
+        let ctrl_work: &str = phys_by
+            .root
+            .get("ControllerSetPath")
+            .and_then(Nd::as_str)
+            .ok_or_else(|| E::Msg(format!("slope_alignment: {phys_src} has no ControllerSetPath")))?;
+        let ctrl_src: String = super::unwork(ctrl_work)
+            .ok_or_else(|| E::Msg(format!("slope_alignment: bad ControllerSetPath {ctrl_work}")))?;
+        let mut ctrl_by: By = By::parse(&find_entry(base_pack, &ctrl_src)?.data)?;
+        let shapes: &mut Vec<Nd> = ctrl_by
+            .root
+            .get_mut("ShapeNamePathAry")
+            .and_then(Nd::as_arr_mut)
+            .ok_or_else(|| E::Msg(format!("slope_alignment: {ctrl_src} has no ShapeNamePathAry")))?;
+        let standing: &mut Nd = shapes
+            .iter_mut()
+            .find(|s| s.get("Name").and_then(Nd::as_str) == Some("Standing"))
+            .ok_or_else(|| E::Msg(format!("slope_alignment: {ctrl_src} has no Standing shape")))?;
+        let shape_work: &str = standing
+            .get("FilePath")
+            .and_then(Nd::as_str)
+            .ok_or_else(|| E::Msg(format!("slope_alignment: Standing shape in {ctrl_src} has no FilePath")))?;
+        let shape_src: String = super::unwork(shape_work)
+            .ok_or_else(|| E::Msg(format!("slope_alignment: bad Standing FilePath {shape_work}")))?;
+        let mut shape_by: By = By::parse(&find_entry(base_pack, &shape_src)?.data)?;
+        let prisms: &mut Vec<Nd> = shape_by
+            .root
+            .get_mut("Prism")
+            .and_then(Nd::as_arr_mut)
+            .filter(|a| !a.is_empty())
+            .ok_or_else(|| E::Msg(format!("slope_alignment: {shape_src} has no Prism")))?;
+        prisms[0].set("HeightStep", Nd::F32(cct_height_step));
+        let shape_dst: String = format!("Phive/ShapeParam/{}.phive__ShapeParam.bgyml", n.enemy);
+        standing.set("FilePath", Nd::Str(pk::work(&shape_dst)));
+        st.bymls.insert(shape_src, (shape_dst, shape_by));
+        let ctrl_dst: String = format!("Phive/ControllerSetParam/{}.phive__ControllerSetParam.bgyml", n.enemy);
+        phys_by.root.set("ControllerSetPath", Nd::Str(pk::work(&ctrl_dst)));
+        st.bymls.insert(ctrl_src, (ctrl_dst, ctrl_by));
+        let phys_dst: String = format!("Component/Physics/{}.engine__component__PhysicsParam.bgyml", n.enemy);
+        st.bymls.insert(phys_src, (phys_dst.clone(), phys_by));
+        st.set_actor_ref(PHYSICS_REF, &phys_dst);
+    }
     Ok(())
 }
 
