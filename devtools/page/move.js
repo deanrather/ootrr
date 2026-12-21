@@ -471,7 +471,7 @@ window.addEventListener("keydown", e => {
     }
     mvClear(); return;
   }
-  if (k === "q" || k === "e") {
+  if ((k === "q" || k === "e") && (typeof S === "undefined" || S.mode !== "fly")) {
     e.preventDefault(); e.stopImmediatePropagation();
     if (e.repeat || MV.drag) return;
     const d = k === "q" ? MV_TURN : -MV_TURN;

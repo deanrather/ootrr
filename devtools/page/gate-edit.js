@@ -2301,7 +2301,7 @@ function gedTryControls(gt, box) {
   );
   sel.value = age;
   sel.addEventListener("change", () => { GED.tryAge = sel.value; GED.tryAgeMap = gedMapName() || EM.name || ""; });
-  const btn = el("button", { id: "ged-try-btn", className: "on", textContent: GED.tryBusy ? "Launching..." : "Try in game", disabled: GED.tryBusy || GED.busy, title: "Build this map's gates live from disk, bake an arsenal save at this gate, and launch Longshot" });
+  const btn = el("button", { id: "ged-try-btn", className: "warpbtn", textContent: GED.tryBusy ? "Launching..." : "Playtest", disabled: GED.tryBusy || GED.busy, title: "Build this map's gates live from disk, bake an arsenal save at this gate, and launch Longshot" });
   btn.addEventListener("click", () => {
     const sp = gedTrySpot(gt);
     gedTryInGame({ map: gedMapName() || EM.name, age: sel.value, pos: sp.pos, yaw: sp.yaw, gate_id: gt ? gt.id : null });
@@ -2506,52 +2506,83 @@ async function gedCopyToAge(gt) {
   if (!rec || !w || !twin || GED.busy || EM.busy || UNDO.busy) return;
   const base = undoBase(srcMap);
   const guards = typeof emGuards === "function" ? emGuards(gt).filter(r => r && !r.draft && r.fill === undefined) : [];
-  GED.busy = true; EM.busy = true; GED.msg = `Copying ${gt.id} to ${twin.to}...`; emInfo();
+  const existing = gedTwinStatus(gt, rec, twin);
+  const existingId = existing && existing.id && GED.recs[existing.id] ? existing.id : "";
+  GED.busy = true; EM.busy = true;
+  GED.msg = existingId ? `Syncing ${gt.id} -> ${existingId} (${twin.to})...` : `Copying ${gt.id} to ${twin.to}...`;
+  emInfo();
   const entries = [];
-  let newId = "";
   try {
     const gj = await get("/api/gates?map=" + encodeURIComponent(base));
-    const draft = gedCopy(rec);
-    draft.watches = [];
-    delete draft.held;
-    draft.can_be_used = false;
-    draft.cannot_be_used_reason = "new gate: not verified yet";
-    draft.can_be_swapped = false;
-    draft.cannot_be_swapped_reason = "new gate: not verified yet";
-    if (Array.isArray(draft.targets) && draft.targets[0]) draft.targets[0].map = twin.to;
-    const added = await post("/api/gates/edit", { op: "add", version: gj.version, raw: JSON.stringify(draft) });
-    newId = added.id;
-    let gver = added.version, grev = added.rev;
-    entries.push({ kind: "gate", map: base, id: newId, before: null, after: added.record, rev: grev });
-    const nn = newId.startsWith("extra/gate_") ? newId.slice("extra/gate_".length) : "";
-    const copiedIds = [];
-    if (guards.length && nn) {
-      let pver = (await get("/api/placements?map=" + encodeURIComponent(base))).version;
-      for (let idx = 0; idx < guards.length; idx++) {
-        const g = guards[idx];
-        const cp = (await post("/api/enemies/copy-age", { map: srcMap, id: g.id })).record;
-        cp.id = `extra/gate/${nn}/${idx}`;
-        cp.gate = newId;
-        cp.setting = "enemy_gates";
-        cp.origin = "hand";
-        const pj = await post("/api/placements/edit", { op: "add", version: pver, record: cp });
-        pver = pj.version;
-        copiedIds.push(pj.record.id);
-        entries.push({ kind: "placement", map: base, id: pj.record.id, before: null, after: pj.record, rev: pj.rev });
+    if (existingId && gj.gates && gj.gates[existingId]) {
+      const twinRec = gj.gates[existingId];
+      const before = gedWallParts(twinRec);
+      const next = gedCopy(twinRec);
+      const srcEz = gedEnemies(rec);
+      if (Array.isArray(next.targets) && next.targets[0]) {
+        next.targets[0].name = w.name;
+        next.targets[0].walls = gedCopy(w.walls);
+        next.targets[0].spot = gedCopy(w.spot);
+        next.targets[0].map = twin.to;
       }
+      if (!next.can_have) next.can_have = {};
+      if (!next.can_have.enemies) next.can_have.enemies = {};
+      next.can_have.enemies.zone = gedCopy(srcEz.zone);
+      if ("cameras" in rec) next.cameras = gedCopy(rec.cameras); else delete next.cameras;
+      if ("playtest" in rec) next.playtest = gedCopy(rec.playtest); else delete next.playtest;
+      if ("opens" in rec) next.opens = gedCopy(rec.opens);
+      const hasWatches = Array.isArray(next.watches) && next.watches.length > 0;
+      if (hasWatches) {
+        next.can_be_used = !gedIsUnused(rec);
+        next.cannot_be_used_reason = rec.cannot_be_used_reason ?? null;
+      }
+      const upd = await post("/api/gates/edit", { op: "update", id: existingId, version: gj.version, rev: gj.revs[existingId], record: next });
+      GED.ver = upd.version; GED.revs[existingId] = upd.rev; GED.recs[existingId] = upd.record;
+      undoPush(`synced ${gt.id} to ${existingId} (${twin.age})`, [{ kind: "gate", map: base, id: existingId, before, after: gedWallParts(upd.record), rev: upd.rev }]);
+      GED.msg = `Synced ${gt.id.replace("extra/", "")} to ${existingId.replace("extra/", "")} (${twin.to}).`;
+    } else {
+      const draft = gedCopy(rec);
+      draft.watches = [];
+      delete draft.held;
+      draft.can_be_used = false;
+      draft.cannot_be_used_reason = "new gate: not verified yet";
+      draft.can_be_swapped = false;
+      draft.cannot_be_swapped_reason = "new gate: not verified yet";
+      if (Array.isArray(draft.targets) && draft.targets[0]) draft.targets[0].map = twin.to;
+      const added = await post("/api/gates/edit", { op: "add", version: gj.version, raw: JSON.stringify(draft) });
+      const newId = added.id;
+      let gver = added.version, grev = added.rev;
+      entries.push({ kind: "gate", map: base, id: newId, before: null, after: added.record, rev: grev });
+      const nn = newId.startsWith("extra/gate_") ? newId.slice("extra/gate_".length) : "";
+      const copiedIds = [];
+      if (guards.length && nn) {
+        let pver = (await get("/api/placements?map=" + encodeURIComponent(base))).version;
+        for (let idx = 0; idx < guards.length; idx++) {
+          const g = guards[idx];
+          const cp = (await post("/api/enemies/copy-age", { map: srcMap, id: g.id })).record;
+          cp.id = `extra/gate/${nn}/${idx}`;
+          cp.gate = newId;
+          cp.setting = "enemy_gates";
+          cp.origin = "hand";
+          const pj = await post("/api/placements/edit", { op: "add", version: pver, record: cp });
+          pver = pj.version;
+          copiedIds.push(pj.record.id);
+          entries.push({ kind: "placement", map: base, id: pj.record.id, before: null, after: pj.record, rev: pj.rev });
+        }
+      }
+      const watches = copiedIds.map(pid => ({ placement: pid, reads: ["Dead", "Logic_Alive"], counted: true }));
+      const finalPatch = { watches, can_be_used: !!copiedIds.length, cannot_be_used_reason: copiedIds.length ? null : "new gate: no guards copied" };
+      if (copiedIds.length) {
+        finalPatch.can_be_swapped = true;
+        finalPatch.cannot_be_swapped_reason = null;
+      }
+      const upd = await post("/api/gates/edit", { op: "update", id: newId, version: gver, rev: grev, record: gedWallRecord(added.record, finalPatch) });
+      entries[0].after = upd.record;
+      entries[0].rev = upd.rev;
+      GED.ver = upd.version; GED.revs[newId] = upd.rev; GED.recs[newId] = upd.record;
+      undoPush(`copied ${gt.id} to ${twin.age}`, entries);
+      GED.msg = `Copied ${gt.id} to ${twin.to} as ${newId} (${copiedIds.length ? `active, ${copiedIds.length} guard${copiedIds.length === 1 ? "" : "s"}` : "held, no guards to copy"}). Switch to ${twin.to} to tweak it.`;
     }
-    const watches = copiedIds.map(pid => ({ placement: pid, reads: ["Dead", "Logic_Alive"], counted: true }));
-    const finalPatch = { watches, can_be_used: !!copiedIds.length, cannot_be_used_reason: copiedIds.length ? null : "new gate: no guards copied" };
-    if (copiedIds.length) {
-      finalPatch.can_be_swapped = true;
-      finalPatch.cannot_be_swapped_reason = null;
-    }
-    const upd = await post("/api/gates/edit", { op: "update", id: newId, version: gver, rev: grev, record: gedWallRecord(added.record, finalPatch) });
-    entries[0].after = upd.record;
-    entries[0].rev = upd.rev;
-    GED.ver = upd.version; GED.revs[newId] = upd.rev; GED.recs[newId] = upd.record;
-    undoPush(`copied ${gt.id} to ${twin.age}`, entries);
-    GED.msg = `Copied ${gt.id} to ${twin.to} as ${newId} (${copiedIds.length ? `active, ${copiedIds.length} guard${copiedIds.length === 1 ? "" : "s"}` : "held, no guards to copy"}). Switch to ${twin.to} to tweak it.`;
   } catch (e) {
     GED.msg = `Copy to ${twin.age} failed: ${e.message}`;
   }
@@ -2583,9 +2614,17 @@ function gedMetaControls(gt, box) {
   const rows = [gedProp("Place", inp, saveBtn)];
   const twin = gedTwinMap(b.map || (typeof S === "object" && S.map && S.map.name) || "");
   if (twin && gt.id.startsWith("extra/gate_")) {
-    const cpBtn = el("button", { id: "ged-copy-age", textContent: `Copy to ${twin.age}`, disabled: GED.busy || EM.busy, title: `Create an active copy of this wall gate, trigger zone, and guards on ${twin.to}` });
-    cpBtn.addEventListener("click", () => { gedAddOff(); gedCopyToAge(gt); });
     const st = gedTwinStatus(gt, rec, twin);
+    const hasTwin = !!(st && st.id);
+    const cpBtn = el("button", {
+      id: "ged-copy-age",
+      textContent: hasTwin ? `Sync to ${twin.age}` : `Copy to ${twin.age}`,
+      disabled: GED.busy || EM.busy || (st && st.state === "same"),
+      title: hasTwin
+        ? `Update ${st.id.replace("extra/", "")} on ${twin.to} to match this gate's walls, zone, cameras, and playtest spawn`
+        : `Create an active copy of this wall gate, trigger zone, and guards on ${twin.to}`,
+    });
+    cpBtn.addEventListener("click", () => { gedAddOff(); gedCopyToAge(gt); });
     const badge = st ? el("span", { id: "ged-copy-age-status", className: `dt-pill ${st.cls}`, textContent: st.label, title: st.title }) : null;
     rows.push(gedProp("Age Twin", cpBtn, badge));
   }
