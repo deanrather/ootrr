@@ -415,11 +415,6 @@ pub fn stage(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
     for s in SPOTS.iter() {
         outs.push(graph(&was, s)?);
     }
-    for path in TRAIL.iter() {
-        let mut o: Out = free(&source(rf, have, path)?)?;
-        o.path = path.to_string();
-        outs.push(o);
-    }
     for f in files() {
         let mut here: Vec<(&Spot, &str)> = Vec::new();
         for s in SPOTS.iter() {
@@ -639,7 +634,7 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let all: Vec<Out> = stage(&mut rf, &none).unwrap();
         let (graphs, maps): (Vec<Out>, Vec<Out>) = all.into_iter().partition(|o| o.path.ends_with(".ainb"));
-        assert_eq!(graphs.len(), SPOTS.len() + TRAIL.len());
+        assert_eq!(graphs.len(), SPOTS.len());
         assert_eq!(maps.iter().map(|o| o.path.clone()).collect::<Vec<String>>(), files());
         assert!(maps.iter().all(|o| !o.path.contains("DeathMountain")));
         for o in &maps {
@@ -743,9 +738,9 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let off: Vec<Out> = crate::difficulty::stage(&mut rf, &crate::difficulty::Opts::default(), &none, "seed").unwrap();
         assert!(off.is_empty());
-        let on: Vec<Out> = crate::difficulty::stage(&mut rf, &crate::difficulty::Opts { fireballs: true, ..crate::difficulty::Opts::default() }, &none, "seed").unwrap();
+        let on: Vec<Out> = stage(&mut rf, &none).unwrap();
         let mut paths: Vec<String> = on.iter().map(|o| o.path.clone()).collect();
-        let mut want: Vec<String> = SPOTS.iter().map(|s| s.plan().graph).chain(TRAIL.iter().map(|t| t.to_string())).chain(files()).collect();
+        let mut want: Vec<String> = SPOTS.iter().map(|s| s.plan().graph).chain(files()).collect();
         paths.sort();
         want.sort();
         assert_eq!(paths, want);
@@ -805,24 +800,10 @@ mod tests {
                 assert!(on.iter().all(|o| &o.path != f), "{f} is the demo-gated storm and must stay vanilla");
             }
         }
-        for path in TRAIL.iter() {
-            let was: Ainb = Ainb::parse(&rf.read(path).unwrap()).unwrap();
-            let o: &Out = on.iter().find(|o| o.path == *path).unwrap();
-            let now: Ainb = Ainb::parse(&o.z).unwrap();
-            assert_eq!(now.els.len(), was.els.len(), "{path}");
-            assert!(audit(&now).is_empty());
-            let delete = |a: &Ainb| -> Vec<bool> { a.find_els(AREA_NODE).into_iter().map(|i| a.input(BOOL, a.find_in(i, BOOL, DELETE).unwrap()).unwrap().src != -1).collect() };
-            assert_eq!(delete(&was), vec![true], "{path}");
-            assert_eq!(delete(&now), vec![false], "{path}");
-            let m: usize = now.find_els(NODE)[0];
-            assert_eq!(now.prop_str(m, NAME), was.prop_str(was.find_els(NODE)[0], NAME));
-            assert_eq!(was.find_els("HoldGameDataGetBoolSimple").len(), now.find_els("HoldGameDataGetBoolSimple").len());
-            assert_eq!(free(&rf.read(path).unwrap()).unwrap().z, o.z);
-        }
         let off: Vec<Out> = crate::difficulty::stage(&mut rf, &crate::difficulty::Opts::default(), &none, "seed").unwrap();
         assert!(off.iter().all(|o| !o.path.contains("DeathMountainTrail")));
-        let again: Vec<Out> = crate::difficulty::stage(&mut rf, &crate::difficulty::Opts { fireballs: true, ..crate::difficulty::Opts::default() }, &none, "seed").unwrap();
-        assert_eq!(again.iter().filter(|o| o.path.contains("DeathMountainTrail")).count(), TRAIL.len());
+        let full: Vec<Out> = crate::difficulty::stage(&mut rf, &crate::difficulty::Opts { extra_hazards: 100, ..crate::difficulty::Opts::default() }, &none, "seed").unwrap();
+        assert!(full.iter().all(|o| !o.path.ends_with(".logic.module.ainb") || !o.path.contains("DeathMountainTrail")));
     }
 
     #[test]

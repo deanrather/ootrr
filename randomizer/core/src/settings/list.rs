@@ -8,12 +8,14 @@ pub const SCHEMA_VERSION: u32 = 1;
 /// ins gave one extra item, the trade items stayed) turns 171 on instead
 /// (crate::open_world::trade_shuffle::merge_old). 52 (Gold Skulltulas with confident or pooled
 /// matches) became 220 (crate::slice::skulls::merge_old). 153 (More owl rides) is gone and always off.
-pub const RETIRED: [(u16, &str); 18] = [
+pub const RETIRED: [(u16, &str); 20] = [
     (crate::difficulty::ENCOUNTERS_NUM, crate::difficulty::ENCOUNTERS),
     (crate::difficulty::ZORA_AMBUSH_NUM, crate::difficulty::ZORA_AMBUSH),
     (crate::difficulty::BEAN_PITCH_NUM, crate::difficulty::BEAN_PITCH),
     (crate::difficulty::SIZES_NUM, crate::difficulty::SIZES),
     (crate::difficulty::SIZES_HEALTH_NUM, crate::difficulty::SIZES_HEALTH),
+    (crate::difficulty::FIREBALLS_NUM, crate::difficulty::FIREBALLS),
+    (crate::difficulty::VOLVAGIA_NUM, crate::difficulty::VOLVAGIA),
     crate::open_world::trade_shuffle::OLD,
     crate::slice::skulls::OLD,
     (crate::qol::owl::NUM, crate::qol::owl::SETTING),
@@ -267,14 +269,11 @@ fn difficulty() -> Vec<Setting> {
             .tip("Bombchu Bowling grass can't be broken."),
         Setting::toggle(d::TALON_NUM, d::TALON, "difficulty", "Harder Talon's Cucco Game", false)
             .tip("Talon's cucco game has more cuccos and only 20 seconds."),
-        Setting::toggle(d::FIREBALLS_NUM, d::FIREBALLS, "difficulty", "Fireball Storms", false)
-            .tip("Fireballs rain down in parts of Hyrule Field, the desert, Death Mountain Trail and the castle garden."),
-        Setting::toggle(d::EXTRA_HAZARDS_NUM, d::EXTRA_HAZARDS, "difficulty", "Extra Hazards", false)
-            .tip("Adds floor spikes, spinning blades, fire traps and Dodongo fire boulders to dungeons, plus more boulders and Fire Keese on Death Mountain Trail."),
+        Setting::number(d::EXTRA_HAZARDS_NUM, d::EXTRA_HAZARDS, "difficulty", "Extra Hazards", 0, d::EXTRA_HAZARDS_RANGE.0, d::EXTRA_HAZARDS_RANGE.1)
+            .step(d::EXTRA_HAZARDS_STEP)
+            .tip("Percentage of added traps, giant fire boulders, fireball storms and roaming hazards placed in the world."),
         Setting::toggle(d::SPAWN_COMBO_NUM, d::SPAWN_COMBO, "difficulty", "Enemy Spawn Combo", false)
             .tip("Hold both sticks in and press D-pad Down to spawn a random enemy, or Up for the same kind again."),
-        Setting::toggle(d::VOLVAGIA_NUM, d::VOLVAGIA, "difficulty", "Volvagia Roams Hyrule Field", false)
-            .tip("As an adult, Volvagia roams Hyrule Field and drops a Purple Rupee when beaten. She returns each visit until defeated in the Fire Temple. Untested in game."),
         Setting::toggle(d::MEGA_LIKE_NUM, d::MEGA_LIKE, "difficulty", "Shield-Storage Like Likes", false)
             .tip("Small green Like Likes near the Deku Tree store your shield for a shieldless run. They stay where they are and fall to one hit. Beat one to get your shield back. Untested in game."),
         Setting::toggle(d::FUSES_NUM, d::FUSES, "difficulty", "Random Fuses", false)

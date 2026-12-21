@@ -1,8 +1,9 @@
-use std::collections::BTreeSet as Set;
+use std::collections::{BTreeMap as Map, BTreeSet as Set};
 use std::sync::OnceLock as Once;
 
 use crate::error::{Error as E, Res};
 use crate::json::{self as js, Json as J};
+use crate::rng::Rng;
 
 pub const JSON: &str = include_str!("../../../../data/extra_hazards.json");
 pub const FILE: &str = "data/extra_hazards.json";
@@ -312,6 +313,89 @@ pub fn data() -> Res<&'static HazardData> {
     }
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct Selection {
+    pub pct: u8,
+    pub total: usize,
+    pub hazards: Vec<Hazard>,
+    pub dmt_boulders: bool,
+}
+
+impl Selection {
+    pub fn active_count(&self) -> usize {
+        self.hazards.len() + usize::from(self.dmt_boulders)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.hazards.is_empty() && !self.dmt_boulders
+    }
+
+    pub fn has_traps(&self) -> bool {
+        self.hazards.iter().any(|h| matches!(h.kind, HazardKind::SlidingSpike { .. } | HazardKind::OrbitSpike { .. } | HazardKind::FlameWall { .. } | HazardKind::SpinningBlade { .. }))
+    }
+
+    pub fn has_giant_fireball(&self) -> bool {
+        self.hazards.iter().any(|h| matches!(h.kind, HazardKind::GiantFireball { .. }))
+    }
+
+    pub fn has_fireball_storm(&self) -> bool {
+        self.hazards.iter().any(|h| matches!(h.kind, HazardKind::FireballStorm { .. }))
+    }
+
+    pub fn has_roaming_volvagia(&self) -> bool {
+        self.hazards.iter().any(|h| matches!(h.kind, HazardKind::RoamingVolvagia { .. }))
+    }
+
+    pub fn note(&self) -> Option<String> {
+        if self.pct == 0 || self.is_empty() {
+            return None;
+        }
+        let mut by_map: Map<String, Vec<String>> = Map::new();
+        for h in &self.hazards {
+            let label: String = match h.room {
+                Some(r) => format!("{} (r{r})", h.id),
+                None => h.id.clone(),
+            };
+            let key: String = h.maps.join("/");
+            by_map.entry(key).or_default().push(label);
+        }
+        let mut parts: Vec<String> = by_map.into_iter().map(|(m, mut xs)| {
+            xs.sort();
+            format!("{m}: {}", xs.join(", "))
+        }).collect();
+        if self.dmt_boulders {
+            parts.push("DeathMountainTrail_Adult: dmt_boulders".to_string());
+        }
+        Some(format!("Extra hazards ({}%): {} of {} active ({}).", self.pct, self.active_count(), self.total, parts.join("; ")))
+    }
+}
+
+pub fn select(data: &HazardData, pct: u8, seed: &str) -> Selection {
+    let usable: Vec<&Hazard> = data.hazards.iter().filter(|h| h.can_be_used).collect();
+    let total: usize = usable.len() + 1;
+    let clamped: u8 = pct.min(100);
+    if clamped == 0 {
+        return Selection { pct: 0, total, hazards: Vec::new(), dmt_boulders: false };
+    }
+    let mut order: Vec<usize> = (0..total).collect();
+    let mut rng: Rng = Rng::from_text(&format!("{seed} ootrr extra hazards"));
+    for i in (1..order.len()).rev() {
+        let j: usize = rng.below((i + 1) as u64) as usize;
+        order.swap(i, j);
+    }
+    let keep: usize = ((total as f64) * (clamped as f64) / 100.0).round() as usize;
+    let mut hazards: Vec<Hazard> = Vec::new();
+    let mut dmt_boulders: bool = false;
+    for idx in order.into_iter().take(keep) {
+        if idx < usable.len() {
+            hazards.push(usable[idx].clone());
+        } else {
+            dmt_boulders = true;
+        }
+    }
+    Selection { pct: clamped, total, hazards, dmt_boulders }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -352,5 +436,34 @@ mod tests {
         assert_eq!(parsed.hazards.len(), 1);
         assert!(!parsed.hazards[0].can_be_used);
         assert_eq!(parsed.hazards[0].cannot_be_used_reason.as_deref(), Some("untested draft"));
+    }
+
+    #[test]
+    fn feat_extra_hazards_select_is_deterministic_respects_pct_and_skips_unusable() {
+        let d: &HazardData = data().unwrap();
+        let off: Selection = select(d, 0, "seed-1");
+        assert!(off.is_empty());
+        assert_eq!(off.total, 29);
+        assert!(off.note().is_none());
+
+        let half_a: Selection = select(d, 50, "seed-1");
+        let half_b: Selection = select(d, 50, "seed-1");
+        assert_eq!(half_a, half_b);
+        assert_eq!(half_a.active_count(), 15);
+        assert!(half_a.note().unwrap().starts_with("Extra hazards (50%): 15 of 29 active"));
+
+        let full: Selection = select(d, 100, "seed-1");
+        assert_eq!(full.active_count(), 29);
+        assert_eq!(full.hazards.len(), 28);
+        assert!(full.dmt_boulders);
+        assert!(full.note().unwrap().starts_with("Extra hazards (100%): 29 of 29 active"));
+
+        let mut mixed: HazardData = d.clone();
+        mixed.hazards[0].can_be_used = false;
+        mixed.hazards[0].cannot_be_used_reason = Some("draft".to_string());
+        let picked: Selection = select(&mixed, 100, "seed-2");
+        assert_eq!(picked.total, 28);
+        assert_eq!(picked.hazards.len(), 27);
+        assert!(picked.hazards.iter().all(|h| h.id != mixed.hazards[0].id));
     }
 }

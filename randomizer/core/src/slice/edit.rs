@@ -957,7 +957,12 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     extra += cow_files;
     extra += crate::triforce_look::write(&mut rf, &pk, &mut rst, p.triforce.is_some())?;
     extra += crate::custom_enemies::write_placed(&mut rf, &pk, &mut rst, &custom_placed, p.difficulty.encounters)?;
-    let volvagia_lines: Vec<String> = if p.difficulty.volvagia {
+    let hazard_sel: Option<crate::difficulty::hazard_data::Selection> = if p.difficulty.extra_hazards > 0 {
+        Some(crate::difficulty::hazard_data::select(crate::difficulty::hazard_data::data()?, p.difficulty.extra_hazards as u8, &seed.seed))
+    } else {
+        None
+    };
+    let volvagia_lines: Vec<String> = if hazard_sel.as_ref().is_some_and(|s| s.has_roaming_volvagia()) {
         let (n, l): (usize, Vec<String>) = crate::custom_enemies::volvagia::write(&mut rf, &pk, &mut rst)?;
         extra += n;
         l
@@ -976,7 +981,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     if let Some(t) = p.difficulty.sizes()? {
         extra += crate::difficulty::size_place::write(&mut rf, &pk, &mut rst, &sized_placed, t, p.difficulty.pin_life())?;
     }
-    if p.difficulty.extra_hazards {
+    if hazard_sel.as_ref().is_some_and(|s| s.has_giant_fireball()) {
         extra += crate::difficulty::fire_boulders::write(&mut rf, &pk, &mut rst)?;
     }
     if p.difficulty.visible {
