@@ -182,7 +182,7 @@ pub fn age_fits(k: &Kind, p: &Placement, gated: bool) -> bool {
 }
 
 pub fn rails(k: &Kind, p: &Placement) -> bool {
-    !rl::walks(k) || ed::resolve_spot(k, p, 1.0).map(|r| r.spot()).or(p.spot.as_ref()).is_some_and(rl::room_for)
+    !rl::walks(k) || ed::resolve_spot(k, p, 1.0).or_else(|| ed::resolve_spot(k, p, 0.0)).map(|r| r.spot()).or(p.spot.as_ref()).is_some_and(rl::room_for)
 }
 
 fn open_for(k: &Kind, p: &Placement) -> bool {

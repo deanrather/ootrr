@@ -493,4 +493,15 @@ mod tests {
         let f: &Pl = d.placements.iter().find(|p| p.can_be_swapped && p.hash.is_some()).unwrap();
         assert!(parse(&format!("{:016x}=Enemy_Keese", f.hash.unwrap())).is_ok());
     }
+
+    #[test]
+    fn feat_plando_accepts_ground_kind_on_alt_spot_and_refuses_ground_on_fliers_only_lava() {
+        let d: &Ed = data();
+        let flare: &Pl = d.placement("ebc4852cbd574191").unwrap();
+        let ok: Vec<String> = checks(d, &entry(flare, "Enemy_Gohma_Larva"), flare);
+        assert!(!ok.iter().any(|l| l.contains("is forced past fit_")), "{ok:?}");
+        let lava: &Pl = d.placement("04c8be0e59759e82").unwrap();
+        let bad: Vec<String> = checks(d, &entry(lava, "Enemy_Gohma_Larva"), lava);
+        assert!(bad.iter().any(|l| l.contains("is forced past fit_")), "{bad:?}");
+    }
 }

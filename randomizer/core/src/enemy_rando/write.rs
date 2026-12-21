@@ -536,7 +536,7 @@ fn built(a: &Nd, p: &Pk, sh: &Shapes, tilts: &Map<String, bool>, g: Option<&Gr>)
     }
     let pl: Option<&ed::Placement> = d.placement(&p.id);
     if let Some(pl) = pl
-        && let Some(ed::ResolvedSpot::Alt(alt)) = ed::resolve_spot(to, pl, 1.0)
+        && let Some(ed::ResolvedSpot::Alt(alt)) = ed::resolve_spot(to, pl, 1.0).or_else(|| ed::resolve_spot(to, pl, 0.0))
     {
         let y: f64 = d.lifted(&p.to, &alt.spot, alt.pos[1]).unwrap_or(alt.pos[1]);
         set_pos(&mut n, [alt.pos[0] as f32, y as f32, alt.pos[2] as f32]);
@@ -3237,5 +3237,29 @@ mod tests {
         assert_eq!(fate_same, Fate::Kept);
         let p_same: [f32; 3] = pos(&n_same).unwrap();
         assert!((p_same[0] - pl.pos[0] as f32).abs() < 1e-3);
+        sh.insert("Enemy_Tailpasaran".to_string(), (Vec::new(), false));
+        let pk_lift: Pk = Pk { id: pl.id.clone(), hash: pl.hash.unwrap(), map: pl.map.clone(), from: pl.kind.clone(), to: "Enemy_Tailpasaran".to_string() };
+        let (n_lift, fate_lift): (Nd, Fate) = built(&raw_actor, &pk_lift, &sh, &tilts, None).unwrap();
+        assert_eq!(fate_lift, Fate::Opened);
+        let lift: f64 = d.kind("Enemy_Tailpasaran").unwrap().ground_lift.unwrap();
+        let want_y: f64 = alt.pos[1] + (lift - alt.spot.floor_drop.unwrap_or(0.0)).max(0.0);
+        let p_lift: [f32; 3] = pos(&n_lift).unwrap();
+        assert!((f64::from(p_lift[1]) - want_y).abs() < 1e-3);
+        let beamos: &ed::Placement = d.placement("897c76ac556e04a3").unwrap();
+        let beamos_alt: &ed::AltSpot = beamos.alt_spot.as_ref().unwrap();
+        let raw_beamos: Nd = Nd::Map(vec![
+            ("Gyaml".to_string(), Nd::Str(beamos.kind.clone())),
+            ("Hash".to_string(), Nd::U64(beamos.hash.unwrap())),
+            ("Rotate".to_string(), Nd::Arr(vec![Nd::F32(0.0), Nd::F32(0.0), Nd::F32(0.0)])),
+            ("Translate".to_string(), Nd::Arr(beamos.pos.iter().map(|v| Nd::F32(*v as f32)).collect())),
+        ]);
+        sh.insert("Enemy_C_MoblinClub".to_string(), (Vec::new(), false));
+        let pk_shrunk: Pk = Pk { id: beamos.id.clone(), hash: beamos.hash.unwrap(), map: beamos.map.clone(), from: beamos.kind.clone(), to: "Enemy_C_MoblinClub".to_string() };
+        assert!(ed::resolve_spot(d.kind("Enemy_C_MoblinClub").unwrap(), beamos, 1.0).is_none());
+        let (n_shrunk, fate_shrunk): (Nd, Fate) = built(&raw_beamos, &pk_shrunk, &sh, &tilts, None).unwrap();
+        assert_eq!(fate_shrunk, Fate::Opened);
+        let p_shrunk: [f32; 3] = pos(&n_shrunk).unwrap();
+        assert!((p_shrunk[0] - beamos_alt.pos[0] as f32).abs() < 1e-3);
+        assert!((p_shrunk[2] - beamos_alt.pos[2] as f32).abs() < 1e-3);
     }
 }
