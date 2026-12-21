@@ -578,7 +578,30 @@ function gizmoDraw(F, g, origin, opts) {
 }
 
 function gedWallMid(w) {
-  return [(w[0][0] + w[1][0]) / 2, (w[0][1] + w[1][1]) / 2, (w[0][2] + w[1][2]) / 2];
+  return typeof emWallSpan === "function"
+    ? emWallSpan(w).mid
+    : [(w[0][0] + w[1][0]) / 2, w[0][1], (w[0][2] + w[1][2]) / 2];
+}
+function gedDrawWallPreview(F, g, p1, p2) {
+  if (typeof emWallSpan !== "function") return null;
+  const s = emWallSpan([p1, p2]);
+  if (s.len <= 0.05) return s;
+  const k = devicePixelRatio;
+  const te0 = emUp(s.e0, 3), te1 = emUp(s.e1, 3);
+  const quad = [s.e0, s.e1, te1, te0].map(v => project(F, v));
+  if (quad.every(Boolean)) {
+    g.fillStyle = "rgba(255,224,102,0.20)";
+    g.beginPath(); quad.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath(); g.fill();
+  }
+  g.setLineDash([]);
+  g.strokeStyle = "#ffe066"; g.lineWidth = 2 * k;
+  emLine(F, g, s.e0, s.e1); emLine(F, g, te0, te1);
+  for (let pi = 0; pi <= s.n; pi++) {
+    const off = pi * 4.0;
+    const b = [s.e0[0] + s.dx * off, s.y, s.e0[2] + s.dz * off];
+    emLine(F, g, b, emUp(b, 3));
+  }
+  return s;
 }
 function gedWallSelValid(gt) {
   const ws = GED.wallSel;
@@ -1343,14 +1366,13 @@ function gedDrawCamera(F, g, view, label, color, hot) {
   }
   const fd = 4.2 * s, fw = 2.4 * s, fh = 1.5 * s;
   const c00 = pt(fd, -fw, -fh), c10 = pt(fd, fw, -fh), c11 = pt(fd, fw, fh), c01 = pt(fd, -fw, fh);
-  g.strokeStyle = "rgba(0,0,0,0.75)";
-  g.lineWidth = (hot ? 4.5 : 3.5) * k;
-  g.setLineDash([]);
-  for (const [a, b] of [[pos, c00], [pos, c10], [pos, c11], [pos, c01], [c00, c10], [c10, c11], [c11, c01], [c01, c00]]) seg(a, b);
+  if (typeof g.save === "function") g.save();
+  if ("globalAlpha" in g) g.globalAlpha = hot ? 0.9 : 0.45;
   g.strokeStyle = hot ? "#ffe066" : color;
-  g.lineWidth = (hot ? 2.5 : 2) * k;
-  g.setLineDash([7 * k, 4 * k]);
+  g.lineWidth = (hot ? 2 : 1.25) * k;
+  g.setLineDash([6 * k, 5 * k]);
   for (const [a, b] of [[pos, c00], [pos, c10], [pos, c11], [pos, c01], [c00, c10], [c10, c11], [c11, c01], [c01, c00]]) seg(a, b);
+  if (typeof g.restore === "function") g.restore();
   g.setLineDash([]);
   const p = project(F, pt(0, 0, bh + 0.65 * s));
   if (p) gedPillText(g, p[0], p[1] - 6 * k, label);
@@ -1434,7 +1456,18 @@ function gedDraw(F, g) {
       const sel = ws && ws.wi === wi && ws.end === end;
       const on = dr && !dr.zone && !dr.playtest && dr.wi === wi && dr.end === end;
       const hot = hv && !hv.zone && !hv.playtest && hv.wi === wi && hv.end === end;
-      gedDot(g, p, on ? 7.5 : sel ? 7 : hot ? 7 : 5.5, on || sel ? "#ffe066" : hot ? "#9be7ff" : "#fff", false);
+      if (end === 0) {
+        const r = (on ? 7 : sel ? 6.5 : hot ? 6.5 : 5.5) * k;
+        g.fillStyle = on || sel ? "#ffe066" : hot ? "#9be7ff" : "#fff";
+        g.strokeStyle = "#000"; g.lineWidth = 2 * k;
+        g.beginPath(); g.rect(p[0] - r, p[1] - r, r * 2, r * 2); g.fill(); g.stroke();
+      } else {
+        const r = (on ? 6.5 : sel ? 6 : hot ? 6 : 4.5) * k;
+        g.fillStyle = on || sel ? "#ffe066" : "rgba(15,23,42,0.75)";
+        g.strokeStyle = on || sel ? "#000" : hot ? "#9be7ff" : "#cbd5e1";
+        g.lineWidth = 2 * k;
+        g.beginPath(); g.arc(p[0], p[1], r, 0, Math.PI * 2); g.fill(); g.stroke();
+      }
     });
     const mp = project(F, gedWallMid(w));
     if (mp) {
@@ -1458,9 +1491,11 @@ function gedDraw(F, g) {
   }
   if (dr && !dr.zone && dr.mode !== "axis" && gt.walls && gt.walls[dr.wi]) {
     const w = gt.walls[dr.wi];
-    const mid = [(w[0][0] + w[1][0]) / 2, (w[0][1] + w[1][1]) / 2 + 0.5, (w[0][2] + w[1][2]) / 2];
-    const mp = project(F, mid);
-    if (mp) gedPillText(g, mp[0], mp[1] - 12 * k, `${Math.hypot(w[1][0] - w[0][0], w[1][2] - w[0][2]).toFixed(1)}m`);
+    const m = gedWallMid(w);
+    const mp = project(F, [m[0], m[1] + 0.5, m[2]]);
+    const len = Math.hypot(w[1][0] - w[0][0], w[1][2] - w[0][2]);
+    const n = Math.max(1, Math.ceil(len / 4.0));
+    if (mp) gedPillText(g, mp[0], mp[1] - 12 * k, `${len.toFixed(1)}m (${n} × 4m)`);
   }
   if (GED.add && GED.add.p1) {
     const p = project(F, GED.add.p1);
@@ -1468,14 +1503,16 @@ function gedDraw(F, g) {
     if (GED.mouse) {
       const cur = gedGround(GED.mouse[0], GED.mouse[1], GED.add.p1[1]);
       if (cur) {
+        const s = gedDrawWallPreview(F, g, GED.add.p1, cur);
         const cp = project(F, cur);
         if (p && cp) {
           g.setLineDash([6 * k, 4 * k]);
-          g.strokeStyle = "#ffe066"; g.lineWidth = 2.5 * k;
+          g.strokeStyle = "#ffe066"; g.lineWidth = 2 * k;
           g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(cp[0], cp[1]); g.stroke();
           g.setLineDash([]);
-          const len = Math.hypot(cur[0] - GED.add.p1[0], cur[2] - GED.add.p1[2]);
-          gedPillText(g, (p[0] + cp[0]) / 2, (p[1] + cp[1]) / 2 - 12 * k, `${len.toFixed(1)}m`);
+          const len = s ? s.len : Math.hypot(cur[0] - GED.add.p1[0], cur[2] - GED.add.p1[2]);
+          const n = s ? s.n : Math.max(1, Math.ceil(len / 4.0));
+          gedPillText(g, (p[0] + cp[0]) / 2, (p[1] + cp[1]) / 2 - 12 * k, `${len.toFixed(1)}m (${n} × 4m)`);
         }
       }
     }
@@ -1848,20 +1885,25 @@ $("gl").addEventListener("pointerup", e => {
 function gedNewDraw(F, g) {
   const nw = GED.nw, mapName = gedMapName(); if (!gedActive() || !nw || nw.map !== mapName) return;
   const k = devicePixelRatio, ps = nw.pts.map(p => project(F, p));
-  if (nw.pts.length >= 2 && ps[0] && ps[1]) { g.strokeStyle = "#ffe066"; g.lineWidth = 3 * k; emLine(F, g, nw.pts[0], nw.pts[1]); }
+  if (nw.pts.length >= 2) {
+    gedDrawWallPreview(F, g, nw.pts[0], nw.pts[1]);
+    if (ps[0] && ps[1]) { g.strokeStyle = "#ffe066"; g.lineWidth = 2 * k; emLine(F, g, nw.pts[0], nw.pts[1]); }
+  }
   if (nw.pts.length === 1 && ps[0] && GED.mouse) {
     const cur = gedGround(GED.mouse[0], GED.mouse[1], nw.pts[0][1]);
+    const s = cur ? gedDrawWallPreview(F, g, nw.pts[0], cur) : null;
     const cp = cur && project(F, cur);
     if (cp) {
       g.setLineDash([6 * k, 4 * k]);
-      g.strokeStyle = "#ffe066"; g.lineWidth = 2.5 * k;
+      g.strokeStyle = "#ffe066"; g.lineWidth = 2 * k;
       g.beginPath(); g.moveTo(ps[0][0], ps[0][1]); g.lineTo(cp[0], cp[1]); g.stroke();
       g.setLineDash([]);
-      const len = Math.hypot(cur[0] - nw.pts[0][0], cur[2] - nw.pts[0][2]);
-      gedPillText(g, (ps[0][0] + cp[0]) / 2, (ps[0][1] + cp[1]) / 2 - 12 * k, `${len.toFixed(1)}m`);
+      const len = s ? s.len : Math.hypot(cur[0] - nw.pts[0][0], cur[2] - nw.pts[0][2]);
+      const n = s ? s.n : Math.max(1, Math.ceil(len / 4.0));
+      gedPillText(g, (ps[0][0] + cp[0]) / 2, (ps[0][1] + cp[1]) / 2 - 12 * k, `${len.toFixed(1)}m (${n} × 4m)`);
     }
   } else if (nw.pts.length === 2 && GED.mouse) {
-    const mid = [(nw.pts[0][0] + nw.pts[1][0]) / 2, (nw.pts[0][1] + nw.pts[1][1]) / 2, (nw.pts[0][2] + nw.pts[1][2]) / 2];
+    const mid = gedWallMid([nw.pts[0], nw.pts[1]]);
     const mp = project(F, mid);
     const cur = gedGround(GED.mouse[0], GED.mouse[1], mid[1]);
     const cp = cur && project(F, cur);

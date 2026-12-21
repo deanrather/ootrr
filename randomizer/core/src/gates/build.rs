@@ -853,9 +853,9 @@ mod tests {
                 let along = |p: [f32; 3]| (p[0] - a[0]) * d[0] + (p[2] - a[2]) * d[1];
                 let lo: f32 = ps.iter().map(|p| along(*p)).fold(f32::MAX, f32::min) - WIDTH / 2.0;
                 let hi: f32 = ps.iter().map(|p| along(*p)).fold(f32::MIN, f32::max) + WIDTH / 2.0;
-                assert!(lo <= -MARGIN + 1e-3 && hi >= len + MARGIN - 1e-3, "gate {}", g.id);
+                assert!(lo.abs() < 1e-3 && hi >= len - 1e-3, "gate {}", g.id);
                 assert!(ps.windows(2).all(|w| (dist(w[0], w[1]) - WIDTH).abs() < 1e-3));
-                assert!(ps.iter().all(|p| (p[1] - (a[1].min(b[1]) - g.sink)).abs() < 1e-4));
+                assert!(ps.iter().all(|p| (p[1] - (a[1] - g.sink)).abs() < 1e-4));
             }
             assert_eq!(pieces(g).len(), total);
             assert_eq!(count(g), total);

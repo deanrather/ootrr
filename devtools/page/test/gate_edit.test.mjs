@@ -1663,8 +1663,13 @@ test("21. moving/deleting enemies rebuilds enemy outline boxes and drawGates con
     fillText() {},
   };
   ctx.drawGates(ctx.frame(), fakeG);
-  assert.ok(dashes.some(d => d.length === 2 && d[0] === 8 && d[1] === 5), "drawGates uses high-contrast [8, 5] dash for wall-to-zone connector");
+  assert.ok(dashes.some(d => d.length === 2 && d[0] === 6 && d[1] === 5), "drawGates uses subtle [6, 5] dash for wall-to-zone connector");
   assert.ok(lines > 0);
+  const sp = ctx.emWallSpan([[10, 5, 0], [11.5, 2, 0]]);
+  assert.equal(sp.n, 1, "1.5m drag gives 1 panel");
+  assert.deepEqual(Array.from(sp.e0), [10, 5, 0], "panel near edge locks to w[0] and w[0].y");
+  assert.deepEqual(Array.from(sp.e1), [14, 5, 0], "panel far edge extends 4m from w[0] along w[0]->w[1]");
+  assert.deepEqual(Array.from(sp.mid), [12, 5, 0], "wall midpoint sits at center of placed n*4m panels");
 });
 
 test("22. feat: unattached vanilla enemies can be attached and detached watch-only while enemies watched by another gate are blocked", async () => {
@@ -1932,7 +1937,7 @@ test("28. bug: openMapGate focuses camera on selected gate", async () => {
   });
   const ctx = loadApp(srv.fetch);
   await ctx._dom.windowObj.openMapGate("KokiriForest_Child", "extra/gate_02");
-  assert.deepEqual(Array.from(ctx.S.t), [7, 2, 0], "camera target S.t focused on gate anchor");
+  assert.deepEqual(Array.from(ctx.S.t), [8, 2, 0], "camera target S.t focused on gate anchor (center of 1x4m panel starting at x=6)");
 });
 
 test("29. feat: two-click confirmation for Delete gate in panel and context menu with blur and Esc disarm", async () => {

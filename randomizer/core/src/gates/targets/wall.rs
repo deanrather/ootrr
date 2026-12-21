@@ -58,7 +58,7 @@ pub fn soul_barrier_of(base: &str) -> Option<&'static SoulBarrier> {
 }
 
 pub fn mid(g: &Gate) -> [f32; 3] {
-    [(g.a[0] + g.b[0]) / 2.0, g.a[1].min(g.b[1]), (g.a[2] + g.b[2]) / 2.0]
+    wall_mid(g.a, g.b)
 }
 
 pub fn span(g: &Gate) -> f32 {
@@ -84,7 +84,7 @@ pub fn walls(g: &Gate) -> Vec<([f32; 3], [f32; 3])> {
 
 pub fn wall_yaw(a: [f32; 3], b: [f32; 3], spot: [f32; 3]) -> f32 {
     let t: f32 = (-(b[2] - a[2])).atan2(b[0] - a[0]);
-    let m: [f32; 3] = [(a[0] + b[0]) / 2.0, 0.0, (a[2] + b[2]) / 2.0];
+    let m: [f32; 3] = wall_mid(a, b);
     let toward: f32 = (spot[0] - m[0]) * t.sin() + (spot[2] - m[2]) * t.cos();
     if toward < 0.0 {
         t + std::f32::consts::PI
@@ -94,18 +94,27 @@ pub fn wall_yaw(a: [f32; 3], b: [f32; 3], spot: [f32; 3]) -> f32 {
 }
 
 pub fn wall_count(a: [f32; 3], b: [f32; 3]) -> usize {
-    (((b[0] - a[0]).hypot(b[2] - a[2]) + 2.0 * MARGIN) / WIDTH).ceil() as usize
+    (((b[0] - a[0]).hypot(b[2] - a[2]) + 2.0 * MARGIN) / WIDTH).ceil().max(1.0) as usize
+}
+
+pub fn wall_mid(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    let len: f32 = (b[0] - a[0]).hypot(b[2] - a[2]);
+    if len <= 1e-6 {
+        return a;
+    }
+    let half: f32 = wall_count(a, b) as f32 * WIDTH / 2.0;
+    [a[0] + (b[0] - a[0]) / len * half, a[1], a[2] + (b[2] - a[2]) / len * half]
 }
 
 pub fn wall_pieces(a: [f32; 3], b: [f32; 3], sink: f32) -> Vec<[f32; 3]> {
-    let m: [f32; 3] = [(a[0] + b[0]) / 2.0, a[1].min(b[1]) - sink, (a[2] + b[2]) / 2.0];
     let len: f32 = (b[0] - a[0]).hypot(b[2] - a[2]);
-    let d: [f32; 2] = [(b[0] - a[0]) / len, (b[2] - a[2]) / len];
+    let d: [f32; 2] = if len > 1e-6 { [(b[0] - a[0]) / len, (b[2] - a[2]) / len] } else { [1.0, 0.0] };
     let n: usize = wall_count(a, b);
+    let y: f32 = a[1] - sink;
     (0..n)
         .map(|i| {
-            let off: f32 = (i as f32 - (n as f32 - 1.0) / 2.0) * WIDTH;
-            [m[0] + d[0] * off, m[1], m[2] + d[1] * off]
+            let off: f32 = (i as f32 + 0.5) * WIDTH;
+            [a[0] + d[0] * off, y, a[2] + d[1] * off]
         })
         .collect()
 }

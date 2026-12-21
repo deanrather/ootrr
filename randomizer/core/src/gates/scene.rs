@@ -233,7 +233,7 @@ pub fn place_lock_with(ys: &mut Byml, n: &mut Names, mid: [f32; 3], yaw: f32, ro
 }
 
 pub fn wall_mid(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
-    [(a[0] + b[0]) / 2.0, a[1].min(b[1]), (a[2] + b[2]) / 2.0]
+    crate::gates::targets::wall::wall_mid(a, b)
 }
 
 pub fn place_wall(ys: &mut Byml, n: &mut Names, a: [f32; 3], b: [f32; 3], side: [f32; 3], room: Option<i32>) -> Res<Scene> {

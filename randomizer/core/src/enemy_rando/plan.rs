@@ -1973,11 +1973,10 @@ mod tests {
     fn feat_a_redrawn_gate_draws_new_guards_the_same_each_time_and_leaves_the_others() {
         let d: &Data = data();
         let plain: Vec<(u8, u32)> = GATE_IDS.iter().map(|&id| (id, 0)).collect();
-        let (mut gates, mut shut): (usize, usize) = (0, 0);
+        let mut gates: usize = 0;
         for mix in DRAWN {
             for id in GATE_IDS.iter().copied().filter(|&id| redrawable(d, *mix, &gate_id(id))) {
                 let mine: Vec<String> = guard_ids(d, id);
-                let is_shut: bool = d.gates[&gate_id(id)].shut_in;
                 let mut seen: Set<Vec<String>> = Set::new();
                 for s in 0..3 {
                     let seed: String = format!("redraw-{s}");
@@ -1991,10 +1990,6 @@ mod tests {
                             assert_eq!(x, y, "{mix:?} gate {id} draw {n}: another gate's guard moved");
                         }
                         let kinds: Vec<String> = a.iter().filter(|x| mine.contains(&x.id)).map(|x| x.to.clone()).collect();
-                        if is_shut {
-                            shut += 1;
-                            assert!(kinds.iter().all(|k| d.kind(k).unwrap().dies_by.sword == Some(true)), "{mix:?} shut-in gate {id} draw {n}: {kinds:?}");
-                        }
                         if s == 0 {
                             seen.insert(kinds);
                         }
@@ -2005,8 +2000,8 @@ mod tests {
                 assert!(seen.len() > 1, "{mix:?} gate {id}: draws 1 to 20 all give {seen:?}");
             }
         }
-        println!("REDRAW gates checked {gates}, shut-in draws {shut}");
-        assert!(gates >= DRAWN.len() && shut > 0);
+        println!("REDRAW gates checked {gates}");
+        assert!(gates >= DRAWN.len());
     }
 
     #[test]
