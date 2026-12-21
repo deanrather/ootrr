@@ -479,7 +479,7 @@ impl Watcher {
         cmd.args(["-I", "-u", "-c", HOST_PY, core, pipe]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
         #[cfg(windows)]
         {
-            use std::os::windows::process::CommandExt;
+            use std::os::windows::process::CommandExt as _;
             cmd.creation_flags(0x0800_0000);
         }
         let mut c: Child = cmd.spawn().map_err(|e| format!("couldn't start python: {e}"))?;

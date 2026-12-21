@@ -420,7 +420,7 @@ pub fn run(argv: &[String], limit: Dur, each: Arc<dyn Fn(&str) + Send + Sync>) -
     cmd.args(rest).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt;
+        use std::os::windows::process::CommandExt as _;
         cmd.creation_flags(0x0800_0000);
     }
     let mut c: std::process::Child = cmd.spawn().map_err(|e| format!("couldn't start {first}: {e}"))?;

@@ -278,7 +278,7 @@ pub fn place_with(y: &mut Byml, raws: &[&[u8]], g: &Gate, found: &Found, soul_fl
     Ok(plan)
 }
 
-pub(crate) fn actor_node(a: &mut Ainb, id: &str, mode: Mode, inside_at: usize, armed: Option<usize>, dead: bool, beaten: Option<usize>) -> Res<usize> {
+pub(crate) fn actor_node(a: &mut Ainb, id: &str, mode: Mode, inside_at: usize, armed: Option<(usize, u16)>, dead: bool, beaten: Option<usize>) -> Res<usize> {
     let n: Vec<u8> = a.pool.add(id).to_le_bytes().to_vec();
     let one: Vec<u8> = 1u32.to_le_bytes().to_vec();
     let zero: Vec<u8> = 0u32.to_le_bytes().to_vec();
@@ -287,7 +287,7 @@ pub(crate) fn actor_node(a: &mut Ainb, id: &str, mode: Mode, inside_at: usize, a
     s = match mode {
         Mode::Trigger => s.linked(BOOL, CREATE, inside_at, 1),
         Mode::Always => match armed {
-            Some(at) => s.linked(BOOL, CREATE, at, 0),
+            Some((at, plug)) => s.linked(BOOL, CREATE, at, plug as i16),
             None => s.idle(BOOL, CREATE, one),
         },
         Mode::Never => s.idle(BOOL, CREATE, zero.clone()),

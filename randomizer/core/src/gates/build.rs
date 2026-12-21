@@ -259,6 +259,8 @@ pub fn turn_from(g: &Gate, at: [f32; 3]) -> f32 {
     (m[0] - at[0]).atan2(m[2] - at[2])
 }
 
+pub const MARKET_EXIT: u8 = 11;
+
 pub fn active(g: &Gate, forest_open: bool, mido_gone: bool, entrances: Shuffle) -> bool {
     let shuffle_ok: bool = match (entrances, g.target.chest()) {
         (Shuffle::Off, _) => true,
@@ -297,6 +299,7 @@ pub struct Plan {
     pub counters: Vec<(usize, String)>,
     pub sword: bool,
     pub soul_flags: Vec<Option<String>>,
+    pub soul: Option<String>,
 }
 
 pub fn id_for(gyaml: &str, seed: &str, taken: &[String]) -> String {
@@ -335,7 +338,7 @@ pub fn names(g: &Gate, kinds: &[String], modes: &[Mode], hand_kinds: &[String]) 
     }
     let tag: u32 = murmur3_32(format!("{SEED} gate {} module", g.id).as_bytes(), 0) & 0xffff;
     let name: String = format!("{PREFIX}{:02}_{tag:04x}", g.id);
-    Plan { module: format!("Logic/Module/{PREFIX}{:02}/{name}.logic.module.ain", g.id), graph: format!("Logic/{name}.logic.module.ainb"), guards, modes: modes.to_vec(), hands, area, counters, sword: false, soul_flags: Vec::new() }
+    Plan { module: format!("Logic/Module/{PREFIX}{:02}/{name}.logic.module.ain", g.id), graph: format!("Logic/{name}.logic.module.ainb"), guards, modes: modes.to_vec(), hands, area, counters, sword: false, soul_flags: Vec::new(), soul: None }
 }
 
 fn named(a: &Ainb, id: &str) -> Vec<usize> {
@@ -374,7 +377,7 @@ pub(crate) fn checked(a: &Ainb) -> Res<()> {
     if bad.is_empty() { Ok(()) } else { Err(E::Msg(format!("the gate graph no longer checks out: {}", bad.join(", ")))) }
 }
 
-fn zone(a: &mut Ainb, p: &Plan) -> Res<(usize, Option<usize>)> {
+fn zone(a: &mut Ainb, p: &Plan) -> Res<(usize, Option<(usize, u16)>)> {
     let zero: Vec<u8> = 0u32.to_le_bytes().to_vec();
     let one: Vec<u8> = 1u32.to_le_bytes().to_vec();
     let area_name: Vec<u8> = a.pool.add(&p.area).to_le_bytes().to_vec();
@@ -407,7 +410,16 @@ fn zone(a: &mut Ainb, p: &Plan) -> Res<(usize, Option<usize>)> {
         .spare_ptr("ContactActorLinkPtr", POINTER);
     hit.role = QUERY;
     let hit_at: usize = a.add_node(&hit)?;
-    let armed: Option<usize> = if p.sword { Some(bool_node(a, SWORD, &format!("{SEED} {} sword", p.area))?) } else { None };
+    let sword_at: Option<usize> = if p.sword { Some(bool_node(a, SWORD, &format!("{SEED} {} sword", p.area))?) } else { None };
+    let soul_at: Option<usize> = match p.soul.as_deref() {
+        Some(f) => Some(bool_node(a, f, &format!("{SEED} {} soul", p.area))?),
+        None => None,
+    };
+    let armed: Option<(usize, u16)> = match (sword_at, soul_at) {
+        (Some(w), Some(s)) => Some((multi_node(a, SWORD_AND, &format!("{SEED} {} armed", p.area), &[(w, 0), (s, 0)])?, 1)),
+        (Some(x), None) | (None, Some(x)) => Some((x, 0)),
+        (None, None) => None,
+    };
     let mut inside: Spec = Spec::node(AND_NODE, &seed_i)
         .linked(BOOL, "BoolMulti", hit_at, 0)
         .idle(BOOL, "UpdateOnce", zero.clone())
@@ -420,9 +432,9 @@ fn zone(a: &mut Ainb, p: &Plan) -> Res<(usize, Option<usize>)> {
 
 pub fn wire(a: &mut Ainb, p: &Plan) -> Res<usize> {
     fresh_ids(a, p)?;
-    let (held_at, armed): (usize, Option<usize>) = zone(a, p)?;
+    let (held_at, armed): (usize, Option<(usize, u16)>) = zone(a, p)?;
     let inside_at: usize = match armed {
-        Some(sword_at) => multi_node(a, SWORD_AND, &format!("{SEED} {} inside sword", p.area), &[(held_at, 1), (sword_at, 0)])?,
+        Some(arm) => multi_node(a, SWORD_AND, &format!("{SEED} {} inside sword", p.area), &[(held_at, 1), arm])?,
         None => held_at,
     };
     let mut at: Vec<usize> = Vec::new();
@@ -447,12 +459,12 @@ pub(crate) struct Fight {
 }
 
 pub(crate) fn fight(a: &mut Ainb, p: &Plan, flag: &str, lock: &Scene, shown: &Scene) -> Res<Fight> {
-    let (held_at, armed): (usize, Option<usize>) = zone(a, p)?;
+    let (held_at, armed): (usize, Option<(usize, u16)>) = zone(a, p)?;
     let beaten: usize = saved_flags::logic_get(a, flag, &format!("{SEED} {} beaten", p.area))?;
     let (fresh, before): (usize, usize) = kept(a, &p.area, beaten)?;
     let mut ins: Vec<(usize, u16)> = vec![(held_at, 1), (fresh, 1)];
-    if let Some(s) = armed {
-        ins.push((s, 0));
+    if let Some(arm) = armed {
+        ins.push(arm);
         for (j, sf) in p.soul_flags.iter().enumerate() {
             if let Some(f) = sf {
                 ins.push((bool_node(a, f, &format!("{SEED} {} enter soul", p.guards[j]))?, 0));

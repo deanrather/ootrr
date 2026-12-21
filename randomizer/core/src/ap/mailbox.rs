@@ -35,6 +35,35 @@ pub const DISPATCH: &str = "OOTRR_AP_Dispatch";
 const ASK_BOOL: &str = "EventQueryIsGameDataBool";
 const YES: u32 = 0;
 const NO: u32 = 1;
+/// Junk from another world that is added straight to the pouch, with no item get, so it never
+/// stops Link: a Gold Skulltula Token, a Piece of Heart and ammo. The pouch counts tokens and heart
+/// pieces itself (GetPouchContent only shows their captions). Healing items heal in the item get,
+/// so they keep it. The client hands every one it
+/// has at once, like rupees. Ammo that needs a bag the player lacks is paid in rupees instead
+/// ([`crate::progressive::NO_BAG`] and its extra, what a guarded give pays).
+pub const QUIET: [&str; 19] = [
+    "Gold Skulltula Token",
+    "Piece of Heart",
+    "Piece of Heart (Out of Logic)",
+    "Piece of Heart (Treasure Chest Game)",
+    "Bomb (1)",
+    "Bombs (5)",
+    "Bombs (10)",
+    "Bombs (20)",
+    "Bombchus (5)",
+    "Bombchus (10)",
+    "Bombchus (20)",
+    "Deku Nuts (5)",
+    "Deku Nuts (10)",
+    "Deku Stick (1)",
+    "Deku Sticks (3)",
+    "Deku Seeds (30)",
+    "Arrows (5)",
+    "Arrows (10)",
+    "Arrows (30)",
+];
+/// Rupees paid for quiet ammo without its bag: the Blue Rupee and the extra of a guarded give.
+pub const NO_BAG_RUPEES: i32 = 5 + crate::progressive::NO_BAG_EXTRA;
 pub const LOCAL_KINDS: [&str; 10] = ["SmallKey", "BossKey", "GanonBossKey", "Map", "Compass", "HideoutSmallKey", "SmallKeyRing", "HideoutSmallKeyRing", "TCGSmallKey", "TCGSmallKeyRing"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,6 +73,8 @@ pub enum Style {
     Window(String),
     /// Rupees, added with no item get, so a long queue stays short.
     Rupees(i32),
+    /// Junk added to the pouch with no item get ([`QUIET`]).
+    Quiet(String),
     Dungeon(String, crate::gift_keys::Item, &'static str),
 }
 
@@ -118,6 +149,8 @@ impl Record {
                 actor_ok(&actor)?;
                 if let Some((_, n)) = RUPEES.iter().find(|r| r.0 == actor) {
                     Style::Rupees(*n)
+                } else if QUIET.contains(&item) {
+                    Style::Quiet(actor)
                 } else if crate::ocarina_hold::no_anim(&actor) {
                     Style::Window(actor)
                 } else {
@@ -132,13 +165,13 @@ impl Record {
         match &self.style {
             Style::Window(_) | Style::Dungeon(..) => true,
             Style::Tiers(fam, _) => crate::progressive::tiers(fam).is_ok_and(|t| t.iter().any(|a| crate::ocarina_hold::no_anim(a))),
-            Style::Get(_) | Style::Rupees(_) => false,
+            Style::Get(_) | Style::Rupees(_) | Style::Quiet(_) => false,
         }
     }
 
     /// Handed over with no item get. The dispatch gives every one it is asked for at once.
     pub fn quiet(&self) -> bool {
-        matches!(self.style, Style::Rupees(_))
+        matches!(self.style, Style::Rupees(_) | Style::Quiet(_))
     }
 
     pub fn open(&self) -> String {
@@ -253,7 +286,7 @@ fn add_one(f: &mut Flow, r: &Record, bag: crate::bombchu_bag::Bag) -> Res<()> {
             let window: u16 = show(f, format!("{name}_Show"), actor, got)?;
             (crate::ocarina_hold::after(f, actor, window)?, vec![window])
         }
-        Style::Rupees(_) => return Err(Error::Msg(format!("mailbox: {} has no item get", r.item))),
+        Style::Rupees(_) | Style::Quiet(_) => return Err(Error::Msg(format!("mailbox: {} has no item get", r.item))),
     };
     let first: u16 = if early { set_to(f, format!("{name}_Early"), r.got(), true, give)? } else { give };
     let busy: u16 = set_to(f, format!("{name}_Busy"), BUSY.to_string(), true, first)?;
@@ -301,9 +334,46 @@ fn add_asked(f: &mut Flow, r: &Record, give: u16, held: u16, next: u16) -> Res<u
     f.push(format!("{name}_Asked"), k)
 }
 
+/// The silent pouch add of `actor`, the way Saria's gift adds an Ocarina (crate::ocarina_hold):
+/// no window, no equip, no get event.
+fn pouch_add(f: &mut Flow, name: String, actor: &str, next: u16) -> Res<u16> {
+    let (a, x): (u16, u16) = action_slot(f, "PouchSystemActor", "EventTriggerAddOrRemovePouchContent")?;
+    let c: Cont = Cont {
+        items: vec![
+            ("Num".to_string(), Val::Int(1)),
+            ("IsEquipDIrect".to_string(), Val::Bool(0)),
+            ("IsSetMessageTargetActorName".to_string(), Val::Bool(0)),
+            ("Actor".to_string(), Val::Str(actor.to_string())),
+            ("IsGetEvent".to_string(), Val::Bool(0)),
+        ],
+    };
+    f.push(name, Kind::Action { next, actor: a, act: x, params: Some(c) })
+}
+
+fn add_rupees(f: &mut Flow, name: String, n: i32, next: u16) -> Res<u16> {
+    let (a, x): (u16, u16) = action_slot(f, "PouchSystemActor", "EventTriggerIncreaseRupee")?;
+    let c: Cont = Cont { items: vec![("Value".to_string(), Val::Int(n))] };
+    f.push(name, Kind::Action { next, actor: a, act: x, params: Some(c) })
+}
+
+/// A quiet record's add: the pouch add, or for ammo a question on each of its bags, with rupees
+/// when the player has none (crate::progressive::ammo_guard does the same for an item get).
+fn quiet_add(f: &mut Flow, r: &Record, actor: &str, bag: crate::bombchu_bag::Bag, next: u16) -> Res<u16> {
+    let name: String = r.event();
+    let add: u16 = pouch_add(f, format!("{name}_Add"), actor, next)?;
+    let Some(bags) = crate::progressive::bags_of(actor, bag) else { return Ok(add) };
+    let mut at: u16 = add_rupees(f, format!("{name}_NoBag"), NO_BAG_RUPEES, next)?;
+    let (a, q): (u16, u16) = crate::progressive::ensure(f, "GameDataActor", "EventQueryCheckIsGet")?;
+    for (i, owner) in bags.iter().enumerate().rev() {
+        let c: Cont = Cont { items: vec![("ActorName".to_string(), Val::Str(owner.to_string()))] };
+        at = f.push(format!("{name}_Bag{i}"), Kind::Switch { actor: a, query: q, cases: vec![Case { val: YES, ev: add }, Case { val: NO, ev: at }], params: Some(c) })?;
+    }
+    Ok(at)
+}
+
 /// The entry the watcher starts. It gives every quiet record it is asked for, then the first of
 /// the others.
-fn add_dispatch(f: &mut Flow, recs: &[Record]) -> Res<()> {
+fn add_dispatch(f: &mut Flow, recs: &[Record], bag: crate::bombchu_bag::Bag) -> Res<()> {
     if f.entries.iter().any(|e| e.name == DISPATCH) {
         return Err(Error::Msg(format!("mailbox: {GIVE_FLOW} already has an entry {DISPATCH}")));
     }
@@ -316,12 +386,18 @@ fn add_dispatch(f: &mut Flow, recs: &[Record]) -> Res<()> {
         first = add_asked(f, r, call, NONE, first)?;
     }
     for r in recs.iter().rev() {
-        let Style::Rupees(n) = r.style else { continue };
         let name: String = r.event();
-        let got: u16 = set_to(f, format!("{name}_Got"), r.got(), true, first)?;
-        let (a, x): (u16, u16) = action_slot(f, "PouchSystemActor", "EventTriggerIncreaseRupee")?;
-        let c: Cont = Cont { items: vec![("Value".to_string(), Val::Int(n))] };
-        let add: u16 = f.push(format!("{name}_Add"), Kind::Action { next: got, actor: a, act: x, params: Some(c) })?;
+        let add: u16 = match &r.style {
+            Style::Rupees(n) => {
+                let got: u16 = set_to(f, format!("{name}_Got"), r.got(), true, first)?;
+                add_rupees(f, format!("{name}_Add"), *n, got)?
+            }
+            Style::Quiet(actor) => {
+                let got: u16 = set_to(f, format!("{name}_Got"), r.got(), true, first)?;
+                quiet_add(f, r, actor, bag, got)?
+            }
+            _ => continue,
+        };
         first = add_asked(f, r, add, first, first)?;
     }
     calls.reverse();
@@ -338,7 +414,7 @@ pub fn add_entries(b: &mut Bf, recs: &[Record], bag: crate::bombchu_bag::Bag) ->
         add_one(f, r, bag)?;
     }
     if !recs.is_empty() {
-        add_dispatch(f, recs)?;
+        add_dispatch(f, recs, bag)?;
     }
     Ok(recs.len())
 }
@@ -478,7 +554,7 @@ mod tests {
         let k: &str = "00000000a11e";
         assert_eq!(Record::of(&d, k, "Double Defense").unwrap().style, Style::Get("Item_FairyBless_DefenseDouble".to_string()));
         assert_eq!(Record::of(&d, k, "Nocturne of Shadow").unwrap().style, Style::Window("Item_Melody_ShadowNocturne".to_string()));
-        assert_eq!(Record::of(&d, k, "Deku Sticks (3)").unwrap().style, Style::Get("Item_DekuStickBundle_Small".to_string()));
+        assert_eq!(Record::of(&d, k, "Deku Sticks (3)").unwrap().style, Style::Quiet("Item_DekuStickBundle_Small".to_string()));
         let mut refused: Vec<String> = Vec::new();
         for i in &d.items {
             if LOCAL_KINDS.contains(&i.kind.as_str()) || i.actor.is_none() {
@@ -532,7 +608,7 @@ mod tests {
         for r in recs.iter().filter(|r| !r.quiet()) {
             add_one(&mut f, r, crate::bombchu_bag::Bag::One).unwrap();
         }
-        add_dispatch(&mut f, recs).unwrap();
+        add_dispatch(&mut f, recs, crate::bombchu_bag::Bag::One).unwrap();
         f
     }
 
@@ -657,14 +733,17 @@ mod tests {
         assert_eq!((s.pouch.as_slice(), s.on), (["Item_Hammer".to_string()].as_slice(), BS::from([b.got()])));
     }
 
-    /// Bombs from another world gave a player without a Bomb Bag a working one.
+    /// Bombs from another world gave a player without a Bomb Bag a working one. Ammo is quiet
+    /// now (no item get), and still asks for the bag first.
     #[test]
     fn ammo_without_its_bag_gives_rupees_and_with_it_gives_ammo() {
         for (item, bag) in [("Bombs (5)", "Item_BombBag_Small"), ("Arrows (10)", "Item_Quiver_Small"), ("Deku Seeds (30)", "Item_BulletBag_Small"), ("Bombchus (10)", crate::bombchu_bag::CHU)] {
             let r: Record = rec(1, item);
-            let Style::Get(actor) = r.style.clone() else { panic!("{item}: {:?}", r.style) };
+            let Style::Quiet(actor) = r.style.clone() else { panic!("{item}: {:?}", r.style) };
+            assert!(r.quiet() && !r.windowed(), "{item}");
             assert!(crate::progressive::bags_of(&actor, crate::bombchu_bag::Bag::One).is_some(), "{item}");
             let f: Flow = give_flow(std::slice::from_ref(&r));
+            assert!(!f.entries.iter().any(|e| e.name == r.event()), "{item}: a quiet record has no item get of its own");
             for owned in [false, true] {
                 let mut s: Save = Save::default();
                 if owned {
@@ -672,13 +751,39 @@ mod tests {
                 }
                 ask_for(&mut s, &r);
                 assert!(run(&f, find_entry(&f, DISPATCH), &mut s, &mut Vec::new(), false));
-                let got: &str = s.pouch.last().unwrap();
-                assert_eq!(got, if owned { actor.as_str() } else { crate::progressive::NO_BAG }, "{item}, bag {owned}");
+                if owned {
+                    assert_eq!((s.pouch.last().unwrap().as_str(), s.rupees), (actor.as_str(), 0), "{item}");
+                } else {
+                    assert_eq!((s.pouch.len(), s.rupees), (0, i64::from(NO_BAG_RUPEES)), "{item}");
+                }
                 assert_eq!(s.on, BS::from([r.got()]), "{item}, bag {owned}");
             }
-            let e: &Entry = f.entries.iter().find(|e| e.name == r.event()).unwrap();
-            assert_eq!(e.subs.len(), 2, "{item}: both gives are loaded ahead");
         }
+    }
+
+    /// Tokens, heart pieces and ammo from another world stopped Link with an item get each.
+    #[test]
+    fn junk_from_another_world_is_added_with_the_rupees_and_no_item_get() {
+        let d: Data = Data::load().unwrap();
+        for item in QUIET {
+            let r: Record = Record::of(&d, "000000000001", item).unwrap_or_else(|e| panic!("{item}: {e}"));
+            assert!(matches!(r.style, Style::Quiet(_)) && r.quiet(), "{item}: {:?}", r.style);
+            assert!(!flags(std::slice::from_ref(&r)).contains(&r.open()), "{item}");
+        }
+        let recs: Vec<Record> = vec![rec(1, "Gold Skulltula Token"), rec(2, "Boomerang"), rec(3, "Piece of Heart"), rec(4, "Rupees (20)")];
+        let f: Flow = give_flow(&recs);
+        let mut s: Save = Save::default();
+        for r in &recs {
+            ask_for(&mut s, r);
+        }
+        assert!(run(&f, find_entry(&f, DISPATCH), &mut s, &mut Vec::new(), false));
+        assert_eq!(s.rupees, 20);
+        assert_eq!(s.pouch, ["Item_Token_Gold", "Obj_Heart_Piece", "Item_Boomerang"]);
+        assert!([0, 2, 3].iter().all(|i| s.on.contains(&recs[*i].got()) && !s.on.contains(&recs[*i].recv())));
+        // Asked for again, a quiet item that the save has is not added twice.
+        ask_for(&mut s, &recs[0]);
+        assert!(run(&f, find_entry(&f, DISPATCH), &mut s, &mut Vec::new(), false));
+        assert_eq!(s.pouch.iter().filter(|x| *x == "Item_Token_Gold").count(), 1);
     }
 
     #[test]

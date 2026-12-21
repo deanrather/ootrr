@@ -35,6 +35,7 @@ const BARRIER_STYLE: &str = "enemy_barrier_";
 const COUNTER_KIND: &str = "Obj_EnemyCounter_A_";
 pub const RANK_MIN: u8 = 1;
 pub const RANK_MAX: u8 = 10;
+const SPAWNED_SOULS: [(&str, &str); 1] = [("BigOcto", "Shabom")];
 const VOID_REACH: f64 = 3.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -278,18 +279,21 @@ pub struct Kind {
     pub perches: bool,
 }
 
+fn in_groups(raw: &str) -> bool {
+    SOULS.iter().any(|(k, _, _)| *k != OTHER_SOUL && k.eq_ignore_ascii_case(raw))
+}
+
 impl Kind {
     pub fn filter_key(&self) -> &str {
-        let raw: &str = self.soul.as_deref().unwrap_or(&self.family);
-        if SOULS.iter().any(|(k, _, _)| *k != OTHER_SOUL && k.eq_ignore_ascii_case(raw)) {
-            raw
-        } else {
-            OTHER_SOUL
-        }
+        [self.soul.as_deref(), Some(self.family.as_str())].into_iter().flatten().find(|r| in_groups(r)).unwrap_or(OTHER_SOUL)
     }
 
     pub fn is_miniboss(&self) -> bool {
         self.kind_type == KindType::Miniboss
+    }
+
+    pub fn spawned_soul(&self) -> Option<&'static str> {
+        SPAWNED_SOULS.iter().find(|x| x.0 == self.family).map(|x| x.1)
     }
 }
 
@@ -665,7 +669,7 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
         kind_type: must(j, w, "type", word(KIND_TYPES), "ordinary, miniboss, boss, mimic or other")?,
         base: maybe(j, w, "base", text, "text")?,
         family: must(j, w, "family", text, "text")?,
-        soul: maybe(j, w, "soul", |v: &J| text(v).filter(|s| SOULS.iter().any(|(k, _, _)| *k != OTHER_SOUL && k.eq_ignore_ascii_case(s))), "a known enemy soul or null")?,
+        soul: maybe(j, w, "soul", |v: &J| text(v).filter(|s| in_groups(s) || crate::enemy_souls::souls::of_suffix(s).is_some_and(|b| crate::enemy_souls::souls::SOULS.contains(b))), "a known enemy soul or null")?,
         can_kill: maybe(j, w, "can_kill", text, "text")?,
         dies_by: dies(j, w)?,
         dies_by_combo: if j.get("dies_by_combo").is_some() { must(j, w, "dies_by_combo", combos, "a list of pairs of two different weapon names")? } else { Vec::new() },
@@ -1712,15 +1716,16 @@ mod tests {
     }
 
     #[test]
-    fn the_distinct_souls_of_the_kinds_not_exempt_are_the_39_of_the_spec() {
-        const SOULS: [&str; 39] = [
-            "Anubis", "Armos", "Beamos", "Biri", "Bubble", "Dark_Link", "Dead_Hand", "Deku_Baba", "Dinolfos", "Dodongo", "Flare_Dancer", "Floormaster", "Freezard", "Gerudo", "Gohma_Larvae", "Guay", "Iron_Knuckle", "Keese", "Leever", "Like_Like", "Lizalfos", "Moblin", "Octorok", "Peahat", "Poe", "ReDead", "Shabom", "Shell_Blade", "Skull_Kid", "Skulltula", "Spike", "Stalchild", "Stalfos", "Stinger", "Tailpasaran", "Tektite", "Torch_Slug", "Wallmaster", "Wolfos",
+    fn the_distinct_souls_of_the_kinds_not_exempt_are_the_43_of_the_spec() {
+        const SOULS: [&str; 43] = [
+            "Anubis", "Armos", "Beamos", "Biri", "Bubble", "Dark_Link", "Dead_Hand", "Deku_Baba", "Dinolfos", "Dodongo", "False_Door", "Flare_Dancer", "Floormaster", "Flying_Pot", "Flying_Tile", "Freezard", "Gerudo", "Gohma_Larvae", "Guay", "Iron_Knuckle", "Keese", "Leever", "Like_Like", "Lizalfos", "Mad_Scrub", "Moblin", "Octorok", "Peahat", "Poe", "ReDead", "Shabom", "Shell_Blade", "Skull_Kid", "Skulltula", "Spike", "Stalchild", "Stalfos", "Stinger", "Tailpasaran", "Tektite", "Torch_Slug", "Wallmaster", "Wolfos",
         ];
         let d: &Data = data().unwrap();
         let got: std::collections::BTreeSet<&str> = d.kinds.values().filter(|k| !k.soul_exempt).filter_map(|k| k.soul.as_deref()).collect();
         let want: std::collections::BTreeSet<&str> = SOULS.iter().copied().collect();
         assert_eq!(got, want);
-        assert_eq!(got.len(), 39);
+        assert_eq!(got.len(), 43);
+        assert_eq!(d.kind("Enemy_Scrub_Mad").map(|k| (k.soul.as_deref(), k.filter_key())), Some((Some("Mad_Scrub"), "Scrub")));
         assert!(d.kinds.values().filter(|k| k.soul_exempt).all(|k| k.soul_exempt_reason.is_some()));
         assert!(d.placements.iter().filter(|p| p.soul_exempt).all(|p| p.soul_exempt_reason.is_some()));
         println!("SOUL_EXEMPT {} kinds, {} placements", d.kinds.values().filter(|k| k.soul_exempt).count(), d.placements.iter().filter(|p| p.soul_exempt).count());
