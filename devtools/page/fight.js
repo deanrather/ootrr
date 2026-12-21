@@ -997,7 +997,11 @@ function ftDurInfo(c) {
     if (a !== null && b !== null && b >= a) return { text: ((b - a) / 60).toFixed(1) + "s", tip: "Frames " + a + "–" + b + " (" + (b - a) + " frames @ 60 fps)" };
   }
   if (c.title === "Swing the club") return { text: "1.3s", tip: "75 frames @ 60 fps" };
-  if (c.title === "Stand still" || c.title === "Look around") return { text: "∞", tip: "Loops until interrupted (set Duration > 0 to limit)" };
+  if (c.title === "Stand still" || c.title === "Look around") {
+    const rp = fs.find(f => f.key === "ResultPolicy");
+    if (rp && rp.value === 0) return null;
+    return { text: "∞", tip: "Loops until interrupted (set Duration > 0 to limit)" };
+  }
   return null;
 }
 

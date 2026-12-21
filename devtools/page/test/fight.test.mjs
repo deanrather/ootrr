@@ -1439,6 +1439,24 @@ test("feat: infinity-duration card linked to another card warns on card and insp
   assert.match(textOf(warnNote), /finite duration/);
 });
 
+test("bug: vanilla Look around with ResultPolicy 0 is finite and does not warn infinity blocks next", async () => {
+  const v = view();
+  v.levels[0].cards = [
+    card("look", "action", "Look around", [exit("done", "done", "stand")], {
+      fields: [{ key: "ResultPolicy", name: "Result policy", unit: "", value: 0 }]
+    }),
+    card("stand", "action", "Stand still", [exit("done", "done", "end")], {
+      fields: [{ key: "ResultPolicy", name: "Result policy", unit: "", value: 2 }]
+    })
+  ];
+  v.levels[0].start.to = "look";
+  const { ctx, root } = load(ok(v));
+  await ctx.ftApplyHash(new URLSearchParams("level=fight&card=look"));
+  const lookEl = walk(root).find(n => n.dataset && n.dataset.id === "look");
+  assert.doesNotMatch(textOf(lookEl), /∞/);
+  assert.doesNotMatch(textOf(lookEl), /⚠ ∞ blocks next/);
+});
+
 test("feat: locked exits label square pin with reason and unlinked editable exits show ends cue and tooltip", async () => {
   const v = view();
   v.levels[0].cards = [
