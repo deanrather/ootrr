@@ -45,7 +45,7 @@
             "ZD Behind King Zora": "
                 Deliver_Letter or zora_fountain == 'open' or
                 (is_adult and (zora_fountain == 'adult' or logic_king_zora_skip))",
-            "ZD Shop": "is_child or Blue_Fire",
+            "ZD Shop": "is_child or (is_adult and 'Water Temple Cleared')",
             # The remake opens this grotto with a blast, not the Song of Storms (2026-12-12).
             "ZD Storms Grotto": "can_open_bomb_grotto"
         }

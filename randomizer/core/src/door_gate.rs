@@ -498,8 +498,12 @@ pub fn patch_song(b: &mut Bf, need: &[&str]) -> Res<()> {
     Ok(())
 }
 
+/// The door's gate reads the opened flag in place of the exact quest step. The gate only evaluates
+/// the nodes its query list names, so the flag's read goes there too: without it the flag was never
+/// read, and a door the song opened early was shut again once the temple reloaded, with the altar
+/// no longer answering (it ignores the song once the opened flag is set).
 pub fn patch_opened(a: &mut Ainb) -> Res<()> {
-    let (_, start, n): (usize, usize, usize) = door_gate(a)?;
+    let (gate, start, n): (usize, usize, usize) = door_gate(a)?;
     let is_step = |a: &Ainb, e: usize| e < a.els.len() && a.el_name(e) == crate::door_open::STEP_CHECK && a.in_str(e, CHALLENGE_IN) == Some(crate::door_open::CHALLENGE);
     let equal: Vec<usize> = (start..start + n)
         .filter(|&j| crate::door_open::multi_entry(a, j).is_some_and(|(e, o)| o == IS_EQUAL && is_step(a, e as usize)))
@@ -517,7 +521,12 @@ pub fn patch_opened(a: &mut Ainb) -> Res<()> {
     let w: &mut [u8] = a.outs[BOOL].get_mut(o..o + 4).ok_or(Error::Format("door gate: the opened flag read has no output"))?;
     let v: u32 = u32::from_le_bytes([w[0], w[1], w[2], w[3]]) | crate::ainb::build::LINKED;
     w.copy_from_slice(&v.to_le_bytes());
-    Ok(())
+    let mut want: Vec<u16> = crate::gerudo_card::queries(a, gate);
+    if want.len() != n {
+        return Err(Error::Format("door gate: the door's gate does not list one query per input"));
+    }
+    want[j - start] = crate::gerudo_card::qpos(a, flag)?;
+    crate::gerudo_card::give_queries(a, gate, &want)
 }
 
 pub fn patch_river(a: &mut Ainb) -> Res<()> {
@@ -934,6 +943,11 @@ mod tests {
         let mut a: Ainb = Ainb::parse(&rf.read(crate::door_open::MODULE).unwrap()).unwrap();
         patch_opened(&mut a).unwrap();
         assert!(patch_opened(&mut a).is_err());
+        let (gate, start, n) = door_gate(&a).unwrap();
+        let read: Vec<usize> = (start..start + n).map(|j| crate::door_open::multi_entry(&a, j).unwrap().0 as usize).collect();
+        assert!(read.iter().any(|&e| a.in_str(e, FLAG_IN) == Some(OPENED)));
+        let listed: Vec<usize> = crate::gerudo_card::queries(&a, gate).into_iter().map(usize::from).collect();
+        assert_eq!(listed, read.iter().map(|&e| a.query_pos(e).unwrap()).collect::<Vec<usize>>(), "the gate evaluates every node it reads");
         assert!(crate::ainb::audit(&Ainb::parse(&a.write().unwrap()).unwrap()).is_empty());
         assert_eq!(stage_door(&mut rf, &Opts { only: true, ..Opts::default() }).unwrap().len(), 2);
     }
@@ -995,8 +1009,9 @@ mod tests {
             assert_eq!(names, vec![PROXY, crate::gerudo_card::OR, FLAG_GET]);
             let or: usize = crate::door_open::multi_entry(&back, start + 1).unwrap().0 as usize;
             let q: u16 = back.query_pos(or).unwrap().try_into().unwrap();
-            let step: u16 = back.query_pos(step_check(&back, crate::door_open::STEP).unwrap()).unwrap().try_into().unwrap();
-            assert_eq!(crate::gerudo_card::queries(&back, gate), vec![back.query_pos(4).unwrap() as u16, q, step]);
+            let flag: usize = crate::door_open::multi_entry(&back, start + 2).unwrap().0 as usize;
+            assert_eq!(back.in_str(flag, FLAG_IN), Some(OPENED));
+            assert_eq!(crate::gerudo_card::queries(&back, gate), vec![back.query_pos(4).unwrap() as u16, q, back.query_pos(flag).unwrap() as u16]);
             assert!(step_check(&back, crate::door_open::STEP).is_ok());
         }
         assert_eq!(stage_door(&mut rf, &Opts { song: false, ..Opts::default() }).unwrap().len(), 2);
