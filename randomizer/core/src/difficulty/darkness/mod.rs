@@ -177,12 +177,17 @@ fn target_of(key: &str) -> Option<Target> {
     match key {
         "bgdif" => Some(Target::Scalar(&["BgDifIntensity"])),
         "skysun" => Some(Target::Scalar(&["SkySunColorIntensity"])),
-        "hemi" => Some(Target::Scalar(&["HemiLightIntensity"])),
+        "hemi" => Some(Target::Scalar(&["HemiLightIntensity", "SubCharaLightIntensity"])),
         "ambient" => Some(Target::Scalar(&["AmbientIntensity"])),
-        "skybounce" => Some(Target::Scalar(&["SkyLightBounceScale"])),
+        "skybounce" => Some(Target::Scalar(&["SkyLightBounceScale", "DirectionalLightBounceScale"])),
         "skyadhoc" => Some(Target::Scalar(&["SkyLightAdhocScale"])),
         "fogcolor" => Some(Target::Rgb("FogColor")),
-        "vfogmainlight" => Some(Target::Scalar(&["VolumeFogMainLightScale", "VFMainLightScale"])),
+        "vfogmainlight" => Some(Target::Scalar(&[
+            "VolumeFogMainLightScale",
+            "VFMainLightScale",
+            "VolumeFogProbeSkyLightScale",
+            "VolumeFogProbeBounceLightScale",
+        ])),
         "vfog1emission" => Some(Target::NestedScalar("VolumeFogParams1", "EmissionDensity")),
         "vfog2emission" => Some(Target::NestedScalar("VolumeFogParams2", "EmissionDensity")),
         "vfog1emissioncolor" => Some(Target::NestedRgb("VolumeFogParams1", "EmissionColor")),
@@ -907,6 +912,7 @@ pub fn add_cloned_palettes(es: &mut Vec<Entry>, p: &DarknessPlan, cfg: &Config) 
             }
             let factors: BM<String, f32> = tier_factors(area, &cfg.default, *tier);
             let mut cloned: Byml = base_byml.clone();
+            cloned.root.set("Name", Node::Str(pal_name.clone()));
             apply_factors(&orig, &base_name, &mut cloned, &factors);
             let data: Vec<u8> = cloned.write()?;
             es.push(Entry { name: entry_name, data });
@@ -934,11 +940,11 @@ pub fn stage(rf: &mut Romfs, have: Have, seed: &str, level: i64, notes: &mut Vec
         let flag_refs: Vec<&str> = p.flags.iter().map(String::as_str).collect();
         outs.push(edit_zs(rf, have, crate::chest_slot::LIST, |raw| saved_flags::register_list(raw, &flag_refs))?);
     }
-    let poc_outs: Vec<Out> = dynamic::stage_poc(rf, have, &p)?;
-    let poc_count: usize = poc_outs.len();
-    outs.extend(poc_outs);
+    let dyn_outs: Vec<Out> = dynamic::stage_all(rf, have, &p)?;
+    let dyn_count: usize = dyn_outs.len();
+    outs.extend(dyn_outs);
     notes.push(format!(
-        "Extra Darkness: cursed {} host areas and {} linked areas ({added} cloned tier palettes, {} saved flags, {poc_count} dynamic PoC files).",
+        "Extra Darkness: cursed {} host areas and {} linked areas ({added} cloned tier palettes, {} saved flags, {dyn_count} dynamic files).",
         p.host_areas.len(),
         p.linked_areas.len(),
         p.flags.len()
@@ -955,7 +961,7 @@ pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, seed: &str, lev
     if p.is_empty() {
         return Ok(0);
     }
-    let written: usize = dynamic::write_poc_packs(rf, pack, rst, &p)?;
+    let written: usize = dynamic::write_packs(rf, pack, rst, &p)?;
     if let Some(t) = rst.as_mut()
         && t.get(FALLBACK_PALETTE).is_some()
     {
@@ -1022,6 +1028,9 @@ mod tests {
         assert_eq!(cfg.areas.get("HyruleCastle").unwrap().cursed_by.as_deref(), Some("HyruleField"));
         assert_eq!(cfg.areas.get("TempleOfTime").unwrap().cursed_by.as_deref(), Some("HyruleField"));
         assert_eq!(cfg.areas.get("DekuTree").unwrap().maps, vec!["InsideTheDekuTree"]);
+        assert_eq!(cfg.areas.get("JabuJabu").unwrap().maps, vec!["InsideJabuJabuBelly"]);
+        assert!(cfg.areas.get("TempleOfTime").unwrap().maps.is_empty());
+        assert_eq!(cfg.default.factors.get("ambient"), Some(&0.1));
         for bad_json in [
             r#"{"version":1,"bgm_candidates":["BGM_ShadowTemple"],"default":{"storm":false,"factors":{}},"areas":{"A":{"maps":[],"palettes":[],"dead_hands":1}}}"#,
             r#"{"version":2,"bgm_candidates":[],"default":{"storm":false,"factors":{}},"areas":{"A":{"maps":[],"palettes":[],"dead_hands":1}}}"#,
@@ -1134,15 +1143,21 @@ mod tests {
         let parent_name: String = "WorldMgr/ResEnvPalette/Parent_Dungeon.game__wm__ResEnvPalette.bgyml".to_string();
         let deku_name: String = "WorldMgr/ResEnvPalette/InsideTheDekuTree.game__wm__ResEnvPalette.bgyml".to_string();
         let parent_raw: Vec<u8> = mk_byml(vec![
+            ("AmbientIntensity", Node::F32(1.0)),
             ("BgDifIntensity", Node::F32(2.0)),
+            ("DirectionalLightBounceScale", Node::F32(1.0)),
             ("ExposureValue", Node::F32(1.25)),
             ("FogColor", rgb(0.5, 0.4, 0.2, 1.0)),
             ("HemiLightIntensity", Node::F32(1.0)),
+            ("SubCharaLightIntensity", Node::F32(1.0)),
             ("VolumeFogMainLightScale", Node::F32(0.8)),
+            ("VolumeFogProbeBounceLightScale", Node::F32(0.8)),
+            ("VolumeFogProbeSkyLightScale", Node::F32(0.8)),
         ]);
         let deku_raw: Vec<u8> = mk_byml(vec![
             ("$parent", Node::Str("Work/WorldMgr/ResEnvPalette/Parent_Dungeon.game__wm__ResEnvPalette.gyml".to_string())),
             ("ExposureValue", Node::F32(1.5)),
+            ("Name", Node::Str("VanillaDeku".to_string())),
         ]);
         let mut es: Vec<Entry> = vec![
             Entry { name: parent_name.clone(), data: parent_raw.clone() },
@@ -1163,19 +1178,33 @@ mod tests {
             .unwrap();
         let s_byml: Byml = Byml::parse(&super_entry.data).unwrap();
         let m_byml: Byml = Byml::parse(&med_entry.data).unwrap();
+        assert_eq!(s_byml.root.get("Name"), Some(&Node::Str("OotrrDark_InsideTheDekuTree_Super".to_string())));
+        assert_eq!(m_byml.root.get("Name"), Some(&Node::Str("OotrrDark_InsideTheDekuTree_Med".to_string())));
         assert_eq!(s_byml.root.get(EXPOSURE), Some(&Node::F32(1.5)));
         assert_eq!(m_byml.root.get(EXPOSURE), Some(&Node::F32(1.5)));
         assert_eq!(s_byml.root.get("BgDifIntensity"), Some(&Node::F32(0.0)));
         assert_eq!(m_byml.root.get("BgDifIntensity"), Some(&Node::F32(1.0)));
+        assert_eq!(s_byml.root.get("AmbientIntensity"), Some(&Node::F32(0.1)));
+        assert_eq!(s_byml.root.get("DirectionalLightBounceScale"), Some(&Node::F32(0.15)));
+        assert_eq!(s_byml.root.get("SubCharaLightIntensity"), Some(&Node::F32(0.15)));
+        assert_eq!(s_byml.root.get("VolumeFogProbeSkyLightScale"), Some(&Node::F32(0.2)));
+        assert_eq!(s_byml.root.get("VolumeFogProbeBounceLightScale"), Some(&Node::F32(0.2)));
     }
 
     #[test]
-    fn real_romfs_darkness_stage_clones_palettes_and_wires_poc_cleanly() {
+    fn real_romfs_darkness_stage_clones_palettes_and_wires_all_maps_cleanly() {
         let dir: std::path::PathBuf = ootrr_game::test_romfs::path();
         if !dir.is_dir() {
             return;
         }
+        let cfg: &Config = config().unwrap();
         let mut rf: Romfs = Romfs::open(&dir).unwrap();
+        for (ak, area) in &cfg.areas {
+            for m in &area.maps {
+                let sp: String = crate::difficulty::gates::map_file(m, "Static");
+                assert!(rf.has(&sp).unwrap(), "configured map {ak}/{m} missing in RomFS: {sp}");
+            }
+        }
         let orig_pack: Vec<u8> = rf.read_zs(PALETTES).unwrap();
         let orig_es: Vec<Entry> = sarc::parse(&orig_pack).unwrap();
         let mut orig_by_name: BM<String, Vec<u8>> = BM::new();
@@ -1197,43 +1226,48 @@ mod tests {
                 assert_eq!(&e.data, old, "vanilla palette mutated: {}", e.name);
             } else {
                 assert!(e.name.starts_with("WorldMgr/ResEnvPalette/OotrrDark_"), "unexpected new entry {}", e.name);
+                let pb: Byml = Byml::parse(&e.data).unwrap();
+                let stem: &str = e.name.strip_prefix(RES_ENV_DIR).unwrap().strip_suffix(RES_ENV_EXT).unwrap();
+                assert_eq!(pb.root.get("Name"), Some(&Node::Str(stem.to_string())));
                 cloned_count += 1;
             }
         }
-        assert!(cloned_count >= 4);
-        for pm in &dynamic::POC_MAPS {
-            let (_, graph_path): (String, String) = dynamic::logic_paths(pm.map);
+        assert!(cloned_count >= 50);
+        let p10: DarknessPlan = plan("dark-romfs-test", 10, cfg);
+        let ed: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data().unwrap();
+        for mp in p10.maps.values() {
+            let (_, graph_path): (String, String) = dynamic::logic_paths(&mp.map);
             let go: &Out = outs.iter().find(|o| o.path == graph_path).unwrap_or_else(|| panic!("missing graph {graph_path}"));
             let a: Ainb = Ainb::parse(&go.z).unwrap();
             assert!(audit(&a).is_empty(), "audit failed for {graph_path}: {:?}", audit(&a));
-            let env_n: usize = a.find_els("HoldWmSetEnvPalette").len();
-            assert_eq!(env_n, if pm.map == "InsideTheDekuTree" { 2 } else { 1 }, "{graph_path}");
+            assert_eq!(a.find_els("HoldWmSetEnvPalette").len(), mp.dead_hands as usize, "{graph_path}");
             assert_eq!(a.find_els("HoldWmSetForceDefaultEnvPalette").len(), 1, "{graph_path}");
-            let wet_n: usize = a.find_els("HoldWmSetWeather").len();
-            assert_eq!(wet_n, usize::from(pm.map != "InsideTheDekuTree"), "{graph_path}");
-            let rid_n: usize = a.find_els("TriggerGeneralStartReadRiddle").len();
-            assert_eq!(rid_n, pm.mobs.len(), "{graph_path}");
-            let static_path: String = crate::difficulty::gates::map_file(pm.map, "Static");
+            assert_eq!(a.find_els("HoldWmSetWeather").len(), usize::from(mp.storm), "{graph_path}");
+            let want_riddle: usize = if !mp.is_host { 0 } else if mp.dead_hands == 1 { 1 } else { 2 };
+            assert_eq!(a.find_els("TriggerGeneralStartReadRiddle").len(), want_riddle, "{graph_path}");
+            let static_path: String = crate::difficulty::gates::map_file(&mp.map, "Static");
+            let dyn_path: String = crate::difficulty::gates::map_file(&mp.map, "Dynamic");
             let so: &Out = outs.iter().find(|o| o.path == static_path).unwrap();
             let sb: Byml = Byml::parse(&rf.zs.decompress(&so.z).unwrap()).unwrap();
+            let db: Byml = Byml::parse(&rf.read_zs(&dyn_path).unwrap()).unwrap();
             let acts: &[Node] = sb.root.get("Actors").and_then(Node::as_arr).unwrap();
             let mob_n: usize = acts.iter().filter(|x| x.get("Gyaml").and_then(Node::as_str) == Some(crate::custom_enemies::dead_hand::MOB_CLASS)).count();
-            assert_eq!(mob_n, pm.mobs.len(), "{static_path}");
-            let bgm_n: usize = acts.iter().filter(|x| x.get("Gyaml").and_then(Node::as_str).is_some_and(|g| g.starts_with(dynamic::BGM_PREFIX))).count();
-            assert_eq!(bgm_n, 1, "{static_path}");
-            if pm.auto_hands {
-                assert!(outs.iter().any(|o| o.path == dynamic::auto_param_path(pm.map)), "missing AutoPlacementMgrParam for {}", pm.map);
-                let gbp_out: &Out = outs.iter().find(|o| o.path == dynamic::game_banc_param_path(pm.map)).unwrap();
-                let gbp: Byml = Byml::parse(&gbp_out.z).unwrap();
-                let arr: &[Node] = gbp.root.get("EnemyAutoPlacementParams").and_then(Node::as_arr).unwrap();
-                assert!(arr.iter().any(|n| n.as_str().is_some_and(|s| s.contains(&format!("Ootrr_DeadHandHand_{}", pm.map)))));
-            }
+            assert_eq!(mob_n, if mp.is_host { mp.dead_hands as usize } else { 0 }, "{static_path}");
+            let bgms: Vec<&Node> = acts.iter().filter(|x| x.get("Gyaml").and_then(Node::as_str).is_some_and(|g| g.starts_with(dynamic::BGM_PREFIX))).collect();
+            assert_eq!(bgms.len(), 1, "{static_path}");
+            assert_eq!(
+                bgms[0].get("Scale"),
+                Some(&Node::Arr(vec![Node::F32(1000.0), Node::F32(1000.0), Node::F32(1000.0)])),
+                "{static_path} bgm scale"
+            );
+            let joints: u32 = dynamic::map_joint_count(ed, &sb, &db);
+            assert!(joints < dynamic::MAX_MAP_JOINTS, "{} exceeded joint budget: {joints}", mp.map);
         }
         let gdl_out: &Out = outs.iter().find(|o| o.path == crate::chest_slot::LIST).unwrap();
         let gdl: Byml = Byml::parse(&rf.zs.decompress(&gdl_out.z).unwrap()).unwrap();
-        assert!(saved_flags::has(&gdl, "Ootrr_Darkness_Graveyard_Child_0"));
-        assert!(saved_flags::has(&gdl, "Ootrr_Darkness_InsideTheDekuTree_0"));
-        assert!(saved_flags::has(&gdl, "Ootrr_Darkness_InsideTheDekuTree_1"));
+        for fl in &p10.flags {
+            assert!(saved_flags::has(&gdl, fl), "missing saved flag {fl}");
+        }
     }
 
     #[test]

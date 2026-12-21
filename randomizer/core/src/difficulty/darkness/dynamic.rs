@@ -5,14 +5,15 @@ use crate::ainb::{audit, Ainb};
 use crate::byml::{Byml, Node};
 use crate::custom_enemies::dead_hand::{HAND_CLASS, MOB_CLASS, MOB_HAND_CLASS};
 use crate::custom_enemies::pack::{self as pk, Made, Tables};
-use crate::difficulty::ambush::{actor, euler, fresh, link, list, Frame};
-use crate::difficulty::darkness::{DarknessPlan, HandsConfig, MapPlan, Tier, STORM};
+use crate::difficulty::ambush::{actor, euler, floats, fresh, link, Frame};
+use crate::difficulty::darkness::{DarknessPlan, MapPlan, Tier, STORM};
 use crate::difficulty::encounters::{APPEAR, RING};
 use crate::difficulty::gates::{
     id_for, map_file, BOOL, CREATE, DELETE, DELAY_NODE, F32, GRAPH, INT, NAME, NODE, RESPAWN,
     SHARED, STR,
 };
 use crate::difficulty::saved_flags;
+use crate::enemy_rando::data::{self as ed, Age, Anchor, Data, Placement, Scope};
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
 use crate::gerudo_card::{multi_node, AND, OR};
@@ -30,9 +31,14 @@ use crate::zs;
 
 pub const BGM_BASE: &str = "AreaBgmOverrideActor_BgmDungeon";
 pub const BGM_PREFIX: &str = "AreaBgmOverrideActor_OotrrDark_";
-pub const STALCHILD_AUTO: &str =
-    "Scene/Component/AutoPlacementMgrParam/Enemy_Stalchild.game__scene__AutoPlacementMgrParam.bgyml";
 pub const LOGIC_PREFIX: &str = "Ootrr_Darkness_";
+pub const MAX_MAP_JOINTS: u32 = 3_000;
+pub const MOB_JOINTS: u32 = 117;
+pub const HAND_JOINTS: u32 = 18;
+const BGM_SCALE: [f32; 3] = [1000.0, 1000.0, 1000.0];
+const DEFAULT_BGM_POS: [f32; 3] = [0.0, 100.0, 0.0];
+const MIN_SPOT_DIST_SQ: f64 = 36.0;
+const ROOM_BONUS_SQ: f64 = 1_000_000.0;
 const SEED: &str = "ootrr extra darkness";
 const SETTLE_FRAMES: f32 = 60.0;
 const ENV_HOLD: &str = "HoldWmSetEnvPalette";
@@ -42,63 +48,15 @@ const WEATHER_DEFAULT: &str = "HoldWmSetWeatherDefault";
 const RIDDLE: &str = "TriggerGeneralStartReadRiddle";
 const ROOM_KEY: &str = "DefaultDungeonRoomIndex";
 
-#[derive(Clone, Copy)]
-pub struct MobSpot {
+#[derive(Clone, Copy, Debug)]
+pub struct Spot {
     pub pos: [f32; 3],
     pub rot_deg: f32,
     pub room: Option<i32>,
 }
 
-#[derive(Clone, Copy)]
-pub struct PocMap {
-    pub map: &'static str,
-    pub bgm_pos: [f32; 3],
-    pub mobs: &'static [MobSpot],
-    pub auto_hands: bool,
-}
-
-const GRAVEYARD_MOBS: [MobSpot; 1] = [MobSpot {
-    pos: [33.987, 104.5, 9.943],
-    rot_deg: 315.0,
-    room: None,
-}];
-
-const DEKU_MOBS: [MobSpot; 2] = [
-    MobSpot { pos: [2.87, 100.037, -6.567], rot_deg: 272.621, room: Some(0) },
-    MobSpot { pos: [-39.379, 120.289, 1.688], rot_deg: 0.0, room: Some(3) },
-];
-
-pub const POC_MAPS: [PocMap; 3] = [
-    PocMap {
-        map: "Graveyard_Child",
-        bgm_pos: [33.987, 104.5, 9.943],
-        mobs: &GRAVEYARD_MOBS,
-        auto_hands: true,
-    },
-    PocMap {
-        map: "KakarikoVillage_Child",
-        bgm_pos: [0.0, 100.0, 0.0],
-        mobs: &[],
-        auto_hands: false,
-    },
-    PocMap {
-        map: "InsideTheDekuTree",
-        bgm_pos: [2.87, 100.037, -6.567],
-        mobs: &DEKU_MOBS,
-        auto_hands: true,
-    },
-];
-
 pub fn bgm_actor_name(track: &str) -> String {
     format!("{BGM_PREFIX}{track}")
-}
-
-pub fn auto_param_path(map: &str) -> String {
-    format!("Scene/Component/AutoPlacementMgrParam/Ootrr_DeadHandHand_{map}.game__scene__AutoPlacementMgrParam.bgyml")
-}
-
-pub fn game_banc_param_path(map: &str) -> String {
-    format!("Banc/GameBancParam/{map}.game__banc__GameBancParam.bgyml")
 }
 
 pub fn logic_paths(map: &str) -> (String, String) {
@@ -111,17 +69,7 @@ pub fn logic_paths(map: &str) -> (String, String) {
 }
 
 pub fn sources() -> Vec<String> {
-    let mut out: Vec<String> = vec![
-        GRAPH.to_string(),
-        pk::pack_of(BGM_BASE),
-        STALCHILD_AUTO.to_string(),
-    ];
-    for pm in &POC_MAPS {
-        if pm.auto_hands {
-            out.push(game_banc_param_path(pm.map));
-        }
-    }
-    out
+    vec![GRAPH.to_string(), pk::pack_of(BGM_BASE)]
 }
 
 fn read_src(rf: &mut Romfs, have: Have, p: &str) -> Res<Vec<u8>> {
@@ -129,6 +77,16 @@ fn read_src(rf: &mut Romfs, have: Have, p: &str) -> Res<Vec<u8>> {
         Some(b) => Ok(b),
         None => rf.read(p),
     }
+}
+
+fn ensure_list<'a>(y: &'a mut Byml, k: &'static str) -> Res<&'a mut Vec<Node>> {
+    if y.root.get(k).is_none() {
+        y.root.set(k, Node::Arr(Vec::new()));
+    }
+    y.root
+        .get_mut(k)
+        .and_then(|a| a.as_arr_mut())
+        .ok_or_else(|| E::Msg(format!("extra darkness: map has non-array {k}")))
 }
 
 fn next_hash(raws: &[&[u8]], taken: &mut Vec<u64>, seed: &str) -> u64 {
@@ -152,7 +110,170 @@ fn ref_link(src: u64, dst: u64) -> Node {
     l
 }
 
-fn mob_nodes(spot: &MobSpot, raws: &[&[u8]], taken: &mut Vec<u64>, seed: &str) -> (Node, Vec<Node>) {
+fn actor_joints(d: &Data, y: &Byml) -> u32 {
+    let Some(acts) = y.root.get("Actors").and_then(Node::as_arr) else {
+        return 0;
+    };
+    let mut total: u32 = 0;
+    for a in acts {
+        let Some(g) = a.get("Gyaml").and_then(Node::as_str) else {
+            continue;
+        };
+        if let Some(k) = d.kind(g) {
+            total += k.joint_count;
+        }
+    }
+    total
+}
+
+pub fn map_joint_count(d: &Data, ys: &Byml, yd: &Byml) -> u32 {
+    actor_joints(d, ys) + actor_joints(d, yd)
+}
+
+fn split_map_age(map: &str) -> (&str, Option<Age>) {
+    if let Some(base) = map.strip_suffix("_Child") {
+        (base, Some(Age::Child))
+    } else if let Some(base) = map.strip_suffix("_Adult") {
+        (base, Some(Age::Adult))
+    } else {
+        (map, None)
+    }
+}
+
+fn has_floor_offer(p: &Placement) -> bool {
+    p.spot
+        .as_ref()
+        .is_some_and(|s| s.offers.iter().any(|o| o.anchor == Anchor::Floor))
+}
+
+fn age_matches(p_age: Age, want: Option<Age>) -> bool {
+    match want {
+        None => true,
+        Some(a) => p_age == Age::Both || p_age == a,
+    }
+}
+
+fn spot_from(p: &Placement) -> Spot {
+    Spot {
+        pos: [p.pos[0] as f32, p.pos[1] as f32, p.pos[2] as f32],
+        rot_deg: p.rot_y as f32,
+        room: p.room.map(|r| r as i32),
+    }
+}
+
+fn dist_sq(a: [f32; 3], b: [f32; 3]) -> f64 {
+    let dx: f64 = f64::from(a[0] - b[0]);
+    let dy: f64 = f64::from(a[1] - b[1]);
+    let dz: f64 = f64::from(a[2] - b[2]);
+    dx * dx + dy * dy + dz * dz
+}
+
+fn valid_floor_candidate(p: &Placement, base: &str) -> bool {
+    p.map == base
+        && p.scope == Scope::Enemy
+        && p.kind != "Enemy_DeadHand"
+        && p.kind != "Enemy_DeadHand_Hand"
+        && has_floor_offer(p)
+}
+
+fn collect_candidates(d: &Data, map: &str, need: usize) -> Res<Vec<Spot>> {
+    let (base, want_age): (&str, Option<Age>) = split_map_age(map);
+    let mut out: Vec<Spot> = Vec::new();
+    for p in &d.placements {
+        if valid_floor_candidate(p, base) && age_matches(p.age, want_age) {
+            out.push(spot_from(p));
+        }
+    }
+    if out.len() < need && want_age.is_some() {
+        for p in &d.placements {
+            if valid_floor_candidate(p, base) && !age_matches(p.age, want_age) {
+                out.push(spot_from(p));
+            }
+        }
+    }
+    if out.len() < need {
+        let extras: Vec<Placement> = ed::extra_fill(0)?;
+        for p in &extras {
+            if valid_floor_candidate(p, base) && age_matches(p.age, want_age) {
+                out.push(spot_from(p));
+            }
+        }
+        if out.len() < need && want_age.is_some() {
+            for p in &extras {
+                if valid_floor_candidate(p, base) && !age_matches(p.age, want_age) {
+                    out.push(spot_from(p));
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn pick_farthest(cands: &[Spot], chosen: &[Spot], prefer_distinct_room: bool, min_dist_sq: f64) -> Option<Spot> {
+    if cands.is_empty() {
+        return None;
+    }
+    if chosen.is_empty() {
+        return Some(cands[0]);
+    }
+    let mut best: Option<(f64, Spot)> = None;
+    for &c in cands {
+        let mut min_d: f64 = f64::INFINITY;
+        let mut same_room: bool = false;
+        for &prev in chosen {
+            let d2: f64 = dist_sq(c.pos, prev.pos);
+            if d2 < min_d {
+                min_d = d2;
+            }
+            if c.room.is_some() && c.room == prev.room {
+                same_room = true;
+            }
+        }
+        if min_d < min_dist_sq {
+            continue;
+        }
+        let score: f64 = if prefer_distinct_room && c.room.is_some() && !same_room {
+            min_d + ROOM_BONUS_SQ
+        } else {
+            min_d
+        };
+        if best.is_none_or(|(bs, _)| score > bs) {
+            best = Some((score, c));
+        }
+    }
+    best.map(|(_, s)| s)
+}
+
+fn pick_spots(d: &Data, map: &str, mob_count: usize, max_hands: usize) -> Res<(Vec<Spot>, Vec<Spot>)> {
+    let need: usize = mob_count + max_hands;
+    let cands: Vec<Spot> = collect_candidates(d, map, need)?;
+    let mut mobs: Vec<Spot> = Vec::with_capacity(mob_count);
+    for _ in 0..mob_count {
+        if let Some(s) = pick_farthest(&cands, &mobs, true, MIN_SPOT_DIST_SQ) {
+            mobs.push(s);
+        } else if let Some(s) = pick_farthest(&cands, &mobs, true, 1.0) {
+            mobs.push(s);
+        } else {
+            return Err(E::Msg(format!(
+                "extra darkness: not enough floor spots for {map} (needed {mob_count}, found {})",
+                cands.len()
+            )));
+        }
+    }
+    let mut all_chosen: Vec<Spot> = mobs.clone();
+    let mut hands: Vec<Spot> = Vec::with_capacity(max_hands);
+    for _ in 0..max_hands {
+        if let Some(s) = pick_farthest(&cands, &all_chosen, true, MIN_SPOT_DIST_SQ) {
+            all_chosen.push(s);
+            hands.push(s);
+        } else {
+            break;
+        }
+    }
+    Ok((mobs, hands))
+}
+
+fn mob_nodes(spot: &Spot, raws: &[&[u8]], taken: &mut Vec<u64>, seed: &str) -> (Node, Vec<Node>) {
     let yaw: f32 = spot.rot_deg.to_radians();
     let body_h: u64 = next_hash(raws, taken, &format!("{seed} body"));
     let ring: Frame = Frame { at: spot.pos, yaw };
@@ -191,6 +312,22 @@ fn mob_nodes(spot: &MobSpot, raws: &[&[u8]], taken: &mut Vec<u64>, seed: &str) -
     body.set("Links", Node::Arr(ids.iter().map(|i| ref_link(body_h, *i)).collect()));
     body.set("Name", Node::Str("DeadHand".to_string()));
     (body, hands)
+}
+
+fn roam_hand_node(spot: &Spot, raws: &[&[u8]], taken: &mut Vec<u64>, seed: &str) -> Node {
+    let yaw: f32 = spot.rot_deg.to_radians();
+    let hh: u64 = next_hash(raws, taken, seed);
+    let mut h: Node = actor(HAND_CLASS, hh, spot.pos, euler(0.0, yaw));
+    let mut dyn_map: Vec<(String, Node)> = vec![
+        ("DeadHandHand_IsEnableAppearDelay".to_string(), Node::Bool(false)),
+        ("Drop__DropTable".to_string(), Node::Str("None".to_string())),
+    ];
+    if let Some(rm) = spot.room {
+        dyn_map.push((ROOM_KEY.to_string(), Node::I32(rm)));
+    }
+    dyn_map.sort_by(|a, b| a.0.cmp(&b.0));
+    h.set("Dynamic", Node::Map(dyn_map));
+    h
 }
 
 fn delay_node(a: &mut Ainb, seed: &str, from: usize, plug: i16, frames: f32) -> Res<usize> {
@@ -282,13 +419,14 @@ fn trigger_riddle(a: &mut Ainb, seed: &str, riddle_type: i32, from: usize, plug:
 
 struct WiredIds {
     mobs: Vec<(String, Vec<String>)>,
+    extra_hands: Vec<String>,
     bgm: String,
 }
 
 fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds) -> Res<()> {
     let map: &str = &mp.map;
-    if mp.flags.is_empty() || mp.flags.len() > 2 {
-        return Err(E::Msg(format!("extra darkness poc: unsupported flag count {} for {map}", mp.flags.len())));
+    if mp.flags.is_empty() || mp.flags.len() > 3 {
+        return Err(E::Msg(format!("extra darkness: unsupported flag count {} for {map}", mp.flags.len())));
     }
     let mut gets: Vec<usize> = Vec::with_capacity(mp.flags.len());
     let mut nots: Vec<usize> = Vec::with_capacity(mp.flags.len());
@@ -329,63 +467,195 @@ fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds) -> Res<()> {
         saved_flags::logic_set(a, &mp.flags[i], &format!("{SEED} {map} set {i}"), dead_now, 1)?;
         newly_dead.push(dead_now);
     }
-    let (cursed, cleared): ((usize, i16), (usize, i16)) = if mp.flags.len() == 1 {
-        let n0: usize = nots[0];
-        let super_pal: &str = mp
-            .palettes
-            .get(&Tier::Super)
-            .ok_or_else(|| E::Msg(format!("extra darkness: missing Super palette for {map}")))?;
-        hold_env_palette(a, &format!("{SEED} {map} env super"), super_pal, 5, n0, 0)?;
-        hold_force_default_env(a, &format!("{SEED} {map} env def"), 2, n0, 1)?;
-        if let Some(&d0) = newly_dead.first() {
-            trigger_riddle(a, &format!("{SEED} {map} riddle final"), 1, d0, 1)?;
+    let (cursed, cleared): ((usize, i16), (usize, i16)) = match mp.flags.len() {
+        1 => {
+            let n0: usize = nots[0];
+            let super_pal: &str = mp
+                .palettes
+                .get(&Tier::Super)
+                .ok_or_else(|| E::Msg(format!("extra darkness: missing Super palette for {map}")))?;
+            hold_env_palette(a, &format!("{SEED} {map} env super"), super_pal, 5, n0, 0)?;
+            hold_force_default_env(a, &format!("{SEED} {map} env def"), 2, n0, 1)?;
+            if let Some(&d0) = newly_dead.first() {
+                trigger_riddle(a, &format!("{SEED} {map} riddle final"), 1, d0, 1)?;
+            }
+            ((n0, 0), (n0, 1))
         }
-        ((n0, 0), (n0, 1))
-    } else {
-        let both_alive: usize = multi_node(
-            a,
-            AND,
-            &format!("{SEED} {map} both alive"),
-            &[(nots[0], 0), (nots[1], 0)],
-        )?;
-        let all_cleared: usize = multi_node(
-            a,
-            AND,
-            &format!("{SEED} {map} all cleared"),
-            &[(gets[0], 0), (gets[1], 0)],
-        )?;
-        let one_cleared: usize = multi_node(
-            a,
-            AND,
-            &format!("{SEED} {map} one cleared"),
-            &[(both_alive, 0), (all_cleared, 0)],
-        )?;
-        let super_pal: &str = mp
-            .palettes
-            .get(&Tier::Super)
-            .ok_or_else(|| E::Msg(format!("extra darkness: missing Super palette for {map}")))?;
-        let med_pal: &str = mp
-            .palettes
-            .get(&Tier::Medium)
-            .ok_or_else(|| E::Msg(format!("extra darkness: missing Medium palette for {map}")))?;
-        hold_env_palette(a, &format!("{SEED} {map} env super"), super_pal, 5, both_alive, 1)?;
-        hold_env_palette(a, &format!("{SEED} {map} env med"), med_pal, 5, one_cleared, 1)?;
-        hold_force_default_env(a, &format!("{SEED} {map} env def"), 2, all_cleared, 1)?;
-        if newly_dead.len() == 2 {
-            let p0: usize = multi_node(a, AND, &format!("{SEED} {map} partial 0"), &[(newly_dead[0], 1), (nots[1], 0)])?;
-            let p1: usize = multi_node(a, AND, &format!("{SEED} {map} partial 1"), &[(newly_dead[1], 1), (nots[0], 0)])?;
-            let any_p: usize = multi_node(a, OR, &format!("{SEED} {map} any partial"), &[(p0, 1), (p1, 1)])?;
-            trigger_riddle(a, &format!("{SEED} {map} riddle partial"), 0, any_p, 1)?;
-            let f0: usize = multi_node(a, AND, &format!("{SEED} {map} final 0"), &[(newly_dead[0], 1), (gets[1], 0)])?;
-            let f1: usize = multi_node(a, AND, &format!("{SEED} {map} final 1"), &[(newly_dead[1], 1), (gets[0], 0)])?;
-            let any_f: usize = multi_node(a, OR, &format!("{SEED} {map} any final"), &[(f0, 1), (f1, 1)])?;
-            trigger_riddle(a, &format!("{SEED} {map} riddle final"), 1, any_f, 1)?;
+        2 => {
+            let both_alive: usize = multi_node(
+                a,
+                AND,
+                &format!("{SEED} {map} both alive"),
+                &[(nots[0], 0), (nots[1], 0)],
+            )?;
+            let all_cleared: usize = multi_node(
+                a,
+                AND,
+                &format!("{SEED} {map} all cleared"),
+                &[(gets[0], 0), (gets[1], 0)],
+            )?;
+            let one_cleared: usize = multi_node(
+                a,
+                AND,
+                &format!("{SEED} {map} one cleared"),
+                &[(both_alive, 0), (all_cleared, 0)],
+            )?;
+            let super_pal: &str = mp
+                .palettes
+                .get(&Tier::Super)
+                .ok_or_else(|| E::Msg(format!("extra darkness: missing Super palette for {map}")))?;
+            let med_pal: &str = mp
+                .palettes
+                .get(&Tier::Medium)
+                .ok_or_else(|| E::Msg(format!("extra darkness: missing Medium palette for {map}")))?;
+            hold_env_palette(a, &format!("{SEED} {map} env super"), super_pal, 5, both_alive, 1)?;
+            hold_env_palette(a, &format!("{SEED} {map} env med"), med_pal, 5, one_cleared, 1)?;
+            hold_force_default_env(a, &format!("{SEED} {map} env def"), 2, all_cleared, 1)?;
+            if newly_dead.len() == 2 {
+                let p0: usize = multi_node(a, AND, &format!("{SEED} {map} partial 0"), &[(newly_dead[0], 1), (nots[1], 0)])?;
+                let p1: usize = multi_node(a, AND, &format!("{SEED} {map} partial 1"), &[(newly_dead[1], 1), (nots[0], 0)])?;
+                let any_p: usize = multi_node(a, OR, &format!("{SEED} {map} any partial"), &[(p0, 1), (p1, 1)])?;
+                trigger_riddle(a, &format!("{SEED} {map} riddle partial"), 0, any_p, 1)?;
+                let f0: usize = multi_node(a, AND, &format!("{SEED} {map} final 0"), &[(newly_dead[0], 1), (gets[1], 0)])?;
+                let f1: usize = multi_node(a, AND, &format!("{SEED} {map} final 1"), &[(newly_dead[1], 1), (gets[0], 0)])?;
+                let any_f: usize = multi_node(a, OR, &format!("{SEED} {map} any final"), &[(f0, 1), (f1, 1)])?;
+                trigger_riddle(a, &format!("{SEED} {map} riddle final"), 1, any_f, 1)?;
+            }
+            ((all_cleared, 0), (all_cleared, 1))
         }
-        ((all_cleared, 0), (all_cleared, 1))
+        _ => {
+            let all_alive: usize = multi_node(
+                a,
+                AND,
+                &format!("{SEED} {map} all alive"),
+                &[(nots[0], 0), (nots[1], 0), (nots[2], 0)],
+            )?;
+            let all_cleared: usize = multi_node(
+                a,
+                AND,
+                &format!("{SEED} {map} all cleared"),
+                &[(gets[0], 0), (gets[1], 0), (gets[2], 0)],
+            )?;
+            let k1_0: usize = multi_node(
+                a,
+                AND,
+                &format!("{SEED} {map} k1 0"),
+                &[(gets[0], 0), (nots[1], 0), (nots[2], 0)],
+            )?;
+            let k1_1: usize = multi_node(
+                a,
+                AND,
+                &format!("{SEED} {map} k1 1"),
+                &[(nots[0], 0), (gets[1], 0), (nots[2], 0)],
+            )?;
+            let k1_2: usize = multi_node(
+                a,
+                AND,
+                &format!("{SEED} {map} k1 2"),
+                &[(nots[0], 0), (nots[1], 0), (gets[2], 0)],
+            )?;
+            let one_cleared: usize = multi_node(
+                a,
+                OR,
+                &format!("{SEED} {map} one cleared"),
+                &[(k1_0, 1), (k1_1, 1), (k1_2, 1)],
+            )?;
+            let k2_0: usize = multi_node(
+                a,
+                AND,
+                &format!("{SEED} {map} k2 0"),
+                &[(nots[0], 0), (gets[1], 0), (gets[2], 0)],
+            )?;
+            let k2_1: usize = multi_node(
+                a,
+                AND,
+                &format!("{SEED} {map} k2 1"),
+                &[(gets[0], 0), (nots[1], 0), (gets[2], 0)],
+            )?;
+            let k2_2: usize = multi_node(
+                a,
+                AND,
+                &format!("{SEED} {map} k2 2"),
+                &[(gets[0], 0), (gets[1], 0), (nots[2], 0)],
+            )?;
+            let two_cleared: usize = multi_node(
+                a,
+                OR,
+                &format!("{SEED} {map} two cleared"),
+                &[(k2_0, 1), (k2_1, 1), (k2_2, 1)],
+            )?;
+            let super_pal: &str = mp
+                .palettes
+                .get(&Tier::Super)
+                .ok_or_else(|| E::Msg(format!("extra darkness: missing Super palette for {map}")))?;
+            let med_pal: &str = mp
+                .palettes
+                .get(&Tier::Medium)
+                .ok_or_else(|| E::Msg(format!("extra darkness: missing Medium palette for {map}")))?;
+            let lit_pal: &str = mp
+                .palettes
+                .get(&Tier::Little)
+                .ok_or_else(|| E::Msg(format!("extra darkness: missing Little palette for {map}")))?;
+            hold_env_palette(a, &format!("{SEED} {map} env super"), super_pal, 5, all_alive, 1)?;
+            hold_env_palette(a, &format!("{SEED} {map} env med"), med_pal, 5, one_cleared, 1)?;
+            hold_env_palette(a, &format!("{SEED} {map} env lit"), lit_pal, 5, two_cleared, 1)?;
+            hold_force_default_env(a, &format!("{SEED} {map} env def"), 2, all_cleared, 1)?;
+            if newly_dead.len() == 3 {
+                let f0: usize = multi_node(
+                    a,
+                    AND,
+                    &format!("{SEED} {map} final 0"),
+                    &[(newly_dead[0], 1), (gets[1], 0), (gets[2], 0)],
+                )?;
+                let f1: usize = multi_node(
+                    a,
+                    AND,
+                    &format!("{SEED} {map} final 1"),
+                    &[(newly_dead[1], 1), (gets[0], 0), (gets[2], 0)],
+                )?;
+                let f2: usize = multi_node(
+                    a,
+                    AND,
+                    &format!("{SEED} {map} final 2"),
+                    &[(newly_dead[2], 1), (gets[0], 0), (gets[1], 0)],
+                )?;
+                let any_f: usize = multi_node(
+                    a,
+                    OR,
+                    &format!("{SEED} {map} any final"),
+                    &[(f0, 1), (f1, 1), (f2, 1)],
+                )?;
+                trigger_riddle(a, &format!("{SEED} {map} riddle final"), 1, any_f, 1)?;
+                let any_d: usize = multi_node(
+                    a,
+                    OR,
+                    &format!("{SEED} {map} any dead"),
+                    &[(newly_dead[0], 1), (newly_dead[1], 1), (newly_dead[2], 1)],
+                )?;
+                let any_p: usize = multi_node(
+                    a,
+                    AND,
+                    &format!("{SEED} {map} any partial"),
+                    &[(any_d, 1), (any_f, 0)],
+                )?;
+                trigger_riddle(a, &format!("{SEED} {map} riddle partial"), 0, any_p, 1)?;
+            }
+            ((all_cleared, 0), (all_cleared, 1))
+        }
     };
     if mp.storm {
         hold_weather(a, &format!("{SEED} {map} storm"), STORM, 3, cursed.0, cursed.1)?;
         hold_weather_default(a, &format!("{SEED} {map} weather def"), 1, cleared.0, cleared.1)?;
+    }
+    for (i, hid) in ids.extra_hands.iter().enumerate() {
+        simple_actor_node(
+            a,
+            hid,
+            &format!("{SEED} {map} roam {i}"),
+            cursed,
+            Some(cleared),
+            false,
+        )?;
     }
     simple_actor_node(
         a,
@@ -402,56 +672,14 @@ fn wire_logic(a: &mut Ainb, mp: &MapPlan, ids: &WiredIds) -> Res<()> {
     Ok(())
 }
 
-fn stage_auto_hands(
-    rf: &mut Romfs,
-    have: Have,
-    map: &str,
-    hands: &HandsConfig,
-    outs: &mut Vec<Out>,
-) -> Res<()> {
-    let gbp_path: String = game_banc_param_path(map);
-    let gbp_opt: Option<Vec<u8>> = match have(&gbp_path) {
-        Some(b) => Some(b),
-        None => rf.read_opt(&gbp_path)?,
-    };
-    let Some(gbp_raw) = gbp_opt else {
-        return Ok(());
-    };
-    let stal_raw: Vec<u8> = read_src(rf, have, STALCHILD_AUTO)?;
-    let mut ap: Byml = Byml::parse(&stal_raw)?;
-    let hand_ref: String = pk::work(&pk::actor_file(HAND_CLASS));
-    ap.root.set("ActorName", Node::Str(hand_ref.clone()));
-    ap.root.set("StrongActorName", Node::Str(hand_ref));
-    ap.root.set("CreateActorCountMaxAtOnce", Node::I32(hands.max_active as i32));
-    ap.root.set("IntervalToCreateFrame", Node::F32(hands.interval_frames as f32));
-    let ap_bytes: Vec<u8> = ap.write()?;
-    let ap_path: String = auto_param_path(map);
-    outs.push(Out { path: ap_path.clone(), old: 0, new: ap_bytes.len(), z: ap_bytes });
-
-    let mut gbp: Byml = Byml::parse(&gbp_raw)?;
-    let work_ref: String = pk::work(&ap_path);
-    let mut list_arr: Vec<Node> = match gbp.root.get("EnemyAutoPlacementParams").and_then(Node::as_arr) {
-        Some(arr) => arr.to_vec(),
-        None => Vec::new(),
-    };
-    if !list_arr.iter().any(|n| n.as_str() == Some(work_ref.as_str())) {
-        list_arr.push(Node::Str(work_ref));
-    }
-    gbp.root.set("EnemyAutoPlacementParams", Node::Arr(list_arr));
-    let gbp_next: Vec<u8> = gbp.write()?;
-    outs.push(Out { path: gbp_path, old: gbp_raw.len(), new: gbp_next.len(), z: gbp_next });
-    Ok(())
-}
-
-pub fn stage_poc(rf: &mut Romfs, have: Have, plan: &DarknessPlan) -> Res<Vec<Out>> {
+pub fn stage_all(rf: &mut Romfs, have: Have, plan: &DarknessPlan) -> Res<Vec<Out>> {
     let base_graph: Vec<u8> = read_src(rf, have, GRAPH)?;
+    let ed: &Data = ed::data()?;
     let mut outs: Vec<Out> = Vec::new();
-    for pm in &POC_MAPS {
-        let Some(mp) = plan.maps.get(pm.map) else {
-            continue;
-        };
-        let path_s: String = map_file(pm.map, "Static");
-        let path_d: String = map_file(pm.map, "Dynamic");
+    for mp in plan.maps.values() {
+        let map: &str = &mp.map;
+        let path_s: String = map_file(map, "Static");
+        let path_d: String = map_file(map, "Dynamic");
         let zs_s: Vec<u8> = read_src(rf, have, &path_s)?;
         let zs_d: Vec<u8> = read_src(rf, have, &path_d)?;
         let dict_s: u32 = dict_id(&zs_s).unwrap_or(BANC_DICT);
@@ -459,55 +687,82 @@ pub fn stage_poc(rf: &mut Romfs, have: Have, plan: &DarknessPlan) -> Res<Vec<Out
         let raw_d: Vec<u8> = rf.zs.decompress(&zs_d)?;
         let raws: [&[u8]; 2] = [&raw_s, &raw_d];
         let mut ys: Byml = Byml::parse(&raw_s)?;
+        let yd: Byml = Byml::parse(&raw_d)?;
+        let existing_joints: u32 = map_joint_count(ed, &ys, &yd);
+
         let mut taken_h: Vec<u64> = Vec::new();
         let mut taken_id: Vec<String> = Vec::new();
         let mut refs: Vec<Node> = Vec::new();
         let mut mob_ids: Vec<(String, Vec<String>)> = Vec::new();
+        let mut extra_hand_ids: Vec<String> = Vec::new();
+        let mut bgm_pos: [f32; 3] = DEFAULT_BGM_POS;
 
-        for (i, spot) in pm.mobs.iter().enumerate() {
-            let (body, hands): (Node, Vec<Node>) =
-                mob_nodes(spot, &raws, &mut taken_h, &format!("{SEED} {} mob {i}", pm.map));
-            let bh: u64 = hash_of(&body).ok_or(E::Format("extra darkness: mob missing hash"))?;
-            let bid: String = id_for(MOB_CLASS, &format!("{SEED} {} mob {i} id", pm.map), &taken_id);
-            taken_id.push(bid.clone());
-            refs.push(link(&bid, bh));
-            let mut hids: Vec<String> = Vec::with_capacity(hands.len());
-            let mut group_hs: Vec<u64> = vec![bh];
-            for (j, h) in hands.iter().enumerate() {
-                let hh: u64 = hash_of(h).ok_or(E::Format("extra darkness: mob hand missing hash"))?;
-                let hid: String = id_for(MOB_HAND_CLASS, &format!("{SEED} {} mob {i} hand {j} id", pm.map), &taken_id);
+        if mp.is_host {
+            let mob_n: usize = mp.dead_hands as usize;
+            let mob_joints: u32 = mob_n as u32 * MOB_JOINTS;
+            let budget_left: u32 = MAX_MAP_JOINTS.saturating_sub(existing_joints + mob_joints + 1);
+            let max_by_budget: usize = (budget_left / HAND_JOINTS) as usize;
+            let want_hands: usize = (mp.hands.max_active as usize).min(max_by_budget);
+            let (mob_spots, hand_spots): (Vec<Spot>, Vec<Spot>) = pick_spots(ed, map, mob_n, want_hands)?;
+            if let Some(first) = mob_spots.first() {
+                bgm_pos = first.pos;
+            }
+            for (i, spot) in mob_spots.iter().enumerate() {
+                let (body, hands): (Node, Vec<Node>) =
+                    mob_nodes(spot, &raws, &mut taken_h, &format!("{SEED} {map} mob {i}"));
+                let bh: u64 = hash_of(&body).ok_or(E::Format("extra darkness: mob missing hash"))?;
+                let bid: String = id_for(MOB_CLASS, &format!("{SEED} {map} mob {i} id"), &taken_id);
+                taken_id.push(bid.clone());
+                refs.push(link(&bid, bh));
+                let mut hids: Vec<String> = Vec::with_capacity(hands.len());
+                let mut group_hs: Vec<u64> = vec![bh];
+                for (j, h) in hands.iter().enumerate() {
+                    let hh: u64 = hash_of(h).ok_or(E::Format("extra darkness: mob hand missing hash"))?;
+                    let hid: String = id_for(MOB_HAND_CLASS, &format!("{SEED} {map} mob {i} hand {j} id"), &taken_id);
+                    taken_id.push(hid.clone());
+                    refs.push(link(&hid, hh));
+                    hids.push(hid);
+                    group_hs.push(hh);
+                }
+                group_hs.sort();
+                let acts: &mut Vec<Node> = ensure_list(&mut ys, "Actors")?;
+                acts.push(body);
+                acts.extend(hands);
+                for shared_name in SHARED {
+                    if ys.root.get(shared_name).is_some() {
+                        ensure_list(&mut ys, shared_name)?
+                            .push(Node::Arr(group_hs.iter().map(|h| Node::U64(*h)).collect()));
+                    }
+                }
+                mob_ids.push((bid, hids));
+            }
+            for (i, spot) in hand_spots.iter().enumerate() {
+                let h: Node = roam_hand_node(spot, &raws, &mut taken_h, &format!("{SEED} {map} roam {i}"));
+                let hh: u64 = hash_of(&h).ok_or(E::Format("extra darkness: roam hand missing hash"))?;
+                let hid: String = id_for(HAND_CLASS, &format!("{SEED} {map} roam {i} id"), &taken_id);
                 taken_id.push(hid.clone());
                 refs.push(link(&hid, hh));
-                hids.push(hid);
-                group_hs.push(hh);
+                ensure_list(&mut ys, "Actors")?.push(h);
+                extra_hand_ids.push(hid);
             }
-            group_hs.sort();
-            let acts: &mut Vec<Node> = list(&mut ys, "Actors")?;
-            acts.push(body);
-            acts.extend(hands);
-            for shared_name in SHARED {
-                if ys.root.get(shared_name).is_some() {
-                    list(&mut ys, shared_name)?.push(Node::Arr(group_hs.iter().map(|h| Node::U64(*h)).collect()));
-                }
-            }
-            mob_ids.push((bid, hids));
         }
 
         let bgm_gyaml: String = bgm_actor_name(&mp.bgm);
-        let bgm_h: u64 = next_hash(&raws, &mut taken_h, &format!("{SEED} {} bgm", pm.map));
-        let bgm_id: String = id_for(&bgm_gyaml, &format!("{SEED} {} bgm id", pm.map), &taken_id);
+        let bgm_h: u64 = next_hash(&raws, &mut taken_h, &format!("{SEED} {map} bgm"));
+        let bgm_id: String = id_for(&bgm_gyaml, &format!("{SEED} {map} bgm id"), &taken_id);
         taken_id.push(bgm_id.clone());
-        let bgm_node: Node = actor(&bgm_gyaml, bgm_h, pm.bgm_pos, [0.0; 3]);
-        list(&mut ys, "Actors")?.push(bgm_node);
+        let mut bgm_node: Node = actor(&bgm_gyaml, bgm_h, bgm_pos, [0.0; 3]);
+        bgm_node.set("Scale", floats(BGM_SCALE));
+        ensure_list(&mut ys, "Actors")?.push(bgm_node);
         refs.push(link(&bgm_id, bgm_h));
 
-        let (module_path, graph_path): (String, String) = logic_paths(pm.map);
-        let grp_h: u64 = next_hash(&raws, &mut taken_h, &format!("{SEED} {} group", pm.map));
+        let (module_path, graph_path): (String, String) = logic_paths(map);
+        let grp_h: u64 = next_hash(&raws, &mut taken_h, &format!("{SEED} {map} group"));
         let mut grp: Node = Node::Map(Vec::new());
         grp.set("Hash", Node::U64(grp_h));
         grp.set("Logic", Node::Str(module_path));
         grp.set("References", Node::Arr(refs));
-        let gs: &mut Vec<Node> = list(&mut ys, "AiGroups")?;
+        let gs: &mut Vec<Node> = ensure_list(&mut ys, "AiGroups")?;
         let pos: usize = gs.iter().position(|x| hash_of(x).is_some_and(|v| v > grp_h)).unwrap_or(gs.len());
         gs.insert(pos, grp);
 
@@ -520,14 +775,14 @@ pub fn stage_poc(rf: &mut Romfs, have: Have, plan: &DarknessPlan) -> Res<Vec<Out
         });
 
         let mut a: Ainb = Ainb::parse(&base_graph)?;
-        let ids: WiredIds = WiredIds { mobs: mob_ids, bgm: bgm_id };
+        let ids: WiredIds = WiredIds {
+            mobs: mob_ids,
+            extra_hands: extra_hand_ids,
+            bgm: bgm_id,
+        };
         wire_logic(&mut a, mp, &ids)?;
         let graph_bytes: Vec<u8> = a.write()?;
         outs.push(Out { path: graph_path, old: 0, new: graph_bytes.len(), z: graph_bytes });
-
-        if pm.auto_hands {
-            stage_auto_hands(rf, have, pm.map, &mp.hands, &mut outs)?;
-        }
     }
     Ok(outs)
 }
@@ -615,50 +870,23 @@ fn stage_bgm_actor(
     Ok(())
 }
 
-pub fn write_poc_packs(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, plan: &DarknessPlan) -> Res<usize> {
+pub fn write_packs(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, plan: &DarknessPlan) -> Res<usize> {
     let mut tracks: BS<String> = BS::new();
-    let mut auto_maps: Vec<String> = Vec::new();
-    for pm in &POC_MAPS {
-        let Some(mp) = plan.maps.get(pm.map) else {
-            continue;
-        };
+    for mp in plan.maps.values() {
         if !mp.bgm.is_empty() {
             tracks.insert(mp.bgm.clone());
         }
-        if pm.auto_hands {
-            auto_maps.push(pm.map.to_string());
-        }
     }
-    let mut written: usize = 0;
-    if !tracks.is_empty() {
-        written += pk::write_staged(rf, pack, rst, "extra darkness: no size table", |rf, have, t| {
-            let mut m: Made = Made::default();
-            let mut tables: Tables = Tables::load(rf, have)?;
-            for track in &tracks {
-                stage_bgm_actor(rf, have, t, &mut m, &mut tables, track)?;
-            }
-            tables.outs(&mut m.outs)?;
-            Ok(m)
-        })?;
+    if tracks.is_empty() {
+        return Ok(0);
     }
-    if !auto_maps.is_empty() {
-        let hand_path: std::path::PathBuf = pack.work.join("romfs").join(pk::pack_of(HAND_CLASS));
-        if !hand_path.is_file() {
-            written += crate::custom_enemies::dead_hand::write(rf, pack, rst, &[HAND_CLASS])?;
+    pk::write_staged(rf, pack, rst, "extra darkness: no size table", |rf, have, t| {
+        let mut m: Made = Made::default();
+        let mut tables: Tables = Tables::load(rf, have)?;
+        for track in &tracks {
+            stage_bgm_actor(rf, have, t, &mut m, &mut tables, track)?;
         }
-        if let Some(t) = rst.as_mut()
-            && t.get(STALCHILD_AUTO).is_some()
-        {
-            let stal_len: usize = rf.read(STALCHILD_AUTO)?.len();
-            let peers: Vec<(String, usize)> = vec![(STALCHILD_AUTO.to_string(), stal_len)];
-            for map in &auto_maps {
-                let ap_path: String = auto_param_path(map);
-                if let Some(raw) = crate::staging::staged(&pack.work.join("romfs"), &ap_path)? {
-                    let sz: u32 = file_size(t, &peers, &ap_path, raw.len())?;
-                    t.set_size(&ap_path, sz)?;
-                }
-            }
-        }
-    }
-    Ok(written)
+        tables.outs(&mut m.outs)?;
+        Ok(m)
+    })
 }
