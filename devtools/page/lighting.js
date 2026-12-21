@@ -70,6 +70,20 @@
     pitch: Object.fromEntries(LT_ALL_KEYS.map(k => [k, 0]))
   };
 
+  const LT_DEAD_HAND_OPTIONS = [
+    { value: "0", label: "0 - Linked Safe (no Dead Hands)" },
+    { value: "1", label: "1 - Small (1 Dead Hand)" },
+    { value: "2", label: "2 - Medium (2 Dead Hands)" },
+    { value: "3", label: "3 - Large (3 Dead Hands)" }
+  ];
+
+  const LT_TIERS = [
+    { key: "super", label: "Super Dark" },
+    { key: "medium", label: "Medium Dark" },
+    { key: "little", label: "Little Dark" },
+    { key: "normal", label: "Normal" }
+  ];
+
   const LT = {
     isOpen: false,
     built: false,
@@ -81,6 +95,7 @@
     selectedArea: "default",
     selectedPalette: "",
     selectedPid: "",
+    previewTier: "super",
     live: {
       connected: false,
       reason: "checking game...",
@@ -101,8 +116,41 @@
 
   const byId = id => (typeof document !== "undefined" ? document.getElementById(id) : null);
 
+  function mk(tag, attrs, ...kids) {
+    const node = document.createElement(tag);
+    if (attrs) {
+      for (const [k, v] of Object.entries(attrs)) {
+        if (v === undefined || v === null || v === false) continue;
+        if (k === "className") node.className = v;
+        else if (k === "text") node.textContent = String(v);
+        else if (k === "style" && typeof v === "object") Object.assign(node.style, v);
+        else if (k === "dataset" && typeof v === "object") Object.assign(node.dataset, v);
+        else if (k === "disabled" || k === "hidden" || k === "checked") node[k] = !!v;
+        else if (k === "value") node.value = String(v);
+        else node.setAttribute(k, String(v));
+      }
+    }
+    for (const c of kids) {
+      if (c === undefined || c === null || c === false) continue;
+      if (typeof c === "string" || typeof c === "number") {
+        node.appendChild(document.createTextNode(String(c)));
+      } else {
+        node.appendChild(c);
+      }
+    }
+    return node;
+  }
+
   function cloneJson(v) {
     return JSON.parse(JSON.stringify(v));
+  }
+
+  function extractConfig(res) {
+    const out = { version: res.version || 2 };
+    if (Array.isArray(res.bgm_candidates)) out.bgm_candidates = res.bgm_candidates;
+    out.default = res.default || { storm: false, hands: { max_active: 3, interval_frames: 300 }, factors: {} };
+    out.areas = res.areas || {};
+    return cloneJson(out);
   }
 
   function clamp(v, lo, hi) {
@@ -119,7 +167,7 @@
   }
 
   function fmtNum(v) {
-    if (v === null || v === undefined || !Number.isFinite(Number(v))) return "—";
+    if (v === null || v === undefined || !Number.isFinite(Number(v))) return "-";
     const n = Number(v);
     const a = Math.abs(n);
     if (a >= 100) return String(Math.round(n * 10) / 10);
@@ -173,7 +221,7 @@
   }
 
   function fmtRgb(arr) {
-    if (!Array.isArray(arr) || arr.length < 3) return "—";
+    if (!Array.isArray(arr) || arr.length < 3) return "-";
     return "[" + arr.slice(0, 3).map(x => Number(x).toFixed(2)).join(", ") + "]";
   }
 
@@ -225,6 +273,14 @@
     return (cfg.areas && cfg.areas[areaKey]) || null;
   }
 
+  function defaultHandsOf(cfg) {
+    const h = cfg && cfg.default && cfg.default.hands;
+    return {
+      max_active: h && Number.isInteger(h.max_active) ? h.max_active : 3,
+      interval_frames: h && Number.isInteger(h.interval_frames) ? h.interval_frames : 300
+    };
+  }
+
   function getActiveFactorMap(cfg, areaKey, palKey) {
     const entry = getEntry(cfg, areaKey);
     if (!entry) return {};
@@ -253,6 +309,62 @@
     return out;
   }
 
+  function computeTierFactors(cfg, areaKey, palKey, tier) {
+    if (tier === "normal") return {};
+    const base = effectiveFactorsForApply(cfg, areaKey, palKey);
+    const step = tier === "super" ? 0.0 : tier === "medium" ? 0.5 : tier === "little" ? 0.75 : 1.0;
+    const out = {};
+    for (const [k, raw] of Object.entries(base)) {
+      const s = Number(raw);
+      out[k] = step === 0.0 ? round4(s) : round4(s + step * (1.0 - s));
+    }
+    if (areaKey !== "default" && (tier === "medium" || tier === "little")) {
+      const area = (cfg && cfg.areas && cfg.areas[areaKey]) || null;
+      const ov = area && area.tier_overrides && area.tier_overrides[tier];
+      if (ov && typeof ov === "object") {
+        for (const [k, v] of Object.entries(ov)) {
+          out[k] = round4(Number(v));
+        }
+      }
+    }
+    return out;
+  }
+
+  function effectiveDeadHands(cfg, areaKey) {
+    if (!cfg || areaKey === "default") return 3;
+    const area = cfg.areas && cfg.areas[areaKey];
+    if (!area) return 1;
+    const dh = Number(area.dead_hands ?? 1);
+    if (dh >= 1) return dh;
+    const host = area.cursed_by && cfg.areas && cfg.areas[area.cursed_by];
+    return host ? Number(host.dead_hands ?? 1) : 1;
+  }
+
+  function hostAreasList(cfg, excludeKey) {
+    const out = [];
+    if (!cfg || !cfg.areas) return out;
+    for (const [k, a] of Object.entries(cfg.areas)) {
+      if (k === excludeKey) continue;
+      if (Number(a.dead_hands ?? 1) >= 1) out.push([k, a]);
+    }
+    return out;
+  }
+
+  function areasLinkedTo(cfg, hostKey) {
+    const out = [];
+    if (!cfg || !cfg.areas) return out;
+    for (const [k, a] of Object.entries(cfg.areas)) {
+      if (a && a.cursed_by === hostKey) out.push(k);
+    }
+    return out;
+  }
+
+  function handsEqual(a, b) {
+    if (!a && !b) return true;
+    if (!a || !b) return false;
+    return Number(a.max_active) === Number(b.max_active) && Number(a.interval_frames) === Number(b.interval_frames);
+  }
+
   function countFactorDiffs(a, b) {
     const keys = new Set(Object.keys(a || {}).concat(Object.keys(b || {})));
     let n = 0;
@@ -268,6 +380,7 @@
     if (!LT.savedConfig || !LT.draftConfig) return 0;
     let diffs = 0;
     if (!!LT.savedConfig.default.storm !== !!LT.draftConfig.default.storm) diffs++;
+    if (!handsEqual(LT.savedConfig.default.hands, LT.draftConfig.default.hands)) diffs++;
     diffs += countFactorDiffs(LT.savedConfig.default.factors, LT.draftConfig.default.factors);
     const areaKeys = new Set(
       Object.keys(LT.savedConfig.areas || {}).concat(Object.keys(LT.draftConfig.areas || {}))
@@ -277,7 +390,20 @@
       const da = LT.draftConfig.areas && LT.draftConfig.areas[ak];
       if (!sa || !da) { diffs++; continue; }
       if (!!sa.storm !== !!da.storm) diffs++;
+      if (Number(sa.dead_hands ?? 1) !== Number(da.dead_hands ?? 1)) diffs++;
+      if ((sa.cursed_by || "") !== (da.cursed_by || "")) diffs++;
+      if ((sa.bgm || "auto") !== (da.bgm || "auto")) diffs++;
+      if (!handsEqual(sa.hands, da.hands)) diffs++;
       diffs += countFactorDiffs(sa.factors, da.factors);
+      const tierKeys = new Set(
+        Object.keys(sa.tier_overrides || {}).concat(Object.keys(da.tier_overrides || {}))
+      );
+      for (const tk of tierKeys) {
+        const st = sa.tier_overrides && sa.tier_overrides[tk];
+        const dt = da.tier_overrides && da.tier_overrides[tk];
+        if (!st || !dt) { diffs++; continue; }
+        diffs += countFactorDiffs(st, dt);
+      }
       const palKeys = new Set(
         Object.keys(sa.palette_overrides || {}).concat(Object.keys(da.palette_overrides || {}))
       );
@@ -291,6 +417,12 @@
     return diffs;
   }
 
+  function stripPalettePrefix(s) {
+    const p = "WorldMgr/ResEnvPalette/";
+    const str = String(s || "");
+    return str.startsWith(p) ? str.slice(p.length) : str;
+  }
+
   function findAreaForLive(cfg, mapName, palettes) {
     if (!cfg || !cfg.areas) return null;
     const m = String(mapName || "").trim();
@@ -300,7 +432,7 @@
       }
     }
     const palNames = (palettes || [])
-      .map(p => String((p && (p.res || p.name)) || "").replace(/^WorldMgr\/ResEnvPalette\//, ""))
+      .map(p => stripPalettePrefix(p && (p.res || p.name)))
       .filter(Boolean);
     for (const pn of palNames) {
       for (const [key, area] of Object.entries(cfg.areas)) {
@@ -350,6 +482,7 @@
       map[name] = f;
     }
     updateSaveBar();
+    renderTierBar();
     renderAllRows();
     scheduleLiveSet(name, f);
   }
@@ -366,8 +499,38 @@
       }
     }
     updateSaveBar();
+    renderTierBar();
     renderAllRows();
     scheduleLiveSet(groupObj.name, f);
+  }
+
+  async function applyTierPreview(tier) {
+    if (!LT.draftConfig) return;
+    LT.previewTier = tier;
+    renderTierBar();
+    const factors = computeTierFactors(LT.draftConfig, LT.selectedArea, LT.selectedPalette, tier);
+    const keys = Object.keys(factors);
+    const tierInfo = LT_TIERS.find(t => t.key === tier);
+    const label = tierInfo ? tierInfo.label : tier;
+    if (!LT.live.connected) {
+      setStatus("tier preview: " + label + " (offline, " + keys.length + " factors)", "ok");
+      return;
+    }
+    setStatus("applying tier preview '" + label + "'...", "");
+    try {
+      if (tier === "normal" || !keys.length) {
+        await apiJson("/api/lighting/live/reset", withPid({}));
+        setStatus("tier preview: " + label + " (1.0x vanilla)", "ok");
+      } else {
+        const res = await apiJson("/api/lighting/live/batch", withPid({ factors, reset_first: true }));
+        if (res && res.ok === false) setStatus(errText(res, "tier preview failed"), "bad");
+        else setStatus("tier preview: " + label + " (" + (res.applied || []).length + " factors)", "ok");
+      }
+    } catch (e) {
+      setStatus(e.message || String(e), "bad");
+    } finally {
+      setTimeout(pollLive, 160);
+    }
   }
 
   async function applyPreset(key) {
@@ -380,6 +543,7 @@
       if (Math.abs(v - 1.0) > 0.0005) map[k] = round4(v);
     }
     updateSaveBar();
+    renderTierBar();
     renderAllRows();
     if (!LT.live.connected) {
       setStatus("applied preset '" + key + "' to draft (offline)", "ok");
@@ -407,11 +571,11 @@
 
   async function applySavedAreaToGame() {
     if (!LT.live.connected || !LT.savedConfig) return;
-    const eff = effectiveFactorsForApply(LT.savedConfig, LT.selectedArea, LT.selectedPalette);
+    const eff = computeTierFactors(LT.savedConfig, LT.selectedArea, LT.selectedPalette, LT.previewTier);
     const keys = Object.keys(eff);
     setStatus("applying saved area to game...", "");
     try {
-      if (!keys.length) {
+      if (LT.previewTier === "normal" || !keys.length) {
         await apiJson("/api/lighting/live/reset", withPid({}));
         setStatus("applied saved area (1.0x vanilla)", "ok");
       } else {
@@ -458,12 +622,13 @@
     setStatus("saving darkness_config.json...", "");
     try {
       const res = await apiJson("/api/lighting/config", LT.draftConfig);
-      LT.savedConfig = cloneJson({ version: res.version, default: res.default, areas: res.areas });
+      LT.savedConfig = extractConfig(res);
       LT.draftConfig = cloneJson(LT.savedConfig);
       LT.configPath = res.path || LT.configPath;
       LT.editable = !!res.editable;
       updateSaveBar();
       renderAreaSelectors();
+      renderTierBar();
       renderAllRows();
       setStatus("saved to " + (LT.configPath || "darkness_config.json"), "ok");
     } catch (e) {
@@ -486,6 +651,7 @@
     }
     updateSaveBar();
     renderAreaSelectors();
+    renderTierBar();
     renderAllRows();
     setStatus("reverted unsaved edits", "");
   }
@@ -520,6 +686,41 @@
     }
   }
 
+  function renderTierBar() {
+    const root = byId("panel-lighting");
+    if (!root || !LT.draftConfig) return;
+    const effDh = effectiveDeadHands(LT.draftConfig, LT.selectedArea);
+    for (const btn of root.querySelectorAll("[data-lt-tier]")) {
+      const tk = btn.dataset.ltTier;
+      btn.classList.toggle("on", tk === LT.previewTier);
+      const used = tk === "super" || tk === "normal" || (tk === "medium" && effDh >= 2) || (tk === "little" && effDh >= 3);
+      btn.title = used
+        ? "Preview " + btn.textContent + " factors live"
+        : "Not used by a " + effDh + "-Dead-Hand area, click to preview anyway";
+    }
+    const summary = byId("lt-tier-summary");
+    if (summary) {
+      const factors = computeTierFactors(LT.draftConfig, LT.selectedArea, LT.selectedPalette, LT.previewTier);
+      const entries = Object.entries(factors);
+      const area = LT.selectedArea !== "default" ? getEntry(LT.draftConfig, LT.selectedArea) : null;
+      const hasCustom = !!(area && area.tier_overrides && area.tier_overrides[LT.previewTier] && Object.keys(area.tier_overrides[LT.previewTier]).length);
+      if (LT.previewTier === "normal") {
+        summary.textContent = "Normal (1.00x vanilla, curse cleared)";
+      } else if (!entries.length) {
+        summary.textContent = LT.previewTier + " (no overrides, 1.00x vanilla)";
+      } else {
+        const preview = entries.slice(0, 5).map(([k, v]) => k + " " + Number(v).toFixed(2) + "x").join(", ");
+        const more = entries.length > 5 ? " +" + (entries.length - 5) + " more" : "";
+        const srcTag = LT.previewTier === "super"
+          ? "base"
+          : hasCustom
+            ? "custom override"
+            : LT.previewTier === "medium" ? "auto 50%" : "auto 75%";
+        summary.textContent = srcTag + ": " + preview + more;
+      }
+    }
+  }
+
   function renderLiveHeader() {
     const dot = byId("lt-dot");
     const conn = byId("lt-conn");
@@ -546,62 +747,42 @@
         banner.hidden = true;
       } else {
         banner.hidden = false;
-        banner.textContent = "Offline mode (" + (live.reason || "no Longshot game connected") + ") — you can still edit and save data/darkness_config.json. Live game actions are disabled.";
+        banner.textContent = "Offline mode (" + (live.reason || "no Longshot game connected") + ") - you can still edit and save data/darkness_config.json. Live game actions are disabled.";
       }
     }
 
     if (pidSel) {
       const prev = LT.selectedPid;
-      pidSel.innerHTML = "";
-      const optAuto = document.createElement("option");
-      optAuto.value = "";
-      optAuto.textContent = "Auto" + (live.targetPid ? " (PID " + live.targetPid + ")" : "");
-      pidSel.appendChild(optAuto);
+      pidSel.replaceChildren();
+      pidSel.appendChild(mk("option", { value: "", text: "Auto" + (live.targetPid ? " (PID " + live.targetPid + ")" : "") }));
       const seen = new Set();
       for (const g of (live.games || [])) {
         if (!g || !g.pid || seen.has(g.pid)) continue;
         seen.add(g.pid);
-        const o = document.createElement("option");
-        o.value = String(g.pid);
         const tag = g.user ? " (" + g.user + ")" : g.takeover ? " (takeover)" : g.pipe ? " (pipe)" : "";
-        o.textContent = "PID " + g.pid + tag + (live.pid === g.pid ? " *" : "");
-        pidSel.appendChild(o);
+        pidSel.appendChild(mk("option", { value: String(g.pid), text: "PID " + g.pid + tag + (live.pid === g.pid ? " *" : "") }));
       }
       if (prev && !seen.has(Number(prev))) {
-        const o = document.createElement("option");
-        o.value = prev;
-        o.textContent = "PID " + prev;
-        pidSel.appendChild(o);
+        pidSel.appendChild(mk("option", { value: prev, text: "PID " + prev }));
       }
       pidSel.value = prev;
     }
 
     if (palsBox) {
-      palsBox.innerHTML = "";
+      palsBox.replaceChildren();
       const list = live.connected ? (live.palettes || []) : [];
       if (!live.connected) {
-        const sp = document.createElement("span");
-        sp.className = "rc-msg";
-        sp.textContent = "Connect a Longshot game to see live blended palettes and drawn values.";
-        palsBox.appendChild(sp);
+        palsBox.appendChild(mk("span", { className: "rc-msg", text: "Connect a Longshot game to see live blended palettes and drawn values." }));
       } else if (!list.length) {
-        const sp = document.createElement("span");
-        sp.className = "rc-msg";
-        sp.textContent = "No blended palettes captured yet.";
-        palsBox.appendChild(sp);
+        palsBox.appendChild(mk("span", { className: "rc-msg", text: "No blended palettes captured yet." }));
       } else {
         for (const p of list) {
-          const el = document.createElement("span");
-          el.className = "lt-pal" + (p.demo ? " demo" : "");
-          const title = document.createElement("span");
-          title.textContent = (p.name || "(unnamed)") + (p.demo ? " [demo]" : "");
-          el.appendChild(title);
+          const el = mk("span", { className: "lt-pal" + (p.demo ? " demo" : ""), title: p.res || "" },
+            mk("span", { text: (p.name || "(unnamed)") + (p.demo ? " [demo]" : "") })
+          );
           if (p.res) {
-            const sm = document.createElement("small");
-            sm.textContent = String(p.res).replace(/^WorldMgr\/ResEnvPalette\//, "");
-            el.appendChild(sm);
+            el.appendChild(mk("small", { text: stripPalettePrefix(p.res) }));
           }
-          el.title = p.res || "";
           palsBox.appendChild(el);
         }
       }
@@ -632,24 +813,29 @@
     const addPalBtn = byId("lt-add-pal-btn");
     const rmPalBtn = byId("lt-rm-pal-btn");
     const stormChk = byId("lt-storm-chk");
+    const dhSel = byId("lt-dead-hands-select");
+    const cbSel = byId("lt-cursed-by-select");
+    const bgmSel = byId("lt-bgm-select");
+    const handsMax = byId("lt-hands-max");
+    const handsInt = byId("lt-hands-interval");
+    const handsClr = byId("lt-hands-clear");
     const areaMeta = byId("lt-area-meta");
     if (!areaSel || !LT.draftConfig) return;
 
-    areaSel.innerHTML = "";
-    const defOpt = document.createElement("option");
-    defOpt.value = "default";
-    defOpt.textContent = "default — Default Fallback";
-    areaSel.appendChild(defOpt);
+    areaSel.replaceChildren();
+    areaSel.appendChild(mk("option", { value: "default", text: "default - Default Fallback" }));
 
     const areas = LT.draftConfig.areas || {};
     for (const [key, area] of Object.entries(areas)) {
-      const o = document.createElement("option");
-      o.value = key;
+      const dh = Number(area.dead_hands ?? 1);
+      const dhTag = dh === 0 ? "linked" : dh + "DH";
       const customCnt = Object.keys(area.factors || {}).length;
       const ovCnt = Object.keys(area.palette_overrides || {}).length;
-      const tag = customCnt || ovCnt ? " (" + customCnt + "f" + (ovCnt ? ", " + ovCnt + "ov" : "") + ")" : " (uses default)";
-      o.textContent = (area.label || key) + " [" + key + "]" + tag;
-      areaSel.appendChild(o);
+      const fTag = customCnt || ovCnt ? customCnt + "f" + (ovCnt ? ", " + ovCnt + "ov" : "") : "default";
+      areaSel.appendChild(mk("option", {
+        value: key,
+        text: (area.label || key) + " [" + key + "] (" + dhTag + ", " + fTag + ")"
+      }));
     }
     if (LT.selectedArea !== "default" && !areas[LT.selectedArea]) {
       LT.selectedArea = "default";
@@ -664,19 +850,16 @@
 
     const isArea = LT.selectedArea !== "default" && !!entry;
     if (palSel) {
-      palSel.innerHTML = "";
-      const baseOpt = document.createElement("option");
-      baseOpt.value = "";
-      baseOpt.textContent = isArea ? "(Area base factors)" : "(N/A for default)";
-      palSel.appendChild(baseOpt);
+      palSel.replaceChildren();
+      palSel.appendChild(mk("option", { value: "", text: isArea ? "(Area base factors)" : "(N/A for default)" }));
       palSel.disabled = !isArea;
       if (isArea) {
         const ovs = entry.palette_overrides || {};
         for (const pk of Object.keys(ovs)) {
-          const o = document.createElement("option");
-          o.value = pk;
-          o.textContent = "Palette: " + pk + " (" + Object.keys(ovs[pk] || {}).length + "f)";
-          palSel.appendChild(o);
+          palSel.appendChild(mk("option", {
+            value: pk,
+            text: "Palette: " + pk + " (" + Object.keys(ovs[pk] || {}).length + "f)"
+          }));
         }
         if (LT.selectedPalette && !ovs[LT.selectedPalette]) LT.selectedPalette = "";
         palSel.value = LT.selectedPalette;
@@ -687,16 +870,77 @@
     if (addPalBtn) addPalBtn.disabled = !isArea;
     if (rmPalBtn) rmPalBtn.disabled = !isArea || !LT.selectedPalette;
 
+    if (dhSel) {
+      dhSel.disabled = !isArea;
+      dhSel.value = isArea ? String(Number(entry.dead_hands ?? 1)) : "1";
+    }
+
+    if (cbSel) {
+      cbSel.replaceChildren();
+      const isLinked = isArea && Number(entry.dead_hands ?? 1) === 0;
+      cbSel.disabled = !isLinked;
+      if (!isLinked) {
+        cbSel.appendChild(mk("option", { value: "", text: isArea ? "(Host area)" : "(N/A for default)" }));
+        cbSel.value = "";
+      } else {
+        const hosts = hostAreasList(LT.draftConfig, LT.selectedArea);
+        for (const [hk, ha] of hosts) {
+          cbSel.appendChild(mk("option", {
+            value: hk,
+            text: (ha.label || hk) + " (" + Number(ha.dead_hands ?? 1) + "DH)"
+          }));
+        }
+        cbSel.value = entry.cursed_by || (hosts[0] ? hosts[0][0] : "");
+      }
+    }
+
+    if (bgmSel) {
+      bgmSel.replaceChildren();
+      bgmSel.appendChild(mk("option", { value: "auto", text: "Auto (seed-selected)" }));
+      for (const track of (LT.draftConfig.bgm_candidates || [])) {
+        bgmSel.appendChild(mk("option", { value: track, text: track }));
+      }
+      bgmSel.disabled = !isArea;
+      bgmSel.value = isArea ? (entry.bgm || "auto") : "auto";
+    }
+
+    const defH = defaultHandsOf(LT.draftConfig);
+    if (handsMax && handsInt) {
+      if (!isArea) {
+        handsMax.value = String(defH.max_active);
+        handsMax.placeholder = String(defH.max_active);
+        handsInt.value = String(defH.interval_frames);
+        handsInt.placeholder = String(defH.interval_frames);
+        if (handsClr) handsClr.disabled = true;
+      } else if (entry.hands) {
+        handsMax.value = String(entry.hands.max_active);
+        handsMax.placeholder = String(defH.max_active);
+        handsInt.value = String(entry.hands.interval_frames);
+        handsInt.placeholder = String(defH.interval_frames);
+        if (handsClr) handsClr.disabled = false;
+      } else {
+        handsMax.value = "";
+        handsMax.placeholder = String(defH.max_active) + " (default)";
+        handsInt.value = "";
+        handsInt.placeholder = String(defH.interval_frames) + " (default)";
+        if (handsClr) handsClr.disabled = true;
+      }
+    }
+
     if (areaMeta && entry) {
       if (LT.selectedArea === "default") {
-        areaMeta.textContent = "Fallback multipliers applied to any darkened area whose own factors object is empty.";
+        areaMeta.textContent = "Fallback multipliers and roaming hand defaults applied to areas without overrides.";
       } else {
         const maps = (entry.maps || []).join(", ") || "none";
         const pals = (entry.palettes || []).join(", ") || "none";
+        const dh = Number(entry.dead_hands ?? 1);
+        const linkNote = dh === 0 && entry.cursed_by
+          ? " · Cursed by: " + entry.cursed_by
+          : " · Dead Hands: " + dh;
         const emptyNote = !Object.keys(entry.factors || {}).length && !LT.selectedPalette
-          ? " · Currently empty (inherits default fallback on build)"
+          ? " · Inherits default factors"
           : "";
-        areaMeta.textContent = "Maps: " + maps + " · Palettes: " + pals + emptyNote;
+        areaMeta.textContent = "Maps: " + maps + " · Palettes: " + pals + linkNote + emptyNote;
       }
     }
   }
@@ -718,23 +962,21 @@
     for (const g of LT_GROUPS) {
       let row = box.querySelector('[data-lt-group="' + g.name + '"]');
       if (!row) {
-        row = document.createElement("div");
-        row.className = "lt-srow";
-        row.dataset.ltGroup = g.name;
-        row.innerHTML =
-          '<div class="lt-shead"><span class="lt-sname"><b></b><span class="lt-skey"></span></span><span class="lt-badge">group</span></div>' +
-          '<div class="lt-sdesc"></div>' +
-          '<div class="lt-sctrl">' +
-            '<input type="range" min="0" max="' + g.max + '" step="0.05" value="1">' +
-            '<input type="number" class="lt-num" min="0" max="16" step="0.05" value="1">' +
-            '<button type="button" class="lt-mini zero" title="Zero (0x)">0</button>' +
-            '<button type="button" class="lt-mini rst" title="Reset (1x)">↺</button>' +
-          '</div>';
-        row.querySelector("b").textContent = g.label;
-        row.querySelector(".lt-skey").textContent = g.name;
-        row.querySelector(".lt-sdesc").textContent = g.desc;
-        const rng = row.querySelector('input[type="range"]');
-        const num = row.querySelector(".lt-num");
+        const rng = mk("input", { type: "range", min: "0", max: String(g.max), step: "0.05", value: "1" });
+        const num = mk("input", { type: "number", className: "lt-num", min: "0", max: "16", step: "0.05", value: "1" });
+        const zeroBtn = mk("button", { type: "button", className: "lt-mini zero", title: "Zero (0x)", text: "0" });
+        const rstBtn = mk("button", { type: "button", className: "lt-mini rst", title: "Reset (1x)", text: "↺" });
+        row = mk("div", { className: "lt-srow", dataset: { ltGroup: g.name } },
+          mk("div", { className: "lt-shead" },
+            mk("span", { className: "lt-sname" },
+              mk("b", { text: g.label }),
+              mk("span", { className: "lt-skey", text: g.name })
+            ),
+            mk("span", { className: "lt-badge", text: "group" })
+          ),
+          mk("div", { className: "lt-sdesc", text: g.desc }),
+          mk("div", { className: "lt-sctrl" }, rng, num, zeroBtn, rstBtn)
+        );
         guardEdit(rng);
         guardEdit(num);
         rng.addEventListener("input", () => {
@@ -748,10 +990,10 @@
           rng.value = String(clamp(f, 0, g.max));
           setDraftGroup(g, f);
         });
-        row.querySelector(".zero").addEventListener("click", () => {
+        zeroBtn.addEventListener("click", () => {
           rng.value = "0"; num.value = "0.00"; setDraftGroup(g, 0);
         });
-        row.querySelector(".rst").addEventListener("click", () => {
+        rstBtn.addEventListener("click", () => {
           rng.value = "1"; num.value = "1.00"; setDraftGroup(g, 1);
         });
         box.appendChild(row);
@@ -789,30 +1031,28 @@
 
     let row = container.querySelector('[data-lt-name="' + name + '"]');
     if (!row) {
-      row = document.createElement("div");
-      row.className = "lt-srow";
-      row.dataset.ltName = name;
-      row.innerHTML =
-        '<div class="lt-shead">' +
-          '<span class="lt-sname"><span class="sun-swatch"></span><b></b><span class="lt-skey"></span></span>' +
-          '<span class="rbadges"></span>' +
-        '</div>' +
-        '<div class="lt-sdesc"></div>' +
-        '<div class="lt-smeta"><span class="mleft"></span><span class="mright"></span></div>' +
-        '<div class="lt-sctrl' + (isRgb ? " rgb" : "") + '">' +
-          (isRgb ? '<input type="color" class="lt-picker" title="Adjust brightness via RGB picker">' : "") +
-          '<input type="range" min="0" max="4" step="0.05" value="1">' +
-          '<input type="number" class="lt-num" min="0" max="16" step="0.05" value="1">' +
-          '<button type="button" class="lt-mini zero" title="Zero (0x)">0</button>' +
-          '<button type="button" class="lt-mini rst" title="Reset to 1.0x">↺</button>' +
-        '</div>';
-      row.querySelector("b").textContent = meta.label;
-      row.querySelector(".lt-skey").textContent = name;
-      row.querySelector(".lt-sdesc").textContent = meta.desc;
+      const picker = isRgb ? mk("input", { type: "color", className: "lt-picker", title: "Adjust brightness via RGB picker" }) : null;
+      const rng = mk("input", { type: "range", min: "0", max: "4", step: "0.05", value: "1" });
+      const num = mk("input", { type: "number", className: "lt-num", min: "0", max: "16", step: "0.05", value: "1" });
+      const zeroBtn = mk("button", { type: "button", className: "lt-mini zero", title: "Zero (0x)", text: "0" });
+      const rstBtn = mk("button", { type: "button", className: "lt-mini rst", title: "Reset to 1.0x", text: "↺" });
+      row = mk("div", { className: "lt-srow", dataset: { ltName: name } },
+        mk("div", { className: "lt-shead" },
+          mk("span", { className: "lt-sname" },
+            mk("span", { className: "sun-swatch" }),
+            mk("b", { text: meta.label }),
+            mk("span", { className: "lt-skey", text: name })
+          ),
+          mk("span", { className: "rbadges" })
+        ),
+        mk("div", { className: "lt-sdesc", text: meta.desc }),
+        mk("div", { className: "lt-smeta" },
+          mk("span", { className: "mleft" }),
+          mk("span", { className: "mright" })
+        ),
+        mk("div", { className: "lt-sctrl" + (isRgb ? " rgb" : "") }, picker, rng, num, zeroBtn, rstBtn)
+      );
 
-      const rng = row.querySelector('input[type="range"]');
-      const num = row.querySelector(".lt-num");
-      const picker = row.querySelector(".lt-picker");
       guardEdit(rng);
       guardEdit(num);
       if (picker) guardEdit(picker);
@@ -869,8 +1109,8 @@
         });
       }
 
-      row.querySelector(".zero").addEventListener("click", () => setDraftFactor(name, 0));
-      row.querySelector(".rst").addEventListener("click", () => setDraftFactor(name, 1.0));
+      zeroBtn.addEventListener("click", () => setDraftFactor(name, 0));
+      rstBtn.addEventListener("click", () => setDraftFactor(name, 1.0));
       container.appendChild(row);
     }
 
@@ -880,22 +1120,19 @@
     row.className = "lt-srow" + (modified ? " mod" : "") + (liveDisabled ? " dim" : "");
 
     const sunSw = row.querySelector(".sun-swatch");
-    sunSw.innerHTML = "";
+    sunSw.replaceChildren();
     if (isAlpha && hasRaw) {
-      const sw = document.createElement("span");
-      sw.className = "lt-swatch";
-      sw.style.background = rgbToHex(liveItem.drawn || liveItem.raw);
-      sw.title = "Sun RGB " + fmtRgb(liveItem.raw);
-      sunSw.appendChild(sw);
+      sunSw.appendChild(mk("span", {
+        className: "lt-swatch",
+        style: { background: rgbToHex(liveItem.drawn || liveItem.raw) },
+        title: "Sun RGB " + fmtRgb(liveItem.raw)
+      }));
     }
 
     const badges = row.querySelector(".rbadges");
-    badges.innerHTML = "";
+    badges.replaceChildren();
     const addBadge = (txt, cls) => {
-      const b = document.createElement("span");
-      b.className = "lt-badge" + (cls ? " " + cls : "");
-      b.textContent = txt;
-      badges.appendChild(b);
+      badges.appendChild(mk("span", { className: "lt-badge" + (cls ? " " + cls : ""), text: txt }));
     };
     if (isLive && !hasRaw) {
       addBadge("inactive here", "warn");
@@ -920,20 +1157,19 @@
     } else if (isRgb) {
       const rawHex = rgbToHex(liveItem.raw);
       const drawnHex = rgbToHex(liveItem.drawn || liveItem.raw);
-      mleft.innerHTML = "";
-      const sw1 = document.createElement("span");
-      sw1.className = "lt-swatch sm";
-      sw1.style.background = rawHex;
-      const sw2 = document.createElement("span");
-      sw2.className = "lt-swatch sm";
-      sw2.style.background = drawnHex;
-      mleft.append("base ", sw1, " " + fmtRgb(liveItem.raw) + " → ", sw2, " " + fmtRgb(liveItem.drawn));
+      mleft.replaceChildren(
+        document.createTextNode("base "),
+        mk("span", { className: "lt-swatch sm", style: { background: rawHex } }),
+        document.createTextNode(" " + fmtRgb(liveItem.raw) + " -> "),
+        mk("span", { className: "lt-swatch sm", style: { background: drawnHex } }),
+        document.createTextNode(" " + fmtRgb(liveItem.drawn))
+      );
       mright.textContent = "scales brightness · hue needs Longshot RGB";
     } else if (isAlpha) {
-      mleft.textContent = "base " + fmtNum(rawScalar) + " → drawn " + fmtNum(drawnScalar);
+      mleft.textContent = "base " + fmtNum(rawScalar) + " -> drawn " + fmtNum(drawnScalar);
       mright.textContent = "sun rgb " + fmtRgb(liveItem.raw);
     } else {
-      mleft.textContent = "base " + fmtNum(rawScalar) + " → drawn " + fmtNum(drawnScalar);
+      mleft.textContent = "base " + fmtNum(rawScalar) + " -> drawn " + fmtNum(drawnScalar);
       mright.textContent = meta.group ? "group: " + meta.group : "";
     }
 
@@ -1002,12 +1238,13 @@
   async function loadConfig() {
     try {
       const res = await apiJson("/api/lighting/config");
-      LT.savedConfig = cloneJson({ version: res.version, default: res.default, areas: res.areas });
+      LT.savedConfig = extractConfig(res);
       LT.draftConfig = cloneJson(LT.savedConfig);
       LT.configPath = res.path || "";
       LT.editable = !!res.editable;
       LT.configLoaded = true;
       renderAreaSelectors();
+      renderTierBar();
       renderAllRows();
       updateSaveBar();
       setStatus("loaded " + (LT.configPath || "darkness_config.json"), "");
@@ -1046,78 +1283,140 @@
     }
   }
 
+  function updateHandsField() {
+    if (!LT.draftConfig) return;
+    const maxEl = byId("lt-hands-max");
+    const intEl = byId("lt-hands-interval");
+    if (!maxEl || !intEl) return;
+    const defH = defaultHandsOf(LT.draftConfig);
+    const maxRaw = String(maxEl.value || "").trim();
+    const intRaw = String(intEl.value || "").trim();
+    if (LT.selectedArea === "default") {
+      const m = Math.max(0, Math.round(parseFloat(maxRaw) || 0));
+      const iv = Math.max(1, Math.round(parseFloat(intRaw) || 1));
+      LT.draftConfig.default.hands = { max_active: m, interval_frames: iv };
+      maxEl.value = String(m);
+      intEl.value = String(iv);
+    } else {
+      const entry = getEntry(LT.draftConfig, LT.selectedArea);
+      if (!entry) return;
+      if (!maxRaw && !intRaw) {
+        delete entry.hands;
+      } else {
+        const m = maxRaw ? Math.max(0, Math.round(parseFloat(maxRaw) || 0)) : (entry.hands ? entry.hands.max_active : defH.max_active);
+        const iv = intRaw ? Math.max(1, Math.round(parseFloat(intRaw) || 1)) : (entry.hands ? entry.hands.interval_frames : defH.interval_frames);
+        entry.hands = { max_active: m, interval_frames: iv };
+        maxEl.value = String(m);
+        intEl.value = String(iv);
+      }
+      const clr = byId("lt-hands-clear");
+      if (clr) clr.disabled = !entry.hands;
+    }
+    updateSaveBar();
+  }
+
   function buildDom() {
     if (LT.built) return;
     const root = byId("panel-lighting");
     if (!root) return;
     LT.built = true;
-    root.innerHTML =
-      '<div class="lt-wrap">' +
-        '<div class="rc-bar">' +
-          '<div class="rc-row">' +
-            '<strong>Lighting &amp; Extra Darkness</strong>' +
-            '<span id="lt-dot" class="rc-dot"></span>' +
-            '<span id="lt-conn" class="rc-msg">checking game...</span>' +
-            '<select id="lt-pid-select" title="Select Longshot PID"><option value="">Auto</option></select>' +
-            '<button id="lt-refresh-live" type="button">Refresh Live</button>' +
-          '</div>' +
-          '<span id="lt-status" class="rc-msg">idle</span>' +
-        '</div>' +
-        '<div id="lt-offline-banner" class="lt-banner" hidden></div>' +
-        '<div class="rc-card">' +
-          '<div class="rc-row" style="justify-content:space-between;">' +
-            '<strong>Blended Palettes</strong>' +
-            '<button id="lt-jump-live" type="button" class="dt-linkbtn" disabled>Jump to live area</button>' +
-          '</div>' +
-          '<div id="lt-pals" class="lt-pals"></div>' +
-        '</div>' +
-        '<div class="rc-card">' +
-          '<div class="rc-row" style="justify-content:space-between;">' +
-            '<div class="rc-row">' +
-              '<label class="lt-lbl">Area <select id="lt-area-select"></select></label>' +
-              '<label class="lt-lbl">Override <select id="lt-pal-select"></select></label>' +
-              '<button id="lt-add-pal-btn" type="button">+ Add Override</button>' +
-              '<button id="lt-rm-pal-btn" type="button" disabled>Remove Override</button>' +
-              '<label class="lt-chk"><input id="lt-storm-chk" type="checkbox"> Thunderstorm outdoors (storm)</label>' +
-            '</div>' +
-            '<span id="lt-dirty-badge" class="lt-badge ok">Saved</span>' +
-          '</div>' +
-          '<div id="lt-add-pal-row" class="rc-row" hidden>' +
-            '<input id="lt-add-pal-input" type="text" placeholder="Palette name (e.g. KokiriForest_Night)..." style="width:260px;">' +
-            '<button id="lt-add-pal-ok" type="button" class="on">Add</button>' +
-            '<button id="lt-add-pal-cancel" type="button">Cancel</button>' +
-          '</div>' +
-          '<div id="lt-area-meta" class="rc-msg"></div>' +
-          '<div class="rc-row">' +
-            '<button id="lt-save-btn" type="button" class="warpbtn" disabled>Save to darkness_config.json</button>' +
-            '<button id="lt-revert-btn" type="button" disabled>Revert</button>' +
-            '<button id="lt-apply-saved-btn" type="button" class="dt-linkbtn" disabled>Apply saved area to game</button>' +
-            '<button id="lt-reset-game-btn" type="button" disabled>Reset game (1x)</button>' +
-            '<span id="lt-config-path" class="rc-msg" style="margin-left:auto;"></span>' +
-          '</div>' +
-        '</div>' +
-        '<div class="rc-card">' +
-          '<div class="rc-row">' +
-            '<strong>Quick Presets</strong>' +
-            '<button type="button" data-lt-preset="reset">Reset (1x)</button>' +
-            '<button type="button" data-lt-preset="nosun">No Sun</button>' +
-            '<button type="button" data-lt-preset="moody" class="on">Moody Dark</button>' +
-            '<button type="button" data-lt-preset="pitch">Pitch Black</button>' +
-            '<span style="flex:1;"></span>' +
-            '<strong>Time</strong>' +
-            '<button type="button" data-lt-hour="6" disabled>Dawn 6h</button>' +
-            '<button type="button" data-lt-hour="12" disabled>Noon 12h</button>' +
-            '<button type="button" data-lt-hour="18" disabled>Dusk 18h</button>' +
-            '<button type="button" data-lt-hour="0" disabled>Night 0h</button>' +
-          '</div>' +
-        '</div>' +
-        '<div class="lt-sec">Quick Groups (Multiplier)</div>' +
-        '<div id="lt-groups" class="lt-grid"></div>' +
-        '<div class="lt-sec">Core Lighting &amp; Sky</div>' +
-        '<div id="lt-core-rows" class="lt-grid"></div>' +
-        '<div class="lt-sec">Distance &amp; Volumetric Fog</div>' +
-        '<div id="lt-fog-rows" class="lt-grid"></div>' +
-      '</div>';
+
+    const dhSel = mk("select", { id: "lt-dead-hands-select", title: "Dead Hand count or Linked Safe" },
+      ...LT_DEAD_HAND_OPTIONS.map(o => mk("option", { value: o.value, text: o.label }))
+    );
+
+    const tierBtns = LT_TIERS.map(t => mk("button", {
+      type: "button",
+      className: t.key === LT.previewTier ? "on" : "",
+      dataset: { ltTier: t.key },
+      text: t.label
+    }));
+
+    const wrap = mk("div", { className: "lt-wrap" },
+      mk("div", { className: "rc-bar" },
+        mk("div", { className: "rc-row" },
+          mk("strong", { text: "Lighting & Extra Darkness" }),
+          mk("span", { id: "lt-dot", className: "rc-dot" }),
+          mk("span", { id: "lt-conn", className: "rc-msg", text: "checking game..." }),
+          mk("select", { id: "lt-pid-select", title: "Select Longshot PID" },
+            mk("option", { value: "", text: "Auto" })
+          ),
+          mk("button", { id: "lt-refresh-live", type: "button", text: "Refresh Live" })
+        ),
+        mk("span", { id: "lt-status", className: "rc-msg", text: "idle" })
+      ),
+      mk("div", { id: "lt-offline-banner", className: "lt-banner", hidden: true }),
+      mk("div", { className: "rc-card" },
+        mk("div", { className: "rc-row", style: { justifyContent: "space-between" } },
+          mk("strong", { text: "Blended Palettes" }),
+          mk("button", { id: "lt-jump-live", type: "button", className: "dt-linkbtn", disabled: true, text: "Jump to live area" })
+        ),
+        mk("div", { id: "lt-pals", className: "lt-pals" })
+      ),
+      mk("div", { className: "rc-card" },
+        mk("div", { className: "rc-row", style: { justifyContent: "space-between" } },
+          mk("div", { className: "rc-row" },
+            mk("label", { className: "lt-lbl" }, "Area ", mk("select", { id: "lt-area-select" })),
+            mk("label", { className: "lt-lbl" }, "Override ", mk("select", { id: "lt-pal-select" })),
+            mk("button", { id: "lt-add-pal-btn", type: "button", text: "+ Add Override" }),
+            mk("button", { id: "lt-rm-pal-btn", type: "button", disabled: true, text: "Remove Override" }),
+            mk("label", { className: "lt-chk" }, mk("input", { id: "lt-storm-chk", type: "checkbox" }), " Thunderstorm outdoors (storm)")
+          ),
+          mk("span", { id: "lt-dirty-badge", className: "lt-badge ok", text: "Saved" })
+        ),
+        mk("div", { className: "rc-row" },
+          mk("label", { className: "lt-lbl" }, "Size Tier ", dhSel),
+          mk("label", { className: "lt-lbl" }, "Cursed By ", mk("select", { id: "lt-cursed-by-select", disabled: true })),
+          mk("label", { className: "lt-lbl" }, "Spooky BGM ", mk("select", { id: "lt-bgm-select", disabled: true })),
+          mk("label", { className: "lt-lbl" }, "Hands Max ", mk("input", { id: "lt-hands-max", type: "number", className: "lt-num", min: "0", max: "20", step: "1", style: { width: "68px" } })),
+          mk("label", { className: "lt-lbl" }, "Interval (f) ", mk("input", { id: "lt-hands-interval", type: "number", className: "lt-num", min: "1", max: "3600", step: "30", style: { width: "80px" } })),
+          mk("button", { id: "lt-hands-clear", type: "button", disabled: true, text: "Use Default Hands" })
+        ),
+        mk("div", { id: "lt-add-pal-row", className: "rc-row", hidden: true },
+          mk("input", { id: "lt-add-pal-input", type: "text", placeholder: "Palette name (e.g. KokiriForest_Night)...", style: { width: "260px" } }),
+          mk("button", { id: "lt-add-pal-ok", type: "button", className: "on", text: "Add" }),
+          mk("button", { id: "lt-add-pal-cancel", type: "button", text: "Cancel" })
+        ),
+        mk("div", { id: "lt-area-meta", className: "rc-msg" }),
+        mk("div", { className: "rc-row" },
+          mk("button", { id: "lt-save-btn", type: "button", className: "warpbtn", disabled: true, text: "Save to darkness_config.json" }),
+          mk("button", { id: "lt-revert-btn", type: "button", disabled: true, text: "Revert" }),
+          mk("button", { id: "lt-apply-saved-btn", type: "button", className: "dt-linkbtn", disabled: true, text: "Apply saved area to game" }),
+          mk("button", { id: "lt-reset-game-btn", type: "button", disabled: true, text: "Reset game (1x)" }),
+          mk("span", { id: "lt-config-path", className: "rc-msg", style: { marginLeft: "auto" } })
+        )
+      ),
+      mk("div", { className: "rc-card" },
+        mk("div", { className: "rc-row", id: "lt-tier-bar" },
+          mk("strong", { text: "Tier Preview" }),
+          ...tierBtns,
+          mk("span", { id: "lt-tier-summary", className: "rc-msg", style: { marginLeft: "8px" } })
+        )
+      ),
+      mk("div", { className: "rc-card" },
+        mk("div", { className: "rc-row" },
+          mk("strong", { text: "Quick Presets" }),
+          mk("button", { type: "button", dataset: { ltPreset: "reset" }, text: "Reset (1x)" }),
+          mk("button", { type: "button", dataset: { ltPreset: "nosun" }, text: "No Sun" }),
+          mk("button", { type: "button", dataset: { ltPreset: "moody" }, className: "on", text: "Moody Dark" }),
+          mk("button", { type: "button", dataset: { ltPreset: "pitch" }, text: "Pitch Black" }),
+          mk("span", { style: { flex: "1" } }),
+          mk("strong", { text: "Time" }),
+          mk("button", { type: "button", dataset: { ltHour: "6" }, disabled: true, text: "Dawn 6h" }),
+          mk("button", { type: "button", dataset: { ltHour: "12" }, disabled: true, text: "Noon 12h" }),
+          mk("button", { type: "button", dataset: { ltHour: "18" }, disabled: true, text: "Dusk 18h" }),
+          mk("button", { type: "button", dataset: { ltHour: "0" }, disabled: true, text: "Night 0h" })
+        )
+      ),
+      mk("div", { className: "lt-sec", text: "Quick Groups (Multiplier)" }),
+      mk("div", { id: "lt-groups", className: "lt-grid" }),
+      mk("div", { className: "lt-sec", text: "Core Lighting & Sky" }),
+      mk("div", { id: "lt-core-rows", className: "lt-grid" }),
+      mk("div", { className: "lt-sec", text: "Distance & Volumetric Fog" }),
+      mk("div", { id: "lt-fog-rows", className: "lt-grid" })
+    );
+
+    root.replaceChildren(wrap);
 
     byId("lt-pid-select").addEventListener("change", e => {
       LT.selectedPid = e.target.value || "";
@@ -1131,6 +1430,7 @@
       LT.selectedArea = area;
       LT.selectedPalette = "";
       renderAreaSelectors();
+      renderTierBar();
       renderAllRows();
       syncHash();
     });
@@ -1139,6 +1439,7 @@
       LT.selectedArea = e.target.value || "default";
       LT.selectedPalette = "";
       renderAreaSelectors();
+      renderTierBar();
       renderAllRows();
       syncHash();
     });
@@ -1146,7 +1447,73 @@
     byId("lt-pal-select").addEventListener("change", e => {
       LT.selectedPalette = e.target.value || "";
       renderAreaSelectors();
+      renderTierBar();
       renderAllRows();
+    });
+
+    byId("lt-dead-hands-select").addEventListener("change", e => {
+      if (LT.selectedArea === "default") return;
+      const entry = getEntry(LT.draftConfig, LT.selectedArea);
+      if (!entry) return;
+      const nextDh = Math.max(0, Math.min(3, Number(e.target.value) || 0));
+      if (nextDh === 0) {
+        const dependents = areasLinkedTo(LT.draftConfig, LT.selectedArea);
+        if (dependents.length) {
+          setStatus("cannot set to Linked Safe while cursed_by points here (" + dependents.join(", ") + ")", "bad");
+          e.target.value = String(Number(entry.dead_hands ?? 1));
+          return;
+        }
+        const hosts = hostAreasList(LT.draftConfig, LT.selectedArea);
+        if (!hosts.length) {
+          setStatus("no host area available for cursed_by", "bad");
+          e.target.value = String(Number(entry.dead_hands ?? 1));
+          return;
+        }
+        entry.dead_hands = 0;
+        if (!entry.cursed_by || !hosts.some(([hk]) => hk === entry.cursed_by)) {
+          entry.cursed_by = hosts[0][0];
+        }
+      } else {
+        entry.dead_hands = nextDh;
+        delete entry.cursed_by;
+      }
+      renderAreaSelectors();
+      renderTierBar();
+      updateSaveBar();
+    });
+
+    byId("lt-cursed-by-select").addEventListener("change", e => {
+      if (LT.selectedArea === "default") return;
+      const entry = getEntry(LT.draftConfig, LT.selectedArea);
+      if (!entry || Number(entry.dead_hands ?? 1) !== 0) return;
+      const val = String(e.target.value || "").trim();
+      if (val) entry.cursed_by = val;
+      renderAreaSelectors();
+      renderTierBar();
+      updateSaveBar();
+    });
+
+    byId("lt-bgm-select").addEventListener("change", e => {
+      if (LT.selectedArea === "default") return;
+      const entry = getEntry(LT.draftConfig, LT.selectedArea);
+      if (!entry) return;
+      entry.bgm = e.target.value || "auto";
+      updateSaveBar();
+    });
+
+    const handsMaxEl = byId("lt-hands-max");
+    const handsIntEl = byId("lt-hands-interval");
+    guardEdit(handsMaxEl);
+    guardEdit(handsIntEl);
+    handsMaxEl.addEventListener("change", updateHandsField);
+    handsIntEl.addEventListener("change", updateHandsField);
+    byId("lt-hands-clear").addEventListener("click", () => {
+      if (LT.selectedArea === "default") return;
+      const entry = getEntry(LT.draftConfig, LT.selectedArea);
+      if (!entry) return;
+      delete entry.hands;
+      renderAreaSelectors();
+      updateSaveBar();
     });
 
     byId("lt-add-pal-btn").addEventListener("click", () => {
@@ -1155,7 +1522,7 @@
       if (!row || !inp) return;
       const firstLive = LT.live.connected && LT.live.palettes && LT.live.palettes[0];
       if (firstLive && (firstLive.res || firstLive.name)) {
-        inp.value = String(firstLive.res || firstLive.name).replace(/^WorldMgr\/ResEnvPalette\//, "");
+        inp.value = stripPalettePrefix(firstLive.res || firstLive.name);
       } else {
         inp.value = "";
       }
@@ -1180,6 +1547,7 @@
       LT.selectedPalette = name;
       if (row) row.hidden = true;
       renderAreaSelectors();
+      renderTierBar();
       renderAllRows();
       updateSaveBar();
     });
@@ -1192,6 +1560,7 @@
       }
       LT.selectedPalette = "";
       renderAreaSelectors();
+      renderTierBar();
       renderAllRows();
       updateSaveBar();
     });
@@ -1208,6 +1577,9 @@
     byId("lt-apply-saved-btn").addEventListener("click", applySavedAreaToGame);
     byId("lt-reset-game-btn").addEventListener("click", resetGameOnly);
 
+    for (const btn of root.querySelectorAll("[data-lt-tier]")) {
+      btn.addEventListener("click", () => applyTierPreview(btn.dataset.ltTier));
+    }
     for (const btn of root.querySelectorAll("[data-lt-preset]")) {
       btn.addEventListener("click", () => applyPreset(btn.dataset.ltPreset));
     }
@@ -1241,6 +1613,7 @@
     if (!LT.configLoaded) loadConfig();
     else {
       renderAreaSelectors();
+      renderTierBar();
       renderAllRows();
       updateSaveBar();
     }
@@ -1266,6 +1639,7 @@
       close,
       applyHash,
       getHashParams,
+      computeTierFactors,
       _state: LT
     };
   }

@@ -1,10 +1,12 @@
-use std::collections::BTreeSet as BS;
+use std::collections::{BTreeMap as BM, BTreeSet as BS};
 use std::fs;
 use std::path::{Path as P, PathBuf as PB};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration as Dur;
 
-use ootrr_core::difficulty::darkness::FACTOR_KEYS;
+use ootrr_core::difficulty::darkness::{
+    self, AreaConfig, BGM_AUTO, Config, DefaultConfig, FACTOR_KEYS, MAX_DEAD_HANDS, Tier,
+};
 use ootrr_core::json::{self, Json};
 use ootrr_web::body;
 use ootrr_web::error::{Fail, Hr};
@@ -81,6 +83,45 @@ fn validate_str_list(v: &Json, label: &str) -> Hr<Json> {
     Ok(Json::Arr(out))
 }
 
+fn validate_hands_obj(v: &Json, label: &str) -> Hr<Json> {
+    if v.as_obj().is_none() {
+        return Err(Fail::bad(&format!("{label} must be an object")));
+    }
+    let raw_max: i64 = v
+        .get("max_active")
+        .and_then(Json::as_i64)
+        .ok_or_else(|| Fail::bad(&format!("{label}.max_active must be an integer")))?;
+    let max_active: u32 = u32::try_from(raw_max)
+        .map_err(|_| Fail::bad(&format!("{label}.max_active must be non-negative")))?;
+    let raw_int: i64 = v
+        .get("interval_frames")
+        .and_then(Json::as_i64)
+        .ok_or_else(|| Fail::bad(&format!("{label}.interval_frames must be an integer")))?;
+    if raw_int <= 0 {
+        return Err(Fail::bad(&format!("{label}.interval_frames must be positive")));
+    }
+    let interval_frames: u32 = u32::try_from(raw_int)
+        .map_err(|_| Fail::bad(&format!("{label}.interval_frames is out of range")))?;
+    Ok(Json::obj()
+        .with("max_active", Json::Int(max_active as i64))
+        .with("interval_frames", Json::Int(interval_frames as i64)))
+}
+
+fn validate_tier_overrides(v: &Json, label: &str) -> Hr<Json> {
+    let pairs: &[(String, Json)] = v
+        .as_obj()
+        .ok_or_else(|| Fail::bad(&format!("{label} must be an object")))?;
+    let mut out: Vec<(String, Json)> = Vec::with_capacity(pairs.len());
+    for (tier_key, tier_val) in pairs {
+        if !matches!(tier_key.as_str(), "medium" | "little") {
+            return Err(Fail::bad(&format!("{label}.{tier_key} must be medium or little")));
+        }
+        let clean: Json = validate_factors_obj(tier_val, &format!("{label}.{tier_key}"))?;
+        out.push((tier_key.clone(), clean));
+    }
+    Ok(Json::Obj(out))
+}
+
 pub fn validate_config(doc: &Json) -> Hr<Json> {
     if doc.as_obj().is_none() {
         return Err(Fail::bad("config must be a JSON object"));
@@ -93,9 +134,31 @@ pub fn validate_config(doc: &Json) -> Hr<Json> {
         return Err(Fail::bad("version must be 1 or 2"));
     }
     let bgm_candidates: Option<Json> = match doc.get("bgm_candidates") {
-        None => None,
-        Some(v) => Some(validate_str_list(v, "bgm_candidates")?),
+        None => {
+            if version == 2 {
+                return Err(Fail::bad("bgm_candidates is required for version 2"));
+            }
+            None
+        }
+        Some(v) => {
+            let list: Json = validate_str_list(v, "bgm_candidates")?;
+            if version == 2 && list.as_arr().is_none_or(|a| a.is_empty()) {
+                return Err(Fail::bad("bgm_candidates must not be empty"));
+            }
+            Some(list)
+        }
     };
+    let bgm_set: BS<String> = bgm_candidates
+        .as_ref()
+        .and_then(Json::as_arr)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(Json::as_str)
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+
     let def_raw: &Json = doc
         .get("default")
         .ok_or_else(|| Fail::bad("default object is missing"))?;
@@ -106,13 +169,27 @@ pub fn validate_config(doc: &Json) -> Hr<Json> {
         None => false,
         Some(v) => v.as_bool().ok_or_else(|| Fail::bad("default.storm must be a boolean"))?,
     };
+    let def_hands: Option<Json> = match def_raw.get("hands") {
+        None | Some(Json::Null) => {
+            if version == 2 {
+                Some(
+                    Json::obj()
+                        .with("max_active", Json::Int(3))
+                        .with("interval_frames", Json::Int(300)),
+                )
+            } else {
+                None
+            }
+        }
+        Some(v) => Some(validate_hands_obj(v, "default.hands")?),
+    };
     let def_factors: Json = match def_raw.get("factors") {
         None => Json::obj(),
         Some(v) => validate_factors_obj(v, "default.factors")?,
     };
     let mut def_clean: Json = Json::obj().with("storm", Json::Bool(def_storm));
-    if let Some(hands) = def_raw.get("hands") {
-        def_clean.put("hands", hands.clone());
+    if let Some(hands) = def_hands {
+        def_clean.put("hands", hands);
     }
     def_clean.put("factors", def_factors);
 
@@ -124,6 +201,7 @@ pub fn validate_config(doc: &Json) -> Hr<Json> {
         return Err(Fail::bad("areas must not be empty"));
     }
     let mut areas_out: Vec<(String, Json)> = Vec::with_capacity(areas_raw.len());
+    let mut area_links: BM<String, (u8, Option<String>)> = BM::new();
     for (area_key, area_val) in areas_raw {
         if area_key.trim().is_empty() || area_key.chars().any(char::is_control) {
             return Err(Fail::bad("area key must be a non-empty plain string"));
@@ -148,11 +226,56 @@ pub fn validate_config(doc: &Json) -> Hr<Json> {
         } else {
             entry.push(("palettes".to_string(), Json::Arr(Vec::new())));
         }
-        if let Some(dh) = area_val.get("dead_hands") {
-            entry.push(("dead_hands".to_string(), dh.clone()));
+        let cursed_by: Option<String> = match area_val.get("cursed_by") {
+            None | Some(Json::Null) => None,
+            Some(cb) => {
+                let s: &str = cb
+                    .as_str()
+                    .ok_or_else(|| Fail::bad(&format!("areas.{area_key}.cursed_by must be a string")))?;
+                if s.trim().is_empty() || s.chars().any(char::is_control) {
+                    return Err(Fail::bad(&format!("areas.{area_key}.cursed_by must be a non-empty plain string")));
+                }
+                Some(s.to_string())
+            }
+        };
+        let dead_hands: Option<u8> = match area_val.get("dead_hands") {
+            None | Some(Json::Null) => {
+                if version == 2 {
+                    Some(if cursed_by.is_some() { 0 } else { 1 })
+                } else {
+                    None
+                }
+            }
+            Some(dh) => {
+                let n: i64 = dh
+                    .as_i64()
+                    .ok_or_else(|| Fail::bad(&format!("areas.{area_key}.dead_hands must be an integer")))?;
+                if !(0..=MAX_DEAD_HANDS as i64).contains(&n) {
+                    return Err(Fail::bad(&format!(
+                        "areas.{area_key}.dead_hands must be between 0 and {MAX_DEAD_HANDS}"
+                    )));
+                }
+                Some(n as u8)
+            }
+        };
+        if let Some(dh) = dead_hands {
+            if cursed_by.is_some() && dh != 0 {
+                return Err(Fail::bad(&format!(
+                    "areas.{area_key} has cursed_by and non-zero dead_hands"
+                )));
+            }
+            if cursed_by.is_none() && dh == 0 {
+                return Err(Fail::bad(&format!(
+                    "areas.{area_key} has dead_hands 0 without cursed_by"
+                )));
+            }
+            entry.push(("dead_hands".to_string(), Json::Int(dh as i64)));
+            area_links.insert(area_key.clone(), (dh, cursed_by.clone()));
+        } else if cursed_by.is_some() {
+            area_links.insert(area_key.clone(), (0, cursed_by.clone()));
         }
-        if let Some(cb) = area_val.get("cursed_by") {
-            entry.push(("cursed_by".to_string(), cb.clone()));
+        if let Some(cb) = &cursed_by {
+            entry.push(("cursed_by".to_string(), Json::Str(cb.clone())));
         }
         let storm: bool = match area_val.get("storm") {
             None => false,
@@ -161,19 +284,52 @@ pub fn validate_config(doc: &Json) -> Hr<Json> {
                 .ok_or_else(|| Fail::bad(&format!("areas.{area_key}.storm must be a boolean")))?,
         };
         entry.push(("storm".to_string(), Json::Bool(storm)));
-        if let Some(bgm) = area_val.get("bgm") {
-            entry.push(("bgm".to_string(), bgm.clone()));
+        let bgm: Option<String> = match area_val.get("bgm") {
+            None | Some(Json::Null) => {
+                if version == 2 {
+                    Some(BGM_AUTO.to_string())
+                } else {
+                    None
+                }
+            }
+            Some(b) => {
+                let s: &str = b
+                    .as_str()
+                    .ok_or_else(|| Fail::bad(&format!("areas.{area_key}.bgm must be a string")))?;
+                if s != BGM_AUTO && !bgm_set.contains(s) {
+                    return Err(Fail::bad(&format!(
+                        "areas.{area_key}.bgm value {s} is not auto or in bgm_candidates"
+                    )));
+                }
+                Some(s.to_string())
+            }
+        };
+        if let Some(b) = bgm {
+            entry.push(("bgm".to_string(), Json::Str(b)));
         }
-        if let Some(hands) = area_val.get("hands") {
-            entry.push(("hands".to_string(), hands.clone()));
+        if let Some(hands) = area_val.get("hands")
+            && !matches!(hands, Json::Null)
+        {
+            let clean_h: Json = validate_hands_obj(hands, &format!("areas.{area_key}.hands"))?;
+            entry.push(("hands".to_string(), clean_h));
         }
         let factors: Json = match area_val.get("factors") {
             None => Json::obj(),
             Some(v) => validate_factors_obj(v, &format!("areas.{area_key}.factors"))?,
         };
         entry.push(("factors".to_string(), factors));
-        if let Some(tov) = area_val.get("tier_overrides") {
-            entry.push(("tier_overrides".to_string(), tov.clone()));
+        let tier_ov: Option<Json> = match area_val.get("tier_overrides") {
+            None | Some(Json::Null) => {
+                if version == 2 {
+                    Some(Json::obj())
+                } else {
+                    None
+                }
+            }
+            Some(tov) => Some(validate_tier_overrides(tov, &format!("areas.{area_key}.tier_overrides"))?),
+        };
+        if let Some(tov) = tier_ov {
+            entry.push(("tier_overrides".to_string(), tov));
         }
         let overrides: Json = match area_val.get("palette_overrides") {
             None => Json::obj(),
@@ -199,6 +355,26 @@ pub fn validate_config(doc: &Json) -> Hr<Json> {
         areas_out.push((area_key.clone(), Json::Obj(entry)));
     }
 
+    for (area_key, (_, cursed_by)) in &area_links {
+        if let Some(host_key) = cursed_by {
+            if host_key == area_key {
+                return Err(Fail::bad(&format!(
+                    "areas.{area_key}.cursed_by cannot point to itself"
+                )));
+            }
+            let Some((host_dh, host_cb)) = area_links.get(host_key) else {
+                return Err(Fail::bad(&format!(
+                    "areas.{area_key}.cursed_by points to unknown area {host_key}"
+                )));
+            };
+            if *host_dh == 0 || host_cb.is_some() {
+                return Err(Fail::bad(&format!(
+                    "areas.{area_key}.cursed_by must point to a host area with dead_hands >= 1"
+                )));
+            }
+        }
+    }
+
     let mut root_out: Json = Json::obj().with("version", Json::Int(version));
     if let Some(cands) = bgm_candidates {
         root_out.put("bgm_candidates", cands);
@@ -206,6 +382,39 @@ pub fn validate_config(doc: &Json) -> Hr<Json> {
     Ok(root_out
         .with("default", def_clean)
         .with("areas", Json::Obj(areas_out)))
+}
+
+fn round4_f64(v: f32) -> f64 {
+    let r: f64 = ((v as f64) * 10000.0).round() / 10000.0;
+    if r == 0.0 { 0.0 } else { r }
+}
+
+fn factors_to_json(map: &BM<String, f32>) -> Json {
+    let pairs: Vec<(String, Json)> = map
+        .iter()
+        .map(|(k, v)| (k.clone(), Json::Num(round4_f64(*v))))
+        .collect();
+    Json::Obj(pairs)
+}
+
+pub fn area_tier_factors(area: &AreaConfig, def: &DefaultConfig) -> Json {
+    let super_f: BM<String, f32> = darkness::tier_factors(area, def, Tier::Super);
+    let med_f: BM<String, f32> = darkness::tier_factors(area, def, Tier::Medium);
+    let lit_f: BM<String, f32> = darkness::tier_factors(area, def, Tier::Little);
+    let norm_f: BM<String, f32> = darkness::tier_factors(area, def, Tier::Normal);
+    Json::obj()
+        .with("super", factors_to_json(&super_f))
+        .with("medium", factors_to_json(&med_f))
+        .with("little", factors_to_json(&lit_f))
+        .with("normal", factors_to_json(&norm_f))
+}
+
+pub fn computed_tier_factors(cfg: &Config) -> Json {
+    let mut out: Vec<(String, Json)> = Vec::with_capacity(cfg.areas.len());
+    for (k, area) in &cfg.areas {
+        out.push((k.clone(), area_tier_factors(area, &cfg.default)));
+    }
+    Json::Obj(out)
 }
 
 fn is_scalar_arr(items: &[Json]) -> bool {
@@ -267,7 +476,20 @@ pub fn pretty_json(v: &Json, indent: usize) -> String {
 
 fn config_reply(doc: Json, path: Option<&P>, editable: bool) -> Json {
     let shown: String = path.map(gs::shown).unwrap_or_default();
-    doc.with("path", Json::Str(shown)).with("editable", Json::Bool(editable))
+    let tiers: Option<Json> = if doc.get("version").and_then(Json::as_i64) == Some(2) {
+        darkness::parse_config(&doc.to_string())
+            .ok()
+            .map(|cfg| computed_tier_factors(&cfg))
+    } else {
+        None
+    };
+    let mut out: Json = doc
+        .with("path", Json::Str(shown))
+        .with("editable", Json::Bool(editable));
+    if let Some(tf) = tiers {
+        out.put("tier_factors", tf);
+    }
+    out
 }
 
 pub fn read_config(path: Option<&P>) -> Hr<Json> {
@@ -633,5 +855,128 @@ mod tests {
         .unwrap();
         assert_eq!(out.get("ok").and_then(Json::as_bool), Some(true));
         assert_eq!(seen, vec![vec!["light".to_string(), "set".to_string(), "all".to_string(), "0".to_string()]]);
+    }
+
+    #[test]
+    fn validation_rejects_v2_invalid_dead_hands_cursed_by_bgm_hands_and_tiers() {
+        for bad in [
+            r#"{"version":2,"default":{"storm":false,"factors":{}},"areas":{"A":{"dead_hands":1,"storm":false,"bgm":"auto","factors":{}}}}"#,
+            r#"{"version":2,"bgm_candidates":[],"default":{"storm":false,"factors":{}},"areas":{"A":{"dead_hands":1,"storm":false,"bgm":"auto","factors":{}}}}"#,
+            r#"{"version":2,"bgm_candidates":["BGM_A"],"default":{"storm":false,"hands":{"max_active":-1,"interval_frames":300},"factors":{}},"areas":{"A":{"dead_hands":1,"storm":false,"bgm":"auto","factors":{}}}}"#,
+            r#"{"version":2,"bgm_candidates":["BGM_A"],"default":{"storm":false,"hands":{"max_active":3,"interval_frames":0},"factors":{}},"areas":{"A":{"dead_hands":1,"storm":false,"bgm":"auto","factors":{}}}}"#,
+            r#"{"version":2,"bgm_candidates":["BGM_A"],"default":{"storm":false,"factors":{}},"areas":{"A":{"dead_hands":4,"storm":false,"bgm":"auto","factors":{}}}}"#,
+            r#"{"version":2,"bgm_candidates":["BGM_A"],"default":{"storm":false,"factors":{}},"areas":{"A":{"dead_hands":-1,"storm":false,"bgm":"auto","factors":{}}}}"#,
+            r#"{"version":2,"bgm_candidates":["BGM_A"],"default":{"storm":false,"factors":{}},"areas":{"A":{"dead_hands":0,"storm":false,"bgm":"auto","factors":{}}}}"#,
+            r#"{"version":2,"bgm_candidates":["BGM_A"],"default":{"storm":false,"factors":{}},"areas":{"A":{"dead_hands":1,"cursed_by":"B","storm":false,"bgm":"auto","factors":{}},"B":{"dead_hands":1,"storm":false,"bgm":"auto","factors":{}}}}"#,
+            r#"{"version":2,"bgm_candidates":["BGM_A"],"default":{"storm":false,"factors":{}},"areas":{"A":{"dead_hands":0,"cursed_by":"A","storm":false,"bgm":"auto","factors":{}}}}"#,
+            r#"{"version":2,"bgm_candidates":["BGM_A"],"default":{"storm":false,"factors":{}},"areas":{"A":{"dead_hands":0,"cursed_by":"Missing","storm":false,"bgm":"auto","factors":{}}}}"#,
+            r#"{"version":2,"bgm_candidates":["BGM_A"],"default":{"storm":false,"factors":{}},"areas":{"A":{"dead_hands":0,"cursed_by":"B","storm":false,"bgm":"auto","factors":{}},"B":{"dead_hands":0,"cursed_by":"A","storm":false,"bgm":"auto","factors":{}}}}"#,
+            r#"{"version":2,"bgm_candidates":["BGM_A"],"default":{"storm":false,"factors":{}},"areas":{"H":{"dead_hands":1,"storm":false,"bgm":"auto","factors":{}},"L1":{"dead_hands":0,"cursed_by":"H","storm":false,"bgm":"auto","factors":{}},"L2":{"dead_hands":0,"cursed_by":"L1","storm":false,"bgm":"auto","factors":{}}}}"#,
+            r#"{"version":2,"bgm_candidates":["BGM_A"],"default":{"storm":false,"factors":{}},"areas":{"A":{"dead_hands":1,"storm":false,"bgm":"BGM_Unknown","factors":{}}}}"#,
+            r#"{"version":2,"bgm_candidates":["BGM_A"],"default":{"storm":false,"factors":{}},"areas":{"A":{"dead_hands":1,"storm":false,"bgm":"auto","hands":{"max_active":2,"interval_frames":0},"factors":{}}}}"#,
+            r#"{"version":2,"bgm_candidates":["BGM_A"],"default":{"storm":false,"factors":{}},"areas":{"A":{"dead_hands":1,"storm":false,"bgm":"auto","factors":{},"tier_overrides":{"super":{"hemi":0.1}}}}}"#,
+        ] {
+            let doc: Json = json::parse(bad).unwrap();
+            let err: Fail = validate_config(&doc).unwrap_err();
+            assert_eq!(err.status, 400, "{bad}");
+        }
+
+        let good: &str = r#"{
+            "version": 2,
+            "bgm_candidates": ["BGM_A", "BGM_B"],
+            "default": {"storm": false, "hands": {"max_active": 3, "interval_frames": 300}, "factors": {"hemi": 0.2}},
+            "areas": {
+                "Host": {
+                    "label": "Host Area",
+                    "maps": ["M1"],
+                    "palettes": ["P1"],
+                    "dead_hands": 3,
+                    "storm": true,
+                    "bgm": "BGM_B",
+                    "hands": {"max_active": 5, "interval_frames": 180},
+                    "factors": {"hemi": 0.1},
+                    "tier_overrides": {"medium": {"hemi": 0.4}, "little": {"hemi": 0.7}},
+                    "palette_overrides": {}
+                },
+                "Safe": {
+                    "label": "Safe Area",
+                    "maps": ["M2"],
+                    "palettes": ["P2"],
+                    "dead_hands": 0,
+                    "cursed_by": "Host",
+                    "storm": false,
+                    "bgm": "auto",
+                    "factors": {},
+                    "tier_overrides": {},
+                    "palette_overrides": {}
+                }
+            }
+        }"#;
+        let parsed: Json = json::parse(good).unwrap();
+        let valid: Json = validate_config(&parsed).unwrap();
+        assert_eq!(
+            valid.get("areas").and_then(|a| a.get("Host")).and_then(|h| h.get("bgm")).and_then(Json::as_str),
+            Some("BGM_B")
+        );
+        assert_eq!(
+            valid.get("areas").and_then(|a| a.get("Host")).and_then(|h| h.get("hands")).and_then(|x| x.get("max_active")).and_then(Json::as_i64),
+            Some(5)
+        );
+        assert_eq!(
+            valid.get("areas").and_then(|a| a.get("Safe")).and_then(|s| s.get("cursed_by")).and_then(Json::as_str),
+            Some("Host")
+        );
+    }
+
+    #[test]
+    fn tier_factors_matches_core_darkness_tier_factors() {
+        let reply: Json = read_config(None).unwrap();
+        let tf_root: &Json = reply.get("tier_factors").unwrap();
+        let cfg: &Config = darkness::config().unwrap();
+        for (area_key, area) in &cfg.areas {
+            let area_tf: &Json = tf_root.get(area_key).unwrap();
+            for (tier_name, tier) in [
+                ("super", Tier::Super),
+                ("medium", Tier::Medium),
+                ("little", Tier::Little),
+                ("normal", Tier::Normal),
+            ] {
+                let expected: BM<String, f32> = darkness::tier_factors(area, &cfg.default, tier);
+                let got_pairs: &[(String, Json)] = area_tf.get(tier_name).and_then(Json::as_obj).unwrap();
+                assert_eq!(got_pairs.len(), expected.len(), "{area_key}.{tier_name}");
+                for (k, v) in &expected {
+                    let got: f64 = area_tf.get(tier_name).and_then(|t| t.get(k)).and_then(Json::as_f64).unwrap();
+                    assert!((got - (*v as f64)).abs() < 1e-4, "{area_key}.{tier_name}.{k}: {got} vs {v}");
+                }
+            }
+        }
+
+        let custom_raw: &str = r#"{
+            "version": 2,
+            "bgm_candidates": ["BGM_A"],
+            "default": {"storm": false, "hands": {"max_active": 3, "interval_frames": 300}, "factors": {"hemi": 0.2}},
+            "areas": {
+                "Custom": {
+                    "label": "Custom",
+                    "maps": ["M"],
+                    "palettes": ["P"],
+                    "dead_hands": 3,
+                    "storm": false,
+                    "bgm": "auto",
+                    "factors": {"bgdif": 0.0, "hemi": 0.2},
+                    "tier_overrides": {"medium": {"hemi": 0.45}, "little": {"bgdif": 0.8}},
+                    "palette_overrides": {}
+                }
+            }
+        }"#;
+        let custom_cfg: Config = darkness::parse_config(custom_raw).unwrap();
+        let custom_tf: Json = computed_tier_factors(&custom_cfg);
+        let c: &Json = custom_tf.get("Custom").unwrap();
+        assert_eq!(c.get("super").and_then(|t| t.get("bgdif")).and_then(Json::as_f64), Some(0.0));
+        assert_eq!(c.get("medium").and_then(|t| t.get("bgdif")).and_then(Json::as_f64), Some(0.5));
+        assert_eq!(c.get("medium").and_then(|t| t.get("hemi")).and_then(Json::as_f64), Some(0.45));
+        assert_eq!(c.get("little").and_then(|t| t.get("bgdif")).and_then(Json::as_f64), Some(0.8));
+        assert_eq!(c.get("little").and_then(|t| t.get("hemi")).and_then(Json::as_f64), Some(0.8));
+        assert_eq!(c.get("normal").and_then(Json::as_obj).map(<[_]>::len), Some(0));
     }
 }
