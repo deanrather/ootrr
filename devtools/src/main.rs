@@ -50,6 +50,7 @@ mod logic_win;
 mod maps;
 mod mat;
 mod mesh;
+mod minimap;
 mod mods;
 mod movers;
 mod names;

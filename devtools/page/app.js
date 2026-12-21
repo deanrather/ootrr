@@ -75,7 +75,7 @@ function labelOf(r, kind = S.label) {
 const S = { label: "ootrr", maps: [], map: null, rows: [], shown: [], shownSet: new Set(), layerMatches: new Map(), tiles: [], mods: [], on: {}, modon: [], look: {}, q: "", cutOn: false, cut: 0, flOn: false, fl: 0, lo: 0, hi: 1, sel: -1, hover: -1, mode: "orbit",
   t: [0, 0, 0], d: 80, yaw: 0.6, pitch: -0.6, seq: 0, failed: [], empty: 0, loaded: 0, ms: 0, start: null,
   data: [], unmappable: [], dataOn: null, boxes: null, boxesWhy: "", boxesBusy: false, loc: null, locWhy: "", locBusy: false, water: null, waterMap: "", waterBusy: false, gameSeq: 0, multi: new Set(),
-  vis: loadVis(), stack: { list: [], idx: 0, x: -999, y: -999, clientX: 0, clientY: 0 }, miniZoom: 1, miniBounds: null };
+  vis: loadVis(), stack: { list: [], idx: 0, x: -999, y: -999, clientX: 0, clientY: 0 }, miniZoom: 1, miniBounds: null, miniArt: null };
 for (const k in TAGS) S.on[k] = true;
 for (const k of KINDS) S.on[kindTag(k.id)] = k.group === "Interesting";
 const allKeys = () => [...Object.keys(TAGS), ...KINDS.map(k => kindTag(k.id)), ...S.data.map(d => d.id)];
@@ -420,8 +420,8 @@ async function openMap(name, view, keep) {
   if (typeof svOnMapChange === "function") svOnMapChange("");
   if (window.LogicEditor && window.LogicEditor.onMapChange) window.LogicEditor.onMapChange("");
   if (window.EditorModes && window.EditorModes.onMapChange) window.EditorModes.onMapChange("");
-  drop(); S.map = null; S.rows = []; S.shown = []; S.shownSet = new Set(); S.layerMatches = new Map(); S.sel = S.hover = -1; S.ground = null; S.failed = []; S.empty = S.loaded = 0; S.loadMs = 0; S.wait = name; S.water = null; S.waterMap = ""; S.miniBounds = null; S.miniZoom = 1; hideStackPop(); S.stack.list = [];
-  $("card").style.display = $("none").style.display = "none"; listMaps(); rebuild(); absentShow();
+  drop(); S.map = null; S.rows = []; S.shown = []; S.shownSet = new Set(); S.layerMatches = new Map(); S.sel = S.hover = -1; S.ground = null; S.failed = []; S.empty = S.loaded = 0; S.loadMs = 0; S.wait = name; S.water = null; S.waterMap = ""; S.miniBounds = null; S.miniZoom = 1; S.miniArt = null; hideStackPop(); S.stack.list = [];
+  $("card").style.display = $("none").style.display = "none"; listMaps(); rebuild(); absentShow(); loadMinimapArt(name, seq);
   let m;
   try { m = await get("/api/map?name=" + encodeURIComponent(name)); } catch (e) { if (seq === S.seq) { S.wait = ""; fail(`${name} can't be shown: ${e.message}`); status(); } return; }
   if (seq !== S.seq) return;
@@ -1400,7 +1400,24 @@ function click(x, y, shift, clientX, clientY) {
   touch();
 }
 
+function loadMinimapArt(name, seq) {
+  get("/api/minimap?map=" + encodeURIComponent(name)).then(info => {
+    if (seq !== S.seq || !info || !info.found || !info.url) return;
+    const img = new Image();
+    img.onload = () => {
+      if (seq !== S.seq) return;
+      S.miniArt = { img, cx: info.cx, cz: info.cz, spanX: info.span_x, spanZ: info.span_z };
+      S.miniBounds = null;
+      touch();
+    };
+    img.src = info.url;
+  }).catch(() => {});
+}
+
 function minimapBounds() {
+  if (S.miniArt) {
+    return { cx: S.miniArt.cx, cz: S.miniArt.cz, span: Math.max(S.miniArt.spanX, S.miniArt.spanZ) * 1.04 };
+  }
   if (S.miniBounds) return S.miniBounds;
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
   for (const t of S.tiles) {
@@ -1427,7 +1444,7 @@ function minimapBounds() {
 }
 function minimapFrame() {
   const b = minimapBounds();
-  const z = Math.max(1, Math.min(6, S.miniZoom || 1));
+  const z = Math.max(1, Math.min(12, S.miniZoom || 1));
   const span = b.span / z;
   const cx = z > 1.01 ? S.t[0] : b.cx;
   const cz = z > 1.01 ? S.t[2] : b.cz;
@@ -1454,12 +1471,19 @@ function drawMinimap(F) {
     const p = sizePx * i / 4;
     ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, sizePx); ctx.moveTo(0, p); ctx.lineTo(sizePx, p); ctx.stroke();
   }
-  ctx.fillStyle = "#5f748f55";
-  for (const t of S.tiles) {
-    for (const c of t.chunks) {
-      const x1 = toX(c[2]), x2 = toX(c[5]), y1 = toY(c[4]), y2 = toY(c[7]);
-      if (x2 < 0 || x1 > sizePx || y2 < 0 || y1 > sizePx) continue;
-      ctx.fillRect(x1, y1, Math.max(1.5, x2 - x1), Math.max(1.5, y2 - y1));
+  if (S.miniArt && S.miniArt.img && S.miniArt.img.complete) {
+    const a = S.miniArt;
+    const x1 = toX(a.cx - a.spanX * 0.5), y1 = toY(a.cz - a.spanZ * 0.5);
+    const w = (a.spanX / mf.span) * sizePx, h = (a.spanZ / mf.span) * sizePx;
+    ctx.drawImage(a.img, x1, y1, w, h);
+  } else {
+    ctx.fillStyle = "#5f748f55";
+    for (const t of S.tiles) {
+      for (const c of t.chunks) {
+        const x1 = toX(c[2]), x2 = toX(c[5]), y1 = toY(c[4]), y2 = toY(c[7]);
+        if (x2 < 0 || x1 > sizePx || y2 < 0 || y1 > sizePx) continue;
+        ctx.fillRect(x1, y1, Math.max(1.5, x2 - x1), Math.max(1.5, y2 - y1));
+      }
     }
   }
   for (const i of S.shown) {
@@ -1513,7 +1537,7 @@ function drawMinimap(F) {
   cv.addEventListener("wheel", e => {
     e.preventDefault();
     const k = Math.sign(e.deltaY);
-    S.miniZoom = Math.max(1, Math.min(6, (S.miniZoom || 1) * (k > 0 ? 1 / 1.25 : 1.25)));
+    S.miniZoom = Math.max(1, Math.min(12, (S.miniZoom || 1) * (k > 0 ? 1 / 1.25 : 1.25)));
     touch();
   }, { passive: false });
 })();
