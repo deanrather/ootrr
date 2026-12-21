@@ -199,26 +199,37 @@ fn u64_of(n: &Node) -> Option<u64> {
     }
 }
 
-fn linked_hashes(list: &[Node]) -> Set<u64> {
-    let mut out: Set<u64> = Set::new();
-    for a in list {
-        let own: Option<u64> = a.get("Hash").and_then(u64_of);
-        let has_links: bool = a.get("Links").and_then(Node::as_arr).is_some_and(|v| !v.is_empty());
-        let has_rails: bool = a.get("Rails").and_then(Node::as_arr).is_some_and(|v| !v.is_empty());
-        if has_links || has_rails {
-            if let Some(h) = own {
-                out.insert(h);
+fn collect_linked(root: &Node, out: &mut Set<u64>) {
+    if let Some(list) = root.get("Actors").and_then(Node::as_arr) {
+        for a in list {
+            let own: Option<u64> = a.get("Hash").and_then(u64_of);
+            let has_links: bool = a.get("Links").and_then(Node::as_arr).is_some_and(|v| !v.is_empty());
+            let has_rails: bool = a.get("Rails").and_then(Node::as_arr).is_some_and(|v| !v.is_empty());
+            if has_links || has_rails {
+                if let Some(h) = own {
+                    out.insert(h);
+                }
             }
-        }
-        if let Some(ls) = a.get("Links").and_then(Node::as_arr) {
-            for l in ls {
-                if let Some(dst) = l.get("Dst").and_then(u64_of) {
-                    out.insert(dst);
+            if let Some(ls) = a.get("Links").and_then(Node::as_arr) {
+                for l in ls {
+                    if let Some(dst) = l.get("Dst").and_then(u64_of) {
+                        out.insert(dst);
+                    }
                 }
             }
         }
     }
-    out
+    if let Some(groups) = root.get("AiGroups").and_then(Node::as_arr) {
+        for g in groups {
+            if let Some(refs) = g.get("References").and_then(Node::as_arr) {
+                for r in refs {
+                    if let Some(h) = r.get("Reference").and_then(u64_of) {
+                        out.insert(h);
+                    }
+                }
+            }
+        }
+    }
 }
 
 fn set_dyn_bool(a: &mut Node, key: &str, val: bool) {
@@ -233,8 +244,7 @@ fn map_wanted(map: &str) -> bool {
     !SKIP_MAPS.contains(&map) && !map.starts_with("Demo_")
 }
 
-fn patch_map_actors(map: &str, list: &mut [Node], taggable: &Set<String>, vanilla_truth: &Set<String>, gate: &Gate, seed: &str, percent: u64) -> usize {
-    let links: Set<u64> = linked_hashes(list);
+fn patch_map_actors(map: &str, list: &mut [Node], links: &Set<u64>, taggable: &Set<String>, vanilla_truth: &Set<String>, gate: &Gate, seed: &str, percent: u64) -> usize {
     let mut count: usize = 0;
     for a in list.iter_mut() {
         let Some(gyaml) = a.get("Gyaml").and_then(Node::as_str).map(str::to_string) else {
@@ -371,18 +381,25 @@ pub fn stage(rf: &mut Romfs, have: Have, gate: &Gate, seed: &str, percent: u64) 
 
     let mut hidden_count: usize = 0;
     for (map, paths) in by_map {
+        let mut docs: Vec<(String, u32, usize, Byml)> = Vec::new();
+        let mut links: Set<u64> = Set::new();
         for path in paths {
             let (raw, dict): (Vec<u8>, u32) = current(rf, have, &path)?;
-            let mut y: Byml = Byml::parse(&raw)?;
+            let old_len: usize = raw.len();
+            let y: Byml = Byml::parse(&raw)?;
+            collect_linked(&y.root, &mut links);
+            docs.push((path, dict, old_len, y));
+        }
+        for (path, dict, old_len, mut y) in docs {
             let Some(actors) = y.root.get_mut("Actors").and_then(Node::as_arr_mut) else {
                 continue;
             };
-            let n: usize = patch_map_actors(&map, actors, &taggable, &vanilla_truth, gate, seed, percent);
+            let n: usize = patch_map_actors(&map, actors, &links, &taggable, &vanilla_truth, gate, seed, percent);
             if n > 0 {
                 hidden_count += n;
                 let out: Vec<u8> = y.write()?;
                 let d: Option<u32> = if dict != 0 { Some(dict) } else { Some(BANC_DICT) };
-                outs.push(Out { path, z: zs::compress_raw(&out, d)?, old: raw.len(), new: out.len() });
+                outs.push(Out { path, z: zs::compress_raw(&out, d)?, old: old_len, new: out.len() });
             }
         }
     }
@@ -465,7 +482,9 @@ mod tests {
         let mut kf_actors: Vec<Node> = vec![
             Node::Map(vec![("Gyaml".to_string(), Node::Str("Enemy_Keese".to_string())), ("Hash".to_string(), Node::U64(10))]),
         ];
-        assert_eq!(patch_map_actors("KokiriForest_Adult", &mut kf_actors, &taggable, &vanilla_truth, &gate, "seed", 100), 0);
+        let mut kf_links: Set<u64> = Set::new();
+        collect_linked(&Node::Map(vec![("Actors".to_string(), Node::Arr(kf_actors.clone()))]), &mut kf_links);
+        assert_eq!(patch_map_actors("KokiriForest_Adult", &mut kf_actors, &kf_links, &taggable, &vanilla_truth, &gate, "seed", 100), 0);
         assert!(kf_actors[0].get("Dynamic").is_none(), "sphere 0 Kokiri Forest must have 0 invisible enemies when threshold=1");
 
         let mut gtg_actors: Vec<Node> = vec![
@@ -477,11 +496,43 @@ mod tests {
             Node::Map(vec![("Gyaml".to_string(), Node::Str("Enemy_Keese".to_string())), ("Hash".to_string(), Node::U64(2))]),
             Node::Map(vec![("Gyaml".to_string(), Node::Str("Enemy_Keese".to_string())), ("Hash".to_string(), Node::U64(3))]),
         ];
-        let n: usize = patch_map_actors("GerudoTrainingGround", &mut gtg_actors, &taggable, &vanilla_truth, &gate, "seed", 100);
+        let mut gtg_links: Set<u64> = Set::new();
+        collect_linked(&Node::Map(vec![("Actors".to_string(), Node::Arr(gtg_actors.clone()))]), &mut gtg_links);
+        let n: usize = patch_map_actors("GerudoTrainingGround", &mut gtg_actors, &gtg_links, &taggable, &vanilla_truth, &gate, "seed", 100);
         assert_eq!(n, 2);
         assert_eq!(gtg_actors[0].get("Dynamic").and_then(|d| d.get(KEY)), Some(&Node::Bool(true)));
         assert!(gtg_actors[1].get("Dynamic").is_none(), "linked destination must not be hidden");
         assert_eq!(gtg_actors[2].get("Dynamic").and_then(|d| d.get(KEY)), Some(&Node::Bool(true)));
+    }
+
+    #[test]
+    fn bug_aigroup_referenced_enemies_stay_visible_across_static_and_dynamic() {
+        let taggable: Set<String> = ["Enemy_Keese", "Enemy_Stalfos"].into_iter().map(str::to_string).collect();
+        let vanilla_truth: Set<String> = Set::new();
+        let gate: Gate = Gate::allow_all();
+        let static_doc: Node = Node::Map(vec![
+            (
+                "AiGroups".to_string(),
+                Node::Arr(vec![Node::Map(vec![
+                    ("Logic".to_string(), Node::Str("Logic/Root/GerudoTrainingGround_KillRoom.logic.root.ain".to_string())),
+                    (
+                        "References".to_string(),
+                        Node::Arr(vec![Node::Map(vec![("Reference".to_string(), Node::U64(42))])]),
+                    ),
+                ])]),
+            ),
+        ]);
+        let mut dyn_actors: Vec<Node> = vec![
+            Node::Map(vec![("Gyaml".to_string(), Node::Str("Enemy_Stalfos".to_string())), ("Hash".to_string(), Node::U64(42))]),
+            Node::Map(vec![("Gyaml".to_string(), Node::Str("Enemy_Keese".to_string())), ("Hash".to_string(), Node::U64(43))]),
+        ];
+        let mut links: Set<u64> = Set::new();
+        collect_linked(&static_doc, &mut links);
+        collect_linked(&Node::Map(vec![("Actors".to_string(), Node::Arr(dyn_actors.clone()))]), &mut links);
+        let n: usize = patch_map_actors("GerudoTrainingGround", &mut dyn_actors, &links, &taggable, &vanilla_truth, &gate, "seed", 100);
+        assert_eq!(n, 1);
+        assert!(dyn_actors[0].get("Dynamic").is_none(), "AiGroup-referenced door guard must stay visible");
+        assert_eq!(dyn_actors[1].get("Dynamic").and_then(|d| d.get(KEY)), Some(&Node::Bool(true)));
     }
 
     #[test]
