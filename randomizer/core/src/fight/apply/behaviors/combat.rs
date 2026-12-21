@@ -52,6 +52,8 @@ const SHOCKWAVE_CTRL_SET: &str = "Phive/ControllerSetParam/Enemy_MoblinClub_Shoc
 const SHOCKWAVE_CC_VANILLA: &str = "Phive/ContactCollectionSensorParam/EnemyAttackReceipt.phive__ContactCollectionSensorParam.bgyml";
 const SHOCKWAVE_CC_ALL: &str = "Phive/ContactCollectionSensorParam/Enemy_MoblinClub_ShockWave_AttackAllReceipt.phive__ContactCollectionSensorParam.bgyml";
 const SHOCKWAVE_CC_ALL_REF: &str = "Work/Phive/ContactCollectionSensorParam/Enemy_MoblinClub_ShockWave_AttackAllReceipt.phive__ContactCollectionSensorParam.gyml";
+const SHOCKWAVE_ATK_PARAM: &str = "GameBalance/AttackParam/Enemy_MoblinClub_ShockWave.game__gamebalance__AttackParam.bgyml";
+const SHOCKWAVE_ATK_ID: &str = "MoblinClubShockWave";
 const SPHERE_CAST_QUERY: &str = "QueryPhysicsCastShapeEntitySphereWithLayerHitMask";
 
 pub const SHOCKWAVE_HITBOX_PARAMS: &[ParamDef] = &[
@@ -758,6 +760,7 @@ fn vec3_node(x: f32, y: f32, z: f32) -> Nd {
 pub(super) fn apply_shockwave_hitbox(
     def: &BehaviorCardDef,
     rf: &mut Romfs,
+    n: &Names,
     st: &mut State,
     at: usize,
     values: &[(String, J)],
@@ -829,6 +832,36 @@ pub(super) fn apply_shockwave_hitbox(
                 }
             }
             new_es[csidx].data = csy.write()?;
+        }
+        let atk_hash: u32 = crate::murmur::murmur3_32(SHOCKWAVE_ATK_ID.as_bytes(), 0);
+        if let Some(aidx) = new_es.iter().position(|e| e.name == SHOCKWAVE_ATK_PARAM) {
+            let mut ay: By = By::parse(&new_es[aidx].data)?;
+            if let Some(arr) = ay.root.get_mut("AttackParams").and_then(Nd::as_arr_mut) {
+                for item in arr.iter_mut() {
+                    item.set("AttackIdentifier", Nd::Str(SHOCKWAVE_ATK_ID.to_string()));
+                    item.set("AttackIdentifierHash", Nd::U32(atk_hash));
+                }
+            }
+            new_es[aidx].data = ay.write()?;
+        }
+        if let Some(sidx) = base_es.iter().position(|e| e.name == SHOCKWAVE_SENSOR_HIT) {
+            let mut own_sh: By = By::parse(&base_es[sidx].data)?;
+            own_sh.root.set("IsForceUseDynamicObjOccluCheck", Nd::Bool(false));
+            own_sh.root.set("IsThroughSameAffiliation", Nd::Bool(true));
+            own_sh.root.set("IsUseAlwaysEntityAt", Nd::Bool(false));
+            let bl_entry: Nd = Nd::Map(vec![
+                ("AttackIdentifier".to_string(), Nd::Arr(vec![Nd::Str(SHOCKWAVE_ATK_ID.to_string())])),
+                ("AttackIdentifierHash".to_string(), Nd::Arr(vec![Nd::U32(atk_hash)])),
+                ("ExternalDamageAttributes".to_string(), Nd::Arr(Vec::new())),
+                ("ExternalDamageElements".to_string(), Nd::Arr(Vec::new())),
+                ("ExternalDamageTypes".to_string(), Nd::Arr(Vec::new())),
+            ]);
+            own_sh.root.set("DamageBlackList", Nd::Arr(vec![bl_entry]));
+            let own_sh_path: String = format!("Component/SensorHitParam/{}.game__component__SensorHitParam.bgyml", n.enemy);
+            let own_sh_data: Vec<u8> = own_sh.write()?;
+            st.add_peer(SHOCKWAVE_SENSOR_HIT.to_string(), base_es[sidx].data.len());
+            st.add_own_raw(own_sh_path.clone(), own_sh_data);
+            st.set_actor_ref("SensorHitRef", &own_sh_path);
         }
     }
     st.add_extra_pack(SHOCKWAVE_ACTOR.to_string(), None, base_es, new_es);

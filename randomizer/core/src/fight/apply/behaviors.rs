@@ -842,7 +842,7 @@ pub(super) fn apply(
         "vulnerable_enemy_vitals" => advanced::apply_vulnerable_enemy_vitals(def, base_pack, n, st, at, values),
         "phantom_hand_ambush" => advanced::apply_phantom_hand_ambush(def, base_pack, n, st, at, values),
         "homing_missile_mimic" => advanced::apply_homing_missile_mimic(def, base_pack, rf, n, st, at, values),
-        "shockwave_hitbox" => combat::apply_shockwave_hitbox(def, rf, st, at, values),
+        "shockwave_hitbox" => combat::apply_shockwave_hitbox(def, rf, n, st, at, values),
         "fire_breath_clearance" => combat::apply_fire_breath_clearance(def, base_pack, n, st, at, values),
         "attach_shooter_projectile" => combat::apply_attach_shooter_projectile(def, rf, n, st, at, values),
         "wall_orbit_reversal" => miniboss::apply_wall_orbit_reversal(def, base_pack, n, st, at, values),
@@ -3742,5 +3742,14 @@ mod tests {
         let cs_y: By = By::parse(&cs.data).unwrap();
         let fp: Option<&str> = cs_y.root.get("CColSensorNamePathAry").and_then(Nd::as_arr).and_then(|a| a.first()).and_then(|m| m.get("FilePath")).and_then(Nd::as_str);
         assert_eq!(fp, Some("Work/Phive/ContactCollectionSensorParam/Enemy_MoblinClub_ShockWave_AttackAllReceipt.phive__ContactCollectionSensorParam.gyml"));
+        let ap_e: &Entry = sw.entries.iter().find(|e| e.name == "GameBalance/AttackParam/Enemy_MoblinClub_ShockWave.game__gamebalance__AttackParam.bgyml").unwrap();
+        let ap_y: By = By::parse(&ap_e.data).unwrap();
+        let atk0: &Nd = ap_y.root.get("AttackParams").and_then(Nd::as_arr).unwrap().first().unwrap();
+        assert_eq!(atk0.get("AttackIdentifier").and_then(Nd::as_str), Some("MoblinClubShockWave"));
+        let own_sh: &Entry = ap.entries.iter().find(|e| e.name == "Component/SensorHitParam/Enemy_C_MoblinClub.game__component__SensorHitParam.bgyml").unwrap();
+        let own_sh_y: By = By::parse(&own_sh.data).unwrap();
+        let bl: &[Nd] = own_sh_y.root.get("DamageBlackList").and_then(Nd::as_arr).unwrap();
+        assert_eq!(bl.len(), 1);
+        assert_eq!(bl[0].get("AttackIdentifier").and_then(Nd::as_arr).and_then(|a| a.first()).and_then(Nd::as_str), Some("MoblinClubShockWave"));
     }
 }
