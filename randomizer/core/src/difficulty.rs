@@ -23,6 +23,7 @@ pub mod ground;
 pub mod moving_ground;
 pub mod horde;
 pub mod fairy;
+pub mod enhance_enemies;
 pub mod fast_redead;
 pub mod flows;
 pub use ootrr_game::elink;
@@ -203,11 +204,12 @@ pub struct Opts {
     pub timers: i64,
     pub insanity: crate::slice::support::Mode,
     pub regates: BM<String, Regate>,
+    pub enhance_enemies: enhance_enemies::Opts,
 }
 
 impl Default for Opts {
     fn default() -> Opts {
-        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: false, random_sizes: false, one_hit: false, visible: false, fuses: false, mega_like: false, volvagia: false, gohma_laser: false, forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off, regates: BM::new() }
+        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: false, random_sizes: false, one_hit: false, visible: false, fuses: false, mega_like: false, volvagia: false, gohma_laser: false, forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off, regates: BM::new(), enhance_enemies: enhance_enemies::Opts::default() }
     }
 }
 
@@ -248,7 +250,7 @@ impl Opts {
     }
 
     pub fn any(&self) -> bool {
-        self.packs() || self.no_fairies || self.lose_heart || self.no_bottles || self.no_dupes || self.extra > 0 || self.respawn || self.minibosses || self.regen || self.minions || self.fairy_helps || self.backup || self.encounters || self.cucco || self.bowling || self.talon || self.fireballs || self.spawn_combo || self.mix.on() || self.fuses || self.mega_like || self.volvagia || self.gohma_laser || self.timers != NORMAL || self.gates() || self.random_sizes
+        self.packs() || self.no_fairies || self.lose_heart || self.no_bottles || self.no_dupes || self.extra > 0 || self.respawn || self.minibosses || self.regen || self.minions || self.fairy_helps || self.backup || self.encounters || self.cucco || self.bowling || self.talon || self.fireballs || self.spawn_combo || self.mix.on() || self.fuses || self.mega_like || self.volvagia || self.gohma_laser || self.timers != NORMAL || self.gates() || self.random_sizes || self.enhance_enemies.any()
     }
 
     pub fn sizes(&self) -> Res<Option<&'static size_data::SizeTable>> {
@@ -280,6 +282,9 @@ impl Opts {
         }
         if self.regen {
             out.push("Enemies and bosses you leave alone heal. About 15 seconds after the last hit they get back one point of health every 5 seconds, up to their usual health.".to_string());
+        }
+        if let Some(n) = self.enhance_enemies.note() {
+            out.push(n);
         }
         if self.backup {
             out.push("An ordinary enemy that fights you for 10 to 25 seconds calls in one weaker enemy at its side, once. Helpers never call anyone. Bosses, minibosses and Iron Knuckles never call.".to_string());
@@ -465,7 +470,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
             false
         })
     };
-    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: flag(MINIBOSSES_ANYWHERE), random_sizes: flag(RANDOM_SIZES), one_hit: flag(ONE_HIT), visible: false, fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), gohma_laser: flag(GOHMA_LASER), forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off, regates: BM::new() };
+    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: flag(MINIBOSSES_ANYWHERE), random_sizes: flag(RANDOM_SIZES), one_hit: flag(ONE_HIT), visible: false, fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), gohma_laser: flag(GOHMA_LASER), forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off, regates: BM::new(), enhance_enemies: enhance_enemies::Opts { enabled: flag(enhance_enemies::SETTING) } };
     let forest_open: bool = chosen(s.text(FOREST), bad).map(|t| t == "open").unwrap_or(true);
     let market_open: bool = s.text(crate::start_age::SETTING).map(|t| t == "adult").unwrap_or(false) && s.text(crate::door_gate::SETTING).map(|t| t != crate::door_gate::OPEN).unwrap_or(false) && s.flag(crate::enemy_souls::SETTING).unwrap_or(false);
     let entrances: gates::Shuffle = chosen(s.text(ENTRANCES), bad).map(|t| gates::Shuffle::from_setting(t)).unwrap_or(gates::Shuffle::Wide);
@@ -674,6 +679,9 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     }
     if o.regen {
         step(rf, &mut outs, have, |rf, have| Ok(regen::stage(rf, have, ACTOR_PACKS)?.1))?;
+    }
+    if o.enhance_enemies.any() {
+        step(rf, &mut outs, have, |rf, have| Ok(enhance_enemies::stage(rf, have, ACTOR_PACKS, o.enhance_enemies)?.1))?;
     }
     if o.fairy_helps {
         step(rf, &mut outs, have, |rf, have| Ok(fairy::stage(rf, have, ACTOR_PACKS)?.1))?;
@@ -2869,5 +2877,30 @@ mod tests {
             let sync: &Node = s32s.iter().find(|x| x.get("BBKey").and_then(Node::as_str) == Some("SyncLife")).unwrap();
             assert_eq!(sync.get("InitVal"), Some(&Node::I32(want_hp)), "SyncLife opts={o:?}");
         }
+    }
+
+    #[test]
+    fn enemy_enhancements_stack_on_regen_in_the_shared_pack() {
+        use crate::ainb::Ainb as A;
+        use crate::difficulty::enhance_enemies::feint::{self as ft, HEAP_EXTRA as FH, TARGETS as FT};
+        use crate::pickup_pack::rows as r;
+
+        let Some(d) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&d).unwrap();
+        let o: Opts = Opts { regen: true, enhance_enemies: enhance_enemies::Opts { enabled: true }, ..Opts::default() };
+        let outs: Vec<Out> = stage(&mut rf, &o, &none, "t").unwrap();
+        let g: &Out = outs.iter().find(|x| x.path == hook::GLOBAL).unwrap();
+        let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&g.z).unwrap()).unwrap();
+        assert!(ft::graph::taken(&A::parse(&sarc::get(&es, FT[0].graph).unwrap().data).unwrap()));
+        let base: A = A::parse(&sarc::get(&es, "AI/EnemyBase.utility.root.ainb").unwrap().data).unwrap();
+        assert!(!base.find_els(regen::HEAL).is_empty(), "regen is kept");
+        let table: Byml = Byml::parse(&rf.zs.decompress(&outs.iter().find(|x| x.path == hook::ACTOR_INFO).unwrap().z).unwrap()).unwrap();
+        let before: Byml = rf.read_byml(hook::ACTOR_INFO).unwrap();
+        let h = |y: &Byml| -> Option<Node> { r::find(y, "Enemy_Stalfos")?.get(r::HEAP).cloned() };
+        let Some(Node::I32(v)) = h(&before) else { panic!() };
+        assert_eq!(h(&table), Some(Node::I32(v + FH + regen::HEAP_EXTRA)));
     }
 }
