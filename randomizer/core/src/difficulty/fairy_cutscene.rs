@@ -20,6 +20,16 @@ pub const TARGET_NAME: &str = "Ootrr_FairyTargetName";
 pub const TARGET_POS: &str = "Ootrr_FairyTargetPos";
 pub const PLAYER_PACKS: [&str; 3] = ["Pack/Actor/Player_Child.pack.zs", "Pack/Actor/Player_Adult.pack.zs", "Pack/Actor/Player_Base.pack.zs"];
 pub const PREDIE_GRAPH: &str = "AI/Player.action.reactionpredie.module.ainb";
+pub const REACTION_GRAPHS: [&str; 8] = [
+    PREDIE_GRAPH,
+    "AI/Player.action.reactionhugehit.module.ainb",
+    "AI/Player.action.reactionmediumhit.module.ainb",
+    "AI/Player.action.reactionsmallhit.module.ainb",
+    "AI/Player.action.reactionlanddamage.module.ainb",
+    "AI/Player.action.reactioncombust.module.ainb",
+    "AI/Player.action.reactionfrozen.module.ainb",
+    "AI/Player.action.reactionparalyze.module.ainb",
+];
 pub const REVIVAL_PACK: &str = "Pack/Actor/Dm_Npc_RevivalFairy.pack.zs";
 pub const REVIVAL_GRAPH: &str = "AI/Dm_Npc_RevivalFairy.root.ainb";
 pub const REVIVAL_ACTOR: &str = "Dm_Npc_RevivalFairy";
@@ -55,7 +65,7 @@ const LINK_WAIT_FRAMES: i32 = 60;
 const FADE_FRAMES: i32 = 45;
 const CAM_FRAMES: i32 = 60;
 const HOLD_FRAMES: i32 = 225;
-pub const PLAYER_HEAP: i32 = 0x4000;
+pub const PLAYER_HEAP: i32 = 0x8000;
 pub const FAIRY_HEAP: i32 = 0x8000;
 
 const POST_PROC: &str = "PostProcessingActor";
@@ -588,11 +598,25 @@ fn patch_pack(rf: &mut Romfs, have: Have, path: &str, entry_name: &str, f: impl 
     Ok(Out { path: path.to_string(), old: old_len, new: new_raw.len(), z: z_out })
 }
 
+fn patch_pack_many(rf: &mut Romfs, have: Have, path: &str, entries: &[&str], f: fn(&[u8]) -> Res<Vec<u8>>) -> Res<Out> {
+    let (z_in, old_len, mut es): (Vec<u8>, usize, Vec<Entry>) = hook::opened(rf, have, path)?;
+    for &entry_name in entries {
+        let idx: usize = es
+            .iter()
+            .position(|e| e.name == entry_name)
+            .ok_or_else(|| E::Msg(format!("fairy cutscene: {entry_name} missing in {path}")))?;
+        es[idx].data = f(&es[idx].data)?;
+    }
+    let new_raw: Vec<u8> = sarc::write(&es)?;
+    let z_out: Vec<u8> = zs::compress_raw(&new_raw, zs::dict_of(&z_in))?;
+    Ok(Out { path: path.to_string(), old: old_len, new: new_raw.len(), z: z_out })
+}
+
 pub fn stage(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
     let mut outs: Vec<Out> = Vec::new();
     outs.push(edit_zs(rf, have, LIST, patch_game_data)?);
     for pack in PLAYER_PACKS {
-        outs.push(patch_pack(rf, have, pack, PREDIE_GRAPH, patch_predie)?);
+        outs.push(patch_pack_many(rf, have, pack, &REACTION_GRAPHS, patch_predie)?);
     }
     outs.push(patch_pack(rf, have, REVIVAL_PACK, REVIVAL_GRAPH, patch_revival_fairy)?);
     outs.push(edit_zs(rf, have, OVER_FILE, patch_gameover_flow)?);
@@ -638,13 +662,15 @@ mod tests {
         let mut predie_copies: Vec<Vec<u8>> = Vec::new();
         for pack in PLAYER_PACKS {
             let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&at(pack).z).unwrap()).unwrap();
-            let raw: &[u8] = &sarc::get(&es, PREDIE_GRAPH).unwrap().data;
-            let a: Ainb = Ainb::parse(raw).unwrap();
-            assert!(audit(&a).is_empty(), "{pack} predie audit failed");
-            let txt: String = show(&a);
-            assert!(txt.contains(DMG_QUERY) && txt.contains(ACTOR_NAME) && txt.contains(TARGET_VALID) && txt.contains(TARGET_NAME) && txt.contains(TARGET_POS));
-            assert!(patch_predie(raw).is_err(), "double patch refused");
-            predie_copies.push(raw.to_vec());
+            for graph in REACTION_GRAPHS {
+                let raw: &[u8] = &sarc::get(&es, graph).unwrap().data;
+                let a: Ainb = Ainb::parse(raw).unwrap();
+                assert!(audit(&a).is_empty(), "{pack} {graph} audit failed");
+                let txt: String = show(&a);
+                assert!(txt.contains(DMG_QUERY) && txt.contains(ACTOR_NAME) && txt.contains(TARGET_VALID) && txt.contains(TARGET_NAME) && txt.contains(TARGET_POS));
+                assert!(patch_predie(raw).is_err(), "{graph} double patch refused");
+            }
+            predie_copies.push(sarc::get(&es, PREDIE_GRAPH).unwrap().data.clone());
         }
         assert_eq!(predie_copies[0], predie_copies[1], "Player_Child and Player_Adult predie match identically");
         assert_eq!(predie_copies[0], predie_copies[2], "Player_Child and Player_Base predie match identically");
