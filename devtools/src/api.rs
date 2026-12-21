@@ -113,6 +113,7 @@ pub struct Api {
     score_port: Option<u16>,
     fight_mod: Option<PB>,
     fight_try: Option<crate::fight_try::Try>,
+    hazard_try: crate::hazard_try::Tracker,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -239,7 +240,7 @@ fn is_longshot_post(path: &str) -> bool {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), layout: OnceLock::new(), kinds: OnceLock::new(), changes: Scan::default(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), flag_watch: Watcher::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), skinning: Mutex::new(()), editing: Mutex::new(()), page_dir: None, fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None), open_gen: AtomicU64::new(0), loc_names: Mutex::new(None), loc_build: Mutex::new(()), actors_index: Mutex::new(None), actors_build: Mutex::new(()), score_port: None, fight_mod: None, fight_try: None }
+        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), layout: OnceLock::new(), kinds: OnceLock::new(), changes: Scan::default(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), ear: Mutex::new(Ear::default()), flag_watch: Watcher::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), skinning: Mutex::new(()), editing: Mutex::new(()), page_dir: None, fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None), open_gen: AtomicU64::new(0), loc_names: Mutex::new(None), loc_build: Mutex::new(()), actors_index: Mutex::new(None), actors_build: Mutex::new(()), score_port: None, fight_mod: None, fight_try: None, hazard_try: crate::hazard_try::Tracker::new() }
     }
 
     pub fn with_score_port(mut self, port: Option<u16>) -> Api {
@@ -849,25 +850,41 @@ impl Api {
             crate::hazard_try::resolve_hazards(fp.as_deref(), map, j)?
         };
         let game: PB = self.fight_game().ok_or_else(|| Fail::new(409, "no game folder is open"))?;
-        let spot: V3 = selected.as_ref().map(crate::hazard_try::preview_spot).unwrap_or([0.0; 3]);
-        let out_root: PB = std::env::temp_dir().join("ootrr-devtools-hazard-try");
-        let built: crate::hazard_try::BuildResult = crate::hazard_try::build_try_mod(&game, &out_root, &list).map_err(|e| Fail::new(500, &e.to_string()))?;
-        let launched: bool = if build_only {
-            false
+        let tools_for_launch: Option<PB> = if build_only {
+            None
         } else {
             if !(self.desktop && self.look) {
                 return Err(Fail::new(409, "this program isn't looking for a running game"));
             }
             let tools: &P = self.tools.as_deref().ok_or_else(|| Fail::new(409, warp::NEEDS_TOOLS))?;
-            crate::hazard_try::launch_async(tools.to_path_buf(), built.mod_dir.clone(), map.to_string(), spot);
-            true
+            Some(tools.to_path_buf())
         };
-        let sel_id: Json = selected.as_ref().map(|h| Json::from(h.id.as_str())).unwrap_or(Json::Null);
+        let spot: V3 = selected.as_ref().map(crate::hazard_try::preview_spot).unwrap_or([0.0; 3]);
+        let out_root: PB = std::env::temp_dir().join("ootrr-devtools-hazard-try");
+        let sel_id_str: Option<&str> = selected.as_ref().map(|h| h.id.as_str());
+        let seq: u64 = self.hazard_try.begin(map, sel_id_str, &format!("Building hazard preview mod for {map}..."));
+        let built: crate::hazard_try::BuildResult = crate::hazard_try::prepare_and_build(
+            &self.hazard_try,
+            seq,
+            tools_for_launch.as_deref(),
+            &game,
+            &out_root,
+            &list,
+        )
+        .map_err(|e| Fail::new(500, &e.to_string()))?;
+        let launched: bool = tools_for_launch.is_some();
+        let sel_id: Json = sel_id_str.map(Json::from).unwrap_or(Json::Null);
         let msg: String = if launched {
             format!("Built hazard preview mod ({} hazards) and launching Longshot at {map} [{:.2}, {:.2}, {:.2}].", built.staged_ids.len(), spot[0], spot[1], spot[2])
         } else {
             format!("Built hazard preview mod ({} hazards) for {map}.", built.staged_ids.len())
         };
+        if let Some(tools) = tools_for_launch {
+            self.hazard_try.set_starting(seq, &msg);
+            crate::hazard_try::launch_async(self.hazard_try.clone(), seq, tools, built.mod_dir.clone(), map.to_string(), spot);
+        } else {
+            self.hazard_try.finish_ready(seq, &msg);
+        }
         Ok(Json::obj()
             .with("ok", true.into())
             .with("map", map.into())
@@ -877,6 +894,7 @@ impl Api {
             .with("files_written", Json::Int(built.files_written as i64))
             .with("preview_spot", crate::hazard_try::round_spot(spot))
             .with("launched", Json::Bool(launched))
+            .with("seq", Json::Int(seq as i64))
             .with("message", msg.as_str().into()))
     }
 
@@ -1695,6 +1713,7 @@ impl Api {
                 let _g: MutexGuard<()> = lock(&self.placing);
                 Answer::json(&crate::hazards::list(&f, r.param("map"))?)
             }
+            "/api/hazards/try" => Answer::json(&self.hazard_try.status_json()),
             "/api/silver-rooms" => {
                 let f: PB = self.silver_file()?;
                 let _g: MutexGuard<()> = lock(&self.placing);
@@ -4570,6 +4589,11 @@ mod tests {
         let added: Answer = api.answer(&rq("POST", "/api/hazards/edit", &[ct, own], &add_body));
         assert_eq!(added.status, 200, "{}", String::from_utf8_lossy(&added.body));
         assert_eq!(api.answer(&rq("POST", "/api/hazards/edit", &[ct, own], &add_body)).status, 409);
+
+        let try_status: Answer = api.answer(&rq("GET", "/api/hazards/try", &[], ""));
+        assert_eq!(try_status.status, 200);
+        let try_json: Json = ootrr_core::json::parse(&String::from_utf8(try_status.body).unwrap()).unwrap();
+        assert_eq!(try_json.get("state").and_then(Json::as_str), Some("idle"));
 
         let try_body: &str = r#"{"map":"SpiritTemple","id":"test_api_slide","build_only":true}"#;
         assert_eq!(api.answer(&rq("POST", "/api/hazards/try", &[ct], try_body)).status, 403);

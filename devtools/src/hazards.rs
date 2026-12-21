@@ -84,6 +84,35 @@ fn check_allowed_keys(items: &[Json]) -> Hr<()> {
     Ok(())
 }
 
+fn check_plain_names(items: &[Json]) -> Hr<()> {
+    for (i, item) in items.iter().enumerate() {
+        if let Some(m) = item.get("map") {
+            let s: &str = m.as_str().ok_or_else(|| Fail::bad(&format!("hazards[{i}].map must be a string")))?;
+            if !warp::plain_name(s) {
+                return Err(Fail::bad(&format!("invalid map name: {s}")));
+            }
+        }
+        if let Some(maps) = item.get("maps") {
+            let arr: &[Json] = maps.as_arr().ok_or_else(|| Fail::bad(&format!("hazards[{i}].maps must be an array")))?;
+            for m in arr {
+                let s: &str = m.as_str().ok_or_else(|| Fail::bad(&format!("hazards[{i}].maps entries must be strings")))?;
+                if !warp::plain_name(s) {
+                    return Err(Fail::bad(&format!("invalid map name: {s}")));
+                }
+            }
+        }
+        if let Some(d) = item.get("dir")
+            && !matches!(d, Json::Null)
+        {
+            let s: &str = d.as_str().ok_or_else(|| Fail::bad(&format!("hazards[{i}].dir must be a string")))?;
+            if !warp::plain_name(s) {
+                return Err(Fail::bad(&format!("invalid dir name: {s}")));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn push_str(s: &str, out: &mut String) {
     out.push('"');
     for c in s.chars() {
@@ -335,6 +364,7 @@ pub fn edit(p: &P, j: &Json) -> Hr<Json> {
         _ => return Err(Fail::bad("op must be create, add, update, or delete")),
     };
     check_allowed_keys(&items)?;
+    check_plain_names(&items)?;
     let formatted: String = format_doc(ver, &items);
     hd::parse(&formatted).map_err(|e| Fail::bad(&e.to_string()))?;
     let changed: bool = formatted != text;
@@ -497,6 +527,36 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(unknown_field.status, 400);
+
+        assert_eq!(fs::read_to_string(&f).unwrap(), SAMPLE);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn edit_rejects_non_plain_map_and_dir_names() {
+        let (dir, f): (PB, PB) = temp_file("plain-names", SAMPLE);
+        let rv: String = list(&f, None).unwrap().get("rev").and_then(Json::as_str).unwrap().to_string();
+
+        for bad in ["../Evil", "a/b", "a\\b", ""] {
+            let bad_esc: String = bad.replace('\\', "\\\\");
+            let bad_map: Fail = ask(
+                &f,
+                &format!(
+                    r#"{{"op":"create","rev":"{rv}","record":{{"id":"bad_map_1","kind":"flame_wall","map":"{bad_esc}","room":0,"can_be_used":false,"cannot_be_used_reason":"draft","pos":[0.0,0.0,0.0],"yaw":0.0}}}}"#
+                ),
+            )
+            .unwrap_err();
+            assert_eq!(bad_map.status, 400, "map={bad:?}");
+
+            let bad_dir: Fail = ask(
+                &f,
+                &format!(
+                    r#"{{"op":"update","id":"hf_adult_volvagia","rev":"{rv}","record":{{"dir":"{bad_esc}"}}}}"#
+                ),
+            )
+            .unwrap_err();
+            assert_eq!(bad_dir.status, 400, "dir={bad:?}");
+        }
 
         assert_eq!(fs::read_to_string(&f).unwrap(), SAMPLE);
         fs::remove_dir_all(&dir).unwrap();

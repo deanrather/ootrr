@@ -240,12 +240,16 @@ function createFakeDom() {
   };
 }
 
-function makeHazardServer(initialHazards) {
+function makeHazardServer(initialHazards, opts) {
+  const cfg = opts || {};
   const state = {
     revNum: 1,
     itemRevNum: 1,
     hazards: JSON.parse(JSON.stringify(initialHazards || [])),
     calls: [],
+    roomResult: "roomResult" in cfg ? cfg.roomResult : [2],
+    roomFail: !!cfg.roomFail,
+    tryStatus: cfg.tryStatus || { state: "ready", text: "Longshot is ready.", map: "SpiritTemple", selected_id: null, seq: 1 },
   };
   const docRev = () => `rev${String(state.revNum).padStart(13, "0")}`;
   const itemRev = h => h._rev || "irev000000000001";
@@ -299,7 +303,11 @@ function makeHazardServer(initialHazards) {
       return { ok: true, status: 200, json: async () => summaryPayload() };
     }
     if (url.startsWith("/api/enemies/room")) {
-      return { ok: true, status: 200, json: async () => ({ rooms: [2] }) };
+      if (state.roomFail) return { ok: false, status: 500, json: async () => ({ error: "room lookup failed" }) };
+      return { ok: true, status: 200, json: async () => ({ rooms: state.roomResult }) };
+    }
+    if (url.startsWith("/api/hazards/try") && method === "GET") {
+      return { ok: true, status: 200, json: async () => state.tryStatus };
     }
     if (url.startsWith("/api/hazards/try")) {
       const staged = (body.hazards || []).map(h => h.id);
@@ -608,12 +616,14 @@ test("5. hazard editor CRUD, undo/redo transitions, and Try in game", async () =
   ctx.HZ.sel = "spirit_r2_slide";
   ctx.HZ.onlySelected = true;
   await ctx.hzTryInGame();
-  const tryCall = srv.state.calls.find(c => c.url === "/api/hazards/try");
+  ctx.window.HazardEditor.hzStopTryPoll();
+  const tryCall = srv.state.calls.find(c => c.method === "POST" && c.url === "/api/hazards/try");
   assert.ok(tryCall);
   assert.equal(tryCall.body.id, "spirit_r2_slide");
   assert.equal(tryCall.body.only_selected, true);
   assert.equal(tryCall.body.hazards.length, 1);
   assert.match(ctx.HZ.tryStatus, /Launched spirit_r2_slide on SpiritTemple/);
+  ctx.HZ.trying = false;
 
   await hzDelete("spirit_r2_slide");
   assert.equal(ctx.HZ.rows.length, 1);
@@ -724,4 +734,144 @@ test("6. Data Table filtering, per-kind summary counts, inline readiness edit, a
   assert.equal(ctx.HZ.open, true);
   assert.equal(ctx.HZ.sel, "hf_adult_volvagia");
   assert.deepEqual(ctx._openedMaps, ["HyruleField_Adult"]);
+});
+
+test("7. room lookup returns null on miss/failure, drag preserves room on null/non-position drags, creation falls back to 0 with message", async () => {
+  const srv = makeHazardServer([
+    {
+      id: "spirit_r5_wall",
+      kind: "flame_wall",
+      map: "SpiritTemple",
+      room: 5,
+      can_be_used: true,
+      cannot_be_used_reason: null,
+      pos: [1, 100, 2],
+      yaw: 0.25,
+    },
+  ], { roomResult: [null] });
+  const ctx = loadHazardEnv(srv.fetch);
+  const { hzLoad, hzLookupRoom, hzCommitDrag, hzPlaceAt } = ctx.window.HazardEditor;
+
+  ctx.HZ.open = true;
+  await hzLoad("SpiritTemple");
+
+  assert.equal(await hzLookupRoom("SpiritTemple", [1, 100, 2]), null);
+  srv.state.roomFail = true;
+  assert.equal(await hzLookupRoom("SpiritTemple", [1, 100, 2]), null);
+  srv.state.roomFail = false;
+
+  const rec = ctx.HZ.rows[0];
+  const beforePos = JSON.parse(JSON.stringify(rec));
+  rec.pos = [3, 100, 4];
+  await hzCommitDrag({ id: rec.id, mode: "pos", from: beforePos, moved: true });
+  assert.equal(srv.state.hazards[0].room, 5);
+
+  const roomCallsBeforeYaw = srv.state.calls.filter(c => c.url === "/api/enemies/room").length;
+  srv.state.roomResult = [9];
+  const beforeYaw = JSON.parse(JSON.stringify(ctx.HZ.rows[0]));
+  ctx.HZ.rows[0].yaw = 1.1;
+  await hzCommitDrag({ id: rec.id, mode: "yaw", from: beforeYaw, moved: true });
+  assert.equal(srv.state.calls.filter(c => c.url === "/api/enemies/room").length, roomCallsBeforeYaw);
+  assert.equal(srv.state.hazards[0].room, 5);
+
+  srv.state.roomResult = [null];
+  const created = await hzPlaceAt("flame_wall", "SpiritTemple", [10, 100, 10], null);
+  assert.equal(created.room, 0);
+  assert.match(ctx.HZ.msg, /room 0/i);
+  assert.equal(ctx.HZ.msgBad, true);
+});
+
+test("8. hzSyncUndo ignores other-map rows while updating rev, blocked hazard undo names Hazards, and try status poll shows failure", async () => {
+  const srv = makeHazardServer([
+    {
+      id: "spirit_r0_wall",
+      kind: "flame_wall",
+      map: "SpiritTemple",
+      room: 0,
+      can_be_used: true,
+      cannot_be_used_reason: null,
+      pos: [0, 100, 0],
+      yaw: 0,
+    },
+    {
+      id: "fire_r1_wall",
+      kind: "flame_wall",
+      map: "FireTemple",
+      room: 1,
+      can_be_used: true,
+      cannot_be_used_reason: null,
+      pos: [5, 20, 5],
+      yaw: 0,
+    },
+  ], { tryStatus: { state: "failed", text: "failed: spinup over budget", map: "SpiritTemple", selected_id: "spirit_r0_wall", seq: 1 } });
+  const ctx = loadHazardEnv(srv.fetch);
+  const { hzLoad, hzSyncUndo, hzPollTryStatus, hzStopTryPoll, hzDefaultRecord } = ctx.window.HazardEditor;
+
+  ctx.HZ.open = true;
+  await hzLoad("SpiritTemple");
+  assert.equal(ctx.HZ.rows.length, 1);
+  assert.equal(ctx.HZ.sel, "spirit_r0_wall");
+
+  hzSyncUndo(
+    { kind: "hazard", map: "FireTemple", id: "fire_r1_wall", before: { id: "fire_r1_wall" }, after: null },
+    { rev: "rev9999999999999", item_rev: "irev99", record: { id: "fire_r1_wall", map: "FireTemple" } }
+  );
+  assert.equal(ctx.HZ.rev, "rev9999999999999");
+  assert.equal(ctx.HZ.rows.length, 1);
+  assert.equal(ctx.HZ.rows[0].id, "spirit_r0_wall");
+  assert.equal(ctx.HZ.sel, "spirit_r0_wall");
+
+  await ctx.hzTryInGame();
+  hzStopTryPoll();
+  await hzPollTryStatus();
+  assert.equal(ctx.HZ.tryBad, true);
+  assert.equal(ctx.HZ.tryStatus, "failed: spinup over budget");
+  assert.equal(ctx.HZ.trying, false);
+
+  ctx.HZ.open = false;
+  ctx.UNDO.steps.push({ label: "edited spirit_r0_wall", recs: [{ kind: "hazard", map: "SpiritTemple", id: "spirit_r0_wall", before: {}, after: {} }] });
+  let capturedMsg = "";
+  const origUndoMsg = ctx.undoMsg;
+  ctx.undoMsg = (t) => { capturedMsg = t; };
+  await ctx.undoRun();
+  ctx.undoMsg = origUndoMsg;
+  assert.match(capturedMsg, /Hazards/);
+  assert.doesNotMatch(capturedMsg, /Enemies/);
+
+  const slideDef = hzDefaultRecord("sliding_spike", "SpiritTemple", [0, 0, 0], 0);
+  assert.equal(slideDef.speed, 6.0);
+  const stormDef = hzDefaultRecord("fireball_storm", "HyruleField_Adult", [0, 0, 0], null);
+  assert.equal(stormDef.interval, 45.0);
+  assert.equal(stormDef.fall, 3.5);
+  const fbDef = hzDefaultRecord("giant_fireball", "SpiritTemple", [0, 0, 0], 0);
+  assert.equal(fbDef.speed, 7.0);
+  assert.equal(fbDef.cooldown, 90.0);
+});
+
+test("9. Data Table reason input in-flight guard prevents duplicate concurrent POSTs", async () => {
+  const srv = makeHazardServer([
+    {
+      id: "spirit_r0_fire",
+      kind: "giant_fireball",
+      map: "SpiritTemple",
+      room: 0,
+      can_be_used: false,
+      cannot_be_used_reason: "needs work",
+      start: [-4, 100, -4],
+      end: [5, 100, -4],
+    },
+  ]);
+  const ctx = loadHazardEnv(srv.fetch);
+  await ctx.window.DataStudio.open("hazards");
+  const inp = ctx.$("dt-table").querySelectorAll(".dt-hz-reason")[0];
+  assert.ok(inp);
+  inp.value = "clips wall";
+  const editsBefore = srv.state.calls.filter(c => c.url === "/api/hazards/edit").length;
+  inp.dispatchEvent({ type: "keydown", key: "Enter" });
+  inp.dispatchEvent({ type: "change" });
+  inp.dispatchEvent({ type: "blur" });
+  await new Promise(r => setTimeout(r, 20));
+  const editsAfter = srv.state.calls.filter(c => c.url === "/api/hazards/edit").length;
+  assert.equal(editsAfter - editsBefore, 1);
+  assert.equal(srv.state.hazards[0].cannot_be_used_reason, "clips wall");
 });

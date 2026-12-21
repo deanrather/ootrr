@@ -142,7 +142,8 @@ async function undoApplyStep(fromStack, toStack, verb) {
   const emOpen = typeof EM !== "undefined" && !!EM.open;
   const hzOpen = typeof HZ !== "undefined" && !!HZ.open;
   if (!emOpen && !undoOnlyGates(step) && !(hzOpen && undoOnlyHazards(step))) {
-    undoMsg(`Not ${verb === "undo" ? "undone" : "redone"}: "${step.label}" changes enemy placements. Open Enemies to ${verb} it.`, true);
+    const what = undoOnlyHazards(step) ? "hazards. Open Hazards" : "enemy placements. Open Enemies";
+    undoMsg(`Not ${verb === "undo" ? "undone" : "redone"}: "${step.label}" changes ${what} to ${verb} it.`, true);
     undoFinish();
     return;
   }

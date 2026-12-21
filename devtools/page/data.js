@@ -679,7 +679,9 @@
           { k: "cannot_be_used_reason", l: "Cannot Be Used Reason", sortVal: r => String(r.cannot_be_used_reason || ""), fmt: r => {
             const inp = mk("input", { type: "text", className: "dt-hz-reason", "data-hz-id": r.id, placeholder: r.can_be_used ? "(cleared when usable)" : "Required reason..." });
             inp.value = r.cannot_be_used_reason || "";
+            let saving = false;
             const commit = () => {
+              if (saving) return;
               const txt = inp.value.trim();
               const prev = (r.cannot_be_used_reason || "").trim();
               if (!txt) {
@@ -691,7 +693,8 @@
                 return;
               }
               if (!r.can_be_used && txt === prev) return;
-              saveHazardReadiness(r, false, txt);
+              saving = true;
+              saveHazardReadiness(r, false, txt).finally(() => { saving = false; });
             };
             inp.addEventListener("change", commit);
             inp.addEventListener("blur", commit);

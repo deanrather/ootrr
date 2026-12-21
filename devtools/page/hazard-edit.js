@@ -34,6 +34,7 @@ const HZ_COLORS = {
 };
 
 const HZ_TWO_POINT_KINDS = new Set(["giant_fireball", "sliding_spike"]);
+const HZ_POS_DRAG_MODES = new Set(["pos", "center", "area", "start"]);
 const HZ_FIREBALL_LANE_RADIUS = 1.5;
 const HZ_FLAME_BURN_RADIUS = 3.0;
 const HZ_FLAME_SIGN_RADIUS = 7.0;
@@ -67,6 +68,7 @@ const HZ = {
   msgBad: false,
   tryStatus: "",
   tryBad: false,
+  tryPollTimer: 0,
   loadSeq: 0,
   down: null,
 };
@@ -370,7 +372,7 @@ function hzDefaultRecord(kind, mapName, point, room, endPoint) {
     const e = endPoint ? hzDragEndpoint(p, endPoint).end : [hzRound(p[0] + 6), p[1], p[2]];
     rec.start = p;
     rec.end = e;
-    rec.speed = 5.0;
+    rec.speed = 6.0;
   } else if (kind === "orbit_spike") {
     rec.center = p;
     rec.radius_x = 3.5;
@@ -390,8 +392,8 @@ function hzDefaultRecord(kind, mapName, point, room, endPoint) {
     rec.manager = [p[0], hzRound(p[1] + 5.0), p[2]];
     rec.volcano = [0.0, 1.0];
     rec.anchors = [p.slice(), [hzRound(p[0] + 4.0), p[1], p[2]]];
-    rec.interval = 90.0;
-    rec.fall = 5.0;
+    rec.interval = 45.0;
+    rec.fall = 3.5;
   } else if (kind === "roaming_volvagia") {
     rec.center = p;
     rec.scale = 1.0;
@@ -777,9 +779,9 @@ async function hzLookupRoom(mapName, pt) {
   if (!hzIsDungeonMap(mapName)) return null;
   try {
     const rj = await post("/api/enemies/room", { map: mapName, points: [pt] });
-    if (rj && Array.isArray(rj.rooms) && typeof rj.rooms[0] === "number") return rj.rooms[0];
+    if (rj && Array.isArray(rj.rooms) && typeof rj.rooms[0] === "number" && Number.isFinite(rj.rooms[0])) return rj.rooms[0];
   } catch {}
-  return 0;
+  return null;
 }
 
 async function hzLoad(mapName) {
@@ -817,6 +819,7 @@ async function hzLoad(mapName) {
 function hzSyncUndo(r, j) {
   if (!r) return;
   if (j && j.rev) HZ.rev = j.rev;
+  if (r.map !== HZ.map) return;
   if (r.before === null) {
     HZ.rows = HZ.rows.filter(x => x.id !== r.id);
     delete HZ.revs[r.id];
@@ -933,9 +936,61 @@ async function hzDelete(id) {
   }
 }
 
+function hzStopTryPoll() {
+  if (HZ.tryPollTimer) {
+    clearTimeout(HZ.tryPollTimer);
+    HZ.tryPollTimer = 0;
+  }
+}
+
+async function hzPollTryStatus() {
+  hzStopTryPoll();
+  try {
+    const st = await get("/api/hazards/try");
+    if (!st || typeof st !== "object") {
+      HZ.trying = false;
+      hzRenderPanel();
+      return st;
+    }
+    if (st.state === "failed") {
+      HZ.tryStatus = st.text || "Try in game failed.";
+      HZ.tryBad = true;
+      HZ.trying = false;
+      hzRenderPanel();
+      return st;
+    }
+    if (st.state === "ready") {
+      HZ.tryStatus = st.text || HZ.tryStatus || "Longshot is ready.";
+      HZ.tryBad = false;
+      HZ.trying = false;
+      hzRenderPanel();
+      return st;
+    }
+    if (st.state === "starting") {
+      if (st.text) HZ.tryStatus = st.text;
+      HZ.tryBad = false;
+      hzRenderPanel();
+      if (HZ.open && HZ.trying) {
+        HZ.tryPollTimer = setTimeout(() => { hzPollTryStatus(); }, 1500);
+      }
+      return st;
+    }
+    HZ.trying = false;
+    hzRenderPanel();
+    return st;
+  } catch (e) {
+    HZ.tryStatus = `Try status check failed: ${e.message}`;
+    HZ.tryBad = true;
+    HZ.trying = false;
+    hzRenderPanel();
+    return null;
+  }
+}
+
 async function hzTryInGame() {
   const rec = hzSelected();
   if (!rec || HZ.trying) return;
+  hzStopTryPoll();
   HZ.trying = true;
   HZ.tryStatus = `Building preview mod for ${rec.id}...`;
   HZ.tryBad = false;
@@ -952,13 +1007,17 @@ async function hzTryInGame() {
     const count = Array.isArray(res.staged_ids) ? res.staged_ids.length : 1;
     HZ.tryStatus = res.message || `Ready (${count} hazard${count === 1 ? "" : "s"} staged).`;
     HZ.tryBad = !res.ok;
+    if (res.ok && res.launched) {
+      HZ.tryPollTimer = setTimeout(() => { hzPollTryStatus(); }, 1500);
+    } else {
+      HZ.trying = false;
+    }
   } catch (e) {
     HZ.tryStatus = `Try in game failed: ${e.message}`;
     HZ.tryBad = true;
-  } finally {
     HZ.trying = false;
-    hzRenderPanel();
   }
+  hzRenderPanel();
 }
 
 function hzFocus(rec) {
@@ -974,6 +1033,7 @@ function hzClose() {
   HZ.open = false;
   HZ.placing = null;
   HZ.drag = null;
+  hzStopTryPoll();
   if (HZ.raf) { cancelAnimationFrame(HZ.raf); HZ.raf = 0; }
   hzRenderPanel();
   if (typeof touch === "function") touch();
@@ -1085,7 +1145,7 @@ function hzRenderInspector(rec) {
       hzVecRow("End", rec.end, v => hzUpdate(rec.id, { end: v }, [], `moved end of ${rec.id}`)),
       el("div", { className: "soft", style: "font-size:11.5px;margin-top:3px", textContent: `Length: ${seg.length.toFixed(2)} m · Yaw: ${(seg.yaw * 180 / Math.PI).toFixed(1)} deg` })
     );
-    const spIn = hzNumInput(rec.speed ?? (rec.kind === "giant_fireball" ? 7.0 : 5.0), "0.5", v => {
+    const spIn = hzNumInput(rec.speed ?? (rec.kind === "giant_fireball" ? 7.0 : 6.0), "0.5", v => {
       if (v > 0) hzUpdate(rec.id, { speed: hzRound(v, 100) }, [], `set speed of ${rec.id}`);
     });
     const row = el("div", { className: "row hz-field" }, el("span", { className: "soft", textContent: "Speed" }), spIn);
@@ -1113,7 +1173,7 @@ function hzRenderInspector(rec) {
         el("span", { className: "soft", textContent: "Speed" }),
         hzNumInput(rec.speed ?? 6.0, "0.5", v => { if (v > 0) hzUpdate(rec.id, { speed: hzRound(v, 100) }, [], `set speed of ${rec.id}`); }),
         (() => {
-          const cb = el("input", { type: "checkbox", checked: !!rec.reverse });
+          const cb = el("input", { type: "checkbox", checked: rec.reverse !== undefined ? !!rec.reverse : true });
           cb.addEventListener("change", () => hzUpdate(rec.id, { reverse: cb.checked }, [], `set reverse of ${rec.id}`));
           return el("label", {}, cb, "Reverse");
         })()
@@ -1156,9 +1216,9 @@ function hzRenderInspector(rec) {
       hzVecRow("Size", rec.size, v => hzUpdate(rec.id, { size: v }, [], `resized ${rec.id}`)),
       el("div", { className: "row hz-field" },
         el("span", { className: "soft", textContent: "Interval" }),
-        hzNumInput(rec.interval ?? 90.0, "5", v => { if (v > 0) hzUpdate(rec.id, { interval: hzRound(v, 100) }, [], `set interval of ${rec.id}`); }),
+        hzNumInput(rec.interval ?? 45.0, "5", v => { if (v > 0) hzUpdate(rec.id, { interval: hzRound(v, 100) }, [], `set interval of ${rec.id}`); }),
         el("span", { className: "soft", textContent: "Fall" }),
-        hzNumInput(rec.fall ?? 5.0, "0.5", v => { if (v > 0) hzUpdate(rec.id, { fall: hzRound(v, 100) }, [], `set fall of ${rec.id}`); })
+        hzNumInput(rec.fall ?? 3.5, "0.5", v => { if (v > 0) hzUpdate(rec.id, { fall: hzRound(v, 100) }, [], `set fall of ${rec.id}`); })
       ),
       el("div", { className: "row hz-field" },
         el("span", { className: "soft", textContent: `Anchors: ${(rec.anchors || []).length}` }),
@@ -1296,6 +1356,33 @@ async function openMapHazard(mapName, hazardId) {
   if (typeof touch === "function") touch();
 }
 
+async function hzPlaceAt(kind, mapName, startPt, endPt) {
+  const looked = await hzLookupRoom(mapName, startPt);
+  const dungeon = hzIsDungeonMap(mapName);
+  const room = (typeof looked === "number" && Number.isFinite(looked)) ? looked : (dungeon ? 0 : null);
+  const rec = hzDefaultRecord(kind, mapName, startPt, room, endPt);
+  const created = await hzCreate(rec, `placed ${HZ_LABELS[kind]}`);
+  if (created && dungeon && looked === null) {
+    hzSay(`Saved: created ${created.id}. Room lookup failed — defaulted to room 0; verify Room in inspector.`, true);
+  }
+  return created;
+}
+
+async function hzCommitDrag(dr) {
+  if (!dr || !dr.moved) return null;
+  const rec = HZ.rows.find(r => r.id === dr.id);
+  if (!rec) return null;
+  const patch = {};
+  for (const k of ["start", "end", "center", "pos", "radius_x", "radius_z", "yaw", "area", "manager", "anchors", "scale"]) {
+    if (k in rec) patch[k] = rec[k];
+  }
+  if (HZ_POS_DRAG_MODES.has(dr.mode)) {
+    const room = await hzLookupRoom(HZ.map, hzPrimaryPos(rec));
+    if (typeof room === "number" && Number.isFinite(room)) patch.room = room;
+  }
+  return hzUpdate(dr.id, patch, [], `edited ${dr.id}`, dr.from);
+}
+
 function hzBindEvents() {
   if (typeof $ !== "function") return;
   const btn = $("hz-btn");
@@ -1321,10 +1408,7 @@ function hzBindEvents() {
       const startPt = HZ.placing.start || hzVec3(g);
       const endPt = HZ.placing.start ? hzVec3(g) : null;
       HZ.placing = null;
-      hzLookupRoom(HZ.map, startPt).then(room => {
-        const rec = hzDefaultRecord(kind, HZ.map, startPt, room, endPt);
-        hzCreate(rec, `placed ${HZ_LABELS[kind]}`);
-      });
+      hzPlaceAt(kind, HZ.map, startPt, endPt);
       return;
     }
     const h = hzPickHandle(x, y);
@@ -1369,17 +1453,7 @@ function hzBindEvents() {
       e.stopImmediatePropagation();
       if (HZ.raf) { cancelAnimationFrame(HZ.raf); HZ.raf = 0; }
       if (dr.moved) {
-        const rec = HZ.rows.find(r => r.id === dr.id);
-        if (rec) {
-          const patch = {};
-          for (const k of ["start", "end", "center", "pos", "radius_x", "radius_z", "yaw", "area", "manager", "anchors", "scale"]) {
-            if (k in rec) patch[k] = rec[k];
-          }
-          hzLookupRoom(HZ.map, hzPrimaryPos(rec)).then(room => {
-            if (room !== null) patch.room = room;
-            hzUpdate(dr.id, patch, [], `edited ${dr.id}`, dr.from);
-          });
-        }
+        hzCommitDrag(dr);
       }
       return;
     }
@@ -1435,6 +1509,12 @@ if (typeof window !== "undefined") {
     hzLoad,
     hzClose,
     hzToggle,
+    hzLookupRoom,
+    hzPlaceAt,
+    hzCommitDrag,
+    hzSyncUndo,
+    hzPollTryStatus,
+    hzStopTryPoll,
     openMapHazard,
   };
 }
