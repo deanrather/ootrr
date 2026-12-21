@@ -1702,8 +1702,9 @@
       "ReverseRotate",
       "Rotate"
     ],
-    "can_be_randomly_placed": true,
-    "can_be_hand_placed": true,
+    "can_be_randomly_placed": false,
+    "can_be_hand_placed": false,
+    "cannot_be_placed_reason": "needs work: bow and hookshot did not affect Big Octo in hands-on h39; parked until after advanced enemy editor is done",
     "links_not_needed": "big_octo.rs synthesizes a 3.5 m HomePosition offset in the unlinked fallback branch of brain.root and drops IsIntendedForEventAppear via BARE",
     "soul_exempt": false,
     "holds_item": false,
