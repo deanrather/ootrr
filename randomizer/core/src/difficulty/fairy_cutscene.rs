@@ -463,15 +463,15 @@ fn clone_cam_params(f: &Flow) -> Res<Cont> {
     set_item(&mut c, "MoveTime", Val::Int(CAM_FRAMES));
     set_item(&mut c, "PosVectorSetType", Val::Int(3));
     set_item(&mut c, "AtVectorSetType", Val::Int(3));
-    set_item(&mut c, "Actor1ActorName", Val::Str(REVIVAL_ACTOR.to_string()));
+    set_item(&mut c, "Actor1ActorName", Val::Str("Player_Event".to_string()));
     set_item(&mut c, "Actor1InstanceName", Val::Str(String::new()));
-    set_item(&mut c, "PosVector", Val::Floats(vec![0.0, 1.82, -3.45]));
-    set_item(&mut c, "AtVector", Val::Floats(vec![0.0, 1.21, 0.0]));
+    set_item(&mut c, "PosVector", Val::Floats(vec![0.0, 2.6, -5.2]));
+    set_item(&mut c, "AtVector", Val::Floats(vec![0.0, 1.3, 0.0]));
     set_item(&mut c, "IsIgnorePosVectorReferenceActorRot", Val::Bool(TRUE));
     set_item(&mut c, "IsIgnoreAtVectorReferenceActorRot", Val::Bool(TRUE));
-    set_item(&mut c, "IsAtVectorReferenceActorPosOnce", Val::Bool(FALSE));
-    set_item(&mut c, "IsPosVectorReferenceActorPosOnce", Val::Bool(FALSE));
-    set_item(&mut c, "TargetFovy", Val::Float(50.0));
+    set_item(&mut c, "IsAtVectorReferenceActorPosOnce", Val::Bool(TRUE));
+    set_item(&mut c, "IsPosVectorReferenceActorPosOnce", Val::Bool(TRUE));
+    set_item(&mut c, "TargetFovy", Val::Float(58.0));
     Ok(c)
 }
 
@@ -498,22 +498,16 @@ pub fn patch_gameover_flow(raw: &[u8]) -> Res<Vec<u8>> {
     let (ppa, pp_end): (u16, u16) = find_actor_action(f, POST_PROC, END_FILTER)?;
     let (ca, cm): (u16, u16) = find_actor_action(f, CAMERA, MOVE_CAM)?;
     let (sa, sw): (u16, u16) = find_actor_action(f, SYSTEM, WAIT)?;
-    let (fa, fpart): (u16, u16) = flows::action(f, REVIVAL_ACTOR, "EventTriggerParticipateEvent")?;
-    if let Some(params) = f.actors[fa as usize].params.as_mut() {
-        set_item(params, "EventMemberCreateMethod", Val::Int(2));
-        set_item(params, "IsBindNearestActor", Val::Bool(TRUE));
-    }
     let cam_params: Cont = clone_cam_params(f)?;
     let hold: u16 = f.push(
         format!("{MARK}Hold"),
         Kind::Action { next: old_next, actor: sa, act: sw, params: cont(vec![("Frames", Val::Int(HOLD_FRAMES)), ("IsWaitEnd", Val::Bool(TRUE))]) },
     )?;
     let cam: u16 = f.push(format!("{MARK}Cam"), Kind::Action { next: hold, actor: ca, act: cm, params: Some(cam_params) })?;
-    let part: u16 = f.push(format!("{MARK}Part"), Kind::Action { next: cam, actor: fa, act: fpart, params: None })?;
     let fade: u16 = f.push(
         format!("{MARK}Fade"),
         Kind::Action {
-            next: part,
+            next: cam,
             actor: ppa,
             act: pp_end,
             params: cont(vec![("IsWaitEnd", Val::Bool(FALSE)), ("RequiredFrame", Val::Int(FADE_FRAMES)), ("StartRadius", Val::Float(0.6)), ("EndRadius", Val::Float(1.8))]),
@@ -689,18 +683,15 @@ mod tests {
         assert!(patch_revival_fairy(rev_raw).is_err(), "revival double patch refused");
         let bf: Bf = Bf::parse(&rf.zs.decompress(&at(OVER_FILE).z).unwrap()).unwrap();
         let fl: &Flow = bf.flows.iter().find(|fl| fl.name == OVER_FLOW).unwrap();
-        for suffix in ["Ask", "LinkWait", "Fade", "Part", "Cam", "Hold", "Clear", "SkipFilter"] {
+        for suffix in ["Ask", "LinkWait", "Fade", "Cam", "Hold", "Clear", "SkipFilter"] {
             assert!(fl.events.iter().any(|ev| ev.name == format!("{MARK}{suffix}")), "missing {MARK}{suffix}");
         }
+        assert!(!fl.actors.iter().any(|a| a.name == REVIVAL_ACTOR), "DmF_SY_GameOver must not bind or spawn RevivalFairy");
         let (da_i, act_i): (u16, u16) = match fl.events.iter().find(|ev| ev.name == format!("{MARK}Clear")).unwrap().kind {
             Kind::Action { actor, act, .. } => (actor, act),
             _ => panic!("Clear must be an Action"),
         };
         assert_eq!(fl.actors[da_i as usize].actions[act_i as usize], "EventTriggerSetGameDataBool");
-        let fairy_actor: &crate::bfevfl::Actor = fl.actors.iter().find(|a| a.name == REVIVAL_ACTOR).unwrap();
-        let fp: &Cont = fairy_actor.params.as_ref().unwrap();
-        assert_eq!(fp.get("EventMemberCreateMethod"), Some(&Val::Int(2)));
-        assert_eq!(fp.get("IsBindNearestActor"), Some(&Val::Bool(TRUE)));
         let mut rst: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();
         for o in &outs {
             crate::staging::grow_out(&mut rf, &mut rst, o).unwrap();
