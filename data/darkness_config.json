@@ -4,12 +4,9 @@
     "BGM_BottomOfTheWell",
     "BGM_ShadowTemple",
     "BGM_ForestTemple",
-    "BGM_InsideGanonCastle",
-    "BGM_GanonTower",
-    "BGM_FireTemple",
     "BGM_SpiritTemple",
-    "BGM_IceCavern",
-    "BGM_Common_Dungeon"
+    "BGM_Common_Dungeon",
+    "BGM_GanonTower"
   ],
   "default": {
     "storm": false,

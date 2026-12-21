@@ -1037,7 +1037,7 @@ mod tests {
     fn embedded_config_parses_and_validates_v2_schema() {
         let cfg: &Config = config().unwrap();
         assert_eq!(cfg.version, 2);
-        assert_eq!(cfg.bgm_candidates.len(), 9);
+        assert_eq!(cfg.bgm_candidates.len(), 6);
         assert_eq!(cfg.default.hands, HandsConfig { max_active: 3, interval_frames: 300 });
         assert_eq!(cfg.areas.len(), 34);
         let host_count: usize = cfg.areas.values().filter(|a| a.dead_hands >= 1).count();

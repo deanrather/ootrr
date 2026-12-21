@@ -823,6 +823,7 @@ fn build_bgm_pack(base: &[Entry], class: &str, track: &str) -> Res<Vec<Entry>> {
         root: Node::Map(vec![
             ("AreaBgmName".to_string(), Node::Str(track.to_string())),
             ("AreaBgmNameHash".to_string(), Node::U32(murmur3_32(track.as_bytes(), 0))),
+            ("IsIgnoreEffectiveDistance".to_string(), Node::Bool(true)),
             ("IsIndoorBgm".to_string(), Node::Bool(false)),
             ("Priority".to_string(), Node::F32(2.0)),
         ]),
