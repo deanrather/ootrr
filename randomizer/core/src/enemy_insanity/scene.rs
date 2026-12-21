@@ -28,7 +28,7 @@ pub const RIDING: i32 = 1;
 pub const CARRYING: i32 = 12;
 pub const FALLBACK_FRAMES: f32 = 180.0;
 pub const CLOSE_SPOT_M: f64 = 1.5;
-pub const STATIONARY: [&str; 8] = [
+pub const STATIONARY: [&str; 9] = [
     "Enemy_Dekubaba",
     "Enemy_Dekubaba_Withered",
     "Enemy_Beamos",
@@ -36,6 +36,7 @@ pub const STATIONARY: [&str; 8] = [
     "Enemy_Freezard_Fixed",
     "Enemy_Scrub_Mad",
     "Enemy_LikeLike",
+    "Enemy_C_LikeLike",
     "Enemy_DeadHand",
 ];
 

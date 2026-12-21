@@ -10,14 +10,6 @@ use crate::staging::Out;
 pub const BASE: &str = "Enemy_LikeLike";
 pub const CLASS: &str = "Enemy_C_LikeLike";
 pub const SLOPE_DONOR: &str = "Enemy_Tektite_Red";
-pub const SLOPE_KEY: &str = "FittingModelToSlopeRef";
-pub const MAX_PITCH_DEG: f32 = 30.0;
-pub const MAX_ROLL_DEG: f32 = 30.0;
-pub const LERP_RATIO: f32 = 0.15;
-pub const RAY_LEN: f32 = 2.5;
-pub const RAY_Y_OFFSET: f32 = 1.0;
-pub const FITTING_METHOD: u32 = 1_258_993_814;
-pub const CCT_HEIGHT_STEP: f32 = 0.85;
 const RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_LikeLike.json");
 
 pub fn base_of(g: &str) -> Option<&'static str> {
@@ -59,6 +51,15 @@ mod tests {
     use crate::rsizetable;
     use crate::sarc::{self, Entry};
 
+    const SLOPE_KEY: &str = "FittingModelToSlopeRef";
+    const MAX_PITCH_DEG: f32 = 30.0;
+    const MAX_ROLL_DEG: f32 = 30.0;
+    const LERP_RATIO: f32 = 0.15;
+    const RAY_LEN: f32 = 2.5;
+    const RAY_Y_OFFSET: f32 = 1.0;
+    const FITTING_METHOD: u32 = 1_258_993_814;
+    const CCT_HEIGHT_STEP: f32 = 0.85;
+
     #[test]
     fn feat_likelike_clone_adds_slope_alignment_and_widens_vertical_sight() {
         let r: Recipe = parse(RECIPE).unwrap();
@@ -80,10 +81,10 @@ mod tests {
         assert_eq!(sy.root.get("IsAllowStranding"), Some(&Nd::Bool(true)));
         assert_eq!(sy.root.get("RayCastBoneName").and_then(Nd::as_str), Some("Root"));
         assert_eq!(sy.root.get("FittingMethod"), Some(&Nd::U32(FITTING_METHOD)));
-        assert_eq!(sy.root.get("FrontLeftBoneName").and_then(Nd::as_str), Some("Leg_C_2"));
-        assert_eq!(sy.root.get("FrontRightBoneName").and_then(Nd::as_str), Some("Leg_O_2"));
-        assert_eq!(sy.root.get("BackLeftBoneName").and_then(Nd::as_str), Some("Leg_G_2"));
-        assert_eq!(sy.root.get("BackRightBoneName").and_then(Nd::as_str), Some("Leg_K_2"));
+        assert_eq!(sy.root.get("FrontLeftBoneName").and_then(Nd::as_str), Some("Leg_O_2"));
+        assert_eq!(sy.root.get("FrontRightBoneName").and_then(Nd::as_str), Some("Leg_C_2"));
+        assert_eq!(sy.root.get("BackLeftBoneName").and_then(Nd::as_str), Some("Leg_K_2"));
+        assert_eq!(sy.root.get("BackRightBoneName").and_then(Nd::as_str), Some("Leg_G_2"));
         assert_eq!(sy.root.get("MaxPitchDegree"), Some(&Nd::F32(MAX_PITCH_DEG)));
         assert_eq!(sy.root.get("MaxRollDegree"), Some(&Nd::F32(MAX_ROLL_DEG)));
         assert_eq!(sy.root.get("LerpRatioUntilFit"), Some(&Nd::F32(LERP_RATIO)));

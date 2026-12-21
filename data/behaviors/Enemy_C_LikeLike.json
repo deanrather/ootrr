@@ -16,10 +16,10 @@
         "bone_name": "Root",
         "allow_stranding": true,
         "fitting_method": 1258993814,
-        "front_left_bone": "Leg_C_2",
-        "front_right_bone": "Leg_O_2",
-        "back_left_bone": "Leg_G_2",
-        "back_right_bone": "Leg_K_2",
+        "front_left_bone": "Leg_O_2",
+        "front_right_bone": "Leg_C_2",
+        "back_left_bone": "Leg_K_2",
+        "back_right_bone": "Leg_G_2",
         "cct_height_step": 0.85
       }
     },

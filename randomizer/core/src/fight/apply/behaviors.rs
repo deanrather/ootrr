@@ -875,6 +875,32 @@ fn apply_slope_alignment(def: &BehaviorCardDef, base_pack: &[Entry], rf: &mut Ro
     let back_left_bone: String = param_str(def, values, "back_left_bone", at)?;
     let back_right_bone: String = param_str(def, values, "back_right_bone", at)?;
     let cct_height_step: f32 = param_f32(def, values, "cct_height_step", at)?;
+    let bones: [(&str, String); 4] = [
+        ("BackLeftBoneName", back_left_bone),
+        ("BackRightBoneName", back_right_bone),
+        ("FrontLeftBoneName", front_left_bone),
+        ("FrontRightBoneName", front_right_bone),
+    ];
+    let set_bones: usize = bones.iter().filter(|(_, v)| !v.is_empty()).count();
+    let has_method: bool = fitting_method != 0;
+    if (set_bones != 0 && set_bones != 4) || (has_method != (set_bones == 4)) {
+        return Err(Refusal::new(
+            Kind::BadValue,
+            "slope_alignment requires fitting_method and all four foot bones together, or none",
+        )
+        .at_change(at)
+        .at_card(def.id)
+        .into());
+    }
+    if cct_height_step < 0.0 {
+        return Err(Refusal::new(
+            Kind::BadValue,
+            format!("slope_alignment.cct_height_step must be >= 0, got {cct_height_step}"),
+        )
+        .at_change(at)
+        .at_card(def.id)
+        .into());
+    }
     if !base_pack.iter().any(|e| e.name.ends_with(SLOPE_EXT)) {
         let donor: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(SLOPE_DONOR))?)?;
         let dlen: usize = donor
@@ -898,16 +924,9 @@ fn apply_slope_alignment(def: &BehaviorCardDef, base_pack: &[Entry], rf: &mut Ro
         ("RayCastLength".to_string(), Nd::F32(ray_len)),
         ("RayCastStartPosYOffset".to_string(), Nd::F32(ray_y_offset)),
     ];
-    if fitting_method > 0 {
+    if has_method {
         fields.push(("FittingMethod".to_string(), Nd::U32(fitting_method as u32)));
-    }
-    for (k, v) in [
-        ("BackLeftBoneName", back_left_bone),
-        ("BackRightBoneName", back_right_bone),
-        ("FrontLeftBoneName", front_left_bone),
-        ("FrontRightBoneName", front_right_bone),
-    ] {
-        if !v.is_empty() {
+        for (k, v) in bones {
             fields.push((k.to_string(), Nd::Str(v)));
         }
     }
@@ -951,6 +970,17 @@ fn apply_slope_alignment(def: &BehaviorCardDef, base_pack: &[Entry], rf: &mut Ro
             .and_then(Nd::as_arr_mut)
             .filter(|a| !a.is_empty())
             .ok_or_else(|| E::Msg(format!("slope_alignment: {shape_src} has no Prism")))?;
+        if let Some(Nd::F32(shoulder)) = prisms[0].get("HeightShoulder") {
+            if cct_height_step >= *shoulder {
+                return Err(Refusal::new(
+                    Kind::BadValue,
+                    format!("slope_alignment.cct_height_step {cct_height_step} must be < HeightShoulder {shoulder}"),
+                )
+                .at_change(at)
+                .at_card(def.id)
+                .into());
+            }
+        }
         prisms[0].set("HeightStep", Nd::F32(cct_height_step));
         let shape_dst: String = format!("Phive/ShapeParam/{}.phive__ShapeParam.bgyml", n.enemy);
         standing.set("FilePath", Nd::Str(pk::work(&shape_dst)));
@@ -3385,7 +3415,7 @@ mod tests {
         let all: &[BehaviorCardDef] = catalog();
         assert_eq!(all.len(), 56);
         let slope: &BehaviorCardDef = find("slope_alignment").unwrap();
-        assert_eq!(slope.params.len(), 7);
+        assert_eq!(slope.params.len(), 13);
         assert_eq!(slope.params[0].default.to_json(), J::Num(40.0));
         let indoor: &BehaviorCardDef = find("ignore_indoor_check").unwrap();
         assert_eq!(indoor.params.len(), 1);
@@ -3492,6 +3522,57 @@ mod tests {
         assert_eq!(sy2.root.get("LerpRatioUntilFit"), Some(&Nd::F32(0.35)));
         assert_eq!(sy2.root.get("IsAllowStranding"), Some(&Nd::Bool(false)));
         assert_eq!(sy2.root.get("RayCastBoneName").and_then(Nd::as_str), Some("Hip"));
+    }
+
+    #[test]
+    fn feat_slope_alignment_validates_four_point_bones_signed_method_and_cct_step() {
+        let Some(mut rf) = game() else { return };
+        let es: Vec<Entry> = pack_of(&mut rf, "Enemy_LikeLike");
+        let r_signed: Recipe = recipe_v2(
+            "Enemy_C_LikeLike",
+            "Enemy_LikeLike",
+            vec![Change::Behavior {
+                id: "slope".to_string(),
+                card: "slope_alignment".to_string(),
+                values: vec![
+                    ("fitting_method".to_string(), J::Int(-1_454_536_840)),
+                    ("front_left_bone".to_string(), J::from("Leg_O_2")),
+                    ("front_right_bone".to_string(), J::from("Leg_C_2")),
+                    ("back_left_bone".to_string(), J::from("Leg_K_2")),
+                    ("back_right_bone".to_string(), J::from("Leg_G_2")),
+                ],
+            }],
+        );
+        let ap: Applied = apply_recipe(&es, &r_signed, &mut rf).unwrap();
+        let sf: &Entry = ap.entries.iter().find(|e| e.name == slope_file("Enemy_C_LikeLike")).unwrap();
+        let sy: By = By::parse(&sf.data).unwrap();
+        assert_eq!(sy.root.get("FittingMethod"), Some(&Nd::U32(2_840_430_456)));
+
+        let bad_cases: Vec<Vec<(String, J)>> = vec![
+            vec![("fitting_method".to_string(), J::Int(1_258_993_814))],
+            vec![
+                ("fitting_method".to_string(), J::Int(1_258_993_814)),
+                ("front_left_bone".to_string(), J::from("Leg_O_2")),
+                ("front_right_bone".to_string(), J::from("Leg_C_2")),
+            ],
+            vec![
+                ("front_left_bone".to_string(), J::from("Leg_O_2")),
+                ("front_right_bone".to_string(), J::from("Leg_C_2")),
+                ("back_left_bone".to_string(), J::from("Leg_K_2")),
+                ("back_right_bone".to_string(), J::from("Leg_G_2")),
+            ],
+            vec![("cct_height_step".to_string(), J::Num(-0.1))],
+            vec![("cct_height_step".to_string(), J::Num(1.3))],
+        ];
+        for vals in bad_cases {
+            let r_bad: Recipe = recipe_v2(
+                "Enemy_C_LikeLike",
+                "Enemy_LikeLike",
+                vec![Change::Behavior { id: "slope".to_string(), card: "slope_alignment".to_string(), values: vals }],
+            );
+            let err: Fail = apply_recipe(&es, &r_bad, &mut rf).unwrap_err();
+            assert!(matches!(err, Fail::Refused(ref r) if r.kind == Kind::BadValue), "{err:?}");
+        }
     }
 
     #[test]

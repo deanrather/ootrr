@@ -14429,7 +14429,7 @@
     "locks": [],
     "can_have": {
       "enemies": {
-        "guard_kind": "Enemy_LikeLike",
+        "guard_kind": "Enemy_C_LikeLike",
         "more_kind": null,
         "zone": {
           "center": [
@@ -14527,7 +14527,7 @@
     "locks": [],
     "can_have": {
       "enemies": {
-        "guard_kind": "Enemy_LikeLike",
+        "guard_kind": "Enemy_C_LikeLike",
         "more_kind": null,
         "zone": {
           "center": [

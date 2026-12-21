@@ -2065,7 +2065,7 @@ mod tests {
     }
 
     #[test]
-    fn feat_wave2a_six_custom_enemies_open_cleanly_in_view() {
+    fn feat_wave2a_seven_custom_enemies_open_cleanly_in_view() {
         let Some(mut rf) = game() else { return };
         let recipes: [(&str, usize); 7] = [
             (include_str!("../../../../data/behaviors/Enemy_C_Dodongo.json"), 2),
