@@ -52,63 +52,27 @@
       "to": 5.0
     },
     {
-      "op": "add",
-      "in": "file:AI/DeadHand_Hand.action.appear.module.ainb",
-      "id": "near_4m",
-      "card": "close",
-      "values": {
-        "distance": 4.0
-      }
-    },
-    {
       "op": "link",
       "in": "file:AI/DeadHand_Hand.action.appear.module.ainb",
       "from": {
-        "class": "Sequential",
-        "guid": "244810f1d2feb743bd8b0a90a4884617"
+        "class": "BoolSelector",
+        "guid": "f94aa2492f513e4c92168fad1cd9c178"
       },
-      "exit": "#0",
-      "to": "near_4m"
-    },
-    {
-      "op": "link",
-      "in": "file:AI/DeadHand_Hand.action.appear.module.ainb",
-      "from": "near_4m",
-      "exit": "InsideRange",
+      "exit": "False",
       "to": {
         "class": "ExecuteGenericSetResultSuccess",
         "guid": "a12d14e2b5f523479b40c44b93410efe"
       }
     },
     {
-      "op": "link",
-      "in": "file:AI/DeadHand_Hand.action.appear.module.ainb",
-      "from": "near_4m",
-      "exit": "OutsideRange",
-      "to": {
-        "class": "ExecuteDeadHandHandMessageReveiver",
-        "guid": "992a57cd9c16be4f9ef6e29e8ccec802"
-      }
-    },
-    {
       "op": "set",
-      "in": "file:AI/Enemy_DeadHand_Hand.brain.root.ainb",
+      "in": "file:AI/DeadHand_Hand.action.wait.module.ainb",
       "node": {
-        "class": "Bokoblin.brain.landbattle.module",
-        "guid": "20bc33289046d238b95f439fc36c2477"
+        "class": "Common.ExecuteStopAndPlayAS.module",
+        "guid": "1fd6da606a86d7408d010aa0ae6e9d9c"
       },
-      "value": "LostSightOfEnemyBrainVerb",
-      "to": 4
-    },
-    {
-      "op": "set",
-      "in": "file:AI/Enemy_DeadHand_Hand.brain.root.ainb",
-      "node": {
-        "class": "Bokoblin.brain.landbattle.module",
-        "guid": "20bc33289046d238b95f439fc36c2477"
-      },
-      "value": "TerritoryOutSideSetBrainVerb",
-      "to": 4
+      "value": "ASCommand",
+      "to": "Appear_Before_Before"
     }
   ]
 }
