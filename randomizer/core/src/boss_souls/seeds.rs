@@ -804,8 +804,9 @@ pub mod tests {
             }
         };
         let added: Vec<u64> = new.iter().map(hash).filter(|h| !old.iter().any(|o| hash(o) == *h)).collect();
-        let want: Vec<u64> = crate::boss_souls::flags(Mode::All).iter().map(|f| crate::ap::saved::hash(f) as u64).collect();
-        assert_eq!(new.len(), old.len() + want.len(), "only the nine soul rows are added");
+        // Every seed also adds the flag of Biggoron's one gift.
+        let want: Vec<u64> = crate::boss_souls::flags(Mode::All).iter().map(|f| crate::ap::saved::hash(f) as u64).chain([crate::ap::saved::hash(crate::open_world::trade::GIVEN) as u64]).collect();
+        assert_eq!(new.len(), old.len() + want.len(), "only the nine soul rows and Biggoron's are added");
         assert_eq!(added.len(), want.len());
         assert!(want.iter().all(|h| added.contains(h)));
         let rst: crate::rsizetable::Rst = crate::rsizetable::Rst::parse(&rf.zs.decompress(&std::fs::read(romfs.join(crate::rsizetable::TABLE_PATH)).unwrap()).unwrap()).unwrap();

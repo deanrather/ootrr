@@ -11,6 +11,8 @@ const schema = {
     { id: "items", kind: "list", default: [], deps: [], scores: { each: { randomness: -1 } } },
     { id: "foes", kind: "multi", default: ["a", "b", "c"], choices: [{ id: "a" }, { id: "b" }, { id: "c" }], deps: [], scores: { unticked: { randomness: -1 } } },
     { id: "extra", kind: "toggle", default: false, deps: [{ on: "open", is: true }], scores: { true: { difficulty: 50 } } },
+    { id: "logic_rules", kind: "choice", default: "glitchless", deps: [] },
+    { id: "damage_taken", kind: "choice", default: "normal", deps: [], scores: { one_hit: { difficulty: 100 } } },
     { id: "plain", kind: "toggle", default: false, deps: [] },
   ],
 };
@@ -32,6 +34,12 @@ assert.deepEqual(sum({ extra: true, open: true }), [0, 50]);
 assert.deepEqual(sum({ plain: true }), [0, 0]);
 assert.deepEqual(sum({ pots: "all", foes: ["b"] }), [7, 1]);
 assert.deepEqual(sum({ pots: "all", extra: true, open: true }, true), [0, 51]);
+assert.deepEqual(sum({ pots: "all", logic_rules: "no_logic" }), [999, 1]);
+assert.deepEqual(sum({ pots: "all", logic_rules: "no_logic" }, true), [0, 1]);
+assert.deepEqual(sum({ pots: "all", damage_taken: "god" }), [9, 0]);
+assert.deepEqual(sum({ pots: "all", damage_taken: "god" }, true), [0, 0]);
+assert.deepEqual(sum({ pots: "all", logic_rules: "no_logic", damage_taken: "god" }), [999, 0]);
+assert.deepEqual(sum({ pots: "all", logic_rules: "no_logic", damage_taken: "god" }, true), [0, 0]);
 
 assert.deepEqual(most("pots"), [["randomness", 9], ["difficulty", 1]]);
 assert.deepEqual(most("open"), []);

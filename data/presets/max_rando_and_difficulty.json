@@ -1,10 +1,9 @@
 {
   "id": "max_rando_and_difficulty",
   "name": "Max Rando and Max Difficulty",
-  "tip": "The highest Randomness and Difficulty together. Any hit kills Link, and the seed may need glitches or be impossible.",
+  "tip": "The highest Randomness and Difficulty together. Link starts with one heart and any hit kills him.",
   "order": 80,
   "settings": {
-    "logic_rules": "no_logic",
     "starting_age": "random",
     "open_forest": "open",
     "open_kakariko": "open",

@@ -20,6 +20,9 @@
 //!   [`COUNTING`] is never true, so no warning or rollback runs.
 //! - Biggoron makes the sword only 72 hours after the Claim Check ([`WAIT`]); his three checks of
 //!   that wait ([`WAIT_SWITCHES`]) now always take the finished branch.
+//! - Biggoron remembers his gift only through the quest's Complete step, which shuffled trade checks
+//!   never request (trade_shuffle::npc), so every showing of the Claim Check gave it again. The gift
+//!   now sets [`GIVEN`] and the showing asks it first, in every seed.
 //!
 //! Nothing else in the chain reads a world quest: Grog and Fado follow the trade steps, Granny,
 //! the carpenter boss, Biggoron and the lake scientist have no presence flag, and King Zora's talk
@@ -27,7 +30,7 @@
 //! logic already has). The egg still hatches on the game's own clock.
 
 use crate::bfevfl::flow::NONE;
-use crate::bfevfl::{Bf, Flow, Kind};
+use crate::bfevfl::{Bf, Case, Cont, Flow, Kind, Val};
 use crate::error::{Error, Res};
 use crate::romfs::Romfs;
 use crate::staging::Out;
@@ -66,6 +69,16 @@ pub const BIGGORON: &str = "Npc_Goron_Biggoron_Adult";
 pub const WAIT: &str = "GetSwordBigGoron_ElapsedTime";
 /// The 72 hour checks; case 0 = the wait is over.
 pub const WAIT_SWITCHES: [&str; 3] = ["Event71", "Event115", "Event116"];
+
+/// Saved once Biggoron has handed his Claim Check gift over.
+pub const GIVEN: &str = "OOTRR_BiggoronGiven";
+pub const GIVEN_PREFIX: &str = "OOTRRBiggoronGiven";
+/// The showing's question whether the quest is complete, and the talk it leads to when it is.
+pub const COMPLETED_SWITCH: &str = "Event49";
+pub const COMPLETED: &str = "SubEvent_GetSwordBigGoron_IsCompleted_Exp";
+pub const AFTER_COMPLETED: &str = "AfterCompleted";
+/// The gift.
+pub const SWORD_GIVE: &str = "Event123";
 
 /// Every flow this file edits.
 pub const FLOWS: [&str; 4] = [QUEST, ANJU, TALON, BIGGORON];
@@ -156,6 +169,41 @@ pub fn sword(b: &mut Bf) -> Res<()> {
     if n != WAIT_SWITCHES.len() {
         return Err(Error::Msg(format!("trade: pinned {n} of {} sword waits in {BIGGORON}", WAIT_SWITCHES.len())));
     }
+    once(b)
+}
+
+/// The Claim Check's gift is given one time: the showing goes to the after-completion talk once
+/// [`GIVEN`] is set, and the flag is set right before the gift.
+fn once(b: &mut Bf) -> Res<()> {
+    let f: &mut Flow = guard::flow_mut(b, BIGGORON)?;
+    if f.events.iter().any(|e| e.name.starts_with(GIVEN_PREFIX)) {
+        return Err(Error::Msg(format!("trade: {BIGGORON} already gives its sword once")));
+    }
+    let ask: u16 = event_index(f, COMPLETED_SWITCH)?;
+    let give: u16 = event_index(f, SWORD_GIVE)?;
+    let done: u16 = match &f.events[ask as usize].kind {
+        Kind::Switch { cases, params: Some(p), .. } if p.get("GameDataName") == Some(&Val::Str(COMPLETED.to_string())) => cases.iter().find(|c| c.val == 0).map(|c| c.ev),
+        _ => None,
+    }
+    .filter(|&i| matches!(f.events.get(i as usize).map(|e| &e.kind), Some(Kind::Sub { entry, .. }) if entry == AFTER_COMPLETED))
+    .ok_or_else(|| Error::Msg(format!("trade: {COMPLETED_SWITCH} in {BIGGORON} does not ask whether the sword was given")))?;
+    let (qa, q): (u16, u16) = crate::start_state::query_slot(f, "GameDataActor", "EventQueryIsGameDataBool")?;
+    let (sa, s): (u16, u16) = crate::start_state::slot(f, "GameDataActor", "EventTriggerSetGameDataBool")?;
+    let data = |v: Option<bool>| -> Option<Cont> {
+        let mut items: Vec<(String, Val)> = vec![("Index".to_string(), Val::Int(-1)), ("GameDataName".to_string(), Val::Str(GIVEN.to_string()))];
+        items.extend(v.map(|x| ("Value".to_string(), Val::Bool(u32::from(x)))));
+        Some(Cont { items })
+    };
+    let set: u16 = crate::bfevfl::idx(f.events.len())?;
+    if crate::door_fix::retarget(f, give, set).is_empty() {
+        return Err(Error::Msg(format!("trade: nothing leads to {SWORD_GIVE} in {BIGGORON}")));
+    }
+    f.push_as(GIVEN_PREFIX, Kind::Action { next: give, actor: sa, act: s, params: data(Some(true)) })?;
+    let first: u16 = crate::bfevfl::idx(f.events.len())?;
+    if crate::door_fix::retarget(f, ask, first).is_empty() {
+        return Err(Error::Msg(format!("trade: nothing leads to {COMPLETED_SWITCH} in {BIGGORON}")));
+    }
+    f.push_as(GIVEN_PREFIX, Kind::Switch { actor: qa, query: q, cases: vec![Case { val: 0, ev: done }, Case { val: 1, ev: ask }], params: data(None) })?;
     Ok(())
 }
 
@@ -173,14 +221,20 @@ pub fn stage_late(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path) -
     for flow in FLOWS {
         crate::story_skip::stage_late(rf, late, work, flow, |b| edit(flow, b))?;
     }
-    Ok(())
+    crate::story_skip::stage_late_file(rf, late, work, crate::chest_slot::LIST, |raw: &[u8]| {
+        let mut y: crate::byml::Byml = crate::byml::Byml::parse(raw)?;
+        crate::ap::saved::add_bools(&mut y, &[GIVEN.to_string()])?;
+        y.write()
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::flow_extra::sim::{granted, run, sim, Scene};
+    use crate::flow_sim::db::{Def, Ty};
     use crate::flow_sim::run::Fin;
+    use crate::flow_sim::state::V;
     use std::collections::HashMap as HM;
     use std::path::PathBuf as PB;
 
@@ -261,6 +315,45 @@ mod tests {
         for w in WAIT_SWITCHES {
             let c: Vec<(u32, String)> = cases(f, w);
             assert!(c.len() == 2 && c[0].1 == c[1].1, "{w} {c:?}");
+        }
+    }
+
+    /// The quest never completes with the trade checks on, so the gift's own flag keeps the Claim
+    /// Check from giving twice.
+    #[test]
+    fn the_claim_check_gives_once_with_and_without_the_trade_checks() {
+        let Some(r) = real() else { return };
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        for checks in [false, true] {
+            let mut b: Bf = load(&mut rf, BIGGORON);
+            if checks {
+                super::super::trade_shuffle::npc_bf(&mut b, BIGGORON).unwrap();
+            }
+            sword(&mut b).unwrap();
+            assert!(once(&mut b).is_err());
+            let mut fl: HM<String, Flow> = HM::new();
+            fl.insert(BIGGORON.to_string(), b.flows.remove(0));
+            let mut s = sim(&r, fl).unwrap();
+            // The build adds the flag to the game's list (stage_late).
+            let h: u32 = s.db.reg(GIVEN);
+            s.db.defs.insert(h, Def { ty: Ty::Bool, dv: V::B(false), vals: Vec::new(), exp: Vec::new() });
+            for given in [false, true] {
+                let sc: Scene = Scene {
+                    flow: BIGGORON.to_string(),
+                    entry: "SubEvent_GetSwordBigGoron_Step11".to_string(),
+                    set: [("Sequence_IsChildhood", "false"), ("Step_SubEvent_GetSwordBigGoron", "Step11"), (GIVEN, if given { "true" } else { "false" })].iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+                    own: vec![("Item_ClaimCheck".to_string(), 1)],
+                };
+                let fins: Vec<Fin> = run(&mut s, &sc).unwrap();
+                let gave = |f: &Fin| granted(f, "Item_Sword_Biggoron");
+                assert!(!fins.is_empty());
+                if given {
+                    assert!(fins.iter().all(|f| gave(f) == 0), "a second showing gives nothing, checks {checks}");
+                } else {
+                    assert!(fins.iter().any(|f| gave(f) == 1), "the first showing gives, checks {checks}");
+                    assert!(fins.iter().filter(|f| gave(f) == 1).all(|f| f.m.writes.get(GIVEN).map(|v| v.as_str()) == Some("true")), "the gift is remembered, checks {checks}");
+                }
+            }
         }
     }
 
