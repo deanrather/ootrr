@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
-use super::fields::{human, unit_text};
+use super::fields::{human, infer_unit, unit_text};
+use super::stats;
 use crate::byml::{Byml as By, Node as Nd};
 use crate::custom_enemies::pack as pk;
 use crate::difficulty::size_shapes::unwork;
@@ -333,6 +334,7 @@ fn value(w: &Val, fs: &Files, r: &Recipe) -> Option<J> {
             .with("tried", J::from(if w.tried { "yes" } else { "no" }))
             .with("scale", J::Num(scale))
             .with("set", J::obj().with("file", J::from(w.file)).with("paths", J::strs(w.paths.iter().copied())))
+            .with("note", stats::bgyml(w.file, w.paths[0]).map_or(J::Null, J::from))
             .with("read_only", J::Null),
     )
 }
@@ -398,10 +400,11 @@ fn auto_bgyml_values(fs: &Files, r: &Recipe, file: &str, filter: impl Fn(&str) -
         }
         let now: Option<&J> = changed(r, file, &path);
         let label: String = auto_label(&path);
+        let unit: &str = infer_unit(&path);
         out.push(
             J::obj()
                 .with("name", J::from(label.as_str()))
-                .with("unit", J::from(""))
+                .with("unit", J::from(unit))
                 .with("value", now.cloned().unwrap_or_else(|| base.clone()))
                 .with("base", base)
                 .with("changed", J::Bool(now.is_some()))
@@ -409,6 +412,7 @@ fn auto_bgyml_values(fs: &Files, r: &Recipe, file: &str, filter: impl Fn(&str) -
                 .with("tried", J::from("no"))
                 .with("scale", J::Num(1.0))
                 .with("set", J::obj().with("file", J::from(file)).with("paths", J::strs([path.as_str()])))
+                .with("note", stats::bgyml(file, &path).map_or(J::Null, J::from))
                 .with("read_only", J::Null),
         );
     }

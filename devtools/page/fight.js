@@ -1475,6 +1475,7 @@ function ftOvValue(s, x) {
   s.append(ftRow(x.name + (edit && x.unit ? " (" + x.unit + ")" : ""), value, tags));
   if (x.changed) s.append(ftEl("div", "ft-why", "Default: " + ftNum(x.base) + unit));
   if (x.read_only) s.append(ftEl("div", "ft-why", "Read only: " + x.read_only));
+  if (x.note) s.append(ftEl("div", "ft-why", x.note));
   if (x.set && (x.set.paths || []).includes("SightParam/TrackHorizontalRange")) {
     const sight = ftOvVal("SightParam/DiscoverHorizontalRange");
     if (sight && typeof sight.value === "number" && typeof x.value === "number" && sight.value > x.value) {

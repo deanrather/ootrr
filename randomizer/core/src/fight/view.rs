@@ -3,6 +3,7 @@ mod fields;
 mod model;
 mod overview;
 mod rule;
+mod stats;
 mod swing;
 mod words;
 
