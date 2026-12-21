@@ -47,6 +47,11 @@ const GERUDO_SET_BOOL: &str = "ExecuteBlackboardSetBool";
 const SHOCKWAVE_ACTOR: &str = "Enemy_MoblinClub_ShockWave";
 const SHOCKWAVE_ATK_SHAPE: &str = "Phive/ShapeParam/Enemy_MoblinClub_ShockWave_Atk.phive__ShapeParam.bgyml";
 const SHOCKWAVE_SENSOR_HIT: &str = "Component/SensorHitParam/Enemy_MoblinClub_ShockWave.game__component__SensorHitParam.bgyml";
+const SHOCKWAVE_ATK_RB: &str = "Phive/RigidBodySensorParam/Enemy_MoblinClub_ShockWave_AtkBody.phive__RigidBodySensorParam.bgyml";
+const SHOCKWAVE_CTRL_SET: &str = "Phive/ControllerSetParam/Enemy_MoblinClub_ShockWave.phive__ControllerSetParam.bgyml";
+const SHOCKWAVE_CC_VANILLA: &str = "Phive/ContactCollectionSensorParam/EnemyAttackReceipt.phive__ContactCollectionSensorParam.bgyml";
+const SHOCKWAVE_CC_ALL: &str = "Phive/ContactCollectionSensorParam/Enemy_MoblinClub_ShockWave_AttackAllReceipt.phive__ContactCollectionSensorParam.bgyml";
+const SHOCKWAVE_CC_ALL_REF: &str = "Work/Phive/ContactCollectionSensorParam/Enemy_MoblinClub_ShockWave_AttackAllReceipt.phive__ContactCollectionSensorParam.gyml";
 const SPHERE_CAST_QUERY: &str = "QueryPhysicsCastShapeEntitySphereWithLayerHitMask";
 
 pub const SHOCKWAVE_HITBOX_PARAMS: &[ParamDef] = &[
@@ -54,6 +59,7 @@ pub const SHOCKWAVE_HITBOX_PARAMS: &[ParamDef] = &[
     ParamDef { key: "bottom_y", title: "Bottom Depth", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(-2.5), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "radius", title: "Radius", unit: Unit::M, ty: Type::F32, default: ParamDefault::F32(1.0), tried: Tried::Yes, choices: &[], note: "" },
     ParamDef { key: "ignore_occlusion", title: "Ignore Terrain Occlusion", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(true), tried: Tried::Yes, choices: &[], note: "" },
+    ParamDef { key: "hits_enemies", title: "Can Hurt Other Enemies", unit: Unit::Text, ty: Type::Bool, default: ParamDefault::Bool(false), tried: Tried::No, choices: &[], note: "Switches shockwave sensor layer to AttackAll and disables IsThroughSameAffiliation so it can hit other enemies" },
 ];
 
 pub const FIRE_BREATH_CLEARANCE_PARAMS: &[ParamDef] = &[
@@ -760,6 +766,7 @@ pub(super) fn apply_shockwave_hitbox(
     let bottom_y: f32 = param_f32(def, values, "bottom_y", at)?;
     let radius: f32 = param_f32(def, values, "radius", at)?.max(0.1);
     let ignore_occlusion: bool = param_bool(def, values, "ignore_occlusion", at)?;
+    let hits_enemies: bool = param_bool(def, values, "hits_enemies", at)?;
     let hi: f32 = top_y.max(bottom_y);
     let lo: f32 = top_y.min(bottom_y);
     let base_es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(SHOCKWAVE_ACTOR))?)?;
@@ -788,12 +795,41 @@ pub(super) fn apply_shockwave_hitbox(
     ]);
     y.root = Nd::Map(vec![("AutoCalc".to_string(), auto_calc), ("Capsule".to_string(), Nd::Arr(vec![capsule]))]);
     new_es[idx].data = y.write()?;
-    if ignore_occlusion
+    if (ignore_occlusion || hits_enemies)
         && let Some(sidx) = new_es.iter().position(|e| e.name == SHOCKWAVE_SENSOR_HIT)
     {
         let mut sy: By = By::parse(&new_es[sidx].data)?;
-        sy.root.set("IsIgnoreOcclusionCheckAtHit", Nd::Bool(true));
+        if ignore_occlusion {
+            sy.root.set("IsIgnoreOcclusionCheckAtHit", Nd::Bool(true));
+        }
+        if hits_enemies {
+            sy.root.set("IsThroughSameAffiliation", Nd::Bool(false));
+        }
         new_es[sidx].data = sy.write()?;
+    }
+    if hits_enemies {
+        if let Some(ridx) = new_es.iter().position(|e| e.name == SHOCKWAVE_ATK_RB) {
+            let mut ry: By = By::parse(&new_es[ridx].data)?;
+            ry.root.set("LayerSensor", Nd::Str("AttackAll".to_string()));
+            new_es[ridx].data = ry.write()?;
+        }
+        if let Some(cidx) = new_es.iter().position(|e| e.name == SHOCKWAVE_CC_VANILLA) {
+            let mut cy: By = By::parse(&new_es[cidx].data)?;
+            cy.root.set("LayerHitMask", Nd::Str("AttackAllReceipt".to_string()));
+            let cc_data: Vec<u8> = cy.write()?;
+            new_es.push(Entry { name: SHOCKWAVE_CC_ALL.to_string(), data: cc_data });
+        }
+        if let Some(csidx) = new_es.iter().position(|e| e.name == SHOCKWAVE_CTRL_SET) {
+            let mut csy: By = By::parse(&new_es[csidx].data)?;
+            if let Some(arr) = csy.root.get_mut("CColSensorNamePathAry").and_then(Nd::as_arr_mut) {
+                for item in arr.iter_mut() {
+                    if item.get("Name").and_then(Nd::as_str) == Some("AtkBody") {
+                        item.set("FilePath", Nd::Str(SHOCKWAVE_CC_ALL_REF.to_string()));
+                    }
+                }
+            }
+            new_es[csidx].data = csy.write()?;
+        }
     }
     st.add_extra_pack(SHOCKWAVE_ACTOR.to_string(), None, base_es, new_es);
     Ok(())

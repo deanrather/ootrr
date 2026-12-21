@@ -3713,4 +3713,34 @@ mod tests {
         assert_eq!(cct.get("choices").and_then(J::as_arr).map(|a| a.len()), Some(3));
         assert!(cct.get("note").and_then(J::as_str).is_some_and(|s| !s.is_empty()));
     }
+
+    #[test]
+    fn feat_shockwave_hitbox_hits_enemies_sets_attack_all_and_same_affiliation() {
+        let Some(mut rf) = game() else { return };
+        let es: Vec<Entry> = pack_of(&mut rf, "Enemy_Moblin_Club");
+        let r: Recipe = recipe_v2(
+            "Enemy_C_MoblinClub",
+            "Enemy_Moblin_Club",
+            vec![Change::Behavior {
+                id: "sw".to_string(),
+                card: "shockwave_hitbox".to_string(),
+                values: vec![("hits_enemies".to_string(), J::Bool(true))],
+            }],
+        );
+        let ap: Applied = apply_recipe(&es, &r, &mut rf).unwrap();
+        let sw: &crate::fight::apply::ExtraPack = ap.extra_packs.iter().find(|p| p.actor == "Enemy_MoblinClub_ShockWave").unwrap();
+        let sh: &Entry = sw.entries.iter().find(|e| e.name == "Component/SensorHitParam/Enemy_MoblinClub_ShockWave.game__component__SensorHitParam.bgyml").unwrap();
+        let sh_y: By = By::parse(&sh.data).unwrap();
+        assert_eq!(sh_y.root.get("IsThroughSameAffiliation"), Some(&Nd::Bool(false)));
+        let rb: &Entry = sw.entries.iter().find(|e| e.name == "Phive/RigidBodySensorParam/Enemy_MoblinClub_ShockWave_AtkBody.phive__RigidBodySensorParam.bgyml").unwrap();
+        let rb_y: By = By::parse(&rb.data).unwrap();
+        assert_eq!(rb_y.root.get("LayerSensor").and_then(Nd::as_str), Some("AttackAll"));
+        let cc: &Entry = sw.entries.iter().find(|e| e.name == "Phive/ContactCollectionSensorParam/Enemy_MoblinClub_ShockWave_AttackAllReceipt.phive__ContactCollectionSensorParam.bgyml").unwrap();
+        let cc_y: By = By::parse(&cc.data).unwrap();
+        assert_eq!(cc_y.root.get("LayerHitMask").and_then(Nd::as_str), Some("AttackAllReceipt"));
+        let cs: &Entry = sw.entries.iter().find(|e| e.name == "Phive/ControllerSetParam/Enemy_MoblinClub_ShockWave.phive__ControllerSetParam.bgyml").unwrap();
+        let cs_y: By = By::parse(&cs.data).unwrap();
+        let fp: Option<&str> = cs_y.root.get("CColSensorNamePathAry").and_then(Nd::as_arr).and_then(|a| a.first()).and_then(|m| m.get("FilePath")).and_then(Nd::as_str);
+        assert_eq!(fp, Some("Work/Phive/ContactCollectionSensorParam/Enemy_MoblinClub_ShockWave_AttackAllReceipt.phive__ContactCollectionSensorParam.gyml"));
+    }
 }
