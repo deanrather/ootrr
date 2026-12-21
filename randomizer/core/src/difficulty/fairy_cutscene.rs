@@ -499,6 +499,10 @@ pub fn patch_gameover_flow(raw: &[u8]) -> Res<Vec<u8>> {
     let (ca, cm): (u16, u16) = find_actor_action(f, CAMERA, MOVE_CAM)?;
     let (sa, sw): (u16, u16) = find_actor_action(f, SYSTEM, WAIT)?;
     let (fa, fpart): (u16, u16) = flows::action(f, REVIVAL_ACTOR, "EventTriggerParticipateEvent")?;
+    if let Some(params) = f.actors[fa as usize].params.as_mut() {
+        set_item(params, "EventMemberCreateMethod", Val::Int(2));
+        set_item(params, "IsBindNearestActor", Val::Bool(TRUE));
+    }
     let cam_params: Cont = clone_cam_params(f)?;
     let hold: u16 = f.push(
         format!("{MARK}Hold"),
@@ -693,6 +697,10 @@ mod tests {
             _ => panic!("Clear must be an Action"),
         };
         assert_eq!(fl.actors[da_i as usize].actions[act_i as usize], "EventTriggerSetGameDataBool");
+        let fairy_actor: &crate::bfevfl::Actor = fl.actors.iter().find(|a| a.name == REVIVAL_ACTOR).unwrap();
+        let fp: &Cont = fairy_actor.params.as_ref().unwrap();
+        assert_eq!(fp.get("EventMemberCreateMethod"), Some(&Val::Int(2)));
+        assert_eq!(fp.get("IsBindNearestActor"), Some(&Val::Bool(TRUE)));
         let mut rst: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();
         for o in &outs {
             crate::staging::grow_out(&mut rf, &mut rst, o).unwrap();
