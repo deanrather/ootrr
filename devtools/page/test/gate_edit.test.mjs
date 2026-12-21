@@ -2572,3 +2572,42 @@ test("41. feat: Gate Inspector Unreal-style layout, twin diff badge, clickable g
   assert.equal(ctx.gedHandle(100, 100), null, "gedHandle returns null in Edit guards mode");
   ctx.GED.mg = "";
 });
+
+test("42. bug: wall panel count round-trips over all 360 angles, wall ground-snap flattens w[1].y, and Sync sends unset for cleared cameras/playtest", async () => {
+  const srv = makeServer({ placements: [], gates: {} });
+  const ctx = loadApp(srv.fetch, { pickGround: () => [0, 12.5, 0] });
+  for (let deg = 0; deg < 360; deg++) {
+    const rad = deg * Math.PI / 180;
+    const base = [[10, 5, 10], [10 + Math.sin(rad) * 4, 5, 10 + Math.cos(rad) * 4]];
+    for (let n = 1; n <= 10; n++) {
+      const w = ctx.gedWallWithPanels(base, n);
+      assert.equal(ctx.gedWallPanels(w), n, `angle=${deg} n=${n} round-trips cleanly`);
+    }
+  }
+  const childRec = {
+    source: "extra", setting: "enemy_gates", map: "HyruleField",
+    opens: { exits: ["Hyrule Field -> Lon Lon Ranch"], locations: [], entries: [] },
+    watches: [{ placement: "extra/hand/a1", reads: ["Dead", "Logic_Alive"], counted: true }],
+    targets: [{ kind: "wall", style: "enemy_counter", name: "Lon Lon", map: "HyruleField_Child", walls: [[[0, 10, 0], [3.98, 8, 0]]], sink: 0, radius: 4, loose: [], scale: 1, closed_forest_only: false, spot: [2, 10, 2] }],
+    locks: [],
+    can_have: { enemies: { guard_kind: "Enemy_Stalfos", more_kind: null, zone: { center: [2, 10, 2], half: [5, 5], height: 8, yaw: 0 } } },
+    can_be_used: true, cannot_be_used_reason: null,
+  };
+  const adultRec = JSON.parse(JSON.stringify(childRec));
+  adultRec.targets[0].map = "HyruleField_Adult";
+  adultRec.cameras = { trigger: { pos: [1, 2, 3], yaw: 0, pitch: 0 } };
+  adultRec.playtest = { pos: [4, 5, 6], yaw: 90 };
+  srv.state.gates = { "extra/gate_20": childRec, "extra/gate_30": adultRec };
+  ctx.S.maps = [{ name: "HyruleField_Child" }, { name: "HyruleField_Adult" }];
+  ctx.S.map = { name: "HyruleField_Child" };
+  ctx.EM.name = "HyruleField_Child";
+  ctx.EM.open = true;
+  ctx.GED.ver = "gv1";
+  ctx.GED.revs = { "extra/gate_20": "r1", "extra/gate_30": "r1" };
+  ctx.GED.recs = { "extra/gate_20": childRec, "extra/gate_30": adultRec };
+  ctx.EM.gates = [ctx.gedRow("extra/gate_20", childRec)];
+  ctx.EM.gsel = "extra/gate_20";
+  await ctx.gedCopyToAge(ctx.EM.gates[0]);
+  assert.equal("cameras" in srv.state.gates["extra/gate_30"], false, "Sync clears cameras via unset");
+  assert.equal("playtest" in srv.state.gates["extra/gate_30"], false, "Sync clears playtest via unset");
+});

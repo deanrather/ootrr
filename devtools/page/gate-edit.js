@@ -625,7 +625,7 @@ function gedWallWithPanels(w, panels) {
   const dx = w[1][0] - w[0][0], dz = w[1][2] - w[0][2];
   const len = Math.hypot(dx, dz) || 1;
   const ux = dx / len, uz = dz / len;
-  const dist = n * 4.0;
+  const dist = n * 4.0 - 0.02;
   return [
     w[0].slice(),
     [gedR(w[0][0] + ux * dist), w[0][1], gedR(w[0][2] + uz * dist)],
@@ -669,17 +669,18 @@ function gedHandle(x, y) {
   const camHit = gedHitCamera(F, gt, x, y);
   if (camHit) return camHit;
   const pt = gedPlaytestOf(gt);
+  const hadCustomPt = !!(gt.playtest && Array.isArray(gt.playtest.pos));
   if (pt && GED.ptSel === gt.id) {
     const gh = gizmoHit(F, pt.pos, x, y, { rot: true });
     if (gh) {
       const from = gedCopy(pt);
-      if (gh.part === "ground") return { id: gt.id, playtest: true, mode: "ground", part: "ground", from, moved: false };
+      if (gh.part === "ground") return { id: gt.id, playtest: true, hadCustom: hadCustomPt, mode: "ground", part: "ground", from, moved: false };
       if (gh.part === "xz") {
         const g0 = gedPlaneSafe(x, y, pt.pos[1], pt.pos, 60);
-        if (g0) return { id: gt.id, playtest: true, mode: "xz", part: "xz", from, start: g0, moved: false };
+        return g0 ? { id: gt.id, playtest: true, hadCustom: hadCustomPt, mode: "xz", part: "xz", from, start: g0, moved: false } : null;
       }
-      if (gh.part === "yaw") return { id: gt.id, playtest: true, mode: "turn", part: "yaw", from, a0: gizmoRingAngle(F, pt.pos, x, y), moved: false };
-      return { id: gt.id, playtest: true, mode: "axis", part: gh.part, axis: gh.vec, from, t0: gizmoAxisT(F, pt.pos, gh.vec, x, y), moved: false };
+      if (gh.part === "yaw") return { id: gt.id, playtest: true, hadCustom: hadCustomPt, mode: "turn", part: "yaw", from, a0: gizmoRingAngle(F, pt.pos, x, y), moved: false };
+      return { id: gt.id, playtest: true, hadCustom: hadCustomPt, mode: "axis", part: gh.part, axis: gh.vec, from, t0: gizmoAxisT(F, pt.pos, gh.vec, x, y), moved: false };
     }
   }
   if (pt) {
@@ -689,11 +690,11 @@ function gedHandle(x, y) {
     const d2 = ptop ? Math.hypot(ptop[0] - x, ptop[1] - y) : 1e9;
     if (Math.min(d1, d2) < 12 * devicePixelRatio) {
       if (GED.ptSel !== gt.id) {
-        return { id: gt.id, playtest: true, mode: "select", part: "select", from: gedCopy(pt), moved: false };
+        return { id: gt.id, playtest: true, hadCustom: hadCustomPt, mode: "select", part: "select", from: gedCopy(pt), moved: false };
       }
       const g0 = gedPlaneSafe(x, y, pt.pos[1], pt.pos, 40);
-      if (!g0) return { id: gt.id, playtest: true, mode: "select", part: "select", from: gedCopy(pt), moved: false };
-      return { id: gt.id, playtest: true, mode: "xz", part: "xz", from: gedCopy(pt), start: g0, moved: false };
+      if (!g0) return { id: gt.id, playtest: true, hadCustom: hadCustomPt, mode: "select", part: "select", from: gedCopy(pt), moved: false };
+      return { id: gt.id, playtest: true, hadCustom: hadCustomPt, mode: "xz", part: "xz", from: gedCopy(pt), start: g0, moved: false };
     }
   }
   const ws = gedWallSelValid(gt);
@@ -704,7 +705,7 @@ function gedHandle(x, y) {
       if (gh.part === "ground") return { id: gt.id, wi: ws.wi, end: 0, mode: "ground", part: "ground", from: gedCopy(gt.walls), moved: false };
       if (gh.part === "xz") {
         const g0 = gedPlaneSafe(x, y, wpt[1], wpt, 80);
-        if (g0) return { id: gt.id, wi: ws.wi, end: 0, mode: "xz", part: "xz", from: gedCopy(gt.walls), start: g0, moved: false };
+        return g0 ? { id: gt.id, wi: ws.wi, end: 0, mode: "xz", part: "xz", from: gedCopy(gt.walls), start: g0, moved: false } : null;
       }
       if (gh.part === "yaw") {
         return { id: gt.id, wi: ws.wi, end: 0, mode: "turn", part: "yaw", from: gedCopy(gt.walls), a0: gizmoRingAngle(F, wpt, x, y), moved: false };
@@ -750,8 +751,8 @@ function gedHandle(x, y) {
   if (gh) {
     if (gh.part === "ground") return { ...base, mode: "ground", part: "ground" };
     if (gh.part === "xz") {
-      const g0 = gedPlane(x, y, z.center[1]);
-      if (g0) return { ...base, mode: "move", part: "xz", start: g0 };
+      const g0 = gedPlaneSafe(x, y, z.center[1], z.center, 80);
+      return g0 ? { ...base, mode: "move", part: "xz", start: g0 } : null;
     }
     if (gh.part === "yaw") {
       return { ...base, mode: "turn", part: "yaw", a0: gizmoRingAngle(F, z.center, x, y) };
@@ -801,7 +802,7 @@ function gedRestoreDrag() {
   if (!dr) return null;
   const gt = gedAllGates().find(g => g.id === dr.id) || EM.gates.find(g => g.id === dr.id);
   if (gt && dr.from) {
-    if (dr.playtest) gt.playtest = gedCopy(dr.from);
+    if (dr.playtest) gt.playtest = dr.hadCustom ? gedCopy(dr.from) : null;
     else if (dr.zone) gt.zone = gedCopy(dr.from);
     else gt.walls = gedCopy(dr.from);
   }
@@ -896,13 +897,13 @@ function gedMove() {
     dr.moved = true;
   } else if (dr && dr.mode === "turn") {
     const gt = EM.gates.find(g => g.id === dr.id); if (!gt) return;
-    const w0 = dr.from[dr.wi][0], w1 = dr.from[dr.wi][1];
+    const w0 = dr.from[dr.wi][0];
     const ang = gizmoRingAngle(frame(), w0, m[0], m[1]);
     if (ang === null || typeof dr.a0 !== "number") return;
     const baseYaw = gedWallAngle(dr.from[dr.wi]);
     let yaw = baseYaw + (ang - dr.a0);
     if (GED.shift) yaw = Math.round(yaw / (Math.PI / 12)) * (Math.PI / 12);
-    const len = Math.max(0.5, Math.hypot(w1[0] - w0[0], w1[2] - w0[2]));
+    const len = gedWallPanels(dr.from[dr.wi]) * 4.0 - 0.02;
     gt.walls[dr.wi][0] = w0.slice();
     gt.walls[dr.wi][1] = [gedR(w0[0] + Math.sin(yaw) * len), w0[1], gedR(w0[2] + Math.cos(yaw) * len)];
     dr.moved = true; dr.yaw = yaw;
@@ -916,6 +917,7 @@ function gedMove() {
     const ux = dx / baseLen, uz = dz / baseLen;
     const proj = (g[0] - w0[0]) * ux + (g[2] - w0[2]) * uz;
     const panels = Math.max(1, Math.min(30, Math.round(proj / 4.0)));
+    if (panels === gedWallPanels(dr.from[dr.wi])) return;
     gt.walls[dr.wi] = gedWallWithPanels(dr.from[dr.wi], panels);
     dr.moved = true; dr.panels = panels;
   } else if (dr) {
@@ -947,22 +949,12 @@ function gedSnapEntityToGround(h) {
     return;
   }
   const ws = gedCopy(h.from);
-  if (h.end === "mid") {
-    let any = false;
-    for (const e of [0, 1]) {
-      const p = ws[h.wi][e], hit = gedSnapGround(p[0], p[2], p[1], true);
-      if (hit) { ws[h.wi][e] = gedPoint(hit); any = true; }
-    }
-    if (!any) { gedToast("No ground found beneath wall."); return; }
-    gt.walls = ws;
-    gedRun(gt.id, { walls: ws }, `snapped wall ${h.wi + 1} to ground`);
-  } else {
-    const p = ws[h.wi][h.end], hit = gedSnapGround(p[0], p[2], p[1], true);
-    if (!hit) { gedToast("No ground found beneath wall end."); return; }
-    ws[h.wi][h.end] = gedPoint(hit);
-    gt.walls = ws;
-    gedRun(gt.id, { walls: ws }, `snapped ${h.end ? "far" : "near"} end of wall ${h.wi + 1} to ground`);
-  }
+  const p = ws[h.wi][0], hit = gedSnapGround(p[0], p[2], p[1], true);
+  if (!hit) { gedToast("No ground found beneath wall."); return; }
+  ws[h.wi][0] = gedPoint(hit);
+  ws[h.wi][1][1] = ws[h.wi][0][1];
+  gt.walls = ws;
+  gedRun(gt.id, { walls: ws }, `snapped wall ${h.wi + 1} to ground`);
 }
 function gedJumpToCamera(view, label) {
   if (!view || !Array.isArray(view.pos) || typeof S === "undefined") return;
@@ -1086,7 +1078,7 @@ window.addEventListener("keydown", e => {
   }
   if (GED.drag) {
     const dr = gedRestoreDrag();
-    GED.msg = dr.zone ? "Zone change cancelled." : "Wall change cancelled.";
+    GED.msg = dr.playtest ? "Playtest change cancelled." : dr.zone ? "Zone change cancelled." : "Wall change cancelled.";
     emInfo(); gedHudShow(); touch();
     e.stopImmediatePropagation();
     return;
@@ -1481,12 +1473,12 @@ function gedDraw(F, g) {
     if (gt.cameras.trigger) gedDrawCamera(F, g, gt.cameras.trigger, "Trigger cam", "#fb923c", hv && hv.cam === "trigger");
     if (gt.cameras.unlock) gedDrawCamera(F, g, gt.cameras.unlock, "Unlock cam", "#22d3ee", hv && hv.cam === "unlock");
   }
-  gedDrawPlaytest(F, g, gt, dr, hv);
+  const zoneLocked = GED.mg === gt.id || (typeof emPlacing === "function" && emPlacing());
+  if (!zoneLocked) gedDrawPlaytest(F, g, gt, dr, hv);
   if (gt.chest && gt.chest.pos) {
     const p = project(F, gt.chest.pos);
     if (p) gedDot(g, p, 8, GED_CHEST, true);
   }
-  const zoneLocked = GED.mg === gt.id || (typeof emPlacing === "function" && emPlacing());
   if (gt.zone && GED.recs[gt.id] && !zoneLocked) {
     emZone(gt.zone).forEach((c, i) => {
       const p = project(F, c); if (!p) return;
@@ -1533,7 +1525,7 @@ function gedDraw(F, g) {
       g.beginPath(); g.arc(p1[0], p1[1], r, 0, Math.PI * 2); g.fill(); g.stroke();
     }
   });
-  if (ws && GED.recs[gt.id]) {
+  if (ws && GED.recs[gt.id] && !zoneLocked) {
     const pt = gedWallSelPos(gt, ws);
     const w = gt.walls[ws.wi];
     gizmoDraw(F, g, pt, {
@@ -2450,10 +2442,6 @@ function gedWireDelete(b, gt, isChest) {
   });
 }
 
-function gedCameraControls(gt, box) {
-  // Cameras are now integrated into Playtest & Cameras section in gedTryControls.
-}
-
 function gedChestControls(gt, box) {
   const rec = GED.recs[gt.id], c = gedChest(rec) || {};
   const loc = (rec.opens && Array.isArray(rec.opens.locations) && rec.opens.locations[0]) || c.name || "";
@@ -2571,13 +2559,15 @@ async function gedCopyToAge(gt) {
       if (srcEz.zone !== undefined) next.can_have.enemies.zone = gedCopy(srcEz.zone);
       if (rec.cameras !== undefined) next.cameras = gedCopy(rec.cameras); else delete next.cameras;
       if (rec.playtest !== undefined) next.playtest = gedCopy(rec.playtest); else delete next.playtest;
-      if (rec.opens !== undefined) next.opens = gedCopy(rec.opens);
       const hasWatches = Array.isArray(next.watches) && next.watches.length > 0;
       if (hasWatches) {
         next.can_be_used = !gedIsUnused(rec);
         next.cannot_be_used_reason = rec.cannot_be_used_reason ?? null;
       }
-      const upd = await post("/api/gates/edit", { op: "update", id: existingId, version: gj.version, rev: gj.revs[existingId], record: next });
+      const unset = ["cameras", "playtest"].filter(k => k in twinRec && !(k in next));
+      const payload = { op: "update", id: existingId, version: gj.version, rev: gj.revs[existingId], record: next };
+      if (unset.length) payload.unset = unset;
+      const upd = await post("/api/gates/edit", payload);
       GED.ver = upd.version; GED.revs[existingId] = upd.rev; GED.recs[existingId] = upd.record;
       undoPush(`synced ${gt.id} to ${existingId} (${twin.age})`, [{ kind: "gate", map: base, id: existingId, before, after: gedWallParts(upd.record), rev: upd.rev }]);
       GED.msg = `Synced ${gt.id.replace("extra/", "")} to ${existingId.replace("extra/", "")} (${twin.to}).`;

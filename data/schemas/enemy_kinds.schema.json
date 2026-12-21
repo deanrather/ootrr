@@ -124,6 +124,7 @@
       "allOf": [
         { "if": { "properties": { "soul_exempt": { "const": true } }, "required": ["soul_exempt"] }, "then": { "required": ["soul_exempt_reason"] } },
         { "if": { "properties": { "can_be_hand_placed": { "const": false } } }, "then": { "required": ["cannot_be_placed_reason"] } },
+        { "if": { "properties": { "can_guard": { "const": false } }, "required": ["can_guard"] }, "then": { "properties": { "cannot_guard_reason": { "type": "string", "minLength": 1 } }, "required": ["cannot_guard_reason"] } },
         { "if": { "properties": { "can_be_randomly_placed": { "const": true } } }, "then": { "properties": { "can_be_hand_placed": { "const": true } } } },
         { "if": { "properties": { "enters_voids": { "type": "boolean" } } }, "then": { "required": ["enters_voids_note"] } },
         { "if": { "properties": { "enters_water": { "type": "boolean" } }, "required": ["enters_water"] }, "then": { "required": ["enters_water_note"] } },

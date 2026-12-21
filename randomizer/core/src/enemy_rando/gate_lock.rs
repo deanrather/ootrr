@@ -77,7 +77,6 @@ pub enum Why {
     OtherRoom,
     NoKillRule,
     NothingBeatsIt,
-    NotBySword,
     GuardsFixed,
     OpensNothing,
 }
@@ -100,7 +99,6 @@ pub const WHYS: &[(Why, &str, u8, &str)] = &[
     (Why::OtherRoom, "other_room", 5, "a guard stands in another dungeon room than the chest"),
     (Why::NoKillRule, "no_kill_rule", 5, "a guard's kind has no kill rule"),
     (Why::NothingBeatsIt, "nothing_beats_it", 5, "Link at that map's age has nothing that beats a guard"),
-    (Why::NotBySword, "not_by_sword", 5, "a guard at a shut-in gate does not die to the Kokiri Sword"),
     (Why::GuardsFixed, "guards_fixed", 6, "can_be_swapped is false"),
     (Why::OpensNothing, "opens_nothing", 7, "it is not held and opens nothing"),
 ];
@@ -150,10 +148,6 @@ fn beats(k: &Ek, age: Age) -> bool {
     };
     let has = |i: usize| ws.contains(&WEAPONS[i].0);
     (0..WEAPONS.len()).any(|i| has(i) && WEAPONS[i].1(&k.dies_by) == Some(true)) || pairs(&[k]).iter().any(|p| p.iter().all(|i| has(*i)))
-}
-
-fn dies_to_sword(k: &Ek) -> bool {
-    WEAPONS.iter().any(|w| w.0 == SWORD && w.1(&k.dies_by) == Some(true))
 }
 
 pub fn guard_kinds(d: &Data, g: &Gate, l: &Lock) -> Vec<(String, Option<i64>)> {
@@ -490,7 +484,7 @@ mod tests {
     }
 
     #[test]
-    fn feat_a_lock_asks_for_what_kills_its_picked_guards_and_a_shut_in_gate_asks_nothing() {
+    fn feat_a_lock_asks_for_what_kills_its_picked_guards() {
         let d: &Data = crate::enemy_rando::data::data().unwrap();
         let g: &Gate = d.gate("extra/gate_15").unwrap();
         let l: &Lock = pick(d, g).unwrap();

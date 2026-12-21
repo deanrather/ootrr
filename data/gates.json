@@ -2602,7 +2602,7 @@
     ],
     "can_have": {},
     "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs fixing: every guard is kept for its own reason: A Poe sister, goes with the Forest Temple pictures, A ghost in a Forest Temple picture, not an enemy",
+    "cannot_be_swapped_reason": "every guard is kept for its own reason: A Poe sister, goes with the Forest Temple pictures, A ghost in a Forest Temple picture, not an enemy",
     "challenge": null,
     "special": null
   },
@@ -3032,7 +3032,7 @@
     ],
     "can_have": {},
     "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs fixing: every guard is kept for its own reason: Guards a carpenter, story reasons",
+    "cannot_be_swapped_reason": "every guard is kept for its own reason: Guards a carpenter, story reasons",
     "challenge": null,
     "special": null
   },
@@ -3118,7 +3118,7 @@
     ],
     "can_have": {},
     "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs fixing: every guard is kept for its own reason: Guards a carpenter, story reasons",
+    "cannot_be_swapped_reason": "every guard is kept for its own reason: Guards a carpenter, story reasons",
     "challenge": null,
     "special": null
   },
@@ -3204,7 +3204,7 @@
     ],
     "can_have": {},
     "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs fixing: every guard is kept for its own reason: Guards a carpenter, story reasons",
+    "cannot_be_swapped_reason": "every guard is kept for its own reason: Guards a carpenter, story reasons",
     "challenge": null,
     "special": null
   },
@@ -3290,7 +3290,7 @@
     ],
     "can_have": {},
     "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs fixing: every guard is kept for its own reason: Guards a carpenter, story reasons",
+    "cannot_be_swapped_reason": "every guard is kept for its own reason: Guards a carpenter, story reasons",
     "challenge": null,
     "special": null
   },
@@ -12138,7 +12138,7 @@
     ],
     "can_have": {},
     "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs fixing: every guard is kept for its own reason: A fake door, not an enemy",
+    "cannot_be_swapped_reason": "every guard is kept for its own reason: A fake door, not an enemy",
     "challenge": null,
     "special": null
   },
@@ -12300,7 +12300,7 @@
     ],
     "can_have": {},
     "can_be_swapped": false,
-    "cannot_be_swapped_reason": "needs fixing: every guard is kept for its own reason: Nabooru's Iron Knuckle, story reasons",
+    "cannot_be_swapped_reason": "every guard is kept for its own reason: Nabooru's Iron Knuckle, story reasons",
     "challenge": null,
     "special": null
   },
@@ -12942,14 +12942,14 @@
         "walls": [
           [
             [
-              -8.13,
+              -8.9,
               114.46,
-              -82.57
+              -82.56
             ],
             [
-              -5.68,
+              -6.45,
               114.46,
-              -82.61
+              -82.6
             ]
           ]
         ],
@@ -12967,13 +12967,104 @@
         "more_kind": null,
         "zone": {
           "center": [
-            -7.54,
+            -7.58,
             103.81,
-            -56.81
+            -58.16
           ],
           "half": [
             3.82,
             1.07
+          ],
+          "height": 8.0,
+          "yaw": -0.02
+        }
+      }
+    },
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
+    "challenge": null,
+    "special": null,
+    "beyond_dungeon_door": true,
+    "can_be_used": true,
+    "cannot_be_used_reason": null
+  },
+  "extra/gate_02": {
+    "source": "extra",
+    "setting": "enemy_gates",
+    "map": "DeathMountainTrail",
+    "room": null,
+    "module": null,
+    "timed": false,
+    "opens": {
+      "locations": [
+        "DMT GS Bean Patch"
+      ],
+      "exits": [
+        "Kak Behind Gate -> Death Mountain",
+        "Death Mountain -> Dodongos Cavern Beginning",
+        "Death Mountain -> DMT Storms Grotto"
+      ],
+      "entries": []
+    },
+    "watches": [
+      {
+        "placement": "extra/gate/02/0",
+        "reads": [
+          "Dead",
+          "Logic_Alive"
+        ],
+        "counted": true
+      },
+      {
+        "placement": "extra/hand/bc73028cc4225622",
+        "reads": [
+          "Dead",
+          "Logic_Alive"
+        ],
+        "counted": true
+      }
+    ],
+    "targets": [
+      {
+        "kind": "wall",
+        "style": "enemy_barrier_08",
+        "name": "DMT Lowwer",
+        "map": "DeathMountainTrail_Child",
+        "walls": [
+          [
+            [
+              -54.36,
+              106.61,
+              -2.84
+            ],
+            [
+              -48.49,
+              106.61,
+              -0.12
+            ]
+          ]
+        ],
+        "sink": 0.0,
+        "radius": 10.0,
+        "loose": [],
+        "scale": 1.0,
+        "closed_forest_only": false
+      }
+    ],
+    "locks": [],
+    "can_have": {
+      "enemies": {
+        "guard_kind": "Enemy_C_Dodongo",
+        "more_kind": null,
+        "zone": {
+          "center": [
+            -53.66,
+            104.8,
+            5.08
+          ],
+          "half": [
+            6.32,
+            0.69
           ],
           "height": 8.0,
           "yaw": 0.0
@@ -12988,113 +13079,6 @@
     "can_be_used": true,
     "cannot_be_used_reason": null
   },
-  "extra/gate_02": {
-  "source": "extra",
-  "setting": "enemy_gates",
-  "map": "DeathMountainTrail",
-  "room": null,
-  "module": null,
-  "timed": false,
-  "opens": {
-   "locations": [
-    "DMT GS Bean Patch"
-   ],
-   "exits": [
-    "Kak Behind Gate -> Death Mountain",
-    "Death Mountain -> Dodongos Cavern Beginning",
-    "Death Mountain -> DMT Storms Grotto"
-   ],
-   "entries": []
-  },
-  "watches": [
-   {
-    "placement": "extra/gate/02/0",
-    "reads": [
-     "Dead",
-     "Logic_Alive"
-    ],
-    "counted": true
-   },
-   {
-    "placement": "extra/hand/bc73028cc4225622",
-    "reads": [
-     "Dead",
-     "Logic_Alive"
-    ],
-    "counted": true
-   },
-   {
-    "placement": "8add6f0553f419f3",
-    "reads": [
-     "Dead",
-     "Logic_Alive"
-    ],
-    "counted": true
-   },
-   {
-    "placement": "1c14d73d90a28b79",
-    "reads": [
-     "Dead",
-     "Logic_Alive"
-    ],
-    "counted": true
-   }
-  ],
-  "targets": [
-   {
-    "kind": "wall",
-    "style": "enemy_barrier_08",
-    "name": "DMT Lowwer",
-    "map": "DeathMountainTrail_Child",
-    "walls": [
-     [
-      [
-       -53.67,
-       107.73,
-       -2.52
-      ],
-      [
-       -47.8,
-       108.41,
-       0.2
-      ]
-     ]
-    ],
-    "sink": 0.0,
-    "radius": 10.0,
-    "loose": [],
-    "scale": 1.0,
-    "closed_forest_only": false
-   }
-  ],
-  "locks": [],
-  "can_have": {
-   "enemies": {
-    "guard_kind": "Enemy_C_Dodongo",
-    "more_kind": null,
-    "zone": {
-     "center": [
-      -53.66,
-      104.8,
-      5.08
-     ],
-     "half": [
-      6.32,
-      0.69
-     ],
-     "height": 8.0,
-     "yaw": 0.0
-    }
-   }
-  },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null,
-  "challenge": null,
-  "special": null,
-  "beyond_dungeon_door": true,
-  "can_be_used": true,
-  "cannot_be_used_reason": null
- },
   "extra/gate_03": {
     "source": "extra",
     "setting": "enemy_gates",
@@ -13128,14 +13112,14 @@
         "walls": [
           [
             [
-              -60.62,
-              100.11,
-              -8.67
+              -60.5,
+              99.85,
+              -8.73
             ],
             [
-              -64.0,
+              -63.88,
               99.85,
-              -7.09
+              -7.15
             ]
           ]
         ],
@@ -13153,16 +13137,16 @@
         "more_kind": null,
         "zone": {
           "center": [
-            -62.565,
-            98.902,
-            -14.559
+            -65.07,
+            97.73,
+            -18.5
           ],
           "half": [
-            2.0,
-            2.0
+            10.39,
+            0.5
           ],
           "height": 8.0,
-          "yaw": 0.0
+          "yaw": 1.36
         }
       }
     },
@@ -13214,14 +13198,14 @@
         "walls": [
           [
             [
-              -26.49,
+              -26.63,
               107.5,
-              -24.12
+              -23.96
             ],
             [
-              -24.21,
-              107.72,
-              -26.87
+              -24.35,
+              107.5,
+              -26.71
             ]
           ]
         ],
@@ -13239,16 +13223,16 @@
         "more_kind": null,
         "zone": {
           "center": [
-            -20.92,
-            105.01,
-            -21.07
+            -22.13,
+            103.73,
+            -21.95
           ],
           "half": [
-            2.92,
-            1.87
+            4.56,
+            0.5
           ],
           "height": 8.0,
-          "yaw": 0.55
+          "yaw": 0.56
         }
       }
     },
@@ -13256,7 +13240,6 @@
     "cannot_be_swapped_reason": null,
     "challenge": null,
     "special": null,
-    "shut_in": false,
     "can_be_used": true,
     "cannot_be_used_reason": null
   },
@@ -13309,14 +13292,14 @@
         "walls": [
           [
             [
-              61.43,
-              108.87,
-              -21.08
+              61.5,
+              108.64,
+              -21.85
             ],
             [
-              60.85,
+              60.92,
               108.64,
-              -14.65
+              -15.42
             ]
           ]
         ],
@@ -13355,196 +13338,223 @@
     "cannot_be_used_reason": null
   },
   "extra/gate_06": {
-  "source": "extra",
-  "setting": "enemy_gates",
-  "map": "KokiriForest",
-  "room": null,
-  "module": null,
-  "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [
-    "Kokiri Forest -> KF Outside Deku Tree"
-   ],
-   "entries": []
-  },
-  "watches": [
-   {
-    "placement": "2aeff97ee0b5388c",
-    "reads": [
-     "Dead",
-     "Logic_Alive"
-    ],
-    "counted": true
-   },
-   {
-    "placement": "fc29187ae9e8945e",
-    "reads": [
-     "Dead",
-     "Logic_Alive"
-    ],
-    "counted": true
-   },
-   {
-    "placement": "dceee037348031ea",
-    "reads": [
-     "Dead",
-     "Logic_Alive"
-    ],
-    "counted": true
-   }
-  ],
-  "targets": [
-   {
-    "kind": "wall",
-    "style": "enemy_barrier_08",
-    "name": "the path from Kokiri Forest to the Deku Tree",
-    "map": "KokiriForest_Child",
-    "walls": [
-     [
-      [
-       45.09,
-       113.77,
-       -26.27
+    "source": "extra",
+    "setting": "enemy_gates",
+    "map": "KokiriForest",
+    "room": null,
+    "module": null,
+    "timed": false,
+    "opens": {
+      "locations": [],
+      "exits": [
+        "Kokiri Forest -> KF Outside Deku Tree"
       ],
-      [
-       45.43,
-       112.83,
-       -19.5
-      ]
-     ]
+      "entries": []
+    },
+    "watches": [
+      {
+        "placement": "2aeff97ee0b5388c",
+        "reads": [
+          "Dead",
+          "Logic_Alive"
+        ],
+        "counted": true
+      },
+      {
+        "placement": "fc29187ae9e8945e",
+        "reads": [
+          "Dead",
+          "Logic_Alive"
+        ],
+        "counted": true
+      },
+      {
+        "placement": "dceee037348031ea",
+        "reads": [
+          "Dead",
+          "Logic_Alive"
+        ],
+        "counted": true
+      }
     ],
-    "sink": 0.0,
-    "radius": 10.0,
-    "loose": [],
-    "scale": 1.0,
-    "closed_forest_only": true,
-    "spot": [
-     38.26,
-     113.25,
-     -17.34
-    ]
-   }
-  ],
-  "locks": [],
-  "can_have": {
-   "enemies": {
-    "guard_kind": null,
-    "more_kind": null,
-    "zone": {
-     "center": [
-      37.04,
-      112.25,
-      -13.42
-     ],
-     "half": [
-      0.5,
-      5.07
-     ],
-     "height": 8.0,
-     "yaw": -2.01
-    }
-   }
+    "targets": [
+      {
+        "kind": "wall",
+        "style": "enemy_barrier_08",
+        "name": "the path from Kokiri Forest to the Deku Tree",
+        "map": "KokiriForest_Child",
+        "walls": [
+          [
+            [
+              45.06,
+              112.83,
+              -26.88
+            ],
+            [
+              45.4,
+              112.83,
+              -20.11
+            ]
+          ]
+        ],
+        "sink": 0.0,
+        "radius": 10.0,
+        "loose": [],
+        "scale": 1.0,
+        "closed_forest_only": true,
+        "spot": [
+          38.26,
+          113.25,
+          -17.34
+        ]
+      }
+    ],
+    "locks": [],
+    "can_have": {
+      "enemies": {
+        "guard_kind": null,
+        "more_kind": null,
+        "zone": {
+          "center": [
+            37.04,
+            112.25,
+            -13.42
+          ],
+          "half": [
+            0.5,
+            5.07
+          ],
+          "height": 8.0,
+          "yaw": -2.01
+        }
+      }
+    },
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
+    "challenge": null,
+    "special": null,
+    "beyond_dungeon_door": true,
+    "can_be_used": true,
+    "cannot_be_used_reason": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null,
-  "challenge": null,
-  "special": null,
-  "beyond_dungeon_door": true,
-  "can_be_used": true,
-  "cannot_be_used_reason": null
- },
   "extra/gate_09": {
-  "source": "extra",
-  "setting": "enemy_gates",
-  "map": "LostWood",
-  "room": null,
-  "module": null,
-  "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [
-    "Kokiri Forest -> Lost Woods"
-   ],
-   "entries": []
-  },
-  "watches": [
-   {
-    "placement": "extra/gate/09/0",
-    "reads": [
-     "Dead",
-     "Logic_Alive"
-    ],
-    "counted": true
-   }
-  ],
-  "targets": [
-   {
-    "kind": "wall",
-    "style": "enemy_barrier_08",
-    "name": "the Lost Woods, both doors of the small room",
-    "map": "LostWood_Child",
-    "walls": [
-     [
-      [
-       -4.49,
-       100.3,
-       2.16
+    "source": "extra",
+    "setting": "enemy_gates",
+    "map": "LostWood",
+    "room": null,
+    "module": null,
+    "timed": false,
+    "opens": {
+      "locations": [],
+      "exits": [
+        "Kokiri Forest -> Lost Woods"
       ],
-      [
-       -4.45,
-       100.19,
-       -2.56
-      ]
-     ],
-     [
-      [
-       4.48,
-       100.26,
-       -1.96
-      ],
-      [
-       4.52,
-       100.26,
-       2.08
-      ]
-     ]
+      "entries": []
+    },
+    "watches": [
+      {
+        "placement": "extra/gate/09/0",
+        "reads": [
+          "Dead",
+          "Logic_Alive"
+        ],
+        "counted": true
+      },
+      {
+        "placement": "extra/hand/62306db26b36c392",
+        "reads": [
+          "Dead",
+          "Logic_Alive"
+        ],
+        "counted": true
+      },
+      {
+        "placement": "extra/hand/dca8db071512ef29",
+        "reads": [
+          "Dead",
+          "Logic_Alive"
+        ],
+        "counted": true
+      }
     ],
-    "sink": 0.0,
-    "radius": 10.0,
-    "loose": [],
-    "scale": 1.0,
-    "closed_forest_only": false
-   }
-  ],
-  "locks": [],
-  "can_have": {
-   "enemies": {
-    "guard_kind": "Enemy_Stalfos",
-    "more_kind": null,
-    "zone": {
-     "center": [
-      0.39,
-      98.87,
-      1.05
-     ],
-     "half": [
-      4.77,
-      0.5
-     ],
-     "height": 8.0,
-     "yaw": 0.0
-    }
-   }
+    "targets": [
+      {
+        "kind": "wall",
+        "style": "enemy_barrier_08",
+        "name": "Lost Woods Entrance",
+        "map": "LostWood_Child",
+        "walls": [
+          [
+            [
+              -7.19,
+              100.05,
+              2.18
+            ],
+            [
+              -7.57,
+              100.05,
+              -0.85
+            ]
+          ],
+          [
+            [
+              7.34,
+              99.21,
+              -2.0
+            ],
+            [
+              7.37,
+              99.21,
+              1.63
+            ]
+          ],
+          [
+            [
+              -3.85,
+              99.53,
+              -8.83
+            ],
+            [
+              0.02,
+              99.53,
+              -7.64
+            ]
+          ]
+        ],
+        "sink": 0.0,
+        "radius": 10.0,
+        "loose": [],
+        "scale": 1.0,
+        "closed_forest_only": false
+      }
+    ],
+    "locks": [],
+    "can_have": {
+      "enemies": {
+        "guard_kind": "Enemy_Stalfos",
+        "more_kind": null,
+        "zone": {
+          "center": [
+            -0.01,
+            98.87,
+            2.67
+          ],
+          "half": [
+            7.38,
+            0.5
+          ],
+          "height": 8.0,
+          "yaw": 0.0
+        }
+      }
+    },
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
+    "challenge": null,
+    "special": null,
+    "can_be_used": true,
+    "cannot_be_used_reason": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null,
-  "challenge": null,
-  "special": null,
-  "shut_in": true,
-  "can_be_used": true,
-  "cannot_be_used_reason": null
- },
   "extra/gate_11": {
     "source": "extra",
     "setting": "enemy_gates",
@@ -13578,14 +13588,14 @@
         "walls": [
           [
             [
-              0.65,
+              2.07,
               102.04,
-              52.21
+              52.19
             ],
             [
-              -4.51,
-              102.07,
-              52.27
+              -3.09,
+              102.04,
+              52.25
             ]
           ]
         ],
@@ -13664,14 +13674,14 @@
         "walls": [
           [
             [
-              10.82,
+              10.8,
               98.0,
-              0.76
+              1.11
             ],
             [
-              11.23,
+              11.21,
               98.0,
-              -6.52
+              -6.17
             ]
           ]
         ],
@@ -13742,14 +13752,14 @@
         "walls": [
           [
             [
-              -251.35,
-              136.64,
-              206.06
+              -251.44,
+              135.53,
+              206.42
             ],
             [
-              -246.42,
+              -246.51,
               135.53,
-              187.44
+              187.8
             ]
           ]
         ],
@@ -13820,13 +13830,13 @@
         "walls": [
           [
             [
-              -28.0,
+              -28.25,
               119.35,
               33.0
             ],
             [
-              -16.5,
-              119.4,
+              -16.75,
+              119.35,
               33.0
             ]
           ]
@@ -13930,13 +13940,13 @@
         "walls": [
           [
             [
-              -16.82,
+              -18.41,
               122.28,
               -29.2
             ],
             [
-              -12.0,
-              122.54,
+              -13.59,
+              122.28,
               -29.2
             ]
           ]
@@ -14026,13 +14036,13 @@
           [
             [
               72.35,
-              108.56,
-              0.62
+              108.46,
+              0.48
             ],
             [
               72.35,
               108.46,
-              4.34
+              4.2
             ]
           ]
         ],
@@ -14121,13 +14131,13 @@
           [
             [
               72.35,
-              108.56,
-              0.62
+              108.46,
+              0.48
             ],
             [
               72.35,
               108.46,
-              4.34
+              4.2
             ]
           ]
         ],
@@ -14215,14 +14225,14 @@
         "walls": [
           [
             [
-              -104.13,
-              139.6,
-              371.34
+              -114.89,
+              137.35,
+              391.32
             ],
             [
-              -61.78,
-              139.6,
-              401.59
+              -79.99,
+              137.35,
+              410.87
             ]
           ]
         ],
@@ -14240,16 +14250,16 @@
         "more_kind": null,
         "zone": {
           "center": [
-            -80.6,
-            140.11,
-            374.0
+            -83.55,
+            134.66,
+            391.29
           ],
           "half": [
-            10.0,
-            2.7031195
+            27.47,
+            0.88
           ],
           "height": 8.0,
-          "yaw": 0.0
+          "yaw": -0.59
         }
       }
     },
@@ -14277,7 +14287,7 @@
     },
     "watches": [
       {
-        "placement": "extra/gate/20/0",
+        "placement": "extra/hand/9c6d08caef89d913",
         "reads": [
           "Dead",
           "Logic_Alive"
@@ -14285,15 +14295,7 @@
         "counted": true
       },
       {
-        "placement": "extra/gate/20/1",
-        "reads": [
-          "Dead",
-          "Logic_Alive"
-        ],
-        "counted": true
-      },
-      {
-        "placement": "extra/gate/20/2",
+        "placement": "extra/hand/37c525068d3ce061",
         "reads": [
           "Dead",
           "Logic_Alive"
@@ -14305,19 +14307,19 @@
       {
         "kind": "wall",
         "style": "enemy_barrier_08",
-        "name": "Lon Lon Ranch, the north gate",
+        "name": "Lon Lon Ranch",
         "map": "HyruleField_Child",
         "walls": [
           [
             [
-              -65.5,
-              150.0,
-              183.5
+              -67.68,
+              149.45,
+              182.88
             ],
             [
-              -56.5,
-              150.0,
-              184.5
+              -57.92,
+              150.49,
+              185.16
             ]
           ]
         ],
@@ -14335,16 +14337,16 @@
         "more_kind": null,
         "zone": {
           "center": [
-            -60.5,
-            149.02,
-            168.0
+            -60.56,
+            150.21,
+            178.61
           ],
           "half": [
-            10.0,
-            10.0
+            5.51,
+            4.37
           ],
           "height": 8.0,
-          "yaw": 0.0
+          "yaw": -0.22
         }
       }
     },
@@ -14354,7 +14356,35 @@
     "special": null,
     "beyond_dungeon_door": true,
     "can_be_used": true,
-    "cannot_be_used_reason": null
+    "cannot_be_used_reason": null,
+    "playtest": {
+      "pos": [
+        -58.66,
+        149.92,
+        169.38
+      ],
+      "yaw": 349.98
+    },
+    "cameras": {
+      "trigger": {
+        "pos": [
+          -50.81,
+          158.07,
+          168.39
+        ],
+        "yaw": -3.66,
+        "pitch": -0.28
+      },
+      "unlock": {
+        "pos": [
+          -59.45,
+          158,
+          165.39
+        ],
+        "yaw": -3.18,
+        "pitch": -0.27
+      }
+    }
   },
   "extra/gate_21": {
     "source": "extra",
@@ -14364,13 +14394,26 @@
     "module": null,
     "timed": false,
     "opens": {
-      "locations": [],
-      "exits": [],
+      "locations": [
+        "LH GS Bean Patch",
+        "LH GS Lab Wall"
+      ],
+      "exits": [
+        "Lake Hylia -> LH Lab"
+      ],
       "entries": []
     },
     "watches": [
       {
         "placement": "extra/gate/21/0",
+        "reads": [
+          "Dead",
+          "Logic_Alive"
+        ],
+        "counted": true
+      },
+      {
+        "placement": "extra/hand/36352dc23abe106f",
         "reads": [
           "Dead",
           "Logic_Alive"
@@ -14387,41 +14430,20 @@
         "walls": [
           [
             [
-              -168.3,
-              137.6,
-              428.0
+              -165.04,
+              137.12,
+              433.21
             ],
             [
-              -158.6,
-              137.3,
-              428.0
+              -169.05,
+              137.66,
+              428.97
             ]
           ]
         ],
         "sink": 0.0,
         "radius": 10.0,
-        "loose": [
-          [
-            -157.0,
-            139.0,
-            419.0
-          ],
-          [
-            -157.0,
-            139.0,
-            423.5
-          ],
-          [
-            -164.0,
-            139.5,
-            418.0
-          ],
-          [
-            -160.0,
-            140.5,
-            424.0
-          ]
-        ],
+        "loose": [],
         "scale": 1.0,
         "closed_forest_only": false
       }
@@ -14433,16 +14455,16 @@
         "more_kind": null,
         "zone": {
           "center": [
-            -161.0,
+            -161.99,
             136.05,
-            419.5
+            426.72
           ],
           "half": [
-            10.0,
-            5.0
+            5.71,
+            0.58
           ],
           "height": 8.0,
-          "yaw": 0.0
+          "yaw": -0.39
         }
       }
     },
@@ -14451,8 +14473,36 @@
     "challenge": null,
     "special": null,
     "beyond_dungeon_door": true,
-    "can_be_used": false,
-    "cannot_be_used_reason": "held out of build"
+    "can_be_used": true,
+    "cannot_be_used_reason": null,
+    "playtest": {
+      "pos": [
+        -151.97,
+        136.59,
+        416.07
+      ],
+      "yaw": 294.8
+    },
+    "cameras": {
+      "trigger": {
+        "pos": [
+          -154.25,
+          141.63,
+          425.72
+        ],
+        "yaw": 2.07,
+        "pitch": -0.14
+      },
+      "unlock": {
+        "pos": [
+          -158.2,
+          141.44,
+          418.93
+        ],
+        "yaw": 2.58,
+        "pitch": -0.15
+      }
+    }
   },
   "extra/gate_22": {
     "source": "extra",
@@ -14462,8 +14512,12 @@
     "module": null,
     "timed": false,
     "opens": {
-      "locations": [],
-      "exits": [],
+      "locations": [
+        "LH Freestanding PoH"
+      ],
+      "exits": [
+        "Lake Hylia -> LH Lab"
+      ],
       "entries": []
     },
     "watches": [
@@ -14485,12 +14539,12 @@
         "walls": [
           [
             [
-              -168.3,
-              137.6,
+              -169.45,
+              137.3,
               428.0
             ],
             [
-              -158.6,
+              -159.75,
               137.3,
               428.0
             ]
@@ -14498,28 +14552,7 @@
         ],
         "sink": 0.0,
         "radius": 10.0,
-        "loose": [
-          [
-            -157.0,
-            139.0,
-            419.0
-          ],
-          [
-            -157.0,
-            139.0,
-            423.5
-          ],
-          [
-            -164.0,
-            139.5,
-            418.0
-          ],
-          [
-            -160.0,
-            140.5,
-            424.0
-          ]
-        ],
+        "loose": [],
         "scale": 1.0,
         "closed_forest_only": false
       }
@@ -14544,8 +14577,8 @@
         }
       }
     },
-    "can_be_swapped": false,
-    "cannot_be_swapped_reason": "live FAIL (s128-34): swapped guard Enemy_TorchSlug (a260e26375392dfb) fell ydrop ~51u to y=86.58 under Lake Hylia bridge (y=137.39), keeping barrier locked",
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
     "challenge": null,
     "special": null,
     "beyond_dungeon_door": true,
@@ -14695,94 +14728,409 @@
     "cannot_be_used_reason": null
   },
   "extra/gate_25": {
-  "source": "extra",
-  "setting": "enemy_gates",
-  "map": "DeathMountainTrail",
-  "room": null,
-  "module": null,
-  "timed": false,
-  "opens": {
-   "locations": [],
-   "exits": [
-    "Death Mountain -> Death Mountain Summit"
-   ],
-   "entries": []
-  },
-  "watches": [
-   {
-    "placement": "extra/hand/cf25d326b9b9f10e",
-    "reads": [
-     "Dead",
-     "Logic_Alive"
-    ],
-    "counted": true
-   },
-   {
-    "placement": "extra/hand/795910bb56ba2d44",
-    "reads": [
-     "Dead",
-     "Logic_Alive"
-    ],
-    "counted": true
-   }
-  ],
-  "targets": [
-   {
-    "kind": "wall",
-    "style": "enemy_barrier_08",
-    "name": "DMT Upper",
-    "map": "DeathMountainTrail_Child",
-    "walls": [
-     [
-      [
-       -11.84,
-       156.88,
-       -46.18
+    "source": "extra",
+    "setting": "enemy_gates",
+    "map": "DeathMountainTrail",
+    "room": null,
+    "module": null,
+    "timed": false,
+    "opens": {
+      "locations": [],
+      "exits": [
+        "Death Mountain -> Death Mountain Summit"
       ],
-      [
-       -17.49,
-       156.73,
-       -46.49
-      ]
-     ]
+      "entries": []
+    },
+    "watches": [
+      {
+        "placement": "extra/hand/cf25d326b9b9f10e",
+        "reads": [
+          "Dead",
+          "Logic_Alive"
+        ],
+        "counted": true
+      },
+      {
+        "placement": "extra/hand/795910bb56ba2d44",
+        "reads": [
+          "Dead",
+          "Logic_Alive"
+        ],
+        "counted": true
+      }
     ],
-    "sink": 0.0,
-    "radius": 10.0,
-    "loose": [],
-    "scale": 1.0,
-    "closed_forest_only": false,
-    "spot": [
-     -17.77,
-     153.34,
-     -37.04
-    ]
-   }
-  ],
-  "locks": [],
-  "can_have": {
-   "enemies": {
-    "guard_kind": "Enemy_C_Dodongo",
-    "more_kind": null,
-    "zone": {
-     "center": [
-      -17.69,
-      152.34,
-      -40.54
-     ],
-     "half": [
-      5.89,
-      1.31
-     ],
-     "height": 8.0,
-     "yaw": 0.0
-    }
-   }
+    "targets": [
+      {
+        "kind": "wall",
+        "style": "enemy_barrier_08",
+        "name": "DMT Upper",
+        "map": "DeathMountainTrail_Child",
+        "walls": [
+          [
+            [
+              -10.67,
+              156.73,
+              -46.12
+            ],
+            [
+              -16.32,
+              156.73,
+              -46.43
+            ]
+          ]
+        ],
+        "sink": 0.0,
+        "radius": 10.0,
+        "loose": [],
+        "scale": 1.0,
+        "closed_forest_only": false,
+        "spot": [
+          -17.77,
+          153.34,
+          -37.04
+        ]
+      }
+    ],
+    "locks": [],
+    "can_have": {
+      "enemies": {
+        "guard_kind": "Enemy_C_Dodongo",
+        "more_kind": null,
+        "zone": {
+          "center": [
+            -17.69,
+            152.34,
+            -40.54
+          ],
+          "half": [
+            5.89,
+            1.31
+          ],
+          "height": 8.0,
+          "yaw": 0.0
+        }
+      }
+    },
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
+    "challenge": null,
+    "special": null,
+    "can_be_used": true,
+    "cannot_be_used_reason": null
   },
-  "can_be_swapped": true,
-  "cannot_be_swapped_reason": null,
-  "challenge": null,
-  "special": null,
-  "can_be_used": true,
-  "cannot_be_used_reason": null
- }
+  "extra/gate_26": {
+    "source": "extra",
+    "setting": "enemy_gates",
+    "map": "LostWood",
+    "room": null,
+    "module": null,
+    "timed": false,
+    "opens": {
+      "locations": [],
+      "exits": [
+        "Kokiri Forest -> Lost Woods"
+      ],
+      "entries": []
+    },
+    "watches": [
+      {
+        "placement": "extra/gate/26/0",
+        "reads": [
+          "Dead",
+          "Logic_Alive"
+        ],
+        "counted": true
+      }
+    ],
+    "targets": [
+      {
+        "kind": "wall",
+        "style": "enemy_barrier_08",
+        "name": "Lost Woods Entrance (Adult)",
+        "map": "LostWood_Adult",
+        "walls": [
+          [
+            [
+              -7.19,
+              100.28,
+              2.18
+            ],
+            [
+              -7.57,
+              100.28,
+              -0.85
+            ]
+          ],
+          [
+            [
+              7.34,
+              100.74,
+              -2.0
+            ],
+            [
+              7.37,
+              100.74,
+              1.63
+            ]
+          ],
+          [
+            [
+              -3.85,
+              101.33,
+              -8.83
+            ],
+            [
+              0.02,
+              101.33,
+              -7.64
+            ]
+          ]
+        ],
+        "sink": 0,
+        "radius": 10,
+        "loose": [],
+        "scale": 1,
+        "closed_forest_only": false
+      }
+    ],
+    "locks": [],
+    "can_have": {
+      "enemies": {
+        "guard_kind": "Enemy_Wolfos",
+        "more_kind": null,
+        "zone": {
+          "center": [
+            -0.01,
+            98.87,
+            2.89
+          ],
+          "half": [
+            6.1,
+            0.5
+          ],
+          "height": 8,
+          "yaw": 0
+        }
+      }
+    },
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
+    "challenge": null,
+    "special": null,
+    "can_be_used": true,
+    "cannot_be_used_reason": null
+  },
+  "extra/gate_28": {
+    "source": "extra",
+    "setting": "enemy_gates",
+    "map": "HyruleField",
+    "room": null,
+    "module": null,
+    "timed": false,
+    "opens": {
+      "locations": [
+        "LH GS Bean Patch",
+        "LH GS Lab Wall"
+      ],
+      "exits": [
+        "Lake Hylia -> LH Lab"
+      ],
+      "entries": []
+    },
+    "watches": [
+      {
+        "placement": "extra/gate/28/0",
+        "reads": [
+          "Dead",
+          "Logic_Alive"
+        ],
+        "counted": true
+      },
+      {
+        "placement": "extra/gate/28/1",
+        "reads": [
+          "Dead",
+          "Logic_Alive"
+        ],
+        "counted": true
+      }
+    ],
+    "targets": [
+      {
+        "kind": "wall",
+        "style": "enemy_barrier_08",
+        "name": "Lake Hylia, the bridge by the laboratory",
+        "map": "HyruleField_Adult",
+        "walls": [
+          [
+            [
+              -165.04,
+              137.12,
+              433.21
+            ],
+            [
+              -169.05,
+              137.66,
+              428.97
+            ]
+          ]
+        ],
+        "sink": 0,
+        "radius": 10,
+        "loose": [],
+        "scale": 1,
+        "closed_forest_only": false
+      }
+    ],
+    "locks": [],
+    "can_have": {
+      "enemies": {
+        "guard_kind": "Enemy_LikeLike",
+        "more_kind": null,
+        "zone": {
+          "center": [
+            -161.99,
+            136.05,
+            426.72
+          ],
+          "half": [
+            5.71,
+            0.58
+          ],
+          "height": 8,
+          "yaw": -0.39
+        }
+      }
+    },
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
+    "challenge": null,
+    "special": null,
+    "beyond_dungeon_door": true,
+    "can_be_used": true,
+    "cannot_be_used_reason": null,
+    "playtest": {
+      "pos": [
+        -151.97,
+        136.59,
+        416.07
+      ],
+      "yaw": 294.8
+    },
+    "cameras": {
+      "trigger": {
+        "pos": [
+          -154.25,
+          141.63,
+          425.72
+        ],
+        "yaw": 2.07,
+        "pitch": -0.14
+      },
+      "unlock": {
+        "pos": [
+          -158.2,
+          141.44,
+          418.93
+        ],
+        "yaw": 2.58,
+        "pitch": -0.15
+      }
+    }
+  },
+  "extra/gate_30": {
+    "source": "extra",
+    "setting": "enemy_gates",
+    "map": "HyruleField",
+    "room": null,
+    "module": null,
+    "timed": false,
+    "opens": {
+      "locations": [],
+      "exits": [
+        "Hyrule Field -> Lon Lon Ranch"
+      ],
+      "entries": []
+    },
+    "watches": [
+      {
+        "placement": "extra/gate/30/0",
+        "reads": [
+          "Dead",
+          "Logic_Alive"
+        ],
+        "counted": true
+      },
+      {
+        "placement": "extra/gate/30/1",
+        "reads": [
+          "Dead",
+          "Logic_Alive"
+        ],
+        "counted": true
+      }
+    ],
+    "targets": [
+      {
+        "kind": "wall",
+        "style": "enemy_barrier_08",
+        "name": "Lon Lon Ranch, the north gate",
+        "map": "HyruleField_Adult",
+        "walls": [
+          [
+            [
+              -67.68,
+              149.45,
+              182.88
+            ],
+            [
+              -56.16,
+              153.65,
+              185.27
+            ]
+          ]
+        ],
+        "sink": 0,
+        "radius": 10,
+        "loose": [],
+        "scale": 1,
+        "closed_forest_only": false
+      }
+    ],
+    "locks": [],
+    "can_have": {
+      "enemies": {
+        "guard_kind": "Enemy_Peahat",
+        "more_kind": null,
+        "zone": {
+          "center": [
+            -61.44,
+            150.21,
+            172.76
+          ],
+          "half": [
+            10,
+            10
+          ],
+          "height": 8,
+          "yaw": -0.22
+        }
+      }
+    },
+    "can_be_swapped": true,
+    "cannot_be_swapped_reason": null,
+    "challenge": null,
+    "special": null,
+    "beyond_dungeon_door": true,
+    "can_be_used": true,
+    "cannot_be_used_reason": null,
+    "playtest": {
+      "pos": [
+        -68.31,
+        150.22,
+        192.04
+      ],
+      "yaw": 358.14
+    }
+  }
 }
