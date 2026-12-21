@@ -303,7 +303,7 @@
       "command": null,
       "clips": [],
       "clips_note": "",
-      "tested": false,
+      "tested": true,
       "nodes": [
         { "id": "home", "class": "QueryEnemyGetHomeOrNestPositionAndRotation", "note": "home/nest spawn position" },
         { "id": "self", "class": "QueryActorGetPosition", "note": "his own position, where the distance is measured from" },
@@ -323,7 +323,7 @@
         { "node": "sel", "name": "OutsideRange", "means": "no" }
       ],
       "fields": {
-        "distance": { "node": "sel", "slot": "input", "name": "Range", "type": "f32", "unit": "m", "shown_unit": "m", "default": 6.0, "seen": { "min": 1.0, "max": 20.0, "count": 1, "unit": "m", "note": "distance from HomePos on XZ plane" }, "tried": false }
+        "distance": { "node": "sel", "slot": "input", "name": "Range", "type": "f32", "unit": "m", "shown_unit": "m", "default": 6.0, "seen": { "min": 1.0, "max": 20.0, "count": 1, "unit": "m", "note": "distance from HomePos on XZ plane" }, "tried": true, "tried_source": "deadhand-v5-live (run-28vyqxmh, 21 Dec): DeadHandMob walked 4.2 m toward Link 12.4 m away then dived back underground and returned to 0.9 m from base" }
       },
       "sources": [
         { "role": "copy", "pack": "Actor/Enemy_Guay", "graph": "AI/Enemy_Guay_TurnMoveAndAttack.actionseq.root.ainb", "class": "SelectorRangeAntiChattering", "guid": "c19bc3ee3b73023a790e1b76222b5c9b", "expect": { "in.f32:Range": 5.0 } },

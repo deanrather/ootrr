@@ -14,6 +14,19 @@ pub const MOB_CLASS: &str = "Enemy_C_DeadHandMob";
 pub const HAND_CLASS: &str = "Enemy_C_DeadHandHand";
 pub const MOB_HAND_CLASS: &str = "Enemy_C_DeadHandMobHand";
 pub const PAIRS: [(&str, &str); 4] = [(BASE, CLASS), (BASE, MOB_CLASS), (HAND_BASE, HAND_CLASS), (HAND_BASE, MOB_HAND_CLASS)];
+const CARD_DONORS: [&str; 3] = ["Enemy_Guay", "Enemy_Wolfos", "Enemy_Moblin_Club"];
+const AS_SOURCES: [&str; 2] = ["AS/Enemy_DeadHand.root.asb.zs", "AS/Enemy_DeadHand_Hand.root.asb.zs"];
+const SHELL_DEATH_PROC: &str = "System/CombinationDataTableData/ShellBlade_game__death__DeathReasonProcedures.pp__CombinationDataTableData.bgyml";
+
+pub fn sources() -> Vec<String> {
+    [BASE, HAND_BASE]
+        .into_iter()
+        .chain(CARD_DONORS)
+        .map(pk::pack_of)
+        .chain(AS_SOURCES.into_iter().map(str::to_string))
+        .chain(std::iter::once(SHELL_DEATH_PROC.to_string()))
+        .collect()
+}
 const SOLO_RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_DeadHandSolo.json");
 const MOB_RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_DeadHandMob.json");
 const HAND_RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_DeadHandHand.json");
@@ -115,8 +128,9 @@ mod tests {
         let Some(mut rf) = game() else {
             return;
         };
+        assert!(rf.read(SHELL_DEATH_PROC).is_ok(), "missing {SHELL_DEATH_PROC}");
         let rst: Rst = rsizetable::load(&mut rf).unwrap();
-        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let none: fn(&str) -> Option<Vec<u8>> = |_| None;
         let m: Made = stage(&mut rf, &none, &rst, &[CLASS, MOB_CLASS, HAND_CLASS, MOB_HAND_CLASS]).unwrap();
         for c in [CLASS, MOB_CLASS, HAND_CLASS, MOB_HAND_CLASS] {
             let pack_path: String = pk::pack_of(c);
@@ -124,6 +138,25 @@ mod tests {
             let raw: Vec<u8> = rf.zs.decompress(&out.z).unwrap();
             let es: Vec<Entry> = sarc::parse(&raw).unwrap();
             assert!(es.iter().any(|e| e.name == pk::actor_file(c)));
+            if c == CLASS {
+                let lp: &Entry = es.iter().find(|e| e.name.contains("LifeParameters/Enemy_C_DeadHandSolo")).expect("cloned solo LifeParameters");
+                let by: Byml = Byml::parse(&lp.data).unwrap();
+                assert_eq!(by.root.get("MaxLife"), Some(&Node::I32(14)));
+            }
+            if c == MOB_CLASS {
+                let ec: &Entry = es.iter().find(|e| e.name.contains("EnemyCommonParam/Enemy_C_DeadHandMob")).expect("cloned mob EnemyCommonParam");
+                let by: Byml = Byml::parse(&ec.data).unwrap();
+                assert_eq!(by.root.get("IsEnableOutRoomHomePos"), Some(&Node::Bool(true)));
+                let lb: &Entry = es.iter().find(|e| e.name == "AI/DeadHandC_DeadHandMob.brain.landbattle.module.ainb").expect("cloned mob landbattle ainb");
+                let a: crate::ainb::Ainb = crate::ainb::Ainb::parse(&lb.data).unwrap();
+                assert!((0..a.els.len()).any(|i| crate::fight::recipe::class_of(&a, i) == "QueryEnemyGetHomeOrNestPositionAndRotation"));
+                assert!((0..a.els.len()).any(|i| crate::fight::recipe::class_of(&a, i) == "SelectorRangeAntiChattering"));
+            }
+            if c == HAND_CLASS || c == MOB_HAND_CLASS {
+                let ap: &Entry = es.iter().find(|e| e.name.contains("C_DeadHand") && e.name.ends_with(".action.appear.module.ainb")).expect("cloned hand appear ainb");
+                let a: crate::ainb::Ainb = crate::ainb::Ainb::parse(&ap.data).unwrap();
+                assert!(crate::ainb::audit(&a).is_empty());
+            }
             if c == HAND_CLASS {
                 let bb: &Entry = es.iter().find(|e| e.name.contains("BlackboardParamTable/Enemy_C_DeadHandHand")).expect("cloned hand BlackboardParamTable");
                 let by: Byml = Byml::parse(&bb.data).unwrap();
