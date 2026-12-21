@@ -12,7 +12,7 @@ const GED_CHEST = "#ffb000";
 let gedWrapEl = null;
 let gedNewEl = null;
 const gedR = v => Math.round(v * 100) / 100;
-const gedCopy = w => JSON.parse(JSON.stringify(w));
+const gedCopy = w => (w === undefined ? undefined : JSON.parse(JSON.stringify(w)));
 const gedAt = e => { const C = $("gl"), b = C.getBoundingClientRect(); return [(e.clientX - b.left) * C.width / b.width, (e.clientY - b.top) * C.height / b.height]; };
 const gedTyping = e => /^(INPUT|TEXTAREA|SELECT)$/.test((e.target || {}).tagName || "") || !!(e.target || {}).isContentEditable;
 const gedMapName = () => (typeof S !== "undefined" && S.map ? S.map.name : "");
@@ -2522,15 +2522,15 @@ async function gedCopyToAge(gt) {
       if (Array.isArray(next.targets) && next.targets[0]) {
         next.targets[0].name = w.name;
         next.targets[0].walls = gedCopy(w.walls);
-        next.targets[0].spot = gedCopy(w.spot);
+        if (w.spot !== undefined) next.targets[0].spot = gedCopy(w.spot);
         next.targets[0].map = twin.to;
       }
       if (!next.can_have) next.can_have = {};
       if (!next.can_have.enemies) next.can_have.enemies = {};
-      next.can_have.enemies.zone = gedCopy(srcEz.zone);
-      if ("cameras" in rec) next.cameras = gedCopy(rec.cameras); else delete next.cameras;
-      if ("playtest" in rec) next.playtest = gedCopy(rec.playtest); else delete next.playtest;
-      if ("opens" in rec) next.opens = gedCopy(rec.opens);
+      if (srcEz.zone !== undefined) next.can_have.enemies.zone = gedCopy(srcEz.zone);
+      if (rec.cameras !== undefined) next.cameras = gedCopy(rec.cameras); else delete next.cameras;
+      if (rec.playtest !== undefined) next.playtest = gedCopy(rec.playtest); else delete next.playtest;
+      if (rec.opens !== undefined) next.opens = gedCopy(rec.opens);
       const hasWatches = Array.isArray(next.watches) && next.watches.length > 0;
       if (hasWatches) {
         next.can_be_used = !gedIsUnused(rec);
