@@ -975,7 +975,7 @@ pub const MENU: &[Page] = &[
             sec("Enemy behavior", &["enemy_backup", "more_enemies", "enemy_randomizer", crate::difficulty::MINIBOSSES_ANYWHERE, crate::difficulty::RANDOM_SIZES, "enemy_gates", "volvagia_roams", crate::difficulty::INVISIBLE]),
             sec("Allowed Enemies", &["enemy_groups"]),
             sec("Player", &["damage_taken", "no_z_targeting", "lose_heart_on_death", "random_fuses"]),
-            sec("Environment", &["cucco_revenge", "fireball_storms", "shorter_timers"]),
+            sec("Environment", &["cucco_revenge", "fireball_storms", "shorter_timers", crate::difficulty::EXTRA_DARKNESS]),
             sec("Drops and healing", &["no_heart_drops", "no_ammo_drops", "no_gossip_fairies", "no_bottles_in_combat", "no_dupe_items", "fairy_helps_enemies"]),
             sec("Boss fights", &["boss_minibosses", "boss_minions"]),
             sec("Minigames", &["unbreakable_bowling_grass", "harder_talon_cuccos"]),

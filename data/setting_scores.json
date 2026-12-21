@@ -33,6 +33,7 @@
   "enemy_souls_mode": {"regional": {"randomness": -1}},
   "enemy_spawn_combo": {"true": {"randomness": 1, "difficulty": 1}},
   "enemy_speed": [{"at": 75, "difficulty": -10}, {"at": 100}, {"at": 200, "difficulty": 7}],
+  "extra_darkness": [{"at": 0}, {"at": 1, "randomness": 1, "difficulty": 1}, {"at": 2, "randomness": 1, "difficulty": 2}, {"at": 3, "randomness": 1, "difficulty": 3}, {"at": 4, "randomness": 1, "difficulty": 4}, {"at": 5, "randomness": 1, "difficulty": 5}, {"at": 6, "randomness": 1, "difficulty": 6}, {"at": 7, "randomness": 1, "difficulty": 7}, {"at": 8, "randomness": 1, "difficulty": 8}, {"at": 9, "randomness": 1, "difficulty": 9}, {"at": 10, "difficulty": 10}],
   "fairy_helps_enemies": {"true": {"difficulty": 20}},
   "fairy_prices": {"wallet": {"randomness": 1, "difficulty": 1}},
   "fireball_storms": {"true": {"randomness": 2, "difficulty": 1}},

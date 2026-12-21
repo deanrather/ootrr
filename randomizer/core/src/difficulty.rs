@@ -1,4 +1,5 @@
 pub mod ambush;
+pub mod darkness;
 pub mod fireballs;
 pub mod gates;
 pub mod hook;
@@ -100,6 +101,7 @@ pub const RANDOM_SIZES: &str = "random_enemy_sizes";
 pub const SIZES_NOTE: &str = "Enemies come in five sizes from tiny to giant: smaller ones are faster and weaker, bigger ones slower and tougher, and each size only appears where it has room.";
 pub const ONE_HIT: &str = "one_hit_bosses";
 pub const INVISIBLE: &str = "invisible_enemies";
+pub const EXTRA_DARKNESS: &str = "extra_darkness";
 
 pub const HEALTH_NUM: u16 = 110;
 pub const DAMAGE_NUM: u16 = 111;
@@ -139,6 +141,7 @@ pub const SIZES_HEALTH_NUM: u16 = 146;
 pub const RANDOM_SIZES_NUM: u16 = 621;
 pub const ONE_HIT_NUM: u16 = 214;
 pub const INVISIBLE_NUM: u16 = 603;
+pub const EXTRA_DARKNESS_NUM: u16 = 775;
 
 pub const NORMAL: i64 = 100;
 pub const STAT_RANGE: (i64, i64) = (50, 500);
@@ -149,6 +152,7 @@ pub const SPEED_STEP: i64 = 5;
 pub const ACTOR_PACKS: &str = "Pack/Actor";
 pub const MORE_RANGE: (i64, i64) = (100, 1000);
 pub const MORE_STEP: i64 = 50;
+pub const DARKNESS_RANGE: (i64, i64) = (0, 10);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Regate {
@@ -198,13 +202,14 @@ pub struct Opts {
     pub mido_gone: bool,
     pub entrances: gates::Shuffle,
     pub timers: i64,
+    pub extra_darkness: i64,
     pub insanity: crate::slice::support::Mode,
     pub regates: BM<String, Regate>,
 }
 
 impl Default for Opts {
     fn default() -> Opts {
-        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: false, random_sizes: false, one_hit: false, visible: false, fuses: false, mega_like: false, volvagia: false, forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off, regates: BM::new() }
+        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: false, random_sizes: false, one_hit: false, visible: false, fuses: false, mega_like: false, volvagia: false, forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, extra_darkness: 0, insanity: crate::slice::support::Mode::Off, regates: BM::new() }
     }
 }
 
@@ -245,7 +250,7 @@ impl Opts {
     }
 
     pub fn any(&self) -> bool {
-        self.packs() || self.no_fairies || self.lose_heart || self.no_bottles || self.no_dupes || self.extra > 0 || self.respawn || self.minibosses || self.regen || self.minions || self.fairy_helps || self.backup || self.encounters || self.cucco || self.bowling || self.talon || self.fireballs || self.spawn_combo || self.mix.on() || self.fuses || self.mega_like || self.volvagia || self.timers != NORMAL || self.gates() || self.random_sizes
+        self.packs() || self.no_fairies || self.lose_heart || self.no_bottles || self.no_dupes || self.extra > 0 || self.respawn || self.minibosses || self.regen || self.minions || self.fairy_helps || self.backup || self.encounters || self.cucco || self.bowling || self.talon || self.fireballs || self.spawn_combo || self.mix.on() || self.fuses || self.mega_like || self.volvagia || self.timers != NORMAL || self.extra_darkness > 0 || self.gates() || self.random_sizes
     }
 
     pub fn sizes(&self) -> Res<Option<&'static size_data::SizeTable>> {
@@ -340,6 +345,9 @@ impl Opts {
         }
         if self.timers != NORMAL {
             out.push(timers::NOTE.to_string());
+        }
+        if self.extra_darkness > 0 {
+            out.push(darkness::note(self.extra_darkness));
         }
         if self.spawn_combo {
             out.push(spawn::NOTE.to_string());
@@ -459,7 +467,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
             false
         })
     };
-    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: flag(MINIBOSSES_ANYWHERE), random_sizes: flag(RANDOM_SIZES), one_hit: flag(ONE_HIT), visible: false, fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off, regates: BM::new() };
+    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: flag(MINIBOSSES_ANYWHERE), random_sizes: flag(RANDOM_SIZES), one_hit: flag(ONE_HIT), visible: false, fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, extra_darkness: 0, insanity: crate::slice::support::Mode::Off, regates: BM::new() };
     let forest_open: bool = chosen(s.text(FOREST), bad).map(|t| t == "open").unwrap_or(true);
     let market_open: bool = s.text(crate::start_age::SETTING).map(|t| t == "adult").unwrap_or(false) && s.text(crate::door_gate::SETTING).map(|t| t != crate::door_gate::OPEN).unwrap_or(false) && s.flag(crate::enemy_souls::SETTING).unwrap_or(false);
     let entrances: gates::Shuffle = chosen(s.text(ENTRANCES), bad).map(|t| gates::Shuffle::from_setting(t)).unwrap_or(gates::Shuffle::Wide);
@@ -476,9 +484,20 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
         }
     };
     let timers: i64 = chosen(s.text(timers::SETTING), bad).and_then(timers::percent).unwrap_or(NORMAL);
+    let extra_darkness: i64 = match s.int(EXTRA_DARKNESS) {
+        Ok(v) if (DARKNESS_RANGE.0..=DARKNESS_RANGE.1).contains(&v) => v,
+        Ok(v) => {
+            bad.push(format!("{EXTRA_DARKNESS} is {v}, which is outside {} to {}", DARKNESS_RANGE.0, DARKNESS_RANGE.1));
+            0
+        }
+        Err(e) => {
+            bad.push(e.to_string());
+            0
+        }
+    };
     let insanity: crate::slice::support::Mode = crate::enemy_insanity::plan::read(s, bad);
     let visible: bool = chosen(s.text(INVISIBLE), bad).is_some_and(|t| t == invisible::NONE);
-    Opts { extra, mix, groups, timers, encounters: extra > 0, forest_open, market_open, mido_gone, entrances, shops, insanity, visible, ..o }
+    Opts { extra, mix, groups, timers, extra_darkness, encounters: extra > 0, forest_open, market_open, mido_gone, entrances, shops, insanity, visible, ..o }
 
 }
 
@@ -738,6 +757,11 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     }
     if o.timers != NORMAL {
         step(rf, &mut outs, have, |rf, have| timers::stage(rf, have, o.timers))?;
+    }
+    if o.extra_darkness > 0 {
+        let mut dn: Vec<String> = Vec::new();
+        step(rf, &mut outs, have, |rf, have| darkness::stage(rf, have, seed, o.extra_darkness, &mut dn))?;
+        notes.extend(dn);
     }
     if o.spawn_combo {
         step(rf, &mut outs, have, spawn::stage)?;

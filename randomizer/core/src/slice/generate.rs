@@ -974,6 +974,9 @@ fn generate_by(d: &Data, s: &Settings, seed: &str, o: &GenOpts, find: &Unmet) ->
             }
         }
         t.push_str(&ep::spoiler(&foes));
+        if p.difficulty.extra_darkness > 0 {
+            t.push_str(&crate::difficulty::darkness::spoiler(seed, p.difficulty.extra_darkness)?);
+        }
         if let Some(g) = &grottos {
             t.insert_str(0, &crate::grotto_shuffle::spoiler(g));
         }
