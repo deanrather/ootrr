@@ -78,10 +78,14 @@ pub fn termed(d: &Data) -> Set<&str> {
 }
 
 pub fn gate_refusal(d: &Data, k: &Kind, p: &Placement) -> Option<String> {
-    if k.can_kill.is_some() {
+    if k.can_kill.is_some() && k.can_guard {
         return None;
     }
     let g: &str = d.gates.iter().find(|x| x.1.qualifies() && x.1.watches.iter().any(|w| w.placement == p.id))?.0.as_str();
+    if !k.can_guard {
+        let why: &str = k.cannot_guard_reason.as_deref().unwrap_or("cannot guard");
+        return Some(format!("{} cannot guard {g} ({why})", k.id));
+    }
     Some(format!("{} has no kill helper, so the item logic cannot be asked what kills it at {}, which the door of {g} waits on", k.id, p.id))
 }
 
@@ -763,7 +767,7 @@ pub(crate) fn extra_gate_picks_drawn(seed: &str, mix: Mix, active: &[(u8, u32)],
             }
             let mut kind: &str = p.kind.as_str();
             if drawn(mix, g, p) {
-                let ok: Vec<&Kind> = bag.iter().copied().filter(|k| k.can_kill.is_some() && age_fits(k, p, true) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
+                let ok: Vec<&Kind> = bag.iter().copied().filter(|k| k.can_guard && k.can_kill.is_some() && age_fits(k, p, true) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
                 let ws: Vec<u64> = weigh(&w, &ok);
                 let total: u64 = ws.iter().sum();
                 if total > 0 {

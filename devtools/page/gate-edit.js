@@ -1587,6 +1587,19 @@ function gedGuardControls(gt, box) {
   box.append(el("div", { className: "soft", id: "ged-guard-kind", textContent: `Guard kind in the gate file: ${bk || "none"}` }));
   const gs = typeof emGuards === "function" ? emGuards(gt) : [];
   box.append(el("div", { className: "soft", id: "ged-guard-list", textContent: gs.length ? `Guard placements: ${gs.map(r => `${r.kind} (${r.id})`).join(", ")}` : "Guard placements: none" }));
+  const kindInfo = k => (EM.kinds || []).find(x => x.kind === k);
+  const badGuards = [];
+  if (bk) { const ki = kindInfo(bk); if (ki && ki.can_guard === false) badGuards.push(`${bk} (${ki.cannot_guard_reason || "cannot guard"})`); }
+  for (const r of gs) {
+    const ki = kindInfo(r.kind);
+    if (ki && ki.can_guard === false) {
+      const label = `${r.kind} (${ki.cannot_guard_reason || "cannot guard"})`;
+      if (!badGuards.includes(label)) badGuards.push(label);
+    }
+  }
+  if (badGuards.length) {
+    box.append(el("div", { className: "warn", id: "ged-guard-warn", textContent: `Not recommended as gate guard: ${badGuards.join(", ")}` }));
+  }
   const w = rec.watches || [];
   box.append(el("div", { className: "soft", id: "ged-guard-watches", textContent: `Watched by the gate: ${w.length ? w.map(x => x.placement).join(", ") : "nothing"}` }));
   const b = el("button", { id: "ged-mg", textContent: on ? "Done managing guards" : "Manage guards", disabled: GED.busy || !custom, title: custom ? "Click an added or unattached vanilla enemy to make it a guard of this gate, or to release it. Esc ends." : "Only a custom gate can have its guards changed here" });

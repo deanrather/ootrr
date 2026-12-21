@@ -107,7 +107,9 @@ pub fn kinds_with_local(repo: Option<&P>, modkit: Option<&P>) -> Res<Json> {
             .with("radius", num(body.and_then(|b| b.get("radius"))))
             .with("height", num(body.and_then(|b| b.get("height"))))
             .with("hp", hp(r.get("notes"), local_kinds.and_then(|lk| lk.get(k))))
-            .with("rank", num(r.get("rank")));
+            .with("rank", num(r.get("rank")))
+            .with("can_guard", Json::Bool(r.get("can_guard").and_then(Json::as_bool).unwrap_or(true)))
+            .with("cannot_guard_reason", r.get("cannot_guard_reason").cloned().unwrap_or(Json::Null));
         out.push(o);
     }
     let mut loads: Json = Json::obj();

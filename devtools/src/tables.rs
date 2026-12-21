@@ -586,6 +586,8 @@ pub fn summary(lib: &mut Library, from: &Tables, not_goal: &BS<String>) -> Res<J
                 .with("movement", movement.into())
                 .with("can_be_randomly_placed", flag(mk_rec, "can_be_randomly_placed").into())
                 .with("can_be_hand_placed", flag(mk_rec, "can_be_hand_placed").into())
+                .with("can_guard", mk_rec.and_then(|r| r.get("can_guard")).and_then(Json::as_bool).unwrap_or(true).into())
+                .with("cannot_guard_reason", mk_rec.and_then(|r| r.get("cannot_guard_reason")).and_then(Json::as_str).unwrap_or("").into())
                 .with("in_goal", in_goal.into())
                 .with("status", status.into())
                 .with("reason", reason.into())

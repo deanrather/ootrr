@@ -85,6 +85,14 @@
           "type": "string",
           "minLength": 1
         },
+        "can_guard": {
+          "description": "Optional (default true). False when this kind should not be rolled as a gate guard (e.g. roams too far or annoying).",
+          "type": "boolean"
+        },
+        "cannot_guard_reason": {
+          "description": "Required when can_guard is false: why this kind should not guard gates.",
+          "type": ["string", "null"]
+        },
         "ground_lift": {
           "description": "Present when the kind was seen stuck in or under the floor where the randomizer put it at another kind's spot, or when the game puts its body (the physics controller files of its pack, or of its base) only well above a floor: how far above the floor under that spot it is placed instead (metres). A spot higher than that keeps its own height. Missing: the spot's own height.",
           "type": "number",

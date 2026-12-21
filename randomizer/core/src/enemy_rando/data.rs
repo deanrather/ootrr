@@ -269,6 +269,8 @@ pub struct Kind {
     pub can_be_randomly_placed: bool,
     pub can_be_hand_placed: bool,
     pub cannot_be_placed_reason: Option<String>,
+    pub can_guard: bool,
+    pub cannot_guard_reason: Option<String>,
     pub links_not_needed: Option<String>,
     pub ground_lift: Option<f64>,
     pub holds_item: Option<bool>,
@@ -640,6 +642,8 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
         return Err(bad(w, "can_be_randomly_placed", "is true, and can_be_hand_placed is false"));
     }
     let why: Option<String> = reason(j, w, "can_be_hand_placed", "cannot_be_placed_reason", hand)?;
+    let can_guard: bool = if j.get("can_guard").is_some() { must(j, w, "can_guard", J::as_bool, "true or false")? } else { true };
+    let guard_why: Option<String> = reason(j, w, "can_guard", "cannot_guard_reason", can_guard)?;
     let voids: Option<bool> = maybe(j, w, "enters_voids", J::as_bool, "true, false or null")?;
     let seen: Option<String> = reason(j, w, "enters_voids", "enters_voids_note", true)?;
     if voids.is_some() && seen.is_none() {
@@ -683,6 +687,8 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
         can_be_randomly_placed: random,
         can_be_hand_placed: hand,
         cannot_be_placed_reason: why,
+        can_guard,
+        cannot_guard_reason: guard_why,
         links_not_needed: if j.get("links_not_needed").is_some() { Some(must(j, w, "links_not_needed", |v: &J| text(v).filter(|s| !s.is_empty()), "text saying why")?) } else { None },
         ground_lift: if j.get("ground_lift").is_some() { Some(must(j, w, "ground_lift", |v: &J| v.as_f64().filter(|n| *n > 0.0), "a number above 0")?) } else { None },
         holds_item: if j.get("holds_item").is_some() { maybe(j, w, "holds_item", J::as_bool, "true, false or null")? } else { None },
