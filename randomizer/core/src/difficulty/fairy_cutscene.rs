@@ -54,7 +54,7 @@ const SPIRAL_RATE: f32 = 0.75;
 const LINK_WAIT_FRAMES: i32 = 60;
 const FADE_FRAMES: i32 = 45;
 const CAM_FRAMES: i32 = 60;
-const HOLD_FRAMES: i32 = 120;
+const HOLD_FRAMES: i32 = 165;
 pub const PLAYER_HEAP: i32 = 0x4000;
 pub const FAIRY_HEAP: i32 = 0x8000;
 
@@ -535,7 +535,7 @@ pub fn patch_gameover_flow(raw: &[u8]) -> Res<Vec<u8>> {
         Kind::Action { next, .. } => *next,
         _ => return Err(E::Format("fairy cutscene: end filter is not an action")),
     };
-    let (da_set, set_bool_act): (u16, u16) = flows::action(f, DATA, "EventTriggerSetNonStructGameDataBool")?;
+    let (da_set, set_bool_act): (u16, u16) = flows::action(f, DATA, "EventTriggerSetGameDataBool")?;
     let clear_flag: u16 = f.push(
         format!("{MARK}Clear"),
         Kind::Action {
@@ -662,6 +662,11 @@ mod tests {
         for suffix in ["Ask", "LinkWait", "Fade", "Part", "Cam", "Hold", "Clear", "SkipFilter"] {
             assert!(fl.events.iter().any(|ev| ev.name == format!("{MARK}{suffix}")), "missing {MARK}{suffix}");
         }
+        let (da_i, act_i): (u16, u16) = match fl.events.iter().find(|ev| ev.name == format!("{MARK}Clear")).unwrap().kind {
+            Kind::Action { actor, act, .. } => (actor, act),
+            _ => panic!("Clear must be an Action"),
+        };
+        assert_eq!(fl.actors[da_i as usize].actions[act_i as usize], "EventTriggerSetGameDataBool");
         let mut rst: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();
         for o in &outs {
             crate::staging::grow_out(&mut rf, &mut rst, o).unwrap();
