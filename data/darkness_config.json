@@ -1,0 +1,313 @@
+{
+  "version": 1,
+  "default": {
+    "storm": false,
+    "factors": {
+      "bgdif": 0.0,
+      "skysun": 0.0,
+      "hemi": 0.15,
+      "skybounce": 0.15,
+      "skyadhoc": 0.15,
+      "vfogmainlight": 0.25,
+      "fogcolor": 0.2
+    }
+  },
+  "areas": {
+    "KokiriForest": {
+      "label": "Kokiri Forest",
+      "maps": ["KokiriForest_Child", "KokiriForest_Adult"],
+      "palettes": ["KokiriForest_"],
+      "storm": true,
+      "factors": {
+        "bgdif": 0.0,
+        "skysun": 0.0,
+        "hemi": 0.15,
+        "skybounce": 0.15,
+        "skyadhoc": 0.15,
+        "vfogmainlight": 0.25,
+        "fogcolor": 0.2
+      },
+      "palette_overrides": {}
+    },
+    "KakarikoVillage": {
+      "label": "Kakariko Village",
+      "maps": ["KakarikoVillage_Child", "KakarikoVillage_Adult"],
+      "palettes": ["FixedField_Bluesky", "FixedField_Cloudy", "Kakariko"],
+      "storm": true,
+      "factors": {
+        "bgdif": 0.0,
+        "skysun": 0.0,
+        "hemi": 0.15,
+        "skybounce": 0.15,
+        "skyadhoc": 0.15,
+        "vfogmainlight": 0.2,
+        "fogcolor": 0.15
+      },
+      "palette_overrides": {}
+    },
+    "Graveyard": {
+      "label": "Graveyard",
+      "maps": ["Graveyard_Child", "Graveyard_Adult"],
+      "palettes": ["FixedField_Bluesky_Nature", "Graveyard"],
+      "storm": true,
+      "factors": {
+        "bgdif": 0.0,
+        "skysun": 0.0,
+        "hemi": 0.15,
+        "skybounce": 0.15,
+        "skyadhoc": 0.15,
+        "vfogmainlight": 0.15,
+        "fogcolor": 0.15
+      },
+      "palette_overrides": {}
+    },
+    "HyruleField": {
+      "label": "Hyrule Field",
+      "maps": ["HyruleField_Child", "HyruleField_Adult"],
+      "palettes": ["MainField_"],
+      "storm": true,
+      "factors": {
+        "bgdif": 0.0,
+        "skysun": 0.0,
+        "hemi": 0.12,
+        "skybounce": 0.12,
+        "skyadhoc": 0.12,
+        "vfogmainlight": 0.2,
+        "fogcolor": 0.15
+      },
+      "palette_overrides": {}
+    },
+    "DodongosCavern": {
+      "label": "Dodongo's Cavern",
+      "maps": ["DodongoCavern"],
+      "palettes": ["DodongoCavern"],
+      "storm": false,
+      "factors": {
+        "bgdif": 0.0,
+        "skysun": 0.0,
+        "hemi": 0.12,
+        "skybounce": 0.12,
+        "skyadhoc": 0.12,
+        "vfogmainlight": 0.2,
+        "fogcolor": 0.2
+      },
+      "palette_overrides": {}
+    },
+    "DekuTree": {
+      "label": "Inside the Deku Tree",
+      "maps": ["DekuTree"],
+      "palettes": ["DekuTree"],
+      "storm": false,
+      "factors": {},
+      "palette_overrides": {}
+    },
+    "JabuJabu": {
+      "label": "Inside Jabu-Jabu's Belly",
+      "maps": ["JabuJabu"],
+      "palettes": ["JabuJabu"],
+      "storm": false,
+      "factors": {},
+      "palette_overrides": {}
+    },
+    "ForestTemple": {
+      "label": "Forest Temple",
+      "maps": ["ForestTemple"],
+      "palettes": ["ForestTemple"],
+      "storm": false,
+      "factors": {},
+      "palette_overrides": {}
+    },
+    "FireTemple": {
+      "label": "Fire Temple",
+      "maps": ["FireTemple"],
+      "palettes": ["FireTemple"],
+      "storm": false,
+      "factors": {},
+      "palette_overrides": {}
+    },
+    "WaterTemple": {
+      "label": "Water Temple",
+      "maps": ["WaterTemple"],
+      "palettes": ["WaterTemple"],
+      "storm": false,
+      "factors": {},
+      "palette_overrides": {}
+    },
+    "ShadowTemple": {
+      "label": "Shadow Temple",
+      "maps": ["ShadowTemple"],
+      "palettes": ["ShadowTemple"],
+      "storm": false,
+      "factors": {},
+      "palette_overrides": {}
+    },
+    "SpiritTemple": {
+      "label": "Spirit Temple",
+      "maps": ["SpiritTemple"],
+      "palettes": ["SpiritTemple"],
+      "storm": false,
+      "factors": {},
+      "palette_overrides": {}
+    },
+    "BottomOfTheWell": {
+      "label": "Bottom of the Well",
+      "maps": ["BottomOfTheWell"],
+      "palettes": ["BottomOfTheWell"],
+      "storm": false,
+      "factors": {},
+      "palette_overrides": {}
+    },
+    "IceCavern": {
+      "label": "Ice Cavern",
+      "maps": ["IceCavern"],
+      "palettes": ["IceCavern"],
+      "storm": false,
+      "factors": {},
+      "palette_overrides": {}
+    },
+    "GerudoTrainingGround": {
+      "label": "Gerudo Training Ground",
+      "maps": ["GerudoTrainingGround"],
+      "palettes": ["GerudoTrainingGround"],
+      "storm": false,
+      "factors": {},
+      "palette_overrides": {}
+    },
+    "GanonsCastle": {
+      "label": "Inside Ganon's Castle",
+      "maps": ["InsideGanonCastle"],
+      "palettes": ["InsideGanonCastle", "GanonTower"],
+      "storm": false,
+      "factors": {},
+      "palette_overrides": {}
+    },
+    "GoronCity": {
+      "label": "Goron City",
+      "maps": ["GoronCity_Child", "GoronCity_Adult"],
+      "palettes": ["GoronCity"],
+      "storm": false,
+      "factors": {},
+      "palette_overrides": {}
+    },
+    "DeathMountainCrater": {
+      "label": "Death Mountain Crater",
+      "maps": ["DeathMountainCrater_Child", "DeathMountainCrater_Adult"],
+      "palettes": ["DeathMountainCrater"],
+      "storm": false,
+      "factors": {},
+      "palette_overrides": {}
+    },
+    "LostWoods": {
+      "label": "Lost Woods",
+      "maps": ["LostWood_Child", "LostWood_Adult"],
+      "palettes": ["LostWood"],
+      "storm": true,
+      "factors": {},
+      "palette_overrides": {}
+    },
+    "SacredForestMeadow": {
+      "label": "Sacred Forest Meadow",
+      "maps": ["SacredForestMeadow_Child", "SacredForestMeadow_Adult"],
+      "palettes": ["SacredForestMeadow"],
+      "storm": true,
+      "factors": {},
+      "palette_overrides": {}
+    },
+    "ZorasDomain": {
+      "label": "Zora's Domain",
+      "maps": ["ZoraDomain_Child", "ZoraDomain_Adult"],
+      "palettes": ["ZoraDomain"],
+      "storm": false,
+      "factors": {},
+      "palette_overrides": {}
+    },
+    "ZorasRiver": {
+      "label": "Zora's River",
+      "maps": ["ZoraRiver_Child", "ZoraRiver_Adult"],
+      "palettes": ["ZoraRiver"],
+      "storm": true,
+      "factors": {},
+      "palette_overrides": {}
+    },
+    "ZorasFountain": {
+      "label": "Zora's Fountain",
+      "maps": ["ZoraFountain_Child", "ZoraFountain_Adult"],
+      "palettes": ["ZoraFountain"],
+      "storm": true,
+      "factors": {},
+      "palette_overrides": {}
+    },
+    "DeathMountainTrail": {
+      "label": "Death Mountain Trail",
+      "maps": ["DeathMountainTrail_Child", "DeathMountainTrail_Adult"],
+      "palettes": ["DeathMountainTrail"],
+      "storm": true,
+      "factors": {},
+      "palette_overrides": {}
+    },
+    "Market": {
+      "label": "Market",
+      "maps": ["Market_Child", "Market_Adult"],
+      "palettes": ["Market_"],
+      "storm": true,
+      "factors": {},
+      "palette_overrides": {}
+    },
+    "HyruleCastle": {
+      "label": "Hyrule Castle",
+      "maps": ["HyruleCastle"],
+      "palettes": ["HyruleCastle"],
+      "storm": true,
+      "factors": {},
+      "palette_overrides": {}
+    },
+    "GanonsCastleExterior": {
+      "label": "Ganon's Castle Exterior",
+      "maps": ["GanonCastle"],
+      "palettes": ["GanonCastle"],
+      "storm": true,
+      "factors": {},
+      "palette_overrides": {}
+    },
+    "GerudoValley": {
+      "label": "Gerudo Valley",
+      "maps": ["GerudoValley_Child", "GerudoValley_Adult"],
+      "palettes": ["GerudoValley_"],
+      "storm": false,
+      "factors": {},
+      "palette_overrides": {}
+    },
+    "GerudoFortress": {
+      "label": "Gerudo's Fortress",
+      "maps": ["GerudoFortress_Adult"],
+      "palettes": ["GerudoFortress"],
+      "storm": false,
+      "factors": {},
+      "palette_overrides": {}
+    },
+    "HauntedWasteland": {
+      "label": "Haunted Wasteland",
+      "maps": ["HountedWasteland_Child", "HountedWasteland_Adult"],
+      "palettes": ["HountedWasteland", "HauntedWasteland"],
+      "storm": false,
+      "factors": {},
+      "palette_overrides": {}
+    },
+    "DesertColossus": {
+      "label": "Desert Colossus",
+      "maps": ["DesertColossus_Child", "DesertColossus_Adult"],
+      "palettes": ["DesertColossus"],
+      "storm": false,
+      "factors": {},
+      "palette_overrides": {}
+    },
+    "TempleOfTime": {
+      "label": "Temple of Time",
+      "maps": ["TempleOfTime"],
+      "palettes": ["TempleOfTime"],
+      "storm": false,
+      "factors": {},
+      "palette_overrides": {}
+    }
+  }
+}
