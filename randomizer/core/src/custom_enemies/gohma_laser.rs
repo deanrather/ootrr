@@ -1,12 +1,12 @@
 use crate::ainb::build::{Spec, QUERY};
-use crate::ainb::graft::{root as graph_root, SEQUENTIAL};
-use crate::ainb::{Ainb, Plug};
+use crate::ainb::graft::root as graph_root;
+use crate::ainb::Ainb;
 use crate::byml::{Byml, Node};
 use crate::cow_clone::rows::heap;
 use crate::custom_enemies::pack::{self, actor_file, pack_of, packed, read_z, rows_by, tags, work, Made, Tables};
 use crate::custom_enemies::readback as rb;
 use crate::difficulty::backup::feed;
-use crate::difficulty::hook::{flag, PARALLEL};
+use crate::difficulty::hook::{counter_node, flag, sequence, PARALLEL};
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
 use crate::modpack::Pack;
@@ -28,46 +28,32 @@ pub const BEAM_BB_TABLE_OWN: &str = "Component/Blackboard/BlackboardParamTable/B
 pub const BEAM_BB_TABLE_CLONE: &str = "Component/Blackboard/BlackboardParamTable/BeamosBeam_C_Gohma.engine__component__BlackboardParamTable.bgyml";
 pub const BEAM_BB_INFO_OWN: &str = "Component/Blackboard/BlackboardInfo/BeamosBeam.engine__component__BlackboardInfo.bgyml";
 pub const BEAM_BB_INFO_CLONE: &str = "Component/Blackboard/BlackboardInfo/BeamosBeam_C_Gohma.engine__component__BlackboardInfo.bgyml";
-pub const UTILITY_OWN: &str = "AI/Enemy_DungeonBoss_Gohma.utility.root.ainb";
 pub const BASIC_ATTACK_OWN: &str = "AI/DungeonBossGohma.action.basicattack.module.ainb";
 pub const CIRCLE_SUMMON_OWN: &str = "AI/DungeonBossGohma_CircleMoveAndSummonLarva.actionseq.root.ainb";
-pub const HOLDER_OWN: &str = "Component/ActorHolderParam/Enemy_DungeonBoss_Gohma.game__component__ActorHolderParam.bgyml";
-pub const MOVEMENT_OWN: &str = "BSA/MovementParam/Enemy_DungeonBoss_Gohma.game__bsa__MovementParam.bgyml";
 pub const EYE_BONE: &str = "Eyeball";
 pub const BEAM_KEY: &str = "Beam";
-pub const EGG_KEY: &str = "Egg";
-pub const GROUND_EGG_KEY: &str = "GroundEgg";
-pub const GROUND_EGG_MAX: i32 = 2;
 pub const CEILING_WAIT_FRAMES: f32 = 360.0;
-pub const WAIT_OPEN_FRAMES: f32 = 75.0;
-pub const BURST_ONE_FRAMES: f32 = 75.0;
-pub const WAIT_DOUBLE_FRAMES: f32 = 45.0;
-pub const BURST_TWO_FRAMES: f32 = 60.0;
-pub const WAIT_MELEE_FRAMES: f32 = 90.0;
 pub const BEAM_RANGE: f32 = 50.0;
-pub const BEAM_RADIUS_SCALE: f32 = 2.5;
+pub const BEAM_RADIUS_SCALE: f32 = 1.0;
+pub const CHARGE: f32 = 24.0;
+pub const BURST: f32 = 72.0;
+pub const WINDUP: f32 = 45.0;
 pub const BEAM_DAMAGE: i32 = 8;
-pub const LAND_BATTLE_VERB: i32 = 12;
-pub const STUN_ATTR: i32 = 3;
 pub const SEED: &str = "ootrr gohma dark souls";
-pub const NOTE: &str = "Dark Souls Queen Gohma: upgrades Queen Gohma with sweeping eye lasers, ground egg tosses, and aggressive rush and claw tempo.";
+pub const NOTE: &str = "Queen Gohma: faster claw windup, a fixed eye sweep after a missed claw, and ceiling summons.";
 
+const START_YAW: f32 = 18.0_f32.to_radians();
+const END_YAW: f32 = -12.0_f32.to_radians();
 const BOOL_SEL: u16 = 7;
 const COUNTER: &str = "ExecuteGenericCounter";
 const SET_BUSY: &str = "ExecuteGenericSetResultBusy";
 const PREPARE: &str = "ExecuteShooterPrepare";
 const SHOOT: &str = "OneShotShooterShoot";
 const SLEEP: &str = "OneShotShooterRequestSleep";
-const HOLDER_CREATE: &str = "OneShotActorHolderTryRequestCreateActor";
-const HOLDER_WAKE: &str = "OneShotActorHolderTryCancelSleepActor";
 const Q_BONE_MTX: &str = "QueryModelGetBoneMatrix34f";
 const Q_MTX_SPLIT: &str = "QueryMathMtx34fToVec3fMat33f";
 const Q_TARGET: &str = "QueryTargetGetTargetInfoActor";
 const Q_CALC_ROT: &str = "QueryMathCalcRotTowardTarget";
-const Q_BRAIN_VERB: &str = "QueryBSAIsBrainVerb";
-const Q_ACT_ATTR: &str = "QueryBSAIsActionVerbAttribute";
-const Q_INVERT: &str = "QueryInvertBool";
-const Q_AND: &str = "QueryLogicalConjunction";
 const ACTOR_ID: &str = "engine::actor::ActorId";
 const OVER: &str = "bb::OverwriteParam";
 const MAT33: &str = "const sead::Matrix33f";
@@ -98,23 +84,10 @@ fn key(a: &mut Ainb, k: &str) -> Vec<u8> {
     a.pool.add(k).to_le_bytes().to_vec()
 }
 
-fn counter_node(a: &mut Ainb, seed: &str, frames: f32) -> Res<usize> {
-    a.add_node(
-        &Spec::node(COUNTER, seed)
-            .prop(0, "ResultBeforeFinish", 1i32.to_le_bytes().to_vec())
-            .prop(0, "ResultOnFinish", 2i32.to_le_bytes().to_vec())
-            .prop(2, "BaseFrameTime", frames.to_le_bytes().to_vec())
-            .prop(2, "RandomTimeMax", 0.0f32.to_le_bytes().to_vec())
-            .spare(2, "ElapsedFrameTime")
-            .spare(2, "PercentComplete")
-            .spare(2, "RemainingFrameTime"),
-    )
-}
-
 fn prepare_beam(a: &mut Ainb, seed: &str, beam_k: &[u8], empty_k: &[u8], q_split: usize, q_aim: usize) -> Res<usize> {
     let n: usize = a.add_node(
         &Spec::node(PREPARE, seed)
-            .prop(1, "IsSuccessOnPrepare", flag(false))
+            .prop(1, "IsSuccessOnPrepare", flag(true))
             .idle(0, "ShootedIndex", (-1i32).to_le_bytes().to_vec())
             .idle(1, "IsEnabledAttention", flag(false))
             .constant(1, "IsSetParentChildDependency", flag(true))
@@ -150,30 +123,14 @@ fn shoot_beam(a: &mut Ainb, seed: &str, beam_k: &[u8]) -> Res<usize> {
     )
 }
 
-fn sleep_beam(a: &mut Ainb, seed: &str, beam_k: &[u8], every_frame: bool) -> Res<usize> {
+fn sleep_beam(a: &mut Ainb, seed: &str, beam_k: &[u8]) -> Res<usize> {
     a.add_node(
         &Spec::node(SLEEP, seed)
-            .prop(1, "ExecuteEveryFrame", flag(every_frame))
+            .prop(1, "ExecuteEveryFrame", flag(false))
             .constant(0, "Index", 0i32.to_le_bytes().to_vec())
             .constant(3, "ActorName", beam_k.to_vec())
             .idle_ptr("ActorNameHash", U32_PTR),
     )
-}
-
-fn wake_egg(a: &mut Ainb, seed: &str, index: i32, egg_k: &[u8], q_split: usize) -> Res<usize> {
-    let n: usize = a.add_node(
-        &Spec::node(HOLDER_WAKE, seed)
-            .prop(1, "ExecuteEveryFrame", flag(false))
-            .prop(1, "IsForeachActor", flag(false))
-            .constant(0, "Index", index.to_le_bytes().to_vec())
-            .constant(3, "Key", egg_k.to_vec())
-            .linked(4, "Pos", q_split, 0)
-            .constant(4, "Scale", xyz(1.0, 1.0, 1.0))
-            .idle_ptr("OverwriteParam", OVER)
-            .idle_ptr("Rot", MAT33),
-    )?;
-    feed(a, q_split, n, "Translation")?;
-    Ok(n)
 }
 
 pub fn beam_bb_table(base: &[u8]) -> Res<Vec<u8>> {
@@ -238,44 +195,13 @@ pub fn gohma_actor_param(base: &[u8]) -> Res<Vec<u8>> {
     y.write()
 }
 
-pub fn movement_param(base: &[u8]) -> Res<Vec<u8>> {
-    let mut y: Byml = Byml::parse(base)?;
-    let pairs: [(&str, f32); 11] = [
-        ("RunSpeed", 12.5),
-        ("RunRotateSpeed", 360.0),
-        ("DashSpeed", 15.0),
-        ("DashRotateSpeed", 360.0),
-        ("JogSpeed", 8.5),
-        ("JogRotateSpeed", 360.0),
-        ("WalkSpeed", 6.0),
-        ("WalkRotateSpeed", 140.0),
-        ("EscapeSpeed", 13.5),
-        ("WalkBackwardsSpeed", -9.0),
-        ("RotateSpeed", 140.0),
-    ];
-    for (k, v) in pairs {
-        y.root.set(k, Node::F32(v));
-    }
-    y.write()
-}
-
-pub fn actor_holder_param(base: &[u8]) -> Res<Vec<u8>> {
-    let mut y: Byml = Byml::parse(base)?;
-    let settings: &mut Node = y.root.get_mut("ActorHoldSettings").ok_or(E::Format("gohma laser: ActorHolderParam has no ActorHoldSettings"))?;
-    let mut ground: Node = settings.get(EGG_KEY).ok_or(E::Format("gohma laser: ActorHoldSettings has no Egg"))?.clone();
-    ground.set("MaxActors", Node::I32(GROUND_EGG_MAX));
-    settings.set(GROUND_EGG_KEY, ground);
-    y.write()
-}
-
-pub fn circle_summon(raw: &[u8]) -> Res<Vec<u8>> {
-    let mut a: Ainb = Ainb::parse(raw)?;
+pub fn circle_summon(a: &mut Ainb, frames: f32) -> Res<()> {
     let busy_ids: Vec<usize> = a.find_els(SET_BUSY);
     if busy_ids.len() != 1 {
         return Err(E::Msg(format!("gohma laser: expected 1 {SET_BUSY} in circle_summon, got {}", busy_ids.len())));
     }
     let busy: u32 = busy_ids[0] as u32;
-    let limit: usize = counter_node(&mut a, &format!("{SEED} ceiling_limit"), CEILING_WAIT_FRAMES)?;
+    let limit: usize = counter_node(a, &format!("{SEED} ceiling_limit"), frames)?;
     let mut retargeted: usize = 0;
     for idx in 0..a.params.len() {
         if a.el_type(idx) == BOOL_SEL {
@@ -294,62 +220,109 @@ pub fn circle_summon(raw: &[u8]) -> Res<Vec<u8>> {
     if retargeted != 1 {
         return Err(E::Msg(format!("gohma laser: expected 1 ceiling busy plug, retargeted {retargeted}")));
     }
-    rb::sound(&a, format_args!("gohma circle_summon: "), "; ")?;
-    rb::graph(&a, rb::Keep::Links, E::Format("gohma laser: written circle_summon graph does not read back"))
+    Ok(())
 }
 
-pub fn basic_attack(raw: &[u8]) -> Res<Vec<u8>> {
-    let mut a: Ainb = Ainb::parse(raw)?;
-    let mut waits: usize = 0;
-    let mut chances: usize = 0;
-    let mut turns: usize = 0;
-    for idx in 0..a.params.len() {
-        match a.el_name(idx) {
-            "SelectorGenericFrameCounter" => {
-                if a.prop_f32(idx, "CountFrames").is_some() {
-                    a.set_prop_f32(idx, "CountFrames", 30.0)?;
-                    if a.prop_f32(idx, "RandomAddCountFrames").is_some() {
-                        a.set_prop_f32(idx, "RandomAddCountFrames", 15.0)?;
-                    }
-                    waits += 1;
-                }
-            }
-            "ExecuteGenericCounter" => {
-                if a.prop_f32(idx, "BaseFrameTime").is_some() {
-                    a.set_prop_f32(idx, "BaseFrameTime", 45.0)?;
-                    chances += 1;
-                }
-            }
-            "QueryApproachDesiredRotation" => {
-                if let Some(g) = a.find_in(idx, 2, "RotationSpeed") {
-                    a.set_in_val(2, g, &120.0f32.to_le_bytes())?;
-                    if let Some(ga) = a.find_in(idx, 2, "ApproachRate") {
-                        a.set_in_val(2, ga, &0.35f32.to_le_bytes())?;
-                    }
-                    turns += 1;
-                }
-            }
-            _ => {}
-        }
-    }
-    if waits == 0 || chances == 0 || turns == 0 {
-        return Err(E::Msg(format!("gohma laser: basicattack patch counts waits={waits} chances={chances} turns={turns}")));
-    }
-    rb::sound(&a, format_args!("gohma basicattack: "), "; ")?;
-    rb::graph(&a, rb::Keep::Links, E::Format("gohma laser: written basicattack graph does not read back"))
+pub(crate) fn claw(a: &mut Ainb, frames: f32) -> Res<()> {
+    let [wait] = a.find_els("SelectorGenericFrameCounter")[..] else {
+        return Err(E::Format("gohma: expected one claw windup"));
+    };
+    a.set_prop_f32(wait, "CountFrames", frames)?;
+    a.set_prop_f32(wait, "RandomAddCountFrames", 0.0)?;
+    Ok(())
 }
 
-pub fn utility_root(raw: &[u8]) -> Res<Vec<u8>> {
-    let mut a: Ainb = Ainb::parse(raw)?;
-    let top: usize = graph_root(&a).ok_or(E::Format("gohma laser: Gohma utility root missing"))?;
-    if a.el_type(top) != PARALLEL {
-        return Err(E::Format("gohma laser: Gohma utility root is not Simultaneous"));
+fn together(a: &mut Ainb, seed: &str, steps: &[usize]) -> Res<usize> {
+    let mut spec: Spec = Spec::composite(PARALLEL, seed)
+        .prop(0, "EndPolicy", 0i32.to_le_bytes().to_vec())
+        .prop(0, "ResultPolicy", 1i32.to_le_bytes().to_vec());
+    for &step in steps {
+        spec = spec.kid(step, "");
+    }
+    a.add_node(&spec)
+}
+
+fn yaw(a: &mut Ainb, name: &str, duration: f32, from: f32, to: f32) -> Res<usize> {
+    let seed: String = format!("{name} clock");
+    let mut time: Spec = Spec::node("QueryVFRCounterF32Input", &seed)
+        .prop(1, "IsConsiderLOD", flag(true)).prop(1, "OutputOnlyOnEnter", flag(false))
+        .constant(2, "Num", duration.to_le_bytes().to_vec()).idle(2, "Start", 0f32.to_le_bytes().to_vec())
+        .spare(1, "isEnd").out(2, "Progress").spare(2, "Rest");
+    time.role = QUERY;
+    let clock: usize = a.add_node(&time)?;
+    a.add_node(&Spec::query("QueryMathLerpF32", &format!("{name} angle"))
+        .constant(2, "FromF32", from.to_le_bytes().to_vec()).linked(2, "Rate", clock, 0)
+        .constant(2, "ToF32", to.to_le_bytes().to_vec()).out(2, "F32"))
+}
+
+fn steer(a: &mut Ainb, burst: f32) -> Res<()> {
+    let root: usize = graph_root(a).ok_or(E::Format("gohma: no beam state selector"))?;
+    let slot: usize = a.params[root].plugs.iter().position(|p| p.extra.get(4..) == Some(&2u32.to_le_bytes()[..]))
+        .ok_or(E::Format("gohma: missing beam shoot state"))?;
+    let guard: usize = a.params[root].plugs[slot].a as usize;
+    let place: usize = a.add_node(&Spec::query(crate::difficulty::backup::PLACE, "beam pose").out_ptr("Mat34F", MAT34))?;
+    let origin: usize = a.add_node(&Spec::query(Q_MTX_SPLIT, "beam origin")
+        .linked_ptr("Matrix34f", MAT34, place).out(4, "Translation").spare_ptr("Rotation", MAT33))?;
+    feed(a, place, origin, "Mat34F")?;
+    let mut target: Spec = Spec::node("QueryDungeonGetPlayerPos", "beam commitment")
+        .prop(1, "OutputOnlyOnEnter", flag(true)).out(4, "Position").spare(4, "Speed").spare_ptr("Rot", MAT33);
+    target.role = QUERY;
+    let player: usize = a.add_node(&target)?;
+    let center: usize = a.add_node(&Spec::query("QueryMathAddVector3f", "beam waist")
+        .linked(4, "InputA", player, 0).constant(4, "InputB", xyz(0.0, 0.6, 0.0)).out(4, "Result"))?;
+    let mut aim: Spec = Spec::node("QueryMathCalcDirAndDistToTarget", "beam downward aim")
+        .prop(1, "CalcOnXZPlane", flag(false)).prop(1, "OutputOnlyOnEnter", flag(false))
+        .linked(4, "StartPosition", origin, 0).linked(4, "TargetPosition", center, 0)
+        .spare(2, "TargetDistance").spare(2, "TargetWorldYDistance").out(4, "TargetDirection");
+    aim.role = QUERY;
+    let direction: usize = a.add_node(&aim)?;
+    feed(a, origin, direction, "Translation")?;
+    let angle: usize = yaw(a, "beam", burst, START_YAW, END_YAW)?;
+    let ray: usize = a.add_node(&Spec::query("QueryMathRotateVector3fAxisY", "beam yaw")
+        .linked(2, "Rad", angle, 0).linked(4, "Vector3f", direction, 0).out(4, "Vector3f"))?;
+    let turn: usize = a.add_node(&Spec::query("QueryMathMakeRotFromForward", "beam pitch")
+        .linked(4, "Vector", ray, 0).out_ptr("Mat33F", MAT33))?;
+    let update: usize = a.add_node(&Spec::node("ExecuteActorForceSetMtx", "beam update")
+        .linked(4, "TargetPos", origin, 0).linked_ptr("Mat33F", MAT33, turn))?;
+    feed(a, origin, update, "Translation")?;
+    feed(a, turn, update, "Mat33F")?;
+    let active: usize = together(a, "beam active", &[update, guard])?;
+    a.params[root].plugs[slot].a = active as u32;
+    Ok(())
+}
+
+pub(crate) fn sweep(es: &mut Vec<Entry>, actor: &str, burst: f32) -> Res<()> {
+    let title: String = format!("{actor}.root");
+    let graph: Vec<u8> = patched(es, "AI/BeamosBeam.root.ainb", |a| {
+        crate::ainb::retitle(a, &title);
+        steer(a, burst)
+    })?;
+    let mut info: Byml = Byml::parse(&get(es, "AI/AIInfo/BeamosBeam.engine__actor__AIInfo.bgyml")?.data)?;
+    info.root.set("RootAIRef", Node::Str(format!("Work/AI/Root/{title}.ain")));
+    let path: String = format!("AI/AIInfo/{actor}.engine__actor__AIInfo.bgyml");
+    let ap: &mut Entry = es.iter_mut().find(|e| e.name == actor_file(actor)).ok_or(E::Format("gohma: no custom projectile"))?;
+    let mut y: Byml = Byml::parse(&ap.data)?;
+    y.root.get_mut("Components").ok_or(E::Format("gohma: no projectile components"))?.set("AIInfoRef", Node::Str(format!("?{path}")));
+    ap.data = y.write()?;
+    es.push(Entry { name: path, data: info.write()? });
+    es.push(Entry { name: format!("AI/{title}.ainb"), data: graph });
+    Ok(())
+}
+
+pub(crate) fn eye_beam(a: &mut Ainb, charge: f32, burst: f32) -> Res<()> {
+    let root: usize = graph_root(a).ok_or(E::Format("gohma: missing attack root"))?;
+    let leave: usize = a.params[root].plugs.iter().position(|p| a.pool.get(p.b) == Some("Leave") && a.el_name(p.a as usize) == "ExecuteGenericDummyAction")
+        .ok_or(E::Format("gohma: attack exit already in use"))?;
+    let [timer] = a.find_els(COUNTER)[..] else { return Err(E::Format("gohma: expected one recovery timer")) };
+    let (pose, _): (usize, usize) = a.parent_of(timer)?;
+    let (branch, slot): (usize, usize) = a.parent_of(pose)?;
+    if a.el_type(pose) != PARALLEL || !a.params[pose].group(2).iter().any(|p| a.prop_str(p.a as usize, "ASCommand") == Some("ChanceAfterAttack")) {
+        return Err(E::Format("gohma: missing stationary post-claw pose"));
     }
     let s = |n: &str| -> String { format!("{SEED} {n}") };
-    let beam_k: Vec<u8> = key(&mut a, BEAM_KEY);
-    let bone_k: Vec<u8> = key(&mut a, EYE_BONE);
-    let empty_k: Vec<u8> = key(&mut a, "");
-    let egg_k: Vec<u8> = key(&mut a, GROUND_EGG_KEY);
+    let beam_k: Vec<u8> = key(a, BEAM_KEY);
+    let bone_k: Vec<u8> = key(a, EYE_BONE);
+    let empty_k: Vec<u8> = key(a, "");
 
     let bone_seed: String = s("eye_bone");
     let mut bone_spec: Spec = Spec::node(Q_BONE_MTX, &bone_seed)
@@ -366,7 +339,7 @@ pub fn utility_root(raw: &[u8]) -> Res<Vec<u8>> {
             .out(4, "Translation")
             .spare_ptr("Rotation", MAT33),
     )?;
-    feed(&mut a, q_bone, q_split, "Mat34F")?;
+    feed(a, q_bone, q_split, "Mat34F")?;
     let q_target: usize = a.add_node(
         &Spec::query(Q_TARGET, &s("target_info"))
             .idle(0, "TargetSlot", 0i32.to_le_bytes().to_vec())
@@ -376,10 +349,10 @@ pub fn utility_root(raw: &[u8]) -> Res<Vec<u8>> {
             .spare(1, "IsValidTargetInfo")
             .spare(2, "FrameTimeSinceLastUpdate")
             .spare(2, "FrameTimeSinceTargetSet")
-            .out(4, "LastUpdatedAttackPos")
+            .spare(4, "LastUpdatedAttackPos")
             .spare(4, "LastUpdatedLinearVelocity")
             .spare(4, "LastUpdatedLookAtPos")
-            .spare(4, "LastUpdatedPos")
+            .out(4, "LastUpdatedPos")
             .spare_ptr("ActorId", ACTOR_ID)
             .spare_ptr("LastUpdatedRot", MAT33)
             .spare_ptr("PerceptionEmitterID", U32_PTR)
@@ -388,99 +361,61 @@ pub fn utility_root(raw: &[u8]) -> Res<Vec<u8>> {
     let q_aim: usize = a.add_node(
         &Spec::query(Q_CALC_ROT, &s("aim_rot"))
             .linked(4, "FromPos", q_split, 0)
-            .linked(4, "TargetPos", q_target, 0)
+            .linked(4, "TargetPos", q_target, 3)
             .constant(4, "UpVec", xyz(0.0, 1.0, 0.0))
             .out_ptr("Rotation", MAT33),
     )?;
-    feed(&mut a, q_split, q_aim, "Translation")?;
-    feed(&mut a, q_target, q_aim, "LastUpdatedAttackPos")?;
+    feed(a, q_split, q_aim, "Translation")?;
+    feed(a, q_target, q_aim, "LastUpdatedPos")?;
 
-    let create_eggs: usize = a.add_node(
-        &Spec::node(HOLDER_CREATE, &s("create_eggs"))
-            .prop(1, "ExecuteEveryFrame", flag(false))
-            .prop(1, "IsForeachActor", flag(true))
-            .constant(0, "Index", 0i32.to_le_bytes().to_vec())
-            .constant(3, "Key", egg_k.clone()),
-    )?;
-    let wait_open: usize = counter_node(&mut a, &s("wait_open"), WAIT_OPEN_FRAMES)?;
-    let prep_1: usize = prepare_beam(&mut a, &s("prep_1"), &beam_k, &empty_k, q_split, q_aim)?;
-    let shoot_1: usize = shoot_beam(&mut a, &s("shoot_1"), &beam_k)?;
-    let hold_1: usize = counter_node(&mut a, &s("hold_1"), BURST_ONE_FRAMES)?;
-    let sleep_1: usize = sleep_beam(&mut a, &s("sleep_1"), &beam_k, false)?;
-    let egg_0: usize = wake_egg(&mut a, &s("egg_0"), 0, &egg_k, q_split)?;
-    let wait_double: usize = counter_node(&mut a, &s("wait_double"), WAIT_DOUBLE_FRAMES)?;
-    let prep_2: usize = prepare_beam(&mut a, &s("prep_2"), &beam_k, &empty_k, q_split, q_aim)?;
-    let shoot_2: usize = shoot_beam(&mut a, &s("shoot_2"), &beam_k)?;
-    let hold_2: usize = counter_node(&mut a, &s("hold_2"), BURST_TWO_FRAMES)?;
-    let sleep_2: usize = sleep_beam(&mut a, &s("sleep_2"), &beam_k, false)?;
-    let wait_melee: usize = counter_node(&mut a, &s("wait_melee"), WAIT_MELEE_FRAMES)?;
-    let egg_1: usize = wake_egg(&mut a, &s("egg_1"), 1, &egg_k, q_split)?;
+    let prep: usize = prepare_beam(a, &s("prepare"), &beam_k, &empty_k, q_split, q_aim)?;
+    let fire: usize = shoot_beam(a, &s("fire"), &beam_k)?;
+    let mut phases: Vec<usize> = Vec::new();
+    for (phase, duration, delta) in [("charge", charge, START_YAW), ("burst", burst, END_YAW - START_YAW)] {
+        let name: String = s(phase);
+        let timer: usize = counter_node(a, &name, duration)?;
+        let seed: String = format!("{name} heading");
+        let mut forward: Spec = Spec::node("QueryActorGetForwardDir", &seed)
+            .prop(1, "OutputOnlyOnEnter", flag(true)).out(4, "Forward");
+        forward.role = QUERY;
+        let heading: usize = a.add_node(&forward)?;
+        let angle: usize = yaw(a, &name, duration, 0.0, delta * 0.25)?;
+        let dir: usize = a.add_node(&Spec::query("QueryMathRotateVector3fAxisY", &format!("{name} direction"))
+            .linked(2, "Rad", angle, 0).linked(4, "Vector3f", heading, 0).out(4, "Vector3f"))?;
+        let turn: usize = a.add_node(&Spec::node("ExecutePhysicsSetForwardDir", &format!("{name} turn"))
+            .prop(1, "IsDirZeroWhenLeave", flag(false)).linked(4, "Vector", dir, 0))?;
+        let eye: usize = a.add_node(&Spec::node("ExecuteShooterUpdateShootableActorDataOverrideStartPos", &format!("{name} eye"))
+            .constant(0, "ShootableActorIndex", 0i32.to_le_bytes().to_vec())
+            .constant(3, "ShootableActorName", beam_k.clone()).linked(4, "StartPos", q_split, 0))?;
+        feed(a, q_split, eye, "Translation")?;
+        phases.push(together(a, &format!("{name} motion"), &[timer, turn, eye])?);
+    }
+    let [toward] = a.find_els("QueryApproachDesiredRotation")[..] else { return Err(E::Format("gohma: expected one claw turn")) };
+    let face: usize = a.add_node(&Spec::node("ExecutePhysicsSetForwardDir", &s("face"))
+        .prop(1, "IsDirZeroWhenLeave", flag(false)).linked(4, "Vector", toward, 0))?;
+    feed(a, toward, face, "Result")?;
+    let lift: usize = counter_node(a, &s("lift"), 42.0)?;
+    let settle: usize = together(a, &s("align"), &[lift, face])?;
+    let mut poses: Vec<usize> = Vec::new();
+    for (command, partial) in [("PreAttack", ""), ("PreAttack_MaterialAnim", "MaterialAnim"), ("AttackWait", ""), ("AttackWait_MaterialAnim", "MaterialAnim")] {
+        let cmd: Vec<u8> = key(a, command);
+        let layer: Vec<u8> = key(a, partial);
+        poses.push(a.add_node(&Spec::node("OneShotASPlay", &s(command))
+            .prop(1, "ExecuteEveryFrame", flag(false)).prop(1, "IsIgnoreSameCommand", flag(false))
+            .prop(2, "PlayRate", 1f32.to_le_bytes().to_vec()).prop(3, "ASCommand", cmd).prop(3, "Partial", layer))?);
+    }
+    let stop: usize = sleep_beam(a, &s("stop"), &beam_k)?;
+    let cycle: usize = sequence(a, &s("opening"), &[poses[0], poses[1], settle, poses[2], poses[3], prep, phases[0], fire, phases[1], stop, pose])?;
+    a.params[branch].plugs[slot].a = cycle as u32;
+    a.params[root].plugs[leave].a = sleep_beam(a, &s("leave"), &beam_k)? as u32;
+    Ok(())
+}
 
-    let seq: usize = a.add_node(
-        &Spec::composite(SEQUENTIAL, &s("loop"))
-            .prop(0, "BusyPolicy", 2i32.to_le_bytes().to_vec())
-            .prop(0, "NumLoop", 0i32.to_le_bytes().to_vec())
-            .prop(0, "PlayPolicy", 0i32.to_le_bytes().to_vec())
-            .prop(0, "ResultPolicy", 0i32.to_le_bytes().to_vec())
-            .prop(1, "IsDelayJudge", flag(false))
-            .prop(1, "IsLoop", flag(true))
-            .prop(1, "IsUpdateNextInFrame", flag(true))
-            .kid(create_eggs, "")
-            .kid(wait_open, "")
-            .kid(prep_1, "")
-            .kid(shoot_1, "")
-            .kid(hold_1, "")
-            .kid(sleep_1, "")
-            .kid(egg_0, "")
-            .kid(wait_double, "")
-            .kid(prep_2, "")
-            .kid(shoot_2, "")
-            .kid(hold_2, "")
-            .kid(sleep_2, "")
-            .kid(wait_melee, "")
-            .kid(egg_1, ""),
-    )?;
-    let stop: usize = sleep_beam(&mut a, &s("stop"), &beam_k, true)?;
-    let q_land: usize = a.add_node(
-        &Spec::query(Q_BRAIN_VERB, &s("is_land"))
-            .constant(0, "BrainBerb", LAND_BATTLE_VERB.to_le_bytes().to_vec())
-            .out(1, "Bool"),
-    )?;
-    let q_stun: usize = a.add_node(
-        &Spec::query(Q_ACT_ATTR, &s("is_stun"))
-            .constant(0, "Attribute", STUN_ATTR.to_le_bytes().to_vec())
-            .out(1, "Bool"),
-    )?;
-    let q_not_stun: usize = a.add_node(
-        &Spec::query(Q_INVERT, &s("not_stun"))
-            .linked(1, "Bool", q_stun, 0)
-            .out(1, "Bool"),
-    )?;
-    feed(&mut a, q_stun, q_not_stun, "Bool")?;
-    let q_can: usize = a.add_node(
-        &Spec::query(Q_AND, &s("can_fire"))
-            .linked(1, "ValueA", q_land, 0)
-            .linked(1, "ValueB", q_not_stun, 0)
-            .out(1, "Result"),
-    )?;
-    feed(&mut a, q_land, q_can, "Bool")?;
-    feed(&mut a, q_not_stun, q_can, "Bool")?;
-    let gate: usize = a.add_node(
-        &Spec::composite(BOOL_SEL, &s("gate"))
-            .prop(0, "CalculateTiming", 0i32.to_le_bytes().to_vec())
-            .prop(1, "ChildFrameSync", flag(false))
-            .prop(1, "InputValue", flag(false))
-            .prop(1, "IsNoSelectWhenChildBusy", flag(false))
-            .linked(1, "Input", q_can, 0)
-            .kid(seq, "True")
-            .kid(stop, "False"),
-    )?;
-    feed(&mut a, q_can, gate, "Result")?;
-    let empty: u32 = a.pool.add("");
-    let at: usize = a.params[top].group(2).len();
-    a.params[top].add_plug(2, at, Plug { a: gate as u32, b: empty, extra: Vec::new() })?;
-    rb::sound(&a, format_args!("gohma laser: "), "; ")?;
-    rb::graph(&a, rb::Keep::Links, E::Format("gohma laser: written utility graph does not read back"))
+fn patched(es: &[Entry], path: &str, edit: impl FnOnce(&mut Ainb) -> Res<()>) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(&get(es, path)?.data)?;
+    edit(&mut a)?;
+    rb::sound(&a, format_args!("gohma {path}: "), "; ")?;
+    rb::graph(&a, rb::Keep::Links, E::Format("gohma: graph does not read back"))
 }
 
 pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
@@ -496,15 +431,14 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) 
     let bb_inf: Vec<u8> = beam_bb_info(&get(&beam_base, BEAM_BB_INFO_OWN)?.data)?;
     let beam_ap: Vec<u8> = pack::actor_param_with(BEAM_BASE, &[("BlackboardRef", format!("?{BEAM_BB_INFO_CLONE}"))])?;
     let mut beam_es: Vec<Entry> = beam_base.clone();
-    beam_es.push(Entry { name: BEAM_BB_TABLE_CLONE.to_string(), data: bb_tab.clone() });
-    beam_es.push(Entry { name: BEAM_BB_INFO_CLONE.to_string(), data: bb_inf.clone() });
-    beam_es.push(Entry { name: actor_file(BEAM_CLASS), data: beam_ap.clone() });
+    beam_es.push(Entry { name: BEAM_BB_TABLE_CLONE.to_string(), data: bb_tab });
+    beam_es.push(Entry { name: BEAM_BB_INFO_CLONE.to_string(), data: bb_inf });
+    beam_es.push(Entry { name: actor_file(BEAM_CLASS), data: beam_ap });
+    sweep(&mut beam_es, BEAM_CLASS, BURST)?;
     let beam_raw: Vec<u8> = sarc::write(&beam_es)?;
-    for (p, len) in [(BEAM_BB_TABLE_CLONE, bb_tab.len()), (BEAM_BB_INFO_CLONE, bb_inf.len())] {
-        m.sizes.push((p.to_string(), file_size(rst, &beam_near, p, len)?));
+    for e in &beam_es[beam_base.len()..] {
+        m.sizes.push((e.name.clone(), file_size(rst, &beam_near, &e.name, e.data.len())?));
     }
-    let beam_own: String = actor_file(BEAM_CLASS);
-    m.sizes.push((beam_own.clone(), file_size(rst, &beam_near, &beam_own, beam_ap.len())?));
     packed(&mut m, BEAM_CLASS, &beam_raw, beam_pid)?;
     rows_by("gohma laser", &mut t.info, &mut t.game, BEAM_BASE, BEAM_CLASS, |own| heap(own, beam_braw.len(), beam_raw.len()), &[])?;
     tags(&mut t.tag, BEAM_BASE, BEAM_CLASS)?;
@@ -522,28 +456,22 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) 
     let gohma_near: Vec<(String, usize)> = gohma_base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
     let gohma_own: String = actor_file(BASE);
     let gohma_ap: Vec<u8> = gohma_actor_param(&get(&gohma_base, &gohma_own)?.data)?;
-    let util_data: Vec<u8> = utility_root(&get(&gohma_base, UTILITY_OWN)?.data)?;
-    let attack_data: Vec<u8> = basic_attack(&get(&gohma_base, BASIC_ATTACK_OWN)?.data)?;
-    let circle_data: Vec<u8> = circle_summon(&get(&gohma_base, CIRCLE_SUMMON_OWN)?.data)?;
-    let holder_data: Vec<u8> = actor_holder_param(&get(&gohma_base, HOLDER_OWN)?.data)?;
-    let move_data: Vec<u8> = movement_param(&get(&gohma_base, MOVEMENT_OWN)?.data)?;
+    let attack_data: Vec<u8> = patched(&gohma_base, BASIC_ATTACK_OWN, |a| {
+        claw(a, WINDUP)?;
+        eye_beam(a, CHARGE, BURST)
+    })?;
+    let circle_data: Vec<u8> = patched(&gohma_base, CIRCLE_SUMMON_OWN, |a| circle_summon(a, CEILING_WAIT_FRAMES))?;
     let mut gohma_es: Vec<Entry> = gohma_base.clone();
     replace_or_push(&mut gohma_es, SHOOTER_CLONE, shooter_data.clone());
     replace_or_push(&mut gohma_es, &gohma_own, gohma_ap.clone());
-    replace_or_push(&mut gohma_es, UTILITY_OWN, util_data.clone());
     replace_or_push(&mut gohma_es, BASIC_ATTACK_OWN, attack_data.clone());
     replace_or_push(&mut gohma_es, CIRCLE_SUMMON_OWN, circle_data.clone());
-    replace_or_push(&mut gohma_es, HOLDER_OWN, holder_data.clone());
-    replace_or_push(&mut gohma_es, MOVEMENT_OWN, move_data.clone());
     let gohma_raw: Vec<u8> = sarc::write(&gohma_es)?;
     m.sizes.push((SHOOTER_CLONE.to_string(), file_size(rst, &beamos_near, SHOOTER_CLONE, shooter_data.len())?));
     for (p, len) in [
         (gohma_own.as_str(), gohma_ap.len()),
-        (UTILITY_OWN, util_data.len()),
         (BASIC_ATTACK_OWN, attack_data.len()),
         (CIRCLE_SUMMON_OWN, circle_data.len()),
-        (HOLDER_OWN, holder_data.len()),
-        (MOVEMENT_OWN, move_data.len()),
     ] {
         m.sizes.push((p.to_string(), file_size(rst, &gohma_near, p, len)?));
     }
@@ -574,7 +502,7 @@ mod tests {
     }
 
     #[test]
-    fn feat_gohma_laser_utility_graph_audits_and_stages() {
+    fn feat_gohma_laser_sweeps_once_before_native_recovery() {
         let Some(mut rf): Option<Romfs> = romfs() else { return };
         let rst: Rst = rsizetable::load(&mut rf).unwrap();
         let m: Made = stage(&mut rf, &|_| None, &rst).unwrap();
@@ -583,22 +511,23 @@ mod tests {
         let g_out: &crate::staging::Out = m.outs.iter().find(|o| o.path == pack_of(BASE)).unwrap();
         let g_raw: Vec<u8> = rf.zs.decompress(&g_out.z).unwrap();
         let g_es: Vec<Entry> = sarc::parse(&g_raw).unwrap();
-        let u_raw: &[u8] = &get(&g_es, UTILITY_OWN).unwrap().data;
-        let a: Ainb = Ainb::parse(u_raw).unwrap();
-        assert_eq!(crate::ainb::audit(&a).len(), 0);
-        assert_eq!(a.find_els(PREPARE).len(), 2);
-        assert_eq!(a.find_els(SHOOT).len(), 2);
-        assert_eq!(a.find_els(SLEEP).len(), 3);
-        assert_eq!(a.find_els(HOLDER_CREATE).len(), 1);
-        assert_eq!(a.find_els(HOLDER_WAKE).len(), 2);
-        assert_eq!(a.find_els(Q_BRAIN_VERB).len(), 1);
         let ba_raw: &[u8] = &get(&g_es, BASIC_ATTACK_OWN).unwrap().data;
         let ba: Ainb = Ainb::parse(ba_raw).unwrap();
         assert_eq!(crate::ainb::audit(&ba).len(), 0);
+        assert_eq!(ba.find_els(PREPARE).len(), 1);
+        assert_eq!(ba.find_els(SHOOT).len(), 1);
+        let beam: &crate::staging::Out = m.outs.iter().find(|o| o.path == pack_of(BEAM_CLASS)).unwrap();
+        let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&beam.z).unwrap()).unwrap();
+        let sweep: Ainb = Ainb::parse(&get(&es, "AI/BeamosBeam_C_Gohma.root.ainb").unwrap().data).unwrap();
+        assert!(crate::ainb::audit(&sweep).is_empty());
+        assert_eq!(sweep.find_els("ExecuteActorForceSetMtx").len(), 1);
+        assert_eq!(sweep.prop_bool(sweep.find_els(Q_MTX_SPLIT)[0], "OutputOnlyOnEnter"), Some(false));
+        assert_eq!(sweep.prop_bool(sweep.find_els("QueryDungeonGetPlayerPos")[0], "OutputOnlyOnEnter"), Some(true));
+        assert_eq!(sweep.prop_bool(sweep.find_els("QueryMathCalcDirAndDistToTarget")[0], "CalcOnXZPlane"), Some(false));
+        assert_eq!(ba.find_els(SLEEP).len(), 2);
+        assert!(ba.find_els(COUNTER).iter().any(|&i| ba.prop_f32(i, "BaseFrameTime") == Some(120.0)));
         let cs_raw: &[u8] = &get(&g_es, CIRCLE_SUMMON_OWN).unwrap().data;
         let cs: Ainb = Ainb::parse(cs_raw).unwrap();
         assert_eq!(crate::ainb::audit(&cs).len(), 0);
-        assert_eq!(a.find_els(Q_CALC_ROT).len(), 1);
-        assert_eq!(a.find_els(Q_TARGET).len(), 1);
     }
 }
