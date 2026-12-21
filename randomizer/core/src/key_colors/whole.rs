@@ -356,7 +356,8 @@ fn the_freestanding_keys_at_home_are_coloured_too() {
 fn only_the_kind_that_can_leave_its_dungeon_is_coloured() {
     let Some(root) = real() else { return };
     let d: Data = Data::load().unwrap();
-    let (mut m, _): (Mod, Generated) = build(&root, &d, &wide("dungeon", "keysanity"), "boss keys only 3", &[]);
+    // The count below reads what scene actors hold, so one boss key is sent to a chest.
+    let (mut m, _): (Mod, Generated) = build(&root, &d, &wide("dungeon", "keysanity"), "boss keys only 3", &[("KF Midos Top Left Chest", "Boss Key (Fire Temple)")]);
     models(&mut m, Colors { small: false, boss: true, rings: 0 });
     let y: Byml = m.table(ACTOR_INFO);
     for (p, _) in (Colors { small: true, boss: true, rings: 0 }).painted() {

@@ -437,8 +437,7 @@ mod tests {
         assert_eq!(v[0].0, "Zoras Domain -> ZD Shop");
         let mut l: Vec<String> = Vec::new();
         flat(v[0].1, &mut l);
-        assert_eq!(l, ["Zoras Domain", "Blue Fire", "Buy Blue Fire", "as child"]);
-        assert!(!l.iter().any(|x| x.contains("Water Temple")));
+        assert_eq!(l, ["Zoras Domain", "as child", "Water Temple Cleared", "as adult"]);
         let req: BS<String> = required(v[0].1);
         assert_eq!(req, BS::from(["region:Zoras Domain".to_string()]));
     }

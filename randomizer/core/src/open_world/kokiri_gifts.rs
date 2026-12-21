@@ -220,12 +220,14 @@ mod tests {
                     Some(v) => todo.extend(cases.iter().filter(|c| c.val == if *v { 0 } else { 1 }).map(|c| c.ev)),
                     None => todo.extend(cases.iter().map(|c| c.ev)),
                 },
-                Kind::SubSwitch { cases, flow, entry, .. } => {
-                    todo.extend(cases.iter().map(|c| c.ev));
-                    if flow.is_empty() {
-                        todo.push(f.entries.iter().find(|e| e.name == *entry).unwrap().main);
-                    }
+                // A local sub answers with the label it ends on, so only the cases of its reachable labels follow.
+                Kind::SubSwitch { cases, flow, entry, .. } if flow.is_empty() => {
+                    let inner: Vec<bool> = reach(f, entry, flags);
+                    let ends = |v: u32| f.events.iter().zip(&inner).any(|(e, s)| *s && matches!(&e.kind, Kind::Label { hash } if *hash == v));
+                    todo.extend(cases.iter().filter(|c| ends(c.val)).map(|c| c.ev));
+                    todo.push(f.entries.iter().find(|e| e.name == *entry).unwrap().main);
                 }
+                Kind::SubSwitch { cases, .. } => todo.extend(cases.iter().map(|c| c.ev)),
                 Kind::Fork { join, forks } => {
                     todo.push(*join);
                     todo.extend(forks.iter().copied());

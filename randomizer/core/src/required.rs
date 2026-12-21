@@ -69,6 +69,7 @@ pub fn list(d: &Data) -> Vec<String> {
     out.insert(crate::difficulty::fire_boulders::BASE_PACK.to_string());
     out.insert(crate::difficulty::fire_boulders::DODONGO_PACK.to_string());
     out.insert(crate::difficulty::fire_boulders::BULLET_PACK.to_string());
+    out.extend(crate::flair::sources());
     out.insert("Pack/ZsDic.pack.zs".to_string());
     out.into_iter().collect()
 }
