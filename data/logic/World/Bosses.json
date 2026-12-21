@@ -102,7 +102,7 @@
         "is_boss_room": true,
         "events": {
             "Defeat Phantom Ganon": "
-                (can_use(Hookshot) and has_adult_sword) or (can_use(Bow) and has_adult_sword) or (can_use(Slingshot) and child_only(Kokiri_Sword))"
+                (can_use(Hookshot) and _can_sword_with(ageless_hookshot)) or (can_use(Bow) and _can_sword_with(ageless_bow)) or (can_use(Slingshot) and (child_only(Kokiri_Sword) or ((ageless_slingshot or ageless_master_sword or ageless_biggoron_sword) and can_finish_boss)))"
         },
         "locations": {
             "Forest Temple Phantom Ganon Heart": "'Defeat Phantom Ganon'",
@@ -157,7 +157,7 @@
         "is_boss_room": true,
         "events": {
             "Defeat Morpha": "
-                (can_use(Hookshot) and has_adult_sword) or (logic_water_morpha and (adult_sword or child_only(Kokiri_Sword)))"
+                (can_use(Hookshot) and _can_sword_with(ageless_hookshot)) or (logic_water_morpha and (adult_sword or child_only(Kokiri_Sword)))"
         },
         "locations": {
             "Morpha": "'Defeat Morpha'",

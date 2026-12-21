@@ -58,6 +58,8 @@ fn real() -> Option<PB> {
     Some(p)
 }
 
+const TOKEN_STAYS: &str = "it holds a token, which cannot stand in the scene";
+
 fn settings() -> Settings {
     let mut s: Settings = Settings::default();
     for k in ["shuffle_pots", "shuffle_crates", "shuffle_rocks", "shuffle_grass"] {
@@ -142,7 +144,11 @@ fn a_built_seed_gives_each_free_breakable_a_gold_twin_and_leaves_the_game_s_own_
                 };
                 let Some(tw) = actor(now, t) else {
                     legacy += 1;
-                    *why.entry(place::twinable(was, r.hash).err().unwrap_or("it could have had one")).or_insert(0) += 1;
+                    // Taking a token writes the rows of the skulltula that dropped it, so one standing in the
+                    // scene would come back (pickup_persist): its holder keeps the token itself.
+                    let token: bool = own.get("Dynamic").and_then(|x| x.get("Drop__DropActor")).and_then(|v| v.as_str()) == Some(crate::pickup_pack::fall::name_of(crate::pickup_pack::kit::TOKEN).as_str());
+                    let free: &'static str = if token { TOKEN_STAYS } else { "it could have had one" };
+                    *why.entry(place::twinable(was, r.hash).err().unwrap_or(free)).or_insert(0) += 1;
                     assert_eq!(now_rows.get(&r.hash), Some(&24), "{} keeps the item itself, so its row is permanent", l.name);
                     assert!(own.get(place::PRESENCE).is_none() || old.get(place::PRESENCE).is_some(), "{}", l.name);
                     continue;
@@ -233,6 +239,7 @@ fn a_built_seed_gives_each_free_breakable_a_gold_twin_and_leaves_the_game_s_own_
     assert!(twins > 400, "{twins}");
     assert!(legacy * 4 < twins, "{legacy} of {} keep the old behaviour", twins + legacy);
     assert!(!why.contains_key("it could have had one"));
+    assert!(why.contains_key(TOKEN_STAYS), "no token landed in a breakable, pick another seed");
     // Every used class ships its pack, its rows, its model and its texture, each with a size.
     let info: Byml = Byml::parse(&m.read(ACTOR_INFO)).unwrap();
     let game: Byml = Byml::parse(&m.read(GAME_ACTOR_INFO)).unwrap();

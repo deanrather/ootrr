@@ -31,10 +31,14 @@ pub const LIVE: &str = "SeqGetPlayerPos";
 /// Written by the first pedestal draw (story_skip::DRAW_FLAGS) just before the first age change:
 /// the song swaps nothing until Link has traveled through time once.
 pub const TRAVELED: &str = "Market_Child_Firsttime_GotoAdult";
+/// Written by the adult pedestal's first return to childhood. An adult start has [`TRAVELED`] set
+/// from the new game (start_age), so the song asks for this one there: with the Door of Time still
+/// shut, the swap to childhood had no way back.
+pub const RETURNED: &str = "Market_Adult_Firsttime_GobacktoChild";
 pub const EQUIP: &str = "PlayerStatus.EquipWeapon";
 pub const MASTER: &str = "Weapon_Sword_Master";
 pub const KOKIRI: &str = "Weapon_Sword_Kokiri";
-pub const NOTE: &str = "Song of Time Age Swap: once Link has traveled through time at the pedestal (Market_Child_Firsttime_GotoAdult, written by the first draw) and the Door of Time is open, playing the Song of Time away from a Song of Time block swaps Link's age where he stands: the swap sets OOTRR_SotSwapHere and changes map with no start position, and the sequence that runs a reserved map change as an event ends (Sequence/EventToMain) copies Link's position (SeqGetPlayerPos) into Sequence_ReservedNextPosition and his facing (SeqCalcSavePlayerForward of PlayerStatus.SavePosRadY, as the Retry sequence does) into Sequence_ReservedNextCancelSleepRot while that flag is set, then clears the flag. The two maps differ in places, so Link can land in a wall or in the air. The first travel and the door are checked as the song starts, so the song that opens the door at the altar never swaps. Gerudo's Fortress, the Haunted Wasteland and boss and miniboss rooms do nothing, nor does a running minigame timer or anywhere a warp song is refused. The era swap fills an empty weapon slot with the Master Sword for the adult (and the Kokiri Sword for the child), so a frame after it the weapon is checked against the pouch, as Master Sword Shuffle does at the pedestal: an adult holding a Master Sword he has not found holds nothing, and a child holding the Master Sword, or a Kokiri Sword he has not found, holds the Kokiri Sword when he has it, else nothing. The logic does not use it. Played in game.";
+pub const NOTE: &str = "Song of Time Age Swap: once Link has traveled through time at the pedestal (Market_Child_Firsttime_GotoAdult, written by the first draw, or for an adult start Market_Adult_Firsttime_GobacktoChild, written by the first return to childhood) and the Door of Time is open, playing the Song of Time away from a Song of Time block swaps Link's age where he stands: the swap sets OOTRR_SotSwapHere and changes map with no start position, and the sequence that runs a reserved map change as an event ends (Sequence/EventToMain) copies Link's position (SeqGetPlayerPos) into Sequence_ReservedNextPosition and his facing (SeqCalcSavePlayerForward of PlayerStatus.SavePosRadY, as the Retry sequence does) into Sequence_ReservedNextCancelSleepRot while that flag is set, then clears the flag. The two maps differ in places, so Link can land in a wall or in the air. The first travel and the door are checked as the song starts, so the song that opens the door at the altar never swaps. Gerudo's Fortress, the Haunted Wasteland and boss and miniboss rooms do nothing, nor does a running minigame timer or anywhere a warp song is refused. The era swap fills an empty weapon slot with the Master Sword for the adult (and the Kokiri Sword for the child), so a frame after it the weapon is checked against the pouch, as Master Sword Shuffle does at the pedestal: an adult holding a Master Sword he has not found holds nothing, and a child holding the Master Sword, or a Kokiri Sword he has not found, holds the Kokiri Sword when he has it, else nothing. The logic does not use it. Played in game.";
 
 const RECOMMENDED: &str = "EventQueryIsRecommendedMelody";
 const MELODY: &str = "EventQueryMelodyTypeForNormal";
@@ -234,13 +238,14 @@ fn owns(f: &mut Flow, s: &Slots, actor: &str, yes: u16, no: u16) -> Res<u16> {
 /// Master Sword only when it is in the pouch (master_sword::patch_era); the child never keeps
 /// it and keeps the Kokiri Sword only when it is in the pouch (door_open::patch_return). The
 /// swap's writes are queued, so the check waits a frame first.
-fn weapon(f: &mut Flow, s: &Slots, child: bool, then: u16) -> Res<u16> {
+fn weapon(f: &mut Flow, s: &Slots, child: bool, keep_master: bool, then: u16) -> Res<u16> {
     let bare: u16 = f.push_as(PREFIX, Kind::Action { next: then, actor: s.put.0, act: s.put.1, params: Some(equip("")) })?;
     let check: u16 = if child {
         let kokiri: u16 = f.push_as(PREFIX, Kind::Action { next: then, actor: s.put.0, act: s.put.1, params: Some(equip(KOKIRI)) })?;
         let has: u16 = owns(f, s, KOKIRI, kokiri, bare)?;
         let small: u16 = holds(f, s, KOKIRI, has, then)?;
-        holds(f, s, MASTER, has, small)?
+        let ms: u16 = if keep_master { owns(f, s, MASTER, then, has)? } else { has };
+        holds(f, s, MASTER, ms, small)?
     } else {
         let has: u16 = owns(f, s, MASTER, then, bare)?;
         holds(f, s, MASTER, has, then)?
@@ -249,14 +254,12 @@ fn weapon(f: &mut Flow, s: &Slots, child: bool, then: u16) -> Res<u16> {
     f.push_as(PREFIX, Kind::Action { next: check, actor: s.wait.0, act: s.wait.1, params: Some(c) })
 }
 
-/// Gear swap, the weapon check, age flag, the keep-my-spot flag, leaving the safety section (as
-/// Return with Navi does before its map change), the map change, then on to `then`.
-fn swap(f: &mut Flow, s: &Slots, banc: &str, child: bool, then: u16) -> Res<u16> {
+fn swap(f: &mut Flow, s: &Slots, banc: &str, child: bool, keep_master: bool, then: u16) -> Res<u16> {
     let go: u16 = f.push_as(PREFIX, Kind::Action { next: then, actor: s.warp.0, act: s.warp.1, params: Some(warp(banc)) })?;
     let leave: u16 = f.push_as(PREFIX, Kind::Action { next: go, actor: s.leave.0, act: s.leave.1, params: None })?;
     let here: u16 = f.push_as(PREFIX, Kind::Action { next: leave, actor: s.set.0, act: s.set.1, params: Some(set_bool(HERE, true)) })?;
     let set: u16 = f.push_as(PREFIX, Kind::Action { next: here, actor: s.set.0, act: s.set.1, params: Some(set_bool(CHILDHOOD, child)) })?;
-    let fix: u16 = weapon(f, s, child, set)?;
+    let fix: u16 = weapon(f, s, child, keep_master, set)?;
     f.push_as(PREFIX, Kind::Sub { next: fix, params: None, flow: SWAP.to_string(), entry: SWAP.to_string() })
 }
 
@@ -325,7 +328,19 @@ fn plain_end(f: &mut Flow, at: Spot, stay: u16) -> Res<u16> {
     f.push_as(PREFIX, wait)
 }
 
-pub fn patch_flow(b: &mut Bf, groups: &[Vec<Check>]) -> Res<usize> {
+/// The flag that says Link has used the pedestal at least once, for the age he starts at.
+pub fn traveled(age: crate::start_age::Age) -> &'static str {
+    match age {
+        crate::start_age::Age::Adult => RETURNED,
+        _ => TRAVELED,
+    }
+}
+
+pub fn patch_flow(b: &mut Bf, groups: &[Vec<Check>], traveled: &'static str) -> Res<usize> {
+    patch_flow_for(b, groups, traveled, false)
+}
+
+pub fn patch_flow_for(b: &mut Bf, groups: &[Vec<Check>], traveled: &'static str, keep_master: bool) -> Res<usize> {
     let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == FLOW).ok_or(Error::Format("sot swap: Dm_SY_Ocarina has no flow"))?;
     if f.events.iter().any(|e| e.name.starts_with(PREFIX)) {
         return Err(Error::Format("sot swap: the ocarina flow already carries the age swap"));
@@ -352,16 +367,16 @@ pub fn patch_flow(b: &mut Bf, groups: &[Vec<Check>]) -> Res<usize> {
     let mut kid: u16 = stay;
     let mut grown: u16 = stay;
     for a in AREAS.iter().rev() {
-        let to_adult: u16 = swap(f, &s, a.adult, false, stay)?;
+        let to_adult: u16 = swap(f, &s, a.adult, false, keep_master, stay)?;
         let up: u16 = match a.alt {
             Some((flag, other)) => {
-                let to_other: u16 = swap(f, &s, other, false, stay)?;
+                let to_other: u16 = swap(f, &s, other, false, keep_master, stay)?;
                 f.push_as(PREFIX, Kind::Switch { actor: s.flag.0, query: s.flag.1, cases: two(to_other, to_adult), params: Some(bool_data(flag)) })?
             }
             None => to_adult,
         };
         kid = is_map(f, &s, a.child, up, kid)?;
-        let to_child: u16 = swap(f, &s, a.child, true, stay)?;
+        let to_child: u16 = swap(f, &s, a.child, true, keep_master, stay)?;
         grown = is_map(f, &s, a.adult, to_child, grown)?;
         if let Some((_, other)) = a.alt {
             grown = is_map(f, &s, other, to_child, grown)?;
@@ -376,7 +391,7 @@ pub fn patch_flow(b: &mut Bf, groups: &[Vec<Check>]) -> Res<usize> {
     let plain: u16 = plain_end(f, at, stay)?;
     let door: u16 = gated(f, &s, groups, at.wait, plain)?;
     let aged: u16 = f.push_as(PREFIX, Kind::Switch { actor: s.child.0, query: s.child.1, cases: two(door, at.wait), params: None })?;
-    let start: u16 = check(f, &s, Check { exp: false, name: TRAVELED }, aged, plain)?;
+    let start: u16 = check(f, &s, Check { exp: false, name: traveled }, aged, plain)?;
     if let Kind::Switch { cases, .. } = &mut f.events[usize::from(at.melody)].kind {
         for c in cases.iter_mut().filter(|c| c.val == TIME) {
             c.ev = start;
@@ -506,9 +521,9 @@ fn source_side(a: &mut crate::ainb::Ainb, q: usize, r: usize, out: &str) -> Res<
     a.params[q].add_plug(0, n, crate::ainb::Plug { a: r as u32, b: pn, extra: Vec::new() })
 }
 
-pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, door: &crate::door_gate::Opts) -> Res<()> {
+pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, door: &crate::door_gate::Opts, age: crate::start_age::Age, keep_master: bool) -> Res<()> {
     let groups: Vec<Vec<Check>> = gate(door);
-    crate::story_skip::stage_late(rf, late, work, FLOW, |b| patch_flow(b, &groups).map(|_| ()))?;
+    crate::story_skip::stage_late(rf, late, work, FLOW, |b| patch_flow_for(b, &groups, traveled(age), keep_master).map(|_| ()))?;
     crate::story_skip::stage_late_file(rf, late, work, crate::chest_slot::LIST, |raw: &[u8]| {
         let mut y: crate::byml::Byml = crate::byml::Byml::parse(raw)?;
         crate::ap::saved::add_bools(&mut y, &[HERE.to_string()])?;
@@ -524,6 +539,7 @@ mod tests {
 
     struct St {
         traveled: bool,
+        returned: bool,
         opened: bool,
         child: bool,
         map: &'static str,
@@ -566,6 +582,7 @@ mod tests {
                     let yes: bool = match named(f, *actor, *query, true) {
                         "EventQueryIsGameDataBool" => match str_of(e, "GameDataName").as_str() {
                             TRAVELED => st.traveled,
+                            RETURNED => st.returned,
                             crate::door_gate::OPENED => st.opened,
                             n if n.starts_with("Sequence_IsAlternative_") => false,
                             n => panic!("unexpected flag {n}"),
@@ -590,13 +607,17 @@ mod tests {
     }
 
     fn patched() -> Option<(Flow, u16, u16)> {
+        patched_for(crate::start_age::Age::Child)
+    }
+
+    fn patched_for(age: crate::start_age::Age) -> Option<(Flow, u16, u16)> {
         let root = ootrr_game::test_romfs::env_os()?;
         let mut rf: Romfs = Romfs::open(std::path::Path::new(&root)).unwrap();
         let mut b: Bf = Bf::parse(&rf.read_zs(&format!("Event/EventFlow/{FLOW}.bfevfl.zs")).unwrap()).unwrap();
         let f: &Flow = b.flows.iter().find(|f| f.name == FLOW).unwrap();
         let at: Spot = hook(f).unwrap();
         let Kind::Action { next: stay, .. } = f.events[usize::from(at.fade)].kind else { panic!("the fade is not an action") };
-        patch_flow(&mut b, &[vec![Check { exp: false, name: crate::door_gate::OPENED }]]).unwrap();
+        patch_flow(&mut b, &[vec![Check { exp: false, name: crate::door_gate::OPENED }]], traveled(age)).unwrap();
         let f: Flow = b.flows.into_iter().find(|f| f.name == FLOW).unwrap();
         let Kind::Switch { cases, .. } = &f.events[usize::from(at.melody)].kind else { panic!("the melody is not a switch") };
         let from: u16 = target(cases, TIME).unwrap();
@@ -604,7 +625,7 @@ mod tests {
     }
 
     fn st(child: bool, swapped: &'static str, pouch: &'static [&'static str]) -> St {
-        St { traveled: true, opened: true, child, map: if child { "HyruleField_Child" } else { "HyruleField_Adult" }, swapped, pouch }
+        St { traveled: true, returned: false, opened: true, child, map: if child { "HyruleField_Child" } else { "HyruleField_Adult" }, swapped, pouch }
     }
 
     #[test]
@@ -623,6 +644,28 @@ mod tests {
         assert_eq!(run(&f, from, stay, &shut).0, None);
         assert_eq!(run(&f, from, stay, &st(true, MASTER, &[MASTER])).0.as_deref(), Some("HyruleField_Adult"));
         assert_eq!(run(&f, from, stay, &st(false, KOKIRI, &[KOKIRI])).0.as_deref(), Some("HyruleField_Child"));
+    }
+
+    /// An adult start has the first draw's flag from the new game, so the song asks whether the
+    /// pedestal ever took Link back to childhood.
+    #[test]
+    fn an_adult_start_swaps_only_after_a_trip_at_the_pedestal() {
+        assert!(!crate::story_skip::DRAW_FLAGS.contains(&RETURNED));
+        let ops = crate::start_age::ops(&[], false, false, crate::qol::navi_return::HOME_ADULT);
+        assert!(ops.flags.iter().any(|(n, v)| n == TRAVELED && *v));
+        assert!(ops.flags.iter().all(|(n, _)| n != RETURNED));
+        let Some((f, from, stay)) = patched_for(crate::start_age::Age::Adult) else { return };
+        let s: St = st(false, KOKIRI, &[KOKIRI]);
+        for opened in [true, false] {
+            assert_eq!(run(&f, from, stay, &St { opened, ..st(false, KOKIRI, &[KOKIRI]) }).0, None, "opened {opened}");
+        }
+        assert_eq!(run(&f, from, stay, &St { returned: true, ..s }).0.as_deref(), Some("HyruleField_Child"));
+        let back: St = St { returned: true, ..st(true, MASTER, &[MASTER]) };
+        assert_eq!(run(&f, from, stay, &back).0.as_deref(), Some("HyruleField_Adult"));
+        let root = ootrr_game::test_romfs::env_os().unwrap();
+        let mut rf: Romfs = Romfs::open(std::path::Path::new(&root)).unwrap();
+        let b: Bf = Bf::parse(&rf.read_zs(crate::door_open::RETURN_FILE).unwrap()).unwrap();
+        assert!(b.flows[0].events.iter().any(|e| matches!(&e.kind, Kind::Action { params: Some(p), .. } if p.get("GameDataName") == Some(&Val::Str(RETURNED.to_string())) && p.get("Value").is_some())), "the pedestal's return writes the flag");
     }
 
     #[test]
@@ -656,5 +699,21 @@ mod tests {
                 assert_eq!(run(&f, from, stay, &s), (Some(to.to_string()), String::new()), "{map}");
             }
         }
+    }
+
+    #[test]
+    fn child_keeps_owned_master_sword_when_ageless_master_sword_is_on() {
+        let Some(root) = ootrr_game::test_romfs::env_os() else { return };
+        let mut rf: Romfs = Romfs::open(std::path::Path::new(&root)).unwrap();
+        let mut b: Bf = Bf::parse(&rf.read_zs(&format!("Event/EventFlow/{FLOW}.bfevfl.zs")).unwrap()).unwrap();
+        let at: Spot = hook(b.flows.iter().find(|f| f.name == FLOW).unwrap()).unwrap();
+        let Kind::Action { next: stay, .. } = b.flows.iter().find(|f| f.name == FLOW).unwrap().events[usize::from(at.fade)].kind else { panic!() };
+        patch_flow_for(&mut b, &[vec![Check { exp: false, name: crate::door_gate::OPENED }]], traveled(crate::start_age::Age::Child), true).unwrap();
+        let f: Flow = b.flows.into_iter().find(|f| f.name == FLOW).unwrap();
+        let Kind::Switch { cases, .. } = &f.events[usize::from(at.melody)].kind else { panic!() };
+        let from: u16 = target(cases, TIME).unwrap();
+        assert_eq!(run(&f, from, stay, &st(false, MASTER, &[MASTER])).1, MASTER);
+        assert_eq!(run(&f, from, stay, &st(false, MASTER, &[KOKIRI])).1, KOKIRI);
+        assert_eq!(run(&f, from, stay, &st(false, MASTER, &[])).1, "");
     }
 }
