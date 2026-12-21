@@ -913,29 +913,31 @@ mod tests {
     }
 
     #[test]
-    fn feat_boss_shuffle_hints_stay_the_same_without_grotto_shuffle() {
+    fn bug_setting_checks_in_boss_rooms_name_the_doors_dungeon() {
         use crate::boss_shuffle::{Boss, Pairing, BOSSES};
         let d: Data = Data::load().unwrap();
         let mut over: Vec<(&str, &str)> = crate::spots::FULL.to_vec();
         over.push((crate::scrubs_b::logic::KEY, crate::scrubs_b::logic::ON));
         let w: World = crate::slice::logic::world_with(&d, &over).unwrap();
         let few: World = crate::slice::logic::world(&d).unwrap();
-        let mut seed: SeedFile = SeedFile::new("boss holes", &crate::settings::Settings::default(), &d.scan.game, BM::new()).unwrap();
+        let off: SeedFile = SeedFile::new("boss holes", &crate::settings::Settings::default(), &d.scan.game, BM::new()).unwrap();
+        let mut seed: SeedFile = off.clone();
         let p: Pairing = Pairing { to: ROTATED };
         seed.entrances = p.to_map();
-        let (mut moved, mut kept): (usize, usize) = (0, 0);
+        let (mut moved, mut added): (usize, usize) = (0, 0);
         for l in &w.locs {
             let boss: Option<&Boss> = BOSSES.iter().position(|b| b.room == w.regions[l.region].name).map(|b| &BOSSES[p.from(b)]);
             let old: Option<String> = area_of(&d, &l.name);
             let want: Option<String> = match boss {
-                Some(b) if few.loc(&l.name).is_some() => crate::hints::area::of_text(b.dungeon).map(str::to_string),
-                _ => old.clone(),
+                Some(b) => crate::hints::area::of_text(b.dungeon).map(str::to_string),
+                None => old.clone(),
             };
             moved += usize::from(want != old);
-            kept += usize::from(boss.is_some() && few.loc(&l.name).is_none());
+            added += usize::from(boss.is_some() && few.loc(&l.name).is_none());
             assert_eq!(area_in(&d, &seed, &l.name), want, "{}", l.name);
+            assert_eq!(area_in(&d, &off, &l.name), old, "off: {}", l.name);
         }
-        assert!(moved >= BOSSES.len() && kept >= 12, "{moved} moved, {kept} kept");
+        assert!(moved >= BOSSES.len() + 12 && added >= 12, "{moved} moved, {added} added");
     }
 
     #[test]

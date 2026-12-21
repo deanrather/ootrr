@@ -400,6 +400,8 @@ pub fn approach(g: &Gate, back: f32) -> [f32; 3] {
     [g.spot[0] + (g.spot[0] - m[0]) / d * back, g.spot[1], g.spot[2] + (g.spot[2] - m[2]) / d * back]
 }
 
+pub const MARKET_EXIT: u8 = 11;
+
 pub fn active(g: &Gate, forest_open: bool, mido_gone: bool, entrances: Shuffle) -> bool {
     let shuffle_ok: bool = match entrances {
         Shuffle::Off => true,
