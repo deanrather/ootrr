@@ -312,10 +312,17 @@
   function computeTierFactors(cfg, areaKey, palKey, tier) {
     if (tier === "normal") return {};
     const base = effectiveFactorsForApply(cfg, areaKey, palKey);
-    const step = tier === "super" ? 0.0 : tier === "medium" ? 0.5 : tier === "little" ? 0.75 : 1.0;
     const out = {};
     for (const [k, raw] of Object.entries(base)) {
       const s = Number(raw);
+      const directSun = k === "bgdif" || k === "skysun";
+      const step = tier === "super"
+        ? 0.0
+        : tier === "medium"
+          ? (directSun ? 0.04 : 0.35)
+          : tier === "little"
+            ? (directSun ? 0.20 : 0.65)
+            : 1.0;
       out[k] = step === 0.0 ? round4(s) : round4(s + step * (1.0 - s));
     }
     if (areaKey !== "default" && (tier === "medium" || tier === "little")) {
@@ -326,6 +333,14 @@
           out[k] = round4(Number(v));
         }
       }
+    }
+    return out;
+  }
+
+  function liveOnlyFactors(factors) {
+    const out = {};
+    for (const [k, v] of Object.entries(factors || {})) {
+      if (LT_ALL_KEYS.includes(k)) out[k] = v;
     }
     return out;
   }
@@ -508,7 +523,7 @@
     if (!LT.draftConfig) return;
     LT.previewTier = tier;
     renderTierBar();
-    const factors = computeTierFactors(LT.draftConfig, LT.selectedArea, LT.selectedPalette, tier);
+    const factors = liveOnlyFactors(computeTierFactors(LT.draftConfig, LT.selectedArea, LT.selectedPalette, tier));
     const keys = Object.keys(factors);
     const tierInfo = LT_TIERS.find(t => t.key === tier);
     const label = tierInfo ? tierInfo.label : tier;
@@ -571,7 +586,7 @@
 
   async function applySavedAreaToGame() {
     if (!LT.live.connected || !LT.savedConfig) return;
-    const eff = computeTierFactors(LT.savedConfig, LT.selectedArea, LT.selectedPalette, LT.previewTier);
+    const eff = liveOnlyFactors(computeTierFactors(LT.savedConfig, LT.selectedArea, LT.selectedPalette, LT.previewTier));
     const keys = Object.keys(eff);
     setStatus("applying saved area to game...", "");
     try {
@@ -715,7 +730,7 @@
           ? "base"
           : hasCustom
             ? "custom override"
-            : LT.previewTier === "medium" ? "auto 50%" : "auto 75%";
+            : LT.previewTier === "medium" ? "auto med" : "auto lit";
         summary.textContent = srcTag + ": " + preview + more;
       }
     }

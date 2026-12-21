@@ -20,6 +20,26 @@ pub const FILE: &str = "darkness_config.json";
 pub const MIN_FACTOR: f64 = 0.0;
 pub const MAX_FACTOR: f64 = 16.0;
 pub const GROUP_KEYS: [&str; 3] = ["all", "sky", "vfogemission"];
+pub const LIVE_FACTOR_KEYS: [&str; 18] = [
+    "bgdif",
+    "skysun",
+    "hemi",
+    "ambient",
+    "skybounce",
+    "skyadhoc",
+    "fogcolor",
+    "vfogmainlight",
+    "vfog1emission",
+    "vfog2emission",
+    "vfog1emissioncolor",
+    "vfog2emissioncolor",
+    "vfog1mie",
+    "vfog2mie",
+    "vfog1near",
+    "vfog2near",
+    "vfog1far",
+    "vfog2far",
+];
 const EMBEDDED_CONFIG: &str = include_str!("../../data/darkness_config.json");
 const LIVE_TIMEOUT: Dur = Dur::from_secs(10);
 
@@ -32,7 +52,7 @@ pub fn is_valid_factor_key(name: &str) -> bool {
 }
 
 pub fn is_valid_live_key(name: &str) -> bool {
-    FACTOR_KEYS.contains(&name) || GROUP_KEYS.contains(&name)
+    LIVE_FACTOR_KEYS.contains(&name) || GROUP_KEYS.contains(&name)
 }
 
 pub fn format_factor(v: f64) -> String {
@@ -973,10 +993,10 @@ mod tests {
         let custom_tf: Json = computed_tier_factors(&custom_cfg);
         let c: &Json = custom_tf.get("Custom").unwrap();
         assert_eq!(c.get("super").and_then(|t| t.get("bgdif")).and_then(Json::as_f64), Some(0.0));
-        assert_eq!(c.get("medium").and_then(|t| t.get("bgdif")).and_then(Json::as_f64), Some(0.5));
+        assert_eq!(c.get("medium").and_then(|t| t.get("bgdif")).and_then(Json::as_f64), Some(0.04));
         assert_eq!(c.get("medium").and_then(|t| t.get("hemi")).and_then(Json::as_f64), Some(0.45));
         assert_eq!(c.get("little").and_then(|t| t.get("bgdif")).and_then(Json::as_f64), Some(0.8));
-        assert_eq!(c.get("little").and_then(|t| t.get("hemi")).and_then(Json::as_f64), Some(0.8));
+        assert_eq!(c.get("little").and_then(|t| t.get("hemi")).and_then(Json::as_f64), Some(0.72));
         assert_eq!(c.get("normal").and_then(Json::as_obj).map(<[_]>::len), Some(0));
     }
 }

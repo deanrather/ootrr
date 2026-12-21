@@ -29,8 +29,8 @@ use crate::sarc::{self, Entry};
 use crate::staging::{Out, BANC_DICT};
 use crate::zs;
 
-pub const BGM_BASE: &str = "AreaBgmOverrideActor_BgmDungeon";
-pub const BGM_PREFIX: &str = "AreaBgmOverrideActor_OotrrDark_";
+pub const BGM_BASE: &str = "BGM_Common_Dungeon";
+pub const BGM_PREFIX: &str = "BGM_OotrrDark_";
 pub const LOGIC_PREFIX: &str = "Ootrr_Darkness_";
 pub const MAX_MAP_JOINTS: u32 = 3_000;
 pub const MOB_JOINTS: u32 = 117;
@@ -748,12 +748,17 @@ pub fn stage_all(rf: &mut Romfs, have: Have, plan: &DarknessPlan) -> Res<Vec<Out
         }
 
         let bgm_gyaml: String = bgm_actor_name(&mp.bgm);
+        let area_h: u64 = next_hash(&raws, &mut taken_h, &format!("{SEED} {map} bgm area"));
+        let mut area_node: Node = actor("Area", area_h, bgm_pos, [0.0; 3]);
+        area_node.set("Scale", floats(BGM_SCALE));
         let bgm_h: u64 = next_hash(&raws, &mut taken_h, &format!("{SEED} {map} bgm"));
         let bgm_id: String = id_for(&bgm_gyaml, &format!("{SEED} {map} bgm id"), &taken_id);
         taken_id.push(bgm_id.clone());
         let mut bgm_node: Node = actor(&bgm_gyaml, bgm_h, bgm_pos, [0.0; 3]);
-        bgm_node.set("Scale", floats(BGM_SCALE));
-        ensure_list(&mut ys, "Actors")?.push(bgm_node);
+        bgm_node.set("Links", Node::Arr(vec![ref_link(bgm_h, area_h)]));
+        let acts: &mut Vec<Node> = ensure_list(&mut ys, "Actors")?;
+        acts.push(area_node);
+        acts.push(bgm_node);
         refs.push(link(&bgm_id, bgm_h));
 
         let (module_path, graph_path): (String, String) = logic_paths(map);
@@ -790,7 +795,9 @@ pub fn stage_all(rf: &mut Romfs, have: Have, plan: &DarknessPlan) -> Res<Vec<Out
 fn build_bgm_pack(base: &[Entry], class: &str, track: &str) -> Res<Vec<Entry>> {
     let mut es: Vec<Entry> = Vec::with_capacity(base.len());
     let bgm_param_path: String =
-        format!("Sound/Bgm/Game/AreaBgmOverrideParam/{class}.game__sound__AreaBgmOverrideParam.bgyml");
+        format!("Sound/Bgm/Game/AreaBgmParam/{class}.game__sound__AreaBgmParam.bgyml");
+    let slink_path: String =
+        format!("Component/SLink/{class}.engine__component__SLinkParam.bgyml");
     let gpt_path: String = pk::table_file(class);
     let actor_path: String = pk::actor_file(class);
     for e in base {
@@ -801,8 +808,19 @@ fn build_bgm_pack(base: &[Entry], class: &str, track: &str) -> Res<Vec<Entry>> {
     }
     let bgm_param: Vec<u8> = Byml {
         root: Node::Map(vec![
-            ("AreaBgmId".to_string(), Node::Str(format!("Work/Sound/Bgm/Root/{track}.root.bgm"))),
             ("AreaBgmName".to_string(), Node::Str(track.to_string())),
+            ("AreaBgmNameHash".to_string(), Node::U32(murmur3_32(track.as_bytes(), 0))),
+            ("IsIndoorBgm".to_string(), Node::Bool(false)),
+            ("Priority".to_string(), Node::F32(0.9)),
+        ]),
+        version: 7,
+        big: false,
+    }
+    .write()?;
+    let slink: Vec<u8> = Byml {
+        root: Node::Map(vec![
+            ("IsNotifyErrorIfNotFoundXLink".to_string(), Node::Bool(false)),
+            ("UserName".to_string(), Node::Str(track.to_string())),
         ]),
         version: 7,
         big: false,
@@ -810,10 +828,13 @@ fn build_bgm_pack(base: &[Entry], class: &str, track: &str) -> Res<Vec<Entry>> {
     .write()?;
     let gpt: Vec<u8> = Byml {
         root: Node::Map(vec![
-            ("Category".to_string(), Node::Str("GameParameterTableAreaBgm".to_string())),
+            (
+                "$parent".to_string(),
+                Node::Str("Work/GameParameter/GameParameterTable/AreaBgmBase.engine__actor__GameParameterTable.gyml".to_string()),
+            ),
             (
                 "Components".to_string(),
-                Node::Map(vec![("AreaBgmOverrideParam".to_string(), Node::Str(format!("?{bgm_param_path}")))]),
+                Node::Map(vec![("AreaBgmParam".to_string(), Node::Str(format!("?{bgm_param_path}")))]),
             ),
         ]),
         version: 7,
@@ -822,10 +843,25 @@ fn build_bgm_pack(base: &[Entry], class: &str, track: &str) -> Res<Vec<Entry>> {
     .write()?;
     let ap: Vec<u8> = Byml {
         root: Node::Map(vec![
-            ("$parent".to_string(), Node::Str("Work/Actor/AreaBgmOverrideActor.engine__actor__ActorParam.gyml".to_string())),
+            ("$parent".to_string(), Node::Str("Work/Actor/AreaBgmBase.engine__actor__ActorParam.gyml".to_string())),
             (
                 "Components".to_string(),
-                Node::Map(vec![("GameParameterTableRef".to_string(), Node::Str(format!("?{gpt_path}")))]),
+                Node::Map(vec![
+                    (
+                        "ActorGameDataSetting".to_string(),
+                        Node::Str("?Component/ActorGameDataSetting/AlwaysRespawn.game__component__ActorGameDataSetting.bgyml".to_string()),
+                    ),
+                    (
+                        "ActorLogicNodeRef".to_string(),
+                        Node::Str("Work/Logic/NodeDefinition/Node/ActorLogicSimpleActor.aidefn".to_string()),
+                    ),
+                    ("GameParameterTableRef".to_string(), Node::Str(format!("?{gpt_path}"))),
+                    (
+                        "PreActorSettingRef".to_string(),
+                        Node::Str("?ActorSystem/PreActorSetting/ActorOnly.game__actor__PreActorSetting.bgyml".to_string()),
+                    ),
+                    ("SLinkRef".to_string(), Node::Str(format!("?{slink_path}"))),
+                ]),
             ),
         ]),
         version: 7,
@@ -833,6 +869,7 @@ fn build_bgm_pack(base: &[Entry], class: &str, track: &str) -> Res<Vec<Entry>> {
     }
     .write()?;
     es.push(Entry { name: bgm_param_path, data: bgm_param });
+    es.push(Entry { name: slink_path, data: slink });
     es.push(Entry { name: gpt_path, data: gpt });
     es.push(Entry { name: actor_path, data: ap });
     Ok(es)
@@ -867,6 +904,9 @@ fn stage_bgm_actor(
     pk::grown(m, rst, &es, &[&base]);
     pk::packed(m, &class, &raw, pid)?;
     pk::rows_as("extra darkness", &mut tables.info, &mut tables.game, BGM_BASE, &class, braw.len(), raw.len())?;
+    if !tables.tag.tags_of(BGM_BASE).is_empty() {
+        pk::tags_as("extra darkness", &mut tables.tag, BGM_BASE, &class)?;
+    }
     Ok(())
 }
 

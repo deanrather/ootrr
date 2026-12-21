@@ -49,7 +49,7 @@ pub const MIN_FACTOR: f32 = 0.0;
 pub const MAX_FACTOR: f32 = 16.0;
 pub const MAX_DEAD_HANDS: u8 = 3;
 pub const BGM_AUTO: &str = "auto";
-pub const FACTOR_KEYS: [&str; 18] = [
+pub const FACTOR_KEYS: [&str; 23] = [
     "bgdif",
     "skysun",
     "hemi",
@@ -68,6 +68,19 @@ pub const FACTOR_KEYS: [&str; 18] = [
     "vfog2near",
     "vfog1far",
     "vfog2far",
+    "vfogbake",
+    "specular",
+    "cubemap",
+    "bakeexp",
+    "fieldobj",
+];
+const DEFAULT_ONE_SCALARS: [&str; 6] = [
+    "DirectionalLightBounceScale",
+    "SkyLightBounceScale",
+    "SkyLightAdhocScale",
+    "SpecularIntensity",
+    "SkyCubeMapCoef",
+    "VolumeFogProbeBakeLightScale",
 ];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
@@ -199,6 +212,11 @@ fn target_of(key: &str) -> Option<Target> {
         "vfog2near" => Some(Target::NestedScalar("VolumeFogParams2", "NearDensity")),
         "vfog1far" => Some(Target::NestedScalar("VolumeFogParams1", "FarDensity")),
         "vfog2far" => Some(Target::NestedScalar("VolumeFogParams2", "FarDensity")),
+        "vfogbake" => Some(Target::Scalar(&["VolumeFogProbeBakeLightScale"])),
+        "specular" => Some(Target::Scalar(&["SpecularIntensity", "AddSpecLightIntensity", "SkyCubeMapCoef"])),
+        "cubemap" => Some(Target::Rgb("CubeMapAmbientColor")),
+        "bakeexp" => Some(Target::Scalar(&["ExposureBakeLightMaxLuminance", "ExposureBakeLightMinLuminance"])),
+        "fieldobj" => Some(Target::Scalar(&["FieldObjCharaLightIntensity"])),
         _ => None,
     }
 }
@@ -422,6 +440,16 @@ pub fn config() -> Res<&'static Config> {
     }
 }
 
+fn tier_step(key: &str, tier: Tier) -> f32 {
+    let direct_sun: bool = matches!(key, "bgdif" | "skysun");
+    match tier {
+        Tier::Super => 0.0,
+        Tier::Medium => if direct_sun { 0.04 } else { 0.35 },
+        Tier::Little => if direct_sun { 0.20 } else { 0.65 },
+        Tier::Normal => 1.0,
+    }
+}
+
 pub fn tier_factors(area: &AreaConfig, def: &DefaultConfig, tier: Tier) -> BM<String, f32> {
     if tier == Tier::Normal {
         return BM::new();
@@ -431,14 +459,9 @@ pub fn tier_factors(area: &AreaConfig, def: &DefaultConfig, tier: Tier) -> BM<St
     } else {
         &area.factors
     };
-    let step: f32 = match tier {
-        Tier::Super => 0.0,
-        Tier::Medium => 0.5,
-        Tier::Little => 0.75,
-        Tier::Normal => 1.0,
-    };
     let mut out: BM<String, f32> = BM::new();
     for (k, s) in base {
+        let step: f32 = tier_step(k, tier);
         let v: f32 = if step == 0.0 {
             *s
         } else {
@@ -817,10 +840,13 @@ fn apply_factors(orig: &BM<String, Byml>, name: &str, target: &mut Byml, factors
                     if *k == EXPOSURE {
                         continue;
                     }
-                    if let Some(base) = resolve_field(orig, name, k, 0)
-                        && let Some(scaled) = scale_f32(&base, *fv)
-                    {
-                        target.root.set(k, scaled);
+                    if let Some(base) = resolve_field(orig, name, k, 0) {
+                        if let Some(scaled) = scale_f32(&base, *fv) {
+                            target.root.set(k, scaled);
+                            n += 1;
+                        }
+                    } else if DEFAULT_ONE_SCALARS.contains(k) {
+                        target.root.set(k, Node::F32(*fv));
                         n += 1;
                     }
                 }
@@ -1061,17 +1087,17 @@ mod tests {
         let norm_f: BM<String, f32> = tier_factors(&area, &cfg.default, Tier::Normal);
         assert!(norm_f.is_empty());
         assert!((super_f["bgdif"] - 0.0).abs() < 1e-6);
-        assert!((med_f["bgdif"] - 0.5).abs() < 1e-6);
-        assert!((lit_f["bgdif"] - 0.75).abs() < 1e-6);
+        assert!((med_f["bgdif"] - 0.04).abs() < 1e-6);
+        assert!((lit_f["bgdif"] - 0.20).abs() < 1e-6);
         assert!((super_f["hemi"] - 0.12).abs() < 1e-6);
-        assert!((med_f["hemi"] - 0.56).abs() < 1e-6);
-        assert!((lit_f["hemi"] - 0.78).abs() < 1e-6);
+        assert!((med_f["hemi"] - 0.428).abs() < 1e-6);
+        assert!((lit_f["hemi"] - 0.692).abs() < 1e-6);
         let mut med_ov: BM<String, f32> = BM::new();
         med_ov.insert("hemi".to_string(), 0.33);
         area.tier_overrides.insert("medium".to_string(), med_ov);
         let med_overridden: BM<String, f32> = tier_factors(&area, &cfg.default, Tier::Medium);
         assert!((med_overridden["hemi"] - 0.33).abs() < 1e-6);
-        assert!((med_overridden["bgdif"] - 0.5).abs() < 1e-6);
+        assert!((med_overridden["bgdif"] - 0.04).abs() < 1e-6);
     }
 
     #[test]
@@ -1184,9 +1210,14 @@ mod tests {
         assert_eq!(s_byml.root.get(EXPOSURE), Some(&Node::F32(1.5)));
         assert_eq!(m_byml.root.get(EXPOSURE), Some(&Node::F32(1.5)));
         assert_eq!(s_byml.root.get("BgDifIntensity"), Some(&Node::F32(0.0)));
-        assert_eq!(m_byml.root.get("BgDifIntensity"), Some(&Node::F32(1.0)));
+        assert_eq!(m_byml.root.get("BgDifIntensity"), Some(&Node::F32(0.08)));
         assert_eq!(s_byml.root.get("AmbientIntensity"), Some(&Node::F32(0.1)));
         assert_eq!(s_byml.root.get("DirectionalLightBounceScale"), Some(&Node::F32(0.15)));
+        assert_eq!(s_byml.root.get("SkyLightBounceScale"), Some(&Node::F32(0.15)));
+        assert_eq!(s_byml.root.get("SkyLightAdhocScale"), Some(&Node::F32(0.15)));
+        assert_eq!(s_byml.root.get("VolumeFogProbeBakeLightScale"), Some(&Node::F32(0.08)));
+        assert_eq!(s_byml.root.get("SpecularIntensity"), Some(&Node::F32(0.05)));
+        assert_eq!(s_byml.root.get("SkyCubeMapCoef"), Some(&Node::F32(0.05)));
         assert_eq!(s_byml.root.get("SubCharaLightIntensity"), Some(&Node::F32(0.15)));
         assert_eq!(s_byml.root.get("VolumeFogProbeSkyLightScale"), Some(&Node::F32(0.2)));
         assert_eq!(s_byml.root.get("VolumeFogProbeBounceLightScale"), Some(&Node::F32(0.2)));
@@ -1256,10 +1287,22 @@ mod tests {
             assert_eq!(mob_n, if mp.is_host { mp.dead_hands as usize } else { 0 }, "{static_path}");
             let bgms: Vec<&Node> = acts.iter().filter(|x| x.get("Gyaml").and_then(Node::as_str).is_some_and(|g| g.starts_with(dynamic::BGM_PREFIX))).collect();
             assert_eq!(bgms.len(), 1, "{static_path}");
+            assert!(bgms[0].get("Scale").is_none(), "{static_path} bgm should not have Scale");
+            let bgm_links: &[Node] = bgms[0].get("Links").and_then(Node::as_arr).unwrap();
+            assert_eq!(bgm_links.len(), 1, "{static_path} bgm links");
+            let area_dst: u64 = match bgm_links[0].get("Dst") {
+                Some(Node::U64(v)) => *v,
+                other => panic!("{static_path} bgm link Dst: {other:?}"),
+            };
+            let area_act: &Node = acts
+                .iter()
+                .find(|x| crate::placement::hash_of(x) == Some(area_dst))
+                .unwrap();
+            assert_eq!(area_act.get("Gyaml").and_then(Node::as_str), Some("Area"), "{static_path} bgm area gyaml");
             assert_eq!(
-                bgms[0].get("Scale"),
+                area_act.get("Scale"),
                 Some(&Node::Arr(vec![Node::F32(1000.0), Node::F32(1000.0), Node::F32(1000.0)])),
-                "{static_path} bgm scale"
+                "{static_path} bgm area scale"
             );
             let joints: u32 = dynamic::map_joint_count(ed, &sb, &db);
             assert!(joints < dynamic::MAX_MAP_JOINTS, "{} exceeded joint budget: {joints}", mp.map);
