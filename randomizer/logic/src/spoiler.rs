@@ -1,7 +1,9 @@
+use std::collections::BTreeMap as Map;
 use std::fmt::Write as W;
 
 use crate::error::{Error as E, Res};
 use crate::logic_items::ItemId;
+use crate::rules::Age;
 use crate::search::{explore, Search};
 use crate::world::{LocId, Placement, World};
 
@@ -72,7 +74,7 @@ fn spheres_of(w: &World, place: &Placement) -> (Vec<Vec<LocId>>, bool) {
     (out, won)
 }
 
-pub fn lens_magic_regions(w: &World, place: &Placement) -> (Option<usize>, std::collections::BTreeMap<String, [Option<usize>; 2]>) {
+pub fn lens_magic_regions(w: &World, place: &Placement) -> (Option<usize>, Map<String, [Option<usize>; 2]>) {
     let mut s: Search = Search::new(w);
     let lens_id: Option<ItemId> = w.items.find("Lens of Truth");
     let magic_id: Option<ItemId> = w.items.find("Magic Meter");
@@ -83,9 +85,9 @@ pub fn lens_magic_regions(w: &World, place: &Placement) -> (Option<usize>, std::
     loop {
         let found: Vec<LocId> = s.settle(place, false);
         for r in 0..w.regions.len() {
-            for age in 0..2 {
-                if earliest[r][age].is_none() && s.region_reached_age(age, r) {
-                    earliest[r][age] = Some(sp);
+            for age in Age::BOTH {
+                if earliest[r][age.idx()].is_none() && s.region_reached(r, Some(age)) {
+                    earliest[r][age.idx()] = Some(sp);
                 }
             }
         }
@@ -109,7 +111,7 @@ pub fn lens_magic_regions(w: &World, place: &Placement) -> (Option<usize>, std::
         (Some(a), Some(b)) => Some(a.max(b)),
         _ => None,
     };
-    let mut out: std::collections::BTreeMap<String, [Option<usize>; 2]> = std::collections::BTreeMap::new();
+    let mut out: Map<String, [Option<usize>; 2]> = Map::new();
     for (r, ages) in earliest.into_iter().enumerate() {
         out.insert(w.regions[r].name.clone(), ages);
     }
@@ -472,5 +474,52 @@ mod tests {
         put(&w, &mut p, "A", "Junk");
         let sp: Spoiler = playthrough(&w, &p).unwrap();
         assert!(sp.spheres.is_empty() && sp.required.is_empty());
+    }
+
+    #[test]
+    fn lens_magic_regions_handles_start_items_unreachable_lens_and_ages() {
+        let w_start: World = world(
+            r#"{"goal": "True",
+                "items": ["Lens of Truth", "Magic Meter", "Junk"],
+                "start": ["Lens of Truth", "Magic Meter"],
+                "regions": [{"region_name": "Root", "locations": {"A": "True"}}]}"#,
+        );
+        let mut p_start: Placement = Placement::new(w_start.locs.len());
+        put(&w_start, &mut p_start, "A", "Junk");
+        let (th_start, regs_start): (Option<usize>, Map<String, [Option<usize>; 2]>) = lens_magic_regions(&w_start, &p_start);
+        assert_eq!(th_start, Some(0));
+        assert_eq!(regs_start.get("Root"), Some(&[Some(0), Some(0)]));
+
+        let w_unreach: World = world(
+            r#"{"goal": "Lens_of_Truth and Magic_Meter",
+                "items": [{"name": "Lens of Truth", "advancement": true}, {"name": "Magic Meter", "advancement": true}, {"name": "Key", "advancement": true}],
+                "regions": [
+                    {"region_name": "Root", "locations": {"A": "True"}, "exits": {"Locked": "Key"}},
+                    {"region_name": "Locked", "locations": {"B": "True"}}
+                ]}"#,
+        );
+        let mut p_unreach: Placement = Placement::new(w_unreach.locs.len());
+        put(&w_unreach, &mut p_unreach, "A", "Magic Meter");
+        put(&w_unreach, &mut p_unreach, "B", "Lens of Truth");
+        let (th_unreach, _): (Option<usize>, Map<String, [Option<usize>; 2]>) = lens_magic_regions(&w_unreach, &p_unreach);
+        assert_eq!(th_unreach, None);
+
+        let w_age: World = world(
+            r#"{"goal": "Lens_of_Truth and Magic_Meter",
+                "items": [{"name": "Lens of Truth", "advancement": true}, {"name": "Magic Meter", "advancement": true}, {"name": "Hookshot", "advancement": true}],
+                "regions": [
+                    {"region_name": "Root", "locations": {"A": "True"}, "exits": {"ChildOnly": "age == 'child'", "AdultLate": "age == 'adult' and Hookshot"}},
+                    {"region_name": "ChildOnly", "locations": {"B": "True"}},
+                    {"region_name": "AdultLate", "locations": {"C": "True"}}
+                ]}"#,
+        );
+        let mut p_age: Placement = Placement::new(w_age.locs.len());
+        put(&w_age, &mut p_age, "A", "Hookshot");
+        put(&w_age, &mut p_age, "B", "Magic Meter");
+        put(&w_age, &mut p_age, "C", "Lens of Truth");
+        let (th_age, regs_age): (Option<usize>, Map<String, [Option<usize>; 2]>) = lens_magic_regions(&w_age, &p_age);
+        assert_eq!(th_age, Some(1));
+        assert_eq!(regs_age.get("ChildOnly"), Some(&[None, Some(0)]));
+        assert_eq!(regs_age.get("AdultLate"), Some(&[Some(1), None]));
     }
 }

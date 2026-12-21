@@ -762,6 +762,11 @@ fn apply_kind_edit(id: &str, pairs: &mut Vec<(String, Json)>, patch: &[(String, 
             _ => return Err(Fail::bad(&format!("unsupported editable enemy kind field: {field}"))),
         }
     }
+    let invis_true: bool = pairs.iter().find(|(k, _)| k == "can_be_invisible").and_then(|(_, v)| v.as_bool()) == Some(true);
+    if invis_true && pairs.iter().any(|(k, _)| k == "cannot_be_invisible_reason") {
+        set_obj_field(pairs, "cannot_be_invisible_reason", None);
+        changed = true;
+    }
     let invis_false: bool = pairs.iter().find(|(k, _)| k == "can_be_invisible").and_then(|(_, v)| v.as_bool()) == Some(false);
     let has_invis_why: bool = pairs.iter().find(|(k, _)| k == "cannot_be_invisible_reason").and_then(|(_, v)| v.as_str()).is_some_and(|s| !s.trim().is_empty());
     if invis_false && !has_invis_why {

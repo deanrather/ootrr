@@ -401,15 +401,26 @@
     D.saveMsg = "Saving...";
     D.saveErr = false;
     renderGoalStrip(D.data && D.data.kinds);
+    const sent = {};
+    for (const [id, fields] of Object.entries(D.edits)) {
+      sent[id] = Object.assign({}, fields);
+    }
     try {
       const resp = await fetch("/api/tables/kinds", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ edits: D.edits })
+        body: JSON.stringify({ edits: sent })
       });
       const body = await resp.json().catch(() => ({}));
       if (!resp.ok) throw new Error(body.error || body.message || ("HTTP " + resp.status));
-      D.edits = {};
+      for (const [id, fields] of Object.entries(sent)) {
+        const cur = D.edits[id];
+        if (!cur) continue;
+        for (const [k, v] of Object.entries(fields)) {
+          if (cur[k] === v) delete cur[k];
+        }
+        if (Object.keys(cur).length === 0) delete D.edits[id];
+      }
       D.saveMsg = "Saved " + (body.saved || 0) + " kind(s) to enemy_kinds.json";
       D.saveErr = false;
       const r2 = await fetch("/api/tables/summary", { cache: "no-store" });
