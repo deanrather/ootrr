@@ -3,10 +3,12 @@ use std::collections::{BTreeMap as Tree, BTreeSet as BS, HashMap as Map};
 use crate::bool_exp::{self as bx, row_hash, tok, OP_AND, OP_BOOL, OP_NOT};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::chest_slot::LIST;
+use crate::difficulty::ambush::ROW;
 use crate::difficulty::enemy_bound::{full, Counts as Ct, Row, Verdict as Vd};
 use crate::enemy_rando::data::{Data, Source as Src};
-use crate::enemy_rando::write::{Put, BANC};
-use crate::difficulty::extras::{files, raw, EXT};
+use crate::enemy_rando::write::{dead_hand_refs, origin, Put, BANC};
+use crate::difficulty::encounters::{FINGERS, HAND};
+use crate::difficulty::extras::{files, gyaml, raw, EXT};
 use crate::enemy_souls::souls::FLAG_PREFIX as FP;
 use crate::error::{Error as E, Res};
 use crate::flags::hash_name as hn;
@@ -27,9 +29,10 @@ pub struct Tally {
     pub plain: usize,
     pub exp: usize,
     pub formulas: usize,
-    pub maps: usize,
+    pub maps: BS<String>,
     pub files: usize,
     pub unwritten: usize,
+    pub ambush: usize,
 }
 
 pub type Want = Tree<String, Map<u64, (String, String)>>;
@@ -88,29 +91,51 @@ pub fn exp_name(soul: &str, old: &str) -> String {
     format!("{soul}{JOIN}{old}")
 }
 
+fn soul_flag(d: &Data, r: &Row) -> String {
+    r.souls(d).iter().map(|s| flag(s)).collect::<Vec<String>>().join(JOIN)
+}
+
+pub(crate) fn soul_terms(soul: &str) -> Vec<Nd> {
+    let mut v: Vec<Nd> = Vec::new();
+    for (i, f) in soul.split(JOIN).enumerate() {
+        v.push(tok(OP_BOOL, Some(u64::from(hn(f)))));
+        if i > 0 {
+            v.push(tok(OP_AND, None));
+        }
+    }
+    v
+}
+
 pub fn formula(soul: &str, old: Vec<Nd>) -> Vec<Nd> {
-    let mut v: Vec<Nd> = vec![tok(OP_BOOL, Some(u64::from(hn(soul))))];
+    let mut v: Vec<Nd> = soul_terms(soul);
     v.extend(old);
     v.push(tok(OP_AND, None));
     v
 }
 
+fn keep(exps: &mut Tree<String, Vec<Nd>>, name: &str, f: Vec<Nd>) -> Res<()> {
+    match exps.get(name) {
+        Some(g) if *g != f => Err(E::Msg(format!("enemy souls: two formulas named {name}"))),
+        Some(_) => Ok(()),
+        None => {
+            exps.insert(name.to_string(), f);
+            Ok(())
+        }
+    }
+}
+
 pub fn apply(a: &mut Nd, soul: &str, list: &By, exps: &mut Tree<String, Vec<Nd>>) -> Res<bool> {
     let Some(p) = a.get(KEY) else {
+        if soul.contains(JOIN) {
+            keep(exps, soul, soul_terms(soul))?;
+        }
         a.set(KEY, presence(soul));
         return Ok(false);
     };
     let lazy: bool = !in_soil(a) || p.get(KEYS[1]) != Some(&Nd::Bool(false));
     let (old, terms): (String, Vec<Nd>) = old_terms(list, p)?;
     let name: String = exp_name(soul, &old);
-    let f: Vec<Nd> = formula(soul, terms);
-    match exps.get(&name) {
-        Some(g) if *g != f => return Err(E::Msg(format!("enemy souls: two formulas named {name}"))),
-        Some(_) => {}
-        None => {
-            exps.insert(name.clone(), f);
-        }
-    }
+    keep(exps, &name, formula(soul, terms))?;
     a.set(KEY, presence_as(&name, lazy));
     Ok(true)
 }
@@ -133,21 +158,19 @@ fn dir_of(file: &str) -> &str {
 
 pub fn stage(rf: &mut Rf, have: Hv, d: &Data, rows: &[Row], puts: &[Put]) -> Res<(Vec<Ot>, Tally)> {
     let mut t: Tally = Tally::default();
-    let bound: Vec<(&Row, &str)> = rows
-        .iter()
-        .filter_map(|r| match &r.verdict {
-            Vd::Bound(s) => Some((r, s.as_str())),
-            Vd::Unbound(_) => None,
-        })
-        .collect();
+    let (spiders, bound): (Vec<&Row>, Vec<&Row>) = rows.iter().filter(|r| matches!(r.verdict, Vd::Bound(_))).partition(|r| r.id.starts_with(ROW));
+    for x in puts.iter().filter(|x| spiders.iter().any(|r| r.id == x.id)) {
+        t.ambush += x.hashes.len();
+        t.maps.insert(dir_of(&x.file).to_string());
+    }
     if bound.is_empty() {
         return Ok((Vec::new(), t));
     }
     let all: Vec<String> = files(rf)?;
     let mut want: Want = Tree::new();
     let mut need: Map<String, Option<usize>> = Map::new();
-    for (r, soul) in bound {
-        let f: String = flag(soul);
+    for r in bound {
+        let f: String = soul_flag(d, r);
         match d.placement(&r.id).filter(|p| p.source == Src::Vanilla) {
             Some(p) => {
                 let h: u64 = p.hash.ok_or_else(|| E::Msg(format!("enemy souls: {}: the placement has no hash", r.id)))?;
@@ -180,7 +203,6 @@ pub fn commit(rf: &mut Rf, have: Hv, want: Want, need: Map<String, Option<usize>
     let mut exps: Tree<String, Vec<Nd>> = Tree::new();
     let mut hits: Map<String, usize> = Map::new();
     let mut outs: Vec<Ot> = Vec::new();
-    let mut maps: BS<String> = BS::new();
     for (file, hs) in &want {
         let (b, id): (Vec<u8>, Option<u32>) = raw(rf, have, file)?;
         let mut y: By = By::parse(&b)?;
@@ -188,16 +210,35 @@ pub fn commit(rf: &mut Rf, have: Hv, want: Want, need: Map<String, Option<usize>
             continue;
         };
         let mut n: usize = 0;
+        let mut hands: Map<u64, (Option<Nd>, &String)> = Map::new();
         for a in acts.iter_mut() {
-            let Some((pid, f)) = hof(a).and_then(|h| hs.get(&h)) else {
+            let Some((h, (pid, f))) = hof(a).and_then(|h| hs.get(&h).map(|x| (h, x))) else {
                 continue;
             };
+            let was: Option<Nd> = a.get(KEY).cloned();
             if apply(a, f, &list, &mut exps)? {
                 t.exp += 1;
             } else {
                 t.plain += 1;
             }
+            if origin(gyaml(a)) == HAND {
+                hands.extend(dead_hand_refs(a, h).into_iter().map(|d| (d, (was.clone(), f))));
+            }
             *hits.entry(pid.clone()).or_insert(0) += 1;
+            n += 1;
+        }
+        for a in acts.iter_mut().filter(|a| gyaml(a) == FINGERS) {
+            let Some((was, f)) = hof(a).and_then(|h| hands.get(&h)) else {
+                continue;
+            };
+            if a.get(KEY) != was.as_ref() {
+                continue;
+            }
+            if apply(a, f, &list, &mut exps)? {
+                t.exp += 1;
+            } else {
+                t.plain += 1;
+            }
             n += 1;
         }
         if n == 0 {
@@ -205,7 +246,7 @@ pub fn commit(rf: &mut Rf, have: Hv, want: Want, need: Map<String, Option<usize>
         }
         let new: Vec<u8> = y.write()?;
         outs.push(Ot { path: file.to_string(), old: b.len(), new: new.len(), z: zp::compress_raw(&new, Some(id.unwrap_or(BANC_DICT)))? });
-        maps.insert(dir_of(file).to_string());
+        t.maps.insert(dir_of(file).to_string());
     }
     for (id, n) in &need {
         let got: usize = hits.get(id).copied().unwrap_or(0);
@@ -213,9 +254,10 @@ pub fn commit(rf: &mut Rf, have: Hv, want: Want, need: Map<String, Option<usize>
             return Err(E::Msg(format!("enemy souls: {id}: its actor was found {got} times in the staged map files")));
         }
     }
-    t.formulas = exps.len();
-    t.maps = maps.len();
+    t.formulas = exps.keys().filter(|n| !n.split(JOIN).all(|p| p.starts_with(FP))).count();
     t.files = outs.len();
+    let have_exps: &[Nd] = table(&list, "BoolExp")?;
+    exps.retain(|name, f| !have_exps.iter().any(|r| row_hash(r) == Some(u64::from(hn(name))) && r.get("Values").and_then(Nd::as_arr) == Some(f.as_slice())));
     if !exps.is_empty() {
         let rows: Vec<(String, Vec<Nd>)> = exps.into_iter().collect();
         outs.push(edit_zs(rf, have, LIST, |r: &[u8]| {
@@ -229,12 +271,13 @@ pub fn commit(rf: &mut Rf, have: Hv, want: Want, need: Map<String, Option<usize>
 
 pub fn note(c: &Ct, t: &Tally) -> String {
     format!(
-        "Enemy souls: {} enemies wait for their soul in {} maps ({} as their own presence, {} under {} formulas that keep their old condition, {} extra placements not written); {}.",
-        t.plain + t.exp,
-        t.maps,
+        "Enemy souls: {} enemies wait for their soul in {} maps ({} as their own presence, {} under {} formulas that keep their old condition, {} through the Zora's Domain ambush, {} extra placements not written); {}.",
+        t.plain + t.exp + t.ambush,
+        t.maps.len(),
         t.plain,
         t.exp,
         t.formulas,
+        t.ambush,
         t.unwritten,
         full(c)
     )
@@ -432,6 +475,7 @@ mod tests {
             *aigs = keep;
         }
         if let Some(acts) = r.get_mut("Actors").and_then(Nd::as_arr_mut) {
+            acts.retain(|a| !crate::difficulty::leever_forbid::is_zone(a));
             if !hashes.is_empty() {
                 acts.retain(|a| hof(a).is_none_or(|h| !hashes.contains(&h)));
             }
@@ -554,11 +598,11 @@ mod tests {
         let all: Vec<String> = files(rf).unwrap();
         let mut m: Map<String, Map<u64, String>> = Map::new();
         for r in rows {
-            let (Vd::Bound(s), Some(p)) = (&r.verdict, d.placement(&r.id).filter(|p| p.source == Src::Vanilla)) else {
+            let (Vd::Bound(_), Some(p)) = (&r.verdict, d.placement(&r.id).filter(|p| p.source == Src::Vanilla)) else {
                 continue;
             };
             for f in all.iter().filter(|f| f.starts_with(&format!("{BANC}{}/", p.map)) && f.ends_with(EXT)) {
-                m.entry(f.clone()).or_default().insert(p.hash.unwrap(), flag(s));
+                m.entry(f.clone()).or_default().insert(p.hash.unwrap(), soul_flag(d, r));
             }
         }
         m
@@ -590,17 +634,18 @@ mod tests {
         let souls: Map<String, Map<u64, String>> = vanilla_souls(&rf, d, &rows);
         let base = |rf: &mut Rf, p: &str| -> Vec<u8> { rf.read_zs(p).unwrap() };
         let s: Seen = compare(&mut rf, &outs, &base, &souls, &list, &built);
-        assert_eq!((s.plain, s.exp, s.files, s.maps.len()), (t.plain, t.exp, t.files, t.maps));
+        assert_eq!((s.plain, s.exp, s.files, s.maps.len()), (t.plain, t.exp, t.files, t.maps.len()));
         assert_eq!(t.plain + t.exp, c.bound, "each bound vanilla placement is one actor and no Gold Skulltula is among them");
         assert_eq!(t.unwritten, 0);
         assert_eq!(outs.len(), t.files + usize::from(t.formulas > 0));
         let old: By = By::parse(&with_flags(&mut rf)).unwrap();
         let (ob, nb): (&[Nd], &[Nd]) = (table(&old, "BoolExp").unwrap(), table(&built, "BoolExp").unwrap());
         assert_eq!(&nb[..ob.len()], ob, "the game's formulas are kept");
-        assert_eq!(nb.len() - ob.len(), t.formulas);
+        let joins: BS<String> = rows.iter().filter(|r| matches!(r.verdict, Vd::Bound(_))).map(|r| soul_flag(d, r)).filter(|f| f.contains(JOIN)).collect();
+        assert_eq!(nb.len() - ob.len(), t.formulas + joins.len(), "one row per formula that keeps an old condition and one per joined soul {joins:?}");
         assert_eq!(table(&old, "Bool").unwrap(), table(&built, "Bool").unwrap());
-        let ids: BS<&str> = rows.iter().filter(|r| matches!(r.verdict, Vd::Unbound(_))).map(|r| r.id.as_str()).collect();
-        println!("PRESENCE vanilla, setting on: {} bound ({} plain, {} through {} formulas), {} unbound, {} maps, {} files, {} other actors kept", c.bound, t.plain, t.exp, t.formulas, ids.len(), t.maps, t.files, s.kept);
+        let ids:BS<&str> = rows.iter().filter(|r| matches!(r.verdict, Vd::Unbound(_))).map(|r| r.id.as_str()).collect();
+        println!("PRESENCE vanilla, setting on: {} bound ({} plain, {} through {} formulas), {} unbound, {} maps, {} files, {} other actors kept", c.bound, t.plain, t.exp, t.formulas, ids.len(), t.maps.len(), t.files, s.kept);
         println!("PRESENCE {}", note(&c, &t));
         let names: BS<&str> = s.eager.iter().filter_map(|l| l.split(" | ").nth(2)).collect();
         println!("NONLAZY {} actors under {} old flags (of {} formula actors)", s.eager.len(), names.len(), s.exp);
@@ -609,6 +654,113 @@ mod tests {
         }
         let have2 = |p: &str| -> Option<Vec<u8>> { outs.iter().find(|o| o.path == p).map(|o| o.z.clone()) };
         assert!(stage(&mut rf, &have2, d, &rows, &[]).is_err(), "a second patch is refused");
+    }
+
+    const OCTO_GATE: &str = "InsideJabuJabuBelly/InsideJabuJabuBelly_Level_Room_06_Prefab_336b";
+
+    fn octo_presence(rf: &mut Rf, d: &Data, mode: crate::enemy_souls::Mode) -> (Nd, By) {
+        let p: &Placement = d.placements.iter().find(|p| p.kind == "Enemy_MiddleBoss_BigOcto" && p.source == Src::Vanilla).unwrap();
+        let rows: Vec<Row> = crate::difficulty::enemy_bound::bound_mode(d, mode, &[], &[]);
+        let flagged: Vec<u8> = crate::enemy_souls::flags::add_flags_mode(&rf.read_zs(LIST).unwrap(), mode, &[]).unwrap();
+        let z: Vec<u8> = crate::zs::compress_raw(&flagged, None).unwrap();
+        let have = |x: &str| -> Option<Vec<u8>> { (x == LIST).then(|| z.clone()) };
+        let (outs, _): (Vec<Ot>, Tally) = stage(rf, &have, d, &rows, &[]).unwrap();
+        let list: By = outs.iter().find(|o| o.path == LIST).map_or_else(|| By::parse(&flagged).unwrap(), |o| By::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap());
+        let dir: String = format!("{BANC}{}/", p.map);
+        let mut got: Vec<Nd> = Vec::new();
+        for o in outs.iter().filter(|o| o.path.starts_with(&dir) && o.path.ends_with(EXT)) {
+            let y: By = By::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+            got.extend(actors(&y).into_iter().filter(|a| hof(a) == p.hash).filter_map(|a| a.get(KEY).cloned()));
+        }
+        let vanilla: Vec<Nd> = files(rf).unwrap().into_iter().filter(|f| f.starts_with(&dir) && f.ends_with(EXT)).flat_map(|f| actors(&By::parse(&rf.read_zs(&f).unwrap()).unwrap())).filter(|a| hof(a) == p.hash).collect();
+        assert!(!vanilla.is_empty() && vanilla.iter().all(|a| a.get(KEY).is_none()), "Big Octo has no presence of its own");
+        assert_eq!(got.len(), vanilla.len());
+        assert!(got.iter().all(|g| *g == got[0]));
+        (got[0].clone(), list)
+    }
+
+    #[test]
+    fn feat_with_souls_by_enemy_big_octo_appears_only_with_the_octorok_soul_and_the_shabom_soul() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let d: &Data = data().unwrap();
+        let (octo, shabom): (String, String) = (flag("Octorok"), flag("Shabom"));
+        let both: String = exp_name(&octo, &shabom);
+        for k in ["Enemy_MiddleBoss_BigOcto", "Enemy_C_BigOcto"] {
+            let r: Row = Row { id: "x".to_string(), kind: k.to_string(), verdict: Vd::Bound("Octorok".to_string()) };
+            assert_eq!(soul_flag(d, &r), both, "{k}");
+            let mut a: Nd = actor(None);
+            let mut exps: Tree<String, Vec<Nd>> = Tree::new();
+            assert!(!apply(&mut a, &soul_flag(d, &r), &By::parse(&with_flags(&mut rf)).unwrap(), &mut exps).unwrap());
+            assert_eq!((a.get(KEY), exps.get(&both)), (Some(&presence(&both)), Some(&vec![tok(OP_BOOL, Some(u64::from(hn(&octo)))), tok(OP_BOOL, Some(u64::from(hn(&shabom)))), tok(OP_AND, None)])), "{k}");
+        }
+        let (p, list): (Nd, By) = octo_presence(&mut rf, d, crate::enemy_souls::Mode::Enemies);
+        assert_eq!(p, presence(&both));
+        let db: Db = Db::from_list(&list).unwrap();
+        for (o, s) in [(false, false), (true, false), (false, true), (true, true)] {
+            let mut x: State = State::new();
+            x.v.insert(hn(&octo), V::B(o));
+            x.v.insert(hn(&shabom), V::B(s));
+            println!("BIGOCTO by enemy: Octorok soul {o}, Shabom soul {s}: shown {:?}", truth(&db, &x, hn(&both), 0));
+            assert_eq!(truth(&db, &x, hn(&both), 0), Some(o && s), "Octorok {o} Shabom {s}");
+        }
+    }
+
+    #[test]
+    fn feat_with_souls_by_enemy_big_octos_gate_shutter_asks_for_the_octorok_soul_and_the_shabom_soul() {
+        let d: &Data = data().unwrap();
+        let rows: Vec<Row> = bound(d, true, &[], &[]);
+        assert_eq!(crate::difficulty::enemy_shutters::souls_of(d, &rows, OCTO_GATE), vec!["Octorok".to_string(), "Shabom".to_string()]);
+    }
+
+    #[test]
+    fn feat_with_souls_by_enemy_the_note_counts_big_octos_gate_among_the_gates_that_need_two_souls() {
+        let d: &Data = data().unwrap();
+        let rows: Vec<Row> = bound(d, true, &[], &[]);
+        let plain: Vec<Row> = rows.iter().cloned().map(|mut r| {
+            if r.kind == "Enemy_MiddleBoss_BigOcto" {
+                r.kind = "Enemy_Octorok".to_string();
+            }
+            r
+        }).collect();
+        assert_eq!(crate::difficulty::enemy_bound::multi(d, &rows), crate::difficulty::enemy_bound::multi(d, &plain) + 1);
+    }
+
+    #[test]
+    fn feat_with_souls_by_enemy_the_note_counts_big_octo_with_the_plain_presences() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let d: &Data = data().unwrap();
+        let mode: crate::enemy_souls::Mode = crate::enemy_souls::Mode::Enemies;
+        let rows: Vec<Row> = crate::difficulty::enemy_bound::bound_mode(d, mode, &[], &[]);
+        let rest: Vec<Row> = rows.iter().filter(|r| r.kind != "Enemy_MiddleBoss_BigOcto").cloned().collect();
+        assert!(rest.len() < rows.len(), "Big Octo is bound by enemy");
+        let flagged: Vec<u8> = crate::enemy_souls::flags::add_flags_mode(&rf.read_zs(LIST).unwrap(), mode, &[]).unwrap();
+        let z: Vec<u8> = crate::zs::compress_raw(&flagged, None).unwrap();
+        let have = |x: &str| -> Option<Vec<u8>> { (x == LIST).then(|| z.clone()) };
+        let (_, with): (Vec<Ot>, Tally) = stage(&mut rf, &have, d, &rows, &[]).unwrap();
+        let (_, without): (Vec<Ot>, Tally) = stage(&mut rf, &have, d, &rest, &[]).unwrap();
+        println!("NOTE by enemy, Big Octo placed: {}", note(&crate::difficulty::enemy_bound::counts(&rows), &with));
+        println!("NOTE by enemy, no Big Octo: {}", note(&crate::difficulty::enemy_bound::counts(&rest), &without));
+        assert!(with.plain > without.plain, "Big Octo counts as its own presence");
+        assert_eq!((with.exp, with.formulas), (without.exp, without.formulas), "Big Octo's joined soul is no formula that keeps an old condition");
+    }
+
+    #[test]
+    fn feat_with_souls_by_region_big_octo_waits_for_its_region_soul_alone() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let d: &Data = data().unwrap();
+        let region: &str = crate::enemy_souls::souls::region_for_map("InsideJabuJabuBelly").unwrap().flag;
+        let (p, _): (Nd, By) = octo_presence(&mut rf, d, crate::enemy_souls::Mode::Regional);
+        assert_eq!(p, presence(region));
+        let s: String = region.strip_prefix(FP).unwrap().to_string();
+        assert_eq!(soul_flag(d, &Row { id: "x".to_string(), kind: "Enemy_C_BigOcto".to_string(), verdict: Vd::Bound(s.clone()) }), region);
+        let rows: Vec<Row> = crate::difficulty::enemy_bound::bound_mode(d, crate::enemy_souls::Mode::Regional, &[], &[]);
+        assert_eq!(crate::difficulty::enemy_shutters::souls_of(d, &rows, OCTO_GATE), vec![s]);
     }
 
     #[test]
@@ -655,7 +807,7 @@ mod tests {
         assert!(off.iter().all(|n| !n.contains("souls, enemies held back per soul") && !n.starts_with("Enemy souls: ")), "{off:?}");
         let mut on: Vec<String> = Vec::new();
         dm::stage_planned(&mut rf, &o, &none, "note", &[], &mut on, &mut false, true).unwrap();
-        let hits: Vec<&String> = on.iter().filter(|n| n.contains("39 souls, enemies held back per soul: ")).collect();
+        let hits: Vec<&String> = on.iter().filter(|n| n.contains("43 souls, enemies held back per soul: ")).collect();
         assert_eq!(hits.len(), 1, "{on:?}");
         let rows: Vec<Row> = bound(d, true, &[], &[]);
         let want: String = format!("gates that need two or more souls: {};", crate::difficulty::enemy_bound::multi(d, &rows));
@@ -693,7 +845,7 @@ mod tests {
         let op: BS<&str> = off.iter().map(|x| x.path.as_str()).collect();
         let np: BS<&str> = on.iter().map(|x| x.path.as_str()).filter(|p| *p != LIST).collect();
         assert!(op.is_subset(&np), "every file the setting off writes is still written");
-        for x in on.iter().filter(|x| !x.path.ends_with(EXT) && x.path != LIST && x.path != crate::difficulty::enemy_seals::SOUL_CHECK_PACK && crate::difficulty::gates::pack_peer(&x.path).is_none() && !x.path.starts_with("Logic/") && !x.path.starts_with("Event/EventFlow/Ootrr_SoulSeal_") && !x.path.starts_with("RSDB/") && !x.path.starts_with("Mals/")) {
+        for x in on.iter().filter(|x| !x.path.ends_with(EXT) && x.path != LIST && x.path != crate::difficulty::enemy_seals::SOUL_CHECK_PACK && x.path != crate::difficulty::minions::DODONGO_PACK && x.path != crate::difficulty::minions::EGG_PACK && crate::difficulty::gates::pack_peer(&x.path).is_none() && !x.path.starts_with("Logic/") && !x.path.starts_with("Event/EventFlow/Ootrr_SoulSeal_") && !x.path.starts_with("RSDB/") && !x.path.starts_with("Mals/")) {
             let y: &Ot = off.iter().find(|y| y.path == x.path).unwrap();
             assert!(x.z == y.z, "{}: not a map file, changed", x.path);
         }
@@ -706,6 +858,15 @@ mod tests {
         let rows: Vec<Row> = bound(d, true, &picks, &adds);
         let c: Ct = counts(&rows);
         let mut souls: Map<String, Map<u64, String>> = vanilla_souls(&rf, d, &rows);
+        let mut areas: usize = 0;
+        let staged = |p: &str| -> Option<Vec<u8>> { off.iter().find(|x| x.path == p).map(|x| x.z.clone()) };
+        for ((k, h), fs) in crate::difficulty::spawner_presence::spots(&mut rf, &staged).unwrap() {
+            for f in fs {
+                let fl: String = crate::difficulty::spawner_presence::soul(crate::enemy_souls::Mode::Enemies, k, &f).unwrap();
+                souls.entry(f).or_default().insert(h, fl);
+                areas += 1;
+            }
+        }
         let by: Map<&str, &str> = rows.iter().filter_map(|r| if let Vd::Bound(s) = &r.verdict { Some((r.id.as_str(), s.as_str())) } else { None }).collect();
         let offs: Map<&str, &Ot> = off.iter().map(|x| (x.path.as_str(), x)).collect();
         let base = |rf: &mut Rf, p: &str| -> Vec<u8> { match offs.get(p) {
@@ -727,13 +888,51 @@ mod tests {
                 let Some(add) = adds.iter().find(|ad| same(&a, ad)) else {
                     continue;
                 };
-                if let Some(s) = by.get(add.id.as_str()) {
-                    souls.entry(x.path.clone()).or_default().insert(h, flag(s));
+                if let Some(r) = rows.iter().find(|r| r.id == add.id && by.contains_key(r.id.as_str())) {
+                    souls.entry(x.path.clone()).or_default().insert(h, soul_flag(d, r));
                     written_ids.insert(add.id.clone());
                     extra_hashes += 1;
                 }
             }
         }
+        let mut swapped_hands: usize = 0;
+        for x in off.iter().filter(|x| x.path.ends_with(EXT)) {
+            let y: By = By::parse(&rf.zs.decompress(&x.z).unwrap()).unwrap();
+            let m: &mut Map<u64, String> = souls.entry(x.path.clone()).or_default();
+            for a in actors(&y).iter().filter(|a| crate::difficulty::extras::gyaml(a) == HAND) {
+                let Some(f) = hof(a).and_then(|h| m.get(&h)).cloned() else {
+                    continue;
+                };
+                for h in dead_hand_refs(a, hof(a).unwrap()) {
+                    if !m.contains_key(&h) {
+                        m.insert(h, f.clone());
+                        swapped_hands += 1;
+                    }
+                }
+            }
+        }
+        println!("PRESENCE hands of swapped-in Dead Hands that take their body's soul: {swapped_hands}");
+        let (_, ambush): (Vec<Ot>, Vec<Put>) = crate::difficulty::ambush::stage(&mut rf, &none).unwrap();
+        let mut graphs: usize = 0;
+        let ids: BS<&str> = ambush.iter().map(|x| x.id.as_str()).filter(|i| adds.iter().any(|a| a.id == *i)).collect();
+        let spiders: usize = ambush.iter().filter(|x| ids.contains(x.id.as_str())).map(|x| x.hashes.len()).sum();
+        for id in ids {
+            let s: &str = by.get(id).copied().unwrap();
+            let k: &crate::difficulty::ambush::Nook = crate::difficulty::ambush::NOOKS.iter().find(|k| id.ends_with(&format!("_{}", k.name))).unwrap();
+            for sword in [false, true] {
+                let g: String = k.plan(sword).graph;
+                let (a_on, a_off): (&Ot, &Ot) = (on.iter().find(|o| o.path == g).unwrap(), off.iter().find(|o| o.path == g).unwrap());
+                let read = |o: &Ot, f: &str| -> bool {
+                    let a: crate::ainb::Ainb = crate::ainb::Ainb::parse(&o.z).unwrap();
+                    (0..a.els.len()).any(|e| a.el_name(e) == crate::gerudo_card::GET_BOOL && a.in_str(e, "GameDataNameBool") == Some(f))
+                };
+                assert!(read(a_on, &flag(s)) && !read(a_off, &flag(s)), "{g}: the ambush graph asks for {} only with souls on", flag(s));
+                graphs += 1;
+            }
+            written_ids.insert(id.to_string());
+        }
+        println!("PRESENCE ambush graphs that ask for a soul: {graphs}, ambush spiders: {spiders}");
+        assert!(graphs > 0 && spiders > 0, "the extras carry the Zora ambush, so its graphs are checked");
         let list: By = rf.read_byml(LIST).unwrap();
         let mut flagged: By = if on.iter().any(|x| x.path == LIST) { list_of(&mut rf, &on) } else { list.clone() };
         crate::ap::saved::add_bools(&mut flagged, &crate::enemy_souls::souls::flags(true)).unwrap();
@@ -744,7 +943,8 @@ mod tests {
         assert!(s.plain + s.exp > 0);
         let skipped: usize = rows.iter().filter(|r| matches!(r.verdict, Vd::Bound(_))).filter(|r| adds.iter().any(|a| a.id == r.id) && !written_ids.contains(&r.id)).count();
         assert!(note.contains(&format!("{skipped} extra placements not written")), "unwritten bound extras mismatch ({skipped}): {note}");
-        assert!(note.contains(&format!("{} enemies wait for their soul", s.plain + s.exp)), "the note counts every changed actor: {note}");
+        assert!(note.contains(&format!("{} enemies wait for their soul", s.plain + s.exp - areas + spiders)), "the note counts every changed actor and every ambush spider: {note}");
+        assert!(note.contains(&format!("{spiders} through the Zora's Domain ambush")), "{note}");
         assert_eq!(n_on.iter().filter(|n| !n.starts_with("Enemy souls: ") && !n.starts_with("Enemy soul seals: ") && !n.starts_with("Enemy soul shutters: ")).cloned().collect::<Vec<String>>(), n_off);
     }
 
@@ -785,6 +985,38 @@ mod tests {
         let (a, _): (usize, usize) = gate_set(Mix::PureRandom, "souls-guards-1");
         let (b, _): (usize, usize) = gate_set(Opts::default().mix, "souls-guards-2");
         println!("GATE SOULS counts {a} {b}");
+    }
+
+    #[test]
+    fn feat_with_enemy_souls_the_hands_of_a_swapped_in_dead_hand_wait_for_its_soul() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let d: &Data = data().unwrap();
+        let p: &crate::enemy_rando::data::Placement = d.placements.iter().find(|p| p.scope == crate::enemy_rando::data::Scope::Enemy && p.source == Src::Vanilla && p.can_be_swapped && p.room.is_some() && p.kind != HAND && !p.id.contains('/')).unwrap();
+        let bh: u64 = p.hash.unwrap();
+        let e: crate::enemy_rando::swap_plando::Entry = crate::enemy_rando::swap_plando::parse(&format!("{}:{bh:016x}={HAND}", p.map)).unwrap();
+        let soul: Nd = presence(&flag(d.kind(HAND).unwrap().soul.as_deref().unwrap()));
+        for on in [false, true] {
+            let outs: Vec<Ot> = dm::stage_planned(&mut rf, &Opts::default(), &none, "seed", std::slice::from_ref(&e), &mut Vec::new(), &mut false, on).unwrap();
+            let mut hands: usize = 0;
+            for o in outs.iter().filter(|o| o.path.ends_with(EXT)) {
+                let y: By = By::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+                let acts: Vec<Nd> = actors(&y);
+                let Some(body) = acts.iter().find(|a| hof(a) == Some(bh) && crate::difficulty::extras::gyaml(a) == HAND) else {
+                    continue;
+                };
+                assert_eq!(body.get(KEY) == Some(&soul), on, "{}: the body", o.path);
+                for h in dead_hand_refs(body, bh) {
+                    let a: &Nd = acts.iter().find(|a| hof(a) == Some(h)).unwrap();
+                    assert_eq!(crate::difficulty::extras::gyaml(a), FINGERS);
+                    assert_eq!(a.get(KEY), body.get(KEY), "{} {h:016x}: the hand and its body differ", o.path);
+                    hands += 1;
+                }
+            }
+            println!("DEAD HAND {} souls {on}: {hands} hands", p.id);
+            assert_eq!(hands, 4);
+        }
     }
 
     #[test]

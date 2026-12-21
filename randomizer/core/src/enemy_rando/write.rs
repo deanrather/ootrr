@@ -965,7 +965,7 @@ fn dead_hand_actor_node(a: &mut Ai, id: &str, create: Option<(usize, i16)>, dele
     Ok(el)
 }
 
-fn dead_hand_refs(body: &Nd, bh: u64) -> Vec<u64> {
+pub fn dead_hand_refs(body: &Nd, bh: u64) -> Vec<u64> {
     let Some(links) = body.get("Links").and_then(|l| l.as_arr()) else {
         return Vec::new();
     };
@@ -1178,7 +1178,9 @@ pub fn write_extras_put_with_notes(rf: &mut Rf, have: Hv, adds: &[Ad], notes: &m
     let mut outs: Vec<Ot> = Vec::new();
     let has_ambush: bool = adds.iter().any(|a| a.behavior.as_deref() == Some("zora_ambush"));
     if has_ambush {
-        outs.extend(am::stage(rf, have)?);
+        let (o, ps): (Vec<Ot>, Vec<Put>) = am::stage(rf, have)?;
+        outs.extend(o);
+        puts.extend(ps);
     }
     let live: Vec<&Ad> = adds.iter().filter(|a| a.behavior.as_deref() != Some("zora_ambush")).collect();
     if live.is_empty() {

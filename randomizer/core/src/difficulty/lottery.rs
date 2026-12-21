@@ -422,7 +422,7 @@ mod tests {
         }
         let was: Vec<(String, u32)> = shared(&raw);
         let mut rf: Romfs = Romfs::open(&std::path::PathBuf::from(ootrr_game::test_romfs::env_os().unwrap())).unwrap();
-        let outs: Vec<Out> = stage(&mut rf, &|_| None, "drops").unwrap();
+        let outs: Vec<Out> = stage(&mut rf, &|_| None, "drops", crate::enemy_souls::Mode::Off).unwrap();
         let out: Vec<u8> = outs.into_iter().find(|o| o.path == FILE).expect("the grass and pot enemies are staged without the shared list").z;
         let now: Vec<(String, u32)> = shared(&out);
         assert!(now.iter().map(|x| x.1).sum::<u32>() <= SHARED_MOST);

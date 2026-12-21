@@ -15,7 +15,7 @@ pub const NONE: &str = "none";
 pub const FLAG: &str = "IsAppearWithGlassTruth";
 pub const BIT: &str = "AppearWithGlassTruth";
 pub const ENEMY: &str = "Enemy_";
-pub const NOTE: &str = "No enemy needs the Lens of Truth to be seen: the Keese, Skulltulas and Floormasters that only show through the Lens, and Bongo Bongo, are seen without it. Logic still asks for the Lens where it did.";
+pub const NOTE: &str = "Every enemy can be seen without the Lens of Truth, including Bongo Bongo. The logic still counts on the Lens of Truth where it normally would.";
 
 pub fn lens_only_enemies(game: &Byml) -> Vec<String> {
     game.root.as_arr().unwrap_or(&[]).iter().filter(|r| r.get(FLAG) == Some(&Node::Bool(true))).filter_map(rows::id).filter(|n| n.starts_with(ENEMY)).map(str::to_string).collect()

@@ -416,7 +416,14 @@ fn pump<R: Read + Send + 'static>(r: R, each: Arc<dyn Fn(&str) + Send + Sync>) -
 
 pub fn run(argv: &[String], limit: Dur, each: Arc<dyn Fn(&str) + Send + Sync>) -> Result<Option<i32>, String> {
     let (first, rest): (&String, &[String]) = argv.split_first().ok_or("no command")?;
-    let mut c: std::process::Child = Cmd::new(first).args(rest).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("couldn't start {first}: {e}"))?;
+    let mut cmd: Cmd = Cmd::new(first);
+    cmd.args(rest).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let mut c: std::process::Child = cmd.spawn().map_err(|e| format!("couldn't start {first}: {e}"))?;
     let readers: Vec<thread::JoinHandle<()>> = c.stdout.take().map(|o| pump(o, Arc::clone(&each))).into_iter().chain(c.stderr.take().map(|o| pump(o, Arc::clone(&each)))).collect();
     let end: Inst = Inst::now() + limit;
     let code: Option<i32> = loop {
